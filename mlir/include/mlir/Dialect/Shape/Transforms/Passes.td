@@ -11,8 +11,13 @@
 
 include "mlir/Pass/PassBase.td"
 
+class ShapePass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
 def OutlineShapeComputationPass
-    : Pass<"outline-shape-computation", "ModuleOp"> {
+    : ShapePass<"outline-shape-computation", "ModuleOp"> {
   let summary = "Using shape.func to preserve shape computation";
   let description = [{
     This pass outlines the shape computation part in high level IR by adding
@@ -94,11 +99,11 @@ def OutlineShapeComputationPass
 }
 
 def RemoveShapeConstraintsPass
-    : Pass<"remove-shape-constraints", "func::FuncOp"> {
+    : ShapePass<"remove-shape-constraints", "func::FuncOp"> {
   let summary = "Replace all cstr_ ops with a true witness";
 }
 
-def ShapeToShapeLoweringPass : Pass<"shape-to-shape-lowering", "func::FuncOp"> {
+def ShapeToShapeLoweringPass : ShapePass<"shape-to-shape-lowering", "func::FuncOp"> {
   let summary = "Legalize Shape dialect to be convertible to Arith";
 }
 

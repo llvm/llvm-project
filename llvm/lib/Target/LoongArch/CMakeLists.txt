@@ -2,21 +2,28 @@ add_llvm_component_group(LoongArch)
 
 set(LLVM_TARGET_DEFINITIONS LoongArch.td)
 
-tablegen(LLVM LoongArchGenAsmMatcher.inc -gen-asm-matcher)
-tablegen(LLVM LoongArchGenAsmWriter.inc -gen-asm-writer)
-tablegen(LLVM LoongArchGenDAGISel.inc -gen-dag-isel)
-tablegen(LLVM LoongArchGenDisassemblerTables.inc -gen-disassembler)
-tablegen(LLVM LoongArchGenInstrInfo.inc -gen-instr-info)
-tablegen(LLVM LoongArchGenMCPseudoLowering.inc -gen-pseudo-lowering)
-tablegen(LLVM LoongArchGenMCCodeEmitter.inc -gen-emitter)
-tablegen(LLVM LoongArchGenRegisterInfo.inc -gen-register-info)
-tablegen(LLVM LoongArchGenSDNodeInfo.inc -gen-sd-node-info)
-tablegen(LLVM LoongArchGenSubtargetInfo.inc -gen-subtarget)
+llvm_tablegen(LoongArchGenAsmMatcher.inc -gen-asm-matcher)
+llvm_tablegen(LoongArchGenAsmWriter.inc -gen-asm-writer)
+llvm_tablegen(LoongArchGenDAGISel.inc -gen-dag-isel)
+llvm_tablegen(LoongArchGenDisassemblerTables.inc -gen-disassembler)
+llvm_tablegen(LoongArchGenInstrInfo.inc -gen-instr-info)
+llvm_tablegen(LoongArchGenMCPseudoLowering.inc -gen-pseudo-lowering)
+llvm_tablegen(LoongArchGenMCCodeEmitter.inc -gen-emitter)
+llvm_tablegen(LoongArchGenRegisterInfo.inc -gen-register-info)
+llvm_tablegen(LoongArchGenSDNodeInfo.inc -gen-sd-node-info)
+llvm_tablegen(LoongArchGenSubtargetInfo.inc -gen-subtarget)
+
+set(LLVM_TARGET_DEFINITIONS LoongArchOptions.td)
+llvm_tablegen(LoongArchOptions.inc -gen-opt-parser-defs)
+
+set(LLVM_TARGET_DEFINITIONS MCTargetDesc/LoongArchMCOptions.td)
+llvm_tablegen(LoongArchMCOptions.inc -gen-opt-parser-defs)
 
 add_public_tablegen_target(LoongArchCommonTableGen)
 
 add_llvm_target(LoongArchCodeGen
   LoongArchAsmPrinter.cpp
+  LoongArchCodeGenPassBuilder.cpp
   LoongArchDeadRegisterDefinitions.cpp
   LoongArchExpandAtomicPseudoInsts.cpp
   LoongArchExpandPseudoInsts.cpp
@@ -45,6 +52,8 @@ add_llvm_target(LoongArchCodeGen
   LoongArchDesc
   LoongArchInfo
   MC
+  Option
+  Passes
   Scalar
   SelectionDAG
   Support

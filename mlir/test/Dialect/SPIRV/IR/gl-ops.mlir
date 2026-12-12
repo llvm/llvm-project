@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.GL.Exp
@@ -122,6 +122,60 @@ func.func @inversesqrt(%arg0 : f32) -> () {
 func.func @inversesqrtvec(%arg0 : vector<3xf16>) -> () {
   // CHECK: spirv.GL.InverseSqrt {{%.*}} : vector<3xf16>
   %2 = spirv.GL.InverseSqrt %arg0 : vector<3xf16>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.GL.MatrixInverse
+//===----------------------------------------------------------------------===//
+
+func.func @matrix_inverse(%matrix : !spirv.matrix<4 x vector<4xf32>>) -> () {
+  // CHECK: spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<4 x vector<4xf32>>
+  %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<4 x vector<4xf32>>
+  return
+}
+
+func.func @matrix_inverse_2x2(%matrix : !spirv.matrix<2 x vector<2xf32>>) -> () {
+  // CHECK: spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf32>>
+  %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<2 x vector<2xf32>>
+  return
+}
+
+func.func @matrix_inverse_f16(%matrix : !spirv.matrix<2 x vector<2xf16>>) -> () {
+  // CHECK: spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf16>>
+  %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<2 x vector<2xf16>>
+  return
+}
+
+func.func @matrix_inverse_f64(%matrix : !spirv.matrix<2 x vector<2xf64>>) -> () {
+  // CHECK: spirv.GL.MatrixInverse {{%.*}} : !spirv.matrix<2 x vector<2xf64>>
+  %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<2 x vector<2xf64>>
+  return
+}
+
+// -----
+
+func.func @matrix_inverse_non_square(%matrix : !spirv.matrix<3 x vector<4xf32>>) -> () {
+  // expected-error @+1 {{op operand #0 must be square Matrix of 16/32/64-bit float values, but got '!spirv.matrix<3 x vector<4xf32>>'}}
+  %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<3 x vector<4xf32>>
+  return
+}
+
+// -----
+
+func.func @matrix_inverse_integer(%arg0 : i32) -> () {
+  // expected-error @+1 {{'spirv.GL.MatrixInverse' op operand #0 must be square Matrix of 16/32/64-bit float values, but got 'i32'}}
+  %0 = spirv.GL.MatrixInverse %arg0 : i32
+  return
+}
+
+// -----
+
+func.func @matrix_inverse_result_type_mismatch(%matrix : !spirv.matrix<2 x vector<2xf32>>) -> () {
+  // expected-error @+1 {{'spirv.GL.MatrixInverse' op requires the same type for all operands and results}}
+  %0 = "spirv.GL.MatrixInverse"(%matrix) : (!spirv.matrix<2 x vector<2xf32>>) -> !spirv.matrix<2 x vector<2xf64>>
   return
 }
 
@@ -840,6 +894,62 @@ func.func @reflect_invalid_type(%arg0 : i32, %arg1 : i32) {
 // -----
 
 //===----------------------------------------------------------------------===//
+// spirv.GL.Refract
+//===----------------------------------------------------------------------===//
+
+func.func @refract_scalar(%arg0 : f32, %arg1 : f32, %arg2 : f32) {
+  %0 = spirv.GL.Refract %arg0, %arg1, %arg2 : f32, f32, f32 -> f32
+  // CHECK: %{{.+}} = spirv.GL.Refract %{{.+}}, %{{.+}}, %{{.+}} : f32, f32, f32 -> f32
+  return
+}
+
+func.func @refract_vector(%arg0 : vector<3xf32>, %arg1 : vector<3xf32>, %arg2 : f32) {
+  %0 = spirv.GL.Refract %arg0, %arg1, %arg2 : vector<3xf32>, vector<3xf32>, f32 -> vector<3xf32>
+  // CHECK: %{{.+}} = spirv.GL.Refract %{{.+}}, %{{.+}}, %{{.+}} : vector<3xf32>, vector<3xf32>, f32 -> vector<3xf32>
+  return
+}
+
+func.func @refract_vector_different_eta_width(%arg0 : vector<3xf64>, %arg1 : vector<3xf64>, %arg2 : f32) {
+  %0 = spirv.GL.Refract %arg0, %arg1, %arg2 : vector<3xf64>, vector<3xf64>, f32 -> vector<3xf64>
+  // CHECK: %{{.+}} = spirv.GL.Refract %{{.+}}, %{{.+}}, %{{.+}} : vector<3xf64>, vector<3xf64>, f32 -> vector<3xf64>
+  return
+}
+
+// -----
+
+func.func @refract_invalid_type(%arg0 : i32, %arg1 : i32, %arg2 : f32) {
+  // expected-error @+1 {{'spirv.GL.Refract' op operand #0 must be 16/32/64-bit float or fixed-length vector of 16/32/64-bit float values}}
+  %0 = spirv.GL.Refract %arg0, %arg1, %arg2 : i32, i32, f32 -> i32
+  return
+}
+
+// -----
+
+func.func @refract_invalid_eta_vector(%arg0 : vector<3xf32>, %arg1 : vector<3xf32>, %arg2 : vector<3xf32>) {
+  // expected-error @+1 {{'spirv.GL.Refract' op operand #2 must be 16/32/64-bit float}}
+  %0 = spirv.GL.Refract %arg0, %arg1, %arg2 : vector<3xf32>, vector<3xf32>, vector<3xf32> -> vector<3xf32>
+  return
+}
+
+// -----
+
+func.func @refract_arg_mismatch(%arg0 : vector<3xf32>, %arg1 : vector<4xf32>, %arg2 : f32) {
+  // expected-error @+1 {{'spirv.GL.Refract' op failed to verify that all of {i, n, result} have same type}}
+  %0 = spirv.GL.Refract %arg0, %arg1, %arg2 : vector<3xf32>, vector<4xf32>, f32 -> vector<3xf32>
+  return
+}
+
+// -----
+
+func.func @refract_result_mismatch(%arg0 : vector<3xf32>, %arg1 : vector<3xf32>, %arg2 : f32) {
+  // expected-error @+1 {{'spirv.GL.Refract' op failed to verify that all of {i, n, result} have same type}}
+  %0 = spirv.GL.Refract %arg0, %arg1, %arg2 : vector<3xf32>, vector<3xf32>, f32 -> vector<4xf32>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
 // spirv.GL.Step
 //===----------------------------------------------------------------------===//
 
@@ -1138,6 +1248,58 @@ func.func @pack_snorm_4x8_scalar_in(%arg0 : f32) -> () {
 func.func @pack_snorm_4x8_vector_out(%arg0 : vector<4xf32>) -> () {
   // expected-error @+1 {{invalid kind of type specified: expected builtin.integer, but found 'vector<4xi32>'}}
   %0 = spirv.GL.PackSnorm4x8 %arg0 : vector<4xf32> -> vector<4xi32>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.GL.PackUnorm4x8
+//===----------------------------------------------------------------------===//
+
+func.func @pack_unorm_4x8(%arg0 : vector<4xf32>) -> () {
+  // CHECK: spirv.GL.PackUnorm4x8 {{%.*}} : vector<4xf32> -> i32
+  %0 = spirv.GL.PackUnorm4x8 %arg0 : vector<4xf32> -> i32
+  return
+}
+
+// -----
+
+func.func @pack_unorm_4x8_i16_output(%arg0 : vector<4xf32>) -> () {
+  // expected-error @+1 {{op result #0 must be Int32, but got 'i16'}}
+  %0 = spirv.GL.PackUnorm4x8 %arg0 : vector<4xf32> -> i16
+  return
+}
+
+// -----
+
+func.func @pack_unorm_4x8_wrong_vec_size(%arg0 : vector<3xf32>) -> () {
+  // expected-error @+1 {{op operand #0 must be vector of Float32 values of length 4, but got 'vector<3xf32>'}}
+  %0 = spirv.GL.PackUnorm4x8 %arg0 : vector<3xf32> -> i32
+  return
+}
+
+// -----
+
+func.func @pack_unorm_4x8_wrong_vec_type(%arg0 : vector<4xi32>) -> () {
+  // expected-error @+1 {{op operand #0 must be vector of Float32 values of length 4, but got 'vector<4xi32>'}}
+  %0 = spirv.GL.PackUnorm4x8 %arg0 : vector<4xi32> -> i32
+  return
+}
+
+// -----
+
+func.func @pack_unorm_4x8_scalar_in(%arg0 : f32) -> () {
+  // expected-error @+1 {{invalid kind of type specified: expected builtin.vector, but found 'f32'}}
+  %0 = spirv.GL.PackUnorm4x8 %arg0 : f32 -> i32
+  return
+}
+
+// -----
+
+func.func @pack_unorm_4x8_vector_out(%arg0 : vector<4xf32>) -> () {
+  // expected-error @+1 {{invalid kind of type specified: expected builtin.integer, but found 'vector<4xi32>'}}
+  %0 = spirv.GL.PackUnorm4x8 %arg0 : vector<4xf32> -> vector<4xi32>
   return
 }
 

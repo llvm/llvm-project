@@ -10,9 +10,9 @@ add_libc_test(
     libc.include.stdio
     libc.hdr.fcntl_macros
     libc.hdr.stdio_macros
+    libc.hdr.types.ssize_t
     libc.src.__support.CPP.scope
     libc.src.__support.macros.properties.os
-    libc.src.errno.errno
     libc.src.fcntl.fcntl
     libc.src.stdio.clearerr
     libc.src.stdio.fclose
@@ -20,10 +20,13 @@ add_libc_test(
     libc.src.stdio.ferror
     libc.src.stdio.fflush
     libc.src.stdio.fileno
+    libc.src.stdio.fmemopen
     libc.src.stdio.fopen
+    libc.src.stdio.fopencookie
     libc.src.stdio.fread
     libc.src.stdio.freopen
     libc.src.stdio.fwrite
+    libc.src.stdio.remove
     libc.src.stdio.stdout
     libc.src.unistd.close
     libc.src.wchar.fwide
@@ -39,7 +42,6 @@ add_libc_test(
     fileop_test.cpp
   DEPENDS
     libc.include.stdio
-    libc.src.errno.errno
     libc.src.stdio.clearerr
     libc.src.stdio.fclose
     libc.src.stdio.feof
@@ -113,11 +115,19 @@ add_libc_test(
     setvbuf_test.cpp
   DEPENDS
     libc.include.stdio
-    libc.src.errno.errno
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.stdio_macros
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.scope
+    libc.src.stdio.clearerr
     libc.src.stdio.fclose
+    libc.src.stdio.fflush
     libc.src.stdio.fopen
     libc.src.stdio.fread
     libc.src.stdio.fwrite
+    libc.src.stdio.remove
     libc.src.stdio.setvbuf
     libc.test.UnitTest.ErrnoCheckingTest
 )
@@ -130,7 +140,6 @@ add_libc_test(
     unlocked_fileop_test.cpp
   DEPENDS
     libc.include.stdio
-    libc.src.errno.errno
     libc.src.stdio.clearerr_unlocked
     libc.src.stdio.fclose
     libc.src.stdio.feof_unlocked
@@ -151,17 +160,18 @@ add_libc_test(
     fmemopen_test.cpp
   DEPENDS
     libc.include.stdio
+    libc.hdr.errno_macros
     libc.hdr.stdio_macros
     libc.hdr.types.off_t
     libc.src.__support.CPP.limits
     libc.src.__support.CPP.scope
-    libc.src.errno.errno
     libc.src.stdio.clearerr
     libc.src.stdio.fclose
     libc.src.stdio.feof
     libc.src.stdio.ferror
     libc.src.stdio.fflush
     libc.src.stdio.fgetc
+    libc.src.stdio.fileno
     libc.src.stdio.fmemopen
     libc.src.stdio.fread
     libc.src.stdio.fseek
@@ -182,19 +192,25 @@ add_libc_test(
     fopencookie_test.cpp
   DEPENDS
     libc.include.stdio
+    libc.hdr.errno_macros
+    libc.hdr.stdio_macros
     libc.hdr.types.off_t
     libc.hdr.types.size_t
-    libc.src.errno.errno
+    libc.hdr.types.ssize_t
+    libc.src.__support.CPP.scope
+    libc.src.__support.libc_errno
     libc.src.stdio.clearerr
     libc.src.stdio.fclose
     libc.src.stdio.feof
     libc.src.stdio.ferror
     libc.src.stdio.fflush
+    libc.src.stdio.fileno
     libc.src.stdio.fopencookie
     libc.src.stdio.fread
     libc.src.stdio.fseek
     libc.src.stdio.fwrite
     libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
     libc.test.UnitTest.MemoryMatcher
 )
 
@@ -202,7 +218,7 @@ if(LIBC_CONF_PRINTF_DISABLE_FLOAT)
   libc_add_definition(sprintf_test_copts "LIBC_COPT_PRINTF_DISABLE_FLOAT")
 endif()
 if(LIBC_CONF_PRINTF_FLOAT_TO_STR_USE_DYADIC_FLOAT OR
-  LIBC_CONF_PRINTF_FLOAT_TO_STR_USE_FLOAT320)
+    LIBC_CONF_PRINTF_FLOAT_TO_STR_USE_FLOAT320)
   libc_add_definition(sprintf_test_copts "LIBC_COPT_FLOAT_TO_STR_REDUCED_PRECISION")
 endif()
 if(LIBC_CONF_PRINTF_DISABLE_INDEX_MODE)
@@ -236,7 +252,9 @@ add_fp_unittest(
   DEPENDS
     libc.src.stdio.sprintf
     libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.properties.types
     libc.src.__support.printf_core.printf_config
+    libc.src.__support.sign
     libc.include.inttypes
     ${wchar_deps}
   COMPILE_OPTIONS
@@ -250,6 +268,7 @@ add_libc_test(
   SRCS
     snprintf_test.cpp
   DEPENDS
+    libc.src.__support.CPP.limits
     libc.src.stdio.snprintf
 )
 
@@ -455,7 +474,6 @@ add_libc_test(
     perror_test.cpp
   DEPENDS
     libc.src.stdio.perror
-    libc.src.errno.errno
 )
 
 add_libc_test(
@@ -487,7 +505,6 @@ set(fopen_test_deps)
 if(LIBC_TARGET_OS STREQUAL "linux")
   list(APPEND fopen_test_deps
     libc.hdr.fcntl_macros
-    libc.src.errno.errno
     libc.src.fcntl.fcntl
     libc.src.stdio.fileno
     libc.src.stdio.remove
@@ -526,6 +543,49 @@ add_libc_test(
     libc.src.stdio.fread
 )
 
+add_libc_test(
+  putc_unlocked_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    putc_unlocked_test.cpp
+  DEPENDS
+    libc.hdr.stdio_macros
+    libc.src.__support.CPP.scope
+    libc.src.stdio.fclose
+    libc.src.stdio.ferror
+    libc.src.stdio.flockfile
+    libc.src.stdio.fopen
+    libc.src.stdio.fread
+    libc.src.stdio.funlockfile
+    libc.src.stdio.putc_unlocked
+    libc.src.string.memcmp
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
+  putchar_unlocked_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    putchar_unlocked_test.cpp
+  DEPENDS
+    libc.hdr.stdio_macros
+    libc.src.__support.CPP.scope
+    libc.src.stdio.fclose
+    libc.src.stdio.ferror
+    libc.src.stdio.fflush
+    libc.src.stdio.fopen
+    libc.src.stdio.fread
+    libc.src.stdio.freopen
+    libc.src.stdio.putchar_unlocked
+    libc.src.stdio.stdout
+    libc.src.string.memcmp
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
 if(${LIBC_TARGET_OS} STREQUAL "linux")
   add_libc_test(
     remove_test
@@ -536,7 +596,6 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
     DEPENDS
       libc.hdr.sys_stat_macros
       libc.include.unistd
-      libc.src.errno.errno
       libc.src.fcntl.open
       libc.src.stdio.remove
       libc.src.sys.stat.mkdirat
@@ -552,8 +611,9 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
     SRCS
       rename_test.cpp
     DEPENDS
+      libc.hdr.fcntl_macros
       libc.hdr.sys_stat_macros
-      libc.src.errno.errno
+      libc.hdr.unistd_macros
       libc.src.fcntl.open
       libc.src.stdio.rename
       libc.src.unistd.access
@@ -574,7 +634,6 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
       libc.hdr.sys_stat_macros
       libc.hdr.unistd_macros
       libc.src.__support.CPP.scope
-      libc.src.errno.errno
       libc.src.fcntl.open
       libc.src.stdio.renameat
       libc.src.unistd.access
@@ -584,6 +643,33 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
       libc.test.UnitTest.ErrnoSetterMatcher
   )
 
+  add_libc_test(
+    renameat2_test
+    SUITE
+      libc-stdio-tests
+    SRCS
+      renameat2_test.cpp
+    DEPENDS
+      libc.hdr.errno_macros
+      libc.hdr.fcntl_macros
+      libc.hdr.stdio_macros
+      libc.hdr.sys_stat_macros
+      libc.hdr.types.size_t
+      libc.hdr.types.ssize_t
+      libc.hdr.unistd_macros
+      libc.src.__support.CPP.scope
+      libc.src.__support.libc_errno
+      libc.src.fcntl.open
+      libc.src.stdio.renameat2
+      libc.src.unistd.access
+      libc.src.unistd.close
+      libc.src.unistd.read
+      libc.src.unistd.unlink
+      libc.src.unistd.write
+      libc.test.UnitTest.ErrnoCheckingTest
+      libc.test.UnitTest.ErrnoSetterMatcher
+      libc.test.UnitTest.MemoryMatcher
+  )
 
   add_libc_test(
     fdopen_test
@@ -617,12 +703,17 @@ if(${LIBC_TARGET_OS} STREQUAL "linux")
       libc.hdr.fcntl_macros
       libc.hdr.sys_wait_macros
       libc.hdr.types.FILE
+      libc.src.__support.CPP.scope
       libc.src.fcntl.fcntl
+      libc.src.stdio.fclose
       libc.src.stdio.fgets
       libc.src.stdio.fileno
+      libc.src.stdio.fopen
       libc.src.stdio.fputs
+      libc.src.stdio.freopen
       libc.src.stdio.pclose
       libc.src.stdio.popen
+      libc.src.stdio.remove
       libc.src.stdio.snprintf
       libc.src.sys.wait.wait
       libc.test.UnitTest.ErrnoCheckingTest
@@ -639,7 +730,6 @@ add_libc_test(
   DEPENDS
     libc.include.stdio
     libc.src.__support.CPP.scope
-    libc.src.errno.errno
     libc.src.stdio.fclose
     libc.src.stdio.feof
     libc.src.stdio.ferror
@@ -660,7 +750,6 @@ add_libc_test(
   DEPENDS
     libc.include.stdio
     libc.src.__support.CPP.scope
-    libc.src.errno.errno
     libc.src.stdio.fclose
     libc.src.stdio.ferror
     libc.src.stdio.ferror_unlocked
@@ -685,13 +774,106 @@ add_libc_test(
   DEPENDS
     libc.include.stdio
     libc.src.__support.CPP.scope
-    libc.src.errno.errno
     libc.src.stdio.fclose
     libc.src.stdio.feof
     libc.src.stdio.ferror
     libc.src.stdio.fgets
     libc.src.stdio.fopen
     libc.src.stdio.fwrite
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
+  getdelim_impl_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    getdelim_impl_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.func.free
+    libc.hdr.func.malloc
+    libc.hdr.stdint_proxy
+    libc.hdr.stdio_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.CPP.limits
+    libc.src.__support.CPP.scope
+    libc.src.__support.CPP.span
+    libc.src.__support.CPP.string_view
+    libc.src.__support.File.file
+    libc.src.__support.File.file_io_result
+    libc.src.__support.File.platform_file
+    libc.src.__support.File.platform_file_hdr
+    libc.src.__support.error_or
+    libc.src.stdio.generic.getdelim_impl
+    libc.src.string.memory_utils.inline_memcpy
+)
+
+add_libc_test(
+  getdelim_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    getdelim_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.func.free
+    libc.hdr.func.malloc
+    libc.hdr.stdio_macros
+    libc.hdr.types.FILE
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.CPP.scope
+    libc.src.__support.CPP.string_view
+    libc.src.__support.libc_errno
+    libc.src.stdio.clearerr
+    libc.src.stdio.fclose
+    libc.src.stdio.feof
+    libc.src.stdio.ferror
+    libc.src.stdio.fmemopen
+    libc.src.stdio.fopen
+    libc.src.stdio.fseek
+    libc.src.stdio.fwrite
+    libc.src.stdio.getdelim
+    libc.src.stdio.remove
+    libc.src.stdio.ungetc
+    libc.src.wchar.fwide
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
+add_libc_test(
+  getline_test
+  SUITE
+    libc-stdio-tests
+  SRCS
+    getline_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.func.free
+    libc.hdr.func.malloc
+    libc.hdr.stdio_macros
+    libc.hdr.types.FILE
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.CPP.scope
+    libc.src.__support.CPP.string_view
+    libc.src.__support.libc_errno
+    libc.src.stdio.clearerr
+    libc.src.stdio.fclose
+    libc.src.stdio.feof
+    libc.src.stdio.ferror
+    libc.src.stdio.fmemopen
+    libc.src.stdio.fopen
+    libc.src.stdio.fseek
+    libc.src.stdio.fwrite
+    libc.src.stdio.getline
+    libc.src.stdio.remove
+    libc.src.stdio.setvbuf
+    libc.src.stdio.ungetc
+    libc.src.wchar.fwide
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
@@ -745,7 +927,6 @@ add_libc_test(
     libc.hdr.types.size_t
     libc.hdr.types.wint_t
     libc.src.__support.CPP.scope
-    libc.src.errno.errno
     libc.src.stdio.fclose
     libc.src.stdio.feof
     libc.src.stdio.fgetpos
@@ -780,7 +961,6 @@ add_libc_test(
     libc.hdr.types.size_t
     libc.hdr.types.wint_t
     libc.src.__support.CPP.scope
-    libc.src.errno.errno
     libc.src.stdio.fclose
     libc.src.stdio.feof
     libc.src.stdio.ferror

@@ -1,4 +1,12 @@
 ; RUN: opt -S -scalarizer -dxil-op-lower -mtriple=dxil-pc-shadermodel6.3-library < %s | FileCheck %s
+; RUN: opt -S -scalarizer -dxil-op-lower \
+; RUN:   -mtriple=dxil-pc-shadermodel6.0-compute < %s | FileCheck %s
+; RUN: opt -S -scalarizer -dxil-op-lower \
+; RUN:   -mtriple=dxil-pc-shadermodel6.0-pixel < %s | FileCheck %s
+; RUN: opt -S -scalarizer -dxil-op-lower \
+; RUN:   -mtriple=dxil-pc-shadermodel6.5-amplification < %s | FileCheck %s
+; RUN: opt -S -scalarizer -dxil-op-lower \
+; RUN:   -mtriple=dxil-pc-shadermodel6.5-mesh < %s | FileCheck %s
 
 ; Test that for scalar values, QuadReadAcrossX maps down to the DirectX op
 

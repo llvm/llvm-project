@@ -246,17 +246,17 @@ class CUDAKernelCallExpr final : public CallExpr {
 
   CUDAKernelCallExpr(Expr *Fn, CallExpr *Config, ArrayRef<Expr *> Args,
                      QualType Ty, ExprValueKind VK, SourceLocation RP,
-                     FPOptionsOverride FPFeatures, unsigned MinNumArgs);
+                     FPOptionsOverride FPFeatures, unsigned MinNumArgs,
+                     ADLCallKind UsesADL);
 
   CUDAKernelCallExpr(unsigned NumArgs, bool HasFPFeatures, EmptyShell Empty);
 
 public:
-  static CUDAKernelCallExpr *Create(const ASTContext &Ctx, Expr *Fn,
-                                    CallExpr *Config, ArrayRef<Expr *> Args,
-                                    QualType Ty, ExprValueKind VK,
-                                    SourceLocation RP,
-                                    FPOptionsOverride FPFeatures,
-                                    unsigned MinNumArgs = 0);
+  static CUDAKernelCallExpr *
+  Create(const ASTContext &Ctx, Expr *Fn, CallExpr *Config,
+         ArrayRef<Expr *> Args, QualType Ty, ExprValueKind VK,
+         SourceLocation RP, FPOptionsOverride FPFeatures,
+         unsigned MinNumArgs = 0, ADLCallKind UsesADL = NotADL);
 
   static CUDAKernelCallExpr *CreateEmpty(const ASTContext &Ctx,
                                          unsigned NumArgs, bool HasFPFeatures,
@@ -2713,11 +2713,11 @@ public:
   PseudoDestructorTypeStorage(TypeSourceInfo *Info);
 
   TypeSourceInfo *getTypeSourceInfo() const {
-    return Type.dyn_cast<TypeSourceInfo *>();
+    return dyn_cast<TypeSourceInfo *>(Type);
   }
 
   const IdentifierInfo *getIdentifier() const {
-    return Type.dyn_cast<const IdentifierInfo *>();
+    return dyn_cast<const IdentifierInfo *>(Type);
   }
 
   SourceLocation getLocation() const { return Location; }
@@ -2888,6 +2888,13 @@ public:
   }
 };
 
+enum class TypeTraitReturnType {
+  Bool,
+  SizeT,
+  StrongOrdering,
+  StringLiteral,
+};
+
 /// A type trait used in the implementation of various C++11 and
 /// Library TR1 trait templates.
 ///
@@ -2909,14 +2916,14 @@ class TypeTraitExpr final
                 ArrayRef<TypeSourceInfo *> Args, SourceLocation RParenLoc,
                 std::variant<bool, APValue, ComparisonCategoryResult> Value);
 
-  TypeTraitExpr(EmptyShell Empty, bool IsStoredAsBool);
+  TypeTraitExpr(EmptyShell Empty, TypeTraitReturnType ResultKind);
 
   size_t numTrailingObjects(OverloadToken<TypeSourceInfo *>) const {
     return getNumArgs();
   }
 
   size_t numTrailingObjects(OverloadToken<APValue>) const {
-    return TypeTraitExprBits.IsBooleanTypeTrait ? 0 : 1;
+    return isStoredAsBoolean() ? 0 : 1;
   }
 
 public:
@@ -2942,8 +2949,13 @@ public:
                                SourceLocation RParenLoc,
                                ComparisonCategoryResult Value);
 
+  static TypeTraitExpr *Create(const ASTContext &C, QualType T,
+                               SourceLocation Loc, TypeTrait Kind,
+                               ArrayRef<TypeSourceInfo *> Args,
+                               SourceLocation RParenLoc, StringRef Value);
+
   static TypeTraitExpr *CreateDeserialized(const ASTContext &C,
-                                           bool IsStoredAsBool,
+                                           TypeTraitReturnType ResultKind,
                                            unsigned NumArgs);
 
   /// Determine which type trait this expression uses.
@@ -2951,22 +2963,37 @@ public:
     return static_cast<TypeTrait>(TypeTraitExprBits.Kind);
   }
 
-  bool isStoredAsBoolean() const {
-    return TypeTraitExprBits.IsBooleanTypeTrait;
+  TypeTraitReturnType getResultKind() const {
+    return static_cast<TypeTraitReturnType>(TypeTraitExprBits.ReturnType);
   }
 
-  bool isStoredAsComparisonResult() const {
-    return TypeTraitExprBits.IsComparisonResult;
+  bool isStoredAsBoolean() const {
+    return getResultKind() == TypeTraitReturnType::Bool;
+  }
+
+  bool isStoredAsStrongOrdering() const {
+    return getResultKind() == TypeTraitReturnType::StrongOrdering;
+  }
+
+  bool isStoredAsStringLiteral() const {
+    return getResultKind() == TypeTraitReturnType::StringLiteral;
   }
 
   bool getBoolValue() const {
-    assert(!isValueDependent() && TypeTraitExprBits.IsBooleanTypeTrait);
+    assert(!isValueDependent() && isStoredAsBoolean());
     return TypeTraitExprBits.Value;
   }
 
   const APValue &getAPValue() const {
-    assert(!isValueDependent() && !TypeTraitExprBits.IsBooleanTypeTrait);
+    assert(!isValueDependent() && !isStoredAsBoolean());
     return *getTrailingObjects<APValue>();
+  }
+
+  /// Get the stored string literal.
+  const StringLiteral *getStringLiteral() const {
+    assert(!isValueDependent() && isStoredAsStringLiteral());
+    return cast<StringLiteral>(
+        getAPValue().getLValueBase().get<const Expr *>());
   }
 
   /// Determine the number of arguments to this type trait.
@@ -3245,6 +3272,12 @@ public:
 
   /// Gets the number of declarations in the unresolved set.
   unsigned getNumDecls() const { return OverloadExprBits.NumResults; }
+
+  /// If the unresolved set contains exactly one declaration, returns it;
+  /// otherwise returns null.
+  NamedDecl *getAsSingleDecl() const {
+    return getNumDecls() == 1 ? *decls_begin() : nullptr;
+  }
 
   /// Gets the full name info.
   const DeclarationNameInfo &getNameInfo() const { return NameInfo; }

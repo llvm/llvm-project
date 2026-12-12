@@ -332,7 +332,9 @@ are commonly used on Windows.
   `-DLLDB_EMBED_PYTHON_HOME=OFF -DLLDB_ENABLE_PYTHON_LIMITED_API=ON`; LLDB then
   links against the stable-ABI `python3.dll` instead and locates it at runtime
   through `PATH`. The `LLDB_PYTHON_LIBRARY` environment variable overrides that
-  search with an absolute path to the versioned Python DLL.
+  search with an absolute path to the versioned Python DLL. When the variable
+  is set LLDB never falls back to the search. If that DLL fails to load, Python
+  is unavailable.
 - `LLDB_PYTHON_HOME` (Only created when `LLDB_EMBED_PYTHON_HOME` is 1): The path
   baked in as `PYTHONHOME`. It defaults to the directory holding the Python
   interpreter that CMake found. For a Windows install, it's the same as

@@ -20,6 +20,7 @@
 #include "clang/AST/Type.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/SourceLocation.h"
+#include "clang/Basic/TargetInfo.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/Lookup.h"
 #include "clang/Sema/Sema.h"
@@ -71,12 +72,13 @@ void HLSLExternalSemaSource::InitializeSema(Sema &S) {
   defineHLSLTypesWithForwardDeclarations();
   defineHLSLAtomicIntrinsics();
 
+  if (SemaPtr->getLangOpts().getHLSLVersion() >= LangOptions::HLSL_202x)
+    return;
+
   // This adds a `using namespace hlsl` directive. In DXC, we don't put HLSL's
   // built in types inside a namespace, but we are planning to change that in
-  // the near future. In order to be source compatible older versions of HLSL
-  // will need to implicitly use the hlsl namespace. For now in clang everything
-  // will get added to the namespace, and we can remove the using directive for
-  // future language versions to match HLSL's evolution.
+  // the near future. In order to be source compatible, HLSL before 202x
+  // will need to implictly use the hlsl namespace.
   auto *UsingDecl = UsingDirectiveDecl::Create(
       AST, AST.getTranslationUnitDecl(), SourceLocation(), SourceLocation(),
       NestedNameSpecifierLoc(), SourceLocation(), HLSLNamespace,
@@ -517,6 +519,7 @@ addVectorTexturePartialSpecialization(Sema &S, NamespaceDecl *HLSLNamespace,
 // this concept:
 // template<typename T> concept is_typed_resource_element_compatible =
 // __is_typed_resource_element_compatible<T>;
+// For SPIR-V, use the Vulkan-specific concept and builtin instead.
 static Expr *constructTypedBufferConstraintExpr(Sema &S, SourceLocation NameLoc,
                                                 TemplateTypeParmDecl *T) {
   ASTContext &Context = S.getASTContext();
@@ -531,9 +534,11 @@ static Expr *constructTypedBufferConstraintExpr(Sema &S, SourceLocation NameLoc,
   TypeSourceInfo *TTypeSourceInfo =
       Context.getTrivialTypeSourceInfo(TType, NameLoc);
 
+  TypeTrait Trait = Context.getTargetInfo().getTriple().isSPIRV()
+                        ? UTT_IsVulkanTypedResourceElementCompatible
+                        : UTT_IsTypedResourceElementCompatible;
   TypeTraitExpr *TypedResExpr = TypeTraitExpr::Create(
-      Context, BoolTy, NameLoc, UTT_IsTypedResourceElementCompatible,
-      {TTypeSourceInfo}, NameLoc, true);
+      Context, BoolTy, NameLoc, Trait, {TTypeSourceInfo}, NameLoc, true);
 
   return TypedResExpr;
 }
@@ -643,8 +648,10 @@ static ConceptDecl *constructBufferConceptDecl(Sema &S, NamespaceDecl *NSD,
 
   switch (BT) {
   case HLSLBufferType::Typed:
-    DeclName = DeclarationName(
-        &Context.Idents.get("__is_typed_resource_element_compatible"));
+    DeclName = DeclarationName(&Context.Idents.get(
+        Context.getTargetInfo().getTriple().isSPIRV()
+            ? "__is_vulkan_typed_resource_element_compatible"
+            : "__is_typed_resource_element_compatible"));
     ConstraintExpr = constructTypedBufferConstraintExpr(S, DeclLoc, T);
     break;
   case HLSLBufferType::Structured:

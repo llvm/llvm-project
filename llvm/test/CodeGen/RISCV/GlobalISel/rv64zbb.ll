@@ -126,13 +126,13 @@ define signext i32 @log2_ceil_i32(i32 signext %a) nounwind {
 ; RV64I-NEXT:    addi sp, sp, -16
 ; RV64I-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
 ; RV64I-NEXT:    sd s0, 0(sp) # 8-byte Folded Spill
-; RV64I-NEXT:    addiw a1, a0, -1
+; RV64I-NEXT:    addiw a0, a0, -1
 ; RV64I-NEXT:    li s0, 32
-; RV64I-NEXT:    li a0, 32
-; RV64I-NEXT:    beqz a1, .LBB2_2
+; RV64I-NEXT:    li a1, 32
+; RV64I-NEXT:    beqz a0, .LBB2_2
 ; RV64I-NEXT:  # %bb.1: # %cond.false
-; RV64I-NEXT:    srliw a0, a1, 1
-; RV64I-NEXT:    or a0, a1, a0
+; RV64I-NEXT:    srliw a1, a0, 1
+; RV64I-NEXT:    or a0, a0, a1
 ; RV64I-NEXT:    srliw a1, a0, 2
 ; RV64I-NEXT:    or a0, a0, a1
 ; RV64I-NEXT:    srliw a1, a0, 4
@@ -162,9 +162,9 @@ define signext i32 @log2_ceil_i32(i32 signext %a) nounwind {
 ; RV64I-NEXT:    call __muldi3
 ; RV64I-NEXT:    li a1, 32
 ; RV64I-NEXT:    srliw a0, a0, 24
-; RV64I-NEXT:    sub a0, a1, a0
+; RV64I-NEXT:    sub a1, a1, a0
 ; RV64I-NEXT:  .LBB2_2: # %cond.end
-; RV64I-NEXT:    subw a0, s0, a0
+; RV64I-NEXT:    subw a0, s0, a1
 ; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    addi sp, sp, 16
@@ -555,13 +555,13 @@ define signext i32 @ffs_i32(i32 signext %a) nounwind {
 ; RV64I-NEXT:    and a0, a0, a1
 ; RV64I-NEXT:    addi a1, a2, 257
 ; RV64I-NEXT:    call __muldi3
-; RV64I-NEXT:    mv a1, a0
-; RV64I-NEXT:    li a0, 0
+; RV64I-NEXT:    li a1, 0
 ; RV64I-NEXT:    beqz s0, .LBB9_2
 ; RV64I-NEXT:  # %bb.1:
-; RV64I-NEXT:    srliw a0, a1, 24
-; RV64I-NEXT:    addiw a0, a0, 1
+; RV64I-NEXT:    srliw a1, a0, 24
+; RV64I-NEXT:    addiw a1, a1, 1
 ; RV64I-NEXT:  .LBB9_2:
+; RV64I-NEXT:    mv a0, a1
 ; RV64I-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    ld s0, 0(sp) # 8-byte Folded Reload
 ; RV64I-NEXT:    addi sp, sp, 16
@@ -569,13 +569,13 @@ define signext i32 @ffs_i32(i32 signext %a) nounwind {
 ;
 ; RV64ZBB-LABEL: ffs_i32:
 ; RV64ZBB:       # %bb.0:
-; RV64ZBB-NEXT:    mv a1, a0
-; RV64ZBB-NEXT:    li a0, 0
-; RV64ZBB-NEXT:    beqz a1, .LBB9_2
+; RV64ZBB-NEXT:    li a1, 0
+; RV64ZBB-NEXT:    beqz a0, .LBB9_2
 ; RV64ZBB-NEXT:  # %bb.1:
-; RV64ZBB-NEXT:    ctzw a0, a1
-; RV64ZBB-NEXT:    addiw a0, a0, 1
+; RV64ZBB-NEXT:    ctzw a1, a0
+; RV64ZBB-NEXT:    addiw a1, a1, 1
 ; RV64ZBB-NEXT:  .LBB9_2:
+; RV64ZBB-NEXT:    mv a0, a1
 ; RV64ZBB-NEXT:    ret
   %1 = call i32 @llvm.cttz.i32(i32 %a, i1 true)
   %2 = add i32 %1, 1
@@ -1106,8 +1106,7 @@ define signext i32 @bswap_i32(i32 signext %a) nounwind {
 ; RV64ZBB-LABEL: bswap_i32:
 ; RV64ZBB:       # %bb.0:
 ; RV64ZBB-NEXT:    rev8 a0, a0
-; RV64ZBB-NEXT:    srli a0, a0, 32
-; RV64ZBB-NEXT:    sext.w a0, a0
+; RV64ZBB-NEXT:    srai a0, a0, 32
 ; RV64ZBB-NEXT:    ret
   %1 = tail call i32 @llvm.bswap.i32(i32 %a)
   ret i32 %1
@@ -1204,8 +1203,7 @@ define i32 @zext_i16_i32(i1 %z, ptr %x, i32 %y) {
 ; RV64ZBB-NEXT:    mv a0, a2
 ; RV64ZBB-NEXT:    ret
 ; RV64ZBB-NEXT:  .LBB35_2:
-; RV64ZBB-NEXT:    lh a0, 0(a1)
-; RV64ZBB-NEXT:    zext.h a0, a0
+; RV64ZBB-NEXT:    lhu a0, 0(a1)
 ; RV64ZBB-NEXT:    ret
   %w = load i16, ptr %x
   %a = freeze i16 %w
@@ -1238,7 +1236,6 @@ define i32 @sext_i16_i32(i1 %z, ptr %x, i32 %y) {
 ; RV64ZBB-NEXT:    ret
 ; RV64ZBB-NEXT:  .LBB36_2:
 ; RV64ZBB-NEXT:    lh a0, 0(a1)
-; RV64ZBB-NEXT:    sext.h a0, a0
 ; RV64ZBB-NEXT:    ret
   %w = load i16, ptr %x
   %a = freeze i16 %w

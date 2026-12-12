@@ -154,7 +154,7 @@ END SUBROUTINE test_interop_17
 ! only a device (or other non-action) clause is invalid.
 SUBROUTINE test_interop_18(dev)
   INTEGER :: dev
-  !ERROR: At least one action-clause (INIT, USE, or DESTROY) must appear on the INTEROP construct
+  !ERROR: One of DESTROY, INIT or USE clauses is required on INTEROP directive
   !$OMP INTEROP DEVICE(dev)
   PRINT *, 'pass'
 END SUBROUTINE test_interop_18
@@ -188,3 +188,12 @@ SUBROUTINE test_interop_22()
   !$OMP INTEROP DESTROY(omp_all_memory)
   PRINT *, 'pass'
 END SUBROUTINE test_interop_22
+
+! The order of modifiers is not significant in OpenMP 5.2, so PREFER_TYPE may
+! follow the interop-types.
+SUBROUTINE test_interop_23()
+  USE omp_lib
+  INTEGER(OMP_INTEROP_KIND) :: obj
+  !$OMP INTEROP INIT(TARGET, TARGETSYNC, PREFER_TYPE("cuda"): obj)
+  PRINT *, 'pass'
+END SUBROUTINE test_interop_23

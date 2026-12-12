@@ -40,12 +40,13 @@ bool useSmallMappingSize(const Twine &Path);
 /// Thread-safe alternative to \c sys::fs::lockFile. This does not support all
 /// the platforms that \c sys::fs::lockFile does, so keep it in the CAS library
 /// for now.
-std::error_code lockFileThreadSafe(int FD, llvm::sys::fs::LockKind Kind);
+LLVM_ABI_FOR_TEST std::error_code
+lockFileThreadSafe(int FD, llvm::sys::fs::LockKind Kind);
 
 /// Thread-safe alternative to \c sys::fs::unlockFile. This does not support all
 /// the platforms that \c sys::fs::lockFile does, so keep it in the CAS library
 /// for now.
-std::error_code unlockFileThreadSafe(int FD);
+LLVM_ABI_FOR_TEST std::error_code unlockFileThreadSafe(int FD);
 
 /// Thread-safe alternative to \c sys::fs::tryLockFile. This does not support
 /// all the platforms that \c sys::fs::lockFile does, so keep it in the CAS
@@ -72,7 +73,7 @@ LLVM_ABI_FOR_TEST Expected<uint64_t> getBootTime();
 
 /// Helper RAII class for copying a file to a unique file path. At destruction
 /// time it will delete any new temporary files created.
-class UniqueTempFile {
+class LLVM_ABI_FOR_TEST UniqueTempFile {
 public:
   UniqueTempFile() = default;
   ~UniqueTempFile();

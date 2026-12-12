@@ -16,6 +16,7 @@
 #include "lldb/Utility/Log.h"
 #include "lldb/Utility/Stream.h"
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/ConvertUTF.h"
@@ -26,6 +27,7 @@
 #endif
 
 #include <cstdio>
+#include <mutex>
 #include <variant>
 
 using namespace lldb_private;
@@ -35,6 +37,122 @@ using llvm::cantFail;
 using llvm::Error;
 using llvm::Expected;
 using llvm::Twine;
+
+// FIXME: Call PyThreadState_GetInterpreter directly when Python 3.9 becomes the
+// minimum.
+#if PY_VERSION_HEX >= 0x03090000 && defined(Py_LIMITED_API) &&                 \
+    Py_LIMITED_API < 0x03090000
+extern "C" PyAPI_FUNC(PyInterpreterState *)
+    PyThreadState_GetInterpreter(PyThreadState *tstate);
+#endif
+
+static PyInterpreterState *GetInterpreter(PyThreadState *thread_state) {
+#if PY_VERSION_HEX >= 0x03090000
+  return PyThreadState_GetInterpreter(thread_state);
+#else
+  llvm_unreachable("sub-interpreters are not enabled");
+#endif
+}
+
+/// The main interpreter after EnableSubInterpreters succeeded.
+static PyInterpreterState *g_main_interpreter = nullptr;
+
+bool python::EnableSubInterpreters() {
+  // Python isolates sub-interpreters as of 3.12, but the API to select one is
+  // available as of 3.9.
+  PyObject *hexversion = PySys_GetObject("hexversion");
+  if (PY_VERSION_HEX < 0x03090000 || !hexversion ||
+      PyLong_AsLong(hexversion) < 0x030c0000)
+    return false;
+
+  g_main_interpreter = GetInterpreter(PyThreadState_Get());
+  assert(PyInterpreterState_GetID(g_main_interpreter) == kMainInterpreterID &&
+         "not in the main interpreter");
+  return true;
+}
+
+namespace {
+class SubInterpreters {
+public:
+  void Add(PyInterpreterState *interpreter) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    m_interpreters[PyInterpreterState_GetID(interpreter)] = interpreter;
+  }
+
+  PyInterpreterState *Find(int64_t id) {
+    std::lock_guard<std::mutex> guard(m_mutex);
+    return m_interpreters.lookup(id);
+  }
+
+private:
+  std::mutex m_mutex;
+  llvm::SmallDenseMap<int64_t, PyInterpreterState *, 8> m_interpreters;
+};
+} // namespace
+
+static SubInterpreters &GetSubInterpreters() {
+  // Intentional leak to allow taking the GIL in the destructor chain.
+  static SubInterpreters *g_sub_interpreters = new SubInterpreters();
+  return *g_sub_interpreters;
+}
+
+Expected<int64_t> python::CreateSubInterpreter() {
+  if (!g_main_interpreter)
+    return llvm::createStringError("sub-interpreters are not enabled");
+
+  PyThreadState *previous = PyThreadState_Get();
+  PyThreadState *thread_state = Py_NewInterpreter();
+  if (!thread_state)
+    return llvm::createStringError("Py_NewInterpreter failed");
+
+  PyInterpreterState *interpreter = GetInterpreter(thread_state);
+  GetSubInterpreters().Add(interpreter);
+
+  // Keep the thread state Py_NewInterpreter made. Python 3.12 cannot create a
+  // thread state for an interpreter whose last one was deleted.
+  PyThreadState_Swap(previous);
+  return PyInterpreterState_GetID(interpreter);
+}
+
+int64_t python::GetCurrentSubInterpreter() {
+  if (!g_main_interpreter)
+    return kMainInterpreterID;
+  int64_t id = PyInterpreterState_GetID(GetInterpreter(PyThreadState_Get()));
+  return GetSubInterpreters().Find(id) ? id : kMainInterpreterID;
+}
+
+GIL::GIL(int64_t id) {
+  PyInterpreterState *interpreter = id == kMainInterpreterID
+                                        ? g_main_interpreter
+                                        : GetSubInterpreters().Find(id);
+  assert((id == kMainInterpreterID || interpreter) && "not a sub-interpreter");
+
+  // PyGILState_Ensure chooses the interpreter itself: the one this thread ran
+  // last, or else the main interpreter. Use it if that is the selected
+  // interpreter, or if none is selected.
+  PyThreadState *last = PyGILState_GetThisThreadState();
+  if (!interpreter || (last ? GetInterpreter(last) == interpreter
+                            : interpreter == g_main_interpreter)) {
+    m_state = PyGILState_Ensure();
+    assert(!PyErr_Occurred());
+    return;
+  }
+
+  // PyThreadState_Swap attaches the new thread state, which takes the GIL.
+  m_thread_state = PyThreadState_New(interpreter);
+  m_previous_thread_state = PyThreadState_Swap(m_thread_state);
+}
+
+GIL::~GIL() {
+  if (!m_thread_state) {
+    PyGILState_Release(m_state);
+    return;
+  }
+
+  PyThreadState_Clear(m_thread_state);
+  PyThreadState_Swap(m_previous_thread_state);
+  PyThreadState_Delete(m_thread_state);
+}
 
 template <> Expected<bool> python::As<bool>(Expected<PythonObject> &&obj) {
   if (!obj)
@@ -1185,7 +1303,7 @@ public:
 
   ~OwnedPythonFile() override {
     assert(m_py_obj);
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     Close();
     // we need to ensure the python object is released while we still
     // hold the GIL
@@ -1193,7 +1311,7 @@ public:
   }
 
   bool IsPythonSideValid() const {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     auto closed = As<bool>(m_py_obj.GetAttribute("closed"));
     if (!closed) {
       llvm::consumeError(closed.takeError());
@@ -1209,7 +1327,7 @@ public:
   Status Close() override {
     assert(m_py_obj);
     Status py_error, base_error;
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     if (!m_borrowed) {
       auto r = m_py_obj.CallMethod("close");
       if (!r)
@@ -1232,6 +1350,8 @@ public:
 protected:
   PythonFile m_py_obj;
   bool m_borrowed;
+  /// The interpreter that owns the Python object.
+  int64_t m_interpreter = GetCurrentSubInterpreter();
 };
 } // namespace
 
@@ -1266,7 +1386,7 @@ public:
 
   Status Close() override {
     assert(m_py_obj);
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     if (m_borrowed)
       return Flush();
     auto r = m_py_obj.CallMethod("close");
@@ -1277,7 +1397,7 @@ public:
   }
 
   Status Flush() override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     auto r = m_py_obj.CallMethod("flush");
     if (!r)
       // Cloning since the wrapped exception may still reference the PyThread.
@@ -1286,7 +1406,7 @@ public:
   }
 
   Expected<File::OpenOptions> GetOptions() const override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     return GetOptionsForPyObject(m_py_obj);
   }
 
@@ -1313,7 +1433,7 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     PyObject *pybuffer_p = PyMemoryView_FromMemory(
         const_cast<char *>((const char *)buf), num_bytes, PyBUF_READ);
     if (!pybuffer_p)
@@ -1333,7 +1453,7 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     static_assert(sizeof(long long) >= sizeof(size_t), "overflow");
     auto pybuffer_obj =
         m_py_obj.CallMethod("read", (unsigned long long)num_bytes);
@@ -1371,7 +1491,7 @@ public:
   int GetDescriptor() const override { return m_descriptor; }
 
   Status Write(const void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     auto pystring =
         PythonString::FromUTF8(llvm::StringRef((const char *)buf, num_bytes));
     if (!pystring)
@@ -1391,7 +1511,7 @@ public:
   }
 
   Status Read(void *buf, size_t &num_bytes) override {
-    GIL takeGIL;
+    GIL takeGIL(m_interpreter);
     size_t num_chars = num_bytes / 6;
     size_t orig_num_bytes = num_bytes;
     num_bytes = 0;
@@ -1560,7 +1680,7 @@ Expected<PythonFile> PythonFile::FromFile(File &file, const char *mode) {
 }
 
 Error PythonScript::Init() {
-  if (function.IsValid())
+  if (function.IsValid() && interpreter == GetCurrentSubInterpreter())
     return Error::success();
 
   PythonDictionary globals(PyInitialValue::Empty);
@@ -1575,6 +1695,7 @@ Error PythonScript::Init() {
   if (!f)
     return f.takeError();
   function = std::move(f.get());
+  interpreter = GetCurrentSubInterpreter();
 
   return Error::success();
 }

@@ -1,4 +1,4 @@
-// RUN: mlir-opt -test-spirv-module-combiner -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --test-spirv-module-combiner --split-input-file --verify-diagnostics %s | FileCheck %s
 
 // Test basic renaming of conflicting funcOps.
 

@@ -1,11 +1,9 @@
-get_property(dialect_libs GLOBAL PROPERTY MLIR_DIALECT_LIBS)
-get_property(extension_libs GLOBAL PROPERTY MLIR_EXTENSION_LIBS)
-
 set(LLVM_LINK_COMPONENTS
   TargetParser
 )
 
 set(LIBS
+  CUFAttrs
   CUFDialect
   FIRBuilder
   FIRAnalysis
@@ -38,6 +36,9 @@ add_flang_unittest(FlangOptimizerTests
   Builder/Runtime/ReductionTest.cpp
   Builder/Runtime/StopTest.cpp
   Builder/Runtime/TransformationalTest.cpp
+  OpenACC/FIROpenACCGlobalVariableInterfaceTest.cpp
+  OpenACC/FIROpenACCCallLikeOpInterfaceTest.cpp
+  OpenACC/FIROpenACCStoreLikeOpInterfaceTest.cpp
   OpenACC/FIROpenACCPointerLikeTypeInterfaceTest.cpp
   OpenACC/FIROpenACCSupportAnalysisTest.cpp
   AliasAnalysisCacheTest.cpp
@@ -45,30 +46,26 @@ add_flang_unittest(FlangOptimizerTests
   FIRCallInterfaceTest.cpp
   FIRContextTest.cpp
   FIRTypesTest.cpp
+  FortranObjectStoreOpInterfaceTest.cpp
   FortranVariableTest.cpp
   HLFIRExtensionPointsTest.cpp
   InternalNamesTest.cpp
   KindMappingTest.cpp
-  RTBuilder.cpp
-DEPENDS
-  CUFDialect
-  FIRDialect
-  FIRSupport
-  HLFIRDialect
-  MIFDialect)
-
-if(NOT FLANG_STANDALONE_BUILD)
-  add_dependencies(FlangOptimizerTests
-    ${dialect_libs})
-endif()
+  RTBuilder.cpp)
 
 target_link_libraries(FlangOptimizerTests
   PRIVATE
   ${LIBS})
 mlir_target_link_libraries(FlangOptimizerTests
   PRIVATE
-  ${dialect_libs}
-  ${extension_libs}
+  MLIRArithDialect
+  MLIRCallInterfaces
+  MLIRDLTIDialect
+  MLIRDataLayoutInterfaces
+  MLIRFuncDialect
+  MLIRIR
+  MLIRLLVMDialect
   MLIROpenACCDialect
   MLIROpenACCUtils
+  MLIRPass
   )

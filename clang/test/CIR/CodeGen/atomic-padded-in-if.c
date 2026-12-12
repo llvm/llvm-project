@@ -26,7 +26,7 @@ void to_atomic(int c, struct T v) {
 // LLVM-LABEL: define dso_local void @to_atomic(
 // LLVM:   br i1 %{{.*}}, label %{{.*}}, label %{{.*}}
 // LLVM:   call void @llvm.memset.p0.i64(ptr align 4 %[[A:.*]], i8 0, i64 4, i1 false)
-// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[A]], i32 0, i32 0
+// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[A]], i64 0
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[VALUE]], ptr align 1 %{{.*}}, i64 3, i1 false)
 
 void from_atomic(int c, _Atomic(struct T) *p, struct T *r) {
@@ -49,7 +49,7 @@ void from_atomic(int c, _Atomic(struct T) *p, struct T *r) {
 // LLVM:   br i1 %{{.*}}, label %{{.*}}, label %{{.*}}
 // LLVM:   %[[ATOMIC:.*]] = load atomic i32, ptr %{{.*}} seq_cst, align 4
 // LLVM:   store i32 %[[ATOMIC]], ptr %[[TMP:.*]], align 4
-// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[TMP]], i32 0, i32 0
+// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP]], i64 0
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 1 %{{.*}}, ptr align 4 %[[VALUE]], i64 3, i1 false)
 
 void atomic_init(int c, _Atomic(struct T) *p, struct T v) {
@@ -69,5 +69,5 @@ void atomic_init(int c, _Atomic(struct T) *p, struct T v) {
 // LLVM-LABEL: define dso_local void @atomic_init(
 // LLVM:   br i1 %{{.*}}, label %{{.*}}, label %{{.*}}
 // LLVM:   call void @llvm.memset.p0.i64(ptr align 4 %[[P:.*]], i8 0, i64 4, i1 false)
-// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw { %struct.T, [1 x i8] }, ptr %[[P]], i32 0, i32 0
+// LLVM:   %[[VALUE:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // LLVM:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %[[VALUE]], ptr align 1 %{{.*}}, i64 3, i1 false)

@@ -117,13 +117,11 @@ static std::string capitalize(llvm::StringRef str) {
 
 llvm::StringRef DAP::debug_adapter_path = "";
 
-DAP::DAP(Log &log, const ReplMode default_repl_mode,
-         const std::vector<String> &pre_init_commands, bool no_lldbinit,
-         llvm::StringRef client_name, DAPTransport &transport, MainLoop &loop)
-    : log(log), transport(transport), reference_storage(log, configuration),
-      broadcaster("lldb-dap"), repl_mode(default_repl_mode),
-      no_lldbinit(no_lldbinit), m_client_name(client_name), m_loop(loop) {
-  configuration.preInitCommands = pre_init_commands;
+DAP::DAP(llvm::StringRef client_name, SessionOptions session_options, Log &log,
+         DAPTransport &transport, MainLoop &loop)
+    : log(log), transport(transport), options(std::move(session_options)),
+      reference_storage(log, configuration), broadcaster("lldb-dap"),
+      m_client_name(client_name), m_loop(loop) {
   RegisterRequests();
 }
 
@@ -246,12 +244,11 @@ llvm::Error DAP::ConfigureIO(std::FILE *overrideOut, std::FILE *overrideErr) {
 }
 
 void DAP::StopEventHandlers() {
-  event_thread_sp.reset();
+  if (event_thread.joinable()) {
+    broadcaster.BroadcastEventByType(eBroadcastBitStopEventThread);
+    event_thread.join();
+  }
 
-  // Clean up expired event threads from the session manager.
-  DAPSessionManager::GetInstance().ReleaseExpiredEventThreads();
-
-  // Still handle the progress thread normally since it's per-DAP instance.
   if (progress_event_thread.joinable()) {
     broadcaster.BroadcastEventByType(eBroadcastBitStopProgressThread);
     progress_event_thread.join();
@@ -489,8 +486,8 @@ ReplMode DAP::DetectReplMode(lldb::SBFrame &frame, std::string &expression,
     return ReplMode::Command;
   }
 
-  if (repl_mode != ReplMode::Auto)
-    return repl_mode;
+  if (options.repl_mode != ReplMode::Auto)
+    return options.repl_mode;
 
   // To determine if the expression is a command or not, check if the first
   // term is a variable or command. If it's a variable in scope we will prefer
@@ -641,8 +638,7 @@ llvm::Error DAP::RunInitCommands() {
 }
 
 llvm::Error DAP::RunPreInitCommands() {
-  if (!RunLLDBCommands("Running preInitCommands:",
-                       configuration.preInitCommands))
+  if (!RunLLDBCommands("Running preInitCommands:", options.pre_init_commands))
     return createRunLLDBCommandsErrorMessage("preInitCommands");
   return llvm::Error::success();
 }
@@ -669,7 +665,7 @@ void DAP::RunTerminateCommands() {
                   configuration.terminateCommands);
 }
 
-lldb::SBTarget DAP::CreateTarget(lldb::SBError &error) {
+lldb::SBTarget DAP::CreateTarget(const String &program, lldb::SBError &error) {
   // the given program as an argument. Executable file can be a source of target
   // architecture and platform, if they differ from the host. Setting exe path
   // in launch info is useless because Target.Launch() will not change
@@ -680,7 +676,7 @@ lldb::SBTarget DAP::CreateTarget(lldb::SBError &error) {
   // omitted at all), so it is good to leave the user an opportunity to specify
   // those. Any of those three can be left empty.
   auto target = this->debugger.CreateTarget(
-      /*filename=*/configuration.program.c_str(),
+      /*filename=*/program.c_str(),
       /*target_triple=*/configuration.targetTriple.c_str(),
       /*platform_name=*/configuration.platformName.c_str(),
       /*add_dependent_modules=*/true, // Add dependent modules.
@@ -787,8 +783,8 @@ void DAP::SendTerminatedEvent() {
 llvm::Error DAP::Disconnect() { return Disconnect(!is_attach); }
 
 llvm::Error DAP::Disconnect(bool terminateDebuggee) {
-  // Serializes with the request handlers, and with a call from
-  // `DAPSessionManager::DisconnectAllSessions()` on another thread.
+  // Serializes with the request handlers, and with a call from the server's
+  // shutdown on another thread.
   lldb::SBMutex api_mutex = GetAPIMutex();
   std::lock_guard<lldb::SBMutex> api_guard(api_mutex);
   {
@@ -857,7 +853,18 @@ void DAP::Received(const protocol::Event &event) {
   // no-op, no supported events from the client to the server as of DAP v1.68.
 }
 
+void DAP::InterruptActiveAttach() {
+  std::lock_guard<std::mutex> guard(m_active_request_mutex);
+  if (m_active_request && m_active_request->command == "attach")
+    target.GetProcess().SendAsyncInterrupt();
+}
+
 void DAP::Received(const protocol::Request &request) {
+  // A disconnect must not wait behind a request that can block indefinitely,
+  // such as a waitFor attach.
+  if (request.command == "disconnect")
+    InterruptActiveAttach();
+
   const std::optional<CancelArguments> cancel_args =
       getArgumentsIfRequest<CancelArguments>(request, "cancel");
   if (cancel_args) {
@@ -874,6 +881,8 @@ void DAP::Received(const protocol::Request &request) {
       DAP_LOG(log, "interrupting inflight request (command={0} seq={1})",
               m_active_request->command, m_active_request->seq);
       debugger.RequestInterrupt();
+      if (m_active_request->command == "attach")
+        target.GetProcess().SendAsyncInterrupt();
     }
   }
 
@@ -893,11 +902,13 @@ void DAP::Received(const protocol::Response &response) {
 
 void DAP::OnError(llvm::Error error) {
   DAP_LOG_ERROR(log, std::move(error), "transport error: {0}");
+  InterruptActiveAttach();
   TerminateLoop(/*failed=*/true);
 }
 
 void DAP::OnClosed() {
   DAP_LOG(log, "transport closed");
+  InterruptActiveAttach();
   TerminateLoop();
 }
 
@@ -1228,9 +1239,28 @@ protocol::Capabilities DAP::GetCustomCapabilities() {
 }
 
 void DAP::StartEventThread() {
-  // Get event thread for this debugger (creates it if it doesn't exist).
-  event_thread_sp = DAPSessionManager::GetInstance().GetEventThreadForDebugger(
-      debugger, this);
+  // Add the listener for the 'StopEventThread' event before starting the
+  // event thread to prevent a race condition. Under heavy load, a stop event
+  // could be sent immediately after the thread starts. If the listener isn't
+  // registered first, the event is missed, leading to a deadlock.
+  lldb::SBListener listener = debugger.GetListener();
+  broadcaster.AddListener(listener, eBroadcastBitStopEventThread);
+  debugger.GetBroadcaster().AddListener(
+      listener, lldb::eBroadcastBitError | lldb::eBroadcastBitWarning);
+  // listen for thread events.
+  listener.StartListeningForEventClass(
+      debugger, lldb::SBThread::GetBroadcasterClassName(),
+      lldb::SBThread::eBroadcastBitStackChanged);
+  // Listen for target events.
+  listener.StartListeningForEventClass(
+      debugger, lldb::SBTarget::GetBroadcasterClassName(),
+      lldb::SBTarget::eBroadcastBitBreakpointChanged |
+          lldb::SBTarget::eBroadcastBitModulesLoaded |
+          lldb::SBTarget::eBroadcastBitModulesUnloaded |
+          lldb::SBTarget::eBroadcastBitSymbolsLoaded |
+          lldb::SBTarget::eBroadcastBitSymbolsChanged);
+
+  event_thread = std::thread(EventThread, std::ref(*this));
 }
 
 void DAP::StartProgressEventThread() {
@@ -1255,36 +1285,11 @@ void DAP::StartEventThreads() {
   StartEventThread();
 }
 
-llvm::Error DAP::InitializeDebugger(const DAPSession &session) {
-  // Find the existing debugger by ID
-  lldb::SBDebugger found_debugger =
-      lldb::SBDebugger::FindDebuggerWithID(session.debuggerId);
-  if (!found_debugger.IsValid()) {
-    return llvm::createStringError(
-        "Unable to find existing debugger for debugger ID");
-  }
-
-  // Find the target within the debugger by its globally unique ID
-  lldb::SBTarget target =
-      found_debugger.FindTargetByGloballyUniqueID(session.targetId);
-  if (!target.IsValid()) {
-    return llvm::createStringError(
-        "Unable to find existing target for target ID");
-  }
-
-  // Set the target and debugger for this DAP session.
-  debugger = found_debugger;
-  SetTarget(target);
-  StartEventThreads();
-  return llvm::Error::success();
-}
-
 llvm::Error DAP::InitializeDebugger() {
   debugger = lldb::SBDebugger::Create(/*argument_name=*/false);
 
   // Configure input/output/error file descriptors.
   debugger.SetInputFile(in);
-  target = debugger.GetDummyTarget();
 
   llvm::Expected<int> out_fd = out.GetWriteFileDescriptor();
   if (!out_fd)
@@ -1311,7 +1316,7 @@ llvm::Error DAP::InitializeDebugger() {
   // extension used by the test suite to prevent sourcing `.lldbinit` and
   // changing its behavior. The CLI flag --no-lldbinit takes precedence over
   // the DAP parameter.
-  bool should_source_init_files = !no_lldbinit && sourceInitFile;
+  bool should_source_init_files = options.load_lldbinit && sourceInitFile;
   if (should_source_init_files) {
     debugger.SkipLLDBInitFiles(false);
     debugger.SkipAppInitFiles(false);

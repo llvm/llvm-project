@@ -33,7 +33,7 @@ union Union toUnionAssign() {
   // LLVM-LABEL: define dso_local i32 @toUnionAssign()
   // OGCG-LABEL: define dso_local i32 @toUnionAssign()
   //
-  // CIR: %[[RET_ALLOCA:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!rec_Union>
+  // CIR: %[[RET_ALLOCA:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!rec_Union>
   // LLVM: %[[RET_ALLOCA:.*]] = alloca %union.Union
   // OGCG: %[[RET_ALLOCA:.*]] = alloca %union.Union
   union Union u;
@@ -49,7 +49,7 @@ union Union toUnionAssign() {
   // CIR-NEXT: cir.return %[[RET]] : !s32i
   // LLVM: %[[RET:.*]] = load i32, ptr %[[RET_ALLOCA]], align 4
   // LLVM: ret i32 %[[RET]]
-  // OGCG: %[[DIVE:.*]] = getelementptr inbounds nuw %union.Union, ptr %[[RET_ALLOCA]], i32 0, i32 0
+  // OGCG: %[[DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[RET_ALLOCA]], i64 0
   // OGCG: %[[RET:.*]] = load i32, ptr %[[DIVE]]
   // OGCG: ret i32 %[[RET]]
 }

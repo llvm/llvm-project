@@ -46,11 +46,11 @@ void g(HasThis ht) { ht.func(); }
 // LLVM: %[[TMP_ALLOCA:.*]] = alloca %[[LAMBDA_TY]], align 8
 // LLVM: store ptr %[[THIS]], ptr %[[THIS_ALLOCA]], align 8
 // LLVM: %[[THIS_LOAD:.*]] = load ptr, ptr %[[THIS_ALLOCA]], align 8
-// LLVM: %[[CAPTURE_THIS_GET_MEM:.*]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[CAPTURE_ALLOCA]], i32 0, i32 0
+// LLVM: %[[CAPTURE_THIS_GET_MEM:.*]] = getelementptr inbounds nuw i8, ptr %[[CAPTURE_ALLOCA]], i64 0
 // LLVM: store ptr %[[THIS_LOAD]], ptr %[[CAPTURE_THIS_GET_MEM]], align 8
 // LLVM: call void @llvm.memcpy.p0.p0.i64(ptr {{.*}}%[[TMP_ALLOCA]], ptr {{.*}}%[[CAPTURE_ALLOCA]], i64 8, i1 false)
 // CIRONLY: %[[LOAD_COERCE:.*]] = load ptr, ptr %[[TMP_ALLOCA]], align 8
-// OGCG: %[[COERCE:.*]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[TMP_ALLOCA]], i32 0, i32 0
+// OGCG: %[[COERCE:.*]] = getelementptr inbounds nuw i8, ptr %[[TMP_ALLOCA]], i64 0
 // OGCG: %[[LOAD_COERCE:.*]] = load ptr, ptr %[[COERCE]], align 8
 // LLVM: call void @_ZZN7HasThis4funcEvENHUlT_E_clIS1_EEDaS0_(ptr %[[LOAD_COERCE]])
 
@@ -70,15 +70,15 @@ void g(HasThis ht) { ht.func(); }
 // LLVM-SAME: ptr %[[LAMBDA_THIS:.*]])
 // CIRONLY: %[[COERCE:.*]] = alloca ptr, align 8
 // OGCG: %[[LAMBDA_ALLOCA:.*]] = alloca %[[LAMBDA_TY]]
-// OGCG: %[[COERCE:.*]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[LAMBDA_ALLOCA]], i32 0, i32 0
+// OGCG: %[[COERCE:.*]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_ALLOCA]], i64 0
 
 // LLVM: store ptr %[[LAMBDA_THIS]], ptr %[[COERCE]], align 8
 
 // CIRONLY: %[[THIS_ALLOCA:.*]] = alloca %[[LAMBDA_TY]], align 8
 // CIRONLY: call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[THIS_ALLOCA]], ptr align 8 %[[COERCE]], i64 8, i1 false)
-// CIRONLY: %[[GET_HAS_THIS:.*]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[THIS_ALLOCA]], i32 0, i32 0
+// CIRONLY: %[[GET_HAS_THIS:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS_ALLOCA]], i64 0
 
-// OGCG: %[[GET_HAS_THIS:.*]] = getelementptr inbounds nuw %[[LAMBDA_TY]], ptr %[[LAMBDA_ALLOCA]], i32 0, i32 0
+// OGCG: %[[GET_HAS_THIS:.*]] = getelementptr inbounds nuw i8, ptr %[[LAMBDA_ALLOCA]], i64 0
 
 // LLVM: %[[LOAD_HAS_THIS:.*]] = load ptr, ptr %[[GET_HAS_THIS]], align 8
-// LLVM: getelementptr inbounds nuw %struct.HasThis, ptr %[[LOAD_HAS_THIS]], i32 0, i32 0
+// LLVM: getelementptr inbounds nuw i8, ptr %[[LOAD_HAS_THIS]], i64 0

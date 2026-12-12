@@ -19,10 +19,8 @@
 
 using namespace mlir;
 
-namespace flangomp {
 #define GEN_PASS_DEF_LOWERNONTEMPORALPASS
 #include "flang/Optimizer/OpenMP/Passes.h.inc"
-} // namespace flangomp
 
 namespace {
 class LowerNontemporalPass

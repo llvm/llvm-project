@@ -40,11 +40,11 @@ extern "C" vec3 ret_vec3() {
 
   // LLVM-LABEL: define dso_local void @ret_vec3
   // LLVM-SAME: (ptr dead_on_unwind noalias writable sret(%union.vec3) align 8 %[[RET_ALLOCA:.*]])
-  // LLVM: %[[GET_X:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 0
+  // LLVM: %[[GET_X:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i64 0
   // LLVM: store double 5{{.*}}, ptr %[[GET_X]]
-  // LLVM: %[[GET_Y:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 1
+  // LLVM: %[[GET_Y:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i64 8
   // LLVM: store double 0{{.*}}, ptr %[[GET_Y]]
-  // LLVM: %[[GET_Z:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i32 0, i32 2
+  // LLVM: %[[GET_Z:.*]] = getelementptr {{.*}}, ptr %[[RET_ALLOCA]], i64 16
   // LLVM: store double 0{{.*}}, ptr %[[GET_Z]]
   return (vec3) {{ .x = 5.0 }};
 }
@@ -55,7 +55,7 @@ typedef union Trivial {
 
 extern "C" Trivial ret_trivial() { return {}; }
   // CIR-LABEL: cir.func {{.*}} @ret_trivial() -> !s32i
-  // CIR: %[[RET_ALLOCA:.*]] = cir.alloca "__retval" {{.*}} : !cir.ptr<!rec_Trivial>
+  // CIR: %[[RET_ALLOCA:.*]] = cir.alloca "" {{.*}} return_slot : !cir.ptr<!rec_Trivial>
   // CIR: %[[GET_A:.*]] = cir.get_member %[[RET_ALLOCA]][0] {name = "a"}
   // CIR: %[[ZERO:.*]] = cir.const #cir.int<0>
   // CIR: cir.store{{.*}} %[[ZERO]], %[[GET_A]]
@@ -67,6 +67,6 @@ extern "C" Trivial ret_trivial() { return {}; }
   // LLVM: %[[RET_ALLOCA:.*]] = alloca %union.Trivial
   // LLVM: store i32 0, ptr %[[RET_ALLOCA]]
   // LLVMCIR: %[[RET:.*]] = load i32, ptr %[[RET_ALLOCA]], align 4
-  // OGCG: %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw %union.Trivial, ptr %[[RET_ALLOCA]], i32 0, i32 0
+  // OGCG: %[[COERCE_DIVE:.*]] = getelementptr inbounds nuw i8, ptr %[[RET_ALLOCA]], i64 0
   // OGCG: %[[RET:.*]] = load i32, ptr %[[COERCE_DIVE]]
   // LLVM: ret i32 %[[RET]]

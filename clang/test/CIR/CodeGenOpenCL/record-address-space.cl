@@ -66,12 +66,12 @@ kernel void k(__global int *g, __local int *l, __global struct Node *n) {
 // POST: cir.get_member %{{.*}}[0] {name = "p"} : !cir.ptr<!rec_U> -> !cir.ptr<!cir.ptr<!s32i, target_address_space(1)>>
 // POST: cir.get_member %{{.*}}[0] {name = "a"} : !cir.ptr<!rec_Plain> -> !cir.ptr<!s32i>
 
-// LLVM: %[[P:.*]] = getelementptr inbounds nuw %struct.S, ptr %{{.*}}, i32 0, i32 0
+// LLVM: %[[P:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM: store ptr addrspace(1) %{{.*}}, ptr %[[P]], align 8
-// LLVM: %[[LP:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %{{.*}}, i32 0, i32 1
+// LLVM: %[[LP:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 16
 // LLVM: store ptr addrspace(3) %{{.*}}, ptr %[[LP]], align 8
-// LLVM: %[[NEXT:.*]] = getelementptr inbounds nuw %struct.Node, ptr %{{.*}}, i32 0, i32 0
+// LLVM: %[[NEXT:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM: store ptr addrspace(1) %{{.*}}, ptr %[[NEXT]], align 8
 // LLVM: store ptr addrspace(1) %{{.*}}, ptr %{{.*}}, align 8
-// LLVM: %[[A:.*]] = getelementptr inbounds nuw %struct.Plain, ptr %{{.*}}, i32 0, i32 0
+// LLVM: %[[A:.*]] = getelementptr inbounds nuw i8, ptr %{{.*}}, i64 0
 // LLVM: store i32 1, ptr %[[A]], align 4

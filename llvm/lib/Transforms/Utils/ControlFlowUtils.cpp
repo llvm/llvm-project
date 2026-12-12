@@ -15,7 +15,10 @@
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/IR/Constants.h"
+#include "llvm/IR/Dominators.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/ValueHandle.h"
 #include "llvm/Transforms/Utils/Local.h"
 
@@ -68,15 +71,53 @@ static void setupBranchForGuard(ArrayRef<BasicBlock *> GuardBlocks,
                                 BBPredicates &GuardPredicates) {
   assert(Outgoing.size() > 1);
   assert(GuardBlocks.size() == Outgoing.size() - 1);
+  // The guard predicates are PHIs merging values from all the incoming blocks,
+  // so the probability of each guard branch cannot be derived locally.
   int I = 0;
   for (int E = GuardBlocks.size() - 1; I != E; ++I) {
     BasicBlock *Out = Outgoing[I];
-    CondBrInst::Create(GuardPredicates[Out], Out, GuardBlocks[I + 1],
-                       GuardBlocks[I]);
+    auto *Br = CondBrInst::Create(GuardPredicates[Out], Out, GuardBlocks[I + 1],
+                                  GuardBlocks[I]);
+    setExplicitlyUnknownBranchWeightsIfProfiled(*Br, DEBUG_TYPE);
   }
   BasicBlock *Out = Outgoing[I];
-  CondBrInst::Create(GuardPredicates[Out], Out, Outgoing[I + 1],
-                     GuardBlocks[I]);
+  auto *Br = CondBrInst::Create(GuardPredicates[Out], Out, Outgoing[I + 1],
+                                GuardBlocks[I]);
+  setExplicitlyUnknownBranchWeightsIfProfiled(*Br, DEBUG_TYPE);
+}
+
+// Redirect incoming branches to FirstGuardBlock and return the i32 PHI node in
+// the first guard, recording the index of the target block in Outgoing.
+static PHINode *createTargetIndexPhi(ArrayRef<EdgeDescriptor> Branches,
+                                     ArrayRef<BasicBlock *> Outgoing,
+                                     BasicBlock *FirstGuardBlock) {
+  Type *Int32Ty = Type::getInt32Ty(FirstGuardBlock->getContext());
+  auto *Phi = PHINode::Create(Int32Ty, Branches.size(), "merged.bb.idx",
+                              FirstGuardBlock);
+
+  for (auto [BB, Succ0, Succ1] : Branches) {
+    MDNode *ProfMD = BB->getTerminator()->getMetadata(LLVMContext::MD_prof);
+    Value *Condition = redirectToHub(BB, Succ0, Succ1, FirstGuardBlock);
+    if (Succ0 && Succ1 && Succ0 != Succ1) {
+      Value *Id0 = ConstantInt::get(
+          Int32Ty, std::distance(Outgoing.begin(), find(Outgoing, Succ0)));
+      Value *Id1 = ConstantInt::get(
+          Int32Ty, std::distance(Outgoing.begin(), find(Outgoing, Succ1)));
+      auto *Sel = SelectInst::Create(Condition, Id0, Id1, "target.bb.idx",
+                                     BB->getTerminator()->getIterator());
+      Sel->setMetadata(LLVMContext::MD_prof, ProfMD);
+      Phi->addIncoming(Sel, BB);
+    } else {
+      // Get the index of the non-null successor, or when both successors
+      // are the same block, use that block's index directly.
+      BasicBlock *Succ = Succ0 ? Succ0 : Succ1;
+      Phi->addIncoming(
+          ConstantInt::get(
+              Int32Ty, std::distance(Outgoing.begin(), find(Outgoing, Succ))),
+          BB);
+    }
+  }
+  return Phi;
 }
 
 // Assign an index to each outgoing block. At the corresponding guard
@@ -85,34 +126,9 @@ static void calcPredicateUsingInteger(ArrayRef<EdgeDescriptor> Branches,
                                       ArrayRef<BasicBlock *> Outgoing,
                                       ArrayRef<BasicBlock *> GuardBlocks,
                                       BBPredicates &GuardPredicates) {
-  LLVMContext &Context = GuardBlocks.front()->getContext();
   BasicBlock *FirstGuardBlock = GuardBlocks.front();
-  Type *Int32Ty = Type::getInt32Ty(Context);
-
-  auto *Phi = PHINode::Create(Int32Ty, Branches.size(), "merged.bb.idx",
-                              FirstGuardBlock);
-
-  for (auto [BB, Succ0, Succ1] : Branches) {
-    Value *Condition = redirectToHub(BB, Succ0, Succ1, FirstGuardBlock);
-    Value *IncomingId = nullptr;
-    if (Succ0 && Succ1 && Succ0 != Succ1) {
-      auto Succ0Iter = find(Outgoing, Succ0);
-      auto Succ1Iter = find(Outgoing, Succ1);
-      Value *Id0 =
-          ConstantInt::get(Int32Ty, std::distance(Outgoing.begin(), Succ0Iter));
-      Value *Id1 =
-          ConstantInt::get(Int32Ty, std::distance(Outgoing.begin(), Succ1Iter));
-      IncomingId = SelectInst::Create(Condition, Id0, Id1, "target.bb.idx",
-                                      BB->getTerminator()->getIterator());
-    } else {
-      // Get the index of the non-null successor, or when both successors
-      // are the same block, use that block's index directly.
-      auto SuccIter = Succ0 ? find(Outgoing, Succ0) : find(Outgoing, Succ1);
-      IncomingId =
-          ConstantInt::get(Int32Ty, std::distance(Outgoing.begin(), SuccIter));
-    }
-    Phi->addIncoming(IncomingId, BB);
-  }
+  PHINode *Phi = createTargetIndexPhi(Branches, Outgoing, FirstGuardBlock);
+  Type *Int32Ty = Type::getInt32Ty(FirstGuardBlock->getContext());
 
   for (int I = 0, E = Outgoing.size() - 1; I != E; ++I) {
     BasicBlock *Out = Outgoing[I];
@@ -226,14 +242,16 @@ static void convertToGuardPredicates(
 }
 
 // After creating a control flow hub, the operands of PHINodes in an outgoing
-// block Out no longer match the predecessors of that block. Predecessors of Out
-// that are incoming blocks to the hub are now replaced by just one edge from
-// the hub. To match this new control flow, the corresponding values from each
-// PHINode must now be moved a new PHINode in the first guard block of the hub.
+// block Out no longer match the predecessors of that block. The edges to Out
+// that are redirected through the hub are now replaced by just one edge from
+// the hub; other edges to Out, even from incoming blocks of the hub, are kept.
+// To match this new control flow, the values for the redirected edges are
+// moved from each PHINode to a new PHINode in the first guard block of the hub.
 //
-// This operation cannot be performed with SSAUpdater, because it involves one
-// new use: If the block Out is in the list of Incoming blocks, then the newly
-// created PHI in the Hub will use itself along that edge from Out to Hub.
+// If Out is itself an incoming block of the hub (a self-loop that is
+// redirected through the hub), the new PHINode receives the value that the
+// original PHINode received along the self-loop. If that value is the original
+// PHINode itself, it becomes the new PHINode when the original is replaced.
 static void reconnectPhis(BasicBlock *Out, BasicBlock *GuardBlock,
                           ArrayRef<EdgeDescriptor> Incoming,
                           BasicBlock *FirstGuardBlock) {
@@ -244,28 +262,33 @@ static void reconnectPhis(BasicBlock *Out, BasicBlock *GuardBlock,
         PHINode::Create(Phi->getType(), Incoming.size(),
                         Phi->getName() + ".moved", FirstGuardBlock->begin());
     bool AllUndef = true;
+    bool AllPoison = true;
     for (auto [BB, Succ0, Succ1] : Incoming) {
       Value *V = PoisonValue::get(Phi->getType());
-      if  (Phi->getBasicBlockIndex(BB) != -1) {
+      // Only edges from BB to Out that go through the hub move their value.
+      // BB may have another edge to Out that is not redirected.
+      if ((Succ0 == Out || Succ1 == Out) && Phi->getBasicBlockIndex(BB) != -1) {
         V = Phi->removeIncomingValue(BB, false);
         // When both successors are the same (Succ0 == Succ1), there are two
         // edges from BB to Out, so we need to remove the second PHI entry too.
         if (Succ0 && Succ1 && Succ0 == Succ1 &&
             Phi->getBasicBlockIndex(BB) != -1)
           Phi->removeIncomingValue(BB, false);
-        if (BB == Out) {
-          V = NewPhi;
-        }
         AllUndef &= isa<UndefValue>(V);
+        AllPoison &= isa<PoisonValue>(V);
       }
 
       NewPhi->addIncoming(V, BB);
     }
     assert(NewPhi->getNumIncomingValues() == Incoming.size());
     Value *NewV = NewPhi;
+    // If all moved values are undef or poison, use that instead of a PHI. Only
+    // use poison if they are all poison: replacing undef with poison would make
+    // the program less defined.
     if (AllUndef) {
       NewPhi->eraseFromParent();
-      NewV = PoisonValue::get(Phi->getType());
+      NewV = AllPoison ? PoisonValue::get(Phi->getType())
+                       : UndefValue::get(Phi->getType());
     }
     if (Phi->getNumOperands() == 0) {
       Phi->replaceAllUsesWith(NewV);
@@ -277,9 +300,29 @@ static void reconnectPhis(BasicBlock *Out, BasicBlock *GuardBlock,
   }
 }
 
+// Collect DominatorTree deletions for the incoming-to-outgoing edges split by
+// the hub.
+static SmallVector<DominatorTree::UpdateType, 16>
+splitDomTreeBranches(const DomTreeUpdater *DTU,
+                     ArrayRef<EdgeDescriptor> Branches) {
+  SmallVector<DominatorTree::UpdateType, 16> Updates;
+
+  if (DTU) {
+    for (auto [BB, Succ0, Succ1] : Branches) {
+      if (Succ0)
+        Updates.push_back({DominatorTree::Delete, BB, Succ0});
+      // Only add Succ1 if it's different from Succ0 to avoid duplicate updates
+      if (Succ1 && Succ1 != Succ0)
+        Updates.push_back({DominatorTree::Delete, BB, Succ1});
+    }
+  }
+  return Updates;
+}
+
 std::pair<BasicBlock *, bool> ControlFlowHub::finalize(
     DomTreeUpdater *DTU, SmallVectorImpl<BasicBlock *> &GuardBlocks,
-    const StringRef Prefix, std::optional<unsigned> MaxControlFlowBooleans) {
+    const StringRef Prefix, std::optional<unsigned> MaxControlFlowBooleans,
+    bool SwitchGuards) {
 #ifndef NDEBUG
   SmallPtrSet<BasicBlock *, 8> Incoming;
 #endif
@@ -287,9 +330,7 @@ std::pair<BasicBlock *, bool> ControlFlowHub::finalize(
 
   for (auto [BB, Succ0, Succ1] : Branches) {
 #ifndef NDEBUG
-    assert(
-        (Incoming.insert(BB).second || isa<CallBrInst>(BB->getTerminator())) &&
-        "Duplicate entry for incoming block.");
+    assert(Incoming.insert(BB).second && "Duplicate entry for incoming block.");
 #endif
     if (Succ0)
       Outgoing.insert(Succ0);
@@ -302,16 +343,20 @@ std::pair<BasicBlock *, bool> ControlFlowHub::finalize(
   if (Outgoing.size() < 2)
     return {Outgoing.front(), false};
 
-  SmallVector<DominatorTree::UpdateType, 16> Updates;
-  if (DTU) {
-    for (auto [BB, Succ0, Succ1] : Branches) {
-      if (Succ0)
-        Updates.push_back({DominatorTree::Delete, BB, Succ0});
-      // Only add Succ1 if it's different from Succ0 to avoid duplicate updates
-      if (Succ1 && Succ1 != Succ0)
-        Updates.push_back({DominatorTree::Delete, BB, Succ1});
-    }
-  }
+  if (SwitchGuards && Outgoing.size() > 2)
+    return {finalizeAsSwitch(DTU, GuardBlocks, Prefix, Outgoing), true};
+
+  return {finalizeAsBrSled(DTU, GuardBlocks, Prefix, MaxControlFlowBooleans,
+                           Outgoing),
+          true};
+}
+
+BasicBlock *ControlFlowHub::finalizeAsBrSled(
+    DomTreeUpdater *DTU, SmallVectorImpl<BasicBlock *> &GuardBlocks,
+    const StringRef Prefix, std::optional<unsigned> MaxControlFlowBooleans,
+    SetVector<BasicBlock *> &Outgoing) {
+  SmallVector<DominatorTree::UpdateType, 16> Updates =
+      splitDomTreeBranches(DTU, Branches);
 
   SmallVector<WeakVH, 8> DeletionCandidates;
   convertToGuardPredicates(Branches, Outgoing.getArrayRef(), GuardBlocks,
@@ -344,11 +389,45 @@ std::pair<BasicBlock *, bool> ControlFlowHub::finalize(
     DTU->applyUpdates(Updates);
   }
 
-  for (auto I : DeletionCandidates) {
-    if (I->use_empty())
-      if (auto *Inst = dyn_cast_or_null<Instruction>(I))
+  for (auto &I : DeletionCandidates) {
+    if (auto *Inst = dyn_cast_if_present<Instruction>(I)) {
+      if (Inst->use_empty())
         Inst->eraseFromParent();
+    }
   }
 
-  return {FirstGuardBlock, true};
+  return FirstGuardBlock;
+}
+
+BasicBlock *ControlFlowHub::finalizeAsSwitch(
+    DomTreeUpdater *DTU, SmallVectorImpl<BasicBlock *> &GuardBlocks,
+    const StringRef Prefix, SetVector<BasicBlock *> &Outgoing) {
+  SmallVector<DominatorTree::UpdateType, 16> Updates =
+      splitDomTreeBranches(DTU, Branches);
+
+  Function *F = Outgoing.front()->getParent();
+  BasicBlock *Guard = BasicBlock::Create(F->getContext(), Prefix + ".guard", F);
+  GuardBlocks.push_back(Guard);
+  PHINode *Phi = createTargetIndexPhi(Branches, Outgoing.getArrayRef(), Guard);
+
+  IRBuilder<> Builder(Guard);
+  SwitchInst *SI =
+      Builder.CreateSwitch(Phi, Outgoing.back(), Outgoing.size() - 1);
+  setExplicitlyUnknownBranchWeightsIfProfiled(*SI, DEBUG_TYPE);
+
+  for (unsigned I = 0, E = Outgoing.size() - 1; I != E; ++I)
+    SI->addCase(Builder.getInt32(I), Outgoing[I]);
+
+  for (BasicBlock *Out : Outgoing)
+    reconnectPhis(Out, Guard, Branches, Guard);
+
+  if (DTU) {
+    for (auto [BB, Succ0, Succ1] : Branches)
+      Updates.push_back({DominatorTree::Insert, BB, Guard});
+
+    for (BasicBlock *Out : Outgoing)
+      Updates.push_back({DominatorTree::Insert, Guard, Out});
+    DTU->applyUpdates(Updates);
+  }
+  return Guard;
 }

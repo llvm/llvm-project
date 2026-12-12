@@ -8,8 +8,6 @@
 
 #include "GNUstepObjCRuntime.h"
 
-#include "Plugins/TypeSystem/Clang/TypeSystemClang.h"
-
 #include "lldb/Core/Module.h"
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Expression/UtilityFunction.h"
@@ -93,6 +91,9 @@ LanguageRuntime *GNUstepObjCRuntime::CreateInstance(Process *process,
     if (objc_mandatory.GetSize() == 0)
       return nullptr;
   }
+
+  if (IsBlockedByTypeSystemClangThreadSafety(*process))
+    return nullptr;
 
   return new GNUstepObjCRuntime(process);
 }

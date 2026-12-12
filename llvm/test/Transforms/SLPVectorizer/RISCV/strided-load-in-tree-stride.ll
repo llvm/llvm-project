@@ -6,27 +6,23 @@ define void @test(ptr %dst, ptr %src, i32 %dstStride, i32 range(i32 8, 17) %srcS
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], i32 [[DSTSTRIDE:%.*]], i32 range(i32 8, 17) [[SRCSTRIDE:%.*]], ptr [[SRC2:%.*]], ptr [[DST2:%.*]], ptr [[DST3:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[MUL2:%.*]] = sub i32 0, [[DSTSTRIDE]]
+; CHECK-NEXT:    [[IDXPROM3:%.*]] = sext i32 [[MUL2]] to i64
 ; CHECK-NEXT:    [[IDXPROM11:%.*]] = zext i32 [[SRCSTRIDE]] to i64
 ; CHECK-NEXT:    [[MUL14:%.*]] = shl i32 [[SRCSTRIDE]], 1
+; CHECK-NEXT:    [[IDXPROM15:%.*]] = zext i32 [[MUL14]] to i64
 ; CHECK-NEXT:    [[MUL18:%.*]] = mul i32 [[SRCSTRIDE]], 3
-; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> poison, i32 [[SRCSTRIDE]], i64 2
-; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> [[TMP0]], i32 [[MUL2]], i64 0
-; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[MUL18]], i64 1
-; CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[MUL14]], i64 3
-; CHECK-NEXT:    [[TMP4:%.*]] = sext <4 x i32> [[TMP3]] to <4 x i64>
-; CHECK-NEXT:    [[TMP5:%.*]] = zext <4 x i32> [[TMP3]] to <4 x i64>
-; CHECK-NEXT:    [[TMP6:%.*]] = shufflevector <4 x i64> [[TMP4]], <4 x i64> [[TMP5]], <4 x i32> <i32 0, i32 5, i32 6, i32 7>
-; CHECK-NEXT:    [[TMP7:%.*]] = insertelement <4 x i32> <i32 0, i32 poison, i32 poison, i32 poison>, i32 [[SRCSTRIDE]], i64 1
-; CHECK-NEXT:    [[TMP8:%.*]] = insertelement <4 x i32> [[TMP7]], i32 [[DSTSTRIDE]], i64 3
-; CHECK-NEXT:    [[TMP9:%.*]] = insertelement <4 x i32> poison, i32 [[DSTSTRIDE]], i64 1
+; CHECK-NEXT:    [[IDXPROM19:%.*]] = zext i32 [[MUL18]] to i64
+; CHECK-NEXT:    [[TMP0:%.*]] = insertelement <4 x i32> <i32 0, i32 poison, i32 poison, i32 poison>, i32 [[SRCSTRIDE]], i64 1
+; CHECK-NEXT:    [[TMP1:%.*]] = insertelement <4 x i32> [[TMP0]], i32 [[DSTSTRIDE]], i64 3
+; CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> poison, i32 [[DSTSTRIDE]], i64 1
 ; CHECK-NEXT:    br label %[[FOR_BODY:.*]]
 ; CHECK:       [[FOR_BODY]]:
 ; CHECK-NEXT:    [[I:%.*]] = phi i32 [ 0, %[[ENTRY]] ], [ [[INC:%.*]], %[[FOR_BODY]] ]
 ; CHECK-NEXT:    [[DST_IV:%.*]] = phi ptr [ [[DST]], %[[ENTRY]] ], [ null, %[[FOR_BODY]] ]
 ; CHECK-NEXT:    [[SRC_IV:%.*]] = phi ptr [ [[SRC]], %[[ENTRY]] ], [ null, %[[FOR_BODY]] ]
-; CHECK-NEXT:    [[TMP10:%.*]] = insertelement <4 x ptr> poison, ptr [[SRC_IV]], i64 0
-; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <4 x ptr> [[TMP10]], <4 x ptr> poison, <4 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr i8, <4 x ptr> [[TMP11]], <4 x i64> [[TMP6]]
+; CHECK-NEXT:    [[ARRAYIDX12:%.*]] = getelementptr i8, ptr [[SRC_IV]], i64 [[IDXPROM11]]
+; CHECK-NEXT:    [[ARRAYIDX16:%.*]] = getelementptr i8, ptr [[SRC_IV]], i64 [[IDXPROM15]]
+; CHECK-NEXT:    [[ARRAYIDX20:%.*]] = getelementptr i8, ptr [[SRC_IV]], i64 [[IDXPROM19]]
 ; CHECK-NEXT:    [[MUL26:%.*]] = mul i32 [[DSTSTRIDE]], 5
 ; CHECK-NEXT:    [[IDXPROM27:%.*]] = zext i32 [[MUL26]] to i64
 ; CHECK-NEXT:    [[ARRAYIDX28:%.*]] = getelementptr i8, ptr [[SRC2]], i64 [[IDXPROM27]]
@@ -35,6 +31,7 @@ define void @test(ptr %dst, ptr %src, i32 %dstStride, i32 range(i32 8, 17) %srcS
 ; CHECK-NEXT:    [[IDXPROM31:%.*]] = zext i32 [[MUL30]] to i64
 ; CHECK-NEXT:    [[ARRAYIDX32:%.*]] = getelementptr i8, ptr [[SRC2]], i64 [[IDXPROM31]]
 ; CHECK-NEXT:    [[TMP14:%.*]] = load i8, ptr [[ARRAYIDX32]], align 1
+; CHECK-NEXT:    [[ARRAYIDX4:%.*]] = getelementptr i8, ptr [[SRC_IV]], i64 [[IDXPROM3]]
 ; CHECK-NEXT:    [[MUL:%.*]] = mul i32 [[DSTSTRIDE]], -2
 ; CHECK-NEXT:    [[IDXPROM:%.*]] = sext i32 [[MUL]] to i64
 ; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr i8, ptr [[SRC2]], i64 [[IDXPROM]]
@@ -49,44 +46,57 @@ define void @test(ptr %dst, ptr %src, i32 %dstStride, i32 range(i32 8, 17) %srcS
 ; CHECK-NEXT:    [[ARRAYIDX935:%.*]] = getelementptr i8, ptr [[DST2]], i64 [[IDXPROM92]]
 ; CHECK-NEXT:    [[CONV333:%.*]] = zext i8 [[TMP14]] to i32
 ; CHECK-NEXT:    [[MUL113:%.*]] = mul i32 [[DSTSTRIDE]], 3
-; CHECK-NEXT:    [[TMP16:%.*]] = mul i64 [[IDXPROM11]], 1
-; CHECK-NEXT:    [[TMP17:%.*]] = call <4 x i8> @llvm.experimental.vp.strided.load.v4i8.p0.i64(ptr align 1 [[SRC_IV]], i64 [[TMP16]], <4 x i1> splat (i1 true), i32 4)
-; CHECK-NEXT:    [[TMP18:%.*]] = call <4 x i8> @llvm.masked.gather.v4i8.v4p0(<4 x ptr> align 1 [[TMP12]], <4 x i1> splat (i1 true), <4 x i8> poison)
-; CHECK-NEXT:    [[TMP19:%.*]] = zext <4 x i8> [[TMP17]] to <4 x i32>
-; CHECK-NEXT:    [[TMP20:%.*]] = zext <4 x i8> [[TMP18]] to <4 x i32>
-; CHECK-NEXT:    [[TMP21:%.*]] = insertelement <4 x i32> [[TMP8]], i32 [[CONV29]], i64 2
-; CHECK-NEXT:    [[TMP22:%.*]] = add <4 x i32> splat (i32 1), [[TMP21]]
-; CHECK-NEXT:    [[TMP23:%.*]] = shufflevector <4 x i32> [[TMP21]], <4 x i32> poison, <4 x i32> <i32 poison, i32 3, i32 3, i32 poison>
-; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <4 x i32> [[TMP23]], i32 [[CONV]], i64 0
-; CHECK-NEXT:    [[TMP25:%.*]] = insertelement <4 x i32> [[TMP24]], i32 [[CONV333]], i64 3
-; CHECK-NEXT:    [[TMP26:%.*]] = add <4 x i32> [[TMP22]], [[TMP25]]
-; CHECK-NEXT:    [[TMP27:%.*]] = add <4 x i32> [[TMP19]], <i32 0, i32 1, i32 1, i32 1>
-; CHECK-NEXT:    [[TMP28:%.*]] = mul <4 x i32> [[TMP27]], splat (i32 20)
-; CHECK-NEXT:    [[TMP29:%.*]] = add <4 x i32> [[TMP26]], [[TMP28]]
-; CHECK-NEXT:    [[TMP30:%.*]] = add <4 x i32> [[TMP20]], splat (i32 1)
-; CHECK-NEXT:    [[TMP31:%.*]] = mul <4 x i32> [[TMP30]], splat (i32 -5)
-; CHECK-NEXT:    [[TMP32:%.*]] = add <4 x i32> [[TMP29]], [[TMP31]]
-; CHECK-NEXT:    [[TMP33:%.*]] = ashr <4 x i32> [[TMP32]], splat (i32 1)
-; CHECK-NEXT:    [[TMP34:%.*]] = icmp ugt <4 x i32> [[TMP33]], splat (i32 1)
-; CHECK-NEXT:    [[TMP35:%.*]] = insertelement <4 x i32> [[TMP9]], i32 [[ADD]], i64 0
-; CHECK-NEXT:    [[TMP36:%.*]] = shufflevector <4 x i32> [[TMP35]], <4 x i32> [[TMP27]], <4 x i32> <i32 0, i32 1, i32 6, i32 poison>
-; CHECK-NEXT:    [[TMP37:%.*]] = shufflevector <4 x i32> [[TMP36]], <4 x i32> [[TMP33]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
-; CHECK-NEXT:    [[TMP38:%.*]] = icmp sgt <4 x i32> [[TMP37]], splat (i32 1)
-; CHECK-NEXT:    [[TMP39:%.*]] = sext <4 x i1> [[TMP38]] to <4 x i8>
-; CHECK-NEXT:    [[TMP40:%.*]] = shufflevector <4 x i32> [[TMP33]], <4 x i32> [[TMP27]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
-; CHECK-NEXT:    [[TMP41:%.*]] = trunc <4 x i32> [[TMP40]] to <4 x i8>
-; CHECK-NEXT:    [[TMP42:%.*]] = select <4 x i1> [[TMP34]], <4 x i8> [[TMP39]], <4 x i8> [[TMP41]]
-; CHECK-NEXT:    [[TMP43:%.*]] = zext <4 x i8> [[TMP42]] to <4 x i16>
-; CHECK-NEXT:    [[TMP44:%.*]] = add <4 x i16> [[TMP43]], splat (i16 1)
-; CHECK-NEXT:    [[TMP45:%.*]] = extractelement <4 x i16> [[TMP44]], i64 0
-; CHECK-NEXT:    store i16 [[TMP45]], ptr [[DST_IV]], align 1
-; CHECK-NEXT:    [[TMP46:%.*]] = extractelement <4 x i16> [[TMP44]], i64 1
-; CHECK-NEXT:    store i16 [[TMP46]], ptr [[ARRAYIDX714]], align 1
-; CHECK-NEXT:    [[TMP47:%.*]] = extractelement <4 x i16> [[TMP44]], i64 2
-; CHECK-NEXT:    store i16 [[TMP47]], ptr [[ARRAYIDX935]], align 1
+; CHECK-NEXT:    [[TMP6:%.*]] = load i8, ptr [[SRC_IV]], align 1
+; CHECK-NEXT:    [[TMP7:%.*]] = load i8, ptr [[ARRAYIDX12]], align 1
+; CHECK-NEXT:    [[TMP8:%.*]] = load i8, ptr [[ARRAYIDX16]], align 1
+; CHECK-NEXT:    [[CONV17:%.*]] = zext i8 [[TMP8]] to i32
+; CHECK-NEXT:    [[TMP9:%.*]] = load i8, ptr [[ARRAYIDX20]], align 1
+; CHECK-NEXT:    [[TMP10:%.*]] = load i8, ptr [[ARRAYIDX4]], align 1
+; CHECK-NEXT:    [[CONV5:%.*]] = zext i8 [[TMP10]] to i32
+; CHECK-NEXT:    [[CONV9:%.*]] = zext i8 [[TMP6]] to i32
+; CHECK-NEXT:    [[CONV132:%.*]] = zext i8 [[TMP7]] to i32
+; CHECK-NEXT:    [[CONV21:%.*]] = zext i8 [[TMP9]] to i32
+; CHECK-NEXT:    [[TMP11:%.*]] = insertelement <4 x i32> [[TMP1]], i32 [[CONV29]], i64 2
+; CHECK-NEXT:    [[TMP12:%.*]] = add <4 x i32> splat (i32 1), [[TMP11]]
+; CHECK-NEXT:    [[TMP46:%.*]] = shufflevector <4 x i32> [[TMP11]], <4 x i32> poison, <4 x i32> <i32 poison, i32 3, i32 3, i32 poison>
+; CHECK-NEXT:    [[TMP47:%.*]] = insertelement <4 x i32> [[TMP46]], i32 [[CONV]], i64 0
+; CHECK-NEXT:    [[TMP49:%.*]] = insertelement <4 x i32> [[TMP47]], i32 [[CONV333]], i64 3
+; CHECK-NEXT:    [[TMP16:%.*]] = add <4 x i32> [[TMP12]], [[TMP49]]
+; CHECK-NEXT:    [[TMP17:%.*]] = insertelement <4 x i32> poison, i32 [[CONV9]], i64 0
+; CHECK-NEXT:    [[TMP18:%.*]] = insertelement <4 x i32> [[TMP17]], i32 [[CONV132]], i64 1
+; CHECK-NEXT:    [[TMP19:%.*]] = insertelement <4 x i32> [[TMP18]], i32 [[CONV17]], i64 2
+; CHECK-NEXT:    [[TMP20:%.*]] = insertelement <4 x i32> [[TMP19]], i32 [[CONV21]], i64 3
+; CHECK-NEXT:    [[TMP21:%.*]] = add <4 x i32> [[TMP20]], <i32 0, i32 1, i32 1, i32 1>
+; CHECK-NEXT:    [[TMP22:%.*]] = mul <4 x i32> [[TMP21]], splat (i32 20)
+; CHECK-NEXT:    [[TMP23:%.*]] = add <4 x i32> [[TMP16]], [[TMP22]]
+; CHECK-NEXT:    [[TMP24:%.*]] = insertelement <4 x i32> poison, i32 [[CONV5]], i64 0
+; CHECK-NEXT:    [[TMP25:%.*]] = insertelement <4 x i32> [[TMP24]], i32 [[CONV21]], i64 1
+; CHECK-NEXT:    [[TMP26:%.*]] = insertelement <4 x i32> [[TMP25]], i32 [[CONV132]], i64 2
+; CHECK-NEXT:    [[TMP27:%.*]] = insertelement <4 x i32> [[TMP26]], i32 [[CONV17]], i64 3
+; CHECK-NEXT:    [[TMP28:%.*]] = add <4 x i32> [[TMP27]], splat (i32 1)
+; CHECK-NEXT:    [[TMP29:%.*]] = mul <4 x i32> [[TMP28]], splat (i32 -5)
+; CHECK-NEXT:    [[TMP30:%.*]] = add <4 x i32> [[TMP23]], [[TMP29]]
+; CHECK-NEXT:    [[TMP31:%.*]] = ashr <4 x i32> [[TMP30]], splat (i32 1)
+; CHECK-NEXT:    [[TMP32:%.*]] = icmp ugt <4 x i32> [[TMP31]], splat (i32 1)
+; CHECK-NEXT:    [[TMP33:%.*]] = insertelement <4 x i32> [[TMP2]], i32 [[ADD]], i64 0
+; CHECK-NEXT:    [[TMP34:%.*]] = shufflevector <4 x i32> [[TMP33]], <4 x i32> [[TMP21]], <4 x i32> <i32 0, i32 1, i32 6, i32 poison>
+; CHECK-NEXT:    [[TMP35:%.*]] = shufflevector <4 x i32> [[TMP34]], <4 x i32> [[TMP31]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP36:%.*]] = icmp sgt <4 x i32> [[TMP35]], splat (i32 1)
+; CHECK-NEXT:    [[TMP37:%.*]] = sext <4 x i1> [[TMP36]] to <4 x i8>
+; CHECK-NEXT:    [[TMP38:%.*]] = shufflevector <4 x i32> [[TMP31]], <4 x i32> [[TMP21]], <4 x i32> <i32 0, i32 1, i32 2, i32 7>
+; CHECK-NEXT:    [[TMP39:%.*]] = trunc <4 x i32> [[TMP38]] to <4 x i8>
+; CHECK-NEXT:    [[TMP40:%.*]] = select <4 x i1> [[TMP32]], <4 x i8> [[TMP37]], <4 x i8> [[TMP39]]
+; CHECK-NEXT:    [[TMP41:%.*]] = zext <4 x i8> [[TMP40]] to <4 x i16>
+; CHECK-NEXT:    [[TMP42:%.*]] = add <4 x i16> [[TMP41]], splat (i16 1)
+; CHECK-NEXT:    [[TMP43:%.*]] = extractelement <4 x i16> [[TMP42]], i64 0
+; CHECK-NEXT:    store i16 [[TMP43]], ptr [[DST_IV]], align 1
+; CHECK-NEXT:    [[TMP44:%.*]] = extractelement <4 x i16> [[TMP42]], i64 1
+; CHECK-NEXT:    store i16 [[TMP44]], ptr [[ARRAYIDX714]], align 1
+; CHECK-NEXT:    [[TMP45:%.*]] = extractelement <4 x i16> [[TMP42]], i64 2
+; CHECK-NEXT:    store i16 [[TMP45]], ptr [[ARRAYIDX935]], align 1
 ; CHECK-NEXT:    [[IDXPROM114:%.*]] = sext i32 [[MUL113]] to i64
 ; CHECK-NEXT:    [[ARRAYIDX1156:%.*]] = getelementptr i8, ptr [[DST3]], i64 [[IDXPROM114]]
-; CHECK-NEXT:    [[TMP48:%.*]] = extractelement <4 x i16> [[TMP44]], i64 3
+; CHECK-NEXT:    [[TMP48:%.*]] = extractelement <4 x i16> [[TMP42]], i64 3
 ; CHECK-NEXT:    store i16 [[TMP48]], ptr [[ARRAYIDX1156]], align 1
 ; CHECK-NEXT:    [[INC]] = or i32 [[DSTSTRIDE]], 1
 ; CHECK-NEXT:    [[EXITCOND_NOT:%.*]] = icmp eq i32 [[I]], 1

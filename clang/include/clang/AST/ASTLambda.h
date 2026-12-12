@@ -66,7 +66,7 @@ inline bool isGenericLambdaCallOperatorSpecialization(const CXXMethodDecl *MD) {
   return false;
 }
 
-inline bool isLambdaConversionOperator(CXXConversionDecl *C) {
+inline bool isLambdaConversionOperator(const CXXConversionDecl *C) {
   return C ? C->getParent()->isLambda() : false;
 }
 

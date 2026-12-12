@@ -6812,11 +6812,11 @@ defm VMOVN    : N2VN_HSD<0b11,0b11,0b10,0b00100,0,0, IIC_VMOVN,
                          "vmovn", "i", trunc>;
 //   VQMOVN   : Vector Saturating Narrowing Move
 defm VQMOVNs  : N2VNInt_HSD<0b11,0b11,0b10,0b00101,0,0, IIC_VQUNAiD,
-                            "vqmovn", "s", int_arm_neon_vqmovns>;
+                            "vqmovn", "s", truncssat_s>;
 defm VQMOVNu  : N2VNInt_HSD<0b11,0b11,0b10,0b00101,1,0, IIC_VQUNAiD,
-                            "vqmovn", "u", int_arm_neon_vqmovnu>;
+                            "vqmovn", "u", truncusat_u>;
 defm VQMOVNsu : N2VNInt_HSD<0b11,0b11,0b10,0b00100,1,0, IIC_VQUNAiD,
-                            "vqmovun", "s", int_arm_neon_vqmovnsu>;
+                            "vqmovun", "s", truncssat_u>;
 //   VMOVL    : Vector Lengthening Move
 defm VMOVLs   : N2VL_QHS<0b01,0b10100,0,1, "vmovl", "s", sext>;
 defm VMOVLu   : N2VL_QHS<0b11,0b10100,0,1, "vmovl", "u", zext>;
@@ -7361,7 +7361,7 @@ multiclass VRINT_FPI<string op, bits<3> op9_7, SDPatternOperator Int> {
 }
 
 defm VRINTNN : VRINT_FPI<"n", 0b000, any_froundeven>;
-defm VRINTXN : VRINT_FPI<"x", 0b001, any_frint>;
+defm VRINTXN : VRINT_FPI<"x", 0b001, frint>; // vector VRINTX ignores FPSCR.RM
 defm VRINTAN : VRINT_FPI<"a", 0b010, any_fround>;
 defm VRINTZN : VRINT_FPI<"z", 0b011, any_ftrunc>;
 defm VRINTMN : VRINT_FPI<"m", 0b101, any_ffloor>;
@@ -7542,7 +7542,7 @@ def : VFPPat<(f64 (uint_to_fp (extractelt (v4i32 QPR:$src), imm:$lane))),
 def : Pat<(f32 (bitconvert GPR:$a)),
           (EXTRACT_SUBREG (VMOVDRR GPR:$a, GPR:$a), ssub_0)>,
         Requires<[HasNEON, DontUseVMOVSR]>;
-def : Pat<(arm_vmovsr GPR:$a),
+def : Pat<(f32 (arm_vmovsr GPR:$a)),
           (EXTRACT_SUBREG (VMOVDRR GPR:$a, GPR:$a), ssub_0)>,
         Requires<[HasNEON, DontUseVMOVSR]>;
 

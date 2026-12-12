@@ -80,10 +80,8 @@ void while_cond_var(int n) {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]]
 // LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[CONTINUE:.*]]
+// LLVM:           i32 0, label %[[BACKEDGE:.*]]
 // LLVM:           i32 1, label %[[BREAK:.*]]
-// LLVM:       [[CONTINUE]]:
-// LLVM:         br label %[[BACKEDGE:.*]]
 // LLVM:       [[BREAK]]:
 // LLVM:         br label %[[EXIT]]
 // LLVM:       [[LPAD]]:
@@ -176,22 +174,18 @@ void while_cond_var_break() {
 // LLVM-NEXT:            to label %[[CVB_CONT:.*]] unwind label %[[LPAD]]
 // LLVM:       [[CVB_CONT]]:
 // LLVM:         br i1 %[[CALL]], label %[[BODY:.*]], label %[[COND_FALSE:.*]]
+// Both exits are breaks, so they share one path out of the cleanup.
 // LLVM:       [[BODY]]:
-// LLVM:         store i32 1, ptr %[[DEST:.*]], align 4
-// LLVM:         br label %[[CLEANUP:.*]]
+// LLVM-NEXT:    br label %[[CLEANUP:.*]]
 // LLVM:       [[COND_FALSE]]:
-// LLVM:         store i32 2, ptr %[[DEST]], align 4
-// LLVM:         br label %[[CLEANUP]]
+// LLVM-NEXT:    br label %[[CLEANUP]]
 // LLVM:       [[CLEANUP]]:
 // LLVM:         %[[ACT:.*]] = load i8, ptr %[[FLAG]]
 // LLVM:         %[[ACTB:.*]] = trunc i8 %[[ACT]] to i1
 // LLVM:         br i1 %[[ACTB]], label %[[DTOR:.*]], label %{{.*}}
 // LLVM:       [[DTOR]]:
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
-// LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]], align 4
-// LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[CONTINUE:.*]]
-// LLVM:           i32 1, label %[[BREAK:.*]]
+// LLVM-NEXT:    br label %[[BREAK:.*]]
 // LLVM:       [[BREAK]]:
 // LLVM:         br label %[[EXIT]]
 // LLVM:       [[LPAD]]:
@@ -278,10 +272,10 @@ void while_cond_var_continue() {
 // LLVM:       [[CVB_CONT]]:
 // LLVM:         br i1 %[[CALL]], label %[[BODY:.*]], label %[[COND_FALSE:.*]]
 // LLVM:       [[BODY]]:
-// LLVM:         store i32 1, ptr %[[DEST:.*]], align 4
+// LLVM:         store i32 0, ptr %[[DEST:.*]], align 4
 // LLVM:         br label %[[CLEANUP:.*]]
 // LLVM:       [[COND_FALSE]]:
-// LLVM:         store i32 2, ptr %[[DEST]], align 4
+// LLVM:         store i32 1, ptr %[[DEST]], align 4
 // LLVM:         br label %[[CLEANUP]]
 // LLVM:       [[CLEANUP]]:
 // LLVM:         %[[ACT:.*]] = load i8, ptr %[[FLAG]]
@@ -291,8 +285,8 @@ void while_cond_var_continue() {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]], align 4
 // LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 1, label %[[CONTINUE:.*]]
-// LLVM:           i32 2, label %[[BREAK:.*]]
+// LLVM:           i32 0, label %[[CONTINUE:.*]]
+// LLVM:           i32 1, label %[[BREAK:.*]]
 // LLVM:       [[CONTINUE]]:
 // LLVM:         br label %[[COND]]
 // LLVM:       [[BREAK]]:
@@ -387,8 +381,9 @@ void for_cond_var_break() {
 // LLVM:       [[BODY]]:
 // LLVM:         store i32 1, ptr %[[DEST:.*]], align 4
 // LLVM:         br label %[[CLEANUP:.*]]
+// The condition-false exit is a break and shares the body break's destination.
 // LLVM:       [[COND_FALSE]]:
-// LLVM:         store i32 2, ptr %[[DEST]], align 4
+// LLVM:         store i32 1, ptr %[[DEST]], align 4
 // LLVM:         br label %[[CLEANUP]]
 // LLVM:       [[CLEANUP]]:
 // LLVM:         %[[ACT:.*]] = load i8, ptr %[[FLAG]]
@@ -502,10 +497,8 @@ void for_cond_var_continue() {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]], align 4
 // LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[CONTINUE:.*]]
+// LLVM:           i32 0, label %[[BACKEDGE1:.*]]
 // LLVM:           i32 1, label %[[BREAK:.*]]
-// LLVM:       [[CONTINUE]]:
-// LLVM:         br label %[[BACKEDGE0:.*]]
 // LLVM:       [[BREAK]]:
 // LLVM:         br label %[[EXIT]]
 // LLVM:       [[LPAD]]:
@@ -517,8 +510,6 @@ void for_cond_var_continue() {
 // LLVM:       [[EHDTOR]]:
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         resume { ptr, i32 }
-// LLVM:       [[BACKEDGE0]]:
-// LLVM:         br label %[[BACKEDGE1:.*]]
 // LLVM:       [[BACKEDGE1]]:
 // LLVM:         br label %[[COND]]
 
@@ -616,10 +607,8 @@ void for_cond_var(int n) {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]], align 4
 // LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[CONTINUE:.*]]
+// LLVM:           i32 0, label %[[BACKEDGE1:.*]]
 // LLVM:           i32 1, label %[[BREAK:.*]]
-// LLVM:       [[CONTINUE]]:
-// LLVM:         br label %[[BACKEDGE0:.*]]
 // LLVM:       [[BREAK]]:
 // LLVM:         br label %[[EXIT]]
 // LLVM:       [[LPAD]]:
@@ -631,8 +620,6 @@ void for_cond_var(int n) {
 // LLVM:       [[EHDTOR]]:
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         resume { ptr, i32 }
-// LLVM:       [[BACKEDGE0]]:
-// LLVM:         br label %[[BACKEDGE1:.*]]
 // LLVM:       [[BACKEDGE1]]:
 // LLVM:         br label %[[COND]]
 
@@ -749,10 +736,8 @@ void while_cond_var_temp(int n) {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]], align 4
 // LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[CONTINUE:.*]]
+// LLVM:           i32 0, label %[[BACKEDGE:.*]]
 // LLVM:           i32 1, label %[[BREAK:.*]]
-// LLVM:       [[CONTINUE]]:
-// LLVM:         br label %[[BACKEDGE:.*]]
 // LLVM:       [[BREAK]]:
 // LLVM:         br label %[[EXIT]]
 // LLVM:       [[LPAD_OUTER]]:
@@ -875,7 +860,6 @@ void while_cond_var_nested(int n) {
 // LLVM:         br i1 true, label %{{.*}}, label %[[OUTER_EXIT:.*]]
 // LLVM:         store i8 0, ptr %[[FLAG_OUTER]], align 1
 // LLVM:         br label %{{.*}}
-// LLVM:         br label %{{.*}}
 // LLVM:         br label %[[INNER_COND:.*]]
 // LLVM:       [[INNER_COND]]:
 // LLVM:         br i1 true, label %{{.*}}, label %[[INNER_EXIT:.*]]
@@ -906,10 +890,8 @@ void while_cond_var_nested(int n) {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[T]])
 // LLVM:         %[[ISEL:.*]] = load i32, ptr %[[DEST]], align 4
 // LLVM:         switch i32 %[[ISEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[ICONTINUE:.*]]
+// LLVM:           i32 0, label %[[IBACKEDGE:.*]]
 // LLVM:           i32 1, label %[[IBREAK:.*]]
-// LLVM:       [[ICONTINUE]]:
-// LLVM:         br label %[[IBACKEDGE:.*]]
 // LLVM:       [[IBREAK]]:
 // LLVM:         br label %[[INNER_EXIT]]
 // LLVM:       [[INNER_LPAD]]:
@@ -947,10 +929,8 @@ void while_cond_var_nested(int n) {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         %[[OSEL:.*]] = load i32, ptr %[[DEST]], align 4
 // LLVM:         switch i32 %[[OSEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[OCONTINUE:.*]]
+// LLVM:           i32 0, label %[[OBACKEDGE:.*]]
 // LLVM:           i32 1, label %[[OBREAK:.*]]
-// LLVM:       [[OCONTINUE]]:
-// LLVM:         br label %[[OBACKEDGE:.*]]
 // LLVM:       [[OBREAK]]:
 // LLVM:         br label %[[OUTER_EXIT]]
 // LLVM:       [[OUTER_LPAD]]:
@@ -1248,7 +1228,7 @@ void while_cond_var_extended_init_list() {
 // CIR-NEXT:      cir.if %[[ACTIVE]] {
 // CIR-NEXT:        %[[SIZE:.*]] = cir.const #cir.int<2> : !u64i
 // CIR-NEXT:        %[[BEGIN:.*]] = cir.cast array_to_ptrdecay %[[ARRAY]]
-// CIR-NEXT:        cir.ptr_stride %[[BEGIN]], %[[SIZE]]
+// CIR-NEXT:        cir.ptr_stride inbounds %[[BEGIN]], %[[SIZE]]
 // CIR:             cir.do {
 // CIR:               cir.call @_ZN1SD1Ev({{.*}}) nothrow{{.*}}
 // CIR:             } while {

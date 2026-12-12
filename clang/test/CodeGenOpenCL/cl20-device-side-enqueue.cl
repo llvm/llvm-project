@@ -131,9 +131,9 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // CHECK-LIFETIMES: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES1]])
   // CHECK-LIFETIMES-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs(
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.end.p0(ptr nonnull %[[BLOCK_SIZES1]])
-  // B32: %[[TMP:.*]] = getelementptr [1 x i32], ptr %[[BLOCK_SIZES1]], i32 0, i32 0
+  // B32: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES1]], i32 0
   // B32: store i32 256, ptr %[[TMP]], align 4
-  // B64: %[[TMP:.*]] = getelementptr [1 x i64], ptr %[[BLOCK_SIZES1]], i32 0, i32 0
+  // B64: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES1]], i64 0
   // B64: store i64 256, ptr %[[TMP]], align 8
   // COMMON-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs(
   // SPIR-SAME: target("spirv.Queue") [[DEF_Q]], i32 [[FLAGS]], ptr [[NDR]]{{([0-9]+)?}},
@@ -156,9 +156,9 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES2]])
   // CHECK-LIFETIMES-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs(
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.end.p0(ptr nonnull %[[BLOCK_SIZES2]])
-  // B32: %[[TMP:.*]] = getelementptr [1 x i32], ptr %[[BLOCK_SIZES2]], i32 0, i32 0
+  // B32: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES2]], i32 0
   // B32: store i32 %{{.*}}, ptr %[[TMP]], align 4
-  // B64: %[[TMP:.*]] = getelementptr [1 x i64], ptr %[[BLOCK_SIZES2]], i32 0, i32 0
+  // B64: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES2]], i64 0
   // B64: store i64 %{{.*}}, ptr %[[TMP]], align 8
   // COMMON-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs(
   // SPIR-SAME: target("spirv.Queue") [[DEF_Q]], i32 [[FLAGS]], ptr [[NDR]]{{([0-9]+)?}},
@@ -177,16 +177,16 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // SPIR: [[DEF_Q:%[0-9]+]] = load target("spirv.Queue"), ptr %default_queue
   // X86: [[DEF_Q:%[0-9]+]] = load ptr, ptr %default_queue
   // COMMON: [[FLAGS:%[0-9]+]] = load i32, ptr %flags
-  // SPIR: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds [1 x target("spirv.DeviceEvent")], ptr %event_wait_list2, i{{32|64}} 0, i{{32|64}} 0
-  // X86: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds [1 x ptr], ptr %event_wait_list2, i{{32|64}} 0, i{{32|64}} 0
+  // SPIR: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
+  // X86: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
   // COMMON: [[WAIT_EVNT:%[0-9]+]] ={{.*}} addrspacecast ptr [[AD]] to ptr addrspace(4)
   // COMMON: [[EVNT:%[0-9]+]]  ={{.*}} addrspacecast ptr %clk_event to ptr addrspace(4)
   // CHECK-LIFETIMES: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES3]])
   // CHECK-LIFETIMES-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_events_varargs(
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.end.p0(ptr nonnull %[[BLOCK_SIZES3]])
-  // B32: %[[TMP:.*]] = getelementptr [1 x i32], ptr %[[BLOCK_SIZES3]], i32 0, i32 0
+  // B32: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES3]], i32 0
   // B32: store i32 256, ptr %[[TMP]], align 4
-  // B64: %[[TMP:.*]] = getelementptr [1 x i64], ptr %[[BLOCK_SIZES3]], i32 0, i32 0
+  // B64: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES3]], i64 0
   // B64: store i64 256, ptr %[[TMP]], align 8
   // COMMON-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_events_varargs
   // SPIR-SAME: (target("spirv.Queue") [[DEF_Q]], i32 [[FLAGS]],  ptr {{.*}}, i32 2, ptr addrspace(4) [[WAIT_EVNT]], ptr addrspace(4) [[EVNT]],
@@ -205,16 +205,16 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // SPIR: [[DEF_Q:%[0-9]+]] = load target("spirv.Queue"), ptr %default_queue
   // X86: [[DEF_Q:%[0-9]+]] = load ptr, ptr %default_queue
   // COMMON: [[FLAGS:%[0-9]+]] = load i32, ptr %flags
-  // SPIR: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds [1 x target("spirv.DeviceEvent")], ptr %event_wait_list2, i{{32|64}} 0, i{{32|64}} 0
-  // X86: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds [1 x ptr], ptr %event_wait_list2, i{{32|64}} 0, i{{32|64}} 0
+  // SPIR: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
+  // X86: [[AD:%arraydecay[0-9]*]] = getelementptr inbounds i8, ptr %event_wait_list2, i{{32|64}} 0
   // COMMON: [[WAIT_EVNT:%[0-9]+]] ={{.*}} addrspacecast ptr [[AD]] to ptr addrspace(4)
   // COMMON: [[EVNT:%[0-9]+]]  ={{.*}} addrspacecast ptr %clk_event to ptr addrspace(4)
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES4]])
   // CHECK-LIFETIMES-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_events_varargs(
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.end.p0(ptr nonnull %[[BLOCK_SIZES4]])
-  // B32: %[[TMP:.*]] = getelementptr [1 x i32], ptr %[[BLOCK_SIZES4]], i32 0, i32 0
+  // B32: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES4]], i32 0
   // B32: store i32 %{{.*}}, ptr %[[TMP]], align 4
-  // B64: %[[TMP:.*]] = getelementptr [1 x i64], ptr %[[BLOCK_SIZES4]], i32 0, i32 0
+  // B64: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES4]], i64 0
   // B64: store i64 %{{.*}}, ptr %[[TMP]], align 8
   // COMMON-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_events_varargs
   // SPIR-SAME: (target("spirv.Queue") [[DEF_Q]], i32 [[FLAGS]],  ptr {{.*}}, i32 2, ptr addrspace(4) [[WAIT_EVNT]], ptr addrspace(4) [[EVNT]],
@@ -237,9 +237,9 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES5]])
   // CHECK-LIFETIMES-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs(
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.end.p0(ptr nonnull %[[BLOCK_SIZES5]])
-  // B32: %[[TMP:.*]] = getelementptr [1 x i32], ptr %[[BLOCK_SIZES5]], i32 0, i32 0
+  // B32: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES5]], i32 0
   // B32: store i32 %{{.*}}, ptr %[[TMP]], align 4
-  // B64: %[[TMP:.*]] = getelementptr [1 x i64], ptr %[[BLOCK_SIZES5]], i32 0, i32 0
+  // B64: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES5]], i64 0
   // B64: store i64 %{{.*}}, ptr %[[TMP]], align 8
   // COMMON-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs
   // SPIR-SAME: (target("spirv.Queue") [[DEF_Q]], i32 [[FLAGS]], ptr [[NDR]]{{([0-9]+)?}},
@@ -261,17 +261,17 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES6]])
   // CHECK-LIFETIMES-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs(
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.end.p0(ptr nonnull %[[BLOCK_SIZES6]])
-  // B32: %[[TMP:.*]] = getelementptr [3 x i32], ptr %[[BLOCK_SIZES6]], i32 0, i32 0
+  // B32: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES6]], i32 0
   // B32: store i32 1, ptr %[[TMP]], align 4
-  // B32: %[[BLOCK_SIZES62:.*]] = getelementptr [3 x i32], ptr %[[BLOCK_SIZES6]], i32 0, i32 1
+  // B32: %[[BLOCK_SIZES62:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES6]], i32 4
   // B32: store i32 2, ptr %[[BLOCK_SIZES62]], align 4
-  // B32: %[[BLOCK_SIZES63:.*]] = getelementptr [3 x i32], ptr %[[BLOCK_SIZES6]], i32 0, i32 2
+  // B32: %[[BLOCK_SIZES63:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES6]], i32 8
   // B32: store i32 4, ptr %[[BLOCK_SIZES63]], align 4
-  // B64: %[[TMP:.*]] = getelementptr [3 x i64], ptr %[[BLOCK_SIZES6]], i32 0, i32 0
+  // B64: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES6]], i64 0
   // B64: store i64 1, ptr %[[TMP]], align 8
-  // B64: %[[BLOCK_SIZES62:.*]] = getelementptr [3 x i64], ptr %[[BLOCK_SIZES6]], i32 0, i32 1
+  // B64: %[[BLOCK_SIZES62:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES6]], i64 8
   // B64: store i64 2, ptr %[[BLOCK_SIZES62]], align 8
-  // B64: %[[BLOCK_SIZES63:.*]] = getelementptr [3 x i64], ptr %[[BLOCK_SIZES6]], i32 0, i32 2
+  // B64: %[[BLOCK_SIZES63:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES6]], i64 16
   // B64: store i64 4, ptr %[[BLOCK_SIZES63]], align 8
   // COMMON-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs
   // SPIR-SAME: (target("spirv.Queue") [[DEF_Q]], i32 [[FLAGS]], ptr [[NDR]]{{([0-9]+)?}},
@@ -293,9 +293,9 @@ kernel void device_side_enqueue(global int *a, global int *b, int i) {
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.start.p0(ptr nonnull %[[BLOCK_SIZES7]])
   // CHECK-LIFETIMES-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs(
   // CHECK-LIFETIMES-NEXT: call void @llvm.lifetime.end.p0(ptr nonnull %[[BLOCK_SIZES7]])
-  // B32: %[[TMP:.*]] = getelementptr [1 x i32], ptr %[[BLOCK_SIZES7]], i32 0, i32 0
+  // B32: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES7]], i32 0
   // B32: store i32 0, ptr %[[TMP]], align 4
-  // B64: %[[TMP:.*]] = getelementptr [1 x i64], ptr %[[BLOCK_SIZES7]], i32 0, i32 0
+  // B64: %[[TMP:.*]] = getelementptr i8, ptr %[[BLOCK_SIZES7]], i64 0
   // B64: store i64 4294967296, ptr %[[TMP]], align 8
   // COMMON-LABEL: call {{(spir_func )?}}i32 @__enqueue_kernel_varargs
   // SPIR-SAME: (target("spirv.Queue") [[DEF_Q]], i32 [[FLAGS]], ptr [[NDR]]{{([0-9]+)?}},

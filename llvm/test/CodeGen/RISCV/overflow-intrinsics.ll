@@ -526,12 +526,12 @@ define i1 @uaddo6_xor_op_after_XOR(i32 %a, ptr %b.ptr) {
 define i1 @uaddo_i64_increment(i64 %x, ptr %p) {
 ; RV32-LABEL: uaddo_i64_increment:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi a0, a0, 1
-; RV32-NEXT:    seqz a3, a0
-; RV32-NEXT:    add a1, a1, a3
-; RV32-NEXT:    sw a0, 0(a2)
-; RV32-NEXT:    or a0, a0, a1
+; RV32-NEXT:    addi a3, a0, 1
+; RV32-NEXT:    seqz a0, a3
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    or a0, a3, a1
 ; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    sw a3, 0(a2)
 ; RV32-NEXT:    sw a1, 4(a2)
 ; RV32-NEXT:    ret
 ;
@@ -616,12 +616,12 @@ define i1 @uaddo_i16_increment_noncanonical_3(i16 %x, ptr %p) {
 define i1 @uaddo_i64_increment_alt(i64 %x, ptr %p) {
 ; RV32-LABEL: uaddo_i64_increment_alt:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi a0, a0, 1
-; RV32-NEXT:    seqz a3, a0
-; RV32-NEXT:    add a1, a1, a3
-; RV32-NEXT:    sw a0, 0(a2)
-; RV32-NEXT:    or a0, a0, a1
+; RV32-NEXT:    addi a3, a0, 1
+; RV32-NEXT:    seqz a0, a3
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    or a0, a3, a1
 ; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    sw a3, 0(a2)
 ; RV32-NEXT:    sw a1, 4(a2)
 ; RV32-NEXT:    ret
 ;
@@ -642,12 +642,12 @@ define i1 @uaddo_i64_increment_alt(i64 %x, ptr %p) {
 define i1 @uaddo_i64_increment_alt_dom(i64 %x, ptr %p) {
 ; RV32-LABEL: uaddo_i64_increment_alt_dom:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi a0, a0, 1
-; RV32-NEXT:    seqz a3, a0
-; RV32-NEXT:    add a1, a1, a3
-; RV32-NEXT:    sw a0, 0(a2)
-; RV32-NEXT:    or a0, a0, a1
+; RV32-NEXT:    addi a3, a0, 1
+; RV32-NEXT:    seqz a0, a3
+; RV32-NEXT:    add a1, a1, a0
+; RV32-NEXT:    or a0, a3, a1
 ; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    sw a3, 0(a2)
 ; RV32-NEXT:    sw a1, 4(a2)
 ; RV32-NEXT:    ret
 ;
@@ -746,13 +746,13 @@ define i1 @uaddo_i64_decrement_alt_dom(i64 %x, ptr %p) {
 define i1 @uaddo_i42_increment_illegal_type(i42 %x, ptr %p) {
 ; RV32-LABEL: uaddo_i42_increment_illegal_type:
 ; RV32:       # %bb.0:
-; RV32-NEXT:    addi a0, a0, 1
-; RV32-NEXT:    seqz a3, a0
-; RV32-NEXT:    add a1, a1, a3
-; RV32-NEXT:    andi a1, a1, 1023
-; RV32-NEXT:    sw a0, 0(a2)
-; RV32-NEXT:    or a0, a0, a1
+; RV32-NEXT:    addi a3, a0, 1
+; RV32-NEXT:    seqz a0, a3
+; RV32-NEXT:    add a0, a1, a0
+; RV32-NEXT:    andi a1, a0, 1023
+; RV32-NEXT:    or a0, a3, a1
 ; RV32-NEXT:    seqz a0, a0
+; RV32-NEXT:    sw a3, 0(a2)
 ; RV32-NEXT:    sh a1, 4(a2)
 ; RV32-NEXT:    ret
 ;
@@ -1089,36 +1089,36 @@ define i1 @usubo_ult_cmp_dominates_i64(i64 %x, i64 %y, ptr %p, i1 %cond) {
 ; RV32-NEXT:    .cfi_offset s4, -24
 ; RV32-NEXT:    .cfi_offset s5, -28
 ; RV32-NEXT:    .cfi_offset s6, -32
-; RV32-NEXT:    mv s1, a5
-; RV32-NEXT:    mv s4, a1
+; RV32-NEXT:    mv s2, a5
+; RV32-NEXT:    mv s5, a1
 ; RV32-NEXT:    andi a1, a5, 1
 ; RV32-NEXT:    beqz a1, .LBB32_6
 ; RV32-NEXT:  # %bb.1: # %t
 ; RV32-NEXT:    mv s0, a4
 ; RV32-NEXT:    mv s3, a3
-; RV32-NEXT:    mv s2, a2
-; RV32-NEXT:    mv s5, a0
-; RV32-NEXT:    beq s4, a3, .LBB32_3
+; RV32-NEXT:    mv s1, a2
+; RV32-NEXT:    mv s4, a0
+; RV32-NEXT:    beq s5, a3, .LBB32_3
 ; RV32-NEXT:  # %bb.2: # %t
-; RV32-NEXT:    sltu s6, s4, s3
+; RV32-NEXT:    sltu s6, s5, s3
 ; RV32-NEXT:    j .LBB32_4
 ; RV32-NEXT:  .LBB32_3:
-; RV32-NEXT:    sltu s6, s5, s2
+; RV32-NEXT:    sltu s6, s4, s1
 ; RV32-NEXT:  .LBB32_4: # %t
 ; RV32-NEXT:    mv a0, s6
 ; RV32-NEXT:    call call
 ; RV32-NEXT:    beqz s6, .LBB32_6
 ; RV32-NEXT:  # %bb.5: # %end
-; RV32-NEXT:    sltu a0, s5, s2
-; RV32-NEXT:    sub a1, s4, s3
+; RV32-NEXT:    sltu a0, s4, s1
+; RV32-NEXT:    sub a1, s5, s3
 ; RV32-NEXT:    sub a1, a1, a0
-; RV32-NEXT:    sub a2, s5, s2
+; RV32-NEXT:    sub a2, s4, s1
 ; RV32-NEXT:    mv a0, s6
 ; RV32-NEXT:    sw a2, 0(s0)
 ; RV32-NEXT:    sw a1, 4(s0)
 ; RV32-NEXT:    j .LBB32_7
 ; RV32-NEXT:  .LBB32_6: # %f
-; RV32-NEXT:    mv a0, s1
+; RV32-NEXT:    mv a0, s2
 ; RV32-NEXT:  .LBB32_7: # %f
 ; RV32-NEXT:    lw ra, 28(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
@@ -1274,8 +1274,8 @@ define void @PR41129(ptr %p64) {
 ; RV32-NEXT:    beqz a3, .LBB37_2
 ; RV32-NEXT:  # %bb.1: # %false
 ; RV32-NEXT:    andi a1, a1, 7
-; RV32-NEXT:    sw a1, 0(a0)
 ; RV32-NEXT:    sw zero, 4(a0)
+; RV32-NEXT:    sw a1, 0(a0)
 ; RV32-NEXT:    ret
 ; RV32-NEXT:  .LBB37_2: # %true
 ; RV32-NEXT:    seqz a3, a1

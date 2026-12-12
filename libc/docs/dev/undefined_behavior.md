@@ -3,11 +3,13 @@
 # Defining Undefined Behavior
 
 The C standard leaves behavior undefined or implementation defined in many
-places. Undefined behavior is behavior that the standards leave up to the
-implementation. As an implementation, LLVM's libc must provide a result for any
-input, including inputs for which the result is undefined. This page provides
-examples of how these situations are handled in existing code, followed by
-guidelines to help determine the right approach for new situations.
+places. Undefined behavior is behavior for which the standard imposes no
+requirements, and implementation-defined behavior is behavior that each
+implementation chooses and documents. As an implementation, LLVM's libc must
+provide a result for any input, including inputs for which the result is
+undefined. This page provides examples of how these situations are handled in
+existing code, followed by guidelines to help determine the right approach for
+new situations.
 
 ## Guidelines
 
@@ -110,6 +112,16 @@ POSIX.1-2024, where EINVAL is returned if the spinlock is invalid (here we only 
 EBUSY is returned if the spinlock is currently locked. The lock is poisoned after a successful destroy. That is,
 subsequent operations on the lock object without any reinitialization will return EINVAL.
 
+### PThread Mutex Destroy
+
+POSIX.1 Issue 7 (2018) removed the requirement to return `EBUSY` from
+`pthread_mutex_destroy`: an implementation may detect a locked mutex, and the
+detection is best effort. We return `EBUSY` and leave the mutex untouched when
+the futex word shows it held. The check can miss a mutex that another thread
+takes right afterwards and can report one that is being released, so it only
+catches a mutex that is held when the call starts. A robust mutex is destroyed
+regardless, since its owner may have exited.
+
 ### Strftime
 
 In the C Standard, it provides a list of modifiers, and the conversions these
@@ -174,8 +186,8 @@ For LLVM-libc, `tdelete` returns bit-casted `uintptr_t`'s maximum value.
 ### `twalk/twalk_r/tdestroy` with Null Function Pointer
 
 The standard requires that `twalk`, `twalk_r`, and `tdestroy`
-to be used with a valid function pointer. LLVM-libc follows the behavior of
-configured via the `LIBC_ADD_NULL_CHECKS` option.
+to be used with a valid function pointer. LLVM-libc's behavior for a null
+function pointer is configured via the `LIBC_ADD_NULL_CHECKS` option.
 
 ### Invalid Thread Joining Behavior
 
@@ -195,3 +207,14 @@ Cyclic joining with more than two threads is not detected.
 Concurrent and repeated joinings on the same thread are faulty behaviors, because
 target thread's TLS may already be torn down. `EINVAL` may be returned if
 multiple joinings occur on the same thread but it is not guaranteed to observe.
+
+### `prctl` with Fewer Optional Arguments than It Reads
+
+The Linux `prctl` function is declared variadic, and many options use fewer than
+four optional arguments. Reading a variadic argument that the caller did not pass
+is undefined behavior. LLVM's libc always reads four `unsigned long` arguments and
+passes them to the syscall, matching glibc and musl. This avoids a per-option
+argument table that would need to track the kernel, including options added later.
+Arguments the caller did not pass reach the kernel with arbitrary values. Many
+options reject nonzero unused arguments with `EINVAL` (for example, `PR_GET_NO_NEW_PRIVS`), 
+so callers should pass explicit zeros.

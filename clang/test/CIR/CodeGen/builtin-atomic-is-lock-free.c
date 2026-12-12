@@ -4,6 +4,8 @@
 // RUN: FileCheck --check-prefixes=LLVM,LLVMCIR --input-file=%t-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-llvm %s -o %t.ll
 // RUN: FileCheck --check-prefixes=LLVM,OGCG --input-file=%t.ll %s
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -mrelocation-model static -fclangir -emit-llvm %s -o %t-static-cir.ll
+// RUN: FileCheck --check-prefix=STATIC --input-file=%t-static-cir.ll %s
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fopenacc -fclangir -emit-cir %s -o %t-acc.cir
 // RUN: FileCheck --check-prefix=CIR --input-file=%t-acc.cir %s
 
@@ -23,7 +25,7 @@ int test_atomic_var(unsigned long n, void *p) {
 // CIR:   %[[VP:.*]] = cir.cast bitcast %[[P]] : !cir.ptr<!rec_Big> -> !cir.ptr<!void>
 // CIR:   cir.call @__atomic_is_lock_free(%[[SZ]], %[[VP]]) : (!u64i, !cir.ptr<!void>) -> (!cir.bool {llvm.zeroext})
 
-// CIR-DAG: cir.func private dso_local @__atomic_is_lock_free(!u64i, !cir.ptr<!void>) -> (!cir.bool {llvm.zeroext})
+// CIR-DAG: cir.func private @__atomic_is_lock_free(!u64i, !cir.ptr<!void>) -> (!cir.bool {llvm.zeroext})
 
 // CIR-LABEL: cir.func{{.*}} @test_c11(
 // CIR:   %[[SZ2:.*]] = cir.const #cir.int<24> : !u64i
@@ -37,6 +39,11 @@ int test_atomic_var(unsigned long n, void *p) {
 // LLVMCIR:      call zeroext i1 @__atomic_is_lock_free(i64 24, ptr %{{.*}})
 // OGCG:         call zeroext i1 @__atomic_is_lock_free(i64 noundef 24, ptr noundef %{{.*}})
 // LLVM:         zext i1 %{{.*}} to i32
+
+// A runtime function is only dso_local if the relocation model allows it.
+// LLVMCIR: declare zeroext i1 @__atomic_is_lock_free(i64, ptr)
+// OGCG: declare i1 @__atomic_is_lock_free(i64, ptr)
+// STATIC: declare dso_local zeroext i1 @__atomic_is_lock_free(i64, ptr)
 
 // LLVM-LABEL: define dso_local i32 @test_c11(
 // LLVMCIR:      call zeroext i1 @__atomic_is_lock_free(i64 24, ptr null)

@@ -59,7 +59,7 @@ define void @test_01() {
 ; CHECK:       for.cond:
 ; CHECK-NEXT:    [[INC41_LCSSA3:%.*]] = phi i16 [ poison, [[FOR_COND_LOOPEXIT:%.*]] ], [ undef, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    switch i32 0, label [[FOR_COND_SPLIT:%.*]] [
-; CHECK-NEXT:    i32 1, label [[FOR_COND_LOOPEXIT]]
+; CHECK-NEXT:      i32 1, label [[FOR_COND_LOOPEXIT]]
 ; CHECK-NEXT:    ]
 ; CHECK:       for.cond.split:
 ; CHECK-NEXT:    [[INC41_LCSSA3_LCSSA:%.*]] = phi i16 [ [[INC41_LCSSA3]], [[FOR_COND]] ]
@@ -93,15 +93,15 @@ define void @bar() {
 ; CHECK-LABEL: @bar(
 ; CHECK-NEXT:  bb:
 ; CHECK-NEXT:    switch i32 0, label [[BB_SPLIT:%.*]] [
-; CHECK-NEXT:    i32 1, label [[BB10:%.*]]
+; CHECK-NEXT:      i32 1, label [[BB10:%.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       bb.split:
 ; CHECK-NEXT:    br label [[BB1:%.*]]
 ; CHECK:       bb1:
 ; CHECK-NEXT:    [[TMP:%.*]] = phi i32 [ [[TMP7:%.*]], [[BB6:%.*]] ], [ undef, [[BB_SPLIT]] ]
 ; CHECK-NEXT:    switch i32 undef, label [[BB5:%.*]] [
-; CHECK-NEXT:    i32 0, label [[BB6]]
-; CHECK-NEXT:    i32 1, label [[BB8:%.*]]
+; CHECK-NEXT:      i32 0, label [[BB6]]
+; CHECK-NEXT:      i32 1, label [[BB8:%.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       bb5:
 ; CHECK-NEXT:    ret void
@@ -158,7 +158,7 @@ define void @memlcssa() {
 ; CHECK-LABEL: @memlcssa(
 ; CHECK-NEXT:  entry:
 ; CHECK-NEXT:    switch i32 0, label [[ENTRY_SPLIT:%.*]] [
-; CHECK-NEXT:    i32 1, label [[DEFAULT_BB:%.*]]
+; CHECK-NEXT:      i32 1, label [[DEFAULT_BB:%.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       entry.split:
 ; CHECK-NEXT:    br label [[FOR_BODY:%.*]]
@@ -191,3 +191,59 @@ exit:                                             ; preds = %case.bb
 }
 
 declare void @foo()
+
+define void @nested_loop_exit(ptr %target, i1 %again) {
+; CHECK-LABEL: @nested_loop_exit(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[OUTER_HEADER:%.*]]
+; CHECK:       outer.header:
+; CHECK-NEXT:    br label [[INNER_HEADER:%.*]]
+; CHECK:       inner.header:
+; CHECK-NEXT:    [[IV:%.*]] = phi i32 [ 0, [[OUTER_HEADER]] ], [ [[NEXT:%.*]], [[INNER_LATCH:%.*]] ]
+; CHECK-NEXT:    [[NEXT]] = add i32 [[IV]], 1
+; CHECK-NEXT:    indirectbr ptr [[TARGET:%.*]], [label [[INNER_LATCH]], label [[INNER_EXIT:%.*]]]
+; CHECK:       inner.latch:
+; CHECK-NEXT:    br i1 [[AGAIN:%.*]], label [[INNER_HEADER]], label [[DO_END:%.*]]
+; CHECK:       do.end:
+; CHECK-NEXT:    [[DO_END_LCSSA:%.*]] = phi i32 [ [[NEXT]], [[INNER_LATCH]] ]
+; CHECK-NEXT:    br label [[OUTER_LATCH:%.*]]
+; CHECK:       inner.exit:
+; CHECK-NEXT:    [[INNER_LCSSA:%.*]] = phi i32 [ [[NEXT]], [[INNER_HEADER]] ]
+; CHECK-NEXT:    br label [[OUTER_LATCH]]
+; CHECK:       outer.latch:
+; CHECK-NEXT:    [[OUTER_VALUE:%.*]] = phi i32 [ [[INNER_LCSSA]], [[INNER_EXIT]] ], [ 0, [[DO_END]] ]
+; CHECK-NEXT:    [[CONTINUE:%.*]] = icmp eq i32 [[OUTER_VALUE]], 0
+; CHECK-NEXT:    br i1 [[CONTINUE]], label [[OUTER_HEADER]], label [[EXIT:%.*]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  br label %inner.header
+
+inner.header:
+  %iv = phi i32 [ 0, %outer.header ], [ %next, %inner.latch ]
+  %next = add i32 %iv, 1
+  indirectbr ptr %target, [label %inner.latch, label %inner.exit]
+
+inner.latch:
+  br i1 %again, label %inner.header, label %do.end
+
+do.end:
+  %do.end.lcssa = phi i32 [ %next, %inner.latch ]
+  br i1 true, label %outer.latch, label %inner.exit
+
+inner.exit:
+  %inner.lcssa = phi i32 [ %next, %inner.header ], [ %do.end.lcssa, %do.end ]
+  br label %outer.latch
+
+outer.latch:
+  %outer.value = phi i32 [ %inner.lcssa, %inner.exit ], [ 0, %do.end ]
+  %continue = icmp eq i32 %outer.value, 0
+  br i1 %continue, label %outer.header, label %exit
+
+exit:
+  ret void
+}

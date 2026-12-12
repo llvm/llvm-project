@@ -23,13 +23,6 @@ using namespace mlir::index;
 // IndexDialect
 //===----------------------------------------------------------------------===//
 
-void IndexDialect::registerOperations() {
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/Index/IR/IndexOps.cpp.inc"
-      >();
-}
-
 Operation *IndexDialect::materializeConstant(OpBuilder &b, Attribute value,
                                              Type type, Location loc) {
   // Materialize bool constants as `i1`.
@@ -245,27 +238,18 @@ OpFoldResult DivUOp::fold(FoldAdaptor adaptor) {
 // CeilDivSOp
 //===----------------------------------------------------------------------===//
 
-/// Compute `ceildivs(n, m)` as `x = m > 0 ? -1 : 1` and then
-/// `n*m > 0 ? (n+x)/m + 1 : -(-n/m)`.
+/// Compute `ceildivs(n, m)` by rounding the quotient of `n / m` towards
+/// positive infinity.
 static std::optional<APInt> calculateCeilDivS(const APInt &n, const APInt &m) {
   // Don't fold division by zero.
   if (m.isZero())
     return std::nullopt;
-  // Short-circuit the zero case.
-  if (n.isZero())
-    return n;
+  // Don't fold `INT_MIN / -1`, the one quotient that is not representable.
+  // Neither operand is negated, so every other `INT_MIN` dividend is fine.
+  if (n.isMinSignedValue() && m.isAllOnes())
+    return std::nullopt;
 
-  bool mGtZ = m.sgt(0);
-  if (n.sgt(0) != mGtZ) {
-    // If the operands have different signs, compute the negative result. Signed
-    // division overflow is not possible, since if `m == -1`, `n` can be at most
-    // `INT_MAX`, and `-INT_MAX != INT_MIN` in two's complement.
-    return -(-n).sdiv(m);
-  }
-  // Otherwise, compute the positive result. Signed division overflow is not
-  // possible since if `m == -1`, `x` will be `1`.
-  int64_t x = mGtZ ? -1 : 1;
-  return (n + x).sdiv(m) + 1;
+  return llvm::APIntOps::RoundingSDiv(n, m, APInt::Rounding::UP);
 }
 
 OpFoldResult CeilDivSOp::fold(FoldAdaptor adaptor) {
@@ -693,9 +677,11 @@ OpFoldResult CmpOp::fold(FoldAdaptor adaptor) {
   return {};
 }
 
-/// Canonicalize
-/// `x - y cmp 0` to `x cmp y`. or `x - y cmp 0` to `x cmp y`.
-/// `0 cmp x - y` to `y cmp x`. or `0 cmp x - y` to `y cmp x`.
+/// Canonicalize `(x - y) == 0` to `x == y` and `(x - y) != 0` to `x != y`.
+/// Likewise, canonicalize `0 == (x - y)` and `0 != (x - y)`.
+///
+/// Ordered comparisons cannot be canonicalized this way because subtraction
+/// may wrap at the target index bitwidth.
 LogicalResult CmpOp::canonicalize(CmpOp op, PatternRewriter &rewriter) {
   IntegerAttr cmpRhs;
   IntegerAttr cmpLhs;
@@ -707,11 +693,18 @@ LogicalResult CmpOp::canonicalize(CmpOp op, PatternRewriter &rewriter) {
   if (!rhsIsZero && !lhsIsZero)
     return rewriter.notifyMatchFailure(op.getLoc(),
                                        "cmp is not comparing something with 0");
+
   SubOp subOp = rhsIsZero ? op.getLhs().getDefiningOp<index::SubOp>()
                           : op.getRhs().getDefiningOp<index::SubOp>();
   if (!subOp)
     return rewriter.notifyMatchFailure(
         op.getLoc(), "non-zero operand is not a result of subtraction");
+
+  if (op.getPred() != IndexCmpPredicate::EQ &&
+      op.getPred() != IndexCmpPredicate::NE)
+    return rewriter.notifyMatchFailure(
+        op.getLoc(),
+        "only eq and ne comparisons can be canonicalized through subtraction");
 
   index::CmpOp newCmp;
   if (rhsIsZero)
@@ -720,6 +713,7 @@ LogicalResult CmpOp::canonicalize(CmpOp op, PatternRewriter &rewriter) {
   else
     newCmp = index::CmpOp::create(rewriter, op.getLoc(), op.getPred(),
                                   subOp.getRhs(), subOp.getLhs());
+
   rewriter.replaceOp(op, newCmp);
   return success();
 }

@@ -33,6 +33,7 @@ namespace llvm {
 namespace codeview {
 class PointerRecord;
 class ModifierRecord;
+class AliasRecord;
 class ArrayRecord;
 class TagRecord;
 class EnumRecord;
@@ -51,9 +52,18 @@ struct DeclStatus {
   bool resolved = false;
 };
 
-class PdbAstBuilderClang : public PdbAstBuilder {
+struct CVTagRecord;
+
+class PdbAstBuilderClang
+    : public llvm::RTTIExtends<PdbAstBuilderClang, PdbAstBuilder> {
 public:
+  // LLVM RTTI support
+  static char ID;
+
   PdbAstBuilderClang(TypeSystemClang &clang);
+
+  /// Returns a new builder for \p type_system if it is a TypeSystemClang.
+  static std::unique_ptr<PdbAstBuilder> CreateInstance(TypeSystem &type_system);
 
   CompilerDecl GetOrCreateDeclForUid(PdbSymUid uid) override;
   CompilerDeclContext GetOrCreateDeclContextForUid(PdbSymUid uid) override;
@@ -126,8 +136,9 @@ private:
   clang::QualType
   CreateModifierType(const llvm::codeview::ModifierRecord &modifier);
   clang::QualType CreateArrayType(const llvm::codeview::ArrayRecord &array);
-  clang::QualType CreateRecordType(PdbTypeSymId id,
-                                   const llvm::codeview::TagRecord &record);
+  clang::QualType CreateAliasType(PdbTypeSymId id,
+                                  const llvm::codeview::AliasRecord &ar);
+  clang::QualType CreateRecordType(PdbTypeSymId id, const CVTagRecord &record);
   clang::QualType CreateEnumType(PdbTypeSymId id,
                                  const llvm::codeview::EnumRecord &record);
   clang::QualType
@@ -167,6 +178,8 @@ private:
   GetOrCreateDeclContextForCompilandSymbol(PdbCompilandSymId uid);
 
   clang::QualType CreateSimpleType(TypeIndex ti);
+
+  bool IsDynamicTagRecord(const CVTagRecord &tag);
 
   TypeSystemClang &m_clang;
 

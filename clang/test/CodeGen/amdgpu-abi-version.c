@@ -16,22 +16,23 @@
 // LLVM-NEXT:    [[TMP5:%.*]] = call i32 @llvm.amdgcn.workgroup.id.x()
 // LLVM-NEXT:    [[TMP6:%.*]] = icmp ult i32 [[TMP5]], [[TMP4]]
 // LLVM-NEXT:    [[TMP7:%.*]] = select i1 [[TMP6]], i32 12, i32 18
-// LLVM-NEXT:    [[TMP8:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP2]], i32 [[TMP7]]
-// LLVM-NEXT:    [[TMP9:%.*]] = load i16, ptr addrspace(4) [[TMP8]], align 2, !range [[RNG2:![0-9]+]], !invariant.load [[META1]], !noundef [[META1]]
-// LLVM-NEXT:    [[TMP10:%.*]] = zext i16 [[TMP9]] to i32
-// LLVM-NEXT:    [[TMP11:%.*]] = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
-// LLVM-NEXT:    [[TMP12:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP11]], i64 4
-// LLVM-NEXT:    [[TMP13:%.*]] = load i16, ptr addrspace(4) [[TMP12]], align 2, !range [[RNG2]], !invariant.load [[META1]], !noundef [[META1]]
-// LLVM-NEXT:    [[TMP14:%.*]] = zext i16 [[TMP13]] to i32
-// LLVM-NEXT:    [[TMP15:%.*]] = call i32 @llvm.amdgcn.workgroup.id.x()
-// LLVM-NEXT:    [[TMP16:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP11]], i64 12
-// LLVM-NEXT:    [[TMP17:%.*]] = load i32, ptr addrspace(4) [[TMP16]], align 4, !range [[RNG3:![0-9]+]], !invariant.load [[META1]]
-// LLVM-NEXT:    [[TMP18:%.*]] = mul i32 [[TMP15]], [[TMP14]]
-// LLVM-NEXT:    [[TMP19:%.*]] = sub i32 [[TMP17]], [[TMP18]]
-// LLVM-NEXT:    [[TMP20:%.*]] = icmp ult i32 [[TMP19]], [[TMP14]]
-// LLVM-NEXT:    [[TMP21:%.*]] = select i1 [[TMP20]], i32 [[TMP19]], i32 [[TMP14]]
-// LLVM-NEXT:    [[TMP22:%.*]] = select i1 [[TMP1]], i32 [[TMP10]], i32 [[TMP21]]
-// LLVM-NEXT:    ret i32 [[TMP22]]
+// LLVM-NEXT:    [[TMP8:%.*]] = sext i32 [[TMP7]] to i64
+// LLVM-NEXT:    [[TMP9:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP2]], i64 [[TMP8]]
+// LLVM-NEXT:    [[TMP10:%.*]] = load i16, ptr addrspace(4) [[TMP9]], align 2, !range [[RNG2:![0-9]+]], !invariant.load [[META1]], !noundef [[META1]]
+// LLVM-NEXT:    [[TMP11:%.*]] = zext i16 [[TMP10]] to i32
+// LLVM-NEXT:    [[TMP12:%.*]] = call ptr addrspace(4) @llvm.amdgcn.dispatch.ptr()
+// LLVM-NEXT:    [[TMP13:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP12]], i64 4
+// LLVM-NEXT:    [[TMP14:%.*]] = load i16, ptr addrspace(4) [[TMP13]], align 2, !range [[RNG2]], !invariant.load [[META1]], !noundef [[META1]]
+// LLVM-NEXT:    [[TMP15:%.*]] = zext i16 [[TMP14]] to i32
+// LLVM-NEXT:    [[TMP16:%.*]] = call i32 @llvm.amdgcn.workgroup.id.x()
+// LLVM-NEXT:    [[TMP17:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP12]], i64 12
+// LLVM-NEXT:    [[TMP18:%.*]] = load i32, ptr addrspace(4) [[TMP17]], align 4, !range [[RNG3:![0-9]+]], !invariant.load [[META1]]
+// LLVM-NEXT:    [[TMP19:%.*]] = mul i32 [[TMP16]], [[TMP15]]
+// LLVM-NEXT:    [[TMP20:%.*]] = sub i32 [[TMP18]], [[TMP19]]
+// LLVM-NEXT:    [[TMP21:%.*]] = icmp ult i32 [[TMP20]], [[TMP15]]
+// LLVM-NEXT:    [[TMP22:%.*]] = select i1 [[TMP21]], i32 [[TMP20]], i32 [[TMP15]]
+// LLVM-NEXT:    [[TMP23:%.*]] = select i1 [[TMP1]], i32 [[TMP11]], i32 [[TMP22]]
+// LLVM-NEXT:    ret i32 [[TMP23]]
 //
 // LLVMENV-LABEL: define dso_local i32 @foo(
 // LLVMENV-SAME: ) #[[ATTR0:[0-9]+]] {
@@ -42,10 +43,11 @@
 // LLVMENV-NEXT:    [[TMP3:%.*]] = call i32 @llvm.amdgcn.workgroup.id.x()
 // LLVMENV-NEXT:    [[TMP4:%.*]] = icmp ult i32 [[TMP3]], [[TMP2]]
 // LLVMENV-NEXT:    [[TMP5:%.*]] = select i1 [[TMP4]], i32 12, i32 18
-// LLVMENV-NEXT:    [[TMP6:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP0]], i32 [[TMP5]]
-// LLVMENV-NEXT:    [[TMP7:%.*]] = load i16, ptr addrspace(4) [[TMP6]], align 2, !range [[RNG2:![0-9]+]], !invariant.load [[META1]], !noundef [[META1]]
-// LLVMENV-NEXT:    [[TMP8:%.*]] = zext i16 [[TMP7]] to i32
-// LLVMENV-NEXT:    ret i32 [[TMP8]]
+// LLVMENV-NEXT:    [[TMP6:%.*]] = sext i32 [[TMP5]] to i64
+// LLVMENV-NEXT:    [[TMP7:%.*]] = getelementptr inbounds i8, ptr addrspace(4) [[TMP0]], i64 [[TMP6]]
+// LLVMENV-NEXT:    [[TMP8:%.*]] = load i16, ptr addrspace(4) [[TMP7]], align 2, !range [[RNG2:![0-9]+]], !invariant.load [[META1]], !noundef [[META1]]
+// LLVMENV-NEXT:    [[TMP9:%.*]] = zext i16 [[TMP8]] to i32
+// LLVMENV-NEXT:    ret i32 [[TMP9]]
 //
 int foo() { return __builtin_amdgcn_workgroup_size_x(); }
 //.
