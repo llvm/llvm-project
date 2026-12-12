@@ -829,7 +829,7 @@
 #    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && (_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_QUICK_ENFORCE || _LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_ENFORCE))
 #    ifndef __cpp_lib_hardened_shared_ptr_array
 #      error "__cpp_lib_hardened_shared_ptr_array should be defined in c++26"
 #    endif
@@ -838,7 +838,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_hardened_shared_ptr_array
-#      error "__cpp_lib_hardened_shared_ptr_array should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_hardened_shared_ptr_array should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && (_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_QUICK_ENFORCE || _LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_ENFORCE))' is not met!"
 #    endif
 #  endif
 
@@ -1066,7 +1066,7 @@
 #    error "__cpp_lib_enable_shared_from_this should have the value 201603L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && (_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_QUICK_ENFORCE || _LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_ENFORCE))
 #    ifndef __cpp_lib_hardened_shared_ptr_array
 #      error "__cpp_lib_hardened_shared_ptr_array should be defined in c++29"
 #    endif
@@ -1075,7 +1075,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_hardened_shared_ptr_array
-#      error "__cpp_lib_hardened_shared_ptr_array should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_hardened_shared_ptr_array should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && (_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_QUICK_ENFORCE || _LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_ENFORCE))' is not met!"
 #    endif
 #  endif
 

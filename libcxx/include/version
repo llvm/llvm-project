@@ -716,7 +716,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 // # define __cpp_lib_hardened_list                        202502L
 // # define __cpp_lib_hardened_mdspan                      202502L
 // # define __cpp_lib_hardened_optional                    202502L
-// # define __cpp_lib_hardened_shared_ptr_array            202506L
+# if _LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && (_LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_QUICK_ENFORCE || _LIBCPP_ASSERTION_SEMANTIC == _LIBCPP_ASSERTION_SEMANTIC_ENFORCE)
+#   define __cpp_lib_hardened_shared_ptr_array          202506L
+# endif
 // # define __cpp_lib_hardened_span                        202502L
 // # define __cpp_lib_hardened_valarray                    202502L
 // # define __cpp_lib_hardened_vector                      202502L

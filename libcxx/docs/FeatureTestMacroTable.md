@@ -283,7 +283,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_hardened_list`                              | *unimplemented* |
 | `__cpp_lib_hardened_mdspan`                            | *unimplemented* |
 | `__cpp_lib_hardened_optional`                          | *unimplemented* |
-| `__cpp_lib_hardened_shared_ptr_array`                  | *unimplemented* |
+| `__cpp_lib_hardened_shared_ptr_array`                  | `202506L`       |
 | `__cpp_lib_hardened_span`                              | *unimplemented* |
 | `__cpp_lib_hardened_valarray`                          | *unimplemented* |
 | `__cpp_lib_hardened_vector`                            | *unimplemented* |
