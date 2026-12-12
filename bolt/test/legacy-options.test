@@ -1,0 +1,8 @@
+## Check that the --ignore-interrupt-brstack and its alias are in
+## the correct locations.
+
+# RUN: perf2bolt --help | FileCheck %s --check-prefix=HELP
+# RUN: perf2bolt --help-hidden | FileCheck %s --check-prefix=HELP
+
+# HELP-DAG: --ignore-interrupt-brstack
+# HELP-DAG: --ignore-interrupt-lbr
