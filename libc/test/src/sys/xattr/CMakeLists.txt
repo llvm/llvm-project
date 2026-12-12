@@ -74,4 +74,32 @@ add_libc_test(
     libc.test.UnitTest.ErrnoSetterMatcher
 )
 
+add_libc_test(
+  removexattr_test
+  SUITE
+    libc-sys-xattr-tests
+  SRCS
+    removexattr_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.sys_stat_macros
+    libc.src.__support.CPP.scope
+    libc.src.__support.libc_errno
+    libc.src.fcntl.creat
+    libc.src.sys.xattr.fgetxattr
+    libc.src.sys.xattr.fremovexattr
+    libc.src.sys.xattr.fsetxattr
+    libc.src.sys.xattr.getxattr
+    libc.src.sys.xattr.lgetxattr
+    libc.src.sys.xattr.lremovexattr
+    libc.src.sys.xattr.lsetxattr
+    libc.src.sys.xattr.removexattr
+    libc.src.sys.xattr.setxattr
+    libc.src.unistd.close
+    libc.src.unistd.symlink
+    libc.src.unistd.unlink
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.ErrnoSetterMatcher
+)
+
 add_subdirectory(testdata)
