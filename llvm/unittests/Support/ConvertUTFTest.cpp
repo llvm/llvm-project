@@ -60,6 +60,30 @@ TEST(ConvertUTFTest, ConvertUTF32BigEndianToUTF8String) {
   EXPECT_EQ(Expected, Result);
 }
 
+TEST(ConvertUTFTest, ConvertUnalignedUTF16ToUTF8String) {
+  alignas(UTF16) static const char LE[] = "x\xff\xfe\xa0\x0c_\x00\xa0\x0c";
+  alignas(UTF16) static const char BE[] = "x\xfe\xff\x0c\xa0\x00_\x0c\xa0";
+  std::string Expected("\xe0\xb2\xa0_\xe0\xb2\xa0");
+  for (const char *Src : {LE, BE}) {
+    std::string Result;
+    EXPECT_TRUE(convertUTF16ToUTF8String(ArrayRef(Src + 1, 8), Result));
+    EXPECT_EQ(Expected, Result);
+  }
+}
+
+TEST(ConvertUTFTest, ConvertUnalignedUTF32ToUTF8String) {
+  alignas(UTF32) static const char LE[] =
+      "x\xFF\xFE\x00\x00\xA0\x0C\x00\x00\x5F\x00\x00\x00\xA0\x0C\x00\x00";
+  alignas(UTF32) static const char BE[] =
+      "x\x00\x00\xFE\xFF\x00\x00\x0C\xA0\x00\x00\x00\x5F\x00\x00\x0C\xA0";
+  std::string Expected("\xE0\xB2\xA0_\xE0\xB2\xA0");
+  for (const char *Src : {LE, BE}) {
+    std::string Result;
+    EXPECT_TRUE(convertUTF32ToUTF8String(ArrayRef(Src + 1, 16), Result));
+    EXPECT_EQ(Expected, Result);
+  }
+}
+
 TEST(ConvertUTFTest, ConvertUTF8ToUTF16String) {
   // Src is the look of disapproval.
   static const char Src[] = "\xe0\xb2\xa0_\xe0\xb2\xa0";
