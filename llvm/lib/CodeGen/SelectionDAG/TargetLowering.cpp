@@ -14800,19 +14800,18 @@ bool TargetLowering::expandMultipleResultFPLibCall(
       Results.push_back(Call);
       continue;
     }
-    MachinePointerInfo PtrInfo;
+    StoreSDNode *ST = ResultStores[ResNo];
+    MachinePointerInfo PtrInfo =
+        ST ? ST->getPointerInfo()
+           : MachinePointerInfo::getFixedStack(
+                 DAG.getMachineFunction(),
+                 cast<FrameIndexSDNode>(ResultPtr)->getIndex());
     SDValue LoadResult = DAG.getLoad(Node->getValueType(ResNo), DL, CallChain,
                                      ResultPtr, PtrInfo);
-    SDValue OutChain = LoadResult.getValue(1);
-
-    if (StoreSDNode *ST = ResultStores[ResNo]) {
+    if (ST) {
       // Replace store with the library call.
+      SDValue OutChain = LoadResult.getValue(1);
       DAG.ReplaceAllUsesOfValueWith(SDValue(ST, 0), OutChain);
-      PtrInfo = ST->getPointerInfo();
-    } else {
-      PtrInfo = MachinePointerInfo::getFixedStack(
-          DAG.getMachineFunction(),
-          cast<FrameIndexSDNode>(ResultPtr)->getIndex());
     }
 
     Results.push_back(LoadResult);
