@@ -632,14 +632,21 @@ CompUnitSP SymbolFileDWARFDebugMap::ParseCompileUnitAtIndex(uint32_t cu_idx) {
     if (oso_module) {
       FileSpec so_file_spec;
       if (GetFileSpecForSO(cu_idx, so_file_spec)) {
-        // Apply the module's source path remappings so that compile units
-        // created from N_SO stabs (which may contain paths rewritten by
-        // -fdebug-prefix-map at build time) report their real on-disk paths.
-        // This mirrors what MakeAbsoluteAndRemap does for the dSYM case.
-        if (ModuleSP module_sp = m_objfile_sp->GetModule())
-          if (auto remapped =
-                  module_sp->RemapSourceFile(so_file_spec.GetPath()))
-            so_file_spec.SetFile(*remapped, FileSpec::Style::native);
+        // Load the symbol file before remapping: creating it registers the
+        // object file's directory for the compilation-prefix-map.json search.
+        SymbolFileDWARF *oso_symfile = GetSymbolFileByCompUnitInfo(&cu_info);
+
+        // Apply the source path remappings so that compile units created from
+        // N_SO stabs (which may contain paths rewritten by -fdebug-prefix-map
+        // at build time) report their real on-disk paths. This mirrors what
+        // MakeAbsoluteAndRemap does for the dSYM case.
+        std::optional<std::string> remapped;
+        if (oso_symfile)
+          remapped = oso_symfile->RemapSourceFile(so_file_spec.GetPath());
+        else if (ModuleSP module_sp = m_objfile_sp->GetModule())
+          remapped = module_sp->RemapSourceFile(so_file_spec.GetPath());
+        if (remapped)
+          so_file_spec.SetFile(*remapped, FileSpec::Style::native);
 
         // User zero as the ID to match the compile unit at offset zero in each
         // .o file.
@@ -651,8 +658,7 @@ CompUnitSP SymbolFileDWARFDebugMap::ParseCompileUnitAtIndex(uint32_t cu_idx) {
         cu_info.id_to_index_map.insert({0, 0});
         SetCompileUnitAtIndex(cu_idx, cu_info.compile_units_sps[0]);
         // If there's a symbol file also register all the extra compile units.
-        if (SymbolFileDWARF *oso_symfile =
-                GetSymbolFileByCompUnitInfo(&cu_info)) {
+        if (oso_symfile) {
           auto num_dwarf_units = oso_symfile->DebugInfo().GetNumUnits();
           for (size_t i = 0; i < num_dwarf_units; ++i) {
             auto *dwarf_unit = oso_symfile->DebugInfo().GetUnitAtIndex(i);

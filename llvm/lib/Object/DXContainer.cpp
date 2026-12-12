@@ -297,7 +297,7 @@ parseUncompressedContentsEntries(StringRef Entries,
                                Twine("SRCI Contents entry ") + Twine(I) +
                                    Twine(" file content")))
       return Err;
-    if (FileContentEndPtr - FileContentPtr !=
+    if (static_cast<size_t>(FileContentEndPtr - FileContentPtr) !=
         Entry.Parameters.ContentSizeInBytes)
       return parseFailed(
           formatv("file size from header ({0} bytes) does not match content "

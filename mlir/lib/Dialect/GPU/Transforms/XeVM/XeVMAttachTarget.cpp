@@ -19,10 +19,8 @@
 #include "mlir/Pass/Pass.h"
 #include "llvm/Support/Regex.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUXEVMATTACHTARGET
 #include "mlir/Dialect/GPU/Transforms/XeVM/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::xevm;

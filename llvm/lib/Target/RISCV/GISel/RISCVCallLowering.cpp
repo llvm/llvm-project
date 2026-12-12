@@ -335,6 +335,8 @@ static bool isSupportedArgumentType(Type *T, const RISCVSubtarget &Subtarget,
     return true;
   if (T->isHalfTy() || T->isFloatTy() || T->isDoubleTy() || T->isFP128Ty())
     return true;
+  if (T->isBFloatTy() && Subtarget.hasStdExtZfbfmin())
+    return true;
   if (T->isPointerTy())
     return true;
   if (T->isArrayTy())
@@ -414,6 +416,12 @@ bool RISCVCallLowering::lowerReturn(MachineIRBuilder &MIRBuilder,
     if (!determineAssignments(Assigner, SplitRetInfos, CCInfo) ||
         !handleAssignments(Handler, SplitRetInfos, CCInfo, RetLocs, MIRBuilder))
       return false;
+
+    // A preserve_mostcc function does not preserve its return registers, as
+    // restoring them in the epilogue would clobber the return value.
+    if (CC == CallingConv::PreserveMost)
+      for (CCValAssign &VA : RetLocs)
+        MF.getRegInfo().disableCalleeSavedRegister(VA.getLocReg());
 
     if (any_of(RetLocs, [](CCValAssign &VA) {
           return VA.getLocVT().isScalableVector();
@@ -641,8 +649,23 @@ bool RISCVCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
   if (Info.CFIType)
     Call->setCFIType(MF, Info.CFIType->getZExtValue());
   const TargetRegisterInfo *TRI = Subtarget.getRegisterInfo();
-  Call.addRegMask(TRI->getCallPreservedMask(MF, Info.CallConv))
-      .setOperandDead(2); // $x1 (ra)
+  const uint32_t *Mask = TRI->getCallPreservedMask(MF, Info.CallConv);
+  // A preserve_mostcc callee does not preserve its return registers.
+  if (CC == CallingConv::PreserveMost && Info.CanLowerReturn &&
+      !Info.OrigRet.Ty->isVoidTy()) {
+    SmallVector<ArgInfo, 4> SplitRetInfos;
+    SmallVector<CCValAssign, 16> RetLocs;
+    CCState RetCCInfo(CC, Info.IsVarArg, MF, RetLocs,
+                      MF.getFunction().getContext());
+    IncomingValueAssigner RetAssigner(RetCC_RISCV);
+    splitToValueTypes(Info.OrigRet, SplitRetInfos, DL, CC);
+    if (!determineAssignments(RetAssigner, SplitRetInfos, RetCCInfo))
+      return false;
+
+    if (!RetLocs.empty())
+      Mask = getPreserveMostCallPreservedMask(MF, RetLocs);
+  }
+  Call.addRegMask(Mask).setOperandDead(2); // $x1 (ra)
 
   OutgoingValueAssigner ArgAssigner(CC_RISCV);
   RISCVOutgoingValueHandler ArgHandler(MIRBuilder, MF.getRegInfo(), Call);

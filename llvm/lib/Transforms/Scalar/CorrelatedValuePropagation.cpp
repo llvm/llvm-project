@@ -18,6 +18,7 @@
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/LazyValueInfo.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/BasicBlock.h"
@@ -25,7 +26,6 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
-#include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -145,19 +145,19 @@ private:
   bool processReturn(ReturnInst *RI);
 
   // Helpers.
-  Constant *getConstantAt(Value *V, Instruction *At);
+  Constant *getConstantAt(Value *V, Instruction *At, const Use *U = nullptr);
   bool simplifyCommonValuePhi(PHINode *P);
   bool constantFoldCmp(CmpInst *Cmp);
   bool willNotOverflow(BinaryOpIntrinsic *BO);
-  Value *getValueOnEdge(Value *Incoming, BasicBlock *From, BasicBlock *To,
-                        Instruction *CtxI);
+  Value *getValueOnEdge(const Use &IncomingUse, BasicBlock *From,
+                        BasicBlock *To, Instruction *CtxI);
   NoWrapFlags inferNoWrapFromUses(BinaryOperator *BinOp, bool WantNSW,
                                   bool WantNUW);
 };
 } // end anonymous namespace
 
-Constant *CVPImpl::getConstantAt(Value *V, Instruction *At) {
-  if (Constant *C = LVI->getConstant(V, At))
+Constant *CVPImpl::getConstantAt(Value *V, Instruction *At, const Use *U) {
+  if (Constant *C = LVI->getConstant(V, At, U))
     return C;
 
   // TODO: The following really should be sunk inside LVI's core algorithm, or
@@ -244,10 +244,20 @@ bool CVPImpl::simplifyCommonValuePhi(PHINode *P) {
   // We have a phi with exactly 1 variable incoming value and 1 or more constant
   // incoming values. See if all constant incoming values can be mapped back to
   // the same incoming variable value.
+  const DataLayout &DL = P->getDataLayout();
   for (auto &IncomingConstant : IncomingConstants) {
     Constant *C = IncomingConstant.first;
-    BasicBlock *IncomingBB = P->getIncomingBlock(IncomingConstant.second);
-    if (C != LVI->getConstantOnEdge(CommonValue, IncomingBB, ToBB, P))
+    unsigned Idx = IncomingConstant.second;
+    BasicBlock *IncomingBB = P->getIncomingBlock(Idx);
+    // Is CommonValue equal to the incoming constant on this edge?
+    Constant *Res = LVI->getPredicateOnEdge(ICmpInst::ICMP_EQ, CommonValue, C,
+                                            IncomingBB, ToBB, P);
+    if (!Res || !Res->isOneValue())
+      return false;
+
+    // The constant incoming pointer may not be freely substituted with
+    // CommonValue if their provenance differs.
+    if (!canReplacePointersInUseIfEqual(P->getOperandUse(Idx), CommonValue, DL))
       return false;
   }
 
@@ -265,9 +275,11 @@ bool CVPImpl::simplifyCommonValuePhi(PHINode *P) {
   return true;
 }
 
-Value *CVPImpl::getValueOnEdge(Value *Incoming, BasicBlock *From,
+Value *CVPImpl::getValueOnEdge(const Use &IncomingUse, BasicBlock *From,
                                BasicBlock *To, Instruction *CtxI) {
-  if (Constant *C = LVI->getConstantOnEdge(Incoming, From, To, CtxI))
+  Value *Incoming = IncomingUse.get();
+  if (Constant *C =
+          LVI->getConstantOnEdge(Incoming, From, To, CtxI, &IncomingUse))
     return C;
 
   // Look if the incoming value is a select with a scalar condition for which
@@ -318,11 +330,11 @@ bool CVPImpl::processPHI(PHINode *P) {
 
   BasicBlock *BB = P->getParent();
   for (unsigned I = 0, E = P->getNumIncomingValues(); I < E; ++I) {
-    Value *Incoming = P->getIncomingValue(I);
-    if (isa<Constant>(Incoming))
+    const Use &IncomingUse = P->getOperandUse(I);
+    if (isa<Constant>(IncomingUse.get()))
       continue;
 
-    Value *V = getValueOnEdge(Incoming, P->getIncomingBlock(I), BB, P);
+    Value *V = getValueOnEdge(IncomingUse, P->getIncomingBlock(I), BB, P);
     if (V) {
       P->setIncomingValue(I, V);
       Changed = true;
@@ -353,13 +365,10 @@ bool CVPImpl::processICmp(ICmpInst *Cmp) {
     return false;
 
   bool Changed = false;
-  SmallVector<DbgVariableRecord *, 2> DebugUsers;
   ConstantRange CR1 = LVI->getConstantRangeAtUse(Cmp->getOperandUse(0),
-                                                 /*UndefAllowed=*/false,
-                                                 &DebugUsers),
+                                                 /*UndefAllowed=*/false),
                 CR2 = LVI->getConstantRangeAtUse(Cmp->getOperandUse(1),
-                                                 /*UndefAllowed=*/false,
-                                                 &DebugUsers);
+                                                 /*UndefAllowed=*/false);
   if (Cmp->isSigned()) {
     ICmpInst::Predicate UnsignedPred =
         ConstantRange::getEquivalentPredWithFlippedSignedness(
@@ -367,11 +376,6 @@ bool CVPImpl::processICmp(ICmpInst *Cmp) {
 
     if (UnsignedPred == ICmpInst::Predicate::BAD_ICMP_PREDICATE)
       return false;
-
-    // Since the instruction changed, all debug users of
-    // this value must be poisoned
-    for (auto *Record : DebugUsers)
-      Record->setKillLocation();
 
     ++NumSICmps;
     Cmp->setPredicate(UnsignedPred);
@@ -690,7 +694,7 @@ bool CVPImpl::processMinMaxIntrinsic(MinMaxIntrinsic *MM) {
                                const ConstantRange &OtherRange) {
     ConstantRange FrozenRange = LVI->getConstantRangeAtUse(
         MM->getOperandUse(OpIdx),
-        /*UndefAllowed*/ false, /*DebugUsers*/ nullptr, /*AssumeFrozen*/ true);
+        /*UndefAllowed*/ false, /*AssumeFrozen*/ true);
     if (!FrozenRange.icmp(Pred, OtherRange))
       return false;
     Value *Op = MM->getOperand(OpIdx);
@@ -812,7 +816,7 @@ bool CVPImpl::processCallSite(CallBase &CB) {
       if (V->getType()->isVectorTy()) continue;
       if (isa<Constant>(V)) continue;
 
-      Constant *C = LVI->getConstant(V, &CB);
+      Constant *C = LVI->getConstant(V, &CB, &U);
       if (!C) continue;
       U.set(C);
       Changed = true;
@@ -1304,10 +1308,9 @@ NoWrapFlags CVPImpl::inferNoWrapFromUses(BinaryOperator *BinOp, bool WantNSW,
   const unsigned MaxUsesToInspect = 4;
   BasicBlock *DefBB = BinOp->getParent();
   unsigned NumUses = 0;
-  for (Use &U : BinOp->uses()) {
+  for (Instruction *UserI : BinOp->users()) {
     if (++NumUses > MaxUsesToInspect)
       return {};
-    auto *UserI = cast<Instruction>(U.getUser());
     if (isa<PHINode>(UserI) || UserI->getParent() == DefBB)
       return {};
   }
@@ -1318,8 +1321,7 @@ NoWrapFlags CVPImpl::inferNoWrapFromUses(BinaryOperator *BinOp, bool WantNSW,
   NoWrapFlags Flags;
   Flags.NSW = WantNSW;
   Flags.NUW = WantNUW;
-  for (Use &U : BinOp->uses()) {
-    auto *UserI = cast<Instruction>(U.getUser());
+  for (Instruction *UserI : BinOp->users()) {
     // Constrain both operands at this use site and see which flags still hold.
     ConstantRange LRange = LVI->getConstantRange(BinOp->getOperand(0), UserI,
                                                  /*UndefAllowed=*/false);
@@ -1430,7 +1432,7 @@ bool CVPImpl::processReturn(ReturnInst *RI) {
 
   if (isa<Constant>(RetVal))
     return false; // nothing to do
-  if (Constant *C = getConstantAt(RetVal, RI)) {
+  if (Constant *C = getConstantAt(RetVal, RI, &RI->getOperandUse(0))) {
     ++NumReturns;
     RI->replaceUsesOfWith(RetVal, C);
     return true;

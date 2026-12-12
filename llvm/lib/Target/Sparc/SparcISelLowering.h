@@ -197,7 +197,8 @@ namespace llvm {
     bool shouldInsertFencesForAtomic(const Instruction *I) const override {
       // FIXME: We insert fences for each atomics and generate
       // sub-optimal code for PSO/TSO. (Approximately nobody uses any
-      // mode but TSO, which makes this even more silly)
+      // mode but TSO, which makes this even more silly) On LEON we only
+      // insert fences after sequentially consistent stores.
       return true;
     }
 

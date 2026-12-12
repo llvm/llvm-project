@@ -29,6 +29,7 @@
 #include "llvm/CodeGen/InterleavedAccess.h"
 #include "llvm/CodeGen/JMCInstrumenter.h"
 #include "llvm/CodeGen/KCFI.h"
+#include "llvm/CodeGen/LiveRangeShrink.h"
 #include "llvm/CodeGen/MachineCombiner.h"
 #include "llvm/CodeGen/PseudoProbeInserter.h"
 #include "llvm/CodeGen/RegAllocGreedyPass.h"
@@ -74,8 +75,7 @@ protected:
   void addILPOpts(PassManagerWrapper &PMW) override;
   void addPreRegAlloc(PassManagerWrapper &PMW) override;
   Error addRegAssignAndRewriteFast(PassManagerWrapper &PMW) override;
-  Expected<bool>
-  addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) override;
+  Error addRegAssignAndRewriteOptimized(PassManagerWrapper &PMW) override;
   void addPostRegAlloc(PassManagerWrapper &PMW) override;
   void addPreSched2(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
@@ -84,6 +84,8 @@ protected:
   void addAsmPrinter(PassManagerWrapper &PMW) override;
   void addAsmPrinterEnd(PassManagerWrapper &PMW) override;
 };
+
+} // namespace
 
 void X86CodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
   addFunctionPass(AtomicExpandPass(TM), PMW);
@@ -221,7 +223,7 @@ Error X86CodeGenPassBuilder::addRegAssignAndRewriteFast(
   return PossibleError;
 }
 
-Expected<bool> X86CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
+Error X86CodeGenPassBuilder::addRegAssignAndRewriteOptimized(
     PassManagerWrapper &PMW) {
   // Don't support tile RA when RA is specified by command line "-regalloc".
   if (Opt.RegAlloc == RegAllocType::Default && getTM().getCLOpts().tile_ra) {
@@ -290,11 +292,6 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
   addMachineFunctionPass(X86IndirectThunksPass(), PMW);
   addMachineFunctionPass(X86ReturnThunksPass(), PMW);
 
-  // Insert extra int3 instructions after trailing call instructions to avoid
-  // issues in the unwinder.
-  if (TT.isOSWindows() && TT.isX86_64())
-    addMachineFunctionPass(X86AvoidTrailingCallPass(), PMW);
-
   // Verify basic block incoming and outgoing cfa offset and register values and
   // correct CFA calculation rule where needed by inserting appropriate CFI
   // instructions. CFIInstrInserter self-skips targets that do not use DWARF
@@ -329,10 +326,16 @@ void X86CodeGenPassBuilder::addPreEmitPass2(PassManagerWrapper &PMW) {
       }),
       PMW);
 
+  // Insert call padding after layout and bundle expansion, before the unwind
+  // passes inspect the final instructions.
+  if (TT.isOSWindowsOrUEFI() && TT.isX86_64())
+    addMachineFunctionPass(X86AvoidTrailingCallPass(), PMW);
+
   // Analyzes and emits pseudos to support Win x64 Unwind V2. This pass must run
   // after all real instructions have been added to the epilog.
   if (TT.isOSWindows() && TT.isX86_64()) {
     addMachineFunctionPass(X86WinEHUnwindV2Pass(), PMW);
+    addMachineFunctionPass(X86WinEHUnwindV3Pass(), PMW);
   }
 }
 
@@ -347,8 +350,6 @@ void X86CodeGenPassBuilder::addAsmPrinter(PassManagerWrapper &PMW) {
 void X86CodeGenPassBuilder::addAsmPrinterEnd(PassManagerWrapper &PMW) {
   addModulePass(X86AsmPrinterEndPass(), PMW, /*Force=*/true);
 }
-
-} // namespace
 
 void X86TargetMachine::registerPassBuilderCallbacks(PassBuilder &PB){
 #define GET_PASS_REGISTRY "X86PassRegistry.def"

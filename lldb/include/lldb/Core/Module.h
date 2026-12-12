@@ -261,9 +261,10 @@ public:
   ///     Returns a valid symbol pointer if a symbol was found,
   ///     nullptr otherwise.
   const Symbol *FindFirstSymbolWithNameAndType(
-      ConstString name, lldb::SymbolType symbol_type = lldb::eSymbolTypeAny);
+      llvm::StringRef name,
+      lldb::SymbolType symbol_type = lldb::eSymbolTypeAny);
 
-  void FindSymbolsWithNameAndType(ConstString name,
+  void FindSymbolsWithNameAndType(llvm::StringRef name,
                                   lldb::SymbolType symbol_type,
                                   SymbolContextList &sc_list);
 
@@ -284,7 +285,7 @@ public:
   ///
   /// \param[out] sc_list
   ///     A list to append any matching symbol contexts to.
-  void FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
+  void FindFunctionSymbols(llvm::StringRef name, uint32_t name_type_mask,
                            SymbolContextList &sc_list);
 
   /// Find compile units by partial or full path.
@@ -327,7 +328,7 @@ public:
   /// \param[out] sc_list
   ///     A symbol context list that gets filled in with all of the
   ///     matches.
-  void FindFunctions(ConstString name,
+  void FindFunctions(llvm::StringRef name,
                      const CompilerDeclContext &parent_decl_ctx,
                      lldb::FunctionNameType name_type_mask,
                      const ModuleFunctionSearchOptions &options,
@@ -398,7 +399,7 @@ public:
   /// \param[in] variable_list
   ///     A list of variables that gets the matches appended to.
   ///
-  void FindGlobalVariables(ConstString name,
+  void FindGlobalVariables(llvm::StringRef name,
                            const CompilerDeclContext &parent_decl_ctx,
                            size_t max_matches, VariableList &variable_list);
 
@@ -558,6 +559,13 @@ public:
   /// other callers using the locked accessors.
   LockedPtr<ObjectFile> GetObjectFileLocked();
 
+  /// Get the entry point address of this module's object file.
+  ///
+  /// \return
+  ///     An invalid Address if there is no object file or the object file
+  ///     has no entry point.
+  Address GetObjectFileEntryPointAddress();
+
   /// Get the unified section list for the module. This is the section list
   /// created by the module's object file and any debug info and symbol files
   /// created by the symbol vendor.
@@ -646,9 +654,10 @@ public:
   /// Get a bitmask of lldb::SymtabState flags describing the object file's
   /// symbol table state.
   ///
-  /// This does not cause the symbol table to be created. If it hasn't been
-  /// created yet, or no state has been recorded for it, lldb::eSymtabStateNone
-  /// is returned.
+  /// This does not cause the object file or its symbol table to be created,
+  /// and doesn't wait for a symbol table being parsed on another thread to be
+  /// finished. If the symbol table hasn't been created yet, or no state has
+  /// been recorded for it, lldb::eSymtabStateNone is returned.
   uint32_t GetSymtabState();
 
   /// Get a reference to the UUID value contained in this object.
@@ -1077,7 +1086,8 @@ public:
   enum LLDBIndexType {
     eLLDBIndexTypeSymtab,
     eLLDBIndexTypeDwarfIndex,
-    eLLDBIndexTypeMemoryModuleSymtab
+    eLLDBIndexTypeMemoryModuleSymtab,
+    eLLDBIndexTypeMemoryModuleHeaderBytes
   };
 
   /// Get the global index file cache.

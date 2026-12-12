@@ -10,8 +10,10 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "clang/AST/APValue.h"
 #include "clang/AST/ComparisonCategories.h"
 #include "clang/AST/DeclCXX.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/AST/Mangle.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
@@ -338,6 +340,10 @@ static bool CheckUnaryTypeTraitTypeCompleteness(Sema &S, TypeTrait UTT,
   switch (UTT) {
   default:
     llvm_unreachable("not a UTT");
+    // Mangling a type does not require its definition.
+  case UTT_MangledName:
+    return true;
+
     // is_complete_type somewhat obviously cannot require a complete type.
   case UTT_IsCompleteType:
     // Fall-through
@@ -369,6 +375,7 @@ static bool CheckUnaryTypeTraitTypeCompleteness(Sema &S, TypeTrait UTT,
   case UTT_IsCompound:
   case UTT_IsMemberPointer:
   case UTT_IsTypedResourceElementCompatible:
+  case UTT_IsVulkanTypedResourceElementCompatible:
   case UTT_IsConstantBufferElementCompatible:
     // Fall-through
 
@@ -631,6 +638,14 @@ static bool IsTriviallyRelocatableType(Sema &SemaRef, QualType T) {
   default:
     return false;
   }
+}
+
+static std::string ComputeMangledName(Sema &S, QualType T) {
+  std::unique_ptr<MangleContext> MC(S.Context.createMangleContext());
+  std::string MangledName;
+  llvm::raw_string_ostream Out(MangledName);
+  MC->mangleCanonicalTypeName(T, Out);
+  return MangledName;
 }
 
 static ComparisonCategoryResult EvaluateTypeOrder(Sema &S, QualType LHS,
@@ -1148,11 +1163,14 @@ static bool EvaluateUnaryTypeTrait(Sema &Self, TypeTrait UTT,
     return T->isHLSLIntangibleType();
 
   case UTT_IsTypedResourceElementCompatible:
+  case UTT_IsVulkanTypedResourceElementCompatible:
     assert(Self.getLangOpts().HLSL &&
            "typed resource element compatible types are an HLSL-only feature");
     if (T->isIncompleteType())
       return false;
 
+    if (UTT == UTT_IsVulkanTypedResourceElementCompatible)
+      return Self.HLSL().IsVulkanTypedResourceElementCompatible(T);
     return Self.HLSL().IsTypedResourceElementCompatible(T);
 
   case UTT_IsConstantBufferElementCompatible:
@@ -1430,6 +1448,17 @@ static bool EvaluateBooleanTypeTrait(Sema &S, TypeTrait Kind,
   return false;
 }
 
+static std::string
+EvaluateStringLiteralTypeTrait(Sema &S, TypeTrait Kind,
+                               ArrayRef<TypeSourceInfo *> Args) {
+  switch (Kind) {
+  case UTT_MangledName:
+    return ComputeMangledName(S, Args[0]->getType());
+  default:
+    llvm_unreachable("not a string literal type trait");
+  }
+}
+
 static ExprResult
 EvaluateStrongOrderingTypeTrait(Sema &S, TypeTrait Kind, SourceLocation KWLoc,
                                 ArrayRef<TypeSourceInfo *> Args,
@@ -1515,6 +1544,7 @@ enum class TypeTraitReturnType {
   Bool,
   SizeT,
   StrongOrdering,
+  StringLiteral,
 };
 
 static TypeTraitReturnType GetReturnType(TypeTrait Kind) {
@@ -1522,6 +1552,8 @@ static TypeTraitReturnType GetReturnType(TypeTrait Kind) {
     return TypeTraitReturnType::SizeT;
   if (Kind == TypeTrait::BTT_TypeOrder)
     return TypeTraitReturnType::StrongOrdering;
+  if (Kind == TypeTrait::UTT_MangledName)
+    return TypeTraitReturnType::StringLiteral;
   return TypeTraitReturnType::Bool;
 }
 
@@ -1561,6 +1593,16 @@ ExprResult Sema::BuildTypeTrait(TypeTrait Kind, SourceLocation KWLoc,
   case TypeTraitReturnType::StrongOrdering:
     return EvaluateStrongOrderingTypeTrait(*this, Kind, KWLoc, Args, RParenLoc,
                                            Dependent);
+  case TypeTraitReturnType::StringLiteral: {
+    QualType ResultTy = Context.getPointerType(Context.Char8Ty.withConst());
+    if (Dependent)
+      return TypeTraitExpr::Create(Context, ResultTy, KWLoc, Kind, Args,
+                                   RParenLoc, APValue());
+
+    std::string Result = EvaluateStringLiteralTypeTrait(*this, Kind, Args);
+    return TypeTraitExpr::Create(Context, ResultTy, KWLoc, Kind, Args,
+                                 RParenLoc, Result);
+  }
   }
   llvm_unreachable("unhandled type trait return type");
 }
@@ -2312,6 +2354,78 @@ static void DiagnoseNonTriviallyCopyableReason(Sema &SemaRef,
   SemaRef.Diag(D->getLocation(), diag::note_defined_here) << D;
 }
 
+static void
+DiagnoseNonTriviallyCopyConstructibleReason(Sema &SemaRef, SourceLocation Loc,
+                                            const CXXRecordDecl *D) {
+  for (const CXXBaseSpecifier &B : D->bases()) {
+    if (B.isVirtual())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::VBase << B.getType()
+          << B.getSourceRange();
+    else if (const CXXRecordDecl *BD = B.getType()->getAsCXXRecordDecl();
+             BD && BD->hasNonTrivialCopyConstructor())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::NTCCBase << B.getType()
+          << B.getSourceRange();
+  }
+
+  for (const FieldDecl *F : D->fields()) {
+    // Use getBaseElementType to see through array types (e.g. NTBase arr[2]).
+    // Print the declared field type so the note matches the source.
+    QualType ElemTy = SemaRef.Context.getBaseElementType(F->getType());
+    const CXXRecordDecl *FD = ElemTy->getAsCXXRecordDecl();
+    if (FD && FD->hasNonTrivialCopyConstructor())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::NTCCField << F << F->getType()
+          << F->getSourceRange();
+  }
+
+  if (D->isPolymorphic())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::PolymorphicType;
+
+  for (const CXXConstructorDecl *Ctor : D->ctors()) {
+    if (!Ctor->isCopyConstructor())
+      continue;
+    if (Ctor->isDeleted())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::DeletedCtr << /*copy*/ 0
+          << Ctor->getSourceRange();
+    else if (Ctor->isUserProvided())
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::UserProvidedCtr << /*copy*/ 0
+          << Ctor->getSourceRange();
+    else if (Ctor->getAccess() != AS_public)
+      SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+          << diag::TraitNotSatisfiedReason::InaccessibleCtr << /*copy*/ 0
+          << Ctor->getSourceRange();
+  }
+}
+
+static void DiagnoseNonTriviallyCopyConstructibleReason(Sema &SemaRef,
+                                                        SourceLocation Loc,
+                                                        QualType T) {
+  SemaRef.Diag(Loc, diag::note_unsatisfied_trait)
+      << T << diag::TraitName::TriviallyCopyConstructible;
+
+  if (T->isVoidType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::CVVoidType;
+  else if (T->isFunctionType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::FunctionType;
+  else if (T->isIncompleteArrayType())
+    SemaRef.Diag(Loc, diag::note_unsatisfied_trait_reason)
+        << diag::TraitNotSatisfiedReason::IncompleteArrayType;
+
+  const CXXRecordDecl *D = T->getAsCXXRecordDecl();
+  if (!D || D->isInvalidDecl() || !D->hasDefinition())
+    return;
+
+  DiagnoseNonTriviallyCopyConstructibleReason(SemaRef, Loc, D);
+  SemaRef.Diag(D->getLocation(), diag::note_defined_here) << D;
+}
+
 static void DiagnoseNonAssignableReason(Sema &SemaRef, SourceLocation Loc,
                                         QualType T, QualType U) {
   const CXXRecordDecl *D = T->getAsCXXRecordDecl();
@@ -2793,6 +2907,10 @@ void Sema::DiagnoseTypeTraitDetails(const Expr *E) {
   }
   case UTT_IsAbstract:
     DiagnoseNonAbstractReason(*this, E->getBeginLoc(), Args[0]);
+    break;
+  case UTT_IsTriviallyCopyConstructible:
+    DiagnoseNonTriviallyCopyConstructibleReason(*this, E->getBeginLoc(),
+                                                Args[0]);
     break;
   default:
     break;

@@ -19,6 +19,7 @@
 #include "clang/AST/DeclObjC.h"
 #include "clang/AST/ExprCXX.h"
 #include "llvm/IR/GlobalValue.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
 using namespace clang;
@@ -1447,25 +1448,23 @@ TEST_F(TestTypeSystemClang, AsmLabel_CtorDtor) {
   ASSERT_TRUE(dtor);
 
 #ifdef _WIN32
-  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).GetCString(),
+  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).c_str(),
                "??0S@@QEAA@XZ");
-  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).GetCString(),
+  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).c_str(),
                "??_DS@@QEAAXXZ");
 #else
-  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).GetCString(),
-               "_ZN1SC1Ev");
-  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).GetCString(),
-               "_ZN1SD1Ev");
+  EXPECT_STREQ(m_ast->DeclGetMangledName(ctor_nolabel).c_str(), "_ZN1SC1Ev");
+  EXPECT_STREQ(m_ast->DeclGetMangledName(dtor_nolabel).c_str(), "_ZN1SD1Ev");
 #endif
 
-  EXPECT_STREQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                   m_ast->DeclGetMangledName(ctor).GetStringRef())
-                   .data(),
-               "$__lldb_func:C0:0x0:0x0:S");
-  EXPECT_STREQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                   m_ast->DeclGetMangledName(dtor).GetStringRef())
-                   .data(),
-               "$__lldb_func:D1:0x0:0x0:~S");
+  EXPECT_STREQ(
+      llvm::GlobalValue::dropLLVMManglingEscape(m_ast->DeclGetMangledName(ctor))
+          .data(),
+      "$__lldb_func:C0:0x0:0x0:S");
+  EXPECT_STREQ(
+      llvm::GlobalValue::dropLLVMManglingEscape(m_ast->DeclGetMangledName(dtor))
+          .data(),
+      "$__lldb_func:D1:0x0:0x0:~S");
 }
 
 struct AsmLabelTestCase {
@@ -1520,7 +1519,7 @@ TEST_P(TestTypeSystemClangAsmLabel, DeclGetMangledName) {
       false, /*asm_label=*/mangled);
 
   ASSERT_EQ(llvm::GlobalValue::dropLLVMManglingEscape(
-                m_ast->DeclGetMangledName(func).GetStringRef()),
+                m_ast->DeclGetMangledName(func)),
             expected);
 }
 
@@ -1559,41 +1558,47 @@ TEST_F(TestTypeSystemClang, TestIsMemberDataPointerType) {
 TEST_F(TestTypeSystemClang, TestAddressSpaceModifier) {
   CompilerType invalid_type;
   EXPECT_EQ(invalid_type.GetTargetAddressSpace(), std::nullopt);
-  EXPECT_FALSE(invalid_type.AddAddressSpaceModifier(3).IsValid());
+  EXPECT_THAT_EXPECTED(invalid_type.AddAddressSpaceModifier(3), llvm::Failed());
 
   CompilerType int_type = m_ast->GetBasicType(lldb::eBasicTypeInt);
   ASSERT_TRUE(int_type.IsValid());
   EXPECT_EQ(int_type.GetTargetAddressSpace(), std::nullopt);
 
   // Address space 0 is the default address space (no qualifier added).
-  CompilerType zero_as_type = int_type.AddAddressSpaceModifier(
-      static_cast<uint32_t>(clang::LangAS::Default));
-  EXPECT_EQ(zero_as_type.GetTargetAddressSpace(), std::nullopt);
+  llvm::Expected<CompilerType> zero_as_type =
+      int_type.AddAddressSpaceModifier(0);
+  ASSERT_THAT_EXPECTED(zero_as_type, llvm::Succeeded());
+  EXPECT_EQ(zero_as_type->GetTargetAddressSpace(), std::nullopt);
 
   // Qualifying with a non-zero target address space records it on the type.
-  CompilerType as3_int = int_type.AddAddressSpaceModifier(
-      static_cast<uint32_t>(clang::getLangASFromTargetAS(3)));
-  ASSERT_TRUE(as3_int.IsValid());
-  EXPECT_EQ(as3_int.GetTargetAddressSpace(), std::optional<uint32_t>(3U));
+  llvm::Expected<CompilerType> as3_int = int_type.AddAddressSpaceModifier(3);
+  ASSERT_THAT_EXPECTED(as3_int, llvm::Succeeded());
+  ASSERT_TRUE(as3_int->IsValid());
+  EXPECT_EQ(as3_int->GetTargetAddressSpace(),
+            std::optional<lldb::addr_space_t>(3U));
 
-  // Re-qualifying an already address-space-qualified type preserves the
-  // existing address space.
-  CompilerType re_qualified = as3_int.AddAddressSpaceModifier(
-      static_cast<uint32_t>(clang::getLangASFromTargetAS(5)));
-  EXPECT_EQ(re_qualified.GetTargetAddressSpace(), std::optional<uint32_t>(3U));
+  // Re-qualifying an already address-space-qualified type replaces the
+  // existing address space, and qualifying with 0 strips it.
+  llvm::Expected<CompilerType> re_qualified =
+      as3_int->AddAddressSpaceModifier(5);
+  ASSERT_THAT_EXPECTED(re_qualified, llvm::Succeeded());
+  EXPECT_EQ(re_qualified->GetTargetAddressSpace(),
+            std::optional<lldb::addr_space_t>(5U));
+
+  llvm::Expected<CompilerType> stripped =
+      re_qualified->AddAddressSpaceModifier(LLDB_DEFAULT_ADDRESS_SPACE_ID);
+  ASSERT_THAT_EXPECTED(stripped, llvm::Succeeded());
+  EXPECT_EQ(stripped->GetTargetAddressSpace(), std::nullopt);
+
+  // An out-of-range target address space returns an error.
+  EXPECT_THAT_EXPECTED(int_type.AddAddressSpaceModifier(UINT64_MAX),
+                       llvm::Failed());
 
   // A pointer to an address-space-qualified type carries the qualifier on
   // the pointee, while the pointer itself lives in the default space.
-  CompilerType ptr_to_as3_int = as3_int.GetPointerType();
+  CompilerType ptr_to_as3_int = as3_int->GetPointerType();
   ASSERT_TRUE(ptr_to_as3_int.IsPointerType());
   EXPECT_EQ(ptr_to_as3_int.GetTargetAddressSpace(), std::nullopt);
   EXPECT_EQ(ptr_to_as3_int.GetPointeeType().GetTargetAddressSpace(),
-            std::optional<uint32_t>(3U));
-
-#if GTEST_HAS_DEATH_TEST && !defined(NDEBUG)
-  // Out-of-range address space asserts.
-  EXPECT_DEATH(
-      int_type.AddAddressSpaceModifier(std::numeric_limits<uint32_t>::max()),
-      "address_space <= clang::Qualifiers::MaxAddressSpace");
-#endif
+            std::optional<lldb::addr_space_t>(3U));
 }

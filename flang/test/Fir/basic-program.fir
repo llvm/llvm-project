@@ -121,6 +121,7 @@ func.func @_QQmain() {
 
 // PASSES-NEXT: 'func.func' Pipeline
 // PASSES-NEXT:   LoopInvariantCodeMotion
+// PASSES-NEXT:   LoopIdiomRecognize
 
 // PASSES-NEXT: PolymorphicOpConversion
 // PASSES-NEXT: 'func.func' Pipeline
@@ -168,7 +169,9 @@ func.func @_QQmain() {
 // PASSES-NEXT:    AbstractResultOpt
 // PASSES-NEXT:    RematerializeFIRBoxOpsPass
 // PASSES-NEXT:  'gpu.module' Pipeline
-// PASSES-NEXT:   Pipeline Collection : ['func.func', 'gpu.func']
+// PASSES-NEXT:   Pipeline Collection : ['fir.global', 'func.func', 'gpu.func']
+// PASSES-NEXT:   'fir.global' Pipeline
+// PASSES-NEXT:   AbstractResultOpt
 // PASSES-NEXT:   'func.func' Pipeline
 // PASSES-NEXT:   AbstractResultOpt
 // PASSES-NEXT:   'gpu.func' Pipeline

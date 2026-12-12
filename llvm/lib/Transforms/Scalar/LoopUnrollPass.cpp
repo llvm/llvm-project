@@ -32,6 +32,7 @@
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/ScalarEvolution.h"
+#include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/IR/BasicBlock.h"
@@ -634,20 +635,25 @@ static bool hasRuntimeUnrollDisablePragma(const Loop *L) {
 }
 
 /// Returns true if the SCEV expression is uniform, i.e., all threads in a
-/// convergent execution agree on its value. Recursively checks operands.
+/// convergent execution agree on its value.
 /// Returns false if the SCEV could not be computed.
 static bool isSCEVUniform(const SCEV *S, UniformityInfo &UI) {
   if (isa<SCEVCouldNotCompute>(S))
     return false;
-  if (isa<SCEVConstant>(S))
-    return true;
-  if (auto *U = dyn_cast<SCEVUnknown>(S))
-    return UI.isUniformAtDef(U->getValue());
-  for (const SCEV *Op : S->operands()) {
-    if (!isSCEVUniform(Op, UI))
-      return false;
-  }
-  return true;
+  return !SCEVExprContains(S, [&](const SCEV *Node) {
+    const auto *U = dyn_cast<SCEVUnknown>(Node);
+    return U && !UI.isUniformAtDef(U->getValue());
+  });
+}
+
+/// Returns true if UniformityInfo reports the terminator of every exiting block
+/// of \p L uniform.
+static bool hasUniformExitingBranches(const Loop *L, UniformityInfo &UI) {
+  SmallVector<BasicBlock *, 8> ExitingBlocks;
+  L->getExitingBlocks(ExitingBlocks);
+  return none_of(ExitingBlocks, [&](BasicBlock *ExitingBlock) {
+    return UI.hasDivergentTerminator(*ExitingBlock);
+  });
 }
 
 // If loop has an unroll_count pragma return the (necessarily
@@ -1202,9 +1208,17 @@ tryToUnrollLoop(Loop *L, DominatorTree &DT, LoopInfo *LI, ScalarEvolution &SE,
 
   // Check if the backedge-taken count is uniform before constructing UCE.
   // This is used to allow runtime unrolling with a remainder for convergent
-  // loops when all threads agree on the trip count.
+  // loops when all threads agree on the trip count. A value that comes out of
+  // a loop with a divergent exit is uniform where it is defined, so SCEV can
+  // make a divergent count look uniform. Also require uniform exiting branches.
+  // isSCEVUniform() rejects SCEVCouldNotCompute, and getBackedgeTakenCount()
+  // only computes a count if every exit that can be taken is in a block that
+  // dominates the latch. So threads that enter the loop together reach the
+  // same exiting branches in each iteration, and if those branches are
+  // uniform, they leave the loop in the same iteration.
   const SCEV *BTC = SE.getBackedgeTakenCount(L);
-  bool TripCountIsUniform = UI && isSCEVUniform(BTC, *UI);
+  bool TripCountIsUniform =
+      UI && isSCEVUniform(BTC, *UI) && hasUniformExitingBranches(L, *UI);
   UnrollCostEstimator UCE(L, TTI, EphValues, UP.BEInsns, PrepareForLTO,
                           TripCountIsUniform);
   if (!UCE.canUnroll((TM & TM_ForcedByUser) ? &ORE : nullptr, L))
@@ -1758,6 +1772,10 @@ void LoopUnrollPass::printPipeline(
     OS << "full-unroll-max=" << UnrollOpts.FullUnrollMaxCount << ';';
   if (UnrollOpts.PrepareForLTO)
     OS << "prepare-for-lto;";
+  if (UnrollOpts.OnlyWhenForced)
+    OS << "only-when-forced;";
+  if (UnrollOpts.ForgetSCEV)
+    OS << "forget-scev;";
   OS << 'O' << UnrollOpts.OptLevel;
   OS << '>';
 }

@@ -68,27 +68,42 @@ def olDestroyQueue : Function {
 }
 
 def olSyncQueue : Function {
-    let desc = "Block the calling thread until the enqueued work on a queue is complete.";
-    let details = [];
+    let desc = "Block the calling thread until the work submitted to a queue has completed.";
+    let details = [
+      "`olSyncQueue` blocks until all work submitted to `Queue` before the "
+      "call has completed. It returns immediately if `Queue` has no pending "
+      "work.",
+      "`olSyncQueue` is thread safe."
+    ];
     let params = [
-        Param<"ol_queue_handle_t", "Queue", "handle of the queue", PARAM_IN>
+        Param<"ol_queue_handle_t", "Queue", "queue to wait for", PARAM_IN>
     ];
     let returns = [];
 }
 
 def olWaitEvents : Function {
-    let desc = "Make any future work submitted to this queue wait until the provided events are complete.";
+    let desc = "Make a queue wait for events before it runs any later work.";
     let details = [
-      "All events in `Events` must complete before the queue is unblocked.",
-      "The input events can be from any queue on any device provided by the same platform as `Queue`.",
+      "`olWaitEvents` makes all work submitted to `Queue` after the call wait "
+      "until every event in `Events` is complete.",
+      "`olWaitEvents` does not block the calling thread. It returns without "
+      "waiting for the events.",
+      "If `NumEvents` is 0, `olWaitEvents` has no effect.",
+      "The events must belong to the same context as `Queue`. Events that "
+      "are already complete do not have any effect.",
+      "`olWaitEvents` does not release the events.",
+      "A failed `olWaitEvents` may still make `Queue` wait for some of the "
+      "events.",
+      "`olWaitEvents` is thread safe."
     ];
     let params = [
-        Param<"ol_queue_handle_t", "Queue", "handle of the queue", PARAM_IN>,
-        Param<"ol_event_handle_t *", "Events", "list of `NumEvents` events to wait for", PARAM_IN>,
-        Param<"size_t", "NumEvents", "size of `Events`", PARAM_IN>,
+        Param<"ol_queue_handle_t", "Queue", "queue that waits for the events", PARAM_IN>,
+        Param<"const ol_event_handle_t *", "Events", "events to wait for", PARAM_IN_OPTIONAL>,
+        Param<"size_t", "NumEvents", "number of handles in `Events`", PARAM_IN>,
     ];
     let returns = [
-      Return<"OL_ERRC_INVALID_NULL_HANDLE", ["Any event handle in the list is NULL"]>,
+      Return<"OL_ERRC_INVALID_NULL_HANDLE", ["An element of `Events` is NULL"]>,
+      Return<"OL_ERRC_INVALID_NULL_POINTER", ["`Events == NULL && NumEvents > 0`"]>,
     ];
 }
 

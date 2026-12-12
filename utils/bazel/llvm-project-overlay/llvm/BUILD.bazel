@@ -8,12 +8,14 @@ load("@bazel_skylib//rules:expand_template.bzl", "expand_template")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
 load("@rules_python//python:defs.bzl", "py_binary")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//mlir:tblgen.bzl", "gentbl_cc_library", "gentbl_filegroup", "td_library")
 load(":binary_alias.bzl", "binary_alias")
 load(":config.bzl", "llvm_config_defines")
 load(":driver.bzl", "generate_driver_selects", "generate_driver_tools_def", "llvm_driver_cc_binary")
+load(":dylib.bzl", "llvm_dylib_deps")
 load(":enum_targets_gen.bzl", "enum_targets_gen")
 load(":instrumentor.bzl", "INSTRUMENTOR_RUNTIME_HELPER")
 load(":targets.bzl", "llvm_targets")
@@ -54,6 +56,31 @@ config_setting(
     flag_values = {":use_libunwind_for_eh_frame_registration": "true"},
 )
 
+# Link tools against the :LLVM shared library instead of statically, like
+# CMake's LLVM_LINK_LLVM_DYLIB. Usage:
+#   bazel build --@llvm-project//llvm:link_llvm_dylib=true @llvm-project//lld
+bool_flag(
+    name = "link_llvm_dylib",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "link_llvm_dylib_enabled",
+    flag_values = {":link_llvm_dylib": "true"},
+)
+
+config_setting(
+    name = "link_llvm_dylib_disabled",
+    flag_values = {":link_llvm_dylib": "false"},
+    # Bazel checks a config_setting_group's members from the consuming target,
+    # so //lldb, which selects on //third-party:llvm_libxml2_from_source_no_dylib, needs
+    # to see this too.
+    visibility = [
+        "//lldb:__pkg__",
+        "//third-party:__pkg__",
+    ],
+)
+
 exports_files([
     "LICENSE.TXT",
     "cmake/modules/llvm-driver-template.cpp.in",
@@ -68,6 +95,7 @@ exports_files([
     "include/llvm/Option/OptParser.td",
     # Needed to run TargetParser regression lit tests in downstream sandboxed builds.
     "include/llvm/TargetParser/TripleName.def",
+    "tools/llvm-cov/CoverageExclusions.cpp",  # Needed for test/tools/llvm-cov tests
     "utils/extract_symbols.py",  # Needed for test/tools/extract_symbols tests
     "utils/get_triple_system_name.py",
     # This one is needed for building and vendoring out lldb from off tree.
@@ -487,20 +515,6 @@ cc_library(
         "include/llvm/Support/VCSRevision.h",
     ],
     copts = llvm_copts,
-    defines = select({
-        "@platforms//cpu:aarch64": [
-        ],
-        "//conditions:default": ["BLAKE3_USE_NEON=0"],
-    }) + select({
-        "@platforms//cpu:x86_64": [
-        ],
-        "//conditions:default": [
-            "BLAKE3_NO_AVX2",
-            "BLAKE3_NO_AVX512",
-            "BLAKE3_NO_SSE2",
-            "BLAKE3_NO_SSE41",
-        ],
-    }),
     features = ["-parse_headers"],
     includes = ["include"],
     linkopts = select({
@@ -546,6 +560,16 @@ cc_library(
         # LLVM passes such as DSE's dominator-tree traversal.
         "@rules_cc//cc/libc:musl": ["-Wl,-z,stack-size=8388608"],
         "//conditions:default": [],
+    }),
+    local_defines = select({
+        "@platforms//cpu:x86_64": [
+        ],
+        "//conditions:default": [
+            "BLAKE3_NO_AVX2",
+            "BLAKE3_NO_AVX512",
+            "BLAKE3_NO_SSE2",
+            "BLAKE3_NO_SSE41",
+        ],
     }),
     textual_hdrs = glob([
         "include/llvm/Support/*.def",
@@ -673,7 +697,9 @@ cc_library(
     ]),
     deps = [
         ":BinaryFormatELF",
+        ":PISATargetParser",
         ":PPCTargetParser",
+        ":SparcTargetParser",
         ":Support",
         ":TargetParser",
     ],
@@ -967,8 +993,13 @@ cc_binary(
         "utils/TableGen/Basic/RuntimeLibcallsEmitter.cpp",
         "utils/TableGen/Basic/SDNodeProperties.cpp",
         "utils/TableGen/Basic/TableGen.cpp",
+        "utils/TableGen/Basic/TargetFeaturesEmitter.cpp",
         "utils/TableGen/Basic/VTEmitter.cpp",
         "utils/TableGen/llvm-min-tblgen.cpp",
+
+        # TargetParser depends on llvm-min-tblgen outputs, so it cannot be a
+        # regular dependency.
+        "include/llvm/TargetParser/SubtargetFeature.h",
     ],
     copts = llvm_copts,
     stamp = 0,
@@ -1131,6 +1162,10 @@ llvm_target_intrinsics_list = [
     {
         "name": "NVPTX",
         "intrinsic_prefix": "nvvm",
+    },
+    {
+        "name": "PISA",
+        "intrinsic_prefix": "pisa",
     },
     {
         "name": "PowerPC",
@@ -1689,7 +1724,7 @@ cc_library(
         "lib/Target/*.cpp",
     ]),
     hdrs = glob([
-        "include/llvm/Target/*.h",
+        "include/llvm/Target/**/*.h",
     ]) + [
         "include/llvm-c/Target.h",
         "include/llvm-c/TargetMachine.h",
@@ -1762,6 +1797,24 @@ gentbl_cc_library(
 )
 
 td_library(
+    name = "AVRTargetTdFiles",
+    srcs = glob([
+        "lib/Target/AVR/**/*.td",
+    ]),
+)
+
+gentbl_cc_library(
+    name = "AVRGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/AVRGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-min-tblgen",
+    td_file = "lib/Target/AVR/AVRTargetParserDef.td",
+    deps = [
+        ":AVRTargetTdFiles",
+        ":CommonTargetTdFiles",
+    ],
+)
+
+td_library(
     name = "RISCVTargetTdFiles",
     srcs = glob([
         "lib/Target/RISCV/**/*.td",
@@ -1776,9 +1829,30 @@ td_library(
 )
 
 td_library(
+    name = "PISATargetTdFiles",
+    srcs = glob([
+        "lib/Target/PISA/**/*.td",
+    ]),
+)
+
+td_library(
+    name = "SparcTargetTdFiles",
+    srcs = glob([
+        "lib/Target/Sparc/**/*.td",
+    ]),
+)
+
+td_library(
     name = "WebAssemblyTargetTdFiles",
     srcs = glob([
         "lib/Target/WebAssembly/**/*.td",
+    ]),
+)
+
+td_library(
+    name = "HexagonTargetTdFiles",
+    srcs = glob([
+        "lib/Target/Hexagon/**/*.td",
     ]),
 )
 
@@ -1839,11 +1913,64 @@ cc_library(
     ],
 )
 
+gentbl_cc_library(
+    name = "PISAGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/PISAGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/PISA/PISA.td",
+    deps = [
+        ":CommonTargetTdFiles",
+        ":PISATargetTdFiles",
+    ],
+)
+
+cc_library(
+    name = "PISATargetParser",
+    srcs = ["lib/TargetParser/PISATargetParser.cpp"],
+    hdrs = ["include/llvm/TargetParser/PISATargetParser.h"],
+    copts = llvm_copts,
+    includes = ["include"],
+    textual_hdrs = ["include/llvm/TargetParser/PISATargetParser.def"],
+    deps = [
+        ":PISAGenTargetFeaturesGen",
+        ":Support",
+        ":TargetParser",
+    ],
+)
+
+gentbl_cc_library(
+    name = "SparcGenTargetFeaturesGen",
+    tbl_outs = {"include/llvm/TargetParser/SparcGenTargetFeatures.inc": ["-gen-target-features"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/Sparc/SparcTargetParserDef.td",
+    deps = [
+        ":CommonTargetTdFiles",
+        ":SparcTargetTdFiles",
+    ],
+)
+
+cc_library(
+    name = "SparcTargetParser",
+    srcs = ["lib/TargetParser/SparcTargetParser.cpp"],
+    hdrs = ["include/llvm/TargetParser/SparcTargetParser.h"],
+    copts = llvm_copts,
+    includes = ["include"],
+    deps = [
+        ":SparcGenTargetFeaturesGen",
+        ":Support",
+        ":TargetParser",
+    ],
+)
+
 cc_library(
     name = "TargetParser",
     srcs = glob(
         include = ["lib/TargetParser/*.cpp"],
-        exclude = ["lib/TargetParser/PPCTargetParser.cpp"],
+        exclude = [
+            "lib/TargetParser/PISATargetParser.cpp",
+            "lib/TargetParser/PPCTargetParser.cpp",
+            "lib/TargetParser/SparcTargetParser.cpp",
+        ],
     ) + select({
         "@platforms//os:windows": glob([
             "lib/TargetParser/Windows/*.inc",
@@ -1852,7 +1979,10 @@ cc_library(
             "lib/TargetParser/Unix/*.inc",
         ]),
     }),
-    hdrs = glob(["include/llvm/TargetParser/*.h"]),
+    hdrs = glob([
+        "include/llvm/TargetParser/*.h",
+        "lib/TargetParser/*.h",
+    ]),
     copts = llvm_copts,
     includes = ["include"],
     textual_hdrs = [
@@ -1860,6 +1990,7 @@ cc_library(
         "include/llvm/TargetParser/AArch64FeatPriorities.inc",
         "include/llvm/TargetParser/AArch64TargetParserDef.inc",
         "include/llvm/TargetParser/AMDGPUTargetParserDef.inc",
+        "include/llvm/TargetParser/AVRGenTargetFeatures.inc",
         "include/llvm/TargetParser/RISCVTargetParserDef.inc",
         "include/llvm/TargetParser/R600TargetParserDef.inc",
     ] + glob([
@@ -2044,6 +2175,7 @@ cc_library(
         ":Analysis",
         ":Core",
         ":Support",
+        ":TransformUtils",
     ],
 )
 
@@ -2228,6 +2360,7 @@ cc_library(
     ]),
     copts = llvm_copts,
     deps = [
+        ":Analysis",
         ":Core",
         ":Support",
     ],
@@ -2922,6 +3055,10 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/ARM/ARMGenDisassemblerTables.inc",
             ),
         ],
+        "tbl_deps": [
+            ":ARMMCOptionsTableGen",
+            ":ARMOptionsTableGen",
+        ],
     },
     {
         "name": "AMDGPU",
@@ -2978,7 +3115,6 @@ llvm_target_lib_list = [lib for lib in [
                     "-gen-disassembler",
                     "--specialize-decoders-per-bitwidth",
                     "-ignore-non-decodable-operands",
-                    "-ignore-fully-defined-operands",
                 ],
                 "lib/Target/AMDGPU/AMDGPUGenDisassemblerTables.inc",
             ),
@@ -3108,6 +3244,9 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/BPF/BPFGenSDNodeInfo.inc",
             ),
         ],
+        "tbl_deps": [
+            ":BPFOptionsTableGen",
+        ],
     },
     {
         "name": "Hexagon",
@@ -3163,6 +3302,9 @@ llvm_target_lib_list = [lib for lib in [
                 ["-gen-subtarget"],
                 "lib/Target/Hexagon/HexagonGenSubtargetInfo.inc",
             ),
+        ],
+        "tbl_deps": [
+            ":HexagonOptionsTableGen",
         ],
     },
     {
@@ -3270,6 +3412,10 @@ llvm_target_lib_list = [lib for lib in [
                 ["-gen-subtarget"],
                 "lib/Target/LoongArch/LoongArchGenSubtargetInfo.inc",
             ),
+        ],
+        "tbl_deps": [
+            ":LoongArchMCOptionsTableGen",
+            ":LoongArchOptionsTableGen",
         ],
     },
     {
@@ -3520,6 +3666,10 @@ llvm_target_lib_list = [lib for lib in [
                 ["-gen-sd-node-info"],
                 "lib/Target/PowerPC/PPCGenSDNodeInfo.inc",
             ),
+        ],
+        "tbl_deps": [
+            ":PPCMCOptionsTableGen",
+            ":PPCOptionsTableGen",
         ],
     },
     {
@@ -3784,6 +3934,9 @@ llvm_target_lib_list = [lib for lib in [
                 "lib/Target/SystemZ/SystemZGenSDNodeInfo.inc",
             ),
         ],
+        "tbl_deps": [
+            ":SystemZOptionsTableGen",
+        ],
     },
     {
         "name": "VE",
@@ -3893,6 +4046,7 @@ llvm_target_lib_list = [lib for lib in [
             ),
         ],
         "tbl_deps": [
+            ":WebAssemblyOptionsTableGen",
             ":webassembly_isel_target_gen",
         ],
     },
@@ -4196,7 +4350,10 @@ gentbl_cc_library(
     name = "riscv_isel_target_gen",
     strip_include_prefix = "lib/Target/RISCV",
     tbl_outs = {
-        "lib/Target/RISCV/RISCVGenGlobalISel.inc": ["-gen-global-isel"],
+        "lib/Target/RISCV/RISCVGenGlobalISel.inc": [
+            "-gen-global-isel",
+            "-gisel-extended-llt",
+        ],
         "lib/Target/RISCV/RISCVGenO0PreLegalizeGICombiner.inc": [
             "-gen-global-isel-combiner",
             "-combiners=RISCVO0PreLegalizerCombiner",
@@ -4246,11 +4403,65 @@ gentbl_cc_library(
 )
 
 gentbl_cc_library(
+    name = "BPFOptionsTableGen",
+    strip_include_prefix = "lib/Target/BPF",
+    tbl_outs = {"lib/Target/BPF/BPFOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/BPF/BPFOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "HexagonOptionsTableGen",
+    strip_include_prefix = "lib/Target/Hexagon",
+    tbl_outs = {"lib/Target/Hexagon/HexagonOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/Hexagon/HexagonOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "ARMMCOptionsTableGen",
+    strip_include_prefix = "lib/Target/ARM",
+    tbl_outs = {"lib/Target/ARM/ARMMCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/ARM/MCTargetDesc/ARMMCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "ARMOptionsTableGen",
+    strip_include_prefix = "lib/Target/ARM",
+    tbl_outs = {"lib/Target/ARM/ARMOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/ARM/ARMOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
     name = "LanaiOptionsTableGen",
     strip_include_prefix = "lib/Target/Lanai",
     tbl_outs = {"lib/Target/Lanai/LanaiOptions.inc": ["-gen-opt-parser-defs"]},
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/Lanai/LanaiOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchMCOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchMCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/MCTargetDesc/LoongArchMCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "LoongArchOptionsTableGen",
+    strip_include_prefix = "lib/Target/LoongArch",
+    tbl_outs = {"lib/Target/LoongArch/LoongArchOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/LoongArch/LoongArchOptions.td",
     deps = [":OptParserTdFiles"],
 )
 
@@ -4291,6 +4502,24 @@ gentbl_cc_library(
 )
 
 gentbl_cc_library(
+    name = "PPCMCOptionsTableGen",
+    strip_include_prefix = "lib/Target/PowerPC",
+    tbl_outs = {"lib/Target/PowerPC/PPCMCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/PowerPC/MCTargetDesc/PPCMCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "PPCOptionsTableGen",
+    strip_include_prefix = "lib/Target/PowerPC",
+    tbl_outs = {"lib/Target/PowerPC/PPCOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/PowerPC/PPCOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
     name = "RISCVMCOptionsTableGen",
     strip_include_prefix = "lib/Target/RISCV",
     tbl_outs = {"lib/Target/RISCV/RISCVMCOptions.inc": ["-gen-opt-parser-defs"]},
@@ -4323,6 +4552,24 @@ gentbl_cc_library(
     tbl_outs = {"lib/Target/Sparc/SparcOptions.inc": ["-gen-opt-parser-defs"]},
     tblgen = ":llvm-tblgen",
     td_file = "lib/Target/Sparc/SparcOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "SystemZOptionsTableGen",
+    strip_include_prefix = "lib/Target/SystemZ",
+    tbl_outs = {"lib/Target/SystemZ/SystemZOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/SystemZ/SystemZOptions.td",
+    deps = [":OptParserTdFiles"],
+)
+
+gentbl_cc_library(
+    name = "WebAssemblyOptionsTableGen",
+    strip_include_prefix = "lib/Target/WebAssembly",
+    tbl_outs = {"lib/Target/WebAssembly/WebAssemblyOptions.inc": ["-gen-opt-parser-defs"]},
+    tblgen = ":llvm-tblgen",
+    td_file = "lib/Target/WebAssembly/WebAssemblyOptions.td",
     deps = [":OptParserTdFiles"],
 )
 
@@ -4431,6 +4678,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/Utils/*.h",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         hdrs = glob(
             [
@@ -4459,6 +4707,7 @@ gentbl_cc_library(
                 "lib/Target/" + target["name"] + "/MCTargetDesc/*.def",
             ],
             allow_empty = True,
+            exclude = ["lib/Target/Hexagon/Utils/*"] if target["name"] == "Hexagon" else [],
         ),
         copts = llvm_copts,
         features = [
@@ -4486,7 +4735,7 @@ gentbl_cc_library(
             ":config",
             ":" + target["name"] + "CommonTableGen",
             ":" + target["name"] + "Info",
-        ] + target.get("tbl_deps", []),
+        ] + target.get("tbl_deps", []) + ([":HexagonUtils"] if target["name"] == "Hexagon" else []),
     )],
     [cc_library(
         name = target["name"] + "CodeGen",
@@ -4654,6 +4903,25 @@ gentbl_cc_library(
     )],
 ] for target in llvm_target_lib_list]
 
+# Standalone relocation-application helpers used by RuntimeDyldELF without
+# pulling in Hexagon's MCTargetDesc, TargetInfo, or TableGen targets.
+cc_library(
+    name = "HexagonUtils",
+    srcs = [
+        "lib/Target/Hexagon/Utils/HexagonFindMask.cpp",
+        "lib/Target/Hexagon/Utils/HexagonRelocationInfo.h",
+    ],
+    copts = llvm_copts,
+    textual_hdrs = [
+        "lib/Target/Hexagon/Utils/HexagonDepMask.h",
+    ],
+    deps = [
+        ":BinaryFormat",
+        ":Support",
+        ":Target",
+    ],
+)
+
 cc_library(
     name = "AllTargetsCodeGens",
     copts = llvm_copts,
@@ -4688,6 +4956,135 @@ cc_library(
         target["name"] + "TargetMCA"
         for target in llvm_target_lib_list
     ],
+)
+
+# The equivalent of CMake's libLLVM: every component, minus TableGen and the
+# testonly libraries (FuzzMutate and the testing libraries). Tools link against
+# it when :link_llvm_dylib is set; see llvm_dylib_deps(). Direct deps are
+# whole-archived, so every component must be listed here rather than reached
+# transitively.
+cc_shared_library(
+    name = "LLVM",
+    exports_filter = [
+        "//llvm:__subpackages__",
+        "//third-party:__subpackages__",
+        "@libxml2//:__subpackages__",
+        "@llvm_zlib//:__subpackages__",
+        "@llvm_zstd//:__subpackages__",
+    ],
+    tags = ["manual"],
+    user_link_flags = select({
+        # llvm/tools/llvm-shlib/CMakeLists.txt sets this if the linker supports it, matching here.
+        "@platforms//os:linux": ["-Wl,-Bsymbolic-functions"],
+        "//conditions:default": [],
+    }) + select({
+        # //third-party:libxml2 links the system libxml2 with a linkopt alone,
+        # and cc_shared_library drops a dependency's linker input that has no
+        # library in it, so the flag has to be repeated here.
+        "//third-party:llvm_libxml2_auto_macos": ["-lxml2"],
+        "//third-party:llvm_libxml2_system": ["-lxml2"],
+        "//conditions:default": [],
+    }),
+    deps = [
+        ":ABI",
+        ":AggressiveInstCombine",
+        ":AllTargetsAsmParsers",
+        ":AllTargetsCodeGens",
+        ":AllTargetsDisassemblers",
+        ":AllTargetsMCAs",
+        ":Analysis",
+        ":AsmParser",
+        ":BinaryFormat",
+        ":BitReader",
+        ":BitWriter",
+        ":BitstreamReader",
+        ":CFGuard",
+        ":CGData",
+        ":CodeGen",
+        ":CodeGenTypes",
+        ":Core",
+        ":Coroutines",
+        ":Coverage",
+        ":DTLTO",
+        ":DWARFLinker",
+        ":DWARFLinkerBase",
+        ":DWARFLinkerParallel",
+        ":DWP",
+        ":DebugInfoBTF",
+        ":DebugInfoCodeView",
+        ":DebugInfoDWARF",
+        ":DebugInfoDWARFLowLevel",
+        ":DebugInfoGSYM",
+        ":DebugInfoLogicalView",
+        ":DebugInfoMSF",
+        ":DebugInfoPDB",
+        ":Debuginfod",
+        ":DlltoolDriver",
+        ":ExecutionEngine",
+        ":FileCheckLib",
+        ":FrontendAtomic",
+        ":FrontendDirective",
+        ":FrontendDriver",
+        ":FrontendHLSL",
+        ":FrontendOffloading",
+        ":FrontendOpenACC",
+        ":FrontendOpenMP",
+        ":HTTP",
+        ":HipStdPar",
+        ":IPO",
+        ":IRPrinter",
+        ":IRReader",
+        ":InstCombine",
+        ":Instrumentation",
+        ":InterfaceStub",
+        ":Interpreter",
+        ":JITLink",
+        ":LTO",
+        ":LibDriver",
+        ":LineEditor",
+        ":Linker",
+        ":MC",
+        ":MCA",
+        ":MCDisassembler",
+        ":MCJIT",
+        ":MCParser",
+        ":ObjCARC",
+        ":ObjCopy",
+        ":Object",
+        ":ObjectYAML",
+        ":Option",
+        ":OrcDebugging",
+        ":OrcJIT",
+        ":OrcShared",
+        ":OrcTargetProcess",
+        ":PISATargetParser",
+        ":PPCTargetParser",
+        ":Passes",
+        ":Plugins",
+        ":ProfileData",
+        ":Remarks",
+        ":SandboxIR",
+        ":Scalar",
+        ":SparcTargetParser",
+        ":Symbolize",
+        ":Target",
+        ":Telemetry",
+        ":TextAPI",
+        ":TextAPIBinaryReader",
+        ":TransformUtils",
+        ":Vectorize",
+        ":WindowsDriver",
+        ":WindowsManifest",
+        ":XRay",
+        ":remark_linker",
+    ] + [
+        ":" + target["name"] + suffix
+        for target in llvm_target_lib_list
+        for suffix in [
+            "Info",
+            "UtilsAndDesc",
+        ]
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
@@ -4834,7 +5231,7 @@ cc_library(
     local_defines = select({
         ":libunwind_eh_frame_registration_enabled": ["HAVE_UNW_ADD_DYNAMIC_FDE=1"],
         "//conditions:default": [],
-    }),
+    }) + (["HEXAGON_TARGET_ENABLED"] if "Hexagon" in llvm_targets else []),
     deps = [
         ":BinaryFormat",
         ":CodeGen",
@@ -4851,7 +5248,7 @@ cc_library(
         ":Target",
         ":TargetParser",
         ":config",
-    ],
+    ] + ([":HexagonUtils"] if "Hexagon" in llvm_targets else []),
 )
 
 cc_library(
@@ -5267,7 +5664,7 @@ cc_library(
         "tools/llvm-mca/*.h",
         "tools/llvm-mca/Views/*.h",
     ]),
-    strip_include_prefix = "tools/llvm-mca",
+    includes = ["tools/llvm-mca"],
     deps = [
         ":MC",
         ":MCA",
@@ -5475,16 +5872,14 @@ llvm_driver_cc_binary(
     deps = [":dsymutil-lib"],
 )
 
-cc_library(
-    name = "llc-driver",
-    srcs = [
-        "tools/llc/lib/NewPMDriver.cpp",
-        "tools/llc/lib/llcdriver.cpp",
-    ],
-    hdrs = glob([
-        "tools/llc/lib/*.h",
+cc_binary(
+    name = "llc",
+    srcs = glob([
+        "tools/llc/*.cpp",
+        "tools/llc/*.h",
     ]),
     copts = llvm_copts,
+    stamp = 0,
     deps = [
         ":AllTargetsAsmParsers",
         ":AllTargetsCodeGens",
@@ -5505,17 +5900,6 @@ cc_library(
         ":Target",
         ":TargetParser",
         ":TransformUtils",
-    ],
-)
-
-cc_binary(
-    name = "llc",
-    srcs = ["tools/llc/llc.cpp"],
-    copts = llvm_copts,
-    stamp = 0,
-    deps = [
-        ":Support",
-        ":llc-driver",
     ],
 )
 
@@ -5569,14 +5953,33 @@ cc_binary(
     ],
 )
 
+cc_library(
+    name = "UBAwareInterpreter",
+    srcs = glob([
+        "lib/UBAwareInterpreter/*.cpp",
+        "lib/UBAwareInterpreter/*.h",
+    ]),
+    hdrs = glob([
+        "include/llvm/UBAwareInterpreter/*.h",
+    ]),
+    copts = llvm_copts,
+    features = ["-parse_headers"],
+    deps = [
+        ":Analysis",
+        ":AsmParser",
+        ":Core",
+        ":Support",
+        ":TargetParser",
+        ":config",
+    ],
+)
+
 cc_binary(
     name = "llubi",
     srcs = glob([
         "tools/llubi/*.cpp",
-        "tools/llubi/lib/*.cpp",
-        "tools/llubi/lib/*.h",
     ]),
-    features = ["-parse_headers"],
+    copts = llvm_copts,
     stamp = 0,
     deps = [
         ":Analysis",
@@ -5585,6 +5988,7 @@ cc_binary(
         ":IRReader",
         ":Support",
         ":TargetParser",
+        ":UBAwareInterpreter",
         ":config",
     ],
 )
@@ -5635,6 +6039,7 @@ cc_binary(
         "tools/llvm-as/*.cpp",
     ]),
     copts = llvm_copts,
+    dynamic_deps = llvm_dylib_deps(),
     stamp = 0,
     deps = [
         ":Analysis",
@@ -5747,6 +6152,7 @@ cc_binary(
     copts = llvm_copts,
     stamp = 0,
     deps = [
+        ":BinaryFormat",
         ":CovGcovOptsTableGen",
         ":Coverage",
         ":Debuginfod",
@@ -5899,6 +6305,7 @@ cc_binary(
         "tools/llvm-dis/*.cpp",
     ]),
     copts = llvm_copts,
+    dynamic_deps = llvm_dylib_deps(),
     stamp = 0,
     deps = [
         ":Analysis",
@@ -7108,6 +7515,7 @@ cc_library(
 
 cc_binary(
     name = "opt",
+    dynamic_deps = llvm_dylib_deps(),
     stamp = 0,
     deps = [":opt-driver"],
 )

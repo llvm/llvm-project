@@ -12,6 +12,7 @@ add_header_library(
     .iterator
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.__support.macros.optimization
 )
 
 add_header_library(
@@ -315,8 +316,10 @@ add_header_library(
   HDRS
     simd.h
   DEPENDS
+    libc.src.__support.common
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    .bit
     .utility
     .tuple
 )

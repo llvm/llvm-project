@@ -14,6 +14,10 @@
 #include "clang/Basic/DiagnosticFrontend.h"
 #include "clang/Basic/Version.h"
 #include "clang/Config/config.h"
+#include "clang/Driver/Compilation.h"
+#include "clang/Driver/Driver.h"
+#include "clang/Driver/RocmInstallationDetector.h"
+#include "clang/Driver/ToolChain.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "clang/Interpreter/CodeCompletion.h"
 #include "clang/Interpreter/Interpreter.h"
@@ -328,6 +332,25 @@ int main(int argc, const char **argv) {
 
   std::unique_ptr<clang::CompilerInstance> DeviceCI;
 
+  // Use the HIP runtime from the ROCm installation that the driver selected
+  // for the HIP compilation.
+  std::string HIPRuntimePath;
+  if (UseHip)
+    CB.SetDriverCompilationCallback(
+        [&HIPRuntimePath](const clang::driver::Compilation &C) -> llvm::Error {
+          if (!C.hasOffloadToolChain<clang::driver::Action::OFK_HIP>())
+            return llvm::Error::success();
+          clang::driver::RocmInstallationDetector Rocm(
+              C.getDriver(), C.getDefaultToolChain().getTriple(), C.getArgs());
+          if (!Rocm.hasHIPRuntime())
+            return llvm::Error::success();
+          llvm::SmallString<256> Path(Rocm.getLibPath());
+          llvm::sys::path::append(Path, "libamdhip64.so");
+          if (C.getDriver().getVFS().exists(Path))
+            HIPRuntimePath = std::string(Path);
+          return llvm::Error::success();
+        });
+
   if (DeviceEnabled) {
     CB.SetDeviceSDK(DevicePath);
     CB.SetOffloadArch(DeviceOffloadArch);
@@ -360,12 +383,12 @@ int main(int argc, const char **argv) {
         std::move(CI), std::move(DeviceCI), OffloadKind));
 
     const char *RuntimeLib = UseHip ? "libamdhip64.so" : "libcudart.so";
-    if (DevicePath.empty()) {
-      ExitOnErr(Interp->LoadDynamicLibrary(RuntimeLib));
-    } else {
-      std::string RuntimeLibPath = DevicePath + "/lib/" + RuntimeLib;
-      ExitOnErr(Interp->LoadDynamicLibrary(RuntimeLibPath.c_str()));
-    }
+    std::string RuntimeLibPath = RuntimeLib;
+    if (UseHip && !HIPRuntimePath.empty())
+      RuntimeLibPath = HIPRuntimePath;
+    else if (!DevicePath.empty())
+      RuntimeLibPath = DevicePath + "/lib/" + RuntimeLib;
+    ExitOnErr(Interp->LoadDynamicLibrary(RuntimeLibPath.c_str()));
   } else {
     Interp =
         ExitOnErr(clang::Interpreter::create(std::move(CI), std::move(IEB)));

@@ -42,6 +42,7 @@ libc_support_library(
         ":iterator",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
     ],
 )
 
@@ -191,6 +192,7 @@ libc_support_library(
         ":type_traits",
         ":utility",
         "//libc/hdr:stdint_proxy",
+        "//libc/src/__support:common",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",

@@ -59,6 +59,8 @@ static tok::TokenKind getTokenKind(SourceLocation Loc, const SourceManager &SM,
   return Tok.getKind();
 }
 
+// TODO: Refactor findEndLocation to scan tokens with clang::Lexer instead of
+// walking raw character data.
 static SourceLocation findEndLocation(const Stmt &S, const SourceManager &SM,
                                       const LangOptions &LangOpts) {
   SourceLocation Loc = lexer::getUnifiedEndLoc(S, SM, LangOpts);
@@ -70,10 +72,15 @@ static SourceLocation findEndLocation(const Stmt &S, const SourceManager &SM,
 
   for (;;) {
     assert(Loc.isValid());
-    while (isHorizontalWhitespace(*SM.getCharacterData(Loc)))
-      Loc = Loc.getLocWithOffset(1);
+    Lexer::SizedChar NextChar =
+        Lexer::getCharAndSizeNoWarn(SM.getCharacterData(Loc), LangOpts);
+    while (isHorizontalWhitespace(NextChar.Char)) {
+      Loc = Loc.getLocWithOffset(NextChar.Size);
+      NextChar =
+          Lexer::getCharAndSizeNoWarn(SM.getCharacterData(Loc), LangOpts);
+    }
 
-    if (isVerticalWhitespace(*SM.getCharacterData(Loc))) {
+    if (isVerticalWhitespace(NextChar.Char)) {
       // EOL, insert brace before.
       break;
     }

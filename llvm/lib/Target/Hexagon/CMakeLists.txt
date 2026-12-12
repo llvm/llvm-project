@@ -14,6 +14,9 @@ llvm_tablegen(HexagonGenRegisterInfo.inc -gen-register-info)
 llvm_tablegen(HexagonGenSDNodeInfo.inc -gen-sd-node-info)
 llvm_tablegen(HexagonGenSubtargetInfo.inc -gen-subtarget)
 
+set(LLVM_TARGET_DEFINITIONS HexagonOptions.td)
+llvm_tablegen(HexagonOptions.inc -gen-opt-parser-defs)
+
 add_public_tablegen_target(HexagonCommonTableGen)
 
 add_llvm_target(HexagonCodeGen
@@ -42,6 +45,7 @@ add_llvm_target(HexagonCodeGen
   HexagonGenPredicate.cpp
   HexagonGlobalRegion.cpp
   HexagonGlobalScheduler.cpp
+  HexagonGlobalSchedulerV2.cpp
   HexagonLiveVariables.cpp
   HexagonHardwareLoops.cpp
   HexagonHVXSaveRemark.cpp
@@ -99,6 +103,7 @@ add_llvm_target(HexagonCodeGen
   IPO
   MC
   MIRParser
+  Option
   Scalar
   SelectionDAG
   Support
@@ -114,3 +119,4 @@ add_subdirectory(AsmParser)
 add_subdirectory(Disassembler)
 add_subdirectory(MCTargetDesc)
 add_subdirectory(TargetInfo)
+add_subdirectory(Utils)

@@ -154,6 +154,7 @@ MipsTargetMachine::getSubtargetImpl(const Function &F) const {
   Attrs.NoMicroMips = FnAttrs.getAttribute("nomicromips");
   Attrs.SoftFloat = FnAttrs.getAttribute("use-soft-float");
   Attrs.ABIName = getTargetABIName(*M);
+  Attrs.StackAlignOverride = M->getOverrideStackAlignment();
 
   if (const MipsSubtarget *ST = LastSubtarget.lookup(FnAttrs, M, Attrs))
     return ST;
@@ -186,11 +187,15 @@ MipsTargetMachine::getSubtargetImpl(const Function &F) const {
   if (softFloat)
     FS += FS.empty() ? "+soft-float" : ",+soft-float";
 
-  auto &I = SubtargetMap[CPU + FS + Attrs.ABIName.str()];
+  std::string Key = CPU + FS + Attrs.ABIName.str();
+  if (Attrs.StackAlignOverride)
+    Key += "+stackalign=" + utostr(Attrs.StackAlignOverride);
+
+  auto &I = SubtargetMap[Key];
   if (!I) {
-    I = std::make_unique<MipsSubtarget>(
-        TargetTriple, CPU, FS, Attrs.ABIName, isLittle, *this,
-        MaybeAlign(F.getParent()->getOverrideStackAlignment()));
+    I = std::make_unique<MipsSubtarget>(TargetTriple, CPU, FS, Attrs.ABIName,
+                                        isLittle, *this,
+                                        MaybeAlign(Attrs.StackAlignOverride));
   }
   LastSubtarget.set(FnAttrs, M, Attrs, I.get());
   return I.get();
