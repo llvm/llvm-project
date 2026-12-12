@@ -15,6 +15,7 @@
 #include "mlir/IR/AffineExprVisitor.h"
 #include "mlir/IR/AffineMap.h"
 #include "mlir/IR/IntegerSet.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/MathExtras.h"
@@ -1140,6 +1141,133 @@ AffineExpr mlir::getAffineExprFromFlatForm(ArrayRef<int64_t> flatExprs,
   return expr;
 }
 
+static void populateAffineExprDepths(
+    AffineExpr root, llvm::SmallDenseMap<AffineExpr, unsigned, 16> &depths) {
+  const auto rootBin = dyn_cast<AffineBinaryOpExpr>(root);
+  if (!rootBin || depths.contains(rootBin))
+    return;
+  SmallVector<std::pair<AffineBinaryOpExpr, bool>, 16> worklist{
+      {rootBin, false}};
+  while (!worklist.empty()) {
+    const auto [binOp, expanded] = worklist.pop_back_val();
+    if (depths.contains(binOp))
+      continue;
+    if (!expanded) {
+      worklist.emplace_back(binOp, true);
+      if (const auto rhs = dyn_cast<AffineBinaryOpExpr>(binOp.getRHS()))
+        worklist.emplace_back(rhs, false);
+      if (const auto lhs = dyn_cast<AffineBinaryOpExpr>(binOp.getLHS()))
+        worklist.emplace_back(lhs, false);
+      continue;
+    }
+    depths[binOp] = 1 + std::max(depths.lookup(binOp.getLHS()),
+                                 depths.lookup(binOp.getRHS()));
+  }
+}
+
+/// Structural total order over uniqued AffineExpr trees.
+static bool isAffineExprLess(AffineExpr lhs, AffineExpr rhs) {
+  SmallVector<std::pair<AffineExpr, AffineExpr>, 16> worklist{{lhs, rhs}};
+  while (!worklist.empty()) {
+    const auto [l, r] = worklist.pop_back_val();
+    if (l == r)
+      continue;
+    if (l.getKind() != r.getKind())
+      return l.getKind() < r.getKind();
+    switch (l.getKind()) {
+    case AffineExprKind::Constant:
+      return cast<AffineConstantExpr>(l).getValue() <
+             cast<AffineConstantExpr>(r).getValue();
+    case AffineExprKind::DimId:
+      return cast<AffineDimExpr>(l).getPosition() <
+             cast<AffineDimExpr>(r).getPosition();
+    case AffineExprKind::SymbolId:
+      return cast<AffineSymbolExpr>(l).getPosition() <
+             cast<AffineSymbolExpr>(r).getPosition();
+    case AffineExprKind::Add:
+    case AffineExprKind::Mul:
+    case AffineExprKind::Mod:
+    case AffineExprKind::FloorDiv:
+    case AffineExprKind::CeilDiv: {
+      const auto lBin = cast<AffineBinaryOpExpr>(l);
+      const auto rBin = cast<AffineBinaryOpExpr>(r);
+      worklist.emplace_back(lBin.getRHS(), rBin.getRHS());
+      worklist.emplace_back(lBin.getLHS(), rBin.getLHS());
+      break;
+    }
+    }
+  }
+  return false;
+}
+
+namespace {
+/// Term keyed by its primary dimension or symbol position for canonical
+/// semi-affine sum ordering. Ties break by whether the primary operand is a
+/// symbol, the secondary operand kind and value, and the expression kind. For
+/// example, terms at position 0 order as:
+///   d0, d0 op c, d0 op s_k, s0, s0 op c, s0 op s_m.
+struct IndexedTerm {
+  enum class RhsKind : uint8_t { None, Constant, Symbol };
+
+  unsigned primaryPos;
+  bool isSymbol;
+  RhsKind rhsKind;
+  int64_t secondaryKey;
+  AffineExpr expr;
+  int64_t coeff;
+
+  bool operator<(const IndexedTerm &other) const {
+    if (primaryPos != other.primaryPos)
+      return primaryPos < other.primaryPos;
+    if (isSymbol != other.isSymbol)
+      return !isSymbol;
+    if (rhsKind != other.rhsKind)
+      return rhsKind < other.rhsKind;
+    if (secondaryKey != other.secondaryKey)
+      return secondaryKey < other.secondaryKey;
+    return expr.getKind() < other.expr.getKind();
+  }
+
+  /// Classifies a local expression of the form `(dim|sym) op (const|sym)`.
+  static std::optional<IndexedTerm> classifyLocal(AffineExpr localExpr,
+                                                  int64_t coeff) {
+    const auto binaryExpr = dyn_cast<AffineBinaryOpExpr>(localExpr);
+    if (!binaryExpr)
+      return std::nullopt;
+
+    unsigned primaryPos;
+    bool isSymbol;
+    if (const auto lhsDim = dyn_cast<AffineDimExpr>(binaryExpr.getLHS())) {
+      primaryPos = lhsDim.getPosition();
+      isSymbol = false;
+    } else if (const auto lhsSym =
+                   dyn_cast<AffineSymbolExpr>(binaryExpr.getLHS())) {
+      primaryPos = lhsSym.getPosition();
+      isSymbol = true;
+    } else {
+      return std::nullopt;
+    }
+
+    RhsKind rhsKind;
+    int64_t secondaryKey;
+    if (const auto rhsConst =
+            dyn_cast<AffineConstantExpr>(binaryExpr.getRHS())) {
+      rhsKind = RhsKind::Constant;
+      secondaryKey = rhsConst.getValue();
+    } else if (const auto rhsSym =
+                   dyn_cast<AffineSymbolExpr>(binaryExpr.getRHS())) {
+      rhsKind = RhsKind::Symbol;
+      secondaryKey = rhsSym.getPosition();
+    } else {
+      return std::nullopt;
+    }
+
+    return IndexedTerm{primaryPos,   isSymbol,  rhsKind,
+                       secondaryKey, localExpr, coeff};
+  }
+};
+} // namespace
+
 /// Constructs a semi-affine expression from a flat ArrayRef. If there are
 /// local identifiers (neither dimensional nor symbolic) that appear in the sum
 /// of products expression, `localExprs` is expected to have the AffineExprs for
@@ -1159,166 +1287,73 @@ static AffineExpr getSemiAffineExprFromFlatForm(ArrayRef<int64_t> flatExprs,
   assert(flatExprs.size() - numDims - numSymbols - 1 == localExprs.size() &&
          "unexpected number of local expressions");
 
+  const ArrayRef<int64_t> localCoeffs =
+      flatExprs.slice(numDims + numSymbols, localExprs.size());
+
+  // If all semi-affine terms cancelled, use the pure affine canonical order.
+  if (llvm::all_of(llvm::zip_equal(localExprs, localCoeffs), [](auto term) {
+        const auto [localExpr, coeff] = term;
+        return coeff == 0 || localExpr.isPureAffine();
+      }))
+    return getAffineExprFromFlatForm(flatExprs, numDims, numSymbols, localExprs,
+                                     context);
+
   AffineExpr expr = getAffineConstantExpr(0, context);
-
-  // We design indices as a pair which help us present the semi-affine map as
-  // sum of product where terms are sorted based on dimension or symbol
-  // position: <keyA, keyB> for expressions of the form dimension * symbol,
-  // where keyA is the position number of the dimension and keyB is the
-  // position number of the symbol. For dimensional expressions we set the index
-  // as (position number of the dimension, -1), as we want dimensional
-  // expressions to appear before symbolic and product of dimensional and
-  // symbolic expressions having the dimension with the same position number.
-  // For symbolic expression set the index as (position number of the symbol,
-  // maximum of last dimension and symbol position) number. For example, we want
-  // the expression we are constructing to look something like: d0 + d0 * s0 +
-  // s0 + d1*s1 + s1.
-
-  // Stores the affine expression corresponding to a given index.
-  DenseMap<std::pair<unsigned, signed>, AffineExpr> indexToExprMap;
-  // Stores the constant coefficient value corresponding to a given
-  // dimension, symbol or a non-pure affine expression stored in `localExprs`.
-  DenseMap<std::pair<unsigned, signed>, int64_t> coefficients;
-  // Stores the indices as defined above, and later sorted to produce
-  // the semi-affine expression in the desired form.
-  SmallVector<std::pair<unsigned, signed>, 8> indices;
-
-  // Example: expression = d0 + d0 * s0 + 2 * s0.
-  // indices = [{0,-1}, {0, 0}, {0, 1}]
-  // coefficients = [{{0, -1}, 1}, {{0, 0}, 1}, {{0, 1}, 2}]
-  // indexToExprMap = [{{0, -1}, d0}, {{0, 0}, d0 * s0}, {{0, 1}, s0}]
-
-  // Adds entries to `indexToExprMap`, `coefficients` and `indices`.
-  auto addEntry = [&](std::pair<unsigned, signed> index, int64_t coefficient,
-                      AffineExpr expr) {
-    assert(!llvm::is_contained(indices, index) &&
-           "Key is already present in indices vector and overwriting will "
-           "happen in `indexToExprMap` and `coefficients`!");
-
-    indices.push_back(index);
-    coefficients.insert({index, coefficient});
-    indexToExprMap.insert({index, expr});
-  };
-
-  // Design indices for dimensional or symbolic terms, and store the indices,
-  // constant coefficient corresponding to the indices in `coefficients` map,
-  // and affine expression corresponding to indices in `indexToExprMap` map.
-
-  // Ensure we do not have duplicate keys in `indexToExpr` map.
-  unsigned offsetSym = 0;
-  signed offsetDim = -1;
-  for (unsigned j = numDims; j < numDims + numSymbols; ++j) {
-    if (flatExprs[j] == 0)
-      continue;
-    // For symbolic expression set the index as <position number
-    // of the symbol, max(dimCount, symCount)> number,
-    // as we want symbolic expressions with the same positional number to
-    // appear after dimensional expressions having the same positional number.
-    std::pair<unsigned, signed> indexEntry(
-        j - numDims, std::max(numDims, numSymbols) + offsetSym++);
-    addEntry(indexEntry, flatExprs[j],
-             getAffineSymbolExpr(j - numDims, context));
-  }
-
-  // Denotes semi-affine product, modulo or division terms, which has been added
-  // to the `indexToExpr` map.
-  SmallVector<bool, 4> addedToMap(flatExprs.size() - numDims - numSymbols - 1,
-                                  false);
-  unsigned lhsPos, rhsPos;
-  // Construct indices for product terms involving dimension, symbol or constant
-  // as lhs/rhs, and store the indices, constant coefficient corresponding to
-  // the indices in `coefficients` map, and affine expression corresponding to
-  // in indices in `indexToExprMap` map.
-  for (const auto &it : llvm::enumerate(localExprs)) {
-    if (flatExprs[numDims + numSymbols + it.index()] == 0)
-      continue;
-    AffineExpr expr = it.value();
-    auto binaryExpr = dyn_cast<AffineBinaryOpExpr>(expr);
-    if (!binaryExpr)
-      continue;
-
-    AffineExpr lhs = binaryExpr.getLHS();
-    AffineExpr rhs = binaryExpr.getRHS();
-    if (!((isa<AffineDimExpr>(lhs) || isa<AffineSymbolExpr>(lhs)) &&
-          (isa<AffineDimExpr>(rhs) || isa<AffineSymbolExpr>(rhs) ||
-           isa<AffineConstantExpr>(rhs)))) {
-      continue;
-    }
-    if (isa<AffineConstantExpr>(rhs)) {
-      // For product/modulo/division expressions, when rhs of modulo/division
-      // expression is constant, we put 0 in place of keyB, because we want
-      // them to appear earlier in the semi-affine expression we are
-      // constructing. When rhs is constant, we place 0 in place of keyB.
-      if (isa<AffineDimExpr>(lhs)) {
-        lhsPos = cast<AffineDimExpr>(lhs).getPosition();
-        std::pair<unsigned, signed> indexEntry(lhsPos, offsetDim--);
-        addEntry(indexEntry, flatExprs[numDims + numSymbols + it.index()],
-                 expr);
-      } else {
-        lhsPos = cast<AffineSymbolExpr>(lhs).getPosition();
-        std::pair<unsigned, signed> indexEntry(
-            lhsPos, std::max(numDims, numSymbols) + offsetSym++);
-        addEntry(indexEntry, flatExprs[numDims + numSymbols + it.index()],
-                 expr);
-      }
-    } else if (isa<AffineDimExpr>(lhs)) {
-      // For product/modulo/division expressions having lhs as dimension and rhs
-      // as symbol, we order the terms in the semi-affine expression based on
-      // the pair: <keyA, keyB> for expressions of the form dimension * symbol,
-      // where keyA is the position number of the dimension and keyB is the
-      // position number of the symbol.
-      lhsPos = cast<AffineDimExpr>(lhs).getPosition();
-      rhsPos = cast<AffineSymbolExpr>(rhs).getPosition();
-      std::pair<unsigned, signed> indexEntry(lhsPos, rhsPos);
-      addEntry(indexEntry, flatExprs[numDims + numSymbols + it.index()], expr);
-    } else {
-      // For product/modulo/division expressions having both lhs and rhs as
-      // symbol, we design indices as a pair: <keyA, keyB> for expressions
-      // of the form dimension * symbol, where keyA is the position number of
-      // the dimension and keyB is the position number of the symbol.
-      lhsPos = cast<AffineSymbolExpr>(lhs).getPosition();
-      rhsPos = cast<AffineSymbolExpr>(rhs).getPosition();
-      std::pair<unsigned, signed> indexEntry(
-          lhsPos, std::max(numDims, numSymbols) + offsetSym++);
-      addEntry(indexEntry, flatExprs[numDims + numSymbols + it.index()], expr);
-    }
-    addedToMap[it.index()] = true;
-  }
+  SmallVector<IndexedTerm, 8> indexedTerms;
 
   for (unsigned j = 0; j < numDims; ++j) {
     if (flatExprs[j] == 0)
       continue;
-    // For dimensional expressions we set the index as <position number of the
-    // dimension, 0>, as we want dimensional expressions to appear before
-    // symbolic ones and products of dimensional and symbolic expressions
-    // having the dimension with the same position number.
-    std::pair<unsigned, signed> indexEntry(j, offsetDim--);
-    addEntry(indexEntry, flatExprs[j], getAffineDimExpr(j, context));
+    indexedTerms.push_back({j, /*isSymbol=*/false, IndexedTerm::RhsKind::None,
+                            /*secondaryKey=*/0, getAffineDimExpr(j, context),
+                            flatExprs[j]});
   }
 
-  // Constructing the simplified semi-affine sum of product/division/mod
-  // expression from the flattened form in the desired sorted order of indices
-  // of the various individual product/division/mod expressions.
-  llvm::sort(indices);
-  for (const std::pair<unsigned, unsigned> index : indices) {
-    assert(indexToExprMap.lookup(index) &&
-           "cannot find key in `indexToExprMap` map");
-    expr = expr + indexToExprMap.lookup(index) * coefficients.lookup(index);
-  }
-
-  // Local identifiers.
-  for (unsigned j = numDims + numSymbols, e = flatExprs.size() - 1; j < e;
-       j++) {
-    // If the coefficient of the local expression is 0, continue as we need not
-    // add it in out final expression.
-    if (flatExprs[j] == 0 || addedToMap[j - numDims - numSymbols])
+  for (unsigned j = numDims; j < numDims + numSymbols; ++j) {
+    if (flatExprs[j] == 0)
       continue;
-    auto term = localExprs[j - numDims - numSymbols] * flatExprs[j];
-    expr = expr + term;
+    const unsigned symPos = j - numDims;
+    indexedTerms.push_back({symPos, /*isSymbol=*/true,
+                            IndexedTerm::RhsKind::None, /*secondaryKey=*/0,
+                            getAffineSymbolExpr(symPos, context),
+                            flatExprs[j]});
   }
+
+  SmallVector<std::pair<AffineExpr, int64_t>, 4> unindexedTerms;
+  for (const auto [localExpr, coeff] :
+       llvm::zip_equal(localExprs, localCoeffs)) {
+    if (coeff == 0)
+      continue;
+    if (const std::optional<IndexedTerm> term =
+            IndexedTerm::classifyLocal(localExpr, coeff))
+      indexedTerms.push_back(*term);
+    else
+      unindexedTerms.emplace_back(localExpr, coeff);
+  }
+
+  llvm::sort(indexedTerms);
+  for (const IndexedTerm &term : indexedTerms)
+    expr = expr + term.expr * term.coeff;
+
+  // Sort compound locals by depth first so subexpressions precede any
+  // enclosing expression during additive folding.
+  if (unindexedTerms.size() > 1) {
+    llvm::SmallDenseMap<AffineExpr, unsigned, 16> depths;
+    for (const auto &[localExpr, coeff] : unindexedTerms)
+      populateAffineExprDepths(localExpr, depths);
+    llvm::sort(unindexedTerms, [&](const auto &lhs, const auto &rhs) {
+      const unsigned lhsDepth = depths.lookup(lhs.first);
+      const unsigned rhsDepth = depths.lookup(rhs.first);
+      if (lhsDepth != rhsDepth)
+        return lhsDepth < rhsDepth;
+      return isAffineExprLess(lhs.first, rhs.first);
+    });
+  }
+  for (const auto &[localExpr, coeff] : unindexedTerms)
+    expr = expr + localExpr * coeff;
 
   // Constant term.
-  int64_t constTerm = flatExprs.back();
+  const int64_t constTerm = flatExprs.back();
   if (constTerm != 0)
     expr = expr + constTerm;
   return expr;
@@ -1637,21 +1672,17 @@ int SimpleAffineExprFlattener::findLocalId(AffineExpr localExpr) {
 AffineExpr mlir::simplifyAffineExpr(AffineExpr expr, unsigned numDims,
                                     unsigned numSymbols) {
   // Simplify semi-affine expressions separately.
-  if (!expr.isPureAffine())
+  const bool isPureAffine = expr.isPureAffine();
+  if (!isPureAffine)
     expr = simplifySemiAffine(expr, numDims, numSymbols);
 
   SimpleAffineExprFlattener flattener(numDims, numSymbols);
   // has poison expression
   if (failed(flattener.walkPostOrder(expr)))
     return expr;
-  ArrayRef<int64_t> flattenedExpr = flattener.operandExprStack.back();
-  if (!expr.isPureAffine() &&
-      expr == getAffineExprFromFlatForm(flattenedExpr, numDims, numSymbols,
-                                        flattener.localExprs,
-                                        expr.getContext()))
-    return expr;
-  AffineExpr simplifiedExpr =
-      expr.isPureAffine()
+  const ArrayRef<int64_t> flattenedExpr = flattener.operandExprStack.back();
+  const AffineExpr simplifiedExpr =
+      isPureAffine
           ? getAffineExprFromFlatForm(flattenedExpr, numDims, numSymbols,
                                       flattener.localExprs, expr.getContext())
           : getSemiAffineExprFromFlatForm(flattenedExpr, numDims, numSymbols,

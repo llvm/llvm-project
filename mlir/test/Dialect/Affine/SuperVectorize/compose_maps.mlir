@@ -45,7 +45,7 @@ func.func @simple3b() {
 // -----
 
 func.func @simple3c() {
-  // CHECK: Composed map: (d0, d1)[s0, s1, s2, s3, s4, s5] -> ((d0 ceildiv s4) * s4 + d0 mod s2, (d1 ceildiv s5) * s5 + d1 mod s3)
+  // CHECK: Composed map: (d0, d1)[s0, s1, s2, s3, s4, s5] -> (d0 mod s2 + (d0 ceildiv s4) * s4, d1 mod s3 + (d1 ceildiv s5) * s5)
   "test_affine_map"() { affine_map = affine_map<(d0, d1)[s0, s1] -> ((d0 ceildiv s0) * s0, (d1 ceildiv s1) * s1, d0, d1)> } : () -> ()
   "test_affine_map"() { affine_map = affine_map<(d0, d1, d2, d3)[s0, s1, s2, s3] -> (d0 + d2 mod s2, d1 + d3 mod s3)> } : () -> ()
   return
