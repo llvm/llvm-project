@@ -96,7 +96,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_atomic_float`                               | `201711L`       |
 | `__cpp_lib_atomic_lock_free_type_aliases`              | `201907L`       |
 | `__cpp_lib_atomic_ref`                                 | `201806L`       |
-| `__cpp_lib_atomic_shared_ptr`                          | *unimplemented* |
+| `__cpp_lib_atomic_shared_ptr`                          | `201711L`       |
 | `__cpp_lib_atomic_value_initialization`                | `201911L`       |
 | `__cpp_lib_atomic_wait`                                | `201907L`       |
 | `__cpp_lib_barrier`                                    | `201907L`       |

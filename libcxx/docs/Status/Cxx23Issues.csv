@@ -157,7 +157,7 @@
 "[LWG3654](https://wg21.link/LWG3654)","`basic_format_context::arg(size_t)` should be `noexcept` ","2022-02 (Virtual)","{{Complete}}","15","[#104959](https://github.com/llvm/llvm-project/issues/104959)",""
 "[LWG3657](https://wg21.link/LWG3657)","`std::hash<std::filesystem::path>` is not enabled","2022-02 (Virtual)","{{Complete}}","17","[#104960](https://github.com/llvm/llvm-project/issues/104960)",""
 "[LWG3660](https://wg21.link/LWG3660)","`iterator_traits<common_iterator>::pointer` should conform to §[iterator.traits]","2022-02 (Virtual)","{{Complete}}","14","[#104961](https://github.com/llvm/llvm-project/issues/104961)",""
-"[LWG3661](https://wg21.link/LWG3661)","`constinit atomic<shared_ptr<T>> a(nullptr);` should work","2022-02 (Virtual)","","","[#104962](https://github.com/llvm/llvm-project/issues/104962)",""
+"[LWG3661](https://wg21.link/LWG3661)","`constinit atomic<shared_ptr<T>> a(nullptr);` should work","2022-02 (Virtual)","{{Complete}}","24","[#104962](https://github.com/llvm/llvm-project/issues/104962)",""
 "","","","","","",""
 "[LWG3564](https://wg21.link/LWG3564)","`transform_view::iterator<true>::value_type` and `iterator_category` should use `const F&`","2022-07 (Virtual)","{{Complete}}","20","[#104963](https://github.com/llvm/llvm-project/issues/104963)",""
 "[LWG3617](https://wg21.link/LWG3617)","`function`/`packaged_task` deduction guides and deducing `this`","2022-07 (Virtual)","","","[#104965](https://github.com/llvm/llvm-project/issues/104965)",""
