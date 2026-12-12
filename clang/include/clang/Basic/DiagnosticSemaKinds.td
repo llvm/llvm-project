@@ -4356,6 +4356,13 @@ def err_safecxx_match_arm_type : Error<
   "match arm has type %0, but an earlier arm has type %1; give the match a "
   "result type with '-> type'">;
 def note_safecxx_match_arm_type : Note<"earlier arm of type %0 is here">;
+def err_safecxx_match_not_exhaustive : Error<
+  "match is not exhaustive: pattern '%0' is not covered">;
+def note_safecxx_match_guarded_arms : Note<
+  "an arm with a guard does not count towards covering a pattern">;
+def warn_safecxx_match_unreachable_arm : Warning<
+  "unreachable match arm: earlier arms cover every value its pattern "
+  "matches">, InGroup<DiagGroup<"safecxx-unreachable-pattern">>;
 def warn_safecxx_match_not_checked : Warning<
   "%0 is not borrow-checked: the borrow checker does not support 'match' "
   "expressions yet">, InGroup<DiagGroup<"safecxx-unchecked-match">>;

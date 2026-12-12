@@ -30,6 +30,7 @@
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/Support/SaveAndRestore.h"
+#include <deque>
 
 using namespace clang;
 
@@ -1886,6 +1887,360 @@ bool Sema::ActOnSafeCxxMatchArmPattern(Scope *Sc, Stmt *Operand,
   return false;
 }
 
+namespace {
+
+/// Checks that the arms of a match cover every value of its operand, and
+/// finds arms no value reaches. This is the usefulness algorithm of
+/// Maranget, "Warnings for pattern matching" (JFP 2007): a pattern vector is
+/// useful with respect to a matrix of earlier rows if some value matches it
+/// and no row; the match is exhaustive if '_' is not useful after all its
+/// unguarded arms. When it is useful the algorithm also builds a witness, a
+/// value pattern no row matches, which the diagnostic shows.
+///
+/// A choice's alternatives, `true` and `false`, and the enumerators of a
+/// scoped enumeration (as in Circle) form complete sets of constructors;
+/// other integers and unscoped enumerations can only be covered by '_' or
+/// a binding.
+class SafeCxxExhaustivenessChecker {
+public:
+  /// A pattern reduced to what matters here: anything, a constructor (an
+  /// alternative, by index, or a value) with its fields, or a choice.
+  struct Pat {
+    enum Kind { Wild, Ctor, Or } K = Wild;
+    llvm::APSInt Value;
+    SmallVector<const Pat *, 2> Subs;
+  };
+  using Row = SmallVector<const Pat *, 4>;
+
+  /// A pattern no row matches, built by the algorithm.
+  struct Witness {
+    bool IsWild = true;
+    llvm::APSInt Value;
+    std::vector<Witness> Fields;
+  };
+
+  explicit SafeCxxExhaustivenessChecker(ASTContext &Ctx) : Ctx(Ctx) {}
+
+  const Pat *lower(const SafeCxxPattern *P) {
+    switch (P->getPatternKind()) {
+    case SafeCxxPattern::Wildcard:
+      return &WildPat;
+    case SafeCxxPattern::Binding:
+      if (const SafeCxxPattern *Sub = P->getSubPattern())
+        return lower(Sub);
+      return &WildPat;
+    case SafeCxxPattern::Alternative: {
+      Pat &New = make(Pat::Ctor);
+      const ChoiceAlternativeDecl *Alt = P->getAlternative();
+      New.Value = llvm::APSInt::getUnsigned(Alt->getIndex());
+      if (Alt->hasPayload()) {
+        const SafeCxxPattern *Sub = P->getSubPattern();
+        New.Subs.push_back(Sub ? lower(Sub) : &WildPat);
+      }
+      return &New;
+    }
+    case SafeCxxPattern::Value: {
+      Pat &New = make(Pat::Ctor);
+      New.Value = P->getValue()->EvaluateKnownConstInt(Ctx);
+      return &New;
+    }
+    case SafeCxxPattern::Or: {
+      Pat &New = make(Pat::Or);
+      for (const SafeCxxPattern *Branch : P->getBranches())
+        New.Subs.push_back(lower(Branch));
+      return &New;
+    }
+    }
+    llvm_unreachable("unknown pattern kind");
+  }
+
+  const Pat *wild() const { return &WildPat; }
+
+  /// Whether \p Q is useful with respect to \p Rows, whose columns have the
+  /// types \p Types; if so, the witness for each column.
+  std::optional<SmallVector<Witness, 4>> useful(ArrayRef<Row> Rows,
+                                                const Row &Q,
+                                                ArrayRef<QualType> Types) {
+    if (Q.empty()) {
+      if (!Rows.empty())
+        return std::nullopt;
+      return SmallVector<Witness, 4>();
+    }
+
+    SmallVector<Row, 8> Expanded;
+    for (const Row &R : Rows)
+      expandOr(R, Expanded);
+
+    const Pat *Head = Q.front();
+    QualType Ty = Types.front();
+    if (Head->K == Pat::Or) {
+      for (const Pat *Branch : Head->Subs) {
+        Row Q2(Q);
+        Q2.front() = Branch;
+        if (auto W = useful(Expanded, Q2, Types))
+          return W;
+      }
+      return std::nullopt;
+    }
+    if (Head->K == Pat::Ctor)
+      return usefulCtor(Expanded, Q, Types, Head->Value);
+
+    // '_': with a complete set of constructors, each must be checked;
+    // otherwise the rows that match anything here decide.
+    SmallVector<llvm::APSInt, 8> Seen;
+    for (const Row &R : Expanded)
+      if (R.front()->K == Pat::Ctor &&
+          llvm::none_of(Seen, [&](const llvm::APSInt &V) {
+            return llvm::APSInt::isSameValue(V, R.front()->Value);
+          }))
+        Seen.push_back(R.front()->Value);
+    std::optional<SmallVector<llvm::APSInt, 8>> All = allCtors(Ty);
+    // An integer type whose every value is listed is complete too.
+    bool IsInteger = Ty->isIntegerType() && !Ty->isEnumeralType();
+    if (!All && IsInteger && Ctx.getIntWidth(Ty) < 32 &&
+        Seen.size() == uint64_t(1) << Ctx.getIntWidth(Ty))
+      All = Seen;
+    auto IsSeen = [&](const llvm::APSInt &V) {
+      return llvm::any_of(Seen, [&](const llvm::APSInt &S) {
+        return llvm::APSInt::isSameValue(S, V);
+      });
+    };
+    if (All && llvm::all_of(*All, IsSeen)) {
+      for (const llvm::APSInt &C : *All)
+        if (auto W = usefulCtor(Expanded, Q, Types, C))
+          return W;
+      return std::nullopt;
+    }
+
+    SmallVector<Row, 8> Default;
+    for (const Row &R : Expanded)
+      if (R.front()->K == Pat::Wild)
+        Default.push_back(Row(R.begin() + 1, R.end()));
+    auto W = useful(Default, Row(Q.begin() + 1, Q.end()), Types.drop_front());
+    if (!W)
+      return std::nullopt;
+    Witness First;
+    if (!Seen.empty()) {
+      if (All) {
+        for (const llvm::APSInt &C : *All)
+          if (!IsSeen(C)) {
+            First.IsWild = false;
+            First.Value = C;
+            First.Fields.resize(arity(Ty, C));
+            break;
+          }
+      } else if (IsInteger) {
+        // Some value not matched by any row, counting up from 0. Stops on
+        // wrapping round, when every value of the type is listed; the
+        // witness is then '_'. An unscoped enumeration's witness is always
+        // '_', as a number may be outside its range of values.
+        llvm::APSInt V(Ctx.getIntWidth(Ty), Ty->isUnsignedIntegerType());
+        for (size_t I = 0; I <= Seen.size(); ++I, ++V) {
+          if (I && V.isZero())
+            break;
+          if (!IsSeen(V)) {
+            First.IsWild = false;
+            First.Value = V;
+            break;
+          }
+        }
+      }
+    }
+    W->insert(W->begin(), std::move(First));
+    return W;
+  }
+
+  /// Spells \p W, a witness for a value of type \p Ty, as a pattern.
+  std::string spell(const Witness &W, QualType Ty) {
+    if (W.IsWild)
+      return "_";
+    Ty = Ty.getNonReferenceType().getUnqualifiedType();
+    if (const ChoiceAlternativeDecl *Alt = alternative(Ty, W.Value)) {
+      std::string S = "." + Alt->getName().str();
+      if (Alt->hasPayload())
+        S += "(" + spell(W.Fields.front(), fieldType(Ty, W.Value)) + ")";
+      return S;
+    }
+    if (Ty->isBooleanType())
+      return W.Value.getBoolValue() ? "true" : "false";
+    if (const auto *ED = Ty->getAsEnumDecl())
+      for (const EnumConstantDecl *ECD : ED->enumerators())
+        if (llvm::APSInt::isSameValue(ECD->getInitVal(), W.Value))
+          return "(" + ECD->getQualifiedNameAsString() + ")";
+    return toString(W.Value, 10);
+  }
+
+private:
+  ASTContext &Ctx;
+  std::deque<Pat> Arena;
+  Pat WildPat;
+
+  Pat &make(Pat::Kind K) {
+    Arena.emplace_back();
+    Arena.back().K = K;
+    return Arena.back();
+  }
+
+  /// Replaces a row whose first pattern is an or-pattern by one row per
+  /// branch.
+  void expandOr(const Row &R, SmallVectorImpl<Row> &Out) {
+    if (R.empty() || R.front()->K != Pat::Or) {
+      Out.push_back(R);
+      return;
+    }
+    for (const Pat *Branch : R.front()->Subs) {
+      Row R2(R);
+      R2.front() = Branch;
+      expandOr(R2, Out);
+    }
+  }
+
+  static const CXXRecordDecl *choiceOf(QualType Ty) {
+    const auto *RD = Ty->getAsCXXRecordDecl();
+    return RD && RD->isChoice() ? RD->getDefinition() : nullptr;
+  }
+
+  const ChoiceAlternativeDecl *alternative(QualType Ty,
+                                           const llvm::APSInt &Index) {
+    if (const CXXRecordDecl *Choice = choiceOf(Ty))
+      for (const Decl *D : Choice->decls())
+        if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+            Alt && llvm::APSInt::isSameValue(
+                       llvm::APSInt::getUnsigned(Alt->getIndex()), Index))
+          return Alt;
+    return nullptr;
+  }
+
+  unsigned arity(QualType Ty, const llvm::APSInt &C) {
+    const ChoiceAlternativeDecl *Alt = alternative(Ty, C);
+    return Alt && Alt->hasPayload() ? 1 : 0;
+  }
+
+  QualType fieldType(QualType Ty, const llvm::APSInt &C) {
+    return alternative(Ty, C)
+        ->getPayloadType()
+        .getNonReferenceType()
+        .getUnqualifiedType();
+  }
+
+  /// The constructors of \p Ty if they form a complete set.
+  std::optional<SmallVector<llvm::APSInt, 8>> allCtors(QualType Ty) {
+    SmallVector<llvm::APSInt, 8> All;
+    if (const CXXRecordDecl *Choice = choiceOf(Ty)) {
+      for (const Decl *D : Choice->decls())
+        if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
+          All.push_back(llvm::APSInt::getUnsigned(Alt->getIndex()));
+      return All;
+    }
+    if (Ty->isBooleanType()) {
+      All.push_back(llvm::APSInt(llvm::APInt(1, 0), /*isUnsigned=*/true));
+      All.push_back(llvm::APSInt(llvm::APInt(1, 1), /*isUnsigned=*/true));
+      return All;
+    }
+    if (const auto *ED = Ty->getAsEnumDecl();
+        ED && ED->isScoped() && ED->getDefinition()) {
+      for (const EnumConstantDecl *ECD : ED->getDefinition()->enumerators())
+        All.push_back(ECD->getInitVal());
+      return All;
+    }
+    return std::nullopt;
+  }
+
+  /// Usefulness of \p Q, whose first pattern is the constructor \p C (or
+  /// '_' standing for it), among the rows that can match \p C.
+  std::optional<SmallVector<Witness, 4>> usefulCtor(ArrayRef<Row> Rows,
+                                                    const Row &Q,
+                                                    ArrayRef<QualType> Types,
+                                                    const llvm::APSInt &C) {
+    QualType Ty = Types.front();
+    unsigned N = arity(Ty, C);
+    auto Specialize = [&](const Row &R, Row &Out) {
+      const Pat *Head = R.front();
+      if (Head->K == Pat::Ctor) {
+        if (!llvm::APSInt::isSameValue(Head->Value, C))
+          return false;
+        Out.append(Head->Subs.begin(), Head->Subs.end());
+      } else {
+        Out.append(N, &WildPat);
+      }
+      Out.append(R.begin() + 1, R.end());
+      return true;
+    };
+    SmallVector<Row, 8> Specialized;
+    for (const Row &R : Rows) {
+      Row Out;
+      if (Specialize(R, Out))
+        Specialized.push_back(std::move(Out));
+    }
+    Row Q2;
+    Specialize(Q, Q2);
+    SmallVector<QualType, 4> Types2;
+    if (N)
+      Types2.push_back(fieldType(Ty, C));
+    Types2.append(Types.begin() + 1, Types.end());
+
+    auto W = useful(Specialized, Q2, Types2);
+    if (!W)
+      return std::nullopt;
+    Witness Head;
+    Head.IsWild = false;
+    Head.Value = C;
+    Head.Fields.assign(std::make_move_iterator(W->begin()),
+                       std::make_move_iterator(W->begin() + N));
+    W->erase(W->begin(), W->begin() + N);
+    W->insert(W->begin(), std::move(Head));
+    return W;
+  }
+};
+
+} // namespace
+
+/// Whether \p P contains a value pattern whose value is not known yet.
+static bool hasDependentSafeCxxPatternValue(const SafeCxxPattern *P) {
+  if (P->isValue())
+    return P->getValue()->isValueDependent();
+  return llvm::any_of(P->children(), [](const Stmt *Child) {
+    return hasDependentSafeCxxPatternValue(cast<SafeCxxPattern>(Child));
+  });
+}
+
+/// Diagnoses a match that doesn't cover every value of its operand, and
+/// warns about arms that no value reaches. Returns true on error.
+static bool checkSafeCxxMatchExhaustive(Sema &S, SourceLocation MatchLoc,
+                                        DecompositionDecl *Var,
+                                        ArrayRef<SafeCxxMatchExpr::Arm> Arms) {
+  using Checker = SafeCxxExhaustivenessChecker;
+  Checker C(S.Context);
+  QualType Ty = Var->getType().getNonReferenceType().getUnqualifiedType();
+  SmallVector<Checker::Row, 8> Covering, All;
+  for (const SafeCxxMatchExpr::Arm &A : Arms) {
+    Checker::Row R = {C.lower(A.Pattern)};
+    if (!C.useful(Covering, R, Ty))
+      S.Diag(A.Pattern->getBeginLoc(),
+             diag::warn_safecxx_match_unreachable_arm)
+          << A.Pattern->getSourceRange();
+    All.push_back(R);
+    if (!A.Guard)
+      Covering.push_back(R);
+  }
+
+  Checker::Row AnyValue = {C.wild()};
+  auto W = C.useful(Covering, AnyValue, Ty);
+  if (!W)
+    return false;
+  S.Diag(MatchLoc, diag::err_safecxx_match_not_exhaustive)
+      << C.spell(W->front(), Ty);
+  // Say so if the guarded arms would have covered it.
+  if (!C.useful(All, AnyValue, Ty))
+    for (const SafeCxxMatchExpr::Arm &A : Arms)
+      if (A.Guard) {
+        S.Diag(A.Guard->getBeginLoc(), diag::note_safecxx_match_guarded_arms)
+            << A.Guard->getSourceRange();
+        break;
+      }
+  return true;
+}
+
 ExprResult Sema::ActOnSafeCxxMatchGuard(Expr *Guard) {
   return CheckBooleanCondition(Guard->getBeginLoc(), Guard);
 }
@@ -1903,6 +2258,16 @@ ExprResult Sema::BuildSafeCxxMatchExpr(
   };
   if (Concise)
     return Create(Context.BoolTy, VK_PRValue);
+
+  // The arms cover every value of the operand. A dependent operand or value
+  // is checked when the template is instantiated.
+  auto *Var = cast<DecompositionDecl>(cast<DeclStmt>(Operand)->getSingleDecl());
+  if (!Var->getType()->isDependentType() &&
+      llvm::none_of(Arms, [](const SafeCxxMatchExpr::Arm &A) {
+        return hasDependentSafeCxxPatternValue(A.Pattern);
+      }) &&
+      checkSafeCxxMatchExhaustive(*this, MatchLoc, Var, Arms))
+    return ExprError();
 
   auto IsThrow = [](const Expr *Body) {
     return isa<CXXThrowExpr>(Body->IgnoreParens());
