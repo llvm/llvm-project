@@ -2835,7 +2835,7 @@ define hidden void @four_floats_same_op(ptr noundef readonly captures(none) %a, 
 ; CHECK:    store ir<%mul14> to index 2
 ; CHECK:    store ir<%mul20> to index 3 (!alias.scope !194, !noalias !191)
 ; CHECK:  Cost for VF 2: 53 (Estimated cost per lane: 26.5)
-; CHECK:  Cost for VF 4: 11 (Estimated cost per lane: 2.75)
+; CHECK:  Cost for VF 4: 11 (Estimated cost per lane: 11)
 ; CHECK:  LV: Selecting VF: 4.
 ;
 entry:

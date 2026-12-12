@@ -3211,7 +3211,7 @@ std::unique_ptr<VPlan> LoopVectorizationPlanner::selectBestEpiloguePlan(
     }
 
     if (Result.Width.isScalar() ||
-        isMoreProfitable(NextVF, Result, MaxTripCount,
+        isMoreProfitable(NextVF, CurrentPlan, Result, *BestPlan, MaxTripCount,
                          !MainPlan.hasTailFolded(),
                          /*IsEpilogue*/ true)) {
       Result = NextVF;
@@ -5352,8 +5352,8 @@ LoopVectorizationPlanner::cost(VPlan &Plan, ElementCount VF,
   }
 
 #ifndef NDEBUG
-  unsigned EstimatedWidth =
-      estimateElementCount(VF, Config.getVScaleForTuning());
+  unsigned EstimatedWidth = estimateElementCount(Plan.getEffectiveVF(VF),
+                                                 Config.getVScaleForTuning());
   LLVM_DEBUG(dbgs() << "Cost for VF " << VF << ": " << Cost
                     << " (Estimated cost per lane: ");
   if (Cost.isValid()) {
@@ -5477,13 +5477,15 @@ LoopVectorizationPlanner::computeBestVF() {
           cost(*P, VF, ConsiderRegPressure ? &RUs[I] : nullptr, *CM);
       VectorizationFactor CurrentFactor(VF, Cost, ScalarCost);
 
-      if (isMoreProfitable(CurrentFactor, BestFactor, P->hasScalarTail())) {
+      if (isMoreProfitable(CurrentFactor, *P, BestFactor, *PlanForBestVF,
+                           P->hasScalarTail())) {
         BestFactor = CurrentFactor;
         PlanForBestVF = P.get();
       }
 
       // If profitable add it to ProfitableVF list.
-      if (isMoreProfitable(CurrentFactor, ScalarFactor, P->hasScalarTail()))
+      if (isMoreProfitable(CurrentFactor, *P, ScalarFactor, FirstPlan,
+                           P->hasScalarTail()))
         ProfitableVFs.push_back(CurrentFactor);
     }
   }
