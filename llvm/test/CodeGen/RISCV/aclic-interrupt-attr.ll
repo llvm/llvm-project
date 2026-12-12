@@ -581,18 +581,16 @@ define void @m_preemptible() #0 {
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -16
 ; RV32-NEXT:    .cfi_def_cfa_offset 16
-; RV32-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32-NEXT:    .cfi_offset t0, -12
+; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32-NEXT:    .cfi_offset t0, -8
 ; RV32-NEXT:    csrr t0, mepc
 ; RV32-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    csrrsi t0, mistatus, 1
-; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw zero, 0(sp)
-; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sw zero, 4(sp)
 ; RV32-NEXT:    csrw mistatus, t0
 ; RV32-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    csrw mepc, t0
-; RV32-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    .cfi_restore t0
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    .cfi_def_cfa_offset 0
@@ -600,22 +598,20 @@ define void @m_preemptible() #0 {
 ;
 ; RV32E-LABEL: m_preemptible:
 ; RV32E:       # %bb.0:
-; RV32E-NEXT:    addi sp, sp, -16
-; RV32E-NEXT:    .cfi_def_cfa_offset 16
+; RV32E-NEXT:    addi sp, sp, -12
+; RV32E-NEXT:    .cfi_def_cfa_offset 12
 ; RV32E-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    .cfi_offset t0, -12
+; RV32E-NEXT:    .cfi_offset t0, -8
 ; RV32E-NEXT:    csrr t0, mepc
-; RV32E-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    csrrsi t0, mistatus, 1
 ; RV32E-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32E-NEXT:    csrrsi t0, mistatus, 1
 ; RV32E-NEXT:    sw zero, 0(sp)
-; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw mistatus, t0
-; RV32E-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
+; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw mepc, t0
 ; RV32E-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    .cfi_restore t0
-; RV32E-NEXT:    addi sp, sp, 16
+; RV32E-NEXT:    addi sp, sp, 12
 ; RV32E-NEXT:    .cfi_def_cfa_offset 0
 ; RV32E-NEXT:    mret
 ;
@@ -623,18 +619,16 @@ define void @m_preemptible() #0 {
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    addi sp, sp, -32
 ; RV64-NEXT:    .cfi_def_cfa_offset 32
-; RV64-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    .cfi_offset t0, -24
+; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64-NEXT:    .cfi_offset t0, -16
 ; RV64-NEXT:    csrr t0, mepc
 ; RV64-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    csrrsi t0, mistatus, 1
-; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sw zero, 4(sp)
-; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
+; RV64-NEXT:    sw zero, 12(sp)
 ; RV64-NEXT:    csrw mistatus, t0
 ; RV64-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    csrw mepc, t0
-; RV64-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    .cfi_restore t0
 ; RV64-NEXT:    addi sp, sp, 32
 ; RV64-NEXT:    .cfi_def_cfa_offset 0
@@ -642,22 +636,20 @@ define void @m_preemptible() #0 {
 ;
 ; RV64E-LABEL: m_preemptible:
 ; RV64E:       # %bb.0:
-; RV64E-NEXT:    addi sp, sp, -32
-; RV64E-NEXT:    .cfi_def_cfa_offset 32
+; RV64E-NEXT:    addi sp, sp, -24
+; RV64E-NEXT:    .cfi_def_cfa_offset 24
 ; RV64E-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    .cfi_offset t0, -24
+; RV64E-NEXT:    .cfi_offset t0, -16
 ; RV64E-NEXT:    csrr t0, mepc
-; RV64E-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    csrrsi t0, mistatus, 1
 ; RV64E-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64E-NEXT:    csrrsi t0, mistatus, 1
 ; RV64E-NEXT:    sw zero, 4(sp)
-; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw mistatus, t0
-; RV64E-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
+; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw mepc, t0
 ; RV64E-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    .cfi_restore t0
-; RV64E-NEXT:    addi sp, sp, 32
+; RV64E-NEXT:    addi sp, sp, 24
 ; RV64E-NEXT:    .cfi_def_cfa_offset 0
 ; RV64E-NEXT:    mret
   %slot = alloca i32
@@ -670,18 +662,16 @@ define void @s_preemptible() #1 {
 ; RV32:       # %bb.0:
 ; RV32-NEXT:    addi sp, sp, -16
 ; RV32-NEXT:    .cfi_def_cfa_offset 16
-; RV32-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32-NEXT:    .cfi_offset t0, -12
+; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32-NEXT:    .cfi_offset t0, -8
 ; RV32-NEXT:    csrr t0, sepc
 ; RV32-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    csrrsi t0, sistatus, 1
-; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw zero, 0(sp)
-; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sw zero, 4(sp)
 ; RV32-NEXT:    csrw sistatus, t0
 ; RV32-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    csrw sepc, t0
-; RV32-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    .cfi_restore t0
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    .cfi_def_cfa_offset 0
@@ -689,22 +679,20 @@ define void @s_preemptible() #1 {
 ;
 ; RV32E-LABEL: s_preemptible:
 ; RV32E:       # %bb.0:
-; RV32E-NEXT:    addi sp, sp, -16
-; RV32E-NEXT:    .cfi_def_cfa_offset 16
+; RV32E-NEXT:    addi sp, sp, -12
+; RV32E-NEXT:    .cfi_def_cfa_offset 12
 ; RV32E-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    .cfi_offset t0, -12
+; RV32E-NEXT:    .cfi_offset t0, -8
 ; RV32E-NEXT:    csrr t0, sepc
-; RV32E-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    csrrsi t0, sistatus, 1
 ; RV32E-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32E-NEXT:    csrrsi t0, sistatus, 1
 ; RV32E-NEXT:    sw zero, 0(sp)
-; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw sistatus, t0
-; RV32E-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
+; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw sepc, t0
 ; RV32E-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    .cfi_restore t0
-; RV32E-NEXT:    addi sp, sp, 16
+; RV32E-NEXT:    addi sp, sp, 12
 ; RV32E-NEXT:    .cfi_def_cfa_offset 0
 ; RV32E-NEXT:    sret
 ;
@@ -712,18 +700,16 @@ define void @s_preemptible() #1 {
 ; RV64:       # %bb.0:
 ; RV64-NEXT:    addi sp, sp, -32
 ; RV64-NEXT:    .cfi_def_cfa_offset 32
-; RV64-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    .cfi_offset t0, -24
+; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64-NEXT:    .cfi_offset t0, -16
 ; RV64-NEXT:    csrr t0, sepc
 ; RV64-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    csrrsi t0, sistatus, 1
-; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sw zero, 4(sp)
-; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
+; RV64-NEXT:    sw zero, 12(sp)
 ; RV64-NEXT:    csrw sistatus, t0
 ; RV64-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    csrw sepc, t0
-; RV64-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    .cfi_restore t0
 ; RV64-NEXT:    addi sp, sp, 32
 ; RV64-NEXT:    .cfi_def_cfa_offset 0
@@ -731,22 +717,20 @@ define void @s_preemptible() #1 {
 ;
 ; RV64E-LABEL: s_preemptible:
 ; RV64E:       # %bb.0:
-; RV64E-NEXT:    addi sp, sp, -32
-; RV64E-NEXT:    .cfi_def_cfa_offset 32
+; RV64E-NEXT:    addi sp, sp, -24
+; RV64E-NEXT:    .cfi_def_cfa_offset 24
 ; RV64E-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    .cfi_offset t0, -24
+; RV64E-NEXT:    .cfi_offset t0, -16
 ; RV64E-NEXT:    csrr t0, sepc
-; RV64E-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    csrrsi t0, sistatus, 1
 ; RV64E-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64E-NEXT:    csrrsi t0, sistatus, 1
 ; RV64E-NEXT:    sw zero, 4(sp)
-; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw sistatus, t0
-; RV64E-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
+; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw sepc, t0
 ; RV64E-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    .cfi_restore t0
-; RV64E-NEXT:    addi sp, sp, 32
+; RV64E-NEXT:    addi sp, sp, 24
 ; RV64E-NEXT:    .cfi_def_cfa_offset 0
 ; RV64E-NEXT:    sret
   %slot = alloca i32
@@ -1126,18 +1110,16 @@ define void @m_combined() #4 {
 ; RV32-NEXT:    .cfi_offset a5, -24
 ; RV32-NEXT:    addi sp, sp, -16
 ; RV32-NEXT:    .cfi_def_cfa_offset 48
-; RV32-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32-NEXT:    .cfi_offset t0, -44
+; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32-NEXT:    .cfi_offset t0, -40
 ; RV32-NEXT:    csrr t0, mepc
 ; RV32-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    csrrsi t0, mistatus, 1
-; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw zero, 0(sp)
-; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sw zero, 4(sp)
 ; RV32-NEXT:    csrw mistatus, t0
 ; RV32-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    csrw mepc, t0
-; RV32-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    .cfi_restore t0
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    .cfi_def_cfa_offset 32
@@ -1152,22 +1134,20 @@ define void @m_combined() #4 {
 ; RV32E-NEXT:    .cfi_offset a3, -16
 ; RV32E-NEXT:    .cfi_offset a4, -20
 ; RV32E-NEXT:    .cfi_offset a5, -24
-; RV32E-NEXT:    addi sp, sp, -16
-; RV32E-NEXT:    .cfi_def_cfa_offset 40
+; RV32E-NEXT:    addi sp, sp, -12
+; RV32E-NEXT:    .cfi_def_cfa_offset 36
 ; RV32E-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    .cfi_offset t0, -36
+; RV32E-NEXT:    .cfi_offset t0, -32
 ; RV32E-NEXT:    csrr t0, mepc
-; RV32E-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    csrrsi t0, mistatus, 1
 ; RV32E-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32E-NEXT:    csrrsi t0, mistatus, 1
 ; RV32E-NEXT:    sw zero, 0(sp)
-; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw mistatus, t0
-; RV32E-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
+; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw mepc, t0
 ; RV32E-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    .cfi_restore t0
-; RV32E-NEXT:    addi sp, sp, 16
+; RV32E-NEXT:    addi sp, sp, 12
 ; RV32E-NEXT:    .cfi_def_cfa_offset 24
 ; RV32E-NEXT:    mipopret
 ;
@@ -1182,18 +1162,16 @@ define void @m_combined() #4 {
 ; RV64-NEXT:    .cfi_offset a5, -48
 ; RV64-NEXT:    addi sp, sp, -32
 ; RV64-NEXT:    .cfi_def_cfa_offset 80
-; RV64-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    .cfi_offset t0, -72
+; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64-NEXT:    .cfi_offset t0, -64
 ; RV64-NEXT:    csrr t0, mepc
 ; RV64-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    csrrsi t0, mistatus, 1
-; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sw zero, 4(sp)
-; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
+; RV64-NEXT:    sw zero, 12(sp)
 ; RV64-NEXT:    csrw mistatus, t0
 ; RV64-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    csrw mepc, t0
-; RV64-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    .cfi_restore t0
 ; RV64-NEXT:    addi sp, sp, 32
 ; RV64-NEXT:    .cfi_def_cfa_offset 48
@@ -1208,22 +1186,20 @@ define void @m_combined() #4 {
 ; RV64E-NEXT:    .cfi_offset a3, -32
 ; RV64E-NEXT:    .cfi_offset a4, -40
 ; RV64E-NEXT:    .cfi_offset a5, -48
-; RV64E-NEXT:    addi sp, sp, -32
-; RV64E-NEXT:    .cfi_def_cfa_offset 80
+; RV64E-NEXT:    addi sp, sp, -24
+; RV64E-NEXT:    .cfi_def_cfa_offset 72
 ; RV64E-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    .cfi_offset t0, -72
+; RV64E-NEXT:    .cfi_offset t0, -64
 ; RV64E-NEXT:    csrr t0, mepc
-; RV64E-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    csrrsi t0, mistatus, 1
 ; RV64E-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64E-NEXT:    csrrsi t0, mistatus, 1
 ; RV64E-NEXT:    sw zero, 4(sp)
-; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw mistatus, t0
-; RV64E-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
+; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw mepc, t0
 ; RV64E-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    .cfi_restore t0
-; RV64E-NEXT:    addi sp, sp, 32
+; RV64E-NEXT:    addi sp, sp, 24
 ; RV64E-NEXT:    .cfi_def_cfa_offset 48
 ; RV64E-NEXT:    mipopret
   %slot = alloca i32
@@ -1243,18 +1219,16 @@ define void @s_combined() #5 {
 ; RV32-NEXT:    .cfi_offset a5, -24
 ; RV32-NEXT:    addi sp, sp, -16
 ; RV32-NEXT:    .cfi_def_cfa_offset 48
-; RV32-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32-NEXT:    .cfi_offset t0, -44
+; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32-NEXT:    .cfi_offset t0, -40
 ; RV32-NEXT:    csrr t0, sepc
 ; RV32-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
 ; RV32-NEXT:    csrrsi t0, sistatus, 1
-; RV32-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
-; RV32-NEXT:    sw zero, 0(sp)
-; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
+; RV32-NEXT:    sw zero, 4(sp)
 ; RV32-NEXT:    csrw sistatus, t0
 ; RV32-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    csrw sepc, t0
-; RV32-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
+; RV32-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    .cfi_restore t0
 ; RV32-NEXT:    addi sp, sp, 16
 ; RV32-NEXT:    .cfi_def_cfa_offset 32
@@ -1269,22 +1243,20 @@ define void @s_combined() #5 {
 ; RV32E-NEXT:    .cfi_offset a3, -16
 ; RV32E-NEXT:    .cfi_offset a4, -20
 ; RV32E-NEXT:    .cfi_offset a5, -24
-; RV32E-NEXT:    addi sp, sp, -16
-; RV32E-NEXT:    .cfi_def_cfa_offset 40
+; RV32E-NEXT:    addi sp, sp, -12
+; RV32E-NEXT:    .cfi_def_cfa_offset 36
 ; RV32E-NEXT:    sw t0, 4(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    .cfi_offset t0, -36
+; RV32E-NEXT:    .cfi_offset t0, -32
 ; RV32E-NEXT:    csrr t0, sepc
-; RV32E-NEXT:    sw t0, 12(sp) # 4-byte Folded Spill
-; RV32E-NEXT:    csrrsi t0, sistatus, 1
 ; RV32E-NEXT:    sw t0, 8(sp) # 4-byte Folded Spill
+; RV32E-NEXT:    csrrsi t0, sistatus, 1
 ; RV32E-NEXT:    sw zero, 0(sp)
-; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw sistatus, t0
-; RV32E-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
+; RV32E-NEXT:    lw t0, 8(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    csrw sepc, t0
 ; RV32E-NEXT:    lw t0, 4(sp) # 4-byte Folded Reload
 ; RV32E-NEXT:    .cfi_restore t0
-; RV32E-NEXT:    addi sp, sp, 16
+; RV32E-NEXT:    addi sp, sp, 12
 ; RV32E-NEXT:    .cfi_def_cfa_offset 24
 ; RV32E-NEXT:    sipopret
 ;
@@ -1299,18 +1271,16 @@ define void @s_combined() #5 {
 ; RV64-NEXT:    .cfi_offset a5, -48
 ; RV64-NEXT:    addi sp, sp, -32
 ; RV64-NEXT:    .cfi_def_cfa_offset 80
-; RV64-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64-NEXT:    .cfi_offset t0, -72
+; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64-NEXT:    .cfi_offset t0, -64
 ; RV64-NEXT:    csrr t0, sepc
 ; RV64-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
 ; RV64-NEXT:    csrrsi t0, sistatus, 1
-; RV64-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
-; RV64-NEXT:    sw zero, 4(sp)
-; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
+; RV64-NEXT:    sw zero, 12(sp)
 ; RV64-NEXT:    csrw sistatus, t0
 ; RV64-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    csrw sepc, t0
-; RV64-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
+; RV64-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64-NEXT:    .cfi_restore t0
 ; RV64-NEXT:    addi sp, sp, 32
 ; RV64-NEXT:    .cfi_def_cfa_offset 48
@@ -1325,22 +1295,20 @@ define void @s_combined() #5 {
 ; RV64E-NEXT:    .cfi_offset a3, -32
 ; RV64E-NEXT:    .cfi_offset a4, -40
 ; RV64E-NEXT:    .cfi_offset a5, -48
-; RV64E-NEXT:    addi sp, sp, -32
-; RV64E-NEXT:    .cfi_def_cfa_offset 80
+; RV64E-NEXT:    addi sp, sp, -24
+; RV64E-NEXT:    .cfi_def_cfa_offset 72
 ; RV64E-NEXT:    sd t0, 8(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    .cfi_offset t0, -72
+; RV64E-NEXT:    .cfi_offset t0, -64
 ; RV64E-NEXT:    csrr t0, sepc
-; RV64E-NEXT:    sd t0, 24(sp) # 8-byte Folded Spill
-; RV64E-NEXT:    csrrsi t0, sistatus, 1
 ; RV64E-NEXT:    sd t0, 16(sp) # 8-byte Folded Spill
+; RV64E-NEXT:    csrrsi t0, sistatus, 1
 ; RV64E-NEXT:    sw zero, 4(sp)
-; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw sistatus, t0
-; RV64E-NEXT:    ld t0, 24(sp) # 8-byte Folded Reload
+; RV64E-NEXT:    ld t0, 16(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    csrw sepc, t0
 ; RV64E-NEXT:    ld t0, 8(sp) # 8-byte Folded Reload
 ; RV64E-NEXT:    .cfi_restore t0
-; RV64E-NEXT:    addi sp, sp, 32
+; RV64E-NEXT:    addi sp, sp, 24
 ; RV64E-NEXT:    .cfi_def_cfa_offset 48
 ; RV64E-NEXT:    sipopret
   %slot = alloca i32

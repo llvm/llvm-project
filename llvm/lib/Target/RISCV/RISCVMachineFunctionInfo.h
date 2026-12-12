@@ -93,6 +93,9 @@ private:
   /// Store Frame Indexes for Interrupt-Related CSR Spills.
   SmallVector<int, 2> InterruptCSRFrameIndexes;
 
+  /// Whether to spill the second interrupt CSR from X5 to the stack.
+  bool SpillSecondInterruptCSR = false;
+
   int64_t StackProbeSize = 0;
 
   /// Does it probe the stack for a dynamic allocation?
@@ -270,8 +273,16 @@ public:
   int getInterruptCSRFrameIndex(size_t Idx) const {
     return InterruptCSRFrameIndexes[Idx];
   }
+  ArrayRef<int> getInterruptCSRFrameIndexes() const {
+    return InterruptCSRFrameIndexes;
+  }
   bool isInterruptCSRFrameIndex(int FI) const {
     return llvm::is_contained(InterruptCSRFrameIndexes, FI);
+  }
+
+  bool shouldSpillSecondInterruptCSR() const { return SpillSecondInterruptCSR; }
+  void setSpillSecondInterruptCSR(bool Spill) {
+    SpillSecondInterruptCSR = Spill;
   }
 
   // Some Stack Management Variants automatically update FP in a frame-pointer
