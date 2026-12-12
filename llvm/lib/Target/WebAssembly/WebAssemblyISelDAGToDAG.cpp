@@ -437,10 +437,13 @@ void WebAssemblyDAGToDAGISel::Select(SDNode *Node) {
       // shouldn't remove the wrapper, because we cannot call it directly and
       // instead we want it to be loaded with a CONST instruction and called
       // with a call_indirect later.
+      // Likewise, if the target is a non-DSO-local function in PIC mode keep
+      // the wrapper because the call is made via the GOT.
       if (i == 1 && Op->getOpcode() == WebAssemblyISD::Wrapper) {
         SDValue NewOp = Op->getOperand(0);
         if (auto *GlobalOp = dyn_cast<GlobalAddressSDNode>(NewOp.getNode())) {
-          if (isa<Function>(
+          if (GlobalOp->getTargetFlags() == WebAssemblyII::MO_NO_FLAG &&
+              isa<Function>(
                   GlobalOp->getGlobal()->stripPointerCastsAndAliases()))
             Op = NewOp;
         } else if (isa<ExternalSymbolSDNode>(NewOp.getNode())) {
