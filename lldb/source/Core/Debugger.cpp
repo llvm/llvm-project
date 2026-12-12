@@ -868,6 +868,7 @@ void Debugger::Terminate() {
   if (g_thread_pool) {
     // The destructor will wait for all the threads to complete.
     delete g_thread_pool;
+    g_thread_pool = nullptr;
   }
 
   // Clearing a debugger can run scripts, and those can look up a debugger, so
@@ -2665,6 +2666,15 @@ llvm::ThreadPoolInterface &Debugger::GetThreadPool() {
   assert(g_thread_pool &&
          "Debugger::GetThreadPool called before Debugger::Initialize");
   return *g_thread_pool;
+}
+
+bool Debugger::IsThreadPoolWorkerThread() {
+#if LLVM_ENABLE_THREADS
+  return g_thread_pool && g_thread_pool->isWorkerThread();
+#else
+  // SingleThreadExecutor::isWorkerThread() is a fatal error.
+  return false;
+#endif
 }
 
 static void AddBoolConfigEntry(StructuredData::Dictionary &dict,

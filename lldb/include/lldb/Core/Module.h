@@ -889,7 +889,8 @@ public:
   /// tasks) that might use this module's symbol table: loading deferred
   /// symbols locks it. Module::PreloadSymbols() does hold it while DWARF
   /// indexing tasks run, which works because those tasks never use the symbol
-  /// table: don't add tasks that do.
+  /// table: don't add tasks that do. A worker that can't lock it for a long
+  /// time to load deferred symbols reports a probable deadlock.
   std::recursive_mutex &GetMutex() const { return m_mutex; }
 
   PathMappingList &GetSourceMappingList() { return m_source_mappings; }
