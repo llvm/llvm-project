@@ -6880,15 +6880,6 @@ def NVVM_SparseDecompressOp : NVVM_Op<"sparse.decompress",
 def SIMTFloatType : AnyTypeOf<[F16, BF16, F32, F64,
                       VectorOfLengthAndType<[2], [F16, BF16, F32, F64]>]>;
 
-def SaturationModeSatOrNone : 
-  ConfinedAttr<SaturationModeAttr, [EnumAttrIsOneOf<SaturationModeAttr, 
-                [SaturationModeNone, SaturationModeSat]>]>;
-
-def FPArithRoundingMode : 
-  ConfinedAttr<FPRoundingModeAttr, [EnumAttrIsOneOf<FPRoundingModeAttr, 
-                [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN, 
-                 FPRoundingModeRP, FPRoundingModeRZ]>]>;
-
 class NVVM_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
     NVVM_Op<mnemonic, traits # [Pure, SameOperandsAndResultType]>,
     Arguments<(ins SIMTFloatType:$lhs, SIMTFloatType:$rhs,

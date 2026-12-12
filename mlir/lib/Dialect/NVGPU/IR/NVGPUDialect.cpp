@@ -817,6 +817,35 @@ LogicalResult ExtfOp::verify() {
 }
 
 //===----------------------------------------------------------------------===//
+// NVGPU_AddFOp / NVGPU_SubFOp
+//===----------------------------------------------------------------------===//
+
+template <typename OpType>
+static LogicalResult verifyFloatBinaryOp(OpType op) {
+  Type elemType = getElementTypeOrSelf(op.getType());
+  NVVM::FPRoundingMode rnd = op.getRnd();
+  bool hasSatOrFtz = op.getSat() != NVVM::SaturationMode::NONE || op.getFtz();
+
+  if (elemType.isF64() && hasSatOrFtz)
+    return op.emitOpError("ftz and saturation are not supported for f64");
+
+  if (elemType.isF16() || elemType.isBF16()) {
+    if (rnd != NVVM::FPRoundingMode::NONE && rnd != NVVM::FPRoundingMode::RN)
+      return op.emitOpError("only RN rounding mode is supported for ")
+             << elemType << ", but got " << op.getRndAttr();
+  }
+
+  if (elemType.isBF16() && hasSatOrFtz)
+    return op.emitOpError("ftz and saturation are not supported for bf16");
+
+  return success();
+}
+
+LogicalResult AddFOp::verify() { return verifyFloatBinaryOp(*this); }
+
+LogicalResult SubFOp::verify() { return verifyFloatBinaryOp(*this); }
+
+//===----------------------------------------------------------------------===//
 // TableGen'd dialect, type, and op definitions
 //===----------------------------------------------------------------------===//
 

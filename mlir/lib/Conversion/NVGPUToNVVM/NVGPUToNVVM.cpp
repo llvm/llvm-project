@@ -263,6 +263,86 @@ MemRefType nvgpu::getMBarrierMemrefType(MLIRContext *context,
                          IntegerType::get(context, 64), layout, memorySpace);
 }
 
+static int64_t getNumElementsOrOne(Type type) {
+  auto vecType = dyn_cast<VectorType>(type);
+  return vecType ? vecType.getNumElements() : 1;
+}
+
+/// Converts a scalar or n-D vector to a 1-D vector zero-padded to `numElems`.
+static Value flattenTo1DVector(ImplicitLocOpBuilder &b, Value value,
+                               int64_t numElems) {
+  Type type = value.getType();
+  Type elemType = getElementTypeOrSelf(type);
+  auto flatType = VectorType::get({getNumElementsOrOne(type)}, elemType);
+  if (!isa<VectorType>(type))
+    value = vector::BroadcastOp::create(b, flatType, value);
+  else if (cast<VectorType>(type).getRank() > 1)
+    value = vector::ShapeCastOp::create(b, flatType, value);
+
+  if (numElems == flatType.getNumElements())
+    return value;
+  auto paddedType = VectorType::get({numElems}, elemType);
+  Value zero = arith::ConstantOp::create(
+      b, DenseElementsAttr::get(paddedType, b.getZeroAttr(elemType)));
+  return vector::InsertStridedSliceOp::create(
+      b, value, zero, SmallVector<int64_t>{0}, SmallVector<int64_t>{1});
+}
+
+/// Inverse of `flattenTo1DVector`: drops the padding and reshapes to `type`.
+static Value restoreFrom1DVector(ImplicitLocOpBuilder &b, Value value,
+                                 Type type) {
+  int64_t numElems = getNumElementsOrOne(type);
+
+  // Remove padding
+  if (cast<VectorType>(value.getType()).getNumElements() != numElems)
+    value = vector::ExtractStridedSliceOp::create(
+        b, value, SmallVector<int64_t>{0}, SmallVector<int64_t>{numElems},
+        SmallVector<int64_t>{1});
+
+  auto vecType = dyn_cast<VectorType>(type);
+  if (!vecType)
+    return vector::ExtractOp::create(b, value, SmallVector<int64_t>{0});
+  if (vecType.getRank() > 1)
+    return vector::ShapeCastOp::create(b, vecType, value);
+  return value;
+}
+
+/// Applies `chunkOperation` to `chunkSize`-element slices of the 1-D vectors
+/// `operands` and concatenates the results. 1-element slices are scalars.
+static Value splitAndApply(ImplicitLocOpBuilder &b, ValueRange operands,
+                           Type resultElemType, int64_t chunkSize,
+                           function_ref<Value(ValueRange)> chunkOperation) {
+  int64_t numElems = cast<VectorType>(operands[0].getType()).getNumElements();
+  if (numElems > 1 && numElems <= chunkSize)
+    return chunkOperation(operands);
+
+  auto resultType = VectorType::get({numElems}, resultElemType);
+  Value result = arith::ConstantOp::create(
+      b, DenseElementsAttr::get(resultType, b.getZeroAttr(resultElemType)));
+  for (int64_t offset = 0; offset < numElems; offset += chunkSize) {
+    int64_t size = std::min(chunkSize, numElems - offset);
+    SmallVector<Value> chunks;
+    for (Value operand : operands) {
+      if (size == 1)
+        chunks.push_back(vector::ExtractOp::create(
+            b, operand, SmallVector<int64_t>{offset}));
+      else
+        chunks.push_back(vector::ExtractStridedSliceOp::create(
+            b, operand, SmallVector<int64_t>{offset},
+            SmallVector<int64_t>{size}, SmallVector<int64_t>{1}));
+    }
+    Value chunkResult = chunkOperation(chunks);
+    if (size == 1)
+      result = vector::InsertOp::create(b, chunkResult, result,
+                                        SmallVector<int64_t>{offset});
+    else
+      result = vector::InsertStridedSliceOp::create(
+          b, chunkResult, result, SmallVector<int64_t>{offset},
+          SmallVector<int64_t>{1});
+  }
+  return result;
+}
+
 namespace {
 
 struct MmaLdMatrixOpToNVVM : public ConvertOpToLLVMPattern<nvgpu::LdMatrixOp> {
@@ -2329,37 +2409,17 @@ struct NVGPUFPCanonicalizePattern : public OpRewritePattern<CvtOp> {
     int effSrcBW = getEffectiveBitWidth(srcBW);
     int effDstBW = getEffectiveBitWidth(dstBW);
 
-    bool isScalar = !isa<VectorType>(inType);
     auto srcVecTy = dyn_cast<VectorType>(inType);
-    bool isMultiRank = srcVecTy && srcVecTy.getRank() > 1;
-    int64_t numElems = isScalar ? 1 : srcVecTy.getNumElements();
+    int64_t numElems = getNumElementsOrOne(inType);
     int step = IsTrunc ? effSrcBW / effDstBW : effDstBW / effSrcBW;
     int64_t paddedElems = computePaddedElems(numElems, srcBW, dstBW, step);
-    bool needsPad = (paddedElems != numElems);
 
-    if (!isScalar && !isMultiRank && !needsPad)
+    if (srcVecTy && srcVecTy.getRank() == 1 && paddedElems == numElems)
       return failure();
 
     ImplicitLocOpBuilder b(op->getLoc(), rewriter);
-    Value input = op.getIn();
-
-    if (isScalar)
-      input = vector::BroadcastOp::create(b, VectorType::get({1}, srcElemTy),
-                                          input);
-    if (isMultiRank)
-      input = vector::ShapeCastOp::create(
-          b, VectorType::get({numElems}, srcElemTy), input);
-
-    if (needsPad) {
-      auto paddedTy = VectorType::get({paddedElems}, srcElemTy);
-      Value zero = arith::ConstantOp::create(
-          b, DenseElementsAttr::get(paddedTy, b.getZeroAttr(srcElemTy)));
-      input = vector::InsertStridedSliceOp::create(
-          b, input, zero, SmallVector<int64_t>{0}, SmallVector<int64_t>{1});
-    }
-
-    auto cvtDstTy =
-        VectorType::get({needsPad ? paddedElems : numElems}, dstElemTy);
+    Value input = flattenTo1DVector(b, op.getIn(), paddedElems);
+    auto cvtDstTy = VectorType::get({paddedElems}, dstElemTy);
     Value cvt;
     if constexpr (IsTrunc) {
       cvt = CvtOp::create(b, cvtDstTy, input, op.getRndAttr(), op.getSatAttr(),
@@ -2368,24 +2428,8 @@ struct NVGPUFPCanonicalizePattern : public OpRewritePattern<CvtOp> {
       cvt =
           CvtOp::create(b, cvtDstTy, input, op.getRndAttr(), op.getReluAttr());
     }
-    Value result = cvt;
 
-    if (needsPad) {
-      result = vector::ExtractStridedSliceOp::create(
-          b, result, SmallVector<int64_t>{0}, SmallVector<int64_t>{numElems},
-          SmallVector<int64_t>{1});
-    }
-
-    if (isMultiRank) {
-      result =
-          vector::ShapeCastOp::create(b, cast<VectorType>(outType), result);
-    }
-
-    if (isScalar) {
-      result = vector::ExtractOp::create(b, result, SmallVector<int64_t>{0});
-    }
-
-    rewriter.replaceOp(op, result);
+    rewriter.replaceOp(op, restoreFrom1DVector(b, cvt, outType));
     return success();
   }
 };
@@ -2394,6 +2438,46 @@ using NVGPUTruncfCanonicalizePattern =
     NVGPUFPCanonicalizePattern<nvgpu::TruncfOp, true>;
 using NVGPUExtfCanonicalizePattern =
     NVGPUFPCanonicalizePattern<nvgpu::ExtfOp, false>;
+
+//===----------------------------------------------------------------------===//
+// NVGPUAddFOp / NVGPUSubFOp Lowering
+//===----------------------------------------------------------------------===//
+
+/// Lowers to NVVM ops on packed x2 vectors and scalars (only scalars for f64).
+template <typename SrcOp, typename DstOp>
+struct NVGPUFloatBinaryOpLowering : public OpRewritePattern<SrcOp> {
+  using OpRewritePattern<SrcOp>::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(SrcOp op,
+                                PatternRewriter &rewriter) const override {
+    ImplicitLocOpBuilder b(op->getLoc(), rewriter);
+    auto createNVVMOp = [&](ValueRange operands) -> Value {
+      return DstOp::create(b, operands[0].getType(), operands[0], operands[1],
+                           op.getRndAttr(), op.getSatAttr(), op.getFtzAttr());
+    };
+
+    Type type = op.getType();
+    if (!isa<VectorType>(type)) {
+      rewriter.replaceOp(op, createNVVMOp(op->getOperands()));
+      return success();
+    }
+
+    Type elemType = getElementTypeOrSelf(type);
+    int64_t numElems = getNumElementsOrOne(type);
+    Value lhs = flattenTo1DVector(b, op.getLhs(), numElems);
+    Value rhs = flattenTo1DVector(b, op.getRhs(), numElems);
+    int64_t chunkSize = elemType.isF64() ? 1 : 2;
+    Value result =
+        splitAndApply(b, {lhs, rhs}, elemType, chunkSize, createNVVMOp);
+    rewriter.replaceOp(op, restoreFrom1DVector(b, result, type));
+    return success();
+  }
+};
+
+using NVGPUAddFOpLowering =
+    NVGPUFloatBinaryOpLowering<nvgpu::AddFOp, NVVM::AddFOp>;
+using NVGPUSubFOpLowering =
+    NVGPUFloatBinaryOpLowering<nvgpu::SubFOp, NVVM::SubFOp>;
 } // namespace
 
 void mlir::nvgpu::populateCommonGPUTypeAndAttributeConversions(
@@ -2444,6 +2528,6 @@ void mlir::populateNVGPUToNVVMConversionPatterns(
       NVGPUAsyncCreateGroupLowering, NVGPUAsyncWaitLowering,
       NVGPUMmaSparseSyncLowering, NVGPURcpOpLowering>(converter);
 
-  patterns.add<NVGPUTruncfCanonicalizePattern, NVGPUExtfCanonicalizePattern>(
-      patterns.getContext());
+  patterns.add<NVGPUTruncfCanonicalizePattern, NVGPUExtfCanonicalizePattern,
+               NVGPUAddFOpLowering, NVGPUSubFOpLowering>(patterns.getContext());
 }
