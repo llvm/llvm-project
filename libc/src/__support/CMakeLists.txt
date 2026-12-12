@@ -283,6 +283,7 @@ add_header_library(
     libc.src.__support.CPP.span
     libc.src.__support.CPP.string_view
     libc.src.__support.CPP.type_traits
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
 )
 
@@ -393,6 +394,7 @@ add_header_library(
     .libc_assert
     libc.src.__support.CPP.array
     libc.src.__support.CPP.type_traits
+    libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.string.memory_utils.inline_memset
 )
@@ -406,6 +408,7 @@ add_header_library(
     libc.hdr.func.malloc
     libc.hdr.func.realloc
     libc.src.__support.common
+    libc.src.__support.macros.attributes
 )
 
 add_header_library(
