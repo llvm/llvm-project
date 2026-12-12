@@ -1500,6 +1500,13 @@ StmtResult Sema::ActOnSafeCxxMatchOperand(SourceLocation MatchLoc,
   ExprResult Init = Seq.Perform(*this, Entity, Kind, Operand);
   if (Init.isInvalid())
     return StmtError();
+  // A temporary operand lives until the end of the full-expression, as in
+  // Rust, not as long as the operand variable: binding the reference
+  // extended its lifetime, so it is materialized again without that.
+  if (auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Init.get());
+      MTE && MTE->getExtendingDecl() == Var)
+    Init = CreateMaterializeTemporaryExpr(MTE->getType(), MTE->getSubExpr(),
+                                          MTE->isBoundToLvalueReference());
   Var->setInit(Init.get());
   return new (Context) DeclStmt(DeclGroupRef(Var), MatchLoc, MatchLoc);
 }

@@ -1530,7 +1530,9 @@ static SmallString<256> getTypeIdentifier(const TagType *Ty, CodeGenModule &CGM,
 /// \return the appropriate DWARF tag for a composite type.
 static llvm::dwarf::Tag getTagForRecord(const RecordDecl *RD) {
   llvm::dwarf::Tag Tag;
-  if (RD->isStruct() || RD->isInterface())
+  // A Safe C++ choice is laid out as a struct holding a discriminator and a
+  // union of the payloads, which is what its debug info describes.
+  if (RD->isStruct() || RD->isInterface() || RD->isChoice())
     Tag = llvm::dwarf::DW_TAG_structure_type;
   else if (RD->isUnion())
     Tag = llvm::dwarf::DW_TAG_union_type;

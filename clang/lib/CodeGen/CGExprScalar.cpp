@@ -1039,6 +1039,7 @@ public:
   // Other Operators.
   Value *VisitBlockExpr(const BlockExpr *BE);
   Value *VisitAbstractConditionalOperator(const AbstractConditionalOperator *);
+  Value *VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M);
   Value *VisitChooseExpr(ChooseExpr *CE);
   Value *VisitVAArgExpr(VAArgExpr *VE);
   Value *VisitObjCStringLiteral(const ObjCStringLiteral *E) {
@@ -5927,6 +5928,39 @@ Value *ScalarExprEmitter::VisitBinComma(const BinaryOperator *E) {
 //===----------------------------------------------------------------------===//
 //                             Other Operators
 //===----------------------------------------------------------------------===//
+
+/// A match's value is a phi of its arms' values; a concise match's is true
+/// from an arm and false when nothing matches.
+Value *ScalarExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
+  TestAndClearIgnoreResultAssign();
+  llvm::SmallVector<std::pair<Value *, llvm::BasicBlock *>, 4> Incoming;
+  auto Add = [&](Value *V) {
+    if (V && CGF.HaveInsertPoint())
+      Incoming.push_back({V, Builder.GetInsertBlock()});
+  };
+  if (M->isConcise())
+    CGF.EmitSafeCxxMatch(
+        M, [&](const Expr *) { Add(Builder.getTrue()); },
+        [&] { Add(Builder.getFalse()); });
+  else
+    CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {
+      if (M->getType()->isVoidType())
+        CGF.EmitIgnoredExpr(Body);
+      else
+        Add(Visit(const_cast<Expr *>(Body)));
+    });
+
+  if (M->getType()->isVoidType())
+    return nullptr;
+  llvm::Type *Ty = M->isConcise() ? Builder.getInt1Ty()
+                                  : ConvertType(M->getType());
+  if (Incoming.empty())
+    return llvm::PoisonValue::get(Ty);
+  llvm::PHINode *Phi = Builder.CreatePHI(Ty, Incoming.size(), "match");
+  for (auto &[V, BB] : Incoming)
+    Phi->addIncoming(V, BB);
+  return Phi;
+}
 
 Value *ScalarExprEmitter::
 VisitAbstractConditionalOperator(const AbstractConditionalOperator *E) {

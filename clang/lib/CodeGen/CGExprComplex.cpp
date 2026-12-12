@@ -392,6 +392,7 @@ public:
   ComplexPairTy
   VisitAbstractConditionalOperator(const AbstractConditionalOperator *CO);
   ComplexPairTy VisitChooseExpr(ChooseExpr *CE);
+  ComplexPairTy VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M);
 
   ComplexPairTy VisitInitListExpr(InitListExpr *E);
 
@@ -1441,6 +1442,32 @@ ComplexPairTy ComplexExprEmitter::VisitAbstractConditionalOperator(
   ImagPN->addIncoming(RHS.second, RHSBlock);
 
   return ComplexPairTy(RealPN, ImagPN);
+}
+
+ComplexPairTy
+ComplexExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
+  TestAndClearIgnoreReal();
+  TestAndClearIgnoreImag();
+  llvm::SmallVector<std::pair<ComplexPairTy, llvm::BasicBlock *>, 4> Incoming;
+  CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {
+    ComplexPairTy V = Visit(const_cast<Expr *>(Body));
+    if (CGF.HaveInsertPoint())
+      Incoming.push_back({V, Builder.GetInsertBlock()});
+  });
+
+  llvm::Type *EltTy =
+      CGF.ConvertType(M->getType()->castAs<ComplexType>()->getElementType());
+  if (Incoming.empty())
+    return {llvm::PoisonValue::get(EltTy), llvm::PoisonValue::get(EltTy)};
+  llvm::PHINode *Real =
+      Builder.CreatePHI(EltTy, Incoming.size(), "match.r");
+  llvm::PHINode *Imag =
+      Builder.CreatePHI(EltTy, Incoming.size(), "match.i");
+  for (auto &[V, BB] : Incoming) {
+    Real->addIncoming(V.first, BB);
+    Imag->addIncoming(V.second, BB);
+  }
+  return {Real, Imag};
 }
 
 ComplexPairTy ComplexExprEmitter::VisitChooseExpr(ChooseExpr *E) {

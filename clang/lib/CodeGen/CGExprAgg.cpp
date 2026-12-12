@@ -189,6 +189,7 @@ public:
 
   void VisitDesignatedInitUpdateExpr(DesignatedInitUpdateExpr *E);
   void VisitAbstractConditionalOperator(const AbstractConditionalOperator *CO);
+  void VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M);
   void VisitChooseExpr(const ChooseExpr *CE);
   void VisitInitListExpr(InitListExpr *E);
   void VisitCXXParenListOrInitListExpr(Expr *ExprToVisit, ArrayRef<Expr *> Args,
@@ -1424,6 +1425,18 @@ void AggExprEmitter::VisitAbstractConditionalOperator(
                     E->getType());
 
   CGF.EmitBlock(ContBlock);
+}
+
+/// Each arm initializes the destination; only one runs.
+void AggExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
+  bool IsExternallyDestructed = Dest.isExternallyDestructed();
+  CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {
+    // An arm emitted into a slot it had to create mustn't make the next
+    // arm think the slot is already destructed.
+    Dest.setExternallyDestructed(IsExternallyDestructed);
+    Visit(const_cast<Expr *>(Body));
+  });
+  Dest.setExternallyDestructed(IsExternallyDestructed);
 }
 
 void AggExprEmitter::VisitChooseExpr(const ChooseExpr *CE) {

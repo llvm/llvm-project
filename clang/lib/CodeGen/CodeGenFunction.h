@@ -4632,6 +4632,16 @@ public:
   LValue EmitInitListLValue(const InitListExpr *E);
   void EmitIgnoredConditionalOperator(const AbstractConditionalOperator *E);
   LValue EmitConditionalOperatorLValue(const AbstractConditionalOperator *E);
+  /// Emits the operand of the match \p M, then tests its arms in turn. In
+  /// the block where an arm has matched and its guard has passed, calls
+  /// \p EmitArm with the arm's expression (null in a concise match), except
+  /// that a 'throw' expression is emitted here. If no arm matches, calls
+  /// \p EmitNoMatch, or emits 'unreachable' when it is null: a match is
+  /// exhaustive. Leaves the insertion point where the arms join.
+  void EmitSafeCxxMatch(const SafeCxxMatchExpr *M,
+                        llvm::function_ref<void(const Expr *Body)> EmitArm,
+                        llvm::function_ref<void()> EmitNoMatch = nullptr);
+  LValue EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M);
   LValue EmitCastLValue(const CastExpr *E);
   LValue EmitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *E);
   LValue EmitOpaqueValueLValue(const OpaqueValueExpr *e);

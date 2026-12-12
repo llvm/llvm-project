@@ -1909,6 +1909,8 @@ LValue CodeGenFunction::EmitLValueHelper(const Expr *E,
     return EmitConditionalOperatorLValue(cast<ConditionalOperator>(E));
   case Expr::BinaryConditionalOperatorClass:
     return EmitConditionalOperatorLValue(cast<BinaryConditionalOperator>(E));
+  case Expr::SafeCxxMatchExprClass:
+    return EmitSafeCxxMatchLValue(cast<SafeCxxMatchExpr>(E));
   case Expr::ChooseExprClass:
     return EmitLValue(cast<ChooseExpr>(E)->getChosenSubExpr(), IsKnownNonNull);
   case Expr::OpaqueValueExprClass:
@@ -6363,6 +6365,89 @@ LValue CodeGenFunction::EmitConditionalOperatorLValue(
            "both operands of glvalue conditional are throw-expressions?");
     return Info.LHS ? *Info.LHS : *Info.RHS;
   }
+}
+
+void CodeGenFunction::EmitSafeCxxMatch(
+    const SafeCxxMatchExpr *M,
+    llvm::function_ref<void(const Expr *Body)> EmitArm,
+    llvm::function_ref<void()> EmitNoMatch) {
+  // The operand variable is a reference to the operand: its address is kept
+  // in a temporary, without the lifetime markers and cleanups of a declared
+  // variable, since a match may be evaluated conditionally. A temporary
+  // operand is a full-expression temporary.
+  const VarDecl *Var = M->getOperandVar();
+  LValue Operand = EmitLValue(Var->getInit());
+  RawAddress Slot = CreateMemTemp(Var->getType(), "match.operand");
+  Builder.CreateStore(Operand.getPointer(*this), Slot);
+  setAddrOfLocalVar(Var, Slot);
+
+  // Guards and arm expressions are evaluated conditionally, so their
+  // temporaries are destroyed conditionally. The flags that record whether
+  // they were created are initialized in the block the arms start from.
+  llvm::BasicBlock *ArmsBlock = createBasicBlock("match.arms");
+  llvm::BasicBlock *ContBlock = createBasicBlock("match.end");
+  Builder.CreateBr(ArmsBlock);
+  ConditionalEvaluation Eval(*this);
+  Eval.begin(*this);
+  EmitBlock(ArmsBlock);
+
+  bool CanFail = true;
+  for (unsigned I = 0, N = M->getNumArms(); I != N && CanFail; ++I) {
+    SafeCxxMatchExpr::Arm Arm = M->getArm(I);
+    CanFail = Arm.Cond || Arm.Guard;
+    llvm::BasicBlock *NextBlock =
+        CanFail ? createBasicBlock("match.next") : nullptr;
+    if (Arm.Cond) {
+      llvm::BasicBlock *MatchedBlock = createBasicBlock("match.arm");
+      EmitBranchOnBoolExpr(Arm.Cond, MatchedBlock, NextBlock, 0);
+      EmitBlock(MatchedBlock);
+    }
+    if (Arm.Guard) {
+      llvm::BasicBlock *BodyBlock = createBasicBlock("match.body");
+      EmitBranchOnBoolExpr(Arm.Guard, BodyBlock, NextBlock, 0);
+      EmitBlock(BodyBlock);
+    }
+    if (const auto *Throw = dyn_cast_or_null<CXXThrowExpr>(
+            Arm.Body ? Arm.Body->IgnoreParens() : nullptr))
+      EmitCXXThrowExpr(Throw, /*KeepInsertionPoint=*/false);
+    else
+      EmitArm(Arm.Body);
+    if (HaveInsertPoint())
+      EmitBranch(ContBlock);
+    if (NextBlock)
+      EmitBlock(NextBlock);
+  }
+
+  if (CanFail) {
+    if (EmitNoMatch)
+      EmitNoMatch();
+    else
+      Builder.CreateUnreachable();
+    if (HaveInsertPoint())
+      EmitBranch(ContBlock);
+  }
+  Eval.end(*this);
+  EmitBlock(ContBlock);
+}
+
+LValue CodeGenFunction::EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M) {
+  if (!M->isGLValue())
+    return EmitAggExprToLValue(M);
+  SmallVector<std::pair<llvm::Value *, llvm::BasicBlock *>, 4> Incoming;
+  EmitSafeCxxMatch(M, [&](const Expr *Body) {
+    LValue LV = EmitLValue(Body);
+    if (HaveInsertPoint())
+      Incoming.push_back({LV.getPointer(*this), Builder.GetInsertBlock()});
+  });
+  QualType T = M->getType();
+  if (Incoming.empty())
+    return MakeNaturalAlignAddrLValue(
+        llvm::PoisonValue::get(Builder.getPtrTy()), T);
+  llvm::PHINode *Phi = Builder.CreatePHI(Incoming.front().first->getType(),
+                                         Incoming.size(), "match.lvalue");
+  for (auto &[V, BB] : Incoming)
+    Phi->addIncoming(V, BB);
+  return MakeNaturalAlignAddrLValue(Phi, T);
 }
 
 /// EmitCastLValue - Casts are never lvalues unless that cast is to a reference
