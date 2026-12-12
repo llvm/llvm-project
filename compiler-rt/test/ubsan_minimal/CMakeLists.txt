@@ -21,6 +21,10 @@ foreach(arch ${UBSAN_TEST_ARCH})
     elseif("${arch}" MATCHES "nvptx")
       list(APPEND UBSAN_TEST_TARGET_CFLAGS
            -Wno-multi-gpu -flto -march=native -nogpulib -startfiles -stdlib)
+    elseif("${arch}" MATCHES "spirv64")
+      list(APPEND UBSAN_TEST_TARGET_CFLAGS
+           -Wno-multi-gpu -nogpulib -mllvm
+           -spirv-ext=+SPV_EXT_relaxed_printf_string_address_space,+SPV_INTEL_inline_assembly)
     endif()
     list(APPEND UBSAN_TEST_TARGET_CFLAGS --target=${COMPILER_RT_DEFAULT_TARGET_TRIPLE})
     string(REPLACE ";" " " UBSAN_TEST_TARGET_CFLAGS "${UBSAN_TEST_TARGET_CFLAGS}")
