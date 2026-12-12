@@ -485,20 +485,21 @@ emitOMPLoopNest(CIRGenFunction &cgf, const ForStmt &forStmt, mlir::Value lb,
       });
 }
 
-/// Evaluates the clauses allowed on the `for` directive; none are supported
-/// yet, so every eligible clause is reported as NYI.
+/// Evaluates the clauses allowed on the `for` directive of \p s.
 static mlir::LogicalResult
 emitWsloopClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                   CIRGenBuilderTy &builder, mlir::Location loc,
+                  const OMPLoopDirective &s,
                   llvm::ArrayRef<const OMPClause *> clauses,
                   mlir::omp::WsloopOperands &clauseOps) {
   OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
-  return ce.emitNYI</*supported=*/>(
-      /*nyi=*/OpenMPNYIClauseList<
-          OMPAllocateClause, OMPCollapseClause, OMPFirstprivateClause,
-          OMPLastprivateClause, OMPLinearClause, OMPNowaitClause,
-          OMPOrderClause, OMPOrderedClause, OMPPrivateClause,
-          OMPReductionClause, OMPScheduleClause>{},
+  ce.emitSchedule(clauseOps, s.getIterationVariable()->getType());
+  return ce.emitNYI</*supported=*/OMPScheduleClause>(
+      /*nyi=*/OpenMPNYIClauseList<OMPAllocateClause, OMPCollapseClause,
+                                  OMPFirstprivateClause, OMPLastprivateClause,
+                                  OMPLinearClause, OMPNowaitClause,
+                                  OMPOrderClause, OMPOrderedClause,
+                                  OMPPrivateClause, OMPReductionClause>{},
       llvm::omp::Directive::OMPD_for);
 }
 
@@ -754,7 +755,8 @@ emitOMPWorksharingLoop(CIRGenFunction &cgf, const OMPLoopDirective &s,
 
   mlir::omp::WsloopOperands clauseOps;
   if (emitWsloopClauses(cgf, cgf.getCIRGenModule(), cgf.getBuilder(),
-                        cgf.getLoc(s.getBeginLoc()), item->clauses, clauseOps)
+                        cgf.getLoc(s.getBeginLoc()), s, item->clauses,
+                        clauseOps)
           .failed())
     return mlir::failure();
 
