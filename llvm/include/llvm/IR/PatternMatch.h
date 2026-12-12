@@ -307,26 +307,6 @@ inline ap_match<APFloat> m_APFloatForbidPoison(const APFloat *&Res) {
   return ap_match<APFloat>(Res, /* AllowPoison */ false);
 }
 
-template <int64_t Val> struct constantint_match {
-  template <typename ITy> bool match(ITy *V) const {
-    if (const auto *CI = dyn_cast<ConstantInt>(V)) {
-      const APInt &CIV = CI->getValue();
-      if (Val >= 0)
-        return CIV == static_cast<uint64_t>(Val);
-      // If Val is negative, and CI is shorter than it, truncate to the right
-      // number of bits.  If it is larger, then we have to sign extend.  Just
-      // compare their negated values.
-      return -CIV == -Val;
-    }
-    return false;
-  }
-};
-
-/// Match a ConstantInt with a specific value.
-template <int64_t Val> inline constantint_match<Val> m_ConstantInt() {
-  return constantint_match<Val>();
-}
-
 /// This helper class is used to match constant scalars, vector splats,
 /// and fixed width vectors that satisfy a specified predicate.
 /// For fixed width vector constants, poison elements are ignored if AllowPoison
