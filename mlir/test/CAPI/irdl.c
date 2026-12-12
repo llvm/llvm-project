@@ -11,8 +11,10 @@
  */
 
 #include "mlir-c/Dialect/IRDL.h"
+#include "mlir-c/ExtensibleDialect.h"
 #include "mlir-c/IR.h"
 #include "mlir-c/Support.h"
+#include <stdio.h>
 
 const char irdlDialect[] = "\
   irdl.dialect @foo {\
@@ -37,6 +39,20 @@ const char newDialectUsage[] = "\
     %res = \"foo.op\"() : () -> i32\
     \"bar.op\"(%res) : (i32) -> ()\
   }";
+
+static void testDynamicOpTraitAttachment(MlirContext ctx) {
+  const char *opNames[] = {"foo.op", "foo.op", "foo.missing", "builtin.module"};
+  // CHECK:      Attach trait to foo.op: 1
+  // CHECK-NEXT: Attach trait to foo.op: 0
+  // CHECK-NEXT: Attach trait to foo.missing: 0
+  // CHECK-NEXT: Attach trait to builtin.module: 0
+  for (size_t i = 0; i < sizeof(opNames) / sizeof(opNames[0]); ++i) {
+    bool attached = mlirDynamicOpTraitAttach(
+        mlirDynamicOpTraitRecursiveMemoryEffectsCreate(),
+        mlirStringRefCreateFromCString(opNames[i]), ctx);
+    fprintf(stderr, "Attach trait to %s: %d\n", opNames[i], attached);
+  }
+}
 
 void testVariadicityAttributes(MlirContext ctx) {
   MlirAttribute variadicitySingle =
@@ -83,6 +99,8 @@ int main(void) {
   mlirOperationDump(mlirModuleGetOperation(usingModule));
 
   mlirModuleDestroy(usingModule);
+
+  testDynamicOpTraitAttachment(ctx);
 
   // Test variadicity attributes.
   testVariadicityAttributes(ctx);

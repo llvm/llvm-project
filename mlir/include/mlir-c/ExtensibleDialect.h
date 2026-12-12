@@ -37,11 +37,12 @@ DEFINE_C_API_STRUCT(MlirDynamicAttrDefinition, void);
 
 #undef DEFINE_C_API_STRUCT
 
-/// Attach a dynamic op trait to the given operation name.
-/// Note that the operation name must be modeled by dynamic dialect and must be
-/// registered.
-/// The ownership of the trait will be transferred to the operation name
-/// after this call.
+/// Attach a dynamic op trait to the operation with the given qualified name.
+///
+/// Returns true if the trait was attached. Returns false if the operation is
+/// unregistered, is not dynamic, or already has a trait with the same TypeID.
+///
+/// Takes ownership of the trait regardless of the return value.
 MLIR_CAPI_EXPORTED bool
 mlirDynamicOpTraitAttach(MlirDynamicOpTrait dynamicOpTrait,
                          MlirStringRef opName, MlirContext context);
