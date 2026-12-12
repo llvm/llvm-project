@@ -53,9 +53,13 @@
 # CHECK: Type: R_MIPS_TLS_TPREL_HI16 (49)
 # CHECK: Type: R_MIPS_TLS_TPREL_LO16 (50)
 # CHECK: Type: R_MIPS_GLOB_DAT (51)
+# CHECK: Type: R_MIPS16_PC16_S1 (113)
 # CHECK: Type: R_MIPS_COPY (126)
 # CHECK: Type: R_MIPS_JUMP_SLOT (127)
 # CHECK: Type: R_MIPS_NUM (218)
+# CHECK: Type: R_MIPS_GNU_REL16_S2 (250)
+# CHECK: Type: R_MIPS_GNU_VTINHERIT (253)
+# CHECK: Type: R_MIPS_GNU_VTENTRY (254)
 
 --- !ELF
 FileHeader:
@@ -116,6 +120,10 @@ Sections:
       - Type: R_MIPS_TLS_TPREL_HI16
       - Type: R_MIPS_TLS_TPREL_LO16
       - Type: R_MIPS_GLOB_DAT
+      - Type: R_MIPS16_PC16_S1
       - Type: R_MIPS_COPY
       - Type: R_MIPS_JUMP_SLOT
       - Type: R_MIPS_NUM
+      - Type: R_MIPS_GNU_REL16_S2
+      - Type: R_MIPS_GNU_VTINHERIT
+      - Type: R_MIPS_GNU_VTENTRY
