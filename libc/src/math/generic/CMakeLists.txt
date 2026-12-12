@@ -188,6 +188,17 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  ceilf80
+  SRCS
+    ceilf80.cpp
+  HDRS
+    ../ceilf80.h
+  DEPENDS
+    libc.src.__support.CPP.bit
+    libc.src.__support.math.ceilf80
+)
+
+add_entrypoint_object(
   ceilbf16
   SRCS
     ceilbf16.cpp

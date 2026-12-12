@@ -706,6 +706,20 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  ceilf80_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    ceilf80_test.cpp
+  HDRS
+    CeilTest.h
+  DEPENDS
+    libc.src.math.ceilf80
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   ceilbf16_test
   SUITE
     libc-math-smoke-tests

@@ -109,6 +109,7 @@ add_math_entrypoint_object(ceilf)
 add_math_entrypoint_object(ceill)
 add_math_entrypoint_object(ceilf16)
 add_math_entrypoint_object(ceilf128)
+add_math_entrypoint_object(ceilf80)
 add_math_entrypoint_object(ceilbf16)
 
 add_math_entrypoint_object(copysign)

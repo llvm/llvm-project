@@ -704,6 +704,8 @@ TEST(LlvmLibcSharedMathTest, AllEmuFloat128) {
 // Float80 tests
 TEST(LlvmLibcSharedMathTest, AllFloat80) {
   EXPECT_FP_EQ(Float80(0.0),
+               LIBC_NAMESPACE::shared::ceilf80(Float80(0.0)));
+  EXPECT_FP_EQ(Float80(0.0),
                LIBC_NAMESPACE::shared::copysignf80(Float80(0.0), Float80(0.0)));
   EXPECT_FP_EQ(Float80(0.0), LIBC_NAMESPACE::shared::fabsf80(Float80(0.0)));
   EXPECT_FP_EQ(Float80(0.0),

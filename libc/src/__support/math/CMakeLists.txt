@@ -870,6 +870,19 @@ add_header_library(
 )
 
 add_header_library(
+  ceilf80
+  HDRS
+    ceilf80.h
+  DEPENDS
+    libc.src.__support.FPUtil.float80
+    libc.src.__support.FPUtil.cast
+    libc.src.__support.FPUtil.nearest_integer_operations
+    libc.src.__support.macros.config
+  FLAGS
+    ROUND_OPT
+)
+
+add_header_library(
   ceill
   HDRS
     ceill.h
