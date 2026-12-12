@@ -24,6 +24,8 @@ MODULE_PASS("loongarch-asm-printer-end", LoongArchAsmPrinterEndPass())
 #define MACHINE_FUNCTION_PASS(NAME, CREATE_PASS)
 #endif
 MACHINE_FUNCTION_PASS("loongarch-asm-printer", LoongArchAsmPrinterPass())
+MACHINE_FUNCTION_PASS("loongarch-avoid-sfb",
+                      LoongArchAvoidStoreForwardingBlocksPass())
 MACHINE_FUNCTION_PASS("loongarch-dead-register-definitions",
                       LoongArchDeadRegisterDefinitionsPass())
 MACHINE_FUNCTION_PASS("loongarch-expand-atomic-pseudo",
