@@ -28205,14 +28205,14 @@ void RISCVTargetLowering::computeKnownBitsForTargetInstr(
   switch (MI->getOpcode()) {
   default:
     return;
-  case RISCV::G_BREV8: {
+  case RISCV::G_BREV8:
+  case RISCV::G_ORC_B: {
     Analysis.computeKnownBitsImpl(MI->getOperand(1).getReg(), Known,
                                   DemandedElts, Depth + 1);
 
-    Known.Zero =
-        ~computeGREVOrGORC(~Known.Zero.getZExtValue(), 7, /*IsGORC=*/false);
-    Known.One =
-        computeGREVOrGORC(Known.One.getZExtValue(), 7, /*IsGORC=*/false);
+    bool IsGORC = MI->getOpcode() == RISCV::G_ORC_B;
+    Known.Zero = ~computeGREVOrGORC(~Known.Zero.getZExtValue(), 7, IsGORC);
+    Known.One = computeGREVOrGORC(Known.One.getZExtValue(), 7, IsGORC);
     return;
   }
   }
