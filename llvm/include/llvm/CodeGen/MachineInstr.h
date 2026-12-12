@@ -2031,6 +2031,19 @@ public:
   /// not modify the MIFlags of this MachineInstr.
   LLVM_ABI uint32_t mergeFlagsWith(const MachineInstr &Other) const;
 
+  /// Return the MIFlags this MachineInstr should have when it replaces an
+  /// identical \p Other. The Unpredictable hint is kept if either
+  /// MachineInstr has it, and flags that describe this MachineInstr's
+  /// position are kept from it. Every other flag is kept only if both
+  /// MachineInstrs have it. This routine does not modify the MIFlags of this
+  /// MachineInstr.
+  uint32_t intersectFlagsWith(const MachineInstr &Other) const {
+    constexpr uint32_t KeepFlags =
+        FrameSetup | FrameDestroy | BundledPred | BundledSucc | LRSplit;
+    return (getFlags() & (Other.getFlags() | KeepFlags)) |
+           ((getFlags() | Other.getFlags()) & Unpredictable);
+  }
+
   LLVM_ABI static uint32_t copyFlagsFromInstruction(const Instruction &I);
 
   /// Copy all flags to MachineInst MIFlags
