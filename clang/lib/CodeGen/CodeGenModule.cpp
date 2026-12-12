@@ -1118,10 +1118,27 @@ void CodeGenModule::checkAliases() {
 
 void CodeGenModule::clear() {
   DeferredDeclsToEmit.clear();
+  if (Context.getLangOpts().IncrementalExtensions) {
+    // The next input starts a new module, which can still emit what this
+    // module emitted.
+    DeferredDecls.insert_range(EmittedDeferredDecls);
+    for (const CXXRecordDecl *RD : EmittedVTablesInModule)
+      EmittedVTables.erase(RD);
+    EmittedVTablesInModule.clear();
+  }
   EmittedDeferredDecls.clear();
   DeferredAnnotations.clear();
+  GlobalTopLevelStmtBlockInFlight = {nullptr, nullptr};
   if (OpenMPRuntime)
     OpenMPRuntime->clear();
+}
+
+void CodeGenModule::forgetDecls(llvm::function_ref<bool(const Decl *)> Pred) {
+  DeferredDecls.remove_if(
+      [&](const auto &Entry) { return Pred(Entry.second.getDecl()); });
+  llvm::erase_if(DeferredVTables, Pred);
+  Manglings.remove_if(
+      [&](const auto &Entry) { return Pred(Entry.second.getDecl()); });
 }
 
 void InstrProfStats::reportDiagnostics(DiagnosticsEngine &Diags,

@@ -319,6 +319,7 @@ namespace {
       if (Diags.hasErrorOccurred()) {
         if (Builder)
           Builder->clear();
+        DeferredInlineMemberFuncDefs.clear();
         M.reset();
       }
 
@@ -368,6 +369,10 @@ std::unique_ptr<llvm::Module> CodeGenerator::ReleaseModule() {
 
 CGDebugInfo *CodeGenerator::getCGDebugInfo() {
   return static_cast<CodeGeneratorImpl*>(this)->getCGDebugInfo();
+}
+
+void CodeGenerator::forgetDecls(llvm::function_ref<bool(const Decl *)> Pred) {
+  CGM().forgetDecls(Pred);
 }
 
 const Decl *CodeGenerator::GetDeclForMangledName(llvm::StringRef name) {
