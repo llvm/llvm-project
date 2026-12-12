@@ -1755,8 +1755,54 @@ void SCEVExpander::dropPoisonGeneratingAnnotationsAndReinfer(
   }
 }
 
+bool SCEVExpander::isMoreCanonicalIV(PHINode *Phi, PHINode *OrigPhi,
+                                     const Loop *L) {
+  BasicBlock *LatchBlock = L->getLoopLatch();
+  if (!LatchBlock || OrigPhi->getType() != Phi->getType())
+    return false;
+
+  Instruction *OrigInc =
+      dyn_cast<Instruction>(OrigPhi->getIncomingValueForBlock(LatchBlock));
+  Instruction *IsomorphicInc =
+      dyn_cast<Instruction>(Phi->getIncomingValueForBlock(LatchBlock));
+  if (!OrigInc || !IsomorphicInc)
+    return false;
+
+  // Respect a prior decision to use an IV chain.
+  bool Chained = ChainedPhis.contains(Phi);
+  return !(Chained || isExpandedAddRecExprPHI(OrigPhi, OrigInc, L)) &&
+         (Chained || isExpandedAddRecExprPHI(Phi, IsomorphicInc, L));
+}
+
+/// Return true if \p OrigPhi can replace the congruent phi \p Phi without
+/// making its start values more poisonous. The start values of the two phis
+/// have the same SCEV, but SCEV does not model all poison: for example, "or
+/// disjoint" and "add" have the same SCEV. If \p DropPoisonGeneratingInsts is
+/// not null, start values of \p OrigPhi may be reused after dropping their
+/// poison-generating flags, and the instructions to drop them from are added
+/// to it.
+static bool canReplaceCongruentPhi(
+    ScalarEvolution &SE, const Loop *L, PHINode *Phi, PHINode *OrigPhi,
+    SmallVectorImpl<Instruction *> *DropPoisonGeneratingInsts) {
+  for (unsigned I = 0, E = Phi->getNumIncomingValues(); I != E; ++I) {
+    BasicBlock *BB = Phi->getIncomingBlock(I);
+    if (L->contains(BB))
+      continue;
+    Value *Start = Phi->getIncomingValue(I);
+    Value *OrigStart = OrigPhi->getIncomingValueForBlock(BB);
+    if (impliesPoison(OrigStart, Start))
+      continue;
+    auto *OrigStartI = dyn_cast<Instruction>(OrigStart);
+    if (!DropPoisonGeneratingInsts || !OrigStartI ||
+        !SE.canReuseInstruction(SE.getSCEV(Start), OrigStartI,
+                                *DropPoisonGeneratingInsts))
+      return false;
+  }
+  return true;
+}
+
 void SCEVExpander::replaceCongruentIVInc(
-    PHINode *&Phi, PHINode *&OrigPhi, Loop *L, const DominatorTree *DT,
+    PHINode *Phi, PHINode *OrigPhi, Loop *L, const DominatorTree *DT,
     SmallVectorImpl<WeakTrackingVH> &DeadInsts) {
   BasicBlock *LatchBlock = L->getLoopLatch();
   if (!LatchBlock)
@@ -1768,18 +1814,6 @@ void SCEVExpander::replaceCongruentIVInc(
       dyn_cast<Instruction>(Phi->getIncomingValueForBlock(LatchBlock));
   if (!OrigInc || !IsomorphicInc)
     return;
-
-  // If this phi has the same width but is more canonical, replace the
-  // original with it. As part of the "more canonical" determination,
-  // respect a prior decision to use an IV chain.
-  if (OrigPhi->getType() == Phi->getType()) {
-    bool Chained = ChainedPhis.contains(Phi);
-    if (!(Chained || isExpandedAddRecExprPHI(OrigPhi, OrigInc, L)) &&
-        (Chained || isExpandedAddRecExprPHI(Phi, IsomorphicInc, L))) {
-      std::swap(OrigPhi, Phi);
-      std::swap(OrigInc, IsomorphicInc);
-    }
-  }
 
   // Replacing the congruent phi is sufficient because acyclic
   // redundancy elimination, CSE/GVN, should handle the
@@ -1926,6 +1960,32 @@ SCEVExpander::replaceCongruentIVs(Loop *L, const DominatorTree *DT,
     // sense.
     if (OrigPhiRef->getType()->isPointerTy() != Phi->getType()->isPointerTy())
       continue;
+
+    // If this phi has the same width but is more canonical, replace the
+    // original with it.
+    bool MoreCanonical = isMoreCanonicalIV(Phi, OrigPhiRef, L);
+    if (MoreCanonical)
+      std::swap(OrigPhiRef, Phi);
+
+    // Keep the phi whose start values are not more poisonous. If neither phi
+    // is more canonical, prefer the one that needs no flags dropped. If
+    // neither phi can replace the other, keep both.
+    bool SameType = OrigPhiRef->getType() == Phi->getType();
+    SmallVector<Instruction *> DropPoisonGeneratingInsts;
+    if (!MoreCanonical && SameType && !isMoreCanonicalIV(OrigPhiRef, Phi, L) &&
+        !canReplaceCongruentPhi(SE, L, Phi, OrigPhiRef, nullptr) &&
+        canReplaceCongruentPhi(SE, L, OrigPhiRef, Phi, nullptr)) {
+      std::swap(OrigPhiRef, Phi);
+    } else if (!canReplaceCongruentPhi(SE, L, Phi, OrigPhiRef,
+                                       &DropPoisonGeneratingInsts)) {
+      DropPoisonGeneratingInsts.clear();
+      if (!SameType || !canReplaceCongruentPhi(SE, L, OrigPhiRef, Phi,
+                                               &DropPoisonGeneratingInsts))
+        continue;
+      std::swap(OrigPhiRef, Phi);
+    }
+    for (Instruction *I : DropPoisonGeneratingInsts)
+      dropPoisonGeneratingAnnotationsAndReinfer(SE, I);
 
     replaceCongruentIVInc(Phi, OrigPhiRef, L, DT, DeadInsts);
     SCEV_DEBUG_WITH_TYPE(DebugType,

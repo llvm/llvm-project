@@ -141,3 +141,42 @@ loop:                                             ; preds = %loop, %entry
 exit:                                             ; preds = %loop
   ret void
 }
+
+declare void @use16(i16 %v)
+
+; %w starts at a "zext nneg", which is poison for a negative %x, while %n
+; starts at %x. %n may only be replaced by a truncation of %w after dropping
+; nneg.
+define void @wide_start_zext_nneg(i16 %x) {
+; CHECK-LABEL: @wide_start_zext_nneg(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[WS:%.*]] = zext i16 [[X:%.*]] to i32
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[W:%.*]] = phi i32 [ [[WS]], [[ENTRY:%.*]] ], [ [[W_NEXT:%.*]], [[LOOP]] ]
+; CHECK-NEXT:    [[WT:%.*]] = trunc i32 [[W]] to i16
+; CHECK-NEXT:    call void @use16(i16 [[WT]])
+; CHECK-NEXT:    [[W_NEXT]] = add nuw nsw i32 [[W]], 1
+; CHECK-NEXT:    [[INDVARS:%.*]] = trunc i32 [[W_NEXT]] to i16
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[INDVARS]], 2
+; CHECK-NEXT:    br i1 [[C]], label [[EXIT:%.*]], label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %ws = zext nneg i16 %x to i32
+  br label %loop
+
+loop:
+  %w = phi i32 [ %ws, %entry ], [ %w.next, %loop ]
+  %n = phi i16 [ %x, %entry ], [ %n.next, %loop ]
+  %wt = trunc i32 %w to i16
+  call void @use16(i16 %wt)
+  %w.next = add i32 %w, 1
+  %n.next = add i16 %n, 1
+  %c = icmp eq i16 %n.next, 2
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret void
+}
