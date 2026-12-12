@@ -3696,6 +3696,22 @@ bool isSafeCxxTupleTemplate(const TemplateDecl *TD);
 /// Whether \p D is a specialization of the Safe C++ tuple template.
 bool isSafeCxxTupleRecord(const Decl *D);
 
+/// The name of the implicit class template behind Safe C++ array types.
+inline constexpr llvm::StringLiteral SafeCxxArrayTemplateName =
+    "__safecxx_array";
+
+/// The name of the one field of a Safe C++ array type: its builtin array.
+inline constexpr llvm::StringLiteral SafeCxxArrayElementsName = "__elems";
+
+/// Whether \p TD is the implicit class template whose specializations are the
+/// Safe C++ array types `[T; N]`: `template<class T, size_t N> struct
+/// __safecxx_array`, which Sema creates in the translation unit and defines
+/// each specialization of as an aggregate whose one public field is `T[N]`.
+bool isSafeCxxArrayTemplate(const TemplateDecl *TD);
+
+/// Whether \p D is a specialization of the Safe C++ array template.
+bool isSafeCxxArrayRecord(const Decl *D);
+
 } // namespace clang
 
 #endif // LLVM_CLANG_AST_DECLTEMPLATE_H

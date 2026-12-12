@@ -4834,6 +4834,7 @@ void Parser::ParseCXX11AttributeSpecifierInternal(ParsedAttributes &Attrs,
     *EndLoc = Tok.getLocation();
   if (!IsTokenNotFound && ExpectAndConsume(tok::r_square))
     SkipUntil(tok::r_square);
+  SafeCxxAttributeEndLoc = PrevTokLocation;
 }
 
 void Parser::ParseCXX11Attributes(ParsedAttributes &Attrs) {

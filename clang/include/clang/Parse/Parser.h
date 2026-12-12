@@ -637,6 +637,11 @@ private:
   // a statement).
   SourceLocation PrevTokLocation;
 
+  /// The location of the closing ']' of the last '[[...]]' attribute
+  /// specifier parsed. A '[' after it starts a Safe C++ array type, whereas
+  /// a '[' after any other ']' may follow a type.
+  SourceLocation SafeCxxAttributeEndLoc;
+
   /// Tracks an expected type for the current token when parsing an expression.
   /// Used by code completion for ranking.
   PreferredTypeBuilder PreferredType;
@@ -2981,6 +2986,26 @@ private:
 
   /// Tentatively: whether the tokens from the current '(' form a tuple type.
   bool isSafeCxxTupleTypeAhead();
+
+  /// If safety is on and the current '[' begins a Safe C++ array type,
+  ///   array-type:
+  ///     '[' type-id ';' constant-expression ']'
+  ///     '[' type-id ';' 'dyn' ']'        (a slice; not supported yet)
+  /// parse it and replace its tokens with an annot_typename token, returning
+  /// true. \p NoTypeYet is as for TryAnnotateSafeCxxTupleType. An attribute
+  /// '[[...]]' has no ';' directly inside its outer brackets, so it is never
+  /// taken for an array type; but where attributes are parsed before the
+  /// declaration specifiers, a nested array type '[[T; N]; M]' is taken for
+  /// an attribute (as in Circle).
+  bool TryAnnotateSafeCxxArrayType(bool NoTypeYet = false);
+
+  /// Tentatively: whether the tokens from the current '[' form an array type.
+  bool isSafeCxxArrayTypeAhead();
+
+  /// Whether the token before the current one can end a type specifier, so
+  /// that a '(' or '[' after it begins a declarator rather than a tuple or
+  /// array type.
+  bool isSafeCxxPrevTokenTypeEnd();
 
   /// Parse Safe C++ tuple element access from the current numeric constant:
   /// 't.0.1' (which the lexer reads as 't' and '.0.1', so \p OpKind is

@@ -9017,8 +9017,30 @@ public:
                                    MultiExprArg Elements,
                                    SourceLocation RParenLoc);
 
+  /// Safe C++: the implicit class template `__safecxx_array<class T, size_t
+  /// N>` whose specializations are the array types `[T; N]`, created or found
+  /// like the tuple template.
+  ClassTemplateDecl *getSafeCxxArrayTemplate();
+
+  /// Safe C++: the array type `[T; N]` with the parsed element type
+  /// \p Element and the bound \p Size, converted to `size_t`.
+  TypeResult ActOnSafeCxxArrayType(SourceLocation LSquareLoc,
+                                   ParsedType Element, Expr *Size,
+                                   SourceLocation RSquareLoc);
+
+  /// Safe C++: the one field of the array type \p Array being defined, the
+  /// builtin array `T __elems[N]`, located at \p PointOfInstantiation.
+  void BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,
+                               SourceLocation PointOfInstantiation,
+                               SmallVectorImpl<Decl *> &Fields);
+
+  /// Safe C++: if \p E is an object of a (complete) array type `[T; N]`, an
+  /// implicit member access naming its builtin array; otherwise null.
+  Expr *BuildSafeCxxArrayElements(Expr *E);
+
 private:
   ClassTemplateDecl *SafeCxxTupleTemplate = nullptr;
+  ClassTemplateDecl *SafeCxxArrayTemplate = nullptr;
 
 public:
 

@@ -1619,6 +1619,13 @@ void TypePrinter::printTagType(const TagType *T, raw_ostream &OS) {
     spaceBeforePlaceHolder(OS);
     return;
   }
+  if (isSafeCxxArrayRecord(D)) {
+    printSafeCxxArrayArguments(
+        OS, cast<ClassTemplateSpecializationDecl>(D)->getTemplateArgs().asArray(),
+        Policy);
+    spaceBeforePlaceHolder(OS);
+    return;
+  }
 
   bool PrintedKindDecoration = false;
   if (T->isCanonicalUnqualified()) {
@@ -1819,6 +1826,11 @@ void TypePrinter::printTemplateId(const TemplateSpecializationType *T,
       T->getTemplateName().getAsTemplateDecl(/*IgnoreDeduced=*/true);
   if (isSafeCxxTupleTemplate(TD)) {
     printSafeCxxTupleArguments(OS, T->template_arguments(), Policy);
+    spaceBeforePlaceHolder(OS);
+    return;
+  }
+  if (isSafeCxxArrayTemplate(TD)) {
+    printSafeCxxArrayArguments(OS, T->template_arguments(), Policy);
     spaceBeforePlaceHolder(OS);
     return;
   }
@@ -2727,6 +2739,20 @@ void clang::printSafeCxxTupleArguments(raw_ostream &OS,
   if (Count == 1)
     OS << ", ";
   OS << ')';
+}
+
+void clang::printSafeCxxArrayArguments(raw_ostream &OS,
+                                       ArrayRef<TemplateArgument> Args,
+                                       const PrintingPolicy &Policy) {
+  PrintingPolicy InnerPolicy = Policy;
+  InnerPolicy.SuppressScope = false;
+  OS << '[';
+  if (Args.size() == 2) {
+    Args[0].print(InnerPolicy, OS, /*IncludeType=*/false);
+    OS << "; ";
+    Args[1].print(InnerPolicy, OS, /*IncludeType=*/false);
+  }
+  OS << ']';
 }
 
 void clang::printTemplateArgumentList(raw_ostream &OS,

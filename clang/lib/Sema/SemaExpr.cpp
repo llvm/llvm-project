@@ -5354,6 +5354,11 @@ ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
       return ExprError();
   }
 
+  // A Safe C++ array '[T; N]' is subscripted as its builtin array.
+  if (!base->isTypeDependent())
+    if (Expr *Elements = BuildSafeCxxArrayElements(base))
+      base = Elements;
+
   // Build an unanalyzed expression if either operand is type-dependent.
   if (getLangOpts().CPlusPlus && ArgExprs.size() == 1 &&
       (base->isTypeDependent() ||

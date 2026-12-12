@@ -7945,6 +7945,12 @@ void printSafeCxxTupleArguments(raw_ostream &OS,
                                 ArrayRef<TemplateArgument> Args,
                                 const PrintingPolicy &Policy);
 
+/// Print the arguments of a Safe C++ array type as the type is written:
+/// `[T; N]`.
+void printSafeCxxArrayArguments(raw_ostream &OS,
+                                ArrayRef<TemplateArgument> Args,
+                                const PrintingPolicy &Policy);
+
 /// Make a best-effort determination of whether the type T can be produced by
 /// substituting Args into the default argument of Param.
 bool isSubstitutedDefaultArgument(ASTContext &Ctx, TemplateArgument Arg,

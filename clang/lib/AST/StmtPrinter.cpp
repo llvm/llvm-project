@@ -1911,6 +1911,13 @@ static bool isImplicitThis(const Expr *E) {
 }
 
 void StmtPrinter::VisitMemberExpr(MemberExpr *Node) {
+  // The builtin array of a Safe C++ array '[T; N]', which its subscripts
+  // name implicitly.
+  if (const auto *FD = dyn_cast<FieldDecl>(Node->getMemberDecl()))
+    if (FD->isImplicit() && isSafeCxxArrayRecord(FD->getParent())) {
+      PrintExpr(Node->getBase());
+      return;
+    }
   if (!Policy.SuppressImplicitBase || !isImplicitThis(Node->getBase())) {
     PrintExpr(Node->getBase());
 

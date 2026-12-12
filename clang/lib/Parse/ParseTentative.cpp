@@ -634,6 +634,11 @@ Parser::isCXX11AttributeSpecifier(bool Disambiguate,
   if (Tok.isNot(tok::l_square) || NextToken().isNot(tok::l_square))
     return CXX11AttributeKind::NotAttributeSpecifier;
 
+  // In Safe C++, '[[T; N]; M]' is an array type. An attribute specifier
+  // never has a ';' directly inside its outer brackets.
+  if (isSafeCxxBorrowCaret(Tok.getLocation()) && isSafeCxxArrayTypeAhead())
+    return CXX11AttributeKind::NotAttributeSpecifier;
+
   // No tentative parsing if we don't need to look for ']]' or a lambda.
   if (!Disambiguate && !getLangOpts().ObjC)
     return CXX11AttributeKind::AttributeSpecifier;
@@ -1690,6 +1695,13 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
                                        InvalidAsDeclSpec);
     return TPResult::False;
 
+  // Safe C++ array type, '[T; N]'.
+  case tok::l_square:
+    if (TryAnnotateSafeCxxArrayType())
+      return isCXXDeclarationSpecifier(AllowImplicitTypename, BracedCastResult,
+                                       InvalidAsDeclSpec);
+    return TPResult::False;
+
   default:
     return TPResult::False;
   }
@@ -1724,6 +1736,9 @@ bool Parser::isSafeCxxTupleTypeAhead() {
       return false;
   }
 
+  // Reverting does not restore PrevTokLocation, which the annotators use to
+  // tell a type from a call or subscript.
+  llvm::SaveAndRestore SavePrevTok(PrevTokLocation);
   RevertingTentativeParsingAction PA(*this);
   ConsumeParen();
   if (Tok.is(tok::r_paren))
@@ -1759,35 +1774,123 @@ bool Parser::isSafeCxxTupleTypeAhead() {
   }
 }
 
+bool Parser::isSafeCxxPrevTokenTypeEnd() {
+  // An identifier or simple type keyword ('T (int, int)', 'int (int, int)'),
+  // or the last token of a template-id, decltype, tuple or array type ('>',
+  // ')', ']'). Annotation tokens are recorded by their last token, so lexing
+  // the source at PrevTokLocation classifies them too.
+  SourceManager &SM = PP.getSourceManager();
+  if (PrevTokLocation.isInvalid() || PrevTokLocation == SafeCxxAttributeEndLoc)
+    return false;
+  Token Prev;
+  if (Lexer::getRawToken(SM.getSpellingLoc(PrevTokLocation), Prev, SM,
+                         getLangOpts(), /*IgnoreWhiteSpace=*/true))
+    return false;
+  if (Prev.is(tok::raw_identifier)) {
+    IdentifierInfo *II = PP.getIdentifierInfo(Prev.getRawIdentifier());
+    Prev.setIdentifierInfo(II);
+    Prev.setKind(II->getTokenID());
+    return Prev.is(tok::identifier) ||
+           Prev.isOneOf(tok::kw_auto, tok::kw_operator) ||
+           Prev.isSimpleTypeSpecifier(getLangOpts());
+  }
+  return Prev.isOneOf(tok::greater, tok::greatergreater, tok::r_paren,
+                      tok::r_square);
+}
+
+bool Parser::isSafeCxxArrayTypeAhead() {
+  assert(Tok.is(tok::l_square) && "an array type begins with '['");
+
+  // An array type has a ';' directly inside its brackets. Look for one
+  // without annotating anything first, as for tuple types.
+  unsigned Depth = 0;
+  for (unsigned I = 1;; ++I) {
+    const Token &T = GetLookAheadToken(I);
+    if (T.isOneOf(tok::l_paren, tok::l_square, tok::l_brace)) {
+      ++Depth;
+    } else if (T.isOneOf(tok::r_paren, tok::r_square, tok::r_brace)) {
+      if (Depth == 0)
+        return false;
+      --Depth;
+    } else if (T.is(tok::eof)) {
+      return false;
+    } else if (T.is(tok::semi) && Depth == 0) {
+      break;
+    }
+  }
+
+  // '[' type-id ';'
+  // Reverting does not restore PrevTokLocation, which the annotators use to
+  // tell a type from a call or subscript.
+  llvm::SaveAndRestore SavePrevTok(PrevTokLocation);
+  RevertingTentativeParsingAction PA(*this);
+  ConsumeBracket();
+  TPResult TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
+  if (TPR == TPResult::False || TPR == TPResult::Error)
+    return false;
+  do {
+    if (TryConsumeDeclarationSpecifier() == TPResult::Error)
+      return false;
+    TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
+    if (TPR == TPResult::Error)
+      return false;
+  } while (TPR != TPResult::False);
+  TPR = TryParseDeclarator(/*mayBeAbstract=*/true,
+                           /*mayHaveIdentifier=*/false);
+  if (TPR == TPResult::False || TPR == TPResult::Error)
+    return false;
+  return Tok.is(tok::semi);
+}
+
+bool Parser::TryAnnotateSafeCxxArrayType(bool NoTypeYet) {
+  if (Tok.isNot(tok::l_square) || !isSafeCxxBorrowCaret(Tok.getLocation()))
+    return false;
+  if (!NoTypeYet && isSafeCxxPrevTokenTypeEnd())
+    return false;
+  if (!isSafeCxxArrayTypeAhead())
+    return false;
+
+  SourceLocation StartLoc = Tok.getLocation();
+  BalancedDelimiterTracker Brackets(*this, tok::l_square);
+  Brackets.consumeOpen();
+  TypeResult Element = ParseTypeName();
+  ExpectAndConsume(tok::semi);
+  ExprResult Size;
+  bool IsSlice = false;
+  if (Tok.is(tok::identifier) && Tok.getIdentifierInfo()->isStr("dyn") &&
+      NextToken().is(tok::r_square)) {
+    Diag(Tok, diag::err_safecxx_slice_unsupported);
+    ConsumeToken();
+    IsSlice = true;
+  } else {
+    GreaterThanIsOperatorScope G(GreaterThanIsOperator, true);
+    Size = ParseConstantExpression();
+  }
+  Brackets.consumeClose();
+  SourceLocation EndLoc = Brackets.getCloseLocation();
+
+  TypeResult Array = true;
+  if (!IsSlice && Element.isUsable() && Size.isUsable())
+    Array = Actions.ActOnSafeCxxArrayType(Brackets.getOpenLocation(),
+                                          Element.get(), Size.get(), EndLoc);
+
+  // Replace the tokens with the annotation, as for decltype.
+  if (PP.isBacktrackEnabled())
+    PP.RevertCachedTokens(1);
+  else
+    PP.EnterToken(Tok, /*IsReinject=*/true);
+  Tok.setKind(tok::annot_typename);
+  setTypeAnnotation(Tok, Array);
+  Tok.setAnnotationEndLoc(EndLoc);
+  Tok.setLocation(StartLoc);
+  PP.AnnotateCachedTokens(Tok);
+  return true;
+}
+
 bool Parser::TryAnnotateSafeCxxTupleType(bool NoTypeYet) {
   if (Tok.isNot(tok::l_paren) || !isSafeCxxBorrowCaret(Tok.getLocation()))
     return false;
-
-  // Whether the token before the '(' can end a type specifier: an
-  // identifier or simple type keyword ('T (int, int)', 'int (int, int)'),
-  // or the last token of a template-id, decltype or tuple type ('>', ')').
-  // Annotation tokens are recorded by their last token, so lexing the
-  // source at PrevTokLocation classifies them too.
-  auto PrevMayEndType = [&] {
-    SourceManager &SM = PP.getSourceManager();
-    if (PrevTokLocation.isInvalid())
-      return false;
-    Token Prev;
-    if (Lexer::getRawToken(SM.getSpellingLoc(PrevTokLocation), Prev, SM,
-                           getLangOpts(), /*IgnoreWhiteSpace=*/true))
-      return false;
-    if (Prev.is(tok::raw_identifier)) {
-      IdentifierInfo *II = PP.getIdentifierInfo(Prev.getRawIdentifier());
-      Prev.setIdentifierInfo(II);
-      Prev.setKind(II->getTokenID());
-      return Prev.is(tok::identifier) ||
-             Prev.isOneOf(tok::kw_auto, tok::kw_operator) ||
-             Prev.isSimpleTypeSpecifier(getLangOpts());
-    }
-    return Prev.isOneOf(tok::greater, tok::greatergreater, tok::r_paren,
-                        tok::r_square);
-  };
-  if (!NoTypeYet && PrevMayEndType())
+  if (!NoTypeYet && isSafeCxxPrevTokenTypeEnd())
     return false;
   if (!isSafeCxxTupleTypeAhead())
     return false;
@@ -1825,7 +1928,7 @@ bool Parser::TryAnnotateSafeCxxTupleType(bool NoTypeYet) {
   else
     PP.EnterToken(Tok, /*IsReinject=*/true);
   Tok.setKind(tok::annot_typename);
-  setTypeAnnotation(Tok, Tuple.isUsable() ? Tuple.get() : nullptr);
+  setTypeAnnotation(Tok, Tuple);
   Tok.setAnnotationEndLoc(EndLoc);
   Tok.setLocation(StartLoc);
   PP.AnnotateCachedTokens(Tok);

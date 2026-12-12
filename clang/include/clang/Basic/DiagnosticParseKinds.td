@@ -1794,6 +1794,8 @@ def err_safecxx_match_expected_fat_arrow : Error<
   "expected '=>' after a match pattern">;
 def err_safecxx_match_value_parens : Error<
   "a pattern that is not a literal must be parenthesized">;
+def err_safecxx_slice_unsupported : Error<
+  "slice types '[T; dyn]' are not supported yet">;
 def err_safecxx_match_unsupported_pattern : Error<
   "%select{range|type|rest}0 patterns are not supported yet">;
 

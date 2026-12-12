@@ -3557,6 +3557,10 @@ void Parser::ParseDeclarationSpecifiers(
       }
       [[fallthrough]];
     case tok::l_square:
+      // Safe C++ array type, '[T; N]', before any other type specifier.
+      if (Tok.is(tok::l_square) && !DS.hasTypeSpecifier() &&
+          TryAnnotateSafeCxxArrayType(/*NoTypeYet=*/true))
+        continue;
       if (!isAllowedCXX11AttributeSpecifier())
         goto DoneWithDeclSpec;
 
@@ -5960,6 +5964,10 @@ bool Parser::isDeclarationSpecifier(
   // Safe C++ tuple type, '(T, U)'.
   case tok::l_paren:
     return TryAnnotateSafeCxxTupleType();
+
+  // Safe C++ array type, '[T; N]'.
+  case tok::l_square:
+    return TryAnnotateSafeCxxArrayType();
 
   // OpenCL 2.0 and later define this keyword.
   case tok::kw_pipe:

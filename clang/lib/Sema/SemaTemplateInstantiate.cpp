@@ -3858,6 +3858,11 @@ bool Sema::InstantiateClassImpl(
     BuildSafeCxxTupleFields(
         cast<ClassTemplateSpecializationDecl>(Instantiation),
         PointOfInstantiation, Fields);
+  // [Safe C++] Likewise an array's builtin array of its element type.
+  if (isSafeCxxArrayRecord(Instantiation))
+    BuildSafeCxxArrayFields(
+        cast<ClassTemplateSpecializationDecl>(Instantiation),
+        PointOfInstantiation, Fields);
 
   // Finish checking fields.
   ActOnFields(nullptr, Instantiation->getLocation(), Instantiation, Fields,

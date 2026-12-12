@@ -1838,6 +1838,11 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     }
     goto ExpectedExpression;
   case tok::l_square:
+    // A Safe C++ array type, as in the functional cast '[int; 2]{1, 2}'.
+    if (TryAnnotateSafeCxxArrayType(/*NoTypeYet=*/true))
+      return ParseCastExpression(ParseKind, isAddressOfOperand, NotCastExpr,
+                                 CorrectionBehavior, isVectorLiteral,
+                                 NotPrimaryExpression);
     if (getLangOpts().CPlusPlus) {
       if (getLangOpts().ObjC) {
         // C++11 lambda expressions and Objective-C message sends both start with a

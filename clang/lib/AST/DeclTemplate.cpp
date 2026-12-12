@@ -1002,24 +1002,51 @@ ClassTemplateSpecializationDecl::CreateDeserialized(ASTContext &C,
       ClassTemplateSpecializationDecl(C, ClassTemplateSpecialization);
 }
 
-bool clang::isSafeCxxTupleTemplate(const TemplateDecl *TD) {
+/// Whether \p TD is the implicit class template named \p Name in the
+/// translation unit.
+static bool isSafeCxxImplicitTemplate(const TemplateDecl *TD,
+                                      StringRef Name) {
   if (!TD || !TD->isImplicit() || !isa<ClassTemplateDecl>(TD) ||
       !TD->getDeclContext()->isTranslationUnit())
     return false;
   const IdentifierInfo *II = TD->getIdentifier();
-  return II && II->getName() == SafeCxxTupleTemplateName;
+  return II && II->getName() == Name;
+}
+
+static const ClassTemplateSpecializationDecl *
+getSafeCxxSpecialization(const Decl *D) {
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(D);
+  if (!Spec || isa<ClassTemplatePartialSpecializationDecl>(Spec))
+    return nullptr;
+  return Spec;
+}
+
+bool clang::isSafeCxxTupleTemplate(const TemplateDecl *TD) {
+  return isSafeCxxImplicitTemplate(TD, SafeCxxTupleTemplateName);
 }
 
 bool clang::isSafeCxxTupleRecord(const Decl *D) {
-  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(D);
-  return Spec && !isa<ClassTemplatePartialSpecializationDecl>(Spec) &&
-         isSafeCxxTupleTemplate(Spec->getSpecializedTemplate());
+  const auto *Spec = getSafeCxxSpecialization(D);
+  return Spec && isSafeCxxTupleTemplate(Spec->getSpecializedTemplate());
+}
+
+bool clang::isSafeCxxArrayTemplate(const TemplateDecl *TD) {
+  return isSafeCxxImplicitTemplate(TD, SafeCxxArrayTemplateName);
+}
+
+bool clang::isSafeCxxArrayRecord(const Decl *D) {
+  const auto *Spec = getSafeCxxSpecialization(D);
+  return Spec && isSafeCxxArrayTemplate(Spec->getSpecializedTemplate());
 }
 
 void ClassTemplateSpecializationDecl::getNameForDiagnostic(
     raw_ostream &OS, const PrintingPolicy &Policy, bool Qualified) const {
   if (isSafeCxxTupleRecord(this)) {
     printSafeCxxTupleArguments(OS, getTemplateArgs().asArray(), Policy);
+    return;
+  }
+  if (isSafeCxxArrayRecord(this)) {
+    printSafeCxxArrayArguments(OS, getTemplateArgs().asArray(), Policy);
     return;
   }
   NamedDecl::getNameForDiagnostic(OS, Policy, Qualified);

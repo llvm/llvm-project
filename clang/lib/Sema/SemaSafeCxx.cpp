@@ -1594,6 +1594,13 @@ getSafeCxxAggregateParts(ASTContext &Ctx, QualType T,
   if (!RD || !RD->hasDefinition() || RD->isChoice() || RD->isUnion() ||
       RD->isLambda() || !RD->isAggregate())
     return SafeCxxAggregateKind::NotAggregate;
+  // The parts of '[T; N]' are the elements of its one field, 'T[N]'.
+  if (isSafeCxxArrayRecord(RD)) {
+    if (RD->isInvalidDecl() || RD->field_empty())
+      return SafeCxxAggregateKind::NotAggregate;
+    return getSafeCxxAggregateParts(
+        Ctx, getSafeCxxFieldType(Ctx, T, *RD->field_begin()), Parts);
+  }
   if (RD->getNumBases())
     return SafeCxxAggregateKind::HasBase;
   for (FieldDecl *FD : RD->fields()) {
@@ -1687,6 +1694,15 @@ public:
         continue;
       }
       if (!St.Alt) {
+        // An element of '[T; N]' is an element of its field 'T[N]'.
+        if (const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+            RD && isSafeCxxArrayRecord(RD)) {
+          FieldDecl *Elems = *RD->field_begin();
+          QualType ElemsTy = getSafeCxxFieldType(Ctx, T, Elems);
+          E = MemberExpr::CreateImplicit(Ctx, E, /*IsArrow=*/false, Elems,
+                                         ElemsTy, VK_LValue, OK_Ordinary);
+          T = ElemsTy;
+        }
         QualType ElemTy = Ctx.getAsArrayType(T)->getElementType();
         Expr *Base = ImplicitCastExpr::Create(
             Ctx, Ctx.getPointerType(ElemTy), CK_ArrayToPointerDecay, E,
@@ -3231,4 +3247,128 @@ void Sema::BuildSafeCxxTupleFields(ClassTemplateSpecializationDecl *Tuple,
     Tuple->addDecl(Field);
     Fields.push_back(Field);
   }
+}
+
+//===----------------------------------------------------------------------===//
+// Arrays
+//===----------------------------------------------------------------------===//
+
+ClassTemplateDecl *Sema::getSafeCxxArrayTemplate() {
+  if (SafeCxxArrayTemplate)
+    return SafeCxxArrayTemplate;
+
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  IdentifierInfo *II = &Context.Idents.get(SafeCxxArrayTemplateName);
+  for (NamedDecl *D : TU->lookup(II))
+    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxArrayTemplate(TD))
+      return SafeCxxArrayTemplate = TD;
+
+  // template <class T, size_t N> struct __safecxx_array {};
+  auto *TParam = TemplateTypeParmDecl::Create(
+      Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, /*P=*/0,
+      &Context.Idents.get("T"), /*Typename=*/false, /*ParameterPack=*/false);
+  TParam->setImplicit();
+  QualType SizeTy = Context.getSizeType();
+  auto *NParam = NonTypeTemplateParmDecl::Create(
+      Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, /*P=*/1,
+      &Context.Idents.get("N"), SizeTy, /*ParameterPack=*/false,
+      Context.getTrivialTypeSourceInfo(SizeTy));
+  NParam->setImplicit();
+  NamedDecl *ParamDecls[] = {TParam, NParam};
+  auto *Params = TemplateParameterList::Create(
+      Context, SourceLocation(), SourceLocation(), ParamDecls,
+      SourceLocation(), /*RequiresClause=*/nullptr);
+  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
+                                        SourceLocation(), SourceLocation(), II);
+  Pattern->setImplicit();
+  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
+                                       DeclarationName(II), Params, Pattern);
+  TD->setImplicit();
+  Pattern->setDescribedClassTemplate(TD);
+  // As for tuples, a specialization gets its field when it is instantiated
+  // (BuildSafeCxxArrayFields).
+  Pattern->startDefinition();
+  Pattern->completeDefinition();
+  TU->addDecl(TD);
+  return SafeCxxArrayTemplate = TD;
+}
+
+TypeResult Sema::ActOnSafeCxxArrayType(SourceLocation LSquareLoc,
+                                       ParsedType Element, Expr *Size,
+                                       SourceLocation RSquareLoc) {
+  TypeSourceInfo *TSI = nullptr;
+  QualType T = GetTypeFromParser(Element, &TSI);
+  if (T.isNull() || !Size)
+    return true;
+  if (!TSI)
+    TSI = Context.getTrivialTypeSourceInfo(T, LSquareLoc);
+
+  TemplateArgumentListInfo Args(LSquareLoc, RSquareLoc);
+  Args.addArgument(TemplateArgumentLoc(TemplateArgument(T), TSI));
+  Args.addArgument(
+      TemplateArgumentLoc(TemplateArgument(Size, /*IsCanonical=*/false), Size));
+
+  ClassTemplateDecl *TD = getSafeCxxArrayTemplate();
+  QualType Array = CheckTemplateIdType(ElaboratedTypeKeyword::None,
+                                       TemplateName(TD), LSquareLoc, Args,
+                                       /*Scope=*/nullptr,
+                                       /*ForNestedNameSpecifier=*/false);
+  if (Array.isNull())
+    return true;
+
+  TypeLocBuilder TLB;
+  TLB.push<TemplateSpecializationTypeLoc>(Array).set(
+      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), LSquareLoc,
+      Args);
+  return CreateParsedType(Array, TLB.getTypeSourceInfo(Context, Array));
+}
+
+void Sema::BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,
+                                   SourceLocation PointOfInstantiation,
+                                   SmallVectorImpl<Decl *> &Fields) {
+  const TemplateArgumentList &Args = Array->getTemplateArgs();
+  assert(Args.size() == 2 && "an array's arguments are its type and bound");
+  SourceLocation Loc = PointOfInstantiation;
+  QualType ElemTy = Args[0].getAsType();
+  llvm::APSInt Bound = Args[1].getAsIntegral();
+  Expr *BoundExpr = IntegerLiteral::Create(
+      Context, Bound.extOrTrunc(Context.getTypeSize(Context.getSizeType())),
+      Context.getSizeType(), Loc);
+  // The checks of a builtin array's element type apply: no references,
+  // functions, void, incomplete or abstract types.
+  QualType T = BuildArrayType(ElemTy, ArraySizeModifier::Normal, BoundExpr,
+                              /*Quals=*/0, SourceRange(Loc), DeclarationName());
+  bool Invalid = T.isNull();
+  if (Invalid)
+    T = Context.getConstantArrayType(Context.IntTy, Bound, nullptr,
+                                     ArraySizeModifier::Normal, 0);
+
+  auto *Field = FieldDecl::Create(
+      Context, Array, Loc, Loc, &Context.Idents.get(SafeCxxArrayElementsName),
+      T, Context.getTrivialTypeSourceInfo(T, Loc), /*BW=*/nullptr,
+      /*Mutable=*/false, ICIS_NoInit);
+  Field->setAccess(AS_public);
+  Field->setImplicit();
+  if (Invalid) {
+    Field->setInvalidDecl();
+    Array->setInvalidDecl();
+  }
+  Array->addDecl(Field);
+  Fields.push_back(Field);
+}
+
+Expr *Sema::BuildSafeCxxArrayElements(Expr *E) {
+  QualType T = E->getType();
+  const auto *RD = T->getAsCXXRecordDecl();
+  if (!RD || !isSafeCxxArrayRecord(RD) || RD->isInvalidDecl())
+    return nullptr;
+  if (RequireCompleteType(E->getExprLoc(), T, diag::err_incomplete_type))
+    return nullptr;
+  FieldDecl *Field = *RD->getDefinition()->field_begin();
+  if (E->isPRValue())
+    E = CreateMaterializeTemporaryExpr(T, E, /*BoundToLvalueReference=*/false);
+  return MemberExpr::CreateImplicit(
+      Context, E, /*IsArrow=*/false, Field,
+      getSafeCxxFieldType(Context, T, Field),
+      E->isLValue() ? VK_LValue : VK_XValue, OK_Ordinary);
 }
