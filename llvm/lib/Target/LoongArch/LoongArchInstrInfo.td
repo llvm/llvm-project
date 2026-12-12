@@ -624,7 +624,7 @@ def HI16ForAddu16idAddiPair: SDNodeXForm<imm, [{
 
 def BaseAddr : ComplexPattern<iPTR, 1, "SelectBaseAddr">;
 def AddrConstant : ComplexPattern<iPTR, 2, "SelectAddrConstant">;
-def NonFIBaseAddr : ComplexPattern<iPTR, 1, "selectNonFIBaseAddr">;
+def AddrRegReg : ComplexPattern<iPTR, 2, "selectRegRegAddr">;
 def AddrRegImm : ComplexPattern<iPTR, 2, "SelectAddrRegImm12">;
 
 def fma_nsz : PatFrag<(ops node:$fj, node:$fk, node:$fa),
@@ -2150,16 +2150,11 @@ defm : LdPat<zextloadi32, LD_WU, i64>;
 defm : LdPat<load, LD_D, i64>;
 } // Predicates = [IsLA64]
 
-// The address of a register-register-addressed load or store.
-def AddRegReg : PatFrag<(ops node:$A, node:$B), (add node:$A, node:$B), [{
-  return isRegRegAddrProfitable(N);
-}]>;
-
 // LA64 register-register-addressed loads
 let Predicates = [IsLA64] in {
 class RegRegLdPat<PatFrag LoadOp, LAInst Inst, ValueType vt>
-  : Pat<(vt (LoadOp (AddRegReg NonFIBaseAddr:$rj, GPR:$rk))),
-        (Inst NonFIBaseAddr:$rj, GPR:$rk)>;
+  : Pat<(vt (LoadOp (AddrRegReg GPR:$rj, GPR:$rk))),
+        (Inst GPR:$rj, GPR:$rk)>;
 
 def : RegRegLdPat<extloadi8, LDX_B, i64>;
 def : RegRegLdPat<sextloadi8, LDX_B, i64>;
@@ -2213,8 +2208,8 @@ def : Pat<(store (i64 GPR:$rd), (AddLike BaseAddr:$rj, simm14_lsl2:$imm14)),
 let Predicates = [IsLA64] in {
 class RegRegStPat<PatFrag StoreOp, LAInst Inst, RegisterClass StTy,
                   ValueType vt>
-  : Pat<(StoreOp (vt StTy:$rd), (AddRegReg NonFIBaseAddr:$rj, GPR:$rk)),
-        (Inst StTy:$rd, NonFIBaseAddr:$rj, GPR:$rk)>;
+  : Pat<(StoreOp (vt StTy:$rd), (AddrRegReg GPR:$rj, GPR:$rk)),
+        (Inst StTy:$rd, GPR:$rj, GPR:$rk)>;
 
 def : RegRegStPat<truncstorei8, STX_B, GPR, i64>;
 def : RegRegStPat<truncstorei16, STX_H, GPR, i64>;

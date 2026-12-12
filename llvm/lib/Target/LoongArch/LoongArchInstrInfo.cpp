@@ -400,7 +400,7 @@ static int getJumpTableIndexFromReg(const MachineRegisterInfo &MRI,
     return -1;
   case LoongArch::LDX_D:
   case LoongArch::LDX_W:
-    // Normally, NonFIBaseAddr is corresponding to register $rj.
+    // Check both $rj and $rk since AddrRegReg may swap them.
     JTI = getJumpTableIndexFromReg(MRI, MI->getOperand(1).getReg());
     if (JTI >= 0)
       return JTI;
