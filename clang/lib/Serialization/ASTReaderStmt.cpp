@@ -223,9 +223,12 @@ void ASTStmtReader::VisitIfStmt(IfStmt *S) {
   bool HasElse = CurrentUnpackingBits->getNextBit();
   bool HasVar = CurrentUnpackingBits->getNextBit();
   bool HasInit = CurrentUnpackingBits->getNextBit();
+  bool UnsafeCond = CurrentUnpackingBits->getNextBit();
 
   S->setStatementKind(static_cast<IfStatementKind>(Record.readInt()));
   S->setCond(Record.readSubExpr());
+  if (UnsafeCond)
+    Record.getContext().setSafeCxxUnsafeOperand(S->getCond());
   S->setThen(Record.readSubStmt());
   if (HasElse)
     S->setElse(Record.readSubStmt());
@@ -249,8 +252,11 @@ void ASTStmtReader::VisitSwitchStmt(SwitchStmt *S) {
   bool AllEnumCasesCovered = Record.readInt();
   if (AllEnumCasesCovered)
     S->setAllEnumCasesCovered();
+  bool UnsafeCond = Record.readInt();
 
   S->setCond(Record.readSubExpr());
+  if (UnsafeCond)
+    Record.getContext().setSafeCxxUnsafeOperand(S->getCond());
   S->setBody(Record.readSubStmt());
   if (HasInit)
     S->setInit(Record.readSubStmt());
@@ -277,8 +283,11 @@ void ASTStmtReader::VisitWhileStmt(WhileStmt *S) {
   VisitStmt(S);
 
   bool HasVar = Record.readInt();
+  bool UnsafeCond = Record.readInt();
 
   S->setCond(Record.readSubExpr());
+  if (UnsafeCond)
+    Record.getContext().setSafeCxxUnsafeOperand(S->getCond());
   S->setBody(Record.readSubStmt());
   if (HasVar)
     S->setConditionVariableDeclStmt(cast<DeclStmt>(Record.readSubStmt()));
@@ -307,6 +316,8 @@ void ASTStmtReader::VisitForStmt(ForStmt *S) {
   S->setForLoc(readSourceLocation());
   S->setLParenLoc(readSourceLocation());
   S->setRParenLoc(readSourceLocation());
+  if (Record.readInt())
+    Record.getContext().setSafeCxxUnsafeOperand(S->getCond());
 }
 
 void ASTStmtReader::VisitGotoStmt(GotoStmt *S) {

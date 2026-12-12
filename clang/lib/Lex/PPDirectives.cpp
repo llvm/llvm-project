@@ -1921,6 +1921,36 @@ bool Preprocessor::isSafeCxxFeatureEnabled(SafeCxxFeature Feature,
   return (std::prev(After)->second & static_cast<unsigned>(Feature)) != 0;
 }
 
+SmallVector<std::pair<SourceLocation, unsigned>, 8>
+Preprocessor::serializeSafeCxxFeatureTransitions() const {
+  SmallVector<std::pair<SourceLocation, unsigned>, 8> Result;
+  for (const auto &[FID, Transitions] : SafeCxxFeatureTransitions) {
+    // The directives of a loaded AST file are written by that file.
+    if (SourceMgr.isLoadedFileID(FID))
+      continue;
+    SourceLocation Start = SourceMgr.getLocForStartOfFile(FID);
+    for (const auto &[Offset, Mask] : Transitions)
+      Result.push_back({Start.getLocWithOffset(Offset), Mask});
+  }
+  return Result;
+}
+
+void Preprocessor::addDeserializedSafeCxxFeatureTransitions(
+    ArrayRef<std::pair<SourceLocation, unsigned>> Transitions) {
+  for (const auto &[Loc, Mask] : Transitions) {
+    auto [FID, Offset] = SourceMgr.getDecomposedExpansionLoc(Loc);
+    auto &FileTransitions = SafeCxxFeatureTransitions[FID];
+    auto Pos = llvm::upper_bound(
+        FileTransitions, Offset,
+        [](unsigned Off, const std::pair<unsigned, unsigned> &Entry) {
+          return Off < Entry.first;
+        });
+    FileTransitions.insert(Pos, {Offset, Mask});
+  }
+  if (!Transitions.empty() && !SafeCxxIdentChoice)
+    SafeCxxIdentChoice = getIdentifierInfo("choice");
+}
+
 /// HandleIdentSCCSDirective - Handle a #ident/#sccs directive.
 ///
 void Preprocessor::HandleIdentSCCSDirective(Token &Tok) {

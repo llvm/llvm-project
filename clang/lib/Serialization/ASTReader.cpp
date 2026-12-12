@@ -4245,6 +4245,17 @@ llvm::Error ASTReader::ReadASTBlock(ModuleFile &F,
       break;
     }
 
+    case SAFECXX_FEATURE_TRANSITIONS: {
+      SmallVector<std::pair<SourceLocation, unsigned>, 8> Transitions;
+      unsigned Idx = 0;
+      while (Idx + 1 < Record.size()) {
+        SourceLocation Loc = ReadSourceLocation(F, Record, Idx);
+        Transitions.push_back({Loc, static_cast<unsigned>(Record[Idx++])});
+      }
+      PP.addDeserializedSafeCxxFeatureTransitions(Transitions);
+      break;
+    }
+
     case PP_CONDITIONAL_STACK:
       if (!Record.empty()) {
         unsigned Idx = 0, End = Record.size() - 1;
@@ -10519,6 +10530,8 @@ ASTRecordReader::readCXXCtorInitializers() {
     Expr *Init = readExpr();
     SourceLocation LParenLoc = readSourceLocation();
     SourceLocation RParenLoc = readSourceLocation();
+    if (/*Safe C++ unsafe initializer*/ readBool())
+      Context.setSafeCxxUnsafeOperand(Init);
 
     CXXCtorInitializer *BOMInit;
     if (Type == CTOR_INITIALIZER_BASE)

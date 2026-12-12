@@ -638,8 +638,8 @@ private:
   /// naming the variable; neither is checked when the initializer is marked.
   void visitCondition(const DeclStmt *CondDeclStmt, const VarDecl *CondVar,
                       const Expr *Cond) {
-    const Expr *Marked = CondVar ? CondVar->getInit() : Cond;
-    if (Marked && Context.isSafeCxxUnsafeOperand(Marked))
+    if ((CondVar && Context.isSafeCxxUnsafeOperand(CondVar->getInit())) ||
+        Context.isSafeCxxUnsafeOperand(Cond))
       return;
     visitIfPresent(CondDeclStmt);
     if (!CondVar)
@@ -3056,17 +3056,19 @@ StmtResult Sema::ActOnUnsafeStmt(SourceLocation UnsafeLoc,
 void Sema::markUnsafeCondition(const ConditionResult &Cond) {
   if (Cond.isInvalid())
     return;
+  // The condition expression is marked even when it names a condition
+  // variable, so that the statement alone records the mark when it is
+  // serialized.
   auto [CondVar, CondExpr] = Cond.get();
   if (CondVar)
     Context.setSafeCxxUnsafeOperand(CondVar->getInit());
-  else
-    Context.setSafeCxxUnsafeOperand(CondExpr);
+  Context.setSafeCxxUnsafeOperand(CondExpr);
 }
 
 bool Sema::isUnsafeCondition(const VarDecl *CondVar,
                              const Expr *CondExpr) const {
-  if (CondVar)
-    return Context.isSafeCxxUnsafeOperand(CondVar->getInit());
+  if (CondVar && Context.isSafeCxxUnsafeOperand(CondVar->getInit()))
+    return true;
   return Context.isSafeCxxUnsafeOperand(CondExpr);
 }
 
@@ -3268,6 +3270,22 @@ void Sema::DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,
                                                << NumParams;
 }
 
+/// The implicit declarations of the allocation functions are attached to the
+/// global module in the same way. Specializations of the shared template are
+/// then the same types everywhere.
+void Sema::attachSafeCxxImplicitTemplateToGlobalModule(ClassTemplateDecl *TD) {
+  Module *Current = getCurrentModule();
+  if (!getLangOpts().CPlusPlusModules || !Current || Current->isGlobalModule())
+    return;
+  Module *GMF = PushGlobalModuleFragment(SourceLocation());
+  PopGlobalModuleFragment();
+  for (Decl *D : {static_cast<Decl *>(TD),
+                  static_cast<Decl *>(TD->getTemplatedDecl())}) {
+    D->setModuleOwnershipKind(Decl::ModuleOwnershipKind::ReachableWhenImported);
+    D->setLocalOwningModule(GMF);
+  }
+}
+
 //===----------------------------------------------------------------------===//
 // Tuples
 //===----------------------------------------------------------------------===//
@@ -3301,6 +3319,7 @@ ClassTemplateDecl *Sema::getSafeCxxTupleTemplate() {
   // fields its arguments call for (BuildSafeCxxTupleFields).
   Pattern->startDefinition();
   Pattern->completeDefinition();
+  attachSafeCxxImplicitTemplateToGlobalModule(TD);
   TU->addDecl(TD);
   return SafeCxxTupleTemplate = TD;
 }
@@ -3472,6 +3491,7 @@ ClassTemplateDecl *Sema::getSafeCxxArrayTemplate() {
   // (BuildSafeCxxArrayFields).
   Pattern->startDefinition();
   Pattern->completeDefinition();
+  attachSafeCxxImplicitTemplateToGlobalModule(TD);
   TU->addDecl(TD);
   return SafeCxxArrayTemplate = TD;
 }
@@ -3785,6 +3805,7 @@ ClassTemplateDecl *Sema::getSafeCxxImplTemplate() {
                                        DeclarationName(II), Params, Pattern);
   TD->setImplicit();
   Pattern->setDescribedClassTemplate(TD);
+  attachSafeCxxImplicitTemplateToGlobalModule(TD);
   TU->addDecl(TD);
   return SafeCxxImplTemplate = TD;
 }

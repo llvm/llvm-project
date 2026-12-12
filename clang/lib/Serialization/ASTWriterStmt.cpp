@@ -210,6 +210,8 @@ void ASTStmtWriter::VisitIfStmt(IfStmt *S) {
   CurrentPackingBits.addBit(HasElse);
   CurrentPackingBits.addBit(HasVar);
   CurrentPackingBits.addBit(HasInit);
+  CurrentPackingBits.addBit(
+      Record.getASTContext().isSafeCxxUnsafeOperand(S->getCond()));
   Record.push_back(static_cast<uint64_t>(S->getStatementKind()));
   Record.AddStmt(S->getCond());
   Record.AddStmt(S->getThen());
@@ -237,6 +239,7 @@ void ASTStmtWriter::VisitSwitchStmt(SwitchStmt *S) {
   Record.push_back(HasInit);
   Record.push_back(HasVar);
   Record.push_back(S->isAllEnumCasesCovered());
+  Record.push_back(Record.getASTContext().isSafeCxxUnsafeOperand(S->getCond()));
 
   Record.AddStmt(S->getCond());
   Record.AddStmt(S->getBody());
@@ -260,6 +263,7 @@ void ASTStmtWriter::VisitWhileStmt(WhileStmt *S) {
 
   bool HasVar = S->getConditionVariableDeclStmt() != nullptr;
   Record.push_back(HasVar);
+  Record.push_back(Record.getASTContext().isSafeCxxUnsafeOperand(S->getCond()));
 
   Record.AddStmt(S->getCond());
   Record.AddStmt(S->getBody());
@@ -292,6 +296,7 @@ void ASTStmtWriter::VisitForStmt(ForStmt *S) {
   Record.AddSourceLocation(S->getForLoc());
   Record.AddSourceLocation(S->getLParenLoc());
   Record.AddSourceLocation(S->getRParenLoc());
+  Record.push_back(Record.getASTContext().isSafeCxxUnsafeOperand(S->getCond()));
   Code = serialization::STMT_FOR;
 }
 

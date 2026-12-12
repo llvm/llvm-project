@@ -1387,6 +1387,17 @@ public:
   bool isSafeCxxFeatureEnabled(SafeCxxFeature Feature,
                                SourceLocation Loc) const;
 
+  /// The #feature directives of the files of this translation unit (not of
+  /// loaded AST files), each as its location and the mask of features
+  /// enabled after it, for writing to an AST file.
+  SmallVector<std::pair<SourceLocation, unsigned>, 8>
+  serializeSafeCxxFeatureTransitions() const;
+
+  /// Adds #feature directives read from an AST file, each as its location
+  /// and the mask of features enabled after it.
+  void addDeserializedSafeCxxFeatureTransitions(
+      ArrayRef<std::pair<SourceLocation, unsigned>> Transitions);
+
   /// \{
   /// Accessors for preprocessor callbacks.
   ///

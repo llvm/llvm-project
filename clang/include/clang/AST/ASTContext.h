@@ -1472,7 +1472,8 @@ public:
 
   /// Safe C++: expressions written after an 'unsafe' token, such as an unsafe
   /// condition or mem-initializer. Operations in them are allowed in a safe
-  /// context. Not serialized.
+  /// context. AST files record the marks on the statements and constructor
+  /// initializers that hold these expressions.
   llvm::DenseSet<const Expr *> SafeCxxUnsafeOperands;
 
   void setSafeCxxUnsafeOperand(const Expr *E) {

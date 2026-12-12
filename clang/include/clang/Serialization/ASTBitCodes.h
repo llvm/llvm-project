@@ -754,6 +754,11 @@ enum ASTRecordTypes {
 
   /// Record code for the OpenMP 'requires' directives seen in the TU.
   OMP_REQUIRES_DECLS = 81,
+
+  /// Record code for the Safe C++ \#feature directives of the files in this
+  /// AST file: for each, its location and the mask of features enabled
+  /// after it.
+  SAFECXX_FEATURE_TRANSITIONS = 82,
 };
 
 /// Record types used within a source manager block.

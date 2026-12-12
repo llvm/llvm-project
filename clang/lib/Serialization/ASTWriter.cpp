@@ -1009,6 +1009,7 @@ void ASTWriter::WriteBlockInfoBlock() {
   RECORD(DECLS_TO_CHECK_FOR_DEFERRED_DIAGS);
   RECORD(PP_ASSUME_NONNULL_LOC);
   RECORD(PP_UNSAFE_BUFFER_USAGE);
+  RECORD(SAFECXX_FEATURE_TRANSITIONS);
   RECORD(VTABLES_TO_EMIT);
   RECORD(RISCV_VECTOR_INTRINSICS_PRAGMA);
 
@@ -2741,6 +2742,17 @@ void ASTWriter::WritePreprocessor(const Preprocessor &PP, bool IsModule) {
     AddSourceLocation(S, Record);
   Stream.EmitRecord(PP_UNSAFE_BUFFER_USAGE, Record);
   Record.clear();
+
+  // Write the Safe C++ #feature directives.
+  auto FeatureTransitions = PP.serializeSafeCxxFeatureTransitions();
+  if (!FeatureTransitions.empty()) {
+    for (const auto &[Loc, Mask] : FeatureTransitions) {
+      AddSourceLocation(Loc, Record);
+      Record.push_back(Mask);
+    }
+    Stream.EmitRecord(SAFECXX_FEATURE_TRANSITIONS, Record);
+    Record.clear();
+  }
 
   // Enter the preprocessor block.
   Stream.EnterSubblock(PREPROCESSOR_BLOCK_ID, 3);
@@ -7624,6 +7636,7 @@ EmitCXXCtorInitializers(ASTContext &Context, ASTWriter &W,
     Writer.AddStmt(Init->getInit());
     Writer.AddSourceLocation(Init->getLParenLoc());
     Writer.AddSourceLocation(Init->getRParenLoc());
+    Writer.push_back(Context.isSafeCxxUnsafeOperand(Init->getInit()));
     Writer.push_back(Init->isWritten());
     if (Init->isWritten())
       Writer.push_back(Init->getSourceOrder());

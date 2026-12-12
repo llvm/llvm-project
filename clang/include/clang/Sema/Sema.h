@@ -8996,6 +8996,12 @@ public:
   /// when it came from a PCH or module).
   ClassTemplateDecl *getSafeCxxTupleTemplate();
 
+  /// Safe C++: attaches an implicit class template created in a C++20 module
+  /// unit (`__safecxx_tuple`, `__safecxx_array`, `__safecxx_impl`) and its
+  /// pattern to the global module, so that every module unit and importer
+  /// shares one template.
+  void attachSafeCxxImplicitTemplateToGlobalModule(ClassTemplateDecl *TD);
+
   /// Safe C++: the tuple type `(T, U)` (or `(T, )`, `()`) with the parsed
   /// element types \p Elements, which may be pack expansions.
   TypeResult ActOnSafeCxxTupleType(SourceLocation LParenLoc,

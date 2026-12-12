@@ -1328,6 +1328,8 @@ static void stripUnusedQualifiers(Qualifiers &Q) {
   Q.removeAddressSpace();
   Q.removeObjCLifetime();
   Q.removeUnaligned();
+  // The Safe C++ 'unsafe' qualifier has no DWARF representation.
+  Q.removeUnsafe();
 }
 
 static llvm::dwarf::Tag getNextQualifier(Qualifiers &Q) {
