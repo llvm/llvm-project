@@ -4376,19 +4376,6 @@ static Constant *ConstantFoldScalarCall3(StringRef Name,
         }
       }
 
-      // TODO: Add constant folding for the _sat variants.
-      const bool IsFAdd = IntrinsicID == Intrinsic::nvvm_fadd ||
-                          IntrinsicID == Intrinsic::nvvm_fadd_ftz;
-      const bool IsFMul = IntrinsicID == Intrinsic::nvvm_fmul ||
-                          IntrinsicID == Intrinsic::nvvm_fmul_ftz;
-      if (IsFAdd || IsFMul) {
-        bool IsFTZ = IntrinsicID == Intrinsic::nvvm_fadd_ftz ||
-                     IntrinsicID == Intrinsic::nvvm_fmul_ftz;
-        auto RM = nvvm::GetRoundingModeFromImmArg(Operands[2]);
-        FPOp Opcode = IsFAdd ? FPOp::Add : FPOp::Mul;
-        return nvvm::tryFoldNVVMFPConst(
-            Ty, Opcode, {Op1->getValueAPF(), Op2->getValueAPF()}, IsFTZ, RM);
-      }
     }
   }
 
@@ -4467,6 +4454,24 @@ static Constant *ConstantFoldScalarCall4(StringRef Name,
                                          const TargetLibraryInfo *TLI = nullptr,
                                          const CallBase *Call = nullptr) {
   assert(Operands.size() == 4 && "Wrong number of operands.");
+
+  // TODO: Add constant folding for the _sat variants.
+  const bool IsFAdd = IntrinsicID == Intrinsic::nvvm_fadd ||
+                      IntrinsicID == Intrinsic::nvvm_fadd_ftz;
+  const bool IsFMul = IntrinsicID == Intrinsic::nvvm_fmul ||
+                      IntrinsicID == Intrinsic::nvvm_fmul_ftz;
+  if (IsFAdd || IsFMul) {
+    const auto *Op1 = dyn_cast<ConstantFP>(Operands[0]);
+    const auto *Op2 = dyn_cast<ConstantFP>(Operands[1]);
+    if (!Op1 || !Op2)
+      return nullptr;
+
+    auto RM = nvvm::GetRoundingModeFromImmArg(Operands[2]);
+    FPOp Opcode = IsFAdd ? FPOp::Add : FPOp::Mul;
+    return nvvm::tryFoldNVVMFPConst(Ty, Opcode,
+                                    {Op1->getValueAPF(), Op2->getValueAPF()},
+                                    nvvm::FPArithShouldFTZ(IntrinsicID), RM);
+  }
 
   // TODO: Add constant folding for the _sat and _relu variants.
   if (IntrinsicID == Intrinsic::nvvm_fma ||

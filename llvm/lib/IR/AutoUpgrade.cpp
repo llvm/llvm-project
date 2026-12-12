@@ -3333,6 +3333,10 @@ static Value *upgradeNVVMFPArithCall(IRBuilder<> &Builder, CallBase *CI,
   for (Value *Arg : CI->args())
     Args.push_back(IsLegacyBF16Storage ? Builder.CreateBitCast(Arg, Ty) : Arg);
   Args.push_back(Builder.getInt32(static_cast<int>(RoundingMode)));
+  // fadd and fmul take a trailing contractable flag; the legacy intrinsics
+  // were never contractable.
+  if (!nvvm::FPArithIsFMA(IID))
+    Args.push_back(Builder.getFalse());
 
   Value *Rep = Builder.CreateIntrinsic(Ty, IID, Args);
   return IsLegacyBF16Storage ? Builder.CreateBitCast(Rep, CI->getType()) : Rep;

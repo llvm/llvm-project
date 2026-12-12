@@ -1701,12 +1701,16 @@ let TargetPrefix = "nvvm" in {
       def int_nvvm_fmul # ftz # sat :
         DefaultAttrsIntrinsicFlags<[llvm_anyfloat_ty],
                                    [LLVMMatchType<0>, LLVMMatchType<0>],
-                                   [llvm_i32_ty], // rnd
+                                   [llvm_i32_ty,  // rnd
+                                    llvm_i1_ty],  // contractable
                       [IntrNoMem, IntrSpeculatable, Commutative,
                        IntrNoCreateUndefOrPoison, Range<ArgIndex<2>, 0, 4>,
                        ArgInfo<ArgIndex<2>,
                                [ArgName<"rnd">,
-                                ImmArgPrinter<"printFPRoundingMode">]>]>;
+                                ImmArgPrinter<"printFPRoundingMode">]>,
+                       ArgInfo<ArgIndex<3>, [ArgName<"contractable">]>],
+                      /*name=*/"",
+                      /*trailing_flag_defaults=*/[DefaultValue<0>]>;
 
   //
   // Div
@@ -1907,13 +1911,15 @@ let TargetPrefix = "nvvm" in {
                         Range<ArgIndex<2>, 0, 4>,
                         ArgInfo<ArgIndex<2>,
                                 [ArgName<"rnd">,
-                                 ImmArgPrinter<"printFPRoundingMode">]>] in
+                                 ImmArgPrinter<"printFPRoundingMode">]>,
+                        ImmArg<ArgIndex<3>, DefaultValue<0>>,
+                        ArgInfo<ArgIndex<3>, [ArgName<"contractable">]>] in
     foreach ftz = ["", "_ftz"] in
       foreach sat = ["", "_sat"] in
         def int_nvvm_fadd # ftz # sat :
           DefaultAttrsIntrinsic<[llvm_anyfloat_ty],
                                 [LLVMMatchType<0>, LLVMMatchType<0>,
-                                 llvm_i32_ty]>;
+                                 llvm_i32_ty, llvm_i1_ty]>;
 
   //
   // Dot Product
