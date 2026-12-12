@@ -9,7 +9,9 @@
 #ifndef _LIBCPP___PSTL_BACKENDS_STATPART_COPY_IF_H
 #define _LIBCPP___PSTL_BACKENDS_STATPART_COPY_IF_H
 
+#include <__algorithm/copy.h>
 #include <__algorithm/copy_if.h>
+#include <__algorithm/partition_copy.h>
 #include <__algorithm/unique_copy.h>
 #include <__bit/popcount.h>
 #include <__config>
@@ -26,7 +28,10 @@
 #include <__pstl/backends/statpart/basis.h>
 #include <__pstl/backends/statpart/bitset.h>
 #include <__pstl/backends/statpart/decoupled_lookback.h>
+#include <__type_traits/is_same.h>
+#include <__utility/empty.h>
 #include <__utility/move.h>
+#include <__utility/pair.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -38,7 +43,7 @@ _LIBCPP_PUSH_MACROS
 #if _LIBCPP_STD_VER >= 17
 
 _LIBCPP_BEGIN_NAMESPACE_STD
-_LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
+
 namespace __pstl {
 
 namespace __statpart {
@@ -46,7 +51,7 @@ namespace __statpart {
 // Applies the predicate to each element in [first, last), stores the results in the bitset and returns the number of
 // 'true' responses of the predicate. Bitset is not required to be initialized before calling this function.
 template <class _ForwardIterator, class _Pred>
-_LIBCPP_HIDE_FROM_ABI size_t __count_and_cache_predicate_results(
+size_t __count_and_cache_predicate_results(
     _ForwardIterator __first, _ForwardIterator __last, _Pred& __pred, __bitset_view __bitset) {
   size_t __occupied_count = 0;
   size_t* __bits_word_ptr = __bitset.__bits_;
@@ -73,7 +78,7 @@ _LIBCPP_HIDE_FROM_ABI size_t __count_and_cache_predicate_results(
 // in the bitset and returns the number of 'false' responses of the predicate.
 // Bitset is not required to be initialized before calling this function.
 template <class _BidirectionalIterator, class _BinaryPredicate>
-_LIBCPP_HIDE_FROM_ABI size_t __count_and_cache_adjacent_inequality(
+size_t __count_and_cache_adjacent_inequality(
     _BidirectionalIterator __first, _BidirectionalIterator __last, _BinaryPredicate& __pred, __bitset_view __bitset) {
   size_t __occupied_count = 0;
   size_t* __bits_word_ptr = __bitset.__bits_;
@@ -96,80 +101,117 @@ _LIBCPP_HIDE_FROM_ABI size_t __count_and_cache_adjacent_inequality(
   return __occupied_count;
 }
 
-// Copies the elements from [first, last) into [result, ...) depending on the flag values in the bitset.
-// Returns the end iterator of the destination range.
-template <class _ForwardIterator1, class _ForwardIterator2>
-_LIBCPP_HIDE_FROM_ABI _ForwardIterator2 __copy_if_flag_set(
-    _ForwardIterator1 __first, _ForwardIterator1 __last, _ForwardIterator2 __result, __bitset_view __bitset) {
+// Used solely to distinguish real iterators from dummies that should be skipped.
+struct __void_iterator_tag {};
+
+// Copies the elements from [first, last) into [__out_true, ...) and [__optional_out_false, ...) depending on the flag
+// values in the bitset. In case `__optional_out_false` is `__void_iterator_tag`, the `false` branch is dropped
+// entirely.
+template <class _RandomAccessIterator, class _RandomAccessOutputIterator1, class _OptionalRandomAccessOutputIterator2>
+void __flagged_copy(_RandomAccessIterator __first,
+                    _RandomAccessIterator __last,
+                    _RandomAccessOutputIterator1 __out_true,
+                    _OptionalRandomAccessOutputIterator2 __optional_out_false,
+                    size_t __true_count,
+                    __bitset_view __bitset) {
+  if (__true_count == 0) {
+    // Edge case: all elements go into `__optional_out_false` if it's not a fake stub.
+    if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>)
+      std::copy(__first, __last, __optional_out_false);
+    return;
+  }
+  if (__true_count == static_cast<size_t>(__last - __first)) {
+    // Edge case: all elements go into `__out_true`.
+    std::copy(__first, __last, __out_true);
+    return;
+  }
+
   size_t __local_idx = 0;
   for (auto __it = __first; __it != __last; ++__it) {
     if (__bitset.__test(__local_idx)) {
-      *__result = *__it;
-      ++__result;
+      *__out_true = *__it;
+      ++__out_true;
+    } else if constexpr (!is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>) {
+      *__optional_out_false = *__it;
+      ++__optional_out_false;
     }
     ++__local_idx;
   }
-  return __result;
 }
 
 // __parallel_flagged_copy() is a generalization of a parallel copy_if.
 // Instead of taking in a predicate that's applied to every element, it takes in an abstract flagger
 // that is called with an entire chunk range and populates the bit flags.
-// With this abstraction, the algorithm can accommodate copy_if and unique_copy.
-template <class _ForwardIterator1, class _ForwardIterator2, class _Flagger>
-_LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2> __parallel_flagged_copy(
-    _ForwardIterator1 __first, _ForwardIterator1 __last, _ForwardIterator2 __result, _Flagger __flagger) {
+// This function takes an optional second output iterator, which will be used to store elements with 'false' bitflags.
+// With this abstraction, the algorithm can accommodate copy_if, unique_copy and partition_copy.
+template <class _RandomAccessIterator,
+          class _RandomAccessOutputIterator1,
+          class _OptionalRandomAccessOutputIterator2,
+          class _Flagger>
+optional<size_t> __parallel_flagged_copy(
+    _RandomAccessIterator __first,
+    _RandomAccessIterator __last,
+    _RandomAccessOutputIterator1 __result_true,
+    _OptionalRandomAccessOutputIterator2 __result_false,
+    _Flagger __flagger) {
   // Each worker needs a scratch memory to keep the bitflags to avoid calling the user predicate twice per element,
   // thus the setup callbacks allocates a dynamic bitset with enough storage for every worker.
   auto __setup = [](size_t __max_workers_count, size_t __max_partition_size) {
     return __statpart::__make_sharded_dynamic_bitset(__max_workers_count, __max_partition_size);
   };
 
-  // This final position in the output range will be filled by either scan_head or scan_tail and returned to the caller.
-  _ForwardIterator2 __out_iter = __result;
+  // This final count of the elements copied into `__result_true`, it will be filled by either scan_head or scan_tail
+  // and returned to the caller.
+  size_t __out_true_count = 0;
+
+  // Advances an iterator by the specified distance in case it's not a fake stub, otherwise returns the dummy as-is.
+  auto __advance = [](_OptionalRandomAccessOutputIterator2 __iter, size_t __distance) {
+    if constexpr (is_same_v<_OptionalRandomAccessOutputIterator2, __void_iterator_tag>)
+      return __iter;
+    else
+      return __iter + __distance;
+  };
 
   auto __scan_head =
       [&](__statpart::__sharded_dynamic_bitset& __ctx,
           size_t __worker_idx,
-          _ForwardIterator1 __chunk_first,
-          _ForwardIterator1 __chunk_last,
+          _RandomAccessIterator __chunk_first,
+          _RandomAccessIterator __chunk_last,
           __statpart::__decoupled_lookback_partition<size_t>* __optional_lookback_partition) {
         // Acquire the local scratch memory.
         __statpart::__bitset_view __bitset = __ctx.__shard(__worker_idx);
 
         // Populate the bitset for each of the elements in the chunk and get the occupancy.
-        size_t __occupied_count = __flagger(__chunk_first, __chunk_last, __bitset);
+        size_t __true_count = __flagger(__chunk_first, __chunk_last, __bitset);
 
         // If we're not the only chunk - publish the final occupancy.
         if (__optional_lookback_partition != nullptr) {
-          __optional_lookback_partition->__construct_inclusive_prefix(__occupied_count);
+          __optional_lookback_partition->__construct_inclusive_prefix(__true_count);
         }
 
-        // Copy the elements depending on the bitset flags, but skip the operation in case of zero occupancy.
-        _ForwardIterator2 __chunk_result =
-            __occupied_count > 0 ? __statpart::__copy_if_flag_set(__chunk_first, __chunk_last, __result, __bitset)
-                                 : __result;
+        // Copy the elements depending on the bitset flags.
+        __statpart::__flagged_copy(__chunk_first, __chunk_last, __result_true, __result_false, __true_count, __bitset);
 
-        // If we're the last chunk - also report the position of the last iterator in the result range.
+        // If we're the last chunk - also report the final occupancy.
         if (__optional_lookback_partition == nullptr) {
-          __out_iter = __chunk_result;
+          __out_true_count = __true_count;
         }
       };
 
   auto __scan_middle =
       [&](__statpart::__sharded_dynamic_bitset& __ctx,
           size_t __worker_idx,
-          _ForwardIterator1 __chunk_first,
-          _ForwardIterator1 __chunk_last,
+          _RandomAccessIterator __chunk_first,
+          _RandomAccessIterator __chunk_last,
           __statpart::__decoupled_lookback_partition<size_t>* __lookback_partition) {
         // Acquire the local scratch memory.
         __statpart::__bitset_view __bitset = __ctx.__shard(__worker_idx);
 
         // Populate the bitset for each of the elements in the chunk and get the occupancy.
-        size_t __occupied_count = __flagger(__chunk_first, __chunk_last, __bitset);
+        size_t __true_count = __flagger(__chunk_first, __chunk_last, __bitset);
 
         // Publish the occupancy as a local aggregate first.
-        __lookback_partition->__construct_aggregate(__occupied_count);
+        __lookback_partition->__construct_aggregate(__true_count);
 
         // Obtain the exclusive prefix.
         __statpart::__decoupled_lookback_partition<size_t>* __prev_partition = __lookback_partition - 1;
@@ -179,24 +221,29 @@ _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2> __parallel_flagged_copy(
                 : __statpart::__calculate_inclusive_prefix_of_partition(__prev_partition, plus<>{});
 
         // Publish the final occupancy.
-        __lookback_partition->__construct_inclusive_prefix(__exclusive_prefix + __occupied_count);
+        __lookback_partition->__construct_inclusive_prefix(__exclusive_prefix + __true_count);
 
-        // Copy the elements depending on the bitset flags if there's non-zero occupancy.
-        if (__occupied_count > 0)
-          __statpart::__copy_if_flag_set(__chunk_first, __chunk_last, __result + __exclusive_prefix, __bitset);
+        // Copy the elements depending on the bitset flags.
+        __statpart::__flagged_copy(
+            __chunk_first,
+            __chunk_last,
+            __result_true + __exclusive_prefix,
+            __advance(__result_false, ((__chunk_first - __first) - __exclusive_prefix)),
+            __true_count,
+            __bitset);
       };
 
   auto __scan_tail =
       [&](__statpart::__sharded_dynamic_bitset& __ctx,
           size_t __worker_idx,
-          _ForwardIterator1 __chunk_first,
-          _ForwardIterator1 __chunk_last,
+          _RandomAccessIterator __chunk_first,
+          _RandomAccessIterator __chunk_last,
           __statpart::__decoupled_lookback_partition<size_t>* __nonexistent_lookback_partition) {
         // Acquire the local scratch memory.
         __statpart::__bitset_view __bitset = __ctx.__shard(__worker_idx);
 
         // Populate the bitset for each of the elements in the chunk and get the occupancy.
-        size_t __occupied_count = __flagger(__chunk_first, __chunk_last, __bitset);
+        size_t __true_count = __flagger(__chunk_first, __chunk_last, __bitset);
 
         // Obtain the exclusive prefix.
         __statpart::__decoupled_lookback_partition< size_t >* __prev_partition = __nonexistent_lookback_partition - 1;
@@ -205,20 +252,23 @@ _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2> __parallel_flagged_copy(
                 ? __prev_partition->__inclusive_prefix()
                 : __statpart::__calculate_inclusive_prefix_of_partition(__prev_partition, plus<>{});
 
-        // Copy the elements depending on the bitset flags, but skip the operation in case of zero occupancy.
-        _ForwardIterator2 __chunk_result =
-            __occupied_count > 0
-                ? __statpart::__copy_if_flag_set(__chunk_first, __chunk_last, __result + __exclusive_prefix, __bitset)
-                : __result + __exclusive_prefix;
+        // Copy the elements depending on the bitset flags.
+        __statpart::__flagged_copy(
+            __chunk_first,
+            __chunk_last,
+            __result_true + __exclusive_prefix,
+            __advance(__result_false, ((__chunk_first - __first) - __exclusive_prefix)),
+            __true_count,
+            __bitset);
 
-        // Report the position of the last iterator in the result range.
-        __out_iter = __chunk_result;
+        // Report the final occupancy.
+        __out_true_count = __exclusive_prefix + __true_count;
       };
 
   auto __ret = __statpart::__lookback_scan<size_t>(__first, __last, __setup, __scan_head, __scan_middle, __scan_tail);
   if (!__ret)
     return nullopt;
-  return __out_iter;
+  return __out_true_count;
 }
 
 } // namespace __statpart
@@ -226,19 +276,23 @@ _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2> __parallel_flagged_copy(
 template <class _ExecutionPolicy>
 struct __copy_if<__statpart_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _Pred>
-  _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2>
+  optional<_ForwardIterator2>
   operator()(_Policy&&, _ForwardIterator1 __first, _ForwardIterator1 __last, _ForwardIterator2 __result, _Pred __pred)
       const noexcept {
     if constexpr (__is_parallel_execution_policy_v<_ExecutionPolicy> &&
                   __has_random_access_iterator_category_or_concept<_ForwardIterator1>::value &&
                   __has_random_access_iterator_category_or_concept<_ForwardIterator2>::value) {
-      return __statpart::__parallel_flagged_copy(
+      auto __ret = __statpart::__parallel_flagged_copy(
           std::move(__first),
           std::move(__last),
-          std::move(__result),
+          __result,
+          __statpart::__void_iterator_tag{},
           [&](_ForwardIterator1 __f, _ForwardIterator1 __l, __statpart::__bitset_view __bs) {
             return __statpart::__count_and_cache_predicate_results(__f, __l, __pred, __bs);
           });
+      if (!__ret)
+        return nullopt;
+      return __result + *__ret;
     } else {
       return std::copy_if(std::move(__first), std::move(__last), std::move(__result), std::move(__pred));
     }
@@ -248,7 +302,7 @@ struct __copy_if<__statpart_backend_tag, _ExecutionPolicy> {
 template <class _ExecutionPolicy>
 struct __unique_copy<__statpart_backend_tag, _ExecutionPolicy> {
   template <class _Policy, class _ForwardIterator1, class _ForwardIterator2, class _BinaryPredicate>
-  _LIBCPP_HIDE_FROM_ABI optional<_ForwardIterator2>
+  optional<_ForwardIterator2>
   operator()(_Policy&&,
              _ForwardIterator1 __first,
              _ForwardIterator1 __last,
@@ -263,22 +317,62 @@ struct __unique_copy<__statpart_backend_tag, _ExecutionPolicy> {
           std::next(__first),
           std::move(__last),
           std::next(__result),
+          __statpart::__void_iterator_tag{},
           [&](_ForwardIterator1 __f, _ForwardIterator1 __l, __statpart::__bitset_view __bs) {
             return __statpart::__count_and_cache_adjacent_inequality(__f, __l, __pred, __bs);
           });
-      if (__ret) {
-        // Copy the first element only after the main copy finishes to ensure correctness in case of a bad_alloc.
-        *__result = *__first;
-      }
-      return __ret;
+      if (!__ret)
+        return nullopt;
+
+      // Copy the first element only after the main copy finishes to ensure correctness in case of a bad_alloc.
+      *__result = *__first;
+      return __result + *__ret + 1;
     } else {
       return std::unique_copy(std::move(__first), std::move(__last), std::move(__result), std::move(__pred));
     }
   }
 };
 
+template <class _ExecutionPolicy>
+struct __partition_copy<__statpart_backend_tag, _ExecutionPolicy> {
+  template <class _Policy,
+            class _ForwardIterator,
+            class _ForwardOutIterator1,
+            class _ForwardOutIterator2,
+            class _Predicate>
+  optional<pair<_ForwardOutIterator1, _ForwardOutIterator2>>
+  operator()(_Policy&&,
+             _ForwardIterator __first,
+             _ForwardIterator __last,
+             _ForwardOutIterator1 __out_true,
+             _ForwardOutIterator2 __out_false,
+             _Predicate __pred) const noexcept {
+    if constexpr (__is_parallel_execution_policy_v<_ExecutionPolicy> &&
+                  __has_random_access_iterator_category_or_concept<_ForwardIterator>::value &&
+                  __has_random_access_iterator_category_or_concept<_ForwardOutIterator1>::value &&
+                  __has_random_access_iterator_category_or_concept<_ForwardOutIterator2>::value) {
+      auto __ret = __statpart::__parallel_flagged_copy(
+          __first,
+          __last,
+          __out_true,
+          __out_false,
+          [&](_ForwardIterator __f, _ForwardIterator __l, __statpart::__bitset_view __bs) {
+            return __statpart::__count_and_cache_predicate_results(__f, __l, __pred, __bs);
+          });
+      if (!__ret)
+        return nullopt;
+
+      return pair<_ForwardOutIterator1, _ForwardOutIterator2>{
+          __out_true + *__ret, __out_false + ((__last - __first) - *__ret)};
+    } else {
+      return std::partition_copy(
+          std::move(__first), std::move(__last), std::move(__out_true), std::move(__out_false), std::move(__pred));
+    }
+  }
+};
+
 } // namespace __pstl
-_LIBCPP_END_EXPLICIT_ABI_ANNOTATIONS
+
 _LIBCPP_END_NAMESPACE_STD
 
 #endif // _LIBCPP_STD_VER >= 17

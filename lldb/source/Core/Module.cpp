@@ -615,11 +615,12 @@ uint32_t Module::ResolveSymbolContextsForFileSpec(
   return sc_list.GetSize() - initial_count;
 }
 
-void Module::FindGlobalVariables(ConstString name,
+void Module::FindGlobalVariables(llvm::StringRef name,
                                  const CompilerDeclContext &parent_decl_ctx,
                                  size_t max_matches, VariableList &variables) {
   if (SymbolFile *symbols = GetSymbolFile())
-    symbols->FindGlobalVariables(name, parent_decl_ctx, max_matches, variables);
+    symbols->FindGlobalVariables(ConstString(name), parent_decl_ctx,
+                                 max_matches, variables);
 }
 
 void Module::FindGlobalVariables(const RegularExpression &regex,
@@ -644,24 +645,26 @@ void Module::FindCompileUnits(const FileSpec &path,
 }
 
 Module::LookupInfo::LookupInfo(const LookupInfo &lookup_info,
-                               ConstString lookup_name)
-    : m_name(lookup_info.GetName()), m_lookup_name(lookup_name),
+                               std::string lookup_name)
+    : m_name(lookup_info.GetName()), m_lookup_name(std::move(lookup_name)),
       m_language(lookup_info.GetLanguageType()),
       m_name_type_mask(lookup_info.GetNameTypeMask()) {}
 
-Module::LookupInfo::LookupInfo(ConstString name,
-                               ConstString lookup_name_override,
+Module::LookupInfo::LookupInfo(std::string name,
+                               std::string lookup_name_override,
                                FunctionNameType name_type_mask,
                                LanguageType lang_type)
-    : m_name(name),
-      m_lookup_name(lookup_name_override ? lookup_name_override : name),
+    : m_name(std::move(name)), m_lookup_name(std::move(lookup_name_override)),
       m_language(lang_type) {
+  const bool has_lookup_name_override = !m_lookup_name.empty();
+  if (!has_lookup_name_override)
+    m_lookup_name = m_name;
   std::optional<ConstString> basename;
   Language *lang = Language::FindPlugin(lang_type);
 
   if (name_type_mask & eFunctionNameTypeAuto) {
     if (lang) {
-      auto info = lang->GetFunctionNameInfo(name);
+      auto info = lang->GetFunctionNameInfo(ConstString(m_name));
       if (info.first != eFunctionNameTypeNone) {
         m_name_type_mask |= info.first;
         if (!basename && info.second)
@@ -678,7 +681,7 @@ Module::LookupInfo::LookupInfo(ConstString name,
   } else {
     m_name_type_mask = name_type_mask;
     if (lang) {
-      auto info = lang->GetFunctionNameInfo(name);
+      auto info = lang->GetFunctionNameInfo(ConstString(m_name));
       if (info.first & m_name_type_mask) {
         // If the user asked for FunctionNameTypes that aren't possible,
         // then filter those out. (e.g. asking for Selectors on
@@ -696,20 +699,20 @@ Module::LookupInfo::LookupInfo(ConstString name,
     }
   }
 
-  if (basename && !lookup_name_override) {
+  if (basename && !has_lookup_name_override) {
     // The name supplied was incomplete for lookup purposes. For example, in C++
     // we may have gotten something like "a::count". In this case, we want to do
     // a lookup on the basename "count" and then make sure any matching results
     // contain "a::count" so that it would match "b::a::count" and "a::count".
     // This is why we set match_name_after_lookup to true.
-    m_lookup_name.SetString(*basename);
+    m_lookup_name = basename->GetStringRef().str();
     m_match_name_after_lookup = true;
   }
 }
 
 std::vector<Module::LookupInfo> Module::LookupInfo::MakeLookupInfos(
-    ConstString name, lldb::FunctionNameType name_type_mask,
-    lldb::LanguageType lang_type, ConstString lookup_name_override) {
+    llvm::StringRef name, lldb::FunctionNameType name_type_mask,
+    lldb::LanguageType lang_type, llvm::StringRef lookup_name_override) {
   std::vector<LanguageType> lang_types;
   if (lang_type != eLanguageTypeUnknown) {
     lang_types.push_back(lang_type);
@@ -730,8 +733,8 @@ std::vector<Module::LookupInfo> Module::LookupInfo::MakeLookupInfos(
   std::vector<Module::LookupInfo> infos;
   infos.reserve(lang_types.size());
   for (LanguageType lang_type : lang_types) {
-    Module::LookupInfo info(name, lookup_name_override, name_type_mask,
-                            lang_type);
+    Module::LookupInfo info(name.str(), lookup_name_override.str(),
+                            name_type_mask, lang_type);
     // The language of a lookup only matters for matching names that aren't
     // full names, so a lookup of full names that only differs from an earlier
     // one in its language would find the same functions again.
@@ -753,9 +756,9 @@ bool Module::LookupInfo::EqualsIgnoringLanguage(const LookupInfo &other) const {
 }
 
 bool Module::LookupInfo::NameMatchesLookupInfo(
-    ConstString function_name, LanguageType language_type) const {
+    llvm::StringRef function_name, LanguageType language_type) const {
   // We always keep unnamed symbols
-  if (!function_name)
+  if (function_name.empty())
     return true;
 
   // If we match exactly, we can return early
@@ -769,7 +772,7 @@ bool Module::LookupInfo::NameMatchesLookupInfo(
   // Mangled::SetValue for more context.
   const bool function_name_may_be_mangled =
       Mangled::GetManglingScheme(function_name) != Mangled::eManglingSchemeNone;
-  ConstString demangled_function_name = function_name;
+  ConstString demangled_function_name(function_name);
   if (function_name_may_be_mangled) {
     Mangled mangled_function_name(function_name);
     demangled_function_name = mangled_function_name.GetDemangledName();
@@ -787,15 +790,15 @@ bool Module::LookupInfo::NameMatchesLookupInfo(
 
 void Module::LookupInfo::Prune(SymbolContextList &sc_list,
                                size_t start_idx) const {
-  if (m_match_name_after_lookup && m_name) {
+  if (m_match_name_after_lookup && !m_name.empty()) {
     SymbolContext sc;
     size_t i = start_idx;
     while (i < sc_list.GetSize()) {
       if (!sc_list.GetContextAtIndex(i, sc))
         break;
 
-      bool keep_it =
-          NameMatchesLookupInfo(sc.GetFunctionName(), sc.GetLanguage());
+      bool keep_it = NameMatchesLookupInfo(sc.GetFunctionName().GetStringRef(),
+                                           sc.GetLanguage());
       if (keep_it)
         ++i;
       else
@@ -816,8 +819,9 @@ void Module::LookupInfo::Prune(SymbolContextList &sc_list,
         break;
       // Make sure the mangled and demangled names don't match before we try to
       // pull anything out
-      ConstString mangled_name(sc.GetFunctionName(Mangled::ePreferMangled));
-      ConstString full_name(sc.GetFunctionName());
+      llvm::StringRef mangled_name =
+          sc.GetFunctionName(Mangled::ePreferMangled).GetStringRef();
+      llvm::StringRef full_name = sc.GetFunctionName().GetStringRef();
       if (mangled_name != m_name && full_name != m_name) {
         std::unique_ptr<Language::MethodName> cpp_method =
             lang->GetMethodName(full_name);
@@ -834,7 +838,7 @@ void Module::LookupInfo::Prune(SymbolContextList &sc_list,
               qualified_name = cpp_method->GetBasename().str();
             else
               qualified_name = cpp_method->GetScopeQualifiedName();
-            if (qualified_name != m_name.GetCString()) {
+            if (qualified_name != m_name) {
               sc_list.RemoveContextAtIndex(i);
               continue;
             }
@@ -859,12 +863,12 @@ void Module::FindFunctions(llvm::ArrayRef<Module::LookupInfo> lookup_infos,
                            options.include_inlines, sc_list);
     if (options.include_symbols)
       if (Symtab *symtab = symbols->GetSymtab())
-        symtab->FindFunctionSymbols(lookup_info.GetLookupName(),
+        symtab->FindFunctionSymbols(ConstString(lookup_info.GetLookupName()),
                                     lookup_info.GetNameTypeMask(), sc_list);
   }
 }
 
-void Module::FindFunctions(ConstString name,
+void Module::FindFunctions(llvm::StringRef name,
                            const CompilerDeclContext &parent_decl_ctx,
                            FunctionNameType name_type_mask,
                            const ModuleFunctionSearchOptions &options,
@@ -1340,16 +1344,18 @@ SectionList *Module::GetUnifiedSectionList() {
   return m_sections_up.get();
 }
 
-const Symbol *Module::FindFirstSymbolWithNameAndType(ConstString name,
+const Symbol *Module::FindFirstSymbolWithNameAndType(llvm::StringRef name,
                                                      SymbolType symbol_type) {
-  LLDB_SCOPED_TIMERF(
-      "Module::FindFirstSymbolWithNameAndType (name = %s, type = %i)",
-      name.AsCString(""), symbol_type);
+  LLDB_SCOPED_TIMERV(
+      "Module::FindFirstSymbolWithNameAndType (name = {0}, type = {1})", name,
+      symbol_type);
   if (Symtab *symtab = GetSymtab())
     return symtab->FindFirstSymbolWithNameAndType(
-        name, symbol_type, Symtab::eDebugAny, Symtab::eVisibilityAny);
+        ConstString(name), symbol_type, Symtab::eDebugAny,
+        Symtab::eVisibilityAny);
   return nullptr;
 }
+
 void Module::SymbolIndicesToSymbolContextList(
     Symtab *symtab, std::vector<uint32_t> &symbol_indexes,
     SymbolContextList &sc_list) {
@@ -1368,22 +1374,24 @@ void Module::SymbolIndicesToSymbolContextList(
   }
 }
 
-void Module::FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
+void Module::FindFunctionSymbols(llvm::StringRef name, uint32_t name_type_mask,
                                  SymbolContextList &sc_list) {
-  LLDB_SCOPED_TIMERF("Module::FindSymbolsFunctions (name = %s, mask = 0x%8.8x)",
-                     name.AsCString(""), name_type_mask);
+  LLDB_SCOPED_TIMERV(
+      "Module::FindSymbolsFunctions (name = {0}, mask = {1:x+8})", name,
+      name_type_mask);
   if (Symtab *symtab = GetSymtab())
-    symtab->FindFunctionSymbols(name, name_type_mask, sc_list);
+    symtab->FindFunctionSymbols(ConstString(name), name_type_mask, sc_list);
 }
 
-void Module::FindSymbolsWithNameAndType(ConstString name,
+void Module::FindSymbolsWithNameAndType(llvm::StringRef name,
                                         SymbolType symbol_type,
                                         SymbolContextList &sc_list) {
   // No need to protect this call using m_mutex all other method calls are
   // already thread safe.
   if (Symtab *symtab = GetSymtab()) {
     std::vector<uint32_t> symbol_indexes;
-    symtab->FindAllSymbolsWithNameAndType(name, symbol_type, symbol_indexes);
+    symtab->FindAllSymbolsWithNameAndType(ConstString(name), symbol_type,
+                                          symbol_indexes);
     SymbolIndicesToSymbolContextList(symtab, symbol_indexes, sc_list);
   }
 }

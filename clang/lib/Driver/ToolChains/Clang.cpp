@@ -1188,6 +1188,14 @@ void Clang::AddPreprocessingOptions(Compilation &C, const JobAction &JA,
     CmdArgs.push_back(Args.MakeArgString(P));
   }
 
+  // Add HIP toolkit include paths after C++ stdlib but before system headers.
+  // This ensures the selected ROCm headers beat distro-installed HIP headers
+  // in /usr/include without breaking C++ #include_next chains.
+  // Skip when using LLVM offloading (-foffload-via-llvm): that mode uses its
+  // own offload headers instead of vendor ROCm headers.
+  if (JA.isOffloading(Action::OFK_HIP) && !UsesLLVMOffloading)
+    getToolChain().AddHIPIncludeArgsLate(Args, CmdArgs);
+
   // Add system include arguments for all targets but IAMCU.
   if (!IsIAMCU)
     forAllAssociatedToolChains(C, JA, getToolChain(),
@@ -2819,7 +2827,10 @@ static void CollectArgsForIntegratedAssembler(Compilation &C,
         }
         SparcTargetFeatures =
             llvm::StringSwitch<llvm::SmallVector<const char *>>(Value)
-                .Case("-Av8", {"-v8plus"})
+                .Case("-Av7", {"-v8plus", "-v8", "-mul"})
+                .Case("-Av8", {"-v8plus", "-v9", "+v8"})
+                // As in GNU as, these have all of the V8 instructions.
+                .Cases({"-Asparclite", "-Asparclet"}, {"-v8plus", "-v9", "+v8"})
                 .Case("-Av8plus", {"+v8plus", "+v9"})
                 .Case("-Av8plusa", {"+v8plus", "+v9", "+vis"})
                 .Case("-Av8plusb", {"+v8plus", "+v9", "+vis", "+vis2"})
@@ -5487,6 +5498,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   if (Args.hasFlag(options::OPT_fclangir, options::OPT_fno_clangir, false))
     CmdArgs.push_back("-fclangir");
 
+  // cc1 parses these in order and rejects values that are not ClangIR
+  // analysis warnings.
+  Args.addAllArgs(CmdArgs, {options::OPT_fclangir_analysis_warnings_EQ,
+                            options::OPT_fno_clangir_analysis_warnings});
+
   if (IsOpenMPDevice) {
     // We have to pass the triple of the host if compiling for an OpenMP device.
     const llvm::Triple &HostTriple =
@@ -6383,6 +6399,11 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
       A->render(Args, CmdArgs);
     else if (TC.getTriple().isPPC() &&
              (A->getOption().getID() != options::OPT_mlong_double_80))
+      A->render(Args, CmdArgs);
+    else if (TC.getTriple().isSPARC() &&
+             (A->getOption().matches(options::OPT_mlong_double_128) ||
+              (TC.getTriple().isSPARC32() &&
+               A->getOption().matches(options::OPT_mlong_double_64))))
       A->render(Args, CmdArgs);
     else
       D.Diag(diag::err_drv_unsupported_opt_for_target)
@@ -10110,6 +10131,13 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
       }
     }
   }
+
+  // GNU is the wrapper's default flavor. Pass any other flavor, so that a new
+  // flavor reaches the wrapper with no change here.
+  if (LinkerFlavor Flavor = Linker->getLinkerFlavor();
+      Flavor != LinkerFlavor::GNU)
+    CmdArgs.push_back(
+        Args.MakeArgString("--linker-flavor=" + getLinkerFlavorName(Flavor)));
 
   if (const llvm::Triple *AuxTriple = getToolChain().getAuxTriple())
     CmdArgs.push_back(

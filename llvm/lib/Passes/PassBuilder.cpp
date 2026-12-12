@@ -933,9 +933,40 @@ Expected<LoopUnrollOptions> parseLoopUnrollOptions(StringRef Params) {
       UnrollOpts.setUpperBound(Enable);
     } else if (ParamName == "prepare-for-lto") {
       UnrollOpts.setPrepareForLTO(Enable);
+    } else if (ParamName == "only-when-forced") {
+      UnrollOpts.setOnlyWhenForced(Enable);
+    } else if (ParamName == "forget-scev") {
+      UnrollOpts.setForgetSCEV(Enable);
     } else {
       return make_error<StringError>(
           formatv("invalid LoopUnrollPass parameter '{}'", ParamName).str(),
+          inconvertibleErrorCode());
+    }
+  }
+  return UnrollOpts;
+}
+
+Expected<LoopFullUnrollOptions> parseLoopFullUnrollOptions(StringRef Params) {
+  LoopFullUnrollOptions UnrollOpts;
+  while (!Params.empty()) {
+    StringRef ParamName;
+    std::tie(ParamName, Params) = Params.split(';');
+    std::optional<OptimizationLevel> OptLevel = parseOptLevel(ParamName);
+    if (OptLevel) {
+      UnrollOpts.setOptLevel(static_cast<int>(*OptLevel));
+      continue;
+    }
+
+    bool Enable = !ParamName.consume_front("no-");
+    if (ParamName == "prepare-for-lto") {
+      UnrollOpts.setPrepareForLTO(Enable);
+    } else if (ParamName == "only-when-forced") {
+      UnrollOpts.setOnlyWhenForced(Enable);
+    } else if (ParamName == "forget-scev") {
+      UnrollOpts.setForgetSCEV(Enable);
+    } else {
+      return make_error<StringError>(
+          formatv("invalid LoopFullUnrollPass parameter '{}'", ParamName).str(),
           inconvertibleErrorCode());
     }
   }
@@ -981,9 +1012,19 @@ Expected<bool> parseDropUnnecessaryAssumesPassOptions(StringRef Params) {
                                             "DropUnnecessaryAssumes");
 }
 
+Expected<bool> parseFixIrreduciblePassOptions(StringRef Params) {
+  return PassBuilder::parseSinglePassOption(Params, "switch-guards",
+                                            "FixIrreducible");
+}
+
 Expected<bool> parseLowerMatrixIntrinsicsPassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "minimal",
                                             "LowerMatrixIntrinsics");
+}
+
+Expected<bool> parseUnifyLoopExitsPassOptions(StringRef Params) {
+  return PassBuilder::parseSinglePassOption(Params, "switch-guards",
+                                            "UnifyLoopExits");
 }
 
 Expected<IRNormalizerOptions> parseIRNormalizerPassOptions(StringRef Params) {

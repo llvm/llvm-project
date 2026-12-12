@@ -10,6 +10,7 @@
 
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Shard/IR/ShardDialect.h"
+#include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/Attributes.h"
 #include "mlir/IR/BuiltinAttributes.h"
@@ -32,7 +33,7 @@
 #include <functional>
 #include <iterator>
 #include <numeric>
-#include <optional>
+#include <string>
 #include <utility>
 
 #define DEBUG_TYPE "shard-ops"
@@ -553,6 +554,40 @@ void ShardingOp::getAsmResultNames(
   setNameFn(getResult(), "sharding");
 }
 
+namespace {
+struct ShardedDimsOffsetsVerificationResult {
+  bool isValid;
+  std::string errorMessage;
+};
+} // namespace
+
+static ShardedDimsOffsetsVerificationResult
+verifyShardedDimsOffsets(ArrayRef<int64_t> offsets, GridAxesArrayAttr splitAxes,
+                         ArrayRef<int64_t> gridShape) {
+  if (offsets.empty())
+    return {true, {}};
+
+  uint64_t pos = 0;
+  for (GridAxesAttr innerSplitAxes : splitAxes) {
+    if (innerSplitAxes.empty())
+      continue;
+    int64_t numShards = 0, off = 0;
+    for (auto axis : innerSplitAxes.asArrayRef())
+      numShards += gridShape[axis];
+    for (int64_t i = 0; i <= numShards; ++i) {
+      if (offsets.size() <= pos + i)
+        return {false, "sharded dims offsets has wrong size."};
+      if (ShapedType::isStatic(offsets[pos + i])) {
+        if (offsets[pos + i] < off)
+          return {false, "sharded dims offsets must be non-decreasing."};
+        off = offsets[pos + i];
+      }
+    }
+    pos += numShards + 1;
+  }
+  return {true, {}};
+}
+
 LogicalResult ShardingOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   auto grid = ::getGridAndVerify(getOperation(), getGridAttr(), symbolTable);
   if (failed(grid)) {
@@ -568,28 +603,10 @@ LogicalResult ShardingOp::verifySymbolUses(SymbolTableCollection &symbolTable) {
   if (!shardedDimsOffsets.empty()) {
     auto gridShape = grid.value().getShape();
     assert(ShapedType::isStaticShape(gridShape));
-    uint64_t pos = 0;
-    for (auto [tensorAxis, innerSplitAxes] : llvm::enumerate(getSplitAxes())) {
-      if (!innerSplitAxes.empty()) {
-        int64_t numShards = 0, off = 0;
-        for (auto i : innerSplitAxes.asArrayRef()) {
-          numShards += gridShape[i];
-        }
-        for (int64_t i = 0; i <= numShards; ++i) {
-          if (shardedDimsOffsets.size() <= pos + i) {
-            return emitError() << "sharded dims offsets has wrong size.";
-          }
-          if (ShapedType::isStatic(shardedDimsOffsets[pos + i])) {
-            if (shardedDimsOffsets[pos + i] < off) {
-              return emitError()
-                     << "sharded dims offsets must be non-decreasing.";
-            }
-            off = shardedDimsOffsets[pos + i];
-          }
-        }
-        pos += numShards + 1;
-      }
-    }
+    auto result =
+        verifyShardedDimsOffsets(shardedDimsOffsets, getSplitAxes(), gridShape);
+    if (!result.isValid)
+      return emitError() << result.errorMessage;
   }
   return success();
 }
@@ -612,8 +629,9 @@ public:
                                     op.getDynamicShardedDimsOffsets(), b);
 
     // No constant operands were folded, just return;
-    bool modified = succeeded(foldDynamicIndexList(mixedHalos, true)) ||
-                    succeeded(foldDynamicIndexList(mixedOffs, true));
+    if (failed(foldDynamicIndexList(mixedHalos, true)) &&
+        failed(foldDynamicIndexList(mixedOffs, true)))
+      return failure();
 
     auto decomposedHalos = decomposeMixedValues(mixedHalos);
     auto staticHalos = decomposedHalos.first;
@@ -622,10 +640,22 @@ public:
     auto staticOffs = decomposedOffs.first;
     auto dynamicOffs = decomposedOffs.second;
 
+    if (!staticOffs.empty()) {
+      GridOp grid = SymbolTable::lookupNearestSymbolFrom<GridOp>(
+          op.getOperation(), op.getGridAttr());
+      if (!grid || !ShapedType::isStaticShape(grid.getShape()))
+        return failure();
+      auto result = verifyShardedDimsOffsets(staticOffs, op.getSplitAxes(),
+                                             grid.getShape());
+      if (!result.isValid) {
+        b.replaceOpWithNewOp<ub::PoisonOp>(op, op.getType());
+        return success();
+      }
+    }
+
     if (dynamicHalos.empty() && !staticHalos.empty()) {
       if (staticHalos[0] == 0 && llvm::all_equal(staticHalos)) {
         staticHalos.clear();
-        modified = true;
       }
     }
 
@@ -646,12 +676,7 @@ public:
       }
       if (allSame) {
         staticOffs.clear();
-        modified = true;
       }
-    }
-
-    if (!modified) {
-      return failure();
     }
 
     b.modifyOpInPlace(op, [&]() {

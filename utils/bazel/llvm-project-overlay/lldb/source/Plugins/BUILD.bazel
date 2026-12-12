@@ -176,6 +176,22 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "PluginTypeSystemCommon",
+    srcs = glob(["TypeSystem/common/*.cpp"]),
+    hdrs = glob(["TypeSystem/common/*.h"]),
+    includes = [".."],
+    deps = [
+        ":PluginsClang",
+        "//clang:basic",
+        "//lldb:Core",
+        "//lldb:Headers",
+        "//lldb:Symbol",
+        "//lldb:Utility",
+        "//llvm:Support",
+    ],
+)
+
 alias(
     name = "PluginExpressionParserClang",
     actual = ":PluginsClang",
@@ -1941,6 +1957,7 @@ cc_library(
     includes = [".."],
     deps = [
         ":PluginProcessUtility",
+        ":PluginTypeSystemCommon",
         ":PluginsClang",
         "//lldb:Breakpoint",
         "//lldb:Core",

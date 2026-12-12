@@ -27,7 +27,7 @@ void foo(void) {
 // CHECK-NOT: addrspacecast ptr addrspace(4) [[X]] to ptr{{$}}
 // CHECK: [[TASK:%.*]] = call {{.*}}ptr addrspace(4) @__kmpc_omp_task_alloc(
 // CHECK-NOT: addrspacecast ptr addrspace(4) [[TASK]] to ptr{{$}}
-// CHECK: getelementptr inbounds nuw %struct.kmp_task_t_with_privates, ptr addrspace(4) [[TASK]], i32 0, i32 0
+// CHECK: getelementptr inbounds nuw i8, ptr addrspace(4) [[TASK]], i64 0
 // CHECK: call {{.*}}i32 @__kmpc_omp_task(ptr addrspace(4) {{.*}}, i32 {{.*}}, ptr addrspace(4) [[TASK]])
 // CHECK: [[TASKLOOP:%.*]] = call {{.*}}ptr addrspace(4) @__kmpc_omp_task_alloc(
 // CHECK-NOT: addrspacecast ptr addrspace(4) [[TASKLOOP]] to ptr{{$}}

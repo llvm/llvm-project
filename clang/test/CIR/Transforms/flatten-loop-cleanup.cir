@@ -196,8 +196,9 @@ module {
   // CHECK:         %[[IDR:.*]] = cir.const #cir.int<2> : !s32i
   // CHECK:         cir.store %[[IDR]], %[[SLOT]]
   // CHECK:         cir.br ^[[CLEANUP]]
+  // The condition-false exit is a break, so it shares the break destination.
   // CHECK:       ^[[CONDFALSE]]:
-  // CHECK:         %[[IDF:.*]] = cir.const #cir.int<3> : !s32i
+  // CHECK:         %[[IDF:.*]] = cir.const #cir.int<0> : !s32i
   // CHECK:         cir.store %[[IDF]], %[[SLOT]]
   // CHECK:         cir.br ^[[CLEANUP]]
   // CHECK:       ^[[CLEANUP]]:
@@ -206,9 +207,8 @@ module {
   // CHECK:         cir.switch.flat %[[D]] : !s32i, ^[[UNREACHABLE:bb[0-9]+]] [
   // CHECK:           0: ^[[BREAK_CONT:bb[0-9]+]],
   // CHECK:           1: ^[[CONTINUE_CONT:bb[0-9]+]],
-  // CHECK:           2: ^[[RETURN_CONT:bb[0-9]+]],
-  // CHECK:           3: ^[[FALSE_CONT:bb[0-9]+]]
-  // CHECK:         ]
+  // CHECK:           2: ^[[RETURN_CONT:bb[0-9]+]]
+  // CHECK-NEXT:    ]
   // CHECK:       ^[[BREAK_CONT]]:
   // CHECK:         cir.br ^[[EXIT]]
   // CHECK:       ^[[CONTINUE_CONT]]:
@@ -216,8 +216,6 @@ module {
   // CHECK:       ^[[RETURN_CONT]]:
   // CHECK:         %[[R:.*]] = cir.const #cir.int<42> : !s32i
   // CHECK:         cir.return %[[R]] : !s32i
-  // CHECK:       ^[[FALSE_CONT]]:
-  // CHECK:         cir.br ^[[EXIT]]
   // CHECK:       ^[[UNREACHABLE]]:
   // CHECK:         cir.unreachable
   // CHECK:       ^[[EXIT]]:
@@ -288,8 +286,9 @@ module {
   // CHECK:         %[[IDS:.*]] = cir.const #cir.int<0> : !s32i
   // CHECK:         cir.store %[[IDS]], %[[SLOT]]
   // CHECK:         cir.br ^[[CLEANUP]]
+  // The condition-false exit is a break, so it shares the break destination.
   // CHECK:       ^[[CONDFALSE]]:
-  // CHECK:         %[[IDF:.*]] = cir.const #cir.int<3> : !s32i
+  // CHECK:         %[[IDF:.*]] = cir.const #cir.int<1> : !s32i
   // CHECK:         cir.store %[[IDF]], %[[SLOT]]
   // CHECK:         cir.br ^[[CLEANUP]]
   // CHECK:       ^[[CLEANUP]]:
@@ -298,9 +297,8 @@ module {
   // CHECK:         cir.switch.flat %[[D]] : !s32i, ^[[UNREACHABLE:bb[0-9]+]] [
   // CHECK:           0: ^[[STEP_CONT:bb[0-9]+]],
   // CHECK:           1: ^[[BREAK_CONT:bb[0-9]+]],
-  // CHECK:           2: ^[[RETURN_CONT:bb[0-9]+]],
-  // CHECK:           3: ^[[FALSE_CONT:bb[0-9]+]]
-  // CHECK:         ]
+  // CHECK:           2: ^[[RETURN_CONT:bb[0-9]+]]
+  // CHECK-NEXT:    ]
   // CHECK:       ^[[STEP_CONT]]:
   // CHECK:         cir.br ^[[FORWARD:bb[0-9]+]]
   // CHECK:       ^[[BREAK_CONT]]:
@@ -308,8 +306,6 @@ module {
   // CHECK:       ^[[RETURN_CONT]]:
   // CHECK:         %[[R:.*]] = cir.const #cir.int<42> : !s32i
   // CHECK:         cir.return %[[R]] : !s32i
-  // CHECK:       ^[[FALSE_CONT]]:
-  // CHECK:         cir.br ^[[EXIT]]
   // CHECK:       ^[[UNREACHABLE]]:
   // CHECK:         cir.unreachable
   // CHECK:       ^[[FORWARD]]:

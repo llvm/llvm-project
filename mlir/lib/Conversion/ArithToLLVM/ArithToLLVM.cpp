@@ -29,10 +29,8 @@
 #include "mlir/Pass/Pass.h"
 #include <type_traits>
 
-namespace mlir {
 #define GEN_PASS_DEF_ARITHTOLLVMCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

@@ -591,19 +591,6 @@ def TFRI64_V4 : InstHexagon<(outs DoubleRegs:$dst),
     "$dst = #$src1", [], "",
     A2_combineii.Itinerary, TypeALU32_2op>, OpcodeHexagon;
 
-// Hexagon doesn't have a vector multiply with C semantics.
-// Instead, generate a pseudo instruction that gets expanded into two
-// scalar MPYI instructions.
-// This is expanded by ExpandPostRAPseudos.
-let isPseudo = 1 in
-def PS_vmulw : PseudoM<(outs DoubleRegs:$Rd),
-      (ins DoubleRegs:$Rs, DoubleRegs:$Rt), "", []>;
-
-let isPseudo = 1 in
-def PS_vmulw_acc : PseudoM<(outs DoubleRegs:$Rd),
-      (ins DoubleRegs:$Rx, DoubleRegs:$Rs, DoubleRegs:$Rt), "", [],
-      "$Rd = $Rx">;
-
 def DuplexIClass0:  InstDuplex < 0 >;
 def DuplexIClass1:  InstDuplex < 1 >;
 def DuplexIClass2:  InstDuplex < 2 >;

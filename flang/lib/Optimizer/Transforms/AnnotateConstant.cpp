@@ -12,10 +12,8 @@
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "mlir/IR/BuiltinAttributes.h"
 
-namespace fir {
 #define GEN_PASS_DEF_ANNOTATECONSTANTOPERANDS
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-annotate-constant"
 

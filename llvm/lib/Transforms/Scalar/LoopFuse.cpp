@@ -1525,7 +1525,7 @@ private:
   /// This method will determine if two fusion candidates have the same guards.
   /// The guards are considered the same if:
   ///   1. The instructions to compute the condition used in the compare are
-  ///      identical.
+  ///      identical. Distinct freeze instructions are excluded.
   ///   2. The successors of the guard have the same flow into/around the loop.
   /// If the compare instructions are identical, then the first successor of the
   /// guard must go to the same place (either the preheader of the loop or the
@@ -1544,6 +1544,12 @@ private:
       return false;
 
     if (FC0CmpInst && FC1CmpInst && !FC0CmpInst->isIdenticalTo(FC1CmpInst))
+      return false;
+
+    // Distinct freezes may choose different values even with identical
+    // operands.
+    if (FC0CmpInst && FC1CmpInst && FC0CmpInst != FC1CmpInst &&
+        isa<FreezeInst>(FC0CmpInst))
       return false;
 
     // The compare instructions are identical.

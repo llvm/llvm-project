@@ -91,6 +91,9 @@ page](https://llvm.org/releases/).
   the atomic operation; the memory ordering of the operation already provides
   the flushes that the construct implies.
 
+- Flang now emits call-site optimization hints for OpenMP `ASSUME NO_OPENMP`.
+  These hints are not emitted for dynamically dispatched type-bound calls.
+
 - Added support for the OpenMP implementation-defined extension sentinels
   (OpenMP 5.2, section 3.1): `!$omx`, `c$omx` and `*$omx` in fixed source form
   and `!$ompx` in free source form. These sentinels are recognized like their
@@ -237,6 +240,15 @@ page](https://llvm.org/releases/).
     unaffected.
 
 ## Build System Changes
+
+- Flang libraries and tools no longer link every MLIR dialect and
+  extension library; each lists the MLIR libraries it uses. `FIRSupport` no
+  longer links `MLIRRegisterAllDialects` or `MLIRRegisterAllExtensions`.
+  `InitFIR.h` includes only the dialect and pass headers it registers; the
+  set of registered dialects and passes is unchanged. Out-of-tree code that
+  relied on `InitFIR.h` including `mlir/InitAllDialects.h` or
+  `mlir/Conversion/Passes.h`, or on those two libraries arriving through
+  `FIRSupport`, must include and link them itself.
 
 ## New Issues Found
 

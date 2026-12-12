@@ -2888,6 +2888,13 @@ public:
   }
 };
 
+enum class TypeTraitReturnType {
+  Bool,
+  SizeT,
+  StrongOrdering,
+  StringLiteral,
+};
+
 /// A type trait used in the implementation of various C++11 and
 /// Library TR1 trait templates.
 ///
@@ -2909,14 +2916,14 @@ class TypeTraitExpr final
                 ArrayRef<TypeSourceInfo *> Args, SourceLocation RParenLoc,
                 std::variant<bool, APValue, ComparisonCategoryResult> Value);
 
-  TypeTraitExpr(EmptyShell Empty, bool IsStoredAsBool);
+  TypeTraitExpr(EmptyShell Empty, TypeTraitReturnType ResultKind);
 
   size_t numTrailingObjects(OverloadToken<TypeSourceInfo *>) const {
     return getNumArgs();
   }
 
   size_t numTrailingObjects(OverloadToken<APValue>) const {
-    return TypeTraitExprBits.IsBooleanTypeTrait ? 0 : 1;
+    return isStoredAsBoolean() ? 0 : 1;
   }
 
 public:
@@ -2948,7 +2955,7 @@ public:
                                SourceLocation RParenLoc, StringRef Value);
 
   static TypeTraitExpr *CreateDeserialized(const ASTContext &C,
-                                           bool IsStoredAsBool,
+                                           TypeTraitReturnType ResultKind,
                                            unsigned NumArgs);
 
   /// Determine which type trait this expression uses.
@@ -2956,25 +2963,29 @@ public:
     return static_cast<TypeTrait>(TypeTraitExprBits.Kind);
   }
 
-  bool isStoredAsBoolean() const {
-    return TypeTraitExprBits.IsBooleanTypeTrait;
+  TypeTraitReturnType getResultKind() const {
+    return static_cast<TypeTraitReturnType>(TypeTraitExprBits.ReturnType);
   }
 
-  bool isStoredAsComparisonResult() const {
-    return TypeTraitExprBits.IsComparisonResult;
+  bool isStoredAsBoolean() const {
+    return getResultKind() == TypeTraitReturnType::Bool;
+  }
+
+  bool isStoredAsStrongOrdering() const {
+    return getResultKind() == TypeTraitReturnType::StrongOrdering;
   }
 
   bool isStoredAsStringLiteral() const {
-    return TypeTraitExprBits.IsStringLiteral;
+    return getResultKind() == TypeTraitReturnType::StringLiteral;
   }
 
   bool getBoolValue() const {
-    assert(!isValueDependent() && TypeTraitExprBits.IsBooleanTypeTrait);
+    assert(!isValueDependent() && isStoredAsBoolean());
     return TypeTraitExprBits.Value;
   }
 
   const APValue &getAPValue() const {
-    assert(!isValueDependent() && !TypeTraitExprBits.IsBooleanTypeTrait);
+    assert(!isValueDependent() && !isStoredAsBoolean());
     return *getTrailingObjects<APValue>();
   }
 

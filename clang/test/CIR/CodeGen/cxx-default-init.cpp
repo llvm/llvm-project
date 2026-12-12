@@ -61,17 +61,17 @@ struct ZeroInit {
 // LLVM:   %[[THIS_ALLOCA:.*]] = alloca ptr
 // LLVM:   %[[ITER:.*]] = alloca ptr
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// LLVM:   %[[I:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 0
+// LLVM:   %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // LLVM:   store i32 0, ptr %[[I]]
-// LLVM:   %[[P:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 1
-// LLVM:   %[[P_A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 0
+// LLVM:   %[[P:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 4
+// LLVM:   %[[P_A:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // LLVM:   store i32 0, ptr %[[P_A]]
-// LLVM:   %[[P_B:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 1
+// LLVM:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // LLVM:   store i32 0, ptr %[[P_B]]
-// LLVM:   %[[ARR:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 2
-// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr i32, ptr %[[ARR]], i32 0
+// LLVM:   %[[ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 12
+// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
 // LLVM:   store ptr %[[ARR_BEGIN]], ptr %[[ITER]]
-// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds i32, ptr %[[ARR_BEGIN]], i64 4
+// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds i8, ptr %[[ARR_BEGIN]], i64 16
 // LLVM:   br label %[[LOOP_BODY:.*]]
 // LLVM: [[LOOP_COND:.*]]:
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[ITER]]
@@ -80,40 +80,40 @@ struct ZeroInit {
 // LLVM: [[LOOP_BODY]]:
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[ITER]]
 // LLVM:   store i32 0, ptr %[[CUR]]
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i32, ptr %[[CUR]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 4
 // LLVM:   store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM:   br label %[[LOOP_COND]]
 // LLVM: [[LOOP_END]]:
-// LLVM:   %[[C:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 3
+// LLVM:   %[[C:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 28
 // LLVM:   store { float, float } zeroinitializer, ptr %[[C]]
-// LLVM:   %[[BF:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 4
+// LLVM:   %[[BF:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 36
 // LLVM:   store i8 0, ptr %[[BF]]
 
 // OGCG: define{{.*}} void @_ZN8ZeroInitC2Ev(ptr {{.*}} %[[THIS_ARG:.*]])
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA:.*]]
-// OGCG:   %[[I:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   store i32 0, ptr %[[I]]
-// OGCG:   %[[P:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 1
-// OGCG:   %[[P_A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 0
+// OGCG:   %[[P:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 4
+// OGCG:   %[[P_A:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // OGCG:   store i32 0, ptr %[[P_A]]
-// OGCG:   %[[P_B:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 1
+// OGCG:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // OGCG:   store i32 0, ptr %[[P_B]]
-// OGCG:   %[[ARR:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 2
-// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds i32, ptr %[[ARR]], i64 4
+// OGCG:   %[[ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 12
+// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 16
 // OGCG:   br label %[[LOOP_BODY:.*]]
 // OGCG: [[LOOP_BODY]]:
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[ARR]], %entry ], [ %[[NEXT:.*]], %[[LOOP_BODY]] ]
 // OGCG:   store i32 0, ptr %[[CUR]]
-// OGCG:   %[[NEXT]] = getelementptr inbounds i32, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 4
 // OGCG:   %[[CMP:.*]] = icmp eq ptr %[[NEXT]], %[[ARR_END]]
 // OGCG:   br i1 %[[CMP]], label %[[LOOP_END:.*]], label %[[LOOP_BODY]]
 // OGCG: [[LOOP_END]]:
-// OGCG:   %[[C:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 3
-// OGCG:   %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[C]], i32 0, i32 0
-// OGCG:   %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[C]], i32 0, i32 1
+// OGCG:   %[[C:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 28
+// OGCG:   %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C]], i64 0
+// OGCG:   %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C]], i64 4
 // OGCG:   store float 0.000000e+00, ptr %[[C_REAL_PTR]]
 // OGCG:   store float 0.000000e+00, ptr %[[C_IMAG_PTR]]
-// OGCG:   %[[BF:.*]] = getelementptr inbounds nuw %struct.ZeroInit, ptr %[[THIS]], i32 0, i32 4
+// OGCG:   %[[BF:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 36
 // OGCG:   store i8 0, ptr %[[BF]]
 
 struct ValueInit {
@@ -175,21 +175,21 @@ struct ValueInit {
 // LLVM:   %[[THIS_ALLOCA:.*]] = alloca ptr
 // LLVM:   %[[ITER:.*]] = alloca ptr
 // LLVM:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA]]
-// LLVM:   %[[I:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 0
+// LLVM:   %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // LLVM:   store i32 1, ptr %[[I]]
-// LLVM:   %[[P:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 1
-// LLVM:   %[[P_A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 0
+// LLVM:   %[[P:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 4
+// LLVM:   %[[P_A:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // LLVM:   store i32 2, ptr %[[P_A]]
-// LLVM:   %[[P_B:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 1
+// LLVM:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // LLVM:   store i32 3, ptr %[[P_B]]
-// LLVM:   %[[ARR:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 2
-// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr i32, ptr %[[ARR]], i32 0
+// LLVM:   %[[ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 12
+// LLVM:   %[[ARR_BEGIN:.*]] = getelementptr i8, ptr %[[ARR]], i64 0
 // LLVM:   store i32 4, ptr %[[ARR_BEGIN]]
-// LLVM:   %[[ARR_1:.*]] = getelementptr inbounds i32, ptr %[[ARR_BEGIN]], i64 1
+// LLVM:   %[[ARR_1:.*]] = getelementptr inbounds i8, ptr %[[ARR_BEGIN]], i64 4
 // LLVM:   store i32 5, ptr %[[ARR_1]]
-// LLVM:   %[[ARR_2:.*]] = getelementptr inbounds i32, ptr %[[ARR_1]], i64 1
+// LLVM:   %[[ARR_2:.*]] = getelementptr inbounds i8, ptr %[[ARR_1]], i64 4
 // LLVM:   store ptr %[[ARR_2]], ptr %[[ITER]]
-// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds i32, ptr %[[ARR_BEGIN]], i64 4
+// LLVM:   %[[ARR_END:.*]] = getelementptr inbounds i8, ptr %[[ARR_BEGIN]], i64 16
 // LLVM:   br label %[[LOOP_BODY:.*]]
 // LLVM: [[LOOP_COND:.*]]:
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[ITER]]
@@ -198,44 +198,44 @@ struct ValueInit {
 // LLVM: [[LOOP_BODY]]:
 // LLVM:   %[[CUR:.*]] = load ptr, ptr %[[ITER]]
 // LLVM:   store i32 0, ptr %[[CUR]]
-// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i32, ptr %[[CUR]], i64 1
+// LLVM:   %[[NEXT:.*]] = getelementptr inbounds i8, ptr %[[CUR]], i64 4
 // LLVM:   store ptr %[[NEXT]], ptr %[[ITER]]
 // LLVM:   br label %[[LOOP_COND]]
 // LLVM: [[LOOP_END]]:
-// LLVM:   %[[C:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 3
+// LLVM:   %[[C:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 28
 // LLVM:   store { float, float } { float 6.000000e+00, float 7.000000e+00 }, ptr %[[C]]
-// LLVM:   %[[BF:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 4
+// LLVM:   %[[BF:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 36
 // LLVM:   store i8 -1, ptr %[[BF]]
 
 // OGCG: define{{.*}} void @_ZN9ValueInitC2Ev(ptr {{.*}} %[[THIS_ARG:.*]])
 // OGCG:   %[[THIS:.*]] = load ptr, ptr %[[THIS_ALLOCA:.*]]
-// OGCG:   %[[I:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 0
+// OGCG:   %[[I:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 0
 // OGCG:   store i32 1, ptr %[[I]]
-// OGCG:   %[[P:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 1
-// OGCG:   %[[P_A:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 0
+// OGCG:   %[[P:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 4
+// OGCG:   %[[P_A:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 0
 // OGCG:   store i32 2, ptr %[[P_A]]
-// OGCG:   %[[P_B:.*]] = getelementptr inbounds nuw %struct.Pair, ptr %[[P]], i32 0, i32 1
+// OGCG:   %[[P_B:.*]] = getelementptr inbounds nuw i8, ptr %[[P]], i64 4
 // OGCG:   store i32 3, ptr %[[P_B]]
-// OGCG:   %[[ARR:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 2
+// OGCG:   %[[ARR:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 12
 // OGCG:   store i32 4, ptr %[[ARR]]
-// OGCG:   %[[ARR_1:.*]] = getelementptr inbounds i32, ptr %[[ARR]], i64 1
+// OGCG:   %[[ARR_1:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 4
 // OGCG:   store i32 5, ptr %[[ARR_1]]
-// OGCG:   %[[ARR_BEGIN:.*]] = getelementptr inbounds i32, ptr %[[ARR]], i64 2
-// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds i32, ptr %[[ARR]], i64 4
+// OGCG:   %[[ARR_BEGIN:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 8
+// OGCG:   %[[ARR_END:.*]] = getelementptr inbounds i8, ptr %[[ARR]], i64 16
 // OGCG:   br label %[[LOOP_BODY:.*]]
 // OGCG: [[LOOP_BODY]]:
 // OGCG:   %[[CUR:.*]] = phi ptr [ %[[ARR_BEGIN]], %entry ], [ %[[NEXT:.*]], %[[LOOP_BODY]] ]
 // OGCG:   store i32 0, ptr %[[CUR]]
-// OGCG:   %[[NEXT]] = getelementptr inbounds i32, ptr %[[CUR]], i64 1
+// OGCG:   %[[NEXT]] = getelementptr inbounds i8, ptr %[[CUR]], i64 4
 // OGCG:   %[[CMP:.*]] = icmp eq ptr %[[NEXT]], %[[ARR_END]]
 // OGCG:   br i1 %[[CMP]], label %[[LOOP_END:.*]], label %[[LOOP_BODY]]
 // OGCG: [[LOOP_END]]:
-// OGCG:   %[[C:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 3
-// OGCG:   %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[C]], i32 0, i32 0
-// OGCG:   %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw { float, float }, ptr %[[C]], i32 0, i32 1
+// OGCG:   %[[C:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 28
+// OGCG:   %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C]], i64 0
+// OGCG:   %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C]], i64 4
 // OGCG:   store float 6.000000e+00, ptr %[[C_REAL_PTR]]
 // OGCG:   store float 7.000000e+00, ptr %[[C_IMAG_PTR]]
-// OGCG:   %[[BF:.*]] = getelementptr inbounds nuw %struct.ValueInit, ptr %[[THIS]], i32 0, i32 4
+// OGCG:   %[[BF:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS]], i64 36
 // OGCG:   store i8 -1, ptr %[[BF]]
 
 void use_structs() {

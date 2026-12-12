@@ -16,7 +16,12 @@
 include "mlir/Pass/PassBase.td"
 include "mlir/Rewrite/PassUtil.td"
 
-def CanonicalizerPass : Pass<"canonicalize"> {
+class TransformsPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def CanonicalizerPass : TransformsPass<"canonicalize"> {
   let summary = "Canonicalize operations";
   let description = [{
     This pass performs various types of canonicalizations over a set of
@@ -62,7 +67,7 @@ def CanonicalizerPass : Pass<"canonicalize"> {
   ] # RewritePassUtils.options;
 }
 
-def ControlFlowSinkPass : Pass<"control-flow-sink"> {
+def ControlFlowSinkPass : TransformsPass<"control-flow-sink"> {
   let summary = "Sink operations into conditional blocks";
   let description = [{
     This pass implements control-flow sink on operations that implement
@@ -85,7 +90,7 @@ def ControlFlowSinkPass : Pass<"control-flow-sink"> {
   ];
 }
 
-def CSEPass : Pass<"cse"> {
+def CSEPass : TransformsPass<"cse"> {
   let summary = "Eliminate common sub-expressions";
   let description = [{
     This pass implements a generalized algorithm for common sub-expression
@@ -100,7 +105,7 @@ def CSEPass : Pass<"cse"> {
   ];
 }
 
-def TrivialDeadCodeEliminationPass : Pass<"trivial-dce"> {
+def TrivialDeadCodeEliminationPass : TransformsPass<"trivial-dce"> {
   let summary = "Remove trivially dead operations and blocks";
   let description = [{
     This pass eliminates only trivially dead operations; that is,
@@ -124,7 +129,7 @@ def TrivialDeadCodeEliminationPass : Pass<"trivial-dce"> {
   ];
 }
 
-def RemoveDeadValuesPass : Pass<"remove-dead-values"> {
+def RemoveDeadValuesPass : TransformsPass<"remove-dead-values"> {
   let summary = "Remove dead values";
   let description = [{
     The goal of this pass is optimization (reducing runtime) by removing
@@ -289,7 +294,7 @@ def RemoveDeadValuesPass : Pass<"remove-dead-values"> {
   let dependentDialects = ["ub::UBDialect"];
 }
 
-def PrintIRPass : Pass<"print-ir"> {
+def PrintIRPass : TransformsPass<"print-ir"> {
   let summary = "Print IR on the debug stream";
   let description = [{
     Print the entire IR on the debug stream. This is meant for debugging
@@ -300,7 +305,7 @@ def PrintIRPass : Pass<"print-ir"> {
   ];
 }
 
-def GenerateRuntimeVerificationPass : Pass<"generate-runtime-verification"> {
+def GenerateRuntimeVerificationPass : TransformsPass<"generate-runtime-verification"> {
   let summary = "Generate additional runtime op verification checks";
   let description = [{
     This pass generates op-specific runtime checks using the
@@ -315,8 +320,7 @@ def GenerateRuntimeVerificationPass : Pass<"generate-runtime-verification"> {
   ];
 }
 
-
-def InlinerPass : Pass<"inline"> {
+def InlinerPass : TransformsPass<"inline"> {
   let summary = "Inline function calls";
   let options = [
     Option<"defaultPipelineStr", "default-pipeline", "std::string",
@@ -339,7 +343,7 @@ def InlinerPass : Pass<"inline"> {
   ];
 }
 
-def LocationSnapshot : Pass<"snapshot-op-locations"> {
+def LocationSnapshot : TransformsPass<"snapshot-op-locations"> {
   let summary = "Generate new locations from the current IR";
   let description = [{
     This pass allows for generating new locations from the IR during any stage
@@ -392,15 +396,15 @@ def LocationSnapshot : Pass<"snapshot-op-locations"> {
   ];
 }
 
-def LoopInvariantCodeMotionPass : Pass<"loop-invariant-code-motion"> {
+def LoopInvariantCodeMotionPass : TransformsPass<"loop-invariant-code-motion"> {
   let summary = "Hoist loop invariant instructions outside of the loop";
 }
 
-def LoopInvariantSubsetHoistingPass : Pass<"loop-invariant-subset-hoisting"> {
+def LoopInvariantSubsetHoistingPass : TransformsPass<"loop-invariant-subset-hoisting"> {
   let summary = "Hoist loop invariant subset ops outside of the loop";
 }
 
-def Mem2Reg : Pass<"mem2reg"> {
+def Mem2Reg : TransformsPass<"mem2reg"> {
   let summary = "Promotes memory slots into values.";
   let description = [{
     This pass removes loads out of and stores into a memory slot, and turns
@@ -431,7 +435,7 @@ def Mem2Reg : Pass<"mem2reg"> {
   ];
 }
 
-def PrintOpStatsPass : Pass<"print-op-stats"> {
+def PrintOpStatsPass : TransformsPass<"print-op-stats"> {
   let summary = "Print statistics of operations";
   let options = [
     Option<"printAsJSON", "json", "bool", /*default=*/"false",
@@ -439,7 +443,7 @@ def PrintOpStatsPass : Pass<"print-op-stats"> {
   ];
 }
 
-def SCCPPass : Pass<"sccp"> {
+def SCCPPass : TransformsPass<"sccp"> {
   let summary = "Sparse Conditional Constant Propagation";
   let description = [{
     This pass implements a general algorithm for sparse conditional constant
@@ -452,7 +456,7 @@ def SCCPPass : Pass<"sccp"> {
   }];
 }
 
-def SROA : Pass<"sroa"> {
+def SROA : TransformsPass<"sroa"> {
   let summary = "Scalar Replacement of Aggregates";
   let description = [{
     Scalar Replacement of Aggregates. Replaces allocations of aggregates into
@@ -488,7 +492,7 @@ def SROA : Pass<"sroa"> {
   ];
 }
 
-def StripDebugInfoPass : Pass<"strip-debuginfo"> {
+def StripDebugInfoPass : TransformsPass<"strip-debuginfo"> {
   let summary = "Strip debug info from all operations";
   let description = [{
     This pass strips the IR of any location information, by replacing all
@@ -496,7 +500,7 @@ def StripDebugInfoPass : Pass<"strip-debuginfo"> {
   }];
 }
 
-def SymbolDCEPass : Pass<"symbol-dce"> {
+def SymbolDCEPass : TransformsPass<"symbol-dce"> {
   let summary = "Eliminate dead symbols";
   let description = [{
     This pass deletes all symbols that are found to be unreachable. This is done
@@ -541,7 +545,7 @@ def SymbolDCEPass : Pass<"symbol-dce"> {
   ];
 }
 
-def SymbolPrivatizePass : Pass<"symbol-privatize"> {
+def SymbolPrivatizePass : TransformsPass<"symbol-privatize"> {
   let summary = "Mark symbols private";
   let description = [{
     This pass marks all top-level symbols of the operation run as `private`
@@ -553,7 +557,7 @@ def SymbolPrivatizePass : Pass<"symbol-privatize"> {
   ];
 }
 
-def ViewOpGraphPass : Pass<"view-op-graph"> {
+def ViewOpGraphPass : TransformsPass<"view-op-graph"> {
   let summary = "Print Graphviz visualization of an operation";
   let description = [{
     This pass prints a Graphviz graph of a module.
@@ -582,7 +586,7 @@ def ViewOpGraphPass : Pass<"view-op-graph"> {
   ];
 }
 
-def TopologicalSortPass : Pass<"topological-sort"> {
+def TopologicalSortPass : TransformsPass<"topological-sort"> {
   let summary = "Sort regions without SSA dominance in topological order";
   let description = [{
     Recursively sorts all nested regions without SSA dominance in topological
@@ -598,7 +602,7 @@ def TopologicalSortPass : Pass<"topological-sort"> {
 
 }
 
-def CompositeFixedPointPass : Pass<"composite-fixed-point-pass"> {
+def CompositeFixedPointPass : TransformsPass<"composite-fixed-point-pass"> {
   let summary = "Composite fixed point pass";
   let description = [{
     Composite pass runs provided set of passes until fixed point or maximum
@@ -628,7 +632,7 @@ def CompositeFixedPointPass : Pass<"composite-fixed-point-pass"> {
 }
 
 def BubbleDownMemorySpaceCasts :
-    Pass<"bubble-down-memory-space-casts"> {
+    TransformsPass<"bubble-down-memory-space-casts"> {
   let summary = "Bubbles down memory-space cast operations.";
   let description = [{
     This pass tries to iteratively bubble down all possible memory-space cast

@@ -19,6 +19,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 
 namespace cir {
@@ -73,9 +74,9 @@ packArgsIntoNVPTXFormatBuffer(cir::OffloadPrintfOp op, mlir::ValueRange args,
   mlir::Value alloca;
   {
     mlir::OpBuilder::InsertionGuard guard(rewriter);
-    auto fn = op->getParentOfType<mlir::LLVM::LLVMFuncOp>();
+    auto fn = op->getParentOfType<mlir::FunctionOpInterface>();
     assert(fn && "lowering expects printf to be inside a function");
-    rewriter.setInsertionPointToStart(&fn.getBody().front());
+    rewriter.setInsertionPointToStart(&fn.getFunctionBody().front());
     mlir::Value one =
         mlir::LLVM::ConstantOp::create(rewriter, loc, rewriter.getI32Type(), 1);
     alloca =

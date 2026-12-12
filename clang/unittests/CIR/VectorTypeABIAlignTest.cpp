@@ -216,4 +216,32 @@ TEST_F(VectorTypeABIAlignTest, SveCountLayout) {
   module->erase();
 }
 
+// An SVE tuple is the number of vectors times the size of its vector, and has
+// the alignment of its vector.
+TEST_F(VectorTypeABIAlignTest, SveTupleLayout) {
+  OpBuilder builder(&context);
+  auto module = ModuleOp::create(builder.getUnknownLoc());
+  cir::CIRDataLayout dl(module);
+  mlir::Type u1 = cir::IntType::get(&context, 1, /*isSigned=*/false);
+
+  auto svfloat32 =
+      cir::VectorType::getScalable(f32(), 4, cir::VectorAbiKind::SVEData);
+  auto svfloat32x3 = cir::SveTupleType::get(svfloat32, 3);
+  EXPECT_TRUE(cir::isSized(svfloat32x3));
+  EXPECT_EQ(dl.layout.getTypeSizeInBits(svfloat32x3),
+            llvm::TypeSize::getScalable(384));
+  EXPECT_EQ(dl.layout.getTypeABIAlignment(svfloat32x3), 16u);
+  EXPECT_EQ(dl.getTypeLanguageAlignment(svfloat32x3), 16u);
+
+  auto svbool =
+      cir::VectorType::getScalable(u1, 16, cir::VectorAbiKind::SVEPredicate);
+  auto svboolx4 = cir::SveTupleType::get(svbool, 4);
+  EXPECT_EQ(dl.layout.getTypeSizeInBits(svboolx4),
+            llvm::TypeSize::getScalable(64));
+  EXPECT_EQ(dl.layout.getTypeABIAlignment(svboolx4), 2u);
+  EXPECT_EQ(dl.getTypeLanguageAlignment(svboolx4), 2u);
+
+  module->erase();
+}
+
 } // namespace

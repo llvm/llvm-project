@@ -103,6 +103,10 @@ defm : BoolField<"hexagon-eif-loop-exit", "true",
 // HexagonConstExtenders.cpp
 defm : OptionalValueField<"hexagon-cext-limit", "unsigned",
   "Maximum number of replacements">;
+defm : BoolField<"hexagon-cext-mem-pair", "true",
+  "Replace a pair of extended memory operations when other extended instructions compete with them for packet space">;
+defm : ValueField<"hexagon-cext-mem-pair-min-other", "unsigned", "2",
+  "Minimum number of independent extended instructions in the same region to replace a pair of extended memory operations">;
 defm : ValueField<"hexagon-cext-threshold", "unsigned", "3",
   "Minimum number of extenders to trigger replacement">;
 
@@ -126,6 +130,10 @@ defm : ValueField<"hexagon-frame-index-reuse-limit", "unsigned", "~0U",
 defm : ValueField<"hexagon-frame-index-search-range", "unsigned", "32",
   "Limit on instruction search range in frame index elimination">;
 
+// HexagonAccVariableExpansion.cpp
+defm : ValueField<"hexagon-acc-var-max-partials", "unsigned", "4",
+  "Maximum number of partial accumulators that one accumulator is split into">;
+
 // HexagonTargetMachine.cpp
 defm : BoolField<"enable-hexagon-vector-print", "false",
   "Enable Hexagon Vector print instr pass">;
@@ -143,6 +151,8 @@ defm : BoolField<"hexagon-copy-hoist", "true",
   "Enable Hexagon copy hoisting">;
 defm : BoolField<"hexagon-eif", "true",
   "Enable early if-conversion">;
+defm : BoolField<"hexagon-expand-acc-vars", "true",
+  "Enable Hexagon accumulator variable expansion">;
 defm : BoolField<"hexagon-expand-condsets", "true",
   "Early expansion of MUX">;
 defm : BoolField<"hexagon-extract", "true",

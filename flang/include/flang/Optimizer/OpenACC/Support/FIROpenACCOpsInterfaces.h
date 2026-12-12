@@ -135,12 +135,12 @@ struct OutlineRematerializationModel<fir::ConvertOp>
 };
 
 /// External model for OutlineIdentityOperandOpInterface.
-/// Drops the dummy_scope operand (an identity token that must not be
+/// Drops the dummy_scope and scope operands (identity tokens that must not be
 /// duplicated) from a [hl]fir.declare instance that has been sunk or
-/// rematerialized into an offload region. Alias analysis falls back to a
-/// dominance-based lookup of the enclosing dummy scope when this operand is
-/// absent, so correctness is preserved without needing to keep or clone the
-/// original operand.
+/// rematerialized into an offload region. Without an explicit scope, the owner
+/// of the declaration is unknown: alias analysis does not refine it by scope,
+/// and no scope-specific TBAA tag is attached to its accesses. This keeps the
+/// result conservative without needing to keep or clone the original operands.
 template <typename Op>
 struct OutlineIdentityOperandDeclareModel
     : public mlir::acc::OutlineIdentityOperandOpInterface::ExternalModel<
@@ -208,6 +208,24 @@ struct ReductionCombineStoreModel
           ReductionCombineStoreModel, mlir::acc::ReductionCombineOp> {
   void getStoredValues(mlir::Operation *op,
                        llvm::SmallVectorImpl<fir::StoredValue> &stored) const;
+};
+
+namespace detail {
+void getAccStoredValues(mlir::Operation *op,
+                        llvm::SmallVectorImpl<fir::StoredValue> &stored);
+}
+
+/// External model for the other OpenACC operations that may use an address.
+/// The data clause operations copy data between a variable and its device or
+/// private copy, and a construct performs the mappings that the acc.map_info
+/// operations among its operands describe.
+template <typename Op>
+struct AccStoreModel : public fir::FortranObjectStoreOpInterface::ExternalModel<
+                           AccStoreModel<Op>, Op> {
+  void getStoredValues(mlir::Operation *op,
+                       llvm::SmallVectorImpl<fir::StoredValue> &stored) const {
+    detail::getAccStoredValues(op, stored);
+  }
 };
 
 } // namespace fir::acc

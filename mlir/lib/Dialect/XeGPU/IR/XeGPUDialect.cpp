@@ -9,7 +9,7 @@
 #include "mlir/Dialect/Affine/Utils.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
+#include "mlir/Dialect/LLVMIR/XeVMAttributes.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
 #include "mlir/Dialect/XeGPU/uArch/uArchCommon.h"
@@ -164,6 +164,31 @@ static bool compareDistributedCoords(xegpu::DistributeLayoutAttr self,
       return false;
   }
   return true;
+}
+
+/// Returns the number of ids `layout` distributes over at `level`: the product
+/// of the sg_layout (Subgroup) or lane_layout (Lane) of `layout`, or of its
+/// flattened parent for a SliceAttr, so that the ids replicated over the sliced
+/// dims are counted too.
+static int64_t getDistributionIdCount(xegpu::DistributeLayoutAttr layout,
+                                      xegpu::LayoutKind level) {
+  if (auto slice = dyn_cast<xegpu::SliceAttr>(layout))
+    layout = slice.flatten().getParent();
+  if (level == xegpu::LayoutKind::Subgroup)
+    return computeProduct(layout.getEffectiveSgLayoutAsInt());
+  if (level == xegpu::LayoutKind::Lane)
+    return computeProduct(layout.getEffectiveLaneLayoutAsInt());
+  return 1;
+}
+
+/// Compares the coordinates `self` and `other` assign to every id that either
+/// of them distributes over at `level`.
+static bool compareDistributedCoordsForAllIds(
+    xegpu::DistributeLayoutAttr self, const xegpu::DistributeLayoutAttr &other,
+    ArrayRef<int64_t> shape, xegpu::LayoutKind level) {
+  int64_t size = std::max(getDistributionIdCount(self, level),
+                          getDistributionIdCount(other, level));
+  return compareDistributedCoords(self, other, shape, level, size);
 }
 
 // Checks if the given memref type represents shared local memory (SLM).
@@ -579,6 +604,8 @@ DistributeLayoutAttr LayoutAttr::dropDims(SmallVector<int64_t> dimGroup) {
 // Derive a new layout by collapsing dimensions.
 // `dimGroup` specifies a group of adjacent dimensions
 // that are collapsed into a single dimension in the derived layout.
+// At each level, the group's distributed dims must be walked contiguously from
+// the innermost to the outermost. Returns null otherwise.
 DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
 
   SmallVector<int64_t> sgLayout = getEffectiveSgLayoutAsInt();
@@ -586,33 +613,15 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
   SmallVector<int64_t> instData = getEffectiveInstDataAsInt();
   SmallVector<int64_t> laneLayout = getEffectiveLaneLayoutAsInt();
   SmallVector<int64_t> laneData = getEffectiveLaneDataAsInt();
-  SmallVector<int64_t> origOrder = getEffectiveOrderAsInt();
+  SmallVector<int64_t> origSgLayout = sgLayout, origLaneLayout = laneLayout;
 
   SmallVector<int64_t> sortedDimGroup = dimGroup;
   llvm::sort(sortedDimGroup);
-  // Dims must be adjacent in the walk order
+  int64_t firstDim = sortedDimGroup.front();
+  for (size_t i = 1; i < sortedDimGroup.size(); ++i)
+    if (sortedDimGroup[i] - sortedDimGroup[i - 1] != 1)
+      return nullptr;
   bool hasExplicitWalkOrder = getOrder() && !getOrder().empty();
-  for (size_t dimIdx = 1; dimIdx < sortedDimGroup.size(); ++dimIdx) {
-    int64_t prev = sortedDimGroup[dimIdx - 1];
-    int64_t curr = sortedDimGroup[dimIdx];
-
-    if (hasExplicitWalkOrder) {
-      // Walk order matters if dims are not trivially collapsible
-      if ((sgLayout.empty() || (sgLayout[prev] == 1 && sgLayout[curr] == 1)) &&
-          (laneLayout.empty() ||
-           (laneLayout[prev] == 1 && laneLayout[curr] == 1)))
-        continue;
-      if (std::abs(origOrder[prev] - origOrder[curr]) != 1)
-        llvm::report_fatal_error(
-            "dimensions being collapsed must be adjacent in order");
-    } else if (curr - prev != 1)
-      llvm::report_fatal_error("dimensions being collapsed must be adjacent");
-  }
-
-  int firstDim = sortedDimGroup.front();
-
-  // collapse the dimensions in dimGroup into one dimension by multiplying their
-  // sizes together
 
   if (!sgLayout.empty()) {
     int64_t collapsedSglayout = 1, collapsedSgData = 1;
@@ -652,25 +661,59 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
     laneData.insert(laneData.begin() + firstDim, collapsedLaneData);
   }
 
+  // Rebuild the order, which lists dims from the fastest.
   SmallVector<int64_t> newOrder;
-  DenseI32ArrayAttr orderAttr = getOrder();
-  if (orderAttr && !orderAttr.empty()) {
+  if (hasExplicitWalkOrder) {
+    SmallVector<int64_t> origOrder = getEffectiveOrderAsInt();
+    auto inGroup = [&](int64_t dim) {
+      return llvm::is_contained(sortedDimGroup, dim);
+    };
+    auto toNewDim = [&](int64_t dim) -> int64_t {
+      if (inGroup(dim))
+        return firstDim;
+      int64_t numRemoved = static_cast<int64_t>(sortedDimGroup.size()) - 1;
+      return dim < firstDim ? dim : dim - numRemoved;
+    };
+    auto isDistributed = [&](int64_t dim) {
+      return (!origSgLayout.empty() && origSgLayout[dim] > 1) ||
+             (!origLaneLayout.empty() && origLaneLayout[dim] > 1);
+    };
 
-    for (auto dimIdx : llvm::reverse(sortedDimGroup)) {
-      if (dimIdx != firstDim)
-        origOrder.erase(origOrder.begin() + dimIdx);
-    }
-    // say we have orderVec = {5, 3, 2, 1, 0}
-    // Create indices [0, 1, 2, 3, 4]
-    SmallVector<size_t> indices =
-        llvm::to_vector(llvm::seq<size_t>(0, origOrder.size()));
+    // Place the collapsed dim at anchorDim, the group's first distributed dim
+    // in origOrder, or its first dim if none is distributed.
+    auto it = llvm::find_if(origOrder, [&](int64_t dim) {
+      return inGroup(dim) && isDistributed(dim);
+    });
+    if (it == origOrder.end())
+      it = llvm::find_if(origOrder, inGroup);
+    int64_t anchorDim = *it;
+    for (int64_t dim : origOrder)
+      if (!inGroup(dim) || dim == anchorDim)
+        newOrder.push_back(toNewDim(dim));
 
-    // Sort indices based on corresponding values
-    llvm::sort(indices,
-               [&](size_t a, size_t b) { return origOrder[a] < origOrder[b]; });
-
-    newOrder = llvm::to_vector(llvm::map_range(
-        indices, [&](size_t i) { return static_cast<int64_t>(i); }));
+    // At each level, the group's distributed dims must be walked from the
+    // innermost, with no other distributed dim from anchorDim to the last of
+    // them.
+    auto walksGroupCollapsibly = [&](ArrayRef<int64_t> layout) {
+      if (layout.empty())
+        return true;
+      SmallVector<int64_t> groupWalk =
+          llvm::filter_to_vector(origOrder, [&](int64_t dim) {
+            return inGroup(dim) && layout[dim] > 1;
+          });
+      if (groupWalk.empty())
+        return true;
+      if (!llvm::is_sorted(groupWalk, std::greater<>()))
+        return false;
+      auto begin = llvm::find(origOrder, anchorDim);
+      auto end = std::next(llvm::find(origOrder, groupWalk.back()));
+      return std::none_of(begin, end, [&](int64_t dim) {
+        return !inGroup(dim) && layout[dim] > 1;
+      });
+    };
+    if (!walksGroupCollapsibly(origSgLayout) ||
+        !walksGroupCollapsibly(origLaneLayout))
+      return nullptr;
   }
 
   auto toAttr = [&](ArrayRef<int64_t> v) -> DenseI32ArrayAttr {
@@ -933,6 +976,25 @@ DistributeLayoutAttr LayoutAttr::transposeDims(ArrayRef<int64_t> permutation) {
                                 toAttr(laneData), toAttr(order));
 }
 
+SmallVector<int64_t> LayoutAttr::getIdStrides(xegpu::LayoutKind kind) const {
+  SmallVector<int64_t> layout;
+  if (kind == xegpu::LayoutKind::Subgroup)
+    layout = getEffectiveSgLayoutAsInt();
+  else if (kind == xegpu::LayoutKind::Lane)
+    layout = getEffectiveLaneLayoutAsInt();
+  if (layout.empty())
+    return {};
+  // The fastest dim, order[0], has stride 1; each next dim's stride is the
+  // previous stride times the previous dim's extent.
+  SmallVector<int64_t> strides(layout.size());
+  int64_t stride = 1;
+  for (int64_t dim : getEffectiveOrderAsInt()) {
+    strides[dim] = stride;
+    stride *= layout[dim];
+  }
+  return strides;
+}
+
 /// Check if this layout is a transpose of another layout.
 bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
                                ArrayRef<int64_t> perm,
@@ -955,30 +1017,12 @@ bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
     }
     return true;
   };
-  // `order` is different: its *values* are dimension indices, so a transpose
-  // relabels them through the inverse permutation rather than reindexing by
-  // position. `this` (= dst) is a transpose of `other` (= src) iff
-  // dst.order[i] == inversePerm[src.order[i]] for all i. This matches the
-  // convention produced by `transposeDims`.
-  auto checkOrderTranspose = [](ArrayRef<int64_t> dstOrder,
-                                ArrayRef<int64_t> srcOrder,
-                                ArrayRef<int64_t> perm) {
-    if (dstOrder.size() != srcOrder.size())
-      return false;
-    SmallVector<int64_t> inversePerm = invertPermutationVector(perm);
-    for (auto [d, s] : llvm::zip_equal(dstOrder, srcOrder)) {
-      if (d != inversePerm[s])
-        return false;
-    }
-    return true;
-  };
   if (kind == xegpu::LayoutKind::Subgroup)
     return checkTranspose(getEffectiveSgLayoutAsInt(),
                           other.getEffectiveSgLayoutAsInt(), perm) &&
            checkTranspose(getEffectiveSgDataAsInt(),
                           other.getEffectiveSgDataAsInt(), perm) &&
-           checkOrderTranspose(getEffectiveOrderAsInt(),
-                               other.getEffectiveOrderAsInt(), perm);
+           checkTranspose(getIdStrides(kind), other.getIdStrides(kind), perm);
   if (kind == xegpu::LayoutKind::InstData)
     return checkTranspose(getEffectiveInstDataAsInt(),
                           other.getEffectiveInstDataAsInt(), perm);
@@ -987,8 +1031,7 @@ bool LayoutAttr::isTransposeOf(const xegpu::DistributeLayoutAttr &other,
                           other.getEffectiveLaneLayoutAsInt(), perm) &&
            checkTranspose(getEffectiveLaneDataAsInt(),
                           other.getEffectiveLaneDataAsInt(), perm) &&
-           checkOrderTranspose(getEffectiveOrderAsInt(),
-                               other.getEffectiveOrderAsInt(), perm);
+           checkTranspose(getIdStrides(kind), other.getIdStrides(kind), perm);
 
   return false;
 }
@@ -998,8 +1041,10 @@ bool LayoutAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
                                   xegpu::LayoutKind level) {
   if (!other)
     return false;
-  if (getEffectiveOrderAsInt() == other.getEffectiveOrderAsInt()) {
-    // short cut when order is the same, no need to compute coords and compare
+  // Short cut when the effective fields and id strides are the same, no need
+  // to compute coords and compare. The id strides, unlike the effective order
+  // of a SliceAttr, account for the sliced dims.
+  if (getIdStrides(level) == other.getIdStrides(level)) {
     if (level == xegpu::LayoutKind::Subgroup)
       if (getEffectiveSgLayoutAsInt() == other.getEffectiveSgLayoutAsInt() &&
           getEffectiveSgDataAsInt() == other.getEffectiveSgDataAsInt())
@@ -1011,21 +1056,10 @@ bool LayoutAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
         return true;
   }
 
-  auto compareCoordsForAllIds = [&](int64_t size) {
-    return compareDistributedCoords(*this, other, shape, level, size);
-  };
-
-  if (level == xegpu::LayoutKind::Subgroup) {
-    int64_t wgSize = computeProduct(getEffectiveSgLayoutAsInt());
-    return compareCoordsForAllIds(wgSize);
-  }
-  if (level == xegpu::LayoutKind::InstData) {
+  if (level == xegpu::LayoutKind::InstData)
     return (getEffectiveInstDataAsInt() == other.getEffectiveInstDataAsInt());
-  }
-  if (level == xegpu::LayoutKind::Lane) {
-    int64_t subgroupSize = computeProduct(getEffectiveLaneLayoutAsInt());
-    return compareCoordsForAllIds(subgroupSize);
-  }
+  if (level == xegpu::LayoutKind::Subgroup || level == xegpu::LayoutKind::Lane)
+    return compareDistributedCoordsForAllIds(*this, other, shape, level);
   return true;
 }
 
@@ -1177,6 +1211,16 @@ SliceAttr::computeStaticDistributedCoords(int64_t linearId,
   return genStaticCoordinates(canonicalIds, layout, subShape, shape);
 }
 
+SmallVector<int64_t> SliceAttr::getIdStrides(xegpu::LayoutKind kind) const {
+  SliceAttr flattened = flatten();
+  SmallVector<int64_t> parentStrides =
+      cast<LayoutAttr>(flattened.getParent()).getIdStrides(kind);
+  if (parentStrides.empty())
+    return {};
+  return XeGPUDialect::slice(ArrayRef<int64_t>(parentStrides),
+                             flattened.getDims().asArrayRef());
+}
+
 bool SliceAttr::isSliceOf(const xegpu::DistributeLayoutAttr &other) {
   auto flattenedThis = flatten();
   // If other is a LayoutAttr, just compare directly with parent of
@@ -1213,8 +1257,10 @@ bool SliceAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
                                  xegpu::LayoutKind level) {
   if (!other)
     return false;
-  if (getEffectiveOrderAsInt() == other.getEffectiveOrderAsInt()) {
-    // short cut when order is the same, no need to compute coords and compare
+  // Short cut when the effective fields and id strides are the same, no need
+  // to compute coords and compare. The id strides, unlike the effective order
+  // of a SliceAttr, account for the sliced dims.
+  if (getIdStrides(level) == other.getIdStrides(level)) {
     if (level == xegpu::LayoutKind::Subgroup)
       if (getEffectiveSgLayoutAsInt() == other.getEffectiveSgLayoutAsInt() &&
           getEffectiveSgDataAsInt() == other.getEffectiveSgDataAsInt())
@@ -1226,23 +1272,10 @@ bool SliceAttr::isCompatibleWith(const xegpu::DistributeLayoutAttr &other,
         return true;
   }
 
-  auto compareCoordsForAllIds = [&](int64_t size) {
-    return compareDistributedCoords(*this, other, shape, level, size);
-  };
-
-  auto flattenedThis = flatten();
-  auto parent = dyn_cast<LayoutAttr>(flattenedThis.getParent());
-  if (level == xegpu::LayoutKind::Subgroup) {
-    int64_t wgSize = computeProduct(parent.getEffectiveSgLayoutAsInt());
-    return compareCoordsForAllIds(wgSize);
-  }
-  if (level == xegpu::LayoutKind::InstData) {
+  if (level == xegpu::LayoutKind::InstData)
     return (getEffectiveInstDataAsInt() == other.getEffectiveInstDataAsInt());
-  }
-  if (level == xegpu::LayoutKind::Lane) {
-    int64_t subgroupSize = computeProduct(parent.getEffectiveLaneLayoutAsInt());
-    return compareCoordsForAllIds(subgroupSize);
-  }
+  if (level == xegpu::LayoutKind::Subgroup || level == xegpu::LayoutKind::Lane)
+    return compareDistributedCoordsForAllIds(*this, other, shape, level);
   return true;
 }
 
@@ -1389,18 +1422,30 @@ DistributeLayoutAttr SliceAttr::dropDims(SmallVector<int64_t> dimGroup) {
 // Derive a new layout by collapsing dimensions.
 // `dimGroup` specifies a group of adjacent dimensions
 // that are collapsed into a single dimension in the derived layout.
+// Returns null if a sliced dim of the parent lies between the group's dims, or
+// if the parent cannot collapse the group.
 DistributeLayoutAttr SliceAttr::collapseDims(SmallVector<int64_t> dimGroup) {
-
-  // Map the sliced dims from parent space to collapsed space
+  // `dimGroup` is in the slice's dim space; collapse the parent on the
+  // matching parent dims.
   SmallVector<int64_t> sliceDims = llvm::to_vector(getDims().asArrayRef());
-  assert("expect sliceDims not being collapsed" &&
-         llvm::none_of(dimGroup, [&](int64_t dim) {
-           return llvm::is_contained(sliceDims, dim);
-         }));
   SmallVector<int64_t> dimsInParentSpace =
       mapSlicedDimsToParentSpace(dimGroup, sliceDims);
+  auto [minIt, maxIt] =
+      std::minmax_element(dimsInParentSpace.begin(), dimsInParentSpace.end());
+  int64_t minDim = *minIt, maxDim = *maxIt;
+  if (llvm::any_of(sliceDims,
+                   [&](int64_t dim) { return dim > minDim && dim < maxDim; }))
+    return nullptr;
 
   auto collapsedParent = getParent().collapseDims(dimsInParentSpace);
+  if (!collapsedParent)
+    return nullptr;
+  // The parent loses all but one dim of the group, so sliced dims after the
+  // group shift down.
+  int64_t numRemoved = static_cast<int64_t>(dimsInParentSpace.size()) - 1;
+  for (int64_t &dim : sliceDims)
+    if (dim > maxDim)
+      dim -= numRemoved;
   return SliceAttr::get(getContext(), collapsedParent,
                         DenseI64ArrayAttr::get(getContext(), sliceDims));
 }
@@ -1434,7 +1479,9 @@ DistributeLayoutAttr SliceAttr::expandDim(int64_t dim,
 
 // Lift the slice layout's visible-dimension permutation to the parent layout.
 // Sliced dimensions stay fixed; visible dimensions move only among themselves.
-// For example, sliceDims = [0] and permutation = [1, 0] give [0, 2, 1].
+// For example, sliceDims = [0] and permutation = [1, 0] give [0, 2, 1], and
+// sliceDims = [1] and permutation = [1, 0] give [2, 1, 0]: sliced dim 1 stays,
+// visible dims 0 and 2 swap.
 static SmallVector<int64_t>
 getPermForParentLayout(ArrayRef<int64_t> sliceDims,
                        ArrayRef<int64_t> permutation) {

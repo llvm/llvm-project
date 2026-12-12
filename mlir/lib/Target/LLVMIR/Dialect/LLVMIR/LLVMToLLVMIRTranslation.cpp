@@ -138,6 +138,23 @@ convertOperandBundles(OperandRangeRange bundleOperands,
   return convertOperandBundles(bundleOperands, *bundleTags, moduleTranslation);
 }
 
+/// Converts the memory effects of a call-like operation to LLVM's.
+static llvm::MemoryEffects convertMemoryEffects(MemoryEffectsAttr memAttr) {
+  return llvm::MemoryEffects(llvm::MemoryEffects::Location::ArgMem,
+                             convertModRefInfoToLLVM(memAttr.getArgMem())) |
+         llvm::MemoryEffects(
+             llvm::MemoryEffects::Location::InaccessibleMem,
+             convertModRefInfoToLLVM(memAttr.getInaccessibleMem())) |
+         llvm::MemoryEffects(llvm::MemoryEffects::Location::Other,
+                             convertModRefInfoToLLVM(memAttr.getOther())) |
+         llvm::MemoryEffects(llvm::MemoryEffects::Location::ErrnoMem,
+                             convertModRefInfoToLLVM(memAttr.getErrnoMem())) |
+         llvm::MemoryEffects(llvm::MemoryEffects::Location::TargetMem0,
+                             convertModRefInfoToLLVM(memAttr.getTargetMem0())) |
+         llvm::MemoryEffects(llvm::MemoryEffects::Location::TargetMem1,
+                             convertModRefInfoToLLVM(memAttr.getTargetMem1()));
+}
+
 /// Builder for LLVM_CallIntrinsicOp
 static LogicalResult
 convertCallLLVMIntrinsicOp(CallIntrinsicOp op, llvm::IRBuilderBase &builder,
@@ -603,24 +620,8 @@ convertOperationImpl(Operation &opInst, llvm::IRBuilderBase &builder,
     if (failed(moduleTranslation.convertArgAndResultAttrs(callOp, call)))
       return failure();
 
-    if (MemoryEffectsAttr memAttr = callOp.getMemoryEffectsAttr()) {
-      llvm::MemoryEffects memEffects =
-          llvm::MemoryEffects(llvm::MemoryEffects::Location::ArgMem,
-                              convertModRefInfoToLLVM(memAttr.getArgMem())) |
-          llvm::MemoryEffects(
-              llvm::MemoryEffects::Location::InaccessibleMem,
-              convertModRefInfoToLLVM(memAttr.getInaccessibleMem())) |
-          llvm::MemoryEffects(llvm::MemoryEffects::Location::Other,
-                              convertModRefInfoToLLVM(memAttr.getOther())) |
-          llvm::MemoryEffects(llvm::MemoryEffects::Location::ErrnoMem,
-                              convertModRefInfoToLLVM(memAttr.getErrnoMem())) |
-          llvm::MemoryEffects(
-              llvm::MemoryEffects::Location::TargetMem0,
-              convertModRefInfoToLLVM(memAttr.getTargetMem0())) |
-          llvm::MemoryEffects(llvm::MemoryEffects::Location::TargetMem1,
-                              convertModRefInfoToLLVM(memAttr.getTargetMem1()));
-      call->setMemoryEffects(memEffects);
-    }
+    if (MemoryEffectsAttr memAttr = callOp.getMemoryEffectsAttr())
+      call->setMemoryEffects(convertMemoryEffects(memAttr));
 
     moduleTranslation.setAccessGroupsMetadata(callOp, call);
     moduleTranslation.setAliasScopeMetadata(callOp, call);
@@ -740,6 +741,14 @@ convertOperationImpl(Operation &opInst, llvm::IRBuilderBase &builder,
                                              "uniform-work-group-size"));
     if (invOp.getStrictfp())
       result->addFnAttr(llvm::Attribute::StrictFP);
+    if (invOp.getNoUnwindAttr())
+      result->addFnAttr(llvm::Attribute::NoUnwind);
+    if (invOp.getWillReturnAttr())
+      result->addFnAttr(llvm::Attribute::WillReturn);
+    if (invOp.getNoreturnAttr())
+      result->addFnAttr(llvm::Attribute::NoReturn);
+    if (MemoryEffectsAttr memAttr = invOp.getMemoryEffectsAttr())
+      result->setMemoryEffects(convertMemoryEffects(memAttr));
     moduleTranslation.convertFunctionAttrCollection(
         invOp.getDefaultFuncAttrsAttr(), result,
         ModuleTranslation::convertDefaultFuncAttr);

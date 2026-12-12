@@ -1832,6 +1832,16 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
   bool ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
   bool Good = true;
 
+  // If MI's offset was changed to packetize it with a post-increment, restore
+  // it when MI starts a new packet. The original offset may not need an
+  // extender.
+  auto UndoChangedOffset = [&]() {
+    if (ChangedOffset == INT64_MAX)
+      return;
+    undoChangedOffset(MI);
+    ExtMI = HII->isExtended(MI) || HII->isConstExtended(MI);
+  };
+
   if (GlueToNewValueJump) {
     MachineInstr &NvjMI = *++MII;
     // We need to put both instructions in the same packet: MI and NvjMI.
@@ -1854,6 +1864,7 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
 
     if (!Good) {
       endPacket(MBB, MI);
+      UndoChangedOffset();
       assert(ResourceTracker->canReserveResources(MI));
       ResourceTracker->reserveResources(MI);
       if (ExtMI) {
@@ -1881,8 +1892,10 @@ HexagonPacketizerList::addToPacket(MachineInstr &MI) {
       useCalleesSP(MI);
       GlueAllocframeStore = false;
     }
+    UndoChangedOffset();
     ResourceTracker->reserveResources(MI);
-    reserveResourcesForConstExt();
+    if (ExtMI)
+      reserveResourcesForConstExt();
   }
 
   CurrentPacketMIs.push_back(&MI);

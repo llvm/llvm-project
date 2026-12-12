@@ -268,7 +268,7 @@ CompilerType ValueObjectRegister::GetCompilerTypeImpl() {
 
 ConstString ValueObjectRegister::GetTypeName() {
   if (m_type_name.IsEmpty())
-    m_type_name = GetCompilerType().GetTypeName();
+    m_type_name = ConstString(GetCompilerType().GetTypeName());
   return m_type_name;
 }
 

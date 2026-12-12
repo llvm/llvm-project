@@ -73,10 +73,13 @@
 // RUN:   FileCheck --check-prefixes=HIPSTDPAR-HIPCCL,HIPSTDPAR-OVERRIDES %s
 // HIPSTDPAR-HIPCCL: "-cc1"
 // HIPSTDPAR-OVERRIDES-SAME: "-idirafter" "{{[^"]*Inputs[/\\]+hipstdpar[/\\]+thrust}}" "-idirafter" "{{[^"]*Inputs[/\\]+hipstdpar[/\\]+rocprim}}"
-// HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC:[^"]*Inputs[/\\]+rocm[/\\]+include]]{{/|\\\\}}hipccl" "-idirafter" "[[INC]]"
+// HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC:[^"]*Inputs[/\\]+rocm[/\\]+include]]{{/|\\\\}}hipccl"
 // HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC]]{{/|\\\\}}hipccl/thrust/system/hip/hipstdpar"
 // HIPSTDPAR-HIPCCL-SAME: "-idirafter" "[[INC]]/thrust/system/hip/hipstdpar"
 // HIPSTDPAR-HIPCCL-SAME: "-include" "hipstdpar_lib.hpp"
+// The ROCm toolkit include path is added by AddHIPIncludeArgsLate after C++
+// stdlib but before system headers.
+// HIPSTDPAR-HIPCCL-SAME: "-internal-isystem" "[[INC]]"
 
 // A Thrust override can coexist with rocPRIM in hipccl and a legacy forwarder.
 // RUN: rm -rf %t.sdk

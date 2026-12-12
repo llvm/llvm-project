@@ -19,7 +19,6 @@
 #include "lldb/Target/PathMappingList.h"
 #include "lldb/Target/Statistics.h"
 #include "lldb/Utility/ArchSpec.h"
-#include "lldb/Utility/ConstString.h"
 #include "lldb/Utility/FileSpec.h"
 #include "lldb/Utility/Locked.h"
 #include "lldb/Utility/Status.h"
@@ -261,9 +260,10 @@ public:
   ///     Returns a valid symbol pointer if a symbol was found,
   ///     nullptr otherwise.
   const Symbol *FindFirstSymbolWithNameAndType(
-      ConstString name, lldb::SymbolType symbol_type = lldb::eSymbolTypeAny);
+      llvm::StringRef name,
+      lldb::SymbolType symbol_type = lldb::eSymbolTypeAny);
 
-  void FindSymbolsWithNameAndType(ConstString name,
+  void FindSymbolsWithNameAndType(llvm::StringRef name,
                                   lldb::SymbolType symbol_type,
                                   SymbolContextList &sc_list);
 
@@ -284,7 +284,7 @@ public:
   ///
   /// \param[out] sc_list
   ///     A list to append any matching symbol contexts to.
-  void FindFunctionSymbols(ConstString name, uint32_t name_type_mask,
+  void FindFunctionSymbols(llvm::StringRef name, uint32_t name_type_mask,
                            SymbolContextList &sc_list);
 
   /// Find compile units by partial or full path.
@@ -327,7 +327,7 @@ public:
   /// \param[out] sc_list
   ///     A symbol context list that gets filled in with all of the
   ///     matches.
-  void FindFunctions(ConstString name,
+  void FindFunctions(llvm::StringRef name,
                      const CompilerDeclContext &parent_decl_ctx,
                      lldb::FunctionNameType name_type_mask,
                      const ModuleFunctionSearchOptions &options,
@@ -398,7 +398,7 @@ public:
   /// \param[in] variable_list
   ///     A list of variables that gets the matches appended to.
   ///
-  void FindGlobalVariables(ConstString name,
+  void FindGlobalVariables(llvm::StringRef name,
                            const CompilerDeclContext &parent_decl_ctx,
                            size_t max_matches, VariableList &variable_list);
 
@@ -975,7 +975,7 @@ public:
     LookupInfo() = default;
 
     /// Copies an existing LookupInfo with a different lookup name.
-    LookupInfo(const LookupInfo &lookup_info, ConstString lookup_name);
+    LookupInfo(const LookupInfo &lookup_info, std::string lookup_name);
 
     /// Creates a vector of lookup infos for function name resolution.
     ///
@@ -1004,20 +1004,20 @@ public:
     /// \return
     ///     A vector of LookupInfo objects, one per relevant language.
     static std::vector<LookupInfo>
-    MakeLookupInfos(ConstString name, lldb::FunctionNameType name_type_mask,
+    MakeLookupInfos(llvm::StringRef name, lldb::FunctionNameType name_type_mask,
                     lldb::LanguageType lang_type,
-                    ConstString lookup_name_override = {});
+                    llvm::StringRef lookup_name_override = {});
 
-    ConstString GetName() const { return m_name; }
+    llvm::StringRef GetName() const { return m_name; }
 
-    ConstString GetLookupName() const { return m_lookup_name; }
+    llvm::StringRef GetLookupName() const { return m_lookup_name; }
 
     lldb::FunctionNameType GetNameTypeMask() const { return m_name_type_mask; }
 
     lldb::LanguageType GetLanguageType() const { return m_language; }
 
     bool NameMatchesLookupInfo(
-        ConstString function_name,
+        llvm::StringRef function_name,
         lldb::LanguageType language_type = lldb::eLanguageTypeUnknown) const;
 
     void Prune(SymbolContextList &sc_list, size_t start_idx) const;
@@ -1030,10 +1030,10 @@ public:
     // When adding a member, also compare it in EqualsIgnoringLanguage().
 
     /// What the user originally typed
-    ConstString m_name;
+    std::string m_name;
 
     /// The actual name will lookup when calling in the object or symbol file
-    ConstString m_lookup_name;
+    std::string m_lookup_name;
 
     /// Limit matches to only be for this language
     lldb::LanguageType m_language = lldb::eLanguageTypeUnknown;
@@ -1047,7 +1047,7 @@ public:
     bool m_match_name_after_lookup = false;
 
   private:
-    LookupInfo(ConstString name, ConstString lookup_name_override,
+    LookupInfo(std::string name, std::string lookup_name_override,
                lldb::FunctionNameType name_type_mask,
                lldb::LanguageType lang_type);
   };

@@ -22,7 +22,12 @@
 namespace mlir {
 class RewritePatternSet;
 
+namespace scf {
+class ForOp;
+} // namespace scf
+
 namespace xegpu {
+class LoadNdOp;
 
 /// Options to control the XeGPU unrolling. Its main purpose is to
 /// provide a way to customize the native shape of the operation.
@@ -120,6 +125,14 @@ void runContiguityAnalysis(Operation *root);
 void populateXeGPUUnrollPatterns(RewritePatternSet &patterns,
                                  const UnrollOptions &options);
 
+/// Returns true if `xegpu-insert-prefetch` would turn the 2D block load `load`,
+/// in the direct body of `forOp`, into a 2D block prefetch, ignoring
+/// `xegpu.prefetch_distance` and trip counts. Lets autotuners set distances
+/// only on block loads that can be prefetched:
+///
+///   if (xegpu::canPrefetchAhead(forOp, load))
+///     load->setAttr("xegpu.prefetch_distance", b.getI64IntegerAttr(d));
+bool canPrefetchAhead(scf::ForOp forOp, LoadNdOp load);
 } // namespace xegpu
 } // namespace mlir
 

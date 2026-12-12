@@ -10,6 +10,7 @@
 #define LLVM_CLANG_FRONTEND_FRONTENDOPTIONS_H
 
 #include "clang/AST/ASTDumperUtils.h"
+#include "clang/Basic/ClangIRAnalysisWarnings.h"
 #include "clang/Basic/LangStandard.h"
 #include "clang/Frontend/CommandLineSourceLoc.h"
 #include "clang/Sema/CodeCompleteOptions.h"
@@ -443,6 +444,9 @@ public:
 
   /// Options to control ClangIR library optimization
   std::string ClangIRLibOptOptions;
+
+  /// Analysis-based warnings listed in -fclangir-analysis-warnings=.
+  ClangIRAnalysisWarningSet ClangIRAnalysisWarnings;
 
   CodeCompleteOptions CodeCompleteOpts;
 

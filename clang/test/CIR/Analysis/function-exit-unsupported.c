@@ -9,6 +9,11 @@
 // RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fsyntax-only -Wreturn-type -verify %s
 // RUN: %clang_cc1 -x c++ -triple x86_64-unknown-linux-gnu -fsyntax-only -Wreturn-type -verify %s
 
+// TODO(cir): Unknown functions get no -Wreturn-type from ClangIR yet.
+// RUN: %clang_cc1 -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -fclangir-analysis-warnings=return-type -Wreturn-type -verify=cir %s -o /dev/null
+// RUN: %clang_cc1 -x c++ -triple x86_64-unknown-linux-gnu -fclangir -emit-cir -fclangir-analysis-warnings=return-type -Wreturn-type -verify=cir %s -o /dev/null
+// cir-no-diagnostics
+
 __attribute__((noreturn)) void die(void);
 
 // The CFG dispatches only to the matching case.

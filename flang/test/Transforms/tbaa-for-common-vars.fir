@@ -96,10 +96,10 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4
     %1 = fir.address_of(@common3_) : !fir.ref<!fir.array<8xi8>>
     %2 = fir.coordinate_of %1, %c0 : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
     %3 = fir.convert %2 : (!fir.ref<i8>) -> !fir.ref<f32>
-    %4 = fir.declare %3 storage(%1[0]) uniq_name("_QFtest3Ea") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>) -> !fir.ref<f32>
+    %4 = fir.declare %3 scope %0 storage(%1[0]) uniq_name("_QFtest3Ea") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>, !fir.dscope) -> !fir.ref<f32>
     %5 = fir.coordinate_of %1, %c4 : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
     %6 = fir.convert %5 : (!fir.ref<i8>) -> !fir.ref<f32>
-    %7 = fir.declare %6 storage(%1[4]) uniq_name("_QFtest3Eb") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>) -> !fir.ref<f32>
+    %7 = fir.declare %6 scope %0 storage(%1[4]) uniq_name("_QFtest3Eb") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>, !fir.dscope) -> !fir.ref<f32>
     %8 = fir.load %7 : !fir.ref<f32>
     fir.store %8 to %4 : !fir.ref<f32>
     %9 = fir.dummy_scope : !fir.dscope
@@ -157,15 +157,15 @@ module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4
     %1 = fir.address_of(@common4_) : !fir.ref<!fir.array<8xi8>>
     %2 = fir.coordinate_of %1, %c0 : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
     %3 = fir.convert %2 : (!fir.ref<i8>) -> !fir.ref<f32>
-    %4 = fir.declare %3 storage(%1[0]) uniq_name("_QFtest4Ea") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>) -> !fir.ref<f32>
+    %4 = fir.declare %3 scope %0 storage(%1[0]) uniq_name("_QFtest4Ea") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>, !fir.dscope) -> !fir.ref<f32>
     %5 = fir.coordinate_of %1, %c4 : (!fir.ref<!fir.array<8xi8>>, index) -> !fir.ref<i8>
     %6 = fir.convert %5 : (!fir.ref<i8>) -> !fir.ref<f32>
-    %7 = fir.declare %6 storage(%1[4]) uniq_name("_QFtest4Eb") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>) -> !fir.ref<f32>
+    %7 = fir.declare %6 scope %0 storage(%1[4]) uniq_name("_QFtest4Eb") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>, !fir.dscope) -> !fir.ref<f32>
     %8 = fir.load %7 : !fir.ref<f32>
     fir.store %8 to %4 : !fir.ref<f32>
     %9 = fir.dummy_scope : !fir.dscope
-    %10 = fir.declare %3 storage(%1[0]) uniq_name("_QFtest4FinnerEc") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>) -> !fir.ref<f32>
-    %11 = fir.declare %6 storage(%1[4]) uniq_name("_QFtest4FinnerEd") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>) -> !fir.ref<f32>
+    %10 = fir.declare %3 scope %9 storage(%1[0]) uniq_name("_QFtest4FinnerEc") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>, !fir.dscope) -> !fir.ref<f32>
+    %11 = fir.declare %6 scope %9 storage(%1[4]) uniq_name("_QFtest4FinnerEd") : (!fir.ref<f32>, !fir.ref<!fir.array<8xi8>>, !fir.dscope) -> !fir.ref<f32>
     %12 = fir.load %11 : !fir.ref<f32>
     fir.store %12 to %10 : !fir.ref<f32>
     return
