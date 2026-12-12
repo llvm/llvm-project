@@ -8739,6 +8739,17 @@ const SCEV *ScalarEvolution::BackedgeTakenInfo::getExact(
   if (!Latch)
     return SE->getCouldNotCompute();
 
+  for (const auto &ENT : ExitNotTaken) {
+    if (Preds)
+      append_range(*Preds, ENT.Predicates);
+
+    assert((Preds || ENT.hasAlwaysTruePredicate()) &&
+           "Predicate should be always true!");
+  }
+
+  if (Exact)
+    return Exact;
+
   // All exiting blocks we have gathered dominate loop's latch, so exact trip
   // count is simply a minimum out of all these calculated exit counts.
   SmallVector<SCEVUse, 2> Ops;
@@ -8750,18 +8761,13 @@ const SCEV *ScalarEvolution::BackedgeTakenInfo::getExact(
            "latch!");
 
     Ops.push_back(BECount);
-
-    if (Preds)
-      append_range(*Preds, ENT.Predicates);
-
-    assert((Preds || ENT.hasAlwaysTruePredicate()) &&
-           "Predicate should be always true!");
   }
 
   // If an earlier exit exits on the first iteration (exit count zero), then
   // a later poison exit count should not propagate into the result. This are
   // exactly the semantics provided by umin_seq.
-  return SE->getUMinFromMismatchedTypes(Ops, /* Sequential */ true);
+  Exact = SE->getUMinFromMismatchedTypes(Ops, /* Sequential */ true);
+  return Exact;
 }
 
 const ScalarEvolution::ExitNotTakenInfo *
