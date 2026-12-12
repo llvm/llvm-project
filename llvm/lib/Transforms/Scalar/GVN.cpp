@@ -371,6 +371,9 @@ private:
                           LoadInst *L = nullptr);
 
   std::optional<GVNPassImpl::ReachingMemVal>
+  scanTransparentBlockAccesses(Value *Addr, BasicBlock *BB, MemorySSA &MSSA);
+
+  std::optional<GVNPassImpl::ReachingMemVal>
   accessMayModifyLocation(MemoryAccess *ClobberMA, const MemoryLocation &Loc,
                           Align LoadAlign, bool IsInvariantLoad, BasicBlock *BB,
                           MemorySSA &MSSA, BatchAAResults &AA);
@@ -2712,6 +2715,30 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::scanMemoryAccessesUsers(
   return ReachingVal;
 }
 
+std::optional<GVNPassImpl::ReachingMemVal>
+GVNPassImpl::scanTransparentBlockAccesses(Value *Addr, BasicBlock *BB,
+                                          MemorySSA &MSSA) {
+  const auto *Accesses = MSSA.getBlockAccesses(BB);
+  if (!Accesses)
+    return std::nullopt;
+
+  unsigned Scanned = 0;
+  for (const MemoryAccess &MA : reverse(*Accesses)) {
+    if (++Scanned > Opts->gvn_scan_users_limit)
+      return std::nullopt;
+
+    auto *Use = dyn_cast<MemoryUse>(&MA);
+    if (!Use)
+      continue;
+
+    auto *LI = dyn_cast<LoadInst>(Use->getMemoryInst());
+    if (LI && LI->getPointerOperand() == Addr)
+      return ReachingMemVal::getDef(Addr, LI);
+  }
+
+  return std::nullopt;
+}
+
 /// Check if a given MemoryAccess (usually a MemoryDef) actually modifies a
 /// given location. Returns a ReachingMemVal describing the dependency.
 std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
@@ -3059,9 +3086,17 @@ bool GVNPassImpl::findReachingValuesForLoad(
       Info.ForceUnknown = true;
       continue;
     }
-    if (BB != StartBlock &&
-        !collectPredecessors(BB, Info.Addr, Info.ClobberMA, Blocks, Worklist))
-      Info.ForceUnknown = true;
+    if (BB != StartBlock) {
+      // For a transparent block, continue searching for the closest loop
+      // instead of going to its parent it immediately.
+      if (auto RMV =
+              scanTransparentBlockAccesses(Info.Addr.getAddr(), BB, MSSA)) {
+        Info.MemVal = RMV;
+        continue;
+      }
+      if (!collectPredecessors(BB, Info.Addr, Info.ClobberMA, Blocks, Worklist))
+        Info.ForceUnknown = true;
+    }
   }
 
   // Phase 3. We have collected all the blocks that either write a value to the
