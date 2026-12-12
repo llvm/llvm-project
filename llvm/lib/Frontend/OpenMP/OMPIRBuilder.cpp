@@ -39,6 +39,7 @@
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
@@ -7249,120 +7250,266 @@ static void removeUnusedBlocksFromParent(ArrayRef<BasicBlock *> BBs) {
 
 /// Physical handles captured before the source descriptors are invalidated.
 struct OpenMPIRBuilder::VirtualRowPlan {
-  SmallVector<PHINode *, 4> IndVars;
-  SmallVector<BasicBlock *, 4> Preheaders;
-  SmallVector<BasicBlock *, 4> Latches;
-  CmpInst *InnerCmp;
+  /// The controls needed to change one level's start, bound and exit.
+  struct Level {
+    PHINode *IV;
+    BasicBlock *Preheader;
+    BasicBlock *Latch;
+    CmpInst *Bound;
+    BasicBlock *Exit;
+  };
+  SmallVector<Level, 4> Levels;
 };
 
-OpenMPIRBuilder::VirtualRowPlan
-OpenMPIRBuilder::planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops) {
-  // The executor inserts a guard before the outer latch. An indirect jump
-  // by block address could bypass that guard.
-  if (isa<IndirectBrInst>(Loops.back()->getAfter()->getTerminator()))
-    reportFatalInternalError(
-        "Virtual collapse requires unobserved canonical loop controls");
-  // Save the original blocks and IVs before the executor changes the CFG.
-  VirtualRowPlan Plan;
-  Plan.Latches.push_back(Loops.front()->getLatch());
-  for (CanonicalLoopInfo *Loop : Loops) {
-    Plan.IndVars.push_back(cast<PHINode>(Loop->getIndVar()));
-    Plan.Preheaders.push_back(Loop->getPreheader());
+Error OpenMPIRBuilder::planVirtualRowLoop(ArrayRef<CanonicalLoopInfo *> Loops,
+                                          VirtualRowPlan &Plan) {
+  auto BranchesTo = [](const BasicBlock *From, const BasicBlock *To) {
+    const auto *Br =
+        dyn_cast_or_null<UncondBrInst>(From->getTerminatorOrNull());
+    return Br && Br->getSuccessor() == To;
+  };
+  auto HasExtraInstructions = [](const BasicBlock &BB,
+                                 const Instruction *Control) {
+    return llvm::any_of(BB, [Control](const Instruction &Inst) {
+      return &Inst != Control && !Inst.isTerminator() &&
+             !isa<DbgInfoIntrinsic>(Inst);
+    });
+  };
+  for (auto [I, Loop] : enumerate(Loops)) {
+    if (!Loop->isValid())
+      return createStringError("Virtual collapse requires canonical loops");
+    if (Loop->VirtualCollapse)
+      return createStringError(
+          "virtual collapse must be the final structural loop transformation");
+    auto *IV = cast<PHINode>(Loop->getIndVar());
+    BasicBlock *Header = IV->getParent();
+    BasicBlock *Latch = Loop->getLatch();
+    BasicBlock *Cond = Loop->getCond();
+    BasicBlock *Exit = Loop->getExit();
+    BasicBlock *Preheader =
+        IV->getNumIncomingValues() == 2 ? IV->getIncomingBlock(0) : nullptr;
+    if (!Preheader || Preheader == Latch || !Header->hasNPredecessors(2) ||
+        IV->getIncomingBlock(1) != Latch || !BranchesTo(Preheader, Header) ||
+        !BranchesTo(Latch, Header) ||
+        isa_and_nonnull<PHINode>(IV->getNextNode()))
+      return createStringError("Virtual collapse requires preheader and latch "
+                               "entries to each header");
+    auto *CondBr = dyn_cast_or_null<CondBrInst>(Cond->getTerminatorOrNull());
+    auto *Bound = Cond->empty() ? nullptr : dyn_cast<ICmpInst>(&Cond->front());
+    if (!Bound || !CondBr || CondBr->getCondition() != Bound ||
+        CondBr->getSuccessor(1) != Exit || !BranchesTo(Header, Cond) ||
+        Cond->getSinglePredecessor() != Header ||
+        CondBr->getSuccessor(0)->getSinglePredecessor() != Cond)
+      return createStringError(
+          "Virtual collapse requires canonical conditions");
+
+    if (I == 0 && Loops.size() > 2) {
+      // Range completion can skip the final outer header and condition.
+      for (const BasicBlock *BB : {Header, Cond})
+        if (llvm::any_of(*BB, [](const Instruction &Inst) {
+              return !Inst.isTerminator() && !isa<DbgInfoIntrinsic>(Inst) &&
+                     Inst.mayHaveSideEffects();
+            }))
+          return createStringError(
+              "Virtual collapse cannot skip work in outer loop controls");
+    }
+
+    bool IsInnermost = I + 1 == Loops.size();
+    auto *ExitBr = dyn_cast_or_null<UncondBrInst>(Exit->getTerminatorOrNull());
+    if (!ExitBr || (Loops.size() > 2 && HasExtraInstructions(*Exit, nullptr)))
+      return createStringError("Virtual collapse requires canonical exits");
+    if (Exit->getSinglePredecessor() != Cond)
+      return createStringError("Virtual collapse requires a single condition "
+                               "entry to each exit");
+    if (I == 0 && Loops.size() == 2 && &Exit->front() != ExitBr) {
+      // An empty range bypasses the outer header and condition, so values
+      // defined there would not dominate their uses in the exit.
+      if (!Exit->phis().empty())
+        return createStringError(
+            "Virtual collapse requires a PHI-free outer exit");
+      for (const Instruction &Inst : *Exit)
+        for (const Value *Op : Inst.operand_values())
+          if (const auto *Def = dyn_cast<Instruction>(Op);
+              Def && (Def->getParent() == Header || Def->getParent() == Cond))
+            return createStringError(
+                "Virtual collapse requires values available on entry to the "
+                "outer exit");
+    }
+    BasicBlock *After = ExitBr->getSuccessor();
+    if (After->getSinglePredecessor() != Exit ||
+        (!After->empty() && isa<PHINode>(After->front())))
+      return createStringError("Virtual collapse requires a single entry to "
+                               "each after-block");
+
+    auto *Next = cast<Instruction>(IV->getIncomingValue(1));
+    if (!IsInnermost && HasExtraInstructions(*Latch, Next))
+      return createStringError("Virtual collapse requires canonical latches");
+
+    if (I) {
+      BasicBlock *ParentBody = Loops[I - 1]->getBody();
+      BasicBlock *ParentLatch = Plan.Levels.back().Latch;
+      // An indirect jump can bypass the guard inserted before the latch.
+      if (isa_and_nonnull<IndirectBrInst>(After->getTerminatorOrNull()))
+        return createStringError(
+            "Virtual collapse requires unobserved canonical loop controls");
+      if (ParentBody->getUniqueSuccessor() != Preheader ||
+          Preheader->getUniquePredecessor() != ParentBody ||
+          !After->hasTerminator() ||
+          After->getSingleSuccessor() != ParentLatch ||
+          ParentLatch->getSinglePredecessor() != After)
+        return createStringError("Virtual collapse requires direct nesting");
+      if (!IsInnermost) {
+        // Range completion can skip this level's final header and condition.
+        if (HasExtraInstructions(*Header, IV) ||
+            HasExtraInstructions(*Cond, Bound))
+          return createStringError(
+              "Virtual collapse cannot skip work in intermediate controls");
+        for (const Instruction &Inst : *After)
+          if (llvm::any_of(Inst.operand_values(), [IV, Bound](const Value *V) {
+                return V == IV || V == Bound;
+              }))
+            return createStringError(
+                "Virtual collapse requires unobserved canonical loop controls");
+      }
+    }
+    Plan.Levels.push_back({IV, Preheader, Latch, Bound, Exit});
   }
-  // The inner loop must return directly to the latch where the guard is added.
-  if (Loops.front()->getBody()->getUniqueSuccessor() !=
-          Plan.Preheaders.back() ||
-      Loops.back()->getAfter()->getSingleSuccessor() != Plan.Latches.front())
-    reportFatalInternalError("Virtual collapse requires direct nesting");
-  Plan.InnerCmp = cast<CmpInst>(&Loops.back()->getCond()->front());
-  return Plan;
+  return Error::success();
 }
 
-void OpenMPIRBuilder::createVirtualRowExecutor(CanonicalLoopInfo *Result,
-                                               const VirtualRowPlan &Plan,
+void OpenMPIRBuilder::createVirtualRowExecutor(const VirtualRowPlan &Plan,
                                                ArrayRef<Value *> TripCounts,
                                                Value *Begin, Value *Count,
                                                BasicBlock *Entry) {
   DebugLoc DL = Builder.getCurrentDebugLocation();
-  BasicBlock *OuterHeader = Plan.IndVars.front()->getParent();
+  size_t Depth = Plan.Levels.size();
   Type *IVType = Begin->getType();
   Constant *Zero = ConstantInt::get(IVType, 0);
-  // A row is one invocation of the inner loop. Decode the first logical
-  // iteration once, before entering the original loop nest.
+  // A row is one invocation of the innermost loop. Decode the first logical
+  // iteration once, before entering the nest.
   Builder.SetInsertPoint(Entry);
-  Value *InnerBegin =
-      Builder.CreateURem(Begin, TripCounts.back(), "omp_collapsed.begin.1");
-  Value *OuterBegin =
-      Builder.CreateUDiv(Begin, TripCounts.back(), "omp_collapsed.begin.0");
-  // Include the skipped prefix of the first row so each completed row
-  // removes one full inner trip count from Remaining.
-  Value *InitialRemaining =
-      Builder.CreateAdd(Count, InnerBegin, "omp_collapsed.row.remaining");
-  Builder.CreateBr(OuterHeader);
-
-  Builder.SetInsertPoint(OuterHeader->getFirstNonPHIIt());
-  Builder.SetCurrentDebugLocation(DL);
-  PHINode *Remaining =
-      Builder.CreatePHI(IVType, 2, "omp_collapsed.row.remaining.0");
-  Remaining->addIncoming(InitialRemaining, Entry);
-  // Only the first row starts at InnerBegin; subsequent rows start at zero.
-  // For an inner trip count of one, the existing zero start is sufficient.
-  auto *InnerCount = dyn_cast<ConstantInt>(TripCounts.back());
-  if (!InnerCount || !InnerCount->isOne()) {
-    PHINode *Start =
-        Builder.CreatePHI(IVType, 2, "omp_collapsed.row.start.1.0");
-    Start->addIncoming(InnerBegin, Entry);
-    Start->addIncoming(Zero, Plan.Latches.front());
-    Plan.IndVars.back()->setIncomingValue(0, Start);
+  SmallVector<Value *, 4> Starts(Depth);
+  for (size_t I = Depth - 1; I != 0; --I) {
+    // A trip count of one gives a zero start and leaves the quotient unchanged.
+    const auto *TripCount = dyn_cast<ConstantInt>(TripCounts[I]);
+    if (TripCount && TripCount->isOne())
+      continue;
+    Starts[I] = Builder.CreateURem(Begin, TripCounts[I],
+                                   "omp_collapsed.begin." + Twine(I));
+    Begin = Builder.CreateUDiv(Begin, TripCounts[I],
+                               I == 1 ? "omp_collapsed.begin.0"
+                                      : "omp_collapsed.begin.leftover");
   }
-  // Saved inner-preheader insertions must not change the IV PHI's entry edge.
-  // Keep the original branch as their anchor and give it a PHI-free successor.
-  auto *InnerBr = cast<UncondBrInst>(Plan.Preheaders.back()->getTerminator());
-  BasicBlock *InnerHeader = Plan.IndVars.back()->getParent();
-  BasicBlock *InnerEntry =
-      BasicBlock::Create(M.getContext(), "omp_collapsed.row.preheader",
-                         InnerHeader->getParent(), InnerHeader);
-  Builder.SetInsertPoint(InnerEntry);
-  Builder.SetCurrentDebugLocation(DL);
-  Builder.CreateBr(InnerHeader);
-  InnerBr->setSuccessor(InnerEntry);
-  Plan.IndVars.back()->setIncomingBlock(0, InnerEntry);
-  // The final row ends at Remaining; earlier rows keep their original bound.
-  Builder.SetInsertPoint(Plan.Preheaders.back()->getTerminator());
-  Builder.SetCurrentDebugLocation(DL);
-  Value *IsFinalRow = Builder.CreateICmpULE(Remaining, TripCounts.back(),
-                                            "omp_collapsed.row.is_final");
-  Value *InnerStop = Builder.CreateSelect(
-      IsFinalRow, Remaining, TripCounts.back(), "omp_collapsed.row.stop");
-  Plan.InnerCmp->setOperand(1, InnerStop);
+  // Include the skipped prefix so we can subtract the full inner trip count
+  // even after a partial first row.
+  Value *InitialRemaining = Count;
+  if (Value *InnerStart = Starts.back())
+    InitialRemaining =
+        Builder.CreateAdd(Count, InnerStart, "omp_collapsed.row.remaining");
+  Builder.CreateBr(Plan.Levels.front().IV->getParent());
 
-  // Only non-final rows reach the outer latch, so Remaining is greater than
-  // the inner trip count and this subtraction cannot underflow.
-  BasicBlock *Latch = Plan.Latches.front();
-  Builder.SetInsertPoint(Latch->getTerminator());
+  SmallVector<PHINode *, 4> Remaining;
+  Value *Start = Begin;
+  for (auto [I, Level] : enumerate(Plan.Levels)) {
+    BasicBlock *Header = Level.IV->getParent();
+    if (I) {
+      // Keep the original preheader branch as an insertion point. If later
+      // insertion splits the preheader, its PHI-free successor needs no repair.
+      auto *Br = cast<UncondBrInst>(Level.Preheader->getTerminator());
+      Entry = BasicBlock::Create(M.getContext(), "omp_collapsed.row.preheader",
+                                 Header->getParent(), Header);
+      Br->setSuccessor(Entry);
+      Builder.SetInsertPoint(Entry);
+      Builder.SetCurrentDebugLocation(DL);
+      Builder.CreateBr(Header);
+    }
+    Level.IV->setIncomingValue(0, Start);
+    Level.IV->setIncomingBlock(0, Entry);
+
+    // The trip count is unsigned and may exceed the IV's signed range.
+    // TODO: Preserve nsw when the trip count is known to fit that range.
+    if (!isa<ConstantInt>(TripCounts[I]))
+      cast<BinaryOperator>(Level.IV->getIncomingValue(1))
+          ->setHasNoSignedWrap(false);
+
+    if (I + 1 == Depth)
+      break;
+    // Use the same trip count here and in the product, including any freeze.
+    Level.Bound->setOperand(1, TripCounts[I]);
+
+    Value *Incoming = I ? Remaining.back() : InitialRemaining;
+    Value *ChildStart = Starts[I + 1];
+    if (I && ChildStart) {
+      // The first entry in the assigned range still has the initial budget
+      // and uses the decoded child start. Later entries have a smaller budget
+      // and start the child at zero.
+      Builder.SetInsertPoint(Entry->getTerminator());
+      ChildStart = Builder.CreateSelect(
+          Builder.CreateICmpEQ(Incoming, InitialRemaining), ChildStart, Zero,
+          "omp_collapsed.row.first.start");
+    }
+    Builder.SetInsertPoint(Header->getFirstNonPHIIt());
+    Builder.SetCurrentDebugLocation(DL);
+    auto *Budget =
+        Builder.CreatePHI(IVType, 2, "omp_collapsed.row.remaining." + Twine(I));
+    Budget->addIncoming(Incoming, Entry);
+    Remaining.push_back(Budget);
+    Start = Zero;
+    if (ChildStart) {
+      PHINode *StartPhi = Builder.CreatePHI(IVType, 2,
+                                            "omp_collapsed.row.start." +
+                                                Twine(I + 1) + "." + Twine(I));
+      StartPhi->addIncoming(ChildStart, Entry);
+      StartPhi->addIncoming(Zero, Level.Latch);
+      Start = StartPhi;
+    }
+  }
+
+  // The final row ends at the remaining budget, possibly inside the row.
+  const auto &Inner = Plan.Levels.back();
+  Value *InnerCount = TripCounts.back();
+  Value *Budget = Remaining.back();
+  Builder.SetInsertPoint(Inner.Preheader->getTerminator());
   Builder.SetCurrentDebugLocation(DL);
-  Value *RemainingNext = Builder.CreateSub(Remaining, TripCounts.back(),
-                                           "omp_collapsed.row.remaining.next",
-                                           /*HasNUW=*/true);
-  Remaining->addIncoming(RemainingNext, Latch);
-  // Check completion after the inner loop and its continuation, before
-  // incrementing the outer IV. The final row exits the whole nest.
-  BasicBlock *Guard =
-      Latch->splitBasicBlockBefore(Latch->begin(), "omp_collapsed.row.done");
-  Guard->getTerminator()->eraseFromParent();
-  Builder.SetInsertPoint(Guard);
-  Builder.CreateCondBr(IsFinalRow, Result->getExit(), Latch);
-  // Match the retained outer bound to the count used in the total product.
-  cast<CmpInst>(&Result->getCond()->front())->setOperand(1, TripCounts.front());
+  Value *IsFinalRow =
+      Builder.CreateICmpULE(Budget, InnerCount, "omp_collapsed.row.is_final");
+  // A positive row budget never shortens a trip count of one.
+  if (Starts.back()) {
+    Value *InnerStop = Builder.CreateSelect(IsFinalRow, Budget, InnerCount,
+                                            "omp_collapsed.row.stop");
+    Inner.Bound->setOperand(1, InnerStop);
+  }
 
-  // Trip counts are unsigned and may exceed the IV's signed range.
-  // TODO: Preserve nsw when the trip count is known to fit the signed range.
-  for (auto [IV, TripCount] : zip(Plan.IndVars, TripCounts))
-    if (!isa<ConstantInt>(TripCount))
-      cast<BinaryOperator>(IV->getIncomingValue(1))->setHasNoSignedWrap(false);
+  BasicBlock *ParentLatch = Plan.Levels[Depth - 2].Latch;
+  Builder.SetInsertPoint(ParentLatch->getTerminator());
+  Builder.SetCurrentDebugLocation(DL);
+  // Only a non-final row reaches this latch, so the subtraction cannot wrap.
+  Value *Next =
+      Builder.CreateSub(Budget, InnerCount, "omp_collapsed.row.remaining.next",
+                        /*HasNUW=*/true);
+  // Each enclosing latch receives the budget left by its child. Finish the
+  // child's after block before forwarding a final-row exit to the parent.
+  Value *Done = IsFinalRow;
+  for (size_t I = Depth - 1; I-- != 0;) {
+    const auto &Level = Plan.Levels[I];
+    Remaining[I]->addIncoming(Next, Level.Latch);
+    Next = Remaining[I];
 
-  Plan.IndVars.front()->setIncomingValue(0, OuterBegin);
-  Plan.IndVars.front()->setIncomingBlock(0, Entry);
+    BasicBlock *Guard = Level.Latch->splitBasicBlockBefore(
+        Level.Latch->begin(), "omp_collapsed.row.done");
+    Guard->getTerminator()->eraseFromParent();
+    Builder.SetInsertPoint(Guard);
+    Builder.CreateCondBr(Done, Level.Exit, Level.Latch);
+    if (I) {
+      Builder.SetInsertPoint(Level.Exit->begin());
+      Builder.SetCurrentDebugLocation(DL);
+      PHINode *ExitFlag = Builder.CreatePHI(Builder.getInt1Ty(), 2,
+                                            "omp_collapsed.row.exiting");
+      ExitFlag->addIncoming(Builder.getFalse(), Level.Bound->getParent());
+      ExitFlag->addIncoming(Builder.getTrue(), Guard);
+      Done = ExitFlag;
+    }
+  }
 }
 
 CanonicalLoopInfo *OpenMPIRBuilder::createVirtualCollapsedLoop(
@@ -7374,9 +7521,9 @@ CanonicalLoopInfo *OpenMPIRBuilder::createVirtualCollapsedLoop(
   CanonicalLoopInfo *Result = &LoopInfos.front();
   Result->Header = Loops.front()->getHeader();
   Result->Cond = Loops.front()->getCond();
-  Result->Latch = Loops.front()->getLatch();
-  Result->Exit = Loops.front()->getExit();
-  BasicBlock *Preheader = Plan.Preheaders.front();
+  Result->Latch = Plan.Levels.front().Latch;
+  Result->Exit = Plan.Levels.front().Exit;
+  BasicBlock *Preheader = Plan.Levels.front().Preheader;
   Function *F = Result->getFunction();
   Type *IVType = CollapsedTripCount->getType();
   Constant *Zero = ConstantInt::get(IVType, 0);
@@ -7402,7 +7549,7 @@ CanonicalLoopInfo *OpenMPIRBuilder::createVirtualCollapsedLoop(
   // Route the preheader through Init. The executor reconnects the outer IV
   // PHI to the decode block.
   cast<UncondBrInst>(Preheader->getTerminator())->setSuccessor(Init);
-  createVirtualRowExecutor(Result, Plan, TripCounts, Begin, Count, Entry);
+  createVirtualRowExecutor(Plan, TripCounts, Begin, Count, Entry);
   // The transformed nest is now represented by Result, not the input loops.
   for (CanonicalLoopInfo *Loop : Loops)
     Loop->invalidate();
@@ -7419,6 +7566,62 @@ void OpenMPIRBuilder::bindCollapsedRange(CanonicalLoopInfo *Loop, Value *Begin,
   Loop->VirtualCollapse->Count->setOperand(0, Count);
 }
 
+Expected<CanonicalLoopInfo *> OpenMPIRBuilder::tryCollapseVirtualLoops(
+    DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops, InsertPointTy ComputeIP) {
+  assert(Loops.size() >= 2 && "Virtual collapse requires a loop nest");
+  VirtualRowPlan Plan;
+  if (Error Err = planVirtualRowLoop(Loops, Plan))
+    return Err;
+  if (ComputeIP.isValid())
+    Builder.restoreIP(ComputeIP);
+  else
+    Builder.restoreIP(Loops.front()->getPreheaderIP());
+  Builder.SetCurrentDebugLocation(DL);
+
+  // Freeze each count once so the product, decoding and bounds agree even
+  // for undef or poison inputs.
+  SmallVector<Value *, 4> TripCounts;
+  SmallDenseMap<Value *, Value *, 4> Counts;
+  Value *CollapsedTripCount = nullptr;
+  size_t LastMayBeZero = 0;
+  for (const auto &Level : Plan.Levels) {
+    Value *TripCount = Level.Bound->getOperand(1);
+    if (auto *ConstantCount = dyn_cast<ConstantInt>(TripCount)) {
+      if (ConstantCount->isZero())
+        CollapsedTripCount = ConstantCount;
+    } else {
+      LastMayBeZero = TripCounts.size();
+      if (!isa<FreezeInst>(TripCount)) {
+        auto [It, Inserted] = Counts.try_emplace(TripCount, TripCount);
+        if (Inserted)
+          It->second =
+              Builder.CreateFreeze(TripCount, "omp_collapsed.tripcount");
+        TripCount = It->second;
+      }
+    }
+    TripCounts.push_back(TripCount);
+  }
+  if (!CollapsedTripCount) {
+    // A later zero can make the total fit even when an earlier prefix wraps.
+    // A multiply can use nuw once its prefix includes the last factor that
+    // may be zero.
+    for (auto [I, Factor] : enumerate(TripCounts)) {
+      const auto *ConstantFactor = dyn_cast<ConstantInt>(Factor);
+      if (ConstantFactor && ConstantFactor->isOne())
+        continue;
+      if (CollapsedTripCount)
+        CollapsedTripCount = Builder.CreateMul(CollapsedTripCount, Factor, "",
+                                               /*HasNUW=*/I >= LastMayBeZero);
+      else
+        CollapsedTripCount = Factor;
+    }
+    if (!CollapsedTripCount)
+      CollapsedTripCount = TripCounts.back();
+  }
+  return createVirtualCollapsedLoop(DL, Loops, Plan, TripCounts,
+                                    CollapsedTripCount);
+}
+
 CanonicalLoopInfo *
 OpenMPIRBuilder::collapseLoops(DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops,
                                InsertPointTy ComputeIP) {
@@ -7430,37 +7633,12 @@ OpenMPIRBuilder::collapseLoops(DebugLoc DL, ArrayRef<CanonicalLoopInfo *> Loops,
     return Loops.front();
 
   if (Config.CollapseMapping == CollapseIVMapping::Virtual) {
-    if (Loops.size() != 2)
-      reportFatalInternalError("Virtual collapse requires two loops");
-    SmallVector<Value *, 4> TripCounts;
-    for (CanonicalLoopInfo *Loop : Loops) {
-      if (Loop->VirtualCollapse)
-        Loop->reportUnsupportedVirtualCollapse();
-      Value *TC = Loop->getTripCount();
-      TripCounts.push_back(TC);
+    auto Collapsed = tryCollapseVirtualLoops(DL, Loops, ComputeIP);
+    if (!Collapsed) {
+      std::string Message = toString(Collapsed.takeError());
+      reportFatalInternalError(StringRef(Message));
     }
-    VirtualRowPlan Plan = planVirtualRowLoop(Loops);
-    if (ComputeIP.isValid())
-      Builder.restoreIP(ComputeIP);
-    else
-      Builder.restoreIP(Loops.front()->getPreheaderIP());
-    Builder.SetCurrentDebugLocation(DL);
-
-    // Freeze each count once so the product, decoding and bounds agree even
-    // for undef or poison inputs.
-    SmallDenseMap<Value *, Value *, 4> Counts;
-    for (Value *&TripCount : TripCounts) {
-      if (isa<ConstantInt, FreezeInst>(TripCount))
-        continue;
-      auto [It, Inserted] = Counts.try_emplace(TripCount, TripCount);
-      if (Inserted)
-        It->second = Builder.CreateFreeze(TripCount, "omp_collapsed.tripcount");
-      TripCount = It->second;
-    }
-    Value *CollapsedTripCount =
-        Builder.CreateNUWMul(TripCounts.front(), TripCounts.back());
-    return createVirtualCollapsedLoop(DL, Loops, Plan, TripCounts,
-                                      CollapsedTripCount);
+    return *Collapsed;
   }
 
   CanonicalLoopInfo *Outermost = Loops.front();

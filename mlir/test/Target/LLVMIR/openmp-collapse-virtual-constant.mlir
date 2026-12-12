@@ -6,12 +6,11 @@
 
 // -----
 
-// These clauses and collapse depths independently exclude Virtual.
+// These schedules and clauses independently exclude Virtual.
 // GATE-LABEL: define void @fallbacks(
 // GATE-NOT: omp_collapsed.init
 // GATE: {{^}}}
 // CHECK-LABEL: define void @fallbacks(
-// CHECK-DAG: call void @sink3(i32 0,
 // CHECK-DAG: call void @sink(i32 1,
 // CHECK-DAG: call void @sink(i32 2,
 // CHECK-DAG: call void @sink(i32 3,
@@ -29,12 +28,6 @@ llvm.func @fallbacks(%linear: !llvm.ptr) {
   %four = llvm.mlir.constant(4 : i32) : i32
   %five = llvm.mlir.constant(5 : i32) : i32
   %eight = llvm.mlir.constant(8 : i32) : i32
-  omp.wsloop {
-    omp.loop_nest (%i, %j, %k) : i32 = (%zero, %zero, %zero) to (%two, %three, %four) step (%one, %one, %one) collapse(3) {
-      llvm.call @sink3(%zero, %i, %j, %k) : (i32, i32, i32, i32) -> ()
-      omp.yield
-    }
-  }
   omp.wsloop schedule(static = %one : i32) {
     omp.loop_nest (%i, %j) : i32 = (%zero, %zero) to (%three, %five) step (%one, %one) collapse(2) {
       llvm.call @sink(%one, %i, %j) : (i32, i32, i32) -> ()
@@ -75,7 +68,114 @@ llvm.func @fallbacks(%linear: !llvm.ptr) {
   llvm.return
 }
 llvm.func @sink(i32, i32, i32)
-llvm.func @sink3(i32, i32, i32, i32)
+
+// -----
+
+// Schedule a range over four levels and keep the fifth loop's own bound.
+// CHECK-LABEL: define void @partial_static(
+// VIRTUAL: [[COUNT:%omp_loop.tripcount[^ ]*]] = select i1
+// CHECK: store i32 47, ptr %p.upperbound,
+// CHECK: call void @__kmpc_for_static_init_4u
+// VIRTUAL: br i1 {{.*}}, label %omp_collapsed.decode, label %[[OUTER_EXIT:[^, ]+]]
+// VIRTUAL: omp_collapsed.decode:
+// VIRTUAL-NEXT: [[START:%[^ ]+]] = urem i32 %omp_collapsed.range.begin, 4{{(,|$)}}
+// VIRTUAL-NEXT: [[ROW:%[^ ]+]] = udiv i32 %omp_collapsed.range.begin, 4{{(,|$)}}
+// VIRTUAL-NEXT: [[K_BEGIN:%[^ ]+]] = urem i32 [[ROW]], 2{{(,|$)}}
+// VIRTUAL-NEXT: [[PLANE:%[^ ]+]] = udiv i32 [[ROW]], 2{{(,|$)}}
+// VIRTUAL-NEXT: [[J_BEGIN:%[^ ]+]] = urem i32 [[PLANE]], 3{{(,|$)}}
+// VIRTUAL-NEXT: [[I_BEGIN:%[^ ]+]] = udiv i32 [[PLANE]], 3{{(,|$)}}
+// VIRTUAL: [[INITIAL:%[^ ]+]] = add i32 %omp_collapsed.range.count, [[START]]
+
+// Each parent forwards the budget remaining after its child.
+// VIRTUAL: [[I:%[^ ]+]] = phi i32 [ [[I_BEGIN]], %omp_collapsed.decode ],
+// VIRTUAL-NEXT: %omp_collapsed.row.remaining.0 = phi i32 [ [[INITIAL]], %omp_collapsed.decode ], [ %omp_collapsed.row.remaining.1,
+// VIRTUAL-NEXT: [[J_START:%[^ ]+]] = phi i32 [ [[J_BEGIN]], %omp_collapsed.decode ], [ 0,
+// VIRTUAL: [[I_STEP:%[^ ]+]] = mul i32 [[I]], 1{{(,|$)}}
+// VIRTUAL-NEXT: [[I_INDEX:%[^ ]+]] = add i32 [[I_STEP]], 0{{(,|$)}}
+// VIRTUAL: [[FIRST_J:%[^ ]+]] = icmp eq i32 %omp_collapsed.row.remaining.0, [[INITIAL]]{{(,|$)}}
+// VIRTUAL-NEXT: [[K_FIRST:%[^ ]+]] = select i1 [[FIRST_J]], i32 [[K_BEGIN]], i32 0
+// VIRTUAL: [[J:%[^ ]+]] = phi i32 [ [[J_START]],
+// VIRTUAL-NEXT: %omp_collapsed.row.remaining.1 = phi i32 [ %omp_collapsed.row.remaining.0, {{.*}} ], [ %omp_collapsed.row.remaining.2,
+// VIRTUAL-NEXT: [[K_START:%[^ ]+]] = phi i32 [ [[K_FIRST]], {{.*}} ], [ 0,
+// VIRTUAL: [[J_STEP:%[^ ]+]] = mul i32 [[J]], 1{{(,|$)}}
+// VIRTUAL-NEXT: [[J_INDEX:%[^ ]+]] = add i32 [[J_STEP]], 0{{(,|$)}}
+// VIRTUAL: [[FIRST:%[^ ]+]] = icmp eq i32 %omp_collapsed.row.remaining.1, [[INITIAL]]{{(,|$)}}
+// VIRTUAL-NEXT: [[FIRST_START:%[^ ]+]] = select i1 [[FIRST]], i32 [[START]], i32 0
+// VIRTUAL: [[K:%[^ ]+]] = phi i32 [ [[K_START]],
+// VIRTUAL-NEXT: %omp_collapsed.row.remaining.2 = phi i32 [ %omp_collapsed.row.remaining.1, {{.*}} ], [ %omp_collapsed.row.remaining.next,
+// VIRTUAL-NEXT: [[ROW_START:%[^ ]+]] = phi i32 [ [[FIRST_START]], {{.*}} ], [ 0,
+// VIRTUAL: [[K_STEP:%[^ ]+]] = mul i32 [[K]], 1{{(,|$)}}
+// VIRTUAL-NEXT: [[K_INDEX:%[^ ]+]] = add i32 [[K_STEP]], 0{{(,|$)}}
+// VIRTUAL: [[FINAL:%[^ ]+]] = icmp ule i32 %omp_collapsed.row.remaining.2, 4{{(,|$)}}
+// VIRTUAL-NEXT: [[STOP:%[^ ]+]] = select i1 [[FINAL]], i32 %omp_collapsed.row.remaining.2, i32 4{{(,|$)}}
+// VIRTUAL: [[INNER:%[^ ]+]] = phi i32 [ [[ROW_START]],
+// VIRTUAL: icmp ult i32 [[INNER]], [[STOP]]
+// VIRTUAL: [[L_STEP:%[^ ]+]] = mul i32 [[INNER]], 1{{(,|$)}}
+// VIRTUAL-NEXT: [[L_INDEX:%[^ ]+]] = add i32 [[L_STEP]], 0{{(,|$)}}
+// VIRTUAL: [[LEAF:%[^ ]+]] = phi i32 [ 0, %{{[^ ]+}} ],
+// VIRTUAL: icmp ult i32 [[LEAF]], [[COUNT]]
+// VIRTUAL: [[STEP:%[^ ]+]] = mul i32 [[LEAF]], 1
+// VIRTUAL-NEXT: [[INDEX:%[^ ]+]] = add i32 [[STEP]], 0
+// VIRTUAL: call void @consume5(i32 [[I_INDEX]], i32 [[J_INDEX]], i32 [[K_INDEX]], i32 [[L_INDEX]], i32 [[INDEX]])
+
+// A final row exits through both intermediate levels.
+// VIRTUAL: [[GUARD2:omp_collapsed.row.done[0-9]*]]:
+// VIRTUAL: br i1 [[FINAL]], label %[[EXIT2:[^, ]+]],
+// VIRTUAL: %omp_collapsed.row.remaining.next = sub nuw i32 %omp_collapsed.row.remaining.2, 4{{(,|$)}}
+// VIRTUAL: [[EXIT2]]:
+// VIRTUAL-NEXT: [[DONE2:%[^ ]+]] = phi i1 [ false, {{.*}} ], [ true, %[[GUARD2]] ]
+// VIRTUAL: [[GUARD1:omp_collapsed.row.done[0-9]*]]:
+// VIRTUAL: br i1 [[DONE2]], label %[[EXIT1:[^, ]+]],
+// VIRTUAL: [[EXIT1]]:
+// VIRTUAL-NEXT: [[DONE1:%[^ ]+]] = phi i1 [ false, {{.*}} ], [ true, %[[GUARD1]] ]
+// VIRTUAL: br i1 [[DONE1]], label %[[OUTER_EXIT]],
+// DIVMOD: omp_collapsed.body:
+// DIVMOD: call void @consume5(
+llvm.func @partial_static(%n: i32) {
+  %zero = llvm.mlir.constant(0 : i32) : i32
+  %one = llvm.mlir.constant(1 : i32) : i32
+  %two = llvm.mlir.constant(2 : i32) : i32
+  %three = llvm.mlir.constant(3 : i32) : i32
+  %four = llvm.mlir.constant(4 : i32) : i32
+  omp.wsloop {
+    omp.loop_nest (%i, %j, %k, %l, %m) : i32 = (%zero, %zero, %zero, %zero, %zero)
+        to (%two, %three, %two, %four, %n)
+        step (%one, %one, %one, %one, %one) collapse(4) {
+      llvm.call @consume5(%i, %j, %k, %l, %m) : (i32, i32, i32, i32, i32) -> ()
+      omp.yield
+    }
+  }
+  llvm.return
+}
+llvm.func @consume5(i32, i32, i32, i32, i32)
+
+// CHECK-LABEL: define void @mixed_unit(
+// CHECK: store i32 23, ptr %p.upperbound,
+// CHECK: call void @__kmpc_for_static_init_4u({{.*}}ptr %p.upperbound,
+// VIRTUAL: omp_collapsed.decode:
+// VIRTUAL: [[MIXED_ROW:%[^ ]+]] = udiv i32 %omp_collapsed.range.begin, 4
+// VIRTUAL-NEXT: urem i32 [[MIXED_ROW]], 3
+// VIRTUAL-NEXT: [[MIXED_OUTER:%[^ ]+]] = udiv i32 [[MIXED_ROW]], 3
+// VIRTUAL: phi i32 [ [[MIXED_OUTER]], %omp_collapsed.decode ],
+// VIRTUAL: [[MIXED_FIRST:%[^ ]+]] = icmp eq i32 %omp_collapsed.row.remaining.1, %omp_collapsed.row.remaining{{(,|$)}}
+// VIRTUAL-NEXT: select i1 [[MIXED_FIRST]], i32 %omp_collapsed.begin.3, i32 0{{(,|$)}}
+// VIRTUAL: [[UNIT_IV:%[^ ,]+]] = phi i32 [ 0, %omp_collapsed.row.preheader{{[0-9]*}} ],
+// VIRTUAL: icmp ult i32 [[UNIT_IV]], 1{{(,|$)}}
+llvm.func @mixed_unit() {
+  %zero = llvm.mlir.constant(0 : i32) : i32
+  %one = llvm.mlir.constant(1 : i32) : i32
+  %two = llvm.mlir.constant(2 : i32) : i32
+  %three = llvm.mlir.constant(3 : i32) : i32
+  %four = llvm.mlir.constant(4 : i32) : i32
+  omp.wsloop {
+    omp.loop_nest (%i, %j, %k, %l) : i32 = (%zero, %zero, %zero, %zero)
+        to (%two, %three, %one, %four) step (%one, %one, %one, %one) collapse(4) {
+      llvm.call @consume5(%i, %j, %k, %l, %zero) : (i32, i32, i32, i32, i32) -> ()
+      omp.yield
+    }
+  }
+  llvm.return
+}
 
 // -----
 
@@ -303,7 +403,8 @@ llvm.func @consume(i32, i32)
 // -----
 
 // Independent ranges: default nowait (0), static SIMD (1), monotonic with
-// unit inner extent (2), nonmonotonic with zero outer (3), zero inner (4).
+// unit inner extent (2), nonmonotonic with zero outer (3), zero innermost (4),
+// and three unit extents (5).
 // CHECK-LABEL: define void @sequential_static(
 // VIRTUAL: store i32 14, ptr [[UPPER0:%[^ ,]+]],
 // CHECK: call void @__kmpc_for_static_init_4u({{.*}}i32 34,
@@ -375,16 +476,15 @@ llvm.func @consume(i32, i32)
 // VIRTUAL: omp_collapsed.init{{[0-9]*}}:
 // VIRTUAL: [[BEGIN2:%[^ ,]+]] = add i32 [[LOWER2]], 0{{(,|$)}}
 // VIRTUAL-NEXT: [[RANGE_COUNT2:%[^ ,]+]] = add i32 [[COUNT2]], 0{{(,|$)}}
-// VIRTUAL: [[REM2:%[^ ,]+]] = urem i32 [[BEGIN2]], 1{{(,|$)}}
-// VIRTUAL-NEXT: [[QUOT2:%[^ ,]+]] = udiv i32 [[BEGIN2]], 1{{(,|$)}}
-// VIRTUAL-NEXT: [[INITIAL2:%[^ ,]+]] = add i32 [[RANGE_COUNT2]], [[REM2]]{{(,|$)}}
-// VIRTUAL: [[OUTER2:%[^ ,]+]] = phi i32 [ [[QUOT2]],
-// VIRTUAL-NEXT: [[REMAIN2:%[^ ,]+]] = phi i32 [ [[INITIAL2]],
+// VIRTUAL: omp_collapsed.decode{{[0-9]*}}:
+// VIRTUAL-NEXT: br label %{{[^ ,]+}}{{(,|$)}}
+// VIRTUAL: [[OUTER2:%[^ ,]+]] = phi i32 [ [[BEGIN2]],
+// VIRTUAL-NEXT: [[REMAIN2:%[^ ,]+]] = phi i32 [ [[RANGE_COUNT2]],
 // VIRTUAL-NEXT: br label %{{[^ ,]+}}{{(,|$)}}
 // VIRTUAL: [[FINAL2:%[^ ,]+]] = icmp ule i32 [[REMAIN2]], 1{{(,|$)}}
-// VIRTUAL-NEXT: [[STOP2:%[^ ,]+]] = select i1 [[FINAL2]], i32 [[REMAIN2]], i32 1{{(,|$)}}
+// VIRTUAL-NEXT: br label %{{[^ ,]+}}{{(,|$)}}
 // VIRTUAL: [[INNER2:%[^ ,]+]] = phi i32 [ 0,
-// VIRTUAL: icmp ult i32 [[INNER2]], [[STOP2]]{{(,|$)}}
+// VIRTUAL: icmp ult i32 [[INNER2]], 1{{(,|$)}}
 // CHECK: call void @consume_sequence(i32 2,
 // VIRTUAL: br i1 [[FINAL2]], label %[[EXIT2:[^ ,]+]], label %{{[^ ,]+}}{{(,|$)}}
 // VIRTUAL: [[EXIT2]]:
@@ -394,12 +494,18 @@ llvm.func @consume(i32, i32)
 // VIRTUAL: omp_collapsed.init{{[0-9]*}}:
 // CHECK: call void @consume_sequence(i32 3,
 // CHECK: call void @__kmpc_for_static_fini
+// VIRTUAL-NOT: = mul
 // VIRTUAL: store i32 -1, ptr %{{[^,]+}},
 // CHECK: call void @__kmpc_for_static_init_4u({{.*}}i32 34,
 // VIRTUAL: omp_collapsed.init{{[0-9]*}}:
 // CHECK: call void @consume_sequence(i32 4,
 // CHECK: call void @__kmpc_for_static_fini
-llvm.func @sequential_static() {
+// CHECK: store i32 0, ptr [[UNIT_UPPER:%p.upperbound[0-9]*]],
+// CHECK: call void @__kmpc_for_static_init_4u({{.*}}ptr [[UNIT_UPPER]],
+// VIRTUAL: omp_collapsed.init{{[0-9]*}}:
+// CHECK: call void @consume_sequence(i32 5,
+// CHECK: call void @__kmpc_for_static_fini
+llvm.func @sequential_static(%n: i32, %m: i32) {
   %zero = llvm.mlir.constant(0 : i32) : i32
   %one = llvm.mlir.constant(1 : i32) : i32
   %two = llvm.mlir.constant(2 : i32) : i32
@@ -434,9 +540,16 @@ llvm.func @sequential_static() {
     }
   }
   omp.wsloop schedule(static) {
-    omp.loop_nest (%i, %j) : i32 = (%zero, %zero) to (%three, %zero)
-        step (%one, %one) collapse(2) {
-      llvm.call @consume_sequence(%four, %i, %j) : (i32, i32, i32) -> ()
+    omp.loop_nest (%i, %j, %k) : i32 = (%zero, %zero, %zero) to (%n, %m, %zero)
+        step (%one, %one, %one) collapse(3) {
+      llvm.call @consume_sequence(%four, %i, %k) : (i32, i32, i32) -> ()
+      omp.yield
+    }
+  }
+  omp.wsloop schedule(static) {
+    omp.loop_nest (%i, %j, %k) : i32 = (%zero, %zero, %zero)
+        to (%one, %one, %one) step (%one, %one, %one) collapse(3) {
+      llvm.call @consume_sequence(%five, %i, %k) : (i32, i32, i32) -> ()
       omp.yield
     }
   }

@@ -21,9 +21,11 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Support/Casting.h"
+#include "llvm/Support/raw_ostream.h"
 #include "llvm/Testing/Support/Error.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "gmock/gmock.h"
@@ -31,6 +33,18 @@
 #include <array>
 #include <cstdlib>
 #include <optional>
+
+namespace llvm {
+/// Give tests access to the recoverable Virtual collapse entry point.
+struct OpenMPIRBuilderTestAccess {
+  /// Run Virtual collapse without triggering the fatal error on rejection.
+  static Expected<CanonicalLoopInfo *>
+  tryCollapseVirtualLoops(OpenMPIRBuilder &OMP, DebugLoc DL,
+                          ArrayRef<CanonicalLoopInfo *> Loops) {
+    return OMP.tryCollapseVirtualLoops(DL, Loops, {});
+  }
+};
+} // namespace llvm
 
 using namespace llvm;
 using namespace omp;
@@ -9138,29 +9152,34 @@ TEST_F(OpenMPIRBuilderTest, FuseLoopRangeNoDeadBlocks) {
   }
 }
 
+/// Build a canonical nest with each child directly in its parent's body.
+static Error buildDirectNest(OpenMPIRBuilder &OMP,
+                             OpenMPIRBuilder::LocationDescription Loc,
+                             ArrayRef<Value *> Counts,
+                             MutableArrayRef<CanonicalLoopInfo *> Loops) {
+  for (size_t I = 0; I < Loops.size(); ++I) {
+    auto Loop = OMP.createCanonicalLoop(
+        Loc, [](auto, Value *) { return Error::success(); }, Counts[I],
+        I == 0 ? "outer" : "inner");
+    if (!Loop)
+      return Loop.takeError();
+    Loops[I] = *Loop;
+    Loc.IP = (*Loop)->getBodyIP();
+  }
+  return Error::success();
+}
+
 /// Build a two-level nest for Virtual API tests; default counts are 3x5.
 static Expected<std::array<CanonicalLoopInfo *, 2>>
 createEmptyNest(OpenMPIRBuilder &OMP, OpenMPIRBuilder::LocationDescription Loc,
                 unsigned Bits = 32, ArrayRef<Value *> Counts = {}) {
   auto *Ty = IntegerType::get(Loc.IP.getNodeParent()->getContext(), Bits);
+  const std::array<Value *, 2> TripCounts{
+      Counts.empty() ? ConstantInt::get(Ty, 3) : Counts[0],
+      Counts.empty() ? ConstantInt::get(Ty, 5) : Counts[1]};
   std::array<CanonicalLoopInfo *, 2> Loops{};
-  auto Empty = [](OpenMPIRBuilder::InsertPointTy, Value *) {
-    return Error::success();
-  };
-  auto Body = [&](OpenMPIRBuilder::InsertPointTy IP, Value *) -> Error {
-    auto Inner = OMP.createCanonicalLoop(
-        {IP, Loc.DL}, Empty,
-        Counts.empty() ? ConstantInt::get(Ty, 5) : Counts[1], "inner");
-    if (!Inner)
-      return Inner.takeError();
-    Loops[1] = *Inner;
-    return Error::success();
-  };
-  auto Outer = OMP.createCanonicalLoop(
-      Loc, Body, Counts.empty() ? ConstantInt::get(Ty, 3) : Counts[0], "outer");
-  if (!Outer)
-    return Outer.takeError();
-  Loops[0] = *Outer;
+  if (Error Err = buildDirectNest(OMP, Loc, TripCounts, Loops))
+    return std::move(Err);
   return Loops;
 }
 
@@ -9269,7 +9288,7 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseFrozenCounts) {
 TEST_F(OpenMPIRBuilderTest, VirtualCollapsePoisonCount) {
   runVirtualCollapseCounts(BB, [](IRBuilder<> &, Function &Fn) {
     Type *Ty = Fn.getArg(0)->getType();
-    return std::array<Value *, 2>{ConstantInt::get(Ty, 0),
+    return std::array<Value *, 2>{ConstantInt::get(Ty, 2),
                                   PoisonValue::get(Ty)};
   });
 }
@@ -9332,6 +9351,22 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseRepeatedEdges) {
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
 
+/// Check that a rejected collapse preserves the module and loop descriptors.
+static void checkVirtualCollapseRejection(OpenMPIRBuilder &OMP, Module &M,
+                                          DebugLoc DL,
+                                          ArrayRef<CanonicalLoopInfo *> Loops) {
+  ASSERT_FALSE(verifyModule(M, &errs()));
+  std::string Before, After;
+  raw_string_ostream(Before) << M;
+  ASSERT_THAT_EXPECTED(
+      OpenMPIRBuilderTestAccess::tryCollapseVirtualLoops(OMP, DL, Loops),
+      Failed());
+  raw_string_ostream(After) << M;
+  ASSERT_EQ(After, Before);
+  for (auto *Loop : Loops)
+    ASSERT_TRUE(Loop->isValid());
+}
+
 TEST_F(OpenMPIRBuilderTest, VirtualCollapseGuards) {
   OpenMPIRBuilder OMP(*M);
   OMP.Config.IsTargetDevice = false;
@@ -9343,19 +9378,11 @@ TEST_F(OpenMPIRBuilderTest, VirtualCollapseGuards) {
   B.restoreIP(Outer->getAfterIP());
   B.CreateRetVoid();
   ASSERT_FALSE(verifyModule(*M, &errs()));
-  // Isolate both direct-nesting edges using valid CFGs.
+  // Inserting a block on either edge breaks direct nesting.
   for (BasicBlock *From : {Outer->getBody(), Inner->getAfter()}) {
-    auto *Br = cast<UncondBrInst>(From->getTerminator());
-    BasicBlock *To = Br->getSuccessor();
-    auto *Bridge = BasicBlock::Create(Ctx, "bridge", F, To);
-    B.SetInsertPoint(Bridge);
-    B.CreateBr(To);
-    Br->setSuccessor(Bridge);
-    ASSERT_FALSE(verifyModule(*M, &errs()));
-    EXPECT_DEATH_IF_SUPPORTED(OMP.collapseLoops(DL, {Outer, Inner}, {}),
-                              "Virtual collapse requires direct nesting");
-    Br->setSuccessor(To);
-    Bridge->eraseFromParent();
+    auto *Bridge = From->splitBasicBlock(From->getTerminator(), "bridge");
+    ASSERT_NO_FATAL_FAILURE(checkVirtualCollapseRejection(OMP, *M, DL, Loops));
+    ASSERT_TRUE(MergeBlockIntoPredecessor(Bridge));
   }
   // Address-taking alone is supported; an indirect transfer must not bypass
   // the guard inserted before the outer latch.
@@ -9625,6 +9652,283 @@ TEST_P(OpenMPIRBuilderTestWithIVBits, VirtualCollapseAssertOK) {
   Count->setOperand(0, B.getIntN(Bits, 0));
   Collapsed->assertOK();
   ASSERT_FALSE(verifyModule(*M, &errs()));
+}
+
+/// Create a direct Virtual nest in the test function.
+struct VirtualTestNest {
+  explicit VirtualTestNest(BasicBlock *Entry)
+      : OMP(*Entry->getModule()), B(Entry) {
+    OMP.Config.IsTargetDevice = false;
+    OMP.Config.CollapseMapping = OpenMPIRBuilder::CollapseIVMapping::Virtual;
+    OMP.initialize();
+  }
+
+  /// Append loops at the current insertion point and terminate the function.
+  void build(DebugLoc DL, ArrayRef<Value *> Counts) {
+    Loops.resize(Counts.size());
+    ASSERT_THAT_ERROR(buildDirectNest(OMP, {B.saveIP(), DL}, Counts, Loops),
+                      Succeeded());
+    B.restoreIP(Loops.front()->getAfterIP());
+    B.CreateRetVoid();
+  }
+
+  OpenMPIRBuilder OMP;
+  IRBuilder<> B;
+  SmallVector<CanonicalLoopInfo *, 4> Loops;
+};
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseFrozenFinalFactor) {
+  VirtualTestNest Nest(BB);
+  auto &[OMP, B, Loops] = Nest;
+  auto Count = M->getOrInsertFunction("count", B.getInt32Ty());
+  auto *P = B.CreateFreeze(B.CreateCall(Count));
+  auto *Four = B.getInt32(4);
+  ASSERT_NO_FATAL_FAILURE(Nest.build(DL, {F->getArg(0), Four, P}));
+  auto *Total = OMP.collapseLoops(DL, Loops, {})->getTripCount();
+  using namespace PatternMatch;
+  Value *Prefix;
+  ASSERT_TRUE(match(Total, m_NUWMul(m_Value(Prefix), m_Specific(P))));
+  ASSERT_TRUE(match(Prefix, m_Mul(m_Value(), m_Specific(Four))));
+  EXPECT_FALSE(cast<BinaryOperator>(Prefix)->hasNoUnsignedWrap());
+  ASSERT_FALSE(verifyModule(*M, &errs()));
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseZeroTimesPoison) {
+  VirtualTestNest Nest(BB);
+  auto &[OMP, B, Loops] = Nest;
+  auto *Zero = B.getInt32(0);
+  auto *Poison = PoisonValue::get(Zero->getType());
+  ASSERT_NO_FATAL_FAILURE(Nest.build(DL, {Zero, Poison}));
+  auto *Result = OMP.collapseLoops(DL, Loops, {});
+  EXPECT_EQ(Result->getTripCount(), Zero);
+  ASSERT_FALSE(verifyModule(*M, &errs()));
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseRejectsUnsupportedCFG) {
+  VirtualTestNest Nest(BB);
+  auto &[OMP, B, Loops] = Nest;
+  auto *TakeExit = B.CreateICmpNE(F->getArg(0), B.getInt32(0));
+  auto *Two = B.getInt32(2);
+  ASSERT_NO_FATAL_FAILURE(Nest.build(DL, {B.getInt32(3), B.getInt32(5), Two}));
+  auto *Outer = Loops[0], *Middle = Loops[1], *Inner = Loops[2];
+  auto Reject = [&] {
+    checkVirtualCollapseRejection(Nest.OMP, *M, DL, Nest.Loops);
+  };
+  auto RejectBranch = [&](BasicBlock *From, BasicBlock *To, BasicBlock *Other) {
+    SCOPED_TRACE(To->getName().str());
+    auto *Next = From->getSingleSuccessor();
+    auto *Branch = CondBrInst::Create(TakeExit, To, Other);
+    ReplaceInstWithInst(From->getTerminator(), Branch);
+    ASSERT_NO_FATAL_FAILURE(Reject());
+    ReplaceInstWithInst(Branch, UncondBrInst::Create(Next));
+  };
+
+  for (auto *Target :
+       {Middle->getExit(), Middle->getAfter(), Middle->getLatch()})
+    ASSERT_NO_FATAL_FAILURE(
+        RejectBranch(Inner->getBody(), Target, Inner->getLatch()));
+  ASSERT_NO_FATAL_FAILURE(
+      RejectBranch(Inner->getAfter(), Middle->getExit(), Middle->getLatch()));
+
+  auto Observe =
+      M->getOrInsertFunction("observe", B.getVoidTy(), B.getInt32Ty());
+  auto RejectCall = [&](BasicBlock *Block, Value *Arg) {
+    SCOPED_TRACE(Block->getName().str());
+    auto *Call = IRBuilder<>(Block->getTerminator()).CreateCall(Observe, {Arg});
+    ASSERT_NO_FATAL_FAILURE(Reject());
+    Call->eraseFromParent();
+  };
+  for (auto *Block : {Outer->getHeader(), Outer->getCond(), Middle->getLatch(),
+                      Middle->getCond(), Middle->getExit()})
+    ASSERT_NO_FATAL_FAILURE(RejectCall(Block, B.getInt32(0)));
+  auto *After = Middle->getAfter();
+  ASSERT_NO_FATAL_FAILURE(RejectCall(After, Middle->getIndVar()));
+  auto *Bound =
+      cast<CondBrInst>(Middle->getCond()->getTerminator())->getCondition();
+  auto *Extended = new ZExtInst(Bound, B.getInt32Ty(), "",
+                                After->getTerminator()->getIterator());
+  ASSERT_NO_FATAL_FAILURE(RejectCall(After, Extended));
+  Extended->eraseFromParent();
+
+  auto *Join = BasicBlock::Create(Ctx, "join", F);
+  auto *Then = BasicBlock::Create(Ctx, "then", F);
+  auto *Else = BasicBlock::Create(Ctx, "else", F);
+  for (auto *Arm : {Then, Else})
+    IRBuilder<>(Arm).CreateBr(Join);
+  IRBuilder<>(Join).CreateBr(Middle->getLatch());
+  ASSERT_NO_FATAL_FAILURE(RejectBranch(Inner->getAfter(), Then, Else));
+  DeleteDeadBlocks({Then, Else, Join});
+
+  ASSERT_THAT_EXPECTED(
+      OpenMPIRBuilderTestAccess::tryCollapseVirtualLoops(OMP, DL, Loops),
+      Succeeded());
+  ASSERT_FALSE(verifyModule(*M, &errs()));
+}
+
+/// Check the active IVs in the body and intermediate After blocks.
+static void checkVirtualScheduledRange(BasicBlock *BB, DebugLoc DL,
+                                       ArrayRef<unsigned> TripCounts,
+                                       unsigned LowerBound, unsigned UpperBound,
+                                       StringRef ExpectedTrace) {
+  Module &M = *BB->getModule();
+  LLVMContext &Ctx = M.getContext();
+  VirtualTestNest Nest(BB);
+  auto &[OMP, B, Loops] = Nest;
+  BB->getParent()->setName("trace");
+  SmallVector<Value *, 4> Counts;
+  for (unsigned Count : TripCounts)
+    Counts.push_back(B.getInt32(Count));
+  ASSERT_NO_FATAL_FAILURE(Nest.build(DL, Counts));
+
+  auto Observe = M.getOrInsertFunction(
+      "observe", FunctionType::get(B.getVoidTy(), /*isVarArg=*/true));
+  SmallVector<Value *, 4> IVs;
+  for (auto *Loop : Loops) {
+    if (!IVs.empty() && Loop != Loops.back())
+      IRBuilder<>(Loop->getAfter()->getTerminator()).CreateCall(Observe, IVs);
+    IVs.push_back(Loop->getIndVar());
+  }
+  IRBuilder<>(Loops.back()->getBody()->getTerminator())
+      .CreateCall(Observe, IVs);
+
+  auto *Result = OMP.collapseLoops(DL, Loops, {});
+  auto *RangeInit = Result->getPreheader()->getSingleSuccessor();
+  ASSERT_NE(RangeInit, nullptr);
+  ASSERT_THAT_EXPECTED(OMP.applyWorkshareLoop(DL, Result, BB->begin(), false,
+                                              omp::OMP_SCHEDULE_Static),
+                       Succeeded());
+
+  auto *Init =
+      OMP.getOrCreateRuntimeFunctionPtr(omp::OMPRTL___kmpc_for_static_init_4u);
+  ASSERT_TRUE(Init->hasOneUse());
+  auto *InitCall = dyn_cast<CallInst>(*Init->user_begin());
+  ASSERT_NE(InitCall, nullptr);
+
+  // Check the bindings before folding, even when Begin and Count are equal.
+  constexpr unsigned LB = 4, UB = 5;
+  using namespace PatternMatch;
+  auto *Begin = &RangeInit->front();
+  Value *Lower;
+  ASSERT_TRUE(match(Begin, m_Add(m_Value(Lower), m_Zero())));
+  EXPECT_TRUE(match(Lower, m_Load(m_Specific(InitCall->getArgOperand(LB)))));
+  auto Upper = m_Load(m_Specific(InitCall->getArgOperand(UB)));
+  EXPECT_TRUE(
+      match(Begin->getNextNode(),
+            m_Add(m_Add(m_Sub(Upper, m_Specific(Lower)), m_One()), m_Zero())));
+
+  // Replace the runtime call with its outputs so O2 can fold the range.
+  IRBuilder<> AtInit(InitCall);
+  AtInit.CreateStore(B.getInt32(LowerBound), InitCall->getArgOperand(LB));
+  AtInit.CreateStore(B.getInt32(UpperBound), InitCall->getArgOperand(UB));
+  InitCall->eraseFromParent();
+
+  OMP.finalize();
+  ASSERT_FALSE(verifyModule(M, &errs()));
+  PassBuilder PB(Ctx);
+  LoopAnalysisManager LAM;
+  FunctionAnalysisManager FAM;
+  CGSCCAnalysisManager CGAM;
+  ModuleAnalysisManager MAM;
+  PB.registerLoopAnalyses(LAM);
+  PB.registerFunctionAnalyses(FAM);
+  PB.registerCGSCCAnalyses(CGAM);
+  PB.registerModuleAnalyses(MAM);
+  PB.crossRegisterProxies(LAM, FAM, CGAM, MAM);
+  PB.buildPerModuleDefaultPipeline(OptimizationLevel::O2).run(M, MAM);
+
+  auto *Folded = M.getFunction("trace");
+  ASSERT_NE(Folded, nullptr);
+  ASSERT_EQ(Folded->size(), 1u);
+  EXPECT_TRUE(isa<ReturnInst>(Folded->getEntryBlock().getTerminator()));
+  std::string Trace;
+  raw_string_ostream OS(Trace);
+  for (Instruction &I : Folded->getEntryBlock())
+    if (auto *Call = dyn_cast<CallInst>(&I)) {
+      auto *Callee = Call->getCalledFunction();
+      ASSERT_NE(Callee, nullptr);
+      StringRef Name = Callee->getName();
+      if (Name == "__kmpc_global_thread_num" ||
+          Name == "__kmpc_for_static_fini")
+        continue;
+      ASSERT_EQ(Name, "observe");
+      for (Value *Arg : Call->args()) {
+        Arg->printAsOperand(OS, false);
+        OS << ' ';
+      }
+      OS << "; ";
+    }
+  EXPECT_EQ(Trace, ExpectedTrace);
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseThreeLoopTrace) {
+  checkVirtualScheduledRange(
+      BB, DL, {3, 2, 3}, 2, 6,
+      "0 0 2 ; 0 1 0 ; 0 1 1 ; 0 1 2 ; 0 ; 1 0 0 ; 1 ; ");
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseUnitRows) {
+  checkVirtualScheduledRange(
+      BB, DL, {2, 2, 2, 1}, 3, 5,
+      "0 1 1 0 ; 0 1 ; 0 ; 1 0 0 0 ; 1 0 1 0 ; 1 0 ; 1 ; ");
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseEmptyAssignment) {
+  checkVirtualScheduledRange(BB, DL, {2, 2, 2, 1}, 3, 2, "");
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseGreedyIdleAssignment) {
+  checkVirtualScheduledRange(BB, DL, {2, 2, 2, 1}, 10, 7, "");
+}
+
+static constexpr StringLiteral PartialRowsTrace =
+    "0 1 1 1 ; 0 1 1 2 ; 0 1 ; 0 ; 1 0 0 0 ; 1 0 0 1 ; 1 0 ; 1 ; ";
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapsePartialRows) {
+  checkVirtualScheduledRange(BB, DL, {2, 2, 2, 3}, 10, 13, PartialRowsTrace);
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseStopsBeforeOuterBound) {
+  checkVirtualScheduledRange(BB, DL, {3, 2, 2, 3}, 10, 13, PartialRowsTrace);
+}
+
+TEST_F(OpenMPIRBuilderTest, VirtualCollapseExitInstructions) {
+  VirtualTestNest Nest(BB);
+  auto &[OMP, B, Loops] = Nest;
+  auto *CleanupArg = B.CreateAdd(F->getArg(0), B.getInt32(1));
+  ASSERT_NO_FATAL_FAILURE(Nest.build(DL, {B.getInt32(3), B.getInt32(5)}));
+  auto *Outer = Loops[0], *Inner = Loops[1];
+  auto *IV = Outer->getIndVar();
+  auto *Exit = Inner->getExit(), *Cond = Inner->getCond();
+  auto *OuterExit = Outer->getExit(), *InnerAfter = Inner->getAfter();
+  auto Cleanup =
+      M->getOrInsertFunction("cleanup", B.getVoidTy(), IV->getType());
+  B.SetInsertPoint(Exit->getTerminator());
+  auto *Phi = B.CreatePHI(IV->getType(), 1);
+  Phi->addIncoming(IV, Cond);
+  auto *InnerCall = B.CreateCall(Cleanup, {Phi});
+  auto *OuterCall =
+      IRBuilder<>(OuterExit->getTerminator()).CreateCall(Cleanup, {IV});
+  ASSERT_NO_FATAL_FAILURE(checkVirtualCollapseRejection(OMP, *M, DL, Loops));
+  OuterCall->setArgOperand(0, CleanupArg);
+
+  auto *Result = OMP.collapseLoops(DL, Loops, {});
+  ASSERT_FALSE(verifyModule(*M, &errs()));
+  ASSERT_EQ(Result->getExit(), OuterExit);
+  ASSERT_EQ(&OuterExit->front(), OuterCall);
+  EXPECT_EQ(OuterCall->getArgOperand(0), CleanupArg);
+  auto ExpectExitEdge = [&](BasicBlock *Block, unsigned Edge) {
+    ASSERT_NE(Block, nullptr);
+    auto *Br = dyn_cast<CondBrInst>(Block->getTerminator());
+    ASSERT_NE(Br, nullptr);
+    EXPECT_EQ(Br->getSuccessor(Edge), OuterExit);
+  };
+  ExpectExitEdge(Result->getPreheader()->getSingleSuccessor(), 1);
+  ExpectExitEdge(InnerAfter->getSingleSuccessor(), 0);
+  ASSERT_EQ(Exit->getSinglePredecessor(), Cond);
+  ASSERT_EQ(&Exit->front(), Phi);
+  EXPECT_EQ(Phi->getIncomingValueForBlock(Cond), IV);
+  ASSERT_EQ(Phi->getNextNode(), InnerCall);
+  EXPECT_EQ(InnerCall->getArgOperand(0), Phi);
 }
 
 TEST_F(OpenMPIRBuilderTest, VirtualCollapseSavedPreheader) {
