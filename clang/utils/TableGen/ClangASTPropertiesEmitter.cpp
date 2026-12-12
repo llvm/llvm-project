@@ -830,9 +830,17 @@ void ASTPropsEmitter::emitCasedReaderWriterMethodBody(PropertyType type,
       Out << "    return;\n";
     Out << "    }\n\n";
   }
-  Out << "    }\n"
-         "    llvm_unreachable(\"bad " << kindType.getCXXTypeName()
-                                       << "\");\n";
+  Out << "    }\n";
+  if (info.IsReader) {
+    // The reader must validate serialized input and stop with an error when it
+    // is corrupted, instead of assuming the input is clean and well-formed.
+    Out << "    asImpl().reportFatalError(\"invalid serialized "
+        << kindType.getCXXTypeName() << "\");\n";
+  } else {
+    // Writers serialize in-memory nodes, whose kind is always valid.
+    Out << "    llvm_unreachable(\"bad " << kindType.getCXXTypeName()
+        << "\");\n";
+  }
 }
 
 void ASTPropsEmitter::emitBasicReaderWriterFile(const ReaderWriterInfo &info) {

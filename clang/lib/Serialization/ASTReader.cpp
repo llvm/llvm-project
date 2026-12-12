@@ -10568,8 +10568,10 @@ ASTRecordReader::readNestedNameSpecifierLoc() {
       break;
     }
 
-    case NestedNameSpecifier::Kind::Null:
-      llvm_unreachable("unexpected null nested name specifier");
+    default:
+      // Null is not valid here, and any other value is not a kind at all;
+      // either means the AST file is malformed.
+      reportFatalError("invalid serialized NestedNameSpecifier::Kind");
     }
   }
 
