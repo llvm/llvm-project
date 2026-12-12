@@ -3777,6 +3777,10 @@ void cir::FuncOp::print(OpAsmPrinter &p) {
 }
 
 mlir::LogicalResult cir::FuncOp::verify() {
+  if (getAliasee() &&
+      (*this)->hasAttr(CIRDialect::getUniformWorkGroupSizeAttrName()))
+    return emitOpError(
+        "uniform_work_group_size attribute cannot be attached to an alias");
 
   if (failed(verifyResultExtensionAttrs(getOperation(),
                                         getFunctionType().getReturnType(),
