@@ -324,23 +324,24 @@ static bool verifyTripCount(
     return setLoopComponents(RHS, TripCount, Increment, IterationInstructions);
   ConstantInt *ConstantRHS = dyn_cast<ConstantInt>(RHS);
   if (ConstantRHS) {
-    const SCEV *BackedgeTCExt = nullptr;
-    if (IsWidened) {
-      const SCEV *SCEVTripCountExt;
-      // Find the extended backedge taken count and extended trip count using
-      // SCEV. One of these should now match the RHS of the compare.
-      BackedgeTCExt =
-          SE->getNoopOrZeroExtend(BackedgeTakenCount, RHS->getType());
-      SCEVTripCountExt = SE->getTripCountFromExitCount(BackedgeTCExt,
-                                                       RHS->getType(), L);
-      if (SCEVRHS != BackedgeTCExt && SCEVRHS != SCEVTripCountExt) {
-        LLVM_DEBUG(dbgs() << "Could not find valid trip count\n");
-        return false;
-      }
+    // Find the extended backedge taken count and extended trip count using
+    // SCEV. One of these should match the RHS of the compare.
+    const SCEV *BackedgeTCExt =
+        SE->getNoopOrZeroExtend(BackedgeTakenCount, RHS->getType());
+    const SCEV *SCEVTripCountExt =
+        SE->getTripCountFromExitCount(BackedgeTCExt, RHS->getType(), L);
+    if (SCEVRHS != BackedgeTCExt && SCEVRHS != SCEVTripCountExt) {
+      LLVM_DEBUG(dbgs() << "Could not find valid trip count\n");
+      return false;
     }
     // If the RHS of the compare is equal to the backedge taken count we need
     // to add one to get the trip count.
-    if (SCEVRHS == BackedgeTCExt || SCEVRHS == BackedgeTakenCount) {
+    if (SCEVRHS == BackedgeTCExt) {
+      // The trip count does not fit in the type of the RHS if it is all ones.
+      if (ConstantRHS->isMinusOne()) {
+        LLVM_DEBUG(dbgs() << "Trip count does not fit in the RHS type\n");
+        return false;
+      }
       Value *NewRHS = ConstantInt::get(ConstantRHS->getContext(),
                                        ConstantRHS->getValue() + 1);
       return setLoopComponents(NewRHS, TripCount, Increment,
