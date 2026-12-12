@@ -11,9 +11,6 @@
 /// It tries to identify promotable elements of an aggregate alloca, and
 /// promote them to multiple allocas of scalar type.
 ///
-/// FIXME: nested aggregates are not fully optimized (#192619).
-/// FIXME: array are not optimized (#192620).
-///
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Scalar/LogicalSROA.h"
@@ -111,27 +108,75 @@ static bool isAllocaSplittable(StructuredAllocaInst &SAI) {
   return true;
 }
 
-// Returns a vector with one element for each field of the struct allocated by
-// SAI. Each element is a vector of SGEP instruction referencing this field.
-// This function ignores lifetime intrinsics.
-static SmallVector<SmallVector<StructuredGEPInst *>>
-collectPerFieldSGEP(StructuredAllocaInst &SAI) {
-  StructType *ST = cast<StructType>(SAI.getAllocationType());
-  SmallVector<SmallVector<StructuredGEPInst *>> Output(ST->getNumElements());
+namespace {
+struct FieldSGEPs {
+  /// All GEPs that access this specific field.
+  SmallVector<StructuredGEPInst *, 1> SGEPs;
+  /// Type of the field that is accessed by the shared indices.
+  Type *Ty;
+  /// The number of index arguments common to the collection of GEPs.
+  unsigned NumSharedIndices;
+};
+} // namespace
 
-  for (User *U : SAI.users()) {
-    if (isa<LifetimeIntrinsic>(U))
+/// Returns a vector with one element for each field that is independently
+/// accessed of an SAI. Each element catalogues the list of GEPs for this field
+/// as well as the information needed to rewrite the GEP to a smaller alloca.
+/// This function ignores lifetime intrinsics.
+static SmallVector<FieldSGEPs> collectPerFieldSGEPs(StructuredAllocaInst &SAI) {
+  SmallVector<FieldSGEPs> PerFieldSGEPs;
+  SmallVector<FieldSGEPs> Worklist;
+
+  if (SAI.user_empty())
+    return PerFieldSGEPs;
+
+  Worklist.push_back({{}, SAI.getAllocationType(), /*NumSharedIndices=*/0});
+  for (User *U : SAI.users())
+    if (auto *SGEP = dyn_cast<StructuredGEPInst>(U))
+      Worklist.back().SGEPs.push_back(SGEP);
+
+  SmallVector<std::pair<uint64_t, StructuredGEPInst *>> IndexedSGEPs;
+  while (!Worklist.empty()) {
+    FieldSGEPs Cur = Worklist.pop_back_val();
+
+    // When we run out of constant indices we're at the maximum depth we can
+    // split accesses at.
+    if (llvm::any_of(Cur.SGEPs, [&Cur](const auto *SGEP) {
+          return SGEP->getNumIndices() == Cur.NumSharedIndices ||
+                 !isa<ConstantInt>(SGEP->getIndexOperand(Cur.NumSharedIndices));
+        })) {
+      PerFieldSGEPs.push_back(std::move(Cur));
       continue;
+    }
 
-    auto *SGEP = cast<StructuredGEPInst>(U);
+    IndexedSGEPs.clear();
+    for (StructuredGEPInst *SGEP : Cur.SGEPs)
+      IndexedSGEPs.emplace_back(
+          cast<ConstantInt>(SGEP->getIndexOperand(Cur.NumSharedIndices))
+              ->getZExtValue(),
+          SGEP);
 
-    // IR rule: SGEP on struct can only use constant int as indices.
-    ConstantInt *Index = cast<ConstantInt>(SGEP->getIndexOperand(0));
-    assert(Index->getZExtValue() < Output.size());
-    Output[Index->getZExtValue()].push_back(SGEP);
+    // We need to operate on the unique indices that are accessed at this level
+    // of the GEPs. We group by integer value rather than pointer identity here
+    // so that the order we process these later will be deterministic even if we
+    // have a mix of `i32` and `i64` indices.
+    llvm::stable_sort(IndexedSGEPs, llvm::less_first());
+
+    // Enqueue the next level of indices in pre-order.
+    uint64_t PrevIndex = ~0ULL;
+    for (const auto &[Index, SGEP] : llvm::reverse(IndexedSGEPs)) {
+      if (PrevIndex != Index) {
+        Type *Ty = StructuredGEPInst::getTypeAtIndex(
+            Cur.Ty, SGEP->getIndexOperand(Cur.NumSharedIndices));
+        assert(Ty && "SGEP has Invalid index");
+        Worklist.push_back({{}, Ty, Cur.NumSharedIndices + 1});
+        PrevIndex = Index;
+      }
+      Worklist.back().SGEPs.push_back(SGEP);
+    }
   }
 
-  return Output;
+  return PerFieldSGEPs;
 }
 
 // For each lifetime intrinsic in LifetimeIntrinsics, creates a new one, but
@@ -148,15 +193,17 @@ static void copyLifetimeIntrinsicFor(IRBuilder<> &B, LifetimeIntrinsic *II,
     llvm_unreachable("invalid argument: expected a lifetime intrinsic");
 }
 
-static void rewriteSGEPChain(IRBuilder<> &B, StructuredGEPInst *SGEP,
-                             StructuredAllocaInst *FieldAlloca) {
-  if (SGEP->getNumIndices() == 1) {
+static void rewriteSGEPChain(IRBuilder<> &B, StructuredAllocaInst *FieldAlloca,
+                             StructuredGEPInst *SGEP,
+                             unsigned NumSharedIndices) {
+  if (SGEP->getNumIndices() == NumSharedIndices) {
     SGEP->replaceAllUsesWith(FieldAlloca);
     SGEP->eraseFromParent();
     return;
   }
 
-  SmallVector<Value *, 4> Indices(llvm::drop_begin(SGEP->indices()));
+  SmallVector<Value *, 4> Indices(
+      llvm::drop_begin(SGEP->indices(), NumSharedIndices));
   B.SetInsertPoint(SGEP);
   auto *I = B.CreateStructuredGEP(FieldAlloca->getAllocationType(), FieldAlloca,
                                   Indices, SGEP->getName());
@@ -164,33 +211,42 @@ static void rewriteSGEPChain(IRBuilder<> &B, StructuredGEPInst *SGEP,
   SGEP->eraseFromParent();
 }
 
-static bool runOnStructuredAlloca(StructuredAllocaInst &SAI) {
-  // For now, LogicalSROA only handles SGEP on structs.
-  StructType *ST = dyn_cast<StructType>(SAI.getAllocationType());
-  if (!ST)
+static bool
+runOnStructuredAlloca(StructuredAllocaInst &SAI,
+                      SmallVectorImpl<StructuredAllocaInst *> &Worklist) {
+  Type *AllocaTy = SAI.getAllocationType();
+  // We only need to do anything with aggregate types.
+  if (!isa<ArrayType, StructType, VectorType>(AllocaTy))
     return false;
 
   if (!isAllocaSplittable(SAI))
     return false;
 
-  auto PerFieldSGEP = collectPerFieldSGEP(SAI);
-  assert(PerFieldSGEP.size() == ST->getNumElements());
+  SmallVector<FieldSGEPs> PerFieldSGEPs = collectPerFieldSGEPs(SAI);
 
-  auto LifetimeIntrinsics = collectLifetimeIntrinsicsUsing(SAI);
+  // If there are no GEPs at all or if all accesses are dynamic, there's nothing
+  // to do here.
+  if (PerFieldSGEPs.empty())
+    return false;
+  if (PerFieldSGEPs.size() == 1 && PerFieldSGEPs[0].NumSharedIndices == 0)
+    return false;
+
+  SmallVector<LifetimeIntrinsic *> LifetimeIntrinsics =
+      collectLifetimeIntrinsicsUsing(SAI);
+
   IRBuilder B(&SAI);
-  for (const auto &[FieldIndex, Users] : llvm::enumerate(PerFieldSGEP)) {
-    if (Users.empty())
-      continue;
-
+  for (const FieldSGEPs &Field : PerFieldSGEPs) {
     B.SetInsertPoint(&SAI);
-    auto *FieldAlloca = cast<StructuredAllocaInst>(
-        B.CreateStructuredAlloca(ST->getElementType(FieldIndex)));
+    auto *FieldAlloca =
+        cast<StructuredAllocaInst>(B.CreateStructuredAlloca(Field.Ty));
 
     for (auto II : LifetimeIntrinsics)
       copyLifetimeIntrinsicFor(B, II, FieldAlloca);
 
-    for (StructuredGEPInst *SGEP : Users)
-      rewriteSGEPChain(B, SGEP, FieldAlloca);
+    for (StructuredGEPInst *SGEP : Field.SGEPs)
+      rewriteSGEPChain(B, FieldAlloca, SGEP, Field.NumSharedIndices);
+
+    Worklist.push_back(FieldAlloca);
   }
 
   for (auto *II : LifetimeIntrinsics)
@@ -208,8 +264,10 @@ static bool runLogicalSROA(Function &F) {
   }
 
   bool Changed = false;
-  for (StructuredAllocaInst *SAI : Worklist)
-    Changed |= runOnStructuredAlloca(*SAI);
+  while (!Worklist.empty()) {
+    StructuredAllocaInst *SAI = Worklist.pop_back_val();
+    Changed |= runOnStructuredAlloca(*SAI, Worklist);
+  }
   return Changed;
 }
 
