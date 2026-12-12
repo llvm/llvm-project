@@ -12,10 +12,14 @@
 #include "TestingSupport/SubsystemRAII.h"
 #include "TestingSupport/Symbol/ClangTestUtils.h"
 #include "lldb/Core/Debugger.h"
+#include "lldb/Core/PluginManager.h"
 #include "lldb/DataFormatters/DumpValueObjectOptions.h"
+#include "lldb/Target/Language.h"
 #include "lldb/ValueObject/ValueObject.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
+#include "llvm/ADT/ScopeExit.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 
 #include <type_traits>
@@ -194,4 +198,67 @@ TEST_F(ValueObjectMockProcessTest, BitFieldLikeEnum) {
           {1, DumpValueObjectOptions().SetHideName(true).SetHideValue(true),
            "(TestEnum) \n"},
       });
+}
+
+namespace {
+/// A language that treats null pointers as uninitialized references, the way
+/// the Swift plugin treats null class references.
+class UninitializedPointerLanguage : public Language {
+public:
+  static Language *CreateInstance(LanguageType language) {
+    if (Language::LanguageIsCFamily(language))
+      return new UninitializedPointerLanguage();
+    return nullptr;
+  }
+
+  LanguageType GetLanguageType() const override { return eLanguageTypeC; }
+
+  bool IsSourceFile(llvm::StringRef file_path) const override { return false; }
+
+  llvm::StringRef GetPluginName() override {
+    return "uninitialized-pointer-language";
+  }
+
+  bool IsUninitializedReference(ValueObject &valobj) override {
+    if (!valobj.GetCompilerType().IsPointerType())
+      return false;
+    bool success = false;
+    return valobj.GetValueAsUnsigned(1, &success) == 0 && success;
+  }
+};
+} // namespace
+
+TEST_F(ValueObjectMockProcessTest, UninitializedReference) {
+  ASSERT_TRUE(PluginManager::RegisterPlugin(
+      "uninitialized-pointer-language", "test language",
+      UninitializedPointerLanguage::CreateInstance));
+  llvm::scope_exit cleanup{[] {
+    PluginManager::UnregisterPlugin(
+        UninitializedPointerLanguage::CreateInstance);
+  }};
+
+  CompilerType int_ptr_type =
+      m_type_system->GetBasicType(eBasicTypeInt).GetPointerType();
+  ExecutionContextScope *exe_scope = m_exe_ctx.GetBestExecutionContextScope();
+  auto make_pointer = [&](uint32_t value) {
+    DataExtractor data(&value, sizeof(value), endian::InlHostByteOrder(),
+                       sizeof(value));
+    return ValueObjectConstResult::Create(exe_scope, int_ptr_type,
+                                          ConstString("test_var"), data);
+  };
+
+  // A null pointer is uninitialized according to the language. The value
+  // printer and the summary, which is what SB API clients like lldb-dap read,
+  // must agree.
+  ValueObjectSP null_sp = make_pointer(0);
+  ASSERT_TRUE(null_sp->IsUninitializedReference());
+  EXPECT_STREQ(null_sp->GetSummaryAsCString(), "<uninitialized>");
+  StreamString strm;
+  ASSERT_THAT_ERROR(null_sp->Dump(strm), llvm::Succeeded());
+  EXPECT_EQ(strm.GetString(), "(int *) test_var = <uninitialized>\n");
+
+  // Any other pointer has no summary.
+  ValueObjectSP non_null_sp = make_pointer(0x1000);
+  ASSERT_FALSE(non_null_sp->IsUninitializedReference());
+  EXPECT_EQ(non_null_sp->GetSummaryAsCString(), nullptr);
 }
