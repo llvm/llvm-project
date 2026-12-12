@@ -357,7 +357,7 @@ define i32 @ctpop_mask6(i32 %x) nounwind readnone {
 ; X86-NO-POPCOUNT-NEXT:    andl $63, %eax
 ; X86-NO-POPCOUNT-NEXT:    imull $134480385, %eax, %eax # imm = 0x8040201
 ; X86-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X86-NO-POPCOUNT-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; X86-NO-POPCOUNT-NEXT:    andl $286327041, %eax # imm = 0x11110101
 ; X86-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X86-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X86-NO-POPCOUNT-NEXT:    retl
@@ -367,7 +367,7 @@ define i32 @ctpop_mask6(i32 %x) nounwind readnone {
 ; X64-NO-POPCOUNT-NEXT:    andl $63, %edi
 ; X64-NO-POPCOUNT-NEXT:    imull $134480385, %edi, %eax # imm = 0x8040201
 ; X64-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X64-NO-POPCOUNT-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; X64-NO-POPCOUNT-NEXT:    andl $286327041, %eax # imm = 0x11110101
 ; X64-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X64-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X64-NO-POPCOUNT-NEXT:    retq
