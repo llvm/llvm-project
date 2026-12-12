@@ -274,6 +274,9 @@ void ReductionTreePass::runOnOperation() {
     return signalPassFailure();
   }
 
+  if (failed(tester.checkTestScript(module.getLoc())))
+    return signalPassFailure();
+
   SmallVector<Operation *, 8> workList;
   workList.push_back(getOperation());
 
