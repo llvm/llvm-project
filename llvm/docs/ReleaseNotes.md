@@ -712,6 +712,10 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to Sanitizers
 
+* In recovery mode (`halt_on_error=0`), AddressSanitizer now deduplicates
+  errors found by interceptors such as `memcpy` and `strlen` per call site.
+  Previously each check in an interceptor reported only its first error.
+
 ### Other Changes
 
 * `cas::ObjectStore::getMemoryBuffer()` was documented as returning a buffer
