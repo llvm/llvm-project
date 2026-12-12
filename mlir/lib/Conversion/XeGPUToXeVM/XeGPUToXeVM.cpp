@@ -566,23 +566,11 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
         return rewriter.notifyMatchFailure(
             op, "Sub byte types need a tensor descriptor of rank 2 or more.");
       auto subByteFactor = 8 / elemBitSize;
-      auto tileH = tdescTy.getDimSize(0);
-      // Handle special case for packed load.
+      // Sub-byte types only support contiguous access; the verifier rejects
+      // packed and transposed loads.
       if constexpr (std::is_same_v<OpType, xegpu::LoadNdOp>) {
-        if (op.getPacked().value_or(false)) {
-          // packed load is implemented as packed loads of 8bit elements.
-          if (tileH == systolicDepth * 4 &&
-              tileW == executionSize * subByteFactor) {
-            // Usage case for loading as Matrix B with pack request.
-            // source is assumed to pre-packed into 8bit elements
-            // Emulate with 8bit loads with pack request.
-            //   scaled_tileW = executionSize
-            elemType = rewriter.getIntegerType(8);
-            tileW = executionSize;
-            wScaleFactor = subByteFactor;
-          }
-        } else if (tdescTy.getDimSize(tileRank - 2) == 1 &&
-                   tileW == executionSize * subByteFactor) {
+        if (tdescTy.getDimSize(tileRank - 2) == 1 &&
+            tileW == executionSize * subByteFactor) {
           // Usage case for a one-row tile with one byte per lane, such as a
           // row of per-column quantization parameters. The row is 16 bytes.
           // Plain 2D block loads of 8 or 4 bit elements need rows of 32
