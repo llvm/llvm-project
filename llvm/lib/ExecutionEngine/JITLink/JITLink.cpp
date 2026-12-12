@@ -474,6 +474,7 @@ Error makeAlignmentError(llvm::orc::ExecutorAddr Loc, uint64_t Value, int N,
 AnonymousPointerCreator getAnonymousPointerCreator(const Triple &TT) {
   switch (TT.getArch()) {
   case Triple::aarch64:
+  case Triple::aarch64_be:
     return aarch64::createAnonymousPointer;
   case Triple::x86_64:
     return x86_64::createAnonymousPointer;
@@ -500,6 +501,7 @@ AnonymousPointerCreator getAnonymousPointerCreator(const Triple &TT) {
 PointerJumpStubCreator getPointerJumpStubCreator(const Triple &TT) {
   switch (TT.getArch()) {
   case Triple::aarch64:
+  case Triple::aarch64_be:
     return aarch64::createAnonymousPointerJumpStub;
   case Triple::x86_64:
     return x86_64::createAnonymousPointerJumpStub;
