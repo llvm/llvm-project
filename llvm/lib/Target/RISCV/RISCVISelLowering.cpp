@@ -22107,11 +22107,12 @@ static SDValue performSETCCCombine(SDNode *N,
   if (DCI.isAfterLegalizeDAG() && Cond == ISD::SETLT &&
       N0.getOpcode() == ISD::ADD && isa<ConstantSDNode>(N1) &&
       isa<ConstantSDNode>(N0.getOperand(1))) {
+    const TargetLowering &TLI = DAG.getTargetLoweringInfo();
     SDValue X = N0.getOperand(0);
     bool Overflow;
     APInt NewC =
         N1->getAsAPIntVal().ssub_ov(N0.getConstantOperandAPInt(1), Overflow);
-    if (!Overflow && NewC.isSignedIntN(12) &&
+    if (!Overflow && TLI.isLegalICmpImmediate(NewC.getSExtValue()) &&
         (N0->getFlags().hasNoSignedWrap() ||
          DAG.willNotOverflowAdd(/*IsSigned=*/true, X, N0.getOperand(1))))
       return DAG.getSetCC(dl, VT, X, DAG.getConstant(NewC, dl, OpVT), Cond);
