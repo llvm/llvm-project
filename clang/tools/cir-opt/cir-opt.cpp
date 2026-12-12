@@ -44,6 +44,10 @@ struct CIRToLLVMPipelineOptions
       *this, "enable-openmp",
       llvm::cl::desc("Add OpenMP-specific CIR-to-LLVM lowering passes"),
       llvm::cl::init(false)};
+  Option<bool> enableOptimizations{
+      *this, "enable-optimizations",
+      llvm::cl::desc("Add all optional lowering optimizations"),
+      llvm::cl::init(false)};
 };
 
 int main(int argc, char **argv) {
@@ -76,7 +80,10 @@ int main(int argc, char **argv) {
   mlir::PassPipelineRegistration<CIRToLLVMPipelineOptions> pipeline(
       "cir-to-llvm", "",
       [](mlir::OpPassManager &pm, const CIRToLLVMPipelineOptions &options) {
-        cir::direct::populateCIRToLLVMPasses(pm, options.enableOpenMP);
+        cir::direct::populateCIRToLLVMPasses(
+            pm, options.enableOpenMP,
+            options.enableOptimizations ? cir::OptimizationFlags::All
+                                        : cir::OptimizationFlags::None);
       });
 
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
@@ -89,6 +96,10 @@ int main(int argc, char **argv) {
 
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
     return mlir::createHoistAllocasPass();
+  });
+
+  ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
+    return mlir::createCIRMem2RegPass();
   });
 
   ::mlir::registerPass([]() -> std::unique_ptr<::mlir::Pass> {
