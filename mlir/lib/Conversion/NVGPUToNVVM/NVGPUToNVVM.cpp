@@ -348,6 +348,12 @@ static FailureOr<NVVM::MMATypes> getNvvmMmaType(Type t) {
     return NVVM::MMATypes::e4m3;
   if (elType.isF8E5M2())
     return NVVM::MMATypes::e5m2;
+  if (isa<Float6E3M2FNType>(elType))
+    return NVVM::MMATypes::e3m2;
+  if (isa<Float6E2M3FNType>(elType))
+    return NVVM::MMATypes::e2m3;
+  if (isa<Float4E2M1FNType>(elType))
+    return NVVM::MMATypes::e2m1;
   return failure();
 }
 
@@ -409,6 +415,82 @@ struct MmaSyncOptoNVVM : public ConvertOpToLLVMPattern<nvgpu::MmaSyncOp> {
                             /*multiplicandLayouts=*/
                             std::array<NVVM::MMALayout, 2>{
                                 NVVM::MMALayout::row, NVVM::MMALayout::col});
+    rewriter.replaceOp(op, convertIntrinsicResult(op.getLoc(), intrinsicResTy,
+                                                  desiredRetTy, intrinsicResult,
+                                                  rewriter));
+    return success();
+  }
+};
+
+/// Packs the A or B fragment of `nvgpu.mma.block_scale` into the 32-bit
+/// registers expected by `nvvm.mma.block_scale`. With kind mxf8f6f4, every
+/// element takes a byte: f6 values sit in the lower 6 bits and f4E2M1FN values
+/// in the middle 4 bits (bits 2 to 5). With mxf4 and mxf4nvf4, eight
+/// f4E2M1FN values are packed into each register.
+static SmallVector<Value> packBlockScaleOperand(ImplicitLocOpBuilder &b,
+                                                Value operand, Type elementType,
+                                                bool isMxf8f6f4) {
+  SmallVector<Value> result;
+  auto arrayTy = cast<LLVM::LLVMArrayType>(operand.getType());
+  auto i8x4Ty = VectorType::get(4, b.getI8Type());
+  for (unsigned i = 0, e = arrayTy.getNumElements(); i < e; ++i) {
+    Value reg = LLVM::ExtractValueOp::create(b, operand, i);
+    if (isMxf8f6f4 && elementType.getIntOrFloatBitWidth() < 8)
+      reg = LLVM::ZExtOp::create(b, i8x4Ty, reg);
+    if (isMxf8f6f4 && isa<Float4E2M1FNType>(elementType)) {
+      Value two = LLVM::ConstantOp::create(
+          b, i8x4Ty, DenseElementsAttr::get(i8x4Ty, b.getI8IntegerAttr(2)));
+      reg = LLVM::ShlOp::create(b, reg, two);
+    }
+    result.push_back(LLVM::BitcastOp::create(b, b.getI32Type(), reg));
+  }
+  return result;
+}
+
+struct MmaBlockScaleOpToNVVM
+    : public ConvertOpToLLVMPattern<nvgpu::MmaBlockScaleOp> {
+  using ConvertOpToLLVMPattern<nvgpu::MmaBlockScaleOp>::ConvertOpToLLVMPattern;
+
+  LogicalResult
+  matchAndRewrite(nvgpu::MmaBlockScaleOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Type aElementType = op.getMatrixA().getType().getElementType();
+    Type bElementType = op.getMatrixB().getType().getElementType();
+    // The verifier only allows element types that have a PTX type.
+    NVVM::MMATypes ptxTypeA = *getNvvmMmaType(aElementType);
+    NVVM::MMATypes ptxTypeB = *getNvvmMmaType(bElementType);
+    bool isMxf8f6f4 = op.getKind() == NVVM::MMABlockScaleKind::MXF8F6F4;
+
+    SmallVector<Value> matA = packBlockScaleOperand(b, adaptor.getMatrixA(),
+                                                    aElementType, isMxf8f6f4);
+    SmallVector<Value> matB = packBlockScaleOperand(b, adaptor.getMatrixB(),
+                                                    bElementType, isMxf8f6f4);
+    SmallVector<Value> matC =
+        unpackOperandVector(b, adaptor.getMatrixC(), NVVM::MMATypes::f32);
+
+    auto makeI16 = [&](uint16_t value) -> Value {
+      return LLVM::ConstantOp::create(b, b.getI16Type(),
+                                      b.getI16IntegerAttr(value));
+    };
+    // Create the selectors in separate statements so that their order does
+    // not depend on the compiler's order of evaluating call arguments.
+    Value byteIdA = makeI16(op.getByteIdA());
+    Value threadIdA = makeI16(op.getThreadIdA());
+    Value byteIdB = makeI16(op.getByteIdB());
+    Value threadIdB = makeI16(op.getThreadIdB());
+    SmallVector<int64_t> mmaShape =
+        llvm::map_to_vector(op.getMmaShape(), [](Attribute a) {
+          return cast<IntegerAttr>(a).getInt();
+        });
+
+    Type desiredRetTy = typeConverter->convertType(op.getType());
+    Type intrinsicResTy = inferIntrinsicResultType(desiredRetTy);
+    Value intrinsicResult = NVVM::MmaBlockScaleOp::create(
+        b, intrinsicResTy, matA, matB, matC, adaptor.getScaleA(), byteIdA,
+        threadIdA, adaptor.getScaleB(), byteIdB, threadIdB, mmaShape,
+        std::array<NVVM::MMATypes, 2>{ptxTypeA, ptxTypeB}, op.getScaleVecSize(),
+        op.getBlockScaleFormat(), op.getKind());
     rewriter.replaceOp(op, convertIntrinsicResult(op.getLoc(), intrinsicResTy,
                                                   desiredRetTy, intrinsicResult,
                                                   rewriter));
@@ -2440,6 +2522,7 @@ void mlir::populateNVGPUToNVVMConversionPatterns(
       NVGPUWarpgroupMmaInitAccumulatorOpLowering, // nvgpu.warpgroup.mma.init.accumulator
       NVGPUTruncfOpLowering,                      // nvgpu.truncf
       NVGPUExtfOpLowering,                        // nvgpu.extf
+      MmaBlockScaleOpToNVVM,                      // nvgpu.mma.block_scale
       MmaSyncOptoNVVM, MmaLdMatrixOpToNVVM, NVGPUAsyncCopyLowering,
       NVGPUAsyncCreateGroupLowering, NVGPUAsyncWaitLowering,
       NVGPUMmaSparseSyncLowering, NVGPURcpOpLowering>(converter);
