@@ -33,6 +33,7 @@
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
+#include "llvm/IR/VFABIDemangler.h"
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/CommandLine.h"
@@ -2241,6 +2242,11 @@ static bool foldLibCalls(Instruction &I, TargetTransformInfo &TTI,
 
   auto *CI = dyn_cast<CallInst>(&I);
   if (!CI || CI->isNoBuiltin())
+    return false;
+
+  // A call carrying a VFABI mapping must stay a call, otherwise the vectorizer
+  // cannot replace it with the vector variant.
+  if (CI->hasFnAttr(VFABI::MappingsAttrName))
     return false;
 
   Function *CalledFunc = CI->getCalledFunction();

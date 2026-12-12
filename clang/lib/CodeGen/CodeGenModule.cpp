@@ -3992,7 +3992,10 @@ void CodeGenModule::SetFunctionAttributes(GlobalDecl GD, llvm::Function *F,
   if (LangOpts.Sanitize.has(SanitizerKind::KCFI))
     setKCFIType(FD, F);
 
-  if (getLangOpts().OpenMP && FD->hasAttr<OMPDeclareSimdDeclAttr>())
+  if (getLangOpts().OpenMP &&
+      llvm::any_of(FD->redecls(), [](const FunctionDecl *Redecl) {
+        return Redecl->hasAttr<OMPDeclareSimdDeclAttr>();
+      }))
     getOpenMPRuntime().emitDeclareSimdFunction(FD, F);
 
   if (CodeGenOpts.InlineMaxStackSize != UINT_MAX)
@@ -4023,8 +4026,8 @@ void CodeGenModule::addUsedGlobal(llvm::GlobalValue *GV) {
 }
 
 void CodeGenModule::addCompilerUsedGlobal(llvm::GlobalValue *GV) {
-  assert(!GV->isDeclaration() &&
-         "Only globals with definition can force usage.");
+  assert((isa<llvm::Function>(GV) || !GV->isDeclaration()) &&
+         "Only functions can be used without a definition.");
   LLVMCompilerUsed.emplace_back(GV);
 }
 
@@ -4987,6 +4990,14 @@ void CodeGenModule::EmitGlobal(GlobalDecl GD) {
       if (GetGlobalValue(MangledName))
         DeferredAnnotations[MangledName.str()] = FD;
     }
+
+    // Emit the declare simd attributes if the scalar declaration was already
+    // materialized before this redeclaration was seen.
+    if (LangOpts.OpenMP && !FD->doesThisDeclarationHaveABody() &&
+        FD->hasAttr<OMPDeclareSimdDeclAttr>())
+      if (auto *F = dyn_cast_or_null<llvm::Function>(
+              GetGlobalValue(getMangledName(GD))))
+        getOpenMPRuntime().emitDeclareSimdFunction(FD, F);
 
     // Forward declarations are emitted lazily on first use.
     if (!FD->doesThisDeclarationHaveABody()) {

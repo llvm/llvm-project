@@ -17,6 +17,7 @@
 #include "CGDebugInfo.h"
 #include "CGObjCRuntime.h"
 #include "CGOpenCLRuntime.h"
+#include "CGOpenMPRuntime.h"
 #include "CGRecordLayout.h"
 #include "CGValue.h"
 #include "CodeGenFunction.h"
@@ -2922,6 +2923,15 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
       getContext().BuiltinInfo.shouldGenerateFPMathIntrinsic(
           BuiltinID, CGM.getTriple(), ErrnoOverriden, getLangOpts().MathErrno,
           OptNone, IsOptimizationEnabled);
+
+  // sincos has no vector variant (void return, pointer outputs), so keeping
+  // the libcall would only lose the llvm.sincos scalar optimization.
+  if (GenerateFPMathIntrinsics && getLangOpts().OpenMP &&
+      BuiltinIDIfNoAsmLabel != Builtin::BIsincos &&
+      BuiltinIDIfNoAsmLabel != Builtin::BIsincosf &&
+      BuiltinIDIfNoAsmLabel != Builtin::BIsincosl &&
+      CGOpenMPRuntime::hasLibraryDeclareSimdVariants(*this, FD))
+    GenerateFPMathIntrinsics = false;
 
   if (GenerateFPMathIntrinsics) {
     switch (BuiltinIDIfNoAsmLabel) {
