@@ -1073,6 +1073,13 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
       setOperationAction(ISD::MULHS,            MVT::v2i64, Custom);
     }
 
+    // Without SSSE3 the integer expansion for v4i32 CTTZ is expensive; use
+    // the fp exponent trick instead.
+    if (!Subtarget.hasSSSE3()) {
+      setOperationAction(ISD::CTTZ, MVT::v4i32, Custom);
+      setOperationAction(ISD::CTTZ_ZERO_POISON, MVT::v4i32, Custom);
+    }
+
     setOperationAction(ISD::SMULO,              MVT::v16i8, Custom);
     setOperationAction(ISD::UMULO,              MVT::v16i8, Custom);
     setOperationAction(ISD::UMULO,              MVT::v2i32, Custom);
@@ -30019,6 +30026,19 @@ static SDValue LowerCTTZ(SDValue Op, const X86Subtarget &Subtarget,
     SDValue M = getGFNICtrlMask(ISD::CTTZ, DAG, dl, VT);
     return DAG.getNode(X86ISD::GF2P8AFFINEQB, dl, VT, B, M,
                        DAG.getTargetConstant(0x8, dl, MVT::i8));
+  }
+
+  // Without SSSE3 the integer expansion for v4i32 is expensive; count trailing
+  // zeros through the packed f32 exponent instead (see also CTLZ lowering).
+  if (VT.isVector()) {
+    if (VT != MVT::v4i32)
+      return SDValue();
+    const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+    if (SDValue Res = TLI.expandCTTZWithFP(Op.getNode(), DAG))
+      return Res;
+    // Both CTTZ opcodes are custom here, so bypass the alternate-opcode
+    // shortcuts in expandCTTZ.
+    return TLI.expandCTTZWithBitOps(Op.getNode(), DAG);
   }
 
   assert(!VT.isVector() && Op.getOpcode() == ISD::CTTZ &&
