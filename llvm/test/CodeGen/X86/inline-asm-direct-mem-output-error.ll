@@ -1,4 +1,4 @@
-; X86 GlobalISel can't lower inline asm, so only SelectionDAG is tested here;
+; X86 GlobalISel can't lower inline asm yet, so only SelectionDAG is tested here;
 ; see the AArch64 test for both instruction selectors.
 ; RUN: not llc -mtriple=x86_64-unknown-linux-gnu -global-isel=0 \
 ; RUN:   -filetype=null < %s 2>&1 | FileCheck --implicit-check-not=error: %s
