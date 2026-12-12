@@ -87,6 +87,11 @@ private:
 
   bool RunLdsBranchVmemWARHazardFixup;
 
+  /// The number of VGPRs the function reports, set by the constructor when
+  /// fixing hazards on a subtarget with the 64-bit shift bug. Fixing hazards
+  /// never stops naming a VGPR, so it stays valid.
+  unsigned NumReportedVGPRs = 0;
+
   //===--------------------------------------------------------------------===//
   // WMMA Co-execution Window State
   //===--------------------------------------------------------------------===//
