@@ -102,6 +102,7 @@
 #include "ThrowKeywordMissingCheck.h"
 #include "ThrowingStaticInitializationCheck.h"
 #include "TooSmallLoopVariableCheck.h"
+#include "UncheckedExpectedAccessCheck.h"
 #include "UncheckedOptionalAccessCheck.h"
 #include "UncheckedStringToNumberConversionCheck.h"
 #include "UndefinedMemoryManipulationCheck.h"
@@ -306,6 +307,8 @@ public:
         "bugprone-throwing-static-initialization");
     CheckFactories.registerCheck<TooSmallLoopVariableCheck>(
         "bugprone-too-small-loop-variable");
+    CheckFactories.registerCheck<UncheckedExpectedAccessCheck>(
+        "bugprone-unchecked-expected-access");
     CheckFactories.registerCheck<UncheckedOptionalAccessCheck>(
         "bugprone-unchecked-optional-access");
     CheckFactories.registerCheck<UncheckedStringToNumberConversionCheck>(
