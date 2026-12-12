@@ -90,7 +90,7 @@ void AArch64InstPrinter::printInst(const MCInst *MI, uint64_t Address,
       return;
     }
 
-  if (Opcode == AArch64::SYSPxt || Opcode == AArch64::SYSPxt_XZR)
+  if (Opcode == AArch64::SYSPxt)
     if (printSyspAlias(MI, STI, O)) {
       printAnnotation(O, Annot);
       return;
@@ -892,6 +892,15 @@ bool AArch64InstPrinter::printRangePrefetchAlias(const MCInst *MI,
   return true;
 }
 
+static uint16_t getSystemEncoding(const MCOperand &Op1, const MCOperand &Cn,
+                                  const MCOperand &Cm, const MCOperand &Op2) {
+  uint16_t Encoding = Op2.getImm();
+  Encoding |= Cn.getImm() << 7;
+  Encoding |= Cm.getImm() << 3;
+  Encoding |= Op1.getImm() << 11;
+  return Encoding;
+}
+
 bool AArch64InstPrinter::printSysAlias(const MCInst *MI,
                                        const MCSubtargetInfo &STI,
                                        raw_ostream &O) {
@@ -910,10 +919,7 @@ bool AArch64InstPrinter::printSysAlias(const MCInst *MI,
   unsigned CmVal = Cm.getImm();
   unsigned Op2Val = Op2.getImm();
 
-  uint16_t Encoding = Op2Val;
-  Encoding |= CmVal << 3;
-  Encoding |= CnVal << 7;
-  Encoding |= Op1Val << 11;
+  uint16_t Encoding = getSystemEncoding(Op1, Cn, Cm, Op2);
 
   bool NeedsReg = false;
   bool OptionalReg = false;
@@ -1088,15 +1094,10 @@ bool AArch64InstPrinter::printSyslAlias(const MCInst *MI,
   const MCOperand &Cm = MI->getOperand(3);
   const MCOperand &Op2 = MI->getOperand(4);
 
-  unsigned Op1Val = Op1.getImm();
   unsigned CnVal = Cn.getImm();
   unsigned CmVal = Cm.getImm();
-  unsigned Op2Val = Op2.getImm();
 
-  uint16_t Encoding = Op2Val;
-  Encoding |= CmVal << 3;
-  Encoding |= CnVal << 7;
-  Encoding |= Op1Val << 11;
+  uint16_t Encoding = getSystemEncoding(Op1, Cn, Cm, Op2);
 
   std::string Ins;
   std::string Name;
@@ -1128,8 +1129,7 @@ bool AArch64InstPrinter::printSyspAlias(const MCInst *MI,
                                         raw_ostream &O) {
 #ifndef NDEBUG
   unsigned Opcode = MI->getOpcode();
-  assert((Opcode == AArch64::SYSPxt || Opcode == AArch64::SYSPxt_XZR) &&
-         "Invalid opcode for SYSP alias!");
+  assert(Opcode == AArch64::SYSPxt && "Invalid opcode for SYSP alias!");
 #endif
 
   const MCOperand &Op1 = MI->getOperand(0);
@@ -1137,42 +1137,31 @@ bool AArch64InstPrinter::printSyspAlias(const MCInst *MI,
   const MCOperand &Cm = MI->getOperand(2);
   const MCOperand &Op2 = MI->getOperand(3);
 
-  unsigned Op1Val = Op1.getImm();
   unsigned CnVal = Cn.getImm();
-  unsigned CmVal = Cm.getImm();
-  unsigned Op2Val = Op2.getImm();
-
-  uint16_t Encoding = Op2Val;
-  Encoding |= CmVal << 3;
-  Encoding |= CnVal << 7;
-  Encoding |= Op1Val << 11;
-
-  std::string Ins;
-  std::string Name;
 
   if (CnVal == 8 || CnVal == 9) {
-    // TLBIP aliases
+    const AArch64TLBIP::TLBIP *TLBIP = AArch64TLBIP::lookupTLBIPByEncoding(
+        getSystemEncoding(Op1, Cn, Cm, Op2));
+    if (TLBIP && TLBIP->haveFeatures(STI.getFeatureBits())) {
+      O << "\ttlbip\t" << AArch64TLBIP::getTLBIPStr(TLBIP->Name).lower()
+        << ", ";
+      printGPRSeqPairsClassOperand<64>(MI, 4, STI, O);
+      return true;
+    }
+  }
 
-    const AArch64TLBIP::TLBIP *TLBIP =
-        AArch64TLBIP::lookupTLBIPByEncoding(Encoding);
-    if (!TLBIP || !TLBIP->haveFeatures(STI.getFeatureBits()))
-      return false;
-
-    Ins = "tlbip\t";
-    Name = std::string(AArch64TLBIP::getTLBIPStr(TLBIP->Name));
-  } else
+  // Use the short SYSP form for XZR/XZR when aliases are enabled.
+  if (!PrintAliases || MI->getOperand(4).getReg() != AArch64::DUMMY_XZR_XZR)
     return false;
 
-  std::string Str = Ins + Name;
-  llvm::transform(Str, Str.begin(), ::tolower);
-
-  O << '\t' << Str;
+  O << "\tsysp\t";
+  printImm(MI, 0, STI, O);
   O << ", ";
-  if (MI->getOperand(4).getReg() == AArch64::XZR)
-    printSyspXzrPair(MI, 4, STI, O);
-  else
-    printGPRSeqPairsClassOperand<64>(MI, 4, STI, O);
-
+  printSysCROperand(MI, 1, STI, O);
+  O << ", ";
+  printSysCROperand(MI, 2, STI, O);
+  O << ", ";
+  printImm(MI, 3, STI, O);
   return true;
 }
 
@@ -1704,6 +1693,8 @@ void AArch64InstPrinter::printGPRSeqPairsClassOperand(const MCInst *MI,
 
   MCRegister Even = MRI.getSubReg(Reg, Sube);
   MCRegister Odd = MRI.getSubReg(Reg, Subo);
+  if (Even == AArch64::DUMMY_XZR)
+    Even = AArch64::XZR;
   printRegName(O, Even);
   O << ", ";
   printRegName(O, Odd);
@@ -2213,13 +2204,4 @@ void AArch64InstPrinter::printGPR64x8(const MCInst *MI, unsigned OpNum,
                                       raw_ostream &O) {
   MCRegister Reg = MI->getOperand(OpNum).getReg();
   printRegName(O, MRI.getSubReg(Reg, AArch64::x8sub_0));
-}
-
-void AArch64InstPrinter::printSyspXzrPair(const MCInst *MI, unsigned OpNum,
-                                          const MCSubtargetInfo &STI,
-                                          raw_ostream &O) {
-  MCRegister Reg = MI->getOperand(OpNum).getReg();
-  assert(Reg == AArch64::XZR &&
-         "MC representation of SyspXzrPair should be XZR");
-  O << getRegisterName(Reg) << ", " << getRegisterName(Reg);
 }

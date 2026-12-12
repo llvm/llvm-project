@@ -278,8 +278,9 @@ private:
   ParseStatus tryParseGPR64sp0Operand(OperandVector &Operands);
   bool tryParseNeonVectorRegister(OperandVector &Operands);
   ParseStatus tryParseVectorIndex(OperandVector &Operands);
-  ParseStatus tryParseGPRSeqPair(OperandVector &Operands);
-  ParseStatus tryParseSyspXzrPair(OperandVector &Operands);
+  ParseStatus tryParseGPRSeqPair(OperandVector &Operands,
+                                 bool AllowXZRPair = false);
+  ParseStatus tryParseSyspPair(OperandVector &Operands);
   template <bool ParseShiftExtend,
             RegConstraintEqualityTy EqTy = RegConstraintEqualityTy::EqualsReg>
   ParseStatus tryParseGPROperand(OperandVector &Operands);
@@ -1383,8 +1384,10 @@ public:
                .contains(Reg.Reg);
   }
 
-  bool isSyspXzrPair() const {
-    return isGPR64<AArch64::GPR64RegClassID>() && Reg.Reg == AArch64::XZR;
+  bool isSyspPair() const {
+    return Kind == k_Register && Reg.Kind == RegKind::Scalar &&
+           getAArch64MCRegisterClass(AArch64::SyspPairsClassRegClassID)
+               .contains(Reg.Reg);
   }
 
   template<int64_t Angle, int64_t Remainder>
@@ -2182,21 +2185,6 @@ public:
     assert(N == 1 && "Invalid number of operands!");
     unsigned Imm = getShiftExtendAmount();
     Inst.addOperand(MCOperand::createImm(Imm));
-  }
-
-  void addSyspXzrPairOperand(MCInst &Inst, unsigned N) const {
-    assert(N == 1 && "Invalid number of operands!");
-
-    if (!isScalarReg())
-      return;
-
-    const MCRegisterInfo *RI = Ctx.getRegisterInfo();
-    MCRegister Reg = RI->getRegClass(AArch64::GPR64RegClassID)
-                         .getRegister(RI->getEncodingValue(getReg()));
-    if (Reg != AArch64::XZR)
-      llvm_unreachable("wrong register");
-
-    Inst.addOperand(MCOperand::createReg(AArch64::XZR));
   }
 
   void addExtendOperands(MCInst &Inst, unsigned N) const {
@@ -3154,39 +3142,6 @@ ParseStatus AArch64AsmParser::tryParsePrefetch(OperandVector &Operands) {
   return ParseStatus::Success;
 }
 
-ParseStatus AArch64AsmParser::tryParseSyspXzrPair(OperandVector &Operands) {
-  SMLoc StartLoc = getLoc();
-
-  MCRegister RegNum;
-
-  // The case where xzr, xzr is not present is handled by an InstAlias.
-
-  auto RegTok = getTok(); // in case we need to backtrack
-  if (!tryParseScalarRegister(RegNum).isSuccess())
-    return ParseStatus::NoMatch;
-
-  if (RegNum != AArch64::XZR) {
-    getLexer().UnLex(RegTok);
-    return ParseStatus::NoMatch;
-  }
-
-  if (parseComma())
-    return ParseStatus::Failure;
-
-  if (!tryParseScalarRegister(RegNum).isSuccess())
-    return TokError("expected register operand");
-
-  if (RegNum != AArch64::XZR)
-    return TokError("xzr must be followed by xzr");
-
-  // We need to push something, since we claim this is an operand in .td.
-  // See also AArch64AsmParser::parseKeywordOperand.
-  Operands.push_back(AArch64Operand::CreateReg(
-      RegNum, RegKind::Scalar, StartLoc, getLoc(), getContext()));
-
-  return ParseStatus::Success;
-}
-
 /// tryParseTIndexHint - Try to parse a TIndex operand
 ParseStatus AArch64AsmParser::tryParseTIndexHint(OperandVector &Operands) {
   SMLoc S = getLoc();
@@ -4061,9 +4016,6 @@ bool AArch64AsmParser::parseSyslAlias(StringRef Name, SMLoc NameLoc,
 /// the SYSP instruction. Parse them specially so that we create a SYSP MCInst.
 bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
                                       OperandVector &Operands) {
-  if (Name.contains('.'))
-    return TokError("invalid operand");
-
   Mnemonic = Name;
   Operands.push_back(
       AArch64Operand::CreateToken("sysp", NameLoc, getContext()));
@@ -4072,18 +4024,16 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
   StringRef Op = Tok.getString();
   SMLoc S = Tok.getLoc();
 
-  if (Mnemonic == "tlbip") {
-    const AArch64TLBIP::TLBIP *TLBIP = AArch64TLBIP::lookupTLBIPByName(Op);
-    if (!TLBIP)
-      return TokError("invalid operand for TLBIP instruction");
+  const AArch64TLBIP::TLBIP *TLBIP = AArch64TLBIP::lookupTLBIPByName(Op);
+  if (!TLBIP)
+    return TokError("invalid operand for TLBIP instruction");
 
-    if (!TLBIP->haveFeatures(getSTI().getFeatureBits())) {
-      std::string Str("instruction requires: ");
-      Str += TLBIP->AllowWithTLBID ? "tlbid or d128" : "d128";
-      return TokError(Str);
-    }
-    createSysAlias(TLBIP->Encoding, Operands, S);
+  if (!TLBIP->haveFeatures(getSTI().getFeatureBits())) {
+    std::string Str("instruction requires: ");
+    Str += TLBIP->AllowWithTLBID ? "tlbid or d128" : "d128";
+    return TokError(Str);
   }
+  createSysAlias(TLBIP->Encoding, Operands, S);
 
   Lex(); // Eat operand.
 
@@ -4092,12 +4042,8 @@ bool AArch64AsmParser::parseSyspAlias(StringRef Name, SMLoc NameLoc,
 
   if (Tok.isNot(AsmToken::Identifier))
     return TokError("expected register identifier");
-  auto Result = tryParseSyspXzrPair(Operands);
-  if (Result.isNoMatch())
-    Result = tryParseGPRSeqPair(Operands);
-  if (!Result.isSuccess())
-    return TokError("specified " + Mnemonic +
-                    " op requires a pair of registers");
+  if (!tryParseSyspPair(Operands).isSuccess())
+    return true;
 
   if (parseToken(AsmToken::EndOfStatement, "unexpected token in argument list"))
     return true;
@@ -5419,6 +5365,12 @@ bool AArch64AsmParser::parseInstruction(ParseInstructionInfo &Info,
     } while (parseOptionalToken(AsmToken::Comma));
   }
 
+  // The optional SYSP register pair defaults to XZR/XZR.
+  if (Mnemonic == "sysp" && Operands.size() == 5)
+    Operands.push_back(AArch64Operand::CreateReg(AArch64::DUMMY_XZR_XZR,
+                                                 RegKind::Scalar, getLoc(),
+                                                 getLoc(), getContext()));
+
   if (parseToken(AsmToken::EndOfStatement, "unexpected token in argument list"))
     return true;
 
@@ -6146,6 +6098,8 @@ bool AArch64AsmParser::showMatchError(SMLoc Loc, unsigned ErrCode,
     return Error(Loc, "immediate must be an integer in range [-255, 256].");
   case Match_InvalidImmM257_254:
     return Error(Loc, "immediate must be an integer in range [-257, 254].");
+  case Match_InvalidSysCR0_15:
+    return Error(Loc, "expected cN operand where 0 <= N <= 15");
   case Match_InvalidVecSelRange0s2:
     return Error(Loc, "vector select offset must be the immediate range 0:1.");
   case Match_InvalidVecSelRange1s2:
@@ -6933,6 +6887,7 @@ bool AArch64AsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
   case Match_InvalidImmM1_510:
   case Match_InvalidImmM255_256:
   case Match_InvalidImmM257_254:
+  case Match_InvalidSysCR0_15:
   case Match_InvalidVecSelRange0s2:
   case Match_InvalidVecSelRange1s2:
   case Match_InvalidVecSelRange2s2:
@@ -8598,7 +8553,24 @@ AArch64AsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
   }
 }
 
-ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands) {
+ParseStatus AArch64AsmParser::tryParseSyspPair(OperandVector &Operands) {
+  return tryParseGPRSeqPair(Operands, /*AllowXZRPair=*/true);
+}
+
+ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
+                                                 bool AllowXZRPair) {
+  const StringRef FirstRegExpected =
+      AllowXZRPair
+          ? StringLiteral("expected xzr/xzr or the first even register of a "
+                          "consecutive 64-bit register pair")
+          : StringLiteral("expected first even register of a consecutive "
+                          "same-size even/odd register pair");
+  const StringRef SecondRegExpected =
+      AllowXZRPair
+          ? StringLiteral("expected second odd register of a consecutive "
+                          "64-bit register pair")
+          : StringLiteral("expected second odd register of a consecutive "
+                          "same-size even/odd register pair");
 
   SMLoc S = getLoc();
 
@@ -8608,54 +8580,54 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands) {
   MCRegister FirstReg;
   ParseStatus Res = tryParseScalarRegister(FirstReg);
   if (!Res.isSuccess())
-    return Error(S, "expected first even register of a consecutive same-size "
-                    "even/odd register pair");
+    return Error(S, FirstRegExpected);
 
   const MCRegisterClass &WRegClass =
       getAArch64MCRegisterClass(AArch64::GPR32RegClassID);
   const MCRegisterClass &XRegClass =
       getAArch64MCRegisterClass(AArch64::GPR64RegClassID);
 
-  bool isXReg = XRegClass.contains(FirstReg),
-       isWReg = WRegClass.contains(FirstReg);
-  if (!isXReg && !isWReg)
-    return Error(S, "expected first even register of a consecutive same-size "
-                    "even/odd register pair");
+  bool IsXReg = XRegClass.contains(FirstReg);
+  if (!IsXReg && (AllowXZRPair || !WRegClass.contains(FirstReg)))
+    return Error(S, FirstRegExpected);
 
+  bool IsXZRPair = AllowXZRPair && FirstReg == AArch64::XZR;
+  const MCRegisterClass &RegClass = IsXReg ? XRegClass : WRegClass;
   const MCRegisterInfo *RI = getContext().getRegisterInfo();
   unsigned FirstEncoding = RI->getEncodingValue(FirstReg);
 
-  if (FirstEncoding & 0x1)
-    return Error(S, "expected first even register of a consecutive same-size "
-                    "even/odd register pair");
+  if (!IsXZRPair && (FirstEncoding & 0x1))
+    return Error(S, FirstRegExpected);
 
-  if (getTok().isNot(AsmToken::Comma))
-    return Error(getLoc(), "expected comma");
-  // Eat the comma
-  Lex();
+  if (parseComma())
+    return ParseStatus::Failure;
 
   SMLoc E = getLoc();
   MCRegister SecondReg;
   Res = tryParseScalarRegister(SecondReg);
   if (!Res.isSuccess())
-    return Error(E, "expected second odd register of a consecutive same-size "
-                    "even/odd register pair");
+    return Error(E, IsXZRPair ? "expected second xzr in xzr/xzr register pair"
+                              : SecondRegExpected);
 
-  if (RI->getEncodingValue(SecondReg) != FirstEncoding + 1 ||
-      (isXReg && !XRegClass.contains(SecondReg)) ||
-      (isWReg && !WRegClass.contains(SecondReg)))
-    return Error(E, "expected second odd register of a consecutive same-size "
-                    "even/odd register pair");
+  // For SYSP, Rt == 31 denotes the optional-pair default. If the explicit
+  // pair starts with xzr, the derived second register must be xzr too.
+  if (IsXZRPair) {
+    if (SecondReg != AArch64::XZR)
+      return Error(E, "expected second xzr in xzr/xzr register pair");
+  } else if (!RegClass.contains(SecondReg) ||
+             RI->getEncodingValue(SecondReg) != FirstEncoding + 1) {
+    return Error(E, SecondRegExpected);
+  }
 
   MCRegister Pair;
-  if (isXReg) {
-    Pair = RI->getMatchingSuperReg(
-        FirstReg, AArch64::sube64,
-        &getAArch64MCRegisterClass(AArch64::XSeqPairsClassRegClassID));
+  if (IsXZRPair) {
+    Pair = AArch64::DUMMY_XZR_XZR;
   } else {
-    Pair = RI->getMatchingSuperReg(
-        FirstReg, AArch64::sube32,
-        &getAArch64MCRegisterClass(AArch64::WSeqPairsClassRegClassID));
+    unsigned SubRegIdx = IsXReg ? AArch64::sube64 : AArch64::sube32;
+    unsigned PairClassID = IsXReg ? AArch64::XSeqPairsClassRegClassID
+                                  : AArch64::WSeqPairsClassRegClassID;
+    Pair = RI->getMatchingSuperReg(FirstReg, SubRegIdx,
+                                   &getAArch64MCRegisterClass(PairClassID));
   }
 
   Operands.push_back(AArch64Operand::CreateReg(Pair, RegKind::Scalar, S,
