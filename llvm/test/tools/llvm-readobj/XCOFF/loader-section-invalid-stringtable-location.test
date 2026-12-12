@@ -1,0 +1,26 @@
+## Test an out-of-range offset to the loader section's symbol string table for
+## the --loader-section-symbols option. The offset to the string table is read
+## from the file and must be checked against the end of the file before a name
+## is read from it.
+
+# RUN: yaml2obj %s -o %t_xcoff.o
+# RUN: llvm-readobj --loader-section-symbols %t_xcoff.o 2>&1 | FileCheck -DFILE=%t_xcoff.o %s
+
+--- !XCOFF
+FileHeader:
+  MagicNumber:       0x1DF
+Sections:
+  - Name:            .loader
+    Flags:           [ STYP_LOADER ]
+    SectionData:     "0000000100000002000000050000016D00000001000000A40000000c000050006d79696e74766172200002800002110500000000000000000000000000000002200002840002110a0000000000000000000a66756e63305f5f467600"
+##                    ^-------                                                           -Version=1
+##                            ^-------                                                   -NumberOfSymbolEntries=2
+##                                    ^-------                                           -NumberOfRelocationEntries=5
+##                                            ^-------                                   -LengthOfImportFileIDStringTable=365
+##                                                    ^-------                           -NumberOfImportFileIDs=1
+##                                                            ^-------                   -OffsetToImportFileIDs=0xA4
+##                                                                    ^-------           -LengthOfStringTable=12
+##                                                                            ^-------   -OffsetToStringTable=0x5000 (past the end of the file)
+
+# CHECK:      Name: myintvar
+# CHECK:      warning: '[[FILE]]': {{.*}}symbol name with offset 0x2 in the loader section's string table at file offset 0x5000 goes past the end of the file
