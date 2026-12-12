@@ -660,6 +660,9 @@ extern char &GCNRewritePartialRegUsesID;
 void initializeAMDGPUWaitSGPRHazardsLegacyPass(PassRegistry &);
 extern char &AMDGPUWaitSGPRHazardsLegacyID;
 
+void initializeAMDGPUTransResultHazardLegacyPass(PassRegistry &);
+extern char &AMDGPUTransResultHazardLegacyID;
+
 class AMDGPURewriteAGPRCopyMFMAPass
     : public OptionalPassInfoMixin<AMDGPURewriteAGPRCopyMFMAPass> {
 public:
