@@ -338,7 +338,7 @@ Value *SCEVExpander::InsertBinop(Instruction::BinaryOps Opcode, Value *LHS,
     return Builder.Insert(BO);
   }
   // The folder may thread the operation over an LCSSA phi and return a value
-  // defined inside the loop, so restore LCSSA form for the result.
+  // defined inside another loop, so restore LCSSA form for the result.
   Value *V = Builder.CreateNoWrapBinOp(Opcode, LHS, RHS, IsNUW, IsNSW);
   return fixupLCSSAFormFor(V);
 }
