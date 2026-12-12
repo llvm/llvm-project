@@ -9239,9 +9239,12 @@ LegalizerHelper::lowerFPTRUNC_F64_TO_F16(MachineInstr &MI) {
   return Legalized;
 }
 
-// f32 -> bf16 conversion using round-to-nearest-even rounding mode.
+// f32 -> bf16 conversion using round-to-nearest-even rounding mode. If
+// SkipNaNHandling is true, the caller guarantees that any NaN source has its
+// low 16 bits clear, so rounding cannot carry it out of the NaN range.
 LegalizerHelper::LegalizeResult
-LegalizerHelper::lowerFPTRUNC_F32_TO_BF16(MachineInstr &MI) {
+LegalizerHelper::lowerFPTRUNC_F32_TO_BF16(MachineInstr &MI,
+                                          bool SkipNaNHandling) {
   auto [DstReg, DstTy, SrcReg, SrcTy] = MI.getFirst2RegLLTs();
   assert(DstTy.getScalarType() == LLT::bfloat16() &&
          SrcTy.getScalarType() == LLT::float32());
@@ -9267,7 +9270,7 @@ LegalizerHelper::lowerFPTRUNC_F32_TO_BF16(MachineInstr &MI) {
 
   // Don't round if we had a NaN, we don't want to turn 0x7fffffff into
   // 0x80000000.
-  if (!MI.getFlag(MachineInstr::FmNoNans)) {
+  if (!SkipNaNHandling && !MI.getFlag(MachineInstr::FmNoNans)) {
     auto IsNaN = MIRBuilder.buildFCmp(CmpInst::FCMP_UNO, I1Ty, SrcReg,
                                       MIRBuilder.buildFConstant(SrcTy, 0));
     Add = MIRBuilder.buildSelect(I32Ty, IsNaN, NaN, Add);

@@ -899,7 +899,7 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
         return SrcTy.getScalarSizeInBits() == 64 &&
                DstTy.getScalarSizeInBits() == 16;
       })
-      .lowerFor({{bf16, f32}, {v4bf16, v4f32}})
+      .customFor({{bf16, f32}, {v4bf16, v4f32}})
       // Clamp based on input
       .clampNumElements(1, v4s32, v4s32)
       .clampNumElements(1, v2s64, v2s64)
@@ -1591,6 +1591,38 @@ AArch64LegalizerInfo::AArch64LegalizerInfo(const AArch64Subtarget &ST)
   verify(*ST.getInstrInfo());
 }
 
+// Return true if any NaN that Reg can hold has its low 16 bits clear. This
+// holds for basic FP arithmetic on values extended from bf16: per LangRef, the
+// resulting NaN is the preferred NaN or a (possibly quieted) input NaN, and
+// AArch64 has no target-specific extra NaN payloads.
+static bool isNaNLow16BitsClear(Register Reg, const MachineRegisterInfo &MRI) {
+  const MachineInstr *Def = getDefIgnoringCopies(Reg, MRI);
+  switch (Def->getOpcode()) {
+  case TargetOpcode::G_FADD:
+  case TargetOpcode::G_FSUB:
+  case TargetOpcode::G_FMUL:
+  case TargetOpcode::G_FDIV:
+    break;
+  default:
+    return false;
+  }
+  auto IsExtFromBF16 = [&](Register R) {
+    const MachineInstr *Ext = getOpcodeDef(TargetOpcode::G_FPEXT, R, MRI);
+    return Ext && MRI.getType(Ext->getOperand(1).getReg())
+                      .getScalarType()
+                      .isBFloat16();
+  };
+  return IsExtFromBF16(Def->getOperand(1).getReg()) &&
+         IsExtFromBF16(Def->getOperand(2).getReg());
+}
+
+static bool legalizeFptruncF32ToBF16(LegalizerHelper &Helper, MachineInstr &MI,
+                                     const MachineRegisterInfo &MRI) {
+  bool SkipNaNHandling = isNaNLow16BitsClear(MI.getOperand(1).getReg(), MRI);
+  return Helper.lowerFPTRUNC_F32_TO_BF16(MI, SkipNaNHandling) ==
+         LegalizerHelper::Legalized;
+}
+
 bool AArch64LegalizerInfo::legalizeCustom(
     LegalizerHelper &Helper, MachineInstr &MI,
     LostDebugLocObserver &LocObserver) const {
@@ -1647,6 +1679,8 @@ bool AArch64LegalizerInfo::legalizeCustom(
   case TargetOpcode::G_CONCAT_VECTORS:
     return legalizeConcatVectors(MI, MRI, MIRBuilder);
   case TargetOpcode::G_FPTRUNC:
+    if (MRI.getType(MI.getOperand(1).getReg()).getScalarType().isFloat32())
+      return legalizeFptruncF32ToBF16(Helper, MI, MRI);
     // In order to lower f16 to f64 properly, we need to use f32 as an
     // intermediary
     return legalizeFptrunc(MI, MIRBuilder, MRI);

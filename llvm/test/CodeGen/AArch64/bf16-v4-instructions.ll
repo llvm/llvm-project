@@ -75,18 +75,13 @@ define <4 x bfloat> @test_fadd(<4 x bfloat> %a, <4 x bfloat> %b) {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-CVT-GI-NEXT:    movi v2.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fadd v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
-; CHECK-CVT-GI-NEXT:    ushr v3.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v4.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v2.4s, v0.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    and v1.16b, v3.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v1.4s, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v2.16b, v4.16b
-; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v2.4s, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    and v1.16b, v2.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fadd:
@@ -172,18 +167,13 @@ define <4 x bfloat> @test_fsub(<4 x bfloat> %a, <4 x bfloat> %b) {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-CVT-GI-NEXT:    movi v2.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fsub v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
-; CHECK-CVT-GI-NEXT:    ushr v3.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v4.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v2.4s, v0.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    and v1.16b, v3.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v1.4s, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v2.16b, v4.16b
-; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v2.4s, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    and v1.16b, v2.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fsub:
@@ -223,18 +213,13 @@ define <4 x bfloat> @test_fmul(<4 x bfloat> %a, <4 x bfloat> %b) {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-CVT-GI-NEXT:    movi v2.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fmul v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
-; CHECK-CVT-GI-NEXT:    ushr v3.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v4.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v2.4s, v0.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    and v1.16b, v3.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v1.4s, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v2.16b, v4.16b
-; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v2.4s, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    and v1.16b, v2.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fmul:
@@ -343,18 +328,13 @@ define <4 x bfloat> @test_fdiv(<4 x bfloat> %a, <4 x bfloat> %b) {
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-CVT-GI-NEXT:    movi v2.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    fdiv v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
-; CHECK-CVT-GI-NEXT:    ushr v3.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v4.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v2.4s, v0.4s, v2.4s
-; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    and v1.16b, v3.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v1.4s, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v2.16b, v4.16b
-; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v2.4s, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    and v1.16b, v2.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v3.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fdiv:
@@ -6683,30 +6663,20 @@ define <4 x bfloat> @test_fmuladd(<4 x bfloat> %a, <4 x bfloat> %b, <4 x bfloat>
 ; CHECK-CVT-GI:       // %bb.0:
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-CVT-GI-NEXT:    movi v3.4s, #127, msl #8
+; CHECK-CVT-GI-NEXT:    movi v4.4s, #127, msl #8
 ; CHECK-CVT-GI-NEXT:    shll v2.4s, v2.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmul v0.4s, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    movi v1.4s, #1
-; CHECK-CVT-GI-NEXT:    ushr v4.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v5.4s, v0.4s, v0.4s
-; CHECK-CVT-GI-NEXT:    add v6.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    and v4.16b, v4.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    mvn v5.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    add v4.4s, v6.4s, v4.4s
-; CHECK-CVT-GI-NEXT:    bif v0.16b, v4.16b, v5.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    ushr v3.4s, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    and v3.16b, v3.16b, v1.16b
+; CHECK-CVT-GI-NEXT:    add v3.4s, v3.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v3.4s
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    fadd v0.4s, v0.4s, v2.4s
 ; CHECK-CVT-GI-NEXT:    ushr v2.4s, v0.4s, #16
-; CHECK-CVT-GI-NEXT:    fcmeq v4.4s, v0.4s, v0.4s
 ; CHECK-CVT-GI-NEXT:    and v1.16b, v2.16b, v1.16b
-; CHECK-CVT-GI-NEXT:    add v2.4s, v0.4s, v3.4s
-; CHECK-CVT-GI-NEXT:    orr v0.4s, #64, lsl #16
-; CHECK-CVT-GI-NEXT:    add v1.4s, v2.4s, v1.4s
-; CHECK-CVT-GI-NEXT:    mvn v2.16b, v4.16b
-; CHECK-CVT-GI-NEXT:    bif v0.16b, v1.16b, v2.16b
-; CHECK-CVT-GI-NEXT:    shrn v0.4h, v0.4s, #16
+; CHECK-CVT-GI-NEXT:    add v1.4s, v1.4s, v4.4s
+; CHECK-CVT-GI-NEXT:    addhn v0.4h, v0.4s, v1.4s
 ; CHECK-CVT-GI-NEXT:    ret
 ;
 ; CHECK-BF16-GI-LABEL: test_fmuladd:
@@ -6806,51 +6776,39 @@ define bfloat @test_reduce_fadd(bfloat %a, <4 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    fadd s0, s0, s2
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    mov h0, v1.h[1]
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
-; CHECK-CVT-GI-NEXT:    add w11, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
+; CHECK-CVT-GI-NEXT:    add w9, w9, w8
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    add w10, w11, w10
-; CHECK-CVT-GI-NEXT:    csel w9, w9, w10, vs
+; CHECK-CVT-GI-NEXT:    add w9, w9, w10
 ; CHECK-CVT-GI-NEXT:    lsr w9, w9, #16
 ; CHECK-CVT-GI-NEXT:    fmov s2, w9
 ; CHECK-CVT-GI-NEXT:    shll v2.4s, v2.4h, #16
 ; CHECK-CVT-GI-NEXT:    fadd s0, s2, s0
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    mov h0, v1.h[2]
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
-; CHECK-CVT-GI-NEXT:    add w11, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
+; CHECK-CVT-GI-NEXT:    add w9, w9, w8
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    add w10, w11, w10
-; CHECK-CVT-GI-NEXT:    csel w9, w9, w10, vs
+; CHECK-CVT-GI-NEXT:    add w9, w9, w10
 ; CHECK-CVT-GI-NEXT:    lsr w9, w9, #16
 ; CHECK-CVT-GI-NEXT:    fmov s2, w9
 ; CHECK-CVT-GI-NEXT:    shll v2.4s, v2.4h, #16
 ; CHECK-CVT-GI-NEXT:    fadd s0, s2, s0
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    mov h0, v1.h[3]
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
-; CHECK-CVT-GI-NEXT:    add w11, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
+; CHECK-CVT-GI-NEXT:    add w9, w9, w8
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    add w10, w11, w10
-; CHECK-CVT-GI-NEXT:    csel w9, w9, w10, vs
+; CHECK-CVT-GI-NEXT:    add w9, w9, w10
 ; CHECK-CVT-GI-NEXT:    lsr w9, w9, #16
 ; CHECK-CVT-GI-NEXT:    fmov s1, w9
 ; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    fadd s0, s1, s0
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w8, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
 ; CHECK-CVT-GI-NEXT:    add w8, w8, w10
-; CHECK-CVT-GI-NEXT:    csel w8, w9, w8, vs
 ; CHECK-CVT-GI-NEXT:    lsr w8, w8, #16
 ; CHECK-CVT-GI-NEXT:    fmov s0, w8
 ; CHECK-CVT-GI-NEXT:    // kill: def $h0 killed $h0 killed $s0
@@ -7021,51 +6979,39 @@ define bfloat @test_reduce_fmul(bfloat %a, <4 x bfloat> %b) #0 {
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmul s0, s0, s2
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    mov h0, v1.h[1]
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
-; CHECK-CVT-GI-NEXT:    add w11, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
+; CHECK-CVT-GI-NEXT:    add w9, w9, w8
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    add w10, w11, w10
-; CHECK-CVT-GI-NEXT:    csel w9, w9, w10, vs
+; CHECK-CVT-GI-NEXT:    add w9, w9, w10
 ; CHECK-CVT-GI-NEXT:    lsr w9, w9, #16
 ; CHECK-CVT-GI-NEXT:    fmov s2, w9
 ; CHECK-CVT-GI-NEXT:    shll v2.4s, v2.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmul s0, s2, s0
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    mov h0, v1.h[2]
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
-; CHECK-CVT-GI-NEXT:    add w11, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
+; CHECK-CVT-GI-NEXT:    add w9, w9, w8
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    add w10, w11, w10
-; CHECK-CVT-GI-NEXT:    csel w9, w9, w10, vs
+; CHECK-CVT-GI-NEXT:    add w9, w9, w10
 ; CHECK-CVT-GI-NEXT:    lsr w9, w9, #16
 ; CHECK-CVT-GI-NEXT:    fmov s2, w9
 ; CHECK-CVT-GI-NEXT:    shll v2.4s, v2.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmul s0, s2, s0
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    mov h0, v1.h[3]
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
-; CHECK-CVT-GI-NEXT:    add w11, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
+; CHECK-CVT-GI-NEXT:    add w9, w9, w8
 ; CHECK-CVT-GI-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-CVT-GI-NEXT:    add w10, w11, w10
-; CHECK-CVT-GI-NEXT:    csel w9, w9, w10, vs
+; CHECK-CVT-GI-NEXT:    add w9, w9, w10
 ; CHECK-CVT-GI-NEXT:    lsr w9, w9, #16
 ; CHECK-CVT-GI-NEXT:    fmov s1, w9
 ; CHECK-CVT-GI-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-CVT-GI-NEXT:    fmul s0, s1, s0
 ; CHECK-CVT-GI-NEXT:    fmov w9, s0
-; CHECK-CVT-GI-NEXT:    fcmp s0, #0.0
 ; CHECK-CVT-GI-NEXT:    ubfx w10, w9, #16, #1
 ; CHECK-CVT-GI-NEXT:    add w8, w9, w8
-; CHECK-CVT-GI-NEXT:    orr w9, w9, #0x400000
 ; CHECK-CVT-GI-NEXT:    add w8, w8, w10
-; CHECK-CVT-GI-NEXT:    csel w8, w9, w8, vs
 ; CHECK-CVT-GI-NEXT:    lsr w8, w8, #16
 ; CHECK-CVT-GI-NEXT:    fmov s0, w8
 ; CHECK-CVT-GI-NEXT:    // kill: def $h0 killed $h0 killed $s0
