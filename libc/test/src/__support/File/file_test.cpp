@@ -22,6 +22,7 @@
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/scope.h"
 #include "src/__support/File/file.h"
+#include "src/__support/File/file_impl.h"
 #include "src/__support/File/file_io_result.h"
 #include "src/__support/File/file_mode.h"
 #include "src/__support/alloc-checker.h"
@@ -31,37 +32,146 @@
 #include "test/UnitTest/Test.h"
 
 using MemoryView = LIBC_NAMESPACE::testing::MemoryView;
+using LIBC_NAMESPACE::Error;
 using LIBC_NAMESPACE::ErrorOr;
-using LIBC_NAMESPACE::File;
 using LIBC_NAMESPACE::FileIOResult;
 using LIBC_NAMESPACE::FileMode;
+using LIBC_NAMESPACE::cpp::scope_exit;
 
-class StringFile : public File {
+struct TestFilePlatform;
+using TestFile = LIBC_NAMESPACE::FileImpl<TestFilePlatform>;
+using TestCustomFile = LIBC_NAMESPACE::CustomFileImpl<TestFilePlatform>;
+
+struct TestFilePlatform {
+  using StreamBase = TestFile;
+  static constexpr bool SUPPORTS_CUSTOM_STREAMS = true;
+
+  static FileIOResult write(TestFile *f, const void *data, size_t len);
+  static FileIOResult read(TestFile *f, void *data, size_t len);
+  static ErrorOr<off_t> seek(TestFile *f, off_t offset, int whence);
+  static int close_handle(TestFile *f);
+  static void destroy(TestFile *f);
+};
+
+static_assert(sizeof(TestCustomFile) ==
+              sizeof(TestFile) + sizeof(const TestFile::Ops *));
+
+class StaticBufferFile : public TestFile {
+  static constexpr size_t SIZE = 512;
+  size_t pos = 0;
+  char str[SIZE] = {0};
+  size_t eof_marker = 0;
+  bool write_append = false;
+  size_t *write_calls = nullptr;
+  size_t *read_calls = nullptr;
+  size_t *seek_calls = nullptr;
+  size_t *close_calls = nullptr;
+
+  friend struct TestFilePlatform;
+
+public:
+  StaticBufferFile(char *buffer, size_t buflen, int bufmode, bool owned,
+                   FileMode mode, size_t *writes = nullptr,
+                   size_t *reads = nullptr, size_t *seeks = nullptr,
+                   size_t *closes = nullptr, bool owned_file = true)
+      : TestFile(reinterpret_cast<uint8_t *>(buffer), buflen, bufmode, owned,
+                 mode, owned_file),
+        write_append(mode.is_append()), write_calls(writes), read_calls(reads),
+        seek_calls(seeks), close_calls(closes) {}
+
+  size_t get_pos() const { return pos; }
+  char *get_str() { return str; }
+
+  void reset_and_fill(const char *data, size_t len) {
+    size_t i = 0;
+    for (; i < len && i < SIZE; ++i)
+      str[i] = data[i];
+    pos = 0;
+    eof_marker = i;
+  }
+};
+
+FileIOResult TestFilePlatform::write(TestFile *f, const void *data,
+                                     size_t len) {
+  auto *sf = static_cast<StaticBufferFile *>(f);
+  if (sf->write_calls != nullptr)
+    ++(*sf->write_calls);
+  if (sf->write_append)
+    sf->pos = sf->eof_marker;
+  if (sf->pos >= StaticBufferFile::SIZE)
+    return 0;
+  size_t i = 0;
+  for (; i < len && sf->pos < StaticBufferFile::SIZE; ++i, ++sf->pos)
+    sf->str[sf->pos] = reinterpret_cast<const char *>(data)[i];
+  if (sf->pos > sf->eof_marker)
+    sf->eof_marker = sf->pos;
+  return i;
+}
+
+FileIOResult TestFilePlatform::read(TestFile *f, void *data, size_t len) {
+  auto *sf = static_cast<StaticBufferFile *>(f);
+  if (sf->read_calls != nullptr)
+    ++(*sf->read_calls);
+  if (sf->pos >= sf->eof_marker)
+    return 0;
+  size_t avail = sf->eof_marker - sf->pos;
+  size_t to_copy = len < avail ? len : avail;
+  for (size_t i = 0; i < to_copy; ++i)
+    reinterpret_cast<char *>(data)[i] = sf->str[sf->pos + i];
+  sf->pos += to_copy;
+  return to_copy;
+}
+
+ErrorOr<off_t> TestFilePlatform::seek(TestFile *f, off_t offset, int whence) {
+  auto *sf = static_cast<StaticBufferFile *>(f);
+  if (sf->seek_calls != nullptr)
+    ++(*sf->seek_calls);
+  if (whence == SEEK_SET)
+    sf->pos = static_cast<size_t>(offset);
+  else if (whence == SEEK_CUR)
+    sf->pos = static_cast<size_t>(static_cast<off_t>(sf->pos) + offset);
+  else if (whence == SEEK_END)
+    sf->pos = static_cast<size_t>(sf->eof_marker + offset);
+  else
+    return Error(EINVAL);
+  return static_cast<off_t>(sf->pos);
+}
+
+int TestFilePlatform::close_handle(TestFile *f) {
+  auto *sf = static_cast<StaticBufferFile *>(f);
+  if (sf->close_calls != nullptr)
+    ++(*sf->close_calls);
+  return 0;
+}
+
+void TestFilePlatform::destroy(TestFile *f) {
+  delete static_cast<StaticBufferFile *>(f);
+}
+
+class StringFile : public TestCustomFile {
   static constexpr size_t SIZE = 512;
   size_t pos;
   char str[SIZE] = {0};
   size_t eof_marker;
   bool write_append;
 
-  static FileIOResult str_read(LIBC_NAMESPACE::File *f, void *data, size_t len);
-  static FileIOResult str_write(LIBC_NAMESPACE::File *f, const void *data,
-                                size_t len);
-  static ErrorOr<off_t> str_seek(LIBC_NAMESPACE::File *f, off_t offset,
-                                 int whence);
-  static int str_close(LIBC_NAMESPACE::File *f) {
-    delete reinterpret_cast<StringFile *>(f);
-    return 0;
-  }
+  static FileIOResult str_read(TestFile *f, void *data, size_t len);
+  static FileIOResult str_write(TestFile *f, const void *data, size_t len);
+  static ErrorOr<off_t> str_seek(TestFile *f, off_t offset, int whence);
+  static int str_close(TestFile *) { return 0; }
+  static void str_destroy(TestFile *f) { delete static_cast<StringFile *>(f); }
+
+  static constexpr TestFile::Ops STRING_FILE_OPS{
+      &str_write, &str_read, &str_seek, &str_close, &str_destroy};
 
 public:
-  using File::BufMode;
-  using File::get_bufmode;
+  using TestFile::BufMode;
+  using TestFile::get_bufmode;
 
   explicit StringFile(char *buffer, size_t buflen, int bufmode, bool owned,
                       FileMode mode)
-      : LIBC_NAMESPACE::File(&str_write, &str_read, &str_seek, &str_close,
-                             reinterpret_cast<uint8_t *>(buffer), buflen,
-                             bufmode, owned, mode),
+      : TestCustomFile(&STRING_FILE_OPS, reinterpret_cast<uint8_t *>(buffer),
+                       buflen, bufmode, owned, mode),
         pos(0), eof_marker(0), write_append(false) {
     if (mode.is_append())
       write_append = true;
@@ -82,8 +192,7 @@ public:
   }
 };
 
-FileIOResult StringFile::str_read(LIBC_NAMESPACE::File *f, void *data,
-                                  size_t len) {
+FileIOResult StringFile::str_read(TestFile *f, void *data, size_t len) {
   StringFile *sf = static_cast<StringFile *>(f);
   if (sf->pos >= sf->eof_marker)
     return 0;
@@ -94,8 +203,7 @@ FileIOResult StringFile::str_read(LIBC_NAMESPACE::File *f, void *data,
   return i;
 }
 
-FileIOResult StringFile::str_write(LIBC_NAMESPACE::File *f, const void *data,
-                                   size_t len) {
+FileIOResult StringFile::str_write(TestFile *f, const void *data, size_t len) {
   StringFile *sf = static_cast<StringFile *>(f);
   if (sf->write_append)
     sf->pos = sf->eof_marker;
@@ -110,8 +218,7 @@ FileIOResult StringFile::str_write(LIBC_NAMESPACE::File *f, const void *data,
   return i;
 }
 
-ErrorOr<off_t> StringFile::str_seek(LIBC_NAMESPACE::File *f, off_t offset,
-                                    int whence) {
+ErrorOr<off_t> StringFile::str_seek(TestFile *f, off_t offset, int whence) {
   StringFile *sf = static_cast<StringFile *>(f);
   if (whence == SEEK_SET)
     sf->pos = static_cast<size_t>(offset);
@@ -626,19 +733,20 @@ TEST(LlvmLibcFileTest, TrySetOrientation) {
   ASSERT_FALSE(f == nullptr);
 
   EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
-            static_cast<uint32_t>(File::Orientation::UNORIENTED));
+            static_cast<uint32_t>(TestFile::Orientation::UNORIENTED));
+
+  EXPECT_EQ(static_cast<uint32_t>(
+                f->try_set_orientation(TestFile::Orientation::WIDE)),
+            static_cast<uint32_t>(TestFile::Orientation::WIDE));
+  EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
+            static_cast<uint32_t>(TestFile::Orientation::WIDE));
 
   EXPECT_EQ(
-      static_cast<uint32_t>(f->try_set_orientation(File::Orientation::WIDE)),
-      static_cast<uint32_t>(File::Orientation::WIDE));
+      static_cast<uint32_t>(
+          f->try_set_orientation(TestFile::Orientation::BYTE)),
+      static_cast<uint32_t>(TestFile::Orientation::WIDE)); // Cannot change
   EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
-            static_cast<uint32_t>(File::Orientation::WIDE));
-
-  EXPECT_EQ(
-      static_cast<uint32_t>(f->try_set_orientation(File::Orientation::BYTE)),
-      static_cast<uint32_t>(File::Orientation::WIDE)); // Cannot change
-  EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
-            static_cast<uint32_t>(File::Orientation::WIDE));
+            static_cast<uint32_t>(TestFile::Orientation::WIDE));
 
   ASSERT_EQ(f->close(), 0);
 }
@@ -785,7 +893,7 @@ TEST(LlvmLibcFileTest, UngetwcWEOF) {
   ASSERT_FALSE(f == nullptr);
 
   EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
-            static_cast<uint32_t>(File::Orientation::UNORIENTED));
+            static_cast<uint32_t>(TestFile::Orientation::UNORIENTED));
 
   auto unget_res = f->ungetwc(WEOF);
   ASSERT_TRUE(unget_res.has_value());
@@ -793,22 +901,21 @@ TEST(LlvmLibcFileTest, UngetwcWEOF) {
             static_cast<uint32_t>(WEOF));
 
   EXPECT_EQ(static_cast<uint32_t>(f->get_orientation()),
-            static_cast<uint32_t>(File::Orientation::UNORIENTED));
+            static_cast<uint32_t>(TestFile::Orientation::UNORIENTED));
 
   ASSERT_EQ(f->close(), 0);
 }
 
-// A File subclass with a platform_write that simulates short writes.
+// A CustomFileImpl subclass with a write callback that simulates short writes.
 // This models the behavior of write(2) on pipes, sockets, or FIFOs where
 // the kernel may write fewer bytes than requested.
-class ShortWriteFile : public File {
+class ShortWriteFile : public TestCustomFile {
   static constexpr size_t SIZE = 512;
   size_t pos;
   char str[SIZE] = {0};
   size_t max_write;
 
-  static FileIOResult short_write(LIBC_NAMESPACE::File *f, const void *data,
-                                  size_t len) {
+  static FileIOResult short_write(TestFile *f, const void *data, size_t len) {
     ShortWriteFile *sf = static_cast<ShortWriteFile *>(f);
     // Simulate a short write: write at most max_write bytes per call.
     size_t to_write = len < sf->max_write ? len : sf->max_write;
@@ -817,8 +924,7 @@ class ShortWriteFile : public File {
     return to_write;
   }
 
-  static FileIOResult short_read(LIBC_NAMESPACE::File *f, void *data,
-                                 size_t len) {
+  static FileIOResult short_read(TestFile *f, void *data, size_t len) {
     ShortWriteFile *sf = static_cast<ShortWriteFile *>(f);
     size_t i = 0;
     for (i = 0; i < len && sf->pos < SIZE; ++i)
@@ -827,8 +933,7 @@ class ShortWriteFile : public File {
     return i;
   }
 
-  static ErrorOr<off_t> short_seek(LIBC_NAMESPACE::File *f, off_t offset,
-                                   int whence) {
+  static ErrorOr<off_t> short_seek(TestFile *f, off_t offset, int whence) {
     ShortWriteFile *sf = static_cast<ShortWriteFile *>(f);
     if (whence == SEEK_SET)
       sf->pos = static_cast<size_t>(offset);
@@ -839,17 +944,19 @@ class ShortWriteFile : public File {
     return sf->pos;
   }
 
-  static int short_close(LIBC_NAMESPACE::File *f) {
-    delete reinterpret_cast<ShortWriteFile *>(f);
-    return 0;
+  static int short_close(TestFile *) { return 0; }
+  static void short_destroy(TestFile *f) {
+    delete static_cast<ShortWriteFile *>(f);
   }
+
+  static constexpr TestFile::Ops SHORT_WRITE_OPS{
+      &short_write, &short_read, &short_seek, &short_close, &short_destroy};
 
 public:
   explicit ShortWriteFile(char *buffer, size_t buflen, int bufmode, bool owned,
                           FileMode mode, size_t max_write_bytes)
-      : LIBC_NAMESPACE::File(&short_write, &short_read, &short_seek,
-                             &short_close, reinterpret_cast<uint8_t *>(buffer),
-                             buflen, bufmode, owned, mode),
+      : TestCustomFile(&SHORT_WRITE_OPS, reinterpret_cast<uint8_t *>(buffer),
+                       buflen, bufmode, owned, mode),
         pos(0), max_write(max_write_bytes) {}
 
   void reset() { pos = 0; }
@@ -889,7 +996,7 @@ TEST(LlvmLibcFileTest, FileLockRAII) {
   ASSERT_FALSE(f == nullptr);
 
   {
-    File::FileLock lock(f);
+    TestFile::FileLock lock(f);
     ASSERT_EQ(f->write_unlocked("abc", 3).value, size_t(3));
   }
 
@@ -899,19 +1006,17 @@ TEST(LlvmLibcFileTest, FileLockRAII) {
   ASSERT_EQ(f->close(), 0);
 }
 
-class ShortReadFile : public File {
+class ShortReadFile : public TestCustomFile {
   const char *src;
   size_t src_len;
   size_t pos;
   size_t max_read;
 
-  static FileIOResult short_write(LIBC_NAMESPACE::File *, const void *,
-                                  size_t) {
+  static FileIOResult short_write(TestFile *, const void *, size_t) {
     return 0;
   }
 
-  static FileIOResult short_read(LIBC_NAMESPACE::File *f, void *data,
-                                 size_t len) {
+  static FileIOResult short_read(TestFile *f, void *data, size_t len) {
     ShortReadFile *sf = static_cast<ShortReadFile *>(f);
     if (sf->pos >= sf->src_len)
       return 0;
@@ -925,26 +1030,27 @@ class ShortReadFile : public File {
     return to_read;
   }
 
-  static ErrorOr<off_t> short_seek(LIBC_NAMESPACE::File *f, off_t offset,
-                                   int whence) {
+  static ErrorOr<off_t> short_seek(TestFile *f, off_t offset, int whence) {
     ShortReadFile *sf = static_cast<ShortReadFile *>(f);
     if (whence == SEEK_SET)
       sf->pos = static_cast<size_t>(offset);
     return sf->pos;
   }
 
-  static int short_close(LIBC_NAMESPACE::File *f) {
-    delete reinterpret_cast<ShortReadFile *>(f);
-    return 0;
+  static int short_close(TestFile *) { return 0; }
+  static void short_destroy(TestFile *f) {
+    delete static_cast<ShortReadFile *>(f);
   }
+
+  static constexpr TestFile::Ops SHORT_READ_OPS{
+      &short_write, &short_read, &short_seek, &short_close, &short_destroy};
 
 public:
   explicit ShortReadFile(char *buffer, size_t buflen, int bufmode,
                          const char *data, size_t data_len,
                          size_t max_read_bytes)
-      : LIBC_NAMESPACE::File(&short_write, &short_read, &short_seek,
-                             &short_close, reinterpret_cast<uint8_t *>(buffer),
-                             buflen, bufmode, false, FileMode("r")),
+      : TestCustomFile(&SHORT_READ_OPS, reinterpret_cast<uint8_t *>(buffer),
+                       buflen, bufmode, false, FileMode("r")),
         src(data), src_len(data_len), pos(0), max_read(max_read_bytes) {}
 };
 
@@ -1006,7 +1112,9 @@ TEST(LlvmLibcFileTest, RecursiveFileLock) {
   f->lock();
   ASSERT_EQ(f->write("ab", 2).value, size_t(2));
   ASSERT_EQ(f->flush(), 0);
-  ASSERT_EQ(f->seek(0, SEEK_SET).value(), 0);
+  auto seek_res = f->seek(0, SEEK_SET);
+  ASSERT_TRUE(seek_res.has_value());
+  ASSERT_EQ(seek_res.value(), 0);
 
   char c = 0;
   ASSERT_EQ(f->read_unlocked(&c, 1).value, size_t(1));
@@ -1024,38 +1132,53 @@ TEST(LlvmLibcFileTest, RecursiveFileLock) {
   ASSERT_EQ(f->close(), 0);
 }
 
+namespace {
+
+struct FailingWriteFile : public TestCustomFile {
+  int write_err;
+  size_t partial_written;
+  int close_ret;
+  size_t *close_calls;
+  bool *unlinked_before_close;
+  size_t *destroy_calls;
+
+  static FileIOResult fail_write(TestFile *f, const void *, size_t) {
+    auto *ff = static_cast<FailingWriteFile *>(f);
+    return {ff->partial_written, ff->write_err};
+  }
+  static FileIOResult noop_read(TestFile *, void *, size_t) { return 0; }
+  static ErrorOr<off_t> noop_seek(TestFile *, off_t, int) { return 0; }
+  static int track_close(TestFile *f) {
+    auto *ff = static_cast<FailingWriteFile *>(f);
+    if (ff->unlinked_before_close != nullptr)
+      *ff->unlinked_before_close = (TestFile::get_first_file() == nullptr);
+    ++(*ff->close_calls);
+    return ff->close_ret;
+  }
+  static void destroy_file(TestFile *f) {
+    auto *ff = static_cast<FailingWriteFile *>(f);
+    if (ff->destroy_calls != nullptr)
+      ++(*ff->destroy_calls);
+    delete ff;
+  }
+
+  static constexpr TestFile::Ops OPS{&fail_write, &noop_read, &noop_seek,
+                                     &track_close, &destroy_file};
+
+  FailingWriteFile(uint8_t *buf, size_t size, bool owned, int err_code,
+                   size_t partial, int close_err, size_t *closes,
+                   bool *unlinked = nullptr, bool owned_file = true,
+                   size_t *destroys = nullptr)
+      : TestCustomFile(&OPS, buf, size, _IOFBF, owned, FileMode("w"),
+                       owned_file),
+        write_err(err_code), partial_written(partial), close_ret(close_err),
+        close_calls(closes), unlinked_before_close(unlinked),
+        destroy_calls(destroys) {}
+};
+
+} // namespace
+
 TEST(LlvmLibcFileTest, CloseUnlinksAndCleansUpOnFlushFailure) {
-  struct FailingWriteFile : public File {
-    int write_err;
-    size_t partial_written;
-    int close_ret;
-    size_t *close_calls;
-    bool *unlinked_before_close;
-
-    static FileIOResult fail_write(File *f, const void *, size_t) {
-      auto *ff = static_cast<FailingWriteFile *>(f);
-      return {ff->partial_written, ff->write_err};
-    }
-    static FileIOResult noop_read(File *, void *, size_t) { return 0; }
-    static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
-    static int track_close(File *f) {
-      auto *ff = static_cast<FailingWriteFile *>(f);
-      *ff->unlinked_before_close = (File::get_first_file() == nullptr);
-      ++(*ff->close_calls);
-      int ret = ff->close_ret;
-      delete ff;
-      return ret;
-    }
-
-    FailingWriteFile(uint8_t *buf, size_t size, bool owned, int err_code,
-                     size_t partial, int close_err, size_t *closes,
-                     bool *unlinked)
-        : File(&fail_write, &noop_read, &noop_seek, &track_close, buf, size,
-               _IOFBF, owned, FileMode("w")),
-          write_err(err_code), partial_written(partial), close_ret(close_err),
-          close_calls(closes), unlinked_before_close(unlinked) {}
-  };
-
   auto run_case = [](uint8_t *buf, size_t size, bool owned, int write_err,
                      size_t partial, int close_err, int expected_err) {
     LIBC_NAMESPACE::cpp::scope_exit free_buf([&] {
@@ -1069,11 +1192,11 @@ TEST(LlvmLibcFileTest, CloseUnlinksAndCleansUpOnFlushFailure) {
                                         close_err, &closes, &unlinked);
     ASSERT_NE(f, nullptr);
     LIBC_NAMESPACE::cpp::scope_exit cleanup_file([&] {
-      File::remove_file(f);
+      TestFile::remove_file(f);
       delete f;
     });
-    File::add_file(f);
-    ASSERT_EQ(File::get_first_file(), static_cast<File *>(f));
+    TestFile::add_file(f);
+    ASSERT_EQ(TestFile::get_first_file(), static_cast<TestFile *>(f));
 
     ASSERT_EQ(f->write("abcd", 4).value, size_t(4));
     free_buf.release();
@@ -1081,7 +1204,7 @@ TEST(LlvmLibcFileTest, CloseUnlinksAndCleansUpOnFlushFailure) {
     EXPECT_EQ(f->close(), expected_err);
     EXPECT_EQ(closes, size_t(1));
     EXPECT_TRUE(unlinked);
-    EXPECT_EQ(File::get_first_file(), nullptr);
+    EXPECT_EQ(TestFile::get_first_file(), nullptr);
   };
 
   uint8_t buf[16];
@@ -1103,40 +1226,14 @@ TEST(LlvmLibcFileTest, CloseUnlinksAndCleansUpOnFlushFailure) {
 }
 
 TEST(LlvmLibcFileTest, CloseNonOwnedFileDoesNotDelete) {
-  struct NonOwnedFile : public File {
-    int write_err;
-    size_t *write_calls;
-    size_t *close_calls;
-
-    static FileIOResult count_write(File *f, const void *, size_t len) {
-      auto *nf = static_cast<NonOwnedFile *>(f);
-      ++(*nf->write_calls);
-      if (nf->write_err != 0)
-        return {0, nf->write_err};
-      return len;
-    }
-    static FileIOResult noop_read(File *, void *, size_t) { return 0; }
-    static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
-    static int track_close(File *f) {
-      auto *nf = static_cast<NonOwnedFile *>(f);
-      ++(*nf->close_calls);
-      if (nf->owns_file())
-        delete nf;
-      return 0;
-    }
-
-    NonOwnedFile(uint8_t *buf, size_t size, bool owned_buf, int err_code,
-                 size_t *writes, size_t *closes, bool owned_file)
-        : File(&count_write, &noop_read, &noop_seek, &track_close, buf, size,
-               _IOFBF, owned_buf, FileMode("w"), owned_file),
-          write_err(err_code), write_calls(writes), close_calls(closes) {}
-  };
-
-  uint8_t buf[16];
+  // Stack/non-owned static streams must close cleanly without deleting
+  // themselves and remain safe for a subsequent flush().
   size_t writes = 0;
   size_t closes = 0;
-  NonOwnedFile static_f(buf, sizeof(buf), /*owned_buf=*/false, 0, &writes,
-                        &closes, /*owned_file=*/false);
+  char static_buf[16];
+  StaticBufferFile static_f(static_buf, sizeof(static_buf), _IOFBF,
+                            /*owned=*/false, FileMode("w"), &writes, nullptr,
+                            nullptr, &closes, /*owned_file=*/false);
   ASSERT_EQ(static_f.write("xy", 2).value, size_t(2));
   EXPECT_EQ(static_f.close(), 0);
   EXPECT_EQ(writes, size_t(1));
@@ -1148,12 +1245,13 @@ TEST(LlvmLibcFileTest, CloseNonOwnedFileDoesNotDelete) {
   // Non-owned File with an owned heap buffer must free and clear buf on close
   // so subsequent flush() / close() does not use-after-free or double-free.
   LIBC_NAMESPACE::AllocChecker ac;
-  uint8_t *heap_buf = new (ac) uint8_t[16];
+  char *heap_buf = new (ac) char[16];
   ASSERT_TRUE(static_cast<bool>(ac));
   writes = 0;
   closes = 0;
-  NonOwnedFile owned_buf_f(heap_buf, 16, /*owned_buf=*/true, 0, &writes,
-                           &closes, /*owned_file=*/false);
+  StaticBufferFile owned_buf_f(heap_buf, 16, _IOFBF, /*owned=*/true,
+                               FileMode("w"), &writes, nullptr, nullptr,
+                               &closes, /*owned_file=*/false);
   LIBC_NAMESPACE::cpp::scope_exit close_owned(
       [&] { (void)owned_buf_f.close(); });
   ASSERT_EQ(owned_buf_f.write("ab", 2).value, size_t(2));
@@ -1166,46 +1264,418 @@ TEST(LlvmLibcFileTest, CloseNonOwnedFileDoesNotDelete) {
   EXPECT_EQ(owned_buf_f.close(), 0);
   EXPECT_EQ(closes, size_t(2));
 
-  // Even when flushing buffered writes fails on close(), a non-owned File must
-  // still reset buffer state, free its owned buffer, and invoke platform_close.
+  // Even when flushing buffered writes fails on close(), a non-owned custom
+  // File with a non-null destroy hook must reset buffer state, free its owned
+  // buffer, invoke ops->close, and NOT invoke ops->destroy on stack storage.
   uint8_t *fail_buf = new (ac) uint8_t[16];
   ASSERT_TRUE(static_cast<bool>(ac));
-  writes = 0;
   closes = 0;
-  NonOwnedFile fail_f(fail_buf, 16, /*owned_buf=*/true, ENOSPC, &writes,
-                      &closes, /*owned_file=*/false);
-  LIBC_NAMESPACE::cpp::scope_exit close_fail([&] { (void)fail_f.close(); });
-  ASSERT_EQ(fail_f.write("cd", 2).value, size_t(2));
+  size_t destroys = 0;
+  FailingWriteFile stack_custom(fail_buf, 16, /*owned=*/true, ENOSPC, 0, 0,
+                                &closes, /*unlinked=*/nullptr,
+                                /*owned_file=*/false, &destroys);
+  LIBC_NAMESPACE::cpp::scope_exit close_fail(
+      [&] { (void)stack_custom.close(); });
+  ASSERT_EQ(stack_custom.write("xy", 2).value, size_t(2));
   close_fail.release();
-  EXPECT_EQ(fail_f.close(), ENOSPC);
-  EXPECT_EQ(writes, size_t(1));
+  EXPECT_EQ(stack_custom.close(), ENOSPC);
   EXPECT_EQ(closes, size_t(1));
-  EXPECT_EQ(fail_f.flush(), 0);
+  EXPECT_EQ(destroys, size_t(0));
+  EXPECT_EQ(stack_custom.flush(), 0);
+}
+
+TEST(LlvmLibcFileTest, StaticDispatch) {
+  constexpr char PAYLOAD[] = "static dispatch payload";
+  char stream_buf[16];
+  size_t writes = 0;
+  size_t reads = 0;
+  size_t seeks = 0;
+  size_t closes = 0;
+
+  LIBC_NAMESPACE::AllocChecker ac;
+  auto *f = new (ac) StaticBufferFile(stream_buf, sizeof(stream_buf), _IOFBF,
+                                      /*owned=*/false, FileMode("w+"), &writes,
+                                      &reads, &seeks, &closes);
+  ASSERT_NE(f, nullptr);
+  scope_exit close_f([&] { EXPECT_EQ(f->close(), 0); });
+  EXPECT_EQ(f->get_dispatch_kind(), TestFile::DispatchKind::STATIC);
+
+  ASSERT_EQ(f->write("hi", 2).value, size_t(2));
+  EXPECT_EQ(writes, size_t(0)); // Buffered before flush.
+  ASSERT_EQ(f->flush(), 0);
   EXPECT_EQ(writes, size_t(1));
+
+  auto seek_res = f->seek(0, SEEK_SET);
+  ASSERT_TRUE(seek_res.has_value());
+  ASSERT_EQ(seek_res.value(), 0);
+  ASSERT_EQ(f->write(PAYLOAD, sizeof(PAYLOAD)).value, sizeof(PAYLOAD));
+  ASSERT_EQ(f->flush(), 0);
+  EXPECT_STREQ(f->get_str(), PAYLOAD);
+
+  seek_res = f->seek(0, SEEK_SET);
+  ASSERT_TRUE(seek_res.has_value());
+  ASSERT_EQ(seek_res.value(), 0);
+  auto tell_res = f->tell();
+  ASSERT_TRUE(tell_res.has_value());
+  EXPECT_EQ(tell_res.value(), off_t(0));
+
+  char out[sizeof(PAYLOAD)] = {0};
+  ASSERT_EQ(f->read(out, sizeof(PAYLOAD)).value, sizeof(PAYLOAD));
+  EXPECT_STREQ(out, PAYLOAD);
+  EXPECT_GT(reads, size_t(0));
+  EXPECT_GT(seeks, size_t(0));
+
+  char extra = 0;
+  EXPECT_EQ(f->read(&extra, 1).value, size_t(0));
+  EXPECT_TRUE(f->iseof());
+  ASSERT_EQ(f->ungetc('!'), static_cast<int>('!'));
+  EXPECT_FALSE(f->iseof());
+  ASSERT_EQ(f->read(&extra, 1).value, size_t(1));
+  EXPECT_EQ(extra, '!');
+
+  close_f.release();
+  ASSERT_EQ(f->close(), 0);
+  EXPECT_EQ(closes, size_t(1));
+}
+
+TEST(LlvmLibcFileTest, StaticAndCustomCoexist) {
+  char static_buf[32];
+  size_t static_writes = 0;
+  size_t static_reads = 0;
+  size_t static_seeks = 0;
+  size_t static_closes = 0;
+
+  LIBC_NAMESPACE::AllocChecker ac;
+  auto *static_f = new (ac) StaticBufferFile(
+      static_buf, sizeof(static_buf), _IOFBF, /*owned=*/false, FileMode("w+"),
+      &static_writes, &static_reads, &static_seeks, &static_closes);
+  ASSERT_NE(static_f, nullptr);
+  scope_exit close_static([&] { EXPECT_EQ(static_f->close(), 0); });
+  EXPECT_EQ(static_f->get_dispatch_kind(), TestFile::DispatchKind::STATIC);
+
+  constexpr char STATIC_MSG[] = "static fast path";
+  ASSERT_EQ(static_f->write(STATIC_MSG, sizeof(STATIC_MSG)).value,
+            sizeof(STATIC_MSG));
+  ASSERT_EQ(static_f->flush(), 0);
+  EXPECT_EQ(static_writes, size_t(1));
+  auto seek_res = static_f->seek(0, SEEK_SET);
+  ASSERT_TRUE(seek_res.has_value());
+  ASSERT_EQ(seek_res.value(), 0);
+  EXPECT_EQ(static_seeks, size_t(1));
+
+  char read_back[sizeof(STATIC_MSG)] = {0};
+  ASSERT_EQ(static_f->read(read_back, sizeof(STATIC_MSG)).value,
+            sizeof(STATIC_MSG));
+  EXPECT_STREQ(read_back, STATIC_MSG);
+  EXPECT_EQ(static_reads, size_t(1));
+
+  // Simultaneously exercise a CUSTOM stream via TestFile * and confirm it does
+  // not invoke TestFilePlatform.
+  char custom_buf[32];
+  StringFile *custom_f =
+      new_string_file(custom_buf, sizeof(custom_buf), _IOFBF, false, "w+");
+  ASSERT_NE(custom_f, nullptr);
+  scope_exit close_custom([&] { EXPECT_EQ(custom_f->close(), 0); });
+  EXPECT_EQ(custom_f->get_dispatch_kind(), TestFile::DispatchKind::CUSTOM);
+
+  constexpr char CUSTOM_MSG[] = "custom ops path";
+  ASSERT_EQ(custom_f->write(CUSTOM_MSG, sizeof(CUSTOM_MSG)).value,
+            sizeof(CUSTOM_MSG));
+  ASSERT_EQ(custom_f->flush(), 0);
+  EXPECT_STREQ(custom_f->get_str(), CUSTOM_MSG);
+
+  EXPECT_EQ(static_writes, size_t(1));
+  EXPECT_EQ(static_reads, size_t(1));
+  EXPECT_EQ(static_seeks, size_t(1));
+
+  close_custom.release();
+  ASSERT_EQ(custom_f->close(), 0);
+  EXPECT_EQ(static_closes, size_t(0));
+
+  close_static.release();
+  ASSERT_EQ(static_f->close(), 0);
+  EXPECT_EQ(static_closes, size_t(1));
+}
+
+TEST(LlvmLibcFileTest, CustomNullHookFallback) {
+  static constexpr TestFile::Ops NULL_OPS{nullptr, nullptr, nullptr, nullptr};
+  uint8_t write_buf[16];
+  TestCustomFile f(&NULL_OPS, write_buf, sizeof(write_buf), _IOFBF,
+                   /*owned=*/false, FileMode("r+"));
+  EXPECT_EQ(f.get_dispatch_kind(), TestFile::DispatchKind::CUSTOM);
+
+  // default_write fails with EBADF and sets the error flag once flushed.
+  constexpr char DATA[] = "unwritable output exceeding buffer";
+  auto write_res = f.write(DATA, sizeof(DATA));
+  EXPECT_TRUE(write_res.has_error());
+  EXPECT_EQ(write_res.error, EBADF);
+  EXPECT_EQ(write_res.value, size_t(0));
+  EXPECT_TRUE(f.error());
+  EXPECT_EQ(f.flush(), 0);
+
+  // default_seek reports ESPIPE for non-seekable streams.
+  auto seek_res = f.seek(0, SEEK_SET);
+  ASSERT_FALSE(seek_res.has_value());
+  EXPECT_EQ(seek_res.error(), ESPIPE);
+
+  auto tell_res = f.tell();
+  ASSERT_FALSE(tell_res.has_value());
+  EXPECT_EQ(tell_res.error(), ESPIPE);
+
+  // default_read fails with EBADF and sets the error flag (not EOF).
+  uint8_t read_buf[16];
+  TestCustomFile rf(&NULL_OPS, read_buf, sizeof(read_buf), _IOFBF,
+                    /*owned=*/false, FileMode("r+"));
+  char out[8] = {0};
+  auto read_res = rf.read(out, sizeof(out));
+  EXPECT_TRUE(read_res.has_error());
+  EXPECT_EQ(read_res.error, EBADF);
+  EXPECT_EQ(read_res.value, size_t(0));
+  EXPECT_TRUE(rf.error());
+  EXPECT_FALSE(rf.iseof());
+
+  // ungetc clears err and still works on top of a stream with null read hook.
+  ASSERT_EQ(rf.ungetc('Q'), static_cast<int>('Q'));
+  EXPECT_FALSE(rf.error());
+  EXPECT_FALSE(rf.iseof());
+  ASSERT_EQ(rf.read(out, 1).value, size_t(1));
+  EXPECT_EQ(out[0], 'Q');
+
+  // default_close is a no-op returning 0.
+  EXPECT_EQ(f.close(), 0);
+  EXPECT_EQ(rf.close(), 0);
 }
 
 namespace {
 
-class BufferTestFile : public File {
-  static FileIOResult record_write(File *f, const void *, size_t len) {
+struct DetachPlatform;
+using DetachBaseFile = LIBC_NAMESPACE::FileImpl<DetachPlatform>;
+
+class DetachStreamBase : public DetachBaseFile {
+  size_t *platform_writes = nullptr;
+  size_t *platform_reads = nullptr;
+  size_t *platform_closes = nullptr;
+
+  friend struct DetachPlatform;
+
+public:
+  DetachStreamBase(CustomTag tag, uint8_t *buf, size_t size, int bufmode,
+                   bool owned, FileMode mode, size_t *pw, size_t *pr,
+                   size_t *pc)
+      : DetachBaseFile(tag, buf, size, bufmode, owned, mode),
+        platform_writes(pw), platform_reads(pr), platform_closes(pc) {}
+
+  DetachStreamBase(uint8_t *buf, size_t size, int bufmode, bool owned,
+                   FileMode mode, size_t *pw, size_t *pr, size_t *pc)
+      : DetachBaseFile(buf, size, bufmode, owned, mode), platform_writes(pw),
+        platform_reads(pr), platform_closes(pc) {}
+};
+
+struct DetachPlatform {
+  using StreamBase = DetachStreamBase;
+  static constexpr bool SUPPORTS_CUSTOM_STREAMS = true;
+
+  static FileIOResult write(DetachBaseFile *f, const void *, size_t len) {
+    auto *sb = static_cast<DetachStreamBase *>(f);
+    ++(*sb->platform_writes);
+    return len;
+  }
+  static FileIOResult read(DetachBaseFile *f, void *, size_t) {
+    auto *sb = static_cast<DetachStreamBase *>(f);
+    ++(*sb->platform_reads);
+    return 0;
+  }
+  static ErrorOr<off_t> seek(DetachBaseFile *, off_t, int) { return 0; }
+  static int close_handle(DetachBaseFile *f) {
+    auto *sb = static_cast<DetachStreamBase *>(f);
+    ++(*sb->platform_closes);
+    return 0;
+  }
+  static void destroy(DetachBaseFile *f) {
+    delete static_cast<DetachStreamBase *>(f);
+  }
+};
+
+class DetachableCustomFile
+    : public LIBC_NAMESPACE::CustomFileImpl<DetachPlatform> {
+  size_t *custom_writes;
+  size_t *custom_closes;
+  size_t *custom_destroys;
+
+  static FileIOResult c_write(DetachBaseFile *f, const void *, size_t len) {
+    ++(*static_cast<DetachableCustomFile *>(f)->custom_writes);
+    return len;
+  }
+  static int c_close(DetachBaseFile *f) {
+    ++(*static_cast<DetachableCustomFile *>(f)->custom_closes);
+    return 0;
+  }
+  static void c_destroy(DetachBaseFile *f) {
+    auto *df = static_cast<DetachableCustomFile *>(f);
+    ++(*df->custom_destroys);
+    delete df;
+  }
+
+  static constexpr DetachBaseFile::Ops OPS{&c_write, nullptr, nullptr, &c_close,
+                                           &c_destroy};
+
+public:
+  DetachableCustomFile(uint8_t *buf, size_t size, size_t *pw, size_t *pr,
+                       size_t *pc, size_t *cw, size_t *cc, size_t *cd)
+      : CustomFileImpl(&OPS, buf, size, _IOFBF, /*owned=*/false, FileMode("w+"),
+                       pw, pr, pc),
+        custom_writes(cw), custom_closes(cc), custom_destroys(cd) {}
+};
+
+} // namespace
+
+// Minimal platform opting out of custom streams via SUPPORTS_CUSTOM_STREAMS.
+// Intentionally omits StreamBase, marks StaticOnlyStream final, and explicitly
+// instantiates FileImpl<StaticOnlyPlatform> to verify CustomFileImpl is never
+// instantiated when SUPPORTS_CUSTOM_STREAMS == false.
+struct StaticOnlyPlatform;
+using StaticOnlyFile = LIBC_NAMESPACE::FileImpl<StaticOnlyPlatform>;
+
+class StaticOnlyStream final : public StaticOnlyFile {
+  char data[32] = {0};
+  size_t pos = 0;
+  size_t len = 0;
+  size_t *closes = nullptr;
+
+  friend struct StaticOnlyPlatform;
+
+public:
+  StaticOnlyStream(uint8_t *buf, size_t size, FileMode mode, size_t *c)
+      : StaticOnlyFile(buf, size, _IOFBF, /*owned=*/false, mode,
+                       /*owned_file=*/false),
+        closes(c) {}
+  const char *str() const { return data; }
+};
+
+struct StaticOnlyPlatform {
+  static constexpr bool SUPPORTS_CUSTOM_STREAMS = false;
+
+  static FileIOResult write(StaticOnlyFile *f, const void *src, size_t n) {
+    auto *s = static_cast<StaticOnlyStream *>(f);
+    size_t i = 0;
+    for (; i < n && s->pos < sizeof(s->data); ++i, ++s->pos)
+      s->data[s->pos] = reinterpret_cast<const char *>(src)[i];
+    if (s->pos > s->len)
+      s->len = s->pos;
+    return i;
+  }
+  static FileIOResult read(StaticOnlyFile *f, void *dst, size_t n) {
+    auto *s = static_cast<StaticOnlyStream *>(f);
+    size_t i = 0;
+    for (; i < n && s->pos < s->len; ++i, ++s->pos)
+      reinterpret_cast<char *>(dst)[i] = s->data[s->pos];
+    return i;
+  }
+  static ErrorOr<off_t> seek(StaticOnlyFile *f, off_t offset, int whence) {
+    auto *s = static_cast<StaticOnlyStream *>(f);
+    if (whence == SEEK_SET)
+      s->pos = static_cast<size_t>(offset);
+    return static_cast<off_t>(s->pos);
+  }
+  static int close_handle(StaticOnlyFile *f) {
+    ++(*static_cast<StaticOnlyStream *>(f)->closes);
+    return 0;
+  }
+  static void destroy(StaticOnlyFile *f) {
+    delete static_cast<StaticOnlyStream *>(f);
+  }
+};
+
+namespace LIBC_NAMESPACE_DECL {
+template class FileImpl<StaticOnlyPlatform>;
+} // namespace LIBC_NAMESPACE_DECL
+
+TEST(LlvmLibcFileTest, DetachForReopenSwitchesToStaticPathAndPreservesDestroy) {
+  uint8_t buf[16];
+  size_t pw = 0, pr = 0, pc = 0;
+  size_t cw = 0, cc = 0, cd = 0;
+  LIBC_NAMESPACE::AllocChecker ac;
+  auto *f = new (ac)
+      DetachableCustomFile(buf, sizeof(buf), &pw, &pr, &pc, &cw, &cc, &cd);
+  ASSERT_NE(f, nullptr);
+  scope_exit close_f([&] { (void)f->close(); });
+  EXPECT_EQ(f->get_dispatch_kind(), DetachBaseFile::DispatchKind::CUSTOM);
+
+  ASSERT_EQ(f->write("abc", 3).value, size_t(3));
+  ASSERT_EQ(f->flush(), 0);
+  EXPECT_EQ(cw, size_t(1));
+  EXPECT_EQ(pw, size_t(0));
+
+  // Detach transitions to DETACHED: custom close runs once, subsequent I/O hits
+  // DetachPlatform directly, and close() runs DetachPlatform::close_handle +
+  // derived c_destroy (never c_close a second time).
+  f->detach_for_reopen();
+  EXPECT_EQ(f->get_dispatch_kind(), DetachBaseFile::DispatchKind::DETACHED);
+  EXPECT_EQ(cc, size_t(1));
+
+  ASSERT_EQ(f->write("xyz", 3).value, size_t(3));
+  ASSERT_EQ(f->flush(), 0);
+  EXPECT_EQ(cw, size_t(1));
+  EXPECT_EQ(pw, size_t(1));
+
+  char ch = 0;
+  EXPECT_EQ(f->read(&ch, 1).value, size_t(0));
+  EXPECT_EQ(pr, size_t(1));
+
+  close_f.release();
+  EXPECT_EQ(f->close(), 0);
+  EXPECT_EQ(cc, size_t(1));
+  EXPECT_EQ(pc, size_t(1));
+  EXPECT_EQ(cd, size_t(1));
+}
+
+TEST(LlvmLibcFileTest, StaticOnlyPlatformWithoutCustomStreams) {
+  uint8_t buf[16];
+  size_t closes = 0;
+  StaticOnlyStream s(buf, sizeof(buf), FileMode("w+"), &closes);
+  EXPECT_EQ(s.get_dispatch_kind(), StaticOnlyFile::DispatchKind::STATIC);
+
+  constexpr char MSG[] = "baremetal static";
+  ASSERT_EQ(s.write(MSG, sizeof(MSG)).value, sizeof(MSG));
+  ASSERT_EQ(s.flush(), 0);
+  EXPECT_STREQ(s.str(), MSG);
+
+  auto seek_res = s.seek(0, SEEK_SET);
+  ASSERT_TRUE(seek_res.has_value());
+  ASSERT_EQ(seek_res.value(), 0);
+
+  char out[sizeof(MSG)] = {0};
+  ASSERT_EQ(s.read(out, sizeof(MSG)).value, sizeof(MSG));
+  EXPECT_STREQ(out, MSG);
+  EXPECT_EQ(s.close(), 0);
+  EXPECT_EQ(closes, size_t(1));
+}
+
+namespace {
+
+class BufferTestFile : public TestCustomFile {
+  static FileIOResult record_write(TestFile *f, const void *, size_t len) {
     auto *bf = static_cast<BufferTestFile *>(f);
     if (bf->write_count < 4)
       bf->write_lens[bf->write_count] = len;
     ++bf->write_count;
     return len;
   }
-  static FileIOResult fill_read(File *, void *data, size_t len) {
+  static FileIOResult fill_read(TestFile *, void *data, size_t len) {
     auto *dst = static_cast<char *>(data);
     for (size_t i = 0; i < len; ++i)
       dst[i] = 'a';
     return len;
   }
-  static ErrorOr<off_t> fake_seek(File *f, off_t, int) {
+  static ErrorOr<off_t> fake_seek(TestFile *f, off_t, int) {
     auto *bf = static_cast<BufferTestFile *>(f);
     ++bf->seek_calls;
     return bf->seek_return;
   }
-  static int noop_close(File *) { return 0; }
+  static int noop_close(TestFile *) { return 0; }
+
+  static constexpr TestFile::Ops OPS{&record_write, &fill_read, &fake_seek,
+                                     &noop_close};
 
 public:
   size_t write_lens[4] = {};
@@ -1213,21 +1683,22 @@ public:
   off_t seek_return = 0;
   size_t seek_calls = 0;
 
-  using File::get_bufsize;
+  using TestFile::get_bufsize;
 
   BufferTestFile(uint8_t *buf, size_t size, int buf_mode, FileMode mode)
-      : File(&record_write, &fill_read, &fake_seek, &noop_close, buf, size,
-             buf_mode, /*owned=*/false, mode, /*owned_file=*/false) {}
+      : TestCustomFile(&OPS, buf, size, buf_mode, /*owned=*/false, mode,
+                       /*owned_file=*/false) {}
 };
 
 } // namespace
 
 TEST(LlvmLibcFileTest, SetBufferAllocExceedsMaxSize) {
-  static_assert(File::MAX_BUFFER_SIZE ==
+  static_assert(TestFile::MAX_BUFFER_SIZE ==
                 static_cast<uint32_t>(
                     LIBC_NAMESPACE::cpp::numeric_limits<int32_t>::max()));
 
-  constexpr size_t OVER_MAX = static_cast<size_t>(File::MAX_BUFFER_SIZE) + 1;
+  constexpr size_t OVER_MAX =
+      static_cast<size_t>(TestFile::MAX_BUFFER_SIZE) + 1;
 
   char init_buf[16] = {};
   StringFile *f =
@@ -1268,7 +1739,8 @@ TEST(LlvmLibcFileTest, SetBufferAllocExceedsMaxSize) {
 }
 
 TEST(LlvmLibcFileTest, SetBufferCallerBufferClampsLargeSize) {
-  constexpr size_t OVER_MAX = static_cast<size_t>(File::MAX_BUFFER_SIZE) + 1;
+  constexpr size_t OVER_MAX =
+      static_cast<size_t>(TestFile::MAX_BUFFER_SIZE) + 1;
   uint8_t buf[16] = {};
 
   BufferTestFile f(nullptr, 0, _IONBF, FileMode("w"));
@@ -1278,12 +1750,12 @@ TEST(LlvmLibcFileTest, SetBufferCallerBufferClampsLargeSize) {
   EXPECT_EQ(f.get_bufsize(), uint32_t(sizeof(buf)));
 
   ASSERT_EQ(f.set_buffer(buf, OVER_MAX, _IOFBF), 0);
-  EXPECT_EQ(f.get_bufsize(), File::MAX_BUFFER_SIZE);
+  EXPECT_EQ(f.get_bufsize(), TestFile::MAX_BUFFER_SIZE);
 
   BufferTestFile f_ctor(buf, OVER_MAX, _IOFBF, FileMode("r"));
   LIBC_NAMESPACE::cpp::scope_exit close_ctor(
       [&] { EXPECT_EQ(f_ctor.close(), 0); });
-  EXPECT_EQ(f_ctor.get_bufsize(), File::MAX_BUFFER_SIZE);
+  EXPECT_EQ(f_ctor.get_bufsize(), TestFile::MAX_BUFFER_SIZE);
 
   if constexpr (sizeof(size_t) > sizeof(uint32_t)) {
     constexpr size_t TWO_POW_32 =
@@ -1292,12 +1764,12 @@ TEST(LlvmLibcFileTest, SetBufferCallerBufferClampsLargeSize) {
         1;
     // 2^32 would truncate to 0 under a naive uint32_t cast.
     ASSERT_EQ(f.set_buffer(buf, TWO_POW_32, _IOFBF), 0);
-    EXPECT_EQ(f.get_bufsize(), File::MAX_BUFFER_SIZE);
+    EXPECT_EQ(f.get_bufsize(), TestFile::MAX_BUFFER_SIZE);
 
     BufferTestFile f_ctor32(buf, TWO_POW_32, _IOFBF, FileMode("r"));
     LIBC_NAMESPACE::cpp::scope_exit close_ctor32(
         [&] { EXPECT_EQ(f_ctor32.close(), 0); });
-    EXPECT_EQ(f_ctor32.get_bufsize(), File::MAX_BUFFER_SIZE);
+    EXPECT_EQ(f_ctor32.get_bufsize(), TestFile::MAX_BUFFER_SIZE);
   }
 }
 
@@ -1367,22 +1839,25 @@ TEST(LlvmLibcFileTest, SeekAndTellOffsetOverflow) {
 
 namespace {
 
-class NoopFile : public File {
-  static FileIOResult noop_write(File *, const void *, size_t len) {
+class NoopFile : public TestCustomFile {
+  static FileIOResult noop_write(TestFile *, const void *, size_t len) {
     return len;
   }
-  static FileIOResult noop_read(File *, void *, size_t) { return 0; }
-  static ErrorOr<off_t> noop_seek(File *, off_t, int) { return 0; }
-  static int noop_close(File *) { return 0; }
+  static FileIOResult noop_read(TestFile *, void *, size_t) { return 0; }
+  static ErrorOr<off_t> noop_seek(TestFile *, off_t, int) { return 0; }
+  static int noop_close(TestFile *) { return 0; }
+
+  static constexpr TestFile::Ops OPS{&noop_write, &noop_read, &noop_seek,
+                                     &noop_close};
 
 public:
-  using File::BufMode;
-  using File::get_bufmode;
-  using File::parse_bufmode;
+  using TestFile::BufMode;
+  using TestFile::get_bufmode;
+  using TestFile::parse_bufmode;
 
   constexpr NoopFile(uint8_t *buf, size_t size, int buf_mode, FileMode mode)
-      : File(&noop_write, &noop_read, &noop_seek, &noop_close, buf, size,
-             buf_mode, /*owned=*/false, mode, /*owned_file=*/false) {}
+      : TestCustomFile(&OPS, buf, size, buf_mode, /*owned=*/false, mode,
+                       /*owned_file=*/false) {}
 };
 
 } // namespace

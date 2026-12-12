@@ -1143,7 +1143,7 @@ public:
     return getAlignmentAttr(alignment.value());
   }
 
-  mlir::IntegerAttr getAlignmentAttr(int64_t alignment) {
+  mlir::IntegerAttr getAlignmentAttr(uint64_t alignment) {
     return alignment ? getI64IntegerAttr(alignment) : mlir::IntegerAttr();
   }
 

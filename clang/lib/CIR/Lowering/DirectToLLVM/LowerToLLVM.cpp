@@ -7618,8 +7618,8 @@ mlir::LogicalResult CIRToLLVMSetBitfieldOpLowering::matchAndRewrite(
     assert(storageSize > size && "Invalid bitfield size.");
 
     mlir::Value val = mlir::LLVM::LoadOp::create(
-        rewriter, op.getLoc(), intType, adaptor.getAddr(), op.getAlignment(),
-        op.getIsVolatile());
+        rewriter, op.getLoc(), intType, adaptor.getAddr(),
+        op.getAlignment().value_or(0), op.getIsVolatile());
 
     srcVal =
         createAnd(rewriter, srcVal, llvm::APInt::getLowBitsSet(srcWidth, size));
@@ -7635,7 +7635,8 @@ mlir::LogicalResult CIRToLLVMSetBitfieldOpLowering::matchAndRewrite(
   }
 
   mlir::LLVM::StoreOp::create(rewriter, op.getLoc(), srcVal, adaptor.getAddr(),
-                              op.getAlignment(), op.getIsVolatile());
+                              op.getAlignment().value_or(0),
+                              op.getIsVolatile());
 
   mlir::Type resultTy = getTypeConverter()->convertType(op.getType());
 
@@ -7713,8 +7714,8 @@ mlir::LogicalResult CIRToLLVMGetBitfieldOpLowering::matchAndRewrite(
       computeBitfieldIntType(storageType, context, storageSize);
 
   mlir::Value val = mlir::LLVM::LoadOp::create(
-      rewriter, op.getLoc(), intType, adaptor.getAddr(), op.getAlignment(),
-      op.getIsVolatile());
+      rewriter, op.getLoc(), intType, adaptor.getAddr(),
+      op.getAlignment().value_or(0), op.getIsVolatile());
   val = mlir::LLVM::BitcastOp::create(rewriter, op.getLoc(), intType, val);
 
   if (info.getIsSigned()) {

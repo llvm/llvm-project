@@ -65,6 +65,7 @@ C++26
 - P2830R10: Standardized Constexpr Type Ordering (`Github <https://llvm.org/PR216616>`__)
 - P3016R6: Resolve inconsistencies in begin/end for ``valarray`` and braced initializer lists (`Github <https://llvm.org/PR171271>`__)
 - P3059R2: Making user-defined constructors of view iterators/sentinels private (`Github <https://github.com/llvm/llvm-project/issues/189599>`__)
+- P3217R0: Adjoints to "Enabling list-initialization for algorithms": ``find_last`` (`Github <https://llvm.org/PR105431>`__)
 - P3450R1: Extend ``std::is_within_lifetime`` (`Github <https://llvm.org/PR189610>`__)
 - P3778R0: Fix for ``type_order`` template definition (`Github <https://llvm.org/PR216616>`__)
 - P3948R1: ``constant_wrapper`` is the only tool needed for passing constant expressions via function arguments (`Github <https://llvm.org/PR189604>`__)

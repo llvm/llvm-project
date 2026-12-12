@@ -3348,9 +3348,9 @@ ParseResult cir::FuncOp::parse(OpAsmParser &parser, OperationState &state) {
         parser.parseRParen().failed())
       return failure();
 
-    if (value <= 0)
+    if (value <= 0 || !llvm::isPowerOf2_64(static_cast<uint64_t>(value)))
       return static_cast<LogicalResult>(parser.emitError(
-          loc, "function alignment must be a positive integer"));
+          loc, "function alignment must be a positive power of 2"));
 
     return success();
   };

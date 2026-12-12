@@ -41,8 +41,9 @@ TBLGEN=$CLANG_DIR/llvm-tblgen
 OPT=$CLANG_DIR/opt
 AR=$CLANG_DIR/llvm-ar
 LINK=$CLANG_DIR/llvm-link
+OBJCOPY=$CLANG_DIR/llvm-objcopy
 
-for F in $CC $CXX $TBLGEN $LINK $OPT $AR; do
+for F in $CC $CXX $TBLGEN $LINK $OPT $AR $OBJCOPY; do
   if [[ ! -x "$F" ]]; then
     echo "Missing $F"
      exit 1
@@ -195,6 +196,8 @@ $LINK $LIBCXX_ARCHIVE_DIR/libc++.a \
 echo "Optimizing..."
 $OPT -passes=internalize -internalize-public-api-list=${SYMBOLIZER_API_LIST} all.bc -o opt.bc
 $CC $FLAGS -fno-lto -c opt.bc -o symbolizer.o
+echo "${SYMBOLIZER_API_LIST}" | tr ',' '\n' > api_list.txt
+$OBJCOPY --keep-global-symbols=api_list.txt symbolizer.o
 
 echo "Checking undefined symbols..."
 export LC_ALL=C

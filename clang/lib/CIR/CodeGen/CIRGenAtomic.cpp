@@ -541,7 +541,7 @@ static void emitAtomicCmpXchg(CIRGenFunction &cgf, AtomicExpr *e, bool isWeak,
       cir::MemOrderAttr::get(&cgf.getMLIRContext(), successOrder),
       cir::MemOrderAttr::get(&cgf.getMLIRContext(), failureOrder),
       cir::SyncScopeKindAttr::get(&cgf.getMLIRContext(), scope),
-      builder.getI64IntegerAttr(ptr.getAlignment().getAsAlign().value()));
+      builder.getAlignmentAttr(ptr.getAlignment()));
 
   cmpxchg.setIsVolatile(e->isVolatile());
   cmpxchg.setWeak(isWeak);
@@ -928,17 +928,15 @@ static void emitAtomicOp(CIRGenFunction &cgf, AtomicExpr *expr, Address dest,
   case AtomicExpr::AO__atomic_test_and_set: {
     auto op = cir::AtomicTestAndSetOp::create(
         builder, loc, ptr.getPointer(), order,
-        builder.getI64IntegerAttr(ptr.getAlignment().getQuantity()),
-        expr->isVolatile());
+        builder.getAlignmentAttr(ptr.getAlignment()), expr->isVolatile());
     builder.createStore(loc, op, dest);
     return;
   }
 
   case AtomicExpr::AO__atomic_clear: {
-    cir::AtomicClearOp::create(
-        builder, loc, ptr.getPointer(), order,
-        builder.getI64IntegerAttr(ptr.getAlignment().getQuantity()),
-        expr->isVolatile());
+    cir::AtomicClearOp::create(builder, loc, ptr.getPointer(), order,
+                               builder.getAlignmentAttr(ptr.getAlignment()),
+                               expr->isVolatile());
     return;
   }
 

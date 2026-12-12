@@ -17,7 +17,7 @@ define i32 @extractelt_nxv4i32_0(<vscale x 4 x i32> %v) {
 define i32 @extractelt_nxv4i32_3(<vscale x 4 x i32> %v) {
 ; CHECK-LABEL: extractelt_nxv4i32_3:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
+; CHECK-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
 ; CHECK-NEXT:    vslidedown.vi v8, v8, 3
 ; CHECK-NEXT:    vmv.x.s a0, v8
 ; CHECK-NEXT:    ret
@@ -112,7 +112,7 @@ define float @extractelt_nxv4f32_0(<vscale x 4 x float> %v) {
 define float @extractelt_nxv4f32_2(<vscale x 4 x float> %v) {
 ; CHECK-LABEL: extractelt_nxv4f32_2:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
+; CHECK-NEXT:    vsetivli zero, 1, e32, m1, ta, ma
 ; CHECK-NEXT:    vslidedown.vi v8, v8, 2
 ; CHECK-NEXT:    vfmv.f.s fa0, v8
 ; CHECK-NEXT:    ret
@@ -151,4 +151,88 @@ define half @extractelt_nxv4f16_idx(<vscale x 4 x half> %v, i64 %idx) {
 ; CHECK-NEXT:    ret
   %e = extractelement <vscale x 4 x half> %v, i64 %idx
   ret half %e
+}
+
+define i32 @extractelt_nxv8i32_5(<vscale x 8 x i32> %v) {
+; CHECK-LABEL: extractelt_nxv8i32_5:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 1, e32, m2, ta, ma
+; CHECK-NEXT:    vslidedown.vi v8, v8, 5
+; CHECK-NEXT:    vmv.x.s a0, v8
+; CHECK-NEXT:    ret
+  %e = extractelement <vscale x 8 x i32> %v, i64 5
+  ret i32 %e
+}
+
+define i32 @extractelt_nxv16i32_12(<vscale x 16 x i32> %v) {
+; CHECK-LABEL: extractelt_nxv16i32_12:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 1, e32, m4, ta, ma
+; CHECK-NEXT:    vslidedown.vi v8, v8, 12
+; CHECK-NEXT:    vmv.x.s a0, v8
+; CHECK-NEXT:    ret
+  %e = extractelement <vscale x 16 x i32> %v, i64 12
+  ret i32 %e
+}
+
+define i32 @extractelt_nxv8i32_20(<vscale x 8 x i32> %v) {
+; CHECK-LABEL: extractelt_nxv8i32_20:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 1, e32, m4, ta, ma
+; CHECK-NEXT:    vslidedown.vi v8, v8, 20
+; CHECK-NEXT:    vmv.x.s a0, v8
+; CHECK-NEXT:    ret
+  %e = extractelement <vscale x 8 x i32> %v, i64 20
+  ret i32 %e
+}
+
+define i1 @extractelt_nxv4i1_0(<vscale x 4 x i1> %m) {
+; CHECK-LABEL: extractelt_nxv4i1_0:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, mf2, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vmv.x.s a0, v8
+; CHECK-NEXT:    ret
+  %e = extractelement <vscale x 4 x i1> %m, i64 0
+  ret i1 %e
+}
+
+define i1 @extractelt_nxv4i1_3(<vscale x 4 x i1> %m) {
+; CHECK-LABEL: extractelt_nxv4i1_3:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, mf2, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vslidedown.vi v8, v8, 3
+; CHECK-NEXT:    vmv.x.s a0, v8
+; CHECK-NEXT:    ret
+  %e = extractelement <vscale x 4 x i1> %m, i64 3
+  ret i1 %e
+}
+
+define i1 @extractelt_nxv4i1_idx(<vscale x 4 x i1> %m, i64 %idx) {
+; CHECK-LABEL: extractelt_nxv4i1_idx:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a1, zero, e8, mf2, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vslidedown.vx v8, v8, a0
+; CHECK-NEXT:    vmv.x.s a0, v8
+; CHECK-NEXT:    ret
+  %e = extractelement <vscale x 4 x i1> %m, i64 %idx
+  ret i1 %e
+}
+
+define i1 @extractelt_nxv64i1_idx(<vscale x 64 x i1> %m, i64 %idx) {
+; CHECK-LABEL: extractelt_nxv64i1_idx:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a1, zero, e8, m8, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    vmerge.vim v8, v8, 1, v0
+; CHECK-NEXT:    vslidedown.vx v8, v8, a0
+; CHECK-NEXT:    vmv.x.s a0, v8
+; CHECK-NEXT:    ret
+  %e = extractelement <vscale x 64 x i1> %m, i64 %idx
+  ret i1 %e
 }

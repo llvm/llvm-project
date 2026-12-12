@@ -103,6 +103,10 @@ defm : BoolField<"hexagon-eif-loop-exit", "true",
 // HexagonConstExtenders.cpp
 defm : OptionalValueField<"hexagon-cext-limit", "unsigned",
   "Maximum number of replacements">;
+defm : BoolField<"hexagon-cext-mem-pair", "true",
+  "Replace a pair of extended memory operations when other extended instructions compete with them for packet space">;
+defm : ValueField<"hexagon-cext-mem-pair-min-other", "unsigned", "2",
+  "Minimum number of independent extended instructions in the same region to replace a pair of extended memory operations">;
 defm : ValueField<"hexagon-cext-threshold", "unsigned", "3",
   "Minimum number of extenders to trigger replacement">;
 

@@ -927,8 +927,11 @@ xegpu::inferShapeCastSourceLayout(xegpu::DistributeLayoutAttr resLayout,
     auto srcLayout = resLayout;
     // Later groups hold higher dims. Collapse from the last one so earlier
     // groups keep their indices.
-    for (const auto &dimGroup : llvm::reverse(splitDimGroups))
+    for (const auto &dimGroup : llvm::reverse(splitDimGroups)) {
       srcLayout = srcLayout.collapseDims(dimGroup);
+      if (!srcLayout)
+        return nullptr;
+    }
 
     return srcLayout;
   }
@@ -1026,6 +1029,8 @@ xegpu::inferShapeCastResultLayout(xegpu::DistributeLayoutAttr srcLayout,
       if (srcDims.size() == 1)
         continue;
       resLayout = resLayout.collapseDims(llvm::to_vector(srcDims));
+      if (!resLayout)
+        return nullptr;
     }
     return resLayout;
   }
@@ -2686,7 +2691,7 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
                          : SmallVector<int64_t>();
       DenseI32ArrayAttr orderAttr =
           consumerLayout ? consumerLayout.getOrder() : nullptr;
-      SmallVector<int64_t> sgLayout(srcRank), sgData(srcRank), order(srcRank);
+      SmallVector<int64_t> sgLayout(srcRank), sgData(srcRank);
       int remainingSgCount =
           consumerLayout ? consumerLayout.getNumSubgroups() : numSg;
       int consumerIdx = 0;
@@ -2714,35 +2719,28 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
           remainingSgCount /= sgLayout[i];
         }
       }
-      // The reduction dims are assumed to be row-major contiguous with the
-      // left-hand neighbor.
+      // Preserve the consumer's order on the retained dims, and place each
+      // reduction dim next to its neighbor dim in row-major order.
       DenseI32ArrayAttr resOrderAttr = nullptr;
       int numRetainedDims = srcRank - static_cast<int>(reductionDims.size());
       if (orderAttr && !orderAttr.empty() &&
           static_cast<int>(consumerOrder.size()) == numRetainedDims) {
-        // Fill known order
-        int retainedRank = 0;
-        for (int dim = 0; dim < srcRank; dim++)
+        SmallVector<int64_t> retainedDims;
+        for (int64_t dim = 0; dim < srcRank; dim++)
           if (!llvm::is_contained(reductionDims, dim))
-            order[dim] = consumerOrder[retainedRank++];
-        // Each new order is placed as close as possible to its neighbors,
-        // row-major. Re-index the order of higher walk orders.
-        for (int reducedDim = 0; reducedDim < srcRank; reducedDim++) {
-          if (!llvm::is_contained(reductionDims, reducedDim))
-            continue;
-          int64_t insertRank = 0;
-          // Add as an inner dim to the outer neighbor
-          if (reducedDim)
-            insertRank = order[reducedDim - 1];
-          // Add as an outer dim to the inner neighbor if no left neighbor
-          // exists.
-          else if (srcRank > 1)
-            insertRank = order[reducedDim + 1] + 1;
-          for (int otherDim = 0; otherDim < srcRank; otherDim++)
-            if (order[otherDim] >= insertRank)
-              order[otherDim]++;
-          order[reducedDim] = insertRank;
-        }
+            retainedDims.push_back(dim);
+        SmallVector<int64_t> order = llvm::map_to_vector(
+            consumerOrder, [&](int64_t dim) { return retainedDims[dim]; });
+        auto placeNextTo = [&](int64_t dim, int64_t neighbor, bool faster) {
+          auto *it = llvm::find(order, neighbor);
+          order.insert(faster ? it : std::next(it), dim);
+        };
+        int64_t firstRetained = retainedDims.front();
+        for (int64_t dim = firstRetained - 1; dim >= 0; dim--)
+          placeNextTo(dim, dim + 1, /*faster=*/false);
+        for (int64_t dim = firstRetained + 1; dim < srcRank; dim++)
+          if (llvm::is_contained(reductionDims, dim))
+            placeNextTo(dim, dim - 1, /*faster=*/true);
         resOrderAttr = DenseI32ArrayAttr::get(
             context, SmallVector<int32_t>(order.begin(), order.end()));
       }

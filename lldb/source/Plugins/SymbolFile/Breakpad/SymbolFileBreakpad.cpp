@@ -428,11 +428,11 @@ void SymbolFileBreakpad::FindFunctions(
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
   // TODO: Implement this with supported FunctionNameType.
 
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   for (uint32_t i = 0; i < GetNumCompileUnits(); ++i) {
     CompUnitSP cu_sp = GetCompileUnitAtIndex(i);
     FunctionSP func_sp = GetOrCreateFunction(*cu_sp);
-    if (func_sp && name == func_sp->GetNameNoArguments()) {
+    if (func_sp && name == func_sp->GetNameNoArguments().GetStringRef()) {
       SymbolContext sc;
       sc.comp_unit = cu_sp.get();
       sc.function = func_sp.get();

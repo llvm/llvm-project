@@ -8,13 +8,11 @@ define fp128 @v_uitofp_i1_to_fp128(i1 %num) {
 ; CHECK-LABEL: v_uitofp_i1_to_fp128:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_and_b32_e32 v0, 1, v0
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0x3fff0000
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v0
+; CHECK-NEXT:    v_bfe_i32 v0, v0, 0, 1
+; CHECK-NEXT:    v_and_b32_e32 v3, 0x3fff0000, v0
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0
-; CHECK-NEXT:    v_cndmask_b32_e32 v3, 0, v1, vcc
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
+; CHECK-NEXT:    v_mov_b32_e32 v2, 0
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %op = uitofp i1 %num to fp128
   ret fp128 %op
@@ -24,13 +22,11 @@ define fp128 @v_sitofp_i1_to_fp128(i1 %num) {
 ; CHECK-LABEL: v_sitofp_i1_to_fp128:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_and_b32_e32 v0, 1, v0
-; CHECK-NEXT:    v_mov_b32_e32 v1, 0xbfff0000
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v0
+; CHECK-NEXT:    v_bfe_i32 v0, v0, 0, 1
+; CHECK-NEXT:    v_and_b32_e32 v3, 0xbfff0000, v0
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0
-; CHECK-NEXT:    v_cndmask_b32_e32 v3, 0, v1, vcc
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
+; CHECK-NEXT:    v_mov_b32_e32 v2, 0
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %op = sitofp i1 %num to fp128
   ret fp128 %op
@@ -40,18 +36,15 @@ define <2 x fp128> @v_uitofp_v2i1_to_v2fp128(<2 x i1> %num) {
 ; CHECK-LABEL: v_uitofp_v2i1_to_v2fp128:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_and_b32_e32 v0, 1, v0
-; CHECK-NEXT:    v_and_b32_e32 v1, 1, v1
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0x3fff0000
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v0
+; CHECK-NEXT:    v_bfe_i32 v0, v0, 0, 1
+; CHECK-NEXT:    v_and_b32_e32 v3, 0x3fff0000, v0
+; CHECK-NEXT:    v_bfe_i32 v0, v1, 0, 1
+; CHECK-NEXT:    v_and_b32_e32 v7, 0x3fff0000, v0
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    v_mov_b32_e32 v4, 0
-; CHECK-NEXT:    v_cndmask_b32_e32 v3, 0, v2, vcc
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v1
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    v_mov_b32_e32 v5, 0
-; CHECK-NEXT:    v_cndmask_b32_e32 v7, 0, v2, vcc
 ; CHECK-NEXT:    v_mov_b32_e32 v2, 0
+; CHECK-NEXT:    v_mov_b32_e32 v4, 0
+; CHECK-NEXT:    v_mov_b32_e32 v5, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v6, 0
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %op = uitofp <2 x i1> %num to <2 x fp128>
@@ -62,18 +55,15 @@ define <2 x fp128> @v_sitofp_v2i1_to_v2fp128(<2 x i1> %num) {
 ; CHECK-LABEL: v_sitofp_v2i1_to_v2fp128:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
-; CHECK-NEXT:    v_and_b32_e32 v0, 1, v0
-; CHECK-NEXT:    v_and_b32_e32 v1, 1, v1
-; CHECK-NEXT:    v_mov_b32_e32 v2, 0xbfff0000
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v0
+; CHECK-NEXT:    v_bfe_i32 v0, v0, 0, 1
+; CHECK-NEXT:    v_and_b32_e32 v3, 0xbfff0000, v0
+; CHECK-NEXT:    v_bfe_i32 v0, v1, 0, 1
+; CHECK-NEXT:    v_and_b32_e32 v7, 0xbfff0000, v0
 ; CHECK-NEXT:    v_mov_b32_e32 v0, 0
-; CHECK-NEXT:    v_mov_b32_e32 v4, 0
-; CHECK-NEXT:    v_cndmask_b32_e32 v3, 0, v2, vcc
-; CHECK-NEXT:    v_cmp_eq_u32_e32 vcc, 1, v1
 ; CHECK-NEXT:    v_mov_b32_e32 v1, 0
-; CHECK-NEXT:    v_mov_b32_e32 v5, 0
-; CHECK-NEXT:    v_cndmask_b32_e32 v7, 0, v2, vcc
 ; CHECK-NEXT:    v_mov_b32_e32 v2, 0
+; CHECK-NEXT:    v_mov_b32_e32 v4, 0
+; CHECK-NEXT:    v_mov_b32_e32 v5, 0
 ; CHECK-NEXT:    v_mov_b32_e32 v6, 0
 ; CHECK-NEXT:    s_setpc_b64 s[30:31]
   %op = sitofp <2 x i1> %num to <2 x fp128>
