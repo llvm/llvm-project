@@ -37,6 +37,8 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -1998,6 +2000,19 @@ public:
   virtual bool verifyInstruction(const MachineInstr &MI,
                                  StringRef &ErrInfo) const {
     return true;
+  }
+
+  struct FunctionVerificationError {
+    std::string Message;
+    const MachineInstr *MI = nullptr;
+  };
+
+  /// Verify target-specific invariants that span instructions. This may run
+  /// at any stage of code generation. Return the first error, if any, with
+  /// the relevant instruction or a null pointer for a function-wide error.
+  virtual std::optional<FunctionVerificationError>
+  verifyFunction(const MachineFunction &MF) const {
+    return std::nullopt;
   }
 
   /// Return the current execution domain and bit mask of

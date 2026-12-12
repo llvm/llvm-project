@@ -18,8 +18,6 @@ name:            bar
 body:             |
   bb.0:
     liveins: $w0, $lr, $w8
-    $sp = frame-setup SUBXri $sp, 32, 0
-    $fp = frame-setup ADDXri $sp, 16, 0
 
   bb.1:
     BL @baz, implicit-def dead $lr, implicit $sp
@@ -44,7 +42,6 @@ body:             |
     
 
   bb.2:
-    $fp, $lr = LDPXi $sp, 2
     RET undef $lr
 ...
 ---
