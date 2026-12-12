@@ -795,8 +795,25 @@ Status NativeProcessOpenBSD::ReadMemory(const ProcessAddress &process_addr,
     io.piod_addr = dst + bytes_read;
 
     Status error = NativeProcessOpenBSD::PtraceWrapper(PT_IO, GetID(), &io);
-    if (error.Fail() || io.piod_len == 0)
-      return error;
+    if (error.Fail()) {
+      // PT_IO fails the whole request when part of the range cannot be read,
+      // and does not say how much it read. If the request goes past the end
+      // of the current page, read only up to the end of the page, and try
+      // the rest on the next pass of the loop. This returns the readable part
+      // before a hole, a page at a time.
+      static const size_t page_size = ::getpagesize();
+      const size_t to_page_end = page_size - ((addr + bytes_read) % page_size);
+      // The request is within the current page, so the part that cannot be
+      // read is in this page.
+      if (size - bytes_read <= to_page_end)
+        return error;
+      io.piod_len = to_page_end;
+      error = NativeProcessOpenBSD::PtraceWrapper(PT_IO, GetID(), &io);
+      if (error.Fail())
+        return error;
+    }
+    if (io.piod_len == 0)
+      return Status();
 
     bytes_read += io.piod_len;
     io.piod_len = size - bytes_read;
