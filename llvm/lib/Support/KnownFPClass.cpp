@@ -397,10 +397,9 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
 
 KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
   KnownBits Known(FltSemantics.sizeInBits);
-  const FPClassTest FPClasses = getKnownFPClasses();
 
   // Return unknown if poison.
-  if (FPClasses == fcNone)
+  if (KnownFPMask == FPClassMask::kfcNone)
     return Known;
 
   // Return unknown for types we have not validated.
@@ -427,7 +426,7 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
   case APFloatBase::S_IEEEdouble:
   case APFloatBase::S_IEEEquad: {
     // For ieee types, we cannot deduce anything if the source could be normal.
-    if (FPClasses & fcNormal)
+    if ((KnownFPMask & FPClassMask::kfcNormal) != FPClassMask::kfcNone)
       break;
 
     Known.setAllConflict();
@@ -444,32 +443,32 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
     APInt PayloadMask = MantissaMask;
     PayloadMask.clearBit(QuietBitIndex);
 
-    if (FPClasses & fcNan) {
+    if ((KnownFPMask & FPClassMask::kfcNan) != FPClassMask::kfcNone) {
       // Exponent bits cannot be zeros.
       Known.Zero &= ~ExponentMask;
       // No individual payload bit is known.
       Known.Zero &= ~PayloadMask;
       Known.One &= ~PayloadMask;
 
-      if (FPClasses & fcQNan)
+      if ((KnownFPMask & FPClassMask::kfcQNan) != FPClassMask::kfcNone)
         Known.Zero.clearBit(QuietBitIndex);
-      if (FPClasses & fcSNan)
+      if ((KnownFPMask & FPClassMask::kfcSNan) != FPClassMask::kfcNone)
         Known.One.clearBit(QuietBitIndex);
     }
-    if (FPClasses & fcInf) {
+    if ((KnownFPMask & FPClassMask::kfcInf) != FPClassMask::kfcNone) {
       // Exponent bits cannot be zeros.
       Known.Zero &= ~ExponentMask;
       // Mantissa bits cannot be ones.
       Known.One &= ~MantissaMask;
     }
-    if (FPClasses & fcSubnormal) {
+    if ((KnownFPMask & FPClassMask::kfcSubnormal) != FPClassMask::kfcNone) {
       // Exponent bits cannot be ones.
       Known.One &= ~ExponentMask;
       // Unknown mantissa.
       Known.One &= ~MantissaMask;
       Known.Zero &= ~MantissaMask;
     }
-    if (FPClasses & fcZero) {
+    if ((KnownFPMask & FPClassMask::kfcZero) != FPClassMask::kfcNone) {
       // Exponent bits cannot be ones.
       Known.One &= ~ExponentMask;
       // Mantissa cannot be ones.
@@ -479,16 +478,17 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
     break;
   }
   case APFloatBase::S_x87DoubleExtended: {
-    if (!isKnownNever(fcNormal | fcSubnormal | fcNan))
+    if ((KnownFPMask & (FPClassMask::kfcNormal | FPClassMask::kfcSubnormal |
+                        FPClassMask::kfcNan)) != FPClassMask::kfcNone)
       break;
 
     Known.setAllConflict();
 
-    if (FPClasses & fcInf)
+    if ((KnownFPMask & FPClassMask::kfcInf) != FPClassMask::kfcNone)
       Known = Known.intersectWith(KnownBits::makeConstant(
           APFloat::getInf(FltSemantics).bitcastToAPInt()));
 
-    if (FPClasses & fcZero)
+    if ((KnownFPMask & FPClassMask::kfcZero) != FPClassMask::kfcNone)
       Known = Known.intersectWith(
           KnownBits::makeConstant(APInt::getZero(FltSemantics.sizeInBits)));
 
@@ -651,6 +651,36 @@ static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
   return Known;
 }
 
+static KnownFPClass fadd_constant(const APFloat &CLHS, const KnownFPClass &RHS_,
+                                  RoundingMode RM, DenormalMode Mode,
+                                  bool NegateRHS) {
+  KnownFPClass RHS = KnownFPClass::applyInputDenormalMode(RHS_, Mode);
+  KnownFPClass LHS =
+      KnownFPClass::applyInputDenormalMode(KnownFPClass(CLHS), Mode);
+
+  if (NegateRHS)
+    RHS.fneg();
+
+  const auto &Semantics = CLHS.getSemantics();
+
+  KnownFPClass Known = fadd_impl(LHS, RHS, RM);
+
+  // Only refine for normal constants, excluding PPCDoubleDouble.
+  if (CLHS.isNormal() && &Semantics != &APFloat::PPCDoubleDouble()) {
+    int MinExp = APFloat::semanticsMinExponent(Semantics);
+    int Precision = static_cast<int>(APFloat::semanticsPrecision(Semantics));
+    int ThresholdExp = MinExp + Precision - 1;
+
+    // If |C| > T, X + C cannot be subnormal under any rounding mode.
+    int Exponent = ilogb(CLHS);
+    if (Exponent > ThresholdExp ||
+        (Exponent == ThresholdExp && CLHS.getExactLog2Abs() == INT_MIN))
+      Known.knownNot(fcSubnormal);
+  }
+
+  return KnownFPClass::applyOutputDenormalMode(Known, Mode);
+}
+
 KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_, RoundingMode RM,
                                 DenormalMode Mode) {
@@ -665,27 +695,8 @@ KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
 KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
                                 const APFloat &RHS, RoundingMode RM,
                                 DenormalMode Mode) {
-  const auto &Semantics = RHS.getSemantics();
-
-  // Only handle fcNormal constants, and bail out for PPCDoubleDouble.
-  if (!RHS.isNormal() || &Semantics == &APFloat::PPCDoubleDouble())
-    return fadd(KnownLHS_, KnownFPClass(RHS), RM, Mode);
-
-  KnownFPClass KnownLHS = applyInputDenormalMode(KnownLHS_, Mode);
-  KnownFPClass Known =
-      fadd(KnownLHS, KnownFPClass(RHS), RM, DenormalMode::getIEEE());
-
-  int MinExp = APFloat::semanticsMinExponent(Semantics);
-  int Precision = static_cast<int>(APFloat::semanticsPrecision(Semantics));
-  int ThresholdExp = MinExp + Precision - 1;
-
-  // If |C| > T, X + C cannot be subnormal under any rounding mode.
-  int Exponent = ilogb(RHS);
-  if (Exponent > ThresholdExp ||
-      (Exponent == ThresholdExp && RHS.getExactLog2Abs() == INT_MIN))
-    Known.knownNot(fcSubnormal);
-
-  return applyOutputDenormalMode(Known, Mode);
+  // fadd is commutative, allowing us to reorder the operands.
+  return fadd_constant(RHS, KnownLHS_, RM, Mode, /*NegateRHS=*/false);
 }
 
 KnownFPClass KnownFPClass::fadd_self(const KnownFPClass &KnownSrc_,
@@ -753,6 +764,12 @@ KnownFPClass KnownFPClass::fsub(const KnownFPClass &KnownLHS_,
   KnownFPClass Known = fadd_impl(KnownLHS, KnownRHS, RM);
 
   return applyOutputDenormalMode(Known, Mode);
+}
+
+KnownFPClass KnownFPClass::fsub(const APFloat &LHS,
+                                const KnownFPClass &KnownRHS_, RoundingMode RM,
+                                DenormalMode Mode) {
+  return fadd_constant(LHS, KnownRHS_, RM, Mode, /*NegateRHS=*/true);
 }
 
 KnownFPClass KnownFPClass::fmul(const KnownFPClass &KnownLHS_,
@@ -1227,7 +1244,16 @@ KnownFPClass KnownFPClass::sinpi(const KnownFPClass &KnownSrc,
 }
 
 KnownFPClass KnownFPClass::cos(const KnownFPClass &KnownSrc) {
-  return sin(KnownSrc);
+  KnownFPClass Known;
+
+  Known.propagateNonSNaN(KnownSrc);
+
+  // Return NaN on infinite inputs.
+  Known.knownNot(fcInf);
+  if (KnownSrc.isKnownNeverNaN() && KnownSrc.isKnownNeverInfinity())
+    Known.knownNot(fcNan);
+
+  return Known;
 }
 
 KnownFPClass KnownFPClass::cospi(const KnownFPClass &KnownSrc,

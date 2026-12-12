@@ -18,10 +18,8 @@
 #include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTACCTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

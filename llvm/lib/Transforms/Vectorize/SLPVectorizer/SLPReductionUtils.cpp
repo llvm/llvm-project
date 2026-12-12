@@ -72,8 +72,8 @@ bool isReductionCandidate(Instruction *I) {
 bool isOrLikeSelect(Instruction *I, const DataLayout &DL, unsigned MaxDepth) {
   Value *Cond, *FalseV, *CmpOp;
   Constant *C;
-  if (!match(I, m_Select(m_Value(Cond), m_Value(), m_Value(FalseV))) ||
-      !I->getType()->isIntegerTy() || I->getType()->isIntegerTy(1) ||
+  if (!I->getType()->isIntegerTy() || I->getType()->isIntegerTy(1) ||
+      !match(I, m_Select(m_Value(Cond), m_Value(), m_Value(FalseV))) ||
       !isa<SelectInst>(FalseV) ||
       !match(Cond, m_ICmp(m_Value(CmpOp), m_Constant(C))) ||
       !isGuaranteedNotToBeUndef(C))

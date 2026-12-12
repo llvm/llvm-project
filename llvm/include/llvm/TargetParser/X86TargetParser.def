@@ -118,6 +118,7 @@ X86_CPU_SUBTYPE(INTEL_COREI7_METEORLAKE,     "meteorlake",             25)
 X86_CPU_SUBTYPE(INTEL_COREI7_GRACEMONT,      "gracemont",              25)
 X86_CPU_SUBTYPE(INTEL_COREI7_LUNARLAKE,      "lunarlake",              33)
 X86_CPU_SUBTYPE(INTEL_COREI7_WILDCATLAKE,    "wildcatlake",            34)
+X86_CPU_SUBTYPE(INTEL_COREI7_RAZORLAKE,      "razorlake",              39)
 
 #undef X86_CPU_SUBTYPE
 

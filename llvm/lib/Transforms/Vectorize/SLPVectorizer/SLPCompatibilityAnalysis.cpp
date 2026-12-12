@@ -618,6 +618,11 @@ bool InstructionsState::isCopyableElement(Value *V) const {
     return false;
   if (isAltShuffle())
     return false;
+  // Only the main select keeps a non-zero false value in the reduction.
+  if (HasOrLikeSelectCopyables) {
+    auto *SI = dyn_cast<SelectInst>(V);
+    return SI && SI != MainOp && !match(SI->getFalseValue(), m_Zero());
+  }
   auto *I = dyn_cast<Instruction>(V);
   // Copyable lanes of a cast node are limited to constants representable as
   // the cast of a source-type constant.
@@ -636,11 +641,6 @@ bool InstructionsState::isCopyableElement(Value *V) const {
     return !I && CmpSamePredicateHelper::canConvertTo(V, Cmp->getPredicate());
   if (!I)
     return !isa<PoisonValue>(V);
-  // A select main op with copyables is formed only for the or reductions: the
-  // or-like selects, the selects with non-zero false values other than the
-  // main op, are copyable.
-  if (isa<SelectInst>(MainOp))
-    return I != MainOp && !match(I, m_Select(m_Value(), m_Value(), m_Zero()));
   // For a GEP main op only single-index GEPs with the same source element
   // type can be matching lanes; GEPs with a different shape are copyable.
   if (getOpcode() == Instruction::GetElementPtr)
@@ -648,6 +648,13 @@ bool InstructionsState::isCopyableElement(Value *V) const {
         GEP && (GEP->getNumOperands() != 2 ||
                 GEP->getSourceElementType() !=
                     cast<GetElementPtrInst>(MainOp)->getSourceElementType()))
+      return true;
+  // For a select main op only selects with the same condition type can be
+  // matching lanes; selects with a different condition type are copyable.
+  if (getOpcode() == Instruction::Select)
+    if (auto *SI = dyn_cast<SelectInst>(I);
+        SI && SI->getCondition()->getType() !=
+                  cast<SelectInst>(MainOp)->getCondition()->getType())
       return true;
   if (!IsRegion && I->getParent() != MainOp->getParent() &&
       (!isVectorLikeInstWithConstOps(I) ||

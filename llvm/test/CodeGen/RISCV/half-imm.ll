@@ -87,7 +87,7 @@ define half @half_imm_op(half %a) nounwind {
   ret half %1
 }
 
-define half @half_positive_zero(ptr %pf) nounwind {
+define half @half_positive_zero() nounwind {
 ; CHECK-LABEL: half_positive_zero:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    fmv.h.x fa0, zero
@@ -110,7 +110,7 @@ define half @half_positive_zero(ptr %pf) nounwind {
   ret half 0.0
 }
 
-define half @half_negative_zero(ptr %pf) nounwind {
+define half @half_negative_zero() nounwind {
 ; CHECK-LABEL: half_negative_zero:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    lui a0, 1048568
