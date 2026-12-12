@@ -803,8 +803,14 @@ bool AsmLexer::isAtStartOfComment(const char *Ptr) {
 }
 
 bool AsmLexer::isAtStatementSeparator(const char *Ptr) {
-  return strncmp(Ptr, MAI.getSeparatorString(),
-                 strlen(MAI.getSeparatorString())) == 0;
+  const char *Separator = MAI.getSeparatorString();
+  if (Separator[0] == '\0')
+    return true;
+  if (Ptr[0] != Separator[0])
+    return false;
+
+  return Separator[1] == '\0' ||
+         strncmp(Ptr, Separator, strlen(Separator)) == 0;
 }
 
 AsmToken AsmLexer::LexToken() {
