@@ -79,11 +79,9 @@ def Y : SparcCtrlReg<0, "y">, DwarfRegNum<[64]>;
 // Ancillary state registers (implementation defined)
 def ASR1 : SparcCtrlReg<1, "asr1">;
 let RegAltNameIndices = [RegNamesStateReg] in {
-// FIXME: Currently this results in the assembler accepting
-// the alternate names (%ccr, %asi, etc.) when targeting V8.
-// Make sure that the alternate names are available for V9 only:
+// The alternate names are available for V9 only:
 // %asr2-asr6      : valid on both V8 and V9.
-// %ccr, %asi, etc.: valid on V9, returns "no such register" error on V8.
+// %ccr, %asi, etc.: valid on V9, the assembler rejects them on V8.
 def ASR2 : SparcCtrlReg<2, "asr2", ["ccr"]>;
 def ASR3 : SparcCtrlReg<3, "asr3", ["asi"]>;
 def ASR4 : SparcCtrlReg<4, "asr4", ["tick"]>;
@@ -366,6 +364,10 @@ def IntPair : RegisterClass<"SP", [v2i32], 64,
 // spill slot is a stricter constraint than only requiring a 32-bit spill slot.
 def I64Regs : RegisterClass<"SP", [i64], 64, (add IntRegs)>;
 
+// Indirect tail call targets. The epilogue of a leaf procedure uses %g1.
+def TailCallRegs : RegisterClass<"SP", [i32, i64], 32, (sub IntRegs, G1)>;
+def TailCallI64Regs : RegisterClass<"SP", [i64], 64, (sub I64Regs, G1)>;
+
 // Global and out registers. Under the V8+ ABI these are the only integer
 // registers whose upper 32 bits are preserved (window spills of %l/%i
 // registers in 32-bit code only save the lower halves), so they are the only
@@ -375,6 +377,9 @@ def I64Regs : RegisterClass<"SP", [i64], 64, (add IntRegs)>;
 def IntRegsV8Plus : RegisterClass<"SP", [i32], 32,
                                   (add (sequence "G%u", 0, 7),
                                        (sequence "O%u", 0, 6))>;
+
+// Scratch registers for 64-bit leaf procedures.
+def LeafI64Regs : RegisterClass<"SP", [i64], 64, (add IntRegsV8Plus)>;
 
 // Floating point register classes.
 def FPRegs : RegisterClass<"SP", [f32], 32, (sequence "F%u", 0, 31)>;

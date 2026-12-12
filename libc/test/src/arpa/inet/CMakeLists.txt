@@ -1,4 +1,5 @@
 add_libc_testsuite(libc-arpa-inet-tests)
+add_subdirectory(exhaustive)
 
 add_libc_test(
   htonl

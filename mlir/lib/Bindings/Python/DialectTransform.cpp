@@ -180,13 +180,13 @@ public:
     MlirTransformOpInterfaceCallbacks callbacks;
     // Make the pointer to the Python class available to the callbacks.
     callbacks.userData = target.ptr();
-    nb::handle(static_cast<PyObject *>(callbacks.userData)).inc_ref();
-
-    // The above ref bump is all we need as initialization, no need to run the
-    // construct callback.
-    callbacks.construct = nullptr;
-    // Upon the FallbackModel's destruction, drop the ref to the Python class.
+    // Take the reference in `construct`, which runs only if the attach
+    // succeeds, inside this call (GIL held). `destruct` releases it.
+    callbacks.construct = [](void *userData) {
+      nb::handle(static_cast<PyObject *>(userData)).inc_ref();
+    };
     callbacks.destruct = [](void *userData) {
+      nb::gil_scoped_acquire acquire;
       nb::handle(static_cast<PyObject *>(userData)).dec_ref();
     };
     // The apply callback which calls into Python.
@@ -272,13 +272,13 @@ public:
     MlirPatternDescriptorOpInterfaceCallbacks callbacks;
     // Make the pointer to the Python class available to the callbacks.
     callbacks.userData = target.ptr();
-    nb::handle(static_cast<PyObject *>(callbacks.userData)).inc_ref();
-
-    // The above ref bump is all we need as initialization, no need to run the
-    // construct callback.
-    callbacks.construct = nullptr;
-    // Upon the FallbackModel's destruction, drop the ref to the Python class.
+    // Take the reference in `construct`, which runs only if the attach
+    // succeeds, inside this call (GIL held). `destruct` releases it.
+    callbacks.construct = [](void *userData) {
+      nb::handle(static_cast<PyObject *>(userData)).inc_ref();
+    };
     callbacks.destruct = [](void *userData) {
+      nb::gil_scoped_acquire acquire;
       nb::handle(static_cast<PyObject *>(userData)).dec_ref();
     };
 

@@ -132,6 +132,9 @@ void LoopAnnotationConversion::convertLoopOptions(LoopVectorizeAttr options) {
                          "llvm.loop.vectorize.scalable.disable",
                          options.getScalableEnable());
   convertI32Node("llvm.loop.vectorize.width", options.getWidth());
+  convertBooleanUnitNode("llvm.loop.vectorize.fp_unsafe.enable",
+                         "llvm.loop.vectorize.fp_unsafe.disable",
+                         options.getFpUnsafeEnable());
   convertFollowupNode("llvm.loop.vectorize.followup_vectorized",
                       options.getFollowupVectorized());
   convertFollowupNode("llvm.loop.vectorize.followup_epilogue",

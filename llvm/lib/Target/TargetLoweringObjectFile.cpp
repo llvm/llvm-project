@@ -490,12 +490,16 @@ MCSection *TargetLoweringObjectFile::getSectionForConstant(
 MCSection *TargetLoweringObjectFile::getSectionForMachineBasicBlock(
     const Function &F, const MachineBasicBlock &MBB,
     const TargetMachine &TM) const {
-  return nullptr;
+  reportFatalUsageError(
+      Twine("basic block sections are not supported for target ") +
+      TM.getTargetTriple().str());
 }
 
 MCSection *TargetLoweringObjectFile::getUniqueSectionForFunction(
     const Function &F, const TargetMachine &TM) const {
-  return nullptr;
+  reportFatalUsageError(
+      Twine("basic block sections are not supported for target ") +
+      TM.getTargetTriple().str());
 }
 
 /// getTTypeGlobalReference - Return an MCExpr to use for a

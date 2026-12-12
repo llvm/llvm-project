@@ -34,12 +34,8 @@
 
 #include "llvm/ADT/SetVector.h"
 
-namespace mlir {
-namespace bufferization {
 #define GEN_PASS_DEF_DROPEQUIVALENTBUFFERRESULTSPASS
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-} // namespace bufferization
-} // namespace mlir
 
 using namespace mlir;
 

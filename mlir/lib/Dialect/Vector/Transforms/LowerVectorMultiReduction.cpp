@@ -19,12 +19,8 @@
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
-namespace vector {
 #define GEN_PASS_DEF_LOWERVECTORMULTIREDUCTION
 #include "mlir/Dialect/Vector/Transforms/Passes.h.inc"
-} // namespace vector
-} // namespace mlir
 
 #define DEBUG_TYPE "vector-multi-reduction"
 
@@ -52,15 +48,8 @@ public:
                                 PatternRewriter &rewriter) const override {
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    auto maskableOp =
-        cast<vector::MaskableOpInterface>(multiReductionOp.getOperation());
-    Operation *rootOp;
-    if (maskableOp.isMasked()) {
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
-      rootOp = maskableOp.getMaskingOp();
-    } else {
-      rootOp = multiReductionOp;
-    }
+    Operation *rootOp = vector::getMaskingOpOrSelf(multiReductionOp);
+    rewriter.setInsertionPoint(rootOp);
 
     auto src = multiReductionOp.getSource();
     auto loc = multiReductionOp.getLoc();
@@ -102,9 +91,9 @@ public:
 
     // If masked, transpose the original mask.
     Value transposedMask;
-    if (maskableOp.isMasked()) {
+    if (multiReductionOp.isMasked()) {
       transposedMask = vector::TransposeOp::create(
-          rewriter, loc, maskableOp.getMaskingOp().getMask(), indices);
+          rewriter, loc, multiReductionOp.getMaskingOp().getMask(), indices);
     }
 
     // Transpose reduction source.
@@ -161,15 +150,8 @@ public:
                                 PatternRewriter &rewriter) const override {
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    auto maskableOp =
-        cast<vector::MaskableOpInterface>(multiReductionOp.getOperation());
-    Operation *rootOp;
-    if (maskableOp.isMasked()) {
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
-      rootOp = maskableOp.getMaskingOp();
-    } else {
-      rootOp = multiReductionOp;
-    }
+    Operation *rootOp = vector::getMaskingOpOrSelf(multiReductionOp);
+    rewriter.setInsertionPoint(rootOp);
 
     auto srcRank = multiReductionOp.getSourceVectorType().getRank();
     auto srcShape = multiReductionOp.getSourceVectorType().getShape();
@@ -262,8 +244,8 @@ public:
     }
 
     Value newVectorMask;
-    if (maskableOp.isMasked()) {
-      Value vectorMask = maskableOp.getMaskingOp().getMask();
+    if (multiReductionOp.isMasked()) {
+      Value vectorMask = multiReductionOp.getMaskingOp().getMask();
       auto maskCastedType = VectorType::get(
           vectorShape,
           llvm::cast<VectorType>(vectorMask.getType()).getElementType(),

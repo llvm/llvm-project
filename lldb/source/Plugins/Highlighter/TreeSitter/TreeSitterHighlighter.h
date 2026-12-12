@@ -18,8 +18,6 @@
 
 namespace lldb_private {
 
-struct TSState;
-
 class TreeSitterHighlighter : public Highlighter {
 public:
   TreeSitterHighlighter() = default;
@@ -57,7 +55,7 @@ private:
   };
 
   struct TSState {
-    TSState() = default;
+    TSState() {}
     TSState &operator=(const TSState &) = delete;
     TSState(const TSState &) = delete;
     ~TSState();

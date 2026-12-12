@@ -1,10 +1,15 @@
 ! RUN: %python %S/test_errors.py %s %flang_fc1 -Werror
 ! RUN: %flang_fc1 -fsyntax-only -Werror -Wno-ignored-directive %s
 ! RUN: %flang_fc1 -fsyntax-only -w %s
+! RUN: %flang_fc1 -emit-hlfir -w -o /dev/null %s
 ! Until lowering honors !DIR$ ALIGN, every object named by an accepted
 ! directive gets exactly one "not yet implemented" warning, forms the parser
 ! does not recognize as ALIGN keep the unrecognized-directive warning, nothing
-! is an error, and both warnings belong to -Wignored-directive.
+! is an error, and every warning belongs to -Wignored-directive.
+
+! A directive outside every program unit is ignored with a warning as well.
+!WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
+!dir$ attributes align : 64 :: outside
 
 subroutine s(n)
   integer :: n
@@ -37,3 +42,35 @@ subroutine s(n)
   real :: a(n), b(n), c, d(10), e
   common /cb/ e
 end subroutine
+
+! A directive that names something it does not apply to, or that is not in the
+! specification part, is not an error either, and its warning belongs to
+! -Wignored-directive too.
+module m
+  !WARNING: !DIR$ ALIGN is ignored for 'k' because it is a named constant [-Wignored-directive]
+  !dir$ attributes align : 64 :: k
+  integer, parameter :: k = 1
+  type :: point
+    real :: x, y
+  end type
+  !WARNING: !DIR$ ALIGN is ignored for 'point' because it is not a variable [-Wignored-directive]
+  !dir$ attributes align : 64 :: point
+  real :: shared(4)
+contains
+  function origin(scale) result(res)
+    real :: scale
+    !WARNING: !DIR$ ALIGN is ignored for 'scale' because it is a dummy argument [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is ignored for 'res' because it is a function result [-Wignored-directive]
+    !WARNING: !DIR$ ALIGN is ignored for 'shared' because it is not declared in this specification part [-Wignored-directive]
+    !dir$ attributes align : 64 :: scale, res, shared
+    real :: res(2)
+    real, allocatable :: work(:)
+    res = scale * shared(1:2)
+    !WARNING: !DIR$ ALIGN directive is ignored because it is not in the specification part [-Wignored-directive]
+    !dir$ attributes align : 64 :: work
+    allocate(work(2))
+  end function
+end module
+
+!WARNING: !DIR$ ALIGN directive is ignored because it is not in a program unit [-Wignored-directive]
+!dir$ attributes align : 64 :: outside

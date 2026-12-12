@@ -21,10 +21,12 @@
 #include "mlir/Dialect/Tosa/IR/TosaOps.h"
 #include "mlir/Dialect/Tosa/Utils/ConversionUtils.h"
 #include "mlir/Dialect/Utils/ReshapeOpsUtils.h"
+#include "mlir/Dialect/Utils/StaticValueUtils.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/SmallVectorExtras.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/ADT/TypeSwitch.h"
 
 #include <optional>
@@ -371,12 +373,13 @@ static void createDepthwiseConvCollapseMap(
 }
 
 static void createZeroPointAssertionIfNonI8(PatternRewriter &rewriter,
-                                            Location loc, Value zeroPoint,
+                                            Operation *op, Value zeroPoint,
                                             StringRef message) {
   Type zeroPointType = zeroPoint.getType();
   if (zeroPointType.isSignlessInteger(8))
     return;
 
+  Location loc = op->getLoc();
   Value zero = arith::ConstantOp::create(rewriter, loc,
                                          rewriter.getZeroAttr(zeroPointType));
   Value isZero;
@@ -387,7 +390,91 @@ static void createZeroPointAssertionIfNonI8(PatternRewriter &rewriter,
     isZero = arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::eq,
                                    zeroPoint, zero);
   }
-  cf::AssertOp::create(rewriter, loc, isZero, rewriter.getStringAttr(message));
+  StringAttr assertionMessage =
+      rewriter.getStringAttr(op->getName().getStringRef() + ": " + message);
+  cf::AssertOp::create(rewriter, loc, isZero, assertionMessage);
+}
+
+// The caller must verify any constant in maybeConstantZp so that only an i8
+// zero point can be non-zero. Return the constant as an attribute of the
+// operand's element type. For a non-constant zero point, extract the scalar
+// and assert that it equals zero unless its type is i8.
+static OpFoldResult prepareZeroPoint(Operation *op, Value zpOperand,
+                                     FailureOr<int64_t> maybeConstantZp,
+                                     StringRef message,
+                                     PatternRewriter &rewriter) {
+  if (succeeded(maybeConstantZp)) {
+    Type elementType = cast<ShapedType>(zpOperand.getType()).getElementType();
+    if (*maybeConstantZp == 0)
+      return rewriter.getZeroAttr(elementType);
+    return rewriter.getIntegerAttr(elementType, *maybeConstantZp);
+  }
+
+  Location loc = op->getLoc();
+  Value index0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
+  Value scalar =
+      tensor::ExtractOp::create(rewriter, loc, zpOperand, ValueRange{index0});
+  createZeroPointAssertionIfNonI8(rewriter, op, scalar, message);
+  return scalar;
+}
+
+// A zero point must be applied if it is:
+// - Constant and non-zero, or
+// - Non-constant and of type i8.
+// Other non-constant zero points are asserted to be zero by prepareZeroPoint.
+static bool shouldApplyZeroPoint(OpFoldResult preparedZp) {
+  if (isa<Attribute>(preparedZp))
+    return !isZeroIntegerOrFloat(preparedZp);
+  return cast<Value>(preparedZp).getType().isSignlessInteger(8);
+}
+
+static Value materializeZeroPointAsI32(Location loc, OpFoldResult preparedZp,
+                                       PatternRewriter &rewriter) {
+  if (auto scalar = dyn_cast<Value>(preparedZp)) {
+    if (scalar.getType().isSignlessInteger(8))
+      return arith::ExtSIOp::create(rewriter, loc, rewriter.getI32Type(),
+                                    scalar);
+    // Non-i8 scalars were asserted to be zero by prepareZeroPoint.
+  } else if (auto constantZp = getConstantIntValue(preparedZp)) {
+    return arith::ConstantOp::create(rewriter, loc,
+                                     rewriter.getI32IntegerAttr(*constantZp));
+  } else {
+    assert(isZeroFloat(preparedZp) && "expected a floating-point zero");
+  }
+
+  return arith::ConstantOp::create(rewriter, loc,
+                                   rewriter.getI32IntegerAttr(0));
+}
+
+namespace {
+struct ConvZeroPoints {
+  OpFoldResult input;
+  OpFoldResult weight;
+
+  bool needsQuantizedOp() const {
+    return shouldApplyZeroPoint(input) || shouldApplyZeroPoint(weight);
+  }
+};
+} // namespace
+
+template <typename ConvOp>
+static FailureOr<ConvZeroPoints>
+prepareConvZeroPoints(ConvOp op, typename ConvOp::Adaptor adaptor,
+                      ConversionPatternRewriter &rewriter) {
+  FailureOr<int64_t> inputZp = op.getInputZeroPoint();
+  FailureOr<int64_t> weightZp = op.getWeightZeroPoint();
+  if (succeeded(inputZp) && failed(op.verifyInputZeroPoint(*inputZp)))
+    return rewriter.notifyMatchFailure(
+        op, "input zero point must be zero for non-int8 integer types");
+  if (succeeded(weightZp) && failed(op.verifyWeightZeroPoint(*weightZp)))
+    return rewriter.notifyMatchFailure(
+        op, "weight zero point must be zero for non-int8 integer types");
+
+  return ConvZeroPoints{
+      prepareZeroPoint(op, adaptor.getInputZp(), inputZp,
+                       "input_zp must be zero for non-int8 types", rewriter),
+      prepareZeroPoint(op, adaptor.getWeightZp(), weightZp,
+                       "weight_zp must be zero for non-int8 types", rewriter)};
 }
 
 namespace {
@@ -414,57 +501,17 @@ public:
     DenseI64ArrayAttr strideTosaAttr = op.getStrideAttr();
     DenseI64ArrayAttr dilationTosaAttr = op.getDilationAttr();
 
-    Type accETy = op.getAccType();
+    Type accETy = getAccumulationType(op.getAccType());
     Type accTy = RankedTensorType::get(resultTy.getShape(), accETy);
 
-    // Get and verify zero points.
-    FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
-    FailureOr<int64_t> maybeWZp = op.getWeightZeroPoint();
+    FailureOr<ConvZeroPoints> maybeZeroPoints =
+        prepareConvZeroPoints(op, adaptor, rewriter);
+    if (failed(maybeZeroPoints))
+      return failure();
 
-    bool isInputZpConstant = succeeded(maybeIZp);
-    bool isWeightZpConstant = succeeded(maybeWZp);
+    const ConvZeroPoints &zeroPoints = *maybeZeroPoints;
 
-    Value nonConstantInputZpScalar;
-    Value nonConstantWeightZpScalar;
-
-    if (isInputZpConstant) {
-      const int64_t inputZpConstant = *maybeIZp;
-      if (op.verifyInputZeroPoint(inputZpConstant).failed())
-        return rewriter.notifyMatchFailure(
-            op, "input zero point must be zero for non-int8 integer types");
-    } else {
-      Value index0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
-      nonConstantInputZpScalar = tensor::ExtractOp::create(
-          rewriter, loc, adaptor.getInputZp(), ValueRange{index0});
-      createZeroPointAssertionIfNonI8(
-          rewriter, loc, nonConstantInputZpScalar,
-          "tosa.conv input zero point must be zero for non-int8 types");
-    }
-
-    if (isWeightZpConstant) {
-      const int64_t weightZpConstant = *maybeWZp;
-      if (op.verifyWeightZeroPoint(weightZpConstant).failed())
-        return rewriter.notifyMatchFailure(
-            op, "weight zero point must be zero for non-int8 integer types");
-    } else {
-      Value index0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
-      nonConstantWeightZpScalar = tensor::ExtractOp::create(
-          rewriter, loc, adaptor.getWeightZp(), ValueRange{index0});
-      createZeroPointAssertionIfNonI8(
-          rewriter, loc, nonConstantWeightZpScalar,
-          "tosa.conv weight zero point must be zero for non-int8 types");
-    }
-
-    // Use the quantized op if either zero point is:
-    // - Constant and non-zero, or
-    // - Non-constant and of type i8.
-    bool useConvQOp =
-        (isInputZpConstant && *maybeIZp != 0) ||
-        (isWeightZpConstant && *maybeWZp != 0) ||
-        (!isInputZpConstant &&
-         nonConstantInputZpScalar.getType().isSignlessInteger(8)) ||
-        (!isWeightZpConstant &&
-         nonConstantWeightZpScalar.getType().isSignlessInteger(8));
+    const bool useConvQOp = zeroPoints.needsQuantizedOp();
 
     if (!weightTy.hasStaticShape() || !biasTy.hasStaticShape())
       return rewriter.notifyMatchFailure(
@@ -494,17 +541,7 @@ public:
     llvm::append_range(pad, padAttr.asArrayRef());
     pad.resize(pad.size() + 2, 0);
 
-    if (isInputZpConstant) {
-      const int64_t inputZpConstant = *maybeIZp;
-      TypedAttr padValue = rewriter.getZeroAttr(inputETy);
-      if (inputZpConstant != 0)
-        padValue = rewriter.getIntegerAttr(inputETy, inputZpConstant);
-      input = applyPad(loc, input, pad, padValue, rewriter);
-    } else {
-      // The non-constant input zero point already has the input's element type,
-      // so it can be used directly as the padding value.
-      input = applyPad(loc, input, pad, nonConstantInputZpScalar, rewriter);
-    }
+    input = applyPad(loc, input, pad, zeroPoints.input, rewriter);
 
     if (4 == inputTy.getRank()) {
       // For 2D convolutions, we need to check if the target convolution op
@@ -569,23 +606,9 @@ public:
         linalgBroadcastAndMaybeExt(rewriter, loc, bias, biasEmptyTensor);
 
     if (useConvQOp) {
-      auto getQConvZpAsI32 = [&](FailureOr<int64_t> maybeZp,
-                                 Value nonConstantZpScalar) -> Value {
-        if (succeeded(maybeZp))
-          return arith::ConstantOp::create(
-              rewriter, loc, rewriter.getI32IntegerAttr(*maybeZp));
-        assert(nonConstantZpScalar &&
-               "expected a scalar for a non-constant zero point");
-        if (nonConstantZpScalar.getType().isSignlessInteger(8))
-          return arith::ExtSIOp::create(rewriter, loc, rewriter.getI32Type(),
-                                        nonConstantZpScalar);
-        // Non-int8 non-constant zero points were asserted to be zero above.
-        return arith::ConstantOp::create(rewriter, loc,
-                                         rewriter.getI32IntegerAttr(0));
-      };
-
-      Value iZpVal = getQConvZpAsI32(maybeIZp, nonConstantInputZpScalar);
-      Value kZpVal = getQConvZpAsI32(maybeWZp, nonConstantWeightZpScalar);
+      Value iZpVal = materializeZeroPointAsI32(loc, zeroPoints.input, rewriter);
+      Value kZpVal =
+          materializeZeroPointAsI32(loc, zeroPoints.weight, rewriter);
 
       Value conv = LinalgConvQOp::create(
                        rewriter, loc, resultTy,
@@ -637,7 +660,7 @@ public:
     auto strideTosaAttr = op.getStrideAttr();
     auto dilationTosaAttr = op.getDilationAttr();
 
-    Type accETy = op.getAccType();
+    Type accETy = getAccumulationType(op.getAccType());
 
     if (!weightTy.hasStaticShape() || !biasTy.hasStaticShape())
       return rewriter.notifyMatchFailure(
@@ -650,56 +673,25 @@ public:
         /*inputSizeDims=*/{1, 2},
         /*kernelSizeDims=*/{0, 1}, rewriter);
 
-    // Get and verify zero points.
+    FailureOr<ConvZeroPoints> maybeZeroPoints =
+        prepareConvZeroPoints(op, adaptor, rewriter);
+    if (failed(maybeZeroPoints))
+      return failure();
 
-    FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
-    FailureOr<int64_t> maybeWZp = op.getWeightZeroPoint();
-    if (failed(maybeIZp))
-      return rewriter.notifyMatchFailure(
-          op, "input zero point cannot be statically determined");
-    if (failed(maybeWZp))
-      return rewriter.notifyMatchFailure(
-          op, "weight zero point cannot be statically determined");
+    const ConvZeroPoints &zeroPoints = *maybeZeroPoints;
 
-    const int64_t inputZpVal = *maybeIZp;
-    const int64_t weightZpVal = *maybeWZp;
+    const bool useConvQOp = zeroPoints.needsQuantizedOp();
 
-    if (op.verifyInputZeroPoint(inputZpVal).failed())
-      return rewriter.notifyMatchFailure(
-          op, "input zero point must be zero for non-int8 integer types");
-
-    if (op.verifyWeightZeroPoint(weightZpVal).failed())
-      return rewriter.notifyMatchFailure(
-          op, "weight zero point must be zero for non-int8 integer types");
-
-    bool hasNullZps = (inputZpVal == 0) && (weightZpVal == 0);
     auto weightShape = weightTy.getShape();
     auto resultShape = resultTy.getShape();
 
     // Apply padding as necessary.
-    TypedAttr zeroAttr = rewriter.getZeroAttr(inputETy);
-    if (!hasNullZps) {
-      int64_t intMin =
-          APInt::getSignedMinValue(inputETy.getIntOrFloatBitWidth())
-              .getSExtValue();
-      int64_t intMax =
-          APInt::getSignedMaxValue(inputETy.getIntOrFloatBitWidth())
-              .getSExtValue();
-
-      if (inputZpVal < intMin || inputZpVal > intMax)
-        return rewriter.notifyMatchFailure(
-            op, "tosa.depthwise_conv op quantization has zp outside of input "
-                "range");
-
-      zeroAttr = rewriter.getIntegerAttr(inputETy, inputZpVal);
-    }
-
     llvm::SmallVector<int64_t> pad;
     pad.resize(2, 0);
     llvm::append_range(pad, padAttr.asArrayRef());
     pad.resize(pad.size() + 2, 0);
 
-    input = applyPad(loc, input, pad, zeroAttr, rewriter);
+    input = applyPad(loc, input, pad, zeroPoints.input, rewriter);
 
     // Extract the attributes for convolution.
     ArrayRef<int64_t> stride = strideTosaAttr;
@@ -730,7 +722,7 @@ public:
     indexingMaps.push_back(rewriter.getMultiDimIdentityMap(resultRank));
     indexingMaps.push_back(rewriter.getMultiDimIdentityMap(resultRank));
 
-    if (hasNullZps) {
+    if (!useConvQOp) {
       Value conv = linalg::DepthwiseConv2DNhwcHwcmOp::create(
                        rewriter, loc, linalgConvTy, ValueRange{input, weight},
                        ValueRange{zeroTensor}, strideAttr, dilationAttr)
@@ -768,10 +760,9 @@ public:
               .getResult(0);
       rewriter.replaceOp(op, result);
     } else {
-      IntegerAttr iZp = rewriter.getI32IntegerAttr(inputZpVal);
-      IntegerAttr wZp = rewriter.getI32IntegerAttr(weightZpVal);
-      auto iZpVal = arith::ConstantOp::create(rewriter, loc, iZp);
-      auto kZpVal = arith::ConstantOp::create(rewriter, loc, wZp);
+      Value iZpVal = materializeZeroPointAsI32(loc, zeroPoints.input, rewriter);
+      Value kZpVal =
+          materializeZeroPointAsI32(loc, zeroPoints.weight, rewriter);
       Value conv = linalg::DepthwiseConv2DNhwcHwcmQOp::create(
                        rewriter, loc, linalgConvTy,
                        ValueRange{input, weight, iZpVal, kZpVal},
@@ -872,6 +863,9 @@ public:
     if (!aType || !bType || !outputType)
       return rewriter.notifyMatchFailure(op, "only supports ranked tensors");
 
+    auto accType =
+        outputType.clone(getAccumulationType(outputType.getElementType()));
+
     FailureOr<int64_t> maybeAZp = op.getAZeroPoint();
     FailureOr<int64_t> maybeBZp = op.getBZeroPoint();
     if (failed(maybeAZp))
@@ -895,7 +889,7 @@ public:
     const int64_t outputRank = outputType.getRank();
     auto [a, b, zeroTensor] =
         prepareMatMulOperands(rewriter, loc, adaptor.getA(), adaptor.getB(),
-                              outputType, /*transposeB=*/false);
+                              accType, /*transposeB=*/false);
 
     Value aZp, bZp;
     const bool hasNonzeroZeroPoint = aZpVal != 0 || bZpVal != 0;
@@ -906,65 +900,69 @@ public:
                                       rewriter.getI32IntegerAttr(bZpVal));
     }
 
+    Value result;
     if (outputRank == 2) {
       if (!hasNonzeroZeroPoint) {
-        rewriter.replaceOpWithNewOp<linalg::MatmulOp>(op, TypeRange{outputType},
-                                                      ValueRange{a, b},
-                                                      ValueRange{zeroTensor});
+        result =
+            linalg::MatmulOp::create(rewriter, loc, TypeRange{accType},
+                                     ValueRange{a, b}, ValueRange{zeroTensor})
+                .getResult(0);
       } else {
-        rewriter.replaceOpWithNewOp<linalg::QuantizedMatmulOp>(
-            op, TypeRange{outputType}, ValueRange{a, b, aZp, bZp},
-            ValueRange{zeroTensor});
+        result = linalg::QuantizedMatmulOp::create(
+                     rewriter, loc, TypeRange{accType},
+                     ValueRange{a, b, aZp, bZp}, ValueRange{zeroTensor})
+                     .getResult(0);
       }
-      return success();
-    }
-
-    if (outputRank == 3) {
+    } else if (outputRank == 3) {
       if (!hasNonzeroZeroPoint) {
-        rewriter.replaceOpWithNewOp<linalg::BatchMatmulOp>(
-            op, TypeRange{outputType}, ValueRange{a, b},
-            ValueRange{zeroTensor});
+        result = linalg::BatchMatmulOp::create(
+                     rewriter, loc, TypeRange{accType}, ValueRange{a, b},
+                     ValueRange{zeroTensor})
+                     .getResult(0);
       } else {
-        rewriter.replaceOpWithNewOp<linalg::QuantizedBatchMatmulOp>(
-            op, TypeRange{outputType}, ValueRange{a, b, aZp, bZp},
-            ValueRange{zeroTensor});
+        result = linalg::QuantizedBatchMatmulOp::create(
+                     rewriter, loc, TypeRange{accType},
+                     ValueRange{a, b, aZp, bZp}, ValueRange{zeroTensor})
+                     .getResult(0);
       }
-      return success();
-    }
-
-    SmallVector<ReassociationIndices> reassociation =
-        getMatMulBatchCollapseReassociation(outputRank);
-    auto collapse = [&](Value value) {
-      auto type = cast<RankedTensorType>(value.getType());
-      auto collapsedType =
-          tensor::CollapseShapeOp::inferCollapsedType(type, reassociation);
-      return tensor::CollapseShapeOp::create(rewriter, loc, collapsedType,
-                                             value, reassociation);
-    };
-
-    Value collapsedA = collapse(a);
-    Value collapsedB = collapse(b);
-    Value collapsedInit = collapse(zeroTensor);
-    auto collapsedOutputType = cast<RankedTensorType>(collapsedInit.getType());
-    Value collapsedResult;
-
-    if (!hasNonzeroZeroPoint) {
-      collapsedResult =
-          linalg::BatchMatmulOp::create(
-              rewriter, loc, TypeRange{collapsedOutputType},
-              ValueRange{collapsedA, collapsedB}, ValueRange{collapsedInit})
-              .getResult(0);
     } else {
-      collapsedResult = linalg::QuantizedBatchMatmulOp::create(
-                            rewriter, loc, TypeRange{collapsedOutputType},
-                            ValueRange{collapsedA, collapsedB, aZp, bZp},
-                            ValueRange{collapsedInit})
-                            .getResult(0);
+      SmallVector<ReassociationIndices> reassociation =
+          getMatMulBatchCollapseReassociation(outputRank);
+      auto collapse = [&](Value value) {
+        auto type = cast<RankedTensorType>(value.getType());
+        auto collapsedType =
+            tensor::CollapseShapeOp::inferCollapsedType(type, reassociation);
+        return tensor::CollapseShapeOp::create(rewriter, loc, collapsedType,
+                                               value, reassociation);
+      };
+
+      Value collapsedA = collapse(a);
+      Value collapsedB = collapse(b);
+      Value collapsedInit = collapse(zeroTensor);
+      auto collapsedOutputType =
+          cast<RankedTensorType>(collapsedInit.getType());
+      Value collapsedResult;
+
+      if (!hasNonzeroZeroPoint) {
+        collapsedResult =
+            linalg::BatchMatmulOp::create(
+                rewriter, loc, TypeRange{collapsedOutputType},
+                ValueRange{collapsedA, collapsedB}, ValueRange{collapsedInit})
+                .getResult(0);
+      } else {
+        collapsedResult = linalg::QuantizedBatchMatmulOp::create(
+                              rewriter, loc, TypeRange{collapsedOutputType},
+                              ValueRange{collapsedA, collapsedB, aZp, bZp},
+                              ValueRange{collapsedInit})
+                              .getResult(0);
+      }
+
+      result = tensor::ExpandShapeOp::create(
+          rewriter, loc, accType, collapsedResult, reassociation,
+          tensor::getMixedSizes(rewriter, loc, zeroTensor));
     }
 
-    Value result = tensor::ExpandShapeOp::create(
-        rewriter, loc, outputType, collapsedResult, reassociation,
-        tensor::getMixedSizes(rewriter, loc, zeroTensor));
+    result = truncateToOutputType(rewriter, loc, result, outputType);
     rewriter.replaceOp(op, result);
     return success();
   }
@@ -982,6 +980,9 @@ public:
     auto outputType = dyn_cast<RankedTensorType>(op.getType());
     if (!aType || !bType || !outputType)
       return rewriter.notifyMatchFailure(op, "only supports ranked tensors");
+
+    auto accType =
+        outputType.clone(getAccumulationType(outputType.getElementType()));
 
     FailureOr<int64_t> maybeAZp = op.getAZeroPoint();
     FailureOr<int64_t> maybeBZp = op.getBZeroPoint();
@@ -1002,41 +1003,48 @@ public:
     const int64_t outputRank = outputType.getRank();
     auto [a, b, zeroTensor] =
         prepareMatMulOperands(rewriter, loc, adaptor.getA(), adaptor.getB(),
-                              outputType, /*transposeB=*/true);
+                              accType, /*transposeB=*/true);
 
+    Value result;
     if (outputRank == 2) {
-      rewriter.replaceOpWithNewOp<linalg::MatmulTransposeBOp>(
-          op, TypeRange{outputType}, ValueRange{a, b}, ValueRange{zeroTensor});
-      return success();
+      result = linalg::MatmulTransposeBOp::create(
+                   rewriter, loc, TypeRange{accType}, ValueRange{a, b},
+                   ValueRange{zeroTensor})
+                   .getResult(0);
+    } else if (outputRank == 3) {
+      result = linalg::BatchMatmulTransposeBOp::create(
+                   rewriter, loc, TypeRange{accType}, ValueRange{a, b},
+                   ValueRange{zeroTensor})
+                   .getResult(0);
+    } else {
+      SmallVector<ReassociationIndices> reassociation =
+          getMatMulBatchCollapseReassociation(outputRank);
+      auto collapse = [&](Value value) {
+        auto type = cast<RankedTensorType>(value.getType());
+        auto collapsedType =
+            tensor::CollapseShapeOp::inferCollapsedType(type, reassociation);
+        return tensor::CollapseShapeOp::create(rewriter, loc, collapsedType,
+                                               value, reassociation);
+      };
+
+      Value collapsedA = collapse(a);
+      Value collapsedB = collapse(b);
+      Value collapsedInit = collapse(zeroTensor);
+      auto collapsedOutputType =
+          cast<RankedTensorType>(collapsedInit.getType());
+
+      Value collapsedResult =
+          linalg::BatchMatmulTransposeBOp::create(
+              rewriter, loc, TypeRange{collapsedOutputType},
+              ValueRange{collapsedA, collapsedB}, ValueRange{collapsedInit})
+              .getResult(0);
+
+      result = tensor::ExpandShapeOp::create(
+          rewriter, loc, accType, collapsedResult, reassociation,
+          tensor::getMixedSizes(rewriter, loc, zeroTensor));
     }
 
-    if (outputRank == 3) {
-      rewriter.replaceOpWithNewOp<linalg::BatchMatmulTransposeBOp>(
-          op, TypeRange{outputType}, ValueRange{a, b}, ValueRange{zeroTensor});
-      return success();
-    }
-
-    SmallVector<ReassociationIndices> reassociation =
-        getMatMulBatchCollapseReassociation(outputRank);
-    auto collapse = [&](Value value) {
-      auto type = cast<RankedTensorType>(value.getType());
-      auto collapsedType =
-          tensor::CollapseShapeOp::inferCollapsedType(type, reassociation);
-      return tensor::CollapseShapeOp::create(rewriter, loc, collapsedType,
-                                             value, reassociation);
-    };
-    Value collapsedA = collapse(a);
-    Value collapsedB = collapse(b);
-    Value collapsedInit = collapse(zeroTensor);
-    auto collapsedOutputType = cast<RankedTensorType>(collapsedInit.getType());
-    Value collapsedResult =
-        linalg::BatchMatmulTransposeBOp::create(
-            rewriter, loc, TypeRange{collapsedOutputType},
-            ValueRange{collapsedA, collapsedB}, ValueRange{collapsedInit})
-            .getResult(0);
-    Value result = tensor::ExpandShapeOp::create(
-        rewriter, loc, outputType, collapsedResult, reassociation,
-        tensor::getMixedSizes(rewriter, loc, zeroTensor));
+    result = truncateToOutputType(rewriter, loc, result, outputType);
     rewriter.replaceOp(op, result);
     return success();
   }

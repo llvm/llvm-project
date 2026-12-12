@@ -23,10 +23,8 @@
 #include "llvm/Support/ErrorHandling.h"
 #include <optional>
 
-namespace mlir::arith {
 #define GEN_PASS_DEF_ARITHEMULATEUNSUPPORTEDFLOATS
 #include "mlir/Dialect/Arith/Transforms/Passes.h.inc"
-} // namespace mlir::arith
 
 using namespace mlir;
 

@@ -1,5 +1,6 @@
 add_lldb_unittest(SymbolFileNativePDBTests
   PDBFactoryTests.cpp
+  PdbAstBuilderTests.cpp
   PdbFPOProgramToDWARFExpressionTests.cpp
   UdtRecordCompleterTests.cpp
 
@@ -13,7 +14,6 @@ add_lldb_unittest(SymbolFileNativePDBTests
     lldbPluginObjectFileELF
     lldbPluginObjectFilePECOFF
     lldbPluginSymbolFileNativePDB
-    lldbPluginSymbolFilePDB
     lldbUtilityHelpers
     LLVMTestingSupport
   )

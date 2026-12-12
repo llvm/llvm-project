@@ -609,6 +609,13 @@ functions:
       - type: const void *__restrict
       - type: void *
       - type: ssize_t
+  - name: setdomainname
+    standards:
+      - bsd
+    return_type: int
+    arguments:
+      - type: const char *
+      - type: size_t
   - name: setegid
     standards:
       - posix

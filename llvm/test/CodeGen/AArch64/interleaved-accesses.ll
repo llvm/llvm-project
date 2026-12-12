@@ -168,44 +168,44 @@ define void @load_factor3(ptr %ptr) {
 define <10 x i32> @load_factor3_x25(ptr %ptr) {
 ; NEON-LABEL: load_factor3_x25:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ldp q1, q0, [x0, #48]
+; NEON-NEXT:    ldp q0, q2, [x0, #48]
 ; NEON-NEXT:    ldr q3, [x0, #32]
-; NEON-NEXT:    ldp q2, q5, [x0]
+; NEON-NEXT:    ldp q1, q5, [x0]
 ; NEON-NEXT:    ldp q17, q18, [x0, #80]
-; NEON-NEXT:    mov v4.16b, v1.16b
-; NEON-NEXT:    rev64 v7.4s, v0.4s
-; NEON-NEXT:    mov v6.16b, v2.16b
+; NEON-NEXT:    mov v4.16b, v0.16b
+; NEON-NEXT:    rev64 v7.4s, v2.4s
+; NEON-NEXT:    mov v6.16b, v1.16b
 ; NEON-NEXT:    rev64 v16.4s, v5.4s
 ; NEON-NEXT:    mov v19.16b, v18.16b
-; NEON-NEXT:    mov v4.s[1], v1.s[3]
-; NEON-NEXT:    mov v6.s[1], v2.s[3]
-; NEON-NEXT:    mov v7.s[0], v1.s[1]
-; NEON-NEXT:    mov v16.s[0], v2.s[1]
+; NEON-NEXT:    mov v4.s[1], v0.s[3]
+; NEON-NEXT:    mov v6.s[1], v1.s[3]
+; NEON-NEXT:    mov v7.s[0], v0.s[1]
+; NEON-NEXT:    mov v16.s[0], v1.s[1]
 ; NEON-NEXT:    mov v19.s[1], v18.s[3]
-; NEON-NEXT:    mov v4.s[2], v0.s[2]
-; NEON-NEXT:    mov v0.s[0], v1.s[2]
-; NEON-NEXT:    ldr d1, [x0, #112]
+; NEON-NEXT:    mov v4.s[2], v2.s[2]
+; NEON-NEXT:    mov v2.s[0], v0.s[2]
+; NEON-NEXT:    ldr d0, [x0, #112]
 ; NEON-NEXT:    mov v6.s[2], v5.s[2]
-; NEON-NEXT:    mov v5.s[0], v2.s[2]
+; NEON-NEXT:    mov v5.s[0], v1.s[2]
 ; NEON-NEXT:    mov v7.s[3], v17.s[2]
-; NEON-NEXT:    zip1 v2.4s, v18.4s, v1.4s
+; NEON-NEXT:    zip1 v1.4s, v18.4s, v0.4s
 ; NEON-NEXT:    mov v16.s[3], v3.s[2]
-; NEON-NEXT:    mov v1.s[0], v18.s[2]
-; NEON-NEXT:    mov v0.s[2], v17.s[0]
+; NEON-NEXT:    mov v0.s[0], v18.s[2]
+; NEON-NEXT:    mov v2.s[2], v17.s[0]
 ; NEON-NEXT:    mov v4.s[3], v17.s[1]
 ; NEON-NEXT:    mov v5.s[2], v3.s[0]
 ; NEON-NEXT:    mov v6.s[3], v3.s[1]
-; NEON-NEXT:    trn2 v2.4s, v18.4s, v2.4s
-; NEON-NEXT:    add v1.4s, v19.4s, v1.4s
-; NEON-NEXT:    mov v0.s[3], v17.s[3]
+; NEON-NEXT:    trn2 v1.4s, v18.4s, v1.4s
+; NEON-NEXT:    add v0.4s, v19.4s, v0.4s
+; NEON-NEXT:    mov v2.s[3], v17.s[3]
 ; NEON-NEXT:    mov v5.s[3], v3.s[3]
 ; NEON-NEXT:    add v3.4s, v4.4s, v7.4s
 ; NEON-NEXT:    add v4.4s, v6.4s, v16.4s
-; NEON-NEXT:    add v1.4s, v1.4s, v2.4s
-; NEON-NEXT:    add v0.4s, v3.4s, v0.4s
+; NEON-NEXT:    add v0.4s, v0.4s, v1.4s
+; NEON-NEXT:    add v2.4s, v3.4s, v2.4s
 ; NEON-NEXT:    add v3.4s, v4.4s, v5.4s
-; NEON-NEXT:    stp q3, q0, [x8]
-; NEON-NEXT:    str d1, [x8, #32]
+; NEON-NEXT:    stp q3, q2, [x8]
+; NEON-NEXT:    str d0, [x8, #32]
 ; NEON-NEXT:    ret
 ;
 ; NO_NEON-LABEL: load_factor3_x25:
@@ -2378,12 +2378,12 @@ define void @load_factor4_wide(ptr %ptr) {
 ; NO_NEON-NEXT:    .cfi_offset w28, -80
 ; NO_NEON-NEXT:    .cfi_offset w30, -88
 ; NO_NEON-NEXT:    .cfi_offset w29, -96
-; NO_NEON-NEXT:    ldp w12, w8, [x0, #120]
+; NO_NEON-NEXT:    ldp w9, w8, [x0, #120]
 ; NO_NEON-NEXT:    ldp w28, w27, [x0]
-; NO_NEON-NEXT:    ldp w13, w9, [x0, #104]
+; NO_NEON-NEXT:    ldp w11, w10, [x0, #104]
 ; NO_NEON-NEXT:    str w8, [sp, #12] // 4-byte Spill
-; NO_NEON-NEXT:    ldp w14, w10, [x0, #88]
-; NO_NEON-NEXT:    ldp w15, w11, [x0, #72]
+; NO_NEON-NEXT:    ldp w13, w12, [x0, #88]
+; NO_NEON-NEXT:    ldp w15, w14, [x0, #72]
 ; NO_NEON-NEXT:    ldp w17, w16, [x0, #56]
 ; NO_NEON-NEXT:    ldp w1, w18, [x0, #40]
 ; NO_NEON-NEXT:    ldp w3, w2, [x0, #24]
@@ -2416,16 +2416,16 @@ define void @load_factor4_wide(ptr %ptr) {
 ; NO_NEON-NEXT:    // fake_use: $w1
 ; NO_NEON-NEXT:    // fake_use: $w17
 ; NO_NEON-NEXT:    // fake_use: $w15
-; NO_NEON-NEXT:    // fake_use: $w14
 ; NO_NEON-NEXT:    // fake_use: $w13
-; NO_NEON-NEXT:    // fake_use: $w12
+; NO_NEON-NEXT:    // fake_use: $w11
+; NO_NEON-NEXT:    // fake_use: $w9
 ; NO_NEON-NEXT:    // fake_use: $w4
 ; NO_NEON-NEXT:    // fake_use: $w2
 ; NO_NEON-NEXT:    // fake_use: $w18
 ; NO_NEON-NEXT:    // fake_use: $w16
-; NO_NEON-NEXT:    // fake_use: $w11
+; NO_NEON-NEXT:    // fake_use: $w14
+; NO_NEON-NEXT:    // fake_use: $w12
 ; NO_NEON-NEXT:    // fake_use: $w10
-; NO_NEON-NEXT:    // fake_use: $w9
 ; NO_NEON-NEXT:    ldr w8, [sp, #12] // 4-byte Reload
 ; NO_NEON-NEXT:    // fake_use: $w8
 ; NO_NEON-NEXT:    ldp x20, x19, [sp, #96] // 16-byte Folded Reload
@@ -2728,8 +2728,8 @@ define void @store_factor3_wide(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1, <8 x i32
 ; NO_NEON-NEXT:    // kill: def $w6 killed $w6 def $x6
 ; NO_NEON-NEXT:    // kill: def $w4 killed $w4 def $x4
 ; NO_NEON-NEXT:    mov w18, w7
-; NO_NEON-NEXT:    ldr w9, [sp, #64]
-; NO_NEON-NEXT:    ldr w8, [sp, #120]
+; NO_NEON-NEXT:    ldr w8, [sp, #64]
+; NO_NEON-NEXT:    ldr w9, [sp, #120]
 ; NO_NEON-NEXT:    mov w17, w5
 ; NO_NEON-NEXT:    ldr w14, [sp, #128]
 ; NO_NEON-NEXT:    orr x10, x10, x11, lsl #32
@@ -2738,36 +2738,36 @@ define void @store_factor3_wide(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1, <8 x i32
 ; NO_NEON-NEXT:    ldr w13, [sp, #32]
 ; NO_NEON-NEXT:    // kill: def $w2 killed $w2 def $x2
 ; NO_NEON-NEXT:    ldr w15, [sp, #88]
-; NO_NEON-NEXT:    orr x9, x9, x14, lsl #32
-; NO_NEON-NEXT:    orr x8, x8, x11, lsl #32
+; NO_NEON-NEXT:    orr x8, x8, x14, lsl #32
+; NO_NEON-NEXT:    orr x9, x9, x11, lsl #32
 ; NO_NEON-NEXT:    ldr w16, [sp, #16]
 ; NO_NEON-NEXT:    ldr w11, [sp, #56]
 ; NO_NEON-NEXT:    orr x12, x12, x6, lsl #32
 ; NO_NEON-NEXT:    ldr w14, [sp, #40]
-; NO_NEON-NEXT:    str x9, [x0, #88]
-; NO_NEON-NEXT:    ldr w9, [sp, #96]
-; NO_NEON-NEXT:    str x8, [x0, #80]
-; NO_NEON-NEXT:    ldr w8, [sp, #80]
+; NO_NEON-NEXT:    str x8, [x0, #88]
+; NO_NEON-NEXT:    ldr w8, [sp, #96]
+; NO_NEON-NEXT:    str x9, [x0, #80]
+; NO_NEON-NEXT:    ldr w9, [sp, #80]
 ; NO_NEON-NEXT:    orr x11, x18, x11, lsl #32
-; NO_NEON-NEXT:    orr x9, x13, x9, lsl #32
+; NO_NEON-NEXT:    orr x8, x13, x8, lsl #32
 ; NO_NEON-NEXT:    orr x13, x15, x4, lsl #32
 ; NO_NEON-NEXT:    stp x12, x10, [x0, #56]
-; NO_NEON-NEXT:    orr x8, x16, x8, lsl #32
+; NO_NEON-NEXT:    orr x9, x16, x9, lsl #32
 ; NO_NEON-NEXT:    ldr w12, [sp, #24]
 ; NO_NEON-NEXT:    str x11, [x0, #72]
-; NO_NEON-NEXT:    stp x13, x9, [x0, #32]
+; NO_NEON-NEXT:    stp x13, x8, [x0, #32]
 ; NO_NEON-NEXT:    ldr w13, [sp, #72]
-; NO_NEON-NEXT:    mov w9, w3
-; NO_NEON-NEXT:    str x8, [x0, #16]
-; NO_NEON-NEXT:    ldr w8, [sp, #8]
+; NO_NEON-NEXT:    mov w8, w3
+; NO_NEON-NEXT:    str x9, [x0, #16]
+; NO_NEON-NEXT:    ldr w9, [sp, #8]
 ; NO_NEON-NEXT:    mov w11, w1
 ; NO_NEON-NEXT:    orr x10, x17, x14, lsl #32
-; NO_NEON-NEXT:    orr x9, x9, x12, lsl #32
+; NO_NEON-NEXT:    orr x8, x8, x12, lsl #32
 ; NO_NEON-NEXT:    orr x12, x13, x2, lsl #32
-; NO_NEON-NEXT:    orr x8, x11, x8, lsl #32
+; NO_NEON-NEXT:    orr x9, x11, x9, lsl #32
 ; NO_NEON-NEXT:    str x10, [x0, #48]
-; NO_NEON-NEXT:    str x9, [x0, #24]
-; NO_NEON-NEXT:    stp x8, x12, [x0]
+; NO_NEON-NEXT:    str x8, [x0, #24]
+; NO_NEON-NEXT:    stp x9, x12, [x0]
 ; NO_NEON-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: store_factor3_wide:
@@ -3283,8 +3283,8 @@ define void @store_factor3_wide_intrinsic(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1
 ; NO_NEON-NEXT:    // kill: def $w6 killed $w6 def $x6
 ; NO_NEON-NEXT:    // kill: def $w4 killed $w4 def $x4
 ; NO_NEON-NEXT:    mov w18, w7
-; NO_NEON-NEXT:    ldr w9, [sp, #64]
-; NO_NEON-NEXT:    ldr w8, [sp, #120]
+; NO_NEON-NEXT:    ldr w8, [sp, #64]
+; NO_NEON-NEXT:    ldr w9, [sp, #120]
 ; NO_NEON-NEXT:    mov w17, w5
 ; NO_NEON-NEXT:    ldr w14, [sp, #128]
 ; NO_NEON-NEXT:    orr x10, x10, x11, lsl #32
@@ -3293,36 +3293,36 @@ define void @store_factor3_wide_intrinsic(ptr %ptr, <8 x i32> %v0, <8 x i32> %v1
 ; NO_NEON-NEXT:    ldr w13, [sp, #32]
 ; NO_NEON-NEXT:    // kill: def $w2 killed $w2 def $x2
 ; NO_NEON-NEXT:    ldr w15, [sp, #88]
-; NO_NEON-NEXT:    orr x9, x9, x14, lsl #32
-; NO_NEON-NEXT:    orr x8, x8, x11, lsl #32
+; NO_NEON-NEXT:    orr x8, x8, x14, lsl #32
+; NO_NEON-NEXT:    orr x9, x9, x11, lsl #32
 ; NO_NEON-NEXT:    ldr w16, [sp, #16]
 ; NO_NEON-NEXT:    ldr w11, [sp, #56]
 ; NO_NEON-NEXT:    orr x12, x12, x6, lsl #32
 ; NO_NEON-NEXT:    ldr w14, [sp, #40]
-; NO_NEON-NEXT:    str x9, [x0, #88]
-; NO_NEON-NEXT:    ldr w9, [sp, #96]
-; NO_NEON-NEXT:    str x8, [x0, #80]
-; NO_NEON-NEXT:    ldr w8, [sp, #80]
+; NO_NEON-NEXT:    str x8, [x0, #88]
+; NO_NEON-NEXT:    ldr w8, [sp, #96]
+; NO_NEON-NEXT:    str x9, [x0, #80]
+; NO_NEON-NEXT:    ldr w9, [sp, #80]
 ; NO_NEON-NEXT:    orr x11, x18, x11, lsl #32
-; NO_NEON-NEXT:    orr x9, x13, x9, lsl #32
+; NO_NEON-NEXT:    orr x8, x13, x8, lsl #32
 ; NO_NEON-NEXT:    orr x13, x15, x4, lsl #32
 ; NO_NEON-NEXT:    stp x12, x10, [x0, #56]
-; NO_NEON-NEXT:    orr x8, x16, x8, lsl #32
+; NO_NEON-NEXT:    orr x9, x16, x9, lsl #32
 ; NO_NEON-NEXT:    ldr w12, [sp, #24]
 ; NO_NEON-NEXT:    str x11, [x0, #72]
-; NO_NEON-NEXT:    stp x13, x9, [x0, #32]
+; NO_NEON-NEXT:    stp x13, x8, [x0, #32]
 ; NO_NEON-NEXT:    ldr w13, [sp, #72]
-; NO_NEON-NEXT:    mov w9, w3
-; NO_NEON-NEXT:    str x8, [x0, #16]
-; NO_NEON-NEXT:    ldr w8, [sp, #8]
+; NO_NEON-NEXT:    mov w8, w3
+; NO_NEON-NEXT:    str x9, [x0, #16]
+; NO_NEON-NEXT:    ldr w9, [sp, #8]
 ; NO_NEON-NEXT:    mov w11, w1
 ; NO_NEON-NEXT:    orr x10, x17, x14, lsl #32
-; NO_NEON-NEXT:    orr x9, x9, x12, lsl #32
+; NO_NEON-NEXT:    orr x8, x8, x12, lsl #32
 ; NO_NEON-NEXT:    orr x12, x13, x2, lsl #32
-; NO_NEON-NEXT:    orr x8, x11, x8, lsl #32
+; NO_NEON-NEXT:    orr x9, x11, x9, lsl #32
 ; NO_NEON-NEXT:    str x10, [x0, #48]
-; NO_NEON-NEXT:    str x9, [x0, #24]
-; NO_NEON-NEXT:    stp x8, x12, [x0]
+; NO_NEON-NEXT:    str x8, [x0, #24]
+; NO_NEON-NEXT:    stp x9, x12, [x0]
 ; NO_NEON-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: store_factor3_wide_intrinsic:

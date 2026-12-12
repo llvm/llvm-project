@@ -74,5 +74,7 @@ void ContiguousBlobAccumulator::updateDataAt(uint64_t Pos, const void *Data,
            "update range is invalid without reaching the output size limit");
     return;
   }
-  memcpy(&Buf[Pos - InitialOffset], Data, Size);
+  // Data may be null when Size is 0 (e.g. an empty vector's data()).
+  if (Size)
+    memcpy(&Buf[Pos - InitialOffset], Data, Size);
 }

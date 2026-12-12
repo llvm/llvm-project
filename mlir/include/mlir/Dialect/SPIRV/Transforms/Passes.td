@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def SPIRVCanonicalizeGLPass : Pass<"spirv-canonicalize-gl", ""> {
+class SPIRVPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::spirv";
+}
+
+def SPIRVCanonicalizeGLPass : SPIRVPass<"spirv-canonicalize-gl", ""> {
   let summary = "Canonicalize GLSL ops";
   let description = [{
     Pass to run canoncalization patterns that involve GL ops.
@@ -21,7 +26,7 @@ def SPIRVCanonicalizeGLPass : Pass<"spirv-canonicalize-gl", ""> {
 }
 
 def SPIRVCompositeTypeLayoutPass
-    : Pass<"decorate-spirv-composite-type-layout", "mlir::ModuleOp"> {
+    : SPIRVPass<"decorate-spirv-composite-type-layout", "mlir::ModuleOp"> {
   let summary = "Decorate SPIR-V composite type with layout info";
   let description = [{
     Module pass that converts composite types used by objects in the
@@ -31,7 +36,7 @@ def SPIRVCompositeTypeLayoutPass
   }];
 }
 
-def SPIRVLowerABIAttributesPass : Pass<"spirv-lower-abi-attrs", "spirv::ModuleOp"> {
+def SPIRVLowerABIAttributesPass : SPIRVPass<"spirv-lower-abi-attrs", "spirv::ModuleOp"> {
   let summary = "Lower SPIR-V ABI attributes to global variables and entry points";
   let description = [{
     Operation pass that lowers the ABI attributes specified during
@@ -45,19 +50,19 @@ def SPIRVLowerABIAttributesPass : Pass<"spirv-lower-abi-attrs", "spirv::ModuleOp
   }];
 }
 
-def SPIRVRewriteInsertsPass : Pass<"spirv-rewrite-inserts", "spirv::ModuleOp"> {
+def SPIRVRewriteInsertsPass : SPIRVPass<"spirv-rewrite-inserts", "spirv::ModuleOp"> {
   let summary = "Rewrite sequential chains of `spirv.CompositeInsert` operations "
                 "into `spirv.CompositeConstruct` operations";
 }
 
 def SPIRVUnifyAliasedResourcePass
-    : Pass<"spirv-unify-aliased-resource", "spirv::ModuleOp"> {
+    : SPIRVPass<"spirv-unify-aliased-resource", "spirv::ModuleOp"> {
   let summary = "Unify access of multiple aliased resources into access of one "
                 "single resource";
   let constructor = "mlir::spirv::createUnifyAliasedResourcePass()";
 }
 
-def SPIRVUpdateVCEPass : Pass<"spirv-update-vce", "spirv::ModuleOp"> {
+def SPIRVUpdateVCEPass : SPIRVPass<"spirv-update-vce", "spirv::ModuleOp"> {
   let summary = "Deduce and attach minimal (version, capabilities, extensions) "
                 "requirements to spirv.module ops";
   let description = [{
@@ -72,13 +77,13 @@ def SPIRVUpdateVCEPass : Pass<"spirv-update-vce", "spirv::ModuleOp"> {
   }];
 }
 
-def SPIRVWebGPUPreparePass : Pass<"spirv-webgpu-prepare", "spirv::ModuleOp"> {
+def SPIRVWebGPUPreparePass : SPIRVPass<"spirv-webgpu-prepare", "spirv::ModuleOp"> {
   let summary = "Prepare SPIR-V to target WebGPU by expanding unsupported ops "
                 "and replacing with supported ones";
 }
 
 def SPIRVReplicatedConstantCompositePass
-    : Pass<"spirv-promote-to-replicated-constants", "spirv::ModuleOp"> {
+    : SPIRVPass<"spirv-promote-to-replicated-constants", "spirv::ModuleOp"> {
   let summary = "Convert splat composite constants and spec constants to "
                 "corresponding replicated constant composite ops defined by "
                 "SPV_EXT_replicated_composites";

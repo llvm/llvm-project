@@ -38,6 +38,12 @@ public:
       : BaseT(TM, F.getDataLayout()), ST(TM->getSubtargetImpl(F)),
         TLI(ST->getTargetLowering()) {}
 
+  /// \name Scalar TTI Implementations
+  /// @{
+  bool isLSRCostLess(const TTI::LSRCost &C1,
+                     const TTI::LSRCost &C2) const override;
+  /// @}
+
   /// \name Vector TTI Implementations
   /// @{
   enum SparcRegisterClass { GPRRC, FPRRC, FP128RRC, VRRC };

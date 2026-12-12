@@ -96,6 +96,9 @@ void f() {
   S singleS2 = {42,};         
   // CHECK-MESSAGES: :[[@LINE-1]]:19: warning: initializer list should not have a trailing comma
   // CHECK-FIXES:  S singleS2 = {42};      
+
+  int x = {123 +
+           456};
 }
 
 struct N { S a, b; };
@@ -205,3 +208,46 @@ int comma_from_macro[] = {
     1
     COMMA
 };
+
+void nestedSingleMultiLine() {
+  struct Wrapper { S s; };
+  Wrapper w = {
+    {1,
+     2,}
+  };
+  N n2 = {
+    {1, 2},
+    {
+      3,
+      4,
+    }
+  };
+  // CHECK-MESSAGES: :[[@LINE-2]]:6: warning: initializer list should have a trailing comma
+  // CHECK-FIXES: N n2 = {
+  // CHECK-FIXES-NEXT:   {1, 2},
+  // CHECK-FIXES-NEXT:   {
+  // CHECK-FIXES-NEXT:     3,
+  // CHECK-FIXES-NEXT:     4,
+  // CHECK-FIXES-NEXT:   },
+  // CHECK-FIXES-NEXT: };
+}
+
+enum SingleMultiLineEnum { SML = 1 +
+                                 2 };
+enum TwoMultiLineEnum {
+  TML1,
+  TML2 = 1 +
+         2
+};
+// CHECK-MESSAGES: :[[@LINE-2]]:11: warning: enum should have a trailing comma
+// CHECK-FIXES: TML1,
+// CHECK-FIXES-NEXT: TML2 = 1 +
+// CHECK-FIXES-NEXT: 2,
+// CHECK-FIXES-NEXT: };
+
+template <typename T, typename U>
+struct SizeSum {
+  enum { value = sizeof(T) +
+                 sizeof(U) };
+};
+SizeSum<int, char> sizeSum;

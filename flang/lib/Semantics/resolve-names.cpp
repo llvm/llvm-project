@@ -895,7 +895,6 @@ public:
   void CollectUseRenames(const parser::UseStmt &);
   void AddImplicitUseModules();
   void ClearUseRenames() { useRenames_.clear(); }
-  void ClearUseOnly() { useOnly_.clear(); }
   void ClearModuleUses() {
     intrinsicUses_.clear();
     nonIntrinsicUses_.clear();
@@ -912,8 +911,6 @@ private:
   Scope *useModuleScope_{nullptr};
   // Names that have appeared in a rename clause of USE statements
   std::set<std::pair<SourceName, SourceName>> useRenames_;
-  // Names that have appeared in an ONLY clause of a USE statement
-  std::set<std::pair<SourceName, Scope *>> useOnly_;
   // Intrinsic and non-intrinsic (explicit or not) module names that
   // have appeared in USE statements; used for C1406 warnings.
   std::set<SourceName> intrinsicUses_;
@@ -941,13 +938,6 @@ private:
     return useModuleScope_ && useModuleScope_->symbol() &&
         useRenames_.find({name, useModuleScope_->symbol()->name()}) !=
         useRenames_.end();
-  }
-  // Record a name appearing in a USE ONLY clause
-  void AddUseOnly(const SourceName &name) {
-    useOnly_.emplace(std::make_pair(name, useModuleScope_));
-  }
-  bool IsUseOnly(const SourceName &name) const {
-    return useOnly_.find({name, useModuleScope_}) != useOnly_.end();
   }
   Scope *FindModule(const parser::Name &, std::optional<bool> isIntrinsic,
       Scope *ancestor = nullptr);
@@ -3338,6 +3328,24 @@ Scope &ScopeHandler::NonDerivedTypeScope() {
   return currScope_->IsDerivedType() ? currScope_->parent() : *currScope_;
 }
 
+// True when the scope is that of a CUDA Fortran device subprogram (DEVICE,
+// GLOBAL or GRID_GLOBAL), or of a BLOCK construct in one. The objects of such
+// a scope implicitly get the CUDA DEVICE attribute.
+static bool InCUDADeviceSubprogram(const Scope &scope) {
+  const Symbol *symbol{scope.kind() == Scope::Kind::BlockConstruct
+          ? GetProgramUnitContaining(scope).GetSymbol()
+          : scope.GetSymbol()};
+  if (const auto *details{
+          symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
+    if (auto attrs{details->cudaSubprogramAttrs()}) {
+      return *attrs == common::CUDASubprogramAttrs::Device ||
+          *attrs == common::CUDASubprogramAttrs::Global ||
+          *attrs == common::CUDASubprogramAttrs::Grid_Global;
+    }
+  }
+  return false;
+}
+
 static void SetImplicitCUDADevice(Symbol &symbol) {
   if (auto *object{symbol.detailsIf<ObjectEntityDetails>()}) {
     if (!object->cudaDataAttr() && !IsValue(symbol) &&
@@ -3387,30 +3395,13 @@ void ScopeHandler::PopScope() {
   // Entities that are not yet classified as objects or procedures are now
   // assumed to be objects.
   // TODO: Statement functions
-  bool inDeviceSubprogram{false};
-  const Symbol *scopeSym{currScope().GetSymbol()};
-  if (currScope().kind() == Scope::Kind::BlockConstruct) {
-    scopeSym = GetProgramUnitContaining(currScope()).GetSymbol();
-  }
-  if (scopeSym) {
-    if (auto *details{scopeSym->detailsIf<SubprogramDetails>()}) {
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
-      }
-    }
-  }
   for (auto &pair : currScope()) {
     ConvertToObjectEntity(*pair.second);
   }
 
   // Apply CUDA device attributes if in a device subprogram
-  if (inDeviceSubprogram && currScope().kind() == Scope::Kind::BlockConstruct) {
+  if (currScope().kind() == Scope::Kind::BlockConstruct &&
+      InCUDADeviceSubprogram(currScope())) {
     for (auto &pair : currScope()) {
       SetImplicitCUDADevice(*pair.second);
     }
@@ -3963,11 +3954,9 @@ bool ModuleVisitor::Pre(const parser::Only &x) {
   common::visit(common::visitors{
                     [&](const Indirection<parser::GenericSpec> &generic) {
                       GenericSpecInfo genericSpecInfo{generic.value()};
-                      AddUseOnly(genericSpecInfo.symbolName());
                       AddUse(genericSpecInfo);
                     },
                     [&](const parser::Name &name) {
-                      AddUseOnly(name.source);
                       Resolve(name, AddUse(name.source, name.source).use);
                     },
                     [&](const parser::Rename &rename) { Walk(rename); },
@@ -4115,19 +4104,9 @@ void ModuleVisitor::AddUseForCommonBlocks() {
 }
 
 void ModuleVisitor::AddImplicitUseModules() {
-  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram) {
+  if (InModuleFile() || currScope().kind() != Scope::Kind::Subprogram ||
+      InCUDADeviceSubprogram(currScope())) {
     return;
-  }
-  if (const Symbol *symbol{currScope().symbol()}) {
-    if (const auto *details{symbol->detailsIf<SubprogramDetails>()}) {
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          return;
-        }
-      }
-    }
   }
   for (const std::string &module : context().implicitUseModules()) {
     if (module.empty()) {
@@ -9902,16 +9881,18 @@ private:
   std::set<SourceName> asyncIONames_;
 };
 
-// Any data list item or SIZE= specifier of an I/O data transfer statement
-// with ASYNCHRONOUS="YES" implicitly has the ASYNCHRONOUS attribute in the
-// local scope.
+// Any variable that is a data list item or SIZE= specifier of an I/O data
+// transfer statement with ASYNCHRONOUS="YES" implicitly has the ASYNCHRONOUS
+// attribute in the local scope.
 void ConstructVisitor::HandleImpliedAsynchronousInScope(
     const parser::Block &block) {
   ExecutionPartAsyncIOSkimmer skimmer{context()};
   skimmer.Walk(block);
   for (auto name : skimmer.asyncIONames()) {
     if (Symbol * symbol{currScope().FindSymbol(name)}) {
-      if (!symbol->attrs().test(Attr::ASYNCHRONOUS)) {
+      // A named constant is not a variable and cannot be ASYNCHRONOUS.
+      if (!symbol->attrs().test(Attr::ASYNCHRONOUS) &&
+          !IsNamedConstant(symbol->GetUltimate())) {
         if (&symbol->owner() != &currScope()) {
           symbol = &*currScope()
                          .try_emplace(name, HostAssocDetails{*symbol})
@@ -10931,7 +10912,6 @@ bool ResolveNamesVisitor::Pre(const parser::SpecificationPart &x) {
   AddImplicitUseModules();
   UseCUDABuiltinNames();
   ClearUseRenames();
-  ClearUseOnly();
   ClearModuleUses();
   Walk(importStmts);
   HandleDerivedTypesInImplicitStmts(implicitPart, decls);
@@ -11257,12 +11237,10 @@ void ResolveNamesVisitor::FinishSpecificationPart(
     if (symbol && !symbol->has<UseDetails>() &&
         !symbol->has<UseErrorDetails>() && !symbol->has<HostAssocDetails>()) {
       ApplyAlignDirective(*name, *symbol, value);
-    } else if (Symbol * other{symbol ? symbol : FindSymbol(*name)}) {
-      SayWithDecl(*name, *other,
-          "'%s' must be declared in this scoping unit to be aligned with !DIR$ ALIGN"_err_en_US);
     } else {
-      Say(*name,
-          "'%s' must be declared in this scoping unit to be aligned with !DIR$ ALIGN"_err_en_US);
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not declared in this specification part"_warn_en_US,
+          name->source);
     }
   }
   specPartState_.alignRequests.clear();
@@ -11277,103 +11255,92 @@ void ResolveNamesVisitor::Post(const parser::EndTypeStmt &) {
     if (auto iter{currScope().find(name->source)}; iter != currScope().end()) {
       ApplyAlignDirective(*name, *iter->second, value);
     } else {
-      Say(*name,
-          "'%s' must be a component declared in this derived type definition to be aligned with !DIR$ ALIGN"_err_en_US);
+      context().Warn(common::UsageWarning::IgnoredDirective, name->source,
+          "!DIR$ ALIGN is ignored for '%s' because it is not a component declared in this derived type definition"_warn_en_US,
+          name->source);
     }
   }
   componentAlignRequests_.clear();
 }
 
-// True when the objects of the scope, which is that of a subprogram or of a
-// BLOCK construct in one, implicitly get the CUDA DEVICE attribute.
-static bool InCUDADeviceSubprogram(const Scope &scope) {
-  const Symbol *symbol{scope.kind() == Scope::Kind::BlockConstruct
-          ? GetProgramUnitContaining(scope).GetSymbol()
-          : scope.GetSymbol()};
-  if (const auto *details{
-          symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
-    if (auto attrs{details->cudaSubprogramAttrs()}) {
-      return *attrs == common::CUDASubprogramAttrs::Device ||
-          *attrs == common::CUDASubprogramAttrs::Global ||
-          *attrs == common::CUDASubprogramAttrs::Grid_Global;
-    }
-  }
-  return false;
-}
-
 // Record a !DIR$ ALIGN request on an object declared in the current scope.
 // A request that is ignored is not recorded, so that neither lowering nor
-// the module file sees it. A request on an object that the directive may not
-// apply to is recorded, and diagnosed with the other declaration checks.
+// the module file sees it.
 void ResolveNamesVisitor::ApplyAlignDirective(
     const parser::Name &name, Symbol &symbol, std::uint64_t value) {
   Resolve(name, &symbol);
-  ConvertToObjectEntity(symbol);
-  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
-  if (!object) {
-    SayWithDecl(name, symbol,
-        "'%s' must be a variable to be aligned with !DIR$ ALIGN"_err_en_US);
-    return;
-  }
   // Detect duplicate (via iter->second) and the first use. Note that multiple
   // align directives with the same alignment value are allowed.
-  auto [iter, isFirstRequest]{
+  auto [iter, inserted]{
       specPartState_.requestedAlignments.emplace(&symbol, value)};
   if (iter->second != value) {
     SayWithDecl(name, symbol,
         "'%s' already has a different !DIR$ ALIGN alignment"_err_en_US);
     return;
   }
-  bool isAllocatableOrPointer{IsAllocatableOrPointer(symbol)};
-  bool mayNotApply{IsDummy(symbol) || IsFunctionResult(symbol) ||
-      IsNamedConstant(symbol) || evaluate::IsCoarray(symbol) ||
-      symbol.test(Symbol::Flag::CrayPointee)};
-  if (!mayNotApply) {
-    // The placement of an object in COMMON or EQUIVALENCE storage is fixed
-    // by storage association. The storage of a CUDA Fortran variable, of a
-    // BIND(C) variable, and of an ALLOCATABLE or POINTER object is not
-    // aligned yet. Neither is a component: the layout of a derived type
-    // does not take the request into account yet.
-    if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
-      // A local variable of a device subprogram gets the DEVICE attribute
-      // implicitly, after the specification part.
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (symbol.attrs().test(Attr::BIND_C)) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (isAllocatableOrPointer) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
-    } else if (symbol.owner().IsDerivedType()) {
-      if (isFirstRequest) {
-        context().Warn(common::UsageWarning::IgnoredDirective, name.source,
-            "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US,
-            name.source);
-      }
-      return;
+  // The lambda below uses a copy, because a structured binding cannot be
+  // captured before C++20.
+  bool isFirstRequest{inserted};
+  // A name gets one warning, however many directives name it.
+  auto ignore{[&](parser::MessageFixedText &&text) {
+    if (isFirstRequest) {
+      context().Warn(common::UsageWarning::IgnoredDirective, name.source,
+          std::move(text), name.source);
     }
+  }};
+  // An ignored request must not change what the name is: a dummy argument
+  // that has only a type so far may still turn out to be a procedure. So
+  // these two are tested before the name is made an object.
+  if (IsDummy(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a dummy argument"_warn_en_US);
+    return;
+  } else if (IsFunctionResult(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a function result"_warn_en_US);
+    return;
   }
-  object->set_alignment(value);
+  ConvertToObjectEntity(symbol);
+  auto *object{symbol.detailsIf<ObjectEntityDetails>()};
+  if (!object) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is not a variable"_warn_en_US);
+  } else if (IsNamedConstant(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a named constant"_warn_en_US);
+  } else if (evaluate::IsCoarray(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a coarray"_warn_en_US);
+  } else if (symbol.test(Symbol::Flag::CrayPointee)) {
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is a Cray pointee"_warn_en_US);
+  } else if (FindCommonBlockContaining(symbol) || FindEquivalenceSet(symbol)) {
+    // The placement of an object in COMMON or EQUIVALENCE storage is fixed
+    // by storage association.
+    ignore(
+        "!DIR$ ALIGN is ignored for '%s' because it is in COMMON or EQUIVALENCE storage"_warn_en_US);
+  } else if (object->cudaDataAttr() || InCUDADeviceSubprogram(currScope())) {
+    // The storage of a CUDA Fortran variable is not aligned yet. A local
+    // variable of a device subprogram gets the DEVICE attribute implicitly,
+    // after the specification part.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for CUDA Fortran variable '%s' and was ignored"_warn_en_US);
+  } else if (symbol.attrs().test(Attr::BIND_C)) {
+    // Neither is the storage of a BIND(C) variable, or of an ALLOCATABLE or
+    // POINTER object.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for BIND(C) variable '%s' and was ignored"_warn_en_US);
+  } else if (IsAllocatableOrPointer(symbol)) {
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for ALLOCATABLE or POINTER '%s' and was ignored"_warn_en_US);
+  } else if (symbol.owner().IsDerivedType()) {
+    // The layout of a derived type does not take the request into account
+    // yet.
+    ignore(
+        "!DIR$ ALIGN is not yet implemented for component '%s' and was ignored"_warn_en_US);
+  } else {
+    object->set_alignment(value);
+  }
 }
 
 // Analyze the bodies of statement functions now that the symbols in this
@@ -11673,6 +11640,9 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
       if (SubprogramDetails *
           subp{symbol ? symbol->detailsIf<SubprogramDetails>() : nullptr}) {
         subp->set_defaultIgnoreTKR(true);
+        // The directive names no dummy argument; note it on the subprogram.
+        context().NoteSymbolDirective(
+            *symbol, SemanticsContext::SymbolDirective::IgnoreTKR, x.source);
       }
     } else {
       for (const parser::CompilerDirective::IgnoreTKR &item : *tkr) {
@@ -11735,6 +11705,8 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
           ConvertToObjectEntity(*symbol);
           if (auto *object{symbol->detailsIf<ObjectEntityDetails>()}) {
             object->set_ignoreTKR(set);
+            context().NoteSymbolDirective(*symbol,
+                SemanticsContext::SymbolDirective::IgnoreTKR, name.source);
           } else {
             SayWithDecl(name, *symbol, "'%s' must be an object"_err_en_US);
           }
@@ -11745,12 +11717,17 @@ void ResolveNamesVisitor::Post(const parser::CompilerDirective &x) {
                  std::get_if<parser::CompilerDirective::Align>(&x.u)}) {
     // !DIR$ ALIGN(n) :: names -- request an alignment for each named object.
     if (currScope().IsTopLevel()) {
-      Say(x.source,
-          "!DIR$ ALIGN directive must appear in a program unit"_err_en_US);
+      // No scope contains the source of a directive outside every program
+      // unit, and context().Warn() needs one.
+      if (context().ShouldWarn(common::UsageWarning::IgnoredDirective)) {
+        Say(x.source,
+            "!DIR$ ALIGN directive is ignored because it is not in a program unit"_warn_en_US)
+            .set_usageWarning(common::UsageWarning::IgnoredDirective);
+      }
       return;
     } else if (!inSpecificationPart_) {
-      Say(x.source,
-          "!DIR$ ALIGN directive must appear in the specification part"_err_en_US);
+      context().Warn(common::UsageWarning::IgnoredDirective, x.source,
+          "!DIR$ ALIGN directive is ignored because it is not in the specification part"_warn_en_US);
       return;
     }
     constexpr std::uint64_t maxAlignment{std::uint64_t{1} << 28};
@@ -11797,6 +11774,9 @@ bool ResolveNamesVisitor::Pre(const parser::ProgramUnit &x) {
   if (std::holds_alternative<common::Indirection<parser::CompilerDirective>>(
           x.u)) {
     // TODO: global directives
+    // The directive is in no program unit: leave the scope of the previous
+    // one.
+    SetScope(topScope_);
     return true;
   }
   if (std::holds_alternative<
@@ -12003,7 +11983,9 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
       },
       node.stmt());
   Walk(node.spec());
-  bool inDeviceSubprogram{false};
+  // Check the current procedure is a device procedure to apply implicit
+  // attribute at the end.
+  bool inDeviceSubprogram{InCUDADeviceSubprogram(scope)};
   // If this is a function, convert result to an object. This is to prevent the
   // result from being converted later to a function symbol if it is called
   // inside the function.
@@ -12016,15 +11998,6 @@ void ResolveNamesVisitor::ResolveSpecificationParts(ProgramTree &node) {
     if (auto *details{symbol->detailsIf<SubprogramDetails>()}) {
       if (details->isFunction()) {
         ConvertToObjectEntity(const_cast<Symbol &>(details->result()));
-      }
-      // Check the current procedure is a device procedure to apply implicit
-      // attribute at the end.
-      if (auto attrs{details->cudaSubprogramAttrs()}) {
-        if (*attrs == common::CUDASubprogramAttrs::Device ||
-            *attrs == common::CUDASubprogramAttrs::Global ||
-            *attrs == common::CUDASubprogramAttrs::Grid_Global) {
-          inDeviceSubprogram = true;
-        }
       }
     }
   }
