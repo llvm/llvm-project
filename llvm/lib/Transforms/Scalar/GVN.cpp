@@ -3546,9 +3546,11 @@ bool GVNPassImpl::propagateEquality(
         LeaderTable.insert(LVN, RHS, BB);
 
     // Replace all occurrences of 'LHS' with 'RHS' everywhere in the scope.  As
-    // LHS always has at least one use that is not dominated by Root, this will
-    // never do anything if LHS has only one use.
-    if (!LHS->hasOneUse()) {
+    // LHS usually has at least one use that is not dominated by Root, this will
+    // never do anything if LHS has only one use. The exception is a cast whose
+    // equality was derived from its operand below: its only use may well be
+    // in the scope.
+    if (!LHS->hasOneUse() || isa<CastInst>(LHS)) {
       // Create a callback that captures the DL.
       auto CanReplacePointersCallBack = [&DL](const Use &U, const Value *To) {
         return canReplacePointersInUseIfEqual(U, To, DL);
@@ -3568,6 +3570,45 @@ bool GVNPassImpl::propagateEquality(
         // Cached information for anything that uses LHS will be invalid.
         if (MD)
           MD->invalidateCachedPointerInfo(LHS);
+      }
+    }
+
+    // If LHS is known to equal an integer constant, then every integer
+    // extension or truncation of LHS is known to equal the corresponding
+    // folded constant. For example, if "%c" == "true" then "zext i1 %c to i32"
+    // == "1" in the scope. Skip casts whose poison-generating flags are
+    // violated by the constant: such a cast is poison, and deducing an
+    // equality for it (e.g. "trunc nuw" == "false") would let later
+    // deductions constrain LHS incorrectly.
+    if (auto *RHSC = dyn_cast<ConstantInt>(RHS)) {
+      const APInt &C = RHSC->getValue();
+      for (User *U : LHS->users()) {
+        auto *Cast = dyn_cast<CastInst>(U);
+        if (!Cast)
+          continue;
+        unsigned DstBits = Cast->getType()->getScalarSizeInBits();
+        APInt Folded;
+        switch (Cast->getOpcode()) {
+        case Instruction::ZExt:
+          if (Cast->hasNonNeg() && C.isNegative())
+            continue;
+          Folded = C.zext(DstBits);
+          break;
+        case Instruction::SExt:
+          Folded = C.sext(DstBits);
+          break;
+        case Instruction::Trunc: {
+          auto *Trunc = cast<TruncInst>(Cast);
+          if ((Trunc->hasNoUnsignedWrap() && !C.isIntN(DstBits)) ||
+              (Trunc->hasNoSignedWrap() && !C.isSignedIntN(DstBits)))
+            continue;
+          Folded = C.trunc(DstBits);
+          break;
+        }
+        default:
+          continue;
+        }
+        Worklist.emplace_back(Cast, ConstantInt::get(Cast->getType(), Folded));
       }
     }
 
