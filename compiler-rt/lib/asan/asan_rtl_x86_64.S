@@ -69,6 +69,9 @@ CLABEL(reg, op, 4, i): ;\
         mov    %##reg,%rdi ;\
         jmp    __asan_report_##op##4_asm ;\
 
+// Align 1/2/4-byte thunks to 64 bytes (2^6): they are >32 bytes due to the
+// partial-granule check, so 64-byte alignment keeps each thunk in one cache
+// line without increasing stride.
 #define ASAN_MEMORY_ACCESS_CALLBACK_ADD_1(reg, op) \
 BEGINF(reg, op, 1, add, 6) ;\
         ASAN_MEMORY_ACCESS_INITIAL_CHECK_ADD(reg, op, 1) ;\
@@ -105,6 +108,8 @@ FLABEL(reg, op, s, i): ;\
         mov    %##reg,%rdi ;\
         jmp    __asan_report_##op##s##_asm;\
 
+// Align 8/16-byte thunks to 32 bytes (2^5): their fast path fits in 32 bytes
+// (and the full thunk for 32-bit shadow offsets), packing two per cache line.
 #define ASAN_MEMORY_ACCESS_CALLBACK_ADD_8(reg, op) \
 BEGINF(reg, op, 8, add, 5) ;\
         ASAN_MEMORY_ACCESS_CHECK_ADD(reg, op, 8, cmpb) ;\
