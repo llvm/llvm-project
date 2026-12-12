@@ -17,7 +17,6 @@
 //     constexpr auto begin() requires (!__simple_view<V>);
 //     constexpr auto begin() const requires forward_range<const V>;
 
-#include <algorithm>
 #include <cassert>
 #include <iterator>
 #include <ranges>
