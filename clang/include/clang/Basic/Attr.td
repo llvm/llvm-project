@@ -959,6 +959,28 @@ def SafeCxxUnwrap : InheritableAttr {
   let Documentation = [SafeCxxUnwrapDocs];
 }
 
+// [Safe C++] [[unsafe::send(cond)]] and [[unsafe::sync(cond)]] on a class:
+// whether the class is send (may be moved to another thread) and sync (may be
+// shared between threads), overriding the derivation from its subobjects. A
+// missing condition is true.
+def SafeCxxSend : InheritableAttr {
+  let Spellings = [CXX11<"unsafe", "send">];
+  let Args = [ExprArgument<"Cond", /*opt=*/1>];
+  let Subjects = SubjectList<[Record]>;
+  let MeaningfulToClassTemplateDefinition = 1;
+  let TemplateDependent = 1;
+  let Documentation = [SafeCxxSendSyncDocs];
+}
+
+def SafeCxxSync : InheritableAttr {
+  let Spellings = [CXX11<"unsafe", "sync">];
+  let Args = [ExprArgument<"Cond", /*opt=*/1>];
+  let Subjects = SubjectList<[Record]>;
+  let MeaningfulToClassTemplateDefinition = 1;
+  let TemplateDependent = 1;
+  let Documentation = [SafeCxxSendSyncDocs];
+}
+
 def SafeCxxSpecialDefinition : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

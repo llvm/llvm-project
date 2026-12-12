@@ -2847,6 +2847,14 @@ void StmtPrinter::VisitTypeTraitExpr(TypeTraitExpr *E) {
     E->getArg(0)->getType().print(OS, Policy);
     return;
   }
+  // Safe C++: 'T~is_send' and 'T~is_sync'.
+  if ((E->getTrait() == UTT_IsSafeCxxSend ||
+       E->getTrait() == UTT_IsSafeCxxSync) &&
+      E->getNumArgs() == 1) {
+    E->getArg(0)->getType().print(OS, Policy);
+    OS << (E->getTrait() == UTT_IsSafeCxxSend ? "~is_send" : "~is_sync");
+    return;
+  }
   OS << getTraitSpelling(E->getTrait()) << "(";
   for (unsigned I = 0, N = E->getNumArgs(); I != N; ++I) {
     if (I > 0)

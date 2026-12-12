@@ -368,6 +368,8 @@ static bool CheckUnaryTypeTraitTypeCompleteness(Sema &S, TypeTrait UTT,
   case UTT_IsClass:
   case UTT_IsFunction:
   case UTT_IsSafeCxxImpl:
+  case UTT_IsSafeCxxSend:
+  case UTT_IsSafeCxxSync:
   case UTT_IsReference:
   case UTT_IsArithmetic:
   case UTT_IsFundamental:
@@ -727,6 +729,9 @@ static bool EvaluateUnaryTypeTrait(Sema &Self, TypeTrait UTT,
     return T->isFunctionType();
   case UTT_IsSafeCxxImpl:
     return Self.isSafeCxxImplDefined(KeyLoc, T);
+  case UTT_IsSafeCxxSend:
+  case UTT_IsSafeCxxSync:
+    return Self.isSafeCxxSendOrSync(KeyLoc, T, UTT == UTT_IsSafeCxxSync);
 
     // Type trait expressions which correspond to the convenient composition
     // predicates in C++0x [meta.unary.comp].

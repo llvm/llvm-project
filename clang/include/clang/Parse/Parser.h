@@ -3019,6 +3019,11 @@ private:
   /// return true.
   bool TryAnnotateSafeCxxImplTemplateId();
 
+  /// Whether \p Tilde and \p Name, the tokens after a type, are the suffix
+  /// of the Safe C++ type trait `T~is_send` or `T~is_sync` where safety is
+  /// on.
+  bool isSafeCxxTypeTraitSuffix(const Token &Tilde, const Token &Name);
+
   /// If the current '(' begins a Safe C++ tuple type where safety is on,
   ///   tuple-type:
   ///     '(' ')'

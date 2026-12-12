@@ -9191,6 +9191,20 @@ public:
       SourceLocation TemplateKWLoc, const DeclarationNameInfo &NameInfo,
       const TemplateArgumentListInfo *TemplateArgs, const Scope *S);
 
+  /// Safe C++: whether \p T is send (may be moved to another thread) or, if
+  /// \p Sync, sync (may be shared between threads): from the class's
+  /// [[unsafe::send]] / [[unsafe::sync]] attribute, else derived from its
+  /// subobjects; builtin types are both, a borrow is sync if its pointee is
+  /// sync, `const T^` is send if T is sync and `T^` if T is send, a pointer
+  /// or legacy reference is either only if it refers to a function, and an
+  /// array or slice is either if its element is.
+  bool isSafeCxxSendOrSync(SourceLocation Loc, QualType T, bool Sync);
+
+  /// Safe C++: `T~is_send` or `T~is_sync`, \p Trait naming which.
+  ExprResult ActOnSafeCxxTypeTraitSuffix(SourceLocation Loc, ParsedType T,
+                                         IdentifierInfo *Trait,
+                                         SourceLocation EndLoc);
+
   /// Safe C++: qualified lookup into the complete impl \p Impl that found no
   /// member: finds the default methods of its interface of that name.
   bool LookupSafeCxxInterfaceDefault(LookupResult &R, CXXRecordDecl *Impl);

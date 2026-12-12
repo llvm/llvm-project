@@ -1607,6 +1607,11 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
     if (NextToken().is(tok::l_paren))
       return TPResult::Ambiguous;
 
+    // Safe C++: the type trait 'T~is_send' is an expression.
+    if (NextToken().is(tok::tilde) &&
+        isSafeCxxTypeTraitSuffix(NextToken(), GetLookAheadToken(2)))
+      return TPResult::False;
+
     // This is a function-style cast in all cases we disambiguate other than
     // one:
     //   struct S {

@@ -30,6 +30,8 @@
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/BitVector.h"
+#include "llvm/ADT/PointerIntPair.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include <deque>
 
@@ -3929,10 +3931,133 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
   }
 }
 
+/// Whether \p Interface is std2::send or std2::sync, which every type whose
+/// subobjects allow it implements; \p Sync says which.
+static bool isSafeCxxSendSyncInterface(const ClassTemplateDecl *Interface,
+                                       bool &Sync) {
+  const IdentifierInfo *II = Interface->getIdentifier();
+  if (!II || !(II->isStr("send") || II->isStr("sync")))
+    return false;
+  const auto *NS = dyn_cast<NamespaceDecl>(
+      Interface->getDeclContext()->getRedeclContext());
+  if (!NS || !NS->getIdentifier() || !NS->getIdentifier()->isStr("std2") ||
+      !NS->getDeclContext()->getRedeclContext()->isTranslationUnit())
+    return false;
+  Sync = II->isStr("sync");
+  return true;
+}
+
+namespace {
+/// Derives whether a type is send or sync from its structure.
+class SafeCxxSendSync {
+  Sema &S;
+  SourceLocation Loc;
+  /// The classes being derived, and whether for sync; a class that contains
+  /// itself (through a borrow) is assumed to have the property.
+  llvm::SmallPtrSet<const void *, 8> InProgress;
+
+public:
+  SafeCxxSendSync(Sema &S, SourceLocation Loc) : S(S), Loc(Loc) {}
+
+  bool get(QualType T, bool Sync) {
+    ASTContext &Context = S.Context;
+    T = Context.getCanonicalType(T);
+    if (T->isDependentType())
+      return false;
+    // A borrow may be shared if what it borrows may be shared. A shared borrow
+    // may be sent if what it borrows may be shared, a mutable borrow if what
+    // it borrows may be sent.
+    if (const auto *BT = T->getAs<BorrowType>()) {
+      QualType Pointee = BT->getPointeeType();
+      return get(Pointee, Sync || Pointee.isConstQualified());
+    }
+    if (T->isPointerType() || T->isReferenceType())
+      return T->getPointeeType()->isFunctionType();
+    if (T->isMemberPointerType() || T->isBlockPointerType())
+      return false;
+    if (const ArrayType *AT = Context.getAsArrayType(T))
+      return get(AT->getElementType(), Sync);
+    if (const auto *Slice = T->getAs<SafeCxxSliceType>())
+      return get(Slice->getElementType(), Sync);
+    if (const auto *AT = T->getAs<AtomicType>())
+      return get(AT->getValueType(), Sync);
+    if (T->isFunctionType() || T->isBuiltinType() || T->isEnumeralType() ||
+        T->isVectorType() || T->isAnyComplexType() || T->isBitIntType())
+      return true;
+    if (!T->isRecordType() || !S.isCompleteType(Loc, T))
+      return false;
+
+    const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+    if (!RD || !RD->hasDefinition())
+      return false;
+    RD = RD->getDefinition();
+    const Expr *Cond = nullptr;
+    bool HasAttr = false;
+    if (Sync) {
+      if (const auto *A = RD->getAttr<SafeCxxSyncAttr>()) {
+        HasAttr = true;
+        Cond = A->getCond();
+      }
+    } else if (const auto *A = RD->getAttr<SafeCxxSendAttr>()) {
+      HasAttr = true;
+      Cond = A->getCond();
+    }
+    if (HasAttr) {
+      if (!Cond)
+        return true;
+      bool Value = false;
+      return !Cond->isValueDependent() &&
+             Cond->EvaluateAsBooleanCondition(Value, Context) && Value;
+    }
+
+    const void *Key =
+        llvm::PointerIntPair<const CXXRecordDecl *, 1, bool>(RD, Sync)
+            .getOpaqueValue();
+    if (!InProgress.insert(Key).second)
+      return true;
+    bool Result =
+        llvm::all_of(RD->bases(),
+                     [&](const CXXBaseSpecifier &B) {
+                       return get(B.getType(), Sync);
+                     }) &&
+        llvm::all_of(RD->fields(),
+                     [&](const FieldDecl *F) { return get(F->getType(), Sync); });
+    InProgress.erase(Key);
+    return Result;
+  }
+};
+} // namespace
+
+bool Sema::isSafeCxxSendOrSync(SourceLocation Loc, QualType T, bool Sync) {
+  return SafeCxxSendSync(*this, Loc).get(T, Sync);
+}
+
+ExprResult Sema::ActOnSafeCxxTypeTraitSuffix(SourceLocation Loc, ParsedType T,
+                                             IdentifierInfo *Trait,
+                                             SourceLocation EndLoc) {
+  TypeSourceInfo *TSI = nullptr;
+  QualType Ty = GetTypeFromParser(T, &TSI);
+  if (Ty.isNull())
+    return ExprError();
+  if (!TSI)
+    TSI = Context.getTrivialTypeSourceInfo(Ty, Loc);
+  return BuildTypeTrait(Trait->isStr("is_sync") ? UTT_IsSafeCxxSync
+                                                : UTT_IsSafeCxxSend,
+                        Loc, {TSI}, EndLoc);
+}
+
 bool Sema::isSafeCxxImplDefined(SourceLocation Loc, QualType T) {
   const auto *RD = T->getAsCXXRecordDecl();
   if (!RD || !isSafeCxxImplRecord(RD))
     return false;
+  // Every type whose structure allows it implements std2::send and
+  // std2::sync.
+  QualType Self;
+  bool Sync;
+  if (ClassTemplateDecl *Interface = getSafeCxxImplInterface(RD, Self);
+      Interface && isSafeCxxSendSyncInterface(Interface, Sync) &&
+      isSafeCxxSendOrSync(Loc, Self, Sync))
+    return true;
   // Instantiates a partial specialization that matches, without diagnosing
   // the primary template's missing definition.
   return isCompleteType(Loc, T) && !RD->isInvalidDecl();

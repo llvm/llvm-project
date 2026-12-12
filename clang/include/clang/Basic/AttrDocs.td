@@ -8267,6 +8267,29 @@ copy assignment from an lvalue are accepted without ``cpy``.
   }];
 }
 
+def SafeCxxSendSyncDocs : Documentation {
+  let Category = DocCatType;
+  let Heading = "unsafe::send, unsafe::sync";
+  let Content = [{
+In Safe C++, a type is *send* if its values may be moved to another thread,
+and *sync* if they may be shared between threads; ``T~is_send``,
+``T~is_sync``, ``impl<T, std2::send>`` and ``impl<T, std2::sync>`` query
+this. A class is send (sync) when all its bases and members are.
+``[[unsafe::send(cond)]]`` and ``[[unsafe::sync(cond)]]`` on a class replace
+that derivation with the constant ``cond``, which may depend on template
+parameters; without an argument it is ``true``. The attributes are unsafe:
+the compiler cannot check that they are correct.
+
+.. code-block:: c++
+
+  #feature on safety
+  template<class T>
+  class [[unsafe::send(T~is_send), unsafe::sync(false)]] cell {
+    T value;
+  };
+  }];
+}
+
 def LifetimeOwnerDocs : Documentation {
   let Category = DocCatDecl;
   let Content = [{

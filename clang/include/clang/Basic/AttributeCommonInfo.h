@@ -82,7 +82,8 @@ public:
     VK,
     GSL,
     RISCV,
-    SAFETY // [Safe C++] [[safety::...]]
+    SAFETY, // [Safe C++] [[safety::...]]
+    UNSAFE  // [Safe C++] [[unsafe::...]]
   };
   enum class AttrArgsInfo {
     None,

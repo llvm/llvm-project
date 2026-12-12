@@ -429,6 +429,16 @@ def IsSafeCxxImpl : UnaryTrait {
   let Spelling = "__is_safecxx_impl";
 }
 
+// Safe C++ `T~is_send` and `T~is_sync`: whether T implements std2::send
+// (may be moved to another thread) or std2::sync (may be shared between
+// threads).
+def IsSafeCxxSend : UnaryTrait {
+  let Spelling = "__is_safecxx_send";
+}
+def IsSafeCxxSync : UnaryTrait {
+  let Spelling = "__is_safecxx_sync";
+}
+
 def ReferenceBindsToTemporary : BinaryTrait {
   let Spelling = "__reference_binds_to_temporary";
 }

@@ -237,7 +237,8 @@ getScopeFromNormalizedScopeName(StringRef ScopeName) {
       .Case("msvc", AttributeCommonInfo::Scope::MSVC)
       .Case("omp", AttributeCommonInfo::Scope::OMP)
       .Case("riscv", AttributeCommonInfo::Scope::RISCV)
-      .Case("safety", AttributeCommonInfo::Scope::SAFETY);
+      .Case("safety", AttributeCommonInfo::Scope::SAFETY)
+      .Case("unsafe", AttributeCommonInfo::Scope::UNSAFE);
 }
 
 unsigned AttributeCommonInfo::calculateAttributeSpellingListIndex() const {

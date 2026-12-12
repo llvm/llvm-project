@@ -1179,7 +1179,9 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
 
       else if ((!ColonIsSacred && Next.is(tok::colon)) ||
                Next.isOneOf(tok::coloncolon, tok::less, tok::l_paren,
-                            tok::l_brace)) {
+                            tok::l_brace) ||
+               (Next.is(tok::tilde) &&
+                isSafeCxxTypeTraitSuffix(Next, GetLookAheadToken(2)))) {
         // If TryAnnotateTypeOrScopeToken annotates the token, tail recurse.
         if (TryAnnotateTypeOrScopeToken(isAddressOfOperand))
           return ExprError();
@@ -1651,6 +1653,22 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
     DeclSpec DS(AttrFactory);
 
     ParseCXXSimpleTypeSpecifier(DS);
+
+    // Safe C++: simple-type-specifier '~' ('is_send' | 'is_sync')
+    if (isSafeCxxTypeTraitSuffix(Tok, NextToken())) {
+      Declarator DeclaratorInfo(DS, ParsedAttributesView::none(),
+                                DeclaratorContext::TypeName);
+      TypeResult Ty = Actions.ActOnTypeName(DeclaratorInfo);
+      ConsumeToken();
+      IdentifierInfo *Trait = Tok.getIdentifierInfo();
+      SourceLocation EndLoc = ConsumeToken();
+      if (Ty.isInvalid())
+        return ExprError();
+      Res = Actions.ActOnSafeCxxTypeTraitSuffix(DS.getBeginLoc(), Ty.get(),
+                                                Trait, EndLoc);
+      break;
+    }
+
     if (Tok.isNot(tok::l_paren) &&
         (!getLangOpts().CPlusPlus11 || Tok.isNot(tok::l_brace)))
       return ExprError(Diag(Tok, diag::err_expected_lparen_after_type)

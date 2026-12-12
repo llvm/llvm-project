@@ -5298,6 +5298,15 @@ bool Parser::TryAnnotateSafeCxxImplTemplateId() {
   return true;
 }
 
+bool Parser::isSafeCxxTypeTraitSuffix(const Token &Tilde, const Token &Name) {
+  if (!Tilde.is(tok::tilde) || !Name.is(tok::identifier))
+    return false;
+  const IdentifierInfo *II = Name.getIdentifierInfo();
+  return (II->isStr("is_send") || II->isStr("is_sync")) &&
+         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                    Tilde.getLocation());
+}
+
 void Parser::ParseSafeCxxInterfaceSpecifier(DeclSpec &DS,
                                             ParsedTemplateInfo &TemplateInfo,
                                             AccessSpecifier AS,

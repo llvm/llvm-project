@@ -3896,6 +3896,28 @@ static void handleMinVectorWidthAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   D->addAttr(::new (S.Context) MinVectorWidthAttr(S.Context, AL, VecWidth));
 }
 
+/// Safe C++ [[unsafe::send(cond)]] and [[unsafe::sync(cond)]]: the optional
+/// condition is a bool constant expression, checked here unless it depends
+/// on a template parameter.
+static void handleSafeCxxSendSyncAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
+  if (!AL.checkAtMostNumArgs(S, 1))
+    return;
+  Expr *Cond = AL.getNumArgs() ? AL.getArgAsExpr(0) : nullptr;
+  if (Cond && !Cond->isTypeDependent() && !Cond->isValueDependent()) {
+    ExprResult Converted = S.PerformContextuallyConvertToBool(Cond);
+    llvm::APSInt Value;
+    if (!Converted.isInvalid())
+      Converted = S.VerifyIntegerConstantExpression(Converted.get(), &Value);
+    if (Converted.isInvalid())
+      return;
+    Cond = Converted.get();
+  }
+  if (AL.getKind() == ParsedAttr::AT_SafeCxxSend)
+    D->addAttr(::new (S.Context) SafeCxxSendAttr(S.Context, AL, Cond));
+  else
+    D->addAttr(::new (S.Context) SafeCxxSyncAttr(S.Context, AL, Cond));
+}
+
 static void handleCleanupAttr(Sema &S, Decl *D, const ParsedAttr &AL) {
   Expr *E = AL.getArgAsExpr(0);
   SourceLocation Loc = E->getExprLoc();
@@ -8216,6 +8238,10 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
     break;
   case ParsedAttr::AT_Cleanup:
     handleCleanupAttr(S, D, AL);
+    break;
+  case ParsedAttr::AT_SafeCxxSend:
+  case ParsedAttr::AT_SafeCxxSync:
+    handleSafeCxxSendSyncAttr(S, D, AL);
     break;
   case ParsedAttr::AT_NoDebug:
     handleNoDebugAttr(S, D, AL);
