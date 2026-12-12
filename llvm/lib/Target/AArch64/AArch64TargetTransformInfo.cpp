@@ -4998,18 +4998,47 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
     // Check if the extractelement user is scalar fmul.
     auto IsUserFMulScalarTy = [](const Value *EEUser) {
       // Check if the user is scalar fmul.
-      const auto *BO = dyn_cast<BinaryOperator>(EEUser);
+      const auto *BO = dyn_cast_or_null<BinaryOperator>(EEUser);
       return BO && BO->getOpcode() == BinaryOperator::FMul &&
              !BO->getType()->isVectorTy();
     };
 
     // Check if the extract index is from lane 0 or lane equivalent to 0 for a
     // certain scalar type and a certain vector register width.
-    auto IsExtractLaneEquivalentToZero = [&](unsigned Idx, unsigned EltSz) {
+    auto IsExtractLaneEquivalentToZero = [&](uint64_t Idx, unsigned EltSz) {
       auto RegWidth =
           getRegisterBitWidth(TargetTransformInfo::RGK_FixedWidthVector)
               .getFixedValue();
       return Idx == 0 || (RegWidth != 0 && (Idx * EltSz) % RegWidth == 0);
+    };
+
+    // Check if this is an ExtractElement that's suitable for being merged into
+    // an fmul.
+    auto CanExtractLane = [&](const Value *V) {
+      // We must have an extract
+      const auto *EE = dyn_cast<ExtractElementInst>(V);
+      if (!EE)
+        return false;
+      // Only extracts from fixed vectors are suitable
+      if (!isa<FixedVectorType>(EE->getVectorOperand()->getType()))
+        return false;
+      // The extract index must be a constant that fits in an i64
+      const auto *IdxOp = dyn_cast<ConstantInt>(EE->getIndexOperand());
+      if (!IdxOp || !IdxOp->getValue().isIntN(64))
+        return false;
+      return true;
+    };
+
+    // Check if this is a suitable ExtractElement that extracts from a nonzero
+    // lane.
+    auto IsNonLaneZeroExtract = [&](const Value *V) {
+      if (!CanExtractLane(V))
+        return false;
+      const auto *EE = cast<ExtractElementInst>(V);
+      const auto *IdxOp = cast<ConstantInt>(EE->getIndexOperand());
+      return !IsExtractLaneEquivalentToZero(
+          IdxOp->getValue().getZExtValue(),
+          EE->getType()->getScalarSizeInBits());
     };
 
     // Check if the type constraints on input vector type and result scalar type
@@ -5020,64 +5049,68 @@ InstructionCost AArch64TTIImpl::getVectorInstrCostHelper(
     if (Scalar) {
       assert(Index < cast<FixedVectorType>(Ty)->getNumElements() &&
              "Extract with index outside of vector");
-      DenseMap<User *, unsigned> UserToExtractIdx;
-      for (auto *U : Scalar->users()) {
-        if (!IsUserFMulScalarTy(U))
-          return false;
-        // Recording entry for the user is important. Index value is not
-        // important.
-        UserToExtractIdx[U];
-      }
-      if (UserToExtractIdx.empty())
-        return false;
+      [[maybe_unused]] bool HasScalarUser = false;
       for (auto &[S, U, L] : ScalarUserAndIdx) {
-        for (auto *U : S->users()) {
-          if (UserToExtractIdx.contains(U)) {
-            auto *FMul = cast<BinaryOperator>(U);
-            auto *Op0 = FMul->getOperand(0);
-            auto *Op1 = FMul->getOperand(1);
-            if ((Op0 == S && Op1 == S) || Op0 != S || Op1 != S) {
-              UserToExtractIdx[U] = L;
-              break;
-            }
-          }
+        if (!IsUserFMulScalarTy(U)) {
+          // Every user of Scalar must be suitable FMul
+          if (S == Scalar)
+            return false;
+          // Non-FMul uses of other values aren't relevant here (and the FMul
+          // uses are only relevant if they have Scalar as one of their
+          // operands, which is checked below).
+          continue;
         }
-      }
-      for (auto &[U, L] : UserToExtractIdx) {
-        if (!IsExtractLaneEquivalentToZero(Index, Ty->getScalarSizeInBits()) &&
+        auto *FMul = cast<BinaryOperator>(U);
+        auto *Op0 = FMul->getOperand(0);
+        auto *Op1 = FMul->getOperand(1);
+        // Instructions that don't have Scalar as an operand aren't relevant.
+        if (Op0 != Scalar && Op1 != Scalar) {
+          assert(S != Scalar &&
+                 "U should have Scalar as operand if U is user of Scalar");
+          continue;
+        }
+        if (S == Scalar)
+          HasScalarUser = true;
+        // If there's a different value used in an FMul that Scalar is used
+        // in, then if that also has nonzero lane then we need an extract.
+        if (S != Scalar &&
             !IsExtractLaneEquivalentToZero(L, Ty->getScalarSizeInBits()))
           return false;
+        // We need an extract if both operands are the Scalar
+        if (Op0 == Scalar && Op1 == Scalar)
+          return false;
+        // If the other operand is an extract with nonzero lane then it will
+        // currently be costed as free, and adding another extract would cause
+        // one of the two to have a cost.
+        if (IsNonLaneZeroExtract(Op0 == Scalar ? Op1 : Op0))
+          return false;
       }
-    } else {
-      const auto *EE = cast<ExtractElementInst>(I);
+      assert(HasScalarUser && "Scalar missing from ScalarUserAndIdx");
+      // If we've reached this point then every user of Scalar in
+      // ScalarUserAndIdx is a suitable fmul.
+      return true;
+    }
 
-      const auto *IdxOp = dyn_cast<ConstantInt>(EE->getIndexOperand());
-      if (!IdxOp)
+    // I needs to be an extract that can be merged into an FMul
+    if (!CanExtractLane(I))
+      return false;
+
+    return !I->users().empty() && all_of(I->users(), [&](const User *U) {
+      // Every user of this extract must be a suitable FMul
+      if (!IsUserFMulScalarTy(U))
         return false;
 
-      return !EE->users().empty() && all_of(EE->users(), [&](const User *U) {
-        if (!IsUserFMulScalarTy(U))
-          return false;
-
-        // Check if the other operand of extractelement is also extractelement
-        // from lane equivalent to 0.
-        const auto *BO = cast<BinaryOperator>(U);
-        const auto *OtherEE = dyn_cast<ExtractElementInst>(
-            BO->getOperand(0) == EE ? BO->getOperand(1) : BO->getOperand(0));
-        if (OtherEE) {
-          const auto *IdxOp = dyn_cast<ConstantInt>(OtherEE->getIndexOperand());
-          if (!IdxOp)
-            return false;
-          return IsExtractLaneEquivalentToZero(
-              cast<ConstantInt>(OtherEE->getIndexOperand())
-                  ->getValue()
-                  .getZExtValue(),
-              OtherEE->getType()->getScalarSizeInBits());
-        }
+      // The second operand of a mul can extract from a lane. So if I is used
+      // in the second operand only then the extract is free.
+      const auto *BO = cast<BinaryOperator>(U);
+      if (BO->getOperand(0) != I && BO->getOperand(1) == I)
         return true;
-      });
-    }
-    return true;
+
+      // If this is the first operand then we can eliminate the extract by
+      // swapping the operands. This will only happen if the second operand
+      // isn't also a nonzero extract.
+      return !IsNonLaneZeroExtract(BO->getOperand(1));
+    });
   };
 
   if (Opcode == Instruction::ExtractElement && (I || Scalar) &&

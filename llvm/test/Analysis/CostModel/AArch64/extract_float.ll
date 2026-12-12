@@ -218,4 +218,69 @@ entry:
   ret double %res
 }
 
+; The indices are outside the bounds of the vector. This doesn't affect what we
+; think the cost is.
+define double @extract_index_outside_vector(<2 x double> %a) {
+; CHECK-LABEL: 'extract_index_outside_vector'
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: %0 = extractelement <2 x double> %a, i32 2
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: %1 = extractelement <2 x double> %a, i32 3
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %res = fmul double %0, %1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %res
+;
+entry:
+  %1 = extractelement <2 x double> %a, i32 2
+  %2 = extractelement <2 x double> %a, i32 3
+  %res = fmul double %1, %2
+  ret double %res
+}
+
+; The indices have values that don't fit into an i64. We don't handle this case
+; and assume the extract is not free.
+define double @extract_index_too_large(<2 x double> %a) {
+; CHECK-LABEL: 'extract_index_too_large'
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %0 = extractelement <2 x double> %a, i128 18446744073709551616
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %1 = extractelement <2 x double> %a, i128 18446744073709551617
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %res = fmul double %0, %1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %res
+;
+entry:
+  %1 = extractelement <2 x double> %a, i128 18446744073709551616
+  %2 = extractelement <2 x double> %a, i128 18446744073709551617
+  %res = fmul double %1, %2
+  ret double %res
+}
+
+; If we have two different nonzero extracts that could each be potentially
+; merged into the fmul, then the second is considered to be the one that's
+; merged.
+define double @extract_two_nonzero(<2 x double> %a, <2 x double> %b) {
+; CHECK-LABEL: 'extract_two_nonzero'
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %0 = extractelement <2 x double> %a, i32 1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: %1 = extractelement <2 x double> %b, i32 1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %res = fmul double %0, %1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %res
+;
+entry:
+  %0 = extractelement <2 x double> %a, i32 1
+  %1 = extractelement <2 x double> %b, i32 1
+  %res = fmul double %0, %1
+  ret double %res
+}
+
+; Extracts from scalable vectors can't be merged into fmul. Therefore the
+; nonscalable extract will be merged with the fmul and cost nothing.
+define double @extract_scalable_fixed(<2 x double> %a, <vscale x 2 x double> %b) {
+; CHECK-LABEL: 'extract_scalable_fixed'
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: %0 = extractelement <2 x double> %a, i32 1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %1 = extractelement <vscale x 2 x double> %b, i32 1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %res = fmul double %0, %1
+; CHECK-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret double %res
+;
+entry:
+  %0 = extractelement <2 x double> %a, i32 1
+  %1 = extractelement <vscale x 2 x double> %b, i32 1
+  %res = fmul double %0, %1
+  ret double %res
+}
+
 declare void @foo(double)
