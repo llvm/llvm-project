@@ -26,6 +26,10 @@ def SDT_RISCVFCVT_X
     : SDTypeProfile<1, 2, [SDTCisVT<0, XLenVT>, SDTCisFP<1>,
                            SDTCisVT<2, XLenVT>]>;
 
+def SDT_RISCVFCVT_S_X
+    : SDTypeProfile<1, 2, [SDTCisVT<0, f32>, SDTCisVT<1, XLenVT>,
+                           SDTCisVT<2, XLenVT>]>;
+
 def SDT_RISCVFROUND
     : SDTypeProfile<1, 3, [SDTCisFP<0>, SDTCisSameAs<0, 1>, SDTCisSameAs<0, 2>,
                            SDTCisVT<3, XLenVT>]>;
@@ -78,6 +82,14 @@ def riscv_fcvt_x
     : RVSDNode<"FCVT_X", SDT_RISCVFCVT_X>;
 def riscv_fcvt_xu
     : RVSDNode<"FCVT_XU", SDT_RISCVFCVT_X>;
+
+// XLen int to f32 conversions with a static rounding mode. Correspond to
+// fcvt.s.l(u) on RV64 and fcvt.s.w(u) on RV32. Rounding mode is passed as a
+// TargetConstant operand using the RISCVFPRndMode enum.
+def riscv_fcvt_s_x
+    : RVSDNode<"FCVT_S_X", SDT_RISCVFCVT_S_X>;
+def riscv_fcvt_s_xu
+    : RVSDNode<"FCVT_S_XU", SDT_RISCVFCVT_S_X>;
 
 let IsStrictFP = true in {
   // FP to 32 bit int conversions for RV64. These are used to keep track of the
@@ -770,6 +782,12 @@ def : Pat<(i32 (any_lround FPR32:$rs1)), (FCVT_W_S $rs1, FRM_RMM)>;
 // [u]int->float. Match GCC and default to using dynamic rounding mode.
 def : Pat<(any_sint_to_fp (i32 GPR:$rs1)), (FCVT_S_W $rs1, FRM_DYN)>;
 def : Pat<(any_uint_to_fp (i32 GPR:$rs1)), (FCVT_S_WU $rs1, FRM_DYN)>;
+
+// [u]int->float with a static rounding mode.
+def : Pat<(riscv_fcvt_s_x (i32 GPR:$rs1), timm:$frm),
+          (FCVT_S_W $rs1, timm:$frm)>;
+def : Pat<(riscv_fcvt_s_xu (i32 GPR:$rs1), timm:$frm),
+          (FCVT_S_WU $rs1, timm:$frm)>;
 } // Predicates = [HasStdExtF, IsRV32]
 
 let Predicates = [HasStdExtZfinx, IsRV32] in {
@@ -824,6 +842,16 @@ def : Pat<(any_sint_to_fp (i64 (sexti32 (i64 GPR:$rs1)))), (FCVT_S_W $rs1, FRM_D
 def : Pat<(any_uint_to_fp (i64 (zexti32 (i64 GPR:$rs1)))), (FCVT_S_WU $rs1, FRM_DYN)>;
 def : Pat<(any_sint_to_fp (i64 GPR:$rs1)), (FCVT_S_L $rs1, FRM_DYN)>;
 def : Pat<(any_uint_to_fp (i64 GPR:$rs1)), (FCVT_S_LU $rs1, FRM_DYN)>;
+
+// [u]int->float with a static rounding mode.
+def : Pat<(riscv_fcvt_s_x (i64 (sexti32 (i64 GPR:$rs1))), timm:$frm),
+          (FCVT_S_W $rs1, timm:$frm)>;
+def : Pat<(riscv_fcvt_s_xu (i64 (zexti32 (i64 GPR:$rs1))), timm:$frm),
+          (FCVT_S_WU $rs1, timm:$frm)>;
+def : Pat<(riscv_fcvt_s_x (i64 GPR:$rs1), timm:$frm),
+          (FCVT_S_L $rs1, timm:$frm)>;
+def : Pat<(riscv_fcvt_s_xu (i64 GPR:$rs1), timm:$frm),
+          (FCVT_S_LU $rs1, timm:$frm)>;
 } // Predicates = [HasStdExtF, IsRV64]
 
 let Predicates = [HasStdExtZfinx, IsRV64] in {
