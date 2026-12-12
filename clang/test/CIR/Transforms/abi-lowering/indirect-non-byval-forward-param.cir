@@ -1155,3 +1155,42 @@ module attributes {
   // CHECK-NEXT:   cir.return
 
 }
+
+// -----
+
+!s64i = !cir.int<s, 64>
+!rec_Big = !cir.struct<"Big" {data !s64i, data !s64i, data !s64i, data !s64i}>
+
+#non_byval_arg = {
+  return = { kind = "direct" },
+  args   = [ { kind = "indirect", indirect_align = 8, byval = false } ]
+}
+
+module attributes {
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>>
+} {
+
+  cir.func private @takes_big_non_byval(%arg0: !rec_Big)
+      requires_call_conv_lowering attributes { test_classify = #non_byval_arg }
+
+  // A cir.try_call operand counts as a call argument, so the read is routed
+  // through the slot before the call is rewritten.
+  cir.func @unloaded_param_to_try_call(%arg0: !rec_Big)
+      requires_call_conv_lowering attributes { test_classify = #non_byval_arg } {
+    %spill = cir.alloca "arg0" align(8) init const : !cir.ptr<!rec_Big>
+    cir.store %arg0, %spill : !rec_Big, !cir.ptr<!rec_Big>
+    cir.try_call @takes_big_non_byval(%arg0) ^bb1, ^bb2 : (!rec_Big) -> ()
+  ^bb1:
+    cir.return
+  ^bb2:
+    cir.return
+  }
+
+  // CHECK-LABEL: cir.func @unloaded_param_to_try_call(
+  // CHECK-SAME: %[[PTR:[^ ]+]]: !cir.ptr<!rec_Big>
+  // CHECK: %[[TMP:[^ ]+]] = cir.alloca "indirect.tmp"
+  // CHECK: cir.copy %[[PTR]] align(8) to %[[TMP]]
+  // CHECK: cir.try_call @takes_big_non_byval(%[[TMP]]) ^bb1, ^bb2
+  // CHECK-SAME: !cir.ptr<!rec_Big>
+}

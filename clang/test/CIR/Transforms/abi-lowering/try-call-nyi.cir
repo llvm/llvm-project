@@ -1,31 +1,58 @@
-// RUN: not cir-opt %s -cir-call-conv-lowering="classification-attr=test_classify" \
-// RUN:     2>&1 | FileCheck %s
+// RUN: not cir-opt %s -cir-call-conv-lowering=target=x86_64 -split-input-file \
+// RUN:   2>&1 | FileCheck %s
 
 !s32i = !cir.int<s, 32>
-
-#ignore_first_arg = {
-  return = { kind = "direct" },
-  args   = [ { kind = "ignore" }, { kind = "direct" } ]
-}
+!rec_Pair = !cir.struct<"Pair" {data !s32i, data !s32i}>
 
 module attributes {
-  dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<i32, dense<32>: vector<2xi64>>>
+  cir.triple = "x86_64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<
+    #dlti.dl_entry<i32, dense<32>: vector<2xi64>>,
+    #dlti.dl_entry<i64, dense<64>: vector<2xi64>>>
 } {
+  cir.func private @make_pair() -> !rec_Pair requires_call_conv_lowering
 
-  cir.func @callee(%arg0: !s32i, %arg1: !s32i) -> !s32i
-      requires_call_conv_lowering attributes { test_classify = #ignore_first_arg } {
-    cir.return %arg1 : !s32i
+  // The result is unavailable along the exceptional edge.
+  cir.func @use_on_unwind(%dest: !cir.ptr<!rec_Pair>) requires_call_conv_lowering {
+    %value = cir.try_call @make_pair() ^normal, ^unwind : () -> !rec_Pair
+  ^normal:
+    cir.return
+  ^unwind:
+    // CHECK: error: 'cir.store' op try_call result used outside its normal edge
+    cir.store %value, %dest : !rec_Pair, !cir.ptr<!rec_Pair>
+    cir.return
   }
-
-  cir.func @caller(%arg0: !s32i, %arg1: !s32i) -> !s32i
-      requires_call_conv_lowering attributes { test_classify = #ignore_first_arg } {
-    cir.try_call @callee(%arg0, %arg1) ^bb1, ^bb2 : (!s32i, !s32i) -> !s32i
-    ^bb1(%res: !s32i):
-      cir.return %res : !s32i
-    ^bb2:
-      cir.return %arg1 : !s32i
-  }
-
 }
 
-// CHECK: error: 'cir.try_call' op TryCallOp not yet implemented in CallConvLowering
+// -----
+
+!s64i = !cir.int<s, 64>
+!rec_Result = !cir.struct<"Result" {data !s64i, data !s64i, data !s64i}>
+
+module attributes {
+  cir.triple = "x86_64-unknown-linux-gnu",
+  dlti.dl_spec = #dlti.dl_spec<#dlti.dl_entry<i64, dense<64>: vector<2xi64>>>,
+  cir.record_layouts = {
+    Result = #cir.record_layout<arg_passing_kind = cannot_pass_in_regs,
+                               has_trivial_dtor = false, record_align = 8>
+  }
+} {
+  cir.func private @make() -> !rec_Result requires_call_conv_lowering
+
+  // The result is conditionally stored, so the call cannot construct it in
+  // the destination, and a temporary followed by a copy would change identity.
+  cir.func @conditional_store(%dest: !cir.ptr<!rec_Result>, %flag: !cir.bool)
+      requires_call_conv_lowering {
+    // CHECK: error: 'cir.try_call' op cannot reuse the destination of a non-trivial indirect result
+    %value = cir.try_call @make() ^normal, ^unwind : () -> !rec_Result
+  ^normal:
+    cir.brcond %flag ^store, ^exit
+  ^store:
+    cir.store %value, %dest : !rec_Result, !cir.ptr<!rec_Result>
+    cir.br ^exit
+  ^unwind:
+    cir.return
+  ^exit:
+    cir.return
+  }
+}
