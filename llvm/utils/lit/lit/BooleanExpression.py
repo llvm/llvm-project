@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import re
+from collections.abc import Iterable, Iterator
 
 
 class BooleanExpression:
@@ -26,7 +29,7 @@ class BooleanExpression:
     # 'true' is true.
     # All other identifiers are false.
     @staticmethod
-    def evaluate(string, variables):
+    def evaluate(string: str, variables: Iterable[str]) -> bool | None:
         try:
             parser = BooleanExpression(string, set(variables))
             return parser.parseAll()
@@ -35,12 +38,12 @@ class BooleanExpression:
 
     #####
 
-    def __init__(self, string, variables):
+    def __init__(self, string: str, variables: set[str]) -> None:
         self.tokens = BooleanExpression.tokenize(string)
         self.variables = variables
         self.variables.add("true")
-        self.value = None
-        self.token = None
+        self.value: bool | None = None
+        self.token: str | object | None = None
 
     # Singleton end-of-expression marker.
     END = object()
@@ -51,7 +54,7 @@ class BooleanExpression:
     )
 
     @staticmethod
-    def tokenize(string):
+    def tokenize(string: str) -> Iterator[str | object]:
         while True:
             m = re.match(BooleanExpression.Pattern, string)
             if m is None:
@@ -65,20 +68,20 @@ class BooleanExpression:
             string = m.group(2)
             yield token
 
-    def quote(self, token):
+    def quote(self, token: str | object) -> str:
         if token is BooleanExpression.END:
             return "<end of expression>"
         else:
             return repr(token)
 
-    def accept(self, t):
+    def accept(self, t: str | object) -> bool:
         if self.token == t:
             self.token = next(self.tokens)
             return True
         else:
             return False
 
-    def expect(self, t):
+    def expect(self, t: str | object) -> None:
         if self.token == t:
             if self.token != BooleanExpression.END:
                 self.token = next(self.tokens)
@@ -88,7 +91,7 @@ class BooleanExpression:
             )
 
     @staticmethod
-    def isMatchExpression(token):
+    def isMatchExpression(token: str | object) -> bool:
         if (
             token is BooleanExpression.END
             or token == "&&"
@@ -100,19 +103,20 @@ class BooleanExpression:
             return False
         return True
 
-    def parseMATCH(self):
-        regex = ""
+    def parseMATCH(self) -> None:
+        assert isinstance(self.token, str)
+        pattern = ""
         for part in filter(None, re.split(r"(\{\{.+?\}\})", self.token)):
             if part.startswith("{{"):
                 assert part.endswith("}}")
-                regex += "(?:{})".format(part[2:-2])
+                pattern += "(?:{})".format(part[2:-2])
             else:
-                regex += re.escape(part)
-        regex = re.compile(regex)
+                pattern += re.escape(part)
+        regex = re.compile(pattern)
         self.value = any(regex.fullmatch(var) for var in self.variables)
         self.token = next(self.tokens)
 
-    def parseNOT(self):
+    def parseNOT(self) -> None:
         if self.accept("!"):
             self.parseNOT()
             self.value = not self.value
@@ -127,7 +131,7 @@ class BooleanExpression:
         else:
             self.parseMATCH()
 
-    def parseAND(self):
+    def parseAND(self) -> None:
         self.parseNOT()
         while self.accept("&&"):
             left = self.value
@@ -137,7 +141,7 @@ class BooleanExpression:
             # doesn't matter for this limited expression grammar
             self.value = left and right
 
-    def parseOR(self):
+    def parseOR(self) -> None:
         self.parseAND()
         while self.accept("||"):
             left = self.value
@@ -147,7 +151,7 @@ class BooleanExpression:
             # doesn't matter for this limited expression grammar
             self.value = left or right
 
-    def parseAll(self):
+    def parseAll(self) -> bool | None:
         self.token = next(self.tokens)
         self.parseOR()
         self.expect(BooleanExpression.END)
@@ -161,7 +165,7 @@ import unittest
 
 
 class TestBooleanExpression(unittest.TestCase):
-    def test_variables(self):
+    def test_variables(self) -> None:
         variables = {"its-true", "false-lol-true", "under_score", "e=quals", "d1g1ts"}
         self.assertTrue(BooleanExpression.evaluate("true", variables))
         self.assertTrue(BooleanExpression.evaluate("its-true", variables))
@@ -188,7 +192,7 @@ class TestBooleanExpression(unittest.TestCase):
         self.assertFalse(BooleanExpression.evaluate("tru", variables))
         self.assertFalse(BooleanExpression.evaluate("{{its-true.+}}", variables))
 
-    def test_matching(self):
+    def test_matching(self) -> None:
         expr1 = "linux && (target={{aarch64-.+}} || target={{x86_64-.+}})"
         self.assertTrue(
             BooleanExpression.evaluate(
@@ -223,7 +227,7 @@ class TestBooleanExpression(unittest.TestCase):
             )
         )
 
-    def test_operators(self):
+    def test_operators(self) -> None:
         self.assertTrue(BooleanExpression.evaluate("true || true", {}))
         self.assertTrue(BooleanExpression.evaluate("true || false", {}))
         self.assertTrue(BooleanExpression.evaluate("false || true", {}))
@@ -246,7 +250,7 @@ class TestBooleanExpression(unittest.TestCase):
 
     # Evaluate boolean expression `expr`.
     # Fail if it does not throw a ValueError containing the text `error`.
-    def checkException(self, expr, error):
+    def checkException(self, expr: str, error: str) -> None:
         try:
             BooleanExpression.evaluate(expr, {})
             self.fail("expression %r didn't cause an exception" % expr)
@@ -269,7 +273,7 @@ class TestBooleanExpression(unittest.TestCase):
                 % (expr, e)
             )
 
-    def test_errors(self):
+    def test_errors(self) -> None:
         self.checkException(
             "ba#d", "couldn't parse text: '#d'\n" + "in expression: 'ba#d'"
         )
