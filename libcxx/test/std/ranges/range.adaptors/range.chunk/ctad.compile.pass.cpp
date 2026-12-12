@@ -33,23 +33,32 @@ struct __borrowed_range {
 template <>
 inline constexpr bool std::ranges::enable_borrowed_range<__borrowed_range> = true;
 
-void test_ctad() {
+constexpr bool test() {
   __view v;
   __range r;
   __borrowed_range br;
 
   // clang-format off
   static_assert(std::same_as<decltype(std::ranges::chunk_view(v, 0)),
-                                      std::ranges::chunk_view<__view>>);
+                                      std::ranges::chunk_view<std::views::all_t<__view&>>>);
   static_assert(std::same_as<decltype(std::ranges::chunk_view(std::move(v), 0)),
-                                      std::ranges::chunk_view<__view>>);
+                                      std::ranges::chunk_view<std::views::all_t<__view&&>>>);
   static_assert(std::same_as<decltype(std::ranges::chunk_view(r, 0)),
-                                      std::ranges::chunk_view<std::ranges::ref_view<__range>>>);
+                                      std::ranges::chunk_view<std::views::all_t<__range&>>>);
   static_assert(std::same_as<decltype(std::ranges::chunk_view(std::move(r), 0)),
-                                      std::ranges::chunk_view<std::ranges::owning_view<__range>>>);
+                                      std::ranges::chunk_view<std::views::all_t<__range&&>>>);
   static_assert(std::same_as<decltype(std::ranges::chunk_view(br, 0)),
-                                      std::ranges::chunk_view<std::ranges::ref_view<__borrowed_range>>>);
+                                      std::ranges::chunk_view<std::views::all_t<__borrowed_range&>>>);
   static_assert(std::same_as<decltype(std::ranges::chunk_view(std::move(br), 0)),
-                                      std::ranges::chunk_view<std::ranges::owning_view<__borrowed_range>>>);
+                                      std::ranges::chunk_view<std::views::all_t<__borrowed_range&&>>>);
   // clang-format on
+
+  return true;
+}
+
+int main(int, char**) {
+  test();
+  static_assert(test());
+
+  return 0;
 }
