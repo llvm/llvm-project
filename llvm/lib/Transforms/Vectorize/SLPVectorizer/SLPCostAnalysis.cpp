@@ -755,6 +755,14 @@ static unsigned getPoorThroughputTypeKey(Type *Ty) {
          Ty->getScalarSizeInBits();
 }
 
+bool isCallUsedOnlyAsSelectArm(const CallInst &CI) {
+  return !CI.use_empty() && !CI.hasNUsesOrMore(UsesLimit) &&
+         all_of(CI.users(), [&](const User *U) {
+           const auto *SI = dyn_cast<SelectInst>(U);
+           return SI && SI->getCondition() != &CI;
+         });
+}
+
 bool isPoorThroughputOp(bool ReVec, Instruction *I,
                         const TargetTransformInfo &TTI,
                         const TargetLibraryInfo &TLI,
@@ -796,11 +804,7 @@ bool isPoorThroughputOp(bool ReVec, Instruction *I,
       return false;
     // A call, used only as a select operand, may get the values rejected by the
     // select condition, which the vector library call handles on its slow path.
-    if (!CI->use_empty() && !CI->hasNUsesOrMore(UsesLimit) &&
-        all_of(CI->users(), [&](User *U) {
-          return match(
-              U, m_Select(m_Unless(m_Specific(CI)), m_Value(), m_Value()));
-        }))
+    if (isCallUsedOnlyAsSelectArm(*CI))
       return false;
     if (Intrinsic::ID ID = getVectorIntrinsicIDForCall(CI, &TLI)) {
       auto Key = std::make_pair(ID, getPoorThroughputTypeKey(Ty));

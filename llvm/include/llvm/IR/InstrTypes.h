@@ -896,6 +896,15 @@ public:
   /// Return the predicate as if the operands were swapped.
   LLVM_ABI static Predicate getSwappedPredicate(Predicate pred);
 
+  /// Return a common representative for predicates related by swapping the
+  /// operands, inverting the result, or both. For example, FCMP_OGT, FCMP_OLT,
+  /// FCMP_ULE and FCMP_UGE all map to FCMP_OGT.
+  LLVM_ABI static Predicate getNormalizedPredicate(Predicate Pred);
+
+  Predicate getNormalizedPredicate() const {
+    return getNormalizedPredicate(getPredicate());
+  }
+
   /// This is a static version that you can use without an instruction
   /// available.
   /// @returns true if the comparison predicate is strict, false otherwise.

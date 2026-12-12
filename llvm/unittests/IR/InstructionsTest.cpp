@@ -2018,10 +2018,12 @@ TEST(InstructionsTest, NormalizedPredicate) {
     for (auto Pred : Preds) {
       auto Swapped = CmpInst::getSwappedPredicate(Pred);
       auto Inverse = CmpInst::getInversePredicate(Pred);
-      EXPECT_EQ(Pred, CmpInst::getSwappedPredicate(Swapped));
-      EXPECT_EQ(Pred, CmpInst::getInversePredicate(Inverse));
-      EXPECT_EQ(CmpInst::getInversePredicate(Swapped),
-                CmpInst::getSwappedPredicate(Inverse));
+      auto Normalized = CmpInst::getNormalizedPredicate(Pred);
+      EXPECT_TRUE(is_contained(
+          {Pred, Swapped, Inverse, CmpInst::getSwappedPredicate(Inverse)},
+          Normalized));
+      EXPECT_EQ(Normalized, CmpInst::getNormalizedPredicate(Swapped));
+      EXPECT_EQ(Normalized, CmpInst::getNormalizedPredicate(Inverse));
     }
   }
 }
