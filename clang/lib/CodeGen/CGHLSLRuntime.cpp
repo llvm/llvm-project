@@ -70,9 +70,22 @@ using llvm::hlsl::CBufferRowSizeInBytes;
 namespace {
 
 enum class SPIRVExecutionMode : uint32_t {
+  DepthReplacing = 12,
+  DepthGreater = 14,
+  DepthLess = 15,
   DerivativeGroupQuadsKHR = 5289,
   DerivativeGroupLinearKHR = 5290
 };
+
+void addSPIRVExecutionMode(llvm::Function *F, SPIRVExecutionMode Mode) {
+  llvm::Module &M = *F->getParent();
+  llvm::LLVMContext &Ctx = M.getContext();
+  MDNode *MD = MDNode::get(
+      Ctx, {ValueAsMetadata::get(F),
+            ConstantAsMetadata::get(ConstantInt::get(
+                llvm::Type::getInt32Ty(Ctx), llvm::to_underlying(Mode)))});
+  M.getOrInsertNamedMetadata("spirv.ExecutionMode")->addOperand(MD);
+}
 
 void addDxilValVersion(StringRef ValVersionStr, llvm::Module &M) {
   // The validation of ValVersionStr is done at HLSLToolChain::TranslateArgs.
@@ -2331,6 +2344,41 @@ void CGHLSLRuntime::emitSystemSemanticStore(
           B, CGM.getModule(), Source, Semantic->getAttrName()->getName(),
           llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
           /* FragStencilRefEXT */ 5014, InterpMode, IsSignedInt);
+      return;
+    }
+    break;
+  case llvm::dxbc::PSV::SemanticKind::Depth:
+  case llvm::dxbc::PSV::SemanticKind::DepthLessEqual:
+  case llvm::dxbc::PSV::SemanticKind::DepthGreaterEqual:
+    assert(Stage == llvm::Triple::Pixel &&
+           "depth outputs are in an unavailable stage and should have been "
+           "diagnosed by Sema");
+    // The depth is stored to an output element that is not packed into the
+    // render-target rows.
+    if (CGM.getTarget().getTriple().isDXIL()) {
+      emitDXILUserSemanticStore(B, Source, Decl, Semantic, Index, Signature);
+      return;
+    }
+    if (CGM.getTarget().getTriple().isSPIRV()) {
+      // FragDepth is a float scalar. A one-element vector or 1x1 matrix, whose
+      // aggregate form is an array of rows, is written as its element.
+      if (Source->getType()->isArrayTy())
+        Source = B.CreateExtractValue(Source, 0);
+      if (Source->getType()->isVectorTy())
+        Source = B.CreateExtractElement(Source, uint64_t(0));
+      createSPIRVOutputStore(B, CGM.getModule(), Source,
+                             Semantic->getAttrName()->getName(),
+                             llvm::hlsl::SPIRVInterfaceDecoration::BuiltIn,
+                             /* FragDepth */ 22, InterpMode);
+      // Writing FragDepth requires the DepthReplacing execution mode. The
+      // modes are declared for every depth output, even one that is not
+      // written on every path.
+      llvm::Function *EntryFn = B.GetInsertBlock()->getParent();
+      addSPIRVExecutionMode(EntryFn, SPIRVExecutionMode::DepthReplacing);
+      if (SemanticKind == llvm::dxbc::PSV::SemanticKind::DepthGreaterEqual)
+        addSPIRVExecutionMode(EntryFn, SPIRVExecutionMode::DepthGreater);
+      else if (SemanticKind == llvm::dxbc::PSV::SemanticKind::DepthLessEqual)
+        addSPIRVExecutionMode(EntryFn, SPIRVExecutionMode::DepthLess);
       return;
     }
     break;

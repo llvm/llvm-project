@@ -81,6 +81,9 @@ constexpr SemanticKind SupportedKinds[] = {SemanticKind::Arbitrary,
                                            SemanticKind::ViewID,
                                            SemanticKind::PrimitiveID,
                                            SemanticKind::StencilRef,
+                                           SemanticKind::Depth,
+                                           SemanticKind::DepthLessEqual,
+                                           SemanticKind::DepthGreaterEqual,
                                            SemanticKind::ViewPortArrayIndex,
                                            SemanticKind::Coverage,
                                            SemanticKind::RenderTargetArrayIndex,
@@ -256,6 +259,18 @@ TEST(HLSLSemanticStagesTest, StencilRefSignaturePoints) {
       {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked},
   };
   expectOnlySignaturePoints(SemanticKind::StencilRef, Valid);
+}
+
+// SV_Depth, SV_DepthLessEqual and SV_DepthGreaterEqual are written by the pixel
+// shader. Valid only on pixel outputs, where they are in the signature but not
+// packed.
+TEST(HLSLSemanticStagesTest, DepthSignaturePoints) {
+  const SignaturePoint Valid[] = {
+      {Triple::Pixel, IOType::Out, SemanticInterpretation::NotPacked},
+  };
+  for (SemanticKind Kind : {SemanticKind::Depth, SemanticKind::DepthLessEqual,
+                            SemanticKind::DepthGreaterEqual})
+    expectOnlySignaturePoints(Kind, Valid);
 }
 
 // SV_ViewportArrayIndex is written by the vertex shader and read by the pixel
