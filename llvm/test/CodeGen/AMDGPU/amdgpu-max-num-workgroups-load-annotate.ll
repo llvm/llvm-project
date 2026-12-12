@@ -101,6 +101,26 @@ define i32 @use_grid_size_x_max_num_workgroups_zero() #3 {
   ret i32 %grid.size.x
 }
 
+define void @workgroup_id_ranges(ptr addrspace(1) %out) #0 {
+; CHECK-LABEL: define void @workgroup_id_ranges(
+; CHECK-SAME: ptr addrspace(1) [[OUT:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[X:%.*]] = call range(i32 0, 36) i32 @llvm.amdgcn.workgroup.id.x()
+; CHECK-NEXT:    [[Y:%.*]] = call range(i32 0, 42) i32 @llvm.amdgcn.workgroup.id.y()
+; CHECK-NEXT:    [[Z:%.*]] = call range(i32 0, 89) i32 @llvm.amdgcn.workgroup.id.z()
+; CHECK-NEXT:    [[SUM_XY:%.*]] = add i32 [[X]], [[Y]]
+; CHECK-NEXT:    [[SUM:%.*]] = add i32 [[SUM_XY]], [[Z]]
+; CHECK-NEXT:    store i32 [[SUM]], ptr addrspace(1) [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+  %x = call i32 @llvm.amdgcn.workgroup.id.x()
+  %y = call i32 @llvm.amdgcn.workgroup.id.y()
+  %z = call i32 @llvm.amdgcn.workgroup.id.z()
+  %sum.xy = add i32 %x, %y
+  %sum = add i32 %sum.xy, %z
+  store i32 %sum, ptr addrspace(1) %out
+  ret void
+}
+
 declare noundef align 4 ptr addrspace(4) @llvm.amdgcn.implicitarg.ptr() #3
 
 attributes #0 = { "amdgpu-max-num-workgroups"="36,42,89" }
