@@ -140,6 +140,8 @@ void llvm::GenericUniformityAnalysisImpl<
     for (MachineInstr &UserInstr : RegInfo.use_instructions(Reg)) {
       if (CI.contains(DefCycle, UserInstr.getParent()))
         continue;
+      if (UserInstr.isPHI() && isAlwaysUniform(UserInstr))
+        continue;
       markDivergent(UserInstr);
 
       recordTemporalDivergence(Reg, &UserInstr, DefCycle);
