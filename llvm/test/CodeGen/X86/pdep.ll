@@ -500,7 +500,7 @@ define i64 @pdep_i64(i64 %val, i64 %mask) nounwind {
   ret i64 %res
 }
 
-define i128 @pdep_i128(i128 %val, i128 %mask) {
+define i128 @pdep_i128(i128 %val, i128 %mask) nounwind {
 ; BMI2-LABEL: pdep_i128:
 ; BMI2:       # %bb.0:
 ; BMI2-NEXT:    movq %rcx, %r8
@@ -515,20 +515,10 @@ define i128 @pdep_i128(i128 %val, i128 %mask) {
 ; NOBMI2-LABEL: pdep_i128:
 ; NOBMI2:       # %bb.0:
 ; NOBMI2-NEXT:    pushq %r15
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 16
 ; NOBMI2-NEXT:    pushq %r14
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 24
 ; NOBMI2-NEXT:    pushq %r13
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 32
 ; NOBMI2-NEXT:    pushq %r12
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 40
 ; NOBMI2-NEXT:    pushq %rbx
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 48
-; NOBMI2-NEXT:    .cfi_offset %rbx, -48
-; NOBMI2-NEXT:    .cfi_offset %r12, -40
-; NOBMI2-NEXT:    .cfi_offset %r13, -32
-; NOBMI2-NEXT:    .cfi_offset %r14, -24
-; NOBMI2-NEXT:    .cfi_offset %r15, -16
 ; NOBMI2-NEXT:    movq %rcx, %r8
 ; NOBMI2-NEXT:    movq %rdx, %rax
 ; NOBMI2-NEXT:    notq %rax
@@ -893,15 +883,10 @@ define i128 @pdep_i128(i128 %val, i128 %mask) {
 ; NOBMI2-NEXT:    xorq %rcx, %rdx
 ; NOBMI2-NEXT:    andq %r8, %rdx
 ; NOBMI2-NEXT:    popq %rbx
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 40
 ; NOBMI2-NEXT:    popq %r12
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 32
 ; NOBMI2-NEXT:    popq %r13
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 24
 ; NOBMI2-NEXT:    popq %r14
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 16
 ; NOBMI2-NEXT:    popq %r15
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 8
 ; NOBMI2-NEXT:    retq
   %res = call i128 @llvm.pdep.i128(i128 %val, i128 %mask)
   ret i128 %res

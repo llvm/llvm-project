@@ -5740,7 +5740,7 @@ void DAGTypeLegalizer::ExpandIntRes_PEXT(SDNode *N, SDValue &Lo, SDValue &Hi) {
   SDValue NewRLo = DAG.getNode(ISD::OR, DL, HalfVT, ShiftedRHi, RLo);
   SDValue Zero = DAG.getConstant(0, DL, HalfVT);
   SDValue NewRHi = DAG.getNode(ISD::FSHL, DL, HalfVT, Zero, RHi, Count);
-  SDValue BitWidth = DAG.getConstant(HalfVT.getSizeInBits(), DL, HalfVT);
+  SDValue BitWidth = DAG.getConstant(HalfVT.getScalarSizeInBits(), DL, HalfVT);
   SDValue Cond = DAG.getSetCC(DL, CondVT, Count, BitWidth, ISD::SETEQ);
   Lo = DAG.getSelect(DL, HalfVT, Cond, RLo, NewRLo);
   Hi = DAG.getSelect(DL, HalfVT, Cond, RHi, NewRHi);
@@ -5757,7 +5757,7 @@ void DAGTypeLegalizer::ExpandIntRes_PDEP(SDNode *N, SDValue &Lo, SDValue &Hi) {
   Lo = DAG.getNode(ISD::PDEP, DL, HalfVT, XLo, MLo);
   SDValue Count = DAG.getNode(ISD::CTPOP, DL, HalfVT, MLo);
   SDValue NewXHi = DAG.getNode(ISD::FSHR, DL, HalfVT, XHi, XLo, Count);
-  SDValue BitWidth = DAG.getConstant(HalfVT.getSizeInBits(), DL, HalfVT);
+  SDValue BitWidth = DAG.getConstant(HalfVT.getScalarSizeInBits(), DL, HalfVT);
   SDValue Cond = DAG.getSetCC(DL, CondVT, Count, BitWidth, ISD::SETEQ);
   SDValue CorrectXHi = DAG.getSelect(DL, HalfVT, Cond, XHi, NewXHi);
   Hi = DAG.getNode(ISD::PDEP, DL, HalfVT, CorrectXHi, MHi);

@@ -493,7 +493,7 @@ define i64 @pext_i64(i64 %val, i64 %mask) nounwind {
   ret i64 %res
 }
 
-define i128 @pext_i128(i128 %val, i128 %mask) {
+define i128 @pext_i128(i128 %val, i128 %mask) nounwind {
 ; BMI2-LABEL: pext_i128:
 ; BMI2:       # %bb.0:
 ; BMI2-NEXT:    pextq %rcx, %rsi, %rsi
@@ -511,17 +511,9 @@ define i128 @pext_i128(i128 %val, i128 %mask) {
 ; NOBMI2-LABEL: pext_i128:
 ; NOBMI2:       # %bb.0:
 ; NOBMI2-NEXT:    pushq %r15
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 16
 ; NOBMI2-NEXT:    pushq %r14
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 24
 ; NOBMI2-NEXT:    pushq %r12
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 32
 ; NOBMI2-NEXT:    pushq %rbx
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 40
-; NOBMI2-NEXT:    .cfi_offset %rbx, -40
-; NOBMI2-NEXT:    .cfi_offset %r12, -32
-; NOBMI2-NEXT:    .cfi_offset %r14, -24
-; NOBMI2-NEXT:    .cfi_offset %r15, -16
 ; NOBMI2-NEXT:    movq %rdx, %r8
 ; NOBMI2-NEXT:    notq %r8
 ; NOBMI2-NEXT:    leaq (,%r8,4), %rax
@@ -881,39 +873,23 @@ define i128 @pext_i128(i128 %val, i128 %mask) {
 ; NOBMI2-NEXT:    cmoveq %rbx, %rdx
 ; NOBMI2-NEXT:    cmoveq %r8, %rax
 ; NOBMI2-NEXT:    popq %rbx
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 32
 ; NOBMI2-NEXT:    popq %r12
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 24
 ; NOBMI2-NEXT:    popq %r14
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 16
 ; NOBMI2-NEXT:    popq %r15
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 8
 ; NOBMI2-NEXT:    retq
   %res = call i128 @llvm.pext.i128(i128 %val, i128 %mask)
   ret i128 %res
 }
 
-define i256 @pext_i256(i256 %val, i256 %mask) {
+define i256 @pext_i256(i256 %val, i256 %mask) nounwind {
 ; BMI2-LABEL: pext_i256:
 ; BMI2:       # %bb.0:
 ; BMI2-NEXT:    pushq %rbp
-; BMI2-NEXT:    .cfi_def_cfa_offset 16
 ; BMI2-NEXT:    pushq %r15
-; BMI2-NEXT:    .cfi_def_cfa_offset 24
 ; BMI2-NEXT:    pushq %r14
-; BMI2-NEXT:    .cfi_def_cfa_offset 32
 ; BMI2-NEXT:    pushq %r13
-; BMI2-NEXT:    .cfi_def_cfa_offset 40
 ; BMI2-NEXT:    pushq %r12
-; BMI2-NEXT:    .cfi_def_cfa_offset 48
 ; BMI2-NEXT:    pushq %rbx
-; BMI2-NEXT:    .cfi_def_cfa_offset 56
-; BMI2-NEXT:    .cfi_offset %rbx, -56
-; BMI2-NEXT:    .cfi_offset %r12, -48
-; BMI2-NEXT:    .cfi_offset %r13, -40
-; BMI2-NEXT:    .cfi_offset %r14, -32
-; BMI2-NEXT:    .cfi_offset %r15, -24
-; BMI2-NEXT:    .cfi_offset %rbp, -16
 ; BMI2-NEXT:    movq %rdi, %rax
 ; BMI2-NEXT:    movq {{[0-9]+}}(%rsp), %r14
 ; BMI2-NEXT:    movq {{[0-9]+}}(%rsp), %rdi
@@ -969,39 +945,21 @@ define i256 @pext_i256(i256 %val, i256 %mask) {
 ; BMI2-NEXT:    movq %r15, 8(%rax)
 ; BMI2-NEXT:    movq %rbp, (%rax)
 ; BMI2-NEXT:    popq %rbx
-; BMI2-NEXT:    .cfi_def_cfa_offset 48
 ; BMI2-NEXT:    popq %r12
-; BMI2-NEXT:    .cfi_def_cfa_offset 40
 ; BMI2-NEXT:    popq %r13
-; BMI2-NEXT:    .cfi_def_cfa_offset 32
 ; BMI2-NEXT:    popq %r14
-; BMI2-NEXT:    .cfi_def_cfa_offset 24
 ; BMI2-NEXT:    popq %r15
-; BMI2-NEXT:    .cfi_def_cfa_offset 16
 ; BMI2-NEXT:    popq %rbp
-; BMI2-NEXT:    .cfi_def_cfa_offset 8
 ; BMI2-NEXT:    retq
 ;
 ; NOBMI2-LABEL: pext_i256:
 ; NOBMI2:       # %bb.0:
 ; NOBMI2-NEXT:    pushq %rbp
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 16
 ; NOBMI2-NEXT:    pushq %r15
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 24
 ; NOBMI2-NEXT:    pushq %r14
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 32
 ; NOBMI2-NEXT:    pushq %r13
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 40
 ; NOBMI2-NEXT:    pushq %r12
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 48
 ; NOBMI2-NEXT:    pushq %rbx
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 56
-; NOBMI2-NEXT:    .cfi_offset %rbx, -56
-; NOBMI2-NEXT:    .cfi_offset %r12, -48
-; NOBMI2-NEXT:    .cfi_offset %r13, -40
-; NOBMI2-NEXT:    .cfi_offset %r14, -32
-; NOBMI2-NEXT:    .cfi_offset %r15, -24
-; NOBMI2-NEXT:    .cfi_offset %rbp, -16
 ; NOBMI2-NEXT:    movq %r9, %r14
 ; NOBMI2-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; NOBMI2-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
@@ -1780,17 +1738,11 @@ define i256 @pext_i256(i256 %val, i256 %mask) {
 ; NOBMI2-NEXT:    movq %rbp, 8(%rax)
 ; NOBMI2-NEXT:    movq %r13, (%rax)
 ; NOBMI2-NEXT:    popq %rbx
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 48
 ; NOBMI2-NEXT:    popq %r12
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 40
 ; NOBMI2-NEXT:    popq %r13
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 32
 ; NOBMI2-NEXT:    popq %r14
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 24
 ; NOBMI2-NEXT:    popq %r15
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 16
 ; NOBMI2-NEXT:    popq %rbp
-; NOBMI2-NEXT:    .cfi_def_cfa_offset 8
 ; NOBMI2-NEXT:    retq
   %res = call i256 @llvm.pext.i256(i256 %val, i256 %mask)
   ret i256 %res
