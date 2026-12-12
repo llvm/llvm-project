@@ -2980,6 +2980,108 @@ define i1 @icmp_nsw_nonpos5(i32 %V) {
   ret i1 %cmp
 }
 
+; icmp samesign uP is equivalent to icmp sP, so nsw flags can be used to remove
+; a common addend.
+
+define i1 @icmp_samesign_ult_add_nsw_const(i32 %V) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nsw_const(
+; CHECK-NEXT:    ret i1 true
+;
+  %add5 = add nsw i32 %V, 5
+  %add6 = add nsw i32 %V, 6
+  %cmp = icmp samesign ult i32 %add5, %add6
+  ret i1 %cmp
+}
+
+define i1 @icmp_samesign_ugt_add_nsw_const(i32 %V) {
+; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_const(
+; CHECK-NEXT:    ret i1 false
+;
+  %add5 = add nsw i32 %V, 5
+  %add6 = add nsw i32 %V, 6
+  %cmp = icmp samesign ugt i32 %add5, %add6
+  ret i1 %cmp
+}
+
+define i1 @icmp_samesign_ult_add_nsw_rhs_only(i32 %V) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nsw_rhs_only(
+; CHECK-NEXT:    ret i1 true
+;
+  %add5 = add i32 %V, 5
+  %add6 = add nsw i32 %V, 6
+  %cmp = icmp samesign ult i32 %add5, %add6
+  ret i1 %cmp
+}
+
+define i1 @icmp_samesign_uge_add_nsw_commuted(i32 %a, i32 %c) {
+; CHECK-LABEL: @icmp_samesign_uge_add_nsw_commuted(
+; CHECK-NEXT:    ret i1 true
+;
+  %x = add nsw i32 %a, %c
+  %y = add nsw i32 %c, %a
+  %cmp = icmp samesign uge i32 %x, %y
+  ret i1 %cmp
+}
+
+define <2 x i1> @icmp_samesign_ult_add_nsw_const_vec(<2 x i32> %V) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nsw_const_vec(
+; CHECK-NEXT:    ret <2 x i1> splat (i1 true)
+;
+  %add5 = add nsw <2 x i32> %V, splat (i32 5)
+  %add6 = add nsw <2 x i32> %V, splat (i32 6)
+  %cmp = icmp samesign ult <2 x i32> %add5, %add6
+  ret <2 x i1> %cmp
+}
+
+define i1 @icmp_samesign_ugt_add_nsw_smax_dom_cond(i64 %n) {
+; CHECK-LABEL: @icmp_samesign_ugt_add_nsw_smax_dom_cond(
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i64 [[N:%.*]], 2
+; CHECK-NEXT:    br i1 [[C]], label [[F:%.*]], label [[T:%.*]]
+; CHECK:       t:
+; CHECK-NEXT:    ret i1 false
+; CHECK:       f:
+; CHECK-NEXT:    ret i1 false
+;
+  %m = call i64 @llvm.smax.i64(i64 %n, i64 1)
+  %a = add nsw i64 %m, -1
+  %c = icmp slt i64 %n, 2
+  br i1 %c, label %f, label %t
+t:
+  %b = add nsw i64 %n, -1
+  %r = icmp samesign ugt i64 %a, %b
+  ret i1 %r
+f:
+  ret i1 false
+}
+
+; Negative test: the LHS may wrap.
+define i1 @icmp_samesign_ult_add_nsw_lhs_only(i32 %V) {
+; CHECK-LABEL: @icmp_samesign_ult_add_nsw_lhs_only(
+; CHECK-NEXT:    [[ADD5:%.*]] = add nsw i32 [[V:%.*]], 5
+; CHECK-NEXT:    [[ADD6:%.*]] = add i32 [[V]], 6
+; CHECK-NEXT:    [[CMP:%.*]] = icmp samesign ult i32 [[ADD5]], [[ADD6]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %add5 = add nsw i32 %V, 5
+  %add6 = add i32 %V, 6
+  %cmp = icmp samesign ult i32 %add5, %add6
+  ret i1 %cmp
+}
+
+; Negative test: no samesign.
+define i1 @icmp_ult_add_nsw_const_no_samesign(i32 %V) {
+; CHECK-LABEL: @icmp_ult_add_nsw_const_no_samesign(
+; CHECK-NEXT:    [[ADD5:%.*]] = add nsw i32 [[V:%.*]], 5
+; CHECK-NEXT:    [[ADD6:%.*]] = add nsw i32 [[V]], 6
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[ADD5]], [[ADD6]]
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %add5 = add nsw i32 %V, 5
+  %add6 = add nsw i32 %V, 6
+  %cmp = icmp ult i32 %add5, %add6
+  ret i1 %cmp
+}
+
 declare i11 @llvm.ctpop.i11(i11)
 declare i73 @llvm.ctpop.i73(i73)
 declare <2 x i13> @llvm.ctpop.v2i13(<2 x i13>)

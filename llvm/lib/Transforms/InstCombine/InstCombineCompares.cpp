@@ -5670,6 +5670,16 @@ Instruction *InstCombinerImpl::foldICmpBinOp(ICmpInst &I,
   if (matchCommonBinOpOperands(Op0, Op1, Pred, LHS, RHS, Q))
     return new ICmpInst(Pred, LHS, RHS);
 
+  // A samesign unsigned comparison is equivalent to the signed comparison, so
+  // the nsw flags may be used as well. samesign is not preserved, because the
+  // remaining operands do not necessarily have the same sign.
+  // icmp samesign ult (A +nsw B), (C +nsw B) --> icmp slt A, C
+  if (I.hasSameSign() && I.isUnsigned()) {
+    CmpInst::Predicate SignedPred = ICmpInst::getSignedPredicate(Pred);
+    if (matchCommonBinOpOperands(Op0, Op1, SignedPred, LHS, RHS, Q))
+      return new ICmpInst(SignedPred, LHS, RHS);
+  }
+
   if (ICmpInst::isRelational(Pred)) {
     // Return if both X and Y is divisible by Z/-Z.
     // TODO: Generalize to check if (X - Y) is divisible by Z/-Z.

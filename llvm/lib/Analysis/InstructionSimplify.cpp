@@ -3451,7 +3451,7 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
     // icmp (X+Y), (X+Z) -> icmp Y,Z for equalities or if there is no overflow.
     bool CanSimplify = (NoLHSWrapProblem && NoRHSWrapProblem) ||
                        trySimplifyICmpWithAdds(Pred, LHS, RHS, Q.IIQ);
-    if (A && C && (A == C || A == D || B == C || B == D) && CanSimplify) {
+    if (A && C && (A == C || A == D || B == C || B == D)) {
       // Determine Y and Z in the form icmp (X+Y), (X+Z).
       Value *Y, *Z;
       if (A == C) {
@@ -3477,8 +3477,20 @@ static Value *simplifyICmpWithBinOp(CmpPredicate Pred, Value *LHS, Value *RHS,
       if (!Q.IIQ.hasNoUnsignedWrap(LBO) || !Q.IIQ.hasNoSignedWrap(LBO) ||
           !Q.IIQ.hasNoUnsignedWrap(RBO) || !Q.IIQ.hasNoSignedWrap(RBO))
         NewPred = Pred.dropSameSign();
-      if (Value *V = simplifyICmpInst(NewPred, Y, Z, Q, MaxRecurse - 1))
-        return V;
+      if (CanSimplify)
+        if (Value *V = simplifyICmpInst(NewPred, Y, Z, Q, MaxRecurse - 1))
+          return V;
+
+      // A samesign unsigned comparison is equivalent to the signed comparison,
+      // so retry with the signed predicate, which allows using nsw flags. As
+      // above, samesign does not carry over to Y and Z.
+      if (Pred.hasSameSign() && ICmpInst::isUnsigned(Pred)) {
+        CmpInst::Predicate SignedPred = ICmpInst::getSignedPredicate(Pred);
+        if ((Q.IIQ.hasNoSignedWrap(LBO) && Q.IIQ.hasNoSignedWrap(RBO)) ||
+            trySimplifyICmpWithAdds(SignedPred, LHS, RHS, Q.IIQ))
+          if (Value *V = simplifyICmpInst(SignedPred, Y, Z, Q, MaxRecurse - 1))
+            return V;
+      }
     }
   }
 
