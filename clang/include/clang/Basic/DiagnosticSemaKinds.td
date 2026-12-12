@@ -11144,7 +11144,7 @@ def warn_lifetime_safety_invalidated_field
       InGroup<LifetimeSafetyInvalidation>,
       DefaultIgnore;
 def warn_lifetime_safety_invalidated_global
-    : Warning<"%0 escapes to the %1 and is later invalidated">,
+    : Warning<"%0 escapes to %select{global storage|the %2}1 and is later invalidated">,
       InGroup<LifetimeSafetyInvalidation>,
       DefaultIgnore;
 
@@ -11165,17 +11165,17 @@ def warn_lifetime_safety_dangling_field_lambda_capture
       InGroup<LifetimeSafetyDanglingFieldLambdaCapture>,
       DefaultIgnore;
 def warn_lifetime_safety_dangling_global
-    : Warning<"stack memory associated with %0 escapes to the %1 which will dangle">,
+    : Warning<"stack memory associated with %0 escapes to %select{global storage|the %2}1 which will dangle">,
       InGroup<LifetimeSafetyDanglingGlobal>,
       DefaultIgnore;
 def warn_lifetime_safety_dangling_global_moved
-    : Warning<"stack memory associated with %0 may escape to the %1 which will dangle. "
+    : Warning<"stack memory associated with %0 may escape to %select{global storage|the %2}1 which will dangle. "
       "This could be a false positive as the storage may have been moved. "
       "Consider moving first and then aliasing later to resolve the issue">,
       InGroup<LifetimeSafetyDanglingGlobalMoved>,
       DefaultIgnore;
 def warn_lifetime_safety_dangling_global_in_main
-    : Warning<"stack memory associated with %0 escapes to the %1 which will dangle after main returns">,
+    : Warning<"stack memory associated with %0 escapes to %select{global storage|the %2}1 which will dangle after main returns">,
       InGroup<LifetimeSafetyDanglingGlobalInMain>,
       DefaultIgnore;
 
@@ -11219,6 +11219,7 @@ def note_lifetime_safety_moved_here : Note<"potentially moved here">;
 def note_lifetime_safety_dangling_field_here: Note<"this field dangles">;
 def note_lifetime_safety_dangling_global_here: Note<"this global dangles">;
 def note_lifetime_safety_dangling_static_here: Note<"this static storage dangles">;
+def note_lifetime_safety_captured_by_global_here: Note<"captured by global storage here">;
 def note_lifetime_safety_escapes_to_field_here: Note<"escapes to this field">;
 def note_lifetime_safety_escapes_to_global_here: Note<"escapes to this global storage">;
 def note_lifetime_safety_escapes_to_static_storage_here: Note<"escapes to this static storage">;

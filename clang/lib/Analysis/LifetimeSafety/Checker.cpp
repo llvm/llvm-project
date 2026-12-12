@@ -62,7 +62,8 @@ class LifetimeChecker {
 private:
   llvm::DenseMap<LoanID, PendingWarning> FinalWarningsMap;
   llvm::DenseMap<AnnotationTarget, EscapingTarget> AnnotationWarningsMap;
-  llvm::DenseMap<const ParmVarDecl *, EscapingTarget> NoescapeWarningsMap;
+  llvm::DenseMap<const ParmVarDecl *, const OriginEscapesFact *>
+      NoescapeWarningsMap;
   llvm::DenseMap<const FieldDecl *, const Expr *> FieldOriginEscapesMap;
   struct CaptureByViolation {
     /// The first written [[clang::lifetime_capture_by]] attribute.
@@ -148,14 +149,9 @@ public:
     auto CheckParam = [&](const ParmVarDecl *PVD, bool IsMoved) {
       // NoEscape param should not escape.
       if (PVD->hasAttr<NoEscapeAttr>()) {
-        if (auto *ReturnEsc = dyn_cast<ReturnEscapeFact>(OEF))
-          NoescapeWarningsMap.try_emplace(PVD, ReturnEsc->getReturnExpr());
-        if (auto *FieldEsc = dyn_cast<FieldEscapeFact>(OEF))
-          NoescapeWarningsMap.try_emplace(PVD, FieldEsc->getFieldDecl());
-        if (auto *GlobalEsc = dyn_cast<GlobalEscapeFact>(OEF))
-          NoescapeWarningsMap.try_emplace(PVD, GlobalEsc->getGlobal());
-        if (isa<ThisEscapeFact>(OEF))
-          NoescapeWarningsMap.try_emplace(PVD, cast<CXXMethodDecl>(FD));
+        if (isa<ReturnEscapeFact, FieldEscapeFact, GlobalEscapeFact,
+                ThisEscapeFact>(OEF))
+          NoescapeWarningsMap.try_emplace(PVD, OEF);
         return;
       }
       // Skip annotation suggestion for moved loans, as ownership transfer
@@ -433,12 +429,12 @@ public:
               // Invalidated object on stack escapes to global or static
               // storage.
               SemaHelper->reportInvalidatedGlobal(
-                  IssueExpr, GlobalEscape->getGlobal(),
+                  IssueExpr, GlobalEscape->getTarget(),
                   Warning.InvalidatedByExpr, ExprChain);
             else if (InvalidatedPVD)
               // Invalidated parameter escapes to global or static storage.
               SemaHelper->reportInvalidatedGlobal(
-                  InvalidatedPVD, GlobalEscape->getGlobal(),
+                  InvalidatedPVD, GlobalEscape->getTarget(),
                   Warning.InvalidatedByExpr, ExprChain);
           } else if (isa<ReturnEscapeFact, ThisEscapeFact>(OEF)) {
             // An invalidated loan is returned, or is still held by the object
@@ -471,7 +467,7 @@ public:
           bool IsMain = false;
           if (const auto *Func = dyn_cast_if_present<FunctionDecl>(FD))
             IsMain = Func->isMain();
-          SemaHelper->reportDanglingGlobal(IssueExpr, GlobalEscape->getGlobal(),
+          SemaHelper->reportDanglingGlobal(IssueExpr, GlobalEscape->getTarget(),
                                            MovedExpr, ExpiryLoc, ExprChain,
                                            IsMain);
         } else if (const auto *ThisEscape = dyn_cast<ThisEscapeFact>(OEF))
@@ -593,17 +589,17 @@ public:
 
   void reportNoescapeViolations() {
     llvm::TimeTraceScope TimeTrace("ReportNoescapeViolations");
-    for (auto [PVD, EscapeTarget] : NoescapeWarningsMap) {
-      if (const auto *E = dyn_cast<const Expr *>(EscapeTarget))
-        SemaHelper->reportNoescapeViolation(PVD, E);
-      else if (const auto *FD = dyn_cast<const FieldDecl *>(EscapeTarget))
-        SemaHelper->reportNoescapeViolation(PVD, FD);
-      else if (const auto *G = dyn_cast<const VarDecl *>(EscapeTarget))
-        SemaHelper->reportNoescapeViolation(PVD, G);
-      else if (const auto *MD = dyn_cast<const CXXMethodDecl *>(EscapeTarget))
-        SemaHelper->reportNoescapeViolation(PVD, MD);
+    for (auto [PVD, OEF] : NoescapeWarningsMap) {
+      if (const auto *ReturnEsc = dyn_cast<ReturnEscapeFact>(OEF))
+        SemaHelper->reportNoescapeViolation(PVD, ReturnEsc->getReturnExpr());
+      else if (const auto *FieldEsc = dyn_cast<FieldEscapeFact>(OEF))
+        SemaHelper->reportNoescapeViolation(PVD, FieldEsc->getFieldDecl());
+      else if (const auto *GlobalEsc = dyn_cast<GlobalEscapeFact>(OEF))
+        SemaHelper->reportNoescapeViolation(PVD, GlobalEsc->getTarget());
+      else if (isa<ThisEscapeFact>(OEF))
+        SemaHelper->reportNoescapeViolation(PVD, cast<CXXMethodDecl>(FD));
       else
-        llvm_unreachable("Unhandled EscapingTarget type");
+        llvm_unreachable("Unhandled OriginEscapesFact type");
     }
   }
 

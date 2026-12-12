@@ -97,8 +97,10 @@ public:
                                    SourceLocation ExpiryLoc,
                                    llvm::ArrayRef<const Expr *> ExprChain) {}
 
+  using GlobalEscapeTarget = llvm::PointerUnion<const VarDecl *, const Expr *>;
+
   virtual void reportDanglingGlobal(const Expr *IssueExpr,
-                                    const VarDecl *DanglingGlobal,
+                                    GlobalEscapeTarget DanglingGlobal,
                                     const Expr *MovedExpr,
                                     SourceLocation ExpiryLoc,
                                     llvm::ArrayRef<const Expr *> ExprChain,
@@ -123,12 +125,12 @@ public:
                                       const Expr *InvalidationExpr,
                                       llvm::ArrayRef<const Expr *> ExprChain) {}
   virtual void reportInvalidatedGlobal(const Expr *IssueExpr,
-                                       const VarDecl *Global,
+                                       GlobalEscapeTarget Global,
                                        const Expr *InvalidationExpr,
                                        llvm::ArrayRef<const Expr *> ExprChain) {
   }
   virtual void reportInvalidatedGlobal(const ParmVarDecl *PVD,
-                                       const VarDecl *Global,
+                                       GlobalEscapeTarget Global,
                                        const Expr *InvalidationExpr,
                                        llvm::ArrayRef<const Expr *> ExprChain) {
   }
@@ -148,10 +150,11 @@ public:
   // Reports misuse of [[clang::noescape]] when parameter escapes through field
   virtual void reportNoescapeViolation(const ParmVarDecl *ParmWithNoescape,
                                        const FieldDecl *EscapeField) {}
-  // Reports misuse of [[clang::noescape]] when parameter escapes through
-  // assignment to a global variable
+  // Reports misuse of [[clang::noescape]] when parameter escapes to global
+  // storage (via a global/static variable or
+  // [[clang::lifetime_capture_by_global]]).
   virtual void reportNoescapeViolation(const ParmVarDecl *ParmWithNoescape,
-                                       const VarDecl *EscapeGlobal) {}
+                                       GlobalEscapeTarget EscapeGlobal) {}
   // Reports misuse of [[clang::noescape]] when parameter escapes into the
   // object of the method, e.g. through a base initializer or
   // [[clang::lifetime_capture_by_this]].

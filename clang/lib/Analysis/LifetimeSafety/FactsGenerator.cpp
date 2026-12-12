@@ -957,6 +957,10 @@ void FactsGenerator::handleExitBlock() {
       }
     }
 
+  for (auto [OID, CaptureExpr] : GlobalCaptures)
+    EscapesInCurrentBlock.push_back(
+        FactMgr.createFact<GlobalEscapeFact>(OID, CaptureExpr));
+
   // Keep the never-expiring `this` origin live at exit: the object outlives
   // the method, so whatever it holds (e.g. borrows captured via
   // [[clang::lifetime_capture_by_this]], or loans reachable through its
@@ -1132,7 +1136,8 @@ void FactsGenerator::handleImplicitObjectFieldUses(const Expr *Call,
     CurrentBlockFacts.push_back(FactMgr.createFact<UseFact>(*Call, FieldList));
 }
 
-void FactsGenerator::handleLifetimeCaptureBy(const FunctionDecl *FD,
+void FactsGenerator::handleLifetimeCaptureBy(const Expr *Call,
+                                             const FunctionDecl *FD,
                                              ArrayRef<const Expr *> Args) {
   if (Args.empty())
     return;
@@ -1163,9 +1168,16 @@ void FactsGenerator::handleLifetimeCaptureBy(const FunctionDecl *FD,
         CapturedOriginList->getLength() > 1)
       CapturedOriginList = CapturedOriginList->peelOuterOrigin();
     for (int CapturingArgIdx : Attr->params()) {
-      // FIXME: Add support for capturing to Global/unknown.
-      if (CapturingArgIdx == LifetimeCaptureByAttr::Global ||
-          CapturingArgIdx == LifetimeCaptureByAttr::Unknown ||
+      if (CapturingArgIdx == LifetimeCaptureByAttr::Global) {
+        OriginID CaptureOID = FactMgr.getOriginMgr().createSyntheticOrigin();
+        CurrentBlockFacts.push_back(FactMgr.createFact<OriginFlowFact>(
+            CaptureOID, CapturedOriginList->getOuterOriginID(),
+            /*KillDest=*/false));
+        GlobalCaptures.push_back({CaptureOID, Call});
+        continue;
+      }
+      // FIXME: Add support for capturing to unknown.
+      if (CapturingArgIdx == LifetimeCaptureByAttr::Unknown ||
           CapturingArgIdx == LifetimeCaptureByAttr::Invalid)
         continue;
       // FIXME: Diagnose bad CapturingArgIdx.
@@ -1256,7 +1268,7 @@ void FactsGenerator::handleFunctionCall(const Expr *Call,
   handleDestructiveCall(Call, FD, Args);
   handleMovedArgsInCall(FD, Args);
   handleImplicitObjectFieldUses(Call, FD);
-  handleLifetimeCaptureBy(FD, Args);
+  handleLifetimeCaptureBy(Call, FD, Args);
   handleFreeingCall(Call, FD, Args);
   handleAllocatingCall(Call, FD);
   if (!CallList)
