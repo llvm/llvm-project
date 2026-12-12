@@ -1,0 +1,282 @@
+## Check that llvm-dwp handles DWARF64 v5 units and string offsets tables,
+## mixed with DWARF32 ones, in .dwo and .dwp inputs.
+
+RUN: rm -rf %t && split-file %s %t && cd %t
+RUN: llvm-mc --triple=x86_64-unknown-linux --filetype=obj --split-dwarf-file=a64.dwo -dwarf-version=5 a64.s -o a64.o
+RUN: llvm-mc --triple=x86_64-unknown-linux --filetype=obj --split-dwarf-file=b32.dwo -dwarf-version=5 b32.s -o b32.o
+RUN: llvm-mc --triple=x86_64-unknown-linux --filetype=obj --split-dwarf-file=c32.dwo -dwarf-version=5 c32.s -o c32.o
+RUN: llvm-mc --triple=x86_64-unknown-linux --filetype=obj --split-dwarf-file=dup64.dwo -dwarf-version=5 dup64.s -o dup64.o
+
+RUN: llvm-dwp b32.dwo a64.dwo -o ab.dwp
+RUN: llvm-dwarfdump -debug-info -debug-cu-index -debug-tu-index -debug-str-offsets ab.dwp | FileCheck %s --check-prefix=AB
+
+RUN: llvm-dwp c32.dwo ab.dwp -o cab.dwp
+RUN: llvm-dwarfdump -debug-info -debug-str-offsets cab.dwp | FileCheck %s --check-prefix=REPACK
+
+RUN: llvm-dwarfdump --verify ab.dwp cab.dwp
+
+RUN: not llvm-dwp a64.dwo dup64.dwo -o dup.dwp 2>&1 | FileCheck %s --check-prefix=DUP
+
+RUN: llvm-mc --triple=x86_64-unknown-linux --filetype=obj --split-dwarf-file=badlen64.dwo -dwarf-version=5 badlen64.s -o badlen64.o
+RUN: not llvm-dwp badlen64.dwo -o badlen.dwp 2>&1 | FileCheck %s --check-prefix=BADLEN
+
+AB:      .debug_info.dwo contents:
+AB:      0x00000000: Compile Unit: length = 0x00000014, format = DWARF32, {{.*}}, DWO_id = 0xbbbbbbbbbbbbbbbb (next unit at 0x00000018)
+AB:      DW_AT_name ("b.c")
+AB:      0x00000018: Type Unit: length = 0x0000000000000020, format = DWARF64, {{.*}}, name = 'S', type_signature = 0x5555555555555555, type_offset = 0x0029 (next unit at 0x00000044)
+AB:      0x00000044: Compile Unit: length = 0x0000000000000018, format = DWARF64, {{.*}}, DWO_id = 0xaaaaaaaaaaaaaaaa (next unit at 0x00000068)
+AB:      DW_AT_producer ("clang")
+AB-NEXT: DW_AT_name ("a.c")
+AB-NEXT: DW_AT_dwo_name ("a.dwo")
+
+AB:      .debug_cu_index contents:
+AB:      Index Signature          INFO                                     ABBREV                   STR_OFFSETS
+AB:      0xaaaaaaaaaaaaaaaa [0x0000000000000044, 0x0000000000000068) [0x0000000c, 0x00000024) [0x00000014, 0x00000044)
+AB-NEXT: 0xbbbbbbbbbbbbbbbb [0x0000000000000000, 0x0000000000000018) [0x00000000, 0x0000000c) [0x00000000, 0x00000014)
+AB:      .debug_tu_index contents:
+AB:      Index Signature          INFO                                     ABBREV                   STR_OFFSETS
+AB:      0x5555555555555555 [0x0000000000000018, 0x0000000000000044) [0x0000000c, 0x00000024) [0x00000014, 0x00000044)
+
+AB:      .debug_str_offsets.dwo contents:
+AB-NEXT: 0x00000000: Contribution size = 16, Format = DWARF32, Version = 5
+AB-NEXT: 0x00000008: 00000000 "clang"
+AB-NEXT: 0x0000000c: 00000006 "b.c"
+AB-NEXT: 0x00000010: 0000000a "b.dwo"
+AB-NEXT: 0x00000014: Contribution size = 36, Format = DWARF64, Version = 5
+AB-NEXT: 0x00000024: 0000000000000000 "clang"
+AB-NEXT: 0x0000002c: 0000000000000010 "a.c"
+AB-NEXT: 0x00000034: 0000000000000014 "a.dwo"
+AB-NEXT: 0x0000003c: 000000000000001a "S"
+
+REPACK:      .debug_info.dwo contents:
+REPACK:      DW_AT_name ("c.c")
+REPACK:      Compile Unit: {{.*}}, format = DWARF64, {{.*}}, DWO_id = 0xaaaaaaaaaaaaaaaa
+REPACK:      DW_AT_name ("a.c")
+REPACK:      DW_AT_name ("b.c")
+REPACK:      Type Unit: {{.*}}, format = DWARF64, {{.*}}, name = 'S'
+
+REPACK:      .debug_str_offsets.dwo contents:
+REPACK-NEXT: 0x00000000: Contribution size = 16, Format = DWARF32, Version = 5
+REPACK-NEXT: 0x00000008: 00000000 "clang"
+REPACK-NEXT: 0x0000000c: 00000006 "c.c"
+REPACK-NEXT: 0x00000010: 0000000a "c.dwo"
+REPACK-NEXT: 0x00000014: Contribution size = 16, Format = DWARF32, Version = 5
+REPACK-NEXT: 0x0000001c: 00000000 "clang"
+REPACK-NEXT: 0x00000020: 00000010 "b.c"
+REPACK-NEXT: 0x00000024: 00000014 "b.dwo"
+REPACK-NEXT: 0x00000028: Contribution size = 36, Format = DWARF64, Version = 5
+REPACK-NEXT: 0x00000038: 0000000000000000 "clang"
+REPACK-NEXT: 0x00000040: 000000000000001a "a.c"
+REPACK-NEXT: 0x00000048: 000000000000001e "a.dwo"
+REPACK-NEXT: 0x00000050: 0000000000000024 "S"
+
+DUP: error: duplicate DWO ID (AAAAAAAAAAAAAAAA) in 'a.c' (from 'a.dwo') and 'dup.c' (from 'dup.dwo')
+
+BADLEN: error: compile unit exceeds .debug_info section range:
+
+#--- a64.s
+    .section .debug_info.dwo,"e",@progbits
+    .long 0xffffffff                       # DWARF64 mark
+    .quad .Ltu_end - .Ltu_start            # Length of Unit
+.Ltu_start:
+    .short 5                               # DWARF version number
+    .byte 6                                # DWARF Unit Type (DW_UT_split_type)
+    .byte 8                                # Address Size (in bytes)
+    .quad 0                                # Offset Into Abbrev. Section
+    .quad 0x5555555555555555               # Type Signature
+    .quad 0x29                             # Type DIE Offset
+    .byte 2                                # Abbrev [2] DW_TAG_type_unit
+    .byte 3                                # Abbrev [3] DW_TAG_structure_type
+    .byte 3                                # DW_AT_name
+    .byte 0                                # End Of Children Mark
+.Ltu_end:
+    .long 0xffffffff                       # DWARF64 mark
+    .quad .Lcu_end - .Lcu_start            # Length of Unit
+.Lcu_start:
+    .short 5                               # DWARF version number
+    .byte 5                                # DWARF Unit Type (DW_UT_split_compile)
+    .byte 8                                # Address Size (in bytes)
+    .quad 0                                # Offset Into Abbrev. Section
+    .quad 0xaaaaaaaaaaaaaaaa               # DWO ID
+    .byte 1                                # Abbrev [1] DW_TAG_compile_unit
+    .byte 0                                # DW_AT_producer
+    .byte 1                                # DW_AT_name
+    .byte 2                                # DW_AT_dwo_name
+.Lcu_end:
+    .section .debug_abbrev.dwo,"e",@progbits
+    .byte 1                                # Abbreviation Code
+    .byte 0x11                             # DW_TAG_compile_unit
+    .byte 0                                # DW_CHILDREN_no
+    .byte 0x25                             # DW_AT_producer
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x03                             # DW_AT_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x76                             # DW_AT_dwo_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0                                # EOM(1)
+    .byte 0                                # EOM(2)
+    .byte 2                                # Abbreviation Code
+    .byte 0x41                             # DW_TAG_type_unit
+    .byte 1                                # DW_CHILDREN_yes
+    .byte 0                                # EOM(1)
+    .byte 0                                # EOM(2)
+    .byte 3                                # Abbreviation Code
+    .byte 0x13                             # DW_TAG_structure_type
+    .byte 0                                # DW_CHILDREN_no
+    .byte 0x03                             # DW_AT_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0                                # EOM(1)
+    .byte 0                                # EOM(2)
+    .byte 0                                # EOM(3)
+    .section .debug_str_offsets.dwo,"e",@progbits
+    .long 0xffffffff                       # DWARF64 mark
+    .quad .Lso_end - .Lso_start            # Length of String Offsets Set
+.Lso_start:
+    .short 5                               # Version
+    .short 0                               # Padding
+    .quad 0                                # "clang"
+    .quad 6                                # "a.c"
+    .quad 10                               # "a.dwo"
+    .quad 16                               # "S"
+.Lso_end:
+    .section .debug_str.dwo,"eMS",@progbits,1
+    .asciz "clang"
+    .asciz "a.c"
+    .asciz "a.dwo"
+    .asciz "S"
+
+#--- b32.s
+    .section .debug_info.dwo,"e",@progbits
+    .long .Lcu_end - .Lcu_start            # Length of Unit
+.Lcu_start:
+    .short 5                               # DWARF version number
+    .byte 5                                # DWARF Unit Type (DW_UT_split_compile)
+    .byte 8                                # Address Size (in bytes)
+    .long 0                                # Offset Into Abbrev. Section
+    .quad 0xbbbbbbbbbbbbbbbb               # DWO ID
+    .byte 1                                # Abbrev [1] DW_TAG_compile_unit
+    .byte 0                                # DW_AT_producer
+    .byte 1                                # DW_AT_name
+    .byte 2                                # DW_AT_dwo_name
+.Lcu_end:
+    .section .debug_abbrev.dwo,"e",@progbits
+    .byte 1                                # Abbreviation Code
+    .byte 0x11                             # DW_TAG_compile_unit
+    .byte 0                                # DW_CHILDREN_no
+    .byte 0x25                             # DW_AT_producer
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x03                             # DW_AT_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x76                             # DW_AT_dwo_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0                                # EOM(1)
+    .byte 0                                # EOM(2)
+    .byte 0                                # EOM(3)
+    .section .debug_str_offsets.dwo,"e",@progbits
+    .long .Lso_end - .Lso_start            # Length of String Offsets Set
+.Lso_start:
+    .short 5                               # Version
+    .short 0                               # Padding
+    .long 0                                # "clang"
+    .long 6                                # "b.c"
+    .long 10                               # "b.dwo"
+.Lso_end:
+    .section .debug_str.dwo,"eMS",@progbits,1
+    .asciz "clang"
+    .asciz "b.c"
+    .asciz "b.dwo"
+
+#--- c32.s
+    .section .debug_info.dwo,"e",@progbits
+    .long .Lcu_end - .Lcu_start            # Length of Unit
+.Lcu_start:
+    .short 5                               # DWARF version number
+    .byte 5                                # DWARF Unit Type (DW_UT_split_compile)
+    .byte 8                                # Address Size (in bytes)
+    .long 0                                # Offset Into Abbrev. Section
+    .quad 0xcccccccccccccccc               # DWO ID
+    .byte 1                                # Abbrev [1] DW_TAG_compile_unit
+    .byte 0                                # DW_AT_producer
+    .byte 1                                # DW_AT_name
+    .byte 2                                # DW_AT_dwo_name
+.Lcu_end:
+    .section .debug_abbrev.dwo,"e",@progbits
+    .byte 1                                # Abbreviation Code
+    .byte 0x11                             # DW_TAG_compile_unit
+    .byte 0                                # DW_CHILDREN_no
+    .byte 0x25                             # DW_AT_producer
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x03                             # DW_AT_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x76                             # DW_AT_dwo_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0                                # EOM(1)
+    .byte 0                                # EOM(2)
+    .byte 0                                # EOM(3)
+    .section .debug_str_offsets.dwo,"e",@progbits
+    .long .Lso_end - .Lso_start            # Length of String Offsets Set
+.Lso_start:
+    .short 5                               # Version
+    .short 0                               # Padding
+    .long 0                                # "clang"
+    .long 6                                # "c.c"
+    .long 10                               # "c.dwo"
+.Lso_end:
+    .section .debug_str.dwo,"eMS",@progbits,1
+    .asciz "clang"
+    .asciz "c.c"
+    .asciz "c.dwo"
+
+#--- dup64.s
+    .section .debug_info.dwo,"e",@progbits
+    .long 0xffffffff                       # DWARF64 mark
+    .quad .Lcu_end - .Lcu_start            # Length of Unit
+.Lcu_start:
+    .short 5                               # DWARF version number
+    .byte 5                                # DWARF Unit Type (DW_UT_split_compile)
+    .byte 8                                # Address Size (in bytes)
+    .quad 0                                # Offset Into Abbrev. Section
+    .quad 0xaaaaaaaaaaaaaaaa               # DWO ID
+    .byte 1                                # Abbrev [1] DW_TAG_compile_unit
+    .byte 0                                # DW_AT_producer
+    .byte 1                                # DW_AT_name
+    .byte 2                                # DW_AT_dwo_name
+.Lcu_end:
+    .section .debug_abbrev.dwo,"e",@progbits
+    .byte 1                                # Abbreviation Code
+    .byte 0x11                             # DW_TAG_compile_unit
+    .byte 0                                # DW_CHILDREN_no
+    .byte 0x25                             # DW_AT_producer
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x03                             # DW_AT_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0x76                             # DW_AT_dwo_name
+    .byte 0x25                             # DW_FORM_strx1
+    .byte 0                                # EOM(1)
+    .byte 0                                # EOM(2)
+    .byte 0                                # EOM(3)
+    .section .debug_str_offsets.dwo,"e",@progbits
+    .long 0xffffffff                       # DWARF64 mark
+    .quad .Lso_end - .Lso_start            # Length of String Offsets Set
+.Lso_start:
+    .short 5                               # Version
+    .short 0                               # Padding
+    .quad 0                                # "clang"
+    .quad 6                                # "dup.c"
+    .quad 12                               # "dup.dwo"
+.Lso_end:
+    .section .debug_str.dwo,"eMS",@progbits,1
+    .asciz "clang"
+    .asciz "dup.c"
+    .asciz "dup.dwo"
+
+#--- badlen64.s
+    .section .debug_info.dwo,"e",@progbits
+    .long 0xffffffff                       # DWARF64 mark
+    .quad 0xfffffffffffffff8               # Length of Unit (wraps past the section end)
+    .short 5                               # DWARF version number
+    .byte 5                                # DWARF Unit Type (DW_UT_split_compile)
+    .byte 8                                # Address Size (in bytes)
+    .quad 0                                # Offset Into Abbrev. Section
+    .quad 0xdddddddddddddddd               # DWO ID
+    .byte 1                                # Abbrev [1] DW_TAG_compile_unit
