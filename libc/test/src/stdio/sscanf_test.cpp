@@ -415,7 +415,7 @@ TEST(LlvmLibcSScanfTest, FloatConvComplexParsing) {
   EXPECT_FP_EQ(result, 0x1.0e3p0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("", "%a", &result);
-  EXPECT_EQ(ret_val, 0);
+  EXPECT_EQ(ret_val, EOF);
 
   ret_val = LIBC_NAMESPACE::sscanf("+", "%a", &result);
   EXPECT_EQ(ret_val, 0);
@@ -771,4 +771,29 @@ TEST(LlvmLibcSScanfTest, CombinedConv) {
   EXPECT_EQ(ret_val, 0);
   EXPECT_EQ(result, -1);
   ASSERT_STREQ(buffer, "abc");
+}
+
+TEST(LlvmLibcSScanfTest, EofBeforeFirstConversion) {
+  int ret_val;
+  int result = -1;
+  ret_val = LIBC_NAMESPACE::sscanf("", "%d", &result);
+  EXPECT_EQ(result, -1);
+  EXPECT_EQ(ret_val, EOF);
+
+  // Only whitespace was consumed: this is still an input failure.
+  ret_val = LIBC_NAMESPACE::sscanf("   ", "%d", &result);
+  EXPECT_EQ(ret_val, EOF);
+
+  int a = -1;
+  int b = -1;
+  ret_val = LIBC_NAMESPACE::sscanf("12", "%d %d", &a, &b);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(a, 12);
+  EXPECT_EQ(b, -1);
+}
+
+TEST(LlvmLibcSScanfTest, NoConversionIsNotEof) {
+  int ret_val;
+  ret_val = LIBC_NAMESPACE::sscanf("a", "a");
+  EXPECT_EQ(ret_val, 0);
 }
