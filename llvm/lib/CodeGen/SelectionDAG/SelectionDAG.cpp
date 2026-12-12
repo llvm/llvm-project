@@ -1102,6 +1102,14 @@ void SelectionDAG::RemoveDeadNodes() {
   setRoot(Dummy.getValue());
 }
 
+/// Split the debug values of a dead vector build into fragments of its
+/// operands, which may still be live.
+static void salvageDeadVectorDebugInfo(SelectionDAG &DAG, SDNode &N) {
+  if (N.getOpcode() == ISD::BUILD_VECTOR ||
+      N.getOpcode() == ISD::CONCAT_VECTORS)
+    DAG.salvageDebugInfo(N);
+}
+
 /// RemoveDeadNodes - This method deletes the unreachable nodes in the
 /// given list, and any nodes that become unreachable as a result.
 void SelectionDAG::RemoveDeadNodes(SmallVectorImpl<SDNode *> &DeadNodes) {
@@ -1118,6 +1126,8 @@ void SelectionDAG::RemoveDeadNodes(SmallVectorImpl<SDNode *> &DeadNodes) {
 
     for (DAGUpdateListener *DUL = UpdateListeners; DUL; DUL = DUL->Next)
       DUL->NodeDeleted(N, nullptr);
+
+    salvageDeadVectorDebugInfo(*this, *N);
 
     // Take the node out of the appropriate CSE map.
     RemoveNodeFromCSEMaps(N);
@@ -1150,6 +1160,8 @@ void SelectionDAG::RemoveDeadNode(SDNode *N){
 }
 
 void SelectionDAG::DeleteNode(SDNode *N) {
+  salvageDeadVectorDebugInfo(*this, *N);
+
   // First take this out of the appropriate CSE map.
   RemoveNodeFromCSEMaps(N);
 
@@ -13410,6 +13422,63 @@ void SelectionDAG::salvageDebugInfo(SDNode &N) {
       DV->setIsEmitted();
       LLVM_DEBUG(dbgs() << "SALVAGE: Rewriting"; N0.getNode()->dumprFull(this);
                  dbgs() << " into " << *DbgExpression << '\n');
+      break;
+    }
+    case ISD::BUILD_VECTOR:
+    case ISD::CONCAT_VECTORS: {
+      // Describe the vector by one fragment per operand.
+      DIExpression *Expr = DV->getExpression();
+      if (DV->isIndirect() || DV->isVariadic() || Expr->isComplex())
+        break;
+      TypeSize Size = N.getValueSizeInBits(0);
+      if (Size.isScalable())
+        break;
+      unsigned VecSize = Size.getFixedValue();
+      // A fragment narrower than the value is described by the low bits of the
+      // value, so the operands past its end are dropped and the last one is
+      // cut. A value narrower than what it describes, such as one member of an
+      // aggregate, does not say which bits it holds.
+      unsigned End = VecSize;
+      if (auto Fragment = Expr->getFragmentInfo()) {
+        if (VecSize < Fragment->SizeInBits)
+          break;
+        End = Fragment->SizeInBits;
+      } else if (auto VarSize = DV->getVariable()->getSizeInBits()) {
+        if (VecSize != *VarSize)
+          break;
+      }
+      // The start of a big-endian vector does not hold its low bits.
+      if (End < VecSize && getDataLayout().isBigEndian())
+        break;
+
+      // Every part needs a fragment, even an undef one, so that no part keeps
+      // an earlier location of the variable.
+      unsigned PartSize = VecSize / N.getNumOperands();
+      SmallVector<std::pair<SDValue, DIExpression *>, 8> Parts;
+      for (unsigned I = 0, Offset = 0; Offset < End; ++I, Offset += PartSize) {
+        // A BUILD_VECTOR operand may be wider than its element.
+        SDValue Op = N.getOperand(I);
+        if (Op.getValueSizeInBits() != PartSize)
+          break;
+        auto FragExpr = DIExpression::createFragmentExpression(
+            Expr, Offset, std::min(PartSize, End - Offset));
+        if (!FragExpr)
+          break;
+        Parts.emplace_back(Op, *FragExpr);
+      }
+      if (Parts.size() != divideCeil(End, PartSize))
+        break;
+
+      for (auto [Op, FragExpr] : Parts)
+        ClonedDVs.push_back(getDbgValueList(
+            DV->getVariable(), FragExpr,
+            GetLocationOperand(Op.getNode(), Op.getResNo()),
+            DV->getAdditionalDependencies(), /*IsIndirect=*/false,
+            DV->getDebugLoc(), DV->getOrder(), /*IsVariadic=*/false));
+      DV->setIsInvalidated();
+      DV->setIsEmitted();
+      LLVM_DEBUG(dbgs() << "SALVAGE: Splitting"; N.dumprFull(this);
+                 dbgs() << " into " << Parts.size() << " fragments\n");
       break;
     }
     }
