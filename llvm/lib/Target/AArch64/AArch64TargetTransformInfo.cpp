@@ -6572,6 +6572,112 @@ static bool shouldUnrollMultiExitLoop(Loop *L, ScalarEvolution &SE,
   return true;
 }
 
+/// Returns true if \p L consists of affine load streams (whose addresses do not
+/// depend on loaded values) that directly feed a single reduction.
+static bool isSimpleLoadStreamsIntoReductionLoop(Loop *L, ScalarEvolution &SE) {
+  assert(L->isInnermost() && L->getNumBlocks() == 1 &&
+         "Expected an innermost single-block loop");
+
+  // Currently the only header phis must be the reduction and the integer IV.
+  if (!hasNItems(L->getHeader()->phis(), 2))
+    return false;
+
+  SmallVector<LoadInst *> LIs;
+  // Collect simple load streams.
+  for (auto *BB : L->blocks()) {
+    for (auto &I : *BB) {
+      // Any memory write may create a loop-carried memory dependence with the
+      // loads.
+      if (I.mayWriteToMemory())
+        return false;
+
+      auto *LI = dyn_cast<LoadInst>(&I);
+      if (!LI)
+        continue;
+
+      if (!LI->isSimple())
+        return false;
+
+      Value *Ptr = getLoadStorePointerOperand(LI);
+      assert(Ptr && "Loads must have a pointer operand");
+      const SCEV *PtrSCEV = SE.getSCEV(Ptr);
+      // Currently every load must be a stream. A load from a loop-invariant
+      // address is normally hoisted by LICM.
+      if (SE.isLoopInvariant(PtrSCEV, L))
+        return false;
+
+      auto *AR = dyn_cast<SCEVAddRecExpr>(PtrSCEV);
+      // The address must advance as an affine function of the iteration
+      // count ({Start,+,Step}<L> with invariant Start and Step), thus cheap to
+      // calculate and independent of values loaded in the loop.
+      if (!AR || !AR->isAffine())
+        return false;
+      assert(AR->getLoop() == L &&
+             "A loop-variant recurrence of an innermost loop should not "
+             "belong to another loop");
+
+      LIs.push_back(LI);
+    }
+  }
+
+  // Currently we require at least 2 load streams.
+  if (LIs.size() < 2)
+    return false;
+
+  // Find the single reduction and its accumulator update.
+  Instruction *RdxOp = nullptr;
+  for (PHINode &Phi : L->getHeader()->phis()) {
+    // Currently, the only other header phi must be an integer induction.
+    // Classify it first, as it is cheaper than trying to recognize a reduction.
+    InductionDescriptor ID;
+    if (InductionDescriptor::isInductionPHI(&Phi, L, &SE, ID)) {
+      if (ID.getKind() != InductionDescriptor::IK_IntInduction)
+        return false;
+      continue;
+    }
+
+    RecurrenceDescriptor RdxDesc;
+    if (!RecurrenceDescriptor::isReductionPHI(&Phi, L, RdxDesc,
+                                              /*DB=*/nullptr, /*AC=*/nullptr,
+                                              /*DT=*/nullptr, &SE))
+      return false;
+
+    // Only a single reduction is currently supported. With exactly 2 header
+    // phis, the load streams need an induction phi, so there is no room for a
+    // second reduction.
+    assert(!RdxOp &&
+           "With exactly 2 header phis, the load streams need an induction "
+           "phi, so there is no room for a second reduction");
+
+    // getReductionOpChain does not support: AnyOf, FindIV, FindLast and
+    // recurrences whose phi has uses outside the reduction chain (e.g.
+    // argmin/argmax).
+    RecurKind RK = RdxDesc.getRecurrenceKind();
+    if (RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) ||
+        RecurrenceDescriptor::isFindIVRecurrenceKind(RK) ||
+        RecurrenceDescriptor::isFindLastRecurrenceKind(RK) ||
+        RdxDesc.hasUsesOutsideReductionChain())
+      return false;
+
+    SmallVector<Instruction *, 4> ReductionOpChain =
+        RdxDesc.getReductionOpChain(&Phi, L);
+    // Only a single accumulator update per iteration is currently supported.
+    if (ReductionOpChain.size() != 1)
+      return false;
+
+    RdxOp = ReductionOpChain.front();
+  }
+
+  // No reduction in the loop (e.g. both header phis are inductions).
+  if (!RdxOp)
+    return false;
+
+  // Every load stream must currently feed the accumulator update directly.
+  return all_of(LIs, [RdxOp](LoadInst *LI) {
+    return is_contained(RdxOp->operand_values(), LI);
+  });
+}
+
 /// For Apple CPUs, we want to runtime-unroll loops to make better use if the
 /// OOO engine's wide instruction window and various predictors.
 static void
@@ -6628,9 +6734,7 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     UP.AddAdditionalAccumulators = true;
   }
 
-  // Try to unroll small, single-block loops with low budget, if they have
-  // load/store dependencies, to expose more parallel memory access streams,
-  // or if they do little work inside a block (i.e. load -> X -> store pattern).
+  // Try to unroll small, single-block loops with low budget.
   BasicBlock *Header = L->getHeader();
   BasicBlock *Latch = L->getLoopLatch();
   if (Header == Latch) {
@@ -6664,6 +6768,9 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     if (BestUC == 1)
       return;
 
+    // Unroll small loops if they have load/store dependencies, to expose more
+    // parallel memory access streams, or if they do little work inside a block
+    // (i.e. load -> X -> store pattern).
     SmallPtrSet<Value *, 8> LoadedValuesPlus;
     SmallVector<StoreInst *> Stores;
     for (auto *BB : L->blocks()) {
@@ -6684,10 +6791,16 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
           Stores.push_back(cast<StoreInst>(&I));
       }
     }
+    bool HasLoadToStore = any_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
+      return LoadedValuesPlus.contains(SI->getOperand(0));
+    });
 
-    if (none_of(Stores, [&LoadedValuesPlus](StoreInst *SI) {
-          return LoadedValuesPlus.contains(SI->getOperand(0));
-        }))
+    // Unroll small loops with affine load streams that directly feed a single
+    // reduction, unless the reduction can be parallelized (handled above).
+    // Unrolling helps issue loads of later iterations earlier and amortizes the
+    // loop overhead, even though the reduction itself must stay a serial chain.
+    if (!HasLoadToStore && (HasParellelizableReductions ||
+                            !isSimpleLoadStreamsIntoReductionLoop(L, SE)))
       return;
 
     UP.Runtime = true;
