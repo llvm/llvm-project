@@ -4277,6 +4277,11 @@ bool GVNPassImpl::iterateOnFunction(Function &F) {
   ReversePostOrderTraversal<Function *> RPOT(&F);
 
   for (BasicBlock *BB : RPOT)
+    if (!DeadBlocks.count(BB))
+      if (auto *SI = dyn_cast<SwitchInst>(BB->getTerminator()))
+        Changed |= processFoldableTerminator(SI);
+
+  for (BasicBlock *BB : RPOT)
     Changed |= processBlock(BB);
 
   return Changed;
