@@ -7,20 +7,20 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Implementation header for makedev.
+/// Implementation header for gnu_dev_makedev.
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef LLVM_LIBC_SRC_SYS_SYSMACROS_MAKEDEV_H
-#define LLVM_LIBC_SRC_SYS_SYSMACROS_MAKEDEV_H
+#ifndef LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MAKEDEV_H
+#define LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MAKEDEV_H
 
 #include "hdr/types/dev_t.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {
 
-dev_t makedev(unsigned int major, unsigned int minor);
+dev_t gnu_dev_makedev(unsigned int major, unsigned int minor);
 
 } // namespace LIBC_NAMESPACE_DECL
 
-#endif // LLVM_LIBC_SRC_SYS_SYSMACROS_MAKEDEV_H
+#endif // LLVM_LIBC_SRC_SYS_SYSMACROS_GNU_DEV_MAKEDEV_H

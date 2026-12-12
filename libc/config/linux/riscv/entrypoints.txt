@@ -507,9 +507,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.auxv.getauxval
 
     # sys/sysmacros.h entrypoints
-    libc.src.sys.sysmacros.makedev
-    libc.src.sys.sysmacros.major
-    libc.src.sys.sysmacros.minor
+    libc.src.sys.sysmacros.gnu_dev_makedev
+    libc.src.sys.sysmacros.gnu_dev_major
+    libc.src.sys.sysmacros.gnu_dev_minor
 
     # sys/inotify.h entrypoints
     libc.src.sys.inotify.inotify_add_watch

@@ -1,9 +1,9 @@
 add_entrypoint_object(
-  makedev
+  gnu_dev_makedev
   SRCS
-    makedev.cpp
+    gnu_dev_makedev.cpp
   HDRS
-    ../makedev.h
+    ../gnu_dev_makedev.h
   DEPENDS
     libc.hdr.types.dev_t
     libc.src.__support.common
@@ -11,11 +11,11 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
-  major
+  gnu_dev_major
   SRCS
-    major.cpp
+    gnu_dev_major.cpp
   HDRS
-    ../major.h
+    ../gnu_dev_major.h
   DEPENDS
     libc.hdr.types.dev_t
     libc.src.__support.common
@@ -23,11 +23,11 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
-  minor
+  gnu_dev_minor
   SRCS
-    minor.cpp
+    gnu_dev_minor.cpp
   HDRS
-    ../minor.h
+    ../gnu_dev_minor.h
   DEPENDS
     libc.hdr.types.dev_t
     libc.src.__support.common

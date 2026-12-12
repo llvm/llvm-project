@@ -7,11 +7,11 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Linux implementation of makedev.
+/// Linux implementation of gnu_dev_major.
 ///
 //===----------------------------------------------------------------------===//
 
-#include "src/sys/sysmacros/makedev.h"
+#include "src/sys/sysmacros/gnu_dev_major.h"
 #include "hdr/types/dev_t.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
@@ -24,11 +24,9 @@ static_assert(sizeof(dev_t) == 8, "dev_t must be 64-bit");
 // of the major number and m represents 4 bytes of the minor number. We don't
 // support older systems with smaller dev_t types.
 
-LLVM_LIBC_FUNCTION(dev_t, makedev, (unsigned int major, unsigned int minor)) {
-  return (static_cast<dev_t>(major & 0x00000fff) << 8) |
-         (static_cast<dev_t>(major & 0xfffff000) << 32) |
-         (static_cast<dev_t>(minor & 0x000000ff) << 0) |
-         (static_cast<dev_t>(minor & 0xffffff00) << 12);
+LLVM_LIBC_FUNCTION(unsigned int, gnu_dev_major, (dev_t dev)) {
+  return static_cast<unsigned int>(((dev >> 8) & 0x00000fff) |
+                                   ((dev >> 32) & 0xfffff000));
 }
 
 } // namespace LIBC_NAMESPACE_DECL
