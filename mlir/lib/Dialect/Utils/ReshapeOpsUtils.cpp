@@ -10,7 +10,9 @@
 
 #include "mlir/IR/AffineMap.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypeInterfaces.h"
+#include "mlir/IR/DialectResourceBlobManager.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/SmallVectorExtras.h"
@@ -745,6 +747,18 @@ PackingMetadata mlir::computePackingMetadata(int64_t packedRank,
     ++i;
   }
   return res;
+}
+
+ElementsAttr mlir::reshapeElementsAttr(Attribute attr, ShapedType newType) {
+  auto elements = dyn_cast_if_present<ElementsAttr>(attr);
+  if (!elements || !newType.hasStaticShape() ||
+      elements.getElementType() != newType.getElementType())
+    return {};
+  if (auto dense = dyn_cast<DenseElementsAttr>(elements))
+    return dense.reshape(newType);
+  if (auto resource = dyn_cast<DenseResourceElementsAttr>(elements))
+    return DenseResourceElementsAttr::get(newType, resource.getRawHandle());
+  return {};
 }
 
 OpFoldResult mlir::reshapeConstantSource(DenseElementsAttr source,

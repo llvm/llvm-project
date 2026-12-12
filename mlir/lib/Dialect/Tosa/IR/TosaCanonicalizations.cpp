@@ -18,6 +18,7 @@
 #include "mlir/Dialect/Tosa/Utils/ConversionUtils.h"
 #include "mlir/Dialect/Tosa/Utils/QuantUtils.h"
 #include "mlir/Dialect/Traits.h"
+#include "mlir/Dialect/Utils/ReshapeOpsUtils.h"
 #include "mlir/IR/BuiltinTypeInterfaces.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/IRMapping.h"
@@ -2148,40 +2149,17 @@ OpFoldResult ReshapeOp::fold(FoldAdaptor adaptor) {
     return getResult();
   }
 
-  // Cannot create an ElementsAttr from non-int/float/index types
+  // Cannot create an ElementsAttr from non-int/float/index types.
   if (!inputTy.getElementType().isIntOrIndexOrFloat())
     return {};
 
-  // Constants must have static shape.
-  if (!outputTy.hasStaticShape())
+  // reshape(const(x)) -> const(reshape-attr(x)). Don't duplicate a dense
+  // constant with other uses unless it is a splat. A resource is not copied.
+  auto dense =
+      llvm::dyn_cast_if_present<DenseElementsAttr>(adaptor.getInput1());
+  if (dense && !dense.isSplat() && !getInput1().hasOneUse())
     return {};
-
-  // Reshaping a resource-backed constant only requires updating its type.
-  if (auto operand = llvm::dyn_cast_if_present<DenseResourceElementsAttr>(
-          adaptor.getInput1()))
-    return DenseResourceElementsAttr::get(outputTy, operand.getRawHandle());
-
-  // reshape(const(x)) -> const(reshape-attr(x))
-  if (auto operand =
-          llvm::dyn_cast_if_present<DenseElementsAttr>(adaptor.getInput1())) {
-    // Okay to duplicate splat constants.
-    if (operand.isSplat())
-      return SplatElementsAttr::get(outputTy,
-                                    operand.getSplatValue<Attribute>());
-
-    // Don't duplicate other constants.
-    if (!getInput1().hasOneUse())
-      return {};
-
-    llvm::SmallVector<int64_t> shapeVec;
-    if (!tosa::getConstShapeValues(getShape().getDefiningOp(), shapeVec))
-      return {};
-
-    return operand.reshape(
-        llvm::cast<ShapedType>(operand.getType()).clone(shapeVec));
-  }
-
-  return {};
+  return reshapeElementsAttr(adaptor.getInput1(), outputTy);
 }
 
 OpFoldResult PadOp::fold(FoldAdaptor adaptor) {
