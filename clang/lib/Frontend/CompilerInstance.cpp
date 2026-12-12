@@ -1951,7 +1951,8 @@ ModuleLoadResult CompilerInstance::findOrCompileModuleAndReadAST(
   // Search for a module with the given name.
   HeaderSearch &HS = PP->getHeaderSearchInfo();
   Module *M =
-      HS.lookupModule(ModuleName, /*AllowSearch=*/true, !IsInclusionDirective);
+      HS.lookupModule(ModuleName, /*AllowSearch=*/true,
+                      /*AllowExtraModuleMapSearch=*/!IsInclusionDirective);
 
   // Check for any configuration macros that have changed. This is done
   // immediately before potentially building a module in case this module
@@ -2019,7 +2020,7 @@ ModuleLoadResult CompilerInstance::findOrCompileModuleAndReadAST(
     // A prebuilt module is indexed as a ModuleFile; the Module does not exist
     // until the first call to ReadAST.  Look it up now.
     M = HS.lookupModule(ModuleName, /*AllowSearch=*/true,
-                        !IsInclusionDirective);
+                        /*AllowExtraModuleMapSearch=*/!IsInclusionDirective);
 
     // Check whether M refers to the file in the prebuilt module path.
     if (M && M->getASTFileKey() &&
@@ -2145,7 +2146,8 @@ CompilerInstance::loadModule(SourceLocation ImportLoc,
   } else if (ModuleName == getLangOpts().CurrentModule) {
     // This is the module we're building.
     Module = PP->getHeaderSearchInfo().lookupModule(
-        ModuleName, /*AllowSearch=*/true, !IsInclusionDirective);
+        ModuleName, /*AllowSearch=*/true,
+        /*AllowExtraModuleMapSearch=*/!IsInclusionDirective);
 
     // Config macros do not need to be checked here for two reasons.
     // * This will always be textual inclusion, and thus the config macros
@@ -2157,7 +2159,8 @@ CompilerInstance::loadModule(SourceLocation ImportLoc,
   } else if (getPreprocessorOpts().SingleModuleParseMode) {
     // This mimics how findOrCompileModuleAndReadAST() finds the module.
     Module = getPreprocessor().getHeaderSearchInfo().lookupModule(
-        ModuleName, /*AllowSearch=*/true, !IsInclusionDirective);
+        ModuleName, /*AllowSearch=*/true,
+        /*AllowExtraModuleMapSearch=*/!IsInclusionDirective);
     if (Module) {
       if (PPCallbacks *PPCb = getPreprocessor().getPPCallbacks())
         PPCb->moduleLoadSkipped(Module);
@@ -2215,7 +2218,8 @@ CompilerInstance::loadModule(SourceLocation ImportLoc,
       ModuleFileName FileName;
       // If there is a modulemap module or prebuilt module, load it.
       if (PP->getHeaderSearchInfo().lookupModule(
-              PrivateModule, /*AllowSearch=*/true, !IsInclusionDirective) ||
+              PrivateModule, /*AllowSearch=*/true,
+              /*AllowExtraModuleMapSearch=*/!IsInclusionDirective) ||
           selectModuleSource(nullptr, PrivateModule, FileName, BuiltModules,
                              PP->getHeaderSearchInfo()) != MS_ModuleNotFound)
         Sub = loadModule(ImportLoc, PrivPath, Visibility, IsInclusionDirective);
