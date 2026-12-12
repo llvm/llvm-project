@@ -1,4 +1,4 @@
-; X86 GlobalISel can't lower inline asm, so only SelectionDAG is tested here;
+; X86 GlobalISel can't lower inline asm yet, so only SelectionDAG is tested here;
 ; see the AArch64 test for both instruction selectors.
 ; RUN: not llc -mtriple=x86_64-unknown-linux-gnu -global-isel=0 \
 ; RUN:   -filetype=null < %s 2>&1 | FileCheck --implicit-check-not=error: %s
@@ -78,7 +78,7 @@ indirect:
   ret void
 }
 
-; CHECK: error: cannot handle indirect labels for constraint 'i' at line 9
+; CHECK: error: cannot handle indirect labels at line 9
 define void @test_label_indirect_imm() {
   callbr void asm "# $0", "!*i"()
     to label %fallthrough [label %indirect], !srcloc !9
@@ -88,11 +88,23 @@ indirect:
   ret void
 }
 
-; "X" picks "i" for a label, which the error names.
-; CHECK: error: cannot handle indirect labels for constraint 'i' at line 10
+; The same for "X", which picks "i" for a label.
+; CHECK: error: cannot handle indirect labels at line 10
 define void @test_label_indirect_any() {
   callbr void asm "# $0", "!*X"()
     to label %fallthrough [label %indirect], !srcloc !10
+fallthrough:
+  ret void
+indirect:
+  ret void
+}
+
+; Every alternative of "ip" is filtered out for an indirect label, which leaves
+; no constraint to name.
+; CHECK: error: cannot handle indirect labels at line 13
+define void @test_label_indirect_multi_filtered() {
+  callbr void asm "# $0", "!*ip"()
+    to label %fallthrough [label %indirect], !srcloc !13
 fallthrough:
   ret void
 indirect:
@@ -112,6 +124,23 @@ define void @test_indirect_address_output(ptr %p) {
   ret void
 }
 
+; A clobber picks "p" over "{cc}", but has no address to pass either.
+; CHECK: error: cannot handle address constraint 'p' for a clobber at line 14
+define void @test_clobber_address() {
+  call void asm "", "~{cc}p"(), !srcloc !14
+  ret void
+}
+
+; A function that a call or jmp reaches through memory (as in MS inline asm)
+; becomes the function's address, but only for an input. An output to the
+; function's memory stays a memory operand, so there's no error.
+declare void @callee()
+
+define void @test_indirect_mem_output_fn_branch() {
+  call void asm inteldialect "call qword ptr $0", "=*m"(ptr elementtype(i8) @callee)
+  ret void
+}
+
 !1 = !{i64 1}
 !2 = !{i64 2}
 !3 = !{i64 3}
@@ -124,3 +153,5 @@ define void @test_indirect_address_output(ptr %p) {
 !10 = !{i64 10}
 !11 = !{i64 11}
 !12 = !{i64 12}
+!13 = !{i64 13}
+!14 = !{i64 14}
