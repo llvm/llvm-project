@@ -2177,7 +2177,40 @@ static bool simplifyX86VPERMMask(Instruction *II, bool IsBinary,
   KnownBits KnownMask(EltSizeInBits);
   return IC.SimplifyDemandedBits(II, /*OpNo=*/1, DemandedMask, KnownMask);
 }
+static Value *simplifyX86psign(const IntrinsicInst &II,
+                               InstCombiner::BuilderTy &Builder,
+                               const APInt &DemandedElts) {
+  Value *Vec = II.getArgOperand(0);
+  Value *Sign = II.getArgOperand(1);
 
+  // PSIGN(X, X) is equivalent to abs(X).
+  if (Vec == Sign)
+    return Builder.CreateBinaryIntrinsic(Intrinsic::abs, Vec,
+                                         Builder.getFalse());
+
+  // PSIGN(X, 0) produces zero.
+  if (match(Sign, m_Zero()))
+    return Constant::getNullValue(II.getType());
+
+  // Determine what is known about the sign operand.
+  KnownBits Known =
+      llvm::computeKnownBits(Sign, DemandedElts, II.getDataLayout());
+
+  // All demanded sign elements are zero.
+  if (Known.isZero())
+    return Constant::getNullValue(II.getType());
+
+  // All demanded sign elements are negative.
+  if (Known.isNegative())
+    return Builder.CreateNeg(Vec);
+
+  // All demanded sign elements are positive.
+  // A known set bit guarantees that none of them is zero.
+  if (Known.isNonNegative() && !Known.getMinValue().isZero())
+    return Vec;
+
+  return nullptr;
+}
 std::optional<Instruction *>
 X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
   auto SimplifyDemandedVectorEltsLow = [&IC](Value *Op, unsigned Width,
@@ -2632,7 +2665,21 @@ X86TTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
       return IC.replaceInstUsesWith(II, V);
     }
     break;
+  case Intrinsic::x86_ssse3_psign_b_128:
+  case Intrinsic::x86_ssse3_psign_d_128:
+  case Intrinsic::x86_ssse3_psign_w_128:
+  case Intrinsic::x86_avx2_psign_b:
+  case Intrinsic::x86_avx2_psign_d:
+  case Intrinsic::x86_avx2_psign_w: {
+    unsigned VWidth = cast<FixedVectorType>(II.getType())->getNumElements();
 
+    APInt DemandedElts = APInt::getAllOnes(VWidth);
+
+    if (Value *V = simplifyX86psign(II, IC.Builder, DemandedElts))
+      return IC.replaceInstUsesWith(II, V);
+
+    break;
+  }
   case Intrinsic::x86_ssse3_pmadd_ub_sw_128:
   case Intrinsic::x86_avx2_pmadd_ub_sw:
   case Intrinsic::x86_avx512_pmaddubs_w_512:
@@ -3146,6 +3193,30 @@ std::optional<Value *> X86TTIImpl::simplifyDemandedVectorEltsIntrinsic(
         simplifyAndSetOp) const {
   unsigned VWidth = cast<FixedVectorType>(II.getType())->getNumElements();
   switch (II.getIntrinsicID()) {
+  case Intrinsic::x86_ssse3_psign_b_128:
+  case Intrinsic::x86_ssse3_psign_d_128:
+  case Intrinsic::x86_ssse3_psign_w_128:
+  case Intrinsic::x86_avx2_psign_b:
+  case Intrinsic::x86_avx2_psign_d:
+  case Intrinsic::x86_avx2_psign_w: {
+    if (DemandedElts.isZero())
+      break;
+
+    // Simplify the data operand for demanded elements.
+    simplifyAndSetOp(&II, 0, DemandedElts, UndefElts);
+
+    // Simplify the sign operand for demanded elements.
+    simplifyAndSetOp(&II, 1, DemandedElts, UndefElts2);
+
+    // Do not use sign-based folds if a demanded sign element is undef.
+    if (!(DemandedElts & UndefElts2).isZero())
+      break;
+
+    if (Value *V = simplifyX86psign(II, IC.Builder, DemandedElts))
+      return V;
+
+    break;
+  }
   default:
     break;
   case Intrinsic::x86_xop_vfrcz_ss:
