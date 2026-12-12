@@ -486,6 +486,18 @@ define fp128 @powl_long_dbl_no_fold(fp128 %e) {
   ret fp128 %call
 }
 
+define double @pow_exp_nobuiltin(double %x, double %y) {
+; CHECK-LABEL: @pow_exp_nobuiltin(
+; CHECK-NEXT:    [[CALL:%.*]] = call fast double @exp(double [[X:%.*]]) #[[NOBUILTIN:[0-9]+]]
+; CHECK-NEXT:    [[POW:%.*]] = call fast double @pow(double [[CALL]], double [[Y:%.*]])
+; CHECK-NEXT:    ret double [[POW]]
+; CHECK: attributes #[[NOBUILTIN]] = { nobuiltin }
+;
+  %call = call fast double @exp(double %x) nobuiltin
+  %pow = call fast double @pow(double %call, double %y)
+  ret double %pow
+}
+
 declare float @expf(float)
 declare double @exp(double)
 declare fp128 @expl(fp128)
