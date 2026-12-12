@@ -250,6 +250,10 @@ struct VectorizationState {
   maskOperation(RewriterBase &rewriter, Operation *opToMask, LinalgOp linalgOp,
                 std::optional<AffineMap> maybeIndexingMap = std::nullopt);
 
+  /// Returns true if all iteration-space dimensions in `[0, numLeadingDims)`
+  /// are statically known to be non-empty at runtime.
+  bool areLeadingDimsStaticallyNonEmpty(unsigned numLeadingDims) const;
+
   /// Create or retrieve an existing mask value for the canonical vector
   /// iteration space. If `maybeMaskingMap` the mask is permuted using that
   /// permutation map. If a new mask is created, it will be cached for future
@@ -405,6 +409,20 @@ LogicalResult VectorizationState::initState(RewriterBase &rewriter,
     return failure();
 
   return success();
+}
+
+bool VectorizationState::areLeadingDimsStaticallyNonEmpty(
+    unsigned numLeadingDims) const {
+  assert(numLeadingDims <= iterSpaceStaticSizes.size() &&
+         "numLeadingDims exceeds iteration space rank");
+  for (unsigned dim = 0; dim < numLeadingDims; ++dim) {
+    int64_t staticSize = iterSpaceStaticSizes[dim];
+    if (staticSize == 0)
+      return false;
+    if (ShapedType::isDynamic(staticSize) && !assumeDynamicDimsMatchVecSizes)
+      return false;
+  }
+  return true;
 }
 
 Value VectorizationState::getOrCreateMaskFor(
@@ -939,119 +957,157 @@ static uint64_t getTrailingNonUnitLoopDimIdx(LinalgOp linalgOp) {
   return idx;
 }
 
-/// Checks whether `val` can be used for calculating a loop invariant index.
-static bool isLoopInvariantIdx(LinalgOp &linalgOp, Value &val,
-                               VectorType resType) {
+/// Returns true if dimension `dim` of `vecType` is non-unit (size > 1 or
+/// scalable, since a scalable dim with base size 1 has runtime size `vscale`).
+static bool isNonUnitVectorDim(VectorType vecType, unsigned dim) {
+  return vecType.getDimSize(dim) > 1 || vecType.getScalableDims()[dim];
+}
 
-  assert(((llvm::count_if(resType.getShape(),
-                          [](int64_t dimSize) { return dimSize > 1; }) == 1)) &&
+/// Counts the number of non-unit dimensions in `vecType`.
+static unsigned countNonUnitVectorDims(VectorType vecType) {
+  unsigned count = 0;
+  for (unsigned i = 0, e = vecType.getRank(); i < e; ++i)
+    if (isNonUnitVectorDim(vecType, i))
+      ++count;
+  return count;
+}
+
+/// Checks whether `val` can be used for calculating a loop invariant index,
+/// memoizing invariance results in `cache` across queries within the same
+/// `linalgOp`.
+static bool isLoopInvariantIdx(LinalgOp &linalgOp, Value val,
+                               VectorType resType,
+                               DenseMap<Value, bool> &cache) {
+
+  assert((countNonUnitVectorDims(resType) == 1) &&
          "n-D vectors are not yet supported");
+
+  if (auto it = cache.find(val); it != cache.end())
+    return it->second;
 
   auto *block = linalgOp.getBlock();
 
-  // A shared DAG has exponentially many paths; a revisit adds nothing.
-  SmallPtrSet<Operation *, 8> visited;
-  SmallVector<Value> worklist{val};
-
-  while (!worklist.empty()) {
-    Value v = worklist.pop_back_val();
+  // Iterative post-order traversal over the SSA def-use DAG so each value is
+  // evaluated at most once across all queries sharing `cache`.
+  SmallVector<std::pair<Value, bool>> stack{{val, false}};
+  while (!stack.empty()) {
+    auto [v, expanded] = stack.pop_back_val();
+    if (cache.contains(v))
+      continue;
 
     // Blocks outside _this_ linalg.generic are effectively loop invariant.
     // However, analysing block arguments for _this_ linalg.generic Op is a bit
     // tricky. Just bail out in the latter case.
     // TODO: We could try analysing the corresponding affine map here.
     if (isa<BlockArgument>(v)) {
-      if (llvm::is_contained(block->getArguments(), v))
-        return false;
+      cache[v] = !llvm::is_contained(block->getArguments(), v);
       continue;
     }
 
     Operation *defOp = v.getDefiningOp();
     assert(defOp && "This is neither a block argument nor an operation result");
 
-    // IndexOp is loop invariant as long as its result remains constant across
-    // iterations. Note that for dynamic shapes, the corresponding dim will also
-    // be conservatively treated as != 1.
-    if (auto indexOp = dyn_cast<linalg::IndexOp>(defOp)) {
-      if (linalgOp.getStaticLoopRanges()[indexOp.getDim()] != 1)
-        return false;
+    auto *ancestor = block->findAncestorOpInBlock(*defOp);
+
+    // Values defined outside `linalgOp` are loop invariant.
+    if (!ancestor) {
+      cache[v] = true;
       continue;
     }
 
-    auto *ancestor = block->findAncestorOpInBlock(*defOp);
-
-    // Values define outside `linalgOp` are loop invariant.
-    if (!ancestor)
+    // IndexOp is loop invariant as long as its result remains constant across
+    // iterations. Note that for dynamic shapes, the corresponding dim will also
+    // be conservatively treated as != 1.
+    if (auto indexOp = dyn_cast<linalg::IndexOp>(ancestor)) {
+      cache[v] = (linalgOp.getStaticLoopRanges()[indexOp.getDim()] == 1);
       continue;
+    }
 
     // Values defined inside `linalgOp`, which are constant, are loop invariant.
-    if (isa<arith::ConstantOp>(ancestor))
+    if (isa<arith::ConstantOp>(ancestor)) {
+      cache[v] = true;
       continue;
+    }
 
-    if (visited.insert(ancestor).second)
-      llvm::append_range(worklist, ancestor->getOperands());
+    // Conservatively reject ops with nested regions, as they may capture
+    // loop-varying values inside their regions.
+    if (ancestor->getNumRegions() != 0) {
+      cache[v] = false;
+      continue;
+    }
+
+    if (expanded) {
+      cache[v] = llvm::all_of(ancestor->getOperands(),
+                              [&](Value opnd) { return cache[opnd]; });
+      continue;
+    }
+
+    stack.push_back({v, true});
+    for (Value opnd : ancestor->getOperands()) {
+      if (!cache.contains(opnd))
+        stack.push_back({opnd, false});
+    }
   }
 
-  return true;
+  return cache[val];
 }
 
 /// Check whether `val` could be used for calculating the trailing index for a
-/// contiguous load operation.
-///
-/// There are currently 3 types of values that are allowed here:
-///   1. loop-invariant values,
-///   2. values that increment by 1 with every loop iteration,
-///   3. results of basic arithmetic operations (linear and continuous)
-///      involving 1., 2. and 3.
-/// This method returns True if indeed only such values are used in calculating
-/// `val.`
-///
-/// Additionally, the trailing index for a contiguous load operation should
-/// increment by 1 with every loop iteration, i.e. be based on:
-///   * `linalg.index <dim>` ,
-/// where <dim> is the trailing non-unit dim of the iteration space (this way,
-/// `linalg.index <dim>` increments by 1 with every loop iteration).
-/// `foundIndexOp` is updated to `true` when such Op is found.
-static bool isContiguousLoadIdx(LinalgOp &linalgOp, Value &val,
-                                bool &foundIndexOp, VectorType resType) {
+/// contiguous load operation, i.e., whether it increments by +1 along the
+/// trailing non-unit loop dimension of `linalgOp` (`linalg.index <dim> +
+/// <loop-invariant>`).
+static bool isContiguousLoadIdx(LinalgOp &linalgOp, Value val,
+                                VectorType resType,
+                                DenseMap<Value, bool> &invarianceCache) {
 
-  assert(((llvm::count_if(resType.getShape(),
-                          [](int64_t dimSize) { return dimSize > 1; }) == 1)) &&
+  assert((countNonUnitVectorDims(resType) == 1) &&
          "n-D vectors are not yet supported");
 
-  // Blocks outside _this_ linalg.generic are effectively loop invariant.
-  // However, analysing block arguments for _this_ linalg.generic Op is a bit
-  // tricky. Just bail out in the latter case.
-  // TODO: We could try analysing the corresponding affine map here.
   auto *block = linalgOp.getBlock();
-  if (isa<BlockArgument>(val))
-    return !llvm::is_contained(block->getArguments(), val);
 
-  Operation *defOp = val.getDefiningOp();
-  assert(defOp && "This is neither a block argument nor an operation result");
+  while (true) {
+    Operation *defOp = val.getDefiningOp();
+    if (!defOp)
+      return false;
 
-  if (auto indexOp = dyn_cast<linalg::IndexOp>(defOp)) {
-    auto loopDimThatIncrementsByOne = getTrailingNonUnitLoopDimIdx(linalgOp);
+    Operation *ancestor = block->findAncestorOpInBlock(*defOp);
+    if (!ancestor)
+      return false;
 
-    foundIndexOp = (indexOp.getDim() == loopDimThatIncrementsByOne);
-    return true;
+    if (auto indexOp = dyn_cast<linalg::IndexOp>(ancestor))
+      return indexOp.getDim() == getTrailingNonUnitLoopDimIdx(linalgOp);
+
+    // `arith.addi(contiguous, loopInvariant)` (in either operand order)
+    // preserves unit stride (+1).
+    if (auto addOp = dyn_cast<arith::AddIOp>(ancestor)) {
+      if (isLoopInvariantIdx(linalgOp, addOp.getRhs(), resType,
+                             invarianceCache)) {
+        val = addOp.getLhs();
+        continue;
+      }
+      if (isLoopInvariantIdx(linalgOp, addOp.getLhs(), resType,
+                             invarianceCache)) {
+        val = addOp.getRhs();
+        continue;
+      }
+      return false;
+    }
+
+    // `arith.subi(contiguous, loopInvariant)` preserves stride +1, whereas
+    // subtracting the `linalg.index`-dependent term would flip the stride to
+    // -1.
+    if (auto subOp = dyn_cast<arith::SubIOp>(ancestor)) {
+      if (!isLoopInvariantIdx(linalgOp, subOp.getRhs(), resType,
+                              invarianceCache))
+        return false;
+      val = subOp.getLhs();
+      continue;
+    }
+
+    // Conservatively reject all other ops that could lead to indices with
+    // stride other than 1.
+    return false;
   }
-
-  auto *ancestor = block->findAncestorOpInBlock(*defOp);
-
-  if (!ancestor)
-    return false;
-
-  // Conservatively reject Ops that could lead to indices with stride other
-  // than 1.
-  if (!isa<arith::AddIOp, arith::ConstantOp, linalg::IndexOp>(ancestor))
-    return false;
-
-  bool result = false;
-  for (auto op : ancestor->getOperands())
-    result |= isContiguousLoadIdx(linalgOp, op, foundIndexOp, resType);
-
-  return result;
 }
 
 /// Infer the memory access pattern for the input ExtractOp
@@ -1081,15 +1137,15 @@ getTensorExtractMemoryAccessPattern(tensor::ExtractOp extractOp,
   if (resType.getRank() == 0)
     return VectorMemoryAccessKind::ScalarBroadcast;
 
-  // True for vectors that are effectively 1D, e.g. `vector<1x4x1xi32>`, false
-  // otherwise.
-  bool isOutput1DVector =
-      (llvm::count_if(resType.getShape(),
-                      [](int64_t dimSize) { return dimSize > 1; }) == 1);
+  // True for vectors that are effectively 1D, e.g. `vector<1x4x1xi32>` or
+  // `vector<1x[4]xi32>`, false otherwise. Scalable dimensions with base size 1
+  // (e.g. `vector<[1]x[4]xi32>`) have runtime size `vscale` and are non-unit.
+  bool isOutput1DVector = (countNonUnitVectorDims(resType) == 1);
   // 1. Assume that it's a gather load when reading non-1D vector.
   if (!isOutput1DVector)
     return VectorMemoryAccessKind::Gather;
 
+  DenseMap<Value, bool> invarianceCache;
   bool leadingIdxsLoopInvariant = true;
 
   // 2. Analyze the leading indices of `extractOp`.
@@ -1103,7 +1159,8 @@ getTensorExtractMemoryAccessPattern(tensor::ExtractOp extractOp,
     if (inputShape.getShape()[i] == 1)
       continue;
 
-    leadingIdxsLoopInvariant &= isLoopInvariantIdx(linalgOp, indexVal, resType);
+    leadingIdxsLoopInvariant &=
+        isLoopInvariantIdx(linalgOp, indexVal, resType, invarianceCache);
   }
 
   if (!leadingIdxsLoopInvariant) {
@@ -1120,23 +1177,22 @@ getTensorExtractMemoryAccessPattern(tensor::ExtractOp extractOp,
   // 3a. Scalar broadcast load
   // If the trailing index is loop invariant then this is a scalar load.
   if (leadingIdxsLoopInvariant &&
-      isLoopInvariantIdx(linalgOp, extractOpTrailingIdx, resType)) {
+      isLoopInvariantIdx(linalgOp, extractOpTrailingIdx, resType,
+                         invarianceCache)) {
     LDBG() << "Found scalar broadcast load: " << extractOp;
 
     return VectorMemoryAccessKind::ScalarBroadcast;
   }
 
   // 3b. Contiguous loads
-  // The trailing `extractOp` index should increment with every loop iteration.
-  // This effectively means that it must be based on the trailing loop index.
-  // This is what the following bool captures.
-  bool foundIndexOp = false;
-  bool isContiguousLoad = isContiguousLoadIdx(linalgOp, extractOpTrailingIdx,
-                                              foundIndexOp, resType);
+  // The trailing `extractOp` index should increment by 1 with every loop
+  // iteration along the trailing non-unit loop dim.
   // TODO: Support generating contiguous loads for column vectors - that will
-  // require adding a permutation map to tranfer_read Ops.
-  bool isRowVector = resType.getShape().back() != 1;
-  isContiguousLoad &= (foundIndexOp && isRowVector);
+  // require adding a permutation map to transfer_read Ops.
+  bool isRowVector = isNonUnitVectorDim(resType, resType.getRank() - 1);
+  bool isContiguousLoad =
+      isRowVector && isContiguousLoadIdx(linalgOp, extractOpTrailingIdx,
+                                         resType, invarianceCache);
 
   if (isContiguousLoad) {
     LDBG() << "Found contigous load: " << extractOp;
@@ -1175,12 +1231,59 @@ vectorizeTensorExtract(RewriterBase &rewriter, VectorizationState &state,
       extractOp.getIndices().size(),
       arith::ConstantIndexOp::create(rewriter, loc, 0));
 
+  auto dstRank = resultType.getRank();
+  auto srcRank = extractOp.getTensor().getType().getRank();
+
+  auto extractScalarIdx = [&](Value idx) -> Value {
+    if (idx.getType().isIndex())
+      return idx;
+    auto idxVecType = cast<VectorType>(idx.getType());
+    bool leadingUnitDims =
+        idxVecType.getRank() > 0 &&
+        llvm::all_of(
+            llvm::seq<unsigned>(0, idxVecType.getRank() - 1),
+            [&](unsigned dim) { return !isNonUnitVectorDim(idxVecType, dim); });
+    if (leadingUnitDims) {
+      auto indexAs1dVector = vector::ShapeCastOp::create(
+          rewriter, loc,
+          VectorType::get(idxVecType.getShape().back(), rewriter.getIndexType(),
+                          idxVecType.getScalableDims().back()),
+          idx);
+      return vector::ExtractOp::create(rewriter, loc, indexAs1dVector, 0);
+    }
+    SmallVector<int64_t> zeroPos(idxVecType.getRank(), 0);
+    return vector::ExtractOp::create(rewriter, loc, idx, zeroPos);
+  };
+
   VectorMemoryAccessKind memAccessKind =
       getTensorExtractMemoryAccessPattern(extractOp, linalgOp, resultType);
 
+  // A rank-reduced contiguous transfer_read (dstRank > srcRank) projects out
+  // leading iteration-space dimensions. Fall back to gather if any
+  // projected-out dimension may be empty at runtime so the full
+  // iteration-space mask guards the load.
+  bool contiguousGatherFallback =
+      memAccessKind == VectorMemoryAccessKind::Contiguous &&
+      !state.areLeadingDimsStaticallyNonEmpty(linalgOp.getNumLoops() -
+                                              std::min(dstRank, srcRank));
+
   // 1. Handle gather access
-  if (memAccessKind == VectorMemoryAccessKind::Gather) {
-    Value offset = calculateGatherOffset(rewriter, state, extractOp, bvm);
+  if (memAccessKind == VectorMemoryAccessKind::Gather ||
+      contiguousGatherFallback) {
+    Value offset;
+    if (contiguousGatherFallback) {
+      // Preserve loop-invariant leading indices as gather base offsets and
+      // pass the trailing index vector as the innermost-dimension offset so
+      // multi-D tensor gathers remain in-bounds per the `vector.gather` spec.
+      for (size_t i = 0; i + 1 < extractOp.getIndices().size(); ++i)
+        baseIndices[i] =
+            extractScalarIdx(bvm.lookup(extractOp.getIndices()[i]));
+      auto indexVecType = state.getCanonicalVecType(rewriter.getIndexType());
+      offset = broadcastIfNeeded(
+          rewriter, bvm.lookup(extractOp.getIndices().back()), indexVecType);
+    } else {
+      offset = calculateGatherOffset(rewriter, state, extractOp, bvm);
+    }
 
     // vector.gather is not maskable, so the iteration space mask (if any) is
     // passed as its mask operand.
@@ -1216,25 +1319,11 @@ vectorizeTensorExtract(RewriterBase &rewriter, VectorizationState &state,
   //   * for vector indices (e.g. `vector<1x1x4xindex>`) - extract the bottom
   //    (0th) element and use that.
   SmallVector<Value> transferReadIdxs;
-  for (size_t i = 0; i < extractOp.getIndices().size(); i++) {
-    Value idx = bvm.lookup(extractOp.getIndices()[i]);
-    if (idx.getType().isIndex()) {
-      transferReadIdxs.push_back(idx);
-      continue;
-    }
-
-    auto indexAs1dVector = vector::ShapeCastOp::create(
-        rewriter, loc,
-        VectorType::get(resultType.getShape().back(), rewriter.getIndexType(),
-                        resultType.getScalableDims().back()),
-        idx);
+  for (size_t i = 0; i < extractOp.getIndices().size(); i++)
     transferReadIdxs.push_back(
-        vector::ExtractOp::create(rewriter, loc, indexAs1dVector, 0));
-  }
+        extractScalarIdx(bvm.lookup(extractOp.getIndices()[i])));
 
   // `tensor.extract_element` is always in-bounds, hence the following holds.
-  auto dstRank = resultType.getRank();
-  auto srcRank = extractOp.getTensor().getType().getRank();
   SmallVector<bool> inBounds(dstRank, true);
 
   // 2a. Handle scalar broadcast access.

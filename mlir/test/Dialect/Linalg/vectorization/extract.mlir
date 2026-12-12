@@ -526,3 +526,350 @@ module attributes {transform.with_named_sequence} {
      transform.yield
    }
 }
+
+// -----
+
+// Rank-reduced contiguous `tensor.extract` (`subi`) when the projected-out
+// leading loop dim is dynamic (`?`). Because the leading dim may be zero at
+// runtime, fall back to `vector.gather` so the full 2-D iteration-space mask
+// guards the access instead of emitting a rank-reduced 1-D transfer_read.
+
+func.func @masked_dynamic_rank_reduced_contiguous_subi_static_trailing(
+    %src: tensor<?xf32>,
+    %output: tensor<?x4xf32>,
+    %offset: index) -> tensor<?x4xf32> {
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%output : tensor<?x4xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 1 : index
+    %shifted = arith.subi %idx, %offset : index
+    %val = tensor.extract %src[%shifted] : tensor<?xf32>
+    linalg.yield %val : f32
+  } -> tensor<?x4xf32>
+  return %res : tensor<?x4xf32>
+}
+
+// CHECK-LABEL: func.func @masked_dynamic_rank_reduced_contiguous_subi_static_trailing
+// CHECK-SAME:    %[[SRC:.*]]: tensor<?xf32>,
+// CHECK-SAME:    %[[OUTPUT:.*]]: tensor<?x4xf32>,
+// CHECK-SAME:    %[[OFFSET:.*]]: index
+// CHECK:         %[[DIM0:.*]] = tensor.dim %[[OUTPUT]], %{{.*}} : tensor<?x4xf32>
+// CHECK:         %[[C4:.*]] = arith.constant 4 : index
+// CHECK:         %[[MASK_2D:.*]] = vector.create_mask %[[DIM0]], %[[C4]] : vector<1x4xi1>
+// CHECK-NOT:     vector.transfer_read %[[SRC]]
+// CHECK:         %[[GATHER:.*]] = vector.gather %[[SRC]]{{.*}}, %[[MASK_2D]], %{{.*}} : tensor<?xf32>, vector<1x4xindex>, vector<1x4xi1>, vector<1x4xf32> into vector<1x4xf32>
+// CHECK:         vector.mask %[[MASK_2D]] { vector.transfer_write %[[GATHER]], %[[OUTPUT]]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     transform.structured.vectorize %0 vector_sizes [1, 4] vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Rank-reduced contiguous `tensor.extract` (`subi`) when both leading and
+// trailing loop dims are dynamic (`?x?`). Falls back to `vector.gather` with
+// the full 2-D mask so all lanes are disabled when the leading dim is zero.
+
+func.func @masked_dynamic_rank_reduced_contiguous_subi_dynamic_trailing(
+    %src: tensor<?xf32>,
+    %output: tensor<?x?xf32>,
+    %offset: index) -> tensor<?x?xf32> {
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%output : tensor<?x?xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 1 : index
+    %shifted = arith.subi %idx, %offset : index
+    %val = tensor.extract %src[%shifted] : tensor<?xf32>
+    linalg.yield %val : f32
+  } -> tensor<?x?xf32>
+  return %res : tensor<?x?xf32>
+}
+
+// CHECK-LABEL: func.func @masked_dynamic_rank_reduced_contiguous_subi_dynamic_trailing
+// CHECK-SAME:    %[[SRC:.*]]: tensor<?xf32>,
+// CHECK-SAME:    %[[OUTPUT:.*]]: tensor<?x?xf32>,
+// CHECK-SAME:    %[[OFFSET:.*]]: index
+// CHECK:         %[[DIM0:.*]] = tensor.dim %[[OUTPUT]], %{{.*}} : tensor<?x?xf32>
+// CHECK:         %[[DIM1:.*]] = tensor.dim %[[OUTPUT]], %{{.*}} : tensor<?x?xf32>
+// CHECK:         %[[MASK_2D:.*]] = vector.create_mask %[[DIM0]], %[[DIM1]] : vector<1x4xi1>
+// CHECK-NOT:     vector.transfer_read %[[SRC]]
+// CHECK:         %[[GATHER:.*]] = vector.gather %[[SRC]]{{.*}}, %[[MASK_2D]], %{{.*}} : tensor<?xf32>, vector<1x4xindex>, vector<1x4xi1>, vector<1x4xf32> into vector<1x4xf32>
+// CHECK:         vector.mask %[[MASK_2D]] { vector.transfer_write %[[GATHER]], %[[OUTPUT]]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     transform.structured.vectorize %0 vector_sizes [1, 4] vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Scalar broadcast inside an inner `linalg.generic` using an outer
+// `linalg.index` directly inside the inner body (loop-invariant for the inner
+// op). Even when the outer loop has a higher rank than the inner loop, the
+// outer `linalg.index` must be recognized as loop-invariant without indexing
+// into the inner op's loop ranges.
+
+func.func @scalar_broadcast_outer_index(
+    %src: tensor<?xf32>,
+    %outer_init: tensor<2x2xf32>,
+    %inner_init: tensor<3xf32>) -> tensor<2x2xf32> {
+  %c0 = arith.constant 0 : index
+  %c2 = arith.constant 2 : index
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%outer_init : tensor<2x2xf32>) {
+  ^bb0(%outer_out: f32):
+    %outer_idx = linalg.index 1 : index
+    %inner = linalg.generic {
+      indexing_maps = [affine_map<(d0) -> (d0)>],
+      iterator_types = ["parallel"]
+    } outs(%inner_init : tensor<3xf32>) {
+    ^bb0(%inner_out: f32):
+      %scaled = arith.muli %outer_idx, %c2 : index
+      %val = tensor.extract %src[%scaled] : tensor<?xf32>
+      linalg.yield %val : f32
+    } -> tensor<3xf32>
+    %elem = tensor.extract %inner[%c0] : tensor<3xf32>
+    linalg.yield %elem : f32
+  } -> tensor<2x2xf32>
+  return %res : tensor<2x2xf32>
+}
+
+// CHECK-LABEL: func.func @scalar_broadcast_outer_index
+// CHECK-SAME:    %[[SRC:.*]]: tensor<?xf32>,
+// CHECK-SAME:    %[[OUTER_INIT:.*]]: tensor<2x2xf32>,
+// CHECK-SAME:    %[[INNER_INIT:.*]]: tensor<3xf32>
+// CHECK:         linalg.generic {{.*}} outs(%[[OUTER_INIT]] : tensor<2x2xf32>)
+// CHECK:           %[[OUTER_IDX:.*]] = linalg.index 1 : index
+// CHECK:           %[[SCALED:.*]] = arith.muli %[[OUTER_IDX]], %{{.*}} : index
+// CHECK:           %[[READ:.*]] = vector.mask %{{.*}} { vector.transfer_read %[[SRC]][%[[SCALED]]], %{{.*}} {in_bounds = [true], permutation_map = {{.*}}} : tensor<?xf32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
+// CHECK:           vector.mask %{{.*}} { vector.transfer_write %[[READ]], %[[INNER_INIT]]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %generics = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     %inner, %outer = transform.split_handle %generics : (!transform.any_op) -> (!transform.any_op, !transform.any_op)
+     transform.structured.vectorize %inner vector_sizes [4] vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Rank-reduced contiguous `tensor.extract` (`subi`) with a dynamic leading
+// loop dim stays contiguous when `assume_dynamic_dims_match_vec_sizes` is set.
+
+func.func @contiguous_subi_rank_reduced_assume_dynamic_dims(
+    %src: tensor<?xf32>,
+    %output: tensor<?x4xf32>,
+    %offset: index) -> tensor<?x4xf32> {
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%output : tensor<?x4xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 1 : index
+    %shifted = arith.subi %idx, %offset : index
+    %val = tensor.extract %src[%shifted] : tensor<?xf32>
+    linalg.yield %val : f32
+  } -> tensor<?x4xf32>
+  return %res : tensor<?x4xf32>
+}
+
+// CHECK-LABEL: func.func @contiguous_subi_rank_reduced_assume_dynamic_dims
+// CHECK-SAME:    %[[SRC:.*]]: tensor<?xf32>,
+// CHECK-SAME:    %[[OUTPUT:.*]]: tensor<?x4xf32>,
+// CHECK-SAME:    %[[OFFSET:.*]]: index
+// CHECK-NOT:     vector.gather
+// CHECK:         %[[READ:.*]] = vector.transfer_read %[[SRC]]{{.*}} {in_bounds = [true, true], permutation_map = {{.*}}} : tensor<?xf32>, vector<1x4xf32>
+// CHECK:         vector.transfer_write %[[READ]], %[[OUTPUT]]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     transform.structured.vectorize %0 vector_sizes [1, 4] vectorize_nd_extract assume_dynamic_dims_match_vec_sizes : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Scalar broadcasts from 0-D and multi-D sources in a dynamic loop nest must
+// remain `vector.transfer_read` (not fall back to `vector.gather`, which
+// requires at least one index and does not delinearize multi-D tensor gathers).
+
+func.func @scalar_broadcast_0d_and_2d_dynamic_loop(
+    %src0d: tensor<f32>,
+    %src2d: tensor<2x2xf32>,
+    %output: tensor<?xf32>) -> tensor<?xf32> {
+  %c0 = arith.constant 0 : index
+  %c1 = arith.constant 1 : index
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0) -> (d0)>],
+    iterator_types = ["parallel"]
+  } outs(%output : tensor<?xf32>) {
+  ^bb0(%out: f32):
+    %v0 = tensor.extract %src0d[] : tensor<f32>
+    %v1 = tensor.extract %src2d[%c1, %c0] : tensor<2x2xf32>
+    %sum = arith.addf %v0, %v1 : f32
+    linalg.yield %sum : f32
+  } -> tensor<?xf32>
+  return %res : tensor<?xf32>
+}
+
+// CHECK-LABEL: func.func @scalar_broadcast_0d_and_2d_dynamic_loop
+// CHECK-SAME:    %[[SRC0D:.*]]: tensor<f32>,
+// CHECK-SAME:    %[[SRC2D:.*]]: tensor<2x2xf32>,
+// CHECK-SAME:    %[[OUTPUT:.*]]: tensor<?xf32>
+// CHECK-NOT:     vector.gather
+// CHECK:         vector.mask %{{.*}} { vector.transfer_read %[[SRC0D]][], %{{.*}} {in_bounds = [true], permutation_map = {{.*}}} : tensor<f32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
+// CHECK:         vector.mask %{{.*}} { vector.transfer_read %[[SRC2D]][%{{.*}}, %{{.*}}], %{{.*}} {in_bounds = [true], permutation_map = {{.*}}} : tensor<2x2xf32>, vector<4xf32> } : vector<1xi1> -> vector<4xf32>
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     transform.structured.vectorize %0 vector_sizes [4] vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Scalable vector dimension with base size 1 (`vector<[1]x[4]xf32>`) has
+// runtime size `vscale` along dim 0 and is therefore NOT effectively 1-D.
+// `tensor.extract %src[%c0, %idx - %offset]` must fall back to `vector.gather`
+// rather than emitting an identity 2-D `vector.transfer_read`.
+
+func.func @scalable_base_one_leading_dim_subi_gather(
+    %src: tensor<2x8xf32>,
+    %output: tensor<?x3xf32>,
+    %offset: index) -> tensor<?x3xf32> {
+  %c0 = arith.constant 0 : index
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%output : tensor<?x3xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 1 : index
+    %shifted = arith.subi %idx, %offset : index
+    %val = tensor.extract %src[%c0, %shifted] : tensor<2x8xf32>
+    linalg.yield %val : f32
+  } -> tensor<?x3xf32>
+  return %res : tensor<?x3xf32>
+}
+
+// CHECK-LABEL: func.func @scalable_base_one_leading_dim_subi_gather
+// CHECK-SAME:    %[[SRC:.*]]: tensor<2x8xf32>,
+// CHECK-SAME:    %[[OUTPUT:.*]]: tensor<?x3xf32>,
+// CHECK-SAME:    %[[OFFSET:.*]]: index
+// CHECK-NOT:     vector.transfer_read %[[SRC]]
+// CHECK:         %[[GATHER:.*]] = vector.gather %[[SRC]]{{.*}} : tensor<2x8xf32>, vector<[1]x[4]xindex>, vector<[1]x[4]xi1>, vector<[1]x[4]xf32> into vector<[1]x[4]xf32>
+// CHECK:         vector.mask %{{.*}} { vector.transfer_write %[[GATHER]], %[[OUTPUT]]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     transform.structured.vectorize %0 vector_sizes [[1], [4]] vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Leading scalable base-1 dimension (`vector<[1]x1xf32>`) with a loop-invariant
+// `linalg.index 0` (dim 0 is statically unit) classifies as `ScalarBroadcast`.
+// Extracting the scalar read index from `vector<[1]x1xindex>` must extract
+// lane `[0, 0]` directly rather than `vector.shape_cast`ing to `vector<1xindex>`
+// (which would illegally drop the scalable dimension).
+
+func.func @scalable_leading_base_one_scalar_broadcast(
+    %src: tensor<?xf32>,
+    %output: tensor<1x1xf32>) -> tensor<1x1xf32> {
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>],
+    iterator_types = ["parallel", "parallel"]
+  } outs(%output : tensor<1x1xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 0 : index
+    %val = tensor.extract %src[%idx] : tensor<?xf32>
+    linalg.yield %val : f32
+  } -> tensor<1x1xf32>
+  return %res : tensor<1x1xf32>
+}
+
+// CHECK-LABEL: func.func @scalable_leading_base_one_scalar_broadcast
+// CHECK-SAME:    (%[[SRC:[^:]*]]: tensor<?xf32>,
+// CHECK-SAME:     %[[OUTPUT:[^:]*]]: tensor<1x1xf32>)
+// CHECK-NOT:     vector.shape_cast
+// CHECK:         %[[SCALAR_IDX:.*]] = vector.extract %{{.*}}[0, 0] : index from vector<[1]x1xindex>
+// CHECK:         %[[ALL_TRUE:.*]] = vector.constant_mask [1] : vector<1xi1>
+// CHECK:         %[[READ:.*]] = vector.mask %[[ALL_TRUE]] { vector.transfer_read %[[SRC]][%[[SCALAR_IDX]]], %{{.*}} {in_bounds = [true, true], permutation_map = {{.*}}} : tensor<?xf32>, vector<[1]x1xf32> } : vector<1xi1> -> vector<[1]x1xf32>
+// CHECK:         vector.transfer_write %[[READ]], %[[OUTPUT]]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     transform.structured.vectorize %0 vector_sizes [[1], 1] vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
+
+// -----
+
+// Rank-reduced contiguous `tensor.extract` from a 2-D source (`tensor<2x8xf32>`)
+// with a dynamic leading loop dim (`tensor<?x1x4xf32>`). Falling back to
+// `vector.gather` must keep the loop-invariant leading source index (`%c1`) in
+// the gather base indices and pass only the trailing index vector as the
+// innermost-dimension offset (rather than flattening into dim 1).
+
+func.func @masked_dynamic_rank_reduced_contiguous_2d_src_gather(
+    %src: tensor<2x8xf32>,
+    %output: tensor<?x1x4xf32>,
+    %offset: index) -> tensor<?x1x4xf32> {
+  %c1 = arith.constant 1 : index
+  %res = linalg.generic {
+    indexing_maps = [affine_map<(d0, d1, d2) -> (d0, d1, d2)>],
+    iterator_types = ["parallel", "parallel", "parallel"]
+  } outs(%output : tensor<?x1x4xf32>) {
+  ^bb0(%out: f32):
+    %idx = linalg.index 2 : index
+    %shifted = arith.subi %idx, %offset : index
+    %val = tensor.extract %src[%c1, %shifted] : tensor<2x8xf32>
+    linalg.yield %val : f32
+  } -> tensor<?x1x4xf32>
+  return %res : tensor<?x1x4xf32>
+}
+
+// CHECK-LABEL: func.func @masked_dynamic_rank_reduced_contiguous_2d_src_gather
+// CHECK-SAME:    (%[[SRC:[^:]*]]: tensor<2x8xf32>,
+// CHECK-SAME:     %[[OUTPUT:[^:]*]]: tensor<?x1x4xf32>,
+// CHECK-SAME:     %[[OFFSET:[^:]*]]: index)
+// CHECK:         %[[C1:.*]] = arith.constant 1 : index
+// CHECK:         %[[MASK:.*]] = vector.create_mask {{.*}} : vector<1x1x4xi1>
+// CHECK:         %[[SHIFTED:.*]] = arith.subi %{{.*}}, %{{.*}} : vector<4xindex>
+// CHECK:         %[[C0:.*]] = arith.constant 0 : index
+// CHECK:         %[[OFF_VEC:.*]] = vector.broadcast %[[SHIFTED]] : vector<4xindex> to vector<1x1x4xindex>
+// CHECK-NOT:     vector.transfer_read %[[SRC]]
+// CHECK-NOT:     arith.muli
+// CHECK:         %[[GATHER:.*]] = vector.gather %[[SRC]][%[[C1]], %[[C0]]] [%[[OFF_VEC]]], %[[MASK]], %{{.*}} : tensor<2x8xf32>, vector<1x1x4xindex>, vector<1x1x4xi1>, vector<1x1x4xf32> into vector<1x1x4xf32>
+// CHECK:         vector.mask %[[MASK]] { vector.transfer_write %[[GATHER]], %[[OUTPUT]]
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%arg1: !transform.any_op {transform.readonly}) {
+     %0 = transform.structured.match ops{["linalg.generic"]} in %arg1 : (!transform.any_op) -> !transform.any_op
+     transform.structured.vectorize %0 vector_sizes [1, 1, 4] vectorize_nd_extract : !transform.any_op
+     transform.yield
+   }
+}
