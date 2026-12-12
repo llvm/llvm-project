@@ -47900,6 +47900,47 @@ static SDValue combineMaskBeforeFirst(SDNode *N, SelectionDAG &DAG,
   return DAG.getBitcast(VT, DAG.getAnyExtOrTrunc(Res, DL, IntVT));
 }
 
+/// Return the matching FP/integer AVX/AVX2 masked memory intrinsic and its
+/// vector type when switching domains, or {0, MVT::Other} if not applicable.
+static std::pair<unsigned, MVT>
+getSwappedMaskMemIntrinsic(unsigned IntNo, bool ToFP, bool IsStore,
+                           const X86Subtarget &Subtarget) {
+  if (!ToFP && !Subtarget.hasAVX2())
+    return {0, MVT::Other};
+
+  struct Entry {
+    unsigned FPIntrin, IntIntrin;
+    MVT FPVT, IntVT;
+  };
+  static constexpr Entry LoadTable[] = {
+      {Intrinsic::x86_avx_maskload_ps, Intrinsic::x86_avx2_maskload_d,
+       MVT::v4f32, MVT::v4i32},
+      {Intrinsic::x86_avx_maskload_ps_256, Intrinsic::x86_avx2_maskload_d_256,
+       MVT::v8f32, MVT::v8i32},
+      {Intrinsic::x86_avx_maskload_pd, Intrinsic::x86_avx2_maskload_q,
+       MVT::v2f64, MVT::v2i64},
+      {Intrinsic::x86_avx_maskload_pd_256, Intrinsic::x86_avx2_maskload_q_256,
+       MVT::v4f64, MVT::v4i64},
+  };
+  static constexpr Entry StoreTable[] = {
+      {Intrinsic::x86_avx_maskstore_ps, Intrinsic::x86_avx2_maskstore_d,
+       MVT::v4f32, MVT::v4i32},
+      {Intrinsic::x86_avx_maskstore_ps_256, Intrinsic::x86_avx2_maskstore_d_256,
+       MVT::v8f32, MVT::v8i32},
+      {Intrinsic::x86_avx_maskstore_pd, Intrinsic::x86_avx2_maskstore_q,
+       MVT::v2f64, MVT::v2i64},
+      {Intrinsic::x86_avx_maskstore_pd_256, Intrinsic::x86_avx2_maskstore_q_256,
+       MVT::v4f64, MVT::v4i64},
+  };
+  for (const Entry &E : IsStore ? ArrayRef(StoreTable) : ArrayRef(LoadTable)) {
+    if (!ToFP && IntNo == E.FPIntrin)
+      return {E.IntIntrin, E.IntVT};
+    if (ToFP && IntNo == E.IntIntrin)
+      return {E.FPIntrin, E.FPVT};
+  }
+  return {0, MVT::Other};
+}
+
 static SDValue combineBitcast(SDNode *N, SelectionDAG &DAG,
                               TargetLowering::DAGCombinerInfo &DCI,
                               const X86Subtarget &Subtarget) {
@@ -48006,6 +48047,51 @@ static SDValue combineBitcast(SDNode *N, SelectionDAG &DAG,
                                   MemVT, BCast->getMemOperand());
       DAG.ReplaceAllUsesOfValueWith(SDValue(BCast, 1), ResNode.getValue(1));
       return DAG.getBitcast(VT, ResNode);
+    }
+  }
+
+  // Canonicalize (bitcast (mload/maskload)) to match the consumer's domain.
+  if (N0.hasOneUse() && VT.isVector() &&
+      VT.isFloatingPoint() != SrcVT.isFloatingPoint()) {
+    if (N0.getOpcode() == ISD::INTRINSIC_W_CHAIN) {
+      unsigned IntNo = N0.getConstantOperandVal(1);
+      auto [NewIntNo, LoadVT] = getSwappedMaskMemIntrinsic(
+          IntNo, VT.isFloatingPoint(), /*IsStore=*/false, Subtarget);
+      if (NewIntNo) {
+        SDLoc DL(N);
+        SDVTList Tys = DAG.getVTList(LoadVT, MVT::Other);
+        SDValue Ops[] = {N0.getOperand(0),
+                         DAG.getTargetConstant(NewIntNo, DL,
+                                               N0.getOperand(1).getValueType()),
+                         N0.getOperand(2), N0.getOperand(3)};
+        SDValue Res = DAG.getNode(ISD::INTRINSIC_W_CHAIN, DL, Tys, Ops);
+        DAG.ReplaceAllUsesOfValueWith(N0.getValue(1), Res.getValue(1));
+        return DAG.getBitcast(VT, Res);
+      }
+    } else if (N0.getOpcode() == ISD::MLOAD) {
+      auto *Mld = cast<MaskedLoadSDNode>(N0);
+      unsigned SrcVTSize = SrcVT.getScalarSizeInBits();
+      if (!Mld->isExpandingLoad() &&
+          Mld->getExtensionType() == ISD::NON_EXTLOAD && SrcVTSize >= 32 &&
+          (VT.isFloatingPoint() || Subtarget.hasAVX2())) {
+        MVT NewEltVT = VT.isFloatingPoint() ? MVT::getFloatingPointVT(SrcVTSize)
+                                            : MVT::getIntegerVT(SrcVTSize);
+        EVT LoadVT = EVT::getVectorVT(*DAG.getContext(), NewEltVT,
+                                      SrcVT.getVectorElementCount());
+        if (TLI.isTypeLegal(LoadVT) &&
+            TLI.isOperationLegalOrCustom(ISD::MLOAD, LoadVT)) {
+          if (Mld->getRanges())
+            Mld->getMemOperand()->clearRanges();
+          SDLoc DL(N);
+          SDValue Res = DAG.getMaskedLoad(
+              LoadVT, DL, Mld->getChain(), Mld->getBasePtr(), Mld->getOffset(),
+              Mld->getMask(), DAG.getBitcast(LoadVT, Mld->getPassThru()),
+              LoadVT, Mld->getMemOperand(), Mld->getAddressingMode(),
+              Mld->getExtensionType());
+          DAG.ReplaceAllUsesOfValueWith(N0.getValue(1), Res.getValue(1));
+          return DAG.getBitcast(VT, Res);
+        }
+      }
     }
   }
 
@@ -55944,6 +56030,25 @@ static SDValue combineMaskedStore(SDNode *N, SelectionDAG &DAG,
                               Mst->getBasePtr(), Mst->getOffset(), Mask, MemVT,
                               Mst->getMemOperand(), Mst->getAddressingMode(),
                               true);
+  }
+
+  if (DCI.isBeforeLegalize() && Value.getOpcode() == ISD::BITCAST &&
+      Mst->isUnindexed()) {
+    EVT SrcVT = Value.getOperand(0).getValueType();
+    unsigned VTSize = VT.getScalarSizeInBits();
+    if (SrcVT.isVector() && SrcVT.isFloatingPoint() != VT.isFloatingPoint() &&
+        VTSize >= 32 && (SrcVT.isFloatingPoint() || Subtarget.hasAVX2())) {
+      MVT NewEltVT = SrcVT.isFloatingPoint() ? MVT::getFloatingPointVT(VTSize)
+                                             : MVT::getIntegerVT(VTSize);
+      EVT StoreVT = EVT::getVectorVT(*DAG.getContext(), NewEltVT,
+                                     VT.getVectorElementCount());
+      if (TLI.isTypeLegal(StoreVT) &&
+          TLI.isOperationLegalOrCustom(ISD::MSTORE, StoreVT))
+        return DAG.getMaskedStore(
+            Mst->getChain(), DL, DAG.getBitcast(StoreVT, Value.getOperand(0)),
+            Mst->getBasePtr(), Mst->getOffset(), Mask, StoreVT,
+            Mst->getMemOperand(), Mst->getAddressingMode());
+    }
   }
 
   return SDValue();
@@ -64862,7 +64967,8 @@ static SDValue combineINTRINSIC_W_CHAIN(SDNode *N, SelectionDAG &DAG,
 }
 
 static SDValue combineINTRINSIC_VOID(SDNode *N, SelectionDAG &DAG,
-                                     TargetLowering::DAGCombinerInfo &DCI) {
+                                     TargetLowering::DAGCombinerInfo &DCI,
+                                     const X86Subtarget &Subtarget) {
   if (!DCI.isBeforeLegalize())
     return SDValue();
 
@@ -64871,6 +64977,27 @@ static SDValue combineINTRINSIC_VOID(SDNode *N, SelectionDAG &DAG,
 
   if (IntrData && IntrData->Type == INTR_TYPE_CAST_MMX)
     return FixupMMXIntrinsicTypes(N, DAG);
+
+  if (N->getNumOperands() == 5 &&
+      N->getOperand(4).getOpcode() == ISD::BITCAST) {
+    SDValue Val = N->getOperand(4);
+    EVT ValVT = Val.getValueType();
+    EVT SrcVT = Val.getOperand(0).getValueType();
+    if (SrcVT.isVector() &&
+        SrcVT.isFloatingPoint() != ValVT.isFloatingPoint()) {
+      auto [NewIntNo, StoreVT] = getSwappedMaskMemIntrinsic(
+          IntNo, SrcVT.isFloatingPoint(), /*IsStore=*/true, Subtarget);
+      if (NewIntNo) {
+        SDLoc DL(N);
+        SDValue Ops[] = {N->getOperand(0),
+                         DAG.getTargetConstant(NewIntNo, DL,
+                                               N->getOperand(1).getValueType()),
+                         N->getOperand(2), N->getOperand(3),
+                         DAG.getBitcast(StoreVT, Val.getOperand(0))};
+        return DAG.getNode(ISD::INTRINSIC_VOID, DL, MVT::Other, Ops);
+      }
+    }
+  }
 
   return SDValue();
 }
@@ -65097,7 +65224,8 @@ SDValue X86TargetLowering::PerformDAGCombine(SDNode *N,
   case X86ISD::PCLMULQDQ:   return combinePCLMULQDQ(N, DAG, DCI);
   case ISD::INTRINSIC_WO_CHAIN:  return combineINTRINSIC_WO_CHAIN(N, DAG, DCI);
   case ISD::INTRINSIC_W_CHAIN:  return combineINTRINSIC_W_CHAIN(N, DAG, DCI);
-  case ISD::INTRINSIC_VOID:  return combineINTRINSIC_VOID(N, DAG, DCI);
+  case ISD::INTRINSIC_VOID:
+    return combineINTRINSIC_VOID(N, DAG, DCI, Subtarget);
   case ISD::FP_TO_SINT_SAT:
   case ISD::FP_TO_UINT_SAT: return combineFP_TO_xINT_SAT(N, DAG, Subtarget);
   case ISD::FSHL:

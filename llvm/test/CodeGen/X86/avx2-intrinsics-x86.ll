@@ -2037,3 +2037,267 @@ define <2 x i64> @test_mask_demanded_bits(<2 x i64> %a0, ptr %a1, <2 x i64> %idx
                             ptr %a1, <2 x i64> %idx, <2 x i64> %mask1, i8 2) ;
   ret <2 x i64> %res
 }
+
+define <4 x float> @test_x86_avx2_maskload_d_bitcast_f32(ptr %a0, <4 x i32> %a1) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskload_d_bitcast_f32:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vmaskmovps (%eax), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2c,0x00]
+; X86-AVX-NEXT:    vaddps %xmm0, %xmm0, %xmm0 # encoding: [0xc5,0xf8,0x58,0xc0]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskload_d_bitcast_f32:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vmaskmovps (%eax), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2c,0x00]
+; X86-AVX512VL-NEXT:    vaddps %xmm0, %xmm0, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf8,0x58,0xc0]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskload_d_bitcast_f32:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vmaskmovps (%rdi), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2c,0x07]
+; X64-AVX-NEXT:    vaddps %xmm0, %xmm0, %xmm0 # encoding: [0xc5,0xf8,0x58,0xc0]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskload_d_bitcast_f32:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vmaskmovps (%rdi), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2c,0x07]
+; X64-AVX512VL-NEXT:    vaddps %xmm0, %xmm0, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf8,0x58,0xc0]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %v = call <4 x i32> @llvm.x86.avx2.maskload.d(ptr %a0, <4 x i32> %a1)
+  %c = bitcast <4 x i32> %v to <4 x float>
+  %res = fadd <4 x float> %c, %c
+  ret <4 x float> %res
+}
+
+define <8 x float> @test_x86_avx2_maskload_d_256_bitcast_f32(ptr %a0, <8 x i32> %a1) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskload_d_256_bitcast_f32:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vmaskmovps (%eax), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2c,0x00]
+; X86-AVX-NEXT:    vaddps %ymm0, %ymm0, %ymm0 # encoding: [0xc5,0xfc,0x58,0xc0]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskload_d_256_bitcast_f32:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vmaskmovps (%eax), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2c,0x00]
+; X86-AVX512VL-NEXT:    vaddps %ymm0, %ymm0, %ymm0 # EVEX TO VEX Compression encoding: [0xc5,0xfc,0x58,0xc0]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskload_d_256_bitcast_f32:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vmaskmovps (%rdi), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2c,0x07]
+; X64-AVX-NEXT:    vaddps %ymm0, %ymm0, %ymm0 # encoding: [0xc5,0xfc,0x58,0xc0]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskload_d_256_bitcast_f32:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vmaskmovps (%rdi), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2c,0x07]
+; X64-AVX512VL-NEXT:    vaddps %ymm0, %ymm0, %ymm0 # EVEX TO VEX Compression encoding: [0xc5,0xfc,0x58,0xc0]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %v = call <8 x i32> @llvm.x86.avx2.maskload.d.256(ptr %a0, <8 x i32> %a1)
+  %c = bitcast <8 x i32> %v to <8 x float>
+  %res = fadd <8 x float> %c, %c
+  ret <8 x float> %res
+}
+
+define <2 x double> @test_x86_avx2_maskload_q_bitcast_f64(ptr %a0, <2 x i64> %a1) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskload_q_bitcast_f64:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vmaskmovpd (%eax), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2d,0x00]
+; X86-AVX-NEXT:    vaddpd %xmm0, %xmm0, %xmm0 # encoding: [0xc5,0xf9,0x58,0xc0]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskload_q_bitcast_f64:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vmaskmovpd (%eax), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2d,0x00]
+; X86-AVX512VL-NEXT:    vaddpd %xmm0, %xmm0, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf9,0x58,0xc0]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskload_q_bitcast_f64:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vmaskmovpd (%rdi), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2d,0x07]
+; X64-AVX-NEXT:    vaddpd %xmm0, %xmm0, %xmm0 # encoding: [0xc5,0xf9,0x58,0xc0]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskload_q_bitcast_f64:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vmaskmovpd (%rdi), %xmm0, %xmm0 # encoding: [0xc4,0xe2,0x79,0x2d,0x07]
+; X64-AVX512VL-NEXT:    vaddpd %xmm0, %xmm0, %xmm0 # EVEX TO VEX Compression encoding: [0xc5,0xf9,0x58,0xc0]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %v = call <2 x i64> @llvm.x86.avx2.maskload.q(ptr %a0, <2 x i64> %a1)
+  %c = bitcast <2 x i64> %v to <2 x double>
+  %res = fadd <2 x double> %c, %c
+  ret <2 x double> %res
+}
+
+define <4 x double> @test_x86_avx2_maskload_q_256_bitcast_f64(ptr %a0, <4 x i64> %a1) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskload_q_256_bitcast_f64:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vmaskmovpd (%eax), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2d,0x00]
+; X86-AVX-NEXT:    vaddpd %ymm0, %ymm0, %ymm0 # encoding: [0xc5,0xfd,0x58,0xc0]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskload_q_256_bitcast_f64:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vmaskmovpd (%eax), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2d,0x00]
+; X86-AVX512VL-NEXT:    vaddpd %ymm0, %ymm0, %ymm0 # EVEX TO VEX Compression encoding: [0xc5,0xfd,0x58,0xc0]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskload_q_256_bitcast_f64:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vmaskmovpd (%rdi), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2d,0x07]
+; X64-AVX-NEXT:    vaddpd %ymm0, %ymm0, %ymm0 # encoding: [0xc5,0xfd,0x58,0xc0]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskload_q_256_bitcast_f64:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vmaskmovpd (%rdi), %ymm0, %ymm0 # encoding: [0xc4,0xe2,0x7d,0x2d,0x07]
+; X64-AVX512VL-NEXT:    vaddpd %ymm0, %ymm0, %ymm0 # EVEX TO VEX Compression encoding: [0xc5,0xfd,0x58,0xc0]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %v = call <4 x i64> @llvm.x86.avx2.maskload.q.256(ptr %a0, <4 x i64> %a1)
+  %c = bitcast <4 x i64> %v to <4 x double>
+  %res = fadd <4 x double> %c, %c
+  ret <4 x double> %res
+}
+
+define void @test_x86_avx2_maskstore_d_bitcast_f32(ptr %a0, <4 x i32> %a1, <4 x float> %a2) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskstore_d_bitcast_f32:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vaddps %xmm1, %xmm1, %xmm1 # encoding: [0xc5,0xf0,0x58,0xc9]
+; X86-AVX-NEXT:    vmaskmovps %xmm1, %xmm0, (%eax) # encoding: [0xc4,0xe2,0x79,0x2e,0x08]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskstore_d_bitcast_f32:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vaddps %xmm1, %xmm1, %xmm1 # EVEX TO VEX Compression encoding: [0xc5,0xf0,0x58,0xc9]
+; X86-AVX512VL-NEXT:    vmaskmovps %xmm1, %xmm0, (%eax) # encoding: [0xc4,0xe2,0x79,0x2e,0x08]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskstore_d_bitcast_f32:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vaddps %xmm1, %xmm1, %xmm1 # encoding: [0xc5,0xf0,0x58,0xc9]
+; X64-AVX-NEXT:    vmaskmovps %xmm1, %xmm0, (%rdi) # encoding: [0xc4,0xe2,0x79,0x2e,0x0f]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskstore_d_bitcast_f32:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vaddps %xmm1, %xmm1, %xmm1 # EVEX TO VEX Compression encoding: [0xc5,0xf0,0x58,0xc9]
+; X64-AVX512VL-NEXT:    vmaskmovps %xmm1, %xmm0, (%rdi) # encoding: [0xc4,0xe2,0x79,0x2e,0x0f]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %add = fadd <4 x float> %a2, %a2
+  %c = bitcast <4 x float> %add to <4 x i32>
+  call void @llvm.x86.avx2.maskstore.d(ptr %a0, <4 x i32> %a1, <4 x i32> %c)
+  ret void
+}
+
+define void @test_x86_avx2_maskstore_d_256_bitcast_f32(ptr %a0, <8 x i32> %a1, <8 x float> %a2) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskstore_d_256_bitcast_f32:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vaddps %ymm1, %ymm1, %ymm1 # encoding: [0xc5,0xf4,0x58,0xc9]
+; X86-AVX-NEXT:    vmaskmovps %ymm1, %ymm0, (%eax) # encoding: [0xc4,0xe2,0x7d,0x2e,0x08]
+; X86-AVX-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskstore_d_256_bitcast_f32:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vaddps %ymm1, %ymm1, %ymm1 # EVEX TO VEX Compression encoding: [0xc5,0xf4,0x58,0xc9]
+; X86-AVX512VL-NEXT:    vmaskmovps %ymm1, %ymm0, (%eax) # encoding: [0xc4,0xe2,0x7d,0x2e,0x08]
+; X86-AVX512VL-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskstore_d_256_bitcast_f32:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vaddps %ymm1, %ymm1, %ymm1 # encoding: [0xc5,0xf4,0x58,0xc9]
+; X64-AVX-NEXT:    vmaskmovps %ymm1, %ymm0, (%rdi) # encoding: [0xc4,0xe2,0x7d,0x2e,0x0f]
+; X64-AVX-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskstore_d_256_bitcast_f32:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vaddps %ymm1, %ymm1, %ymm1 # EVEX TO VEX Compression encoding: [0xc5,0xf4,0x58,0xc9]
+; X64-AVX512VL-NEXT:    vmaskmovps %ymm1, %ymm0, (%rdi) # encoding: [0xc4,0xe2,0x7d,0x2e,0x0f]
+; X64-AVX512VL-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %add = fadd <8 x float> %a2, %a2
+  %c = bitcast <8 x float> %add to <8 x i32>
+  call void @llvm.x86.avx2.maskstore.d.256(ptr %a0, <8 x i32> %a1, <8 x i32> %c)
+  ret void
+}
+
+define void @test_x86_avx2_maskstore_q_bitcast_f64(ptr %a0, <2 x i64> %a1, <2 x double> %a2) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskstore_q_bitcast_f64:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vaddpd %xmm1, %xmm1, %xmm1 # encoding: [0xc5,0xf1,0x58,0xc9]
+; X86-AVX-NEXT:    vmaskmovpd %xmm1, %xmm0, (%eax) # encoding: [0xc4,0xe2,0x79,0x2f,0x08]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskstore_q_bitcast_f64:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vaddpd %xmm1, %xmm1, %xmm1 # EVEX TO VEX Compression encoding: [0xc5,0xf1,0x58,0xc9]
+; X86-AVX512VL-NEXT:    vmaskmovpd %xmm1, %xmm0, (%eax) # encoding: [0xc4,0xe2,0x79,0x2f,0x08]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskstore_q_bitcast_f64:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vaddpd %xmm1, %xmm1, %xmm1 # encoding: [0xc5,0xf1,0x58,0xc9]
+; X64-AVX-NEXT:    vmaskmovpd %xmm1, %xmm0, (%rdi) # encoding: [0xc4,0xe2,0x79,0x2f,0x0f]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskstore_q_bitcast_f64:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vaddpd %xmm1, %xmm1, %xmm1 # EVEX TO VEX Compression encoding: [0xc5,0xf1,0x58,0xc9]
+; X64-AVX512VL-NEXT:    vmaskmovpd %xmm1, %xmm0, (%rdi) # encoding: [0xc4,0xe2,0x79,0x2f,0x0f]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %add = fadd <2 x double> %a2, %a2
+  %c = bitcast <2 x double> %add to <2 x i64>
+  call void @llvm.x86.avx2.maskstore.q(ptr %a0, <2 x i64> %a1, <2 x i64> %c)
+  ret void
+}
+
+define void @test_x86_avx2_maskstore_q_256_bitcast_f64(ptr %a0, <4 x i64> %a1, <4 x double> %a2) nounwind {
+; X86-AVX-LABEL: test_x86_avx2_maskstore_q_256_bitcast_f64:
+; X86-AVX:       # %bb.0:
+; X86-AVX-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX-NEXT:    vaddpd %ymm1, %ymm1, %ymm1 # encoding: [0xc5,0xf5,0x58,0xc9]
+; X86-AVX-NEXT:    vmaskmovpd %ymm1, %ymm0, (%eax) # encoding: [0xc4,0xe2,0x7d,0x2f,0x08]
+; X86-AVX-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X86-AVX-NEXT:    retl # encoding: [0xc3]
+;
+; X86-AVX512VL-LABEL: test_x86_avx2_maskstore_q_256_bitcast_f64:
+; X86-AVX512VL:       # %bb.0:
+; X86-AVX512VL-NEXT:    movl {{[0-9]+}}(%esp), %eax # encoding: [0x8b,0x44,0x24,0x04]
+; X86-AVX512VL-NEXT:    vaddpd %ymm1, %ymm1, %ymm1 # EVEX TO VEX Compression encoding: [0xc5,0xf5,0x58,0xc9]
+; X86-AVX512VL-NEXT:    vmaskmovpd %ymm1, %ymm0, (%eax) # encoding: [0xc4,0xe2,0x7d,0x2f,0x08]
+; X86-AVX512VL-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X86-AVX512VL-NEXT:    retl # encoding: [0xc3]
+;
+; X64-AVX-LABEL: test_x86_avx2_maskstore_q_256_bitcast_f64:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    vaddpd %ymm1, %ymm1, %ymm1 # encoding: [0xc5,0xf5,0x58,0xc9]
+; X64-AVX-NEXT:    vmaskmovpd %ymm1, %ymm0, (%rdi) # encoding: [0xc4,0xe2,0x7d,0x2f,0x0f]
+; X64-AVX-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X64-AVX-NEXT:    retq # encoding: [0xc3]
+;
+; X64-AVX512VL-LABEL: test_x86_avx2_maskstore_q_256_bitcast_f64:
+; X64-AVX512VL:       # %bb.0:
+; X64-AVX512VL-NEXT:    vaddpd %ymm1, %ymm1, %ymm1 # EVEX TO VEX Compression encoding: [0xc5,0xf5,0x58,0xc9]
+; X64-AVX512VL-NEXT:    vmaskmovpd %ymm1, %ymm0, (%rdi) # encoding: [0xc4,0xe2,0x7d,0x2f,0x0f]
+; X64-AVX512VL-NEXT:    vzeroupper # encoding: [0xc5,0xf8,0x77]
+; X64-AVX512VL-NEXT:    retq # encoding: [0xc3]
+  %add = fadd <4 x double> %a2, %a2
+  %c = bitcast <4 x double> %add to <4 x i64>
+  call void @llvm.x86.avx2.maskstore.q.256(ptr %a0, <4 x i64> %a1, <4 x i64> %c)
+  ret void
+}
