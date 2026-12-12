@@ -92,11 +92,36 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   // 32/64-bits needs support for s64/s128 to handle cases:
   // s64 = EXTEND (G_IMPLICIT_DEF s32) -> s64 = G_IMPLICIT_DEF
   // s128 = EXTEND (G_IMPLICIT_DEF s32/s64) -> s128 = G_IMPLICIT_DEF
+  // Preserve the existing legality of these opcodes. In particular, the
+  // legalizer keeps an s64 G_CONSTANT_FOLD_BARRIER whole on i386. This rule
+  // does not imply that the selector can allocate an s64 integer GPR.
   getActionDefinitionsBuilder(
-      {G_IMPLICIT_DEF, G_PHI, G_FREEZE, G_CONSTANT_FOLD_BARRIER})
+      {G_IMPLICIT_DEF, G_FREEZE, G_CONSTANT_FOLD_BARRIER})
       .legalFor({p0, s1, s8, s16, s32, s64})
       .legalFor(UseX87, {s80})
       .legalFor(Is64Bit, {s128})
+      .legalFor(HasSSE2, {v16s8, v8s16, v4s32, v2s64})
+      .legalFor(HasAVX, {v32s8, v16s16, v8s32, v4s64})
+      .legalFor(HasAVX512, {v64s8, v32s16, v16s32, v8s64})
+      .widenScalarOrEltToNextPow2(0, /*Min=*/8)
+      .clampScalarOrElt(0, s8, sMaxScalar)
+      .moreElementsToNextPow2(0)
+      .clampNumElements(0, v16s8, s8MaxVector)
+      .clampNumElements(0, v8s16, s16MaxVector)
+      .clampNumElements(0, v4s32, s32MaxVector)
+      .clampNumElements(0, v2s64, s64MaxVector)
+      .clampMaxNumElements(0, p0,
+                           Is64Bit ? s64MaxVector.getNumElements()
+                                   : s32MaxVector.getNumElements())
+      .scalarizeIf(scalarOrEltWiderThan(0, 64), 0);
+
+  // On i386, s64 PHIs can represent either integers or doubles. Narrow only
+  // when the uses can consume the result as two s32 parts.
+  getActionDefinitionsBuilder(G_PHI)
+      .legalFor({p0, s1, s8, s16, s32})
+      .legalFor(Is64Bit, {s64, s128})
+      .customFor(!Is64Bit, {s64})
+      .legalFor(UseX87, {s80})
       .legalFor(HasSSE2, {v16s8, v8s16, v4s32, v2s64})
       .legalFor(HasAVX, {v32s8, v16s16, v8s32, v4s64})
       .legalFor(HasAVX512, {v64s8, v32s16, v16s32, v8s64})
@@ -660,6 +685,27 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
   default:
     // No idea what to do.
     return false;
+  case TargetOpcode::G_PHI: {
+    Register Dst = MI.getOperand(0).getReg();
+    // Bitwise operations on i386 are split by the legalizer. These users
+    // and existing two-part unmerges can fold away the PHI's result merge.
+    auto Uses = MRI.use_nodbg_instructions(Dst);
+    if (Uses.empty() || !all_of(Uses, [&](const MachineInstr &Use) {
+          switch (Use.getOpcode()) {
+          case TargetOpcode::G_AND:
+          case TargetOpcode::G_OR:
+          case TargetOpcode::G_XOR:
+            return true;
+          case TargetOpcode::G_UNMERGE_VALUES:
+            return MRI.getType(Use.getOperand(0).getReg()) == LLT::scalar(32);
+          default:
+            return false;
+          }
+        }))
+      return true;
+    return Helper.narrowScalar(MI, 0, LLT::scalar(32)) ==
+           LegalizerHelper::Legalized;
+  }
   case TargetOpcode::G_BUILD_VECTOR:
     return legalizeBuildVector(MI, MRI, Helper);
   case TargetOpcode::G_FPTOUI:
