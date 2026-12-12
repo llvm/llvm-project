@@ -12,7 +12,6 @@
 // Contains the common part of the formatter tests for different papers.
 
 #include <algorithm>
-#include <cctype>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -90,7 +89,7 @@ struct std::formatter<status, CharT> {
   }
 
   template <class Out>
-  auto format(status s, basic_format_context<Out, CharT>& ctx) const -> decltype(ctx.out()) {
+  TEST_CONSTEXPR_CXX26 auto format(status s, basic_format_context<Out, CharT>& ctx) const -> decltype(ctx.out()) {
     const char* names[] = {"foo", "bar", "foobar"};
     char buffer[7];
     const char* begin = names[0];
@@ -113,7 +112,8 @@ struct std::formatter<status, CharT> {
       buffer[1] = 'X';
       end = std::to_chars(&buffer[2], std::end(buffer), static_cast<std::uint16_t>(s), 16).ptr;
       std::transform(static_cast<const char*>(&buffer[2]), end, &buffer[2], [](char c) {
-        return static_cast<char>(std::toupper(c)); });
+        return (c >= 'a' && c <= 'f') ? static_cast<char>(c - 'a' + 'A') : c;
+      });
       buffer[6] = '\0';
       break;
 
@@ -129,7 +129,7 @@ struct std::formatter<status, CharT> {
         begin = names[2];
         break;
       }
-      end = begin + strlen(begin);
+      end = begin + std::char_traits<char>::length(begin);
       break;
     }
 

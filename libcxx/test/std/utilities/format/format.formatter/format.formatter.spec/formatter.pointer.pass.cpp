@@ -40,7 +40,7 @@
 #define STR(S) MAKE_STRING(CharT, S)
 
 template <class StringT, class StringViewT, class PointerT>
-void test(StringT expected, StringViewT fmt, PointerT arg, std::size_t offset) {
+TEST_CONSTEXPR_CXX26 void test(StringT expected, StringViewT fmt, PointerT arg, std::size_t offset) {
   using CharT = typename StringT::value_type;
   auto parse_ctx = std::basic_format_parse_context<CharT>(fmt);
   std::formatter<PointerT, CharT> formatter;
@@ -69,7 +69,7 @@ void test(StringT expected, StringViewT fmt, PointerT arg, std::size_t offset) {
 }
 
 template <class StringT, class PointerT>
-void test_termination_condition(StringT expected, StringT f, PointerT arg) {
+TEST_CONSTEXPR_CXX26 void test_termination_condition(StringT expected, StringT f, PointerT arg) {
   // The format-spec is valid if completely consumed or terminates at a '}'.
   // The valid inputs all end with a '}'. The test is executed twice:
   // - first with the terminating '}',
@@ -84,29 +84,39 @@ void test_termination_condition(StringT expected, StringT f, PointerT arg) {
 }
 
 template <class CharT>
-void test_nullptr_t() {
+TEST_CONSTEXPR_CXX26 void test_nullptr_t() {
   test_termination_condition(STR("0x0"), STR("}"), nullptr);
 }
 
 template <class PointerT, class CharT>
-void test_pointer_type() {
+TEST_CONSTEXPR_CXX26 void test_pointer_type() {
   test_termination_condition(STR("0x0"), STR("}"), PointerT(0));
-  test_termination_condition(STR("0x42"), STR("}"), PointerT(0x42));
-  test_termination_condition(STR("0xffff"), STR("}"), PointerT(0xffff));
-  test_termination_condition(STR(""), STR("}"), PointerT(-1));
+  if (!TEST_IS_CONSTANT_EVALUATED) {
+    test_termination_condition(STR("0x42"), STR("}"), PointerT(0x42));
+    test_termination_condition(STR("0xffff"), STR("}"), PointerT(0xffff));
+    test_termination_condition(STR(""), STR("}"), PointerT(-1));
+  }
 }
 
 template <class CharT>
-void test_all_pointer_types() {
+TEST_CONSTEXPR_CXX26 void test_all_pointer_types() {
   test_nullptr_t<CharT>();
   test_pointer_type<void*, CharT>();
   test_pointer_type<const void*, CharT>();
 }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   test_all_pointer_types<char>();
 #ifndef TEST_HAS_NO_WIDE_CHARACTERS
   test_all_pointer_types<wchar_t>();
+#endif
+  return true;
+}
+
+int main(int, char**) {
+  test();
+#if TEST_STD_VER >= 26
+  static_assert(test());
 #endif
 
   return 0;
