@@ -1143,10 +1143,63 @@ static Instruction *foldLoadOfSelectOfConstPtrs(LoadInst &LI,
                             cast<Instruction>(Base));
 }
 
+/// Return the constant global with a definitive initializer that \p Ptr is
+/// based on, or null.
+static GlobalVariable *getUnderlyingConstantGlobal(Value *Ptr) {
+  auto *GV = dyn_cast<GlobalVariable>(getUnderlyingObject(Ptr));
+  if (GV && GV->isConstant() && GV->hasDefinitiveInitializer())
+    return GV;
+  return nullptr;
+}
+
+/// Fold a load from a constant table of consecutive integers, such as
+/// [i8 5, i8 6, i8 7], into arithmetic on the load's index.
+static Value *foldLoadFromConsecutiveArray(InstCombinerImpl &IC, LoadInst &LI) {
+  Type *Ty = LI.getType();
+  if (!LI.isSimple() || !Ty->isIntegerTy())
+    return nullptr;
+
+  std::optional<ConstGlobalLoad> GlobalLoad =
+      ConstGlobalLoad::fromLoadInst(&LI);
+  if (!GlobalLoad)
+    return nullptr;
+
+  // The table holds 2 to 64 values First, First + 1, ... of the load type.
+  uint64_t NumElts = GlobalLoad->getElementCount();
+  if (NumElts < 2 || NumElts > 64)
+    return nullptr;
+  auto *First = dyn_cast_or_null<ConstantInt>(GlobalLoad->getElementAt(0));
+  if (!First)
+    return nullptr;
+  for (uint64_t I = 1; I != NumElts; ++I) {
+    auto *Elt = dyn_cast_or_null<ConstantInt>(GlobalLoad->getElementAt(I));
+    if (!Elt || Elt->getValue() != First->getValue() + I)
+      return nullptr;
+  }
+
+  // Element Idx holds First + Idx. The load implied Idx < NumElts; keep it as
+  // an assume so later users still know the value is a table entry.
+  IRBuilderBase &B = IC.Builder;
+  Value *Idx = GlobalLoad->buildCanonicalIndex(B);
+  B.CreateAssumption(
+      B.CreateICmpULT(Idx, ConstantInt::get(Idx->getType(), NumElts)));
+  return B.CreateAdd(B.CreateSExtOrTrunc(Idx, Ty), First);
+}
+
 Instruction *InstCombinerImpl::visitLoadInst(LoadInst &LI) {
   Value *Op = LI.getOperand(0);
-  if (Value *Res = simplifyLoadInst(&LI, Op, SQ.getWithInstruction(&LI)))
-    return replaceInstUsesWith(LI, Res);
+  // simplifyLoadInst only folds loads from constant pointers and from constant
+  // globals, so call it only then. The global is reused by the fold below.
+  bool IsConstantPtr = isa<Constant>(Op);
+  GlobalVariable *GV =
+      IsConstantPtr ? nullptr : getUnderlyingConstantGlobal(Op);
+  if (IsConstantPtr || GV)
+    if (Value *Res = simplifyLoadInst(&LI, Op, SQ.getWithInstruction(&LI)))
+      return replaceInstUsesWith(LI, Res);
+
+  if (GV)
+    if (Value *Res = foldLoadFromConsecutiveArray(*this, LI))
+      return replaceInstUsesWith(LI, Res);
 
   // Try to canonicalize the loaded type.
   if (Instruction *Res = combineLoadToOperationType(*this, LI))

@@ -597,7 +597,7 @@ entry:
   ret i1 %cond
 }
 
-@CG_CLEAR = constant [10 x i32] [i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9]
+@CG_CLEAR = constant [10 x i32] [i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 10]
 
 ; Offsets not supported if negative or larger than stride.
 define i1 @cmp_load_constant_additional_positive_offset(i32 %x) {
