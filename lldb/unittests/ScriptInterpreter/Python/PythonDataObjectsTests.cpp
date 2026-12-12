@@ -927,13 +927,13 @@ TEST_F(PythonDataObjectsTest, TestGILSelectsInterpreter) {
   llvm::Expected<int64_t> interpreter_or_err = CreateSubInterpreter();
   ASSERT_THAT_EXPECTED(interpreter_or_err, llvm::Succeeded());
   int64_t interpreter = *interpreter_or_err;
-  EXPECT_EQ(GetCurrentSubInterpreter(), 0);
+  EXPECT_EQ(GetCurrentSubInterpreter(), kMainInterpreterID);
   {
     GIL gil(interpreter);
     EXPECT_EQ(GetCurrentSubInterpreter(), interpreter);
     RunSimpleString("import sys; sys.lldb_test_marker = 1");
   }
-  EXPECT_EQ(GetCurrentSubInterpreter(), 0);
+  EXPECT_EQ(GetCurrentSubInterpreter(), kMainInterpreterID);
 
   auto in_sub_interpreter = [] {
     return PySys_GetObject("lldb_test_marker") != nullptr;
@@ -950,8 +950,8 @@ TEST_F(PythonDataObjectsTest, TestGILSelectsInterpreter) {
     }
     EXPECT_TRUE(in_sub_interpreter());
     {
-      // Zero selects the main interpreter, not the current one.
-      GIL nested;
+      // kMainInterpreterID selects the main interpreter, not the current one.
+      GIL nested(kMainInterpreterID);
       EXPECT_FALSE(in_sub_interpreter());
     }
     EXPECT_TRUE(in_sub_interpreter());

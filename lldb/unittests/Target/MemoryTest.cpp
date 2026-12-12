@@ -18,11 +18,13 @@
 #include "lldb/Core/Section.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
+#include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Target/ABI.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/DataBufferHeap.h"
+#include "lldb/Utility/DataExtractor.h"
 #include "llvm/Testing/Support/Error.h"
 #include "gtest/gtest.h"
 #include <cstdint>
@@ -129,6 +131,9 @@ public:
   MemoryCache &GetMemoryCache() { return m_memory_cache; }
   void SetMaxReadSize(size_t size) { m_bytes_left = size; }
   void SetFiller(int filler) { m_filler = filler; }
+  void SetAddressSpaces(std::vector<AddressSpaceInfo> spaces) {
+    m_address_spaces = std::move(spaces);
+  }
 };
 
 // A MemoryCache subclass that exposes the otherwise-protected caches so a
@@ -172,9 +177,10 @@ TargetSP CreateTarget(DebuggerSP &debugger_sp, ArchSpec &arch) {
   return target_sp;
 }
 
-static ProcessSP CreateProcess(lldb::TargetSP target_sp) {
+template <typename ProcessT = DummyProcess>
+static std::shared_ptr<ProcessT> CreateProcess(lldb::TargetSP target_sp) {
   ListenerSP listener_sp(Listener::MakeListener("dummy"));
-  ProcessSP process_sp = std::make_shared<DummyProcess>(target_sp, listener_sp);
+  auto process_sp = std::make_shared<ProcessT>(target_sp, listener_sp);
 
   struct TargetHack : public Target {
     void SetProcess(ProcessSP process) { m_process_sp = process; }
@@ -2124,4 +2130,294 @@ TEST_F(MemoryTest, TestUncachedReadServedInPieces) {
       EXPECT_EQ(process_sp->m_reads[i].second, sizeof(buf) - offset);
     }
   }
+}
+
+// A process with one address space next to the default one, which records the
+// address of every read. Its memory holds a NUL at every multiple of 0x400 and
+// 'B' everywhere else.
+class AddressSpaceProcess : public Process {
+public:
+  static constexpr lldb::addr_space_t g_addr_space = 1;
+
+  AddressSpaceProcess(lldb::TargetSP target_sp, lldb::ListenerSP listener_sp)
+      : Process(target_sp, listener_sp) {
+    m_address_spaces.push_back({"other", g_addr_space});
+  }
+
+  size_t DoReadMemory(const ProcessAddress &process_addr, void *buf,
+                      size_t size, Status &) override {
+    m_reads.push_back(process_addr);
+    for (size_t i = 0; i < size; ++i)
+      static_cast<char *>(buf)[i] =
+          (process_addr.GetValue() + i) % 0x400 ? 'B' : '\0';
+    return size;
+  }
+
+  // A cached read would reach DoReadMemory at the start of a cache line.
+  bool ShouldUseMemoryCache(const ProcessAddress &) override { return false; }
+
+  // Boilerplate.
+  bool CanDebug(lldb::TargetSP, bool) override { return true; }
+  Status DoDestroy() override { return {}; }
+  void RefreshStateAfterStop() override {}
+  bool IsAlive() override { return true; }
+  bool DoUpdateThreadList(ThreadList &, ThreadList &) override { return false; }
+  llvm::StringRef GetPluginName() override { return "address-space"; }
+
+  std::vector<ProcessAddress> m_reads;
+};
+
+// An object file that reads its sections from the memory of a process.
+class InMemoryObjectFile : public ObjectFile {
+public:
+  InMemoryObjectFile(const lldb::ModuleSP &module_sp,
+                     const lldb::ProcessSP &process_sp)
+      : ObjectFile(module_sp, process_sp, /*header_addr=*/0,
+                   /*extractor_sp=*/nullptr) {}
+
+  // Boilerplate.
+  void Dump(Stream *) override {}
+  uint32_t GetAddressByteSize() const override { return 8; }
+  uint32_t GetDependentModules(FileSpecList &) override { return 0; }
+  bool IsExecutable() const override { return false; }
+  ArchSpec GetArchitecture() override { return {}; }
+  void CreateSections(SectionList &) override {}
+  void ParseSymtab(Symtab &) override {}
+  bool IsStripped() override { return false; }
+  UUID GetUUID() override { return {}; }
+  lldb::ByteOrder GetByteOrder() const override { return eByteOrderLittle; }
+  bool ParseHeader() override { return false; }
+  Type CalculateType() override { return eTypeInvalid; }
+  Strata CalculateStrata() override { return eStrataInvalid; }
+  llvm::StringRef GetPluginName() override { return "in-memory"; }
+};
+
+// Builds a target with a section loaded in an address space of its process
+// other than the default one, and keeps them alive.
+namespace {
+struct AddressSpaceTestTarget {
+  AddressSpaceTestTarget() {
+    ArchSpec arch("x86_64-apple-macosx-");
+    Platform::SetHostPlatform(
+        PlatformRemoteMacOSX::CreateInstance(true, &arch));
+    debugger_sp = Debugger::CreateInstance();
+    if (!debugger_sp)
+      return;
+    target_sp = CreateTarget(debugger_sp, arch);
+    if (!target_sp)
+      return;
+
+    process_sp = CreateProcess<AddressSpaceProcess>(target_sp);
+    module_sp = std::make_shared<Module>(ModuleSpec());
+    obj_file_sp = std::make_shared<InMemoryObjectFile>(module_sp, process_sp);
+    section_sp = std::make_shared<Section>(
+        module_sp, obj_file_sp.get(), /*sect_id=*/1, "section",
+        eSectionTypeCode, /*file_vm_addr=*/0, /*vm_size=*/0x1000,
+        /*file_offset=*/0, /*file_size=*/0x1000, /*log2align=*/0, /*flags=*/0);
+    target_sp->SetSectionLoadAddress(section_sp, load_addr);
+  }
+
+  // In the default address space, MockABI clears the 0x0f of this address.
+  const ProcessAddress load_addr{0x0f00000000001000,
+                                 AddressSpaceProcess::g_addr_space};
+  lldb::DebuggerSP debugger_sp;
+  lldb::TargetSP target_sp;
+  std::shared_ptr<AddressSpaceProcess> process_sp;
+  lldb::ModuleSP module_sp;
+  std::shared_ptr<InMemoryObjectFile> obj_file_sp;
+  lldb::SectionSP section_sp;
+};
+} // namespace
+
+// Test that reading through an address in a section reaches the process in
+// the address space the section is loaded in, with the address left as it is.
+TEST_F(MemoryTest, TestReadMemoryInSectionAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+
+  const Address addr(test.section_sp, 0x10);
+  EXPECT_EQ(addr.GetProcessAddress(test.target_sp.get()),
+            test.load_addr + 0x10);
+  EXPECT_EQ(addr.GetLoadAddress(test.target_sp.get()), LLDB_INVALID_ADDRESS);
+
+  char buf[4] = {};
+  Status error;
+  EXPECT_EQ(test.target_sp->ReadMemory(addr, buf, sizeof(buf), error,
+                                       /*force_live_memory=*/true),
+            sizeof(buf));
+  EXPECT_TRUE(error.Success()) << error.AsCString();
+
+  // The same address without a section is in the default address space.
+  EXPECT_EQ(test.target_sp->ReadMemory(Address(0x0f00000000001010), buf,
+                                       sizeof(buf), error,
+                                       /*force_live_memory=*/true),
+            sizeof(buf));
+  EXPECT_TRUE(error.Success()) << error.AsCString();
+
+  ASSERT_EQ(test.process_sp->m_reads.size(), 2u);
+  EXPECT_EQ(test.process_sp->m_reads[0], test.load_addr + 0x10);
+  EXPECT_EQ(test.process_sp->m_reads[1], ProcessAddress(0x1010));
+}
+
+// Test that a C string too long for one read stays in the address space of
+// the section it starts in.
+TEST_F(MemoryTest, TestReadCStringInSectionAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+
+  // The string ends at the NUL at offset 0x400.
+  std::string str;
+  Status error;
+  EXPECT_EQ(test.target_sp->ReadCStringFromMemory(
+                Address(test.section_sp, 0x10), str, error,
+                /*force_live_memory=*/true),
+            0x3f0u);
+  EXPECT_TRUE(error.Success()) << error.AsCString();
+  EXPECT_EQ(str, std::string(0x3f0, 'B'));
+
+  EXPECT_GT(test.process_sp->m_reads.size(), 1u);
+  for (const ProcessAddress &read : test.process_sp->m_reads)
+    EXPECT_EQ(read.GetAddressSpace(), AddressSpaceProcess::g_addr_space);
+}
+
+// Test that an object file in memory reads its section data in the address
+// space the section is loaded in.
+TEST_F(MemoryTest, TestReadSectionDataInSectionAddressSpace) {
+  AddressSpaceTestTarget test;
+  ASSERT_TRUE(test.process_sp);
+
+  char buf[4] = {};
+  EXPECT_EQ(test.obj_file_sp->ReadSectionData(test.section_sp.get(), 0x10, buf,
+                                              sizeof(buf)),
+            sizeof(buf));
+  DataExtractor data;
+  EXPECT_EQ(test.obj_file_sp->ReadSectionData(test.section_sp.get(), data),
+            0x1000u);
+
+  ASSERT_EQ(test.process_sp->m_reads.size(), 2u);
+  EXPECT_EQ(test.process_sp->m_reads[0], test.load_addr + 0x10);
+  EXPECT_EQ(test.process_sp->m_reads[1], test.load_addr);
+}
+
+TEST_F(MemoryTest, TestPointerToLoadAddressApertures) {
+  ArchSpec arch("x86_64-apple-macosx-");
+  Platform::SetHostPlatform(PlatformRemoteMacOSX::CreateInstance(true, &arch));
+
+  DebuggerSP debugger_sp = Debugger::CreateInstance();
+  ASSERT_TRUE(debugger_sp);
+
+  TargetSP target_sp = CreateTarget(debugger_sp, arch);
+  ASSERT_TRUE(target_sp);
+
+  ProcessSP process_sp = CreateProcess(target_sp);
+  ASSERT_TRUE(process_sp);
+
+  auto *dummy_process = static_cast<DummyProcess *>(process_sp.get());
+  // Without address space metadata, fall back to the default space.
+  llvm::Expected<ProcessAddress> empty_pa =
+      process_sp->PointerToLoadAddress(0x1234, 3);
+  ASSERT_THAT_EXPECTED(empty_pa, llvm::Succeeded());
+  EXPECT_EQ(empty_pa->GetValue(), 0x1234ULL);
+  EXPECT_TRUE(empty_pa->IsInDefaultAddressSpace());
+
+  llvm::Expected<ProcessAddress> empty_ptr =
+      process_sp->LoadAddressToPointer(0x1234, 3);
+  ASSERT_THAT_EXPECTED(empty_ptr, llvm::Succeeded());
+  EXPECT_EQ(empty_ptr->GetValue(), 0x1234ULL);
+  EXPECT_EQ(empty_ptr->GetAddressSpace(), 3U);
+
+  dummy_process->SetAddressSpaces({
+      {"local", 3, /*is_thread_specific=*/false,
+       FlatAperture{/*base=*/0x100000ULL, /*size=*/0x1000ULL,
+                    /*pointer_unit=*/1ULL}},
+      {"vmem", 5, /*is_thread_specific=*/false,
+       FlatAperture{/*base=*/0x200000ULL, /*size=*/0x400ULL,
+                    /*pointer_unit=*/4ULL}},
+      {"imem", 7, /*is_thread_specific=*/false, std::nullopt},
+  });
+
+  EXPECT_THAT_EXPECTED(
+      process_sp->PointerToLoadAddress(LLDB_INVALID_ADDRESS, 3),
+      llvm::Failed());
+  EXPECT_THAT_EXPECTED(
+      process_sp->LoadAddressToPointer(LLDB_INVALID_ADDRESS, 3),
+      llvm::Failed());
+
+  EXPECT_THAT_EXPECTED(process_sp->PointerToLoadAddress(0x1234, 99),
+                       llvm::Failed());
+  EXPECT_THAT_EXPECTED(process_sp->LoadAddressToPointer(0x1234, 99),
+                       llvm::Failed());
+
+  llvm::Expected<ProcessAddress> default_pa =
+      process_sp->PointerToLoadAddress(0x1234, 0);
+  ASSERT_THAT_EXPECTED(default_pa, llvm::Succeeded());
+  EXPECT_EQ(default_pa->GetValue(), 0x1234ULL);
+  EXPECT_TRUE(default_pa->IsInDefaultAddressSpace());
+
+  llvm::Expected<ProcessAddress> imem_pa =
+      process_sp->PointerToLoadAddress(0x1234, 7);
+  ASSERT_THAT_EXPECTED(imem_pa, llvm::Succeeded());
+  EXPECT_EQ(imem_pa->GetValue(), 0x1234ULL);
+  EXPECT_EQ(imem_pa->GetAddressSpace(), 7U);
+
+  llvm::Expected<ProcessAddress> default_ptr =
+      process_sp->LoadAddressToPointer(0x100020, 0);
+  ASSERT_THAT_EXPECTED(default_ptr, llvm::Succeeded());
+  EXPECT_EQ(default_ptr->GetValue(), 0x100020ULL);
+
+  // Byte-addressed aperture (space 3).
+  llvm::Expected<ProcessAddress> local_pa =
+      process_sp->PointerToLoadAddress(0, 3);
+  ASSERT_THAT_EXPECTED(local_pa, llvm::Succeeded());
+  EXPECT_EQ(local_pa->GetValue(), 0x100000ULL);
+  EXPECT_TRUE(local_pa->IsInDefaultAddressSpace());
+
+  llvm::Expected<ProcessAddress> local_end_pa =
+      process_sp->PointerToLoadAddress(0xfff, 3);
+  ASSERT_THAT_EXPECTED(local_end_pa, llvm::Succeeded());
+  EXPECT_EQ(local_end_pa->GetValue(), 0x100fffULL);
+
+  EXPECT_THAT_EXPECTED(process_sp->PointerToLoadAddress(0x1000, 3),
+                       llvm::Failed());
+
+  llvm::Expected<ProcessAddress> local_ptr =
+      process_sp->LoadAddressToPointer(0x100000, 3);
+  ASSERT_THAT_EXPECTED(local_ptr, llvm::Succeeded());
+  EXPECT_EQ(local_ptr->GetValue(), 0ULL);
+  EXPECT_EQ(local_ptr->GetAddressSpace(), 3U);
+
+  llvm::Expected<ProcessAddress> local_off_ptr =
+      process_sp->LoadAddressToPointer(0x100040, 3);
+  ASSERT_THAT_EXPECTED(local_off_ptr, llvm::Succeeded());
+  EXPECT_EQ(local_off_ptr->GetValue(), 0x40ULL);
+
+  EXPECT_THAT_EXPECTED(process_sp->LoadAddressToPointer(0x0fffff, 3),
+                       llvm::Failed());
+  EXPECT_THAT_EXPECTED(process_sp->LoadAddressToPointer(0x101000, 3),
+                       llvm::Failed());
+
+  // Word-addressed aperture (space 5).
+  llvm::Expected<ProcessAddress> vmem_pa =
+      process_sp->PointerToLoadAddress(10, 5);
+  ASSERT_THAT_EXPECTED(vmem_pa, llvm::Succeeded());
+  EXPECT_EQ(vmem_pa->GetValue(), 0x200028ULL);
+
+  llvm::Expected<ProcessAddress> vmem_end_pa =
+      process_sp->PointerToLoadAddress(0xff, 5);
+  ASSERT_THAT_EXPECTED(vmem_end_pa, llvm::Succeeded());
+  EXPECT_EQ(vmem_end_pa->GetValue(), 0x2003fcULL);
+
+  EXPECT_THAT_EXPECTED(process_sp->PointerToLoadAddress(0x100, 5),
+                       llvm::Failed());
+  EXPECT_THAT_EXPECTED(process_sp->PointerToLoadAddress(UINT64_MAX, 5),
+                       llvm::Failed());
+
+  llvm::Expected<ProcessAddress> vmem_ptr =
+      process_sp->LoadAddressToPointer(0x200028, 5);
+  ASSERT_THAT_EXPECTED(vmem_ptr, llvm::Succeeded());
+  EXPECT_EQ(vmem_ptr->GetValue(), 10ULL);
+
+  // Unaligned load address must fail rather than truncate.
+  EXPECT_THAT_EXPECTED(process_sp->LoadAddressToPointer(0x20002a, 5),
+                       llvm::Failed());
 }

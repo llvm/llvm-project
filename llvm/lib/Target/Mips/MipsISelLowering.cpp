@@ -430,12 +430,24 @@ MipsTargetLowering::MipsTargetLowering(const MipsTargetMachine &TM,
 
   // MIPS I and the R5900 have no LL/SC instructions for atomic operations.
   bool HasLLSC = Subtarget.hasMips2() && !Subtarget.isR5900();
-  if (HasLLSC && Subtarget.isGP64bit())
+  bool HasAtomics = HasLLSC || Subtarget.hasForcedAtomics();
+  if (HasAtomics && Subtarget.isGP64bit())
     setMaxAtomicSizeInBitsSupported(64);
-  else if (HasLLSC)
+  else if (HasAtomics)
     setMaxAtomicSizeInBitsSupported(32);
   else
     setMaxAtomicSizeInBitsSupported(0);
+
+  if (!HasLLSC && Subtarget.hasForcedAtomics()) {
+    // Without LL/SC, use __sync libcalls for everything but atomic loads,
+    // stores and fences.
+    setOperationAction(
+        {ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_SWAP, ISD::ATOMIC_LOAD_ADD,
+         ISD::ATOMIC_LOAD_SUB, ISD::ATOMIC_LOAD_AND, ISD::ATOMIC_LOAD_OR,
+         ISD::ATOMIC_LOAD_XOR, ISD::ATOMIC_LOAD_NAND, ISD::ATOMIC_LOAD_MIN,
+         ISD::ATOMIC_LOAD_MAX, ISD::ATOMIC_LOAD_UMIN, ISD::ATOMIC_LOAD_UMAX},
+        {MVT::i8, MVT::i16, MVT::i32, MVT::i64}, LibCall);
+  }
 
   setMinFunctionAlignment(Subtarget.isGP64bit() ? Align(8) : Align(4));
 
@@ -1402,6 +1414,11 @@ insertDivByZeroTrap(const MipsMCOptions &MCCLOpts, MachineInstr &MI,
     MachineFunction *MF = MBB.getParent();
     MachineBasicBlock *BreakMBB = MF->CreateMachineBasicBlock(BB);
     MF->insert(++MBB.getIterator(), BreakMBB);
+
+    // Set the call frame size on entry to the new basic blocks.
+    unsigned CallFrameSize = TII.getCallFrameSizeAt(MI);
+    BreakMBB->setCallFrameSize(CallFrameSize);
+    SinkMBB->setCallFrameSize(CallFrameSize);
 
     // Place the branch at the end of the block. Since MI is defined as having
     // no side effects in TableGen, the filler will place it in the branch delay
@@ -5257,6 +5274,11 @@ MachineBasicBlock *MipsTargetLowering::emitPseudoSELECT(MachineInstr &MI,
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
 
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
+
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,
                   std::next(MachineBasicBlock::iterator(MI)), BB->end());
@@ -5333,6 +5355,11 @@ MipsTargetLowering::emitPseudoD_SELECT(MachineInstr &MI,
   MachineBasicBlock *sinkMBB = F->CreateMachineBasicBlock(LLVM_BB);
   F->insert(It, copy0MBB);
   F->insert(It, sinkMBB);
+
+  // Set the call frame size on entry to the new basic blocks.
+  unsigned CallFrameSize = TII->getCallFrameSizeAt(MI);
+  copy0MBB->setCallFrameSize(CallFrameSize);
+  sinkMBB->setCallFrameSize(CallFrameSize);
 
   // Transfer the remainder of BB and its successor edges to sinkMBB.
   sinkMBB->splice(sinkMBB->begin(), BB,

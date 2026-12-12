@@ -423,8 +423,8 @@ SBValue SBTypeStaticField::GetConstantValue(lldb::SBTarget target) {
   DataExtractor data;
   value.GetData(data);
   auto value_obj_sp = ValueObjectConstResult::Create(
-      target.GetSP().get(), m_opaque_up->GetType(),
-      m_opaque_up->GetName().GetString(), data);
+      target.GetSP().get(), m_opaque_up->GetType(), m_opaque_up->GetName(),
+      data);
   return SBValue(std::move(value_obj_sp));
 }
 
@@ -560,10 +560,11 @@ SBTypeEnumMemberList SBType::GetEnumMembers() {
     if (this_type.IsValid()) {
       this_type.ForEachEnumerator(
           [&sb_enum_member_list](const CompilerType &integer_type,
-                                 ConstString name,
+                                 llvm::StringRef name,
                                  const llvm::APSInt &value) -> bool {
             SBTypeEnumMember enum_member(std::make_shared<TypeEnumMemberImpl>(
-                std::make_shared<TypeImpl>(integer_type), name, value));
+                std::make_shared<TypeImpl>(integer_type), ConstString(name),
+                value));
             sb_enum_member_list.Append(enum_member);
             return true; // Keep iterating
           });

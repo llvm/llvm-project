@@ -4492,17 +4492,11 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should be defined in c++20"
-#    endif
-#    if __cpp_lib_destroy_at != 202611L
-#      error "__cpp_lib_destroy_at should have the value 202611L in c++20"
-#    endif
-#  else
-#    ifdef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++20"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++20"
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -6296,17 +6290,11 @@
 #    error "__cpp_lib_default_template_type_for_algorithm_values should not be defined before c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should be defined in c++23"
-#    endif
-#    if __cpp_lib_destroy_at != 202611L
-#      error "__cpp_lib_destroy_at should have the value 202611L in c++23"
-#    endif
-#  else
-#    ifdef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++23"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++23"
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -8520,17 +8508,11 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should be defined in c++26"
-#    endif
-#    if __cpp_lib_destroy_at != 202611L
-#      error "__cpp_lib_destroy_at should have the value 202611L in c++26"
-#    endif
-#  else
-#    ifdef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++26"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++26"
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -9963,7 +9945,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++26"
 #    endif
@@ -9972,7 +9954,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
 #    endif
 #  endif
 
@@ -11329,17 +11311,11 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
-#    ifndef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should be defined in c++29"
-#    endif
-#    if __cpp_lib_destroy_at != 202611L
-#      error "__cpp_lib_destroy_at should have the value 202611L in c++29"
-#    endif
-#  else
-#    ifdef __cpp_lib_destroy_at
-#      error "__cpp_lib_destroy_at should not be defined because it is unimplemented in libc++!"
-#    endif
+#  ifndef __cpp_lib_destroy_at
+#    error "__cpp_lib_destroy_at should be defined in c++29"
+#  endif
+#  if __cpp_lib_destroy_at != 202611L
+#    error "__cpp_lib_destroy_at should have the value 202611L in c++29"
 #  endif
 
 #  if defined(__cpp_impl_destroying_delete) && __cpp_impl_destroying_delete >= 201806L
@@ -12808,7 +12784,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)
+#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++29"
 #    endif
@@ -12817,7 +12793,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_THREADS && _LIBCPP_HAS_EXPERIMENTAL_RCU)' is not met!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
 #    endif
 #  endif
 
