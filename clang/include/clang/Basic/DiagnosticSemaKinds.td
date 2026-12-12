@@ -13928,6 +13928,8 @@ def err_hlsl_builtin_resource_coordinate_dimension_mismatch : Error<
   "builtin %0 resource coordinate dimension mismatch: expected %1, found %2">;
 
 // HLSL Diagnostics
+def err_hlsl_incomplete_array : Error<
+  "%select{struct/class member|function parameter}0 requires an array type with an explicit size">;
 def err_hlsl_exceptions : Error<"cannot use '%select{throw|try}0' in HLSL">;
 def err_hlsl_mult_inheritance : Error<"HLSL does not support multiple inheritance">;
 def err_hlsl_cstor_dstor : Error<"HLSL does not support constructors or destructors">;
@@ -14152,8 +14154,6 @@ def err_hlsl_resource_range_overlap: Error<
   "%select{All|Vertex|Hull|Domain|Geometry|Pixel|Amplification|Mesh}9">;
 def note_hlsl_resource_range_here: Note<"overlapping resource range here">;
 
-def err_hlsl_incomplete_resource_array_in_function_param: Error<
-  "incomplete resource array in a function parameter">;
 def err_hlsl_resource_param_in_noinline_function: Error<
   "resource type %0 cannot be used as a parameter of a noinline function">;
 def err_hlsl_assign_to_global_resource: Error<

@@ -5926,7 +5926,8 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
   if (!AreDeclaratorChunksValid)
     return Context.getTrivialTypeSourceInfo(T);
 
-  if (state.didParseHLSLParamMod() && !T->isConstantArrayType())
+  if (state.didParseHLSLParamMod() && !T->isConstantArrayType() &&
+      !T->isIncompleteArrayType())
     T = S.HLSL().getInoutParameterType(T);
   return GetTypeSourceInfoForDeclarator(state, T, TInfo);
 }
