@@ -160,7 +160,7 @@ class Result:
         elapsed=None,
         attempts=1,
         max_allowed_attempts=None,
-        test_updater_outputs=[],
+        test_updater_outputs=None,
     ):
         # The result code.
         self.code = code
@@ -179,7 +179,9 @@ class Result:
         # How many attempts were allowed for this test
         self.max_allowed_attempts = max_allowed_attempts
         # Outputs from test updaters. One entry per attempt, or empty if disabled.
-        self.test_updater_outputs = test_updater_outputs
+        self.test_updater_outputs = (
+            [] if test_updater_outputs is None else test_updater_outputs
+        )
 
     def addMetric(self, name, value):
         """
