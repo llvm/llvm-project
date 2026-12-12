@@ -387,6 +387,10 @@ public:
   /// Add symbols from this SymbolFile to the ObjectFile's symbol table, or
   /// update the symbols already in it.
   ///
+  /// This is called with the module's mutex and \a symtab's mutex locked (see
+  /// SymbolFileCommon::GetSymtab()), so it must not wait for other threads
+  /// that use \a symtab.
+  ///
   /// \return
   ///     True if any symbol was added or changed, including a symbol renamed
   ///     in place. That marks the symbol table with
