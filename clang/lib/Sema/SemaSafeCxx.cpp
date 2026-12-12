@@ -283,6 +283,17 @@ public:
   }
 
   void VisitCXXForRangeStmt(const CXXForRangeStmt *S) {
+    if (Sema::isSafeCxxIteratorForRange(S)) {
+      // The test of the iterator's result and the loop variable's
+      // initialization reach the payload through the choice's union.
+      visitIfPresent(S->getInit());
+      visitIfPresent(S->getRangeStmt());
+      visitIfPresent(S->getBeginStmt());
+      visitIfPresent(S->getEndStmt());
+      visitIfPresent(S->getInc());
+      visitIfPresent(S->getBody());
+      return;
+    }
     const VarDecl *Range = S->getRangeStmt()
                                ? cast<VarDecl>(S->getRangeStmt()->getSingleDecl())
                                : nullptr;
@@ -1627,6 +1638,91 @@ findSafeCxxChoiceAlternative(const CXXRecordDecl *Choice,
   return nullptr;
 }
 
+/// For an lvalue \p Choice of choice type, an lvalue naming the payload of
+/// \p Alt, which has the choice's cv-qualifiers unless it is a reference.
+static Expr *buildSafeCxxChoicePayload(ASTContext &Ctx, Expr *Choice,
+                                       ChoiceAlternativeDecl *Alt,
+                                       SourceLocation Loc) {
+  FieldDecl *Payload = Alt->getStorageField();
+  FieldDecl *Storage = nullptr;
+  for (FieldDecl *FD : Alt->getParent()->fields())
+    if (FD->getType()->getAsRecordDecl() == Payload->getParent())
+      Storage = FD;
+  assert(Storage && "choice payload outside the choice's storage");
+  Qualifiers Quals = Choice->getType().getQualifiers();
+  Expr *E = MemberExpr::CreateImplicit(
+      Ctx, Choice, /*IsArrow=*/false, Storage,
+      Ctx.getQualifiedType(Storage->getType(), Quals), VK_LValue, OK_Ordinary);
+  QualType FieldTy = Ctx.getQualifiedType(Payload->getType(), Quals);
+  E = MemberExpr::CreateImplicit(Ctx, E, /*IsArrow=*/false, Payload, FieldTy,
+                                 VK_LValue, OK_Ordinary);
+  QualType PayloadTy = Alt->getPayloadType();
+  // A reference payload is stored as a pointer.
+  if (PayloadTy->isReferenceType()) {
+    E = ImplicitCastExpr::Create(Ctx, FieldTy.getUnqualifiedType(),
+                                 CK_LValueToRValue, E, nullptr, VK_PRValue,
+                                 FPOptionsOverride());
+    return UnaryOperator::Create(Ctx, E, UO_Deref,
+                                 PayloadTy.getNonReferenceType(), VK_LValue,
+                                 OK_Ordinary, Loc, /*CanOverflow=*/false,
+                                 FPOptionsOverride());
+  }
+  return E;
+}
+
+/// `Subject == Value` for an lvalue \p Subject of integral or enumeration
+/// type, compared as integers.
+static Expr *buildSafeCxxEquals(ASTContext &Ctx, Expr *Subject,
+                                llvm::APSInt Value, SourceLocation Loc) {
+  QualType T = Subject->getType().getUnqualifiedType();
+  QualType IntTy = T;
+  if (const auto *ED = T->getAsEnumDecl())
+    IntTy = ED->getIntegerType();
+  if (Ctx.isPromotableIntegerType(IntTy))
+    IntTy = Ctx.getPromotedIntegerType(IntTy);
+  Expr *L = ImplicitCastExpr::Create(Ctx, T, CK_LValueToRValue, Subject,
+                                     nullptr, VK_PRValue, FPOptionsOverride());
+  if (!Ctx.hasSameType(T, IntTy))
+    L = ImplicitCastExpr::Create(Ctx, IntTy, CK_IntegralCast, L, nullptr,
+                                 VK_PRValue, FPOptionsOverride());
+  Value = Value.extOrTrunc(Ctx.getIntWidth(IntTy));
+  Expr *R = IntegerLiteral::Create(Ctx, Value, IntTy, Loc);
+  return BinaryOperator::Create(Ctx, L, R, BO_EQ, Ctx.BoolTy, VK_PRValue,
+                                OK_Ordinary, Loc, FPOptionsOverride());
+}
+
+/// For an lvalue \p Choice of choice type, the test that \p Alt is active.
+static Expr *buildSafeCxxChoiceTest(ASTContext &Ctx, Expr *Choice,
+                                    ChoiceAlternativeDecl *Alt,
+                                    SourceLocation Loc) {
+  FieldDecl *Tag = *Alt->getParent()->field_begin();
+  Expr *TagRef = MemberExpr::CreateImplicit(
+      Ctx, Choice, /*IsArrow=*/false, Tag,
+      Ctx.getQualifiedType(Tag->getType(), Choice->getType().getQualifiers()),
+      VK_LValue, OK_Ordinary);
+  return buildSafeCxxEquals(Ctx, TagRef,
+                            llvm::APSInt::getUnsigned(Alt->getIndex()), Loc);
+}
+
+Expr *Sema::BuildSafeCxxChoiceTest(Expr *Choice, ChoiceAlternativeDecl *Alt,
+                                   SourceLocation Loc) {
+  return buildSafeCxxChoiceTest(Context, Choice, Alt, Loc);
+}
+
+Expr *Sema::BuildSafeCxxChoicePayload(Expr *Choice, ChoiceAlternativeDecl *Alt,
+                                      SourceLocation Loc) {
+  return buildSafeCxxChoicePayload(Context, Choice, Alt, Loc);
+}
+
+ChoiceAlternativeDecl *
+Sema::getSafeCxxUnwrapAlternative(const CXXRecordDecl *Choice) {
+  for (Decl *D : Choice->decls())
+    if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+        Alt && Alt->hasAttr<SafeCxxUnwrapAttr>())
+      return Alt;
+  return nullptr;
+}
+
 namespace {
 
 /// Checks the pattern of a match arm against the match's operand variable
@@ -1719,55 +1815,14 @@ public:
         T = ElemTy;
         continue;
       }
-      ChoiceAlternativeDecl *Alt = St.Alt;
-      FieldDecl *Payload = Alt->getStorageField();
-      FieldDecl *Storage = nullptr;
-      for (FieldDecl *FD : Alt->getParent()->fields())
-        if (FD->getType()->getAsRecordDecl() == Payload->getParent())
-          Storage = FD;
-      assert(Storage && "choice payload outside the choice's storage");
-      Qualifiers Quals = T.getQualifiers();
-      E = MemberExpr::CreateImplicit(
-          Ctx, E, /*IsArrow=*/false, Storage,
-          Ctx.getQualifiedType(Storage->getType(), Quals), VK_LValue,
-          OK_Ordinary);
-      QualType FieldTy = Ctx.getQualifiedType(Payload->getType(), Quals);
-      E = MemberExpr::CreateImplicit(Ctx, E, /*IsArrow=*/false, Payload,
-                                     FieldTy, VK_LValue, OK_Ordinary);
-      QualType PayloadTy = payloadType(T, Alt);
-      // A reference payload is stored as a pointer.
-      if (Alt->getPayloadType()->isReferenceType()) {
-        E = ImplicitCastExpr::Create(Ctx, FieldTy.getUnqualifiedType(),
-                                     CK_LValueToRValue, E, nullptr,
-                                     VK_PRValue, FPOptionsOverride());
-        E = UnaryOperator::Create(Ctx, E, UO_Deref, PayloadTy, VK_LValue,
-                                  OK_Ordinary, Loc, /*CanOverflow=*/false,
-                                  FPOptionsOverride());
-      }
-      T = PayloadTy;
+      E = buildSafeCxxChoicePayload(Ctx, E, St.Alt, Loc);
+      T = E->getType();
     }
     return E;
   }
 
-  /// `Subject == Value` for an lvalue \p Subject of integral or enumeration
-  /// type, compared as integers.
   Expr *buildEquals(Expr *Subject, llvm::APSInt Value, SourceLocation Loc) {
-    QualType T = Subject->getType().getUnqualifiedType();
-    QualType IntTy = T;
-    if (const auto *ED = T->getAsEnumDecl())
-      IntTy = ED->getIntegerType();
-    if (Ctx.isPromotableIntegerType(IntTy))
-      IntTy = Ctx.getPromotedIntegerType(IntTy);
-    Expr *L = ImplicitCastExpr::Create(Ctx, T, CK_LValueToRValue, Subject,
-                                       nullptr, VK_PRValue,
-                                       FPOptionsOverride());
-    if (!Ctx.hasSameType(T, IntTy))
-      L = ImplicitCastExpr::Create(Ctx, IntTy, CK_IntegralCast, L, nullptr,
-                                   VK_PRValue, FPOptionsOverride());
-    Value = Value.extOrTrunc(Ctx.getIntWidth(IntTy));
-    Expr *R = IntegerLiteral::Create(Ctx, Value, IntTy, Loc);
-    return BinaryOperator::Create(Ctx, L, R, BO_EQ, Ctx.BoolTy, VK_PRValue,
-                                  OK_Ordinary, Loc, FPOptionsOverride());
+    return buildSafeCxxEquals(Ctx, Subject, std::move(Value), Loc);
   }
 
   /// `L && R` or `L || R`, where a null operand is true.
@@ -1791,15 +1846,7 @@ public:
     case SafeCxxPattern::Alternative: {
       ChoiceAlternativeDecl *Alt = Pat->getAlternative();
       SourceLocation Loc = Pat->getNameLoc();
-      Expr *Choice = buildSubject(P, Loc);
-      FieldDecl *Tag = *Alt->getParent()->field_begin();
-      Expr *TagRef = MemberExpr::CreateImplicit(
-          Ctx, Choice, /*IsArrow=*/false, Tag,
-          Ctx.getQualifiedType(Tag->getType(),
-                               Choice->getType().getQualifiers()),
-          VK_LValue, OK_Ordinary);
-      Expr *Test = buildEquals(
-          TagRef, llvm::APSInt::getUnsigned(Alt->getIndex()), Loc);
+      Expr *Test = buildSafeCxxChoiceTest(Ctx, buildSubject(P, Loc), Alt, Loc);
       if (SafeCxxPattern *Sub = Pat->getSubPattern()) {
         P.push_back({Alt});
         Expr *SubTest = buildTest(Sub, P);
@@ -4081,6 +4128,55 @@ static void makeSafeCxxImplQualifier(Sema &S, CXXScopeSpec &SS,
   SS.Make(S.Context,
           S.Context.getTrivialTypeSourceInfo(ImplType, NameLoc)->getTypeLoc(),
           CCLoc);
+}
+
+ClassTemplateDecl *Sema::getSafeCxxStd2Interface(StringRef Name) {
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  for (NamedDecl *D : TU->lookup(&Context.Idents.get("std2"))) {
+    auto *NS = dyn_cast<NamespaceDecl>(D);
+    if (!NS)
+      continue;
+    for (NamedDecl *M : NS->lookup(&Context.Idents.get(Name)))
+      if (auto *TD = dyn_cast<ClassTemplateDecl>(M); TD && isSafeCxxInterface(TD))
+        return TD;
+  }
+  return nullptr;
+}
+
+bool Sema::isSafeCxxImplemented(QualType Self, ClassTemplateDecl *Interface,
+                                SourceLocation Loc) {
+  QualType ImplType = buildSafeCxxImplType(*this, Self, Interface, Loc);
+  return !ImplType.isNull() && isSafeCxxImplDefined(Loc, ImplType);
+}
+
+ExprResult Sema::BuildSafeCxxImplCall(QualType Self,
+                                      ClassTemplateDecl *Interface,
+                                      StringRef Name, MultiExprArg Args,
+                                      SourceLocation Loc) {
+  QualType ImplType = buildSafeCxxImplType(*this, Self, Interface, Loc);
+  if (ImplType.isNull())
+    return ExprError();
+  if (!isSafeCxxImplDefined(Loc, ImplType)) {
+    Diag(Loc, diag::err_safecxx_not_implemented) << Self << Interface;
+    return ExprError();
+  }
+  CXXScopeSpec SS;
+  makeSafeCxxImplQualifier(*this, SS, ImplType, Loc, Loc);
+  DeclarationNameInfo NameInfo(&Context.Idents.get(Name), Loc);
+  ExprResult Fn = BuildQualifiedDeclarationNameExpr(
+      SS, NameInfo, /*IsAddressOfOperand=*/false);
+  if (Fn.isInvalid())
+    return ExprError();
+  return BuildCallExpr(/*Scope=*/nullptr, Fn.get(), Loc, Args, Loc);
+}
+
+bool Sema::isSafeCxxIteratorForRange(const CXXForRangeStmt *S) {
+  const DeclStmt *Begin = S->getBeginStmt();
+  const auto *Var =
+      Begin && Begin->isSingleDecl() ? dyn_cast<VarDecl>(Begin->getSingleDecl())
+                                     : nullptr;
+  return Var && Var->getIdentifier() &&
+         Var->getName().starts_with("__iter");
 }
 
 bool Sema::BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,

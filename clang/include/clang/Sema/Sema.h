@@ -9209,6 +9209,38 @@ public:
   /// member: finds the default methods of its interface of that name.
   bool LookupSafeCxxInterfaceDefault(LookupResult &R, CXXRecordDecl *Impl);
 
+  /// Safe C++: the interface `std2::Name` declared in the translation unit's
+  /// namespace std2, or null.
+  ClassTemplateDecl *getSafeCxxStd2Interface(StringRef Name);
+
+  /// Safe C++: whether \p Self implements \p Interface, without diagnosing.
+  bool isSafeCxxImplemented(QualType Self, ClassTemplateDecl *Interface,
+                            SourceLocation Loc);
+
+  /// Safe C++: the call `impl<Self, Interface>::Name(Args...)`; an error if
+  /// \p Self does not implement \p Interface.
+  ExprResult BuildSafeCxxImplCall(QualType Self, ClassTemplateDecl *Interface,
+                                  StringRef Name, MultiExprArg Args,
+                                  SourceLocation Loc);
+
+  /// Safe C++: the alternative of the choice \p Choice marked
+  /// [[safety::unwrap]], or null.
+  ChoiceAlternativeDecl *getSafeCxxUnwrapAlternative(const CXXRecordDecl *Choice);
+
+  /// Safe C++: for an lvalue \p Choice of choice type, the test that \p Alt
+  /// is its active alternative.
+  Expr *BuildSafeCxxChoiceTest(Expr *Choice, ChoiceAlternativeDecl *Alt,
+                               SourceLocation Loc);
+
+  /// Safe C++: for an lvalue \p Choice of choice type, an lvalue naming the
+  /// payload of \p Alt.
+  Expr *BuildSafeCxxChoicePayload(Expr *Choice, ChoiceAlternativeDecl *Alt,
+                                  SourceLocation Loc);
+
+  /// Safe C++: whether \p S iterates through `std2::make_iter` and
+  /// `std2::iterator` rather than begin/end.
+  static bool isSafeCxxIteratorForRange(const CXXForRangeStmt *S);
+
 private:
   ClassTemplateDecl *SafeCxxTupleTemplate = nullptr;
   ClassTemplateDecl *SafeCxxArrayTemplate = nullptr;

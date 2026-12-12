@@ -4330,6 +4330,11 @@ def note_safecxx_interface_declared_here : Note<"interface %0 declared here">;
 def note_safecxx_interface_member_here : Note<"'%0' declared here">;
 def err_safecxx_not_implemented : Error<
   "%0 does not implement interface %1">;
+def err_safecxx_std2_interface_missing : Error<
+  "range-based for over %0 needs interface 'std2::%1', which is not declared">;
+def err_safecxx_for_range_no_unwrap : Error<
+  "range-based for over %0: the iterator's 'next' returns %1, which is not a "
+  "choice type with a [[safety::unwrap]] alternative that has a payload">;
 def note_safecxx_rel_move : Note<
   "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
   "and destroys the original">;

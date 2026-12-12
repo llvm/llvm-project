@@ -951,7 +951,8 @@ def SafeCxxCopy : InheritableAttr {
 }
 
 // [Safe C++] [[safety::unwrap]] on a choice alternative: the alternative that
-// unwrapping the choice yields. It has no effect yet.
+// unwrapping the choice yields; a range-based for over a std2::make_iter
+// type iterates while std2::iterator::next returns it.
 def SafeCxxUnwrap : InheritableAttr {
   let Spellings = [CXX11<"safety", "unwrap">];
   let Subjects = SubjectList<[ChoiceAlternative]>;

@@ -8230,8 +8230,9 @@ def SafeCxxUnwrapDocs : Documentation {
   let Content = [{
 Marks the alternative of a Safe C++ ``choice`` type that holds the value when
 the choice is unwrapped, such as ``some`` in ``std2::optional`` and ``ok`` in
-``std2::expected``. The attribute is accepted on choice alternatives; the
-unwrapping it describes is not implemented yet.
+``std2::expected``. A range-based ``for`` over a type that implements
+``std2::make_iter`` calls ``std2::iterator::next`` until its result holds
+another alternative, and initializes the loop variable from this payload.
 
 .. code-block:: c++
 

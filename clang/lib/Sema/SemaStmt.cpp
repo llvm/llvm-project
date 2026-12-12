@@ -3030,6 +3030,185 @@ void Sema::ActOnDependentForRangeInitializer(VarDecl *LoopVar,
   }
 }
 
+namespace {
+enum class SafeCxxIteratorForRange { NotApplicable, Built, Invalid };
+} // namespace
+
+/// Safe C++: the loop over a range whose type X implements std2::make_iter,
+/// in the slots of a range-based for:
+/// \code
+///   auto __iter = impl<X, std2::make_iter>::iter(arg);        // begin
+///   auto __next = impl<I, std2::iterator>::next(^__iter);     // end
+///   __next is the unwrap alternative                         // condition
+///   loop-variable = (xvalue) payload of __next               // loop variable
+///   __next = impl<I, std2::iterator>::next(^__iter)          // increment
+/// \endcode
+/// The argument selects the overload of `iter`: a borrow range is passed as
+/// it is, an lvalue as a const borrow (iter(const self^)), and an rvalue as
+/// an xvalue (iter(self)).
+static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
+    Sema &SemaRef, Scope *S, VarDecl *RangeVar, VarDecl *LoopVar,
+    SourceLocation ColonLoc, Sema::BuildForRangeKind Kind,
+    StmtResult &BeginDeclStmt, StmtResult &EndDeclStmt, ExprResult &Cond,
+    ExprResult &Inc) {
+  ClassTemplateDecl *MakeIter = SemaRef.getSafeCxxStd2Interface("make_iter");
+  Expr *Range = RangeVar->getInit();
+  if (!MakeIter || !Range)
+    return SafeCxxIteratorForRange::NotApplicable;
+
+  ASTContext &Context = SemaRef.Context;
+  SourceLocation RangeLoc = RangeVar->getLocation();
+  QualType RangeType = RangeVar->getType().getNonReferenceType();
+  QualType Self = RangeType;
+  bool IsBorrow = false;
+  if (const auto *BT = Self->getAs<BorrowType>()) {
+    Self = BT->getPointeeType();
+    IsBorrow = true;
+  }
+  Self = Self.getUnqualifiedType();
+  if (Self->isDependentType() ||
+      !SemaRef.isSafeCxxImplemented(Self, MakeIter, RangeLoc))
+    return SafeCxxIteratorForRange::NotApplicable;
+
+  ClassTemplateDecl *Iterator = SemaRef.getSafeCxxStd2Interface("iterator");
+  if (!Iterator) {
+    SemaRef.Diag(RangeLoc, diag::err_safecxx_std2_interface_missing)
+        << Self << "iterator";
+    return SafeCxxIteratorForRange::Invalid;
+  }
+
+  // The borrow checker does not follow legacy references, so a range that
+  // is a borrow, or an lvalue the loop borrows, is held in a borrow
+  // variable rather than in 'auto&& __range': 'B __range = range' or
+  // 'const X^ __range = ^const range'. A temporary stays bound to the
+  // reference and is moved into iter(self).
+  if (RangeVar->getType()->isReferenceType() &&
+      (IsBorrow || RangeVar->getType()->isLValueReferenceType())) {
+    Expr *Inner = Range;
+    auto *Cleanups = dyn_cast<ExprWithCleanups>(Inner);
+    if (Cleanups)
+      Inner = Cleanups->getSubExpr();
+    if (auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Inner))
+      Inner = MTE->getSubExpr();
+    ExprResult NewInit;
+    if (IsBorrow)
+      NewInit = SemaRef.DefaultLvalueConversion(Inner);
+    else
+      NewInit = SemaRef.ActOnBorrowExpr(ColonLoc, /*IsShared=*/true, Inner);
+    if (NewInit.isInvalid())
+      return SafeCxxIteratorForRange::Invalid;
+    Expr *Init = NewInit.get();
+    if (Cleanups)
+      Init = ExprWithCleanups::Create(Context, Init,
+                                      Cleanups->cleanupsHaveSideEffects(),
+                                      Cleanups->getObjects());
+    RangeType = Init->getType().getUnqualifiedType();
+    // Declared 'auto', like the other implicit variables of the loop.
+    QualType VarType = Context.getAutoType(DeducedKind::Deduced, RangeType,
+                                           AutoTypeKeyword::Auto);
+    RangeVar->setType(VarType);
+    RangeVar->setTypeSourceInfo(
+        Context.getTrivialTypeSourceInfo(VarType, RangeLoc));
+    RangeVar->setInit(Init);
+    IsBorrow = true;
+  }
+
+  ExprResult RangeRef =
+      SemaRef.BuildDeclRefExpr(RangeVar, RangeType, VK_LValue, ColonLoc);
+  if (RangeRef.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+  Expr *IterArg = RangeRef.get();
+  if (!IsBorrow)
+    IterArg = ImplicitCastExpr::Create(Context, RangeType, CK_NoOp, IterArg,
+                                       nullptr, VK_XValue, FPOptionsOverride());
+  ExprResult IterCall =
+      SemaRef.BuildSafeCxxImplCall(Self, MakeIter, "iter", IterArg, RangeLoc);
+  if (IterCall.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+
+  // Divide by 2, since the variables are in the inner scope (loop body).
+  const auto DepthStr = std::to_string(S->getDepth() / 2);
+  QualType AutoType = Context.getAutoDeductType();
+  VarDecl *IterVar = SemaRef.BuildForRangeVarDecl(
+      ColonLoc, AutoType,
+      SemaRef.PP.getIdentifierInfo(std::string("__iter") + DepthStr),
+      /*IsConstexpr=*/false);
+  if (FinishForRangeVarDecl(SemaRef, IterVar, IterCall.get(), ColonLoc,
+                            diag::err_for_range_iter_deduction_failure))
+    return SafeCxxIteratorForRange::Invalid;
+  QualType IterType = IterVar->getType();
+
+  // impl<I, std2::iterator>::next(^__iter)
+  auto BuildNext = [&]() -> ExprResult {
+    ExprResult Ref =
+        SemaRef.BuildDeclRefExpr(IterVar, IterType, VK_LValue, ColonLoc);
+    if (Ref.isInvalid())
+      return ExprError();
+    ExprResult Borrow =
+        SemaRef.ActOnBorrowExpr(ColonLoc, /*IsShared=*/false, Ref.get());
+    if (Borrow.isInvalid())
+      return ExprError();
+    Expr *NextArg = Borrow.get();
+    return SemaRef.BuildSafeCxxImplCall(IterType.getUnqualifiedType(),
+                                        Iterator, "next", NextArg, RangeLoc);
+  };
+
+  ExprResult First = BuildNext();
+  if (First.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+  VarDecl *NextVar = SemaRef.BuildForRangeVarDecl(
+      ColonLoc, AutoType,
+      SemaRef.PP.getIdentifierInfo(std::string("__next") + DepthStr),
+      /*IsConstexpr=*/false);
+  if (FinishForRangeVarDecl(SemaRef, NextVar, First.get(), ColonLoc,
+                            diag::err_for_range_iter_deduction_failure))
+    return SafeCxxIteratorForRange::Invalid;
+  QualType NextType = NextVar->getType();
+  const CXXRecordDecl *Choice = NextType->getAsCXXRecordDecl();
+  ChoiceAlternativeDecl *Unwrap =
+      Choice && Choice->isChoice() ? SemaRef.getSafeCxxUnwrapAlternative(Choice)
+                                   : nullptr;
+  if (!Unwrap || !Unwrap->hasPayload() || !Unwrap->getStorageField()) {
+    SemaRef.Diag(RangeLoc, diag::err_safecxx_for_range_no_unwrap)
+        << Self << NextType;
+    return SafeCxxIteratorForRange::Invalid;
+  }
+
+  BeginDeclStmt = SemaRef.ActOnDeclStmt(SemaRef.ConvertDeclToDeclGroup(IterVar),
+                                        ColonLoc, ColonLoc);
+  EndDeclStmt = SemaRef.ActOnDeclStmt(SemaRef.ConvertDeclToDeclGroup(NextVar),
+                                      ColonLoc, ColonLoc);
+
+  auto NextRef = [&] {
+    return SemaRef.BuildDeclRefExpr(NextVar, NextType, VK_LValue, ColonLoc);
+  };
+  Cond = SemaRef.BuildSafeCxxChoiceTest(NextRef(), Unwrap, ColonLoc);
+  Cond = SemaRef.ActOnFinishFullExpr(Cond.get(), /*DiscardedValue=*/false);
+  if (Cond.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+
+  ExprResult Advance = BuildNext();
+  if (Advance.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+  Inc = SemaRef.BuildBinOp(S, ColonLoc, BO_Assign, NextRef(), Advance.get());
+  if (!Inc.isInvalid())
+    Inc = SemaRef.ActOnFinishFullExpr(Inc.get(), /*DiscardedValue=*/false);
+  if (Inc.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+
+  if (!LoopVar->isInvalidDecl() && Kind != Sema::BFRK_Check) {
+    Expr *Payload = SemaRef.BuildSafeCxxChoicePayload(NextRef(), Unwrap,
+                                                      ColonLoc);
+    // The payload is moved into the loop variable, unless it is a reference.
+    if (!Unwrap->getPayloadType()->isReferenceType())
+      Payload = ImplicitCastExpr::Create(Context, Payload->getType(), CK_NoOp,
+                                         Payload, nullptr, VK_XValue,
+                                         FPOptionsOverride());
+    SemaRef.AddInitializerToDecl(LoopVar, Payload, /*DirectInit=*/false);
+  }
+  return SafeCxxIteratorForRange::Built;
+}
+
 StmtResult Sema::BuildCXXForRangeStmt(
     SourceLocation ForLoc, SourceLocation CoawaitLoc, Stmt *InitStmt,
     SourceLocation ColonLoc, Stmt *RangeDecl, Stmt *Begin, Stmt *End,
@@ -3062,6 +3241,15 @@ StmtResult Sema::BuildCXXForRangeStmt(
     // The range is implicitly used as a placeholder when it is dependent.
     RangeVar->markUsed(Context);
     ActOnDependentForRangeInitializer(LoopVar, Kind);
+  } else if (!BeginDeclStmt.get() &&
+             CoawaitLoc.isInvalid() &&
+             BuildSafeCxxIteratorForRange(*this, S, RangeVar, LoopVar,
+                                          ColonLoc, Kind, BeginDeclStmt,
+                                          EndDeclStmt, NotEqExpr, IncrExpr) !=
+                 SafeCxxIteratorForRange::NotApplicable) {
+    if (!BeginDeclStmt.isUsable() || !EndDeclStmt.isUsable() ||
+        !NotEqExpr.isUsable() || !IncrExpr.isUsable())
+      return StmtError();
   } else if (!BeginDeclStmt.get()) {
     StmtResult RebuildResult;
     auto RebuildWithDereference = [&] {
@@ -3337,7 +3525,10 @@ static void DiagnoseForRangeConstVariableCopies(Sema &SemaRef,
 ///    Suggest "const foo &x" to prevent the copy.
 static void DiagnoseForRangeVariableCopies(Sema &SemaRef,
                                            const CXXForRangeStmt *ForStmt) {
-  if (SemaRef.inTemplateInstantiation())
+  // The loop variable of a Safe C++ iterator loop is moved from the
+  // iterator's result, not built from an iterator dereference.
+  if (SemaRef.inTemplateInstantiation() ||
+      Sema::isSafeCxxIteratorForRange(ForStmt))
     return;
 
   SourceLocation Loc = ForStmt->getBeginLoc();

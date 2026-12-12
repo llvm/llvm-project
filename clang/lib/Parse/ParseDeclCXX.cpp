@@ -5400,11 +5400,14 @@ void Parser::ParseSafeCxxImplSpecifier(DeclSpec &DS,
 
   // The class is the specialization impl<X, I>, named by a template-id put
   // in front of the '{'.
+  // The interface argument names the template itself, without the qualifier
+  // it was written with: the resolved template name carries none.
   ClassTemplateDecl *ImplTemplate = Actions.getSafeCxxImplTemplate();
+  CXXScopeSpec NoQualifier;
   ParsedTemplateArgument Args[] = {
       ParsedTemplateArgument(ParsedTemplateArgument::Type,
                              Self.get().getAsOpaquePtr(), SelfLoc),
-      ParsedTemplateArgument(/*TemplateKwLoc=*/SourceLocation(), SS,
+      ParsedTemplateArgument(/*TemplateKwLoc=*/SourceLocation(), NoQualifier,
                              TemplateTy::make(Interface), NameLoc)};
   TemplateIdAnnotation *TemplateId = TemplateIdAnnotation::Create(
       /*TemplateKWLoc=*/SourceLocation(), ImplLoc,
