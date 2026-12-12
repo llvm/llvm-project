@@ -41,7 +41,7 @@ program test_prog
   end associate
   ! CHECK: <<End AssociateConstruct>>
 
-  ! CHECK: <<BlockConstruct!>>
+  ! CHECK: <<BlockConstruct>>
   ! CHECK: BlockStmt
   block
     integer :: k, l
@@ -52,7 +52,7 @@ program test_prog
     k = size(p)
     ! CHECK: AssignmentStmt
     l = 1
-    ! CHECK: <<CaseConstruct!>>
+    ! CHECK: <<CaseConstruct>>
     ! CHECK: SelectCaseStmt
     select case (k)
       ! CHECK: CaseStmt
@@ -95,10 +95,10 @@ program test_prog
       case (100:)
     ! CHECK: EndSelectStmt
     end select
-  ! CHECK: <<End CaseConstruct!>>
+  ! CHECK: <<End CaseConstruct>>
   ! CHECK: EndBlockStmt
   end block
-  ! CHECK: <<End BlockConstruct!>>
+  ! CHECK: <<End BlockConstruct>>
 
   ! CHECK-NOT: WhereConstruct
   ! CHECK: WhereStmt

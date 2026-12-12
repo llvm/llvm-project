@@ -6,17 +6,19 @@
 ! RUN: %flang_fc1 -fdebug-dump-pft -o /dev/null %s 2>&1 | FileCheck %s
 ! RUN: %flang_fc1 -emit-hlfir -o - %s | FileCheck %s --check-prefix=FIR
 
-! A SELECT CASE is lowered as raw branching, but its branches stay in the body.
+! A SELECT CASE that branches out of one of its blocks is lowered as raw
+! branching, but its branches stay in the body.
 subroutine select_case(n, a, tag)
   integer :: n, tag, i
   real :: a(n)
   do concurrent (i = 1:n)
     select case (tag)
     case (1)
+      if (a(i) > 1.0) goto 10
       a(i) = 1
     case default
       a(i) = 0
-    end select
+10  end select
   end do
 end subroutine
 
@@ -33,17 +35,19 @@ end subroutine
 ! FIR:               scf.yield
 ! FIR:             }
 
-! Two indices and a mask: the mask stays a test around the wrapped body.
+! Two indices and a mask: the mask stays a test around the wrapped body. The
+! GOTO makes the SELECT CASE unstructured.
 subroutine mask_two_indices(n, a, tag)
   integer :: n, tag, i, j
   real :: a(n, n)
   do concurrent (i = 1:n, j = 1:n, a(i, j) > 0.0)
     select case (tag)
     case (1)
+      if (a(i, j) > 1.0) goto 10
       a(i, j) = 1
     case default
       a(i, j) = 0
-    end select
+10  end select
   end do
 end subroutine
 
@@ -86,7 +90,8 @@ end subroutine
 ! FIR:             scf.yield
 ! FIR:           }
 
-! A locality specifier does not change the classification.
+! A locality specifier does not change the classification. The GOTO makes the
+! SELECT CASE unstructured.
 subroutine local_spec(n, a, tag)
   integer :: n, tag, i
   real :: a(n), t
@@ -94,9 +99,11 @@ subroutine local_spec(n, a, tag)
     select case (tag)
     case (1)
       t = 1
+      if (a(i) > 1.0) goto 10
+      t = 3
     case default
       t = 2
-    end select
+10  end select
     a(i) = t
   end do
 end subroutine

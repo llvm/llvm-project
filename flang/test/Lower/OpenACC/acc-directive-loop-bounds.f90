@@ -65,8 +65,9 @@ end subroutine
 ! CHECK: <<OpenACCConstruct!>>
 ! CHECK: GotoStmt!
 
-! A do concurrent with a SELECT CASE in its body keeps its structured form too,
-! so the directive's acc.loop carries the bounds.
+! A do concurrent with an unstructured SELECT CASE (because of the GOTO) in its
+! body keeps its structured form too, so the directive's acc.loop carries the
+! bounds.
 subroutine parallel_loop_do_concurrent(a, n, tag)
   real :: a(n)
   integer :: n, i, tag
@@ -74,10 +75,11 @@ subroutine parallel_loop_do_concurrent(a, n, tag)
   do concurrent (i = 1:n)
     select case (tag)
     case (1)
+      if (a(i) > 1.0) goto 10
       a(i) = 1.0
     case default
       a(i) = 0.0
-    end select
+10  end select
   end do
 end subroutine
 
@@ -106,10 +108,11 @@ subroutine kernels_do_concurrent(a, n, tag)
   do concurrent (i = 1:n)
     select case (tag)
     case (1)
+      if (a(i) > 1.0) goto 10
       a(i) = 1.0
     case default
       a(i) = 0.0
-    end select
+10  end select
   end do
   !$acc end kernels
 end subroutine

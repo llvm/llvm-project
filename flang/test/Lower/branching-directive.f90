@@ -96,18 +96,23 @@ subroutine simple2(x, yn)
   print *, E
 end subroutine
 
+! The SELECT CASE does not branch out of its blocks, so it is a fir.if nest,
+! with the acc.serial region in the block of its CASE.
 !CHECK-LABEL: func.func @_QPacccase
-!CHECK: fir.select_case %{{[0-9]+}} : i32 [{{.*}}, ^bb[[CASE1:[0-9]+]], {{.*}}, ^bb[[CASE2:[0-9]+]], {{.*}}, ^bb[[CASE3:[0-9]+]]]
-!CHECK: ^bb[[CASE1]]:
-!CHECK:   acc.serial
-!CHECK:   cf.br ^bb[[EXIT:[0-9]+]]
-!CHECK: ^bb[[CASE2]]:
-!CHECK:   fir.call @_FortranAioOutputAscii
-!CHECK:   cf.br ^bb[[EXIT]]
-!CHECK: ^bb[[CASE3]]:
-!CHECK:   fir.call @_FortranAioOutputAscii
-!CHECK:   cf.br ^bb[[EXIT]]
-!CHECK: ^bb[[EXIT]]:
+!CHECK:   %[[VAR:.*]]:2 = hlfir.declare %{{.*}} uniq_name("_QFacccaseEvar")
+!CHECK:   %[[SELECTOR:.*]] = fir.load %[[VAR]]#0 : !fir.ref<i32>
+!CHECK:   %[[CASE1:.*]] = arith.cmpi eq, %[[SELECTOR]], %c1_i32 : i32
+!CHECK:   fir.if %[[CASE1]] {
+!CHECK:     fir.call @_FortranAioOutputAscii
+!CHECK:     acc.serial
+!CHECK:   } else {
+!CHECK:     %[[CASE2:.*]] = arith.cmpi eq, %[[SELECTOR]], %c2_i32 : i32
+!CHECK:     fir.if %[[CASE2]] {
+!CHECK:       fir.call @_FortranAioOutputAscii
+!CHECK:     } else {
+!CHECK:       fir.call @_FortranAioOutputAscii
+!CHECK:     }
+!CHECK:   }
 !CHECK:   return
 subroutine acccase(var)
   integer :: var

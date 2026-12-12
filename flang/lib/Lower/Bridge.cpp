@@ -3666,8 +3666,76 @@ private:
     }
     popActiveConstruct();
   }
+  /// The fir.if nest of a structured SELECT CASE construct.
+  struct CaseIfNest {
+    /// The outermost fir.if, null if there is no CASE other than CASE DEFAULT.
+    fir::IfOp topIfOp;
+    /// Where the code of each CASE block goes, by CASE statement. An unset
+    /// insertion point marks a CASE block that can never be selected, whose
+    /// code is not generated.
+    llvm::DenseMap<Fortran::lower::pft::Evaluation *,
+                   mlir::OpBuilder::InsertPoint>
+        caseInsertPoints;
+  };
+
+  /// Generate a SELECT CASE construct with no branch into or out of it as a
+  /// fir.if nest. Each CASE is a fir.if on the disjunction of its value tests,
+  /// in the else region of the previous one. The last else region holds the
+  /// CASE DEFAULT block, which may appear in any position.
+  void genStructuredCaseConstruct() {
+    Fortran::lower::pft::Evaluation &eval = getEval();
+    Fortran::lower::StatementContext stmtCtx;
+    pushActiveConstruct(eval, stmtCtx);
+    Fortran::lower::pft::Evaluation &selectEval =
+        eval.getFirstNestedEvaluation();
+    setCurrentPosition(selectEval.position);
+    CaseIfNest ifNest = genCaseIfNest(selectEval, stmtCtx);
+    // The nested evaluations other than the SELECT CASE, CASE and END SELECT
+    // statements are the code of the CASE blocks. A CASE block is zero or more
+    // evaluations: one per statement, and one per nested construct. So each
+    // evaluation goes where the last CASE statement before it says, rather
+    // than pairing each CASE statement with the one evaluation after it. Only
+    // CASE statements can follow the SELECT CASE statement, so there is always
+    // one. Its insertion point is unset only for a CASE DEFAULT that can never
+    // be selected, as in
+    //
+    //   select case (flag)
+    //   case (.true.)
+    //     call on()
+    //   case (.false.)
+    //     call off()
+    //   case default
+    //     call never() ! Not generated.
+    //   end select
+    mlir::OpBuilder::InsertPoint caseInsertPoint;
+    for (Fortran::lower::pft::Evaluation &e : eval.getNestedEvaluations()) {
+      setCurrentPosition(e.position);
+      if (e.isA<Fortran::parser::SelectCaseStmt>() ||
+          e.isA<Fortran::parser::EndSelectStmt>())
+        continue;
+
+      if (e.isA<Fortran::parser::CaseStmt>()) {
+        assert(ifNest.caseInsertPoints.contains(&e) &&
+               "CASE statement missing from the fir.if nest");
+        caseInsertPoint = ifNest.caseInsertPoints.lookup(&e);
+        if (caseInsertPoint.isSet())
+          builder->restoreInsertionPoint(caseInsertPoint);
+        continue;
+      }
+
+      if (caseInsertPoint.isSet())
+        genFIR(e, /*unstructuredContext=*/false);
+    }
+    if (ifNest.topIfOp)
+      builder->setInsertionPointAfter(ifNest.topIfOp);
+    popActiveConstruct();
+  }
+
   void genFIR(const Fortran::parser::CaseConstruct &) {
-    genCaseOrRankConstruct();
+    if (getEval().lowerAsStructured())
+      genStructuredCaseConstruct();
+    else
+      genCaseOrRankConstruct();
   }
 
   template <typename A>
@@ -4606,16 +4674,83 @@ private:
     builder->restoreInsertionPoint(insertPt);
   }
 
-  /// Generate FIR for a SELECT CASE statement.
-  /// The selector may have CHARACTER, INTEGER, UNSIGNED, or LOGICAL type.
-  void genFIR(const Fortran::parser::SelectCaseStmt &stmt) {
-    Fortran::lower::pft::Evaluation &eval = getEval();
-    Fortran::lower::pft::Evaluation *parentConstruct = eval.parentConstruct;
-    assert(!activeConstructStack.empty() &&
-           &activeConstructStack.back().eval == parentConstruct &&
-           "select case construct is not active");
-    Fortran::lower::StatementContext &stmtCtx =
-        activeConstructStack.back().stmtCtx;
+  /// The selector of a SELECT CASE statement, in the form its CASE values are
+  /// compared with.
+  struct CaseSelector {
+    /// The type category of a selector. An enumeration selector is INTEGER:
+    /// it is lowered as its ordinal.
+    enum class Kind { Integer, Unsigned, Logical, Character };
+    mlir::Value value;
+    /// The type of the CASE values: the selector type, made signless for an
+    /// UNSIGNED selector.
+    mlir::Type selectType;
+    Kind kind;
+  };
+
+  /// The CASE statements of a SELECT CASE construct.
+  struct CaseStmts {
+    /// The CASE statements other than CASE DEFAULT, in source order, each with
+    /// its CASE value ranges.
+    llvm::SmallVector<
+        std::pair<Fortran::lower::pft::Evaluation *,
+                  const std::list<Fortran::parser::CaseValueRange> *>>
+        cases;
+    /// The CASE DEFAULT statement, null if there is none.
+    Fortran::lower::pft::Evaluation *defaultCase = nullptr;
+  };
+
+  /// Collect the CASE statements that follow the SELECT CASE statement
+  /// `selectEval`.
+  CaseStmts collectCaseStmts(Fortran::lower::pft::Evaluation &selectEval) {
+    CaseStmts caseStmts;
+    for (Fortran::lower::pft::Evaluation *e = selectEval.controlSuccessor; e;
+         e = e->controlSuccessor) {
+      const auto &caseSelector = std::get<Fortran::parser::CaseSelector>(
+          e->getIf<Fortran::parser::CaseStmt>()->t);
+      if (const auto *ranges =
+              std::get_if<std::list<Fortran::parser::CaseValueRange>>(
+                  &caseSelector.u))
+        caseStmts.cases.emplace_back(e, ranges);
+      else
+        caseStmts.defaultCase = e;
+    }
+    return caseStmts;
+  }
+
+  /// Whether the CASE values of a LOGICAL selector are both .TRUE. and
+  /// .FALSE., so that one CASE is always selected and CASE DEFAULT never is.
+  /// A LOGICAL CASE value is never a range and never repeats, so two values
+  /// are both of them, whether they are in one CASE statement or in two.
+  bool coversAllLogicalValues(const CaseSelector &selector,
+                              const CaseStmts &caseStmts) {
+    if (selector.kind != CaseSelector::Kind::Logical)
+      return false;
+
+    size_t numValues = 0;
+    for (const auto &[caseEval, ranges] : caseStmts.cases)
+      numValues += ranges->size();
+    return numValues == 2;
+  }
+
+  /// Generate a CHARACTER CASE selector or value as a fir.boxchar.
+  mlir::Value genCaseCharValue(const Fortran::lower::SomeExpr &expr,
+                               Fortran::lower::StatementContext &stmtCtx) {
+    mlir::Location loc = toLocation();
+    fir::ExtendedValue exv = genExprAddr(expr, stmtCtx, &loc);
+    return exv.match(
+        [&](const fir::CharBoxValue &cbv) {
+          return fir::factory::CharacterExprHelper{*builder, loc}
+              .createEmboxChar(cbv.getAddr(), cbv.getLen());
+        },
+        [&](auto) {
+          fir::emitFatalError(loc, "not a character");
+          return mlir::Value{};
+        });
+  }
+
+  /// Generate the selector of a SELECT CASE statement.
+  CaseSelector genCaseSelector(const Fortran::parser::SelectCaseStmt &stmt,
+                               Fortran::lower::StatementContext &stmtCtx) {
     const Fortran::lower::SomeExpr *expr = Fortran::semantics::GetExpr(
         std::get<Fortran::parser::Scalar<Fortran::parser::Expr>>(stmt.t));
     // Semantics already turned enumeration CASE values into ordinals.
@@ -4633,63 +4768,205 @@ private:
       }
     bool isCharSelector = isCharacterCategory(expr->GetType()->category());
     bool isLogicalSelector = isLogicalCategory(expr->GetType()->category());
-    mlir::MLIRContext *context = builder->getContext();
     mlir::Location loc = toLocation();
-    auto charValue = [&](const Fortran::lower::SomeExpr *expr) {
-      fir::ExtendedValue exv = genExprAddr(*expr, stmtCtx, &loc);
-      return exv.match(
-          [&](const fir::CharBoxValue &cbv) {
-            return fir::factory::CharacterExprHelper{*builder, loc}
-                .createEmboxChar(cbv.getAddr(), cbv.getLen());
-          },
-          [&](auto) {
-            fir::emitFatalError(loc, "not a character");
-            return mlir::Value{};
-          });
-    };
     mlir::Value selector;
     if (isCharSelector) {
-      selector = charValue(expr);
+      selector = genCaseCharValue(*expr, stmtCtx);
     } else {
       selector = createFIRExpr(loc, expr, stmtCtx);
       if (isLogicalSelector)
         selector = builder->createConvert(loc, builder->getI1Type(), selector);
     }
     mlir::Type selectType = selector.getType();
-    if (selectType.isUnsignedInteger())
+    CaseSelector::Kind kind = CaseSelector::Kind::Integer;
+    if (isCharSelector)
+      kind = CaseSelector::Kind::Character;
+    else if (isLogicalSelector)
+      kind = CaseSelector::Kind::Logical;
+    else if (selectType.isUnsignedInteger())
+      kind = CaseSelector::Kind::Unsigned;
+
+    if (kind == CaseSelector::Kind::Unsigned)
       selectType = mlir::IntegerType::get(
           builder->getContext(), selectType.getIntOrFloatBitWidth(),
           mlir::IntegerType::SignednessSemantics::Signless);
+    return {selector, selectType, kind};
+  }
+
+  /// Generate a CASE value in the form it is compared with `selector`.
+  mlir::Value genCaseValue(
+      const CaseSelector &selector,
+      const Fortran::parser::Scalar<Fortran::parser::ConstantExpr> &caseValue,
+      Fortran::lower::StatementContext &stmtCtx) {
+    const Fortran::lower::SomeExpr *expr =
+        Fortran::semantics::GetExpr(caseValue.thing);
+    if (selector.kind == CaseSelector::Kind::Character)
+      return genCaseCharValue(*expr, stmtCtx);
+    return builder->createConvert(toLocation(), selector.selectType,
+                                  createFIRExpr(toLocation(), expr, stmtCtx));
+  }
+
+  /// Generate a condition that is true when `selector` matches one of the
+  /// CASE value ranges `ranges`.
+  mlir::Value
+  genCaseCondition(const CaseSelector &selector,
+                   const std::list<Fortran::parser::CaseValueRange> &ranges) {
+    mlir::Location loc = toLocation();
+    // CASE values are constant expressions, so their cleanups, if any, can be
+    // generated as soon as they are compared.
+    Fortran::lower::StatementContext stmtCtx;
+    bool isUnsigned = selector.kind == CaseSelector::Kind::Unsigned;
+    mlir::arith::CmpIPredicate gePred = isUnsigned
+                                            ? mlir::arith::CmpIPredicate::uge
+                                            : mlir::arith::CmpIPredicate::sge;
+    mlir::arith::CmpIPredicate lePred = isUnsigned
+                                            ? mlir::arith::CmpIPredicate::ule
+                                            : mlir::arith::CmpIPredicate::sle;
+    auto compare =
+        [&](mlir::arith::CmpIPredicate pred,
+            const Fortran::parser::Scalar<Fortran::parser::ConstantExpr>
+                &caseValue) {
+          mlir::Value value = genCaseValue(selector, caseValue, stmtCtx);
+          if (selector.kind == CaseSelector::Kind::Character)
+            return mlir::Value{hlfir::CmpCharOp::create(*builder, loc, pred,
+                                                        selector.value, value)};
+          return mlir::Value{mlir::arith::CmpIOp::create(
+              *builder, loc, pred, selector.value, value)};
+        };
+    mlir::Value cond;
+    for (const Fortran::parser::CaseValueRange &range : ranges) {
+      mlir::Value match;
+      if (const auto *caseValue = std::get_if<
+              Fortran::parser::Scalar<Fortran::parser::ConstantExpr>>(
+              &range.u)) {
+        match = compare(mlir::arith::CmpIPredicate::eq, *caseValue);
+      } else {
+        const auto &[lower, upper] =
+            std::get<Fortran::parser::CaseValueRange::Range>(range.u).t;
+        if (lower)
+          match = compare(gePred, *lower);
+        if (upper) {
+          mlir::Value upperMatch = compare(lePred, *upper);
+          match = match ? mlir::Value{mlir::arith::AndIOp::create(
+                              *builder, loc, match, upperMatch)}
+                        : upperMatch;
+        }
+      }
+      cond = cond ? mlir::Value{mlir::arith::OrIOp::create(*builder, loc, cond,
+                                                           match)}
+                  : match;
+    }
+    stmtCtx.finalizeAndReset();
+    return cond;
+  }
+
+  /// Generate the selector of the SELECT CASE statement `selectEval` and the
+  /// fir.if nest of its structured SELECT CASE construct.
+  CaseIfNest genCaseIfNest(Fortran::lower::pft::Evaluation &selectEval,
+                           Fortran::lower::StatementContext &stmtCtx) {
+    CaseSelector selector = genCaseSelector(
+        selectEval.get<Fortran::parser::SelectCaseStmt>(), stmtCtx);
+    // Lowering the selector expression registers in `stmtCtx` the cleanups
+    // of the entities it created, such as the finalization of a function
+    // result in `select case (get_i(make_t(i)))`. They run where `stmtCtx` is
+    // finalized, which is after the construct by default. As in the
+    // unstructured lowering, generate them here, before any CASE block, for
+    // an INTEGER or UNSIGNED selector, which the unstructured lowering
+    // compares with fir.select_case, and leave them after the construct for
+    // a LOGICAL or CHARACTER selector, which it compares with explicit
+    // branch code.
+    if (selector.kind == CaseSelector::Kind::Integer ||
+        selector.kind == CaseSelector::Kind::Unsigned)
+      stmtCtx.finalizeAndReset();
+    // An UNSIGNED selector has an unsigned type, such as ui32, and
+    // arith.cmpi only takes signless integers, such as i32.
+    if (selector.kind == CaseSelector::Kind::Unsigned)
+      selector.value = builder->createConvert(toLocation(), selector.selectType,
+                                              selector.value);
+
+    CaseStmts caseStmts = collectCaseStmts(selectEval);
+    const auto &cases = caseStmts.cases;
+    Fortran::lower::pft::Evaluation *defaultCase = caseStmts.defaultCase;
+
+    CaseIfNest ifNest;
+    // The code of a CASE DEFAULT that is the only CASE goes where the
+    // construct is.
+    if (cases.empty()) {
+      if (defaultCase)
+        ifNest.caseInsertPoints[defaultCase] = builder->saveInsertionPoint();
+      return ifNest;
+    }
+
+    // When the CASE values of a LOGICAL selector are both .TRUE. and .FALSE.,
+    // the last CASE is selected whenever the ones before it are not, so it
+    // needs no test, and CASE DEFAULT, which is never selected, is not
+    // generated. The unstructured lowering does not generate it either.
+    bool skipLastTest = coversAllLogicalValues(selector, caseStmts);
+
+    for (auto [idx, caseEntry] : llvm::enumerate(cases)) {
+      auto [caseEval, ranges] = caseEntry;
+
+      if (skipLastTest && idx + 1 == cases.size()) {
+        ifNest.caseInsertPoints[caseEval] = builder->saveInsertionPoint();
+        if (defaultCase)
+          ifNest.caseInsertPoints[defaultCase] = mlir::OpBuilder::InsertPoint();
+        return ifNest;
+      }
+
+      setCurrentPosition(caseEval->position);
+      mlir::Value cond = genCaseCondition(selector, *ranges);
+      bool hasElse = idx + 1 < cases.size() || defaultCase;
+      auto ifOp = fir::IfOp::create(*builder, toLocation(), cond, hasElse);
+      if (!ifNest.topIfOp)
+        ifNest.topIfOp = ifOp;
+
+      mlir::Block &thenBlock = ifOp.getThenRegion().front();
+      ifNest.caseInsertPoints[caseEval] = mlir::OpBuilder::InsertPoint(
+          &thenBlock, thenBlock.getTerminator()->getIterator());
+      if (hasElse)
+        builder->setInsertionPointToStart(&ifOp.getElseRegion().front());
+    }
+    if (defaultCase)
+      ifNest.caseInsertPoints[defaultCase] = builder->saveInsertionPoint();
+    return ifNest;
+  }
+
+  /// Generate FIR for the SELECT CASE statement of an unstructured SELECT CASE
+  /// construct: a fir.select_case for an INTEGER or UNSIGNED selector, and a
+  /// sequence of compares and branches for a LOGICAL or CHARACTER selector, or
+  /// for any selector with -no-structured-fir. A structured construct does not
+  /// lower this statement on its own: genStructuredCaseConstruct lowers its
+  /// selector.
+  void genFIR(const Fortran::parser::SelectCaseStmt &stmt) {
+    Fortran::lower::pft::Evaluation &eval = getEval();
+    Fortran::lower::pft::Evaluation *parentConstruct = eval.parentConstruct;
+    assert(parentConstruct->lowerAsUnstructured() &&
+           "structured select case construct lowered as unstructured");
+    assert(!activeConstructStack.empty() &&
+           &activeConstructStack.back().eval == parentConstruct &&
+           "select case construct is not active");
+    Fortran::lower::StatementContext &stmtCtx =
+        activeConstructStack.back().stmtCtx;
+    CaseSelector selectorInfo = genCaseSelector(stmt, stmtCtx);
+    mlir::Value selector = selectorInfo.value;
+    bool isCharSelector = selectorInfo.kind == CaseSelector::Kind::Character;
+    bool isLogicalSelector = selectorInfo.kind == CaseSelector::Kind::Logical;
+    mlir::MLIRContext *context = builder->getContext();
+    mlir::Location loc = toLocation();
     llvm::SmallVector<mlir::Attribute> attrList;
     llvm::SmallVector<mlir::Value> valueList;
     llvm::SmallVector<mlir::Block *> blockList;
     mlir::Block *defaultBlock = parentConstruct->constructExit->block;
     using CaseValue = Fortran::parser::Scalar<Fortran::parser::ConstantExpr>;
     auto addValue = [&](const CaseValue &caseValue) {
-      const Fortran::lower::SomeExpr *expr =
-          Fortran::semantics::GetExpr(caseValue.thing);
-      if (isCharSelector)
-        valueList.push_back(charValue(expr));
-      else
-        valueList.push_back(builder->createConvert(
-            loc, selectType, createFIRExpr(toLocation(), expr, stmtCtx)));
+      valueList.push_back(genCaseValue(selectorInfo, caseValue, stmtCtx));
     };
-    for (Fortran::lower::pft::Evaluation *e = eval.controlSuccessor; e;
-         e = e->controlSuccessor) {
-      const auto &caseStmt = e->getIf<Fortran::parser::CaseStmt>();
-      assert(e->block && "missing CaseStmt block");
-      const auto &caseSelector =
-          std::get<Fortran::parser::CaseSelector>(caseStmt->t);
-      const auto *caseValueRangeList =
-          std::get_if<std::list<Fortran::parser::CaseValueRange>>(
-              &caseSelector.u);
-      if (!caseValueRangeList) {
-        defaultBlock = e->block;
-        continue;
-      }
+    CaseStmts caseStmts = collectCaseStmts(eval);
+    for (const auto &[caseEval, caseValueRangeList] : caseStmts.cases) {
+      assert(caseEval->block && "missing CaseStmt block");
       for (const Fortran::parser::CaseValueRange &caseValueRange :
            *caseValueRangeList) {
-        blockList.push_back(e->block);
+        blockList.push_back(caseEval->block);
         if (const auto *caseValue = std::get_if<CaseValue>(&caseValueRange.u)) {
           attrList.push_back(fir::PointIntervalAttr::get(context));
           addValue(*caseValue);
@@ -4712,8 +4989,11 @@ private:
       }
     }
     // Skip a logical default block that can never be referenced.
-    if (isLogicalSelector && attrList.size() == 2)
-      defaultBlock = parentConstruct->constructExit->block;
+    if (caseStmts.defaultCase &&
+        !coversAllLogicalValues(selectorInfo, caseStmts)) {
+      assert(caseStmts.defaultCase->block && "missing CaseStmt block");
+      defaultBlock = caseStmts.defaultCase->block;
+    }
     attrList.push_back(mlir::UnitAttr::get(context));
     blockList.push_back(defaultBlock);
 

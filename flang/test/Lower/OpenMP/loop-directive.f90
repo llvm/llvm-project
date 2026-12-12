@@ -344,18 +344,25 @@ subroutine multi_block_teams
   implicit none
   integer :: i
 
+  ! The GOTO makes the SELECT CASE unstructured, so it branches between blocks.
   ! CHECK: omp.target {{.*}} {
   ! CHECK:   omp.teams {
+  ! CHECK:     fir.select_case
   ! CHECK:   ^bb1:
-  ! CHECK:     cf.br ^bb2
+  ! CHECK:     cf.br ^bb3
   ! CHECK:   ^bb2:
+  ! CHECK:     cf.br ^bb3
+  ! CHECK:   ^bb3:
   ! CHECK:     omp.terminator
   ! CHECK:   }
   ! CHECK: }
   !$omp target teams
   select case (i)
   case(1)
+    goto 10
   end select
+  i = 2
+10 continue
   !$omp end target teams
 end subroutine
 
