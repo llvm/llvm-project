@@ -29734,6 +29734,49 @@ static Align getPrefTypeAlign(EVT VT, SelectionDAG &DAG) {
       VT.getTypeForEVT(*DAG.getContext()));
 }
 
+// Add chain dependencies from any incoming stack-argument loads that overlap
+// with the fixed stack object being overwritten by a tail call.
+static SDValue addTokenForArgument(SDValue Chain, SelectionDAG &DAG,
+                                   MachineFrameInfo &MFI, int ClobberedFI,
+                                   const SDLoc &DL) {
+  SmallVector<SDValue, 8> ArgChains;
+  int64_t FirstByte = MFI.getObjectOffset(ClobberedFI);
+  int64_t LastByte = FirstByte + MFI.getObjectSize(ClobberedFI) - 1;
+
+  // Include the original chain at the beginning of the list.
+  ArgChains.push_back(Chain);
+
+  // Incoming argument loads hang off EntryNode, or off CopyToReg chains
+  // emitted in LowerFormalArguments when saving incoming indirect pointers.
+  SmallVector<SDNode *, 4> Worklist;
+  Worklist.push_back(DAG.getEntryNode().getNode());
+  while (!Worklist.empty()) {
+    SDNode *N = Worklist.pop_back_val();
+    for (SDNode *U : N->users()) {
+      if (U->getOpcode() == ISD::CopyToReg && U->getOperand(0).getNode() == N) {
+        Worklist.push_back(U);
+        continue;
+      }
+      auto *L = dyn_cast<LoadSDNode>(U);
+      if (!L)
+        continue;
+      auto *FI = dyn_cast<FrameIndexSDNode>(L->getBasePtr());
+      if (!FI || !MFI.isFixedObjectIndex(FI->getIndex()))
+        continue;
+      int64_t InFirstByte = MFI.getObjectOffset(FI->getIndex());
+      int64_t InLastByte = InFirstByte + MFI.getObjectSize(FI->getIndex()) - 1;
+      if ((InFirstByte <= FirstByte && FirstByte <= InLastByte) ||
+          (FirstByte <= InFirstByte && InFirstByte <= LastByte))
+        ArgChains.push_back(SDValue(L, 1));
+    }
+  }
+
+  if (ArgChains.size() == 1)
+    return Chain;
+
+  return DAG.getNode(ISD::TokenFactor, DL, MVT::Other, ArgChains);
+}
+
 // Lower a call to a callseq_start + CALL + callseq_end chain, and add input
 // and output parameter nodes.
 SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
@@ -29814,6 +29857,32 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
   SmallVector<std::pair<Register, SDValue>, 8> RegsToPass;
   SmallVector<SDValue, 8> MemOpChains;
   SDValue StackPtr;
+  auto emitStackArgStore = [&](SDValue Val, unsigned Offset) {
+    SDValue StoreChain = Chain;
+    SDValue Address;
+    MachinePointerInfo DstInfo;
+    if (IsTailCall) {
+      assert(CLI.CB && CLI.CB->isMustTailCall() &&
+             "Tail call not allowed if stack is used for passing parameters");
+      MachineFrameInfo &MFI = MF.getFrameInfo();
+      int FI = MFI.CreateFixedObject(
+          Val.getValueType().getStoreSize().getFixedValue(), Offset,
+          /*IsImmutable=*/false);
+      Address = DAG.getFrameIndex(FI, PtrVT);
+      DstInfo = MachinePointerInfo::getFixedStack(MF, FI);
+      StoreChain = addTokenForArgument(Chain, DAG, MFI, FI, DL);
+    } else {
+      // Work out the address of the stack slot.
+      if (!StackPtr.getNode())
+        StackPtr = DAG.getCopyFromReg(Chain, DL, RISCV::X2, PtrVT);
+      Address = DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr,
+                            DAG.getIntPtrConstant(Offset, DL));
+      DstInfo = MachinePointerInfo::getStack(MF, Offset);
+    }
+
+    // Emit the store.
+    MemOpChains.push_back(DAG.getStore(StoreChain, DL, Val, Address, DstInfo));
+  };
   for (unsigned i = 0, j = 0, e = ArgLocs.size(), OutIdx = 0; i != e;
        ++i, ++OutIdx) {
     CCValAssign &VA = ArgLocs[i];
@@ -29841,15 +29910,7 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
       if (HiVA.isMemLoc()) {
         // Second half of f64 is passed on the stack.
-        if (!StackPtr.getNode())
-          StackPtr = DAG.getCopyFromReg(Chain, DL, RISCV::X2, PtrVT);
-        SDValue Address =
-            DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr,
-                        DAG.getIntPtrConstant(HiVA.getLocMemOffset(), DL));
-        // Emit the store.
-        MemOpChains.push_back(DAG.getStore(
-            Chain, DL, Hi, Address,
-            MachinePointerInfo::getStack(MF, HiVA.getLocMemOffset())));
+        emitStackArgStore(Hi, HiVA.getLocMemOffset());
       } else {
         // Second half of f64 is passed in another GPR.
         Register RegHigh = HiVA.getLocReg();
@@ -29878,15 +29939,7 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
       if (HiVA.isMemLoc()) {
         // Second half of vector is passed on the stack.
-        if (!StackPtr.getNode())
-          StackPtr = DAG.getCopyFromReg(Chain, DL, RISCV::X2, PtrVT);
-        SDValue Address =
-            DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr,
-                        DAG.getIntPtrConstant(HiVA.getLocMemOffset(), DL));
-        // Emit the store.
-        MemOpChains.push_back(DAG.getStore(
-            Chain, DL, Hi, Address,
-            MachinePointerInfo::getStack(MF, HiVA.getLocMemOffset())));
+        emitStackArgStore(Hi, HiVA.getLocMemOffset());
       } else {
         // Second half of vector is passed in another GPR.
         Register RegHigh = HiVA.getLocReg();
@@ -30066,20 +30119,7 @@ SDValue RISCVTargetLowering::LowerCall(CallLoweringInfo &CLI,
         CSInfo.ArgRegPairs.emplace_back(VA.getLocReg(), i);
     } else {
       assert(VA.isMemLoc() && "Argument not register or memory");
-      assert((!IsTailCall || (CLI.CB && CLI.CB->isMustTailCall())) &&
-             "Tail call not allowed if stack is used for passing parameters");
-
-      // Work out the address of the stack slot.
-      if (!StackPtr.getNode())
-        StackPtr = DAG.getCopyFromReg(Chain, DL, RISCV::X2, PtrVT);
-      SDValue Address =
-          DAG.getNode(ISD::ADD, DL, PtrVT, StackPtr,
-                      DAG.getIntPtrConstant(VA.getLocMemOffset(), DL));
-
-      // Emit the store.
-      MemOpChains.push_back(
-          DAG.getStore(Chain, DL, ArgValue, Address,
-                       MachinePointerInfo::getStack(MF, VA.getLocMemOffset())));
+      emitStackArgStore(ArgValue, VA.getLocMemOffset());
     }
   }
 
