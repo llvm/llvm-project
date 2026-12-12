@@ -1130,6 +1130,128 @@ TEST(ConstantsTest, GetElementPtrDataLayout) {
   EXPECT_EQ(nullptr, ConstantExpr::getGetElementPtr(DL, I8, Ptr, PtrToInt32));
 }
 
+TEST(ConstantsTest, PointerIntCastDataLayout) {
+  LLVMContext Context;
+  // The null pointers of address spaces 3 and 5 are all ones. The addresses of
+  // address space 5 have 16 bits.
+  DataLayout DL("e-p:64:64-po3:32:32-po5:32:32:32:16");
+
+  Type *I8 = Type::getInt8Ty(Context);
+  Type *I16 = Type::getInt16Ty(Context);
+  Type *I32 = Type::getInt32Ty(Context);
+  Type *I64 = Type::getInt64Ty(Context);
+  Type *Ptr0 = PointerType::get(Context, 0);
+  Type *Ptr3 = PointerType::get(Context, 3);
+  Constant *I8Zero = ConstantInt::get(I8, 0);
+  Constant *I32Zero = ConstantInt::get(I32, 0);
+  Constant *I32Ones = ConstantInt::getAllOnesValue(I32);
+  Constant *I64Zero = ConstantInt::get(I64, 0);
+  Constant *Null0 = ConstantPointerNull::get(Ptr0);
+  Constant *Null3 = ConstantPointerNull::get(Ptr3);
+
+  // Zero is the zero pointer `inttoptr (i8 0)`, not null.
+  Constant *Zero3 = ConstantExpr::getIntToPtr(DL, I32Zero, Ptr3);
+  auto *Zero3CE = dyn_cast<ConstantExpr>(Zero3);
+  ASSERT_TRUE(Zero3CE);
+  EXPECT_EQ(Instruction::IntToPtr, Zero3CE->getOpcode());
+  EXPECT_EQ(I8Zero, Zero3CE->getOperand(0));
+  EXPECT_EQ(Zero3, ConstantExpr::getIntToPtr(DL, I8Zero, Ptr3));
+  EXPECT_EQ(Zero3, ConstantExpr::getIntToPtr(DL, I64Zero, Ptr3));
+  // A value that truncates to zero.
+  EXPECT_EQ(Zero3, ConstantExpr::getIntToPtr(
+                       DL, ConstantInt::get(I64, 1ULL << 32), Ptr3));
+
+  // The bits of null are null, after zero extension or truncation.
+  EXPECT_EQ(Null3, ConstantExpr::getIntToPtr(DL, I32Ones, Ptr3));
+  EXPECT_EQ(Null3, ConstantExpr::getIntToPtr(
+                       DL, ConstantInt::get(I64, 0xFFFFFFFF), Ptr3));
+  EXPECT_EQ(Null3, ConstantExpr::getIntToPtr(
+                       DL, ConstantInt::getAllOnesValue(I64), Ptr3));
+  // i8 -1 zero extends to 0xFF, which is not null.
+  Constant *I8Ones = ConstantInt::getAllOnesValue(I8);
+  EXPECT_EQ(ConstantExpr::getIntToPtr(I8Ones, Ptr3),
+            ConstantExpr::getIntToPtr(DL, I8Ones, Ptr3));
+
+  // ptrtoint and ptrtoaddr of null give the bits of null.
+  EXPECT_EQ(I32Ones, ConstantExpr::getPtrToInt(DL, Null3, I32));
+  EXPECT_EQ(ConstantInt::get(I64, 0xFFFFFFFF),
+            ConstantExpr::getPtrToInt(DL, Null3, I64));
+  EXPECT_EQ(ConstantInt::get(I8, 0xFF),
+            ConstantExpr::getPtrToInt(DL, Null3, I8));
+  EXPECT_EQ(I32Ones, ConstantExpr::getPtrToAddr(DL, Null3, I32));
+  // ptrtoaddr gives the address bits only.
+  Constant *Null5 = ConstantPointerNull::get(PointerType::get(Context, 5));
+  EXPECT_EQ(ConstantInt::getAllOnesValue(I16),
+            ConstantExpr::getPtrToAddr(DL, Null5, I16));
+  EXPECT_EQ(I32Ones, ConstantExpr::getPtrToInt(DL, Null5, I32));
+  // ptrtoint and ptrtoaddr of the zero pointer give zero.
+  EXPECT_EQ(I32Zero, ConstantExpr::getPtrToInt(DL, Zero3, I32));
+  EXPECT_EQ(I32Zero, ConstantExpr::getPtrToAddr(DL, Zero3, I32));
+
+  // Other values fold as without a DataLayout.
+  Constant *I32Five = ConstantInt::get(I32, 5);
+  Constant *Five3 = ConstantExpr::getIntToPtr(I32Five, Ptr3);
+  EXPECT_EQ(Five3, ConstantExpr::getIntToPtr(DL, I32Five, Ptr3));
+  EXPECT_EQ(ConstantExpr::getPtrToInt(Five3, I32),
+            ConstantExpr::getPtrToInt(DL, Five3, I32));
+
+  // The null pointer of address space 0 is zero.
+  EXPECT_EQ(Null0, ConstantExpr::getIntToPtr(DL, I64Zero, Ptr0));
+  EXPECT_EQ(Null0, ConstantExpr::getIntToPtr(DL, I32Zero, Ptr0));
+  EXPECT_EQ(I64Zero, ConstantExpr::getPtrToInt(DL, Null0, I64));
+  EXPECT_EQ(I64Zero, ConstantExpr::getPtrToAddr(DL, Null0, I64));
+
+  // Splats fold like their scalar value.
+  for (ElementCount EC :
+       {ElementCount::getFixed(2), ElementCount::getScalable(2)}) {
+    Type *VecI32 = VectorType::get(I32, EC);
+    Type *VecPtr3 = VectorType::get(Ptr3, EC);
+    Constant *VecNull3 = ConstantPointerNull::get(VecPtr3);
+    Constant *VecI32Zero = Constant::getNullValue(VecI32);
+    Constant *VecI32Ones = Constant::getAllOnesValue(VecI32);
+
+    // The zero pointer of a vector is a splat of the scalar zero pointer.
+    Constant *VecZero3 = ConstantExpr::getIntToPtr(DL, VecI32Zero, VecPtr3);
+    EXPECT_EQ(ConstantVector::getSplat(EC, Zero3), VecZero3);
+    EXPECT_EQ(VecNull3, ConstantExpr::getIntToPtr(DL, VecI32Ones, VecPtr3));
+    EXPECT_EQ(VecI32Ones, ConstantExpr::getPtrToInt(DL, VecNull3, VecI32));
+    EXPECT_EQ(VecI32Zero, ConstantExpr::getPtrToInt(DL, VecZero3, VecI32));
+    // The elements of a zeroinitializer are null pointers.
+    EXPECT_EQ(VecI32Ones, ConstantExpr::getPtrToInt(
+                              DL, ConstantAggregateZero::get(VecPtr3), VecI32));
+  }
+
+  // Vectors with different elements fold each element.
+  Type *V2I32 = FixedVectorType::get(I32, 2);
+  Type *V2Ptr3 = FixedVectorType::get(Ptr3, 2);
+  Constant *V2I32Mixed = ConstantVector::get({I32Zero, I32Ones});
+  Constant *V2Ptr3Mixed = ConstantVector::get({Zero3, Null3});
+  EXPECT_EQ(V2Ptr3Mixed, ConstantExpr::getIntToPtr(DL, V2I32Mixed, V2Ptr3));
+  EXPECT_EQ(V2I32Mixed, ConstantExpr::getPtrToInt(DL, V2Ptr3Mixed, V2I32));
+  Constant *I32Poison = PoisonValue::get(I32);
+  EXPECT_EQ(ConstantVector::get({Zero3, PoisonValue::get(Ptr3)}),
+            ConstantExpr::getIntToPtr(
+                DL, ConstantVector::get({I32Zero, I32Poison}), V2Ptr3));
+  // Also the elements of a constant expression. The first element of this
+  // getelementptr is null.
+  Constant *V2Ptr3Gep = ConstantExpr::getPtrAdd(
+      Null3, ConstantVector::get({I32Zero, ConstantInt::get(I32, 4)}));
+  ASSERT_TRUE(isa<ConstantExpr>(V2Ptr3Gep));
+  EXPECT_EQ(
+      I32Ones,
+      ConstantExpr::getPtrToInt(DL, V2Ptr3Gep, V2I32)->getAggregateElement(0U));
+
+  // getCast folds the same casts, and forwards the others.
+  EXPECT_EQ(Zero3,
+            ConstantExpr::getCast(DL, Instruction::IntToPtr, I32Zero, Ptr3));
+  EXPECT_EQ(I32Ones,
+            ConstantExpr::getCast(DL, Instruction::PtrToInt, Null3, I32));
+  EXPECT_EQ(I32Ones,
+            ConstantExpr::getCast(DL, Instruction::PtrToAddr, Null3, I32));
+  EXPECT_EQ(ConstantExpr::getAddrSpaceCast(Null3, Ptr0),
+            ConstantExpr::getCast(DL, Instruction::AddrSpaceCast, Null3, Ptr0));
+}
+
 TEST(ConstantsTest, PtrAddCAPI) {
   LLVMContext Context;
   DataLayout DL;
