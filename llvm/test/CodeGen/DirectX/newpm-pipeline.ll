@@ -16,7 +16,7 @@
 ; CHECK-NEXT:   dxil-remove-unused-resources
 ; CHECK-NEXT:   dxil-resource-access
 ; CHECK-NEXT: dxil-intrinsic-expansion
-; CHECK-NEXT: dxil-data-scalarization
+; SCALARIZE-NEXT: dxil-data-scalarization
 ; SCALARIZE-NEXT: function
 ; SCALARIZE-NEXT:   scalarizer
 ; CHECK-NEXT: dxil-flatten-arrays
