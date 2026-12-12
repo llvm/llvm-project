@@ -34,30 +34,44 @@ static_assert(sizeof(void *) != 8 || sizeof(ConcatInputSection) == 104,
 std::vector<ConcatInputSection *> macho::inputSections;
 int macho::inputSectionsOrder = 0;
 
+ConcatInputRouting
+lld::macho::classifyConcatInputSection(const ConcatInputSection *isec) {
+  if (isec->isCoalescedWeak())
+    return ConcatInputRouting::CoalescedWeak;
+  if (config->emitRelativeMethodLists &&
+      ObjCMethListSection::isMethodList(isec))
+    return ConcatInputRouting::ObjCMethList;
+  if (config->emitInitOffsets &&
+      sectionType(isec->getFlags()) == S_MOD_INIT_FUNC_POINTERS)
+    return ConcatInputRouting::InitOffsets;
+  return ConcatInputRouting::ConcatOutput;
+}
+
 // Call this function to add a new InputSection and have it routed to the
 // appropriate container. Depending on its type and current config, it will
 // either be added to 'inputSections' vector or to a synthetic section.
+// Keep in sync with gatherInputSections() in Driver.cpp.
 void lld::macho::addInputSection(InputSection *inputSection) {
   if (auto *isec = dyn_cast<ConcatInputSection>(inputSection)) {
-    if (isec->isCoalescedWeak())
+    switch (classifyConcatInputSection(isec)) {
+    case ConcatInputRouting::CoalescedWeak:
       return;
-    if (config->emitRelativeMethodLists &&
-        ObjCMethListSection::isMethodList(isec)) {
+    case ConcatInputRouting::ObjCMethList:
       if (in.objcMethList->inputOrder == UnspecifiedInputOrder)
         in.objcMethList->inputOrder = inputSectionsOrder++;
       in.objcMethList->addInput(isec);
       isec->parent = in.objcMethList;
       return;
-    }
-    if (config->emitInitOffsets &&
-        sectionType(isec->getFlags()) == S_MOD_INIT_FUNC_POINTERS) {
+    case ConcatInputRouting::InitOffsets:
       in.initOffsets->addInput(isec);
       return;
+    case ConcatInputRouting::ConcatOutput:
+      isec->outSecOff = inputSectionsOrder++;
+      auto *osec = ConcatOutputSection::getOrCreateForInput(isec);
+      isec->parent = osec;
+      inputSections.push_back(isec);
+      break;
     }
-    isec->outSecOff = inputSectionsOrder++;
-    auto *osec = ConcatOutputSection::getOrCreateForInput(isec);
-    isec->parent = osec;
-    inputSections.push_back(isec);
   } else if (auto *isec = dyn_cast<CStringInputSection>(inputSection)) {
     bool useSectionName = config->separateCstringLiteralSections ||
                           isec->getName() == section_names::objcMethname;
