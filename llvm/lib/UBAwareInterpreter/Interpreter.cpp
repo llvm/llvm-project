@@ -2730,6 +2730,15 @@ public:
       return;
     }
 
+    SmallVector<Function *, 4> CallCallees;
+    if (CB.getCalleesMetadata(CallCallees) &&
+        !is_contained(CallCallees, Callee)) {
+      reportImmediateUB() << "The callee @" << Callee->getName()
+                          << " is not listed in the !callees metadata "
+                          << *CB.getMetadata(LLVMContext::MD_callees);
+      return;
+    }
+
     // Copy byval arguments before marking caller stack objects inaccessible on
     // tail calls.
     for (auto [I, Arg] : enumerate(CB.args())) {
