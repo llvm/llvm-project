@@ -1385,7 +1385,8 @@ Currently, only the following parameter attributes are defined:
     interpreted as a call to memcpy with the allocation size of the specified type,
     instead of loading from the pointee and storing back into the copy in the type.
     In particular, the padding between field types of a struct type is still copied.
-    The type's allocation size must be known at compile time.
+    The type's allocation size must be known at compile time. The argument
+    points to the copy, an object of the allocation size of the type.
 
     The byval attribute also supports specifying an alignment with the
     `align` attribute. It indicates the alignment of the stack slot to
@@ -1401,6 +1402,11 @@ Currently, only the following parameter attributes are defined:
     not imply a copy is made anywhere, or that the argument is passed
     on the stack. This implies the pointer is dereferenceable up to
     the storage size of the type.
+
+    The type does not bound the memory accessed through pointer values
+    {ref}`based <pointeraliasing>` on the argument: the argument may point
+    into a larger object, and such accesses may lie outside the allocation
+    size of the type.
 
     It is not generally permissible to introduce a write to a
     `byref` pointer. The pointer may have any address space and may
@@ -1440,6 +1446,8 @@ Currently, only the following parameter attributes are defined:
     site. If the alignment is not specified, then the code generator
     makes a target-specific assumption.
 
+    The argument points to an object of the allocation size of the type.
+
 (attr_inalloca)=
 
 `inalloca(<ty>)`
@@ -1465,6 +1473,11 @@ Currently, only the following parameter attributes are defined:
     must be cleared off with {ref}`llvm.stackrestore
     <int_stackrestore>`.
 
+    The type does not bound the memory accessed through pointer values
+    {ref}`based <pointeraliasing>` on the argument: the argument may point
+    into a larger object, and such accesses may lie outside the allocation
+    size of the type.
+
     The `inalloca` attribute requires a type argument.
 
     See {doc}`InAlloca` for more information on how to use this
@@ -1478,6 +1491,11 @@ Currently, only the following parameter attributes are defined:
     to trap and to be properly aligned.
 
     The sret type argument specifies the in-memory type.
+
+    The type does not bound the memory accessed through pointer values
+    {ref}`based <pointeraliasing>` on the argument: the argument may point
+    into a larger object, and such accesses may lie outside the allocation
+    size of the type.
 
     A function that accepts an `sret` argument must return `void`.
     A return value may not be `sret`.
