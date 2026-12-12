@@ -124,3 +124,38 @@ void caller() {
 // CHECK: define {{.*}} @"??$testBar@UWithVariadic@GH191588@@V<lambda_0>@?0??caller@2@YAXXZ@@GH191588@@YA?A?<decltype-auto>@@$$QEAUWithVariadic@0@$$QEAV<lambda_0>@?0??caller@0@YAXXZ@@Z"
 
 }
+
+namespace GH181933 {
+
+template <typename F>
+struct Emit {
+  [[gnu::used]] static void run(F f) { f(0); }
+  static constexpr bool ok = true;
+};
+
+void foo() {
+  if constexpr (requires(int x) { requires Emit<decltype([](auto&&) {})>::ok; }) {}
+}
+// CHECK-DAG: define internal void @"?run@?$Emit@V<lambda_1>@?0??foo@GH181933@@YAXXZ@@GH181933@@SAXV<lambda_1>@?0??foo@2@YAXXZ@@Z"
+// CHECK-DAG: define internal void @"??$?RH@<lambda_1>@?0??foo@GH181933@@YAXXZ@QEBA?A?<auto>@@$$QEAH@Z"
+
+inline void inline_foo() {
+  if constexpr (requires { requires Emit<decltype([](auto&&) {})>::ok; }) {}
+  if constexpr (requires { requires Emit<decltype([](auto&&) {})>::ok; }) {}
+}
+void use_inline() { inline_foo(); }
+// CHECK-DAG: define linkonce_odr dso_local void @"?run@?$Emit@V<lambda_1>@?0??inline_foo@GH181933@@YAXXZ@@GH181933@@SAXV<lambda_1>@?0??inline_foo@2@YAXXZ@@Z"
+// CHECK-DAG: define linkonce_odr dso_local void @"??$?RH@<lambda_1>@?0??inline_foo@GH181933@@YAXXZ@QEBA?A?<auto>@@$$QEAH@Z"
+// CHECK-DAG: define linkonce_odr dso_local void @"?run@?$Emit@V<lambda_2>@?0??inline_foo@GH181933@@YAXXZ@@GH181933@@SAXV<lambda_2>@?0??inline_foo@2@YAXXZ@@Z"
+// CHECK-DAG: define linkonce_odr dso_local void @"??$?RH@<lambda_2>@?0??inline_foo@GH181933@@YAXXZ@QEBA?A?<auto>@@$$QEAH@Z"
+
+void nested() {
+  if constexpr (requires(int x) {
+                  requires requires(int y) {
+                    requires Emit<decltype([](auto&&) {})>::ok;
+                  };
+                }) {}
+}
+// CHECK-DAG: define internal void @"??$?RH@<lambda_2>@?0??nested@GH181933@@YAXXZ@QEBA?A?<auto>@@$$QEAH@Z"
+
+} // namespace GH181933
