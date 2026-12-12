@@ -619,10 +619,14 @@ If the exception is native:
   (in an implementation-defined way) as being rethrown.
 * If the caughtExceptions stack is empty, it calls terminate()
   (see [C++FDIS] [except.throw], 15.1.8).
-* It then calls _Unwind_RaiseException which should not return
+* It then calls _Unwind_Resume_or_Rethrow which should not return
    (terminate if it does).
   Note:  exception_header may be masquerading as a __cxa_dependent_exception
          and that's ok.
+If the exception is foreign and was raised by _Unwind_ForcedUnwind (e.g. a
+pthread_cancel thread cancellation caught by catch (...)),
+_Unwind_Resume_or_Rethrow resumes the forced unwinding instead of starting a
+new search for a handler, like libstdc++ does.
 */
 void __cxa_rethrow() {
     __cxa_eh_globals* globals = __cxa_get_globals();
@@ -645,10 +649,13 @@ void __cxa_rethrow() {
         //   nothing
         globals->caughtExceptions = 0;
     }
-#ifdef __USING_SJLJ_EXCEPTIONS__
-    _Unwind_SjLj_RaiseException(&exception_header->unwindHeader);
-#else
+#if defined(__USING_SJLJ_EXCEPTIONS__)
+    _Unwind_SjLj_Resume_or_Rethrow(&exception_header->unwindHeader);
+#elif defined(__WASM_EXCEPTIONS__)
+    // WebAssembly has no forced unwinding.
     _Unwind_RaiseException(&exception_header->unwindHeader);
+#else
+    _Unwind_Resume_or_Rethrow(&exception_header->unwindHeader);
 #endif
 
     //  If we get here, some kind of unwinding error has occurred.
