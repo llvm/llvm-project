@@ -546,6 +546,10 @@ public:
 
   size_t
   clearLinkerOptimizationHints(const SmallPtrSetImpl<MachineInstr *> &MIs) {
+    // Every argument of a directive is in LOHRelated, so when no instruction
+    // in MIs is, no directive refers to MIs.
+    if (none_of(MIs, [&](MachineInstr *MI) { return LOHRelated.contains(MI); }))
+      return 0;
     size_t InitialSize = LOHContainerSet.size();
     erase_if(LOHContainerSet, [&](const auto &D) {
       return any_of(D.getArgs(), [&](auto *Arg) { return MIs.contains(Arg); });
@@ -554,7 +558,8 @@ public:
     // outside MIs, however we don't know if the label outside MIs is used in
     // any other LOHs, so we can't remove them from LOHRelated. In that case, we
     // might produce a few extra labels, but it won't break anything.
-    LOHRelated.remove_if([&](auto *MI) { return MIs.contains(MI); });
+    for (MachineInstr *MI : MIs)
+      LOHRelated.erase(MI);
     return InitialSize - LOHContainerSet.size();
   };
 
