@@ -449,16 +449,10 @@ bool MipsCallLowering::lowerCall(MachineIRBuilder &MIRBuilder,
     splitToValueTypes(Arg, ArgInfos, DL, Info.CallConv);
 
   SmallVector<CCValAssign, 8> ArgLocs;
-  bool IsCalleeVarArg = false;
-  if (Info.Callee.isGlobal()) {
-    const Function *CF = static_cast<const Function *>(Info.Callee.getGlobal());
-    IsCalleeVarArg = CF->isVarArg();
-  }
 
   // FIXME: Should use MipsCCState::getSpecialCallingConvForCallee, but it
   // depends on looking directly at the call target.
-  MipsCCState CCInfo(Info.CallConv, IsCalleeVarArg, MF, ArgLocs,
-                     F.getContext());
+  MipsCCState CCInfo(Info.CallConv, Info.IsVarArg, MF, ArgLocs, F.getContext());
 
   CCInfo.AllocateStack(ABI.GetCalleeAllocdArgSizeInBytes(Info.CallConv),
                        Align(1));
