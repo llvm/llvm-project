@@ -401,7 +401,7 @@ macro(check_compiler_flag flag resultVar)
   check_cxx_compiler_flag("${flag}" ${resultVar})
 endmacro()
 
-check_compiler_flag("-Werror -Wno-deprecated-copy" CXX_SUPPORTS_NO_DEPRECATED_COPY_FLAG)
+check_compiler_flag("-Wdeprecated-copy" CXX_SUPPORTS_NO_DEPRECATED_COPY_FLAG)
 if (CXX_SUPPORTS_NO_DEPRECATED_COPY_FLAG)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-deprecated-copy")
 endif()
@@ -424,7 +424,7 @@ if (LLVM_COMPILER_IS_GCC_COMPATIBLE)
           -Wcovered-switch-default")
   endif()  # Clang.
 
-  check_cxx_compiler_flag("-Werror -Wnested-anon-types" CXX_SUPPORTS_NO_NESTED_ANON_TYPES_FLAG)
+  check_cxx_compiler_flag("-Wnested-anon-types" CXX_SUPPORTS_NO_NESTED_ANON_TYPES_FLAG)
   if (CXX_SUPPORTS_NO_NESTED_ANON_TYPES_FLAG)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-nested-anon-types")
   endif()

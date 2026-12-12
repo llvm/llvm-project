@@ -142,7 +142,7 @@ endif()
 #         '-ffp-exception-behavior=maytrap' [-Werror,-Wfenv-access]
 # This breaks the CI build (because of -Werror).
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
-  check_cxx_compiler_flag("-Werror -Wno-fenv-access" CXX_SUPPORTS_NO_FENV_ACCESS_FLAG)
+  check_cxx_compiler_flag("-Wno-fenv-access" CXX_SUPPORTS_NO_FENV_ACCESS_FLAG)
   if (CXX_SUPPORTS_NO_FENV_ACCESS_FLAG)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-fenv-access")
   endif()
