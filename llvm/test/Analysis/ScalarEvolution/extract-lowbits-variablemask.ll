@@ -28,9 +28,9 @@ define i32 @mask_a(i32 %val, i32 %numlowbits) nounwind {
 ; CHECK-LABEL: 'mask_a'
 ; CHECK-NEXT:  Classifying expressions for: @mask_a
 ; CHECK-NEXT:    %onebit = shl i32 1, %numlowbits
-; CHECK-NEXT:    --> %onebit U: full-set S: full-set
+; CHECK-NEXT:    --> %onebit U: [1,-2147483647) S: [1,-2147483647)
 ; CHECK-NEXT:    %mask = add nsw i32 %onebit, -1
-; CHECK-NEXT:    --> (-1 + %onebit) U: full-set S: full-set
+; CHECK-NEXT:    --> (-1 + %onebit) U: [0,-2147483648) S: [0,-2147483648)
 ; CHECK-NEXT:    %masked = and i32 %mask, %val
 ; CHECK-NEXT:    --> %masked U: full-set S: full-set
 ; CHECK-NEXT:  Determining loop execution counts for: @mask_a
