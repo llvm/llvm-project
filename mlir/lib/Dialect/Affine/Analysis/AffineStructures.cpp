@@ -442,7 +442,7 @@ void FlatAffineRelation::compose(const FlatAffineRelation &other) {
   rel.append(*this);
   rel.removeRedundantLocalVars();
 
-  *this = rel;
+  *this = std::move(rel);
 }
 
 void FlatAffineRelation::inverse() {
@@ -545,7 +545,7 @@ LogicalResult mlir::affine::getRelationFromMap(AffineMap &map,
     localVarCst.addEquality(eq);
   }
 
-  rel = localVarCst;
+  rel = std::move(localVarCst);
   return success();
 }
 

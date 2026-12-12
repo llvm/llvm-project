@@ -52,7 +52,7 @@ using namespace llvm;
 
 #define DEBUG_TYPE "aarch64-stack-tagging"
 
-static const Align kTagGranuleSize = Align(16);
+static constexpr Align kTagGranuleSize = Align::fromLog2(4);
 
 namespace {
 
@@ -402,7 +402,6 @@ void AArch64StackTagging::tagAlloca(AllocaInst *AI, Instruction *InsertBefore,
   }
 
   IRBuilder<> IRB(InsertBefore);
-  IRB.disableGEPCanonicalization();
   IB.generate(IRB);
 }
 
@@ -450,7 +449,6 @@ Instruction *AArch64StackTagging::insertBaseTaggedPointer(
   assert(PrologueBB);
 
   IRBuilder<> IRB(&PrologueBB->front());
-  IRB.disableGEPCanonicalization();
   Instruction *Base = IRB.CreateIntrinsicWithoutFolding(
       Intrinsic::aarch64_irg_sp, {},
       {Constant::getNullValue(IRB.getInt64Ty())});

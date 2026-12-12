@@ -50,9 +50,8 @@ static void consumeInlineNamespace(llvm::StringRef &name) {
   }
 }
 
-bool lldb_private::formatters::isStdTemplate(ConstString type_name,
+bool lldb_private::formatters::isStdTemplate(llvm::StringRef name,
                                              llvm::StringRef type) {
-  llvm::StringRef name = type_name.GetStringRef();
   // The type name may be prefixed with `std::__<inline-namespace>::`.
   if (name.consume_front("std::"))
     consumeInlineNamespace(name);

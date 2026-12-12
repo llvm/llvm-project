@@ -13,6 +13,12 @@ cir.func @f2() {
   cir.call @f1() {memory_effects = #cir.memory_effects<other = read, arg_mem = read, inaccessible_mem = read, errno_mem = read, target_mem0 = read, target_mem1 = read>} : () -> ()
   cir.call @f1() nothrow nounwind willreturn {memory_effects = #cir.memory_effects<other = none, arg_mem = none, inaccessible_mem = none, errno_mem = none, target_mem0 = none, target_mem1 = none>} : () -> ()
   cir.call @f1() {memory_effects = #cir.memory_effects<other = read, arg_mem = readwrite, inaccessible_mem = write, errno_mem = read, target_mem0 = read, target_mem1 = none>} : () -> ()
+  cir.call @f1() tail : () -> ()
+  cir.call @f1() tail nothrow : () -> ()
+  cir.call @f1() musttail : () -> ()
+  cir.call @f1() notail : () -> ()
+  cir.call @f1() cc(spir_function) musttail nothrow nounwind willreturn : () -> ()
+  cir.call @f1() {tail_call_kind = #cir.tail_call_kind<none>} : () -> ()
   cir.return
 }
 
@@ -23,6 +29,13 @@ cir.func @f2() {
 // CHECK-NEXT:   cir.call @f1() {memory_effects = #cir.memory_effects<other = read, arg_mem = read, inaccessible_mem = read, errno_mem = read, target_mem0 = read, target_mem1 = read>} : () -> ()
 // CHECK-NEXT:   cir.call @f1() nothrow nounwind willreturn {memory_effects = #cir.memory_effects<other = none, arg_mem = none, inaccessible_mem = none, errno_mem = none, target_mem0 = none, target_mem1 = none>} : () -> ()
 // CHECK-NEXT:   cir.call @f1() {memory_effects = #cir.memory_effects<other = read, arg_mem = readwrite, inaccessible_mem = write, errno_mem = read, target_mem0 = read, target_mem1 = none>} : () -> ()
+// CHECK-NEXT:   cir.call @f1() tail : () -> ()
+// CHECK-NEXT:   cir.call @f1() tail nothrow : () -> ()
+// CHECK-NEXT:   cir.call @f1() musttail : () -> ()
+// CHECK-NEXT:   cir.call @f1() notail : () -> ()
+// CHECK-NEXT:   cir.call @f1() cc(spir_function) musttail nothrow nounwind willreturn : () -> ()
+// The default kind is not printed.
+// CHECK-NEXT:   cir.call @f1() : () -> ()
 // CHECK-NEXT:   cir.return
 // CHECK-NEXT: }
 

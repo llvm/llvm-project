@@ -1149,6 +1149,13 @@ let Predicates = [HasSVE] in {
   defm FADDA_VPZ   : sve_fp_2op_p_vd<0b000, "fadda",   AArch64fadda_p>;
 } // End HasSVE
 
+class sveFixedLengthDupLanePat
+  <ValueType VT, SDPatternOperator DupLane, Instruction Dup, AsmVectorIndexOpnd Imm> :
+    Pat<(VT (DupLane (VT V128:$Rn), Imm:$imm)),
+        (VT (EXTRACT_SUBREG (
+          NEONType<VT>.SVEContainer (Dup
+            (INSERT_SUBREG (IMPLICIT_DEF), (VT V128:$Rn), zsub), Imm:$imm)), zsub))>;
+
 let Predicates = [HasSVE_or_SME] in {
   defm FADDV_VPZ   : sve_fp_fast_red<0b000, "faddv",   AArch64faddv_p>;
   defm FMAXNMV_VPZ : sve_fp_fast_red<0b100, "fmaxnmv", AArch64fmaxnmv_p>;
@@ -1193,6 +1200,13 @@ let Predicates = [HasSVE_or_SME] in {
             (DUP_ZZI_H (INSERT_SUBREG (IMPLICIT_DEF), FPR16:$src, hsub), 0)>;
   def : Pat<(nxv2bf16 (splat_vector (bf16 FPR16:$src))),
             (DUP_ZZI_H (INSERT_SUBREG (IMPLICIT_DEF), FPR16:$src, hsub), 0)>;
+
+
+  let AddedComplexity = -1 in {
+    // TODO: Handle more types as necessary.
+    def : sveFixedLengthDupLanePat<v2i64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
+    def : sveFixedLengthDupLanePat<v2f64, AArch64duplane64, DUP_ZZI_D, sve_elm_idx_extdup_d>;
+  }
 
   // Duplicate +0.0 into all vector elements
   def : Pat<(nxv8f16 (splat_vector (f16 fpimm0))), (DUP_ZI_H 0, 0)>;
@@ -2226,6 +2240,16 @@ let Predicates = [HasSVE] in {
 
 let Predicates = [HasSVE_or_SME] in {
   defm TBL_ZZZ  : sve_int_perm_tbl<"tbl", AArch64tbl>;
+
+  // TBL zeroes out-of-range lanes, which refines vector_shuffle_var's poison.
+  // Unpacked types are shuffled as their containers.
+  def : SVE_2_Op_Pat<nxv16i8, vector_shuffle_var, nxv16i8, nxv16i8, TBL_ZZZ_B>;
+  foreach VT = [nxv8i16, nxv8f16, nxv8bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv8i16, TBL_ZZZ_H>;
+  foreach VT = [nxv4i32, nxv4f32, nxv4f16, nxv4bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv4i32, TBL_ZZZ_S>;
+  foreach VT = [nxv2i64, nxv2f64, nxv2f32, nxv2f16, nxv2bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv2i64, TBL_ZZZ_D>;
 
   defm ZIP1_ZZZ : sve_int_perm_bin_perm_zz<0b000, "zip1", AArch64zip1>;
   defm ZIP2_ZZZ : sve_int_perm_bin_perm_zz<0b001, "zip2", AArch64zip2>;

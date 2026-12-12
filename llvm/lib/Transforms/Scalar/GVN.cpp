@@ -1642,6 +1642,8 @@ GVNPassImpl::analyzeSelectAvailability(LoadInst *Load, SelectInst *Sel,
          "Invalid address type of true side of select dependency");
   assert(FalseAddr->getType() == Load->getPointerOperandType() &&
          "Invalid address type of false side of select dependency");
+  if (Load->isAtomic())
+    return std::nullopt;
   // We can convert a load through a select address into a select of the two
   // loaded values only if both sides have a dominating, non-clobbered value of
   // the right type in the extended basic block ending at From.

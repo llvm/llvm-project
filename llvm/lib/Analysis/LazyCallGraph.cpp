@@ -67,6 +67,8 @@ static void addEdge(SmallVectorImpl<LazyCallGraph::Edge> &Edges,
   Edges.emplace_back(LazyCallGraph::Edge(N, EK));
 }
 
+StringRef LazyCallGraph::Node::getName() const { return F->getName(); }
+
 LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
   assert(!Edges && "Must not have already populated the edges for this node!");
 
@@ -106,10 +108,9 @@ LazyCallGraph::EdgeSequence &LazyCallGraph::Node::populateSlow() {
                       LazyCallGraph::Edge::Call);
             }
 
-      for (Value *Op : I.operand_values())
-        if (Constant *C = dyn_cast<Constant>(Op))
-          if (Visited.insert(C).second)
-            Worklist.push_back(C);
+      for (auto *C : make_isa_range<Constant>(I.operand_values()))
+        if (Visited.insert(C).second)
+          Worklist.push_back(C);
     }
 
   // We've collected all the constant (and thus potentially function or
@@ -1594,12 +1595,9 @@ static LazyCallGraph::Edge::Kind getEdgeKind(Function &OriginalFunction,
       }
     }
 #ifndef NDEBUG
-    for (Value *Op : I.operand_values()) {
-      if (Constant *C = dyn_cast<Constant>(Op)) {
-        if (Visited.insert(C).second)
-          Worklist.push_back(C);
-      }
-    }
+    for (auto *C : make_isa_range<Constant>(I.operand_values()))
+      if (Visited.insert(C).second)
+        Worklist.push_back(C);
 #endif
   }
 
@@ -2001,6 +1999,15 @@ void LazyCallGraph::visitReferences(SmallVectorImpl<Constant *> &Worklist,
 }
 
 AnalysisKey LazyCallGraphAnalysis::Key;
+
+LazyCallGraph LazyCallGraphAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
+  FunctionAnalysisManager &FAM =
+      AM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
+  auto GetTLI = [&FAM](Function &F) -> TargetLibraryInfo & {
+    return FAM.getResult<TargetLibraryAnalysis>(F);
+  };
+  return LazyCallGraph(M, GetTLI);
+}
 
 LazyCallGraphPrinterPass::LazyCallGraphPrinterPass(raw_ostream &OS) : OS(OS) {}
 

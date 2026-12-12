@@ -16,6 +16,7 @@
 #include "Mips16HardFloatInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineMemOperand.h"
+#include "llvm/IR/Function.h"
 #include <map>
 
 namespace llvm {
@@ -24,7 +25,8 @@ namespace llvm {
 /// Mips target-specific information for each MachineFunction.
 class MipsFunctionInfo : public MachineFunctionInfo {
 public:
-  MipsFunctionInfo(const Function &F, const TargetSubtargetInfo *STI) {}
+  MipsFunctionInfo(const Function &F, const TargetSubtargetInfo *STI)
+      : IsISR(F.hasFnAttribute("interrupt")) {}
 
   MachineFunctionInfo *
   clone(BumpPtrAllocator &Allocator, MachineFunction &DestMF,
@@ -69,7 +71,6 @@ public:
   // Functions with the "interrupt" attribute require special prologues,
   // epilogues and additional spill slots.
   bool isISR() const { return IsISR; }
-  void setISR() { IsISR = true; }
   void createISRRegFI(MachineFunction &MF);
   int getISRRegFI(Register Reg) const { return ISRDataRegFI[Reg]; }
   bool isISRRegFI(int FI) const;

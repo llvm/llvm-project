@@ -221,12 +221,8 @@
 #include <string>
 #include <type_traits>
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCIMPLICITDATA
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-implicit-data"
 
@@ -762,6 +758,9 @@ void ACCImplicitData::generateImplicitDataOps(
     auto newDataClauseOp = generateDataClauseOpForCandidate(
         var, module, builder, computeConstructOp, dominatingDataClauses,
         defaultClause);
+    // No clause is generated for variables that are not handled.
+    if (!newDataClauseOp)
+      continue;
     fillInBoundsForUnknownDimensions(newDataClauseOp, builder);
     LLVM_DEBUG(llvm::dbgs() << "Generated data clause for " << var << ":\n"
                             << "\t" << *newDataClauseOp << "\n");

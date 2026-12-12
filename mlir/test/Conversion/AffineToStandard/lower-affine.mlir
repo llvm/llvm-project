@@ -1,4 +1,5 @@
 // RUN: mlir-opt -lower-affine %s | FileCheck %s
+// RUN: mlir-opt -lower-affine -canonicalize %s | FileCheck %s --check-prefix=FOLDED
 
 // CHECK-LABEL: func @empty() {
 func.func @empty() {
@@ -582,6 +583,26 @@ func.func @affine_apply_ceildiv_dynamic_divisor(%arg0 : index, %arg1 : index) ->
 // CHECK-NEXT:  %[[v4:.*]] = arith.addi %[[v3]], %[[c1]] : index
 // CHECK-NEXT:  %[[v5:.*]] = arith.select %[[v0]], %[[v3]], %[[v4]] : index
   %0 = affine.apply #map_ceildiv_dynamic_divisor (%arg0)[%arg1]
+  return %0 : index
+}
+
+#map_ceildiv_seven = affine_map<(i) -> (i ceildiv 7)>
+// The lowered arithmetic has to agree with the constant folder
+// (`divideCeilSigned`) and with range inference (`intrange::inferCeilDivS`),
+// both of which give the exact, negative quotient for an INT_MIN dividend.
+// Negating the dividend, which the lowering used to do, made this positive
+// (`1317624576693539401`).
+//
+// The dividend is hidden behind an `arith.addi` so that the map is lowered
+// rather than folded; the affine folder never reaches the expansion.
+// FOLDED-LABEL: func @affine_apply_ceildiv_intmin_dividend
+func.func @affine_apply_ceildiv_intmin_dividend() -> (index) {
+  %c0 = arith.constant 0 : index
+  %cmin = arith.constant -9223372036854775808 : index
+  %dividend = arith.addi %cmin, %c0 : index
+// FOLDED:      %[[c:.*]] = arith.constant -1317624576693539401 : index
+// FOLDED-NEXT: return %[[c]]
+  %0 = affine.apply #map_ceildiv_seven (%dividend)
   return %0 : index
 }
 

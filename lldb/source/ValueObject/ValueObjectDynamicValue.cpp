@@ -34,7 +34,7 @@ ValueObjectDynamicValue::ValueObjectDynamicValue(
     ValueObject &parent, lldb::DynamicValueType use_dynamic)
     : ValueObject(parent), m_address(), m_dynamic_type_info(),
       m_use_dynamic(use_dynamic) {
-  SetName(parent.GetName());
+  SetName(parent.GetName().str());
 }
 
 CompilerType ValueObjectDynamicValue::GetCompilerTypeImpl() {
@@ -78,7 +78,7 @@ ConstString ValueObjectDynamicValue::GetDisplayTypeName() {
   const bool success = UpdateValueIfNeeded(false);
   if (success) {
     if (m_dynamic_type_info.HasType())
-      return GetCompilerType().GetDisplayTypeName();
+      return ConstString(GetCompilerType().GetDisplayTypeName());
     if (m_dynamic_type_info.HasName())
       return m_dynamic_type_info.GetName();
   }
@@ -275,8 +275,8 @@ bool ValueObjectDynamicValue::UpdateValue() {
   m_value.SetValueType(value_type);
 
   if (has_changed_type && log)
-    LLDB_LOGF(log, "[%s %p] has a new dynamic type %s", GetName().GetCString(),
-              static_cast<void *>(this), GetTypeName().GetCString());
+    LLDB_LOG(log, "[{0} {1}] has a new dynamic type {2}", GetName(),
+             static_cast<void *>(this), GetTypeName());
 
   // m_address could be invalid but we could still have a local buffer
   // containing the dynamic value.

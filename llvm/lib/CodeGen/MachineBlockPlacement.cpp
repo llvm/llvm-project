@@ -26,6 +26,7 @@
 
 #include "llvm/CodeGen/MachineBlockPlacement.h"
 #include "BranchFolding.h"
+#include "MachineBlockAlignment.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
@@ -36,6 +37,7 @@
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/BlockFrequencyInfoImpl.h"
 #include "llvm/Analysis/ProfileSummaryInfo.h"
+#include "llvm/CodeGen/BasicBlockSectionUtils.h"
 #include "llvm/CodeGen/MBFIWrapper.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
@@ -48,7 +50,6 @@
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/CodeGen/TailDuplicator.h"
 #include "llvm/CodeGen/TargetInstrInfo.h"
-#include "llvm/CodeGen/TargetLowering.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/IR/DebugLoc.h"
@@ -86,25 +87,6 @@ STATISTIC(CondBranchTakenFreq,
           "Potential frequency of taking conditional branches");
 STATISTIC(UncondBranchTakenFreq,
           "Potential frequency of taking unconditional branches");
-
-static cl::opt<unsigned> AlignAllBlock(
-    "align-all-blocks",
-    cl::desc("Force the alignment of all blocks in the function in log2 format "
-             "(e.g 4 means align on 16B boundaries)."),
-    cl::init(0), cl::Hidden);
-
-static cl::opt<unsigned> AlignAllNonFallThruBlocks(
-    "align-all-nofallthru-blocks",
-    cl::desc("Force the alignment of all blocks that have no fall-through "
-             "predecessors (i.e. don't add nops that are executed). In log2 "
-             "format (e.g 4 means align on 16B boundaries)."),
-    cl::init(0), cl::Hidden);
-
-static cl::opt<unsigned> MaxBytesForAlignmentOverride(
-    "max-bytes-for-alignment",
-    cl::desc("Forces the maximum bytes allowed to be emitted when padding for "
-             "alignment"),
-    cl::init(0), cl::Hidden);
 
 static cl::opt<unsigned> PredecessorLimit(
     "block-placement-predecessor-limit",
@@ -417,9 +399,6 @@ class MachineBlockPlacement {
 
   /// A handle to the target's instruction info.
   const TargetInstrInfo *TII = nullptr;
-
-  /// A handle to the target's lowering info.
-  const TargetLoweringBase *TLI = nullptr;
 
   /// A handle to the post dominator tree.
   MachinePostDominatorTree *MPDT = nullptr;
@@ -3038,142 +3017,10 @@ void MachineBlockPlacement::optimizeBranches() {
 }
 
 void MachineBlockPlacement::alignBlocks() {
-  // Walk through the backedges of the function now that we have fully laid out
-  // the basic blocks and align the destination of each backedge. We don't rely
-  // exclusively on the loop info here so that we can align backedges in
-  // unnatural CFGs and backedges that were introduced purely because of the
-  // loop rotations done during this layout pass.
-  if (!AlignAllBlock && !AlignAllNonFallThruBlocks) {
-    if (F->getFunction().hasMinSize() ||
-        (F->getFunction().hasOptSize() && !TLI->alignLoopsWithOptSize()))
-      return;
-  }
-
-  BlockChain &FunctionChain = *BlockToChain[&F->front()];
-  // Empty chain.
-  if (FunctionChain.begin() == FunctionChain.end())
+  // Alignment is assigned after BasicBlockSections finalizes the layout.
+  if (shouldAlignBlocksInBBSections(F->getTarget()))
     return;
-
-  const BranchProbability ColdProb(1, 5); // 20%
-  BlockFrequency EntryFreq = MBFI->getBlockFreq(&F->front());
-  BlockFrequency WeightedEntryFreq = EntryFreq * ColdProb;
-  for (MachineBasicBlock *ChainBB : FunctionChain) {
-    if (ChainBB == *FunctionChain.begin())
-      continue;
-
-    // Don't align non-looping basic blocks. These are unlikely to execute
-    // enough times to matter in practice. Note that we'll still handle
-    // unnatural CFGs inside of a natural outer loop (the common case) and
-    // rotated loops.
-    MachineLoop *L = MLI->getLoopFor(ChainBB);
-    if (!L)
-      continue;
-
-    // Query the block being aligned rather than only the LoopInfo header.
-    // After loop rotation, ChainBB can be a different backedge destination.
-    const Align TLIAlign = TLI->getPrefLoopAlignment(L, ChainBB);
-    unsigned MDAlign = 1;
-    MDNode *LoopID = L->getLoopID();
-    if (LoopID) {
-      for (const MDOperand &MDO : llvm::drop_begin(LoopID->operands())) {
-        MDNode *MD = dyn_cast<MDNode>(MDO);
-        if (MD == nullptr)
-          continue;
-        MDString *S = dyn_cast<MDString>(MD->getOperand(0));
-        if (S == nullptr)
-          continue;
-        if (S->getString() == "llvm.loop.align") {
-          MDAlign =
-              mdconst::extract<ConstantInt>(MD->getOperand(1))->getZExtValue();
-        }
-      }
-    }
-
-    // Use max of the TLIAlign and MDAlign
-    const Align LoopAlign = std::max(TLIAlign, Align(MDAlign));
-    if (LoopAlign == 1)
-      continue; // Don't care about loop alignment.
-
-    // If the block is cold relative to the function entry don't waste space
-    // aligning it.
-    BlockFrequency Freq = MBFI->getBlockFreq(ChainBB);
-    if (Freq < WeightedEntryFreq)
-      continue;
-
-    // If the block is cold relative to its loop header, don't align it
-    // regardless of what edges into the block exist.
-    MachineBasicBlock *LoopHeader = L->getHeader();
-    BlockFrequency LoopHeaderFreq = MBFI->getBlockFreq(LoopHeader);
-    if (Freq < (LoopHeaderFreq * ColdProb))
-      continue;
-
-    // If the global profiles indicates so, don't align it.
-    if (llvm::shouldOptimizeForSize(ChainBB, PSI, MBFI.get()) &&
-        !TLI->alignLoopsWithOptSize())
-      continue;
-
-    // Check for the existence of a non-layout predecessor which would benefit
-    // from aligning this block.
-    MachineBasicBlock *LayoutPred =
-        &*std::prev(MachineFunction::iterator(ChainBB));
-
-    auto DetermineMaxAlignmentPadding = [&]() {
-      // Set the maximum bytes allowed to be emitted for alignment.
-      unsigned MaxBytes;
-      if (MaxBytesForAlignmentOverride.getNumOccurrences() > 0)
-        MaxBytes = MaxBytesForAlignmentOverride;
-      else
-        MaxBytes = TLI->getMaxPermittedBytesForAlignment(ChainBB);
-      ChainBB->setMaxBytesForAlignment(MaxBytes);
-    };
-
-    // Force alignment if all the predecessors are jumps. We already checked
-    // that the block isn't cold above.
-    if (!LayoutPred->isSuccessor(ChainBB)) {
-      ChainBB->setAlignment(LoopAlign);
-      DetermineMaxAlignmentPadding();
-      continue;
-    }
-
-    // Align this block if the layout predecessor's edge into this block is
-    // cold relative to the block. When this is true, other predecessors make up
-    // all of the hot entries into the block and thus alignment is likely to be
-    // important.
-    BranchProbability LayoutProb =
-        MBPI->getEdgeProbability(LayoutPred, ChainBB);
-    BlockFrequency LayoutEdgeFreq = MBFI->getBlockFreq(LayoutPred) * LayoutProb;
-    if (LayoutEdgeFreq <= (Freq * ColdProb)) {
-      ChainBB->setAlignment(LoopAlign);
-      DetermineMaxAlignmentPadding();
-    }
-  }
-
-  const bool HasMaxBytesOverride =
-      MaxBytesForAlignmentOverride.getNumOccurrences() > 0;
-
-  if (AlignAllBlock)
-    // Align all of the blocks in the function to a specific alignment.
-    for (MachineBasicBlock &MBB : *F) {
-      if (HasMaxBytesOverride)
-        MBB.setAlignment(Align::fromLog2(AlignAllBlock),
-                         MaxBytesForAlignmentOverride);
-      else
-        MBB.setAlignment(Align::fromLog2(AlignAllBlock));
-    }
-  else if (AlignAllNonFallThruBlocks) {
-    // Align all of the blocks that have no fall-through predecessors to a
-    // specific alignment.
-    for (auto MBI = std::next(F->begin()), MBE = F->end(); MBI != MBE; ++MBI) {
-      auto LayoutPred = std::prev(MBI);
-      if (!LayoutPred->isSuccessor(&*MBI)) {
-        if (HasMaxBytesOverride)
-          MBI->setAlignment(Align::fromLog2(AlignAllNonFallThruBlocks),
-                            MaxBytesForAlignmentOverride);
-        else
-          MBI->setAlignment(Align::fromLog2(AlignAllNonFallThruBlocks));
-      }
-    }
-  }
+  alignMachineBlocks(*F, *MLI, MBFIBlockAlignmentProfile(*MBFI, *MBPI, PSI));
 }
 
 /// Tail duplicate \p BB into (some) predecessors if profitable, repeating if
@@ -3610,7 +3457,6 @@ bool MachineBlockPlacement::run(MachineFunction &MF) {
   OptLevel = F->getTarget().getOptLevel();
 
   TII = MF.getSubtarget().getInstrInfo();
-  TLI = MF.getSubtarget().getTargetLowering();
 
   // Initialize PreferredLoopExit to nullptr here since it may never be set if
   // there are no MachineLoops.
