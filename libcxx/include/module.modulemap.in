@@ -2474,6 +2474,9 @@ module std {
         module search_n {
           header "__pstl/backends/statpart/search_n.h"
         }
+        module sort {
+          header "__pstl/backends/statpart/sort.h"
+        }
         module stable_sort {
           header "__pstl/backends/statpart/stable_sort.h"
         }

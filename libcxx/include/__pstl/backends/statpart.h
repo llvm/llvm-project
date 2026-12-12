@@ -26,6 +26,7 @@
 #include <__pstl/backends/statpart/reverse.h>
 #include <__pstl/backends/statpart/search.h>
 #include <__pstl/backends/statpart/search_n.h>
+#include <__pstl/backends/statpart/sort.h>
 #include <__pstl/backends/statpart/stable_sort.h>
 #include <__pstl/backends/statpart/swap_ranges.h>
 #include <__pstl/backends/statpart/transform.h>
