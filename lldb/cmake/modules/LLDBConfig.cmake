@@ -292,6 +292,11 @@ if (LLDB_ENABLE_PYTHON)
   if (LLDB_ENABLE_PYTHON_LIMITED_API AND SWIG_VERSION VERSION_LESS PYTHON_LIMITED_API_MIN_SWIG_VERSION)
     message(SEND_ERROR "LLDB_ENABLE_PYTHON_LIMITED_API is not compatible with SWIG ${SWIG_VERSION} (requires SWIG ${PYTHON_LIMITED_API_MIN_SWIG_VERSION})")
   endif()
+  if (LLDB_ENABLE_PYTHON_LIMITED_API
+      AND DEFINED Python3_Development.SABIModule_FOUND
+      AND NOT Python3_Development.SABIModule_FOUND)
+    message(SEND_ERROR "LLDB_ENABLE_PYTHON_LIMITED_API requires the Python stable ABI (Development.SABIModule), which could not be found")
+  endif()
 
 else()
   # Even if Python scripting is disabled, we still need a Python interpreter to
