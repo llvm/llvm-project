@@ -1,9 +1,9 @@
 // REQUIRES: amdgpu-registered-target
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fclangir -fcuda-is-device -emit-cir %s -o %t.amd.cir
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fclangir -fcuda-is-device -verify -emit-cir %s -o %t.amd.cir
 // RUN: FileCheck --check-prefix=CIR %s --input-file=%t.amd.cir
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fclangir -fcuda-is-device -emit-llvm %s -o %t.amd-cir.ll
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fclangir -fcuda-is-device -verify -emit-llvm %s -o %t.amd-cir.ll
 // RUN: FileCheck --check-prefixes=LLVM,AMD %s --input-file=%t.amd-cir.ll
-// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fcuda-is-device -emit-llvm %s -o %t.amd.ll
+// RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fcuda-is-device -verify -emit-llvm %s -o %t.amd.ll
 // RUN: FileCheck --check-prefixes=LLVM,AMD %s --input-file=%t.amd.ll
 // RUN: %clang_cc1 -triple spirv64-amd-amdhsa -x hip -fclangir -fcuda-is-device -emit-cir %s -o %t.spv.cir
 // RUN: FileCheck --check-prefix=CIR %s --input-file=%t.spv.cir
@@ -56,6 +56,17 @@ __device__ void addrspace() {
   // AMD: fence syncscope("agent") seq_cst, !mmra ![[BOTH:[0-9]+]]
   // SPV: fence syncscope("device") seq_cst, !mmra ![[BOTH:[0-9]+]]
   __builtin_amdgcn_fence(__ATOMIC_SEQ_CST, "agent", "local", "global");
+}
+
+// CIR-LABEL: @_Z13invalid_orderv
+// CIR-NOT: cir.atomic.fence
+// CIR: cir.return
+// LLVM-LABEL: @_Z13invalid_orderv
+// LLVM-NOT: fence
+// LLVM: ret void
+__device__ void invalid_order() {
+  __builtin_amdgcn_fence(__ATOMIC_RELAXED, "workgroup"); // expected-warning {{memory order argument to atomic operation is invalid}}
+  __builtin_amdgcn_fence(42, "workgroup"); // expected-warning {{memory order argument to atomic operation is invalid}}
 }
 
 // LLVM-DAG: ![[GLOBAL]] = !{!"amdgpu-synchronize-as", !"global"}

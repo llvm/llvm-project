@@ -35,24 +35,18 @@ static mlir::Value emitAMDGPUConstantPtrIntrinsic(CIRGenFunction &cgf,
   return builder.emitIntrinsicCallOp(loc, name, retTy, mlir::ValueRange{});
 }
 
-/// Map a constant integral to memory order.
+/// Map a constant integral to memory order. Sema only warns about invalid
+/// orders, which are lowered as relaxed like mapCABIAtomicOrdering does.
 static cir::MemOrder decodeAtomicOrder(const Expr *arg, ASTContext &ctx) {
   Expr::EvalResult orderRes;
+  // SPIR-V AMDHSA skips Sema, so keep a non-constant order conservative.
   if (!arg->EvaluateAsInt(orderRes, ctx))
     return cir::MemOrder::SequentiallyConsistent;
-  switch (orderRes.Val.getInt().getZExtValue()) {
-  case 0:
+  uint64_t constOrder = orderRes.Val.getInt().getZExtValue();
+  if (!cir::isValidCIRAtomicOrderingCABI(constOrder))
     return cir::MemOrder::Relaxed;
-  case 1: // consume -> acquire
-  case 2:
-    return cir::MemOrder::Acquire;
-  case 3:
-    return cir::MemOrder::Release;
-  case 4:
-    return cir::MemOrder::AcquireRelease;
-  default:
-    return cir::MemOrder::SequentiallyConsistent;
-  }
+  auto order = static_cast<cir::MemOrder>(constOrder);
+  return order == cir::MemOrder::Consume ? cir::MemOrder::Acquire : order;
 }
 
 /// Map an AMDGPU sync-scope string-literal argument onto cir::SyncScopeKind.
@@ -1344,6 +1338,10 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return cir::FshrOp::create(builder, loc, ty, arg0, arg1, arg2).getResult();
   }
   case AMDGPU::BI__builtin_amdgcn_fence: {
+    // Like __atomic_thread_fence, emit nothing for a relaxed or invalid order.
+    cir::MemOrder order = decodeAtomicOrder(expr->getArg(0), getContext());
+    if (order == cir::MemOrder::Relaxed)
+      return mlir::Value{};
     // The scope uses AMDGPU spelling on every target, like mapScopeToSPIRV.
     const llvm::Triple &triple = getTarget().getTriple();
     std::optional<std::pair<llvm::AtomicScope, bool>> parsed;
@@ -1378,8 +1376,7 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
           &getMLIRContext(), "amdgpu-synchronize-as", as));
 
     auto fence = cir::AtomicFenceOp::create(
-        builder, getLoc(expr->getExprLoc()),
-        decodeAtomicOrder(expr->getArg(0), getContext()),
+        builder, getLoc(expr->getExprLoc()), order,
         cir::SyncScopeKindAttr::get(&getMLIRContext(),
                                     convertAtomicScopeToCIR(parsed->first)));
     if (!mmras.empty())
