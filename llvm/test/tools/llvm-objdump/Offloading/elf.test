@@ -53,3 +53,17 @@ Sections:
 # CHECK-NEXT:triple          nvptx64-nvidia-cuda
 # CHECK-NEXT:producer        none
 # CHECK-NEXT:image size      0 bytes
+# CHECK-EMPTY:
+# CHECK-NEXT:OFFLOADING IMAGE [4]:
+# CHECK-NEXT:kind            spir-v
+# CHECK-NEXT:arch            generic
+# CHECK-NEXT:triple          spirv64-unknown-unknown
+# CHECK-NEXT:producer        sycl
+# CHECK-NEXT:image size      0 bytes
+# CHECK-EMPTY:
+# CHECK-NEXT:OFFLOADING IMAGE [5]:
+# CHECK-NEXT:kind            pisa
+# CHECK-NEXT:arch            generic
+# CHECK-NEXT:triple          pisa-unknown-unknown
+# CHECK-NEXT:producer        sycl
+# CHECK-NEXT:image size      0 bytes
