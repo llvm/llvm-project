@@ -326,6 +326,17 @@ void handleVectorizeLoopsArgs(const llvm::opt::ArgList &Args,
 void handleVectorizeSLPArgs(const llvm::opt::ArgList &Args,
                             llvm::opt::ArgStringList &CmdArgs);
 
+/// Render -funwind-tables=<level> for the unwind tables to generate, and
+/// return their level. -f[no-]asynchronous-unwind-tables and
+/// -f[no-]unwind-tables override the default of \p TC.
+/// \p NeedsAsyncUnwindTables makes asynchronous tables the default, and
+/// \p Freestanding drops the default.
+ToolChain::UnwindTableLevel
+renderUnwindTableArgs(const ToolChain &TC, const llvm::opt::ArgList &Args,
+                      llvm::opt::ArgStringList &CmdArgs,
+                      bool NeedsAsyncUnwindTables = false,
+                      bool Freestanding = false);
+
 // Convert ComplexRangeKind to a string that can be passed as a frontend option.
 std::string complexRangeKindToStr(LangOptions::ComplexRangeKind Range);
 

@@ -6509,26 +6509,8 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   Args.AddLastArg(CmdArgs,
                   options::OPT_fallow_runtime_check_skip_hot_cutoff_EQ);
 
-  // This is a coarse approximation of what llvm-gcc actually does, both
-  // -fasynchronous-unwind-tables and -fnon-call-exceptions interact in more
-  // complicated ways.
-  bool IsAsyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Asynchronous;
-  bool IsSyncUnwindTablesDefault =
-      TC.getDefaultUnwindTableLevel(Args) == ToolChain::UnwindTableLevel::Synchronous;
-
-  bool AsyncUnwindTables = Args.hasFlag(
-      options::OPT_fasynchronous_unwind_tables,
-      options::OPT_fno_asynchronous_unwind_tables,
-      (IsAsyncUnwindTablesDefault || SanitizeArgs.needsUnwindTables()) &&
-          !Freestanding);
-  bool UnwindTables =
-      Args.hasFlag(options::OPT_funwind_tables, options::OPT_fno_unwind_tables,
-                   IsSyncUnwindTablesDefault && !Freestanding);
-  if (AsyncUnwindTables)
-    CmdArgs.push_back("-funwind-tables=2");
-  else if (UnwindTables)
-     CmdArgs.push_back("-funwind-tables=1");
+  ToolChain::UnwindTableLevel UnwindTables = renderUnwindTableArgs(
+      TC, Args, CmdArgs, SanitizeArgs.needsUnwindTables(), Freestanding);
 
   // Sframe unwind tables are independent of the other types. Although also
   // defined for aarch64, only x86_64 support is implemented at the moment.
@@ -8707,7 +8689,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
 
   const bool HasDefaultDwarf2CFIASM =
       (Triple.isOSBinFormatELF() || Triple.isOSBinFormatMachO()) &&
-      (EH || UnwindTables || AsyncUnwindTables ||
+      (EH || UnwindTables != ToolChain::UnwindTableLevel::None ||
        DebugInfoKind != llvm::codegenoptions::NoDebugInfo);
   if (Args.hasFlag(options::OPT_fdwarf2_cfi_asm,
                    options::OPT_fno_dwarf2_cfi_asm, HasDefaultDwarf2CFIASM))

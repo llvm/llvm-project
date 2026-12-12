@@ -157,5 +157,12 @@ void FunctionAttrPass::runOnOperation() {
                          llvmFuncOpName)),
         mlir::BoolAttr::get(context, true));
 
+  if (uwtableKind != mlir::LLVM::uwtable::UWTableKind::None &&
+      !func.isDeclaration())
+    func->setAttr(getLlvmFuncPropertyAttrName(
+                      context, mlir::LLVM::LLVMFuncOp::getUwtableKindAttrName(
+                                   llvmFuncOpName)),
+                  mlir::LLVM::UWTableKindAttr::get(context, uwtableKind));
+
   LLVM_DEBUG(llvm::dbgs() << "=== End " DEBUG_TYPE " ===\n");
 }

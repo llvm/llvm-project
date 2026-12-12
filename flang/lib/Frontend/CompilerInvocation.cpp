@@ -409,6 +409,17 @@ static void parseCodeGenArgs(Fortran::frontend::CodeGenOptions &opts,
   if (args.hasArg(clang::options::OPT_fno_optimize_sibling_calls))
     opts.DisableTailCalls = 1;
 
+  // -funwind-tables=1 (synchronous) or -funwind-tables=2 (asynchronous).
+  if (const llvm::opt::Arg *a =
+          args.getLastArg(clang::options::OPT_funwind_tables_EQ)) {
+    unsigned level;
+    if (llvm::StringRef(a->getValue()).getAsInteger(10, level) || level > 2)
+      diags.Report(clang::diag::err_drv_invalid_value)
+          << a->getAsString(args) << a->getValue();
+    else
+      opts.UnwindTables = level;
+  }
+
   // -fplt / -fno-plt. The driver forwards only -fno-plt, and only for ELF
   // x86 and AArch64. Last flag wins if both reach the frontend.
   opts.NoPLT = args.hasFlag(clang::options::OPT_fno_plt,
