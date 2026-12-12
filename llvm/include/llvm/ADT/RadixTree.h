@@ -165,10 +165,11 @@ private:
     while (Node *Child = Curr->findChild(Key)) {
       auto [I1, I2] = llvm::mismatch(Key, Child->Key);
       Key = make_range(I1, Key.end());
-      // After a split, findChild fails and the rest of Key becomes a new child.
-      if (I2 != Child->Key.end())
-        Child->split(I2);
       Curr = Child;
+      if (I2 != Child->Key.end()) {
+        Child->split(I2);
+        break;
+      }
     }
     if (Key.empty())
       return *Curr;
@@ -198,6 +199,7 @@ private:
     }
 
     void advance() {
+      assert(Curr);
       Curr = Curr->findChild(Query);
       if (!Curr)
         return;
