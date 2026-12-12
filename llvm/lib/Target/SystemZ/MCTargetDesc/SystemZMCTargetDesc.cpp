@@ -237,51 +237,42 @@ static MCInstrAnalysis *createSystemZMCInstrAnalysis(const MCInstrInfo *Info) {
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void
 LLVMInitializeSystemZTargetMC() {
-  // Register the MCAsmInfo.
-  TargetRegistry::RegisterMCAsmInfo(getTheSystemZTarget(),
-                                    createSystemZMCAsmInfo);
+  for (Target *T : {&getTheSystemZTarget(), &getTheSystemZ32Target()}) {
+    // Register the MCAsmInfo.
+    TargetRegistry::RegisterMCAsmInfo(*T, createSystemZMCAsmInfo);
 
-  // Register the MCCodeEmitter.
-  TargetRegistry::RegisterMCCodeEmitter(getTheSystemZTarget(),
-                                        createSystemZMCCodeEmitter);
+    // Register the MCCodeEmitter.
+    TargetRegistry::RegisterMCCodeEmitter(*T, createSystemZMCCodeEmitter);
 
-  // Register the MCInstrInfo.
-  TargetRegistry::RegisterMCInstrInfo(getTheSystemZTarget(),
-                                      createSystemZMCInstrInfo);
+    // Register the MCInstrInfo.
+    TargetRegistry::RegisterMCInstrInfo(*T, createSystemZMCInstrInfo);
 
-  // Register the MCRegisterInfo.
-  TargetRegistry::RegisterMCRegInfo(getTheSystemZTarget(),
-                                    createSystemZMCRegisterInfo);
+    // Register the MCRegisterInfo.
+    TargetRegistry::RegisterMCRegInfo(*T, createSystemZMCRegisterInfo);
 
-  // Register the MCSubtargetInfo.
-  TargetRegistry::RegisterMCSubtargetInfo(getTheSystemZTarget(),
-                                          createSystemZMCSubtargetInfo);
+    // Register the MCSubtargetInfo.
+    TargetRegistry::RegisterMCSubtargetInfo(*T, createSystemZMCSubtargetInfo);
 
-  // Register the MCAsmBackend.
-  TargetRegistry::RegisterMCAsmBackend(getTheSystemZTarget(),
-                                       createSystemZMCAsmBackend);
+    // Register the MCAsmBackend.
+    TargetRegistry::RegisterMCAsmBackend(*T, createSystemZMCAsmBackend);
 
-  // Register the MCInstPrinter.
-  TargetRegistry::RegisterMCInstPrinter(getTheSystemZTarget(),
-                                        createSystemZMCInstPrinter);
+    // Register the MCInstPrinter.
+    TargetRegistry::RegisterMCInstPrinter(*T, createSystemZMCInstPrinter);
 
-  // Register the asm streamer.
-  TargetRegistry::RegisterAsmStreamer(getTheSystemZTarget(),
-                                      createSystemZAsmStreamer);
+    // Register the asm streamer.
+    TargetRegistry::RegisterAsmStreamer(*T, createSystemZAsmStreamer);
 
-  // Register the asm target streamer.
-  TargetRegistry::RegisterAsmTargetStreamer(getTheSystemZTarget(),
-                                            createAsmTargetStreamer);
+    // Register the asm target streamer.
+    TargetRegistry::RegisterAsmTargetStreamer(*T, createAsmTargetStreamer);
 
-  // Register the obj streamer
-  TargetRegistry::RegisterObjectTargetStreamer(getTheSystemZTarget(),
-                                               createObjectTargetStreamer);
+    // Register the obj streamer
+    TargetRegistry::RegisterObjectTargetStreamer(*T,
+                                                 createObjectTargetStreamer);
 
-  // Register the null streamer
-  TargetRegistry::RegisterNullTargetStreamer(getTheSystemZTarget(),
-                                             createNullTargetStreamer);
+    // Register the null streamer
+    TargetRegistry::RegisterNullTargetStreamer(*T, createNullTargetStreamer);
 
-  // Register the MCInstrAnalysis.
-  TargetRegistry::RegisterMCInstrAnalysis(getTheSystemZTarget(),
-                                          createSystemZMCInstrAnalysis);
+    // Register the MCInstrAnalysis.
+    TargetRegistry::RegisterMCInstrAnalysis(*T, createSystemZMCInstrAnalysis);
+  }
 }

@@ -557,6 +557,12 @@ std::unique_ptr<TargetInfo> AllocateTarget(const llvm::Triple &Triple,
       return std::make_unique<SparcV9TargetInfo>(Triple, Opts);
     }
 
+  case llvm::Triple::systemz32:
+    // 32-bit SystemZ is only supported on z/OS.
+    if (os != llvm::Triple::ZOS)
+      return nullptr;
+    return std::make_unique<ZOSTargetInfo<SystemZTargetInfo>>(Triple, Opts);
+
   case llvm::Triple::systemz:
     switch (os) {
     case llvm::Triple::Linux:
