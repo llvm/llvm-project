@@ -161,7 +161,7 @@ define i64 @live_out_no_other_mask_users(i64 %k, i64 %n) {
 ; CHECK-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
 ; CHECK-EMPTY:
 ; CHECK-NEXT:    vector.body:
-; CHECK-NEXT:      ir<%iv> = WIDEN-INDUCTION nuw nsw ir<0>, ir<1>, vp<[[VP0]]>
+; CHECK-NEXT:      ir<%iv> = WIDEN-INDUCTION nuw snsw ir<0>, ir<1>, vp<[[VP0]]>
 ; CHECK-NEXT:      EMIT vp<%index.next> = add vp<[[VP3]]>, vp<[[VP1]]>
 ; CHECK-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
 ; CHECK-NEXT:    No successors
@@ -207,7 +207,7 @@ define i64 @live_out_no_other_mask_users(i64 %k, i64 %n) {
 ; ALM-NEXT:  vp<[[VP3:%[0-9]+]]> = CANONICAL-IV
 ; ALM-EMPTY:
 ; ALM-NEXT:    vector.body:
-; ALM-NEXT:      ir<%iv> = WIDEN-INDUCTION nuw nsw ir<0>, ir<1>, vp<[[VP0]]>
+; ALM-NEXT:      ir<%iv> = WIDEN-INDUCTION nuw snsw ir<0>, ir<1>, vp<[[VP0]]>
 ; ALM-NEXT:      EMIT vp<%index.next> = add vp<[[VP3]]>, vp<[[VP1]]>
 ; ALM-NEXT:      EMIT branch-on-count vp<%index.next>, vp<[[VP2]]>
 ; ALM-NEXT:    No successors
