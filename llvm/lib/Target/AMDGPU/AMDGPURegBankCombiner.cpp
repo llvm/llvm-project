@@ -280,14 +280,38 @@ bool AMDGPURegBankCombinerImpl::matchFPMinMaxToMed3(
   if (K0->Value > K1->Value)
     return false;
 
-  // For IEEE=false perform combine only when it's safe to assume that there are
-  // no NaN inputs. Most often MI is marked with nnan fast math flag.
-  // For IEEE=true consider NaN inputs. fmed3(NaN, K0, K1) is equivalent to
-  // min(min(NaN, K0), K1). Safe to fold for min(max(Val, K0), K1) since inner
-  // nodes(max/min) have same behavior when one input is NaN and other isn't.
-  // Don't consider max(min(SNaN, K1), K0) since there is no isKnownNeverQNaN,
-  // also post-legalizer inputs to min/max are fcanonicalized (never SNaN).
-  if ((getIEEE() && isFminnumLike(MI)) || VT->isKnownNeverNaN(Dst)) {
+  // fmed3(NaN, K0, K1) is equivalent to min(min(NaN, K0), K1), so folding is
+  // only safe if it agrees with the min/max sequence for a NaN input.
+  //
+  // min(max(Val, K0), K1): the inner nodes (max/min) have the same behavior
+  // when one input is NaN and the other isn't, so this is safe to fold. For
+  // IEEE=true always fold. For IEEE=false fold only if the result is known
+  // not to be NaN, most often because MI is marked with the nnan fast math
+  // flag.
+  //
+  // max(min(Val, K1), K0): for a NaN Val the min returns K1 and the max
+  // returns K1, but fmed3 returns K0. Fold only if Val is known not to be NaN,
+  // or the inner min is marked nnan (a NaN input is then poison). There is no
+  // isKnownNeverQNaN, so a Val that may only be SNaN is treated like any
+  // other possible NaN.
+  bool OuterIsMin = isFminnumLike(MI);
+  bool Safe;
+  if (OuterIsMin) {
+    Safe = getIEEE() || VT->isKnownNeverNaN(Dst);
+  } else {
+    // Outer max: the inner min is the operand that isn't K0. Look through
+    // copies, regbankselect may have copied K0 to a VGPR.
+
+    // Don't check MI's result: a QNaN input is absorbed by the constants, so
+    // the result is never NaN, yet fmed3 returns K0 there and the original
+    // returns K1.
+    MachineInstr *Inner = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
+    if (!isFminnumLike(*Inner))
+      Inner = getDefIgnoringCopies(MI.getOperand(2).getReg(), MRI);
+    Safe = Inner->getFlag(MachineInstr::MIFlag::FmNoNans) ||
+           VT->isKnownNeverNaN(Val);
+  }
+  if (Safe) {
     // Don't fold single use constant that can't be inlined.
     if ((!MRI.hasOneNonDBGUse(K0->VReg) || TII.isInlineConstant(K0->Value)) &&
         (!MRI.hasOneNonDBGUse(K1->VReg) || TII.isInlineConstant(K1->Value))) {
