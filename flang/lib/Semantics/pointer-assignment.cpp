@@ -603,6 +603,11 @@ bool CheckPointerAssignment(SemanticsContext &context, const SomeExpr &lhs,
   checker.set_isBoundsRemapping(isBoundsRemapping);
   checker.set_isAssumedRank(isAssumedRank);
   bool lhsOk{checker.CheckLeftHandSide(lhs)};
+  if (IsAssumedRank(rhs)) { // C838
+    context.foldingContext().messages().Say(
+        "The target of a pointer assignment must not be an assumed-rank dummy argument"_err_en_US);
+    return false;
+  }
   bool rhsOk{checker.Check(rhs)};
   return lhsOk && rhsOk; // don't short-circuit
 }
