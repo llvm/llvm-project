@@ -3536,6 +3536,14 @@ The AMDGPU backend supports the following LLVM IR attributes.
 * - "amdgpu-partial-unroll-threshold"
   - Set base cost threshold preference for partial and runtime loop unrolling within this function, default is 150.
     This is independent of `amdgpu-unroll-threshold`, which controls the threshold used for full unrolling.
+* - "amdgpu-atomic-optimizer-divergent-address" true/false.
+  - Specify whether the atomic optimizer may rewrite integer atomics with a divergent address or buffer voffset in this function into a wave_match, scan, single-lane atomic and bpermute sequence.
+    The rewrite only helps when several active lanes of a wave access the same address.
+    When few lanes are active, or the lanes access different addresses, it only adds overhead.
+    Default is true.
+    The uniform-address atomic optimization is not affected.
+
+    This is only relevant on GFX13+.
 * - "amdgpu-max-num-workgroups"="x,y,z"
   - Specify the maximum number of work groups for the kernel dispatch in the X, Y, and Z dimensions.
     Each number must be >= 1.
