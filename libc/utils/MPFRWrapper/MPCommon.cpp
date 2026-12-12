@@ -8,6 +8,7 @@
 
 #include "MPCommon.h"
 
+#include "src/__support/CPP/algorithm.h"
 #include "src/__support/CPP/string_view.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/cast.h"
@@ -633,11 +634,98 @@ template <> long double MPFRNumber::as<long double>() const {
   return mpfr_get_ld(value, mpfr_rounding);
 }
 
+namespace {
+
+// Convert an MPFR value directly to IEEE 754 binary16
+// (https://ieeexplore.ieee.org/document/8766229) without intermediate rounding
+// through float/double and without mutating MPFR global exponent state.
+template <typename T>
+T mpfr_to_binary16(const mpfr_t value, mpfr_rnd_t mpfr_rounding) {
+  using Bits = FPBits<T>;
+
+  if (mpfr_nan_p(value))
+    return Bits::quiet_nan().get_val();
+
+  Sign sign = mpfr_signbit(value) ? Sign::NEG : Sign::POS;
+  if (mpfr_inf_p(value))
+    return Bits::inf(sign).get_val();
+  if (mpfr_zero_p(value))
+    return Bits::zero(sign).get_val();
+
+  // In MPFR, a non-zero finite value is (-1)^sign * m * 2^exp with
+  // 0.5 <= m < 1, so unbiased_exp = exp - 1 satisfies
+  // 2^unbiased_exp <= |value| < 2^(unbiased_exp + 1).
+  mpfr_exp_t unbiased_exp = mpfr_get_exp(value) - 1;
+
+  auto overflow_result = [&]() -> T {
+    switch (mpfr_rounding) {
+    case MPFR_RNDN:
+      return Bits::inf(sign).get_val();
+    case MPFR_RNDZ:
+      return Bits::max_normal(sign).get_val();
+    case MPFR_RNDD:
+      return sign.is_pos() ? Bits::max_normal(Sign::POS).get_val()
+                           : Bits::inf(Sign::NEG).get_val();
+    case MPFR_RNDU:
+      return sign.is_neg() ? Bits::max_normal(Sign::NEG).get_val()
+                           : Bits::inf(Sign::POS).get_val();
+    default:
+      __builtin_unreachable();
+    }
+  };
+
+  if (unbiased_exp > 15)
+    return overflow_result();
+
+  if (unbiased_exp < -25) {
+    if ((mpfr_rounding == MPFR_RNDU && sign.is_pos()) ||
+        (mpfr_rounding == MPFR_RNDD && sign.is_neg()))
+      return Bits::min_subnormal(sign).get_val();
+    return Bits::zero(sign).get_val();
+  }
+
+  uint16_t sign_bits = sign.is_neg() ? uint16_t(0x8000U) : uint16_t(0U);
+
+  if (unbiased_exp < -14) {
+    // Subnormal range (including underflow boundary at 2^-25 and carry into
+    // min_normal at 2^-14): scale by 2^24 exactly and round directly to an
+    // integer in [-1024, 1024].
+    mpfr_t scaled;
+    mpfr_init2(scaled, cpp::max<mpfr_prec_t>(mpfr_get_prec(value), 12));
+    mpfr_mul_2si(scaled, value, 24, MPFR_RNDN);
+    mpfr_rint(scaled, scaled, mpfr_rounding);
+    long k = mpfr_get_si(scaled, MPFR_RNDN);
+    mpfr_clear(scaled);
+    uint16_t abs_k = static_cast<uint16_t>(k < 0 ? -k : k);
+    return Bits(static_cast<uint16_t>(sign_bits | abs_k)).get_val();
+  }
+
+  // Normal range (-14 <= unbiased_exp <= 15): round directly to 11 bits of
+  // significand precision.
+  mpfr_t rounded;
+  mpfr_init2(rounded, 11);
+  mpfr_set(rounded, value, mpfr_rounding);
+  if (mpfr_inf_p(rounded) || mpfr_get_exp(rounded) > 16) {
+    mpfr_clear(rounded);
+    return overflow_result();
+  }
+
+  mpfr_exp_t e = mpfr_get_exp(rounded);
+  mpfr_mul_2si(rounded, rounded, 11 - e, MPFR_RNDN);
+  long m = mpfr_get_si(rounded, MPFR_RNDN);
+  mpfr_clear(rounded);
+  uint16_t abs_m = static_cast<uint16_t>(m < 0 ? -m : m);
+  uint16_t biased_exp = static_cast<uint16_t>(e + 14);
+  uint16_t result_bits = static_cast<uint16_t>(
+      sign_bits | static_cast<uint16_t>(biased_exp << 10) | (abs_m & 0x03ffU));
+  return Bits(result_bits).get_val();
+}
+
+} // namespace
+
 #ifdef LIBC_TYPES_HAS_FLOAT16
 template <> float16 MPFRNumber::as<float16>() const {
-  // TODO: Either prove that this cast won't cause double-rounding errors, or
-  // find a better way to get a float16.
-  return fputil::cast<float16>(mpfr_get_d(value, mpfr_rounding));
+  return mpfr_to_binary16<float16>(value, mpfr_rounding);
 }
 #endif
 
