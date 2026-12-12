@@ -599,6 +599,8 @@ struct NarrowLoopBounds final : OpInterfaceRewritePattern<LoopLikeOpInterface> {
               solver, ValueRange{maybeLb, maybeUb, maybeStep, indVar}, ranges)))
         continue;
 
+      const ConstantIntRanges &lbRange = ranges[0];
+      const ConstantIntRanges &ubRange = ranges[1];
       const ConstantIntRanges &stepRange = ranges[2];
       const ConstantIntRanges &indVarRange = ranges[3];
 
@@ -625,6 +627,10 @@ struct NarrowLoopBounds final : OpInterfaceRewritePattern<LoopLikeOpInterface> {
         }
 
         if (castKind == CastKind::None)
+          continue;
+
+        if (checkTruncatability(lbRange, targetBitwidth) != CastKind::Both ||
+            checkTruncatability(ubRange, targetBitwidth) != CastKind::Both)
           continue;
 
         // Check if indVar + step fits in the narrowed type.
