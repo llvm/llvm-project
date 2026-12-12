@@ -228,13 +228,18 @@ bool CtxInstrumentationLowerer::lowerFunction(Function &F) {
 
   // Probably pointless to try to do anything here, unlikely to be
   // performance-affecting.
-  if (!llvm::canReturn(F)) {
+  // Presplit coroutines are split later into a ramp and resume functions, the
+  // latter possibly running on other threads after the ramp returned, so the
+  // context the ramp obtained wouldn't be valid there.
+  const bool IsPresplitCoroutine = F.isPresplitCoroutine();
+  if (!llvm::canReturn(F) || IsPresplitCoroutine) {
     for (auto &BB : F)
       for (auto &I : make_early_inc_range(BB))
         if (isa<InstrProfCntrInstBase>(&I))
           I.eraseFromParent();
     if (ContextRootSet.contains(&F))
-      emitUnsupportedRootError(F, "it does not return");
+      emitUnsupportedRootError(F, IsPresplitCoroutine ? "it is a coroutine"
+                                                      : "it does not return");
     return true;
   }
 
