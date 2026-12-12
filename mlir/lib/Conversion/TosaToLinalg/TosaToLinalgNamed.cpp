@@ -866,25 +866,27 @@ public:
     auto accType =
         outputType.clone(getAccumulationType(outputType.getElementType()));
 
+    Type aZpTy = getElementTypeOrSelf(adaptor.getAZp().getType());
+    Type bZpTy = getElementTypeOrSelf(adaptor.getBZp().getType());
+    if (aZpTy.isUnsignedInteger() || bZpTy.isUnsignedInteger())
+      return rewriter.notifyMatchFailure(
+          op, "unsigned integer zero points are not supported");
+
     FailureOr<int64_t> maybeAZp = op.getAZeroPoint();
     FailureOr<int64_t> maybeBZp = op.getBZeroPoint();
-    if (failed(maybeAZp))
-      return rewriter.notifyMatchFailure(
-          op, "input A zero point cannot be statically determined");
-    if (failed(maybeBZp))
-      return rewriter.notifyMatchFailure(
-          op, "input B zero point cannot be statically determined");
-
-    const int64_t aZpVal = *maybeAZp;
-    const int64_t bZpVal = *maybeBZp;
-
-    if (op.verifyAZeroPoint(aZpVal).failed())
+    if (succeeded(maybeAZp) && failed(op.verifyAZeroPoint(*maybeAZp)))
       return rewriter.notifyMatchFailure(
           op, "input A zero point must be zero for non-int8 integer types");
-
-    if (op.verifyBZeroPoint(bZpVal).failed())
+    if (succeeded(maybeBZp) && failed(op.verifyBZeroPoint(*maybeBZp)))
       return rewriter.notifyMatchFailure(
           op, "input B zero point must be zero for non-int8 integer types");
+
+    OpFoldResult preparedAZp =
+        prepareZeroPoint(op, adaptor.getAZp(), maybeAZp,
+                         "a_zp must be zero for non-int8 types", rewriter);
+    OpFoldResult preparedBZp =
+        prepareZeroPoint(op, adaptor.getBZp(), maybeBZp,
+                         "b_zp must be zero for non-int8 types", rewriter);
 
     const int64_t outputRank = outputType.getRank();
     auto [a, b, zeroTensor] =
@@ -892,17 +894,16 @@ public:
                               accType, /*transposeB=*/false);
 
     Value aZp, bZp;
-    const bool hasNonzeroZeroPoint = aZpVal != 0 || bZpVal != 0;
-    if (hasNonzeroZeroPoint) {
-      aZp = arith::ConstantOp::create(rewriter, loc,
-                                      rewriter.getI32IntegerAttr(aZpVal));
-      bZp = arith::ConstantOp::create(rewriter, loc,
-                                      rewriter.getI32IntegerAttr(bZpVal));
+    const bool useQuantizedMatmul =
+        shouldApplyZeroPoint(preparedAZp) || shouldApplyZeroPoint(preparedBZp);
+    if (useQuantizedMatmul) {
+      aZp = materializeZeroPointAsI32(loc, preparedAZp, rewriter);
+      bZp = materializeZeroPointAsI32(loc, preparedBZp, rewriter);
     }
 
     Value result;
     if (outputRank == 2) {
-      if (!hasNonzeroZeroPoint) {
+      if (!useQuantizedMatmul) {
         result =
             linalg::MatmulOp::create(rewriter, loc, TypeRange{accType},
                                      ValueRange{a, b}, ValueRange{zeroTensor})
@@ -914,7 +915,7 @@ public:
                      .getResult(0);
       }
     } else if (outputRank == 3) {
-      if (!hasNonzeroZeroPoint) {
+      if (!useQuantizedMatmul) {
         result = linalg::BatchMatmulOp::create(
                      rewriter, loc, TypeRange{accType}, ValueRange{a, b},
                      ValueRange{zeroTensor})
@@ -943,7 +944,7 @@ public:
           cast<RankedTensorType>(collapsedInit.getType());
       Value collapsedResult;
 
-      if (!hasNonzeroZeroPoint) {
+      if (!useQuantizedMatmul) {
         collapsedResult =
             linalg::BatchMatmulOp::create(
                 rewriter, loc, TypeRange{collapsedOutputType},
