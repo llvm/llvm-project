@@ -2457,6 +2457,25 @@ void StmtProfiler::VisitCXXNoexceptExpr(const CXXNoexceptExpr *S) {
 
 void StmtProfiler::VisitCXXSafeExpr(const CXXSafeExpr *S) { VisitExpr(S); }
 
+void StmtProfiler::VisitSafeCxxPattern(const SafeCxxPattern *S) {
+  VisitStmt(S);
+  ID.AddInteger(S->getPatternKind());
+  if (S->getName())
+    VisitName(S->getName());
+  if (S->isAlternative())
+    VisitDecl(S->getAlternative());
+}
+
+void StmtProfiler::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *S) {
+  VisitExpr(S);
+  ID.AddBoolean(S->isConcise());
+  ID.AddInteger(S->getNumArms());
+  TypeSourceInfo *TSI = S->getResultTypeInfo();
+  ID.AddBoolean(TSI);
+  if (TSI)
+    VisitType(TSI->getType());
+}
+
 void StmtProfiler::VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *S) {
   VisitExpr(S);
   VisitDecl(S->getAlternative());

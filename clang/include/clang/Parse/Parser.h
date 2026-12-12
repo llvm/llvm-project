@@ -2932,6 +2932,7 @@ private:
   IdentifierInfo *Ident_drp = nullptr;
   IdentifierInfo *Ident_cpy = nullptr;
   IdentifierInfo *Ident_trivial = nullptr;
+  IdentifierInfo *Ident_match = nullptr;
 
   /// Whether the tokens from the current one spell a Safe C++ 'self'
   /// parameter: '[const] self [const] [^ [lifetime]]' followed by ',' or ')'.
@@ -2960,6 +2961,42 @@ private:
   /// The list ends at the '}' or at a ';' that the member declarations
   /// follow; a trailing ',' is allowed.
   void ParseSafeCxxChoiceAlternatives(Decl *ChoiceDecl);
+
+  /// Whether the current token is the Safe C++ `match` that begins a match
+  /// expression: `match` where safety is on, followed by a parenthesized
+  /// operand and then '{' or '->', or by '(' operand ';' (the concise form).
+  /// Otherwise `match` is an ordinary identifier.
+  bool isSafeCxxMatchKeyword();
+
+  /// Parse a Safe C++ match expression:
+  ///   match-expression:
+  ///     'match' '(' expression ')' ( '->' type-id )[opt]
+  ///         '{' match-arm* '}'
+  ///     'match' '(' expression ';' pattern ( 'if' expression )[opt] ')'
+  ///   match-arm:
+  ///     pattern ( 'if' expression )[opt] '=>' expression ';'
+  ExprResult ParseSafeCxxMatchExpression();
+
+  /// Parse the pattern and guard of a match arm, declaring the pattern's
+  /// bindings in the current scope. \p Operand is the match's operand
+  /// declaration. Returns true on error.
+  bool ParseSafeCxxMatchArmHead(Stmt *Operand, SafeCxxMatchExpr::Arm &Arm);
+
+  /// Parse a pattern:
+  ///   pattern:
+  ///     primary-pattern ( '|' primary-pattern )*
+  ///   primary-pattern:
+  ///     '_'
+  ///     identifier ( '@' primary-pattern )[opt]
+  ///     '.' identifier ( '(' pattern ')' )[opt]
+  ///     literal | '-' numeric-literal | '(' expression ')'
+  /// Returns null on error, which has been diagnosed.
+  SafeCxxPattern *ParseSafeCxxPattern();
+  SafeCxxPattern *ParseSafeCxxPrimaryPattern();
+
+  /// Whether a Safe C++ match arm's guard is being parsed; a '=>' then ends
+  /// the expression.
+  bool SafeCxxMatchGuard = false;
 
   /// Whether the current token is the Safe C++ `rel`, `drp` or `cpy` that
   /// relocates, drops or copies its operand: the keyword where safety is

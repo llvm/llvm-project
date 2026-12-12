@@ -337,6 +337,10 @@ Parser::ParseRHSOfBinaryExpression(ExprResult LHS, prec::Level MinPrec) {
     if (NextTokPrec < MinPrec)
       return LHS;
 
+    // Safe C++: the '=>' after a match arm's guard ends the guard.
+    if (SafeCxxMatchGuard && Tok.is(tok::equal) && NextToken().is(tok::greater))
+      return LHS;
+
     // Consume the operator, saving the operator token for error reporting.
     Token OpToken = Tok;
     ConsumeToken();
@@ -1029,6 +1033,13 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
       return ParseCastExpression(CastParseKind::AnyCastExpr,
                                  /*isAddressOfOperand=*/false,
                                  CorrectionBehavior);
+    }
+    // Safe C++: 'match' '(' expression ... ')'
+    if (isSafeCxxMatchKeyword()) {
+      if (NotPrimaryExpression)
+        *NotPrimaryExpression = true;
+      Res = ParseSafeCxxMatchExpression();
+      break;
     }
     // Safe C++: 'safe' '(' expression ')'
     if (isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren)) {
@@ -3745,4 +3756,292 @@ ExprResult Parser::ParseAvailabilityCheckExpr(SourceLocation BeginLoc) {
 
   return Actions.ObjC().ActOnObjCAvailabilityCheckExpr(
       AvailSpecs, BeginLoc, Parens.getCloseLocation());
+}
+
+bool Parser::isSafeCxxMatchKeyword() {
+  if (!isSafeCxxKeyword(Tok, Ident_match) || !NextToken().is(tok::l_paren))
+    return false;
+  // 'match(x)' is a call unless the parentheses are followed by '{' or '->',
+  // or hold a ';' (the concise form).
+  RevertingTentativeParsingAction PA(*this);
+  ConsumeToken();
+  ConsumeParen();
+  if (!SkipUntil(tok::r_paren, tok::semi, StopBeforeMatch))
+    return false;
+  if (Tok.is(tok::semi))
+    return true;
+  ConsumeParen();
+  return Tok.isOneOf(tok::l_brace, tok::arrow);
+}
+
+ExprResult Parser::ParseSafeCxxMatchExpression() {
+  SourceLocation MatchLoc = ConsumeToken();
+  BalancedDelimiterTracker Parens(*this, tok::l_paren);
+  Parens.consumeOpen();
+  // The mutable context and an enclosing arm's guard don't extend into the
+  // match.
+  SafeCxxMutContextReset MutReset(*this);
+  llvm::SaveAndRestore NotGuard(SafeCxxMatchGuard, false);
+
+  ExprResult Operand = ParseExpression();
+  StmtResult OperandStmt =
+      Operand.isInvalid()
+          ? StmtError()
+          : Actions.ActOnSafeCxxMatchOperand(MatchLoc, Operand.get());
+  if (OperandStmt.isInvalid()) {
+    Parens.skipToEnd();
+    if (TryConsumeToken(tok::arrow))
+      SkipUntil(tok::l_brace, StopAtSemi | StopBeforeMatch);
+    if (Tok.is(tok::l_brace)) {
+      ConsumeBrace();
+      SkipUntil(tok::r_brace);
+    }
+    return ExprError();
+  }
+
+  // The concise form: 'match' '(' expression ';' pattern guard[opt] ')'.
+  if (TryConsumeToken(tok::semi)) {
+    ParseScope ArmScope(this, Scope::DeclScope);
+    SafeCxxMatchExpr::Arm Arm{};
+    if (ParseSafeCxxMatchArmHead(OperandStmt.get(), Arm)) {
+      Parens.skipToEnd();
+      return ExprError();
+    }
+    if (Parens.consumeClose())
+      return ExprError();
+    return Actions.BuildSafeCxxMatchExpr(
+        MatchLoc, Parens.getOpenLocation(), OperandStmt.get(),
+        Parens.getCloseLocation(), SourceLocation(), /*ResultType=*/nullptr,
+        SourceLocation(), Arm, /*Concise=*/true, SourceLocation());
+  }
+
+  if (Parens.consumeClose())
+    return ExprError();
+
+  bool Invalid = false;
+  SourceLocation ArrowLoc;
+  TypeSourceInfo *ResultType = nullptr;
+  if (Tok.is(tok::arrow)) {
+    ArrowLoc = ConsumeToken();
+    TypeResult Ty = ParseTypeName();
+    if (Ty.isInvalid()) {
+      Invalid = true;
+    } else {
+      QualType T = Actions.GetTypeFromParser(Ty.get(), &ResultType);
+      if (!ResultType)
+        ResultType = Actions.Context.getTrivialTypeSourceInfo(T, ArrowLoc);
+    }
+  }
+
+  BalancedDelimiterTracker Braces(*this, tok::l_brace);
+  if (Braces.expectAndConsume())
+    return ExprError();
+
+  SmallVector<SafeCxxMatchExpr::Arm, 8> Arms;
+  while (!Tok.isOneOf(tok::r_brace, tok::eof)) {
+    // An arm's bindings are in scope in its guard and expression.
+    ParseScope ArmScope(this, Scope::DeclScope);
+    auto SkipArm = [&] {
+      SkipUntil(tok::semi, tok::r_brace, StopBeforeMatch);
+      TryConsumeToken(tok::semi);
+      Invalid = true;
+    };
+    SafeCxxMatchExpr::Arm Arm{};
+    if (ParseSafeCxxMatchArmHead(OperandStmt.get(), Arm)) {
+      SkipArm();
+      continue;
+    }
+    if (!Tok.is(tok::equal) || !NextToken().is(tok::greater)) {
+      Diag(Tok, diag::err_safecxx_match_expected_fat_arrow);
+      SkipArm();
+      continue;
+    }
+    ConsumeToken();
+    ConsumeToken();
+    ExprResult Body = ParseExpression();
+    if (Body.isInvalid()) {
+      SkipArm();
+      continue;
+    }
+    if (ExpectAndConsume(tok::semi)) {
+      SkipArm();
+      continue;
+    }
+    Arm.Body = Body.get();
+    Arms.push_back(Arm);
+  }
+  if (Braces.consumeClose() || Invalid)
+    return ExprError();
+
+  return Actions.BuildSafeCxxMatchExpr(
+      MatchLoc, Parens.getOpenLocation(), OperandStmt.get(),
+      Parens.getCloseLocation(), ArrowLoc, ResultType,
+      Braces.getOpenLocation(), Arms, /*Concise=*/false,
+      Braces.getCloseLocation());
+}
+
+bool Parser::ParseSafeCxxMatchArmHead(Stmt *Operand,
+                                      SafeCxxMatchExpr::Arm &Arm) {
+  SafeCxxPattern *Pattern = ParseSafeCxxPattern();
+  if (!Pattern)
+    return true;
+  Arm.Pattern = Pattern;
+  // The bindings are declared even if the pattern is invalid, so the guard
+  // can be parsed.
+  bool Invalid =
+      Actions.ActOnSafeCxxMatchArmPattern(getCurScope(), Operand, Pattern,
+                                          Arm.Cond);
+  if (TryConsumeToken(tok::kw_if)) {
+    ExprResult Guard;
+    {
+      llvm::SaveAndRestore InGuard(SafeCxxMatchGuard, true);
+      Guard = ParseExpression();
+    }
+    if (Guard.isUsable())
+      Guard = Actions.ActOnSafeCxxMatchGuard(Guard.get());
+    if (Guard.isInvalid())
+      return true;
+    Arm.Guard = Guard.get();
+  }
+  return Invalid;
+}
+
+SafeCxxPattern *Parser::ParseSafeCxxPattern() {
+  SafeCxxPattern *First = ParseSafeCxxPrimaryPattern();
+  if (!First || Tok.isNot(tok::pipe))
+    return First;
+  SmallVector<SafeCxxPattern *, 4> Branches = {First};
+  while (TryConsumeToken(tok::pipe)) {
+    SafeCxxPattern *Branch = ParseSafeCxxPrimaryPattern();
+    if (!Branch)
+      return nullptr;
+    Branches.push_back(Branch);
+  }
+  return Actions.ActOnSafeCxxOrPattern(Branches);
+}
+
+SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
+  auto Unsupported = [&](unsigned Kind) -> SafeCxxPattern * {
+    Diag(Tok, diag::err_safecxx_match_unsupported_pattern) << Kind;
+    return nullptr;
+  };
+  // A range such as '0..128' lexes as a single numeric literal, and '..0'
+  // as '.' followed by '.0'.
+  auto IsRangeLiteral = [&](const Token &T) {
+    if (!T.is(tok::numeric_constant))
+      return false;
+    SmallString<16> Buffer;
+    StringRef Spelling = PP.getSpelling(T, Buffer);
+    return Spelling.contains("..") || Spelling.starts_with(".");
+  };
+
+  // '_', a binding, or 'name @ pattern'.
+  if (Tok.is(tok::identifier)) {
+    if (NextToken().is(tok::coloncolon)) {
+      Diag(Tok, diag::err_safecxx_match_value_parens);
+      return nullptr;
+    }
+    IdentifierInfo *Name = Tok.getIdentifierInfo();
+    SourceLocation NameLoc = ConsumeToken();
+    if (Name->isStr("_"))
+      return Actions.ActOnSafeCxxWildcardPattern(NameLoc);
+    SourceLocation AtLoc;
+    SafeCxxPattern *Sub = nullptr;
+    // '@' is not a C++ token.
+    if (Tok.is(tok::at) ||
+        (Tok.is(tok::unknown) && PP.getSpelling(Tok) == "@")) {
+      AtLoc = ConsumeToken();
+      Sub = ParseSafeCxxPrimaryPattern();
+      if (!Sub)
+        return nullptr;
+    }
+    return Actions.ActOnSafeCxxBindingPattern(Name, NameLoc, AtLoc, Sub);
+  }
+
+  if (Tok.is(tok::coloncolon)) {
+    Diag(Tok, diag::err_safecxx_match_value_parens);
+    return nullptr;
+  }
+
+  // '.' identifier ( '(' pattern ')' )[opt]
+  if (Tok.is(tok::period)) {
+    if (NextToken().is(tok::period) || IsRangeLiteral(NextToken()))
+      return Unsupported(0);
+    SourceLocation DotLoc = ConsumeToken();
+    if (Tok.isNot(tok::identifier)) {
+      Diag(Tok, diag::err_expected) << tok::identifier;
+      return nullptr;
+    }
+    IdentifierInfo *Name = Tok.getIdentifierInfo();
+    SourceLocation NameLoc = ConsumeToken();
+    SourceLocation LParenLoc, RParenLoc;
+    SafeCxxPattern *Sub = nullptr;
+    if (Tok.is(tok::l_paren)) {
+      BalancedDelimiterTracker T(*this, tok::l_paren);
+      T.consumeOpen();
+      if (Tok.is(tok::r_paren)) {
+        Diag(Tok, diag::err_safecxx_match_expected_pattern);
+        T.consumeClose();
+        return nullptr;
+      }
+      Sub = ParseSafeCxxPattern();
+      if (!Sub) {
+        T.skipToEnd();
+        return nullptr;
+      }
+      if (T.consumeClose())
+        return nullptr;
+      LParenLoc = T.getOpenLocation();
+      RParenLoc = T.getCloseLocation();
+    }
+    return Actions.ActOnSafeCxxAlternativePattern(DotLoc, Name, NameLoc,
+                                                  LParenLoc, Sub, RParenLoc);
+  }
+
+  // '(' expression ')': a value.
+  if (Tok.is(tok::l_paren)) {
+    BalancedDelimiterTracker T(*this, tok::l_paren);
+    T.consumeOpen();
+    ExprResult Value;
+    {
+      llvm::SaveAndRestore NotGuard(SafeCxxMatchGuard, false);
+      Value = ParseExpression();
+    }
+    if (Value.isInvalid()) {
+      T.skipToEnd();
+      return nullptr;
+    }
+    if (T.consumeClose())
+      return nullptr;
+    Value = Actions.ActOnParenExpr(T.getOpenLocation(), T.getCloseLocation(),
+                                   Value.get());
+    if (Value.isInvalid())
+      return nullptr;
+    return Actions.ActOnSafeCxxValuePattern(Value.get());
+  }
+
+  if (Tok.is(tok::l_brace))
+    return Unsupported(1);
+  if (Tok.is(tok::l_square))
+    return Unsupported(2);
+
+  // A literal, or '-' followed by a numeric literal: a value.
+  bool IsNegative =
+      Tok.is(tok::minus) && NextToken().is(tok::numeric_constant);
+  if (IsNegative || tok::isLiteral(Tok.getKind()) ||
+      Tok.isOneOf(tok::kw_true, tok::kw_false)) {
+    if (IsRangeLiteral(IsNegative ? NextToken() : Tok))
+      return Unsupported(0);
+    ExprResult Value;
+    {
+      llvm::SaveAndRestore NotGuard(SafeCxxMatchGuard, false);
+      Value = ParseCastExpression(CastParseKind::AnyCastExpr);
+    }
+    if (Value.isInvalid())
+      return nullptr;
+    return Actions.ActOnSafeCxxValuePattern(Value.get());
+  }
+
+  Diag(Tok, diag::err_safecxx_match_expected_pattern);
+  return nullptr;
 }

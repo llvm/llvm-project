@@ -4553,6 +4553,249 @@ public:
   }
 };
 
+/// [Safe C++] A pattern of a match arm.
+///
+/// - wildcard: '_', matches anything;
+/// - binding: 'x' or 'x @ pattern', names the object matched (a BindingDecl)
+///   and, with '@', also tests it against the sub-pattern;
+/// - alternative: '.a' or '.a(pattern)', tests that a choice holds the
+///   alternative 'a' and its payload against the sub-pattern;
+/// - value: a literal or '(constant-expression)', tests an integral or
+///   enumeration object for equality;
+/// - or: 'p | q | ...', matches if any branch does.
+///
+/// A pattern is first built as written; Sema then resolves it against the
+/// type it matches, setting the binding and alternative declarations and
+/// converting a value pattern's expression to that type. Patterns in a match
+/// whose operand is type-dependent stay as written. The tests themselves are
+/// expressions built by Sema for each arm (SafeCxxMatchExpr::getArmCond).
+class SafeCxxPattern final
+    : public Stmt,
+      private llvm::TrailingObjects<SafeCxxPattern, Stmt *> {
+  friend class ASTStmtReader;
+  friend class ASTStmtWriter;
+  friend TrailingObjects;
+
+public:
+  enum PatternKind { Wildcard, Binding, Alternative, Value, Or };
+
+private:
+  PatternKind Kind;
+  IdentifierInfo *Name = nullptr;
+  /// The BindingDecl of a binding, the ChoiceAlternativeDecl of a resolved
+  /// alternative.
+  ValueDecl *D = nullptr;
+  /// Loc is the '_' of a wildcard, the '.' of an alternative and the name of
+  /// a binding; NameLoc is the name of a binding or alternative.
+  SourceLocation Loc, NameLoc, AtLoc, LParenLoc, RParenLoc;
+  unsigned NumChildren;
+
+  SafeCxxPattern(PatternKind Kind, IdentifierInfo *Name, SourceLocation Loc,
+                 SourceLocation NameLoc, SourceLocation AtLoc,
+                 SourceLocation LParenLoc, ArrayRef<Stmt *> Children,
+                 SourceLocation RParenLoc);
+  SafeCxxPattern(EmptyShell Empty, unsigned NumChildren)
+      : Stmt(SafeCxxPatternClass, Empty), Kind(Wildcard),
+        NumChildren(NumChildren) {}
+
+  static void *allocate(const ASTContext &C, unsigned NumChildren);
+
+public:
+  static SafeCxxPattern *CreateWildcard(const ASTContext &C,
+                                        SourceLocation Loc);
+  /// \p Sub is the pattern after '@', or null.
+  static SafeCxxPattern *CreateBinding(const ASTContext &C,
+                                       IdentifierInfo *Name,
+                                       SourceLocation NameLoc,
+                                       SourceLocation AtLoc,
+                                       SafeCxxPattern *Sub);
+  /// \p Loc is the '.'; \p Sub is the payload pattern, or null.
+  static SafeCxxPattern *
+  CreateAlternative(const ASTContext &C, SourceLocation DotLoc,
+                    IdentifierInfo *Name, SourceLocation NameLoc,
+                    SourceLocation LParenLoc, SafeCxxPattern *Sub,
+                    SourceLocation RParenLoc);
+  static SafeCxxPattern *CreateValue(const ASTContext &C, Expr *E);
+  static SafeCxxPattern *CreateOr(const ASTContext &C,
+                                  ArrayRef<SafeCxxPattern *> Branches);
+  static SafeCxxPattern *CreateEmpty(const ASTContext &C,
+                                     unsigned NumChildren);
+
+  PatternKind getPatternKind() const { return Kind; }
+  bool isWildcard() const { return Kind == Wildcard; }
+  bool isBinding() const { return Kind == Binding; }
+  bool isAlternative() const { return Kind == Alternative; }
+  bool isValue() const { return Kind == Value; }
+  bool isOr() const { return Kind == Or; }
+
+  /// The name of a binding or alternative.
+  IdentifierInfo *getName() const { return Name; }
+  /// The name of a binding, or the name after the '.' of an alternative.
+  SourceLocation getNameLoc() const { return NameLoc; }
+  /// The '.' of an alternative.
+  SourceLocation getDotLoc() const {
+    return Kind == Alternative ? Loc : SourceLocation();
+  }
+  SourceLocation getAtLoc() const { return AtLoc; }
+  SourceLocation getLParenLoc() const { return LParenLoc; }
+  SourceLocation getRParenLoc() const { return RParenLoc; }
+
+  /// The declaration a binding introduces; null until resolved.
+  BindingDecl *getBindingDecl() const;
+  void setBindingDecl(BindingDecl *BD);
+  /// The alternative an alternative pattern tests for; null until resolved.
+  ChoiceAlternativeDecl *getAlternative() const;
+  void setAlternative(ChoiceAlternativeDecl *Alt);
+
+  /// The pattern after '@' of a binding or in the parentheses of an
+  /// alternative; null if there is none.
+  SafeCxxPattern *getSubPattern() const {
+    return (Kind == Binding || Kind == Alternative) && NumChildren
+               ? static_cast<SafeCxxPattern *>(getTrailingObjects()[0])
+               : nullptr;
+  }
+  /// The expression of a value pattern: as written, or converted to the
+  /// matched type once resolved.
+  Expr *getValue() const {
+    assert(Kind == Value);
+    return reinterpret_cast<Expr *>(getTrailingObjects()[0]);
+  }
+  void setValue(Expr *E) {
+    assert(Kind == Value);
+    getTrailingObjects()[0] = reinterpret_cast<Stmt *>(E);
+  }
+  ArrayRef<SafeCxxPattern *> getBranches() const {
+    assert(Kind == Or);
+    return {reinterpret_cast<SafeCxxPattern *const *>(getTrailingObjects()),
+            NumChildren};
+  }
+
+  SourceLocation getBeginLoc() const LLVM_READONLY;
+  SourceLocation getEndLoc() const LLVM_READONLY;
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == SafeCxxPatternClass;
+  }
+
+  child_range children() {
+    Stmt **Begin = getTrailingObjects();
+    return child_range(Begin, Begin + NumChildren);
+  }
+  const_child_range children() const {
+    Stmt *const *Begin = getTrailingObjects();
+    return const_child_range(Begin, Begin + NumChildren);
+  }
+};
+
+/// [Safe C++] A match expression:
+///
+///   match ( operand ) [-> type] { pattern [if guard] => expression ; ... }
+///   match ( operand ; pattern [if guard] )
+///
+/// The operand initializes an implicit reference variable (an unnamed
+/// DecompositionDecl with no bindings, held in a DeclStmt) that the arms'
+/// tests and bindings refer to. Each arm has its pattern, the test Sema built
+/// from it (null if the pattern matches anything), an optional guard and the
+/// expression evaluated when it is chosen. Arms are tried in order. The
+/// second form is a boolean test with a single arm and no expression.
+///
+/// While the operand is type-dependent, the variable's type is dependent,
+/// its initializer is the operand as written, and the arms have no tests.
+class SafeCxxMatchExpr final
+    : public Expr,
+      private llvm::TrailingObjects<SafeCxxMatchExpr, Stmt *> {
+  friend class ASTStmtReader;
+  friend class ASTStmtWriter;
+  friend TrailingObjects;
+
+  enum { PatternOffset, CondOffset, GuardOffset, BodyOffset, StmtsPerArm };
+
+  TypeSourceInfo *ResultTypeInfo = nullptr;
+  SourceLocation MatchLoc, LParenLoc, RParenLoc, ArrowLoc, LBraceLoc,
+      RBraceLoc;
+  unsigned NumArms = 0;
+  bool Concise = false;
+
+  SafeCxxMatchExpr(QualType Ty, ExprValueKind VK, SourceLocation MatchLoc,
+                   SourceLocation LParenLoc, Stmt *Operand,
+                   SourceLocation RParenLoc, SourceLocation ArrowLoc,
+                   TypeSourceInfo *ResultTypeInfo, SourceLocation LBraceLoc,
+                   unsigned NumArms, bool Concise, SourceLocation RBraceLoc);
+  SafeCxxMatchExpr(EmptyShell Empty, unsigned NumArms)
+      : Expr(SafeCxxMatchExprClass, Empty), NumArms(NumArms) {}
+
+public:
+  struct Arm {
+    SafeCxxPattern *Pattern;
+    Expr *Cond;
+    Expr *Guard;
+    Expr *Body;
+  };
+
+  /// \p Operand is the DeclStmt declaring the operand variable. A concise
+  /// match has one arm, without a body, and no braces.
+  static SafeCxxMatchExpr *
+  Create(const ASTContext &C, QualType Ty, ExprValueKind VK,
+         SourceLocation MatchLoc, SourceLocation LParenLoc, Stmt *Operand,
+         SourceLocation RParenLoc, SourceLocation ArrowLoc,
+         TypeSourceInfo *ResultTypeInfo, SourceLocation LBraceLoc,
+         ArrayRef<Arm> Arms, bool Concise, SourceLocation RBraceLoc);
+  static SafeCxxMatchExpr *CreateEmpty(const ASTContext &C, unsigned NumArms);
+
+  /// The operand: the initializer of the operand variable.
+  Expr *getOperand() const;
+  /// The variable the operand initializes.
+  DecompositionDecl *getOperandVar() const;
+  /// The DeclStmt declaring getOperandVar().
+  DeclStmt *getOperandDeclStmt() const;
+
+  bool isConcise() const { return Concise; }
+  /// The type written after '->', or null.
+  TypeSourceInfo *getResultTypeInfo() const { return ResultTypeInfo; }
+
+  unsigned getNumArms() const { return NumArms; }
+  Arm getArm(unsigned I) const {
+    assert(I < NumArms);
+    Stmt *const *S = getTrailingObjects() + 1 + I * StmtsPerArm;
+    return {cast<SafeCxxPattern>(S[PatternOffset]),
+            cast_or_null<Expr>(S[CondOffset]),
+            cast_or_null<Expr>(S[GuardOffset]),
+            cast_or_null<Expr>(S[BodyOffset])};
+  }
+  SafeCxxPattern *getArmPattern(unsigned I) const { return getArm(I).Pattern; }
+  /// The test of an arm's pattern; null if it matches anything, or while the
+  /// operand or a value in the pattern is dependent.
+  Expr *getArmCond(unsigned I) const { return getArm(I).Cond; }
+  Expr *getArmGuard(unsigned I) const { return getArm(I).Guard; }
+  /// The expression an arm evaluates; null in a concise match.
+  Expr *getArmBody(unsigned I) const { return getArm(I).Body; }
+
+  SourceLocation getMatchLoc() const { return MatchLoc; }
+  SourceLocation getLParenLoc() const { return LParenLoc; }
+  SourceLocation getRParenLoc() const { return RParenLoc; }
+  SourceLocation getArrowLoc() const { return ArrowLoc; }
+  SourceLocation getLBraceLoc() const { return LBraceLoc; }
+  SourceLocation getRBraceLoc() const { return RBraceLoc; }
+  SourceLocation getBeginLoc() const { return MatchLoc; }
+  SourceLocation getEndLoc() const {
+    return Concise ? RParenLoc : RBraceLoc;
+  }
+  SourceLocation getExprLoc() const { return MatchLoc; }
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == SafeCxxMatchExprClass;
+  }
+
+  child_range children() {
+    Stmt **Begin = getTrailingObjects();
+    return child_range(Begin, Begin + 1 + NumArms * StmtsPerArm);
+  }
+  const_child_range children() const {
+    Stmt *const *Begin = getTrailingObjects();
+    return const_child_range(Begin, Begin + 1 + NumArms * StmtsPerArm);
+  }
+};
+
 /// Represents a C++11 pack expansion that produces a sequence of
 /// expressions.
 ///

@@ -328,6 +328,7 @@ static Cl::Kinds ClassifyInternal(ASTContext &Ctx, const Expr *E) {
 
   case Expr::RecoveryExprClass:
   case Expr::OpaqueValueExprClass:
+  case Expr::SafeCxxMatchExprClass:
     return ClassifyExprValueKind(Lang, E, E->getValueKind());
 
     // Pseudo-object expressions can produce l-values with reference magic.

@@ -843,7 +843,8 @@ enum class CCEKind {
   StaticAssertMessageData, ///< Call to data() in a static assert
                            ///< message.
   PackIndex,    ///< Index of a pack indexing expression or specifier.
-  SafeSpecifier ///< Condition in a Safe C++ safe(bool) specifier.
+  SafeSpecifier, ///< Condition in a Safe C++ safe(bool) specifier.
+  MatchPattern   ///< Value pattern of a Safe C++ match expression.
 };
 
 /// Enums for the diagnostics of target, target_version and target_clones.
@@ -9021,6 +9022,60 @@ public:
   /// placeholder type used where it can't be resolved: an alternative that
   /// isn't called, or a '.a' with no choice type to give it.
   void diagnoseUnresolvedSafeCxxChoiceAlternative(Expr *E);
+
+  /// Safe C++: the operand of a match expression. Declares the implicit
+  /// reference variable that the arms' tests and bindings refer to and
+  /// returns its DeclStmt, or returns \p Operand itself while it is
+  /// type-dependent. The variable is a const lvalue reference when the
+  /// operand is an lvalue that safety does not allow to be bound mutably,
+  /// a non-const lvalue reference for other lvalues, and an rvalue
+  /// reference otherwise.
+  StmtResult ActOnSafeCxxMatchOperand(SourceLocation MatchLoc, Expr *Operand);
+
+  /// Safe C++: a pattern as written, before it is checked against the
+  /// operand of its match (see ActOnSafeCxxMatchArmPattern).
+  SafeCxxPattern *ActOnSafeCxxWildcardPattern(SourceLocation Loc);
+  SafeCxxPattern *ActOnSafeCxxBindingPattern(IdentifierInfo *Name,
+                                             SourceLocation NameLoc,
+                                             SourceLocation AtLoc,
+                                             SafeCxxPattern *Sub);
+  SafeCxxPattern *ActOnSafeCxxAlternativePattern(SourceLocation DotLoc,
+                                                 IdentifierInfo *Name,
+                                                 SourceLocation NameLoc,
+                                                 SourceLocation LParenLoc,
+                                                 SafeCxxPattern *Sub,
+                                                 SourceLocation RParenLoc);
+  SafeCxxPattern *ActOnSafeCxxValuePattern(Expr *Value);
+  SafeCxxPattern *ActOnSafeCxxOrPattern(ArrayRef<SafeCxxPattern *> Branches);
+
+  /// Safe C++: checks the pattern \p Pattern of a match arm against
+  /// \p Operand (as returned by ActOnSafeCxxMatchOperand), declares its
+  /// bindings, in scope \p S when it is given, and sets \p Cond to the test
+  /// the operand must pass for the arm to be chosen: null when any value
+  /// matches, or while the operand or a value pattern is dependent. The
+  /// bindings refer to the subobjects they match, as structured bindings
+  /// do. Returns true on error.
+  bool ActOnSafeCxxMatchArmPattern(Scope *S, Stmt *Operand,
+                                   SafeCxxPattern *Pattern, Expr *&Cond);
+
+  /// Safe C++: the guard after 'if' in a match arm, which is contextually
+  /// converted to bool.
+  ExprResult ActOnSafeCxxMatchGuard(Expr *Guard);
+
+  /// Safe C++: completes a match expression. With a result type
+  /// \p ResultType each arm's expression is converted to it; otherwise the
+  /// arms' expressions, after array-to-pointer and lvalue-to-rvalue
+  /// conversion, must all have the same type, or all be void, which is the
+  /// result. A 'throw' expression is allowed in any arm. A concise match
+  /// (\p Concise) is a bool that is true if its one arm is chosen.
+  ExprResult BuildSafeCxxMatchExpr(SourceLocation MatchLoc,
+                                   SourceLocation LParenLoc, Stmt *Operand,
+                                   SourceLocation RParenLoc,
+                                   SourceLocation ArrowLoc,
+                                   TypeSourceInfo *ResultType,
+                                   SourceLocation LBraceLoc,
+                                   MutableArrayRef<SafeCxxMatchExpr::Arm> Arms,
+                                   bool Concise, SourceLocation RBraceLoc);
 
   /// Safe C++: how objects of type \p T are relocated.
   enum class SafeCxxRelocation {

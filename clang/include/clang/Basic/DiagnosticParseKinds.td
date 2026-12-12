@@ -1792,5 +1792,12 @@ def err_safecxx_choice_unnamed : Error<"a choice type must have a name">;
 def err_safecxx_choice_multiple_payloads : Error<
   "a choice alternative with more than one payload type is not supported "
   "yet">;
+def err_safecxx_match_expected_pattern : Error<"expected a pattern">;
+def err_safecxx_match_expected_fat_arrow : Error<
+  "expected '=>' after a match pattern">;
+def err_safecxx_match_value_parens : Error<
+  "a pattern that is not a literal must be parenthesized">;
+def err_safecxx_match_unsupported_pattern : Error<
+  "%select{range|type|aggregate}0 patterns are not supported yet">;
 
 } // end of Parser diagnostics

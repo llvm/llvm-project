@@ -2322,6 +2322,58 @@ void ASTStmtReader::VisitCXXSafeExpr(CXXSafeExpr *E) {
   E->Operand = Record.readSubExpr();
 }
 
+void ASTStmtReader::VisitSafeCxxPattern(SafeCxxPattern *S) {
+  VisitStmt(S);
+  unsigned NumChildren = Record.readInt();
+  assert(NumChildren == S->NumChildren && "wrong number of children");
+  (void)NumChildren;
+  S->Kind = static_cast<SafeCxxPattern::PatternKind>(Record.readInt());
+  S->Name = Record.readIdentifier();
+  S->D = readDeclAs<ValueDecl>();
+  S->Loc = readSourceLocation();
+  S->NameLoc = readSourceLocation();
+  S->AtLoc = readSourceLocation();
+  S->LParenLoc = readSourceLocation();
+  S->RParenLoc = readSourceLocation();
+  Stmt **Children = S->getTrailingObjects();
+  for (unsigned I = 0; I != S->NumChildren; ++I)
+    Children[I] = Record.readSubStmt();
+}
+
+/// Point the bindings a match's pattern declares at the match's operand
+/// variable, which their binding expressions refer to.
+static void setSafeCxxPatternDecomposedDecl(SafeCxxPattern *P,
+                                            DecompositionDecl *Var) {
+  if (BindingDecl *BD = P->getBindingDecl())
+    BD->setDecomposedDecl(Var);
+  if (P->isValue())
+    return;
+  for (Stmt *Child : P->children())
+    setSafeCxxPatternDecomposedDecl(cast<SafeCxxPattern>(Child), Var);
+}
+
+void ASTStmtReader::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
+  VisitExpr(E);
+  unsigned NumArms = Record.readInt();
+  assert(NumArms == E->NumArms && "wrong number of arms");
+  (void)NumArms;
+  E->Concise = Record.readInt();
+  E->ResultTypeInfo = readTypeSourceInfo();
+  E->MatchLoc = readSourceLocation();
+  E->LParenLoc = readSourceLocation();
+  E->RParenLoc = readSourceLocation();
+  E->ArrowLoc = readSourceLocation();
+  E->LBraceLoc = readSourceLocation();
+  E->RBraceLoc = readSourceLocation();
+  Stmt **Children = E->getTrailingObjects();
+  for (unsigned I = 0, N = 1 + E->NumArms * SafeCxxMatchExpr::StmtsPerArm;
+       I != N; ++I)
+    Children[I] = Record.readSubStmt();
+  if (DecompositionDecl *Var = E->getOperandVar())
+    for (unsigned I = 0; I != E->NumArms; ++I)
+      setSafeCxxPatternDecomposedDecl(E->getArmPattern(I), Var);
+}
+
 void ASTStmtReader::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   VisitExpr(E);
   unsigned NumSubExprs = Record.readInt();
@@ -4582,6 +4634,16 @@ Stmt *ASTReader::ReadStmtFromStream(ModuleFile &F) {
     case EXPR_SAFECXX_CHOICE:
       S = SafeCxxChoiceExpr::CreateEmpty(
           Context, Record[ASTStmtReader::NumExprFields]);
+      break;
+
+    case EXPR_SAFECXX_MATCH:
+      S = SafeCxxMatchExpr::CreateEmpty(
+          Context, Record[ASTStmtReader::NumExprFields]);
+      break;
+
+    case STMT_SAFECXX_PATTERN:
+      S = SafeCxxPattern::CreateEmpty(Context,
+                                      Record[ASTStmtReader::NumStmtFields]);
       break;
 
     case EXPR_PACK_EXPANSION:

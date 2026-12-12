@@ -544,6 +544,7 @@ void Parser::Initialize() {
     Ident_drp = &PP.getIdentifierTable().get("drp");
     Ident_cpy = &PP.getIdentifierTable().get("cpy");
     Ident_trivial = &PP.getIdentifierTable().get("trivial");
+    Ident_match = &PP.getIdentifierTable().get("match");
   }
 
   Ident_super = &PP.getIdentifierTable().get("super");
@@ -1695,9 +1696,10 @@ Parser::TryAnnotateName(CorrectionCandidateCallback *CCC,
                         ImplicitTypenameContext AllowImplicitTypename) {
   assert(Tok.is(tok::identifier) || Tok.is(tok::annot_cxxscope));
 
-  // The Safe C++ safe-operator is not a name; leave it for
-  // ParseCastExpression.
-  if (isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren))
+  // The Safe C++ safe-operator and match expression are not names; leave
+  // them for ParseCastExpression.
+  if ((isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren)) ||
+      isSafeCxxMatchKeyword())
     return AnnotatedNameKind::Unresolved;
 
   const bool EnteringContext = false;

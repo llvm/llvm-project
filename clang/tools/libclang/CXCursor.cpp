@@ -223,6 +223,10 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
     K = CXCursor_ReturnStmt;
     break;
 
+  case Stmt::SafeCxxPatternClass:
+    K = CXCursor_UnexposedStmt;
+    break;
+
   // Not exposed for now because '_Defer' is currently just a TS.
   case Stmt::DeferStmtClass:
     K = CXCursor_UnexposedStmt;
@@ -433,6 +437,7 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
     break;
 
   case Stmt::SafeCxxChoiceExprClass:
+  case Stmt::SafeCxxMatchExprClass:
     K = CXCursor_UnexposedExpr;
     break;
 

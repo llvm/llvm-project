@@ -2783,6 +2783,23 @@ bool Expr::isUnusedResultAWarning(const Expr *&WarnE, SourceLocation &Loc,
     const auto *Exp = cast<BinaryConditionalOperator>(this);
     return Exp->getFalseExpr()->isUnusedResultAWarning(WarnE, Loc, R1, R2, Ctx);
   }
+  case SafeCxxMatchExprClass: {
+    // As for the conditional operator, warn only if every arm's expression
+    // would.
+    const auto *M = cast<SafeCxxMatchExpr>(this);
+    if (M->getNumArms() == 0)
+      return false;
+    if (M->isConcise()) {
+      WarnE = this;
+      Loc = getExprLoc();
+      R1 = getSourceRange();
+      return true;
+    }
+    for (unsigned I = 0, N = M->getNumArms(); I != N; ++I)
+      if (!M->getArmBody(I)->isUnusedResultAWarning(WarnE, Loc, R1, R2, Ctx))
+        return false;
+    return true;
+  }
 
   case MemberExprClass:
     WarnE = this;
@@ -3903,6 +3920,21 @@ bool Expr::HasSideEffects(const ASTContext &Ctx,
   // Constructing a choice has the side effects of initializing its payload.
   case SafeCxxChoiceExprClass:
     break;
+
+  // The children of a match include its patterns and the declaration of its
+  // operand variable, which are not expressions.
+  case SafeCxxMatchExprClass: {
+    const auto *M = cast<SafeCxxMatchExpr>(this);
+    if (M->getOperand()->HasSideEffects(Ctx, IncludePossibleEffects))
+      return true;
+    for (unsigned I = 0, N = M->getNumArms(); I != N; ++I) {
+      SafeCxxMatchExpr::Arm A = M->getArm(I);
+      for (const Expr *Sub : {A.Cond, A.Guard, A.Body})
+        if (Sub && Sub->HasSideEffects(Ctx, IncludePossibleEffects))
+          return true;
+    }
+    return false;
+  }
 
   case InitListExprClass:
     // FIXME: The children for an InitListExpr doesn't include the array filler.

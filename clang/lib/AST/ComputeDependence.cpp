@@ -397,6 +397,34 @@ ExprDependence clang::computeDependence(SafeCxxChoiceExpr *E) {
   return D;
 }
 
+static void addSafeCxxPatternDependence(const SafeCxxPattern *P,
+                                        ExprDependence &D) {
+  if (!P)
+    return;
+  if (P->isValue()) {
+    D |= turnTypeToValueDependence(P->getValue()->getDependence());
+    return;
+  }
+  for (const Stmt *Child : P->children())
+    addSafeCxxPatternDependence(cast_or_null<SafeCxxPattern>(Child), D);
+}
+
+ExprDependence clang::computeDependence(SafeCxxMatchExpr *E) {
+  // The type is the result type Sema computed (dependent while it cannot be
+  // known); dependent subexpressions otherwise make only the value dependent.
+  auto D = toExprDependenceForImpliedType(E->getType()->getDependence());
+  if (Expr *Operand = E->getOperand())
+    D |= turnTypeToValueDependence(Operand->getDependence());
+  for (unsigned I = 0, N = E->getNumArms(); I != N; ++I) {
+    SafeCxxMatchExpr::Arm A = E->getArm(I);
+    addSafeCxxPatternDependence(A.Pattern, D);
+    for (Expr *Sub : {A.Cond, A.Guard, A.Body})
+      if (Sub)
+        D |= turnTypeToValueDependence(Sub->getDependence());
+  }
+  return D;
+}
+
 ExprDependence clang::computeDependence(PackExpansionExpr *E) {
   return (E->getPattern()->getDependence() & ~ExprDependence::UnexpandedPack) |
          ExprDependence::TypeValueInstantiation;

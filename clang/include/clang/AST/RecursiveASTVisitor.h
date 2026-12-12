@@ -3143,6 +3143,24 @@ DEF_TRAVERSE_STMT(CompoundAssignOperator, {})
 DEF_TRAVERSE_STMT(CXXNoexceptExpr, {})
 DEF_TRAVERSE_STMT(CXXSafeExpr, {})
 DEF_TRAVERSE_STMT(SafeCxxChoiceExpr, {})
+DEF_TRAVERSE_STMT(SafeCxxPattern, {
+  if (BindingDecl *BD = S->getBindingDecl())
+    TRY_TO(TraverseDecl(BD));
+})
+DEF_TRAVERSE_STMT(SafeCxxMatchExpr, {
+  // The operand variable and the arms' tests are implicit.
+  if (!getDerived().shouldVisitImplicitCode()) {
+    TRY_TO_TRAVERSE_OR_ENQUEUE_STMT(S->getOperand());
+    for (unsigned I = 0, N = S->getNumArms(); I != N; ++I) {
+      TRY_TO_TRAVERSE_OR_ENQUEUE_STMT(S->getArmPattern(I));
+      if (Expr *Guard = S->getArmGuard(I))
+        TRY_TO_TRAVERSE_OR_ENQUEUE_STMT(Guard);
+      if (Expr *Body = S->getArmBody(I))
+        TRY_TO_TRAVERSE_OR_ENQUEUE_STMT(Body);
+    }
+    ShouldVisitChildren = false;
+  }
+})
 DEF_TRAVERSE_STMT(PackExpansionExpr, {})
 DEF_TRAVERSE_STMT(SizeOfPackExpr, {})
 DEF_TRAVERSE_STMT(PackIndexingExpr, {})

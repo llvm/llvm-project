@@ -20,6 +20,10 @@ bool Parser::isCXXDeclarationStatement(
     bool DisambiguatingWithExpression /*=false*/) {
   assert(getLangOpts().CPlusPlus && "Must be called for C++ only.");
 
+  // 'match(x) { ... }' would otherwise look like the declaration of 'x'.
+  if (isSafeCxxMatchKeyword())
+    return false;
+
   switch (Tok.getKind()) {
     // asm-definition
   case tok::kw_asm:

@@ -58,6 +58,7 @@ def CXXForRangeStmt : StmtNode<Stmt>;
 
 // Safe C++ statements
 def UnsafeStmt : StmtNode<Stmt>;
+def SafeCxxPattern : StmtNode<Stmt>;
 
 // C++ Coroutines statements
 def CoroutineBodyStmt : StmtNode<Stmt>;
@@ -171,6 +172,7 @@ def UnresolvedMemberExpr : StmtNode<OverloadExpr>;
 def CXXNoexceptExpr : StmtNode<Expr>;
 def CXXSafeExpr : StmtNode<Expr>;
 def SafeCxxChoiceExpr : StmtNode<Expr>;
+def SafeCxxMatchExpr : StmtNode<Expr>;
 def PackExpansionExpr : StmtNode<Expr>;
 def SizeOfPackExpr : StmtNode<Expr>;
 def PackIndexingExpr : StmtNode<Expr>;

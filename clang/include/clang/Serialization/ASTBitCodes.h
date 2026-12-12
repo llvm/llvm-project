@@ -1879,6 +1879,9 @@ enum StmtCode {
   /// A Safe C++ UnsafeStmt record.
   STMT_UNSAFE,
 
+  /// A Safe C++ SafeCxxPattern record.
+  STMT_SAFECXX_PATTERN,
+
   /// A CXXExpansionInstantiationStmt.
   STMT_CXX_EXPANSION_INSTANTIATION,
 
@@ -1960,6 +1963,7 @@ enum StmtCode {
   EXPR_CXX_NOEXCEPT,         // CXXNoexceptExpr
   EXPR_CXX_SAFE,             // CXXSafeExpr
   EXPR_SAFECXX_CHOICE,       // SafeCxxChoiceExpr
+  EXPR_SAFECXX_MATCH,        // SafeCxxMatchExpr
 
   EXPR_OPAQUE_VALUE,                // OpaqueValueExpr
   EXPR_BINARY_CONDITIONAL_OPERATOR, // BinaryConditionalOperator

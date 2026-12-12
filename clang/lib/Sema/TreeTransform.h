@@ -487,6 +487,15 @@ public:
   /// \returns the transformed initializer.
   ExprResult TransformInitializer(Expr *Init, bool NotCopyInit);
 
+  /// Safe C++: transforms the pattern of a match arm into a pattern as
+  /// written, to be checked against the transformed operand.
+  SafeCxxPattern *TransformSafeCxxPatternAsWritten(SafeCxxPattern *P);
+
+  /// Safe C++: records that the bindings of the pattern \p Old were
+  /// transformed into those of \p New, which has the same shape.
+  void transformedSafeCxxPatternBindings(SafeCxxPattern *Old,
+                                         SafeCxxPattern *New);
+
   /// Transform the given list of expressions.
   ///
   /// This routine transforms a list of expressions by invoking
@@ -17333,6 +17342,120 @@ TreeTransform<Derived>::TransformSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   return SemaRef.BuildSafeCxxChoiceExpr(
       Alt, E->getName(), E->getBeginLoc(), E->getNameLoc(), E->isImplicit(),
       E->getLParenLoc(), Args, E->getRParenLoc());
+}
+
+template <typename Derived>
+StmtResult TreeTransform<Derived>::TransformSafeCxxPattern(SafeCxxPattern *S) {
+  llvm_unreachable("patterns are transformed with their match expression");
+}
+
+template <typename Derived>
+SafeCxxPattern *
+TreeTransform<Derived>::TransformSafeCxxPatternAsWritten(SafeCxxPattern *P) {
+  SafeCxxPattern *Sub = nullptr;
+  if (P->isBinding() || P->isAlternative())
+    if (SafeCxxPattern *OldSub = P->getSubPattern()) {
+      Sub = TransformSafeCxxPatternAsWritten(OldSub);
+      if (!Sub)
+        return nullptr;
+    }
+  switch (P->getPatternKind()) {
+  case SafeCxxPattern::Wildcard:
+    return SemaRef.ActOnSafeCxxWildcardPattern(P->getBeginLoc());
+  case SafeCxxPattern::Binding:
+    return SemaRef.ActOnSafeCxxBindingPattern(P->getName(), P->getNameLoc(),
+                                              P->getAtLoc(), Sub);
+  case SafeCxxPattern::Alternative:
+    return SemaRef.ActOnSafeCxxAlternativePattern(
+        P->getDotLoc(), P->getName(), P->getNameLoc(), P->getLParenLoc(), Sub,
+        P->getRParenLoc());
+  case SafeCxxPattern::Value: {
+    ExprResult Value = getDerived().TransformExpr(P->getValue());
+    if (Value.isInvalid())
+      return nullptr;
+    return SemaRef.ActOnSafeCxxValuePattern(Value.get());
+  }
+  case SafeCxxPattern::Or: {
+    SmallVector<SafeCxxPattern *, 4> Branches;
+    for (SafeCxxPattern *Branch : P->getBranches()) {
+      SafeCxxPattern *New = TransformSafeCxxPatternAsWritten(Branch);
+      if (!New)
+        return nullptr;
+      Branches.push_back(New);
+    }
+    return SemaRef.ActOnSafeCxxOrPattern(Branches);
+  }
+  }
+  llvm_unreachable("unknown pattern kind");
+}
+
+template <typename Derived>
+void TreeTransform<Derived>::transformedSafeCxxPatternBindings(
+    SafeCxxPattern *Old, SafeCxxPattern *New) {
+  if (Old->isValue())
+    return;
+  if (BindingDecl *OldBD = Old->getBindingDecl())
+    if (BindingDecl *NewBD = New->getBindingDecl())
+      getDerived().transformedLocalDecl(OldBD, {NewBD});
+  for (auto [OldChild, NewChild] : llvm::zip(Old->children(), New->children()))
+    transformedSafeCxxPatternBindings(cast<SafeCxxPattern>(OldChild),
+                                      cast<SafeCxxPattern>(NewChild));
+}
+
+template <typename Derived>
+ExprResult
+TreeTransform<Derived>::TransformSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
+  // The tests and bindings depend on the operand's type, so the whole match
+  // is checked again.
+  ExprResult Operand =
+      getDerived().TransformInitializer(E->getOperand(), /*NotCopyInit=*/false);
+  if (Operand.isInvalid())
+    return ExprError();
+  StmtResult OperandStmt =
+      SemaRef.ActOnSafeCxxMatchOperand(E->getMatchLoc(), Operand.get());
+  if (OperandStmt.isInvalid())
+    return ExprError();
+
+  TypeSourceInfo *ResultType = nullptr;
+  if (TypeSourceInfo *Old = E->getResultTypeInfo()) {
+    ResultType = getDerived().TransformType(Old);
+    if (!ResultType)
+      return ExprError();
+  }
+
+  SmallVector<SafeCxxMatchExpr::Arm, 4> Arms;
+  for (unsigned I = 0, N = E->getNumArms(); I != N; ++I) {
+    SafeCxxMatchExpr::Arm Old = E->getArm(I);
+    SafeCxxMatchExpr::Arm New{};
+    New.Pattern = TransformSafeCxxPatternAsWritten(Old.Pattern);
+    if (!New.Pattern ||
+        SemaRef.ActOnSafeCxxMatchArmPattern(/*S=*/nullptr, OperandStmt.get(),
+                                            New.Pattern, New.Cond))
+      return ExprError();
+    transformedSafeCxxPatternBindings(Old.Pattern, New.Pattern);
+    if (Old.Guard) {
+      ExprResult Guard = getDerived().TransformExpr(Old.Guard);
+      if (Guard.isInvalid())
+        return ExprError();
+      Guard = SemaRef.ActOnSafeCxxMatchGuard(Guard.get());
+      if (Guard.isInvalid())
+        return ExprError();
+      New.Guard = Guard.get();
+    }
+    if (Old.Body) {
+      ExprResult Body =
+          getDerived().TransformInitializer(Old.Body, /*NotCopyInit=*/false);
+      if (Body.isInvalid())
+        return ExprError();
+      New.Body = Body.get();
+    }
+    Arms.push_back(New);
+  }
+
+  return SemaRef.BuildSafeCxxMatchExpr(
+      E->getMatchLoc(), E->getLParenLoc(), OperandStmt.get(),
+      E->getRParenLoc(), E->getArrowLoc(), ResultType, E->getLBraceLoc(), Arms,
+      E->isConcise(), E->getRBraceLoc());
 }
 
 template<typename Derived>

@@ -1289,6 +1289,7 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
     // Some are simple:
   case Expr::CoawaitExprClass:
   case Expr::ConditionalOperatorClass:
+  case Expr::SafeCxxMatchExprClass:
   case Expr::CoyieldExprClass:
   case Expr::CXXRewrittenBinaryOperatorClass:
   case Expr::CXXStdInitializerListExprClass:
@@ -1440,6 +1441,7 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Stmt::OpenACCShutdownConstructClass:
   case Stmt::OpenACCSetConstructClass:
   case Stmt::OpenACCUpdateConstructClass:
+  case Stmt::SafeCxxPatternClass:
     // These expressions can never throw.
     return CT_Cannot;
 

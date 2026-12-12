@@ -2817,6 +2817,68 @@ void StmtPrinter::VisitCXXSafeExpr(CXXSafeExpr *E) {
   OS << ")";
 }
 
+void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
+  switch (P->getPatternKind()) {
+  case SafeCxxPattern::Wildcard:
+    OS << "_";
+    return;
+  case SafeCxxPattern::Binding:
+    OS << P->getName()->getName();
+    if (SafeCxxPattern *Sub = P->getSubPattern()) {
+      OS << " @ ";
+      Visit(Sub);
+    }
+    return;
+  case SafeCxxPattern::Alternative:
+    OS << "." << P->getName()->getName();
+    if (SafeCxxPattern *Sub = P->getSubPattern()) {
+      OS << "(";
+      Visit(Sub);
+      OS << ")";
+    }
+    return;
+  case SafeCxxPattern::Value:
+    PrintExpr(P->getValue());
+    return;
+  case SafeCxxPattern::Or:
+    llvm::interleave(
+        P->getBranches(), OS, [&](SafeCxxPattern *B) { Visit(B); }, " | ");
+    return;
+  }
+}
+
+void StmtPrinter::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
+  OS << "match (";
+  PrintExpr(E->getOperand());
+  auto PrintArm = [&](unsigned I) {
+    Visit(E->getArmPattern(I));
+    if (Expr *Guard = E->getArmGuard(I)) {
+      OS << " if ";
+      PrintExpr(Guard);
+    }
+  };
+  if (E->isConcise()) {
+    OS << "; ";
+    PrintArm(0);
+    OS << ")";
+    return;
+  }
+  OS << ")";
+  if (TypeSourceInfo *TSI = E->getResultTypeInfo()) {
+    OS << " -> ";
+    TSI->getType().print(OS, Policy);
+  }
+  OS << " {";
+  for (unsigned I = 0, N = E->getNumArms(); I != N; ++I) {
+    OS << " ";
+    PrintArm(I);
+    OS << " => ";
+    PrintExpr(E->getArmBody(I));
+    OS << ";";
+  }
+  OS << " }";
+}
+
 void StmtPrinter::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   if (!E->isImplicit()) {
     QualType T = E->getType();

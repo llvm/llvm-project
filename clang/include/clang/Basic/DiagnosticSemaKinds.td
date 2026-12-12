@@ -189,7 +189,8 @@ def err_typecheck_converted_constant_expression_indirect : Error<
 def select_cce_kind : TextSubstitution<
   "%select{case value|enumerator value|non-type template argument|non-type parameter of template template parameter|"
   "array size|explicit specifier argument|noexcept specifier argument|"
-  "call to 'size()'|call to 'data()'|pack index|safe specifier argument}0">;
+  "call to 'size()'|call to 'data()'|pack index|safe specifier argument|"
+  "match pattern value}0">;
 def err_expr_not_cce : Error<
   "%sub{select_cce_kind}0 is not a constant expression">;
 def ext_cce_narrowing : ExtWarn<
@@ -4334,6 +4335,30 @@ def err_safecxx_choice_no_payload : Error<
   "choice alternative %0 has no payload; its argument list must be empty">;
 def note_safecxx_choice_no_default : Note<
   "choice %0 has no 'default' alternative">;
+def err_safecxx_match_not_choice : Error<
+  "pattern '.%0' cannot match a value of type %1, which is not a choice type">;
+def err_safecxx_match_no_payload : Error<
+  "choice alternative %0 has no payload to match">;
+def err_safecxx_match_value_type : Error<
+  "a value pattern cannot match a value of type %0; it must be an integral "
+  "or enumeration type">;
+def err_safecxx_match_pointer_operand : Error<
+  "cannot match a value of pointer type %0; dereference it first">;
+def err_safecxx_match_binding_redeclared : Error<
+  "%0 is bound more than once in the same pattern">;
+def err_safecxx_match_or_bindings : Error<
+  "each alternative of an or-pattern must bind the same names; %0 is not "
+  "bound in every alternative">;
+def err_safecxx_match_or_binding_type : Error<
+  "%0 is bound to type %1 here but to type %2 in an earlier alternative of "
+  "the or-pattern">;
+def err_safecxx_match_arm_type : Error<
+  "match arm has type %0, but an earlier arm has type %1; give the match a "
+  "result type with '-> type'">;
+def note_safecxx_match_arm_type : Note<"earlier arm of type %0 is here">;
+def warn_safecxx_match_not_checked : Warning<
+  "%0 is not borrow-checked: the borrow checker does not support 'match' "
+  "expressions yet">, InGroup<DiagGroup<"safecxx-unchecked-match">>;
 def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<

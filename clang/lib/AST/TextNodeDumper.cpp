@@ -1978,6 +1978,42 @@ void TextNodeDumper::VisitSizeOfPackExpr(const SizeOfPackExpr *Node) {
   dumpName(Node->getPack());
 }
 
+void TextNodeDumper::VisitSafeCxxPattern(const SafeCxxPattern *Node) {
+  switch (Node->getPatternKind()) {
+  case SafeCxxPattern::Wildcard:
+    OS << " wildcard";
+    break;
+  case SafeCxxPattern::Binding:
+    OS << " binding ";
+    if (const BindingDecl *BD = Node->getBindingDecl())
+      dumpBareDeclRef(BD);
+    else
+      OS << "'" << Node->getName()->getName() << "'";
+    break;
+  case SafeCxxPattern::Alternative:
+    OS << " alternative ." << Node->getName()->getName();
+    if (const ChoiceAlternativeDecl *Alt = Node->getAlternative())
+      OS << " index " << Alt->getIndex();
+    else
+      OS << " unresolved";
+    break;
+  case SafeCxxPattern::Value:
+    OS << " value";
+    break;
+  case SafeCxxPattern::Or:
+    OS << " or";
+    break;
+  }
+}
+
+void TextNodeDumper::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *Node) {
+  if (Node->isConcise())
+    OS << " concise";
+  OS << " arms " << Node->getNumArms();
+  if (const TypeSourceInfo *TSI = Node->getResultTypeInfo())
+    dumpType(TSI->getType());
+}
+
 void TextNodeDumper::VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *Node) {
   OS << " " << (Node->isImplicit() ? "." : "") << Node->getName()->getName();
   if (const ChoiceAlternativeDecl *Alt = Node->getAlternative())

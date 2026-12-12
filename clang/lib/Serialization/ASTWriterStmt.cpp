@@ -2387,6 +2387,38 @@ void ASTStmtWriter::VisitCXXNoexceptExpr(CXXNoexceptExpr *E) {
   Code = serialization::EXPR_CXX_NOEXCEPT;
 }
 
+void ASTStmtWriter::VisitSafeCxxPattern(SafeCxxPattern *S) {
+  VisitStmt(S);
+  Record.push_back(S->NumChildren);
+  Record.push_back(S->Kind);
+  Record.AddIdentifierRef(S->Name);
+  Record.AddDeclRef(S->D);
+  Record.AddSourceLocation(S->Loc);
+  Record.AddSourceLocation(S->NameLoc);
+  Record.AddSourceLocation(S->AtLoc);
+  Record.AddSourceLocation(S->LParenLoc);
+  Record.AddSourceLocation(S->RParenLoc);
+  for (Stmt *Child : S->children())
+    Record.AddStmt(Child);
+  Code = serialization::STMT_SAFECXX_PATTERN;
+}
+
+void ASTStmtWriter::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
+  VisitExpr(E);
+  Record.push_back(E->NumArms);
+  Record.push_back(E->Concise);
+  Record.AddTypeSourceInfo(E->ResultTypeInfo);
+  Record.AddSourceLocation(E->MatchLoc);
+  Record.AddSourceLocation(E->LParenLoc);
+  Record.AddSourceLocation(E->RParenLoc);
+  Record.AddSourceLocation(E->ArrowLoc);
+  Record.AddSourceLocation(E->LBraceLoc);
+  Record.AddSourceLocation(E->RBraceLoc);
+  for (Stmt *Child : E->children())
+    Record.AddStmt(Child);
+  Code = serialization::EXPR_SAFECXX_MATCH;
+}
+
 void ASTStmtWriter::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   VisitExpr(E);
   Record.push_back(E->getSubExprs().size());

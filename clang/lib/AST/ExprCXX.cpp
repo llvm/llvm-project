@@ -1792,6 +1792,180 @@ SafeCxxChoiceExpr *SafeCxxChoiceExpr::CreateEmpty(const ASTContext &Ctx,
   return new (Mem) SafeCxxChoiceExpr(EmptyShell(), NumSubExprs);
 }
 
+SafeCxxPattern::SafeCxxPattern(PatternKind Kind, IdentifierInfo *Name,
+                               SourceLocation Loc, SourceLocation NameLoc,
+                               SourceLocation AtLoc, SourceLocation LParenLoc,
+                               ArrayRef<Stmt *> Children,
+                               SourceLocation RParenLoc)
+    : Stmt(SafeCxxPatternClass), Kind(Kind), Name(Name), Loc(Loc),
+      NameLoc(NameLoc), AtLoc(AtLoc), LParenLoc(LParenLoc),
+      RParenLoc(RParenLoc), NumChildren(Children.size()) {
+  llvm::copy(Children, getTrailingObjects());
+}
+
+void *SafeCxxPattern::allocate(const ASTContext &C, unsigned NumChildren) {
+  return C.Allocate(totalSizeToAlloc<Stmt *>(NumChildren),
+                    alignof(SafeCxxPattern));
+}
+
+SafeCxxPattern *SafeCxxPattern::CreateWildcard(const ASTContext &C,
+                                               SourceLocation Loc) {
+  return new (allocate(C, 0))
+      SafeCxxPattern(Wildcard, nullptr, Loc, Loc, SourceLocation(),
+                     SourceLocation(), {}, SourceLocation());
+}
+
+SafeCxxPattern *SafeCxxPattern::CreateBinding(const ASTContext &C,
+                                              IdentifierInfo *Name,
+                                              SourceLocation NameLoc,
+                                              SourceLocation AtLoc,
+                                              SafeCxxPattern *Sub) {
+  SmallVector<Stmt *, 1> Children;
+  if (Sub)
+    Children.push_back(Sub);
+  return new (allocate(C, Children.size()))
+      SafeCxxPattern(Binding, Name, NameLoc, NameLoc, AtLoc, SourceLocation(),
+                     Children, SourceLocation());
+}
+
+SafeCxxPattern *SafeCxxPattern::CreateAlternative(
+    const ASTContext &C, SourceLocation DotLoc, IdentifierInfo *Name,
+    SourceLocation NameLoc, SourceLocation LParenLoc, SafeCxxPattern *Sub,
+    SourceLocation RParenLoc) {
+  SmallVector<Stmt *, 1> Children;
+  if (Sub)
+    Children.push_back(Sub);
+  return new (allocate(C, Children.size()))
+      SafeCxxPattern(Alternative, Name, DotLoc, NameLoc, SourceLocation(),
+                     LParenLoc, Children, RParenLoc);
+}
+
+SafeCxxPattern *SafeCxxPattern::CreateValue(const ASTContext &C, Expr *E) {
+  Stmt *Children[] = {E};
+  return new (allocate(C, 1))
+      SafeCxxPattern(Value, nullptr, E->getBeginLoc(), SourceLocation(),
+                     SourceLocation(), SourceLocation(), Children,
+                     SourceLocation());
+}
+
+SafeCxxPattern *SafeCxxPattern::CreateOr(const ASTContext &C,
+                                         ArrayRef<SafeCxxPattern *> Branches) {
+  SmallVector<Stmt *, 4> Children(Branches.begin(), Branches.end());
+  return new (allocate(C, Children.size()))
+      SafeCxxPattern(Or, nullptr, Branches.front()->getBeginLoc(),
+                     SourceLocation(), SourceLocation(), SourceLocation(),
+                     Children, SourceLocation());
+}
+
+SafeCxxPattern *SafeCxxPattern::CreateEmpty(const ASTContext &C,
+                                            unsigned NumChildren) {
+  return new (allocate(C, NumChildren))
+      SafeCxxPattern(EmptyShell(), NumChildren);
+}
+
+BindingDecl *SafeCxxPattern::getBindingDecl() const {
+  return Kind == Binding ? cast_or_null<BindingDecl>(D) : nullptr;
+}
+
+void SafeCxxPattern::setBindingDecl(BindingDecl *BD) {
+  assert(Kind == Binding);
+  D = BD;
+}
+
+ChoiceAlternativeDecl *SafeCxxPattern::getAlternative() const {
+  return Kind == Alternative ? cast_or_null<ChoiceAlternativeDecl>(D)
+                             : nullptr;
+}
+
+void SafeCxxPattern::setAlternative(ChoiceAlternativeDecl *Alt) {
+  assert(Kind == Alternative);
+  D = Alt;
+}
+
+SourceLocation SafeCxxPattern::getBeginLoc() const {
+  if (Kind == Value)
+    return getValue()->getBeginLoc();
+  if (Kind == Or)
+    return getBranches().front()->getBeginLoc();
+  return Loc;
+}
+
+SourceLocation SafeCxxPattern::getEndLoc() const {
+  switch (Kind) {
+  case Wildcard:
+    return Loc;
+  case Binding:
+    if (SafeCxxPattern *Sub = getSubPattern())
+      return Sub->getEndLoc();
+    return Loc;
+  case Alternative:
+    return RParenLoc.isValid() ? RParenLoc : NameLoc;
+  case Value:
+    return getValue()->getEndLoc();
+  case Or:
+    return getBranches().back()->getEndLoc();
+  }
+  llvm_unreachable("unknown pattern kind");
+}
+
+SafeCxxMatchExpr::SafeCxxMatchExpr(
+    QualType Ty, ExprValueKind VK, SourceLocation MatchLoc,
+    SourceLocation LParenLoc, Stmt *Operand, SourceLocation RParenLoc,
+    SourceLocation ArrowLoc, TypeSourceInfo *ResultTypeInfo,
+    SourceLocation LBraceLoc, unsigned NumArms, bool Concise,
+    SourceLocation RBraceLoc)
+    : Expr(SafeCxxMatchExprClass, Ty, VK, OK_Ordinary),
+      ResultTypeInfo(ResultTypeInfo), MatchLoc(MatchLoc),
+      LParenLoc(LParenLoc), RParenLoc(RParenLoc), ArrowLoc(ArrowLoc),
+      LBraceLoc(LBraceLoc), RBraceLoc(RBraceLoc), NumArms(NumArms),
+      Concise(Concise) {
+  getTrailingObjects()[0] = Operand;
+}
+
+SafeCxxMatchExpr *SafeCxxMatchExpr::Create(
+    const ASTContext &C, QualType Ty, ExprValueKind VK,
+    SourceLocation MatchLoc, SourceLocation LParenLoc, Stmt *Operand,
+    SourceLocation RParenLoc, SourceLocation ArrowLoc,
+    TypeSourceInfo *ResultTypeInfo, SourceLocation LBraceLoc,
+    ArrayRef<Arm> Arms, bool Concise, SourceLocation RBraceLoc) {
+  void *Mem =
+      C.Allocate(totalSizeToAlloc<Stmt *>(1 + Arms.size() * StmtsPerArm),
+                 alignof(SafeCxxMatchExpr));
+  auto *E = new (Mem)
+      SafeCxxMatchExpr(Ty, VK, MatchLoc, LParenLoc, Operand, RParenLoc,
+                       ArrowLoc, ResultTypeInfo, LBraceLoc, Arms.size(),
+                       Concise, RBraceLoc);
+  Stmt **S = E->getTrailingObjects() + 1;
+  for (const Arm &A : Arms) {
+    S[PatternOffset] = A.Pattern;
+    S[CondOffset] = A.Cond;
+    S[GuardOffset] = A.Guard;
+    S[BodyOffset] = A.Body;
+    S += StmtsPerArm;
+  }
+  E->setDependence(computeDependence(E));
+  return E;
+}
+
+SafeCxxMatchExpr *SafeCxxMatchExpr::CreateEmpty(const ASTContext &C,
+                                                unsigned NumArms) {
+  void *Mem = C.Allocate(totalSizeToAlloc<Stmt *>(1 + NumArms * StmtsPerArm),
+                         alignof(SafeCxxMatchExpr));
+  return new (Mem) SafeCxxMatchExpr(EmptyShell(), NumArms);
+}
+
+DeclStmt *SafeCxxMatchExpr::getOperandDeclStmt() const {
+  return cast<DeclStmt>(getTrailingObjects()[0]);
+}
+
+DecompositionDecl *SafeCxxMatchExpr::getOperandVar() const {
+  return cast<DecompositionDecl>(getOperandDeclStmt()->getSingleDecl());
+}
+
+Expr *SafeCxxMatchExpr::getOperand() const {
+  return getOperandVar()->getInit();
+}
+
 NonTypeTemplateParmDecl *SubstNonTypeTemplateParmExpr::getParameter() const {
   return cast<NonTypeTemplateParmDecl>(
       std::get<0>(getReplacedTemplateParameter(getAssociatedDecl(), Index)));

@@ -293,6 +293,17 @@ public:
     visitIfPresent(S->getBody());
   }
 
+  void VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *E) {
+    // The arms' tests and bindings reach the active payload through the
+    // choice's union; they are checked as part of the match, not as union
+    // member accesses.
+    Visit(E->getOperand());
+    for (unsigned I = 0, N = E->getNumArms(); I != N; ++I) {
+      visitIfPresent(E->getArmGuard(I));
+      visitIfPresent(E->getArmBody(I));
+    }
+  }
+
   void VisitCoroutineBodyStmt(const CoroutineBodyStmt *S) {
     // Only the user-written body is checked; the coroutine machinery is not.
     visitIfPresent(S->getBody());
@@ -607,6 +618,18 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   }
 }
 
+/// The first match expression in \p S, or null.
+static const SafeCxxMatchExpr *findSafeCxxMatch(const Stmt *S) {
+  if (!S)
+    return nullptr;
+  if (const auto *Match = dyn_cast<SafeCxxMatchExpr>(S))
+    return Match;
+  for (const Stmt *Child : S->children())
+    if (const SafeCxxMatchExpr *Match = findSafeCxxMatch(Child))
+      return Match;
+  return nullptr;
+}
+
 void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   // As in rustc, code with errors isn't checked: the body may hold
   // unresolved expressions, and types it uses may have failed to
@@ -624,6 +647,11 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
       MD && MD->getParent()->isLambda() &&
       !MD->getParent()->isCompleteDefinition())
     return;
+
+  if (const SafeCxxMatchExpr *Match = findSafeCxxMatch(Body)) {
+    Diag(Match->getMatchLoc(), diag::warn_safecxx_match_not_checked) << FD;
+    return;
+  }
 
   std::unique_ptr<safecxx::mir::Body> MIR =
       safecxx::mir::buildMIR(Context, FD, Body);
@@ -1392,6 +1420,571 @@ void Sema::diagnoseUnresolvedSafeCxxChoiceAlternative(Expr *E) {
   auto *Choice = cast<SafeCxxChoiceExpr>(Inner);
   Diag(Choice->getNameLoc(), diag::err_safecxx_choice_dot_no_type)
       << Choice->getName()->getName();
+}
+
+//===----------------------------------------------------------------------===//
+// match expressions
+//===----------------------------------------------------------------------===//
+
+StmtResult Sema::ActOnSafeCxxMatchOperand(SourceLocation MatchLoc,
+                                          Expr *Operand) {
+  // The variable's type is dependent until the operand's is known; its
+  // initializer is then the operand as written.
+  if (Operand->isTypeDependent()) {
+    auto *Var = DecompositionDecl::Create(
+        Context, CurContext, MatchLoc, MatchLoc, MatchLoc, Context.DependentTy,
+        Context.getTrivialTypeSourceInfo(Context.DependentTy, MatchLoc),
+        SC_None, {});
+    Var->setImplicit();
+    Var->setInit(Operand);
+    return new (Context) DeclStmt(DeclGroupRef(Var), MatchLoc, MatchLoc);
+  }
+
+  ExprResult Checked = CheckPlaceholderExpr(Operand);
+  if (Checked.isInvalid())
+    return StmtError();
+  Operand = Checked.get();
+  QualType T = Operand->getType();
+  if (T->isVoidType()) {
+    Diag(Operand->getExprLoc(), diag::err_reference_to_void)
+        << Operand->getSourceRange();
+    return StmtError();
+  }
+  if (T->isPointerType()) {
+    Diag(Operand->getExprLoc(), diag::err_safecxx_match_pointer_operand)
+        << T << Operand->getSourceRange();
+    return StmtError();
+  }
+
+  // A bit-field can't be bound to a reference; its value is matched.
+  if (Operand->refersToBitField()) {
+    Checked = DefaultLvalueConversion(Operand);
+    if (Checked.isInvalid())
+      return StmtError();
+    Operand = Checked.get();
+  }
+
+  QualType VarTy;
+  if (Operand->isLValue()) {
+    QualType Referenced = T;
+    if (isSafeCxxMutableBindingRestricted(Operand))
+      Referenced.addConst();
+    VarTy = Context.getLValueReferenceType(Referenced);
+  } else {
+    VarTy = Context.getRValueReferenceType(T);
+  }
+  auto *Var = DecompositionDecl::Create(
+      Context, CurContext, MatchLoc, MatchLoc, MatchLoc, VarTy,
+      Context.getTrivialTypeSourceInfo(VarTy, MatchLoc), SC_None, {});
+  Var->setImplicit();
+
+  InitializedEntity Entity = InitializedEntity::InitializeVariable(Var);
+  InitializationKind Kind =
+      InitializationKind::CreateCopy(Operand->getBeginLoc(), SourceLocation());
+  InitializationSequence Seq(*this, Entity, Kind, Operand);
+  ExprResult Init = Seq.Perform(*this, Entity, Kind, Operand);
+  if (Init.isInvalid())
+    return StmtError();
+  Var->setInit(Init.get());
+  return new (Context) DeclStmt(DeclGroupRef(Var), MatchLoc, MatchLoc);
+}
+
+SafeCxxPattern *Sema::ActOnSafeCxxWildcardPattern(SourceLocation Loc) {
+  return SafeCxxPattern::CreateWildcard(Context, Loc);
+}
+
+SafeCxxPattern *Sema::ActOnSafeCxxBindingPattern(IdentifierInfo *Name,
+                                                 SourceLocation NameLoc,
+                                                 SourceLocation AtLoc,
+                                                 SafeCxxPattern *Sub) {
+  return SafeCxxPattern::CreateBinding(Context, Name, NameLoc, AtLoc, Sub);
+}
+
+SafeCxxPattern *Sema::ActOnSafeCxxAlternativePattern(
+    SourceLocation DotLoc, IdentifierInfo *Name, SourceLocation NameLoc,
+    SourceLocation LParenLoc, SafeCxxPattern *Sub, SourceLocation RParenLoc) {
+  return SafeCxxPattern::CreateAlternative(Context, DotLoc, Name, NameLoc,
+                                           LParenLoc, Sub, RParenLoc);
+}
+
+SafeCxxPattern *Sema::ActOnSafeCxxValuePattern(Expr *Value) {
+  return SafeCxxPattern::CreateValue(Context, Value);
+}
+
+SafeCxxPattern *
+Sema::ActOnSafeCxxOrPattern(ArrayRef<SafeCxxPattern *> Branches) {
+  return SafeCxxPattern::CreateOr(Context, Branches);
+}
+
+static ChoiceAlternativeDecl *
+findSafeCxxChoiceAlternative(const CXXRecordDecl *Choice,
+                             const IdentifierInfo *Name) {
+  for (Decl *D : Choice->decls())
+    if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+        Alt && Alt->getIdentifier() == Name)
+      return Alt;
+  return nullptr;
+}
+
+namespace {
+
+/// Checks the pattern of a match arm against the match's operand variable
+/// and builds the expressions the arm needs: the test of the pattern and the
+/// expressions its bindings are bound to.
+///
+/// A subobject of the operand is named by a path of alternatives: the
+/// payload of the first alternative of the operand, then the payload of the
+/// second alternative of that, and so on. Expressions are built afresh for
+/// each use, so no part of the AST is shared.
+class SafeCxxPatternChecker {
+  using Path = SmallVector<ChoiceAlternativeDecl *, 2>;
+
+  Sema &S;
+  ASTContext &Ctx;
+  DecompositionDecl *Var;
+  bool Dependent;
+
+  /// How to build the expression a binding is bound to: the subobject at
+  /// Subject, or, for a binding of an or-pattern, the binding in the first
+  /// branch of Or that matches, each branch's being built from Branches.
+  struct BindingSource {
+    Path Subject;
+    SafeCxxPattern *Or = nullptr;
+    std::vector<BindingSource> Branches;
+  };
+  llvm::DenseMap<BindingDecl *, BindingSource> Sources;
+
+public:
+  SafeCxxPatternChecker(Sema &S, DecompositionDecl *Var)
+      : S(S), Ctx(S.Context), Var(Var),
+        Dependent(Var->getType()->isDependentType()) {}
+
+  QualType operandType() const {
+    return Dependent ? Ctx.DependentTy : Var->getType().getNonReferenceType();
+  }
+
+  /// The type of the payload of \p Alt in a choice of type \p ChoiceTy,
+  /// whose cv-qualifiers it shares unless it is a reference.
+  QualType payloadType(QualType ChoiceTy, const ChoiceAlternativeDecl *Alt) {
+    QualType T = Alt->getPayloadType();
+    if (T->isReferenceType())
+      return T.getNonReferenceType();
+    return Ctx.getQualifiedType(T, ChoiceTy.getQualifiers());
+  }
+
+  /// An lvalue naming the subobject at \p P.
+  Expr *buildSubject(ArrayRef<ChoiceAlternativeDecl *> P, SourceLocation Loc) {
+    QualType T = operandType();
+    Expr *E = S.BuildDeclRefExpr(Var, T, VK_LValue, Loc);
+    for (ChoiceAlternativeDecl *Alt : P) {
+      FieldDecl *Payload = Alt->getStorageField();
+      FieldDecl *Storage = nullptr;
+      for (FieldDecl *FD : Alt->getParent()->fields())
+        if (FD->getType()->getAsRecordDecl() == Payload->getParent())
+          Storage = FD;
+      assert(Storage && "choice payload outside the choice's storage");
+      Qualifiers Quals = T.getQualifiers();
+      E = MemberExpr::CreateImplicit(
+          Ctx, E, /*IsArrow=*/false, Storage,
+          Ctx.getQualifiedType(Storage->getType(), Quals), VK_LValue,
+          OK_Ordinary);
+      QualType FieldTy = Ctx.getQualifiedType(Payload->getType(), Quals);
+      E = MemberExpr::CreateImplicit(Ctx, E, /*IsArrow=*/false, Payload,
+                                     FieldTy, VK_LValue, OK_Ordinary);
+      QualType PayloadTy = payloadType(T, Alt);
+      // A reference payload is stored as a pointer.
+      if (Alt->getPayloadType()->isReferenceType()) {
+        E = ImplicitCastExpr::Create(Ctx, FieldTy.getUnqualifiedType(),
+                                     CK_LValueToRValue, E, nullptr,
+                                     VK_PRValue, FPOptionsOverride());
+        E = UnaryOperator::Create(Ctx, E, UO_Deref, PayloadTy, VK_LValue,
+                                  OK_Ordinary, Loc, /*CanOverflow=*/false,
+                                  FPOptionsOverride());
+      }
+      T = PayloadTy;
+    }
+    return E;
+  }
+
+  /// `Subject == Value` for an lvalue \p Subject of integral or enumeration
+  /// type, compared as integers.
+  Expr *buildEquals(Expr *Subject, llvm::APSInt Value, SourceLocation Loc) {
+    QualType T = Subject->getType().getUnqualifiedType();
+    QualType IntTy = T;
+    if (const auto *ED = T->getAsEnumDecl())
+      IntTy = ED->getIntegerType();
+    if (Ctx.isPromotableIntegerType(IntTy))
+      IntTy = Ctx.getPromotedIntegerType(IntTy);
+    Expr *L = ImplicitCastExpr::Create(Ctx, T, CK_LValueToRValue, Subject,
+                                       nullptr, VK_PRValue,
+                                       FPOptionsOverride());
+    if (!Ctx.hasSameType(T, IntTy))
+      L = ImplicitCastExpr::Create(Ctx, IntTy, CK_IntegralCast, L, nullptr,
+                                   VK_PRValue, FPOptionsOverride());
+    Value = Value.extOrTrunc(Ctx.getIntWidth(IntTy));
+    Expr *R = IntegerLiteral::Create(Ctx, Value, IntTy, Loc);
+    return BinaryOperator::Create(Ctx, L, R, BO_EQ, Ctx.BoolTy, VK_PRValue,
+                                  OK_Ordinary, Loc, FPOptionsOverride());
+  }
+
+  /// `L && R` or `L || R`, where a null operand is true.
+  Expr *buildLogical(BinaryOperatorKind Op, Expr *L, Expr *R,
+                     SourceLocation Loc) {
+    return BinaryOperator::Create(Ctx, L, R, Op, Ctx.BoolTy, VK_PRValue,
+                                  OK_Ordinary, Loc, FPOptionsOverride());
+  }
+
+  /// The test that the subobject at \p P matches \p Pat, or null if any
+  /// value does. A value pattern that is value-dependent matches anything
+  /// until it is instantiated.
+  Expr *buildTest(SafeCxxPattern *Pat, Path &P) {
+    switch (Pat->getPatternKind()) {
+    case SafeCxxPattern::Wildcard:
+      return nullptr;
+    case SafeCxxPattern::Binding:
+      if (SafeCxxPattern *Sub = Pat->getSubPattern())
+        return buildTest(Sub, P);
+      return nullptr;
+    case SafeCxxPattern::Alternative: {
+      ChoiceAlternativeDecl *Alt = Pat->getAlternative();
+      SourceLocation Loc = Pat->getNameLoc();
+      Expr *Choice = buildSubject(P, Loc);
+      FieldDecl *Tag = *Alt->getParent()->field_begin();
+      Expr *TagRef = MemberExpr::CreateImplicit(
+          Ctx, Choice, /*IsArrow=*/false, Tag,
+          Ctx.getQualifiedType(Tag->getType(),
+                               Choice->getType().getQualifiers()),
+          VK_LValue, OK_Ordinary);
+      Expr *Test = buildEquals(
+          TagRef, llvm::APSInt::getUnsigned(Alt->getIndex()), Loc);
+      if (SafeCxxPattern *Sub = Pat->getSubPattern()) {
+        P.push_back(Alt);
+        Expr *SubTest = buildTest(Sub, P);
+        P.pop_back();
+        if (SubTest)
+          Test = buildLogical(BO_LAnd, Test, SubTest, Loc);
+      }
+      return Test;
+    }
+    case SafeCxxPattern::Value: {
+      Expr *Value = Pat->getValue();
+      if (Value->isValueDependent())
+        return nullptr;
+      return buildEquals(buildSubject(P, Value->getBeginLoc()),
+                         Value->EvaluateKnownConstInt(Ctx),
+                         Value->getBeginLoc());
+    }
+    case SafeCxxPattern::Or: {
+      Expr *Test = nullptr;
+      for (SafeCxxPattern *Branch : Pat->getBranches()) {
+        Expr *BranchTest = buildTest(Branch, P);
+        if (!BranchTest)
+          return nullptr;
+        Test = Test ? buildLogical(BO_LOr, Test, BranchTest,
+                                   Branch->getBeginLoc())
+                    : BranchTest;
+      }
+      return Test;
+    }
+    }
+    llvm_unreachable("unknown pattern kind");
+  }
+
+  Expr *buildBinding(const BindingSource &Source, SourceLocation Loc) {
+    if (!Source.Or)
+      return buildSubject(Source.Subject, Loc);
+    // b0 if branch 0 matches, else b1 if branch 1 matches, ..., else bN.
+    ArrayRef<SafeCxxPattern *> Branches = Source.Or->getBranches();
+    Path P = Source.Subject;
+    Expr *E = nullptr;
+    for (size_t I = Branches.size(); I-- > 0;) {
+      Expr *Value = buildBinding(Source.Branches[I], Loc);
+      Expr *Test = E ? buildTest(Branches[I], P) : nullptr;
+      E = Test ? new (Ctx) ConditionalOperator(Test, Loc, Value, Loc, E,
+                                               Value->getType(), VK_LValue,
+                                               OK_Ordinary)
+               : Value;
+    }
+    return E;
+  }
+
+  /// Checks \p Pat against the subobject at \p P, of type \p T, adding the
+  /// bindings it declares to \p Bindings. Returns true on error.
+  bool check(SafeCxxPattern *Pat, Path &P, QualType T,
+             SmallVectorImpl<BindingDecl *> &Bindings) {
+    switch (Pat->getPatternKind()) {
+    case SafeCxxPattern::Wildcard:
+      return false;
+
+    case SafeCxxPattern::Binding: {
+      auto *BD = BindingDecl::Create(Ctx, S.CurContext, Pat->getNameLoc(),
+                                     Pat->getName(), T);
+      BD->setDecomposedDecl(Var);
+      Pat->setBindingDecl(BD);
+      Bindings.push_back(BD);
+      if (!T->isDependentType()) {
+        Sources[BD].Subject = P;
+        BD->setBinding(T, buildSubject(P, Pat->getNameLoc()));
+      }
+      if (SafeCxxPattern *Sub = Pat->getSubPattern())
+        return check(Sub, P, T, Bindings);
+      return false;
+    }
+
+    case SafeCxxPattern::Alternative: {
+      SafeCxxPattern *Sub = Pat->getSubPattern();
+      if (T->isDependentType())
+        return Sub && check(Sub, P, T, Bindings);
+      QualType ChoiceTy = T.getUnqualifiedType();
+      auto *Choice = ChoiceTy->getAsCXXRecordDecl();
+      if (!Choice || !Choice->isChoice()) {
+        S.Diag(Pat->getNameLoc(), diag::err_safecxx_match_not_choice)
+            << Pat->getName()->getName() << T;
+        return true;
+      }
+      if (S.RequireCompleteType(Pat->getNameLoc(), ChoiceTy,
+                                diag::err_incomplete_type))
+        return true;
+      ChoiceAlternativeDecl *Alt =
+          findSafeCxxChoiceAlternative(Choice->getDefinition(),
+                                       Pat->getName());
+      if (!Alt) {
+        S.Diag(Pat->getNameLoc(), diag::err_safecxx_choice_not_alternative)
+            << Pat->getName() << ChoiceTy;
+        return true;
+      }
+      if (Alt->isInvalidDecl())
+        return true;
+      Pat->setAlternative(Alt);
+      if (!Sub)
+        return false;
+      if (!Alt->hasPayload()) {
+        S.Diag(Sub->getBeginLoc(), diag::err_safecxx_match_no_payload) << Alt;
+        return true;
+      }
+      P.push_back(Alt);
+      bool Invalid = check(Sub, P, payloadType(T, Alt), Bindings);
+      P.pop_back();
+      return Invalid;
+    }
+
+    case SafeCxxPattern::Value: {
+      if (T->isDependentType())
+        return false;
+      Expr *Value = Pat->getValue();
+      QualType ValueTy = T.getUnqualifiedType();
+      if (!ValueTy->isIntegralOrEnumerationType()) {
+        S.Diag(Value->getBeginLoc(), diag::err_safecxx_match_value_type)
+            << T << Value->getSourceRange();
+        return true;
+      }
+      llvm::APSInt Unused;
+      ExprResult Converted = S.CheckConvertedConstantExpression(
+          Value, ValueTy, Unused, CCEKind::MatchPattern);
+      if (Converted.isInvalid())
+        return true;
+      Pat->setValue(Converted.get());
+      return false;
+    }
+
+    case SafeCxxPattern::Or: {
+      ArrayRef<SafeCxxPattern *> Branches = Pat->getBranches();
+      SmallVector<SmallVector<BindingDecl *, 4>, 4> BranchBindings(
+          Branches.size());
+      bool Invalid = false;
+      for (unsigned I = 0; I != Branches.size(); ++I)
+        Invalid |= check(Branches[I], P, T, BranchBindings[I]);
+      if (Invalid)
+        return true;
+
+      // Every branch binds the same names, to the same types.
+      auto Find = [](ArrayRef<BindingDecl *> Bs, const IdentifierInfo *Name) {
+        auto It = llvm::find_if(Bs, [&](BindingDecl *BD) {
+          return BD->getIdentifier() == Name;
+        });
+        return It == Bs.end() ? nullptr : *It;
+      };
+      ArrayRef<BindingDecl *> First = BranchBindings[0];
+      for (unsigned I = 1; I != Branches.size(); ++I) {
+        for (BindingDecl *BD : First) {
+          BindingDecl *Other = Find(BranchBindings[I], BD->getIdentifier());
+          if (!Other) {
+            S.Diag(Branches[I]->getBeginLoc(),
+                   diag::err_safecxx_match_or_bindings)
+                << BD->getDeclName();
+            return true;
+          }
+          if (!BD->getType()->isDependentType() &&
+              !Other->getType()->isDependentType() &&
+              !Ctx.hasSameType(BD->getType(), Other->getType())) {
+            S.Diag(Other->getLocation(),
+                   diag::err_safecxx_match_or_binding_type)
+                << Other->getDeclName() << Other->getType() << BD->getType();
+            return true;
+          }
+        }
+        for (BindingDecl *BD : BranchBindings[I])
+          if (!Find(First, BD->getIdentifier())) {
+            S.Diag(BD->getLocation(), diag::err_safecxx_match_or_bindings)
+                << BD->getDeclName();
+            return true;
+          }
+      }
+
+      // The first branch's bindings are the ones in scope; each is bound to
+      // the binding of the branch that matches.
+      for (BindingDecl *BD : First) {
+        Bindings.push_back(BD);
+        if (T->isDependentType())
+          continue;
+        BindingSource Source;
+        Source.Subject = P;
+        Source.Or = Pat;
+        for (ArrayRef<BindingDecl *> Bs : BranchBindings)
+          Source.Branches.push_back(Sources[Find(Bs, BD->getIdentifier())]);
+        Sources[BD] = std::move(Source);
+        BD->setBinding(BD->getType(),
+                       buildBinding(Sources[BD], BD->getLocation()));
+      }
+      return false;
+    }
+    }
+    llvm_unreachable("unknown pattern kind");
+  }
+};
+
+} // namespace
+
+bool Sema::ActOnSafeCxxMatchArmPattern(Scope *Sc, Stmt *Operand,
+                                       SafeCxxPattern *Pattern, Expr *&Cond) {
+  Cond = nullptr;
+  auto *Var = cast<DecompositionDecl>(cast<DeclStmt>(Operand)->getSingleDecl());
+  SafeCxxPatternChecker Checker(*this, Var);
+  SmallVector<ChoiceAlternativeDecl *, 2> Path;
+  SmallVector<BindingDecl *, 4> Bindings;
+  bool Invalid = Checker.check(Pattern, Path, Checker.operandType(), Bindings);
+
+  // The bindings are declared even when the pattern is invalid, so the arm's
+  // guard and expression don't report them as undeclared.
+  llvm::SmallPtrSet<const IdentifierInfo *, 4> Names;
+  for (BindingDecl *BD : Bindings) {
+    if (!Names.insert(BD->getIdentifier()).second) {
+      Diag(BD->getLocation(), diag::err_safecxx_match_binding_redeclared)
+          << BD->getDeclName();
+      Invalid = true;
+      continue;
+    }
+    if (Invalid && !BD->getBinding())
+      BD->setInvalidDecl();
+    if (Sc)
+      PushOnScopeChains(BD, Sc, /*AddToContext=*/false);
+  }
+  if (Invalid)
+    return true;
+  if (!Var->getType()->isDependentType())
+    Cond = Checker.buildTest(Pattern, Path);
+  return false;
+}
+
+ExprResult Sema::ActOnSafeCxxMatchGuard(Expr *Guard) {
+  return CheckBooleanCondition(Guard->getBeginLoc(), Guard);
+}
+
+ExprResult Sema::BuildSafeCxxMatchExpr(
+    SourceLocation MatchLoc, SourceLocation LParenLoc, Stmt *Operand,
+    SourceLocation RParenLoc, SourceLocation ArrowLoc,
+    TypeSourceInfo *ResultType, SourceLocation LBraceLoc,
+    MutableArrayRef<SafeCxxMatchExpr::Arm> Arms, bool Concise,
+    SourceLocation RBraceLoc) {
+  auto Create = [&](QualType Ty, ExprValueKind VK) {
+    return SafeCxxMatchExpr::Create(Context, Ty, VK, MatchLoc, LParenLoc,
+                                    Operand, RParenLoc, ArrowLoc, ResultType,
+                                    LBraceLoc, Arms, Concise, RBraceLoc);
+  };
+  if (Concise)
+    return Create(Context.BoolTy, VK_PRValue);
+
+  auto IsThrow = [](const Expr *Body) {
+    return isa<CXXThrowExpr>(Body->IgnoreParens());
+  };
+
+  if (ResultType) {
+    QualType RT = ResultType->getType();
+    ExprValueKind VK = VK_PRValue;
+    if (const auto *Ref = RT->getAs<ReferenceType>())
+      VK = isa<LValueReferenceType>(Ref) || Ref->getPointeeType()->isFunctionType()
+               ? VK_LValue
+               : VK_XValue;
+    QualType Ty = RT.getNonReferenceType();
+    if (RT->isDependentType() || RT->isVoidType())
+      return Create(Ty, VK);
+    // Each arm initializes the result as a cast to the result type would.
+    InitializedEntity Entity =
+        InitializedEntity::InitializeTemporary(Context, ResultType);
+    for (SafeCxxMatchExpr::Arm &A : Arms) {
+      if (A.Body->isTypeDependent() || IsThrow(A.Body))
+        continue;
+      ExprResult Converted =
+          PerformCopyInitialization(Entity, SourceLocation(), A.Body);
+      if (Converted.isInvalid())
+        return ExprError();
+      A.Body = Converted.get();
+    }
+    return Create(Ty, VK);
+  }
+
+  if (llvm::any_of(Arms, [](const SafeCxxMatchExpr::Arm &A) {
+        return A.Body->isTypeDependent();
+      }))
+    return Create(Context.DependentTy, VK_PRValue);
+
+  // Without a result type, the arms' expressions have the same type after
+  // decay, which is the result type, or are all void.
+  std::optional<QualType> Common;
+  const Expr *CommonArm = nullptr;
+  bool Invalid = false;
+  for (SafeCxxMatchExpr::Arm &A : Arms) {
+    if (IsThrow(A.Body))
+      continue;
+    QualType ArmTy = Context.VoidTy;
+    if (!A.Body->getType()->isVoidType()) {
+      ExprResult Decayed = DefaultFunctionArrayLvalueConversion(A.Body);
+      if (Decayed.isInvalid())
+        return ExprError();
+      A.Body = Decayed.get();
+      ArmTy = A.Body->getType().getUnqualifiedType();
+    }
+    if (!Common) {
+      Common = ArmTy;
+      CommonArm = A.Body;
+      continue;
+    }
+    if (!Context.hasSameType(ArmTy, *Common)) {
+      Diag(A.Body->getBeginLoc(), diag::err_safecxx_match_arm_type)
+          << ArmTy << *Common << A.Body->getSourceRange();
+      Diag(CommonArm->getBeginLoc(), diag::note_safecxx_match_arm_type)
+          << *Common << CommonArm->getSourceRange();
+      Invalid = true;
+    }
+  }
+  if (Invalid)
+    return ExprError();
+  QualType Ty = Common ? *Common : Context.VoidTy;
+
+  // A class result is initialized from each arm, copying an lvalue.
+  if (Ty->isRecordType()) {
+    InitializedEntity Entity = InitializedEntity::InitializeTemporary(Ty);
+    for (SafeCxxMatchExpr::Arm &A : Arms) {
+      if (IsThrow(A.Body))
+        continue;
+      ExprResult Converted =
+          PerformCopyInitialization(Entity, SourceLocation(), A.Body);
+      if (Converted.isInvalid())
+        return ExprError();
+      A.Body = Converted.get();
+    }
+  }
+  return Create(Ty, VK_PRValue);
 }
 
 /// Whether \p FD is one of the members BuildSafeCxxChoiceStorage adds.
