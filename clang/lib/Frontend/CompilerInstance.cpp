@@ -71,6 +71,10 @@
 #include <time.h>
 #include <utility>
 
+#define HANDLE_EXTENSION(Ext)                                                  \
+  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
+#include "llvm/Support/Extension.def"
+
 using namespace clang;
 
 CompilerInstance::CompilerInstance(
@@ -1125,13 +1129,17 @@ void CompilerInstance::LoadRequestedPlugins() {
 
   // Load and store pass plugins for the back-end.
   for (const std::string &Path : getCodeGenOpts().PassPlugins) {
-    if (auto PassPlugin = llvm::PassPlugin::load(Path)) {
-      PassPlugins.emplace_back(std::make_unique<llvm::PassPlugin>(*PassPlugin));
+    if (auto PassPlugin = llvm::loadPluginFromDSO(Path)) {
+      PassPlugins.emplace_back(std::move(PassPlugin.get()));
     } else {
       getDiagnostics().Report(diag::err_fe_unable_to_load_plugin)
           << Path << toString(PassPlugin.takeError());
     }
   }
+
+  // Add plugins statically compiled into LLVM.
+#define HANDLE_EXTENSION(Ext) PassPlugins.push_back(get##Ext##PluginInfo());
+#include "llvm/Support/Extension.def"
 
   // Check if any of the loaded plugins replaces the main AST action
   for (const FrontendPluginRegistry::entry &Plugin :

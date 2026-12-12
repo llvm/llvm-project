@@ -50,6 +50,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/TargetSelect.h"
+#include "llvm/Support/Threading.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Transforms/IPO.h"
 #include <variant>
@@ -608,6 +609,14 @@ parseModulePipeline(StringRef Name, llvm::ModulePassManager &MPM,
   return false;
 }
 
+class PollyPassPlugin : public PassPlugin {
+public:
+  PollyPassPlugin() : PassPlugin("Polly") {}
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override;
+  Error parseArguments(ArrayRef<const char *> Args) override;
+};
+
 /// Register Polly to be available as an optimizer
 ///
 ///
@@ -634,7 +643,7 @@ parseModulePipeline(StringRef Name, llvm::ModulePassManager &MPM,
 /// We are currently evaluating the benefit or running Polly at b). b) is nice
 /// as everything is fully inlined and canonicalized, but we need to be able to
 /// handle LICMed code to make it useful.
-void registerPollyPasses(PassBuilder &PB) {
+void PollyPassPlugin::registerPassBuilderCallbacks(PassBuilder &PB) {
   PassInstrumentationCallbacks *PIC = PB.getPassInstrumentationCallbacks();
   IntrusiveRefCntPtr<vfs::FileSystem> FS = PB.getVirtualFileSystemPtr();
   LLVMContext &Context = PB.getContext();
@@ -693,22 +702,24 @@ void registerPollyPasses(PassBuilder &PB) {
     break;
   }
 }
+
+Error PollyPassPlugin::parseArguments(ArrayRef<const char *> Args) {
+  // Polly's options are global cl::opts; LTO instantiates Polly per backend
+  // thread with the same arguments, so parse them only once.
+  static llvm::once_flag ArgParseFlag;
+  static std::optional<std::string> Result;
+  llvm::call_once(ArgParseFlag, [&]() {
+    SmallVector<const char *> Argv = {"Polly"};
+    append_range(Argv, Args);
+    std::string Msg;
+    raw_string_ostream OS(Msg);
+    if (!cl::ParseCommandLineOptions(Argv.size(), Argv.data(), "", &OS))
+      Result = Msg;
+  });
+  return Result ? createStringError(*Result) : Error::success();
+}
 } // namespace polly
 
-static Error parseArguments(ArrayRef<const char *> Args) {
-  SmallVector<const char *> Argv = {"Polly"};
-  append_range(Argv, Args);
-  std::string Msg;
-  raw_string_ostream OS(Msg);
-  if (!cl::ParseCommandLineOptions(Argv.size(), Argv.data(), "", &OS))
-    return createStringError(StringRef(Msg).trim());
-  return Error::success();
-}
-
 llvm::PassPluginLibraryInfo getPollyPluginInfo() {
-  llvm::PassPluginLibraryInfo Info = {LLVM_PLUGIN_API_VERSION, "Polly",
-                                      LLVM_VERSION_STRING,
-                                      polly::registerPollyPasses};
-  Info.ParseArguments = parseArguments;
-  return Info;
+  return getPassPluginLibraryInfo<PollyPassPlugin>();
 }

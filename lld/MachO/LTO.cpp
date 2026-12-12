@@ -31,6 +31,10 @@ using namespace llvm;
 using namespace llvm::MachO;
 using namespace llvm::sys;
 
+#define HANDLE_EXTENSION(Ext)                                                  \
+  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
+#include "llvm/Support/Extension.def"
+
 static std::string getThinLTOOutputFile(StringRef modulePath) {
   return lto::getThinLTOOutputFile(modulePath, config->thinLTOPrefixReplaceOld,
                                    config->thinLTOPrefixReplaceNew);
@@ -44,8 +48,15 @@ static lto::Config createConfig() {
                           config->icfLevel == ICFLevel::safe_thunks;
   for (StringRef C : config->mllvmOpts)
     c.MllvmArgs.emplace_back(C.str());
-  for (StringRef pluginFn : config->passPlugins)
-    c.PassPluginFilenames.push_back(std::string(pluginFn));
+  for (StringRef path : config->passPlugins) {
+    Expected<PassPluginLibraryInfo> plugin = loadPluginFromDSO(path);
+    if (!plugin)
+      error(toString(plugin.takeError()));
+    else
+      c.PassPlugins.emplace_back(plugin.get());
+  }
+#define HANDLE_EXTENSION(Ext) c.PassPlugins.push_back(get##Ext##PluginInfo());
+#include "llvm/Support/Extension.def"
   for (StringRef arg : config->passPluginArgs)
     c.PassPluginArgs.push_back(std::string(arg));
   c.OptPipeline = std::string(config->ltoNewPmPasses);

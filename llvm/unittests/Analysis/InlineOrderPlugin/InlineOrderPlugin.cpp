@@ -41,25 +41,27 @@ NoFooInlineOrderFactory(FunctionAnalysisManager &FAM,
   return std::make_unique<NoFooInlineOrder>(FAM, Params, MAM, M);
 }
 
+class DynamicDefaultInlineOrderPlugin : public PassPlugin {
+public:
+  DynamicDefaultInlineOrderPlugin() : PassPlugin("DynamicDefaultInlineOrder") {}
+
+  void registerPassBuilderCallbacks(PassBuilder &PB) override {
+    // We use the PassBuilder's callback mechanism to register our Analysis:
+    // this will register our PluginInlineOrderAnalysis instance with the
+    // ModuleAnalysisManager
+    PB.registerAnalysisRegistrationCallback([](ModuleAnalysisManager &MAM) {
+      MAM.registerPass([] {
+        // defaultInlineOrderFactory will be used to create an InlineOrder
+        return PluginInlineOrderAnalysis(NoFooInlineOrderFactory);
+      });
+    });
+  }
+};
+
 } // namespace
 
-/* New PM Registration */
 llvm::PassPluginLibraryInfo getDefaultDynamicInlineOrderPluginInfo() {
-  return {LLVM_PLUGIN_API_VERSION, "DynamicDefaultInlineOrder",
-          LLVM_VERSION_STRING, [](PassBuilder &PB) {
-            // We use the PassBuilder's callback mechanism
-            // to register our Analysis: this will register
-            // our PluginInlineOrderAnalysis instance with
-            // the ModuleAnalysisManager
-            PB.registerAnalysisRegistrationCallback(
-                [](ModuleAnalysisManager &MAM) {
-                  MAM.registerPass([] {
-                    // defaultInlineOrderFactory will be
-                    // used to create an InlineOrder
-                    return PluginInlineOrderAnalysis(NoFooInlineOrderFactory);
-                  });
-                });
-          }};
+  return getPassPluginLibraryInfo<DynamicDefaultInlineOrderPlugin>();
 }
 
 extern "C" LLVM_ATTRIBUTE_WEAK ::llvm::PassPluginLibraryInfo

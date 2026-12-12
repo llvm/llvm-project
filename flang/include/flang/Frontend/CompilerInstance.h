@@ -66,7 +66,7 @@ class CompilerInstance {
   std::unique_ptr<llvm::TargetMachine> targetMachine;
 
   /// LLVM pass plugins.
-  std::vector<std::unique_ptr<llvm::PassPlugin>> passPlugins;
+  std::vector<llvm::PassPluginLibraryInfo> passPlugins;
 
   /// The stream for diagnostics from Semantics
   llvm::raw_ostream *semaOutputStream = &llvm::errs();
@@ -268,15 +268,13 @@ public:
   /// @name LLVM Pass Plugins
   /// @{
 
-  void addPassPlugin(std::unique_ptr<llvm::PassPlugin> plugin) {
-    passPlugins.emplace_back(std::move(plugin));
+  void addPassPlugin(llvm::PassPluginLibraryInfo plugin) {
+    passPlugins.emplace_back(plugin);
   }
 
-  llvm::ArrayRef<std::unique_ptr<llvm::PassPlugin>> getPassPlugins() const {
+  llvm::ArrayRef<llvm::PassPluginLibraryInfo> getPassPlugins() const {
     return passPlugins;
   }
-
-  void handlePassPluginArguments();
 
   /// }
   llvm::cl::LibraryOptionsContext &getLibraryOptions() {

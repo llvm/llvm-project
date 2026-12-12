@@ -342,7 +342,7 @@ bool ModularizeUtilities::collectModuleHeaders(const clang::Module &Mod) {
   DependentsVector UmbrellaDependents;
 
   // Recursively do submodules.
-  for (Module *Submodule : Mod.submodules())
+  for (clang::Module *Submodule : Mod.submodules())
     collectModuleHeaders(*Submodule);
 
   if (std::optional<clang::Module::Header> UmbrellaHeader =
@@ -355,7 +355,7 @@ bool ModularizeUtilities::collectModuleHeaders(const clang::Module &Mod) {
   } else if (std::optional<clang::Module::DirectoryName> UmbrellaDir =
                  Mod.getUmbrellaDirAsWritten()) {
     // If there normal headers, assume these are umbrellas and skip collection.
-    if (Mod.getHeaders(Module::HK_Normal).empty()) {
+    if (Mod.getHeaders(clang::Module::HK_Normal).empty()) {
       // Collect headers in umbrella directory.
       if (!collectUmbrellaHeaders(UmbrellaDir->Entry.getName(),
                                   UmbrellaDependents))

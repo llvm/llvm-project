@@ -116,10 +116,6 @@
 using namespace clang;
 using namespace llvm;
 
-#define HANDLE_EXTENSION(Ext)                                                  \
-  llvm::PassPluginLibraryInfo get##Ext##PluginInfo();
-#include "llvm/Support/Extension.def"
-
 // Path and name of file used for profile generation
 static std::string
 getProfileGenName(const cl::LibraryOptionsContext &LibraryOptions,
@@ -142,6 +138,8 @@ class EmitAssemblyHelper {
   const clang::TargetOptions &TargetOpts;
   const LangOptions &LangOpts;
   llvm::Module *TheModule;
+  /// Instantiated pass plugins.
+  llvm::SmallVector<std::unique_ptr<llvm::PassPlugin>> PassPlugins;
   IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS;
 
   Triple TargetTriple;
@@ -976,13 +974,10 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
 #endif
   }
   // Register plugin callbacks with PB.
-  for (const std::unique_ptr<PassPlugin> &Plugin : CI.getPassPlugins())
+  for (const std::unique_ptr<PassPlugin> &Plugin : PassPlugins)
     Plugin->registerPassBuilderCallbacks(PB);
   for (const auto &PassCallback : CodeGenOpts.PassBuilderCallbacks)
     PassCallback(PB);
-#define HANDLE_EXTENSION(Ext)                                                  \
-  get##Ext##PluginInfo().RegisterPassBuilderCallbacks(PB);
-#include "llvm/Support/Extension.def"
 
   // Register the target library analysis directly and give it a customized
   // preset TLI.
@@ -1261,8 +1256,8 @@ void EmitAssemblyHelper::RunCodegenPipeline(
 
   // Invoke pre-codegen callback from plugin, which might want to take over the
   // entire code generation itself.
-  for (const std::unique_ptr<llvm::PassPlugin> &Plugin : CI.getPassPlugins()) {
-    if (Plugin->invokePreCodeGenCallback(
+  for (const std::unique_ptr<llvm::PassPlugin> &Plugin : PassPlugins) {
+    if (Plugin->preCodeGenCallback(
             *TM, *TheModule, *OS, DwoOS ? &DwoOS->os() : nullptr, CGFT,
             !CodeGenOpts.VerifyModule, /*DisableSimplifyLibCalls=*/false,
             /*MSI=*/nullptr, CI.getVirtualFileSystemPtr()))
@@ -1307,6 +1302,14 @@ void EmitAssemblyHelper::emitAssembly(BackendAction Action,
   if (TM && TheModule->getDataLayout().isDefault())
     TheModule->setDataLayout(TheModule->getTargetTriple().computeDataLayout(
         TM->getTargetABIName(*TheModule)));
+
+  // Instantiate all the pass plugins.
+  if (Error Err =
+          instantiatePlugins(CI.getPassPlugins(),
+                             CI.getCodeGenOpts().PassPluginArgs, PassPlugins)) {
+    Diags.Report(diag::err_fe_backend_plugin) << toString(std::move(Err));
+    return;
+  }
 
   // Before executing passes, print the final values of the LLVM options.
   cl::PrintOptionValues();
@@ -1401,8 +1404,10 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
   Conf.RemarksFormat = CGOpts.OptRecordFormat;
   Conf.SplitDwarfFile = CGOpts.SplitDwarfFile;
   Conf.SplitDwarfOutput = CGOpts.SplitDwarfOutput;
-  for (auto &Plugin : CI.getPassPlugins())
-    Conf.LoadedPassPlugins.push_back(Plugin.get());
+  for (const llvm::PassPluginLibraryInfo &Plugin : CI.getPassPlugins())
+    Conf.PassPlugins.push_back(Plugin);
+  for (const std::string &Arg : CGOpts.PassPluginArgs)
+    Conf.PassPluginArgs.push_back(Arg);
   switch (Action) {
   case Backend_EmitNothing:
     Conf.PreCodeGenModuleHook = [](size_t Task, const llvm::Module &Mod) {
@@ -1526,23 +1531,6 @@ static void createAndEmbedModuleForDynamicDebugging(
                           /*sh_entsize*/ getU32Metadata(0)}));
   }
   SaveModule("dyndbg.2.outer", *M);
-}
-
-bool clang::passPluginArguments(CompilerInstance &CI) {
-  const std::vector<std::string> &Args = CI.getCodeGenOpts().PassPluginArgs;
-  if (Args.empty())
-    return true;
-  SmallVector<PassPluginLibraryInfo, 0> Infos;
-  for (const std::unique_ptr<PassPlugin> &Plugin : CI.getPassPlugins())
-    Infos.push_back(Plugin->getInfo());
-#define HANDLE_EXTENSION(Ext) Infos.push_back(get##Ext##PluginInfo());
-#include "llvm/Support/Extension.def"
-  if (Error E = llvm::passPluginArguments(Infos, Args)) {
-    CI.getDiagnostics().Report(diag::err_fe_pass_plugin_arg)
-        << toString(std::move(E));
-    return false;
-  }
-  return true;
 }
 
 void clang::emitBackendOutput(CompilerInstance &CI, CodeGenOptions &CGOpts,

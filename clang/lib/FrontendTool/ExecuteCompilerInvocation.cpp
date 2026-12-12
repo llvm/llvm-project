@@ -264,8 +264,6 @@ bool ExecuteCompilerInvocation(CompilerInstance *Clang) {
   Clang->LoadRequestedPlugins();
 
   Clang->parseLLVMArgs();
-  if (!passPluginArguments(*Clang))
-    return false;
 
 #if CLANG_ENABLE_STATIC_ANALYZER
   // These should happen AFTER plugins have been loaded!

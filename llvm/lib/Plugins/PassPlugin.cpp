@@ -9,6 +9,7 @@
 #include "llvm/Plugins/PassPlugin.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -16,7 +17,9 @@
 
 using namespace llvm;
 
-Expected<PassPlugin> PassPlugin::load(StringRef Filename) {
+PassPlugin::~PassPlugin() = default;
+
+Expected<PassPluginLibraryInfo> llvm::loadPluginFromDSO(StringRef Filename) {
   std::string Error;
   auto Library =
       sys::DynamicLibrary::getPermanentLibrary(Filename.str().c_str(), &Error);
@@ -24,8 +27,6 @@ Expected<PassPlugin> PassPlugin::load(StringRef Filename) {
     return make_error<StringError>(Twine("Could not load library '") +
                                        Filename + "': " + Error,
                                    inconvertibleErrorCode());
-
-  PassPlugin P{Filename.str(), Library};
 
   // llvmGetPassPluginInfo should be resolved to the definition from the plugin
   // we are currently loading.
@@ -39,40 +40,35 @@ Expected<PassPlugin> PassPlugin::load(StringRef Filename) {
                                        Filename + "'. Is this a legacy plugin?",
                                    inconvertibleErrorCode());
 
-  P.Info = reinterpret_cast<decltype(llvmGetPassPluginInfo) *>(getDetailsFn)();
+  PassPluginLibraryInfo Info =
+      reinterpret_cast<decltype(llvmGetPassPluginInfo) *>(getDetailsFn)();
 
-  if (P.Info.APIVersion != LLVM_PLUGIN_API_VERSION)
+  if (Info.APIVersion != LLVM_PLUGIN_API_VERSION || !Info.Instantiate)
     return make_error<StringError>(
         Twine("Wrong API version on plugin '") + Filename + "'. Got version " +
-            Twine(P.Info.APIVersion) + ", supported version is " +
+            Twine(Info.APIVersion) + ", supported version is " +
             Twine(LLVM_PLUGIN_API_VERSION) + ".",
         inconvertibleErrorCode());
 
-  return P;
+  return Info;
 }
 
-bool PassPlugin::invokePreCodeGenCallback(
-    TargetMachine &TM, Module &M, raw_pwrite_stream &OS,
-    raw_pwrite_stream *DwoOS, CodeGenFileType CGFT, bool DisableVerify,
-    bool DisableSimplifyLibCalls, const ModuleSummaryIndex *MSI,
-    IntrusiveRefCntPtr<vfs::FileSystem> VFS) const {
-  if (Info.PreCodeGenCallback)
-    return Info.PreCodeGenCallback(TM, M, OS, DwoOS, CGFT, DisableVerify,
-                                   DisableSimplifyLibCalls, MSI,
-                                   std::move(VFS));
-  return false;
-}
+Error llvm::instantiatePlugins(
+    ArrayRef<PassPluginLibraryInfo> Infos, ArrayRef<std::string> Args,
+    SmallVectorImpl<std::unique_ptr<PassPlugin>> &Plugins) {
+  assert(Plugins.empty() && "instantiatePlugins must create all plugins");
+  Plugins.reserve(Infos.size());
+  for (const PassPluginLibraryInfo &Info : Infos)
+    Plugins.emplace_back(Info.Instantiate());
 
-Error llvm::passPluginArguments(ArrayRef<PassPluginLibraryInfo> Infos,
-                                ArrayRef<std::string> Args) {
   DenseMap<StringRef, unsigned> Index;
-  for (auto [I, Info] : enumerate(Infos))
-    if (!Index.try_emplace(Info.PluginName, I).second)
+  for (auto [I, Plugin] : enumerate(Plugins))
+    if (!Index.try_emplace(Plugin->getName(), I).second)
       return createStringError("multiple pass plugins are named '" +
-                               Twine(Info.PluginName) + "'");
+                               Twine(Plugin->getName()) + "'");
   // ParseArguments takes argv-style C strings. The argument is the suffix of
   // Arg after the first comma, so it is NUL-terminated and needs no copy.
-  SmallVector<SmallVector<const char *, 0>, 0> PluginArgs(Infos.size());
+  SmallVector<SmallVector<const char *, 0>, 0> PluginArgs(Plugins.size());
   for (const std::string &Arg : Args) {
     auto [Name, Rest] = StringRef(Arg).split(',');
     // Rest is null without a comma and empty for an empty argument.
@@ -83,13 +79,10 @@ Error llvm::passPluginArguments(ArrayRef<PassPluginLibraryInfo> Infos,
       return createStringError("no pass plugin named '" + Name + "' is loaded");
     PluginArgs[It->second].push_back(Rest.data());
   }
-  for (auto [Info, PArgs] : zip_equal(Infos, PluginArgs)) {
+  for (auto [Plugin, PArgs] : zip_equal(Plugins, PluginArgs)) {
     if (PArgs.empty())
       continue;
-    if (!Info.ParseArguments)
-      return createStringError("pass plugin '" + Twine(Info.PluginName) +
-                               "' does not accept arguments");
-    if (Error E = Info.ParseArguments(PArgs))
+    if (Error E = Plugin->parseArguments(PArgs))
       return E;
   }
   return Error::success();

@@ -477,16 +477,17 @@ optMain(int argc, char **argv,
     return 1;
   }
 
-  SmallVector<PassPluginLibraryInfo, 0> Extensions;
+  SmallVector<PassPluginLibraryInfo, 1> PluginInfos;
   for (const std::string &Path : PassPlugins) {
-    auto Plugin = PassPlugin::load(Path);
+    auto Plugin = loadPluginFromDSO(Path);
     if (!Plugin)
       reportFatalUsageError(Plugin.takeError());
-    Extensions.push_back(Plugin->getInfo());
+    PluginInfos.emplace_back(Plugin.get());
   }
-#define HANDLE_EXTENSION(Ext) Extensions.push_back(get##Ext##PluginInfo());
+#define HANDLE_EXTENSION(Ext) PluginInfos.push_back(get##Ext##PluginInfo());
 #include "llvm/Support/Extension.def"
-  if (Error E = passPluginArguments(Extensions, PluginArgs))
+  SmallVector<std::unique_ptr<PassPlugin>, 1> PluginList;
+  if (Error E = instantiatePlugins(PluginInfos, PluginArgs, PluginList))
     reportFatalUsageError(std::move(E));
 
   const bool UseNPM = PassList.empty() || PassPipeline.getNumOccurrences() > 0;
@@ -826,13 +827,14 @@ optMain(int argc, char **argv,
     // The user has asked to use the new pass manager and provided a pipeline
     // string. Hand off the rest of the functionality to the new code for that
     // layer.
-    if (!runPassPipeline(
-            argv[0], *M, TM.get(), &TLII, Out.get(), ThinLinkOut.get(),
-            RemarksFile.get(), Pipeline, Extensions, PassBuilderCallbacks, OK,
-            VK, /* ShouldPreserveAssemblyUseListOrder */ false,
-            /* ShouldPreserveBitcodeUseListOrder */ true, EmitSummaryIndex,
-            EmitModuleHash, EnableDebugify, VerifyDebugInfoPreserve,
-            EnableProfileVerification, UnifiedLTO))
+    if (!runPassPipeline(argv[0], *M, TM.get(), &TLII, Out.get(),
+                         ThinLinkOut.get(), RemarksFile.get(), Pipeline,
+                         PluginList, PassBuilderCallbacks, OK, VK,
+                         /*ShouldPreserveAssemblyUseListOrder=*/false,
+                         /*ShouldPreserveBitcodeUseListOrder=*/true,
+                         EmitSummaryIndex, EmitModuleHash, EnableDebugify,
+                         VerifyDebugInfoPreserve, EnableProfileVerification,
+                         UnifiedLTO))
       return 1;
     return codegen::maybeSaveStatistics(Context.getLibraryOptions(),
                                         OutputFilename, "opt");
