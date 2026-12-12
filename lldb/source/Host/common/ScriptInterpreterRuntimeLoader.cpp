@@ -8,7 +8,12 @@
 
 #include "lldb/Host/ScriptInterpreterRuntimeLoader.h"
 #include "lldb/Host/Config.h"
+#include "lldb/lldb-runtime-loader.h"
 #include "llvm/Support/ErrorHandling.h"
+
+#include <map>
+#include <mutex>
+#include <string>
 
 namespace lldb_private {
 
@@ -32,3 +37,18 @@ ScriptInterpreterRuntimeLoader::Get(lldb::ScriptLanguage language) {
 #endif
 
 } // namespace lldb_private
+
+const char *lldb::LoadScriptInterpreterRuntime(lldb::ScriptLanguage language) {
+  static std::mutex mutex;
+  static std::map<lldb::ScriptLanguage, std::string> results;
+
+  std::lock_guard<std::mutex> guard(mutex);
+  auto [it, inserted] = results.try_emplace(language);
+  if (inserted) {
+    llvm::Expected<lldb_private::ScriptInterpreterRuntimeLoader &> loader =
+        lldb_private::ScriptInterpreterRuntimeLoader::Get(language);
+    if (llvm::Error error = loader ? loader->Load() : loader.takeError())
+      it->second = llvm::toString(std::move(error));
+  }
+  return it->second.empty() ? nullptr : it->second.c_str();
+}

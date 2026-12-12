@@ -72,6 +72,7 @@
 typedef int socklen_t;
 #include "lldb/Host/ScriptInterpreterRuntimeLoader.h"
 #include "lldb/Host/windows/ProcessLauncherWindows.h"
+#include "lldb/lldb-runtime-loader.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/Program.h"
 #else
@@ -617,16 +618,12 @@ int main(int argc, char *argv[]) {
   // liblldb.dll has direct imports from python3xx.dll, so pre-load the Python
   // runtime before any SB call (PrintVersion below, SBDebugger::Initialize
   // later) triggers lldb-dap.exe's delay-load thunk for liblldb.dll. The
-  // runtime loader is statically linked into lldb-dap.exe via lldbHost (no
-  // LLDB_API export), so this call does not itself trigger the load.
-  llvm::Expected<lldb_private::ScriptInterpreterRuntimeLoader &> python_loader =
-      lldb_private::ScriptInterpreterRuntimeLoader::Get(
-          lldb::eScriptLanguagePython);
-  if (!python_loader)
-    llvm::WithColor::warning()
-        << llvm::toString(python_loader.takeError()) << '\n';
-  else if (llvm::Error err = python_loader->Load())
-    llvm::WithColor::warning() << llvm::toString(std::move(err)) << '\n';
+  // runtime loader is statically linked into lldb-dap.exe via
+  // lldbHostScriptInterpreterRuntimeLoader (no LLDB_API export), so this call
+  // does not itself trigger the load.
+  if (const char *python_error =
+          lldb::LoadScriptInterpreterRuntime(lldb::eScriptLanguagePython))
+    llvm::WithColor::warning() << python_error << '\n';
 #endif
 
   if (input_args.hasArg(OPT_version)) {

@@ -19,6 +19,8 @@
 #include "lldb/Interpreter/CommandInterpreter.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Target/ProcessTrace.h"
+#include "lldb/Utility/LLDBLog.h"
+#include "lldb/Utility/Log.h"
 #include "lldb/Utility/Timer.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/TargetSelect.h"
@@ -58,9 +60,12 @@ llvm::Error SystemInitializerFull::Initialize() {
   llvm::Expected<ScriptInterpreterRuntimeLoader &> python_loader =
       ScriptInterpreterRuntimeLoader::Get(lldb::eScriptLanguagePython);
   if (llvm::Error python_error =
-          python_loader ? python_loader->Load() : python_loader.takeError())
+          python_loader ? python_loader->Load() : python_loader.takeError()) {
+    std::string message = llvm::toString(std::move(python_error));
+    LLDB_LOG(GetLog(LLDBLog::Host), "Python runtime load failed: {0}", message);
     PluginManager::SetScriptInterpreterError(lldb::eScriptLanguagePython,
-                                             std::move(python_error));
+                                             llvm::createStringError(message));
+  }
 #endif
 
   // Initialize LLVM and Clang
