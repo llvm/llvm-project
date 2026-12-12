@@ -52,6 +52,13 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(
+  setns
+  ALIAS
+  DEPENDS
+    .${LIBC_TARGET_OS}.setns
+)
+
+add_entrypoint_object(
   sched_setparam
   ALIAS
   DEPENDS

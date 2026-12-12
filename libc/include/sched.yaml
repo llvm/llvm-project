@@ -202,3 +202,10 @@ functions:
     return_type: int
     arguments:
       - type: int
+  - name: setns
+    standards:
+      - linux
+    return_type: int
+    arguments:
+      - type: int
+      - type: int
