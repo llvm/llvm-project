@@ -425,10 +425,6 @@ public:
   LLVM_ABI static KnownFPClass fadd(const KnownFPClass &LHS, const APFloat &RHS,
                                     RoundingMode RM, DenormalMode Mode);
 
-  /// Report known values for fadd x, x
-  LLVM_ABI static KnownFPClass fadd_self(const KnownFPClass &Src,
-                                         RoundingMode RM, DenormalMode Mode);
-
   /// Report known values for fsub
   LLVM_ABI static KnownFPClass fsub(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, RoundingMode RM,
