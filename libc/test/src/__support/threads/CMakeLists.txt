@@ -21,6 +21,7 @@ if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.callonce)
       callonce_test.cpp
     DEPENDS
       libc.src.__support.CPP.atomic
+      libc.src.__support.CPP.scope
       libc.src.__support.threads.callonce
   )
 endif()

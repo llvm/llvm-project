@@ -19,6 +19,7 @@ libc_test(
     }),
     deps = [
         "//libc/src/__support/CPP:atomic",
+        "//libc/src/__support/CPP:scope",
         "//libc/src/__support/threads:callonce",
     ],
 )

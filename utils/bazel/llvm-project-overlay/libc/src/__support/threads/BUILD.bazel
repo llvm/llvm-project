@@ -233,6 +233,24 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "cleanup_scope",
+    hdrs = ["cleanup_scope.h"],
+    full_build_only = True,
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":tcb",
+        ":thread_attributes",
+        "//libc/hdr/types:struct___pthread_cleanup_frame",
+        "//libc/src/__support:libc_assert",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_support_library(
     name = "thread_headers",
     hdrs = ["thread.h"],
     full_build_only = True,
@@ -419,6 +437,22 @@ libc_support_library(
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
+    name = "callonce_cleanup",
+    hdrs = ["callonce_cleanup.h"],
+    full_build_only = True,
+    target_compatible_with = select({
+        "@platforms//os:linux": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        ":callonce",
+        ":cleanup_scope",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
     ],
 )
 
