@@ -2182,6 +2182,10 @@ enum CXCursorKind {
    */
   CXCursor_OMPTargetGenericLoopDirective = 315,
 
+  /** OpenMP taskgraph directive.
+   */
+  CXCursor_OMPTaskgraphDirective = 316,
+
   /** OpenACC Compute Construct.
    */
   CXCursor_OpenACCComputeConstruct = 320,

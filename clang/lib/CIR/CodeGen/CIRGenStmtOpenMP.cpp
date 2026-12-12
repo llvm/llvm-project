@@ -1228,6 +1228,12 @@ CIRGenFunction::emitOMPTaskgroupDirective(const OMPTaskgroupDirective &s) {
   return mlir::failure();
 }
 mlir::LogicalResult
+CIRGenFunction::emitOMPTaskgraphDirective(const OMPTaskgraphDirective &s) {
+  getCIRGenModule().errorNYI(s.getSourceRange(),
+                             "OpenMP OMPTaskgraphDirective");
+  return mlir::failure();
+}
+mlir::LogicalResult
 CIRGenFunction::emitOMPFlushDirective(const OMPFlushDirective &s) {
   getCIRGenModule().errorNYI(s.getSourceRange(), "OpenMP OMPFlushDirective");
   return mlir::failure();
