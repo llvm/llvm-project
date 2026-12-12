@@ -1,4 +1,6 @@
+// RUN: %clang_analyze_cc1 -std=c++14 -analyzer-checker=core,cplusplus.NewDeleteLeaks,debug.ExprInspection -verify %s
 // RUN: %clang_analyze_cc1 -std=c++17 -analyzer-checker=core,cplusplus.NewDeleteLeaks,debug.ExprInspection -verify %s
+// RUN: %clang_analyze_cc1 -std=c++20 -analyzer-checker=core,cplusplus.NewDeleteLeaks,debug.ExprInspection -verify %s
 
 // Prvalues of a class with a destructor are used in two ways below:
 // - To initialize array elements and aggregate members. The class owns memory,
@@ -35,6 +37,15 @@ void member_returned() { Agg1 a{make()}; }
 void nested()          { Agg2 a[2]{{SP(), SP()}, {make(), make()}}; }
 void conditional(bool b) { SP a[2]{b ? SP() : make(), SP()}; }
 void lambda_captures() { auto l = [x = SP(), y = SP()] {}; }
+
+#if __cplusplus >= 202002L
+void designated()       { Agg2 a{.x = SP(), .y = SP()}; }
+void paren_member()     { Agg2 a(SP{}, SP{}); }
+void paren_member_returned() { Agg2 a(make(), make()); }
+void paren_array()      { SP a[2](SP{}, SP{}); }
+void paren_array_returned()  { SP a[2](make(), make()); }
+void paren_new()        { Agg2 *p = new Agg2(SP{}, SP{}); delete p; }
+#endif
 
 // A real leak must still be reported.
 void real_leak() {
