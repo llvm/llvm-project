@@ -79,8 +79,10 @@ define arm_aapcs_vfpcc void @vector_interleave2_v4f32(ptr %dst, <4 x float> %v0,
 define arm_aapcs_vfpcc void @vector_interleave2_v2i32(ptr %dst, <2 x i32> %v0, <2 x i32> %v1) {
 ; CHECK-LABEL: vector_interleave2_v2i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmov.f32 s1, s4
-; CHECK-NEXT:    vmov.f32 s3, s6
+; CHECK-NEXT:    vmov r1, r2, d0
+; CHECK-NEXT:    vmov r3, r12, d1
+; CHECK-NEXT:    vmov q0[2], q0[0], r1, r2
+; CHECK-NEXT:    vmov q0[3], q0[1], r3, r12
 ; CHECK-NEXT:    vstrw.32 q0, [r0]
 ; CHECK-NEXT:    bx lr
   %interleave = call <4 x i32> @llvm.vector.interleave2.v4i32(<2 x i32> %v0, <2 x i32> %v1)
@@ -194,20 +196,29 @@ define arm_aapcs_vfpcc void @vector_interleave4_v4f32(ptr %dst, <4 x float> %v0,
 define arm_aapcs_vfpcc void @vector_interleave4_v2i32(ptr %dst, <2 x i32> %v0, <2 x i32> %v1, <2 x i32> %v2, <2 x i32> %v3) {
 ; CHECK-LABEL: vector_interleave4_v2i32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    .vsave {d10, d11}
-; CHECK-NEXT:    vpush {d10, d11}
-; CHECK-NEXT:    vmov.f32 s20, s2
-; CHECK-NEXT:    vmov.f32 s21, s3
-; CHECK-NEXT:    vmov.f32 s21, s6
-; CHECK-NEXT:    vmov.f32 s22, s10
-; CHECK-NEXT:    vmov.f32 s23, s14
-; CHECK-NEXT:    vmov.f32 s1, s4
-; CHECK-NEXT:    vstrw.32 q5, [r0, #16]
-; CHECK-NEXT:    vmov.f32 s2, s8
-; CHECK-NEXT:    vmov.f32 s3, s12
-; CHECK-NEXT:    vstrw.32 q0, [r0]
-; CHECK-NEXT:    vpop {d10, d11}
-; CHECK-NEXT:    bx lr
+; CHECK-NEXT:    .save {r4, r5, r6, lr}
+; CHECK-NEXT:    push {r4, r5, r6, lr}
+; CHECK-NEXT:    .vsave {d8, d9}
+; CHECK-NEXT:    vpush {d8, d9}
+; CHECK-NEXT:    vmov r3, r12, d1
+; CHECK-NEXT:    vmov lr, r4, d0
+; CHECK-NEXT:    vmov q2[2], q2[0], r3, r12
+; CHECK-NEXT:    vmov r1, r2, d3
+; CHECK-NEXT:    vmov q3[2], q3[0], lr, r4
+; CHECK-NEXT:    vmov r5, r6, d2
+; CHECK-NEXT:    vmov q0[2], q0[0], r1, r2
+; CHECK-NEXT:    vmov q1[2], q1[0], r5, r6
+; CHECK-NEXT:    vmov.f32 s16, s14
+; CHECK-NEXT:    vmov.f32 s17, s10
+; CHECK-NEXT:    vmov.f32 s18, s6
+; CHECK-NEXT:    vmov.f32 s19, s2
+; CHECK-NEXT:    vmov.f32 s13, s8
+; CHECK-NEXT:    vstrw.32 q4, [r0, #16]
+; CHECK-NEXT:    vmov.f32 s14, s4
+; CHECK-NEXT:    vmov.f32 s15, s0
+; CHECK-NEXT:    vstrw.32 q3, [r0]
+; CHECK-NEXT:    vpop {d8, d9}
+; CHECK-NEXT:    pop {r4, r5, r6, pc}
   %interleave = call <8 x i32> @llvm.vector.interleave4.v8i32(<2 x i32> %v0, <2 x i32> %v1, <2 x i32> %v2, <2 x i32> %v3)
   store <8 x i32> %interleave, ptr %dst
   ret void

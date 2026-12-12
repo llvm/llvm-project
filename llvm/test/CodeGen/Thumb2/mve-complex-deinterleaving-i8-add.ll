@@ -31,23 +31,34 @@ entry:
 define arm_aapcs_vfpcc <4 x i8> @complex_add_v4i8(<4 x i8> %a, <4 x i8> %b) {
 ; CHECK-LABEL: complex_add_v4i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vrev64.32 q2, q0
-; CHECK-NEXT:    vmov r1, s6
-; CHECK-NEXT:    vmov r0, s10
-; CHECK-NEXT:    vrev64.32 q3, q1
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    strd r1, r0, [sp]
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vldrb.u32 q1, [r0]
+; CHECK-NEXT:    add r1, sp, #4
+; CHECK-NEXT:    vldrb.u32 q2, [r1]
+; CHECK-NEXT:    vrev64.32 q0, q1
 ; CHECK-NEXT:    vmov r2, s4
-; CHECK-NEXT:    subs r0, r1, r0
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    vrev64.32 q3, q2
 ; CHECK-NEXT:    vmov r1, s8
-; CHECK-NEXT:    subs r1, r2, r1
-; CHECK-NEXT:    vmov r2, s0
-; CHECK-NEXT:    vmov q2[2], q2[0], r1, r0
-; CHECK-NEXT:    vmov r0, s14
-; CHECK-NEXT:    vmov r1, s2
 ; CHECK-NEXT:    add r0, r1
 ; CHECK-NEXT:    vmov r1, s12
+; CHECK-NEXT:    uxtb r0, r0
+; CHECK-NEXT:    subs r1, r2, r1
+; CHECK-NEXT:    vmov r2, s6
+; CHECK-NEXT:    uxtb r1, r1
+; CHECK-NEXT:    orr.w r0, r1, r0, lsl #8
+; CHECK-NEXT:    vmov r1, s14
+; CHECK-NEXT:    subs r1, r2, r1
+; CHECK-NEXT:    vmov r2, s10
+; CHECK-NEXT:    uxtb r1, r1
+; CHECK-NEXT:    orr.w r0, r0, r1, lsl #16
+; CHECK-NEXT:    vmov r1, s2
 ; CHECK-NEXT:    add r1, r2
-; CHECK-NEXT:    vmov q2[3], q2[1], r1, r0
-; CHECK-NEXT:    vmov q0, q2
+; CHECK-NEXT:    orr.w r0, r0, r1, lsl #24
+; CHECK-NEXT:    add sp, #8
 ; CHECK-NEXT:    bx lr
 entry:
   %a.real = shufflevector <4 x i8> %a, <4 x i8> zeroinitializer, <2 x i32> <i32 0, i32 2>
@@ -64,11 +75,23 @@ entry:
 define arm_aapcs_vfpcc <8 x i8> @complex_add_v8i8(<8 x i8> %a, <8 x i8> %b) {
 ; CHECK-LABEL: complex_add_v8i8:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vrev32.16 q2, q1
-; CHECK-NEXT:    vadd.i32 q2, q2, q0
-; CHECK-NEXT:    vrev32.16 q0, q0
-; CHECK-NEXT:    vsub.i32 q0, q1, q0
-; CHECK-NEXT:    vmovnt.i32 q0, q2
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vldrb.u16 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrb.u16 q2, [r0]
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vrev32.16 q1, q0
+; CHECK-NEXT:    vadd.i32 q1, q1, q2
+; CHECK-NEXT:    vrev32.16 q2, q2
+; CHECK-NEXT:    vsub.i32 q0, q0, q2
+; CHECK-NEXT:    vmovnt.i32 q0, q1
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
 entry:
   %a.real = shufflevector <8 x i8> %a, <8 x i8> zeroinitializer, <4 x i32> <i32 0, i32 2, i32 4, i32 6>

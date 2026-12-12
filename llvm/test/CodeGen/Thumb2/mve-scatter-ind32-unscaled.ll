@@ -361,10 +361,16 @@ entry:
 define arm_aapcs_vfpcc void @trunc_signed_unscaled_i16_i8(ptr %base, ptr %offptr, <4 x i16> %input) {
 ; CHECK-LABEL: trunc_signed_unscaled_i16_i8:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vstr d0, [sp]
+; CHECK-NEXT:    mov r2, sp
+; CHECK-NEXT:    vldrh.u32 q2, [r2]
 ; CHECK-NEXT:    vmov.i32 q1, #0xff
-; CHECK-NEXT:    vldrb.s32 q2, [r1]
-; CHECK-NEXT:    vand q0, q0, q1
-; CHECK-NEXT:    vstrb.32 q0, [r0, q2]
+; CHECK-NEXT:    vldrb.s32 q0, [r1]
+; CHECK-NEXT:    vand q1, q2, q1
+; CHECK-NEXT:    vstrb.32 q1, [r0, q0]
+; CHECK-NEXT:    add sp, #8
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <4 x i8>, ptr %offptr, align 1
@@ -378,10 +384,16 @@ entry:
 define arm_aapcs_vfpcc void @trunc_unsigned_unscaled_i16_i8(ptr %base, ptr %offptr, <4 x i16> %input) {
 ; CHECK-LABEL: trunc_unsigned_unscaled_i16_i8:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vstr d0, [sp]
+; CHECK-NEXT:    mov r2, sp
+; CHECK-NEXT:    vldrh.u32 q2, [r2]
 ; CHECK-NEXT:    vmov.i32 q1, #0xff
-; CHECK-NEXT:    vldrb.u32 q2, [r1]
-; CHECK-NEXT:    vand q0, q0, q1
-; CHECK-NEXT:    vstrb.32 q0, [r0, q2]
+; CHECK-NEXT:    vldrb.u32 q0, [r1]
+; CHECK-NEXT:    vand q1, q2, q1
+; CHECK-NEXT:    vstrb.32 q1, [r0, q0]
+; CHECK-NEXT:    add sp, #8
 ; CHECK-NEXT:    bx lr
 entry:
   %offs = load <4 x i8>, ptr %offptr, align 1

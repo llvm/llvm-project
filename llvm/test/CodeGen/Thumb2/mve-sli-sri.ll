@@ -4,7 +4,19 @@
 define <8 x i8> @testLeftGood8x8(<8 x i8> %src1, <8 x i8> %src2) {
 ; CHECK-LABEL: testLeftGood8x8:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vsli.16 q0, q1, #3
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vldrb.u16 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vsli.16 q1, q0, #3
+; CHECK-NEXT:    vstrb.16 q1, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <8 x i8> %src1, <i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7, i8 7>
   %vshl_n = shl <8 x i8> %src2, <i8 3, i8 3, i8 3, i8 3, i8 3, i8 3, i8 3, i8 3>
@@ -15,10 +27,22 @@ define <8 x i8> @testLeftGood8x8(<8 x i8> %src1, <8 x i8> %src2) {
 define <8 x i8> @testLeftBad8x8(<8 x i8> %src1, <8 x i8> %src2) {
 ; CHECK-LABEL: testLeftBad8x8:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmov.i16 q2, #0xa5
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    vmov.i16 q0, #0xa5
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vshl.i16 q1, q1, #1
-; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <8 x i8> %src1, <i8 165, i8 165, i8 165, i8 165, i8 165, i8 165, i8 165, i8 165>
   %vshl_n = shl <8 x i8> %src2, <i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1>
@@ -29,11 +53,22 @@ define <8 x i8> @testLeftBad8x8(<8 x i8> %src1, <8 x i8> %src2) {
 define <8 x i8> @testRightGood8x8(<8 x i8> %src1, <8 x i8> %src2) {
 ; CHECK-LABEL: testRightGood8x8:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmovlb.u8 q1, q1
-; CHECK-NEXT:    vmov.i16 q2, #0xe0
-; CHECK-NEXT:    vand q0, q0, q2
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    vmov.i16 q0, #0xe0
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vshr.u16 q1, q1, #3
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <8 x i8> %src1, <i8 224, i8 224, i8 224, i8 224, i8 224, i8 224, i8 224, i8 224>
   %vshl_n = lshr <8 x i8> %src2, <i8 3, i8 3, i8 3, i8 3, i8 3, i8 3, i8 3, i8 3>
@@ -44,11 +79,22 @@ define <8 x i8> @testRightGood8x8(<8 x i8> %src1, <8 x i8> %src2) {
 define <8 x i8> @testRightBad8x8(<8 x i8> %src1, <8 x i8> %src2) {
 ; CHECK-LABEL: testRightBad8x8:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmovlb.u8 q1, q1
-; CHECK-NEXT:    vmov.i16 q2, #0xa5
-; CHECK-NEXT:    vand q0, q0, q2
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    vmov.i16 q0, #0xa5
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vshr.u16 q1, q1, #1
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <8 x i8> %src1, <i8 165, i8 165, i8 165, i8 165, i8 165, i8 165, i8 165, i8 165>
   %vshl_n = lshr <8 x i8> %src2, <i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1, i8 1>
@@ -109,7 +155,19 @@ define <16 x i8> @testRightBad16x8(<16 x i8> %src1, <16 x i8> %src2) {
 define <4 x i16> @testLeftGood4x16(<4 x i16> %src1, <4 x i16> %src2) {
 ; CHECK-LABEL: testLeftGood4x16:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vsli.32 q0, q1, #14
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vldrh.u32 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
+; CHECK-NEXT:    vsli.32 q1, q0, #14
+; CHECK-NEXT:    vstrh.32 q1, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <4 x i16> %src1, <i16 16383, i16 16383, i16 16383, i16 16383>
   %vshl_n = shl <4 x i16> %src2, <i16 14, i16 14, i16 14, i16 14>
@@ -120,11 +178,23 @@ define <4 x i16> @testLeftGood4x16(<4 x i16> %src1, <4 x i16> %src2) {
 define <4 x i16> @testLeftBad4x16(<4 x i16> %src1, <4 x i16> %src2) {
 ; CHECK-LABEL: testLeftBad4x16:
 ; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
 ; CHECK-NEXT:    movw r0, #16500
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    vdup.32 q0, r0
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vshl.i32 q1, q1, #14
-; CHECK-NEXT:    vdup.32 q2, r0
-; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vstrh.32 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <4 x i16> %src1, <i16 16500, i16 16500, i16 16500, i16 16500>
   %vshl_n = shl <4 x i16> %src2, <i16 14, i16 14, i16 14, i16 14>
@@ -135,12 +205,23 @@ define <4 x i16> @testLeftBad4x16(<4 x i16> %src1, <4 x i16> %src2) {
 define <4 x i16> @testRightGood4x16(<4 x i16> %src1, <4 x i16> %src2) {
 ; CHECK-LABEL: testRightGood4x16:
 ; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
 ; CHECK-NEXT:    movw r0, #65532
-; CHECK-NEXT:    vmovlb.u16 q1, q1
-; CHECK-NEXT:    vdup.32 q2, r0
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    vdup.32 q0, r0
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vshr.u32 q1, q1, #14
-; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vstrh.32 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <4 x i16> %src1, <i16 65532, i16 65532, i16 65532, i16 65532>
   %vshl_n = lshr <4 x i16> %src2, <i16 14, i16 14, i16 14, i16 14>
@@ -151,12 +232,23 @@ define <4 x i16> @testRightGood4x16(<4 x i16> %src1, <4 x i16> %src2) {
 define <4 x i16> @testRightBad4x16(<4 x i16> %src1, <4 x i16> %src2) {
 ; CHECK-LABEL: testRightBad4x16:
 ; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
 ; CHECK-NEXT:    movw r0, #16500
-; CHECK-NEXT:    vmovlb.u16 q1, q1
-; CHECK-NEXT:    vdup.32 q2, r0
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    vdup.32 q0, r0
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vldrh.u32 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vshr.u32 q1, q1, #14
-; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vstrh.32 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
   %and.i = and <4 x i16> %src1, <i16 16500, i16 16500, i16 16500, i16 16500>
   %vshl_n = lshr <4 x i16> %src2, <i16 14, i16 14, i16 14, i16 14>
@@ -223,16 +315,24 @@ define <8 x i16> @testRightBad8x16(<8 x i16> %src1, <8 x i16> %src2) {
 define <2 x i32> @testLeftGood2x32(<2 x i32> %src1, <2 x i32> %src2) {
 ; CHECK-LABEL: testLeftGood2x32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    adr r0, .LCPI16_0
-; CHECK-NEXT:    vmov r2, r3, d2
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vmov r0, r1, d3
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vmov r2, r0, d1
 ; CHECK-NEXT:    lsll r0, r1, #22
 ; CHECK-NEXT:    lsll r2, r3, #22
 ; CHECK-NEXT:    vmov q1[2], q1[0], r2, r0
-; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vmov q1[3], q1[1], r3, r1
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
+; CHECK-NEXT:    adr r0, .LCPI16_0
+; CHECK-NEXT:    vldrw.u32 q2, [r0]
+; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
@@ -250,16 +350,24 @@ define <2 x i32> @testLeftGood2x32(<2 x i32> %src1, <2 x i32> %src2) {
 define <2 x i32> @testLeftBad2x32(<2 x i32> %src1, <2 x i32> %src2) {
 ; CHECK-LABEL: testLeftBad2x32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    adr r0, .LCPI17_0
-; CHECK-NEXT:    vmov r2, r3, d2
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vmov r0, r1, d3
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vmov r2, r0, d1
 ; CHECK-NEXT:    lsll r0, r1, #22
 ; CHECK-NEXT:    lsll r2, r3, #22
 ; CHECK-NEXT:    vmov q1[2], q1[0], r2, r0
-; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vmov q1[3], q1[1], r3, r1
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
+; CHECK-NEXT:    adr r0, .LCPI17_0
+; CHECK-NEXT:    vldrw.u32 q2, [r0]
+; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
@@ -277,18 +385,26 @@ define <2 x i32> @testLeftBad2x32(<2 x i32> %src1, <2 x i32> %src2) {
 define <2 x i32> @testRightGood2x32(<2 x i32> %src1, <2 x i32> %src2) {
 ; CHECK-LABEL: testRightGood2x32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmov.i64 q2, #0xffffffff
-; CHECK-NEXT:    vand q1, q1, q2
-; CHECK-NEXT:    vmov r0, r1, d3
-; CHECK-NEXT:    vmov r2, r3, d2
-; CHECK-NEXT:    lsrl r0, r1, #22
-; CHECK-NEXT:    lsrl r2, r3, #22
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vmov r2, r0, d1
+; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    lsrl r2, r1, #22
+; CHECK-NEXT:    lsrl r0, r3, #22
 ; CHECK-NEXT:    vmov q1[2], q1[0], r2, r0
+; CHECK-NEXT:    vmov q1[3], q1[1], r1, r3
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
 ; CHECK-NEXT:    adr r0, .LCPI18_0
 ; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vmov q1[3], q1[1], r3, r1
 ; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
@@ -306,18 +422,26 @@ define <2 x i32> @testRightGood2x32(<2 x i32> %src1, <2 x i32> %src2) {
 define <2 x i32> @testRightBad2x32(<2 x i32> %src1, <2 x i32> %src2) {
 ; CHECK-LABEL: testRightBad2x32:
 ; CHECK:       @ %bb.0:
-; CHECK-NEXT:    vmov.i64 q2, #0xffffffff
-; CHECK-NEXT:    vand q1, q1, q2
-; CHECK-NEXT:    vmov r0, r1, d3
-; CHECK-NEXT:    vmov r2, r3, d2
-; CHECK-NEXT:    lsrl r0, r1, #22
-; CHECK-NEXT:    lsrl r2, r3, #22
+; CHECK-NEXT:    .pad #8
+; CHECK-NEXT:    sub sp, #8
+; CHECK-NEXT:    vmov r2, r0, d1
+; CHECK-NEXT:    movs r1, #0
+; CHECK-NEXT:    movs r3, #0
+; CHECK-NEXT:    lsrl r2, r1, #22
+; CHECK-NEXT:    lsrl r0, r3, #22
 ; CHECK-NEXT:    vmov q1[2], q1[0], r2, r0
+; CHECK-NEXT:    vmov q1[3], q1[1], r1, r3
+; CHECK-NEXT:    vmov r0, r1, d0
+; CHECK-NEXT:    vmov q0[2], q0[0], r0, r1
 ; CHECK-NEXT:    adr r0, .LCPI19_0
 ; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vmov q1[3], q1[1], r3, r1
 ; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vmov r0, s2
+; CHECK-NEXT:    str r0, [sp, #4]
+; CHECK-NEXT:    vmov r0, s0
+; CHECK-NEXT:    str r0, [sp]
+; CHECK-NEXT:    vpop {d0}
 ; CHECK-NEXT:    bx lr
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
@@ -515,11 +639,23 @@ define <1 x i128> @testLeftShouldNotCreateSLI1x128(<1 x i128> %src1, <1 x i128> 
 define <8 x i8> @testLeftNotAllConstantBuildVec8x8(<8 x i8> %src1, <8 x i8> %src2) {
 ; CHECK-LABEL: testLeftNotAllConstantBuildVec8x8:
 ; CHECK:       @ %bb.0:
+; CHECK-NEXT:    .pad #24
+; CHECK-NEXT:    sub sp, #24
 ; CHECK-NEXT:    adr r0, .LCPI29_0
+; CHECK-NEXT:    vstr d0, [sp, #16]
+; CHECK-NEXT:    vstr d1, [sp, #8]
+; CHECK-NEXT:    vldrw.u32 q0, [r0]
+; CHECK-NEXT:    add r0, sp, #16
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    add r0, sp, #8
+; CHECK-NEXT:    vand q0, q1, q0
+; CHECK-NEXT:    vldrb.u16 q1, [r0]
+; CHECK-NEXT:    mov r0, sp
 ; CHECK-NEXT:    vshl.i16 q1, q1, #3
-; CHECK-NEXT:    vldrw.u32 q2, [r0]
-; CHECK-NEXT:    vand q0, q0, q2
 ; CHECK-NEXT:    vorr q0, q0, q1
+; CHECK-NEXT:    vstrb.16 q0, [r0]
+; CHECK-NEXT:    vldr d0, [sp]
+; CHECK-NEXT:    add sp, #24
 ; CHECK-NEXT:    bx lr
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  @ %bb.1:
