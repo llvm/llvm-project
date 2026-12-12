@@ -5829,8 +5829,8 @@ protected:
     if (valobj == nullptr)
       return false;
 
-    const char *type_name =
-        options.show_types ? valobj->GetTypeName().GetCString() : nullptr;
+    const std::string type_name =
+        options.show_types ? valobj->GetTypeName() : std::string();
     const std::string name = valobj->GetName().str();
     const char *value = valobj->GetValueAsCString();
     const char *summary = valobj->GetSummaryAsCString();
@@ -5842,8 +5842,8 @@ protected:
     if (highlight)
       window.AttributeOn(A_REVERSE);
 
-    if (type_name && type_name[0])
-      window.PrintfTruncated(1, "(%s) ", type_name);
+    if (!type_name.empty())
+      window.PrintfTruncated(1, "(%s) ", type_name.c_str());
 
     if (!name.empty())
       window.PutCStringTruncated(1, name.c_str());

@@ -150,7 +150,7 @@ const char *SBValue::GetTypeName() {
   TargetSP target_sp = value_sp->GetTargetSP();
   StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
                                  : StringPool::GetSystemPool();
-  return pool.Intern(value_sp->GetQualifiedTypeName());
+  return pool.InternNonEmpty(value_sp->GetQualifiedTypeName());
 }
 
 const char *SBValue::GetDisplayTypeName() {
@@ -164,7 +164,7 @@ const char *SBValue::GetDisplayTypeName() {
   TargetSP target_sp = value_sp->GetTargetSP();
   StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
                                  : StringPool::GetSystemPool();
-  return pool.Intern(value_sp->GetDisplayTypeName());
+  return pool.InternNonEmpty(value_sp->GetDisplayTypeName());
 }
 
 size_t SBValue::GetByteSize() {
