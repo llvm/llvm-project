@@ -94,6 +94,15 @@ BenchmarkRunner::FunctionExecutor::runAndSample(
   return CounterValues;
 }
 
+Expected<SmallVector<int64_t, 4>>
+BenchmarkRunner::FunctionExecutor::runAndSampleRawCounter(
+    int EventSelect, int UMask,
+    ArrayRef<const char *> ValidationCounters,
+    SmallVectorImpl<int64_t> &ValidationCounterValues) const {
+  return runWithRawCounter(EventSelect, UMask, ValidationCounters,
+                           ValidationCounterValues);
+}
+
 namespace {
 class InProcessFunctionExecutorImpl : public BenchmarkRunner::FunctionExecutor {
 public:
@@ -161,6 +170,51 @@ private:
         // signal, so simply pass in -1 as the signal into the error.
         return make_error<SnippetSignal>(-1);
 #endif // LLVM_ON_UNIX
+      }
+    }
+
+    auto ValidationValuesOrErr = Counter->readValidationCountersOrError();
+    if (!ValidationValuesOrErr)
+      return ValidationValuesOrErr.takeError();
+
+    ArrayRef RealValidationValues = *ValidationValuesOrErr;
+    for (size_t I = 0; I < RealValidationValues.size(); ++I)
+      ValidationCounterValues[I] = RealValidationValues[I];
+
+    return Counter->readOrError(Function.getFunctionBytes());
+  }
+
+  Expected<SmallVector<int64_t, 4>> runWithRawCounter(
+      int EventSelect, int UMask, ArrayRef<const char *> ValidationCounters,
+      SmallVectorImpl<int64_t> &ValidationCounterValues) const override {
+    const ExegesisTarget &ET = State.getExegesisTarget();
+    char *const ScratchPtr = Scratch->ptr();
+    auto CounterOrError =
+        ET.createRawCounter(EventSelect, UMask, State, ValidationCounters);
+
+    if (!CounterOrError)
+      return CounterOrError.takeError();
+
+    pfm::CounterGroup *Counter = CounterOrError.get().get();
+    Scratch->clear();
+    {
+      auto PS = ET.withSavedState();
+      CrashRecoveryContext CRC;
+      CrashRecoveryContext::Enable();
+      const bool Crashed = !CRC.RunSafely([this, Counter, ScratchPtr]() {
+        Counter->start();
+        this->Function(ScratchPtr);
+        Counter->stop();
+      });
+      CrashRecoveryContext::Disable();
+      PS.reset();
+      if (Crashed) {
+#ifdef LLVM_ON_UNIX
+        constexpr int kSigOffset = 128;
+        return make_error<SnippetSignal>(CRC.RetCode - kSigOffset);
+#else
+        return make_error<SnippetSignal>(-1);
+#endif
       }
     }
 
@@ -289,13 +343,16 @@ private:
 
   Error
   runParentProcess(pid_t ChildPID, int WriteFD, StringRef CounterName,
+                   int EventSelect, int UMask,
                    SmallVectorImpl<int64_t> &CounterValues,
                    ArrayRef<const char *> ValidationCounters,
                    SmallVectorImpl<int64_t> &ValidationCounterValues) const {
     scope_exit WriteFDClose([WriteFD]() { close(WriteFD); });
     const ExegesisTarget &ET = State.getExegesisTarget();
     auto CounterOrError =
-        ET.createCounter(CounterName, State, ValidationCounters, ChildPID);
+        EventSelect != -1
+            ? ET.createRawCounter(EventSelect, UMask, State, ValidationCounters, ChildPID)
+            : ET.createCounter(CounterName, State, ValidationCounters, ChildPID);
 
     if (!CounterOrError)
       return CounterOrError.takeError();
@@ -429,7 +486,8 @@ private:
   }
 
   Error createSubProcessAndRunBenchmark(
-      StringRef CounterName, SmallVectorImpl<int64_t> &CounterValues,
+      StringRef CounterName, int EventSelect, int UMask,
+      SmallVectorImpl<int64_t> &CounterValues,
       ArrayRef<const char *> ValidationCounters,
       SmallVectorImpl<int64_t> &ValidationCounterValues) const {
     int PipeFiles[2];
@@ -477,8 +535,8 @@ private:
     // from the parent process.
     close(PipeFiles[0]);
     return runParentProcess(ParentOrChildPID, PipeFiles[1], CounterName,
-                            CounterValues, ValidationCounters,
-                            ValidationCounterValues);
+                            EventSelect, UMask, CounterValues,
+                            ValidationCounters, ValidationCounterValues);
   }
 
   void disableCoreDumps() const {
@@ -570,13 +628,27 @@ private:
       SmallVectorImpl<int64_t> &ValidationCounterValues) const override {
     SmallVector<int64_t, 4> Value(1, 0);
     Error PossibleBenchmarkError = createSubProcessAndRunBenchmark(
-        CounterName, Value, ValidationCounters, ValidationCounterValues);
+        CounterName, -1, 0, Value, ValidationCounters, ValidationCounterValues);
 
     if (PossibleBenchmarkError)
       return std::move(PossibleBenchmarkError);
 
     return Value;
   }
+
+  Expected<SmallVector<int64_t, 4>> runWithRawCounter(
+    int EventSelect, int UMask, ArrayRef<const char *> ValidationCounters,
+    SmallVectorImpl<int64_t> &ValidationCounterValues) const override {
+  SmallVector<int64_t, 4> Value(1, 0);
+  Error PossibleBenchmarkError = createSubProcessAndRunBenchmark(
+      StringRef(), EventSelect, UMask, Value, ValidationCounters,
+      ValidationCounterValues);
+
+  if (PossibleBenchmarkError)
+    return std::move(PossibleBenchmarkError);
+
+  return Value;
+}
 
   const LLVMState &State;
   const ExecutableFunction Function;

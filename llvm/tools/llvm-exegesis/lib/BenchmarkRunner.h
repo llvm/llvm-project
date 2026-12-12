@@ -99,6 +99,11 @@ public:
     runAndSample(const char *Counters,
                  ArrayRef<const char *> ValidationCounters,
                  SmallVectorImpl<int64_t> &ValidationCounterValues) const;
+    Expected<SmallVector<int64_t, 4>>
+    runAndSampleRawCounter(
+        int EventSelect, int UMask,
+        ArrayRef<const char *> ValidationCounters,
+        SmallVectorImpl<int64_t> &ValidationCounterValues) const;
 
   protected:
     static void
@@ -108,6 +113,10 @@ public:
     runWithCounter(StringRef CounterName,
                    ArrayRef<const char *> ValidationCounters,
                    SmallVectorImpl<int64_t> &ValidationCounterValues) const = 0;
+    virtual Expected<SmallVector<int64_t, 4>>
+    runWithRawCounter(int EventSelect, int UMask,
+                      ArrayRef<const char *> ValidationCounters,
+                      SmallVectorImpl<int64_t> &ValidationCounterValues) const = 0;
   };
 
 protected:

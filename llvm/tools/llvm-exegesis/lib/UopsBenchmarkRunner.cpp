@@ -30,10 +30,15 @@ UopsBenchmarkRunner::runMeasurements(const FunctionExecutor &Executor) const {
                   *IssueCounterEnd = PCI.IssueCounters + PCI.NumIssueCounters;
        IssueCounter != IssueCounterEnd; ++IssueCounter) {
     SmallVector<int64_t> ValCounterPortValues(ValCountersToRun.size(), -1);
-    if (!IssueCounter->Counter)
+    if (!IssueCounter->Counter && IssueCounter->EventSelect == -1)
       continue;
-    auto ExpectedCounterValue = Executor.runAndSample(
-        IssueCounter->Counter, ValCountersToRun, ValCounterPortValues);
+    Expected<SmallVector<int64_t, 4>> ExpectedCounterValue = IssueCounter->EventSelect != -1
+            ? Executor.runAndSampleRawCounter(
+                  IssueCounter->EventSelect, IssueCounter->UMask,
+                  ValCountersToRun, ValCounterPortValues)
+            : Executor.runAndSample(
+                  IssueCounter->Counter, ValCountersToRun,
+                  ValCounterPortValues);
     if (!ExpectedCounterValue)
       return ExpectedCounterValue.takeError();
 

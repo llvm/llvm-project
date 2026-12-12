@@ -240,10 +240,31 @@ void ExegesisEmitter::emitPfmCounters(raw_ostream &OS) const {
     OS << "static const PfmCountersInfo::IssueCounter " << Target
        << "PfmIssueCounters[] = {\n";
     for (const Record *Def : PfmCounterDefs) {
-      for (const Record *ICDef : Def->getValueAsListOfDefs("IssueCounters"))
-        OS << "  { " << Target << "PfmCounterNames["
-           << getPfmCounterId(ICDef->getValueAsString("Counter")) << "], \""
-           << ICDef->getValueAsString("ResourceName") << "\"},\n";
+      for (const Record *ICDef : Def->getValueAsListOfDefs("IssueCounters")) {
+        const StringRef Counter = ICDef->getValueAsString("Counter");
+        const StringRef ResourceName = ICDef->getValueAsString("ResourceName");
+        const int64_t EventSelect = ICDef->getValueAsInt("EventSelect");
+        const int64_t UMask = ICDef->getValueAsInt("UMask");
+
+        if (EventSelect != -1) {
+          if (EventSelect < 0 || EventSelect > 0xFFFF)
+            PrintFatalError(ICDef->getLoc(), "EventSelect must fit in 16 bits");
+          if (UMask < 0 || UMask > 0xFF)
+            PrintFatalError(ICDef->getLoc(), "UMask must fit in 8 bits");
+          OS << "  { nullptr, \"" << ResourceName << "\", 0x"
+             << format_hex_no_prefix(EventSelect, 4) << ", 0x"
+             << format_hex_no_prefix(UMask, 2) << "},\n";
+        } else {
+          if (Counter.empty())
+            PrintFatalError(
+                ICDef->getLoc(),
+                "issue counter must specify a Counter or raw encoding");
+
+          OS << "  { " << Target << "PfmCounterNames["
+             << getPfmCounterId(Counter) << "], \"" << ResourceName
+             << "\", -1, 0},\n";
+        }
+      }
     }
     OS << "};\n";
   }

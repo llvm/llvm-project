@@ -102,6 +102,33 @@ ExegesisTarget::createCounter(StringRef CounterName, const LLVMState &State,
       std::move(Event), std::move(ValidationEvents), ProcessID);
 }
 
+Expected<std::unique_ptr<pfm::CounterGroup>>
+ExegesisTarget::createRawCounter(
+    int EventSelect, int UMask, const LLVMState &,
+    ArrayRef<const char *> ValidationCounters, const pid_t ProcessID) const {
+
+  std::vector<pfm::PerfEvent> ValidationEvents;
+  for (const char *ValCounterName : ValidationCounters) {
+    ValidationEvents.emplace_back(ValCounterName);
+    if (!ValidationEvents.back().valid())
+      return make_error<Failure>(
+          Twine("Unable to create validation counter with name '")
+              .concat(ValCounterName)
+              .concat("'"));
+  }
+
+  pfm::RawPerfEvent Event(EventSelect, UMask);
+  if (!Event.valid())
+    return make_error<Failure>(
+        Twine("Unable to create raw counter with EventSelect: ")
+            .concat(Twine(EventSelect))
+            .concat(" UMask: ")
+            .concat(Twine(UMask)));
+
+  return std::make_unique<pfm::CounterGroup>(
+      std::move(Event), std::move(ValidationEvents), ProcessID);
+}
+
 void ExegesisTarget::registerTarget(ExegesisTarget *Target) {
   if (FirstTarget == nullptr) {
     FirstTarget = Target;

@@ -63,6 +63,8 @@ struct PfmCountersInfo {
     const char *Counter;
     // The name of the ProcResource that this counter measures.
     const char *ProcResName;
+    int EventSelect;
+    int UMask;
   };
   // An optional list of IssueCounters.
   const IssueCounter *IssueCounters;
@@ -93,6 +95,11 @@ public:
   createCounter(StringRef CounterName, const LLVMState &State,
                 ArrayRef<const char *> ValidationCounters,
                 const pid_t ProcessID = 0) const;
+  // Creates a perf counter from a raw hardware event encoding.
+  virtual Expected<std::unique_ptr<pfm::CounterGroup>>
+  createRawCounter(int EventSelect, int UMask, const LLVMState &State,
+                 ArrayRef<const char *> ValidationCounters,
+                 const pid_t ProcessID = 0) const;
 
   // Targets can use this to add target-specific passes in assembleToStream();
   virtual void addTargetSpecificPasses(PassManagerBase &PM) const {}
