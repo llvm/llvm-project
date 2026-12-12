@@ -275,7 +275,7 @@ func.func @invalid_loop_distance(%lb: index, %ub: index, %step: index) {
 // -----
 
 gpu.module @test {
-  gpu.func @negative_load_distance(%src: memref<256x1024xf16>, %ub: index) kernel {
+  gpu.func @invalid_negative_distance(%src: memref<256x1024xf16>, %ub: index) kernel {
     %c0 = arith.constant 0 : index
     %c32 = arith.constant 32 : index
     %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
@@ -291,11 +291,11 @@ gpu.module @test {
 
 // A distance on a load that is not directly in the loop body is ignored with a
 // warning, and the attribute is removed.
-// CHECK-LABEL: gpu.func @load_not_in_loop_body
+// CHECK-LABEL: gpu.func @negative_load_not_in_loop_body
 // CHECK-NOT:     xegpu.prefetch_nd
 // CHECK-NOT:     xegpu.prefetch_distance
 gpu.module @test {
-  gpu.func @load_not_in_loop_body(%src: memref<256x1024xf16>, %cond: i1) kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
+  gpu.func @negative_load_not_in_loop_body(%src: memref<256x1024xf16>, %cond: i1) kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
     %c0 = arith.constant 0 : index
     %c32 = arith.constant 32 : index
     %c1024 = arith.constant 1024 : index
