@@ -1,5 +1,6 @@
 add_flang_library(FlangOpenMPTransforms
   AutomapToTargetData.cpp
+  DeviceThreadprivateCheck.cpp
   DoConcurrentConversion.cpp
   GenericLoopConversion.cpp
   MapsForPrivatizedSymbols.cpp
