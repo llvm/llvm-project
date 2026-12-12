@@ -291,6 +291,12 @@ static llvm::cl::opt<bool> initLocalZero(
         "initialization (alias for -finit-local=zero)"),
     llvm::cl::init(false));
 
+static llvm::cl::opt<bool> checkAlreadyAllocated(
+    "fcheck-already-allocated",
+    llvm::cl::desc("Check that an allocatable is not already allocated "
+                   "before an inlined ALLOCATE"),
+    llvm::cl::init(false));
+
 static llvm::cl::opt<bool>
     reallocateLHS("frealloc-lhs",
                   llvm::cl::desc("Follow Fortran 2003 rules for (re)allocating "
@@ -557,6 +563,7 @@ static llvm::LogicalResult convertFortranSourceToMLIR(
       return mlir::failure();
     }
   }
+  loweringOptions.setCheckAlreadyAllocated(checkAlreadyAllocated);
   loweringOptions.setReallocateLHS(reallocateLHS);
   loweringOptions.setSplitSumExpressionTree(fpSumReassociation);
   loweringOptions.setStackRepackArrays(stackRepackArrays);
