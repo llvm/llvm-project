@@ -2324,18 +2324,20 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
     }
   }
 
-  // TODO: check the inverse predicate, to prove the condition is false.
-  if (isMinMaxCmpKnownTrue(Pred, A, B, Info)) {
+  for (bool Inverse : {false, true}) {
+    CmpInst::Predicate P = Inverse ? CmpInst::getInversePredicate(Pred) : Pred;
+    if (!isMinMaxCmpKnownTrue(P, A, B, Info))
+      continue;
     if (!DebugCounter::shouldExecute(EliminatedCounter))
       return std::nullopt;
 
     LLVM_DEBUG({
       dbgs() << "Condition ";
-      dumpUnpackedICmp(dbgs(), Pred, A, B);
+      dumpUnpackedICmp(dbgs(), P, A, B);
       dbgs() << " implied by min/max operand decomposition\n";
       Info.getCS(CmpInst::isSigned(Pred)).dump();
     });
-    return true;
+    return !Inverse;
   }
 
   return std::nullopt;
