@@ -3566,6 +3566,8 @@ static bool loopHasStores(VPBasicBlock *HeaderVPBB) {
       (void)VPBB;
       if (match(&R, m_Intrinsic<Intrinsic::pseudoprobe>()))
         return false;
+      if (match(&R, m_Intrinsic<Intrinsic::assume>()))
+        return false;
       if (!R.mayWriteToMemory()) {
         assert((!R.mayHaveSideEffects() || &R == VPBB->getTerminator() ||
                 R.isSafeToSpeculativelyExecute()) &&
