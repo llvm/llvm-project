@@ -15,6 +15,7 @@
 #include "llvm/SandboxIR/Region.h"
 #include "llvm/Support/InstructionCost.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/Debug.h"
+#include "llvm/Transforms/Vectorize/SandboxVectorizer/LLVMWrapper.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/Legality.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/RegionWithScore.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/VecUtils.h"
@@ -141,7 +142,7 @@ LoadInst *LoadStoreVec::createVectorLoad(BndlRef<Value *> Loads) {
   auto LdWhereIt = std::next(VecUtils::getLowest(Loads)->getIterator());
   auto *VecL =
       LoadInst::create(Ty, LdPtr, LdAlign, LdWhereIt, *Ctx, "VecIinitL");
-  VecUtils::propagateMetadataForVectorization(VecL, Loads);
+  LLVMWrapper::propagateMetadataForVectorization(VecL, Loads);
   return VecL;
 }
 
@@ -399,7 +400,7 @@ bool LoadStoreVec::vectorizeStores(BndlRef<Value *> Stores, Region &Rgn) {
   Align StAlign = VecUtils::getVecAlignment(Stores);
   auto StWhereIt = std::next(VecUtils::getLowest(Stores)->getIterator());
   auto *VecS = StoreInst::create(VecOp, StPtr, StAlign, StWhereIt, *Ctx);
-  VecUtils::propagateMetadataForVectorization(VecS, Stores);
+  LLVMWrapper::propagateMetadataForVectorization(VecS, Stores);
 
   if (AllLoadsInSameBB) {
     // The scalar stores are about to be erased, so only unpack the loads for
