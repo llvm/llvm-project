@@ -29,3 +29,38 @@ entry:
 declare ptr @_Z10createTypei(i32)
 
 !0 =!{!"VP", i32 0, i64 1600, i64 12345, i64 1030, i64 678, i64 410}
+
+declare i32 @readnone(i32) memory(none)
+declare i32 @readonly(i32) memory(read)
+
+define i1 @readnone_call_range(i32 %x, ptr %p) {
+; CHECK-LABEL: define i1 @readnone_call_range
+; CHECK-SAME: (i32 [[X:%.*]], ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i32 @readnone(i32 [[X]])
+; CHECK-NEXT:    store i32 [[A]], ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[A]], 10
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %a = call i32 @readnone(i32 %x), !range !1
+  store i32 %a, ptr %p
+  %b = call i32 @readnone(i32 %x)
+  %cmp = icmp ult i32 %b, 10
+  ret i1 %cmp
+}
+
+define i1 @readonly_call_range(i32 %x, ptr %p) {
+; CHECK-LABEL: define i1 @readonly_call_range
+; CHECK-SAME: (i32 [[X:%.*]], ptr [[P:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = call i32 @readonly(i32 [[X]])
+; CHECK-NEXT:    store i32 [[A]], ptr [[P]], align 4
+; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i32 [[A]], 10
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %a = call i32 @readonly(i32 %x), !range !1
+  %b = call i32 @readonly(i32 %x)
+  store i32 %a, ptr %p
+  %cmp = icmp ult i32 %b, 10
+  ret i1 %cmp
+}
+
+!1 = !{i32 0, i32 10}
