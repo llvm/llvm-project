@@ -241,7 +241,8 @@ public:
   }
 
   /// Goes through the whole MF and identifies all rematerializable registers.
-  /// Returns whether there is any rematerializable register in regions.
+  /// Returns whether there is any rematerializable register in regions. Undef
+  /// operands of rematerializable registers are moved to fresh registers.
   LLVM_ABI bool analyze();
 
   /// Adds a new listener to the rematerializer.

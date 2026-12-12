@@ -583,9 +583,19 @@ void Rematerializer::addRegIfRematerializable(
   }
 
   // Collect the candidate's direct users, both rematerializable and
-  // unrematerializable.
+  // unrematerializable. Undef operands do not read the register; they are
+  // collected separately and do not make their instruction a user.
   const bool MoreThanOneDef = RematReg.Defs.size() > 1;
-  for (MachineInstr &UseMI : MRI.use_nodbg_instructions(DefReg)) {
+  SmallVector<MachineOperand *> UndefUses;
+  SmallPtrSet<MachineInstr *, 4> SeenUsers;
+  for (MachineOperand &UseMO : MRI.use_nodbg_operands(DefReg)) {
+    if (UseMO.isUndef()) {
+      UndefUses.push_back(&UseMO);
+      continue;
+    }
+    MachineInstr &UseMI = *UseMO.getParent();
+    if (!SeenUsers.insert(&UseMI).second)
+      continue;
     // We are only interested in users that do not define part of the register.
     if (DefSet.contains(&UseMI))
       continue;
@@ -644,7 +654,16 @@ void Rematerializer::addRegIfRematerializable(
     }
   }
 
-  // The register is rematerializable.
+  // The register is rematerializable. Move undef operands to a fresh register
+  // so that all non-debug uses of a rematerializable register actually read it
+  // and rematerializations never need to consider undef operands.
+  if (!UndefUses.empty()) {
+    Register UndefReg = MRI.cloneVirtualRegister(DefReg);
+    for (MachineOperand *UndefMO : UndefUses)
+      UndefMO->setReg(UndefReg);
+    LIS.createAndComputeVirtRegInterval(UndefReg);
+  }
+
   RematReg.Dependencies = RematDeps.takeVector();
   RegToIdx.insert({DefReg, Regs.size()});
   Regs.push_back(RematReg);
