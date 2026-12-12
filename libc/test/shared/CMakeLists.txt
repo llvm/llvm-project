@@ -380,6 +380,7 @@ else()
       libc.src.__support.math.logb
       libc.src.__support.math.log2f
       libc.src.__support.math.log2f16
+      libc.src.__support.math.log2p1bf16
       libc.src.__support.math.log2p1f16
       libc.src.__support.math.logbf
       libc.src.__support.math.logbbf16

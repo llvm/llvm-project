@@ -2764,6 +2764,11 @@ math_test(
     deps = ["//libc/src/__support/FPUtil:bfloat16"],
 )
 
+math_test(
+    name = "log2p1bf16",
+    deps = ["//libc/src/__support/FPUtil:bfloat16"],
+)
+
 math_test(name = "log10p1f16")
 
 math_test(name = "logf16")
