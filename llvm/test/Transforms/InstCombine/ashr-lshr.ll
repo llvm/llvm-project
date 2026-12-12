@@ -1221,4 +1221,333 @@ define i32 @ashr_multiuse(i32 %x) {
   ret i32 %res
 }
 
+; ((X << nsw Z) add nsw Y) >>s Z --> X add nsw (Y >>s Z)
+
+define i64 @shl_add_ashr_exact_const(i64 %x) {
+; CHECK-LABEL: @shl_add_ashr_exact_const(
+; CHECK-NEXT:    [[R:%.*]] = add nsw i64 [[X:%.*]], -1
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %shl = shl nsw i64 %x, 3
+  %add = add nsw i64 %shl, -8
+  %r = ashr exact i64 %add, 3
+  ret i64 %r
+}
+
+; The shape left behind by pointer arithmetic on an 8-byte element array.
+
+define i64 @shl_add_ashr_exact_const_sext(i32 %x) {
+; CHECK-LABEL: @shl_add_ashr_exact_const_sext(
+; CHECK-NEXT:    [[EXT:%.*]] = sext i32 [[X:%.*]] to i64
+; CHECK-NEXT:    [[R:%.*]] = add nsw i64 [[EXT]], -1
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %ext = sext i32 %x to i64
+  %shl = shl nsw i64 %ext, 3
+  %add = add nsw i64 %shl, -8
+  %r = ashr exact i64 %add, 3
+  ret i64 %r
+}
+
+define i8 @shl_add_ashr_exact_const_positive(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_exact_const_positive(
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], 15
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 2
+  %add = add nsw i8 %shl, 60
+  %r = ashr exact i8 %add, 2
+  ret i8 %r
+}
+
+define i8 @shl_add_ashr_exact_const_smin(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_exact_const_smin(
+; CHECK-NEXT:    [[R:%.*]] = or i8 [[X:%.*]], -64
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 1
+  %add = add nsw i8 %shl, -128
+  %r = ashr exact i8 %add, 1
+  ret i8 %r
+}
+
+define i8 @shl_add_ashr_exact_const_max_shift(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_exact_const_max_shift(
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], 1
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 6
+  %add = add nsw i8 %shl, 64
+  %r = ashr exact i8 %add, 6
+  ret i8 %r
+}
+
+; 'exact' is not needed.
+
+define i8 @shl_add_ashr_const_not_exact(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_const_not_exact(
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], -2
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 2
+  %add = add nsw i8 %shl, -8
+  %r = ashr i8 %add, 2
+  ret i8 %r
+}
+
+; The low bits of the constant are shifted out.
+
+define i8 @shl_add_ashr_const_not_multiple(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_const_not_multiple(
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], -2
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 2
+  %add = add nsw i8 %shl, -7
+  %r = ashr i8 %add, 2
+  ret i8 %r
+}
+
+define i8 @shl_add_ashr_const_smax(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_const_smax(
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], 31
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 2
+  %add = add nsw i8 %shl, 127
+  %r = ashr i8 %add, 2
+  ret i8 %r
+}
+
+; An offset smaller than the shifted-out range disappears.
+
+define i8 @shl_add_ashr_const_small(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_const_small(
+; CHECK-NEXT:    ret i8 [[X:%.*]]
+;
+  %shl = shl nsw i8 %x, 3
+  %add = add nsw i8 %shl, 5
+  %r = ashr i8 %add, 3
+  ret i8 %r
+}
+
+define <2 x i8> @shl_add_ashr_exact_const_splat(<2 x i8> %x) {
+; CHECK-LABEL: @shl_add_ashr_exact_const_splat(
+; CHECK-NEXT:    [[R:%.*]] = add nsw <2 x i8> [[X:%.*]], splat (i8 -2)
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %shl = shl nsw <2 x i8> %x, splat (i8 3)
+  %add = add nsw <2 x i8> %shl, splat (i8 -16)
+  %r = ashr exact <2 x i8> %add, splat (i8 3)
+  ret <2 x i8> %r
+}
+
+define <2 x i8> @shl_add_ashr_const_nonsplat_addend(<2 x i8> %x) {
+; CHECK-LABEL: @shl_add_ashr_const_nonsplat_addend(
+; CHECK-NEXT:    [[R:%.*]] = add nsw <2 x i8> [[X:%.*]], <i8 -2, i8 5>
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %shl = shl nsw <2 x i8> %x, splat (i8 3)
+  %add = add nsw <2 x i8> %shl, <i8 -16, i8 40>
+  %r = ashr <2 x i8> %add, splat (i8 3)
+  ret <2 x i8> %r
+}
+
+define i32 @shl_add_ashr(i32 %x, i32 %c, i32 %y) {
+; CHECK-LABEL: @shl_add_ashr(
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = add nsw i32 [[X:%.*]], [[TMP1]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %shl = shl nsw i32 %x, %c
+  %add = add nsw i32 %shl, %y
+  %r = ashr i32 %add, %c
+  ret i32 %r
+}
+
+define i32 @shl_add_ashr_comm(i32 %x, i32 %c, i32 %y) {
+; CHECK-LABEL: @shl_add_ashr_comm(
+; CHECK-NEXT:    [[Y2:%.*]] = mul i32 [[Y:%.*]], [[Y]]
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr i32 [[Y2]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = add nsw i32 [[X:%.*]], [[TMP1]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %shl = shl nsw i32 %x, %c
+  %y2 = mul i32 %y, %y ; thwart complexity-based canonicalization
+  %add = add nsw i32 %y2, %shl
+  %r = ashr i32 %add, %c
+  ret i32 %r
+}
+
+; 'exact' is kept on the new shift, 'nuw' on the add is kept on the new add.
+
+define i32 @shl_add_ashr_flag_preservation(i32 %x, i32 %c, i32 %y) {
+; CHECK-LABEL: @shl_add_ashr_flag_preservation(
+; CHECK-NEXT:    [[TMP1:%.*]] = ashr exact i32 [[Y:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = add nuw nsw i32 [[X:%.*]], [[TMP1]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %shl = shl nsw i32 %x, %c
+  %add = add nuw nsw i32 %shl, %y
+  %r = ashr exact i32 %add, %c
+  ret i32 %r
+}
+
+; 'nuw' on the shl alone does not make the new add 'nuw'.
+
+define i8 @shl_nuw_add_ashr_const(i8 %x) {
+; CHECK-LABEL: @shl_nuw_add_ashr_const(
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X:%.*]], -2
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nuw nsw i8 %x, 2
+  %add = add nsw i8 %shl, -8
+  %r = ashr exact i8 %add, 2
+  ret i8 %r
+}
+
+; An extra use of the shl is fine.
+
+define i8 @shl_add_ashr_use_shl(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_use_shl(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
+; CHECK-NEXT:    call void @use8(i8 [[SHL]])
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[X]], -2
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 2
+  call void @use8(i8 %shl)
+  %add = add nsw i8 %shl, -8
+  %r = ashr exact i8 %add, 2
+  ret i8 %r
+}
+
+; With a constant addend the add may have another use: the shift is replaced
+; by an add of the unshifted value. This is the shape seen for a pointer range
+; whose byte size is also needed (for example as a memcpy length).
+
+define i64 @shl_add_ashr_const_use_add(i32 %x) {
+; CHECK-LABEL: @shl_add_ashr_const_use_add(
+; CHECK-NEXT:    [[EXT:%.*]] = sext i32 [[X:%.*]] to i64
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i64 [[EXT]], 3
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i64 [[SHL]], -8
+; CHECK-NEXT:    call void @use64(i64 [[ADD]])
+; CHECK-NEXT:    [[R:%.*]] = add nsw i64 [[EXT]], -1
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %ext = sext i32 %x to i64
+  %shl = shl nsw i64 %ext, 3
+  %add = add nsw i64 %shl, -8
+  call void @use64(i64 %add)
+  %r = ashr exact i64 %add, 3
+  ret i64 %r
+}
+
+; negative test - the add has another use and the addend is not constant
+
+define i32 @shl_add_ashr_use_add(i32 %x, i32 %c, i32 %y) {
+; CHECK-LABEL: @shl_add_ashr_use_add(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[SHL]], [[Y:%.*]]
+; CHECK-NEXT:    call void @use(i32 [[ADD]])
+; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[ADD]], [[C]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %shl = shl nsw i32 %x, %c
+  %add = add nsw i32 %shl, %y
+  call void @use(i32 %add)
+  %r = ashr i32 %add, %c
+  ret i32 %r
+}
+
+; negative test - the shl may wrap
+
+define i8 @shl_add_ashr_shl_not_nsw(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_shl_not_nsw(
+; CHECK-NEXT:    [[SHL:%.*]] = shl i8 [[X:%.*]], 2
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], -8
+; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl i8 %x, 2
+  %add = add nsw i8 %shl, -8
+  %r = ashr exact i8 %add, 2
+  ret i8 %r
+}
+
+; negative test - the add may wrap
+
+define i8 @shl_add_ashr_add_not_nsw(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_add_not_nsw(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
+; CHECK-NEXT:    [[ADD:%.*]] = add i8 [[SHL]], -8
+; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 2
+  %add = add i8 %shl, -8
+  %r = ashr exact i8 %add, 2
+  ret i8 %r
+}
+
+; negative test - 'nuw' is not enough for an arithmetic shift
+
+define i8 @shl_add_ashr_only_nuw(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_only_nuw(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nuw i8 [[X:%.*]], 2
+; CHECK-NEXT:    [[ADD:%.*]] = add nuw i8 [[SHL]], 8
+; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 2
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nuw i8 %x, 2
+  %add = add nuw i8 %shl, 8
+  %r = ashr exact i8 %add, 2
+  ret i8 %r
+}
+
+; negative test - the shift amounts differ
+
+define i8 @shl_add_ashr_different_amounts(i8 %x) {
+; CHECK-LABEL: @shl_add_ashr_different_amounts(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i8 [[X:%.*]], 2
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i8 [[SHL]], -8
+; CHECK-NEXT:    [[R:%.*]] = ashr exact i8 [[ADD]], 3
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %shl = shl nsw i8 %x, 2
+  %add = add nsw i8 %shl, -8
+  %r = ashr exact i8 %add, 3
+  ret i8 %r
+}
+
+define i32 @shl_add_ashr_different_var_amounts(i32 %x, i32 %c, i32 %d, i32 %y) {
+; CHECK-LABEL: @shl_add_ashr_different_var_amounts(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[ADD:%.*]] = add nsw i32 [[SHL]], [[Y:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[ADD]], [[D:%.*]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %shl = shl nsw i32 %x, %c
+  %add = add nsw i32 %shl, %y
+  %r = ashr i32 %add, %d
+  ret i32 %r
+}
+
+; negative test - sub is not handled
+
+define i32 @shl_sub_ashr(i32 %x, i32 %c, i32 %y) {
+; CHECK-LABEL: @shl_sub_ashr(
+; CHECK-NEXT:    [[SHL:%.*]] = shl nsw i32 [[X:%.*]], [[C:%.*]]
+; CHECK-NEXT:    [[SUB:%.*]] = sub nsw i32 [[Y:%.*]], [[SHL]]
+; CHECK-NEXT:    [[R:%.*]] = ashr i32 [[SUB]], [[C]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %shl = shl nsw i32 %x, %c
+  %sub = sub nsw i32 %y, %shl
+  %r = ashr i32 %sub, %c
+  ret i32 %r
+}
+
 declare void @use(i32)
+declare void @use8(i8)
+declare void @use64(i64)
