@@ -78,6 +78,49 @@ Expected<SmallVector<int64_t, 4>>
 BenchmarkRunner::FunctionExecutor::runAndSample(
     const char *Counters, ArrayRef<const char *> ValidationCounters,
     SmallVectorImpl<int64_t> &ValidationCounterValues) const {
+  // Expand any validation counter subtraction expressions ("A - B") into
+  // separate counters so both are measured in the same CounterGroup, then
+  // subtract their readings after benchmarking completes. Spaces around '-'
+  // are required because libpfm counter names may contain hyphens.
+  SmallVector<std::string> ExpandedValCounterStrings;
+  SmallVector<bool> IsSubtracted;
+  IsSubtracted.reserve(ValidationCounters.size());
+  for (const char *ValCounter : ValidationCounters) {
+    SmallVector<StringRef, 2> Parts;
+    StringRef(ValCounter).split(Parts, " - ");
+    if (Parts.size() == 1) {
+      StringRef Counter = Parts[0].trim();
+      if (Counter.empty())
+        return make_error<Failure>("Empty validation counter expression");
+      ExpandedValCounterStrings.push_back(Counter.str());
+      IsSubtracted.push_back(false);
+    } else if (Parts.size() == 2) {
+      StringRef LHS = Parts[0].trim();
+      StringRef RHS = Parts[1].trim();
+      if (LHS.empty() || RHS.empty())
+        return make_error<Failure>(
+            Twine("Invalid validation counter expression '")
+                .concat(ValCounter)
+                .concat("'"));
+      ExpandedValCounterStrings.push_back(LHS.str());
+      ExpandedValCounterStrings.push_back(RHS.str());
+      IsSubtracted.push_back(true);
+    } else {
+      return make_error<Failure>(
+          Twine("Invalid validation counter expression '")
+              .concat(ValCounter)
+              .concat("': expected at most one subtraction"));
+    }
+  }
+
+  SmallVector<const char *> ExpandedValCounters;
+  ExpandedValCounters.reserve(ExpandedValCounterStrings.size());
+  for (const std::string &Name : ExpandedValCounterStrings)
+    ExpandedValCounters.push_back(Name.c_str());
+
+  SmallVector<int64_t> RawValidationCounterValues(ExpandedValCounters.size(),
+                                                  -1);
+
   // We sum counts when there are several counters for a single ProcRes
   // (e.g. P23 on SandyBridge).
   SmallVector<int64_t, 4> CounterValues;
@@ -86,11 +129,24 @@ BenchmarkRunner::FunctionExecutor::runAndSample(
   for (auto &CounterName : CounterNames) {
     CounterName = CounterName.trim();
     Expected<SmallVector<int64_t, 4>> ValueOrError = runWithCounter(
-        CounterName, ValidationCounters, ValidationCounterValues);
+        CounterName, ExpandedValCounters, RawValidationCounterValues);
     if (!ValueOrError)
       return ValueOrError.takeError();
     accumulateCounterValues(ValueOrError.get(), &CounterValues);
   }
+
+  size_t RawIdx = 0;
+  for (size_t I = 0; I < ValidationCounters.size(); ++I) {
+    if (IsSubtracted[I]) {
+      ValidationCounterValues[I] = RawValidationCounterValues[RawIdx] -
+                                   RawValidationCounterValues[RawIdx + 1];
+      RawIdx += 2;
+    } else {
+      ValidationCounterValues[I] = RawValidationCounterValues[RawIdx];
+      RawIdx += 1;
+    }
+  }
+
   return CounterValues;
 }
 
