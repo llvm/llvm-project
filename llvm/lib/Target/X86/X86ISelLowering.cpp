@@ -60380,6 +60380,64 @@ static SDValue combineUIntToFP(SDNode *N, SelectionDAG &DAG,
   return SDValue();
 }
 
+// Constant fold [SU]INT_TO_FP_RND and SCALAR_[SU]INT_TO_FP_RND
+static SDValue combineIntToFPRnd(SDNode *N, SelectionDAG &DAG) {
+  unsigned Opc = N->getOpcode();
+  bool IsSigned =
+      Opc == X86ISD::SINT_TO_FP_RND || Opc == X86ISD::SCALAR_SINT_TO_FP_RND;
+  bool IsScalar = Opc == X86ISD::SCALAR_SINT_TO_FP_RND ||
+                  Opc == X86ISD::SCALAR_UINT_TO_FP_RND;
+  SDValue Src = N->getOperand(IsScalar ? 1 : 0);
+
+  APFloat::roundingMode RM;
+
+  switch (N->getConstantOperandVal(IsScalar ? 2 : 1)) {
+  case X86::STATIC_ROUNDING::TO_NEAREST_INT:
+    RM = APFloat::rmNearestTiesToEven;
+    break;
+  case X86::STATIC_ROUNDING::TO_NEG_INF:
+    RM = APFloat::rmTowardNegative;
+    break;
+  case X86::STATIC_ROUNDING::TO_POS_INF:
+    RM = APFloat::rmTowardPositive;
+    break;
+  case X86::STATIC_ROUNDING::TO_ZERO:
+    RM = APFloat::rmTowardZero;
+    break;
+  default:
+    return SDValue();
+  }
+
+  SDLoc DL(N);
+  EVT VT = N->getValueType(0);
+  EVT SVT = VT.getScalarType();
+  auto Convert = [&](const APInt &Val) {
+    APFloat F(SVT.getFltSemantics());
+    F.convertFromAPInt(Val, IsSigned, RM);
+    return DAG.getConstantFP(F, DL, SVT);
+  };
+
+  if (IsScalar) {
+    auto *C = dyn_cast<ConstantSDNode>(Src);
+    if (!C)
+      return SDValue();
+    return DAG.getNode(ISD::INSERT_VECTOR_ELT, DL, VT, N->getOperand(0),
+                       Convert(C->getAPIntValue()),
+                       DAG.getVectorIdxConstant(0, DL));
+  }
+
+  APInt UndefElts;
+  SmallVector<APInt> EltBits;
+  if (!getTargetConstantBitsFromNode(Src, Src.getScalarValueSizeInBits(),
+                                     UndefElts, EltBits))
+    return SDValue();
+  SmallVector<SDValue> Elts;
+  for (unsigned I = 0, E = EltBits.size(); I != E; ++I)
+    Elts.push_back(UndefElts[I] ? DAG.getUNDEF(SVT) : Convert(EltBits[I]));
+  return DAG.getBuildVector(VT, DL, Elts);
+}
+
+
 static SDValue combineSIntToFP(SDNode *N, SelectionDAG &DAG,
                                TargetLowering::DAGCombinerInfo &DCI,
                                const X86Subtarget &Subtarget) {
@@ -64948,6 +65006,11 @@ SDValue X86TargetLowering::PerformDAGCombine(SDNode *N,
   case ISD::UINT_TO_FP:
   case ISD::STRICT_UINT_TO_FP:
     return combineUIntToFP(N, DAG, DCI, Subtarget);
+  case X86ISD::SINT_TO_FP_RND:
+  case X86ISD::UINT_TO_FP_RND:
+  case X86ISD::SCALAR_SINT_TO_FP_RND:
+  case X86ISD::SCALAR_UINT_TO_FP_RND:
+    return combineIntToFPRnd(N, DAG);
   case ISD::FP_TO_SINT:     return combineFPToSInt(N, DAG, Subtarget);
   case ISD::LRINT:
   case ISD::LLRINT:         return combineLRINT_LLRINT(N, DAG, Subtarget);
