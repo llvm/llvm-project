@@ -240,7 +240,8 @@ selectCallee(const IPOOptions &Opts, const ModuleSummaryIndex &Index,
 
 namespace {
 
-using EdgeInfo = std::tuple<const FunctionSummary *, unsigned /* Threshold */>;
+using EdgeInfo = std::tuple<const FunctionSummary *, unsigned /* Threshold */,
+                            bool /* ImportedAtCriticalCallsite */>;
 
 } // anonymous namespace
 
@@ -420,7 +421,7 @@ static const char *getFailureName(FunctionImporter::ImportFailureReason Reason);
 class ModuleImportsManager {
   void computeImportForFunction(
       const FunctionSummary &Summary, unsigned Threshold,
-      const GVSummaryMapTy &DefinedGVSummaries,
+      bool ImportedAtCriticalCallsite, const GVSummaryMapTy &DefinedGVSummaries,
       SmallVectorImpl<EdgeInfo> &Worklist, GlobalsImporter &GVImporter,
       FunctionImporter::ImportMapTy &ImportList,
       FunctionImporter::ImportThresholdsTy &ImportThresholds);
@@ -826,10 +827,12 @@ getFailureName(FunctionImporter::ImportFailureReason Reason) {
 
 /// Compute the list of functions to import for a given caller. Mark these
 /// imported functions and the symbols they reference in their source module as
-/// exported from their source module.
+/// exported from their source module. \p ImportedAtCriticalCallsite is set
+/// under -import-critical-callees when the caller was itself imported at a
+/// critical callsite, which makes the callsites in it critical too.
 void ModuleImportsManager::computeImportForFunction(
     const FunctionSummary &Summary, const unsigned Threshold,
-    const GVSummaryMapTy &DefinedGVSummaries,
+    bool ImportedAtCriticalCallsite, const GVSummaryMapTy &DefinedGVSummaries,
     SmallVectorImpl<EdgeInfo> &Worklist, GlobalsImporter &GVImporter,
     FunctionImporter::ImportMapTy &ImportList,
     FunctionImporter::ImportThresholdsTy &ImportThresholds) {
@@ -889,6 +892,10 @@ void ModuleImportsManager::computeImportForFunction(
       continue;
     }
 
+    const CalleeInfo::HotnessType Hotness =
+        ImportedAtCriticalCallsite ? CalleeInfo::HotnessType::Critical
+                                   : Edge.second.getHotness();
+
     auto GetBonusMultiplier = [&](CalleeInfo::HotnessType Hotness) -> float {
       if (Hotness == CalleeInfo::HotnessType::Hot)
         return Opts.import_hot_multiplier;
@@ -899,8 +906,7 @@ void ModuleImportsManager::computeImportForFunction(
       return 1.0;
     };
 
-    const auto NewThreshold =
-        Threshold * GetBonusMultiplier(Edge.second.getHotness());
+    const auto NewThreshold = Threshold * GetBonusMultiplier(Hotness);
 
     auto IT = ImportThresholds.insert(std::make_pair(
         VI.getGUID(), std::make_tuple(NewThreshold, nullptr, nullptr)));
@@ -909,10 +915,8 @@ void ModuleImportsManager::computeImportForFunction(
     auto &CalleeSummary = std::get<1>(IT.first->second);
     auto &FailureInfo = std::get<2>(IT.first->second);
 
-    bool IsHotCallsite =
-        Edge.second.getHotness() == CalleeInfo::HotnessType::Hot;
-    bool IsCriticalCallsite =
-        Edge.second.getHotness() == CalleeInfo::HotnessType::Critical;
+    bool IsHotCallsite = Hotness == CalleeInfo::HotnessType::Hot;
+    bool IsCriticalCallsite = Hotness == CalleeInfo::HotnessType::Critical;
 
     const FunctionSummary *ResolvedCalleeSummary = nullptr;
     if (CalleeSummary) {
@@ -980,13 +984,13 @@ void ModuleImportsManager::computeImportForFunction(
             FailureInfo->Reason = Reason;
             FailureInfo->Attempts++;
             FailureInfo->MaxHotness =
-                std::max(FailureInfo->MaxHotness, Edge.second.getHotness());
+                std::max(FailureInfo->MaxHotness, Hotness);
           }
         } else if (Opts.print_import_failures) {
           assert(!FailureInfo &&
                  "Expected no FailureInfo for newly rejected candidate");
           FailureInfo = std::make_unique<FunctionImporter::ImportFailureInfo>(
-              VI, Edge.second.getHotness(), Reason, 1);
+              VI, Hotness, Reason, 1);
         }
         if (Opts.force_import_all) {
           std::string Msg = std::string("Failed to import function ") +
@@ -1042,12 +1046,22 @@ void ModuleImportsManager::computeImportForFunction(
       return Threshold * Opts.import_instr_evolution_factor;
     };
 
-    const auto AdjThreshold = GetAdjustedThreshold(Threshold, IsHotCallsite);
+    // The module requested the import of a function imported at a critical
+    // callsite. Under -import-critical-callees the request covers the callees
+    // of that function too, so they keep the threshold instead of being less
+    // likely to be imported the deeper they are in the call graph.
+    const bool ImportCalleesAsCritical =
+        Opts.import_critical_callees && IsCriticalCallsite;
+    const auto AdjThreshold =
+        ImportCalleesAsCritical
+            ? Threshold
+            : GetAdjustedThreshold(Threshold, IsHotCallsite);
 
     ImportCount++;
 
     // Insert the newly imported function to the worklist.
-    Worklist.emplace_back(ResolvedCalleeSummary, AdjThreshold);
+    Worklist.emplace_back(ResolvedCalleeSummary, AdjThreshold,
+                          ImportCalleesAsCritical);
   }
 }
 
@@ -1080,6 +1094,7 @@ void ModuleImportsManager::computeImportForModule(
       continue;
     LLVM_DEBUG(dbgs() << "Initialize import for " << VI << "\n");
     computeImportForFunction(*FuncSummary, Opts.import_instr_limit,
+                             /*ImportedAtCriticalCallsite=*/false,
                              DefinedGVSummaries, Worklist, GVI, ImportList,
                              ImportThresholds);
   }
@@ -1089,9 +1104,11 @@ void ModuleImportsManager::computeImportForModule(
     auto GVInfo = Worklist.pop_back_val();
     auto *Summary = std::get<0>(GVInfo);
     auto Threshold = std::get<1>(GVInfo);
+    bool ImportedAtCriticalCallsite = std::get<2>(GVInfo);
 
-    computeImportForFunction(*Summary, Threshold, DefinedGVSummaries, Worklist,
-                             GVI, ImportList, ImportThresholds);
+    computeImportForFunction(*Summary, Threshold, ImportedAtCriticalCallsite,
+                             DefinedGVSummaries, Worklist, GVI, ImportList,
+                             ImportThresholds);
   }
 
   // Print stats about functions considered but rejected for importing

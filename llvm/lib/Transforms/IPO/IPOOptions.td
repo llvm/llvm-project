@@ -132,6 +132,12 @@ defm : BoolField<"import-all-index", "false",
 // FIXME: This multiplier was not really tuned up.
 defm : ValueField<"import-cold-multiplier", "float", "0.0f",
   "Multiply the `import-instr-limit` threshold for cold callsites">;
+// A module can request the import of a function by listing its GUID in the
+// function_entry_count metadata of one of its functions, which makes the call
+// edge critical. With this option such a request covers the functions the
+// requested function calls as well, however deep in the call graph.
+defm : BoolField<"import-critical-callees", "false",
+  "Import the callees of a function imported at a critical callsite as if they were called from critical callsites too, without lowering the `import-instr-limit` threshold for them">;
 defm : ValueField<"import-critical-multiplier", "float", "100.0f",
   "Multiply the `import-instr-limit` threshold for critical callsites">;
 defm : ValueField<"import-cutoff", "int", "-1",
