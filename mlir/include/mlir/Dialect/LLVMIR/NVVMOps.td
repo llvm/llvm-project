@@ -6894,11 +6894,13 @@ class NVVM_FloatBinaryOp<string mnemonic, list<Trait> traits = []> :
     Arguments<(ins SIMTFloatType:$lhs, SIMTFloatType:$rhs,
       DefaultValuedAttr<FPArithRoundingMode, "FPRoundingMode::NONE">:$rnd,
       DefaultValuedAttr<SaturationModeSatOrNone, "SaturationMode::NONE">:$sat,
-      DefaultValuedAttr<BoolAttr, "false">:$ftz)>,
+      DefaultValuedAttr<BoolAttr, "false">:$ftz,
+      DefaultValuedAttr<BoolAttr, "false">:$contractable)>,
     Results<(outs SIMTFloatType:$res)> {
   let assemblyFormat = [{
     $lhs `,` $rhs oilist(
-      `rnd` `=` $rnd | `sat` `=` $sat | `ftz` `=` $ftz
+      `rnd` `=` $rnd | `sat` `=` $sat | `ftz` `=` $ftz |
+      `contractable` `=` $contractable
     )
     attr-dict `:` type($res)
   }];
@@ -6916,6 +6918,13 @@ def NVVM_AddFOp : NVVM_FloatBinaryOp<"addf", [Commutative]> {
     The rounding mode is specified by the `rnd` attribute, saturation mode by 
     the `sat` attribute, and flush-to-zero by the `ftz` attribute.
 
+    When the `contractable` attribute is true, the operation may be
+    contracted with another contractable `nvvm.addf`, `nvvm.subf`, or
+    `nvvm.mulf` operation into a fused multiply-add that keeps `ftz`.
+    Contraction requires `ftz`, the RN (or default) rounding mode and no
+    saturation; without `ftz`, use the `llvm.fadd`/`llvm.fmul` operations with
+    the `contract` fast-math flag instead.
+
     For more information, see PTX ISA:
     - [floating point addition](https://docs.nvidia.com/cuda/parallel-thread-execution/#floating-point-instructions-add)
     - [half-precision floating point addition](https://docs.nvidia.com/cuda/parallel-thread-execution/#half-precision-floating-point-instructions-add)
@@ -6927,11 +6936,12 @@ def NVVM_AddFOp : NVVM_FloatBinaryOp<"addf", [Commutative]> {
     static void lowerAddFToLLVMIR(
         llvm::Value *lhs, llvm::Value *rhs, Value res,
         NVVM::FPRoundingMode rnd, NVVM::SaturationMode sat, bool ftz,
-        LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder);
+        bool contractable, LLVM::ModuleTranslation &mt,
+        llvm::IRBuilderBase &builder);
   }];
   let llvmBuilder = [{
     NVVM::AddFOp::lowerAddFToLLVMIR($lhs, $rhs, op.getRes(), $rnd, $sat, $ftz,
-                                    moduleTranslation, builder);
+                                    $contractable, moduleTranslation, builder);
   }];
 }
 
@@ -6958,7 +6968,7 @@ def NVVM_SubFOp : NVVM_FloatBinaryOp<"subf"> {
     // sub(a, b) = add(a, -b)
     llvm::Value *rhs = builder.CreateFNeg($rhs);
     NVVM::AddFOp::lowerAddFToLLVMIR($lhs, rhs, op.getRes(), $rnd, $sat, $ftz,
-                                    moduleTranslation, builder);
+                                    $contractable, moduleTranslation, builder);
   }];
 }
 
@@ -6973,6 +6983,13 @@ def NVVM_MulFOp : NVVM_FloatBinaryOp<"mulf", [Commutative]> {
     The rounding mode is specified by the `rnd` attribute, saturation mode by 
     the `sat` attribute, and flush-to-zero by the `ftz` attribute.
 
+    When the `contractable` attribute is true, the operation may be
+    contracted with another contractable `nvvm.addf`, `nvvm.subf`, or
+    `nvvm.mulf` operation into a fused multiply-add that keeps `ftz`.
+    Contraction requires `ftz`, the RN (or default) rounding mode and no
+    saturation; without `ftz`, use the `llvm.fadd`/`llvm.fmul` operations with
+    the `contract` fast-math flag instead.
+
     For more information, see PTX ISA:
     - [floating point multiplication](https://docs.nvidia.com/cuda/parallel-thread-execution/#floating-point-instructions-mul)
     - [half-precision floating point multiplication](https://docs.nvidia.com/cuda/parallel-thread-execution/#half-precision-floating-point-instructions-mul)
@@ -6983,11 +7000,12 @@ def NVVM_MulFOp : NVVM_FloatBinaryOp<"mulf", [Commutative]> {
     static void lowerMulFToLLVMIR(
         llvm::Value *lhs, llvm::Value *rhs, Value res,
         NVVM::FPRoundingMode rnd, NVVM::SaturationMode sat, bool ftz,
-        LLVM::ModuleTranslation &mt, llvm::IRBuilderBase &builder);
+        bool contractable, LLVM::ModuleTranslation &mt,
+        llvm::IRBuilderBase &builder);
   }];
   let llvmBuilder = [{
     NVVM::MulFOp::lowerMulFToLLVMIR($lhs, $rhs, op.getRes(), $rnd, $sat, $ftz,
-                                    moduleTranslation, builder);
+                                    $contractable, moduleTranslation, builder);
   }];
 }
 
