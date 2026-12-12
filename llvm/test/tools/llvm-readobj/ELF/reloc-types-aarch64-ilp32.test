@@ -1,0 +1,35 @@
+## Test that llvm-readobj/llvm-readelf shows proper relocation type
+## names and values for the aarch64 ILP32 dynamic relocations.
+
+# RUN: yaml2obj %s -o %t-aarch64-ilp32.o
+# RUN: llvm-readobj -r --expand-relocs %t-aarch64-ilp32.o | FileCheck %s
+
+# CHECK: Type: R_AARCH64_P32_COPY (180)
+# CHECK: Type: R_AARCH64_P32_GLOB_DAT (181)
+# CHECK: Type: R_AARCH64_P32_JUMP_SLOT (182)
+# CHECK: Type: R_AARCH64_P32_RELATIVE (183)
+# CHECK: Type: R_AARCH64_P32_TLS_DTPMOD (184)
+# CHECK: Type: R_AARCH64_P32_TLS_DTPREL (185)
+# CHECK: Type: R_AARCH64_P32_TLS_TPREL (186)
+# CHECK: Type: R_AARCH64_P32_TLSDESC (187)
+# CHECK: Type: R_AARCH64_P32_IRELATIVE (188)
+
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS32
+  Data:    ELFDATA2LSB
+  Type:    ET_DYN
+  Machine: EM_AARCH64
+Sections:
+  - Name: .rela.dyn
+    Type: SHT_RELA
+    Relocations:
+      - Type: 180
+      - Type: 181
+      - Type: 182
+      - Type: 183
+      - Type: 184
+      - Type: 185
+      - Type: 186
+      - Type: 187
+      - Type: 188
