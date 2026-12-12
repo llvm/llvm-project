@@ -9777,7 +9777,8 @@ def CIR_VAArgOp : CIR_Op<"va_arg"> {
 // destructor symbol) and use the same verifier logic; subclasses contribute
 // any additional traits, successors and assembly format pieces.
 class CIR_ThrowOpBase<string mnemonic, list<Trait> traits = []>
-    : CIR_Op<mnemonic, traits> {
+    : CIR_Op<mnemonic, !listconcat(
+          traits, [DeclareOpInterfaceMethods<SymbolUserOpInterface>])> {
   let arguments = (ins
     Optional<CIR_PointerType>:$exception_ptr,
     OptionalAttr<FlatSymbolRefAttr>:$type_info,
@@ -9785,7 +9786,7 @@ class CIR_ThrowOpBase<string mnemonic, list<Trait> traits = []>
   );
 
   let extraClassDeclaration = [{
-    bool rethrows() { return getNumOperands() == 0; }
+    bool rethrows() { return !getExceptionPtr(); }
   }];
 
   let hasVerifier = 1;
@@ -9801,12 +9802,11 @@ def CIR_ThrowOp : CIR_ThrowOpBase<"throw"> {
     This operation is equivalent to either __cxa_throw or __cxa_rethrow,
     depending on the arguments.
 
-    The absense of arguments for `cir.throw` means it rethrows.
+    The absence of arguments for `cir.throw` means it rethrows.
 
-    For the no-rethrow version, it must have at least two operands, the RTTI
-    information, a pointer to the exception object (likely allocated via
-    `cir.alloc_exception`) and finally an optional dtor, which might run as
-    part of this operation.
+    A non-rethrow has a pointer to the exception object (likely allocated via
+    `cir.alloc_exception`) and may have RTTI and destructor symbols. For a
+    non-rethrow, an absent symbol is passed to the runtime as a null pointer.
 
     Example:
 
@@ -9825,15 +9825,15 @@ def CIR_ThrowOp : CIR_ThrowOpBase<"throw"> {
       // Store string addr for "Division by zero condition!"
       cir.store %string_addr, %exception_addr : !cir.ptr<!s8i>,
         !cir.ptr<!cir.ptr<!s8i>>
-      cir.throw %exception_addr : !cir.ptr<!cir.ptr<!u8i>>,
-        @_ZTIPKc
+      cir.throw %exception_addr : !cir.ptr<!cir.ptr<!u8i>>
+          type_info @_ZTIPKc
     ```
   }];
 
   let assemblyFormat = [{
     ($exception_ptr^ `:` type($exception_ptr))?
-    (`,` $type_info^)?
-    (`,` $dtor^)?
+    (`type_info` $type_info^)?
+    (`dtor` $dtor^)?
     attr-dict
   }];
 }
@@ -9852,9 +9852,8 @@ def CIR_TryThrowOp : CIR_ThrowOpBase<"try_throw", [Terminator]> {
     cleanup or catch handler. This is the EH counterpart of `cir.throw`,
     analogous to how `cir.try_call` is the EH counterpart of `cir.call`.
 
-    Like `cir.throw`, the absence of operands means rethrow. With operands,
-    it carries the same exception pointer, type info, and optional
-    destructor as `cir.throw`.
+    Like `cir.throw`, the absence of an exception pointer means rethrow. With
+    an exception pointer, it may also carry type info and destructor symbols.
 
     This operation is produced by the FlattenCFG pass for `cir.throw`
     operations that appear inside a cleanup scope or try region. It is
@@ -9864,7 +9863,7 @@ def CIR_TryThrowOp : CIR_ThrowOpBase<"try_throw", [Terminator]> {
     Example:
 
     ```
-    cir.try_throw %exception_addr : !cir.ptr<!s32i>, @_ZTIi
+    cir.try_throw %exception_addr : !cir.ptr<!s32i> type_info @_ZTIi
         ^normalDest, ^unwindDest
     ^normalDest:
       cir.unreachable
@@ -9880,8 +9879,8 @@ def CIR_TryThrowOp : CIR_ThrowOpBase<"try_throw", [Terminator]> {
 
   let assemblyFormat = [{
     ($exception_ptr^ `:` type($exception_ptr))?
-    (`,` $type_info^)?
-    (`,` $dtor^)?
+    (`type_info` $type_info^)?
+    (`dtor` $dtor^)?
     $normalDest `,` $unwindDest
     attr-dict
   }];

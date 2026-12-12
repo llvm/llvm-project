@@ -1565,11 +1565,17 @@ void CIRGenItaniumCXXABI::emitThrow(CIRGenFunction &cgf,
   CharUnits exnAlign = cgf.getContext().getExnObjectAlignment();
   cgf.emitAnyExprToExn(e->getSubExpr(), Address(exceptionPtr, exnAlign));
 
-  // Get the RTTI symbol address.
-  auto typeInfo = mlir::cast<cir::GlobalViewAttr>(
-      cgm.getAddrOfRTTIDescriptor(subExprLoc, clangThrowType,
-                                  /*forEH=*/true));
-  assert(!typeInfo.getIndices() && "expected no indirection");
+  mlir::Attribute rtti =
+      cgm.getAddrOfRTTIDescriptor(subExprLoc, clangThrowType, /*forEH=*/true);
+  mlir::FlatSymbolRefAttr typeInfo;
+  if (auto globalView = mlir::dyn_cast<cir::GlobalViewAttr>(rtti)) {
+    assert(!globalView.getIndices() && "expected no indirection");
+    typeInfo = globalView.getSymbol();
+  } else {
+    auto nullPtr = mlir::dyn_cast<cir::ConstPtrAttr>(rtti);
+    if (!nullPtr || !nullPtr.isNullValue())
+      llvm_unreachable("expected RTTI symbol or null pointer");
+  }
 
   // The address of the destructor.
   //
@@ -1593,7 +1599,7 @@ void CIRGenItaniumCXXABI::emitThrow(CIRGenFunction &cgf,
 
   // Now throw the exception.
   mlir::Location loc = cgf.getLoc(e->getSourceRange());
-  insertThrowAndSplit(builder, loc, exceptionPtr, typeInfo.getSymbol(), dtor);
+  insertThrowAndSplit(builder, loc, exceptionPtr, typeInfo, dtor);
 }
 
 CIRGenCXXABI *clang::CIRGen::CreateCIRGenItaniumCXXABI(CIRGenModule &cgm) {

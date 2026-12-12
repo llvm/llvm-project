@@ -33,10 +33,10 @@ void throw_object_with_cleanup() {
 }
 
 // CHECK-LABEL: define{{.*}} void @_Z9throw_intv()
-// CHECK: call {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTIi, ptr addrspace([[AS]]) null)
+// CHECK: call {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTIi{{.*}}, ptr addrspace([[AS]]) null)
 // CHECK-LABEL: define{{.*}} void @_Z12throw_objectv()
-// CHECK: call {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTI1X, ptr addrspace([[AS]]) @_ZN1XD1Ev)
+// CHECK: call {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTI1X{{.*}}, ptr addrspace([[AS]]) @_ZN1XD1Ev)
 // CHECK-LABEL: define{{.*}} void @_Z18throw_with_cleanupv()
-// CHECK: invoke {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTIi, ptr addrspace([[AS]]) null)
+// CHECK: invoke {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTIi{{.*}}, ptr addrspace([[AS]]) null)
 // CHECK-LABEL: define{{.*}} void @_Z25throw_object_with_cleanupv()
-// CHECK: invoke {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTI1X, ptr addrspace([[AS]]) @_ZN1XD1Ev)
+// CHECK: invoke {{.*}}void @__cxa_throw(ptr{{.*}} %{{.*}}, ptr {{.*}}@_ZTI1X{{.*}}, ptr addrspace([[AS]]) @_ZN1XD1Ev)

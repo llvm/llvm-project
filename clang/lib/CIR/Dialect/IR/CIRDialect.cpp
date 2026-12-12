@@ -5717,22 +5717,48 @@ void InlineAsmOp::getEffects(
 
 template <typename ThrowOpTy>
 static mlir::LogicalResult verifyThrowOpImpl(ThrowOpTy op) {
-  if (op.rethrows())
+  if (!op.rethrows())
     return mlir::success();
+  if (op.getTypeInfo() || op.getDtor())
+    return op.emitOpError("a rethrow cannot have type_info or dtor symbols");
+  return mlir::success();
+}
 
-  if (op.getNumOperands() != 0) {
-    if (op.getTypeInfo())
-      return mlir::success();
-    return op.emitOpError() << "'type_info' symbol attribute missing";
+template <typename ThrowOpTy>
+static mlir::LogicalResult
+verifyThrowOpSymbolUsesImpl(ThrowOpTy op,
+                            mlir::SymbolTableCollection &symbolTable) {
+  if (auto typeInfo = op.getTypeInfoAttr()) {
+    auto global =
+        symbolTable.lookupNearestSymbolFrom<cir::GlobalOp>(op, typeInfo);
+    if (!global)
+      return op.emitOpError("'") << typeInfo.getValue()
+                                 << "' does not reference a valid cir.global";
   }
 
-  return mlir::failure();
+  if (auto dtor = op.getDtorAttr()) {
+    auto func = symbolTable.lookupNearestSymbolFrom<cir::FuncOp>(op, dtor);
+    if (!func)
+      return op.emitOpError("'")
+             << dtor.getValue() << "' does not reference a valid cir.func";
+  }
+  return mlir::success();
 }
 
 mlir::LogicalResult cir::ThrowOp::verify() { return verifyThrowOpImpl(*this); }
 
 mlir::LogicalResult cir::TryThrowOp::verify() {
   return verifyThrowOpImpl(*this);
+}
+
+mlir::LogicalResult
+cir::ThrowOp::verifySymbolUses(mlir::SymbolTableCollection &symbolTable) {
+  return verifyThrowOpSymbolUsesImpl(*this, symbolTable);
+}
+
+mlir::LogicalResult
+cir::TryThrowOp::verifySymbolUses(mlir::SymbolTableCollection &symbolTable) {
+  return verifyThrowOpSymbolUsesImpl(*this, symbolTable);
 }
 
 //===----------------------------------------------------------------------===//
