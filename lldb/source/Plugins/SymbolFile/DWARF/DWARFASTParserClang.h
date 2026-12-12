@@ -344,6 +344,8 @@ private:
     /// Indicates the byte offset of the word from the base address of the
     /// structure.
     uint32_t member_byte_offset = UINT32_MAX;
+    /// Alignment of the member in bytes (DW_AT_alignment).
+    std::optional<uint64_t> alignment;
     bool is_artificial = false;
     bool is_declaration = false;
   };
