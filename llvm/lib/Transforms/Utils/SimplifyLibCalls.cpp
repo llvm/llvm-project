@@ -4092,6 +4092,22 @@ Value *LibCallSimplifier::optimizeBCopy(CallInst *CI, IRBuilderBase &B) {
                                         CI->getArgOperand(2)));
 }
 
+Value *LibCallSimplifier::optimizeBZero(CallInst *CI, IRBuilderBase &B) {
+  Value *Size = CI->getArgOperand(1);
+  annotateNonNullAndDereferenceable(CI, 0, Size, DL);
+
+  // bzero(p, n) -> llvm.memset(align 1 p, 0, n)
+  CallInst *NewCI =
+      B.CreateMemSet(CI->getArgOperand(0), B.getInt8(0), Size, Align(1));
+  // The size is argument 1 of bzero but argument 2 of memset, so the
+  // attributes are copied per argument instead of by position.
+  NewCI->addParamAttrs(
+      0, AttrBuilder(CI->getContext(), CI->getParamAttributes(0)));
+  NewCI->addParamAttrs(
+      2, AttrBuilder(CI->getContext(), CI->getParamAttributes(1)));
+  return copyFlags(*CI, NewCI);
+}
+
 bool LibCallSimplifier::hasFloatVersion(const Module *M, StringRef FuncName) {
   SmallString<20> FloatFuncName = FuncName;
   FloatFuncName += 'f';
@@ -4180,6 +4196,8 @@ Value *LibCallSimplifier::optimizeStringMemoryLibCall(CallInst *CI,
       return optimizeWcslen(CI, Builder);
     case LibFunc_bcopy:
       return optimizeBCopy(CI, Builder);
+    case LibFunc_bzero:
+      return optimizeBZero(CI, Builder);
     case LibFunc_Znwm:
     case LibFunc_ZnwmRKSt9nothrow_t:
     case LibFunc_ZnwmSt11align_val_t:

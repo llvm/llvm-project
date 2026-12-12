@@ -191,6 +191,7 @@ private:
   Value *maybeOptimizeNoBuiltinOperatorNew(CallInst *CI, IRBuilderBase &B);
   Value *optimizeWcslen(CallInst *CI, IRBuilderBase &B);
   Value *optimizeBCopy(CallInst *CI, IRBuilderBase &B);
+  Value *optimizeBZero(CallInst *CI, IRBuilderBase &B);
 
   // Helper to optimize stpncpy and strncpy.
   Value *optimizeStringNCpy(CallInst *CI, bool RetEnd, IRBuilderBase &B);
