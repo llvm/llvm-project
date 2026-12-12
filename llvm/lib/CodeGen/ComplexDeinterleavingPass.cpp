@@ -95,14 +95,6 @@ static cl::opt<bool> ComplexDeinterleavingEnabled(
 /// 4x vector interleaving mask would be <0, 2, 1, 3>).
 static bool isInterleavingMask(ArrayRef<int> Mask);
 
-/// Checks the given mask, and determines whether said mask is deinterleaving.
-///
-/// To be deinterleaving, a mask must increment in steps of 2, and either start
-/// with 0 or 1.
-/// (e.g. an 8x vector deinterleaving mask would be either <0, 2, 4, 6> or
-/// <1, 3, 5, 7>).
-static bool isDeinterleavingMask(ArrayRef<int> Mask);
-
 /// Returns true if the operation is a negation of V, and it works for both
 /// integers and floats.
 static bool isNeg(Value *V);
@@ -188,9 +180,11 @@ public:
   ComplexDeinterleavingOperation Operation;
   ComplexValues Vals;
 
-  // This two members are required exclusively for generating
-  // ComplexDeinterleavingOperation::Symmetric operations.
+  // The opcode of a ComplexDeinterleavingOperation::Symmetric operation.
   unsigned Opcode;
+  // The fast math flags of a ComplexDeinterleavingOperation::Symmetric
+  // operation, or of a ComplexDeinterleavingOperation::CMulPartial operation
+  // without an accumulator.
   std::optional<FastMathFlags> Flags;
 
   ComplexDeinterleavingRotation Rotation =
@@ -262,6 +256,27 @@ public:
     unsigned RealIdx;
     unsigned ImagIdx;
     bool IsNodeInverted;
+  };
+
+  struct PartialMulNode {
+    PartialMulNode *Prev;
+    Value *Common;
+    CompositeNode *UncommonNode;
+    CompositeNode *CommonNode{nullptr};
+    ComplexDeinterleavingRotation Rotation;
+    bool AllowContract;
+    /// Whether the sign of a zero is insignificant for the additions of this
+    /// level.
+    bool NoSignedZeros;
+    /// Whether the value of this level is the negation of the result of the
+    /// partial multiplication in the real or imaginary part (see
+    /// identifyPartialMul).
+    bool NegReal;
+    bool NegImag;
+    bool IsCommonReal() const {
+      return Rotation == ComplexDeinterleavingRotation::Rotation_0 ||
+             Rotation == ComplexDeinterleavingRotation::Rotation_180;
+    }
   };
 
   explicit ComplexDeinterleavingGraph(const TargetLowering *TL,
@@ -362,6 +377,64 @@ private:
     return Node;
   }
 
+  CompositeNode *negCompositeNode(CompositeNode *Node) {
+    auto NegNode = prepareCompositeNode(
+        ComplexDeinterleavingOperation::Symmetric, nullptr, nullptr);
+    NegNode->Opcode = Instruction::FNeg;
+    NegNode->addOperand(Node);
+    return submitCompositeNode(NegNode);
+  }
+
+  /// The conjugate of \p Node, or the negation of the conjugate, i.e. \p Node
+  /// with the real part negated, if \p Negate is true.
+  CompositeNode *conjCompositeNode(CompositeNode *Node, bool Negate = false) {
+    auto ConjNode = prepareCompositeNode(
+        ComplexDeinterleavingOperation::Conjugate, nullptr, nullptr);
+    if (Negate)
+      ConjNode->Rotation = ComplexDeinterleavingRotation::Rotation_180;
+    ConjNode->addOperand(Node);
+    return submitCompositeNode(ConjNode);
+  }
+
+  /// \p Node with the real part negated if \p NegReal is true and the
+  /// imaginary part negated if \p NegImag is true.
+  CompositeNode *negCompositeNodeParts(CompositeNode *Node, bool NegReal,
+                                       bool NegImag) {
+    if (NegReal && NegImag)
+      return negCompositeNode(Node);
+    if (NegReal || NegImag)
+      return conjCompositeNode(Node, NegReal);
+    return Node;
+  }
+
+  /// Whether partial multiplications may use the conjugate of a value (see
+  /// identifyPartialMul). The conjugate takes extra instructions to compute
+  /// unless the value is a splat, so it is only allowed when the graph does
+  /// not match without it.
+  bool AllowConjugate = false;
+  /// Whether a conjugate was not tried since it was not allowed.
+  bool ConjugateSkipped = false;
+
+  template <typename FnT>
+  CompositeNode *identifyWithConjugateFallback(FnT &&Identify) {
+    ConjugateSkipped = false;
+    if (auto *Node = Identify())
+      return Node;
+    if (!ConjugateSkipped)
+      return nullptr;
+    // Forget the failures, which may match with conjugates allowed.
+    SmallVector<ComplexValues> Failed;
+    for (auto &[Vals, Node] : CachedResult)
+      if (!Node)
+        Failed.push_back(Vals);
+    for (auto &Vals : Failed)
+      CachedResult.erase(Vals);
+    AllowConjugate = true;
+    auto *Node = Identify();
+    AllowConjugate = false;
+    return Node;
+  }
+
   /// Identifies a complex partial multiply pattern and its rotation, based on
   /// the following patterns
   ///
@@ -373,14 +446,10 @@ private:
   ///      i: ci - ar * bi
   /// 270: r: cr + ai * bi
   ///      i: ci - ai * br
-  CompositeNode *identifyPartialMul(Instruction *Real, Instruction *Imag);
-
-  /// Identify the other branch of a Partial Mul, taking the CommonOperandI that
-  /// is partially known from identifyPartialMul, filling in the other half of
-  /// the complex pair.
-  CompositeNode *
-  identifyNodeWithImplicitAdd(Instruction *I, Instruction *J,
-                              std::pair<Value *, Value *> &CommonOperandI);
+  CompositeNode *identifyPartialMul(Instruction *Real, Instruction *Imag,
+                                    bool RealPositive = true,
+                                    bool ImagPositive = true,
+                                    PartialMulNode *PN = nullptr);
 
   /// Identifies a complex add pattern and its rotation, based on the following
   /// patterns.
@@ -409,18 +478,31 @@ private:
   CompositeNode *identifyAdditions(AddendList &RealAddends,
                                    AddendList &ImagAddends,
                                    std::optional<FastMathFlags> Flags,
-                                   CompositeNode *Accumulator);
+                                   CompositeNode *Accumulator,
+                                   bool &AccumPositive);
 
-  /// Extract one addend that have both real and imaginary parts positive.
-  CompositeNode *extractPositiveAddend(AddendList &RealAddends,
-                                       AddendList &ImagAddends);
+  /// Extract one addend that have both real and imaginary parts
+  /// positive/negative.
+  CompositeNode *extractAddend(AddendList &RealAddends, AddendList &ImagAddends,
+                               bool Positive);
+
+  /// Use the negative addend \p Addend as the accumulator of a sum with fast
+  /// math flags \p Flags. Return the accumulator, and set \p AccumPositive to
+  /// false if it is \p Addend itself, i.e. the sum is computed negated.
+  CompositeNode *useNegativeAddend(CompositeNode *Addend,
+                                   std::optional<FastMathFlags> Flags,
+                                   bool &AccumPositive);
 
   /// Determine if sum of multiplications of complex numbers can be formed from
   /// \p RealMuls and \p ImagMuls. If \p Accumulator is not null, add the result
-  /// to it. Return nullptr if it is not possible to construct a complex number.
+  /// to it. \p Flags are the fast math flags of the multiplications and
+  /// additions. Return nullptr if it is not possible to construct a complex
+  /// number.
   CompositeNode *identifyMultiplications(SmallVectorImpl<Product> &RealMuls,
                                          SmallVectorImpl<Product> &ImagMuls,
-                                         CompositeNode *Accumulator);
+                                         std::optional<FastMathFlags> Flags,
+                                         CompositeNode *Accumulator,
+                                         bool AccumPositive);
 
   /// Go through pairs of multiplication (one Real and one Imag) and find all
   /// possible candidates for partial multiplication and put them into \p
@@ -586,18 +668,6 @@ static bool isInterleavingMask(ArrayRef<int> Mask) {
   return true;
 }
 
-static bool isDeinterleavingMask(ArrayRef<int> Mask) {
-  int Offset = Mask[0];
-  int HalfNumElements = Mask.size() / 2;
-
-  for (int Idx = 1; Idx < HalfNumElements; ++Idx) {
-    if (Mask[Idx] != (Idx * 2) + Offset)
-      return false;
-  }
-
-  return true;
-}
-
 bool isNeg(Value *V) {
   // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
   return match(V, m_FNegOrFSubNegZero(m_Value())) || match(V, m_Neg(m_Value()));
@@ -610,6 +680,53 @@ Value *getNegOperand(Value *V) {
     return I->getOperand(0);
 
   return I->getOperand(1);
+}
+
+/// If \p V is a splat of a negated value and the splat of the value itself is
+/// in the same block too, returns the latter. Loop vectorization splats every
+/// loop invariant value used in the loop, so after the negation of a part of a
+/// complex value is folded into some of its uses, both the value and its
+/// negation can be splatted.
+static Value *getSplatOfNegOperand(Value *V) {
+  auto *Shuf = dyn_cast<ShuffleVectorInst>(V);
+  Value *Scalar;
+  if (!Shuf ||
+      !match(Shuf,
+             m_Shuffle(m_InsertElt(m_Undef(), m_Value(Scalar), m_ZeroInt()),
+                       m_Undef(), m_ZeroMask())) ||
+      !isNeg(Scalar))
+    return nullptr;
+  Value *Op = getNegOperand(Scalar);
+  for (User *U : Op->users()) {
+    auto *Ins = dyn_cast<InsertElementInst>(U);
+    if (!Ins || Ins->getType() != Shuf->getOperand(0)->getType() ||
+        Ins->getParent() != Shuf->getParent() ||
+        !match(Ins, m_InsertElt(m_Undef(), m_Specific(Op), m_ZeroInt())))
+      continue;
+    for (User *U2 : Ins->users()) {
+      auto *Splat = dyn_cast<ShuffleVectorInst>(U2);
+      if (Splat && Splat->getType() == Shuf->getType() &&
+          Splat->getParent() == Shuf->getParent() &&
+          match(Splat, m_Shuffle(m_Specific(Ins), m_Undef(), m_ZeroMask())))
+        return Splat;
+    }
+  }
+  return nullptr;
+}
+
+static const IntrinsicInst *getFMAOrMulAdd(const Instruction *I) {
+  if (const IntrinsicInst *II = dyn_cast<IntrinsicInst>(I)) {
+    auto IID = II->getIntrinsicID();
+    return IID == Intrinsic::fmuladd || IID == Intrinsic::fma ? II : nullptr;
+  }
+  return nullptr;
+}
+
+static inline ComplexDeinterleavingRotation
+flipRotation(ComplexDeinterleavingRotation Rotation, bool Cond = true) {
+  if (!Cond)
+    return Rotation;
+  return ComplexDeinterleavingRotation(unsigned(Rotation) ^ 2);
 }
 
 bool ComplexDeinterleaving::evaluateBasicBlock(BasicBlock *B, unsigned Factor) {
@@ -629,227 +746,379 @@ bool ComplexDeinterleaving::evaluateBasicBlock(BasicBlock *B, unsigned Factor) {
 }
 
 ComplexDeinterleavingGraph::CompositeNode *
-ComplexDeinterleavingGraph::identifyNodeWithImplicitAdd(
-    Instruction *Real, Instruction *Imag,
-    std::pair<Value *, Value *> &PartialMatch) {
-  LLVM_DEBUG(dbgs() << "identifyNodeWithImplicitAdd " << *Real << " / " << *Imag
-                    << "\n");
-
-  if (!Real->hasOneUse() || !Imag->hasOneUse()) {
-    LLVM_DEBUG(dbgs() << "  - Mul operand has multiple uses.\n");
-    return nullptr;
-  }
-
-  if ((Real->getOpcode() != Instruction::FMul &&
-       Real->getOpcode() != Instruction::Mul) ||
-      (Imag->getOpcode() != Instruction::FMul &&
-       Imag->getOpcode() != Instruction::Mul)) {
-    LLVM_DEBUG(
-        dbgs() << "  - Real or imaginary instruction is not fmul or mul\n");
-    return nullptr;
-  }
-
-  Value *R0 = Real->getOperand(0);
-  Value *R1 = Real->getOperand(1);
-  Value *I0 = Imag->getOperand(0);
-  Value *I1 = Imag->getOperand(1);
-
-  // A +/+ has a rotation of 0. If any of the operands are fneg, we flip the
-  // rotations and use the operand.
-  unsigned Negs = 0;
-  if (isNeg(R0)) {
-    Negs |= 1;
-    R0 = getNegOperand(R0);
-  } else if (isNeg(R1)) {
-    Negs |= 1;
-    R1 = getNegOperand(R1);
-  }
-
-  if (isNeg(I0)) {
-    Negs |= 2;
-    Negs ^= 1;
-    I0 = getNegOperand(I0);
-  } else if (isNeg(I1)) {
-    Negs |= 2;
-    Negs ^= 1;
-    I1 = getNegOperand(I1);
-  }
-
-  ComplexDeinterleavingRotation Rotation = (ComplexDeinterleavingRotation)Negs;
-
-  Value *CommonOperand;
-  Value *UncommonRealOp;
-  Value *UncommonImagOp;
-
-  if (R0 == I0 || R0 == I1) {
-    CommonOperand = R0;
-    UncommonRealOp = R1;
-  } else if (R1 == I0 || R1 == I1) {
-    CommonOperand = R1;
-    UncommonRealOp = R0;
-  } else {
-    LLVM_DEBUG(dbgs() << "  - No equal operand\n");
-    return nullptr;
-  }
-
-  UncommonImagOp = (CommonOperand == I0) ? I1 : I0;
-  if (Rotation == ComplexDeinterleavingRotation::Rotation_90 ||
-      Rotation == ComplexDeinterleavingRotation::Rotation_270)
-    std::swap(UncommonRealOp, UncommonImagOp);
-
-  // Between identifyPartialMul and here we need to have found a complete valid
-  // pair from the CommonOperand of each part.
-  if (Rotation == ComplexDeinterleavingRotation::Rotation_0 ||
-      Rotation == ComplexDeinterleavingRotation::Rotation_180)
-    PartialMatch.first = CommonOperand;
-  else
-    PartialMatch.second = CommonOperand;
-
-  if (!PartialMatch.first || !PartialMatch.second) {
-    LLVM_DEBUG(dbgs() << "  - Incomplete partial match\n");
-    return nullptr;
-  }
-
-  CompositeNode *CommonNode =
-      identifyNode(PartialMatch.first, PartialMatch.second);
-  if (!CommonNode) {
-    LLVM_DEBUG(dbgs() << "  - No CommonNode identified\n");
-    return nullptr;
-  }
-
-  CompositeNode *UncommonNode = identifyNode(UncommonRealOp, UncommonImagOp);
-  if (!UncommonNode) {
-    LLVM_DEBUG(dbgs() << "  - No UncommonNode identified\n");
-    return nullptr;
-  }
-
-  CompositeNode *Node = prepareCompositeNode(
-      ComplexDeinterleavingOperation::CMulPartial, Real, Imag);
-  Node->Rotation = Rotation;
-  Node->addOperand(CommonNode);
-  Node->addOperand(UncommonNode);
-  return submitCompositeNode(Node);
-}
-
-ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifyPartialMul(Instruction *Real,
-                                               Instruction *Imag) {
-  LLVM_DEBUG(dbgs() << "identifyPartialMul " << *Real << " / " << *Imag
+                                               Instruction *Imag,
+                                               bool RealPositive,
+                                               bool ImagPositive,
+                                               PartialMulNode *PN) {
+  LLVM_DEBUG(dbgs() << "identifyPartialMul " << (RealPositive ? " + " : " - ")
+                    << *Real << " / " << (ImagPositive ? " + " : " - ") << *Imag
                     << "\n");
 
-  // Determine rotation
-  auto IsAdd = [](unsigned Op) {
-    return Op == Instruction::FAdd || Op == Instruction::Add;
+  bool AllowContract = true;
+  bool NoSignedZeros = true;
+
+  auto GetProduct = [](Value *V1, Value *V2, bool IsPositive) -> Product {
+    if (isNeg(V1)) {
+      V1 = getNegOperand(V1);
+      IsPositive = !IsPositive;
+    }
+    if (isNeg(V2)) {
+      V2 = getNegOperand(V2);
+      IsPositive = !IsPositive;
+    }
+    return {V1, V2, IsPositive};
   };
-  auto IsSub = [](unsigned Op) {
-    return Op == Instruction::FSub || Op == Instruction::Sub;
+  auto GetAddend = [](Value *V, bool IsPositive) -> Addend {
+    if (isNeg(V)) {
+      V = getNegOperand(V);
+      IsPositive = !IsPositive;
+    }
+    return {V, IsPositive};
   };
-  ComplexDeinterleavingRotation Rotation;
-  if (IsAdd(Real->getOpcode()) && IsAdd(Imag->getOpcode()))
-    Rotation = ComplexDeinterleavingRotation::Rotation_0;
-  else if (IsSub(Real->getOpcode()) && IsAdd(Imag->getOpcode()))
-    Rotation = ComplexDeinterleavingRotation::Rotation_90;
-  else if (IsSub(Real->getOpcode()) && IsSub(Imag->getOpcode()))
-    Rotation = ComplexDeinterleavingRotation::Rotation_180;
-  else if (IsAdd(Real->getOpcode()) && IsSub(Imag->getOpcode()))
-    Rotation = ComplexDeinterleavingRotation::Rotation_270;
-  else {
-    LLVM_DEBUG(dbgs() << "  - Unhandled rotation.\n");
-    return nullptr;
+
+  // A decomposition of the real or imaginary part into a multiplication and
+  // an addend. The addend is null if there is none. If Negate is true, the
+  // signs of the multiplication and the addend are those of the negation of
+  // the part.
+  struct MulAdd {
+    Product Mul;
+    Addend Add;
+    bool Negate;
+  };
+
+  // Find the ways to decompose I into a multiplication and an addend.
+  auto ProcessInst = [&](Instruction *I, bool IsPositive,
+                         SmallVectorImpl<MulAdd> &Decomps) {
+    // Values that have other users must not be folded into this computation.
+    // Below the top level, leave them to identifyNode so that the node is
+    // shared with the other users.
+    if (PN && !I->hasOneUse())
+      return false;
+    if (isNeg(I)) {
+      I = dyn_cast<Instruction>(getNegOperand(I));
+      if (!I || !I->hasOneUse()) {
+        return false;
+      }
+      IsPositive = !IsPositive;
+    }
+
+    unsigned Opcode = I->getOpcode();
+    // Uses of I are already checked above.
+    if (Opcode == Instruction::FMul || Opcode == Instruction::Mul) {
+      // Without an addition, the products are accumulated to zero, which can
+      // only be +0.0 if the sign of zero is insignificant for the products.
+      if (isa<FPMathOperator>(I) && !I->getFastMathFlags().noSignedZeros())
+        NoSignedZeros = false;
+      Decomps.push_back(
+          {GetProduct(I->getOperand(0), I->getOperand(1), IsPositive),
+           {nullptr, true},
+           false});
+      return true;
+    }
+
+    // The negation of a floating point addition is not the same as the
+    // addition of the negated operands when the result is zero, e.g.
+    // -(x - x) is -0.0 but -x + x is +0.0. Unless the sign of zero is
+    // insignificant, keep the signs of the operands and negate the result of
+    // the addition instead. Negating a product is exact, on the other hand.
+    bool Negate = false;
+    auto CheckSignedZeros = [&]() {
+      if (!isa<FPMathOperator>(I) || I->getFastMathFlags().noSignedZeros())
+        return;
+      NoSignedZeros = false;
+      if (!IsPositive) {
+        Negate = true;
+        IsPositive = true;
+      }
+    };
+    if (auto II = getFMAOrMulAdd(I)) {
+      CheckSignedZeros();
+      Decomps.push_back(
+          {GetProduct(II->getArgOperand(0), II->getArgOperand(1), IsPositive),
+           GetAddend(II->getArgOperand(2), IsPositive), Negate});
+      return true;
+    }
+
+    if (isa<FPMathOperator>(I) && !I->getFastMathFlags().allowContract()) {
+      AllowContract = false;
+    }
+
+    bool IsSub;
+    if (Opcode == Instruction::FAdd || Opcode == Instruction::Add)
+      IsSub = false;
+    else if (Opcode == Instruction::FSub || Opcode == Instruction::Sub)
+      IsSub = true;
+    else
+      return false;
+    CheckSignedZeros();
+    auto IsMul = [](Value *V) {
+      auto *MulI = dyn_cast<Instruction>(V);
+      if (!MulI || !MulI->hasOneUse())
+        return false;
+      unsigned Opcode = MulI->getOpcode();
+      return Opcode == Instruction::FMul || Opcode == Instruction::Mul;
+    };
+    // Either operand can be the multiplication, with the other one as the
+    // addend. If both are multiplications, the addend is matched as a
+    // multiplication without an addend in the next level.
+    Value *Op0 = I->getOperand(0);
+    Value *Op1 = I->getOperand(1);
+    if (IsMul(Op0)) {
+      auto *I0 = cast<Instruction>(Op0);
+      Decomps.push_back(
+          {GetProduct(I0->getOperand(0), I0->getOperand(1), IsPositive),
+           GetAddend(Op1, IsPositive ^ IsSub), Negate});
+    }
+    if (IsMul(Op1)) {
+      auto *I1 = cast<Instruction>(Op1);
+      Decomps.push_back(
+          {GetProduct(I1->getOperand(0), I1->getOperand(1), IsPositive ^ IsSub),
+           GetAddend(Op0, IsPositive), Negate});
+    }
+    return !Decomps.empty();
+  };
+
+  // Build the partial multiplications in \p PN, from the innermost one, with
+  // \p CN as the accumulator. The real or imaginary part of \p CN is negated
+  // if \p NegReal or \p NegImag is true.
+  auto MatchCommons = [&](PartialMulNode *PN, CompositeNode *CN, bool NegReal,
+                          bool NegImag) -> CompositeNode * {
+    assert(PN);
+    for (auto PN0 = PN; PN0; PN0 = PN0->Prev) {
+      if (PN0->CommonNode)
+        continue;
+      auto Common0 = PN0->Common;
+      auto RealCommon0 = PN0->IsCommonReal();
+      // Pair the common value with one from another multiplication that is
+      // not paired yet. The common values of the multiplications that are
+      // already paired can be used as well since each multiplication only
+      // uses one part of the pair.
+      for (bool Reuse : {false, true}) {
+        for (auto PN1 = PN; PN1; PN1 = PN1->Prev) {
+          if (PN1 == PN0 || (PN1->CommonNode != nullptr) != Reuse)
+            continue;
+          auto Common1 = PN1->Common;
+          if (RealCommon0 == PN1->IsCommonReal())
+            continue;
+          if (auto CommonNode =
+                  (RealCommon0 ? identifyNode(Common0, Common1)
+                               : identifyNode(Common1, Common0))) {
+            PN0->CommonNode = CommonNode;
+            if (!PN1->CommonNode)
+              PN1->CommonNode = CommonNode;
+            break;
+          }
+        }
+        if (PN0->CommonNode)
+          break;
+      }
+      if (!PN0->CommonNode) {
+        auto PoisonCommon = PoisonValue::get(Common0->getType());
+        if (auto CommonNode =
+                (RealCommon0 ? identifyNode(Common0, PoisonCommon)
+                             : identifyNode(PoisonCommon, Common0))) {
+          PN0->CommonNode = CommonNode;
+          continue;
+        }
+        // Clear CommonNodes for the next round
+        for (; PN; PN = PN->Prev) {
+          PN->CommonNode = nullptr;
+        }
+        return nullptr;
+      }
+    }
+    // The negation of the parts of CN is applied as late as possible so that
+    // it can be merged with the following operations, i.e. NegReal and NegImag
+    // tell which parts of the value of CN are negated in the value computed so
+    // far.
+    for (; PN; PN = PN->Prev) {
+      CompositeNode *NewCN = prepareCompositeNode(
+          ComplexDeinterleavingOperation::CMulPartial, nullptr, nullptr);
+      NewCN->Rotation = PN->Rotation;
+      NewCN->addOperand(PN->CommonNode);
+      NewCN->addOperand(PN->UncommonNode);
+      if (CN && PN->AllowContract) {
+        if (NegReal && NegImag && PN->NoSignedZeros) {
+          // Accumulate the negated products to the negation of the value, and
+          // the result is the negation of the value of this level, except for
+          // the sign of zero.
+          NewCN->Rotation = flipRotation(PN->Rotation);
+        } else {
+          CN = negCompositeNodeParts(CN, NegReal, NegImag);
+          NegReal = NegImag = false;
+        }
+        NewCN->addOperand(CN);
+      } else if (PN->NoSignedZeros) {
+        // The sign of zero is insignificant for the addition of the products.
+        FastMathFlags FMF;
+        FMF.setNoSignedZeros();
+        NewCN->Flags = FMF;
+      }
+      submitCompositeNode(NewCN);
+      if (CN && !PN->AllowContract) {
+        if (NegReal != NegImag)
+          CN = negCompositeNodeParts(CN, NegReal, NegImag);
+        auto AddNode = prepareCompositeNode(
+            ComplexDeinterleavingOperation::Symmetric, nullptr, nullptr);
+        AddNode->Opcode =
+            NegReal && NegImag ? Instruction::FSub : Instruction::FAdd;
+        NegReal = NegImag = false;
+        AddNode->addOperand(NewCN);
+        AddNode->addOperand(CN);
+        NewCN = submitCompositeNode(AddNode);
+      }
+      CN = NewCN;
+      NegReal ^= PN->NegReal;
+      NegImag ^= PN->NegImag;
+    }
+    return negCompositeNodeParts(CN, NegReal, NegImag);
+  };
+
+  // Below the top level, the real and imaginary parts can also be matched
+  // as a whole and used as the accumulator.
+  auto MatchAsAccumulator = [&]() -> CompositeNode * {
+    if (!PN)
+      return nullptr;
+    auto CN = identifyNode(Real, Imag);
+    if (!CN) {
+      LLVM_DEBUG(dbgs() << "  - Failed to match Addends " << *Real << " / "
+                        << *Imag << ".\n");
+      return nullptr;
+    }
+    LLVM_DEBUG({
+      dbgs() << "  - Addends matched:\n";
+      CN->dump();
+    });
+    return MatchCommons(PN, CN, !RealPositive, !ImagPositive);
+  };
+
+  SmallVector<MulAdd, 2> RealDecomps;
+  SmallVector<MulAdd, 2> ImagDecomps;
+  if (!ProcessInst(Real, RealPositive, RealDecomps) ||
+      !ProcessInst(Imag, ImagPositive, ImagDecomps)) {
+    LLVM_DEBUG(
+        dbgs() << "  - Failed to match PartialMul in Real/Imag terms.\n");
+    return MatchAsAccumulator();
   }
 
-  if (isa<FPMathOperator>(Real) &&
-      (!Real->getFastMathFlags().allowContract() ||
-       !Imag->getFastMathFlags().allowContract())) {
-    LLVM_DEBUG(dbgs() << "  - Contract is missing from the FastMath flags.\n");
+  auto ForeachMatch = [&](const MulAdd &RealDecomp, const MulAdd &ImagDecomp,
+                          PartialMulNode *PN, auto &&cb) -> CompositeNode * {
+    const Product &RealMul = RealDecomp.Mul;
+    const Product &ImagMul = ImagDecomp.Mul;
+    PartialMulNode NewPN{};
+    NewPN.Prev = PN;
+    NewPN.AllowContract = AllowContract;
+    NewPN.NoSignedZeros = NoSignedZeros;
+    NewPN.NegReal = RealDecomp.Negate;
+    NewPN.NegImag = ImagDecomp.Negate;
+    // The signs of the two products determine the rotation, and with it
+    // whether the common value is the real or the imaginary part, when the
+    // uncommon value is used as is:
+    //   (+, +): 0, (-, +): 90, (-, -): 180, (+, -): 270
+    // The same products also match the other part of the common value
+    // multiplied by the conjugate of the uncommon value, e.g. a.r * conj(b) has
+    // the signs (+, -) and is rotation 0 on conj(b) rather than 270 on b:
+    //   (+, +): 90, (-, +): 180, (-, -): 270, (+, -): 0
+    // The conjugate is only tried when the graph does not match without it
+    // (see AllowConjugate), and after the uncommon value as is.
+    //
+    // The common value of the two products may also be a splat of a value in
+    // one of them and the splat of its negation in the other, after the
+    // negation of a part of a loop invariant complex value is folded into some
+    // of its uses (see getSplatOfNegOperand). The sign of the product is then
+    // flipped to use the same common value.
+    auto TryCommon = [&](Value *RealCommon, Value *RealOther, Value *ImagCommon,
+                         Value *ImagOther, bool Conj) -> CompositeNode * {
+      bool ImagPositive = ImagMul.IsPositive;
+      if (RealCommon != ImagCommon) {
+        if (getSplatOfNegOperand(ImagCommon) != RealCommon &&
+            getSplatOfNegOperand(RealCommon) != ImagCommon)
+          return nullptr;
+        ImagPositive = !ImagPositive;
+      }
+      using Rot = ComplexDeinterleavingRotation;
+      if (RealMul.IsPositive)
+        NewPN.Rotation = ImagPositive
+                             ? (Conj ? Rot::Rotation_90 : Rot::Rotation_0)
+                             : (Conj ? Rot::Rotation_0 : Rot::Rotation_270);
+      else
+        NewPN.Rotation = ImagPositive
+                             ? (Conj ? Rot::Rotation_180 : Rot::Rotation_90)
+                             : (Conj ? Rot::Rotation_270 : Rot::Rotation_180);
+      auto *Node = NewPN.IsCommonReal() ? identifyNode(RealOther, ImagOther)
+                                        : identifyNode(ImagOther, RealOther);
+      if (!Node)
+        return nullptr;
+      NewPN.UncommonNode = Conj ? conjCompositeNode(Node) : Node;
+      NewPN.Common = RealCommon;
+      // The other splat is no longer used by the graph, like the leaves.
+      if (ImagCommon != RealCommon)
+        FinalInstructions.insert(cast<Instruction>(ImagCommon));
+      return cb(&NewPN);
+    };
+    for (bool Conj : {false, true}) {
+      if (Conj && !AllowConjugate) {
+        ConjugateSkipped = true;
+        break;
+      }
+      if (auto CN = TryCommon(RealMul.Multiplier, RealMul.Multiplicand,
+                              ImagMul.Multiplier, ImagMul.Multiplicand, Conj))
+        return CN;
+      if (ImagMul.Multiplicand != ImagMul.Multiplier)
+        if (auto CN = TryCommon(RealMul.Multiplier, RealMul.Multiplicand,
+                                ImagMul.Multiplicand, ImagMul.Multiplier, Conj))
+          return CN;
+      if (RealMul.Multiplicand == RealMul.Multiplier)
+        continue;
+      if (auto CN = TryCommon(RealMul.Multiplicand, RealMul.Multiplier,
+                              ImagMul.Multiplier, ImagMul.Multiplicand, Conj))
+        return CN;
+      if (ImagMul.Multiplicand != ImagMul.Multiplier)
+        if (auto CN = TryCommon(RealMul.Multiplicand, RealMul.Multiplier,
+                                ImagMul.Multiplicand, ImagMul.Multiplier, Conj))
+          return CN;
+    }
     return nullptr;
+  };
+
+  auto MatchMulAdd = [&](const MulAdd &RealDecomp,
+                         const MulAdd &ImagDecomp) -> CompositeNode * {
+    const Addend &RealAddend = RealDecomp.Add;
+    const Addend &ImagAddend = ImagDecomp.Add;
+    if (!RealAddend.first && !ImagAddend.first) {
+      return ForeachMatch(RealDecomp, ImagDecomp, PN, [&](PartialMulNode *PN) {
+        return MatchCommons(PN, nullptr, false, false);
+      });
+    }
+    if (!RealAddend.first || !ImagAddend.first) {
+      return nullptr;
+    }
+    if (!isa<Instruction>(RealAddend.first) ||
+        !isa<Instruction>(ImagAddend.first)) {
+      auto CN = identifyNode(RealAddend.first, ImagAddend.first);
+      if (!CN)
+        return nullptr;
+      return ForeachMatch(RealDecomp, ImagDecomp, PN, [&](PartialMulNode *PN) {
+        return MatchCommons(PN, CN, !RealAddend.second, !ImagAddend.second);
+      });
+    }
+    return ForeachMatch(RealDecomp, ImagDecomp, PN, [&](PartialMulNode *PN) {
+      return identifyPartialMul(cast<Instruction>(RealAddend.first),
+                                cast<Instruction>(ImagAddend.first),
+                                RealAddend.second, ImagAddend.second, PN);
+    });
+  };
+
+  for (auto &RealDecomp : RealDecomps) {
+    for (auto &ImagDecomp : ImagDecomps) {
+      if (auto CN = MatchMulAdd(RealDecomp, ImagDecomp))
+        return CN;
+    }
   }
-
-  Value *CR = Real->getOperand(0);
-  Instruction *RealMulI = dyn_cast<Instruction>(Real->getOperand(1));
-  if (!RealMulI)
-    return nullptr;
-  Value *CI = Imag->getOperand(0);
-  Instruction *ImagMulI = dyn_cast<Instruction>(Imag->getOperand(1));
-  if (!ImagMulI)
-    return nullptr;
-
-  if (!RealMulI->hasOneUse() || !ImagMulI->hasOneUse()) {
-    LLVM_DEBUG(dbgs() << "  - Mul instruction has multiple uses\n");
-    return nullptr;
-  }
-
-  Value *R0 = RealMulI->getOperand(0);
-  Value *R1 = RealMulI->getOperand(1);
-  Value *I0 = ImagMulI->getOperand(0);
-  Value *I1 = ImagMulI->getOperand(1);
-
-  Value *CommonOperand;
-  Value *UncommonRealOp;
-  Value *UncommonImagOp;
-
-  if (R0 == I0 || R0 == I1) {
-    CommonOperand = R0;
-    UncommonRealOp = R1;
-  } else if (R1 == I0 || R1 == I1) {
-    CommonOperand = R1;
-    UncommonRealOp = R0;
-  } else {
-    LLVM_DEBUG(dbgs() << "  - No equal operand\n");
-    return nullptr;
-  }
-
-  UncommonImagOp = (CommonOperand == I0) ? I1 : I0;
-  if (Rotation == ComplexDeinterleavingRotation::Rotation_90 ||
-      Rotation == ComplexDeinterleavingRotation::Rotation_270)
-    std::swap(UncommonRealOp, UncommonImagOp);
-
-  std::pair<Value *, Value *> PartialMatch(
-      (Rotation == ComplexDeinterleavingRotation::Rotation_0 ||
-       Rotation == ComplexDeinterleavingRotation::Rotation_180)
-          ? CommonOperand
-          : nullptr,
-      (Rotation == ComplexDeinterleavingRotation::Rotation_90 ||
-       Rotation == ComplexDeinterleavingRotation::Rotation_270)
-          ? CommonOperand
-          : nullptr);
-
-  auto *CRInst = dyn_cast<Instruction>(CR);
-  auto *CIInst = dyn_cast<Instruction>(CI);
-
-  if (!CRInst || !CIInst) {
-    LLVM_DEBUG(dbgs() << "  - Common operands are not instructions.\n");
-    return nullptr;
-  }
-
-  CompositeNode *CNode =
-      identifyNodeWithImplicitAdd(CRInst, CIInst, PartialMatch);
-  if (!CNode) {
-    LLVM_DEBUG(dbgs() << "  - No cnode identified\n");
-    return nullptr;
-  }
-
-  CompositeNode *UncommonRes = identifyNode(UncommonRealOp, UncommonImagOp);
-  if (!UncommonRes) {
-    LLVM_DEBUG(dbgs() << "  - No UncommonRes identified\n");
-    return nullptr;
-  }
-
-  assert(PartialMatch.first && PartialMatch.second);
-  CompositeNode *CommonRes =
-      identifyNode(PartialMatch.first, PartialMatch.second);
-  if (!CommonRes) {
-    LLVM_DEBUG(dbgs() << "  - No CommonRes identified\n");
-    return nullptr;
-  }
-
-  CompositeNode *Node = prepareCompositeNode(
-      ComplexDeinterleavingOperation::CMulPartial, Real, Imag);
-  Node->Rotation = Rotation;
-  Node->addOperand(CommonRes);
-  Node->addOperand(UncommonRes);
-  Node->addOperand(CNode);
-  return submitCompositeNode(Node);
+  // The multiplications may not be complex multiplications (e.g. by a
+  // splat), so try matching the real and imaginary parts as a whole too.
+  return MatchAsAccumulator();
 }
 
 ComplexDeinterleavingGraph::CompositeNode *
@@ -883,23 +1152,39 @@ ComplexDeinterleavingGraph::identifyAdd(Instruction *Real, Instruction *Imag) {
     return nullptr;
   }
 
-  CompositeNode *ResA = identifyNode(AR, AI);
-  if (!ResA) {
-    LLVM_DEBUG(dbgs() << " - AR/AI is not identified as a composite node.\n");
-    return nullptr;
-  }
-  CompositeNode *ResB = identifyNode(BR, BI);
-  if (!ResB) {
-    LLVM_DEBUG(dbgs() << " - BR/BI is not identified as a composite node.\n");
-    return nullptr;
-  }
+  auto MatchCAdd = [&](Instruction *AR, Instruction *BI, Instruction *AI,
+                       Instruction *BR) -> CompositeNode * {
+    CompositeNode *ResA = identifyNode(AR, AI);
+    if (!ResA) {
+      LLVM_DEBUG(dbgs() << " - AR/AI is not identified as a composite node.\n");
+      return nullptr;
+    }
+    CompositeNode *ResB = identifyNode(BR, BI);
+    if (!ResB) {
+      LLVM_DEBUG(dbgs() << " - BR/BI is not identified as a composite node.\n");
+      return nullptr;
+    }
 
-  CompositeNode *Node =
-      prepareCompositeNode(ComplexDeinterleavingOperation::CAdd, Real, Imag);
-  Node->Rotation = Rotation;
-  Node->addOperand(ResA);
-  Node->addOperand(ResB);
-  return submitCompositeNode(Node);
+    CompositeNode *Node =
+        prepareCompositeNode(ComplexDeinterleavingOperation::CAdd, Real, Imag);
+    Node->Rotation = Rotation;
+    Node->addOperand(ResA);
+    Node->addOperand(ResB);
+    return submitCompositeNode(Node);
+  };
+
+  if (auto Res = MatchCAdd(AR, BI, AI, BR))
+    return Res;
+  if (Rotation == ComplexDeinterleavingRotation::Rotation_90) {
+    if (BR != AI) {
+      return MatchCAdd(AR, BI, BR, AI);
+    }
+  } else {
+    if (AR != BI) {
+      return MatchCAdd(BI, AR, AI, BR);
+    }
+  }
+  return nullptr;
 }
 
 static bool isInstructionPairAdd(Instruction *A, Instruction *B) {
@@ -912,15 +1197,8 @@ static bool isInstructionPairAdd(Instruction *A, Instruction *B) {
          (OpcA == Instruction::Add && OpcB == Instruction::Sub);
 }
 
-static bool isInstructionPairMul(Instruction *A, Instruction *B) {
-  auto Pattern =
-      m_BinOp(m_FMul(m_Value(), m_Value()), m_FMul(m_Value(), m_Value()));
-
-  return match(A, Pattern) && match(B, Pattern);
-}
-
-static bool isInstructionPotentiallySymmetric(Instruction *I) {
-  switch (I->getOpcode()) {
+static bool isInstructionPotentiallySymmetric(unsigned OpCode) {
+  switch (OpCode) {
   case Instruction::FAdd:
   case Instruction::FSub:
   case Instruction::FMul:
@@ -938,6 +1216,8 @@ ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifySymmetricOperation(ComplexValues &Vals) {
   auto *FirstReal = cast<Instruction>(Vals[0].Real);
   unsigned FirstOpc = FirstReal->getOpcode();
+  if (!isInstructionPotentiallySymmetric(FirstOpc))
+    return nullptr;
   FastMathFlags CommonFlags;
   if (isa<FPMathOperator>(FirstReal))
     CommonFlags = FirstReal->getFastMathFlags();
@@ -945,10 +1225,6 @@ ComplexDeinterleavingGraph::identifySymmetricOperation(ComplexValues &Vals) {
     auto *Real = cast<Instruction>(V.Real);
     auto *Imag = cast<Instruction>(V.Imag);
     if (Real->getOpcode() != FirstOpc || Imag->getOpcode() != FirstOpc)
-      return nullptr;
-
-    if (!isInstructionPotentiallySymmetric(Real) ||
-        !isInstructionPotentiallySymmetric(Imag))
       return nullptr;
 
     if (isa<FPMathOperator>(FirstReal)) {
@@ -965,15 +1241,28 @@ ComplexDeinterleavingGraph::identifySymmetricOperation(ComplexValues &Vals) {
   }
 
   CompositeNode *Op0 = identifyNode(OpVals);
-  CompositeNode *Op1 = nullptr;
-  if (Op0 == nullptr)
-    return nullptr;
+  bool FlipImag = false;
+  if (Op0 == nullptr) {
+    if (FirstOpc == Instruction::FAdd || FirstOpc == Instruction::FMul ||
+        FirstOpc == Instruction::Add || FirstOpc == Instruction::Mul) {
+      FlipImag = true;
+      unsigned NVals = Vals.size();
+      for (unsigned I = 0; I < NVals; I++) {
+        OpVals[I].Imag = cast<Instruction>(Vals[I].Imag)->getOperand(1);
+      }
+      Op0 = identifyNode(OpVals);
+    }
+    if (Op0 == nullptr) {
+      return nullptr;
+    }
+  }
 
+  CompositeNode *Op1 = nullptr;
   if (FirstReal->isBinaryOp()) {
     OpVals.clear();
     for (auto &V : Vals) {
       auto *R1 = cast<Instruction>(V.Real)->getOperand(1);
-      auto *I1 = cast<Instruction>(V.Imag)->getOperand(1);
+      auto *I1 = cast<Instruction>(V.Imag)->getOperand(FlipImag ? 0 : 1);
       OpVals.push_back({R1, I1});
     }
     Op1 = identifyNode(OpVals);
@@ -983,7 +1272,7 @@ ComplexDeinterleavingGraph::identifySymmetricOperation(ComplexValues &Vals) {
 
   auto Node =
       prepareCompositeNode(ComplexDeinterleavingOperation::Symmetric, Vals);
-  Node->Opcode = FirstReal->getOpcode();
+  Node->Opcode = FirstOpc;
   if (isa<FPMathOperator>(FirstReal))
     Node->Flags = CommonFlags;
 
@@ -1159,15 +1448,15 @@ ComplexDeinterleavingGraph::identifyNode(ComplexValues &Vals) {
   if (CompositeNode *CN = identifySplat(Vals))
     return CN;
 
+  if (CompositeNode *CN = identifyDeinterleave(Vals))
+    return CN;
+
   for (auto &V : Vals) {
     auto *Real = dyn_cast<Instruction>(V.Real);
     auto *Imag = dyn_cast<Instruction>(V.Imag);
     if (!Real || !Imag)
       return nullptr;
   }
-
-  if (CompositeNode *CN = identifyDeinterleave(Vals))
-    return CN;
 
   if (Vals.size() == 1) {
     assert(Factor == 2 && "Can only handle interleave factors of 2");
@@ -1187,20 +1476,24 @@ ComplexDeinterleavingGraph::identifyNode(ComplexValues &Vals) {
     bool HasCAddSupport = TL->isComplexDeinterleavingOperationSupported(
         ComplexDeinterleavingOperation::CAdd, NewVTy);
 
-    if (HasCMulSupport && isInstructionPairMul(Real, Imag)) {
-      if (CompositeNode *CN = identifyPartialMul(Real, Imag))
+    if (HasCMulSupport && HasCAddSupport) {
+      if (CompositeNode *CN = identifyReassocNodes(Real, Imag)) {
         return CN;
+      }
+    }
+
+    if (HasCMulSupport) {
+      if (CompositeNode *CN = identifyPartialMul(Real, Imag)) {
+        // The nodes created by identifyPartialMul do not have their values
+        // set. Cache the result so that it is shared by all users.
+        CachedResult[Vals] = CN;
+        return CN;
+      }
     }
 
     if (HasCAddSupport && isInstructionPairAdd(Real, Imag)) {
       if (CompositeNode *CN = identifyAdd(Real, Imag))
         return CN;
-    }
-
-    if (HasCMulSupport && HasCAddSupport) {
-      if (CompositeNode *CN = identifyReassocNodes(Real, Imag)) {
-        return CN;
-      }
     }
   }
 
@@ -1217,10 +1510,9 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
                                                  Instruction *Imag) {
   auto IsOperationSupported = [](Instruction *I) -> bool {
     unsigned Opcode = I->getOpcode();
-    return match(I, m_AnyIntrinsic<Intrinsic::fma, Intrinsic::fmuladd>()) ||
-           Opcode == Instruction::FAdd || Opcode == Instruction::FSub ||
-           Opcode == Instruction::FNeg || Opcode == Instruction::Add ||
-           Opcode == Instruction::Sub;
+    return getFMAOrMulAdd(I) || Opcode == Instruction::FAdd ||
+           Opcode == Instruction::FSub || Opcode == Instruction::FNeg ||
+           Opcode == Instruction::Add || Opcode == Instruction::Sub;
   };
 
   if (!IsOperationSupported(Real) || !IsOperationSupported(Imag))
@@ -1237,12 +1529,24 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
     }
   }
 
+  auto UpdateFlags = [&Flags](Instruction *I) {
+    if (!Flags)
+      return true;
+    if (!isa<FPMathOperator>(I))
+      return false;
+    auto NewFlags = I->getFastMathFlags();
+    if (!NewFlags.allowReassoc())
+      return false;
+    *Flags &= NewFlags;
+    return true;
+  };
+
   // Collect multiplications and addend instructions from the given instruction
   // while traversing it operands. Additionally, verify that all instructions
-  // allow reassociation, and narrow \p Flags to the intersection of their
-  // flags.
-  auto Collect = [&Flags](Instruction *Insn, SmallVectorImpl<Product> &Muls,
-                          AddendList &Addends) -> bool {
+  // have the same fast math flags.
+  auto Collect = [&UpdateFlags](Instruction *Insn,
+                                SmallVectorImpl<Product> &Muls,
+                                AddendList &Addends) -> bool {
     SmallVector<PointerIntPair<Value *, 1, bool>> Worklist = {{Insn, true}};
     while (!Worklist.empty()) {
       auto [V, IsPositive] = Worklist.pop_back_val();
@@ -1264,6 +1568,51 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
         Addends.emplace_back(I, IsPositive);
         continue;
       }
+
+      // The negation of a floating point addition is not the same as the
+      // addition of the negated operands when the result is zero, e.g.
+      // -(x - x) is -0.0 but -x + x is +0.0. Unless the sign of zero is
+      // insignificant, keep the negated addition as an addend so that it is
+      // computed by itself and then subtracted. Negating a product is exact,
+      // on the other hand.
+      if (!IsPositive && isa<FPMathOperator>(I) &&
+          !I->getFastMathFlags().noSignedZeros() &&
+          (I->getOpcode() == Instruction::FAdd ||
+           I->getOpcode() == Instruction::FSub ||
+           match(I, m_AnyIntrinsic<Intrinsic::fma, Intrinsic::fmuladd>()))) {
+        LLVM_DEBUG(dbgs() << "Not distributing the negation over: " << *I
+                          << "\n");
+        Addends.emplace_back(I, IsPositive);
+        continue;
+      }
+
+      // Negation is exact so it does not need to allow reassociation.
+      if (I->getOpcode() != Instruction::FNeg && !UpdateFlags(I)) {
+        LLVM_DEBUG(dbgs() << "The instruction's fast math flags miss "
+                             "the 'Reassoc' attribute: "
+                          << *I << "\n");
+        Addends.emplace_back(I, IsPositive);
+        continue;
+      }
+
+      auto addMul = [&Muls](Value *V0, Value *V1, bool IsPositive) {
+        Value *A, *B;
+        if (isNeg(V0)) {
+          A = getNegOperand(V0);
+          IsPositive = !IsPositive;
+        } else {
+          A = V0;
+        }
+
+        if (isNeg(V1)) {
+          B = getNegOperand(V1);
+          IsPositive = !IsPositive;
+        } else {
+          B = V1;
+        }
+        Muls.push_back(Product{A, B, IsPositive});
+      };
+
       switch (I->getOpcode()) {
       case Instruction::FAdd:
       case Instruction::Add:
@@ -1283,64 +1632,20 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
         }
         break;
       case Instruction::FMul:
-      case Instruction::Mul: {
-        Value *A, *B;
-        if (isNeg(I->getOperand(0))) {
-          A = getNegOperand(I->getOperand(0));
-          IsPositive = !IsPositive;
-        } else {
-          A = I->getOperand(0);
-        }
-
-        if (isNeg(I->getOperand(1))) {
-          B = getNegOperand(I->getOperand(1));
-          IsPositive = !IsPositive;
-        } else {
-          B = I->getOperand(1);
-        }
-        Muls.push_back(Product{A, B, IsPositive});
+      case Instruction::Mul:
+        addMul(I->getOperand(0), I->getOperand(1), IsPositive);
         break;
-      }
       case Instruction::FNeg:
         Worklist.emplace_back(I->getOperand(0), !IsPositive);
         break;
-      case Instruction::Call: {
-        Value *A, *B, *C;
-        if (!match(I, m_Intrinsic<Intrinsic::fma>(m_Value(A), m_Value(B),
-                                                  m_Value(C))) &&
-            !match(I, m_Intrinsic<Intrinsic::fmuladd>(m_Value(A), m_Value(B),
-                                                      m_Value(C)))) {
-          Addends.emplace_back(I, IsPositive);
-          continue;
-        }
-
-        bool IsProductPositive = IsPositive;
-        if (isNeg(A)) {
-          A = getNegOperand(A);
-          IsProductPositive = !IsProductPositive;
-        }
-
-        if (isNeg(B)) {
-          B = getNegOperand(B);
-          IsProductPositive = !IsProductPositive;
-        }
-
-        Muls.push_back(Product{A, B, IsProductPositive});
-        Worklist.emplace_back(C, IsPositive);
-        break;
-      }
       default:
-        Addends.emplace_back(I, IsPositive);
-        continue;
-      }
-
-      if (Flags) {
-        if (!I->getFastMathFlags().allowReassoc()) {
-          LLVM_DEBUG(dbgs() << "The instruction does not allow reassociation: "
-                            << *I << "\n");
-          return false;
+        if (auto II = getFMAOrMulAdd(I)) {
+          Worklist.emplace_back(II->getArgOperand(2), IsPositive);
+          addMul(II->getArgOperand(0), II->getArgOperand(1), IsPositive);
+        } else {
+          Addends.emplace_back(I, IsPositive);
         }
-        *Flags &= I->getFastMathFlags();
+        continue;
       }
     }
     return true;
@@ -1356,27 +1661,46 @@ ComplexDeinterleavingGraph::identifyReassocNodes(Instruction *Real,
     return nullptr;
 
   CompositeNode *FinalNode = nullptr;
+  bool AddendPositive = true;
   if (!RealMuls.empty() || !ImagMuls.empty()) {
     // If there are multiplicands, extract positive addend and use it as an
     // accumulator
-    FinalNode = extractPositiveAddend(RealAddends, ImagAddends);
-    FinalNode = identifyMultiplications(RealMuls, ImagMuls, FinalNode);
+    FinalNode = extractAddend(RealAddends, ImagAddends, true);
+    if (!FinalNode) {
+      FinalNode = extractAddend(RealAddends, ImagAddends, false);
+      if (FinalNode)
+        FinalNode = useNegativeAddend(FinalNode, Flags, AddendPositive);
+    }
+    FinalNode = identifyMultiplications(RealMuls, ImagMuls, Flags, FinalNode,
+                                        AddendPositive);
     if (!FinalNode)
       return nullptr;
   }
 
   // Identify and process remaining additions
   if (!RealAddends.empty() || !ImagAddends.empty()) {
-    FinalNode = identifyAdditions(RealAddends, ImagAddends, Flags, FinalNode);
+    FinalNode = identifyAdditions(RealAddends, ImagAddends, Flags, FinalNode,
+                                  AddendPositive);
     if (!FinalNode)
       return nullptr;
   }
+  if (!AddendPositive)
+    FinalNode = negCompositeNode(FinalNode);
   assert(FinalNode && "FinalNode can not be nullptr here");
   assert(FinalNode->Vals.size() == 1);
-  // Set the Real and Imag fields of the final node and submit it
-  FinalNode->Vals[0].Real = Real;
-  FinalNode->Vals[0].Imag = Imag;
-  submitCompositeNode(FinalNode);
+  if (!FinalNode->Vals[0].Real) {
+    // A new node created above. Set its Real and Imag fields and submit it so
+    // that it can be found again.
+    FinalNode->Vals[0].Real = Real;
+    FinalNode->Vals[0].Imag = Imag;
+    submitCompositeNode(FinalNode);
+  } else {
+    // An existing node (e.g. a single positive addend) that may be shared with
+    // other users. Do not change its values, only cache it for this pair.
+    ComplexValues Vals;
+    Vals.push_back({Real, Imag});
+    CachedResult[Vals] = FinalNode;
+  }
   return FinalNode;
 }
 
@@ -1434,7 +1758,8 @@ bool ComplexDeinterleavingGraph::collectPartialMuls(
 ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifyMultiplications(
     SmallVectorImpl<Product> &RealMuls, SmallVectorImpl<Product> &ImagMuls,
-    CompositeNode *Accumulator = nullptr) {
+    std::optional<FastMathFlags> Flags, CompositeNode *Accumulator,
+    bool AccumPositive) {
   if (RealMuls.size() != ImagMuls.size())
     return nullptr;
 
@@ -1442,8 +1767,10 @@ ComplexDeinterleavingGraph::identifyMultiplications(
   if (!collectPartialMuls(RealMuls, ImagMuls, Info))
     return nullptr;
 
-  // Map to store common instruction to node pointers
-  DenseMap<Value *, CompositeNode *> CommonToNode;
+  // Map to store common instruction to node pointers and whether the common
+  // instruction is the real part of the node. The values of the node may not
+  // be the common instructions, e.g. if the node was found by reassociation.
+  DenseMap<Value *, std::pair<CompositeNode *, bool>> CommonToNode;
   SmallVector<bool> Processed(Info.size(), false);
   for (unsigned I = 0; I < Info.size(); ++I) {
     if (Processed[I])
@@ -1466,10 +1793,26 @@ ComplexDeinterleavingGraph::identifyMultiplications(
       if (!NodeFromCommon)
         continue;
 
-      CommonToNode[InfoReal->Common] = NodeFromCommon;
-      CommonToNode[InfoImag->Common] = NodeFromCommon;
+      CommonToNode[InfoImag->Common] = {NodeFromCommon, false};
+      CommonToNode[InfoReal->Common] = {NodeFromCommon, true};
       Processed[I] = true;
       Processed[J] = true;
+      break;
+    }
+
+    if (!Processed[I]) {
+      auto PoisonCommon = PoisonValue::get(InfoA.Common->getType());
+      bool IsCommonReal = true;
+      auto NodeFromCommon = identifyNode(InfoA.Common, PoisonCommon);
+      if (!NodeFromCommon) {
+        IsCommonReal = false;
+        NodeFromCommon = identifyNode(PoisonCommon, InfoA.Common);
+      }
+      if (!NodeFromCommon)
+        continue;
+
+      CommonToNode[InfoA.Common] = {NodeFromCommon, IsCommonReal};
+      Processed[I] = true;
     }
   }
 
@@ -1496,9 +1839,8 @@ ComplexDeinterleavingGraph::identifyMultiplications(
     auto &RealMul = RealMuls[PMI.RealIdx];
     auto &ImagMul = ImagMuls[PMI.ImagIdx];
 
-    auto NodeA = It->second;
+    auto [NodeA, IsMultiplicandReal] = It->second;
     auto NodeB = PMI.Node;
-    auto IsMultiplicandReal = PMI.Common == NodeA->Vals[0].Real;
     // The following table illustrates the relationship between multiplications
     // and rotations. If we consider the multiplication (X + iY) * (U + iV), we
     // can see:
@@ -1540,20 +1882,30 @@ ComplexDeinterleavingGraph::identifyMultiplications(
 
     LLVM_DEBUG({
       dbgs() << "Identified partial multiplication (X, Y) * (U, V):\n";
-      dbgs().indent(4) << "X: " << *NodeA->Vals[0].Real << "\n";
-      dbgs().indent(4) << "Y: " << *NodeA->Vals[0].Imag << "\n";
-      dbgs().indent(4) << "U: " << *NodeB->Vals[0].Real << "\n";
-      dbgs().indent(4) << "V: " << *NodeB->Vals[0].Imag << "\n";
+      auto PrintValue = [](const char *Name, Value *V) {
+        auto &OS = dbgs().indent(4) << Name << ": ";
+        if (V) {
+          OS << *V << "\n";
+        } else {
+          OS << "nullptr\n";
+        }
+      };
+      PrintValue("X", NodeA->Vals[0].Real);
+      PrintValue("Y", NodeA->Vals[0].Imag);
+      PrintValue("U", NodeB->Vals[0].Real);
+      PrintValue("V", NodeB->Vals[0].Imag);
       dbgs().indent(4) << "Rotation - " << (int)Rotation * 90 << "\n";
     });
 
     CompositeNode *NodeMul = prepareCompositeNode(
         ComplexDeinterleavingOperation::CMulPartial, nullptr, nullptr);
-    NodeMul->Rotation = Rotation;
+    NodeMul->Rotation = flipRotation(Rotation, !AccumPositive);
     NodeMul->addOperand(NodeA);
     NodeMul->addOperand(NodeB);
     if (Result)
       NodeMul->addOperand(Result);
+    else
+      NodeMul->Flags = Flags;
     submitCompositeNode(NodeMul);
     Result = NodeMul;
     ProcessedReal[PMI.RealIdx] = true;
@@ -1591,7 +1943,8 @@ ComplexDeinterleavingGraph::identifyMultiplications(
 ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifyAdditions(
     AddendList &RealAddends, AddendList &ImagAddends,
-    std::optional<FastMathFlags> Flags, CompositeNode *Accumulator = nullptr) {
+    std::optional<FastMathFlags> Flags, CompositeNode *Accumulator,
+    bool &AccumPositive) {
   if (RealAddends.size() != ImagAddends.size())
     return nullptr;
 
@@ -1600,8 +1953,14 @@ ComplexDeinterleavingGraph::identifyAdditions(
   if (Accumulator)
     Result = Accumulator;
   // Otherwise find an element with both positive real and imaginary parts.
-  else
-    Result = extractPositiveAddend(RealAddends, ImagAddends);
+  else {
+    Result = extractAddend(RealAddends, ImagAddends, true);
+    if (!Result) {
+      Result = extractAddend(RealAddends, ImagAddends, false);
+      if (Result)
+        Result = useNegativeAddend(Result, Flags, AccumPositive);
+    }
+  }
 
   if (!Result)
     return nullptr;
@@ -1622,6 +1981,7 @@ ComplexDeinterleavingGraph::identifyAdditions(
         Rotation = ComplexDeinterleavingRotation::Rotation_180;
       else
         Rotation = ComplexDeinterleavingRotation::Rotation_270;
+      Rotation = flipRotation(Rotation, !AccumPositive);
 
       CompositeNode *AddNode = nullptr;
       if (Rotation == ComplexDeinterleavingRotation::Rotation_0 ||
@@ -1658,6 +2018,10 @@ ComplexDeinterleavingGraph::identifyAdditions(
           } else {
             TmpNode->Opcode = Instruction::Sub;
           }
+          if (!AccumPositive) {
+            std::swap(Result, AddNode);
+            AccumPositive = true;
+          }
         } else {
           TmpNode = prepareCompositeNode(ComplexDeinterleavingOperation::CAdd,
                                          nullptr, nullptr);
@@ -1681,13 +2045,28 @@ ComplexDeinterleavingGraph::identifyAdditions(
 }
 
 ComplexDeinterleavingGraph::CompositeNode *
-ComplexDeinterleavingGraph::extractPositiveAddend(AddendList &RealAddends,
-                                                  AddendList &ImagAddends) {
+ComplexDeinterleavingGraph::useNegativeAddend(
+    CompositeNode *Addend, std::optional<FastMathFlags> Flags,
+    bool &AccumPositive) {
+  // Computing the negation of the sum from the negated terms and negating the
+  // result changes the sign of a zero result, e.g. -(x - y) is -0.0 but
+  // -x + y is +0.0 if x and y are +0.0. Unless the sign of zero is
+  // insignificant, negate the addend instead, which is exact.
+  if (Flags && !Flags->noSignedZeros())
+    return negCompositeNode(Addend);
+  AccumPositive = false;
+  return Addend;
+}
+
+ComplexDeinterleavingGraph::CompositeNode *
+ComplexDeinterleavingGraph::extractAddend(AddendList &RealAddends,
+                                          AddendList &ImagAddends,
+                                          bool Positive) {
   for (auto ItR = RealAddends.begin(); ItR != RealAddends.end(); ++ItR) {
     for (auto ItI = ImagAddends.begin(); ItI != ImagAddends.end(); ++ItI) {
       auto [R, IsPositiveR] = *ItR;
       auto [I, IsPositiveI] = *ItI;
-      if (IsPositiveR && IsPositiveI) {
+      if (IsPositiveR == Positive && IsPositiveI == Positive) {
         auto Result = identifyNode(R, I);
         if (Result) {
           RealAddends.erase(ItR);
@@ -1732,7 +2111,8 @@ bool ComplexDeinterleavingGraph::identifyNodes(Instruction *RootI) {
     return true;
   }
 
-  auto RootNode = identifyRoot(RootI);
+  auto RootNode =
+      identifyWithConjugateFallback([&] { return identifyRoot(RootI); });
   if (!RootNode)
     return false;
 
@@ -1819,20 +2199,23 @@ void ComplexDeinterleavingGraph::identifyReductionNodes() {
     for (size_t j = i + 1; j < OperationInstruction.size(); ++j) {
       if (Processed[j])
         continue;
-      auto *Real = OperationInstruction[i];
-      auto *Imag = OperationInstruction[j];
-      if (Real->getType() != Imag->getType())
+      if (OperationInstruction[i]->getType() !=
+          OperationInstruction[j]->getType())
         continue;
 
-      RealPHI = ReductionInfo[Real].first;
-      ImagPHI = ReductionInfo[Imag].first;
-      PHIsFound = false;
-      auto Node = identifyNode(Real, Imag);
-      if (!Node) {
-        std::swap(Real, Imag);
-        std::swap(RealPHI, ImagPHI);
-        Node = identifyNode(Real, Imag);
-      }
+      Instruction *Real, *Imag;
+      auto Node = identifyWithConjugateFallback([&]() -> CompositeNode * {
+        for (bool Swap : {false, true}) {
+          Real = OperationInstruction[Swap ? j : i];
+          Imag = OperationInstruction[Swap ? i : j];
+          RealPHI = ReductionInfo[Real].first;
+          ImagPHI = ReductionInfo[Imag].first;
+          PHIsFound = false;
+          if (auto Node = identifyNode(Real, Imag))
+            return Node;
+        }
+        return nullptr;
+      });
 
       // If a node is identified and reduction PHINode is used in the chain of
       // operations, mark its operation instructions as used to prevent
@@ -1856,13 +2239,6 @@ void ComplexDeinterleavingGraph::identifyReductionNodes() {
     // We want to check that we have 2 operands, but the function attributes
     // being counted as operands bloats this value.
     if (Processed[i] || Real->getNumOperands() < 2)
-      continue;
-
-    // processReductionSingle is only correct for a complex dot product feeding
-    // an add reduction.
-    // TODO: Support dot products whose result is used as a vector instead.
-    if (!match(ReductionInfo[Real].second,
-               m_Intrinsic<Intrinsic::vector_reduce_add>(m_Specific(Real))))
       continue;
 
     RealPHI = ReductionInfo[Real].first;
@@ -2024,6 +2400,13 @@ ComplexDeinterleavingGraph::identifyRoot(Instruction *RootI) {
 
 ComplexDeinterleavingGraph::CompositeNode *
 ComplexDeinterleavingGraph::identifyDeinterleave(ComplexValues &Vals) {
+  // Poison values are allowed for parts that are not used, but not everything
+  // can be poison.
+  if (all_of(Vals, [](const ComplexValue &V) {
+        return isa<PoisonValue>(V.Real) && isa<PoisonValue>(V.Imag);
+      }))
+    return nullptr;
+
   Instruction *II = nullptr;
 
   // Must be at least one complex value.
@@ -2038,12 +2421,22 @@ ComplexDeinterleavingGraph::identifyDeinterleave(ComplexValues &Vals) {
     return EVI;
   };
 
-  for (unsigned Idx = 0; Idx < Vals.size(); Idx++) {
-    ExtractValueInst *RealEVI = CheckExtract(Vals[Idx].Real, Idx * 2, II);
-    if (RealEVI && Idx == 0)
-      II = cast<Instruction>(RealEVI->getAggregateOperand());
-    if (!RealEVI || !CheckExtract(Vals[Idx].Imag, (Idx * 2) + 1, II)) {
+  auto CheckValue = [&](Value *V, unsigned ExpectedIdx) {
+    if (isa<PoisonValue>(V))
+      return true;
+    auto EVI = CheckExtract(V, ExpectedIdx, II);
+    if (!EVI) {
       II = nullptr;
+      return false;
+    }
+    if (!II)
+      II = cast<Instruction>(EVI->getAggregateOperand());
+    return true;
+  };
+
+  for (unsigned Idx = 0; Idx < Vals.size(); Idx++) {
+    if (!CheckValue(Vals[Idx].Real, Idx * 2) ||
+        !CheckValue(Vals[Idx].Imag, (Idx * 2) + 1)) {
       break;
     }
   }
@@ -2058,8 +2451,12 @@ ComplexDeinterleavingGraph::identifyDeinterleave(ComplexValues &Vals) {
         llvm::ComplexDeinterleavingOperation::Deinterleave, Vals);
     PlaceholderNode->ReplacementNode = II->getOperand(0);
     for (auto &V : Vals) {
-      FinalInstructions.insert(cast<Instruction>(V.Real));
-      FinalInstructions.insert(cast<Instruction>(V.Imag));
+      if (!isa<PoisonValue>(V.Real)) {
+        FinalInstructions.insert(cast<Instruction>(V.Real));
+      }
+      if (!isa<PoisonValue>(V.Imag)) {
+        FinalInstructions.insert(cast<Instruction>(V.Imag));
+      }
     }
     return submitCompositeNode(PlaceholderNode);
   }
@@ -2069,95 +2466,90 @@ ComplexDeinterleavingGraph::identifyDeinterleave(ComplexValues &Vals) {
 
   Value *Real = Vals[0].Real;
   Value *Imag = Vals[0].Imag;
+  bool RealPoison = isa<PoisonValue>(Real);
+  bool ImagPoison = isa<PoisonValue>(Imag);
   auto *RealShuffle = dyn_cast<ShuffleVectorInst>(Real);
   auto *ImagShuffle = dyn_cast<ShuffleVectorInst>(Imag);
-  if (!RealShuffle || !ImagShuffle) {
+  if (!(RealShuffle || RealPoison) || !(ImagShuffle || ImagPoison)) {
     if (RealShuffle || ImagShuffle)
       LLVM_DEBUG(dbgs() << " - There's a shuffle where there shouldn't be.\n");
     return nullptr;
   }
-
-  Value *RealOp1 = RealShuffle->getOperand(1);
-  if (!isa<UndefValue>(RealOp1) && !match(RealOp1, m_Zero())) {
-    LLVM_DEBUG(dbgs() << " - RealOp1 is not undef or zero.\n");
-    return nullptr;
-  }
-  Value *ImagOp1 = ImagShuffle->getOperand(1);
-  if (!isa<UndefValue>(ImagOp1) && !match(ImagOp1, m_Zero())) {
-    LLVM_DEBUG(dbgs() << " - ImagOp1 is not undef or zero.\n");
-    return nullptr;
-  }
-
-  Value *RealOp0 = RealShuffle->getOperand(0);
-  Value *ImagOp0 = ImagShuffle->getOperand(0);
-
-  if (RealOp0 != ImagOp0) {
-    LLVM_DEBUG(dbgs() << " - Shuffle operands are not equal.\n");
-    return nullptr;
-  }
-
-  ArrayRef<int> RealMask = RealShuffle->getShuffleMask();
-  ArrayRef<int> ImagMask = ImagShuffle->getShuffleMask();
-  if (!isDeinterleavingMask(RealMask) || !isDeinterleavingMask(ImagMask)) {
-    LLVM_DEBUG(dbgs() << " - Masks are not deinterleaving.\n");
-    return nullptr;
+  Value *Op0;
+  FixedVectorType *ShuffleTy;
+  // Scalable vectors are deinterleaved with the intrinsic handled above. The
+  // shuffle of a scalable vector can only be a splat, which is not a
+  // deinterleave.
+  if (!RealShuffle) {
+    Op0 = ImagShuffle->getOperand(0);
+    ShuffleTy = dyn_cast<FixedVectorType>(ImagShuffle->getType());
+  } else {
+    Op0 = RealShuffle->getOperand(0);
+    ShuffleTy = dyn_cast<FixedVectorType>(RealShuffle->getType());
+    if (ImagShuffle) {
+      if (RealShuffle->getType() != ImagShuffle->getType()) {
+        LLVM_DEBUG(dbgs() << " - Shuffle types aren't equal.\n");
+        return nullptr;
+      }
+      if (Op0 != ImagShuffle->getOperand(0)) {
+        LLVM_DEBUG(dbgs() << " - Shuffle operands aren't equal.\n");
+        return nullptr;
+      }
+    }
   }
 
-  if (RealMask[0] != 0 || ImagMask[0] != 1) {
-    LLVM_DEBUG(dbgs() << " - Masks do not have the correct initial value.\n");
+  if (!ShuffleTy)
     return nullptr;
-  }
 
   // Type checking, the shuffle type should be a vector type of the same
   // scalar type, but half the size
-  auto CheckType = [&](ShuffleVectorInst *Shuffle) {
-    Value *Op = Shuffle->getOperand(0);
-    auto *ShuffleTy = cast<FixedVectorType>(Shuffle->getType());
-    auto *OpTy = cast<FixedVectorType>(Op->getType());
+  auto *Op0Ty = cast<FixedVectorType>(Op0->getType());
+  int NumElements = Op0Ty->getNumElements();
+  if (ShuffleTy->getScalarType() != Op0Ty->getScalarType() ||
+      (ShuffleTy->getNumElements() * 2) != Op0Ty->getNumElements()) {
+    LLVM_DEBUG(dbgs() << " - Shuffle is invalid type.\n");
+    return nullptr;
+  }
 
-    if (OpTy->getScalarType() != ShuffleTy->getScalarType())
+  auto CheckShuffle = [&](ShuffleVectorInst *Shuffle, unsigned Index,
+                          const char *Name) -> bool {
+    if (!Shuffle) // Poison value
+      return true;
+    Value *Op1 = Shuffle->getOperand(1);
+    if (!isa<UndefValue>(Op1) && !match(Op1, m_Zero())) {
+      LLVM_DEBUG(dbgs() << " - " << Name << "Op1 is not undef or zero.\n");
       return false;
-    if ((ShuffleTy->getNumElements() * 2) != OpTy->getNumElements())
+    }
+    ArrayRef<int> Mask = Shuffle->getShuffleMask();
+    unsigned MaskIndex;
+    if (!ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 2, MaskIndex) ||
+        MaskIndex != Index) {
+      LLVM_DEBUG(dbgs() << " - " << Name << "Masks are not deinterleaving.\n");
       return false;
-
+    }
+    // Ensure that the deinterleaving shuffle only pulls from the first
+    // shuffle operand.
+    int Last = *Mask.rbegin();
+    if (Last >= NumElements) {
+      LLVM_DEBUG(dbgs() << " - " << Name << "Masks are out of bound.\n");
+      return false;
+    }
     return true;
   };
 
-  auto CheckDeinterleavingShuffle = [&](ShuffleVectorInst *Shuffle) -> bool {
-    if (!CheckType(Shuffle))
-      return false;
-
-    ArrayRef<int> Mask = Shuffle->getShuffleMask();
-    int Last = *Mask.rbegin();
-
-    Value *Op = Shuffle->getOperand(0);
-    auto *OpTy = cast<FixedVectorType>(Op->getType());
-    int NumElements = OpTy->getNumElements();
-
-    // Ensure that the deinterleaving shuffle only pulls from the first
-    // shuffle operand.
-    return Last < NumElements;
-  };
-
-  if (RealShuffle->getType() != ImagShuffle->getType()) {
-    LLVM_DEBUG(dbgs() << " - Shuffle types aren't equal.\n");
+  if (!CheckShuffle(RealShuffle, 0, "Real") ||
+      !CheckShuffle(ImagShuffle, 1, "Imag"))
     return nullptr;
-  }
-  if (!CheckDeinterleavingShuffle(RealShuffle)) {
-    LLVM_DEBUG(dbgs() << " - RealShuffle is invalid type.\n");
-    return nullptr;
-  }
-  if (!CheckDeinterleavingShuffle(ImagShuffle)) {
-    LLVM_DEBUG(dbgs() << " - ImagShuffle is invalid type.\n");
-    return nullptr;
-  }
 
-  CompositeNode *PlaceholderNode =
-      prepareCompositeNode(llvm::ComplexDeinterleavingOperation::Deinterleave,
-                           RealShuffle, ImagShuffle);
-  PlaceholderNode->ReplacementNode = RealShuffle->getOperand(0);
-  FinalInstructions.insert(RealShuffle);
-  FinalInstructions.insert(ImagShuffle);
+  CompositeNode *PlaceholderNode = prepareCompositeNode(
+      llvm::ComplexDeinterleavingOperation::Deinterleave, Real, Imag);
+  PlaceholderNode->ReplacementNode = Op0;
+  if (RealShuffle) {
+    FinalInstructions.insert(RealShuffle);
+  }
+  if (ImagShuffle) {
+    FinalInstructions.insert(ImagShuffle);
+  }
   return submitCompositeNode(PlaceholderNode);
 }
 
@@ -2193,7 +2585,15 @@ ComplexDeinterleavingGraph::identifySplat(ComplexValues &Vals) {
     if (!VTy->isScalableTy() && VTy->getElementCount().getKnownMinValue() == 1)
       return false;
 
-    return all_equal(Mask) && Mask[0] == 0;
+    // All defined lanes must be the same. Undefined lanes are allowed.
+    int SplatIdx = PoisonMaskElem;
+    return all_of(Mask, [&](int M) {
+      if (M == PoisonMaskElem)
+        return true;
+      if (SplatIdx == PoisonMaskElem)
+        SplatIdx = M;
+      return M == SplatIdx;
+    });
   };
 
   // The splats must meet the following requirements:
@@ -2289,7 +2689,12 @@ static Value *replaceSymmetricNode(IRBuilderBase &B, unsigned Opcode,
   Value *I;
   switch (Opcode) {
   case Instruction::FNeg:
-    I = B.CreateFNeg(InputA);
+    // We use FNeg to encode both floating point and integer negation
+    if (InputA->getType()->isIntOrIntVectorTy()) {
+      I = B.CreateSub(Constant::getNullValue(InputA->getType()), InputA);
+    } else {
+      I = B.CreateFNeg(InputA);
+    }
     break;
   case Instruction::FAdd:
     I = B.CreateFAdd(InputA, InputB);
@@ -2355,15 +2760,99 @@ Value *ComplexDeinterleavingGraph::replaceNode(IRBuilderBase &Builder,
     if (Node->Operation == ComplexDeinterleavingOperation::Symmetric)
       ReplacementNode = replaceSymmetricNode(Builder, Node->Opcode, Node->Flags,
                                              Input0, Input1);
-    else
+    else {
+      // Without an accumulator, the target needs to know if the sign of a zero
+      // result is significant.
+      IRBuilderBase::FastMathFlagGuard FMFGuard(Builder);
+      if (!Accumulator && Node->Flags) {
+        FastMathFlags FMF;
+        FMF.setNoSignedZeros(Node->Flags->noSignedZeros());
+        Builder.setFastMathFlags(FMF);
+      }
       ReplacementNode = TL->createComplexDeinterleavingIR(
           Builder, Node->Operation, Node->Rotation, Input0, Input1,
           Accumulator);
+    }
     break;
   }
   case ComplexDeinterleavingOperation::Deinterleave:
     llvm_unreachable("Deinterleave node should already have ReplacementNode");
     break;
+  case ComplexDeinterleavingOperation::Conjugate: {
+    // Negate the imaginary part, or the real part for the negated conjugate.
+    assert((Node->Rotation == ComplexDeinterleavingRotation::Rotation_0 ||
+            Node->Rotation == ComplexDeinterleavingRotation::Rotation_180) &&
+           "Unexpected rotation for conjugate");
+    bool NegReal =
+        Node->Rotation == ComplexDeinterleavingRotation::Rotation_180;
+    auto *Input = Node->Operands[0];
+    auto Neg = [](IRBuilderBase &B, Value *V) -> Value * {
+      // Fold the negation of a negation, including of a splat of one.
+      Value *X;
+      if (match(V, m_FNeg(m_Value(X))))
+        return X;
+      if (match(V, m_Shuffle(m_FNeg(m_Value(X)), m_Undef(), m_ZeroMask())))
+        return B.CreateShuffleVector(
+            X, cast<ShuffleVectorInst>(V)->getShuffleMask());
+      return replaceSymmetricNode(B, Instruction::FNeg, std::nullopt, V,
+                                  nullptr);
+    };
+    if (Input->Operation == ComplexDeinterleavingOperation::Splat &&
+        !Input->ReplacementNode) {
+      // Negate the part where the splat is, which keeps the conjugate as loop
+      // invariant as the splat itself.
+      // Splats are either all instructions in the same block or all
+      // constants (see identifySplat).
+      Instruction *InsertPoint = nullptr;
+      for (auto &V : Input->Vals) {
+        for (Value *Part : {V.Real, V.Imag}) {
+          auto *I = dyn_cast<Instruction>(Part);
+          if (I && (!InsertPoint || InsertPoint->comesBefore(I)))
+            InsertPoint = I;
+        }
+      }
+      std::optional<IRBuilder<>> SplatBuilder;
+      if (InsertPoint)
+        SplatBuilder.emplace(InsertPoint->getNextNode());
+      IRBuilderBase &IRB = SplatBuilder ? *SplatBuilder : Builder;
+      SmallVector<Value *> Ops;
+      for (auto &V : Input->Vals) {
+        Ops.push_back(NegReal ? Neg(IRB, V.Real) : V.Real);
+        Ops.push_back(NegReal ? V.Imag : Neg(IRB, V.Imag));
+      }
+      ReplacementNode = IRB.CreateVectorInterleave(Ops);
+      break;
+    }
+    // Negate the real or imaginary lanes of the interleaved value.
+    Value *V = replaceNode(Builder, Input);
+    auto *VTy = cast<VectorType>(V->getType());
+    unsigned Factor = 2 * Input->Vals.size();
+    ElementCount PartEC = VTy->getElementCount().divideCoefficientBy(Factor);
+    auto MakeMask = [&](Constant *Neg, Constant *Keep) {
+      SmallVector<Value *> MaskParts;
+      for (unsigned Idx = 0; Idx < Factor; Idx++)
+        MaskParts.push_back(ConstantVector::getSplat(
+            PartEC, (Idx % 2 == 0) == NegReal ? Neg : Keep));
+      return Builder.CreateVectorInterleave(MaskParts);
+    };
+    if (VTy->getElementType()->isFloatingPointTy() && !VTy->isScalableTy()) {
+      // Flip the sign bits, which is how the negation is lowered anyway, with
+      // a single mask that is a constant. Scalable vectors can use a predicated
+      // negation instead, which is cheaper than building the mask.
+      auto *IntTy = VectorType::getInteger(VTy);
+      auto *EltTy = IntTy->getElementType();
+      Value *Mask =
+          MakeMask(ConstantInt::get(
+                       EltTy, APInt::getSignMask(EltTy->getScalarSizeInBits())),
+                   ConstantInt::get(EltTy, 0));
+      ReplacementNode = Builder.CreateBitCast(
+          Builder.CreateXor(Builder.CreateBitCast(V, IntTy), Mask), VTy);
+      break;
+    }
+    Value *Mask = MakeMask(Builder.getTrue(), Builder.getFalse());
+    ReplacementNode = Builder.CreateSelect(Mask, Neg(Builder, V), V);
+    break;
+  }
   case ComplexDeinterleavingOperation::Splat: {
     SmallVector<Value *> Ops;
     for (auto &V : Node->Vals) {
@@ -2427,8 +2916,9 @@ Value *ComplexDeinterleavingGraph::replaceNode(IRBuilderBase &Builder,
 
 void ComplexDeinterleavingGraph::processReductionSingle(
     Value *OperationReplacement, CompositeNode *Node) {
-  // All lanes are add-reduced below, so the operand must accumulate into the
-  // new PHI and produce a partial sum in every lane, which only CDot does.
+  // All lanes are add-reduced or partially reduced below, so the operand must
+  // accumulate into the new PHI and produce a partial sum in every lane, which
+  // only CDot does.
   assert(Node->Operands[0]->Operation == ComplexDeinterleavingOperation::CDot &&
          "Single reductions are only supported for complex dot products");
   auto *Real = cast<Instruction>(Node->Vals[0].Real);
@@ -2457,8 +2947,26 @@ void ComplexDeinterleavingGraph::processReductionSingle(
   auto *FinalReduction = ReductionInfo[Real].second;
   Builder.SetInsertPoint(&*FinalReduction->getParent()->getFirstInsertionPt());
 
-  auto *AddReduce = Builder.CreateAddReduce(OperationReplacement);
-  FinalReduction->replaceAllUsesWith(AddReduce);
+  // The new accumulator has twice as many lanes as the old one, and only the
+  // sum of all of its lanes is the same as that of the old one.
+  if (match(FinalReduction,
+            m_Intrinsic<Intrinsic::vector_reduce_add>(m_Specific(Real)))) {
+    auto *AddReduce = Builder.CreateAddReduce(OperationReplacement);
+    FinalReduction->replaceAllUsesWith(AddReduce);
+    return;
+  }
+
+  // The old accumulator is the result of llvm.vector.partial.reduce.add, which
+  // does not specify how the input elements are distributed among the result
+  // lanes, so any other final user already observes an unspecified lane
+  // layout. A partial reduction of the new accumulator gives one of the layouts
+  // allowed for the old accumulator and can be used in place of it.
+  assert(match(Real, m_Intrinsic<Intrinsic::vector_partial_reduce_add>()) &&
+         "Single reduction must be the result of a partial reduction");
+  auto *Acc = Builder.CreateIntrinsic(
+      VTy, Intrinsic::vector_partial_reduce_add,
+      {Constant::getNullValue(VTy), OperationReplacement});
+  FinalReduction->replaceUsesOfWith(Real, Acc);
 }
 
 void ComplexDeinterleavingGraph::processReductionOperation(
@@ -2525,7 +3033,9 @@ void ComplexDeinterleavingGraph::replaceNodes() {
       auto *RootInst = cast<Instruction>(RootNode->Vals[0].Real);
       auto &Info = ReductionInfo[RootInst];
       Info.first->removeIncomingValue(BackEdge);
-      DeadInstrRoots.push_back(Info.second);
+      // The final reduction is dead if it has been replaced. Otherwise only the
+      // old reduction operation is.
+      DeadInstrRoots.push_back(RootInst->use_empty() ? RootInst : Info.second);
     } else {
       assert(R && "Unable to find replacement for RootInstruction");
       DeadInstrRoots.push_back(RootInstruction);
