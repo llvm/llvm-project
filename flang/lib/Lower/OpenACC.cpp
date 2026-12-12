@@ -617,8 +617,14 @@ static inline void genAtomicUpdateStatement(
     // statement context inside the atomic block.
     converter.overrideExprValues(&exprValueOverrides);
     Fortran::lower::StatementContext atomicStmtCtx;
+    // The update region has to compute its result as a value, so complex
+    // division is not lowered to a runtime call there.
+    bool complexDivisionToRuntime =
+        firOpBuilder.getComplexDivisionToRuntimeFlag();
+    firOpBuilder.setComplexDivisionToRuntimeFlag(false);
     mlir::Value rhsExpr = fir::getBase(converter.genExprValue(
         *Fortran::semantics::GetExpr(assignmentStmtExpr), atomicStmtCtx));
+    firOpBuilder.setComplexDivisionToRuntimeFlag(complexDivisionToRuntime);
     mlir::Value convertResult =
         firOpBuilder.createConvert(currentLocation, varType, rhsExpr);
     mlir::acc::YieldOp::create(firOpBuilder, currentLocation, convertResult);
