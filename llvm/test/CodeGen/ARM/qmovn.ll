@@ -144,10 +144,137 @@ entry:
 define <4 x i32> @signed_minmax_v4i64_to_v4i32(<4 x i64> %y) {
 ; CHECK-LABEL: signed_minmax_v4i64_to_v4i32:
 ; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vqmovn.s64 d0, q0
+; CHECK-NEXT:    vqmovn.s64 d1, q1
+; CHECK-NEXT:    bx lr
+entry:
+  %min = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %y, <4 x i64> <i64 2147483647, i64 2147483647, i64 2147483647, i64 2147483647>)
+  %max = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %min, <4 x i64> <i64 -2147483648, i64 -2147483648, i64 -2147483648, i64 -2147483648>)
+  %trunc = trunc <4 x i64> %max to <4 x i32>
+  ret <4 x i32> %trunc
+}
+
+; Test the larger (trunc(umin(Y, 2^n-1))) pattern.
+
+define <16 x i8> @unsigned_v16i16_to_v16i8(<16 x i16> %y) {
+; CHECK-LABEL: unsigned_v16i16_to_v16i8:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vqmovn.u16 d0, q0
+; CHECK-NEXT:    vqmovn.u16 d1, q1
+; CHECK-NEXT:    bx lr
+entry:
+  %min = call <16 x i16> @llvm.umin.v16i16(<16 x i16> %y, <16 x i16> <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>)
+  %trunc = trunc <16 x i16> %min to <16 x i8>
+  ret <16 x i8> %trunc
+}
+
+define <8 x i16> @unsigned_v8i32_to_v8i16(<8 x i32> %y) {
+; CHECK-LABEL: unsigned_v8i32_to_v8i16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vqmovn.u32 d0, q0
+; CHECK-NEXT:    vqmovn.u32 d1, q1
+; CHECK-NEXT:    bx lr
+entry:
+  %min = call <8 x i32> @llvm.umin.v8i32(<8 x i32> %y, <8 x i32> <i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535>)
+  %trunc = trunc <8 x i32> %min to <8 x i16>
+  ret <8 x i16> %trunc
+}
+
+define <4 x i32> @unsigned_v4i64_to_v4i32(<4 x i64> %y) {
+; CHECK-LABEL: unsigned_v4i64_to_v4i32:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vqmovn.u64 d0, q0
+; CHECK-NEXT:    vqmovn.u64 d1, q1
+; CHECK-NEXT:    bx lr
+entry:
+  %min = call <4 x i64> @llvm.umin.v4i64(<4 x i64> %y, <4 x i64> <i64 4294967295, i64 4294967295, i64 4294967295, i64 4294967295>)
+  %trunc = trunc <4 x i64> %min to <4 x i32>
+  ret <4 x i32> %trunc
+}
+
+; Test the larger (trunc(umin(smax(Y, 0), 2^n-1))) pattern.
+
+define <16 x i8> @us_maxmin_v16i16_to_v16i8(<16 x i16> %y) {
+; CHECK-LABEL: us_maxmin_v16i16_to_v16i8:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vqmovun.s16 d0, q0
+; CHECK-NEXT:    vqmovun.s16 d1, q1
+; CHECK-NEXT:    bx lr
+entry:
+  %max = call <16 x i16> @llvm.smax.v16i16(<16 x i16> %y, <16 x i16> zeroinitializer)
+  %min = call <16 x i16> @llvm.umin.v16i16(<16 x i16> %max, <16 x i16> <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>)
+  %trunc = trunc <16 x i16> %min to <16 x i8>
+  ret <16 x i8> %trunc
+}
+
+define <8 x i16> @us_maxmin_v8i32_to_v8i16(<8 x i32> %y) {
+; CHECK-LABEL: us_maxmin_v8i32_to_v8i16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vqmovun.s32 d0, q0
+; CHECK-NEXT:    vqmovun.s32 d1, q1
+; CHECK-NEXT:    bx lr
+entry:
+  %max = call <8 x i32> @llvm.smax.v8i32(<8 x i32> %y, <8 x i32> zeroinitializer)
+  %min = call <8 x i32> @llvm.umin.v8i32(<8 x i32> %max, <8 x i32> <i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535>)
+  %trunc = trunc <8 x i32> %min to <8 x i16>
+  ret <8 x i16> %trunc
+}
+
+define <4 x i32> @us_maxmin_v4i64_to_v4i32(<4 x i64> %y) {
+; CHECK-LABEL: us_maxmin_v4i64_to_v4i32:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vqmovun.s64 d0, q0
+; CHECK-NEXT:    vqmovun.s64 d1, q1
+; CHECK-NEXT:    bx lr
+entry:
+  %max = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %y, <4 x i64> zeroinitializer)
+  %min = call <4 x i64> @llvm.umin.v4i64(<4 x i64> %max, <4 x i64> <i64 4294967295, i64 4294967295, i64 4294967295, i64 4294967295>)
+  %trunc = trunc <4 x i64> %min to <4 x i32>
+  ret <4 x i32> %trunc
+}
+
+
+; Test the trunc nsw trunc(smin(Y, 2^n-1)) pattern.
+
+define <16 x i8> @signed_minnsw_v16i16_to_v16i8(<16 x i16> %y) {
+; CHECK-LABEL: signed_minnsw_v16i16_to_v16i8:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vmov.i16 q8, #0x7f
+; CHECK-NEXT:    vmin.s16 q9, q0, q8
+; CHECK-NEXT:    vmin.s16 q8, q1, q8
+; CHECK-NEXT:    vmovn.i16 d0, q9
+; CHECK-NEXT:    vmovn.i16 d1, q8
+; CHECK-NEXT:    bx lr
+entry:
+  %min = call <16 x i16> @llvm.smin.v16i16(<16 x i16> %y, <16 x i16> <i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127>)
+  %trunc = trunc nsw <16 x i16> %min to <16 x i8>
+  ret <16 x i8> %trunc
+}
+
+define <8 x i16> @signed_minnsw_v8i32_to_v8i16(<8 x i32> %y) {
+; CHECK-LABEL: signed_minnsw_v8i32_to_v8i16:
+; CHECK:       @ %bb.0: @ %entry
+; CHECK-NEXT:    vmov.i32 q8, #0x7fff
+; CHECK-NEXT:    vmin.s32 q9, q0, q8
+; CHECK-NEXT:    vmin.s32 q8, q1, q8
+; CHECK-NEXT:    vmovn.i32 d0, q9
+; CHECK-NEXT:    vmovn.i32 d1, q8
+; CHECK-NEXT:    bx lr
+entry:
+  %min = call <8 x i32> @llvm.smin.v8i32(<8 x i32> %y, <8 x i32> <i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767>)
+  %trunc = trunc nsw <8 x i32> %min to <8 x i16>
+  ret <8 x i16> %trunc
+}
+
+; The upper bound is one short of INT32_MAX, so this is not a saturating
+; truncate.
+define <4 x i32> @signed_minmax_offbyone_v4i64_to_v4i32(<4 x i64> %y) {
+; CHECK-LABEL: signed_minmax_offbyone_v4i64_to_v4i32:
+; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, r11, lr}
 ; CHECK-NEXT:    vmov r0, r4, d1
-; CHECK-NEXT:    mvn r1, #-2147483648
+; CHECK-NEXT:    mvn r1, #-2147483647
 ; CHECK-NEXT:    vmov r3, lr, d0
 ; CHECK-NEXT:    mov r8, #-2147483648
 ; CHECK-NEXT:    vmov r2, r9, d2
@@ -199,176 +326,10 @@ define <4 x i32> @signed_minmax_v4i64_to_v4i32(<4 x i64> %y) {
 ; CHECK-NEXT:    vmov.32 d1[1], r1
 ; CHECK-NEXT:    pop {r4, r5, r6, r7, r8, r9, r10, r11, pc}
 entry:
-  %min = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %y, <4 x i64> <i64 2147483647, i64 2147483647, i64 2147483647, i64 2147483647>)
-  %max = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %min, <4 x i64> <i64 -2147483648, i64 -2147483648, i64 -2147483648, i64 -2147483648>)
+  %min = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %y, <4 x i64> splat (i64 2147483646))
+  %max = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %min, <4 x i64> splat (i64 -2147483648))
   %trunc = trunc <4 x i64> %max to <4 x i32>
   ret <4 x i32> %trunc
-}
-
-; Test the larger (trunc(umin(Y, 2^n-1))) pattern.
-
-define <16 x i8> @unsigned_v16i16_to_v16i8(<16 x i16> %y) {
-; CHECK-LABEL: unsigned_v16i16_to_v16i8:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vqmovn.u16 d0, q0
-; CHECK-NEXT:    vqmovn.u16 d1, q1
-; CHECK-NEXT:    bx lr
-entry:
-  %min = call <16 x i16> @llvm.umin.v16i16(<16 x i16> %y, <16 x i16> <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>)
-  %trunc = trunc <16 x i16> %min to <16 x i8>
-  ret <16 x i8> %trunc
-}
-
-define <8 x i16> @unsigned_v8i32_to_v8i16(<8 x i32> %y) {
-; CHECK-LABEL: unsigned_v8i32_to_v8i16:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vqmovn.u32 d0, q0
-; CHECK-NEXT:    vqmovn.u32 d1, q1
-; CHECK-NEXT:    bx lr
-entry:
-  %min = call <8 x i32> @llvm.umin.v8i32(<8 x i32> %y, <8 x i32> <i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535>)
-  %trunc = trunc <8 x i32> %min to <8 x i16>
-  ret <8 x i16> %trunc
-}
-
-define <4 x i32> @unsigned_v4i64_to_v4i32(<4 x i64> %y) {
-; CHECK-LABEL: unsigned_v4i64_to_v4i32:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i64 q8, #0xffffffff
-; CHECK-NEXT:    vqsub.u64 q9, q0, q8
-; CHECK-NEXT:    vqsub.u64 q8, q1, q8
-; CHECK-NEXT:    vsub.i64 q9, q0, q9
-; CHECK-NEXT:    vsub.i64 q8, q1, q8
-; CHECK-NEXT:    vmovn.i64 d0, q9
-; CHECK-NEXT:    vmovn.i64 d1, q8
-; CHECK-NEXT:    bx lr
-entry:
-  %min = call <4 x i64> @llvm.umin.v4i64(<4 x i64> %y, <4 x i64> <i64 4294967295, i64 4294967295, i64 4294967295, i64 4294967295>)
-  %trunc = trunc <4 x i64> %min to <4 x i32>
-  ret <4 x i32> %trunc
-}
-
-; Test the larger (trunc(umin(smax(Y, 0), 2^n-1))) pattern.
-
-define <16 x i8> @us_maxmin_v16i16_to_v16i8(<16 x i16> %y) {
-; CHECK-LABEL: us_maxmin_v16i16_to_v16i8:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vqmovun.s16 d0, q0
-; CHECK-NEXT:    vqmovun.s16 d1, q1
-; CHECK-NEXT:    bx lr
-entry:
-  %max = call <16 x i16> @llvm.smax.v16i16(<16 x i16> %y, <16 x i16> zeroinitializer)
-  %min = call <16 x i16> @llvm.umin.v16i16(<16 x i16> %max, <16 x i16> <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>)
-  %trunc = trunc <16 x i16> %min to <16 x i8>
-  ret <16 x i8> %trunc
-}
-
-define <8 x i16> @us_maxmin_v8i32_to_v8i16(<8 x i32> %y) {
-; CHECK-LABEL: us_maxmin_v8i32_to_v8i16:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vqmovun.s32 d0, q0
-; CHECK-NEXT:    vqmovun.s32 d1, q1
-; CHECK-NEXT:    bx lr
-entry:
-  %max = call <8 x i32> @llvm.smax.v8i32(<8 x i32> %y, <8 x i32> zeroinitializer)
-  %min = call <8 x i32> @llvm.umin.v8i32(<8 x i32> %max, <8 x i32> <i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535, i32 65535>)
-  %trunc = trunc <8 x i32> %min to <8 x i16>
-  ret <8 x i16> %trunc
-}
-
-define <4 x i32> @us_maxmin_v4i64_to_v4i32(<4 x i64> %y) {
-; CHECK-LABEL: us_maxmin_v4i64_to_v4i32:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r4, r5, r6, lr}
-; CHECK-NEXT:    push {r4, r5, r6, lr}
-; CHECK-NEXT:    vmov lr, r3, d1
-; CHECK-NEXT:    mov r0, #0
-; CHECK-NEXT:    vmov r12, r2, d2
-; CHECK-NEXT:    vmov r6, r5, d0
-; CHECK-NEXT:    rsbs r1, lr, #0
-; CHECK-NEXT:    rscs r1, r3, #0
-; CHECK-NEXT:    mov r1, #0
-; CHECK-NEXT:    movwlt r1, #1
-; CHECK-NEXT:    cmp r1, #0
-; CHECK-NEXT:    moveq r3, r1
-; CHECK-NEXT:    movne r1, lr
-; CHECK-NEXT:    mvn lr, #0
-; CHECK-NEXT:    subs r4, r1, lr
-; CHECK-NEXT:    sbcs r3, r3, #0
-; CHECK-NEXT:    movge r1, lr
-; CHECK-NEXT:    rsbs r3, r12, #0
-; CHECK-NEXT:    rscs r3, r2, #0
-; CHECK-NEXT:    mov r3, #0
-; CHECK-NEXT:    movwlt r3, #1
-; CHECK-NEXT:    cmp r3, #0
-; CHECK-NEXT:    moveq r2, r3
-; CHECK-NEXT:    movne r3, r12
-; CHECK-NEXT:    subs r4, r3, lr
-; CHECK-NEXT:    vmov r12, r4, d3
-; CHECK-NEXT:    sbcs r2, r2, #0
-; CHECK-NEXT:    movge r3, lr
-; CHECK-NEXT:    rsbs r2, r6, #0
-; CHECK-NEXT:    rscs r2, r5, #0
-; CHECK-NEXT:    mov r2, #0
-; CHECK-NEXT:    movwlt r2, #1
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    moveq r5, r2
-; CHECK-NEXT:    movne r2, r6
-; CHECK-NEXT:    subs r6, r2, lr
-; CHECK-NEXT:    sbcs r5, r5, #0
-; CHECK-NEXT:    movge r2, lr
-; CHECK-NEXT:    vmov.32 d0[0], r2
-; CHECK-NEXT:    vmov.32 d1[0], r3
-; CHECK-NEXT:    vmov.32 d0[1], r1
-; CHECK-NEXT:    rsbs r5, r12, #0
-; CHECK-NEXT:    rscs r5, r4, #0
-; CHECK-NEXT:    movwlt r0, #1
-; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    moveq r4, r0
-; CHECK-NEXT:    movne r0, r12
-; CHECK-NEXT:    subs r2, r0, lr
-; CHECK-NEXT:    sbcs r2, r4, #0
-; CHECK-NEXT:    movge r0, lr
-; CHECK-NEXT:    vmov.32 d1[1], r0
-; CHECK-NEXT:    pop {r4, r5, r6, pc}
-entry:
-  %max = call <4 x i64> @llvm.smax.v4i64(<4 x i64> %y, <4 x i64> zeroinitializer)
-  %min = call <4 x i64> @llvm.umin.v4i64(<4 x i64> %max, <4 x i64> <i64 4294967295, i64 4294967295, i64 4294967295, i64 4294967295>)
-  %trunc = trunc <4 x i64> %min to <4 x i32>
-  ret <4 x i32> %trunc
-}
-
-
-; Test the trunc nsw trunc(smin(Y, 2^n-1)) pattern.
-
-define <16 x i8> @signed_minnsw_v16i16_to_v16i8(<16 x i16> %y) {
-; CHECK-LABEL: signed_minnsw_v16i16_to_v16i8:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i16 q8, #0x7f
-; CHECK-NEXT:    vmin.s16 q9, q0, q8
-; CHECK-NEXT:    vmin.s16 q8, q1, q8
-; CHECK-NEXT:    vmovn.i16 d0, q9
-; CHECK-NEXT:    vmovn.i16 d1, q8
-; CHECK-NEXT:    bx lr
-entry:
-  %min = call <16 x i16> @llvm.smin.v16i16(<16 x i16> %y, <16 x i16> <i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127, i16 127>)
-  %trunc = trunc nsw <16 x i16> %min to <16 x i8>
-  ret <16 x i8> %trunc
-}
-
-define <8 x i16> @signed_minnsw_v8i32_to_v8i16(<8 x i32> %y) {
-; CHECK-LABEL: signed_minnsw_v8i32_to_v8i16:
-; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    vmov.i32 q8, #0x7fff
-; CHECK-NEXT:    vmin.s32 q9, q0, q8
-; CHECK-NEXT:    vmin.s32 q8, q1, q8
-; CHECK-NEXT:    vmovn.i32 d0, q9
-; CHECK-NEXT:    vmovn.i32 d1, q8
-; CHECK-NEXT:    bx lr
-entry:
-  %min = call <8 x i32> @llvm.smin.v8i32(<8 x i32> %y, <8 x i32> <i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767, i32 32767>)
-  %trunc = trunc nsw <8 x i32> %min to <8 x i16>
-  ret <8 x i16> %trunc
 }
 
 define <4 x i32> @signed_minnsw_v4i64_to_v4i32(<4 x i64> %y) {

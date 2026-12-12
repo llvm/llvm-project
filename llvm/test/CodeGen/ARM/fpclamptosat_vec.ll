@@ -2321,81 +2321,37 @@ entry:
 define <4 x i32> @stest_f32i32_mm(<4 x float> %x) {
 ; CHECK-LABEL: stest_f32i32_mm:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, r11, lr}
-; CHECK-NEXT:    .pad #4
-; CHECK-NEXT:    sub sp, sp, #4
-; CHECK-NEXT:    .vsave {d8, d9}
-; CHECK-NEXT:    vpush {d8, d9}
-; CHECK-NEXT:    .pad #8
-; CHECK-NEXT:    sub sp, sp, #8
+; CHECK-NEXT:    .save {r4, r5, r6, r7, r11, lr}
+; CHECK-NEXT:    push {r4, r5, r6, r7, r11, lr}
+; CHECK-NEXT:    .vsave {d8, d9, d10, d11}
+; CHECK-NEXT:    vpush {d8, d9, d10, d11}
 ; CHECK-NEXT:    vorr q4, q0, q0
-; CHECK-NEXT:    vmov r0, s17
+; CHECK-NEXT:    vmov r0, s18
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    vmov r2, s16
-; CHECK-NEXT:    mov r11, r0
-; CHECK-NEXT:    vmov r0, s19
-; CHECK-NEXT:    mvn r6, #-2147483648
-; CHECK-NEXT:    mov r3, #-2147483648
-; CHECK-NEXT:    mvn r10, #0
-; CHECK-NEXT:    vmov r7, s18
-; CHECK-NEXT:    mov r4, #0
-; CHECK-NEXT:    str r2, [sp, #4] @ 4-byte Spill
-; CHECK-NEXT:    subs r2, r11, r6
-; CHECK-NEXT:    sbcs r2, r1, #0
-; CHECK-NEXT:    mov r2, #0
-; CHECK-NEXT:    movge r11, r6
-; CHECK-NEXT:    movwlt r2, #1
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    movne r2, r1
-; CHECK-NEXT:    rsbs r1, r11, #-2147483648
-; CHECK-NEXT:    sbcs r1, r10, r2
-; CHECK-NEXT:    movge r11, r3
+; CHECK-NEXT:    mov r4, r1
+; CHECK-NEXT:    vmov r1, s17
+; CHECK-NEXT:    vmov r5, s16
+; CHECK-NEXT:    vmov r6, s19
+; CHECK-NEXT:    vmov.32 d8[0], r0
+; CHECK-NEXT:    mov r0, r1
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    mov r5, r0
-; CHECK-NEXT:    subs r0, r0, r6
-; CHECK-NEXT:    sbcs r0, r1, #0
-; CHECK-NEXT:    mov r8, #0
-; CHECK-NEXT:    mov r0, r7
-; CHECK-NEXT:    movge r5, r6
-; CHECK-NEXT:    movwlt r8, #1
-; CHECK-NEXT:    cmp r8, #0
-; CHECK-NEXT:    movne r8, r1
+; CHECK-NEXT:    vmov.32 d11[0], r0
+; CHECK-NEXT:    mov r0, r5
+; CHECK-NEXT:    mov r7, r1
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    mov r7, r0
-; CHECK-NEXT:    subs r0, r0, r6
-; CHECK-NEXT:    sbcs r0, r1, #0
-; CHECK-NEXT:    mov r9, #0
-; CHECK-NEXT:    ldr r0, [sp, #4] @ 4-byte Reload
-; CHECK-NEXT:    movge r7, r6
-; CHECK-NEXT:    movwlt r9, #1
-; CHECK-NEXT:    cmp r9, #0
-; CHECK-NEXT:    movne r9, r1
+; CHECK-NEXT:    vmov.32 d10[0], r0
+; CHECK-NEXT:    mov r0, r6
+; CHECK-NEXT:    mov r5, r1
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    subs r2, r0, r6
-; CHECK-NEXT:    sbcs r2, r1, #0
-; CHECK-NEXT:    movlt r6, r0
-; CHECK-NEXT:    movwlt r4, #1
-; CHECK-NEXT:    cmp r4, #0
-; CHECK-NEXT:    movne r4, r1
-; CHECK-NEXT:    rsbs r0, r6, #-2147483648
-; CHECK-NEXT:    sbcs r0, r10, r4
-; CHECK-NEXT:    mov r1, #-2147483648
-; CHECK-NEXT:    movge r6, r1
-; CHECK-NEXT:    rsbs r0, r7, #-2147483648
-; CHECK-NEXT:    sbcs r0, r10, r9
-; CHECK-NEXT:    vmov.32 d0[0], r6
-; CHECK-NEXT:    movge r7, r1
-; CHECK-NEXT:    rsbs r0, r5, #-2147483648
-; CHECK-NEXT:    vmov.32 d1[0], r7
-; CHECK-NEXT:    sbcs r0, r10, r8
-; CHECK-NEXT:    movge r5, r1
-; CHECK-NEXT:    vmov.32 d0[1], r11
-; CHECK-NEXT:    vmov.32 d1[1], r5
-; CHECK-NEXT:    add sp, sp, #8
-; CHECK-NEXT:    vpop {d8, d9}
-; CHECK-NEXT:    add sp, sp, #4
-; CHECK-NEXT:    pop {r4, r5, r6, r7, r8, r9, r10, r11, pc}
+; CHECK-NEXT:    vmov.32 d9[0], r0
+; CHECK-NEXT:    vmov.32 d10[1], r5
+; CHECK-NEXT:    vmov.32 d8[1], r4
+; CHECK-NEXT:    vmov.32 d11[1], r7
+; CHECK-NEXT:    vmov.32 d9[1], r1
+; CHECK-NEXT:    vqmovn.s64 d0, q5
+; CHECK-NEXT:    vqmovn.s64 d1, q4
+; CHECK-NEXT:    vpop {d8, d9, d10, d11}
+; CHECK-NEXT:    pop {r4, r5, r6, r7, r11, pc}
 entry:
   %conv = fptosi <4 x float> %x to <4 x i64>
   %spec.store.select = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %conv, <4 x i64> <i64 2147483647, i64 2147483647, i64 2147483647, i64 2147483647>)
@@ -2430,17 +2386,12 @@ define <4 x i32> @utest_f32i32_mm(<4 x float> %x) {
 ; CHECK-NEXT:    mov r5, r1
 ; CHECK-NEXT:    bl __aeabi_f2ulz
 ; CHECK-NEXT:    vmov.32 d9[0], r0
-; CHECK-NEXT:    vmov.i64 q8, #0xffffffff
 ; CHECK-NEXT:    vmov.32 d10[1], r5
 ; CHECK-NEXT:    vmov.32 d8[1], r4
 ; CHECK-NEXT:    vmov.32 d11[1], r7
 ; CHECK-NEXT:    vmov.32 d9[1], r1
-; CHECK-NEXT:    vqsub.u64 q9, q5, q8
-; CHECK-NEXT:    vqsub.u64 q8, q4, q8
-; CHECK-NEXT:    vsub.i64 q9, q5, q9
-; CHECK-NEXT:    vsub.i64 q8, q4, q8
-; CHECK-NEXT:    vmovn.i64 d0, q9
-; CHECK-NEXT:    vmovn.i64 d1, q8
+; CHECK-NEXT:    vqmovn.u64 d0, q5
+; CHECK-NEXT:    vqmovn.u64 d1, q4
 ; CHECK-NEXT:    vpop {d8, d9, d10, d11}
 ; CHECK-NEXT:    pop {r4, r5, r6, r7, r11, pc}
 entry:
@@ -2453,81 +2404,37 @@ entry:
 define <4 x i32> @ustest_f32i32_mm(<4 x float> %x) {
 ; CHECK-LABEL: ustest_f32i32_mm:
 ; CHECK:       @ %bb.0: @ %entry
-; CHECK-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, lr}
-; CHECK-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, lr}
-; CHECK-NEXT:    .vsave {d8, d9}
-; CHECK-NEXT:    vpush {d8, d9}
+; CHECK-NEXT:    .save {r4, r5, r6, r7, r11, lr}
+; CHECK-NEXT:    push {r4, r5, r6, r7, r11, lr}
+; CHECK-NEXT:    .vsave {d8, d9, d10, d11}
+; CHECK-NEXT:    vpush {d8, d9, d10, d11}
 ; CHECK-NEXT:    vorr q4, q0, q0
-; CHECK-NEXT:    vmov r0, s17
+; CHECK-NEXT:    vmov r0, s18
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    vmov r2, s18
-; CHECK-NEXT:    mvn r6, #0
-; CHECK-NEXT:    subs r3, r0, r6
-; CHECK-NEXT:    mov r4, #0
-; CHECK-NEXT:    sbcs r3, r1, #0
-; CHECK-NEXT:    vmov r8, s19
-; CHECK-NEXT:    mov r3, #0
-; CHECK-NEXT:    movge r0, r6
-; CHECK-NEXT:    movwlt r3, #1
-; CHECK-NEXT:    cmp r3, #0
-; CHECK-NEXT:    movne r3, r1
-; CHECK-NEXT:    rsbs r1, r0, #0
-; CHECK-NEXT:    rscs r1, r3, #0
-; CHECK-NEXT:    vmov r9, s16
-; CHECK-NEXT:    movwlt r4, #1
-; CHECK-NEXT:    cmp r4, #0
-; CHECK-NEXT:    movne r4, r0
-; CHECK-NEXT:    mov r10, #0
-; CHECK-NEXT:    mov r0, r2
+; CHECK-NEXT:    mov r4, r1
+; CHECK-NEXT:    vmov r1, s17
+; CHECK-NEXT:    vmov r5, s16
+; CHECK-NEXT:    vmov r6, s19
+; CHECK-NEXT:    vmov.32 d8[0], r0
+; CHECK-NEXT:    mov r0, r1
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    subs r2, r0, r6
-; CHECK-NEXT:    mov r5, #0
-; CHECK-NEXT:    sbcs r2, r1, #0
-; CHECK-NEXT:    mov r2, #0
-; CHECK-NEXT:    movge r0, r6
-; CHECK-NEXT:    movwlt r2, #1
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    movne r2, r1
-; CHECK-NEXT:    rsbs r1, r0, #0
-; CHECK-NEXT:    rscs r1, r2, #0
-; CHECK-NEXT:    movwlt r5, #1
-; CHECK-NEXT:    cmp r5, #0
-; CHECK-NEXT:    movne r5, r0
-; CHECK-NEXT:    mov r0, r9
+; CHECK-NEXT:    vmov.32 d11[0], r0
+; CHECK-NEXT:    mov r0, r5
+; CHECK-NEXT:    mov r7, r1
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    subs r2, r0, r6
-; CHECK-NEXT:    mov r7, #0
-; CHECK-NEXT:    sbcs r2, r1, #0
-; CHECK-NEXT:    mov r2, #0
-; CHECK-NEXT:    movge r0, r6
-; CHECK-NEXT:    movwlt r2, #1
-; CHECK-NEXT:    cmp r2, #0
-; CHECK-NEXT:    movne r2, r1
-; CHECK-NEXT:    rsbs r1, r0, #0
-; CHECK-NEXT:    rscs r1, r2, #0
-; CHECK-NEXT:    movwlt r7, #1
-; CHECK-NEXT:    cmp r7, #0
-; CHECK-NEXT:    movne r7, r0
-; CHECK-NEXT:    mov r0, r8
+; CHECK-NEXT:    vmov.32 d10[0], r0
+; CHECK-NEXT:    mov r0, r6
+; CHECK-NEXT:    mov r5, r1
 ; CHECK-NEXT:    bl __aeabi_f2lz
-; CHECK-NEXT:    subs r2, r0, r6
-; CHECK-NEXT:    vmov.32 d0[0], r7
-; CHECK-NEXT:    sbcs r2, r1, #0
-; CHECK-NEXT:    movlt r6, r0
-; CHECK-NEXT:    mov r0, #0
-; CHECK-NEXT:    movwlt r0, #1
-; CHECK-NEXT:    cmp r0, #0
-; CHECK-NEXT:    movne r0, r1
-; CHECK-NEXT:    rsbs r1, r6, #0
-; CHECK-NEXT:    rscs r0, r0, #0
-; CHECK-NEXT:    vmov.32 d1[0], r5
-; CHECK-NEXT:    movwlt r10, #1
-; CHECK-NEXT:    cmp r10, #0
-; CHECK-NEXT:    vmov.32 d0[1], r4
-; CHECK-NEXT:    movne r10, r6
-; CHECK-NEXT:    vmov.32 d1[1], r10
-; CHECK-NEXT:    vpop {d8, d9}
-; CHECK-NEXT:    pop {r4, r5, r6, r7, r8, r9, r10, pc}
+; CHECK-NEXT:    vmov.32 d9[0], r0
+; CHECK-NEXT:    vmov.32 d10[1], r5
+; CHECK-NEXT:    vmov.32 d8[1], r4
+; CHECK-NEXT:    vmov.32 d11[1], r7
+; CHECK-NEXT:    vmov.32 d9[1], r1
+; CHECK-NEXT:    vqmovun.s64 d0, q5
+; CHECK-NEXT:    vqmovun.s64 d1, q4
+; CHECK-NEXT:    vpop {d8, d9, d10, d11}
+; CHECK-NEXT:    pop {r4, r5, r6, r7, r11, pc}
 entry:
   %conv = fptosi <4 x float> %x to <4 x i64>
   %spec.store.select = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %conv, <4 x i64> <i64 4294967295, i64 4294967295, i64 4294967295, i64 4294967295>)
@@ -2539,154 +2446,79 @@ entry:
 define <4 x i32> @stest_f16i32_mm(<4 x half> %x) {
 ; CHECK-NEON-LABEL: stest_f16i32_mm:
 ; CHECK-NEON:       @ %bb.0: @ %entry
-; CHECK-NEON-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, lr}
-; CHECK-NEON-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, lr}
-; CHECK-NEON-NEXT:    .vsave {d8, d9, d10}
-; CHECK-NEON-NEXT:    vpush {d8, d9, d10}
-; CHECK-NEON-NEXT:    vmov r0, s2
-; CHECK-NEON-NEXT:    vmov.f32 s16, s3
+; CHECK-NEON-NEXT:    .save {r4, r5, r11, lr}
+; CHECK-NEON-NEXT:    push {r4, r5, r11, lr}
+; CHECK-NEON-NEXT:    .vsave {d8, d9, d10, d11}
+; CHECK-NEON-NEXT:    vpush {d8, d9, d10, d11}
+; CHECK-NEON-NEXT:    vmov r0, s3
+; CHECK-NEON-NEXT:    vmov.f32 s16, s2
 ; CHECK-NEON-NEXT:    vmov.f32 s18, s1
 ; CHECK-NEON-NEXT:    vmov.f32 s20, s0
 ; CHECK-NEON-NEXT:    bl __aeabi_h2f
 ; CHECK-NEON-NEXT:    mov r4, r0
-; CHECK-NEON-NEXT:    vmov r0, s18
+; CHECK-NEON-NEXT:    vmov r0, s16
 ; CHECK-NEON-NEXT:    bl __aeabi_h2f
-; CHECK-NEON-NEXT:    vmov r1, s16
-; CHECK-NEON-NEXT:    vmov s16, r0
-; CHECK-NEON-NEXT:    vmov r5, s20
-; CHECK-NEON-NEXT:    vmov s18, r4
-; CHECK-NEON-NEXT:    mov r0, r1
+; CHECK-NEON-NEXT:    mov r5, r0
+; CHECK-NEON-NEXT:    vmov r0, s20
 ; CHECK-NEON-NEXT:    bl __aeabi_h2f
-; CHECK-NEON-NEXT:    vmov s20, r0
-; CHECK-NEON-NEXT:    mov r0, r5
-; CHECK-NEON-NEXT:    bl __aeabi_h2f
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s6, s16
-; CHECK-NEON-NEXT:    mvn r3, #-2147483648
 ; CHECK-NEON-NEXT:    vmov s0, r0
-; CHECK-NEON-NEXT:    mov r2, #0
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s4, s18
-; CHECK-NEON-NEXT:    mvn r8, #-2147483648
+; CHECK-NEON-NEXT:    vmov r0, s18
 ; CHECK-NEON-NEXT:    vcvt.s32.f32 s0, s0
-; CHECK-NEON-NEXT:    mov r0, #0
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s2, s20
-; CHECK-NEON-NEXT:    mvn lr, #0
-; CHECK-NEON-NEXT:    mov r12, #-2147483648
-; CHECK-NEON-NEXT:    mov r1, #0
-; CHECK-NEON-NEXT:    vmov r4, s6
-; CHECK-NEON-NEXT:    vmov r10, s4
-; CHECK-NEON-NEXT:    vmov r9, s0
-; CHECK-NEON-NEXT:    subs r5, r4, r3
-; CHECK-NEON-NEXT:    rscs r5, r2, r4, asr #31
-; CHECK-NEON-NEXT:    movlt r8, r4
-; CHECK-NEON-NEXT:    movwlt r0, #1
-; CHECK-NEON-NEXT:    cmp r0, #0
-; CHECK-NEON-NEXT:    mov r5, #0
-; CHECK-NEON-NEXT:    asrne r0, r4, #31
-; CHECK-NEON-NEXT:    rsbs r4, r8, #-2147483648
-; CHECK-NEON-NEXT:    sbcs r0, lr, r0
-; CHECK-NEON-NEXT:    vmov r0, s2
-; CHECK-NEON-NEXT:    movge r8, r12
-; CHECK-NEON-NEXT:    subs r4, r9, r3
-; CHECK-NEON-NEXT:    rscs r4, r2, r9, asr #31
-; CHECK-NEON-NEXT:    mvn r4, #-2147483648
-; CHECK-NEON-NEXT:    movwlt r1, #1
-; CHECK-NEON-NEXT:    movlt r4, r9
-; CHECK-NEON-NEXT:    subs r7, r10, r3
-; CHECK-NEON-NEXT:    rscs r7, r2, r10, asr #31
-; CHECK-NEON-NEXT:    mvn r7, #-2147483648
-; CHECK-NEON-NEXT:    movwlt r5, #1
-; CHECK-NEON-NEXT:    movlt r7, r10
-; CHECK-NEON-NEXT:    subs r6, r0, r3
-; CHECK-NEON-NEXT:    rscs r6, r2, r0, asr #31
-; CHECK-NEON-NEXT:    movlt r3, r0
-; CHECK-NEON-NEXT:    movwlt r2, #1
-; CHECK-NEON-NEXT:    cmp r2, #0
-; CHECK-NEON-NEXT:    asrne r2, r0, #31
-; CHECK-NEON-NEXT:    cmp r5, #0
-; CHECK-NEON-NEXT:    asrne r5, r10, #31
-; CHECK-NEON-NEXT:    cmp r1, #0
-; CHECK-NEON-NEXT:    asrne r1, r9, #31
-; CHECK-NEON-NEXT:    rsbs r0, r4, #-2147483648
-; CHECK-NEON-NEXT:    sbcs r0, lr, r1
-; CHECK-NEON-NEXT:    movge r4, r12
-; CHECK-NEON-NEXT:    rsbs r0, r7, #-2147483648
-; CHECK-NEON-NEXT:    sbcs r0, lr, r5
-; CHECK-NEON-NEXT:    vmov.32 d0[0], r4
-; CHECK-NEON-NEXT:    movge r7, r12
-; CHECK-NEON-NEXT:    rsbs r0, r3, #-2147483648
-; CHECK-NEON-NEXT:    vmov.32 d1[0], r7
-; CHECK-NEON-NEXT:    sbcs r0, lr, r2
-; CHECK-NEON-NEXT:    movge r3, r12
-; CHECK-NEON-NEXT:    vmov.32 d0[1], r8
-; CHECK-NEON-NEXT:    vmov.32 d1[1], r3
-; CHECK-NEON-NEXT:    vpop {d8, d9, d10}
-; CHECK-NEON-NEXT:    pop {r4, r5, r6, r7, r8, r9, r10, pc}
+; CHECK-NEON-NEXT:    vmov s16, r5
+; CHECK-NEON-NEXT:    vmov r5, s0
+; CHECK-NEON-NEXT:    vmov.32 d10[0], r5
+; CHECK-NEON-NEXT:    bl __aeabi_h2f
+; CHECK-NEON-NEXT:    vmov s0, r0
+; CHECK-NEON-NEXT:    asr r3, r5, #31
+; CHECK-NEON-NEXT:    vmov s2, r4
+; CHECK-NEON-NEXT:    vcvt.s32.f32 s0, s0
+; CHECK-NEON-NEXT:    vcvt.s32.f32 s2, s2
+; CHECK-NEON-NEXT:    vmov r0, s0
+; CHECK-NEON-NEXT:    vcvt.s32.f32 s0, s16
+; CHECK-NEON-NEXT:    vmov r2, s2
+; CHECK-NEON-NEXT:    vmov r1, s0
+; CHECK-NEON-NEXT:    vmov.32 d11[0], r0
+; CHECK-NEON-NEXT:    asr r0, r0, #31
+; CHECK-NEON-NEXT:    vmov.32 d10[1], r3
+; CHECK-NEON-NEXT:    vmov.32 d11[1], r0
+; CHECK-NEON-NEXT:    vqmovn.s64 d0, q5
+; CHECK-NEON-NEXT:    vmov.32 d16[0], r1
+; CHECK-NEON-NEXT:    asr r0, r1, #31
+; CHECK-NEON-NEXT:    vmov.32 d17[0], r2
+; CHECK-NEON-NEXT:    vmov.32 d16[1], r0
+; CHECK-NEON-NEXT:    asr r0, r2, #31
+; CHECK-NEON-NEXT:    vmov.32 d17[1], r0
+; CHECK-NEON-NEXT:    vqmovn.s64 d1, q8
+; CHECK-NEON-NEXT:    vpop {d8, d9, d10, d11}
+; CHECK-NEON-NEXT:    pop {r4, r5, r11, pc}
 ;
 ; CHECK-FP16-LABEL: stest_f16i32_mm:
 ; CHECK-FP16:       @ %bb.0: @ %entry
-; CHECK-FP16-NEXT:    .save {r4, r5, r6, r7, r8, r9, r10, lr}
-; CHECK-FP16-NEXT:    push {r4, r5, r6, r7, r8, r9, r10, lr}
-; CHECK-FP16-NEXT:    vmovx.f16 s2, s0
+; CHECK-FP16-NEXT:    vmovx.f16 s6, s0
 ; CHECK-FP16-NEXT:    vcvt.s32.f16 s0, s0
-; CHECK-FP16-NEXT:    vcvt.s32.f16 s2, s2
-; CHECK-FP16-NEXT:    mvn r0, #-2147483648
-; CHECK-FP16-NEXT:    vmov r3, s2
-; CHECK-FP16-NEXT:    mov r1, #0
-; CHECK-FP16-NEXT:    vmov r9, s0
-; CHECK-FP16-NEXT:    vcvt.s32.f16 s4, s1
-; CHECK-FP16-NEXT:    mvn lr, #-2147483648
-; CHECK-FP16-NEXT:    vmov r10, s4
+; CHECK-FP16-NEXT:    vcvt.s32.f16 s6, s6
+; CHECK-FP16-NEXT:    vmov r0, s0
 ; CHECK-FP16-NEXT:    vmovx.f16 s2, s1
-; CHECK-FP16-NEXT:    mvn r8, #0
+; CHECK-FP16-NEXT:    vcvt.s32.f16 s4, s1
+; CHECK-FP16-NEXT:    vmov r1, s6
 ; CHECK-FP16-NEXT:    vcvt.s32.f16 s2, s2
-; CHECK-FP16-NEXT:    mov r12, #-2147483648
-; CHECK-FP16-NEXT:    mov r5, #0
-; CHECK-FP16-NEXT:    subs r2, r3, r0
-; CHECK-FP16-NEXT:    rscs r2, r1, r3, asr #31
-; CHECK-FP16-NEXT:    mov r2, #0
-; CHECK-FP16-NEXT:    movlt lr, r3
-; CHECK-FP16-NEXT:    movwlt r2, #1
-; CHECK-FP16-NEXT:    cmp r2, #0
-; CHECK-FP16-NEXT:    asrne r2, r3, #31
-; CHECK-FP16-NEXT:    rsbs r4, lr, #-2147483648
-; CHECK-FP16-NEXT:    sbcs r2, r8, r2
-; CHECK-FP16-NEXT:    mov r3, #0
-; CHECK-FP16-NEXT:    vmov r2, s2
-; CHECK-FP16-NEXT:    movge lr, r12
-; CHECK-FP16-NEXT:    subs r4, r9, r0
-; CHECK-FP16-NEXT:    rscs r4, r1, r9, asr #31
-; CHECK-FP16-NEXT:    mvn r4, #-2147483648
-; CHECK-FP16-NEXT:    movwlt r5, #1
-; CHECK-FP16-NEXT:    movlt r4, r9
-; CHECK-FP16-NEXT:    subs r7, r10, r0
-; CHECK-FP16-NEXT:    rscs r7, r1, r10, asr #31
-; CHECK-FP16-NEXT:    mvn r7, #-2147483648
-; CHECK-FP16-NEXT:    movwlt r3, #1
-; CHECK-FP16-NEXT:    movlt r7, r10
-; CHECK-FP16-NEXT:    subs r6, r2, r0
-; CHECK-FP16-NEXT:    rscs r6, r1, r2, asr #31
-; CHECK-FP16-NEXT:    movlt r0, r2
-; CHECK-FP16-NEXT:    movwlt r1, #1
-; CHECK-FP16-NEXT:    cmp r1, #0
-; CHECK-FP16-NEXT:    asrne r1, r2, #31
-; CHECK-FP16-NEXT:    cmp r3, #0
-; CHECK-FP16-NEXT:    asrne r3, r10, #31
-; CHECK-FP16-NEXT:    cmp r5, #0
-; CHECK-FP16-NEXT:    asrne r5, r9, #31
-; CHECK-FP16-NEXT:    rsbs r2, r4, #-2147483648
-; CHECK-FP16-NEXT:    sbcs r2, r8, r5
-; CHECK-FP16-NEXT:    movge r4, r12
-; CHECK-FP16-NEXT:    rsbs r2, r7, #-2147483648
-; CHECK-FP16-NEXT:    sbcs r2, r8, r3
-; CHECK-FP16-NEXT:    vmov.32 d0[0], r4
-; CHECK-FP16-NEXT:    movge r7, r12
-; CHECK-FP16-NEXT:    rsbs r2, r0, #-2147483648
-; CHECK-FP16-NEXT:    vmov.32 d1[0], r7
-; CHECK-FP16-NEXT:    sbcs r1, r8, r1
-; CHECK-FP16-NEXT:    movge r0, r12
-; CHECK-FP16-NEXT:    vmov.32 d0[1], lr
-; CHECK-FP16-NEXT:    vmov.32 d1[1], r0
-; CHECK-FP16-NEXT:    pop {r4, r5, r6, r7, r8, r9, r10, pc}
+; CHECK-FP16-NEXT:    vmov r2, s4
+; CHECK-FP16-NEXT:    vmov r3, s2
+; CHECK-FP16-NEXT:    vmov.32 d16[0], r0
+; CHECK-FP16-NEXT:    asr r0, r0, #31
+; CHECK-FP16-NEXT:    vmov.32 d17[0], r1
+; CHECK-FP16-NEXT:    vmov.32 d18[0], r2
+; CHECK-FP16-NEXT:    vmov.32 d16[1], r0
+; CHECK-FP16-NEXT:    asr r0, r1, #31
+; CHECK-FP16-NEXT:    vmov.32 d17[1], r0
+; CHECK-FP16-NEXT:    asr r0, r2, #31
+; CHECK-FP16-NEXT:    vmov.32 d19[0], r3
+; CHECK-FP16-NEXT:    vqmovn.s64 d0, q8
+; CHECK-FP16-NEXT:    vmov.32 d18[1], r0
+; CHECK-FP16-NEXT:    asr r0, r3, #31
+; CHECK-FP16-NEXT:    vmov.32 d19[1], r0
+; CHECK-FP16-NEXT:    vqmovn.s64 d1, q9
+; CHECK-FP16-NEXT:    bx lr
 entry:
   %conv = fptosi <4 x half> %x to <4 x i64>
   %spec.store.select = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %conv, <4 x i64> <i64 2147483647, i64 2147483647, i64 2147483647, i64 2147483647>)
@@ -2728,8 +2560,8 @@ define <4 x i32> @utest_f16i32_mm(<4 x half> %x) {
 ; CHECK-NEON-NEXT:    vmov.f32 s7, s5
 ; CHECK-NEON-NEXT:    vmov.f32 s9, s5
 ; CHECK-NEON-NEXT:    vmov.f32 s11, s5
-; CHECK-NEON-NEXT:    vmovn.i64 d0, q1
-; CHECK-NEON-NEXT:    vmovn.i64 d1, q2
+; CHECK-NEON-NEXT:    vqmovn.u64 d0, q1
+; CHECK-NEON-NEXT:    vqmovn.u64 d1, q2
 ; CHECK-NEON-NEXT:    vpop {d8, d9, d10}
 ; CHECK-NEON-NEXT:    pop {r4, r5, r11, pc}
 ; CHECK-NEON-NEXT:    .p2align 2
@@ -2749,8 +2581,8 @@ define <4 x i32> @utest_f16i32_mm(<4 x half> %x) {
 ; CHECK-FP16-NEXT:    vmov.f32 s11, s9
 ; CHECK-FP16-NEXT:    vmov.f32 s5, s9
 ; CHECK-FP16-NEXT:    vmov.f32 s7, s9
-; CHECK-FP16-NEXT:    vmovn.i64 d0, q2
-; CHECK-FP16-NEXT:    vmovn.i64 d1, q1
+; CHECK-FP16-NEXT:    vqmovn.u64 d0, q2
+; CHECK-FP16-NEXT:    vqmovn.u64 d1, q1
 ; CHECK-FP16-NEXT:    bx lr
 ; CHECK-FP16-NEXT:    .p2align 2
 ; CHECK-FP16-NEXT:  @ %bb.1:
@@ -2768,172 +2600,77 @@ define <4 x i32> @ustest_f16i32_mm(<4 x half> %x) {
 ; CHECK-NEON:       @ %bb.0: @ %entry
 ; CHECK-NEON-NEXT:    .save {r4, r5, r11, lr}
 ; CHECK-NEON-NEXT:    push {r4, r5, r11, lr}
-; CHECK-NEON-NEXT:    .vsave {d8, d9, d10}
-; CHECK-NEON-NEXT:    vpush {d8, d9, d10}
+; CHECK-NEON-NEXT:    .vsave {d8, d9, d10, d11}
+; CHECK-NEON-NEXT:    vpush {d8, d9, d10, d11}
 ; CHECK-NEON-NEXT:    vmov r0, s3
 ; CHECK-NEON-NEXT:    vmov.f32 s16, s2
 ; CHECK-NEON-NEXT:    vmov.f32 s18, s1
 ; CHECK-NEON-NEXT:    vmov.f32 s20, s0
 ; CHECK-NEON-NEXT:    bl __aeabi_h2f
 ; CHECK-NEON-NEXT:    mov r4, r0
-; CHECK-NEON-NEXT:    vmov r0, s18
+; CHECK-NEON-NEXT:    vmov r0, s16
 ; CHECK-NEON-NEXT:    bl __aeabi_h2f
-; CHECK-NEON-NEXT:    vmov r1, s20
-; CHECK-NEON-NEXT:    vmov r5, s16
-; CHECK-NEON-NEXT:    vmov s16, r0
-; CHECK-NEON-NEXT:    vmov s18, r4
-; CHECK-NEON-NEXT:    mov r0, r1
+; CHECK-NEON-NEXT:    mov r5, r0
+; CHECK-NEON-NEXT:    vmov r0, s20
 ; CHECK-NEON-NEXT:    bl __aeabi_h2f
-; CHECK-NEON-NEXT:    vmov s20, r0
-; CHECK-NEON-NEXT:    mov r0, r5
-; CHECK-NEON-NEXT:    bl __aeabi_h2f
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s6, s16
-; CHECK-NEON-NEXT:    mvn r1, #0
 ; CHECK-NEON-NEXT:    vmov s0, r0
-; CHECK-NEON-NEXT:    mov r0, #0
-; CHECK-NEON-NEXT:    mov r5, #0
-; CHECK-NEON-NEXT:    mov r12, #0
+; CHECK-NEON-NEXT:    vmov r0, s18
 ; CHECK-NEON-NEXT:    vcvt.s32.f32 s0, s0
-; CHECK-NEON-NEXT:    mov r4, #0
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s2, s20
-; CHECK-NEON-NEXT:    vcvt.s32.f32 s4, s18
-; CHECK-NEON-NEXT:    vmov r2, s6
-; CHECK-NEON-NEXT:    subs r3, r2, r1
-; CHECK-NEON-NEXT:    rscs r3, r0, r2, asr #31
-; CHECK-NEON-NEXT:    mvn r3, #0
-; CHECK-NEON-NEXT:    movwlt r5, #1
-; CHECK-NEON-NEXT:    movlt r3, r2
-; CHECK-NEON-NEXT:    cmp r5, #0
-; CHECK-NEON-NEXT:    asrne r5, r2, #31
-; CHECK-NEON-NEXT:    rsbs r2, r3, #0
-; CHECK-NEON-NEXT:    rscs r2, r5, #0
-; CHECK-NEON-NEXT:    movwlt r12, #1
-; CHECK-NEON-NEXT:    cmp r12, #0
-; CHECK-NEON-NEXT:    movne r12, r3
-; CHECK-NEON-NEXT:    vmov r3, s0
-; CHECK-NEON-NEXT:    mov r2, #0
-; CHECK-NEON-NEXT:    subs r5, r3, r1
-; CHECK-NEON-NEXT:    rscs r5, r0, r3, asr #31
-; CHECK-NEON-NEXT:    mvn r5, #0
-; CHECK-NEON-NEXT:    movwlt r4, #1
-; CHECK-NEON-NEXT:    movlt r5, r3
-; CHECK-NEON-NEXT:    cmp r4, #0
-; CHECK-NEON-NEXT:    asrne r4, r3, #31
-; CHECK-NEON-NEXT:    rsbs r3, r5, #0
-; CHECK-NEON-NEXT:    rscs r3, r4, #0
-; CHECK-NEON-NEXT:    mov r3, #0
-; CHECK-NEON-NEXT:    movwlt r3, #1
-; CHECK-NEON-NEXT:    cmp r3, #0
-; CHECK-NEON-NEXT:    movne r3, r5
-; CHECK-NEON-NEXT:    vmov r5, s2
-; CHECK-NEON-NEXT:    subs r4, r5, r1
-; CHECK-NEON-NEXT:    rscs r4, r0, r5, asr #31
-; CHECK-NEON-NEXT:    mvn r4, #0
-; CHECK-NEON-NEXT:    movwlt r2, #1
-; CHECK-NEON-NEXT:    movlt r4, r5
-; CHECK-NEON-NEXT:    cmp r2, #0
-; CHECK-NEON-NEXT:    asrne r2, r5, #31
-; CHECK-NEON-NEXT:    rsbs r5, r4, #0
-; CHECK-NEON-NEXT:    vmov r5, s4
-; CHECK-NEON-NEXT:    rscs r2, r2, #0
-; CHECK-NEON-NEXT:    mov r2, #0
-; CHECK-NEON-NEXT:    movwlt r2, #1
-; CHECK-NEON-NEXT:    cmp r2, #0
-; CHECK-NEON-NEXT:    movne r2, r4
-; CHECK-NEON-NEXT:    vmov.32 d0[0], r2
-; CHECK-NEON-NEXT:    vmov.32 d1[0], r3
-; CHECK-NEON-NEXT:    vmov.32 d0[1], r12
-; CHECK-NEON-NEXT:    subs r4, r5, r1
-; CHECK-NEON-NEXT:    rscs r4, r0, r5, asr #31
-; CHECK-NEON-NEXT:    mov r4, #0
-; CHECK-NEON-NEXT:    movlt r1, r5
-; CHECK-NEON-NEXT:    movwlt r4, #1
-; CHECK-NEON-NEXT:    cmp r4, #0
-; CHECK-NEON-NEXT:    asrne r4, r5, #31
-; CHECK-NEON-NEXT:    rsbs r2, r1, #0
-; CHECK-NEON-NEXT:    rscs r2, r4, #0
-; CHECK-NEON-NEXT:    movwlt r0, #1
-; CHECK-NEON-NEXT:    cmp r0, #0
-; CHECK-NEON-NEXT:    movne r0, r1
-; CHECK-NEON-NEXT:    vmov.32 d1[1], r0
-; CHECK-NEON-NEXT:    vpop {d8, d9, d10}
+; CHECK-NEON-NEXT:    vmov s16, r5
+; CHECK-NEON-NEXT:    vmov r5, s0
+; CHECK-NEON-NEXT:    vmov.32 d10[0], r5
+; CHECK-NEON-NEXT:    bl __aeabi_h2f
+; CHECK-NEON-NEXT:    vmov s0, r0
+; CHECK-NEON-NEXT:    asr r3, r5, #31
+; CHECK-NEON-NEXT:    vmov s2, r4
+; CHECK-NEON-NEXT:    vcvt.s32.f32 s0, s0
+; CHECK-NEON-NEXT:    vcvt.s32.f32 s2, s2
+; CHECK-NEON-NEXT:    vmov r0, s0
+; CHECK-NEON-NEXT:    vcvt.s32.f32 s0, s16
+; CHECK-NEON-NEXT:    vmov r2, s2
+; CHECK-NEON-NEXT:    vmov r1, s0
+; CHECK-NEON-NEXT:    vmov.32 d11[0], r0
+; CHECK-NEON-NEXT:    asr r0, r0, #31
+; CHECK-NEON-NEXT:    vmov.32 d10[1], r3
+; CHECK-NEON-NEXT:    vmov.32 d11[1], r0
+; CHECK-NEON-NEXT:    vqmovun.s64 d0, q5
+; CHECK-NEON-NEXT:    vmov.32 d16[0], r1
+; CHECK-NEON-NEXT:    asr r0, r1, #31
+; CHECK-NEON-NEXT:    vmov.32 d17[0], r2
+; CHECK-NEON-NEXT:    vmov.32 d16[1], r0
+; CHECK-NEON-NEXT:    asr r0, r2, #31
+; CHECK-NEON-NEXT:    vmov.32 d17[1], r0
+; CHECK-NEON-NEXT:    vqmovun.s64 d1, q8
+; CHECK-NEON-NEXT:    vpop {d8, d9, d10, d11}
 ; CHECK-NEON-NEXT:    pop {r4, r5, r11, pc}
 ;
 ; CHECK-FP16-LABEL: ustest_f16i32_mm:
 ; CHECK-FP16:       @ %bb.0: @ %entry
-; CHECK-FP16-NEXT:    .save {r4, lr}
-; CHECK-FP16-NEXT:    push {r4, lr}
-; CHECK-FP16-NEXT:    vmovx.f16 s2, s0
-; CHECK-FP16-NEXT:    mvn r12, #0
-; CHECK-FP16-NEXT:    vcvt.s32.f16 s2, s2
-; CHECK-FP16-NEXT:    mov r0, #0
-; CHECK-FP16-NEXT:    vmov r2, s2
-; CHECK-FP16-NEXT:    mov r1, #0
-; CHECK-FP16-NEXT:    vcvt.s32.f16 s4, s0
-; CHECK-FP16-NEXT:    vcvt.s32.f16 s0, s1
-; CHECK-FP16-NEXT:    mov lr, #0
-; CHECK-FP16-NEXT:    mov r4, #0
+; CHECK-FP16-NEXT:    vmovx.f16 s6, s0
+; CHECK-FP16-NEXT:    vcvt.s32.f16 s0, s0
+; CHECK-FP16-NEXT:    vcvt.s32.f16 s6, s6
+; CHECK-FP16-NEXT:    vmov r0, s0
 ; CHECK-FP16-NEXT:    vmovx.f16 s2, s1
+; CHECK-FP16-NEXT:    vcvt.s32.f16 s4, s1
+; CHECK-FP16-NEXT:    vmov r1, s6
 ; CHECK-FP16-NEXT:    vcvt.s32.f16 s2, s2
-; CHECK-FP16-NEXT:    subs r3, r2, r12
-; CHECK-FP16-NEXT:    rscs r3, r0, r2, asr #31
-; CHECK-FP16-NEXT:    mvn r3, #0
-; CHECK-FP16-NEXT:    movwlt r1, #1
-; CHECK-FP16-NEXT:    movlt r3, r2
-; CHECK-FP16-NEXT:    cmp r1, #0
-; CHECK-FP16-NEXT:    asrne r1, r2, #31
-; CHECK-FP16-NEXT:    rsbs r2, r3, #0
-; CHECK-FP16-NEXT:    rscs r1, r1, #0
-; CHECK-FP16-NEXT:    mvn r2, #0
-; CHECK-FP16-NEXT:    vmov r1, s0
-; CHECK-FP16-NEXT:    movwlt lr, #1
-; CHECK-FP16-NEXT:    cmp lr, #0
-; CHECK-FP16-NEXT:    movne lr, r3
-; CHECK-FP16-NEXT:    subs r3, r1, r12
-; CHECK-FP16-NEXT:    rscs r3, r0, r1, asr #31
-; CHECK-FP16-NEXT:    mov r3, #0
-; CHECK-FP16-NEXT:    movlt r2, r1
-; CHECK-FP16-NEXT:    movwlt r3, #1
-; CHECK-FP16-NEXT:    cmp r3, #0
-; CHECK-FP16-NEXT:    asrne r3, r1, #31
-; CHECK-FP16-NEXT:    rsbs r1, r2, #0
-; CHECK-FP16-NEXT:    rscs r1, r3, #0
-; CHECK-FP16-NEXT:    mov r3, #0
-; CHECK-FP16-NEXT:    vmov r1, s4
-; CHECK-FP16-NEXT:    movwlt r3, #1
-; CHECK-FP16-NEXT:    cmp r3, #0
-; CHECK-FP16-NEXT:    movne r3, r2
-; CHECK-FP16-NEXT:    subs r2, r1, r12
-; CHECK-FP16-NEXT:    rscs r2, r0, r1, asr #31
-; CHECK-FP16-NEXT:    mvn r2, #0
-; CHECK-FP16-NEXT:    movwlt r4, #1
-; CHECK-FP16-NEXT:    movlt r2, r1
-; CHECK-FP16-NEXT:    cmp r4, #0
-; CHECK-FP16-NEXT:    asrne r4, r1, #31
-; CHECK-FP16-NEXT:    rsbs r1, r2, #0
-; CHECK-FP16-NEXT:    rscs r1, r4, #0
-; CHECK-FP16-NEXT:    mov r1, #0
-; CHECK-FP16-NEXT:    movwlt r1, #1
-; CHECK-FP16-NEXT:    cmp r1, #0
-; CHECK-FP16-NEXT:    movne r1, r2
-; CHECK-FP16-NEXT:    vmov r2, s2
-; CHECK-FP16-NEXT:    vmov.32 d0[0], r1
-; CHECK-FP16-NEXT:    vmov.32 d1[0], r3
-; CHECK-FP16-NEXT:    vmov.32 d0[1], lr
-; CHECK-FP16-NEXT:    subs r4, r2, r12
-; CHECK-FP16-NEXT:    rscs r4, r0, r2, asr #31
-; CHECK-FP16-NEXT:    mov r4, #0
-; CHECK-FP16-NEXT:    movlt r12, r2
-; CHECK-FP16-NEXT:    movwlt r4, #1
-; CHECK-FP16-NEXT:    cmp r4, #0
-; CHECK-FP16-NEXT:    asrne r4, r2, #31
-; CHECK-FP16-NEXT:    rsbs r1, r12, #0
-; CHECK-FP16-NEXT:    rscs r1, r4, #0
-; CHECK-FP16-NEXT:    movwlt r0, #1
-; CHECK-FP16-NEXT:    cmp r0, #0
-; CHECK-FP16-NEXT:    movne r0, r12
-; CHECK-FP16-NEXT:    vmov.32 d1[1], r0
-; CHECK-FP16-NEXT:    pop {r4, pc}
+; CHECK-FP16-NEXT:    vmov r2, s4
+; CHECK-FP16-NEXT:    vmov r3, s2
+; CHECK-FP16-NEXT:    vmov.32 d16[0], r0
+; CHECK-FP16-NEXT:    asr r0, r0, #31
+; CHECK-FP16-NEXT:    vmov.32 d17[0], r1
+; CHECK-FP16-NEXT:    vmov.32 d18[0], r2
+; CHECK-FP16-NEXT:    vmov.32 d16[1], r0
+; CHECK-FP16-NEXT:    asr r0, r1, #31
+; CHECK-FP16-NEXT:    vmov.32 d17[1], r0
+; CHECK-FP16-NEXT:    asr r0, r2, #31
+; CHECK-FP16-NEXT:    vmov.32 d19[0], r3
+; CHECK-FP16-NEXT:    vqmovun.s64 d0, q8
+; CHECK-FP16-NEXT:    vmov.32 d18[1], r0
+; CHECK-FP16-NEXT:    asr r0, r3, #31
+; CHECK-FP16-NEXT:    vmov.32 d19[1], r0
+; CHECK-FP16-NEXT:    vqmovun.s64 d1, q9
+; CHECK-FP16-NEXT:    bx lr
 entry:
   %conv = fptosi <4 x half> %x to <4 x i64>
   %spec.store.select = call <4 x i64> @llvm.smin.v4i64(<4 x i64> %conv, <4 x i64> <i64 4294967295, i64 4294967295, i64 4294967295, i64 4294967295>)
