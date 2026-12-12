@@ -2759,11 +2759,19 @@ Instruction *InstCombinerImpl::visitIntToPtr(IntToPtrInst &CI) {
   // value.
   Value *Base;
   Value *Offset;
-  auto UsesPointerAsInt = [](User *U) {
-    if (isa<ICmpInst, PtrToIntInst>(U))
+  // The GEP only modifies the low index-width bits of the pointer. icmp only
+  // compares the address bits, which are the index-width bits, but ptrtoint
+  // observes the full pointer representation, so it is only a valid user if the
+  // index width matches the pointer width.
+  bool AllowPtrToInt = DL.getIndexSizeInBits(AS) == DL.getPointerSizeInBits(AS);
+  auto IsIntUser = [AllowPtrToInt](User *U) {
+    return isa<ICmpInst>(U) || (AllowPtrToInt && isa<PtrToIntInst>(U));
+  };
+  auto UsesPointerAsInt = [&IsIntUser](User *U) {
+    if (IsIntUser(U))
       return true;
     if (auto *P = dyn_cast<PHINode>(U))
-      return P->hasOneUse() && isa<ICmpInst, PtrToIntInst>(*P->user_begin());
+      return P->hasOneUse() && IsIntUser(*P->user_begin());
     return false;
   };
   if (match(CI.getOperand(0),
