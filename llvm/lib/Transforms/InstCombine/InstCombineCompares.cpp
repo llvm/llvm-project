@@ -9404,6 +9404,22 @@ static bool isMinMaxCmpSelectEliminable(SelectPatternFlavor Flavor, Value *A,
   return Status == APFloat::opOK && IsExact && ConvertedInt == IntBoundary;
 }
 
+static bool canNarrowFCmpConstant(const APFloat &C, const APFloat &TruncC,
+                                  bool TruncLosesInfo) {
+  if (TruncLosesInfo || TruncC.isDenormal())
+    return false;
+
+  // Converting from ppc_fp128 only considers the high double. Check that
+  // extending the candidate also recovers the low double.
+  if (&C.getSemantics() != &APFloat::PPCDoubleDouble())
+    return true;
+
+  APFloat ExtC = TruncC;
+  bool ExtLosesInfo;
+  ExtC.convert(C.getSemantics(), APFloat::rmNearestTiesToEven, &ExtLosesInfo);
+  return !ExtLosesInfo && ExtC == C;
+}
+
 Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
   bool Changed = false;
 
@@ -9689,12 +9705,7 @@ Instruction *InstCombinerImpl::visitFCmpInst(FCmpInst &I) {
       }
 
       // fcmp (fpext X), C -> fcmp X, (fptrunc C) if fptrunc is lossless
-      // Avoid lossy conversions and denormals.
-      // Zero is a special case that's OK to convert.
-      APFloat Fabs = TruncC;
-      Fabs.clearSign();
-      if (!Lossy &&
-          (Fabs.isZero() || !(Fabs < APFloat::getSmallestNormalized(FPSem)))) {
+      if (canNarrowFCmpConstant(*C, TruncC, Lossy)) {
         Constant *NewC = ConstantFP::get(X->getType(), TruncC);
         return new FCmpInst(Pred, X, NewC, "", &I);
       }
