@@ -22,6 +22,7 @@
 #include "src/__support/macros/null_check.h"
 #include "src/__support/regex/regex_ast.h"
 #include "src/__support/regex/regex_internal.h"
+#include "src/__support/regex/regex_matcher.h"
 #include "src/__support/regex/regex_parser.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -55,6 +56,19 @@ LLVM_LIBC_FUNCTION(int, regcomp,
       cpp::string_view(pattern), cflags, internal->pool, &re_nsub);
   if (!root.has_value())
     return root.error();
+
+  // Build the reversed AST unless REG_NOSUB is set, because regexec needs it to
+  // report match offsets.
+  // TODO: The reversed AST shares the pool's node limit with the forward AST,
+  // so a large pattern can fail here with REG_ESPACE although it compiles with
+  // REG_NOSUB.  This limit is known and accepted for now.  Give the reversed
+  // AST its own node budget.
+  if (!(cflags & REG_NOSUB)) {
+    ErrorOr<regex::ExprId> rev = regex::reverse_expr(*root, internal->pool);
+    if (!rev.has_value())
+      return rev.error();
+    internal->reversed_root = *rev;
+  }
 
   internal->root = *root;
   internal->cflags = cflags;
