@@ -31,7 +31,7 @@
 
 ;; NB: This checks that the type reference in DW_OP_convert participates in the
 ;; DWO hash.
-; SPLITCONV: Compile Unit:{{.*}} DWO_id = 0xbf4ac610d9ea282c
+; SPLITCONV: Compile Unit:{{.*}} DWO_id = 0x789d2a6c396b2994
 ; SPLIT: DW_TAG_skeleton_unit
 
 ; CONV: DW_TAG_compile_unit
