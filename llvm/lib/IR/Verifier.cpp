@@ -7069,6 +7069,12 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
           "mask.beforefirst element type must be i1", Call);
     break;
   }
+  case Intrinsic::loop_dependence_war_mask:
+  case Intrinsic::loop_dependence_raw_mask: {
+    Check(Call.getType()->getScalarType()->isIntegerTy(1),
+          "loop_dependence_mask: element type is not i1", Call);
+    break;
+  }
   case Intrinsic::experimental_get_vector_length: {
     auto *VF = cast<ConstantInt>(Call.getArgOperand(1));
     Check(!VF->isNegative() && !VF->isZero(),
