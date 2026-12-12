@@ -103,7 +103,7 @@ struct TrampolineHandle {
 // - Lock is trivially constructible (pthread_mutex_t / CRITICAL_SECTION)
 // - Pool pointer uses std::atomic for safe double-checked locking
 class TrampolinePool; // Forward declaration for pointer below.
-static Lock poolLock;
+static Lock poolLock{Lock::LifeTime::Permanent};
 static std::atomic<TrampolinePool *> poolInstance{nullptr};
 
 /// The global trampoline pool.

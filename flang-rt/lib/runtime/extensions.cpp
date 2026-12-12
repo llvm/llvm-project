@@ -67,14 +67,14 @@ namespace Fortran::runtime {
 #define GFC_RAND_A 16807
 #define GFC_RAND_M 2147483647
 static unsigned rand_seed = 1;
-static Lock rand_seed_lock;
+static Lock rand_seed_lock{Lock::LifeTime::Permanent};
 
 #ifndef _WIN32
 // Used by RTNAME(Timef).  Declared at namespace scope so that Lock's
 // non-trivial constructor does not require thread-safe-static guards
 // (__cxa_guard_acquire/_release), which would introduce a dependency on
 // the C++ runtime library.
-static Lock timef_lock;
+static Lock timef_lock{Lock::LifeTime::Permanent};
 #endif
 
 // Common implementation that could be used for either SECNDS() or DSECNDS(),

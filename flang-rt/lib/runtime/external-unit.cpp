@@ -25,8 +25,8 @@ namespace Fortran::runtime::io {
 
 // The per-unit data structures are created on demand so that Fortran I/O
 // should work without a Fortran main program.
-static Lock unitMapLock;
-static Lock createOpenLock;
+static Lock unitMapLock{Lock::LifeTime::Permanent};
+static Lock createOpenLock{Lock::LifeTime::Permanent};
 static UnitMap *unitMap{nullptr};
 
 void FlushOutputOnCrash(const Terminator &terminator) {
