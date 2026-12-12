@@ -435,6 +435,14 @@ math_mpfr_test(
 )
 
 math_mpfr_test(
+    name = "f16addf128",
+    hdrs = ["AddTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
+)
+
+math_mpfr_test(
     name = "f16addl",
     hdrs = ["AddTest.h"],
 )
@@ -462,6 +470,14 @@ math_mpfr_test(
 math_mpfr_test(
     name = "f16divf",
     hdrs = ["DivTest.h"],
+)
+
+math_mpfr_test(
+    name = "f16divf128",
+    hdrs = ["DivTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
 )
 
 math_mpfr_test(
@@ -585,6 +601,14 @@ math_mpfr_test(
 )
 
 math_mpfr_test(
+    name = "f16mulf128",
+    hdrs = ["MulTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
+)
+
+math_mpfr_test(
     name = "f16mull",
     hdrs = ["MulTest.h"],
     deps = [
@@ -698,6 +722,14 @@ math_mpfr_test(
 math_mpfr_test(
     name = "f16subf",
     hdrs = ["SubTest.h"],
+)
+
+math_mpfr_test(
+    name = "f16subf128",
+    hdrs = ["SubTest.h"],
+    deps = [
+        "//libc/src/__support/FPUtil:float128",
+    ],
 )
 
 math_mpfr_test(

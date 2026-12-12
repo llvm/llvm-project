@@ -1002,7 +1002,11 @@ libc_math_function(
 
 libc_math_function(
     name = "f16addf128",
-    additional_deps = ["//libc/src/__support/math:f16addf128"],
+    additional_deps = [
+        "//libc/src/__support/math:f16addf128",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:float128",
+    ],
 )
 
 libc_math_function(
@@ -1028,6 +1032,8 @@ libc_math_function(
     name = "f16divf128",
     additional_deps = [
         "//libc/src/__support/math:f16divf128",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:float128",
     ],
 )
 
@@ -1084,6 +1090,8 @@ libc_math_function(
     name = "f16mulf128",
     additional_deps = [
         "//libc/src/__support/math:f16mulf128",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:float128",
     ],
 )
 
@@ -1140,6 +1148,8 @@ libc_math_function(
     name = "f16subf128",
     additional_deps = [
         "//libc/src/__support/math:f16subf128",
+        "//libc/src/__support/CPP:bit",
+        "//libc/src/__support/FPUtil:float128",
     ],
 )
 

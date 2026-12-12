@@ -3736,8 +3736,8 @@ libc_support_library(
     hdrs = ["f16addf128.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/include:llvm_libc_types_float128",
         "//libc/src/__support/FPUtil:basic_operations",
+        "//libc/src/__support/FPUtil:float128",
         "//libc/src/__support/macros:config",
     ],
 )
@@ -3777,8 +3777,8 @@ libc_support_library(
     hdrs = ["f16divf128.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/include:llvm_libc_types_float128",
         "//libc/src/__support/FPUtil:basic_operations",
+        "//libc/src/__support/FPUtil:float128",
         "//libc/src/__support/macros:config",
     ],
 )
@@ -3982,8 +3982,8 @@ libc_support_library(
     hdrs = ["f16mulf128.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/include:llvm_libc_types_float128",
         "//libc/src/__support/FPUtil:basic_operations",
+        "//libc/src/__support/FPUtil:float128",
         "//libc/src/__support/macros:config",
     ],
 )
@@ -4023,8 +4023,8 @@ libc_support_library(
     hdrs = ["f16subf128.h"],
     deps = [
         "//libc/include:llvm_libc_macros_float16_macros",
-        "//libc/include:llvm_libc_types_float128",
         "//libc/src/__support/FPUtil:basic_operations",
+        "//libc/src/__support/FPUtil:float128",
         "//libc/src/__support/macros:config",
     ],
 )

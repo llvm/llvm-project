@@ -3492,7 +3492,7 @@ add_header_library(
     f16addf128.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.add_sub
     libc.src.__support.macros.config
 )
@@ -3625,7 +3625,7 @@ add_header_library(
     f16divf128.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.div
     libc.src.__support.macros.config
 )
@@ -3666,7 +3666,7 @@ add_header_library(
     f16mulf128.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.mul
     libc.src.__support.macros.config
 )
@@ -3707,7 +3707,7 @@ add_header_library(
     f16subf128.h
   DEPENDS
     libc.include.llvm-libc-macros.float16_macros
-    libc.include.llvm-libc-types.float128
+    libc.src.__support.FPUtil.float128
     libc.src.__support.FPUtil.generic.add_sub
     libc.src.__support.macros.config
 )
