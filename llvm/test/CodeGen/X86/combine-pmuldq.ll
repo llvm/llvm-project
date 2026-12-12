@@ -753,4 +753,121 @@ define <2 x i64> @PR235913(<2 x i64> %a) #0 {
   %r = mul <2 x i64> %m, <i64 7, i64 8>
   ret <2 x i64> %r
 }
+
+; Only element 1 of the frozen product is used, and element 1 of both operands
+; is a constant, so the loads into element 0 are dead.
+define <2 x i64> @freeze_pmuldq_demanded_elt(ptr %p, ptr %q) {
+; SSE-LABEL: freeze_pmuldq_demanded_elt:
+; SSE:       # %bb.0:
+; SSE-NEXT:    pmovsxbq {{.*#+}} xmm0 = [3,3]
+; SSE-NEXT:    pmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [u,5]
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; SSE-NEXT:    retq
+;
+; AVX1-LABEL: freeze_pmuldq_demanded_elt:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX1-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [u,5]
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX1-NEXT:    retq
+;
+; AVX2-LABEL: freeze_pmuldq_demanded_elt:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX2-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [u,5]
+; AVX2-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX2-NEXT:    retq
+;
+; AVX512VL-LABEL: freeze_pmuldq_demanded_elt:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX512VL-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX512VL-NEXT:    retq
+;
+; AVX512DQVL-LABEL: freeze_pmuldq_demanded_elt:
+; AVX512DQVL:       # %bb.0:
+; AVX512DQVL-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX512DQVL-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0
+; AVX512DQVL-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX512DQVL-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 3>, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 5>, i64 %b, i64 0
+  %xl = shl <2 x i64> %x, splat (i64 32)
+  %xs = ashr <2 x i64> %xl, splat (i64 32)
+  %yl = shl <2 x i64> %y, splat (i64 32)
+  %ys = ashr <2 x i64> %yl, splat (i64 32)
+  %m = mul <2 x i64> %xs, %ys
+  %f = freeze <2 x i64> %m
+  %r = shufflevector <2 x i64> %f, <2 x i64> poison, <2 x i32> <i32 1, i32 1>
+  ret <2 x i64> %r
+}
+
+; As above, but element 1 of an operand is poison, so the freeze must stay.
+define <2 x i64> @freeze_pmuldq_demanded_elt_x_poison(ptr %p, ptr %q) {
+; SSE-LABEL: freeze_pmuldq_demanded_elt_x_poison:
+; SSE:       # %bb.0:
+; SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    pmovsxbq {{.*#+}} xmm1 = [5,5]
+; SSE-NEXT:    pinsrq $0, (%rsi), %xmm1
+; SSE-NEXT:    pmuldq %xmm0, %xmm1
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: freeze_pmuldq_demanded_elt_x_poison:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
+; AVX-NEXT:    vpmovsxbq {{.*#+}} xmm1 = [5,5]
+; AVX-NEXT:    vpinsrq $0, (%rsi), %xmm1, %xmm1
+; AVX-NEXT:    vpmuldq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> poison, i64 %a, i64 0
+  %y = insertelement <2 x i64> <i64 poison, i64 5>, i64 %b, i64 0
+  %xl = shl <2 x i64> %x, splat (i64 32)
+  %xs = ashr <2 x i64> %xl, splat (i64 32)
+  %yl = shl <2 x i64> %y, splat (i64 32)
+  %ys = ashr <2 x i64> %yl, splat (i64 32)
+  %m = mul <2 x i64> %xs, %ys
+  %f = freeze <2 x i64> %m
+  %r = shufflevector <2 x i64> %f, <2 x i64> poison, <2 x i32> <i32 1, i32 1>
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @freeze_pmuldq_demanded_elt_y_poison(ptr %p, ptr %q) {
+; SSE-LABEL: freeze_pmuldq_demanded_elt_y_poison:
+; SSE:       # %bb.0:
+; SSE-NEXT:    pmovsxbq {{.*#+}} xmm0 = [3,3]
+; SSE-NEXT:    pinsrq $0, (%rdi), %xmm0
+; SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
+; SSE-NEXT:    pmuldq %xmm0, %xmm1
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: freeze_pmuldq_demanded_elt_y_poison:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX-NEXT:    vpinsrq $0, (%rdi), %xmm0, %xmm0
+; AVX-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
+; AVX-NEXT:    vpmuldq %xmm1, %xmm0, %xmm0
+; AVX-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX-NEXT:    retq
+  %a = load i64, ptr %p
+  %b = load i64, ptr %q
+  %x = insertelement <2 x i64> <i64 poison, i64 3>, i64 %a, i64 0
+  %y = insertelement <2 x i64> poison, i64 %b, i64 0
+  %xl = shl <2 x i64> %x, splat (i64 32)
+  %xs = ashr <2 x i64> %xl, splat (i64 32)
+  %yl = shl <2 x i64> %y, splat (i64 32)
+  %ys = ashr <2 x i64> %yl, splat (i64 32)
+  %m = mul <2 x i64> %xs, %ys
+  %f = freeze <2 x i64> %m
+  %r = shufflevector <2 x i64> %f, <2 x i64> poison, <2 x i32> <i32 1, i32 1>
+  ret <2 x i64> %r
+}
+
 attributes #0 = { "use-soft-float"="true" }
