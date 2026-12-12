@@ -16,6 +16,7 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
@@ -1944,6 +1945,7 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
   fixVALUPartialForwardingHazard(MI);
   fixVALUTransUseHazard(MI);
   fixVALUTransCoexecutionHazards(MI);
+  fixTransResultHazard(MI);
   fixWMMAHazards(MI); // fall-through if co-execution is enabled.
   fixWMMACoexecutionHazards(MI);
   fixShift64HighRegBug(MI);
@@ -2605,6 +2607,132 @@ bool GCNHazardRecognizer::fixVALUTransUseHazard(MachineInstr *MI) {
           TII.get(AMDGPU::S_WAITCNT_DEPCTR))
       .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
 
+  return true;
+}
+
+// gfx1250: a VALU can read the old value of a register written by a TRANS
+// instruction. After the TRANS, 3 TRANS with a VGPR result of at most 32 bits
+// and then 5 VALU, or a va_vdst(0) wait, must come before any access of its
+// result. Walk forward from the producer to its first access. If the 3 TRANS
+// come directly after the producer, add the missing VALU as V_NOPs.
+// Otherwise insert the wait. The V_NOPs are cheaper: the wait stalls until
+// every VALU before it completes. A walk also ends at a wait, or once the 3
+// TRANS and 5 VALU are complete. The fix goes after MI, so the driver still
+// checks it for the other hazards when it gets there.
+bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
+  // The padding: TRANS with a VGPR result of at most 32 bits, then VALU.
+  constexpr unsigned RequiredTrans = 3;
+  constexpr unsigned RequiredVALU = 5;
+
+  if (!ST.hasTransResultHazard() || MI->isBundled())
+    return false;
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+
+  // Returns the VGPR result of the TRANS instruction I, or no register.
+  auto GetTransVGPRDef = [&](const MachineInstr &I) {
+    if (!SIInstrInfo::isTRANS(I))
+      return Register();
+    const MachineOperand *Dst = TII.getNamedOperand(I, AMDGPU::OpName::vdst);
+    if (!Dst || !Dst->isReg() || !TRI.isVGPR(MRI, Dst->getReg()))
+      return Register();
+    return Dst->getReg();
+  };
+
+  Register Def = GetTransVGPRDef(*MI);
+  if (!Def)
+    return false;
+
+  // Calls and inline asm may read any register.
+  auto AccessesReg = [&](const MachineInstr &I, Register R) {
+    return I.isCall() || I.isInlineAsm() || I.readsRegister(R, &TRI) ||
+           I.modifiesRegister(R, &TRI);
+  };
+  auto Accesses = [&](const MachineInstr &I) { return AccessesReg(I, Def); };
+  auto IsSequenceTrans = [&](const MachineInstr &I) {
+    Register R = GetTransVGPRDef(I);
+    return R && TRI.getRegSizeInBits(R, MRI) <= 32;
+  };
+
+  // The 3 TRANS must come directly after the producer. Any other instruction
+  // before the third one breaks the sequence, and the producer then needs the
+  // wait. Broken is above RequiredTrans, so a broken count never changes.
+  constexpr unsigned Broken = ~0u;
+  auto StepTrans = [&](unsigned &N, bool IsTrans) {
+    if (N < RequiredTrans)
+      N = IsTrans ? N + 1 : Broken;
+  };
+
+  MachineBasicBlock &MBB = *MI->getParent();
+  MachineBasicBlock::iterator End = MBB.getFirstTerminator();
+  MachineBasicBlock::iterator I = std::next(MI->getIterator());
+  unsigned NumTrans = 0, NumVALU = 0;
+
+  // The newer TRANS producers on the way that do not have their 3 TRANS yet,
+  // with the TRANS count of each. Where one of them is accessed, its own walk
+  // inserts a wait, which also resolves MI. V_NOPs for MI after that point
+  // would be wasted, so MI waits there instead.
+  SmallVector<std::pair<Register, unsigned>, 4> Newer;
+  auto AccessesNewer = [&](const MachineInstr &I) {
+    return any_of(Newer,
+                  [&](const auto &Q) { return AccessesReg(I, Q.first); });
+  };
+  bool NeedWait = false;
+
+  for (; I != End; ++I) {
+    if (I->isMetaInstruction())
+      continue;
+    if (I->getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+        AMDGPU::DepCtr::decodeFieldVaVdst(I->getOperand(0).getImm()) == 0)
+      return false;
+    if (AccessesNewer(*I)) {
+      NeedWait = true;
+      break;
+    }
+    if (Accesses(*I))
+      break;
+    bool CountsAsTrans = IsSequenceTrans(*I);
+    for (auto &Q : Newer)
+      StepTrans(Q.second, CountsAsTrans);
+    erase_if(Newer, [&](const auto &Q) { return Q.second == RequiredTrans; });
+    if (Register R = GetTransVGPRDef(*I))
+      Newer.emplace_back(R, 0);
+    if (NumTrans < RequiredTrans)
+      StepTrans(NumTrans, CountsAsTrans);
+    else if (NumTrans == RequiredTrans &&
+             SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false) &&
+             ++NumVALU == RequiredVALU)
+      return false;
+  }
+
+  // At the end of the block, fix only if a result can still be read: it is
+  // live into a successor or a terminator accesses it.
+  if (I == End) {
+    if (End != MBB.end() && (End->getOpcode() == AMDGPU::S_ENDPGM ||
+                             End->getOpcode() == AMDGPU::S_ENDPGM_SAVED))
+      return false;
+    LiveRegUnits LiveOuts(TRI);
+    if (MRI.tracksLiveness())
+      for (const MachineBasicBlock *Succ : MBB.successors())
+        LiveOuts.addLiveIns(*Succ);
+    auto ReadAfter = [&](Register R) {
+      return !MRI.tracksLiveness() || !LiveOuts.available(R) ||
+             any_of(make_range(End.getInstrIterator(), MBB.instr_end()),
+                    [&](const MachineInstr &T) { return AccessesReg(T, R); });
+    };
+    if (any_of(Newer, [&](const auto &Q) { return ReadAfter(Q.first); }))
+      NeedWait = true;
+    else if (!ReadAfter(Def))
+      return false;
+  }
+
+  DebugLoc DL = I != MBB.end() ? I->getDebugLoc() : DebugLoc();
+  if (!NeedWait && NumTrans == RequiredTrans) {
+    for (; NumVALU < RequiredVALU; ++NumVALU)
+      BuildMI(MBB, I, DL, TII.get(AMDGPU::V_NOP_e32));
+    return true;
+  }
+  BuildMI(MBB, I, DL, TII.get(AMDGPU::S_WAITCNT_DEPCTR))
+      .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
   return true;
 }
 
