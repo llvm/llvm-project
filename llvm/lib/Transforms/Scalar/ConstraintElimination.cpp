@@ -1388,6 +1388,24 @@ MonotonicInfo State::getMonotonicityInfo(PHINode &PN, Value *Step) {
   return Info;
 }
 
+static bool mightHavePoisonGeneratingFlagsInTree(Value *V, unsigned Depth = 0) {
+  // A ConstantExpr carries poison-generating flags just like an instruction,
+  // so look through Operator rather than Instruction.
+  auto *Op = dyn_cast<Operator>(V);
+  if (!Op)
+    return false;
+  if (Op->hasPoisonGeneratingFlags())
+    return true;
+  unsigned Opcode = Op->getOpcode();
+  if (!Instruction::isBinaryOp(Opcode) && !CastInst::isCast(Opcode) &&
+      !isa<GEPOperator>(Op))
+    return false;
+  return Depth >= MaxAnalysisRecursionDepth ||
+         any_of(Op->operands(), [Depth](Value *Operand) {
+           return mightHavePoisonGeneratingFlagsInTree(Operand, Depth + 1);
+         });
+}
+
 void State::addBoundsForHeaderInductions(BasicBlock &BB) {
   Loop *L = LI.getLoopFor(&BB);
   if (!L || L->getHeader() != &BB)
@@ -1402,7 +1420,10 @@ void State::addBoundsForHeaderInductions(BasicBlock &BB) {
       continue;
 
     auto [Start, Step] = getStartAndBackedgeValue(PN, LoopPred);
-    if (!Start)
+    // The header fact is added before any branch ran, so a start that flags
+    // can poison must not give PN a bound: decomposition reads the flag as
+    // a kept promise, and nothing has checked it.
+    if (!Start || mightHavePoisonGeneratingFlagsInTree(Start))
       continue;
 
     MonotonicInfo Info = getMonotonicityInfo(PN, Step);
@@ -1519,8 +1540,11 @@ void State::addInfoForInductions(BasicBlock &BB) {
 
     // For LT predicates, every iteration taking the backedge has PN < B, so
     // PN + 1 does not wrap in the signedness of the predicate, or in both with
-    // samesign. Hence PN >= StartValue, without precondition.
-    if (ICmpInst::isLT(ContinuePred)) {
+    // samesign. Hence PN >= StartValue. The compare constrains PN against B,
+    // never the computation of StartValue, so this fact must not lean on
+    // StartValue's flags: gate on StartValue being poison-free.
+    if (ICmpInst::isLT(ContinuePred) &&
+        !mightHavePoisonGeneratingFlagsInTree(StartValue)) {
       bool Signed = ICmpInst::isSigned(ContinuePred) || Pred.hasSameSign();
       bool Unsigned = ICmpInst::isUnsigned(ContinuePred) || Pred.hasSameSign();
       // Every variable in the unsigned system already has a `V >= 0` row.
