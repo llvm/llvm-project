@@ -28118,7 +28118,6 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
   // run, so moving the body into the fast-path block is safe, and the
   // dominator tree is updated for the rest of the run.
   versionBlocksForRuntimeChecks();
-
   if (ReductionRoot)
     Builder.SetInsertPoint(ReductionRoot->getIterator());
   else
@@ -30781,7 +30780,12 @@ bool BoUpSLP::collectValuesToDemote(
 
   unsigned OrigBitWidth =
       DL->getTypeSizeInBits(E.Scalars.front()->getType()->getScalarType());
-  if (OrigBitWidth == BitWidth) {
+
+  // For zext/sext instructions we include the operands,
+  // so the OrigBitWidth can be less than the candidate bitwidth.
+  // We stop the recursion early here and don't change the bitwidth.
+  // That bitwidth might still be required.
+  if (OrigBitWidth <= BitWidth) {
     MaxDepthLevel = 1;
     return true;
   }
@@ -30958,8 +30962,14 @@ bool BoUpSLP::collectValuesToDemote(
             return true;
           if (!ProcessOperands(Operands, NeedToExit))
             return false;
-          if (NeedToExit)
+          if (NeedToExit) {
+            unsigned Opc = E.getOpcode();
+            // Ignore widening shuffles, this may produce worse code.
+            if (!E.isAltShuffle() &&
+                (Opc == Instruction::ZExt || Opc == Instruction::SExt))
+              ToDemote.push_back(E.Idx);
             return true;
+          }
         }
 
         ++MaxDepthLevel;
@@ -31021,7 +31031,7 @@ bool BoUpSLP::collectValuesToDemote(
         E.UserTreeIndex.UserTE->getMainOp()->getType()->isFPOrFPVectorTy())
       return false;
     IsProfitableToDemote = true;
-    return TryProcessInstruction(BitWidth);
+    return TryProcessInstruction(BitWidth, GetOperandEntries());
 
   // Demote binary ops when all operands can be demoted (may be >2 operands).
   case Instruction::Add:
@@ -31458,7 +31468,8 @@ void BoUpSLP::computeMinimumValueSizes() {
   // annotations or there are too many users to check.
   auto HasUnsafePoisonUsers =
       [&](Instruction *I,
-          function_ref<bool(const Instruction *)> IsDemoted = {}) {
+          function_ref<bool(const Instruction *)> IsDemoted = {},
+          function_ref<bool(Instruction *, bool)> TryToHandleWrapFlags = {}) {
         SmallVector<Instruction *> Worklist(1, I);
         SmallPtrSet<Instruction *, 8> Visited;
         int NumUsers = 0;
@@ -31467,9 +31478,14 @@ void BoUpSLP::computeMinimumValueSizes() {
             if (++NumUsers > UsesLimit)
               return true;
             if (!UI->getType()->isIntOrIntVectorTy() ||
-                !Visited.insert(UI).second || (IsDemoted && IsDemoted(UI)))
+                !Visited.insert(UI).second)
               continue;
-            if (UI->hasPoisonGeneratingAnnotations() &&
+            bool Demoted = IsDemoted && IsDemoted(UI);
+            bool HandleFlags =
+                TryToHandleWrapFlags && TryToHandleWrapFlags(UI, Demoted);
+            if (Demoted)
+              continue;
+            if (UI->hasPoisonGeneratingAnnotations() && !HandleFlags &&
                 (!isa<OverflowingBinaryOperator>(UI) ||
                  !Candidate.UserIgnoreSet.contains(UI)))
               return true;
@@ -31599,6 +31615,30 @@ void BoUpSLP::computeMinimumValueSizes() {
         return !isKnownNonNegative(R, SimplifyQuery(*DL));
       });
     };
+    // Record users of I with nuw/nsw flags, we may have to drop them for
+    // correctness. An unsigned mask is used to distinguish nuw from nsw.
+    // We may need to drop only one flag and not both.
+    SmallDenseMap<Instruction *, unsigned, 8> PendingWrapFlagUsers;
+    auto WillWrapFlagsBeDroppedFor = [&](Instruction *I) -> bool {
+      if (!isa<OverflowingBinaryOperator>(I))
+        return false;
+      if (!I->getType()->isIntegerTy())
+        return false;
+      const auto &Entries = getTreeEntries(I);
+      if (Entries.empty())
+        return false;
+      if (any_of(Entries, [&](TreeEntry *E) {
+            return E->isGather() || Shared.TransformedToGatherNodes.contains(E);
+          }))
+        return false;
+      // PropagateIRFlags skips nuw/nsw for entries in MinBWs.
+      // Check all entries for Instruction I, because I can appear in multiple
+      // TreeEntries.
+      return all_of(Entries, [&](const TreeEntry *TE) {
+        auto It = Candidate.MinBWs.find(TE);
+        return It != Candidate.MinBWs.end();
+      });
+    };
     // The extension of a demoted scalar, which does not fit into the demoted
     // type, restores only its demanded bits. Keep the original bitwidth if the
     // users, not demoted with the scalar, may depend on the other bits via
@@ -31611,7 +31651,44 @@ void BoUpSLP::computeMinimumValueSizes() {
           !IsSigned
               ? computeKnownBits(I, *DL, AC, nullptr, DT).countMaxActiveBits()
               : ComputeMaxSignificantBits(I, SimplifyQuery(*DL, DT, AC));
-      return NumBits > MaxBitWidth && HasUnsafePoisonUsers(I, IsDemotedUser);
+      auto getOperandRange = [I](Value *Op,
+                                 const ConstantRange &Range) -> ConstantRange {
+        if (Op == I)
+          return Range;
+        unsigned UWidth = Range.getBitWidth();
+        if (auto *Constant = dyn_cast<ConstantInt>(Op))
+          return ConstantRange(Constant->getValue().zextOrTrunc(UWidth));
+        return ConstantRange::getFull(UWidth);
+      };
+      auto TryToHandleWrapFlags = [&](Instruction *UI, bool Demoted) -> bool {
+        auto *OBO = dyn_cast<OverflowingBinaryOperator>(UI);
+        if (!OBO || !UI->hasPoisonGeneratingFlags() ||
+            (!Demoted && !WillWrapFlagsBeDroppedFor(UI)))
+          return false;
+
+        ConstantRange Range = ConstantRange::getFull(MaxBitWidth);
+        unsigned UserWidth = UI->getType()->getScalarSizeInBits();
+        Range = IsSigned ? Range.sextOrTrunc(UserWidth)
+                         : Range.zextOrTrunc(UserWidth);
+        unsigned Mask = OBO->getNoWrapKind();
+        Instruction::BinaryOps Opcode =
+            static_cast<Instruction::BinaryOps>(OBO->getOpcode());
+        ConstantRange LHSRange = getOperandRange(UI->getOperand(0), Range);
+        ConstantRange RHSRange = getOperandRange(UI->getOperand(1), Range);
+        // Clear wrap flags that are proven safe so we don't drop them.
+        for (unsigned Flag : {OverflowingBinaryOperator::NoUnsignedWrap,
+                              OverflowingBinaryOperator::NoSignedWrap}) {
+          if ((Mask & Flag) &&
+              ConstantRange::makeGuaranteedNoWrapRegion(Opcode, RHSRange, Flag)
+                  .contains(LHSRange))
+            Mask &= ~Flag;
+        }
+        if (Mask)
+          PendingWrapFlagUsers[UI] |= Mask;
+        return true;
+      };
+      return NumBits > MaxBitWidth &&
+             HasUnsafePoisonUsers(I, IsDemotedUser, TryToHandleWrapFlags);
     };
     if (MaxBitWidth != 0 && any_of(ToDemote, [&](unsigned Idx) {
           const TreeEntry &TE = *Candidate.VectorizableTree[Idx];
@@ -31704,7 +31781,22 @@ void BoUpSLP::computeMinimumValueSizes() {
       TreeEntry *TE = Candidate.VectorizableTree[Idx].get();
       if (Candidate.MinBWs.contains(TE))
         continue;
-      Candidate.MinBWs.try_emplace(TE, MaxBitWidth, IsSignedEntry(*TE));
+      // A later operand may increase the MaxBitWidth after an
+      // earlier entry is collected. Do not widen TreeEntries beyond
+      // their original width. Widening those operations can change wrapping
+      // semantics.
+      unsigned OriginalWidth =
+          TE->Scalars.front()->getType()->getScalarSizeInBits();
+      Candidate.MinBWs.try_emplace(TE, std::min(OriginalWidth, MaxBitWidth),
+                                   IsSignedEntry(*TE));
+    }
+    for (const auto &[User, Mask] : PendingWrapFlagUsers) {
+      assert(isa<OverflowingBinaryOperator>(User) &&
+             "Expected overflowing operator.");
+      if (Mask & OverflowingBinaryOperator::NoSignedWrap)
+        User->setHasNoSignedWrap(false);
+      if (Mask & OverflowingBinaryOperator::NoUnsignedWrap)
+        User->setHasNoUnsignedWrap(false);
     }
   }
 }
