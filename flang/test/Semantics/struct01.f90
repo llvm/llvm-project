@@ -4,7 +4,7 @@ program main
   !ERROR: Derived type '/undeclared/' not found
   record /undeclared/ var
   structure /s/
-    !ERROR: /s/ is not a known STRUCTURE
+    !ERROR: A STRUCTURE cannot contain a RECORD of itself
     record /s/ attemptToRecurse
     !ERROR: not yet implemented: support for UNION
     union
