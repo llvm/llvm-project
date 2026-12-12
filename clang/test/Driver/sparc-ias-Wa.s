@@ -3,6 +3,7 @@
 // V7: -cc1as
 // V7: "-target-feature" "-v8plus"
 // V7: "-target-feature" "-v8"
+// V7: "-target-feature" "-mul"
 
 // RUN: %clang --target=sparc-linux-gnu -### -fintegrated-as -c %s -Wa,-Av8 2>&1 | \
 // RUN:   FileCheck -check-prefix=V8 %s

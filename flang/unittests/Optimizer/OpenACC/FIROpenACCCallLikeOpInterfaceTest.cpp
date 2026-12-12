@@ -41,7 +41,8 @@ struct FIROpenACCCallLikeOpInterfaceTest : public testing::Test {
         /*dummy_scope=*/nullptr, /*storage=*/nullptr, /*storage_offset=*/0,
         builder.getStringAttr(uniqName), attrs,
         /*data_attr=*/cuf::DataAttributeAttr{},
-        /*dummy_arg_no=*/IntegerAttr{})
+        /*dummy_arg_no=*/IntegerAttr{},
+        /*scope=*/nullptr)
         .getResult();
   }
 

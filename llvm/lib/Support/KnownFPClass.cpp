@@ -397,10 +397,9 @@ KnownFPClass KnownFPClass::bitcast(const fltSemantics &FltSemantics,
 
 KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
   KnownBits Known(FltSemantics.sizeInBits);
-  const FPClassTest FPClasses = getKnownFPClasses();
 
   // Return unknown if poison.
-  if (FPClasses == fcNone)
+  if (KnownFPMask == FPClassMask::kfcNone)
     return Known;
 
   // Return unknown for types we have not validated.
@@ -427,7 +426,7 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
   case APFloatBase::S_IEEEdouble:
   case APFloatBase::S_IEEEquad: {
     // For ieee types, we cannot deduce anything if the source could be normal.
-    if (FPClasses & fcNormal)
+    if ((KnownFPMask & FPClassMask::kfcNormal) != FPClassMask::kfcNone)
       break;
 
     Known.setAllConflict();
@@ -444,32 +443,32 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
     APInt PayloadMask = MantissaMask;
     PayloadMask.clearBit(QuietBitIndex);
 
-    if (FPClasses & fcNan) {
+    if ((KnownFPMask & FPClassMask::kfcNan) != FPClassMask::kfcNone) {
       // Exponent bits cannot be zeros.
       Known.Zero &= ~ExponentMask;
       // No individual payload bit is known.
       Known.Zero &= ~PayloadMask;
       Known.One &= ~PayloadMask;
 
-      if (FPClasses & fcQNan)
+      if ((KnownFPMask & FPClassMask::kfcQNan) != FPClassMask::kfcNone)
         Known.Zero.clearBit(QuietBitIndex);
-      if (FPClasses & fcSNan)
+      if ((KnownFPMask & FPClassMask::kfcSNan) != FPClassMask::kfcNone)
         Known.One.clearBit(QuietBitIndex);
     }
-    if (FPClasses & fcInf) {
+    if ((KnownFPMask & FPClassMask::kfcInf) != FPClassMask::kfcNone) {
       // Exponent bits cannot be zeros.
       Known.Zero &= ~ExponentMask;
       // Mantissa bits cannot be ones.
       Known.One &= ~MantissaMask;
     }
-    if (FPClasses & fcSubnormal) {
+    if ((KnownFPMask & FPClassMask::kfcSubnormal) != FPClassMask::kfcNone) {
       // Exponent bits cannot be ones.
       Known.One &= ~ExponentMask;
       // Unknown mantissa.
       Known.One &= ~MantissaMask;
       Known.Zero &= ~MantissaMask;
     }
-    if (FPClasses & fcZero) {
+    if ((KnownFPMask & FPClassMask::kfcZero) != FPClassMask::kfcNone) {
       // Exponent bits cannot be ones.
       Known.One &= ~ExponentMask;
       // Mantissa cannot be ones.
@@ -479,16 +478,17 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
     break;
   }
   case APFloatBase::S_x87DoubleExtended: {
-    if (!isKnownNever(fcNormal | fcSubnormal | fcNan))
+    if ((KnownFPMask & (FPClassMask::kfcNormal | FPClassMask::kfcSubnormal |
+                        FPClassMask::kfcNan)) != FPClassMask::kfcNone)
       break;
 
     Known.setAllConflict();
 
-    if (FPClasses & fcInf)
+    if ((KnownFPMask & FPClassMask::kfcInf) != FPClassMask::kfcNone)
       Known = Known.intersectWith(KnownBits::makeConstant(
           APFloat::getInf(FltSemantics).bitcastToAPInt()));
 
-    if (FPClasses & fcZero)
+    if ((KnownFPMask & FPClassMask::kfcZero) != FPClassMask::kfcNone)
       Known = Known.intersectWith(
           KnownBits::makeConstant(APInt::getZero(FltSemantics.sizeInBits)));
 
