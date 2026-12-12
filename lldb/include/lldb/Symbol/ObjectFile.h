@@ -780,6 +780,11 @@ public:
   /// like DataFileCache's CacheSignature does.
   uint32_t GetCacheHash();
 
+  /// A hash of the other object files that ParseSymtab() parses symbols from
+  /// (e.g. an ELF file's separate debug file or .gnu_debugdata), or 0 if there
+  /// are none. Symtab's cache keys include it, see Symtab::GetCacheKey().
+  virtual uint32_t GetSymtabSourcesHash() { return 0; }
+
   static lldb::DataBufferSP MapFileData(const FileSpec &file, uint64_t Size,
                                         uint64_t Offset);
   std::string GetObjectName() const;
