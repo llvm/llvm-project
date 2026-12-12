@@ -1602,6 +1602,60 @@ void Sema::checkFortifiedBuiltinMemoryFunction(FunctionDecl *FD,
     break;
   }
 
+  case Builtin::BIgethostname:
+  case Builtin::BIgetdomainname: {
+    if (TheCall->getNumArgs() != 2 ||
+        !TheCall->getArg(1)->getType()->isIntegerType())
+      return;
+    const auto *BufPT = TheCall->getArg(0)->getType()->getAs<PointerType>();
+    if (!BufPT)
+      return;
+    QualType BufPointeeTy = BufPT->getPointeeType();
+    if (BufPointeeTy.isConstQualified() || !BufPointeeTy->isCharType())
+      return;
+    AccessSize = Checker.EvaluateIntegerArgument(1);
+    if (AccessSize && AccessSize->isNegative()) {
+      DiagRuntimeBehavior(TheCall->getBeginLoc(), TheCall,
+                          PDiag(diag::warn_fortify_source_negative_size)
+                              << Checker.getFunctionName());
+      return;
+    }
+    DiagID = diag::warn_fortify_source_size_mismatch;
+    BufferSize = Checker.ComputeSizeArgument(0);
+    break;
+  }
+
+  case Builtin::BIgetgroups: {
+    if (TheCall->getNumArgs() != 2 ||
+        !TheCall->getArg(0)->getType()->isIntegerType())
+      return;
+    const auto *ListPT = TheCall->getArg(1)->getType()->getAs<PointerType>();
+    if (!ListPT)
+      return;
+    QualType ElemTy = ListPT->getPointeeType();
+    if (ElemTy.isConstQualified() || !ElemTy->isIntegerType() ||
+        ElemTy->isEnumeralType() || ElemTy->isBooleanType() ||
+        ElemTy->isCharType())
+      return;
+    std::optional<llvm::APSInt> Count = Checker.EvaluateIntegerArgument(0);
+    if (!Count)
+      return;
+    if (Count->isNegative()) {
+      DiagRuntimeBehavior(TheCall->getBeginLoc(), TheCall,
+                          PDiag(diag::warn_fortify_source_negative_size)
+                              << Checker.getFunctionName());
+      return;
+    }
+    CharUnits ElemSize = Context.getTypeSizeInChars(ElemTy);
+    DiagID = diag::warn_fortify_source_size_mismatch;
+    unsigned WideWidth = std::max(Count->getBitWidth(), SizeTypeWidth) * 2;
+    AccessSize = llvm::APSInt(Count->zext(WideWidth), /*isUnsigned=*/true) *
+                 llvm::APSInt(llvm::APInt(WideWidth, ElemSize.getQuantity()),
+                              /*isUnsigned=*/true);
+    BufferSize = Checker.ComputeSizeArgument(1);
+    break;
+  }
+
   case Builtin::BIbzero:
   case Builtin::BI__builtin_bzero:
   case Builtin::BIexplicit_bzero: {

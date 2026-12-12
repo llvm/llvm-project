@@ -692,6 +692,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `fwrite_unlocked`, and `fgets_unlocked` when the requested size exceeds the
   corresponding buffer (or is negative for `fgets_unlocked`).
 
+- `-Wfortify-source` now diagnoses when `gethostname`, `getdomainname`, or
+  `getgroups` is called with a size or group count exceeding the destination
+  buffer (or a negative size when the parameter is signed).
+
 - The `cannot overload a member function` diagnostic now describes the previous
   declaration first, matching the order in which the declarations appear in the
   source. (#GH219803)
