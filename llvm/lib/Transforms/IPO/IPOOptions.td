@@ -40,6 +40,8 @@ defm : ValueField<"attributor-max-initialization-chain-length", "unsigned", "102
 // iterations: bottom-up and top-down.
 defm : ValueField<"attributor-max-iterations", "unsigned", "32",
   "Maximal number of fixpoint iterations">;
+defm : ValueField<"attributor-max-potential-copies-to-follow", "unsigned", "16",
+  "Maximal number of potential copies of a stored value that are followed when checking all uses of a value">;
 defm : OptionalValueField<"attributor-max-specializations-per-call-base", "unsigned",
   "Maximal number of callees specialized for a call base">;
 defm : BoolField<"attributor-print-call-graph", "false",

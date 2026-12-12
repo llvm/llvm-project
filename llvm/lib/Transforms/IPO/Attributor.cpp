@@ -1826,9 +1826,14 @@ bool Attributor::checkForAllUses(
         if (!Visited.insert(U).second)
           continue;
         SmallSetVector<Value *, 4> PotentialCopies;
+        // Following many potential copies, e.g., all loads of a global that
+        // is accessed in many places, makes checking the uses of every value
+        // stored there quadratic.
         if (AA::getPotentialCopiesOfStoredValue(
                 *this, *SI, PotentialCopies, QueryingAA, UsedAssumedInformation,
-                /* OnlyExact */ true)) {
+                /* OnlyExact */ true) &&
+            PotentialCopies.size() <=
+                Opts.attributor_max_potential_copies_to_follow) {
           DEBUG_WITH_TYPE(VERBOSE_DEBUG_TYPE,
                           dbgs()
                               << "[Attributor] Value is stored, continue with "
