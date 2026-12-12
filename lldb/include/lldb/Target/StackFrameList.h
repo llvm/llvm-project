@@ -117,6 +117,14 @@ public:
   uint32_t
   GetSelectedFrameIndex(SelectMostRelevant select_most_relevant_frame);
 
+  /// Get the index of the concrete frame the selected frame belongs to, which
+  /// is 0 until a frame is selected. A concrete frame can have inlined frames
+  /// above it, so this is not the index \ref GetSelectedFrameIndex returns.
+  /// Unlike the other ways of looking at the selection, this neither builds the
+  /// frames nor waits for the frame list, so it can be called while frames are
+  /// being fetched, from code that is run by the unwinder.
+  uint32_t GetSelectedConcreteFrameIndex();
+
   /// Mark a stack frame as the currently selected frame using the frame index
   /// \p idx. Like \ref GetFrameAtIndex, invisible frames cannot be selected.
   bool SetSelectedFrameByIndex(uint32_t idx);
@@ -249,9 +257,13 @@ protected:
   /// negotiation for who gets to control this.
   std::optional<uint32_t> m_selected_frame_idx;
 
-  /// Protect access to m_selected_frame_idx. Always acquire after m_list_mutex
-  /// to avoid lock inversion. A recursive mutex because GetSelectedFrameIndex
-  /// may indirectly call SetSelectedFrame.
+  /// The concrete frame index of the selected frame, which is where it is
+  /// unwound from. It is set and reset together with m_selected_frame_idx.
+  uint32_t m_selected_concrete_frame_idx = 0;
+
+  /// Protect access to m_selected_frame_idx and m_selected_concrete_frame_idx.
+  /// Always acquire after m_list_mutex to avoid lock inversion. A recursive
+  /// mutex because GetSelectedFrameIndex may indirectly call SetSelectedFrame.
   std::recursive_mutex m_selected_frame_mutex;
 
   /// The number of concrete frames fetched while filling the frame list. This

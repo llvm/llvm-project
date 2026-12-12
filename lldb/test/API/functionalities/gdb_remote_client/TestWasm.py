@@ -27,6 +27,15 @@ WASM_ID_MASK = 0x3FFFFFFF
 LOAD_ADDRESS = WASM_OBJECT_ADDRESS | (MODULE_ID << 32)
 WASM_LOCAL_ADDR = 0x103E0
 
+# Two pcs in the code of inlined.yaml. The first is in "twice", which is inlined
+# into "outer", and the second is in "main", which called "outer".
+INLINED_FRAME_PC = 0x0214
+INLINED_CALLER_PC = 0x022E
+
+# The part of the linear memory the tests read from, as offsets into it.
+LINEAR_MEMORY_START = 0x10000
+LINEAR_MEMORY_END = 0x20000
+
 # The key under which a packet names the module instance whose state it reads.
 # The key form is also what tells the two shapes of qWasmGlobal apart, since the
 # first field is a global index in one and a frame index in the other.
@@ -164,7 +173,27 @@ class FakeMemory:
         return self._memoryview[offset : offset + length]
 
     def contains(self, addr):
-        return addr - self._base_addr < len(self._memoryview)
+        return 0 <= addr - self._base_addr < len(self._memoryview)
+
+
+def data_address(offset, module_id=MODULE_ID):
+    """
+    The address that names an offset into the linear memory of an instance. A
+    value read out of the memory is only the offset, which is what a variable
+    holds.
+    """
+    return (module_id << 32) | offset
+
+
+def linear_memory(module_id=MODULE_ID):
+    """
+    The part of the linear memory of an instance the tests read from, laid out
+    at the addresses the instance gives it.
+    """
+    return FakeMemory(
+        data_address(LINEAR_MEMORY_START, module_id),
+        data_address(LINEAR_MEMORY_END, module_id),
+    )
 
 
 class MyResponder(MockGDBServerResponder):
@@ -181,7 +210,11 @@ class MyResponder(MockGDBServerResponder):
         self._wasm_call_stacks = wasm_call_stacks
         self._call_stack_request_count = 0
         self._reported_frames = 0
-        self._memory = memory
+        # The linear memories of the instances, one for each that has any. An
+        # address names the instance whose memory it points into.
+        if memory is None:
+            memory = []
+        self._memories = memory if isinstance(memory, list) else [memory]
         self._supports_instance = supports_instance
         MockGDBServerResponder.__init__(self)
 
@@ -279,10 +312,23 @@ class MyResponder(MockGDBServerResponder):
         else:
             return None, False
 
+    def memory_containing(self, addr):
+        for memory in self._memories:
+            if memory.contains(addr):
+                return memory
+        return None
+
+    def writeMemory(self, addr, data_hex):
+        memory = self.memory_containing(addr)
+        if memory is None:
+            return "E02"
+        memory.store_bytes(addr, bytes.fromhex(data_hex))
+        return "OK"
+
     def readMemory(self, addr, length):
-        if self._memory and self._memory.contains(addr):
-            chunk = self._memory.get_bytes(addr, length)
-            return chunk.hex()
+        memory = self.memory_containing(addr)
+        if memory is not None:
+            return memory.get_bytes(addr, length).hex()
         # A module is loaded in the object space of its instance, so an address
         # in that space is what asks for the module image, and the id the address
         # carries picks the instance whose module answers.
@@ -346,6 +392,16 @@ class ReloadingResponder(MyResponder):
     def cont(self):
         self._modules = self._reloaded_modules
         return "T05thread:1;library:;"
+
+
+class ResumingResponder(MyResponder):
+    """
+    A fake stub that stops again, without a breakpoint, whenever it continues,
+    and reports the next of its call stacks at that stop.
+    """
+
+    def cont(self):
+        return "T05thread:1;"
 
 
 class TestWasm(GDBRemoteTestBase):
@@ -499,9 +555,11 @@ class TestWasm(GDBRemoteTestBase):
             ),
         ]
 
-        # Create fake memory for our wasm locals.
-        self.memory = FakeMemory(0x10000, 0x20000)
-        self.memory.store_bytes(WASM_LOCAL_ADDR, WASM_FRAME_BYTES)
+        # Create fake memory for our wasm locals. The stub holds it at the
+        # addresses the module gives its linear memory, which an offset a
+        # variable holds is resolved against.
+        self.memory = linear_memory()
+        self.memory.store_bytes(data_address(WASM_LOCAL_ADDR), WASM_FRAME_BYTES)
 
         self.server.responder = MyResponder(
             [WasmModule(obj_path, "test_wasm")], call_stacks, self.memory
@@ -667,8 +725,8 @@ class TestWasm(GDBRemoteTestBase):
             call_stacks = [
                 WasmCallStack([WasmStackFrame(0x019C), WasmStackFrame(0x01E5)])
             ]
-        memory = FakeMemory(0x10000, 0x20000)
-        memory.store_bytes(WASM_LOCAL_ADDR, WASM_FRAME_BYTES)
+        memory = linear_memory()
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), WASM_FRAME_BYTES)
         _, process = self.connect_to_modules(
             [module],
             call_stacks,
@@ -1074,6 +1132,300 @@ class TestWasm(GDBRemoteTestBase):
         self.assertSuccess(error)
         self.assertEqual(int.from_bytes(data, "little"), WASM_GLOBALS[0][1])
         self.assertPacketLogReceived(["qWasmGlobal:0;0"])
+
+    def memory_accesses_received(self, prefix):
+        """
+        The id of the instance each access to the linear memory the tests read
+        from names, for the packets that start with the given prefix. The
+        accesses LLDB makes while it connects, before any instance is loaded,
+        are left out.
+        """
+        ids = []
+        for packet in self.packets_received(prefix):
+            addr = int(packet[1:].split(",")[0], 16)
+            offset = addr & 0xFFFFFFFF
+            if addr >> 62 == 0 and LINEAR_MEMORY_START <= offset < LINEAR_MEMORY_END:
+                ids.append((addr >> 32) & WASM_ID_MASK)
+        return ids
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_untagged_data_address(self):
+        """Test that an offset into linear memory is read from the memory of the
+        only instance loaded, since nothing in a value says which memory it
+        belongs to."""
+
+        module = self.build_wasm_module("test_wasm")
+        memory = linear_memory()
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), b"\x78\x56\x34\x12")
+        call_stacks = [WasmCallStack([WasmStackFrame(0x019C)])]
+        _, process = self.connect_to_modules([module], call_stacks, memory=memory)
+
+        error = lldb.SBError()
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(data, b"\x78\x56\x34\x12")
+
+        # The stub only holds the memory at the addresses of its instance, so a
+        # read that was not tagged could not have been served.
+        accesses = self.memory_accesses_received("m")
+        self.assertNotEqual([], accesses)
+        self.assertEqual({MODULE_ID}, set(accesses))
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_untagged_data_address_in_executing_instance(self):
+        """Test that an offset into linear memory is read from the instance that
+        is executing when more than one is loaded, and that an address which
+        names an instance is left alone."""
+
+        module = self.build_wasm_module("test_wasm")
+        second_module = self.build_wasm_module(
+            "test_wasm_second", module_id=SECOND_MODULE_ID
+        )
+        memory = linear_memory(MODULE_ID)
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), b"\x01\x00\x00\x00")
+        second_memory = linear_memory(SECOND_MODULE_ID)
+        second_memory.store_bytes(
+            data_address(WASM_LOCAL_ADDR, SECOND_MODULE_ID), b"\x02\x00\x00\x00"
+        )
+
+        # The second instance is the one that stopped.
+        call_stacks = [
+            WasmCallStack([WasmStackFrame(0x019C, second_module.load_address)])
+        ]
+        _, process = self.connect_to_modules(
+            [module, second_module], call_stacks, memory=[memory, second_memory]
+        )
+
+        # The call stack is what says which instance is executing.
+        thread = process.GetThreadAtIndex(0)
+        self.assertTrue(thread.IsValid())
+        self.assertTrue(thread.GetFrameAtIndex(0).IsValid())
+
+        error = lldb.SBError()
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(int.from_bytes(data, "little"), 2)
+        self.assertEqual({SECOND_MODULE_ID}, set(self.memory_accesses_received("m")))
+
+        # Nothing is reinterpreted when the address already names an instance,
+        # even if it is not the one that is executing.
+        data = process.ReadMemory(data_address(WASM_LOCAL_ADDR, MODULE_ID), 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(int.from_bytes(data, "little"), 1)
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_untagged_data_address_in_selected_frame(self):
+        """Test that an offset into linear memory is read from the instance of
+        the selected frame, which is not the one that stopped when the user
+        looks at a caller in another instance."""
+
+        module = self.build_wasm_module("test_wasm")
+        second_module = self.build_wasm_module(
+            "test_wasm_second", module_id=SECOND_MODULE_ID
+        )
+        memory = linear_memory(MODULE_ID)
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), b"\x01\x00\x00\x00")
+        second_memory = linear_memory(SECOND_MODULE_ID)
+        second_memory.store_bytes(
+            data_address(WASM_LOCAL_ADDR, SECOND_MODULE_ID), b"\x02\x00\x00\x00"
+        )
+
+        # The second instance stopped, in a call made by the first.
+        call_stacks = [
+            WasmCallStack(
+                [
+                    WasmStackFrame(0x019C, second_module.load_address),
+                    WasmStackFrame(0x01E5, module.load_address),
+                ]
+            )
+        ]
+        _, process = self.connect_to_modules(
+            [module, second_module], call_stacks, memory=[memory, second_memory]
+        )
+
+        thread = process.GetThreadAtIndex(0)
+        self.assertTrue(thread.IsValid())
+        self.assertEqual(2, thread.GetNumFrames())
+
+        error = lldb.SBError()
+        thread.SetSelectedFrame(0)
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(int.from_bytes(data, "little"), 2)
+
+        # The same offset names another memory once the selection moves.
+        thread.SetSelectedFrame(1)
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(int.from_bytes(data, "little"), 1)
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_untagged_data_address_in_selected_frame_with_inlined_frames(self):
+        """Test that the instance of the selected frame is found when frames
+        are inlined. The call stack has a pc for each frame that was called and
+        none for the ones inlined into it, so the index of the selected frame is
+        not where the pc of its frame is."""
+
+        # inlined.yaml was created by compiling inlined.c to wasm and using
+        # obj2yaml on the output.
+        #
+        # $ clang -target wasm32 -nostdlib -Wl,--no-entry -Wl,--export-all -O0 -g -fdebug-compilation-dir=/ -o inlined.wasm inlined.c
+        # $ obj2yaml inlined.wasm -o inlined.yaml
+        module = self.build_wasm_module("test_wasm", yaml_path="inlined.yaml")
+        second_module = self.build_wasm_module(
+            "test_wasm_second", yaml_path="inlined.yaml", module_id=SECOND_MODULE_ID
+        )
+        memory = linear_memory(MODULE_ID)
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), b"\x01\x00\x00\x00")
+        second_memory = linear_memory(SECOND_MODULE_ID)
+        second_memory.store_bytes(
+            data_address(WASM_LOCAL_ADDR, SECOND_MODULE_ID), b"\x02\x00\x00\x00"
+        )
+
+        # The second instance stopped in "twice", which is inlined into "outer",
+        # in a call made by "main" in the first one.
+        call_stacks = [
+            WasmCallStack(
+                [
+                    WasmStackFrame(INLINED_FRAME_PC, second_module.load_address),
+                    WasmStackFrame(INLINED_CALLER_PC, module.load_address),
+                ]
+            )
+        ]
+        _, process = self.connect_to_modules(
+            [module, second_module], call_stacks, memory=[memory, second_memory]
+        )
+
+        thread = process.GetThreadAtIndex(0)
+        self.assertTrue(thread.IsValid())
+        self.assertEqual(3, thread.GetNumFrames())
+        self.assertEqual(
+            ["twice", "outer", "main"],
+            [thread.GetFrameAtIndex(i).GetFunctionName() for i in range(3)],
+        )
+
+        # The first two frames are from the second instance, the third from the
+        # first one.
+        error = lldb.SBError()
+        for frame_index, expected in ((0, 2), (1, 2), (2, 1)):
+            thread.SetSelectedFrame(frame_index)
+            data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+            self.assertSuccess(error)
+            self.assertEqual(
+                int.from_bytes(data, "little"),
+                expected,
+                f"read with frame {frame_index} selected",
+            )
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_untagged_data_address_after_another_stop(self):
+        """Test that an offset into linear memory is read from the instance that
+        is executing at the latest stop, not from the one that was at the stop
+        before it."""
+
+        module = self.build_wasm_module("test_wasm")
+        second_module = self.build_wasm_module(
+            "test_wasm_second", module_id=SECOND_MODULE_ID
+        )
+        memory = linear_memory(MODULE_ID)
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), b"\x01\x00\x00\x00")
+        second_memory = linear_memory(SECOND_MODULE_ID)
+        second_memory.store_bytes(
+            data_address(WASM_LOCAL_ADDR, SECOND_MODULE_ID), b"\x02\x00\x00\x00"
+        )
+
+        # The second instance stops first, and then the first one.
+        call_stacks = [
+            WasmCallStack([WasmStackFrame(0x019C, second_module.load_address)]),
+            WasmCallStack([WasmStackFrame(0x019C, module.load_address)]),
+        ]
+        self.server.responder = ResumingResponder(
+            [module, second_module], call_stacks, [memory, second_memory]
+        )
+        target = self.dbg.CreateTarget("")
+        process = self.connect(target, "wasm")
+        lldbutil.expect_state_changes(
+            self, self.dbg.GetListener(), process, [lldb.eStateStopped]
+        )
+        thread = process.GetThreadAtIndex(0)
+        self.assertTrue(thread.GetFrameAtIndex(0).IsValid())
+
+        error = lldb.SBError()
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(int.from_bytes(data, "little"), 2)
+
+        self.assertSuccess(process.Continue())
+        self.assertEqual(lldb.eStateStopped, process.GetState())
+
+        # Nothing looked at a frame since the process stopped, so the call stack
+        # of this stop has not been asked for, and the one at hand is from the
+        # stop before.
+        self.assertEqual(1, len(self.packets_received("qWasmCallStack")))
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(int.from_bytes(data, "little"), 1)
+        self.assertEqual(2, len(self.packets_received("qWasmCallStack")))
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_read_untagged_data_address_without_call_stack(self):
+        """Test that a stub which gives no call stack is asked for one once per
+        stop and not once per read, and that its reads stay untagged."""
+
+        module = self.build_wasm_module("test_wasm")
+        second_module = self.build_wasm_module(
+            "test_wasm_second", module_id=SECOND_MODULE_ID
+        )
+        memory = linear_memory(MODULE_ID)
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), b"\x01\x00\x00\x00")
+        _, process = self.connect_to_modules([module, second_module], [], memory=memory)
+
+        # Nothing says which of the two instances the offset is in.
+        error = lldb.SBError()
+        for offset in (WASM_LOCAL_ADDR, WASM_LOCAL_ADDR + 0x1000):
+            process.ReadMemory(offset, 4, error)
+            self.assertFalse(error.Success())
+        self.assertEqual(1, len(self.packets_received("qWasmCallStack")))
+
+        # An address that names its instance needs no call stack.
+        data = process.ReadMemory(data_address(WASM_LOCAL_ADDR, MODULE_ID), 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(int.from_bytes(data, "little"), 1)
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_write_untagged_data_address(self):
+        """Test that a write to an offset into linear memory reaches the memory
+        of the instance, and is seen by a read that follows it."""
+
+        module = self.build_wasm_module("test_wasm")
+        memory = linear_memory()
+        memory.store_bytes(data_address(WASM_LOCAL_ADDR), b"\x00\x00\x00\x00")
+        call_stacks = [WasmCallStack([WasmStackFrame(0x019C)])]
+        _, process = self.connect_to_modules([module], call_stacks, memory=memory)
+
+        # Reading first puts the line holding the address in the cache of the
+        # process, which a write has to invalidate for the read after it to see
+        # the new value.
+        error = lldb.SBError()
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(data, b"\x00\x00\x00\x00")
+
+        written = process.WriteMemory(WASM_LOCAL_ADDR, b"\xaa\xbb\xcc\xdd", error)
+        self.assertSuccess(error)
+        self.assertEqual(4, written)
+        self.assertEqual({MODULE_ID}, set(self.memory_accesses_received("M")))
+
+        data = process.ReadMemory(WASM_LOCAL_ADDR, 4, error)
+        self.assertSuccess(error)
+        self.assertEqual(data, b"\xaa\xbb\xcc\xdd")
 
     def reload_modules(self, modules, reloaded_modules):
         """
