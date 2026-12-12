@@ -1904,8 +1904,10 @@ void LoweringPreparePass::defineGlobalThreadLocalWrapper(cir::GlobalOp op,
                            initAlias.getCallingConv());
     }
   }
-  cir::GetGlobalOp get = builder.createGetGlobal(op, /*tls=*/true);
-  cir::ReturnOp::create(builder, op.getLoc(), {get});
+  mlir::Value addr =
+      builder.createAddrSpaceCast(builder.createGetGlobal(op, /*tls=*/true),
+                                  wrapper.getFunctionType().getReturnType());
+  cir::ReturnOp::create(builder, op.getLoc(), {addr});
 }
 
 cir::FuncOp

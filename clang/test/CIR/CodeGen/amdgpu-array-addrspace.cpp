@@ -10,6 +10,20 @@
 
 int globalArr[10] = {0};
 
+// OGCG emits the wrapper after all other functions, so its checks come last.
+
+thread_local int globalTls;
+
+// CIR-LABEL: cir.func{{.*}} @_ZTW9globalTls() -> !cir.ptr<!s32i>
+// CIR:         %[[TLS:.*]] = cir.get_global thread_local @globalTls : !cir.ptr<!s32i, target_address_space(1)>
+// CIR-NEXT:    %[[FLAT:.*]] = cir.cast address_space %[[TLS]] : !cir.ptr<!s32i, target_address_space(1)> -> !cir.ptr<!s32i>
+// CIR-NEXT:    cir.return %[[FLAT]] : !cir.ptr<!s32i>
+
+// LLVM-LABEL: define weak_odr hidden ptr @_ZTW9globalTls()
+// LLVM:         %[[TLS:.*]] = call ptr addrspace(1) @llvm.threadlocal.address.p1(ptr addrspace(1) @globalTls)
+// LLVM-NEXT:    %[[FLAT:.*]] = addrspacecast ptr addrspace(1) %[[TLS]] to ptr
+// LLVM-NEXT:    ret ptr %[[FLAT]]
+
 // A dynamic initializer stores through the flat address of the global, as in
 // classic CodeGen.
 
@@ -63,3 +77,7 @@ int index_global_array(int i) {
   return globalArr[i];
 }
 
+// OGCG-LABEL: define weak_odr hidden noundef ptr @_ZTW9globalTls()
+// OGCG:         %[[TLS:.*]] = call align 4 ptr addrspace(1) @llvm.threadlocal.address.p1(ptr addrspace(1) align 4 @globalTls)
+// OGCG-NEXT:    %[[FLAT:.*]] = addrspacecast ptr addrspace(1) %[[TLS]] to ptr
+// OGCG-NEXT:    ret ptr %[[FLAT]]
