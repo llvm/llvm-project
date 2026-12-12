@@ -1744,6 +1744,52 @@ static Value *simplifyReductionOperand(Value *Arg, bool CanReorderLanes) {
   return UsedIndices.all() ? V : nullptr;
 }
 
+/// Fold the movemask idiom (lane bits reversed on big-endian):
+///   vector.reduce.add(select(C, <1, 2, 4, ...>, 0)) --> zext(bitcast(C))
+///   vector.reduce.add(select(C, 0, <1, 2, 4, ...>)) --> zext(bitcast(not C))
+///   vector.reduce.add(shl(lshr(X, BW - 1), <0, 1, 2, ...>))
+///     --> zext(bitcast(icmp slt X, 0))
+static Value *foldReduceAddOfLaneBits(IntrinsicInst *II,
+                                      InstCombiner::BuilderTy &Builder,
+                                      const DataLayout &DL) {
+  auto *Arg = dyn_cast<Instruction>(II->getArgOperand(0));
+  if (!Arg)
+    return nullptr;
+
+  auto *VecTy = dyn_cast<FixedVectorType>(Arg->getType());
+  // The packed lanes must fit in the reduction's element type.
+  if (!VecTy || VecTy->getNumElements() > VecTy->getScalarSizeInBits())
+    return nullptr;
+
+  Value *Bits = Builder.CreateStepVector(VecTy);
+  // On big-endian, lane 0 is the most significant bit of the bitcast.
+  if (DL.isBigEndian())
+    Bits = Builder.CreateVectorReverse(Bits);
+
+  Value *LaneBits = Builder.CreateShl(ConstantInt::get(VecTy, 1), Bits);
+  unsigned SignBit = VecTy->getScalarSizeInBits() - 1;
+
+  Value *Cond, *X;
+  if (match(Arg, m_Shl(m_LShr(m_Value(X), m_SpecificInt(SignBit)),
+                       m_Specific(Bits)))) {
+    Cond = Builder.CreateIsNeg(X);
+  } else if (match(Arg, m_c_Select(m_Specific(LaneBits), m_Zero()))) {
+    Cond = Arg->getOperand(0);
+    // Only vectors conditions are supported by pattern
+    if (!Cond->getType()->isVectorTy())
+      return nullptr;
+    // select(C, 0, LaneBits) -> select(!C, LaneBits, 0)
+    if (match(Arg->getOperand(1), m_Zero()))
+      Cond = Builder.CreateNot(Cond);
+  } else {
+    return nullptr;
+  }
+
+  return Builder.CreateZExt(
+      Builder.CreateBitCast(Cond, Builder.getIntNTy(VecTy->getNumElements())),
+      II->getType());
+}
+
 /// Fold an unsigned minimum of trailing or leading zero bits counts:
 ///   umin(cttz(CtOp1, ZeroUndef), ConstOp) --> cttz(CtOp1 | (1 << ConstOp))
 ///   umin(ctlz(CtOp1, ZeroUndef), ConstOp) --> ctlz(CtOp1 | (SignedMin
@@ -4476,6 +4522,9 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
         replaceUse(II->getOperandUse(0), NewOp);
         return II;
       }
+
+      if (Value *Res = foldReduceAddOfLaneBits(II, Builder, DL))
+        return replaceInstUsesWith(CI, Res);
 
       // vector.reduce.add.vNiM(splat(%x)) -> mul(%x, N)
       if (Value *Splat = getSplatValue(Arg)) {

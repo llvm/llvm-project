@@ -15,6 +15,7 @@
 #include "llvm/Analysis/CmpInstAnalysis.h"
 #include "llvm/Analysis/FloatingPointPredicateUtils.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/VectorUtils.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Instructions.h"
@@ -3875,6 +3876,32 @@ static Instruction *foldIntegerPackFromVector(Instruction &I,
   return CastInst::Create(Instruction::BitCast, MaskedVec, I.getType());
 }
 
+/// Concatenate packed halves (Hi first on big-endian):
+///   or(shl(zext(bitcast(Hi)), N), zext(bitcast(Lo)))
+///     --> zext(bitcast(shufflevector(Lo, Hi)))
+static Value *foldOrOfBitcastHalves(BinaryOperator &I,
+                                    InstCombiner::BuilderTy &Builder,
+                                    const DataLayout &DL) {
+  assert(I.getOpcode() == Instruction::Or);
+  Value *Lo, *Hi;
+  const APInt *N;
+  if (!match(&I, m_c_Or(m_OneUse(m_Shl(m_OneUse(m_ZExt(m_BitCast(m_Value(Hi)))),
+                                       m_APInt(N))),
+                        m_OneUse(m_ZExt(m_BitCast(m_Value(Lo)))))) ||
+      Lo->getType() != Hi->getType() || !isa<FixedVectorType>(Hi->getType()) ||
+      *N != Hi->getType()->getPrimitiveSizeInBits().getFixedValue() ||
+      I.getType()->isVectorTy() ||
+      // Both halves, 2 * N bits, must fit in the result.
+      N->ugt(I.getType()->getIntegerBitWidth() / 2))
+    return nullptr;
+  if (DL.isBigEndian())
+    std::swap(Lo, Hi);
+  Value *Cat = concatenateVectors(Builder, {Lo, Hi});
+  return Builder.CreateZExt(
+      Builder.CreateBitCast(Cat, Builder.getIntNTy(2 * N->getZExtValue())),
+      I.getType());
+}
+
 /// Match \p V as "lshr -> mask -> zext -> shl".
 ///
 /// \p Int is the underlying integer being extracted from.
@@ -4215,6 +4242,9 @@ Instruction *InstCombinerImpl::visitOr(BinaryOperator &I) {
 
   if (Instruction *X = foldIntegerPackFromVector(I, Builder, DL))
     return X;
+
+  if (Value *V = foldOrOfBitcastHalves(I, Builder, DL))
+    return replaceInstUsesWith(I, V);
 
   // (A & B) | (C & D) -> A ^ D where A == ~C && B == ~D
   // (A & B) | (C & D) -> A ^ C where A == ~D && B == ~C
