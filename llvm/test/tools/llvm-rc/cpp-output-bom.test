@@ -1,0 +1,27 @@
+; Inputs/cpp-output-bom.rc starts with a UTF-8 BOM immediately followed by a
+; preprocessor line marker. The BOM must not hide the directive behind it:
+; llvm-rc used to pass that first line through as content, which left the '#'
+; for the tokenizer to choke on ("Invalid token found at position 3") and, had
+; it parsed, would have leaked the header's C declarations into the script.
+;
+; Only the first line of a file is affected, so this is not specific to line
+; markers - any directive written there, #pragma included, ran into it.
+
+; RUN: llvm-rc -no-preprocess /FO %t -- %p/Inputs/cpp-output-bom.rc
+; RUN: llvm-readobj %t | FileCheck %s
+
+; The typedef from some/header.h is discarded and only the resource remains.
+; CHECK:      Resource type (int): STRINGTABLE (ID 6)
+; CHECK-NEXT: Resource name (int): 1
+; CHECK-NEXT: Data version: 0
+; CHECK-NEXT: Memory flags: 0x1030
+; CHECK-NEXT: Language ID: 1033
+; CHECK-NEXT: Version (major): 0
+; CHECK-NEXT: Version (minor): 0
+; CHECK-NEXT: Characteristics: 0
+; CHECK-NEXT: Data size: 34
+; CHECK-NEXT: Data: (
+; CHECK-NEXT:   0000: 00000100 61000000 00000000 00000000  |....a...........|
+; CHECK-NEXT:   0010: 00000000 00000000 00000000 00000000  |................|
+; CHECK-NEXT:   0020: 0000                                 |..|
+; CHECK-NEXT: )
