@@ -886,18 +886,34 @@ define i32 @lshr_zext_nneg_add_negative_no_exact(i8 %x) {
   ret i32 %r
 }
 
-; negative test: the narrow add has another use
-define i32 @lshr_exact_zext_nneg_add_negative_multiuse(i8 %x, ptr %p) {
-; CHECK-LABEL: @lshr_exact_zext_nneg_add_negative_multiuse(
+; the narrow add can have other uses, the instruction count stays the same
+define i32 @lshr_exact_zext_nneg_add_negative_multiuse_add(i8 %x, ptr %p) {
+; CHECK-LABEL: @lshr_exact_zext_nneg_add_negative_multiuse_add(
 ; CHECK-NEXT:    [[A:%.*]] = add i8 [[X:%.*]], -3
 ; CHECK-NEXT:    store i8 [[A]], ptr [[P:%.*]], align 1
-; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[A]] to i32
-; CHECK-NEXT:    [[R:%.*]] = lshr exact i32 64, [[Z]]
+; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i8 [[X]] to i32
+; CHECK-NEXT:    [[R:%.*]] = lshr exact i32 512, [[TMP1]]
 ; CHECK-NEXT:    ret i32 [[R]]
 ;
   %a = add i8 %x, -3
   store i8 %a, ptr %p
   %z = zext nneg i8 %a to i32
+  %r = lshr exact i32 64, %z
+  ret i32 %r
+}
+
+; negative test: the zext has another use, folding would add an instruction
+define i32 @lshr_exact_zext_nneg_add_negative_multiuse_zext(i8 %x, ptr %p) {
+; CHECK-LABEL: @lshr_exact_zext_nneg_add_negative_multiuse_zext(
+; CHECK-NEXT:    [[A:%.*]] = add i8 [[X:%.*]], -3
+; CHECK-NEXT:    [[Z:%.*]] = zext nneg i8 [[A]] to i32
+; CHECK-NEXT:    store i32 [[Z]], ptr [[P:%.*]], align 4
+; CHECK-NEXT:    [[R:%.*]] = lshr exact i32 64, [[Z]]
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %a = add i8 %x, -3
+  %z = zext nneg i8 %a to i32
+  store i32 %z, ptr %p
   %r = lshr exact i32 64, %z
   ret i32 %r
 }

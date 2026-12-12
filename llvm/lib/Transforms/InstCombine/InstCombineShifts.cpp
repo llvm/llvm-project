@@ -475,11 +475,13 @@ Instruction *InstCombinerImpl::commonShiftTransforms(BinaryOperator &I) {
     // and
     // AC >> (A - AddC) --> (AC << AddC) >> A
     // The amount may also be zext nneg (A - AddC) of a narrower add. nneg
-    // implies A u>= AddC in the narrow type, so it equals (zext A) - AddC.
+    // implies A u>= AddC in the narrow type, so it equals (zext A) - AddC. The
+    // zext must be one-use, otherwise the fold would add an instruction.
+    auto m_OneUseNNegZExtOrSelf = [](auto P) {
+      return m_CombineOr(m_OneUse(m_NNegZExt(P)), P);
+    };
     const APInt *AddC;
-    if (match(Op1, m_CombineOr(m_OneUse(m_NNegZExt(
-                                   m_OneUse(m_Add(m_Value(A), m_APInt(AddC))))),
-                               m_Add(m_Value(A), m_APInt(AddC)))) &&
+    if (match(Op1, m_OneUseNNegZExtOrSelf(m_Add(m_Value(A), m_APInt(AddC)))) &&
         AddC->isNegative() && (-*AddC).ult(BitWidth)) {
       unsigned PosOffset = (-*AddC).getZExtValue();
 
