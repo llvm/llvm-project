@@ -844,6 +844,22 @@ TEST(TargetLibraryInfoBSDTest, Availability) {
   }
 }
 
+// UEFI has no C library of its own and follows the Windows ABIs, so the same
+// functions are available as on Windows.
+TEST(TargetLibraryInfoUEFITest, Availability) {
+  for (const char *Arch : {"x86_64", "aarch64"}) {
+    SCOPED_TRACE(Arch);
+    TargetLibraryInfoImpl UEFI{Triple(Twine(Arch) + "-unknown-uefi")};
+    TargetLibraryInfoImpl Windows{Triple(Twine(Arch) + "-pc-windows-msvc")};
+    for (unsigned I = 0; I != NumLibFuncs; ++I) {
+      LibFunc F = static_cast<LibFunc>(I);
+      EXPECT_EQ(TargetLibraryInfo(UEFI).has(F),
+                TargetLibraryInfo(Windows).has(F))
+          << TargetLibraryInfo::getStandardName(F);
+    }
+  }
+}
+
 namespace {
 
 /// Creates TLI for AArch64 and uses it to get the LibFunc names for the given
