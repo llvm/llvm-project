@@ -9,6 +9,8 @@
 #include "lldb/Expression/ExternalSymbolResolver.h"
 #include "lldb/Core/Module.h"
 #include "lldb/Expression/Expression.h"
+#include "lldb/Symbol/Function.h"
+#include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/SymbolFile.h"
 #include "lldb/Target/Language.h"
 #include "lldb/Target/LanguageRuntime.h"
@@ -79,6 +81,20 @@ public:
     m_symbol_was_missing_weak = true;
 
     for (auto candidate_sc : sc_list.SymbolContexts()) {
+      Function *function = candidate_sc.function;
+      ObjectFile *object = candidate_sc.module_sp
+                               ? candidate_sc.module_sp->GetObjectFile()
+                               : nullptr;
+      if (object && !candidate_sc.symbol && function &&
+          function->IsExternal()) {
+        // FunctionCallLabel resolves expressions to symbols. For DIE -> symbol,
+        // the corresponding symbol may be overridden by the linker,
+        // use linkage name and defined address to check its linked symbol
+        candidate_sc.symbol = object->FindLinkedFunctionSymbol(
+            function->GetMangled().GetName(Mangled::ePreferMangled),
+            function->GetAddress().GetFileAddress());
+      }
+
       // Only symbols can be weak undefined.
       if (!candidate_sc.symbol ||
           candidate_sc.symbol->GetType() != lldb::eSymbolTypeUndefined ||

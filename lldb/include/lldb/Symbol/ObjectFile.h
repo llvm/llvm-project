@@ -385,6 +385,20 @@ public:
     return false;
   }
 
+  /// Find the linked symbol for the function that has linkage name \a name
+  /// and is defined at file address \a file_addr in this image.
+  ///
+  /// The linker may select a strong symbol over a weak symbol of the same name
+  /// and still keep the weak function's code in the image.
+  ///
+  /// \return
+  ///     The definition's own symbol or the linker's selected symbol
+  ///     if found, and nullptr otherwise.
+  virtual Symbol *FindLinkedFunctionSymbol(ConstString name,
+                                           lldb::addr_t file_addr) {
+    return nullptr;
+  }
+
   /// Sets the load address for an entire module, assuming a rigid slide of
   /// sections, if possible in the implementation.
   ///

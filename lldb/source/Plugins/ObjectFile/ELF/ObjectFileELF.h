@@ -134,6 +134,10 @@ public:
     return true;
   }
 
+  lldb_private::Symbol *
+  FindLinkedFunctionSymbol(lldb_private::ConstString name,
+                           lldb::addr_t file_addr) override;
+
   lldb_private::Address
   GetImageInfoAddress(lldb_private::Target *target) override;
 

@@ -1068,6 +1068,45 @@ FileSpecList ObjectFileELF::GetReExportedLibraries() {
   return filtees;
 }
 
+Symbol *ObjectFileELF::FindLinkedFunctionSymbol(ConstString name,
+                                                lldb::addr_t file_addr) {
+  Symtab *symtab = GetSymtab();
+  if (!symtab)
+    return nullptr;
+
+  // Query eSymbolTypeCode only; IFUNC resolvers (eSymbolTypeResolver) do not
+  // carry the final target address.
+  std::vector<uint32_t> indexes;
+  symtab->FindAllSymbolsWithNameAndType(name, eSymbolTypeCode, indexes);
+  std::vector<Symbol *> symbols;
+  for (uint32_t index : indexes) {
+    Symbol *symbol = symtab->SymbolAtIndex(index);
+    // Name lookup also matches C++ basenames; require an exact symbol name.
+    if (symbol->GetMangled().GetName(Mangled::ePreferMangled) != name)
+      continue;
+
+    // A symbol of its own, either the linked one or a localized one, means that
+    // the definition at file_addr was not overridden.
+    if (symbol->GetFileAddress() == file_addr)
+      return symbol;
+    symbols.push_back(symbol);
+  }
+
+  // Otherwise, the global and weak symbols with this name point to the linked
+  // definition. Give up if they disagree.
+  Symbol *linked = nullptr;
+  for (Symbol *symbol : symbols) {
+    // Weak symbols have IsWeak() set, rather than IsExternal().
+    if ((!symbol->IsExternal() && !symbol->IsWeak()) ||
+        symbol->GetFileAddress() == LLDB_INVALID_ADDRESS)
+      continue;
+    if (linked && linked->GetFileAddress() != symbol->GetFileAddress())
+      return nullptr;
+    linked = symbol;
+  }
+  return linked;
+}
+
 size_t ObjectFileELF::ParseDependentModules() {
   if (m_filespec_up)
     return m_filespec_up->GetSize();
