@@ -208,6 +208,15 @@ LLVM_ABI Value *simplifyCastInst(unsigned CastOpc, Value *Op, Type *Ty,
 LLVM_ABI Value *simplifyAddrSpaceCastInst(Value *Op, Type *Ty, bool IsNonNull,
                                           const SimplifyQuery &Q);
 
+/// Try to simplify \p PN with operands \p IncomingValues. Users may request \p
+/// FoldIdenticalOperands to fold identical (but not exactly equal) operands: if
+/// this option is requested, the resulting simplified instruction may not
+/// dominate the original PHI; in particular, it is unsafe in general without
+/// additional checks.
+LLVM_ABI Value *simplifyPHINode(PHINode *PN, ArrayRef<Value *> IncomingValues,
+                                const SimplifyQuery &Q,
+                                bool FoldIdenticalOperands = false);
+
 /// Given operands for an intrinsic, fold the result or return null. Context
 /// Function is passed as \p CtxF. \p ExBehavior and \p Rounding only apply to
 /// constrained FP intrinsics.

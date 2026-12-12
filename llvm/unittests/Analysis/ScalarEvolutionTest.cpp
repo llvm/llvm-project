@@ -156,6 +156,47 @@ TEST_F(ScalarEvolutionsTest, SimplifiedPHI) {
   EXPECT_EQ(S1, S2);
 }
 
+TEST_F(ScalarEvolutionsTest, DeepChainOfSwitchPHIsWithIdenticalOperands) {
+  const unsigned Depth = 20000;
+  auto *Ty = Type::getInt32Ty(Context);
+  FunctionType *FTy = FunctionType::get(Ty, {Ty, Ty, Ty}, /*isVarArg=*/false);
+  Function *F = Function::Create(FTy, Function::ExternalLinkage, "f", M);
+  Value *A = F->getArg(0);
+  Value *B = F->getArg(1);
+  Value *Cond = F->getArg(2);
+
+  IRBuilder<> Builder(BasicBlock::Create(Context, "entry", F));
+  Value *Prev = A;
+  for (unsigned I = 0; I != Depth; ++I) {
+    BasicBlock *Arms[3];
+    for (BasicBlock *&Arm : Arms)
+      Arm = BasicBlock::Create(Context, "arm", F);
+    BasicBlock *MergeBB = BasicBlock::Create(Context, "merge", F);
+    SwitchInst *SI = Builder.CreateSwitch(Cond, Arms[0], 2);
+    SI->addCase(ConstantInt::get(Ty, 0), Arms[1]);
+    SI->addCase(ConstantInt::get(Ty, 1), Arms[2]);
+
+    Value *Adds[3];
+    for (unsigned J = 0; J != 3; ++J) {
+      Builder.SetInsertPoint(Arms[J]);
+      Adds[J] = Builder.CreateAdd(Prev, B);
+      Builder.CreateBr(MergeBB);
+    }
+
+    Builder.SetInsertPoint(MergeBB);
+    PHINode *PN = Builder.CreatePHI(Ty, 3);
+    for (unsigned J = 0; J != 3; ++J)
+      PN->addIncoming(Adds[J], Arms[J]);
+    Prev = PN;
+  }
+  Builder.CreateRet(Prev);
+  ASSERT_FALSE(verifyFunction(*F, &errs()));
+
+  ScalarEvolution SE = buildSE(*F);
+  const SCEV *Expected = SE.getAddExpr(
+      SE.getMulExpr(SE.getConstant(Ty, Depth), SE.getSCEV(B)), SE.getSCEV(A));
+  EXPECT_EQ(SE.getSCEV(Prev), Expected);
+}
 
 static Instruction *getInstructionByName(Function &F, StringRef Name) {
   for (auto &I : instructions(F))
