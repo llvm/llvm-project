@@ -1524,6 +1524,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Correctly serialize immediate functions in modules.
 
+- Fixed an undefined reference to a static data member of a class template or
+  a variable template specialization with a deduced type when a translation
+  unit includes a header textually and then imports a header unit or Clang
+  module that also contains it. (#GH251161)
+
 #### Bug Fixes to AST Handling
 
 - `Expr::HasSideEffects` no longer crashes on a result-dependent `_Generic`

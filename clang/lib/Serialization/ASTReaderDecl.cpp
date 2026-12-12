@@ -3770,8 +3770,18 @@ void ASTDeclReader::attachPreviousDeclImpl(ASTReader &Reader,
         // to avoid it emitting duplicated definitions. But just workaround
         // now temporarily.
         if (VD->getOwningModule() &&
-            VD->getOwningModule()->isHeaderLikeModule())
+            VD->getOwningModule()->isHeaderLikeModule()) {
           VD->demoteThisDefinitionToDeclaration();
+          // The demoted definition would have been passed to the consumer, so
+          // that, e.g., CodeGen can emit it if code from the module uses it.
+          // If the definition we keep is an implicit instantiation from the
+          // current TU, Sema passes it to the consumer only when the current
+          // TU itself needs the definition, which may not have happened. Pass
+          // it in place of the demoted definition.
+          if (!CurD->isFromASTFile() && CurD->getTemplateSpecializationKind() ==
+                                            TSK_ImplicitInstantiation)
+            Reader.PotentiallyInterestingDecls.push_back(CurD);
+        }
         Reader.mergeDefinitionVisibility(CurD, VD);
         break;
       }
