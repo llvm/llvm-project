@@ -241,25 +241,10 @@ bool SILateBranchLowering::run(MachineFunction &MF) {
   SmallVector<MachineInstr *, 4> EarlyTermInstrs;
   SmallVector<MachineInstr *, 1> EpilogInstrs;
   bool MadeChange = false;
-  // Without optimization, keep branches to the next block, as instruction
-  // selection does for both SDAG and GISel.
-  const bool KeepFallthroughBranches =
-      MF.getTarget().getOptLevel() == CodeGenOptLevel::None ||
-      MF.getFunction().hasOptNone();
 
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
       switch (MI.getOpcode()) {
-      case AMDGPU::S_BRANCH:
-        // Optimize out branches to the next block.
-        if (!KeepFallthroughBranches &&
-            MBB.isLayoutSuccessor(MI.getOperand(0).getMBB())) {
-          assert(&MI == &MBB.back());
-          MI.eraseFromParent();
-          MadeChange = true;
-        }
-        break;
-
       case AMDGPU::SI_CS_CHAIN_TC_W32:
       case AMDGPU::SI_CS_CHAIN_TC_W64:
         expandChainCall(MI, ST, /*DynamicVGPR=*/false);

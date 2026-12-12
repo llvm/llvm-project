@@ -191,6 +191,7 @@ body: |
   ; GCN: bb.1:
   ; GCN:   successors: %bb.2(0x80000000)
   ; GCN:   $vgpr0 = V_MOV_B32_e32 1, implicit $exec
+  ; GCN:   S_BRANCH %bb.2
   ; GCN: bb.2:
   ; GCN:   liveins: $vgpr0
   ; GCN:   EXP_DONE 0, $vgpr0, $vgpr0, $vgpr0, $vgpr0, -1, -1, 15, implicit $exec
@@ -239,6 +240,7 @@ body: |
   ; GCN: bb.1:
   ; GCN:   successors: %bb.2(0x80000000)
   ; GCN:   $vgpr0 = V_MOV_B32_e32 1, implicit $exec
+  ; GCN:   S_BRANCH %bb.2
   ; GCN: bb.2:
   ; GCN:   liveins: $vgpr0
   ; GCN:   EXP_DONE 0, $vgpr0, $vgpr0, $vgpr0, $vgpr0, -1, -1, 15, implicit $exec
