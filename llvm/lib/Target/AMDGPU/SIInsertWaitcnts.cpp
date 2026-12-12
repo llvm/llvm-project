@@ -348,6 +348,7 @@ public:
 struct PreheaderFlushFlags {
   bool FlushVmCnt = false;
   bool FlushDsCnt = false;
+  bool FlushKmCnt = false;
 };
 
 class SIInsertWaitcnts {
@@ -404,8 +405,21 @@ public:
 
   const AMDGPU::HardwareLimits &getLimits() const { return Limits; }
 
+  enum class SmemPrefetchInstKind { Skip, Stop, SmemLoad, ScalarInst };
+  enum class SmemOperandAccess { None, HeaderPrefetch, OutsideLoad };
+
   PreheaderFlushFlags getPreheaderFlushFlags(MachineLoop *ML,
                                              const WaitcntBrackets &Brackets);
+  SmemPrefetchInstKind classifySmemPrefetchInst(MachineInstr &MI,
+                                                bool InHeader) const;
+  SmemOperandAccess
+  checkSmemOperandAccess(const MachineInstr &MI,
+                         const WaitcntBrackets &Brackets,
+                         const DenseSet<MCRegUnit> &SgprDefSMEM) const;
+  bool checkSmemPrefetch(MachineInstr &MI, bool InHeader,
+                         const WaitcntBrackets &Brackets,
+                         DenseSet<MCRegUnit> &SgprDefSMEM,
+                         bool &HasHeaderSmemLoad, bool &FlushKmCnt) const;
   PreheaderFlushFlags isPreheaderToFlush(MachineBasicBlock &MBB,
                                          const WaitcntBrackets &ScoreBrackets);
   bool isVMEMOrFlatVMEM(const MachineInstr &MI) const;
@@ -488,6 +502,10 @@ public:
 
   bool hasPendingVMEM(VMEMID ID, AMDGPU::InstCounterType T) const {
     return getVMemScore(ID, T) > getScoreLB(T);
+  }
+
+  bool hasPendingSGPR(MCRegUnit RU, AMDGPU::InstCounterType T) const {
+    return getSGPRScore(RU, T) > getScoreLB(T);
   }
 
   /// \Return true if we have no score entries for counter \p T.
@@ -2418,6 +2436,8 @@ bool WaitcntGeneratorGFX12Plus::createNewWaitcnt(
 ///  If FlushFlags.FlushVmCnt is true, we want to flush the vmcnt counter here.
 ///  If FlushFlags.FlushDsCnt is true, we want to flush the dscnt counter here
 ///  (GFX12+ only, where DS_CNT is a separate counter).
+///  If FlushFlags.FlushKmCnt is true, we want to flush the kmcnt counter here
+///  (GFX12+ only, where KM_CNT is a separate counter).
 bool SIInsertWaitcnts::generateWaitcntInstBefore(
     MachineInstr &MI, WaitcntBrackets &ScoreBrackets,
     MachineInstr *OldWaitcntInstr, PreheaderFlushFlags FlushFlags) {
@@ -2716,6 +2736,8 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
 
   if (FlushFlags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
     Wait.set(AMDGPU::DS_CNT, 0);
+  if (FlushFlags.FlushKmCnt && ScoreBrackets.hasPendingEvent(SmemAccessCounter))
+    Wait.set(SmemAccessCounter, 0);
 
   if (ST.getCLOpts().waitcnt_load_forcezero &&
       Wait.get(AMDGPU::LOAD_CNT) != ~0u)
@@ -3295,6 +3317,9 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
     }
     if (FlushFlags.FlushDsCnt && ScoreBrackets.hasPendingEvent(AMDGPU::DS_CNT))
       Wait.set(AMDGPU::DS_CNT, 0);
+    if (FlushFlags.FlushKmCnt &&
+        ScoreBrackets.hasPendingEvent(SmemAccessCounter))
+      Wait.set(SmemAccessCounter, 0);
   }
 
   // Combine or remove any redundant waitcnts at the end of the block.
@@ -3386,6 +3411,109 @@ bool SIInsertWaitcnts::mayStoreIncrementingDSCNT(const MachineInstr &MI) const {
   return MI.mayStore() && SIInstrInfo::isDS(MI);
 }
 
+// Classify MI as a trackable header SMEM load, an allowed non-memory
+// SALU/branch instruction, an instruction to skip (meta or nonzero kmcnt wait),
+// or a boundary that stops the scalar-prefetch prefix scan.
+SIInsertWaitcnts::SmemPrefetchInstKind
+SIInsertWaitcnts::classifySmemPrefetchInst(MachineInstr &MI,
+                                           bool InHeader) const {
+  if (MI.isBundled() || MI.isBundle())
+    return SmemPrefetchInstKind::Stop;
+  if (isNonWaitcntMetaInst(MI))
+    return SmemPrefetchInstKind::Skip;
+
+  // A hard kmcnt(0) completes both the pre-loop load and any header prefetch.
+  // Nonzero waits do not prove completion, so skip them. Soft waits and other
+  // waits are stopped on below.
+  if (MI.getOpcode() == AMDGPU::S_WAIT_KMCNT)
+    return MI.getOperand(0).getImm() != 0 ? SmemPrefetchInstKind::Skip
+                                          : SmemPrefetchInstKind::Stop;
+
+  // Branches (including unconditional ones, which are barriers) only end the
+  // block, eligible successors are scanned separately.
+  bool IsNonBranchBarrier = MI.isBarrier() && !MI.isBranch();
+  if (isWaitInstr(MI) || MI.isCall() || MI.isInlineAsm() ||
+      MI.hasUnmodeledSideEffects() || IsNonBranchBarrier)
+    return SmemPrefetchInstKind::Stop;
+
+  HWEvents KmEvents = getWaitEvents(SmemAccessCounter);
+  HWEvents InstKmEvents =
+      AMDGPU::getEventsFor(MI, ST, IsExpertMode, TgSplit) & KmEvents;
+  bool IsSmemLoad = InstKmEvents == HWEvents::SMEM_ACCESS && TII.isSMRD(MI) &&
+                    MI.mayLoad() && !MI.mayStore();
+  if (IsSmemLoad) {
+    bool DefinesRealReg = MI.getNumExplicitDefs() > 0 &&
+                          MI.getOperand(0).getReg() != AMDGPU::SGPR_NULL;
+    return (InHeader && DefinesRealReg) ? SmemPrefetchInstKind::SmemLoad
+                                        : SmemPrefetchInstKind::Stop;
+  }
+
+  bool IsAllowedScalarInst = InstKmEvents.none() && !MI.mayLoadOrStore() &&
+                             (TII.isSALU(MI) || MI.isBranch());
+  return IsAllowedScalarInst ? SmemPrefetchInstKind::ScalarInst
+                             : SmemPrefetchInstKind::Stop;
+}
+
+// Check whether MI accesses an SGPR regunit from a header prefetch
+// (SgprDefSMEM) or a pending pre-loop scalar load (Brackets).
+SIInsertWaitcnts::SmemOperandAccess SIInsertWaitcnts::checkSmemOperandAccess(
+    const MachineInstr &MI, const WaitcntBrackets &Brackets,
+    const DenseSet<MCRegUnit> &SgprDefSMEM) const {
+  bool AccessesOutsideLoad = false;
+  for (const MachineOperand &Op : MI.operands()) {
+    if (!Op.isReg() || !Op.getReg().isPhysical() || Op.isDebug() ||
+        !TRI.isSGPRReg(MRI, Op.getReg()))
+      continue;
+    if (Op.isTied() && Op.isUse() && TII.doesNotReadTiedSource(MI))
+      continue;
+
+    for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg())) {
+      if (SgprDefSMEM.contains(RU))
+        return SmemOperandAccess::HeaderPrefetch;
+      AccessesOutsideLoad |= Brackets.hasPendingSGPR(RU, SmemAccessCounter);
+    }
+  }
+  return AccessesOutsideLoad ? SmemOperandAccess::OutsideLoad
+                             : SmemOperandAccess::None;
+}
+
+// Inspect one instruction MI in a scalar-only prefix of the loop header
+// (InHeader) or a single-predecessor successor. Records header scalar loads in
+// SgprDefSMEM/HasHeaderSmemLoad and sets FlushKmCnt if MI accesses an SGPR with
+// a pending pre-loop load after a header load. Returns true to keep scanning.
+bool SIInsertWaitcnts::checkSmemPrefetch(MachineInstr &MI, bool InHeader,
+                                         const WaitcntBrackets &Brackets,
+                                         DenseSet<MCRegUnit> &SgprDefSMEM,
+                                         bool &HasHeaderSmemLoad,
+                                         bool &FlushKmCnt) const {
+  SmemPrefetchInstKind Kind = classifySmemPrefetchInst(MI, InHeader);
+  if (Kind == SmemPrefetchInstKind::Skip)
+    return true;
+  if (Kind == SmemPrefetchInstKind::Stop)
+    return false;
+
+  switch (checkSmemOperandAccess(MI, Brackets, SgprDefSMEM)) {
+  case SmemOperandAccess::HeaderPrefetch:
+    // Accessing a header prefetch requires kmcnt(0) here, which also drains
+    // the pre-loop load. Flushing in the preheader would not help.
+    return false;
+  case SmemOperandAccess::OutsideLoad:
+    // Only flush if a header prefetch is already in flight.
+    FlushKmCnt = HasHeaderSmemLoad;
+    return false;
+  case SmemOperandAccess::None:
+    break;
+  }
+
+  if (Kind == SmemPrefetchInstKind::SmemLoad) {
+    HasHeaderSmemLoad = true;
+    for (const MachineOperand &Op : MI.all_defs())
+      for (MCRegUnit RU : TRI.regunits(Op.getReg().asMCReg()))
+        SgprDefSMEM.insert(RU);
+  }
+  return true;
+}
+
 // Return flags indicating which counters should be flushed in the preheader of
 // the given loop. We currently decide to flush in the following situations:
 // For VMEM (FlushVmCnt):
@@ -3410,6 +3538,13 @@ bool SIInsertWaitcnts::mayStoreIncrementingDSCNT(const MachineInstr &MI) const {
 //    read is consumed in the same iteration, it and all prior reads are
 //    "flushed" (FIFO order). No DS writes are allowed in the loop.
 //    TODO: Find a way to extend to multi-block loops.
+// For SMEM (FlushKmCnt):
+// 6. The header issues a scalar load before accessing an sgpr with a pending
+//    scalar load from outside the loop. The access may also be in a scalar-only
+//    prefix of a direct, single-predecessor successor. Waiting for that sgpr
+//    requires kmcnt(0), prematurely draining the header's prefetch on each
+//    iteration. Flush in the preheader instead, leaving waits for the prefetch
+//    to normal wait insertion.
 PreheaderFlushFlags
 SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
                                          const WaitcntBrackets &Brackets) {
@@ -3437,8 +3572,40 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
   bool TrackDSFlushPoint = ST.hasExtendedWaitCounts() && IsSingleBlock;
   unsigned LastDSFlushPosition = 0;
 
+  // KM_CNT is a separate counter only on GFX12+. Only handle pending scalar
+  // loads, not other events sharing KM_CNT.
+  HWEvents PendingKmEvents =
+      Brackets.getPendingEvents() & getWaitEvents(SmemAccessCounter);
+  bool OnlySmemPending = PendingKmEvents == HWEvents::SMEM_ACCESS;
+  // Forced waits would defeat the overlap this optimization aims to preserve.
+  bool ForcedKmWaits = ST.isPreciseMemoryEnabled() ||
+                       ST.getCLOpts().waitcnt_forcezero ||
+                       ForceEmitWaitcnt[SmemAccessCounter];
+  bool TrackSmemOpt =
+      ST.hasExtendedWaitCounts() && OnlySmemPending && !ForcedKmWaits;
+
+  MachineBasicBlock *Header = ML->getHeader();
+  bool HasHeaderSmemLoad = false;
+  DenseSet<MCRegUnit> SgprDefSMEM;
+
+  // LoopInfo stores the header first. Only its state is shared with the other
+  // blocks: each eligible successor starts independently at the header's exit.
   for (MachineBasicBlock *MBB : ML->blocks()) {
+    bool IsHeader = MBB == Header;
+    // For the SMEM prefetch check, a successor is only scanned if the header
+    // issued a scalar load and is its sole predecessor, so that the successor
+    // starts from the header's exit state.
+    bool IsEligibleSuccessor =
+        HasHeaderSmemLoad && MBB->getSinglePredecessor() == Header;
+    bool ScanSmemBlock = TrackSmemOpt && (IsHeader || IsEligibleSuccessor);
     for (MachineInstr &MI : *MBB) {
+      if (ScanSmemBlock) {
+        ScanSmemBlock = checkSmemPrefetch(MI, IsHeader, Brackets, SgprDefSMEM,
+                                          HasHeaderSmemLoad, Flags.FlushKmCnt);
+        if ((IsHeader && !ScanSmemBlock) || Flags.FlushKmCnt)
+          TrackSmemOpt = false;
+      }
+
       if (isVMEMOrFlatVMEM(MI)) {
         HasVMemLoad |= MI.mayLoad();
         HasVMemStore |= MI.mayStore();
@@ -3448,7 +3615,7 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
       if (mayStoreIncrementingDSCNT(MI)) {
         // Early exit if none of the optimizations are feasible.
         // Otherwise, set tracking status appropriately and continue.
-        if (VMemInvalidated)
+        if (VMemInvalidated && !TrackSmemOpt)
           return Flags;
         TrackSimpleDSOpt = false;
         TrackDSFlushPoint = false;
@@ -3485,7 +3652,8 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
             TrackSimpleDSOpt = false;
 
           // Early exit if all optimizations are invalidated
-          if (VMemInvalidated && !TrackSimpleDSOpt && !TrackDSFlushPoint)
+          if (VMemInvalidated && !TrackSimpleDSOpt && !TrackDSFlushPoint &&
+              !TrackSmemOpt)
             return Flags;
 
           // Check for flush points (DS read used in same iteration)
@@ -3519,7 +3687,8 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
           }
         }
         // Early exit if all optimizations are invalidated
-        if (VMemInvalidated && !TrackSimpleDSOpt && !TrackDSFlushPoint)
+        if (VMemInvalidated && !TrackSimpleDSOpt && !TrackDSFlushPoint &&
+            !TrackSmemOpt)
           return Flags;
       }
 
@@ -3547,6 +3716,8 @@ SIInsertWaitcnts::getPreheaderFlushFlags(MachineLoop *ML,
         }
       }
     }
+    if (IsHeader && !HasHeaderSmemLoad)
+      TrackSmemOpt = false;
   }
 
   // VMEM flush decision
