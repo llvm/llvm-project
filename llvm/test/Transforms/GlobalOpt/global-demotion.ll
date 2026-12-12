@@ -6,8 +6,11 @@
 @G3 = internal global i32 5
 @G4 = internal global i32 5
 @G5 = internal global i32 5
+@G6 = internal global i32 5
+@G7 = internal global i32 5
+@G8 = internal global i32 5
 
-define i32 @test1() norecurse {
+define i32 @test1() norecurse nosync {
 ; CHECK-LABEL: @test1(
 ; CHECK-NEXT:    [[G1:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    store i32 5, ptr [[G1]], align 4
@@ -21,7 +24,7 @@ define i32 @test1() norecurse {
 }
 
 ; The load comes before the store which makes @G2 live before the call.
-define i32 @test2() norecurse {
+define i32 @test2() norecurse nosync {
 ; CHECK-LABEL: @test2(
 ; CHECK-NEXT:    [[A_B:%.*]] = load i1, ptr @G2, align 1
 ; CHECK-NEXT:    [[A:%.*]] = select i1 [[A_B]], i32 4, i32 5
@@ -35,7 +38,7 @@ define i32 @test2() norecurse {
 
 ; This global is indexed by a GEP - this makes it partial alias and we bail out.
 ; FIXME: We don't actually have to bail out in this case.
-define i32 @test3() norecurse {
+define i32 @test3() norecurse nosync {
 ; CHECK-LABEL: @test3(
 ; CHECK-NEXT:    [[A_B:%.*]] = load i1, ptr @G3, align 1
 ; CHECK-NEXT:    [[A:%.*]] = select i1 [[A_B]], i32 4, i32 5
@@ -49,7 +52,7 @@ define i32 @test3() norecurse {
 
 ; The global is casted away to a larger type then loaded. The store only partially
 ; covers the load, so we must not demote.
-define i32 @test4() norecurse {
+define i32 @test4() norecurse nosync {
 ; CHECK-LABEL: @test4(
 ; CHECK-NEXT:    store i32 4, ptr @G4, align 4
 ; CHECK-NEXT:    [[A:%.*]] = load i64, ptr @G4, align 4
@@ -63,7 +66,7 @@ define i32 @test4() norecurse {
 }
 
 ; The global is casted away to a smaller type then loaded. This one is fine.
-define i32 @test5() norecurse {
+define i32 @test5() norecurse nosync {
 ; CHECK-LABEL: @test5(
 ; CHECK-NEXT:    [[G5:%.*]] = alloca i32, align 4
 ; CHECK-NEXT:    store i32 5, ptr [[G5]], align 4
@@ -77,3 +80,47 @@ define i32 @test5() norecurse {
   %b = zext i16 %a to i32
   ret i32 %b
 }
+
+; Other threads may run this function at the same time and synchronize with it,
+; so the load may see a value stored by one of them. We must not demote.
+define i32 @may_sync(i32 %x) norecurse {
+; CHECK-LABEL: @may_sync(
+; CHECK-NEXT:    store i32 [[X:%.*]], ptr @G6, align 4
+; CHECK-NEXT:    call void @unknown()
+; CHECK-NEXT:    [[A:%.*]] = load i32, ptr @G6, align 4
+; CHECK-NEXT:    ret i32 [[A]]
+;
+  store i32 %x, ptr @G6
+  call void @unknown()
+  %a = load i32, ptr @G6
+  ret i32 %a
+}
+
+; Monotonic accesses are allowed in nosync functions, but the load may still see
+; a value stored by another thread. We must not demote.
+define i32 @monotonic(i32 %x) norecurse nosync {
+; CHECK-LABEL: @monotonic(
+; CHECK-NEXT:    store atomic i32 [[X:%.*]], ptr @G7 monotonic, align 4
+; CHECK-NEXT:    [[A:%.*]] = load atomic i32, ptr @G7 monotonic, align 4
+; CHECK-NEXT:    ret i32 [[A]]
+;
+  store atomic i32 %x, ptr @G7 monotonic, align 4
+  %a = load atomic i32, ptr @G7 monotonic, align 4
+  ret i32 %a
+}
+
+; Unordered accesses are fine to demote.
+define i32 @unordered(i32 %x) norecurse nosync {
+; CHECK-LABEL: @unordered(
+; CHECK-NEXT:    [[G8:%.*]] = alloca i32, align 4
+; CHECK-NEXT:    store i32 5, ptr [[G8]], align 4
+; CHECK-NEXT:    store atomic i32 [[X:%.*]], ptr [[G8]] unordered, align 4
+; CHECK-NEXT:    [[A:%.*]] = load atomic i32, ptr [[G8]] unordered, align 4
+; CHECK-NEXT:    ret i32 [[A]]
+;
+  store atomic i32 %x, ptr @G8 unordered, align 4
+  %a = load atomic i32, ptr @G8 unordered, align 4
+  ret i32 %a
+}
+
+declare void @unknown()

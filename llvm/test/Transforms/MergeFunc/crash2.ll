@@ -11,7 +11,7 @@
 @G = internal global ptr null
 @G2 = internal global ptr null
 
-define i32 @main(i32 %argc, ptr %argv) norecurse {
+define i32 @main(i32 %argc, ptr %argv) norecurse nosync {
 ; CHECK: alloca
   store ptr %argv, ptr @G
   ret i32 0

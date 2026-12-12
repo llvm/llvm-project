@@ -5,7 +5,7 @@ target triple = "x86_64-unknown-linux-gnu"
 
 @_ZL1x = internal global ptr null, align 8, !dbg !0
 
-define i32 @main(i32 %argc, ptr %argv) norecurse !dbg !18 {
+define i32 @main(i32 %argc, ptr %argv) norecurse nosync !dbg !18 {
 ; CHECK: define i32 @main
 ; Make sure we localized the global.
 ; CHECK: alloca ptr

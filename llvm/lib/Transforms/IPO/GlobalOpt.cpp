@@ -1042,7 +1042,7 @@ static bool forwardStoredOnceStore(
     function_ref<DominatorTree &(Function &)> LookupDomTree) {
   const Value *StoredOnceValue = StoredOnceStore->getValueOperand();
   // We can do this optimization for non-constants in nosync + norecurse
-  // functions, but globals used in exactly one norecurse functions are already
+  // functions, but globals used in exactly one such function are already
   // promoted to an alloca.
   if (!isa<Constant>(StoredOnceValue))
     return false;
@@ -1085,12 +1085,17 @@ processInternalGlobal(GlobalVariable *GV, const GlobalStatus &GS,
   // are just replacing static memory to stack memory.
   //
   // If the global is in different address space, don't bring it to stack.
-  if (!GS.HasMultipleAccessingFunctions &&
-      GS.AccessingFunction &&
+  //
+  // A non-recursive function can still run on multiple threads at once, which
+  // may communicate through the global if the function synchronizes or accesses
+  // it with an atomic ordering stronger than unordered.
+  if (!GS.HasMultipleAccessingFunctions && GS.AccessingFunction &&
       GV->getValueType()->isSingleValueType() &&
       GV->getType()->getAddressSpace() == DL.getAllocaAddrSpace() &&
       !GV->isExternallyInitialized() &&
       GS.AccessingFunction->doesNotRecurse() &&
+      GS.AccessingFunction->hasNoSync() &&
+      !isStrongerThanUnordered(GS.Ordering) &&
       isPointerValueDeadOnEntryToFunction(GS.AccessingFunction, GV,
                                           LookupDomTree)) {
     const DataLayout &DL = GV->getDataLayout();
