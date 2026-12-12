@@ -568,7 +568,7 @@ void RuntimeDyldELF::resolveAArch64Relocation(const SectionEntry &Section,
     write32le(TargetPtr, read32le(TargetPtr) & 0xff00001fU);
     // Immediate goes in bits 23:5 of LD imm instruction, taken
     // from bits 20:2 of X
-    or32le(TargetPtr, (Result & 0xffc) << (5 - 2));
+    or32le(TargetPtr, (Result & 0x1ffffc) << (5 - 2));
     break;
   }
   case ELF::R_AARCH64_ADR_PREL_LO21: {
@@ -581,7 +581,7 @@ void RuntimeDyldELF::resolveAArch64Relocation(const SectionEntry &Section,
     write32le(TargetPtr, read32le(TargetPtr) & 0x9f00001fU);
     // Immediate goes in bits 23:5, 30:29 of ADR imm instruction, taken
     // from bits 20:0 of X
-    or32le(TargetPtr, (Result & 0xffc) << (5 - 2));
+    or32le(TargetPtr, (Result & 0x1ffffc) << (5 - 2));
     or32le(TargetPtr, (Result & 0x3) << 29);
     break;
   }
