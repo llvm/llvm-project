@@ -13,8 +13,9 @@
 //===----------------------------------------------------------------------===//
 
 #include "CriticalAntiDepBreaker.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/ArrayRef.h"
-#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
@@ -32,6 +33,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
+#include <functional>
 #include <utility>
 
 using namespace llvm;
@@ -43,7 +45,10 @@ CriticalAntiDepBreaker::CriticalAntiDepBreaker(MachineFunction &MFi,
     : MF(MFi), MRI(MF.getRegInfo()), TII(MF.getSubtarget().getInstrInfo()),
       TRI(MF.getSubtarget().getRegisterInfo()), RegClassInfo(RCI),
       Classes(TRI->getNumRegs(), nullptr), KillIndices(TRI->getNumRegs(), 0),
-      DefIndices(TRI->getNumRegs(), 0), KeepRegs(TRI->getNumRegs(), false) {}
+      DefIndices(TRI->getNumRegs(), 0), KeepRegs(TRI->getNumRegs(), false),
+      AvoidLoadRedefs(
+          valueOr(getCodeGenOptions(MF).critical_antidep_avoid_load_redefs,
+                  MF.getSubtarget().avoidLoadRedefsWhenBreakingAntiDeps())) {}
 
 CriticalAntiDepBreaker::~CriticalAntiDepBreaker() = default;
 
@@ -396,6 +401,7 @@ MCRegister CriticalAntiDepBreaker::findSuitableFreeRegister(
     MCRegister LastNewReg, const TargetRegisterClass *RC,
     const SmallVectorImpl<Register> &Forbid) {
   ArrayRef<MCPhysReg> Order = RegClassInfo.getOrder(RC);
+  MCRegister FallbackReg;
   for (MCRegister NewReg : Order) {
     // Don't replace a register with itself.
     if (NewReg == AntiDepReg) continue;
@@ -427,11 +433,18 @@ MCRegister CriticalAntiDepBreaker::findSuitableFreeRegister(
         break;
       }
     if (Forbidden) continue;
+    // Prefer a register no later load redefines, so the load can be hoisted.
+    if (AvoidLoadRedefs &&
+        binary_search(LoadIndices, DefIndices[NewReg.id()], std::greater<>())) {
+      if (!FallbackReg)
+        FallbackReg = NewReg;
+      continue;
+    }
     return NewReg;
   }
 
-  // No registers are free and available!
-  return MCRegister();
+  // Fall back to the first suitable register, if any.
+  return FallbackReg;
 }
 
 unsigned CriticalAntiDepBreaker::
@@ -443,6 +456,7 @@ BreakAntiDependencies(const std::vector<SUnit> &SUnits,
   // The code below assumes that there is at least one instruction,
   // so just duck out immediately if the block is empty.
   if (SUnits.empty()) return 0;
+  LoadIndices.clear();
 
   // Keep a map of the MachineInstr*'s back to the SUnit representing them.
   // This is used for updating debug information.
@@ -536,6 +550,8 @@ BreakAntiDependencies(const std::vector<SUnit> &SUnits,
     // in the AggressiveAntiDepBreaker class.
     if (MI.isDebugInstr() || MI.isKill())
       continue;
+    if (AvoidLoadRedefs && MI.mayLoad())
+      LoadIndices.push_back(Count);
 
     // Check if this instruction has a dependence on the critical path that
     // is an anti-dependence that we may be able to break. If it is, set
