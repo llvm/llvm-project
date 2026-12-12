@@ -2353,6 +2353,26 @@ def: Pat<(i32 (parity (i32 (Su<And> I32:$Rs, I32:$Rt)))),
 def: Pat<(i64 (parity (i64 (Su<And> I64:$Rss, I64:$Rtt)))),
          (ToZext64 (S2_parityp I64:$Rss, I64:$Rtt))>;
 
+// Count leading sign bits.  clb(Rs) counts the leading bits equal to the sign
+// bit, including the sign bit itself, so clb(Rs) == ctls(Rs) + 1 for every Rs
+// (ISD::CTLS excludes the sign bit; at Rs == 0 and Rs == -1 both give 32 and
+// 31).  DAGCombiner forms CTLS from the generic idioms
+//   ctlz(Rs ^ (Rs >> 31))                -> (add (ctls Rs), 1)
+//   ctlz(((Rs ^ (Rs >> 31)) << 1) | 1)   -> (ctls Rs)
+// once CTLS is Legal, so match the "+1" form directly to clb.
+def: Pat<(i32 (ctls I32:$Rs)),          (A2_addi (S2_clb I32:$Rs), -1)>;
+let AddedComplexity = 20 in
+def: Pat<(i32 (add (ctls I32:$Rs), 1)), (S2_clb I32:$Rs)>;
+
+// Normalization amount.  normamt(Rs) is clb(Rs) - 1 == ctls(Rs) for every Rs
+// except 0, where ctls is 31 but normamt is defined to be 0.  Match only the
+// form that guards the zero case explicitly, so the 0 -> 31 mismatch cannot
+// occur.
+let AddedComplexity = 20 in
+def: Pat<(i32 (select (i1 (seteq I32:$Rs, (i32 0))), (i32 0),
+                      (i32 (ctls I32:$Rs)))),
+         (S2_clbnorm I32:$Rs)>;
+
 def: Pat<(bitreverse I32:$Rs),    (S2_brev I32:$Rs)>;
 def: Pat<(bitreverse I64:$Rss),   (S2_brevp I64:$Rss)>;
 
