@@ -1146,8 +1146,8 @@ CodeGenRegisterClass::getMatchingSubClassWithSubRegs(
         // find a better fit and fall back on this one if there isn't one.
         //
         // This is intended to prevent X86 from making odd choices such as
-        // picking LOW32_ADDR_ACCESS_RBP instead of GR32 in the example above.
-        // LOW32_ADDR_ACCESS_RBP is a valid choice but contains registers that
+        // picking LOW32_ADDR_ACCESS instead of GR32 in the example above.
+        // LOW32_ADDR_ACCESS is a valid choice but contains registers that
         // aren't subregisters of SuperRegRC whereas GR32 has a direct 1:1
         // mapping.
         if (SuperRegRC->getMembers().size() >= SubRegRC->getMembers().size())
