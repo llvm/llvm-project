@@ -98,13 +98,6 @@ public:
 
       section.conv_name = str[cur_pos];
 
-      // If NO_WRITE is not set, then read the next arg as the output pointer.
-      if ((section.flags & FormatFlags::NO_WRITE) == 0) {
-        // Since all outputs are pointers, there's no need to distinguish when
-        // reading from va_args. They're all the same size and stored the same.
-        section.output_ptr = GET_ARG_VAL_SIMPLEST(void *, conv_index);
-      }
-
       // If the end of the format section is on the '\0'. This means we need to
       // not advance the cur_pos and we should not count this has having a
       // conversion.
@@ -174,6 +167,18 @@ public:
           section.has_conv = false;
         }
       }
+
+      if (section.has_conv && !is_conversion_specifier(section.conv_name))
+        section.has_conv = false;
+
+      // Only valid conversions other than literal %% without NO_WRITE consume
+      // an output pointer argument.
+      if (section.has_conv && section.conv_name != '%' &&
+          (section.flags & FormatFlags::NO_WRITE) == 0) {
+        // Since all outputs are pointers, there's no need to distinguish when
+        // reading from va_args. They're all the same size and stored the same.
+        section.output_ptr = GET_ARG_VAL_SIMPLEST(void *, conv_index);
+      }
     } else {
       // raw section
       section.has_conv = false;
@@ -185,6 +190,36 @@ public:
   }
 
 private:
+  LIBC_INLINE static constexpr bool is_conversion_specifier(char conv_name) {
+    switch (conv_name) {
+    case '%':
+    case 'c':
+    case 's':
+    case '[':
+    case 'd':
+    case 'i':
+    case 'u':
+    case 'o':
+    case 'x':
+    case 'X':
+#ifndef LIBC_COPT_SCANF_DISABLE_FLOAT
+    case 'f':
+    case 'F':
+    case 'e':
+    case 'E':
+    case 'a':
+    case 'A':
+    case 'g':
+    case 'G':
+#endif // LIBC_COPT_SCANF_DISABLE_FLOAT
+    case 'n':
+    case 'p':
+      return true;
+    default:
+      return false;
+    }
+  }
+
   // parse_length_modifier parses the length modifier inside a format string. It
   // assumes that str[*local_pos] is inside a format specifier. It returns a
   // LengthModifier with the length modifier it found. It will advance local_pos

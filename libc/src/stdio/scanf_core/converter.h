@@ -1,9 +1,14 @@
-//===-- Format specifier converter for scanf -------------------*- C++ -*-===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
+//===----------------------------------------------------------------------===//
+///
+/// \file
+/// Format specifier dispatcher and literal matcher for scanf.
+///
 //===----------------------------------------------------------------------===//
 
 #ifndef LLVM_LIBC_SRC_STDIO_SCANF_CORE_CONVERTER_H
@@ -36,7 +41,7 @@ int convert(Reader<T> *reader, const FormatSection &to_conv) {
   int ret_val = 0;
   switch (to_conv.conv_name) {
   case '%':
-    return raw_match(reader, "%");
+    return raw_match(reader, " %");
   case 's':
     ret_val = raw_match(reader, " ");
     if (ret_val != READ_OK)
