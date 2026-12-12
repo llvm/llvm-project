@@ -108,15 +108,12 @@ define <4 x i32> @exponent_mask_vector_multi_use(<8 x bfloat> %a, <8 x bfloat> %
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    global_load_b64 v[8:9], v[8:9], off
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    v_and_b32_e32 v12, 0x7f800000, v8
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_2)
-; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v11, v[4:7], v12
-; GFX1250-NEXT:    v_and_b32_e32 v13, 0x7f800000, v9
-; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v10, v[0:3], v12
-; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v12, v[0:3], v13
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_1) | instid1(VALU_DEP_3)
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v10, v[0:3], v8
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v11, v[4:7], v8
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v12, v[0:3], v9
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v3, v[4:7], v9
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_3) | instskip(NEXT) | instid1(VALU_DEP_3)
 ; GFX1250-NEXT:    v_dual_mov_b32 v0, v10 :: v_dual_mov_b32 v1, v11
-; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v3, v[4:7], v13
 ; GFX1250-NEXT:    v_mov_b32_e32 v2, v12
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %bits = load <2 x i32>, ptr addrspace(1) %p, align 8
@@ -143,12 +140,12 @@ define <2 x i32> @exponent_mask_vector_multi_use_store(<8 x bfloat> %a, <8 x bfl
 ; GFX1250-NEXT:    s_wait_kmcnt 0x0
 ; GFX1250-NEXT:    global_load_b64 v[8:9], v[8:9], off
 ; GFX1250-NEXT:    s_wait_loadcnt 0x0
-; GFX1250-NEXT:    v_and_b32_e32 v14, 0x7f800000, v8
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v12, v[0:3], v8
 ; GFX1250-NEXT:    v_and_b32_e32 v15, 0x7f800000, v9
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(NEXT) | instid1(VALU_DEP_1)
-; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v12, v[0:3], v14
+; GFX1250-NEXT:    v_and_b32_e32 v14, 0x7f800000, v8
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v1, v[4:7], v8
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_4)
 ; GFX1250-NEXT:    v_mov_b32_e32 v0, v12
-; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v1, v[4:7], v14
 ; GFX1250-NEXT:    global_store_b64 v[10:11], v[14:15], off
 ; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
   %bits = load <2 x i32>, ptr addrspace(1) %p, align 8
@@ -156,6 +153,33 @@ define <2 x i32> @exponent_mask_vector_multi_use_store(<8 x bfloat> %a, <8 x bfl
   store <2 x i32> %and, ptr addrspace(1) %out
   %scales = bitcast <2 x i32> %and to <2 x float>
   %s0 = extractelement <2 x float> %scales, i64 0
+  %r0 = call i32 @llvm.amdgcn.cvt.scalef32.pk8.fp4.bf16(<8 x bfloat> %a, float %s0)
+  %r1 = call i32 @llvm.amdgcn.cvt.scalef32.pk8.fp4.bf16(<8 x bfloat> %b, float %s0)
+  %v0 = insertelement <2 x i32> poison, i32 %r0, i64 0
+  %v1 = insertelement <2 x i32> %v0, i32 %r1, i64 1
+  ret <2 x i32> %v1
+}
+
+; Negative test: the extracted scale is also stored, so its mask is needed.
+define <2 x i32> @exponent_mask_vector_extract_other_use(<8 x bfloat> %a, <8 x bfloat> %b, ptr addrspace(1) %p, ptr addrspace(1) %out) {
+; GFX1250-LABEL: exponent_mask_vector_extract_other_use:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    global_load_b64 v[8:9], v[8:9], off
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    v_and_b32_e32 v13, 0x7f800000, v8
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v12, v[0:3], v13
+; GFX1250-NEXT:    v_mov_b32_e32 v0, v12
+; GFX1250-NEXT:    v_cvt_scalef32_pk8_fp4_bf16 v1, v[4:7], v13
+; GFX1250-NEXT:    global_store_b32 v[10:11], v13, off
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %bits = load <2 x i32>, ptr addrspace(1) %p, align 8
+  %and = and <2 x i32> %bits, splat (i32 2139095040)
+  %scales = bitcast <2 x i32> %and to <2 x float>
+  %s0 = extractelement <2 x float> %scales, i64 0
+  store float %s0, ptr addrspace(1) %out
   %r0 = call i32 @llvm.amdgcn.cvt.scalef32.pk8.fp4.bf16(<8 x bfloat> %a, float %s0)
   %r1 = call i32 @llvm.amdgcn.cvt.scalef32.pk8.fp4.bf16(<8 x bfloat> %b, float %s0)
   %v0 = insertelement <2 x i32> poison, i32 %r0, i64 0
