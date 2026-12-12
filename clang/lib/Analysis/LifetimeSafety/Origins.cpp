@@ -70,6 +70,7 @@ public:
     return true;
   }
 
+  bool shouldVisitImplicitCode() const { return true; }
   bool shouldVisitLambdaBody() const { return false; }
   bool shouldVisitTemplateInstantiations() const { return true; }
 

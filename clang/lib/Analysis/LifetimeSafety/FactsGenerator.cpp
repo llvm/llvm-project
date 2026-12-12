@@ -473,6 +473,26 @@ void FactsGenerator::VisitReturnStmt(const ReturnStmt *RS) {
   }
 }
 
+void FactsGenerator::VisitCoreturnStmt(const CoreturnStmt *CRS) {
+  const auto *CBS =
+      dyn_cast_if_present<CoroutineBodyStmt>(AC.getDecl()->getBody());
+  if (!CBS)
+    return;
+  const VarDecl *PromiseVD = CBS->getPromiseDecl();
+  if (!PromiseVD)
+    return;
+  OriginList *List = getOriginsList(*PromiseVD);
+  if (!List)
+    return;
+  const Expr *LocExpr =
+      CRS->getOperand() ? CRS->getOperand() : CRS->getPromiseCall();
+  if (!LocExpr)
+    return;
+  for (OriginList *L = List; L != nullptr; L = L->peelOuterOrigin())
+    EscapesInCurrentBlock.push_back(
+        FactMgr.createFact<ReturnEscapeFact>(L->getOuterOriginID(), LocExpr));
+}
+
 void FactsGenerator::handleAssignment(const Expr *TargetExpr,
                                       const Expr *LHSExpr,
                                       const Expr *RHSExpr) {

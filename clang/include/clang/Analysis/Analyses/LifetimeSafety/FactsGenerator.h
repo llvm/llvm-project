@@ -50,6 +50,7 @@ public:
   void VisitCastExpr(const CastExpr *CE);
   void VisitUnaryOperator(const UnaryOperator *UO);
   void VisitReturnStmt(const ReturnStmt *RS);
+  void VisitCoreturnStmt(const CoreturnStmt *CRS);
   void VisitBinaryOperator(const BinaryOperator *BO);
   void VisitAbstractConditionalOperator(const AbstractConditionalOperator *CO);
   void VisitCXXOperatorCallExpr(const CXXOperatorCallExpr *OCE);
