@@ -32141,6 +32141,32 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     }
   }
 
+  // Likewise for a bit test extracted from a vector AND:
+  //   (select_cc seteq (extract_vector_elt (and x, y), i), 0, 0, A)
+  //   (select_cc setne (extract_vector_elt (and x, y), i), 0, A, 0)
+  // Keep a zero-extended SETNE as a single-bit value.
+  if (CmpOpVT == VT && isNullConstant(N1) &&
+      ((CC == ISD::SETEQ && isNullConstant(N2)) ||
+       (CC == ISD::SETNE && isNullConstant(N3) && !(N2C && N2C->isOne())))) {
+    SDValue X, Masks;
+    uint64_t Lane;
+    auto MaskVector = m_Value(Masks, m_SpecificOpc<ISD::BUILD_VECTOR>());
+    if (sd_match(N0, m_ExtractElt(m_And(m_Value(X), MaskVector),
+                                  m_ConstInt(Lane))) &&
+        X.getValueType().getVectorElementType() == VT &&
+        Lane < Masks.getNumOperands()) {
+      auto *C = dyn_cast<ConstantSDNode>(Masks.getOperand(Lane));
+      if (C && C->getAPIntValue().getBitWidth() == VT.getSizeInBits() &&
+          C->getAPIntValue().isPowerOf2()) {
+        SDValue Elt = DAG.getExtractVectorElt(DL, VT, X, Lane);
+        if (SDValue Mask = getSingleBitTestMask(DAG, DL, Elt,
+                                                C->getAPIntValue().logBase2()))
+          return DAG.getNode(ISD::AND, DL, VT, Mask,
+                             DAG.getFreeze(CC == ISD::SETEQ ? N3 : N2));
+      }
+    }
+  }
+
   // fold select C, 16, 0 -> shl C, 4
   bool Fold = N2C && isNullConstant(N3) && N2C->getAPIntValue().isPowerOf2();
   bool Swap = N3C && isNullConstant(N2) && N3C->getAPIntValue().isPowerOf2();
