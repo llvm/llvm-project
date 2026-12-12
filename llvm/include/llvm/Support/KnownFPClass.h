@@ -623,26 +623,29 @@ public:
                                        RoundingMode RM, DenormalMode DstMode,
                                        DenormalMode SrcMode);
 
-  /// Propagate known class for rounding intrinsics (rint, nearbyint, round,
-  /// roundeven). \p IsMultiUnitFPType if this is for a multi-unit
+  /// Propagate known class for constrained rint/nearbyint with a dynamic
+  /// rounding mode. \p IsMultiUnitFPType if this is for a multi-unit
   /// floating-point type.
   LLVM_ABI static KnownFPClass roundToIntegral(const KnownFPClass &Src,
                                                bool IsMultiUnitFPType,
-                                               DenormalMode Mode);
+                                               DenormalMode Mode,
+                                               bool MayBeNSZ = true);
 
   /// Propagate known class for trunc.
-  LLVM_ABI static KnownFPClass trunc(const KnownFPClass &Src,
-                                     DenormalMode Mode);
+  LLVM_ABI static KnownFPClass trunc(const KnownFPClass &Src, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
 
   /// Propagate known class for floor. \p IsMultiUnitFPType if this is for a
   /// multi-unit floating-point type.
   LLVM_ABI static KnownFPClass floor(const KnownFPClass &Src,
-                                     bool IsMultiUnitFPType, DenormalMode Mode);
+                                     bool IsMultiUnitFPType, DenormalMode Mode,
+                                     bool MayBeNSZ = true);
 
   /// Propagate known class for ceil. \p IsMultiUnitFPType if this is for a
   /// multi-unit floating-point type.
   LLVM_ABI static KnownFPClass ceil(const KnownFPClass &Src,
-                                    bool IsMultiUnitFPType, DenormalMode Mode);
+                                    bool IsMultiUnitFPType, DenormalMode Mode,
+                                    bool MayBeNSZ = true);
 
   /// Propagate known class for mantissa component of frexp
   LLVM_ABI static KnownFPClass frexp_mant(const KnownFPClass &Src,
