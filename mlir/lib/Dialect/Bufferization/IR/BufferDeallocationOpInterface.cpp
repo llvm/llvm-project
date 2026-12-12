@@ -94,8 +94,12 @@ void Ownership::combine(Ownership other) { *this = getCombined(other); }
 //===----------------------------------------------------------------------===//
 
 DeallocationState::DeallocationState(Operation *op,
-                                     SymbolTableCollection &symbolTables)
-    : symbolTable(symbolTables), liveness(op) {}
+                                     SymbolTableCollection &symbolTables,
+                                     RegisteredOperationName allocationOp)
+    : symbolTable(symbolTables), allocationOp(allocationOp), liveness(op) {
+  assert(allocationOp.hasInterface<AllocationOpInterface>() &&
+         "expected an allocation operation implementing AllocationOpInterface");
+}
 
 void DeallocationState::updateOwnership(Value memref, Ownership ownership,
                                         Block *block) {
@@ -143,7 +147,7 @@ void DeallocationState::getLiveMemrefsIn(Block *block,
   memrefs.append(liveMemrefs);
 }
 
-std::pair<Value, Value>
+FailureOr<std::pair<Value, Value>>
 DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
                                                 Value memref, Block *block) {
   auto iter = ownershipMap.find({memref, block});
@@ -152,7 +156,7 @@ DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
 
   Ownership ownership = iter->second;
   if (ownership.isUnique())
-    return {memref, ownership.getIndicator()};
+    return std::make_pair(memref, ownership.getIndicator());
 
   // Instead of inserting a clone operation we could also insert a dealloc
   // operation earlier in the block and use the updated ownerships returned by
@@ -160,13 +164,28 @@ DeallocationState::getMemrefWithUniqueOwnership(OpBuilder &builder,
   // check aliasing at runtime and use this information to combine two unique
   // ownerships more intelligently to not end up with an 'Unknown' ownership in
   // the first place.
-  auto cloneOp =
-      bufferization::CloneOp::create(builder, memref.getLoc(), memref);
+  FailureOr<Value> clone = buildClone(builder, memref);
+  if (failed(clone))
+    return failure();
   Value condition = buildBoolValue(builder, memref.getLoc(), true);
-  Value newMemref = cloneOp.getResult();
+  Value newMemref = *clone;
   updateOwnership(newMemref, condition);
   memrefsToDeallocatePerBlock[newMemref.getParentBlock()].push_back(newMemref);
-  return {newMemref, condition};
+  return std::make_pair(newMemref, condition);
+}
+
+FailureOr<Value> DeallocationState::buildClone(OpBuilder &builder,
+                                               Value memref) const {
+  std::optional<Value> clone =
+      allocationOp.getInterface<AllocationOpInterface>()->buildClone(builder,
+                                                                     memref);
+  if (!clone)
+    return emitError(memref.getLoc())
+           << "the allocation operation builds no clone of a value of type "
+           << memref.getType();
+  assert(clone->getType() == memref.getType() &&
+         "expected a clone of the type of the buffer");
+  return *clone;
 }
 
 void DeallocationState::getMemrefsToRetain(
