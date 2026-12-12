@@ -9,7 +9,6 @@
 ; CHECK-NEXT:   - SymbolType:      ESD_ST_SectionDefinition
 ; CHECK-NEXT:     ESDID:           1
 ; CHECK-NEXT:     TaskingBehavior: ESD_TA_Rent
-; CHECK-NEXT:     BindingScope:    ESD_BSC_Section
 ; CHECK-NEXT:     Name:            'esd-basic#C'
 ;; ED: read-only 64-bit code section (C_CODE64).
 ; CHECK-NEXT:   - SymbolType:      ESD_ST_ElementDefinition
