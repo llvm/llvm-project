@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "mlir/IR/BuiltinAttributes.h"
+#include "AsmPrinterDetail.h"
 #include "AttributeDetail.h"
 #include "mlir/IR/AffineMap.h"
 #include "mlir/IR/BuiltinDialect.h"
@@ -732,14 +733,17 @@ template <>
 struct DenseArrayAttrUtil<float> {
   static bool checkElementType(Type eltType) { return eltType.isF32(); }
   static Type getElementType(MLIRContext *ctx) { return Float32Type::get(ctx); }
-  static void printElement(raw_ostream &os, float value) { os << value; }
+  static void printElement(raw_ostream &os, float value) {
+    printFloatValue(APFloat(value), os);
+  }
 
-  /// Parse a double and cast it to a float.
+  /// Parse the literal directly with the f32 semantics, and not through an
+  /// intermediate double.
   static ParseResult parseElement(AsmParser &parser, float &value) {
-    double doubleVal;
-    if (parser.parseFloat(doubleVal))
+    APFloat result(0.0f);
+    if (parser.parseFloat(APFloat::IEEEsingle(), result))
       return failure();
-    value = doubleVal;
+    value = result.convertToFloat();
     return success();
   }
 };
@@ -749,7 +753,9 @@ template <>
 struct DenseArrayAttrUtil<double> {
   static bool checkElementType(Type eltType) { return eltType.isF64(); }
   static Type getElementType(MLIRContext *ctx) { return Float64Type::get(ctx); }
-  static void printElement(raw_ostream &os, float value) { os << value; }
+  static void printElement(raw_ostream &os, double value) {
+    printFloatValue(APFloat(value), os);
+  }
   static ParseResult parseElement(AsmParser &parser, double &value) {
     return parser.parseFloat(value);
   }
@@ -800,7 +806,7 @@ Attribute DenseArrayAttrImpl<T>::parse(AsmParser &parser, Type odsType) {
   if (succeeded(parser.parseOptionalRSquare()))
     return get(parser.getContext(), {});
   Attribute result = parseWithoutBraces(parser, odsType);
-  if (parser.parseRSquare())
+  if (!result || parser.parseRSquare())
     return {};
   return result;
 }

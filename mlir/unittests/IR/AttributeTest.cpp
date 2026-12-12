@@ -11,6 +11,7 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "gtest/gtest.h"
+#include <limits>
 #include <optional>
 
 #include "TestDialect.h"
@@ -627,5 +628,28 @@ TEST(GetZeroOneAttrTest, NestedShapedElementType) {
   RankedTensorType nestedTy = RankedTensorType::get({2}, vecTy);
   EXPECT_FALSE(builder.getZeroAttr(nestedTy));
   EXPECT_FALSE(builder.getOneAttr(nestedTy));
+}
+
+//===----------------------------------------------------------------------===//
+// DenseArrayAttr
+//===----------------------------------------------------------------------===//
+
+TEST(DenseArrayAttrTest, PrintFloatElementsExactly) {
+  MLIRContext context;
+  auto print = [](auto attr) {
+    std::string str;
+    llvm::raw_string_ostream os(str);
+    attr.print(os);
+    return str;
+  };
+
+  // 1.00000012 and 1234.5678 need more than 7 significant digits. 1.0e-50
+  // and 1.0e+300 are out of the range of an f32.
+  EXPECT_EQ(print(DenseF32ArrayAttr::get(&context, {1.00000012f})),
+            "[1.00000012]");
+  EXPECT_EQ(print(DenseF64ArrayAttr::get(
+                &context, {1234.5678, 1.0e-50, 1.0e+300,
+                           std::numeric_limits<double>::infinity()})),
+            "[1234.5678, 1.000000e-50, 1.000000e+300, 0x7FF0000000000000]");
 }
 } // namespace
