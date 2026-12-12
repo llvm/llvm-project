@@ -4893,8 +4893,9 @@ multiclass StoreAcquirePairOffset<bits<4> opc, string asm> {
 
 // (pre-indexed)
 class BaseLoadStorePairPreIdx<bits<2> opc, bit V, bit L, dag oops, dag iops,
-                              string asm>
-    : I<oops, iops, asm, "\t$Rt, $Rt2, [$Rn, $offset]!", "$Rn = $wback,@earlyclobber $wback", []> {
+                              string asm, bit earlyclobber = true>
+    : I<oops, iops, asm, "\t$Rt, $Rt2, [$Rn, $offset]!",
+        "$Rn = $wback" # !if(earlyclobber, ",@earlyclobber $wback", ""), []> {
   bits<5> Rt;
   bits<5> Rt2;
   bits<5> Rn;
@@ -4923,19 +4924,20 @@ class LoadPairPreIdx<bits<2> opc, bit V, RegisterOperand regtype,
 
 let mayStore = 1, mayLoad = 0 in
 class StorePairPreIdx<bits<2> opc, bit V, RegisterOperand regtype,
-                      Operand indextype, string asm>
+                      Operand indextype, string asm, bit earlyclobber = true>
     : BaseLoadStorePairPreIdx<opc, V, 0, (outs GPR64sp:$wback),
                              (ins regtype:$Rt, regtype:$Rt2,
                                   GPR64sp:$Rn, indextype:$offset),
-                             asm>,
+                             asm, earlyclobber>,
       Sched<[WriteAdr, WriteSTP]>;
 } // hasSideEffects = 0
 
 // (post-indexed)
 
 class BaseLoadStorePairPostIdx<bits<2> opc, bit V, bit L, dag oops, dag iops,
-                              string asm>
-    : I<oops, iops, asm, "\t$Rt, $Rt2, [$Rn], $offset", "$Rn = $wback,@earlyclobber $wback", []> {
+                              string asm, bit earlyclobber = true>
+    : I<oops, iops, asm, "\t$Rt, $Rt2, [$Rn], $offset",
+        "$Rn = $wback" # !if(earlyclobber, ",@earlyclobber $wback", ""), []> {
   bits<5> Rt;
   bits<5> Rt2;
   bits<5> Rn;
@@ -4964,11 +4966,11 @@ class LoadPairPostIdx<bits<2> opc, bit V, RegisterOperand regtype,
 
 let mayStore = 1, mayLoad = 0 in
 class StorePairPostIdx<bits<2> opc, bit V, RegisterOperand regtype,
-                       Operand idxtype, string asm>
+                       Operand idxtype, string asm, bit earlyclobber = true>
     : BaseLoadStorePairPostIdx<opc, V, 0, (outs GPR64sp:$wback),
                              (ins regtype:$Rt, regtype:$Rt2,
                                   GPR64sp:$Rn, idxtype:$offset),
-                             asm>,
+                             asm, earlyclobber>,
       Sched<[WriteAdr, WriteSTP]>;
 } // hasSideEffects = 0
 
