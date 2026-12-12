@@ -46,6 +46,7 @@
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/FoldUtils.h"
 #include "mlir/Transforms/Passes.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DebugLog.h"
@@ -94,15 +95,10 @@ struct OperandsToCleanup {
   bool replaceWithPoison = false;
 };
 
-struct BlockArgsToCleanup {
-  Block *b;
-  BitVector nonLiveArgs;
-};
-
 struct SuccessorOperandsToCleanup {
   BranchOpInterface branch;
   unsigned successorIndex;
-  BitVector nonLiveOperands;
+  Block *successorBlock;
 };
 
 struct RDVFinalCleanupList {
@@ -110,7 +106,7 @@ struct RDVFinalCleanupList {
   SmallVector<FunctionToCleanUp> functions;
   SmallVector<OperandsToCleanup> operands;
   SmallVector<ResultsToCleanup> results;
-  SmallVector<BlockArgsToCleanup> blocks;
+  llvm::MapVector<Block *, BitVector> branchBlockArgs;
   SmallVector<SuccessorOperandsToCleanup> successorOperands;
 };
 
@@ -471,13 +467,10 @@ static void processRegionBranchOp(RegionBranchOpInterface regionBranchOp,
 /// When a non-forwarded operand is dead (e.g., the condition value of a
 /// conditional branch op), the entire operation is dead.
 ///
-/// Otherwise, iterate through each successor block of `branchOp`.
-/// (1) For each successor block, gather all operands from all successors.
-/// (2) Fetch their associated liveness analysis data and collect for future
-///     removal.
-/// (3) Identify and collect the dead operands from the successor block
-///     as well as their corresponding arguments.
-
+/// Otherwise, for each successor block whose predecessors all implement
+/// `BranchOpInterface`, determine which block arguments are non-live (keeping
+/// any arguments internally produced by `branchOp` across all predecessors) and
+/// record the successor block and branch edge for cleanup.
 static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
                             DenseSet<Value> &nonLiveSet,
                             RDVFinalCleanupList &cl) {
@@ -490,7 +483,7 @@ static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
   for (unsigned succIdx = 0; succIdx < numSuccessors; ++succIdx) {
     SuccessorOperands successorOperands =
         branchOp.getSuccessorOperands(succIdx);
-    // Remove all non-forwarded operands from the bit vector.
+    // Clear forwarded operands so only non-forwarded operands remain set.
     for (OpOperand &opOperand : successorOperands.getMutableForwardedOperands())
       deadNonForwardedOperands[opOperand.getOperandNumber()] = false;
   }
@@ -501,25 +494,34 @@ static void processBranchOp(BranchOpInterface branchOp, RunLivenessAnalysis &la,
 
   for (unsigned succIdx = 0; succIdx < numSuccessors; ++succIdx) {
     Block *successorBlock = branchOp->getSuccessor(succIdx);
+    if (successorBlock->getNumArguments() == 0)
+      continue;
 
-    // Do (1)
     SuccessorOperands successorOperands =
         branchOp.getSuccessorOperands(succIdx);
-    SmallVector<Value> operandValues;
-    for (unsigned operandIdx = 0; operandIdx < successorOperands.size();
-         ++operandIdx) {
-      operandValues.push_back(successorOperands[operandIdx]);
+    if (successorOperands.size() != successorBlock->getNumArguments())
+      continue;
+    if (!llvm::all_of(successorBlock->getPredecessors(), [](Block *pred) {
+          return isa<BranchOpInterface>(pred->getTerminator());
+        }))
+      continue;
+
+    // Determine liveness from the successor block arguments directly rather
+    // than from a single incoming edge's forwarded operands: an unreachable
+    // predecessor can pass a dead value to a live argument, and a live
+    // predecessor can pass an otherwise-live value to an unused argument.
+    auto [it, inserted] = cl.branchBlockArgs.try_emplace(successorBlock);
+    if (inserted) {
+      it->second =
+          markLives(successorBlock->getArguments(), nonLiveSet, la).flip();
     }
+    // Arguments produced internally by the branch operation cannot be erased
+    // from successor operands, so keep them across all predecessors.
+    unsigned producedCount = successorOperands.getProducedOperandCount();
+    if (producedCount > 0)
+      it->second.reset(0, std::min<unsigned>(producedCount, it->second.size()));
 
-    // Do (2)
-    BitVector successorNonLive =
-        markLives(operandValues, nonLiveSet, la).flip();
-    collectNonLiveValues(nonLiveSet, successorBlock->getArguments(),
-                         successorNonLive);
-
-    // Do (3)
-    cl.blocks.push_back({successorBlock, successorNonLive});
-    cl.successorOperands.push_back({branchOp, succIdx, successorNonLive});
+    cl.successorOperands.push_back({branchOp, succIdx, successorBlock});
   }
 }
 
@@ -583,26 +585,40 @@ static void cleanUpDeadVals(MLIRContext *ctx, RDVFinalCleanupList &list) {
 
   // 2. Blocks, We must remove the block arguments and successor operands before
   // deleting the operation, as they may reside in the region operation.
-  LDBG() << "Cleaning up " << list.blocks.size() << " block argument lists";
-  for (auto &b : list.blocks) {
-    // blocks that are accessed via multiple codepaths processed once
-    if (b.b->getNumArguments() != b.nonLiveArgs.size())
+  LDBG() << "Cleaning up " << list.branchBlockArgs.size()
+         << " block argument lists";
+  for (auto &entry : list.branchBlockArgs) {
+    Block *block = entry.first;
+    const BitVector &nonLiveArgs = entry.second;
+    if (!nonLiveArgs.any())
+      continue;
+    if (block->getNumArguments() != nonLiveArgs.size())
       continue;
     LDBG_OS([&](raw_ostream &os) {
       os << "Erasing non-live arguments [";
-      llvm::interleaveComma(b.nonLiveArgs.set_bits(), os);
-      os << "] from block #" << b.b->computeBlockNumber() << " in region #"
-         << b.b->getParent()->getRegionNumber() << " of operation "
-         << OpWithFlags(b.b->getParent()->getParentOp(),
+      llvm::interleaveComma(nonLiveArgs.set_bits(), os);
+      os << "] from block #" << block->computeBlockNumber() << " in region #"
+         << block->getParent()->getRegionNumber() << " of operation "
+         << OpWithFlags(block->getParent()->getParentOp(),
                         OpPrintingFlags().skipRegions().printGenericOpForm());
     });
-    // Note: Iterate from the end to make sure that that indices of not yet
-    // processes arguments do not change.
-    for (int i = b.nonLiveArgs.size() - 1; i >= 0; --i) {
-      if (!b.nonLiveArgs[i])
+    // Note: Iterate from the end to make sure that indices of not yet
+    // processed arguments do not change.
+    for (int i = nonLiveArgs.size() - 1; i >= 0; --i) {
+      if (!nonLiveArgs[i])
         continue;
-      b.b->getArgument(i).dropAllUses();
-      b.b->eraseArgument(i);
+      BlockArgument arg = block->getArgument(i);
+      // Replace remaining uses of the dead argument with poison values.
+      // Simply dropping the uses would leave null operands behind in ops
+      // that survive the pass (e.g. a call or terminator in an unreachable
+      // block).
+      if (!arg.use_empty()) {
+        rewriter.setInsertionPointToStart(block);
+        Value poison =
+            ub::PoisonOp::create(rewriter, arg.getLoc(), arg.getType());
+        rewriter.replaceAllUsesWith(arg, poison);
+      }
+      block->eraseArgument(i);
     }
   }
 
@@ -610,21 +626,26 @@ static void cleanUpDeadVals(MLIRContext *ctx, RDVFinalCleanupList &list) {
   LDBG() << "Cleaning up " << list.successorOperands.size()
          << " successor operand lists";
   for (auto &op : list.successorOperands) {
+    auto it = list.branchBlockArgs.find(op.successorBlock);
+    if (it == list.branchBlockArgs.end())
+      continue;
+    const BitVector &nonLiveOperands = it->second;
+    if (!nonLiveOperands.any())
+      continue;
     SuccessorOperands successorOperands =
         op.branch.getSuccessorOperands(op.successorIndex);
-    // blocks that are accessed via multiple codepaths processed once
-    if (successorOperands.size() != op.nonLiveOperands.size())
+    if (successorOperands.size() != nonLiveOperands.size())
       continue;
     LDBG_OS([&](raw_ostream &os) {
       os << "Erasing non-live successor operands [";
-      llvm::interleaveComma(op.nonLiveOperands.set_bits(), os);
+      llvm::interleaveComma(nonLiveOperands.set_bits(), os);
       os << "] from successor " << op.successorIndex << " of branch: "
          << OpWithFlags(op.branch.getOperation(),
                         OpPrintingFlags().skipRegions().printGenericOpForm());
     });
     // it iterates backwards because erase invalidates all successor indexes
     for (int i = successorOperands.size() - 1; i >= 0; --i) {
-      if (!op.nonLiveOperands[i])
+      if (!nonLiveOperands[i])
         continue;
       successorOperands.erase(i);
     }
