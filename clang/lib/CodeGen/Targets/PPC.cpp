@@ -481,6 +481,15 @@ RValue PPC32_SVR4_ABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAList,
                             /*AllowHigherAlign=*/true, Slot);
   }
 
+  // A 16-byte vector is always passed in the overflow area, aligned to 16,
+  // and leaves the GPRs for later arguments.
+  if (Ty->isVectorType() && getContext().getTypeSize(Ty) == 128)
+    return emitVoidPtrVAArg(CGF, CGF.Builder.CreateStructGEP(VAList, 3), Ty,
+                            /*IsIndirect=*/false,
+                            getContext().getTypeInfoInChars(Ty),
+                            CharUnits::fromQuantity(4),
+                            /*AllowHigherAlign=*/true, Slot);
+
   const unsigned OverflowLimit = 8;
   if (const ComplexType *CTy = Ty->getAs<ComplexType>()) {
     // TODO: Implement this. For now ignore.
