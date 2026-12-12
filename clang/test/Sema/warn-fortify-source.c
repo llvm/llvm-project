@@ -75,6 +75,7 @@ void explicit_bzero(void *dst, size_t n);
 size_t fread_unlocked(void *ptr, size_t size, size_t nmemb, FILE *stream);
 size_t fwrite_unlocked(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 char *fgets_unlocked(char *s, int size, FILE *stream);
+char *realpath(const char *path, char *resolved_path);
 
 #ifdef __cplusplus
 }
@@ -246,6 +247,15 @@ void call_fread_fwrite_fgets_unlocked(FILE *fp, size_t runtime_n,
   fgets_unlocked(buf, 4, fp);
   fgets_unlocked(buf, 0, fp);
   fgets_unlocked(buf, runtime_int, fp);
+}
+
+void call_realpath(const char *path, char *unknown_buf) {
+  char ok_buf[1024];
+  char small_buf[1023];
+  realpath(path, (char *)0);
+  realpath(path, unknown_buf);
+  realpath(path, ok_buf);
+  realpath(path, small_buf); // expected-warning {{'realpath' may overflow; destination buffer has size 1023, but at least 1024 bytes are required (or pass a null pointer to dynamically allocate)}}
 }
 
 void call_snprintf(double d, int n) {
@@ -542,6 +552,7 @@ void explicit_bzero(void *dst, size_t n);
 size_t fread_unlocked(void *ptr, size_t size, size_t nmemb, FILE *stream);
 size_t fwrite_unlocked(const void *ptr, size_t size, size_t nmemb, FILE *stream);
 char *fgets_unlocked(char *s, int size, FILE *stream);
+char *realpath(const char *path, char *resolved_path);
 
 void call_non_builtins(FILE *fp) {
   char src[20], dst[10];
@@ -551,6 +562,7 @@ void call_non_builtins(FILE *fp) {
   non_c_linkage::fread_unlocked(dst, 2, 10, fp);
   non_c_linkage::fwrite_unlocked(dst, 2, 10, fp);
   non_c_linkage::fgets_unlocked(dst, 20, fp);
+  non_c_linkage::realpath(src, dst);
 }
 } // namespace non_c_linkage
 #endif
