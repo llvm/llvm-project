@@ -443,7 +443,6 @@ struct VPlanTransforms {
   /// Once loop regions are replaced with explicit CFG, loops can step with
   /// variable vector lengths instead of fixed lengths. This transformation:
   ///  * Makes CurrentIteration-Phi concrete.
-  //   * Removes CanonicalIV and increment.
   static void convertToVariableLengthStep(VPlan &Plan);
 
   /// Lower abstract recipes to concrete ones, that can be codegen'd.
