@@ -1143,7 +1143,7 @@ Instruction *InstCombinerImpl::visitFMul(BinaryOperator &I) {
         I, Builder.CreateIntrinsic(Intrinsic::ldexp,
                                    {X->getType(), Y->getType()}, {X, Y}, &I));
 
-  if (SimplifyDemandedInstructionFPClass(I))
+  if (CLOpts.fmul_demanded_fpclass && SimplifyDemandedInstructionFPClass(I))
     return &I;
 
   return nullptr;
