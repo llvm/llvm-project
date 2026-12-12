@@ -13,6 +13,10 @@
 #include "mlir/IR/Action.h"
 #include "llvm/ADT/SmallVector.h"
 
+#include <mutex>
+#include <unordered_map>
+#include <utility>
+
 namespace mlir {
 namespace tracing {
 
@@ -82,8 +86,42 @@ public:
   /// execution.
   ExecutionContext(CallbackTy callback) { setCallback(callback); }
   ExecutionContext() = default;
+  ~ExecutionContext() = default;
 
-  /// Set the callback that is used to control the execution.
+  ExecutionContext(const ExecutionContext &other)
+      : onBreakpointControlExecutionCallback(
+            other.onBreakpointControlExecutionCallback),
+        observers(other.observers), breakpoints(other.breakpoints),
+        threadStates(other.threadStates) {}
+  ExecutionContext &operator=(const ExecutionContext &other) {
+    ExecutionContext tmp(other);
+    swap(tmp);
+    return *this;
+  }
+  ExecutionContext(ExecutionContext &&other)
+      : onBreakpointControlExecutionCallback(
+            std::move(other.onBreakpointControlExecutionCallback)),
+        observers(std::move(other.observers)),
+        breakpoints(std::move(other.breakpoints)),
+        threadStates(std::move(other.threadStates)) {}
+  ExecutionContext &operator=(ExecutionContext &&other) {
+    ExecutionContext tmp(std::move(other));
+    swap(tmp);
+    return *this;
+  }
+
+  void swap(ExecutionContext &other) {
+    using std::swap;
+    swap(onBreakpointControlExecutionCallback,
+         other.onBreakpointControlExecutionCallback);
+    swap(observers, other.observers);
+    swap(breakpoints, other.breakpoints);
+    swap(threadStates, other.threadStates);
+  }
+
+  /// Set the callback that is used to control the execution. Note that this
+  /// callback will be called from multiple threads concurrently when MLIR
+  /// multi-threading is enabled.
   void setCallback(CallbackTy callback) {
     onBreakpointControlExecutionCallback = callback;
   }
@@ -131,19 +169,32 @@ private:
   /// to control the execution.
   CallbackTy onBreakpointControlExecutionCallback;
 
-  /// Next point to stop execution as describe by `Control` enum.
-  /// This is handle by indicating at which levels of depth the next
-  /// break should happen.
-  std::optional<int> depthToBreak;
-
   /// Observers that are notified before and after the callback is executed.
   SmallVector<Observer *> observers;
 
   /// The list of managers that are queried for breakpoints.
   SmallVector<BreakpointManager *> breakpoints;
 
-  /// Stack of depths of actions that should be rerun.
-  SmallVector<int> rerunControlStack;
+  /// A per-thread state of the execution context controlling the action
+  /// processing.
+  struct ProcessingState {
+    /// The current stack of actions for which execution runs.
+    const ActionActiveStack *actionStack{nullptr};
+
+    /// Next point to stop execution as described by `Control` enum. This is
+    /// handle by indicating at which levels of depth the next break should
+    /// happen.
+    std::optional<int> depthToBreak{};
+
+    /// Stack of depths of actions that should be rerun.
+    SmallVector<int> rerunControlStack{};
+  };
+
+  /// A mutex protecting access to `threadStates`.
+  std::mutex threadStatesMutex;
+
+  /// A collection of states to manage multi-threaded action execution.
+  std::unordered_map<uint64_t, ProcessingState> threadStates;
 };
 
 } // namespace tracing
