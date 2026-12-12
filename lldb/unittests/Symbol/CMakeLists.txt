@@ -27,6 +27,7 @@ add_lldb_unittest(SymbolTests
     lldbPluginCPlusPlusLanguage
     lldbPluginObjectFileELF
     lldbPluginObjectFileMachO
+    lldbPluginObjectFileWasm
     lldbPluginSymbolFileDWARF
     lldbPluginSymbolFileSymtab
     lldbPluginSymbolLocatorDefault

@@ -631,21 +631,38 @@ ParseGlobals(DataExtractor &data) {
   return globals;
 }
 
-static llvm::Expected<std::vector<Symbol>>
+/// Names the data segments in \a segments from the name section and, unless
+/// \a symbols is null, adds symbols for the named functions and globals.
+static llvm::Error
 ParseNames(SectionSP code_section_sp, SectionSP global_section_sp,
            DataExtractor &name_data, const std::vector<WasmFunction> &functions,
            std::vector<WasmSegment> &segments,
            const std::vector<WasmGlobal> &globals,
-           uint32_t num_imported_functions, uint32_t num_imported_globals) {
+           uint32_t num_imported_functions, uint32_t num_imported_globals,
+           std::vector<Symbol> *symbols) {
 
   llvm::DataExtractor data = name_data.GetAsLLVM();
   llvm::DataExtractor::Cursor c(0);
-  std::vector<Symbol> symbols;
   while (c && c.tell() < data.size()) {
     const uint8_t type = data.getU8(c);
     llvm::Expected<uint32_t> size = GetULEB32(data, c);
     if (!size)
       return size.takeError();
+
+    auto skip_subsection = [&]() -> llvm::Error {
+      std::optional<lldb::offset_t> offset =
+          llvm::checkedAddUnsigned<lldb::offset_t>(c.tell(), *size);
+      if (!offset)
+        return llvm::joinErrors(
+            c.takeError(), llvm::createStringError("offset overflows 64 bits"));
+      c.seek(*offset);
+      return llvm::Error::success();
+    };
+    if (!symbols && type != llvm::wasm::WASM_NAMES_DATA_SEGMENT) {
+      if (llvm::Error error = skip_subsection())
+        return error;
+      continue;
+    }
 
     switch (type) {
     case llvm::wasm::WASM_NAMES_FUNCTION: {
@@ -666,26 +683,27 @@ ParseNames(SectionSP code_section_sp, SectionSP global_section_sp,
           continue;
 
         if (*idx < num_imported_functions) {
-          symbols.emplace_back(symbols.size(), *name, lldb::eSymbolTypeCode,
-                               /*external=*/true, /*is_debug=*/false,
-                               /*is_trampoline=*/false,
-                               /*is_artificial=*/false,
-                               /*section_sp=*/lldb::SectionSP(),
-                               /*value=*/0, /*size=*/0,
-                               /*size_is_valid=*/false,
-                               /*contains_linker_annotations=*/false,
-                               /*flags=*/0);
+          symbols->emplace_back(symbols->size(), *name, lldb::eSymbolTypeCode,
+                                /*external=*/true, /*is_debug=*/false,
+                                /*is_trampoline=*/false,
+                                /*is_artificial=*/false,
+                                /*section_sp=*/lldb::SectionSP(),
+                                /*value=*/0, /*size=*/0,
+                                /*size_is_valid=*/false,
+                                /*contains_linker_annotations=*/false,
+                                /*flags=*/0);
         } else {
           const WasmFunction &func = functions[*idx - num_imported_functions];
-          symbols.emplace_back(symbols.size(), *name, lldb::eSymbolTypeCode,
-                               /*external=*/false, /*is_debug=*/false,
-                               /*is_trampoline=*/false, /*is_artificial=*/false,
-                               code_section_sp, func.section_offset, func.size,
-                               /*size_is_valid=*/true,
-                               /*contains_linker_annotations=*/false,
-                               /*flags=*/0);
+          symbols->emplace_back(symbols->size(), *name, lldb::eSymbolTypeCode,
+                                /*external=*/false, /*is_debug=*/false,
+                                /*is_trampoline=*/false,
+                                /*is_artificial=*/false, code_section_sp,
+                                func.section_offset, func.size,
+                                /*size_is_valid=*/true,
+                                /*contains_linker_annotations=*/false,
+                                /*flags=*/0);
           if (func.code_offset)
-            symbols.back().SetPrologueByteSize(func.code_offset);
+            symbols->back().SetPrologueByteSize(func.code_offset);
         }
       }
     } break;
@@ -730,31 +748,24 @@ ParseNames(SectionSP code_section_sp, SectionSP global_section_sp,
         // The section is indexed rather than byte addressed, so a global spans
         // the one index it occupies. Bounding a read by the size of the value
         // is the section's business.
-        symbols.emplace_back(symbols.size(), *name, lldb::eSymbolTypeData,
-                             /*external=*/true, /*is_debug=*/false,
-                             /*is_trampoline=*/false, /*is_artificial=*/false,
-                             global_section_sp, /*offset=*/*idx,
-                             /*size=*/1,
-                             /*size_is_valid=*/true,
-                             /*contains_linker_annotations=*/false,
-                             /*flags=*/0);
+        symbols->emplace_back(symbols->size(), *name, lldb::eSymbolTypeData,
+                              /*external=*/true, /*is_debug=*/false,
+                              /*is_trampoline=*/false, /*is_artificial=*/false,
+                              global_section_sp, /*offset=*/*idx,
+                              /*size=*/1,
+                              /*size_is_valid=*/true,
+                              /*contains_linker_annotations=*/false,
+                              /*flags=*/0);
       }
     } break;
     case llvm::wasm::WASM_NAMES_LOCAL:
     default:
-      std::optional<lldb::offset_t> offset =
-          llvm::checkedAddUnsigned<lldb::offset_t>(c.tell(), *size);
-      if (!offset)
-        return llvm::joinErrors(
-            c.takeError(), llvm::createStringError("offset overflows 64 bits"));
-      c.seek(*offset);
+      if (llvm::Error error = skip_subsection())
+        return error;
     }
   }
 
-  if (!c)
-    return c.takeError();
-
-  return symbols;
+  return c.takeError();
 }
 
 struct WasmExport {
@@ -840,11 +851,86 @@ static void AddExportedDataSymbols(llvm::ArrayRef<WasmExport> exports,
 }
 
 void ObjectFileWasm::ParseSymtab(Symtab &symtab) {
-  for (const Symbol &symbol : m_symbols)
+  // Not built in CreateSections(): this runs again after ClearSymtab(), and
+  // not at all when the symbols come from the index cache.
+  bool incomplete = false;
+  for (const Symbol &symbol : BuildSymbols(incomplete))
     symtab.AddSymbol(symbol);
+  if (incomplete)
+    symtab.SetIsIncomplete(true);
 
   symtab.Finalize();
-  m_symbols.clear();
+}
+
+std::vector<Symbol> ObjectFileWasm::BuildSymbols(bool &incomplete) {
+  Log *log = GetLog(LLDBLog::Object);
+  // This creates the sections if needed, which sets m_sections_incomplete.
+  SectionList *section_list = GetSectionList();
+  if (!section_list)
+    return {};
+  if (m_sections_incomplete)
+    incomplete = true;
+  // Only a memory module can be incomplete, see Symtab::SetIsIncomplete().
+  auto parse_failed = [&]() {
+    if (IsInMemory())
+      incomplete = true;
+  };
+
+  std::vector<Symbol> symbols;
+  if (std::optional<section_info> names_info = GetSectionInfo("name")) {
+    // The name section refers to functions by index, so parse the code first.
+    std::vector<WasmFunction> functions;
+    if (std::optional<section_info> info =
+            GetSectionInfo(llvm::wasm::WASM_SEC_CODE)) {
+      DataExtractor code_data =
+          ReadImageData(info->offset, info->size, &incomplete);
+      llvm::Expected<std::vector<WasmFunction>> maybe_functions =
+          ParseFunctions(code_data);
+      if (!maybe_functions) {
+        LLDB_LOG_ERROR(log, maybe_functions.takeError(),
+                       "Failed to parse Wasm code section: {0}");
+        parse_failed();
+      } else {
+        functions = std::move(*maybe_functions);
+      }
+    }
+    DataExtractor names_data =
+        ReadImageData(names_info->offset, names_info->size, &incomplete);
+    // CreateSections() already named the data segments.
+    std::vector<WasmSegment> segments;
+    if (llvm::Error error = ParseNames(
+            section_list->FindSectionByType(lldb::eSectionTypeCode, false),
+            m_global_section_sp, names_data, functions, segments, m_globals,
+            m_num_imported_functions, m_num_imported_globals, &symbols)) {
+      LLDB_LOG_ERROR(log, std::move(error), "Failed to parse Wasm names: {0}");
+      symbols.clear();
+      parse_failed();
+    }
+  }
+
+  // The global index of an export counts imported globals, so it can be mapped
+  // to a global of this module only if the import section parsed.
+  if (!m_imports_parsed) {
+    if (GetSectionInfo(llvm::wasm::WASM_SEC_EXPORT))
+      parse_failed();
+    return symbols;
+  }
+
+  if (std::optional<section_info> info =
+          GetSectionInfo(llvm::wasm::WASM_SEC_EXPORT)) {
+    DataExtractor export_data =
+        ReadImageData(info->offset, info->size, &incomplete);
+    llvm::Expected<std::vector<WasmExport>> exports = ParseExports(export_data);
+    if (!exports) {
+      LLDB_LOG_ERROR(log, exports.takeError(),
+                     "Failed to parse Wasm export section: {0}");
+      parse_failed();
+    } else {
+      AddExportedDataSymbols(*exports, m_globals, m_num_imported_globals,
+                             m_global_section_sp, m_memory_sections, symbols);
+    }
+  }
+  return symbols;
 }
 
 static SectionType GetSectionTypeFromName(llvm::StringRef Name) {
@@ -939,36 +1025,30 @@ void ObjectFileWasm::CreateSections(SectionList &unified_section_list) {
     unified_section_list.AddSection(section_sp);
   }
 
-  // The name section contains names and indexes. First parse the data from the
-  // relevant sections so we can access it by its index.
-  std::vector<WasmFunction> functions;
+  // Only the data segments are named here, BuildSymbols() makes the symbols.
   std::vector<WasmSegment> segments;
 
-  // Parse the code section.
-  if (std::optional<section_info> info =
-          GetSectionInfo(llvm::wasm::WASM_SEC_CODE)) {
-    DataExtractor code_data = ReadImageData(info->offset, info->size);
-    llvm::Expected<std::vector<WasmFunction>> maybe_functions =
-        ParseFunctions(code_data);
-    if (!maybe_functions) {
-      LLDB_LOG_ERROR(log, maybe_functions.takeError(),
-                     "Failed to parse Wasm code section: {0}");
-    } else {
-      functions = *maybe_functions;
-    }
-  }
+  // Only a memory module can be incomplete, see Symtab::SetIsIncomplete().
+  // BuildSymbols() reports it.
+  m_sections_incomplete = false;
+  auto parse_failed = [&]() {
+    if (IsInMemory())
+      m_sections_incomplete = true;
+  };
 
   // Parse the import section. The counts are needed because the function and
   // global index spaces used in the name section include imports.
-  bool imports_parsed = true;
+  m_imports_parsed = true;
   if (std::optional<section_info> info =
           GetSectionInfo(llvm::wasm::WASM_SEC_IMPORT)) {
-    DataExtractor import_data = ReadImageData(info->offset, info->size);
+    DataExtractor import_data =
+        ReadImageData(info->offset, info->size, &m_sections_incomplete);
     llvm::Expected<WasmImports> imports = ParseImports(import_data);
     if (!imports) {
       LLDB_LOG_ERROR(log, imports.takeError(),
                      "Failed to parse Wasm import section: {0}");
-      imports_parsed = false;
+      m_imports_parsed = false;
+      parse_failed();
     } else {
       m_num_imported_functions = imports->functions;
       m_num_imported_globals = imports->globals;
@@ -978,11 +1058,13 @@ void ObjectFileWasm::CreateSections(SectionList &unified_section_list) {
   // Parse the global section.
   if (std::optional<section_info> info =
           GetSectionInfo(llvm::wasm::WASM_SEC_GLOBAL)) {
-    DataExtractor global_data = ReadImageData(info->offset, info->size);
+    DataExtractor global_data =
+        ReadImageData(info->offset, info->size, &m_sections_incomplete);
     llvm::Expected<std::vector<WasmGlobal>> globals = ParseGlobals(global_data);
     if (!globals) {
       LLDB_LOG_ERROR(log, globals.takeError(),
                      "Failed to parse Wasm global section: {0}");
+      parse_failed();
     } else {
       m_globals = *globals;
     }
@@ -992,12 +1074,14 @@ void ObjectFileWasm::CreateSections(SectionList &unified_section_list) {
   std::optional<section_info> data_info =
       GetSectionInfo(llvm::wasm::WASM_SEC_DATA);
   if (data_info) {
-    DataExtractor data_data = ReadImageData(data_info->offset, data_info->size);
+    DataExtractor data_data = ReadImageData(data_info->offset, data_info->size,
+                                            &m_sections_incomplete);
     llvm::Expected<std::vector<WasmSegment>> maybe_segments =
         ParseData(data_data);
     if (!maybe_segments) {
       LLDB_LOG_ERROR(log, maybe_segments.takeError(),
                      "Failed to parse Wasm data section: {0}");
+      parse_failed();
     } else {
       segments = *maybe_segments;
     }
@@ -1019,18 +1103,19 @@ void ObjectFileWasm::CreateSections(SectionList &unified_section_list) {
     m_sections_up->AddSection(global_section_sp);
     unified_section_list.AddSection(global_section_sp);
   }
+  m_global_section_sp = global_section_sp;
 
   if (std::optional<section_info> info = GetSectionInfo("name")) {
-    DataExtractor names_data = ReadImageData(info->offset, info->size);
-    llvm::Expected<std::vector<Symbol>> symbols = ParseNames(
-        m_sections_up->FindSectionByType(lldb::eSectionTypeCode, false),
-        global_section_sp, names_data, functions, segments, m_globals,
-        m_num_imported_functions, m_num_imported_globals);
-    if (!symbols) {
-      LLDB_LOG_ERROR(log, symbols.takeError(),
-                     "Failed to parse Wasm names: {0}");
-    } else {
-      m_symbols = *symbols;
+    DataExtractor names_data =
+        ReadImageData(info->offset, info->size, &m_sections_incomplete);
+    if (llvm::Error error = ParseNames(
+            m_sections_up->FindSectionByType(lldb::eSectionTypeCode, false),
+            global_section_sp, names_data, /*functions=*/{}, segments,
+            m_globals, m_num_imported_functions, m_num_imported_globals,
+            /*symbols=*/nullptr)) {
+      LLDB_LOG_ERROR(log, std::move(error),
+                     "Failed to parse Wasm data segment names: {0}");
+      parse_failed();
     }
   }
 
@@ -1088,11 +1173,13 @@ void ObjectFileWasm::CreateSections(SectionList &unified_section_list) {
   // still go through process memory.
   if (std::optional<section_info> mem_info =
           GetSectionInfo(llvm::wasm::WASM_SEC_MEMORY)) {
-    DataExtractor mem_data = ReadImageData(mem_info->offset, mem_info->size);
+    DataExtractor mem_data =
+        ReadImageData(mem_info->offset, mem_info->size, &m_sections_incomplete);
     llvm::Expected<uint64_t> memory_size = ParseMemoryMinSize(mem_data);
     if (!memory_size) {
       LLDB_LOG_ERROR(log, memory_size.takeError(),
                      "Failed to parse Wasm memory section: {0}");
+      parse_failed();
     } else if (*memory_size > static_data_end) {
       SectionSP bss_sp = std::make_shared<Section>(
           GetModule(),
@@ -1107,24 +1194,7 @@ void ObjectFileWasm::CreateSections(SectionList &unified_section_list) {
       memory_sections.push_back(bss_sp);
     }
   }
-
-  // The global index of an export counts imported globals, so it can be mapped
-  // to a global of this module only if the import section parsed.
-  if (!imports_parsed)
-    return;
-
-  if (std::optional<section_info> info =
-          GetSectionInfo(llvm::wasm::WASM_SEC_EXPORT)) {
-    DataExtractor export_data = ReadImageData(info->offset, info->size);
-    llvm::Expected<std::vector<WasmExport>> exports = ParseExports(export_data);
-    if (!exports) {
-      LLDB_LOG_ERROR(log, exports.takeError(),
-                     "Failed to parse Wasm export section: {0}");
-    } else {
-      AddExportedDataSymbols(*exports, m_globals, m_num_imported_globals,
-                             global_section_sp, memory_sections, m_symbols);
-    }
-  }
+  m_memory_sections = std::move(memory_sections);
 }
 
 size_t ObjectFileWasm::ReadSectionData(Section *section,
@@ -1214,7 +1284,8 @@ bool ObjectFileWasm::SetLoadAddress(Target &target, lldb::addr_t load_address,
   return num_loaded_sections > 0;
 }
 
-DataExtractor ObjectFileWasm::ReadImageData(offset_t offset, uint32_t size) {
+DataExtractor ObjectFileWasm::ReadImageData(offset_t offset, uint32_t size,
+                                            bool *incomplete) {
   DataExtractor data;
   if (m_file) {
     if (offset < GetByteSize()) {
@@ -1233,11 +1304,17 @@ DataExtractor ObjectFileWasm::ReadImageData(offset_t offset, uint32_t size) {
         DataBufferSP buffer_sp(data_up.release());
         data.SetData(buffer_sp);
       }
+      if (incomplete && bytes_read < size)
+        *incomplete = true;
     } else if (offset < m_data_nsp->GetByteSize()) {
-      size = std::min(static_cast<uint64_t>(size),
-                      m_data_nsp->GetByteSize() - offset);
+      const uint64_t available = m_data_nsp->GetByteSize() - offset;
+      if (incomplete && available < size)
+        *incomplete = true;
+      size = std::min(static_cast<uint64_t>(size), available);
       return DataExtractor(m_data_nsp->GetDataStart() + offset, size,
                            GetByteOrder(), GetAddressByteSize());
+    } else if (incomplete && size > 0) {
+      *incomplete = true;
     }
   }
   data.SetByteOrder(GetByteOrder());

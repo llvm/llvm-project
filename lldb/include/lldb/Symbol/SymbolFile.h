@@ -388,8 +388,10 @@ public:
   /// update the symbols already in it.
   ///
   /// \return
-  ///     True if any symbol was added or changed, which marks the symbol table
-  ///     with lldb::eSymtabStateSymbolFileAddedSymbols.
+  ///     True if any symbol was added or changed, including a symbol renamed
+  ///     in place. That marks the symbol table with
+  ///     lldb::eSymtabStateSymbolFileAddedSymbols and makes it rebuild its
+  ///     name indexes, see Symtab::SetSymbolFileAddedSymbols().
   virtual bool AddOrModifySymbols(Symtab &symtab) { return false; }
 
   /// Notify the SymbolFile that the file addresses in the Sections
