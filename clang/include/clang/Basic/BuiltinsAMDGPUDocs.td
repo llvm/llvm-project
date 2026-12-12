@@ -839,8 +839,42 @@ created with ``__builtin_amdgcn_make_buffer_rsrc``. The address is formed from
 the resource base plus ``offset`` and ``soffset``; the ``raw`` addressing form
 does not take a record index.
 
-Each builtin requires the target feature listed in its description, and is only
-available when that feature is enabled for the target.
+A builtin that lists a required target feature is only available when that
+feature is enabled for the target.
+}];
+}
+
+def DocRawBufferAtomicSwapI32 : Documentation {
+  let Category = DocCatRawBufferAtomic;
+  let Content = [{
+Atomically replaces a 32-bit value in a buffer with ``vdata`` and returns
+the value previously stored there.
+
+- ``vdata``: replacement value.
+- ``rsrc``: buffer resource descriptor.
+- ``offset``: byte offset from the base of the buffer, held in a VGPR.
+- ``soffset``: additional byte offset, held in an SGPR.
+- ``aux``: cache-policy and control flags. Must be a compile-time constant.
+  The encoding is target-dependent; see the corresponding field of
+  ``__builtin_amdgcn_s_buffer_load_*`` for the common fields.
+}];
+}
+
+def DocRawBufferAtomicCmpSwapI32 : Documentation {
+  let Category = DocCatRawBufferAtomic;
+  let Content = [{
+Atomically compares a 32-bit value in a buffer with ``compare`` and replaces it
+with ``vdata`` if they are equal. Returns the value previously stored there,
+whether or not the comparison succeeds.
+
+- ``vdata``: replacement value.
+- ``compare``: value to compare with the value in memory.
+- ``rsrc``: buffer resource descriptor.
+- ``offset``: byte offset from the base of the buffer, held in a VGPR.
+- ``soffset``: additional byte offset, held in an SGPR.
+- ``aux``: cache-policy and control flags. Must be a compile-time constant.
+  The encoding is target-dependent; see the corresponding field of
+  ``__builtin_amdgcn_s_buffer_load_*`` for the common fields.
 }];
 }
 
