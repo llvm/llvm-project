@@ -1760,14 +1760,24 @@ bool AArch64LegalizerInfo::legalizeICMP(MachineInstr &MI,
 bool AArch64LegalizerInfo::legalizeRotate(MachineInstr &MI,
                                           MachineRegisterInfo &MRI,
                                           LegalizerHelper &Helper) const {
-  // To allow for imported patterns to match, we ensure that the rotate amount
-  // is 64b with an extension.
   Register AmtReg = MI.getOperand(2).getReg();
+  // Rotate values narrower than 32 bits on 32 bits by repeating them, unless
+  // the amount is constant, where shifts are cheaper.
+  LLT Ty = MRI.getType(MI.getOperand(0).getReg());
+  if (Ty.getSizeInBits() < 32) {
+    if (getIConstantVRegValWithLookThrough(AmtReg, MRI))
+      return Helper.lowerRotate(MI) == LegalizerHelper::Legalized;
+    return Helper.widenScalar(MI, 0, LLT::integer(32)) ==
+           LegalizerHelper::Legalized;
+  }
+  // To allow for imported patterns to match, we ensure that the rotate amount
+  // is 64b with an extension. Only the low bits of the amount are used, so any
+  // extension will do.
   LLT AmtTy = MRI.getType(AmtReg);
   (void)AmtTy;
   assert(AmtTy.isScalar() && "Expected a scalar rotate");
   assert(AmtTy.getSizeInBits() < 64 && "Expected this rotate to be legal");
-  auto NewAmt = Helper.MIRBuilder.buildZExt(LLT::integer(64), AmtReg);
+  auto NewAmt = Helper.MIRBuilder.buildAnyExt(LLT::integer(64), AmtReg);
   Helper.Observer.changingInstr(MI);
   MI.getOperand(2).setReg(NewAmt.getReg(0));
   Helper.Observer.changedInstr(MI);
