@@ -136,6 +136,7 @@ define float @nexttowardf_nan_with_payload() {
 
 define double @nexttoward_pos_overflow() {
 ; CHECK-LABEL: define double @nexttoward_pos_overflow() {
+; CHECK-NEXT:    [[NEXT:%.*]] = call double @nexttoward(double f0x7FEFFFFFFFFFFFFF, fp128 +inf)
 ; CHECK-NEXT:    ret double +inf
 ;
   %pos_max = load double, ptr @dbl_pos_max
@@ -147,6 +148,7 @@ define double @nexttoward_pos_overflow() {
 
 define float @nexttowardf_pos_overflow () {
 ; CHECK-LABEL: define float @nexttowardf_pos_overflow() {
+; CHECK-NEXT:    [[NEXT:%.*]] = call float @nexttowardf(float f0x7F7FFFFF, fp128 +inf)
 ; CHECK-NEXT:    ret float +inf
 ;
   %pos_max = load float, ptr @flt_pos_max
@@ -158,6 +160,7 @@ define float @nexttowardf_pos_overflow () {
 
 define double @nexttoward_neg_overflow() {
 ; CHECK-LABEL: define double @nexttoward_neg_overflow() {
+; CHECK-NEXT:    [[NEXT:%.*]] = call double @nexttoward(double f0xFFEFFFFFFFFFFFFF, fp128 -inf)
 ; CHECK-NEXT:    ret double -inf
 ;
   %neg_max = load double, ptr @dbl_neg_max
@@ -169,6 +172,7 @@ define double @nexttoward_neg_overflow() {
 
 define float @nexttowardf_neg_overflow() {
 ; CHECK-LABEL: define float @nexttowardf_neg_overflow() {
+; CHECK-NEXT:    [[NEXT:%.*]] = call float @nexttowardf(float f0xFF7FFFFF, fp128 -inf)
 ; CHECK-NEXT:    ret float -inf
 ;
   %neg_max = load float, ptr @flt_neg_max
