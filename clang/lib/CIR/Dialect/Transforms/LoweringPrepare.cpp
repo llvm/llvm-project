@@ -96,6 +96,7 @@ struct LoweringPreparePass
   void lowerLocalInitOp(cir::LocalInitOp op);
   void lowerRegisterExitDtorOp(cir::RegisterExitDtorOp op);
   void lowerStdOp(cir::StdOpInterface op);
+  void lowerTernaryOp(cir::TernaryOp op);
 
   /// Return the FuncOp called by `callOp`.  Uses the cached `symbolTables`
   /// member to avoid the O(M) module-wide scan that the static
@@ -2818,6 +2819,34 @@ void LoweringPreparePass::lowerStdOp(cir::StdOpInterface typedOp) {
   op->erase();
 }
 
+/// If `cond` is the result of a chain of cir.not ops, sets it to the input of
+/// the innermost cir.not, erasing each cir.not left without uses.  Returns true
+/// if the chain has an odd length, which inverts the condition.
+static bool stripNotsFromCondition(mlir::OpOperand &cond) {
+  bool inverted = false;
+  while (auto notOp = cond.get().getDefiningOp<cir::NotOp>()) {
+    cond.set(notOp.getInput());
+    if (notOp->use_empty())
+      notOp.erase();
+    inverted = !inverted;
+  }
+  return inverted;
+}
+
+/// Swaps the bodies of `a` and `b`.  std::swap on the block lists does not
+/// update each block's parent region, so the bodies move with takeBody.
+static void swapRegions(mlir::Region &a, mlir::Region &b) {
+  mlir::Region aBody;
+  aBody.takeBody(a);
+  a.takeBody(b);
+  b.takeBody(aBody);
+}
+
+void LoweringPreparePass::lowerTernaryOp(cir::TernaryOp op) {
+  if (stripNotsFromCondition(op.getCondMutable()))
+    swapRegions(op.getTrueRegion(), op.getFalseRegion());
+}
+
 void LoweringPreparePass::runOnOp(mlir::Operation *op) {
   if (auto arrayCtor = dyn_cast<cir::ArrayCtor>(op)) {
     lowerArrayCtor(arrayCtor);
@@ -2867,6 +2896,8 @@ void LoweringPreparePass::runOnOp(mlir::Operation *op) {
     lowerThreeWayCmpOp(threeWayCmp);
   } else if (auto initOp = dyn_cast<cir::LocalInitOp>(op)) {
     lowerLocalInitOp(initOp);
+  } else if (auto ternaryOp = dyn_cast<cir::TernaryOp>(op)) {
+    lowerTernaryOp(ternaryOp);
   }
 }
 
@@ -3557,7 +3588,7 @@ void LoweringPreparePass::runOnOperation() {
   llvm::SmallVector<mlir::Operation *> opsToTransform;
 
   mlirModule->walk([&](mlir::Operation *op) {
-    if (mlir::isa<cir::ArrayCtor, cir::ArrayDtor, cir::CastOp,
+    if (mlir::isa<cir::TernaryOp, cir::ArrayCtor, cir::ArrayDtor, cir::CastOp,
                   cir::ComplexConjOp, cir::ComplexMulOp, cir::ComplexDivOp,
                   cir::ComplexFMulOp, cir::ComplexFDivOp, cir::DynamicCastOp,
                   cir::FuncOp, cir::CallOp, cir::GetGlobalOp, cir::GlobalOp,
