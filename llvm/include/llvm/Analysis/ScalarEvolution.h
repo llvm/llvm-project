@@ -157,18 +157,17 @@ struct SCEVUseT : private PointerIntPair<SCEVPtrT, 2> {
   /// both hold for either.
   static SCEVUseT getCommon(SCEVUseT A, SCEVUseT B);
 
-  /// Return the flags for this SCEVUse, which is the union of the use-specific
-  /// flags and the underlying SCEV's flags, masked by \p Mask.
-  SCEVFlags getNoWrapFlags(SCEVFlags Mask = SCEVFlags::FlagsNoWrapMask) const;
+  /// Return the combined flags for this SCEVUse, which is the union of the
+  /// use-specific flags and the underlying SCEV's flags, masked by \p Mask.
+  SCEVFlags getCombinedFlags(SCEVFlags Mask = SCEVFlags::FlagsMask) const;
 
   /// Return only the use-specific flags without the underlying SCEV's flags.
-  SCEVFlags getUseNoWrapFlags() const {
-    return static_cast<SCEVFlags>(Base::getInt() << 1) &
-           SCEVFlags::FlagsNoWrapMask;
+  SCEVFlags getUseFlags() const {
+    return static_cast<SCEVFlags>(Base::getInt() << 1) & SCEVFlags::FlagsMask;
   }
 
   /// Returns a pair of expression and use-specific flags respectively.
-  SCEVFlagsPair getNoWrapFlagsPair() const;
+  SCEVFlagsPair getFlagsPair() const;
 
   /// Returns the flags safe to propagate in folds established based on the
   /// flags in \p CheckedFlags.
@@ -2854,7 +2853,7 @@ inline SCEVUse SCEVUseT<const SCEV *>::getCommon(SCEVUse A, SCEVUse B) {
 template <typename SCEVPtrT>
 void SCEVUseT<SCEVPtrT>::print(raw_ostream &OS) const {
   getPointer()->print(OS);
-  SCEVFlags Flags = getUseNoWrapFlags();
+  SCEVFlags Flags = getUseFlags();
   if (any(Flags & SCEV::FlagNUW))
     OS << "<u nuw>";
   if (any(Flags & SCEV::FlagNSW))
