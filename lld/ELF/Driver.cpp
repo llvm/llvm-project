@@ -2511,7 +2511,10 @@ static void handleUndefinedGlob(Ctx &ctx, StringRef arg) {
   ArrayRef<Symbol *> syms = ctx.symtab->getSymbols();
   SmallVector<uint8_t, 0> matched(syms.size());
   parallelFor(0, syms.size(), [&](size_t i) {
-    matched[i] = !syms[i]->isPlaceholder() && pat->match(syms[i]->getName());
+    Symbol *sym = syms[i];
+    matched[i] = !sym->isPlaceholder() &&
+                 (!sym->isUsedInRegularObj || sym->isLazy()) &&
+                 pat->match(sym->getName());
   });
   // handleUndefined may append to the symbol table, invalidating syms.
   for (size_t i : llvm::seq(matched.size()))
