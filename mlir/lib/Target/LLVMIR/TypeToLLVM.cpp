@@ -195,3 +195,9 @@ unsigned LLVM::TypeToLLVMIRTranslator::getPreferredAlignment(
     Type type, const llvm::DataLayout &layout) {
   return layout.getPrefTypeAlign(translateType(type)).value();
 }
+
+unsigned
+LLVM::TypeToLLVMIRTranslator::getABIAlignment(Type type,
+                                              const llvm::DataLayout &layout) {
+  return layout.getABITypeAlign(translateType(type)).value();
+}
