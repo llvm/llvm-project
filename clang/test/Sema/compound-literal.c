@@ -54,3 +54,73 @@ void vla(int n) {
   (void)(int[size]){1,2,3}; // expected-error {{compound literal cannot be of variable-length array type}}
   (void)(int[size]){1,2,3,4,5}; // expected-error {{compound literal cannot be of variable-length array type}}
 }
+
+// GH87867
+int foo(int *a, int b) {
+    return 0;
+}
+
+int gh87867_x;
+struct{int t;} a = (struct {
+    __typeof__(foo(&(struct { int t; }){.t = gh87867_x}.t, 0)) t; // expected-error {{initializer element is not a compile-time constant}}
+}){0};
+
+void inside_a_func(void){
+    int x;
+    (void)(struct {
+        __typeof__(foo(&(struct { int t; }){.t = x}.t, 0)) t;
+    }){0};
+}
+
+// GH143613
+#define bitcast(type, value) \
+    (((union{ __typeof__(value) src; type dst; }){ (value) }).dst)
+
+
+double placeholder = 10.0;
+double bar = bitcast(double, placeholder);  // expected-error {{initializer element is not a compile-time constant}}
+
+int gh143613_test(void)
+{
+    int foo = 4;
+    foo = bitcast(int, bitcast(double, foo));
+    return 0;
+}
+
+// GH25689
+extern void *blah(void *arg);
+
+const void *test2(const void *arg)
+{
+    return blah( ( {                      // expected-warning {{use of GNU statement expression extension}}
+        union {
+            __typeof__((*(const void * []) { (arg) })) _value;
+            void * _cast;
+        } _union;
+        _union._value = ((*(const void * []) { (arg) }));
+        _union._cast;
+    } ) );
+}
+
+#define CAST_FROM_TO(from_type, to_type, value) \
+    ( { \
+        union { \
+            from_type _value; \
+            to_type _cast; \
+        } _union = { ._value = (value) }; \
+        _union._cast; \
+    } )
+#define CAST_TO(to_type, value) CAST_FROM_TO(__typeof__(value), to_type, value)
+
+
+struct idelay {
+    unsigned int value : 5;
+};
+
+void hw_write_rev_clk_idelay(struct idelay *idelay, unsigned int delay)
+{
+    unsigned int temp_val = CAST_TO(unsigned int,    // expected-warning {{use of GNU statement expression extension}}
+         ((struct idelay) { .value = delay & 0x1F } ));
+    unsigned int *temp_reg = (unsigned int *) idelay;
+    *temp_reg = temp_val;
+}
