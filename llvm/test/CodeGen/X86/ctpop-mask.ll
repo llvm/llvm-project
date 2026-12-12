@@ -193,7 +193,7 @@ define i64 @ctpop_mask4(i64 %x) nounwind readnone {
 ; X86-NO-POPCOUNT-NEXT:    andl $15, %eax
 ; X86-NO-POPCOUNT-NEXT:    imull $134480385, %eax, %eax # imm = 0x8040201
 ; X86-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X86-NO-POPCOUNT-NEXT:    andl $17895697, %eax # imm = 0x1111111
+; X86-NO-POPCOUNT-NEXT:    andl $16843009, %eax # imm = 0x1010101
 ; X86-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X86-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X86-NO-POPCOUNT-NEXT:    xorl %edx, %edx
@@ -234,7 +234,7 @@ define i32 @ctpop_shifted_mask4(i32 %x) nounwind readnone {
 ; X86-NO-POPCOUNT-NEXT:    andl $15, %eax
 ; X86-NO-POPCOUNT-NEXT:    imull $134480385, %eax, %eax # imm = 0x8040201
 ; X86-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X86-NO-POPCOUNT-NEXT:    andl $17895697, %eax # imm = 0x1111111
+; X86-NO-POPCOUNT-NEXT:    andl $16843009, %eax # imm = 0x1010101
 ; X86-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X86-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X86-NO-POPCOUNT-NEXT:    retl
@@ -317,7 +317,7 @@ define i32 @ctpop_shifted_mask5(i32 %x) nounwind readnone {
 ; X86-NO-POPCOUNT-NEXT:    andl $23, %eax
 ; X86-NO-POPCOUNT-NEXT:    imull $134480385, %eax, %eax # imm = 0x8040201
 ; X86-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X86-NO-POPCOUNT-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; X86-NO-POPCOUNT-NEXT:    andl $285278464, %eax # imm = 0x11010100
 ; X86-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X86-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X86-NO-POPCOUNT-NEXT:    retl
@@ -328,7 +328,7 @@ define i32 @ctpop_shifted_mask5(i32 %x) nounwind readnone {
 ; X64-NO-POPCOUNT-NEXT:    andl $23, %edi
 ; X64-NO-POPCOUNT-NEXT:    imull $134480385, %edi, %eax # imm = 0x8040201
 ; X64-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X64-NO-POPCOUNT-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; X64-NO-POPCOUNT-NEXT:    andl $285278464, %eax # imm = 0x11010100
 ; X64-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X64-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X64-NO-POPCOUNT-NEXT:    retq
@@ -398,7 +398,7 @@ define i64 @ctpop_shifted_mask6(i64 %x) nounwind readnone {
 ; X86-NO-POPCOUNT-NEXT:    andl $51, %eax
 ; X86-NO-POPCOUNT-NEXT:    imull $134480385, %eax, %eax # imm = 0x8040201
 ; X86-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X86-NO-POPCOUNT-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; X86-NO-POPCOUNT-NEXT:    andl $286326784, %eax # imm = 0x11110000
 ; X86-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X86-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X86-NO-POPCOUNT-NEXT:    xorl %edx, %edx
@@ -410,7 +410,7 @@ define i64 @ctpop_shifted_mask6(i64 %x) nounwind readnone {
 ; X64-NO-POPCOUNT-NEXT:    andl $51, %edi
 ; X64-NO-POPCOUNT-NEXT:    imull $134480385, %edi, %eax # imm = 0x8040201
 ; X64-NO-POPCOUNT-NEXT:    shrl $3, %eax
-; X64-NO-POPCOUNT-NEXT:    andl $286331153, %eax # imm = 0x11111111
+; X64-NO-POPCOUNT-NEXT:    andl $286326784, %eax # imm = 0x11110000
 ; X64-NO-POPCOUNT-NEXT:    imull $286331153, %eax, %eax # imm = 0x11111111
 ; X64-NO-POPCOUNT-NEXT:    shrl $28, %eax
 ; X64-NO-POPCOUNT-NEXT:    retq
