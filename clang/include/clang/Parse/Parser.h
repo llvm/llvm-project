@@ -3141,6 +3141,15 @@ public:
                                       T.getLocation());
   }
 
+  /// Whether the current token is the Safe C++ 'unsafe' type qualifier. When
+  /// the next token could only follow a declarator-id, 'unsafe' is instead
+  /// the name being declared, as in 'int unsafe = 0;'.
+  bool isSafeCxxUnsafeQualifier() {
+    return isSafeCxxKeyword(Tok, Ident_unsafe) &&
+           NextToken().isNoneOf(tok::semi, tok::equal, tok::l_square,
+                                tok::l_brace, tok::l_paren, tok::colon);
+  }
+
   /// Whether a '^' at \p Loc forms a Safe C++ borrow rather than a block
   /// pointer: in C++ where `#feature on safety` is in effect.
   bool isSafeCxxBorrowCaret(SourceLocation Loc) const {

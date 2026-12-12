@@ -676,7 +676,7 @@ ExprResult Sema::DefaultLvalueConversion(Expr *E) {
   if (getLangOpts().CPlusPlus) {
     if (T == Context.OverloadTy || (T->isRecordType() && !getLangOpts().HLSL) ||
         (T->isDependentType() && !T->isAnyPointerType() &&
-         !T->isMemberPointerType()))
+         !T->isMemberPointerType() && !T->isBorrowType()))
       return E;
   }
 

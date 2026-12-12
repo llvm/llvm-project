@@ -396,7 +396,10 @@ public:
     TQ_unaligned   = 8,
     // This has no corresponding Qualifiers::TQ value, because it's not treated
     // as a qualifier in our type system.
-    TQ_atomic      = 16
+    TQ_atomic      = 16,
+    // Safe C++ 'unsafe'; an extended qualifier (Qualifiers::hasUnsafe), not a
+    // Qualifiers::TQ value.
+    TQ_unsafe      = 32
   };
 
   /// ParsedSpecifiers - Flags to query which specifiers were applied.  This is
@@ -453,7 +456,7 @@ private:
 
   // type-qualifiers
   LLVM_PREFERRED_TYPE(TQ)
-  unsigned TypeQualifiers : 5;  // Bitwise OR of TQ.
+  unsigned TypeQualifiers : 6;  // Bitwise OR of TQ.
 
   // overflow behavior qualifiers
   LLVM_PREFERRED_TYPE(OverflowBehaviorState)
@@ -515,7 +518,7 @@ private:
   SourceLocation TSTNameLoc;
   SourceRange TypeofParensRange;
   SourceLocation TQ_constLoc, TQ_restrictLoc, TQ_volatileLoc, TQ_atomicLoc,
-      TQ_unalignedLoc;
+      TQ_unalignedLoc, TQ_unsafeLoc;
   SourceLocation OB_Loc;
   SourceLocation FS_inlineLoc, FS_virtualLoc, FS_explicitLoc, FS_noreturnLoc;
   SourceLocation FS_explicitCloseParenLoc;
@@ -704,6 +707,7 @@ public:
   SourceLocation getVolatileSpecLoc() const { return TQ_volatileLoc; }
   SourceLocation getAtomicSpecLoc() const { return TQ_atomicLoc; }
   SourceLocation getUnalignedSpecLoc() const { return TQ_unalignedLoc; }
+  SourceLocation getUnsafeSpecLoc() const { return TQ_unsafeLoc; }
   SourceLocation getPipeLoc() const { return TQ_pipeLoc; }
   SourceLocation getEllipsisLoc() const { return EllipsisLoc; }
 
@@ -734,6 +738,7 @@ public:
     TQ_volatileLoc = SourceLocation();
     TQ_atomicLoc = SourceLocation();
     TQ_unalignedLoc = SourceLocation();
+    TQ_unsafeLoc = SourceLocation();
     TQ_pipeLoc = SourceLocation();
     OB_state = static_cast<unsigned>(OverflowBehaviorState::Unspecified);
     OB_Loc = SourceLocation();
@@ -1384,7 +1389,7 @@ struct DeclaratorChunk {
   struct PointerTypeInfo {
     /// The type qualifiers: const/volatile/restrict/unaligned/atomic.
     LLVM_PREFERRED_TYPE(DeclSpec::TQ)
-    unsigned TypeQuals : 5;
+    unsigned TypeQuals : 6;
 
     /// The location of the const-qualifier, if any.
     SourceLocation ConstQualLoc;
@@ -1446,7 +1451,7 @@ struct DeclaratorChunk {
     /// The type qualifiers for the array:
     /// const/volatile/restrict/__unaligned/_Atomic.
     LLVM_PREFERRED_TYPE(DeclSpec::TQ)
-    unsigned TypeQuals : 5;
+    unsigned TypeQuals : 6;
 
     /// True if this dimension included the 'static' keyword.
     LLVM_PREFERRED_TYPE(bool)
@@ -1752,7 +1757,7 @@ struct DeclaratorChunk {
     /// For now, sema will catch these as invalid.
     /// The type qualifiers: const/volatile/restrict/__unaligned/_Atomic.
     LLVM_PREFERRED_TYPE(DeclSpec::TQ)
-    unsigned TypeQuals : 5;
+    unsigned TypeQuals : 6;
 
     void destroy() {
     }
@@ -1761,7 +1766,7 @@ struct DeclaratorChunk {
   struct MemberPointerTypeInfo {
     /// The type qualifiers: const/volatile/restrict/__unaligned/_Atomic.
     LLVM_PREFERRED_TYPE(DeclSpec::TQ)
-    unsigned TypeQuals : 5;
+    unsigned TypeQuals : 6;
     /// Location of the '*' token.
     SourceLocation StarLoc;
     // CXXScopeSpec has a constructor, so it can't be a direct member.

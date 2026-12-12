@@ -854,7 +854,8 @@ Parser::TPResult Parser::TryParsePtrOperatorSeq() {
       while (Tok.isOneOf(tok::kw_const, tok::kw_volatile, tok::kw_restrict,
                          tok::kw__Nonnull, tok::kw__Nullable,
                          tok::kw__Nullable_result, tok::kw__Null_unspecified,
-                         tok::kw__Atomic))
+                         tok::kw__Atomic) ||
+             isSafeCxxUnsafeQualifier())
         ConsumeToken();
 
       // The lifetime argument of a Safe C++ borrow, as in 'int^/a'.
@@ -1136,6 +1137,10 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
     if (isSafeCxxMutKeyword() || isSafeCxxAddrKeyword() ||
         isSafeCxxRelocationKeyword())
       return TPResult::False;
+
+    // Safe C++: the 'unsafe' type qualifier.
+    if (isSafeCxxUnsafeQualifier())
+      return TPResult::True;
 
     if (GetLookAheadToken(1).is(tok::ellipsis) &&
         GetLookAheadToken(2).is(tok::l_square)) {

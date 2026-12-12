@@ -2885,6 +2885,10 @@ void CXXNameMangler::mangleQualifiers(Qualifiers Quals, const DependentAddressSp
   // Vendor qualifiers come first and if they are order-insensitive they must
   // be emitted in reversed alphabetical order, see Itanium ABI 5.1.5.
 
+  // Safe C++: <type> ::= U "unsafe"
+  if (Quals.hasUnsafe())
+    mangleVendorQualifier("unsafe");
+
   // <type> ::= U <addrspace-expr>
   if (DAST) {
     Out << "U2ASI";
@@ -7306,7 +7310,8 @@ bool CXXNameMangler::mangleSubstitution(const NamedDecl *ND) {
 /// substitutions.
 static bool hasMangledSubstitutionQualifiers(QualType T) {
   Qualifiers Qs = T.getQualifiers();
-  return Qs.getCVRQualifiers() || Qs.hasAddressSpace() || Qs.hasUnaligned();
+  return Qs.getCVRQualifiers() || Qs.hasAddressSpace() || Qs.hasUnaligned() ||
+         Qs.hasUnsafe();
 }
 
 bool CXXNameMangler::mangleSubstitution(QualType T) {

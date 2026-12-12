@@ -169,6 +169,34 @@ static const CXXDestructorDecl *getNonTrivialDestructor(const ASTContext &Ctx,
   return RD->getDestructor();
 }
 
+/// Whether \p T is qualified with the Safe C++ 'unsafe' type qualifier.
+static bool isUnsafeQualified(QualType T) {
+  return !T.isNull() && T.getQualifiers().hasUnsafe();
+}
+
+/// Whether \p E is an operand of 'unsafe'-qualified type. The operand may be
+/// read, converted, or copied implicitly, which drops the qualifier from the
+/// resulting prvalue, so the implicit steps are looked through.
+static bool isUnsafeQualifiedOperand(const Expr *E) {
+  while (E) {
+    if (isUnsafeQualified(E->getType()))
+      return true;
+    E = E->IgnoreParens();
+    if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E))
+      E = ICE->getSubExpr();
+    else if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(E))
+      E = MTE->getSubExpr();
+    else if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(E))
+      E = BTE->getSubExpr();
+    else if (const auto *CE = dyn_cast<CXXConstructExpr>(E);
+             CE && !isa<CXXTemporaryObjectExpr>(CE) && CE->getNumArgs() == 1)
+      E = CE->getArg(0);
+    else
+      return false;
+  }
+  return false;
+}
+
 namespace {
 
 /// The operations that are not allowed in a safe context. The order of the
@@ -209,6 +237,13 @@ struct UnsafeOp {
 ///
 /// Unsafe blocks and conditions marked 'unsafe' are not searched, nor are
 /// unevaluated operands or the bodies of lambdas.
+///
+/// Operations on operands of 'unsafe'-qualified type are exempt: pointer
+/// operations on an unsafe-qualified pointer, and calls with an
+/// unsafe-qualified argument or object. The constructor, conversion and
+/// destructor calls that initialize and destroy an unsafe-qualified object,
+/// including a parameter declared with an unsafe-qualified type, are exempt,
+/// as are the parameter initializations of an exempt call.
 class UnsafeOperationFinder
     : public ConstEvaluatedExprVisitor<UnsafeOperationFinder> {
   using Inherited = ConstEvaluatedExprVisitor<UnsafeOperationFinder>;
@@ -329,6 +364,8 @@ public:
       const auto *VD = dyn_cast<VarDecl>(D);
       if (!VD || !VD->hasLocalStorage())
         continue;
+      if (isUnsafeQualified(VD->getType()))
+        continue;
       if (const CXXDestructorDecl *Dtor =
               getNonTrivialDestructor(Context, VD->getType());
           Dtor && !isSafeToCall(Ctx,Dtor))
@@ -338,9 +375,15 @@ public:
   }
 
   void VisitCallExpr(const CallExpr *CE) {
+    const FunctionDecl *FD = CE->getDirectCallee();
+    exemptUnsafeParamInits(FD, CE->arguments(),
+                           isa<CXXOperatorCallExpr>(CE) &&
+                               isa_and_nonnull<CXXMethodDecl>(FD));
     // A call recovered from an error has already been diagnosed.
     if (!CE->containsErrors() && !isSafeCallee(CE)) {
-      if (const FunctionDecl *FD = CE->getDirectCallee())
+      if (ExemptInits.count(CE) || isExemptCall(CE))
+        exemptParamInits(CE->arguments());
+      else if (FD)
         found(CE, UnsafeOpKind::Call, FD);
       else
         found(CE, UnsafeOpKind::IndirectCall);
@@ -349,14 +392,22 @@ public:
   }
 
   void VisitCXXConstructExpr(const CXXConstructExpr *E) {
-    if (!isSafeToCall(Ctx,E->getConstructor()))
-      found(E, UnsafeOpKind::Construct, E->getConstructor());
+    const CXXConstructorDecl *Ctor = E->getConstructor();
+    exemptUnsafeParamInits(Ctor, E->arguments(), /*SkipObject=*/false);
+    if (!isSafeToCall(Ctx, Ctor)) {
+      if (ExemptInits.count(E) || isUnsafeQualified(E->getType()) ||
+          llvm::any_of(E->arguments(), isUnsafeQualifiedOperand))
+        exemptParamInits(E->arguments());
+      else
+        found(E, UnsafeOpKind::Construct, Ctor);
+    }
     Inherited::VisitStmt(E);
   }
 
   void VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *E) {
     const CXXDestructorDecl *Dtor = E->getTemporary()->getDestructor();
-    if (!isSafeToCall(Ctx,Dtor))
+    if (!isSafeToCall(Ctx, Dtor) && !ExemptInits.count(E) &&
+        !isUnsafeQualified(E->getType()))
       found(E, UnsafeOpKind::Destroy, Dtor);
     Inherited::VisitStmt(E);
   }
@@ -369,16 +420,18 @@ public:
 
   void VisitCXXDeleteExpr(const CXXDeleteExpr *E) {
     // Deleting through a pointer dereferences it.
-    found(E, UnsafeOpKind::Delete);
+    if (!isUnsafeQualifiedOperand(E->getArgument()))
+      found(E, UnsafeOpKind::Delete);
     Inherited::VisitStmt(E);
   }
 
   void VisitUnaryOperator(const UnaryOperator *E) {
     QualType T = E->getSubExpr()->getType();
+    bool Exempt = isUnsafeQualifiedOperand(E->getSubExpr());
     switch (E->getOpcode()) {
     case UO_Deref:
       // 'this' is not treated as a pointer dereference.
-      if (T->isPointerType() &&
+      if (T->isPointerType() && !Exempt &&
           !isa<CXXThisExpr>(E->getSubExpr()->IgnoreParenImpCasts()))
         found(E, UnsafeOpKind::PointerDeref);
       break;
@@ -386,7 +439,7 @@ public:
     case UO_PreDec:
     case UO_PostInc:
     case UO_PostDec:
-      if (T->isPointerType())
+      if (T->isPointerType() && !Exempt)
         found(E, UnsafeOpKind::PointerArith);
       break;
     default:
@@ -396,6 +449,11 @@ public:
   }
 
   void VisitBinaryOperator(const BinaryOperator *E) {
+    if (isUnsafeQualifiedOperand(E->getLHS()) ||
+        isUnsafeQualifiedOperand(E->getRHS())) {
+      Inherited::VisitStmt(E);
+      return;
+    }
     bool LHSPtr = E->getLHS()->getType()->isPointerType();
     bool RHSPtr = E->getRHS()->getType()->isPointerType();
     switch (E->getOpcode()) {
@@ -429,7 +487,8 @@ public:
     // bounds-checked. Subscripting a pointer is not.
     const Expr *Base = E->getBase()->IgnoreParenImpCasts();
     QualType BaseTy = Base->getType();
-    if (!BaseTy->isArrayType() && !BaseTy->isSafeCxxSliceType())
+    if (!BaseTy->isArrayType() && !BaseTy->isSafeCxxSliceType() &&
+        !isUnsafeQualifiedOperand(E->getBase()))
       found(E, UnsafeOpKind::PointerArith);
     Inherited::VisitStmt(E);
   }
@@ -454,7 +513,8 @@ public:
     // A borrow base may be implicitly converted to the 'this' pointer of a
     // member call, so look through implicit casts.
     if (E->isArrow() && !BaseIsThis &&
-        !Base->IgnoreParenImpCasts()->getType()->isBorrowType())
+        !Base->IgnoreParenImpCasts()->getType()->isBorrowType() &&
+        !isUnsafeQualifiedOperand(Base))
       found(E, UnsafeOpKind::PointerDeref);
     Inherited::VisitMemberExpr(E);
   }
@@ -490,6 +550,75 @@ public:
 private:
   /// When valid, the location every operation found is reported at.
   SourceLocation UseLoc;
+
+  /// The constructor, conversion and temporary-binding expressions that
+  /// initialize the parameters of an exempt call or the parameters declared
+  /// with an unsafe-qualified type.
+  llvm::SmallPtrSet<const Expr *, 4> ExemptInits;
+
+  /// Exempts the outermost initialization of the parameter that \p Arg
+  /// initializes: its converting constructor or conversion function call and
+  /// the destruction of the temporary it creates.
+  void exemptParamInit(const Expr *Arg) {
+    while (Arg) {
+      Arg = Arg->IgnoreParens();
+      if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(Arg)) {
+        ExemptInits.insert(BTE);
+        Arg = BTE->getSubExpr();
+      } else if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Arg)) {
+        Arg = MTE->getSubExpr();
+      } else if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Arg)) {
+        Arg = ICE->getSubExpr();
+      } else if (const auto *CE = dyn_cast<CXXConstructExpr>(Arg)) {
+        if (!isa<CXXTemporaryObjectExpr>(CE))
+          ExemptInits.insert(CE);
+        return;
+      } else if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(Arg)) {
+        if (isa_and_nonnull<CXXConversionDecl>(MCE->getMethodDecl()))
+          ExemptInits.insert(MCE);
+        return;
+      } else {
+        return;
+      }
+    }
+  }
+
+  template <typename ArgRange> void exemptParamInits(ArgRange Args) {
+    for (const Expr *Arg : Args)
+      exemptParamInit(Arg);
+  }
+
+  /// Exempts the initializations of the parameters of \p FD that are
+  /// declared with an unsafe-qualified type. The qualifier is not part of
+  /// the function type, so it is read from the parameter declarations. When
+  /// \p SkipObject is set, the first argument is the object of a member
+  /// operator call.
+  template <typename ArgRange>
+  void exemptUnsafeParamInits(const FunctionDecl *FD, ArgRange Args,
+                              bool SkipObject) {
+    if (!FD)
+      return;
+    unsigned I = 0, NumParams = FD->getNumParams();
+    for (const Expr *Arg : Args) {
+      if (SkipObject) {
+        SkipObject = false;
+        continue;
+      }
+      if (I >= NumParams)
+        break;
+      if (isUnsafeQualified(FD->getParamDecl(I++)->getType()))
+        exemptParamInit(Arg);
+    }
+  }
+
+  /// Whether a call to a function that is not safe is exempt because an
+  /// argument or the object is of unsafe-qualified type.
+  bool isExemptCall(const CallExpr *CE) {
+    if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE))
+      if (isUnsafeQualifiedOperand(MCE->getImplicitObjectArgument()))
+        return true;
+    return llvm::any_of(CE->arguments(), isUnsafeQualifiedOperand);
+  }
 
   /// Visits \p E, reporting its operations at \p Loc. The outermost use
   /// location wins, so a default argument used inside a default member
@@ -563,7 +692,10 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
 
   if (const auto *Dtor = dyn_cast<CXXDestructorDecl>(FD)) {
     const CXXRecordDecl *RD = Dtor->getParent();
+    // Destroying an unsafe-qualified member is exempt.
     auto CheckSubobject = [&](QualType T) {
+      if (isUnsafeQualified(T))
+        return;
       if (const CXXDestructorDecl *Sub = getNonTrivialDestructor(Ctx, T);
           Sub && !isSafeToCall(Ctx, Sub))
         Finder.found(Body, Dtor->getLocation(), UnsafeOpKind::Destroy, Sub);

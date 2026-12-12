@@ -1675,14 +1675,16 @@ QualType Sema::BuildQualifiedType(QualType T, SourceLocation Loc,
   if (T.isNull())
     return QualType();
 
-  // Ignore any attempt to form a cv-qualified reference.
+  // Ignore any attempt to form a cv-qualified (or unsafe-qualified)
+  // reference.
   if (T->isReferenceType())
-    CVRAU &=
-        ~(DeclSpec::TQ_const | DeclSpec::TQ_volatile | DeclSpec::TQ_atomic);
+    CVRAU &= ~(DeclSpec::TQ_const | DeclSpec::TQ_volatile |
+               DeclSpec::TQ_atomic | DeclSpec::TQ_unsafe);
 
-  // Convert from DeclSpec::TQ to Qualifiers::TQ by just dropping TQ_atomic and
-  // TQ_unaligned;
-  unsigned CVR = CVRAU & ~(DeclSpec::TQ_atomic | DeclSpec::TQ_unaligned);
+  // Convert from DeclSpec::TQ to Qualifiers::TQ by just dropping TQ_atomic,
+  // TQ_unaligned and TQ_unsafe;
+  unsigned CVR = CVRAU & ~(DeclSpec::TQ_atomic | DeclSpec::TQ_unaligned |
+                           DeclSpec::TQ_unsafe);
 
   // C11 6.7.3/5:
   //   If the same qualifier appears more than once in the same
@@ -1706,11 +1708,15 @@ QualType Sema::BuildQualifiedType(QualType T, SourceLocation Loc,
     if (T.isNull())
       return T;
     Split.Quals.addCVRQualifiers(CVR);
+    if (CVRAU & DeclSpec::TQ_unsafe)
+      Split.Quals.addUnsafe();
     return BuildQualifiedType(T, Loc, Split.Quals);
   }
 
   Qualifiers Q = Qualifiers::fromCVRMask(CVR);
   Q.setUnaligned(CVRAU & DeclSpec::TQ_unaligned);
+  if (CVRAU & DeclSpec::TQ_unsafe)
+    Q.addUnsafe();
   return BuildQualifiedType(T, Loc, Q, DS);
 }
 
@@ -3146,6 +3152,9 @@ void Sema::diagnoseIgnoredQualifiers(unsigned DiagID, unsigned Quals,
                                      SourceLocation RestrictQualLoc,
                                      SourceLocation AtomicQualLoc,
                                      SourceLocation UnalignedQualLoc) {
+  // The Safe C++ 'unsafe' qualifier is meaningful on a returned prvalue: it
+  // exempts the call's result from the safe-context checks.
+  Quals &= ~DeclSpec::TQ_unsafe;
   if (!Quals)
     return;
 

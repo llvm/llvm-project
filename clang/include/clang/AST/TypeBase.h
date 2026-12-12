@@ -371,8 +371,9 @@ public:
 
   enum : uint64_t {
     /// The maximum supported address space number.
-    /// 23 bits should be enough for anyone.
-    MaxAddressSpace = 0x7fffffu,
+    /// 22 bits should be enough for anyone; the 23rd holds Safe C++'s
+    /// 'unsafe' qualifier.
+    MaxAddressSpace = 0x3fffffu,
 
     /// The width of the "fast" qualifier mask.
     FastWidth = 3,
@@ -424,6 +425,12 @@ public:
       Q.setAddressSpace(L.getAddressSpace());
       L.removeAddressSpace();
       R.removeAddressSpace();
+    }
+
+    if (L.hasUnsafe() && R.hasUnsafe()) {
+      Q.addUnsafe();
+      L.removeUnsafe();
+      R.removeUnsafe();
     }
     return Q;
   }
@@ -601,6 +608,17 @@ public:
     setAddressSpace(space);
   }
 
+  /// Safe C++: the 'unsafe' qualifier. Operations on an object of an
+  /// unsafe-qualified type are not checked for safety.
+  bool hasUnsafe() const { return Mask & UnsafeMask; }
+  void addUnsafe() { Mask |= UnsafeMask; }
+  void removeUnsafe() { Mask &= ~UnsafeMask; }
+  Qualifiers withoutUnsafe() const {
+    Qualifiers Qs = *this;
+    Qs.removeUnsafe();
+    return Qs;
+  }
+
   bool hasPointerAuth() const { return Mask & PtrAuthMask; }
   PointerAuthQualifier getPointerAuth() const {
     return PointerAuthQualifier::fromOpaqueValue(Mask >> PtrAuthShift);
@@ -664,6 +682,8 @@ public:
         addObjCLifetime(Q.getObjCLifetime());
       if (Q.hasPointerAuth())
         addPointerAuth(Q.getPointerAuth());
+      if (Q.hasUnsafe())
+        addUnsafe();
     }
   }
 
@@ -683,6 +703,8 @@ public:
         removeAddressSpace();
       if (getPointerAuth() == Q.getPointerAuth())
         removePointerAuth();
+      if (Q.hasUnsafe())
+        removeUnsafe();
     }
   }
 
@@ -726,6 +748,8 @@ public:
   /// Determines if these qualifiers compatibly include another set.
   /// Generally this answers the question of whether an object with the other
   /// qualifiers can be safely used as an object with these qualifiers.
+  /// Safe C++'s 'unsafe' qualifier is not compared: it may be added or
+  /// removed, since it only relaxes the safety checks on its object.
   bool compatiblyIncludes(Qualifiers other, const ASTContext &Ctx) const {
     return isAddressSpaceSupersetOf(other, Ctx) &&
            // ObjC GC qualifiers can match, be added, or be removed, but can't
@@ -806,8 +830,8 @@ public:
   void Profile(llvm::FoldingSetNodeID &ID) const { ID.AddInteger(Mask); }
 
 private:
-  // bits:     |0 1 2|3|4 .. 5|6  ..  8|9   ...   31|32 ... 63|
-  //           |C R V|U|GCAttr|Lifetime|AddressSpace| PtrAuth |
+  // bits:     |0 1 2|3|4 .. 5|6  ..  8|9   ...   30|  31  |32 ... 63|
+  //           |C R V|U|GCAttr|Lifetime|AddressSpace|Unsafe| PtrAuth |
   uint64_t Mask = 0;
   static_assert(sizeof(PointerAuthQualifier) == sizeof(uint32_t),
                 "PointerAuthQualifier must be 32 bits");
@@ -821,9 +845,12 @@ private:
   static constexpr uint64_t GCAttrShift = 4;
   static constexpr uint64_t LifetimeMask = 0x1C0;
   static constexpr uint64_t LifetimeShift = 6;
-  static constexpr uint64_t AddressSpaceMask =
-      ~(CVRMask | UMask | GCAttrMask | LifetimeMask | PtrAuthMask);
+  static constexpr uint64_t UnsafeMask = UINT64_C(1) << 31;
+  static constexpr uint64_t AddressSpaceMask = ~(
+      CVRMask | UMask | GCAttrMask | LifetimeMask | UnsafeMask | PtrAuthMask);
   static constexpr uint64_t AddressSpaceShift = 9;
+  static_assert((MaxAddressSpace << AddressSpaceShift) == AddressSpaceMask,
+                "address spaces must fill the bits below 'unsafe'");
 };
 
 class QualifiersAndAtomic {

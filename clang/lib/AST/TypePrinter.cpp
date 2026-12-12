@@ -2836,7 +2836,7 @@ bool Qualifiers::isEmptyWhenPrinted(const PrintingPolicy &Policy) const {
   if (getAddressSpace() != LangAS::Default)
     return false;
 
-  if (getObjCGCAttr())
+  if (getObjCGCAttr() || hasUnsafe())
     return false;
 
   if (Qualifiers::ObjCLifetime lifetime = getObjCLifetime())
@@ -2933,6 +2933,12 @@ void Qualifiers::print(raw_ostream &OS, const PrintingPolicy& Policy,
     if (addSpace)
       OS << ' ';
     OS << "__unaligned";
+    addSpace = true;
+  }
+  if (hasUnsafe()) {
+    if (addSpace)
+      OS << ' ';
+    OS << "unsafe";
     addSpace = true;
   }
   auto ASStr = getAddrSpaceAsString(getAddressSpace());

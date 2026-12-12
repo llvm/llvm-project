@@ -3824,6 +3824,13 @@ void Parser::ParseDeclarationSpecifiers(
     case tok::kw_decltype:
     case tok::identifier:
     ParseIdentifier: {
+      // Safe C++: the 'unsafe' type qualifier, before or after the type.
+      if (Tok.is(tok::identifier) && isSafeCxxUnsafeQualifier()) {
+        isInvalid = DS.SetTypeQual(DeclSpec::TQ_unsafe, Loc, PrevSpec, DiagID,
+                                   getLangOpts());
+        break;
+      }
+
       // This identifier can only be a typedef name if we haven't already seen
       // a type-specifier.  Without this check we misparse:
       //  typedef int X; struct Y { short X; };  as 'short int'.
@@ -6574,6 +6581,13 @@ void Parser::ParseTypeQualifierListOpt(
       // otherwise, FALL THROUGH!
       [[fallthrough]];
     default:
+      // Safe C++: the 'unsafe' type qualifier, as in 'int* unsafe p'. It is
+      // not a member function qualifier.
+      if (AtomicOrPtrauthAllowed && isSafeCxxUnsafeQualifier()) {
+        isInvalid = DS.SetTypeQual(DeclSpec::TQ_unsafe, Loc, PrevSpec, DiagID,
+                                   getLangOpts());
+        break;
+      }
       DoneWithTypeQuals:
       // If this is not a type-qualifier token, we're done reading type
       // qualifiers.  First verify that DeclSpec's are consistent.
@@ -7014,6 +7028,9 @@ void Parser::ParseDeclaratorInternal(Declarator &D,
       if (DS.getTypeQualifiers() & DeclSpec::TQ_atomic)
         Diag(DS.getAtomicSpecLoc(),
              diag::err_invalid_reference_qualifier_application) << "_Atomic";
+      if (DS.getTypeQualifiers() & DeclSpec::TQ_unsafe)
+        Diag(DS.getUnsafeSpecLoc(),
+             diag::err_invalid_reference_qualifier_application) << "unsafe";
     }
 
     // Recursively parse the declarator.

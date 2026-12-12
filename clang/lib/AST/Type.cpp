@@ -66,7 +66,9 @@ bool Qualifiers::isStrictSupersetOf(Qualifiers Other) const {
           (hasAddressSpace() && !Other.hasAddressSpace())) &&
          // Lifetime qualifier superset.
          ((getObjCLifetime() == Other.getObjCLifetime()) ||
-          (hasObjCLifetime() && !Other.hasObjCLifetime()));
+          (hasObjCLifetime() && !Other.hasObjCLifetime())) &&
+         // Safe C++ 'unsafe' qualifier superset.
+         (hasUnsafe() || !Other.hasUnsafe());
 }
 
 // The memory region designated by a SYCL or OpenCL address space. Address
