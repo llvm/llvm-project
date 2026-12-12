@@ -110,6 +110,9 @@ private:
   /// Whether to emit type record hashes into .debug$H.
   bool EmitDebugGlobalHashes = false;
 
+  /// Whether to emit typedefs as LF_ALIAS.
+  bool EmitAliasRecords = false;
+
   /// The codeview CPU type used by the translation unit.
   codeview::CPUType TheCPU;
 
