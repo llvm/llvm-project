@@ -447,6 +447,39 @@ bool isGPUProfTarget(const Module &M) {
   return T.isGPU();
 }
 
+InstrProfTargetPolicy InstrProfTargetPolicy::get(const Triple &T) {
+  InstrProfTargetPolicy Policy;
+  if (!T.isBPF())
+    return Policy;
+
+  // BPF programs run in the kernel, loaded by libbpf rather than linked into
+  // a process: there is no libc to link compiler-rt's profiling runtime into,
+  // no atexit to flush from and no filesystem to write a profile to. Counters
+  // are read back out of a BPF map instead. The static linker
+  // (bpftool gen object) additionally rejects SHT_GROUP sections and requires
+  // BTF -- derived from DWARF -- for every global or extern symbol. MC/DC
+  // bitmap updates would need a byte-wide atomic OR, which BPF lacks, and BPF
+  // has no PC-relative data relocation.
+  Policy.HasRuntime = false;
+  Policy.RequiresAtomicCounterUpdate = true;
+  Policy.SupportsSampling = false;
+  Policy.SupportsProfileComdat = false;
+  Policy.SupportsMCDC = false;
+  Policy.SupportsRelativeProfileDataPointers = false;
+  Policy.RequiresCounterDebugInfo = true;
+  Policy.RequiresExternalCounterLinkage = true;
+  Policy.RequiresLocalProfileMetadata = true;
+  // libbpf only auto-creates a BPF_MAP_TYPE_ARRAY for sections named
+  // ".bss.*", ".data.*" or ".rodata.*".
+  Policy.ZeroInitCounterSection = ".bss.prf_cnts";
+  Policy.NonZeroInitCounterSection = ".data.prf_cnts";
+  return Policy;
+}
+
+InstrProfTargetPolicy InstrProfTargetPolicy::get(const Module &M) {
+  return get(M.getTargetTriple());
+}
+
 void setPGOFuncVisibility(Module &M, GlobalVariable *FuncNameVar) {
   // Hide the symbol so that we correctly get a copy for each executable.
   if (!GlobalValue::isLocalLinkage(FuncNameVar->getLinkage()))
@@ -1619,7 +1652,8 @@ bool canRenameComdatFunc(const Function &F, bool CheckAddressTaken) {
 
 // Create the variable for the profile file name.
 void createProfileFileNameVar(Module &M, StringRef InstrProfileOutput) {
-  if (InstrProfileOutput.empty())
+  // The variable names the file that the profiling runtime writes.
+  if (InstrProfileOutput.empty() || !InstrProfTargetPolicy::get(M).HasRuntime)
     return;
   Constant *ProfileNameConst =
       ConstantDataArray::getString(M.getContext(), InstrProfileOutput, true);

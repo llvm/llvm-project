@@ -296,14 +296,23 @@ createIRLevelProfileFlagVar(const InstrumentationOptions &Opts, Module &M,
     ProfileVersion |= VARIANT_MASK_BYTE_COVERAGE;
   if (Opts.pgo_temporal_instrumentation)
     ProfileVersion |= VARIANT_MASK_TEMPORAL_PROF;
-  auto IRLevelVersionVariable = new GlobalVariable(
-      M, IntTy64, true, GlobalValue::WeakAnyLinkage,
-      Constant::getIntegerValue(IntTy64, APInt(64, ProfileVersion)), VarName);
   Triple TT(M.getTargetTriple());
-  IRLevelVersionVariable->setVisibility(TT.isGPU()
-                                            ? GlobalValue::ProtectedVisibility
-                                            : GlobalValue::HiddenVisibility);
-  if (TT.supportsCOMDAT()) {
+  InstrProfTargetPolicy Policy = InstrProfTargetPolicy::get(TT);
+  auto VersionLinkage = Policy.RequiresLocalProfileMetadata
+                            ? GlobalValue::InternalLinkage
+                            : GlobalValue::WeakAnyLinkage;
+  auto IRLevelVersionVariable = new GlobalVariable(
+      M, IntTy64, true, VersionLinkage,
+      Constant::getIntegerValue(IntTy64, APInt(64, ProfileVersion)), VarName);
+  // Local linkage requires default visibility, and nothing references the
+  // variable, so keep it alive explicitly.
+  if (IRLevelVersionVariable->hasLocalLinkage())
+    appendToCompilerUsed(M, IRLevelVersionVariable);
+  else
+    IRLevelVersionVariable->setVisibility(TT.isGPU()
+                                              ? GlobalValue::ProtectedVisibility
+                                              : GlobalValue::HiddenVisibility);
+  if (TT.supportsCOMDAT() && Policy.SupportsProfileComdat) {
     IRLevelVersionVariable->setLinkage(GlobalValue::ExternalLinkage);
     IRLevelVersionVariable->setComdat(M.getOrInsertComdat(VarName));
   }
@@ -1906,7 +1915,7 @@ PGOInstrumentationGenCreateVar::run(Module &M, ModuleAnalysisManager &MAM) {
   // will be retained.
   appendToCompilerUsed(
       M, createIRLevelProfileFlagVar(Opts, M, PGOInstrumentationType::CSFDO));
-  if (ProfileSampling)
+  if (ProfileSampling && InstrProfTargetPolicy::get(M).SupportsSampling)
     createProfileSamplingVar(M);
   PreservedAnalyses PA;
   PA.preserve<FunctionAnalysisManagerModuleProxy>();
