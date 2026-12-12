@@ -278,10 +278,14 @@ bool GEPOperator::collectOffset(
     APInt IndexedSize(BitWidth, GTI.getSequentialElementStride(DL),
                       /*isSigned=*/false, /*implicitTrunc=*/true);
     // Insert an initial offset of 0 for V iff none exists already, then
-    // increment the offset by IndexedSize.
+    // increment the offset by IndexedSize. The scales of an index used more
+    // than once can add up to 0 in the index width; drop V then, as it does not
+    // contribute to the offset.
     if (!IndexedSize.isZero()) {
       auto *It = VariableOffsets.insert({V, APInt(BitWidth, 0)}).first;
       It->second += IndexedSize;
+      if (It->second.isZero())
+        VariableOffsets.erase(It);
     }
   }
   return true;
