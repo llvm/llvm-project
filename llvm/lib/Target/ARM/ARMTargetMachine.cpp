@@ -77,6 +77,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeARMTarget() {
   initializeARMLoadStoreOptLegacyPass(Registry);
   initializeARMPreAllocLoadStoreOptLegacyPass(Registry);
   initializeARMParallelDSPPass(Registry);
+  initializeARMWinEHFramePass(Registry);
   initializeARMBranchTargetsPass(Registry);
   initializeARMConstantIslandsPass(Registry);
   initializeARMExpandPseudoPass(Registry);
@@ -413,6 +414,10 @@ void ARMPassConfig::addCodeGenPrepare() {
 }
 
 bool ARMPassConfig::addPreISel() {
+  // Must run after WinEHPrepare, which can add over-aligned allocas.
+  if (TM->getTargetTriple().isOSWindows())
+    addPass(createARMWinEHFramePass());
+
   if (valueOr(CLOpts.global_merge,
               TM->getOptLevel() != CodeGenOptLevel::None)) {
     // FIXME: This is using the thumb1 only constant value for
