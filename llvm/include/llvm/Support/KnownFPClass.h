@@ -414,6 +414,12 @@ public:
   LLVM_ABI static KnownFPClass bitcast(const fltSemantics &FltSemantics,
                                        const KnownBits &Bits);
 
+  /// Report known values for an integer into a float with provided semantics.
+  LLVM_ABI static KnownFPClass
+  itofp(bool IsSigned, FPClassTest InterestedClasses,
+        function_ref<KnownBits(void)> ComputeKnownBits,
+        const fltSemantics &FltSemantics);
+
   /// Report known bits for a float with provided semantics.
   LLVM_ABI KnownBits toKnownBits(const fltSemantics &FltSemantics) const;
 
