@@ -1193,6 +1193,15 @@ static void threadPrivatizeVars(lower::AbstractConverter &converter,
                              semantics::Symbol::Flag::OmpThreadprivate,
                              /*collectSymbols=*/true,
                              /*collectHostAssociatedSymbols=*/true);
+  // A namelist group reference (e.g. WRITE(*, nml)) also references the
+  // group's objects, which collectSymbolSet doesn't include.
+  lower::pft::visitAllSymbols(eval, [&](const semantics::Symbol &sym) {
+    if (const auto *details =
+            sym.GetUltimate().detailsIf<semantics::NamelistDetails>())
+      for (const semantics::Symbol &obj : details->objects())
+        if (obj.GetUltimate().test(semantics::Symbol::Flag::OmpThreadprivate))
+          threadprivateSyms.insert(&obj.GetUltimate());
+  });
   // Store symbols using pointers to prevent combining of variables with the
   // same name.
   llvm::SmallPtrSet<const semantics::Symbol *, 8> threadprivateSymPtrs;

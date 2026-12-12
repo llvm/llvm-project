@@ -388,6 +388,10 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
     return fir::factory::createStringLiteral(builder, loc,
                                              symbol.name().ToString() + '\0');
   };
+  auto isThreadprivate = [](const Fortran::semantics::Symbol &sym) {
+    return sym.GetUltimate().test(
+        Fortran::semantics::Symbol::Flag::OmpThreadprivate);
+  };
 
   // Define variable names, and static descriptors for global variables.
   DefinedIoProcMap definedIoProcMap = getDefinedIoProcMap(converter);
@@ -395,7 +399,7 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
   stringAddress(symbol);
   for (const Fortran::semantics::Symbol &s : details.objects()) {
     stringAddress(s);
-    if (!Fortran::lower::symbolIsGlobal(s)) {
+    if (!Fortran::lower::symbolIsGlobal(s) || isThreadprivate(s)) {
       groupIsLocal = true;
       continue;
     }
@@ -447,7 +451,10 @@ getNamelistGroup(Fortran::lower::AbstractConverter &converter,
         descAddr = fir::AddrOfOp::create(builder, loc, desc.resultType(),
                                          desc.getSymbol());
       } else if (Fortran::semantics::FindCommonBlockContaining(s) &&
-                 IsAllocatableOrPointer(s)) {
+                 IsAllocatableOrPointer(s) &&
+                 // Threadprivate COMMON members must use the thread's copy,
+                 // not the original COMMON block storage.
+                 !isThreadprivate(s)) {
         mlir::Type symType = converter.genType(s);
         const Fortran::semantics::Symbol *commonBlockSym =
             Fortran::semantics::FindCommonBlockContaining(s);
