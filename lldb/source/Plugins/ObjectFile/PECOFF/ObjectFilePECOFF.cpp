@@ -779,9 +779,13 @@ llvm::StringRef ObjectFilePECOFF::GetSectionName(const section_header_t &sect) {
 }
 
 void ObjectFilePECOFF::ParseSymtab(Symtab &symtab) {
-  // An image read from memory may not hold enough data for llvm::object.
-  if (!CreateBinary())
+  // An image read from memory may not hold enough data for llvm::object. Only
+  // a memory image can be incomplete, see Symtab::SetIsIncomplete().
+  if (!CreateBinary()) {
+    if (IsInMemory())
+      symtab.SetIsIncomplete(true);
     return;
+  }
   SectionList *sect_list = GetSectionList();
   rva_symbol_list_t sorted_exports = AppendFromExportTable(sect_list, symtab);
   AppendFromCOFFSymbolTable(sect_list, symtab, sorted_exports);
@@ -812,6 +816,8 @@ void ObjectFilePECOFF::AppendFromCOFFSymbolTable(
       LLDB_LOG_ERROR(log, name_or_error.takeError(),
                      "ObjectFilePECOFF::AppendFromCOFFSymbolTable - failed to "
                      "get symbol table entry name: {0}");
+      if (IsInMemory())
+        symtab.SetIsIncomplete(true);
       continue;
     }
     const llvm::StringRef sym_name = *name_or_error;
@@ -879,6 +885,8 @@ ObjectFilePECOFF::AppendFromExportTable(SectionList *sect_list,
       LLDB_LOG_ERROR(log, std::move(err),
                      "ObjectFilePECOFF::AppendFromExportTable - failed to get "
                      "export table entry name: {0}");
+      if (IsInMemory())
+        symtab.SetIsIncomplete(true);
       continue;
     }
     Symbol symbol;
@@ -900,6 +908,8 @@ ObjectFilePECOFF::AppendFromExportTable(SectionList *sect_list,
                        "ObjectFilePECOFF::AppendFromExportTable - failed to "
                        "get forwarder name of forwarder export '{1}': {0}",
                        sym_name);
+        if (IsInMemory())
+          symtab.SetIsIncomplete(true);
         continue;
       }
       llvm::SmallString<256> new_name = {symbol.GetDisplayName().GetStringRef(),
@@ -915,6 +925,8 @@ ObjectFilePECOFF::AppendFromExportTable(SectionList *sect_list,
                      "ObjectFilePECOFF::AppendFromExportTable - failed to get "
                      "address of export entry '{1}': {0}",
                      sym_name);
+      if (IsInMemory())
+        symtab.SetIsIncomplete(true);
       continue;
     }
     // Skip the symbol if it doesn't look valid.
