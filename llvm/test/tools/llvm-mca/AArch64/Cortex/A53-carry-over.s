@@ -10,13 +10,13 @@ add  w19, w20, w21
 
 # CHECK:      Iterations:        1
 # CHECK-NEXT: Instructions:      6
-# CHECK-NEXT: Total Cycles:      8
-# CHECK-NEXT: Total uOps:        9
+# CHECK-NEXT: Total Cycles:      7
+# CHECK-NEXT: Total uOps:        7
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.13
-# CHECK-NEXT: IPC:               0.75
-# CHECK-NEXT: Block RThroughput: 4.5
+# CHECK-NEXT: uOps Per Cycle:    1.00
+# CHECK-NEXT: IPC:               0.86
+# CHECK-NEXT: Block RThroughput: 3.5
 
 # CHECK:      Instruction Info:
 # CHECK-NEXT: [1]: #uOps
@@ -27,10 +27,10 @@ add  w19, w20, w21
 # CHECK-NEXT: [6]: HasSideEffects (U)
 
 # CHECK:      [1]    [2]    [3]    [4]    [5]    [6]    Instructions:
-# CHECK-NEXT:  3      4     2.00    *                   ldp	w3, w5, [x10], #4
+# CHECK-NEXT:  2      3     1.00    *                   ldp	w3, w5, [x10], #4
 # CHECK-NEXT:  1      3     0.50                        add	w10, w11, w12
 # CHECK-NEXT:  1      3     0.50                        add	w13, w14, w15
-# CHECK-NEXT:  2      4     2.00    *                   ldp	w7, w8, [x11]
+# CHECK-NEXT:  1      3     1.00    *                   ldp	w7, w8, [x11]
 # CHECK-NEXT:  1      3     0.50                        add	w16, w17, w18
 # CHECK-NEXT:  1      3     0.50                        add	w19, w20, w21
 
@@ -49,26 +49,26 @@ add  w19, w20, w21
 
 # CHECK:      Resource pressure per iteration:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]
-# CHECK-NEXT: 2.00   2.00    -      -      -      -      -      -      -     4.00    -
+# CHECK-NEXT: 2.00   2.00    -      -      -      -      -      -      -     2.00    -
 
 # CHECK:      Resource pressure by instruction:
 # CHECK-NEXT: [0.0]  [0.1]  [1]    [2]    [3]    [4]    [5.0]  [5.1]  [6]    [7]    [8]    Instructions:
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     2.00    -     ldp	w3, w5, [x10], #4
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.00    -     ldp	w3, w5, [x10], #4
 # CHECK-NEXT:  -     1.00    -      -      -      -      -      -      -      -      -     add	w10, w11, w12
 # CHECK-NEXT: 1.00    -      -      -      -      -      -      -      -      -      -     add	w13, w14, w15
-# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     2.00    -     ldp	w7, w8, [x11]
+# CHECK-NEXT:  -      -      -      -      -      -      -      -      -     1.00    -     ldp	w7, w8, [x11]
 # CHECK-NEXT:  -     1.00    -      -      -      -      -      -      -      -      -     add	w16, w17, w18
 # CHECK-NEXT: 1.00    -      -      -      -      -      -      -      -      -      -     add	w19, w20, w21
 
 # CHECK:      Timeline view:
-# CHECK-NEXT: Index     01234567
+# CHECK-NEXT: Index     0123456
 
-# CHECK:      [0,0]     DeeeE. .   ldp	w3, w5, [x10], #4
-# CHECK-NEXT: [0,1]     .DeeE. .   add	w10, w11, w12
-# CHECK-NEXT: [0,2]     . DeeE .   add	w13, w14, w15
-# CHECK-NEXT: [0,3]     .  DeeeE   ldp	w7, w8, [x11]
-# CHECK-NEXT: [0,4]     .   DeeE   add	w16, w17, w18
-# CHECK-NEXT: [0,5]     .   DeeE   add	w19, w20, w21
+# CHECK:      [0,0]     DeeE ..   ldp	w3, w5, [x10], #4
+# CHECK-NEXT: [0,1]     .DeeE..   add	w10, w11, w12
+# CHECK-NEXT: [0,2]     .DeeE..   add	w13, w14, w15
+# CHECK-NEXT: [0,3]     . DeeE.   ldp	w7, w8, [x11]
+# CHECK-NEXT: [0,4]     .  DeeE   add	w16, w17, w18
+# CHECK-NEXT: [0,5]     .  DeeE   add	w19, w20, w21
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions

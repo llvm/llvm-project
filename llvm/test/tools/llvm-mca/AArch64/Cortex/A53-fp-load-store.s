@@ -641,24 +641,24 @@ fadd v23.4s, v1.4s, v2.4s
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      601
+# CHECK-NEXT: Total Cycles:      502
 # CHECK-NEXT: Total uOps:        400
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.67
-# CHECK-NEXT: IPC:               0.33
+# CHECK-NEXT: uOps Per Cycle:    0.80
+# CHECK-NEXT: IPC:               0.40
 # CHECK-NEXT: Block RThroughput: 2.0
 
 # CHECK:      [35] Code Region - ld1-q-post-sub
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      601
+# CHECK-NEXT: Total Cycles:      502
 # CHECK-NEXT: Total uOps:        400
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.67
-# CHECK-NEXT: IPC:               0.33
+# CHECK-NEXT: uOps Per Cycle:    0.80
+# CHECK-NEXT: IPC:               0.40
 # CHECK-NEXT: Block RThroughput: 2.0
 
 # CHECK:      [36] Code Region - fmla-fadd

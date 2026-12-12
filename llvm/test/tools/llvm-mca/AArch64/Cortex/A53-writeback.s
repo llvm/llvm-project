@@ -3186,28 +3186,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      2103
-# CHECK-NEXT: Total uOps:        2600
+# CHECK-NEXT: Total Cycles:      1903
+# CHECK-NEXT: Total uOps:        2500
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.24
-# CHECK-NEXT: IPC:               0.48
-# CHECK-NEXT: Block RThroughput: 13.0
+# CHECK-NEXT: uOps Per Cycle:    1.31
+# CHECK-NEXT: IPC:               0.53
+# CHECK-NEXT: Block RThroughput: 12.5
 
 # CHECK:      Timeline view:
 # CHECK-NEXT:                     0123456789
-# CHECK-NEXT: Index     0123456789          0123
+# CHECK-NEXT: Index     0123456789          01
 
-# CHECK:      [0,0]     DeeeeeE   .    .    .  .   ldp	q1, q2, [x27], #992
-# CHECK-NEXT: [0,1]     .   DeeE  .    .    .  .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .    DeeE .    .    .  .   ldp	s1, s2, [x27, #248]!
-# CHECK-NEXT: [0,3]     .    . DeeE    .    .  .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  .    .  .   ldp	d1, d2, [x27, #496]!
-# CHECK-NEXT: [0,5]     .    .    .DeeE.    .  .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .    . DeeeeeE .  .   ldp	q1, q2, [x27, #992]!
-# CHECK-NEXT: [0,7]     .    .    .    .DeeE.  .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .    .   DeeeE   ldp	w1, w2, [x27], #248
-# CHECK-NEXT: [0,9]     .    .    .    .    DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeeeeE   .    .    ..   ldp	q1, q2, [x27], #992
+# CHECK-NEXT: [0,1]     .   DeeE  .    .    ..   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     .    DeeE .    .    ..   ldp	s1, s2, [x27, #248]!
+# CHECK-NEXT: [0,3]     .    . DeeE    .    ..   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .    .  DeeeE  .    ..   ldp	d1, d2, [x27, #496]!
+# CHECK-NEXT: [0,5]     .    .    .DeeE.    ..   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    .    . DeeeeeE ..   ldp	q1, q2, [x27, #992]!
+# CHECK-NEXT: [0,7]     .    .    .    .DeeE..   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .    .    . DeeE.   ldp	w1, w2, [x27], #248
+# CHECK-NEXT: [0,9]     .    .    .    .  DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -3232,28 +3232,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      2001
-# CHECK-NEXT: Total uOps:        2000
+# CHECK-NEXT: Total Cycles:      1203
+# CHECK-NEXT: Total uOps:        1900
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    1.00
-# CHECK-NEXT: IPC:               0.50
-# CHECK-NEXT: Block RThroughput: 10.0
+# CHECK-NEXT: uOps Per Cycle:    1.58
+# CHECK-NEXT: IPC:               0.83
+# CHECK-NEXT: Block RThroughput: 9.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789
-# CHECK-NEXT: Index     0123456789          0
+# CHECK-NEXT:                     01234
+# CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeeE.    .    .    .   ldp	x1, x2, [x27], #496
-# CHECK-NEXT: [0,1]     .DeeE.    .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE .    .    .   ldp	w1, w2, [x27, #248]!
-# CHECK-NEXT: [0,3]     .    DeeE .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  .    .   ldp	x1, x2, [x27, #496]!
-# CHECK-NEXT: [0,5]     .    .   DeeE  .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .    . DeeeE   .   ldpsw	x1, x2, [x27], #248
-# CHECK-NEXT: [0,7]     .    .    .  DeeE   .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .    .DeeeE   ldpsw	x1, x2, [x27, #248]!
-# CHECK-NEXT: [0,9]     .    .    .    . DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeeE.    .   .   ldp	x1, x2, [x27], #496
+# CHECK-NEXT: [0,1]     . DeeE    .   .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     .  DeeE   .   .   ldp	w1, w2, [x27, #248]!
+# CHECK-NEXT: [0,3]     .   DeeE  .   .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .    DeeeE.   .   ldp	x1, x2, [x27, #496]!
+# CHECK-NEXT: [0,5]     .    . DeeE   .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    .  DeeE  .   ldpsw	x1, x2, [x27], #248
+# CHECK-NEXT: [0,7]     .    .   DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .    DeeE.   ldpsw	x1, x2, [x27, #248]!
+# CHECK-NEXT: [0,9]     .    .    .DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -3370,28 +3370,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      2001
+# CHECK-NEXT: Total Cycles:      1003
 # CHECK-NEXT: Total uOps:        1500
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.75
-# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: uOps Per Cycle:    1.50
+# CHECK-NEXT: IPC:               1.00
 # CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789
-# CHECK-NEXT: Index     0123456789          0
+# CHECK-NEXT:                     012
+# CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeeE.    .    .    .   ldr	w1, [x27], #254
-# CHECK-NEXT: [0,1]     .DeeE.    .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE .    .    .   ldr	x1, [x27], #254
-# CHECK-NEXT: [0,3]     .    DeeE .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  .    .   ldr	w1, [x27, #254]!
-# CHECK-NEXT: [0,5]     .    .   DeeE  .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .    . DeeeE   .   ldr	x1, [x27, #254]!
-# CHECK-NEXT: [0,7]     .    .    .  DeeE   .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .    .DeeeE   ldrb	w1, [x27], #254
-# CHECK-NEXT: [0,9]     .    .    .    . DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeE .    . .   ldr	w1, [x27], #254
+# CHECK-NEXT: [0,1]     .DeeE.    . .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     . DeeE    . .   ldr	x1, [x27], #254
+# CHECK-NEXT: [0,3]     .  DeeE   . .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .   DeeE  . .   ldr	w1, [x27, #254]!
+# CHECK-NEXT: [0,5]     .    DeeE . .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    .DeeE. .   ldr	x1, [x27, #254]!
+# CHECK-NEXT: [0,7]     .    . DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .  DeeE.   ldrb	w1, [x27], #254
+# CHECK-NEXT: [0,9]     .    .   DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -3416,28 +3416,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      2001
+# CHECK-NEXT: Total Cycles:      1003
 # CHECK-NEXT: Total uOps:        1500
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.75
-# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: uOps Per Cycle:    1.50
+# CHECK-NEXT: IPC:               1.00
 # CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789
-# CHECK-NEXT: Index     0123456789          0
+# CHECK-NEXT:                     012
+# CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeeE.    .    .    .   ldrb	w1, [x27, #254]!
-# CHECK-NEXT: [0,1]     .DeeE.    .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE .    .    .   ldrh	w1, [x27], #254
-# CHECK-NEXT: [0,3]     .    DeeE .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  .    .   ldrh	w1, [x27, #254]!
-# CHECK-NEXT: [0,5]     .    .   DeeE  .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .    . DeeeE   .   ldrsb	w1, [x27], #254
-# CHECK-NEXT: [0,7]     .    .    .  DeeE   .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .    .DeeeE   ldrsb	x1, [x27], #254
-# CHECK-NEXT: [0,9]     .    .    .    . DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeE .    . .   ldrb	w1, [x27, #254]!
+# CHECK-NEXT: [0,1]     .DeeE.    . .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     . DeeE    . .   ldrh	w1, [x27], #254
+# CHECK-NEXT: [0,3]     .  DeeE   . .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .   DeeE  . .   ldrh	w1, [x27, #254]!
+# CHECK-NEXT: [0,5]     .    DeeE . .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    .DeeE. .   ldrsb	w1, [x27], #254
+# CHECK-NEXT: [0,7]     .    . DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .  DeeE.   ldrsb	x1, [x27], #254
+# CHECK-NEXT: [0,9]     .    .   DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -3462,28 +3462,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      2001
+# CHECK-NEXT: Total Cycles:      1003
 # CHECK-NEXT: Total uOps:        1500
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.75
-# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: uOps Per Cycle:    1.50
+# CHECK-NEXT: IPC:               1.00
 # CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789
-# CHECK-NEXT: Index     0123456789          0
+# CHECK-NEXT:                     012
+# CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeeE.    .    .    .   ldrsb	w1, [x27, #254]!
-# CHECK-NEXT: [0,1]     .DeeE.    .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE .    .    .   ldrsb	x1, [x27, #254]!
-# CHECK-NEXT: [0,3]     .    DeeE .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  .    .   ldrsh	w1, [x27], #254
-# CHECK-NEXT: [0,5]     .    .   DeeE  .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .    . DeeeE   .   ldrsh	x1, [x27], #254
-# CHECK-NEXT: [0,7]     .    .    .  DeeE   .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .    .DeeeE   ldrsh	w1, [x27, #254]!
-# CHECK-NEXT: [0,9]     .    .    .    . DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeE .    . .   ldrsb	w1, [x27, #254]!
+# CHECK-NEXT: [0,1]     .DeeE.    . .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     . DeeE    . .   ldrsb	x1, [x27, #254]!
+# CHECK-NEXT: [0,3]     .  DeeE   . .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .   DeeE  . .   ldrsh	w1, [x27], #254
+# CHECK-NEXT: [0,5]     .    DeeE . .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    .DeeE. .   ldrsh	x1, [x27], #254
+# CHECK-NEXT: [0,7]     .    . DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .  DeeE.   ldrsh	w1, [x27, #254]!
+# CHECK-NEXT: [0,9]     .    .   DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -3508,28 +3508,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      1601
+# CHECK-NEXT: Total Cycles:      1003
 # CHECK-NEXT: Total uOps:        1300
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.81
-# CHECK-NEXT: IPC:               0.62
+# CHECK-NEXT: uOps Per Cycle:    1.30
+# CHECK-NEXT: IPC:               1.00
 # CHECK-NEXT: Block RThroughput: 6.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456
+# CHECK-NEXT:                     012
 # CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeeE.    .    ..   ldrsh	x1, [x27, #254]!
-# CHECK-NEXT: [0,1]     .DeeE.    .    ..   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE .    ..   ldrsw	x1, [x27], #254
-# CHECK-NEXT: [0,3]     .    DeeE .    ..   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  ..   ldrsw	x1, [x27, #254]!
-# CHECK-NEXT: [0,5]     .    .   DeeE  ..   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .   DeE   ..   st1	{ v1.1d }, [x27], #8
-# CHECK-NEXT: [0,7]     .    .    .DeeE..   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .DeE ..   st1	{ v1.2d }, [x27], #16
-# CHECK-NEXT: [0,9]     .    .    .  DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeE .    . .   ldrsh	x1, [x27, #254]!
+# CHECK-NEXT: [0,1]     .DeeE.    . .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     . DeeE    . .   ldrsw	x1, [x27], #254
+# CHECK-NEXT: [0,3]     .  DeeE   . .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .   DeeE  . .   ldrsw	x1, [x27, #254]!
+# CHECK-NEXT: [0,5]     .    DeeE . .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    DeE  . .   st1	{ v1.1d }, [x27], #8
+# CHECK-NEXT: [0,7]     .    . DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    . DeE. .   st1	{ v1.2d }, [x27], #16
+# CHECK-NEXT: [0,9]     .    .   DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -5001,28 +5001,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      1603
+# CHECK-NEXT: Total Cycles:      1403
 # CHECK-NEXT: Total uOps:        1500
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.94
-# CHECK-NEXT: IPC:               0.62
+# CHECK-NEXT: uOps Per Cycle:    1.07
+# CHECK-NEXT: IPC:               0.71
 # CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     012345678
+# CHECK-NEXT:                     0123456
 # CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeE .    .    .  .   stp	q1, q2, [x27], #992
-# CHECK-NEXT: [0,1]     .  DeeE   .    .  .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .  DeE    .    .  .   stp	s1, s2, [x27, #248]!
-# CHECK-NEXT: [0,3]     .    DeeE .    .  .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    DeE  .    .  .   stp	d1, d2, [x27, #496]!
-# CHECK-NEXT: [0,5]     .    . DeeE    .  .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .  DeeE   .  .   stp	q1, q2, [x27, #992]!
-# CHECK-NEXT: [0,7]     .    .    .DeeE.  .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .   DeeeE   stp	w1, w2, [x27], #248
-# CHECK-NEXT: [0,9]     .    .    .    DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeE .    .    ..   stp	q1, q2, [x27], #992
+# CHECK-NEXT: [0,1]     .  DeeE   .    ..   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     .  DeE    .    ..   stp	s1, s2, [x27, #248]!
+# CHECK-NEXT: [0,3]     .    DeeE .    ..   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .    DeE  .    ..   stp	d1, d2, [x27, #496]!
+# CHECK-NEXT: [0,5]     .    . DeeE    ..   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    .  DeeE   ..   stp	q1, q2, [x27, #992]!
+# CHECK-NEXT: [0,7]     .    .    .DeeE..   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .    . DeeeE   stp	w1, w2, [x27], #248
+# CHECK-NEXT: [0,9]     .    .    .  DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -5047,28 +5047,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      1601
+# CHECK-NEXT: Total Cycles:      1003
 # CHECK-NEXT: Total uOps:        1300
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.81
-# CHECK-NEXT: IPC:               0.62
+# CHECK-NEXT: uOps Per Cycle:    1.30
+# CHECK-NEXT: IPC:               1.00
 # CHECK-NEXT: Block RThroughput: 6.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456
+# CHECK-NEXT:                     012
 # CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeeE.    .    ..   stp	x1, x2, [x27], #496
-# CHECK-NEXT: [0,1]     .DeeE.    .    ..   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE .    ..   stp	w1, w2, [x27, #248]!
-# CHECK-NEXT: [0,3]     .    DeeE .    ..   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  ..   stp	x1, x2, [x27, #496]!
-# CHECK-NEXT: [0,5]     .    .   DeeE  ..   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .   DeE   ..   str	b1, [x27], #254
-# CHECK-NEXT: [0,7]     .    .    .DeeE..   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .DeE ..   str	h1, [x27], #254
-# CHECK-NEXT: [0,9]     .    .    .  DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeeE.    . .   stp	x1, x2, [x27], #496
+# CHECK-NEXT: [0,1]     .DeeE.    . .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     . DeeeE   . .   stp	w1, w2, [x27, #248]!
+# CHECK-NEXT: [0,3]     .  DeeE   . .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .   DeeeE . .   stp	x1, x2, [x27, #496]!
+# CHECK-NEXT: [0,5]     .    DeeE . .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    DeE  . .   str	b1, [x27], #254
+# CHECK-NEXT: [0,7]     .    . DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    . DeE. .   str	h1, [x27], #254
+# CHECK-NEXT: [0,9]     .    .   DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -5139,28 +5139,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      1404
+# CHECK-NEXT: Total Cycles:      1103
 # CHECK-NEXT: Total uOps:        1200
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.85
-# CHECK-NEXT: IPC:               0.71
+# CHECK-NEXT: uOps Per Cycle:    1.09
+# CHECK-NEXT: IPC:               0.91
 # CHECK-NEXT: Block RThroughput: 6.0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     01234567
+# CHECK-NEXT:                     0123
 # CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeE  .    .    . .   str	s1, [x27, #254]!
-# CHECK-NEXT: [0,1]     . DeeE    .    . .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     . DeE.    .    . .   str	d1, [x27, #254]!
-# CHECK-NEXT: [0,3]     .   DeeE  .    . .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .   DeE   .    . .   str	q1, [x27, #254]!
-# CHECK-NEXT: [0,5]     .    .DeeE.    . .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .   DeeeE . .   str	w1, [x27], #254
-# CHECK-NEXT: [0,7]     .    .    DeeE . .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .  DeeeE   str	x1, [x27], #254
-# CHECK-NEXT: [0,9]     .    .    .   DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeE  .    .  .   str	s1, [x27, #254]!
+# CHECK-NEXT: [0,1]     . DeeE    .  .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     . DeE.    .  .   str	d1, [x27, #254]!
+# CHECK-NEXT: [0,3]     .   DeeE  .  .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .   DeE   .  .   str	q1, [x27, #254]!
+# CHECK-NEXT: [0,5]     .    .DeeE.  .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    . DeeeE .   str	w1, [x27], #254
+# CHECK-NEXT: [0,7]     .    .  DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .   DeeeE   str	x1, [x27], #254
+# CHECK-NEXT: [0,9]     .    .    DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -5185,28 +5185,28 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      1000
-# CHECK-NEXT: Total Cycles:      2001
+# CHECK-NEXT: Total Cycles:      1003
 # CHECK-NEXT: Total uOps:        1500
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.75
-# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: uOps Per Cycle:    1.50
+# CHECK-NEXT: IPC:               1.00
 # CHECK-NEXT: Block RThroughput: 7.5
 
 # CHECK:      Timeline view:
-# CHECK-NEXT:                     0123456789
-# CHECK-NEXT: Index     0123456789          0
+# CHECK-NEXT:                     012
+# CHECK-NEXT: Index     0123456789
 
-# CHECK:      [0,0]     DeeeE.    .    .    .   str	w1, [x27, #254]!
-# CHECK-NEXT: [0,1]     .DeeE.    .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE .    .    .   str	x1, [x27, #254]!
-# CHECK-NEXT: [0,3]     .    DeeE .    .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,4]     .    .  DeeeE  .    .   strb	w1, [x27], #254
-# CHECK-NEXT: [0,5]     .    .   DeeE  .    .   add	x0, x27, #1
-# CHECK-NEXT: [0,6]     .    .    . DeeeE   .   strb	w1, [x27, #254]!
-# CHECK-NEXT: [0,7]     .    .    .  DeeE   .   add	x0, x27, #1
-# CHECK-NEXT: [0,8]     .    .    .    .DeeeE   strh	w1, [x27], #254
-# CHECK-NEXT: [0,9]     .    .    .    . DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeeE.    . .   str	w1, [x27, #254]!
+# CHECK-NEXT: [0,1]     .DeeE.    . .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     . DeeeE   . .   str	x1, [x27, #254]!
+# CHECK-NEXT: [0,3]     .  DeeE   . .   add	x0, x27, #1
+# CHECK-NEXT: [0,4]     .   DeeeE . .   strb	w1, [x27], #254
+# CHECK-NEXT: [0,5]     .    DeeE . .   add	x0, x27, #1
+# CHECK-NEXT: [0,6]     .    .DeeeE .   strb	w1, [x27, #254]!
+# CHECK-NEXT: [0,7]     .    . DeeE .   add	x0, x27, #1
+# CHECK-NEXT: [0,8]     .    .  DeeeE   strh	w1, [x27], #254
+# CHECK-NEXT: [0,9]     .    .   DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
@@ -5231,12 +5231,12 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      200
-# CHECK-NEXT: Total Cycles:      401
+# CHECK-NEXT: Total Cycles:      203
 # CHECK-NEXT: Total uOps:        300
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.75
-# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: uOps Per Cycle:    1.48
+# CHECK-NEXT: IPC:               0.99
 # CHECK-NEXT: Block RThroughput: 1.5
 
 # CHECK:      Timeline view:
@@ -5260,21 +5260,21 @@ add x0, x27, 1
 
 # CHECK:      Iterations:        100
 # CHECK-NEXT: Instructions:      400
-# CHECK-NEXT: Total Cycles:      801
+# CHECK-NEXT: Total Cycles:      503
 # CHECK-NEXT: Total uOps:        600
 
 # CHECK:      Dispatch Width:    2
-# CHECK-NEXT: uOps Per Cycle:    0.75
-# CHECK-NEXT: IPC:               0.50
+# CHECK-NEXT: uOps Per Cycle:    1.19
+# CHECK-NEXT: IPC:               0.80
 # CHECK-NEXT: Block RThroughput: 3.0
 
 # CHECK:      Timeline view:
-# CHECK-NEXT: Index     012345678
+# CHECK-NEXT: Index     01234567
 
-# CHECK:      [0,0]     DeeeE.  .   ldr	x1, [x27], #254
-# CHECK-NEXT: [0,1]     .DeeE.  .   add	x0, x27, #1
-# CHECK-NEXT: [0,2]     .   DeeeE   ldr	x2, [x1], #254
-# CHECK-NEXT: [0,3]     .    DeeE   add	x0, x27, #1
+# CHECK:      [0,0]     DeeE . .   ldr	x1, [x27], #254
+# CHECK-NEXT: [0,1]     .DeeE. .   add	x0, x27, #1
+# CHECK-NEXT: [0,2]     .  DeeE.   ldr	x2, [x1], #254
+# CHECK-NEXT: [0,3]     .   DeeE   add	x0, x27, #1
 
 # CHECK:      Average Wait times (based on the timeline view):
 # CHECK-NEXT: [0]: Executions
