@@ -2536,7 +2536,7 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
     SCS.Dimension = DimensionICK;
     FromType = ToType.getUnqualifiedType();
   } else if (!S.getLangOpts().CPlusPlus &&
-             S.Context.typesAreCompatible(ToType, FromType)) {
+             S.ObjC().typesAreCompatible(ToType, FromType)) {
     // Compatible conversions (Clang extension for C function overloading)
     SCS.Second = ICK_Compatible_Conversion;
     FromType = ToType.getUnqualifiedType();
@@ -3091,7 +3091,7 @@ bool Sema::IsPointerConversion(Expr *From, QualType FromType, QualType ToType,
   // When we're overloading in C, we allow a special kind of pointer
   // conversion for compatible-but-not-identical pointee types.
   if (!getLangOpts().CPlusPlus &&
-      Context.typesAreCompatible(FromPointeeType, ToPointeeType)) {
+      ObjC().typesAreCompatible(FromPointeeType, ToPointeeType)) {
     ConvertedType = BuildSimilarlyQualifiedPointerType(FromTypePtr,
                                                        ToPointeeType,
                                                        ToType, Context);
@@ -3169,7 +3169,7 @@ bool Sema::isObjCPointerConversion(QualType FromType, QualType ToType,
       return false;
 
     // Conversion between Objective-C pointers.
-    if (Context.canAssignObjCInterfaces(ToObjCPtr, FromObjCPtr)) {
+    if (ObjC().canAssignObjCInterfaces(ToObjCPtr, FromObjCPtr)) {
       const ObjCInterfaceType* LHS = ToObjCPtr->getInterfaceType();
       const ObjCInterfaceType* RHS = FromObjCPtr->getInterfaceType();
       if (getLangOpts().CPlusPlus && LHS && RHS &&
@@ -3183,7 +3183,7 @@ bool Sema::isObjCPointerConversion(QualType FromType, QualType ToType,
       return true;
     }
 
-    if (Context.canAssignObjCInterfaces(FromObjCPtr, ToObjCPtr)) {
+    if (ObjC().canAssignObjCInterfaces(FromObjCPtr, ToObjCPtr)) {
       // Okay: this is some kind of implicit downcast of Objective-C
       // interfaces, which is permitted. However, we're going to
       // complain about it.
@@ -4637,10 +4637,10 @@ CompareStandardConversionSequences(Sema &S, SourceLocation Loc,
     const ObjCObjectPointerType* FromObjCPtr2
       = FromType2->getAs<ObjCObjectPointerType>();
     if (FromObjCPtr1 && FromObjCPtr2) {
-      bool AssignLeft = S.Context.canAssignObjCInterfaces(FromObjCPtr1,
-                                                          FromObjCPtr2);
-      bool AssignRight = S.Context.canAssignObjCInterfaces(FromObjCPtr2,
-                                                           FromObjCPtr1);
+      bool AssignLeft =
+          S.ObjC().canAssignObjCInterfaces(FromObjCPtr1, FromObjCPtr2);
+      bool AssignRight =
+          S.ObjC().canAssignObjCInterfaces(FromObjCPtr2, FromObjCPtr1);
       if (AssignLeft != AssignRight) {
         return AssignLeft? ImplicitConversionSequence::Better
                          : ImplicitConversionSequence::Worse;
@@ -4942,14 +4942,12 @@ CompareDerivedToBaseConversions(Sema &S, SourceLocation Loc,
       // that we do for C++ pointers to class types. However, we employ the
       // Objective-C pseudo-subtyping relationship used for assignment of
       // Objective-C pointer types.
-      bool FromAssignLeft
-        = S.Context.canAssignObjCInterfaces(FromPtr1, FromPtr2);
-      bool FromAssignRight
-        = S.Context.canAssignObjCInterfaces(FromPtr2, FromPtr1);
-      bool ToAssignLeft
-        = S.Context.canAssignObjCInterfaces(ToPtr1, ToPtr2);
-      bool ToAssignRight
-        = S.Context.canAssignObjCInterfaces(ToPtr2, ToPtr1);
+      bool FromAssignLeft =
+          S.ObjC().canAssignObjCInterfaces(FromPtr1, FromPtr2);
+      bool FromAssignRight =
+          S.ObjC().canAssignObjCInterfaces(FromPtr2, FromPtr1);
+      bool ToAssignLeft = S.ObjC().canAssignObjCInterfaces(ToPtr1, ToPtr2);
+      bool ToAssignRight = S.ObjC().canAssignObjCInterfaces(ToPtr2, ToPtr1);
 
       // A conversion to an a non-id object pointer type or qualified 'id'
       // type is better than a conversion to 'id'.
@@ -5115,7 +5113,11 @@ Sema::CompareReferenceRelationship(SourceLocation Loc,
     Conv |= ReferenceConversions::DerivedToBase;
   else if (UnqualT1->isObjCObjectOrInterfaceType() &&
            UnqualT2->isObjCObjectOrInterfaceType() &&
-           Context.canBindObjCObjectType(UnqualT1, UnqualT2))
+           ObjC().canAssignObjCInterfaces(
+               Context.getObjCObjectPointerType(UnqualT1)
+                   ->castAs<ObjCObjectPointerType>(),
+               Context.getObjCObjectPointerType(UnqualT2)
+                   ->castAs<ObjCObjectPointerType>()))
     Conv |= ReferenceConversions::ObjC;
   else if (UnqualT2->isFunctionType() &&
            Context.isFunctionConversion(UnqualT2, UnqualT1)) {

@@ -256,7 +256,7 @@ void IvarInvalidationCheckerImpl::containsInvalidationMethod(
 
     // Visit all categories in case the invalidation method is declared in
     // a category.
-    for (const auto *Ext : InterfD->visible_extensions())
+    for (const auto *Ext : InterfD->known_extensions())
       containsInvalidationMethod(Ext, OutInfo, Partial);
 
     containsInvalidationMethod(InterfD->getSuperClass(), OutInfo, Partial);

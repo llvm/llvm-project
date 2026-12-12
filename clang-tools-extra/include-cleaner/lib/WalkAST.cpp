@@ -575,13 +575,15 @@ public:
           break;
 
         // If the class doesn't declare direct conformance but conformance is
-        // injected via a visible Category attached to this class, note that
-        // the category header is required by recording an Implicit reference
-        // to it.
-        for (auto *Cat : Current->visible_categories())
+        // injected via a Category attached to this class, note that the
+        // category header is required by recording an Implicit reference to it.
+        for (auto *Cat : Current->known_categories()) {
+          if (Cat->isInvalidDecl())
+            continue;
           for (auto *PI : Cat->protocols())
             if (Ctx.ProtocolCompatibleWithProtocol(Proto, PI))
               report(E->getExprLoc(), Cat, RefType::Implicit);
+        }
         Current = Current->getSuperClass();
       }
     }

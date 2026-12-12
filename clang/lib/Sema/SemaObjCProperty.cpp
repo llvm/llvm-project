@@ -392,8 +392,8 @@ ObjCPropertyDecl *SemaObjC::HandlePropertyInClassExtension(
 
   // Find the property in the extended class's primary class or
   // extensions.
-  ObjCPropertyDecl *PIDecl = CCPrimary->FindPropertyVisibleInPrimaryClass(
-      PropertyId, ObjCPropertyDecl::getQueryKind(isClassProperty));
+  ObjCPropertyDecl *PIDecl = FindPropertyVisibleInPrimaryClass(
+      CCPrimary, PropertyId, ObjCPropertyDecl::getQueryKind(isClassProperty));
 
   // If we found a property in an extension, complain.
   if (PIDecl && isa<ObjCCategoryDecl>(PIDecl->getDeclContext())) {
@@ -547,7 +547,7 @@ ObjCPropertyDecl *SemaObjC::CreatePropertyDecl(
       if (IDecl)
         if (ObjCProtocolDecl* PNSCopying =
             LookupProtocol(&Context.Idents.get("NSCopying"), AtLoc))
-          if (IDecl->ClassImplementsProtocol(PNSCopying, true))
+          if (ClassImplementsProtocol(IDecl, PNSCopying, true))
             Diag(AtLoc, diag::warn_implements_nscopying) << PropertyId;
     }
   }
@@ -572,13 +572,12 @@ ObjCPropertyDecl *SemaObjC::CreatePropertyDecl(
       (AttributesAsWritten & ObjCPropertyAttribute::kind_class) ||
       (Attributes & ObjCPropertyAttribute::kind_class);
   // Class property and instance property can have the same name.
-  if (ObjCPropertyDecl *prevDecl = ObjCPropertyDecl::findPropertyDecl(
+  if (ObjCPropertyDecl *prevDecl = FindPropertyDecl(
           DC, PropertyId, ObjCPropertyDecl::getQueryKind(isClassProperty))) {
     Diag(PDecl->getLocation(), diag::err_duplicate_property);
     Diag(prevDecl->getLocation(), diag::note_property_declare);
     PDecl->setInvalidDecl();
-  }
-  else {
+  } else {
     DC->addDecl(PDecl);
     if (lexicalDC)
       PDecl->setLexicalDeclContext(lexicalDC);
@@ -892,7 +891,7 @@ SelectPropertyForSynthesisFromProtocols(Sema &S, SourceLocation AtLoc,
       continue;
     }
     QualType LHSType = S.Context.getCanonicalType(Prop->getType());
-    if (!S.Context.propertyTypesAreCompatible(LHSType, RHSType)) {
+    if (!S.ObjC().typesAreCompatible(LHSType, RHSType)) {
       bool IncompatibleObjC = false;
       QualType ConvertedType;
       if (!S.isObjCPointerConversion(RHSType, LHSType, ConvertedType, IncompatibleObjC)
@@ -962,7 +961,7 @@ SelectPropertyForSynthesisFromProtocols(Sema &S, SourceLocation AtLoc,
 }
 
 /// Determine whether any storage attributes were written on the property.
-static bool hasWrittenStorageAttribute(ObjCPropertyDecl *Prop,
+static bool hasWrittenStorageAttribute(SemaObjC &ObjC, ObjCPropertyDecl *Prop,
                                        ObjCPropertyQueryKind QueryKind) {
   if (Prop->getPropertyAttributesAsWritten() & OwnershipMask) return true;
 
@@ -986,8 +985,8 @@ static bool hasWrittenStorageAttribute(ObjCPropertyDecl *Prop,
 
   // Look through all of the protocols.
   for (const auto *Proto : OrigClass->all_referenced_protocols()) {
-    if (ObjCPropertyDecl *OrigProp = Proto->FindPropertyDeclaration(
-            Prop->getIdentifier(), QueryKind))
+    if (ObjCPropertyDecl *OrigProp = ObjC.FindPropertyDeclaration(
+            Proto, Prop->getIdentifier(), QueryKind))
       return OrigProp->getPropertyAttributesAsWritten() & OwnershipMask;
   }
 
@@ -1056,7 +1055,7 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
            "ActOnPropertyImplDecl - @implementation without @interface");
 
     // Look for this property declaration in the @implementation's @interface
-    property = IDecl->FindPropertyDeclaration(PropertyId, QueryKind);
+    property = FindPropertyDeclaration(IDecl, PropertyId, QueryKind);
     if (!property) {
       Diag(PropertyLoc, diag::err_bad_property_decl) << IDecl->getDeclName();
       return nullptr;
@@ -1129,14 +1128,14 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
       return nullptr;
     }
     ObjCCategoryDecl *Category =
-    IDecl->FindCategoryDeclaration(CatImplClass->getIdentifier());
+        FindCategoryDeclaration(IDecl, CatImplClass->getIdentifier());
 
     // If category for this implementation not found, it is an error which
     // has already been reported eralier.
     if (!Category)
       return nullptr;
     // Look for this property declaration in @implementation's category
-    property = Category->FindPropertyDeclaration(PropertyId, QueryKind);
+    property = FindPropertyDeclaration(Category, PropertyId, QueryKind);
     if (!property) {
       Diag(PropertyLoc, diag::err_bad_category_property_decl)
       << Category->getDeclName();
@@ -1156,7 +1155,7 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
       PropertyIvar = PropertyId;
     // Check that this is a previously declared 'ivar' in 'IDecl' interface
     ObjCInterfaceDecl *ClassDeclared;
-    Ivar = IDecl->lookupInstanceVariable(PropertyIvar, ClassDeclared);
+    Ivar = LookupInstanceVariable(IDecl, PropertyIvar, ClassDeclared);
     QualType PropType = property->getType();
     QualType PropertyIvarType = PropType.getNonReferenceType();
 
@@ -1225,9 +1224,8 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
       // is the most common case of not using an ivar used for backing
       // property in non-default synthesis case.
       ObjCInterfaceDecl *ClassDeclared=nullptr;
-      ObjCIvarDecl *originalIvar =
-      IDecl->lookupInstanceVariable(property->getIdentifier(),
-                                    ClassDeclared);
+      ObjCIvarDecl *originalIvar = LookupInstanceVariable(
+          IDecl, property->getIdentifier(), ClassDeclared);
       if (originalIvar) {
         Diag(PropertyDiagLoc,
              diag::warn_autosynthesis_property_ivar_match)
@@ -1247,7 +1245,7 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
 
         // It's an error if we have to do this and the user didn't
         // explicitly write an ownership attribute on the property.
-        if (!hasWrittenStorageAttribute(property, QueryKind) &&
+        if (!hasWrittenStorageAttribute(*this, property, QueryKind) &&
             !(kind & ObjCPropertyAttribute::kind_strong)) {
           Diag(PropertyDiagLoc,
                diag::err_arc_objc_property_default_assign_on_object);
@@ -1319,7 +1317,7 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
     if (!Context.hasSameType(PropertyIvarType, IvarType)) {
       if (isa<ObjCObjectPointerType>(PropertyIvarType)
           && isa<ObjCObjectPointerType>(IvarType))
-        compat = Context.canAssignObjCInterfaces(
+        compat = canAssignObjCInterfaces(
             PropertyIvarType->castAs<ObjCObjectPointerType>(),
             IvarType->castAs<ObjCObjectPointerType>());
       else {
@@ -1390,8 +1388,8 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
     // Redeclare the getter within the implementation as DeclContext.
     if (Synthesize) {
       // If the method hasn't been overridden, create a synthesized implementation.
-      ObjCMethodDecl *OMD = ClassImpDecl->getMethod(
-          getterMethod->getSelector(), getterMethod->isInstanceMethod());
+      ObjCMethodDecl *OMD = GetMethod(ClassImpDecl, getterMethod->getSelector(),
+                                      getterMethod->isInstanceMethod());
       if (!OMD)
         OMD = RedeclarePropertyAccessor(Context, IC, getterMethod, AtLoc,
                                         PropertyLoc);
@@ -1454,8 +1452,8 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
 
     // Redeclare the setter within the implementation as DeclContext.
     if (Synthesize) {
-      ObjCMethodDecl *OMD = ClassImpDecl->getMethod(
-          setterMethod->getSelector(), setterMethod->isInstanceMethod());
+      ObjCMethodDecl *OMD = GetMethod(ClassImpDecl, setterMethod->getSelector(),
+                                      setterMethod->isInstanceMethod());
       if (!OMD)
         OMD = RedeclarePropertyAccessor(Context, IC, setterMethod,
                                         AtLoc, PropertyLoc);
@@ -1533,10 +1531,10 @@ Decl *SemaObjC::ActOnPropertyImplDecl(
       ObjCInterfaceDecl *ClassDeclared=nullptr;
       ObjCIvarDecl *Ivar = nullptr;
       if (!Synthesize)
-        Ivar = IDecl->lookupInstanceVariable(PropertyId, ClassDeclared);
+        Ivar = LookupInstanceVariable(IDecl, PropertyId, ClassDeclared);
       else {
         if (PropertyIvar && PropertyIvar != PropertyId)
-          Ivar = IDecl->lookupInstanceVariable(PropertyId, ClassDeclared);
+          Ivar = LookupInstanceVariable(IDecl, PropertyId, ClassDeclared);
       }
       // Issue diagnostics only if Ivar belongs to current class.
       if (Ivar && Ivar->getSynthesize() &&
@@ -1644,7 +1642,7 @@ void SemaObjC::DiagnosePropertyMismatch(ObjCPropertyDecl *Property,
   QualType RHSType =
     Context.getCanonicalType(Property->getType());
 
-  if (!Context.propertyTypesAreCompatible(LHSType, RHSType)) {
+  if (!typesAreCompatible(LHSType, RHSType)) {
     // Do cases not handled in above.
     // FIXME. For future support of covariant property types, revisit this.
     bool IncompatibleObjC = false;
@@ -1675,7 +1673,7 @@ bool SemaObjC::DiagnosePropertyAccessorMismatch(ObjCPropertyDecl *property,
     if ((propertyObjCPtr =
              PropertyRValueType->getAs<ObjCObjectPointerType>()) &&
         (getterObjCPtr = GetterType->getAs<ObjCObjectPointerType>()))
-      compat = Context.canAssignObjCInterfaces(getterObjCPtr, propertyObjCPtr);
+      compat = canAssignObjCInterfaces(getterObjCPtr, propertyObjCPtr);
     else if (!SemaRef.IsAssignConvertCompatible(
                  SemaRef.CheckAssignmentConstraints(Loc, GetterType,
                                                     PropertyRValueType))) {
@@ -1707,7 +1705,7 @@ bool SemaObjC::DiagnosePropertyAccessorMismatch(ObjCPropertyDecl *property,
 /// CollectImmediateProperties - This routine collects all properties in
 /// the class and its conforming protocols; but not those in its super class.
 static void
-CollectImmediateProperties(ObjCContainerDecl *CDecl,
+CollectImmediateProperties(SemaObjC &ObjC, ObjCContainerDecl *CDecl,
                            ObjCContainerDecl::PropertyMap &PropMap,
                            ObjCContainerDecl::PropertyMap &SuperPropMap,
                            bool CollectClassPropsOnly = false,
@@ -1721,14 +1719,14 @@ CollectImmediateProperties(ObjCContainerDecl *CDecl,
     }
 
     // Collect the properties from visible extensions.
-    for (auto *Ext : IDecl->visible_extensions())
-      CollectImmediateProperties(Ext, PropMap, SuperPropMap,
+    for (auto *Ext : ObjC.VisibleExtensions(IDecl))
+      CollectImmediateProperties(ObjC, Ext, PropMap, SuperPropMap,
                                  CollectClassPropsOnly, IncludeProtocols);
 
     if (IncludeProtocols) {
       // Scan through class's protocols.
       for (auto *PI : IDecl->all_referenced_protocols())
-        CollectImmediateProperties(PI, PropMap, SuperPropMap,
+        CollectImmediateProperties(ObjC, PI, PropMap, SuperPropMap,
                                    CollectClassPropsOnly);
     }
   }
@@ -1742,7 +1740,7 @@ CollectImmediateProperties(ObjCContainerDecl *CDecl,
     if (IncludeProtocols) {
       // Scan through class's protocols.
       for (auto *PI : CATDecl->protocols())
-        CollectImmediateProperties(PI, PropMap, SuperPropMap,
+        CollectImmediateProperties(ObjC, PI, PropMap, SuperPropMap,
                                    CollectClassPropsOnly);
     }
   }
@@ -1766,7 +1764,7 @@ CollectImmediateProperties(ObjCContainerDecl *CDecl,
     }
     // Scan through protocol's protocols.
     for (auto *PI : PDecl->protocols())
-      CollectImmediateProperties(PI, PropMap, SuperPropMap,
+      CollectImmediateProperties(ObjC, PI, PropMap, SuperPropMap,
                                  CollectClassPropsOnly);
   }
 }
@@ -1792,8 +1790,8 @@ bool SemaObjC::IvarBacksCurrentMethodAccessor(ObjCInterfaceDecl *IFace,
                                               ObjCIvarDecl *IV) {
   if (!IV->getSynthesize())
     return false;
-  ObjCMethodDecl *IMD = IFace->lookupMethod(Method->getSelector(),
-                                            Method->isInstanceMethod());
+  ObjCMethodDecl *IMD =
+      LookupMethod(IFace, Method->getSelector(), Method->isInstanceMethod());
   if (!IMD || !IMD->isPropertyAccessor())
     return false;
 
@@ -1905,7 +1903,7 @@ void SemaObjC::DefaultSynthesizeProperties(Scope *S, ObjCImplDecl *IMPDecl,
           (PropInSuperClass->getPropertyAttributes() &
            ObjCPropertyAttribute::kind_readonly) &&
           !IMPDecl->getInstanceMethod(Prop->getSetterName()) &&
-          !IDecl->HasUserDeclaredSetterMethod(Prop)) {
+          !HasUserDeclaredSetterMethod(IDecl, Prop)) {
         Diag(Prop->getLocation(), diag::warn_no_autosynthesis_property)
         << Prop->getIdentifier();
         Diag(PropInSuperClass->getLocation(), diag::note_property_declare);
@@ -1964,8 +1962,8 @@ static void DiagnoseUnimplementedAccessor(
   // the class is going to implement them.
   if (I == SMap.end() &&
       (PrimaryClass == nullptr ||
-       !PrimaryClass->lookupPropertyAccessor(Method, C,
-                                             Prop->isClassProperty()))) {
+       !S.ObjC().LookupPropertyAccessor(PrimaryClass, Method, C,
+                                        Prop->isClassProperty()))) {
     unsigned diag =
         isa<ObjCCategoryDecl>(CDecl)
             ? (Prop->isClassProperty()
@@ -2008,8 +2006,8 @@ void SemaObjC::DiagnoseUnimplementedProperties(Scope *S, ObjCImplDecl *IMPDecl,
     CollectSuperClassPropertyImplementations(IDecl, NoNeedToImplPropMap);
 
   // When SynthesizeProperties is true, we only check class properties.
-  CollectImmediateProperties(CDecl, PropMap, NoNeedToImplPropMap,
-                             SynthesizeProperties/*CollectClassPropsOnly*/);
+  CollectImmediateProperties(*this, CDecl, PropMap, NoNeedToImplPropMap,
+                             SynthesizeProperties /*CollectClassPropsOnly*/);
 
   // Scan the @interface to see if any of the protocols it adopts
   // require an explicit implementation, via attribute
@@ -2030,7 +2028,7 @@ void SemaObjC::DiagnoseUnimplementedProperties(Scope *S, ObjCImplDecl *IMPDecl,
       if (!LazyMap) {
         ObjCContainerDecl::PropertyMap NoNeedToImplPropMap;
         LazyMap.reset(new ObjCContainerDecl::PropertyMap());
-        CollectImmediateProperties(CDecl, *LazyMap, NoNeedToImplPropMap,
+        CollectImmediateProperties(*this, CDecl, *LazyMap, NoNeedToImplPropMap,
                                    /* CollectClassPropsOnly */ false,
                                    /* IncludeProtocols */ false);
       }
@@ -2282,7 +2280,7 @@ void SemaObjC::DiagnoseMissingDesignatedInitOverrides(
       InitSelSet.insert(I->getSelector());
 
   SmallVector<const ObjCMethodDecl *, 8> DesignatedInits;
-  SuperD->getDesignatedInitializers(DesignatedInits);
+  GetDesignatedInitializers(SuperD, DesignatedInits);
   for (SmallVector<const ObjCMethodDecl *, 8>::iterator
          I = DesignatedInits.begin(), E = DesignatedInits.end(); I != E; ++I) {
     const ObjCMethodDecl *MD = *I;
@@ -2294,7 +2292,7 @@ void SemaObjC::DiagnoseMissingDesignatedInitOverrides(
         Ignore = IMD->isUnavailable();
       } else {
         // Check the methods declared in the class extensions too.
-        for (auto *Ext : IFD->visible_extensions())
+        for (auto *Ext : VisibleExtensions(IFD))
           if (auto *IMD = Ext->getInstanceMethod(MD->getSelector())) {
             Ignore = IMD->isUnavailable();
             break;
@@ -2335,9 +2333,9 @@ void SemaObjC::ProcessPropertyDecl(ObjCPropertyDecl *property) {
     return;
 
   bool IsClassProperty = property->isClassProperty();
-  GetterMethod = IsClassProperty ?
-    CD->getClassMethod(property->getGetterName()) :
-    CD->getInstanceMethod(property->getGetterName());
+  GetterMethod = IsClassProperty
+                     ? GetClassMethod(CD, property->getGetterName())
+                     : GetInstanceMethod(CD, property->getGetterName());
 
   // if setter or getter is not found in class extension, it might be
   // in the primary class.
@@ -2349,9 +2347,9 @@ void SemaObjC::ProcessPropertyDecl(ObjCPropertyDecl *property) {
                        CatDecl->getClassInterface()->
                          getInstanceMethod(property->getGetterName());
 
-  SetterMethod = IsClassProperty ?
-                 CD->getClassMethod(property->getSetterName()) :
-                 CD->getInstanceMethod(property->getSetterName());
+  SetterMethod = IsClassProperty
+                     ? GetClassMethod(CD, property->getSetterName())
+                     : GetInstanceMethod(CD, property->getSetterName());
   if (!SetterMethod)
     if (const ObjCCategoryDecl *CatDecl = dyn_cast<ObjCCategoryDecl>(CD))
       if (CatDecl->IsClassExtension())
@@ -2366,8 +2364,9 @@ void SemaObjC::ProcessPropertyDecl(ObjCPropertyDecl *property) {
   // monomorphic
   if (!GetterMethod) {
     if (const ObjCCategoryDecl *CatDecl = dyn_cast<ObjCCategoryDecl>(CD)) {
-      auto *ExistingGetter = CatDecl->getClassInterface()->lookupMethod(
-          property->getGetterName(), !IsClassProperty, true, false, CatDecl);
+      auto *ExistingGetter =
+          LookupMethod(CatDecl->getClassInterface(), property->getGetterName(),
+                       !IsClassProperty, true, false, CatDecl);
       if (ExistingGetter) {
         if (ExistingGetter->isDirectMethod() || property->isDirectProperty()) {
           Diag(property->getLocation(), diag::err_objc_direct_duplicate_decl)
@@ -2382,8 +2381,9 @@ void SemaObjC::ProcessPropertyDecl(ObjCPropertyDecl *property) {
 
   if (!property->isReadOnly() && !SetterMethod) {
     if (const ObjCCategoryDecl *CatDecl = dyn_cast<ObjCCategoryDecl>(CD)) {
-      auto *ExistingSetter = CatDecl->getClassInterface()->lookupMethod(
-          property->getSetterName(), !IsClassProperty, true, false, CatDecl);
+      auto *ExistingSetter =
+          LookupMethod(CatDecl->getClassInterface(), property->getSetterName(),
+                       !IsClassProperty, true, false, CatDecl);
       if (ExistingSetter) {
         if (ExistingSetter->isDirectMethod() || property->isDirectProperty()) {
           Diag(property->getLocation(), diag::err_objc_direct_duplicate_decl)
