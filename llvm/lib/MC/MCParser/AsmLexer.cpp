@@ -230,7 +230,7 @@ AsmToken AsmLexer::LexHexFloatLiteral(bool NoIntDigits) {
 
 AsmToken AsmLexer::LexIdentifier() {
   // Check for floating point literals.
-  if (CurPtr[-1] == '.' && isDigit(*CurPtr)) {
+  if (!MAI.isHLASM() && CurPtr[-1] == '.' && isDigit(*CurPtr)) {
     // Disambiguate a .1243foo identifier from a floating literal.
     while (isDigit(*CurPtr))
       ++CurPtr;

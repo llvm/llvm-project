@@ -27,6 +27,7 @@
 namespace llvm {
 class TargetLibraryInfo;
 class IntrinsicInst;
+class ConditionalInductionDescriptor;
 
 /// The Vector Function Database.
 ///
@@ -224,7 +225,7 @@ LLVM_ABI VectorType *getDeinterleavedVectorType(IntrinsicInst *DI);
 /// Given a vector and an element number, see if the scalar value is
 /// already around as a register, for example if it were inserted then extracted
 /// from the vector.
-LLVM_ABI Value *findScalarElement(Value *V, unsigned EltNo);
+LLVM_ABI Value *findScalarElement(Value *V, uint64_t EltNo);
 
 /// If all non-negative \p Mask elements are the same value, return that value.
 /// If all elements are negative (undefined) or \p Mask contains different
@@ -395,34 +396,6 @@ LLVM_ABI void getHorizDemandedEltsForFirstOperand(unsigned VectorBitWidth,
 LLVM_ABI MapVector<Instruction *, uint64_t>
 computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
                          const TargetTransformInfo *TTI = nullptr);
-
-/// Compute the union of two access-group lists.
-///
-/// If the list contains just one access group, it is returned directly. If the
-/// list is empty, returns nullptr.
-LLVM_ABI MDNode *uniteAccessGroups(MDNode *AccGroups1, MDNode *AccGroups2);
-
-/// Compute the access-group list of access groups that @p Inst1 and @p Inst2
-/// are both in. If either instruction does not access memory at all, it is
-/// considered to be in every list.
-///
-/// If the list contains just one access group, it is returned directly. If the
-/// list is empty, returns nullptr.
-LLVM_ABI MDNode *intersectAccessGroups(const Instruction *Inst1,
-                                       const Instruction *Inst2);
-
-/// Add metadata from \p Inst to \p Metadata, if it can be preserved after
-/// vectorization. It can be preserved after vectorization if the kind is one of
-/// [MD_tbaa, MD_alias_scope, MD_noalias, MD_fpmath, MD_nontemporal,
-/// MD_access_group, MD_mmra].
-LLVM_ABI void getMetadataToPropagate(
-    Instruction *Inst,
-    SmallVectorImpl<std::pair<unsigned, MDNode *>> &Metadata);
-
-/// Propagate metadata that can be preserved after vectorization from \p VL to
-/// \p I, retaining only information valid for all sources and the destination.
-/// Return \p I.
-LLVM_ABI Instruction *propagateMetadata(Instruction *I, ArrayRef<Value *> VL);
 
 /// Create a mask that filters the members of an interleave group where there
 /// are gaps.
@@ -640,14 +613,6 @@ public:
 
   InstTy *getInsertPos() const { return InsertPos; }
   void setInsertPos(InstTy *Inst) { InsertPos = Inst; }
-
-  /// Add metadata (e.g. alias info) from the instructions in this group to \p
-  /// NewInst.
-  ///
-  /// FIXME: this function currently does not add noalias metadata a'la
-  /// addNewMedata.  To do that we need to compute the intersection of the
-  /// noalias info from all members.
-  void addMetadata(InstTy *NewInst) const;
 
   /// Returns true if this Group requires a scalar iteration to handle gaps.
   bool requiresScalarEpilogue() const {
@@ -926,6 +891,24 @@ private:
           Dep.getDestination(DepChecker));
   }
 };
+
+/// Collect pointer values used by loads and stores whose addresses are derived
+/// from the conditional induction described by \p CondID. Add each pointer and
+/// an approximate SCEV expression for it to \p CompressedPtrs. The expression
+/// assumes that the conditional induction is incremented on every iteration.
+///
+/// Except for its backedge update, every value derived from \p CondID must be
+/// used only to compute an in-loop load/store address. The following
+/// restrictions also apply:
+/// - A value derived from \p CondID cannot be stored.
+/// - The allocation size of each access type must equal its type size. For
+///   example, types smaller than a byte, such as `i4`, are not supported.
+/// - The step of each pointer add recurrence must equal the access type's
+///   allocation size.
+/// Return true otherwise.
+LLVM_ABI bool collectCompressedPtrs(
+    DenseMap<Value *, const SCEVAddRecExpr *> &CompressedPtrs, const Loop &L,
+    const ConditionalInductionDescriptor &CondID, ScalarEvolution &SE);
 
 } // llvm namespace
 

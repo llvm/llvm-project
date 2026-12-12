@@ -13,10 +13,19 @@ add_libc_test(
     file_test.cpp
   DEPENDS
     libc.include.stdio
-    libc.hdr.wchar_macros
+    libc.hdr.errno_macros
+    libc.hdr.stdint_proxy
+    libc.hdr.stdio_macros
+    libc.hdr.types.off_t
     libc.hdr.types.size_t
+    libc.hdr.wchar_macros
+    libc.src.__support.CPP.limits
     libc.src.__support.CPP.new
+    libc.src.__support.CPP.optional
+    libc.src.__support.CPP.scope
     libc.src.__support.File.file
+    libc.src.__support.File.file_io_result
+    libc.src.__support.alloc_checker
     libc.src.__support.error_or
     libc.test.UnitTest.MemoryMatcher
 )
@@ -53,6 +62,18 @@ if(TARGET libc.src.__support.File.platform_file)
   )
 endif()
 
+set(platform_file_test_os_deps "")
+if(${LIBC_TARGET_OS} STREQUAL "linux")
+  list(APPEND platform_file_test_os_deps
+    libc.hdr.errno_macros
+    libc.src.__support.CPP.scope
+    libc.src.__support.File.linux.file
+    libc.src.unistd.close
+    libc.src.unistd.pipe
+    libc.test.UnitTest.ErrnoSetterMatcher
+  )
+endif()
+
 add_libc_test(
   platform_file_test
   SUITE
@@ -63,7 +84,9 @@ add_libc_test(
     libc.src.__support.error_or
     libc.src.__support.File.file
     libc.src.__support.File.platform_file
+    libc.src.__support.macros.properties.os
     libc.include.stdio
+    ${platform_file_test_os_deps}
 )
 
 add_libc_test(

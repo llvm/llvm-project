@@ -117,8 +117,8 @@ static auto pfnGetFileInformationByName = []() -> GetFileInformationByName_t {
   HMODULE kernelM = llvm::sys::windows::loadSystemModuleSecure(L"kernel32.dll");
   if (!kernelM)
     return nullptr;
-  return reinterpret_cast<GetFileInformationByName_t>(
-      ::GetProcAddress(kernelM, "GetFileInformationByName"));
+  return (GetFileInformationByName_t)(void *)::GetProcAddress(
+      kernelM, "GetFileInformationByName");
 }();
 
 using namespace llvm;
@@ -1081,7 +1081,7 @@ static std::error_code getStatus(HANDLE FileHandle, file_status &Result) {
   // drivers, such as ImDisk. (See
   // https://github.com/rust-lang/rust/pull/86447.)
   uint64_t PathHash;
-  FileIdInfo IdInfo;
+  struct FileIdInfo IdInfo;
   if (::GetFileInformationByHandleEx(FileHandle,
                                      FILE_INFO_BY_HANDLE_CLASS(FileIdInfoClass),
                                      &IdInfo, sizeof(IdInfo)) &&

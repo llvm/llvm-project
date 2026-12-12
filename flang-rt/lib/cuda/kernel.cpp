@@ -14,11 +14,63 @@
 
 #include "cuda_runtime.h"
 
+#include <atomic>
+#include <cstdlib>
+
+// Bits of NVCOMPILER_ACC_SYNCHRONOUS that make a kernel launch wait for the
+// kernel to complete. Bit 1 is for OpenACC and is not used here. The variable
+// is described in the CUDA Fortran Programming Guide:
+// https://docs.nvidia.com/hpc-sdk/compilers/cuda-fortran-prog-guide/index.html#managed-and-unified-memory-options-and-interoperability
+enum SynchronousBits { AfterCUFKernel = 2, AfterKernelCall = 4 };
+static constexpr long allSynchronousBits{1 | AfterCUFKernel | AfterKernelCall};
+
+// The variable is read on the first launch rather than at program start, so
+// that it also applies when the main program is not Fortran.
+static int GetSynchronousBits() {
+  static std::atomic<int> synchronousBits{-1};
+  int bits{synchronousBits.load()};
+  if (bits < 0) {
+    bits = 0;
+    if (auto *x{std::getenv("NVCOMPILER_ACC_SYNCHRONOUS")}) {
+      char *end;
+      auto n{std::strtol(x, &end, 10)};
+      if (n < 0 || n > allSynchronousBits || *end != '\0') {
+        Fortran::runtime::Terminator terminator{__FILE__, __LINE__};
+        terminator.Crash(
+            "NVCOMPILER_ACC_SYNCHRONOUS=%s is invalid; expected 0 to %ld", x,
+            allSynchronousBits);
+      }
+      bits = n;
+    }
+    synchronousBits.store(bits);
+  }
+  return bits;
+}
+
+// Wait for the kernel launched on the stream to complete when the user asked
+// for it with the given bit of NVCOMPILER_ACC_SYNCHRONOUS. A failed wait is
+// always fatal after a CUF kernel. After a kernel call it is fatal only when
+// error checking is enabled, like a failed launch.
+static void SynchronizeOnRequest(cudaStream_t stream, int bit) {
+  if ((GetSynchronousBits() & bit) == 0) {
+    return;
+  }
+  cudaError_t err = cudaStreamSynchronize(stream);
+  if (err != cudaSuccess &&
+      (bit == AfterCUFKernel ||
+          Fortran::runtime::executionEnvironment.cudaCheckError)) {
+    Fortran::runtime::Terminator terminator{__FILE__, __LINE__};
+    terminator.Crash(
+        "cudaStreamSynchronize failed with error %s", cudaGetErrorName(err));
+  }
+}
+
 extern "C" {
 
 void RTDEF(CUFLaunchKernel)(const void *kernel, intptr_t gridX, intptr_t gridY,
     intptr_t gridZ, intptr_t blockX, intptr_t blockY, intptr_t blockZ,
-    int64_t *stream, int32_t smem, void **params, void **extra) {
+    int64_t *stream, int32_t smem, void **params, void **extra,
+    int32_t isCUFKernel) {
   dim3 gridDim;
   gridDim.x = gridX;
   gridDim.y = gridY;
@@ -77,13 +129,19 @@ void RTDEF(CUFLaunchKernel)(const void *kernel, intptr_t gridX, intptr_t gridY,
     terminator.Crash("Too many invalid grid dimensions");
   }
   cudaStream_t defaultStream = 0;
-  cudaError_t err = cudaLaunchKernel(kernel, gridDim, blockDim, params, smem,
-      stream != nullptr ? (cudaStream_t)(*stream) : defaultStream);
+  cudaStream_t launchStream =
+      stream != nullptr ? (cudaStream_t)(*stream) : defaultStream;
+  cudaError_t err =
+      cudaLaunchKernel(kernel, gridDim, blockDim, params, smem, launchStream);
   if (Fortran::runtime::executionEnvironment.cudaCheckError &&
       err != cudaSuccess) {
     Fortran::runtime::Terminator terminator{__FILE__, __LINE__};
     terminator.Crash(
         "cudaLaunchKernel failed with error %s", cudaGetErrorName(err));
+  }
+  if (err == cudaSuccess) {
+    SynchronizeOnRequest(
+        launchStream, isCUFKernel ? AfterCUFKernel : AfterKernelCall);
   }
 }
 
@@ -167,6 +225,9 @@ void RTDEF(CUFLaunchClusterKernel)(const void *kernel, intptr_t clusterX,
     terminator.Crash(
         "cudaLaunchKernelExC failed with error %s", cudaGetErrorName(err));
   }
+  if (err == cudaSuccess) {
+    SynchronizeOnRequest(config.stream, AfterKernelCall);
+  }
 }
 
 void RTDEF(CUFLaunchCooperativeKernel)(const void *kernel, intptr_t gridX,
@@ -231,13 +292,18 @@ void RTDEF(CUFLaunchCooperativeKernel)(const void *kernel, intptr_t gridX,
     terminator.Crash("Too many invalid grid dimensions");
   }
   cudaStream_t defaultStream = 0;
-  cudaError_t err = cudaLaunchCooperativeKernel(kernel, gridDim, blockDim,
-      params, smem, stream != nullptr ? (cudaStream_t)*stream : defaultStream);
+  cudaStream_t launchStream =
+      stream != nullptr ? (cudaStream_t)*stream : defaultStream;
+  cudaError_t err = cudaLaunchCooperativeKernel(
+      kernel, gridDim, blockDim, params, smem, launchStream);
   if (Fortran::runtime::executionEnvironment.cudaCheckError &&
       err != cudaSuccess) {
     Fortran::runtime::Terminator terminator{__FILE__, __LINE__};
     terminator.Crash("cudaLaunchCooperativeKernel failed with error %s",
         cudaGetErrorName(err));
+  }
+  if (err == cudaSuccess) {
+    SynchronizeOnRequest(launchStream, AfterKernelCall);
   }
 }
 

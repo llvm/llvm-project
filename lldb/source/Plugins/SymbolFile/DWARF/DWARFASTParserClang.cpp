@@ -62,11 +62,19 @@ using namespace lldb_private;
 using namespace lldb_private::plugin::dwarf;
 using namespace llvm::dwarf;
 
+char DWARFASTParserClang::ID;
+
 DWARFASTParserClang::DWARFASTParserClang(TypeSystemClang &ast)
-    : DWARFASTParser(Kind::DWARFASTParserClang), m_ast(ast),
-      m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
+    : m_ast(ast), m_die_to_decl_ctx(), m_decl_ctx_to_die() {}
 
 DWARFASTParserClang::~DWARFASTParserClang() = default;
+
+std::unique_ptr<DWARFASTParser>
+DWARFASTParserClang::CreateInstance(TypeSystem &type_system) {
+  if (auto *ast = llvm::dyn_cast<TypeSystemClang>(&type_system))
+    return std::make_unique<DWARFASTParserClang>(*ast);
+  return nullptr;
+}
 
 static bool DeclKindIsCXXClass(clang::Decl::Kind decl_kind) {
   switch (decl_kind) {
@@ -468,23 +476,9 @@ ParsedDWARFTypeAttributes::ParsedDWARFTypeAttributes(const DWARFDIE &die) {
       decl.SetColumn(form_value.Unsigned());
       break;
 
-    case DW_AT_address_class: {
-      uint64_t val = form_value.Unsigned();
-      if (val == llvm::dwarf::DW_ADDR_none)
-        break;
-      constexpr uint64_t max_target_as =
-          clang::Qualifiers::MaxAddressSpace -
-          llvm::to_underlying(clang::LangAS::FirstTargetAddressSpace);
-      if (val <= max_target_as) {
-        address_class =
-            clang::getLangASFromTargetAS(static_cast<unsigned>(val));
-      } else {
-        die.GetDWARF()->GetObjectFile()->GetModule()->ReportError(
-            "[{0:x16}]: invalid DW_AT_address_class {1:x}", die.GetOffset(),
-            val);
-      }
+    case DW_AT_address_class:
+      address_class = form_value.Unsigned();
       break;
-    }
 
     case DW_AT_declaration:
       is_forward_declaration = form_value.Boolean();
@@ -2279,8 +2273,14 @@ bool DWARFASTParserClang::CompleteRecordType(const DWARFDIE &die,
 
   clang::CXXRecordDecl *record_decl =
       m_ast.GetAsCXXRecordDecl(clang_type.GetOpaqueQualType());
-  if (record_decl)
-    GetClangASTImporter().SetRecordLayout(record_decl, layout_info);
+  // Objective-C interfaces are completed through this path as well, but are
+  // not CXXRecordDecls. Nothing that follows applies to them: they have no
+  // record layout to hand to the importer, no pointer-to-member
+  // representation to infer, and no nested types to resolve.
+  if (!record_decl)
+    return clang_type.IsValid();
+
+  GetClangASTImporter().SetRecordLayout(record_decl, layout_info);
 
   // DWARF doesn't have the attribute, but we can infer the value the same way
   // as Clang Sema does. It's required to calculate the size of pointers to

@@ -31,6 +31,51 @@ def make_word_regex(word):
     return r"\b" + word + r"\b"
 
 
+def _cgroup_v2_cpu_limit():
+    """Return the CPU limit imposed by Linux cgroup v2 quotas, or None.
+
+    Polyfill for the proposed cgroup-aware os.process_cpu_count():
+    https://github.com/python/cpython/issues/149452
+    https://github.com/python/cpython/pull/162510
+    TODO: Remove this once supported Python versions provide that behavior.
+
+    Only cgroup v2 at its standard mount point is supported. CPU weights and
+    requests do not specify a CPU count, so only cpu.max quotas are considered.
+    """
+    if sys.platform != "linux":
+        return None
+    try:
+        groups = pathlib.Path("/proc/self/cgroup").read_text().splitlines()
+    except OSError:
+        return None
+    limit = None
+    root = pathlib.Path("/sys/fs/cgroup")
+    for line in groups:
+        if not line.startswith("0::/"):
+            continue
+        group = pathlib.PurePosixPath(line[3:])
+        if ".." in group.parts:
+            continue
+        directory = root / group.relative_to("/")
+        # A parent can impose a tighter quota than the process's cgroup.
+        # In a cgroup namespace, / refers to the visible subtree root.
+        while True:
+            try:
+                quota, period = (directory / "cpu.max").read_text().split()
+                quota, period = int(quota), int(period)
+                if quota > 0 and period > 0:
+                    # Round down, with one worker for sub-CPU quotas.
+                    cpus = max(1, quota // period)
+                    limit = cpus if limit is None else min(limit, cpus)
+            except (OSError, ValueError):
+                # Missing/unreadable controller or unlimited ("max") quota.
+                pass
+            if directory == root:
+                break
+            directory = directory.parent
+    return limit
+
+
 def usable_core_count():
     """Return the number of cores the current process can use, if supported.
     Otherwise, return the total number of cores (like `os.cpu_count()`).
@@ -41,6 +86,10 @@ def usable_core_count():
         n = len(os.sched_getaffinity(0))
     except AttributeError:
         n = os.cpu_count() or 1
+
+    cgroup_limit = _cgroup_v2_cpu_limit()
+    if cgroup_limit is not None:
+        n = min(n, cgroup_limit)
 
     return n
 

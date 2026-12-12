@@ -38,7 +38,7 @@ template <typename T> struct iterator_traits<T *> {
   using iterator_category = random_access_iterator_tag;
 };
 
-template <typename Iter> class reverse_iterator {
+template <typename Iter> class LIBC_GSL_POINTER reverse_iterator {
   Iter current;
 
 public:
@@ -49,7 +49,8 @@ public:
   using reference = typename iterator_traits<Iter>::reference;
 
   LIBC_INLINE constexpr reverse_iterator() : current() {}
-  LIBC_INLINE constexpr explicit reverse_iterator(Iter it) : current(it) {}
+  LIBC_INLINE constexpr explicit reverse_iterator(Iter it LIBC_LIFETIMEBOUND)
+      : current(it) {}
 
   template <typename Other,
             cpp::enable_if_t<!cpp::is_same_v<Iter, Other> &&
@@ -111,7 +112,7 @@ public:
     return *(*this + n);
   }
 
-  LIBC_INLINE constexpr reverse_iterator &operator--() {
+  LIBC_INLINE constexpr reverse_iterator &operator--() LIBC_LIFETIMEBOUND {
     ++current;
     return *this;
   }
@@ -122,7 +123,7 @@ public:
     return tmp;
   }
 
-  LIBC_INLINE constexpr reverse_iterator &operator++() {
+  LIBC_INLINE constexpr reverse_iterator &operator++() LIBC_LIFETIMEBOUND {
     --current;
     return *this;
   }

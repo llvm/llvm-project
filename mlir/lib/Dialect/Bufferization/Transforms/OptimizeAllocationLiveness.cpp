@@ -23,12 +23,8 @@
 
 #define DEBUG_TYPE "optimize-allocation-liveness"
 
-namespace mlir {
-namespace bufferization {
 #define GEN_PASS_DEF_OPTIMIZEALLOCATIONLIVENESSPASS
 #include "mlir/Dialect/Bufferization/Transforms/Passes.h.inc"
-} // namespace bufferization
-} // namespace mlir
 
 using namespace mlir;
 

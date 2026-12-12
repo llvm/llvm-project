@@ -2061,8 +2061,19 @@ static ExprResult checkArraySize(Sema &S, Expr *&ArraySize,
     // allow non-constant expressions and constant-folding. We only need to use
     // the converted constant expression rules (to properly convert the source)
     // when the source expression is of class type.
-    return S.CheckConvertedConstantExpression(
-        ArraySize, S.Context.getSizeType(), SizeVal, CCEKind::ArrayBound);
+    //
+    // Convert the bound itself. Hand the cleanups ActOnArrayBound wrapped it in
+    // back first, so that the full-expression the conversion finishes collects
+    // them together with any cleanups the conversion adds.
+    Expr *Bound = ArraySize;
+    if (auto *Cleanups = dyn_cast<ExprWithCleanups>(Bound)) {
+      Bound = Cleanups->getSubExpr();
+      S.Cleanup.setExprNeedsCleanups(Cleanups->cleanupsHaveSideEffects());
+      S.ExprCleanupObjects.append(Cleanups->getObjects().begin(),
+                                  Cleanups->getObjects().end());
+    }
+    return S.CheckConvertedConstantExpression(Bound, S.Context.getSizeType(),
+                                              SizeVal, CCEKind::ArrayBound);
   }
 
   // If the size is an ICE, it certainly isn't a VLA. If we're in a GNU mode
@@ -3995,22 +4006,6 @@ static CallingConv getCCForDeclaratorChunk(
 
   CallingConv CC = S.Context.getDefaultCallingConvention(FTI.isVariadic,
                                                          IsCXXInstanceMethod);
-
-  if (S.getLangOpts().CUDA) {
-    // If we're compiling CUDA/HIP code and targeting HIPSPV we need to make
-    // sure the kernels will be marked with the right calling convention so that
-    // they will be visible by the APIs that ingest SPIR-V. We do not do this
-    // when targeting AMDGCNSPIRV, as it does not rely on OpenCL.
-    llvm::Triple Triple = S.Context.getTargetInfo().getTriple();
-    if (Triple.isSPIRV() && Triple.getVendor() != llvm::Triple::AMD) {
-      for (const ParsedAttr &AL : D.getDeclSpec().getAttributes()) {
-        if (AL.getKind() == ParsedAttr::AT_CUDAGlobal) {
-          CC = CC_DeviceKernel;
-          break;
-        }
-      }
-    }
-  }
 
   for (const ParsedAttr &AL : llvm::concat<ParsedAttr>(
            D.getDeclSpec().getAttributes(), D.getAttributes(),
@@ -9368,7 +9363,7 @@ static void processTypeAttrs(TypeProcessingState &state, QualType &type,
       if (state.getDeclarator().getContext() == DeclaratorContext::Prototype) {
         if (state.getSema().getLangOpts().getHLSLVersion() <
             LangOptions::HLSL_202x)
-          state.getSema().Diag(attr.getLoc(), diag::warn_hlsl_groupshared_202x);
+          state.getSema().Diag(attr.getLoc(), diag::ext_hlsl_groupshared_202x);
 
         // Note: we don't check for the usage of HLSLParamModifiers in/out/inout
         // here because the check in the AT_HLSLParamModifier case is sufficient
@@ -10343,7 +10338,10 @@ QualType Sema::getDecltypeForExpr(Expr *E) {
   //   access to a corresponding data member of the closure type that
   //   would have been declared if x were an odr-use of the denoted
   //   entity.
-  if (getCurLambda() && isa<ParenExpr>(IDExpr)) {
+
+  // decltype result for blocks should be the same as decltype result in
+  // lambdas because blocks capture variables the same as lambdas do
+  if (isa<ParenExpr>(IDExpr)) {
     if (auto *DRE = dyn_cast<DeclRefExpr>(IDExpr->IgnoreParens())) {
       if (auto *Var = dyn_cast<VarDecl>(DRE->getDecl())) {
         QualType T = getCapturedDeclRefType(Var, DRE->getLocation());
@@ -10544,7 +10542,7 @@ static QualType ChangeIntegralSignedness(Sema &S, QualType BaseType,
     QualType Underlying = GetEnumUnderlyingType(S, BaseType, Loc);
     if (auto *BitInt = dyn_cast<BitIntType>(Underlying)) {
       unsigned int Bits = BitInt->getNumBits();
-      if (Bits > 1)
+      if (!IsMakeSigned || Bits > 1)
         return S.Context.getBitIntType(!IsMakeSigned, Bits);
 
       S.Diag(Loc, diag::err_make_signed_integral_only)
@@ -10590,7 +10588,7 @@ QualType Sema::BuiltinChangeSignedness(QualType BaseType, UTTKind UKind,
   bool IsMakeSigned = UKind == UnaryTransformType::MakeSigned;
   if ((!BaseType->isIntegerType() && !BaseType->isEnumeralType()) ||
       BaseType->isBooleanType() ||
-      (BaseType->isBitIntType() &&
+      (IsMakeSigned && BaseType->isBitIntType() &&
        BaseType->getAs<BitIntType>()->getNumBits() < 2)) {
     Diag(Loc, diag::err_make_signed_integral_only)
         << IsMakeSigned << BaseType->isBitIntType() << BaseType << 0;

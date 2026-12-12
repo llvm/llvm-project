@@ -7289,32 +7289,33 @@ defm VPMADD52HUQ : avx512_pmadd52_common<0xb5, "vpmadd52huq", x86vpmadd52h,
                                          REX_W;
 
 // Use 512bit VPMADD52LUQ/VPMADD52HUQ version to implement 128/256 bit in case NoVLX.
+// The SDNode has the multiply operands first with the add last.
 let Predicates = [HasIFMA, NoVLX] in {
-  def : Pat<(v2i64 (x86vpmadd52l VR128X:$x, VR128X:$y, VR128X:$z)),
+  def : Pat<(v2i64 (x86vpmadd52l VR128X:$src2, VR128X:$src3, VR128X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52LUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$x, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$y, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$z, sub_xmm)), sub_xmm)>;
-  def : Pat<(v2i64 (x86vpmadd52l VR128X:$x, VR128X:$y, VR128X:$z)),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src1, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src2, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src3, sub_xmm)), sub_xmm)>;
+  def : Pat<(v2i64 (x86vpmadd52h VR128X:$src2, VR128X:$src3, VR128X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52HUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$x, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$y, sub_xmm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$z, sub_xmm)), sub_xmm)>;
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src1, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src2, sub_xmm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR128X:$src3, sub_xmm)), sub_xmm)>;
 
-  def : Pat<(v4i64 (x86vpmadd52l VR256X:$x, VR256X:$y, VR256X:$z)),
+  def : Pat<(v4i64 (x86vpmadd52l VR256X:$src2, VR256X:$src3, VR256X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52LUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$x, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$y, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$z, sub_ymm)), sub_ymm)>;
-  def : Pat<(v4i64 (x86vpmadd52l VR256X:$x, VR256X:$y, VR256X:$z)),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src1, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src2, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src3, sub_ymm)), sub_ymm)>;
+  def : Pat<(v4i64 (x86vpmadd52h VR256X:$src2, VR256X:$src3, VR256X:$src1)),
             (EXTRACT_SUBREG
              (VPMADD52HUQZr
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$x, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$y, sub_ymm),
-              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$z, sub_ymm)), sub_ymm)>;
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src1, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src2, sub_ymm),
+              (INSERT_SUBREG (v8i64 (IMPLICIT_DEF)), VR256X:$src3, sub_ymm)), sub_ymm)>;
 }
 
 //===----------------------------------------------------------------------===//
@@ -12739,6 +12740,44 @@ defm VPDPWSSD   : VNNI_common<0x52, "vpdpwssd", X86Vpdpwssd, SchedWriteVecIMul, 
                               [HasVNNI, HasVLX], [HasVNNI]>, PD;
 defm VPDPWSSDS  : VNNI_common<0x53, "vpdpwssds", X86Vpdpwssds, SchedWriteVecIMul, 1,
                               [HasVNNI, HasVLX], [HasVNNI]>, PD;
+
+multiclass avx512_ternary_lowering<string InstrStr, SDNode OpNode,
+                                   AVX512VLVectorVTInfo _, Predicate prd> {
+  let Predicates = [prd, NoVLX] in {
+    def : Pat<(_.info256.VT (OpNode (_.info256.VT _.info256.RC:$acc),
+                                    _.info256.RC:$src1,
+                                    _.info256.RC:$src2)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zrr")
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$acc, _.info256.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$src1, _.info256.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info256.RC:$src2, _.info256.SubRegIdx)),
+              _.info256.SubRegIdx)>;
+
+    def : Pat<(_.info128.VT (OpNode (_.info128.VT _.info128.RC:$acc),
+                                    _.info128.RC:$src1,
+                                    _.info128.RC:$src2)),
+              (EXTRACT_SUBREG
+                (!cast<Instruction>(InstrStr # "Zrr")
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$acc, _.info128.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$src1, _.info128.SubRegIdx),
+                  (INSERT_SUBREG(_.info512.VT(IMPLICIT_DEF)),
+                                 _.info128.RC:$src2, _.info128.SubRegIdx)),
+              _.info128.SubRegIdx)>;
+  }
+}
+
+// Use the 512-bit VPDPBUSD/VPDPBUSDS/VPDPWSSD/VPDPWSSDS forms to implement the
+// 128/256-bit ones in case NoVLX.
+defm : avx512_ternary_lowering<"VPDPBUSD", X86Vpdpbusd, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPBUSDS", X86Vpdpbusds, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPWSSD", X86Vpdpwssd, avx512vl_i32_info, HasVNNI>;
+defm : avx512_ternary_lowering<"VPDPWSSDS", X86Vpdpwssds, avx512vl_i32_info, HasVNNI>;
 
 // Patterns to match VPDPWSSD from existing instructions/intrinsics.
 let Predicates = [HasVNNI] in {

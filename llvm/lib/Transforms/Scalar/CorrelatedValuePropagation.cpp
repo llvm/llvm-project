@@ -14,11 +14,13 @@
 #include "llvm/ADT/DepthFirstIterator.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/DomTreeUpdater.h"
 #include "llvm/Analysis/GlobalsModRef.h"
 #include "llvm/Analysis/InstructionSimplify.h"
 #include "llvm/Analysis/LazyValueInfo.h"
 #include "llvm/Analysis/Loads.h"
+#include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Attributes.h"
 #include "llvm/IR/BasicBlock.h"
@@ -26,7 +28,6 @@
 #include "llvm/IR/Constant.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Constants.h"
-#include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/DerivedTypes.h"
 #include "llvm/IR/Function.h"
 #include "llvm/IR/IRBuilder.h"
@@ -366,13 +367,10 @@ bool CVPImpl::processICmp(ICmpInst *Cmp) {
     return false;
 
   bool Changed = false;
-  SmallVector<DbgVariableRecord *, 2> DebugUsers;
   ConstantRange CR1 = LVI->getConstantRangeAtUse(Cmp->getOperandUse(0),
-                                                 /*UndefAllowed=*/false,
-                                                 &DebugUsers),
+                                                 /*UndefAllowed=*/false),
                 CR2 = LVI->getConstantRangeAtUse(Cmp->getOperandUse(1),
-                                                 /*UndefAllowed=*/false,
-                                                 &DebugUsers);
+                                                 /*UndefAllowed=*/false);
   if (Cmp->isSigned()) {
     ICmpInst::Predicate UnsignedPred =
         ConstantRange::getEquivalentPredWithFlippedSignedness(
@@ -380,11 +378,6 @@ bool CVPImpl::processICmp(ICmpInst *Cmp) {
 
     if (UnsignedPred == ICmpInst::Predicate::BAD_ICMP_PREDICATE)
       return false;
-
-    // Since the instruction changed, all debug users of
-    // this value must be poisoned
-    for (auto *Record : DebugUsers)
-      Record->setKillLocation();
 
     ++NumSICmps;
     Cmp->setPredicate(UnsignedPred);
@@ -703,7 +696,7 @@ bool CVPImpl::processMinMaxIntrinsic(MinMaxIntrinsic *MM) {
                                const ConstantRange &OtherRange) {
     ConstantRange FrozenRange = LVI->getConstantRangeAtUse(
         MM->getOperandUse(OpIdx),
-        /*UndefAllowed*/ false, /*DebugUsers*/ nullptr, /*AssumeFrozen*/ true);
+        /*UndefAllowed*/ false, /*AssumeFrozen*/ true);
     if (!FrozenRange.icmp(Pred, OtherRange))
       return false;
     Value *Op = MM->getOperand(OpIdx);
@@ -1532,8 +1525,10 @@ PreservedAnalyses
 CorrelatedValuePropagationPass::run(Function &F, FunctionAnalysisManager &AM) {
   LazyValueInfo *LVI = &AM.getResult<LazyValueAnalysis>(F);
   DominatorTree *DT = &AM.getResult<DominatorTreeAnalysis>(F);
+  TargetLibraryInfo *TLI = &AM.getResult<TargetLibraryAnalysis>(F);
+  AssumptionCache *AC = &AM.getResult<AssumptionAnalysis>(F);
 
-  CVPImpl Impl(F, LVI, DT, getBestSimplifyQuery(AM, F));
+  CVPImpl Impl(F, LVI, DT, {F.getDataLayout(), TLI, DT, AC});
   bool Changed = Impl.run();
 
   PreservedAnalyses PA;

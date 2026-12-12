@@ -15,6 +15,9 @@ llvm_tablegen(BPFGenSubtargetInfo.inc -gen-subtarget)
 llvm_tablegen(BPFGenGlobalISel.inc -gen-global-isel)
 llvm_tablegen(BPFGenRegisterBank.inc -gen-register-bank)
 
+set(LLVM_TARGET_DEFINITIONS BPFOptions.td)
+llvm_tablegen(BPFOptions.inc -gen-opt-parser-defs)
+
 add_public_tablegen_target(BPFCommonTableGen)
 
 add_llvm_target(BPFCodeGen
@@ -59,6 +62,7 @@ add_llvm_target(BPFCodeGen
   GlobalISel
   IPO
   MC
+  Option
   Passes
   Scalar
   SelectionDAG

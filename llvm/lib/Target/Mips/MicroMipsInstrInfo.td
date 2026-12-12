@@ -979,11 +979,11 @@ let DecoderNamespace = "MicroMips" in {
                    ISA_MICROMIPS;
   def DI_MM      : MMRel, DEI_FT<"di", GPR32Opnd>, EI_FM_MM<0x11d>,
                    ISA_MICROMIPS;
-  def TRAP_MM    : TrapBase<BREAK_MM>, ISA_MICROMIPS;
 
   /// Trap Instructions
   def TEQ_MM  : MMRel, TEQ_FT<"teq", GPR32Opnd, uimm4>, TEQ_FM_MM<0x0>,
                 ISA_MICROMIPS;
+  def TRAP_MM : TrapTEQBase<TEQ_MM>, ISA_MICROMIPS;
   def TGE_MM  : MMRel, TEQ_FT<"tge", GPR32Opnd, uimm4>, TEQ_FM_MM<0x08>,
                 ISA_MICROMIPS;
   def TGEU_MM : MMRel, TEQ_FT<"tgeu", GPR32Opnd, uimm4>,
@@ -1081,7 +1081,7 @@ let AdditionalPredicates = [NotDSP] in {
 def TAILCALL_MM : TailCall<J_MM, jmptarget_mm>,
                   ISA_MICROMIPS32_NOT_MIPS32R6;
 
-def TAILCALLREG_MM  : TailCallReg<JRC16_MM, GPR32Opnd>,
+def TAILCALLREG_MM  : TailCallReg<JR_MM, GPR32Opnd>,
                       ISA_MICROMIPS32_NOT_MIPS32R6;
 
 def PseudoIndirectBranch_MM : PseudoIndirectBranchBase<JR_MM, GPR32Opnd>,

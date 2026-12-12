@@ -69,17 +69,7 @@ public:
     if (!fd->hasAttr<CUDAGlobalAttr>())
       return;
 
-    unsigned n = cgm.getLangOpts().GPUMaxThreadsPerBlock;
-    if (const auto *flatWGS = fd->getAttr<AMDGPUFlatWorkGroupSizeAttr>()) {
-      n = flatWGS->getMax()
-              ->EvaluateKnownConstInt(cgm.getASTContext())
-              .getExtValue();
-    } else if (const auto *lb = fd->getAttr<CUDALaunchBoundsAttr>()) {
-      if (uint64_t maxThreads = lb->getMaxThreads()
-                                    ->EvaluateKnownConstInt(cgm.getASTContext())
-                                    .getExtValue())
-        n = maxThreads;
-    }
+    unsigned n = CodeGenUtils::getAMDGCNSPIRVMaxWorkGroupSize(fd);
 
     // Only x carries the flat WG size, reverse translated for AMDGPU targets.
     func->setAttr(
@@ -97,8 +87,8 @@ public:
   }
 
   void setCUDAKernelCallingConvention(const FunctionType *&ft) const override {
-    // Convert HIP kernels to SPIR-V kernels.
-    if (getABIInfo().cgt.getASTContext().getLangOpts().HIP)
+    // Convert CUDA and HIP kernels to SPIR-V kernels (HIP implies CUDA).
+    if (getABIInfo().cgt.getASTContext().getLangOpts().CUDA)
       ft = getABIInfo().cgt.getASTContext().adjustFunctionType(
           ft, ft->getExtInfo().withCallingConv(CC_DeviceKernel));
   }

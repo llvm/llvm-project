@@ -110,7 +110,6 @@ static Value *EmitTargetArchBuiltinExpr(CodeGenFunction *CGF,
   case llvm::Triple::ppc64le:
     return CGF->EmitPPCBuiltinExpr(BuiltinID, E);
   case llvm::Triple::amdgpu:
-  case llvm::Triple::r600:
     return CGF->EmitAMDGPUBuiltinExpr(BuiltinID, E);
   case llvm::Triple::systemz:
     return CGF->EmitSystemZBuiltinExpr(BuiltinID, E);
@@ -2195,7 +2194,7 @@ llvm::Function *CodeGenFunction::generateBuiltinOSLogHelperFunction(
       FuncTy, llvm::GlobalValue::LinkOnceODRLinkage, Name, &CGM.getModule());
   Fn->setVisibility(llvm::GlobalValue::HiddenVisibility);
   CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI, Fn, /*IsThunk=*/false);
-  CGM.SetLLVMFunctionAttributesForDefinition(nullptr, Fn);
+  CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Fn);
   Fn->setDoesNotThrow();
 
   // Attach 'noinline' at -Oz.
@@ -4833,8 +4832,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     if (!MTy)
       CGM.ErrorUnsupported(E, "coop_mat_load without coop_mat output operand");
 
-    // TODO: Reuse SrcAddr for pointer argument instead of emitting it again.
-    auto Ptr = EmitScalarExpr(E->getArg(0));
+    llvm::Value *Ptr = SrcAddr.emitRawPointer(*this);
     auto Layout = EmitScalarExpr(E->getArg(2));
     Layout = Builder.CreateZExtOrTrunc(Layout, Int32Ty);
     auto Stride = EmitScalarExpr(E->getArg(3));
@@ -4871,7 +4869,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     if (!MTy)
       CGM.ErrorUnsupported(E, "coop_mat_store without coop_mat input operand");
 
-    auto Ptr = EmitScalarExpr(E->getArg(0));
+    llvm::Value *Ptr = Dst.emitRawPointer(*this);
     auto Arg0 = EmitScalarExpr(E->getArg(1));
     auto Layout = EmitScalarExpr(E->getArg(2));
     Layout = Builder.CreateZExtOrTrunc(Layout, Int32Ty);

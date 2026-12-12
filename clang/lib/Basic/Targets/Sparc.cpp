@@ -66,8 +66,10 @@ bool SparcTargetInfo::hasFeature(StringRef Feature) const {
 bool SparcTargetInfo::initFeatureMap(
     llvm::StringMap<bool> &Features, DiagnosticsEngine &Diags, StringRef CPU,
     const std::vector<std::string> &FeaturesVec) const {
+  // As in the backend, no CPU means the default one for the triple.
   if (std::optional<llvm::StringMap<bool>> CPUFeatures =
-          llvm::Sparc::getSparcDefaultTargetFeatures(CPU))
+          llvm::Sparc::getSparcDefaultTargetFeatures(
+              llvm::Sparc::getNormalizedSparcTargetCPU(getTriple(), CPU)))
     Features = std::move(*CPUFeatures);
   return TargetInfo::initFeatureMap(Features, Diags, CPU, FeaturesVec);
 }
@@ -77,14 +79,14 @@ bool SparcTargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
   for (const std::string &Feature : Features) {
     if (Feature == "+soft-float")
       SoftFloat = true;
+    else if (Feature == "+v8")
+      IsV8 = true;
     else if (Feature == "+v9")
       IsV9 = true;
     else if (Feature == "+leon")
       IsLeon = true;
     else if (Feature == "+hasleoncasa")
       HasLeonCASA = true;
-    else if (Feature == "+soft-mul-div")
-      SoftMulDiv = true;
   }
   return true;
 }
@@ -107,21 +109,38 @@ void SparcTargetInfo::getTargetDefines(const LangOptions &Opts,
     Builder.defineMacro("_SOFT_FLOAT");
 }
 
+void SparcV8TargetInfo::adjust(DiagnosticsEngine &Diags, LangOptions &Opts,
+                               const TargetInfo *Aux) {
+  TargetInfo::adjust(Diags, Opts, Aux);
+  // The SPARC V8 ABI aligns a 128-bit long double to 64 bits.
+  if (Opts.LongDoubleSize == 128)
+    LongDoubleAlign = 64;
+}
+
 void SparcV8TargetInfo::getTargetDefines(const LangOptions &Opts,
                                          MacroBuilder &Builder) const {
   SparcTargetInfo::getTargetDefines(Opts, Builder);
-  // As with GCC, V7 gets none of the V8 macros, since it lacks the integer
-  // multiply and divide instructions.
+  // As with GCC, V7 gets none of the V8 macros.
   if (getTriple().isOSSolaris()) {
-    if (!SoftMulDiv)
+    if (IsV8)
       Builder.defineMacro("__sparcv8");
   } else if (IsV9) {
     Builder.defineMacro("__sparc_v9__");
-  } else if (!SoftMulDiv) {
+  } else if (IsV8) {
     Builder.defineMacro("__sparcv8");
     Builder.defineMacro("__sparcv8__");
     Builder.defineMacro("__sparc_v8__");
   }
+  // As with GCC, name some of the CPUs.
+  StringRef CPUMacro = llvm::StringSwitch<StringRef>(CPU)
+                           .Cases({"sparclite", "f934"}, "__sparclite__")
+                           .Case("sparclite86x", "__sparclite86x__")
+                           .Cases({"sparclet", "tsc701"}, "__sparclet__")
+                           .Case("supersparc", "__supersparc__")
+                           .Case("hypersparc", "__hypersparc__")
+                           .Default("");
+  if (!CPUMacro.empty())
+    Builder.defineMacro(CPUMacro);
   if (IsLeon)
     Builder.defineMacro("__leon__");
   if (IsV9 || HasLeonCASA) {

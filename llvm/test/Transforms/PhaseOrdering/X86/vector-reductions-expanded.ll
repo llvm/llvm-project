@@ -310,7 +310,7 @@ entry:
   br label %for.cond
 
 for.cond:
-  %r.0 = phi float [  0x47EFFFFFE0000000, %entry ], [ %cond, %for.inc ]
+  %r.0 = phi float [ f0x7F7FFFFF, %entry ], [ %cond, %for.inc ]
   %i.0 = phi i32 [ 0, %entry ], [ %inc, %for.inc ]
   %cmp = icmp slt i32 %i.0, 4
   br i1 %cmp, label %for.body, label %for.cond.cleanup

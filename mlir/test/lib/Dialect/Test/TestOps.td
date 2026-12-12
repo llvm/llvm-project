@@ -33,6 +33,7 @@ include "mlir/Interfaces/MemorySlotInterfaces.td"
 include "mlir/Interfaces/SideEffectInterfaces.td"
 include "mlir/Interfaces/TilingInterface.td"
 include "mlir/Interfaces/ValueBoundsOpInterface.td"
+include "mlir/Dialect/Bufferization/IR/AllocationOpInterface.td"
 include "mlir/Dialect/Bufferization/IR/BufferizableOpInterface.td"
 include "mlir/Dialect/Bufferization/IR/BufferizationTypeInterfaces.td"
 
@@ -1304,6 +1305,12 @@ def ForwardSuccessor : Successor<
     }]>,
     "a forward block (a block listed after the op's block)">;
 
+// An integer attribute that must index into the operands of its op.
+def OperandIndexAttr : ConfinedAttr<I64Attr, [AttrConstraint<
+    CPred<"::llvm::cast<::mlir::IntegerAttr>($_self).getInt() < "
+          "static_cast<int64_t>(($_op).getNumOperands())">,
+    "whose value is less than the number of operands">]>;
+
 let partition = Test_TraitsPartition in {
 def TestFallthroughBranchOp : TEST_Op<"fallthrough_br", [Terminator]> {
   let summary = "branch whose successors are constrained by predicates";
@@ -1312,6 +1319,11 @@ def TestFallthroughBranchOp : TEST_Op<"fallthrough_br", [Terminator]> {
   let assemblyFormat = [{
     $target `forward` `[` $forwardTargets `]` attr-dict
   }];
+}
+
+def TestOperandIndexAttrOp : TEST_Op<"operand_index_attr"> {
+  let summary = "op with an attribute constraint that references the op";
+  let arguments = (ins Variadic<AnyType>:$inputs, OperandIndexAttr:$index);
 }
 
 def AttrSizedOperandOp : TEST_Op<"attr_sized_operands",
@@ -4825,6 +4837,20 @@ def TestAllocWithMultipleResults : TEST_Op<"alloc_with_multiple_results"> {
   let assemblyFormat = [{
      attr-dict `:` type($index) `,` type($memref)
   }];
+}
+
+def TestAllocBufferOp : TEST_Op<"alloc_buffer",
+    [DeclareOpInterfaceMethods<AllocationOpInterface, ["buildDealloc"]>]> {
+  let summary = "An allocation operation other than `memref.alloc`";
+  let results = (outs Res<AnyMemRef, "", [MemAlloc]>:$memref);
+  let assemblyFormat = "attr-dict `:` type($memref)";
+}
+
+def TestDeallocBufferOp : TEST_Op<"dealloc_buffer"> {
+  let summary = "Frees a buffer of a test allocation operation";
+  let arguments = (ins Arg<Bufferization_BufferLikeTypeInterface, "",
+                           [MemFree]>:$memref);
+  let assemblyFormat = "$memref attr-dict `:` type($memref)";
 }
 
 //===----------------------------------------------------------------------===//

@@ -223,7 +223,7 @@ def print_btf(filename):
                 name_off, lo, hi = unpack("III")
                 val = hi << 32 | lo
                 if kflag == 1:
-                    val = ctypes.c_long(val).value
+                    val = ctypes.c_int64(val).value
                 print(f"\t'{string(name_off)}' val={val}LL")
 
         elif kind == BTF_KIND_FWD:

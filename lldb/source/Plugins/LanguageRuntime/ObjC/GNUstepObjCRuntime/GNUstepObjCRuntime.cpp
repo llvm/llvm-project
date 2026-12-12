@@ -92,6 +92,9 @@ LanguageRuntime *GNUstepObjCRuntime::CreateInstance(Process *process,
       return nullptr;
   }
 
+  if (IsBlockedByTypeSystemClangThreadSafety(*process))
+    return nullptr;
+
   return new GNUstepObjCRuntime(process);
 }
 

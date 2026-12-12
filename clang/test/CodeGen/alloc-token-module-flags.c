@@ -7,7 +7,6 @@
 // DEFAULT-NOT: !"alloc-token-mode"
 // DEFAULT-NOT: !"alloc-token-max"
 // DEFAULT-NOT: !"alloc-token-fast-abi"
-// DEFAULT-NOT: !"alloc-token-extended"
 
 // INCREMENT: !llvm.module.flags = !{{{.*}}![[FLAG:[0-9]+]]{{.*}}}
 // INCREMENT: ![[FLAG]] = !{i32 1, !"alloc-token-mode", !"increment"}
@@ -18,5 +17,5 @@
 // FASTABI: !llvm.module.flags = !{{{.*}}![[FLAG:[0-9]+]]{{.*}}}
 // FASTABI: ![[FLAG]] = !{i32 1, !"alloc-token-fast-abi", i32 1}
 
-// EXTENDED: !llvm.module.flags = !{{{.*}}![[FLAG:[0-9]+]]{{.*}}}
-// EXTENDED: ![[FLAG]] = !{i32 1, !"alloc-token-extended", i32 1}
+// Extended coverage is a call-site attribute, not a module flag.
+// EXTENDED-NOT: !"alloc-token-extended"

@@ -1222,6 +1222,10 @@ bool IsCUDADeviceOnlySymbol(const Symbol &sym);
 // associate name takes the attribute of the variable its selector designates.
 bool IsCUDADataAttrSymbol(const Symbol &sym, common::CUDADataAttr attr);
 
+// True for a data pointer whose managed attribute was applied implicitly
+// (-gpu=mem:managed).
+bool IsCUDAImplicitManagedPointer(const Symbol &sym);
+
 inline bool IsCUDAManagedOrUnifiedSymbol(const Symbol &sym) {
   return IsCUDADataAttrSymbol(sym, common::CUDADataAttr::Managed) ||
       IsCUDADataAttrSymbol(sym, common::CUDADataAttr::Unified);
@@ -1269,11 +1273,28 @@ semantics::UnorderedSymbolSet CollectEffectiveCudaSymbols(const A &expr) {
     } else if (isComponent && HasCUDADataAttr(sym)) {
       hidden = true;
     }
+    // An implicitly managed pointer designates data of unknown memory, which an
+    // assignment handles as host data. It still hides the base of its chain.
+    if (IsCUDAImplicitManagedPointer(sym)) {
+      result.erase(sym);
+    }
     if (!isComponent) {
       hidden = false; // The base ends the component chain.
     }
   }
   return result;
+}
+
+// True if the expression designates device, managed or unified data. Uses the
+// same symbols as IsCUDADataTransfer, so that the direction of a copy agrees
+// with the decision to copy.
+template <typename A> inline bool HasEffectiveCUDADeviceData(const A &expr) {
+  for (const Symbol &sym : CollectEffectiveCudaSymbols(expr)) {
+    if (IsCUDADeviceSymbol(sym)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // Get the number of symbols with the CUDA managed attribute in a set.
@@ -1364,11 +1385,12 @@ template <typename A> inline bool HasCUDADeviceAttrs(const A &expr) {
 
 // True for a whole reference to a managed array: a whole array variable, or a
 // whole array component that itself has the managed attribute (a%b where b is
-// managed). An array section, an array element, a component of a managed object
-// and a computed value are all false.
+// managed). An array section, an array element, a component of a managed
+// object, a computed value and an implicitly managed pointer are all false.
 template <typename A> inline bool IsWholeManagedArray(const A &expr) {
   const Symbol *sym{UnwrapWholeSymbolOrComponentDataRef(expr)};
-  return expr.Rank() > 0 && sym && IsCUDAManagedSymbol(*sym);
+  return expr.Rank() > 0 && sym && IsCUDAManagedSymbol(*sym) &&
+      !IsCUDAImplicitManagedPointer(*sym);
 }
 
 // CUDA Fortran Programming Guide 3.4.1 defines which assignments in host code
@@ -1380,6 +1402,8 @@ template <typename A> inline bool IsWholeManagedArray(const A &expr) {
 //   constant, a host variable, a host array or a host array section.
 // - A managed array section is assigned by host code when the other side is
 //   host or managed data.
+// - A whole managed character array is assigned by host code, unless the other
+//   side is a whole managed array or device data.
 // - A managed variable, array or array section is copied when the other side is
 //   device data, in both directions.
 // One difference from the guide is that a managed array section is copied when
@@ -1409,6 +1433,17 @@ inline bool IsCUDADataTransfer(const A &lhs, const B &rhs) {
   // at a time in a loop is slow, so only whole arrays are copied.
   bool wholeLhs{IsWholeManagedArray(lhs)};
   bool wholeRhs{IsWholeManagedArray(rhs)};
+
+  // A character assignment pads, truncates or reallocates to the length of the
+  // left-hand side, which a copy does not do. A whole managed character array
+  // is handled as a section, so host code assigns it.
+  if (wholeLhs) {
+    if (std::optional<DynamicType> type{lhs.GetType()}) {
+      if (type->category() == TypeCategory::Character) {
+        wholeLhs = false;
+      }
+    }
+  }
 
   if (wholeLhs && rhsNbSymbols == 0 && rhsNbManagedSymbols == 0 &&
       (IsVariable(rhs) || IsConstantExpr(rhs))) {

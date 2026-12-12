@@ -1690,10 +1690,9 @@ AAAMDGPUClusterDims::createForPosition(const IRPosition &IRP, Attributor &A) {
 
 static bool runImpl(SetVector<Function *> &Functions, bool IsModulePass,
                     bool DeleteFns, Module &M, AnalysisGetter &AG,
-                    TargetMachine &TM, AMDGPUAttributorOptions Options,
+                    CallGraphUpdater &CGUpdater, TargetMachine &TM,
+                    AMDGPUAttributorOptions Options,
                     ThinOrFullLTOPhase LTOPhase) {
-
-  CallGraphUpdater CGUpdater;
   BumpPtrAllocator Allocator;
   AMDGPUInformationCache InfoCache(M, AG, Allocator, nullptr, TM);
   static constexpr AAKindSet Allowed =
@@ -1703,7 +1702,7 @@ static bool runImpl(SetVector<Function *> &Functions, bool IsModulePass,
                      AAPointerInfo, AAPotentialConstantValues,
                      AAUnderlyingObjects, AANoAliasAddrSpace, AAAddressSpace,
                      AAIndirectCallInfo, AAAMDGPUClusterDims, AAAMDGPUNoLDSDMA,
-                     AAAlign>();
+                     AAAlign, AAInstanceInfo>();
 
   AttributorConfig AC(CGUpdater);
   AC.IsClosedWorldModule = Options.IsClosedWorld;
@@ -1799,11 +1798,17 @@ PreservedAnalyses llvm::AMDGPUAttributorPass::run(Module &M,
       Functions.insert(&F);
   }
 
-  // TODO: Probably preserves CFG
-  return runImpl(Functions, /*IsModulePass=*/true, /*DeleteFns=*/true, M, AG,
-                 TM, Options, LTOPhase)
-             ? PreservedAnalyses::none()
-             : PreservedAnalyses::all();
+  // Clear the analyses of deleted functions.
+  CallGraphUpdater CGUpdater;
+  CGUpdater.initialize(FAM);
+  if (!runImpl(Functions, /*IsModulePass=*/true, /*DeleteFns=*/true, M, AG,
+               CGUpdater, TM, Options, LTOPhase))
+    return PreservedAnalyses::all();
+
+  // Specializing indirect calls can change the CFG.
+  PreservedAnalyses PA;
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
+  return PA;
 }
 
 PreservedAnalyses llvm::AMDGPUAttributorCGSCCPass::run(LazyCallGraph::SCC &C,
@@ -1826,8 +1831,9 @@ PreservedAnalyses llvm::AMDGPUAttributorCGSCCPass::run(LazyCallGraph::SCC &C,
   Module *M = C.begin()->getFunction().getParent();
   // In the CGSCC pipeline, avoid untracked call graph modifications by
   // disabling function deletion, mirroring the generic AttributorCGSCCPass.
+  CallGraphUpdater CGUpdater;
   return runImpl(Functions, /*IsModulePass=*/false, /*DeleteFns=*/false, *M, AG,
-                 TM, Options, ThinOrFullLTOPhase::None)
+                 CGUpdater, TM, Options, ThinOrFullLTOPhase::None)
              ? PreservedAnalyses::none()
              : PreservedAnalyses::all();
 }

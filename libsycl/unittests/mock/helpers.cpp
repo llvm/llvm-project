@@ -256,10 +256,12 @@ void mock::MockLiboffload::initDefault() {
       });
 
   ON_CALL(*this, olWaitEvents)
-      .WillByDefault([](ol_queue_handle_t Queue, ol_event_handle_t *Events,
+      .WillByDefault([](ol_queue_handle_t Queue,
+                        const ol_event_handle_t *Events,
                         size_t NumEvents) -> ol_result_t {
         EXPECT_NE(Queue, nullptr);
-        EXPECT_NE(Events, nullptr);
+        if (NumEvents)
+          EXPECT_NE(Events, nullptr);
         for (size_t I = 0; I < NumEvents; ++I)
           EXPECT_NE(Events[I], nullptr);
         return OL_SUCCESS;
