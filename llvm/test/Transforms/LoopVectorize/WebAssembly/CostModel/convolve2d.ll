@@ -16,12 +16,12 @@ define hidden void @horizontal(ptr nofree noundef readonly captures(none) %0, i3
 ; CHECK:  Cost for VF 2: 11 (Estimated cost per lane: 5.5)
 ; CHECK:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%63> = phi (add) vp<[[VP4]]>, ir<%71>
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%65> = load vp<[[VP7]]>, align 2
-; CHECK:  Cost of 0 for VF 4: WIDEN-CAST ir<%66> = sext ir<%65> to i32
+; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%66> = sext ir<%65> to i32
 ; CHECK:  Cost of 2 for VF 4: WIDEN ir<%68> = load vp<[[VP8]]>, align 1
-; CHECK:  Cost of 1 for VF 4: WIDEN-CAST ir<%69> = zext ir<%68> to i32
+; CHECK:  Cost of 2 for VF 4: WIDEN-CAST ir<%69> = zext ir<%68> to i32
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%70> = mul nsw ir<%69>, ir<%66>
 ; CHECK:  Cost of 1 for VF 4: WIDEN ir<%71> = add ir<%70>, ir<%63>
-; CHECK:  Cost for VF 4: 11 (Estimated cost per lane: 2.75)
+; CHECK:  Cost for VF 4: 13 (Estimated cost per lane: 3.25)
 ; CHECK:  LV: Selecting VF: 4.
 ;
 ; MAX-LABEL: 'horizontal'
@@ -36,12 +36,12 @@ define hidden void @horizontal(ptr nofree noundef readonly captures(none) %0, i3
 ; MAX:  Cost for VF 2: 11 (Estimated cost per lane: 5.5)
 ; MAX:  Cost of 1 for VF 4: WIDEN-REDUCTION-PHI ir<%63> = phi (add) vp<[[VP4]]>, ir<%71>
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%65> = load vp<[[VP7]]>, align 2
-; MAX:  Cost of 0 for VF 4: WIDEN-CAST ir<%66> = sext ir<%65> to i32
+; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%66> = sext ir<%65> to i32
 ; MAX:  Cost of 2 for VF 4: WIDEN ir<%68> = load vp<[[VP8]]>, align 1
-; MAX:  Cost of 1 for VF 4: WIDEN-CAST ir<%69> = zext ir<%68> to i32
+; MAX:  Cost of 2 for VF 4: WIDEN-CAST ir<%69> = zext ir<%68> to i32
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%70> = mul nsw ir<%69>, ir<%66>
 ; MAX:  Cost of 1 for VF 4: WIDEN ir<%71> = add ir<%70>, ir<%63>
-; MAX:  Cost for VF 4: 11 (Estimated cost per lane: 2.75)
+; MAX:  Cost for VF 4: 13 (Estimated cost per lane: 3.25)
 ; MAX:  Cost of 1 for VF 8: WIDEN-REDUCTION-PHI ir<%63> = phi (add) vp<[[VP4]]>, ir<%71>
 ; MAX:  Cost of 2 for VF 8: WIDEN ir<%65> = load vp<[[VP7]]>, align 2
 ; MAX:  Cost of 2 for VF 8: WIDEN-CAST ir<%66> = sext ir<%65> to i32
