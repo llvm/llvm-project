@@ -1931,9 +1931,7 @@ static Value *simplifyAndOrOfCmps(const SimplifyQuery &Q, Value *Op0,
 
 static Value *simplifyWithOpReplaced(Value *V, Value *Op, Value *RepOp,
                                      const SimplifyQuery &Q,
-                                     bool AllowRefinement,
-                                     SmallVectorImpl<Instruction *> *DropFlags,
-                                     unsigned MaxRecurse);
+                                     bool AllowRefinement, unsigned MaxRecurse);
 
 static Value *simplifyAndOrWithICmpEq(unsigned Opcode, Value *Op0, Value *Op1,
                                       const SimplifyQuery &Q,
@@ -1972,13 +1970,13 @@ static Value *simplifyAndOrWithICmpEq(unsigned Opcode, Value *Op0, Value *Op1,
   // In the final case (Res == Absorber with inverted predicate), it is safe to
   // refine poison during simplification, but not undef. For simplicity always
   // disable undef-based folds here.
-  if (Value *Res = simplifyWithOpReplaced(Op1, A, B, Q.getWithoutUndef(),
-                                          /* AllowRefinement */ true,
-                                          /* DropFlags */ nullptr, MaxRecurse))
+  if (Value *Res =
+          simplifyWithOpReplaced(Op1, A, B, Q.getWithoutUndef(),
+                                 /* AllowRefinement */ true, MaxRecurse))
     return Simplify(Res);
-  if (Value *Res = simplifyWithOpReplaced(Op1, B, A, Q.getWithoutUndef(),
-                                          /* AllowRefinement */ true,
-                                          /* DropFlags */ nullptr, MaxRecurse))
+  if (Value *Res =
+          simplifyWithOpReplaced(Op1, B, A, Q.getWithoutUndef(),
+                                 /* AllowRefinement */ true, MaxRecurse))
     return Simplify(Res);
 
   return nullptr;
@@ -4716,22 +4714,20 @@ static Value *simplifyWithOpsReplaced(Value *V,
 static Value *simplifyWithOpReplaced(Value *V, Value *Op, Value *RepOp,
                                      const SimplifyQuery &Q,
                                      bool AllowRefinement,
-                                     SmallVectorImpl<Instruction *> *DropFlags,
                                      unsigned MaxRecurse) {
   return simplifyWithOpsReplaced(V, {{Op, RepOp}}, Q, AllowRefinement,
-                                 DropFlags, MaxRecurse);
+                                 /*DropFlags=*/nullptr, MaxRecurse);
 }
 
 Value *llvm::simplifyWithOpReplaced(Value *V, Value *Op, Value *RepOp,
                                     const SimplifyQuery &Q,
-                                    bool AllowRefinement,
-                                    SmallVectorImpl<Instruction *> *DropFlags) {
+                                    bool AllowRefinement) {
   // If refinement is disabled, also disable undef simplifications (which are
   // always refinements) in SimplifyQuery.
   if (!AllowRefinement)
     return ::simplifyWithOpReplaced(V, Op, RepOp, Q.getWithoutUndef(),
-                                    AllowRefinement, DropFlags, RecursionLimit);
-  return ::simplifyWithOpReplaced(V, Op, RepOp, Q, AllowRefinement, DropFlags,
+                                    AllowRefinement, RecursionLimit);
+  return ::simplifyWithOpReplaced(V, Op, RepOp, Q, AllowRefinement,
                                   RecursionLimit);
 }
 
