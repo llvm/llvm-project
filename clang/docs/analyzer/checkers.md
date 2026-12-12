@@ -2557,8 +2557,11 @@ The stream operations are by this checker usually split into two cases, a succes
 and a failure case.
 On the success case it also assumes that the current value of `stdout`,
 `stderr`, or `stdin` can't be equal to the file pointer returned by `fopen`.
-Operations performed on `stdout`, `stderr`, or `stdin` are not checked by
-this checker in contrast to the streams opened by `fopen`.
+**Note:** The streams `stdout`, `stderr`, and `stdin` are initially not known to the checker and not assumed to be opened.
+The reason is that state of these streams is usually not known at the start of the analyzed function.
+Generally the checker will start to check for an unknown stream if any operation (except status query) happens on it.
+The checker "forgets" a stream if it is passed to an unknown function (but handles that stream like an unknown stream at a next operation).
+This behavior applies also to the standard streams.
 
 In the case of write operations (like `fwrite`,
 `fprintf` and even `fsetpos`) this behavior could produce a large amount of
