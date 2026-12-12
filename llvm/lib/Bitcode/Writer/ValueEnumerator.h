@@ -27,6 +27,7 @@ namespace llvm {
 
 class BasicBlock;
 class Comdat;
+class DebugLocWriteConversionMap;
 class DIArgList;
 class Function;
 class Instruction;
@@ -137,6 +138,11 @@ private:
   unsigned FirstFuncConstantID;
   unsigned FirstInstID;
 
+  /// An optionally-created pointer to a conversion map, used when the bitcode
+  /// representation for DebugLocs is different to the representation used in
+  /// the current LLVM.
+  std::unique_ptr<DebugLocWriteConversionMap> DLConversionMap;
+
 public:
   ValueEnumerator(const Module &M, bool ShouldPreserveUseListOrder);
   ValueEnumerator(const ValueEnumerator &) = delete;
@@ -235,6 +241,10 @@ public:
 
   void purgeFunction();
   uint64_t computeBitsRequiredForTypeIndices() const;
+
+  DebugLocWriteConversionMap *getDLConversionMap() {
+    return DLConversionMap.get();
+  }
 
 private:
   void OptimizeConstants(unsigned CstStart, unsigned CstEnd);

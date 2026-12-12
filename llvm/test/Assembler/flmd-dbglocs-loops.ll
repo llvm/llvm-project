@@ -11,6 +11,10 @@
 ; RUN: opt < %s -S --print-fl-debug-locs=off | opt -S --print-fl-debug-locs=on | FileCheck %s --check-prefixes=FL-ON
 ; RUN: opt < %s -S --print-fl-debug-locs=expanded | opt -S --print-fl-debug-locs=on | FileCheck %s --check-prefixes=FL-ON
 
+;; Roundtrip to bitcode.
+; RUN: opt < %s --write-fl-bc-locations | opt -S --print-fl-debug-locs=off | FileCheck %s --check-prefix=FL-OFF
+; RUN: opt < %s --write-fl-bc-locations | opt -S --print-fl-debug-locs=on | FileCheck %s --check-prefix=FL-ON
+
 ;; NB: The shared_nodebug function contains a content-identical loop node to one
 ;; in `simple`. When produced as DILocations, these would have the same identity
 ;; (i.e. same MD number), but in FLDebugLoc format they are distinct, and this

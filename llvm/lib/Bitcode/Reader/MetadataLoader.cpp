@@ -30,7 +30,9 @@
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/DebugInfoMetadata.h"
+#include "llvm/IR/DebugLocConversion.h"
 #include "llvm/IR/Function.h"
+#include "llvm/IR/FunctionLocalMetadata.h"
 #include "llvm/IR/GlobalObject.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/Instruction.h"
@@ -401,6 +403,10 @@ class MetadataLoader::MetadataLoaderImpl {
       FLMDScopeMetadataIDs;
   SmallVector<std::pair<MDFunctionLocalContext *, SmallVector<uint64_t, 0>>, 0>
       FLMDInlineeMetadataIDs;
+  bool SeenFLDebugLocs = false;
+  bool SeenDILocations = false;
+
+  std::unique_ptr<DebugLocReadConversionMap> DLConversionMap;
 
   /// Cursor associated with the lazy-loading of Metadata. This is the easy way
   /// to keep around the right "context" (Abbrev list) to be able to jump in
@@ -799,6 +805,25 @@ public:
   DISubprogram *lookupSubprogramForFunction(Function *F) {
     return FunctionsWithSPs.lookup(F);
   }
+
+  DebugLocReadConversionMap &getDLConversionMap() {
+    if (!DLConversionMap)
+      DLConversionMap.reset(new DebugLocReadConversionMap(&TheModule));
+    // It's assumed that we only initialize this map if we have seen a type that
+    // needs to be converted.
+    SeenFLDebugLocs = true;
+    return *DLConversionMap.get();
+  }
+  Error resolveDLConversions() {
+    if (SeenFLDebugLocs && SeenDILocations)
+      return error("Module contains mixed debug loc formats");
+    if (getDLConversionMap().resolveReferences())
+      return error("Invalid function-local dbgLocs");
+    DLConversionMap.reset();
+    return Error::success();
+  }
+
+  bool isConvertingDebugLocs() const { return SeenFLDebugLocs; }
 
   bool hasSeenOldLoopTags() const { return HasSeenOldLoopTags; }
 
@@ -1516,6 +1541,7 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     if (Record.size() < 5 || Record.size() == 7 || Record.size() > 9)
       return error("Invalid record");
 
+    SeenDILocations = true;
     IsDistinct = Record[0];
     unsigned Line = Record[1];
     unsigned Column = Record[2];
@@ -2697,6 +2723,22 @@ Error MetadataLoader::MetadataLoaderImpl::parseOneMetadata(
     NextMetadataNo++;
     break;
   }
+  case bitc::METADATA_DEBUGLOC: {
+    SeenFLDebugLocs = true;
+    Metadata *FLContext = getMD(Record[0]);
+    uint32_t RawSrcLocIdx = Record[1];
+    uint16_t RawInlinedAtIdx = Record[2];
+    uint16_t AtomGroup = Record[3];
+    uint8_t AtomRank = Record[4];
+    MetadataList.assignValue(
+        DIDbgLoc::get(Context, FLContext,
+                      FLIndex<FLSrcLoc>::fromRaw(RawSrcLocIdx),
+                      FLIndex<FLInlinedCall>::fromRaw(RawInlinedAtIdx),
+                      AtomGroup, AtomRank),
+        NextMetadataNo);
+    NextMetadataNo++;
+    break;
+  }
   }
   return Error::success();
 #undef GET_OR_DISTINCT
@@ -2831,8 +2873,14 @@ Error MetadataLoader::MetadataLoaderImpl::parseMetadataAttachment(
         if (!MD)
           return error("Invalid metadata attachment");
 
-        if (HasSeenOldLoopTags && I->second == LLVMContext::MD_loop)
-          MD = upgradeInstructionLoopAttachment(*MD);
+        if (I->second == LLVMContext::MD_loop) {
+          // If we are using FLDebugLocs, and this loop contains a !DIDbgLoc, we
+          // will have recorded SeenFLDebugLocs.
+          if (SeenFLDebugLocs)
+            getDLConversionMap().addLoopInstr(Inst, MD);
+          if (HasSeenOldLoopTags)
+            MD = upgradeInstructionLoopAttachment(*MD);
+        }
 
         if (I->second == LLVMContext::MD_tbaa) {
           assert(!MD->isTemporary() && "should load MDs before attachments");
@@ -2966,4 +3014,16 @@ void MetadataLoader::upgradeDebugIntrinsics(Function &F) {
 
 MDNode *MetadataLoader::upgradeAliasScopeList(MDNode *ScopeList) {
   return Pimpl->upgradeAliasScopeList(ScopeList);
+}
+
+DebugLocReadConversionMap &MetadataLoader::getDLConversionMap() {
+  return Pimpl->getDLConversionMap();
+}
+
+Error MetadataLoader::resolveDLConversions() {
+  return Pimpl->resolveDLConversions();
+}
+
+bool MetadataLoader::isConvertingDebugLocs() {
+  return Pimpl->isConvertingDebugLocs();
 }
