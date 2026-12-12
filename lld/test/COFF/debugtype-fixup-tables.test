@@ -1,0 +1,104 @@
+REQUIRES: x86
+RUN: split-file %s %t.dir && cd %t.dir
+RUN: llvm-mc -filetype=obj -triple=x86_64-windows input.s -o input.obj
+RUN: llvm-lib -machine:x64 -def:regular.def -out:regular.lib
+RUN: llvm-lib -machine:x64 -def:delay.def -out:delay.lib
+RUN: lld-link -dll -noentry -debug -debugtype:cv,fixup -pdb:tables.pdb \
+RUN:          -pdbaltpath:tables.pdb -out:tables.dll -delayload:delay.dll -merge:.late=.text \
+RUN:          -export:exported,@1 -export:forward=other.func,@3 input.obj regular.lib delay.lib
+RUN: llvm-readobj --file-headers --coff-imports --coff-exports --unwind tables.dll > tables.txt
+RUN: llvm-pdbutil dump --fixups tables.pdb >> tables.txt
+RUN: FileCheck %s < tables.txt
+
+CHECK-DAG: ImageBase: 0x[[#%X,BASE:]]
+CHECK-DAG: ExportTableRVA: 0x[[#%X,EXPORTS:]]
+CHECK-DAG: ImportTableRVA: 0x[[#%X,IMPORTS:]]
+CHECK-DAG: DelayImportDescriptorRVA: 0x[[#%X,DELAY:]]
+CHECK-DAG: ExceptionTableRVA: 0x[[#%X,PDATA:]]
+CHECK-DAG: ImportLookupTableRVA: 0x[[#%X,INT:]]
+CHECK-DAG: ImportAddressTableRVA: 0x[[#%X,IAT:]]
+CHECK-DAG: ModuleHandle: 0x[[#%X,HANDLE:]]
+CHECK-DAG: ImportAddressTable: 0x[[#%X,DIAT:]]
+CHECK-DAG: ImportNameTable: 0x[[#%X,DINT:]]
+CHECK-DAG: Address: 0x[[#%X,THUNK:]]
+CHECK-DAG: StartAddress: (0x[[#%X,DISPATCH:]])
+CHECK-DAG: UnwindInfoAddress: (0x[[#%X,UNWIND:]])
+CHECK: Name: exported
+CHECK-NEXT: RVA: 0x[[#%X,EXPORTED:]]
+CHECK: Name: forward
+CHECK-NEXT: ForwardedTo: other.func
+CHECK: Fixup Data
+CHECK: Records: 41
+
+CHECK-DAG: [[#%.8X,THUNK - BASE + 3]] | .text | [[#%.8X,DIAT]] | .data | AMD64_REL32 | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,THUNK - BASE + 8]] | .text | [[#%.8X,DISPATCH - BASE]] | .text | AMD64_REL32 | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DISPATCH - BASE + 54]] | .text | [[#%.8X,DELAY]] | .rdata | AMD64_REL32 | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DISPATCH - BASE + 59]] | .text | {{[0-9A-F]+}} | .text | AMD64_REL32 | 0x8000 | FUNCTION
+CHECK-DAG: [[#%.8X,IMPORTS]] | .rdata | [[#%.8X,INT]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,IMPORTS + 12]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,IMPORTS + 16]] | .rdata | [[#%.8X,IAT]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,INT]] | .rdata | [[#%X,HINT:]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,IAT]] | .rdata | [[#%.8X,HINT]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DELAY + 4]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DELAY + 8]] | .rdata | [[#%.8X,HANDLE]] | .data | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DELAY + 12]] | .rdata | [[#%.8X,DIAT]] | .data | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DELAY + 16]] | .rdata | [[#%.8X,DINT]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DINT]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,DIAT]] | .data | [[#%.8X,THUNK - BASE]] | .text | AMD64_ADDR64 | 0x8000 | FUNCTION
+CHECK-DAG: [[#%.8X,DIAT + 8]] | .data | {{[0-9A-F]+}} | .text | AMD64_ADDR64 | 0x8000 | FUNCTION
+
+The input .pdata entry starts after the dispatcher, but precedes its synthetic
+entry before sorting. The dispatcher's FIXUPs must move to the first slot.
+CHECK-DAG: [[#%.8X,PDATA]] | .pdata | [[#%.8X,DISPATCH - BASE]] | .text | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,PDATA + 4]] | .pdata | [[#%.8X,DISPATCH - BASE]] | .text | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,PDATA + 8]] | .pdata | [[#%.8X,UNWIND - BASE]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+
+CHECK-DAG: [[#%.8X,EXPORTS + 12]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EXPORTS + 28]] | .rdata | [[#%X,EAT:]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EXPORTS + 32]] | .rdata | [[#%X,NAMES:]] | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EXPORTS + 36]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,EAT]] | .rdata | [[#%.8X,EXPORTED]] | .text | AMD64_ADDR32NB | 0x8000 | FUNCTION
+CHECK-DAG: [[#%.8X,EAT + 8]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,NAMES]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+CHECK-DAG: [[#%.8X,NAMES + 4]] | .rdata | {{[0-9A-F]+}} | .rdata | AMD64_ADDR32NB | 0x0000 | DATA
+
+#--- input.s
+    .text
+    .globl __delayLoadHelper2, exported
+__delayLoadHelper2:
+    retq
+    .def exported; .scl 2; .type 32; .endef
+exported:
+    retq
+
+    .section .test,"dr"
+    .rva __imp_RegularNamed
+    .rva __imp_RegularOrdinal
+    .rva __imp_DelayNamed
+    .rva __imp_DelayOrdinal
+
+    .section .pdata,"dr"
+    .p2align 2
+    .rva late
+    .rva late_end
+    .rva unwind
+    .section .late,"xr"
+late:
+    retq
+late_end:
+    .section .xdata,"dr"
+    .p2align 2
+unwind:
+    .long 1
+
+#--- regular.def
+LIBRARY regular.dll
+EXPORTS
+    RegularNamed
+    RegularOrdinal @42 NONAME
+
+#--- delay.def
+LIBRARY delay.dll
+EXPORTS
+    DelayNamed
+    DelayOrdinal @43 NONAME
