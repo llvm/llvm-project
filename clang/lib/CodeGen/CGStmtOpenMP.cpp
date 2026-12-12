@@ -8414,6 +8414,38 @@ void CodeGenFunction::EmitOMPUseDevicePtrClause(
   }
 }
 
+void CodeGenFunction::EmitOMPUseDevicePtrFallbackClause(
+    const OMPUseDevicePtrClause &C, OMPPrivateScope &PrivateScope) {
+  llvm::SmallDenseSet<CanonicalDeclPtr<const Decl>, 4> Processed;
+  for (const Expr *OrigVarIt : C.varlist()) {
+    const auto *OrigVD = cast<VarDecl>(cast<DeclRefExpr>(OrigVarIt)->getDecl());
+    if (!Processed.insert(OrigVD).second)
+      continue;
+    // The value of the original pointer. An OMPCapturedExprDecl stands for a
+    // field of the current structure: read the field itself.
+    LValue OrigLV;
+    if (const auto *OED = dyn_cast<OMPCapturedExprDecl>(OrigVD)) {
+      OrigLV = EmitLValue(OED->getInit()->IgnoreImpCasts());
+    } else {
+      DeclRefExpr DRE(getContext(), const_cast<VarDecl *>(OrigVD),
+                      /*RefersToEnclosingVariableOrCapture=*/
+                      CapturedStmtInfo && CapturedStmtInfo->lookup(OrigVD),
+                      OrigVD->getType().getNonReferenceType(), VK_LValue,
+                      OrigVarIt->getExprLoc());
+      OrigLV = EmitLValue(&DRE);
+    }
+    QualType PtrTy = OrigVD->getType().getNonReferenceType();
+    Address PrivAddr = CreateMemTemp(PtrTy, OrigVD->getName() + ".priv");
+    EmitStoreOfScalar(EmitLoadOfScalar(OrigLV, OrigVarIt->getExprLoc()),
+                      MakeAddrLValue(PrivAddr, PtrTy));
+    // For a reference, as for an OMPCapturedExprDecl, addPrivate makes the
+    // reference refer to the private pointer.
+    bool IsRegistered = PrivateScope.addPrivate(OrigVD, PrivAddr);
+    assert(IsRegistered && "use_device_ptr item already registered");
+    (void)IsRegistered;
+  }
+}
+
 static const VarDecl *getBaseDecl(const Expr *Ref) {
   const Expr *Base = Ref->IgnoreParenImpCasts();
   while (const auto *OASE = dyn_cast<ArraySectionExpr>(Base))
@@ -8472,6 +8504,19 @@ void CodeGenFunction::EmitOMPUseDeviceAddrClause(
 }
 
 // Generate the instructions for '#pragma omp target data' directive.
+bool CodeGenFunction::isTargetDataWithTask(const LangOptions &LO) {
+  return LO.OpenMP >= 60 && LO.OpenMPTargetDataTask &&
+         !LO.OpenMPIsTargetDevice && !LO.OpenMPSimd;
+}
+
+bool CodeGenFunction::requiresTargetDataTaskgroup(
+    const OMPExecutableDirective &S) {
+  // TODO: 'nogroup' has no argument in clang yet, so its presence means
+  // nogroup(true). A non-constant argument will need a conditional taskgroup,
+  // with the argument evaluated once.
+  return !S.hasClausesOfKind<OMPNogroupClause>();
+}
+
 void CodeGenFunction::EmitOMPTargetDataDirective(
     const OMPTargetDataDirective &S) {
   // Emit vtable only from host for target data directive.
@@ -8480,6 +8525,65 @@ void CodeGenFunction::EmitOMPTargetDataDirective(
 
   CGOpenMPRuntime::TargetDataInfo Info(/*RequiresDevicePointerInfo=*/true,
                                        /*SeparateBeginEndCalls=*/true);
+
+  // OpenMP 6.0 [15.7, target_data Construct]: the block runs in B, a task
+  // between A, which maps the data, and C, which unmaps it. B runs right away,
+  // as an undeferred task emitted inline, even with a 'nowait': a deferrable
+  // task may run undeferred. B is mergeable unless 'mergeable' says otherwise,
+  // and an undeferred mergeable task may be merged [14.5, mergeable Clause].
+  // So B is merged, with the data environment of the encountering task.
+  // TODO: with a 'nowait' that is constant true, run A, B and C in a deferred
+  // task that carries the dependences. B still runs undeferred inside it, so
+  // it may stay merged, or get a full data environment.
+  bool WithTask = isTargetDataWithTask(getLangOpts());
+  bool TaskTaskgroup = WithTask && requiresTargetDataTaskgroup(S);
+  llvm::Value *TaskFlags = nullptr;
+  llvm::Value *NumDeps = nullptr;
+  Address Deps = Address::invalid();
+  Address DepsCopy = Address::invalid();
+  if (WithTask) {
+    for (const OMPClause *C : S.clauses()) {
+      if (isa<OMPDetachClause>(C))
+        CGM.ErrorUnsupported(&S, "'detach' clause on 'target data'");
+      else if (isa<OMPInReductionClause>(C))
+        CGM.ErrorUnsupported(&S, "'in_reduction' clause on 'target data'");
+      else if (isa<OMPAffinityClause>(C))
+        CGM.ErrorUnsupported(&S, "'affinity' clause on 'target data'");
+      else if (const auto *TC = dyn_cast<OMPTransparentClause>(C);
+               TC && TC->getImpexType())
+        CGM.ErrorUnsupported(
+            &S, "'transparent' clause with an argument on 'target data'");
+    }
+    // The clause values are evaluated once, when the construct is reached,
+    // before B waits for its predecessors. B runs undeferred whatever the
+    // 'nowait' argument is, but its side effects still happen.
+    if (const auto *C = S.getSingleClause<OMPNowaitClause>())
+      if (const Expr *Cond = C->getCondition())
+        EmitIgnoredExpr(Cond);
+    if (const auto *C = S.getSingleClause<OMPPriorityClause>())
+      EmitIgnoredExpr(C->getPriority());
+    // A merged B creates no private copies, so evaluate the allocators here.
+    for (const auto *C : S.getClausesOfKind<OMPAllocateClause>())
+      if (const Expr *Allocator = C->getAllocator())
+        EmitIgnoredExpr(Allocator);
+    TaskFlags =
+        CGM.getOpenMPRuntime().emitTargetDataTaskFlags(*this, /*Merged=*/true);
+    OMPTaskDataTy Data;
+    buildDependences(S, Data);
+    std::tie(NumDeps, Deps) = CGM.getOpenMPRuntime().emitDependClause(
+        *this, Data.Dependences, S.getBeginLoc());
+    // With 'nogroup', C waits again for its predecessors after B, with its
+    // own copy of the dependences: the first wait changes the list.
+    if (NumDeps && !TaskTaskgroup)
+      DepsCopy = CGM.getOpenMPRuntime().emitDependArrayCopy(
+          *this, S.getBeginLoc(), NumDeps, Deps);
+  }
+  // A, B and C wait for the predecessors of their dependences before A.
+  auto &&DepWaitGen = [&](CodeGenFunction &CGF) {
+    if (NumDeps)
+      CGF.CGM.getOpenMPRuntime().emitDependWait(CGF, S.getBeginLoc(), NumDeps,
+                                                Deps);
+  };
 
   // Create a pre/post action to signal the privatization of the device pointer.
   // This action can be replaced by the OpenMP runtime code generation to
@@ -8498,8 +8602,34 @@ void CodeGenFunction::EmitOMPTargetDataDirective(
   DevicePointerPrivActionTy PrivAction(PrivatizeDevicePointers);
 
   auto &&CodeGen = [&](CodeGenFunction &CGF, PrePostActionTy &Action) {
-    auto &&InnermostCodeGen = [&S](CodeGenFunction &CGF, PrePostActionTy &) {
-      CGF.EmitStmt(S.getInnermostCapturedStmt()->getCapturedStmt());
+    auto &&InnermostCodeGen = [&](CodeGenFunction &CGF, PrePostActionTy &) {
+      const Stmt *Body = S.getInnermostCapturedStmt()->getCapturedStmt();
+      if (!WithTask) {
+        CGF.EmitStmt(Body);
+        return;
+      }
+      // A merged B uses the variables of the encountering task, so its
+      // private and firstprivate items stay shared and get no copies.
+      auto &&TaskGen = [&S, Body, TaskTaskgroup](CodeGenFunction &CGF,
+                                                 PrePostActionTy &Action) {
+        Action.Enter(CGF);
+        if (!TaskTaskgroup) {
+          CGF.EmitStmt(Body);
+          return;
+        }
+        auto &&TaskgroupGen = [Body](CodeGenFunction &CGF,
+                                     PrePostActionTy &Action) {
+          Action.Enter(CGF);
+          CGF.EmitStmt(Body);
+        };
+        CGF.CGM.getOpenMPRuntime().emitTaskgroupRegion(CGF, TaskgroupGen,
+                                                       S.getBeginLoc());
+      };
+      CGF.CGM.getOpenMPRuntime().emitInlinedUndeferredTask(CGF, S.getBeginLoc(),
+                                                           TaskFlags, TaskGen);
+      if (DepsCopy.isValid())
+        CGF.CGM.getOpenMPRuntime().emitDependWait(CGF, S.getBeginLoc(), NumDeps,
+                                                  DepsCopy);
     };
 
     // Codegen that selects whether to generate the privatization code or not.
@@ -8523,28 +8653,39 @@ void CodeGenFunction::EmitOMPTargetDataDirective(
         (void)PrivateScope.Privatize();
         RCG(CGF);
       } else {
+        // Nothing is mapped here: there are no offload targets, or this is
+        // the copy of the body for a false 'if' clause. Emit the helper decls
+        // of the use_device_ptr/use_device_addr clauses, which the block uses
+        // in place of the fields they stand for.
+        for (const auto *C : S.getClausesOfKind<OMPUseDevicePtrClause>())
+          for (const Expr *E : C->varlist()) {
+            const Decl *D = cast<DeclRefExpr>(E)->getDecl();
+            if (const auto *OED = dyn_cast<OMPCapturedExprDecl>(D))
+              CGF.EmitVarDecl(*OED);
+          }
+        for (const auto *C : S.getClausesOfKind<OMPUseDeviceAddrClause>())
+          for (const Expr *E : C->varlist()) {
+            const Decl *D = getBaseDecl(E);
+            if (const auto *OED = dyn_cast<OMPCapturedExprDecl>(D))
+              CGF.EmitVarDecl(*OED);
+          }
         // If we don't have target devices, don't bother emitting the data
         // mapping code.
         std::optional<OpenMPDirectiveKind> CaptureRegion;
-        if (CGM.getLangOpts().OMPTargetTriples.empty()) {
-          // Emit helper decls of the use_device_ptr/use_device_addr clauses.
-          for (const auto *C : S.getClausesOfKind<OMPUseDevicePtrClause>())
-            for (const Expr *E : C->varlist()) {
-              const Decl *D = cast<DeclRefExpr>(E)->getDecl();
-              if (const auto *OED = dyn_cast<OMPCapturedExprDecl>(D))
-                CGF.EmitVarDecl(*OED);
-            }
-          for (const auto *C : S.getClausesOfKind<OMPUseDeviceAddrClause>())
-            for (const Expr *E : C->varlist()) {
-              const Decl *D = getBaseDecl(E);
-              if (const auto *OED = dyn_cast<OMPCapturedExprDecl>(D))
-                CGF.EmitVarDecl(*OED);
-            }
-        } else {
+        if (!CGM.getLangOpts().OMPTargetTriples.empty())
           CaptureRegion = OMPD_unknown;
-        }
 
         OMPLexicalScope Scope(CGF, S, CaptureRegion);
+        // OpenMP 6.0 [7.5.8, use_device_ptr Clause]: the block of B uses a
+        // private copy of each use_device_ptr item, also in a minimal data
+        // environment. With nothing mapped, the copy holds the value of the
+        // original pointer.
+        OMPPrivateScope FallbackScope(CGF);
+        if (WithTask) {
+          for (const auto *C : S.getClausesOfKind<OMPUseDevicePtrClause>())
+            CGF.EmitOMPUseDevicePtrFallbackClause(*C, FallbackScope);
+          (void)FallbackScope.Privatize();
+        }
         RCG(CGF);
       }
     };
@@ -8566,6 +8707,16 @@ void CodeGenFunction::EmitOMPTargetDataDirective(
   // If we don't have target devices, don't bother emitting the data mapping
   // code.
   if (CGM.getLangOpts().OMPTargetTriples.empty()) {
+    if (WithTask) {
+      // No mapping is emitted, but the clause values are still evaluated
+      // once, before B.
+      if (const auto *C = S.getSingleClause<OMPIfClause>())
+        EmitIgnoredExpr(C->getCondition());
+      if (const auto *C = S.getSingleClause<OMPDeviceClause>())
+        EmitIgnoredExpr(C->getDevice());
+      CGM.getOpenMPRuntime().emitTargetDataMapEvaluation(*this, S);
+      DepWaitGen(*this);
+    }
     RCG(*this);
     return;
   }
@@ -8583,9 +8734,12 @@ void CodeGenFunction::EmitOMPTargetDataDirective(
   // Set the action to signal privatization of device pointers.
   RCG.setAction(PrivAction);
 
-  // Emit region code.
-  CGM.getOpenMPRuntime().emitTargetDataCalls(*this, S, IfCond, Device, RCG,
-                                             Info);
+  // Emit region code. With B, the map clauses are evaluated with the other
+  // clauses, even when the 'if' clause is false, before the wait.
+  CGM.getOpenMPRuntime().emitTargetDataCalls(
+      *this, S, IfCond, Device, RCG, Info,
+      WithTask ? llvm::function_ref<void(CodeGenFunction &)>(DepWaitGen)
+               : nullptr);
 }
 
 void CodeGenFunction::EmitOMPTargetEnterDataDirective(

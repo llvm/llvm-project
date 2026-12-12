@@ -302,6 +302,12 @@ public:
   }
 
   void emitUntiedSwitch(CodeGenFunction &CGF) override {
+    // OpenMP 6.0: the block of a 'target data' runs in B, a tied task. So a
+    // task scheduling point in the block belongs to B, not to an enclosing
+    // untied task.
+    if (getDirectiveKind() == OMPD_target_data &&
+        CodeGenFunction::isTargetDataWithTask(CGF.getLangOpts()))
+      return;
     if (OuterRegionInfo)
       OuterRegionInfo->emitUntiedSwitch(CGF);
   }
@@ -4549,26 +4555,32 @@ SmallVector<llvm::Value *, 4> CGOpenMPRuntime::emitDepobjElementsSizes(
   SmallVector<llvm::Value *, 4> Sizes;
   SmallVector<LValue, 4> SizeLVals;
   ASTContext &C = CGF.getContext();
+  // Each size is the sum over all the values of the iterator, so set it to
+  // zero before the iterator loop, not in its body.
+  for (unsigned I = 0, E = Data.DepExprs.size(); I < E; ++I) {
+    LValue NumLVal = CGF.MakeAddrLValue(
+        CGF.CreateMemTempWithoutCast(C.getUIntPtrType(), "depobj.size.addr"),
+        C.getUIntPtrType());
+    CGF.Builder.CreateStore(llvm::ConstantInt::get(CGF.IntPtrTy, 0),
+                            NumLVal.getAddress());
+    SizeLVals.push_back(NumLVal);
+  }
   {
     OMPIteratorGeneratorScope IteratorScope(
         CGF, cast_or_null<OMPIteratorExpr>(
                  Data.IteratorExpr ? Data.IteratorExpr->IgnoreParenImpCasts()
                                    : nullptr));
-    for (const Expr *E : Data.DepExprs) {
+    for (unsigned I = 0, E = Data.DepExprs.size(); I < E; ++I) {
+      const Expr *DepExpr = Data.DepExprs[I];
       llvm::Value *NumDeps;
       LValue Base;
-      LValue DepobjLVal = CGF.EmitLValue(E->IgnoreParenImpCasts());
+      LValue DepobjLVal = CGF.EmitLValue(DepExpr->IgnoreParenImpCasts());
       std::tie(NumDeps, Base) =
-          getDepobjElements(CGF, DepobjLVal, E->getExprLoc());
-      LValue NumLVal = CGF.MakeAddrLValue(
-          CGF.CreateMemTempWithoutCast(C.getUIntPtrType(), "depobj.size.addr"),
-          C.getUIntPtrType());
-      CGF.Builder.CreateStore(llvm::ConstantInt::get(CGF.IntPtrTy, 0),
-                              NumLVal.getAddress());
-      llvm::Value *PrevVal = CGF.EmitLoadOfScalar(NumLVal, E->getExprLoc());
+          getDepobjElements(CGF, DepobjLVal, DepExpr->getExprLoc());
+      llvm::Value *PrevVal =
+          CGF.EmitLoadOfScalar(SizeLVals[I], DepExpr->getExprLoc());
       llvm::Value *Add = CGF.Builder.CreateNUWAdd(PrevVal, NumDeps);
-      CGF.EmitStoreOfScalar(Add, NumLVal);
-      SizeLVals.push_back(NumLVal);
+      CGF.EmitStoreOfScalar(Add, SizeLVals[I]);
     }
   }
   for (unsigned I = 0, E = SizeLVals.size(); I < E; ++I) {
@@ -4738,6 +4750,116 @@ std::pair<llvm::Value *, Address> CGOpenMPRuntime::emitDependClause(
   DependenciesArray = CGF.Builder.CreatePointerBitCastOrAddrSpaceCast(
       DependenciesArray, CGF.VoidPtrTy, CGF.Int8Ty);
   return std::make_pair(NumOfElements, DependenciesArray);
+}
+
+llvm::Value *CGOpenMPRuntime::emitTargetDataTaskFlags(CodeGenFunction &CGF,
+                                                      bool Merged) {
+  // Task flags, as in kmp_tasking_flags in kmp.h. The runtime does not
+  // implement the merged flag or transparent tasks yet.
+  enum {
+    TiedFlag = 0x1,
+    TransparentFlag = 0x100,
+    MergedFlag = 0x200,
+  };
+  // B is transparent: with no 'transparent' clause it is as if
+  // transparent(omp_impex). TODO: clear the flag for transparent(omp_not_impex)
+  // once omp_impex_t has a value that the compiler can check.
+  unsigned Flags = TiedFlag | TransparentFlag;
+  if (Merged)
+    Flags |= MergedFlag;
+  return CGF.Builder.getInt32(Flags);
+}
+
+void CGOpenMPRuntime::emitInlinedUndeferredTask(
+    CodeGenFunction &CGF, SourceLocation Loc, llvm::Value *Flags,
+    const RegionCodeGenTy &BodyGen) {
+  if (!CGF.HaveInsertPoint())
+    return;
+  ASTContext &C = CGM.getContext();
+  QualType KmpInt32Ty = C.getIntTypeForBitwidth(/*DestWidth=*/32, /*Signed=*/1);
+  emitKmpRoutineEntryT(KmpInt32Ty);
+  if (SavedKmpTaskTQTy.isNull())
+    SavedKmpTaskTQTy = C.getCanonicalTagType(createKmpTaskTRecordDecl(
+        CGM, OMPD_task, KmpInt32Ty, KmpRoutineEntryPtrQTy));
+  llvm::Value *UpLoc = emitUpdateLocation(CGF, Loc);
+  llvm::Value *ThreadID = getThreadID(CGF, Loc);
+  // kmp_task_t *__kmpc_omp_task_alloc(ident_t *, kmp_int32 gtid,
+  // kmp_int32 flags, size_t sizeof_kmp_task_t, size_t sizeof_shareds,
+  // kmp_routine_entry_t task_entry);
+  // The body is emitted inline, so the task has no entry and no shareds.
+  llvm::Value *AllocArgs[] = {
+      UpLoc,
+      ThreadID,
+      Flags,
+      CGM.getSize(C.getTypeSizeInChars(SavedKmpTaskTQTy)),
+      CGM.getSize(CharUnits::Zero()),
+      llvm::ConstantPointerNull::get(
+          cast<llvm::PointerType>(KmpRoutineEntryPtrTy))};
+  llvm::Value *NewTask =
+      CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
+                              CGM.getModule(), OMPRTL___kmpc_omp_task_alloc),
+                          AllocArgs);
+  // void __kmpc_omp_task_begin_if0(ident_t *, kmp_int32 gtid,
+  // kmp_task_t *new_task);
+  // void __kmpc_omp_task_complete_if0(ident_t *, kmp_int32 gtid,
+  // kmp_task_t *new_task);
+  llvm::Value *TaskArgs[] = {UpLoc, ThreadID, NewTask};
+  CommonActionTy Action(
+      OMPBuilder.getOrCreateRuntimeFunction(CGM.getModule(),
+                                            OMPRTL___kmpc_omp_task_begin_if0),
+      TaskArgs,
+      OMPBuilder.getOrCreateRuntimeFunction(
+          CGM.getModule(), OMPRTL___kmpc_omp_task_complete_if0),
+      TaskArgs);
+  BodyGen.setAction(Action);
+  BodyGen(CGF);
+}
+
+void CGOpenMPRuntime::emitDependWait(CodeGenFunction &CGF, SourceLocation Loc,
+                                     llvm::Value *NumDeps, Address Deps) {
+  if (!CGF.HaveInsertPoint())
+    return;
+  // void __kmpc_omp_taskwait_deps_51(ident_t *, kmp_int32 gtid,
+  // kmp_int32 ndeps, kmp_depend_info_t *dep_list, kmp_int32 ndeps_noalias,
+  // kmp_depend_info_t *noalias_dep_list, kmp_int32 has_no_wait);
+  llvm::Value *Args[] = {emitUpdateLocation(CGF, Loc),
+                         getThreadID(CGF, Loc),
+                         NumDeps,
+                         Deps.emitRawPointer(CGF),
+                         CGF.Builder.getInt32(0),
+                         llvm::ConstantPointerNull::get(CGF.VoidPtrTy),
+                         CGF.Builder.getInt32(0)};
+  CGF.EmitRuntimeCall(OMPBuilder.getOrCreateRuntimeFunction(
+                          CGM.getModule(), OMPRTL___kmpc_omp_taskwait_deps_51),
+                      Args);
+}
+
+Address CGOpenMPRuntime::emitDependArrayCopy(CodeGenFunction &CGF,
+                                             SourceLocation Loc,
+                                             llvm::Value *NumDeps,
+                                             Address Deps) {
+  ASTContext &C = CGM.getContext();
+  QualType FlagsTy;
+  getDependTypes(C, KmpDependInfoTy, FlagsTy);
+  llvm::Value *NumElements =
+      CGF.Builder.CreateIntCast(NumDeps, CGF.SizeTy, /*isSigned=*/false);
+  // The number of dependences may be known only at run time, with iterators
+  // or depobj, so the copy is a variable-length array.
+  auto *OVE = new (C) OpaqueValueExpr(
+      Loc, C.getIntTypeForBitwidth(/*DestWidth=*/64, /*Signed=*/0), VK_PRValue);
+  CodeGenFunction::OpaqueValueMapping OpaqueMap(CGF, OVE,
+                                                RValue::get(NumElements));
+  QualType ArrayTy =
+      C.getVariableArrayType(KmpDependInfoTy, OVE, ArraySizeModifier::Normal,
+                             /*IndexTypeQuals=*/0);
+  auto *PD = ImplicitParamDecl::Create(C, ArrayTy, ImplicitParamKind::Other);
+  CGF.EmitVarDecl(*PD);
+  Address Copy = CGF.GetAddrOfLocalVar(PD);
+  llvm::Value *Size = CGF.Builder.CreateNUWMul(
+      NumElements, CGM.getSize(C.getTypeSizeInChars(KmpDependInfoTy)));
+  CGF.Builder.CreateMemCpy(Copy, Deps.withElementType(CGF.Int8Ty), Size);
+  return CGF.Builder.CreatePointerBitCastOrAddrSpaceCast(Copy, CGF.VoidPtrTy,
+                                                         CGF.Int8Ty);
 }
 
 Address CGOpenMPRuntime::emitDepobjDependClause(
@@ -9929,6 +10051,17 @@ public:
                               SkipVarSet);
   }
 
+  /// Generate the information for the map clauses of the directive only.
+  void generateMapClauseInfo(MapCombinedInfoTy &CombinedInfo,
+                             llvm::OpenMPIRBuilder &OMPBuilder) const {
+    assert(isa<const OMPExecutableDirective *>(CurDir) &&
+           "Expect a executable directive");
+    const auto *CurExecDir = cast<const OMPExecutableDirective *>(CurDir);
+    SmallVector<const OMPClause *, 4> MapClauses(
+        CurExecDir->getClausesOfKind<OMPMapClause>());
+    generateAllInfoForClauses(MapClauses, CombinedInfo, OMPBuilder);
+  }
+
   /// Generate all the base pointers, section pointers, sizes, map types, and
   /// mappers for the extracted map clauses of user-defined mapper (all included
   /// in \a CombinedInfo).
@@ -12074,10 +12207,20 @@ void CGOpenMPRuntime::emitThreadLimitClause(CodeGenFunction &CGF,
                       ThreadLimitArgs);
 }
 
+void CGOpenMPRuntime::emitTargetDataMapEvaluation(
+    CodeGenFunction &CGF, const OMPExecutableDirective &D) {
+  if (!CGF.HaveInsertPoint())
+    return;
+  MappableExprsHandler::MapCombinedInfoTy CombinedInfo;
+  MappableExprsHandler MEHandler(D, CGF);
+  MEHandler.generateMapClauseInfo(CombinedInfo, OMPBuilder);
+}
+
 void CGOpenMPRuntime::emitTargetDataCalls(
     CodeGenFunction &CGF, const OMPExecutableDirective &D, const Expr *IfCond,
     const Expr *Device, const RegionCodeGenTy &CodeGen,
-    CGOpenMPRuntime::TargetDataInfo &Info) {
+    CGOpenMPRuntime::TargetDataInfo &Info,
+    llvm::function_ref<void(CodeGenFunction &)> BeforeBeginGen) {
   if (!CGF.HaveInsertPoint())
     return;
 
@@ -12102,9 +12245,7 @@ void CGOpenMPRuntime::emitTargetDataCalls(
 
   // Fill up the arrays with all the mapped variables.
   MappableExprsHandler::MapCombinedInfoTy CombinedInfo;
-  auto GenMapInfoCB =
-      [&](InsertPointTy CodeGenIP) -> llvm::OpenMPIRBuilder::MapInfosTy & {
-    CGF.Builder.restoreIP(CodeGenIP);
+  auto GenAllMapInfo = [&]() {
     // Get map clause information.
     MappableExprsHandler MEHandler(D, CGF);
     MEHandler.generateAllInfo(CombinedInfo, OMPBuilder);
@@ -12118,7 +12259,18 @@ void CGOpenMPRuntime::emitTargetDataCalls(
       llvm::transform(CombinedInfo.Exprs, CombinedInfo.Names.begin(),
                       FillInfoMap);
     }
-
+  };
+  // With BeforeBeginGen, evaluate the map clauses now, with the other
+  // clauses, so that the code it emits comes after all of them.
+  if (BeforeBeginGen) {
+    GenAllMapInfo();
+    BeforeBeginGen(CGF);
+  }
+  auto GenMapInfoCB =
+      [&](InsertPointTy CodeGenIP) -> llvm::OpenMPIRBuilder::MapInfosTy & {
+    CGF.Builder.restoreIP(CodeGenIP);
+    if (!BeforeBeginGen)
+      GenAllMapInfo();
     return CombinedInfo;
   };
   using BodyGenTy = llvm::OpenMPIRBuilder::BodyGenTy;
@@ -13842,7 +13994,8 @@ void CGOpenMPSIMDRuntime::emitNumTeamsClause(CodeGenFunction &CGF,
 void CGOpenMPSIMDRuntime::emitTargetDataCalls(
     CodeGenFunction &CGF, const OMPExecutableDirective &D, const Expr *IfCond,
     const Expr *Device, const RegionCodeGenTy &CodeGen,
-    CGOpenMPRuntime::TargetDataInfo &Info) {
+    CGOpenMPRuntime::TargetDataInfo &Info,
+    llvm::function_ref<void(CodeGenFunction &)> BeforeBeginGen) {
   llvm_unreachable("Not supported in SIMD-only mode");
 }
 

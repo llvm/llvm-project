@@ -3950,6 +3950,11 @@ public:
       const OMPUseDevicePtrClause &C, OMPPrivateScope &PrivateScope,
       const llvm::DenseMap<const ValueDecl *, llvm::Value *>
           CaptureDeviceAddrMap);
+  /// Give each item of the use_device_ptr clause \a C a private pointer that
+  /// holds the value of the original pointer, for a 'target data' that maps
+  /// nothing: with a false 'if' clause or with no offload targets.
+  void EmitOMPUseDevicePtrFallbackClause(const OMPUseDevicePtrClause &C,
+                                         OMPPrivateScope &PrivateScope);
   void EmitOMPUseDeviceAddrClause(
       const OMPUseDeviceAddrClause &C, OMPPrivateScope &PrivateScope,
       const llvm::DenseMap<const ValueDecl *, llvm::Value *>
@@ -4091,6 +4096,12 @@ public:
   void EmitOMPAtomicDirective(const OMPAtomicDirective &S);
   void EmitOMPTargetDirective(const OMPTargetDirective &S);
   void EmitOMPTargetDataDirective(const OMPTargetDataDirective &S);
+  /// OpenMP 6.0 'target data' runs its block in a task, B. Codegen creates B
+  /// only with -fopenmp-target-data-task, in the host compile.
+  static bool isTargetDataWithTask(const LangOptions &LO);
+  /// Return true if B, the task of the 'target data' \a S, runs its block in
+  /// an implicit taskgroup.
+  static bool requiresTargetDataTaskgroup(const OMPExecutableDirective &S);
   void EmitOMPTargetEnterDataDirective(const OMPTargetEnterDataDirective &S);
   void EmitOMPTargetExitDataDirective(const OMPTargetExitDataDirective &S);
   void EmitOMPTargetUpdateDirective(const OMPTargetUpdateDirective &S);

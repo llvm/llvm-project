@@ -33,11 +33,12 @@ int main(void) {
   // CHECK: [[EVT_VAL:%.+]] = call ptr @__kmpc_task_allow_completion_event(ptr @{{.+}}, i32 [[GTID]], ptr [[ALLOC]])
   // CHECK: [[CAST_EVT_VAL:%.+]] = ptrtoint ptr [[EVT_VAL]] to i64
   // CHECK: store i64 [[CAST_EVT_VAL]], ptr [[EVT_ADDR]], align 8
+  // CHECK: store i64 0, ptr [[DEPOBJ_SIZE_ADDR]], align 8
+  // CHECK: store i64 0, ptr [[DEPOBJ_SIZE_ADDR1]], align 8
   // CHECK: [[D_DEP:%.+]] = load ptr, ptr [[D_ADDR]], align 8
   // CHECK: [[D_DEP_BASE:%.+]] = getelementptr i8, ptr [[D_DEP]], i{{.+}} -24
   // CHECK: [[D_DEP_BASE_SIZE:%.+]] = getelementptr inbounds nuw i8, ptr [[D_DEP_BASE]], i{{.+}} 0
   // CHECK: [[SIZE1:%.+]] = load i64, ptr [[D_DEP_BASE_SIZE]], align 8
-  // CHECK-DAG: store i64 0, ptr [[DEPOBJ_SIZE_ADDR]], align 8
   // CHECK: [[SZ:%.+]] = load i64, ptr [[DEPOBJ_SIZE_ADDR]], align 8
   // CHECK: [[SIZE:%.+]] = add nuw i64 [[SZ]], [[SIZE1]]
   // CHECK: store i64 [[SIZE]], ptr [[DEPOBJ_SIZE_ADDR]], align 8
@@ -45,7 +46,6 @@ int main(void) {
   // CHECK: [[X_DEP_BASE:%.+]] = getelementptr i8, ptr [[X_DEP]], i{{.+}} -24
   // CHECK: [[X_DEP_BASE_SIZE:%.+]] = getelementptr inbounds nuw i8, ptr [[X_DEP_BASE]], i{{.+}} 0
   // CHECK: [[SIZE2:%.+]] = load i64, ptr [[X_DEP_BASE_SIZE]], align 8
-  // CHECK-DAG: store i64 0, ptr [[DEPOBJ_SIZE_ADDR1]], align 8
   // CHECK: [[SZ:%.+]] = load i64, ptr [[DEPOBJ_SIZE_ADDR1]], align 8
   // CHECK: [[SIZE3:%.+]] = add nuw i64 [[SZ]], [[SIZE2]]
   // CHECK: store i64 [[SIZE3]], ptr [[DEPOBJ_SIZE_ADDR1]], align 8

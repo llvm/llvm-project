@@ -1301,6 +1301,16 @@ bool isImplicitOrExplicitTaskingRegion(OpenMPDirectiveKind DKind) {
          DKind == OMPD_unknown;
 }
 
+/// From OpenMP 6.0, the structured block of a 'target data' runs in an
+/// explicit task, B, so the restrictions on task regions apply to it. B is a
+/// sharing task: with no 'default' clause its variables are shared, so the
+/// implicit firstprivate rule of a task does not apply to it. This is off
+/// unless -fopenmp-target-data-task is given.
+bool isTargetDataTaskRegion(OpenMPDirectiveKind DKind, const Sema &S) {
+  return DKind == OMPD_target_data && S.getLangOpts().OpenMP >= 60 &&
+         S.getLangOpts().OpenMPTargetDataTask;
+}
+
 } // namespace
 
 static const Expr *getExprAsWritten(const Expr *E) {
@@ -4407,6 +4417,7 @@ public:
         if (!BD ||
             (isOpenMPTargetExecutionDirective(DKind) && !InTargetAndScalar) ||
             (!InTargetAndScalar && !isImplicitOrExplicitTaskingRegion(DKind) &&
+             !isTargetDataTaskRegion(DKind, SemaRef) &&
              !isOpenMPParallelDirective(DKind) &&
              !isOpenMPWorksharingDirective(DKind) &&
              !isOpenMPTeamsDirective(DKind)))
@@ -4452,7 +4463,8 @@ public:
           (Stack->getDefaultDSA() == DSA_none ||
            Stack->getDefaultDSA() == DSA_private ||
            Stack->getDefaultDSA() == DSA_firstprivate) &&
-          isImplicitOrExplicitTaskingRegion(DKind) &&
+          (isImplicitOrExplicitTaskingRegion(DKind) ||
+           isTargetDataTaskRegion(DKind, SemaRef)) &&
           VarsWithInheritedDSA.count(VD) == 0) {
         bool InheritedDSA = Stack->getDefaultDSA() == DSA_none;
         if (!InheritedDSA && (Stack->getDefaultDSA() == DSA_firstprivate ||
@@ -4599,7 +4611,9 @@ public:
                    isOpenMPWorksharingDirective(K) || isOpenMPTeamsDirective(K);
           },
           /*FromParent=*/true);
-      if (isOpenMPTaskingDirective(DKind) && DVar.CKind == OMPC_reduction) {
+      if ((isOpenMPTaskingDirective(DKind) ||
+           isTargetDataTaskRegion(DKind, SemaRef)) &&
+          DVar.CKind == OMPC_reduction) {
         ErrorFound = true;
         SemaRef.Diag(ELoc, diag::err_omp_reduction_in_task);
         reportOriginalDsa(SemaRef, Stack, BD ? LookupDecl : VD, DVar);
@@ -4697,7 +4711,9 @@ public:
                    isOpenMPWorksharingDirective(K) || isOpenMPTeamsDirective(K);
           },
           /*FromParent=*/true);
-      if (isOpenMPTaskingDirective(DKind) && DVar.CKind == OMPC_reduction) {
+      if ((isOpenMPTaskingDirective(DKind) ||
+           isTargetDataTaskRegion(DKind, SemaRef)) &&
+          DVar.CKind == OMPC_reduction) {
         ErrorFound = true;
         SemaRef.Diag(ELoc, diag::err_omp_reduction_in_task);
         reportOriginalDsa(SemaRef, Stack, FD, DVar);
@@ -5575,6 +5591,7 @@ static bool checkNestingOfRegions(Sema &SemaRef, const DSAStackTy *Stack,
     // atomic, task, or taskloop region.
     NestingProhibited = isOpenMPWorksharingDirective(ParentRegion) ||
                         isOpenMPGenericLoopDirective(ParentRegion) ||
+                        isTargetDataTaskRegion(ParentRegion, SemaRef) ||
                         isOpenMPTaskingDirective(ParentRegion);
   } else if (CurrentRegion == OMPD_critical && CurrentName.getName()) {
     // OpenMP [2.16, Nesting of Regions]
@@ -5612,6 +5629,7 @@ static bool checkNestingOfRegions(Sema &SemaRef, const DSAStackTy *Stack,
         isOpenMPWorksharingDirective(ParentRegion) ||
         isOpenMPGenericLoopDirective(ParentRegion) ||
         isOpenMPTaskingDirective(ParentRegion) ||
+        isTargetDataTaskRegion(ParentRegion, SemaRef) ||
         llvm::is_contained(
             {OMPD_masked, OMPD_master, OMPD_critical, OMPD_ordered_blockassoc},
             EnclosingConstruct);
@@ -5626,6 +5644,7 @@ static bool checkNestingOfRegions(Sema &SemaRef, const DSAStackTy *Stack,
         isOpenMPWorksharingDirective(ParentRegion) ||
         isOpenMPGenericLoopDirective(ParentRegion) ||
         isOpenMPTaskingDirective(ParentRegion) ||
+        isTargetDataTaskRegion(ParentRegion, SemaRef) ||
         llvm::is_contained(
             {OMPD_masked, OMPD_master, OMPD_critical, OMPD_ordered_blockassoc},
             EnclosingConstruct);
@@ -6026,6 +6045,7 @@ static void checkAllocateClauses(Sema &S, DSAStackTy *Stack,
     // behavior.
     if (AllocatorKind == OMPAllocateDeclAttr::OMPThreadMemAlloc &&
         (isOpenMPTaskingDirective(Stack->getCurrentDirective()) ||
+         isTargetDataTaskRegion(Stack->getCurrentDirective(), S) ||
          isOpenMPTargetExecutionDirective(Stack->getCurrentDirective()))) {
       llvm::omp::Version OMPVersion = S.getLangOpts().getOpenMPVersion();
       S.Diag(AC->getAllocator()->getExprLoc(),
@@ -6041,12 +6061,14 @@ static void checkAllocateClauses(Sema &S, DSAStackTy *Stack,
       if (!VD)
         continue;
       DSAStackTy::DSAVarData Data = Stack->getTopDSA(VD, /*FromParent=*/false);
-      if (!isOpenMPPrivate(Data.CKind)) {
+      // An item can be private without a private copy from a private clause,
+      // eg a use_device_ptr item, which is firstprivate.
+      VarDecl *PrivateVD = DeclToCopy.lookup(VD);
+      if (!isOpenMPPrivate(Data.CKind) || !PrivateVD) {
         S.Diag(E->getExprLoc(),
                diag::err_omp_expected_private_copy_for_allocate);
         continue;
       }
-      VarDecl *PrivateVD = DeclToCopy[VD];
       if (checkPreviousOMPAllocateAttribute(S, Stack, E, PrivateVD,
                                             AllocatorKind, AC->getAllocator()))
         continue;
@@ -14642,6 +14664,15 @@ SemaOpenMP::ActOnOpenMPTargetDataDirective(ArrayRef<OMPClause *> Clauses,
     return StmtError();
   }
 
+  if (getLangOpts().OpenMP >= 60) {
+    // OpenMP 6.0 [15.7, target_data Construct]
+    // The clauses of the constituent task apply to B, the task that runs the
+    // structured block, so the task restrictions apply to them too.
+    if (checkMutuallyExclusiveClauses(SemaRef, Clauses,
+                                      {OMPC_detach, OMPC_mergeable}))
+      return StmtError();
+  }
+
   SemaRef.setFunctionHasBranchProtectedScope();
 
   return OMPTargetDataDirective::Create(getASTContext(), StartLoc, EndLoc,
@@ -21392,7 +21423,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPPrivateClause(ArrayRef<Expr *> VarList,
     OpenMPDirectiveKind CurrDir = DSAStack->getCurrentDirective();
     // Variably modified types are not supported for tasks.
     if (!Type->isAnyPointerType() && Type->isVariablyModifiedType() &&
-        isOpenMPTaskingDirective(CurrDir)) {
+        (isOpenMPTaskingDirective(CurrDir) ||
+         isTargetDataTaskRegion(CurrDir, SemaRef))) {
       Diag(ELoc, diag::err_omp_variably_modified_type_not_supported)
           << getOpenMPClauseNameForDiag(OMPC_private) << Type
           << getOpenMPDirectiveName(CurrDir, OMPVersion);
@@ -21616,7 +21648,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPFirstprivateClause(ArrayRef<Expr *> VarList,
       //  construct must not appear in a firstprivate clause in a task construct
       //  encountered during execution of any of the worksharing regions arising
       //  from the worksharing construct.
-      if (isOpenMPTaskingDirective(CurrDir)) {
+      if (isOpenMPTaskingDirective(CurrDir) ||
+          isTargetDataTaskRegion(CurrDir, SemaRef)) {
         DVar = DSAStack->hasInnermostDSA(
             D,
             [](OpenMPClauseKind C, bool AppliedToPointee) {
@@ -21672,7 +21705,8 @@ OMPClause *SemaOpenMP::ActOnOpenMPFirstprivateClause(ArrayRef<Expr *> VarList,
 
     // Variably modified types are not supported for tasks.
     if (!Type->isAnyPointerType() && Type->isVariablyModifiedType() &&
-        isOpenMPTaskingDirective(DSAStack->getCurrentDirective())) {
+        (isOpenMPTaskingDirective(DSAStack->getCurrentDirective()) ||
+         isTargetDataTaskRegion(DSAStack->getCurrentDirective(), SemaRef))) {
       Diag(ELoc, diag::err_omp_variably_modified_type_not_supported)
           << getOpenMPClauseNameForDiag(OMPC_firstprivate) << Type
           << getOpenMPDirectiveName(DSAStack->getCurrentDirective(),
@@ -23262,6 +23296,7 @@ static bool actOnOMPReductionKindClause(
           if (!PostUpdateRes.isUsable())
             continue;
           if (isOpenMPTaskingDirective(Stack->getCurrentDirective()) ||
+              isTargetDataTaskRegion(Stack->getCurrentDirective(), S) ||
               Stack->getCurrentDirective() == OMPD_taskgroup) {
             S.Diag(RefExpr->getExprLoc(),
                    diag::err_omp_reduction_non_addressable_expression)

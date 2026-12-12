@@ -446,6 +446,12 @@ bool isOpenMPThreadPrivate(OpenMPClauseKind Kind);
 /// or any taskloop-based directive.
 bool isOpenMPTaskingDirective(OpenMPDirectiveKind Kind);
 
+/// Checks if the specified clause is one of the clauses that OpenMP 6.0 adds
+/// to 'target data' for its constituent task, B.
+/// \param Kind Clause kind.
+/// \return True iff the clause is one of B's clauses on 'target data'.
+bool isOpenMPTargetDataTaskClause(OpenMPClauseKind Kind);
+
 /// Checks if the specified directive kind is one of the composite or combined
 /// directives that need loop bound sharing across loops outlined in nested
 /// functions
