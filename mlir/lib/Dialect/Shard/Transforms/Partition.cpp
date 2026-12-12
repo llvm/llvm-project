@@ -543,10 +543,12 @@ TypedValue<ShapedType> reshard(OpBuilder &builder, ShardOp srcShardOp,
 void reshardingRegisterDependentDialects(DialectRegistry &registry) {
   registry.insert<shard::ShardDialect, tensor::TensorDialect>();
 }
+} // namespace mlir::shard
 
 #define GEN_PASS_DEF_PARTITION
 #include "mlir/Dialect/Shard/Transforms/Passes.h.inc"
 
+namespace mlir::shard {
 using UnshardedToShardedValueMap = DenseMap<Value, Value>;
 
 // Get the types of block arguments for an partitioned block.
@@ -901,5 +903,4 @@ struct Partition : public impl::PartitionBase<Partition> {
 };
 
 } // namespace
-
 } // namespace mlir::shard

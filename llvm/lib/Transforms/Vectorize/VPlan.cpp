@@ -1077,6 +1077,20 @@ bool VPlan::isOuterLoop() const {
                 [](const VPRegionBlock *R) { return !R->isReplicator(); });
 }
 
+ElementCount VPlan::getEffectiveVF(ElementCount VF) const {
+  assert(hasVF(VF) && "VF not in plan");
+  assert(!UF.isMaterialized() && "must be called before unrolling");
+  VPInstruction *CanIVInc =
+      vputils::findCanonicalIVIncrement(const_cast<VPlan &>(*this));
+  assert(CanIVInc && "expected a canonical IV increment");
+  VPValue *Step = CanIVInc->getOperand(1);
+  // Transformations may reduce the number of iterations processed by the loop
+  // region to a single or vscale iterations, independent of VF.
+  if (Step == &UF || match(Step, m_c_Mul(m_VScale(), m_Specific(&UF))))
+    return ElementCount::get(1, VF.isScalable());
+  return VF;
+}
+
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 void VPlan::printLiveIns(raw_ostream &O) const {
   VPSlotTracker SlotTracker(this);

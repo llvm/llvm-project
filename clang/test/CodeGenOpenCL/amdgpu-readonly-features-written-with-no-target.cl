@@ -15,4 +15,4 @@
 __attribute__((target("gws,image-insts,vmem-to-lds-load-insts"))) void test() {}
 
 // NOCPU: "target-features"="+gws,+image-insts,+vmem-to-lds-load-insts"
-// CHECK-NOT: "target-features"={{.*}}
+// CHECK-NOT: "target-features"

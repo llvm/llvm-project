@@ -678,7 +678,7 @@ struct __make_transparent<_Key, __map_value_compare<_Key, _MapValueT, _Compare> 
   using type _LIBCPP_NODEBUG = __map_value_compare<_Key, _MapValueT, __make_transparent_t<_Key, _Compare> >;
 };
 
-#  if _LIBCPP_STD_VER >= 14
+#  ifndef _LIBCPP_CXX03_LANG
 template <class _MapValueT, class _Key, class _Compare>
 struct __lazy_synth_three_way_comparator<__map_value_compare<_Key, _MapValueT, _Compare>, _MapValueT, _MapValueT> {
   __lazy_synth_three_way_comparator<_Compare, _Key, _Key> __comp_;
@@ -688,7 +688,8 @@ struct __lazy_synth_three_way_comparator<__map_value_compare<_Key, _MapValueT, _
       : __comp_(__comp.key_comp()) {}
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 auto
-  operator()(_LIBCPP_LIFETIMEBOUND const _MapValueT& __lhs, _LIBCPP_LIFETIMEBOUND const _MapValueT& __rhs) const {
+  operator()(_LIBCPP_LIFETIMEBOUND const _MapValueT& __lhs, _LIBCPP_LIFETIMEBOUND const _MapValueT& __rhs) const
+      -> decltype(__comp_(__lhs.first, __rhs.first)) {
     return __comp_(__lhs.first, __rhs.first);
   }
 };
@@ -702,7 +703,8 @@ struct __lazy_synth_three_way_comparator<__map_value_compare<_Key, _MapValueT, _
       : __comp_(__comp.key_comp()) {}
 
   _LIBCPP_CONSTEXPR_SINCE_CXX26 auto
-  operator()(_LIBCPP_LIFETIMEBOUND const _TransparentKey& __lhs, _LIBCPP_LIFETIMEBOUND const _MapValueT& __rhs) const {
+  operator()(_LIBCPP_LIFETIMEBOUND const _TransparentKey& __lhs, _LIBCPP_LIFETIMEBOUND const _MapValueT& __rhs) const
+      -> decltype(__comp_(__lhs, __rhs.first)) {
     return __comp_(__lhs, __rhs.first);
   }
 };
@@ -716,11 +718,11 @@ struct __lazy_synth_three_way_comparator<__map_value_compare<_Key, _MapValueT, _
       : __comp_(__comp.key_comp()) {}
 
   auto operator()(_LIBCPP_LIFETIMEBOUND const _MapValueT& __lhs,
-                  _LIBCPP_LIFETIMEBOUND const _TransparentKey& __rhs) const {
+                  _LIBCPP_LIFETIMEBOUND const _TransparentKey& __rhs) const -> decltype(__comp_(__lhs.first, __rhs)) {
     return __comp_(__lhs.first, __rhs);
   }
 };
-#  endif // _LIBCPP_STD_VER >= 14
+#  endif // _LIBCPP_CXX03_LANG
 
 template <class _Key, class _CP, class _Compare>
 inline _LIBCPP_CONSTEXPR_SINCE_CXX26 void

@@ -21,10 +21,8 @@
 #include "mlir/Pass/Pass.h"
 #include "llvm/Support/Regex.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUSPIRVATTACHTARGET
 #include "mlir/Dialect/GPU/Transforms/SPIRV/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::spirv;

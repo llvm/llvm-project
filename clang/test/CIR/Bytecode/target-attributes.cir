@@ -1,0 +1,55 @@
+// RUN: cir-opt %s -verify-roundtrip | FileCheck %s
+// RUN: cir-opt %s --emit-bytecode | llvm-strings | FileCheck %s --check-prefix=NATIVE
+
+// Round-trip the natively encoded offloading and target attributes, with
+// asymmetric values so that transposed parameters are caught.
+//
+// Check the attributes are not string-encoded in the blob.
+// NATIVE-NOT: #cir.{{cu|cl|lang_address_space|max_work_group_size|target_address_space|sanitizer_metadata|bitint_spec|ptr_spec|vector_spec|vscale_range}}
+
+!s32i = !cir.int<s, 32>
+
+module attributes {
+  test.a = #cir.cu.kernel_name<"_Z6kernelv">,
+  test.b = #cir.cu.externally_initialized,
+  test.c = #cir.cu.var_registration<tex, Texture, extern, managed, texture_type = 3>,
+  test.c2 = #cir.cu.var_registration<tex2, Texture, managed, texture_type = 1, normalized>,
+  test.d = #cir.cu.var_registration<surf, Surface, constant, surface_type = -2>,
+  test.e = #cir.cu.offload_entry<kind = 4, addr = @mv.managed, name = "mv", size = 8, flags = 1, data = 16, aux_addr = @mv>,
+  test.f = #cir.cu.offload_entry<kind = 1, addr = @k, name = "k", size = 0, flags = 2, data = 0>,
+  test.g = #cir.cl.kernel_arg_metadata<addr_space = [#cir.lang_address_space<offload_global>, #cir.lang_address_space<offload_private>], access_qual = ["read_only", "none"], type = ["int*", "float"], base_type = ["int4*", "float"], type_qual = ["const", ""], name = ["a", "b"]>,
+  test.h = #cir.cl.kernel_arg_metadata<addr_space = [#cir.lang_address_space<offload_local>], access_qual = ["none"], type = ["char*"], base_type = ["char*"], type_qual = ["volatile"]>,
+  test.i = #cir.max_work_group_size<64, 2, 1>,
+  test.i2 = #cir.vscale_range<min = 2, max = 16>,
+  test.i3 = #cir.vscale_range<min = 1, max = 0>,
+  test.j = #cir.target_address_space<target<5>>,
+  test.k = #cir.sanitizer_metadata<no_address = true>,
+  test.l = #cir.sanitizer_metadata<no_hw_address = true>,
+  test.m = #cir.bitint_spec<max_align = 128>,
+  test.n = #cir.ptr_spec<size = 64, abi = 32, preferred = 64, index = 48>,
+  test.o = #cir.ptr_spec<size = 32, abi = 32, preferred = 64>,
+  test.p = #cir.vector_spec<max_align = 256>,
+  test.q = #cir.ptr<null> : !cir.ptr<!s32i, target_address_space(3)>
+} {
+}
+
+// CHECK-DAG: test.a = #cir.cu.kernel_name<"_Z6kernelv">
+// CHECK-DAG: test.b = #cir.cu.externally_initialized
+// CHECK-DAG: test.c = #cir.cu.var_registration<tex, Texture, extern, managed, texture_type = 3>
+// CHECK-DAG: test.c2 = #cir.cu.var_registration<tex2, Texture, managed, texture_type = 1, normalized>
+// CHECK-DAG: test.d = #cir.cu.var_registration<surf, Surface, constant, surface_type = -2>
+// CHECK-DAG: test.e = #cir.cu.offload_entry<kind = 4, addr = @mv.managed, name = "mv", size = 8, flags = 1, data = 16, aux_addr = @mv>
+// CHECK-DAG: test.f = #cir.cu.offload_entry<kind = 1, addr = @k, name = "k", size = 0, flags = 2, data = 0>
+// CHECK-DAG: test.g = #cir.cl.kernel_arg_metadata<addr_space = [#cir.lang_address_space<offload_global>, #cir.lang_address_space<offload_private>], access_qual = ["read_only", "none"], type = ["int*", "float"], base_type = ["int4*", "float"], type_qual = ["const", ""], name = ["a", "b"]>
+// CHECK-DAG: test.h = #cir.cl.kernel_arg_metadata<addr_space = [#cir.lang_address_space<offload_local>], access_qual = ["none"], type = ["char*"], base_type = ["char*"], type_qual = ["volatile"]>
+// CHECK-DAG: test.i = #cir.max_work_group_size<64, 2, 1>
+// CHECK-DAG: test.i2 = #cir.vscale_range<min = 2, max = 16>
+// CHECK-DAG: test.i3 = #cir.vscale_range<min = 1, max = 0>
+// CHECK-DAG: test.j = #cir.target_address_space<target<5>>
+// CHECK-DAG: test.k = #cir.sanitizer_metadata<no_address = true>
+// CHECK-DAG: test.l = #cir.sanitizer_metadata<no_hw_address = true>
+// CHECK-DAG: test.m = #cir.bitint_spec<max_align = 128>
+// CHECK-DAG: test.n = #cir.ptr_spec<size = 64, abi = 32, preferred = 64, index = 48>
+// CHECK-DAG: test.o = #cir.ptr_spec<size = 32, abi = 32, preferred = 64>
+// CHECK-DAG: test.p = #cir.vector_spec<max_align = 256>
+// CHECK-DAG: test.q = #cir.ptr<null> : !cir.ptr<!s32i, target_address_space(3)>

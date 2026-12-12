@@ -12,15 +12,16 @@
 
 namespace mlir {
 class Pass;
+} // namespace mlir
 
 #define GEN_PASS_DECL_CONVERTVECTORTOARMSMEPASS
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Collect a set of patterns to lower Vector ops to ArmSME ops that map to LLVM
 /// intrinsics.
 void populateVectorToArmSMEPatterns(RewritePatternSet &patterns,
                                     MLIRContext &ctx);
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_VECTORTOARMSME_VECTORTOARMSME_H_

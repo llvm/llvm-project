@@ -187,8 +187,7 @@ DWARF:
     ASSERT_NE(type_sp, nullptr);
     EXPECT_TRUE(is_new_type);
 
-    EXPECT_EQ(type_sp->GetForwardCompilerType().GetTypeName().GetString(),
-              expected.name);
+    EXPECT_EQ(type_sp->GetForwardCompilerType().GetTypeName(), expected.name);
 
     llvm::Expected<uint64_t> size_or_err = type_sp->GetByteSize(nullptr);
     ASSERT_FALSE(!size_or_err);
@@ -319,7 +318,7 @@ DWARF:
   EXPECT_TRUE(func_type_sp->IsValidType());
   CompilerType function_type = func_type_sp->GetForwardCompilerType();
   EXPECT_TRUE(function_type.IsFunctionType());
-  EXPECT_EQ(function_type.GetTypeName().GetString(), expected_name);
+  EXPECT_EQ(function_type.GetTypeName(), expected_name);
   EXPECT_EQ(function_type.GetFunctionArgumentCount(), 2);
   CompilerType arg_1 = function_type.GetFunctionArgumentAtIndex(0);
   EXPECT_TRUE(arg_1.IsValid());
@@ -448,7 +447,7 @@ DWARF:
 
     if (name == "my_subroutine") {
       // Subroutine: No return type, 2 arguments
-      EXPECT_EQ(function_type.GetTypeName().GetString(),
+      EXPECT_EQ(function_type.GetTypeName(),
                 "my_subroutine(INTEGER a, INTEGER b)");
       EXPECT_EQ(function_type.GetFunctionArgumentCount(), 2);
 
@@ -466,8 +465,7 @@ DWARF:
 
     } else if (name == "no_args_func") {
       // Function: Has return type, 0 arguments
-      EXPECT_EQ(function_type.GetTypeName().GetString(),
-                "INTEGER no_args_func()");
+      EXPECT_EQ(function_type.GetTypeName(), "INTEGER no_args_func()");
       EXPECT_EQ(function_type.GetFunctionArgumentCount(), 0);
 
       CompilerType return_type = function_type.GetFunctionReturnType();
@@ -476,7 +474,7 @@ DWARF:
 
     } else if (name == "empty_sub") {
       // Subroutine: No return type, 0 arguments
-      EXPECT_EQ(function_type.GetTypeName().GetString(), "empty_sub()");
+      EXPECT_EQ(function_type.GetTypeName(), "empty_sub()");
       EXPECT_EQ(function_type.GetFunctionArgumentCount(), 0);
 
       CompilerType return_type = function_type.GetFunctionReturnType();

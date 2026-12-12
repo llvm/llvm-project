@@ -19,10 +19,8 @@
 #include "mlir/Dialect/UB/IR/UBOps.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTVECTORTOSPIRVPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

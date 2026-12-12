@@ -100,19 +100,19 @@ define i32 @add_or_and_i32(ptr %p, i64 %n) {
 ; CHECK:       # %bb.0: # %entry
 ; CHECK-NEXT:    w3 = -1
 ; CHECK-NEXT:    w0 = 0
-; CHECK-NEXT:    r4 = 0
-; CHECK-NEXT:    w5 = 0
+; CHECK-NEXT:    r5 = 0
+; CHECK-NEXT:    w4 = 0
 ; CHECK-NEXT:  .LBB2_1: # %loop
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    w6 = *(u32 *)(r1 + 0)
 ; CHECK-NEXT:    w3 &= w6
-; CHECK-NEXT:    w5 |= w6
+; CHECK-NEXT:    w4 |= w6
 ; CHECK-NEXT:    w0 += w6
 ; CHECK-NEXT:    r1 += 4
-; CHECK-NEXT:    r4 += 1
-; CHECK-NEXT:    if r4 < r2 goto .LBB2_1
+; CHECK-NEXT:    r5 += 1
+; CHECK-NEXT:    if r5 < r2 goto .LBB2_1
 ; CHECK-NEXT:  # %bb.2: # %exit
-; CHECK-NEXT:    w0 ^= w5
+; CHECK-NEXT:    w0 ^= w4
 ; CHECK-NEXT:    w0 ^= w3
 ; CHECK-NEXT:    exit
 entry:

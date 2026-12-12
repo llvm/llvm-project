@@ -36,37 +36,38 @@ this tool if -unbundle is provided.
 USAGE: clang-offload-bundler [options]
 
 OPTIONS:
-
-Generic Options:
-
-  --help                  - Display available options (--help-hidden for more)
-  --help-list             - Display list of available options (--help-list-hidden for more)
-  --version               - Display the version of this program
-
-clang-offload-bundler options:
-
-  --###                   - Print any external commands that are to be executed instead of actually executing them - for testing purposes.
-  --allow-missing-bundles - Create empty files if bundles are missing when unbundling.
-  --bundle-align=<uint>   - Alignment of bundle for binary files
-  --check-input-archive   - Check if input heterogeneous archive is valid in terms of TargetID rules.
-  --inputs=<string>       - [<input file>,...]
-  --list                  - List bundle IDs in the bundled file.
-  --outputs=<string>      - [<output file>,...]
-  --targets=<string>      - [<offload kind>-<target triple>,...]
-  --type=<string>         - Type of the files to be bundled/unbundled.
-                            Current supported types are:
-                              i   - cpp-output
-                              ii  - c++-cpp-output
-                              cui - cuda/hip-output
-                              d   - dependency
-                              ll  - llvm
-                              bc  - llvm-bc
-                              s   - assembler
-                              o   - object
-                              a   - archive of bundled files
-                              gch - precompiled-header
-                              ast - clang AST file
-  --unbundle              - Unbundle bundled file into several output files.
+  -###                   Print any external commands that are to be executed instead of actually executing them - for testing purposes.
+  -allow-missing-bundles Create empty files if bundles are missing when unbundling.
+  -bundle-align=<uint>   Alignment of bundle for binary files
+  -check-input-archive   Check if input heterogeneous archive is valid in terms of TargetID rules.
+  -compression-level=<n> Specify the compression level (integer)
+  -compress              Compress output file when bundling.
+  -help                  Display available options
+  -hip-openmp-compatible Treat hip and hipv4 offload kinds as compatible with openmp kind, and vice versa.
+  -inputs=<string>       [<input file>,...] (deprecated)
+  -input=<string>        Input file. Can be specified multiple times for multiple input files.
+  -list                  List bundle IDs in the bundled file.
+  -mllvm=<arg>           Additional arguments to forward to LLVM's option processing
+  -outputs=<string>      [<output file>,...] (deprecated)
+  -output=<string>       Output file. Can be specified multiple times for multiple output files.
+  -targets=<string>      [<offload kind>-<target triple>,...]
+  -type=<string>         Type of the files to be bundled/unbundled.
+                         Current supported types are:
+                           i    - cpp-output
+                           ii   - c++-cpp-output
+                           cui  - cuda-cpp-output
+                           hipi - hip-cpp-output
+                           d    - dependency
+                           ll   - llvm
+                           bc   - llvm-bc
+                           s    - assembler
+                           o    - object
+                           a    - archive of objects
+                           gch  - precompiled-header
+                           ast  - clang AST file
+  -unbundle              Unbundle bundled file into several output files.
+  -verbose               Print debug information.
+  -version               Display the version of this program
 ```
 
 ## Usage

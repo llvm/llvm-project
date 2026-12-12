@@ -341,3 +341,124 @@ define void @test_memops_in_flight_reset_after_barrier(ptr %p) {
   store i32 8, ptr %p.gep.80
   ret void
 }
+
+define void @test_promotion_clears_analyzable_sequencing_store(ptr noalias %a, ptr %p, i64 %i) {
+; CHECK-LABEL: test_promotion_clears_analyzable_sequencing_store:%bb.0
+; FRONTIER:       Promoting SU([[ASEQ:[0-9]+]]) to sequencing store
+; FRONTIER:       Promoting SU([[P:[0-9]+]]) to sequencing store
+; FRONTIER-NOT:   Promoting
+; FRONTIER:       SU({{[0-9]+}}): STRWroX {{.*}} :: (store (s32) into %ir.a.gep.i)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[A10:[0-9]+]]): Ord Latency=0 Memory
+; FRONTIER-NEXT:    SU([[P]]): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       SU([[P]]): STRWui {{.*}} :: (store (s32) into %ir.p)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[ASEQ]]): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       SU([[A10]]): STRWui {{.*}} :: (store (s32) into %ir.a.gep.10)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[ASEQ]]): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       SU([[ASEQ]]): STRWui {{.*}} :: (store (s32) into %ir.a.gep.20)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       {{^}}SU(
+  %a.gep.10 = getelementptr i32, ptr %a, i64 10
+  %a.gep.20 = getelementptr i32, ptr %a, i64 20
+  %a.gep.30 = getelementptr i32, ptr %a, i64 30
+  %a.gep.40 = getelementptr i32, ptr %a, i64 40
+  %a.gep.i = getelementptr i32, ptr %a, i64 %i
+
+  store i32 0, ptr %a.gep.i
+  store i32 1, ptr %p
+  store i32 2, ptr %a.gep.10
+  store i32 3, ptr %a.gep.20
+  store i32 4, ptr %a.gep.30
+  store i32 5, ptr %a.gep.40
+  store i32 6, ptr %a
+  ret void
+}
+
+define void @test_overflow_promotion_retains_non_aliasing_analyzable_store(ptr noalias %a, ptr %p, i64 %i) {
+; CHECK-LABEL: test_overflow_promotion_retains_non_aliasing_analyzable_store:%bb.0
+; FRONTIER:       Promoting SU([[S0:[0-9]+]]) to sequencing store
+; FRONTIER:       Promoting SU([[S1:[0-9]+]]) to sequencing store
+; FRONTIER-NOT:   Promoting
+; FRONTIER:       SU({{[0-9]+}}): STRWroX {{.*}} :: (store (s32) into %ir.a.gep.i)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[A:[0-9]+]]): Ord Latency=0 Memory
+; FRONTIER-NEXT:    SU([[S1]]): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       SU([[S1]]): STRWui {{.*}} :: (store (s32) into %ir.p)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[S0]]): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       {{^}}SU(
+; FRONTIER:       SU([[A]]): STRWui {{.*}} :: (store (s32) into %ir.a)
+; FRONTIER:       SU([[S0]]): STRWui {{.*}} :: (store (s32) into %ir.p.gep.40)
+  %a.gep.i = getelementptr i32, ptr %a, i64 %i
+  %p.gep.10 = getelementptr i32, ptr %p, i64 10
+  %p.gep.20 = getelementptr i32, ptr %p, i64 20
+  %p.gep.30 = getelementptr i32, ptr %p, i64 30
+  %p.gep.40 = getelementptr i32, ptr %p, i64 40
+
+  store i32 0, ptr %a.gep.i
+  store i32 1, ptr %p
+  store i32 2, ptr %p.gep.10
+  store i32 3, ptr %p.gep.20
+  store i32 4, ptr %p.gep.30
+  store i32 5, ptr %a
+  store i32 6, ptr %p.gep.40
+  ret void
+}
+
+define i32 @test_overflow_promotion_retains_non_aliasing_analyzable_load(ptr noalias %a, ptr %p, i64 %i) {
+; CHECK-LABEL: test_overflow_promotion_retains_non_aliasing_analyzable_load:%bb.0
+; FRONTIER:       Promoting SU([[S0:[0-9]+]]) to sequencing store
+; FRONTIER:       Promoting SU([[S1:[0-9]+]]) to sequencing store
+; FRONTIER-NOT:   Promoting
+; FRONTIER:       SU({{[0-9]+}}): STRWroX {{.*}} :: (store (s32) into %ir.a.gep.i)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[L:[0-9]+]]): Ord Latency=1 Memory
+; FRONTIER-NEXT:    SU([[S1]]): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       SU([[S1]]): STRWui {{.*}} :: (store (s32) into %ir.p)
+; FRONTIER-NOT:   {{^}}SU(
+; FRONTIER:       Successors:
+; FRONTIER-NEXT:    SU([[S0]]): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NEXT:    SU({{[0-9]+}}): Ord Latency=0 Barrier
+; FRONTIER-NOT:     Ord
+; FRONTIER:       {{^}}SU(
+; FRONTIER:       SU([[L]]): {{.*}} = LDRWui {{.*}} :: (load (s32) from %ir.a)
+; FRONTIER:       SU([[S0]]): STRWui {{.*}} :: (store (s32) into %ir.p.gep.40)
+  %a.gep.i = getelementptr i32, ptr %a, i64 %i
+  %p.gep.10 = getelementptr i32, ptr %p, i64 10
+  %p.gep.20 = getelementptr i32, ptr %p, i64 20
+  %p.gep.30 = getelementptr i32, ptr %p, i64 30
+  %p.gep.40 = getelementptr i32, ptr %p, i64 40
+
+  store i32 0, ptr %a.gep.i
+  store i32 1, ptr %p
+  store i32 2, ptr %p.gep.10
+  store i32 3, ptr %p.gep.20
+  store i32 4, ptr %p.gep.30
+  %v = load i32, ptr %a
+  store i32 6, ptr %p.gep.40
+  ret i32 %v
+}

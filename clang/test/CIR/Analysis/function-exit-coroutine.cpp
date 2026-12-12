@@ -8,6 +8,8 @@
 
 // RUN: %clang_cc1 -std=c++20 -triple x86_64-unknown-linux-gnu -I %S/../../SemaCXX -fsyntax-only -Wreturn-type -verify %s
 // RUN: %clang_cc1 -std=c++20 -triple x86_64-unknown-linux-gnu -I %S/../../SemaCXX -fcxx-exceptions -fexceptions -fsyntax-only -Wreturn-type -verify %s
+// RUN: %clang_cc1 -std=c++20 -triple x86_64-unknown-linux-gnu -I %S/../../SemaCXX -fclangir -emit-cir -fclangir-analysis-warnings=return-type -Wreturn-type -verify %s -o /dev/null
+// RUN: %clang_cc1 -std=c++20 -triple x86_64-unknown-linux-gnu -I %S/../../SemaCXX -fcxx-exceptions -fexceptions -fclangir -emit-cir -fclangir-analysis-warnings=return-type -Wreturn-type -verify %s -o /dev/null
 
 #include "Inputs/std-coroutine.h"
 
@@ -186,5 +188,15 @@ int throw_on_some_path(bool b) {
   if (b)
     throw 1;
   co_await a;
+} // expected-warning {{non-void coroutine does not return a value in all control paths}}
+
+// Sema does not exempt a coroutine whose last statement calls a function that
+// always throws.
+void thrower() { throw 1; }
+// EH-DAG: function-exit-coroutine.cpp:[[@LINE+1]]:1: remark: {{.*}}Kind=may_reach_end
+int ends_in_throwing_call(bool b) {
+  if (b)
+    co_return 1;
+  thrower();
 } // expected-warning {{non-void coroutine does not return a value in all control paths}}
 #endif

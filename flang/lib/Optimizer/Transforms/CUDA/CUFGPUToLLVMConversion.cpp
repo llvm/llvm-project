@@ -26,10 +26,8 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/Support/FormatVariadic.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFGPUTOLLVMCONVERSION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace fir;
 using namespace mlir;

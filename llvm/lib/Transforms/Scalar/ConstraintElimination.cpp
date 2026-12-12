@@ -2188,39 +2188,43 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
   return NewVariables.empty() ? Row : RowTy();
 }
 
-/// Upper bound on the number of distinct signed min/max calls split per query.
+/// Upper bound on the number of distinct min/max calls split per query.
 /// Each one costs several decompositions and constraint system queries, so this
 /// keeps compile time bounded on inputs with many min/max in a single
 /// expression.
 static constexpr unsigned MaxMinMaxSplitsPerQuery = 4;
 
-/// Checks the signed relation \p A \p Pred \p B, splitting signed min/max
-/// results across their respective operands.
-static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
-                                       Value *B, ConstraintInfo &Info) {
+/// Checks the relation \p A \p Pred \p B, splitting min/max results of the
+/// same signedness as \p Pred across their respective operands.
+static bool isMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A, Value *B,
+                                 ConstraintInfo &Info) {
   if (!A->getType()->isIntegerTy())
     return false;
 
   // Canonicalize to "<" and "<=".
-  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE) {
+  if (Pred == CmpInst::ICMP_SGT || Pred == CmpInst::ICMP_SGE ||
+      Pred == CmpInst::ICMP_UGT || Pred == CmpInst::ICMP_UGE) {
     Pred = CmpInst::getSwappedPredicate(Pred);
     std::swap(A, B);
   }
 
-  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE)
+  if (Pred != CmpInst::ICMP_SLT && Pred != CmpInst::ICMP_SLE &&
+      Pred != CmpInst::ICMP_ULT && Pred != CmpInst::ICMP_ULE)
     return false;
+  const bool IsSigned = CmpInst::isSigned(Pred);
+  const bool IsStrict = Pred == CmpInst::ICMP_SLT || Pred == CmpInst::ICMP_ULT;
 
   const DataLayout &DL = Info.getDataLayout();
-  Decomposition D = decompose(A, Info, /*IsSigned=*/true, DL);
-  if (D.sub(decompose(B, Info, /*IsSigned=*/true, DL)))
+  Decomposition D = decompose(A, Info, IsSigned, DL);
+  if (D.sub(decompose(B, Info, IsSigned, DL)))
     return false;
 
-  const auto &Value2Index = Info.getValue2Index(/*Signed=*/true);
+  const auto &Value2Index = Info.getValue2Index(IsSigned);
 
   SmallPtrSet<Value *, 4> TriedMinMax;
   for (const DecompEntry &E : D.Vars) {
     auto *MM = dyn_cast<MinMaxIntrinsic>(E.Variable);
-    if (!MM || !MM->isSigned() || !TriedMinMax.insert(MM).second)
+    if (!MM || MM->isSigned() != IsSigned || !TriedMinMax.insert(MM).second)
       continue;
     if (TriedMinMax.size() > MaxMinMaxSplitsPerQuery)
       return false;
@@ -2235,15 +2239,14 @@ static bool isSignedMinMaxCmpKnownTrue(CmpInst::Predicate Pred, Value *A,
     if (Coefficient == 0)
       continue;
     auto IsKnown = [&](Value *Op) {
-      Decomposition Side = decompose(Op, Info, /*IsSigned=*/true, DL);
+      Decomposition Side = decompose(Op, Info, IsSigned, DL);
       if (Side.mul(Coefficient) || Side.add(Rest))
         return false;
       SmallVector<Value *> NewVariables;
-      RowTy R = getRowForLessEqual(
-          Side, Decomposition((Pred == CmpInst::ICMP_SLT) ? -1 : 0),
-          Value2Index, NewVariables);
+      RowTy R = getRowForLessEqual(Side, Decomposition(IsStrict ? -1 : 0),
+                                   Value2Index, NewVariables);
       return !R.empty() && R.back().Id <= Value2Index.size() &&
-             Info.getCS(/*Signed=*/true).isConditionImpliedInSubSystem(R);
+             Info.getCS(IsSigned).isConditionImpliedInSubSystem(R);
     };
     if ((MM->isMax() == (Coefficient > 0)) ? all_of(MM->args(), IsKnown)
                                            : any_of(MM->args(), IsKnown))
@@ -2322,16 +2325,15 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
   }
 
   // TODO: check the inverse predicate, to prove the condition is false.
-  // TODO: try supporting unsigned min/max
-  if (isSignedMinMaxCmpKnownTrue(Pred, A, B, Info)) {
+  if (isMinMaxCmpKnownTrue(Pred, A, B, Info)) {
     if (!DebugCounter::shouldExecute(EliminatedCounter))
       return std::nullopt;
 
     LLVM_DEBUG({
       dbgs() << "Condition ";
       dumpUnpackedICmp(dbgs(), Pred, A, B);
-      dbgs() << " implied by signed min/max operand decomposition\n";
-      Info.getCS(/*IsSigned*/ true).dump();
+      dbgs() << " implied by min/max operand decomposition\n";
+      Info.getCS(CmpInst::isSigned(Pred)).dump();
     });
     return true;
   }

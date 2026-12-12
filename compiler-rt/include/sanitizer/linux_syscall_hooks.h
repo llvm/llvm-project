@@ -1657,6 +1657,15 @@
 #define __sanitizer_syscall_post_fstatat64(res, dfd, filename, statbuf, flag)  \
   __sanitizer_syscall_post_impl_fstatat64(res, (long)(dfd), (long)(filename),  \
                                           (long)(statbuf), (long)(flag))
+#define __sanitizer_syscall_pre_statx(dfd, filename, flags, mask, buffer)      \
+  __sanitizer_syscall_pre_impl_statx((long)(dfd), (long)(filename),            \
+                                     (long)(flags), (long)(mask),              \
+                                     (long)(buffer))
+#define __sanitizer_syscall_post_statx(res, dfd, filename, flags, mask,        \
+                                       buffer)                                 \
+  __sanitizer_syscall_post_impl_statx(res, (long)(dfd), (long)(filename),      \
+                                      (long)(flags), (long)(mask),             \
+                                      (long)(buffer))
 #define __sanitizer_syscall_pre_readlinkat(dfd, path, buf, bufsiz)             \
   __sanitizer_syscall_pre_impl_readlinkat((long)(dfd), (long)(path),           \
                                           (long)(buf), (long)(bufsiz))
@@ -2969,6 +2978,10 @@ void __sanitizer_syscall_pre_impl_fstatat64(long dfd, long filename,
                                             long statbuf, long flag);
 void __sanitizer_syscall_post_impl_fstatat64(long res, long dfd, long filename,
                                              long statbuf, long flag);
+void __sanitizer_syscall_pre_impl_statx(long dfd, long filename, long flags,
+                                        long mask, long buffer);
+void __sanitizer_syscall_post_impl_statx(long res, long dfd, long filename,
+                                         long flags, long mask, long buffer);
 void __sanitizer_syscall_pre_impl_readlinkat(long dfd, long path, long buf,
                                              long bufsiz);
 void __sanitizer_syscall_post_impl_readlinkat(long res, long dfd, long path,

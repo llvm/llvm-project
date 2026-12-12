@@ -118,8 +118,49 @@ static void addAttributesFromFunctionProtoType(CIRGenBuilderTy &builder,
 
   if (!isUnresolvedExceptionSpec(fpt->getExceptionSpecType()) &&
       fpt->isNothrow())
-    attrs.set(cir::CIRDialect::getNoThrowAttrName(),
-              mlir::UnitAttr::get(builder.getContext()));
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::NoThrow);
+
+  unsigned smeBits = fpt->getAArch64SMEAttributes();
+  if (smeBits & FunctionType::SME_PStateSMEnabledMask)
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64PStateSMEnabled);
+  if (smeBits & FunctionType::SME_PStateSMCompatibleMask)
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64PStateSMCompatible);
+  if (smeBits & FunctionType::SME_AgnosticZAStateMask)
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64ZAStateAgnostic);
+
+  switch (FunctionType::getArmZAState(smeBits)) {
+  case FunctionType::ARM_None:
+    break;
+  case FunctionType::ARM_Preserves:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64PreservesZA);
+    break;
+  case FunctionType::ARM_In:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64InZA);
+    break;
+  case FunctionType::ARM_Out:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64OutZA);
+    break;
+  case FunctionType::ARM_InOut:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64InOutZA);
+    break;
+  }
+
+  switch (FunctionType::getArmZT0State(smeBits)) {
+  case FunctionType::ARM_None:
+    break;
+  case FunctionType::ARM_Preserves:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64PreservesZT0);
+    break;
+  case FunctionType::ARM_In:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64InZT0);
+    break;
+  case FunctionType::ARM_Out:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64OutZT0);
+    break;
+  case FunctionType::ARM_InOut:
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64InOutZT0);
+    break;
+  }
 }
 
 static void addNoBuiltinAttributes(mlir::MLIRContext &ctx,
@@ -225,18 +266,18 @@ CIRGenModule::getFramePointerKind(CodeGenOptions::FramePointerKind kind) {
 /// -mlink-builtin-bitcode and should not simply overwrite any existing
 /// attributes in the linked library.
 static void addTrivialDefaultFunctionAttributes(
-    mlir::MLIRContext *mlirCtx, StringRef name, bool hasOptNoneAttr,
+    CIRGenBuilderTy &builder, StringRef name, bool hasOptNoneAttr,
     const CodeGenOptions &codeGenOpts, const LangOptions &langOpts,
     bool attrOnCallSite, mlir::NamedAttrList &attrs) {
+  mlir::MLIRContext *mlirCtx = builder.getContext();
+
   // TODO(cir): Handle optimize attribute flag here.
   // OptimizeNoneAttr takes precedence over -Os or -Oz. No warning needed.
   if (!hasOptNoneAttr) {
     if (codeGenOpts.OptimizeSize)
-      attrs.set(cir::CIRDialect::getOptimizeForSizeAttrName(),
-                mlir::UnitAttr::get(mlirCtx));
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::OptimizeForSize);
     if (codeGenOpts.OptimizeSize == 2)
-      attrs.set(cir::CIRDialect::getMinSizeAttrName(),
-                mlir::UnitAttr::get(mlirCtx));
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::MinSize);
   }
 
   // TODO(cir): Classic codegen adds 'DisableRedZone', 'indirect-tls-seg-refs'
@@ -245,8 +286,7 @@ static void addTrivialDefaultFunctionAttributes(
   if (attrOnCallSite) {
     // Add the 'nobuiltin' tag, which is different from 'no-builtins'.
     if (!codeGenOpts.SimplifyLibCalls || langOpts.isNoBuiltinFunc(name))
-      attrs.set(cir::CIRDialect::getNoBuiltinAttrName(),
-                mlir::UnitAttr::get(mlirCtx));
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoBuiltin);
 
     if (!codeGenOpts.TrapFuncName.empty())
       attrs.set(cir::CIRDialect::getTrapFuncNameAttrName(),
@@ -285,8 +325,7 @@ static void addTrivialDefaultFunctionAttributes(
     // as __syncthreads() / barrier(), and so can't have certain optimizations
     // applied around them).  LLVM will remove this attribute where it safely
     // can.
-    attrs.set(cir::CIRDialect::getConvergentAttrName(),
-              mlir::UnitAttr::get(mlirCtx));
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::Convergent);
   }
 
   // Device code cannot unwind. 'nothrow' keeps calls from getting an unwind
@@ -294,15 +333,12 @@ static void addTrivialDefaultFunctionAttributes(
   // TODO: OpenMP offload is not covered.
   if ((langOpts.CUDA && langOpts.CUDAIsDevice) || langOpts.OpenCL ||
       langOpts.SYCLIsDevice) {
-    attrs.set(cir::CIRDialect::getNoThrowAttrName(),
-              mlir::UnitAttr::get(mlirCtx));
-    attrs.set(cir::CIRDialect::getNoUnwindAttrName(),
-              mlir::UnitAttr::get(mlirCtx));
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::NoThrow);
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::NoUnwind);
   }
 
   if (codeGenOpts.SaveRegParams && !attrOnCallSite)
-    attrs.set(cir::CIRDialect::getSaveRegParamsAttrName(),
-              mlir::UnitAttr::get(mlirCtx));
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::SaveRegParams);
 
   // These come in the form of an optional equality sign, so make sure we pass
   // these on correctly. These will eventually just be passed through to
@@ -336,7 +372,7 @@ void CIRGenModule::addDefaultFunctionAttributes(StringRef name,
                                                 bool attrOnCallSite,
                                                 mlir::NamedAttrList &attrs) {
 
-  addTrivialDefaultFunctionAttributes(&getMLIRContext(), name, hasOptNoneAttr,
+  addTrivialDefaultFunctionAttributes(getBuilder(), name, hasOptNoneAttr,
                                       codeGenOpts, langOpts, attrOnCallSite,
                                       attrs);
 
@@ -357,12 +393,8 @@ void CIRGenModule::constructAttributeList(
     bool attrOnCallSite, bool isThunk) {
   callingConv = info.getCallingConvention();
 
-  auto addUnitAttr = [&](llvm::StringRef name) {
-    attrs.set(name, mlir::UnitAttr::get(&getMLIRContext()));
-  };
-
   if (info.isNoReturn())
-    addUnitAttr(cir::CIRDialect::getNoReturnAttrName());
+    builder.setUnitAttr(attrs, cir::UnitAttrKind::NoReturn);
 
   // TODO(cir): Implement/check the CSME Nonsecure call attribute here. This
   // requires being in CSME mode.
@@ -382,23 +414,23 @@ void CIRGenModule::constructAttributeList(
 
   if (targetDecl) {
     if (targetDecl->hasAttr<NoThrowAttr>())
-      addUnitAttr(cir::CIRDialect::getNoThrowAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoThrow);
     // TODO(cir): This is actually only possible if targetDecl isn't a
     // declarator, which ObjCMethodDecl seems to be the only way to get this to
     // happen.  We're including it here for completeness, but we should add a
     // test for this when we start generating ObjectiveC.
     if (targetDecl->hasAttr<NoReturnAttr>())
-      addUnitAttr(cir::CIRDialect::getNoReturnAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoReturn);
     if (targetDecl->hasAttr<ReturnsTwiceAttr>())
-      addUnitAttr(cir::CIRDialect::getReturnsTwiceAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::ReturnsTwice);
     if (targetDecl->hasAttr<ColdAttr>())
-      addUnitAttr(cir::CIRDialect::getColdAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::Cold);
     if (targetDecl->hasAttr<HotAttr>())
-      addUnitAttr(cir::CIRDialect::getHotAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::Hot);
     if (targetDecl->hasAttr<NoDuplicateAttr>())
-      addUnitAttr(cir::CIRDialect::getNoDuplicatesAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoDuplicates);
     if (targetDecl->hasAttr<ConvergentAttr>())
-      addUnitAttr(cir::CIRDialect::getConvergentAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::Convergent);
 
     if (const FunctionDecl *func = dyn_cast<FunctionDecl>(targetDecl)) {
       addAttributesFromFunctionProtoType(
@@ -421,7 +453,7 @@ void CIRGenModule::constructAttributeList(
       // virtual function. These attributes are not inherited by overloads.
       if (!(attrOnCallSite && isVirtualCall)) {
         if (func->isNoReturn())
-          addUnitAttr(cir::CIRDialect::getNoReturnAttrName());
+          builder.setUnitAttr(attrs, cir::UnitAttrKind::NoReturn);
         nba = func->getAttr<NoBuiltinAttr>();
       }
     }
@@ -435,19 +467,19 @@ void CIRGenModule::constructAttributeList(
     // 'const', 'pure' and 'noalias' attributed functions are also nounwind.
     if (targetDecl->hasAttr<ConstAttr>()) {
       setMemoryEffects(cir::MemoryEffectsAttr::none(&getMLIRContext()));
-      addUnitAttr(cir::CIRDialect::getNoUnwindAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoUnwind);
       // gcc specifies that 'const' functions have greater restrictions than
       // 'pure' functions, so they also cannot have infinite loops.
-      addUnitAttr(cir::CIRDialect::getWillReturnAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::WillReturn);
     } else if (targetDecl->hasAttr<PureAttr>()) {
       setMemoryEffects(cir::MemoryEffectsAttr::readOnly(&getMLIRContext()));
-      addUnitAttr(cir::CIRDialect::getNoUnwindAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoUnwind);
       // gcc specifies that 'pure' functions cannot have infinite loops.
-      addUnitAttr(cir::CIRDialect::getWillReturnAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::WillReturn);
     } else if (targetDecl->hasAttr<NoAliasAttr>()) {
       setMemoryEffects(
           cir::MemoryEffectsAttr::inaccessibleOrArgMemOnly(&getMLIRContext()));
-      addUnitAttr(cir::CIRDialect::getNoUnwindAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoUnwind);
     }
 
     // Both __attribute__((malloc)) and __declspec(restrict) are represented by
@@ -462,11 +494,11 @@ void CIRGenModule::constructAttributeList(
       retAttrs.set(mlir::LLVM::LLVMDialect::getNonNullAttrName(),
                    mlir::UnitAttr::get(&getMLIRContext()));
     if (targetDecl->hasAttr<AnyX86NoCallerSavedRegistersAttr>())
-      addUnitAttr(cir::CIRDialect::getNoCallerSavedRegsAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoCallerSavedRegs);
     // TODO(cir): Implement 'NoCFCheck' attribute here.  This requires
     // fcf-protection mode.
     if (targetDecl->hasAttr<LeafAttr>())
-      addUnitAttr(cir::CIRDialect::getNoCallbackAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::NoCallback);
     // TODO(cir): Implement 'BPFFastCall' attribute here.  This requires C, and
     // the BPF target.
 
@@ -489,9 +521,10 @@ void CIRGenModule::constructAttributeList(
     // -cl-uniform-work-group-size / -foffload-uniform-block: work groups are
     // uniform (global work-size is a multiple of work-group size).
     if (langOpts.OffloadUniformBlock)
-      addUnitAttr(cir::CIRDialect::getUniformWorkGroupSizeAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::UniformWorkGroupSize);
 
-    // TODO(cir): we should also do 'aarch64_pstate_sm_body' here.
+    if (targetDecl->hasAttr<ArmLocallyStreamingAttr>())
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::AArch64PStateSMBody);
 
     if (auto *modularFormat = targetDecl->getAttr<ModularFormatAttr>()) {
       FormatAttr *format = targetDecl->getAttr<FormatAttr>();
@@ -534,7 +567,7 @@ void CIRGenModule::constructAttributeList(
     }
 
     if (targetDecl->hasAttr<NoConvergentAttr>())
-      attrs.erase(cir::CIRDialect::getConvergentAttrName());
+      cir::removeUnitAttr(attrs, cir::UnitAttrKind::Convergent);
   }
 
   // Collect non-call-site function IR attributes from declaration-specific
@@ -547,7 +580,7 @@ void CIRGenModule::constructAttributeList(
         "_setjmpex", "setjmp",      "_setjmp", "vfork",
         "sigsetjmp", "__sigsetjmp", "savectx", "getcontext"};
     if (returnsTwiceFn.contains(name))
-      addUnitAttr(cir::CIRDialect::getReturnsTwiceAttrName());
+      builder.setUnitAttr(attrs, cir::UnitAttrKind::ReturnsTwice);
 
     llvm::StringMap<std::string> cpuAndFeatures;
     if (getCPUAndFeaturesAttributes(targetGlobalDecl, cpuAndFeatures)) {

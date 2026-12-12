@@ -98,7 +98,7 @@ template <class SizeClassAllocator> struct SizeClassAllocatorLocalCache {
   void *getBatchClassBlock() {
     void *B = allocate(BatchClassId);
     if (UNLIKELY(!B))
-      reportOutOfMemory(SizeClassAllocator::getSizeByClassId(BatchClassId));
+      reportOutOfBatchClass();
     return B;
   }
 
@@ -238,7 +238,7 @@ template <class SizeClassAllocator> struct SizeClassAllocatorNoCache {
       const u16 NumBlocksRefilled = Allocator->popBlocks(
           this, BatchClassId, BatchClassStorage, C->MaxCount);
       if (NumBlocksRefilled == 0)
-        reportOutOfMemory(SizeClassAllocator::getSizeByClassId(BatchClassId));
+        reportOutOfBatchClass();
       DCHECK_LE(NumBlocksRefilled, SizeClassMap::MaxNumCachedHint);
       C->Count = NumBlocksRefilled;
     }

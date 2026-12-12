@@ -27,9 +27,13 @@ using namespace coverage;
 
 namespace {
 
-constexpr StringLiteral ExcludeLineMarker = "LCOV_EXCL_LINE";
-constexpr StringLiteral ExcludeStartMarker = "LCOV_EXCL_START";
-constexpr StringLiteral ExcludeStopMarker = "LCOV_EXCL_STOP";
+// Split the marker names so llvm-cov skips them when it scans this file.
+constexpr StringLiteral ExcludeLineMarker = "LCOV_"
+                                            "EXCL_LINE";
+constexpr StringLiteral ExcludeStartMarker = "LCOV_"
+                                             "EXCL_START";
+constexpr StringLiteral ExcludeStopMarker = "LCOV_"
+                                            "EXCL_STOP";
 
 // Marker names must be complete tokens.
 bool isMarkerBoundary(char C) {
@@ -93,18 +97,18 @@ parseLineRanges(StringRef Source) {
       if (BlockStart)
         return createStringError(
             inconvertibleErrorCode(),
-            formatv("overlapping LCOV_EXCL_START at line {0}; previous block "
-                    "started at line {1}",
-                    Line, *BlockStart));
+            formatv("overlapping {0} at line {1}; previous block started at "
+                    "line {2}",
+                    ExcludeStartMarker, Line, *BlockStart));
       BlockStart = Line;
       continue;
     }
     if (containsMarker(Text, ExcludeStopMarker)) {
       if (!BlockStart)
         return createStringError(inconvertibleErrorCode(),
-                                 formatv("LCOV_EXCL_STOP at line {0} has no "
-                                         "matching LCOV_EXCL_START",
-                                         Line));
+                                 formatv("{0} at line {1} has no matching {2}",
+                                         ExcludeStopMarker, Line,
+                                         ExcludeStartMarker));
       if (*BlockStart < Line)
         Ranges.emplace_back(*BlockStart, Line - 1);
       BlockStart.reset();
@@ -114,10 +118,10 @@ parseLineRanges(StringRef Source) {
   }
 
   if (BlockStart)
-    return createStringError(
-        inconvertibleErrorCode(),
-        formatv("LCOV_EXCL_START at line {0} has no matching LCOV_EXCL_STOP",
-                *BlockStart));
+    return createStringError(inconvertibleErrorCode(),
+                             formatv("{0} at line {1} has no matching {2}",
+                                     ExcludeStartMarker, *BlockStart,
+                                     ExcludeStopMarker));
 
   return mergeLineRanges(std::move(Ranges));
 }

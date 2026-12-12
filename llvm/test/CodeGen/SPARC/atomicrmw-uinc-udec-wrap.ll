@@ -20,19 +20,19 @@ define i8 @atomicrmw_uinc_wrap_i8(ptr %ptr, i8 %val) {
 ; CHECK-NEXT:  .LBB0_3: ! %atomicrmw.start
 ; CHECK-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    srl %o4, %o0, %o4
-; CHECK-NEXT:    and %o4, 255, %g2
+; CHECK-NEXT:    and %o4, 255, %g1
 ; CHECK-NEXT:    add %o4, 1, %o4
-; CHECK-NEXT:    cmp %g2, %o1
+; CHECK-NEXT:    cmp %g1, %o1
 ; CHECK-NEXT:    movcc %icc, 0, %o4
 ; CHECK-NEXT:    and %o4, 255, %o4
 ; CHECK-NEXT:    sll %o4, %o0, %o4
-; CHECK-NEXT:    and %o5, %o3, %g2
-; CHECK-NEXT:    or %g2, %o4, %o4
+; CHECK-NEXT:    and %o5, %o3, %g1
+; CHECK-NEXT:    or %g1, %o4, %o4
 ; CHECK-NEXT:    cas [%o2], %o5, %o4
-; CHECK-NEXT:    mov %g0, %g2
+; CHECK-NEXT:    mov %g0, %g1
 ; CHECK-NEXT:    cmp %o4, %o5
-; CHECK-NEXT:    move %icc, 1, %g2
-; CHECK-NEXT:    cmp %g2, 1
+; CHECK-NEXT:    move %icc, 1, %g1
+; CHECK-NEXT:    cmp %g1, 1
 ; CHECK-NEXT:    bne,a %icc, .LBB0_3
 ; CHECK-NEXT:    mov %o4, %o5
 ; CHECK-NEXT:  ! %bb.2: ! %atomicrmw.end
@@ -60,25 +60,25 @@ define i16 @atomicrmw_uinc_wrap_i16(ptr %ptr, i16 %val) {
 ; CHECK-NEXT:    xor %o4, -1, %o4
 ; CHECK-NEXT:    and %o1, %o3, %o1
 ; CHECK-NEXT:  ! %bb.1: ! %atomicrmw.start
-; CHECK-NEXT:    mov %o5, %g2
+; CHECK-NEXT:    mov %o5, %g1
 ; CHECK-NEXT:  .LBB1_3: ! %atomicrmw.start
 ; CHECK-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    srl %o5, %o0, %o5
-; CHECK-NEXT:    and %o5, %o3, %g3
+; CHECK-NEXT:    and %o5, %o3, %g2
 ; CHECK-NEXT:    add %o5, 1, %o5
-; CHECK-NEXT:    cmp %g3, %o1
+; CHECK-NEXT:    cmp %g2, %o1
 ; CHECK-NEXT:    movcc %icc, 0, %o5
 ; CHECK-NEXT:    and %o5, %o3, %o5
 ; CHECK-NEXT:    sll %o5, %o0, %o5
-; CHECK-NEXT:    and %g2, %o4, %g3
-; CHECK-NEXT:    or %g3, %o5, %o5
-; CHECK-NEXT:    cas [%o2], %g2, %o5
-; CHECK-NEXT:    mov %g0, %g3
-; CHECK-NEXT:    cmp %o5, %g2
-; CHECK-NEXT:    move %icc, 1, %g3
-; CHECK-NEXT:    cmp %g3, 1
+; CHECK-NEXT:    and %g1, %o4, %g2
+; CHECK-NEXT:    or %g2, %o5, %o5
+; CHECK-NEXT:    cas [%o2], %g1, %o5
+; CHECK-NEXT:    mov %g0, %g2
+; CHECK-NEXT:    cmp %o5, %g1
+; CHECK-NEXT:    move %icc, 1, %g2
+; CHECK-NEXT:    cmp %g2, 1
 ; CHECK-NEXT:    bne,a %icc, .LBB1_3
-; CHECK-NEXT:    mov %o5, %g2
+; CHECK-NEXT:    mov %o5, %g1
 ; CHECK-NEXT:  ! %bb.2: ! %atomicrmw.end
 ; CHECK-NEXT:    srl %o5, %o0, %o0
 ; CHECK-NEXT:    membar #LoadLoad | #LoadStore
@@ -134,15 +134,15 @@ define i64 @atomicrmw_uinc_wrap_i64(ptr %ptr, i64 %val) {
 ; CHECK-NEXT:  .LBB3_1: ! %atomicrmw.start
 ; CHECK-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    mov %g0, %i5
-; CHECK-NEXT:    mov %g0, %g4
+; CHECK-NEXT:    mov %g0, %g1
 ; CHECK-NEXT:    addcc %g3, 1, %o3
 ; CHECK-NEXT:    addxcc %g2, 0, %o2
 ; CHECK-NEXT:    cmp %g2, %i1
 ; CHECK-NEXT:    movcc %icc, 1, %i5
 ; CHECK-NEXT:    cmp %g3, %i2
-; CHECK-NEXT:    movcc %icc, 1, %g4
+; CHECK-NEXT:    movcc %icc, 1, %g1
 ; CHECK-NEXT:    cmp %g2, %i1
-; CHECK-NEXT:    move %icc, %g4, %i5
+; CHECK-NEXT:    move %icc, %g1, %i5
 ; CHECK-NEXT:    cmp %i5, 0
 ; CHECK-NEXT:    movne %icc, 0, %o2
 ; CHECK-NEXT:    movne %icc, 0, %o3
@@ -178,27 +178,27 @@ define i8 @atomicrmw_udec_wrap_i8(ptr %ptr, i8 %val) {
 ; CHECK-NEXT:    xor %o3, -1, %o3
 ; CHECK-NEXT:    and %o1, 255, %o4
 ; CHECK-NEXT:  ! %bb.1: ! %atomicrmw.start
-; CHECK-NEXT:    mov %o5, %g2
+; CHECK-NEXT:    mov %o5, %g1
 ; CHECK-NEXT:  .LBB4_3: ! %atomicrmw.start
 ; CHECK-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    srl %o5, %o0, %o5
-; CHECK-NEXT:    and %o5, 255, %g3
+; CHECK-NEXT:    and %o5, 255, %g2
 ; CHECK-NEXT:    add %o5, -1, %o5
-; CHECK-NEXT:    cmp %g3, %o4
+; CHECK-NEXT:    cmp %g2, %o4
 ; CHECK-NEXT:    movgu %icc, %o1, %o5
-; CHECK-NEXT:    cmp %g3, 0
+; CHECK-NEXT:    cmp %g2, 0
 ; CHECK-NEXT:    move %icc, %o1, %o5
 ; CHECK-NEXT:    and %o5, 255, %o5
 ; CHECK-NEXT:    sll %o5, %o0, %o5
-; CHECK-NEXT:    and %g2, %o3, %g3
-; CHECK-NEXT:    or %g3, %o5, %o5
-; CHECK-NEXT:    cas [%o2], %g2, %o5
-; CHECK-NEXT:    mov %g0, %g3
-; CHECK-NEXT:    cmp %o5, %g2
-; CHECK-NEXT:    move %icc, 1, %g3
-; CHECK-NEXT:    cmp %g3, 1
+; CHECK-NEXT:    and %g1, %o3, %g2
+; CHECK-NEXT:    or %g2, %o5, %o5
+; CHECK-NEXT:    cas [%o2], %g1, %o5
+; CHECK-NEXT:    mov %g0, %g2
+; CHECK-NEXT:    cmp %o5, %g1
+; CHECK-NEXT:    move %icc, 1, %g2
+; CHECK-NEXT:    cmp %g2, 1
 ; CHECK-NEXT:    bne,a %icc, .LBB4_3
-; CHECK-NEXT:    mov %o5, %g2
+; CHECK-NEXT:    mov %o5, %g1
 ; CHECK-NEXT:  ! %bb.2: ! %atomicrmw.end
 ; CHECK-NEXT:    srl %o5, %o0, %o0
 ; CHECK-NEXT:    membar #LoadLoad | #LoadStore
@@ -219,34 +219,34 @@ define i16 @atomicrmw_udec_wrap_i16(ptr %ptr, i16 %val) {
 ; CHECK-NEXT:    sll %o0, 3, %o0
 ; CHECK-NEXT:    sethi 63, %o3
 ; CHECK-NEXT:    or %o3, 1023, %o3
-; CHECK-NEXT:    ld [%o2], %g2
+; CHECK-NEXT:    ld [%o2], %g1
 ; CHECK-NEXT:    sll %o3, %o0, %o4
 ; CHECK-NEXT:    xor %o4, -1, %o4
 ; CHECK-NEXT:    and %o1, %o3, %o5
 ; CHECK-NEXT:  ! %bb.1: ! %atomicrmw.start
-; CHECK-NEXT:    mov %g2, %g3
+; CHECK-NEXT:    mov %g1, %g2
 ; CHECK-NEXT:  .LBB5_3: ! %atomicrmw.start
 ; CHECK-NEXT:    ! =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    srl %g2, %o0, %g2
-; CHECK-NEXT:    and %g2, %o3, %g4
-; CHECK-NEXT:    add %g2, -1, %g2
-; CHECK-NEXT:    cmp %g4, %o5
-; CHECK-NEXT:    movgu %icc, %o1, %g2
-; CHECK-NEXT:    cmp %g4, 0
-; CHECK-NEXT:    move %icc, %o1, %g2
-; CHECK-NEXT:    and %g2, %o3, %g2
-; CHECK-NEXT:    sll %g2, %o0, %g2
-; CHECK-NEXT:    and %g3, %o4, %g4
-; CHECK-NEXT:    or %g4, %g2, %g2
-; CHECK-NEXT:    cas [%o2], %g3, %g2
-; CHECK-NEXT:    mov %g0, %g4
-; CHECK-NEXT:    cmp %g2, %g3
-; CHECK-NEXT:    move %icc, 1, %g4
-; CHECK-NEXT:    cmp %g4, 1
+; CHECK-NEXT:    srl %g1, %o0, %g1
+; CHECK-NEXT:    and %g1, %o3, %g3
+; CHECK-NEXT:    add %g1, -1, %g1
+; CHECK-NEXT:    cmp %g3, %o5
+; CHECK-NEXT:    movgu %icc, %o1, %g1
+; CHECK-NEXT:    cmp %g3, 0
+; CHECK-NEXT:    move %icc, %o1, %g1
+; CHECK-NEXT:    and %g1, %o3, %g1
+; CHECK-NEXT:    sll %g1, %o0, %g1
+; CHECK-NEXT:    and %g2, %o4, %g3
+; CHECK-NEXT:    or %g3, %g1, %g1
+; CHECK-NEXT:    cas [%o2], %g2, %g1
+; CHECK-NEXT:    mov %g0, %g3
+; CHECK-NEXT:    cmp %g1, %g2
+; CHECK-NEXT:    move %icc, 1, %g3
+; CHECK-NEXT:    cmp %g3, 1
 ; CHECK-NEXT:    bne,a %icc, .LBB5_3
-; CHECK-NEXT:    mov %g2, %g3
+; CHECK-NEXT:    mov %g1, %g2
 ; CHECK-NEXT:  ! %bb.2: ! %atomicrmw.end
-; CHECK-NEXT:    srl %g2, %o0, %o0
+; CHECK-NEXT:    srl %g1, %o0, %o0
 ; CHECK-NEXT:    membar #LoadLoad | #LoadStore
 ; CHECK-NEXT:    retl
 ; CHECK-NEXT:    nop
@@ -302,19 +302,19 @@ define i64 @atomicrmw_udec_wrap_i64(ptr %ptr, i64 %val) {
 ; CHECK-NEXT:  .LBB7_1: ! %atomicrmw.start
 ; CHECK-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    mov %g0, %i5
+; CHECK-NEXT:    mov %g0, %g1
 ; CHECK-NEXT:    mov %g0, %g4
-; CHECK-NEXT:    mov %g0, %l0
 ; CHECK-NEXT:    addcc %g3, -1, %o3
 ; CHECK-NEXT:    addxcc %g2, -1, %o2
 ; CHECK-NEXT:    orcc %g3, %g2, %g0
 ; CHECK-NEXT:    move %icc, 1, %i5
 ; CHECK-NEXT:    cmp %g2, %i1
-; CHECK-NEXT:    movgu %icc, 1, %g4
+; CHECK-NEXT:    movgu %icc, 1, %g1
 ; CHECK-NEXT:    cmp %g3, %i2
-; CHECK-NEXT:    movgu %icc, 1, %l0
+; CHECK-NEXT:    movgu %icc, 1, %g4
 ; CHECK-NEXT:    cmp %g2, %i1
-; CHECK-NEXT:    move %icc, %l0, %g4
-; CHECK-NEXT:    orcc %i5, %g4, %g0
+; CHECK-NEXT:    move %icc, %g4, %g1
+; CHECK-NEXT:    orcc %i5, %g1, %g0
 ; CHECK-NEXT:    movne %icc, %i1, %o2
 ; CHECK-NEXT:    movne %icc, %i2, %o3
 ; CHECK-NEXT:    std %g2, [%fp+-8]

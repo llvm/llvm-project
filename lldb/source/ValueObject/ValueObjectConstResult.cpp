@@ -264,12 +264,12 @@ ValueObjectConstResult::CalculateNumChildren(uint32_t max) {
 
 ConstString ValueObjectConstResult::GetTypeName() {
   if (m_type_name.IsEmpty())
-    m_type_name = GetCompilerType().GetTypeName();
+    m_type_name = ConstString(GetCompilerType().GetTypeName());
   return m_type_name;
 }
 
 ConstString ValueObjectConstResult::GetDisplayTypeName() {
-  return GetCompilerType().GetDisplayTypeName();
+  return ConstString(GetCompilerType().GetDisplayTypeName());
 }
 
 bool ValueObjectConstResult::UpdateValue() {

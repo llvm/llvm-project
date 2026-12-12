@@ -32,6 +32,8 @@ TEST(ScudoReportDeathTest, Generic) {
                      "Scudo ERROR.*123.*456");
   SCUDO_EXPECT_DEATH(scudo::reportAllocationSizeTooBig(123, 456, 789),
                      "Scudo ERROR.*123.*456.*789");
+  SCUDO_EXPECT_DEATH(scudo::reportOutOfBatchClass(),
+                     "Scudo ERROR.*Unable to allocate a batch object");
   SCUDO_EXPECT_DEATH(scudo::reportOutOfMemory(4242), "Scudo ERROR.*4242");
   SCUDO_EXPECT_DEATH(
       scudo::reportInvalidChunkState(scudo::AllocatorAction::Recycling, P),

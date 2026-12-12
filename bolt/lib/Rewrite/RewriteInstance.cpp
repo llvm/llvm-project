@@ -6603,8 +6603,8 @@ void RewriteInstance::patchELFDynamic(ELFObjectFile<ELFT> *File) {
         }
       }
       if (RtLibrary && Dyn.getTag() == ELF::DT_INIT &&
-          (!BC->HasInterpHeader ||
-           opts::RuntimeLibInitHook == opts::RLIH_INIT)) {
+          (opts::RuntimeLibInitHook == opts::RLIH_INIT ||
+           (!opts::Instrument && !BC->HasInterpHeader))) {
         if (auto Addr = RtLibrary->getRuntimeStartAddress()) {
           NewDE.d_un.d_ptr = Addr;
           BC->outs()

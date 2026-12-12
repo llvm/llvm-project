@@ -7,7 +7,7 @@
 ! CHECK: #[[UNROLL:loop_unroll[0-9]*]] =
 ! CHECK-SAME: #llvm.loop_unroll<disable = false, count = 4 : i64>
 ! CHECK: #[[VECTORIZE:loop_vectorize[0-9]*]] =
-! CHECK-SAME: #llvm.loop_vectorize<disable = false>
+! CHECK-SAME: #llvm.loop_vectorize<disable = false, fpUnsafeEnable = true>
 ! CHECK: #[[UNROLL_ANNOTATION:loop_annotation[0-9]*]] =
 ! CHECK-SAME: #llvm.loop_annotation<unroll = #[[UNROLL]]>
 ! CHECK: #[[VECTOR_ANNOTATION:loop_annotation[0-9]*]] =

@@ -50,10 +50,8 @@
 #include <mlir/Support/LLVM.h>
 #include <optional>
 
-namespace fir {
 #define GEN_PASS_DEF_SIMPLIFYINTRINSICS
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-simplify-intrinsics"
 

@@ -48,11 +48,9 @@ void explicit_maps_pointer_references (int *p){
 // Region 00
 // CK28-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK28-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK28-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK28-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK28-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK28-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK28-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK28-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK28-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK28-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK28-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0
@@ -74,11 +72,9 @@ void explicit_maps_pointer_references (int *p){
 
 // CK28-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK28-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK28-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK28-DAG: store ptr [[BP:%[^,]+]], ptr [[BPARG]]
 // CK28-DAG: [[PARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK28-DAG: store ptr [[PGEP:%.+]], ptr [[PARG]]
-// CK28-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BP:%[^,]+]]
-// CK28-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[P:%[^,]+]]
+// CK28-DAG: store ptr [[P:%[^,]+]], ptr [[PARG]]
 
 // CK28-DAG: [[BP0:%.+]] = getelementptr inbounds {{.+}}[[BP]], i{{.+}} 0, i{{.+}} 0
 // CK28-DAG: [[P0:%.+]] = getelementptr inbounds {{.+}}[[P]], i{{.+}} 0, i{{.+}} 0

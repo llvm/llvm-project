@@ -2241,6 +2241,16 @@ let Predicates = [HasSVE] in {
 let Predicates = [HasSVE_or_SME] in {
   defm TBL_ZZZ  : sve_int_perm_tbl<"tbl", AArch64tbl>;
 
+  // TBL zeroes out-of-range lanes, which refines vector_shuffle_var's poison.
+  // Unpacked types are shuffled as their containers.
+  def : SVE_2_Op_Pat<nxv16i8, vector_shuffle_var, nxv16i8, nxv16i8, TBL_ZZZ_B>;
+  foreach VT = [nxv8i16, nxv8f16, nxv8bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv8i16, TBL_ZZZ_H>;
+  foreach VT = [nxv4i32, nxv4f32, nxv4f16, nxv4bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv4i32, TBL_ZZZ_S>;
+  foreach VT = [nxv2i64, nxv2f64, nxv2f32, nxv2f16, nxv2bf16] in
+    def : SVE_2_Op_Pat<VT, vector_shuffle_var, VT, nxv2i64, TBL_ZZZ_D>;
+
   defm ZIP1_ZZZ : sve_int_perm_bin_perm_zz<0b000, "zip1", AArch64zip1>;
   defm ZIP2_ZZZ : sve_int_perm_bin_perm_zz<0b001, "zip2", AArch64zip2>;
   defm UZP1_ZZZ : sve_int_perm_bin_perm_zz<0b010, "uzp1", AArch64uzp1>;

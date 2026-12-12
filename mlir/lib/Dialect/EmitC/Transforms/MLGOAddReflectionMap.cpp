@@ -23,11 +23,11 @@
 using namespace mlir;
 using namespace emitc;
 
-namespace mlir {
-namespace emitc {
 #define GEN_PASS_DEF_MLGOADDREFLECTIONMAPPASS
 #include "mlir/Dialect/EmitC/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace emitc {
 namespace {
 constexpr const char *mapLibraryHeader = "map";
 constexpr const char *stringLibraryHeader = "string";

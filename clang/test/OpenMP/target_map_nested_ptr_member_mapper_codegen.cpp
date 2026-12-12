@@ -19,7 +19,6 @@
 //   &arr[i].s1p[0], &arr[i].s1p->x, sizeof(int),       MEMBER_OF(N+2)|TO|FROM
 //   &arr[i].s1p[0], &arr[i].s1p->y, sizeof(int),       MEMBER_OF(N+2)|TO|FROM
 //   &arr[i].s1p,    &arr[i].s1p->x, sizeof(S1 *),      ATTACH
-//
 // The s1p->x/y entries use attach-style codegen: their storage is the pointee
 // block, so they are not MEMBER_OF the arr[i] struct. They are MEMBER_OF the
 // combined ALLOC entry that covers that block (inner MEMBER_OF(2), shifted by
@@ -73,9 +72,7 @@ void foo(S2 *arr) {
 // CHECK:    store ptr [[ARRAYIDX]], ptr [[TMP6]], align 8
 // CHECK:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
 // CHECK:    store ptr null, ptr [[TMP7]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[TMP8]], ptr [[TMP9]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
+// CHECK:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[DOTOFFLOAD_PTRS]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
 // CHECK:    ret void
 //
 //
@@ -269,9 +266,7 @@ void foo(S2 *arr) {
 // CHECK-60:    store ptr [[ARRAYIDX]], ptr [[TMP6]], align 8
 // CHECK-60:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
 // CHECK-60:    store ptr null, ptr [[TMP7]], align 8
-// CHECK-60:    [[TMP8:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK-60:    [[TMP9:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK-60:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[TMP8]], ptr [[TMP9]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
+// CHECK-60:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[DOTOFFLOAD_PTRS]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
 // CHECK-60:    ret void
 //
 //

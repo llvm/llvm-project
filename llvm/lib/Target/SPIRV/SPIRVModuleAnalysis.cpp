@@ -33,6 +33,7 @@
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/TargetPassConfig.h"
 #include "llvm/IR/InstIterator.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -149,10 +150,14 @@ void SPIRVModuleAnalysisImpl::setBaseInfo(const Module &M) {
   MAI.Reqs.initAvailableCapabilities(*ST);
 
   // TODO: determine memory model and source language from the configuratoin.
-  if (auto MemModel = getSPIRVMemoryModel(M)) {
-    MAI.Addr =
-        static_cast<SPIRV::AddressingModel::AddressingModel>(MemModel->first);
-    MAI.Mem = static_cast<SPIRV::MemoryModel::MemoryModel>(MemModel->second);
+  // Invalid metadata is already diagnosed in resolveEnvFromModule() during IR
+  // compilation, so fall back to defaults here without emitting another error.
+  std::optional<SPIRVMemoryModel> MemModel;
+  if (const NamedMDNode *MD = M.getNamedMetadata("spirv.MemoryModel"))
+    MemModel = expectedToOptional(getSPIRVMemoryModel(*MD));
+  if (MemModel) {
+    MAI.Addr = MemModel->AddressingModel;
+    MAI.Mem = MemModel->MemoryModel;
   } else {
     // TODO: Add support for VulkanMemoryModel.
     MAI.Mem = ST->isShader() ? SPIRV::MemoryModel::GLSL450
@@ -1228,6 +1233,15 @@ static void addOpDecorateReqs(const MachineInstr &MI, unsigned DecIndex,
   auto Dec = static_cast<SPIRV::Decoration::Decoration>(DecOp);
   Reqs.addRequirements(getSymbolicOperandRequirements(
       SPIRV::OperandCategory::DecorationOperand, Dec, ST, Reqs));
+
+  // The integer wrap decorations need ArithmeticPoisonKHR, see
+  // handleMIFlagDecoration.
+  if ((Dec == SPIRV::Decoration::NoSignedWrap ||
+       Dec == SPIRV::Decoration::NoUnsignedWrap) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    Reqs.addExtension(SPIRV::Extension::SPV_KHR_poison_freeze);
+    Reqs.addCapability(SPIRV::Capability::PoisonFreezeKHR);
+  }
 
   if (Dec == SPIRV::Decoration::BuiltIn) {
     int64_t BuiltInOp = MI.getOperand(DecIndex + 1).getImm();
@@ -3203,7 +3217,13 @@ static bool handleMIFlagDecoration(
     buildOpDecorate(I.getOperand(0).getReg(), MIRBuilder, Dec, DecArgs);
     Changed = true;
   };
-  if (TII.canUseIntegerWrapDecoration(I)) {
+  // An overflow under NoSignedWrap/NoUnsignedWrap is undefined behavior unless
+  // the ArithmeticPoisonKHR execution mode makes it poison, as nsw/nuw are in
+  // LLVM IR. That execution mode needs SPV_KHR_poison_freeze, so only emit the
+  // decorations when it can be used. addOpDecorateReqs then requires
+  // PoisonFreezeKHR, which declares ArithmeticPoisonKHR on every entry point.
+  if (TII.canUseIntegerWrapDecoration(I) &&
+      ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
     if (I.getFlag(MachineInstr::MIFlag::NoSWrap) &&
         getSymbolicOperandRequirements(
             SPIRV::OperandCategory::DecorationOperand,

@@ -2816,8 +2816,8 @@ mlir::Value copyRegisterToTemp(CIRBaseBuilderTy &b, mlir::Location loc,
   if (mlir::isa<cir::RecordType>(f.resultTy))
     cir::CopyOp::create(
         b, loc, temp, regView,
-        b.getI64IntegerAttr(argumentAreaAlign(f.resultTy, f.module)),
-        b.getI64IntegerAttr(8));
+        b.getAlignmentAttr(argumentAreaAlign(f.resultTy, f.module)),
+        b.getAlignmentAttr(8));
   else
     b.createStore(loc, b.createAlignedLoad(loc, regView, 8), temp);
   return b.createPtrBitcast(temp, byteTy);

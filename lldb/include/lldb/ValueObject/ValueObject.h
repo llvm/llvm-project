@@ -368,12 +368,14 @@ public:
   virtual lldb::ValueType GetValueType() const = 0;
 
   // Subclasses can implement the functions below.
-  virtual ConstString GetTypeName() { return GetCompilerType().GetTypeName(); }
+  virtual ConstString GetTypeName() {
+    return ConstString(GetCompilerType().GetTypeName());
+  }
 
   virtual ConstString GetDisplayTypeName() { return GetTypeName(); }
 
   virtual ConstString GetQualifiedTypeName() {
-    return GetCompilerType().GetTypeName();
+    return ConstString(GetCompilerType().GetTypeName());
   }
 
   lldb::LanguageType GetObjectRuntimeLanguage() {
@@ -593,6 +595,10 @@ public:
   std::optional<lldb::addr_t> GetStrippedPointerValue(lldb::addr_t address);
 
   AddrAndType GetPointerValue();
+
+  /// Map \p pointer to the process load address of its pointee using the
+  /// pointee's address space.
+  AddrAndType MapPointerToLoadAddress(AddrAndType pointer);
 
   lldb::ValueObjectSP GetSyntheticChild(llvm::StringRef key) const;
 

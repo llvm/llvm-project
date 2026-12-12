@@ -17,39 +17,39 @@ struct HasDtor {
 
 // CHECK: acc.private.recipe @privatization__ZTSi : !cir.ptr<!s32i> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!s32i> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!s32i>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!s32i>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__ZTSf : !cir.ptr<!cir.float> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.float> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.float>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.float>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__ZTS15NoCopyConstruct : !cir.ptr<!rec_NoCopyConstruct> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!rec_NoCopyConstruct> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!rec_NoCopyConstruct>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!rec_NoCopyConstruct>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__ZTS13CopyConstruct : !cir.ptr<!rec_CopyConstruct> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!rec_CopyConstruct> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!rec_CopyConstruct>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!rec_CopyConstruct>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__ZTS14NonDefaultCtor : !cir.ptr<!rec_NonDefaultCtor> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!rec_NonDefaultCtor> {{.*}}):
 // CHECK-NEXT: %[[ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} init : !cir.ptr<!rec_NonDefaultCtor>
 // CHECK-NEXT: cir.call @_ZN14NonDefaultCtorC1Ev(%[[ALLOCA]]) : (!cir.ptr<!rec_NonDefaultCtor>{{.*}}) -> ()
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__ZTS7HasDtor : !cir.ptr<!rec_HasDtor> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!rec_HasDtor> {{.*}}):
-// CHECK-NEXT: cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!rec_HasDtor>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: %[[INIT_ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!rec_HasDtor>
+// CHECK-NEXT: acc.yield %[[INIT_ALLOCA]]
 // CHECK-NEXT: } destroy {
 // CHECK-NEXT: ^bb0(%[[ORIG:.*]]: !cir.ptr<!rec_HasDtor> {{.*}}, %[[ARG:.*]]: !cir.ptr<!rec_HasDtor> {{.*}}):
 // CHECK-NEXT: cir.call @_ZN7HasDtorD1Ev(%[[ARG]]) nothrow : (!cir.ptr<!rec_HasDtor>{{.*}}) -> ()
@@ -59,25 +59,25 @@ struct HasDtor {
 // CHECK-NEXT: acc.private.recipe @privatization__Bcnt1__ZTSA5_i : !cir.ptr<!cir.array<!s32i x 5>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.array<!s32i x 5>> {{.*}}, %[[BOUND1:.*]]: !acc.data_bounds_ty {{.*}}):
 // CHECK-NEXT: %[[ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.array<!s32i x 5>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__Bcnt1__ZTSA5_f : !cir.ptr<!cir.array<!cir.float x 5>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.array<!cir.float x 5>> {{.*}}, %[[BOUND1:.*]]: !acc.data_bounds_ty {{.*}}):
 // CHECK-NEXT: %[[ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.array<!cir.float x 5>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__Bcnt1__ZTSA5_15NoCopyConstruct : !cir.ptr<!cir.array<!rec_NoCopyConstruct x 5>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.array<!rec_NoCopyConstruct x 5>> {{.*}}, %[[BOUND1:.*]]: !acc.data_bounds_ty {{.*}}):
 // CHECK-NEXT: %[[ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.array<!rec_NoCopyConstruct x 5>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__Bcnt1__ZTSA5_13CopyConstruct : !cir.ptr<!cir.array<!rec_CopyConstruct x 5>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.array<!rec_CopyConstruct x 5>> {{.*}}, %[[BOUND1:.*]]: !acc.data_bounds_ty {{.*}}):
 // CHECK-NEXT: %[[ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.array<!rec_CopyConstruct x 5>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK-NEXT: acc.private.recipe @privatization__Bcnt1__ZTSA5_14NonDefaultCtor : !cir.ptr<!cir.array<!rec_NonDefaultCtor x 5>> init {
@@ -107,13 +107,13 @@ struct HasDtor {
 // CHECK-NEXT: cir.yield
 // CHECK-NEXT: }
 // CHECK-NEXT: }
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: }
 //
 // CHECK: acc.private.recipe @privatization__Bcnt1__ZTSA5_7HasDtor : !cir.ptr<!cir.array<!rec_HasDtor x 5>> init {
 // CHECK-NEXT: ^bb0(%[[ARG:.*]]: !cir.ptr<!cir.array<!rec_HasDtor x 5>> {{.*}}, %[[BOUND1:.*]]: !acc.data_bounds_ty {{.*}}):
 // CHECK-NEXT: %[[ALLOCA:.*]] = cir.alloca "openacc.private.init" {{.*}} : !cir.ptr<!cir.array<!rec_HasDtor x 5>>
-// CHECK-NEXT: acc.yield
+// CHECK-NEXT: acc.yield %[[ALLOCA]]
 // CHECK-NEXT: } destroy {
 // CHECK-NEXT: ^bb0(%[[ORIG:.*]]: !cir.ptr<!cir.array<!rec_HasDtor x 5>> {{.*}}, %[[ARG:.*]]: !cir.ptr<!cir.array<!rec_HasDtor x 5>> {{.*}}, %[[BOUND1:.*]]: !acc.data_bounds_ty {{.*}}):
 // CHECK-NEXT: cir.scope {

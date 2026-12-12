@@ -195,6 +195,14 @@
 
 ; // -----
 
+; partition attribute.
+
+; CHECK: llvm.mlir.global external @partitioned_var(1 : i32)
+; CHECK-SAME: partition = "part1"
+@partitioned_var = global i32 1, partition "part1"
+
+; // -----
+
 ; Sequential constants.
 
 ; CHECK:  llvm.mlir.global internal constant @vector_constant

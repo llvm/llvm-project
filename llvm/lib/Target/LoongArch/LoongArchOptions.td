@@ -39,6 +39,8 @@ defm : BoolField<"loongarch-require-no-path-bypass", "true",
 // LoongArchOptWInstrs.cpp
 defm : BoolField<"loongarch-cvt-to-d-suffix", "true",
   "Enable convert to D suffix">;
+defm : BoolField<"loongarch-sextw-hoisting", "true",
+  "Enable hoisting of sign-extend insn into outer PHI operands">;
 defm : BoolField<"loongarch-sextw-removal", "true",
   "Enable removal of sign-extend insn">;
 // TODO: Remove the old spellings after 2027-06.

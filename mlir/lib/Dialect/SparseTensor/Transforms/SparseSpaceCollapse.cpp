@@ -13,10 +13,8 @@
 #include "mlir/Dialect/SparseTensor/IR/SparseTensor.h"
 #include "mlir/Dialect/SparseTensor/Transforms/Passes.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SPARSESPACECOLLAPSE
 #include "mlir/Dialect/SparseTensor/Transforms/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "sparse-space-collapse"
 

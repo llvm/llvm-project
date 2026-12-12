@@ -50,17 +50,14 @@ struct maptest {
     // CHECK: store ptr [[THIS]], ptr [[BPTR1]],
     // CHECK: [[PTR1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 1
     // CHECK: store ptr [[S_DATA_0_ADDR]], ptr [[PTR1]],
-    // CHECK: [[BPTR:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BPTRS]], i32 0, i32 0
-    // CHECK: [[PTR:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 0
-    // CHECK: [[SIZE:%.+]] = getelementptr inbounds [2 x i64], ptr [[SIZES]], i32 0, i32 0
-    // CHECK: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPTR]], ptr [[PTR]], ptr [[SIZE]], ptr [[MAP_ENTER]], ptr null, ptr null)
+    // CHECK: call void @__tgt_target_data_begin_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPTRS]], ptr [[PTRS]], ptr [[SIZES]], ptr [[MAP_ENTER]], ptr null, ptr null)
 #pragma omp target enter data map(alloc : s.data[:6])
   }
 
   ~maptest() {
     // CHECK: [[BPTRS:%.+]] = alloca [2 x ptr],
     // CHECK: [[PTRS:%.+]] = alloca [2 x ptr],
-    // CHECK: [[SIZE:%.+]] = alloca [2 x i64],
+    // CHECK: [[SIZES:%.+]] = alloca [2 x i64],
     // CHECK: [[S_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[THIS:%.+]], i64 0
     // CHECK: [[S_DATA_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[S_ADDR]], i64 0
     // CHECK: [[S_DATA_0_ADDR:%.+]] = getelementptr inbounds nuw i8, ptr [[S_DATA_ADDR]], i64 0
@@ -85,10 +82,7 @@ struct maptest {
     // CHECK: store ptr [[THIS]], ptr [[BPTR1]],
     // CHECK: [[PTR1:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 1
     // CHECK: store ptr [[S_DATA_0_ADDR]], ptr [[PTR1]],
-    // CHECK: [[BPTR:%.+]] = getelementptr inbounds [2 x ptr], ptr [[BPTRS]], i32 0, i32 0
-    // CHECK: [[PTR:%.+]] = getelementptr inbounds [2 x ptr], ptr [[PTRS]], i32 0, i32 0
-    // CHECK: [[SIZE:%.+]] = getelementptr inbounds [2 x i64], ptr [[SIZES]], i32 0, i32 0
-    // CHECK: call void @__tgt_target_data_end_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPTR]], ptr [[PTR]], ptr [[SIZE]], ptr [[MAP_EXIT]], ptr null, ptr null)
+    // CHECK: call void @__tgt_target_data_end_mapper(ptr @{{.+}}, i64 -1, i32 2, ptr [[BPTRS]], ptr [[PTRS]], ptr [[SIZES]], ptr [[MAP_EXIT]], ptr null, ptr null)
 #pragma omp target exit data map(delete : s.data[:6])
   }
 };

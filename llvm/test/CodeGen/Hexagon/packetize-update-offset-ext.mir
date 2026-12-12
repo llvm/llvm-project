@@ -1,0 +1,61 @@
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv73 -run-pass hexagon-packetizer %s -o - | FileCheck %s
+
+# The packetizer can add the post-increment amount to a load's offset to put
+# the load in the same packet as the post-increment. If the load then needs a
+# constant extender that does not fit, it goes to a new packet and its offset
+# must be restored.
+
+# The original offset needs an extender. The new packet must use the original
+# offset.
+# CHECK-LABEL: name: ext_orig
+# CHECK: BUNDLE
+# CHECK: S2_storerd_pi
+# CHECK: BUNDLE
+# CHECK-NEXT: L2_loadrd_io $r1, 256032
+
+# Only the adjusted offset (8192) needs an extender. After restoring 8184 the
+# load is not extended, so the three transfers fit in its packet.
+# CHECK-LABEL: name: ext_new
+# CHECK: BUNDLE
+# CHECK: S2_storerd_pi
+# CHECK: BUNDLE
+# CHECK-NEXT: L2_loadrd_io $r1, 8184
+# CHECK-NEXT: A2_tfrsi 1
+# CHECK-NEXT: A2_tfrsi 2
+# CHECK-NEXT: A2_tfrsi 3
+# CHECK-NEXT: }
+
+--- |
+  define void @ext_orig() {
+    ret void
+  }
+  define void @ext_new() {
+    ret void
+  }
+
+  @g0 = global i64 zeroinitializer, align 8
+  @g1 = global i64 zeroinitializer, align 8
+...
+---
+name: ext_orig
+body: |
+  bb.0:
+    liveins: $r1, $d1
+    $r4 = A2_tfrsi 100000
+    $r1 = S2_storerd_pi $r1, 8, $d1 :: (store (s64) into @g0)
+    $d4 = L2_loadrd_io $r1, 256032 :: (load (s64) from @g1)
+    PS_jmpret $r31, implicit-def $pc, implicit $r4, implicit $d4
+...
+---
+name: ext_new
+body: |
+  bb.0:
+    liveins: $r1, $d1
+    $r4 = A2_tfrsi 100000
+    $r1 = S2_storerd_pi $r1, 8, $d1 :: (store (s64) into @g0)
+    $d4 = L2_loadrd_io $r1, 8184 :: (load (s64) from @g1)
+    $r5 = A2_tfrsi 1
+    $r6 = A2_tfrsi 2
+    $r7 = A2_tfrsi 3
+    PS_jmpret $r31, implicit-def $pc, implicit $r4, implicit $d4, implicit $r5, implicit $r6, implicit $r7
+...

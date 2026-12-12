@@ -928,8 +928,11 @@ Instruction *InstCombinerImpl::FoldShiftByConstant(Value *Op0, Constant *C1,
     return CastInst::Create(ExtOpcode, Cmp, Ty);
   }
 
-  // (ext(A) * ext(B)) >> (Width / 2)  -->  ext([su]mulh(A, B))
-  // A and B must be equally extended to double their original width.
+  // (ext(A) * ext(B)) >> (Width / 2)  -->  ext([su]mulh(ext(A), ext(B)))
+  // A and B must use the same extension, and the wider of the two must be
+  // exactly half the multiply width. The narrower one is extended to that
+  // width first, so when the widths differ, one of the original extends must
+  // have no other uses to avoid increasing the instruction count.
   // The result is sign/zero-extended for an arithmetic/logical shift.
   Value *A, *B;
   Instruction *ExtA, *ExtB;
@@ -937,10 +940,16 @@ Instruction *InstCombinerImpl::FoldShiftByConstant(Value *Op0, Constant *C1,
       match(Op0,
             m_OneUse(m_Mul(m_Instruction(ExtA, m_ZExtOrSExt(m_Value(A))),
                            m_Instruction(ExtB, m_ZExtOrSExt(m_Value(B)))))) &&
-      ExtA->getOpcode() == ExtB->getOpcode() && A->getType() == B->getType() &&
-      TypeBits == 2 * A->getType()->getScalarSizeInBits()) {
-    auto IID = ExtA->getOpcode() == Instruction::SExt ? Intrinsic::smulh
-                                                      : Intrinsic::umulh;
+      ExtA->getOpcode() == ExtB->getOpcode() &&
+      TypeBits == 2 * std::max(A->getType()->getScalarSizeInBits(),
+                               B->getType()->getScalarSizeInBits()) &&
+      (A->getType() == B->getType() || ExtA->hasOneUse() ||
+       ExtB->hasOneUse())) {
+    bool IsSigned = ExtA->getOpcode() == Instruction::SExt;
+    Type *HalfTy = Ty->getWithNewBitWidth(TypeBits / 2);
+    A = Builder.CreateIntCast(A, HalfTy, IsSigned);
+    B = Builder.CreateIntCast(B, HalfTy, IsSigned);
+    auto IID = IsSigned ? Intrinsic::smulh : Intrinsic::umulh;
     Value *MulHigh = Builder.CreateBinaryIntrinsic(IID, A, B);
     auto ExtOp = I.getOpcode() == Instruction::LShr ? Instruction::ZExt
                                                     : Instruction::SExt;

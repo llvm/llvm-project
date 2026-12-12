@@ -1255,9 +1255,21 @@ static mlir::TypedAttr emitNullConstant(CIRGenModule &cgm, const RecordDecl *rd,
 
   // Fill in the virtual bases, if we're working with the complete object.
   if (cxxrd && asCompleteObject) {
-    for ([[maybe_unused]] const CXXBaseSpecifier &vbase : cxxrd->vbases()) {
-      cgm.errorNYI(vbase.getSourceRange(), "emitNullConstant: virtual base");
-      return {};
+    for (const CXXBaseSpecifier &vbase : cxxrd->vbases()) {
+      const auto *baseDecl = vbase.getType()->castAsCXXRecordDecl();
+      // Ignore empty bases.
+      if (CodeGenUtils::isEmptyRecordForLayout(cgm.getASTContext(),
+                                               vbase.getType()))
+        continue;
+
+      unsigned fieldIndex = layout.getVirtualBaseIndex(baseDecl);
+
+      // We might have already laid this field out.
+      if (elements[fieldIndex])
+        continue;
+
+      mlir::Type baseType = recordTy.getElementType(fieldIndex);
+      elements[fieldIndex] = emitNullConstantForBase(cgm, baseType, baseDecl);
     }
   }
 

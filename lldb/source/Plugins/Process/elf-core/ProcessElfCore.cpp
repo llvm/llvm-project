@@ -747,16 +747,16 @@ static llvm::Error ParseNetBSDProcInfo(const DataExtractor &data,
   return llvm::Error::success();
 }
 
-static void ParseOpenBSDProcInfo(ThreadData &thread_data,
-                                 const DataExtractor &data) {
+/// Return the killing signal from an OpenBSD NT_OPENBSD_PROCINFO note, or 0.
+static int ParseOpenBSDProcInfo(const DataExtractor &data) {
   lldb::offset_t offset = 0;
 
   int version = data.GetU32(&offset);
   if (version != 1)
-    return;
+    return 0;
 
   offset += 4;
-  thread_data.signo = data.GetU32(&offset);
+  return data.GetU32(&offset);
 }
 
 llvm::Expected<std::vector<CoreNote>>
@@ -1029,33 +1029,62 @@ static DataExtractor ConvertOpenBSDAuxv(const DataExtractor &data) {
 }
 
 llvm::Error ProcessElfCore::parseOpenBSDNotes(llvm::ArrayRef<CoreNote> notes) {
-  ThreadData thread_data = {};
+  int signo = 0;
   for (const auto &note : notes) {
-    // OpenBSD per-thread information is stored in notes named "OpenBSD@nnn" so
-    // match on the initial part of the string.
-    if (!llvm::StringRef(note.info.n_name).starts_with("OpenBSD"))
+    llvm::StringRef name = note.info.n_name;
+
+    // Process-wide notes are named "OpenBSD".
+    if (name == "OpenBSD") {
+      switch (note.info.n_type) {
+      case OPENBSD::NT_PROCINFO:
+        signo = ParseOpenBSDProcInfo(note.data);
+        break;
+      case OPENBSD::NT_AUXV:
+        m_auxv = ConvertOpenBSDAuxv(note.data);
+        break;
+      default:
+        break;
+      }
+      continue;
+    }
+
+    // Per-thread notes are named "OpenBSD@<tid>".  All the notes of a thread
+    // are written together, the thread that caused the core dump first.
+    if (!name.consume_front("OpenBSD@"))
       continue;
 
-    switch (note.info.n_type) {
-    case OPENBSD::NT_PROCINFO:
-      ParseOpenBSDProcInfo(thread_data, note.data);
-      break;
-    case OPENBSD::NT_AUXV:
-      m_auxv = ConvertOpenBSDAuxv(note.data);
-      break;
-    case OPENBSD::NT_REGS:
-      thread_data.gpregset = note.data;
-      break;
-    default:
-      thread_data.notes.push_back(note);
-      break;
+    lldb::tid_t tid;
+    if (name.getAsInteger(10, tid))
+      return llvm::createStringError(
+          "Error parsing OpenBSD core notes: Cannot convert thread ID to "
+          "integer");
+
+    if (m_thread_data.empty() || m_thread_data.back().tid != tid) {
+      ThreadData thread_data = {};
+      thread_data.tid = tid;
+      m_thread_data.push_back(thread_data);
     }
+
+    ThreadData &thread_data = m_thread_data.back();
+    if (note.info.n_type == OPENBSD::NT_REGS)
+      thread_data.gpregset = note.data;
+    else
+      thread_data.notes.push_back(note);
   }
-  if (thread_data.gpregset.GetByteSize() == 0) {
+
+  if (m_thread_data.empty())
     return llvm::createStringError(
-        "Could not find general purpose registers note in core file.");
+        "Error parsing OpenBSD core notes: No thread notes found");
+
+  for (const ThreadData &thread_data : m_thread_data) {
+    if (thread_data.gpregset.GetByteSize() == 0)
+      return llvm::createStringError(
+          "Error parsing OpenBSD core notes: No general purpose registers "
+          "for thread " +
+          llvm::Twine(thread_data.tid));
   }
-  m_thread_data.push_back(thread_data);
+
+  m_thread_data.front().signo = signo;
   return llvm::Error::success();
 }
 

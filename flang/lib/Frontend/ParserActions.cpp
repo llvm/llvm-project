@@ -28,9 +28,9 @@ parser::AllCookedSources &getAllCooked(CompilerInstance &ci) {
   return ci.getParsing().allCooked();
 }
 
-void parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb) {
+bool parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb) {
   parser::Program &parseTree{*ci.getParsing().parseTree()};
-  lb.lower(parseTree, ci.getSemanticsContext());
+  return mlir::succeeded(lb.lower(parseTree, ci.getSemaOutputStream()));
 }
 
 void dumpTree(CompilerInstance &ci) {

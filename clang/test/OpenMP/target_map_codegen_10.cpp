@@ -40,11 +40,9 @@ void implicit_maps_double_complex (int a, int *b){
 
 // CK11-DAG: call i32 @__tgt_target_kernel(ptr @{{.+}}, i64 -1, i32 -1, i32 0, ptr @.{{.+}}.region_id, ptr [[ARGS:%.+]])
 // CK11-DAG: [[BPARG:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 2
-// CK11-DAG: store ptr [[BPGEP:%.+]], ptr [[BPARG]]
+// CK11-DAG: store ptr [[BPS:%[^,]+]], ptr [[BPARG]]
 // CK11-DAG: [[PGEP:%.+]] = getelementptr inbounds {{.+}}[[ARGS]], i32 0, i32 3
-// CK11-DAG: store ptr [[PGEP:%.+]], ptr [[BPARG]]
-// CK11-DAG: [[BPGEP]] = getelementptr inbounds {{.+}}[[BPS:%[^,]+]], i32 0, i32 0
-// CK11-DAG: [[PGEP]] = getelementptr inbounds {{.+}}[[PS:%[^,]+]], i32 0, i32 0
+// CK11-DAG: store ptr [[PS:%[^,]+]], ptr [[BPARG]]
 // CK11-DAG: [[BP1:%.+]] = getelementptr inbounds {{.+}}[[BPS]], i32 0, i32 0
 // CK11-DAG: [[P1:%.+]] = getelementptr inbounds {{.+}}[[PS]], i32 0, i32 0
 // CK11-DAG: store ptr [[PTR:%[^,]+]], ptr [[BP1]]

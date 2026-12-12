@@ -165,6 +165,15 @@ static bool IsAnonymousNamespaceName(llvm::StringRef name) {
   return name == "`anonymous namespace'" || name == "`anonymous-namespace'";
 }
 
+char PdbAstBuilderClang::ID;
+
+std::unique_ptr<PdbAstBuilder>
+PdbAstBuilderClang::CreateInstance(TypeSystem &type_system) {
+  if (auto *clang = llvm::dyn_cast<TypeSystemClang>(&type_system))
+    return std::make_unique<PdbAstBuilderClang>(*clang);
+  return nullptr;
+}
+
 PdbAstBuilderClang::PdbAstBuilderClang(TypeSystemClang &clang)
     : m_clang(clang) {}
 

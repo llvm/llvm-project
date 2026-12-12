@@ -208,13 +208,13 @@ public:
   // Creating related types
 
   CompilerType GetOrCreateFortranBaseType(int kind, uint64_t bitsize,
-                                          ConstString name);
+                                          std::string name);
 
   CompilerType CreateBaseType(llvm::dwarf::TypeKind dwarf_encoding,
-                              uint64_t bitsize, ConstString name);
+                              uint64_t bitsize, std::string name);
 
   CompilerType CreateFortranFunction(
-      ConstString name, const llvm::SmallVectorImpl<CompilerType> &parameters,
+      std::string name, const llvm::SmallVectorImpl<CompilerType> &parameters,
       const llvm::SmallVectorImpl<llvm::StringRef> &parameter_names,
       CompilerType return_type);
 

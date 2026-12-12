@@ -179,6 +179,13 @@ auto expectedErrorAssignment() {
                              hasArgument(1, hasUnexpectedType()));
 }
 
+auto stdForwardCall() {
+  return callExpr(callee(functionDecl(hasName("std::forward"))),
+                  argumentCountIs(1), hasArgument(0, hasExpectedType()));
+}
+
+auto isCallReturningExpected() { return callExpr(hasExpectedType()); }
+
 /// Ensures that `E` is mapped to a `BoolValue` and returns its formula.
 const Formula &forceBoolValue(Environment &Env, const Expr &E) {
   auto *Value = Env.get<BoolValue>(E);
@@ -253,6 +260,17 @@ void transferEmplaceCall(const CXXMemberCallExpr *E,
                          LatticeTransferState &State) {
   setHasValue(getImplicitObjectLocation(*E, State.Env),
               State.Env.getBoolLiteralValue(true), State.Env);
+}
+
+void transferTransformCall(const CXXMemberCallExpr *E,
+                           const MatchFinder::MatchResult &,
+                           LatticeTransferState &State) {
+  // `transform` maps the value and `transform_error` maps the error, so the
+  // result holds a value if and only if the source does.
+  if (BoolValue *HasValueVal =
+          getHasValue(State.Env, getImplicitObjectLocation(*E, State.Env)))
+    setHasValue(&State.Env.getResultObjectLocation(*E), *HasValueVal,
+                State.Env);
 }
 
 void transferExpectedEqualityCall(const CXXOperatorCallExpr *E,
@@ -358,6 +376,31 @@ void transferErrorAssignment(const CXXOperatorCallExpr *E,
   assignExpected(*E, State.Env.getBoolLiteralValue(false), State.Env);
 }
 
+void transferStdForwardCall(const CallExpr *E, const MatchFinder::MatchResult &,
+                            LatticeTransferState &State) {
+  if (StorageLocation *Loc = State.Env.getStorageLocation(*E->getArg(0)))
+    State.Env.setStorageLocation(*E, *Loc);
+}
+
+void transferCallReturningExpected(const CallExpr *E,
+                                   const MatchFinder::MatchResult &,
+                                   LatticeTransferState &State) {
+  RecordStorageLocation *Loc = nullptr;
+  if (E->isPRValue()) {
+    Loc = &State.Env.getResultObjectLocation(*E);
+  } else {
+    Loc = State.Env.get<RecordStorageLocation>(*E);
+    if (Loc == nullptr) {
+      Loc = &cast<RecordStorageLocation>(State.Env.createStorageLocation(*E));
+      State.Env.setStorageLocation(*E, *Loc);
+    }
+  }
+  // The framework initializes fields (including the "has_value" synthetic
+  // field) in some cases. Otherwise, `getHasValue` initializes it on demand
+  // here.
+  getHasValue(State.Env, Loc);
+}
+
 // FIXME: Model `swap`.
 auto buildTransferMatchSwitch() {
   return CFGMatchSwitchBuilder<LatticeTransferState>()
@@ -368,6 +411,12 @@ auto buildTransferMatchSwitch() {
       // expected::emplace
       .CaseOfCFGStmt<CXXMemberCallExpr>(expectedMemberCall(hasName("emplace")),
                                         transferEmplaceCall)
+      // expected::transform, expected::transform_error, and their
+      // `tl::expected` aliases expected::map, expected::map_error
+      .CaseOfCFGStmt<CXXMemberCallExpr>(
+          expectedMemberCall(
+              hasAnyName("transform", "transform_error", "map", "map_error")),
+          transferTransformCall)
       // operator==, operator!= between two expecteds
       .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedEqualityCall(),
                                           transferExpectedEqualityCall)
@@ -393,6 +442,11 @@ auto buildTransferMatchSwitch() {
       // expected::operator= (value)
       .CaseOfCFGStmt<CXXOperatorCallExpr>(expectedAssignment(),
                                           transferValueAssignment)
+      // std::forward
+      .CaseOfCFGStmt<CallExpr>(stdForwardCall(), transferStdForwardCall)
+      // other cases of returning expected
+      .CaseOfCFGStmt<CallExpr>(isCallReturningExpected(),
+                               transferCallReturningExpected)
       .Build();
 }
 

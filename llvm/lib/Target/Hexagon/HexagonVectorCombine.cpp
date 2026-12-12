@@ -1883,6 +1883,15 @@ auto HvxIdioms::processFxpMul(Instruction &In, const FxpOp &Op) const
   auto [BitsX, SignX] = getNumSignificantBits(Op.X.Val, &In);
   auto [BitsY, SignY] = getNumSignificantBits(Op.Y.Val, &In);
 
+  // The lowering below forms the exact product and extracts the shifted result
+  // out of it. That is only the value the source shifted if the product fits
+  // in the type of the multiplication: if it does not, the source truncated it
+  // before shifting, and bits that the source dropped would be shifted into
+  // the result. This does not apply without a shift, where only the low bits
+  // of the product are used anyway.
+  if (Op.Frac != 0 && BitsX + BitsY > Op.ResTy->getScalarSizeInBits())
+    return nullptr;
+
   // TODO: Add multiplication of vectors by scalar registers (up to 4 bytes).
 
   Value *X = Op.X.Val, *Y = Op.Y.Val;
@@ -3083,7 +3092,7 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
   for (int Dst = 0, End = WordP.size() - SkipWords; Dst != End; ++Dst) {
     int Src = Dst + SkipWords;
     Value *Lo = WordP[Src];
-    if (Src + 1 < End) {
+    if (Src + 1 < static_cast<int>(WordP.size())) {
       Value *Hi = WordP[Src + 1];
       WordP[Dst] = Builder.CreateIntrinsic(HvxWordTy, Intrinsic::fshr,
                                            {Hi, Lo, ShiftAmt},
@@ -3096,6 +3105,16 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
   }
   if (SkipWords != 0)
     WordP.resize(WordP.size() - SkipWords);
+
+  // If the shift dropped whole words, the result can need more words than are
+  // left. joinVectorElements fills the missing ones with the sign of the last
+  // word, which is what an arithmetic shift needs, but a logical shift brings
+  // in zeros, so supply them here.
+  if (!Op.ArithShr) {
+    unsigned NeedWords = Op.ResTy->getScalarSizeInBits() / 32;
+    if (WordP.size() < NeedWords)
+      WordP.resize(NeedWords, Constant::getNullValue(HvxWordTy));
+  }
 
   return HVC.joinVectorElements(Builder, WordP, Op.ResTy);
 }

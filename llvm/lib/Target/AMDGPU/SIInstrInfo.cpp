@@ -2980,10 +2980,14 @@ SIInstrInfo::expandMovDPP64(MachineInstr &MI) const {
       } else {
         assert(SrcOp.isReg());
         Register Src = SrcOp.getReg();
-        if (Src.isPhysical())
+        if (Src.isPhysical()) {
           MovDPP.addReg(RI.getSubReg(Src, Sub));
-        else
-          MovDPP.addReg(Src, getUndefRegState(SrcOp.isUndef()), Sub);
+        } else {
+          // The operand may already read part of a wider register, e.g.
+          // %0.sub2_sub3 of a 128-bit value; take each half of that part.
+          unsigned SubIdx = RI.composeSubRegIndices(SrcOp.getSubReg(), Sub);
+          MovDPP.addReg(Src, getUndefRegState(SrcOp.isUndef()), SubIdx);
+        }
       }
     }
 
@@ -3867,15 +3871,14 @@ bool SIInstrInfo::isXcntDrain(const MachineInstr &MI) {
   if (MI.isBranch() || MI.isCall() || MI.isReturn() || MI.isIndirectBranch())
     return true;
 
+  if (isSSetReg(MI.getOpcode()))
+    return true;
+
   switch (MI.getOpcode()) {
   case AMDGPU::S_ENDPGM:
   case AMDGPU::S_ENDPGM_SAVED:
   case AMDGPU::S_TRAP:
   case AMDGPU::S_GETREG_B32:
-  case AMDGPU::S_SETREG_B32:
-  case AMDGPU::S_SETREG_B32_mode:
-  case AMDGPU::S_SETREG_IMM32_B32:
-  case AMDGPU::S_SETREG_IMM32_B32_mode:
   case AMDGPU::S_SENDMSG:
   case AMDGPU::S_SENDMSGHALT:
   case AMDGPU::S_SENDMSG_RTN_B32:

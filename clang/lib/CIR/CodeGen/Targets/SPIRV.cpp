@@ -87,8 +87,8 @@ public:
   }
 
   void setCUDAKernelCallingConvention(const FunctionType *&ft) const override {
-    // Convert HIP kernels to SPIR-V kernels.
-    if (getABIInfo().cgt.getASTContext().getLangOpts().HIP)
+    // Convert CUDA and HIP kernels to SPIR-V kernels (HIP implies CUDA).
+    if (getABIInfo().cgt.getASTContext().getLangOpts().CUDA)
       ft = getABIInfo().cgt.getASTContext().adjustFunctionType(
           ft, ft->getExtInfo().withCallingConv(CC_DeviceKernel));
   }

@@ -25,10 +25,8 @@
 ; CHECK: Resource type (int): RCDATA (ID 10)
 ; CHECK-NEXT: Resource name (int): 5
 
-; Doubled backslashes are not unescaped yet, so they show up as a doubled
-; separator, which file lookup treats like a single one.
 ; INCLUDES: Note: including file: {{.*}}subdir{{/|\\}}image.bmp
-; INCLUDES: Note: including file: {{.*}}nested{{[/\\]+}}nested_bitmap.bmp
+; INCLUDES: Note: including file: {{.*}}nested{{/|\\}}nested_bitmap.bmp
 ; INCLUDES: Note: including file: {{.*}}nested{{/|\\}}nested_bitmap.bmp
 ; INCLUDES: Note: including file: {{.*}}subdir{{/|\\}}icon-png.ico
-; INCLUDES: Note: including file: {{.*}}subdir{{[/\\]+}}webpage1.html
+; INCLUDES: Note: including file: {{.*}}subdir{{/|\\}}webpage1.html

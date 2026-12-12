@@ -8,6 +8,6 @@
 
 #include "mlir-c/Dialect/XeVM.h"
 #include "mlir/CAPI/Registration.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
+#include "mlir/Dialect/LLVMIR/XeVMDialectDecl.h"
 
 MLIR_DEFINE_CAPI_DIALECT_REGISTRATION(XeVM, xevm, mlir::xevm::XeVMDialect)

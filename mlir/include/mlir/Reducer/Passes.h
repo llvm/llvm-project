@@ -10,15 +10,11 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-
 #define GEN_PASS_DECL
 #include "mlir/Reducer/Passes.h.inc"
 
 /// Generate the code for registering reducer passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Reducer/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // MLIR_REDUCER_PASSES_H

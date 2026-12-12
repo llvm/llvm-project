@@ -104,13 +104,15 @@ def hlfir_DeclareOp
       Builtin_StringAttr:$uniq_name,
       OptionalAttr<fir_FortranVariableFlagsAttr>:$fortran_attrs,
       OptionalAttr<cuf_DataAttributeAttr>:$data_attr,
-      OptionalAttr<UnitAttr>:$skip_rebox, OptionalAttr<UI32Attr>:$dummy_arg_no);
+      OptionalAttr<UnitAttr>:$skip_rebox, OptionalAttr<UI32Attr>:$dummy_arg_no,
+      Optional<fir_DummyScopeType>:$scope);
 
   let results = (outs AnyFortranVariable, AnyRefOrBoxLike);
 
   let assemblyFormat = [{
     $memref (`(` $shape^ `)`)? (`typeparams` $typeparams^)?
     (`dummy_scope` $dummy_scope^ (`arg` $dummy_arg_no^)?)?
+    (`scope` $scope^)?
     (`storage` `(` $storage^ `[` $storage_offset `]` `)`)?
     (`skip_rebox` $skip_rebox^)?
     `uniq_name` `(` $uniq_name `)`
@@ -127,7 +129,8 @@ def hlfir_DeclareOp
       CArg<"std::uint64_t", "0">:$storage_offset,
       CArg<"fir::FortranVariableFlagsAttr", "{}">:$fortran_attrs,
       CArg<"cuf::DataAttributeAttr", "{}">:$data_attr,
-      CArg<"unsigned", "0">:$dummy_arg_no)>];
+      CArg<"unsigned", "0">:$dummy_arg_no,
+      CArg<"mlir::Value", "{}">:$scope)>];
 
   let extraClassDeclaration = [{
     /// Get the variable original base (same as input). It lacks
@@ -140,6 +143,16 @@ def hlfir_DeclareOp
     /// Override FortranVariableInterface default implementation
     mlir::Value getBase() {
       return getResult(0);
+    }
+
+    /// Return the fir.dummy_scope value that identifies the procedure
+    /// instance owning this declaration: the dummy_scope operand for a dummy
+    /// argument, the scope operand otherwise. Return a null value if the
+    /// declaration does not carry an explicit scope.
+    mlir::Value getExplicitScope() {
+      if (mlir::Value dummyScope = getDummyScope())
+        return dummyScope;
+      return getScope();
     }
 
     /// Given a FIR memory type, and information about non default lower
@@ -863,6 +876,44 @@ def hlfir_ReshapeOp
 
   let assemblyFormat = [{
     $array $shape (`pad` $pad^)? (`order` $order^)? attr-dict `:` functional-type(operands, results)
+  }];
+
+  let hasVerifier = 1;
+}
+
+def hlfir_TransferOp
+    : hlfir_Op<"transfer",
+               [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+  let summary = "TRANSFER transformational intrinsic";
+  let description = [{
+    Returns a value of the type and type parameters of MOLD that has the
+    physical representation of SOURCE.
+    If MOLD is a scalar and SIZE is absent, the result is a scalar.
+    Otherwise, the result is an array of rank one whose size is SIZE if
+    present, or the smallest size such that its physical representation is
+    not shorter than the one of SOURCE.
+
+    Only the type and type parameters of MOLD are used, including its
+    dynamic type when it is polymorphic. The result is polymorphic if and
+    only if MOLD is polymorphic.
+
+    POINTER and ALLOCATABLE arguments must be dereferenced, and logical
+    values must be given their Fortran kind: SOURCE and MOLD must not be
+    descriptor addresses or i1 values.
+
+    Example:
+    ```
+      %res = hlfir.transfer %source, %mold : (!fir.ref<i64>, !fir.ref<!fir.char<1,8>>) -> !hlfir.expr<!fir.char<1,8>>
+    ```
+  }];
+
+  let arguments = (ins AnyFortranEntity:$source, AnyFortranEntity:$mold,
+      Optional<AnyIntegerType>:$size);
+
+  let results = (outs AnyFortranValue);
+
+  let assemblyFormat = [{
+    $source `,` $mold (`size` $size^)? attr-dict `:` functional-type(operands, results)
   }];
 
   let hasVerifier = 1;

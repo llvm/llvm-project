@@ -21,8 +21,8 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V8-NEXT:  .LBB0_2: ! %loop
 ; V8-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; V8-NEXT:    ld [%o0+%o4], %o5
-; V8-NEXT:    ld [%o1+%o4], %g2
-; V8-NEXT:    add %o5, %g2, %o5
+; V8-NEXT:    ld [%o1+%o4], %g1
+; V8-NEXT:    add %o5, %g1, %o5
 ; V8-NEXT:    add %o3, %o5, %o3
 ; V8-NEXT:    addcc %o2, -1, %o2
 ; V8-NEXT:    bne .LBB0_2
@@ -59,8 +59,7 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V8-REGS-NEXT:    mov %o3, %o0
 ;
 ; V9-LABEL: two_arrays:
-; V9:         .register %g2, #scratch
-; V9-NEXT:  ! %bb.0: ! %entry
+; V9:       ! %bb.0: ! %entry
 ; V9-NEXT:    cmp %o2, 1
 ; V9-NEXT:    bl,a %icc, .LBB0_4
 ; V9-NEXT:    mov %g0, %o3
@@ -70,8 +69,8 @@ define i32 @two_arrays(ptr %a, ptr %b, i32 %n) nounwind {
 ; V9-NEXT:  .LBB0_2: ! %loop
 ; V9-NEXT:    ! =>This Inner Loop Header: Depth=1
 ; V9-NEXT:    ld [%o0+%o4], %o5
-; V9-NEXT:    ld [%o1+%o4], %g2
-; V9-NEXT:    add %o5, %g2, %o5
+; V9-NEXT:    ld [%o1+%o4], %g1
+; V9-NEXT:    add %o5, %g1, %o5
 ; V9-NEXT:    add %o3, %o5, %o3
 ; V9-NEXT:    addcc %o2, -1, %o2
 ; V9-NEXT:    bne %icc, .LBB0_2

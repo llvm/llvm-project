@@ -24,10 +24,8 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/StringSet.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CUFDEVICEFUNCTRANSFORM
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace mlir;
 

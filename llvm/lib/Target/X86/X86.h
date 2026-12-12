@@ -47,7 +47,7 @@ FunctionPass *createX86ISelDag(X86TargetMachine &TM, CodeGenOptLevel OptLevel);
 
 /// This pass initializes a global base register for PIC on x86-32.
 class X86GlobalBaseRegPass
-    : public OptionalPassInfoMixin<X86GlobalBaseRegPass> {
+    : public RequiredPassInfoMixin<X86GlobalBaseRegPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -290,7 +290,7 @@ FunctionPass *createX86WinEHStateLegacyPass();
 /// instructions into a sequence of actual instructions. This pass
 /// must run after prologue/epilogue insertion and before lowering
 /// the MachineInstr to MC.
-class X86ExpandPseudoPass : public OptionalPassInfoMixin<X86ExpandPseudoPass> {
+class X86ExpandPseudoPass : public RequiredPassInfoMixin<X86ExpandPseudoPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);
@@ -409,7 +409,7 @@ FunctionPass *createX86FenceNonTemporalStoresLegacyPass();
 
 /// // Analyzes and emits pseudos to support Win x64 Unwind V2.
 class X86WinEHUnwindV2Pass
-    : public OptionalPassInfoMixin<X86WinEHUnwindV2Pass> {
+    : public RequiredPassInfoMixin<X86WinEHUnwindV2Pass> {
 public:
   X86WinEHUnwindV2Pass() = default;
   PreservedAnalyses run(MachineFunction &MF,
@@ -531,7 +531,7 @@ public:
 FunctionPass *createX86SpeculativeLoadHardeningLegacyPass();
 
 class X86ArgumentStackSlotPass
-    : public OptionalPassInfoMixin<X86ArgumentStackSlotPass> {
+    : public RequiredPassInfoMixin<X86ArgumentStackSlotPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);

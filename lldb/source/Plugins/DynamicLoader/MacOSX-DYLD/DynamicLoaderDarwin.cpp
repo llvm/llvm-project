@@ -692,8 +692,7 @@ std::optional<lldb_private::Address> DynamicLoaderDarwin::GetStartAddress() {
   if (!dyld_sp)
     return log_err("Couldn't retrieve DYLD module. Cannot get `start` symbol.");
 
-  const Symbol *symbol =
-      dyld_sp->FindFirstSymbolWithNameAndType(ConstString("_dyld_start"));
+  const Symbol *symbol = dyld_sp->FindFirstSymbolWithNameAndType("_dyld_start");
   if (!symbol)
     return log_err("Cannot find `start` symbol in DYLD module.");
 
@@ -1167,7 +1166,7 @@ Address DynamicLoaderDarwin::GetPthreadSetSpecificAddress() {
     ModuleSP module_sp = GetPThreadLibraryModule();
     if (module_sp) {
       lldb_private::SymbolContextList sc_list;
-      module_sp->FindSymbolsWithNameAndType(ConstString("pthread_getspecific"),
+      module_sp->FindSymbolsWithNameAndType("pthread_getspecific",
                                             eSymbolTypeCode, sc_list);
       SymbolContext sc;
       if (sc_list.GetContextAtIndex(0, sc)) {

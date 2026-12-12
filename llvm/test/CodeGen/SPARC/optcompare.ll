@@ -227,14 +227,14 @@ define i32 @icc_live_out(i32 %a) nounwind {
 ;
 ; CHECK64-LABEL: icc_live_out:
 ; CHECK64:       ! %bb.0: ! %entry
-; CHECK64-NEXT:    mov %o0, %o1
-; CHECK64-NEXT:    andcc %o0, 1, %o0
+; CHECK64-NEXT:    andcc %o0, 1, %o1
 ; CHECK64-NEXT:    bne %icc, .LBB6_2
 ; CHECK64-NEXT:    nop
 ; CHECK64-NEXT:  ! %bb.1: ! %case1
-; CHECK64-NEXT:    cmp %o0, 0
+; CHECK64-NEXT:    cmp %o1, 0
+; CHECK64-NEXT:    move %icc, %o0, %o1
 ; CHECK64-NEXT:    retl
-; CHECK64-NEXT:    move %icc, %o1, %o0
+; CHECK64-NEXT:    mov %o1, %o0
 ; CHECK64-NEXT:  .LBB6_2: ! %case2
 ; CHECK64-NEXT:    retl
 ; CHECK64-NEXT:    mov 2, %o0
