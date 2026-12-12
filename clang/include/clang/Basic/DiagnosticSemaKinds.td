@@ -14042,6 +14042,8 @@ def err_hlsl_rootsignature_entry: Error<
 def err_hlsl_operator_unsupported : Error<
   "the '%select{&|*|->}0' operator is unsupported in HLSL">;
 
+def ext_hlsl_variable_template : ExtWarn<
+  "variable templates are a HLSL 202x extension">, InGroup<HLSL202x>;
 def ext_hlsl_groupshared_202x : ExtWarn<
   "'groupshared' parameter annotation is an HLSL 202x extension">,
   InGroup<HLSL202x>;
