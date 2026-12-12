@@ -7848,12 +7848,12 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI) {
   if (!match(SI->getCondition(), m_UMin(m_Value(A), m_ConstantInt(Constant))))
     return false;
 
-  bool RemovedEdge = false;
   SwitchInstProfUpdateWrapper SIW(*SI);
   BasicBlock *BB = SIW->getParent();
 
   // Dead cases are removed even when the simplification fails.
   // A case is dead when its value is higher than the Constant.
+  bool RemovedDeadCases = false;
   for (auto I = SI->case_begin(), E = SI->case_end(); I != E;) {
     if (!I->getCaseValue()->getValue().ugt(Constant->getValue())) {
       ++I;
@@ -7863,7 +7863,7 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI) {
     DeadCaseBB->removePredecessor(BB);
     I = SIW.removeCase(I);
     E = SIW->case_end();
-    RemovedEdge |= !is_contained(successors(BB), DeadCaseBB);
+    RemovedDeadCases = true;
   }
 
   auto Case = SI->findCaseValue(Constant);
@@ -7872,7 +7872,7 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI) {
   // fails. The simplification also fails when the switch’s default destination
   // is reachable.
   if (!SI->defaultDestUnreachable() || Case == SI->case_default())
-    return RemovedEdge;
+    return RemovedDeadCases;
 
   SIW.replaceDefaultDest(Case);
   SIW.removeCase(Case);
