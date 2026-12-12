@@ -1007,10 +1007,10 @@ inline result __vmi_class_type_info::search_below_dst_impl(
         //        This is detected at the (static_ptr, static_type).
         //    3.  We can prove that there is no public path to (static_ptr, static_type)
         //        above here.
-        const Iter e = __base_info + __base_count;
-        for (Iter p = __base_info; p < e; ++p) {
+        Iter iter = __base_info + __base_count - 1;
+        do {
           bool our_static_ptr;
-          switch (p->search_above_dst<use_strcmp>(info, current_ptr, current_ptr, path_kind::public_path)) {
+          switch (iter->search_above_dst<use_strcmp>(info, current_ptr, current_ptr, path_kind::public_path)) {
           case result::success:
             return result::success;
 
@@ -1044,7 +1044,7 @@ inline result __vmi_class_type_info::search_below_dst_impl(
             if (!(__flags & __non_diamond_repeat_mask))
               break;
           }
-        }
+        } while (iter-- != __base_info);
         // If we found no static_type,s then dst_type doesn't derive
         //   from static_type, else it does.  Record this result so that
         //   next time we hit a dst_type we will know not to search above
@@ -1068,20 +1068,19 @@ inline result __vmi_class_type_info::search_below_dst_impl(
     }
   } else {
     // This is not a static_type and not a dst_type.
-    const Iter e = __base_info + __base_count;
-    Iter p       = __base_info;
-    if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+    Iter iter = __base_info + __base_count - 1;
+    if (result res = iter->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
       return res;
-    if (++p < e) {
+    if (iter-- > __base_info) {
       if ((__flags & __diamond_shaped_mask) || info->path_dst_ptr_to_static_ptr >= path_kind::not_public_path) {
         // If there are multiple paths to a base above from here, or if
         //    a dst_type pointing to (static_ptr, static_type) has been found,
         //    then there is no way to break out of this loop early unless
         //    something below detects the search is done.
         do {
-          if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+          if (result res = iter->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
             return res;
-        } while (++p < e);
+        } while (iter-- > __base_info);
       } else if (__flags & __non_diamond_repeat_mask) {
         // There are not multiple paths to any base class from here and a
         //   dst_type pointing to (static_ptr, static_type) has not yet been
@@ -1093,9 +1092,9 @@ inline result __vmi_class_type_info::search_below_dst_impl(
           //    If !diamond, then we don't need to search here.
           if (info->path_dst_ptr_to_static_ptr == path_kind::public_path)
             break;
-          if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+          if (result res = iter->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
             return res;
-        } while (++p < e);
+        } while (iter-- > __base_info);
       } else {
         // There are no repeated types above this node.
         // There are no nodes with multiple parents above this node.
@@ -1112,9 +1111,9 @@ inline result __vmi_class_type_info::search_below_dst_impl(
           //    and not a dst_type under here.
           if (info->path_dst_ptr_to_static_ptr >= path_kind::not_public_path)
             break;
-          if (result res = p->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
+          if (result res = iter->search_below_dst<use_strcmp>(info, current_ptr, path_below); res != result::unknown)
             return res;
-        } while (++p < e);
+        } while (iter-- > __base_info);
       }
     }
   }
@@ -1277,12 +1276,11 @@ inline result __vmi_class_type_info::search_above_dst_impl(
   //        This is detected at the (static_ptr, static_type).
   //    3.  We can prove that there is no public path to (static_ptr, static_type)
   //        above here.
-  const Iter e = __base_info + __base_count;
+  Iter iter = __base_info + __base_count - 1;
 
   result best_result = result::unknown;
-  Iter p             = __base_info;
   do {
-    switch (p->search_above_dst<use_strcmp>(info, dst_ptr, current_ptr, path_below)) {
+    switch (iter->search_above_dst<use_strcmp>(info, dst_ptr, current_ptr, path_below)) {
     case result::success:
       return result::success;
     case result::failure:
@@ -1309,7 +1307,7 @@ inline result __vmi_class_type_info::search_above_dst_impl(
         return best_result;
       continue;
     }
-  } while (++p != e);
+  } while (iter-- != __base_info);
   return best_result;
 }
 
