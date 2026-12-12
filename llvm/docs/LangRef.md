@@ -21597,7 +21597,7 @@ Each lane of the mask `%m[i]` is defined as the `or` of:
   * (guarantees that this lane is loaded before the store to the same address)
 
 where `%m` is the vector mask of active/inactive lanes with its elements
-indexed by `i`.
+indexed by `i`. `%elementSize * i` is computed without wrapping.
 
 ##### Examples:
 
@@ -21687,7 +21687,7 @@ Each lane of the mask `%m[i]` is defined as the `or` of:
 
 where `%m` is the vector mask of active/inactive lanes with its elements indexed
 by `i` and `uabs` is the unsigned absolute difference between `%addrA` and
-`%addrB`.
+`%addrB`. `%elementSize * i` is computed without wrapping.
 
 ##### Examples:
 

@@ -2086,6 +2086,33 @@ public:
       Res.insert(Res.end(), Len - NumActive, AnyValue::boolean(false));
       return std::move(Res);
     }
+    case Intrinsic::loop_dependence_war_mask:
+    case Intrinsic::loop_dependence_raw_mask: {
+      if (Args[0].isPoison() || Args[1].isPoison())
+        return AnyValue::getPoisonValue(Ctx, RetTy);
+      const APInt &A = Args[0].asInteger();
+      const APInt &B = Args[1].asInteger();
+      const APInt &ElementSize = Args[2].asInteger();
+      assert(!ElementSize.isZero() &&
+             "Verifier should reject a zero loop dependence element size.");
+      const APInt Dist = APIntOps::abdu(A, B);
+      if (!Dist.urem(ElementSize).isZero())
+        return AnyValue::getPoisonValue(Ctx, RetTy);
+      // All lanes are active if A >= B (WAR) or A == B (RAW). Otherwise lane I
+      // is active iff ElementSize * I < Dist without wrapping, i.e. iff
+      // I < Dist / ElementSize.
+      const bool AllActive =
+          IID == Intrinsic::loop_dependence_war_mask ? A.uge(B) : A == B;
+      const uint32_t Len =
+          Ctx.getEVL(cast<VectorType>(RetTy)->getElementCount());
+      const uint32_t NumActive =
+          AllActive ? Len : Dist.udiv(ElementSize).getLimitedValue(Len);
+      std::vector<AnyValue> Res;
+      Res.reserve(Len);
+      Res.insert(Res.end(), NumActive, AnyValue::boolean(true));
+      Res.insert(Res.end(), Len - NumActive, AnyValue::boolean(false));
+      return std::move(Res);
+    }
     case Intrinsic::mask_beforefirst: {
       const auto &Mask = Args[0].asAggregate();
       std::vector<AnyValue> Res;
