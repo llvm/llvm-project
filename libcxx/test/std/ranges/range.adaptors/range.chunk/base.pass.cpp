@@ -28,11 +28,11 @@ constexpr bool test() {
 
   // Test `chunk_view.base() const&`
   {
-    std::same_as<std::array<int, 8>&> decltype(auto) base = chunked.base().base();
-    assert(std::addressof(base) == std::addressof(array));
+    std::same_as<std::ranges::ref_view<std::array<int, 8>>> decltype(auto) base = chunked.base();
+    assert(std::addressof(base.base()) == std::addressof(array));
 
-    std::same_as<const std::array<int, 8>&> decltype(auto) const_base = const_chunked.base().base();
-    assert(std::addressof(const_base) == std::addressof(array));
+    std::same_as<std::ranges::ref_view<const std::array<int, 8>>> decltype(auto) const_base = const_chunked.base();
+    assert(std::addressof(const_base.base()) == std::addressof(array));
   }
 
   // Test `chunk_view.base() &&`
