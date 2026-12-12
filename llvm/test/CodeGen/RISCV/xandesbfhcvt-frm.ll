@@ -17,8 +17,8 @@ define void @fcvt_bf16_s_after_static_rm(<vscale x 2 x float> %v, ptr %pv, float
 ; CHECK-NEXT:    vmflt.vf v0, v9, fa5
 ; CHECK-NEXT:    fsrmi a2, 3
 ; CHECK-NEXT:    vfcvt.x.f.v v9, v8, v0.t
-; CHECK-NEXT:    nds.fcvt.bf16.s fa5, fa0
 ; CHECK-NEXT:    fsrm a2
+; CHECK-NEXT:    nds.fcvt.bf16.s fa5, fa0
 ; CHECK-NEXT:    vfcvt.f.x.v v9, v9, v0.t
 ; CHECK-NEXT:    fmv.x.w a2, fa5
 ; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, mu
