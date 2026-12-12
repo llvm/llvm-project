@@ -54,6 +54,7 @@ private:
   const TargetInstrInfo *TII = nullptr;
   MachineRegisterInfo *MRI = nullptr;
   X86MachineFunctionInfo *X86FI = nullptr;
+  bool IsACE = false;
   MachineFrameInfo *MFI = nullptr;
   const TargetRegisterInfo *TRI = nullptr;
   MachineBasicBlock *MBB = nullptr;
@@ -147,6 +148,10 @@ int X86FastPreTileConfigImpl::getStackSpaceFor(Register VirtReg) {
 /// config
 bool X86FastPreTileConfigImpl::mayLiveOut(Register VirtReg,
                                           MachineInstr *CfgMI) {
+  // We create registers as we go, so the vector may need to grow.
+  if (MayLiveAcrossBlocks.size() <= VirtReg.virtRegIndex())
+    MayLiveAcrossBlocks.resize(VirtReg.virtRegIndex() + 1);
+
   if (MayLiveAcrossBlocks.test(VirtReg.virtRegIndex()))
     return true;
 
@@ -366,9 +371,12 @@ static bool isTileRegister(MachineRegisterInfo *MRI, Register Reg) {
   return false;
 }
 
-static bool isTileDef(MachineRegisterInfo *MRI, MachineInstr &MI) {
-  // The instruction must have 3 operands: tile def, row, col.
-  if (MI.isDebugInstr() || MI.getNumOperands() < 3 || !MI.isPseudo())
+static bool isTileDef(MachineRegisterInfo *MRI, MachineInstr &MI,
+                      bool IsACE = false) {
+  // The instruction must have 3 operands: tile def, row, col. ACE pseudos
+  // carry no shape, so the tile def is all there is.
+  unsigned MinOperands = IsACE ? 1 : 3;
+  if (MI.isDebugInstr() || MI.getNumOperands() < MinOperands || !MI.isPseudo())
     return false;
   MachineOperand &MO = MI.getOperand(0);
 
@@ -419,12 +427,17 @@ void X86FastPreTileConfigImpl::convertPHI(MachineBasicBlock *MBB,
   Register StackAddrReg = MRI->createVirtualRegister(&X86::GR64_NOSPRegClass);
   MachineInstrBuilder AddrPHI = BuildMI(*MBB, ++PHI.getIterator(), DebugLoc(),
                                         TII->get(X86::PHI), StackAddrReg);
-  Register RowReg = MRI->createVirtualRegister(&X86::GR16RegClass);
-  MachineInstrBuilder RowPHI = BuildMI(*MBB, ++PHI.getIterator(), DebugLoc(),
-                                       TII->get(X86::PHI), RowReg);
-  Register ColReg = MRI->createVirtualRegister(&X86::GR16RegClass);
-  MachineInstrBuilder ColPHI = BuildMI(*MBB, ++PHI.getIterator(), DebugLoc(),
-                                       TII->get(X86::PHI), ColReg);
+  // Palette 2 fixes the ACE shape, so only the stack address needs a phi.
+  Register RowReg, ColReg;
+  std::optional<MachineInstrBuilder> RowPHI, ColPHI;
+  if (!IsACE) {
+    RowReg = MRI->createVirtualRegister(&X86::GR16RegClass);
+    RowPHI = BuildMI(*MBB, ++PHI.getIterator(), DebugLoc(), TII->get(X86::PHI),
+                     RowReg);
+    ColReg = MRI->createVirtualRegister(&X86::GR16RegClass);
+    ColPHI = BuildMI(*MBB, ++PHI.getIterator(), DebugLoc(), TII->get(X86::PHI),
+                     ColReg);
+  }
   // Record the mapping of phi node and its row/column information.
   VisitedPHIs[&PHI] = {RowReg, ColReg, StackAddrReg};
 
@@ -434,6 +447,8 @@ void X86FastPreTileConfigImpl::convertPHI(MachineBasicBlock *MBB,
     // Mark it as liveout, so that it will be spilled when visit
     // the incoming MBB. Otherwise since phi will be deleted, it
     // would miss spill when visit incoming MBB.
+    if (MayLiveAcrossBlocks.size() <= InTileReg.virtRegIndex())
+      MayLiveAcrossBlocks.resize(InTileReg.virtRegIndex() + 1);
     MayLiveAcrossBlocks.set(InTileReg.virtRegIndex());
     MachineBasicBlock *InMBB = PHI.getOperand(I + 1).getMBB();
 
@@ -452,12 +467,11 @@ void X86FastPreTileConfigImpl::convertPHI(MachineBasicBlock *MBB,
         // For each (row, column and stack address) append phi incoming value.
         // Create r3 = phi(r1, r4)
         // Create r4 = phi(r2, r3)
-        Register InRowReg = It->second.Row;
-        Register InColReg = It->second.Col;
-        Register InStackAddrReg = It->second.StackAddr;
-        RowPHI.addReg(InRowReg).addMBB(InMBB);
-        ColPHI.addReg(InColReg).addMBB(InMBB);
-        AddrPHI.addReg(InStackAddrReg).addMBB(InMBB);
+        if (!IsACE) {
+          RowPHI->addReg(It->second.Row).addMBB(InMBB);
+          ColPHI->addReg(It->second.Col).addMBB(InMBB);
+        }
+        AddrPHI.addReg(It->second.StackAddr).addMBB(InMBB);
         continue;
       } else {
         // Recursively convert PHI to tileload
@@ -467,22 +481,24 @@ void X86FastPreTileConfigImpl::convertPHI(MachineBasicBlock *MBB,
         MachineInstr *TileLoad = MRI->getVRegDef(InTileReg);
         assert(TileLoad && (TileLoad->getOpcode() == X86::PTILELOADDV ||
                             TileLoad->getOpcode() == X86::ACE_TILERELOADV));
-        Register InRowReg = TileLoad->getOperand(1).getReg();
-        Register InColReg = TileLoad->getOperand(2).getReg();
-        Register InStackAddrReg = TileLoad->getOperand(3).getReg();
-        RowPHI.addReg(InRowReg).addMBB(InMBB);
-        ColPHI.addReg(InColReg).addMBB(InMBB);
-        AddrPHI.addReg(InStackAddrReg).addMBB(InMBB);
+        if (!IsACE) {
+          RowPHI->addReg(TileLoad->getOperand(1).getReg()).addMBB(InMBB);
+          ColPHI->addReg(TileLoad->getOperand(2).getReg()).addMBB(InMBB);
+        }
+        AddrPHI.addReg(TileLoad->getOperand(IsACE ? 1 : 3).getReg())
+            .addMBB(InMBB);
       }
     } else {
       InsertPos = TileDefMI->getIterator();
 
       // Fill the incoming operand of row/column phi instruction.
-      ShapeT Shape = getShape(MRI, InTileReg);
-      Shape.getRow()->setIsKill(false);
-      Shape.getCol()->setIsKill(false);
-      RowPHI.addReg(Shape.getRow()->getReg()).addMBB(InMBB);
-      ColPHI.addReg(Shape.getCol()->getReg()).addMBB(InMBB);
+      if (!IsACE) {
+        ShapeT Shape = getShape(MRI, InTileReg);
+        Shape.getRow()->setIsKill(false);
+        Shape.getCol()->setIsKill(false);
+        RowPHI->addReg(Shape.getRow()->getReg()).addMBB(InMBB);
+        ColPHI->addReg(Shape.getCol()->getReg()).addMBB(InMBB);
+      }
 
       // The incoming tile register live out of its def BB, it would be spilled.
       // Create MI to get the spill stack slot address for the tile register
@@ -502,9 +518,7 @@ void X86FastPreTileConfigImpl::convertPHI(MachineBasicBlock *MBB,
   if (X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA) {
     // Palette 2 has no TILELOADD, so leave the row moves to X86LowerTileCopy.
     addDirectMem(BuildMI(*MBB, InsertPos, DebugLoc(),
-                         TII->get(X86::ACE_TILERELOADV), TileReg)
-                     .addReg(RowReg)
-                     .addReg(ColReg),
+                         TII->get(X86::ACE_TILERELOADV), TileReg),
                  StackAddrReg);
   } else {
     Register StrideReg = MRI->createVirtualRegister(&X86::GR64_NOSPRegClass);
@@ -672,7 +686,7 @@ bool X86FastPreTileConfigImpl::configBasicBlock(MachineBasicBlock &MBB) {
       HasUnconfigTile = false;
       continue;
     }
-    if (!isTileDef(MRI, MI))
+    if (!isTileDef(MRI, MI, IsACE))
       continue;
     //
     //---------------------------------------------------------------------
@@ -711,13 +725,16 @@ bool X86FastPreTileConfigImpl::configBasicBlock(MachineBasicBlock &MBB) {
     //   tilezero(row1, col1)
     if (LastShapeMI && dominates(MBB, MI, LastShapeMI))
       Config(*(++LastShapeMI->getIterator()));
-    MachineOperand *RowMO = &MI.getOperand(1);
-    MachineOperand *ColMO = &MI.getOperand(2);
-    MachineInstr *RowMI = MRI->getVRegDef(RowMO->getReg());
-    MachineInstr *ColMI = MRI->getVRegDef(ColMO->getReg());
+    // Palette 2 fixes the ACE shape, so the pseudos carry no shape operands.
+    MachineOperand *RowMO = nullptr;
+    MachineOperand *ColMO = nullptr;
     // If the shape is defined in current MBB, check the domination.
     // FIXME how about loop?
     if (!IsACEManaged) {
+      RowMO = &MI.getOperand(1);
+      ColMO = &MI.getOperand(2);
+      MachineInstr *RowMI = MRI->getVRegDef(RowMO->getReg());
+      MachineInstr *ColMI = MRI->getVRegDef(ColMO->getReg());
       if (RowMI->getParent() == &MBB) {
         if (!LastShapeMI)
           LastShapeMI = RowMI;
@@ -776,6 +793,7 @@ bool X86FastPreTileConfigImpl::runOnMachineFunction(MachineFunction &MFunc) {
       X86FI->getACEProgModel() != ACEProgModelEnum::ACE_ManagedRA)
     return false;
 
+  IsACE = X86FI->getACEProgModel() == ACEProgModelEnum::ACE_ManagedRA;
   MF = &MFunc;
   MRI = &MFunc.getRegInfo();
   ST = &MFunc.getSubtarget<X86Subtarget>();
@@ -788,10 +806,7 @@ bool X86FastPreTileConfigImpl::runOnMachineFunction(MachineFunction &MFunc) {
 
   StackSlotForVirtReg.resize(NumVirtRegs);
   MayLiveAcrossBlocks.clear();
-  // We will create register during config. *3 is to make sure
-  // the virtual register number doesn't exceed the size of
-  // the bit vector.
-  MayLiveAcrossBlocks.resize(NumVirtRegs * 3);
+  MayLiveAcrossBlocks.resize(NumVirtRegs);
   bool Change = false;
   assert(MRI->isSSA());
 

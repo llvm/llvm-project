@@ -14,25 +14,25 @@ define void @spill_tile_defined_last_in_block(ptr %out, i32 %cond, <32 x bfloat>
 ; CHECK-COUNT-16:  tilemovrow ${{[0-9]+}}, %tmm{{[0-7]}}, %zmm{{[0-9]+}}
 ; CHECK:         tilerelease
 entry:
-  %z = call x86_amx @llvm.x86.acev1.tilezero.internal(i16 16, i16 64)
+  %z = call x86_amx @llvm.x86.acev1.tilezero.internal()
   %c = icmp eq i32 %cond, 0
   br i1 %c, label %then, label %else
 
 then:
-  %d1 = call x86_amx @llvm.x86.acev1.top2bf16ps.internal(i16 16, i16 64, x86_amx %z, <32 x bfloat> %a, <32 x bfloat> %b)
+  %d1 = call x86_amx @llvm.x86.acev1.top2bf16ps.internal(x86_amx %z, <32 x bfloat> %a, <32 x bfloat> %b)
   br label %merge
 
 else:
-  %d2 = call x86_amx @llvm.x86.acev1.top2bf16ps.internal(i16 16, i16 64, x86_amx %z, <32 x bfloat> %b, <32 x bfloat> %a)
+  %d2 = call x86_amx @llvm.x86.acev1.top2bf16ps.internal(x86_amx %z, <32 x bfloat> %b, <32 x bfloat> %a)
   br label %merge
 
 merge:
   %t = phi x86_amx [ %d1, %then ], [ %d2, %else ]
-  %row = call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(i16 16, i16 64, x86_amx %t, i32 0)
+  %row = call <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(x86_amx %t, i32 0)
   store volatile <16 x i32> %row, ptr %out, align 64
   ret void
 }
 
-declare x86_amx @llvm.x86.acev1.tilezero.internal(i16, i16)
-declare x86_amx @llvm.x86.acev1.top2bf16ps.internal(i16, i16, x86_amx, <32 x bfloat>, <32 x bfloat>)
-declare <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(i16, i16, x86_amx, i32)
+declare x86_amx @llvm.x86.acev1.tilezero.internal()
+declare x86_amx @llvm.x86.acev1.top2bf16ps.internal(x86_amx, <32 x bfloat>, <32 x bfloat>)
+declare <16 x i32> @llvm.x86.acev1.tilemovrowextract.internal(x86_amx, i32)

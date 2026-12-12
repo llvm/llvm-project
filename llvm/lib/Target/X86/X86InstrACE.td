@@ -95,21 +95,17 @@ multiclass ACE_TILEMOVE<bits<8> OpcImm, bits<8> OpcReg, string Opstr,
     // One intrinsic covers both index forms, as for the row reads.
     def "P"#NAME#"triV"
         : PseudoI<(outs TILE:$dst),
-                  (ins GR16:$row, GR16:$col, TILE:$src0, VR512:$src,
-                       i32u8imm:$idx),
+                  (ins TILE:$src0, VR512:$src, i32u8imm:$idx),
                   [(set TILE:$dst,
                     (!cast<Intrinsic>("int_x86_acev1_"#IntName#"_internal")
-                     GR16:$row, GR16:$col, TILE:$src0, VR512:$src,
-                     imm:$idx))]>;
+                     TILE:$src0, VR512:$src, imm:$idx))]>;
 
     def "P"#NAME#"treV"
         : PseudoI<(outs TILE:$dst),
-                  (ins GR16:$row, GR16:$col, TILE:$src0, VR512:$src,
-                       GR32:$idx),
+                  (ins TILE:$src0, VR512:$src, GR32:$idx),
                   [(set TILE:$dst,
                     (!cast<Intrinsic>("int_x86_acev1_"#IntName#"_internal")
-                     GR16:$row, GR16:$col, TILE:$src0, VR512:$src,
-                     GR32:$idx))]>;
+                     TILE:$src0, VR512:$src, GR32:$idx))]>;
   }
 }
 
@@ -132,11 +128,9 @@ multiclass ACE_TOP<bits<8> Opc, string Opstr, Prefix P> {
       Constraints = "$src1 = $dst" in
   def "P"#NAME#"trrV"
       : PseudoI<(outs TILE:$dst),
-                (ins GR16:$row, GR16:$col,
-                     TILE:$src1, VR512:$src2, VR512:$src3),
+                (ins TILE:$src1, VR512:$src2, VR512:$src3),
                 [(set TILE:$dst,
                   (!cast<Intrinsic>("int_x86_acev1_"#Opstr#"_internal")
-                   GR16:$row, GR16:$col,
                    TILE:$src1, VR512:$src2, VR512:$src3))]>;
 }
 
@@ -164,12 +158,10 @@ multiclass ACE_TOP4MX<bits<8> Opc, string Opstr, Prefix P> {
       Constraints = "$src1 = $dst", Uses = [BSR0] in
   def "P"#NAME#"trriV"
       : PseudoI<(outs TILE:$dst),
-                (ins GR16:$row, GR16:$col, u8imm:$imm,
-                     TILE:$src1, VR512:$src2, VR512:$src3),
+                (ins u8imm:$imm, TILE:$src1, VR512:$src2, VR512:$src3),
                 [(set TILE:$dst,
                   (!cast<Intrinsic>("int_x86_acev1_"#Opstr#"_internal")
-                   GR16:$row, GR16:$col, timm:$imm,
-                   TILE:$src1, VR512:$src2, VR512:$src3))]>;
+                   timm:$imm, TILE:$src1, VR512:$src2, VR512:$src3))]>;
 }
 
 // The row reads have no ACE-specific encoding - they are the AMX instructions
@@ -194,16 +186,16 @@ multiclass ACE_ROWREAD<string Opstr> {
   let isPseudo = true, hasNoSchedulingInfo = 1, SchedRW = [WriteSystem],
       usesCustomInserter = 1 in {
     def rtiV : PseudoI<(outs VR512:$dst),
-                       (ins GR16:$src1, GR16:$src2, TILE:$src3, i32u6imm:$src4),
+                       (ins TILE:$src3, i32u6imm:$src4),
                        [(set VR512:$dst,
                          (!cast<Intrinsic>("int_x86_acev1_"#Opstr#"_internal")
-                          GR16:$src1, GR16:$src2, TILE:$src3, imm:$src4))]>;
+                          TILE:$src3, imm:$src4))]>;
 
     def rteV : PseudoI<(outs VR512:$dst),
-                       (ins GR16:$src1, GR16:$src2, TILE:$src3, GR32:$src4),
+                       (ins TILE:$src3, GR32:$src4),
                        [(set VR512:$dst,
                          (!cast<Intrinsic>("int_x86_acev1_"#Opstr#"_internal")
-                          GR16:$src1, GR16:$src2, TILE:$src3, GR32:$src4))]>;
+                          TILE:$src3, GR32:$src4))]>;
   }
 }
 
@@ -289,9 +281,9 @@ def ACE_PTILEZERO : PseudoI<(outs), (ins u8imm:$src),
 // ACE twin of the AMX tile-zero RA pseudo, so the ACE model reaches MIR.
 let isPseudo = true, isReMaterializable = 1, isAsCheapAsAMove = 1,
     canFoldAsLoad = 1, hasNoSchedulingInfo = 1, usesCustomInserter = 1 in
-def ACE_PTILEZEROV : PseudoI<(outs TILE:$dst), (ins GR16:$src1, GR16:$src2),
-                             [(set TILE:$dst, (int_x86_acev1_tilezero_internal
-                               GR16:$src1, GR16:$src2))]>;
+def ACE_PTILEZEROV : PseudoI<(outs TILE:$dst), (ins),
+                             [(set TILE:$dst,
+                               (int_x86_acev1_tilezero_internal))]>;
 
 // Pseudo instructions for tile spill and reload (register allocation)
 let isPseudo = true, hasNoSchedulingInfo = 1 in {
@@ -301,10 +293,8 @@ let isPseudo = true, hasNoSchedulingInfo = 1 in {
   let mayLoad = 1 in {
     def ACE_TILERELOAD : PseudoI<(outs TILE:$dst), (ins opaquemem:$src), []>;
 
-    // Reload a PHI tile; the dead shape keeps this a tile def for the config.
-    def ACE_TILERELOADV : PseudoI<(outs TILE:$dst),
-                                  (ins GR16:$src1, GR16:$src2,
-                                       opaquemem:$src3), []>;
+    // Reload a PHI tile. Palette 2 fixes the shape, so none is carried.
+    def ACE_TILERELOADV : PseudoI<(outs TILE:$dst), (ins opaquemem:$src3), []>;
   }
 }
 
