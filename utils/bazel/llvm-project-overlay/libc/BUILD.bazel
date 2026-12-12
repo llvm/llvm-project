@@ -124,6 +124,14 @@ config_setting(
     flag_values = {":build_mode": "full"},
 )
 
+config_setting(
+    name = "macos_arm64",
+    constraint_values = [
+        "@platforms//cpu:arm64",
+        "@platforms//os:macos",
+    ],
+)
+
 ########################### Header Generation ##################################
 
 py_binary(
