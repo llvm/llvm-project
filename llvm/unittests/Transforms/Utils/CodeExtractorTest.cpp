@@ -889,4 +889,53 @@ TEST(CodeExtractor, ArgsDebugInfo) {
   EXPECT_FALSE(verifyFunction(*Func));
 }
 
+TEST(CodeExtractor, VariableSizedAllocaStaysInCaller) {
+  LLVMContext Ctx;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M(parseAssemblyString(R"ir(
+    declare void @use(ptr)
+    declare void @llvm.lifetime.start.p0(ptr captures(none))
+    declare void @llvm.lifetime.end.p0(ptr captures(none))
+
+    define void @foo(i1 %c, i64 %n) {
+    entry:
+      %fixed = alloca [8 x i8]
+      %var = alloca i8, i64 %n
+      br i1 %c, label %extract, label %exit
+
+    extract:
+      call void @llvm.lifetime.start.p0(ptr %fixed)
+      call void @llvm.lifetime.start.p0(ptr %var)
+      call void @use(ptr %fixed)
+      call void @use(ptr %var)
+      call void @llvm.lifetime.end.p0(ptr %var)
+      call void @llvm.lifetime.end.p0(ptr %fixed)
+      br label %exit
+
+    exit:
+      ret void
+    }
+  )ir",
+                                                Err, Ctx));
+  ASSERT_TRUE(M);
+
+  Function *Func = M->getFunction("foo");
+  SmallVector<BasicBlock *, 1> Blocks{getBlockByName(Func, "extract")};
+  CodeExtractor CE(Blocks);
+  ASSERT_TRUE(CE.isEligible());
+
+  CodeExtractorAnalysisCache CEAC(*Func);
+  Function *Outlined = CE.extractCodeRegion(CEAC);
+  ASSERT_TRUE(Outlined);
+  EXPECT_FALSE(verifyFunction(*Outlined, &errs()));
+  EXPECT_FALSE(verifyFunction(*Func, &errs()));
+
+  // The size of %var is not an input, so %var stays and its address is
+  // passed; %fixed moves into the extracted function.
+  EXPECT_TRUE(getInstByName(Func, "var"));
+  EXPECT_FALSE(getInstByName(Func, "fixed"));
+  EXPECT_TRUE(getInstByName(Outlined, "fixed"));
+  EXPECT_EQ(Outlined->arg_size(), 1u);
+}
+
 } // end anonymous namespace
