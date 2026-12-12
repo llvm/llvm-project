@@ -265,3 +265,37 @@ void cleanup_const_partial() { new Throws[5]{1, 2, 3}; }
 // OGCG:   call void @_ZN6ThrowsD1Ev(ptr {{[^,]*}} %[[INIT_ELT]])
 // OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
 // OGCG:   resume { ptr, i32 }
+
+// The default constructor loop starts after the two explicit initializers.
+// When n == 2 the loop must be skipped entirely.
+void cleanup_dynamic(unsigned n) { new Throws[n]{1, 2}; }
+
+// CIR-LABEL: cir.func{{.*}} @_Z15cleanup_dynamicj(
+// CIR:   %[[N:.*]] = cir.cast integral %{{.*}} : !u32i -> !u64i
+// CIR:   cir.call @_ZN6ThrowsC1Ei(
+// CIR:   cir.call @_ZN6ThrowsC1Ei(%[[SECOND:[0-9]+]],
+// CIR:   %[[TAIL:.*]] = cir.ptr_stride inbounds %[[SECOND]],
+// CIR:   %[[TWO:.*]] = cir.const #cir.int<2> : !u64i
+// CIR:   %[[COUNT:.*]] = cir.sub %[[N]], %[[TWO]] : !u64i
+// CIR:   cir.ptr_stride inbounds %[[TAIL]], %[[COUNT]]
+// CIR:   %[[ZERO:.*]] = cir.const #cir.int<0> : !u64i
+// CIR:   %[[NONEMPTY:.*]] = cir.cmp ne %[[COUNT]], %[[ZERO]]
+// CIR:   cir.if %[[NONEMPTY]] {
+// CIR:     cir.do {
+// CIR:       cir.call @_ZN6ThrowsC1Ev(
+
+// The loop shares the partial-array cleanup with the explicit initializers.
+// LLVM-LABEL: define{{.*}} void @_Z15cleanup_dynamicj(
+// LLVM:   invoke void @_ZN6ThrowsC1Ei(
+// LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD:.*]]
+// LLVM:   invoke void @_ZN6ThrowsC1Ev(
+// LLVM-NEXT: to label %{{.*}} unwind label %[[LPAD]]
+// LLVM: [[LPAD]]:
+// LLVM:   call void @_ZN6ThrowsD1Ev(
+// LLVM:   call void @_ZdaPv(
+
+// OGCG-LABEL: define{{.*}} void @_Z15cleanup_dynamicj(
+// OGCG:   %[[N:.*]] = zext i32 %{{.*}} to i64
+// OGCG:   %[[COUNT:.*]] = sub i64 %[[N]], 2
+// OGCG:   icmp eq i64 %[[COUNT]], 0
+// OGCG:   invoke void @_ZN6ThrowsC1Ev(
