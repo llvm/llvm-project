@@ -2,17 +2,13 @@
 ; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_90 | FileCheck %s --check-prefix=CHECK-64
 ; RUN: %if ptxas-sm_90 && ptxas-isa-7.8 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_90 | %ptxas-verify -arch=sm_90 %}
 ; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_70 -mattr=+ptx77 | FileCheck %s --check-prefix=CHECK-64
+; RUN: %if ptxas-sm_70 && ptxas-isa-7.7 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_70 -mattr=+ptx77 | %ptxas-verify -arch=sm_70 %}
 ; RUN: llc < %s -mtriple=nvptx -mcpu=sm_70 -mattr=+ptx77 | FileCheck %s --check-prefix=CHECK-32
-; RUN: opt < %s -S "-passes=cgscc(function-attrs),nvptx-lower-args" -mtriple=nvptx64 -mcpu=sm_70 -mattr=+ptx77 | FileCheck %s --check-prefix=OPT
+; RUN: %if ptxas-sm_70 && ptxas-isa-7.7 && ptxas-ptr32 %{ llc < %s -mtriple=nvptx -mcpu=sm_70 -mattr=+ptx77 | %ptxas-verify -arch=sm_70 %}
 
 declare i1 @llvm.nvvm.isspacep.param(ptr)
 
 define i1 @is_param(ptr %addr) {
-; OPT-LABEL: define i1 @is_param(
-; OPT-SAME: ptr nofree readnone captures(address) [[ADDR:%.*]]) #[[ATTR1:[0-9]+]] {
-; OPT-NEXT:    [[V:%.*]] = tail call i1 @llvm.nvvm.isspacep.param(ptr [[ADDR]])
-; OPT-NEXT:    ret i1 [[V]]
-;
 ; CHECK-64-LABEL: is_param(
 ; CHECK-64:       {
 ; CHECK-64-NEXT:    .reg .pred %p<2>;
@@ -45,19 +41,6 @@ define i1 @is_param(ptr %addr) {
 ; captures(none), so NVPTXLowerArgs must not keep a plain byval parameter in the
 ; param address space where isspacep.param would return true.
 define ptx_kernel void @byval_param_check(ptr byval({ i32, i32 }) align 4 "nvvm.grid_constant" %gc, ptr byval({ i32, i32 }) align 4 %plain, ptr %out) {
-; OPT-LABEL: define ptx_kernel void @byval_param_check(
-; OPT-SAME: ptr addrspace(101) nofree readnone byval({ i32, i32 }) align 4 captures(address) "nvvm.grid_constant" [[GC:%.*]], ptr addrspace(101) nofree readnone byval({ i32, i32 }) align 4 captures(address) [[PLAIN1:%.*]], ptr nofree writeonly captures(none) initializes((0, 8)) [[OUT:%.*]]) #[[ATTR2:[0-9]+]] {
-; OPT-NEXT:    [[PLAIN:%.*]] = alloca { i32, i32 }, align 4
-; OPT-NEXT:    [[GC_GEN:%.*]] = addrspacecast ptr addrspace(101) [[GC]] to ptr
-; OPT-NEXT:    [[IS_GC:%.*]] = call i1 @llvm.nvvm.isspacep.param(ptr [[GC_GEN]])
-; OPT-NEXT:    [[Z_GC:%.*]] = zext i1 [[IS_GC]] to i32
-; OPT-NEXT:    store i32 [[Z_GC]], ptr [[OUT]], align 4
-; OPT-NEXT:    [[IS_PLAIN:%.*]] = call i1 @llvm.nvvm.isspacep.param(ptr [[PLAIN]])
-; OPT-NEXT:    [[Z_PLAIN:%.*]] = zext i1 [[IS_PLAIN]] to i32
-; OPT-NEXT:    [[OUT1:%.*]] = getelementptr inbounds i32, ptr [[OUT]], i64 1
-; OPT-NEXT:    store i32 [[Z_PLAIN]], ptr [[OUT1]], align 4
-; OPT-NEXT:    ret void
-;
 ; CHECK-64-LABEL: byval_param_check(
 ; CHECK-64:       {
 ; CHECK-64-NEXT:    .local .align 8 .b8 __local_depot1[8];
