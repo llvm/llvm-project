@@ -5583,9 +5583,8 @@ Instruction *InstCombinerImpl::visitXor(BinaryOperator &I) {
       if (RHSC->isSignMask() && match(Op0, m_Add(m_Value(X), m_APInt(C))))
         return BinaryOperator::CreateAdd(X, ConstantInt::get(Ty, *C + *RHSC));
 
-      // (X | C) ^ RHSC --> X ^ (C ^ RHSC) iff X & C == 0
-      if (match(Op0, m_Or(m_Value(X), m_APInt(C))) &&
-          MaskedValueIsZero(X, *C, &I))
+      // (or disjoint X, C) ^ RHSC --> X ^ (C ^ RHSC)
+      if (match(Op0, m_DisjointOr(m_Value(X), m_APInt(C))))
         return BinaryOperator::CreateXor(X, ConstantInt::get(Ty, *C ^ *RHSC));
 
       // When X is a power-of-two or zero and zero input is poison:
