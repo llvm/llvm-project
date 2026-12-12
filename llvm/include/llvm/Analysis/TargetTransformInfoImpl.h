@@ -694,6 +694,12 @@ public:
   }
 
   virtual unsigned getCacheLineSize() const { return 0; }
+
+  /// \return The per-occurrence store-to-load forwarding stall penalty in
+  /// cycles, or 0 if not modeled.
+  virtual InstructionCost getStoreLoadForwardingConflictCost() const {
+    return TTI::TCC_Free;
+  }
   virtual std::optional<unsigned>
   getCacheSize(TargetTransformInfo::CacheLevel Level) const {
     switch (Level) {

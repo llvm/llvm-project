@@ -40,6 +40,12 @@ public:
       : BaseT(TM, F.getDataLayout()), ST(TM->getSubtargetImpl(F)),
         TLI(ST->getTargetLowering()) {}
 
+  // A failed store-to-load forward is a CPU store-buffer stall. SPIR-V has no
+  // such model, so do not inherit the scheduling-model default.
+  InstructionCost getStoreLoadForwardingConflictCost() const override {
+    return 0;
+  }
+
   bool hasBranchDivergence(const Function *F = nullptr) const override {
     // Shader and OpenCL work-items execute divergently across invocations.
     return true;

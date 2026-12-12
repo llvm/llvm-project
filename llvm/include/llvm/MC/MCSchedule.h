@@ -321,6 +321,12 @@ struct MCSchedModel {
   unsigned MispredictPenalty;
   static constexpr unsigned DefaultMispredictPenalty = 10;
 
+  // StoreLoadForwardingPenalty is the typical number of extra cycles a load
+  // stalls when hardware store-to-load forwarding fails and the store must
+  // drain to cache. 0 means the hazard is not modeled.
+  unsigned StoreLoadForwardingPenalty;
+  static constexpr unsigned DefaultStoreLoadForwardingPenalty = 10;
+
   bool PostRAScheduler; // default value is false
 
   bool CompleteModel;

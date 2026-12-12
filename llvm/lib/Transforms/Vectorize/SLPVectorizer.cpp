@@ -53,6 +53,7 @@
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ScalarEvolution.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
+#include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -273,6 +274,33 @@ public:
   /// \returns the cost incurred by unwanted spills and fills, caused by
   /// holding live values over call sites.
   InstructionCost getSpillCost();
+
+  /// \returns true if \p LoadTE loses store-to-load forwarding against the
+  /// store anchored at \p BaseStore (widened by \p StoreE when non-null) in
+  /// \p L.
+  bool storeConflictsWithLoad(StoreInst *BaseStore, const TreeEntry *StoreE,
+                              const TreeEntry &LoadTE, const Loop *L);
+
+  /// \returns true if widening \p LoadTE creates a forwarding hazard with a
+  /// same-base store in the load's loop. A vector store entry of this tree is
+  /// checked once, at its full width. Stores widened by an earlier tree are
+  /// part of the same per-loop store list. The load width comes from \p LoadTE.
+  bool findStoreLoadForwardingHazardForLoad(const TreeEntry &LoadTE);
+
+  /// Returns the constant loop-carried byte stride of \p Ptr in \p L, i.e. the
+  /// step of its affine SCEV recurrence, 0 when \p Ptr is loop-invariant (it
+  /// never moves, so its "stride" is trivially constant), or std::nullopt when
+  /// \p Ptr is neither a simple affine recurrence in \p L with a constant step
+  /// nor loop-invariant. This is the same notion as LoopAccessAnalysis's
+  /// CommonStride; it is computed here directly from ScalarEvolution rather
+  /// than via getPtrStride, whose no-wrap versioning and
+  /// PredicatedScalarEvolution machinery is meant for legality, not costing.
+  std::optional<int64_t> getConstantLoopStrideInBytes(Value *Ptr,
+                                                      const Loop *L) const;
+
+  /// Penalty for one store-to-load forwarding failure, or 0 when the target
+  /// cost is 0 or the cost kind is not throughput or latency.
+  InstructionCost getSTLFCost() const;
 
   TargetTransformInfo::TargetCostKind getCostKind() const { return CostKind; }
 
@@ -4094,6 +4122,12 @@ private:
 
   /// Scalar fallback blocks.
   SmallPtrSet<BasicBlock *, 4> ScalarFallbackBlocks;
+
+  /// Simple stores of each loop with their underlying objects, collected on
+  /// first use. Lives for the whole BoUpSLP, not one candidate.
+  SmallDenseMap<const Loop *,
+                SmallVector<std::pair<const Value *, StoreInst *>>>
+      LoopSimpleStores;
 
   /// Blocks for which a runtime-checks versioning attempt was made
   /// and did not produce a profitable versioning.
@@ -18936,6 +18970,16 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
       case TreeEntry::NeedToGather:
         llvm_unreachable("Unexpected vectorization state.");
       }
+      // Charge the store-to-load forwarding penalty on the load entry so
+      // trimming that keeps the load scalar drops the penalty. Only
+      // single-window load forms have a constant contiguous byte span for the
+      // hazard check.
+      if (E->State == TreeEntry::Vectorize ||
+          E->State == TreeEntry::CompressVectorize) {
+        if (InstructionCost STLFCost = getSTLFCost();
+            STLFCost != 0 && findStoreLoadForwardingHazardForLoad(*E))
+          VecLdCost += STLFCost;
+      }
       return VecLdCost + CommonCost;
     };
 
@@ -27103,6 +27147,12 @@ Value *BoUpSLP::vectorizeTree(TreeEntry *E) {
         ST = Inst;
       }
 
+      if (E->State == TreeEntry::Vectorize)
+        if (auto It = LoopSimpleStores.find(LI->getLoopFor(ST->getParent()));
+            It != LoopSimpleStores.end())
+          It->second.emplace_back(getUnderlyingObject(Ptr),
+                                  cast<StoreInst>(ST));
+
       Value *V = PropagateIRFlags(ST);
 
       E->VectorizedValue = V;
@@ -31923,6 +31973,277 @@ bool SLPVectorizerPass::runImpl(Function &F, ScalarEvolution *SE_,
   // caller can drop CFG-analysis preservation only when necessary.
   CFGChanged = R.isCFGChanged();
   return Changed;
+}
+
+std::optional<int64_t>
+BoUpSLP::getConstantLoopStrideInBytes(Value *Ptr, const Loop *L) const {
+  using namespace SCEVPatternMatch;
+  const SCEV *PtrSCEV = SE->getSCEV(Ptr);
+  if (SE->isLoopInvariant(PtrSCEV, L))
+    return 0;
+  const APInt *Step;
+  if (!match(PtrSCEV, m_scev_AffineAddRec(m_SCEV(), m_scev_APInt(Step),
+                                          m_SpecificLoop(L))) ||
+      Step->getSignificantBits() > 63)
+    return std::nullopt;
+  return Step->getSExtValue();
+}
+
+InstructionCost BoUpSLP::getSTLFCost() const {
+  if (CostKind != TTI::TCK_RecipThroughput && CostKind != TTI::TCK_Latency)
+    return 0;
+  return TTI->getStoreLoadForwardingConflictCost();
+}
+
+bool BoUpSLP::storeConflictsWithLoad(StoreInst *BaseStore,
+                                     const TreeEntry *StoreE,
+                                     const TreeEntry &LoadTE, const Loop *L) {
+  assert(BaseStore && "Expected a valid base store");
+  unsigned VF = StoreE ? StoreE->Scalars.size() : 1;
+
+  Type *StoreTy = BaseStore->getValueOperand()->getType();
+  TypeSize StoreSize = DL->getTypeStoreSize(StoreTy);
+  if (StoreSize.isScalable() || StoreSize.isZero())
+    return false;
+  uint64_t ElementSize =
+      DL->getTypeStoreSize(StoreTy->getScalarType()).getFixedValue();
+  uint64_t VectorStoreBytes =
+      SaturatingMultiply<uint64_t>(VF, StoreSize.getFixedValue());
+  LLVM_DEBUG(dbgs() << "SLP: STLF check: VF=" << VF
+                    << " ElementSize=" << ElementSize
+                    << " VectorStoreBytes=" << VectorStoreBytes << "\n");
+
+  auto *LoadI = LoadTE.getFirstLoad();
+  // Take the distance in bytes: a load need not start on a store element.
+  Type *ByteTy = Type::getInt8Ty(LoadI->getContext());
+  std::optional<int64_t> ByteDiff =
+      getPointersDiff(ByteTy, BaseStore->getPointerOperand(), ByteTy,
+                      LoadI->getPointerOperand(), *DL, *SE,
+                      /*StrictCheck=*/true);
+  if (!ByteDiff)
+    return false;
+
+  // A widened load accesses the whole vector at once, so its effective width
+  // is the number of emitted lanes * element size, not one element. Such a
+  // wide load can straddle two wide stores even when perfectly aligned, which
+  // the misalignment-only test would miss. Use the count of distinct scalars
+  // actually loaded from memory (not the reuse-inflated vector factor); for an
+  // interleaved entry Scalars already lists every lane across all streams, so
+  // it is not rescaled by the interleave factor again here. A compress entry
+  // loads its whole masked span, which is wider than the kept scalars.
+  TypeSize LoadEltSize = DL->getTypeStoreSize(LoadI->getType());
+  if (LoadEltSize.isScalable() || LoadEltSize.isZero() ||
+      LoadEltSize.getFixedValue() > static_cast<uint64_t>(INT64_MAX))
+    return false;
+  uint64_t LoadEltBytes = LoadEltSize.getFixedValue();
+  uint64_t LoadElementSize;
+  int64_t Offset = *ByteDiff;
+  if (LoadTE.State == TreeEntry::CompressVectorize) {
+    // getEntryCost records the compress span before this hazard check.
+    LoadElementSize = DL->getTypeStoreSize(
+                            Candidate.CompressEntryToData.at(&LoadTE).LoadVecTy)
+                          .getFixedValue();
+  } else {
+    LoadElementSize =
+        SaturatingMultiply<uint64_t>(LoadEltBytes, LoadTE.Scalars.size());
+    // Leading non-load lanes move the emitted vector load below its first load.
+    uint64_t LoadShift = getVectorLoadShift(LoadTE.Scalars);
+    if (LoadShift > static_cast<uint64_t>(INT64_MAX) ||
+        SubOverflow(Offset, static_cast<int64_t>(LoadShift), Offset))
+      return false;
+  }
+  // The forwarding window below is 8 * ElementSize iterations.
+  if (VectorStoreBytes > static_cast<uint64_t>(INT64_MAX) ||
+      LoadElementSize > static_cast<uint64_t>(INT64_MAX) ||
+      ElementSize > static_cast<uint64_t>(INT64_MAX) / 8)
+    return false;
+  const auto StoreBytes = static_cast<int64_t>(VectorStoreBytes);
+  const auto LoadBytes = static_cast<int64_t>(LoadElementSize);
+  bool OverlapsStore = Offset < StoreBytes && Offset > -LoadBytes;
+  bool PartialOverlap = Offset < 0 || Offset > StoreBytes - LoadBytes;
+  // Same-iteration forwarding depends on the scalars that share bytes, not on
+  // the lane-0 anchors. Order starts at the main op and moves to a later
+  // non-copyable scalar when the bundle extends past it.
+  auto StorePrecedesLoad = [&]() {
+    BasicBlock *StoreBB = BaseStore->getParent();
+    Instruction *LoadAnchor = LoadTE.getMainOp();
+    BasicBlock *LoadBB = LoadAnchor->getParent();
+    // Different blocks: the vector load is emitted in the main op's block, so
+    // block dominance is the whole check. Same-block order is decided below
+    // from the scalars that actually overlap.
+    if (StoreBB != LoadBB)
+      return DT->dominates(BaseStore, LoadAnchor);
+    const uint64_t StoreEltBytes = StoreSize.getFixedValue();
+    auto GetStoreAt = [&](int64_t ByteOff) -> StoreInst * {
+      if (!StoreE)
+        return BaseStore;
+      uint64_t Idx = static_cast<uint64_t>(ByteOff) / StoreEltBytes;
+      if (Idx >= StoreE->Scalars.size())
+        return nullptr;
+      auto *SI = dyn_cast<StoreInst>(StoreE->Scalars[Idx]);
+      if (!SI || SI->getParent() != StoreBB)
+        return nullptr;
+      return SI;
+    };
+    // A gap or undef lane has no scalar to order against. Start at the anchor
+    // and move to a later non-copyable scalar in this block when the bundle
+    // extends past it. Copyable lanes are not part of the bundle.
+    auto LastInBlock = [&](const TreeEntry &TE,
+                           Instruction *Fallback) -> Instruction * {
+      Instruction *Last = Fallback;
+      for (Instruction *I : make_isa_range<Instruction>(TE.Scalars))
+        if (I->getParent() == StoreBB && !TE.isCopyableElement(I) &&
+            Last->comesBefore(I))
+          Last = I;
+      return Last;
+    };
+    auto AnchorPrecedes = [&]() {
+      Instruction *StorePos =
+          StoreE ? LastInBlock(*StoreE, BaseStore) : BaseStore;
+      return StorePos->comesBefore(LastInBlock(LoadTE, LoadAnchor));
+    };
+    if (LoadTE.State == TreeEntry::CompressVectorize) {
+      for (Value *V : LoadTE.Scalars) {
+        auto *LI = dyn_cast<LoadInst>(V);
+        if (!LI || LI->getParent() != StoreBB)
+          continue;
+        std::optional<int64_t> LOff = getPointersDiff(
+            ByteTy, BaseStore->getPointerOperand(), ByteTy,
+            LI->getPointerOperand(), *DL, *SE, /*StrictCheck=*/true);
+        if (!LOff || *LOff >= StoreBytes ||
+            *LOff <= -static_cast<int64_t>(LoadEltBytes))
+          continue;
+        StoreInst *SI = GetStoreAt(std::max<int64_t>(0, *LOff));
+        if (!SI)
+          continue;
+        return SI->comesBefore(LI);
+      }
+      return AnchorPrecedes();
+    }
+    // Bytes of the store covered by the load, [Lo, Hi). StoreBytes and
+    // LoadBytes are in [1, INT64_MAX] and OverlapsStore holds, so this
+    // intersection is non-empty and the sums and lane products below cannot
+    // overflow.
+    int64_t Lo = std::max<int64_t>(0, Offset);
+    int64_t Hi =
+        Offset <= StoreBytes - LoadBytes ? Offset + LoadBytes : StoreBytes;
+    uint64_t FirstLane =
+        (static_cast<uint64_t>(Lo) - static_cast<uint64_t>(Offset)) /
+        LoadEltBytes;
+    uint64_t LastLane =
+        (static_cast<uint64_t>(Hi - 1) - static_cast<uint64_t>(Offset)) /
+        LoadEltBytes;
+    assert(FirstLane <= LastLane && LastLane < LoadTE.Scalars.size() &&
+           "Overlap lane out of range");
+    for (uint64_t Lane = FirstLane; Lane <= LastLane; ++Lane) {
+      auto *LI = dyn_cast<LoadInst>(LoadTE.Scalars[Lane]);
+      if (!LI || LI->getParent() != StoreBB)
+        continue;
+      int64_t ByteOff =
+          std::max(Lo, Offset + static_cast<int64_t>(Lane * LoadEltBytes));
+      if (StoreInst *SI = GetStoreAt(ByteOff))
+        return SI->comesBefore(LI);
+    }
+    return AnchorPrecedes();
+  };
+  if (OverlapsStore && StorePrecedesLoad())
+    return PartialOverlap;
+  // Without a constant step nothing shows that a later iteration re-reads the
+  // stored bytes. A loop-invariant address overlaps on every iteration, so the
+  // same overlap test applies when the store does not dominate the load.
+  std::optional<int64_t> StoreStride =
+      getConstantLoopStrideInBytes(BaseStore->getPointerOperand(), L);
+  if (!StoreStride)
+    return false;
+  if (*StoreStride == 0)
+    return OverlapsStore && PartialOverlap;
+  // A descending loop mirrors an ascending one: reflect the addresses so the
+  // bytes written by earlier iterations always lie below the store.
+  if (*StoreStride < 0 && SubOverflow(StoreBytes - LoadBytes, Offset, Offset))
+    return false;
+  if (Offset >= StoreBytes)
+    return false;
+  // A later iteration re-reads the stored bytes only if some k >= 1 gives
+  //   -(Offset + LoadBytes) < k * |S| < StoreBytes - Offset.
+  uint64_t Stride = static_cast<uint64_t>(std::abs(*StoreStride));
+  uint64_t Hi =
+      static_cast<uint64_t>(StoreBytes) - static_cast<uint64_t>(Offset);
+  uint64_t K = 1;
+  if (Offset < -LoadBytes) {
+    uint64_t Lo = -static_cast<uint64_t>(Offset) - LoadElementSize;
+    if (Lo >= Stride)
+      K = Lo / Stride + 1;
+  }
+  if (K > (Hi - 1) / Stride)
+    return false;
+  uint64_t Shift = Stride * K;
+  // Earlier stores repeat every Stride bytes, the tiled predicate below assumes
+  // every VectorStoreBytes. Otherwise the youngest overlapping store, K
+  // iterations back, must cover the load inside the forwarding window.
+  if (Stride != VectorStoreBytes)
+    return K < 8 * ElementSize &&
+           ((Offset < 0 && Shift < -static_cast<uint64_t>(Offset)) ||
+            LoadElementSize > Hi - Shift);
+  uint64_t Distance = -static_cast<uint64_t>(Offset);
+  LLVM_DEBUG(dbgs() << "SLP: STLF: load=" << *LoadI << " distance=" << Distance
+                    << " bytes from chain base\n");
+  // Conflict if the load overlaps two wide stores within the recency window,
+  // either because it is misaligned or because the load itself is wider than
+  // the wide store and overruns its window.
+  if (!MemoryDepChecker::isStoreLoadForwardingConflict(
+          Distance, VectorStoreBytes, ElementSize, LoadElementSize))
+    return false;
+  LLVM_DEBUG(
+      dbgs() << "SLP: Store-load forwarding conflict: widened load, distance "
+             << Distance << " bytes, vector store width " << VectorStoreBytes
+             << " bytes, load width " << LoadElementSize
+             << " bytes, misalignment " << (Distance % VectorStoreBytes)
+             << "\n");
+  return true;
+}
+
+bool BoUpSLP::findStoreLoadForwardingHazardForLoad(const TreeEntry &LoadTE) {
+  // The wide load is emitted in the main op's block. A copyable first load
+  // may sit in a predecessor, so only the address comes from that load.
+  const Loop *LoadL = LI->getLoopFor(LoadTE.getMainOp()->getParent());
+  if (!LoadL)
+    return false;
+
+  Value *LoadBase =
+      getUnderlyingObject(LoadTE.getFirstLoad()->getPointerOperand());
+  auto [It, Inserted] = LoopSimpleStores.try_emplace(LoadL);
+  if (Inserted) {
+    for (BasicBlock *BB : LoadL->blocks()) {
+      if (LI->getLoopFor(BB) != LoadL || ScalarFallbackBlocks.contains(BB))
+        continue;
+      for (Instruction &I : *BB)
+        if (auto *SI = dyn_cast<StoreInst>(&I); SI && SI->isSimple())
+          It->second.emplace_back(getUnderlyingObject(SI->getPointerOperand()),
+                                  SI);
+    }
+  }
+  for (auto [StoreBase, StoreI] : It->second) {
+    if (StoreBase != LoadBase || isDeleted(StoreI))
+      continue;
+    // A vector store entry of this tree is checked once, at its full width.
+    const TreeEntry *StoreE = nullptr;
+    ArrayRef<TreeEntry *> StoreEntries = getTreeEntries(StoreI);
+    if (auto *StoreEIt =
+            find_if(StoreEntries,
+                    [&](const TreeEntry *StoreTE) {
+                      return StoreTE->State == TreeEntry::Vectorize &&
+                             !Shared.DeletedNodes.contains(StoreTE) &&
+                             !Shared.TransformedToGatherNodes.contains(StoreTE);
+                    });
+        StoreEIt != StoreEntries.end()) {
+      if ((*StoreEIt)->getMainOp() != StoreI)
+        continue;
+      StoreE = *StoreEIt;
+    }
+    if (storeConflictsWithLoad(StoreI, StoreE, LoadTE, LoadL))
+      return true;
+  }
+  return false;
 }
 
 std::optional<bool>
