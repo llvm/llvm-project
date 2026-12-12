@@ -123,22 +123,23 @@
 ; CUDA-NEXT: }
 
 ; The hidden slow path of clang's per-TU lazy managed runtime initializer.
-;      CUDA: define hidden i8 @__cuda_init_managed_rt_module() {
+;      CUDA: define hidden i8 @__cuda_init_managed_rt_module() #[[INIT_ATTR:[0-9]+]] {
 ; CUDA-NEXT: entry:
-; CUDA-NEXT:   %0 = load i8, ptr @__cuda_managed_rt_module_inited, align 1
+; CUDA-NEXT:   %0 = load atomic i8, ptr @__cuda_managed_rt_module_inited acquire, align 1
 ; CUDA-NEXT:   %1 = icmp ne i8 %0, 0
 ; CUDA-NEXT:   br i1 %1, label %exit, label %init
 
 ; CUDA:      init:
 ; CUDA-NEXT:   %2 = load ptr, ptr @.cuda.binary_handle, align 8
 ; CUDA-NEXT:   %3 = call i8 @__cudaInitModule(ptr %2)
-; CUDA-NEXT:   store i8 %3, ptr @__cuda_managed_rt_module_inited, align 1
+; CUDA-NEXT:   store atomic i8 %3, ptr @__cuda_managed_rt_module_inited release, align 1
 ; CUDA-NEXT:   br label %exit
 
 ; CUDA:      exit:
 ; CUDA-NEXT:   %4 = phi i8 [ %0, %entry ], [ %3, %init ]
 ; CUDA-NEXT:   ret i8 %4
 ; CUDA-NEXT: }
+; CUDA: attributes #[[INIT_ATTR]] = { nounwind }
 
 ; RUN: llvm-offload-wrapper --triple=x86_64-unknown-linux-gnu -kind=sycl %s -o %t.bc
 ; RUN: llvm-dis %t.bc -o - | FileCheck %s --check-prefix=SYCL

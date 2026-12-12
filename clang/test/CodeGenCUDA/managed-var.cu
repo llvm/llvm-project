@@ -12,7 +12,8 @@
 
 // RUN: %clang_cc1 -triple x86_64-gnu-linux -std=c++11 \
 // RUN:   -emit-llvm -fgpu-rdc -cuid=abc -o - -x hip %s > %t.host
-// RUN: cat %t.host | FileCheck -check-prefixes=COMMON,HOST,RDC %s
+// RUN: cat %t.host | FileCheck -check-prefixes=COMMON,HOST,RDC \
+// RUN:   --implicit-check-not='@.offloading.entry.ex' %s
 
 // Check device and host compilation use the same postfix for static
 // variable name.
@@ -33,15 +34,20 @@
 // RUN:   | FileCheck -check-prefixes=COMMON,HOST,CUDA-H,NORDC %s
 
 // RUN: %clang_cc1 -triple x86_64-gnu-linux -std=c++11 \
-// RUN:   -emit-llvm -fgpu-rdc -cuid=abc -o - -x cuda %s \
-// RUN:   -fcuda-include-gpubinary %t.fatbin > %t.host
+// RUN:   -emit-llvm -fgpu-rdc -cuid=abc -o - -x cuda %s > %t.host
 // RUN: cat %t.host \
-// RUN:   | FileCheck -check-prefixes=COMMON,HOST,RDC %s
+// RUN:   | FileCheck -check-prefixes=COMMON,HOST,RDC,CUDA-RDC \
+// RUN:     --implicit-check-not='@.offloading.entry.ex' %s
 
 // Check device and host compilation use the same postfix for static
 // variable name.
 
 // RUN: cat %t.dev %t.host | FileCheck -check-prefix=CUDA-POSTFIX %s
+
+// For CUDA 9.0+ the size parameter of __cudaRegisterManagedVar is size_t.
+// RUN: %clang_cc1 -triple x86_64-gnu-linux -std=c++11 -target-sdk-version=11.0 \
+// RUN:   -emit-llvm -o - -x cuda %s -fcuda-include-gpubinary %t.fatbin \
+// RUN:   | FileCheck -check-prefixes=SDK11 %s
 
 #include "Inputs/cuda.h"
 
@@ -94,16 +100,15 @@ extern __managed__ int ex;
 static __managed__ int sx = 1;
 
 // With RDC the host emits offloading entries instead of runtime registration.
+// Extern managed declarations (ex) are checked absent via --implicit-check-not.
 // RDC-DAG: @.offloading.entry.x = {{.*}}ptr @x.managed{{.*}}ptr @x
 // RDC-DAG: @.offloading.entry._ZL2sx{{.*}} = {{.*}}ptr @_ZL2sx.managed{{.*}}ptr @_ZL2sx
 
-// DEV-DAG: @llvm.compiler.used
-// DEV-SAME-DAG: @x.managed
-// DEV-SAME-DAG: @x
-// DEV-SAME-DAG: @v.managed
-// DEV-SAME-DAG: @v
-// DEV-SAME-DAG: @_ZL2sx.managed
-// DEV-SAME-DAG: @_ZL2sx
+// HIP keeps both the value holder and the pointer through to the device binary.
+// HIP-D: @llvm.compiler.used = {{.*}}@x.managed to ptr){{.*}}@x to ptr){{.*}}@v.managed to ptr){{.*}}@v to ptr){{.*}}@_ZL2sx{{.*}}.managed to ptr){{.*}}@__hip_cuid_{{.*}} to ptr)
+// CUDA device code accesses managed variables directly; they must stay in the
+// device image even when unused or of local linkage.
+// CUDA-D: @llvm.compiler.used = {{.*}}@x to ptr){{.*}}@v to ptr){{.*}}@v2 to ptr){{.*}}@_ZL2sx{{.*}} to ptr){{.*}}@_ZN8gh1980791xE to ptr)
 
 // Force ex and sx mitted in device compilation.
 __global__ void foo(int *z) {
@@ -189,6 +194,10 @@ float addr_taken2() {
 }
 
 // COMMON-LABEL: define {{.*}}@_Z5load4v()
+// A host access to an extern managed variable in RDC mode goes through the
+// per-TU lazy initializer as well.
+// CUDA-RDC: entry:
+// CUDA-RDC-NEXT:   call void @__cuda_init_managed_rt()
 // HIP-D:  %ld.managed = load ptr addrspace(1), ptr addrspace(1) @ex, align 4
 // HIP-D:  %0 = addrspacecast ptr addrspace(1) %ld.managed to ptr
 // HIP-D:  [[LOAD:%.*]] = load i32, ptr %0, align 4
@@ -228,9 +237,12 @@ __device__ __host__ void f() {
 // HIP-H-DAG: declare void @__hipRegisterManagedVar(ptr, ptr, ptr, ptr, i64, i32)
 
 // CUDA-H-DAG: __cudaRegisterManagedVar({{.*}}, ptr @x, ptr @[[DEVNAMEX]], ptr @[[DEVNAMEX]], i32 0, i32 4, i32 0, i32 0)
-// CUDA-H-DAG: __cudaRegisterManagedVar({{.*}}, ptr @_ZL2sx,  ptr @[[DEVNAMESX]], ptr @[[DEVNAMESX]]
+// CUDA-H-DAG: __cudaRegisterManagedVar({{.*}}, ptr @_ZL2sx, ptr @[[DEVNAMESX]], ptr @[[DEVNAMESX]]
 // CUDA-H-NOT: __cudaRegisterManagedVar({{.*}}, ptr @ex
 // CUDA-H-DAG: declare void @__cudaRegisterManagedVar(ptr, ptr, ptr, ptr, i32, i32, i32, i32)
+
+// For CUDA 9.0+ the size parameter is size_t.
+// SDK11: __cudaRegisterManagedVar({{.*}}, ptr @x, {{.*}}, {{.*}}, i32 0, i64 4, i32 0, i32 0)
 
 // HIP is unaffected: no lazy initializer is emitted.
 // HIP-H-NOT: __cuda_init_managed_rt

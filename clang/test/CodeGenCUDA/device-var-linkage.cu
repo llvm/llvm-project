@@ -9,7 +9,8 @@
 // RUN:   | FileCheck -check-prefixes=HOST,HIP-H,NORDC-H %s
 // RUN: %clang_cc1 -triple x86_64-unknown-gnu-linux \
 // RUN:   -fgpu-rdc -cuid=abc -emit-llvm -o - -x hip %s \
-// RUN:   | FileCheck -check-prefixes=HOST,RDC-H %s
+// RUN:   | FileCheck -check-prefixes=HOST,RDC-H \
+// RUN:     --implicit-check-not='@.offloading.entry.ev3' %s
 
 // RUN: %clang_cc1 -triple nvptx -fcuda-is-device \
 // RUN:   -emit-llvm -o - -x cuda %s \
@@ -24,7 +25,8 @@
 // RUN:   | FileCheck -check-prefixes=HOST,CUDA-H,NORDC-H %s
 // RUN: %clang_cc1 -triple x86_64-unknown-gnu-linux \
 // RUN:   -fgpu-rdc -cuid=abc -emit-llvm -o - -x cuda %s \
-// RUN:   | FileCheck -check-prefixes=HOST,RDC-H %s
+// RUN:   | FileCheck -check-prefixes=HOST,RDC-H \
+// RUN:     --implicit-check-not='@.offloading.entry.ev3' %s
 
 #include "Inputs/cuda.h"
 
@@ -99,6 +101,7 @@ __device__ __host__ int fun1() {
 // CUDA-H: cudaRegisterManagedVar({{.*}}@_ZL3sv3
 
 // With RDC the host emits offloading entries instead of runtime registration.
+// Extern managed declarations (ev3) are checked absent via --implicit-check-not.
 // RDC-H-DAG: @.offloading.entry.v1
 // RDC-H-DAG: @.offloading.entry.v2
 // RDC-H-DAG: @.offloading.entry.v3
