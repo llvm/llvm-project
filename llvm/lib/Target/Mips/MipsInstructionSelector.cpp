@@ -19,6 +19,7 @@
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MachineJumpTableInfo.h"
 #include "llvm/IR/IntrinsicsMips.h"
+#include "llvm/Support/MathExtras.h"
 
 #define DEBUG_TYPE "mips-isel"
 
@@ -180,6 +181,26 @@ bool MipsInstructionSelector::materialize32BitImm(Register DestReg, APInt Imm,
   constrainSelectedInstRegOperands(*LUi, TII, TRI, RBI);
   constrainSelectedInstRegOperands(*ORi, TII, TRI, RBI);
   return true;
+}
+
+// MSA memory instructions encode a signed 10-bit offset scaled by element size.
+static bool isValidLoadStoreOffset(unsigned Opc, int64_t Offset) {
+  switch (Opc) {
+  case Mips::LD_B:
+  case Mips::ST_B:
+    return isInt<10>(Offset);
+  case Mips::LD_H:
+  case Mips::ST_H:
+    return isShiftedInt<10, 1>(Offset);
+  case Mips::LD_W:
+  case Mips::ST_W:
+    return isShiftedInt<10, 2>(Offset);
+  case Mips::LD_D:
+  case Mips::ST_D:
+    return isShiftedInt<10, 3>(Offset);
+  default:
+    return isInt<16>(Offset);
+  }
 }
 
 /// When I.getOpcode() is returned, we failed to select MIPS instruction opcode.
@@ -492,6 +513,11 @@ bool MipsInstructionSelector::select(MachineInstr &I) {
     const unsigned NewOpc = selectLoadStoreOpCode(I, MRI);
     if (NewOpc == I.getOpcode())
       return false;
+
+    if (!isValidLoadStoreOffset(NewOpc, SignedOffset)) {
+      BaseAddr = I.getOperand(1);
+      SignedOffset = 0;
+    }
 
     MI = BuildMI(MBB, I, I.getDebugLoc(), TII.get(NewOpc))
              .add(I.getOperand(0))
