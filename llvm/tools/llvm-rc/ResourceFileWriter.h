@@ -13,6 +13,7 @@
 #ifndef LLVM_TOOLS_LLVMRC_RESOURCESERIALIZATOR_H
 #define LLVM_TOOLS_LLVMRC_RESOURCESERIALIZATOR_H
 
+#include "ResourceScriptCppFilter.h"
 #include "ResourceScriptStmt.h"
 #include "ResourceVisitor.h"
 
@@ -42,6 +43,23 @@ struct WriterParams {
   StringRef InputFilePath;            // The full path of the input file.
   int CodePage = CpAcp;               // The codepage for interpreting characters.
   bool ShowIncludes = false;          // Report resource-file dependencies.
+
+  // The filtered script that the resource strings point into, together with
+  // the code pages that its `#pragma code_page` directives declared. The two
+  // recover the code page in effect where a string was written; see
+  // CodePageTable.
+  StringRef Script;
+  const CodePageTable *CodePages = nullptr;
+
+  // Returns the code page that Str should be interpreted with. Str is expected
+  // to point into Script; a string from anywhere else (a synthesized one, say)
+  // is interpreted with the default code page.
+  int getCodePage(StringRef Str) const {
+    if (!CodePages || CodePages->empty() || Str.data() < Script.data() ||
+        Str.data() > Script.data() + Script.size())
+      return CodePage;
+    return CodePages->lookup(Str.data() - Script.data(), CodePage);
+  }
 };
 
 class ResourceFileWriter : public Visitor {
