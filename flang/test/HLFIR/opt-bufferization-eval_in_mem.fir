@@ -120,3 +120,80 @@ func.func private @_QFcapturedPg() -> !fir.array<3xi32> attributes {fir.host_sym
 // CHECK: %[[EXPR:[^ ]+]] = hlfir.as_expr %[[T]]#0
 // CHECK: hlfir.assign %[[EXPR]] to %[[A]]#0
 // CHECK: return
+
+// Derived type function results: the LHS can be used to evaluate the result
+// only if its assignment is a plain copy of the storage.
+fir.type_info @_QMmTplain nodestroy nofinal : !fir.type<_QMmTplain{v:i64}>
+fir.type_info @_QMmTfinal : !fir.type<_QMmTfinal{v:i64}>
+func.func private @_QMmPmk_plain() -> !fir.array<2x!fir.type<_QMmTplain{v:i64}>>
+func.func private @_QMmPmk_final() -> !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>
+func.func private @_QMmPmk_holder() -> !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+
+func.func @_QPtest_record_plain(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>) {
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFtest_record_plainEx") : (!fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>, !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>)
+  %3 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<2x!fir.type<_QMmTplain{v:i64}>> {
+  ^bb0(%arg1: !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>):
+    %4 = fir.call @_QMmPmk_plain() : () -> !fir.array<2x!fir.type<_QMmTplain{v:i64}>>
+    fir.save_result %4 to %arg1(%1) : !fir.array<2x!fir.type<_QMmTplain{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>, !fir.shape<1>
+  }
+  hlfir.assign %3 to %2#0 : !hlfir.expr<2x!fir.type<_QMmTplain{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTplain{v:i64}>>>
+  hlfir.destroy %3 : !hlfir.expr<2x!fir.type<_QMmTplain{v:i64}>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_record_plain(
+// CHECK:         %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFtest_record_plainEx")
+// CHECK:         %[[RES:.*]] = fir.call @_QMmPmk_plain()
+// CHECK:         fir.save_result %[[RES]] to %[[X]]#0
+// CHECK-NOT:     hlfir.assign
+// CHECK:         return
+
+// The type of the LHS may need finalization.
+func.func @_QPtest_record_final(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>) {
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFtest_record_finalEx") : (!fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>)
+  %3 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>> {
+  ^bb0(%arg1: !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>):
+    %4 = fir.call @_QMmPmk_final() : () -> !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>
+    fir.save_result %4 to %arg1(%1) : !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>, !fir.shape<1>
+  }
+  hlfir.assign %3 to %2#0 : !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTfinal{v:i64}>>>
+  hlfir.destroy %3 : !hlfir.expr<2x!fir.type<_QMmTfinal{v:i64}>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_record_final(
+// CHECK-DAG:     %[[TMP:.*]] = fir.alloca !fir.array<2x!fir.type<_QMmTfinal{v:i64}>>
+// CHECK-DAG:     %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFtest_record_finalEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         %[[RES:.*]] = fir.call @_QMmPmk_final()
+// CHECK:         fir.save_result %[[RES]] to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0
+
+// A derived type component may have a type-bound defined assignment.
+func.func @_QPtest_record_component(%arg0: !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>) {
+  %c2 = arith.constant 2 : index
+  %0 = fir.dummy_scope : !fir.dscope
+  %1 = fir.shape %c2 : (index) -> !fir.shape<1>
+  %2:2 = hlfir.declare %arg0(%1) dummy_scope %0 arg 1 uniq_name("_QFtest_record_componentEx") : (!fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>, !fir.shape<1>, !fir.dscope) -> (!fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>, !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>)
+  %3 = hlfir.eval_in_mem shape %1 : (!fir.shape<1>) -> !hlfir.expr<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>> {
+  ^bb0(%arg1: !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>):
+    %4 = fir.call @_QMmPmk_holder() : () -> !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+    fir.save_result %4 to %arg1(%1) : !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>, !fir.shape<1>
+  }
+  hlfir.assign %3 to %2#0 : !hlfir.expr<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>, !fir.ref<!fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>>
+  hlfir.destroy %3 : !hlfir.expr<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+  return
+}
+// CHECK-LABEL: func.func @_QPtest_record_component(
+// CHECK-DAG:     %[[TMP:.*]] = fir.alloca !fir.array<2x!fir.type<_QMmTholder{a:!fir.type<_QMmTasg{v:i64}>}>>
+// CHECK-DAG:     %[[X:.*]]:2 = hlfir.declare {{.*}}uniq_name("_QFtest_record_componentEx")
+// CHECK:         %[[T:.*]]:2 = hlfir.declare %[[TMP]]
+// CHECK:         %[[RES:.*]] = fir.call @_QMmPmk_holder()
+// CHECK:         fir.save_result %[[RES]] to %[[T]]#1
+// CHECK:         %[[EXPR:.*]] = hlfir.as_expr %[[T]]#0
+// CHECK:         hlfir.assign %[[EXPR]] to %[[X]]#0

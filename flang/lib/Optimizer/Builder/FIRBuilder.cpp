@@ -1464,12 +1464,19 @@ static bool recordTypeCanBeMemCopied(fir::RecordType recordType) {
 }
 
 static bool mayHaveFinalizer(fir::RecordType recordType,
-                             fir::FirOpBuilder &builder) {
-  if (auto typeInfo = builder.getModule().lookupSymbol<fir::TypeInfoOp>(
-          recordType.getName()))
+                             mlir::ModuleOp module) {
+  if (auto typeInfo =
+          module.lookupSymbol<fir::TypeInfoOp>(recordType.getName()))
     return !typeInfo.getNoFinal();
   // No info, be pessimistic.
   return true;
+}
+
+bool fir::factory::canAssignRecordWithCopy(fir::RecordType recordType,
+                                           mlir::ModuleOp module,
+                                           bool needFinalization) {
+  return !(needFinalization && mayHaveFinalizer(recordType, module)) &&
+         recordTypeCanBeMemCopied(recordType);
 }
 
 void fir::factory::genRecordAssignment(fir::FirOpBuilder &builder,
@@ -1508,8 +1515,8 @@ void fir::factory::genRecordAssignment(fir::FirOpBuilder &builder,
   bool noOverlap =
       isTemporaryLHS || (aa.alias(fir::getBase(lhs), fir::getBase(rhs)) ==
                          mlir::AliasResult::NoAlias);
-  if ((needFinalization && mayHaveFinalizer(recTy, builder)) ||
-      hasBoxOperands || !recordTypeCanBeMemCopied(recTy) || !disjoint) {
+  if (!canAssignRecordWithCopy(recTy, builder.getModule(), needFinalization) ||
+      hasBoxOperands || !disjoint) {
     auto to = fir::getBase(builder.createBox(loc, lhs));
     auto from = fir::getBase(builder.createBox(loc, rhs));
     // The runtime entry point may modify the LHS descriptor if it is
