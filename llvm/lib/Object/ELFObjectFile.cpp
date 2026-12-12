@@ -148,7 +148,10 @@ SubtargetFeatures ELFObjectFileBase::getMIPSFeatures() const {
     Features.AddFeature("cnmips");
     break;
   case ELF::EF_MIPS_MACH_5900:
+    // The R5900 has no ll and sc, but the default CPU these features are
+    // added to has llsc.
     Features.AddFeature("r5900");
+    Features.AddFeature("llsc", false);
     break;
   case ELF::EF_MIPS_MACH_LS2E:
     Features.AddFeature("loongson2e");
