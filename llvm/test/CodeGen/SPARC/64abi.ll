@@ -289,6 +289,28 @@ define void @call_inreg_ii(ptr %p, i32 %i1, i32 %i2) {
   ret void
 }
 
+; CHECK-LABEL: inreg_fi_i64:
+; CHECK: mov %i1, %i0
+define i64 @inreg_fi_i64(float inreg %f, i32 inreg %i, i64 %x) nounwind {
+  ret i64 %x
+}
+
+; CHECK-LABEL: call_inreg_fi_i64:
+; HARD: ld {{.*}}, %f0
+; HARD: mov 2, %o0
+; HARD: mov 3, %o1
+; SOFT: sethi 0, %i0
+; SOFT: or %i0, 2, %i0
+; SOFT: sethi 1040384, %i1
+; SOFT: or %i1, 0, %i1
+; SOFT: sllx %i1, 32, %i1
+; SOFT: or %i1, %i0, %o0
+; CHECK: call inreg_fi_i64
+define void @call_inreg_fi_i64() nounwind {
+  call void @inreg_fi_i64(float inreg 1.0, i32 inreg 2, i64 3)
+  ret void
+}
+
 ; This is not a C struct, the i32 member uses 8 bytes, but the float only 4.
 ; CHECK-LABEL: ret_i32_float_pair:
 ; CHECK: ld [%i2], %i0
@@ -478,6 +500,17 @@ define i64 @test_fp128_variable_args(i64 %a, fp128 %b) {
 entry:
   %0 = call i64 (i64, ...) @receive_fp128(i64 %a, fp128 %b)
   ret i64 %0
+}
+
+declare void @receive_mixed_args(i64, fp128, i64)
+
+; CHECK-LABEL: test_fp128_mixed_args:
+; CHECK-DAG:   mov    1, %o0
+; CHECK-DAG:   mov    3, %o4
+; CHECK:       call receive_mixed_args
+define void @test_fp128_mixed_args() nounwind {
+  call void @receive_mixed_args(i64 1, fp128 2.0, i64 3)
+  ret void
 }
 
 declare i64 @receive_i128(i64 %a, i128 %b)
