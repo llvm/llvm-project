@@ -896,6 +896,49 @@ TEST_F(OpenMPContextTest, ISANamesInStrictSubset) {
   EXPECT_EQ(Best(AVX, SSE), 0);
 }
 
+TEST_F(OpenMPContextTest, OrderedVariantMatches) {
+  OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3);
+  VariantMatchInfo Plain, Vendor, NoMatch, Scored;
+  Plain.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::user_condition_true, "");
+  Vendor.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  NoMatch.addTrait(TraitProperty::user_condition_false, "");
+  Scored.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+
+  // Scored has the highest score, even though it is a strict subset of Vendor.
+  // Plain is a strict subset of Vendor with the same score, so it goes after
+  // it. NoMatch is dropped.
+  SmallVector<VariantMatchInfo, 4> Candidates{Plain, Vendor, NoMatch, Scored};
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Candidates, Context),
+            (SmallVector<unsigned>{3, 1, 0}));
+
+  // Same runtime condition: Plain is a strict subset of Vendor and goes last.
+  Plain.UserCondition = "a";
+  Vendor.UserCondition = "a";
+  SmallVector<VariantMatchInfo, 2> Pair{Plain, Vendor};
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context),
+            (SmallVector<unsigned>{1, 0}));
+  // Different runtime conditions: no subset, so ties keep their order.
+  Pair[1].UserCondition = "b";
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context),
+            (SmallVector<unsigned>{0, 1}));
+  // A runtime condition and a constant one are different: ties keep order.
+  Pair[1].UserCondition = "";
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Pair, Context),
+            (SmallVector<unsigned>{0, 1}));
+  // Without a condition, a selector can be a subset of one with a runtime
+  // condition.
+  VariantMatchInfo NoCond, VendorCond;
+  NoCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  VendorCond.addTrait(TraitProperty::user_condition_true, "");
+  VendorCond.UserCondition = "a";
+  SmallVector<VariantMatchInfo, 2> Mixed{NoCond, VendorCond};
+  EXPECT_EQ(getOrderedVariantMatchesForContext(Mixed, Context),
+            (SmallVector<unsigned>{1, 0}));
+}
+
 TEST_F(OpenMPContextTest, GetConstructTraits) {
   using TP = TraitProperty;
   // Leaves appear in source order. DISTRIBUTE has no selector property, so a

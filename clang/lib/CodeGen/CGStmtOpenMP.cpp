@@ -2450,8 +2450,120 @@ void CodeGenFunction::EmitOMPParallelDirective(const OMPParallelDirective &S) {
 }
 
 void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
-  // TODO: Select the variant at runtime.
-  EmitStmt(S.variants().front());
+  // Try variants from best to worst match; 'otherwise' runs if none applies.
+  TargetOMPContext OMPCtx(
+      getContext(), /*DiagUnknownTrait=*/[](StringRef) {},
+      /*CurrentFunctionDecl=*/nullptr, S.constructTraits(), /*DeviceNum=*/-1);
+  ArrayRef<Stmt *> Variants = S.variants();
+  ArrayRef<Expr *> Conditions = S.conditions();
+  SmallVector<llvm::omp::VariantMatchInfo, 4> VMIs;
+  SmallVector<unsigned, 4> VariantIdx;
+  SmallVector<std::pair<llvm::FoldingSetNodeID, unsigned>, 4> CondProfiles;
+  SmallVector<std::pair<const Expr *, bool>, 4> RuntimeConds(Variants.size(),
+                                                             {nullptr, false});
+  unsigned NextCondId = 1;
+  std::optional<unsigned> Fallback;
+  for (auto [I, TI] : llvm::enumerate(S.traitInfos())) {
+    if (TI->Sets.empty()) {
+      Fallback = I;
+      continue;
+    }
+    llvm::omp::VariantMatchInfo &VMI = VMIs.emplace_back();
+    TI->getAsVariantMatchInfo(getContext(), VMI);
+    bool IsMatchAny = VMI.RequiredTraits.test(
+        unsigned(llvm::omp::TraitProperty::implementation_extension_match_any));
+    bool IsMatchNone = VMI.RequiredTraits.test(unsigned(
+        llvm::omp::TraitProperty::implementation_extension_match_none));
+    // Non-constant conditions are checked at runtime; treat them as true here.
+    // match_none runs the variant when the condition is false. match_any needs
+    // no check if the other traits already match. A non-constant score makes
+    // the variant never apply.
+    // Identical non-constant conditions without side effects share a key.
+    if (const Expr *Cond = Conditions[I]) {
+      bool HasNonConstScore =
+          TI->anyScoreOrCondition([&](Expr *&E, bool IsScore) {
+            return IsScore && E && !E->getIntegerConstantExpr(getContext());
+          });
+      std::optional<llvm::APSInt> ConstVal =
+          Cond->getIntegerConstantExpr(getContext());
+      auto SetConditionTrue = [&VMI] {
+        VMI.RequiredTraits.reset(
+            unsigned(llvm::omp::TraitProperty::user_condition_false));
+        VMI.RequiredTraits.set(
+            unsigned(llvm::omp::TraitProperty::user_condition_true));
+      };
+      if (ConstVal) {
+        if (!ConstVal->isZero() && !HasNonConstScore)
+          SetConditionTrue();
+      } else if (IsMatchNone) {
+        RuntimeConds[I] = {Cond, /*Negated=*/true};
+      } else if (!HasNonConstScore) {
+        if (!IsMatchAny ||
+            !llvm::omp::isVariantApplicableInContext(VMI, OMPCtx))
+          RuntimeConds[I] = {Cond, /*Negated=*/false};
+        SetConditionTrue();
+      }
+      if (!ConstVal) {
+        unsigned Id;
+        if (Cond->HasSideEffects(getContext())) {
+          Id = NextCondId++;
+        } else {
+          llvm::FoldingSetNodeID Profile;
+          Cond->Profile(Profile, getContext(), /*Canonical=*/true);
+          auto *It = llvm::find_if(CondProfiles, [&](const auto &Entry) {
+            return Entry.first == Profile;
+          });
+          if (It == CondProfiles.end())
+            Id = CondProfiles.emplace_back(Profile, NextCondId++).second;
+          else
+            Id = It->second;
+        }
+        VMI.UserCondition = std::to_string(Id);
+      }
+    }
+    VariantIdx.push_back(I);
+  }
+
+  llvm::BasicBlock *EndBB = createBasicBlock("omp.metadirective.end");
+  SmallVector<llvm::BasicBlock *, 4> VariantBBs(Variants.size());
+  for (llvm::BasicBlock *&BB : VariantBBs)
+    BB = createBasicBlock("omp.metadirective.variant");
+  for (unsigned Idx :
+       llvm::omp::getOrderedVariantMatchesForContext(VMIs, OMPCtx)) {
+    unsigned I = VariantIdx[Idx];
+    // Without a condition the variant always applies; later ones never run.
+    auto [Cond, Negated] = RuntimeConds[I];
+    if (!Cond) {
+      Fallback = I;
+      break;
+    }
+    llvm::BasicBlock *ElseBB = createBasicBlock("omp.metadirective.else");
+    EmitBranchOnBoolExpr(Cond, Negated ? ElseBB : VariantBBs[I],
+                         Negated ? VariantBBs[I] : ElseBB, /*TrueCount=*/0);
+    EmitBlock(ElseBB);
+  }
+  EmitBranch(Fallback ? VariantBBs[*Fallback] : EndBB);
+
+  const Stmt *Shared = S.getSharedStmt();
+  llvm::BasicBlock *SharedBB =
+      Shared ? createBasicBlock("omp.metadirective.stmt") : EndBB;
+  // Emit every variant in source order, as the device compilation does, so
+  // their target regions get the same names on both sides.
+  for (auto [V, BB] : llvm::zip_equal(Variants, VariantBBs)) {
+    EmitBlock(BB);
+    {
+      RunCleanupsScope VariantScope(*this);
+      EmitStmt(V);
+    }
+    const auto *D = dyn_cast<OMPExecutableDirective>(V);
+    EmitBranch(D && !D->isStandaloneDirective() ? EndBB : SharedBB);
+  }
+  if (Shared) {
+    EmitBlock(SharedBB);
+    RunCleanupsScope SharedScope(*this);
+    EmitStmt(Shared);
+  }
+  EmitBlock(EndBB, /*IsFinished=*/true);
 }
 
 namespace {
