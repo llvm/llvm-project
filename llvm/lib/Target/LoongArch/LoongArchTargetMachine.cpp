@@ -47,6 +47,7 @@ LLVMInitializeLoongArchTarget() {
   initializeLoongArchDAGToDAGISelLegacyPass(*PR);
   initializeLoongArchExpandAtomicPseudoLegacyPass(*PR);
   initializeLoongArchLateBranchOptLegacyPass(*PR);
+  initializeLoongArchFoldMemOffsetLegacyPass(*PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
@@ -215,6 +216,8 @@ void LoongArchPassConfig::addPreEmitPass2() {
 }
 
 void LoongArchPassConfig::addMachineSSAOptimization() {
+  addPass(createLoongArchFoldMemOffsetLegacyPass());
+
   TargetPassConfig::addMachineSSAOptimization();
 
   if (TM->getTargetTriple().isLoongArch64()) {
