@@ -60144,6 +60144,13 @@ static SDValue combineGatherScatter(SDNode *N, SelectionDAG &DAG,
       }
   }
 
+  // Fold small LUT gathers. Only ISD::MGATHER (not X86ISD::MGATHER) and only
+  // before ops legalize — same window as the index widening below, which this
+  // runs ahead of so the fold sees the original index.
+  if (DCI.isBeforeLegalizeOps() && N->getOpcode() == ISD::MGATHER)
+    if (SDValue Folded = tryCombineLutGatherToPermute(N, DAG, Subtarget))
+      return Folded;
+
   if (DCI.isBeforeLegalizeOps()) {
     // Make sure the index is either i32 or i64
     if (IndexWidth != 32 && IndexWidth != 64) {
