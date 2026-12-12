@@ -393,6 +393,15 @@ const SCEV *vputils::getSCEVExprForVPValue(const VPValue *V,
             Index = SE.getTruncateOrZeroExtend(Index, Step->getType());
             return SE.getAddExpr(Start, SE.getMulExpr(Index, Step));
           })
+          .Case([&SE](const VPReplicateRecipe *R) -> const SCEV * {
+            // Use the SCEV of the underlying instruction for replicates not
+            // modeled above, e.g. loads. Only valid before unrolling and
+            // replication, whose copies share the instruction.
+            auto *I = cast<Instruction>(R->getUnderlyingValue());
+            if (!SE.isSCEVable(I->getType()))
+              return SE.getCouldNotCompute();
+            return SE.getSCEV(I);
+          })
           .Case([&SE, &PSE, L](const VPScalarIVStepsRecipe *R) {
             // A start index, set for parts and lanes other than the first,
             // adds StartIndex * Step, which is not modeled.
