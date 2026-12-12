@@ -1,0 +1,13 @@
+add_entrypoint_object(
+  msgget
+  SRCS
+    msgget.cpp
+  HDRS
+    ../msgget.h
+  DEPENDS
+    libc.hdr.types.key_t
+    libc.src.__support.OSUtil.linux.syscall_wrappers.msgget
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.errno.errno
+)

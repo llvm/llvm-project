@@ -1,0 +1,23 @@
+header: sys/msg.h
+# POSIX.1-2024 requires <sys/msg.h> to include <sys/ipc.h>.
+public_includes:
+  - sys/ipc.h
+standards:
+  - posix
+macros: []
+types:
+  - type_name: key_t
+  - type_name: pid_t
+  - type_name: size_t
+  - type_name: ssize_t
+  - type_name: time_t
+enums: []
+objects: []
+functions:
+  - name: msgget
+    standards:
+      - posix
+    return_type: int
+    arguments:
+      - type: key_t
+      - type: int

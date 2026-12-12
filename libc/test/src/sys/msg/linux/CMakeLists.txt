@@ -1,0 +1,24 @@
+add_libc_testsuite(libc-sys-msg-tests)
+
+add_libc_test(
+  msgget_test
+  SUITE
+    libc-sys-msg-tests
+  SRCS
+    msgget_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fcntl_macros
+    libc.hdr.sys_ipc_macros
+    libc.hdr.sys_stat_macros
+    libc.hdr.types.key_t
+    libc.include.sys_syscall
+    libc.src.__support.CPP.scope
+    libc.src.fcntl.open
+    libc.src.sys.ipc.ftok
+    libc.src.sys.msg.msgget
+    libc.src.unistd.close
+    libc.src.unistd.syscall
+    libc.src.unistd.unlink
+    libc.test.UnitTest.ErrnoCheckingTest
+)

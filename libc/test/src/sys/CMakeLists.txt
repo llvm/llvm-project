@@ -1,5 +1,6 @@
 add_subdirectory(mman)
 add_subdirectory(mount)
+add_subdirectory(msg)
 add_subdirectory(personality)
 add_subdirectory(random)
 add_subdirectory(resource)
