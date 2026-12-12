@@ -103,25 +103,25 @@ CompilerType ValueObjectVariable::GetCompilerTypeImpl() {
                       nullptr);
 }
 
-ConstString ValueObjectVariable::GetTypeName() {
+std::string ValueObjectVariable::GetTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return var_type->GetName();
-  return ConstString();
+    return var_type->GetName().GetString();
+  return {};
 }
 
-ConstString ValueObjectVariable::GetDisplayTypeName() {
+std::string ValueObjectVariable::GetDisplayTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return ConstString(var_type->GetForwardCompilerType().GetDisplayTypeName());
-  return ConstString();
+    return var_type->GetForwardCompilerType().GetDisplayTypeName();
+  return {};
 }
 
-ConstString ValueObjectVariable::GetQualifiedTypeName() {
+std::string ValueObjectVariable::GetQualifiedTypeName() {
   Type *var_type = m_variable_sp->GetType();
   if (var_type)
-    return var_type->GetQualifiedName();
-  return ConstString();
+    return var_type->GetQualifiedName().GetString();
+  return {};
 }
 
 llvm::Expected<uint32_t>

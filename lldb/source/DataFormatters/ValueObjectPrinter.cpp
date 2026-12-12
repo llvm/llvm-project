@@ -273,11 +273,13 @@ void ValueObjectPrinter::PrintDecl() {
   if (show_type) {
     // Some ValueObjects don't have types (like registers sets). Only print the
     // type if there is one to print
+    std::string type_name_storage;
     llvm::StringRef type_name;
     if (m_compiler_type.IsValid()) {
-      type_name = m_options.m_use_type_display_name
-                      ? valobj.GetDisplayTypeName()
-                      : valobj.GetQualifiedTypeName();
+      type_name_storage = m_options.m_use_type_display_name
+                              ? valobj.GetDisplayTypeName()
+                              : valobj.GetQualifiedTypeName();
+      type_name = type_name_storage;
     } else {
       // only show an invalid type name if the user explicitly triggered
       // show_type

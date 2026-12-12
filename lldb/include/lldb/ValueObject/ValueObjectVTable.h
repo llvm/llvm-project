@@ -68,11 +68,11 @@ public:
 
   lldb::ValueType GetValueType() const override;
 
-  ConstString GetTypeName() override;
+  std::string GetTypeName() override;
 
-  ConstString GetQualifiedTypeName() override;
+  std::string GetQualifiedTypeName() override;
 
-  ConstString GetDisplayTypeName() override;
+  std::string GetDisplayTypeName() override;
 
   bool IsInScope() override;
 

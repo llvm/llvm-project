@@ -150,7 +150,7 @@ public:
     return matches;
   }
 
-  static llvm::StringRef GetTypeForCache(ValueObject &, lldb::DynamicValueType);
+  static std::string GetTypeForCache(ValueObject &, lldb::DynamicValueType);
 
   LanguageCategory *GetCategoryForLanguage(lldb::LanguageType lang_type);
 

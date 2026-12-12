@@ -39,11 +39,11 @@ public:
 
   llvm::Expected<uint64_t> GetByteSize() override;
 
-  ConstString GetTypeName() override;
+  std::string GetTypeName() override;
 
-  ConstString GetQualifiedTypeName() override;
+  std::string GetQualifiedTypeName() override;
 
-  ConstString GetDisplayTypeName() override;
+  std::string GetDisplayTypeName() override;
 
   bool MightHaveChildren() override;
 
@@ -165,7 +165,7 @@ protected:
   // solution.
   uint32_t m_synthetic_children_count;
 
-  ConstString m_parent_type_name;
+  std::string m_parent_type_name;
 
   LazyBool m_might_have_children;
 

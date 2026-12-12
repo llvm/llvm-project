@@ -90,9 +90,9 @@ public:
 
   llvm::Expected<uint32_t> CalculateNumChildren(uint32_t max) override;
 
-  ConstString GetTypeName() override;
+  std::string GetTypeName() override;
 
-  ConstString GetDisplayTypeName() override;
+  std::string GetDisplayTypeName() override;
 
   bool IsInScope() override;
 
@@ -131,7 +131,7 @@ protected:
 
   CompilerType GetCompilerTypeImpl() override;
 
-  ConstString m_type_name;
+  std::string m_type_name;
   std::optional<uint64_t> m_byte_size;
 
   ValueObjectConstResultImpl m_impl;

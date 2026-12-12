@@ -176,18 +176,18 @@ llvm::Expected<uint32_t> ValueObjectVTable::CalculateNumChildren(uint32_t max) {
 
 ValueType ValueObjectVTable::GetValueType() const { return eValueTypeVTable; }
 
-ConstString ValueObjectVTable::GetTypeName() {
+std::string ValueObjectVTable::GetTypeName() {
   if (m_vtable_symbol)
-    return m_vtable_symbol->GetName();
-  return ConstString();
+    return m_vtable_symbol->GetName().GetString();
+  return {};
 }
 
-ConstString ValueObjectVTable::GetQualifiedTypeName() { return GetTypeName(); }
+std::string ValueObjectVTable::GetQualifiedTypeName() { return GetTypeName(); }
 
-ConstString ValueObjectVTable::GetDisplayTypeName() {
+std::string ValueObjectVTable::GetDisplayTypeName() {
   if (m_vtable_symbol)
-    return m_vtable_symbol->GetDisplayName();
-  return ConstString();
+    return m_vtable_symbol->GetDisplayName().GetString();
+  return {};
 }
 
 bool ValueObjectVTable::IsInScope() { return GetParent()->IsInScope(); }
@@ -243,7 +243,7 @@ bool ValueObjectVTable::UpdateValue() {
   }
 
   // Now that we know it's a vtable, we update the object's state.
-  SetName(GetTypeName().GetString());
+  SetName(GetTypeName());
 
   // Calculate the number of entries
   if (!m_vtable_symbol->GetByteSizeIsValid()) {
