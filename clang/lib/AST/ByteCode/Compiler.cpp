@@ -474,6 +474,9 @@ bool Compiler<Emitter>::VisitCastExpr(const CastExpr *E) {
     if (!Ctx.getLangOpts().HLSL && E->getType()->isConstantMatrixType())
       return false;
 
+    llvm::SaveAndRestore DirectRead(DirectlyReadCLE,
+                                    getDirectlyReadCompoundLiteral(SubExpr));
+
     if (ToLValue && E->getType()->isPointerType()) {
       assert(!DiscardResult);
       if (!this->visit(SubExpr))
@@ -3714,7 +3717,12 @@ bool Compiler<Emitter>::VisitCompoundLiteralExpr(const CompoundLiteralExpr *E) {
     if (T && !E->isLValue())
       return this->delegate(Init);
 
-    UnsignedOrNone GlobalIndex = P.createGlobal(E, E->getType());
+    // A compound literal that is read directly by an lvalue-to-rvalue
+    // conversion is treated as a constant object.
+    QualType Ty = E->getType();
+    if (E == DirectlyReadCLE)
+      Ty.addConst();
+    UnsignedOrNone GlobalIndex = P.createGlobal(E, Ty);
     if (!GlobalIndex)
       return false;
 
