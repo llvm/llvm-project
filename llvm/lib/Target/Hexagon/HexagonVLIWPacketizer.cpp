@@ -43,7 +43,6 @@
 #include "llvm/InitializePasses.h"
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
@@ -54,35 +53,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "packets"
-
-cl::opt<bool> DisablePacketizer("disable-packetizer", cl::Hidden,
-                                cl::desc("Disable Hexagon packetizer pass"));
-
-cl::opt<bool> OneFloatPerPacket(
-    "single-float-packet", cl::Hidden,
-    cl::desc("Allow only one single floating point instruction in a packet"));
-
-cl::opt<bool> OneComplexPerPacket(
-    "single-complex-packet", cl::Hidden,
-    cl::desc("Allow only one complex instruction in a packet"));
-
-static cl::opt<bool> Slot1Store("slot1-store-slot0-load", cl::Hidden,
-                                cl::init(true),
-                                cl::desc("Allow slot1 store and slot0 load"));
-
-static cl::opt<bool> PacketizeVolatiles(
-    "hexagon-packetize-volatiles", cl::Hidden, cl::init(true),
-    cl::desc("Allow non-solo packetization of volatile memory references"));
-
-static cl::opt<bool>
-    EnableGenAllInsnClass("enable-gen-insn", cl::Hidden,
-                          cl::desc("Generate all instruction with TC"));
-
-static cl::opt<bool>
-    DisableVecDblNVStores("disable-vecdbl-nv-stores", cl::Hidden,
-                          cl::desc("Disable vector double new-value-stores"));
-
-extern cl::opt<bool> ScheduleInlineAsm;
 
 namespace {
 
@@ -206,16 +176,17 @@ bool HexagonPacketizer::runOnMachineFunction(MachineFunction &MF) {
 
   auto &HST = MF.getSubtarget<HexagonSubtarget>();
   HII = HST.getInstrInfo();
+  const auto &CLOpts = HST.getCLOpts();
   auto &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   auto *AA = &getAnalysis<AAResultsWrapperPass>().getAAResults();
   auto *MBPI =
       &getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
 
-  if (EnableGenAllInsnClass)
+  if (CLOpts.enable_gen_insn)
     HII->genAllInsnTimingClasses(MF);
 
   // Instantiate the packetizer.
-  bool MinOnly = Minimal || DisablePacketizer || !HST.usePackets() ||
+  bool MinOnly = Minimal || !CLOpts.enable_packetizer || !HST.usePackets() ||
                  skipFunction(MF.getFunction());
   HexagonPacketizerList Packetizer(MF, MLI, AA, MBPI, MinOnly);
 
@@ -871,7 +842,8 @@ bool HexagonPacketizerList::canPromoteToDotNew(const MachineInstr &MI,
 
   const MCInstrDesc& MCID = PI.getDesc();
   const TargetRegisterClass *VecRC = HII->getRegClass(MCID, 0);
-  if (DisableVecDblNVStores && VecRC == &Hexagon::HvxWRRegClass)
+  if (!MF.getSubtarget<HexagonSubtarget>().getCLOpts().vecdbl_nv_stores &&
+      VecRC == &Hexagon::HvxWRRegClass)
     return false;
 
   // predicate .new
@@ -1071,7 +1043,8 @@ bool HexagonPacketizerList::isSoloInstruction(const MachineInstr &MI) {
   // removed, and placed outside of the packet (before or after, depending
   // on dependencies).  This is to reduce the impact of inline asm as a
   // "packet splitting" instruction.
-  if (MI.isInlineAsm() && !ScheduleInlineAsm)
+  if (MI.isInlineAsm() &&
+      !MF.getSubtarget<HexagonSubtarget>().getCLOpts().sched_inline_asm)
     return true;
 
   if (isSchedBarrier(MI))
@@ -1103,9 +1076,10 @@ bool HexagonPacketizerList::isSoloInstruction(const MachineInstr &MI) {
 static bool cannotCoexistAsymm(const MachineInstr &MI, const MachineInstr &MJ,
                                const HexagonInstrInfo &HII,
                                const HexagonSubtarget &HST) {
-  if (OneFloatPerPacket && HII.isFloat(MI) && HII.isFloat(MJ))
+  if (HST.getCLOpts().single_float_packet && HII.isFloat(MI) && HII.isFloat(MJ))
     return true;
-  if (OneComplexPerPacket && HII.isComplex(MI) && HII.isComplex(MJ))
+  if (HST.getCLOpts().single_complex_packet && HII.isComplex(MI) &&
+      HII.isComplex(MJ))
     return true;
 
   if (HST.hasV60OpsOnly() && HII.isHVXMemWithAIndirect(MI, MJ))
@@ -1573,7 +1547,8 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
     // 3. Store followed by a store is valid, unless the first is slot-0 only.
     // 4. Load followed by any memory operation is allowed.
     if (DepType == SDep::Order) {
-      if (!PacketizeVolatiles) {
+      auto &HST = MF.getSubtarget<HexagonSubtarget>();
+      if (!HST.getCLOpts().packetize_volatiles) {
         bool OrdRefs = I.hasOrderedMemoryRef() || J.hasOrderedMemoryRef();
         if (OrdRefs) {
           FoundSequentialDependence = true;
@@ -1587,8 +1562,7 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
       // BankConflictMutation adds an artificial edge between loads that
       // likely map to the same bank. Other passes add artificial edges too,
       // so re-check the condition before keeping the loads apart.
-      if (SUJ->Succs[i].isArtificial() &&
-          MF.getSubtarget<HexagonSubtarget>().mayHaveBankConflict(J, I, *HII)) {
+      if (SUJ->Succs[i].isArtificial() && HST.mayHaveBankConflict(J, I, *HII)) {
         FoundSequentialDependence = true;
         break;
       }
@@ -1614,9 +1588,8 @@ bool HexagonPacketizerList::isLegalToPacketizeTogether(SUnit *SUI, SUnit *SUJ) {
         break;
       }
 
-      if (Slot1Store && MF.getSubtarget<HexagonSubtarget>().hasV65Ops() &&
-          ((LoadJ && StoreI && !NVStoreI) ||
-           (StoreJ && LoadI && !NVStoreJ)) &&
+      if (HST.getCLOpts().slot1_store_slot0_load && HST.hasV65Ops() &&
+          ((LoadJ && StoreI && !NVStoreI) || (StoreJ && LoadI && !NVStoreJ)) &&
           (J.getOpcode() != Hexagon::S2_allocframe &&
            I.getOpcode() != Hexagon::S2_allocframe) &&
           (J.getOpcode() != Hexagon::L2_deallocframe &&

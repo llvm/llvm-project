@@ -43,7 +43,6 @@
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/Pass.h"
 #include "llvm/Support/BranchProbability.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -57,15 +56,6 @@ using namespace llvm;
 #define DEBUG_TYPE "hexagon-nvj"
 
 STATISTIC(NumNVJGenerated, "Number of New Value Jump Instructions created");
-
-static cl::opt<int> DbgNVJCount("nvj-count", cl::init(-1), cl::Hidden,
-    cl::desc("Maximum number of predicated jumps to be converted to "
-    "New Value Jump"));
-
-static cl::opt<bool> DisableNewValueJumps("disable-nvjump", cl::Hidden,
-                                          cl::desc("Disable New Value Jumps"));
-
-extern cl::opt<bool> DisablePacketizer;
 
 namespace {
 
@@ -454,18 +444,18 @@ bool HexagonNewValueJump::runOnMachineFunction(MachineFunction &MF) {
   // If we move NewValueJump before register allocation we'll need live variable
   // analysis here too.
 
-  QII = static_cast<const HexagonInstrInfo *>(MF.getSubtarget().getInstrInfo());
-  QRI = static_cast<const HexagonRegisterInfo *>(
-      MF.getSubtarget().getRegisterInfo());
+  const auto &HST = MF.getSubtarget<HexagonSubtarget>();
+  QII = static_cast<const HexagonInstrInfo *>(HST.getInstrInfo());
+  QRI = static_cast<const HexagonRegisterInfo *>(HST.getRegisterInfo());
   MBPI = &getAnalysis<MachineBranchProbabilityInfoWrapperPass>().getMBPI();
 
   // New value jumps require the feeder instruction to be in the same packet.
   // If packetization is disabled, we cannot generate new value jumps.
-  if (DisableNewValueJumps || DisablePacketizer ||
-      !MF.getSubtarget<HexagonSubtarget>().useNewValueJumps())
+  const auto &CLOpts = HST.getCLOpts();
+  if (!CLOpts.nvjump || !CLOpts.enable_packetizer || !HST.useNewValueJumps())
     return false;
 
-  int nvjCount = DbgNVJCount;
+  int nvjCount = CLOpts.nvj_count;
   int nvjGenerated = 0;
 
   // Loop through all the bb's of the function

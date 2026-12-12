@@ -48,7 +48,6 @@
 #include "llvm/MC/MCInstrDesc.h"
 #include "llvm/MC/MCInstrItineraries.h"
 #include "llvm/Support/BranchProbability.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -71,37 +70,6 @@ using namespace llvm;
 #include "HexagonDepTimingClasses.h"
 #include "HexagonGenDFAPacketizer.inc"
 #include "HexagonGenInstrInfo.inc"
-
-cl::opt<bool> ScheduleInlineAsm("hexagon-sched-inline-asm", cl::Hidden,
-  cl::init(false), cl::desc("Do not consider inline-asm a scheduling/"
-                            "packetization boundary."));
-
-static cl::opt<bool> EnableBranchPrediction("hexagon-enable-branch-prediction",
-  cl::Hidden, cl::init(true), cl::desc("Enable branch prediction"));
-
-static cl::opt<bool> DisableNVSchedule(
-    "disable-hexagon-nv-schedule", cl::Hidden,
-    cl::desc("Disable schedule adjustment for new value stores."));
-
-static cl::opt<bool> EnableTimingClassLatency(
-  "enable-timing-class-latency", cl::Hidden, cl::init(false),
-  cl::desc("Enable timing class latency"));
-
-static cl::opt<bool> EnableALUForwarding(
-  "enable-alu-forwarding", cl::Hidden, cl::init(true),
-  cl::desc("Enable vec alu forwarding"));
-
-static cl::opt<bool> EnableACCForwarding(
-  "enable-acc-forwarding", cl::Hidden, cl::init(true),
-  cl::desc("Enable vec acc forwarding"));
-
-static cl::opt<bool> BranchRelaxAsmLarge("branch-relax-asm-large",
-                                         cl::init(true), cl::Hidden,
-                                         cl::desc("branch relax asm"));
-
-static cl::opt<bool>
-    UseDFAHazardRec("dfa-hazard-rec", cl::init(true), cl::Hidden,
-                    cl::desc("Use the DFA based hazard recognizer."));
 
 /// Constants for Hexagon instructions.
 const int Hexagon_MEMW_OFFSET_MAX = 4095;
@@ -1912,7 +1880,7 @@ bool HexagonInstrInfo::isSchedulingBoundary(const MachineInstr &MI,
   if (MI.getOpcode() == TargetOpcode::INLINEASM_BR)
     return true;
 
-  if (MI.isInlineAsm() && !ScheduleInlineAsm)
+  if (MI.isInlineAsm() && !Subtarget.getCLOpts().sched_inline_asm)
     return true;
 
   return false;
@@ -1959,7 +1927,7 @@ unsigned HexagonInstrInfo::getInlineAsmLength(const char *Str,
 ScheduleHazardRecognizer*
 HexagonInstrInfo::CreateTargetPostRAHazardRecognizer(
       const InstrItineraryData *II, const ScheduleDAG *DAG) const {
-  if (UseDFAHazardRec)
+  if (Subtarget.getCLOpts().dfa_hazard_rec)
     return new HexagonHazardRecognizer(II, this, Subtarget);
   return TargetInstrInfo::CreateTargetPostRAHazardRecognizer(II, DAG);
 }
@@ -3314,10 +3282,11 @@ bool HexagonInstrInfo::isVecALU(const MachineInstr &MI) const {
 
 bool HexagonInstrInfo::isVecUsableNextPacket(const MachineInstr &ProdMI,
       const MachineInstr &ConsMI) const {
-  if (EnableACCForwarding && isVecAcc(ProdMI) && isVecAcc(ConsMI))
+  const HexagonOptions &CLOpts = Subtarget.getCLOpts();
+  if (CLOpts.acc_forwarding && isVecAcc(ProdMI) && isVecAcc(ConsMI))
     return true;
 
-  if (EnableALUForwarding && (isVecALU(ConsMI) || isLateSourceInstr(ConsMI)))
+  if (CLOpts.alu_forwarding && (isVecALU(ConsMI) || isLateSourceInstr(ConsMI)))
     return true;
 
   if (mayBeNewStore(ConsMI))
@@ -3433,7 +3402,7 @@ bool HexagonInstrInfo::canExecuteInBundle(const MachineInstr &First,
     if (Op.isReg() && Op.isUse() && Op.getReg() == Hexagon::R29)
       return true;
   }
-  if (DisableNVSchedule)
+  if (!Subtarget.getCLOpts().nv_schedule)
     return false;
   if (mayBeNewStore(Second)) {
     // Make sure the definition of the first instruction is the value being
@@ -4934,7 +4903,8 @@ unsigned HexagonInstrInfo::getSize(const MachineInstr &MI) const {
     Size += HEXAGON_INSTR_SIZE;
 
   // Try and compute number of instructions in asm.
-  if (BranchRelaxAsmLarge && MI.getOpcode() == Hexagon::INLINEASM) {
+  if (Subtarget.getCLOpts().branch_relax_asm_large &&
+      MI.getOpcode() == Hexagon::INLINEASM) {
     const MachineBasicBlock &MBB = *MI.getParent();
     const MachineFunction *MF = MBB.getParent();
     const MCAsmInfo &MAI = MF->getTarget().getMCAsmInfo();
@@ -5008,7 +4978,7 @@ bool HexagonInstrInfo::invertAndChangeJumpTarget(
     --TargetPos;
   assert((TargetPos >= 0) && MI.getOperand(TargetPos).isMBB());
   MI.getOperand(TargetPos).setMBB(NewTarget);
-  if (EnableBranchPrediction && isPredicatedNew(MI)) {
+  if (Subtarget.getCLOpts().branch_prediction && isPredicatedNew(MI)) {
     NewOpcode = reversePrediction(NewOpcode);
   }
   MI.setDesc(get(NewOpcode));

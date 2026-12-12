@@ -2,7 +2,7 @@
 # RUN: llc -mtriple=hexagon -mcpu=hexagonv75 -run-pass=global-sched \
 # RUN:   -debug-only=global_sched %s -o /dev/null 2>&1 | FileCheck %s
 # RUN: llc -mtriple=hexagon -mcpu=hexagonv75 -run-pass=global-sched \
-# RUN:   -enable-def-use-same-packet=false -debug-only=global_sched %s \
+# RUN:   -hexagon-def-use-same-packet=false -debug-only=global_sched %s \
 # RUN:   -o /dev/null 2>&1 | FileCheck %s --check-prefix=OFF
 
 # A load is pulled up out of a packet in which another instruction redefines

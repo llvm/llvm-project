@@ -143,7 +143,7 @@ HexagonTargetMachine::HexagonTargetMachine(const Target &T, const Triple &TT,
                                    : OL),
       CLOpts(cl::LibraryOptionsContext::get<HexagonOptions>(
           Options.MCOptions.LibraryOptions)),
-      TLOF(std::make_unique<HexagonTargetObjectFile>()),
+      TLOF(std::make_unique<HexagonTargetObjectFile>(CLOpts)),
       Subtarget(Triple(TT), CPU, FS, *this) {
   initAsmInfo();
 }
