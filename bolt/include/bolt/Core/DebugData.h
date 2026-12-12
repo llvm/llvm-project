@@ -138,6 +138,9 @@ struct DebugLocationEntry {
   uint64_t LowPC;
   uint64_t HighPC;
   SmallVector<uint8_t, 4> Expr;
+  /// Expr references base type DIEs by their input offsets, which
+  /// DebugLocWriter::patchBaseTypeRefs() updates.
+  bool HasBaseTypeRefs;
 };
 
 inline raw_ostream &operator<<(raw_ostream &OS,
@@ -608,17 +611,32 @@ public:
   /// recorded for this CU.
   void applyBase(DIEBuilder &DIEBldr, uint64_t Base);
 
+  /// Updates the base type DIE references in the location expressions written
+  /// so far. \p Unit is the unit that owns the location lists. Call this after
+  /// finalize(), once \p DIEBldr has computed the final DIE offsets.
+  void patchBaseTypeRefs(DIEBuilder &DIEBldr, DWARFUnit &Unit);
+
   LocWriterKind getKind() const { return Kind; }
 
   static bool classof(const DebugLocWriter *Writer) {
     return Writer->getKind() == LocWriterKind::DebugLocWriter;
   }
 
+  /// Location of a location expression in a buffer.
+  struct ExprRange {
+    uint64_t Offset;
+    uint64_t Size;
+  };
+
 protected:
   std::unique_ptr<DebugBufferVector> LocBuffer;
   std::unique_ptr<raw_svector_ostream> LocStream;
   uint8_t DwarfVersion{4};
   LocWriterKind Kind{LocWriterKind::DebugLocWriter};
+  /// Where the location expressions that reference base type DIEs are in
+  /// LocBuffer. For DWARF 5, the offsets are relative to LocBodyBuffer until
+  /// finalize().
+  std::vector<ExprRange> BaseTypeRefExprs;
 
 private:
   /// Inits all the related data structures.

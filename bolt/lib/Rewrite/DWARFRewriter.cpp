@@ -169,7 +169,8 @@ translateInputToOutputLocationList(const BinaryFunction &BF,
     }
     llvm::transform(OutRanges, std::back_inserter(OutputLL),
                     [&Entry](const DebugAddressRange &R) {
-                      return DebugLocationEntry{R.LowPC, R.HighPC, Entry.Expr};
+                      return DebugLocationEntry{R.LowPC, R.HighPC, Entry.Expr,
+                                                Entry.HasBaseTypeRefs};
                     });
   }
 
@@ -187,7 +188,8 @@ translateInputToOutputLocationList(const BinaryFunction &BF,
     } else {
       const uint64_t Begin = std::max(Entry.LowPC, PrevHighPC);
       const uint64_t End = std::max(Begin, Entry.HighPC);
-      MergedLL.emplace_back(DebugLocationEntry{Begin, End, Entry.Expr});
+      MergedLL.emplace_back(
+          DebugLocationEntry{Begin, End, Entry.Expr, Entry.HasBaseTypeRefs});
     }
     PrevHighPC = MergedLL.back().HighPC;
     PrevExpr = &MergedLL.back().Expr;
@@ -558,6 +560,7 @@ static void emitDWOBuilder(const std::string &DWOName,
   // Populate debug_info and debug_abbrev for current dwo into StringRef.
   DWODIEBuilder.generateAbbrevs();
   DWODIEBuilder.finish();
+  LocWriter.patchBaseTypeRefs(DWODIEBuilder, SplitCU);
 
   SmallVector<char, 20> OutBuffer;
   std::shared_ptr<raw_svector_ostream> ObjOS =
@@ -1444,6 +1447,17 @@ void DWARFRewriter::updateUnitDebugInfo(
             Offset = *LocOffset;
           }
 
+          // References to base type DIEs get a fixed size, so that they can be
+          // updated in place once the DIE offsets are known.
+          auto addInputEntry = [&](uint64_t LowPC, uint64_t HighPC,
+                                   ArrayRef<uint8_t> Loc) {
+            DebugLocationEntry &LocEntry = InputLL.emplace_back(
+                DebugLocationEntry{LowPC, HighPC, {}, false});
+            LocEntry.HasBaseTypeRefs =
+                DIEBldr.cloneLocListExpression(Unit, Loc, LocEntry.Expr);
+            if (!LocEntry.HasBaseTypeRefs)
+              LocEntry.Expr.assign(Loc.begin(), Loc.end());
+          };
           Error E = Unit.getLocationTable().visitLocationList(
               &Offset, [&](const DWARFLocationEntry &Entry) {
                 switch (Entry.Kind) {
@@ -1462,13 +1476,12 @@ void DWARFRewriter::updateUnitDebugInfo(
                       (Entry.SectionIndex == SectionedAddress::UndefSection &&
                        (!Unit.isDWOUnit() || Unit.getVersion() == 5)) &&
                       "absolute address expected");
-                  InputLL.emplace_back(DebugLocationEntry{
-                      BaseAddress + Entry.Value0, BaseAddress + Entry.Value1,
-                      Entry.Loc});
+                  addInputEntry(BaseAddress + Entry.Value0,
+                                BaseAddress + Entry.Value1, Entry.Loc);
                   break;
                 case dwarf::DW_LLE_start_length:
-                  InputLL.emplace_back(DebugLocationEntry{
-                      Entry.Value0, Entry.Value0 + Entry.Value1, Entry.Loc});
+                  addInputEntry(Entry.Value0, Entry.Value0 + Entry.Value1,
+                                Entry.Loc);
                   break;
                 case dwarf::DW_LLE_base_addressx: {
                   std::optional<object::SectionedAddress> EntryAddress =
@@ -1481,9 +1494,9 @@ void DWARFRewriter::updateUnitDebugInfo(
                   std::optional<object::SectionedAddress> EntryAddress =
                       Unit.getAddrOffsetSectionItem(Entry.Value0);
                   assert(EntryAddress && "Address does not exist.");
-                  InputLL.emplace_back(DebugLocationEntry{
-                      EntryAddress->Address,
-                      EntryAddress->Address + Entry.Value1, Entry.Loc});
+                  addInputEntry(EntryAddress->Address,
+                                EntryAddress->Address + Entry.Value1,
+                                Entry.Loc);
                   break;
                 }
                 case dwarf::DW_LLE_startx_endx: {
@@ -1493,8 +1506,8 @@ void DWARFRewriter::updateUnitDebugInfo(
                   std::optional<object::SectionedAddress> EndAddress =
                       Unit.getAddrOffsetSectionItem(Entry.Value1);
                   assert(EndAddress && "Start Address does not exist.");
-                  InputLL.emplace_back(DebugLocationEntry{
-                      StartAddress->Address, EndAddress->Address, Entry.Loc});
+                  addInputEntry(StartAddress->Address, EndAddress->Address,
+                                Entry.Loc);
                   break;
                 }
                 }
@@ -2081,6 +2094,8 @@ void DWARFRewriter::finalizeCompileUnits(DIEBuilder &DIEBlder,
   }
   DIEBlder.setUnitOffsetBases(CUOffset);
   DIEBlder.finish();
+  for (DWARFUnit *CU : CUs)
+    LocListWritersByCU.at(CU->getOffset())->patchBaseTypeRefs(DIEBlder, *CU);
   {
     std::lock_guard<std::mutex> Lock(DebugNamesUpdateMutex);
     DIEBlder.updateDebugNamesTable();
