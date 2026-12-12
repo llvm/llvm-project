@@ -9454,130 +9454,6 @@ static SDValue lowerVECTOR_SHUFFLE_VAR(SDValue Op,
   return DAG.getBitcast(VT, Res);
 }
 
-// Tries to lower a BUILD_VECTOR composed of extract-extract chains that can be
-// reasoned to be a permutation of a vector by indices in a non-constant vector.
-// (build_vector (extract_elt V, (extract_elt I, 0)),
-//               (extract_elt V, (extract_elt I, 1)),
-//                    ...
-// ->
-// (vpermv I, V)
-//
-// TODO: Handle undefs
-// TODO: Utilize pshufb and zero mask blending to support more efficient
-// construction of vectors with constant-0 elements.
-static SDValue
-LowerBUILD_VECTORAsVariablePermute(SDValue V, const SDLoc &DL,
-                                   SelectionDAG &DAG,
-                                   const X86Subtarget &Subtarget) {
-  // LegalizeDAG can't expand VECTOR_SHUFFLE_VAR, so only emit it for types
-  // whose integer permute is Custom (FP16 vectors are permuted as integers).
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
-  MVT VT = V.getSimpleValueType();
-  MVT IndicesVT = VT.changeVectorElementTypeToInteger();
-  if (!TLI.isOperationCustom(ISD::VECTOR_SHUFFLE_VAR, IndicesVT))
-    return SDValue();
-
-  SDValue SrcVec, IndicesVec;
-
-  // Check for a match of the permute source vector and permute index elements.
-  // This is done by checking that the i-th build_vector operand is of the form:
-  // (extract_elt SrcVec, (extract_elt IndicesVec, i)).
-  for (unsigned Idx = 0, E = V.getNumOperands(); Idx != E; ++Idx) {
-    SDValue Op = peekThroughOneUseFreeze(V.getOperand(Idx));
-    if (Op.getOpcode() != ISD::EXTRACT_VECTOR_ELT)
-      return SDValue();
-
-    // If this is the first extract encountered in V, set the source vector,
-    // otherwise verify the extract is from the previously defined source
-    // vector.
-    if (!SrcVec)
-      SrcVec = Op.getOperand(0);
-    else if (SrcVec != Op.getOperand(0))
-      return SDValue();
-    SDValue ExtractedIndex = Op->getOperand(1);
-    // Peek through extends.
-    if (ExtractedIndex.getOpcode() == ISD::ZERO_EXTEND ||
-        ExtractedIndex.getOpcode() == ISD::SIGN_EXTEND)
-      ExtractedIndex = ExtractedIndex.getOperand(0);
-    if (ExtractedIndex.getOpcode() != ISD::EXTRACT_VECTOR_ELT)
-      return SDValue();
-
-    // If this is the first extract from the index vector candidate, set the
-    // indices vector, otherwise verify the extract is from the previously
-    // defined indices vector.
-    if (!IndicesVec)
-      IndicesVec = ExtractedIndex.getOperand(0);
-    else if (IndicesVec != ExtractedIndex.getOperand(0))
-      return SDValue();
-
-    auto *PermIdx = dyn_cast<ConstantSDNode>(ExtractedIndex.getOperand(1));
-    if (!PermIdx || PermIdx->getAPIntValue() != Idx)
-      return SDValue();
-  }
-
-  unsigned NumElts = VT.getVectorNumElements();
-  unsigned SizeInBits = VT.getSizeInBits();
-
-  // Only called once the permute will be emitted, so no nodes are left behind.
-  auto CanonicalizeIndicesVec = [&](SDValue Indices) {
-    assert(Indices.getValueType().getVectorNumElements() >= NumElts &&
-           "Illegal variable permute mask size");
-    SDLoc IdxDL(Indices);
-    if (Indices.getValueType().getVectorNumElements() > NumElts) {
-      // Narrow/widen the indices vector to the correct size.
-      if (Indices.getValueSizeInBits() > SizeInBits)
-        Indices = extractSubVector(Indices, 0, DAG, IdxDL,
-                                   NumElts * VT.getScalarSizeInBits());
-      else if (Indices.getValueSizeInBits() < SizeInBits)
-        Indices =
-            widenSubVector(Indices, false, Subtarget, DAG, IdxDL, SizeInBits);
-      // Zero-extend the index elements within the vector.
-      MVT InVT = Indices.getSimpleValueType();
-      unsigned InNumElts = InVT.getVectorNumElements();
-      if (InNumElts > NumElts && Subtarget.hasSSE41()) {
-        Indices = DAG.getNode(ISD::ZERO_EXTEND_VECTOR_INREG, IdxDL, IndicesVT,
-                              Indices);
-      } else if (InNumElts > NumElts) {
-        // Without PMOVZX, this runs too late to legalize the extend node.
-        SmallVector<int, 16> Mask(InNumElts, InNumElts);
-        for (unsigned I = 0; I != NumElts; ++I)
-          Mask[I * (InNumElts / NumElts)] = I;
-        Indices = DAG.getBitcast(
-            IndicesVT, DAG.getVectorShuffle(
-                           InVT, DL, Indices,
-                           getZeroVector(InVT, Subtarget, DAG, DL), Mask));
-      }
-    }
-    return DAG.getZExtOrTrunc(Indices, IdxDL, IndicesVT);
-  };
-
-  // Handle SrcVec that don't match VT type.
-  if (SrcVec.getValueSizeInBits() != SizeInBits) {
-    if ((SrcVec.getValueSizeInBits() % SizeInBits) == 0) {
-      // Handle larger SrcVec by treating it as a larger permute.
-      unsigned Scale = SrcVec.getValueSizeInBits() / SizeInBits;
-      MVT WideVT = MVT::getVectorVT(VT.getScalarType(), Scale * NumElts);
-      MVT WideIndicesVT = WideVT.changeVectorElementTypeToInteger();
-      if (!TLI.isOperationCustom(ISD::VECTOR_SHUFFLE_VAR, WideIndicesVT))
-        return SDValue();
-      IndicesVec = CanonicalizeIndicesVec(IndicesVec);
-      IndicesVec = widenSubVector(WideIndicesVT, IndicesVec, false, Subtarget,
-                                  DAG, SDLoc(IndicesVec));
-      SDValue Res = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, WideVT,
-                                DAG.getBitcast(WideVT, SrcVec), IndicesVec);
-      return extractSubVector(Res, 0, DAG, DL, SizeInBits);
-    } else if (SrcVec.getValueSizeInBits() < SizeInBits) {
-      // Widen smaller SrcVec to match VT.
-      SrcVec = widenSubVector(VT, SrcVec, false, Subtarget, DAG, SDLoc(SrcVec));
-    } else
-      return SDValue();
-  }
-
-  IndicesVec = CanonicalizeIndicesVec(IndicesVec);
-  return DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, VT,
-                     DAG.getBitcast(VT, SrcVec), IndicesVec);
-}
-
 SDValue
 X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
   SDLoc dl(Op);
@@ -9845,9 +9721,6 @@ X86TargetLowering::LowerBUILD_VECTOR(SDValue Op, SelectionDAG &DAG) const {
   // handled, so this is best done with a single constant-pool load.
   if (IsAllConstants)
     return SDValue();
-
-  if (SDValue V = LowerBUILD_VECTORAsVariablePermute(Op, dl, DAG, Subtarget))
-    return V;
 
   // See if we can use a vector load to get all of the elements.
   {
@@ -47293,6 +47166,8 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::CMPP:
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
+  case X86ISD::VPCOM:
+  case X86ISD::VPCOMU:
     return false;
   // SSE signbit extraction.
   case X86ISD::MOVMSK:

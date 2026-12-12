@@ -1622,26 +1622,24 @@ define void @var_cvt_shuffle_v64f32_v64i8_idx(ptr %dst, <64 x i8> %src, i32 %b) 
 ; AVX512VBMI-NEXT:    vpextrd $3, %xmm1, %eax
 ; AVX512VBMI-NEXT:    andl $63, %eax
 ; AVX512VBMI-NEXT:    vpinsrb $15, (%rsp,%rax), %xmm3, %xmm1
-; AVX512VBMI-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm3 # [26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11]
-; AVX512VBMI-NEXT:    vpmovdb %zmm3, %xmm3
-; AVX512VBMI-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm4 # [42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27]
-; AVX512VBMI-NEXT:    vpmovdb %zmm4, %xmm4
-; AVX512VBMI-NEXT:    vpaddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %zmm2, %zmm2 # [58,57,56,55,54,53,52,51,50,49,48,47,46,45,44,43]
-; AVX512VBMI-NEXT:    vpmovdb %zmm2, %xmm2
 ; AVX512VBMI-NEXT:    vpmovsxbd %xmm1, %zmm1
 ; AVX512VBMI-NEXT:    vcvtdq2ps %zmm1, %zmm1
-; AVX512VBMI-NEXT:    vpermb %zmm0, %zmm2, %zmm2
-; AVX512VBMI-NEXT:    vpmovsxbd %xmm2, %zmm2
-; AVX512VBMI-NEXT:    vcvtdq2ps %zmm2, %zmm2
+; AVX512VBMI-NEXT:    vpmovdb %zmm2, %xmm2
+; AVX512VBMI-NEXT:    vpaddb {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2, %xmm3 # [58,57,56,55,54,53,52,51,50,49,48,47,46,45,44,43]
+; AVX512VBMI-NEXT:    vpermb %zmm0, %zmm3, %zmm3
+; AVX512VBMI-NEXT:    vpmovsxbd %xmm3, %zmm3
+; AVX512VBMI-NEXT:    vcvtdq2ps %zmm3, %zmm3
+; AVX512VBMI-NEXT:    vpaddb {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2, %xmm4 # [42,41,40,39,38,37,36,35,34,33,32,31,30,29,28,27]
 ; AVX512VBMI-NEXT:    vpermb %zmm0, %zmm4, %zmm4
 ; AVX512VBMI-NEXT:    vpmovsxbd %xmm4, %zmm4
 ; AVX512VBMI-NEXT:    vcvtdq2ps %zmm4, %zmm4
-; AVX512VBMI-NEXT:    vpermb %zmm0, %zmm3, %zmm0
+; AVX512VBMI-NEXT:    vpaddb {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2, %xmm2 # [26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11]
+; AVX512VBMI-NEXT:    vpermb %zmm0, %zmm2, %zmm0
 ; AVX512VBMI-NEXT:    vpmovsxbd %xmm0, %zmm0
 ; AVX512VBMI-NEXT:    vcvtdq2ps %zmm0, %zmm0
 ; AVX512VBMI-NEXT:    vmovaps %zmm0, 128(%rdi)
 ; AVX512VBMI-NEXT:    vmovaps %zmm4, 64(%rdi)
-; AVX512VBMI-NEXT:    vmovaps %zmm2, (%rdi)
+; AVX512VBMI-NEXT:    vmovaps %zmm3, (%rdi)
 ; AVX512VBMI-NEXT:    vmovaps %zmm1, 192(%rdi)
 ; AVX512VBMI-NEXT:    movq %rbp, %rsp
 ; AVX512VBMI-NEXT:    popq %rbp

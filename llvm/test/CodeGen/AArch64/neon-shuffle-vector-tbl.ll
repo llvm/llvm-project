@@ -781,32 +781,21 @@ define <16 x i8> @no_shuffle_with_two_mask_sources(<16 x i8> %src, <16 x i8> %ma
   ret <16 x i8> %48
 }
 
-; Non-supported vector type.
-define <4 x i32> @no_for_shuffle_int_vector(<4 x i32> %src, <4 x i32> %mask) {
-; CHECK-SD-LABEL: no_for_shuffle_int_vector:
+; Wider elements need the indices scaled to bytes for TBL.
+define <4 x i32> @shuffle_int_vector(<4 x i32> %src, <4 x i32> %mask) {
+; CHECK-SD-LABEL: shuffle_int_vector:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    sub sp, sp, #16
-; CHECK-SD-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-SD-NEXT:    movi.4s v2, #3
-; CHECK-SD-NEXT:    mov x10, sp
-; CHECK-SD-NEXT:    str q0, [sp]
+; CHECK-SD-NEXT:    mov w8, #256 // =0x100
+; CHECK-SD-NEXT:    movi.16b v3, #4
+; CHECK-SD-NEXT:    movk w8, #770, lsl #16
 ; CHECK-SD-NEXT:    and.16b v1, v1, v2
-; CHECK-SD-NEXT:    fmov w8, s1
-; CHECK-SD-NEXT:    mov.s w9, v1[1]
-; CHECK-SD-NEXT:    mov.s w11, v1[2]
-; CHECK-SD-NEXT:    orr x8, x10, x8, lsl #2
-; CHECK-SD-NEXT:    orr x9, x10, x9, lsl #2
-; CHECK-SD-NEXT:    ldr s0, [x8]
-; CHECK-SD-NEXT:    mov.s w8, v1[3]
-; CHECK-SD-NEXT:    ld1.s { v0 }[1], [x9]
-; CHECK-SD-NEXT:    orr x9, x10, x11, lsl #2
-; CHECK-SD-NEXT:    orr x8, x10, x8, lsl #2
-; CHECK-SD-NEXT:    ld1.s { v0 }[2], [x9]
-; CHECK-SD-NEXT:    ld1.s { v0 }[3], [x8]
-; CHECK-SD-NEXT:    add sp, sp, #16
+; CHECK-SD-NEXT:    dup.4s v2, w8
+; CHECK-SD-NEXT:    mla.4s v2, v1, v3
+; CHECK-SD-NEXT:    tbl.16b v0, { v0 }, v2
 ; CHECK-SD-NEXT:    ret
 ;
-; CHECK-GI-LABEL: no_for_shuffle_int_vector:
+; CHECK-GI-LABEL: shuffle_int_vector:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    sub sp, sp, #64
 ; CHECK-GI-NEXT:    .cfi_def_cfa_offset 64
@@ -925,49 +914,16 @@ define <8 x i8> @no_shuffle_not_enough_elements(<8 x i8> %src, <8 x i8> %mask) {
   ret <8 x i8> %12
 }
 
-define <8 x i8> @no_shuffle_different_vector_types(<8 x i8> %src, <16 x i8> %mask) {
-; CHECK-SD-LABEL: no_shuffle_different_vector_types:
+define <8 x i8> @shuffle_different_vector_types(<8 x i8> %src, <16 x i8> %mask) {
+; CHECK-SD-LABEL: shuffle_different_vector_types:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    sub sp, sp, #16
-; CHECK-SD-NEXT:    .cfi_def_cfa_offset 16
-; CHECK-SD-NEXT:    umov.b w8, v1[0]
-; CHECK-SD-NEXT:    umov.b w9, v1[1]
-; CHECK-SD-NEXT:    add x10, sp, #8
-; CHECK-SD-NEXT:    umov.b w11, v1[2]
-; CHECK-SD-NEXT:    str d0, [sp, #8]
-; CHECK-SD-NEXT:    bfxil x10, x8, #0, #3
-; CHECK-SD-NEXT:    add x8, sp, #8
-; CHECK-SD-NEXT:    bfxil x8, x9, #0, #3
-; CHECK-SD-NEXT:    add x9, sp, #8
-; CHECK-SD-NEXT:    ldr b0, [x10]
-; CHECK-SD-NEXT:    umov.b w10, v1[3]
-; CHECK-SD-NEXT:    bfxil x9, x11, #0, #3
-; CHECK-SD-NEXT:    umov.b w11, v1[4]
-; CHECK-SD-NEXT:    ld1.b { v0 }[1], [x8]
-; CHECK-SD-NEXT:    add x8, sp, #8
-; CHECK-SD-NEXT:    bfxil x8, x10, #0, #3
-; CHECK-SD-NEXT:    umov.b w10, v1[5]
-; CHECK-SD-NEXT:    ld1.b { v0 }[2], [x9]
-; CHECK-SD-NEXT:    add x9, sp, #8
-; CHECK-SD-NEXT:    bfxil x9, x11, #0, #3
-; CHECK-SD-NEXT:    umov.b w11, v1[6]
-; CHECK-SD-NEXT:    ld1.b { v0 }[3], [x8]
-; CHECK-SD-NEXT:    add x8, sp, #8
-; CHECK-SD-NEXT:    bfxil x8, x10, #0, #3
-; CHECK-SD-NEXT:    umov.b w10, v1[7]
-; CHECK-SD-NEXT:    ld1.b { v0 }[4], [x9]
-; CHECK-SD-NEXT:    add x9, sp, #8
-; CHECK-SD-NEXT:    bfxil x9, x11, #0, #3
-; CHECK-SD-NEXT:    ld1.b { v0 }[5], [x8]
-; CHECK-SD-NEXT:    add x8, sp, #8
-; CHECK-SD-NEXT:    bfxil x8, x10, #0, #3
-; CHECK-SD-NEXT:    ld1.b { v0 }[6], [x9]
-; CHECK-SD-NEXT:    ld1.b { v0 }[7], [x8]
-; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-SD-NEXT:    add sp, sp, #16
+; CHECK-SD-NEXT:    movi.8b v2, #7
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-SD-NEXT:    and.8b v1, v1, v2
+; CHECK-SD-NEXT:    tbl.8b v0, { v0 }, v1
 ; CHECK-SD-NEXT:    ret
 ;
-; CHECK-GI-LABEL: no_shuffle_different_vector_types:
+; CHECK-GI-LABEL: shuffle_different_vector_types:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    sub sp, sp, #64
 ; CHECK-GI-NEXT:    .cfi_def_cfa_offset 64

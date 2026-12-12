@@ -647,6 +647,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue reduceBuildVecExtToExtBuildVec(SDNode *N);
     SDValue reduceBuildVecTruncToBitCast(SDNode *N);
     SDValue reduceBuildVecToShuffle(SDNode *N);
+    SDValue reduceBuildVecToVariableShuffle(SDNode *N);
     SDValue createBuildVecShuffle(const SDLoc &DL, SDNode *N,
                                   ArrayRef<int> VectorMask, SDValue VecIn1,
                                   SDValue VecIn2, unsigned LeftIdx,
@@ -27807,6 +27808,126 @@ SDValue DAGCombiner::convertBuildVecZextToBuildVecWithZeros(SDNode *N) {
   return NewBV;
 }
 
+// Match a BUILD_VECTOR that permutes V by the indices in a vector I:
+// (build_vector (extract_elt V, (extract_elt I, 0)),
+//               (extract_elt V, (extract_elt I, 1)), ...)
+// -> (vector_shuffle_var V, I)
+// VECTOR_SHUFFLE_VAR expands to this BUILD_VECTOR, so only form it when legal.
+SDValue DAGCombiner::reduceBuildVecToVariableShuffle(SDNode *N) {
+  EVT VT = N->getValueType(0);
+  if (!TLI.isTypeLegal(VT) ||
+      !TLI.isOperationLegalOrCustom(ISD::VECTOR_SHUFFLE_VAR, VT))
+    return SDValue();
+
+  SDValue SrcVec, IndicesVec;
+  bool Frozen = false;
+  for (unsigned Idx = 0, E = N->getNumOperands(); Idx != E; ++Idx) {
+    SDValue Op = N->getOperand(Idx);
+    if (Op.getOpcode() == ISD::FREEZE && Op.hasOneUse()) {
+      Op = Op.getOperand(0);
+      Frozen = true;
+    }
+    SDValue Src, Indices;
+    auto IdxElt = m_ExtractElt(m_Value(Indices), m_SpecificInt(Idx));
+    if (!sd_match(Op, m_ExtractElt(m_Value(Src),
+                                   m_AnyOf(m_ZExtOrSExt(IdxElt), IdxElt))))
+      return SDValue();
+    if (!SrcVec) {
+      SrcVec = Src;
+      IndicesVec = Indices;
+    } else if (SrcVec != Src || IndicesVec != Indices) {
+      return SDValue();
+    }
+  }
+
+  EVT SrcVT = SrcVec.getValueType();
+  EVT IdxVT = IndicesVec.getValueType();
+  if (SrcVT.isScalableVector() || IdxVT.isScalableVector() ||
+      SrcVT.getVectorElementType() != VT.getVectorElementType())
+    return SDValue();
+
+  // Shuffle a wider source at its own width; pad a narrower one to VT.
+  unsigned NumElts = VT.getVectorNumElements();
+  unsigned NumSrcElts = SrcVT.getVectorNumElements();
+  EVT ShufVT = VT;
+  if (NumSrcElts > NumElts) {
+    ShufVT = SrcVT;
+    if (!TLI.isTypeLegal(ShufVT) ||
+        !TLI.isOperationLegalOrCustom(ISD::VECTOR_SHUFFLE_VAR, ShufVT))
+      return SDValue();
+  }
+  unsigned NumShufElts = ShufVT.getVectorNumElements();
+  EVT IntVT = VT.changeVectorElementTypeToInteger();
+  EVT ShufIdxVT = ShufVT.changeVectorElementTypeToInteger();
+  if (IdxVT.getVectorNumElements() < NumElts || !TLI.isTypeLegal(IntVT) ||
+      !TLI.isTypeLegal(ShufIdxVT))
+    return SDValue();
+
+  // Keep the index type iff truncating to IntVT would lose in-range indices.
+  EVT IdxEltVT = IdxVT.getVectorElementType();
+  unsigned IdxEltBits = IdxEltVT.getSizeInBits();
+  unsigned IntEltBits = IntVT.getScalarSizeInBits();
+  EVT NarrowIdxVT = EVT::getVectorVT(*DAG.getContext(), IdxEltVT, NumElts);
+  bool KeepIdxType =
+      IdxEltBits > IntEltBits && !isUIntN(IntEltBits, NumShufElts - 1);
+  if (KeepIdxType && (NumShufElts != NumElts || !TLI.isTypeLegal(NarrowIdxVT)))
+    return SDValue();
+
+  SDLoc DL(N);
+  auto Resize = [&](SDValue V, unsigned NewNumElts) {
+    EVT NewVT = EVT::getVectorVT(
+        *DAG.getContext(), V.getValueType().getVectorElementType(), NewNumElts);
+    unsigned OldNumElts = V.getValueType().getVectorNumElements();
+    if (NewNumElts < OldNumElts)
+      return DAG.getExtractSubvector(DL, NewVT, V, 0);
+    if (NewNumElts > OldNumElts)
+      return DAG.getInsertSubvector(DL, DAG.getPOISON(NewVT), V, 0);
+    return V;
+  };
+
+  // Take the low NumElts indices.
+  SDValue Mask;
+  if (!LegalTypes || TLI.isTypeLegal(NarrowIdxVT)) {
+    Mask = Resize(IndicesVec, NumElts);
+  } else {
+    // Zero-extend the low indices of a same-sized vector of narrower indices.
+    unsigned Bits = VT.getSizeInBits();
+    if (Bits % IdxEltBits || Bits / IdxEltBits <= NumElts)
+      return SDValue();
+    unsigned NumInRegElts = Bits / IdxEltBits;
+    EVT InRegVT = EVT::getVectorVT(*DAG.getContext(), IdxEltVT, NumInRegElts);
+    if (!TLI.isTypeLegal(InRegVT))
+      return SDValue();
+    if (TLI.isOperationLegalOrCustom(ISD::ZERO_EXTEND_VECTOR_INREG, IntVT)) {
+      Mask = DAG.getNode(ISD::ZERO_EXTEND_VECTOR_INREG, DL, IntVT,
+                         Resize(IndicesVec, NumInRegElts));
+    } else if (DAG.getDataLayout().isLittleEndian()) {
+      // Interleave the indices with zeros instead.
+      unsigned Scale = NumInRegElts / NumElts;
+      SmallVector<int, 32> ZExtMask(NumInRegElts, NumInRegElts);
+      for (unsigned I = 0; I != NumElts; ++I)
+        ZExtMask[I * Scale] = I;
+      if (LegalOperations && !TLI.isShuffleMaskLegal(ZExtMask, InRegVT))
+        return SDValue();
+      Mask = DAG.getBitcast(
+          IntVT,
+          DAG.getVectorShuffle(InRegVT, DL, Resize(IndicesVec, NumInRegElts),
+                               DAG.getConstant(0, DL, InRegVT), ZExtMask));
+    } else {
+      return SDValue();
+    }
+  }
+  if (!KeepIdxType)
+    Mask = DAG.getZExtOrTrunc(Mask, DL, IntVT);
+  Mask = Resize(Mask, NumShufElts);
+
+  SDValue Res = DAG.getNode(ISD::VECTOR_SHUFFLE_VAR, DL, ShufVT,
+                            Resize(SrcVec, NumShufElts), Mask);
+  Res = Resize(Res, NumElts);
+  // A frozen out-of-range extract is not poison, but the shuffle lane is.
+  return Frozen ? DAG.getFreeze(Res) : Res;
+}
+
 SDValue DAGCombiner::visitBUILD_VECTOR(SDNode *N) {
   EVT VT = N->getValueType(0);
 
@@ -27885,6 +28006,9 @@ SDValue DAGCombiner::visitBUILD_VECTOR(SDNode *N) {
     return V;
 
   if (SDValue V = reduceBuildVecToShuffle(N))
+    return V;
+
+  if (SDValue V = reduceBuildVecToVariableShuffle(N))
     return V;
 
   // A splat of a single element is a SPLAT_VECTOR if supported on the target.
