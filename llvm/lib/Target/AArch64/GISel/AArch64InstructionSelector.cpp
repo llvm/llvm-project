@@ -4021,6 +4021,28 @@ static bool getLaneCopyOpcode(unsigned &CopyOpc, unsigned &ExtractSubReg,
   return true;
 }
 
+static bool getLaneCopyOpcodeFPRtoGPR(unsigned &CopyOpc, const unsigned EltSize,
+                                      bool Idx0 = false) {
+  switch (EltSize) {
+  case 8:
+    CopyOpc = Idx0 ? AArch64::UMOVvi8_idx0 : AArch64::UMOVvi8;
+    break;
+  case 16:
+    CopyOpc = Idx0 ? AArch64::UMOVvi16_idx0 : AArch64::UMOVvi16;
+    break;
+  case 32:
+    CopyOpc = Idx0 ? AArch64::UMOVvi32_idx0 : AArch64::UMOVvi32;
+    break;
+  case 64:
+    CopyOpc = Idx0 ? AArch64::UMOVvi64_idx0 : AArch64::UMOVvi64;
+    break;
+  default:
+    LLVM_DEBUG(dbgs() << "Elt size '" << EltSize << "' unsupported.\n");
+    return false;
+  }
+  return true;
+}
+
 MachineInstr *AArch64InstructionSelector::emitExtractVectorElt(
     std::optional<Register> DstReg, const RegisterBank &DstRB, LLT ScalarTy,
     Register VecReg, unsigned LaneIdx, MachineIRBuilder &MIRBuilder) const {
@@ -4081,8 +4103,8 @@ MachineInstr *AArch64InstructionSelector::emitExtractVectorElt(
   return LaneCopyMI;
 }
 
-bool AArch64InstructionSelector::selectExtractElt(
-    MachineInstr &I, MachineRegisterInfo &MRI) {
+bool AArch64InstructionSelector::selectExtractElt(MachineInstr &I,
+                                                  MachineRegisterInfo &MRI) {
   assert(I.getOpcode() == TargetOpcode::G_EXTRACT_VECTOR_ELT &&
          "unexpected opcode!");
   Register DstReg = I.getOperand(0).getReg();
@@ -4183,37 +4205,22 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   unsigned NumElts = I.getNumOperands() - 1;
   Register SrcReg = I.getOperand(NumElts).getReg();
   Register LoReg = I.getOperand(0).getReg();
-  Register HiReg = I.getOperand(1).getReg();
   const LLT NarrowTy = MRI.getType(LoReg);
   const LLT WideTy = MRI.getType(SrcReg);
-  const RegisterBank &LoRB = *RBI.getRegBank(LoReg, MRI, TRI);
-  const RegisterBank &HiRB = *RBI.getRegBank(HiReg, MRI, TRI);
   const RegisterBank &SrcRB = *RBI.getRegBank(SrcReg, MRI, TRI);
 
-  // Handle unmerging a 128-bit FPR value into two 64-bit GPR values.
-  if (NarrowTy == LLT::scalar(64) && WideTy == LLT::scalar(128) &&
-      LoRB.getID() == AArch64::GPRRegBankID &&
-      HiRB.getID() == AArch64::GPRRegBankID &&
-      SrcRB.getID() == AArch64::FPRRegBankID) {
-    MachineInstr &Lo = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                                TII.get(AArch64::UMOVvi64), LoReg)
-                            .addUse(SrcReg)
-                            .addImm(0);
-    MachineInstr &Hi = *BuildMI(*I.getParent(), I, I.getDebugLoc(),
-                                TII.get(AArch64::UMOVvi64), HiReg)
-                            .addUse(SrcReg)
-                            .addImm(1);
-    constrainSelectedInstRegOperands(Lo, TII, TRI, RBI);
-    constrainSelectedInstRegOperands(Hi, TII, TRI, RBI);
-    I.eraseFromParent();
-    return true;
-  }
+  bool FPRIntoGPRs = SrcRB.getID() == AArch64::FPRRegBankID &&
+                     llvm::all_of(I.defs(), [&](const auto &Def) {
+                       return RBI.getRegBank(Def.getReg(), MRI, TRI)->getID() ==
+                              AArch64::GPRRegBankID;
+                     });
 
-  // TODO: Handle other unmerges into GPRs and from scalars to scalars.
-  if (LoRB.getID() != AArch64::FPRRegBankID ||
-      HiRB.getID() != AArch64::FPRRegBankID) {
-    LLVM_DEBUG(dbgs() << "Unmerging vector-to-gpr and scalar-to-scalar "
-                         "currently unsupported.\n");
+  if (!FPRIntoGPRs && llvm::any_of(I.defs(), [&](const auto &Def) {
+        return RBI.getRegBank(Def.getReg(), MRI, TRI)->getID() !=
+               AArch64::FPRRegBankID;
+      })) {
+    LLVM_DEBUG(
+        dbgs() << "Unmerging scalar-to-scalar is currently not supported.");
     return false;
   }
 
@@ -4229,6 +4236,9 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   unsigned ExtractSubReg = 0;
   if (!getLaneCopyOpcode(CopyOpc, ExtractSubReg, NarrowTy.getSizeInBits()))
     return false;
+  if (FPRIntoGPRs &&
+      !getLaneCopyOpcodeFPRtoGPR(CopyOpc, NarrowTy.getSizeInBits()))
+    return false;
 
   // Set up for the lane copies.
   MachineBasicBlock &MBB = *I.getParent();
@@ -4237,7 +4247,7 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   SmallVector<Register, 4> InsertRegs;
 
   // We'll use the first register twice, so we only need NumElts-1 registers.
-  unsigned NumInsertRegs = NumElts - 1;
+  unsigned NumInsertRegs = FPRIntoGPRs ? NumElts : NumElts - 1;
 
   // If our elements fit into exactly 128 bits, then we can copy from the source
   // directly. Otherwise, we need to do a bit of setup with some subregister
@@ -4247,11 +4257,10 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
   } else {
     // No. We have to perform subregister inserts. For each insert, create an
     // implicit def and a subregister insert, and save the register we create.
-    // For scalar sources, treat as a pseudo-vector of NarrowTy elements.
-    unsigned EltSize = WideTy.isVector() ? WideTy.getScalarSizeInBits()
-                                         : NarrowTy.getSizeInBits();
-    const TargetRegisterClass *RC = getRegClassForTypeOnBank(
-        LLT::fixed_vector(NumElts, EltSize), *RBI.getRegBank(SrcReg, MRI, TRI));
+    // Use the source type here. The destination count and element width can
+    // describe a different shape with the same total size.
+    const TargetRegisterClass *RC =
+        getRegClassForTypeOnBank(WideTy, *RBI.getRegBank(SrcReg, MRI, TRI));
     unsigned SubReg = 0;
     bool Found = getSubRegForClass(RC, TRI, SubReg);
     (void)Found;
@@ -4279,17 +4288,19 @@ bool AArch64InstructionSelector::selectUnmergeValues(MachineInstr &I,
     }
   }
 
+  Register CopyTo = I.getOperand(0).getReg();
   // Now that we've created any necessary subregister inserts, we can
   // create the copies.
   //
   // Perform the first copy separately as a subregister copy.
-  Register CopyTo = I.getOperand(0).getReg();
-  auto FirstCopy = MIB.buildInstr(TargetOpcode::COPY, {CopyTo}, {})
-                       .addReg(InsertRegs[0], {}, ExtractSubReg);
-  constrainSelectedInstRegOperands(*FirstCopy, TII, TRI, RBI);
+  if (!FPRIntoGPRs) {
+    auto FirstCopy = MIB.buildInstr(TargetOpcode::COPY, {CopyTo}, {})
+                         .addReg(InsertRegs[0], {}, ExtractSubReg);
+    constrainSelectedInstRegOperands(*FirstCopy, TII, TRI, RBI);
+  }
 
   // Now, perform the remaining copies as vector lane copies.
-  unsigned LaneIdx = 1;
+  unsigned LaneIdx = FPRIntoGPRs ? 0 : 1;
   for (Register InsReg : InsertRegs) {
     Register CopyTo = I.getOperand(LaneIdx).getReg();
     MachineInstr &CopyInst =
