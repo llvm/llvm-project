@@ -1879,6 +1879,18 @@ LogicalResult spirv::Deserializer::processConstant(ArrayRef<uint32_t> operands,
 
   auto resultID = operands[1];
 
+  if (isa<::mlir::MXI8Type>(resultType)) {
+    if (failed(checkOperandSizeForBitwidth(8)))
+      return failure();
+    auto attr =
+        opBuilder.getIntegerAttr(opBuilder.getI8Type(), APInt(8, operands[2]));
+    if (isSpec)
+      return emitError(unknownLoc,
+                       "MXINT8 specialization constants are unsupported");
+    constantMap.try_emplace(resultID, attr, resultType);
+    return success();
+  }
+
   if (auto intType = dyn_cast<IntegerType>(resultType)) {
     auto bitwidth = intType.getWidth();
     if (failed(checkOperandSizeForBitwidth(bitwidth))) {
@@ -2303,7 +2315,14 @@ spirv::Deserializer::processConstantNull(ArrayRef<uint32_t> operands) {
 
   auto resultID = operands[1];
   Attribute attr;
-  if (resultType.isIntOrFloat() || isa<VectorType>(resultType)) {
+  if (isa<::mlir::MXI8Type>(resultType)) {
+    attr = opBuilder.getI8IntegerAttr(0);
+  } else if (auto vectorType = dyn_cast<VectorType>(resultType);
+             vectorType && isa<::mlir::MXI8Type>(vectorType.getElementType())) {
+    SmallVector<Attribute> elements(vectorType.getNumElements(),
+                                    opBuilder.getI8IntegerAttr(0));
+    attr = DenseElementsAttr::get(vectorType, elements);
+  } else if (resultType.isIntOrFloat() || isa<VectorType>(resultType)) {
     attr = opBuilder.getZeroAttr(resultType);
   } else if (auto tensorType = dyn_cast<TensorArmType>(resultType)) {
     if (auto element = opBuilder.getZeroAttr(tensorType.getElementType()))
