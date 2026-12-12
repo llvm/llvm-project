@@ -1,0 +1,10 @@
+module Top {
+  module Left {
+    header "left.h"
+    export *
+  }
+  module Right {
+    header "right.h"
+    export *
+  }
+}
