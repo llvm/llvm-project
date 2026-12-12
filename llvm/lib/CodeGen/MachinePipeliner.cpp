@@ -3142,6 +3142,21 @@ bool SwingSchedulerDAG::canUseLastOffsetValue(MachineInstr *MI,
   if (!TII->getBaseAndOffsetPosition(*PrevDef, BasePos1, OffsetPos1))
     return false;
 
+  // The Phi must be an induction variable that the post-increment advances:
+  // only then is the base of the next iteration this base plus the increment.
+  // That requires the post-increment to advance the Phi, and the loop value of
+  // the Phi to be the advanced base. Otherwise the base of the next iteration
+  // is unrelated to this base, e.g. when the post-increment advances a pointer
+  // loaded through the Phi, or when the loop value is the value loaded by a
+  // post-increment of the Phi.
+  const MachineOperand &IncBase = PrevDef->getOperand(BasePos1);
+  if (!IncBase.isReg() || IncBase.getReg() != BaseReg)
+    return false;
+  unsigned IncDefIdx;
+  if (!PrevDef->isRegTiedToDefOperand(BasePos1, &IncDefIdx) ||
+      PrevDef->getOperand(IncDefIdx).getReg() != PrevReg)
+    return false;
+
   // Make sure that the instructions do not access the same memory location in
   // the next iteration.
   int64_t LoadOffset = MI->getOperand(OffsetPosLd).getImm();
