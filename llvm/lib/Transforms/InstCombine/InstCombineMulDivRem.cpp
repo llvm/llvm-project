@@ -1354,9 +1354,17 @@ static bool isKnownExactFromRem(const BinaryOperator &Div,
     BinaryOperator *Rem;
     if (!match(Cmp, m_c_ICmp(m_BinOp(Rem), m_Zero())))
       return false;
-    if (Rem->getOpcode() != RemOpcode || Rem->getOperand(0) != Op0 ||
-        Rem->getOperand(1) != Op1)
+    if (Rem->getOpcode() != RemOpcode || Rem->getOperand(0) != Op0)
       return false;
+
+    if (Rem->getOperand(1) != Op1) {
+      // Negating a signed divisor preserves a zero remainder.
+      const APInt *Divisor, *RemDivisor;
+      if (RemOpcode != Instruction::SRem || !match(Op1, m_APInt(Divisor)) ||
+          !match(Rem->getOperand(1), m_APInt(RemDivisor)) ||
+          *RemDivisor != -*Divisor)
+        return false;
+    }
 
     KnownBits Known(Rem->getType()->getScalarSizeInBits());
     computeKnownBitsFromContext(Rem, Known, Q.getWithInstruction(&Div));
