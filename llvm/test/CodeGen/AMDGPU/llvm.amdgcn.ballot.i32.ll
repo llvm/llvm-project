@@ -473,16 +473,17 @@ define amdgpu_cs i32 @compare_bfloats(bfloat %x, bfloat %y) {
   ret i32 %ballot
 }
 
-; FIXME: This is a miscompile. The uniform compare is materialized as all-ones
-; or zero, so the xor can set vcc bits for inactive lanes, and the branch tests
-; vcc without masking it with exec.
+; The uniform compare is materialized as all-ones or zero, so the xor can set
+; bits for inactive lanes. It must be masked with exec before the branch tests
+; vcc.
 define amdgpu_cs i32 @branch_mixed_ballot_ne_zero_xor(i32 %v1, i32 inreg %v2) {
 ; CHECK-LABEL: branch_mixed_ballot_ne_zero_xor:
 ; CHECK:       ; %bb.0:
 ; CHECK-NEXT:    v_cmp_gt_u32_e32 vcc_lo, 12, v0
 ; CHECK-NEXT:    s_cmp_lt_u32 s0, 34
 ; CHECK-NEXT:    s_cselect_b32 s0, -1, 0
-; CHECK-NEXT:    s_xor_b32 vcc_lo, vcc_lo, s0
+; CHECK-NEXT:    s_xor_b32 s0, vcc_lo, s0
+; CHECK-NEXT:    s_and_b32 vcc_lo, exec_lo, s0
 ; CHECK-NEXT:    s_cbranch_vccz .LBB22_2
 ; CHECK-NEXT:  ; %bb.1: ; %true
 ; CHECK-NEXT:    s_mov_b32 s0, 42
