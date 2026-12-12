@@ -8559,6 +8559,34 @@ getOverlappedMembers(llvm::SmallVectorImpl<size_t> &overlapMapDataIdxs,
       overlapMapDataIdxs.push_back(i);
 }
 
+/// Returns true if the layout of the record type \p parentTy tells that the
+/// member found at \p memberIndices, taken to be \p memberSize bytes long,
+/// reaches the end of the record type. This mirrors the check that Clang makes
+/// in CopyOverlappedEntryGaps::copyUntilEnd. Returns false when the offset of
+/// the member cannot be worked out from the type, e.g. for a member of an
+/// array element, as the indices do not tell which element it is.
+static bool isRecordTailEmpty(const llvm::DataLayout &dataLayout,
+                              llvm::Type *parentTy, ArrayAttr memberIndices,
+                              uint64_t memberSize) {
+  if (memberIndices.empty())
+    return false;
+
+  uint64_t memberOffset = 0;
+  llvm::Type *currentTy = parentTy;
+  for (Attribute indexAttr : memberIndices) {
+    auto *structTy = dyn_cast<llvm::StructType>(currentTy);
+    int64_t index = cast<IntegerAttr>(indexAttr).getInt();
+    if (!structTy || structTy->isOpaque() || index < 0 ||
+        index >= static_cast<int64_t>(structTy->getNumElements()))
+      return false;
+    memberOffset +=
+        dataLayout.getStructLayout(structTy)->getElementOffset(index);
+    currentTy = structTy->getElementType(index);
+  }
+
+  return memberOffset + memberSize >= dataLayout.getTypeAllocSize(parentTy);
+}
+
 /// Describe a bounded update as a set of contiguous pieces. Bounds follow the
 /// dialect's normalized fastest-to-slowest varying order, which matches
 /// Fortran's column-major dimension order. Frontends for row-major languages
@@ -8989,6 +9017,9 @@ static void mapParentWithMembers(
       // members of derived types.
       mapFlag &= ~llvm::omp::OpenMPOffloadMappingFlags::OMP_MAP_RETURN_PARAM;
 
+      // The type used to step over the last overlapped member.
+      llvm::Type *lastMemberTy = nullptr;
+
       // TODO: We may want to skip arrays/array sections in this as Clang does.
       // It appears to be an optimisation rather than a necessity though,
       // but this requires further investigation. However, we would have to make
@@ -9028,27 +9059,44 @@ static void mapParentWithMembers(
             isPtrMap ? builder.getInt64(dataLayout.getPointerSize())
                      : mapData.Sizes[mapDataOverlapIdx]);
         combinedInfo.Sizes.emplace_back(sizeSel);
+        lastMemberTy =
+            isPtrMap ? builder.getPtrTy() : mapData.BaseType[mapDataOverlapIdx];
         lowAddr = builder.CreateConstGEP1_32(
-            isPtrMap ? builder.getPtrTy() : mapData.BaseType[mapDataOverlapIdx],
-            mapData.BasePointers[mapDataOverlapIdx], 1);
+            lastMemberTy, mapData.BasePointers[mapDataOverlapIdx], 1);
       }
 
-      combinedInfo.Types.emplace_back(mapFlag);
-      // TODO: set HasAttachPtr from Flang for pointee-storage entries.
-      combinedInfo.HasAttachPtr.emplace_back(false);
-      combinedInfo.DevicePointers.emplace_back(
-          llvm::OpenMPIRBuilder::DeviceInfoTy::None);
-      combinedInfo.Names.emplace_back(LLVM::createMappingInformation(
-          mapData.MapClause[mapDataIndex]->getLoc(), ompBuilder,
-          getMapClauseName(
-              cast<omp::MapInfoOp>(mapData.MapClause[mapDataIndex]))));
-      combinedInfo.BasePointers.emplace_back(
-          mapData.BasePointers[mapDataIndex]);
-      combinedInfo.Mappers.emplace_back(nullptr);
-      combinedInfo.Pointers.emplace_back(lowAddr);
-      combinedInfo.Sizes.emplace_back(builder.CreateIntCast(
-          builder.CreatePtrDiff(builder.getInt8Ty(), highAddr, lowAddr),
-          builder.getInt64Ty(), true));
+      // Map what remains of the parent after the last overlapped member. When
+      // the layout of the parent tells that nothing remains, do not emit a
+      // zero-sized entry at the address one past the end of the parent: the
+      // runtime looks up zero-sized entries in the extended address range of
+      // the mappings that follow, so the entry could be taken for a part of an
+      // unrelated mapping and keep it from being removed.
+      const llvm::DataLayout &dataLayout = builder.getDataLayout();
+      bool isTailEmpty =
+          lastMemberTy &&
+          isRecordTailEmpty(
+              dataLayout, mapData.BaseType[mapDataIndex],
+              cast<ArrayAttr>(
+                  parentClause.getMembersIndexAttr()[overlapIdxs.back()]),
+              dataLayout.getTypeAllocSize(lastMemberTy));
+      if (!isTailEmpty) {
+        combinedInfo.Types.emplace_back(mapFlag);
+        // TODO: set HasAttachPtr from Flang for pointee-storage entries.
+        combinedInfo.HasAttachPtr.emplace_back(false);
+        combinedInfo.DevicePointers.emplace_back(
+            llvm::OpenMPIRBuilder::DeviceInfoTy::None);
+        combinedInfo.Names.emplace_back(LLVM::createMappingInformation(
+            mapData.MapClause[mapDataIndex]->getLoc(), ompBuilder,
+            getMapClauseName(
+                cast<omp::MapInfoOp>(mapData.MapClause[mapDataIndex]))));
+        combinedInfo.BasePointers.emplace_back(
+            mapData.BasePointers[mapDataIndex]);
+        combinedInfo.Mappers.emplace_back(nullptr);
+        combinedInfo.Pointers.emplace_back(lowAddr);
+        combinedInfo.Sizes.emplace_back(builder.CreateIntCast(
+            builder.CreatePtrDiff(builder.getInt8Ty(), highAddr, lowAddr),
+            builder.getInt64Ty(), true));
+      }
     }
   }
 }
