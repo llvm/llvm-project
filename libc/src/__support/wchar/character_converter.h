@@ -220,6 +220,11 @@ LIBC_INLINE int CharacterConverter::push(char32_t utf32) {
   if (!isEmpty())
     return -1;
 
+  if (utf32 >= 0xd800 && utf32 <= 0xdfff) {
+    clear();
+    return EILSEQ;
+  }
+
   state->partial = utf32;
   state->conversion_state = MBConversionState::FULL;
 
