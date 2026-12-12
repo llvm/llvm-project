@@ -2112,11 +2112,12 @@ void CodeGenFunction::EmitAutoVarInit(const AutoVarEmission &emission) {
                                   replaceUndef(CGM, isPattern, constant));
     }
 
-    if (constant && type->isBitIntType() &&
-        CGM.getTypes().typeRequiresSplitIntoByteArray(type)) {
-      // Constants for long _BitInt types are split into individual bytes.
-      // Try to fold these back into an integer constant so it can be stored
-      // properly.
+    if (constant &&
+        (type->isBitIntType() || type->isPackedBitIntVectorType()) &&
+        isa<llvm::ArrayType>(CGM.getTypes().ConvertTypeForMem(type))) {
+      // Constants for long _BitInt types or byte-array-split bit-packed _BitInt
+      // vectors are split into individual bytes. Fold these back into an
+      // integer constant so they can be stored properly.
       llvm::Type *LoadType =
           CGM.getTypes().convertTypeForLoadStore(type, constant->getType());
       constant = llvm::ConstantFoldLoadFromConst(

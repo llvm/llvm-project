@@ -1531,7 +1531,12 @@ void CodeGenFunction::EmitCXXExpansionStmtInstantiation(
 
 void CodeGenFunction::EmitReturnOfRValue(RValue RV, QualType Ty) {
   if (RV.isScalar()) {
-    Builder.CreateStore(RV.getScalarVal(), ReturnValue);
+    if (Ty->isPackedBitIntVectorType() &&
+        ReturnValue.getElementType() != RV.getScalarVal()->getType())
+      EmitStoreOfScalar(RV.getScalarVal(), MakeAddrLValue(ReturnValue, Ty),
+                        /*isInit*/ true);
+    else
+      Builder.CreateStore(RV.getScalarVal(), ReturnValue);
   } else if (RV.isAggregate()) {
     LValue Dest = MakeAddrLValue(ReturnValue, Ty);
     LValue Src = MakeAddrLValue(RV.getAggregateAddress(), Ty);
@@ -1666,7 +1671,9 @@ void CodeGenFunction::EmitReturnStmt(const ReturnStmt &S) {
     switch (getEvaluationKind(RV->getType())) {
     case TEK_Scalar: {
       llvm::Value *Ret = EmitScalarExpr(RV);
-      if (CurFnInfo->getReturnInfo().getKind() == ABIArgInfo::Indirect) {
+      if (CurFnInfo->getReturnInfo().getKind() == ABIArgInfo::Indirect ||
+          (RV->getType()->isPackedBitIntVectorType() &&
+           ReturnValue.getElementType() != Ret->getType())) {
         EmitStoreOfScalar(Ret, MakeAddrLValue(ReturnValue, RV->getType()),
                           /*isInit*/ true);
       } else {

@@ -243,6 +243,12 @@ features cannot lower the translation-unit ABI level;
   `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
   the old names.
 
+- Sub-byte `_BitInt(N)` vectors (`N < 8`) are now stored bit-packed in
+  memory (matching their LLVM IR vector representation without per-element
+  byte padding) and follow the corresponding integer/coerced ABI rules on
+  x86-64, Windows x64, and AArch64. Previously, AST layout treated elements
+  as byte-padded while LLVM bit-packed `<K x iN>` vectors. (#GH248402)
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the

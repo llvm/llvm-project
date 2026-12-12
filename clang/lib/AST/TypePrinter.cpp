@@ -688,6 +688,16 @@ void TypePrinter::printVectorBefore(const VectorType *T, raw_ostream &OS) {
     printBefore(T->getElementType(), OS);
     break;
   case VectorKind::Generic: {
+    if (T->isPackedBitIntVectorType()) {
+      uint64_t TotalBits =
+          static_cast<uint64_t>(T->getNumElements()) *
+          T->getElementType()->castAs<BitIntType>()->getNumBits();
+      if (TotalBits % 8 == 0) {
+        OS << "__attribute__((__vector_size__(" << (TotalBits / 8) << "))) ";
+        printBefore(T->getElementType(), OS);
+        break;
+      }
+    }
     // FIXME: We prefer to print the size directly here, but have no way
     // to get the size of the type.
     OS << "__attribute__((__vector_size__("

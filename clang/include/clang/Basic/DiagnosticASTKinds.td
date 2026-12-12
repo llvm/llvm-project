@@ -343,6 +343,9 @@ def note_constexpr_bit_cast_invalid_subtype : Note<
 def note_constexpr_bit_cast_invalid_vector : Note<
   "bit_cast involving type %0 is not allowed in a constant expression; "
   "element size %1 * element count %2 is not a multiple of the byte size %3">;
+def note_constexpr_bit_cast_padded_vector : Note<
+  "bit_cast involving type %0 is not allowed in a constant expression; "
+  "vector has %1 bits of element data in %2-bit storage">;
 def note_constexpr_bit_cast_indet_dest : Note<
   "indeterminate value can only initialize an object of type 'unsigned char'"
   "%select{, 'char',|}1 or 'std::byte'; %0 is invalid">;

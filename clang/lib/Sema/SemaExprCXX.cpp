@@ -5984,6 +5984,12 @@ QualType Sema::CheckVectorConditionalTypes(ExprResult &Cond, ExprResult &LHS,
           << ResultElementTy;
       return {};
     }
+    if (!CondType->isSizelessVectorType() &&
+        isPackedBitIntVectorTooLarge(ResultElementTy,
+                                     CondElementCount.getFixedValue())) {
+      Diag(QuestionLoc, diag::err_attribute_size_too_large) << "vector";
+      return {};
+    }
     if (CondType->isExtVectorType()) {
       ResultType = Context.getExtVectorType(ResultElementTy,
                                             CondElementCount.getFixedValue());
@@ -6018,8 +6024,12 @@ QualType Sema::CheckVectorConditionalTypes(ExprResult &Cond, ExprResult &LHS,
   }
 
   // Boolean vectors are permitted outside of OpenCL mode.
-  if (Context.getTypeSize(ResultElementTy) !=
-          Context.getTypeSize(CondElementTy) &&
+  auto GetEltBits = [&](QualType T) -> uint64_t {
+    if (const auto *BIT = T->getAs<BitIntType>())
+      return BIT->getNumBits();
+    return Context.getTypeSize(T);
+  };
+  if (GetEltBits(ResultElementTy) != GetEltBits(CondElementTy) &&
       (!CondElementTy->isBooleanType() || LangOpts.OpenCL)) {
     Diag(QuestionLoc, diag::err_conditional_vector_element_size)
         << CondType << ResultType;

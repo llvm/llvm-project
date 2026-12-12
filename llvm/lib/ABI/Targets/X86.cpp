@@ -1008,8 +1008,8 @@ const Type *X86_64TargetInfo::getIntegerTypeAtOffset(const Type *ABIType,
                                       IT->isSigned());
     }
   }
-  // A bool vector is stored as an integer with one bit per element, at least a
-  // byte wide.
+  // A bool or packed _BitInt vector is stored as a bit-packed integer, at
+  // least a byte wide.
   if (InMemory && ABIType->isVector()) {
     const auto *VT = cast<VectorType>(ABIType);
     const auto *IT = dyn_cast<IntegerType>(VT->getElementType());
@@ -1017,6 +1017,9 @@ const Type *X86_64TargetInfo::getIntegerTypeAtOffset(const Type *ABIType,
       WorkingType = TB.getIntegerType(
           std::max<uint64_t>(VT->getNumElements().getFixedValue(), 8),
           ABIType->getAlignment(), /*Signed=*/false);
+    else if (VT->isPackedBitIntVector())
+      WorkingType = TB.getIntegerType(
+          VT->getABISizeInBits(), ABIType->getAlignment(), /*Signed=*/false);
   }
   // If we're dealing with an un-offset ABI type, then it means that we're
   // returning an 8-byte unit starting with it. See if we can safely use it.
@@ -1094,9 +1097,9 @@ const Type *X86_64TargetInfo::getIntegerTypeAtOffset(const Type *ABIType,
 
   // If we have a 128-bit integer, we can pass it safely using an i128
   // so we return that
-  if (ABIType->isInteger() && ABIType->getSizeInBits() == 128) {
+  if (WorkingType->isInteger() && WorkingType->getSizeInBits() == 128) {
     assert(ABIOffset == 0);
-    return ABIType;
+    return WorkingType;
   }
 
   unsigned TySizeInBytes = llvm::divideCeil(SourceTy->getABISizeInBits(), 8);
@@ -1229,11 +1232,11 @@ const Type *X86_64TargetInfo::getByteVectorType(const Type *Ty) const {
 
   // Handle vector types
   if (const VectorType *VT = dyn_cast<VectorType>(Ty)) {
-    // Don't pass vXi128 vectors in their native type, the backend can't
-    // legalize them.
-    if (getX86ABICompatInfo().PassInt128VectorsInMem &&
-        VT->getElementType()->isInteger() &&
-        cast<IntegerType>(VT->getElementType())->getSizeInBits() == 128) {
+    // Don't pass vXi128 or packed _BitInt vectors in their native type.
+    if ((getX86ABICompatInfo().PassInt128VectorsInMem &&
+         VT->getElementType()->isInteger() &&
+         cast<IntegerType>(VT->getElementType())->getSizeInBits() == 128) ||
+        VT->isPackedBitIntVector()) {
       unsigned Size = VT->getABISizeInBits();
       return TB.getVectorType(TB.getIntegerType(64, Align(8), /*Signed=*/false),
                               ElementCount::getFixed(Size / 64),
@@ -1256,6 +1259,8 @@ const Type *X86_64TargetInfo::getByteVectorType(const Type *Ty) const {
 
 bool X86_64TargetInfo::isIllegalVectorType(const Type *Ty) const {
   if (const auto *VecTy = dyn_cast<VectorType>(Ty)) {
+    if (VecTy->isPackedBitIntVector())
+      return true;
     uint64_t Size = VecTy->getABISizeInBits();
     unsigned LargestVector = getNativeVectorSizeForAVXABI(AVXLevel);
 
@@ -1339,6 +1344,9 @@ ArgInfo X86_64TargetInfo::getIndirectResult(const Type *Ty,
 
 ArgInfo X86_64TargetInfo::getIndirectReturnResult(const Type *Ty) const {
   if (!isAggregateTypeForABI(Ty)) {
+    if (const auto *VT = dyn_cast<VectorType>(Ty))
+      if (VT->isPackedBitIntVector())
+        return getNaturalAlignIndirect(VT, getAllocaAddrSpace());
     // Bit-precise integers are returned indirectly regardless of size.
     if (const auto *IntTy = dyn_cast<IntegerType>(Ty)) {
       if (IntTy->isBitInt())

@@ -43,7 +43,6 @@ typedef _Float16 Float16Gnu4 __attribute__((vector_size(8)));
 typedef float FloatGnu4 __attribute__((vector_size(16)));
 typedef double DoubleGnu4 __attribute__((vector_size(32)));
 typedef long double LongDoubleGnu2 __attribute__((vector_size(32)));
-typedef char CharGnu2 __attribute__((vector_size(2)));
 typedef char CharGnu4 __attribute__((vector_size(4)));
 typedef short ShortGnu4 __attribute__((vector_size(8)));
 typedef int IntGnu4 __attribute__((vector_size(16)));
@@ -71,8 +70,8 @@ template <typename V, typename R> void check_int(V a, V b) {
   static_assert(__is_same(decltype(a ? a : b), V), "");
 }
 
-template void check_int<ExtVec2x4, CharExt4>(ExtVec2x4, ExtVec2x4);
-template void check_int<ExtVec4x4, CharExt4>(ExtVec4x4, ExtVec4x4);
+template void check_int<ExtVec2x4, ExtVec2x4>(ExtVec2x4, ExtVec2x4);
+template void check_int<ExtVec4x4, ExtVec4x4>(ExtVec4x4, ExtVec4x4);
 template void check_int<ExtVec8x4, CharExt4>(ExtVec8x4, ExtVec8x4);
 template void check_int<ExtVec16x4, ShortExt4>(ExtVec16x4, ExtVec16x4);
 template void check_int<ExtVec32x4, IntExt4>(ExtVec32x4, ExtVec32x4);
@@ -81,7 +80,7 @@ template void check_int<ExtVec128x4, Int128Ext4>(ExtVec128x4, ExtVec128x4);
 template void check_int<ExtVec256x2, ExtVec256x2>(ExtVec256x2, ExtVec256x2);
 template void check_int<ExtVec512x3, ExtVec512x3>(ExtVec512x3, ExtVec512x3);
 template void check_int<ExtVec1024x2, ExtVec1024x2>(ExtVec1024x2, ExtVec1024x2);
-template void check_int<ExtUVec4x4, CharExt4>(ExtUVec4x4, ExtUVec4x4);
+template void check_int<ExtUVec4x4, ExtVec4x4>(ExtUVec4x4, ExtUVec4x4);
 template void check_int<ExtUVec128x4, Int128Ext4>(ExtUVec128x4, ExtUVec128x4);
 template void check_int<ExtUVec512x3, ExtVec512x3>(ExtUVec512x3, ExtUVec512x3);
 template void check_int<UInt128Ext4, Int128Ext4>(UInt128Ext4, UInt128Ext4);
@@ -91,7 +90,7 @@ template void check<FloatExt4, IntExt4>(FloatExt4, FloatExt4);
 template void check<DoubleExt4, LongExt4>(DoubleExt4, DoubleExt4);
 template void check<LongDoubleExt4, Int128Ext4>(LongDoubleExt4, LongDoubleExt4);
 
-template void check_int<GnuVec4x2, CharGnu2>(GnuVec4x2, GnuVec4x2);
+template void check_int<GnuVec4x2, GnuVec4x2>(GnuVec4x2, GnuVec4x2);
 template void check_int<GnuVec8x4, CharGnu4>(GnuVec8x4, GnuVec8x4);
 template void check_int<GnuVec16x4, ShortGnu4>(GnuVec16x4, GnuVec16x4);
 template void check_int<GnuVec32x4, IntGnu4>(GnuVec32x4, GnuVec32x4);

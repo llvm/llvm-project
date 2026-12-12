@@ -593,21 +593,18 @@ TEST_F(X86TargetInfoTest, BoolVectorIsPassedAsInteger) {
   expectDirectInteger(classifyArg(V17I1, FI, TI), 32);
 }
 
-// Each two-element vector of 4-bit _BitInt takes 16 bits, so the fifth sits in
-// the high eightbyte and the struct is passed as an i64 and an i16.
+// Each two-element vector of 4-bit _BitInt is bit-packed into 8 bits, so an
+// array of five takes 40 bits and the struct is passed directly as i40.
 TEST_F(X86TargetInfoTest, VectorArrayStepsByVectorSize) {
   std::unique_ptr<FunctionInfo> FI;
   std::unique_ptr<TargetInfo> TI;
   const ABIType *I4 = TB.getIntegerType(4, llvm::Align(1), /*Signed=*/true,
                                         /*IsBitInt=*/true);
-  const ABIType *V2I4 = makeVector(I4, 2, llvm::Align(2));
+  const ABIType *V2I4 = makeVector(I4, 2, llvm::Align(1));
   const ABIType *Arr =
-      TB.getArrayType(V2I4, /*NumElements=*/5, /*SizeInBits=*/80);
-  const ABIType *S = makeRecord({FieldInfo(Arr, 0)}, 80, llvm::Align(2));
-  llvm::ArrayRef<FieldInfo> Pair = directPair(classifyArg(S, FI, TI));
-  ASSERT_EQ(Pair.size(), 2u);
-  expectInteger(Pair[0].FieldType, 64);
-  expectInteger(Pair[1].FieldType, 16);
+      TB.getArrayType(V2I4, /*NumElements=*/5, /*SizeInBits=*/40);
+  const ABIType *S = makeRecord({FieldInfo(Arr, 0)}, 40, llvm::Align(1));
+  expectDirectInteger(classifyArg(S, FI, TI), 40);
 }
 
 // Padding past a three-float vector makes the 256-bit struct larger than the
@@ -639,20 +636,22 @@ TEST_F(X86TargetInfoTest, VectorArrayStepsByVectorSizeInUnion) {
   expectInteger(Pair[1].FieldType, 64);
 }
 
-// Sixteen 4-bit _BitInt elements take 128 bits, so once the SSE registers run
-// out the vector is still passed directly rather than in memory.
-TEST_F(X86TargetInfoTest, NibbleVectorIsDirectAfterSSERegistersRunOut) {
+// Sixteen 4-bit _BitInt elements are bit-packed into 64 bits (illegal vector
+// type), so once the SSE registers run out the vector is passed indirectly
+// byval while free integer registers remain.
+TEST_F(X86TargetInfoTest, NibbleVectorIsIndirectAfterSSERegistersRunOut) {
   const ABIType *I4 = TB.getIntegerType(4, llvm::Align(1), /*Signed=*/true,
                                         /*IsBitInt=*/true);
-  const ABIType *V16I4 = makeVector(I4, 16, llvm::Align(16));
+  const ABIType *V16I4 = makeVector(I4, 16, llvm::Align(8));
   std::unique_ptr<TargetInfo> TI = target();
   std::unique_ptr<FunctionInfo> FI =
       FunctionInfo::create(llvm::CallingConv::C, Void,
                            {F64, F64, F64, F64, F64, F64, F64, F64, V16I4});
   TI->computeInfo(*FI);
   const ArgInfo &Info = FI->getArgInfo(8).Info;
-  ASSERT_TRUE(Info.isDirect());
-  EXPECT_EQ(Info.getCoerceToType(), nullptr);
+  ASSERT_TRUE(Info.isIndirect());
+  EXPECT_TRUE(Info.getIndirectByVal());
+  EXPECT_EQ(Info.getIndirectAlign(), llvm::Align(8));
 }
 
 // Once the SSE registers run out, a vector of _BitInt(128) is still passed
@@ -920,9 +919,9 @@ TEST_F(X86TargetInfoTest, BoolVectorInMemoryNarrowsInEveryPosition) {
   }
 }
 
-// A vector of one-bit _BitInts is not a bool vector, so the eightbyte holding
-// it stays an i64.
-TEST_F(X86TargetInfoTest, BitIntVectorInMemoryIsNotNarrowed) {
+// A packed sub-byte _BitInt vector narrows its eightbyte to its byte storage
+// size, while a byte-sized _BitInt vector keeps the eightbyte as i64.
+TEST_F(X86TargetInfoTest, PackedBitIntVectorInMemoryIsNarrowed) {
   std::unique_ptr<FunctionInfo> FI;
   std::unique_ptr<TargetInfo> TI;
   const ABIType *UBitInt1 = TB.getIntegerType(1, llvm::Align(1),
@@ -934,7 +933,30 @@ TEST_F(X86TargetInfoTest, BitIntVectorInMemoryIsNotNarrowed) {
   llvm::ArrayRef<FieldInfo> Pair = directPair(classifyArg(S, FI, TI));
   ASSERT_EQ(Pair.size(), 2u);
   expectInteger(Pair[0].FieldType, 64);
-  expectInteger(Pair[1].FieldType, 64);
+  expectInteger(Pair[1].FieldType, 8);
+
+  const ABIType *UBitInt8 = TB.getIntegerType(8, llvm::Align(1),
+                                              /*Signed=*/false,
+                                              /*IsBitInt=*/true);
+  const ABIType *V8 = makeVector(UBitInt8, 1, llvm::Align(1));
+  const ABIType *S8 =
+      makeRecord({FieldInfo(I64, 0), FieldInfo(V8, 64)}, 128, llvm::Align(8));
+  llvm::ArrayRef<FieldInfo> Pair8 = directPair(classifyArg(S8, FI, TI));
+  ASSERT_EQ(Pair8.size(), 2u);
+  expectInteger(Pair8[0].FieldType, 64);
+  expectInteger(Pair8[1].FieldType, 64);
+
+  // Union with a 128-bit packed _BitInt vector classifies its integer
+  // representation as i128.
+  const ABIType *UBitInt3 = TB.getIntegerType(3, llvm::Align(1),
+                                              /*Signed=*/false,
+                                              /*IsBitInt=*/true);
+  const ABIType *V24 = makeVector(UBitInt3, 24, llvm::Align(16));
+  const ABIType *ArrI64 = TB.getArrayType(I64, 2, 128);
+  const ABIType *U24 =
+      unionOf({FieldInfo(V24, 0), FieldInfo(ArrI64, 0)}, 128, llvm::Align(16));
+  expectDirectInteger(classifyArg(U24, FI, TI), 128);
+  expectDirectInteger(classifyRet(U24, FI, TI), 128);
 }
 
 TEST_F(X86TargetInfoTest, IntReturnExtension) {
