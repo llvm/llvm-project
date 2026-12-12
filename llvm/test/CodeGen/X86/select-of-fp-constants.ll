@@ -42,8 +42,8 @@ define float @icmp_select_fp_constants(i32 %x) nounwind readnone {
 define float @fcmp_select_fp_constants(float %x) nounwind readnone {
 ; X86-SSE-LABEL: fcmp_select_fp_constants:
 ; X86-SSE:       # %bb.0:
-; X86-SSE-NEXT:    movss {{.*#+}} xmm0 = [-4.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-SSE-NEXT:    cmpneqss {{[0-9]+}}(%esp), %xmm0
+; X86-SSE-NEXT:    movss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X86-SSE-NEXT:    cmpneqss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0
 ; X86-SSE-NEXT:    movd %xmm0, %eax
 ; X86-SSE-NEXT:    andl $1, %eax
 ; X86-SSE-NEXT:    flds {{\.?LCPI[0-9]+_[0-9]+}}(,%eax,4)
@@ -51,8 +51,8 @@ define float @fcmp_select_fp_constants(float %x) nounwind readnone {
 ;
 ; X86-AVX2-LABEL: fcmp_select_fp_constants:
 ; X86-AVX2:       # %bb.0:
-; X86-AVX2-NEXT:    vmovss {{.*#+}} xmm0 = [-4.0E+0,0.0E+0,0.0E+0,0.0E+0]
-; X86-AVX2-NEXT:    vcmpneqss {{[0-9]+}}(%esp), %xmm0, %xmm0
+; X86-AVX2-NEXT:    vmovss {{.*#+}} xmm0 = mem[0],zero,zero,zero
+; X86-AVX2-NEXT:    vcmpneqss {{\.?LCPI[0-9]+_[0-9]+}}, %xmm0, %xmm0
 ; X86-AVX2-NEXT:    vmovd %xmm0, %eax
 ; X86-AVX2-NEXT:    andl $1, %eax
 ; X86-AVX2-NEXT:    flds {{\.?LCPI[0-9]+_[0-9]+}}(,%eax,4)
@@ -92,4 +92,67 @@ define float @fcmp_select_fp_constants(float %x) nounwind readnone {
  %r = select i1 %c, float 42.0, float 23.0
  ret float %r
 }
+
+; The condition is poison if %x is not 0 or 1. The select is then poison, but
+; the constant pool load must still stay in bounds (#229646).
+define double @trunc_nuw_select_fp_constants(i32 %x) nounwind {
+; X86-LABEL: trunc_nuw_select_fp_constants:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    andl $1, %eax
+; X86-NEXT:    fldl {{\.?LCPI[0-9]+_[0-9]+}}(,%eax,8)
+; X86-NEXT:    retl
+;
+; X64-SSE-LABEL: trunc_nuw_select_fp_constants:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    # kill: def $edi killed $edi def $rdi
+; X64-SSE-NEXT:    andl $1, %edi
+; X64-SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
+; X64-SSE-NEXT:    retq
+;
+; X64-AVX-LABEL: trunc_nuw_select_fp_constants:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    # kill: def $edi killed $edi def $rdi
+; X64-AVX-NEXT:    andl $1, %edi
+; X64-AVX-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
+; X64-AVX-NEXT:    retq
+  %t = trunc nuw i32 %x to i1
+  %c = icmp ne i1 %t, false
+  %r = select i1 %c, double 1.25, double 2.5
+  ret double %r
+}
+
+; A loaded value outside its !range is poison, so the condition can be poison.
+define double @range_load_select_fp_constants(ptr %p) nounwind {
+; X86-LABEL: range_load_select_fp_constants:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    xorl %ecx, %ecx
+; X86-NEXT:    cmpl $0, (%eax)
+; X86-NEXT:    setne %cl
+; X86-NEXT:    fldl {{\.?LCPI[0-9]+_[0-9]+}}(,%ecx,8)
+; X86-NEXT:    retl
+;
+; X64-SSE-LABEL: range_load_select_fp_constants:
+; X64-SSE:       # %bb.0:
+; X64-SSE-NEXT:    xorl %eax, %eax
+; X64-SSE-NEXT:    cmpl $0, (%rdi)
+; X64-SSE-NEXT:    setne %al
+; X64-SSE-NEXT:    movsd {{.*#+}} xmm0 = mem[0],zero
+; X64-SSE-NEXT:    retq
+;
+; X64-AVX-LABEL: range_load_select_fp_constants:
+; X64-AVX:       # %bb.0:
+; X64-AVX-NEXT:    xorl %eax, %eax
+; X64-AVX-NEXT:    cmpl $0, (%rdi)
+; X64-AVX-NEXT:    setne %al
+; X64-AVX-NEXT:    vmovsd {{.*#+}} xmm0 = mem[0],zero
+; X64-AVX-NEXT:    retq
+  %x = load i32, ptr %p, !range !0
+  %c = icmp ne i32 %x, 0
+  %r = select i1 %c, double 1.25, double 2.5
+  ret double %r
+}
+
+!0 = !{i32 0, i32 2}
 
