@@ -235,3 +235,11 @@ intersphinx_mapping = {}
 
 # Enable this if you want TODOs to show up in the generated documentation.
 todo_include_todos = True
+
+
+def setup(app):
+    # Use the configured version, including CMake's -D version override.
+    def add_release_tag(app, config):
+        app.tags.add("libcxx_release_" + config.version.split(".")[0])
+
+    app.connect("config-inited", add_release_tag)
