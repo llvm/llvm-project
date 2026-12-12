@@ -44,6 +44,27 @@ config_setting(
     },
 )
 
+# Build LLVM with threads, like LLVM_ENABLE_THREADS. Usage:
+#   bazel build --@llvm-project//llvm:enable_threads=false @llvm-project//llvm:llvm
+bool_flag(
+    name = "enable_threads",
+    build_setting_default = True,
+)
+
+config_setting(
+    name = "threads_enabled",
+    flag_values = {
+        ":enable_threads": "true",
+    },
+)
+
+config_setting(
+    name = "threads_disabled",
+    flag_values = {
+        ":enable_threads": "false",
+    },
+)
+
 # Use LLVM libunwind's per-FDE registration API. This does not link libunwind.
 # Usage: --@llvm-project//llvm:use_libunwind_for_eh_frame_registration=true
 bool_flag(
