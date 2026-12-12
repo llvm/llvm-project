@@ -50,6 +50,8 @@ add_lld_library(lldELF
   LinkerScript.cpp
   MapFile.cpp
   MarkLive.cpp
+  ODRCheck.cpp
+  ODRWhitelist.cpp
   OutputSections.cpp
   Relocations.cpp
   ScriptLexer.cpp

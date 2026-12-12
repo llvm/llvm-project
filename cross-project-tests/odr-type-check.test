@@ -1,0 +1,47 @@
+# REQUIRES: clang, ld.lld, x86-registered-target
+# RUN: rm -rf %t && split-file %s %t
+
+# Compile two incompatible definitions and one equivalent typedef spelling.
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/a.cpp -o %t/a.o -fodr-type-check
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/b.cpp -o %t/b.o -fodr-type-check
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/alias.cpp -o %t/alias.o -fodr-type-check
+# RUN: ld.lld -shared %t/a.o %t/alias.o -o %t/same.so --odr-report=%t/same.json
+# RUN: FileCheck %s --check-prefix=SAME < %t/same.json
+# RUN: ld.lld -shared %t/a.o %t/b.o -o %t/different.so --odr-report=%t/report.json 2>&1 | FileCheck %s --check-prefix=CONFLICT
+# RUN: not ld.lld -shared %t/a.o %t/b.o -o %t/error.so --odr-error 2>&1 | FileCheck %s --check-prefix=ERROR
+# RUN: llvm-readobj --sections %t/different.so | FileCheck %s --check-prefix=OUTPUT
+
+# Objects compiled without the flag do not contribute any ODR entries.
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/a.cpp -o %t/plain-a.o
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/b.cpp -o %t/plain-b.o
+# RUN: ld.lld -shared %t/plain-a.o %t/plain-b.o -o %t/plain.so --odr-report=%t/plain.json
+# RUN: FileCheck %s --check-prefix=PLAIN < %t/plain.json
+
+# Full and ThinLTO must preserve conflicting definitions at the final link.
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/a.cpp -o %t/lto-a.o -fodr-type-check -flto
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/b.cpp -o %t/lto-b.o -fodr-type-check -flto
+# RUN: ld.lld -shared %t/lto-a.o %t/lto-b.o -o %t/lto.so 2>&1 | FileCheck %s --check-prefix=CONFLICT
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/a.cpp -o %t/thin-a.o -fodr-type-check -flto=thin
+# RUN: %clang --target=x86_64-unknown-linux-gnu -c %t/b.cpp -o %t/thin-b.o -fodr-type-check -flto=thin
+# RUN: ld.lld -shared %t/thin-a.o %t/thin-b.o -o %t/thin.so 2>&1 | FileCheck %s --check-prefix=CONFLICT
+
+# SAME: "symbols_checked": 1
+# SAME: "violations": []
+# CONFLICT: warning: ODR violation detected: Message [_ZTS7Message]
+# ERROR: error: ODR violation detected: Message [_ZTS7Message]
+# OUTPUT-NOT: .llvm.odr
+# PLAIN: "symbols_checked": 0
+# PLAIN: "violations": []
+
+#--- a.cpp
+struct Message { int length; };
+extern "C" int from_a() { return sizeof(Message); }
+
+#--- b.cpp
+struct Message { long length; };
+extern "C" int from_b() { return sizeof(Message); }
+
+#--- alias.cpp
+using Length = int;
+struct Message { Length length; };
+extern "C" int from_alias() { return sizeof(Message); }

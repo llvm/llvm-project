@@ -718,6 +718,7 @@ private:
   // when used with -fincremental-extensions.
   std::pair<std::unique_ptr<CodeGenFunction>, const TopLevelStmtDecl *>
       GlobalTopLevelStmtBlockInFlight;
+  llvm::StringMap<std::tuple<StringRef, unsigned, unsigned, StringRef>> OdrTab;
 
   llvm::DenseMap<GlobalDecl, uint16_t> PtrAuthDiscriminatorHashes;
 
@@ -2163,6 +2164,8 @@ private:
   void EmitStaticExternCAliases();
 
   void EmitDeclMetadata();
+
+  void EmitODRTable();
 
   /// Emit the Clang version as llvm.ident metadata.
   void EmitVersionIdentMetadata();

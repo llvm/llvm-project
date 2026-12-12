@@ -1,0 +1,2 @@
+# REQUIRES: clang, ld.lld, x86-registered-target
+# RUN: %python %S/Inputs/odr-check-modes.py %t %clang ld.lld

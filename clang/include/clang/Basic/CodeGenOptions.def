@@ -363,6 +363,8 @@ CODEGENOPT(LinkBitcodePostopt, 1, 0, Benign) ///< Link builtin bitcodes after op
 CODEGENOPT(VectorizeLoop     , 1, 0, Benign) ///< Run loop vectorizer.
 CODEGENOPT(VectorizeSLP      , 1, 0, Benign) ///< Run SLP vectorizer.
 CODEGENOPT(ProfileSampleAccurate, 1, 0, Benign) ///< Sample profile is accurate.
+CODEGENOPT(OdrTypeCheck, 1, 0, Benign) ///< Emit ODR hashes for types.
+CODEGENOPT(OdrCheck, 1, 0, Benign) ///< Emit full ODR hashes for functions and types.
 
 /// Treat loops as finite: language, always, never.
 ENUM_CODEGENOPT(FiniteLoops, FiniteLoopsKind, 2, FiniteLoopsKind::Language, Benign)

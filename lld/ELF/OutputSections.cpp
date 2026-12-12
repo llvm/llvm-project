@@ -116,6 +116,13 @@ void OutputSection::recordSection(InputSectionBase *isec) {
 // isec. Also check whether the InputSection flags and type are consistent with
 // other InputSections.
 void OutputSection::commitSection(InputSection *isec) {
+  if (isec->type == SHT_LLVM_ODRTAB && !isec->getSize()) {
+    isec->parent = this;
+    return;
+  }
+  if (isec->type == SHT_LLVM_ODRTAB && hasInputSections)
+    Err(ctx) << "cannot concatenate ODR tables in output section " << name
+             << "; forced output may not preserve reusable ODR metadata";
   if (LLVM_UNLIKELY(type != isec->type)) {
     if (!hasInputSections && !typeIsSet) {
       type = isec->type;
@@ -367,6 +374,9 @@ static SmallVector<uint8_t, 0> deflateShard(Ctx &ctx, ArrayRef<uint8_t> in,
 // * (if --compress-debug-sections is specified) non-empty .debug_* sections
 // * (if --compress-sections is specified) matched sections
 template <class ELFT> void OutputSection::maybeCompress(Ctx &ctx) {
+  // ODR tables already contain a standard ELF compression header.
+  if (type == SHT_LLVM_ODRTAB)
+    return;
   using Elf_Chdr = typename ELFT::Chdr;
   (void)sizeof(Elf_Chdr);
 
