@@ -1527,7 +1527,12 @@ ExprResult Parser::ParseCXXCasts() {
   case tok::kw_const_cast:       CastName = "const_cast";       break;
   case tok::kw_dynamic_cast:     CastName = "dynamic_cast";     break;
   case tok::kw_reinterpret_cast: CastName = "reinterpret_cast"; break;
-  case tok::kw_static_cast:      CastName = "static_cast";      break;
+  case tok::kw_static_cast:
+    CastName = "static_cast";
+    if (getLangOpts().HLSL &&
+        getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+      Diag(Tok.getLocation(), diag::ext_hlsl_static_cast);
+    break;
   }
 
   SourceLocation OpLoc = ConsumeToken();
