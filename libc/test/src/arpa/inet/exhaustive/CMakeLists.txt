@@ -1,0 +1,23 @@
+add_libc_testsuite(
+  libc-arpa-inet-exhaustive-tests
+  BUILD_ONLY
+  PARENT
+    libc-arpa-inet-tests
+)
+
+add_libc_test(
+  inet_ntoa_test
+  OVERLAY_ONLY
+  SUITE
+    libc-arpa-inet-exhaustive-tests
+  SRCS
+    inet_ntoa_test.cpp
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.hdr.types.struct_in_addr
+    libc.src.__support.ctype_utils
+    libc.src.__support.net.byte_order
+    libc.src.arpa.inet.inet_ntoa
+  LINK_LIBRARIES
+    -lpthread
+)
