@@ -1971,4 +1971,8 @@ set(TARGET_LLVMLIBC_ENTRYPOINTS
   ${TARGET_LIBC_ENTRYPOINTS}
   ${TARGET_LIBM_ENTRYPOINTS}
   ${TARGET_LIBMVEC_ENTRYPOINTS}
+
+    # sys/quota.h entrypoints
+    libc.src.sys.quota.quotactl
+
 )

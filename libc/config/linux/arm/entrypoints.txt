@@ -264,6 +264,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     # sys/personality.h entrypoints
     libc.src.sys.personality.personality
 
+    # sys/quota.h entrypoints
+    libc.src.sys.quota.quotactl
+
     # sys/epoll.h entrypoints
     # Disabled due to epoll_wait syscalls not being available on this platform.
     # libc.src.sys.epoll.epoll_wait
