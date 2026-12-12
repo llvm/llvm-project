@@ -200,12 +200,9 @@ struct RemoveStrideFromGatherSource : OpRewritePattern<vector::GatherOp> {
 /// `tensor.extract`s. To avoid out-of-bounds memory accesses, these
 /// loads/extracts are made conditional using `scf.if` ops.
 ///
-/// For multi-dimensional memrefs (rank > 1), the gather index is combined
-/// with the offsets via linearize-then-delinearize to produce correct
-/// N-D load indices:
-///   idx = indices[i]
-///   flatIdx = linearize(offsets, memrefShape) + idx
-///   loadIndices = delinearize(flatIdx, memrefShape)
+/// For multi-dimensional memrefs, add the gather index to the linearized
+/// base offsets. Identity-layout memrefs can be loaded through a flat view.
+/// For other layouts, delinearize the index before indexing the memref.
 struct Gather1DToConditionalLoads : OpRewritePattern<vector::GatherOp> {
   using Base::Base;
 
@@ -226,10 +223,16 @@ struct Gather1DToConditionalLoads : OpRewritePattern<vector::GatherOp> {
     Value condMask = op.getMask();
     Value base = op.getBase();
 
-    // For multi-dimensional memrefs, use linearize+delinearize to compute
-    // correct N-D load indices from the 1-D gather index.
-    bool useDelinearization = false;
-    if (auto memType = dyn_cast<MemRefType>(base.getType())) {
+    auto memType = dyn_cast<MemRefType>(base.getType());
+    bool flattenBase =
+        memType && memType.getRank() > 1 && memType.getLayout().isIdentity();
+    if (flattenBase && llvm::is_contained(memType.getShape(), 0)) {
+      // A gather from an empty memref is only defined with all lanes masked.
+      rewriter.replaceOp(op, op.getPassThru());
+      return success();
+    }
+
+    if (memType) {
       // vector.load requires the most minor memref dim to have unit stride
       // (unless reading exactly 1 element).
       if (auto stridesAttr =
@@ -239,25 +242,26 @@ struct Gather1DToConditionalLoads : OpRewritePattern<vector::GatherOp> {
           return rewriter.notifyMatchFailure(
               op, "most minor memref dim must have unit stride");
       }
-
-      if (memType.getRank() > 1)
-        useDelinearization = true;
     }
 
     Value indexVec = rewriter.createOrFold<arith::IndexCastOp>(
         loc, op.getIndexVectorType().clone(rewriter.getIndexType()),
         op.getIndices());
     auto loadOffsets = llvm::to_vector(op.getOffsets());
-    Value lastLoadOffset = loadOffsets.back();
-
-    // Compute the memref shape and linearized offsets once, outside the
-    // per-element loop.
-    SmallVector<OpFoldResult> baseShape;
-    Value linearizedOffsets;
-    if (useDelinearization) {
-      baseShape = memref::getMixedSizes(rewriter, loc, base);
-      linearizedOffsets = affine::AffineLinearizeIndexOp::create(
+    Value baseOffset = loadOffsets.back();
+    SmallVector<OpFoldResult> delinearizationBasis;
+    if (memType && memType.getRank() > 1) {
+      auto baseShape = memref::getMixedSizes(rewriter, loc, base);
+      baseOffset = affine::AffineLinearizeIndexOp::create(
           rewriter, loc, loadOffsets, baseShape, /*disjoint=*/false);
+      if (flattenBase) {
+        ReassociationIndices allDims =
+            llvm::to_vector(llvm::seq(memType.getRank()));
+        base = memref::CollapseShapeOp::create(rewriter, loc, base, allDims);
+        loadOffsets.resize(1);
+      } else {
+        delinearizationBasis = std::move(baseShape);
+      }
     }
 
     Value result = op.getPassThru();
@@ -271,21 +275,15 @@ struct Gather1DToConditionalLoads : OpRewritePattern<vector::GatherOp> {
           vector::ExtractOp::create(rewriter, loc, condMask, thisIdx);
       Value index = vector::ExtractOp::create(rewriter, loc, indexVec, thisIdx);
 
-      if (useDelinearization) {
-        // The gather index offsets the innermost dimension. Combine with
-        // the offsets by linearizing, adding the gather index, then
-        // delinearizing back to N-D indices:
-        //   flatIdx = linearize(offsets, shape) + idx
-        //   loadIndices = delinearize(flatIdx, shape)
-        Value flatIdx =
-            rewriter.createOrFold<arith::AddIOp>(loc, linearizedOffsets, index);
+      Value loadIndex =
+          rewriter.createOrFold<arith::AddIOp>(loc, baseOffset, index);
+      if (!delinearizationBasis.empty()) {
         auto delinOp = affine::AffineDelinearizeIndexOp::create(
-            rewriter, loc, flatIdx, baseShape, /*hasOuterBound=*/true);
-        for (int64_t d = 0, rank = loadOffsets.size(); d < rank; ++d)
-          loadOffsets[d] = delinOp.getResult(d);
+            rewriter, loc, loadIndex, delinearizationBasis,
+            /*hasOuterBound=*/true);
+        llvm::copy(delinOp.getResults(), loadOffsets.begin());
       } else {
-        loadOffsets.back() =
-            rewriter.createOrFold<arith::AddIOp>(loc, lastLoadOffset, index);
+        loadOffsets.back() = loadIndex;
       }
 
       auto loadBuilder = [&](OpBuilder &b, Location loc) {
