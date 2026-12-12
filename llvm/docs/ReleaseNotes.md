@@ -692,6 +692,14 @@ Makes programs 10x faster by doing Special New Thing.
   less memory, for a small cost in on-disk Bloom filter caching. Until the
   symbols are loaded, a name lookup doesn't find a module's undefined symbols,
   other than weak ones.
+* `statistics dump` reports deferred symbol table loads: each module has a
+  `symbolTableDeferredLoad` object with the load's cost, what needed the
+  symbols and on which thread, and the totals have `totalSymbolTablesDeferred`
+  (the symbol tables that are still deferred), `totalDeferredSymbolTableLoads`,
+  `totalDeferredSymbolTableLoadTime`, `totalDeferredSymbolTableIndexTime` and
+  `slowestDeferredSymbolTableLoad`. `totalSymbolTablesLoaded` now counts only
+  the symbol tables whose symbols are loaded; a deferred one is counted in
+  `totalSymbolTablesDeferred` until then.
 
 #### SBAPI
 

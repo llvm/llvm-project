@@ -13,6 +13,7 @@
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Interpreter/CommandInterpreter.h"
 #include "lldb/Symbol/SymbolFile.h"
+#include "lldb/Symbol/Symtab.h"
 #include "lldb/Target/DynamicLoader.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/Target.h"
@@ -64,6 +65,19 @@ json::Value ModuleStats::ToJSON() const {
   module.try_emplace("symbolTableSavedToCache", symtab_saved_to_cache);
   module.try_emplace("symbolTableSymbolFileAddedSymbols",
                      symtab_symbol_file_added_symbols);
+  if (symtab_deferred) {
+    json::Object deferred_load{
+        {"loaded", symtab_deferred_loaded},
+        {"time", symtab_deferred_load_time},
+        {"lockWaitTime", symtab_deferred_load_lock_wait_time},
+        {"indexTime", symtab_deferred_load_index_time},
+    };
+    EmplaceSafeString(deferred_load, "reason", symtab_deferred_load_reason);
+    EmplaceSafeString(deferred_load, "matchedName",
+                      symtab_deferred_load_matched_name);
+    EmplaceSafeString(deferred_load, "thread", symtab_deferred_load_thread);
+    module.try_emplace("symbolTableDeferredLoad", std::move(deferred_load));
+  }
   module.try_emplace("debugInfoParseTime", debug_parse_time);
   module.try_emplace("debugInfoIndexTime", debug_index_time);
   module.try_emplace("debugInfoByteSize", (int64_t)debug_info_size);
@@ -327,6 +341,12 @@ llvm::json::Value DebuggerStats::ReportStatistics(
   uint32_t symtabs_parsed_from_object_file = 0;
   uint32_t symtabs_saved_to_cache = 0;
   uint32_t symtabs_symbol_file_added_symbols = 0;
+  uint32_t symtabs_deferred = 0;
+  uint32_t deferred_symtab_loads = 0;
+  double deferred_symtab_load_time = 0.0;
+  double deferred_symtab_index_time = 0.0;
+  std::optional<Symtab::DeferredLoadStats> slowest_deferred_load;
+  std::string slowest_deferred_load_path;
   uint32_t debug_index_loaded = 0;
   uint32_t debug_index_saved = 0;
   uint64_t debug_info_size = 0;
@@ -376,6 +396,37 @@ llvm::json::Value DebuggerStats::ReportStatistics(
           state & eSymtabStateSymbolFileAddedSymbols;
       if (module_stat.symtab_symbol_file_added_symbols)
         ++symtabs_symbol_file_added_symbols;
+      if (std::optional<Symtab::DeferredLoadStats> deferred_load =
+              symtab->GetDeferredLoadStats()) {
+        module_stat.symtab_deferred = true;
+        module_stat.symtab_deferred_loaded = deferred_load->loaded;
+        module_stat.symtab_deferred_load_time = deferred_load->time;
+        module_stat.symtab_deferred_load_lock_wait_time =
+            deferred_load->lock_wait_time;
+        module_stat.symtab_deferred_load_index_time = deferred_load->index_time;
+        module_stat.symtab_deferred_load_reason = deferred_load->reason;
+        module_stat.symtab_deferred_load_matched_name =
+            deferred_load->matched_name;
+        module_stat.symtab_deferred_load_thread = deferred_load->thread;
+        if (deferred_load->loaded) {
+          ++deferred_symtab_loads;
+          deferred_symtab_load_time += deferred_load->time;
+          deferred_symtab_index_time += deferred_load->index_time;
+          // What the thread that needed the symbols waited for, including name
+          // indexing.
+          auto stall_time = [](const Symtab::DeferredLoadStats &stats) {
+            return stats.time + stats.index_time;
+          };
+          if (!slowest_deferred_load ||
+              stall_time(*deferred_load) > stall_time(*slowest_deferred_load)) {
+            slowest_deferred_load = *deferred_load;
+            slowest_deferred_load_path = module->GetFileSpec().GetPath();
+          }
+        } else {
+          // Only the tables whose symbols haven't been loaded yet.
+          ++symtabs_deferred;
+        }
+      }
     }
     SymbolFile *sym_file = module->GetSymbolFile(/*can_create=*/false);
     if (sym_file) {
@@ -458,6 +509,10 @@ llvm::json::Value DebuggerStats::ReportStatistics(
       {"totalSymbolTablesSavedToCache", symtabs_saved_to_cache},
       {"totalSymbolTablesSymbolFileAddedSymbols",
        symtabs_symbol_file_added_symbols},
+      {"totalSymbolTablesDeferred", symtabs_deferred},
+      {"totalDeferredSymbolTableLoads", deferred_symtab_loads},
+      {"totalDeferredSymbolTableLoadTime", deferred_symtab_load_time},
+      {"totalDeferredSymbolTableIndexTime", deferred_symtab_index_time},
       {"totalDebugInfoParseTime", debug_parse_time},
       {"totalDebugInfoIndexTime", debug_index_time},
       {"totalDebugInfoIndexLoadedFromCache", debug_index_loaded},
@@ -484,6 +539,21 @@ llvm::json::Value DebuggerStats::ReportStatistics(
         json_targets.emplace_back(target->ReportStatistics(options));
     }
     global_stats.try_emplace("targets", std::move(json_targets));
+  }
+
+  if (slowest_deferred_load) {
+    json::Object slowest{
+        {"time", slowest_deferred_load->time},
+        {"lockWaitTime", slowest_deferred_load->lock_wait_time},
+        {"indexTime", slowest_deferred_load->index_time},
+    };
+    EmplaceSafeString(slowest, "path", slowest_deferred_load_path);
+    EmplaceSafeString(slowest, "reason", slowest_deferred_load->reason);
+    EmplaceSafeString(slowest, "matchedName",
+                      slowest_deferred_load->matched_name);
+    EmplaceSafeString(slowest, "thread", slowest_deferred_load->thread);
+    global_stats.try_emplace("slowestDeferredSymbolTableLoad",
+                             std::move(slowest));
   }
 
   if (!symbol_locator_total_time.map.empty()) {
