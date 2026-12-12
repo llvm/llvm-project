@@ -3,14 +3,13 @@
 
 ; The null pointer of address space 3 is all ones. The null pointer of address
 ; space 4 is zero.
-; FIXME: The folds in address space 3 assume that null is zero.
 target datalayout = "e-po3:16:16-pz4:16:16"
 
 @g = external addrspace(3) global i8
 
 define ptr addrspace(3) @inttoptr_zero() {
 ; CHECK-LABEL: define ptr addrspace(3) @inttoptr_zero() {
-; CHECK-NEXT:    ret ptr addrspace(3) null
+; CHECK-NEXT:    ret ptr addrspace(3) inttoptr (i8 0 to ptr addrspace(3))
 ;
   %p = inttoptr i16 0 to ptr addrspace(3)
   ret ptr addrspace(3) %p
@@ -24,10 +23,10 @@ define ptr addrspace(4) @inttoptr_zero_as4() {
   ret ptr addrspace(4) %p
 }
 
-; TODO: This is null, because inttoptr truncates.
+; This is null, because inttoptr truncates.
 define ptr addrspace(4) @inttoptr_truncated_zero_as4() {
 ; CHECK-LABEL: define ptr addrspace(4) @inttoptr_truncated_zero_as4() {
-; CHECK-NEXT:    ret ptr addrspace(4) inttoptr (i32 65536 to ptr addrspace(4))
+; CHECK-NEXT:    ret ptr addrspace(4) null
 ;
   %p = inttoptr i32 65536 to ptr addrspace(4)
   ret ptr addrspace(4) %p
@@ -35,7 +34,7 @@ define ptr addrspace(4) @inttoptr_truncated_zero_as4() {
 
 define ptr addrspace(3) @inttoptr_ones() {
 ; CHECK-LABEL: define ptr addrspace(3) @inttoptr_ones() {
-; CHECK-NEXT:    ret ptr addrspace(3) inttoptr (i16 -1 to ptr addrspace(3))
+; CHECK-NEXT:    ret ptr addrspace(3) null
 ;
   %p = inttoptr i16 -1 to ptr addrspace(3)
   ret ptr addrspace(3) %p
@@ -43,7 +42,7 @@ define ptr addrspace(3) @inttoptr_ones() {
 
 define <2 x ptr addrspace(3)> @inttoptr_vector() {
 ; CHECK-LABEL: define <2 x ptr addrspace(3)> @inttoptr_vector() {
-; CHECK-NEXT:    ret <2 x ptr addrspace(3)> <ptr addrspace(3) null, ptr addrspace(3) inttoptr (i16 -1 to ptr addrspace(3))>
+; CHECK-NEXT:    ret <2 x ptr addrspace(3)> <ptr addrspace(3) inttoptr (i8 0 to ptr addrspace(3)), ptr addrspace(3) null>
 ;
   %p = inttoptr <2 x i16> <i16 0, i16 -1> to <2 x ptr addrspace(3)>
   ret <2 x ptr addrspace(3)> %p
@@ -51,7 +50,7 @@ define <2 x ptr addrspace(3)> @inttoptr_vector() {
 
 define i16 @ptrtoint_null() {
 ; CHECK-LABEL: define i16 @ptrtoint_null() {
-; CHECK-NEXT:    ret i16 0
+; CHECK-NEXT:    ret i16 -1
 ;
   %i = ptrtoint ptr addrspace(3) null to i16
   ret i16 %i
@@ -59,7 +58,7 @@ define i16 @ptrtoint_null() {
 
 define i32 @ptrtoint_null_zext() {
 ; CHECK-LABEL: define i32 @ptrtoint_null_zext() {
-; CHECK-NEXT:    ret i32 0
+; CHECK-NEXT:    ret i32 65535
 ;
   %i = ptrtoint ptr addrspace(3) null to i32
   ret i32 %i
@@ -67,7 +66,7 @@ define i32 @ptrtoint_null_zext() {
 
 define i16 @ptrtoaddr_null() {
 ; CHECK-LABEL: define i16 @ptrtoaddr_null() {
-; CHECK-NEXT:    ret i16 0
+; CHECK-NEXT:    ret i16 -1
 ;
   %i = ptrtoaddr ptr addrspace(3) null to i16
   ret i16 %i
@@ -76,7 +75,7 @@ define i16 @ptrtoaddr_null() {
 ; ptrtoint (gep null, x) is x only if null is zero.
 define i16 @ptrtoint_gep_null() {
 ; CHECK-LABEL: define i16 @ptrtoint_gep_null() {
-; CHECK-NEXT:    ret i16 4
+; CHECK-NEXT:    ret i16 ptrtoint (ptr addrspace(3) getelementptr (i8, ptr addrspace(3) null, i16 4) to i16)
 ;
   %i = ptrtoint ptr addrspace(3) getelementptr (i8, ptr addrspace(3) null, i16 4) to i16
   ret i16 %i
@@ -92,7 +91,7 @@ define i16 @ptrtoint_gep_null_as4() {
 
 define i16 @ptrtoint_gep_null_sub() {
 ; CHECK-LABEL: define i16 @ptrtoint_gep_null_sub() {
-; CHECK-NEXT:    ret i16 sub (i16 0, i16 ptrtoint (ptr addrspace(3) @g to i16))
+; CHECK-NEXT:    ret i16 sub (i16 -1, i16 ptrtoint (ptr addrspace(3) @g to i16))
 ;
   %i = ptrtoint ptr addrspace(3) getelementptr (i8, ptr addrspace(3) null, i16 sub (i16 0, i16 ptrtoint (ptr addrspace(3) @g to i16))) to i16
   ret i16 %i
@@ -100,7 +99,7 @@ define i16 @ptrtoint_gep_null_sub() {
 
 define <2 x i16> @ptrtoint_gep_null_vector() {
 ; CHECK-LABEL: define <2 x i16> @ptrtoint_gep_null_vector() {
-; CHECK-NEXT:    ret <2 x i16> <i16 0, i16 ptrtoint (ptr addrspace(3) getelementptr (i8, ptr addrspace(3) null, i16 4) to i16)>
+; CHECK-NEXT:    ret <2 x i16> <i16 -1, i16 ptrtoint (ptr addrspace(3) getelementptr (i8, ptr addrspace(3) null, i16 4) to i16)>
 ;
   %i = ptrtoint <2 x ptr addrspace(3)> getelementptr (i8, ptr addrspace(3) null, <2 x i16> <i16 0, i16 4>) to <2 x i16>
   ret <2 x i16> %i
@@ -109,7 +108,7 @@ define <2 x i16> @ptrtoint_gep_null_vector() {
 ; gep null, x is inttoptr x only if null is zero.
 define ptr addrspace(3) @gep_null() {
 ; CHECK-LABEL: define ptr addrspace(3) @gep_null() {
-; CHECK-NEXT:    ret ptr addrspace(3) inttoptr (i16 4 to ptr addrspace(3))
+; CHECK-NEXT:    ret ptr addrspace(3) getelementptr (i8, ptr addrspace(3) null, i16 4)
 ;
   %p = getelementptr i8, ptr addrspace(3) null, i16 4
   ret ptr addrspace(3) %p
@@ -126,7 +125,7 @@ define ptr addrspace(3) @gep_zero() {
 
 define ptr addrspace(3) @gep_inttoptr_to_null() {
 ; CHECK-LABEL: define ptr addrspace(3) @gep_inttoptr_to_null() {
-; CHECK-NEXT:    ret ptr addrspace(3) inttoptr (i16 -1 to ptr addrspace(3))
+; CHECK-NEXT:    ret ptr addrspace(3) null
 ;
   %base = inttoptr i16 -2 to ptr addrspace(3)
   %p = getelementptr i8, ptr addrspace(3) %base, i16 1
@@ -135,7 +134,7 @@ define ptr addrspace(3) @gep_inttoptr_to_null() {
 
 define ptr addrspace(3) @gep_inttoptr_to_zero() {
 ; CHECK-LABEL: define ptr addrspace(3) @gep_inttoptr_to_zero() {
-; CHECK-NEXT:    ret ptr addrspace(3) null
+; CHECK-NEXT:    ret ptr addrspace(3) inttoptr (i8 0 to ptr addrspace(3))
 ;
   %base = inttoptr i16 8 to ptr addrspace(3)
   %p = getelementptr i8, ptr addrspace(3) %base, i16 -8
