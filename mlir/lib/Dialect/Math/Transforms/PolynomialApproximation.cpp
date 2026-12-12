@@ -585,13 +585,22 @@ LogApproximationBase<Op>::logMatchAndRewrite(Op op, PatternRewriter &rewriter,
 
   Value x = op.getOperand();
 
-  // Truncate input values to the minimum positive normal.
-  x = max(builder, x, cstMinNormPos);
+  // Scale denormal inputs by 2^23 to make them normal; the exponent is
+  // corrected below. Zero and negative inputs are handled by the selects at
+  // the end.
+  Value isDenormal = arith::CmpFOp::create(builder, arith::CmpFPredicate::OLT,
+                                           x, cstMinNormPos);
+  x = arith::SelectOp::create(
+      builder, isDenormal,
+      arith::MulFOp::create(builder, x, bcast(f32Cst(builder, 0x1p23f))), x);
 
   // Extract significant in the range [0.5,1) and exponent.
   std::pair<Value, Value> pair = frexp(builder, x, /*isPositive=*/true);
   x = pair.first;
-  Value e = pair.second;
+  Value e = arith::SubFOp::create(
+      builder, pair.second,
+      arith::SelectOp::create(builder, isDenormal,
+                              bcast(f32Cst(builder, 23.0f)), cstZero));
 
   // Shift the inputs from the range [0.5,1) to [sqrt(1/2), sqrt(2)) and shift
   // by -1.0. The values are then centered around 0, which improves the
