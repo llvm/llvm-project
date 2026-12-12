@@ -143,3 +143,95 @@ exit:
 exit.1:
   ret i8 1
 }
+
+define i8 @cmp_invariant_in_outer_loop(ptr %p, i64 %n, i64 %m, i64 %start) {
+; CHECK-LABEL: define i8 @cmp_invariant_in_outer_loop(
+; CHECK-SAME: ptr [[P:%.*]], i64 [[N:%.*]], i64 [[M:%.*]], i64 [[START:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[NEG:%.*]] = icmp slt i64 [[START]], 0
+; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
+; CHECK:       [[OUTER_HEADER]]:
+; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[OUTER_LATCH:.*]] ]
+; CHECK-NEXT:    br label %[[INNER_HEADER:.*]]
+; CHECK:       [[INNER_HEADER]]:
+; CHECK-NEXT:    [[J:%.*]] = phi i64 [ [[START]], %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER_LATCH:.*]] ]
+; CHECK-NEXT:    br i1 [[NEG]], label %[[EXIT_1:.*]], label %[[INNER_LATCH]]
+; CHECK:       [[INNER_LATCH]]:
+; CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[P]], i64 [[J]]
+; CHECK-NEXT:    store i8 0, ptr [[GEP]], align 1
+; CHECK-NEXT:    [[J_NEXT]] = add nuw nsw i64 [[J]], 1
+; CHECK-NEXT:    [[INNER_EC:%.*]] = icmp slt i64 [[J_NEXT]], [[M]]
+; CHECK-NEXT:    br i1 [[INNER_EC]], label %[[INNER_HEADER]], label %[[OUTER_LATCH]]
+; CHECK:       [[OUTER_LATCH]]:
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 1
+; CHECK-NEXT:    [[OUTER_EC:%.*]] = icmp slt i64 [[IV_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[OUTER_EC]], label %[[OUTER_HEADER]], label %[[EXIT:.*]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret i8 0
+; CHECK:       [[EXIT_1]]:
+; CHECK-NEXT:    ret i8 1
+;
+entry:
+  br label %outer.header
+
+outer.header:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %outer.latch ]
+  br label %inner.header
+
+inner.header:
+  %j = phi i64 [ %start, %outer.header ], [ %j.next, %inner.latch ]
+  %neg = icmp slt i64 %j, 0
+  br i1 %neg, label %exit.1, label %inner.latch
+
+inner.latch:
+  %gep = getelementptr inbounds i8, ptr %p, i64 %j
+  store i8 0, ptr %gep
+  %j.next = add nsw i64 %j, 1
+  %inner.ec = icmp slt i64 %j.next, %m
+  br i1 %inner.ec, label %inner.header, label %outer.latch
+
+outer.latch:
+  %iv.next = add nsw i64 %iv, 1
+  %outer.ec = icmp slt i64 %iv.next, %n
+  br i1 %outer.ec, label %outer.header, label %exit
+
+exit:
+  ret i8 0
+
+exit.1:
+  ret i8 1
+}
+
+define void @invariant_cmp_expensive_in_outer_preheader(i64 %a, i64 %b, i64 %n) {
+; CHECK-LABEL: define void @invariant_cmp_expensive_in_outer_preheader(
+; CHECK-SAME: i64 [[A:%.*]], i64 [[B:%.*]], i64 [[N:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[OUTER:.*]]
+; CHECK:       [[OUTER_LOOPEXIT:.*]]:
+; CHECK-NEXT:    br label %[[OUTER]]
+; CHECK:       [[OUTER]]:
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[A]], [[B]]
+; CHECK-NEXT:    [[DIV1:%.*]] = udiv i64 [[MUL]], 7
+; CHECK-NEXT:    [[MUL2:%.*]] = mul i64 [[DIV1]], [[A]]
+; CHECK-NEXT:    [[START:%.*]] = udiv i64 [[MUL2]], 7
+; CHECK-NEXT:    [[CMP:%.*]] = icmp slt i64 [[START]], [[N]]
+; CHECK-NEXT:    br label %[[INNER:.*]]
+; CHECK:       [[INNER]]:
+; CHECK-NEXT:    br i1 [[CMP]], label %[[OUTER_LOOPEXIT]], label %[[INNER]]
+;
+entry:
+  br label %outer
+
+outer:
+  %mul = mul i64 %a, %b
+  %div1 = udiv i64 %mul, 7
+  %mul2 = mul i64 %div1, %a
+  %start = udiv i64 %mul2, 7
+  br label %inner
+
+inner:
+  %iv = phi i64 [ %start, %outer ], [ %iv.next, %inner ]
+  %iv.next = add nsw i64 %iv, 1
+  %cmp = icmp slt i64 %iv, %n
+  br i1 %cmp, label %outer, label %inner
+}

@@ -204,6 +204,23 @@ Value *SimplifyIndvar::foldIVUser(Instruction *UseInst, Instruction *IVOperand) 
   return IVSrc;
 }
 
+Instruction *llvm::findOutermostInvariantInsertPt(Loop *L,
+                                                  ArrayRef<const SCEV *> Exprs,
+                                                  SCEVExpander &Rewriter) {
+  Instruction *InsertPt = L->getLoopPreheader()->getTerminator();
+  for (Loop *P = L->getParentLoop(); P; P = P->getParentLoop()) {
+    BasicBlock *PH = P->getLoopPreheader();
+    // Expressions dominating PH are invariant in P. PH may execute without L
+    // being entered, so the expansion must also be safe to speculate.
+    if (!PH || !all_of(Exprs, [&](const SCEV *S) {
+          return Rewriter.isSafeToExpandAt(S, PH->getTerminator());
+        }))
+      break;
+    InsertPt = PH->getTerminator();
+  }
+  return InsertPt;
+}
+
 bool SimplifyIndvar::makeIVComparisonInvariant(ICmpInst *ICmp,
                                                Instruction *IVOperand) {
   auto *Preheader = L->getLoopPreheader();
@@ -230,13 +247,24 @@ bool SimplifyIndvar::makeIVComparisonInvariant(ICmpInst *ICmp,
   const SCEV *InvariantLHS = LIP->LHS;
   const SCEV *InvariantRHS = LIP->RHS;
 
-  // Do not generate something ridiculous.
-  auto *PHTerm = Preheader->getTerminator();
-  if (Rewriter.isHighCostExpansion({InvariantLHS, InvariantRHS}, L,
-                                   2 * SCEVCheapExpansionBudget, TTI, PHTerm) ||
-      !Rewriter.isSafeToExpandAt(InvariantLHS, PHTerm) ||
-      !Rewriter.isSafeToExpandAt(InvariantRHS, PHTerm))
-    return false;
+  // Do not generate something ridiculous. Expand the operands in the preheader
+  // of the outermost loop the compare is invariant in, as parent loops get
+  // unswitched as well. Fall back to the preheader of L, which can reuse values
+  // computed in the parent loops.
+  auto CanExpandAt = [&](Instruction *IP) {
+    return !Rewriter.isHighCostExpansion({InvariantLHS, InvariantRHS}, L,
+                                         2 * SCEVCheapExpansionBudget, TTI,
+                                         IP) &&
+           Rewriter.isSafeToExpandAt(InvariantLHS, IP) &&
+           Rewriter.isSafeToExpandAt(InvariantRHS, IP);
+  };
+  Instruction *PHTerm =
+      findOutermostInvariantInsertPt(L, {InvariantLHS, InvariantRHS}, Rewriter);
+  if (!CanExpandAt(PHTerm)) {
+    PHTerm = Preheader->getTerminator();
+    if (!CanExpandAt(PHTerm))
+      return false;
+  }
   auto *NewLHS =
       Rewriter.expandCodeFor(InvariantLHS, IVOperand->getType(), PHTerm);
   auto *NewRHS =
