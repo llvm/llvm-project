@@ -189,22 +189,61 @@ llvm::Constant *CodeGenModule::getBuiltinLibFunction(const FunctionDecl *FD,
   llvm::SmallString<64> Name;
   GlobalDecl D(FD);
 
+  std::string LibName = Context.BuiltinInfo.getName(BuiltinID).substr(10);
+
   // If the builtin has been declared explicitly with an assembler label,
   // use the mangled name. This differs from the plain label on platforms
-  // that prefix labels.
+  // that prefix labels. Likewise, if the library function the builtin maps to
+  // has been declared with an assembler label, use that, as GCC does.
   if (FD->hasAttr<AsmLabelAttr>())
     Name = getMangledName(D);
+  else if (const FunctionDecl *LibFD = getAsmLabeledLibFunction(LibName))
+    Name = getMangledName(GlobalDecl(LibFD));
   else if (StringRef TargetName = CodeGenUtils::getTargetBuiltinLibFunctionName(
                BuiltinID, getTarget());
            !TargetName.empty())
     Name = TargetName;
   else
-    Name = Context.BuiltinInfo.getName(BuiltinID).substr(10);
+    Name = LibName;
 
   llvm::FunctionType *Ty =
     cast<llvm::FunctionType>(getTypes().ConvertType(FD->getType()));
 
   return GetOrCreateLLVMFunction(Name, Ty, D, /*ForVTable=*/false);
+}
+
+const FunctionDecl *CodeGenModule::getAsmLabeledLibFunction(StringRef Name) {
+  for (const NamedDecl *ND :
+       Context.getTranslationUnitDecl()->lookup(&Context.Idents.get(Name)))
+    if (const auto *FD = dyn_cast<FunctionDecl>(ND))
+      if (FD->isExternC() && FD->hasAttr<AsmLabelAttr>())
+        return FD;
+  return nullptr;
+}
+
+void CodeGenModule::noteLibFunctionCall(llvm::CallBase *Call) {
+  if (Call)
+    LibFunctionCalls.emplace_back(Call);
+}
+
+void CodeGenModule::applyLateLibFunctionAsmLabels() {
+  for (llvm::WeakVH &VH : LibFunctionCalls) {
+    auto *Call = dyn_cast_or_null<llvm::CallBase>(VH);
+    if (!Call)
+      continue;
+    llvm::Function *Old = Call->getCalledFunction();
+    if (!Old)
+      continue;
+    const FunctionDecl *FD = getAsmLabeledLibFunction(Old->getName());
+    if (!FD || getMangledName(GlobalDecl(FD)) == Old->getName())
+      continue;
+    Call->setCalledFunction(
+        Call->getFunctionType(),
+        GetAddrOfFunction(GlobalDecl(FD), Call->getFunctionType()));
+    if (Old->use_empty())
+      Old->eraseFromParent();
+  }
+  LibFunctionCalls.clear();
 }
 
 void appendDefaultIntrinsicArgs(SmallVectorImpl<llvm::Value *> &Args,
@@ -771,13 +810,18 @@ static Value *EmitSignBit(CodeGenFunction &CGF, Value *V) {
 }
 
 static RValue emitLibraryCall(CodeGenFunction &CGF, const FunctionDecl *FD,
-                              const CallExpr *E, llvm::Constant *calleeValue) {
+                              const CallExpr *E, llvm::Constant *calleeValue,
+                              llvm::CallBase **CallOut = nullptr) {
   CodeGenFunction::CGFPOptionsRAII FPOptsRAII(CGF, E);
   CGCallee callee = CGCallee::forDirect(calleeValue, GlobalDecl(FD));
   llvm::CallBase *callOrInvoke = nullptr;
   CGFunctionInfo const *FnInfo = nullptr;
-  return CGF.EmitCall(E->getCallee()->getType(), callee, E, ReturnValueSlot(),
-                      /*Chain=*/nullptr, &callOrInvoke, &FnInfo);
+  RValue RV =
+      CGF.EmitCall(E->getCallee()->getType(), callee, E, ReturnValueSlot(),
+                   /*Chain=*/nullptr, &callOrInvoke, &FnInfo);
+  if (CallOut)
+    *CallOut = callOrInvoke;
+  return RV;
 }
 
 /// Emit a call to llvm.{sadd,uadd,ssub,usub,smul,umul}.with.overflow.*
@@ -7313,9 +7357,14 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   // version of the function name.
   const auto &BI = getContext().BuiltinInfo;
   if (!shouldEmitBuiltinAsIR(BuiltinID, BI, *this) &&
-      BI.isLibFunction(BuiltinID))
-    return emitLibraryCall(*this, FD, E,
-                           CGM.getBuiltinLibFunction(FD, BuiltinID));
+      BI.isLibFunction(BuiltinID)) {
+    llvm::CallBase *Call = nullptr;
+    RValue RV = emitLibraryCall(
+        *this, FD, E, CGM.getBuiltinLibFunction(FD, BuiltinID), &Call);
+    if (!FD->hasAttr<AsmLabelAttr>())
+      CGM.noteLibFunctionCall(Call);
+    return RV;
+  }
 
   // If this is a predefined lib function (e.g. malloc), emit the call
   // using exactly the normal call path.
