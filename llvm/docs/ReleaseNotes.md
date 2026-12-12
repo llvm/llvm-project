@@ -605,6 +605,12 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the LLVM tools
 
+* Source-based coverage tools now resolve Windows PE/COFF binary IDs from the
+  raw 16-byte RSDS GUID, excluding the PDB age and path.
+
+* `llvm-symbolizer` reports an error for inaccessible or truncated nonzero
+  PE/COFF CodeView payloads when no DWARF debug information is available.
+
 * `llvm-mc` now supports `--verify[=<prefixes>]` to check diagnostics against `<prefix>-<kind> {{...}}` comments in the input instead of printing them.
 
 * `opt` and `llc` load `-load-pass-plugin` plugins after parsing the command line, so a loaded plugin's options are no longer accepted as ordinary options.

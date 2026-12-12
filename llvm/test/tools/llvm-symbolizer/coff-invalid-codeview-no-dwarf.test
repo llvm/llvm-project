@@ -1,0 +1,13 @@
+RUN: yaml2obj %S/Inputs/coff-invalid-codeview-no-dwarf.yaml -o %t.exe
+RUN: not llvm-symbolizer 0x5000 --relative-address --obj=%t.exe 2>&1 \
+RUN:     | FileCheck %s
+
+CHECK: error: {{.*}}RVA 0xffffffff for PDB info not found
+
+RUN: yaml2obj %S/Inputs/coff-invalid-codeview-no-dwarf.yaml -DCODEVIEW_RVA=00000000 -o %t.zero.exe
+RUN: llvm-symbolizer 0x5000 0x5000 --relative-address --obj=%t.zero.exe 2>&1 | FileCheck %s --check-prefix=ZERO --implicit-check-not=error:
+
+ZERO:      fallback_function
+ZERO-NEXT: ??:0:0
+ZERO:      fallback_function
+ZERO-NEXT: ??:0:0

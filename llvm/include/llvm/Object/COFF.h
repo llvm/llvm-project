@@ -1202,9 +1202,8 @@ public:
   Error getRvaPtr(uint32_t Rva, uintptr_t &Res,
                   const char *ErrorContext = nullptr) const;
 
-  /// Given an RVA base and size, returns a valid array of bytes or an error
-  /// code if the RVA and size is not contained completely within a valid
-  /// section.
+  /// Given an RVA base and size, returns a valid array of file-backed bytes or
+  /// an error if the range is not contained completely within a section.
   Error getRvaAndSizeAsBytes(uint32_t RVA, uint32_t Size,
                              ArrayRef<uint8_t> &Contents,
                              const char *ErrorContext = nullptr) const;
@@ -1212,15 +1211,18 @@ public:
   Error getHintName(uint32_t Rva, uint16_t &Hint,
                               StringRef &Name) const;
 
-  /// Get PDB information out of a codeview debug directory entry.
+  /// Get PDB information out of a CodeView debug directory entry. The payload
+  /// is located using AddressOfRawData; PointerToRawData is not consulted.
+  /// An error can indicate malformed, unresolved, or non-file-backed data.
   Error getDebugPDBInfo(const debug_directory *DebugDir,
                         const codeview::DebugInfo *&Info,
                         StringRef &PDBFileName) const;
 
   /// Get PDB information from an executable. If the information is not present,
   /// Info will be set to nullptr and PDBFileName will be empty. An error is
-  /// returned only on corrupt object files. Convenience accessor that can be
-  /// used if the debug directory is not already handy.
+  /// returned for malformed, unresolved, or non-file-backed CodeView data.
+  /// Convenience accessor that can be used if the debug directory is not
+  /// already handy.
   Error getDebugPDBInfo(const codeview::DebugInfo *&Info,
                         StringRef &PDBFileName) const;
 

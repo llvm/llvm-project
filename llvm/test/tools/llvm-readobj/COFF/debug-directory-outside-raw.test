@@ -1,0 +1,31 @@
+## An RVA mapped into a section's virtual range must not allow the debug
+## payload to extend beyond the section's raw data.
+
+# RUN: yaml2obj %s -o %t.exe
+# RUN: not llvm-readobj --coff-debug-directory %t.exe 2>&1 | FileCheck %s --check-prefix=ERROR
+# RUN: yaml2obj %s -DPAYLOAD_RVA=00100000 -o %t.valid.exe
+# RUN: llvm-readobj --coff-debug-directory %t.valid.exe | FileCheck %s --check-prefix=VALID
+
+# ERROR: error: {{.*}}data extends beyond raw section data
+# VALID: Type: VCFeature (0xC)
+# VALID: RawData (
+# VALID-NEXT: 0000: 00000000
+
+--- !COFF
+OptionalHeader:
+  ImageBase: 0x400000
+  SectionAlignment: 4
+  FileAlignment: 4
+  Debug:
+    RelativeVirtualAddress: 0x1000
+    Size: 28
+header:
+  Machine: IMAGE_FILE_MACHINE_AMD64
+  Characteristics: [ IMAGE_FILE_EXECUTABLE_IMAGE ]
+sections:
+  - Name: .rdata
+    Characteristics: [ IMAGE_SCN_CNT_INITIALIZED_DATA, IMAGE_SCN_MEM_READ ]
+    VirtualAddress: 0x1000
+    VirtualSize: 64
+    SectionData: '0000000000000000000000000C00000004000000[[PAYLOAD_RVA=1B100000]]00000000'
+symbols: []

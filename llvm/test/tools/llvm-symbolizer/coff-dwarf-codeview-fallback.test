@@ -1,0 +1,25 @@
+RUN: yaml2obj %S/Inputs/coff-dwarf-invalid-codeview.yaml -o %t.exe
+RUN: llvm-symbolizer 0x5009 0x5038 --inlining --relative-address --obj=%t.exe | FileCheck %s
+
+RUN: mkdir -p %t.dir
+RUN: yaml2obj %S/Inputs/coff-dwarf-invalid-codeview.yaml -o %t.dir/debug.exe
+RUN: llvm-objcopy --strip-debug --add-gnu-debuglink=%t.dir/debug.exe %t.dir/debug.exe %t.dir/input.exe
+RUN: llvm-symbolizer 0x5009 0x5038 --inlining --relative-address --obj=%t.dir/input.exe | FileCheck %s
+
+RUN: yaml2obj %S/Inputs/coff-invalid-codeview-no-dwarf.yaml -o %t.dir/empty-debug.exe
+RUN: llvm-objcopy --add-gnu-debuglink=%t.dir/empty-debug.exe %t.exe %t.dir/embedded.exe
+RUN: not llvm-symbolizer 0x5009 --relative-address --obj=%t.dir/embedded.exe 2>&1 | FileCheck %s --check-prefix=NO-DWARF
+
+CHECK: foo(void)
+CHECK: coff-dwarf.cpp:7
+CHECK: bar(void)
+CHECK: coff-dwarf.cpp:13
+NO-DWARF: error: {{.*}}RVA 0xffffffff for PDB info not found
+
+RUN: yaml2obj %S/Inputs/coff-dwarf-invalid-codeview.yaml -DCODEVIEW=00000000000000000000000002000000240000001C10000000000000525344530123456789ABCDEF1032547698BADCFE010000006D697373696E672E70646200 -o %t.dir/valid-rsds.exe
+RUN: llvm-objcopy --strip-debug %t.dir/valid-rsds.exe %t.dir/no-debug.exe
+RUN: not llvm-symbolizer 0x5009 --relative-address --obj=%t.dir/no-debug.exe 2>&1 | FileCheck %s --check-prefix=MISSING-PDB
+RUN: llvm-objcopy --add-gnu-debuglink=%t.dir/debug.exe %t.dir/no-debug.exe %t.dir/rsds-debuglink.exe
+RUN: llvm-symbolizer 0x5009 0x5038 --inlining --relative-address --obj=%t.dir/rsds-debuglink.exe | FileCheck %s
+
+MISSING-PDB: error: {{.*}}missing.pdb
