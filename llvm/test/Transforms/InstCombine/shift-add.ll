@@ -872,6 +872,19 @@ define i64 @lshr_exact_zext_add_negative_no_nneg(i4 %x) {
   ret i64 %r
 }
 
+; x can be 8..10 here, which is negative in i4, so the new zext must not get nneg
+define i64 @lshr_exact_zext_nneg_add_negative_small_type(i4 %x) {
+; CHECK-LABEL: @lshr_exact_zext_nneg_add_negative_small_type(
+; CHECK-NEXT:    [[TMP1:%.*]] = zext i4 [[X:%.*]] to i64
+; CHECK-NEXT:    [[R:%.*]] = lshr exact i64 65536, [[TMP1]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %a = add i4 %x, -3
+  %z = zext nneg i4 %a to i64
+  %r = lshr exact i64 8192, %z
+  ret i64 %r
+}
+
 ; negative test: no exact flag
 define i32 @lshr_zext_nneg_add_negative_no_exact(i8 %x) {
 ; CHECK-LABEL: @lshr_zext_nneg_add_negative_no_exact(
