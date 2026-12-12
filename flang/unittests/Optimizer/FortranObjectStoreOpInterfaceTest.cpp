@@ -12,6 +12,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
+#include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "flang/Optimizer/Dialect/CUF/CUFOps.h"
@@ -20,6 +21,7 @@
 #include "flang/Optimizer/Dialect/FIRType.h"
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/OpenACC/Support/RegisterOpenACCExtensions.h"
+#include "flang/Optimizer/OpenMP/Support/RegisterOpenMPExtensions.h"
 #include "flang/Optimizer/Support/InitFIR.h"
 
 namespace {
@@ -30,6 +32,7 @@ struct FortranObjectStoreOpInterfaceTest : public testing::Test {
     fir::registerLLVMFortranObjectStoreExternalModels(registry);
     fir::registerMemRefFortranObjectExternalModels(registry);
     fir::acc::registerOpenACCExtensions(registry);
+    fir::omp::registerOpenMPExtensions(registry);
     context.appendDialectRegistry(registry);
     fir::support::loadDialects(context);
     context.loadDialect<mlir::memref::MemRefDialect>();
@@ -875,6 +878,416 @@ TEST_F(FortranObjectStoreOpInterfaceTest, AccReductionAccumulate) {
   expectStored(stored[0],
       fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
       &accumulateArray.getMemrefMutable(), &accumulateArray.getMemrefMutable());
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpPrivateAndReduction) {
+  // The private copy of %x and the accumulators of %y, which no operand names,
+  // may receive the data of the variable or an initial value. %y receives the
+  // value that the combiner computes from its data and the data of the
+  // accumulators.
+  //
+  //   omp.parallel private(@x_private %x -> %px : !fir.ref<i32>)
+  //       reduction(@add %y -> %py : !fir.ref<i32>) {...}
+  //   {Operand | Contents, %x} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Operand | Contents, %y} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%y}
+  //   {Operand | Contents, %y} -> {%y}
+  mlir::Type ref = fir::ReferenceType::get(i32());
+  mlir::Block *entry = addFunc("omp_parallel", {ref, ref});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::omp::ParallelOperands clauses;
+  clauses.privateVars.push_back(entry->getArgument(0));
+  clauses.privateSyms.push_back(
+      mlir::SymbolRefAttr::get(&context, "x_private"));
+  clauses.reductionVars.push_back(entry->getArgument(1));
+  clauses.reductionByref.push_back(false);
+  clauses.reductionSyms.push_back(mlir::SymbolRefAttr::get(&context, "add"));
+  auto parallel =
+      mlir::omp::ParallelOp::create(builder, module->getLoc(), clauses);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(parallel);
+  ASSERT_EQ(stored.size(), 6u);
+  mlir::OpOperand &x = parallel.getPrivateVarsMutable()[0];
+  mlir::OpOperand &y = parallel.getReductionVarsMutable()[0];
+  auto contents =
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents;
+  expectStored(stored[0], contents, &x, nullptr);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[2], contents, &y, nullptr);
+  expectStored(stored[3], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[4], fir::StoredSourceKind::Unknown, nullptr, &y);
+  expectStored(stored[5], contents, &y, &y);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpLinear) {
+  // The private copy of %x receives the data of %x and values computed from
+  // the step %s, and %x receives the last value of the copy.
+  //
+  //   omp.wsloop linear(@x_linear %x -> %px : !fir.ref<i32> = %s : i32) {...}
+  //   {Operand | Contents, %x} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%x}
+  //   {Operand, %s} -> {unknown place}
+  mlir::Block *entry =
+      addFunc("omp_linear", {fir::ReferenceType::get(i32()), i32()});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::omp::WsloopOperands clauses;
+  clauses.linearVars.push_back(entry->getArgument(0));
+  clauses.linearStepVars.push_back(entry->getArgument(1));
+  clauses.linearSyms.push_back(mlir::SymbolRefAttr::get(&context, "x_linear"));
+  auto wsloop = mlir::omp::WsloopOp::create(builder, module->getLoc(), clauses);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(wsloop);
+  ASSERT_EQ(stored.size(), 4u);
+  mlir::OpOperand &x = wsloop.getLinearVarsMutable()[0];
+  expectStored(stored[0],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents, &x,
+      nullptr);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[2], fir::StoredSourceKind::Unknown, nullptr, &x);
+  expectStored(stored[3], fir::StoredSourceKind::Operand,
+      &wsloop.getLinearStepVarsMutable()[0], nullptr);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpCopyprivate) {
+  // %x of each thread receives the data of %x of the thread that executed the
+  // region.
+  //
+  //   omp.single copyprivate(%x -> @copy_i32 : !fir.ref<i32>) {...}
+  //   {Unknown} -> {%x}
+  mlir::Block *entry =
+      addFunc("omp_copyprivate", {fir::ReferenceType::get(i32())});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::omp::SingleOperands clauses;
+  clauses.copyprivateVars.push_back(entry->getArgument(0));
+  clauses.copyprivateSyms.push_back(
+      mlir::SymbolRefAttr::get(&context, "copy_i32"));
+  auto single = mlir::omp::SingleOp::create(builder, module->getLoc(), clauses);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(single);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0], fir::StoredSourceKind::Unknown, nullptr,
+      &single.getCopyprivateVarsMutable()[0]);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpTask) {
+  // An in_reduction clause stores as a reduction clause does, and %e in a
+  // detach clause receives a new event handle.
+  //
+  //   omp.task in_reduction(@add %y -> %py : !fir.ref<i32>)
+  //       detach(%e : !fir.ref<i64>) {...}
+  //   {Operand | Contents, %y} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%y}
+  //   {Operand | Contents, %y} -> {%y}
+  //   {Unknown} -> {%e}
+  mlir::Block *entry = addFunc("omp_task",
+      {fir::ReferenceType::get(i32()), fir::ReferenceType::get(i64())});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::omp::TaskOperands clauses;
+  clauses.inReductionVars.push_back(entry->getArgument(0));
+  clauses.inReductionByref.push_back(false);
+  clauses.inReductionSyms.push_back(mlir::SymbolRefAttr::get(&context, "add"));
+  clauses.eventHandle = entry->getArgument(1);
+  auto task = mlir::omp::TaskOp::create(builder, module->getLoc(), clauses);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(task);
+  ASSERT_EQ(stored.size(), 5u);
+  mlir::OpOperand &y = task.getInReductionVarsMutable()[0];
+  auto contents =
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents;
+  expectStored(stored[0], contents, &y, nullptr);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[2], fir::StoredSourceKind::Unknown, nullptr, &y);
+  expectStored(stored[3], contents, &y, &y);
+  expectStored(stored[4], fir::StoredSourceKind::Unknown, nullptr,
+      &task.getEventHandleMutable()[0]);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpMapping) {
+  // A construct performs the mappings that the omp.map.info operations among
+  // its operands describe: the device copy may receive the data of the
+  // variable, and the variable may receive the data of the device copy.
+  // omp.map.info itself stores nothing. A use_device_ptr clause gives the
+  // region a new pointer to the device copy of the target of %p.
+  //
+  //   %map = omp.map.info var_ptr(%x : !fir.ref<i32>, i32)
+  //       map_clauses(tofrom) capture(ByRef) -> !fir.ref<i32>
+  //   omp.target_data map_entries(%map : !fir.ref<i32>)
+  //       use_device_ptr(%p -> %dp : !fir.ref<i64>) {...}
+  //   {Unknown} -> {unknown place}
+  //   {Operand | Contents, %map} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%map}
+  mlir::Type ref = fir::ReferenceType::get(i32());
+  mlir::Block *entry = addFunc("omp_mapping",
+      {ref, fir::ReferenceType::get(i64()),
+          mlir::omp::IteratedType::get(
+              &context, mlir::LLVM::LLVMPointerType::get(&context))});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::Location loc = module->getLoc();
+  auto map = mlir::omp::MapInfoOp::create(builder, loc, ref,
+      entry->getArgument(0), i32(),
+      mlir::omp::ClauseMapFlags::to | mlir::omp::ClauseMapFlags::from,
+      mlir::omp::VariableCaptureKind::ByRef, /*var_ptr_ptr=*/mlir::Value{},
+      /*var_ptr_ptr_type=*/nullptr, /*members=*/{}, /*members_index=*/nullptr,
+      /*bounds=*/{}, /*mapper_id=*/nullptr, /*name=*/nullptr);
+  mlir::omp::TargetDataOperands clauses;
+  clauses.mapVars.push_back(map);
+  clauses.useDevicePtrVars.push_back(entry->getArgument(1));
+  auto data = mlir::omp::TargetDataOp::create(builder, loc, clauses);
+
+  EXPECT_TRUE(getStoredValues(map).empty());
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(data);
+  ASSERT_EQ(stored.size(), 4u);
+  mlir::OpOperand &mapped = data.getMapVarsMutable()[0];
+  expectStored(stored[0], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[1],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents, &mapped,
+      nullptr);
+  expectStored(stored[2], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[3], fir::StoredSourceKind::Unknown, nullptr, &mapped);
+
+  // omp.target_update, which has no region, performs its mappings too. The
+  // omp.iterator %it describes the mappings of variables that only it names.
+  //
+  //   omp.target_update map_entries(%map : !fir.ref<i32>)
+  //       map_iterated(%it : !omp.iterated<!llvm.ptr>)
+  //   {Operand | Contents, %map} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%map}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%it}
+  mlir::omp::TargetEnterExitUpdateDataOperands updateClauses;
+  updateClauses.mapVars.push_back(map);
+  updateClauses.mapIterated.push_back(entry->getArgument(2));
+  auto update = mlir::omp::TargetUpdateOp::create(builder, loc, updateClauses);
+  stored = getStoredValues(update);
+  ASSERT_EQ(stored.size(), 5u);
+  mlir::OpOperand &updated = update.getMapVarsMutable()[0];
+  expectStored(stored[0],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+      &updated, nullptr);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[2], fir::StoredSourceKind::Unknown, nullptr, &updated);
+  expectStored(stored[3], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[4], fir::StoredSourceKind::Unknown, nullptr,
+      &update.getMapIteratedMutable()[0]);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpTarget) {
+  // omp.target performs the mappings that the omp.map.info operations in its
+  // has_device_addr and is_device_ptr clauses describe, as for a map clause,
+  // and the ones that the omp.iterator %it describes.
+  //
+  //   %map = omp.map.info var_ptr(%x : !fir.ref<i32>, i32)
+  //       map_clauses(to) capture(ByRef) -> !fir.ref<i32>
+  //   omp.target kernel_type(generic)
+  //       has_device_addr(%map -> %hx : !fir.ref<i32>)
+  //       is_device_ptr(%map : !fir.ref<i32>)
+  //       map_iterated(%it : !omp.iterated<!llvm.ptr>) {...}
+  //   {Operand | Contents, %map in has_device_addr} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%map in has_device_addr}
+  //   {Operand | Contents, %map in is_device_ptr} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%map in is_device_ptr}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%it}
+  mlir::Type ref = fir::ReferenceType::get(i32());
+  mlir::Block *entry = addFunc("omp_target",
+      {ref,
+          mlir::omp::IteratedType::get(
+              &context, mlir::LLVM::LLVMPointerType::get(&context))});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::Location loc = module->getLoc();
+  auto map = mlir::omp::MapInfoOp::create(builder, loc, ref,
+      entry->getArgument(0), i32(), mlir::omp::ClauseMapFlags::to,
+      mlir::omp::VariableCaptureKind::ByRef, /*var_ptr_ptr=*/mlir::Value{},
+      /*var_ptr_ptr_type=*/nullptr, /*members=*/{}, /*members_index=*/nullptr,
+      /*bounds=*/{}, /*mapper_id=*/nullptr, /*name=*/nullptr);
+  mlir::omp::TargetExtOperands clauses;
+  clauses.hasDeviceAddrVars.push_back(map);
+  clauses.isDevicePtrVars.push_back(map);
+  clauses.mapIterated.push_back(entry->getArgument(1));
+  clauses.kernelType = mlir::omp::TargetExecModeAttr::get(
+      &context, mlir::omp::TargetExecMode::generic);
+  auto target = mlir::omp::TargetOp::create(builder, loc, clauses);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(target);
+  ASSERT_EQ(stored.size(), 8u);
+  mlir::OpOperand &hasDeviceAddr = target.getHasDeviceAddrVarsMutable()[0];
+  mlir::OpOperand &isDevicePtr = target.getIsDevicePtrVarsMutable()[0];
+  auto contents =
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents;
+  expectStored(stored[0], contents, &hasDeviceAddr, nullptr);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(
+      stored[2], fir::StoredSourceKind::Unknown, nullptr, &hasDeviceAddr);
+  expectStored(stored[3], contents, &isDevicePtr, nullptr);
+  expectStored(stored[4], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(
+      stored[5], fir::StoredSourceKind::Unknown, nullptr, &isDevicePtr);
+  expectStored(stored[6], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[7], fir::StoredSourceKind::Unknown, nullptr,
+      &target.getMapIteratedMutable()[0]);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpNowait) {
+  // With a nowait clause, the task that the operation makes may access a
+  // mapped variable after the operation, through the address that the runtime
+  // keeps.
+  //
+  //   %map = omp.map.info var_ptr(%x : !fir.ref<i32>, i32)
+  //       map_clauses(from) capture(ByRef) -> !fir.ref<i32>
+  //   omp.target_exit_data map_entries(%map : !fir.ref<i32>) nowait
+  //   {Operand | Contents, %map} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%map}
+  //   {Operand, %map} -> {unknown place}
+  //
+  //   omp.target kernel_type(generic) map_entries(%map -> %mx : !fir.ref<i32>)
+  //       nowait {...}
+  //   {Operand | Contents, %map} -> {unknown place}
+  //   {Unknown} -> {unknown place}
+  //   {Unknown} -> {%map}
+  //   {Operand, %map} -> {unknown place}
+  mlir::Type ref = fir::ReferenceType::get(i32());
+  mlir::Block *entry = addFunc("omp_nowait", {ref});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::Location loc = module->getLoc();
+  auto map = mlir::omp::MapInfoOp::create(builder, loc, ref,
+      entry->getArgument(0), i32(), mlir::omp::ClauseMapFlags::from,
+      mlir::omp::VariableCaptureKind::ByRef, /*var_ptr_ptr=*/mlir::Value{},
+      /*var_ptr_ptr_type=*/nullptr, /*members=*/{}, /*members_index=*/nullptr,
+      /*bounds=*/{}, /*mapper_id=*/nullptr, /*name=*/nullptr);
+  auto contents =
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents;
+
+  mlir::omp::TargetEnterExitUpdateDataOperands dataClauses;
+  dataClauses.mapVars.push_back(map);
+  dataClauses.nowait = builder.getUnitAttr();
+  auto exitData =
+      mlir::omp::TargetExitDataOp::create(builder, loc, dataClauses);
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(exitData);
+  ASSERT_EQ(stored.size(), 4u);
+  mlir::OpOperand &unmapped = exitData.getMapVarsMutable()[0];
+  expectStored(stored[0], contents, &unmapped, nullptr);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[2], fir::StoredSourceKind::Unknown, nullptr, &unmapped);
+  expectStored(stored[3], fir::StoredSourceKind::Operand, &unmapped, nullptr);
+
+  mlir::omp::TargetExtOperands targetClauses;
+  targetClauses.mapVars.push_back(map);
+  targetClauses.nowait = builder.getUnitAttr();
+  targetClauses.kernelType = mlir::omp::TargetExecModeAttr::get(
+      &context, mlir::omp::TargetExecMode::generic);
+  auto target = mlir::omp::TargetOp::create(builder, loc, targetClauses);
+  stored = getStoredValues(target);
+  ASSERT_EQ(stored.size(), 4u);
+  mlir::OpOperand &mapped = target.getMapVarsMutable()[0];
+  expectStored(stored[0], contents, &mapped, nullptr);
+  expectStored(stored[1], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+  expectStored(stored[2], fir::StoredSourceKind::Unknown, nullptr, &mapped);
+  expectStored(stored[3], fir::StoredSourceKind::Operand, &mapped, nullptr);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpThreadprivate) {
+  // The copy of the executing thread, which no operand names, may receive the
+  // data of %x. The data of an allocatable is two dereferences of its
+  // address, so its source is unknown.
+  //
+  //   %t = omp.threadprivate %x : !fir.ref<i32> -> !fir.ref<i32>
+  //   {Operand | Contents, %x} -> {unknown place}
+  //   %u = omp.threadprivate %a : !fir.ref<!fir.box<!fir.heap<...>>> -> ...
+  //   {Unknown} -> {unknown place}
+  mlir::Type ref = fir::ReferenceType::get(i32());
+  mlir::Block *entry = addFunc("omp_threadprivate", {ref, allocatableRef()});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::Location loc = module->getLoc();
+  auto scalar = mlir::omp::ThreadprivateOp::create(
+      builder, loc, ref, entry->getArgument(0));
+  auto allocatable = mlir::omp::ThreadprivateOp::create(
+      builder, loc, allocatableRef(), entry->getArgument(1));
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(scalar);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+      &scalar.getSymAddrMutable(), nullptr);
+
+  stored = getStoredValues(allocatable);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0], fir::StoredSourceKind::Unknown, nullptr, nullptr);
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpAtomic) {
+  // omp.atomic.read stores the contents of %x into %v, omp.atomic.write stores
+  // %e into %x, and omp.atomic.update and omp.atomic.compare store into %x the
+  // value that their region computes.
+  //
+  //   omp.atomic.read %v = %x : !fir.ref<i32>, !fir.ref<i32>, i32
+  //   {Operand | Contents, %x} -> {%v}
+  //   omp.atomic.write %x = %e : !fir.ref<i32>, i32
+  //   {Operand, %e} -> {%x}
+  //   omp.atomic.update %x : !fir.ref<i32> {...}
+  //   {Unknown} -> {%x}
+  mlir::Type ref = fir::ReferenceType::get(i32());
+  mlir::Block *entry = addFunc("omp_atomic", {ref, ref, i32()});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::Location loc = module->getLoc();
+  auto read = mlir::omp::AtomicReadOp::create(builder, loc,
+      /*x=*/entry->getArgument(0), /*v=*/entry->getArgument(1),
+      mlir::TypeAttr::get(i32()), /*hint=*/nullptr, /*memory_order=*/nullptr);
+  auto write = mlir::omp::AtomicWriteOp::create(builder, loc,
+      /*x=*/entry->getArgument(0), /*expr=*/entry->getArgument(2),
+      /*hint=*/nullptr, /*memory_order=*/nullptr);
+  auto update = mlir::omp::AtomicUpdateOp::create(builder, loc,
+      /*x=*/entry->getArgument(0), /*atomic_control=*/nullptr,
+      /*hint=*/nullptr, /*memory_order=*/nullptr);
+  auto compare = mlir::omp::AtomicCompareOp::create(builder, loc,
+      /*x=*/entry->getArgument(0), /*weak=*/nullptr, /*hint=*/nullptr,
+      /*memory_order=*/nullptr, /*fail_memory_order=*/nullptr);
+
+  llvm::SmallVector<fir::StoredValue> stored = getStoredValues(read);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0],
+      fir::StoredSourceKind::Operand | fir::StoredSourceKind::Contents,
+      &read.getXMutable(), &read.getVMutable());
+
+  stored = getStoredValues(write);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0], fir::StoredSourceKind::Operand,
+      &write.getExprMutable(), &write.getXMutable());
+
+  stored = getStoredValues(update);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0], fir::StoredSourceKind::Unknown, nullptr,
+      &update.getXMutable());
+
+  stored = getStoredValues(compare);
+  ASSERT_EQ(stored.size(), 1u);
+  expectStored(stored[0], fir::StoredSourceKind::Unknown, nullptr,
+      &compare.getXMutable());
+}
+
+TEST_F(FortranObjectStoreOpInterfaceTest, OmpFlushAndTaskwait) {
+  // omp.flush and omp.taskwait store nothing.
+  //
+  //   omp.flush(%x : !fir.ref<i32>)
+  //   omp.taskwait
+  mlir::Block *entry = addFunc("omp_flush", {fir::ReferenceType::get(i32())});
+  auto builder = mlir::OpBuilder::atBlockBegin(entry);
+  mlir::Location loc = module->getLoc();
+  auto flush = mlir::omp::FlushOp::create(
+      builder, loc, mlir::ValueRange{entry->getArgument(0)});
+  auto taskwait = mlir::omp::TaskwaitOp::create(
+      builder, loc, mlir::omp::TaskwaitOperands{});
+
+  EXPECT_TRUE(getStoredValues(flush).empty());
+  EXPECT_TRUE(getStoredValues(taskwait).empty());
 }
 
 } // namespace
