@@ -2564,3 +2564,12 @@ let SVETargetGuard = "sve2p3|sme2p3", SMETargetGuard = "sve2p3|sme2p3" in {
   def SVDOT_LANE_X2_SH : SInst<"svdot_lane[_{d}_{2}]", "ddhhi", "s",  MergeNone, "aarch64_sve_sdot_lane_x2", [VerifyRuntimeMode], [ImmCheck<3, ImmCheck0_7>]>;
   def SVDOT_LANE_X2_UH : SInst<"svdot_lane[_{d}_{2}]", "ddhhi", "Us", MergeNone, "aarch64_sve_udot_lane_x2", [VerifyRuntimeMode], [ImmCheck<3, ImmCheck0_7>]>;
 }
+
+//
+// SVE LRCPC intrinsics
+//
+
+let SVETargetGuard = "sve-lrcpc", SMETargetGuard = "sve-lrcpc,sme-fa64" in {
+  def SVSTLRO : MInst<"svstlro[_{d}]", "vpd", "cUcsUsiUilUlmbhfd", [VerifyRuntimeMode], MemEltTyDefault, "aarch64_sve_stlro">;
+  def LDAPRO : MInst<"svldapro[_{d}]", "dc", "cUcsUsiUilUlmbhfd", [VerifyRuntimeMode], MemEltTyDefault, "aarch64_sve_ldapro">;
+}

@@ -5560,4 +5560,19 @@ let Predicates = [HasSVE2p3_or_SME2p3, HasFPv2] in {
 let Predicates = [HasSVE_LRCPC] in {
   defm LDAPRO_ZXI : sve_mem_z_acq_fill<"ldapro">;
   defm STLRO_ZXI  : sve_mem_z_rel_spill<"stlro">;
+  multiclass lrcpc_load_store<ValueType VT> {
+    def : Pat<(int_aarch64_sve_stlro VT:$val,
+                (am_indexedu8s256 GPR64sp:$Rn, uimm8s32:$offset)),
+              (STLRO_ZXI $val, $Rn, $offset)>;
+    def : Pat<(VT (int_aarch64_sve_ldapro (am_indexedu8s256 GPR64sp:$Rn, uimm8s32:$offset))),
+              (LDAPRO_ZXI $Rn, $offset)>;
+  }
+  defm : lrcpc_load_store<nxv16i8>;
+  defm : lrcpc_load_store<nxv8i16>;
+  defm : lrcpc_load_store<nxv4i32>;
+  defm : lrcpc_load_store<nxv2i64>;
+  defm : lrcpc_load_store<nxv8f16>;
+  defm : lrcpc_load_store<nxv8bf16>;
+  defm : lrcpc_load_store<nxv4f32>;
+  defm : lrcpc_load_store<nxv2f64>;
 }
