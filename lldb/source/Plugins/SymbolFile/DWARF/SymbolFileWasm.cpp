@@ -67,7 +67,7 @@ bool SymbolFileWasm::AddOrModifySymbols(Symtab &symtab) {
   // recovers a dynamic type from a vtable ("vtable for X"), and it also lets a
   // plain C global resolve back to its name.
   ModuleSP module_sp = GetObjectFile()->GetModule();
-  SectionList *section_list = module_sp ? module_sp->GetSectionList() : nullptr;
+  ObjectFile *module_objfile = module_sp ? module_sp->GetObjectFile() : nullptr;
 
   // Built on demand to recover a mangled name from a declaration-only DIE.
   std::optional<llvm::DenseMap<ConstString, uint32_t>> demangled_index;
@@ -141,7 +141,7 @@ bool SymbolFileWasm::AddOrModifySymbols(Symtab &symtab) {
         continue;
 
       // A global's location is a plain DW_OP_addr.
-      if (!section_list)
+      if (!module_objfile)
         continue;
       DWARFAttributes attributes = die.GetAttributes();
       DWARFFormValue location;
@@ -165,8 +165,11 @@ bool SymbolFileWasm::AddOrModifySymbols(Symtab &symtab) {
         continue;
       }
 
-      Address addr(*file_addr, section_list);
-      if (!addr.IsSectionOffset())
+      // The operand is a data address. Resolve it through the object file,
+      // because the code section's file address range can overlap data.
+      // Skip the variable if no data section contains the address.
+      Address addr;
+      if (!module_objfile->ResolveDataFileAddress(*file_addr, addr))
         continue;
       if (existing_data_symbols.contains({ConstString(name), *file_addr}))
         continue;
