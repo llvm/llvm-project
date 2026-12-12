@@ -301,3 +301,154 @@ define float @multi_use(float %x) {
   %r = fadd float %a, %b
   ret float %r
 }
+
+declare float @func(float)
+declare float @func_nofpclass_nzero(float nofpclass(nzero))
+
+; nsz allows the sign of a zero input to be flipped.
+
+define float @nsz_call(float %x) {
+; CHECK-LABEL: define float @nsz_call(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float [[X]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @func(float %z)
+  ret float %r
+}
+
+; For the min/max intrinsics nsz only makes the order of zeros with opposite
+; signs non-deterministic. If both operands have the same sign the result must
+; have it too: maximum(-0.0 + 0.0, +0.0) is +0.0, maximum(-0.0, +0.0) may be
+; -0.0.
+
+define float @nsz_maximum(float %x, float %y) {
+; CHECK-LABEL: define float @nsz_maximum(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @llvm.maximum.f32(float [[Z]], float [[Y]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @llvm.maximum.f32(float %z, float %y)
+  ret float %r
+}
+
+define float @nsz_minnum(float %x, float %y) {
+; CHECK-LABEL: define float @nsz_minnum(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @llvm.minnum.f32(float [[Y]], float [[Z]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @llvm.minnum.f32(float %y, float %z)
+  ret float %r
+}
+
+define float @nsz_vector_reduce_fmax(<4 x float> %x) {
+; CHECK-LABEL: define float @nsz_vector_reduce_fmax(
+; CHECK-SAME: <4 x float> [[X:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd <4 x float> [[X]], zeroinitializer
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @llvm.vector.reduce.fmax.v4f32(<4 x float> [[Z]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd <4 x float> %x, zeroinitializer
+  %r = call nsz float @llvm.vector.reduce.fmax.v4f32(<4 x float> %z)
+  ret float %r
+}
+
+; An operand bundle operand is not a floating-point input of the call, so
+; neither nsz on the call nor the semantics of the intrinsic apply to it. The
+; deoptimizer would see -0.0 instead of +0.0.
+
+define float @nsz_call_deopt_bundle(float %x, float %y) {
+; CHECK-LABEL: define float @nsz_call_deopt_bundle(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float [[Y]]) [ "deopt"(float [[Z]]) ]
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @func(float %y) [ "deopt"(float %z) ]
+  ret float %r
+}
+
+define float @fabs_deopt_bundle(float %x, float %y) {
+; CHECK-LABEL: define float @fabs_deopt_bundle(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fabs.f32(float [[Y]]) [ "deopt"(float [[Z]]) ]
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call float @llvm.fabs.f32(float %y) [ "deopt"(float %z) ]
+  ret float %r
+}
+
+; The use is a call argument, so nsz still applies.
+
+define float @nsz_call_arg_with_deopt_bundle(float %x, float %y) {
+; CHECK-LABEL: define float @nsz_call_arg_with_deopt_bundle(
+; CHECK-SAME: float [[X:%.*]], float [[Y:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float [[X]]) [ "deopt"(float [[Y]]) ]
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @func(float %z) [ "deopt"(float %y) ]
+  ret float %r
+}
+
+; x + 0.0 is never -0.0, but x may be: if the parameter excludes -0.0, the
+; argument would become poison. This holds for the nofpclass of the call site
+; and of the callee, and for intrinsics that ignore the sign of zero.
+
+define float @nsz_call_nofpclass_nzero(float %x) {
+; CHECK-LABEL: define float @nsz_call_nofpclass_nzero(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float nofpclass(nzero) [[Z]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @func(float nofpclass(nzero) %z)
+  ret float %r
+}
+
+define float @nsz_call_callee_nofpclass_nzero(float %x) {
+; CHECK-LABEL: define float @nsz_call_callee_nofpclass_nzero(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func_nofpclass_nzero(float [[Z]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @func_nofpclass_nzero(float %z)
+  ret float %r
+}
+
+define i32 @lrint_nofpclass_nzero(float %x) {
+; CHECK-LABEL: define i32 @lrint_nofpclass_nzero(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[Z:%.*]] = fadd float [[X]], 0.000000e+00
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.lrint.i32.f32(float nofpclass(nzero) [[Z]])
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call i32 @llvm.lrint.i32.f32(float nofpclass(nzero) %z)
+  ret i32 %r
+}
+
+; Both zeros are excluded, so changing the sign does not add poison.
+
+define float @nsz_call_nofpclass_zero(float %x) {
+; CHECK-LABEL: define float @nsz_call_nofpclass_zero(
+; CHECK-SAME: float [[X:%.*]]) {
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @func(float nofpclass(zero) [[X]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %z = fadd float %x, 0.000000e+00
+  %r = call nsz float @func(float nofpclass(zero) %z)
+  ret float %r
+}

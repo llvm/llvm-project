@@ -15,6 +15,7 @@ declare float @llvm.fma.f32(float, float, float)
 declare float @llvm.fmuladd.f32(float, float, float)
 
 declare void @use(float)
+declare float @use_float(float)
 declare void @usebool(i1)
 declare i1 @llvm.is.fpclass.f32(float, i32 immarg)
 declare void @llvm.assume(i1 noundef)
@@ -1437,6 +1438,72 @@ define nofpclass(nan) float @test_fabs_used_by_ret_nofpclass_nan(float %x) {
   ret float %sel
 }
 
+; An operand bundle operand is not a floating-point input of the call, so
+; neither nnan on the call nor the semantics of the intrinsic apply to it. The
+; deoptimizer would see a NaN with a different sign.
+
+define float @test_fabs_nsz_used_by_deopt_bundle_of_nnan_call(float %x, float %y) {
+; CHECK-LABEL: @test_fabs_nsz_used_by_deopt_bundle_of_nnan_call(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[X]]
+; CHECK-NEXT:    [[SEL:%.*]] = select nsz i1 [[CMP]], float [[X]], float [[NEG]]
+; CHECK-NEXT:    [[R:%.*]] = call nnan float @llvm.fma.f32(float [[Y:%.*]], float [[Y]], float [[Y]]) [ "deopt"(float [[SEL]]) ]
+; CHECK-NEXT:    ret float [[R]]
+;
+  %cmp = fcmp oge float %x, 0.000000e+00
+  %neg = fneg float %x
+  %sel = select nsz i1 %cmp, float %x, float %neg
+  %r = call nnan float @llvm.fma.f32(float %y, float %y, float %y) [ "deopt"(float %sel) ]
+  ret float %r
+}
+
+define float @test_fabs_nsz_used_by_deopt_bundle_of_fabs(float %x, float %y) {
+; CHECK-LABEL: @test_fabs_nsz_used_by_deopt_bundle_of_fabs(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oge float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[X]]
+; CHECK-NEXT:    [[SEL:%.*]] = select nsz i1 [[CMP]], float [[X]], float [[NEG]]
+; CHECK-NEXT:    [[R:%.*]] = call float @llvm.fabs.f32(float [[Y:%.*]]) [ "deopt"(float [[SEL]]) ]
+; CHECK-NEXT:    ret float [[R]]
+;
+  %cmp = fcmp oge float %x, 0.000000e+00
+  %neg = fneg float %x
+  %sel = select nsz i1 %cmp, float %x, float %neg
+  %r = call float @llvm.fabs.f32(float %y) [ "deopt"(float %sel) ]
+  ret float %r
+}
+
+; fabs turns x = -0.0 into +0.0, which the parameter excludes.
+
+define float @test_fabs_nsz_call_nofpclass_pzero(float %x) {
+; CHECK-LABEL: @test_fabs_nsz_call_nofpclass_pzero(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[X:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[X]]
+; CHECK-NEXT:    [[SEL:%.*]] = select nnan i1 [[CMP]], float [[NEG]], float [[X]]
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @use_float(float nofpclass(pzero) [[SEL]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %cmp = fcmp nnan olt float %x, 0.000000e+00
+  %neg = fneg float %x
+  %sel = select i1 %cmp, float %neg, float %x
+  %r = call nsz float @use_float(float nofpclass(pzero) %sel)
+  ret float %r
+}
+
+; Both zeros are excluded, so changing the sign does not add poison.
+
+define float @test_fabs_nsz_call_nofpclass_zero(float %x) {
+; CHECK-LABEL: @test_fabs_nsz_call_nofpclass_zero(
+; CHECK-NEXT:    [[SEL:%.*]] = call nnan float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = call nsz float @use_float(float nofpclass(zero) [[SEL]])
+; CHECK-NEXT:    ret float [[R]]
+;
+  %cmp = fcmp nnan olt float %x, 0.000000e+00
+  %neg = fneg float %x
+  %sel = select i1 %cmp, float %neg, float %x
+  %r = call nsz float @use_float(float nofpclass(zero) %sel)
+  ret float %r
+}
+
 define i32 @test_fabs_used_fptosi(float %x) {
 ; CHECK-LABEL: @test_fabs_used_fptosi(
 ; CHECK-NEXT:    [[SEL:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
@@ -1937,6 +2004,38 @@ define float @test_fabs_used_by_maxnum(float %x, float %y) {
   %sel = select i1 %cmp, float %x, float %neg
   %max = call float @llvm.maxnum.f32(float %y, float %sel)
   ret float %max
+}
+
+; With a = -0.0 and b = -1.0, maxnum must return -0.0 (issue #250272).
+define double @test_fabs_used_by_maxnum_nsz(double %a, double %b) {
+; CHECK-LABEL: @test_fabs_used_by_maxnum_nsz(
+; CHECK-NEXT:    [[C:%.*]] = fcmp olt double [[A:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[N:%.*]] = fneg double [[A]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], double [[N]], double [[A]]
+; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.maxnum.f64(double [[R]], double [[B:%.*]])
+; CHECK-NEXT:    ret double [[M]]
+;
+  %c = fcmp olt double %a, 0.0
+  %n = fneg double %a
+  %r = select i1 %c, double %n, double %a
+  %m = call nsz double @llvm.maxnum.f64(double %r, double %b)
+  ret double %m
+}
+
+; With a = +0.0 and b = +1.0, minnum must return +0.0.
+define double @test_fneg_fabs_used_by_minnum_nsz(double %a, double %b) {
+; CHECK-LABEL: @test_fneg_fabs_used_by_minnum_nsz(
+; CHECK-NEXT:    [[C:%.*]] = fcmp ogt double [[A:%.*]], 0.000000e+00
+; CHECK-NEXT:    [[N:%.*]] = fneg double [[A]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], double [[N]], double [[A]]
+; CHECK-NEXT:    [[M:%.*]] = call nsz double @llvm.minnum.f64(double [[R]], double [[B:%.*]])
+; CHECK-NEXT:    ret double [[M]]
+;
+  %c = fcmp ogt double %a, 0.0
+  %n = fneg double %a
+  %r = select i1 %c, double %n, double %a
+  %m = call nsz double @llvm.minnum.f64(double %r, double %b)
+  ret double %m
 }
 
 define float @test_fabs_used_by_canonicalize(float %x) {

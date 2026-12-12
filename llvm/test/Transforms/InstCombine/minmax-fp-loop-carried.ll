@@ -279,3 +279,147 @@ for.body7:                                        ; preds = %for.cond4
 for.cond.cleanup6:                                ; preds = %for.cond4
   ret float %acc.addr.1
 }
+
+; Flipping the sign of a zero operand of a min/max intrinsic can only flip the
+; sign of a zero result, so look through it to its users.
+
+define i32 @select_feeds_maximum_insignificant(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_maximum_insignificant(
+; CHECK-NEXT:    [[S:%.*]] = call nnan nsz float @llvm.minnum.f32(float [[A:%.*]], float [[B:%.*]])
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.maximum.f32(float [[S]], float [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.maximum.f32(float %s, float %c)
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
+
+define i32 @select_feeds_minimum_insignificant(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_minimum_insignificant(
+; CHECK-NEXT:    [[S:%.*]] = call nnan nsz float @llvm.minnum.f32(float [[A:%.*]], float [[B:%.*]])
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.minimum.f32(float [[S]], float [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.minimum.f32(float %s, float %c)
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
+
+define float @select_feeds_maximum_observable(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_maximum_observable(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[CMP]], float [[A]], float [[B]]
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.maximum.f32(float [[S]], float [[C:%.*]])
+; CHECK-NEXT:    ret float [[M]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.maximum.f32(float %s, float %c)
+  ret float %m
+}
+
+; nsz on maximum does not allow its zero operands to be flipped: with
+; a = -0.0, b = c = +0.0 the select is +0.0 and maximum(+0.0, +0.0) must be
+; +0.0, but minnum(a, b) may be -0.0 and maximum(-0.0, +0.0) may then be -0.0.
+
+define float @select_feeds_maximum_nsz_observable(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_maximum_nsz_observable(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[CMP]], float [[A]], float [[B]]
+; CHECK-NEXT:    [[M:%.*]] = call nsz float @llvm.maximum.f32(float [[S]], float [[C:%.*]])
+; CHECK-NEXT:    ret float [[M]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call nsz float @llvm.maximum.f32(float %s, float %c)
+  ret float %m
+}
+
+; Negative tests - the other sign of a zero would make the argument or the
+; result of the min/max poison. With a = -0.0 and b = +0.0 the select is +0.0,
+; but minnum(a, b) may be -0.0, and the other way around.
+
+define i32 @select_feeds_maximum_arg_nofpclass_nzero(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_maximum_arg_nofpclass_nzero(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[CMP]], float [[A]], float [[B]]
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.maximum.f32(float nofpclass(nzero) [[S]], float [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.maximum.f32(float nofpclass(nzero) %s, float %c)
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
+
+define i32 @select_feeds_maximum_arg_nofpclass_pzero(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_maximum_arg_nofpclass_pzero(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[CMP]], float [[A]], float [[B]]
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.maximum.f32(float nofpclass(pzero) [[S]], float [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.maximum.f32(float nofpclass(pzero) %s, float %c)
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
+
+define i32 @select_feeds_minnum_ret_nofpclass_nzero(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_minnum_ret_nofpclass_nzero(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[CMP]], float [[A]], float [[B]]
+; CHECK-NEXT:    [[M:%.*]] = call nofpclass(nzero) float @llvm.minnum.f32(float [[S]], float [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call nofpclass(nzero) float @llvm.minnum.f32(float %s, float %c)
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
+
+; Both zeros are excluded, so the sign of a zero can't add poison.
+
+define i32 @select_feeds_maximum_arg_nofpclass_zero(float %a, float %b, float %c) {
+; CHECK-LABEL: @select_feeds_maximum_arg_nofpclass_zero(
+; CHECK-NEXT:    [[S:%.*]] = call nnan nsz float @llvm.minnum.f32(float [[A:%.*]], float [[B:%.*]])
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.maximum.f32(float nofpclass(zero) [[S]], float [[C:%.*]])
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.maximum.f32(float nofpclass(zero) %s, float %c)
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
+
+; Negative test - the select is an operand bundle operand, not an input of the
+; min/max, so the deoptimizer would see the sign of a zero.
+
+define i32 @select_feeds_maximum_deopt_bundle(float %a, float %b, float %c, float %d) {
+; CHECK-LABEL: @select_feeds_maximum_deopt_bundle(
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp nnan olt float [[A:%.*]], [[B:%.*]]
+; CHECK-NEXT:    [[S:%.*]] = select i1 [[CMP]], float [[A]], float [[B]]
+; CHECK-NEXT:    [[M:%.*]] = call float @llvm.maximum.f32(float [[C:%.*]], float [[D:%.*]]) [ "deopt"(float [[S]]) ]
+; CHECK-NEXT:    [[R:%.*]] = fptosi float [[M]] to i32
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %cmp = fcmp nnan olt float %a, %b
+  %s = select i1 %cmp, float %a, float %b
+  %m = call float @llvm.maximum.f32(float %c, float %d) [ "deopt"(float %s) ]
+  %r = fptosi float %m to i32
+  ret i32 %r
+}
