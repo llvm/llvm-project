@@ -9,6 +9,8 @@
 #ifndef LLVM_LIBC_SRC___SUPPORT_TIME_CLOCK_CONVERSION_H
 #define LLVM_LIBC_SRC___SUPPORT_TIME_CLOCK_CONVERSION_H
 
+#include "src/__support/CPP/optional.h"
+#include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/time/clock_gettime.h"
 #include "src/__support/time/units.h"
@@ -35,16 +37,18 @@ namespace internal {
 // @param input The timestamp to convert
 // @param from Clock ID of the original timestamp (e.g. CLOCK_MONOTONIC).
 // @param to Clock ID of the desired timestamp (e.g. CLOCK_REALTIME).
-// @return The converted timespec
+// @return The converted timespec, or cpp::nullopt if reading either clock
+// fails.
 //
-LIBC_INLINE timespec convert_clock(timespec input, clockid_t from,
-                                   clockid_t to) {
+LIBC_INLINE cpp::optional<timespec>
+convert_clock(timespec input, clockid_t from, clockid_t to) {
   using namespace time_units;
-  timespec from_time;
-  timespec to_time;
-  timespec output;
-  internal::clock_gettime(from, &from_time);
-  internal::clock_gettime(to, &to_time);
+  timespec from_time{};
+  timespec to_time{};
+  timespec output{};
+  if (!internal::clock_gettime(from, &from_time).has_value() ||
+      !internal::clock_gettime(to, &to_time).has_value())
+    return cpp::nullopt;
   output.tv_sec = input.tv_sec - from_time.tv_sec + to_time.tv_sec;
   output.tv_nsec = input.tv_nsec - from_time.tv_nsec + to_time.tv_nsec;
 
