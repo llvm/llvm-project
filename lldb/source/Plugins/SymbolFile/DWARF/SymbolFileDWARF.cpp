@@ -2825,8 +2825,7 @@ SymbolFileDWARF::FindFunctionDefinition(const FunctionCallLabel &label,
   auto do_lookup = [this](llvm::StringRef lookup_name) -> DWARFDIE {
     DWARFDIE found;
     auto lookup_infos = Module::LookupInfo::MakeLookupInfos(
-        ConstString(lookup_name), lldb::eFunctionNameTypeFull,
-        lldb::eLanguageTypeUnknown);
+        lookup_name, lldb::eFunctionNameTypeFull, lldb::eLanguageTypeUnknown);
 
     m_index->GetFunctions(lookup_infos, *this, {}, [&](DWARFDIE entry) {
       if (entry.GetAttributeValueAsUnsigned(llvm::dwarf::DW_AT_declaration, 0))
@@ -2965,7 +2964,7 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
                                     bool include_inlines,
                                     SymbolContextList &sc_list) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  ConstString name = lookup_info.GetLookupName();
+  llvm::StringRef name = lookup_info.GetLookupName();
   FunctionNameType name_type_mask = lookup_info.GetNameTypeMask();
 
   // eFunctionNameTypeAuto should be pre-resolved by a call to
@@ -2979,14 +2978,14 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
         log,
         "SymbolFileDWARF::FindFunctions (name=\"{0}\", name_type_mask={1:x}, "
         "sc_list)",
-        name.GetCString(), name_type_mask);
+        name, name_type_mask);
   }
 
   if (!DeclContextMatchesThisSymbolFile(parent_decl_ctx))
     return;
 
   // If name is empty then we won't find anything.
-  if (name.IsEmpty())
+  if (name.empty())
     return;
 
   // Remember how many sc_list are in the list before we search in case we are
@@ -3005,13 +3004,13 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
   // contain the template parameters. Try again stripping '<' and anything
   // after, filtering out entries with template parameters that don't match.
   {
-    const llvm::StringRef name_ref = name.GetStringRef();
+    const llvm::StringRef name_ref = name;
     auto it = name_ref.find('<');
     if (it != llvm::StringRef::npos) {
       const llvm::StringRef name_no_template_params = name_ref.slice(0, it);
 
-      Module::LookupInfo no_tp_lookup_info(
-          lookup_info, ConstString(name_no_template_params));
+      Module::LookupInfo no_tp_lookup_info(lookup_info,
+                                           name_no_template_params.str());
       m_index->GetFunctions(no_tp_lookup_info, *this, parent_decl_ctx,
                             [&](DWARFDIE die) {
                               if (resolved_dies.insert(die.GetDIE()).second)
@@ -3029,7 +3028,7 @@ void SymbolFileDWARF::FindFunctions(const Module::LookupInfo &lookup_info,
         log,
         "SymbolFileDWARF::FindFunctions (name=\"{0}\", "
         "name_type_mask={1:x}, include_inlines={2:d}, sc_list) => {3}",
-        name.GetCString(), name_type_mask, include_inlines, num_matches);
+        name, name_type_mask, include_inlines, num_matches);
   }
 }
 
