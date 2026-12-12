@@ -131,17 +131,14 @@ std::string getCodeGenDataSectionName(CGDataSectKind CGSK,
   return SectName;
 }
 
-std::unique_ptr<CodeGenData> CodeGenData::Instance = nullptr;
-std::once_flag CodeGenData::OnceFlag;
-
 CodeGenData &
 CodeGenData::getInstance(const cl::LibraryOptionsContext &LibraryOptions) {
-  std::call_once(CodeGenData::OnceFlag, [&LibraryOptions]() {
-    Instance = std::unique_ptr<CodeGenData>(new CodeGenData());
-
+  static std::once_flag OnceFlag;
+  static CodeGenData Instance;
+  std::call_once(OnceFlag, [&]() {
     const CGDataOptions &Opts = LibraryOptions.get<CGDataOptions>();
     if (Opts.codegen_data_generate || Opts.codegen_data_thinlto_two_rounds)
-      Instance->EmitCGData = true;
+      Instance.EmitCGData = true;
     else if (!Opts.codegen_data_use_path.empty()) {
       // Initialize the global CGData if the input file name is given.
       // We do not error-out when failing to parse the input file.
@@ -158,12 +155,12 @@ CodeGenData::getInstance(const cl::LibraryOptionsContext &LibraryOptions) {
       // Publish each CGData based on the data type in the header.
       auto Reader = ReaderOrErr->get();
       if (Reader->hasOutlinedHashTree())
-        Instance->publishOutlinedHashTree(Reader->releaseOutlinedHashTree());
+        Instance.publishOutlinedHashTree(Reader->releaseOutlinedHashTree());
       if (Reader->hasStableFunctionMap())
-        Instance->publishStableFunctionMap(Reader->releaseStableFunctionMap());
+        Instance.publishStableFunctionMap(Reader->releaseStableFunctionMap());
     }
   });
-  return *Instance;
+  return Instance;
 }
 
 namespace IndexedCGData {

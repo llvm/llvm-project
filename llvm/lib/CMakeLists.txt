@@ -78,7 +78,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMBPFCodeGen
       LLVMBitReader
       LLVMBitWriter
-      LLVMCGData
       LLVMCodeGen
       LLVMCore
       LLVMCoroutines
