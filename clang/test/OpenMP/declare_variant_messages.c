@@ -225,3 +225,9 @@ int conflicting_nested_score(void);
 int conflicting_nested_condition(void);
 #pragma omp end declare variant
 
+// expected-error@+1 {{unknown type name 'undeclared_t'}}
+void invalid_variant(int *p, undeclared_t obj);
+#pragma omp declare variant(invalid_variant) match(user = {condition(1)})
+void base_of_invalid_variant(int *);
+
+void call_base_of_invalid_variant(int *p) { base_of_invalid_variant(p); }
