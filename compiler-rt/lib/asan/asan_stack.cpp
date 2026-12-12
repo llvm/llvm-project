@@ -38,7 +38,8 @@ class ScopedUnwinding {
     }
   }
   ~ScopedUnwinding() {
-    if (thread)
+    // Only the scope that set the flag clears it.
+    if (thread && can_unwind)
       thread->setUnwinding(false);
   }
 
