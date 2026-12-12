@@ -207,6 +207,22 @@ X86RegisterInfo::getRegPressureLimit(const TargetRegisterClass *RC,
   }
 }
 
+unsigned X86RegisterInfo::getRegPressureSetLimit(const MachineFunction &MF,
+                                                 unsigned Idx) const {
+  unsigned Limit = X86GenRegisterInfo::getRegPressureSetLimit(MF, Idx);
+
+  // When we have a frame pointer, use a GPR pressure limit equal to the
+  // number of allocatable GPRs minus one, which helps on 32-bit x86.
+  const X86FrameLowering *TFI = getFrameLowering(MF);
+  if (!TFI->hasFP(MF) && !MF.framePointerIsReserved())
+    return Limit;
+  for (const int *PSet = getRegClassPressureSets(&X86::GR32RegClass);
+       *PSet != -1; ++PSet)
+    if (static_cast<unsigned>(*PSet) == Idx)
+      return Limit - getRegClassWeight(&X86::GR32RegClass).RegWeight;
+  return Limit;
+}
+
 const MCPhysReg *
 X86RegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
   assert(MF && "MachineFunction required");
