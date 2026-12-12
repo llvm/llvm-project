@@ -292,7 +292,7 @@ let DecoderNamespace = "MicroMips" in {
   }
   def SDC1_MM_D32 : MMRel, SW_FT<"sdc1", AFGR64MemOpnd, mem_mm_16, store>,
                     LW_FM_MM<0x2e>, ISA_MICROMIPS, FGR_32 {
-    let BaseOpcode = "SDC164";
+    let BaseOpcode = "SDC132";
   }
   def LWC1_MM : MMRel, LW_FT<"lwc1", FGR32Opnd, mem_mm_16, load>,
                 LW_FM_MM<0x27>, ISA_MICROMIPS;
