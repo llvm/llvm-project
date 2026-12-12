@@ -490,6 +490,8 @@ defm : ValueField<"large-interval-size-threshold", "unsigned", "100",
   "If the valnos size of an interval is larger than the threshold, it is regarded as a large interval">;
 defm : ValueField<"late-remat-update-threshold", "unsigned", "100",
   "During rematerialization for a copy, if the def instruction has many other copy uses to be rematerialized, delay the multiple separate live interval update work and do them all at once after all those rematerialization are done. It will save a lot of repeated work">;
+defm : OptionalValueField<"register-coalescer-max-join-depth", "unsigned",
+  "Maximum recursion depth of the value mapping when joining two live intervals. A join that needs more is abandoned.">;
 defm : BoolField<"terminal-rule", "true",
   "Apply the terminal rule">;
 defm : BoolField<"verify-coalescing", "false",
