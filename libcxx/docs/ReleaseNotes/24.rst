@@ -87,6 +87,9 @@ Improvements and New Features
 - Reduction algorithms (``std::reduce`` and ``std::transform_reduce``) are now up to ~4X faster when reducing
   floating-point numbers.
 
+- ``std::from_chars`` for integral types in base 10 has been optimized, resulting in performance improvements of up
+  to 1.5x.
+
 Deprecations and Removals
 -------------------------
 
