@@ -9543,7 +9543,7 @@ static void FixupDebugInfoForOutlinedFunction(
     DILocalVariable *Var = DB.createParameterVariable(
         NewSP, "dyn_ptr", ArgNo, NewSP->getFile(), /*LineNo=*/0, VoidPtrTy,
         /*AlwaysPreserve=*/false, DINode::DIFlags::FlagArtificial);
-    auto Loc = DILocation::get(Func->getContext(), 0, 0, NewSP, 0);
+    auto Loc = DILocation::get(Func->getContext(), 0, 0, NewSP);
     Argument *LastArg = Func->getArg(Func->arg_size() - 1);
     DB.insertDeclare(LastArg, Var, DB.createExpression(), Loc,
                      &(*Func->begin()));

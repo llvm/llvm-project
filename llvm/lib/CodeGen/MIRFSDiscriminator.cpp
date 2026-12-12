@@ -183,7 +183,7 @@ static bool addFSDiscriminators(MachineFunction &MF, FSDiscriminatorPass Pass) {
         DiscriminatorCurrPass += getCallStackHashV0(BB, I, DIL);
       DiscriminatorCurrPass &= BitMaskThisPass;
       unsigned NewD = Discriminator | DiscriminatorCurrPass;
-      const auto *const NewDIL = DIL->cloneWithDiscriminator(NewD);
+      const DILocation *NewDIL = DIL->cloneWithDiscriminator(NewD);
       if (!NewDIL) {
         LLVM_DEBUG(dbgs() << "Could not encode discriminator: "
                           << DIL->getFilename() << ":" << DIL->getLine() << ":"

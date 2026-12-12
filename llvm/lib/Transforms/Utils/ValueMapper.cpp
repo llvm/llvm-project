@@ -1317,7 +1317,7 @@ void ValueMapper::scheduleRemapFunction(Function &F, unsigned MCID) {
 }
 
 void llvm::RemapSourceAtom(Instruction *I, ValueToValueMapTy &VM) {
-  const DebugLoc &DL = I->getDebugLoc();
+  DebugLoc DL = I->getDebugLoc();
   if (!DL)
     return;
 
