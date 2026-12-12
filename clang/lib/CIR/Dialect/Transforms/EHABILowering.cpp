@@ -471,13 +471,12 @@ mlir::LogicalResult ItaniumEHLowering::lowerFunc(cir::FuncOp funcOp) {
   }
 
   // Remove the !cir.eh_token block arguments that were replaced by (ptr, u32)
-  // pairs. Iterate in reverse to preserve argument indices during removal.
-  for (mlir::Block &block : funcOp.getBody()) {
-    for (int i = block.getNumArguments() - 1; i >= 0; --i) {
-      if (mlir::isa<cir::EhTokenType>(block.getArgument(i).getType()))
-        block.eraseArgument(i);
-    }
-  }
+  // pairs, including in regions of non-CIR ops such as omp.parallel.
+  funcOp.walk([](mlir::Block *block) {
+    block->eraseArguments([](mlir::BlockArgument arg) {
+      return mlir::isa<cir::EhTokenType>(arg.getType());
+    });
+  });
 
   // Lower any cir.init_catch_param ops in this function. These materialize
   // the catch parameter local from the (already lowered) begin_catch result,

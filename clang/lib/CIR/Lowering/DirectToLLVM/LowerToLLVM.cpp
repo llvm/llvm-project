@@ -6492,9 +6492,11 @@ getLLVMLandingPadStructTy(mlir::ConversionPatternRewriter &rewriter) {
 mlir::LogicalResult CIRToLLVMEhInflightOpLowering::matchAndRewrite(
     cir::EhInflightOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  auto llvmFn = op->getParentOfType<mlir::LLVM::LLVMFuncOp>();
-  assert(llvmFn && "expected LLVM function parent");
-  mlir::Block *entryBlock = &llvmFn.getRegion().front();
+  // The function or an isolated region such as omp.target.
+  mlir::Block *entryBlock =
+      &op->getParentWithTrait<mlir::OpTrait::IsIsolatedFromAbove>()
+           ->getRegion(0)
+           .front();
   assert(entryBlock->isEntryBlock());
 
   mlir::ArrayAttr catchListAttr = op.getCatchTypeListAttr();

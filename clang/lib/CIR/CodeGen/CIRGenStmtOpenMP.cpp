@@ -190,7 +190,8 @@ emitParallelClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
 /// and terminates the block with a \p TermOp. The scope's cleanups (e.g.
 /// lifetime markers of locals declared in the region) are emitted before the
 /// terminator; destroying the scope instead would make it terminate the block
-/// with a cir.yield.
+/// with a cir.yield. Like any OpenMP structured block, the body has a single
+/// exit, so an exception escaping it terminates the program.
 template <typename TermOp>
 static mlir::LogicalResult
 emitOMPRegionBody(CIRGenFunction &cgf, mlir::Block &block, mlir::Location begin,
@@ -200,8 +201,15 @@ emitOMPRegionBody(CIRGenFunction &cgf, mlir::Block &block, mlir::Location begin,
   mlir::OpBuilder::InsertionGuard guard(builder);
   builder.setInsertionPointToEnd(&block);
 
+  // A combined op must unconditionally execute its nested construct, so only
+  // the innermost region gets the terminate scope.
+  auto composable =
+      mlir::dyn_cast<mlir::omp::ComposableOpInterface>(block.getParentOp());
+  bool isCombined = composable && composable.isCombined();
+
   CIRGenFunction::LexicalScope ls{cgf, begin, &block};
-  mlir::LogicalResult res = emitBody();
+  mlir::LogicalResult res =
+      isCombined ? emitBody() : cgf.emitTerminateScope(begin, emitBody);
   ls.forceCleanup();
   TermOp::create(builder, end);
   return res;
@@ -1145,7 +1153,9 @@ CIRGenFunction::emitOMPCriticalDirective(const OMPCriticalDirective &s) {
       builder, begin, nameAttr,
       /*bodyBuilder=*/[&](mlir::OpBuilder &b, mlir::Location loc) {
         LexicalScope ls{*this, loc, b.getInsertionBlock()};
-        res = emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
+        res = emitTerminateScope(loc, [&] {
+          return emitStmt(s.getAssociatedStmt(), /*useCurrentScope=*/true);
+        });
         ls.forceCleanup();
         mlir::omp::TerminatorOp::create(b, end);
       });
