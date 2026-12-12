@@ -2171,6 +2171,31 @@ static void updateCallerBFI(BasicBlock *CallSiteBlock,
       EntryClone, CallerBFI->getBlockFreq(CallSiteBlock), ClonedBBs);
 }
 
+static void
+scaleClonedCallProfiles(const ValueMap<const Value *, WeakTrackingVH> &VMap,
+                        uint64_t CloneEntryCount, uint64_t PriorEntryCount) {
+  auto updateVTableProfWeight = [](CallBase *CB, const uint64_t NewEntryCount,
+                                   const uint64_t PriorEntryCount) {
+    Instruction *VPtr = PGOIndirectCallVisitor::tryGetVTableInstruction(CB);
+    if (VPtr)
+      scaleProfData(*VPtr, NewEntryCount, PriorEntryCount);
+  };
+
+  for (auto Entry : VMap) {
+    if (isa<CallInst>(Entry.first))
+      if (auto *CI = dyn_cast_or_null<CallInst>(Entry.second)) {
+        CI->updateProfWeight(CloneEntryCount, PriorEntryCount);
+        updateVTableProfWeight(CI, CloneEntryCount, PriorEntryCount);
+      }
+
+    if (isa<InvokeInst>(Entry.first))
+      if (auto *II = dyn_cast_or_null<InvokeInst>(Entry.second)) {
+        II->updateProfWeight(CloneEntryCount, PriorEntryCount);
+        updateVTableProfWeight(II, CloneEntryCount, PriorEntryCount);
+      }
+  }
+}
+
 /// Update the branch metadata for cloned call instructions.
 static void updateCallProfile(Function *Callee, const ValueToValueMapTy &VMap,
                               const uint64_t &CalleeEntryCount,
@@ -2181,6 +2206,13 @@ static void updateCallProfile(Function *Callee, const ValueToValueMapTy &VMap,
   auto CallSiteCount =
       PSI ? PSI->getProfileCount(TheCall, CallerBFI) : std::nullopt;
   int64_t CallCount = std::min(CallSiteCount.value_or(0), CalleeEntryCount);
+  // An available_externally caller is not emitted in this module, so inlining
+  // into it must not decrement Callee's remaining out-of-line entry count.
+  if (TheCall.getCaller()->hasAvailableExternallyLinkage()) {
+    scaleClonedCallProfiles(VMap, static_cast<uint64_t>(CallCount),
+                            CalleeEntryCount);
+    return;
+  }
   updateProfileCallee(Callee, -CallCount, &VMap);
 }
 
@@ -2206,22 +2238,8 @@ void llvm::updateProfileCallee(
   };
 
   // During inlining ?
-  if (VMap) {
-    uint64_t CloneEntryCount = *CalleeCount - NewEntryCount;
-    for (auto Entry : *VMap) {
-      if (isa<CallInst>(Entry.first))
-        if (auto *CI = dyn_cast_or_null<CallInst>(Entry.second)) {
-          CI->updateProfWeight(CloneEntryCount, *CalleeCount);
-          updateVTableProfWeight(CI, CloneEntryCount, *CalleeCount);
-        }
-
-      if (isa<InvokeInst>(Entry.first))
-        if (auto *II = dyn_cast_or_null<InvokeInst>(Entry.second)) {
-          II->updateProfWeight(CloneEntryCount, *CalleeCount);
-          updateVTableProfWeight(II, CloneEntryCount, *CalleeCount);
-        }
-    }
-  }
+  if (VMap)
+    scaleClonedCallProfiles(*VMap, *CalleeCount - NewEntryCount, *CalleeCount);
 
   if (EntryDelta) {
     Callee->setEntryCount(NewEntryCount);
