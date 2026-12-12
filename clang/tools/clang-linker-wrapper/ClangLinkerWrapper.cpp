@@ -197,6 +197,15 @@ Visibility getWrapperVisibility(ArrayRef<const char *> ArgStrings) {
   return Visibility(DefaultVis | getFlavorVisibility(ArgStrings));
 }
 
+/// Return the host linker flavor from the parsed arguments. The name was
+/// already checked by getFlavorVisibility().
+static clang::LinkerFlavor getLinkerFlavor(const ArgList &Args) {
+  StringRef Name = Args.getLastArgValue(
+      OPT_linker_flavor_EQ,
+      clang::getLinkerFlavorName(clang::LinkerFlavor::GNU));
+  return *clang::getLinkerFlavorFromName(Name);
+}
+
 /// Parse the wrapper's command line. Expanded response file strings are owned
 /// by \p Saver, which must outlive the returned list. If \p VisibilityOut is
 /// set, it receives the visibility mask used for parsing.
@@ -243,10 +252,19 @@ Expected<StringRef> createOutputFile(const Twine &Prefix, StringRef Extension) {
   return TempFiles.back();
 }
 
+/// How a tool splits a response file into arguments.
+enum class RspQuoting {
+  POSIX,
+  Windows,
+};
+
 /// Execute the command \p ExecutablePath with the arguments \p Args.
 /// If \p Proc is set, launch without waiting and store the process handle.
+/// If the arguments are too long for the command line, they are passed in a
+/// response file written with \p Quoting.
 Error executeCommands(StringRef ExecutablePath, ArrayRef<StringRef> Args,
-                      sys::ProcessInfo *Proc = nullptr) {
+                      sys::ProcessInfo *Proc = nullptr,
+                      RspQuoting Quoting = RspQuoting::POSIX) {
   if (Verbose || DryRun)
     printCommands(Args);
 
@@ -281,7 +299,10 @@ Error executeCommands(StringRef ExecutablePath, ArrayRef<StringRef> Args,
   SmallString<256> Contents;
   raw_svector_ostream OS(Contents);
   for (StringRef Arg : llvm::drop_begin(Args)) {
-    sys::printArg(OS, Arg, /*Quote=*/true);
+    if (Quoting == RspQuoting::Windows)
+      sys::printWindowsArg(OS, Arg);
+    else
+      sys::printArg(OS, Arg, /*Quote=*/true);
     OS << " ";
   }
 
@@ -399,7 +420,12 @@ Error runLinker(ArrayRef<StringRef> Files, const ArgList &Args) {
   SmallVector<StringRef> LinkerArgs({LinkerPath});
   for (StringRef Arg : NewLinkerArgs)
     LinkerArgs.push_back(Arg);
-  if (Error Err = executeCommands(LinkerPath, LinkerArgs))
+  // MSVC-style linkers read response files with Windows quoting rules.
+  RspQuoting Quoting = getLinkerFlavor(Args) == clang::LinkerFlavor::MSVC
+                           ? RspQuoting::Windows
+                           : RspQuoting::POSIX;
+  if (Error Err =
+          executeCommands(LinkerPath, LinkerArgs, /*Proc=*/nullptr, Quoting))
     return Err;
 
   if (Args.hasArg(OPT_relocatable))
