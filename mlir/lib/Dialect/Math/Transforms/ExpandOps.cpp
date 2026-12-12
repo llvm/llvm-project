@@ -642,7 +642,7 @@ static LogicalResult convertCtlzOp(math::CountLeadingZerosOp op,
 
   Value x = operand;
   Value count = createIntConst(loc, operandTy, 0, rewriter, operand);
-  for (int32_t bw = bitwidth; bw > 1; bw = bw / 2) {
+  for (int32_t bw = bitwidth; bw > 1; bw = (bw + 1) / 2) {
     auto half = bw / 2;
     auto bits = createIntConst(loc, operandTy, half, rewriter, operand);
     auto mask =
