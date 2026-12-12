@@ -3534,11 +3534,12 @@ ExprResult Sema::BuildDeclarationNameExpr(
   case Decl::ObjCAtDefsField:
     llvm_unreachable("forming non-member reference to ivar?");
 
-  // Constructing a choice from an alternative needs the choice expressions,
-  // which don't exist yet.
+  // A choice alternative names a construction that must be called:
+  // 'C::a(args)' (see ActOnCallExpr).
   case Decl::ChoiceAlternative:
-    Diag(Loc, diag::err_safecxx_choice_alternative_expr) << VD;
-    return ExprError();
+    type = Context.SafeCxxChoiceAlternativeTy;
+    valueKind = VK_PRValue;
+    break;
 
   // Enum constants are always r-values and never references.
   // Unresolved using declarations are dependent.
@@ -6781,6 +6782,10 @@ static bool isPlaceholderToRemoveAsArg(QualType type) {
   case BuiltinType::Overload:
     return false;
 
+  // A '.a(args)' argument gets its choice type from the parameter.
+  case BuiltinType::SafeCxxChoiceAlternative:
+    return false;
+
   // Unbridged casts in ARC can be handled in some call positions and
   // should be left in place.
   case BuiltinType::ARCUnbridgedCast:
@@ -7165,6 +7170,19 @@ ExprResult Sema::BuildCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
       ExprResult result = CheckPlaceholderExpr(Fn);
       if (result.isInvalid()) return ExprError();
       Fn = result.get();
+    }
+
+    // [Safe C++] 'C::a(args)' constructs choice C from its alternative a.
+    if (Fn->getType() == Context.SafeCxxChoiceAlternativeTy) {
+      auto *DRE = dyn_cast<DeclRefExpr>(Fn->IgnoreParens());
+      auto *Alt = DRE ? dyn_cast<ChoiceAlternativeDecl>(DRE->getDecl())
+                      : nullptr;
+      if (!Alt)
+        return CheckPlaceholderExpr(Fn);
+      return BuildSafeCxxChoiceExpr(Alt, Alt->getIdentifier(),
+                                    DRE->getBeginLoc(), DRE->getLocation(),
+                                    /*Implicit=*/false, LParenLoc, ArgExprs,
+                                    RParenLoc);
     }
 
     // Determine whether this is a dependent call inside a C++ template,
@@ -16801,6 +16819,18 @@ ExprResult Sema::BuildBinOp(Scope *S, SourceLocation OpLoc,
     LHSExpr = LHS.get();
   }
 
+  // [Safe C++] 'x = .a(args)' constructs a value of the choice type of 'x'.
+  if (auto *Choice = dyn_cast<SafeCxxChoiceExpr>(RHSExpr->IgnoreParens());
+      Choice && Opc == BO_Assign && !Choice->getAlternative() &&
+      Choice->getType()->isPlaceholderType() &&
+      !LHSExpr->isTypeDependent()) {
+    ExprResult Resolved = ResolveSafeCxxChoiceExpr(Choice, LHSExpr->getType(),
+                                                   /*Diagnose=*/true);
+    if (Resolved.isInvalid())
+      return ExprError();
+    RHSExpr = Resolved.get();
+  }
+
   // Handle pseudo-objects in the RHS.
   if (const BuiltinType *pty = RHSExpr->getType()->getAsPlaceholderType()) {
     // An overload in the RHS can potentially be resolved by the type
@@ -22689,6 +22719,10 @@ ExprResult Sema::CheckPlaceholderExpr(Expr *E) {
   if (!placeholderType) return E;
 
   switch (placeholderType->getKind()) {
+  case BuiltinType::SafeCxxChoiceAlternative:
+    diagnoseUnresolvedSafeCxxChoiceAlternative(E);
+    return ExprError();
+
   case BuiltinType::UnresolvedTemplate: {
     auto *ULE = cast<UnresolvedLookupExpr>(E->IgnoreParens());
     const DeclarationNameInfo &NameInfo = ULE->getNameInfo();

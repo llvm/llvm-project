@@ -3802,6 +3802,8 @@ StringRef BuiltinType::getName(const PrintingPolicy &Policy) const {
     return "<bound member function type>";
   case UnresolvedTemplate:
     return "<unresolved template type>";
+  case SafeCxxChoiceAlternative:
+    return "<choice alternative type>";
   case PseudoObject:
     return "<pseudo-object type>";
   case Dependent:
@@ -5506,6 +5508,7 @@ bool Type::canHaveNullability(bool ResultIfUnknown) const {
       return false;
 
     case BuiltinType::UnresolvedTemplate:
+    case BuiltinType::SafeCxxChoiceAlternative:
     // Dependent types that could instantiate to a pointer type.
     case BuiltinType::Dependent:
     case BuiltinType::Overload:

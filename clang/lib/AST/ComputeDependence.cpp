@@ -385,6 +385,18 @@ ExprDependence clang::computeDependence(CXXSafeExpr *E) {
   return D;
 }
 
+ExprDependence clang::computeDependence(SafeCxxChoiceExpr *E) {
+  // The type is the choice's (or dependent while the choice type is unknown);
+  // dependent arguments make the value, not the type, dependent.
+  auto D = toExprDependenceForImpliedType(E->getType()->getDependence());
+  for (Expr *Sub : E->getSubExprs()) {
+    D |= Sub->getDependence() & ~ExprDependence::TypeValue;
+    if (Sub->isInstantiationDependent())
+      D |= ExprDependence::ValueInstantiation;
+  }
+  return D;
+}
+
 ExprDependence clang::computeDependence(PackExpansionExpr *E) {
   return (E->getPattern()->getDependence() & ~ExprDependence::UnexpandedPack) |
          ExprDependence::TypeValueInstantiation;

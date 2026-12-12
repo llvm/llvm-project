@@ -208,6 +208,7 @@ public:
   }
   void VisitCXXBindTemporaryExpr(CXXBindTemporaryExpr *E);
   void VisitCXXConstructExpr(const CXXConstructExpr *E);
+  void VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E);
   void VisitCXXInheritedCtorInitExpr(const CXXInheritedCtorInitExpr *E);
   void VisitLambdaExpr(LambdaExpr *E);
   void VisitCXXStdInitializerListExpr(CXXStdInitializerListExpr *E);
@@ -1459,6 +1460,40 @@ void AggExprEmitter::VisitCXXBindTemporaryExpr(CXXBindTemporaryExpr *E) {
 void AggExprEmitter::VisitCXXConstructExpr(const CXXConstructExpr *E) {
   AggValueSlot Slot = EnsureSlot(E->getType());
   CGF.EmitCXXConstructExpr(E, Slot);
+}
+
+void AggExprEmitter::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
+  // Store the alternative's index in the tag, then initialize the payload
+  // in its member of the storage union.
+  AggValueSlot Slot = EnsureSlot(E->getType());
+  LValue DestLV = CGF.MakeAddrLValue(Slot.getAddress(), E->getType());
+  const ChoiceAlternativeDecl *Alt = E->getAlternative();
+  const CXXRecordDecl *Choice = Alt->getParent();
+  const FieldDecl *TagField = *Choice->field_begin();
+  LValue TagLV = CGF.EmitLValueForField(DestLV, TagField);
+  llvm::Value *Tag = llvm::ConstantInt::get(
+      CGF.ConvertTypeForMem(TagField->getType()), Alt->getIndex());
+  CGF.EmitStoreThroughLValue(RValue::get(Tag), TagLV, /*isInit=*/true);
+
+  Expr *Payload = E->getPayload();
+  if (!Payload)
+    return;
+  const FieldDecl *Member = Alt->getStorageField();
+  assert(Member && "payload without storage");
+  const FieldDecl *StorageField = nullptr;
+  for (const FieldDecl *F : Choice->fields())
+    if (F->getType()->getAsRecordDecl() == Member->getParent())
+      StorageField = F;
+  assert(StorageField && "choice without storage");
+  LValue StorageLV = CGF.EmitLValueForField(DestLV, StorageField);
+  LValue PayloadLV = CGF.EmitLValueForField(StorageLV, Member);
+  // A reference payload is stored as a pointer.
+  if (Alt->getPayloadType()->isReferenceType()) {
+    RValue Ref = CGF.EmitReferenceBindingToExpr(Payload);
+    CGF.EmitStoreThroughLValue(Ref, PayloadLV, /*isInit=*/true);
+    return;
+  }
+  EmitInitializationToLValue(Payload, PayloadLV);
 }
 
 void AggExprEmitter::VisitCXXInheritedCtorInitExpr(

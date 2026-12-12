@@ -170,6 +170,7 @@ def UnresolvedLookupExpr : StmtNode<OverloadExpr>;
 def UnresolvedMemberExpr : StmtNode<OverloadExpr>;
 def CXXNoexceptExpr : StmtNode<Expr>;
 def CXXSafeExpr : StmtNode<Expr>;
+def SafeCxxChoiceExpr : StmtNode<Expr>;
 def PackExpansionExpr : StmtNode<Expr>;
 def SizeOfPackExpr : StmtNode<Expr>;
 def PackIndexingExpr : StmtNode<Expr>;

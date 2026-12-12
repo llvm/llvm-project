@@ -390,6 +390,7 @@ TypeSpecifierType BuiltinTypeLoc::getWrittenTypeSpec() const {
   case BuiltinType::Overload:
   case BuiltinType::Dependent:
   case BuiltinType::UnresolvedTemplate:
+  case BuiltinType::SafeCxxChoiceAlternative:
   case BuiltinType::BoundMember:
   case BuiltinType::UnknownAny:
   case BuiltinType::ARCUnbridgedCast:

@@ -8987,6 +8987,41 @@ public:
   /// members, user-declared constructors, virtual functions).
   void CheckSafeCxxChoiceMembers(CXXRecordDecl *Choice);
 
+  /// Safe C++: constructs the choice that owns \p Alt from that alternative,
+  /// initializing its payload by direct-list-initialization from \p Args
+  /// ('C::a(args)', or '.a(args)' once its choice type is known). In a
+  /// dependent context the arguments are kept as written. \p LParenLoc is
+  /// invalid when there are no parentheses ('.a').
+  ExprResult BuildSafeCxxChoiceExpr(ChoiceAlternativeDecl *Alt,
+                                    IdentifierInfo *Name,
+                                    SourceLocation BeginLoc,
+                                    SourceLocation NameLoc, bool Implicit,
+                                    SourceLocation LParenLoc,
+                                    MultiExprArg Args,
+                                    SourceLocation RParenLoc);
+
+  /// Safe C++: '.' identifier ['(' expression-list ')'], whose choice type
+  /// comes from the initialization it appears in (see
+  /// ResolveSafeCxxChoiceExpr).
+  ExprResult ActOnSafeCxxChoiceDotExpr(SourceLocation DotLoc,
+                                       IdentifierInfo *Name,
+                                       SourceLocation NameLoc,
+                                       SourceLocation LParenLoc,
+                                       MultiExprArg Args,
+                                       SourceLocation RParenLoc);
+
+  /// Safe C++: resolves an unresolved '.a(args)' \p E against the choice
+  /// type \p Target (references and cv-qualifiers are ignored). Returns an
+  /// invalid result, with a diagnostic if \p Diagnose, when \p Target is not
+  /// a choice with that alternative or the payload can't be initialized.
+  ExprResult ResolveSafeCxxChoiceExpr(SafeCxxChoiceExpr *E, QualType Target,
+                                      bool Diagnose);
+
+  /// Safe C++: diagnoses an expression of the SafeCxxChoiceAlternative
+  /// placeholder type used where it can't be resolved: an alternative that
+  /// isn't called, or a '.a' with no choice type to give it.
+  void diagnoseUnresolvedSafeCxxChoiceAlternative(Expr *E);
+
   /// Safe C++: how objects of type \p T are relocated.
   enum class SafeCxxRelocation {
     /// The bytes are copied and the source is forgotten.

@@ -947,6 +947,36 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
                                CorrectionBehavior, isVectorLiteral,
                                NotPrimaryExpression);
 
+  case tok::period:
+    // Safe C++: '.' identifier ['(' expression-list ')'] constructs the
+    // choice that the surrounding initialization expects.
+    if (getLangOpts().CPlusPlus && NextToken().is(tok::identifier) &&
+        PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                   Tok.getLocation())) {
+      SourceLocation DotLoc = ConsumeToken();
+      IdentifierInfo *Name = Tok.getIdentifierInfo();
+      SourceLocation NameLoc = ConsumeToken();
+      SourceLocation LParenLoc, RParenLoc;
+      ExprVector Args;
+      if (Tok.is(tok::l_paren)) {
+        BalancedDelimiterTracker T(*this, tok::l_paren);
+        T.consumeOpen();
+        if (Tok.isNot(tok::r_paren) && ParseExpressionList(Args)) {
+          T.skipToEnd();
+          return ExprError();
+        }
+        if (T.consumeClose())
+          return ExprError();
+        LParenLoc = T.getOpenLocation();
+        RParenLoc = T.getCloseLocation();
+      }
+      Res = Actions.ActOnSafeCxxChoiceDotExpr(DotLoc, Name, NameLoc, LParenLoc,
+                                              Args, RParenLoc);
+      break;
+    }
+    NotCastExpr = true;
+    return ExprError();
+
   case tok::identifier:
     // Safe C++ mutable context: 'mut' cast-expression. The primary expression
     // of the operand is marked when it has been parsed (see below), so that

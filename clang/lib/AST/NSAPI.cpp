@@ -463,6 +463,7 @@ NSAPI::getNSNumberFactoryMethodKind(QualType T) const {
 #include "clang/Basic/SPIRVTypes.def"
   case BuiltinType::BoundMember:
   case BuiltinType::UnresolvedTemplate:
+  case BuiltinType::SafeCxxChoiceAlternative:
   case BuiltinType::Dependent:
   case BuiltinType::Overload:
   case BuiltinType::UnknownAny:

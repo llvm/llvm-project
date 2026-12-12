@@ -1236,6 +1236,12 @@ checkPlaceholderForOverload(Sema &S, Expr *&E,
       return false;
     }
 
+    // [Safe C++] A '.a(args)' call argument is resolved against each
+    // candidate's parameter type (see TryCopyInitialization).
+    if (placeholder->getKind() == BuiltinType::SafeCxxChoiceAlternative &&
+        unbridgedCasts && isa<SafeCxxChoiceExpr>(E->IgnoreParens()))
+      return false;
+
     // Go ahead and check everything else.
     ExprResult result = S.CheckPlaceholderExpr(E);
     if (result.isInvalid())
@@ -6269,6 +6275,29 @@ TryCopyInitialization(Sema &S, Expr *From, QualType ToType,
                       bool InOverloadResolution,
                       bool AllowObjCWritebackConversion,
                       bool AllowExplicit) {
+  // [Safe C++] '.a(args)' converts as the choice it constructs when resolved
+  // against the parameter's type; it doesn't convert if that fails.
+  if (auto *Choice = dyn_cast<SafeCxxChoiceExpr>(From->IgnoreParens());
+      Choice && !Choice->getAlternative() &&
+      Choice->getType()->isPlaceholderType()) {
+    ExprResult Resolved;
+    {
+      Sema::SFINAETrap Trap(S);
+      Resolved =
+          S.ResolveSafeCxxChoiceExpr(Choice, ToType, /*Diagnose=*/false);
+      if (Trap.hasErrorOccurred())
+        Resolved = ExprError();
+    }
+    if (Resolved.isInvalid()) {
+      ImplicitConversionSequence ICS;
+      ICS.setBad(BadConversionSequence::no_conversion, From, ToType);
+      return ICS;
+    }
+    return TryCopyInitialization(S, Resolved.get(), ToType,
+                                 SuppressUserConversions, InOverloadResolution,
+                                 AllowObjCWritebackConversion, AllowExplicit);
+  }
+
   if (InitListExpr *FromInitList = dyn_cast<InitListExpr>(From))
     return TryListConversion(S, FromInitList, ToType, SuppressUserConversions,
                              InOverloadResolution,AllowObjCWritebackConversion);

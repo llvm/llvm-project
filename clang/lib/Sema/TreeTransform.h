@@ -17290,6 +17290,51 @@ ExprResult TreeTransform<Derived>::TransformCXXSafeExpr(CXXSafeExpr *E) {
   return getDerived().RebuildCXXSafeExpr(E->getSourceRange(), SubExpr.get());
 }
 
+template <typename Derived>
+ExprResult
+TreeTransform<Derived>::TransformSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
+  // A resolved expression was built outside a template, so only its payload
+  // can change.
+  if (!E->hasArgsAsWritten()) {
+    Expr *Payload = E->getPayload();
+    ExprResult NewPayload = Payload;
+    if (Payload) {
+      NewPayload = getDerived().TransformExpr(Payload);
+      if (NewPayload.isInvalid())
+        return ExprError();
+    }
+    if (!getDerived().AlwaysRebuild() && NewPayload.get() == Payload)
+      return E;
+    SmallVector<Expr *, 1> Subs;
+    if (Payload)
+      Subs.push_back(NewPayload.get());
+    return SafeCxxChoiceExpr::Create(
+        SemaRef.Context, E->getType(), E->getAlternative(), E->getName(),
+        E->getBeginLoc(), E->getNameLoc(), E->isImplicit(), E->getLParenLoc(),
+        Subs, E->getRParenLoc(), /*ArgsAsWritten=*/false);
+  }
+
+  bool ArgsChanged = false;
+  SmallVector<Expr *, 4> Args;
+  ArrayRef<Expr *> Subs = E->getSubExprs();
+  if (getDerived().TransformExprs(Subs.data(), Subs.size(), /*IsCall=*/true,
+                                  Args, &ArgsChanged))
+    return ExprError();
+
+  if (!E->getAlternative())
+    return SemaRef.ActOnSafeCxxChoiceDotExpr(E->getBeginLoc(), E->getName(),
+                                             E->getNameLoc(), E->getLParenLoc(),
+                                             Args, E->getRParenLoc());
+
+  auto *Alt = cast_or_null<ChoiceAlternativeDecl>(
+      getDerived().TransformDecl(E->getNameLoc(), E->getAlternative()));
+  if (!Alt)
+    return ExprError();
+  return SemaRef.BuildSafeCxxChoiceExpr(
+      Alt, E->getName(), E->getBeginLoc(), E->getNameLoc(), E->isImplicit(),
+      E->getLParenLoc(), Args, E->getRParenLoc());
+}
+
 template<typename Derived>
 ExprResult
 TreeTransform<Derived>::TransformPackExpansionExpr(PackExpansionExpr *E) {

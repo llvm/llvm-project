@@ -316,6 +316,7 @@ public:
   void VisitExprWithCleanups(const ExprWithCleanups *Node);
   void VisitUnresolvedLookupExpr(const UnresolvedLookupExpr *Node);
   void VisitSizeOfPackExpr(const SizeOfPackExpr *Node);
+  void VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *Node);
   void
   VisitCXXDependentScopeMemberExpr(const CXXDependentScopeMemberExpr *Node);
   void VisitObjCAtCatchStmt(const ObjCAtCatchStmt *Node);

@@ -6817,12 +6817,36 @@ void InitializationSequence::InitializeFrom(Sema &S,
                                             bool TreatUnavailableAsInvalid) {
   ASTContext &Context = S.Context;
 
+  // [Safe C++] A '.a(args)' initializer of a choice takes its choice type
+  // from the entity being initialized. Initializing another class, its
+  // constructors' parameters give it a type (see TryCopyInitialization).
+  auto IsUnresolvedChoice = [](Expr *E) {
+    auto *Choice = dyn_cast<SafeCxxChoiceExpr>(E->IgnoreParens());
+    return Choice && !Choice->getAlternative() &&
+           Choice->getType()->isPlaceholderType();
+  };
+  QualType EntityType = Entity.getType().getNonReferenceType();
+  const auto *EntityRecord = EntityType->getAsCXXRecordDecl();
+  bool ForConstructor = EntityRecord && !EntityRecord->isChoice() &&
+                        !EntityType->isDependentType();
+  if (Args.size() == 1 && IsUnresolvedChoice(Args[0]) && !ForConstructor) {
+    ExprResult Resolved = S.ResolveSafeCxxChoiceExpr(
+        cast<SafeCxxChoiceExpr>(Args[0]->IgnoreParens()), Entity.getType(),
+        /*Diagnose=*/true);
+    if (Resolved.isInvalid()) {
+      SetFailed(FK_PlaceholderType);
+      return;
+    }
+    Args[0] = Resolved.get();
+  }
+
   // Eliminate non-overload placeholder types in the arguments.  We
   // need to do this before checking whether types are dependent
   // because lowering a pseudo-object expression might well give us
   // something of dependent type.
   for (unsigned I = 0, E = Args.size(); I != E; ++I)
-    if (Args[I]->getType()->isNonOverloadPlaceholderType()) {
+    if (Args[I]->getType()->isNonOverloadPlaceholderType() &&
+        !(ForConstructor && IsUnresolvedChoice(Args[I]))) {
       // FIXME: should we be doing this here?
       ExprResult result = S.CheckPlaceholderExpr(Args[I]);
       if (result.isInvalid()) {

@@ -2457,6 +2457,15 @@ void StmtProfiler::VisitCXXNoexceptExpr(const CXXNoexceptExpr *S) {
 
 void StmtProfiler::VisitCXXSafeExpr(const CXXSafeExpr *S) { VisitExpr(S); }
 
+void StmtProfiler::VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *S) {
+  VisitExpr(S);
+  VisitDecl(S->getAlternative());
+  VisitName(S->getName());
+  ID.AddBoolean(S->isImplicit());
+  ID.AddBoolean(S->hasParens());
+  ID.AddBoolean(S->hasArgsAsWritten());
+}
+
 void StmtProfiler::VisitPackExpansionExpr(const PackExpansionExpr *S) {
   VisitExpr(S);
 }

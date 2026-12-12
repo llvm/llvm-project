@@ -4463,6 +4463,96 @@ public:
   }
 };
 
+/// [Safe C++] Construction of a choice from one of its alternatives:
+/// 'C::a(args)', or '.a(args)' where the choice type comes from the
+/// initialization the expression appears in.
+///
+/// The expression is in one of three states:
+/// - resolved: the alternative is known and its payload, if any, has been
+///   initialized from the arguments; the only child is that payload;
+/// - arguments as written: the alternative is known but the payload can't be
+///   initialized yet (in a template); the children are the arguments;
+/// - unresolved: a '.a(args)' whose choice type isn't known yet;
+///   getAlternative() is null, the children are the arguments and the type is
+///   the SafeCxxChoiceAlternative placeholder (or dependent).
+class SafeCxxChoiceExpr final
+    : public Expr,
+      private llvm::TrailingObjects<SafeCxxChoiceExpr, Stmt *> {
+  friend class ASTStmtReader;
+  friend class ASTStmtWriter;
+  friend TrailingObjects;
+
+  ChoiceAlternativeDecl *Alt = nullptr;
+  IdentifierInfo *Name = nullptr;
+  SourceLocation BeginLoc, NameLoc, LParenLoc, RParenLoc;
+  unsigned NumSubExprs = 0;
+  bool Implicit = false;
+  bool ArgsAsWritten = false;
+
+  SafeCxxChoiceExpr(QualType Ty, ChoiceAlternativeDecl *Alt,
+                    IdentifierInfo *Name, SourceLocation BeginLoc,
+                    SourceLocation NameLoc, bool Implicit,
+                    SourceLocation LParenLoc, ArrayRef<Expr *> SubExprs,
+                    SourceLocation RParenLoc, bool ArgsAsWritten);
+  SafeCxxChoiceExpr(EmptyShell Empty, unsigned NumSubExprs)
+      : Expr(SafeCxxChoiceExprClass, Empty), NumSubExprs(NumSubExprs) {}
+
+public:
+  /// \p SubExprs is the initialized payload (at most one expression) when
+  /// \p ArgsAsWritten is false, otherwise the arguments as written.
+  static SafeCxxChoiceExpr *
+  Create(const ASTContext &Ctx, QualType Ty, ChoiceAlternativeDecl *Alt,
+         IdentifierInfo *Name, SourceLocation BeginLoc, SourceLocation NameLoc,
+         bool Implicit, SourceLocation LParenLoc, ArrayRef<Expr *> SubExprs,
+         SourceLocation RParenLoc, bool ArgsAsWritten);
+  static SafeCxxChoiceExpr *CreateEmpty(const ASTContext &Ctx,
+                                        unsigned NumSubExprs);
+
+  /// The alternative constructed; null while the choice type is unknown.
+  ChoiceAlternativeDecl *getAlternative() const { return Alt; }
+  IdentifierInfo *getName() const { return Name; }
+
+  /// Whether this is the '.a' form rather than 'C::a'.
+  bool isImplicit() const { return Implicit; }
+  /// Whether the children are the arguments as written rather than the
+  /// initialized payload.
+  bool hasArgsAsWritten() const { return ArgsAsWritten; }
+  bool hasParens() const { return LParenLoc.isValid(); }
+
+  ArrayRef<Expr *> getSubExprs() const {
+    return {reinterpret_cast<Expr *const *>(getTrailingObjects()),
+            NumSubExprs};
+  }
+  /// The initialized payload of a resolved expression; null if the
+  /// alternative has none.
+  Expr *getPayload() const {
+    assert(!ArgsAsWritten && "payload not initialized yet");
+    return NumSubExprs ? getSubExprs()[0] : nullptr;
+  }
+
+  SourceLocation getNameLoc() const { return NameLoc; }
+  SourceLocation getLParenLoc() const { return LParenLoc; }
+  SourceLocation getRParenLoc() const { return RParenLoc; }
+  SourceLocation getBeginLoc() const { return BeginLoc; }
+  SourceLocation getEndLoc() const {
+    return RParenLoc.isValid() ? RParenLoc : NameLoc;
+  }
+  SourceLocation getExprLoc() const { return NameLoc; }
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == SafeCxxChoiceExprClass;
+  }
+
+  child_range children() {
+    Stmt **Begin = getTrailingObjects();
+    return child_range(Begin, Begin + NumSubExprs);
+  }
+  const_child_range children() const {
+    Stmt *const *Begin = getTrailingObjects();
+    return const_child_range(Begin, Begin + NumSubExprs);
+  }
+};
+
 /// Represents a C++11 pack expansion that produces a sequence of
 /// expressions.
 ///

@@ -1978,6 +1978,16 @@ void TextNodeDumper::VisitSizeOfPackExpr(const SizeOfPackExpr *Node) {
   dumpName(Node->getPack());
 }
 
+void TextNodeDumper::VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *Node) {
+  OS << " " << (Node->isImplicit() ? "." : "") << Node->getName()->getName();
+  if (const ChoiceAlternativeDecl *Alt = Node->getAlternative())
+    OS << " index " << Alt->getIndex();
+  else
+    OS << " unresolved";
+  if (Node->hasArgsAsWritten())
+    OS << " args_as_written";
+}
+
 void TextNodeDumper::VisitCXXDependentScopeMemberExpr(
     const CXXDependentScopeMemberExpr *Node) {
   OS << " " << (Node->isArrow() ? "->" : ".") << Node->getMember();

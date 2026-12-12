@@ -1298,6 +1298,7 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Expr::ExtVectorElementExprClass:
   case Expr::MatrixElementExprClass:
   case Expr::InitListExprClass:
+  case Expr::SafeCxxChoiceExprClass:
   case Expr::ArrayInitLoopExprClass:
   case Expr::MemberExprClass:
   case Expr::ObjCIsaExprClass:

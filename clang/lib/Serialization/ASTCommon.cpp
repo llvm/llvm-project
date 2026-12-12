@@ -189,6 +189,9 @@ serialization::TypeIdxFromBuiltin(const BuiltinType *BT) {
   case BuiltinType::UnresolvedTemplate:
     ID = PREDEF_TYPE_UNRESOLVED_TEMPLATE;
     break;
+  case BuiltinType::SafeCxxChoiceAlternative:
+    ID = PREDEF_TYPE_SAFECXX_CHOICE_ALTERNATIVE;
+    break;
   case BuiltinType::BoundMember:
     ID = PREDEF_TYPE_BOUND_MEMBER;
     break;

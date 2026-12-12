@@ -757,6 +757,20 @@ Value Builder::lowerImpl(const Expr *E) {
     }
     return finishPrvalue(E, std::move(RV));
   }
+  // A choice constructed from an alternative is an aggregate of its payload.
+  if (const auto *Choice = dyn_cast<SafeCxxChoiceExpr>(E)) {
+    Rvalue RV;
+    RV.K = Rvalue::Aggregate;
+    if (const Expr *Payload = Choice->getPayload()) {
+      Value V = lower(Payload);
+      if (Payload->isGLValue())
+        RV.Operands.push_back(
+            addressOf(toPlace(V, Payload), Payload->getType(), Payload));
+      else
+        RV.Operands.push_back(toOperand(V, Payload));
+    }
+    return finishPrvalue(E, std::move(RV));
+  }
   if (const auto *PLE = dyn_cast<CXXParenListInitExpr>(E)) {
     Rvalue RV;
     RV.K = Rvalue::Aggregate;

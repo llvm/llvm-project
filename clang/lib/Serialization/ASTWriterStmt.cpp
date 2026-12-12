@@ -2387,6 +2387,22 @@ void ASTStmtWriter::VisitCXXNoexceptExpr(CXXNoexceptExpr *E) {
   Code = serialization::EXPR_CXX_NOEXCEPT;
 }
 
+void ASTStmtWriter::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
+  VisitExpr(E);
+  Record.push_back(E->getSubExprs().size());
+  Record.AddDeclRef(E->getAlternative());
+  Record.AddIdentifierRef(E->getName());
+  Record.AddSourceLocation(E->getBeginLoc());
+  Record.AddSourceLocation(E->getNameLoc());
+  Record.AddSourceLocation(E->getLParenLoc());
+  Record.AddSourceLocation(E->getRParenLoc());
+  Record.push_back(E->isImplicit());
+  Record.push_back(E->hasArgsAsWritten());
+  for (Expr *Sub : E->getSubExprs())
+    Record.AddStmt(Sub);
+  Code = serialization::EXPR_SAFECXX_CHOICE;
+}
+
 void ASTStmtWriter::VisitCXXSafeExpr(CXXSafeExpr *E) {
   VisitExpr(E);
   Record.push_back(E->getValue());

@@ -2817,6 +2817,41 @@ void StmtPrinter::VisitCXXSafeExpr(CXXSafeExpr *E) {
   OS << ")";
 }
 
+void StmtPrinter::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
+  if (!E->isImplicit()) {
+    QualType T = E->getType();
+    if (!T->isPlaceholderType() && !T->isDependentType())
+      T.print(OS, Policy);
+    else if (ChoiceAlternativeDecl *Alt = E->getAlternative())
+      Alt->getParent()->printQualifiedName(OS, Policy);
+    OS << "::";
+  } else {
+    OS << ".";
+  }
+  OS << E->getName()->getName();
+  if (!E->hasParens())
+    return;
+
+  // Print the arguments the payload was initialized from.
+  ArrayRef<Expr *> Args = E->getSubExprs();
+  if (!E->hasArgsAsWritten() && !Args.empty()) {
+    Expr *Payload = Args[0]->IgnoreImplicit();
+    if (auto *ILE = dyn_cast<InitListExpr>(Payload))
+      Args = ILE->inits();
+    else if (auto *Construct = dyn_cast<CXXConstructExpr>(Payload))
+      Args = {Construct->getArgs(), Construct->getNumArgs()};
+    else if (isa<ImplicitValueInitExpr>(Payload))
+      Args = {};
+  }
+  OS << "(";
+  for (unsigned I = 0; I != Args.size(); ++I) {
+    if (I)
+      OS << ", ";
+    PrintExpr(Args[I]);
+  }
+  OS << ")";
+}
+
 void StmtPrinter::VisitPackExpansionExpr(PackExpansionExpr *E) {
   PrintExpr(E->getPattern());
   OS << "...";

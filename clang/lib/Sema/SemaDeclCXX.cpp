@@ -10607,6 +10607,18 @@ bool Sema::ShouldDeleteSpecialMember(CXXMethodDecl *MD,
     return true;
   }
 
+  // [Safe C++] A choice is default-constructible only with a 'default'
+  // alternative.
+  if (RD->isChoice() && CSM == CXXSpecialMemberKind::DefaultConstructor &&
+      llvm::none_of(RD->decls(), [](const Decl *D) {
+        const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+        return Alt && Alt->isDefault() && !Alt->isInvalidDecl();
+      })) {
+    if (Diagnose)
+      Diag(RD->getLocation(), diag::note_safecxx_choice_no_default) << RD;
+    return true;
+  }
+
   // C++11 [class.copy]p7, p18:
   //   If the class definition declares a move constructor or move assignment
   //   operator, an implicitly declared copy constructor or copy assignment

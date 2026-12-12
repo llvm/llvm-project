@@ -1173,6 +1173,9 @@ enum PredefinedTypeIDs {
 
   /// The placeholder type for unresolved templates.
   PREDEF_TYPE_UNRESOLVED_TEMPLATE,
+
+  /// [Safe C++] The placeholder type for unresolved choice alternatives.
+  PREDEF_TYPE_SAFECXX_CHOICE_ALTERNATIVE,
   // Sentinel value. Considered a predefined type but not useable as one.
   PREDEF_TYPE_LAST_ID
 };
@@ -1182,7 +1185,7 @@ enum PredefinedTypeIDs {
 ///
 /// Type IDs for non-predefined types will start at
 /// NUM_PREDEF_TYPE_IDs.
-const unsigned NUM_PREDEF_TYPE_IDS = 540;
+const unsigned NUM_PREDEF_TYPE_IDS = 541;
 
 // Ensure we do not overrun the predefined types we reserved
 // in the enum PredefinedTypeIDs above.
@@ -1956,6 +1959,7 @@ enum StmtCode {
   EXPR_CXX_EXPRESSION_TRAIT, // ExpressionTraitExpr
   EXPR_CXX_NOEXCEPT,         // CXXNoexceptExpr
   EXPR_CXX_SAFE,             // CXXSafeExpr
+  EXPR_SAFECXX_CHOICE,       // SafeCxxChoiceExpr
 
   EXPR_OPAQUE_VALUE,                // OpaqueValueExpr
   EXPR_BINARY_CONDITIONAL_OPERATOR, // BinaryConditionalOperator

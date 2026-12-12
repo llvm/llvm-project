@@ -5214,6 +5214,7 @@ recurse:
   }
 
   // FIXME: invent manglings for all these.
+  case Expr::SafeCxxChoiceExprClass:
   case Expr::BlockExprClass:
   case Expr::ChooseExprClass:
   case Expr::CompoundLiteralExprClass:

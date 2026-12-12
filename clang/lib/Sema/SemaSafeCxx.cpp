@@ -1181,11 +1181,13 @@ void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
 
   SourceLocation Loc = Choice->getLocation();
   auto AddField = [&](RecordDecl *Parent, const IdentifierInfo *Name,
-                      QualType T) {
+                      QualType T, Expr *Init = nullptr) {
     auto *FD = FieldDecl::Create(Context, Parent, Loc, Loc, Name, T,
                                  Context.getTrivialTypeSourceInfo(T, Loc),
                                  /*BW=*/nullptr, /*Mutable=*/false,
-                                 ICIS_NoInit);
+                                 Init ? ICIS_CopyInit : ICIS_NoInit);
+    if (Init)
+      FD->setInClassInitializer(Init);
     FD->setImplicit();
     FD->setAccess(AS_private);
     Parent->addDecl(FD);
@@ -1193,12 +1195,21 @@ void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
   };
 
   // The tag holds the index of the active alternative. The names below
-  // contain a '.', so they can't be spelled in source.
+  // contain a '.', so they can't be spelled in source. The default
+  // constructor selects the 'default' alternative (a choice without one has
+  // a deleted default constructor; see ShouldDeleteSpecialMember).
   size_t N = Alts.size();
   QualType TagTy = N <= 0x100     ? Context.UnsignedCharTy
                    : N <= 0x10000 ? Context.UnsignedShortTy
                                   : Context.UnsignedIntTy;
-  AddField(Choice, &Context.Idents.get("choice.tag"), TagTy);
+  Expr *TagInit = nullptr;
+  for (ChoiceAlternativeDecl *Alt : Alts)
+    if (Alt->isDefault() && !Alt->isInvalidDecl()) {
+      llvm::APInt Index(Context.getIntWidth(TagTy), Alt->getIndex());
+      TagInit = IntegerLiteral::Create(Context, Index, TagTy, Loc);
+      break;
+    }
+  AddField(Choice, &Context.Idents.get("choice.tag"), TagTy, TagInit);
 
   if (llvm::none_of(Alts, [](ChoiceAlternativeDecl *Alt) {
         return Alt->hasPayload() && !Alt->isInvalidDecl();
@@ -1238,6 +1249,142 @@ void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
 
   AddField(Choice, &Context.Idents.get("choice.storage"),
            Context.getCanonicalTagType(Storage));
+}
+
+ExprResult Sema::BuildSafeCxxChoiceExpr(ChoiceAlternativeDecl *Alt,
+                                        IdentifierInfo *Name,
+                                        SourceLocation BeginLoc,
+                                        SourceLocation NameLoc, bool Implicit,
+                                        SourceLocation LParenLoc,
+                                        MultiExprArg Args,
+                                        SourceLocation RParenLoc) {
+  if (Alt->isInvalidDecl())
+    return ExprError();
+  CXXRecordDecl *Choice = Alt->getParent();
+  QualType ChoiceTy = Context.getCanonicalTagType(Choice);
+
+  // In a template the payload is initialized when the template is
+  // instantiated.
+  if (ChoiceTy->isDependentType() || CurContext->isDependentContext() ||
+      Expr::hasAnyTypeDependentArguments(Args))
+    return SafeCxxChoiceExpr::Create(Context, ChoiceTy, Alt, Name, BeginLoc,
+                                     NameLoc, Implicit, LParenLoc, Args,
+                                     RParenLoc, /*ArgsAsWritten=*/true);
+
+  if (!Alt->hasPayload()) {
+    if (!Args.empty()) {
+      Diag(Args.front()->getBeginLoc(), diag::err_safecxx_choice_no_payload)
+          << Alt;
+      return ExprError();
+    }
+    return SafeCxxChoiceExpr::Create(Context, ChoiceTy, Alt, Name, BeginLoc,
+                                     NameLoc, Implicit, LParenLoc, {},
+                                     RParenLoc, /*ArgsAsWritten=*/false);
+  }
+
+  // The payload is direct-list-initialized from the arguments, so narrowing
+  // is an error and '.a()' value-initializes it. A single '.b(args)'
+  // argument is resolved against a choice payload first.
+  QualType PayloadTy = Alt->getPayloadType();
+  SmallVector<Expr *, 4> Inits(Args.begin(), Args.end());
+  if (Inits.size() == 1)
+    if (auto *Inner = dyn_cast<SafeCxxChoiceExpr>(Inits[0]->IgnoreParens());
+        Inner && !Inner->getAlternative() &&
+        Inner->getType()->isPlaceholderType()) {
+      ExprResult Resolved =
+          ResolveSafeCxxChoiceExpr(Inner, PayloadTy, /*Diagnose=*/true);
+      if (Resolved.isInvalid())
+        return ExprError();
+      Inits[0] = Resolved.get();
+    }
+  SourceLocation ListBegin = LParenLoc.isValid() ? LParenLoc : NameLoc;
+  SourceLocation ListEnd = RParenLoc.isValid() ? RParenLoc : NameLoc;
+  Expr *List = new (Context) InitListExpr(Context, ListBegin, Inits, ListEnd,
+                                          /*isExplicit=*/true);
+  List->setType(Context.VoidTy);
+  InitializedEntity Entity = InitializedEntity::InitializeTemporary(
+      Context, Context.getTrivialTypeSourceInfo(PayloadTy, NameLoc));
+  InitializationKind Kind =
+      InitializationKind::CreateDirectList(NameLoc, ListBegin, ListEnd);
+  InitializationSequence Seq(*this, Entity, Kind, List);
+  ExprResult Payload = Seq.Perform(*this, Entity, Kind, List);
+  if (Payload.isInvalid())
+    return ExprError();
+
+  Expr *E = SafeCxxChoiceExpr::Create(Context, ChoiceTy, Alt, Name, BeginLoc,
+                                      NameLoc, Implicit, LParenLoc,
+                                      {Payload.get()}, RParenLoc,
+                                      /*ArgsAsWritten=*/false);
+  return MaybeBindToTemporary(E);
+}
+
+ExprResult Sema::ActOnSafeCxxChoiceDotExpr(SourceLocation DotLoc,
+                                           IdentifierInfo *Name,
+                                           SourceLocation NameLoc,
+                                           SourceLocation LParenLoc,
+                                           MultiExprArg Args,
+                                           SourceLocation RParenLoc) {
+  // In a template the choice type may be dependent, so the expression is
+  // resolved when the template is instantiated.
+  QualType Ty = CurContext->isDependentContext() ||
+                        Expr::hasAnyTypeDependentArguments(Args)
+                    ? Context.DependentTy
+                    : Context.SafeCxxChoiceAlternativeTy;
+  return SafeCxxChoiceExpr::Create(Context, Ty, /*Alt=*/nullptr, Name, DotLoc,
+                                   NameLoc, /*Implicit=*/true, LParenLoc, Args,
+                                   RParenLoc, /*ArgsAsWritten=*/true);
+}
+
+ExprResult Sema::ResolveSafeCxxChoiceExpr(SafeCxxChoiceExpr *E,
+                                          QualType Target, bool Diagnose) {
+  assert(!E->getAlternative() && "choice expression already resolved");
+  QualType T = Target.getNonReferenceType().getUnqualifiedType();
+  CXXRecordDecl *Choice = T->getAsCXXRecordDecl();
+  if (!Choice || !Choice->isChoice()) {
+    if (Diagnose)
+      Diag(E->getNameLoc(), diag::err_safecxx_choice_dot_not_choice)
+          << E->getName()->getName() << Target;
+    return ExprError();
+  }
+  if (Diagnose ? RequireCompleteType(E->getNameLoc(), T,
+                                     diag::err_incomplete_type)
+               : !isCompleteType(E->getNameLoc(), T))
+    return ExprError();
+
+  Choice = Choice->getDefinition();
+  ChoiceAlternativeDecl *Alt = nullptr;
+  for (Decl *D : Choice->decls())
+    if (auto *A = dyn_cast<ChoiceAlternativeDecl>(D);
+        A && A->getIdentifier() == E->getName()) {
+      Alt = A;
+      break;
+    }
+  if (!Alt) {
+    if (Diagnose)
+      Diag(E->getNameLoc(), diag::err_safecxx_choice_not_alternative)
+          << E->getName() << T;
+    return ExprError();
+  }
+
+  SmallVector<Expr *, 4> Args(E->getSubExprs());
+  return BuildSafeCxxChoiceExpr(Alt, E->getName(), E->getBeginLoc(),
+                                E->getNameLoc(), /*Implicit=*/true,
+                                E->getLParenLoc(), Args, E->getRParenLoc());
+}
+
+void Sema::diagnoseUnresolvedSafeCxxChoiceAlternative(Expr *E) {
+  Expr *Inner = E->IgnoreParens();
+  if (auto *DRE = dyn_cast<DeclRefExpr>(Inner))
+    if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(DRE->getDecl())) {
+      Diag(DRE->getLocation(), diag::err_safecxx_choice_alternative_uncalled)
+          << Alt << Context.getCanonicalTagType(Alt->getParent())
+          << FixItHint::CreateInsertion(
+                 getLocForEndOfToken(DRE->getEndLoc()), "()");
+      return;
+    }
+  auto *Choice = cast<SafeCxxChoiceExpr>(Inner);
+  Diag(Choice->getNameLoc(), diag::err_safecxx_choice_dot_no_type)
+      << Choice->getName()->getName();
 }
 
 /// Whether \p FD is one of the members BuildSafeCxxChoiceStorage adds.

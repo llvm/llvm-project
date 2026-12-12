@@ -2322,6 +2322,24 @@ void ASTStmtReader::VisitCXXSafeExpr(CXXSafeExpr *E) {
   E->Operand = Record.readSubExpr();
 }
 
+void ASTStmtReader::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
+  VisitExpr(E);
+  unsigned NumSubExprs = Record.readInt();
+  assert(NumSubExprs == E->NumSubExprs && "wrong number of subexpressions");
+  (void)NumSubExprs;
+  E->Alt = readDeclAs<ChoiceAlternativeDecl>();
+  E->Name = Record.readIdentifier();
+  E->BeginLoc = readSourceLocation();
+  E->NameLoc = readSourceLocation();
+  E->LParenLoc = readSourceLocation();
+  E->RParenLoc = readSourceLocation();
+  E->Implicit = Record.readInt();
+  E->ArgsAsWritten = Record.readInt();
+  Stmt **Subs = E->getTrailingObjects();
+  for (unsigned I = 0; I != E->NumSubExprs; ++I)
+    Subs[I] = Record.readSubExpr();
+}
+
 void ASTStmtReader::VisitPackExpansionExpr(PackExpansionExpr *E) {
   VisitExpr(E);
   E->EllipsisLoc = readSourceLocation();
@@ -4559,6 +4577,11 @@ Stmt *ASTReader::ReadStmtFromStream(ModuleFile &F) {
 
     case EXPR_CXX_SAFE:
       S = new (Context) CXXSafeExpr(Empty);
+      break;
+
+    case EXPR_SAFECXX_CHOICE:
+      S = SafeCxxChoiceExpr::CreateEmpty(
+          Context, Record[ASTStmtReader::NumExprFields]);
       break;
 
     case EXPR_PACK_EXPANSION:

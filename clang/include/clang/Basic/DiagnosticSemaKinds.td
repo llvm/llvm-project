@@ -4322,6 +4322,18 @@ def err_safecxx_choice_payload_abstract : Error<
   "choice alternative %0 has abstract payload type %1">;
 def err_safecxx_choice_alternative_expr : Error<
   "naming choice alternative %0 in an expression is not supported yet">;
+def err_safecxx_choice_alternative_uncalled : Error<
+  "choice alternative %0 must be called to construct %1">;
+def err_safecxx_choice_dot_no_type : Error<
+  "cannot determine the choice type of '.%0'">;
+def err_safecxx_choice_dot_not_choice : Error<
+  "'.%0' cannot initialize %1, which is not a choice type">;
+def err_safecxx_choice_not_alternative : Error<
+  "%0 is not an alternative of choice %1">;
+def err_safecxx_choice_no_payload : Error<
+  "choice alternative %0 has no payload; its argument list must be empty">;
+def note_safecxx_choice_no_default : Note<
+  "choice %0 has no 'default' alternative">;
 def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<

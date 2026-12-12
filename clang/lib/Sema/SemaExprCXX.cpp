@@ -1634,8 +1634,15 @@ Sema::BuildCXXTypeConstructExpr(TypeSourceInfo *TInfo,
   // If the expression list is a parenthesized single expression, the type
   // conversion expression is equivalent (in definedness, and if defined in
   // meaning) to the corresponding cast expression.
+  // [Safe C++] 'T(.a(args))' is a direct-initialization, so that the choice
+  // type of '.a' comes from T or its constructors.
+  bool UnresolvedChoiceArg =
+      Exprs.size() == 1 &&
+      Exprs[0]->getType()->isSpecificPlaceholderType(
+          BuiltinType::SafeCxxChoiceAlternative) &&
+      isa<SafeCxxChoiceExpr>(Exprs[0]->IgnoreParens());
   if (Exprs.size() == 1 && !ListInitialization &&
-      !isa<InitListExpr>(Exprs[0])) {
+      !isa<InitListExpr>(Exprs[0]) && !UnresolvedChoiceArg) {
     Expr *Arg = Exprs[0];
     return BuildCXXFunctionalCastExpr(TInfo, Ty, LParenOrBraceLoc, Arg,
                                       RParenOrBraceLoc);

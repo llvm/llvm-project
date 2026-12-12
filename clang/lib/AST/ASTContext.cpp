@@ -1397,6 +1397,10 @@ void ASTContext::InitBuiltinTypes(const TargetInfo &Target,
   // Placeholder type for unresolved templates.
   InitBuiltinType(UnresolvedTemplateTy, BuiltinType::UnresolvedTemplate);
 
+  // Placeholder type for Safe C++ choice alternatives.
+  InitBuiltinType(SafeCxxChoiceAlternativeTy,
+                  BuiltinType::SafeCxxChoiceAlternative);
+
   // Placeholder type for pseudo-objects.
   InitBuiltinType(PseudoObjectTy,      BuiltinType::PseudoObject);
 

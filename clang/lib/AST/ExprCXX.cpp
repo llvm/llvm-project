@@ -1758,6 +1758,40 @@ SizeOfPackExpr *SizeOfPackExpr::CreateDeserialized(ASTContext &Context,
   return new (Storage) SizeOfPackExpr(EmptyShell(), NumPartialArgs);
 }
 
+SafeCxxChoiceExpr::SafeCxxChoiceExpr(
+    QualType Ty, ChoiceAlternativeDecl *Alt, IdentifierInfo *Name,
+    SourceLocation BeginLoc, SourceLocation NameLoc, bool Implicit,
+    SourceLocation LParenLoc, ArrayRef<Expr *> SubExprs,
+    SourceLocation RParenLoc, bool ArgsAsWritten)
+    : Expr(SafeCxxChoiceExprClass, Ty, VK_PRValue, OK_Ordinary), Alt(Alt),
+      Name(Name), BeginLoc(BeginLoc), NameLoc(NameLoc), LParenLoc(LParenLoc),
+      RParenLoc(RParenLoc), NumSubExprs(SubExprs.size()), Implicit(Implicit),
+      ArgsAsWritten(ArgsAsWritten) {
+  assert((ArgsAsWritten || SubExprs.size() <= 1) &&
+         "a resolved choice expression has at most one payload");
+  llvm::copy(SubExprs, getTrailingObjects());
+  setDependence(computeDependence(this));
+}
+
+SafeCxxChoiceExpr *SafeCxxChoiceExpr::Create(
+    const ASTContext &Ctx, QualType Ty, ChoiceAlternativeDecl *Alt,
+    IdentifierInfo *Name, SourceLocation BeginLoc, SourceLocation NameLoc,
+    bool Implicit, SourceLocation LParenLoc, ArrayRef<Expr *> SubExprs,
+    SourceLocation RParenLoc, bool ArgsAsWritten) {
+  void *Mem = Ctx.Allocate(totalSizeToAlloc<Stmt *>(SubExprs.size()),
+                           alignof(SafeCxxChoiceExpr));
+  return new (Mem)
+      SafeCxxChoiceExpr(Ty, Alt, Name, BeginLoc, NameLoc, Implicit, LParenLoc,
+                        SubExprs, RParenLoc, ArgsAsWritten);
+}
+
+SafeCxxChoiceExpr *SafeCxxChoiceExpr::CreateEmpty(const ASTContext &Ctx,
+                                                  unsigned NumSubExprs) {
+  void *Mem = Ctx.Allocate(totalSizeToAlloc<Stmt *>(NumSubExprs),
+                           alignof(SafeCxxChoiceExpr));
+  return new (Mem) SafeCxxChoiceExpr(EmptyShell(), NumSubExprs);
+}
+
 NonTypeTemplateParmDecl *SubstNonTypeTemplateParmExpr::getParameter() const {
   return cast<NonTypeTemplateParmDecl>(
       std::get<0>(getReplacedTemplateParameter(getAssociatedDecl(), Index)));

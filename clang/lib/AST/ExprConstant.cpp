@@ -23139,6 +23139,7 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
   case Expr::DependentScopeDeclRefExprClass:
   case Expr::DependentTemplateIdExprClass:
   case Expr::CXXConstructExprClass:
+  case Expr::SafeCxxChoiceExprClass:
   case Expr::CXXInheritedCtorInitExprClass:
   case Expr::CXXStdInitializerListExprClass:
   case Expr::CXXBindTemporaryExprClass:
