@@ -3,7 +3,6 @@
 
 # The coalescer inflates vgpr_32 to av_32 only where AGPRs are allocatable.
 # That must not carry over to a later function in which they are reserved.
-# FIXME: agprs_reserved should keep vgpr_32.
 
 --- |
   define void @agprs_allocatable() {
@@ -40,7 +39,7 @@ body:             |
     ; CHECK-LABEL: name: agprs_reserved
     ; CHECK: liveins: $vgpr0
     ; CHECK-NEXT: {{  $}}
-    ; CHECK-NEXT: [[COPY:%[0-9]+]]:av_32 = COPY $vgpr0
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:vgpr_32 = COPY $vgpr0
     ; CHECK-NEXT: $vgpr0 = COPY [[COPY]]
     ; CHECK-NEXT: SI_RETURN implicit $vgpr0
     %0:vgpr_32 = COPY $vgpr0
