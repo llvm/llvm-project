@@ -40,9 +40,9 @@ public:
   void CheckDispatchOnce(CheckerContext &C, const CallExpr *CE,
                          StringRef FName) const;
 
-  typedef void (MacOSXAPIChecker::*SubChecker)(CheckerContext &,
-                                               const CallExpr *,
-                                               StringRef FName) const;
+  using SubChecker = void (MacOSXAPIChecker::*)(CheckerContext &,
+                                                const CallExpr *,
+                                                StringRef FName) const;
 };
 } //end anonymous namespace
 
@@ -125,12 +125,12 @@ void MacOSXAPIChecker::CheckDispatchOnce(CheckerContext &C, const CallExpr *CE,
   } else {
     os << " stack allocated memory";
   }
-  os << " for the predicate value.  Using such transient memory for "
-        "the predicate is potentially dangerous.";
+  os << " for the predicate value; using such transient memory for "
+        "the predicate is potentially dangerous";
   if (SuggestStatic)
-    os << "  Perhaps you intended to declare the variable as 'static'?";
+    os << "; perhaps you intended to declare the variable as 'static'?";
 
-  ExplodedNode *N = C.generateErrorNode();
+  ExplodedNode *N = C.addSink();
   if (!N)
     return;
 

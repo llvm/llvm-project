@@ -10,8 +10,11 @@ add_mlir_conversion_library(MLIRMemRefToLLVM
   LINK_COMPONENTS
   Core
 
-  LINK_LIBS PUBLIC
-  MLIRAnalysis
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  PUBLIC
+  MLIRAnalysisBase
   MLIRDataLayoutInterfaces
   MLIRFuncDialect
   MLIRLLVMCommonConversion

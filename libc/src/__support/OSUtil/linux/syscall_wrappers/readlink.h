@@ -16,7 +16,7 @@
 
 #include "hdr/fcntl_macros.h"
 #include "hdr/types/ssize_t.h"
-#include "src/__support/OSUtil/linux/syscall.h" // syscall_impl
+#include "src/__support/OSUtil/linux/syscall.h" // syscall_checked
 #include "src/__support/common.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
@@ -28,16 +28,21 @@ namespace linux_syscalls {
 LIBC_INLINE ErrorOr<ssize_t> readlink(const char *path, char *buf,
                                       size_t bufsiz) {
 #ifdef SYS_readlinkat
-  ssize_t ret =
-      syscall_impl<ssize_t>(SYS_readlinkat, AT_FDCWD, path, buf, bufsiz);
+  LIBC_SANITIZER_SYSCALL_PRE(readlinkat, AT_FDCWD, path, buf, bufsiz);
+  auto syscall_ret =
+      syscall_checked<ssize_t>(SYS_readlinkat, AT_FDCWD, path, buf, bufsiz);
+  LIBC_SANITIZER_SYSCALL_POST(readlinkat, syscall_result_to_long(syscall_ret),
+                              AT_FDCWD, path, buf, bufsiz);
+  return syscall_ret;
 #elif defined(SYS_readlink)
-  ssize_t ret = syscall_impl<ssize_t>(SYS_readlink, path, buf, bufsiz);
+  LIBC_SANITIZER_SYSCALL_PRE(readlink, path, buf, bufsiz);
+  auto syscall_ret = syscall_checked<ssize_t>(SYS_readlink, path, buf, bufsiz);
+  LIBC_SANITIZER_SYSCALL_POST(readlink, syscall_result_to_long(syscall_ret),
+                              path, buf, bufsiz);
+  return syscall_ret;
 #else
 #error "readlink and readlinkat syscalls not available."
 #endif
-  if (ret < 0)
-    return Error(-static_cast<int>(ret));
-  return ret;
 }
 
 } // namespace linux_syscalls

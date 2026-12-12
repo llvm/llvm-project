@@ -15,10 +15,12 @@
 // MSVC warning C4244: 'argument': conversion from 'const _Ty' to 'ElementT', possible loss of data
 // ADDITIONAL_COMPILE_FLAGS(cl-style-warnings): /wd4242 /wd4244
 
-// template<forward_iterator I, sentinel_for<I> S, class T, class Proj = identity>
+// template<forward_iterator I, sentinel_for<I> S, class Proj = identity,
+//          class T = projected_value_t<I, Proj>>                                    // since C++26
 //   requires indirect_binary_predicate<ranges::equal_to, projected<I, Proj>, const T*>
 //   constexpr subrange<I> ranges::find_last(I first, S last, const T& value, Proj proj = {});
-// template<forward_range R, class T, class Proj = identity>
+// template<forward_range R, class Proj = identity,
+//          class T = projected_value_t<iterator_t<R>, Proj>>                        // since C++26
 //   requires indirect_binary_predicate<ranges::equal_to, projected<iterator_t<R>, Proj>, const T*>
 //   constexpr borrowed_subrange_t<R> ranges::find_last(R&& r, const T& value, Proj proj = {});
 
@@ -31,6 +33,7 @@
 
 #include "almost_satisfies_types.h"
 #include "test_iterators.h"
+#include "test_macros.h"
 #include "type_algorithms.h"
 
 struct NotEqualityComparable {};
@@ -149,6 +152,39 @@ constexpr void test_iterator_classes() {
       assert(projection_count == 4); // must go through entire list
     }
   }
+
+#if TEST_STD_VER >= 26
+  {
+    // check that the value can be list-initialized: T defaults to projected_value_t<I, Proj>
+    struct Point {
+      int x;
+      int y;
+      bool operator==(const Point&) const = default;
+    };
+    Point a[] = {{1, 2}, {3, 4}, {1, 2}, {5, 6}};
+
+    using it = IteratorT<Point*>;
+    it first(std::begin(a));
+    it last(std::end(a));
+
+    { // (iterator, sentinel) overload
+      auto match = std::ranges::find_last(first, last, {1, 2});
+      assert(match.begin() == it(a + 2));
+
+      auto no_match = std::ranges::find_last(first, last, {0, 0});
+      assert(no_match.begin() == last);
+    }
+    { // (range) overload
+      auto range = std::ranges::subrange(first, last);
+
+      auto match = std::ranges::find_last(range, {1, 2});
+      assert(match.begin() == it(a + 2));
+
+      auto no_match = std::ranges::find_last(range, {0, 0});
+      assert(no_match.begin() == last);
+    }
+  }
+#endif // TEST_STD_VER >= 26
 }
 
 template <class ElementT>
@@ -196,6 +232,46 @@ constexpr bool test() {
     std::same_as<std::ranges::dangling> auto ret = std::ranges::find_last(std::vector<int>(), 0);
     (void)ret;
   }
+
+#if TEST_STD_VER >= 26
+  {
+    // check that the value can be list-initialized: T defaults to projected_value_t<I, Proj>
+    { // empty braces value-initialize T
+      int a[] = {1, 0, 2, 0, 3};
+
+      { // (iterator, sentinel) overload
+        auto match = std::ranges::find_last(a, a + 5, {});
+        assert(match.begin() == a + 3);
+      }
+      { // (range) overload
+        auto match = std::ranges::find_last(a, {});
+        assert(match.begin() == a + 3);
+      }
+    }
+
+    { // with a projection, T is the projected type (Point), not the value type (Wrapper)
+      struct Point {
+        int x;
+        int y;
+        bool operator==(const Point&) const = default;
+      };
+      struct Wrapper {
+        Point point;
+        int id;
+      };
+      Wrapper a[] = {{{1, 2}, 0}, {{3, 4}, 1}, {{1, 2}, 2}, {{5, 6}, 3}};
+
+      { // (iterator, sentinel) overload
+        auto match = std::ranges::find_last(a, a + 4, {1, 2}, &Wrapper::point);
+        assert(match.begin() == a + 2);
+      }
+      { // (range) overload
+        auto match = std::ranges::find_last(a, {1, 2}, &Wrapper::point);
+        assert(match.begin() == a + 2);
+      }
+    }
+  }
+#endif // TEST_STD_VER >= 26
 
   return true;
 }

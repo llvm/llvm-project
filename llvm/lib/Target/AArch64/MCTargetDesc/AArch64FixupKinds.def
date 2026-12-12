@@ -1,0 +1,63 @@
+//===------------------------------------------------------------*- C++ -*-===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+// Note: no include guard desired.
+
+// AARCH64_FIXUP_KIND(Name, Def, Offset, BitSize)
+// Def is used as optional initializer for the enum value and is only used to
+// set the value of the first kind to FirstTargetFixupKind.
+
+// A 21-bit pc-relative immediate inserted into an ADR instruction.
+AARCH64_FIXUP_KIND(pcrel_adr_imm21, = FirstTargetFixupKind, 0, 32)
+
+// A 21-bit pc-relative immediate inserted into an ADRP instruction.
+AARCH64_FIXUP_KIND(pcrel_adrp_imm21,, 0, 32)
+
+// 12-bit fixup for add/sub instructions. No alignment adjustment. All value
+// bits are encoded.
+AARCH64_FIXUP_KIND(add_imm12,, 10, 12)
+
+// unsigned 12-bit fixups for load and store instructions.
+AARCH64_FIXUP_KIND(ldst_imm12_scale1,, 10, 12)
+AARCH64_FIXUP_KIND(ldst_imm12_scale2,, 10, 12)
+AARCH64_FIXUP_KIND(ldst_imm12_scale4,, 10, 12)
+AARCH64_FIXUP_KIND(ldst_imm12_scale8,, 10, 12)
+AARCH64_FIXUP_KIND(ldst_imm12_scale16,, 10, 12)
+
+// The high 19 bits of a 21-bit pc-relative immediate. Same encoding as
+// fixup_aarch64_pcrel_adrhi, except this is used by pc-relative loads and
+// generates relocations directly when necessary.
+AARCH64_FIXUP_KIND(ldr_pcrel_imm19,, 5, 19)
+
+// The 16-bit immediate of a movz, movn, or movk instruction.
+AARCH64_FIXUP_KIND(movw,, 5, 16)
+
+// The high 9 bits of a 11-bit pc-relative immediate.
+AARCH64_FIXUP_KIND(pcrel_branch9,, 5, 9)
+
+// The high 14 bits of a 21-bit pc-relative immediate.
+AARCH64_FIXUP_KIND(pcrel_branch14,, 5, 14)
+
+// The high 16 bits of a 18-bit unsigned PC-relative immediate. Used by
+// pointer authentication, only within a function, so no relocation can be
+// generated.
+AARCH64_FIXUP_KIND(pcrel_branch16,, 5, 16)
+
+// The high 19 bits of a 21-bit pc-relative immediate. Same encoding as
+// fixup_aarch64_pcrel_adrhi, except this is use by b.cc and generates
+// relocations directly when necessary.
+AARCH64_FIXUP_KIND(pcrel_branch19,, 5, 19)
+
+// The high 26 bits of a 28-bit pc-relative immediate.
+AARCH64_FIXUP_KIND(pcrel_branch26,, 0, 26)
+
+// The high 26 bits of a 28-bit pc-relative immediate. Distinguished from
+// branch26 only on ELF.
+AARCH64_FIXUP_KIND(pcrel_call26,, 0, 26)
+
+#undef AARCH64_FIXUP_KIND

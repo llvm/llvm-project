@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -verify-diagnostics %s | FileCheck %s
+// RUN: mlir-opt --split-input-file --verify-diagnostics %s | FileCheck %s
 
 //===----------------------------------------------------------------------===//
 // spirv.AccessChain
@@ -170,6 +170,13 @@ func.func @simple_load() -> () {
   return
 }
 
+// CHECK-LABEL: @untyped_load
+func.func @untyped_load(%arg0 : !spirv.untyped_ptr<Workgroup>) -> () {
+  // CHECK: spirv.Load %{{.*}} ["Aligned", 4] : !spirv.untyped_ptr<Workgroup> -> f32
+  %0 = spirv.Load %arg0 ["Aligned", 4] : !spirv.untyped_ptr<Workgroup> -> f32
+  return
+}
+
 // CHECK-LABEL: @load_none_access
 func.func @load_none_access() -> () {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
@@ -199,6 +206,32 @@ func.func @volatile_aligned_load() -> () {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
   // CHECK: spirv.Load "Function" %{{.*}} ["Volatile|Aligned", 4] : f32
   %1 = spirv.Load "Function" %0 ["Volatile|Aligned", 4] : f32
+  return
+}
+
+// CHECK-LABEL: @make_pointer_visible_load
+func.func @make_pointer_visible_load() -> () {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  // CHECK: spirv.Load "Function" %{{.*}} ["MakePointerVisible|NonPrivatePointer"] : f32
+  %1 = spirv.Load "Function" %0 ["MakePointerVisible|NonPrivatePointer"] : f32
+  return
+}
+
+// -----
+
+func.func @load_bad_operand() -> () {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op not compatible with memory operand 'MakePointerAvailable'}}
+  %1 = spirv.Load "Function" %0 ["MakePointerAvailable|NonPrivatePointer"] : f32
+  return
+}
+
+// -----
+
+func.func @load_make_pointer_visible_missing_non_private() -> () {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op memory operand 'MakePointerAvailable' or 'MakePointerVisible' requires 'NonPrivatePointer' to also be specified}}
+  %1 = spirv.Load "Function" %0 ["MakePointerVisible"] : f32
   return
 }
 
@@ -244,7 +277,7 @@ func.func @volatile_aligned_load() -> () {
 
 func.func @simple_load_missing_storageclass() -> () {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
-  // expected-error @+1 {{expected attribute value}}
+  // expected-error @+1 {{expected spirv.untyped_ptr, but found 'f32'}}
   %1 = spirv.Load %0 : f32
   return
 }
@@ -341,6 +374,14 @@ func.func @load_unknown_memory_access() -> () {
 
 // -----
 
+func.func @untyped_load_none(%arg0 : !spirv.untyped_ptr<Workgroup>) -> () {
+  // expected-error @+1 {{cannot access a value of type 'none' through an untyped pointer}}
+  %0 = spirv.Load %arg0 : !spirv.untyped_ptr<Workgroup> -> none
+  return
+}
+
+// -----
+
 func.func @aligned_load_incorrect_attributes() -> () {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
   // expected-error @+1 {{expected ']'}}
@@ -388,6 +429,15 @@ func.func @simple_store(%arg0 : f32) -> () {
   return
 }
 
+// CHECK-LABEL: @untyped_store
+func.func @untyped_store(%arg0 : !spirv.untyped_ptr<Workgroup>, %arg1 : f32) -> () {
+  // CHECK: spirv.Store %arg0, %arg1 ["Volatile"] : !spirv.untyped_ptr<Workgroup>, f32
+  spirv.Store %arg0, %arg1 ["Volatile"] : !spirv.untyped_ptr<Workgroup>, f32
+  // CHECK: spirv.Store %arg0, %arg1 : !spirv.untyped_ptr<Workgroup>, f32 {foo}
+  spirv.Store %arg0, %arg1 : !spirv.untyped_ptr<Workgroup>, f32 {foo}
+  return
+}
+
 // CHECK-LABEL: @volatile_store
 func.func @volatile_store(%arg0 : f32) -> () {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
@@ -404,12 +454,46 @@ func.func @aligned_store(%arg0 : f32) -> () {
   return
 }
 
+// CHECK-LABEL: @make_pointer_available_store
+func.func @make_pointer_available_store(%arg0 : f32) -> () {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  // CHECK: spirv.Store  "Function" %0, %arg0 ["MakePointerAvailable|NonPrivatePointer"] : f32
+  spirv.Store  "Function" %0, %arg0 ["MakePointerAvailable|NonPrivatePointer"] : f32
+  return
+}
+
+// -----
+
+func.func @store_bad_operand(%arg0 : f32) -> () {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op not compatible with memory operand 'MakePointerVisible'}}
+  spirv.Store  "Function" %0, %arg0 ["MakePointerVisible|NonPrivatePointer"] : f32
+  return
+}
+
+// -----
+
+func.func @store_make_pointer_available_missing_non_private(%arg0 : f32) -> () {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op memory operand 'MakePointerAvailable' or 'MakePointerVisible' requires 'NonPrivatePointer' to also be specified}}
+  spirv.Store  "Function" %0, %arg0 ["MakePointerAvailable"] : f32
+  return
+}
+
 // -----
 
 func.func @simple_store_missing_ptr_type(%arg0 : f32) -> () {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
-  // expected-error @+1 {{expected attribute value}}
+  // expected-error @+1 {{expected spirv.untyped_ptr, but found 'f32'}}
   spirv.Store  %0, %arg0 : f32
+  return
+}
+
+// -----
+
+func.func @untyped_store_none(%arg0 : !spirv.untyped_ptr<Workgroup>, %arg1 : none) -> () {
+  // expected-error @+1 {{cannot access a value of type 'none' through an untyped pointer}}
+  spirv.Store %arg0, %arg1 : !spirv.untyped_ptr<Workgroup>, none
   return
 }
 
@@ -690,6 +774,46 @@ func.func @copy_memory_invalid_source_maa2() {
 
 // -----
 
+func.func @copy_memory_target_bad_operand() {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  %1 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op not compatible with memory operand 'MakePointerVisible'}}
+  "spirv.CopyMemory"(%0, %1) {memory_access=#spirv.memory_access<MakePointerVisible|NonPrivatePointer>, source_memory_access=#spirv.memory_access<None>} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
+  spirv.Return
+}
+
+// -----
+
+func.func @copy_memory_target_make_pointer_available_missing_non_private() {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  %1 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op memory operand 'MakePointerAvailable' or 'MakePointerVisible' requires 'NonPrivatePointer' to also be specified}}
+  "spirv.CopyMemory"(%0, %1) {memory_access=#spirv.memory_access<MakePointerAvailable>, source_memory_access=#spirv.memory_access<None>} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
+  spirv.Return
+}
+
+// -----
+
+func.func @copy_memory_source_bad_operand() {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  %1 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op not compatible with memory operand 'MakePointerAvailable'}}
+  "spirv.CopyMemory"(%0, %1) {source_memory_access=#spirv.memory_access<MakePointerAvailable|NonPrivatePointer>, memory_access=#spirv.memory_access<None>} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
+  spirv.Return
+}
+
+// -----
+
+func.func @copy_memory_source_make_pointer_visible_missing_non_private() {
+  %0 = spirv.Variable : !spirv.ptr<f32, Function>
+  %1 = spirv.Variable : !spirv.ptr<f32, Function>
+  // expected-error @+1 {{op memory operand 'MakePointerAvailable' or 'MakePointerVisible' requires 'NonPrivatePointer' to also be specified}}
+  "spirv.CopyMemory"(%0, %1) {source_memory_access=#spirv.memory_access<MakePointerVisible>, memory_access=#spirv.memory_access<None>} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
+  spirv.Return
+}
+
+// -----
+
 func.func @copy_memory_print_maa() {
   %0 = spirv.Variable : !spirv.ptr<f32, Function>
   %1 = spirv.Variable : !spirv.ptr<f32, Function>
@@ -705,6 +829,17 @@ func.func @copy_memory_print_maa() {
 
   // CHECK: spirv.CopyMemory "Function" %{{.*}}, "Function" %{{.*}} ["Aligned", 4], ["Aligned", 8] : f32
   "spirv.CopyMemory"(%0, %1) {source_memory_access=#spirv.memory_access<Aligned>, memory_access=#spirv.memory_access<Aligned>, source_alignment=8 : i32, alignment=4 : i32} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
+
+  // A lone mask applies to both operands, so it may carry MakePointerVisible,
+  // MakePointerAvailable, or both. It must stay a lone mask when printed.
+  // CHECK: spirv.CopyMemory "Function" %{{.*}}, "Function" %{{.*}} ["MakePointerVisible|NonPrivatePointer"] : f32
+  "spirv.CopyMemory"(%0, %1) {memory_access=#spirv.memory_access<MakePointerVisible|NonPrivatePointer>} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
+
+  // CHECK: spirv.CopyMemory "Function" %{{.*}}, "Function" %{{.*}} ["MakePointerAvailable|MakePointerVisible|NonPrivatePointer"] : f32
+  "spirv.CopyMemory"(%0, %1) {memory_access=#spirv.memory_access<MakePointerAvailable|MakePointerVisible|NonPrivatePointer>} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
+
+  // CHECK: spirv.CopyMemory "Function" %{{.*}}, "Function" %{{.*}} ["MakePointerAvailable|NonPrivatePointer"], ["MakePointerVisible|NonPrivatePointer"] : f32
+  "spirv.CopyMemory"(%0, %1) {memory_access=#spirv.memory_access<MakePointerAvailable|NonPrivatePointer>, source_memory_access=#spirv.memory_access<MakePointerVisible|NonPrivatePointer>} : (!spirv.ptr<f32, Function>, !spirv.ptr<f32, Function>) -> ()
 
   spirv.Return
 }
@@ -736,5 +871,147 @@ func.func @ptr_access_chain1(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1 : i64
 // CHECK: spirv.InBoundsPtrAccessChain %[[ARG0]][%[[ARG1]]] : !spirv.ptr<f32, CrossWorkgroup>, i64
 func.func @inbounds_ptr_access_chain1(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1 : i64) -> () {
   %0 = spirv.InBoundsPtrAccessChain %arg0[%arg1] : !spirv.ptr<f32, CrossWorkgroup>, i64 -> !spirv.ptr<f32, CrossWorkgroup>
+  return
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.PtrEqual
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func @ptr_equal
+func.func @ptr_equal(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> i1 {
+  // CHECK: spirv.PtrEqual %{{.*}}, %{{.*}} : !spirv.ptr<f32, CrossWorkgroup>
+  %0 = spirv.PtrEqual %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup>
+  return %0 : i1
+}
+
+// -----
+
+func.func @ptr_equal_type_mismatch(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, Workgroup>) -> i1 {
+  // expected-error @+1 {{failed to verify that all of {operand1, operand2} have same type}}
+  %0 = "spirv.PtrEqual"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<f32, Workgroup>) -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @ptr_equal_non_ptr(%arg0: i32, %arg1: i32) -> i1 {
+  // expected-error @+1 {{operand #0 must be any SPIR-V pointer type}}
+  %0 = "spirv.PtrEqual"(%arg0, %arg1) : (i32, i32) -> i1
+  return %0 : i1
+}
+
+// -----
+
+func.func @ptr_equal_non_bool(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> i32 {
+  // expected-error @+1 {{result #0 must be bool}}
+  %0 = "spirv.PtrEqual"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<f32, CrossWorkgroup>) -> i32
+  return %0 : i32
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.PtrNotEqual
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func @ptr_not_equal
+func.func @ptr_not_equal(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> i1 {
+  // CHECK: spirv.PtrNotEqual %{{.*}}, %{{.*}} : !spirv.ptr<f32, CrossWorkgroup>
+  %0 = spirv.PtrNotEqual %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup>
+  return %0 : i1
+}
+
+// -----
+
+func.func @ptr_not_equal_type_mismatch(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<i32, CrossWorkgroup>) -> i1 {
+  // expected-error @+1 {{failed to verify that all of {operand1, operand2} have same type}}
+  %0 = "spirv.PtrNotEqual"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<i32, CrossWorkgroup>) -> i1
+  return %0 : i1
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.PtrDiff
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func @ptr_diff
+func.func @ptr_diff(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> i32 {
+  // CHECK: spirv.PtrDiff %{{.*}}, %{{.*}} : !spirv.ptr<f32, CrossWorkgroup> -> i32
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup> -> i32
+  return %0 : i32
+}
+
+// -----
+
+func.func @ptr_diff_type_mismatch(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<i32, CrossWorkgroup>) -> i64 {
+  // expected-error @+1 {{failed to verify that all of {operand1, operand2} have same type}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<i32, CrossWorkgroup>) -> i64
+  return %0 : i64
+}
+
+// -----
+
+func.func @ptr_diff_non_ptr(%arg0: i64, %arg1: i64) -> i64 {
+  // expected-error @+1 {{operand #0 must be any SPIR-V pointer type}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (i64, i64) -> i64
+  return %0 : i64
+}
+
+// -----
+
+func.func @ptr_diff_non_integer(%arg0: !spirv.ptr<f32, CrossWorkgroup>, %arg1: !spirv.ptr<f32, CrossWorkgroup>) -> f32 {
+  // expected-error @+1 {{result #0 must be 8/16/32/64-bit integer}}
+  %0 = "spirv.PtrDiff"(%arg0, %arg1) : (!spirv.ptr<f32, CrossWorkgroup>, !spirv.ptr<f32, CrossWorkgroup>) -> f32
+  return %0 : f32
+}
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.ArrayLength
+//===----------------------------------------------------------------------===//
+
+// CHECK-LABEL: func @array_length
+func.func @array_length(%arg0: !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer>) -> i32 {
+  // CHECK: spirv.ArrayLength %{{.*}}, 1 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> i32
+  %0 = spirv.ArrayLength %arg0, 1 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> i32
+  // CHECK: spirv.ArrayLength %{{.*}}, 1 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> i64
+  %1 = spirv.ArrayLength %arg0, 1 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> i64
+  return %0 : i32
+}
+
+// -----
+
+func.func @array_length_non_struct(%arg0: !spirv.ptr<f32, StorageBuffer>) {
+  // expected-error @+1 {{operand #0 must be pointer to struct type}}
+  %0 = spirv.ArrayLength %arg0, 0 : !spirv.ptr<f32, StorageBuffer> -> i32
+  return
+}
+
+// -----
+
+func.func @array_length_no_rtarray(%arg0: !spirv.ptr<!spirv.struct<(f32, i32)>, StorageBuffer>) {
+  // expected-error @+1 {{expected struct whose last member is a runtime array}}
+  %0 = spirv.ArrayLength %arg0, 1 : !spirv.ptr<!spirv.struct<(f32, i32)>, StorageBuffer> -> i32
+  return
+}
+
+// -----
+
+func.func @array_length_wrong_member(%arg0: !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer>) {
+  // expected-error @+1 {{array member index must be the last struct member (1), got 0}}
+  %0 = spirv.ArrayLength %arg0, 0 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> i32
+  return
+}
+
+// -----
+
+func.func @array_length_invalid_result(%arg0: !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer>) {
+  // expected-error @+1 {{result #0 must be 32/64-bit signless/unsigned integer}}
+  %0 = spirv.ArrayLength %arg0, 1 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> si32
   return
 }

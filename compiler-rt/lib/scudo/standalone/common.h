@@ -188,6 +188,15 @@ u32 getThreadID();
 constexpr uptr MaxRandomLength = 256U;
 bool getRandom(void *Buffer, uptr Length, bool Blocking = false);
 
+inline u32 getRandomSeedU32() {
+  u32 Seed;
+  if (!getRandom(reinterpret_cast<void *>(&Seed), sizeof(Seed))) {
+    const u64 Time = getMonotonicTimeFast();
+    Seed = static_cast<u32>(Time ^ (reinterpret_cast<uptr>(&Seed) >> 12));
+  }
+  return Seed;
+}
+
 // Platform memory mapping functions.
 
 #define MAP_ALLOWNOMEM (1U << 0)
@@ -239,6 +248,7 @@ enum class Option : u8 {
   MaxCacheEntriesCount, // Maximum number of blocks that can be cached.
   MaxCacheEntrySize,    // Maximum size of a block that can be cached.
   MaxTSDsCount,         // Number of usable TSDs for the shared registry.
+  MaxCacheResidentBytes, // Maximum resident bytes that can be cached.
 };
 
 enum class ReleaseToOS : u8 {

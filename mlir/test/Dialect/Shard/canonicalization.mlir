@@ -196,7 +196,7 @@ shard.grid @grid4x4(shape = 4x4)
 // CHECK-LABEL: func @test_halo_sizes
 func.func @test_halo_sizes() -> !shard.sharding {
   %c2_i64 = arith.constant 2 : i64
-  // CHECK shard.sharding @grid4x4 split_axes = [[0], [1]] halo_sizes = [1, 2, 2, 22] : !shard.sharding
+  // CHECK: shard.sharding @grid4x4 split_axes = {{\[\[}}0], [1]] halo_sizes = [1, 2, 2, 22] : !shard.sharding
   %sharding = shard.sharding @grid4x4 split_axes = [[0], [1]] halo_sizes = [1, %c2_i64, %c2_i64, 22] : !shard.sharding
   return %sharding : !shard.sharding
 }
@@ -204,8 +204,54 @@ func.func @test_halo_sizes() -> !shard.sharding {
 // CHECK-LABEL: func @test_shard_offs
 func.func @test_shard_offs() -> !shard.sharding {
   %c2_i64 = arith.constant 2 : i64
-  // CHECK shard.sharding @grid4x4 split_axes = [[0], [1]] sharded_dims_offsets = [0, 1, 2, 3, 4, 0, 2, 3, 4, 22] : !shard.sharding
+  // CHECK: shard.sharding @grid4x4 split_axes = {{\[\[}}0], [1]] sharded_dims_offsets = [0, 1, 2, 3, 4, 0, 2, 3, 4, 22] : !shard.sharding
   %sharding = shard.sharding @grid4x4 split_axes = [[0], [1]] sharded_dims_offsets = [0, 1, %c2_i64, 3, 4, 0, %c2_i64, 3, 4, 22] : !shard.sharding
+  return %sharding : !shard.sharding
+}
+
+// CHECK-LABEL: func @test_shard_offs_invalid_fold
+func.func @test_shard_offs_invalid_fold() -> !shard.sharding {
+  // CHECK-NOT: arith.constant
+  // CHECK: %[[POISON:.+]] = ub.poison : !shard.sharding
+  // CHECK-NOT: shard.sharding
+  // CHECK: return %[[POISON]] : !shard.sharding
+  %c9_i64 = arith.constant 9 : i64
+  %sharding = shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c9_i64, 2] : !shard.sharding
+  return %sharding : !shard.sharding
+}
+
+// CHECK-LABEL: func @test_shard_offs_valid_fold
+func.func @test_shard_offs_valid_fold() -> !shard.sharding {
+  %c1_i64 = arith.constant 1 : i64
+  // CHECK: shard.sharding @grid0 split_axes = {{\[\[}}0]] sharded_dims_offsets = [0, 1, 3] : !shard.sharding
+  %sharding = shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %c1_i64, 3] : !shard.sharding
+  return %sharding : !shard.sharding
+}
+
+// CHECK-LABEL: func @test_shard_offs_dynamic_no_fold
+func.func @test_shard_offs_dynamic_no_fold(%offset: i64) -> !shard.sharding {
+  // CHECK: %[[SHARDING:.+]] = shard.sharding @grid0 split_axes = {{\[\[}}0]] sharded_dims_offsets = [0, %[[OFFSET:.+]], 2] : !shard.sharding
+  %sharding = shard.sharding @grid0 split_axes = [[0]] sharded_dims_offsets = [0, %offset, 2] : !shard.sharding
+  // CHECK: return %[[SHARDING]] : !shard.sharding
+  return %sharding : !shard.sharding
+}
+
+// CHECK-LABEL: func @test_shard_offs_invalid_fold_multi_axis
+func.func @test_shard_offs_invalid_fold_multi_axis() -> !shard.sharding {
+  // CHECK-NOT: arith.constant
+  // CHECK: %[[POISON:.+]] = ub.poison : !shard.sharding
+  // CHECK-NOT: shard.sharding
+  // CHECK: return %[[POISON]] : !shard.sharding
+  %c3_i64 = arith.constant 3 : i64
+  %sharding = shard.sharding @grid0 split_axes = [[0, 1]] sharded_dims_offsets = [0, 1, 2, 3, 4, 5, %c3_i64] : !shard.sharding
+  return %sharding : !shard.sharding
+}
+
+// CHECK-LABEL: func @test_shard_offs_valid_fold_multi_axis
+func.func @test_shard_offs_valid_fold_multi_axis() -> !shard.sharding {
+  %c2_i64 = arith.constant 2 : i64
+  // CHECK: shard.sharding @grid0 split_axes = {{\[\[}}0, 1]] sharded_dims_offsets = [0, 2, 3, 4, 5, 6, 7] : !shard.sharding
+  %sharding = shard.sharding @grid0 split_axes = [[0, 1]] sharded_dims_offsets = [0, %c2_i64, 3, 4, 5, 6, 7] : !shard.sharding
   return %sharding : !shard.sharding
 }
 
@@ -245,4 +291,29 @@ func.func @test_duplicate_shardops_diff() -> (tensor<1024x1024xf32>, tensor<1024
   %sharded_1 = shard.shard %cst_1 to %sharding_1 : tensor<1024x1024xf32>
   // CHECK-NEXT: return [[vsharded_1]], [[vsharded]] : tensor<1024x1024xf32>, tensor<1024x1024xf32>
   return %sharded_1, %sharded_2 : tensor<1024x1024xf32>, tensor<1024x1024xf32>
+}
+
+// CHECK-LABEL: func @test_duplicate_shardops_different_blocks
+// CHECK-SAME: [[varg0:%.*]]: tensor<1024x1024xf32>, [[varg1:%.*]]: tensor<1024x1024xf32>, [[varg2:%.*]]: i1
+func.func @test_duplicate_shardops_different_blocks(%arg0: tensor<1024x1024xf32>, %arg1: tensor<1024x1024xf32>, %arg2: i1) -> (tensor<1024x1024xf32>, tensor<1024x1024xf32>) {
+  // CHECK-NEXT: [[vsharding:%.*]] = shard.sharding @grid4x4 split_axes = {{\[\[}}0]] : !shard.sharding
+  %sharding_1 = shard.sharding @grid4x4 split_axes = [[0]] : !shard.sharding
+  // CHECK-NEXT: [[vsharded:%.*]] = shard.shard [[varg0]] to [[vsharding]] : tensor<1024x1024xf32>
+  %sharded_1 = shard.shard %arg0 to %sharding_1 : tensor<1024x1024xf32>
+  // CHECK-NEXT: [[vif:%.*]] = scf.if [[varg2]] -> (tensor<1024x1024xf32>) {
+  %0 = scf.if %arg2 -> (tensor<1024x1024xf32>) {
+    // CHECK-NEXT: [[vsharding_0:%.*]] = shard.sharding @grid4x4 split_axes = {{\[\[}}1]] : !shard.sharding
+    %sharding_2 = shard.sharding @grid4x4 split_axes = [[1]] : !shard.sharding
+    // CHECK-NEXT: [[vsharded_0:%.*]] = shard.shard [[varg0]] to [[vsharding_0]] : tensor<1024x1024xf32>
+    %sharded_2 = shard.shard %arg0 to %sharding_2 : tensor<1024x1024xf32>
+    // CHECK-NEXT: scf.yield [[vsharded_0]] : tensor<1024x1024xf32>
+    scf.yield %sharded_2 : tensor<1024x1024xf32>
+  // CHECK-NEXT: } else {
+  } else {
+    // CHECK-NEXT: scf.yield [[varg1]] : tensor<1024x1024xf32>
+    scf.yield %arg1 : tensor<1024x1024xf32>
+  // CHECK-NEXT: }
+  }
+  // CHECK-NEXT: return [[vsharded]], [[vif]] : tensor<1024x1024xf32>, tensor<1024x1024xf32>
+  return %sharded_1, %0 : tensor<1024x1024xf32>, tensor<1024x1024xf32>
 }

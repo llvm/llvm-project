@@ -10,6 +10,7 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Complex/IR/Complex.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtilsCG.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -28,6 +29,9 @@ using namespace mlir::acc;
 class OpenACCUtilsReductionTest : public ::testing::Test {
 protected:
   OpenACCUtilsReductionTest() : b(&context), loc(UnknownLoc::get(&context)) {
+    DialectRegistry extensions;
+    acc::registerAllExtensions(extensions);
+    context.appendDialectRegistry(extensions);
     context.loadDialect<acc::OpenACCDialect, arith::ArithDialect,
                         complex::ComplexDialect, memref::MemRefDialect>();
   }
@@ -54,10 +58,22 @@ TEST_F(OpenACCUtilsReductionTest, translateAtomicRMWKind) {
             ReductionOperator::AccAdd);
   EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::muli),
             ReductionOperator::AccMul);
-  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::maxnumf),
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::maxs),
             ReductionOperator::AccMax);
-  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::minnumf),
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::maxu),
+            ReductionOperator::AccMax);
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::maximumf),
+            ReductionOperator::AccMaximumf);
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::maxnumf),
+            ReductionOperator::AccMaxnumf);
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::mins),
             ReductionOperator::AccMin);
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::minu),
+            ReductionOperator::AccMin);
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::minimumf),
+            ReductionOperator::AccMinimumf);
+  EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::minnumf),
+            ReductionOperator::AccMinnumf);
   EXPECT_EQ(translateAtomicRMWKind(arith::AtomicRMWKind::andi),
             ReductionOperator::AccIand);
 }
@@ -75,6 +91,18 @@ TEST_F(OpenACCUtilsReductionTest, translateACCReductionOperator) {
   EXPECT_EQ(
       *translateACCReductionOperator(ReductionOperator::AccMax, b.getF32Type()),
       arith::AtomicRMWKind::maxnumf);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMaximumf,
+                                           b.getF32Type()),
+            arith::AtomicRMWKind::maximumf);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMaxnumf,
+                                           b.getF32Type()),
+            arith::AtomicRMWKind::maxnumf);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMinimumf,
+                                           b.getF32Type()),
+            arith::AtomicRMWKind::minimumf);
+  EXPECT_EQ(*translateACCReductionOperator(ReductionOperator::AccMinnumf,
+                                           b.getF32Type()),
+            arith::AtomicRMWKind::minnumf);
   EXPECT_FALSE(translateACCReductionOperator(ReductionOperator::AccAdd,
                                              b.getIntegerType(32, false)));
 }

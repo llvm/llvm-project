@@ -40,6 +40,11 @@
 ; CHECK-DAG:  llvm.return %[[GEP]] : !llvm.ptr
 @global_gep_const_expr = internal constant ptr getelementptr (i32, ptr @global_int, i32 2)
 
+; CHECK: llvm.mlir.global internal constant @global_gep_inrange
+; CHECK: llvm.getelementptr inbounds inrange <i{{[0-9]+}}, -16, 8>
+@vt = external constant [3 x ptr]
+@global_gep_inrange = internal constant ptr getelementptr inbounds inrange(-16, 8) ([3 x ptr], ptr @vt, i64 0, i64 2)
+
 ; // -----
 
 ; Verifies that converting a reference to a global does not convert the global
@@ -187,6 +192,14 @@
 ; CHECK:  llvm.mlir.global internal constant @sectionvar("hello world")
 ; CHECK-SAME:  {addr_space = 0 : i32, dso_local, section = ".mysection"}
 @sectionvar = internal constant [11 x i8] c"hello world", section ".mysection"
+
+; // -----
+
+; partition attribute.
+
+; CHECK: llvm.mlir.global external @partitioned_var(1 : i32)
+; CHECK-SAME: partition = "part1"
+@partitioned_var = global i32 1, partition "part1"
 
 ; // -----
 
@@ -450,3 +463,10 @@ define ptr @associated_ifunc_resolver() {
 @a = external global i8, !absolute_symbol !0
 !0 = !{i64 -1, i64 -1}
 
+
+; // -----
+
+; Globals render by name only: a large initializer must not be embedded.
+; WARN: warning: unhandled associated metadata: {{.*}} on @big{{ *}}{{$}}
+@big = global [300 x i8] c"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", !associated !0
+!0 = !{ptr null}

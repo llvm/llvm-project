@@ -52,6 +52,7 @@ add_clang_library(clang-cpp
                   ${_OBJECTS}
                   LINK_LIBS
                   ${_DEPS})
+llvm_republish_generated_headers(clang-cpp ${clang_libs})
 
 configure_file(simple_version_script.map.in simple_version_script.map)
 

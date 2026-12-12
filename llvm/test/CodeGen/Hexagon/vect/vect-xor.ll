@@ -1,7 +1,9 @@
 ; RUN: llc -mtriple=hexagon -mcpu=hexagonv5 -disable-hsdr < %s | FileCheck %s
 
-; Check that the parsing succeeded.
-; CHECK: r{{[0-9]+:[0-9]+}} = xor(r{{[0-9]+:[0-9]+}},r{{[0-9]+:[0-9]+}})
+; Check that the parsing succeeded.  The vectorized clamp
+; (x < 0 ? x ^ 0x8000 : 0) is recognized as an unsigned saturating subtract
+; usubsat(x, 0x8000) and selects the vsubuh:sat instruction.
+; CHECK: r{{[0-9]+:[0-9]+}} = vsubuh(r{{[0-9]+:[0-9]+}},r{{[0-9]+:[0-9]+}}):sat
 target datalayout = "e-p:32:32:32-i64:64:64-i32:32:32-i16:16:16-i1:32:32-f64:64:64-f32:32:32-v64:64:64-v32:32:32-a0:0-n16:32"
 target triple = "hexagon"
 
@@ -34,4 +36,4 @@ polly.loop_body:                                  ; preds = %entry, %polly.loop_
   br i1 %0, label %polly.loop_body, label %polly.loop_after
 }
 
-attributes #0 = { nounwind "fp-contract-model"="standard" "frame-pointer"="non-leaf" "realign-stack" "relocation-model"="static" "ssp-buffers-size"="8" }
+attributes #0 = { nounwind "frame-pointer"="non-leaf" "realign-stack" }

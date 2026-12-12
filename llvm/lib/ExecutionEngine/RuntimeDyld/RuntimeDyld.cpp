@@ -18,6 +18,7 @@
 #include "llvm/Object/COFF.h"
 #include "llvm/Object/ELFObjectFile.h"
 #include "llvm/Support/Alignment.h"
+#include "llvm/Support/Endian.h"
 #include "llvm/Support/MSVCErrorWorkarounds.h"
 #include "llvm/Support/MathExtras.h"
 #include <mutex>
@@ -26,6 +27,7 @@
 
 using namespace llvm;
 using namespace llvm::object;
+using support::endian::write32le;
 
 #define DEBUG_TYPE "dyld"
 
@@ -474,17 +476,14 @@ static bool isRequiredForExecution(const SectionRef Section) {
     return ELFSectionRef(Section).getFlags() & ELF::SHF_ALLOC;
   if (auto *COFFObj = dyn_cast<object::COFFObjectFile>(Obj)) {
     const coff_section *CoffSection = COFFObj->getCOFFSection(Section);
-    // Avoid loading zero-sized COFF sections.
-    // In PE files, VirtualSize gives the section size, and SizeOfRawData
-    // may be zero for sections with content. In Obj files, SizeOfRawData
-    // gives the section size, and VirtualSize is always zero. Hence
-    // the need to check for both cases below.
-    bool HasContent =
-        (CoffSection->VirtualSize > 0) || (CoffSection->SizeOfRawData > 0);
+    // Zero-sized sections must still be loaded: symbols may be defined in
+    // them (e.g. a zero-sized object, like an empty struct in C, in .bss),
+    // and references to such symbols need a valid address. Sections are only
+    // emitted on demand, and a zero-sized section gets a minimal allocation.
     bool IsDiscardable =
         CoffSection->Characteristics &
         (COFF::IMAGE_SCN_MEM_DISCARDABLE | COFF::IMAGE_SCN_LNK_INFO);
-    return HasContent && !IsDiscardable;
+    return !IsDiscardable;
   }
 
   assert(isa<MachOObjectFile>(Obj));
@@ -864,6 +863,9 @@ RuntimeDyldImpl::emitSection(const ObjectFile &Obj,
     if (IsTLS) {
       auto TLSSection = MemMgr.allocateTLSSection(Allocate, Alignment.value(),
                                                   SectionID, Name);
+      if (!TLSSection.InitializationImage)
+        return make_error<RuntimeDyldError>(
+            "Unable to allocate TLS section memory");
       Addr = TLSSection.InitializationImage;
       LoadAddress = TLSSection.Offset;
     } else if (IsCode) {
@@ -978,11 +980,12 @@ uint8_t *RuntimeDyldImpl::createStubFunction(uint8_t *Addr,
     // since symbol lookup won't necessarily find a handy, in-range,
     // PLT stub for functions which could be anywhere.
     // Stub can use ip0 (== x16) to calculate address
-    writeBytesUnaligned(0xd2e00010, Addr,    4); // movz ip0, #:abs_g3:<addr>
-    writeBytesUnaligned(0xf2c00010, Addr+4,  4); // movk ip0, #:abs_g2_nc:<addr>
-    writeBytesUnaligned(0xf2a00010, Addr+8,  4); // movk ip0, #:abs_g1_nc:<addr>
-    writeBytesUnaligned(0xf2800010, Addr+12, 4); // movk ip0, #:abs_g0_nc:<addr>
-    writeBytesUnaligned(0xd61f0200, Addr+16, 4); // br ip0
+    // A64 instructions are little-endian, even for aarch64_be (BE8).
+    write32le(Addr, 0xd2e00010);      // movz ip0, #:abs_g3:<addr>
+    write32le(Addr + 4, 0xf2c00010);  // movk ip0, #:abs_g2_nc:<addr>
+    write32le(Addr + 8, 0xf2a00010);  // movk ip0, #:abs_g1_nc:<addr>
+    write32le(Addr + 12, 0xf2800010); // movk ip0, #:abs_g0_nc:<addr>
+    write32le(Addr + 16, 0xd61f0200); // br ip0
 
     return Addr;
   } else if (Arch == Triple::arm || Arch == Triple::armeb) {
@@ -1002,47 +1005,66 @@ uint8_t *RuntimeDyldImpl::createStubFunction(uint8_t *Addr,
     writeBytesUnaligned(0x0300018c, Addr + 12, 4);
     writeBytesUnaligned(0x4c000180, Addr + 16, 4);
     return Addr;
+  } else if (Arch == Triple::riscv64) {
+    // auipc t0, 0        ; t0 = address of this instruction
+    // ld    t0, 16(t0)   ; t0 = 8-byte literal at offset 16
+    // jalr  x0, 0(t0)    ; jr t0 -- rd=x0, does not clobber ra
+    // nop                ; padding, keeps the literal 8-byte-aligned
+    // <8 bytes: absolute target, filled in separately via R_RISCV_64>
+    writeBytesUnaligned(0x00000297, Addr, 4);
+    writeBytesUnaligned(0x0102b283, Addr + 4, 4);
+    writeBytesUnaligned(0x00028067, Addr + 8, 4);
+    writeBytesUnaligned(0x00000013, Addr + 12, 4);
+    return Addr;
   } else if (IsMipsO32ABI || IsMipsN32ABI) {
-    // 0:   3c010000        lui     at,%hi(addr).
-    // 4:   24210000        addiu   at,at,%lo(addr).
-    // 8:   00200008        jr      at.
+    // 0:   3c190000        lui     t9,%hi(addr).
+    // 4:   27390000        addiu   t9,t9,%lo(addr).
+    // 8:   03200008        jr      t9.
     // c:   00000000        nop.
-    const unsigned LuiATInstr = 0x3c010000, AdduiATInstr = 0x24210000;
+    const unsigned LuiT9Instr = 0x3c190000, AdduiT9Instr = 0x27390000;
     const unsigned NopInstr = 0x0;
-    unsigned JrATInstr = 0x00200008;
+    unsigned JrT9Instr = 0x03200008;
     if ((AbiVariant & ELF::EF_MIPS_ARCH) == ELF::EF_MIPS_ARCH_32R6 ||
         (AbiVariant & ELF::EF_MIPS_ARCH) == ELF::EF_MIPS_ARCH_64R6)
-      JrATInstr = 0x00200009;
+      JrT9Instr = 0x03200009;
 
-    writeBytesUnaligned(LuiATInstr, Addr, 4);
-    writeBytesUnaligned(AdduiATInstr, Addr + 4, 4);
-    writeBytesUnaligned(JrATInstr, Addr + 8, 4);
+    writeBytesUnaligned(LuiT9Instr, Addr, 4);
+    writeBytesUnaligned(AdduiT9Instr, Addr + 4, 4);
+    writeBytesUnaligned(JrT9Instr, Addr + 8, 4);
     writeBytesUnaligned(NopInstr, Addr + 12, 4);
     return Addr;
   } else if (IsMipsN64ABI) {
-    // 0:   3c010000        lui     at,%highest(addr).
-    // 4:   64210000        daddiu  at,at,%higher(addr).
-    // 8:   00010C38        dsll    at,at,16.
-    // c:   64210000        daddiu  at,at,%hi(addr).
-    // 10:  00010C38        dsll    at,at,16.
-    // 14:  64210000        daddiu  at,at,%lo(addr).
-    // 18:  00200008        jr      at.
+    // 0:   3c190000        lui     t9,%highest(addr).
+    // 4:   67390000        daddiu  t9,t9,%higher(addr).
+    // 8:   0019CC38        dsll    t9,t9,16.
+    // c:   67390000        daddiu  t9,t9,%hi(addr).
+    // 10:  0019CC38        dsll    t9,t9,16.
+    // 14:  67390000        daddiu  t9,t9,%lo(addr).
+    // 18:  03200008        jr      t9.
     // 1c:  00000000        nop.
-    const unsigned LuiATInstr = 0x3c010000, DaddiuATInstr = 0x64210000,
-                   DsllATInstr = 0x10c38;
+    const unsigned LuiT9Instr = 0x3c190000, DaddiuT9Instr = 0x67390000,
+                   DsllT9Instr = 0x19CC38;
     const unsigned NopInstr = 0x0;
-    unsigned JrATInstr = 0x00200008;
+    unsigned JrT9Instr = 0x03200008;
     if ((AbiVariant & ELF::EF_MIPS_ARCH) == ELF::EF_MIPS_ARCH_64R6)
-      JrATInstr = 0x00200009;
+      JrT9Instr = 0x03200009;
 
-    writeBytesUnaligned(LuiATInstr, Addr, 4);
-    writeBytesUnaligned(DaddiuATInstr, Addr + 4, 4);
-    writeBytesUnaligned(DsllATInstr, Addr + 8, 4);
-    writeBytesUnaligned(DaddiuATInstr, Addr + 12, 4);
-    writeBytesUnaligned(DsllATInstr, Addr + 16, 4);
-    writeBytesUnaligned(DaddiuATInstr, Addr + 20, 4);
-    writeBytesUnaligned(JrATInstr, Addr + 24, 4);
+    writeBytesUnaligned(LuiT9Instr, Addr, 4);
+    writeBytesUnaligned(DaddiuT9Instr, Addr + 4, 4);
+    writeBytesUnaligned(DsllT9Instr, Addr + 8, 4);
+    writeBytesUnaligned(DaddiuT9Instr, Addr + 12, 4);
+    writeBytesUnaligned(DsllT9Instr, Addr + 16, 4);
+    writeBytesUnaligned(DaddiuT9Instr, Addr + 20, 4);
+    writeBytesUnaligned(JrT9Instr, Addr + 24, 4);
     writeBytesUnaligned(NopInstr, Addr + 28, 4);
+    return Addr;
+  } else if (Arch == Triple::ppc) {
+    // Load the target address into r12 and branch to it. r12 is volatile
+    // and is not used to pass arguments.
+    writeInt32BE(Addr, 0x3D800000);      // lis   r12, hi(addr)
+    writeInt32BE(Addr + 4, 0x618C0000);  // ori   r12, r12, lo(addr)
+    writeInt32BE(Addr + 8, 0x7D8903A6);  // mtctr r12
+    writeInt32BE(Addr + 12, 0x4E800420); // bctr
     return Addr;
   } else if (Arch == Triple::ppc64 || Arch == Triple::ppc64le) {
     // Depending on which version of the ELF ABI is in use, we need to
@@ -1299,7 +1321,7 @@ RuntimeDyld::MemoryManager::allocateTLSSection(uintptr_t Size,
                                                unsigned Alignment,
                                                unsigned SectionID,
                                                StringRef SectionName) {
-  report_fatal_error("allocation of TLS not implemented");
+  return {};
 }
 
 void RuntimeDyld::MemoryManager::anchor() {}

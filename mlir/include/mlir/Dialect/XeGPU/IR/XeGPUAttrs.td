@@ -16,7 +16,26 @@ include "mlir/IR/EnumAttr.td"
 class XeGPUAttr<string name, string attrMnemonic, list<Trait> traits = [],
                 string baseCppClass = "::mlir::Attribute">
     : AttrDef<XeGPU_Dialect, name, traits, baseCppClass> {
+  let cppIncludes = ["mlir/Dialect/XeGPU/IR/XeGPU.h"];
   let mnemonic = attrMnemonic;
+}
+
+//===----------------------------------------------------------------------===//
+// XeGPU Memory Scope Enums.
+//===----------------------------------------------------------------------===//
+def XeGPU_MemorySpaceGlobal: I32EnumAttrCase<"Global", 0, "global">;
+def XeGPU_MemorySpaceShared: I32EnumAttrCase<"SLM", 3, "slm">;
+def XeGPU_MemorySpace: I32EnumAttr<"MemorySpace",
+      "The address space of the memory the tensor descriptor is created for",
+      [XeGPU_MemorySpaceGlobal, XeGPU_MemorySpaceShared]> {
+  let genSpecializedAttr = 0;
+  let cppNamespace = "::mlir::xegpu";
+}
+
+def XeGPU_MemorySpaceAttr:
+  EnumAttr<XeGPU_Dialect, XeGPU_MemorySpace, "memory_space"> {
+    let summary = [{Describe the location of data described by a `TensorDesc`:
+                 Global device memory (`Global`) or Shared local memory (`SLM`).}];
 }
 
 class XeGPU_TensorDescAttr<string name, string attrMnemonic, list<Trait> traits = [],
@@ -42,8 +61,8 @@ def XeGPU_BlockTensorDescAttr: XeGPU_TensorDescAttr<"BlockTensorDesc", "block_td
   }];
 
   let parameters = (ins
-    DefaultValuedParameter<
-      "MemorySpaceAttr",
+    DefaultValuedEnumAttrParameter<
+      XeGPU_MemorySpaceAttr,
       "MemorySpaceAttr::get($_ctxt, xegpu::MemorySpace::Global)",
       "Data memory location">: $memory_space,
     DefaultValuedParameter<
@@ -71,26 +90,6 @@ def XeGPU_BlockTensorDescAttr: XeGPU_TensorDescAttr<"BlockTensorDesc", "block_td
   }];
 
 }
-
-//===----------------------------------------------------------------------===//
-// XeGPU Memory Scope Enums.
-//===----------------------------------------------------------------------===//
-def XeGPU_MemorySpaceGlobal: I32EnumAttrCase<"Global", 0, "global">;
-def XeGPU_MemorySpaceShared: I32EnumAttrCase<"SLM", 3, "slm">;
-def XeGPU_MemorySpace: I32EnumAttr<"MemorySpace",
-      "The address space of the memory the tensor descritor is created for",
-      [XeGPU_MemorySpaceGlobal, XeGPU_MemorySpaceShared]> {
-  let genSpecializedAttr = 0;
-  let cppNamespace = "::mlir::xegpu";
-}
-
-def XeGPU_MemorySpaceAttr:
-  EnumAttr<XeGPU_Dialect, XeGPU_MemorySpace, "memory_space"> {
-    let summary = [{Describe the location of data described by a `TensorDesc`:
-                 Global device memory (`Global`) or Shared local memory (`SLM`).}];
-    let assemblyFormat = "$value";
-}
-
 //===----------------------------------------------------------------------===//
 // XeGPU Cache Enums.
 //===----------------------------------------------------------------------===//
@@ -112,7 +111,6 @@ def XeGPU_CachePolicyEnums : I32EnumAttr<"CachePolicy", "Cache policy",
 def XeGPU_CacheHintAttr
   : EnumAttr<XeGPU_Dialect, XeGPU_CachePolicyEnums, "cache_hint"> {
     let summary = [{Describe the cache settings for prefetch/load/store operators}];
-    let assemblyFormat = "`<` $value `>`";
 }
 
 def XeGPU_FenceScopeWorkgroup: I32EnumAttrCase<"Workgroup", 0, "workgroup">;
@@ -129,7 +127,6 @@ def XeGPU_FenceScopeAttr:
     let summary = [{Describes the scope of fence.
                     "workgroup" means that the scope is within each work group.
                     "gpu" means the scope is across work groups within the gpu.}];
-    let assemblyFormat = "$value";
 }
 
 //===----------------------------------------------------------------------===//
@@ -150,7 +147,6 @@ def XeGPU_LaneShuffleModeAttr:
                     "pack" gathers a lane's elements into consecutive logical
                     positions. "unpack" scatters them back out, strided by the
                     subgroup size.}];
-    let assemblyFormat = "$value";
 }
 
 def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
@@ -193,9 +189,23 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
     InterfaceMethod<"Get the effective LaneData of the layout attribute as integer array",
                     "SmallVector<int64_t>",
                     "getEffectiveLaneDataAsInt">,
-    InterfaceMethod<"Get the effective order of the layout attribute as integer array",
+    InterfaceMethod<[{Get the effective order of the layout attribute as integer array.
+                      For a SliceAttr this is the parent order with the sliced dims
+                      removed, which loses where the sliced dims sit in the order; see
+                      `getIdStrides`.}],
                     "SmallVector<int64_t>",
                     "getEffectiveOrderAsInt">,
+    InterfaceMethod<[{Get the stride of each dim in the linear id at `kind` level
+                      (Subgroup or Lane): the id is delinearized so that dim `d` gets
+                      coordinate `id / stride[d] % layout[d]`. For a SliceAttr these are
+                      the parent's strides on the kept dims, which, unlike the effective
+                      order, account for the sliced dims. Example:
+                      slice<lane_layout = [4, 2], dims = [1]> (default order) has stride
+                      [2], so lane `l` owns row `l / 2`, while lane_layout = [4] has
+                      stride [1]. Empty when there is no layout at `kind` level.}],
+                    "SmallVector<int64_t>",
+                    "getIdStrides",
+                    (ins "xegpu::LayoutKind": $kind)>,
     InterfaceMethod<"Derive a new layout by dropping sgLayout and sgData",
                     "xegpu::DistributeLayoutAttr",
                     "dropSgLayoutAndData">,
@@ -231,7 +241,9 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
                     (ins "SmallVector<int64_t>": $dimGroup)>,
     InterfaceMethod<[{Derive a new layout by collapsing dimensions.
                       `dimGroup` specifies a group of adjacent dimensions that are collapsed into
-                       a single dimension in the derived layout.}],
+                       a single dimension in the derived layout. At each level, the group's
+                       distributed dims must be walked contiguously from the innermost to the
+                       outermost. Returns null otherwise.}],
                     "xegpu::DistributeLayoutAttr",
                     "collapseDims",
                     (ins "SmallVector<int64_t>": $dimGroup)>,
@@ -650,6 +662,9 @@ def XeGPU_LayoutAttr : XeGPUAttr<"Layout", "layout", [DistributeLayoutAttr]> {
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other) { return false; }
 
+    /// Get the stride of each dim in the linear id at `kind` level.
+    SmallVector<int64_t> getIdStrides(xegpu::LayoutKind kind) const;
+
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);
 
@@ -711,6 +726,9 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
       return getParent().getNumSubgroups();
     }
 
+    /// Note: returns the order of the flattened parent, whose rank is the
+    /// parent rank, not getRank(). Use getEffectiveOrderAsInt() for an order
+    /// over this layout's dims.
     DenseI32ArrayAttr getOrder() const {
       SliceAttr attr = flatten();
       auto parent = dyn_cast<LayoutAttr>(attr.getParent());
@@ -893,6 +911,10 @@ def XeGPU_SliceAttr : XeGPUAttr<"Slice", "slice", [DistributeLayoutAttr]> {
 
     /// Check if this is slice of some other layout.
     bool isSliceOf(const xegpu::DistributeLayoutAttr &other);
+
+    /// Get the stride of each dim in the linear id at `kind` level: the
+    /// parent's strides on the kept dims.
+    SmallVector<int64_t> getIdStrides(xegpu::LayoutKind kind) const;
 
     /// Check if this layout is equal to another layout.
     bool isEqualTo(const xegpu::DistributeLayoutAttr &other);

@@ -48,6 +48,7 @@ public:
   bool run();
   bool visitInstruction(Instruction &I) { return false; }
   bool visitAnd(BinaryOperator &BO);
+  bool visitMul(BinaryOperator &BO);
   bool visitIntrinsicInst(IntrinsicInst &I);
   bool expandVPStrideLoad(IntrinsicInst &I);
   bool expandMulReduction(IntrinsicInst &I);
@@ -115,6 +116,79 @@ bool RISCVCodeGenPrepareImpl::visitAnd(BinaryOperator &BO) {
   return true;
 }
 
+// Look for (mul (zext X), (splat Y)) where zext is doubling the
+// element size and Y is known to be zero extended. Replace with
+// (mul (zext X), (zext (splat (trunc Y)))) to encourage the use of
+// widening multiply. Only do this if the splat isn't already in the same
+// basic block as the mul. We put the zext with the mul and the new
+// splat and trunc in the basic block with the original splat.
+// We only need to do this when sinkSplatOperands() is false, otherwise
+// CodeGenPrepare will just sink the splat and SelectionDAG can sort it out.
+// TODO: Extend to sign extend or mismatched extends.
+bool RISCVCodeGenPrepareImpl::visitMul(BinaryOperator &BO) {
+  using namespace PatternMatch;
+
+  if (!ST->hasVInstructions() || ST->sinkSplatOperands())
+    return false;
+
+  Value *LHS = BO.getOperand(0);
+  Value *RHS = BO.getOperand(1);
+
+  // Canonicalize zext to the LHS.
+  if (isa<ZExtInst>(RHS))
+    std::swap(LHS, RHS);
+
+  // LHS should be a zext.
+  Value *ZExtSrc;
+  if (!match(LHS, m_ZExt(m_Value(ZExtSrc))))
+    return false;
+
+  // RHS should be a splat shuffle.
+  Value *SplatVal;
+  Instruction *RHSI;
+  if (!match(RHS, m_Instruction(RHSI, m_OneUse(m_Splat(m_Value(SplatVal))))))
+    return false;
+
+  // zext should be in the same basic block as the mul.
+  if (cast<Instruction>(LHS)->getParent() != BO.getParent())
+    return false;
+
+  // The extend should be doubling.
+  unsigned Size = BO.getType()->getScalarSizeInBits();
+  unsigned SrcSize = ZExtSrc->getType()->getScalarSizeInBits();
+  if (Size != SrcSize * 2)
+    return false;
+
+  // Types should be legal.
+  if (Size != 64 && Size != 32 && Size != 16)
+    return false;
+  if (Size == 64 && !ST->hasVInstructionsI64())
+    return false;
+
+  // Splat should be in another basic block.
+  if (RHSI->getParent() == BO.getParent())
+    return false;
+
+  // Make sure we can freely truncate the value.
+  KnownBits Known = computeKnownBits(SplatVal, *DL);
+  if (Known.countMaxActiveBits() > SrcSize)
+    return false;
+
+  VectorType *VecTy = cast<VectorType>(ZExtSrc->getType());
+  Type *ScalarTy = VecTy->getElementType();
+  IRBuilder<> Builder(RHSI);
+  Value *Splat = Builder.CreateVectorSplat(
+      VecTy->getElementCount(), Builder.CreateTrunc(SplatVal, ScalarTy));
+
+  Builder.SetInsertPoint(&BO);
+  Value *NewZExt = Builder.CreateZExt(Splat, BO.getType());
+
+  RHSI->replaceAllUsesWith(NewZExt);
+  RHSI->eraseFromParent();
+
+  return true;
+}
+
 // With EVL tail folding, an AnyOf reduction will generate an i1 vp.merge like
 // follows:
 //
@@ -158,9 +232,12 @@ bool RISCVCodeGenPrepareImpl::widenVPMerge(Instruction *Root) {
   if (!match(Root, m_CombineOr(m_VPMerge, m_Freeze(m_VPMerge))))
     return false;
 
-  if (!Phi->hasOneUse() || Phi->getNumIncomingValues() != 2 ||
-      !match(Phi->getIncomingValue(0), m_Zero()) ||
-      Phi->getIncomingValue(1) != Root)
+  if (!Phi->hasOneUse() || Phi->getNumIncomingValues() != 2)
+    return false;
+  unsigned BackedgeIdx = Phi->getIncomingValue(1) == Root ? 1 : 0;
+  unsigned StartIdx = 1 - BackedgeIdx;
+  if (!match(Phi->getIncomingValue(StartIdx), m_Zero()) ||
+      Phi->getIncomingValue(BackedgeIdx) != Root)
     return false;
 
   Type *WideTy =
@@ -170,20 +247,20 @@ bool RISCVCodeGenPrepareImpl::widenVPMerge(Instruction *Root) {
   IRBuilder<> Builder(Phi);
   PHINode *WidePhi = Builder.CreatePHI(WideTy, 2);
   WidePhi->addIncoming(ConstantAggregateZero::get(WideTy),
-                       Phi->getIncomingBlock(0));
+                       Phi->getIncomingBlock(StartIdx));
   Builder.SetInsertPoint(Root);
   Value *WideTrue = Builder.CreateZExt(True, WideTy);
   Value *WideMerge = Builder.CreateIntrinsic(Intrinsic::vp_merge, {WideTy},
                                              {Mask, WideTrue, WidePhi, EVL});
   if (isa<FreezeInst>(Root))
     WideMerge = Builder.CreateFreeze(WideMerge);
-  WidePhi->addIncoming(WideMerge, Phi->getIncomingBlock(1));
+  WidePhi->addIncoming(WideMerge, Phi->getIncomingBlock(BackedgeIdx));
   Value *Trunc = Builder.CreateTrunc(WideMerge, Root->getType());
 
   Root->replaceAllUsesWith(Trunc);
 
   // Break the cycle and delete the old chain.
-  Phi->setIncomingValue(1, Phi->getIncomingValue(0));
+  Phi->setIncomingValue(BackedgeIdx, Phi->getIncomingValue(StartIdx));
   llvm::RecursivelyDeleteTriviallyDeadInstructions(Root);
 
   return true;
@@ -294,12 +371,25 @@ bool RISCVCodeGenPrepareImpl::expandMulReduction(IntrinsicInst &II) {
   if (II.getIntrinsicID() != Intrinsic::vector_reduce_mul)
     return false;
 
-  if (!ST->hasVInstructions())
+  if (!ST->hasVInstructions() || ST->hasStdExtP())
     return false;
 
   Value *TmpVec = II.getArgOperand(0);
   auto *VecTy = cast<VectorType>(TmpVec->getType());
-  unsigned EltSize = VecTy->getScalarSizeInBits();
+
+  // Type legalization may widen to a power-of-two element count.
+  unsigned NumElts = VecTy->getElementCount().getKnownMinValue();
+  if (!isUInt<32>(PowerOf2Ceil(NumElts)))
+    return false;
+
+  const auto *TLI = ST->getTargetLowering();
+  EVT VT = TLI->getValueType(*DL, VecTy);
+  EVT LegalVT = TLI->getLegalTypeToTransformTo(II.getContext(), VT);
+  if (!LegalVT.isVector() ||
+      !TLI->isLegalElementTypeForRVV(LegalVT.getVectorElementType()))
+    return false;
+
+  unsigned EltSize = LegalVT.getScalarSizeInBits();
 
   if (auto *ScalTy = dyn_cast<ScalableVectorType>(VecTy)) {
     unsigned MinElts = ScalTy->getMinNumElements();
@@ -322,7 +412,8 @@ bool RISCVCodeGenPrepareImpl::expandMulReduction(IntrinsicInst &II) {
     }
 
     unsigned M1MinElts = RISCV::RVVBitsPerBlock / EltSize;
-    if (MinElts <= M1MinElts || !isPowerOf2_32(MinElts / M1MinElts))
+    if (MinElts <= M1MinElts || MinElts % M1MinElts != 0 ||
+        !isPowerOf2_32(MinElts / M1MinElts))
       return false;
 
     IRBuilder<> Builder(&II);

@@ -325,18 +325,11 @@ bool CompilerType::HasPointerAuthQualifier() const {
   return false;
 }
 
-bool CompilerType::IsPointerToScalarType() const {
-  if (!IsValid())
-    return false;
-
-  return IsPointerType() && GetPointeeType().IsScalarType();
-}
-
-bool CompilerType::IsArrayOfScalarType() const {
-  CompilerType element_type;
-  if (IsArrayType(&element_type))
-    return element_type.IsScalarType();
-  return false;
+std::optional<lldb::addr_space_t> CompilerType::GetTargetAddressSpace() const {
+  if (IsValid())
+    if (auto type_system_sp = GetTypeSystem())
+      return type_system_sp->GetTargetAddressSpace(m_type);
+  return std::nullopt;
 }
 
 bool CompilerType::IsBeingDefined() const {
@@ -455,7 +448,7 @@ bool CompilerType::IsBasicType() const {
 std::string CompilerType::TypeDescription() {
   auto name = GetTypeName();
   auto canonical_name = GetCanonicalType().GetTypeName();
-  if (name.IsEmpty() || canonical_name.IsEmpty())
+  if (name.empty() || canonical_name.empty())
     return "''"; // Should not happen, unless the input is broken somehow.
 
   if (name == canonical_name)
@@ -469,9 +462,8 @@ bool CompilerType::CompareTypes(CompilerType rhs) const {
   if (*this == rhs)
     return true;
 
-  const ConstString name = GetFullyUnqualifiedType().GetTypeName();
-  const ConstString rhs_name = rhs.GetFullyUnqualifiedType().GetTypeName();
-  return name == rhs_name;
+  return GetFullyUnqualifiedType().GetTypeName() ==
+         rhs.GetFullyUnqualifiedType().GetTypeName();
 }
 
 const char *CompilerType::GetTypeTag() {
@@ -520,27 +512,27 @@ size_t CompilerType::GetPointerByteSize() const {
   return 0;
 }
 
-ConstString CompilerType::GetTypeName(bool BaseOnly) const {
+std::string CompilerType::GetTypeName(bool BaseOnly) const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetTypeName(m_type, BaseOnly);
   }
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
-ConstString CompilerType::GetDisplayTypeName() const {
+std::string CompilerType::GetDisplayTypeName() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetDisplayTypeName(m_type);
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
-ConstString CompilerType::GetMangledTypeName() const {
+std::string CompilerType::GetMangledTypeName() const {
   if (IsValid()) {
     if (auto type_system_sp = GetTypeSystem())
       return type_system_sp->GetMangledTypeName(m_type);
   }
-  return ConstString("<invalid>");
+  return "<invalid>";
 }
 
 uint32_t CompilerType::GetTypeInfo(
@@ -695,6 +687,14 @@ CompilerType CompilerType::AddPtrAuthModifier(uint32_t payload) const {
   return CompilerType();
 }
 
+llvm::Expected<CompilerType>
+CompilerType::AddAddressSpaceModifier(lldb::addr_space_t address_space) const {
+  if (IsValid())
+    if (auto type_system_sp = GetTypeSystem())
+      return type_system_sp->AddAddressSpaceModifier(m_type, address_space);
+  return llvm::createStringError(std::errc::invalid_argument, "invalid type");
+}
+
 CompilerType CompilerType::GetLValueReferenceType() const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
@@ -780,6 +780,13 @@ CompilerType::GetByteSize(ExecutionContextScope *exe_scope) const {
   return (*bit_size_or_err + 7) / 8;
 }
 
+std::optional<uint64_t> CompilerType::GetByteStride() const {
+  if (IsValid())
+    if (auto type_system_sp = GetTypeSystem())
+      return type_system_sp->GetByteStride(m_type);
+  return {};
+}
+
 std::optional<size_t>
 CompilerType::GetTypeBitAlign(ExecutionContextScope *exe_scope) const {
   if (IsValid())
@@ -820,8 +827,7 @@ lldb::BasicType CompilerType::GetBasicTypeEnumeration() const {
 }
 
 void CompilerType::ForEachEnumerator(
-    std::function<bool(const CompilerType &integer_type,
-                       ConstString name,
+    std::function<bool(const CompilerType &integer_type, llvm::StringRef name,
                        const llvm::APSInt &value)> const &callback) const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
@@ -898,23 +904,16 @@ llvm::Expected<CompilerType> CompilerType::GetDereferencedType(
   return CompilerType();
 }
 
-llvm::Expected<CompilerType> CompilerType::GetChildCompilerTypeAtIndex(
+llvm::Expected<ChildTypeInfo> CompilerType::GetChildAtIndex(
     ExecutionContext *exe_ctx, size_t idx, bool transparent_pointers,
     bool omit_empty_base_classes, bool ignore_array_bounds,
-    std::string &child_name, uint32_t &child_byte_size,
-    int32_t &child_byte_offset, uint32_t &child_bitfield_bit_size,
-    uint32_t &child_bitfield_bit_offset, bool &child_is_base_class,
-    bool &child_is_deref_of_parent, ValueObject *valobj,
-    uint64_t &language_flags) const {
+    ValueObject *valobj) const {
   if (IsValid())
     if (auto type_system_sp = GetTypeSystem())
-      return type_system_sp->GetChildCompilerTypeAtIndex(
+      return type_system_sp->GetChildAtIndex(
           m_type, exe_ctx, idx, transparent_pointers, omit_empty_base_classes,
-          ignore_array_bounds, child_name, child_byte_size, child_byte_offset,
-          child_bitfield_bit_size, child_bitfield_bit_offset,
-          child_is_base_class, child_is_deref_of_parent, valobj,
-          language_flags);
-  return CompilerType();
+          ignore_array_bounds, valobj);
+  return ChildTypeInfo();
 }
 
 // Look for a child member (doesn't include base classes, but it does include

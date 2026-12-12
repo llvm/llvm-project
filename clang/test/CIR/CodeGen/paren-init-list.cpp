@@ -12,8 +12,8 @@ struct CompleteS {
 
 void cxx_paren_list_init_expr() { CompleteS a(1, 'a'); }
 
-// CIR-DAG: cir.global "private" constant cir_private @[[PAREN_A:.*]] = #cir.const_record<{#cir.int<1> : !s32i, #cir.int<97> : !s8i}> : !rec_CompleteS
-// LLVM-DAG: @[[PAREN_A:.*]] = private constant %struct.CompleteS { i32 1, i8 97 }
+// CIR-DAG: cir.global "private" constant cir_private unnamed_addr @[[PAREN_A:.*]] = #cir.const_record<{#cir.int<1> : !s32i, #cir.int<97> : !s8i}> : !rec_CompleteS
+// LLVM-DAG: @[[PAREN_A:.*]] = private unnamed_addr constant %struct.CompleteS { i32 1, i8 97 }
 
 // CIR: %[[A_ADDR:.*]] = cir.alloca "a" {{.*}} init : !cir.ptr<!rec_CompleteS>
 // CIR: %[[CONST:.*]] = cir.get_global @[[PAREN_A]] : !cir.ptr<!rec_CompleteS>
@@ -51,7 +51,7 @@ void test_init_list_with_dtor() {
 // CIR:   cir.cleanup.scope {
 // CIR:     cir.yield
 // CIR:   } cleanup normal {
-// CIR:     cir.call @_ZN5OuterD1Ev(%[[O]]) nothrow : (!cir.ptr<!rec_Outer> {llvm.align = 4 : i64, llvm.dereferenceable = 8 : i64, llvm.nonnull, llvm.noundef}) -> ()
+// CIR:     cir.call @_ZN5OuterD1Ev(%[[O]]) nothrow : (!cir.ptr<!rec_Outer> {llvm.align = 4 : i64, llvm.dead_on_return = 8 : i64, llvm.dereferenceable = 8 : i64, llvm.nonnull, llvm.noundef}) -> ()
 // CIR:     cir.yield
 // CIR:   }
 // CIR:   cir.return
@@ -59,20 +59,20 @@ void test_init_list_with_dtor() {
 
 // LLVM: define {{.*}} void @_Z24test_init_list_with_dtorv
 // LLVM:   %[[O:.*]] = alloca %struct.Outer
-// LLVM:   %[[O_ADDR:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %[[O]], i32 0, i32 0
-// LLVM:   %[[H_ADDR:.*]] = getelementptr inbounds nuw %struct.HasDtor, ptr %[[O_ADDR]], i32 0, i32 0
+// LLVM:   %[[O_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O]], i64 0
+// LLVM:   %[[H_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O_ADDR]], i64 0
 // LLVM:   store i32 1, ptr %[[H_ADDR]]
-// LLVM:   %[[X_ADDR:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %[[O]], i32 0, i32 1
+// LLVM:   %[[X_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O]], i64 4
 // LLVM:   store i32 2, ptr %[[X_ADDR]]
 // LLVM:   call void @_ZN5OuterD1Ev(ptr{{.*}} %[[O]])
 // LLVM:   ret void
 
 // OGCG: define {{.*}} void @_Z24test_init_list_with_dtorv
 // OGCG:   %[[O:.*]] = alloca %struct.Outer
-// OGCG:   %[[O_ADDR:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %[[O]], i32 0, i32 0
-// OGCG:   %[[H_ADDR:.*]] = getelementptr inbounds nuw %struct.HasDtor, ptr %[[O_ADDR]], i32 0, i32 0
+// OGCG:   %[[O_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O]], i64 0
+// OGCG:   %[[H_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O_ADDR]], i64 0
 // OGCG:   store i32 1, ptr %[[H_ADDR]]
-// OGCG:   %[[X_ADDR:.*]] = getelementptr inbounds nuw %struct.Outer, ptr %[[O]], i32 0, i32 1
+// OGCG:   %[[X_ADDR:.*]] = getelementptr inbounds nuw i8, ptr %[[O]], i64 4
 // OGCG:   store i32 2, ptr %[[X_ADDR]]
 // OGCG:   call void @_ZN5OuterD1Ev(ptr{{.*}} %[[O]])
 // OGCG:   ret void

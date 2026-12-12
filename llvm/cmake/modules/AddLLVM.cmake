@@ -80,6 +80,13 @@ function(llvm_update_compile_flags name)
 endfunction()
 
 function(llvm_update_pch name)
+  get_target_property(mode ${name} LLVM_ABI_MODE)
+  if(NOT mode)
+    message(FATAL_ERROR
+      "llvm_update_pch: ${name} has no LLVM_ABI_MODE, "
+      "call llvm_update_abi_definitions() first")
+  endif()
+
   if(LLVM_REQUIRES_RTTI OR LLVM_REQUIRES_EH)
     # Non-default RTTI/EH results in incompatible flags, precluding PCH reuse.
     set(ARG_DISABLE_PCH_REUSE ON)
@@ -139,11 +146,129 @@ function(llvm_update_pch name)
       set_target_properties(${name} PROPERTIES LLVM_PCH_PRIORITY ${pch_priority})
     endif()
   elseif(pch_reuse AND NOT ARG_DISABLE_PCH_REUSE)
-    message(DEBUG "Using PCH ${pch_reuse} for ${name} (prio ${pch_priority})")
-    target_precompile_headers(${name} REUSE_FROM ${pch_reuse})
+    get_target_property(provider_mode ${pch_reuse} LLVM_ABI_MODE)
+    if("${mode}" STREQUAL "${provider_mode}")
+      # Same ABI mode: reuse the provider's PCH directly.
+      message(DEBUG "Using PCH ${pch_reuse} for ${name} (prio ${pch_priority})")
+      target_precompile_headers(${name} REUSE_FROM ${pch_reuse})
+    else()
+      # Different ABI mode: reuse the provider's variant for ours, if it exists.
+      set(variant "${pch_reuse}_pch_${mode}")
+      if(TARGET ${variant})
+        message(DEBUG "Using PCH ${variant} for ${name} (prio ${pch_priority})")
+        target_precompile_headers(${name} REUSE_FROM ${variant})
+        # The variant must be linked for MSVC.
+        target_link_libraries(${name} PRIVATE $<BUILD_LOCAL_INTERFACE:${variant}>)
+        # Record the variant so that libraries and executables can link it.
+        set_target_properties(${name} PROPERTIES LLVM_PCH_VARIANT ${variant})
+      else()
+        message(DEBUG "Using NO PCH for ${name} (${pch_reuse} has no ${mode} variant)")
+      endif()
+    endif()
   else()
     message(DEBUG "Using NO PCH for ${name}")
   endif()
+endfunction()
+
+# These are all of the compile definitions used by the ABI modes (see below).
+set(LLVM_ABI_DEFINITIONS_none "")
+set(LLVM_ABI_DEFINITIONS_export LLVM_EXPORTS LLVM_C_EXPORTS)
+set(LLVM_ABI_DEFINITIONS_import "")
+set(LLVM_ABI_DEFINITIONS_static LLVM_BUILD_STATIC)
+
+# llvm_update_abi_definitions(<name> [COMPONENT_LIB] [DISABLE_LLVM_LINK_LLVM_DYLIB])
+#
+# Add to target <name> the compile definitions that select how the export
+# annotations (LLVM_ABI, LLVM_C_ABI, ...) expand in its sources, and record the
+# resulting ABI mode in its LLVM_ABI_MODE property:
+#   none
+#     The target does not need to select a particular mode. Outside of Windows
+#     with MSVC/clang-cl, this is the only mode.
+#   export
+#     The target is a component library built into the LLVM DLL.
+#   import
+#     The target links the LLVM DLL.
+#   static
+#     The target links the LLVM libraries statically.
+#
+# The arguments (COMPONENT_LIB, DISABLE_LLVM_LINK_LLVM_DYLIB) are the same ones
+# used by add_llvm_library() and add_llvm_executable().
+function(llvm_update_abi_definitions name)
+  cmake_parse_arguments(ARG "COMPONENT_LIB;DISABLE_LLVM_LINK_LLVM_DYLIB" "" ""
+    ${ARGN})
+  if(NOT WIN32 OR MINGW OR NOT LLVM_BUILD_LLVM_DYLIB)
+    # Nothing to select when not building a DLL for Windows with MSVC/clang-cl.
+    set(mode none)
+  elseif(ARG_COMPONENT_LIB)
+    # This is a component library of LLVM, export its symbols.
+    set(mode export)
+  elseif(LLVM_LINK_LLVM_DYLIB AND NOT ARG_DISABLE_LLVM_LINK_LLVM_DYLIB)
+    # This target imports the annotated symbols from the shared library.
+    set(mode import)
+  else()
+    # This target links the annotated symbols statically.
+    set(mode static)
+  endif()
+  set_property(TARGET ${name} PROPERTY LLVM_ABI_MODE ${mode})
+  target_compile_definitions(${name} PRIVATE ${LLVM_ABI_DEFINITIONS_${mode}})
+endfunction()
+
+# llvm_add_pch_variants(<name> <header> [DEPENDS <targets>...])
+#
+# Give PCH provider <name>, with a certain LLVM_ABI_MODE, variants of its
+# precompiled header for every other ABI mode of this build, named
+# <name>_pch_<other mode>. This is used to provide the appropriate PCH for
+# consumers of <name>, depending on the own ABI mode.
+#
+# The variants are static libraries with a single empty source file, so its
+# only products are the PCH and the object that creates it. On MSVC, the object
+# that creates a PCH must be linked every every image that reuses it, so the
+# variants are linked into each consumer that needs them.
+#
+#   <header>
+#     The header the provider precompiles.
+#   DEPENDS
+#     The provider's dependencies.
+function(llvm_add_pch_variants name header)
+  cmake_parse_arguments(ARG "" "" "DEPENDS" ${ARGN})
+  get_target_property(mode ${name} LLVM_ABI_MODE)
+  if(mode STREQUAL "none")
+    return()
+  endif()
+
+  # Determine the other ABI modes for which to create PCH variants.
+  set(modes export import static)
+  list(REMOVE_ITEM modes ${mode})
+
+  # Create an empty translation unit to be used by all PCH variants.
+  set(empty_tu "${CMAKE_BINARY_DIR}/CMakeFiles/llvm_pch_variant_empty.cpp")
+  file(CONFIGURE OUTPUT "${empty_tu}" CONTENT
+       "// Intentionally empty; carries a shared PCH object.\n")
+  get_subproject_title(subproject_title)
+
+  foreach(variant_mode ${modes})
+    # Create the variant library.
+    set(variant_name "${name}_pch_${variant_mode}")
+    add_library(${variant_name} STATIC EXCLUDE_FROM_ALL "${empty_tu}")
+
+    # Set up the library compile flags and modes.
+    llvm_update_compile_flags(${variant_name})
+    target_compile_definitions(${variant_name} PRIVATE
+      ${LLVM_ABI_DEFINITIONS_${variant_mode}})
+    if(LLVM_BUILD_LLVM_DYLIB AND NOT LLVM_DYLIB_EXPORT_INLINES AND
+       MSVC AND CMAKE_CXX_COMPILER_ID MATCHES Clang)
+      target_compile_options(${variant_name} PRIVATE /Zc:dllexportInlines-)
+    endif()
+    target_precompile_headers(${variant_name} PRIVATE
+      $<$<COMPILE_LANGUAGE:CXX>:${header}>)
+    set_target_properties(${variant_name} PROPERTIES
+      FOLDER "${subproject_title}/Precompiled Headers")
+
+    # Set up the target dependencies.
+    if(ARG_DEPENDS)
+      add_dependencies(${variant_name} ${ARG_DEPENDS})
+    endif()
+  endforeach()
 endfunction()
 
 function(add_llvm_symbol_exports target_name export_file)
@@ -164,6 +289,19 @@ function(add_llvm_symbol_exports target_name export_file)
     set(native_export_file "${export_file}")
     set_property(TARGET ${target_name} APPEND_STRING PROPERTY
                  LINK_FLAGS " -Wl,-bE:${export_file}")
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
+    # wasm-ld uses explicit exports, not ELF version scripts. These also
+    # pull the exported API definitions out of static dependency archives.
+    set(native_export_file "${target_name}.exports")
+    add_custom_command(OUTPUT ${native_export_file}
+      COMMAND sed -e "s/^/-Wl,--export=/" < ${export_file} > ${native_export_file}
+      DEPENDS ${export_file}
+      VERBATIM
+      COMMENT "Creating export file for ${target_name}")
+    # Forward each response-file entry through the Emscripten driver.
+    set_property(TARGET ${target_name} APPEND PROPERTY
+                 LINK_OPTIONS "-Wl,--no-export-dynamic"
+                              "@${CMAKE_CURRENT_BINARY_DIR}/${native_export_file}")
   elseif(LLVM_HAVE_LINK_VERSION_SCRIPT)
     # Gold and BFD ld require a version script rather than a plain list.
     set(native_export_file "${target_name}.exports")
@@ -266,72 +404,31 @@ endfunction()
 
 if (NOT DEFINED LLVM_LINKER_DETECTED AND NOT WIN32)
   # Detect what linker we have here.
-  if(APPLE)
-    # Linkers with ld64-compatible flags.
-    set(version_flag "-Wl,-v")
-  else()
-    # Linkers with BFD ld-compatible flags.
-    set(version_flag "-Wl,--version")
-  endif()
+  if(CMAKE_C_COMPILER_LINKER_ID)
+    set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
+    message(STATUS "Linker detection: ${CMAKE_C_COMPILER_LINKER_ID}")
 
-  if (CMAKE_HOST_WIN32)
-    set(DEVNULL "NUL")
-  else()
-    set(DEVNULL "/dev/null")
-  endif()
-
-  if(LLVM_USE_LINKER)
-    set(command ${CMAKE_C_COMPILER} -fuse-ld=${LLVM_USE_LINKER} ${version_flag} -o ${DEVNULL})
-  else()
-    separate_arguments(flags UNIX_COMMAND "${CMAKE_EXE_LINKER_FLAGS}")
-    set(command ${CMAKE_C_COMPILER} ${flags} ${version_flag} -o ${DEVNULL})
-  endif()
-  execute_process(
-    COMMAND ${command}
-    OUTPUT_VARIABLE stdout
-    ERROR_VARIABLE stderr
-    )
-
-  if(APPLE)
-    if("${stderr}" MATCHES "PROGRAM:ld")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "AppleClang")
       set(LLVM_LINKER_IS_APPLE YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: Apple")
-    elseif("${stderr}" MATCHES "^LLD" OR
-           "${stdout}" MATCHES "^LLD")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU")
+      set(LLVM_LINKER_IS_GNULD YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNUgold")
+      set(LLVM_LINKER_IS_GOLD YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "LLD")
       set(LLVM_LINKER_IS_LLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: lld")
-    else()
-      set(LLVM_LINKER_DETECTED NO CACHE INTERNAL "")
-      message(STATUS "Linker detection: unknown")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "MOLD")
+      set(LLVM_LINKER_IS_MOLD YES CACHE INTERNAL "")
+    endif()
+    if(CMAKE_C_COMPILER_LINKER_ID STREQUAL "Solaris")
+      set(LLVM_LINKER_IS_SOLARISLD YES CACHE INTERNAL "")
     endif()
   else()
-    if("${stdout}" MATCHES "^mold")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_MOLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: mold")
-    elseif("${stdout}" MATCHES "GNU gold")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_GOLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: GNU Gold")
-    elseif("${stdout}" MATCHES "^LLD")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_LLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: LLD")
-    elseif("${stdout}" MATCHES "GNU ld")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_GNULD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: GNU ld")
-    elseif("${stderr}" MATCHES "Solaris Link Editors" OR
-           "${stdout}" MATCHES "Solaris Link Editors")
-      set(LLVM_LINKER_DETECTED YES CACHE INTERNAL "")
-      set(LLVM_LINKER_IS_SOLARISLD YES CACHE INTERNAL "")
-      message(STATUS "Linker detection: Solaris ld")
-    else()
-      set(LLVM_LINKER_DETECTED NO CACHE INTERNAL "")
-      message(STATUS "Linker detection: unknown")
-    endif()
+    set(LLVM_LINKER_DETECTED NO CACHE INTERNAL "")
+    message(STATUS "Linker detection: unknown")
   endif()
 
   if("${CMAKE_SYSTEM_NAME}" MATCHES "Darwin")
@@ -339,17 +436,6 @@ if (NOT DEFINED LLVM_LINKER_DETECTED AND NOT WIN32)
     # Linkers that support Darwin allow a setting to internalize all symbol exports,
     # aiding in reducing binary size and often is applicable for executables.
     check_linker_flag(C "-Wl,-no_exported_symbols" LLVM_LINKER_SUPPORTS_NO_EXPORTED_SYMBOLS)
-
-    if (NOT LLVM_USE_LINKER)
-      # Apple's linker complains about duplicate libraries, which CMake likes to do
-      # to support ELF platforms. To silence that warning, we can use
-      # -no_warn_duplicate_libraries, but only in versions of the linker that
-      # support that flag.
-      check_linker_flag(C "-Wl,-no_warn_duplicate_libraries" LLVM_LINKER_SUPPORTS_NO_WARN_DUPLICATE_LIBRARIES)
-    else()
-      set(LLVM_LINKER_SUPPORTS_NO_WARN_DUPLICATE_LIBRARIES OFF CACHE INTERNAL "")
-    endif()
-
   else()
     set(LLVM_LINKER_SUPPORTS_NO_EXPORTED_SYMBOLS OFF CACHE INTERNAL "")
   endif()
@@ -365,14 +451,11 @@ function(add_link_opts target_name)
       # and teaching the linker to select machine code from .o files, see
       # https://lists.llvm.org/pipermail/llvm-dev/2021-April/149843.html
       if((UNIX OR MINGW) AND LINKER_IS_LLD)
-        set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                      LINK_FLAGS " -Wl,--lto-O0")
+        target_link_options(${target_name} PRIVATE "LINKER:--lto-O0")
       elseif(LINKER_IS_LLD_LINK)
-        set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                      LINK_FLAGS " /opt:lldlto=0")
+        target_link_options(${target_name} PRIVATE "LINKER:/opt:lldlto=0")
       elseif(APPLE AND NOT uppercase_LLVM_ENABLE_LTO STREQUAL "THIN")
-        set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                      LINK_FLAGS " -Wl,-mllvm,-O0")
+        target_link_options(${target_name} PRIVATE "LINKER:-mllvm,-O0")
       endif()
     endif()
   endif()
@@ -383,44 +466,28 @@ function(add_link_opts target_name)
     if(NOT LLVM_NO_DEAD_STRIP)
       if("${CMAKE_SYSTEM_NAME}" MATCHES "Darwin")
         # ld64's implementation of -dead_strip breaks tools that use plugins.
-        set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                     LINK_FLAGS " -Wl,-dead_strip")
+        target_link_options(${target_name} PRIVATE "LINKER:-dead_strip")
       elseif("${CMAKE_SYSTEM_NAME}" MATCHES "SunOS" AND LLVM_LINKER_IS_SOLARISLD)
         # Support for ld -z discard-unused=sections was only added in
         # Solaris 11.4.  GNU ld ignores it, but warns every time.
         check_linker_flag(CXX "-Wl,-z,discard-unused=sections" LINKER_SUPPORTS_Z_DISCARD_UNUSED)
         if (LINKER_SUPPORTS_Z_DISCARD_UNUSED)
-          set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                       LINK_FLAGS " -Wl,-z,discard-unused=sections")
+          target_link_options(${target_name} PRIVATE "LINKER:-z,discard-unused=sections")
         endif()
       elseif(NOT MSVC AND NOT CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC" AND NOT CMAKE_SYSTEM_NAME MATCHES "AIX|OS390")
         # TODO Revisit this later on z/OS.
-        set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                     LINK_FLAGS " -Wl,--gc-sections")
+        target_link_options(${target_name} PRIVATE "LINKER:--gc-sections")
       endif()
     else() #LLVM_NO_DEAD_STRIP
       if("${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
-        set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                     LINK_FLAGS " -Wl,-bnogc")
+        target_link_options(${target_name} PRIVATE "LINKER:-bnogc")
       endif()
     endif()
   endif()
 
-  if(LLVM_LINKER_SUPPORTS_NO_WARN_DUPLICATE_LIBRARIES)
-    set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                 LINK_FLAGS " -Wl,-no_warn_duplicate_libraries")
-  endif()
-
   if(ARG_SUPPORT_PLUGINS AND "${CMAKE_SYSTEM_NAME}" MATCHES "AIX")
-    set_property(TARGET ${target_name} APPEND_STRING PROPERTY
-                 LINK_FLAGS " -Wl,-brtl")
+    target_link_options(${target_name} PRIVATE "LINKER:-brtl")
   endif()
-
-  # Check for existence of symbolic functions flag. Not supported
-  # by the older BFD linker (such as on some OpenBSD archs), the
-  # MinGW driver for LLD, and the Solaris native linker.
-  check_linker_flag(CXX "-Wl,-Bsymbolic-functions"
-                    LLVM_LINKER_SUPPORTS_B_SYMBOLIC_FUNCTIONS)
 endfunction(add_link_opts)
 
 # Set each output directory according to ${CMAKE_CONFIGURATION_TYPES}.
@@ -471,14 +538,18 @@ endfunction()
 # into the output .exe or .dll.
 # TODO: Enable for MinGW Windows builds too.
 #
-function(add_windows_version_resource_file OUT_VAR)
+function(add_windows_version_resource_file OUT_VAR RESOURCE_VAR name)
   set(sources ${ARGN})
+  set(${RESOURCE_VAR} "" PARENT_SCOPE)
   if (MSVC AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
-    set(resource_file ${LLVM_SOURCE_DIR}/resources/windows_version_resource.rc)
-    if(EXISTS ${resource_file})
-      set(sources ${sources} ${resource_file})
-      source_group("Resource Files" ${resource_file})
-      set(windows_resource_file ${resource_file} PARENT_SCOPE)
+    set(resource_file "${LLVM_SOURCE_DIR}/resources/windows_version_resource.rc")
+    if(EXISTS "${resource_file}")
+      set(target_resource_file
+        "${CMAKE_CURRENT_BINARY_DIR}/${name}_windows_version_resource.rc")
+      configure_file("${resource_file}" "${target_resource_file}" COPYONLY)
+      list(APPEND sources "${target_resource_file}")
+      source_group("Resource Files" FILES "${target_resource_file}")
+      set(${RESOURCE_VAR} "${target_resource_file}" PARENT_SCOPE)
     endif()
   endif(MSVC AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
 
@@ -494,13 +565,15 @@ endfunction(add_windows_version_resource_file)
 #     Optional patchlevel version number (defaults to LLVM_VERSION_PATCH)
 #   VERSION_STRING
 #     Optional version string (defaults to PACKAGE_VERSION)
+#   FILE_DESCRIPTION
+#     Optional file description (defaults to the product and target names)
 #   PRODUCT_NAME
 #     Optional product name string (defaults to "LLVM")
 #   )
 function(set_windows_version_resource_properties name resource_file)
   cmake_parse_arguments(ARG
     ""
-    "VERSION_MAJOR;VERSION_MINOR;VERSION_PATCHLEVEL;VERSION_STRING;PRODUCT_NAME"
+    "VERSION_MAJOR;VERSION_MINOR;VERSION_PATCHLEVEL;VERSION_STRING;PRODUCT_NAME;FILE_DESCRIPTION"
     ""
     ${ARGN})
 
@@ -529,7 +602,7 @@ function(set_windows_version_resource_properties name resource_file)
   endif()
 
   if (NOT DEFINED ARG_VERSION_STRING)
-    if (${PACKAGE_VERSION})
+    if(DEFINED PACKAGE_VERSION AND NOT "${PACKAGE_VERSION}" STREQUAL "")
       set(ARG_VERSION_STRING ${PACKAGE_VERSION})
     else()
       set(ARG_VERSION_STRING 0)
@@ -538,6 +611,10 @@ function(set_windows_version_resource_properties name resource_file)
 
   if (NOT DEFINED ARG_PRODUCT_NAME)
     set(ARG_PRODUCT_NAME "LLVM")
+  endif()
+
+  if(NOT DEFINED ARG_FILE_DESCRIPTION OR "${ARG_FILE_DESCRIPTION}" STREQUAL "")
+    set(ARG_FILE_DESCRIPTION "${ARG_PRODUCT_NAME} ${name}")
   endif()
 
   set_property(SOURCE ${resource_file}
@@ -550,9 +627,108 @@ function(set_windows_version_resource_properties name resource_file)
                "RC_VERSION_FIELD_4=0"
                "RC_FILE_VERSION=\"${ARG_VERSION_STRING}\""
                "RC_INTERNAL_NAME=\"${name}\""
+               "RC_FILE_DESCRIPTION=\"${ARG_FILE_DESCRIPTION}\""
+               "RC_COPYRIGHT=\"Copyright (c) LLVM contributors.\""
+               "RC_ORIGINAL_FILENAME=\"$<TARGET_FILE_NAME:${name}>\""
                "RC_PRODUCT_NAME=\"${ARG_PRODUCT_NAME}\""
                "RC_PRODUCT_VERSION=\"${ARG_VERSION_STRING}\"")
 endfunction(set_windows_version_resource_properties)
+
+# Create a <name>.headers utility target that depends on the generators in
+# <name>'s link closure. Make obj.<name> wait for it before compilation if
+# that target exists. Otherwise make <name> wait for it. Any PCH variants
+# also wait for <name>.headers.
+#
+# llvm_add_library uses the bridge for libraries with an object target,
+# PCH variants, or explicit COMPILE_ONLY links, and for Xcode builds. Other
+# directly compiled libraries use a stamp if their link closure contains
+# generated headers. add_llvm_executable uses the bridge when obj.<name>
+# exists.
+#
+# Call this helper for a raw CMake target that needs this ordering. If a
+# bridge or stamp rule is already set up, the helper returns immediately.
+function(llvm_add_generated_header_bridge name)
+  get_property(has_header_source TARGET ${name} PROPERTY LLVM_GENERATED_HEADER_SOURCE)
+  if(TARGET ${name}.headers OR has_header_source)
+    return()
+  endif()
+  get_subproject_title(subproject_title)
+  # add_dependencies takes no generator expressions; DEPENDS does.
+  # CMake unions target-level prerequisites across configurations. In Ninja
+  # Multi-Config a Debug build can therefore run a Release-only generator.
+  # TODO: Use a custom-command stamp as in the direct-library path below.
+  # This requires ordering each PCH variant as well as the compiled target.
+  add_custom_target(${name}.headers
+    DEPENDS "$<TARGET_PROPERTY:${name},LLVM_GENERATED_HEADERS>")
+  set_target_properties(${name}.headers PROPERTIES
+    FOLDER "${subproject_title}/Tablegenning")
+  if(TARGET obj.${name})
+    add_dependencies(obj.${name} ${name}.headers)
+  else()
+    add_dependencies(${name} ${name}.headers)
+  endif()
+  foreach(mode export import static)
+    if(TARGET ${name}_pch_${mode})
+      add_dependencies(${name}_pch_${mode} ${name}.headers)
+    endif()
+  endforeach()
+endfunction()
+
+# Republish generated headers that <target>'s consumers need but its link
+# interface hides: <target>'s whole closure plus the listed embedded libraries.
+function(llvm_republish_generated_headers target)
+  set(headers "$<TARGET_PROPERTY:${target},LLVM_GENERATED_HEADERS>")
+  foreach(lib IN LISTS ARGN)
+    list(APPEND headers "$<TARGET_PROPERTY:${lib},INTERFACE_LLVM_GENERATED_HEADERS>")
+  endforeach()
+  set_property(TARGET ${target} APPEND PROPERTY
+    INTERFACE_LLVM_GENERATED_HEADERS "$<BUILD_LOCAL_INTERFACE:${headers}>")
+endfunction()
+
+# Shared mode links these items PRIVATE. Keep their header interfaces visible
+# to <target>'s consumers through a helper library, <target>.demoted, that
+# links them; CMake resolves names, paths, flags and generator expressions
+# there. The helper is an INTERFACE library whose interface property is
+# queried, except on CMake 3.31.0 through 3.31.3. Those versions start a new
+# traversal for each nested interface property query (CMake issue 26457), so
+# generation time grows with the number of paths to a library and reaches
+# minutes on Flang. There the helper links the items PRIVATE and its
+# implementation property is queried, so all paths share a single traversal.
+# TODO: Remove the workaround once the minimum required CMake version is
+# 3.31.4 or higher.
+function(llvm_republish_demoted_links target)
+  if("${ARGN}" STREQUAL "")
+    return()
+  endif()
+  set(helper ${target}.demoted)
+  if(CMAKE_VERSION VERSION_LESS 3.31.4)
+    set(link_scope PRIVATE)
+    set(header_property LLVM_GENERATED_HEADERS)
+  else()
+    set(link_scope INTERFACE)
+    set(header_property INTERFACE_LLVM_GENERATED_HEADERS)
+  endif()
+  if(NOT TARGET ${helper})
+    if(link_scope STREQUAL "PRIVATE")
+      # An OBJECT library is the cheapest target type that has a link
+      # implementation. It must list a source and name a linker language:
+      # a CMake file is never compiled, and C need not be enabled.
+      add_library(${helper} OBJECT EXCLUDE_FROM_ALL
+        "${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+      get_subproject_title(subproject_title)
+      set_target_properties(${helper} PROPERTIES
+        LINKER_LANGUAGE C
+        FOLDER "${subproject_title}/Object Libraries")
+    else()
+      add_library(${helper} INTERFACE)
+    endif()
+    string(CONCAT headers "$<BUILD_LOCAL_INTERFACE:"
+      "$<TARGET_PROPERTY:${helper},${header_property}>>")
+    set_property(TARGET ${target} APPEND PROPERTY
+      INTERFACE_LLVM_GENERATED_HEADERS "${headers}")
+  endif()
+  target_link_libraries(${helper} ${link_scope} ${ARGN})
+endfunction()
 
 # llvm_add_library(name sources...
 #   SHARED;STATIC
@@ -566,6 +742,8 @@ endfunction(set_windows_version_resource_properties)
 #   DISABLE_LLVM_LINK_LLVM_DYLIB
 #     Do not link this library to libLLVM, even if
 #     LLVM_LINK_LLVM_DYLIB is enabled.
+#   FILE_DESCRIPTION description
+#     Description for the Windows version resource.
 #   OUTPUT_NAME name
 #     Corresponds to OUTPUT_NAME in target properties.
 #   DEPENDS targets...
@@ -580,7 +758,11 @@ endfunction(set_windows_version_resource_properties)
 #   LINK_COMPONENTS components...
 #     Same as the variable LLVM_LINK_COMPONENTS.
 #   LINK_LIBS lib_targets...
-#     Same semantics as target_link_libraries().
+#     Same semantics as target_link_libraries(). A $<COMPILE_ONLY:lib> item
+#     orders compilation after lib's generated headers without building lib.
+#     Pass such items here rather than to target_link_libraries(): CMake 4.4
+#     and newer build lib when a compiled target links the item directly. To
+#     add one after creation, link it through an INTERFACE library.
 #   ADDITIONAL_HEADERS
 #     May specify header files for IDE generators.
 #   SONAME
@@ -597,9 +779,61 @@ endfunction(set_windows_version_resource_properties)
 function(llvm_add_library name)
   cmake_parse_arguments(ARG
     "MODULE;SHARED;STATIC;OBJECT;DISABLE_LLVM_LINK_LLVM_DYLIB;SONAME;NO_INSTALL_RPATH;COMPONENT_LIB;DISABLE_PCH_REUSE"
-    "OUTPUT_NAME;PLUGIN_TOOL;ENTITLEMENTS;BUNDLE_PATH"
+    "OUTPUT_NAME;PLUGIN_TOOL;ENTITLEMENTS;BUNDLE_PATH;FILE_DESCRIPTION"
     "ADDITIONAL_HEADERS;PRECOMPILE_HEADERS;DEPENDS;LINK_COMPONENTS;LINK_LIBS;OBJLIBS"
     ${ARGN})
+
+  # Collect the unkeyed items and the last keyword, which the LLVM components
+  # take. Move each COMPILE_ONLY item to an INTERFACE helper library,
+  # <name>.compile_only.<scope>, which <name> links in the item's place.
+  # CMake 4.4 and newer order a target after the COMPILE_ONLY items in its own
+  # link libraries (CMake issue #27792), which would build the libraries they
+  # name. An item in the interface of a linked library adds no such ordering,
+  # so only the generated headers it publishes are built first.
+  set(unkeyed_link_libs)
+  set(last_link_scope)
+  set(link_libs)
+  foreach(lib IN LISTS ARG_LINK_LIBS)
+    if(lib MATCHES "^(PRIVATE|PUBLIC|INTERFACE)$")
+      set(last_link_scope "${lib}")
+      list(APPEND link_libs "${lib}")
+      continue()
+    endif()
+    if(lib MATCHES "\\$<COMPILE_ONLY:")
+      string(REGEX MATCHALL "\\$<" genex_opens "${lib}")
+      string(REGEX MATCHALL ">" genex_closes "${lib}")
+      list(LENGTH genex_opens num_opens)
+      list(LENGTH genex_closes num_closes)
+      if(NOT num_opens EQUAL num_closes)
+        message(SEND_ERROR "${name}: the LINK_LIBS item starting with '${lib}' "
+          "is a list; write one $<COMPILE_ONLY:library> item per library")
+      elseif(last_link_scope STREQUAL "INTERFACE")
+        message(SEND_ERROR
+          "${name}: LINK_LIBS item '${lib}' cannot be INTERFACE: "
+          "it would not order directly compiled dependents; use PUBLIC")
+      else()
+        if(last_link_scope)
+          string(TOLOWER "${last_link_scope}" helper_scope)
+        else()
+          set(helper_scope unkeyed)
+        endif()
+        set(helper ${name}.compile_only.${helper_scope})
+        if(TARGET ${helper})
+          target_link_libraries(${helper} INTERFACE "${lib}")
+          continue()
+        endif()
+        add_library(${helper} INTERFACE)
+        target_link_libraries(${helper} INTERFACE "${lib}")
+        # Keep the helper, a PUBLIC one included, out of exports.
+        set(lib "$<BUILD_LOCAL_INTERFACE:${helper}>")
+      endif()
+    endif()
+    if(NOT last_link_scope)
+      list(APPEND unkeyed_link_libs "${lib}")
+    endif()
+    list(APPEND link_libs "${lib}")
+  endforeach()
+  set(ARG_LINK_LIBS "${link_libs}")
   list(APPEND LLVM_COMMON_DEPENDS ${ARG_DEPENDS})
   list(APPEND LLVM_LINK_COMPONENTS ${ARG_LINK_COMPONENTS})
   if(ARG_ADDITIONAL_HEADERS)
@@ -648,6 +882,7 @@ function(llvm_add_library name)
       ${ALL_FILES}
       )
     llvm_update_compile_flags(${obj_name})
+    llvm_update_abi_definitions(${obj_name} ${ARGN})
     llvm_update_pch(${obj_name})
     if(CMAKE_GENERATOR STREQUAL "Xcode")
       set(DUMMY_FILE ${CMAKE_CURRENT_BINARY_DIR}/Dummy.c)
@@ -674,30 +909,6 @@ function(llvm_add_library name)
     if(ARG_DEPENDS)
       add_dependencies(${obj_name} ${ARG_DEPENDS})
     endif()
-    # Treat link libraries like PUBLIC dependencies.  LINK_LIBS might
-    # result in generating header files.  Add a dependendency so that
-    # the generated header is created before this object library.
-    if(ARG_LINK_LIBS)
-      cmake_parse_arguments(LINK_LIBS_ARG
-        ""
-        ""
-        "PUBLIC;PRIVATE"
-        ${ARG_LINK_LIBS})
-      foreach(link_lib ${LINK_LIBS_ARG_PUBLIC})
-        if(LLVM_PTHREAD_LIB)
-          # Can't specify a dependence on -lpthread
-          if(NOT ${link_lib} STREQUAL ${LLVM_PTHREAD_LIB})
-            add_dependencies(${obj_name} ${link_lib})
-          endif()
-        else()
-          add_dependencies(${obj_name} ${link_lib})
-        endif()
-      endforeach()
-    endif()
-
-    if(ARG_DISABLE_LLVM_LINK_LLVM_DYLIB)
-      target_compile_definitions(${obj_name} PRIVATE LLVM_BUILD_STATIC)
-    endif()
   endif()
 
   if(ARG_SHARED AND ARG_STATIC)
@@ -723,37 +934,79 @@ function(llvm_add_library name)
     set(ARG_STATIC)
   endif()
 
+  set(windows_resource_file "")
   if(ARG_MODULE)
     add_library(${name} MODULE ${ALL_FILES})
   elseif(ARG_SHARED)
-    add_windows_version_resource_file(ALL_FILES ${ALL_FILES})
+    add_windows_version_resource_file(ALL_FILES windows_resource_file ${name} ${ALL_FILES})
     add_library(${name} SHARED ${ALL_FILES})
   else()
     add_library(${name} STATIC ${ALL_FILES})
   endif()
   set_target_properties(${name} PROPERTIES FOLDER "${subproject_title}/Libraries")
 
+  # Publish custom targets unless explicitly opted out. Preserve ordering
+  # for existing DEPENDS on custom generators without a marker. Defer an
+  # unset marker on a utility target so it can still be set after this call.
+  set(header_generators)
+  foreach(dep IN LISTS ARG_DEPENDS)
+    if(TARGET "${dep}")
+      get_property(marker_set TARGET "${dep}"
+        PROPERTY LLVM_GENERATED_HEADER_TARGET SET)
+      if(marker_set)
+        get_target_property(is_header_generator "${dep}"
+          LLVM_GENERATED_HEADER_TARGET)
+        if(is_header_generator)
+          list(APPEND header_generators "${dep}")
+        endif()
+        continue()
+      endif()
+      get_target_property(dep_type "${dep}" TYPE)
+      if(NOT dep_type STREQUAL "UTILITY")
+        continue()
+      endif()
+    endif()
+    set(marker "$<TARGET_PROPERTY:${dep},LLVM_GENERATED_HEADER_TARGET>")
+    string(CONCAT header_generator
+      "$<$<TARGET_EXISTS:${dep}>:"
+      "$<$<IF:$<STREQUAL:${marker},>,"
+      "$<STREQUAL:$<TARGET_PROPERTY:${dep},TYPE>,UTILITY>,$<BOOL:${marker}>>:"
+      "${dep}>>")
+    list(APPEND header_generators "${header_generator}")
+  endforeach()
+  set(lib_targets ${name})
+  if(name_static)
+    list(APPEND lib_targets ${name_static})
+  endif()
+  set_target_properties(${lib_targets} PROPERTIES
+    TRANSITIVE_COMPILE_PROPERTIES LLVM_GENERATED_HEADERS)
+  if(header_generators)
+    set_target_properties(${lib_targets} PROPERTIES
+      INTERFACE_LLVM_GENERATED_HEADERS "$<BUILD_LOCAL_INTERFACE:${header_generators}>")
+  endif()
+
+  # Set the ABI definitions and mode for the library.
+  llvm_update_abi_definitions(${name} ${ARGN})
+
   ## If were compiling with clang-cl use /Zc:dllexportInlines- to exclude inline
   ## class members from being dllexport'ed to reduce compile time.
   ## This will also keep us below the 64k exported symbol limit
   ## https://blog.llvm.org/2018/11/30-faster-windows-builds-with-clang-cl_14.html
-  if(LLVM_BUILD_LLVM_DYLIB AND NOT LLVM_DYLIB_EXPORT_INLINES AND
-     MSVC AND CMAKE_CXX_COMPILER_ID MATCHES Clang)
-    target_compile_options(${name} PUBLIC /Zc:dllexportInlines-)
+  if(LLVM_BUILD_LLVM_DYLIB AND NOT LLVM_DYLIB_EXPORT_INLINES AND MSVC)
+    target_compile_options(${name} PUBLIC
+      "$<$<COMPILE_LANGUAGE:C,CXX>:$<$<CXX_COMPILER_ID:Clang>:/Zc:dllexportInlines->>")
     if(TARGET ${obj_name})
-      target_compile_options(${obj_name} PUBLIC /Zc:dllexportInlines-)
+      target_compile_options(${obj_name} PUBLIC
+        "$<$<COMPILE_LANGUAGE:C,CXX>:$<$<CXX_COMPILER_ID:Clang>:/Zc:dllexportInlines->>")
     endif()
   endif()
 
   if(ARG_COMPONENT_LIB)
     set_target_properties(${name} PROPERTIES LLVM_COMPONENT TRUE)
-    if(LLVM_BUILD_LLVM_DYLIB OR BUILD_SHARED_LIBS)
-      target_compile_definitions(${name} PRIVATE LLVM_EXPORTS)
-    endif()
 
     # When building shared objects for each target there are some internal APIs
     # that are used across shared objects which we can't hide.
-    if (LLVM_BUILD_LLVM_DYLIB_VIS AND NOT BUILD_SHARED_LIBS AND NOT APPLE AND
+    if (LLVM_BUILD_LLVM_DYLIB_VIS AND NOT BUILD_SHARED_LIBS AND
         (NOT (WIN32 OR CYGWIN) OR ((MINGW OR CYGWIN) AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")) AND
         NOT ("${CMAKE_SYSTEM_NAME}" MATCHES "AIX") AND
         NOT DEFINED CMAKE_CXX_VISIBILITY_PRESET)
@@ -774,9 +1027,11 @@ function(llvm_add_library name)
 
   setup_dependency_debugging(${name} ${LLVM_COMMON_DEPENDS})
 
-  if(DEFINED windows_resource_file)
-    set_windows_version_resource_properties(${name} ${windows_resource_file})
-    set(windows_resource_file ${windows_resource_file} PARENT_SCOPE)
+  if(windows_resource_file)
+    set_windows_version_resource_properties(${name} ${windows_resource_file}
+      FILE_DESCRIPTION "${ARG_FILE_DESCRIPTION}")
+    set_property(TARGET ${name} PROPERTY LLVM_WINDOWS_VERSION_RESOURCE_FILE
+      "${windows_resource_file}")
   endif()
 
   set_output_directory(${name} BINARY_DIR ${LLVM_RUNTIME_OUTPUT_INTDIR} LIBRARY_DIR ${LLVM_LIBRARY_OUTPUT_INTDIR})
@@ -790,7 +1045,31 @@ function(llvm_add_library name)
       target_precompile_headers(${name} REUSE_FROM ${obj_name})
       get_target_property(pch_priority ${obj_name} LLVM_PCH_PRIORITY)
       set_target_properties(${name} PROPERTIES LLVM_PCH_PRIORITY ${pch_priority})
+      get_target_property(pch_variant ${obj_name} LLVM_PCH_VARIANT)
+      if(pch_variant)
+        # Link the PCH variant library. This is needed for MSVC.
+        target_link_libraries(${name} PRIVATE $<BUILD_LOCAL_INTERFACE:${pch_variant}>)
+        # Archive the object that creates the variant PCH for static libraries.
+        # This ensures that the static library is usable outside of this build
+        # without the variant library. Executables and shared libraries get it
+        # from CMake's link flags.
+        # Exclude the empty TU object because it defines nothing and would just
+        # be noise.
+        get_target_property(lib_type ${name} TYPE)
+        if(lib_type STREQUAL "STATIC_LIBRARY")
+          target_sources(${name} PRIVATE
+            $<FILTER:$<TARGET_OBJECTS:${pch_variant}>,EXCLUDE,llvm_pch_variant_empty>)
+        endif()
+      endif()
     endif()
+  endif()
+
+  # A provider's PCH can only be reused in its own ABI mode. Give it variants
+  # for every other mode of this build.
+  get_target_property(pch_priority ${name} LLVM_PCH_PRIORITY)
+  if(pch_priority AND ARG_PRECOMPILE_HEADERS)
+    llvm_add_pch_variants(${name} "${ARG_PRECOMPILE_HEADERS}"
+                          DEPENDS ${LLVM_COMMON_DEPENDS})
   endif()
   add_link_opts( ${name} )
   if(ARG_OUTPUT_NAME)
@@ -865,9 +1144,6 @@ function(llvm_add_library name)
     if (LLVM_LINK_LLVM_DYLIB AND NOT ARG_DISABLE_LLVM_LINK_LLVM_DYLIB)
       set(llvm_libs LLVM)
     else()
-      if(ARG_DISABLE_LLVM_LINK_LLVM_DYLIB)
-        target_compile_definitions(${name} PRIVATE LLVM_BUILD_STATIC)
-      endif()
       llvm_map_components_to_libnames(llvm_libs
         ${LLVM_LINK_COMPONENTS}
        )
@@ -893,6 +1169,43 @@ function(llvm_add_library name)
       ${lib_deps}
       ${llvm_libs}
       )
+
+  if(ARG_SHARED)
+    # Shared mode hides unkeyed links and LLVM components without an explicit
+    # scope. Preserve their public header interfaces.
+    set(shared_header_libs ${unkeyed_link_libs})
+    if(NOT last_link_scope)
+      set(shared_header_components ${llvm_libs})
+      list(REMOVE_DUPLICATES shared_header_components)
+      list(APPEND shared_header_libs ${shared_header_components})
+    endif()
+    llvm_republish_demoted_links(${name} ${shared_header_libs})
+  endif()
+
+  # Object libraries and PCH variants do not have the logical library's
+  # link dependencies. Xcode requires the same source list in all
+  # configurations. The nested ${name}_static call (ARG_OBJLIBS) inherits
+  # obj_name but compiles nothing.
+  if(NOT ARG_OBJLIBS AND
+     (obj_name OR XCODE OR
+      TARGET ${name}_pch_export OR TARGET ${name}_pch_import OR TARGET ${name}_pch_static))
+    llvm_add_generated_header_bridge(${name})
+  elseif(NOT ARG_OBJLIBS)
+    # A normal link can hide COMPILE_ONLY inside a dependency's interface,
+    # including one populated after this call. Attach a generated stamp
+    # only when the evaluated closure has headers. A real output keeps
+    # unchanged Makefile builds from running the rule again. The utility
+    # bridge above can order multiple compilation targets, including PCHs.
+    set(header_deps "$<TARGET_PROPERTY:${name},LLVM_GENERATED_HEADERS>")
+    set(header_source "${CMAKE_CURRENT_BINARY_DIR}/${name}.headers")
+    add_custom_command(OUTPUT "${header_source}"
+      COMMAND "${CMAKE_COMMAND}" -E touch "${header_source}"
+      DEPENDS "${header_deps}"
+      DEPENDS_EXPLICIT_ONLY VERBATIM)
+    set_source_files_properties("${header_source}" PROPERTIES HEADER_FILE_ONLY TRUE)
+    target_sources(${name} PRIVATE "$<$<BOOL:${header_deps}>:${header_source}>")
+    set_property(TARGET ${name} PROPERTY LLVM_GENERATED_HEADER_SOURCE TRUE)
+  endif()
 
   if(LLVM_COMMON_DEPENDS)
     add_dependencies(${name} ${LLVM_COMMON_DEPENDS})
@@ -1089,7 +1402,8 @@ macro(add_llvm_library name)
 endmacro(add_llvm_library name)
 
 macro(generate_llvm_objects name)
-  cmake_parse_arguments(ARG "GENERATE_DRIVER" "" "DEPENDS" ${ARGN})
+  cmake_parse_arguments(ARG "GENERATE_DRIVER;DISABLE_LLVM_LINK_LLVM_DYLIB" ""
+    "DEPENDS" ${ARGN})
 
   llvm_process_sources( ALL_FILES ${ARG_UNPARSED_ARGUMENTS} )
 
@@ -1103,6 +1417,7 @@ macro(generate_llvm_objects name)
       ${ALL_FILES}
       )
     llvm_update_compile_flags(${obj_name})
+    llvm_update_abi_definitions(${obj_name} ${ARGN})
     llvm_update_pch(${obj_name})
     set(ALL_FILES "$<TARGET_OBJECTS:${obj_name}>")
     if(ARG_DEPENDS)
@@ -1156,8 +1471,13 @@ macro(add_llvm_executable name)
     "ENTITLEMENTS;BUNDLE_PATH"
     ""
     ${ARGN})
-  generate_llvm_objects(${name} ${ARG_UNPARSED_ARGUMENTS})
-  add_windows_version_resource_file(ALL_FILES ${ALL_FILES})
+
+  set(obj_args ${ARG_UNPARSED_ARGUMENTS})
+  if(ARG_DISABLE_LLVM_LINK_LLVM_DYLIB)
+    list(APPEND obj_args DISABLE_LLVM_LINK_LLVM_DYLIB)
+  endif()
+  generate_llvm_objects(${name} ${obj_args})
+  add_windows_version_resource_file(ALL_FILES windows_resource_file ${name} ${ALL_FILES})
 
   if(XCODE)
     # Note: the dummy.cpp source file provides no definitions. However,
@@ -1170,8 +1490,15 @@ macro(add_llvm_executable name)
   else()
     add_executable(${name} ${ALL_FILES})
   endif()
+  if(TARGET obj.${name})
+    # The object library has no link dependencies of its own.
+    llvm_add_generated_header_bridge(${name})
+  endif()
   get_subproject_title(subproject_title)
   set_target_properties(${name} PROPERTIES FOLDER "${subproject_title}/Executables")
+
+  # Set the ABI definitions and mode for the executable.
+  llvm_update_abi_definitions(${name} ${ARGN})
 
   setup_dependency_debugging(${name} ${LLVM_COMMON_DEPENDS})
 
@@ -1186,8 +1513,10 @@ macro(add_llvm_executable name)
     set_property(TARGET ${name} PROPERTY INSTALL_RPATH "${LLVM_LOCAL_RPATH}")
   endif()
 
-  if(DEFINED windows_resource_file)
+  if(windows_resource_file)
     set_windows_version_resource_properties(${name} ${windows_resource_file})
+    set_property(TARGET ${name} PROPERTY LLVM_WINDOWS_VERSION_RESOURCE_FILE
+      "${windows_resource_file}")
   endif()
 
   # CMake position-independent code sets -fPIE for source files in executables.
@@ -1209,6 +1538,11 @@ macro(add_llvm_executable name)
       target_precompile_headers(${name} REUSE_FROM ${obj_name})
       get_target_property(pch_priority ${obj_name} LLVM_PCH_PRIORITY)
       set_target_properties(${name} PROPERTIES LLVM_PCH_PRIORITY ${pch_priority})
+      get_target_property(pch_variant ${obj_name} LLVM_PCH_VARIANT)
+      if(pch_variant)
+        # Link the PCH variant library to the executable. This is needed for MSVC.
+        target_link_libraries(${name} PRIVATE $<BUILD_LOCAL_INTERFACE:${pch_variant}>)
+      endif()
     endif()
   endif()
 
@@ -1276,14 +1610,10 @@ macro(add_llvm_executable name)
     export_executable_symbols(${name})
   endif()
 
-  if(ARG_DISABLE_LLVM_LINK_LLVM_DYLIB OR NOT LLVM_LINK_LLVM_DYLIB)
-    target_compile_definitions(${name} PRIVATE LLVM_BUILD_STATIC)
-  endif()
-
-  if(LLVM_BUILD_LLVM_DYLIB_VIS AND NOT LLVM_DYLIB_EXPORT_INLINES AND
-     MSVC AND CMAKE_CXX_COMPILER_ID MATCHES Clang)
+  if(LLVM_BUILD_LLVM_DYLIB_VIS AND NOT LLVM_DYLIB_EXPORT_INLINES AND MSVC)
     # This has to match how the libraries the executable is linked to are built or there be linker errors.
-    target_compile_options(${name} PRIVATE /Zc:dllexportInlines-)
+    target_compile_options(${name} PRIVATE
+      "$<$<COMPILE_LANGUAGE:C,CXX>:$<$<CXX_COMPILER_ID:Clang>:/Zc:dllexportInlines->>")
   endif()
 endmacro(add_llvm_executable name)
 
@@ -1414,6 +1744,7 @@ function(process_llvm_pass_plugins)
       set(llvm_plugin_max_deps_length 0)
       foreach(llvm_extension ${LLVM_STATIC_EXTENSIONS})
         get_property(llvm_plugin_deps TARGET ${llvm_extension} PROPERTY LINK_LIBRARIES)
+        list(FILTER llvm_plugin_deps EXCLUDE REGEX "^\\$<")
         list(LENGTH llvm_plugin_deps llvm_plugin_deps_length)
         if(llvm_plugin_deps_length GREATER llvm_plugin_max_deps_length)
             set(llvm_plugin_max_deps_length ${llvm_plugin_deps_length})
@@ -1432,6 +1763,7 @@ function(process_llvm_pass_plugins)
 
       foreach(llvm_extension ${LLVM_STATIC_EXTENSIONS})
         get_property(llvm_plugin_deps TARGET ${llvm_extension} PROPERTY LINK_LIBRARIES)
+        list(FILTER llvm_plugin_deps EXCLUDE REGEX "^\\$<")
 
         file(APPEND "${ExtensionDeps}.tmp" "ExtensionDescriptor{\"${llvm_extension}\", {")
         foreach(llvm_plugin_dep ${llvm_plugin_deps})
@@ -1754,13 +2086,166 @@ function(canonicalize_tool_name name output)
   set(${output} "${nameUPPER}" PARENT_SCOPE)
 endfunction(canonicalize_tool_name)
 
+# Collect the targets named by a link item. Generator expressions cannot be
+# evaluated at configure time, so conservatively collect tokens that name
+# targets. This handles the link expressions used by LLVM's CMake helpers,
+# including LINK_ONLY and BUILD_INTERFACE.
+function(_llvm_link_item_targets output item)
+  # A static library's PRIVATE links appear as $<LINK_ONLY:...>.
+  if(item MATCHES "^\\$<LINK_ONLY:(.*)>$")
+    set(item "${CMAKE_MATCH_1}")
+  endif()
+  # Build-local usage requirements do not belong to the install closure.
+  if(item MATCHES "^\\$<BUILD_LOCAL_INTERFACE:" OR item MATCHES "\\$<COMPILE_ONLY:")
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif()
+  if(item MATCHES "\\$<")
+    string(REGEX MATCHALL "[A-Za-z_][A-Za-z0-9_.+-]*(::[A-Za-z0-9_.+-]+)*"
+      candidates "${item}")
+  else()
+    set(candidates "${item}")
+  endif()
+
+  set(result)
+  foreach(candidate ${candidates})
+    if(TARGET "${candidate}")
+      get_target_property(aliased_target "${candidate}" ALIASED_TARGET)
+      if(aliased_target)
+        set(candidate "${aliased_target}")
+      endif()
+      list(APPEND result "${candidate}")
+    endif()
+  endforeach()
+  list(REMOVE_DUPLICATES result)
+  set(${output} ${result} PARENT_SCOPE)
+endfunction()
+
+# Install only the dependency-project targets reachable from a project's
+# exported targets. Add them to the consuming project's exports and use its
+# distribution policy. CMake follows their existing build dependencies, even
+# across directories added with EXCLUDE_FROM_ALL.
+function(llvm_install_dependency_target_closure)
+  cmake_parse_arguments(ARG ""
+    "PROJECT;COMPONENT"
+    "ROOT_TARGETS;EXTRA_BUILD_TARGETS" ${ARGN})
+
+  if(NOT LLVM_DEPENDENCY_ONLY_PROJECTS OR NOT ARG_ROOT_TARGETS)
+    return()
+  endif()
+
+  set(queue ${ARG_ROOT_TARGETS})
+  set(visited)
+  set(dependency_targets)
+  string(TOUPPER "${ARG_PROJECT}" project_upper)
+  set(dependency_source_dirs)
+  foreach(project ${LLVM_DEPENDENCY_ONLY_PROJECTS})
+    canonicalize_tool_name("${project}" dependency_upper)
+    get_property(source_dir GLOBAL PROPERTY
+      LLVM_PROJECT_${dependency_upper}_SOURCE_DIR)
+    file(REAL_PATH "${source_dir}" source_dir)
+    list(APPEND dependency_source_dirs "${source_dir}")
+  endforeach()
+  while(queue)
+    list(POP_FRONT queue target)
+    if(NOT TARGET "${target}")
+      continue()
+    endif()
+    get_target_property(aliased_target "${target}" ALIASED_TARGET)
+    if(aliased_target)
+      set(target "${aliased_target}")
+    endif()
+    if("${target}" IN_LIST visited)
+      continue()
+    endif()
+    list(APPEND visited "${target}")
+
+    get_target_property(source_dir "${target}" SOURCE_DIR)
+    file(REAL_PATH "${source_dir}" source_dir)
+    set(is_dependency_target OFF)
+    foreach(project_source_dir ${dependency_source_dirs})
+      string(FIND "${source_dir}/" "${project_source_dir}/" source_prefix)
+      if(source_prefix EQUAL 0)
+        set(is_dependency_target ON)
+        break()
+      endif()
+    endforeach()
+
+    if(is_dependency_target)
+      get_target_property(target_type "${target}" TYPE)
+      if(target_type MATCHES
+          "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY|INTERFACE_LIBRARY|OBJECT_LIBRARY)$")
+        get_target_property(is_imported "${target}" IMPORTED)
+        if(NOT is_imported)
+          list(APPEND dependency_targets "${target}")
+        endif()
+      endif()
+    endif()
+
+    foreach(property LINK_LIBRARIES INTERFACE_LINK_LIBRARIES)
+      get_target_property(items "${target}" ${property})
+      if(items MATCHES "-NOTFOUND$")
+        set(items)
+      endif()
+      foreach(item ${items})
+        _llvm_link_item_targets(link_targets "${item}")
+        list(APPEND queue ${link_targets})
+      endforeach()
+    endforeach()
+  endwhile()
+
+  list(REMOVE_DUPLICATES dependency_targets)
+  add_custom_target(${ARG_COMPONENT} ALL
+    DEPENDS ${dependency_targets} ${ARG_EXTRA_BUILD_TARGETS})
+  set_target_properties(${ARG_COMPONENT} PROPERTIES
+    FOLDER "LLVM/Dependency Install")
+
+  foreach(target ${dependency_targets})
+    # A shared dependency may already be packaged by another enabled consumer.
+    get_target_property(exported "${target}" LLVM_DEPENDENCY_EXPORTED)
+    if(exported)
+      continue()
+    endif()
+    set_property(TARGET "${target}" PROPERTY LLVM_DEPENDENCY_EXPORTED ON)
+    set_property(GLOBAL APPEND PROPERTY ${project_upper}_EXPORTS "${target}")
+
+    set(export_arg)
+    if(NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
+      get_target_export_arg(${target} ${ARG_PROJECT} export_arg
+        UMBRELLA ${ARG_COMPONENT})
+    else()
+      # A binary-only install still needs shared libraries and runtime tools.
+      get_target_property(target_type "${target}" TYPE)
+      if(NOT target_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
+        continue()
+      endif()
+    endif()
+    install(TARGETS ${target} ${export_arg}
+      COMPONENT ${ARG_COMPONENT}
+      RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+      LIBRARY DESTINATION "lib${LLVM_LIBDIR_SUFFIX}"
+      ARCHIVE DESTINATION "lib${LLVM_LIBDIR_SUFFIX}"
+      OBJECTS DESTINATION "lib${LLVM_LIBDIR_SUFFIX}"
+      FRAMEWORK DESTINATION "lib${LLVM_LIBDIR_SUFFIX}")
+  endforeach()
+  if(NOT LLVM_ENABLE_IDE)
+    add_llvm_install_targets(install-${ARG_COMPONENT}
+      DEPENDS ${ARG_COMPONENT} COMPONENT ${ARG_COMPONENT})
+  endif()
+endfunction()
+
 # Custom add_subdirectory wrapper
 # Takes in a project name (i.e. LLVM), the subdirectory name, and an optional
 # path if it differs from the name.
 function(add_llvm_subdirectory project type name)
   set(add_llvm_external_dir "${ARGN}")
+  set(exclude_from_all)
   if("${add_llvm_external_dir}" STREQUAL "")
     set(add_llvm_external_dir ${name})
+  endif()
+  if("${name}" IN_LIST LLVM_ENABLE_PROJECTS AND
+     "${name}" IN_LIST LLVM_DEPENDENCY_ONLY_PROJECTS)
+    set(exclude_from_all EXCLUDE_FROM_ALL)
   endif()
   canonicalize_tool_name(${name} nameUPPER)
   set(canonical_full_name ${project}_${type}_${nameUPPER})
@@ -1776,7 +2261,10 @@ function(add_llvm_subdirectory project type name)
            "Whether to build ${name} as part of ${project}" On)
     mark_as_advanced(${project}_${type}_${name}_BUILD)
     if(${canonical_full_name}_BUILD)
-      add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${add_llvm_external_dir} ${add_llvm_external_dir})
+      set_property(GLOBAL PROPERTY LLVM_PROJECT_${nameUPPER}_SOURCE_DIR
+        "${CMAKE_CURRENT_SOURCE_DIR}/${add_llvm_external_dir}")
+      add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${add_llvm_external_dir}
+                       ${add_llvm_external_dir} ${exclude_from_all})
     endif()
   else()
     set(LLVM_EXTERNAL_${nameUPPER}_SOURCE_DIR
@@ -1794,7 +2282,10 @@ function(add_llvm_subdirectory project type name)
       ${${canonical_full_name}_BUILD_DEFAULT})
     if (${canonical_full_name}_BUILD)
       if(EXISTS ${LLVM_EXTERNAL_${nameUPPER}_SOURCE_DIR})
-        add_subdirectory(${LLVM_EXTERNAL_${nameUPPER}_SOURCE_DIR} ${add_llvm_external_dir})
+        set_property(GLOBAL PROPERTY LLVM_PROJECT_${nameUPPER}_SOURCE_DIR
+          "${LLVM_EXTERNAL_${nameUPPER}_SOURCE_DIR}")
+        add_subdirectory(${LLVM_EXTERNAL_${nameUPPER}_SOURCE_DIR}
+                         ${add_llvm_external_dir} ${exclude_from_all})
       elseif(NOT "${LLVM_EXTERNAL_${nameUPPER}_SOURCE_DIR}" STREQUAL "")
         message(WARNING "Nonexistent directory for ${name}: ${LLVM_EXTERNAL_${nameUPPER}_SOURCE_DIR}")
       endif()

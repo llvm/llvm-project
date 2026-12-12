@@ -50,7 +50,7 @@ static VAListState getVAListState(ProgramStateRef State, const MemRegion *Reg) {
 }
 
 namespace {
-typedef SmallVector<const MemRegion *, 2> RegionVector;
+using RegionVector = SmallVector<const MemRegion *, 2>;
 
 class VAListChecker : public Checker<check::PreCall, check::PreStmt<VAArgExpr>,
                                      check::DeadSymbols> {
@@ -257,7 +257,7 @@ VAListChecker::getStartCallSite(const ExplodedNode *N,
 void VAListChecker::reportUninitializedAccess(const MemRegion *VAList,
                                               StringRef Msg,
                                               CheckerContext &C) const {
-  if (ExplodedNode *N = C.generateErrorNode()) {
+  if (ExplodedNode *N = C.addSink()) {
     auto R = std::make_unique<PathSensitiveBugReport>(UninitAccessBug, Msg, N);
     R->markInteresting(VAList);
     R->addVisitor(std::make_unique<VAListBugVisitor>(VAList));

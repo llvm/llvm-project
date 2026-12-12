@@ -14,10 +14,8 @@
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTARMNEON2DTOINTRPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::arm_neon;
@@ -26,7 +24,7 @@ namespace {
 
 class Sdot2dLoweringPattern : public OpRewritePattern<Sdot2dOp> {
 public:
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   /// Convert to 1-dimensional vector type to match the requirements of
   /// arm.neon.intr.sdot

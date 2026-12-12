@@ -9,7 +9,9 @@
 #ifndef LLVM_TOOLS_LLVM_DWARFUTIL_OPTIONS_H
 #define LLVM_TOOLS_LLVM_DWARFUTIL_OPTIONS_H
 
+#include "llvm/Support/Compression.h"
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace llvm {
@@ -21,7 +23,8 @@ enum class TombstoneKind {
   MaxPC,     /// -1/-2. Assumed to match with
              /// http://www.dwarfstd.org/ShowIssue.php?issue=200609.1.
   Universal, /// both: BFD + MaxPC
-  Exec,      /// match with address range of executable sections.
+  Exec,      /// match functions to executable sections and variables
+             /// to allocated sections.
 };
 
 /// The kind of accelerator table.
@@ -42,6 +45,9 @@ struct Options {
   bool Verify = false;
   bool UseDWARFLinkerParallel = false;
   DwarfUtilAccelKind AccelTableKind = DwarfUtilAccelKind::None;
+  /// Compression type of the output debug sections. If not specified, the
+  /// output debug sections are compressed the same way as the input ones.
+  std::optional<DebugCompressionType> CompressionType;
 
   std::string getSeparateDebugFileName() const {
     return OutputFileName + ".debug";

@@ -40,10 +40,12 @@
 
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Error.h"
 #include "llvm/TargetParser/Triple.h"
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include <cassert>
@@ -194,7 +196,7 @@ static size_t ReadCStringFromMemory(ExecutionContextScope *exe_scope,
     return 0;
   const size_t k_buf_len = 256;
   char buf[k_buf_len + 1];
-  buf[k_buf_len] = '\0'; // NULL terminate
+  buf[k_buf_len] = '\0'; // null-terminate
 
   // Byte order and address size don't matter for C string dumping..
   DataExtractor data(buf, sizeof(buf), endian::InlHostByteOrder(), 4);
@@ -299,12 +301,20 @@ addr_t Address::GetFileAddress() const {
 }
 
 addr_t Address::GetLoadAddress(Target *target) const {
+  const ProcessAddress process_addr = GetProcessAddress(target);
+  if (!process_addr.IsInDefaultAddressSpace())
+    return LLDB_INVALID_ADDRESS;
+  return process_addr.GetValue();
+}
+
+ProcessAddress Address::GetProcessAddress(Target *target) const {
   SectionSP section_sp(GetSection());
   if (section_sp) {
     if (target) {
-      addr_t sect_load_addr = section_sp->GetLoadBaseAddress(target);
+      ProcessAddress sect_load_addr =
+          section_sp->GetLoadBaseProcessAddress(target);
 
-      if (sect_load_addr != LLDB_INVALID_ADDRESS) {
+      if (sect_load_addr.GetValue() != LLDB_INVALID_ADDRESS) {
         // We have a valid file range, so we can return the file based address
         // by adding the file base address to our offset
         return sect_load_addr + m_offset;
@@ -767,18 +777,17 @@ bool Address::Dump(Stream *s, ExecutionContextScope *exe_scope, DumpStyle style,
     if (process) {
       addr_t load_addr = GetLoadAddress(target);
       if (load_addr != LLDB_INVALID_ADDRESS) {
-        Status memory_error;
-        addr_t dereferenced_load_addr =
-            process->ReadPointerFromMemory(load_addr, memory_error);
-        if (dereferenced_load_addr != LLDB_INVALID_ADDRESS) {
+        std::optional<addr_t> dereferenced_load_addr =
+            llvm::expectedToOptional(process->ReadPointerFromMemory(load_addr));
+        if (dereferenced_load_addr) {
           Address dereferenced_addr;
-          if (dereferenced_addr.SetLoadAddress(dereferenced_load_addr,
+          if (dereferenced_addr.SetLoadAddress(*dereferenced_load_addr,
                                                target)) {
             StreamString strm;
             if (dereferenced_addr.Dump(&strm, exe_scope,
                                        DumpStyleResolvedDescription,
                                        DumpStyleInvalid, addr_size)) {
-              DumpAddress(s->AsRawOstream(), dereferenced_load_addr, addr_size,
+              DumpAddress(s->AsRawOstream(), *dereferenced_load_addr, addr_size,
                           " -> ", " ");
               s->Write(strm.GetString().data(), strm.GetSize());
               return true;

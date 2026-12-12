@@ -1,8 +1,5 @@
 # SYCL Compiler and Runtime architecture design
 
-```{contents}
-:local:
-```
 
 ## Introduction
 
@@ -109,3 +106,42 @@ space attributes for pointers:
 ```C++
 //TODO: add support for __attribute__((opencl_global_host)) and __attribute__((opencl_global_device)).
 ```
+
+## Non-relocatable device code
+
+By default, SYCL device code is compiled in Relocatable Device Code (RDC) mode:
+the device code of all translation units is linked together when the
+executable or shared library is linked. With `-fno-gpu-rdc`, the device code of
+each translation unit is instead compiled and finalized into device images at
+compile time. The device images are embedded into the host object file, which
+also registers them with the SYCL runtime, so no device code linking is done
+when the program is linked.
+
+```console
+clang++ -fsycl -fno-gpu-rdc -c a.cpp b.cpp
+clang++ -fsycl a.o b.o -o app
+```
+
+The `-fsycl` option passed to the link stage in the example above is needed only to
+provide SYCL header paths and the SYCL runtime library for linking.
+
+In this mode, device code can only call `SYCL_EXTERNAL` functions that are
+defined in the same translation unit, and `__CLANG_RDC__` is not defined.
+`-fno-gpu-rdc` is not supported with multiple SYCL offload targets currently.
+
+## Relocatable linking
+
+With `-r`, clang links the SYCL device code embedded in the input object files
+and merges those object files into one. That object file also contains the code
+that registers the device code with the SYCL runtime, so any host linker can
+link it later, also from a static library.
+
+```console
+clang++ -fsycl -c a.cpp b.cpp
+clang++ -fsycl -r a.o b.o -o ab.o
+clang++ -c main.cpp
+clang++ main.o ab.o -L<libsycl dir> -lLLVMSYCL -o app
+```
+
+Without `-fsycl`, use `--offload-link -r`. Relocatable linking is not
+supported for Windows (COFF) targets. See {doc}`OffloadingDesign` for details.

@@ -40,7 +40,6 @@
 
 namespace llvm {
 
-class AAResults;
 class AllocaInst;
 class AtomicCmpXchgInst;
 class AtomicRMWInst;
@@ -72,6 +71,7 @@ class LandingPadInst;
 class LLVMContext;
 class LoadInst;
 class MachineBasicBlock;
+class OptimizationRemarkEmitter;
 class PHINode;
 class ResumeInst;
 class ReturnInst;
@@ -160,9 +160,9 @@ class SelectionDAGBuilder {
   /// We defer handling these until we do see it.
   MapVector<const Value*, DanglingDebugInfoVector> DanglingDebugInfoMap;
 
-  /// Cache the module flag for whether we should use debug-info assignment
-  /// tracking.
-  bool AssignmentTrackingEnabled = false;
+  /// Cache whether a debug value can name the address of a global directly,
+  /// rather than holding out for a register with it.
+  bool CanDescribeGlobalAddressInLocationList = false;
 
 public:
   /// Loads are not emitted to the program immediately.  We bunch them up and
@@ -233,6 +233,7 @@ public:
   AssumptionCache *AC = nullptr;
   const TargetLibraryInfo *LibInfo = nullptr;
   const TargetTransformInfo *TTI = nullptr;
+  OptimizationRemarkEmitter *ORE = nullptr;
 
   class SDAGSwitchLowering : public SwitchCG::SwitchLowering {
   public:
@@ -273,6 +274,20 @@ public:
   /// Map a landing pad to the call site indexes.
   DenseMap<MachineBasicBlock *, SmallVector<unsigned, 4>> LPadToCallSiteMap;
 
+  /// A direct output of a callbr's asm, and the registers that its
+  /// INLINEASM_BR defines it in (see RegsForValue). The indirect targets read
+  /// the output from these registers, since the copies of it after the
+  /// INLINEASM_BR are only on the path to the default target.
+  struct CallBrOutput {
+    TargetLowering::AsmOperandInfo OpInfo;
+    SmallVector<Register, 4> Regs;
+    MVT RegVT;
+    EVT ValueVT;
+  };
+
+  /// The direct outputs, in order, of each callbr whose asm was lowered.
+  DenseMap<const CallBrInst *, SmallVector<CallBrOutput, 2>> CallBrOutputs;
+
   /// This is set to true if a call in the current block has been translated as
   /// a tail call. In this case, no subsequent DAG nodes should be created.
   bool HasTailCall = false;
@@ -286,7 +301,8 @@ public:
         FuncInfo(funcinfo), SwiftError(swifterror) {}
 
   void init(GCFunctionInfo *gfi, BatchAAResults *BatchAA, AssumptionCache *AC,
-            const TargetLibraryInfo *li, const TargetTransformInfo &TTI);
+            const TargetLibraryInfo *li, const TargetTransformInfo &TTI,
+            OptimizationRemarkEmitter &ORE);
 
   /// Clear out the current SelectionDAG and the associated state and prepare
   /// this SelectionDAGBuilder object to be used for a new block. This doesn't
@@ -617,6 +633,9 @@ private:
   void visitGetElementPtr(const User &I);
   void visitSelect(const User &I);
 
+  void visitBitInsert(const User &I);
+  void visitBitExtract(const User &I);
+
   void visitAlloca(const AllocaInst &I);
   void visitLoad(const LoadInst &I);
   void visitStore(const StoreInst &I);
@@ -624,6 +643,7 @@ private:
   void visitMaskedStore(const CallInst &I, bool IsCompressing = false);
   void visitMaskedGather(const CallInst &I);
   void visitMaskedScatter(const CallInst &I);
+  void visitSpeculativeLoad(const CallInst &I);
   void visitAtomicCmpXchg(const AtomicCmpXchgInst &I);
   void visitAtomicRMW(const AtomicRMWInst &I);
   void visitFence(const FenceInst &I);
@@ -798,14 +818,6 @@ struct RegsForValue {
                std::optional<CallingConv::ID> CC);
 
   bool isABIMangled() const { return CallConv.has_value(); }
-
-  /// Add the specified values to this one.
-  void append(const RegsForValue &RHS) {
-    ValueVTs.append(RHS.ValueVTs.begin(), RHS.ValueVTs.end());
-    RegVTs.append(RHS.RegVTs.begin(), RHS.RegVTs.end());
-    Regs.append(RHS.Regs.begin(), RHS.Regs.end());
-    RegCount.push_back(RHS.Regs.size());
-  }
 
   /// Emit a series of CopyFromReg nodes that copies from this value and returns
   /// the result as a ValueVTs value. This uses Chain/Flag as the input and

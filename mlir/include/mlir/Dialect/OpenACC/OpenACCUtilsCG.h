@@ -16,9 +16,12 @@
 
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCParMapping.h"
+#include "mlir/IR/Builders.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/Value.h"
+#include "mlir/Interfaces/CallInterfaces.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Support/LogicalResult.h"
 #include "llvm/ADT/SmallVector.h"
 #include <optional>
@@ -42,12 +45,12 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 
 /// Build an `acc.compute_region` operation by cloning a source region.
 ///
-/// Creates a new `acc.compute_region` with the given launch arguments and
-/// origin string, then clones the operations from `regionToClone` into its
-/// body. Launch operands should be `acc.par_width` results (`index`); the
-/// region entry block gets matching `index` block arguments first, then
-/// arguments for each `ins` operand. Multi-block regions are wrapped with
-/// `scf.execute_region`.
+/// Creates a new `acc.compute_region` with the given launch arguments, origin
+/// string, and parallel mapping mode, then clones the operations from
+/// `regionToClone` into its body. Launch operands should be `acc.par_width`
+/// results (`index`); the region entry block gets matching `index` block
+/// arguments first, then arguments for each `ins` operand. Multi-block regions
+/// are wrapped with `scf.execute_region`.
 ///
 /// The `mapping` is used and updated during cloning, allowing callers to
 /// track value correspondences. Optional `output`, `kernelFuncName`,
@@ -60,7 +63,7 @@ std::optional<DataLayout> getDataLayout(Operation *op,
 /// `inputArgsToMap` must have the same size as `inputArgs` when provided.
 ComputeRegionOp buildComputeRegion(Location loc, ValueRange launchArgs,
                                    ValueRange inputArgs, llvm::StringRef origin,
-                                   Region &regionToClone,
+                                   ParMapping parMapping, Region &regionToClone,
                                    RewriterBase &rewriter, IRMapping &mapping,
                                    ValueRange output = {},
                                    FlatSymbolRefAttr kernelFuncName = {},
@@ -116,6 +119,49 @@ bool hasGPUBlockRedundantAttr(Operation *op);
 
 /// Mark \p op with the `acc.gpu_block_redundant` attribute.
 void setGPUBlockRedundantAttr(Operation *op);
+
+/// Obtain the `acc.chunk_size` attribute carried by \p op, if any.
+ChunkSizeAttr getChunkSizeAttr(Operation *op);
+
+/// Return whether \p op carries an `acc.chunk_size` attribute.
+bool hasChunkSizeAttr(Operation *op);
+
+/// Set the `acc.chunk_size` attribute on \p op.
+void setChunkSizeAttr(Operation *op, ChunkSizeAttr attr);
+
+/// Set the `acc.chunk_size` attribute on \p op from a constant size.
+void setChunkSizeAttr(Operation *op, int64_t chunkSize);
+
+/// Return the chunk size carried by \p op, if any.
+std::optional<int64_t> getChunkSize(Operation *op);
+
+/// Return whether this loop's trip count sized its grid dimension.
+///
+/// When set, a grid-stride loop runs at most one iteration per lane while
+/// the grid cap holds.
+bool hasGridCoversTripCountAttr(Operation *op);
+
+/// Record that this loop's trip count sized its grid dimension.
+void setGridCoversTripCountAttr(Operation *op);
+
+/// True when \p op is inside a specialized acc routine function.
+bool isInsideACCSpecializedRoutine(Operation *op);
+
+/// Returns the parallelism dimension of a specialized acc routine function.
+GPUParallelDimAttr
+getSpecializedRoutineDim(FunctionOpInterface funcOp,
+                         const ACCToGPUMappingPolicy &policy);
+
+/// Maps an acc.routine's parallelism clauses to a GPU parallel dimension.
+GPUParallelDimAttr getAccRoutineParDim(RoutineOp routineOp, MLIRContext *ctx,
+                                       const ACCToGPUMappingPolicy &policy);
+
+/// Returns the parallelism dimension of a callee acc routine, if any.
+GPUParallelDimAttr getAccRoutineCallParDim(CallOpInterface callOp,
+                                           const ACCToGPUMappingPolicy &policy);
+
+/// Clear the record that this loop's trip count sized its grid dimension.
+void removeGridCoversTripCountAttr(Operation *op);
 
 /// Create a gang dim 1 GPUParallelDimsAttr based on the mapping policy.
 inline GPUParallelDimsAttr
@@ -188,6 +234,74 @@ FailureOr<bool> isPrivateLocalSharedMemoryCandidate(
 std::optional<int64_t> getPrivateLocalSharedMemoryUpperBoundBytes(
     PrivateLocalOp privateLocal, ComputeRegionOp computeRegion, ModuleOp module,
     const ACCToGPUMappingPolicy &policy, OpenACCSupport *support = nullptr);
+
+/// Returns true when `mapEntryOp` carries an attach point (`varPtrPtr`).
+bool hasAttachPoint(Operation *mapEntryOp);
+
+/// Returns descriptor kind from `acc.map_info`, or `none` for other ops.
+DataDescKind getDataDescKind(Operation *mapEntryOp);
+
+/// Returns descriptor value from `acc.map_info`. When `desc` is omitted and
+/// `descKind` is not `none`, returns `var` (the mapped object is the
+/// descriptor). Returns null for other ops.
+Value getDesc(Operation *mapEntryOp);
+
+/// Returns element size in bytes from `acc.map_info`, if present.
+std::optional<int64_t> getMapElementSize(Operation *mapEntryOp);
+
+/// Returns the optional `size` operand from `acc.map_info`, or null.
+Value getMapSize(Operation *mapEntryOp);
+
+/// Returns offload map-type flags from `acc.map_info`, if present.
+std::optional<MapFlags> getMapFlags(Operation *mapEntryOp);
+
+/// Compute the private and parallel-level map flags for privatized storage.
+/// Storage that names no parallel dimension is private without being
+/// replicated per level, so only the private flag is set.
+MapFlags computePrivatizeMapFlags(PrivatizeOp privatizeOp,
+                                  const ACCToGPUMappingPolicy &policy);
+
+/// Fold enter (+ paired exit) data-clause semantics into offload map flags.
+/// `ptrAndObj` is supplied by the caller from type-specific attach discovery.
+MapFlags computeDataClauseMapFlags(Operation *entryOp, bool ptrAndObj);
+
+/// True when another data clause of the same construct maps the same variable
+/// with a copy-back and no copy-in. One entry operation is emitted per clause,
+/// so a construct such as `create(a) copyout(a)` or `copyin(a) copyout(a)` maps
+/// `a` twice. The runtime keeps one mapping per variable and acts on it once,
+/// which makes the copy-back depend on whichever entry it processes: the entry
+/// that has no copy-back of its own must therefore carry `from` as well.
+bool hasCopyOutSibling(Operation *entryOp);
+
+/// Returns the data exit operations paired with the data entry result
+/// \p entryResult, which take it as their `accVar`.
+SmallVector<Operation *> getPairedDataExitOps(Value entryResult);
+
+/// Returns where the mappings of \p dataClauseOperands end, taken from the
+/// first of them that says. This is where a structured construct tears its
+/// mappings down, which is past the end of its region and therefore not a
+/// position the construct itself carries. A mapping that is never closed has
+/// none.
+std::optional<Location> getMappingExitLoc(ValueRange dataClauseOperands);
+
+/// Compute total mapped byte size for `acc.map_info`.
+/// Returns 0 when bounds or a non-`none` descriptor kind carry size, the
+/// mappable size when statically known, and -1 when the size cannot be
+/// determined statically. \p support sizes the members of aggregate types that
+/// belong to a dialect, such as a tuple holding dialect-specific references.
+int64_t computeMapInfoSizeBytes(Value var, Type varType, DataDescKind descKind,
+                                ValueRange bounds, const DataLayout &dataLayout,
+                                OpenACCSupport *support = nullptr);
+
+/// Same as above, obtaining \p dataLayout from the module \p var lives in.
+int64_t computeMapInfoSizeBytes(Value var, Type varType, DataDescKind descKind,
+                                ValueRange bounds,
+                                OpenACCSupport *support = nullptr);
+
+/// Record known extents of the source array on bounds that may describe a
+/// section. Dynamic / unknown extents are left unset.
+void populateSourceExtents(ValueRange bounds, ArrayRef<int64_t> shape,
+                           OpBuilder &builder);
 
 } // namespace acc
 } // namespace mlir

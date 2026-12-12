@@ -20,7 +20,6 @@
 #include "llvm/MC/MCParser/MCAsmParser.h"
 #include "llvm/MC/MCParser/MCParsedAsmOperand.h"
 #include "llvm/MC/MCParser/MCTargetAsmParser.h"
-#include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCStreamer.h"
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/MC/MCSymbol.h"
@@ -205,7 +204,7 @@ public:
 
   bool isToken() const override { return Kind == TOKEN; }
 
-  bool isBrImm() {
+  bool isBrImm() const {
     if (!isImm())
       return false;
 
@@ -218,11 +217,11 @@ public:
     return isShiftedUInt<23, 2>(static_cast<int32_t>(Value));
   }
 
-  bool isBrTarget() { return isBrImm() || isToken(); }
+  bool isBrTarget() const { return isBrImm() || isToken(); }
 
-  bool isCallTarget() { return isImm() || isToken(); }
+  bool isCallTarget() const { return isImm() || isToken(); }
 
-  bool isHiImm16() {
+  bool isHiImm16() const {
     if (!isImm())
       return false;
 
@@ -245,7 +244,7 @@ public:
     return false;
   }
 
-  bool isHiImm16And() {
+  bool isHiImm16And() const {
     if (!isImm())
       return false;
 
@@ -258,7 +257,7 @@ public:
     return false;
   }
 
-  bool isLoImm16() {
+  bool isLoImm16() const {
     if (!isImm())
       return false;
 
@@ -282,7 +281,7 @@ public:
     return false;
   }
 
-  bool isLoImm16Signed() {
+  bool isLoImm16Signed() const {
     if (!isImm())
       return false;
 
@@ -306,7 +305,7 @@ public:
     return false;
   }
 
-  bool isLoImm16And() {
+  bool isLoImm16And() const {
     if (!isImm())
       return false;
 
@@ -319,7 +318,7 @@ public:
     return false;
   }
 
-  bool isImmShift() {
+  bool isImmShift() const {
     if (!isImm())
       return false;
 
@@ -330,7 +329,7 @@ public:
     return (Value >= -31) && (Value <= 31);
   }
 
-  bool isLoImm21() {
+  bool isLoImm21() const {
     if (!isImm())
       return false;
 
@@ -361,7 +360,7 @@ public:
     return false;
   }
 
-  bool isImm10() {
+  bool isImm10() const {
     if (!isImm())
       return false;
 
@@ -372,7 +371,7 @@ public:
     return isInt<10>(Value);
   }
 
-  bool isCondCode() {
+  bool isCondCode() const {
     if (!isImm())
       return false;
 

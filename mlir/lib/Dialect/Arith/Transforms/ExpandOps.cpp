@@ -6,20 +6,17 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "mlir/Conversion/ArithCommon/CeilFloorDivExpansion.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Arith/Transforms/Passes.h"
-#include "mlir/Dialect/Vector/IR/VectorOps.h"
+#include "mlir/Dialect/Vector/IR/VectorDialect.h"
 #include "mlir/IR/BuiltinTypeInterfaces.h"
 #include "mlir/IR/Location.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
-namespace arith {
 #define GEN_PASS_DEF_ARITHEXPANDOPSPASS
 #include "mlir/Dialect/Arith/Transforms/Passes.h.inc"
-} // namespace arith
-} // namespace mlir
 
 using namespace mlir;
 
@@ -65,112 +62,46 @@ static Type cloneToShapedType(Type cloneFrom, Type cloneTo) {
   return cloneTo;
 }
 
+/// Returns the exact f32 bits of the f8E8M0FNU `code`, whose value is
+/// 2^(code - 127): code << 23, except 0x00 and, if `withNaN`, the NaN 0xFF.
+/// For example:
+///   0x7F (1.0)    -> 0x3F800000
+///   0xFE (2^127)  -> 0x7F000000
+///   0x01 (2^-126) -> 0x00800000 (the smallest f32 normal)
+///   0x00 (2^-127) -> 0x00400000 (an f32 subnormal)
+///   0xFF (NaN)    -> 0x7FC00000 (the quiet NaN) if `withNaN`, else 0x7F800000
+static Value emitF8E8M0FNUToF32Bits(ImplicitLocOpBuilder &b,
+                                    PatternRewriter &rewriter, Value code,
+                                    bool withNaN) {
+  Location loc = b.getLoc();
+  Type i8Ty = code.getType();
+  Type i32Ty = cloneToShapedType(i8Ty, b.getI32Type());
+  Value cF32MantissaWidth = createConst(loc, i32Ty, 23, rewriter);
+  Value exti = arith::ExtUIOp::create(b, i32Ty, code);
+  Value f32Bits = arith::ShLIOp::create(b, exti, cF32MantissaWidth);
+  Value cF8Min = createConst(loc, i8Ty, 0, rewriter);
+  Value cF32Min = createConst(loc, i32Ty, 0x00400000, rewriter);
+  Value min = arith::CmpIOp::create(b, arith::CmpIPredicate::eq, code, cF8Min);
+  f32Bits = arith::SelectOp::create(b, min, cF32Min, f32Bits);
+  if (!withNaN)
+    return f32Bits;
+  Value cF8NaN = createConst(loc, i8Ty, 0xff, rewriter);
+  Value cF32NaN = createConst(loc, i32Ty, 0x7fc00000, rewriter);
+  Value isNan =
+      arith::CmpIOp::create(b, arith::CmpIPredicate::eq, code, cF8NaN);
+  return arith::SelectOp::create(b, isNan, cF32NaN, f32Bits);
+}
+
+/// Returns only the nnan flag from fastmath, or a null attribute if it is absent.
+static arith::FastMathFlagsAttr getNNaNOnly(MLIRContext *ctx,
+                                            arith::FastMathFlagsAttr fastmath) {
+  if (fastmath && arith::bitEnumContainsAll(fastmath.getValue(),
+                                            arith::FastMathFlags::nnan))
+    return arith::FastMathFlagsAttr::get(ctx, arith::FastMathFlags::nnan);
+  return {};
+}
+
 namespace {
-
-/// Expands CeilDivUIOp (n, m) into
-///  n == 0 ? 0 : ((n-1) / m) + 1
-struct CeilDivUIOpConverter : public OpRewritePattern<arith::CeilDivUIOp> {
-  using Base::Base;
-  LogicalResult matchAndRewrite(arith::CeilDivUIOp op,
-                                PatternRewriter &rewriter) const final {
-    Location loc = op.getLoc();
-    Value a = op.getLhs();
-    Value b = op.getRhs();
-    Value zero = createConst(loc, a.getType(), 0, rewriter);
-    Value compare =
-        arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::eq, a, zero);
-    Value one = createConst(loc, a.getType(), 1, rewriter);
-    Value minusOne = arith::SubIOp::create(rewriter, loc, a, one);
-    Value quotient = arith::DivUIOp::create(rewriter, loc, minusOne, b);
-    Value plusOne = arith::AddIOp::create(rewriter, loc, quotient, one);
-    rewriter.replaceOpWithNewOp<arith::SelectOp>(op, compare, zero, plusOne);
-    return success();
-  }
-};
-
-/// Expands CeilDivSIOp (a, b) into
-/// z = a / b
-/// if (z * b != a && (a < 0) == (b < 0)) {
-///   return z + 1;
-/// } else {
-///   return z;
-/// }
-struct CeilDivSIOpConverter : public OpRewritePattern<arith::CeilDivSIOp> {
-  using Base::Base;
-  LogicalResult matchAndRewrite(arith::CeilDivSIOp op,
-                                PatternRewriter &rewriter) const final {
-    Location loc = op.getLoc();
-    Type type = op.getType();
-    Value a = op.getLhs();
-    Value b = op.getRhs();
-
-    Value zero = createConst(loc, type, 0, rewriter);
-    Value one = createConst(loc, type, 1, rewriter);
-
-    Value quotient = arith::DivSIOp::create(rewriter, loc, a, b);
-    Value product = arith::MulIOp::create(rewriter, loc, quotient, b);
-    Value notEqualDivisor = arith::CmpIOp::create(
-        rewriter, loc, arith::CmpIPredicate::ne, a, product);
-
-    Value aNeg = arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::slt,
-                                       a, zero);
-    Value bNeg = arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::slt,
-                                       b, zero);
-
-    Value signEqual = arith::CmpIOp::create(
-        rewriter, loc, arith::CmpIPredicate::eq, aNeg, bNeg);
-    Value cond =
-        arith::AndIOp::create(rewriter, loc, notEqualDivisor, signEqual);
-
-    Value quotientPlusOne = arith::AddIOp::create(rewriter, loc, quotient, one);
-
-    rewriter.replaceOpWithNewOp<arith::SelectOp>(op, cond, quotientPlusOne,
-                                                 quotient);
-    return success();
-  }
-};
-
-/// Expands FloorDivSIOp (x, y) into
-/// z = x / y
-/// if (z * y != x && (x < 0) != (y < 0)) {
-///   return  z - 1;
-/// } else {
-///   return z;
-/// }
-struct FloorDivSIOpConverter : public OpRewritePattern<arith::FloorDivSIOp> {
-  using Base::Base;
-  LogicalResult matchAndRewrite(arith::FloorDivSIOp op,
-                                PatternRewriter &rewriter) const final {
-    Location loc = op.getLoc();
-    Type type = op.getType();
-    Value a = op.getLhs();
-    Value b = op.getRhs();
-
-    Value quotient = arith::DivSIOp::create(rewriter, loc, a, b);
-    Value product = arith::MulIOp::create(rewriter, loc, quotient, b);
-    Value notEqualDivisor = arith::CmpIOp::create(
-        rewriter, loc, arith::CmpIPredicate::ne, a, product);
-    Value zero = createConst(loc, type, 0, rewriter);
-
-    Value aNeg = arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::slt,
-                                       a, zero);
-    Value bNeg = arith::CmpIOp::create(rewriter, loc, arith::CmpIPredicate::slt,
-                                       b, zero);
-
-    Value signOpposite = arith::CmpIOp::create(
-        rewriter, loc, arith::CmpIPredicate::ne, aNeg, bNeg);
-    Value cond =
-        arith::AndIOp::create(rewriter, loc, notEqualDivisor, signOpposite);
-
-    Value minusOne = createConst(loc, type, -1, rewriter);
-    Value quotientMinusOne =
-        arith::AddIOp::create(rewriter, loc, quotient, minusOne);
-
-    rewriter.replaceOpWithNewOp<arith::SelectOp>(op, cond, quotientMinusOne,
-                                                 quotient);
-    return success();
-  }
-};
 
 template <typename OpTy, arith::CmpIPredicate pred>
 struct MaxMinIOpConverter : public OpRewritePattern<OpTy> {
@@ -443,52 +374,114 @@ struct F4E2M1ExtFOpConverter : public OpRewritePattern<arith::ExtFOp> {
   }
 };
 
+/// Returns whether `op` may assume that its operand is not a NaN.
+static bool hasNoNaN(arith::ExtFOp op) {
+  arith::FastMathFlagsAttr fastMath = op.getFastmathAttr();
+  return fastMath && arith::bitEnumContainsAll(fastMath.getValue(),
+                                               arith::FastMathFlags::nnan);
+}
+
+/// Expands an f8E8M0FNU extf to f64, f80 or f128 through the f64 bits: every
+/// finite code c is the normal f64 2^(c - 127), built as (c + 896) << 52, and
+/// the NaN 0xFF gives the quiet NaN 0x7FF8000000000000 (skipped under nnan).
+/// An f80 or f128 result then extends the f64 value, which is exact.
+struct F8E8M0ExtFToF64OpConverter : public OpRewritePattern<arith::ExtFOp> {
+  using Base::Base;
+  LogicalResult matchAndRewrite(arith::ExtFOp op,
+                                PatternRewriter &rewriter) const final {
+    Value operand = op.getOperand();
+    Type operandTy = operand.getType();
+    Type resultTy = op.getType();
+    Type resultETy = getElementTypeOrSelf(resultTy);
+    if (!isa<Float8E8M0FNUType>(getElementTypeOrSelf(operandTy)))
+      return rewriter.notifyMatchFailure(op, "not a ext of F8E8M0FNU");
+    if (!isa<Float64Type, Float80Type, Float128Type>(resultETy))
+      return rewriter.notifyMatchFailure(op, "not a ext to f64, f80 or f128");
+
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Type i8Ty = cloneToShapedType(operandTy, b.getI8Type());
+    Type i64Ty = cloneToShapedType(operandTy, b.getI64Type());
+    Type f64Ty = cloneToShapedType(operandTy, b.getF64Type());
+    Value bitcast = arith::BitcastOp::create(b, i8Ty, operand);
+    Value code64 = arith::ExtUIOp::create(b, i64Ty, bitcast);
+    Value cBias = createConst(op.getLoc(), i64Ty, 1023 - 127, rewriter);
+    Value biasedExp = arith::AddIOp::create(b, code64, cBias);
+    Value cF64MantissaWidth = createConst(op.getLoc(), i64Ty, 52, rewriter);
+    Value f64Bits = arith::ShLIOp::create(b, biasedExp, cF64MantissaWidth);
+    if (!hasNoNaN(op)) {
+      Value cF8NaN = createConst(op.getLoc(), i8Ty, 0xff, rewriter);
+      Value cF64NaN = createAPIntConst(op.getLoc(), i64Ty,
+                                       APInt(64, 0x7ff8000000000000), rewriter);
+      Value isNan =
+          arith::CmpIOp::create(b, arith::CmpIPredicate::eq, bitcast, cF8NaN);
+      f64Bits = arith::SelectOp::create(b, isNan, cF64NaN, f64Bits);
+    }
+    Value result = arith::BitcastOp::create(b, f64Ty, f64Bits);
+    if (!isa<Float64Type>(resultETy))
+      result = arith::ExtFOp::create(b, resultTy, result, op.getFastmathAttr());
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
+/// Expands an f8E8M0FNU extf to bf16 through the f32 bits
+/// (emitF8E8M0FNUToF32Bits): bf16 has the exponent range of f32, so its bits
+/// are the high half of the f32 bits, and no truncf is needed.
+struct F8E8M0ExtFToBF16OpConverter : public OpRewritePattern<arith::ExtFOp> {
+  using Base::Base;
+  LogicalResult matchAndRewrite(arith::ExtFOp op,
+                                PatternRewriter &rewriter) const final {
+    Value operand = op.getOperand();
+    Type operandTy = operand.getType();
+    Type resultTy = op.getType();
+    if (!isa<Float8E8M0FNUType>(getElementTypeOrSelf(operandTy)))
+      return rewriter.notifyMatchFailure(op, "not a ext of F8E8M0FNU");
+    if (!isa<BFloat16Type>(getElementTypeOrSelf(resultTy)))
+      return rewriter.notifyMatchFailure(op, "not a ext to bf16");
+
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Type i8Ty = cloneToShapedType(operandTy, b.getI8Type());
+    Type i16Ty = cloneToShapedType(operandTy, b.getI16Type());
+    Type i32Ty = cloneToShapedType(operandTy, b.getI32Type());
+    Value bitcast = arith::BitcastOp::create(b, i8Ty, operand);
+    Value f32Bits =
+        emitF8E8M0FNUToF32Bits(b, rewriter, bitcast, /*withNaN=*/!hasNoNaN(op));
+    Value cHalf = createConst(op.getLoc(), i32Ty, 16, rewriter);
+    Value high = arith::ShRUIOp::create(b, f32Bits, cHalf);
+    Value bf16Bits = arith::TruncIOp::create(b, i16Ty, high);
+    rewriter.replaceOp(op, arith::BitcastOp::create(b, resultTy, bf16Bits));
+    return success();
+  }
+};
+
+/// Expands an f8E8M0FNU extf to any other float type (e.g. f16, tf32 or f32)
+/// through the f32 bits (emitF8E8M0FNUToF32Bits), then truncates the f32 value
+/// to a narrower result. The result may be subnormal: 0x00 (2^-127) is an f32
+/// subnormal, and a narrower result type is subnormal, or flushes to zero, for
+/// more codes.
 struct F8E8M0ExtFOpConverter : public OpRewritePattern<arith::ExtFOp> {
   using Base::Base;
   LogicalResult matchAndRewrite(arith::ExtFOp op,
                                 PatternRewriter &rewriter) const final {
-    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
     Value operand = op.getOperand();
     Type operandTy = operand.getType();
     Type resultTy = op.getType();
-    Type operandETy = getElementTypeOrSelf(operandTy);
     Type resultETy = getElementTypeOrSelf(resultTy);
-
-    if (!llvm::isa<Float8E8M0FNUType>(operandETy)) {
+    if (!isa<Float8E8M0FNUType>(getElementTypeOrSelf(operandTy)))
       return rewriter.notifyMatchFailure(op, "not a ext of F8E8M0FNU");
-    }
+    if (isa<BFloat16Type>(resultETy) || resultETy.getIntOrFloatBitWidth() > 32)
+      return rewriter.notifyMatchFailure(op, "handled by another pattern");
 
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
     Type i8Ty = cloneToShapedType(operandTy, b.getI8Type());
-    Type i32Ty = cloneToShapedType(operandTy, b.getI32Type());
     Type f32Ty = cloneToShapedType(operandTy, b.getF32Type());
-
     Value bitcast = arith::BitcastOp::create(b, i8Ty, operand);
-    Value cF32MantissaWidth = createConst(op->getLoc(), i32Ty, 23, rewriter);
-    Value exti = arith::ExtUIOp::create(b, i32Ty, bitcast);
-    Value f32Bits = arith::ShLIOp::create(b, exti, cF32MantissaWidth);
-
-    // If FastMathFlag allows no NaN checks, skip it
-    auto fastMath = op.getFastmathAttr();
-    bool NoNaN = fastMath
-                     ? (fastMath.getValue() & arith::FastMathFlags::nnan) ==
-                           arith::FastMathFlags::nnan
-                     : false;
-    if (!NoNaN) {
-      Value cF8NaN = createConst(op.getLoc(), i8Ty, 0xff, rewriter);
-      Value cF32NaN = createConst(op.getLoc(), i32Ty, 0xffffffff, rewriter);
-      Value isNan =
-          arith::CmpIOp::create(b, arith::CmpIPredicate::eq, bitcast, cF8NaN);
-      // select for NaNs
-      f32Bits = arith::SelectOp::create(b, isNan, cF32NaN, f32Bits);
-    }
-
+    Value f32Bits =
+        emitF8E8M0FNUToF32Bits(b, rewriter, bitcast, /*withNaN=*/!hasNoNaN(op));
     Value result = arith::BitcastOp::create(b, f32Ty, f32Bits);
-    if (resultETy.getIntOrFloatBitWidth() < 32) {
+    if (resultETy.getIntOrFloatBitWidth() < 32)
       result = arith::TruncFOp::create(b, resultTy, result, nullptr,
                                        op.getFastmathAttr());
-    } else if (resultETy.getIntOrFloatBitWidth() > 32) {
-      result = arith::ExtFOp::create(b, resultTy, result, op.getFastmathAttr());
-    }
     rewriter.replaceOp(op, result);
     return success();
   }
@@ -542,7 +535,8 @@ struct F4E2M1TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     if (!isa<Float4E2M1FNType>(resultETy))
       return rewriter.notifyMatchFailure(op, "not a trunc of F4E2M1FN");
     if (!isa<Float32Type>(operandETy))
-      operand = arith::ExtFOp::create(b, f32Ty, operand);
+      operand =
+          arith::ExtFOp::create(b, f32Ty, operand, arith::FastMathFlagsAttr{});
 
     Value c0x1 = createConst(loc, i4Ty, 1, rewriter);
     Value c0x3 = createConst(loc, i4Ty, 3, rewriter);
@@ -647,7 +641,10 @@ struct F8E8M0TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     Type f32Ty = cloneToShapedType(operandTy, b.getF32Type());
 
     if (operandETy.getIntOrFloatBitWidth() < 32) {
-      operand = arith::ExtFOp::create(b, f32Ty, operand, op.getFastmathAttr());
+      // Propagating contract would let ExtFOp::fold cancel an earlier contract
+      // truncf, skipping its rounding before we extract the exponent bits.
+      operand = arith::ExtFOp::create(
+          b, f32Ty, operand, getNNaNOnly(b.getContext(), op.getFastmathAttr()));
     } else if (operandETy.getIntOrFloatBitWidth() > 32) {
       operand = arith::TruncFOp::create(
           b, f32Ty, operand, op.getRoundingmodeAttr(), op.getFastmathAttr());
@@ -657,6 +654,266 @@ struct F8E8M0TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
     Value f32SignExp = arith::ShRUIOp::create(b, f32Bits, cF32MantissaWidth);
     Value exp8Bits = arith::TruncIOp::create(b, i8Ty, f32SignExp);
     Value result = arith::BitcastOp::create(b, resultTy, exp8Bits);
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
+/// Expand an ExtF from F8E5M2. F8E5M2 uses a 5-bit exponent with bias 15 and a
+/// 2-bit mantissa, i.e. it is bit-for-bit the high byte of an IEEE F16 value
+/// (same exponent field and bias), including infinities and NaNs. The exact
+/// F16 value is therefore obtained by placing the 8 F8E5M2 bits into the high
+/// byte of an i16. The F16 value is then converted to the requested result
+/// type with the native (LLVM-lowerable) extf/truncf.
+struct F8E5M2ExtFOpConverter : public OpRewritePattern<arith::ExtFOp> {
+  using Base::Base;
+  LogicalResult matchAndRewrite(arith::ExtFOp op,
+                                PatternRewriter &rewriter) const final {
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Value operand = op.getOperand();
+    Type operandTy = operand.getType();
+    Type resultTy = op.getType();
+    Type operandETy = getElementTypeOrSelf(operandTy);
+    Type resultETy = getElementTypeOrSelf(resultTy);
+
+    if (!llvm::isa<Float8E5M2Type>(operandETy))
+      return rewriter.notifyMatchFailure(op, "not a ext of F8E5M2");
+
+    Type i8Ty = cloneToShapedType(operandTy, b.getI8Type());
+    Type i16Ty = cloneToShapedType(operandTy, b.getI16Type());
+    Type f16Ty = cloneToShapedType(operandTy, b.getF16Type());
+
+    Value bitcast = arith::BitcastOp::create(b, i8Ty, operand);
+    Value exti = arith::ExtUIOp::create(b, i16Ty, bitcast);
+    Value c8 = createConst(op.getLoc(), i16Ty, 8, rewriter);
+    Value f16Bits = arith::ShLIOp::create(b, exti, c8);
+    Value f16 = arith::BitcastOp::create(b, f16Ty, f16Bits);
+
+    Value result = f16;
+    if (!resultETy.isF16()) {
+      if (resultETy.getIntOrFloatBitWidth() < 16)
+        result = arith::TruncFOp::create(b, resultTy, f16, nullptr,
+                                         op.getFastmathAttr());
+      else
+        result = arith::ExtFOp::create(b, resultTy, f16, op.getFastmathAttr());
+    }
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
+/// Expand a TruncF to F8E5M2. The input is first reduced to F16 (which shares
+/// the F8E5M2 exponent layout and bias) using the native truncf, then the low
+/// 8 mantissa bits of the F16 value are dropped with round-to-nearest-even.
+/// The rounding-bias trick is borrowed from the BF16 converter: adding the
+/// bias may carry into the exponent field, which is exactly the desired
+/// behavior since F16 and F8E5M2 share the same exponent bias. NaN is handled
+/// separately.
+struct F8E5M2TruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
+  using Base::Base;
+  LogicalResult matchAndRewrite(arith::TruncFOp op,
+                                PatternRewriter &rewriter) const final {
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Value operand = op.getOperand();
+    Type operandTy = operand.getType();
+    Type resultTy = op.getType();
+    Type operandETy = getElementTypeOrSelf(operandTy);
+    Type resultETy = getElementTypeOrSelf(resultTy);
+
+    if (!llvm::isa<Float8E5M2Type>(resultETy))
+      return rewriter.notifyMatchFailure(op, "not a trunc to F8E5M2");
+    if (op.getRoundingmodeAttr())
+      return rewriter.notifyMatchFailure(
+          op, "only applicable to default rounding mode.");
+
+    Type i8Ty = cloneToShapedType(operandTy, b.getI8Type());
+    Type i16Ty = cloneToShapedType(operandTy, b.getI16Type());
+    Type f16Ty = cloneToShapedType(operandTy, b.getF16Type());
+
+    Value h16 = operand;
+    if (!operandETy.isF16())
+      h16 = arith::TruncFOp::create(b, f16Ty, operand, nullptr,
+                                    op.getFastmathAttr());
+
+    Value isNan = arith::CmpFOp::create(b, arith::CmpFPredicate::UNE, h16, h16);
+    Value h16Bits = arith::BitcastOp::create(b, i16Ty, h16);
+    // Rounding bias constants for dropping the low 8 mantissa bits.
+    Value c7F = createConst(op.getLoc(), i16Ty, 0x7f, rewriter);
+    Value c8 = createConst(op.getLoc(), i16Ty, 8, rewriter);
+    Value c1 = createConst(op.getLoc(), i16Ty, 1, rewriter);
+    Value bit8 =
+        arith::AndIOp::create(b, arith::ShRUIOp::create(b, h16Bits, c8), c1);
+    Value roundingBias = arith::AddIOp::create(b, bit8, c7F);
+    Value biased = arith::AddIOp::create(b, h16Bits, roundingBias);
+    Value biasedAndShifted = arith::ShRUIOp::create(b, biased, c8);
+    Value normalCaseResult = arith::TruncIOp::create(b, i8Ty, biasedAndShifted);
+    // Quiet NaN for F8E5M2 (exponent all ones, mantissa MSB set).
+    Value cNan = createConst(op.getLoc(), i8Ty, 0x7e, rewriter);
+    Value select = arith::SelectOp::create(b, isNan, cNan, normalCaseResult);
+    Value result = arith::BitcastOp::create(b, resultTy, select);
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
+/// Expand an ExtF from F8E4M3FN. F8E4M3FN uses a 4-bit exponent with bias 7, a
+/// 3-bit mantissa, no infinities and a single NaN encoding (S.1111.111). The
+/// 7 magnitude bits (EEEE.MMM) are placed into the high mantissa/exponent bits
+/// of an F16 by shifting left by 7, producing an F16 whose value equals the
+/// desired magnitude scaled by 2^-8 (the F16 bias is 15 while F8E4M3FN's is
+/// 7). Multiplying by 256 in F32 recovers the true magnitude for both normal
+/// and subnormal inputs. The sign bit and the NaN encoding are re-applied
+/// explicitly.
+struct F8E4M3FNExtFOpConverter : public OpRewritePattern<arith::ExtFOp> {
+  using Base::Base;
+  LogicalResult matchAndRewrite(arith::ExtFOp op,
+                                PatternRewriter &rewriter) const final {
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Value operand = op.getOperand();
+    Type operandTy = operand.getType();
+    Type resultTy = op.getType();
+    Type operandETy = getElementTypeOrSelf(operandTy);
+    Type resultETy = getElementTypeOrSelf(resultTy);
+
+    if (!llvm::isa<Float8E4M3FNType>(operandETy))
+      return rewriter.notifyMatchFailure(op, "not a ext of F8E4M3FN");
+
+    Type i8Ty = cloneToShapedType(operandTy, b.getI8Type());
+    Type i16Ty = cloneToShapedType(operandTy, b.getI16Type());
+    Type i32Ty = cloneToShapedType(operandTy, b.getI32Type());
+    Type f16Ty = cloneToShapedType(operandTy, b.getF16Type());
+    Type f32Ty = cloneToShapedType(operandTy, b.getF32Type());
+
+    Value bits = arith::BitcastOp::create(b, i8Ty, operand);
+    Value c7F8 = createConst(op.getLoc(), i8Ty, 0x7f, rewriter);
+    Value mag8 = arith::AndIOp::create(b, bits, c7F8);
+    // Build an F16 equal to the magnitude times 2^-8.
+    Value mag16 = arith::ExtUIOp::create(b, i16Ty, mag8);
+    Value c7 = createConst(op.getLoc(), i16Ty, 7, rewriter);
+    Value g16Bits = arith::ShLIOp::create(b, mag16, c7);
+    Value g16 = arith::BitcastOp::create(b, f16Ty, g16Bits);
+    Value gF32 = arith::ExtFOp::create(b, f32Ty, g16, op.getFastmathAttr());
+    Value c256 =
+        createFloatConst(op.getLoc(), f32Ty, APFloat(256.0f), rewriter);
+    Value magF32 = arith::MulFOp::create(b, gF32, c256, op.getFastmathAttr());
+    // Re-apply the sign bit into the F32 result.
+    Value magI32 = arith::BitcastOp::create(b, i32Ty, magF32);
+    Value c80I8 = createConst(op.getLoc(), i8Ty, 0x80, rewriter);
+    Value sign8 = arith::AndIOp::create(b, bits, c80I8);
+    Value sign32 = arith::ExtUIOp::create(b, i32Ty, sign8);
+    Value c24 = createConst(op.getLoc(), i32Ty, 24, rewriter);
+    Value signBit = arith::ShLIOp::create(b, sign32, c24);
+    Value signedI32 = arith::OrIOp::create(b, magI32, signBit);
+    Value signedF32 = arith::BitcastOp::create(b, f32Ty, signedI32);
+    // NaN encoding is magnitude == 0x7f.
+    Value isNan =
+        arith::CmpIOp::create(b, arith::CmpIPredicate::eq, mag8, c7F8);
+    Value cNan32 = createConst(op.getLoc(), i32Ty, 0x7fc00000, rewriter);
+    Value nanSigned = arith::OrIOp::create(b, cNan32, signBit);
+    Value nanF32 = arith::BitcastOp::create(b, f32Ty, nanSigned);
+    Value resultF32 = arith::SelectOp::create(b, isNan, nanF32, signedF32);
+
+    Value result = resultF32;
+    if (!resultETy.isF32()) {
+      if (resultETy.getIntOrFloatBitWidth() < 32)
+        result = arith::TruncFOp::create(b, resultTy, resultF32, nullptr,
+                                         op.getFastmathAttr());
+      else
+        result =
+            arith::ExtFOp::create(b, resultTy, resultF32, op.getFastmathAttr());
+    }
+    rewriter.replaceOp(op, result);
+    return success();
+  }
+};
+
+/// Expand a TruncF to F8E4M3FN. The magnitude is scaled by 2^-8 and reduced to
+/// F16 (undoing the bias difference so the F16 value equals the magnitude times
+/// 2^-8). The low 7 bits of the F16 encoding are then dropped with
+/// round-to-nearest-even to recover the 7 magnitude bits. F8E4M3FN has no
+/// infinity, so any input that overflows the maximum representable magnitude
+/// (448), as well as infinities and NaNs, maps to the F8E4M3FN NaN encoding to
+/// match the LLVM APFloat NanOnly overflow behavior and the OCP FP8 (E4M3)
+/// spec.
+struct F8E4M3FNTruncFOpConverter : public OpRewritePattern<arith::TruncFOp> {
+  using Base::Base;
+  LogicalResult matchAndRewrite(arith::TruncFOp op,
+                                PatternRewriter &rewriter) const final {
+    ImplicitLocOpBuilder b(op.getLoc(), rewriter);
+    Value operand = op.getOperand();
+    Type operandTy = operand.getType();
+    Type resultTy = op.getType();
+    Type operandETy = getElementTypeOrSelf(operandTy);
+    Type resultETy = getElementTypeOrSelf(resultTy);
+
+    if (!llvm::isa<Float8E4M3FNType>(resultETy))
+      return rewriter.notifyMatchFailure(op, "not a trunc to F8E4M3FN");
+    if (op.getRoundingmodeAttr())
+      return rewriter.notifyMatchFailure(
+          op, "only applicable to default rounding mode.");
+
+    Type i8Ty = cloneToShapedType(operandTy, b.getI8Type());
+    Type i16Ty = cloneToShapedType(operandTy, b.getI16Type());
+    Type i32Ty = cloneToShapedType(operandTy, b.getI32Type());
+    Type f16Ty = cloneToShapedType(operandTy, b.getF16Type());
+    Type f32Ty = cloneToShapedType(operandTy, b.getF32Type());
+
+    Value f32 = operand;
+    if (!operandETy.isF32()) {
+      if (operandETy.getIntOrFloatBitWidth() < 32)
+        f32 = arith::ExtFOp::create(b, f32Ty, operand, op.getFastmathAttr());
+      else
+        f32 = arith::TruncFOp::create(b, f32Ty, operand, nullptr,
+                                      op.getFastmathAttr());
+    }
+
+    Value isNan = arith::CmpFOp::create(b, arith::CmpFPredicate::UNE, f32, f32);
+    // Split sign and magnitude.
+    Value f32Bits = arith::BitcastOp::create(b, i32Ty, f32);
+    Value cSignMask = createConst(op.getLoc(), i32Ty, 0x80000000, rewriter);
+    Value cAbsMask = createConst(op.getLoc(), i32Ty, 0x7fffffff, rewriter);
+    Value signBits = arith::AndIOp::create(b, f32Bits, cSignMask);
+    Value absBits = arith::AndIOp::create(b, f32Bits, cAbsMask);
+    Value absF32 = arith::BitcastOp::create(b, f32Ty, absBits);
+    // F8E4M3FN has no infinity: a magnitude above the round-to-nearest-even
+    // overflow boundary (464 = 448 + half an ulp) or an infinity maps to NaN.
+    Value cOverflow =
+        createFloatConst(op.getLoc(), f32Ty, APFloat(464.0f), rewriter);
+    Value isOverflow =
+        arith::CmpFOp::create(b, arith::CmpFPredicate::OGT, absF32, cOverflow);
+    // Clamp to the F8E4M3FN maximum magnitude (448) so the finite path stays
+    // well-defined; overflowing inputs are replaced by NaN below.
+    Value cMax =
+        createFloatConst(op.getLoc(), f32Ty, APFloat(448.0f), rewriter);
+    absF32 = arith::MinNumFOp::create(b, absF32, cMax);
+    Value cInv256 =
+        createFloatConst(op.getLoc(), f32Ty, APFloat(0.00390625f), rewriter);
+    Value scaled = arith::MulFOp::create(b, absF32, cInv256, nullptr);
+    Value h16 = arith::TruncFOp::create(b, f16Ty, scaled, nullptr,
+                                        op.getFastmathAttr());
+    Value h16Bits = arith::BitcastOp::create(b, i16Ty, h16);
+    // Drop the low 7 bits with round-to-nearest-even.
+    Value c3F = createConst(op.getLoc(), i16Ty, 0x3f, rewriter);
+    Value c7 = createConst(op.getLoc(), i16Ty, 7, rewriter);
+    Value c1 = createConst(op.getLoc(), i16Ty, 1, rewriter);
+    Value bit7 =
+        arith::AndIOp::create(b, arith::ShRUIOp::create(b, h16Bits, c7), c1);
+    Value roundingBias = arith::AddIOp::create(b, bit7, c3F);
+    Value biased = arith::AddIOp::create(b, h16Bits, roundingBias);
+    Value shifted = arith::ShRUIOp::create(b, biased, c7);
+    Value mag8 = arith::TruncIOp::create(b, i8Ty, shifted);
+    Value c7F8 = createConst(op.getLoc(), i8Ty, 0x7f, rewriter);
+    mag8 = arith::AndIOp::create(b, mag8, c7F8);
+    // Re-apply the sign.
+    Value c24 = createConst(op.getLoc(), i32Ty, 24, rewriter);
+    Value sign8 = arith::TruncIOp::create(
+        b, i8Ty, arith::ShRUIOp::create(b, signBits, c24));
+    Value res8 = arith::OrIOp::create(b, mag8, sign8);
+    // NaN input or an overflowing/infinite magnitude maps to the NaN encoding.
+    Value isNanOrOverflow = arith::OrIOp::create(b, isNan, isOverflow);
+    Value cNan8 = createConst(op.getLoc(), i8Ty, 0x7f, rewriter);
+    Value res = arith::SelectOp::create(b, isNanOrOverflow, cNan8, res8);
+    Value result = arith::BitcastOp::create(b, resultTy, res);
     rewriter.replaceOp(op, result);
     return success();
   }
@@ -874,6 +1131,10 @@ struct ArithExpandOpsPass
       arith::populateExpandF8E8M0Patterns(patterns);
     if (includeF4E2M1)
       arith::populateExpandF4E2M1Patterns(patterns);
+    if (includeF8E5M2)
+      arith::populateExpandF8E5M2Patterns(patterns);
+    if (includeF8E4M3FN)
+      arith::populateExpandF8E4M3FNPatterns(patterns);
     if (includeFlushDenormals) {
       arith::populateExpandFlushDenormalsPatterns(patterns);
       // Only IEEE-like floating-point types are expanded by the pattern;
@@ -889,33 +1150,39 @@ struct ArithExpandOpsPass
           });
     }
 
-    target.addDynamicallyLegalOp<arith::ExtFOp>(
-      [=](arith::ExtFOp op) {
-        Type inETy = getElementTypeOrSelf(op.getOperand().getType());
-        Type outETy = getElementTypeOrSelf(op.getType());
-        bool legalTypes = true;
-        if (includeBf16)
-          legalTypes &= !(inETy.isBF16() && outETy.isF32());
-        if (includeF8E8M0)
-          legalTypes &= !llvm::isa<Float8E8M0FNUType>(inETy);
-        if (includeF4E2M1)
-          legalTypes &= !llvm::isa<Float4E2M1FNType>(inETy);
-        return legalTypes;
-      });
+    target.addDynamicallyLegalOp<arith::ExtFOp>([=](arith::ExtFOp op) {
+      Type inETy = getElementTypeOrSelf(op.getOperand().getType());
+      Type outETy = getElementTypeOrSelf(op.getType());
+      bool legalTypes = true;
+      if (includeBf16)
+        legalTypes &= !(inETy.isBF16() && outETy.isF32());
+      if (includeF8E8M0)
+        legalTypes &= !llvm::isa<Float8E8M0FNUType>(inETy);
+      if (includeF4E2M1)
+        legalTypes &= !llvm::isa<Float4E2M1FNType>(inETy);
+      if (includeF8E5M2)
+        legalTypes &= !llvm::isa<Float8E5M2Type>(inETy);
+      if (includeF8E4M3FN)
+        legalTypes &= !llvm::isa<Float8E4M3FNType>(inETy);
+      return legalTypes;
+    });
 
-    target.addDynamicallyLegalOp<arith::TruncFOp>(
-      [=](arith::TruncFOp op)  {
-        Type inETy = getElementTypeOrSelf(op.getOperand().getType());
-        Type outETy = getElementTypeOrSelf(op.getType());
-        bool legalTypes = true;
-        if (includeBf16)
-          legalTypes &= !(inETy.isF32() && outETy.isBF16());
-        if (includeF8E8M0)
-          legalTypes &= !(llvm::isa<Float8E8M0FNUType>(outETy));
-        if (includeF4E2M1)
-          legalTypes &= !llvm::isa<Float4E2M1FNType>(outETy);
-        return legalTypes;
-      });
+    target.addDynamicallyLegalOp<arith::TruncFOp>([=](arith::TruncFOp op) {
+      Type inETy = getElementTypeOrSelf(op.getOperand().getType());
+      Type outETy = getElementTypeOrSelf(op.getType());
+      bool legalTypes = true;
+      if (includeBf16)
+        legalTypes &= !(inETy.isF32() && outETy.isBF16());
+      if (includeF8E8M0)
+        legalTypes &= !(llvm::isa<Float8E8M0FNUType>(outETy));
+      if (includeF4E2M1)
+        legalTypes &= !llvm::isa<Float4E2M1FNType>(outETy);
+      if (includeF8E5M2)
+        legalTypes &= !llvm::isa<Float8E5M2Type>(outETy);
+      if (includeF8E4M3FN)
+        legalTypes &= !llvm::isa<Float8E4M3FNType>(outETy);
+      return legalTypes;
+    });
 
     // clang-format on
     if (failed(applyPartialConversion(getOperation(), target,
@@ -925,13 +1192,6 @@ struct ArithExpandOpsPass
 };
 
 } // namespace
-
-void mlir::arith::populateCeilFloorDivExpandOpsPatterns(
-    RewritePatternSet &patterns) {
-  patterns
-      .add<CeilDivSIOpConverter, CeilDivUIOpConverter, FloorDivSIOpConverter>(
-          patterns.getContext());
-}
 
 void mlir::arith::populateExpandBFloat16Patterns(RewritePatternSet &patterns) {
   patterns.add<BFloat16ExtFOpConverter, BFloat16TruncFOpConverter>(
@@ -943,8 +1203,19 @@ void mlir::arith::populateExpandF4E2M1Patterns(RewritePatternSet &patterns) {
       patterns.getContext());
 }
 
+void mlir::arith::populateExpandF8E5M2Patterns(RewritePatternSet &patterns) {
+  patterns.add<F8E5M2ExtFOpConverter, F8E5M2TruncFOpConverter>(
+      patterns.getContext());
+}
+
+void mlir::arith::populateExpandF8E4M3FNPatterns(RewritePatternSet &patterns) {
+  patterns.add<F8E4M3FNExtFOpConverter, F8E4M3FNTruncFOpConverter>(
+      patterns.getContext());
+}
+
 void mlir::arith::populateExpandF8E8M0Patterns(RewritePatternSet &patterns) {
-  patterns.add<F8E8M0ExtFOpConverter, F8E8M0TruncFOpConverter>(
+  patterns.add<F8E8M0ExtFToF64OpConverter, F8E8M0ExtFToBF16OpConverter,
+               F8E8M0ExtFOpConverter, F8E8M0TruncFOpConverter>(
       patterns.getContext());
 }
 

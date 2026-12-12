@@ -52,7 +52,7 @@ S *test_nothrow_new() {
 // LLVM: [[LPAD]]:
 // LLVM:   landingpad { ptr, i32 }
 // LLVM:     cleanup
-// LLVM:   call void @_ZdlPvRKSt9nothrow_t({{.*}} %[[ALLOC]], {{.*}})
+// LLVM:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %[[ALLOC]], ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
 // LLVM:   resume
 // LLVM: [[CONT]]:
 // LLVM:   select i1 %[[CMP]], ptr {{.*}}, ptr null
@@ -71,7 +71,7 @@ S *test_nothrow_new() {
 // OGCG: [[LPAD]]:
 // OGCG:   landingpad { ptr, i32 }
 // OGCG:     cleanup
-// OGCG:   call void @_ZdlPvRKSt9nothrow_t({{.*}} %[[ALLOC]], {{.*}})
+// OGCG:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %[[ALLOC]], ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
 // OGCG:   resume
 
 // nothrow new with POD + initializer triggers null check
@@ -139,10 +139,10 @@ U *test_nothrow_new_temp() {
 // CHECK: cir.func {{.*}} @_Z21test_nothrow_new_tempv()
 // CHECK:   %[[TMP:.*]] = cir.alloca "ref.tmp0" {{.*}} : !cir.ptr<!rec_T>
 // CHECK:   %[[TMP_ACTIVE:.*]] = cir.alloca "cleanup.cond" {{.*}} : !cir.ptr<!cir.bool>
+// CHECK:   %[[ALLOC:.*]] = cir.call @_ZnwmRKSt9nothrow_t({{.*}}) nothrow
+// CHECK:   %[[NULL:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void>
+// CHECK:   %[[IS_NOT_NULL:.*]] = cir.cmp ne %[[ALLOC]], %[[NULL]] : !cir.ptr<!void>
 // CHECK:   cir.cleanup.scope {
-// CHECK:     %[[ALLOC:.*]] = cir.call @_ZnwmRKSt9nothrow_t({{.*}}) nothrow
-// CHECK:     %[[NULL:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void>
-// CHECK:     %[[IS_NOT_NULL:.*]] = cir.cmp ne %[[ALLOC]], %[[NULL]] : !cir.ptr<!void>
 // CHECK:     %[[FALSE:.*]] = cir.const #false
 // CHECK:     cir.store %[[FALSE]], %[[TMP_ACTIVE]] : !cir.bool, !cir.ptr<!cir.bool>
 // CHECK:     cir.if %[[IS_NOT_NULL]] {
@@ -182,7 +182,7 @@ U *test_nothrow_new_temp() {
 // LLVM: [[LPAD]]:
 // LLVM:   landingpad { ptr, i32 }
 // LLVM:          cleanup
-// LLVM:   call void @_ZdlPvRKSt9nothrow_t({{.*}} %[[ALLOC]], {{.*}})
+// LLVM:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %[[ALLOC]], ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
 // LLVM: [[CONT]]:
 // LLVM:   select i1 %[[CMP]], ptr {{.*}}, ptr null
 // LLVM:   %[[TMP_I8:.*]] = load i8, ptr %[[TMP_ACTIVE]]
@@ -221,7 +221,7 @@ U *test_nothrow_new_temp() {
 // OGCG:   %[[DEL_ACTIVE:.*]] = load i1, ptr %[[DELETE_ACTIVE]]
 // OGCG:   br i1 %[[DEL_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // OGCG: [[DO_DELETE]]:
-// OGCG:   call void @_ZdlPvRKSt9nothrow_t({{.*}})
+// OGCG:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %{{.*}}, ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
 
 struct InnerT {
   InnerT();
@@ -249,10 +249,10 @@ U *test_nothrow_new_nested_temps() {
 // CHECK:   %[[INNER_TMP:.*]] = cir.alloca "ref.tmp1" {{.*}} : !cir.ptr<!rec_InnerT>
 // CHECK:   %[[INNER_ACTIVE:.*]] = cir.alloca "cleanup.cond" {{.*}} : !cir.ptr<!cir.bool>
 // CHECK:   %[[OUTER_ACTIVE:.*]] = cir.alloca "cleanup.cond" {{.*}} : !cir.ptr<!cir.bool>
+// CHECK:   %[[ALLOC:.*]] = cir.call @_ZnwmRKSt9nothrow_t({{.*}}) nothrow
+// CHECK:   %[[NULL:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void>
+// CHECK:   %[[IS_NOT_NULL:.*]] = cir.cmp ne %[[ALLOC]], %[[NULL]] : !cir.ptr<!void>
 // CHECK:   cir.cleanup.scope {
-// CHECK:     %[[ALLOC:.*]] = cir.call @_ZnwmRKSt9nothrow_t({{.*}}) nothrow
-// CHECK:     %[[NULL:.*]] = cir.const #cir.ptr<null> : !cir.ptr<!void>
-// CHECK:     %[[IS_NOT_NULL:.*]] = cir.cmp ne %[[ALLOC]], %[[NULL]] : !cir.ptr<!void>
 // CHECK:     %[[FALSE:.*]] = cir.const #false
 // CHECK:     cir.store %[[FALSE]], %[[INNER_ACTIVE]] : !cir.bool, !cir.ptr<!cir.bool>
 // CHECK:     %[[FALSE2:.*]] = cir.const #false
@@ -311,7 +311,7 @@ U *test_nothrow_new_nested_temps() {
 // LLVM: [[LPAD]]:
 // LLVM:   landingpad { ptr, i32 }
 // LLVM:          cleanup
-// LLVM:   call void @_ZdlPvRKSt9nothrow_t({{.*}} %[[ALLOC]], {{.*}})
+// LLVM:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %[[ALLOC]], ptr noundef nonnull align 1 dereferenceable(1) @nothrow)
 // LLVM: [[CONT]]:
 // LLVM:   select i1 %[[CMP]], ptr {{.*}}, ptr null
 // LLVM:   %[[OUTER_I8:.*]] = load i8, ptr %[[OUTER_ACTIVE]]
@@ -370,4 +370,4 @@ U *test_nothrow_new_nested_temps() {
 // OGCG:   %[[DEL_ACTIVE:.*]] = load i1, ptr %[[DELETE_ACTIVE]]
 // OGCG:   br i1 %[[DEL_ACTIVE]], label %[[DO_DELETE:.*]], label %[[SKIP_DELETE:.*]]
 // OGCG: [[DO_DELETE]]:
-// OGCG:   call void @_ZdlPvRKSt9nothrow_t({{.*}})
+// OGCG:   call void @_ZdlPvRKSt9nothrow_t(ptr allocptr noundef %{{.*}}, ptr noundef nonnull align 1 dereferenceable(1) @nothrow)

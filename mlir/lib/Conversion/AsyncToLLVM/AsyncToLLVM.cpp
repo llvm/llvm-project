@@ -17,16 +17,21 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/Func/Transforms/FuncConversions.h"
 #include "mlir/Dialect/LLVMIR/FunctionCallUtils.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCallOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConstantOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMConversionOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMCoroIntrinsicOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMMemoryOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMTerminatorOps.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Pass/Pass.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTASYNCTOLLVMPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 #define DEBUG_TYPE "convert-async-to-llvm"
 
@@ -65,6 +70,8 @@ static constexpr const char *kAwaitAllAndExecute =
     "mlirAsyncRuntimeAwaitAllInGroupAndExecute";
 static constexpr const char *kGetNumWorkerThreads =
     "mlirAsyncRuntimGetNumWorkerThreads";
+static constexpr const char *kAlignedAlloc = "mlirAsyncRuntimeAlignedAlloc";
+static constexpr const char *kAlignedFree = "mlirAsyncRuntimeAlignedFree";
 
 namespace {
 /// Async Runtime API function types.
@@ -394,8 +401,10 @@ public:
         LLVM::AndOp::create(rewriter, op->getLoc(), coroSize, negCoroAlign);
 
     // Allocate memory for the coroutine frame.
-    auto allocFuncOp = LLVM::lookupOrCreateAlignedAllocFn(
-        rewriter, op->getParentOfType<ModuleOp>(), rewriter.getI64Type());
+    Type i64 = rewriter.getI64Type();
+    auto allocFuncOp =
+        LLVM::lookupOrCreateFn(rewriter, op->getParentOfType<ModuleOp>(),
+                               kAlignedAlloc, {i64, i64}, ptrType);
     if (failed(allocFuncOp))
       return failure();
     auto coroAlloc = LLVM::CallOp::create(rewriter, loc, allocFuncOp.value(),
@@ -431,8 +440,9 @@ public:
         LLVM::CoroFreeOp::create(rewriter, loc, ptrType, adaptor.getOperands());
 
     // Free the memory.
-    auto freeFuncOp =
-        LLVM::lookupOrCreateFreeFn(rewriter, op->getParentOfType<ModuleOp>());
+    auto freeFuncOp = LLVM::lookupOrCreateFn(
+        rewriter, op->getParentOfType<ModuleOp>(), kAlignedFree, {ptrType},
+        LLVM::LLVMVoidType::get(op->getContext()));
     if (failed(freeFuncOp))
       return failure();
     rewriter.replaceOpWithNewOp<LLVM::CallOp>(op, freeFuncOp.value(),
@@ -450,7 +460,7 @@ public:
 namespace {
 class CoroEndOpConversion : public OpConversionPattern<CoroEndOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(CoroEndOp op, OpAdaptor adaptor,
@@ -479,7 +489,7 @@ public:
 namespace {
 class CoroSaveOpConversion : public OpConversionPattern<CoroSaveOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(CoroSaveOp op, OpAdaptor adaptor,
@@ -525,7 +535,7 @@ namespace {
 ///
 class CoroSuspendOpConversion : public OpConversionPattern<CoroSuspendOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(CoroSuspendOp op, OpAdaptor adaptor,
@@ -653,7 +663,7 @@ namespace {
 class RuntimeSetAvailableOpLowering
     : public OpConversionPattern<RuntimeSetAvailableOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(RuntimeSetAvailableOp op, OpAdaptor adaptor,
@@ -679,7 +689,7 @@ namespace {
 class RuntimeSetErrorOpLowering
     : public OpConversionPattern<RuntimeSetErrorOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(RuntimeSetErrorOp op, OpAdaptor adaptor,
@@ -704,7 +714,7 @@ public:
 namespace {
 class RuntimeIsErrorOpLowering : public OpConversionPattern<RuntimeIsErrorOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(RuntimeIsErrorOp op, OpAdaptor adaptor,
@@ -729,7 +739,7 @@ public:
 namespace {
 class RuntimeAwaitOpLowering : public OpConversionPattern<RuntimeAwaitOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(RuntimeAwaitOp op, OpAdaptor adaptor,
@@ -901,7 +911,7 @@ namespace {
 class RuntimeAddToGroupOpLowering
     : public OpConversionPattern<RuntimeAddToGroupOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(RuntimeAddToGroupOp op, OpAdaptor adaptor,
@@ -928,7 +938,7 @@ namespace {
 class RuntimeNumWorkerThreadsOpLowering
     : public OpConversionPattern<RuntimeNumWorkerThreadsOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(RuntimeNumWorkerThreadsOp op, OpAdaptor adaptor,
@@ -998,7 +1008,7 @@ public:
 namespace {
 class ReturnOpOpConversion : public OpConversionPattern<func::ReturnOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(func::ReturnOp op, OpAdaptor adaptor,
@@ -1103,7 +1113,7 @@ void ConvertAsyncToLLVMPass::runOnOperation() {
 namespace {
 class ConvertExecuteOpTypes : public OpConversionPattern<ExecuteOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
   LogicalResult
   matchAndRewrite(ExecuteOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
@@ -1127,7 +1137,7 @@ public:
 // Dummy pattern to trigger the appropriate type conversion / materialization.
 class ConvertAwaitOpTypes : public OpConversionPattern<AwaitOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
   LogicalResult
   matchAndRewrite(AwaitOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
@@ -1139,7 +1149,7 @@ public:
 // Dummy pattern to trigger the appropriate type conversion / materialization.
 class ConvertYieldOpTypes : public OpConversionPattern<async::YieldOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
   LogicalResult
   matchAndRewrite(async::YieldOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {

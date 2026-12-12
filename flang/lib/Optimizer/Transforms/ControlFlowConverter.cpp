@@ -18,10 +18,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/Support/CommandLine.h"
 
-namespace fir {
 #define GEN_PASS_DEF_CFGCONVERSION
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 using namespace fir;
 using namespace mlir;
@@ -133,7 +131,8 @@ public:
 
     // Copy loop annotations from the do loop to the loop back edge.
     if (auto ann = loop.getLoopAnnotation())
-      backEdge->setAttr("loop_annotation", *ann);
+      backEdge->setDiscardableAttr(mlir::LLVM::getLoopAnnotationAttrName(),
+                                   *ann);
 
     // Conditional block
     rewriter.setInsertionPointToEnd(conditionalBlock);

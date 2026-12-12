@@ -11,12 +11,43 @@
 
 include "mlir/Pass/PassBase.td"
 
-def LowerVectorMaskPass : Pass<"lower-vector-mask", "func::FuncOp"> {
+class VectorPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::vector";
+}
+
+def EliminateVectorMasks : VectorPass<"eliminate-vector-masks", "func::FuncOp"> {
+  let summary = "Replace provably all-true or all-false masks with constant masks";
+  let description = [{
+    Rewrites `vector.create_mask` operations that can be proven all-true or
+    all-false into `vector.constant_mask`. Canonicalization then folds those
+    away, e.g. turning a masked transfer into an unmasked one.
+
+    A mask dimension is all-true when its size is at least the size of the
+    corresponding vector dimension. Sizes are bounded with
+    `ValueBoundsOpInterface`, so sizes derived from a loop, such as
+    `%dim - %iv`, can be proven too. A mask is all-false if any dimension has
+    a nonpositive upper bound.
+
+    Proving a scalable dimension all-true needs the range of `vscale`: pass
+    `vscale-min` and `vscale-max` when it is known for the target (1 and 16 for
+    SVE, say). Without a range, only fixed-size dimensions can be proven
+    all-true. All-false proofs do not use the range.
+  }];
+  let options = [
+    Option<"vscaleMin", "vscale-min", "unsigned", /*default=*/"0",
+           "Minimum possible value of vscale, or 0 when unknown.">,
+    Option<"vscaleMax", "vscale-max", "unsigned", /*default=*/"0",
+           "Maximum possible value of vscale, or 0 when unknown.">,
+  ];
+}
+
+def LowerVectorMaskPass : VectorPass<"lower-vector-mask", "func::FuncOp"> {
   let summary = "Lower 'vector.mask' operations";
   let constructor = "mlir::vector::createLowerVectorMaskPass()";
 }
 
-def LowerVectorMultiReduction : Pass<"lower-vector-multi-reduction", "func::FuncOp"> {
+def LowerVectorMultiReduction : VectorPass<"lower-vector-multi-reduction", "func::FuncOp"> {
   let summary = "Lower 'vector.multi_reduction' operations";
   let constructor = "mlir::vector::createLowerVectorMultiReductionPass()";
   let options = [
@@ -35,7 +66,7 @@ def LowerVectorMultiReduction : Pass<"lower-vector-multi-reduction", "func::Func
 }
 
 def LowerVectorToFromElementsToShuffleTree
-  : Pass<"lower-vector-to-from-elements-to-shuffle-tree", "func::FuncOp"> {
+  : VectorPass<"lower-vector-to-from-elements-to-shuffle-tree", "func::FuncOp"> {
   let summary = "Lower `vector.to_elements` and `vector.from_elements` to a tree of `vector.shuffle` operations";
 }
 

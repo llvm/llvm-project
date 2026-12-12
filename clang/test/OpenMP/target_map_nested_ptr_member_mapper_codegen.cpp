@@ -19,7 +19,6 @@
 //   &arr[i].s1p[0], &arr[i].s1p->x, sizeof(int),       MEMBER_OF(N+2)|TO|FROM
 //   &arr[i].s1p[0], &arr[i].s1p->y, sizeof(int),       MEMBER_OF(N+2)|TO|FROM
 //   &arr[i].s1p,    &arr[i].s1p->x, sizeof(S1 *),      ATTACH
-//
 // The s1p->x/y entries use attach-style codegen: their storage is the pointee
 // block, so they are not MEMBER_OF the arr[i] struct. They are MEMBER_OF the
 // combined ALLOC entry that covers that block (inner MEMBER_OF(2), shifted by
@@ -60,7 +59,7 @@ void foo(S2 *arr) {
 // CHECK:    store ptr [[ARR]], ptr [[ARR_ADDR:%.*]], align 8
 // CHECK:    [[TMP0:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
 // CHECK:    [[TMP1:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
-// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [[STRUCT_S2:%.*]], ptr [[TMP1]], i64 0
+// CHECK:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK:    [[TMP2:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK:    store ptr [[TMP0]], ptr [[TMP2]], align 8
 // CHECK:    [[TMP3:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -73,9 +72,7 @@ void foo(S2 *arr) {
 // CHECK:    store ptr [[ARRAYIDX]], ptr [[TMP6]], align 8
 // CHECK:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
 // CHECK:    store ptr null, ptr [[TMP7]], align 8
-// CHECK:    [[TMP8:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK:    [[TMP9:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[TMP8]], ptr [[TMP9]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
+// CHECK:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[DOTOFFLOAD_PTRS]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
 // CHECK:    ret void
 //
 //
@@ -102,18 +99,18 @@ void foo(S2 *arr) {
 // CHECK:    br i1 [[OMP_ARRAYMAP_ISEMPTY]], label [[OMP_DONE:%.*]], label [[OMP_ARRAYMAP_BODY:%.*]]
 // CHECK:       omp.arraymap.body:
 // CHECK:    [[OMP_ARRAYMAP_PTRCURRENT:%.*]] = phi ptr [ [[TMP2]], [[OMP_ARRAYMAP_HEAD]] ], [ [[OMP_ARRAYMAP_NEXT:%.*]], [[OMP_TYPE_END33:%.*]] ]
-// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 1
-// CHECK:    [[S1P:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK:    [[Z:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 8
+// CHECK:    [[S1P:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK:    [[TMP15:%.*]] = load ptr, ptr [[S1P]], align 8
-// CHECK:    [[S1P1:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK:    [[S1P1:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK:    [[TMP16:%.*]] = load ptr, ptr [[S1P1]], align 8
-// CHECK:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_S1:%.*]], ptr [[TMP16]], i32 0, i32 0
-// CHECK:    [[S1P2:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP16]], i64 0
+// CHECK:    [[S1P2:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK:    [[TMP17:%.*]] = load ptr, ptr [[S1P2]], align 8
-// CHECK:    [[S1P3:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK:    [[S1P3:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK:    [[TMP18:%.*]] = load ptr, ptr [[S1P3]], align 8
-// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S1]], ptr [[TMP18]], i32 0, i32 1
-// CHECK:    [[TMP19:%.*]] = getelementptr i32, ptr [[Y]], i32 1
+// CHECK:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP18]], i64 4
+// CHECK:    [[TMP19:%.*]] = getelementptr i8, ptr [[Y]], i64 4
 // CHECK:    [[TMP20:%.*]] = ptrtoaddr ptr [[TMP19]] to i64
 // CHECK:    [[TMP21:%.*]] = ptrtoaddr ptr [[X]] to i64
 // CHECK:    [[TMP22:%.*]] = sub i64 [[TMP20]], [[TMP21]]
@@ -256,7 +253,7 @@ void foo(S2 *arr) {
 // CHECK-60:    store ptr [[ARR]], ptr [[ARR_ADDR:%.*]], align 8
 // CHECK-60:    [[TMP0:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
 // CHECK-60:    [[TMP1:%.*]] = load ptr, ptr [[ARR_ADDR]], align 8
-// CHECK-60:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw [[STRUCT_S2:%.*]], ptr [[TMP1]], i64 0
+// CHECK-60:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP1]], i64 0
 // CHECK-60:    [[TMP2:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS:%.*]], i32 0, i32 0
 // CHECK-60:    store ptr [[TMP0]], ptr [[TMP2]], align 8
 // CHECK-60:    [[TMP3:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS:%.*]], i32 0, i32 0
@@ -269,9 +266,7 @@ void foo(S2 *arr) {
 // CHECK-60:    store ptr [[ARRAYIDX]], ptr [[TMP6]], align 8
 // CHECK-60:    [[TMP7:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_MAPPERS]], i64 0, i64 1
 // CHECK-60:    store ptr null, ptr [[TMP7]], align 8
-// CHECK-60:    [[TMP8:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_BASEPTRS]], i32 0, i32 0
-// CHECK-60:    [[TMP9:%.*]] = getelementptr inbounds [2 x ptr], ptr [[DOTOFFLOAD_PTRS]], i32 0, i32 0
-// CHECK-60:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[TMP8]], ptr [[TMP9]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
+// CHECK-60:    call void @__tgt_target_data_begin_mapper(ptr @[[GLOB1:[0-9]+]], i64 -1, i32 2, ptr [[DOTOFFLOAD_BASEPTRS]], ptr [[DOTOFFLOAD_PTRS]], ptr @.offload_sizes, ptr @.offload_maptypes, ptr null, ptr [[DOTOFFLOAD_MAPPERS]])
 // CHECK-60:    ret void
 //
 //
@@ -298,18 +293,18 @@ void foo(S2 *arr) {
 // CHECK-60:    br i1 [[OMP_ARRAYMAP_ISEMPTY]], label [[OMP_DONE:%.*]], label [[OMP_ARRAYMAP_BODY:%.*]]
 // CHECK-60:       omp.arraymap.body:
 // CHECK-60:    [[OMP_ARRAYMAP_PTRCURRENT:%.*]] = phi ptr [ [[TMP2]], [[OMP_ARRAYMAP_HEAD]] ], [ [[OMP_ARRAYMAP_NEXT:%.*]], [[OMP_TYPE_END33:%.*]] ]
-// CHECK-60:    [[Z:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 1
-// CHECK-60:    [[S1P:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK-60:    [[Z:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 8
+// CHECK-60:    [[S1P:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK-60:    [[TMP15:%.*]] = load ptr, ptr [[S1P]], align 8
-// CHECK-60:    [[S1P1:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK-60:    [[S1P1:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK-60:    [[TMP16:%.*]] = load ptr, ptr [[S1P1]], align 8
-// CHECK-60:    [[X:%.*]] = getelementptr inbounds nuw [[STRUCT_S1:%.*]], ptr [[TMP16]], i32 0, i32 0
-// CHECK-60:    [[S1P2:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK-60:    [[X:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP16]], i64 0
+// CHECK-60:    [[S1P2:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK-60:    [[TMP17:%.*]] = load ptr, ptr [[S1P2]], align 8
-// CHECK-60:    [[S1P3:%.*]] = getelementptr inbounds nuw [[STRUCT_S2]], ptr [[OMP_ARRAYMAP_PTRCURRENT]], i32 0, i32 0
+// CHECK-60:    [[S1P3:%.*]] = getelementptr inbounds nuw i8, ptr [[OMP_ARRAYMAP_PTRCURRENT]], i64 0
 // CHECK-60:    [[TMP18:%.*]] = load ptr, ptr [[S1P3]], align 8
-// CHECK-60:    [[Y:%.*]] = getelementptr inbounds nuw [[STRUCT_S1]], ptr [[TMP18]], i32 0, i32 1
-// CHECK-60:    [[TMP19:%.*]] = getelementptr i32, ptr [[Y]], i32 1
+// CHECK-60:    [[Y:%.*]] = getelementptr inbounds nuw i8, ptr [[TMP18]], i64 4
+// CHECK-60:    [[TMP19:%.*]] = getelementptr i8, ptr [[Y]], i64 4
 // CHECK-60:    [[TMP20:%.*]] = ptrtoaddr ptr [[TMP19]] to i64
 // CHECK-60:    [[TMP21:%.*]] = ptrtoaddr ptr [[X]] to i64
 // CHECK-60:    [[TMP22:%.*]] = sub i64 [[TMP20]], [[TMP21]]

@@ -81,6 +81,54 @@ def AnyRefOfConstantSizeAggregateType : TypeConstraint<
 // Memory SSA operations
 //===----------------------------------------------------------------------===//
 
+def fir_AssertOp : fir_Op<"assert", [
+    AttrSizedOperandSegments,
+    TypesMatchWith<"result types match guarded operand types", "guarded",
+                   "results", "$_self">,
+    MemoryEffects<[MemWrite<FortranRuntimeResource>]>]> {
+  let summary = "check a condition and guard values used by subsequent operations";
+  let description = [{
+    If `condition` is true, each result equals the corresponding `guarded`
+    operand. Otherwise, execution terminates through the Fortran runtime,
+    reporting `message` at the operation's source location. The message may
+    contain `%lld` directives, one for each integer or index operand
+    in `values`, and `%%` for a literal percent sign. Diagnostic values are
+    interpreted as signed integers and must have type `i8`, `i16`, `i32`,
+    `i64`, or `index`. Boolean values must be explicitly extended to one of
+    these types, choosing signed or unsigned interpretation at the producer.
+
+    Consumers of the results depend on the check. The operation is deliberately
+    not speculatable or a view: looking through it in a rewrite would discard
+    that dependence. Analyses may inspect the guarded operands. Its write to
+    a non-addressable runtime resource preserves checks without obstructing
+    memory optimizations.
+
+    Guard array bases and scalar operands used by the protected computation.
+    FIR users of shape and slice metadata may require direct constructor
+    operands; guard the underlying extents or indices before constructing that
+    metadata instead.
+  }];
+  let arguments = (ins I1:$condition, fir_RuntimeCheckKindAttr:$kind,
+                       StrAttr:$message,
+                       Variadic<AnyTypeOf<[I8, I16, I32, I64, Index],
+                           "8-, 16-, 32-, or 64-bit signless integer or index">>:$values,
+                       Variadic<AnyType>:$guarded);
+  let results = (outs Variadic<AnyType>:$results);
+  let assemblyFormat = [{
+    $condition `,` enum($kind) `,` $message
+    (`values` `(` $values^ `:` type($values) `)`)?
+    (`guard` `(` $guarded^ `:` type($guarded) `)`)? attr-dict
+  }];
+  let builders = [OpBuilder<(ins "mlir::Value":$condition,
+      "fir::RuntimeCheckKind":$kind, "llvm::StringRef":$message,
+      "mlir::ValueRange":$values, "mlir::ValueRange":$guarded), [{
+    build($_builder, $_state, guarded.getTypes(), condition, kind, message,
+          values, guarded);
+  }]>];
+  let hasVerifier = 1;
+  let hasCanonicalizer = 1;
+}
+
 def fir_AllocaOp : fir_Op<"alloca", [
   AttrSizedOperandSegments,
   DeclareOpInterfaceMethods<PromotableAllocationOpInterface>
@@ -157,6 +205,11 @@ def fir_AllocaOp : fir_Op<"alloca", [
 
     The pinned attribute is used to flag fir.alloca operation in a specific
     region and avoid them being hoisted in an alloca hoisting pass.
+
+    The optional alignment attribute requests a minimum byte alignment for
+    the allocation, as `fir.allocmem` and `fir.global` do. It must be a
+    positive power of two. Code generation never lowers the alignment below
+    the ABI alignment of the allocated type.
   }];
 
   let arguments = (ins
@@ -165,7 +218,8 @@ def fir_AllocaOp : fir_Op<"alloca", [
     OptionalAttr<StrAttr>:$bindc_name,
     UnitAttr:$pinned,
     Variadic<AnyIntegerType>:$typeparams,
-    Variadic<AnyIntegerType>:$shape
+    Variadic<AnyIntegerType>:$shape,
+    OptionalAttr<I64Attr>:$alignment
   );
 
   let results =
@@ -298,6 +352,7 @@ def fir_FreeMemOp : fir_Op<"freemem", []> {
 
 def fir_LoadOp : fir_OneResultOp<"load", [
   FirAliasTagOpInterface,
+  fir_FortranObjectLoadOpInterface,
   DeclareOpInterfaceMethods<MemoryEffectsOpInterface>,
   DeclareOpInterfaceMethods<PromotableMemOpInterface>
 ]> {
@@ -332,11 +387,15 @@ def fir_LoadOp : fir_OneResultOp<"load", [
 
   let extraClassDeclaration = [{
     static mlir::ParseResult getElementOf(mlir::Type &ele, mlir::Type ref);
+
+    // FortranObjectLoadOpInterface methods:
+    mlir::Value getLoadSource(mlir::OpResult) { return getMemref(); }
   }];
 }
 
 def fir_StoreOp : fir_Op<"store", [
   FirAliasTagOpInterface,
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
   DeclareOpInterfaceMethods<MemoryEffectsOpInterface>,
   DeclareOpInterfaceMethods<PromotableMemOpInterface>
 ]> {
@@ -409,7 +468,10 @@ def fir_PrefetchOp : fir_Op<"prefetch", [MemoryEffects<[MemAlloc<DefaultResource
   let hasCustomAssemblyFormat = 1;
 }
 
-def fir_CopyOp : fir_Op<"copy", [DeclareOpInterfaceMethods<MemoryEffectsOpInterface>]> {
+def fir_CopyOp : fir_Op<"copy", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>,
+  DeclareOpInterfaceMethods<MemoryEffectsOpInterface>
+]> {
   let summary = "copy constant size memory";
 
   let description = [{
@@ -447,7 +509,10 @@ def fir_CopyOp : fir_Op<"copy", [DeclareOpInterfaceMethods<MemoryEffectsOpInterf
 }
 
 
-def fir_SaveResultOp : fir_Op<"save_result", [AttrSizedOperandSegments]> {
+def fir_SaveResultOp : fir_Op<"save_result", [
+  AttrSizedOperandSegments,
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>
+]> {
   let summary = [{
     save an array, box, or record function result SSA-value to a memory location
   }];
@@ -495,7 +560,9 @@ def fir_SaveResultOp : fir_Op<"save_result", [AttrSizedOperandSegments]> {
   let hasVerifier = 1;
 }
 
-def fir_CharConvertOp : fir_Op<"char_convert", []> {
+def fir_CharConvertOp : fir_Op<"char_convert", [
+  DeclareOpInterfaceMethods<fir_FortranObjectStoreOpInterface>
+]> {
   let summary = [{
     Primitive to convert an entity of type CHARACTER from one KIND to a
     different KIND.
@@ -597,7 +664,8 @@ class fir_SwitchTerminatorOp<string mnemonic, list<Trait> traits = []> :
   let arguments = (ins
     AnyType:$selector,
     Variadic<AnyType>:$compareArgs,
-    Variadic<AnyType>:$targetArgs
+    Variadic<AnyType>:$targetArgs,
+    DenseI32ArrayAttr:$target_operand_offsets
   );
 
   let results = (outs);
@@ -685,7 +753,7 @@ class fir_IntegralSwitchTerminatorOp<string mnemonic,
       }
       $_state.addAttribute(getOperandSegmentSizeAttr(),
         $_builder.getDenseI32ArrayAttr({1, 0, sumArgs}));
-      $_state.addAttribute(getTargetOffsetAttr(),
+      $_state.addAttribute(getTargetOperandOffsetsAttrName($_state.name),
         $_builder.getDenseI32ArrayAttr(argOffs));
       $_state.addAttributes(attributes);
     }]
@@ -931,7 +999,8 @@ def fir_EmboxOp : fir_Op<"embox", [NoMemoryEffect, AttrSizedOperandSegments,
   let assemblyFormat = [{
     $memref (`(` $shape^ `)`)? (`[` $slice^ `]`)? (`typeparams` $typeparams^)?
       (`source_box` $sourceBox^)? (`map` $accessMap^)?
-      (`optional` $optional^)? attr-dict `:`
+      (`optional` $optional^)?
+      (`allocator_idx` `(` $allocator_idx^ `)`)? attr-dict `:`
       functional-type(operands, results)
   }];
 
@@ -1124,7 +1193,8 @@ def fir_ReboxAssumedRankOp : fir_Op<"rebox_assumed_rank",
   let hasVerifier = 1;
 }
 
-def fir_EmboxCharOp : fir_Op<"emboxchar", [Pure]> {
+def fir_EmboxCharOp
+    : fir_Op<"emboxchar", [Pure, fir_FortranObjectViewOpInterface]> {
   let summary = "boxes a given CHARACTER reference and its LEN parameter";
 
   let description = [{
@@ -1155,6 +1225,13 @@ def fir_EmboxCharOp : fir_Op<"emboxchar", [Pure]> {
   }];
 
   let hasVerifier = 1;
+
+  let extraClassDeclaration = [{
+    // FortranObjectViewOpInterface methods. The boxchar holds the address of
+    // the CHARACTER data unchanged.
+    mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
+    std::optional<std::int64_t> getViewOffset(mlir::OpResult) { return 0; }
+  }];
 }
 
 def fir_EmboxProcOp : fir_Op<"emboxproc", [NoMemoryEffect]> {
@@ -1195,7 +1272,9 @@ def fir_EmboxProcOp : fir_Op<"emboxproc", [NoMemoryEffect]> {
   let hasVerifier = 1;
 }
 
-def fir_UnboxCharOp : fir_SimpleOp<"unboxchar", [NoMemoryEffect]> {
+def fir_UnboxCharOp
+    : fir_SimpleOp<"unboxchar", [NoMemoryEffect,
+                                 fir_FortranObjectViewOpInterface]> {
   let summary = "unbox a boxchar value into a pair value";
 
   let description = [{
@@ -1211,6 +1290,19 @@ def fir_UnboxCharOp : fir_SimpleOp<"unboxchar", [NoMemoryEffect]> {
   let arguments = (ins fir_BoxCharType:$boxchar);
 
   let results = (outs fir_ReferenceType, AnyIntegerLike);
+
+  let extraClassDeclaration = [{
+    // FortranObjectViewOpInterface methods. Only the address result is a
+    // view; the LEN result has no view source.
+    mlir::Value getViewSource(mlir::OpResult resultView) {
+      return resultView.getResultNumber() == 0 ? getBoxchar() : mlir::Value{};
+    }
+    std::optional<std::int64_t> getViewOffset(mlir::OpResult resultView) {
+      if (resultView.getResultNumber() == 0)
+        return 0;
+      return std::nullopt;
+    }
+  }];
 }
 
 def fir_UnboxProcOp : fir_SimpleOp<"unboxproc", [NoMemoryEffect]> {
@@ -1329,7 +1421,8 @@ def fir_BoxDimsOp
   }];
 }
 
-def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
+def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "return the size of an element of the boxed value";
 
   let description = [{
@@ -1350,6 +1443,11 @@ def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
   let results = (outs AnyIntegerLike);
 
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTypeCodeOp : fir_SimpleOneResultOp<"box_typecode", [NoMemoryEffect]>
@@ -1552,7 +1650,8 @@ def fir_BoxTypeDescOp : fir_SimpleOneResultOp<"box_tdesc", [NoMemoryEffect]> {
 //===----------------------------------------------------------------------===//
 
 def fir_ArrayCoorOp
-    : fir_Op<"array_coor", [NoMemoryEffect, AttrSizedOperandSegments,
+    : fir_Op<"array_coor", [NoMemoryEffect, ConditionallySpeculatable,
+                            AttrSizedOperandSegments,
                             fir_FortranObjectViewOpInterface]> {
 
   let summary = "Find the coordinate of an element of an array";
@@ -1600,6 +1699,9 @@ def fir_ArrayCoorOp
     // FortranObjectViewOpInterface methods:
     mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
     std::optional<std::int64_t> getViewOffset(mlir::OpResult);
+
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
   }];
 }
 
@@ -1655,7 +1757,7 @@ def fir_CoordinateOp
       "mlir::Value":$ref, "llvm::ArrayRef<fir::IntOrValue>":$coor)>
   ];
   let extraClassDeclaration = [{
-    constexpr static int32_t kDynamicIndex = std::numeric_limits<int32_t>::min();
+    constexpr static int32_t kDynamicIndex = Fortran::common::numeric_limits<int32_t>::min();
     CoordinateIndicesAdaptor getIndices();
 
     // FortranObjectViewOpInterface methods:
@@ -2463,7 +2565,7 @@ def fir_DispatchOp : fir_Op<"dispatch", []> {
       %r = fir.dispatch "methodA"(%o) : (!fir.class<T>) -> i32
 
       // fir.dispatch with the `pass_arg_pos` attribute.
-      %r = fir.dispatch "methodA"(%o : !fir.class<T>) (%o : !fir.class<T>) -> i32 {pass_arg_pos = 0 : i32}
+      %r = fir.dispatch "methodA"(%o : !fir.class<T>) (%o : !fir.class<T>) -> i32 pass_arg_pos(0)
     ```
   }];
 
@@ -2484,7 +2586,11 @@ def fir_DispatchOp : fir_Op<"dispatch", []> {
   let assemblyFormat = [{
     $method `(` $object `:` qualified(type($object)) `)`
     ( `(` $args^ `:` type($args) `)` )? (`->` type($results)^)?
-    (`proc_attrs` $procedure_attrs^)? attr-dict
+    (`proc_attrs` $procedure_attrs^)?
+    (`pass_arg_pos` `(` $pass_arg_pos^ `)`)?
+    (`arg_attrs` `(` $arg_attrs^ `)`)?
+    (`res_attrs` `(` $res_attrs^ `)`)?
+    attr-dict
   }];
 
   let extraClassDeclaration = [{
@@ -2578,7 +2684,9 @@ class ComplexArithmeticOp<string mnemonic, list<Trait> traits = []> :
       fir_ArithmeticOp<mnemonic, traits>,
       Arguments<(ins AnyFirComplex:$lhs, AnyFirComplex:$rhs,
           DefaultValuedAttr<Arith_FastMathAttr,
-                            "::mlir::arith::FastMathFlags::none">:$fastmath)>;
+                            "::mlir::arith::FastMathFlags::none">:$fastmath)> {
+  let assemblyFormat = "operands (`fastmath` `(` enum($fastmath)^ `)`)? attr-dict `:` type($result)";
+}
 
 def fir_AddcOp : ComplexArithmeticOp<"addc",
     [Commutative, DeclareOpInterfaceMethods<ArithFastMathInterface>]>;
@@ -2750,6 +2858,10 @@ def fir_VolatileCastOp
 def fir_ConvertOp
     : fir_SimpleOneResultOp<"convert", [NoMemoryEffect, ViewLikeOpInterface,
                                         ConditionallySpeculatable,
+                                        DeclareOpInterfaceMethods<
+                                            PromotableOpInterface>,
+                                        DeclareOpInterfaceMethods<
+                                            PromotableAliaserInterface>,
                                         fir_FortranObjectViewOpInterface]> {
   let summary = "encapsulates all Fortran entity type conversions";
 
@@ -2920,9 +3032,10 @@ def fir_GlobalOp : fir_Op<"global", [IsolatedFromAbove, SymbolName,
     OptionalAttr<AnyAttr>:$initVal,
     OptionalAttr<UnitAttr>:$constant,
     OptionalAttr<UnitAttr>:$target,
-    OptionalAttr<StrAttr>:$linkName,
+    OptionalAttr<fir_Linkage>:$linkage,
     OptionalAttr<cuf_DataAttributeAttr>:$data_attr,
     OptionalAttr<I64Attr>:$alignment,
+    OptionalAttr<StrAttr>:$section,
     OptionalAttr<StrAttr>:$sym_visibility
   );
 
@@ -2938,18 +3051,18 @@ def fir_GlobalOp : fir_Op<"global", [IsolatedFromAbove, SymbolName,
       "bool":$isTarget, "mlir::Type":$type,
       CArg<"llvm::ArrayRef<mlir::NamedAttribute>", "{}">:$attrs)>,
     OpBuilder<(ins "llvm::StringRef":$name, "mlir::Type":$type,
-      CArg<"mlir::StringAttr", "{}">:$linkage,
+      CArg<"fir::LinkageAttr", "{}">:$linkage,
       CArg<"llvm::ArrayRef<mlir::NamedAttribute>", "{}">:$attrs)>,
     OpBuilder<(ins "llvm::StringRef":$name, "bool":$isConstant,
       "bool":$isTarget,
-      "mlir::Type":$type, CArg<"mlir::StringAttr", "{}">:$linkage,
+      "mlir::Type":$type, CArg<"fir::LinkageAttr", "{}">:$linkage,
       CArg<"llvm::ArrayRef<mlir::NamedAttribute>", "{}">:$attrs)>,
     OpBuilder<(ins "llvm::StringRef":$name, "mlir::Type":$type,
-      "mlir::Attribute":$initVal, CArg<"mlir::StringAttr", "{}">:$linkage,
+      "mlir::Attribute":$initVal, CArg<"fir::LinkageAttr", "{}">:$linkage,
       CArg<"llvm::ArrayRef<mlir::NamedAttribute>", "{}">:$attrs)>,
     OpBuilder<(ins "llvm::StringRef":$name, "bool":$isConstant,
       "bool":$isTarget, "mlir::Type":$type, "mlir::Attribute":$initVal,
-      CArg<"mlir::StringAttr", "{}">:$linkage,
+      CArg<"fir::LinkageAttr", "{}">:$linkage,
       CArg<"llvm::ArrayRef<mlir::NamedAttribute>", "{}">:$attrs)>,
   ];
 
@@ -3084,13 +3197,23 @@ def fir_ModuleDebugImportsOp : fir_Op<"module_debug_imports", [
     The region holds one `fir.use_stmt` per `USE`, in program order. This
     operation has no runtime effect. It is emitted only when full debug
     information is requested.
+
+    A submodule is not a first class entity in FIR, and its name is not
+    qualified, so its ancestry is recorded here. `ancestor_module` names the
+    module at the root of it, which is also what tells a submodule and a module
+    apart. `parent_module` names the one directly above, which is that same
+    module for a first level submodule and a submodule of it otherwise.
+    Semantics keeps the two apart in the same way.
   }];
 
-  let arguments = (ins StrAttr:$module_name);
+  let arguments = (ins StrAttr:$module_name,
+                       OptionalAttr<StrAttr>:$ancestor_module,
+                       OptionalAttr<StrAttr>:$parent_module);
   let regions = (region SizedRegion<1>:$uses);
 
   let assemblyFormat = [{
-    $module_name attr-dict-with-keyword $uses
+    $module_name (`in` $ancestor_module^)? (`parent` $parent_module^)?
+    attr-dict-with-keyword $uses
   }];
 }
 
@@ -3283,6 +3406,8 @@ def fir_DeclareOp
                          DeclareOpInterfaceMethods<PromotableOpInterface,
                                                    ["requiresReplacedValues",
                                                     "visitReplacedValues"]>,
+                         DeclareOpInterfaceMethods<
+                             PromotableAliaserInterface>,
                          fir_FortranObjectViewOpInterface]> {
   let summary = "declare a variable";
 
@@ -3311,6 +3436,17 @@ def fir_DeclareOp
     If these operands are absent, then the storage of the declared variable
     is only known to start where the memref operand points to.
 
+    The dummy_scope operand is present only on the declarations of dummy
+    arguments (see fir.dummy_scope). The scope operand is the identity of the
+    runtime instance of the procedure that owns a declaration that is not a
+    dummy argument (e.g. a local variable, or the name of an ASSOCIATE or a
+    BLOCK construct entity). Unlike dummy_scope, scope does not make the
+    declaration a dummy argument.
+    Because the scope is an SSA value, it is remapped together with the
+    fir.dummy_scope operation when a callee is inlined, so the optimizer can
+    tell which procedure instance owns a declaration without looking at the
+    position of the declaration relative to the fir.dummy_scope operations.
+
     Example:
 
     CHARACTER(n), OPTIONAL, TARGET :: c(10:, 20:)
@@ -3322,7 +3458,7 @@ def fir_DeclareOp
       %c20 = arith.constant 20 : index
       %1 = fir.load %ag1 : fir.ref<i64>
       %2 = fir.shift %c10, %c20 : (index, index) -> !fir.shift<2>
-      %3 = fir.declare %arg0(%2) typeparams %1 {fortran_attrs = #fir.var_attrs<optional, target>, uniq_name = "c"}
+      %3 = fir.declare %arg0(%2) typeparams %1 uniq_name("c") fortran_attrs<optional, target>
       // ... uses %3 as "c"
     }
    ```
@@ -3337,14 +3473,19 @@ def fir_DeclareOp
       Builtin_StringAttr:$uniq_name,
       OptionalAttr<fir_FortranVariableFlagsAttr>:$fortran_attrs,
       OptionalAttr<cuf_DataAttributeAttr>:$data_attr,
-      OptionalAttr<UI32Attr>:$dummy_arg_no);
+      OptionalAttr<UI32Attr>:$dummy_arg_no,
+      Optional<fir_DummyScopeType>:$scope);
 
   let results = (outs AnyRefOrBox);
 
   let assemblyFormat = [{
     $memref (`(` $shape^ `)`)? (`typeparams` $typeparams^)?
     (`dummy_scope` $dummy_scope^ (`arg` $dummy_arg_no^)?)?
+    (`scope` $scope^)?
     (`storage` `(` $storage^ `[` $storage_offset `]` `)`)?
+    `uniq_name` `(` $uniq_name `)`
+    (`fortran_attrs` `` $fortran_attrs^)?
+    (`data_attr` `(` qualified($data_attr)^ `)`)?
     attr-dict `:` functional-type(operands, results)
   }];
 
@@ -3352,6 +3493,16 @@ def fir_DeclareOp
     // FortranObjectViewOpInterface methods:
     mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
     std::optional<std::int64_t> getViewOffset(mlir::OpResult) { return 0; }
+
+    /// Return the fir.dummy_scope value that identifies the procedure
+    /// instance owning this declaration: the dummy_scope operand for a dummy
+    /// argument, the scope operand otherwise. Return a null value if the
+    /// declaration does not carry an explicit scope.
+    mlir::Value getExplicitScope() {
+      if (mlir::Value dummyScope = getDummyScope())
+        return dummyScope;
+      return getScope();
+    }
   }];
 
   let hasVerifier = 1;
@@ -3387,6 +3538,9 @@ def fir_DeclareValueOp
   let assemblyFormat = [{
     $value
     (`dummy_scope` $dummy_scope^ (`arg` $dummy_arg_no^)?)?
+    `uniq_name` `(` $uniq_name `)`
+    (`fortran_attrs` `` $fortran_attrs^)?
+    (`data_attr` `(` qualified($data_attr)^ `)`)?
     attr-dict `:` type($value)
   }];
 
@@ -3469,14 +3623,14 @@ def fir_DummyScopeOp : fir_Op<"dummy_scope",
       func.func @_QPtest(
           %arg0: !fir.ref<f32> {fir.target},
           %arg1: !fir.ref<f32> {fir.target}) {
-        %0 = fir.declare %arg0 {fortran_attrs = #fir.var_attrs<target>} :
+        %0 = fir.declare %arg0 uniq_name("x") fortran_attrs<target> :
             (!fir.ref<f32>) -> !fir.ref<f32>
-        %1 = fir.declare %arg1 {fortran_attrs = #fir.var_attrs<target>} :
+        %1 = fir.declare %arg1 uniq_name("y") fortran_attrs<target> :
             (!fir.ref<f32>) -> !fir.ref<f32>
         %2 = fir.load %1 : !fir.ref<f32>
         fir.store %2 to %0 : !fir.ref<f32>
-        %3 = fir.declare %0 : (!fir.ref<f32>) -> !fir.ref<f32>
-        %4 = fir.declare %1 : (!fir.ref<f32>) -> !fir.ref<f32>
+        %3 = fir.declare %0 uniq_name("x") : (!fir.ref<f32>) -> !fir.ref<f32>
+        %4 = fir.declare %1 uniq_name("y") : (!fir.ref<f32>) -> !fir.ref<f32>
         %5 = fir.load %4 : !fir.ref<f32>
         fir.store %5 to %3 : !fir.ref<f32>
         return
@@ -3491,17 +3645,17 @@ def fir_DummyScopeOp : fir_Op<"dummy_scope",
           %arg0: !fir.ref<f32> {fir.target},
           %arg1: !fir.ref<f32> {fir.target}) {
         %h1 = fir.dummy_scope : i1
-        %0 = fir.declare %arg0 dummy_scope(%h1)
-            {fortran_attrs = #fir.var_attrs<target>} :
+        %0 = fir.declare %arg0 dummy_scope %h1
+            uniq_name("x") fortran_attrs<target> :
             (!fir.ref<f32>) -> !fir.ref<f32>
-        %1 = fir.declare %arg1 dummy_scope(%h1)
-            {fortran_attrs = #fir.var_attrs<target>} :
+        %1 = fir.declare %arg1 dummy_scope %h1
+            uniq_name("y") fortran_attrs<target> :
             (!fir.ref<f32>) -> !fir.ref<f32>
         %2 = fir.load %1 : !fir.ref<f32>
         fir.store %2 to %0 : !fir.ref<f32>
         %h2 = fir.dummy_scope : i1
-        %3 = fir.declare %0 dummy_scope(%h2) : (!fir.ref<f32>) -> !fir.ref<f32>
-        %4 = fir.declare %1 dummy_scope(%h2) : (!fir.ref<f32>) -> !fir.ref<f32>
+        %3 = fir.declare %0 dummy_scope %h2 uniq_name("x") : (!fir.ref<f32>) -> !fir.ref<f32>
+        %4 = fir.declare %1 dummy_scope %h2 uniq_name("y") : (!fir.ref<f32>) -> !fir.ref<f32>
         %5 = fir.load %4 : !fir.ref<f32>
         fir.store %5 to %3 : !fir.ref<f32>
         return
@@ -3512,6 +3666,23 @@ def fir_DummyScopeOp : fir_Op<"dummy_scope",
     fir.dummy_scope operations for their fir.declare ops. This
     two distinct fir.dummy_scope must remain distinct during the optimizations.
     This is guaranteed by the write memory effect on the DebuggingResource.
+
+    The declarations that do not declare dummy arguments (local variables,
+    ASSOCIATE names, etc.) refer to the fir.dummy_scope of their procedure with
+    the scope operand of fir.declare/hlfir.declare (see the
+    fir-attach-declare-scope pass). Unlike the dummy_scope operand, it does not
+    make the declaration a dummy argument. It is required to tell which
+    procedure instance owns such a declaration after inlining, e.g.
+    ```
+      %scope = fir.dummy_scope : !fir.dscope
+      %a = fir.declare %arg0 dummy_scope %scope uniq_name("a") : ...
+      // Inlined call: its declarations use %scope_callee.
+      %scope_callee = fir.dummy_scope : !fir.dscope
+      %b = fir.declare %a dummy_scope %scope_callee uniq_name("b") : ...
+      // ASSOCIATE (x => a) is a part of the caller, even though the closest
+      // dominating fir.dummy_scope is the one of the callee.
+      %x = fir.declare %a scope %scope uniq_name("x") : ...
+    ```
   }];
 
   let results = (outs fir_DummyScopeType);
@@ -3634,7 +3805,8 @@ def fir_UnpackArrayOp
   let hasVerifier = 1;
 }
 
-def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
+def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns true if the boxed entity is contiguous";
   let description = [{
     Returns true iff the boxed entity is contiguous:
@@ -3643,25 +3815,36 @@ def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
 
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box, UnitAttr:$innermost);
+  let arguments = (ins BoxOrClassType:$box, UnitAttr:$innermost);
   let results = (outs I1);
 
   let assemblyFormat = [{
     $box (`innermost` $innermost^):(`whole`)? attr-dict `:` functional-type(operands, results)
   }];
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTotalElementsOp
-    : fir_SimpleOneResultOp<"box_total_elements", [NoMemoryEffect]> {
+    : fir_SimpleOneResultOp<"box_total_elements",
+          [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns the boxed entity's total size in elements";
   let description = [{
     Returns the boxed entity's total size in elements.
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box);
+  let arguments = (ins BoxOrClassType:$box);
   let results = (outs AnyIntegerLike);
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def YieldOp : fir_Op<"yield",
@@ -3769,7 +3952,8 @@ def fir_LocalitySpecifierOp : fir_Op<"local", [IsolatedFromAbove,
                         AnyRegion:$dealloc_region);
 
   let assemblyFormat = [{
-    $locality_specifier_type ($sym_visibility^)? $sym_name `:` $type
+    ` ` `{` `type` `=` enum($locality_specifier_type) `}`
+      ($sym_visibility^)? $sym_name `:` $type
       (`init` $init_region^)?
       (`copy` $copy_region^)?
       (`dealloc` $dealloc_region^)?
@@ -3876,6 +4060,7 @@ def fir_DeclareReductionOp : fir_Op<"declare_reduction", [IsolatedFromAbove,
                         AnyRegion:$dataPtrPtrRegion);
 
   let assemblyFormat = "($sym_visibility^)? $sym_name `:` $type "
+                       "(`byref_element_type` `(` $byref_element_type^ `)`)? "
                        "attr-dict-with-keyword "
                        "( `alloc` $allocRegion^ )? "
                        "`init` $initializerRegion "

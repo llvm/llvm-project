@@ -32,7 +32,6 @@ namespace llvm {
 class HexagonSubtarget;
 
 class HexagonTargetLowering : public TargetLowering {
-  int VarArgsFrameOffset;   // Frame offset to start of varargs area.
   const HexagonTargetMachine &HTM;
   const HexagonSubtarget &Subtarget;
 
@@ -67,6 +66,10 @@ public:
   bool isMaskAndCmp0FoldingBeneficial(const Instruction &AndI) const override;
 
   bool isUsedByReturnOnly(SDNode *N, SDValue &Chain) const override;
+
+  /// Returns the threshold for combining repeated floating-point divisions by
+  /// the same divisor into a multiplication by the reciprocal.
+  unsigned combineRepeatedFPDivisors() const override;
 
   /// Return true if an FMA operation is faster than a pair of mul and add
   /// instructions. fmuladd intrinsics will be expanded to FMAs when this
@@ -107,9 +110,6 @@ public:
   SDValue LowerVECTOR_SHIFT(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerROTL(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerBITCAST(SDValue Op, SelectionDAG &DAG) const;
-  SDValue LowerANY_EXTEND(SDValue Op, SelectionDAG &DAG) const;
-  SDValue LowerSIGN_EXTEND(SDValue Op, SelectionDAG &DAG) const;
-  SDValue LowerZERO_EXTEND(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerLoad(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerStore(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerUnalignedLoad(SDValue Op, SelectionDAG &DAG) const;
@@ -121,7 +121,9 @@ public:
   SDValue LowerINLINEASM(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerFDIV(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerPREFETCH(SDValue Op, SelectionDAG &DAG) const;
-  SDValue LowerEH_LABEL(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerCLMUL(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerGET_ROUNDING(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerSET_ROUNDING(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerEH_RETURN(SDValue Op, SelectionDAG &DAG) const;
   SDValue
   LowerFormalArguments(SDValue Chain, CallingConv::ID CallConv, bool isVarArg,
@@ -154,6 +156,7 @@ public:
 
   SDValue LowerSETCC(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerVSELECT(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerBoolVectorSelect(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerFRAMEADDR(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerATOMIC_FENCE(SDValue Op, SelectionDAG& DAG) const;
   SDValue LowerRETURNADDR(SDValue Op, SelectionDAG &DAG) const;
@@ -238,8 +241,8 @@ public:
   /// is legal.  It is frequently not legal in PIC relocation models.
   bool isOffsetFoldingLegal(const GlobalAddressSDNode *GA) const override;
 
-  bool isFPImmLegal(const APFloat &Imm, EVT VT,
-                    bool ForCodeSize) const override;
+  FPImmAction getFPImmAction(const APFloat &Imm, EVT VT,
+                             bool ForCodeSize) const override;
 
   /// isLegalICmpImmediate - Return true if the specified immediate is legal
   /// icmp immediate, that is the target has icmp instructions which can
@@ -280,8 +283,10 @@ public:
                         AtomicOrdering Ord) const override;
   Value *emitStoreConditional(IRBuilderBase &Builder, Value *Val, Value *Addr,
                               AtomicOrdering Ord) const override;
-  AtomicExpansionKind shouldExpandAtomicLoadInIR(LoadInst *LI) const override;
-  AtomicExpansionKind shouldExpandAtomicStoreInIR(StoreInst *SI) const override;
+  AtomicExpansionKind
+  shouldExpandAtomicLoadInIR(const LoadInst *LI) const override;
+  AtomicExpansionKind
+  shouldExpandAtomicStoreInIR(const StoreInst *SI) const override;
   AtomicExpansionKind
   shouldExpandAtomicCmpXchgInIR(const AtomicCmpXchgInst *AI) const override;
 
@@ -501,6 +506,14 @@ private:
   SDValue LowerHvxPred64ToFp(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerHvxPartialReduceMLA(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerHvxFpSetoeq(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHvxVecReduceFMinMax(SDValue Op, unsigned PairwiseOpc,
+                                   bool IgnoreNaN, SelectionDAG &DAG) const;
+  SDValue LowerHvxVecReduceFMin(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHvxVecReduceFMax(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHvxVecReduceFMinimum(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHvxVecReduceFMaximum(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHvxFMinNum(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHvxFMaxNum(SDValue Op, SelectionDAG &DAG) const;
   SDValue ExpandHvxFpToInt(SDValue Op, SelectionDAG &DAG) const;
   SDValue ExpandHvxIntToFp(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerHvxStore(SDValue Op, SelectionDAG &DAG) const;
@@ -533,6 +546,25 @@ private:
   void ReplaceHvxNodeResults(SDNode *N, SmallVectorImpl<SDValue> &Results,
                              SelectionDAG &DAG) const;
 
+  void initializeHLXLowering();
+  bool isHlxSingleTy(MVT Ty) const;
+  bool isHlxPairTy(MVT Ty) const;
+  bool isHlxOperation(SDNode *N, SelectionDAG &DAG) const;
+  bool allowsHlxMemoryAccess(MVT VecTy, MachineMemOperand::Flags Flags,
+                             unsigned *Fast) const;
+  TypePair typeHlxSplit(MVT VecTy) const;
+  SDValue splitHlxPairArgLoad(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
+                              SDValue BaseAddr, MVT PairTy,
+                              MachinePointerInfo PtrInfo) const;
+  void splitHlxPairArgStore(SelectionDAG &DAG, const SDLoc &dl, SDValue Chain,
+                            SDValue StoreVal, SDValue BaseAddr, MVT PairTy,
+                            MachinePointerInfo PtrInfo,
+                            SmallVectorImpl<SDValue> &MemOpChains) const;
+  SDValue LowerHlxPairIntrinsic(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHlxMaskedOp(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHlxSelect(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerHlxOperation(SDValue Op, SelectionDAG &DAG) const;
+
   SDValue combineTruncateBeforeLegal(SDValue Op, DAGCombinerInfo &DCI) const;
 
   SDValue combineConcatOfShuffles(SDValue Op, SelectionDAG &DAG) const;
@@ -541,6 +573,12 @@ private:
   SDValue combineConcatVectorsBeforeLegal(SDValue Op, DAGCombinerInfo & DCI)
       const;
   SDValue expandVecReduceAdd(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of (add (ext v4i16 A), (ext v4i16 B)) and select the
+  /// scalar-SIMD vraddh / vradduh instruction (full 4-halfword reduce add).
+  SDValue matchScalarVReduceAddHalf(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of an unsigned byte absolute difference and select
+  /// the reduce sum-of-absolute-differences instruction (vrsadub).
+  SDValue matchScalarVReduceSAD(SDNode *N, SelectionDAG &DAG) const;
   SDValue createExtendingPartialReduceMLA(
       unsigned Opcode, EVT AccEltType, unsigned AccNumElements, EVT InputType,
       const SDValue &A, const SDValue &B, unsigned &RemainingReductionRatio,

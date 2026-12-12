@@ -25,13 +25,6 @@
 ---
 name:            fun0
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp64bit }
-  - { id: 1, class: fp64bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr64bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0d', virtual-reg: '%0' }
   - { reg: '$f2d', virtual-reg: '%1' }
@@ -61,13 +54,6 @@ body:             |
 ---
 name:            fun1
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp64bit }
-  - { id: 1, class: fp64bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr64bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0d', virtual-reg: '%0' }
   - { reg: '$f2d', virtual-reg: '%1' }
@@ -99,13 +85,6 @@ body:             |
 ---
 name:            fun2
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp64bit }
-  - { id: 1, class: vr64bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr64bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0d', virtual-reg: '%0' }
   - { reg: '$f2d', virtual-reg: '%1' }
@@ -135,13 +114,6 @@ body:             |
 ---
 name:            fun3
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp32bit }
-  - { id: 1, class: fp32bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr32bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0s', virtual-reg: '%0' }
   - { reg: '$f2s', virtual-reg: '%1' }
@@ -171,13 +143,6 @@ body:             |
 ---
 name:            fun4
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp32bit }
-  - { id: 1, class: fp32bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr32bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0s', virtual-reg: '%0' }
   - { reg: '$f2s', virtual-reg: '%1' }
@@ -209,13 +174,6 @@ body:             |
 ---
 name:            fun5
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp32bit }
-  - { id: 1, class: vr32bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr32bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0s', virtual-reg: '%0' }
   - { reg: '$f2s', virtual-reg: '%1' }
@@ -245,13 +203,6 @@ body:             |
 ---
 name:            fun6
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp64bit }
-  - { id: 1, class: fp64bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr64bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0d', virtual-reg: '%0' }
   - { reg: '$f2d', virtual-reg: '%1' }
@@ -281,13 +232,6 @@ body:             |
 ---
 name:            fun7
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp64bit }
-  - { id: 1, class: fp64bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr64bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0d', virtual-reg: '%0' }
   - { reg: '$f2d', virtual-reg: '%1' }
@@ -319,13 +263,6 @@ body:             |
 ---
 name:            fun8
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp64bit }
-  - { id: 1, class: vr64bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr64bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0d', virtual-reg: '%0' }
   - { reg: '$f2d', virtual-reg: '%1' }
@@ -355,13 +292,6 @@ body:             |
 ---
 name:            fun9
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp32bit }
-  - { id: 1, class: fp32bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr32bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0s', virtual-reg: '%0' }
   - { reg: '$f2s', virtual-reg: '%1' }
@@ -391,13 +321,6 @@ body:             |
 ---
 name:            fun10
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp32bit }
-  - { id: 1, class: fp32bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr32bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0s', virtual-reg: '%0' }
   - { reg: '$f2s', virtual-reg: '%1' }
@@ -429,13 +352,6 @@ body:             |
 ---
 name:            fun11
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp32bit }
-  - { id: 1, class: vr32bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr32bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0s', virtual-reg: '%0' }
   - { reg: '$f2s', virtual-reg: '%1' }
@@ -467,13 +383,6 @@ body:             |
 ---
 name:            fun12
 alignment:       16
-tracksRegLiveness: true
-registers:
-  - { id: 0, class: fp32bit }
-  - { id: 1, class: vr128bit }
-  - { id: 2, class: addr64bit }
-  - { id: 3, class: vr32bit }
-  - { id: 4, class: gr64bit }
 liveins:
   - { reg: '$f0s', virtual-reg: '%0' }
   - { reg: '$f2s', virtual-reg: '%1' }
@@ -489,7 +398,7 @@ body:             |
     %0:fp32bit = COPY $f0s
     INLINEASM &"", 1, 12, implicit-def dead early-clobber $r0d, 12, implicit-def dead early-clobber $r1d, 12, implicit-def dead early-clobber $r2d, 12, implicit-def dead early-clobber $r3d, 12, implicit-def dead early-clobber $r4d, 12, implicit-def dead early-clobber $r5d, 12, implicit-def dead early-clobber $r6d, 12, implicit-def dead early-clobber $r7d, 12, implicit-def dead early-clobber $r8d, 12, implicit-def dead early-clobber $r9d, 12, implicit-def dead early-clobber $r10d, 12, implicit-def dead early-clobber $r11d, 12, implicit-def dead early-clobber $r12d, 12, implicit-def dead early-clobber $r13d, 12, implicit-def dead early-clobber $r14d, 12, implicit-def dead early-clobber $f0d, 12, implicit-def dead early-clobber $f1d, 12, implicit-def dead early-clobber $f2d, 12, implicit-def dead early-clobber $f3d, 12, implicit-def dead early-clobber $f4d, 12, implicit-def dead early-clobber $f5d, 12, implicit-def dead early-clobber $f6d, 12, implicit-def dead early-clobber $f7d, 12, implicit-def dead early-clobber $f8d, 12, implicit-def dead early-clobber $f9d, 12, implicit-def dead early-clobber $f10d, 12, implicit-def dead early-clobber $f11d, 12, implicit-def dead early-clobber $f12d, 12, implicit-def dead early-clobber $f13d, 12, implicit-def dead early-clobber $f14d, 12, implicit-def dead early-clobber $f14d, 12, implicit-def dead early-clobber $f15d
     %1:vr128bit = VGMF 2, 8
-    nofpexcept WFCSB %0, %1.subreg_h32:vr128bit, implicit-def $cc, implicit $fpc
+    nofpexcept WFCSB %0, %1.subreg_hh32:vr128bit, implicit-def $cc, implicit $fpc
     %4:gr64bit = LGHI 0
     %4:gr64bit = LOCGHI %4, 1, 15, 8, implicit killed $cc
     STG %4, %2, 0, $noreg :: (store (s64) into %ir.Dst)

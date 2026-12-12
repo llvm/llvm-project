@@ -54,8 +54,6 @@ MCCodeEmitter *llvm::createSPIRVMCCodeEmitter(const MCInstrInfo &MCII,
   return new SPIRVMCCodeEmitter(MCII);
 }
 
-using EndianWriter = support::endian::Writer;
-
 // Check if the instruction has a type argument for operand 1, and defines an ID
 // output register in operand 0. If so, we need to swap operands 0 and 1 so the
 // type comes first in the output, despide coming second in the MCInst.
@@ -75,9 +73,9 @@ static bool hasType(const MCInst &MI, const MCInstrInfo &MII) {
 static void emitOperand(const MCOperand &Op, SmallVectorImpl<char> &CB) {
   if (Op.isReg()) {
     // Emit the id index starting at 1 (0 is an invalid index).
-    support::endian::write<uint32_t>(
-        CB, SPIRV::getIDFromRegister(Op.getReg().id()) + 1,
-        llvm::endianness::little);
+    support::endian::write<uint32_t>(CB,
+                                     SPIRV::getIDFromRegister(Op.getReg()) + 1,
+                                     llvm::endianness::little);
   } else if (Op.isImm()) {
     support::endian::write(CB, static_cast<uint32_t>(Op.getImm()),
                            llvm::endianness::little);

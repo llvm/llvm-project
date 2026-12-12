@@ -12,6 +12,11 @@
 include "mlir/Pass/PassBase.td"
 include "mlir/IR/Constraints.td"
 
+class LinalgPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
 // ------------------ Begin of "form" conversions
 //
 // These conversions allow for the transformation of linalg ops between
@@ -29,15 +34,23 @@ include "mlir/IR/Constraints.td"
 //                          \-> sub
 //                          \-> ...
 //
-// Morphisms between representations can happen in the following 6 ways:
-//  generic <---> category <---> named
-//      \-------------------------/
+// Morphisms between representations can happen in the following ways:
+//  * Specialize: Convert `generic` operations to either:
+//       * `named`, where the interfaces match and there is such op, OR
+//       * `category`, where enough interfaces still match, OR
+//       * `category`, when the `emitCategory` flag is set (regardless of named ops)
+//  * Generalize: Convert `named` or `category` operations to `generic` operations
+//       * Any structured operation can be converted to `generic`
+//  * Categorize: Convert both `named` and `generic` operations to `category` operations:
+//       * `elementwise`, for non-contracting `generic` operations that match the interfaces, OR
+//       * `contract`, for contracting `generic` operations that match the interfaces
+//       * `contract`, for contracting `named` operations that match the interfaces
 //
 // generic subsumes category which subsumes structured named (not softmax,
 // convolutions, etc). The generalization path is guaranteed, the
 // specialization path is not.
 
-def LinalgMorphOpsPass : Pass<"linalg-morph-ops"> {
+def LinalgMorphOpsPass : LinalgPass<"linalg-morph-ops"> {
   let summary = "Convert linalg ops between forms";
 
   let description = [{
@@ -77,25 +90,29 @@ def LinalgMorphOpsPass : Pass<"linalg-morph-ops"> {
            "convert category ops e.g. `linalg.elementwise` to equivalent named ops"> ];
 }
 
-def LinalgGeneralizeNamedOpsPass : Pass<"linalg-generalize-named-ops">,
-                                   Deprecated<"Use 'linalg-morph-ops' instead."> {
-  let summary = "Convert named ops into generic ops";
+def LinalgGeneralizeNamedOpsPass : LinalgPass<"linalg-generalize-named-ops"> {
+  let summary = "Convert `named` and `category` ops into `generic` ops";
+  let dependentDialects = ["linalg::LinalgDialect"];
 }
 
-def LinalgSpecializeGenericOpsPass : Pass<"linalg-specialize-generic-ops">,
-                                     Deprecated<"Use 'linalg-morph-ops' instead."> {
-  let summary = "Convert generic ops back to named ops";
+def LinalgSpecializeGenericOpsPass : LinalgPass<"linalg-specialize-generic-ops"> {
+  let summary = "Convert `generic` ops into `named` or `category` ops";
+  let dependentDialects = ["linalg::LinalgDialect"];
+}
+
+def LinalgCategorizeOpsPass : LinalgPass<"linalg-categorize-ops"> {
+  let summary = "Convert `named` and `generic` ops into `category` ops";
   let dependentDialects = ["linalg::LinalgDialect"];
 }
 
 // ------------------ End of "form" conversions
 
-def SimplifyDepthwiseConvPass: Pass<"simplify-depthwise-conv"> {
+def SimplifyDepthwiseConvPass: LinalgPass<"simplify-depthwise-conv"> {
   let summary = "Simplify depthwise convolution.";
   let dependentDialects = ["tensor::TensorDialect"];
 }
 
-def ConvertElementwiseToLinalgPass : Pass<"convert-elementwise-to-linalg", ""> {
+def ConvertElementwiseToLinalgPass : LinalgPass<"convert-elementwise-to-linalg", ""> {
   let summary = "Convert ElementwiseMappable ops to linalg";
   let description = [{
     Convert ops with the `ElementwiseMappable` trait to linalg parallel loops.
@@ -107,14 +124,14 @@ def ConvertElementwiseToLinalgPass : Pass<"convert-elementwise-to-linalg", ""> {
   let dependentDialects = ["linalg::LinalgDialect", "memref::MemRefDialect"];
 }
 
-def ConvertLinalgToAffineLoopsPass : Pass<"convert-linalg-to-affine-loops"> {
+def ConvertLinalgToAffineLoopsPass : LinalgPass<"convert-linalg-to-affine-loops"> {
   let summary = "Lower the operations from the linalg dialect into affine "
                 "loops";
   let dependentDialects = [
     "affine::AffineDialect", "memref::MemRefDialect"];
 }
 
-def ConvertLinalgToLoopsPass : Pass<"convert-linalg-to-loops"> {
+def ConvertLinalgToLoopsPass : LinalgPass<"convert-linalg-to-loops"> {
   let summary = "Lower the operations from the linalg dialect into loops";
   let description = [{
     Lowers the `linalg` ops to loop nests using `scf.for`.
@@ -130,7 +147,7 @@ def ConvertLinalgToLoopsPass : Pass<"convert-linalg-to-loops"> {
 }
 
 def ConvertLinalgToParallelLoopsPass
-    : Pass<"convert-linalg-to-parallel-loops"> {
+    : LinalgPass<"convert-linalg-to-parallel-loops"> {
   let summary = "Lower the operations from the linalg dialect into parallel "
                 "loops";
   let dependentDialects = [
@@ -140,7 +157,7 @@ def ConvertLinalgToParallelLoopsPass
   ];
 }
 
-def LinalgFoldUnitExtentDimsPass : Pass<"linalg-fold-unit-extent-dims", ""> {
+def LinalgFoldUnitExtentDimsPass : LinalgPass<"linalg-fold-unit-extent-dims", ""> {
   let summary = "Remove unit-extent dimension in Linalg ops on tensors";
   let options = [
     Option<"useRankReducingSlices", "use-rank-reducing-slices", "bool",
@@ -152,21 +169,21 @@ def LinalgFoldUnitExtentDimsPass : Pass<"linalg-fold-unit-extent-dims", ""> {
   ];
 }
 
-def LinalgElementwiseOpFusionPass : Pass<"linalg-fuse-elementwise-ops"> {
+def LinalgElementwiseOpFusionPass : LinalgPass<"linalg-fuse-elementwise-ops"> {
   let summary = "Fuse elementwise operations on tensors";
   let dependentDialects = [
     "affine::AffineDialect", "linalg::LinalgDialect", "memref::MemRefDialect"
   ];
 }
 
-def LinalgInlineScalarOperandsPass : Pass<"linalg-inline-scalar-operands"> {
+def LinalgInlineScalarOperandsPass : LinalgPass<"linalg-inline-scalar-operands"> {
   let summary = "Inline scalar operands into linalg generic ops";
   let dependentDialects = [
     "linalg::LinalgDialect"
   ];
 }
 
-def LinalgFoldIntoElementwisePass : Pass<"linalg-fold-into-elementwise"> {
+def LinalgFoldIntoElementwisePass : LinalgPass<"linalg-fold-into-elementwise"> {
   let summary = "Fold transpose and broadcast ops into elementwise consumers";
   let dependentDialects = ["linalg::LinalgDialect"];
 
@@ -179,7 +196,7 @@ def LinalgFoldIntoElementwisePass : Pass<"linalg-fold-into-elementwise"> {
   }];
 }
 
-def LinalgBlockPackMatmul : Pass<"linalg-block-pack-matmul"> {
+def LinalgBlockPackMatmul : LinalgPass<"linalg-block-pack-matmul"> {
   let summary = "Convert linalg matmul ops to block layout and back";
   let description = [{
     Pack a matmul operation into blocked layout with two levels of subdivision:

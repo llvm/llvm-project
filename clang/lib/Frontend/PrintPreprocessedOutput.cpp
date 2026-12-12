@@ -25,7 +25,6 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
-#include <cstdio>
 using namespace clang;
 
 /// PrintMacroDefinition - Print a macro definition in a form that will be
@@ -789,8 +788,7 @@ void PrintPPOutputPPCallbacks::HandleWhitespaceBeforeTok(const Token &Tok,
   if (Tok.is(tok::eof) ||
       (Tok.isAnnotation() && !Tok.is(tok::annot_header_unit) &&
        !Tok.is(tok::annot_module_begin) && !Tok.is(tok::annot_module_end) &&
-       !Tok.is(tok::annot_repl_input_end) && !Tok.is(tok::annot_embed) &&
-       !Tok.is(tok::annot_module_name)))
+       !Tok.is(tok::annot_embed) && !Tok.is(tok::annot_module_name)))
     return;
 
   // EmittedDirectiveOnThisLine takes priority over RequireSameLine.
@@ -812,13 +810,17 @@ void PrintPPOutputPPCallbacks::HandleWhitespaceBeforeTok(const Token &Tok,
       if (ColNo == 1 && Tok.hasLeadingSpace())
         ColNo = 2;
 
-      // This hack prevents stuff like:
-      // #define HASH #
-      // HASH define foo bar
-      // From having the # character end up at column 1, which makes it so it
-      // is not handled as a #define next time through the preprocessor if in
-      // -fpreprocessed mode.
-      if (ColNo <= 1 && Tok.is(tok::hash))
+      // Keep macro-produced hashes from becoming directives in -fpreprocessed
+      // mode, but preserve hashes originally at the start of a source line.
+      // For example:
+      //   #define HASH #
+      //   HASH define foo bar
+      // must not produce a #define directive in column one.
+      // StartOfLine can be propagated by macro expansion, so use the physical
+      // line flag and exclude macro locations.
+      // See https://github.com/llvm/llvm-project/issues/78778.
+      if (ColNo <= 1 && Tok.is(tok::hash) &&
+          (!Tok.isAtPhysicalStartOfLine() || Tok.getLocation().isMacroID()))
         *OS << ' ';
 
       // Otherwise, indent the appropriate number of spaces.
@@ -893,8 +895,7 @@ struct UnknownPragmaHandler : public PragmaHandler {
       auto Toks = std::make_unique<Token[]>(1);
       Toks[0] = PragmaTok;
       PP.EnterTokenStream(std::move(Toks), /*NumToks=*/1,
-                          /*DisableMacroExpansion=*/false,
-                          /*IsReinject=*/false);
+                          TokenStreamMode::AllowMacroExpansion);
       PP.Lex(PragmaTok);
     }
 
@@ -946,8 +947,6 @@ static void PrintPreprocessedTokens(Preprocessor &PP, Token &Tok,
       // -traditional-cpp the lexer keeps /all/ whitespace, including comments.
       PP.Lex(Tok);
       continue;
-    } else if (Tok.is(tok::annot_repl_input_end)) {
-      // Fall through to exit the loop.
     } else if (Tok.is(tok::eod)) {
       // Don't print end of directive tokens, since they are typically newlines
       // that mess up our line tracking. These come from unknown pre-processor
@@ -1084,7 +1083,7 @@ static void PrintPreprocessedTokens(Preprocessor &PP, Token &Tok,
     Callbacks->setEmittedTokensOnThisLine();
     IsStartOfLine = false;
 
-    if (Tok.is(tok::eof) || Tok.is(tok::annot_repl_input_end))
+    if (Tok.is(tok::eof))
       break;
 
     PP.Lex(Tok);

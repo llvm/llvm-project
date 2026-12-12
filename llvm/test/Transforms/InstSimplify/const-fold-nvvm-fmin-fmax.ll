@@ -87,7 +87,7 @@ define double @test_fmax_pos_subnorm_zero_d() {
 ; CHECK-LABEL: define double @test_fmax_pos_subnorm_zero_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double 0.0)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double 0.0)
   ret double %res
 }
 
@@ -95,7 +95,7 @@ define float @test_fmax_pos_subnorm_zero_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -103,7 +103,7 @@ define float @test_fmax_pos_subnorm_zero_ftz_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.ftz.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -111,7 +111,7 @@ define float @test_fmax_pos_subnorm_zero_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_ftz_nan_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -119,7 +119,7 @@ define float @test_fmax_pos_subnorm_zero_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_ftz_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -127,7 +127,7 @@ define float @test_fmax_pos_subnorm_zero_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -135,7 +135,7 @@ define float @test_fmax_pos_subnorm_zero_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_nan_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.nan.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.nan.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -143,7 +143,7 @@ define float @test_fmax_pos_subnorm_zero_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -151,7 +151,7 @@ define float @test_fmax_pos_subnorm_zero_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_zero_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float 0x380FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float f0x007FFFFF, float 0.0)
   ret float %res
 }
 
@@ -163,7 +163,7 @@ define double @test_fmax_pos_subnorm_neg_subnorm_d() {
 ; CHECK-LABEL: define double @test_fmax_pos_subnorm_neg_subnorm_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -171,7 +171,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -179,7 +179,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_ftz_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.ftz.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -187,7 +187,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_ftz_nan_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -195,7 +195,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_ftz_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -203,7 +203,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -211,7 +211,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_nan_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.nan.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.nan.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -219,7 +219,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -227,7 +227,7 @@ define float @test_fmax_pos_subnorm_neg_subnorm_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_neg_subnorm_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -239,7 +239,7 @@ define double @test_fmax_pos_subnorm_nan_d() {
 ; CHECK-LABEL: define double @test_fmax_pos_subnorm_nan_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double 0x7fff444400000000)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double f0x7fff444400000000)
   ret double %res
 }
 
@@ -247,7 +247,7 @@ define float @test_fmax_pos_subnorm_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -255,23 +255,25 @@ define float @test_fmax_pos_subnorm_nan_ftz_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.ftz.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmax_pos_subnorm_nan_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_ftz_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmax_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -279,23 +281,25 @@ define float @test_fmax_pos_subnorm_nan_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmax_pos_subnorm_nan_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmax.nan.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmax_pos_subnorm_nan_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -303,7 +307,7 @@ define float @test_fmax_pos_subnorm_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_pos_subnorm_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -315,7 +319,7 @@ define double @test_fmax_subnorm_undef_d() {
 ; CHECK-LABEL: define double @test_fmax_subnorm_undef_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmax.d(double 0x380FFFFFC0000000, double undef)
+  %res = call double @llvm.nvvm.fmax.d(double f0x380FFFFFC0000000, double undef)
   ret double %res
 }
 
@@ -323,7 +327,7 @@ define float @test_fmax_subnorm_undef_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -331,7 +335,7 @@ define float @test_fmax_subnorm_undef_ftz_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.ftz.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -339,7 +343,7 @@ define float @test_fmax_subnorm_undef_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_ftz_nan_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -347,7 +351,7 @@ define float @test_fmax_subnorm_undef_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_ftz_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -355,7 +359,7 @@ define float @test_fmax_subnorm_undef_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.ftz.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -363,7 +367,7 @@ define float @test_fmax_subnorm_undef_nan_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_nan_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.nan.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.nan.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -371,7 +375,7 @@ define float @test_fmax_subnorm_undef_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.nan.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -379,7 +383,7 @@ define float @test_fmax_subnorm_undef_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmax_subnorm_undef_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmax.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -544,7 +548,7 @@ define double @test_fmin_neg_subnorm_zero_d() {
 ; CHECK-LABEL: define double @test_fmin_neg_subnorm_zero_d() {
 ; CHECK-NEXT:    ret double f0xB80FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0xB80FFFFFC0000000, double 0.0)
+  %res = call double @llvm.nvvm.fmin.d(double f0xB80FFFFFC0000000, double 0.0)
   ret double %res
 }
 
@@ -552,7 +556,7 @@ define float @test_fmin_neg_subnorm_zero_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -560,7 +564,7 @@ define float @test_fmin_neg_subnorm_zero_ftz_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_ftz_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.ftz.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -568,7 +572,7 @@ define float @test_fmin_neg_subnorm_zero_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_ftz_nan_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -576,7 +580,7 @@ define float @test_fmin_neg_subnorm_zero_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_ftz_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -584,7 +588,7 @@ define float @test_fmin_neg_subnorm_zero_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -592,7 +596,7 @@ define float @test_fmin_neg_subnorm_zero_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_nan_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.nan.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.nan.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -600,7 +604,7 @@ define float @test_fmin_neg_subnorm_zero_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -608,7 +612,7 @@ define float @test_fmin_neg_subnorm_zero_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_neg_subnorm_zero_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float 0xB80FFFFFC0000000, float 0.0)
+  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float f0x807FFFFF, float 0.0)
   ret float %res
 }
 
@@ -620,7 +624,7 @@ define double @test_fmin_pos_subnorm_neg_subnorm_d() {
 ; CHECK-LABEL: define double @test_fmin_pos_subnorm_neg_subnorm_d() {
 ; CHECK-NEXT:    ret double f0xB80FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0x380FFFFFC0000000, double 0xB80FFFFFC0000000)
+  %res = call double @llvm.nvvm.fmin.d(double f0x380FFFFFC0000000, double f0xB80FFFFFC0000000)
   ret double %res
 }
 
@@ -628,7 +632,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -636,7 +640,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_ftz_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_ftz_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.ftz.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -644,7 +648,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_ftz_nan_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -652,7 +656,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_ftz_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -660,7 +664,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float -0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -668,7 +672,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_nan_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.nan.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.nan.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -676,7 +680,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -684,7 +688,7 @@ define float @test_fmin_pos_subnorm_neg_subnorm_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_neg_subnorm_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x807FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float 0x380FFFFFC0000000, float 0xB80FFFFFC0000000)
+  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float f0x007FFFFF, float f0x807FFFFF)
   ret float %res
 }
 
@@ -696,7 +700,7 @@ define double @test_fmin_pos_subnorm_nan_d() {
 ; CHECK-LABEL: define double @test_fmin_pos_subnorm_nan_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0x380FFFFFC0000000, double 0x7fff444400000000)
+  %res = call double @llvm.nvvm.fmin.d(double f0x380FFFFFC0000000, double f0x7fff444400000000)
   ret double %res
 }
 
@@ -704,7 +708,7 @@ define float @test_fmin_pos_subnorm_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -712,23 +716,25 @@ define float @test_fmin_pos_subnorm_nan_ftz_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.ftz.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmin_pos_subnorm_nan_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_ftz_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmin_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_ftz_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -736,23 +742,25 @@ define float @test_fmin_pos_subnorm_nan_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmin_pos_subnorm_nan_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_nan_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.nan.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmin.nan.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.nan.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
 define float @test_fmin_pos_subnorm_nan_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_nan_xorsign_abs_f() {
-; CHECK-NEXT:    ret float +nan(0x3FFFFF)
+; CHECK-NEXT:    [[RES:%.*]] = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float f0x007FFFFF, float +nan(0x3A2220))
+; CHECK-NEXT:    ret float [[RES]]
 ;
-  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -760,7 +768,7 @@ define float @test_fmin_pos_subnorm_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_pos_subnorm_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float 0x380FFFFFC0000000, float 0x7fff444400000000)
+  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float f0x007FFFFF, float 0x7fff444400000000)
   ret float %res
 }
 
@@ -772,7 +780,7 @@ define double @test_fmin_subnorm_undef_d() {
 ; CHECK-LABEL: define double @test_fmin_subnorm_undef_d() {
 ; CHECK-NEXT:    ret double f0x380FFFFFC0000000
 ;
-  %res = call double @llvm.nvvm.fmin.d(double 0x380FFFFFC0000000, double undef)
+  %res = call double @llvm.nvvm.fmin.d(double f0x380FFFFFC0000000, double undef)
   ret double %res
 }
 
@@ -780,7 +788,7 @@ define float @test_fmin_subnorm_undef_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -788,7 +796,7 @@ define float @test_fmin_subnorm_undef_ftz_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_ftz_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.ftz.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -796,7 +804,7 @@ define float @test_fmin_subnorm_undef_ftz_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_ftz_nan_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -804,7 +812,7 @@ define float @test_fmin_subnorm_undef_ftz_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_ftz_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.ftz.nan.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -812,7 +820,7 @@ define float @test_fmin_subnorm_undef_ftz_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_ftz_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.ftz.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -820,7 +828,7 @@ define float @test_fmin_subnorm_undef_nan_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_nan_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.nan.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.nan.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -828,7 +836,7 @@ define float @test_fmin_subnorm_undef_nan_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_nan_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.nan.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 
@@ -836,7 +844,7 @@ define float @test_fmin_subnorm_undef_xorsign_abs_f() {
 ; CHECK-LABEL: define float @test_fmin_subnorm_undef_xorsign_abs_f() {
 ; CHECK-NEXT:    ret float f0x007FFFFF
 ;
-  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float 0x380FFFFFC0000000, float undef)
+  %res = call float @llvm.nvvm.fmin.xorsign.abs.f(float f0x007FFFFF, float undef)
   ret float %res
 }
 

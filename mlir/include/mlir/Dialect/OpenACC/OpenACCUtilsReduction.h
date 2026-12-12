@@ -13,7 +13,7 @@
 #ifndef MLIR_DIALECT_OPENACC_OPENACCUTILSREDUCTION_H_
 #define MLIR_DIALECT_OPENACC_OPENACCUTILSREDUCTION_H_
 
-#include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/Arith/IR/ArithAttributes.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCParMapping.h"
 #include "mlir/IR/Builders.h"
@@ -56,10 +56,19 @@ Value createIdentityValue(OpBuilder &b, Location loc, Type type,
                           arith::AtomicRMWKind kind,
                           bool useOnlyFiniteValue = true);
 
+/// Creates the identity (neutral) value for a reduction of \p type and
+/// \p redOp.
+Value createIdentityValue(OpBuilder &b, Location loc, Type type,
+                          ReductionOperator redOp,
+                          bool useOnlyFiniteValue = true);
+
 /// Combines two reduction partial values using the operator for \p kind.
 Value generateReductionOp(OpBuilder &b, Location loc, Value lhs, Value rhs,
                           arith::AtomicRMWKind kind);
 
+/// Combines two reduction partial values using \p redOp.
+Value generateReductionOp(OpBuilder &b, Location loc, Value lhs, Value rhs,
+                          ReductionOperator redOp);
 } // namespace acc
 } // namespace mlir
 

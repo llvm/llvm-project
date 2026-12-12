@@ -162,10 +162,10 @@ void TypeUnit::prepareDataForTreeCreation() {
     DebugInfoSection.ListDebugTypeDeclFilePatch.forEach(
         [&](DebugTypeDeclFilePatch &Patch) {
           TypeEntryBody *TypeEntry = Patch.TypeName->getValue().load();
-          assert(TypeEntry &&
-                 formatv("No data for type {0}", Patch.TypeName->getKey())
-                     .str()
-                     .c_str());
+          assert(TypeEntry && formatv("No data for type {0}",
+                                      TypeKey::expand(Patch.TypeName->getKey()))
+                                  .str()
+                                  .c_str());
           if (&TypeEntry->getFinalDie() != Patch.Die)
             return;
 
@@ -255,7 +255,9 @@ uint32_t TypeUnit::addFileNameIntoLinetable(StringEntry *Dir,
                                             StringEntry *FileName) {
   uint32_t DirIdx = 0;
 
-  if (Dir->first() == "") {
+  // Before DWARF 5, index 0 is the compilation directory, which the table does
+  // not list. DWARF 5 lists every directory, the empty one included.
+  if (Dir->first() == "" && getVersion() < 5) {
     DirIdx = 0;
   } else {
     DirectoriesMapTy::iterator DirEntry = DirectoriesMap.find(Dir);

@@ -115,6 +115,16 @@ public:
     return invokeImpl(&Derived::createImpl, Addr, Size, Name, Flags);
   }
 
+  // Reserve a chunk of memory aligned to `Alignment` at a suggested address.
+  bool createAligned(uptr Addr, uptr Size, uptr Alignment, const char *Name,
+                     uptr Flags = 0) {
+    DCHECK(!isCreated());
+    DCHECK(isPowerOfTwo(Alignment));
+    DCHECK(isAligned(Addr, Alignment));
+    return invokeImpl(&Derived::createAlignedImpl, Addr, Size, Alignment, Name,
+                      Flags);
+  }
+
   // Release the entire reserved memory.
   void release() {
     DCHECK(isCreated());

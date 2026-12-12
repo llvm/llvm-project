@@ -21,9 +21,9 @@ components:
   implementations together for launching a binary.
 
 Since `lldb-dap` builds on top of LLDB, all of LLDB's extensibility mechanisms
-such as [Variable Pretty-Printing](https://lldb.llvm.org/use/variable.html),
-[Frame recognizers](https://lldb.llvm.org/use/python-reference.html#writing-lldb-frame-recognizers-in-python)
-and [Python Scripting](https://lldb.llvm.org/use/python.html) are available
+such as [Variable Pretty-Printing](variable.md),
+[Frame recognizers](tutorials/custom-frame-recognizers.md)
+and [Python Scripting](python-reference.md) are available
 also in `lldb-dap`.
 
 #### Links to IDE Extensions
@@ -38,7 +38,7 @@ There are multiple ways to obtain this binary:
 
 - Use the binary provided by your toolchain (for example `xcrun -f lldb-dap` on macOS) or contact your toolchain vendor to include it.
 - Download one of the release packages from the [LLVM release page](https://github.com/llvm/llvm-project/releases/). The `LLVM-{version}-{operating_system}.tar.xz` packages contain a prebuilt `lldb-dap` binary or check your systems prefered package manager.
-- Build it from source (see [LLDB's build instructions](https://lldb.llvm.org/resources/build.html)).
+- Build it from source (see [LLDB's build instructions](../resources/build.md)).
 
 In some cases, a language specific build of `lldb` / `lldb-dap` may also be
 available as part of the languages toolchain. For example the
@@ -116,6 +116,10 @@ for more information.
 
 For more information, see
 [Debug Adapter Protocol](https://microsoft.github.io/debug-adapter-protocol/).
+
+`lldb-dap` also extends the protocol with a few LLDB-specific requests and
+properties. They are specified in
+[LLDB-DAP Extensions](../resources/lldbdap-extensions.md).
 
 ### Debug Console
 
@@ -202,7 +206,7 @@ contain the following `lldb-dap` specific key/value pairs:
 | Parameter           | Type     | Req |                                                                                                                                                                                                                                                                                                                                              |
 | ------------------- | -------- | :-: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **program**         | string   |     | Path to the executable to attach to. This value is optional but can help to resolve breakpoints prior the attaching to the program.                                                                                                                                                                                                          |
-| **pid**             | number   |     | The process id of the process you wish to attach to. If **pid** is omitted, the debugger will attempt to attach to the program by finding a process whose file name matches the file name from **program**. Setting this value to `${command:pickMyProcess}` will allow interactive process selection in the Visual Studio Code.             |
+| **pid**             | number   |     | The process id of the process you wish to attach to. If **pid** is omitted, the debugger will attempt to attach to the program by finding a process whose file name matches the file name from **program**. Setting this value to `${command:pickProcess}` will allow interactive process selection in the Visual Studio Code.             |
 | **waitFor**         | boolean  |     | Wait for the process to launch.                                                                                                                                                                                                                                                                                                              |
 | **attachCommands**  | [string] |     | LLDB commands that will be executed after **preRunCommands** which take place of the code that normally does the attach. The commands can create a new target and attach or launch it however desired. This allows custom launch and attach configurations. Core files can use `target create --core /path/to/core` to attach to core files. |
 | **gdb-remote-port** | int      |     | TCP/IP port to attach to a remote system. Specifying both pid and port is an error.                                                                                                                                                                                                                                                          |

@@ -43,9 +43,8 @@ define void @caller_no_musttail_indirect() nounwind {
 ;
 ; LA64-LABEL: caller_no_musttail_indirect:
 ; LA64:       # %bb.0:
-; LA64-NEXT:    ori $a0, $zero, 0
-; LA64-NEXT:    lu32i.d $a0, -65536
-; LA64-NEXT:    lu52i.d $a1, $a0, 1023
+; LA64-NEXT:    lu12i.w $a0, 16383
+; LA64-NEXT:    slli.d $a1, $a0, 36
 ; LA64-NEXT:    move $a0, $zero
 ; LA64-NEXT:    pcaddu18i $t8, %call36(callee_musttail_indirect)
 ; LA64-NEXT:    jr $t8
@@ -346,22 +345,22 @@ define i32 @caller_musttail_computed(fp128 %a) nounwind {
 ; LA32-NEXT:    ld.w $a0, $a0, 8
 ; LA32-NEXT:    ld.w $a1, $fp, 12
 ; LA32-NEXT:    ld.w $a2, $fp, 0
-; LA32-NEXT:    st.w $a2, $sp, 8
-; LA32-NEXT:    st.w $a2, $sp, 24
-; LA32-NEXT:    st.w $a1, $sp, 20
-; LA32-NEXT:    st.w $a0, $sp, 16
-; LA32-NEXT:    st.w $a3, $sp, 12
-; LA32-NEXT:    st.w $a1, $sp, 36
-; LA32-NEXT:    st.w $a0, $sp, 32
-; LA32-NEXT:    addi.w $a0, $sp, 40
-; LA32-NEXT:    addi.w $a1, $sp, 24
-; LA32-NEXT:    addi.w $a2, $sp, 8
-; LA32-NEXT:    st.w $a3, $sp, 28
+; LA32-NEXT:    st.w $a2, $sp, 0
+; LA32-NEXT:    st.w $a2, $sp, 16
+; LA32-NEXT:    st.w $a1, $sp, 12
+; LA32-NEXT:    st.w $a0, $sp, 8
+; LA32-NEXT:    st.w $a3, $sp, 4
+; LA32-NEXT:    st.w $a1, $sp, 28
+; LA32-NEXT:    st.w $a0, $sp, 24
+; LA32-NEXT:    addi.w $a0, $sp, 32
+; LA32-NEXT:    addi.w $a1, $sp, 16
+; LA32-NEXT:    addi.w $a2, $sp, 0
+; LA32-NEXT:    st.w $a3, $sp, 20
 ; LA32-NEXT:    bl __addtf3
-; LA32-NEXT:    ld.w $a0, $sp, 40
-; LA32-NEXT:    ld.w $a1, $sp, 44
-; LA32-NEXT:    ld.w $a2, $sp, 48
-; LA32-NEXT:    ld.w $a3, $sp, 52
+; LA32-NEXT:    ld.w $a0, $sp, 32
+; LA32-NEXT:    ld.w $a1, $sp, 36
+; LA32-NEXT:    ld.w $a2, $sp, 40
+; LA32-NEXT:    ld.w $a3, $sp, 44
 ; LA32-NEXT:    st.w $a0, $fp, 0
 ; LA32-NEXT:    st.w $a1, $fp, 4
 ; LA32-NEXT:    st.w $a2, $fp, 8

@@ -529,47 +529,27 @@ define void @ui2fp_v2i64_v2bf16(ptr %x, ptr %y) {
 }
 
 define <2 x bfloat> @si2fp_v2i1_v2bf16(<2 x i1> %x) {
-; ZVFBFMIN-LABEL: si2fp_v2i1_v2bf16:
-; ZVFBFMIN:       # %bb.0:
-; ZVFBFMIN-NEXT:    lui a0, 1048572
-; ZVFBFMIN-NEXT:    addi a0, a0, -128
-; ZVFBFMIN-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFBFMIN-NEXT:    vmv.v.x v8, a0
-; ZVFBFMIN-NEXT:    vmv.v.i v9, 0
-; ZVFBFMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFBFMIN-NEXT:    ret
-;
-; ZVFBFA-LABEL: si2fp_v2i1_v2bf16:
-; ZVFBFA:       # %bb.0:
-; ZVFBFA-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFBFA-NEXT:    vmv.v.i v8, 0
-; ZVFBFA-NEXT:    lui a0, 1048572
-; ZVFBFA-NEXT:    addi a0, a0, -128
-; ZVFBFA-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFBFA-NEXT:    ret
+; CHECK-LABEL: si2fp_v2i1_v2bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    lui a0, 1048572
+; CHECK-NEXT:    addi a0, a0, -128
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = sitofp <2 x i1> %x to <2 x bfloat>
   ret <2 x bfloat> %z
 }
 
 define <2 x bfloat> @ui2fp_v2i1_v2bf16(<2 x i1> %x) {
-; ZVFBFMIN-LABEL: ui2fp_v2i1_v2bf16:
-; ZVFBFMIN:       # %bb.0:
-; ZVFBFMIN-NEXT:    lui a0, 4
-; ZVFBFMIN-NEXT:    addi a0, a0, -128
-; ZVFBFMIN-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFBFMIN-NEXT:    vmv.v.x v8, a0
-; ZVFBFMIN-NEXT:    vmv.v.i v9, 0
-; ZVFBFMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFBFMIN-NEXT:    ret
-;
-; ZVFBFA-LABEL: ui2fp_v2i1_v2bf16:
-; ZVFBFA:       # %bb.0:
-; ZVFBFA-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFBFA-NEXT:    vmv.v.i v8, 0
-; ZVFBFA-NEXT:    lui a0, 4
-; ZVFBFA-NEXT:    addi a0, a0, -128
-; ZVFBFA-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFBFA-NEXT:    ret
+; CHECK-LABEL: ui2fp_v2i1_v2bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    lui a0, 4
+; CHECK-NEXT:    addi a0, a0, -128
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = uitofp <2 x i1> %x to <2 x bfloat>
   ret <2 x bfloat> %z
 }
@@ -627,47 +607,27 @@ define void @ui2fp_v8i64_v8bf16(ptr %x, ptr %y) {
 }
 
 define <8 x bfloat> @si2fp_v8i1_v8bf16(<8 x i1> %x) {
-; ZVFBFMIN-LABEL: si2fp_v8i1_v8bf16:
-; ZVFBFMIN:       # %bb.0:
-; ZVFBFMIN-NEXT:    lui a0, 1048572
-; ZVFBFMIN-NEXT:    addi a0, a0, -128
-; ZVFBFMIN-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFBFMIN-NEXT:    vmv.v.x v8, a0
-; ZVFBFMIN-NEXT:    vmv.v.i v9, 0
-; ZVFBFMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFBFMIN-NEXT:    ret
-;
-; ZVFBFA-LABEL: si2fp_v8i1_v8bf16:
-; ZVFBFA:       # %bb.0:
-; ZVFBFA-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFBFA-NEXT:    vmv.v.i v8, 0
-; ZVFBFA-NEXT:    lui a0, 1048572
-; ZVFBFA-NEXT:    addi a0, a0, -128
-; ZVFBFA-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFBFA-NEXT:    ret
+; CHECK-LABEL: si2fp_v8i1_v8bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    lui a0, 1048572
+; CHECK-NEXT:    addi a0, a0, -128
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = sitofp <8 x i1> %x to <8 x bfloat>
   ret <8 x bfloat> %z
 }
 
 define <8 x bfloat> @ui2fp_v8i1_v8bf16(<8 x i1> %x) {
-; ZVFBFMIN-LABEL: ui2fp_v8i1_v8bf16:
-; ZVFBFMIN:       # %bb.0:
-; ZVFBFMIN-NEXT:    lui a0, 4
-; ZVFBFMIN-NEXT:    addi a0, a0, -128
-; ZVFBFMIN-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFBFMIN-NEXT:    vmv.v.x v8, a0
-; ZVFBFMIN-NEXT:    vmv.v.i v9, 0
-; ZVFBFMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFBFMIN-NEXT:    ret
-;
-; ZVFBFA-LABEL: ui2fp_v8i1_v8bf16:
-; ZVFBFA:       # %bb.0:
-; ZVFBFA-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFBFA-NEXT:    vmv.v.i v8, 0
-; ZVFBFA-NEXT:    lui a0, 4
-; ZVFBFA-NEXT:    addi a0, a0, -128
-; ZVFBFA-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFBFA-NEXT:    ret
+; CHECK-LABEL: ui2fp_v8i1_v8bf16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    lui a0, 4
+; CHECK-NEXT:    addi a0, a0, -128
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = uitofp <8 x i1> %x to <8 x bfloat>
   ret <8 x bfloat> %z
 }
@@ -682,14 +642,14 @@ define void @si2fp_v64i16_v64bf16(ptr %x, ptr %y) {
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v16, v8
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
-; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v16, v24
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v24, v16
+; ZVFBFMIN-NEXT:    vfwcvt.f.x.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
 ; ZVFBFMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
+; ZVFBFMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: si2fp_v64i16_v64bf16:
@@ -701,16 +661,16 @@ define void @si2fp_v64i16_v64bf16(ptr %x, ptr %y) {
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFBFA-NEXT:    vfwcvt.f.x.v v16, v8
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFBFA-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFA-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16alt, m4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
-; ZVFBFA-NEXT:    vfwcvt.f.x.v v16, v24
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v24, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
+; ZVFBFA-NEXT:    vfwcvt.f.x.v v16, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
 ; ZVFBFA-NEXT:    vsetvli zero, a2, e16alt, m8, ta, ma
-; ZVFBFA-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFA-NEXT:    vse16.v v8, (a1)
+; ZVFBFA-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFA-NEXT:    vse16.v v24, (a1)
 ; ZVFBFA-NEXT:    ret
   %a = load <64 x i16>, ptr %x
   %d = sitofp <64 x i16> %a to <64 x bfloat>
@@ -728,14 +688,14 @@ define void @ui2fp_v64i16_v64bf16(ptr %x, ptr %y) {
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v16, v8
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
-; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v16, v24
 ; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v24, v16
+; ZVFBFMIN-NEXT:    vfwcvt.f.xu.v v16, v8
+; ZVFBFMIN-NEXT:    vfncvtbf16.f.f.w v8, v16
 ; ZVFBFMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFBFMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFMIN-NEXT:    vse16.v v8, (a1)
+; ZVFBFMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFBFMIN-NEXT:    ret
 ;
 ; ZVFBFA-LABEL: ui2fp_v64i16_v64bf16:
@@ -747,16 +707,16 @@ define void @ui2fp_v64i16_v64bf16(ptr %x, ptr %y) {
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFBFA-NEXT:    vfwcvt.f.xu.v v16, v8
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFBFA-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFBFA-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFBFA-NEXT:    vsetvli zero, a0, e16alt, m4, ta, ma
-; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
-; ZVFBFA-NEXT:    vfwcvt.f.xu.v v16, v24
-; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
 ; ZVFBFA-NEXT:    vfncvt.f.f.w v24, v16
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16, m4, ta, ma
+; ZVFBFA-NEXT:    vfwcvt.f.xu.v v16, v8
+; ZVFBFA-NEXT:    vsetvli zero, zero, e16alt, m4, ta, ma
+; ZVFBFA-NEXT:    vfncvt.f.f.w v8, v16
 ; ZVFBFA-NEXT:    vsetvli zero, a2, e16alt, m8, ta, ma
-; ZVFBFA-NEXT:    vslideup.vx v8, v24, a0
-; ZVFBFA-NEXT:    vse16.v v8, (a1)
+; ZVFBFA-NEXT:    vslideup.vx v24, v8, a0
+; ZVFBFA-NEXT:    vse16.v v24, (a1)
 ; ZVFBFA-NEXT:    ret
   %a = load <64 x i16>, ptr %x
   %d = uitofp <64 x i16> %a to <64 x bfloat>
@@ -941,47 +901,27 @@ define void @ui2fp_v2i64_v2f16(ptr %x, ptr %y) {
 }
 
 define <2 x half> @si2fp_v2i1_v2f16(<2 x i1> %x) {
-; ZVFH-LABEL: si2fp_v2i1_v2f16:
-; ZVFH:       # %bb.0:
-; ZVFH-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFH-NEXT:    vmv.v.i v8, 0
-; ZVFH-NEXT:    li a0, -17
-; ZVFH-NEXT:    slli a0, a0, 10
-; ZVFH-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFH-NEXT:    ret
-;
-; ZVFHMIN-LABEL: si2fp_v2i1_v2f16:
-; ZVFHMIN:       # %bb.0:
-; ZVFHMIN-NEXT:    li a0, -17
-; ZVFHMIN-NEXT:    slli a0, a0, 10
-; ZVFHMIN-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFHMIN-NEXT:    vmv.v.x v8, a0
-; ZVFHMIN-NEXT:    vmv.v.i v9, 0
-; ZVFHMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFHMIN-NEXT:    ret
+; CHECK-LABEL: si2fp_v2i1_v2f16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    li a0, -17
+; CHECK-NEXT:    slli a0, a0, 10
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = sitofp <2 x i1> %x to <2 x half>
   ret <2 x half> %z
 }
 
 define <2 x half> @ui2fp_v2i1_v2f16(<2 x i1> %x) {
-; ZVFH-LABEL: ui2fp_v2i1_v2f16:
-; ZVFH:       # %bb.0:
-; ZVFH-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFH-NEXT:    vmv.v.i v8, 0
-; ZVFH-NEXT:    li a0, 15
-; ZVFH-NEXT:    slli a0, a0, 10
-; ZVFH-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFH-NEXT:    ret
-;
-; ZVFHMIN-LABEL: ui2fp_v2i1_v2f16:
-; ZVFHMIN:       # %bb.0:
-; ZVFHMIN-NEXT:    li a0, 15
-; ZVFHMIN-NEXT:    slli a0, a0, 10
-; ZVFHMIN-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
-; ZVFHMIN-NEXT:    vmv.v.x v8, a0
-; ZVFHMIN-NEXT:    vmv.v.i v9, 0
-; ZVFHMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFHMIN-NEXT:    ret
+; CHECK-LABEL: ui2fp_v2i1_v2f16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 2, e16, mf4, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    li a0, 15
+; CHECK-NEXT:    slli a0, a0, 10
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = uitofp <2 x i1> %x to <2 x half>
   ret <2 x half> %z
 }
@@ -1019,47 +959,27 @@ define void @ui2fp_v8i64_v8f16(ptr %x, ptr %y) {
 }
 
 define <8 x half> @si2fp_v8i1_v8f16(<8 x i1> %x) {
-; ZVFH-LABEL: si2fp_v8i1_v8f16:
-; ZVFH:       # %bb.0:
-; ZVFH-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFH-NEXT:    vmv.v.i v8, 0
-; ZVFH-NEXT:    li a0, -17
-; ZVFH-NEXT:    slli a0, a0, 10
-; ZVFH-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFH-NEXT:    ret
-;
-; ZVFHMIN-LABEL: si2fp_v8i1_v8f16:
-; ZVFHMIN:       # %bb.0:
-; ZVFHMIN-NEXT:    li a0, -17
-; ZVFHMIN-NEXT:    slli a0, a0, 10
-; ZVFHMIN-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFHMIN-NEXT:    vmv.v.x v8, a0
-; ZVFHMIN-NEXT:    vmv.v.i v9, 0
-; ZVFHMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFHMIN-NEXT:    ret
+; CHECK-LABEL: si2fp_v8i1_v8f16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    li a0, -17
+; CHECK-NEXT:    slli a0, a0, 10
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = sitofp <8 x i1> %x to <8 x half>
   ret <8 x half> %z
 }
 
 define <8 x half> @ui2fp_v8i1_v8f16(<8 x i1> %x) {
-; ZVFH-LABEL: ui2fp_v8i1_v8f16:
-; ZVFH:       # %bb.0:
-; ZVFH-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFH-NEXT:    vmv.v.i v8, 0
-; ZVFH-NEXT:    li a0, 15
-; ZVFH-NEXT:    slli a0, a0, 10
-; ZVFH-NEXT:    vmerge.vxm v8, v8, a0, v0
-; ZVFH-NEXT:    ret
-;
-; ZVFHMIN-LABEL: ui2fp_v8i1_v8f16:
-; ZVFHMIN:       # %bb.0:
-; ZVFHMIN-NEXT:    li a0, 15
-; ZVFHMIN-NEXT:    slli a0, a0, 10
-; ZVFHMIN-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
-; ZVFHMIN-NEXT:    vmv.v.x v8, a0
-; ZVFHMIN-NEXT:    vmv.v.i v9, 0
-; ZVFHMIN-NEXT:    vmerge.vvm v8, v9, v8, v0
-; ZVFHMIN-NEXT:    ret
+; CHECK-LABEL: ui2fp_v8i1_v8f16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetivli zero, 8, e16, m1, ta, ma
+; CHECK-NEXT:    vmv.v.i v8, 0
+; CHECK-NEXT:    li a0, 15
+; CHECK-NEXT:    slli a0, a0, 10
+; CHECK-NEXT:    vmerge.vxm v8, v8, a0, v0
+; CHECK-NEXT:    ret
   %z = uitofp <8 x i1> %x to <8 x half>
   ret <8 x half> %z
 }
@@ -1083,14 +1003,14 @@ define void @si2fp_v64i16_v64f16(ptr %x, ptr %y) {
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFHMIN-NEXT:    vfwcvt.f.x.v v16, v8
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFHMIN-NEXT:    vfncvt.f.f.w v8, v16
-; ZVFHMIN-NEXT:    vfwcvt.f.x.v v16, v24
 ; ZVFHMIN-NEXT:    vfncvt.f.f.w v24, v16
+; ZVFHMIN-NEXT:    vfwcvt.f.x.v v16, v8
+; ZVFHMIN-NEXT:    vfncvt.f.f.w v8, v16
 ; ZVFHMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFHMIN-NEXT:    vse16.v v8, (a1)
+; ZVFHMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFHMIN-NEXT:    ret
   %a = load <64 x i16>, ptr %x
   %d = sitofp <64 x i16> %a to <64 x half>
@@ -1117,14 +1037,14 @@ define void @ui2fp_v64i16_v64f16(ptr %x, ptr %y) {
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
 ; ZVFHMIN-NEXT:    vfwcvt.f.xu.v v16, v8
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslidedown.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vslidedown.vx v8, v8, a0
 ; ZVFHMIN-NEXT:    vsetvli zero, a0, e16, m4, ta, ma
-; ZVFHMIN-NEXT:    vfncvt.f.f.w v8, v16
-; ZVFHMIN-NEXT:    vfwcvt.f.xu.v v16, v24
 ; ZVFHMIN-NEXT:    vfncvt.f.f.w v24, v16
+; ZVFHMIN-NEXT:    vfwcvt.f.xu.v v16, v8
+; ZVFHMIN-NEXT:    vfncvt.f.f.w v8, v16
 ; ZVFHMIN-NEXT:    vsetvli zero, a2, e16, m8, ta, ma
-; ZVFHMIN-NEXT:    vslideup.vx v8, v24, a0
-; ZVFHMIN-NEXT:    vse16.v v8, (a1)
+; ZVFHMIN-NEXT:    vslideup.vx v24, v8, a0
+; ZVFHMIN-NEXT:    vse16.v v24, (a1)
 ; ZVFHMIN-NEXT:    ret
   %a = load <64 x i16>, ptr %x
   %d = uitofp <64 x i16> %a to <64 x half>

@@ -21,7 +21,7 @@
 #include "mlir/Dialect/Async/IR/Async.h"
 #include "mlir/Dialect/ControlFlow/IR/ControlFlowOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/SCF/IR/SCF.h"
+#include "mlir/Dialect/SCF/IR/SCFDialect.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/DialectConversion.h"
@@ -29,11 +29,9 @@
 #include "llvm/Support/Debug.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_ASYNCTOASYNCRUNTIMEPASS
 #define GEN_PASS_DEF_ASYNCFUNCTOASYNCRUNTIMEPASS
 #include "mlir/Dialect/Async/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::async;
@@ -418,7 +416,7 @@ outlineExecuteOp(SymbolTable &symbolTable, ExecuteOp execute) {
 namespace {
 class CreateGroupOpLowering : public OpConversionPattern<CreateGroupOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(CreateGroupOp op, OpAdaptor adaptor,
@@ -437,7 +435,7 @@ public:
 namespace {
 class AddToGroupOpLowering : public OpConversionPattern<AddToGroupOp> {
 public:
-  using OpConversionPattern::OpConversionPattern;
+  using Base::Base;
 
   LogicalResult
   matchAndRewrite(AddToGroupOp op, OpAdaptor adaptor,

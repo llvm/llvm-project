@@ -15,12 +15,13 @@ namespace mlir {
 class DataFlowSolver;
 class ConversionTarget;
 class TypeConverter;
-
-namespace arith {
+} // namespace mlir
 
 #define GEN_PASS_DECL
 #include "mlir/Dialect/Arith/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace arith {
 class WideIntEmulationConverter;
 class NarrowTypeEmulationConverter;
 
@@ -53,14 +54,18 @@ void populateEmulateUnsupportedFloatsPatterns(RewritePatternSet &patterns,
 /// float types.
 void populateEmulateUnsupportedFloatsLegality(ConversionTarget &target,
                                               const TypeConverter &converter);
-/// Add patterns to expand Arith ceil/floor division ops.
-void populateCeilFloorDivExpandOpsPatterns(RewritePatternSet &patterns);
-
 /// Add patterns to expand Arith bf16 patterns to lower level bitcasts/shifts.
 void populateExpandBFloat16Patterns(RewritePatternSet &patterns);
 
 /// Add patterns to expand Arith f4e2m1 patterns to lower level bitcasts/shifts.
 void populateExpandF4E2M1Patterns(RewritePatternSet &patterns);
+
+/// Add patterns to expand Arith f8e5m2 patterns to lower level bitcasts/shifts.
+void populateExpandF8E5M2Patterns(RewritePatternSet &patterns);
+
+/// Add patterns to expand Arith f8e4m3fn patterns to lower level
+/// bitcasts/shifts.
+void populateExpandF8E4M3FNPatterns(RewritePatternSet &patterns);
 
 /// Add patterns to expand Arith f8e8m0 patterns to lower level bitcasts/shifts.
 void populateExpandF8E8M0Patterns(RewritePatternSet &patterns);
@@ -111,6 +116,8 @@ void populateIntRangeNarrowingPatterns(RewritePatternSet &patterns,
 void populateControlFlowValuesNarrowingPatterns(
     RewritePatternSet &patterns, DataFlowSolver &solver,
     ArrayRef<unsigned> bitwidthsSupported);
+} // namespace arith
+} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -119,8 +126,5 @@ void populateControlFlowValuesNarrowingPatterns(
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/Arith/Transforms/Passes.h.inc"
-
-} // namespace arith
-} // namespace mlir
 
 #endif // MLIR_DIALECT_ARITH_TRANSFORMS_PASSES_H_

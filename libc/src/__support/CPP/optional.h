@@ -13,6 +13,7 @@
 #include "src/__support/CPP/utility.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
+#include "src/__support/macros/optimization.h"
 
 namespace LIBC_NAMESPACE_DECL {
 namespace cpp {
@@ -28,7 +29,7 @@ LIBC_INLINE_VAR constexpr nullopt_t nullopt{};
 // This is very simple implementation of the std::optional class. It makes
 // several assumptions that the underlying type is trivially constructible,
 // copyable, or movable.
-template <typename T> class optional {
+template <typename T> class LIBC_GSL_OWNER optional {
   template <typename U, bool = !is_trivially_destructible<U>::value>
   struct OptionalStorage {
     union {
@@ -108,27 +109,61 @@ public:
 
   LIBC_INLINE constexpr void reset() { storage.reset(); }
 
-  LIBC_INLINE constexpr const T &value() const & {
+  LIBC_INLINE constexpr const T &value() const &LIBC_LIFETIMEBOUND {
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
     return storage.stored_value;
   }
 
-  LIBC_INLINE constexpr T &value() & { return storage.stored_value; }
+  LIBC_INLINE constexpr T &value() & LIBC_LIFETIMEBOUND {
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
+    return storage.stored_value;
+  }
 
   LIBC_INLINE constexpr explicit operator bool() const {
     return storage.in_use;
   }
   LIBC_INLINE constexpr bool has_value() const { return storage.in_use; }
-  LIBC_INLINE constexpr const T *operator->() const {
+  LIBC_INLINE constexpr const T *operator->() const LIBC_LIFETIMEBOUND {
+#ifndef NDEBUG
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
+#endif
     return &storage.stored_value;
   }
-  LIBC_INLINE constexpr T *operator->() { return &storage.stored_value; }
-  LIBC_INLINE constexpr const T &operator*() const & {
+  LIBC_INLINE constexpr T *operator->() LIBC_LIFETIMEBOUND {
+#ifndef NDEBUG
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
+#endif
+    return &storage.stored_value;
+  }
+  LIBC_INLINE constexpr const T &operator*() const &LIBC_LIFETIMEBOUND {
+#ifndef NDEBUG
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
+#endif
     return storage.stored_value;
   }
-  LIBC_INLINE constexpr T &operator*() & { return storage.stored_value; }
+  LIBC_INLINE constexpr T &operator*() & LIBC_LIFETIMEBOUND {
+#ifndef NDEBUG
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
+#endif
+    return storage.stored_value;
+  }
 
-  LIBC_INLINE constexpr T &&value() && { return move(storage.stored_value); }
-  LIBC_INLINE constexpr T &&operator*() && {
+  LIBC_INLINE constexpr T &&value() && LIBC_LIFETIMEBOUND {
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
+    return move(storage.stored_value);
+  }
+  LIBC_INLINE constexpr T &&operator*() && LIBC_LIFETIMEBOUND {
+#ifndef NDEBUG
+    if (LIBC_UNLIKELY(!storage.in_use))
+      __builtin_trap();
+#endif
     return move(storage.stored_value);
   }
 

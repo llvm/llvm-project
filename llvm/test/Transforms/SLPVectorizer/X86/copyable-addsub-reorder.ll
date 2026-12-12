@@ -40,11 +40,11 @@ define i32 @fadd_fsub_constant_lhs_mix(float %s) {
 ; THRESH-SAME: float [[S:%.*]]) {
 ; THRESH-NEXT:  [[ENTRY:.*:]]
 ; THRESH-NEXT:    [[TMP0:%.*]] = insertelement <2 x float> <float 2.000000e+00, float poison>, float [[S]], i64 1
-; THRESH-NEXT:    [[TMP1:%.*]] = shufflevector <2 x float> [[TMP0]], <2 x float> <float poison, float -1.000000e+00>, <2 x i32> <i32 1, i32 3>
+; THRESH-NEXT:    [[TMP1:%.*]] = insertelement <2 x float> <float poison, float -1.000000e+00>, float [[S]], i64 0
 ; THRESH-NEXT:    [[TMP2:%.*]] = fsub <2 x float> [[TMP0]], [[TMP1]]
 ; THRESH-NEXT:    [[TMP3:%.*]] = insertelement <2 x float> <float 1.000000e+00, float poison>, float [[S]], i64 1
 ; THRESH-NEXT:    [[TMP4:%.*]] = fmul <2 x float> <float -0.000000e+00, float 1.125000e+00>, [[TMP3]]
-; THRESH-NEXT:    [[TMP5:%.*]] = shufflevector <2 x float> [[TMP3]], <2 x float> <float poison, float 1.000000e+00>, <2 x i32> <i32 1, i32 3>
+; THRESH-NEXT:    [[TMP5:%.*]] = insertelement <2 x float> <float poison, float 1.000000e+00>, float [[S]], i64 0
 ; THRESH-NEXT:    [[TMP6:%.*]] = fmul <2 x float> [[TMP5]], <float 2.000000e+00, float 0.000000e+00>
 ; THRESH-NEXT:    [[TMP7:%.*]] = fsub <2 x float> [[TMP6]], [[TMP4]]
 ; THRESH-NEXT:    [[TMP8:%.*]] = shufflevector <2 x float> [[TMP7]], <2 x float> poison, <4 x i32> <i32 0, i32 1, i32 poison, i32 poison>
@@ -76,18 +76,18 @@ define i32 @fadd_fsub_constant_lhs_mix(float %s) {
 entry:
   %a = fadd float %s, 1.000000e+00
   %fa = tail call float @llvm.fabs.f32(float %a)
-  %ca = fcmp ueq float %fa, 0x7FF0000000000000
+  %ca = fcmp ueq float %fa, +inf
   %mulb = fmul float %s, 1.125000e+00
   %b = fsub float 0.000000e+00, %mulb
   %fb = tail call float @llvm.fabs.f32(float %b)
-  %cb = fcmp ueq float %fb, 0x7FF0000000000000
+  %cb = fcmp ueq float %fb, +inf
   %d = fsub float 2.000000e+00, %s
   %fd = tail call float @llvm.fabs.f32(float %d)
-  %cd = fcmp ueq float %fd, 0x7FF0000000000000
+  %cd = fcmp ueq float %fd, +inf
   %mule = fmul float %s, 2.000000e+00
   %e = fadd float %mule, 0.000000e+00
   %fe = tail call float @llvm.fabs.f32(float %e)
-  %ce = fcmp ueq float %fe, 0x7FF0000000000000
+  %ce = fcmp ueq float %fe, +inf
   br i1 %ca, label %abort, label %split
 
 split:

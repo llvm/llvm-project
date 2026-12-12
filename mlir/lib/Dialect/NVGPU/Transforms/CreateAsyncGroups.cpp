@@ -11,9 +11,11 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/NVGPU/IR/NVGPUDialect.h"
 #include "mlir/Dialect/NVGPU/Transforms/Utils.h"
+#include "mlir/Dialect/UB/IR/UBMatchers.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/Matchers.h"
 
 using namespace mlir;
 
@@ -28,10 +30,11 @@ static bool isContiguousXferOp(OpTy op) {
 }
 
 /// Return "true" if the given op is a contiguous and suitable
-/// vector.transfer_write or vector.store op.
+/// vector.transfer_write or vector.store op. Masked writes are not supported.
 static bool isContiguousStore(Operation *write) {
   if (auto transferWrite = dyn_cast<vector::TransferWriteOp>(write))
-    return isContiguousXferOp(transferWrite) && !transferWrite.getMask();
+    return isContiguousXferOp(transferWrite) && !transferWrite.getMask() &&
+           !transferWrite.isMasked();
   // vector.store are always contiguous.
   return isa<vector::StoreOp>(write);
 }
@@ -43,6 +46,25 @@ static bool isContiguousRead(Operation *read) {
     return isContiguousXferOp(transferRead);
   // vector.load are always contiguous.
   return isa<vector::LoadOp>(read);
+}
+
+/// Return the op that reads `vectorVal`: its defining op or, if that is a
+/// vector.mask, the op that it masks. A vector.mask with a passthru is not
+/// supported, since the async copy zero-fills the elements that it does not
+/// read.
+static Operation *getReadOp(Value vectorVal) {
+  Operation *defOp = vectorVal.getDefiningOp();
+  if (auto maskOp = dyn_cast_if_present<vector::MaskOp>(defOp))
+    return maskOp.hasPassthru() ? nullptr : maskOp.getMaskableOp();
+  return defOp;
+}
+
+/// Return the mask of the given vector.transfer_read: the mask of the enclosing
+/// vector.mask, if any, or the mask operand.
+static Value getReadMask(vector::TransferReadOp transferRead) {
+  if (transferRead.isMasked())
+    return transferRead.getMaskingOp().getMask();
+  return transferRead.getMask();
 }
 
 namespace {
@@ -57,23 +79,26 @@ struct TransferMask {
 /// vector.create_mask, return that op.
 static FailureOr<TransferMask> getMaskOp(Operation *loadOp) {
   auto transferRead = dyn_cast<vector::TransferReadOp>(loadOp);
-  if (!transferRead || !transferRead.getMask())
+  Value mask = transferRead ? getReadMask(transferRead) : Value();
+  if (!mask)
     return TransferMask{{}, {}};
-  assert(transferRead.getMask().getType().getRank() == 1 &&
+  assert(cast<VectorType>(mask.getType()).getRank() == 1 &&
          "expected 1-D mask");
 
   // Case 1: Mask is the result of a vector.create_mask.
-  if (auto maskOp =
-          transferRead.getMask().getDefiningOp<vector::CreateMaskOp>())
+  if (auto maskOp = mask.getDefiningOp<vector::CreateMaskOp>())
     return TransferMask{maskOp, {}};
 
-  // Case 2: Mask is the result of a vector.extract(vector.create_mask).
-  if (auto extractOp =
-          transferRead.getMask().getDefiningOp<vector::ExtractOp>())
+  // Case 2: Mask is the result of a vector.extract(vector.create_mask) at a
+  // static position.
+  // TODO: Support a dynamic position by carrying it as an SSA value into the
+  // comparisons in `buildNumReadElements`.
+  if (auto extractOp = mask.getDefiningOp<vector::ExtractOp>())
     if (auto maskOp =
             extractOp.getSource().getDefiningOp<vector::CreateMaskOp>())
-      return TransferMask{maskOp,
-                          SmallVector<int64_t>(extractOp.getStaticPosition())};
+      if (!extractOp.hasDynamicPosition())
+        return TransferMask{
+            maskOp, SmallVector<int64_t>(extractOp.getStaticPosition())};
 
   // All other cases: not supported.
   return failure();
@@ -89,11 +114,27 @@ static Value buildNumReadElements(OpBuilder &b, Location loc,
   if (!transferMask->createMaskOp)
     return Value();
 
+  // vector.create_mask treats a negative size as 0 and a size larger than the
+  // dimension as the dimension size. The async copy must not read more
+  // elements than it writes, so clamp the size of the "ones" segment in the
+  // same way.
+  auto clampToDimSize = [&](Value size) -> Value {
+    int64_t dimSize =
+        transferMask->createMaskOp.getVectorType().getShape().back();
+    if (std::optional<int64_t> cst = getConstantIntValue(size))
+      return arith::ConstantIndexOp::create(
+          b, loc, std::clamp(*cst, int64_t(0), dimSize));
+    Value zero = arith::ConstantIndexOp::create(b, loc, 0);
+    Value dim = arith::ConstantIndexOp::create(b, loc, dimSize);
+    Value nonNegative = arith::MaxSIOp::create(b, loc, size, zero);
+    return arith::MinSIOp::create(b, loc, nonNegative, dim);
+  };
+
   // No extract: return size of "ones" segment in the mask.
   if (transferMask->extractPosition.empty()) {
     assert(transferMask->createMaskOp.getNumOperands() == 1 &&
            "expected single operand");
-    return transferMask->createMaskOp.getOperand(0);
+    return clampToDimSize(transferMask->createMaskOp.getOperand(0));
   }
 
   // vector.extract(vector.create_mask).
@@ -118,7 +159,8 @@ static Value buildNumReadElements(OpBuilder &b, Location loc,
     cond = arith::AndIOp::create(b, loc, cmp, cond);
   }
   return arith::SelectOp::create(
-      b, loc, cond, transferMask->createMaskOp->getOperands().back(),
+      b, loc, cond,
+      clampToDimSize(transferMask->createMaskOp->getOperands().back()),
       arith::ConstantIndexOp::create(b, loc, 0));
 }
 
@@ -128,10 +170,26 @@ static bool resultsInSupportedAsyncCopy(MemRefType memrefType,
   assert(vecType.getRank() == 1 && "expected 1-D vector");
   constexpr int64_t kSupportedCpAsyncAlignmentsInBytes[3] = {4, 8, 16};
 
-  // Condition 1: the copy size must be supported.
+  // The copy size must be known at compile time.
+  if (vecType.isScalable())
+    return false;
+
+  // The copy size is computed from the memref element type, so it must be the
+  // vector element type (this is not the case for a memref of vectors).
+  if (memrefType.getElementType() != vecType.getElementType())
+    return false;
+
+  // Condition 1: the copy size must be supported. It is computed from the bit
+  // width of the element type, so only 8-, 16-, 32-, 64- and 128-bit integers
+  // or floats are supported: sub-byte elements are stored in whole bytes, and
+  // index has no bit width.
+  Type elementType = vecType.getElementType();
+  if (!elementType.isIntOrFloat() ||
+      !llvm::is_contained({8u, 16u, 32u, 64u, 128u},
+                          elementType.getIntOrFloatBitWidth()))
+    return false;
   bool supportedCopySize = false;
   int64_t numElements = vecType.getNumElements();
-  Type elementType = vecType.getElementType();
   for (int64_t alignmentInBytes : kSupportedCpAsyncAlignmentsInBytes) {
     if (alignmentInBytes * 8 ==
         numElements * elementType.getIntOrFloatBitWidth()) {
@@ -167,7 +225,7 @@ void nvgpu::createAsyncGroups(RewriterBase &rewriter, Operation *op,
       return;
 
     // The stored vector must originate from a contiguous 1D vector load.
-    Operation *readOp = vectorVal.getDefiningOp();
+    Operation *readOp = getReadOp(vectorVal);
     if (readOp == nullptr || !isContiguousRead(readOp))
       return;
     Value loadBase = nvgpu::getMemrefOperand(readOp);
@@ -178,9 +236,13 @@ void nvgpu::createAsyncGroups(RewriterBase &rewriter, Operation *op,
 
     // Look for compatible mask and padding.
     if (auto transferRead = dyn_cast<vector::TransferReadOp>(readOp)) {
-      if (Value mask = transferRead.getMask()) {
-        if (getConstantIntValue(transferRead.getPadding()) ==
-            static_cast<int64_t>(0))
+      if (getReadMask(transferRead)) {
+        // The async copy zero-fills the elements that it does not read, so
+        // the padding must be all-zero bits (integer 0 or +0.0) or poison.
+        Value padding = transferRead.getPadding();
+        if (!matchPattern(padding, m_Zero()) &&
+            !matchPattern(padding, m_PosZeroFloat()) &&
+            !matchPattern(padding, ub::m_Poison()))
           return;
         if (failed(getMaskOp(readOp)))
           return;
@@ -217,8 +279,10 @@ void nvgpu::createAsyncGroups(RewriterBase &rewriter, Operation *op,
           !nextNode->hasTrait<OpTrait::HasRecursiveMemoryEffects>())
         continue;
       // Ignore read from a different address space.
-      if (isa<vector::TransferReadOp, vector::LoadOp>(nextNode)) {
-        Operation *readOp = nextNode;
+      Operation *readOp = nextNode;
+      if (auto maskOp = dyn_cast<vector::MaskOp>(nextNode))
+        readOp = maskOp.getMaskableOp();
+      if (isa_and_present<vector::TransferReadOp, vector::LoadOp>(readOp)) {
         Value memrefOperand = nvgpu::getMemrefOperand(readOp);
         if (!nvgpu::NVGPUDialect::hasSharedMemoryAddressSpace(
                 cast<MemRefType>(memrefOperand.getType()))) {
@@ -242,7 +306,7 @@ void nvgpu::createAsyncGroups(RewriterBase &rewriter, Operation *op,
       Value vectorVal = nvgpu::getValueStored(writeOp);
       auto vectorType = cast<VectorType>(vectorVal.getType());
       int64_t numElements = vectorType.getNumElements();
-      Operation *readOp = vectorVal.getDefiningOp();
+      Operation *readOp = getReadOp(vectorVal);
       Value storeBase = nvgpu::getMemrefOperand(writeOp);
       Value loadBase = nvgpu::getMemrefOperand(readOp);
       Value numReadElements =

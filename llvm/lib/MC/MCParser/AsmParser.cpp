@@ -48,7 +48,6 @@
 #include "llvm/MC/MCValue.h"
 #include "llvm/Support/Base64.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/MathExtras.h"
@@ -137,7 +136,7 @@ private:
   StringMap<ExtensionDirectiveHandler> ExtensionDirectiveMap;
 
   /// Stack of active macro instantiations.
-  std::vector<MacroInstantiation*> ActiveMacros;
+  std::vector<std::unique_ptr<MacroInstantiation>> ActiveMacros;
 
   /// List of bodies of anonymous macros.
   std::deque<MCAsmMacro> MacroLikeBodies;
@@ -757,12 +756,6 @@ public:
 
 } // end anonymous namespace
 
-namespace llvm {
-
-extern cl::opt<unsigned> AsmMacroMaxNestingDepth;
-
-} // end namespace llvm
-
 AsmParser::AsmParser(SourceMgr &SM, MCContext &Ctx, MCStreamer &Out,
                      const MCAsmInfo &MAI, unsigned CB = 0)
     : MCAsmParser(Ctx, Out, SM, MAI), CurBuffer(CB ? CB : SM.getMainFileID()),
@@ -829,7 +822,7 @@ AsmParser::~AsmParser() {
 
 void AsmParser::printMacroInstantiations() {
   // Print the active macro instantiation stack.
-  for (MacroInstantiation *M : reverse(ActiveMacros))
+  for (const auto &M : reverse(ActiveMacros))
     printMessage(M->InstantiationLoc, SourceMgr::DK_Note,
                  "while in macro instantiation");
 }
@@ -1240,8 +1233,9 @@ bool AsmParser::parsePrimaryExpr(const MCExpr *&Res, SMLoc &EndLoc,
 
     MCSymbol *Sym = getContext().getInlineAsmLabel(SymbolName);
     if (!Sym)
-      Sym = getContext().parseSymbol(MAI.isHLASM() ? SymbolName.upper()
-                                                   : SymbolName);
+      Sym = getContext().parseSymbol(
+          MAI.isHLASM() ? getContext().getCanonicalHLASMName(SymbolName)
+                        : SymbolName);
 
     // If this is an absolute variable reference, substitute it now to preserve
     // semantics in the face of reassignment.
@@ -2835,7 +2829,7 @@ bool AsmParser::parseMacroArguments(const MCAsmMacro *M,
 bool AsmParser::handleMacroEntry(MCAsmMacro *M, SMLoc NameLoc) {
   // Arbitrarily limit macro nesting depth (default matches 'as'). We can
   // eliminate this, although we should protect against infinite loops.
-  unsigned MaxNestingDepth = AsmMacroMaxNestingDepth;
+  unsigned MaxNestingDepth = MAI.getAsmMacroMaxNestingDepth();
   if (ActiveMacros.size() == MaxNestingDepth) {
     std::ostringstream MaxNestingDepthError;
     MaxNestingDepthError << "macros cannot be nested more than "
@@ -2868,9 +2862,9 @@ bool AsmParser::handleMacroEntry(MCAsmMacro *M, SMLoc NameLoc) {
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  MacroInstantiation *MI = new MacroInstantiation{
-      NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()};
-  ActiveMacros.push_back(MI);
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          NameLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   ++NumOfMacroInstantiations;
 
@@ -2892,7 +2886,6 @@ void AsmParser::handleMacroExit() {
     Lex();
 
   // Pop the instantiation entry.
-  delete ActiveMacros.back();
   ActiveMacros.pop_back();
 }
 
@@ -2941,6 +2934,14 @@ bool AsmParser::parseAssignment(StringRef Name, AssignmentKind Kind) {
   return false;
 }
 
+/// Return true if \p K is a token kind that can be part of an HLASM name:
+/// ordinary identifier characters plus '#', '@' and '$'.
+static bool isHLASMNameToken(AsmToken::TokenKind K) {
+  return K == AsmToken::Identifier || K == AsmToken::Integer ||
+         K == AsmToken::Hash || K == AsmToken::At || K == AsmToken::Dollar ||
+         K == AsmToken::Real;
+}
+
 /// parseIdentifier:
 ///   ::= identifier
 ///   ::= string
@@ -2950,6 +2951,74 @@ bool AsmParser::parseIdentifier(StringRef &Res) {
   // separate tokens. At this level, we have already lexed so we cannot (currently)
   // handle this as a context dependent token, instead we detect adjacent tokens
   // and return the combined identifier.
+
+  // HLASM symbol names may contain '#', '@', '$' in addition to ordinary
+  // identifier characters (e.g. "L#PPA2", "call_zos_i128#S").  Join adjacent
+  // name-constituent tokens the same way the '$'/'@' prefix logic does below.
+  if (MAI.isHLASM()) {
+    // Unlike a label, a quoted string may also be part of a name here.
+    auto isHLASMNamePart = [](AsmToken::TokenKind K) {
+      return isHLASMNameToken(K) || K == AsmToken::String;
+    };
+    if (isHLASMNamePart(Lexer.getKind())) {
+      const char *Start = getLexer().getLoc().getPointer();
+      const char *End = Start;
+      std::string Combined;
+      bool MultiToken = false;
+
+      while (isHLASMNamePart(Lexer.getKind())) {
+        const char *TokPtr = getLexer().getLoc().getPointer();
+        if (TokPtr != End) {
+          // Tokens separated by an HLASM continuation (a newline followed by
+          // text resuming in column 16) form a single name.
+          const char *BufStart =
+              SrcMgr.getMemoryBuffer(CurBuffer)->getBufferStart();
+          const char *Q = TokPtr;
+          while (Q > BufStart && Q[-1] != '\n' && Q[-1] != '\r')
+            --Q;
+          bool IsContinuation = Q > End && (TokPtr - Q) == 15 &&
+                                StringRef(End, Q - End).contains('\n');
+          if (IsContinuation)
+            MultiToken = true;
+          else if (!MultiToken)
+            break;
+        }
+
+        std::string Part = getTok().getString().str();
+        if (getTok().is(AsmToken::String)) {
+          if (Part.size() >= 2 && Part.front() == '"' && Part.back() == '"')
+            Part = Part.substr(1, Part.size() - 2);
+          MultiToken = true;
+        }
+        Combined += Part;
+        End = TokPtr + getTok().getString().size();
+        Lex();
+
+        // If the next token is Space followed immediately by a newline,
+        // it may be trailing whitespace before an HLASM continuation line.
+        if (Lexer.is(AsmToken::Space)) {
+          const char *SpaceStart = getLexer().getLoc().getPointer();
+          const char *SpaceEnd = SpaceStart + getTok().getString().size();
+          if (SpaceEnd < SrcMgr.getMemoryBuffer(CurBuffer)->getBufferEnd() &&
+              (*SpaceEnd == '\n' || *SpaceEnd == '\r')) {
+            Lex(); // consume trailing spaces; Lexer handles \n continuation
+            if (isHLASMNamePart(Lexer.getKind()))
+              MultiToken = true;
+          }
+        }
+      }
+
+      if (Combined.empty())
+        return true;
+
+      if (MultiToken)
+        Res = getContext().allocateString(Combined);
+      else
+        Res = StringRef(Start, End - Start);
+      return false;
+    }
+  }
+
   if (Lexer.is(AsmToken::Dollar) || Lexer.is(AsmToken::At)) {
     SMLoc PrefixLoc = getLexer().getLoc();
 
@@ -3439,8 +3508,7 @@ bool AsmParser::parseDirectiveAlign(bool IsPow2, uint8_t ValueSize) {
 
   // Compute alignment in bytes.
   if (IsPow2) {
-    // FIXME: Diagnose overflow.
-    if (Alignment >= 32) {
+    if (Alignment < 0 || Alignment >= 32) {
       ReturnVal |= Error(AlignmentLoc, "invalid alignment value");
       Alignment = 31;
     }
@@ -3490,7 +3558,7 @@ bool AsmParser::parseDirectiveAlign(bool IsPow2, uint8_t ValueSize) {
 
   // Check whether we should use optimal code alignment for this .align
   // directive.
-  if (MAI.useCodeAlign(*Section) && !HasFillExpr) {
+  if (Section->isText() && !HasFillExpr) {
     getStreamer().emitCodeAlignment(Align(Alignment),
                                     getTargetParser().getSTI(), MaxBytesToFill);
   } else {
@@ -3550,7 +3618,7 @@ bool AsmParser::parseDirectivePrefAlign() {
                               getStreamer().getCurrentSectionOnly()->getName() +
                               "'");
 
-  getStreamer().emitPrefAlign(Align(1ULL << Log2Alignment), *End, EmitNops,
+  getStreamer().emitPrefAlign(Align::fromLog2(Log2Alignment), *End, EmitNops,
                               Fill, getTargetParser().getSTI());
   return false;
 }
@@ -5182,6 +5250,9 @@ bool AsmParser::parseDirectiveComm(bool IsLocal) {
       if (!isPowerOf2_64(Pow2Alignment))
         return Error(Pow2AlignmentLoc, "alignment must be a power of 2");
       Pow2Alignment = Log2_64(Pow2Alignment);
+    } else if (Pow2Alignment < 0 || Pow2Alignment > 63) {
+      return Error(Pow2AlignmentLoc,
+                   "log2 alignment must be in the range [0, 63]");
     }
   }
 
@@ -5200,11 +5271,11 @@ bool AsmParser::parseDirectiveComm(bool IsLocal) {
   // Create the Symbol as a common or local common with Size and Pow2Alignment
   if (IsLocal) {
     getStreamer().emitLocalCommonSymbol(Sym, Size,
-                                        Align(1ULL << Pow2Alignment));
+                                        Align::fromLog2(Pow2Alignment));
     return false;
   }
 
-  getStreamer().emitCommonSymbol(Sym, Size, Align(1ULL << Pow2Alignment));
+  getStreamer().emitCommonSymbol(Sym, Size, Align::fromLog2(Pow2Alignment));
   return false;
 }
 
@@ -5811,9 +5882,9 @@ void AsmParser::instantiateMacroLikeBody(MCAsmMacro *M, SMLoc DirectiveLoc,
 
   // Create the macro instantiation object and add to the current macro
   // instantiation stack.
-  MacroInstantiation *MI = new MacroInstantiation{
-      DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()};
-  ActiveMacros.push_back(MI);
+  ActiveMacros.push_back(
+      std::make_unique<MacroInstantiation>(MacroInstantiation{
+          DirectiveLoc, CurBuffer, getTok().getLoc(), TheCondStack.size()}));
 
   // Jump to the macro instantiation and prime the lexer.
   CurBuffer = SrcMgr.AddNewSourceBuffer(std::move(Instantiation), SMLoc());
@@ -6016,7 +6087,7 @@ bool AsmParser::parseDirectiveBundleAlignMode() {
             "invalid bundle alignment size (expected between 1 and 30)"))
     return true;
 
-  getStreamer().emitBundleAlignMode(Align(1ULL << AlignSizePow2));
+  getStreamer().emitBundleAlignMode(Align::fromLog2(AlignSizePow2));
   return false;
 }
 
@@ -6429,13 +6500,25 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
   SMLoc LabelLoc = LabelTok.getLoc();
   StringRef LabelVal;
 
-  if (parseIdentifier(LabelVal))
+  // An HLASM label starts at column 1 and spans all adjacent name tokens
+  // up to the first whitespace (e.g. "zos_ada#C", "L#PPA2").
+  const char *Start = getLexer().getLoc().getPointer();
+  const char *End = Start;
+  while (isHLASMNameToken(getLexer().getKind())) {
+    const char *TokPtr = getLexer().getLoc().getPointer();
+    if (TokPtr != End)
+      break;
+    End = TokPtr + getTok().getString().size();
+    Lex();
+  }
+  if (End == Start)
     return Error(LabelLoc, "The HLASM Label has to be an Identifier");
+  LabelVal = StringRef(Start, End - Start);
 
   // We have validated whether the token is an Identifier.
-  // Now we have to validate whether the token is a
-  // valid HLASM Label.
-  if (!getTargetParser().isLabel(LabelTok) || checkForValidSection())
+  // Now we have to validate whether the token is a valid HLASM Label.
+  AsmToken LabelValTok(AsmToken::Identifier, LabelVal);
+  if (!getTargetParser().isLabel(LabelValTok) || checkForValidSection())
     return true;
 
   // Lex leading spaces to get to the next operand.
@@ -6448,7 +6531,9 @@ bool HLASMAsmParser::parseAsHLASMLabel(ParseStatementInfo &Info,
                  "Cannot have just a label for an HLASM inline asm statement");
 
   MCSymbol *Sym = getContext().parseSymbol(
-      getContext().getAsmInfo().isHLASM() ? LabelVal.upper() : LabelVal);
+      getContext().getAsmInfo().isHLASM()
+          ? getContext().getCanonicalHLASMName(LabelVal)
+          : LabelVal);
 
   // Emit the label.
   Out.emitLabel(Sym, LabelLoc);

@@ -14,14 +14,12 @@
 #include "flang/Optimizer/Support/InternalNames.h"
 #include "flang/Optimizer/Transforms/Passes.h"
 #include "mlir/Dialect/LLVMIR/LLVMAttrs.h"
-#include "mlir/Dialect/LLVMIR/LLVMDialect.h"
+#include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "llvm/ADT/Twine.h"
 #include <string>
 
-namespace fir {
 #define GEN_PASS_DEF_FUNCTIONATTR
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "func-attr"
 
@@ -142,6 +140,20 @@ void FunctionAttrPass::runOnOperation() {
     func->setAttr(
         getLlvmFuncPropertyAttrName(
             context, mlir::LLVM::LLVMFuncOp::getUseSampleProfileAttrName(
+                         llvmFuncOpName)),
+        mlir::BoolAttr::get(context, true));
+  if (UniqueInternalLinkageNames && fir::isInternalProcedure(func))
+    func->setAttr(
+        getLlvmFuncPropertyAttrName(
+            context,
+            mlir::LLVM::LLVMFuncOp::getSampleProfileSuffixElisionPolicyAttrName(
+                llvmFuncOpName)),
+        mlir::StringAttr::get(context, "selected"));
+
+  if (disableTailCalls)
+    func->setAttr(
+        getLlvmFuncPropertyAttrName(
+            context, mlir::LLVM::LLVMFuncOp::getDisableTailCallsAttrName(
                          llvmFuncOpName)),
         mlir::BoolAttr::get(context, true));
 

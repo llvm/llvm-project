@@ -11,10 +11,6 @@
 
 #include "mlir/Pass/Pass.h"
 
-namespace mlir {
-
-namespace xegpu {
-
 //===----------------------------------------------------------------------===//
 // Passes
 //===----------------------------------------------------------------------===//
@@ -28,8 +24,5 @@ namespace xegpu {
 
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-
-} // namespace xegpu
-} // namespace mlir
 
 #endif // MLIR_DIALECT_XEGPU_TRANSFORMS_PASSES_H

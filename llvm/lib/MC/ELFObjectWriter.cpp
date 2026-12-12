@@ -423,7 +423,7 @@ void ELFWriter::writeSymbol(SymbolTableWriter &Writer, uint32_t StringIndex,
   if (Base) {
     Type = mergeTypeForSet(Type, Base->getType());
   }
-  uint8_t Info = (Binding << 4) | Type;
+  uint8_t Info = ELF::getSymbolInfo(Binding, Type);
 
   // Other and Visibility share the same byte with Visibility using the lower
   // 2 bits
@@ -538,7 +538,16 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
     bool Local = Symbol.getBinding() == ELF::STB_LOCAL;
     assert(Local || !Symbol.isTemporary());
 
-    if (Symbol.isAbsolute()) {
+    // STT_SPARC_REGISTER is STT_LOPROC, so it only means a register symbol
+    // for SPARC V9.
+    bool IsSparcRegister =
+        Symbol.getType() == ELF::STT_SPARC_REGISTER &&
+        OWriter.TargetObjectWriter->getEMachine() == ELF::EM_SPARCV9;
+    if (IsSparcRegister) {
+      // A SPARC register symbol is undefined and holds the register number as
+      // its value.
+      MSD.SectionIndex = ELF::SHN_UNDEF;
+    } else if (Symbol.isAbsolute()) {
       MSD.SectionIndex = ELF::SHN_ABS;
     } else if (Symbol.isCommon()) {
       auto Shndx = Symbol.getIndex();
@@ -571,8 +580,9 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
     // .debug_line) of an empty name may be referenced by relocations due to
     // linker relaxation. Rename them to ".L0 " to match the gas fake label name
     // and allow ld/objcopy --discard-locals to discard such symbols.
+    // A SPARC register symbol for a scratch register has an empty name.
     StringRef Name = Symbol.getName();
-    if (Name.empty())
+    if (Name.empty() && !IsSparcRegister)
       Name = ".L0 ";
 
     // Sections have their own string table
@@ -610,8 +620,8 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
     for (; FileNameIt != FileNames.end() && FileNameIt->second <= MSD.Order;
          ++FileNameIt) {
       Writer.writeSymbol(StrTabBuilder.getOffset(FileNameIt->first),
-                         ELF::STT_FILE | ELF::STB_LOCAL, 0, 0, ELF::STV_DEFAULT,
-                         ELF::SHN_ABS, true);
+                         ELF::getSymbolInfo(ELF::STB_LOCAL, ELF::STT_FILE), 0,
+                         0, ELF::STV_DEFAULT, ELF::SHN_ABS, true);
       ++Index;
     }
 
@@ -623,8 +633,8 @@ void ELFWriter::computeSymbolTable(const RevGroupMapTy &RevGroupMap) {
   }
   for (; FileNameIt != FileNames.end(); ++FileNameIt) {
     Writer.writeSymbol(StrTabBuilder.getOffset(FileNameIt->first),
-                       ELF::STT_FILE | ELF::STB_LOCAL, 0, 0, ELF::STV_DEFAULT,
-                       ELF::SHN_ABS, true);
+                       ELF::getSymbolInfo(ELF::STB_LOCAL, ELF::STT_FILE), 0, 0,
+                       ELF::STV_DEFAULT, ELF::SHN_ABS, true);
     ++Index;
   }
 
@@ -867,6 +877,7 @@ void ELFWriter::writeSectionHeader(uint32_t GroupSymbolIndex, uint64_t Offset,
                                    uint64_t Size, const MCSectionELF &Section) {
   uint64_t sh_link = 0;
   uint64_t sh_info = 0;
+  uint64_t EntrySize = Section.getEntrySize();
 
   switch(Section.getType()) {
   default:
@@ -901,6 +912,14 @@ void ELFWriter::writeSectionHeader(uint32_t GroupSymbolIndex, uint64_t Offset,
     sh_link = SymbolTableIndex;
     sh_info = GroupSymbolIndex;
     break;
+
+  case ELF::SHT_INIT_ARRAY:
+  case ELF::SHT_FINI_ARRAY:
+  case ELF::SHT_PREINIT_ARRAY:
+    // Match GAS, which uses the pointer size regardless of sh_size.
+    if (!EntrySize)
+      EntrySize = is64Bit() ? 8 : 4;
+    break;
   }
 
   if (Section.getFlags() & ELF::SHF_LINK_ORDER) {
@@ -914,7 +933,7 @@ void ELFWriter::writeSectionHeader(uint32_t GroupSymbolIndex, uint64_t Offset,
   writeSectionHeaderEntry(StrTabBuilder.getOffset(Section.getName()),
                           Section.getType(), Section.getFlags(), 0, Offset,
                           Size, sh_link, sh_info, Section.getAlign(),
-                          Section.getEntrySize());
+                          EntrySize);
 }
 
 void ELFWriter::writeSectionHeaders() {
@@ -1343,7 +1362,11 @@ void ELFObjectWriter::recordRelocation(const MCFragment &F,
       return;
     }
 
-    assert(!IsPCRel && "should have been folded");
+    if (IsPCRel) {
+      Ctx.reportError(Fixup.getLoc(),
+                      "unsupported symbol difference in PC-relative operand");
+      return;
+    }
     IsPCRel = true;
     Addend += FixupOffset - Asm->getSymbolOffset(SymB);
   }

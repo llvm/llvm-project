@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "lldb/API/SBValue.h"
+#include "Utils.h"
 #include "lldb/Utility/Instrumentation.h"
 
 #include "lldb/API/SBDeclaration.h"
@@ -36,6 +37,7 @@
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Scalar.h"
 #include "lldb/Utility/Stream.h"
+#include "lldb/Utility/StringPool.h"
 #include "lldb/ValueObject/ValueObject.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
@@ -131,7 +133,10 @@ const char *SBValue::GetName() {
   if (!value_sp)
     return nullptr;
 
-  return value_sp->GetName().GetCString();
+  TargetSP target_sp = value_sp->GetTargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.Intern(value_sp->GetName());
 }
 
 const char *SBValue::GetTypeName() {
@@ -142,7 +147,10 @@ const char *SBValue::GetTypeName() {
   if (!value_sp)
     return nullptr;
 
-  return value_sp->GetQualifiedTypeName().GetCString();
+  TargetSP target_sp = value_sp->GetTargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.Intern(value_sp->GetQualifiedTypeName());
 }
 
 const char *SBValue::GetDisplayTypeName() {
@@ -153,7 +161,10 @@ const char *SBValue::GetDisplayTypeName() {
   if (!value_sp)
     return nullptr;
 
-  return value_sp->GetDisplayTypeName().GetCString();
+  TargetSP target_sp = value_sp->GetTargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.Intern(value_sp->GetDisplayTypeName());
 }
 
 size_t SBValue::GetByteSize() {
@@ -191,7 +202,10 @@ const char *SBValue::GetValue() {
   lldb::ValueObjectSP value_sp(GetSP(locker));
   if (!value_sp)
     return nullptr;
-  return ConstString(value_sp->GetValueAsCString()).GetCString();
+  TargetSP target_sp = value_sp->GetTargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.Intern(value_sp->GetValueAsCString());
 }
 
 ValueType SBValue::GetValueType() {
@@ -219,7 +233,10 @@ const char *SBValue::GetObjectDescription() {
     llvm::consumeError(str.takeError());
     return nullptr;
   }
-  return ConstString(*str).AsCString(nullptr);
+  TargetSP target_sp = value_sp->GetTargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.InternNonEmpty(*str);
 }
 
 SBType SBValue::GetType() {
@@ -259,7 +276,10 @@ const char *SBValue::GetSummary() {
   if (!value_sp)
     return nullptr;
 
-  return ConstString(value_sp->GetSummaryAsCString()).GetCString();
+  TargetSP target_sp = value_sp->GetTargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.Intern(value_sp->GetSummaryAsCString());
 }
 
 const char *SBValue::GetSummary(lldb::SBStream &stream,
@@ -273,7 +293,10 @@ const char *SBValue::GetSummary(lldb::SBStream &stream,
     if (value_sp->GetSummaryAsCString(buffer, options.ref()) && !buffer.empty())
       stream.Printf("%s", buffer.c_str());
   }
-  return ConstString(stream.GetData()).GetCString();
+  TargetSP target_sp = value_sp ? value_sp->GetTargetSP() : TargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.Intern(stream.GetData());
 }
 
 const char *SBValue::GetLocation() {
@@ -284,7 +307,10 @@ const char *SBValue::GetLocation() {
   if (!value_sp)
     return nullptr;
 
-  return ConstString(value_sp->GetLocationAsCString()).GetCString();
+  TargetSP target_sp = value_sp->GetTargetSP();
+  StringPoolRef pool = target_sp ? GetDebuggerStringPool(*target_sp)
+                                 : StringPool::GetSystemPool();
+  return pool.Intern(value_sp->GetLocationAsCString());
 }
 
 // Deprecated - use the one that takes an lldb::SBError
@@ -465,6 +491,9 @@ lldb::SBValue SBValue::CreateValueFromExpression(const char *name,
 
   SBExpressionOptions options;
   options.ref().SetKeepInMemory(true);
+  TargetSP target_sp(GetTarget().GetSP());
+  if (target_sp)
+    options.SetTryDILFirst(target_sp->GetUseDILForCreatingValues());
   return CreateValueFromExpression(name, expression, options);
 }
 
@@ -473,18 +502,54 @@ lldb::SBValue SBValue::CreateValueFromExpression(const char *name,
                                                  SBExpressionOptions &options) {
   LLDB_INSTRUMENT_VA(this, name, expression, options);
 
-  lldb::SBValue sb_value;
+  lldb::ValueObjectSP new_value_sp;
+  StackFrameSP frame_sp(GetFrame().GetFrameSP());
+  TargetSP target_sp(GetTarget().GetSP());
+  // If enabled, attempt to use DIL to evaluate the expression.
+  bool DIL_success = false;
+  if (frame_sp && target_sp) {
+    if (options.GetTryDILFirst()) {
+      Status error;
+      uint32_t expr_path_options =
+          StackFrame::eExpressionPathOptionCheckPtrVsMember |
+          StackFrame::eExpressionPathOptionsAllowDirectIVarAccess;
+      lldb::VariableSP var_sp;
+      new_value_sp = frame_sp->GetValueForVariableExpressionPath(
+          expression, options.GetFetchDynamicValue(), expr_path_options, var_sp,
+          error);
+      DIL_success = new_value_sp && new_value_sp->GetError().Success();
+    }
+  }
+
   ValueLocker locker;
   lldb::ValueObjectSP value_sp(GetSP(locker));
-  lldb::ValueObjectSP new_value_sp;
-  if (value_sp) {
+  // Fall back to full expression evaluation if DIL did not succeed.
+  if (!DIL_success && value_sp) {
     ExecutionContext exe_ctx(value_sp->GetExecutionContextRef());
     new_value_sp = value_sp->CreateChildValueObjectFromExpression(
-        name, expression, exe_ctx, options.ref());
-    if (new_value_sp)
-      new_value_sp->SetName(name);
+        llvm::StringRef(name).str(), expression, exe_ctx, options.ref());
   }
+
+  if (new_value_sp)
+    new_value_sp->SetName(llvm::StringRef(name).str());
+  lldb::SBValue sb_value;
   sb_value.SetSP(new_value_sp);
+
+  Log *log = GetLog(LLDBLog::Expressions);
+  if (new_value_sp && new_value_sp->GetError().Success())
+    LLDB_LOG(log,
+             "** [SBValue::CreateValueFromExpression] Expression result: "
+             "({0}) {1} = {2} (evaluated by: {3}) **",
+             new_value_sp->GetTypeName(), new_value_sp->GetName(),
+             new_value_sp->GetValueAsCString(),
+             DIL_success ? "DIL" : "UserExpression");
+  else
+    LLDB_LOGF(log,
+              "** [SBValue::CreateValueFromExpression] Expression evaluation "
+              "failed: %s **",
+              new_value_sp ? new_value_sp->GetError().AsCString()
+                           : "unknown error");
+
   return sb_value;
 }
 
@@ -502,7 +567,7 @@ lldb::SBValue SBValue::CreateValueFromAddress(const char *name,
     CompilerType ast_type(type_impl_sp->GetCompilerType(true));
     ExecutionContext exe_ctx(value_sp->GetExecutionContextRef());
     new_value_sp = value_sp->CreateChildValueObjectFromAddress(
-        name, address, exe_ctx, ast_type);
+        llvm::StringRef(name).str(), address, exe_ctx, ast_type);
   }
   sb_value.SetSP(new_value_sp);
   return sb_value;
@@ -520,7 +585,8 @@ lldb::SBValue SBValue::CreateValueFromData(const char *name, SBData data,
   if (value_sp && type_impl_sp) {
     ExecutionContext exe_ctx(value_sp->GetExecutionContextRef());
     new_value_sp = value_sp->CreateChildValueObjectFromData(
-        name, **data, exe_ctx, type_impl_sp->GetCompilerType(true));
+        llvm::StringRef(name).str(), **data, exe_ctx,
+        type_impl_sp->GetCompilerType(true));
     new_value_sp->SetAddressTypeOfChildren(eAddressTypeLoad);
   }
   sb_value.SetSP(new_value_sp);
@@ -554,7 +620,7 @@ lldb::SBValue SBValue::CreateBoolValue(const char *name, bool value) {
       return {};
     }
     return value_sp->CreateChildValueObjectFromBool(
-        exe_ctx, *type_system_or_err, value, name);
+        exe_ctx, *type_system_or_err, value, llvm::StringRef(name).str());
   };
   sb_value.SetSP(get_new_value());
   return sb_value;
@@ -606,7 +672,7 @@ uint32_t SBValue::GetIndexOfChildWithName(const char *name) {
     if (auto idx_or_err = value_sp->GetIndexOfChildWithName(name))
       return *idx_or_err;
     else
-      llvm::consumeError(idx_or_err.takeError());
+      LLDB_LOG_ERROR(GetLog(LLDBLog::API), idx_or_err.takeError(), "{0}");
   }
   return UINT32_MAX;
 }
@@ -1072,8 +1138,8 @@ void SBValue::SetSP(const lldb::ValueObjectSP &sp,
 void SBValue::SetSP(const lldb::ValueObjectSP &sp,
                     lldb::DynamicValueType use_dynamic, bool use_synthetic,
                     const char *name) {
-  m_opaque_sp =
-      std::make_shared<ValueImpl>(sp, use_dynamic, use_synthetic, name);
+  m_opaque_sp = std::make_shared<ValueImpl>(sp, use_dynamic, use_synthetic,
+                                            llvm::StringRef(name).str());
 }
 
 bool SBValue::GetExpressionPath(SBStream &description) {
@@ -1373,7 +1439,7 @@ lldb::SBValue SBValue::Clone(const char *new_name) {
   lldb::ValueObjectSP value_sp(GetSP(locker));
 
   if (value_sp)
-    return lldb::SBValue(value_sp->Clone(new_name));
+    return lldb::SBValue(value_sp->Clone(llvm::StringRef(new_name).str()));
   else
     return lldb::SBValue();
 }
@@ -1446,6 +1512,18 @@ lldb::SBWatchpoint SBValue::Watch(bool resolve_location, bool read, bool write,
           // True to show fullpath for declaration file.
           decl.DumpStopContext(&ss, true);
           watchpoint_sp->SetDeclInfo(std::string(ss.GetString()));
+        }
+      }
+      // If it is a local variable, disable the watchpoint after we leave
+      // the current frame. If not, the watchpoint keeps firing
+      // when a later function reuses the same stack memory.
+      if (VariableSP var_sp = value_sp->GetVariable()) {
+        watchpoint_sp->SetWatchVariable(true);
+        watchpoint_sp->SetWatchSpec(value_sp->GetName().str());
+
+        if (var_sp->GetScope() == eValueTypeVariableLocal) {
+          const auto &exe_ctx = value_sp->GetExecutionContextRef();
+          watchpoint_sp->SetupVariableWatchpointDisabler(exe_ctx.GetFrameSP());
         }
       }
     }

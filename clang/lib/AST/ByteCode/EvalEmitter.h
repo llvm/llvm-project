@@ -24,21 +24,26 @@ namespace interp {
 class Context;
 class Function;
 class InterpStack;
+class FrameAllocator;
 class Program;
 enum Opcode : uint32_t;
 
 /// An emitter which evaluates opcodes as they are emitted.
 class EvalEmitter : public SourceMapper {
 public:
-  using LabelTy = uint32_t;
   using AddrTy = uintptr_t;
   using Local = Scope::Local;
   using PtrCallback =
       llvm::function_ref<bool(InterpState &S, CodePtr OpPC, const Pointer &)>;
 
-  EvaluationResult interpretExpr(const Expr *E,
-                                 bool ConvertResultToRValue = false,
+  EvaluationResult interpretExpr(const Expr *E) {
+    return interpretExpr(E, /*ConvertResultToRValue=*/E->isGLValue(),
+                         /*DestroyToplevelScope=*/false);
+  }
+
+  EvaluationResult interpretExpr(const Expr *E, bool ConvertResultToRValue,
                                  bool DestroyToplevelScope = false);
+
   EvaluationResult interpretDecl(const VarDecl *VD, const Expr *Init,
                                  bool CheckFullyInitialized);
   EvaluationResult interpretDestructor(const VarDecl *VD, const APValue &Value);
@@ -60,15 +65,21 @@ public:
   /// Returns the source location of the current opcode.
   SourceInfo getSource(CodePtr PC) const override { return CurrentSource; }
 
-protected:
-  EvalEmitter(Context &Ctx, Program &P, State &Parent, InterpStack &Stk);
+  bool constantFolding() const {
+    return S.EvalMode == EvaluationMode::ConstantFold;
+  }
 
-  virtual ~EvalEmitter();
+protected:
+  EvalEmitter(Context &Ctx, Program &P, const EvalSettings &Settings,
+              InterpStack &Stk, FrameAllocator &FrameAlloc);
+
+  EvalEmitter(Context &Ctx, Program &P, Expr::EvalStatus &Status,
+              InterpStack &Stk, FrameAllocator &FrameAlloc);
 
   /// Define a label.
-  void emitLabel(LabelTy Label);
+  void emitLabel(uint32_t Label);
   /// Create a label.
-  LabelTy getLabel();
+  uint32_t getLabel();
 
   /// Methods implemented by the compiler.
   virtual bool visitExpr(const Expr *E, bool DestroyToplevelScope) = 0;
@@ -85,12 +96,12 @@ protected:
   virtual bool emitBool(bool V, const Expr *E) = 0;
 
   /// Emits jumps.
-  bool jumpTrue(const LabelTy &Label, SourceInfo SI);
-  bool jumpFalse(const LabelTy &Label, SourceInfo SI);
-  bool jump(const LabelTy &Label, SourceInfo SI);
-  bool fallthrough(const LabelTy &Label);
+  bool jumpTrue(uint32_t Label, SourceInfo SI);
+  bool jumpFalse(uint32_t Label, SourceInfo SI);
+  bool jump(uint32_t Label, SourceInfo SI);
+  bool fallthrough(uint32_t Label);
   /// Speculative execution.
-  bool speculate(const CallExpr *E, const LabelTy &EndLabel);
+  bool speculate(const CallExpr *E, uint32_t EndLabel);
 
   /// Since expressions can only jump forward, predicated execution is
   /// used to deal with if-else statements.
@@ -100,7 +111,7 @@ protected:
   }
 
   /// Callback for registering a local.
-  Local createLocal(const Descriptor *D);
+  Local createLocal(const Descriptor *D, bool IsConstexprUnknown = false);
 
   /// Parameter indices.
   llvm::DenseMap<const ParmVarDecl *, FuncParam> Params;
@@ -117,6 +128,7 @@ private:
   InterpState S;
   /// Location to write the result to.
   EvaluationResult EvalResult;
+  ConstantExprKind ConstexprKind = ConstantExprKind::Normal;
   /// Whether the result should be converted to an RValue.
   bool ConvertResultToRValue = false;
   /// Whether we should check if the result has been fully
@@ -126,11 +138,11 @@ private:
   std::optional<PtrCallback> PtrCB;
 
   /// Temporaries which require storage.
-  llvm::SmallVector<std::unique_ptr<char[]>> Locals;
+  llvm::SmallVector<char *> Locals;
 
   Block *getLocal(unsigned Index) const {
     assert(Index < Locals.size());
-    return reinterpret_cast<Block *>(Locals[Index].get());
+    return reinterpret_cast<Block *>(Locals[Index]);
   }
 
   void updateGlobalTemporaries();
@@ -139,11 +151,11 @@ private:
   SourceInfo CurrentSource;
 
   /// Next label ID to generate - first label is 1.
-  LabelTy NextLabel = 1;
+  uint32_t NextLabel = 1;
   /// Label being executed - 0 is the entry label.
-  LabelTy CurrentLabel = 0;
+  uint32_t CurrentLabel = 0;
   /// Active block which should be executed.
-  LabelTy ActiveLabel = 0;
+  uint32_t ActiveLabel = 0;
 
 protected:
 #define GET_EVAL_PROTO

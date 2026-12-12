@@ -11,6 +11,7 @@
 #include "llvm/ADT/MapVector.h"
 #include "llvm/Analysis/BlockFrequencyInfo.h"
 #include "llvm/Analysis/LazyBlockFrequencyInfo.h"
+#include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/MDBuilder.h"
@@ -74,19 +75,16 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
       std::optional<uint64_t> BBCount = BFI.getBlockProfileCount(&BB);
       if (!BBCount)
         continue;
-      for (auto &I : BB) {
-        CallBase *CB = dyn_cast<CallBase>(&I);
-        if (!CB)
-          continue;
-        if (CB->isIndirectCall()) {
+      for (CallBase &CB : make_isa_range<CallBase>(BB)) {
+        if (CB.isIndirectCall()) {
           uint64_t TotalC;
           auto ValueData =
-              getValueProfDataFromInst(*CB, IPVK_IndirectCallTarget, 8, TotalC);
+              getValueProfDataFromInst(CB, IPVK_IndirectCallTarget, 8, TotalC);
           for (const auto &VD : ValueData)
             UpdateCounts(TTI, &F, Symtab.getFunction(VD.Value), VD.Count);
           continue;
         }
-        UpdateCounts(TTI, &F, CB->getCalledFunction(), *BBCount);
+        UpdateCounts(TTI, &F, CB.getCalledFunction(), *BBCount);
       }
     }
   }
@@ -94,10 +92,21 @@ static bool runCGProfilePass(Module &M, FunctionAnalysisManager &FAM,
   return addModuleFlags(M, Counts);
 }
 
+void CGProfilePass::printPipeline(
+    raw_ostream &OS, function_ref<StringRef(StringRef)> MapClassName2PassName) {
+  static_cast<PassInfoMixin<CGProfilePass> *>(this)->printPipeline(
+      OS, MapClassName2PassName);
+  if (InLTO)
+    OS << "<in-lto-post-link>";
+}
+
 PreservedAnalyses CGProfilePass::run(Module &M, ModuleAnalysisManager &MAM) {
   FunctionAnalysisManager &FAM =
       MAM.getResult<FunctionAnalysisManagerModuleProxy>(M).getManager();
-  runCGProfilePass(M, FAM, InLTO);
+  ProfileSummaryInfo &PSI = MAM.getResult<ProfileSummaryAnalysis>(M);
+  // Sample profiles key local functions by their plain name, without a file
+  // name prefix, even outside LTO.
+  runCGProfilePass(M, FAM, InLTO || PSI.hasSampleProfile());
 
   return PreservedAnalyses::all();
 }

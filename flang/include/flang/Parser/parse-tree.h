@@ -31,6 +31,7 @@
 #include "llvm/Frontend/OpenACC/ACC.h.inc"
 #include "llvm/Frontend/OpenMP/OMP.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
+#include "llvm/Frontend/OpenMP/OMPDescriptors.h"
 #include <cinttypes>
 #include <list>
 #include <optional>
@@ -468,7 +469,7 @@ struct InternalSubprogram {
   UNION_CLASS_BOILERPLATE(InternalSubprogram);
   std::variant<common::Indirection<FunctionSubprogram>,
       common::Indirection<SubroutineSubprogram>,
-      common::Indirection<CompilerDirective>>
+      common::Indirection<CompilerDirective>, ErrorRecovery>
       u;
 };
 
@@ -579,7 +580,7 @@ struct ProgramUnit {
       common::Indirection<SubroutineSubprogram>, common::Indirection<Module>,
       common::Indirection<Submodule>, common::Indirection<BlockData>,
       common::Indirection<CompilerDirective>,
-      common::Indirection<OpenACCRoutineConstruct>>
+      common::Indirection<OpenACCRoutineConstruct>, ErrorRecovery>
       u;
 };
 
@@ -998,10 +999,21 @@ struct ComponentArraySpec {
 EMPTY_CLASS(Allocatable);
 EMPTY_CLASS(Pointer);
 EMPTY_CLASS(Contiguous);
+// CUDA-data-attr [( IMPLICIT )]
+// The (IMPLICIT) qualifier marks an attribute that the compiler applied on the
+// user's behalf (e.g. an unattributed ALLOCATABLE under -gpu=mem:managed)
+// rather than one the user wrote. It exists so that module files can carry
+// that distinction; user code is not expected to spell it.
+struct CUDADataAttrSpec {
+  TUPLE_CLASS_BOILERPLATE(CUDADataAttrSpec);
+  EMPTY_CLASS(Implicit);
+  std::tuple<common::CUDADataAttr, std::optional<Implicit>> t;
+};
+
 struct ComponentAttrSpec {
   UNION_CLASS_BOILERPLATE(ComponentAttrSpec);
   std::variant<AccessSpec, Allocatable, CoarraySpec, Contiguous,
-      ComponentArraySpec, Pointer, common::CUDADataAttr, ErrorRecovery>
+      ComponentArraySpec, Pointer, CUDADataAttrSpec, ErrorRecovery>
       u;
 };
 
@@ -1411,7 +1423,7 @@ struct AttrSpec {
   std::variant<AccessSpec, Allocatable, Asynchronous, CoarraySpec, Contiguous,
       ArraySpec, External, IntentSpec, Intrinsic, LanguageBindingSpec, Optional,
       Parameter, Pointer, Protected, RankClause, Save, Target, Value, Volatile,
-      common::CUDADataAttr>
+      CUDADataAttrSpec>
       u;
 };
 
@@ -1980,9 +1992,37 @@ struct AllocateCoarraySpec {
 // R932 allocation ->
 //        allocate-object [( allocate-shape-spec-list )]
 //        [lbracket allocate-coarray-spec rbracket]
+// F2023 R933 adds a second form, in which the bounds of all of the dimensions
+// are given by rank-1 integer array expressions:
+//        allocate-object ( [lower-bounds-expr :] upper-bounds-expr )
+//        [lbracket allocate-coarray-spec rbracket]
+// (The standard's text of that rule omits the allocate-object, which is a
+// typo.)  Unlike R815 array-spec, the standard has no named rule for the
+// bounds form, so these are used here:
+//   allocation ->
+//        allocate-object [( allocate-shape-spec-list-or-bounds )]
+//        [lbracket allocate-coarray-spec rbracket]
+//   allocate-shape-spec-list-or-bounds ->
+//        allocate-shape-spec-list | allocate-shape-bounds-spec
+//   allocate-shape-bounds-spec -> [lower-bounds-expr :] upper-bounds-expr
+// F2023 R937 lower-bounds-expr -> int-expr
+// F2023 R939 upper-bounds-expr -> int-expr
+// The two forms can't be distinguished without knowing the ranks of the
+// bounds, so the parser always produces an allocate-shape-spec-list, and
+// expression semantics rewrites it into an allocate-shape-bounds-spec.
+struct AllocateShapeBoundsSpec {
+  TUPLE_CLASS_BOILERPLATE(AllocateShapeBoundsSpec);
+  std::tuple<std::optional<IntExpr>, IntExpr> t;
+};
+
+struct AllocateShapeSpecListOrBounds {
+  UNION_CLASS_BOILERPLATE(AllocateShapeSpecListOrBounds);
+  std::variant<std::list<AllocateShapeSpec>, AllocateShapeBoundsSpec> u;
+};
+
 struct Allocation {
   TUPLE_CLASS_BOILERPLATE(Allocation);
-  std::tuple<AllocateObject, std::list<AllocateShapeSpec>,
+  std::tuple<AllocateObject, AllocateShapeSpecListOrBounds,
       std::optional<AllocateCoarraySpec>>
       t;
 };
@@ -2988,7 +3028,7 @@ struct ModuleSubprogram {
       common::Indirection<SubroutineSubprogram>,
       common::Indirection<SeparateModuleSubprogram>,
       common::Indirection<OpenACCRoutineConstruct>,
-      common::Indirection<CompilerDirective>>
+      common::Indirection<CompilerDirective>, ErrorRecovery>
       u;
 };
 
@@ -3245,7 +3285,7 @@ struct InterfaceSpecification {
   UNION_CLASS_BOILERPLATE(InterfaceSpecification);
   std::variant<InterfaceBody, Statement<ProcedureStmt>,
       common::Indirection<CompilerDirective>,
-      common::Indirection<OpenACCRoutineConstruct>>
+      common::Indirection<OpenACCRoutineConstruct>, ErrorRecovery>
       u;
 };
 
@@ -3428,6 +3468,8 @@ struct StmtFunctionStmt {
 // !DIR$ INLINEALWAYS
 // !DIR$ IVDEP
 // !DIR$ SIMD
+// !DIR$ ALIGN(n) [::] name-list
+// !DIR$ ATTRIBUTES ALIGN : n [::] name-list
 // !DIR$ <anything else>
 struct CompilerDirective {
   UNION_CLASS_BOILERPLATE(CompilerDirective);
@@ -3441,6 +3483,12 @@ struct CompilerDirective {
   struct AssumeAligned {
     TUPLE_CLASS_BOILERPLATE(AssumeAligned);
     std::tuple<common::Indirection<Designator>, uint64_t> t;
+  };
+  // !DIR$ ALIGN(n) [::] name-list, also spelled
+  // !DIR$ ATTRIBUTES ALIGN : n [::] name-list
+  struct Align {
+    TUPLE_CLASS_BOILERPLATE(Align);
+    std::tuple<std::uint64_t, std::list<Name>> t;
   };
   EMPTY_CLASS(VectorAlways);
   struct VectorLength {
@@ -3479,7 +3527,7 @@ struct CompilerDirective {
   std::variant<std::list<IgnoreTKR>, LoopCount, std::list<AssumeAligned>,
       VectorAlways, VectorLength, std::list<NameValue>, Unroll, UnrollAndJam,
       Unrecognized, NoVector, NoUnroll, NoUnrollAndJam, ForceInline, Inline,
-      NoInline, InlineAlways, Prefetch, IVDep, Simd>
+      NoInline, InlineAlways, Prefetch, IVDep, Simd, Align>
       u;
 };
 
@@ -3676,6 +3724,7 @@ struct OmpStylizedExpression {
 //    + | * | .AND. | .OR. | .EQV. | .NEQV. |       // since 4.5
 //    MIN | MAX | IAND | IOR | IEOR                 // since 4.5
 struct OmpReductionIdentifier {
+  static constexpr auto Id = llvm::omp::Modifier::ReductionIdentifier;
   UNION_CLASS_BOILERPLATE(OmpReductionIdentifier);
   std::variant<DefinedOperator, ProcedureDesignator> u;
 };
@@ -3882,6 +3931,7 @@ struct OmpTraitSetSelector {
 // context-selector-specification ->
 //    trait-set-selector, ...
 struct OmpContextSelectorSpecification { // Modifier
+  static constexpr auto Id = llvm::omp::Modifier::ContextSelector;
   CharBlock source;
   WRAPPER_CLASS_BOILERPLATE(
       OmpContextSelectorSpecification, std::list<OmpTraitSetSelector>);
@@ -3906,6 +3956,7 @@ inline namespace modifier {
 // };
 
 struct OmpAccessGroup {
+  static constexpr auto Id = llvm::omp::Modifier::AccessGroup;
   ENUM_CLASS(Value, Cgroup);
   WRAPPER_CLASS_BOILERPLATE(OmpAccessGroup, Value);
 };
@@ -3916,6 +3967,7 @@ struct OmpAccessGroup {
 //    NOTHING |                                     // since 5.1
 //    NEED_DEVICE_PTR                               // since 5.1
 struct OmpAdjustOp {
+  static constexpr auto Id = llvm::omp::Modifier::AdjustOp;
   ENUM_CLASS(Value, Nothing, Need_Device_Ptr)
   WRAPPER_CLASS_BOILERPLATE(OmpAdjustOp, Value);
 };
@@ -3925,6 +3977,7 @@ struct OmpAdjustOp {
 // alignment ->
 //    scalar-integer-expression                     // since 4.5
 struct OmpAlignment {
+  static constexpr auto Id = llvm::omp::Modifier::Alignment;
   WRAPPER_CLASS_BOILERPLATE(OmpAlignment, ScalarIntExpr);
 };
 
@@ -3933,6 +3986,7 @@ struct OmpAlignment {
 // align-modifier ->
 //    ALIGN(alignment)                              // since 5.1
 struct OmpAlignModifier {
+  static constexpr auto Id = llvm::omp::Modifier::AlignModifier;
   WRAPPER_CLASS_BOILERPLATE(OmpAlignModifier, ScalarIntExpr);
 };
 
@@ -3941,6 +3995,7 @@ struct OmpAlignModifier {
 // allocator-simple-modifier ->
 //    allocator                                     // since 5.0
 struct OmpAllocatorSimpleModifier {
+  static constexpr auto Id = llvm::omp::Modifier::AllocatorSimpleModifier;
   WRAPPER_CLASS_BOILERPLATE(OmpAllocatorSimpleModifier, ScalarIntExpr);
 };
 
@@ -3949,6 +4004,7 @@ struct OmpAllocatorSimpleModifier {
 // allocator-complex-modifier ->
 //    ALLOCATOR(allocator)                          // since 5.1
 struct OmpAllocatorComplexModifier {
+  static constexpr auto Id = llvm::omp::Modifier::AllocatorComplexModifier;
   WRAPPER_CLASS_BOILERPLATE(OmpAllocatorComplexModifier, ScalarIntExpr);
 };
 
@@ -3961,6 +4017,7 @@ struct OmpAllocatorComplexModifier {
 // Until 5.2, it was a part of map-type-modifier. Since 6.0 the
 // map-type-modifier has been split into individual modifiers.
 struct OmpAlwaysModifier {
+  static constexpr auto Id = llvm::omp::Modifier::AlwaysModifier;
   ENUM_CLASS(Value, Always)
   WRAPPER_CLASS_BOILERPLATE(OmpAlwaysModifier, Value);
 };
@@ -3973,6 +4030,7 @@ struct OmpAlwaysModifier {
 // attachment-mode ->
 //    ALWAYS | AUTO | NEVER
 struct OmpAttachModifier {
+  static constexpr auto Id = llvm::omp::Modifier::AttachModifier;
   ENUM_CLASS(Value, Always, Never, Auto)
   WRAPPER_CLASS_BOILERPLATE(OmpAttachModifier, Value);
 };
@@ -3983,6 +4041,7 @@ struct OmpAttachModifier {
 //    automap                                       // since 6.0
 //
 struct OmpAutomapModifier {
+  static constexpr auto Id = llvm::omp::Modifier::AutomapModifier;
   ENUM_CLASS(Value, Automap);
   WRAPPER_CLASS_BOILERPLATE(OmpAutomapModifier, Value);
 };
@@ -3994,6 +4053,7 @@ struct OmpAutomapModifier {
 //
 // Prior to 5.2 "chunk-modifier" was a part of "modifier" on SCHEDULE clause.
 struct OmpChunkModifier {
+  static constexpr auto Id = llvm::omp::Modifier::ChunkModifier;
   ENUM_CLASS(Value, Simd)
   WRAPPER_CLASS_BOILERPLATE(OmpChunkModifier, Value);
 };
@@ -4007,6 +4067,7 @@ struct OmpChunkModifier {
 // Until 5.2, it was a part of map-type-modifier. Since 6.0 the
 // map-type-modifier has been split into individual modifiers.
 struct OmpCloseModifier {
+  static constexpr auto Id = llvm::omp::Modifier::CloseModifier;
   ENUM_CLASS(Value, Close)
   WRAPPER_CLASS_BOILERPLATE(OmpCloseModifier, Value);
 };
@@ -4019,6 +4080,7 @@ struct OmpCloseModifier {
 //
 // Until 5.2, it was a part of map-type.
 struct OmpDeleteModifier {
+  static constexpr auto Id = llvm::omp::Modifier::DeleteModifier;
   ENUM_CLASS(Value, Delete)
   WRAPPER_CLASS_BOILERPLATE(OmpDeleteModifier, Value);
 };
@@ -4040,6 +4102,7 @@ struct OmpDeleteModifier {
 // vector). This would accept the vector "i, j, k" (although interpreted
 // incorrectly), while flagging a syntax error for "i+1, j, k".
 struct OmpDependenceType {
+  static constexpr auto Id = llvm::omp::Modifier::DependenceType;
   ENUM_CLASS(Value, Sink, Source);
   WRAPPER_CLASS_BOILERPLATE(OmpDependenceType, Value);
 };
@@ -4051,6 +4114,7 @@ struct OmpDependenceType {
 // keyword ->
 //    IN | INOUT | INOUTSET | MUTEXINOUTSET | OUT   // since 6.0
 struct OmpDepinfoModifier {
+  static constexpr auto Id = llvm::omp::Modifier::DepinfoModifier;
   using Value = common::OmpDependenceKind;
   TUPLE_CLASS_BOILERPLATE(OmpDepinfoModifier);
   std::tuple<Value, OmpObject> t;
@@ -4061,6 +4125,7 @@ struct OmpDepinfoModifier {
 // device-modifier ->
 //    ANCESTOR | DEVICE_NUM                         // since 5.0
 struct OmpDeviceModifier {
+  static constexpr auto Id = llvm::omp::Modifier::DeviceModifier;
   ENUM_CLASS(Value, Ancestor, Device_Num)
   WRAPPER_CLASS_BOILERPLATE(OmpDeviceModifier, Value);
 };
@@ -4070,6 +4135,7 @@ struct OmpDeviceModifier {
 // dims-modifier ->
 //   constant integer expression                    // since 6.1
 struct OmpDimsModifier {
+  static constexpr auto Id = llvm::omp::Modifier::DimsModifier;
   WRAPPER_CLASS_BOILERPLATE(OmpDimsModifier, ScalarIntConstantExpr);
 };
 
@@ -4087,21 +4153,19 @@ struct OmpDimsModifier {
 // the directive-name-modifier. For the sake of uniformity CANCEL can be
 // considered a valid value in 4.5 as well.
 struct OmpDirectiveNameModifier : public OmpDirectiveName {
+  static constexpr auto Id = llvm::omp::Modifier::DirectiveNameModifier;
   INHERITED_WRAPPER_CLASS_BOILERPLATE(
       OmpDirectiveNameModifier, OmpDirectiveName);
 };
 
-// Ref: [5.1:205-209], [5.2:166-168]
+// Ref: [5.2:166-168]
 //
-// motion-modifier ->
-//    PRESENT |                                     // since 5.0, until 5.0
-//    mapper | iterator
 // expectation ->
-//    PRESENT                                       // since 5.1
-//
+//    PRESENT                                       // since 5.2, until 5.2
 // The PRESENT value was a part of motion-modifier in 5.1, and became a
 // value of expectation in 5.2.
 struct OmpExpectation {
+  static constexpr auto Id = llvm::omp::Modifier::Expectation;
   ENUM_CLASS(Value, Present);
   WRAPPER_CLASS_BOILERPLATE(OmpExpectation, Value);
 };
@@ -4113,6 +4177,7 @@ struct OmpExpectation {
 // fallback-mode ->
 //    ABORT | DEFAULT_MEM | NULL                    // since 6.1
 struct OmpFallbackModifier {
+  static constexpr auto Id = llvm::omp::Modifier::FallbackModifier;
   ENUM_CLASS(Value, Abort, Default_Mem, Null);
   WRAPPER_CLASS_BOILERPLATE(OmpFallbackModifier, Value);
 };
@@ -4124,6 +4189,7 @@ struct OmpFallbackModifier {
 //    TARGETSYNC
 // There can be at most only two interop-type.
 struct OmpInteropType {
+  static constexpr auto Id = llvm::omp::Modifier::InteropType;
   ENUM_CLASS(Value, Target, Targetsync)
   WRAPPER_CLASS_BOILERPLATE(OmpInteropType, Value);
 };
@@ -4146,6 +4212,7 @@ struct OmpIteratorSpecifier {
 // iterator-modifier ->
 //    ITERATOR(iterator-specifier [, ...])          // since 5.0
 struct OmpIterator {
+  static constexpr auto Id = llvm::omp::Modifier::Iterator;
   WRAPPER_CLASS_BOILERPLATE(OmpIterator, std::list<OmpIteratorSpecifier>);
 };
 
@@ -4154,6 +4221,7 @@ struct OmpIterator {
 // lastprivate-modifier ->
 //    CONDITIONAL                                   // since 5.0
 struct OmpLastprivateModifier {
+  static constexpr auto Id = llvm::omp::Modifier::LastprivateModifier;
   ENUM_CLASS(Value, Conditional)
   WRAPPER_CLASS_BOILERPLATE(OmpLastprivateModifier, Value);
 };
@@ -4163,6 +4231,7 @@ struct OmpLastprivateModifier {
 // linear-modifier ->
 //    REF | UVAL | VAL                              // since 4.5
 struct OmpLinearModifier {
+  static constexpr auto Id = llvm::omp::Modifier::LinearModifier;
   ENUM_CLASS(Value, Ref, Uval, Val);
   WRAPPER_CLASS_BOILERPLATE(OmpLinearModifier, Value);
 };
@@ -4172,6 +4241,7 @@ struct OmpLinearModifier {
 // linear-stepr ->
 //    integer-expresion                             // since 4.5, until 5.1
 struct OmpLinearStep {
+  static constexpr auto Id = llvm::omp::Modifier::LinearStep;
   WRAPPER_CLASS_BOILERPLATE(OmpLinearStep, ScalarIntExpr);
 };
 
@@ -4186,6 +4256,7 @@ struct OmpLinearStep {
 //    UNROLLED
 //    [( ScalarIntConstantExpr-list )]
 struct OmpLoopModifier {
+  static constexpr auto Id = llvm::omp::Modifier::LoopModifier;
   TUPLE_CLASS_BOILERPLATE(OmpLoopModifier);
   std::tuple<llvm::omp::LoopModifier,
       std::optional<std::list<ScalarIntConstantExpr>>>
@@ -4198,6 +4269,7 @@ struct OmpLoopModifier {
 // lower-bound ->
 //    scalar-integer-expression                     // since 5.1
 struct OmpLowerBound {
+  static constexpr auto Id = llvm::omp::Modifier::LowerBound;
   WRAPPER_CLASS_BOILERPLATE(OmpLowerBound, ScalarIntExpr);
 };
 
@@ -4206,6 +4278,7 @@ struct OmpLowerBound {
 // mapper ->
 //    identifier                                    // since 4.5
 struct OmpMapper {
+  static constexpr auto Id = llvm::omp::Modifier::Mapper;
   WRAPPER_CLASS_BOILERPLATE(OmpMapper, Name);
 };
 
@@ -4219,6 +4292,7 @@ struct OmpMapper {
 //
 // Since 6.0 DELETE is a separate delete-modifier.
 struct OmpMapType {
+  static constexpr auto Id = llvm::omp::Modifier::MapType;
   ENUM_CLASS(Value, Alloc, Delete, From, Release, Storage, To, Tofrom);
   WRAPPER_CLASS_BOILERPLATE(OmpMapType, Value);
 };
@@ -4231,6 +4305,7 @@ struct OmpMapType {
 //    PRESENT                                       // since 5.1, until 5.2
 // Since 6.0 the map-type-modifier has been split into individual modifiers.
 struct OmpMapTypeModifier {
+  static constexpr auto Id = llvm::omp::Modifier::MapTypeModifier;
   ENUM_CLASS(Value, Always, Close, Present)
   WRAPPER_CLASS_BOILERPLATE(OmpMapTypeModifier, Value);
 };
@@ -4240,6 +4315,7 @@ struct OmpMapTypeModifier {
 // mem-space ->
 //    MEMSPACE(memspace-handle)                     // since 5.2
 struct OmpMemSpace {
+  static constexpr auto Id = llvm::omp::Modifier::MemSpace;
   WRAPPER_CLASS_BOILERPLATE(OmpMemSpace, ScalarIntExpr);
 };
 
@@ -4252,6 +4328,7 @@ struct OmpMemSpace {
 // so it should be a modifier group rather than a modifier. Both iterator
 // and mapper are separate modifiers.
 struct OmpMotionModifier {
+  static constexpr auto Id = llvm::omp::Modifier::MotionModifier;
   ENUM_CLASS(Value, Present)
   WRAPPER_CLASS_BOILERPLATE(OmpMotionModifier, Value);
 };
@@ -4267,6 +4344,7 @@ struct OmpMotionModifier {
 // Since 5.2 "modifier" was replaced with "ordering-modifier" and "chunk-
 // modifier".
 struct OmpOrderingModifier {
+  static constexpr auto Id = llvm::omp::Modifier::OrderingModifier;
   ENUM_CLASS(Value, Monotonic, Nonmonotonic, Simd)
   WRAPPER_CLASS_BOILERPLATE(OmpOrderingModifier, Value);
 };
@@ -4276,6 +4354,7 @@ struct OmpOrderingModifier {
 // order-modifier ->
 //    REPRODUCIBLE | UNCONSTRAINED                  // since 5.1
 struct OmpOrderModifier {
+  static constexpr auto Id = llvm::omp::Modifier::OrderModifier;
   ENUM_CLASS(Value, Reproducible, Unconstrained)
   WRAPPER_CLASS_BOILERPLATE(OmpOrderModifier, Value);
 };
@@ -4310,6 +4389,7 @@ struct OmpPreferenceSpecification {
 // prefer-type ->                                   // since 5.1
 //    PREFER_TYPE(preference-specification...)
 struct OmpPreferType {
+  static constexpr auto Id = llvm::omp::Modifier::PreferType;
   WRAPPER_CLASS_BOILERPLATE(
       OmpPreferType, std::list<OmpPreferenceSpecification>);
 };
@@ -4319,6 +4399,7 @@ struct OmpPreferType {
 // prescriptiveness ->
 //    STRICT                                        // since 5.1
 struct OmpPrescriptiveness {
+  static constexpr auto Id = llvm::omp::Modifier::Prescriptiveness;
   ENUM_CLASS(Value, Strict)
   WRAPPER_CLASS_BOILERPLATE(OmpPrescriptiveness, Value);
 };
@@ -4328,6 +4409,7 @@ struct OmpPrescriptiveness {
 // present-modifier ->
 //    PRESENT                                       // since 6.0
 struct OmpPresentModifier {
+  static constexpr auto Id = llvm::omp::Modifier::PresentModifier;
   ENUM_CLASS(Value, Present)
   WRAPPER_CLASS_BOILERPLATE(OmpPresentModifier, Value);
 };
@@ -4337,6 +4419,7 @@ struct OmpPresentModifier {
 // reduction-modifier ->
 //    DEFAULT | INSCAN | TASK                       // since 5.0
 struct OmpReductionModifier {
+  static constexpr auto Id = llvm::omp::Modifier::ReductionModifier;
   ENUM_CLASS(Value, Default, Inscan, Task);
   WRAPPER_CLASS_BOILERPLATE(OmpReductionModifier, Value);
 };
@@ -4347,6 +4430,7 @@ struct OmpReductionModifier {
 //    REF_PTEE | REF_PTR | REF_PTR_PTEE             // since 6.0
 //
 struct OmpRefModifier {
+  static constexpr auto Id = llvm::omp::Modifier::RefModifier;
   ENUM_CLASS(Value, Ref_Ptee, Ref_Ptr, Ref_Ptr_Ptee)
   WRAPPER_CLASS_BOILERPLATE(OmpRefModifier, Value);
 };
@@ -4357,6 +4441,7 @@ struct OmpRefModifier {
 //    SELF                                          // since 6.0
 //
 struct OmpSelfModifier {
+  static constexpr auto Id = llvm::omp::Modifier::SelfModifier;
   ENUM_CLASS(Value, Self)
   WRAPPER_CLASS_BOILERPLATE(OmpSelfModifier, Value);
 };
@@ -4366,6 +4451,7 @@ struct OmpSelfModifier {
 // step-complex-modifier ->
 //    STEP(integer-expression)                      // since 5.2
 struct OmpStepComplexModifier {
+  static constexpr auto Id = llvm::omp::Modifier::StepComplexModifier;
   WRAPPER_CLASS_BOILERPLATE(OmpStepComplexModifier, ScalarIntExpr);
 };
 
@@ -4374,6 +4460,7 @@ struct OmpStepComplexModifier {
 // step-simple-modifier ->
 //    integer-expresion                             // since 5.2
 struct OmpStepSimpleModifier {
+  static constexpr auto Id = llvm::omp::Modifier::StepSimpleModifier;
   WRAPPER_CLASS_BOILERPLATE(OmpStepSimpleModifier, ScalarIntExpr);
 };
 
@@ -4384,6 +4471,7 @@ struct OmpStepSimpleModifier {
 //    MUTEXINOUTSET | DEPOBJ |                      // since 5.0
 //    INOUTSET                                      // since 5.2
 struct OmpTaskDependenceType {
+  static constexpr auto Id = llvm::omp::Modifier::TaskDependenceType;
   using Value = common::OmpDependenceKind;
   WRAPPER_CLASS_BOILERPLATE(OmpTaskDependenceType, Value);
 };
@@ -4393,6 +4481,7 @@ struct OmpTaskDependenceType {
 // traits-array ->
 //    TRAITS(traits-array)                          // since 5.2
 struct OmpTraitsArray {
+  static constexpr auto Id = llvm::omp::Modifier::TraitsArray;
   WRAPPER_CLASS_BOILERPLATE(OmpTraitsArray, common::Indirection<Expr>);
 };
 
@@ -4403,6 +4492,7 @@ struct OmpTraitsArray {
 //    AGGREGATE | ALLOCATABLE | POINTER |           // since 5.0
 //    ALL                                           // since 5.2
 struct OmpVariableCategory {
+  static constexpr auto Id = llvm::omp::Modifier::VariableCategory;
   ENUM_CLASS(Value, Aggregate, All, Allocatable, Pointer, Scalar)
   WRAPPER_CLASS_BOILERPLATE(OmpVariableCategory, Value);
 };
@@ -4412,10 +4502,8 @@ struct OmpVariableCategory {
 //
 // ompx-hold-modifier ->
 //    OMPX_HOLD                                     // since 4.5
-//
-// Until 5.2, it was a part of map-type-modifier. Since 6.0 the
-// map-type-modifier has been split into individual modifiers.
 struct OmpxHoldModifier {
+  static constexpr auto Id = llvm::omp::Modifier::OmpxHoldModifier;
   ENUM_CLASS(Value, Ompx_Hold)
   WRAPPER_CLASS_BOILERPLATE(OmpxHoldModifier, Value);
 };
@@ -4609,6 +4697,7 @@ struct OmpIterationOffset {
 // iteration ->
 //    induction-variable [iteration-offset]         // since 4.5
 struct OmpIteration {
+  CharBlock source;
   TUPLE_CLASS_BOILERPLATE(OmpIteration);
   std::tuple<Name, std::optional<OmpIterationOffset>> t;
 };
@@ -4932,20 +5021,24 @@ struct OmpMessageClause {
   WRAPPER_CLASS_BOILERPLATE(OmpMessageClause, Expr);
 };
 
-// Ref: [5.2: 214]
+// Ref: [5.2:214], [6.0:365]
 //
-// no_openmp_clause -> NO_OPENMP
-EMPTY_CLASS(OmpNoOpenMPClause);
+// no_openmp_clause -> NO_OPENMP[(can_assume)]
+struct OmpNoOpenMPClause {
+  WRAPPER_CLASS_BOILERPLATE(OmpNoOpenMPClause, ScalarLogicalConstantExpr);
+};
 
 // Ref: [5.2: 214]
 //
 // no_openmp_routines_clause -> NO_OPENMP_ROUTINES
 EMPTY_CLASS(OmpNoOpenMPRoutinesClause);
 
-// Ref: [5.2: 214]
+// Ref: [5.2:214], [6.0:367]
 //
-// no_parallelism_clause -> NO_PARALELISM
-EMPTY_CLASS(OmpNoParallelismClause);
+// no_parallelism_clause -> NO_PARALLELISM [(scalar-logical-const-expr)]
+struct OmpNoParallelismClause {
+  WRAPPER_CLASS_BOILERPLATE(OmpNoParallelismClause, ScalarLogicalConstantExpr);
+};
 
 // Ref: [4.5:87-91], [5.0:140-146], [5.1:166-171], [5.2:270]
 //
@@ -5775,6 +5868,25 @@ struct AccGangArg {
 
 struct AccGangArgList {
   WRAPPER_CLASS_BOILERPLATE(AccGangArgList, std::list<AccGangArg>);
+};
+
+// [length:]int-expr, static:size-expr, unroll:size-expr
+struct AccVectorArg {
+  UNION_CLASS_BOILERPLATE(AccVectorArg);
+  WRAPPER_CLASS(Length, ScalarIntExpr);
+  WRAPPER_CLASS(Static, AccSizeExpr);
+  WRAPPER_CLASS(Unroll, AccSizeExpr);
+  std::variant<Length, Static, Unroll> u;
+  CharBlock source;
+};
+
+struct AccVectorArgList {
+  WRAPPER_CLASS_BOILERPLATE(AccVectorArgList, std::list<AccVectorArg>);
+};
+
+// unroll:size-expr
+struct AccSeqArg {
+  WRAPPER_CLASS_BOILERPLATE(AccSeqArg, AccSizeExpr);
 };
 
 struct AccCollapseArg {

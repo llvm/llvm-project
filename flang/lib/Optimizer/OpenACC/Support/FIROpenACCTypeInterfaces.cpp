@@ -27,10 +27,12 @@
 #include "flang/Optimizer/Support/Utils.h"
 #include "flang/Optimizer/Transforms/FIRToMemRefTypeConverter.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/OpenACC/OpenACC.h"
 #include "mlir/Dialect/OpenACC/OpenACCUtils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Support/LLVM.h"
+#include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/CommandLine.h"
@@ -99,6 +101,11 @@ std::optional<llvm::TypeSize> OpenACCMappableModel<Ty>::getSizeInBytes(
   // If the type enclosed is a mappable type, then have it provide the size.
   if (auto mappableTy = mlir::dyn_cast<mlir::acc::MappableType>(eleTy))
     return mappableTy.getSizeInBytes(var, accBounds, dataLayout);
+
+  // Procedure pointers map as a single address-sized slot.
+  if (mlir::isa<mlir::FunctionType>(eleTy))
+    return llvm::TypeSize::getFixed(dataLayout.getTypeSize(
+        mlir::LLVM::LLVMPointerType::get(type.getContext())));
 
   // Dynamic extents or unknown ranks generally do not have compile-time
   // computable dimensions.
@@ -543,7 +550,19 @@ OpenACCMappableModel<fir::PointerType>::getTypeCategory(mlir::Type type,
 template <typename Ty>
 mlir::acc::VariableInfoAttr OpenACCMappableModel<Ty>::genPrivateVariableInfo(
     mlir::Type type, mlir::TypedValue<mlir::acc::MappableType> var) const {
-  hlfir::Entity entity{var};
+  // A variable may already be captured by a data clause operation, for
+  // instance when privatization is applied to the result of an earlier
+  // clause. The Fortran properties belong to the variable that operation was
+  // created from, so walk back to it.
+  mlir::Value hostVar = var;
+  while (mlir::Operation *definingOp = hostVar.getDefiningOp()) {
+    mlir::Value clauseVar = mlir::acc::getVar(definingOp);
+    if (!clauseVar)
+      break;
+    hostVar = clauseVar;
+  }
+
+  hlfir::Entity entity{hostVar};
   return fir::OpenACCFortranVariableInfoAttr::get(var.getContext(),
                                                   entity.mayBeOptional());
 }
@@ -616,6 +635,50 @@ OpenACCPointerLikeModel<fir::LLVMPointerType>::getPointeeTypeCategory(
   return categorizePointee(pointer, varPtr, varType);
 }
 
+// Index of the last dimension whose extent is not known to be 1, or nullopt
+// when every extent is a constant 1. Dimensions after it hold a single index,
+// so they do not affect addressing.
+static std::optional<unsigned> getLastNonUnitDim(mlir::ValueRange extents) {
+  std::optional<unsigned> lastNonUnitDim;
+  for (unsigned dim = 0; dim < extents.size(); ++dim) {
+    std::optional<llvm::APInt> cstExtent = fir::getIntIfConstant(extents[dim]);
+    if (!cstExtent || !cstExtent->isOne())
+      lastNonUnitDim = dim;
+  }
+  return lastNonUnitDim;
+}
+
+// True when the section of the contiguous array `entity` described by
+// `triplets` and `extents` is known to be contiguous: every dimension before
+// the last non-unit one spans its whole extent, and that dimension has a unit
+// step.
+static bool isContiguousSection(hlfir::Entity entity,
+                                const hlfir::DesignateOp::Subscripts &triplets,
+                                mlir::ValueRange extents) {
+  std::optional<unsigned> lastNonUnitDim = getLastNonUnitDim(extents);
+  if (!lastNonUnitDim)
+    return true;
+  auto seqTy =
+      mlir::dyn_cast<fir::SequenceType>(entity.getElementOrSequenceType());
+  if (!seqTy)
+    return false;
+  auto isConstant = [](mlir::Value value, std::int64_t expected) {
+    std::optional<llvm::APInt> cst = fir::getIntIfConstant(value);
+    return cst && cst->trySExtValue() == expected;
+  };
+  const auto &triplet =
+      std::get<hlfir::DesignateOp::Triplet>(triplets[*lastNonUnitDim]);
+  if (!isConstant(std::get<2>(triplet), 1))
+    return false;
+  for (unsigned dim = 0; dim < *lastNonUnitDim; ++dim) {
+    std::int64_t arrayExtent = seqTy.getShape()[dim];
+    if (arrayExtent == fir::SequenceType::getUnknownExtent() ||
+        !isConstant(extents[dim], arrayExtent))
+      return false;
+  }
+  return true;
+}
+
 static hlfir::Entity
 genDesignateWithTriplets(fir::FirOpBuilder &builder, mlir::Location loc,
                          hlfir::Entity &entity,
@@ -642,8 +705,9 @@ genDesignateWithTriplets(fir::FirOpBuilder &builder, mlir::Location loc,
   mlir::Type eleTy = entity.getFortranElementType();
   auto seqTy = fir::SequenceType::get(resultTypeShape, eleTy);
   bool isVolatile = fir::isa_volatile_type(entity.getType());
-  bool resultNeedsBox =
-      llvm::isa<fir::BaseBoxType>(entity.getType()) || !shapeIsConstant;
+  bool resultNeedsBox = llvm::isa<fir::BaseBoxType>(entity.getType()) ||
+                        !shapeIsConstant ||
+                        !isContiguousSection(entity, triplets, extents);
   bool isPolymorphic = fir::isPolymorphicType(entity.getType());
   mlir::Type resultType;
   if (isPolymorphic) {
@@ -750,10 +814,16 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
   fir::FirOpBuilder builder(mlirBuilder, mod);
 
   hlfir::Entity inputVar = hlfir::Entity{var};
-  bool preservePointerAllocation =
-      fir::isPointerType(inputVar.getType()) && bounds.empty();
+  // Whole POINTER/ALLOCATABLE: allocate private storage only when the source
+  // is associated or allocated, so the private copy stays null otherwise.
+  // A reduction identity is stored only into that allocated storage.
+  // Reduction init yields only the private variable, so its destroy reloads
+  // that descriptor. Private and firstprivate also yield the allocation.
+  bool preserveNullAllocation =
+      bounds.empty() && (fir::isPointerType(inputVar.getType()) ||
+                         fir::isAllocatableType(inputVar.getType()));
   mlir::Type pointerAllocationType;
-  if (preservePointerAllocation)
+  if (preserveNullAllocation)
     pointerAllocationType =
         fir::HeapType::get(inputVar.getElementOrSequenceType());
 
@@ -769,7 +839,8 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
       mlir::Value cond =
           fir::IsPresentOp::create(builder, loc, builder.getI1Type(), var);
       llvm::SmallVector<mlir::Type> resultTypes{type};
-      if (preservePointerAllocation)
+      // Reduction init cannot yield the allocation alongside the variable.
+      if (preserveNullAllocation && !initVal)
         resultTypes.push_back(pointerAllocationType);
       optIfOp = fir::IfOp::create(builder, loc, resultTypes, cond,
                                   /*withElseRegion=*/true);
@@ -819,12 +890,19 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
       !boundsAreAllConstants(bounds);
   if (!bounds.empty() && !isDynamicSectionOfStaticSizeArray) {
     allocateSection = true;
-    hlfir::DesignateOp::Subscripts triplets;
     std::tie(tempShape, tempExtents) =
         computeSectionShapeAndExtents(builder, loc, bounds);
-    triplets = genTripletsFromAccBounds(builder, loc, bounds, dereferencedVar);
-    privatizedVar = genDesignateWithTriplets(builder, loc, dereferencedVar,
-                                             triplets, tempShape, tempExtents);
+    //  Step 4 rebuilds the descriptor with the input's extents, so the storage
+    //  must have the input's strides: keep the whole extent of every dimension
+    //  but the last, and only shrink the last non-unit one to the section.
+    unsigned lastNonUnitDim = getLastNonUnitDim(tempExtents).value_or(0);
+    // If all dims are unit, or only dim 0 is non-unit, we can use the section
+    // without inflation
+    if (lastNonUnitDim > 0) {
+      for (unsigned dim = 0; dim < lastNonUnitDim; ++dim)
+        tempExtents[dim] = hlfir::genExtent(loc, builder, dereferencedVar, dim);
+      tempShape = fir::ShapeOp::create(builder, loc, tempExtents);
+    }
   } else if (privatizedVar.getRank() > 0) {
     mlir::Value shape = hlfir::genShape(loc, builder, privatizedVar);
     tempExtents = hlfir::getExplicitExtentsFromShape(shape, builder);
@@ -833,6 +911,18 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
   llvm::SmallVector<mlir::Value> typeParams;
   hlfir::genLengthParameters(loc, builder, privatizedVar, typeParams);
   mlir::Type baseType = privatizedVar.getElementOrSequenceType();
+  if (allocateSection) {
+    fir::SequenceType::Shape allocShape;
+    for (mlir::Value extent : tempExtents) {
+      std::optional<llvm::APInt> cstExtent = fir::getIntIfConstant(extent);
+      std::optional<std::int64_t> cstExtent64 =
+          cstExtent ? cstExtent->trySExtValue() : std::nullopt;
+      allocShape.push_back(
+          cstExtent64.value_or(fir::SequenceType::getUnknownExtent()));
+    }
+    baseType = fir::SequenceType::get(allocShape,
+                                      dereferencedVar.getFortranElementType());
+  }
   // Step2: Create a temporary allocation for the privatized part.
 
   // Create a `var_name` attribute with a placeholder value to be
@@ -854,16 +944,30 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
     // array POINTER and ALLOCATABLE always have dynamic size. Constant sections
     // of POINTER/ALLOCATABLE can use alloca since only part of the data is
     // privatized (it makes no sense to deallocate them).
-    if (preservePointerAllocation) {
+    if (preserveNullAllocation) {
       mlir::Value originalAddr =
           hlfir::genVariableRawAddress(loc, builder, inputVar);
       mlir::Value isAssociated = builder.genIsNotNullAddr(loc, originalAddr);
       auto ifOp = fir::IfOp::create(
           builder, loc, mlir::TypeRange{pointerAllocationType}, isAssociated,
           /*withElseRegion=*/true);
+      ifOp.setUnlikelyIfWeights(/*unlikelyElse=*/true);
       builder.setInsertionPointToStart(&ifOp.getThenRegion().front());
       mlir::Value privateAllocation = builder.createHeapTemporary(
           loc, baseType, varName, tempExtents, typeParams, {placeholderAttr});
+      // The identity is stored only when storage was allocated. Storing it
+      // after the branch would write through the null result.
+      if (initVal) {
+        mlir::Value tempEntity = privateAllocation;
+        if (fir::hasDynamicSize(baseType))
+          tempEntity = fir::EmboxOp::create(
+              builder, loc, fir::BoxType::get(baseType), privateAllocation,
+              tempShape, /*slice=*/mlir::Value{}, typeParams);
+        hlfir::genNoAliasAssignment(loc, builder, hlfir::Entity{initVal},
+                                    hlfir::Entity{tempEntity},
+                                    /*emitWorkshareLoop=*/false,
+                                    /*temporaryLHS=*/true);
+      }
       fir::ResultOp::create(builder, loc, privateAllocation);
       builder.setInsertionPointToStart(&ifOp.getElseRegion().front());
       fir::ResultOp::create(
@@ -875,7 +979,7 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
                                           typeParams, {placeholderAttr});
     }
     needsDestroy = true;
-    if (preservePointerAllocation) {
+    if (preserveNullAllocation && !initVal) {
       assert(alloc.getType() == pointerAllocationType &&
              "unexpected private pointer allocation type");
       pointerAllocation = alloc;
@@ -885,7 +989,8 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
                                     typeParams, {placeholderAttr});
   }
   // Step3: Assign the initial value to the privatized part if any.
-  if (initVal) {
+  // Pointer and allocatable reductions assign inside the allocated branch.
+  if (initVal && !preserveNullAllocation) {
     mlir::Value tempEntity = alloc;
     if (fir::hasDynamicSize(baseType))
       tempEntity =
@@ -978,24 +1083,32 @@ mlir::Value OpenACCMappableModel<Ty>::generatePrivateInit(
     } else {
       retVal = box;
     }
+  } else if (retVal.getType() != type) {
+    // createTemporary / createHeapTemporary produce !fir.ref storage. Bare
+    // !fir.ptr / !fir.heap recipe types need a convert so fir.result and
+    // acc.yield match the parent recipe type.
+    retVal = builder.createConvert(loc, type, retVal);
   }
 
+  // Private and firstprivate destroy receives the allocation directly.
+  // A reduction yields only the private variable.
+  bool yieldAllocation = preserveNullAllocation && !initVal;
   if (mayBeOptional) {
     llvm::SmallVector<mlir::Value> thenResults{retVal};
-    if (preservePointerAllocation)
+    if (yieldAllocation)
       thenResults.push_back(pointerAllocation);
     fir::ResultOp::create(builder, loc, thenResults);
     builder.setInsertionPointToStart(&optIfOp->getElseRegion().front());
     mlir::Value absent = fir::AbsentOp::create(builder, loc, type);
     llvm::SmallVector<mlir::Value> elseResults{absent};
-    if (preservePointerAllocation)
+    if (yieldAllocation)
       elseResults.push_back(
           builder.createNullConstant(loc, pointerAllocationType));
     fir::ResultOp::create(builder, loc, elseResults);
     retVal = optIfOp->getResult(0);
-    if (preservePointerAllocation)
+    if (yieldAllocation)
       destroyValues.push_back(optIfOp->getResult(1));
-  } else if (preservePointerAllocation) {
+  } else if (yieldAllocation) {
     destroyValues.push_back(pointerAllocation);
   }
 
@@ -1046,26 +1159,40 @@ bool OpenACCMappableModel<Ty>::generateCopy(
   hlfir::Entity source{src};
   hlfir::Entity destination{dest};
 
-  source = hlfir::derefPointersAndAllocatables(loc, builder, source);
-  destination = hlfir::derefPointersAndAllocatables(loc, builder, destination);
-
   // When optional: only copy when source is present (fir.is_present). When
   // absent, destination is already null from init. When non-optional, copy
-  // directly without the conditional.
+  // directly without the conditional. Presence is separate from association.
+  std::optional<fir::IfOp> presentIf;
   if (auto fortranVarInfo =
           mlir::dyn_cast_if_present<fir::OpenACCFortranVariableInfoAttr>(
               varInfo)) {
     if (fortranVarInfo.getMayBeOptional()) {
       // When variable is optional: use fir.is_present to check. When
       // non-optional, skip the conditional to avoid unnecessary branches.
-      std::optional<fir::IfOp> optIfOp;
       mlir::Value cond =
           fir::IsPresentOp::create(builder, loc, builder.getI1Type(), src);
-      optIfOp = fir::IfOp::create(builder, loc, mlir::TypeRange{}, cond,
-                                  /*withElseRegion=*/false);
-      builder.setInsertionPointToStart(&optIfOp->getThenRegion().front());
+      presentIf = fir::IfOp::create(builder, loc, mlir::TypeRange{}, cond,
+                                    /*withElseRegion=*/false);
+      builder.setInsertionPointToStart(&presentIf->getThenRegion().front());
     }
   }
+
+  // A POINTER or ALLOCATABLE may have a null base address, including when
+  // the recipe covers only a section of it. Test the base address before
+  // dereferencing, and copy only when the variable is associated or allocated.
+  std::optional<fir::IfOp> allocatedIf;
+  if (fir::isPointerType(source.getType()) ||
+      fir::isAllocatableType(source.getType())) {
+    mlir::Value srcAddr = hlfir::genVariableRawAddress(loc, builder, source);
+    mlir::Value isAllocated = builder.genIsNotNullAddr(loc, srcAddr);
+    allocatedIf = fir::IfOp::create(builder, loc, mlir::TypeRange{},
+                                    isAllocated, /*withElseRegion=*/false);
+    allocatedIf->setUnlikelyIfWeights(/*unlikelyElse=*/true);
+    builder.setInsertionPointToStart(&allocatedIf->getThenRegion().front());
+  }
+
+  source = hlfir::derefPointersAndAllocatables(loc, builder, source);
+  destination = hlfir::derefPointersAndAllocatables(loc, builder, destination);
 
   if (!bounds.empty())
     std::tie(source, destination) =
@@ -1087,6 +1214,12 @@ bool OpenACCMappableModel<Ty>::generateCopy(
   hlfir::AssignOp::create(builder, loc, source, destination, /*realloc=*/false,
                           /*keep_lhs_length_if_realloc=*/false,
                           /*temporary_lhs=*/true);
+  // Callers that share this builder append the recipe terminator in the
+  // copy block, after these conditions.
+  if (allocatedIf)
+    builder.setInsertionPointAfter(*allocatedIf);
+  if (presentIf)
+    builder.setInsertionPointAfter(*presentIf);
   return true;
 }
 
@@ -1213,7 +1346,11 @@ static bool useAccReductionCombineOp(mlir::Type elementType,
     return false;
   // MIN/MAX for floating point can have different edge-case behaviors (NANs).
   // Currently the mlir operator does not match the behavior implemented by
-  // flang.
+  // flang. Integer MIN/MAX have no such edge cases (arith.maxsi/minsi), so they
+  // can use the operation, which lets later lowering recognize the combine as
+  // a reduction (e.g. to emit an atomic update).
+  if (llvm::isa<mlir::IntegerType>(elementType))
+    return true;
   return op != mlir::acc::ReductionOperator::AccMax &&
          op != mlir::acc::ReductionOperator::AccMin;
 }
@@ -1320,6 +1457,24 @@ bool OpenACCMappableModel<Ty>::generatePrivateDestroy(
     fir::FreeMemOp::create(builder, loc, addr);
   };
   if (bounds.empty()) {
+    // Reduction init yields only the private descriptor. When that descriptor
+    // is a POINTER or ALLOCATABLE, its base address is null if the original
+    // was unassociated or unallocated, so free only in that case.
+    if (fir::isPointerType(inputVar.getType()) ||
+        fir::isAllocatableType(inputVar.getType())) {
+      mlir::Value addr = hlfir::genVariableRawAddress(loc, builder, inputVar);
+      mlir::Value isAllocated = builder.genIsNotNullAddr(loc, addr);
+      auto ifOp = fir::IfOp::create(builder, loc, isAllocated,
+                                    /*withElseRegion=*/false);
+      builder.setInsertionPointToStart(&ifOp.getThenRegion().front());
+      mlir::Type heapType =
+          fir::HeapType::get(fir::unwrapRefType(addr.getType()));
+      if (heapType != addr.getType())
+        addr = fir::ConvertOp::create(builder, loc, heapType, addr);
+      fir::FreeMemOp::create(builder, loc, addr);
+      builder.setInsertionPointAfter(ifOp);
+      return true;
+    }
     genFreeRawAddress(inputVar);
     return true;
   }
@@ -1732,8 +1887,11 @@ template mlir::Value OpenACCPointerLikeModel<fir::LLVMPointerType>::genCast(
     mlir::Type pointer, mlir::OpBuilder &builder, mlir::Location loc,
     mlir::Value value, mlir::Type resultType) const;
 
-/// Check CUDA attributes on a function argument.
-static bool hasCUDADeviceAttrOnFuncArg(mlir::BlockArgument blockArg) {
+/// Check CUDA attributes on a function argument, testing the attribute
+/// with the provided predicate (e.g. device-data vs device-resident).
+static bool
+hasCUDADataAttrOnFuncArg(mlir::BlockArgument blockArg,
+                         llvm::function_ref<bool(cuf::DataAttribute)> matches) {
   auto *owner = blockArg.getOwner();
   if (!owner)
     return false;
@@ -1747,89 +1905,157 @@ static bool hasCUDADeviceAttrOnFuncArg(mlir::BlockArgument blockArg) {
     if (argIndex < funcLike.getNumArguments())
       if (auto attr = funcLike.getArgAttr(argIndex, cuf::getDataAttrName()))
         if (auto cudaAttr = mlir::dyn_cast<cuf::DataAttributeAttr>(attr))
-          return cuf::isDeviceDataAttribute(cudaAttr.getValue());
+          return matches(cudaAttr.getValue());
   }
   return false;
 }
 
-/// Shared implementation for checking if a value represents device data.
-static bool isDeviceDataImpl(mlir::Value var) {
+/// Shared walk that returns true if `var` (after stripping casts/views and
+/// following partial-entity access and address-of edges to the underlying
+/// storage) is ultimately backed by storage whose CUDA data attribute
+/// satisfies `matches`. The predicate selects the storage property of
+/// interest, e.g.:
+///   - device accessibility: cuf::isDeviceDataAttribute
+///   - device memory (physically resident): device-data minus managed/unified
+static bool underlyingStorageHasDataAttr(
+    mlir::Value var, llvm::function_ref<bool(cuf::DataAttribute)> matches,
+    mlir::SymbolTableCollection *symbolTables) {
   // Strip casts to find the underlying value.
   mlir::Value currentVal =
       fir::acc::getOriginalDef(var, /*stripDeclare=*/false);
 
+  // Dummy arguments carry their attribute on the enclosing function.
   if (auto blockArg = mlir::dyn_cast<mlir::BlockArgument>(currentVal))
-    return hasCUDADeviceAttrOnFuncArg(blockArg);
+    return hasCUDADataAttrOnFuncArg(blockArg, matches);
 
   mlir::Operation *defOp = currentVal.getDefiningOp();
   assert(defOp && "expected defining op for non-block-argument value");
 
-  // Check for CUDA attributes on the defining operation.
-  if (cuf::hasDeviceDataAttr(defOp))
-    return true;
+  // Check for a matching CUDA data attribute on the defining operation.
+  if (auto dataAttr = cuf::getDataAttr(defOp))
+    if (matches(dataAttr.getValue()))
+      return true;
 
-  // Handle operations that access a partial entity - check if the base entity
-  // is device data.
+  // Handle operations that access a partial entity - check the base entity.
   if (auto partialAccess =
           mlir::dyn_cast<mlir::acc::PartialEntityAccessOpInterface>(defOp))
     if (mlir::Value base = partialAccess.getBaseEntity())
-      return isDeviceDataImpl(base);
+      return underlyingStorageHasDataAttr(base, matches, symbolTables);
 
   // Handle fir.embox, fir.rebox, and similar ops via
-  // FortranObjectViewOpInterface to check if the underlying source is device
-  // data.
+  // FortranObjectViewOpInterface to check the underlying source.
   if (auto viewOp = mlir::dyn_cast<fir::FortranObjectViewOpInterface>(defOp))
-    if (mlir::Value source = viewOp.getViewSource(defOp->getResult(0)))
-      return isDeviceDataImpl(source);
+    if (mlir::Value source =
+            viewOp.getViewSource(mlir::cast<mlir::OpResult>(currentVal)))
+      return underlyingStorageHasDataAttr(source, matches, symbolTables);
 
-  // Handle address_of - check the referenced global.
+  // Handle address_of - check the referenced global's data attribute.
   if (auto addrOfIface =
           mlir::dyn_cast<mlir::acc::AddressOfGlobalOpInterface>(defOp)) {
     auto symbol = addrOfIface.getSymbol();
-    if (auto global = mlir::SymbolTable::lookupNearestSymbolFrom<
-            mlir::acc::GlobalVariableOpInterface>(defOp, symbol))
-      return global.isDeviceData();
+    mlir::acc::GlobalVariableOpInterface global;
+    if (symbolTables)
+      global =
+          symbolTables
+              ->lookupNearestSymbolFrom<mlir::acc::GlobalVariableOpInterface>(
+                  defOp, symbol);
+    else
+      global = mlir::SymbolTable::lookupNearestSymbolFrom<
+          mlir::acc::GlobalVariableOpInterface>(defOp, symbol);
+    if (global)
+      if (auto dataAttr = cuf::getDataAttr(global.getOperation()))
+        return matches(dataAttr.getValue());
     return false;
   }
 
   return false;
 }
 
-template <typename Ty>
-bool OpenACCPointerLikeModel<Ty>::isDeviceData(mlir::Type pointer,
-                                               mlir::Value var) const {
-  return isDeviceDataImpl(var);
+/// Device accessibility: storage the current device can reach, regardless of
+/// where it physically resides.
+static bool isDeviceAccessibleImpl(mlir::Value var,
+                                   mlir::SymbolTableCollection *symbolTables) {
+  return underlyingStorageHasDataAttr(var, cuf::isDeviceDataAttribute,
+                                      symbolTables);
 }
 
-template bool OpenACCPointerLikeModel<fir::ReferenceType>::isDeviceData(
-    mlir::Type, mlir::Value) const;
-template bool
-    OpenACCPointerLikeModel<fir::PointerType>::isDeviceData(mlir::Type,
-                                                            mlir::Value) const;
-template bool
-    OpenACCPointerLikeModel<fir::HeapType>::isDeviceData(mlir::Type,
-                                                         mlir::Value) const;
-template bool OpenACCPointerLikeModel<fir::LLVMPointerType>::isDeviceData(
-    mlir::Type, mlir::Value) const;
-
-template <typename Ty>
-bool OpenACCMappableModel<Ty>::isDeviceData(mlir::Type type,
-                                            mlir::Value var) const {
-  return isDeviceDataImpl(var);
+/// Device memory: storage that is physically connected to (resident in) the
+/// device. This is device-accessible storage minus host-shared storage that
+/// may migrate on demand (managed/unified).
+static bool isInDeviceMemoryImpl(mlir::Value var,
+                                 mlir::SymbolTableCollection *symbolTables) {
+  return underlyingStorageHasDataAttr(
+      var,
+      [](cuf::DataAttribute attr) {
+        return cuf::isDeviceDataAttribute(attr) &&
+               !cuf::isManagedOrUnifiedDataAttribute(attr);
+      },
+      symbolTables);
 }
 
-template bool
-    OpenACCMappableModel<fir::BaseBoxType>::isDeviceData(mlir::Type,
-                                                         mlir::Value) const;
-template bool
-    OpenACCMappableModel<fir::ReferenceType>::isDeviceData(mlir::Type,
-                                                           mlir::Value) const;
-template bool
-    OpenACCMappableModel<fir::HeapType>::isDeviceData(mlir::Type,
-                                                      mlir::Value) const;
-template bool
-    OpenACCMappableModel<fir::PointerType>::isDeviceData(mlir::Type,
-                                                         mlir::Value) const;
+template <typename Ty>
+bool OpenACCPointerLikeModel<Ty>::isDeviceAccessible(
+    mlir::Type pointer, mlir::Value var,
+    mlir::SymbolTableCollection *symbolTables) const {
+  return isDeviceAccessibleImpl(var, symbolTables);
+}
+
+template bool OpenACCPointerLikeModel<fir::ReferenceType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCPointerLikeModel<fir::PointerType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCPointerLikeModel<fir::HeapType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCPointerLikeModel<fir::LLVMPointerType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+
+template <typename Ty>
+bool OpenACCMappableModel<Ty>::isDeviceAccessible(
+    mlir::Type type, mlir::Value var,
+    mlir::SymbolTableCollection *symbolTables) const {
+  return isDeviceAccessibleImpl(var, symbolTables);
+}
+
+template bool OpenACCMappableModel<fir::BaseBoxType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCMappableModel<fir::ReferenceType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCMappableModel<fir::HeapType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCMappableModel<fir::PointerType>::isDeviceAccessible(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+
+template <typename Ty>
+bool OpenACCPointerLikeModel<Ty>::isInDeviceMemory(
+    mlir::Type pointer, mlir::Value var,
+    mlir::SymbolTableCollection *symbolTables) const {
+  return isInDeviceMemoryImpl(var, symbolTables);
+}
+
+template bool OpenACCPointerLikeModel<fir::ReferenceType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCPointerLikeModel<fir::PointerType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCPointerLikeModel<fir::HeapType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCPointerLikeModel<fir::LLVMPointerType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+
+template <typename Ty>
+bool OpenACCMappableModel<Ty>::isInDeviceMemory(
+    mlir::Type type, mlir::Value var,
+    mlir::SymbolTableCollection *symbolTables) const {
+  return isInDeviceMemoryImpl(var, symbolTables);
+}
+
+template bool OpenACCMappableModel<fir::BaseBoxType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCMappableModel<fir::ReferenceType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCMappableModel<fir::HeapType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
+template bool OpenACCMappableModel<fir::PointerType>::isInDeviceMemory(
+    mlir::Type, mlir::Value, mlir::SymbolTableCollection *) const;
 
 std::optional<mlir::arith::AtomicRMWKind>
 OpenACCReducibleLogicalModel::getAtomicRMWKind(
@@ -1847,6 +2073,126 @@ OpenACCReducibleLogicalModel::getAtomicRMWKind(
   default:
     // Other reduction operators are not valid for logical types.
     return std::nullopt;
+  }
+}
+
+std::optional<mlir::acc::ReductionOperator>
+OpenACCReducibleLogicalModel::getReductionOperator(mlir::Type type,
+                                                   mlir::Operation *op) const {
+  return llvm::TypeSwitch<mlir::Operation *,
+                          std::optional<mlir::acc::ReductionOperator>>(op)
+      .Case<fir::LogicalAndOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccLand; })
+      .Case<fir::LogicalOrOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccLor; })
+      .Case<fir::EqvOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccEqv; })
+      .Case<fir::NeqvOp>(
+          [](auto) { return mlir::acc::ReductionOperator::AccNeqv; })
+      .Default([](mlir::Operation *) { return std::nullopt; });
+}
+
+mlir::Value OpenACCReducibleLogicalModel::createIdentityValue(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::acc::ReductionOperator redOp) const {
+  bool initVal;
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccIand:
+  case mlir::acc::ReductionOperator::AccEqv:
+    initVal = true;
+    break;
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccIor:
+  case mlir::acc::ReductionOperator::AccNeqv:
+  case mlir::acc::ReductionOperator::AccXor:
+    initVal = false;
+    break;
+  default:
+    return mlir::Value();
+  }
+  mlir::Value boolVal = mlir::arith::ConstantOp::create(
+      builder, loc, builder.getBoolAttr(initVal));
+  return fir::ConvertOp::create(builder, loc, type, boolVal);
+}
+
+mlir::Value OpenACCReducibleLogicalModel::createReductionCombiner(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value lhs, mlir::Value rhs,
+    mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+    return fir::LogicalAndOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccLor:
+    return fir::LogicalOrOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccEqv:
+    return fir::EqvOp::create(builder, loc, lhs, rhs);
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return fir::NeqvOp::create(builder, loc, lhs, rhs);
+  default:
+    return mlir::Value();
+  }
+}
+
+mlir::Value OpenACCReducibleLogicalModel::convertToReductionType(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value val, mlir::acc::ReductionOperator redOp,
+    mlir::arith::AtomicRMWKind &loweredKind) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+    loweredKind = mlir::arith::AtomicRMWKind::andi;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccLor:
+    loweredKind = mlir::arith::AtomicRMWKind::ori;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccNeqv:
+    loweredKind = mlir::arith::AtomicRMWKind::xori;
+    return fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+  case mlir::acc::ReductionOperator::AccEqv: {
+    // On i1, a .eqv. b == !( (!a) ^ (!b) ) and the identity .true. maps to
+    // !true == false (the identity of xor).
+    loweredKind = mlir::arith::AtomicRMWKind::xori;
+    mlir::Value boolVal =
+        fir::ConvertOp::create(builder, loc, builder.getI1Type(), val);
+    mlir::Value trueVal = mlir::arith::ConstantOp::create(
+        builder, loc, builder.getBoolAttr(true));
+    return mlir::arith::XOrIOp::create(builder, loc, boolVal, trueVal);
+  }
+  default:
+    return mlir::Value();
+  }
+}
+
+mlir::Value OpenACCReducibleLogicalModel::convertFromReductionType(
+    mlir::Type type, mlir::OpBuilder &builder, mlir::Location loc,
+    mlir::Value val, mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return fir::ConvertOp::create(builder, loc, type, val);
+  case mlir::acc::ReductionOperator::AccEqv: {
+    mlir::Value trueVal = mlir::arith::ConstantOp::create(
+        builder, loc, builder.getBoolAttr(true));
+    mlir::Value inverted =
+        mlir::arith::XOrIOp::create(builder, loc, val, trueVal);
+    return fir::ConvertOp::create(builder, loc, type, inverted);
+  }
+  default:
+    return mlir::Value();
+  }
+}
+
+bool OpenACCReducibleLogicalModel::supportsReductionOperator(
+    mlir::Type type, mlir::acc::ReductionOperator redOp) const {
+  switch (redOp) {
+  case mlir::acc::ReductionOperator::AccLand:
+  case mlir::acc::ReductionOperator::AccLor:
+  case mlir::acc::ReductionOperator::AccEqv:
+  case mlir::acc::ReductionOperator::AccNeqv:
+    return true;
+  default:
+    return false;
   }
 }
 

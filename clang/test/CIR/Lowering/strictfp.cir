@@ -6,7 +6,7 @@
 // `"strictfp"`, and then translated to LLVM IR functions carrying the
 // `strictfp` attribute.
 
-module {
+module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
   cir.func @strict_fn() attributes {strictfp} {
     cir.return
   }

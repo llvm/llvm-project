@@ -21,18 +21,19 @@
 #include "clang/Analysis/DomainSpecific/ObjCNoReturn.h"
 #include "clang/Analysis/ProgramPoint.h"
 #include "clang/Basic/LLVM.h"
-#include "clang/StaticAnalyzer/Core/CheckerManager.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporter.h"
 #include "clang/StaticAnalyzer/Core/BugReporter/BugReporterVisitors.h"
+#include "clang/StaticAnalyzer/Core/CheckerManager.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/AnalysisManager.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/CoreEngine.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/FunctionSummary.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/LoopUnrolling.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramStateTrait.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ProgramState_Fwd.h"
-#include "clang/StaticAnalyzer/Core/PathSensitive/Store.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SValBuilder.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/SVals.h"
+#include "clang/StaticAnalyzer/Core/PathSensitive/Store.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/WorkList.h"
 #include "llvm/ADT/ArrayRef.h"
 #include <cassert>
@@ -154,13 +155,16 @@ private:
   /// svalBuilder - SValBuilder object that creates SVals from expressions.
   SValBuilder &svalBuilder;
 
-  unsigned int currStmtIdx = 0;
   const StackFrame *CurrStackFrame = nullptr;
   const CFGBlock *CurrBlock = nullptr;
+  std::optional<unsigned> CurrStmtIdx = std::nullopt;
 
   /// Helper object to determine if an Objective-C message expression
   /// implicitly never returns.
   ObjCNoReturn ObjCNoRet;
+
+  /// AST-derived loop unrolling decisions, shared by all paths.
+  LoopUnrollingCache LoopCache;
 
   /// The BugReporter associated with this engine. It is important that
   /// this object be placed at the very end of member variables so that its
@@ -251,8 +255,12 @@ public:
   /// (elementary analysis step handled by `dispatchWorkItem`).
   const CFGBlock *getCurrBlock() const { return CurrBlock; }
 
+  /// If the current analysis step is the analysis of a `CFGElement`, return a
+  /// reference to it; otherwise return a `ConstCFGElementRef` that cannot be
+  /// dereferenced, but can be used to e.g. distinguish conjured symbols.
   ConstCFGElementRef getCFGElementRef() const {
-    return {getCurrBlock(), currStmtIdx};
+    // CurrStmtIdx is nullopt e.g. when processing a block terminator.
+    return {getCurrBlock(), CurrStmtIdx.value_or(UINT_MAX)};
   }
 
   unsigned getNumVisited(const StackFrame *SF, const CFGBlock *Block) const {
@@ -262,6 +270,12 @@ public:
 
   unsigned getNumVisitedCurrent() const {
     return getNumVisited(getCurrStackFrame(), getCurrBlock());
+  }
+
+  void enqueueStmtNodes(ExplodedNodeSet Nodes) {
+    assert(CurrStmtIdx && "This is only valid when analyzing a CFGElement!");
+    for (ExplodedNode *N : Nodes)
+      Engine.enqueueStmtNode(N, getCurrBlock(), *CurrStmtIdx);
   }
 
   /// Dump graph to the specified filename.
@@ -467,7 +481,7 @@ public:
   // Functions for external checking of whether we have unfinished work.
   bool wasBlocksExhausted() const { return Engine.wasBlocksExhausted(); }
   bool hasEmptyWorkList() const { return !Engine.getWorkList()->hasWork(); }
-  bool hasWorkRemaining() const { return Engine.hasWorkRemaining(); }
+  bool hasExploredAllPaths() const { return Engine.hasExploredAllPaths(); }
 
   const CoreEngine &getCoreEngine() const { return Engine; }
 
@@ -510,9 +524,10 @@ public:
   void VisitCallExpr(const CallExpr *CE, ExplodedNode *Pred,
                      ExplodedNodeSet &Dst);
 
-  /// VisitCast - Transfer function logic for all casts (implicit and explicit).
-  void VisitCast(const CastExpr *CastE, const Expr *Ex, ExplodedNode *Pred,
-                 ExplodedNodeSet &Dst);
+  /// VisitCastExpr - Transfer function logic for all casts (implicit and
+  /// explicit).
+  void VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
+                     ExplodedNodeSet &Dst);
 
   /// VisitCompoundLiteralExpr - Transfer function logic for compound literals.
   void VisitCompoundLiteralExpr(const CompoundLiteralExpr *CL,
@@ -546,10 +561,6 @@ public:
   void VisitAtomicExpr(const AtomicExpr *E, ExplodedNode *Pred,
                        ExplodedNodeSet &Dst);
 
-  /// Transfer function logic for ObjCAtSynchronizedStmts.
-  void VisitObjCAtSynchronizedStmt(const ObjCAtSynchronizedStmt *S,
-                                   ExplodedNode *Pred, ExplodedNodeSet &Dst);
-
   /// Transfer function logic for computing the lvalue of an Objective-C ivar.
   void VisitLvalObjCIvarRefExpr(const ObjCIvarRefExpr *DR, ExplodedNode *Pred,
                                 ExplodedNodeSet &Dst);
@@ -582,9 +593,19 @@ public:
   void VisitUnaryExprOrTypeTraitExpr(const UnaryExprOrTypeTraitExpr *Ex,
                                      ExplodedNode *Pred, ExplodedNodeSet &Dst);
 
+  void VisitStmtExpr(const StmtExpr *SE, ExplodedNode *Pred,
+                     ExplodedNodeSet &Dst);
+
   /// VisitUnaryOperator - Transfer function logic for unary operators.
   void VisitUnaryOperator(const UnaryOperator* B, ExplodedNode *Pred,
                           ExplodedNodeSet &Dst);
+
+  void VisitPseudoObjectExpr(const PseudoObjectExpr *PE, ExplodedNode *Pred,
+                             ExplodedNodeSet &Dst);
+
+  void VisitObjCIndirectCopyRestoreExpr(const ObjCIndirectCopyRestoreExpr *OIE,
+                                        ExplodedNode *Pred,
+                                        ExplodedNodeSet &Dst);
 
   /// Handle ++ and -- (both pre- and post-increment).
   void VisitIncrementDecrementOperator(const UnaryOperator* U,
@@ -592,11 +613,13 @@ public:
                                        ExplodedNodeSet &Dst);
 
   void VisitCXXBindTemporaryExpr(const CXXBindTemporaryExpr *BTE,
-                                 ExplodedNodeSet &PreVisit,
-                                 ExplodedNodeSet &Dst);
+                                 ExplodedNode *Pred, ExplodedNodeSet &Dst);
 
   void VisitCXXCatchStmt(const CXXCatchStmt *CS, ExplodedNode *Pred,
                          ExplodedNodeSet &Dst);
+
+  void VisitCXXParenListInitExpr(const CXXParenListInitExpr *E,
+                                 ExplodedNode *Pred, ExplodedNodeSet &Dst);
 
   void VisitCXXThisExpr(const CXXThisExpr *TE, ExplodedNode *Pred,
                         ExplodedNodeSet & Dst);
@@ -623,9 +646,8 @@ public:
                           ExplodedNodeSet &Dst);
 
   /// Create a C++ temporary object for an rvalue.
-  void CreateCXXTemporaryObject(const MaterializeTemporaryExpr *ME,
-                                ExplodedNode *Pred,
-                                ExplodedNodeSet &Dst);
+  void VisitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *MTE,
+                                     ExplodedNode *Pred, ExplodedNodeSet &Dst);
 
   void ConstructInitList(const Expr *Source, ArrayRef<Expr *> Args,
                          bool IsTransparent, ExplodedNode *Pred,
@@ -641,10 +663,17 @@ public:
   static std::pair<const ProgramPointTag *, const ProgramPointTag *>
   getEagerlyAssumeBifurcationTags();
 
-  ProgramStateRef handleLValueBitCast(ProgramStateRef state, const Expr *Ex,
-                                      const StackFrame *SF, QualType T,
-                                      QualType ExTy, const CastExpr *CastE,
-                                      ExplodedNodeSet &Dst, ExplodedNode *Pred);
+  void handleLValueBitCast(ProgramStateRef state, const Expr *Ex,
+                           const StackFrame *SF, QualType T, QualType ExTy,
+                           const CastExpr *CastE, ExplodedNodeSet &Dst,
+                           ExplodedNode *Pred);
+
+private:
+  /// Resolve a lambda-captured variable's address based on whether the
+  /// enclosing method has an implicit or explicit object parameter.
+  std::optional<std::pair<SVal, QualType>>
+  resolveAsLambdaCapturedVar(const Expr *Ex, const ValueDecl *VD,
+                             const ExplodedNode *Pred) const;
 
 public:
   SVal evalBinOp(ProgramStateRef ST, BinaryOperator::Opcode Op,
@@ -729,7 +758,11 @@ public:
 
   /// Return the CFG element corresponding to the worklist element
   /// that is currently being processed by ExprEngine.
-  CFGElement getCurrentCFGElement() { return (*getCurrBlock())[currStmtIdx]; }
+  CFGElement getCurrentCFGElement() {
+    assert(getCurrBlock() && "Not processing a block!");
+    assert(CurrStmtIdx.has_value() && "Not processing a CFGElement!");
+    return (*getCurrBlock())[*CurrStmtIdx];
+  }
 
   /// Create a new state in which the call return value is binded to the
   /// call origin expression.

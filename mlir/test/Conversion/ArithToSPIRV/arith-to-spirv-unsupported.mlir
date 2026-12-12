@@ -1,4 +1,4 @@
-// RUN: mlir-opt -split-input-file -convert-arith-to-spirv -verify-diagnostics %s
+// RUN: mlir-opt --split-input-file --convert-arith-to-spirv --verify-diagnostics %s
 
 ///===----------------------------------------------------------------------===//
 // Cast ops
@@ -57,6 +57,15 @@ func.func @int_vector4_invalid(%arg0: vector<2xi16>, %arg1: vector<2xi16>) {
   // expected-error @+2 {{failed to legalize operation 'arith.divui'}}
   // expected-error @+1 {{bitwidth emulation is not implemented yet on unsigned op}}
   %0 = arith.divui %arg0, %arg1: vector<2xi16>
+  return
+}
+
+// -----
+
+func.func @ceildivui_vector4_invalid(%arg0: vector<2xi16>, %arg1: vector<2xi16>) {
+  // expected-error @+2 {{failed to legalize operation 'arith.ceildivui'}}
+  // expected-error @+1 {{bitwidth emulation is not implemented yet on unsigned op}}
+  %0 = arith.ceildivui %arg0, %arg1: vector<2xi16>
   return
 }
 

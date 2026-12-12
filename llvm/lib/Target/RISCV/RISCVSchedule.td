@@ -33,11 +33,13 @@ def WriteLDB        : SchedWrite;    // Load byte
 def WriteLDH        : SchedWrite;    // Load half-word
 def WriteLDW        : SchedWrite;    // Load word
 def WriteLDD        : SchedWrite;    // Load double-word
+// TODO: def WriteLDY        : SchedWrite;    // Load capability
 def WriteCSR        : SchedWrite;    // CSR instructions
 def WriteSTB        : SchedWrite;    // Store byte
 def WriteSTH        : SchedWrite;    // Store half-word
 def WriteSTW        : SchedWrite;    // Store word
 def WriteSTD        : SchedWrite;    // Store double-word
+// TODO: def WriteSTY        : SchedWrite;    // Store capability
 def WriteAtomicB    : SchedWrite;    //Atomic memory operation byte size
 def WriteAtomicH    : SchedWrite;    //Atomic memory operation halfword size
 def WriteAtomicW    : SchedWrite;    //Atomic memory operation word size
@@ -94,6 +96,8 @@ def WriteFCvtF16ToF32  : SchedWrite;
 def WriteFCvtF32ToF16  : SchedWrite;
 def WriteFCvtF16ToF64  : SchedWrite;
 def WriteFCvtF64ToF16  : SchedWrite;
+def WriteFCvtF16ToF128 : SchedWrite;
+def WriteFCvtF128ToF16 : SchedWrite;
 def WriteFCvtF128ToF32 : SchedWrite;
 def WriteFCvtF128ToF64 : SchedWrite;
 def WriteFCvtF32ToF128 : SchedWrite;
@@ -244,6 +248,8 @@ def ReadFCvtF16ToF32     : SchedRead;
 def ReadFCvtF32ToF16     : SchedRead;
 def ReadFCvtF16ToF64     : SchedRead;
 def ReadFCvtF64ToF16     : SchedRead;
+def ReadFCvtF16ToF128    : SchedRead;
+def ReadFCvtF128ToF16    : SchedRead;
 def ReadFCvtF128ToF32    : SchedRead;
 def ReadFCvtF128ToF64    : SchedRead;
 def ReadFCvtF32ToF128    : SchedRead;
@@ -329,6 +335,8 @@ def : WriteRes<WriteFCvtF32ToF128, []>;
 def : WriteRes<WriteFCvtF128ToF32, []>;
 def : WriteRes<WriteFCvtF64ToF128, []>;
 def : WriteRes<WriteFCvtF128ToF64, []>;
+def : WriteRes<WriteFCvtF16ToF128, []>;
+def : WriteRes<WriteFCvtF128ToF16, []>;
 def : WriteRes<WriteFClass128, []>;
 def : WriteRes<WriteFCmp128, []>;
 def : WriteRes<WriteFMul128, []>;
@@ -353,6 +361,8 @@ def : ReadAdvance<ReadFCvtF32ToF128, 0>;
 def : ReadAdvance<ReadFCvtF128ToF32, 0>;
 def : ReadAdvance<ReadFCvtF64ToF128, 0>;
 def : ReadAdvance<ReadFCvtF128ToF64, 0>;
+def : ReadAdvance<ReadFCvtF16ToF128, 0>;
+def : ReadAdvance<ReadFCvtF128ToF16, 0>;
 def : ReadAdvance<ReadFClass128, 0>;
 } // Unsupported = true
 }

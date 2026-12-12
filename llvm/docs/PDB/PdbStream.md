@@ -87,6 +87,12 @@ The on-disk layout of the serialized hash table is described at {doc}`HashTable`
 Note that the entire Named Stream Map is not length-prefixed, so the only way to
 get to the data following it is to de-serialize it in its entirety.
 
+After the serialized hash table, producers append a 32-bit `niMac` field used
+by Microsoft's named-stream table implementation when assigning stream name
+indices. Consumers that only need the name-to-index map may ignore this value,
+but parsers that read past the map must account for these 4 bytes before the
+feature codes that follow.
+
 (pdb_stream_features)=
 
 ## PDB Feature Codes
@@ -139,7 +145,7 @@ directory". The exact format of a debug directory is described by the
 [IMAGE_DEBUG_DIRECTORY structure](<https://msdn.microsoft.com/en-us/library/windows/desktop/ms680307(v=vs.85).aspx>).
 For this particular case, the linker emits a debug directory of type
 `IMAGE_DEBUG_TYPE_CODEVIEW`. The format of this record is defined in
-`llvm/DebugInfo/CodeView/CVDebugRecord.h`, but it suffices to say here only
+`llvm/include/llvm/Object/CVDebugRecord.h`, but it suffices to say here only
 that it includes the same `Guid` and `Age` fields. At runtime, a
 debugger or tool can scan the COFF executable image for the presence of
 a debug directory of the correct type and verify that the Guid and Age match.

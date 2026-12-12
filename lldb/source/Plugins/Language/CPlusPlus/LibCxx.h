@@ -40,7 +40,7 @@ lldb::ValueObjectSP GetSecondValueOfLibCXXCompressedPair(ValueObject &pair);
 std::pair<lldb::ValueObjectSP, bool>
 GetValueOrOldCompressedPair(ValueObject &obj, llvm::StringRef child_name,
                             llvm::StringRef compressed_pair_name);
-bool isStdTemplate(ConstString type_name, llvm::StringRef type);
+bool isStdTemplate(llvm::StringRef name, llvm::StringRef type);
 
 bool LibcxxStringSummaryProviderASCII(
     ValueObject &valobj, Stream &stream,
@@ -129,7 +129,7 @@ public:
 
   lldb::ChildCacheState Update() override;
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override;
+  llvm::Expected<size_t> GetIndexOfChildWithName(llvm::StringRef name) override;
 
   ~LibcxxSharedPtrSyntheticFrontEnd() override;
 
@@ -148,7 +148,7 @@ public:
 
   lldb::ChildCacheState Update() override;
 
-  llvm::Expected<size_t> GetIndexOfChildWithName(ConstString name) override;
+  llvm::Expected<size_t> GetIndexOfChildWithName(llvm::StringRef name) override;
 
   ~LibcxxUniquePtrSyntheticFrontEnd() override;
 

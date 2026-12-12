@@ -71,6 +71,11 @@ ENUM_LOWERINGOPT(RepackArraysWhole, unsigned, 1, 0)
 /// If true, CUDA Fortran runtime check is inserted.
 ENUM_LOWERINGOPT(CUDARuntimeCheck, unsigned, 1, 0)
 
+/// If true, the inlined ALLOCATE path reports an error when the allocatable is
+/// already allocated. Off by default. Controlled by
+/// -f[no-]check-already-allocated.
+ENUM_LOWERINGOPT(CheckAlreadyAllocated, unsigned, 1, 0)
+
 /// If true, do not generate definition for runtime type info global objects of
 /// derived types defined in other compilation units.
 ENUM_LOWERINGOPT(SkipExternalRttiDefinition, unsigned, 1, 0)
@@ -96,6 +101,23 @@ ENUM_LOWERINGOPT(FPMaxminBehavior, Fortran::common::FPMaxminBehavior, 2, 0)
 /// Bitmask of floating-point exceptions to trap on (from -ffpe-trap=).
 /// 0 means no trapping. Bit values match IEEE_FLAG_TYPE encoding.
 ENUM_LOWERINGOPT(FPExceptionTraps, unsigned, 8, 0)
+
+/// If true (default), attach an implicit firstprivate on the loop of a
+/// combined construct (parallel loop, serial loop) in addition to the compute
+/// construct. Controlled by -f[no-]openacc-combined-loop-firstprivate.
+ENUM_LOWERINGOPT(OpenACCCombinedLoopFirstprivate, unsigned, 1, 1)
+
+/// Initialization mode for automatic variables that have no explicit or
+/// default initialization (-finit-local= / -finit-local-zero).
+/// Off by default.
+ENUM_LOWERINGOPT(InitLocalMode, Fortran::lower::InitLocalKind, 3,
+                 Fortran::lower::InitLocalKind::Off)
+
+/// If true (default), treat a DO CONCURRENT associated with an OpenACC kernels
+/// loop as independent when no explicit loop parallelism mode is present.
+/// Controlled by
+/// -f[no-]openacc-acc-kernels-do-concurrent-independent.
+ENUM_LOWERINGOPT(OpenACCKernelsDoConcurrentIndependent, unsigned, 1, 1)
 
 #undef LOWERINGOPT
 #undef ENUM_LOWERINGOPT

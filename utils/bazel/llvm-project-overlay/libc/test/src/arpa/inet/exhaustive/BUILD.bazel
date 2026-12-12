@@ -1,0 +1,27 @@
+# This file is licensed under the Apache License v2.0 with LLVM Exceptions.
+# See https://llvm.org/LICENSE.txt for license information.
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# Exhaustive tests for LLVM libc arpa/inet.h functions.
+
+load("//libc/test:libc_test_rules.bzl", "libc_test")
+
+package(default_visibility = ["//visibility:public"])
+
+licenses(["notice"])
+
+# Checks all 2^32 addresses, so it is only run when requested explicitly.
+libc_test(
+    name = "inet_ntoa_test",
+    size = "enormous",
+    srcs = ["inet_ntoa_test.cpp"],
+    linkopts = ["-pthread"],
+    overlay_build_only = True,
+    tags = ["manual"],
+    deps = [
+        "//libc/hdr/types:struct_in_addr",
+        "//libc/src/__support:ctype_utils",
+        "//libc/src/__support/net:byte_order",
+        "//libc/src/arpa/inet:inet_ntoa",
+    ],
+)

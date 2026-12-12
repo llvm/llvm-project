@@ -112,7 +112,7 @@ define float @test_constant_fold_rcp_f32_inf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_rcp_f32_inf(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %val = call float @llvm.amdgcn.rcp.f32(float 0x7FF0000000000000)
+  %val = call float @llvm.amdgcn.rcp.f32(float +inf)
   ret float %val
 }
 
@@ -246,7 +246,7 @@ define double @test_constant_fold_sqrt_qnan_f64() nounwind {
 ; CHECK-NEXT:    [[VAL:%.*]] = call double @llvm.amdgcn.sqrt.f64(double +qnan)
 ; CHECK-NEXT:    ret double [[VAL]]
 ;
-  %val = call double @llvm.amdgcn.sqrt.f64(double 0x7FF8000000000000)
+  %val = call double @llvm.amdgcn.sqrt.f64(double +qnan)
   ret double %val
 }
 
@@ -417,7 +417,7 @@ define float @test_constant_fold_frexp_mant_f32_nan() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_nan(
 ; CHECK-NEXT:    ret float +qnan
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x7FF8000000000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float +qnan)
   ret float %val
 }
 
@@ -425,7 +425,7 @@ define double @test_constant_fold_frexp_mant_f64_nan() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f64_nan(
 ; CHECK-NEXT:    ret double +qnan
 ;
-  %val = call double @llvm.amdgcn.frexp.mant.f64(double 0x7FF8000000000000)
+  %val = call double @llvm.amdgcn.frexp.mant.f64(double +qnan)
   ret double %val
 }
 
@@ -433,7 +433,7 @@ define float @test_constant_fold_frexp_mant_f32_inf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_inf(
 ; CHECK-NEXT:    ret float +inf
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x7FF0000000000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float +inf)
   ret float %val
 }
 
@@ -441,7 +441,7 @@ define double @test_constant_fold_frexp_mant_f64_inf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f64_inf(
 ; CHECK-NEXT:    ret double +inf
 ;
-  %val = call double @llvm.amdgcn.frexp.mant.f64(double 0x7FF0000000000000)
+  %val = call double @llvm.amdgcn.frexp.mant.f64(double +inf)
   ret double %val
 }
 
@@ -449,7 +449,7 @@ define float @test_constant_fold_frexp_mant_f32_ninf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_ninf(
 ; CHECK-NEXT:    ret float -inf
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0xFFF0000000000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float -inf)
   ret float %val
 }
 
@@ -457,7 +457,7 @@ define double @test_constant_fold_frexp_mant_f64_ninf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f64_ninf(
 ; CHECK-NEXT:    ret double -inf
 ;
-  %val = call double @llvm.amdgcn.frexp.mant.f64(double 0xFFF0000000000000)
+  %val = call double @llvm.amdgcn.frexp.mant.f64(double -inf)
   ret double %val
 }
 
@@ -465,7 +465,7 @@ define float @test_constant_fold_frexp_mant_f32_max_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_max_num(
 ; CHECK-NEXT:    ret float f0x3F7FFFFF
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x47EFFFFFE0000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float f0x7F7FFFFF)
   ret float %val
 }
 
@@ -481,7 +481,7 @@ define float @test_constant_fold_frexp_mant_f32_min_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_mant_f32_min_num(
 ; CHECK-NEXT:    ret float 5.000000e-01
 ;
-  %val = call float @llvm.amdgcn.frexp.mant.f32(float 0x36A0000000000000)
+  %val = call float @llvm.amdgcn.frexp.mant.f32(float f0x00000001)
   ret float %val
 }
 
@@ -609,7 +609,7 @@ define i32 @test_constant_fold_frexp_exp_f32_nan() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_nan(
 ; CHECK-NEXT:    ret i32 0
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x7FF8000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float +qnan)
   ret i32 %val
 }
 
@@ -617,7 +617,7 @@ define i32 @test_constant_fold_frexp_exp_f64_nan() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f64_nan(
 ; CHECK-NEXT:    ret i32 0
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f64(double 0x7FF8000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f64(double +qnan)
   ret i32 %val
 }
 
@@ -625,7 +625,7 @@ define i32 @test_constant_fold_frexp_exp_f32_inf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_inf(
 ; CHECK-NEXT:    ret i32 0
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x7FF0000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float +inf)
   ret i32 %val
 }
 
@@ -633,7 +633,7 @@ define i32 @test_constant_fold_frexp_exp_f64_inf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f64_inf(
 ; CHECK-NEXT:    ret i32 0
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f64(double 0x7FF0000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f64(double +inf)
   ret i32 %val
 }
 
@@ -641,7 +641,7 @@ define i32 @test_constant_fold_frexp_exp_f32_ninf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_ninf(
 ; CHECK-NEXT:    ret i32 0
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0xFFF0000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float -inf)
   ret i32 %val
 }
 
@@ -649,7 +649,7 @@ define i32 @test_constant_fold_frexp_exp_f64_ninf() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f64_ninf(
 ; CHECK-NEXT:    ret i32 0
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f64(double 0xFFF0000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f64(double -inf)
   ret i32 %val
 }
 
@@ -657,7 +657,7 @@ define i32 @test_constant_fold_frexp_exp_f32_max_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_max_num(
 ; CHECK-NEXT:    ret i32 128
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x47EFFFFFE0000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float f0x7F7FFFFF)
   ret i32 %val
 }
 
@@ -673,7 +673,7 @@ define i32 @test_constant_fold_frexp_exp_f32_min_num() nounwind {
 ; CHECK-LABEL: @test_constant_fold_frexp_exp_f32_min_num(
 ; CHECK-NEXT:    ret i32 -148
 ;
-  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float 0x36A0000000000000)
+  %val = call i32 @llvm.amdgcn.frexp.exp.f32(float f0x00000001)
   ret i32 %val
 }
 
@@ -854,7 +854,7 @@ define i1 @test_constant_class_qnan_test_qnan_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_qnan_test_qnan_f64(
 ; CHECK-NEXT:    ret i1 true
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0x7FF8000000000000, i32 2)
+  %val = call i1 @llvm.amdgcn.class.f64(double +qnan, i32 2)
   ret i1 %val
 }
 
@@ -862,7 +862,7 @@ define i1 @test_constant_class_qnan_test_snan_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_qnan_test_snan_f64(
 ; CHECK-NEXT:    ret i1 false
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0x7FF8000000000000, i32 1)
+  %val = call i1 @llvm.amdgcn.class.f64(double +qnan, i32 1)
   ret i1 %val
 }
 
@@ -870,7 +870,7 @@ define i1 @test_constant_class_ninf_test_ninf_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_ninf_test_ninf_f64(
 ; CHECK-NEXT:    ret i1 true
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0xFFF0000000000000, i32 4)
+  %val = call i1 @llvm.amdgcn.class.f64(double -inf, i32 4)
   ret i1 %val
 }
 
@@ -878,7 +878,7 @@ define i1 @test_constant_class_pinf_test_ninf_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_pinf_test_ninf_f64(
 ; CHECK-NEXT:    ret i1 false
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0x7FF0000000000000, i32 4)
+  %val = call i1 @llvm.amdgcn.class.f64(double +inf, i32 4)
   ret i1 %val
 }
 
@@ -886,7 +886,7 @@ define i1 @test_constant_class_qnan_test_ninf_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_qnan_test_ninf_f64(
 ; CHECK-NEXT:    ret i1 false
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0x7FF8000000000000, i32 4)
+  %val = call i1 @llvm.amdgcn.class.f64(double +qnan, i32 4)
   ret i1 %val
 }
 
@@ -998,7 +998,7 @@ define i1 @test_constant_class_pinf_test_pinf_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_pinf_test_pinf_f64(
 ; CHECK-NEXT:    ret i1 true
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0x7FF0000000000000, i32 512)
+  %val = call i1 @llvm.amdgcn.class.f64(double +inf, i32 512)
   ret i1 %val
 }
 
@@ -1006,7 +1006,7 @@ define i1 @test_constant_class_ninf_test_pinf_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_ninf_test_pinf_f64(
 ; CHECK-NEXT:    ret i1 false
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0xFFF0000000000000, i32 512)
+  %val = call i1 @llvm.amdgcn.class.f64(double -inf, i32 512)
   ret i1 %val
 }
 
@@ -1014,7 +1014,7 @@ define i1 @test_constant_class_qnan_test_pinf_f64() nounwind {
 ; CHECK-LABEL: @test_constant_class_qnan_test_pinf_f64(
 ; CHECK-NEXT:    ret i1 false
 ;
-  %val = call i1 @llvm.amdgcn.class.f64(double 0x7FF8000000000000, i32 512)
+  %val = call i1 @llvm.amdgcn.class.f64(double +qnan, i32 512)
   ret i1 %val
 }
 
@@ -2270,6 +2270,80 @@ define amdgpu_kernel void @update_dpp_undef_old(ptr addrspace(1) %out, i32 %in1)
   %tmp0 = call i32 @llvm.amdgcn.update.dpp.i32(i32 undef, i32 %in1, i32 4, i32 15, i32 15, i1 1)
   store i32 %tmp0, ptr addrspace(1) %out
   ret void
+}
+
+define i32 @update_dpp_row_mask_zero(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_row_mask_zero(
+; CHECK-NEXT:    ret i32 [[OLD:%.*]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 0, i32 15, i1 false)
+  ret i32 %r
+}
+
+define i32 @update_dpp_bank_mask_zero(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_bank_mask_zero(
+; CHECK-NEXT:    ret i32 [[OLD:%.*]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 15, i32 0, i1 true)
+  ret i32 %r
+}
+
+define i64 @update_dpp_row_mask_zero_i64(i64 %old, i64 %src) {
+; CHECK-LABEL: @update_dpp_row_mask_zero_i64(
+; CHECK-NEXT:    ret i64 [[OLD:%.*]]
+;
+  %r = call i64 @llvm.amdgcn.update.dpp.i64(i64 %old, i64 %src, i32 1, i32 0, i32 15, i1 false)
+  ret i64 %r
+}
+
+define i16 @update_dpp_bank_mask_zero_i16(i16 %old, i16 %src) {
+; CHECK-LABEL: @update_dpp_bank_mask_zero_i16(
+; CHECK-NEXT:    ret i16 [[OLD:%.*]]
+;
+  %r = call i16 @llvm.amdgcn.update.dpp.i16(i16 %old, i16 %src, i32 1, i32 15, i32 0, i1 false)
+  ret i16 %r
+}
+
+define i64 @update_dpp_masks_zero_i64(i64 %old, i64 %src) {
+; CHECK-LABEL: @update_dpp_masks_zero_i64(
+; CHECK-NEXT:    ret i64 [[OLD:%.*]]
+;
+  %r = call i64 @llvm.amdgcn.update.dpp.i64(i64 %old, i64 %src, i32 1, i32 0, i32 0, i1 false)
+  ret i64 %r
+}
+
+define i32 @update_dpp_row_mask_zero_low_bits(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_row_mask_zero_low_bits(
+; CHECK-NEXT:    ret i32 [[OLD:%.*]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 16, i32 15, i1 false)
+  ret i32 %r
+}
+
+define i32 @update_dpp_drop_old_full_low_bits(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_drop_old_full_low_bits(
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 poison, i32 [[SRC:%.*]], i32 1, i32 31, i32 31, i1 true)
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 31, i32 31, i1 true)
+  ret i32 %r
+}
+
+define i32 @update_dpp_row_mask_upper_rows_wave32(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_row_mask_upper_rows_wave32(
+; CHECK-NEXT:    ret i32 [[OLD:%.*]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 12, i32 15, i1 false)
+  ret i32 %r
+}
+
+define i32 @update_dpp_drop_old_wave32_rows(i32 %old, i32 %src) {
+; CHECK-LABEL: @update_dpp_drop_old_wave32_rows(
+; CHECK-NEXT:    [[R:%.*]] = call i32 @llvm.amdgcn.update.dpp.i32(i32 poison, i32 [[SRC:%.*]], i32 1, i32 3, i32 15, i1 true)
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %r = call i32 @llvm.amdgcn.update.dpp.i32(i32 %old, i32 %src, i32 1, i32 3, i32 15, i1 true)
+  ret i32 %r
 }
 
 
@@ -5020,7 +5094,7 @@ define double @trig_preop_qnan(i32 %arg) {
 ; CHECK-NEXT:    [[VAL:%.*]] = call double @llvm.amdgcn.trig.preop.f64(double +qnan, i32 [[ARG:%.*]])
 ; CHECK-NEXT:    ret double [[VAL]]
 ;
-  %val = call double @llvm.amdgcn.trig.preop.f64(double 0x7FF8000000000000, i32 %arg)
+  %val = call double @llvm.amdgcn.trig.preop.f64(double +qnan, i32 %arg)
   ret double %val
 }
 
@@ -5037,7 +5111,7 @@ define double @trig_preop_inf_0() {
 ; CHECK-LABEL: @trig_preop_inf_0(
 ; CHECK-NEXT:    ret double f0x0B43DD63F5F2F8BD
 ;
-  %val = call double @llvm.amdgcn.trig.preop.f64(double 0x7FF0000000000000, i32 0)
+  %val = call double @llvm.amdgcn.trig.preop.f64(double +inf, i32 0)
   ret double %val
 }
 
@@ -5045,7 +5119,7 @@ define double @trig_preop_ninf_0() {
 ; CHECK-LABEL: @trig_preop_ninf_0(
 ; CHECK-NEXT:    ret double f0x0B43DD63F5F2F8BD
 ;
-  %val = call double @llvm.amdgcn.trig.preop.f64(double 0xFFF0000000000000, i32 0)
+  %val = call double @llvm.amdgcn.trig.preop.f64(double -inf, i32 0)
   ret double %val
 }
 
@@ -5449,7 +5523,7 @@ define float @test_constant_fold_log_f32_subnormal() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_subnormal(
 ; CHECK-NEXT:    ret float -inf
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0x380FFFFFC0000000)
+  %val = call float @llvm.amdgcn.log.f32(float f0x007FFFFF)
   ret float %val
 }
 
@@ -5457,7 +5531,7 @@ define float @test_constant_fold_log_f32_negsubnormal() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_negsubnormal(
 ; CHECK-NEXT:    ret float -inf
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0xB80FFFFFC0000000)
+  %val = call float @llvm.amdgcn.log.f32(float f0x807FFFFF)
   ret float %val
 }
 
@@ -5465,7 +5539,7 @@ define float @test_constant_fold_log_f32_pinf() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_pinf(
 ; CHECK-NEXT:    ret float +inf
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0x7FF0000000000000)
+  %val = call float @llvm.amdgcn.log.f32(float +inf)
   ret float %val
 }
 
@@ -5473,7 +5547,7 @@ define float @test_constant_fold_log_f32_ninf() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_ninf(
 ; CHECK-NEXT:    ret float +qnan
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0xFFF0000000000000)
+  %val = call float @llvm.amdgcn.log.f32(float -inf)
   ret float %val
 }
 
@@ -5507,7 +5581,7 @@ define float @test_constant_fold_log_f32_qnan() {
 ; CHECK-LABEL: @test_constant_fold_log_f32_qnan(
 ; CHECK-NEXT:    ret float +qnan
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0x7FF8000000000000)
+  %val = call float @llvm.amdgcn.log.f32(float +qnan)
   ret float %val
 }
 
@@ -5540,7 +5614,7 @@ define float @test_constant_fold_log_f32_qnan_strictfp() strictfp {
 ; CHECK-NEXT:    [[VAL:%.*]] = call float @llvm.amdgcn.log.f32(float +qnan) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[VAL]]
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0x7FF8000000000000) strictfp
+  %val = call float @llvm.amdgcn.log.f32(float +qnan) strictfp
   ret float %val
 }
 
@@ -5575,7 +5649,7 @@ define float @test_constant_fold_log_f32_pinf_strictfp() strictfp {
 ; CHECK-LABEL: @test_constant_fold_log_f32_pinf_strictfp(
 ; CHECK-NEXT:    ret float +inf
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0x7FF0000000000000) strictfp
+  %val = call float @llvm.amdgcn.log.f32(float +inf) strictfp
   ret float %val
 }
 
@@ -5584,7 +5658,7 @@ define float @test_constant_fold_log_f32_ninf_strictfp() strictfp {
 ; CHECK-NEXT:    [[VAL:%.*]] = call float @llvm.amdgcn.log.f32(float -inf) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[VAL]]
 ;
-  %val = call float @llvm.amdgcn.log.f32(float 0xFFF0000000000000) strictfp
+  %val = call float @llvm.amdgcn.log.f32(float -inf) strictfp
   ret float %val
 }
 
@@ -5702,7 +5776,7 @@ define float @test_constant_fold_exp2_f32_subnormal() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_subnormal(
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0x380FFFFFC0000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float f0x007FFFFF)
   ret float %val
 }
 
@@ -5710,7 +5784,7 @@ define float @test_constant_fold_exp2_f32_negsubnormal() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_negsubnormal(
 ; CHECK-NEXT:    ret float 1.000000e+00
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0xB80FFFFFC0000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float f0x807FFFFF)
   ret float %val
 }
 
@@ -5718,7 +5792,7 @@ define float @test_constant_fold_exp2_f32_pinf() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_pinf(
 ; CHECK-NEXT:    ret float +inf
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0x7FF0000000000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float +inf)
   ret float %val
 }
 
@@ -5726,7 +5800,7 @@ define float @test_constant_fold_exp2_f32_ninf() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_ninf(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0xFFF0000000000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float -inf)
   ret float %val
 }
 
@@ -5752,7 +5826,7 @@ define float @test_constant_fold_exp2_f32_qnan() {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_qnan(
 ; CHECK-NEXT:    ret float +qnan
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0x7FF8000000000000)
+  %val = call float @llvm.amdgcn.exp2.f32(float +qnan)
   ret float %val
 }
 
@@ -5786,7 +5860,7 @@ define float @test_constant_fold_exp2_f32_qnan_strictfp() strictfp {
 ; CHECK-NEXT:    [[VAL:%.*]] = call float @llvm.amdgcn.exp2.f32(float +qnan) #[[ATTR10]]
 ; CHECK-NEXT:    ret float [[VAL]]
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0x7FF8000000000000) strictfp
+  %val = call float @llvm.amdgcn.exp2.f32(float +qnan) strictfp
   ret float %val
 }
 
@@ -5857,7 +5931,7 @@ define float @test_constant_fold_exp2_f32_pinf_strictfp() strictfp {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_pinf_strictfp(
 ; CHECK-NEXT:    ret float +inf
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0x7FF0000000000000) strictfp
+  %val = call float @llvm.amdgcn.exp2.f32(float +inf) strictfp
   ret float %val
 }
 
@@ -5865,7 +5939,7 @@ define float @test_constant_fold_exp2_f32_ninf_strictfp() strictfp {
 ; CHECK-LABEL: @test_constant_fold_exp2_f32_ninf_strictfp(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %val = call float @llvm.amdgcn.exp2.f32(float 0xFFF0000000000000) strictfp
+  %val = call float @llvm.amdgcn.exp2.f32(float -inf) strictfp
   ret float %val
 }
 
@@ -5960,7 +6034,7 @@ define ptr addrspace(8) @make_buffer_rsrc_poison() {
 
 define ptr addrspace(8) @make_buffer_rsrc_undef() {
 ; CHECK-LABEL: @make_buffer_rsrc_undef(
-; CHECK-NEXT:    [[RSRC:%.*]] = call ptr addrspace(8) @llvm.amdgcn.make.buffer.rsrc.p8.p1.i64(ptr addrspace(1) undef, i16 0, i64 1234, i32 5678)
+; CHECK-NEXT:    [[RSRC:%.*]] = call ptr addrspace(8) @llvm.amdgcn.make.buffer.rsrc.p8.p1.i32(ptr addrspace(1) undef, i16 0, i32 1234, i32 5678)
 ; CHECK-NEXT:    ret ptr addrspace(8) [[RSRC]]
 ;
   %rsrc = call ptr addrspace(8) @llvm.amdgcn.make.buffer.rsrc.p8.p1.i64(ptr addrspace(1) undef, i16 0, i64 1234, i32 5678)

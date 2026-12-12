@@ -38,7 +38,7 @@ public:
 
   /// This forwards to CodeGenFunction::InsertHelper.
   void InsertHelper(llvm::Instruction *I, const llvm::Twine &Name,
-                    llvm::BasicBlock::iterator InsertPt) const override;
+                    llvm::BasicBlock::iterator InsertPt) const;
 
 private:
   CodeGenFunction *CGF = nullptr;
@@ -65,15 +65,7 @@ class CGBuilderTy : public CGBuilderBaseTy {
   template <bool IsInBounds>
   Address createConstGEP2_32(Address Addr, unsigned Idx0, unsigned Idx1,
                              const llvm::Twine &Name) {
-    const llvm::DataLayout &DL = BB->getDataLayout();
-    llvm::Value *V;
-    if (IsInBounds)
-      V = CreateConstInBoundsGEP2_32(Addr.getElementType(),
-                                     emitRawPointerFromAddress(Addr), Idx0,
-                                     Idx1, Name);
-    else
-      V = CreateConstGEP2_32(Addr.getElementType(),
-                             emitRawPointerFromAddress(Addr), Idx0, Idx1, Name);
+    const llvm::DataLayout &DL = getDataLayout();
     llvm::APInt Offset(
         DL.getIndexSizeInBits(Addr.getType()->getPointerAddressSpace()), 0,
         /*isSigned=*/true);
@@ -84,6 +76,10 @@ class CGBuilderTy : public CGBuilderBaseTy {
           "accumulateConstantOffset with constant indices should not fail.");
     llvm::Type *ElementTy = llvm::GetElementPtrInst::getIndexedType(
         Addr.getElementType(), {Idx0, Idx1});
+    llvm::GEPNoWrapFlags NW = IsInBounds ? llvm::GEPNoWrapFlags::inBounds()
+                                         : llvm::GEPNoWrapFlags::none();
+    llvm::Value *V =
+        CreatePtrAdd(emitRawPointerFromAddress(Addr), getInt(Offset), Name, NW);
     return Address(V, ElementTy,
                    Addr.getAlignment().alignmentAtOffset(
                        CharUnits::fromQuantity(Offset.getSExtValue())),
@@ -92,14 +88,16 @@ class CGBuilderTy : public CGBuilderBaseTy {
 
 public:
   CGBuilderTy(const CodeGenModule &CGM, llvm::LLVMContext &C)
-      : CGBuilderBaseTy(C, llvm::TargetFolder(CGM.getDataLayout())),
+      : CGBuilderBaseTy(CGM.getModule(),
+                        llvm::TargetFolder(CGM.getDataLayout())),
         TypeCache(CGM) {}
   CGBuilderTy(const CodeGenModule &CGM, llvm::LLVMContext &C,
               const CGBuilderInserterTy &Inserter)
-      : CGBuilderBaseTy(C, llvm::TargetFolder(CGM.getDataLayout()), Inserter),
+      : CGBuilderBaseTy(CGM.getModule(),
+                        llvm::TargetFolder(CGM.getDataLayout()), Inserter),
         TypeCache(CGM) {}
   CGBuilderTy(const CodeGenModule &CGM, llvm::Instruction *I)
-      : CGBuilderBaseTy(I->getParent(), I->getIterator(),
+      : CGBuilderBaseTy(I->getIterator(),
                         llvm::TargetFolder(CGM.getDataLayout())),
         TypeCache(CGM) {}
   CGBuilderTy(const CodeGenModule &CGM, llvm::BasicBlock *BB)
@@ -229,15 +227,18 @@ public:
   Address CreateStructGEP(Address Addr, unsigned Index,
                           const llvm::Twine &Name = "") {
     llvm::StructType *ElTy = cast<llvm::StructType>(Addr.getElementType());
-    const llvm::DataLayout &DL = BB->getDataLayout();
+    const llvm::DataLayout &DL = getDataLayout();
     const llvm::StructLayout *Layout = DL.getStructLayout(ElTy);
-    auto Offset = CharUnits::fromQuantity(Layout->getElementOffset(Index));
+    uint64_t Offset = Layout->getElementOffset(Index);
 
-    return Address(CreateStructGEP(Addr.getElementType(), Addr.getBasePointer(),
-                                   Index, Name),
-                   ElTy->getElementType(Index),
-                   Addr.getAlignment().alignmentAtOffset(Offset),
-                   Addr.isKnownNonNull());
+    return Address(
+        CreatePtrAddWithUnsignedOffset(
+            Addr.getBasePointer(), Offset, Name,
+            llvm::GEPNoWrapFlags::inBounds() |
+                llvm::GEPNoWrapFlags::noUnsignedWrap()),
+        ElTy->getElementType(Index),
+        Addr.getAlignment().alignmentAtOffset(CharUnits::fromQuantity(Offset)),
+        Addr.isKnownNonNull());
   }
 
   /// Given
@@ -251,15 +252,14 @@ public:
   Address CreateConstArrayGEP(Address Addr, uint64_t Index,
                               const llvm::Twine &Name = "") {
     llvm::ArrayType *ElTy = cast<llvm::ArrayType>(Addr.getElementType());
-    const llvm::DataLayout &DL = BB->getDataLayout();
-    CharUnits EltSize =
-        CharUnits::fromQuantity(DL.getTypeAllocSize(ElTy->getElementType()));
+    const llvm::DataLayout &DL = getDataLayout();
+    uint64_t Offset = Index * DL.getTypeAllocSize(ElTy->getElementType());
 
     return Address(
-        CreateInBoundsGEP(Addr.getElementType(), Addr.getBasePointer(),
-                          {getSize(CharUnits::Zero()), getSize(Index)}, Name),
+        CreatePtrAddWithUnsignedOffset(Addr.getBasePointer(), Offset, Name,
+                                       llvm::GEPNoWrapFlags::inBounds()),
         ElTy->getElementType(),
-        Addr.getAlignment().alignmentAtOffset(Index * EltSize),
+        Addr.getAlignment().alignmentAtOffset(CharUnits::fromQuantity(Offset)),
         Addr.isKnownNonNull());
   }
 
@@ -271,12 +271,14 @@ public:
   Address CreateConstInBoundsGEP(Address Addr, uint64_t Index,
                                  const llvm::Twine &Name = "") {
     llvm::Type *ElTy = Addr.getElementType();
-    const llvm::DataLayout &DL = BB->getDataLayout();
-    CharUnits EltSize = CharUnits::fromQuantity(DL.getTypeAllocSize(ElTy));
+    const llvm::DataLayout &DL = getDataLayout();
+    uint64_t Offset = Index * DL.getTypeAllocSize(ElTy);
 
     return Address(
-        CreateInBoundsGEP(ElTy, Addr.getBasePointer(), getSize(Index), Name),
-        ElTy, Addr.getAlignment().alignmentAtOffset(Index * EltSize),
+        CreatePtrAddWithUnsignedOffset(Addr.getBasePointer(), Offset, Name,
+                                       llvm::GEPNoWrapFlags::inBounds()),
+        ElTy,
+        Addr.getAlignment().alignmentAtOffset(CharUnits::fromQuantity(Offset)),
         Addr.isKnownNonNull());
   }
 
@@ -288,12 +290,14 @@ public:
   Address CreateConstGEP(Address Addr, uint64_t Index,
                          const llvm::Twine &Name = "") {
     llvm::Type *ElTy = Addr.getElementType();
-    const llvm::DataLayout &DL = BB->getDataLayout();
-    CharUnits EltSize = CharUnits::fromQuantity(DL.getTypeAllocSize(ElTy));
+    const llvm::DataLayout &DL = getDataLayout();
+    uint64_t Offset = Index * DL.getTypeAllocSize(ElTy);
 
-    return Address(CreateGEP(ElTy, Addr.getBasePointer(), getSize(Index), Name),
-                   Addr.getElementType(),
-                   Addr.getAlignment().alignmentAtOffset(Index * EltSize));
+    return Address(
+        CreatePtrAddWithUnsignedOffset(Addr.getBasePointer(), Offset, Name),
+        ElTy,
+        Addr.getAlignment().alignmentAtOffset(CharUnits::fromQuantity(Offset)),
+        Addr.isKnownNonNull());
   }
 
   /// Create GEP with single dynamic index. The address alignment is reduced
@@ -301,7 +305,7 @@ public:
   using CGBuilderBaseTy::CreateGEP;
   Address CreateGEP(CodeGenFunction &CGF, Address Addr, llvm::Value *Index,
                     const llvm::Twine &Name = "") {
-    const llvm::DataLayout &DL = BB->getDataLayout();
+    const llvm::DataLayout &DL = getDataLayout();
     CharUnits EltSize =
         CharUnits::fromQuantity(DL.getTypeAllocSize(Addr.getElementType()));
 
@@ -315,18 +319,19 @@ public:
   Address CreateConstInBoundsByteGEP(Address Addr, CharUnits Offset,
                                      const llvm::Twine &Name = "") {
     assert(Addr.getElementType() == TypeCache.Int8Ty);
-    return Address(
-        CreateInBoundsGEP(Addr.getElementType(), Addr.getBasePointer(),
-                          getSize(Offset), Name),
-        Addr.getElementType(), Addr.getAlignment().alignmentAtOffset(Offset),
-        Addr.isKnownNonNull());
+    return Address(CreatePtrAddWithSignedOffset(
+                       Addr.getBasePointer(), Offset.getQuantity(), Name,
+                       llvm::GEPNoWrapFlags::inBounds()),
+                   Addr.getElementType(),
+                   Addr.getAlignment().alignmentAtOffset(Offset),
+                   Addr.isKnownNonNull());
   }
 
   Address CreateConstByteGEP(Address Addr, CharUnits Offset,
                              const llvm::Twine &Name = "") {
     assert(Addr.getElementType() == TypeCache.Int8Ty);
-    return Address(CreateGEP(Addr.getElementType(), Addr.getBasePointer(),
-                             getSize(Offset), Name),
+    return Address(CreatePtrAddWithSignedOffset(Addr.getBasePointer(),
+                                                Offset.getQuantity(), Name),
                    Addr.getElementType(),
                    Addr.getAlignment().alignmentAtOffset(Offset));
   }
@@ -446,7 +451,7 @@ public:
                                           unsigned FieldIndex,
                                           llvm::MDNode *DbgInfo) {
     llvm::StructType *ElTy = cast<llvm::StructType>(Addr.getElementType());
-    const llvm::DataLayout &DL = BB->getDataLayout();
+    const llvm::DataLayout &DL = getDataLayout();
     const llvm::StructLayout *Layout = DL.getStructLayout(ElTy);
     auto Offset = CharUnits::fromQuantity(Layout->getElementOffset(Index));
 
@@ -468,12 +473,6 @@ public:
   using CGBuilderBaseTy::CreateLaunderInvariantGroup;
   Address CreateLaunderInvariantGroup(Address Addr) {
     Addr.replaceBasePointer(CreateLaunderInvariantGroup(Addr.getBasePointer()));
-    return Addr;
-  }
-
-  using CGBuilderBaseTy::CreateStripInvariantGroup;
-  Address CreateStripInvariantGroup(Address Addr) {
-    Addr.replaceBasePointer(CreateStripInvariantGroup(Addr.getBasePointer()));
     return Addr;
   }
 };

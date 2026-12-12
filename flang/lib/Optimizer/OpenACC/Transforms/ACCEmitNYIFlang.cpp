@@ -1,4 +1,4 @@
-//===- ACCEmitNYIFlang.cpp - Emit NYI diagnostics for OpenACC ------------===//
+//===- ACCEmitNYIFlang.cpp - Emit NYI diagnostics for OpenACC -------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -15,10 +15,8 @@
 
 #include <optional>
 
-namespace fir::acc {
 #define GEN_PASS_DEF_ACCEMITNYIFLANG
 #include "flang/Optimizer/OpenACC/Passes.h.inc"
-} // namespace fir::acc
 
 namespace {
 

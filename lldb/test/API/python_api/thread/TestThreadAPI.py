@@ -30,16 +30,14 @@ class ThreadAPITestCase(TestBase):
         self.setTearDownCleanup(dictionary=d)
         self.run_to_address(self.exe_name)
 
-    @skipIfAsan  # The output looks different under ASAN.
-    @expectedFailureAll(oslist=["linux"], archs=["arm$"], bugnumber="llvm.org/pr45892")
     @expectedFailureAll(oslist=["windows"])
-    def test_step_out_of_malloc_into_function_b(self):
-        """Test Python SBThread.StepOut() API to step out of a malloc call where the call site is at function b()."""
+    def test_step_out_of_sin_into_function_b(self):
+        """Test Python SBThread.StepOut() API to step out of a sin call where the call site is at function b()."""
         # We build a different executable than the default build() does.
         d = {"CXX_SOURCES": "main2.cpp", "EXE": self.exe_name}
         self.build(dictionary=d)
         self.setTearDownCleanup(dictionary=d)
-        self.step_out_of_malloc_into_function_b(self.exe_name)
+        self.step_out_of_sin_into_function_b(self.exe_name)
 
     def test_step_over_3_times(self):
         """Test Python SBThread.StepOver() API."""
@@ -68,9 +66,9 @@ class ThreadAPITestCase(TestBase):
             "main.cpp", "// Set break point at this line and check variable 'my_char'."
         )
         # Find the line numbers within main2.cpp for
-        # step_out_of_malloc_into_function_b() and step_over_3_times().
-        self.step_out_of_malloc = line_number(
-            "main2.cpp", "// thread step-out of malloc into function b."
+        # step_out_of_sin_into_function_b() and step_over_3_times().
+        self.step_out_of_sin = line_number(
+            "main2.cpp", "// fin of sin into function b."
         )
         self.after_3_step_overs = line_number(
             "main2.cpp", "// we should reach here after 3 step-over's."
@@ -82,22 +80,10 @@ class ThreadAPITestCase(TestBase):
 
     def get_process(self):
         """Test Python SBThread.GetProcess() API."""
-        exe = self.getBuildArtifact("a.out")
-
-        target = self.dbg.CreateTarget(exe)
-        self.assertTrue(target, VALID_TARGET)
-
-        breakpoint = target.BreakpointCreateByLocation("main.cpp", self.break_line)
-        self.assertTrue(breakpoint, VALID_BREAKPOINT)
-        self.runCmd("breakpoint list")
-
-        # Launch the process, and do not stop at the entry point.
-        process = target.LaunchSimple(None, None, self.get_process_working_directory())
-
-        thread = get_stopped_thread(process, lldb.eStopReasonBreakpoint)
-        self.assertTrue(
-            thread.IsValid(), "There should be a thread stopped due to breakpoint"
+        _, process, thread, _ = lldbutil.run_to_line_breakpoint(
+            self, lldb.SBFileSpec("main.cpp"), self.break_line
         )
+        self.runCmd("breakpoint list")
         self.runCmd("process status")
 
         proc_of_thread = thread.GetProcess()
@@ -106,21 +92,8 @@ class ThreadAPITestCase(TestBase):
 
     def get_stop_description(self):
         """Test Python SBThread.GetStopDescription() API."""
-        exe = self.getBuildArtifact("a.out")
-
-        target = self.dbg.CreateTarget(exe)
-        self.assertTrue(target, VALID_TARGET)
-
-        breakpoint = target.BreakpointCreateByLocation("main.cpp", self.break_line)
-        self.assertTrue(breakpoint, VALID_BREAKPOINT)
-        # self.runCmd("breakpoint list")
-
-        # Launch the process, and do not stop at the entry point.
-        process = target.LaunchSimple(None, None, self.get_process_working_directory())
-
-        thread = get_stopped_thread(process, lldb.eStopReasonBreakpoint)
-        self.assertTrue(
-            thread.IsValid(), "There should be a thread stopped due to breakpoint"
+        _, _, thread, _ = lldbutil.run_to_line_breakpoint(
+            self, lldb.SBFileSpec("main.cpp"), self.break_line
         )
 
         # Get the stop reason. GetStopDescription expects that we pass in the size of the description
@@ -146,18 +119,13 @@ class ThreadAPITestCase(TestBase):
         self.assertTrue(thread.GetStopDescription(stream))
         self.assertEqual("breakpoint 1.1", stream.GetData())
 
-    def step_out_of_malloc_into_function_b(self, exe_name):
-        """Test Python SBThread.StepOut() API to step out of a malloc call where the call site is at function b()."""
-        exe = self.getBuildArtifact(exe_name)
-
-        target = self.dbg.CreateTarget(exe)
-        self.assertTrue(target, VALID_TARGET)
-
-        breakpoint = target.BreakpointCreateByName("malloc")
-        self.assertTrue(breakpoint, VALID_BREAKPOINT)
-
-        # Launch the process, and do not stop at the entry point.
-        process = target.LaunchSimple(None, None, self.get_process_working_directory())
+    def step_out_of_sin_into_function_b(self, exe_name):
+        """Test Python SBThread.StepOut() API to step out of a sin call where the call site is at function b()."""
+        # On ELF platforms sin lives in the C library, which is only loaded
+        # once the process is running, so the breakpoint has no location yet.
+        target, process, _, breakpoint = lldbutil.run_to_name_breakpoint(
+            self, "sin", exe_name=exe_name, has_locations_before_run=False
+        )
 
         while True:
             thread = get_stopped_thread(process, lldb.eStopReasonBreakpoint)
@@ -166,15 +134,15 @@ class ThreadAPITestCase(TestBase):
             )
             caller_symbol = get_caller_symbol(thread)
             if not caller_symbol:
-                self.fail("Test failed: could not locate the caller symbol of malloc")
+                self.fail("Test failed: could not locate the caller symbol of sin")
 
-            # Our top frame may be an inlined function in malloc() (e.g., on
+            # Our top frame may be an inlined function in sin() (e.g., on
             # FreeBSD).  Apply a simple heuristic of stepping out until we find
-            # a non-malloc caller
-            while caller_symbol.startswith("malloc"):
+            # a non-sin caller
+            while caller_symbol.startswith("sin"):
                 thread.StepOut()
                 self.assertTrue(
-                    thread.IsValid(), "Thread valid after stepping to outer malloc"
+                    thread.IsValid(), "Thread valid after stepping to outer sin"
                 )
                 caller_symbol = get_caller_symbol(thread)
 
@@ -182,47 +150,29 @@ class ThreadAPITestCase(TestBase):
                 break
             process.Continue()
 
-        # On Linux malloc calls itself in some case. Remove the breakpoint because we don't want
-        # to hit it during step-out.
-        target.BreakpointDelete(breakpoint.GetID())
-
         thread.StepOut()
         self.runCmd("thread backtrace")
         self.assertEqual(
             thread.GetFrameAtIndex(0).GetLineEntry().GetLine(),
-            self.step_out_of_malloc,
-            "step out of malloc into function b is successful",
+            self.step_out_of_sin,
+            "step out of sin into function b is successful",
         )
 
     def step_over_3_times(self, exe_name):
         """Test Python SBThread.StepOver() API."""
-        exe = self.getBuildArtifact(exe_name)
-
-        target = self.dbg.CreateTarget(exe)
-        self.assertTrue(target, VALID_TARGET)
-
-        breakpoint = target.BreakpointCreateByLocation(
-            "main2.cpp", self.step_out_of_malloc
+        _, _, thread, _ = lldbutil.run_to_line_breakpoint(
+            self,
+            lldb.SBFileSpec("main2.cpp"),
+            self.step_out_of_sin,
+            exe_name=exe_name,
         )
-        self.assertTrue(breakpoint, VALID_BREAKPOINT)
         self.runCmd("breakpoint list")
 
-        # Launch the process, and do not stop at the entry point.
-        process = target.LaunchSimple(None, None, self.get_process_working_directory())
-
-        self.assertTrue(process, PROCESS_IS_VALID)
-
-        # Frame #0 should be on self.step_out_of_malloc.
-        self.assertState(process.GetState(), lldb.eStateStopped)
-        thread = get_stopped_thread(process, lldb.eStopReasonBreakpoint)
-        self.assertTrue(
-            thread.IsValid(),
-            "There should be a thread stopped due to breakpoint condition",
-        )
+        # Frame #0 should be on self.step_out_of_sin.
         self.runCmd("thread backtrace")
         frame0 = thread.GetFrameAtIndex(0)
         lineEntry = frame0.GetLineEntry()
-        self.assertEqual(lineEntry.GetLine(), self.step_out_of_malloc)
+        self.assertEqual(lineEntry.GetLine(), self.step_out_of_sin)
 
         thread.StepOver()
         thread.StepOver()
@@ -243,33 +193,19 @@ class ThreadAPITestCase(TestBase):
 
     def run_to_address(self, exe_name):
         """Test Python SBThread.RunToAddress() API."""
-        exe = self.getBuildArtifact(exe_name)
-
-        target = self.dbg.CreateTarget(exe)
-        self.assertTrue(target, VALID_TARGET)
-
-        breakpoint = target.BreakpointCreateByLocation(
-            "main2.cpp", self.step_out_of_malloc
+        target, _, thread, _ = lldbutil.run_to_line_breakpoint(
+            self,
+            lldb.SBFileSpec("main2.cpp"),
+            self.step_out_of_sin,
+            exe_name=exe_name,
         )
-        self.assertTrue(breakpoint, VALID_BREAKPOINT)
         self.runCmd("breakpoint list")
 
-        # Launch the process, and do not stop at the entry point.
-        process = target.LaunchSimple(None, None, self.get_process_working_directory())
-
-        self.assertTrue(process, PROCESS_IS_VALID)
-
-        # Frame #0 should be on self.step_out_of_malloc.
-        self.assertState(process.GetState(), lldb.eStateStopped)
-        thread = get_stopped_thread(process, lldb.eStopReasonBreakpoint)
-        self.assertTrue(
-            thread.IsValid(),
-            "There should be a thread stopped due to breakpoint condition",
-        )
+        # Frame #0 should be on self.step_out_of_sin.
         self.runCmd("thread backtrace")
         frame0 = thread.GetFrameAtIndex(0)
         lineEntry = frame0.GetLineEntry()
-        self.assertEqual(lineEntry.GetLine(), self.step_out_of_malloc)
+        self.assertEqual(lineEntry.GetLine(), self.step_out_of_sin)
 
         # Get the start/end addresses for this line entry.
         start_addr = lineEntry.GetStartAddress().GetLoadAddress(target)
@@ -288,28 +224,16 @@ class ThreadAPITestCase(TestBase):
         self.runCmd("thread backtrace")
 
         # Now ask SBThread to run to the address 'start_addr' we got earlier, which
-        # corresponds to self.step_out_of_malloc line entry's start address.
+        # corresponds to self.step_out_of_sin line entry's start address.
         thread.RunToAddress(start_addr)
         self.runCmd("process status")
         # self.runCmd("thread backtrace")
 
     def validate_negative_indexing(self):
-        exe = self.getBuildArtifact("a.out")
-
-        target = self.dbg.CreateTarget(exe)
-        self.assertTrue(target, VALID_TARGET)
-
-        breakpoint = target.BreakpointCreateByLocation("main.cpp", self.break_line)
-        self.assertTrue(breakpoint, VALID_BREAKPOINT)
-        self.runCmd("breakpoint list")
-
-        # Launch the process, and do not stop at the entry point.
-        process = target.LaunchSimple(None, None, self.get_process_working_directory())
-
-        thread = get_stopped_thread(process, lldb.eStopReasonBreakpoint)
-        self.assertTrue(
-            thread.IsValid(), "There should be a thread stopped due to breakpoint"
+        _, _, thread, _ = lldbutil.run_to_line_breakpoint(
+            self, lldb.SBFileSpec("main.cpp"), self.break_line
         )
+        self.runCmd("breakpoint list")
         self.runCmd("process status")
 
         pos_range = range(thread.num_frames)
