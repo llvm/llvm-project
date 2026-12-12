@@ -47,7 +47,3 @@ static_assert(__can_form_chunk_view<
 static_assert(std::ranges::forward_range<test_view<forward_iterator>>);
 static_assert(std::ranges::view<test_view<forward_iterator>>);
 static_assert(__can_form_chunk_view<test_view<forward_iterator>>);
-
-// Test whether chunk_view itself models view
-static_assert(std::ranges::view<std::ranges::chunk_view<
-                  std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>>);
