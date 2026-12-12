@@ -617,6 +617,29 @@ static bool buildOpFromWrapper(MachineIRBuilder &MIRBuilder, unsigned Opcode,
   return true;
 }
 
+// The optional Image Operands mask at MaskIdx is a literal, the rest are ids.
+static bool buildImageOpFromWrapper(MachineIRBuilder &MIRBuilder,
+                                    unsigned Opcode,
+                                    const SPIRV::IncomingCall *Call,
+                                    Register TypeReg, unsigned MaskIdx) {
+  auto MIB = MIRBuilder.buildInstr(Opcode);
+  if (TypeReg.isValid())
+    MIB.addDef(Call->ReturnRegister).addUse(TypeReg);
+  const MachineRegisterInfo *MRI = MIRBuilder.getMRI();
+  for (unsigned I = 0, E = Call->Arguments.size(); I < E; ++I) {
+    Register Arg = Call->Arguments[I];
+    if (I != MaskIdx) {
+      MIB.addUse(Arg);
+      continue;
+    }
+    const MachineInstr *Def = getDefInstrMaybeConstant(Arg, MRI);
+    if (!Def || Def->getOpcode() != TargetOpcode::G_CONSTANT)
+      reportFatalUsageError("Image Operands must be an integer constant");
+    MIB.addImm(Def->getOperand(1).getCImm()->getValue().getZExtValue());
+  }
+  return true;
+}
+
 /// Helper function for translating atomic init to OpStore.
 static bool buildAtomicInitInst(const SPIRV::IncomingCall *Call,
                                 MachineIRBuilder &MIRBuilder) {
@@ -2417,8 +2440,9 @@ static bool generateReadImageInst(StringRef DemangledCall,
                                   MachineIRBuilder &MIRBuilder,
                                   SPIRVGlobalRegistry *GR) {
   if (Call->isSpirvOp())
-    return buildOpFromWrapper(MIRBuilder, SPIRV::OpImageRead, Call,
-                              GR->getSPIRVTypeID(Call->ReturnType));
+    return buildImageOpFromWrapper(MIRBuilder, SPIRV::OpImageRead, Call,
+                                   GR->getSPIRVTypeID(Call->ReturnType),
+                                   /*MaskIdx=*/2);
   Register Image = Call->Arguments[0];
   MachineRegisterInfo *MRI = MIRBuilder.getMRI();
   bool HasOclSampler = DemangledCall.contains_insensitive("ocl_sampler");
@@ -2498,8 +2522,8 @@ static bool generateWriteImageInst(const SPIRV::IncomingCall *Call,
                                    MachineIRBuilder &MIRBuilder,
                                    SPIRVGlobalRegistry *GR) {
   if (Call->isSpirvOp())
-    return buildOpFromWrapper(MIRBuilder, SPIRV::OpImageWrite, Call,
-                              Register(0));
+    return buildImageOpFromWrapper(MIRBuilder, SPIRV::OpImageWrite, Call,
+                                   Register(0), /*MaskIdx=*/3);
   MIRBuilder.buildInstr(SPIRV::OpImageWrite)
       .addUse(Call->Arguments[0])  // Image.
       .addUse(Call->Arguments[1])  // Coordinate.
