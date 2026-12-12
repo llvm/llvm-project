@@ -2046,7 +2046,7 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a1, a2, a5
 ; RV32-NEXT:    or a6, a4, a3
 ; RV32-NEXT:    or a1, a6, a1
-; RV32-NEXT:    beqz a1, .LBB29_24
+; RV32-NEXT:    beqz a1, .LBB29_21
 ; RV32-NEXT:  # %bb.1: # %itofp-if-end
 ; RV32-NEXT:    bltz a5, .LBB29_3
 ; RV32-NEXT:  # %bb.2: # %itofp-if-end
@@ -2207,36 +2207,30 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:  # %bb.12: # %itofp-if-end
 ; RV32-NEXT:    mv t1, a6
 ; RV32-NEXT:  .LBB29_13: # %itofp-if-end
-; RV32-NEXT:    neg t1, t1
 ; RV32-NEXT:    neg t2, a6
-; RV32-NEXT:    li t3, 128
 ; RV32-NEXT:    sub t2, t2, a7
-; RV32-NEXT:    sub a7, t3, t0
-; RV32-NEXT:    li a6, 127
-; RV32-NEXT:    beqz t1, .LBB29_15
-; RV32-NEXT:  # %bb.14: # %itofp-if-end
-; RV32-NEXT:    srli t3, t1, 31
-; RV32-NEXT:    j .LBB29_16
-; RV32-NEXT:  .LBB29_15:
-; RV32-NEXT:    seqz t3, t2
-; RV32-NEXT:    sltiu t4, a7, 114
-; RV32-NEXT:    and t3, t3, t4
-; RV32-NEXT:  .LBB29_16: # %itofp-if-end
+; RV32-NEXT:    li a7, 128
+; RV32-NEXT:    neg t1, t1
+; RV32-NEXT:    sub a7, a7, t0
+; RV32-NEXT:    sltiu a6, a7, 114
+; RV32-NEXT:    sltu a6, t2, a6
+; RV32-NEXT:    li t3, 127
+; RV32-NEXT:    sltu t4, t1, a6
 ; RV32-NEXT:    srai a5, a5, 31
-; RV32-NEXT:    sub a6, a6, t0
-; RV32-NEXT:    bnez t3, .LBB29_25
-; RV32-NEXT:  # %bb.17: # %itofp-if-then4
+; RV32-NEXT:    sub a6, t3, t0
+; RV32-NEXT:    blt t1, t4, .LBB29_22
+; RV32-NEXT:  # %bb.14: # %itofp-if-then4
 ; RV32-NEXT:    xori t3, a7, 115
 ; RV32-NEXT:    or t3, t3, t1
 ; RV32-NEXT:    or t2, t2, t1
 ; RV32-NEXT:    or t3, t3, t2
-; RV32-NEXT:    beqz t3, .LBB29_20
-; RV32-NEXT:  # %bb.18: # %itofp-if-then4
+; RV32-NEXT:    beqz t3, .LBB29_17
+; RV32-NEXT:  # %bb.15: # %itofp-if-then4
 ; RV32-NEXT:    xori t3, a7, 114
 ; RV32-NEXT:    or t1, t3, t1
 ; RV32-NEXT:    or t1, t1, t2
-; RV32-NEXT:    beqz t1, .LBB29_27
-; RV32-NEXT:  # %bb.19: # %itofp-sw-default
+; RV32-NEXT:    beqz t1, .LBB29_24
+; RV32-NEXT:  # %bb.16: # %itofp-sw-default
 ; RV32-NEXT:    li t1, 13
 ; RV32-NEXT:    sub t1, t1, t0
 ; RV32-NEXT:    srli t2, t1, 3
@@ -2301,7 +2295,7 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    mv a2, t3
 ; RV32-NEXT:    mv a3, s0
 ; RV32-NEXT:    mv a1, t0
-; RV32-NEXT:  .LBB29_20: # %itofp-sw-epilog
+; RV32-NEXT:  .LBB29_17: # %itofp-sw-epilog
 ; RV32-NEXT:    slli t0, a4, 29
 ; RV32-NEXT:    srli t0, t0, 31
 ; RV32-NEXT:    or t2, a4, t0
@@ -2314,8 +2308,8 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sltu a4, t1, a3
 ; RV32-NEXT:    add a4, a1, a4
 ; RV32-NEXT:    slli a1, a4, 12
-; RV32-NEXT:    bltz a1, .LBB29_26
-; RV32-NEXT:  # %bb.21:
+; RV32-NEXT:    bltz a1, .LBB29_23
+; RV32-NEXT:  # %bb.18:
 ; RV32-NEXT:    srli a1, t1, 2
 ; RV32-NEXT:    slli a2, a4, 30
 ; RV32-NEXT:    srli a3, t2, 2
@@ -2326,7 +2320,7 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    srli a3, t0, 2
 ; RV32-NEXT:    or a3, a3, t1
 ; RV32-NEXT:    srai a4, a4, 2
-; RV32-NEXT:  .LBB29_22: # %itofp-if-end26
+; RV32-NEXT:  .LBB29_19: # %itofp-if-end26
 ; RV32-NEXT:    lui a7, 524288
 ; RV32-NEXT:    slli a6, a6, 16
 ; RV32-NEXT:    and a5, a5, a7
@@ -2336,7 +2330,7 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a5, a5, a6
 ; RV32-NEXT:    srli a4, a4, 16
 ; RV32-NEXT:    or a4, a5, a4
-; RV32-NEXT:  .LBB29_23: # %itofp-return
+; RV32-NEXT:  .LBB29_20: # %itofp-return
 ; RV32-NEXT:    sw a2, 0(a0)
 ; RV32-NEXT:    sw a3, 4(a0)
 ; RV32-NEXT:    sw a1, 8(a0)
@@ -2347,12 +2341,12 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    lw s3, 96(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    addi sp, sp, 112
 ; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB29_24:
+; RV32-NEXT:  .LBB29_21:
 ; RV32-NEXT:    li a2, 0
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    li a4, 0
-; RV32-NEXT:    j .LBB29_23
-; RV32-NEXT:  .LBB29_25: # %itofp-if-else
+; RV32-NEXT:    j .LBB29_20
+; RV32-NEXT:  .LBB29_22: # %itofp-if-else
 ; RV32-NEXT:    addi t0, t0, -15
 ; RV32-NEXT:    srli a7, t0, 3
 ; RV32-NEXT:    sw zero, 64(sp)
@@ -2385,8 +2379,8 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    srl a2, a2, t2
 ; RV32-NEXT:    or a3, a3, a2
 ; RV32-NEXT:    sll a2, t1, t0
-; RV32-NEXT:    j .LBB29_22
-; RV32-NEXT:  .LBB29_26: # %itofp-if-then20
+; RV32-NEXT:    j .LBB29_19
+; RV32-NEXT:  .LBB29_23: # %itofp-if-then20
 ; RV32-NEXT:    srli a1, t2, 3
 ; RV32-NEXT:    slli a2, t0, 29
 ; RV32-NEXT:    srli a3, t0, 3
@@ -2398,8 +2392,8 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a1, a6, t0
 ; RV32-NEXT:    srai a4, a4, 3
 ; RV32-NEXT:    mv a6, a7
-; RV32-NEXT:    j .LBB29_22
-; RV32-NEXT:  .LBB29_27: # %itofp-sw-bb
+; RV32-NEXT:    j .LBB29_19
+; RV32-NEXT:  .LBB29_24: # %itofp-sw-bb
 ; RV32-NEXT:    srli t0, a4, 31
 ; RV32-NEXT:    slli t1, a2, 1
 ; RV32-NEXT:    srli a2, a2, 31
@@ -2412,7 +2406,7 @@ define fp128 @sitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    slli a4, a4, 1
 ; RV32-NEXT:    mv a2, t0
 ; RV32-NEXT:    mv a3, t1
-; RV32-NEXT:    j .LBB29_20
+; RV32-NEXT:    j .LBB29_17
 ;
 ; RV64-LABEL: sitofp_i128:
 ; RV64:       # %bb.0:
@@ -2584,7 +2578,7 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a5, a4, a1
 ; RV32-NEXT:    or a6, a3, a2
 ; RV32-NEXT:    or a5, a6, a5
-; RV32-NEXT:    beqz a5, .LBB34_21
+; RV32-NEXT:    beqz a5, .LBB34_18
 ; RV32-NEXT:  # %bb.1: # %itofp-if-end
 ; RV32-NEXT:    lui a5, 349525
 ; RV32-NEXT:    lui a6, 209715
@@ -2726,36 +2720,30 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:  # %bb.9: # %itofp-if-end
 ; RV32-NEXT:    mv a7, a5
 ; RV32-NEXT:  .LBB34_10: # %itofp-if-end
+; RV32-NEXT:    neg t1, a5
+; RV32-NEXT:    sub t2, t1, a6
+; RV32-NEXT:    li a6, 128
 ; RV32-NEXT:    neg t1, a7
-; RV32-NEXT:    neg a7, a5
-; RV32-NEXT:    li t3, 128
-; RV32-NEXT:    sub t2, a7, a6
-; RV32-NEXT:    sub a7, t3, t0
+; RV32-NEXT:    sub a7, a6, t0
+; RV32-NEXT:    sltiu a5, a7, 114
+; RV32-NEXT:    sltu a5, t2, a5
 ; RV32-NEXT:    li a6, 127
-; RV32-NEXT:    beqz t1, .LBB34_12
-; RV32-NEXT:  # %bb.11: # %itofp-if-end
-; RV32-NEXT:    srli t3, t1, 31
-; RV32-NEXT:    j .LBB34_13
-; RV32-NEXT:  .LBB34_12:
-; RV32-NEXT:    seqz a5, t2
-; RV32-NEXT:    sltiu t3, a7, 114
-; RV32-NEXT:    and t3, a5, t3
-; RV32-NEXT:  .LBB34_13: # %itofp-if-end
+; RV32-NEXT:    sltu t3, t1, a5
 ; RV32-NEXT:    srai a5, a1, 31
 ; RV32-NEXT:    sub a6, a6, t0
-; RV32-NEXT:    bnez t3, .LBB34_22
-; RV32-NEXT:  # %bb.14: # %itofp-if-then4
+; RV32-NEXT:    blt t1, t3, .LBB34_19
+; RV32-NEXT:  # %bb.11: # %itofp-if-then4
 ; RV32-NEXT:    xori t3, a7, 115
 ; RV32-NEXT:    or t3, t3, t1
 ; RV32-NEXT:    or t2, t2, t1
 ; RV32-NEXT:    or t3, t3, t2
-; RV32-NEXT:    beqz t3, .LBB34_17
-; RV32-NEXT:  # %bb.15: # %itofp-if-then4
+; RV32-NEXT:    beqz t3, .LBB34_14
+; RV32-NEXT:  # %bb.12: # %itofp-if-then4
 ; RV32-NEXT:    xori t3, a7, 114
 ; RV32-NEXT:    or t1, t3, t1
 ; RV32-NEXT:    or t1, t1, t2
-; RV32-NEXT:    beqz t1, .LBB34_24
-; RV32-NEXT:  # %bb.16: # %itofp-sw-default
+; RV32-NEXT:    beqz t1, .LBB34_21
+; RV32-NEXT:  # %bb.13: # %itofp-sw-default
 ; RV32-NEXT:    li t1, 13
 ; RV32-NEXT:    sub t1, t1, t0
 ; RV32-NEXT:    srli t2, t1, 3
@@ -2820,7 +2808,7 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    mv a4, t3
 ; RV32-NEXT:    mv a2, s0
 ; RV32-NEXT:    mv a1, t0
-; RV32-NEXT:  .LBB34_17: # %itofp-sw-epilog
+; RV32-NEXT:  .LBB34_14: # %itofp-sw-epilog
 ; RV32-NEXT:    slli t0, a3, 29
 ; RV32-NEXT:    srli t0, t0, 31
 ; RV32-NEXT:    or t1, a3, t0
@@ -2833,8 +2821,8 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    sltu a4, t0, a2
 ; RV32-NEXT:    add a4, a1, a4
 ; RV32-NEXT:    slli a1, a4, 12
-; RV32-NEXT:    bltz a1, .LBB34_23
-; RV32-NEXT:  # %bb.18:
+; RV32-NEXT:    bltz a1, .LBB34_20
+; RV32-NEXT:  # %bb.15:
 ; RV32-NEXT:    srli a1, t0, 2
 ; RV32-NEXT:    slli a2, a4, 30
 ; RV32-NEXT:    srli a7, t1, 2
@@ -2845,7 +2833,7 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    srli a3, a3, 2
 ; RV32-NEXT:    or a3, a3, t0
 ; RV32-NEXT:    srli a4, a4, 2
-; RV32-NEXT:  .LBB34_19: # %itofp-if-end26
+; RV32-NEXT:  .LBB34_16: # %itofp-if-end26
 ; RV32-NEXT:    lui a7, 524288
 ; RV32-NEXT:    slli a6, a6, 16
 ; RV32-NEXT:    and a5, a5, a7
@@ -2855,7 +2843,7 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a5, a5, a6
 ; RV32-NEXT:    srli a4, a4, 16
 ; RV32-NEXT:    or a4, a5, a4
-; RV32-NEXT:  .LBB34_20: # %itofp-return
+; RV32-NEXT:  .LBB34_17: # %itofp-return
 ; RV32-NEXT:    sw a2, 0(a0)
 ; RV32-NEXT:    sw a3, 4(a0)
 ; RV32-NEXT:    sw a1, 8(a0)
@@ -2866,13 +2854,13 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    lw s3, 96(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    addi sp, sp, 112
 ; RV32-NEXT:    ret
-; RV32-NEXT:  .LBB34_21:
+; RV32-NEXT:  .LBB34_18:
 ; RV32-NEXT:    li a2, 0
 ; RV32-NEXT:    li a3, 0
 ; RV32-NEXT:    li a1, 0
 ; RV32-NEXT:    li a4, 0
-; RV32-NEXT:    j .LBB34_20
-; RV32-NEXT:  .LBB34_22: # %itofp-if-else
+; RV32-NEXT:    j .LBB34_17
+; RV32-NEXT:  .LBB34_19: # %itofp-if-else
 ; RV32-NEXT:    addi t0, t0, -15
 ; RV32-NEXT:    srli a7, t0, 3
 ; RV32-NEXT:    sw zero, 64(sp)
@@ -2905,8 +2893,8 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    srl a2, a2, t2
 ; RV32-NEXT:    or a3, a3, a2
 ; RV32-NEXT:    sll a2, t1, t0
-; RV32-NEXT:    j .LBB34_19
-; RV32-NEXT:  .LBB34_23: # %itofp-if-then20
+; RV32-NEXT:    j .LBB34_16
+; RV32-NEXT:  .LBB34_20: # %itofp-if-then20
 ; RV32-NEXT:    srli a1, t1, 3
 ; RV32-NEXT:    slli a2, a3, 29
 ; RV32-NEXT:    srli a3, a3, 3
@@ -2918,8 +2906,8 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    or a1, a6, t0
 ; RV32-NEXT:    srli a4, a4, 3
 ; RV32-NEXT:    mv a6, a7
-; RV32-NEXT:    j .LBB34_19
-; RV32-NEXT:  .LBB34_24: # %itofp-sw-bb
+; RV32-NEXT:    j .LBB34_16
+; RV32-NEXT:  .LBB34_21: # %itofp-sw-bb
 ; RV32-NEXT:    srli t0, a3, 31
 ; RV32-NEXT:    slli t1, a4, 1
 ; RV32-NEXT:    srli a4, a4, 31
@@ -2932,7 +2920,7 @@ define fp128 @uitofp_i128(i128 %x) nounwind {
 ; RV32-NEXT:    slli a3, a3, 1
 ; RV32-NEXT:    mv a4, t0
 ; RV32-NEXT:    mv a2, t1
-; RV32-NEXT:    j .LBB34_17
+; RV32-NEXT:    j .LBB34_14
 ;
 ; RV64-LABEL: uitofp_i128:
 ; RV64:       # %bb.0:
