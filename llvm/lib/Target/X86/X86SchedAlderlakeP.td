@@ -152,8 +152,6 @@ def : WriteRes<WriteBitTestSetImmLd, [ADLPPort01]> {
 defm : X86WriteRes<WriteBitTestSetRegLd, [ADLPPort00_01_05_06_11, ADLPPort00_06, ADLPPort01, ADLPPort01_05_11], 17, [3, 2, 1, 2], 8>;
 defm : ADLPWriteResPair<WritePBLENDDX, [ADLPPort00_01_05], 1, [1], 1, 7>;
 defm : ADLPWriteResPair<WritePBLENDDY, [ADLPPort00_01_05], 1, [1], 1, 8>;
-defm : ADLPWriteResPair<WritePBLENDWX, [ADLPPort01_05], 1, [1], 1, 7>;
-defm : ADLPWriteResPair<WritePBLENDWY, [ADLPPort01_05], 1, [1], 1, 8>;
 defm : ADLPWriteResPair<WriteCLMul, [ADLPPort05], 3, [1], 1, 7>;
 defm : ADLPWriteResPair<WriteCMOV, [ADLPPort00_06], 1, [1], 1, 6>;
 defm : X86WriteRes<WriteCMPXCHG, [ADLPPort00_01_05_06_11, ADLPPort00_06], 3, [3, 2], 5>;

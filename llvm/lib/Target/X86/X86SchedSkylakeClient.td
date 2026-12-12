@@ -403,8 +403,6 @@ defm : SKLWriteResPair<WritePackY,  [SKLPort5], 1, [1], 1, 7>;
 defm : X86WriteResPairUnsupported<WritePackZ>;
 defm : SKLWriteResPair<WritePBLENDDX,  [SKLPort015], 1, [1], 1, 6>; // Vector blends.
 defm : SKLWriteResPair<WritePBLENDDY,  [SKLPort015], 1, [1], 1, 7>;
-defm : SKLWriteResPair<WritePBLENDWX,  [SKLPort5], 1, [1], 1, 6>; // Vector blends.
-defm : SKLWriteResPair<WritePBLENDWY,  [SKLPort5], 1, [1], 1, 7>;
 defm : SKLWriteResPair<WriteVarBlend,  [SKLPort015], 2, [2], 2, 6>; // Vector variable blends.
 defm : SKLWriteResPair<WriteVarBlendY, [SKLPort015], 2, [2], 2, 6>;
 defm : X86WriteResPairUnsupported<WriteVarBlendZ>;

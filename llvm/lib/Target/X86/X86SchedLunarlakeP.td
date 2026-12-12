@@ -182,9 +182,7 @@ defm : X86WriteRes<WritePBLENDDXLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 7,
 def  : WriteRes<WritePBLENDDY, [LNLPVPort00_01_02_03]>;
 defm : X86WriteRes<WritePBLENDDYLd, [LNLPVPort00_01_02_03, LNLPPort20_21_22], 8, [1, 7], 2>;
 
-def  : WriteRes<WritePBLENDWX, [LNLPVPort02_03]>;
 defm : X86WriteRes<WritePBLENDWXLd, [LNLPVPort02_03, LNLPPort20_21_22], 7, [1, 6], 2>;
-def  : WriteRes<WritePBLENDWY, [LNLPVPort02_03]>;
 defm : X86WriteRes<WritePBLENDWYLd, [LNLPVPort02_03, LNLPPort20_21_22], 8, [1, 7], 2>;
 
 defm : LNLPWriteResPair<WriteCLMul, [LNLPVPort02_03], 3, [1], 1, 7>;
