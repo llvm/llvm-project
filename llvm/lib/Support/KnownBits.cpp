@@ -61,7 +61,7 @@ static KnownBits computeForAddCarry(const KnownBits &LHS, const KnownBits &RHS,
 template <typename OpTy>
 static std::optional<KnownBits>
 computeExhaustive(const KnownBits &LHS, const KnownBits &RHS, OpTy Op) {
-  constexpr unsigned MaxUnknownBits = 4;
+  constexpr unsigned MaxUnknownBits = 8;
   // Clamp the limit for small integers, so it stays below the bit width.
   unsigned MaxUnknown =
       std::min({MaxUnknownBits, LHS.getBitWidth() - 1, RHS.getBitWidth() - 1});
