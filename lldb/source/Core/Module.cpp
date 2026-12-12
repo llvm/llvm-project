@@ -711,8 +711,8 @@ Module::LookupInfo::LookupInfo(std::string name,
 }
 
 std::vector<Module::LookupInfo> Module::LookupInfo::MakeLookupInfos(
-    std::string name, lldb::FunctionNameType name_type_mask,
-    lldb::LanguageType lang_type, std::string lookup_name_override) {
+    llvm::StringRef name, lldb::FunctionNameType name_type_mask,
+    lldb::LanguageType lang_type, llvm::StringRef lookup_name_override) {
   std::vector<LanguageType> lang_types;
   if (lang_type != eLanguageTypeUnknown) {
     lang_types.push_back(lang_type);
@@ -733,8 +733,8 @@ std::vector<Module::LookupInfo> Module::LookupInfo::MakeLookupInfos(
   std::vector<Module::LookupInfo> infos;
   infos.reserve(lang_types.size());
   for (LanguageType lang_type : lang_types) {
-    Module::LookupInfo info(name, lookup_name_override, name_type_mask,
-                            lang_type);
+    Module::LookupInfo info(name.str(), lookup_name_override.str(),
+                            name_type_mask, lang_type);
     // The language of a lookup only matters for matching names that aren't
     // full names, so a lookup of full names that only differs from an earlier
     // one in its language would find the same functions again.
@@ -873,8 +873,8 @@ void Module::FindFunctions(llvm::StringRef name,
                            FunctionNameType name_type_mask,
                            const ModuleFunctionSearchOptions &options,
                            SymbolContextList &sc_list) {
-  std::vector<LookupInfo> lookup_infos = LookupInfo::MakeLookupInfos(
-      name.str(), name_type_mask, eLanguageTypeUnknown);
+  std::vector<LookupInfo> lookup_infos =
+      LookupInfo::MakeLookupInfos(name, name_type_mask, eLanguageTypeUnknown);
   for (auto &lookup_info : lookup_infos) {
     const size_t old_size = sc_list.GetSize();
     FindFunctions(lookup_info, parent_decl_ctx, options, sc_list);

@@ -2825,8 +2825,7 @@ SymbolFileDWARF::FindFunctionDefinition(const FunctionCallLabel &label,
   auto do_lookup = [this](llvm::StringRef lookup_name) -> DWARFDIE {
     DWARFDIE found;
     auto lookup_infos = Module::LookupInfo::MakeLookupInfos(
-        lookup_name.str(), lldb::eFunctionNameTypeFull,
-        lldb::eLanguageTypeUnknown);
+        lookup_name, lldb::eFunctionNameTypeFull, lldb::eLanguageTypeUnknown);
 
     m_index->GetFunctions(lookup_infos, *this, {}, [&](DWARFDIE entry) {
       if (entry.GetAttributeValueAsUnsigned(llvm::dwarf::DW_AT_declaration, 0))

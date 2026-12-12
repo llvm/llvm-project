@@ -1004,9 +1004,9 @@ public:
     /// \return
     ///     A vector of LookupInfo objects, one per relevant language.
     static std::vector<LookupInfo>
-    MakeLookupInfos(std::string name, lldb::FunctionNameType name_type_mask,
+    MakeLookupInfos(llvm::StringRef name, lldb::FunctionNameType name_type_mask,
                     lldb::LanguageType lang_type,
-                    std::string lookup_name_override = {});
+                    llvm::StringRef lookup_name_override = {});
 
     llvm::StringRef GetName() const { return m_name; }
 

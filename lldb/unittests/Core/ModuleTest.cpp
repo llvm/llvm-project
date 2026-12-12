@@ -139,7 +139,7 @@ TEST(ModuleTest, MakeLookupInfosHonorsLookupNameOverride) {
 
   // "A::count" has the basename "count", which is what an override-less lookup
   // searches for.
-  std::string name = "A::count";
+  llvm::StringRef name = "A::count";
   std::vector<Module::LookupInfo> infos = Module::LookupInfo::MakeLookupInfos(
       name, eFunctionNameTypeFull, eLanguageTypeC_plus_plus);
   ASSERT_EQ(infos.size(), 1u);
@@ -147,7 +147,8 @@ TEST(ModuleTest, MakeLookupInfosHonorsLookupNameOverride) {
 
   // With an override, that exact name must be looked up instead. An override
   // that is textually equal to the user-typed name is still an override.
-  for (std::string override_name : {std::string("A::count::special"), name}) {
+  for (llvm::StringRef override_name :
+       {llvm::StringRef("A::count::special"), name}) {
     std::vector<Module::LookupInfo> override_infos =
         Module::LookupInfo::MakeLookupInfos(name, eFunctionNameTypeFull,
                                             eLanguageTypeC_plus_plus,
@@ -199,7 +200,7 @@ TEST(ModuleTest, MakeLookupInfosSkipsRepeatedFullNameLookups) {
     });
   };
 
-  std::string name = "foo";
+  llvm::StringRef name = "foo";
   EXPECT_LE(count_mock_lookups(Module::LookupInfo::MakeLookupInfos(
                 name, eFunctionNameTypeAuto, eLanguageTypeUnknown)),
             1);
@@ -212,8 +213,8 @@ TEST(ModuleTest, MakeLookupInfosSkipsRepeatedFullNameLookups) {
 
 TEST(ModuleTest, LookupInfoEqualsIgnoringLanguage) {
   auto make_lookup_info = [](llvm::StringRef name, LanguageType language) {
-    return Module::LookupInfo::MakeLookupInfos(name.str(),
-                                               eFunctionNameTypeBase, language)
+    return Module::LookupInfo::MakeLookupInfos(name, eFunctionNameTypeBase,
+                                               language)
         .front();
   };
   Module::LookupInfo foo = make_lookup_info("foo", eLanguageTypePascal83);

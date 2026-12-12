@@ -216,8 +216,8 @@ StructuredData::ObjectSP BreakpointResolverName::SerializeToStructuredData() {
 
 void BreakpointResolverName::AddNameLookup(llvm::StringRef name,
                                            FunctionNameType name_type_mask) {
-  std::vector<Module::LookupInfo> infos = Module::LookupInfo::MakeLookupInfos(
-      name.str(), name_type_mask, m_language);
+  std::vector<Module::LookupInfo> infos =
+      Module::LookupInfo::MakeLookupInfos(name, name_type_mask, m_language);
   llvm::append_range(m_lookups, infos);
 
   auto add_variant_funcs = [&](Language *lang) {
@@ -226,9 +226,9 @@ void BreakpointResolverName::AddNameLookup(llvm::StringRef name,
       // FIXME: Should we be adding variants that aren't of type Full?
       if (variant.GetType() & lldb::eFunctionNameTypeFull) {
         std::vector<Module::LookupInfo> variant_lookups =
-            Module::LookupInfo::MakeLookupInfos(name.str(), variant.GetType(),
+            Module::LookupInfo::MakeLookupInfos(name, variant.GetType(),
                                                 lang->GetLanguageType(),
-                                                variant.GetName().str());
+                                                variant.GetName());
         llvm::append_range(m_lookups, variant_lookups);
       }
     }
