@@ -70,6 +70,13 @@ class ReturnValueTestCase(TestBase):
 
         error = lldb.SBError()
 
+        # Nothing has been returned yet since we stopped at a breakpoint.
+        return_value_info = thread.GetStopReturnValueInfo()
+        self.assertFalse(return_value_info)
+        self.assertFalse(return_value_info.IsValid())
+        self.assertFalse(return_value_info.GetValue().IsValid())
+        self.assertFalse(return_value_info.IsThrownError())
+
         # inner_sint returns the variable value, so capture that here:
         in_int = thread.GetFrameAtIndex(0).FindVariable("value").GetValueAsSigned(error)
         self.assertSuccess(error)
@@ -91,6 +98,14 @@ class ReturnValueTestCase(TestBase):
         self.assertEqual(in_int, ret_int)
 
         self.assertFalse(thread.GetStopErrorValue().IsValid())
+
+        return_value_info = thread.GetStopReturnValueInfo()
+        self.assertTrue(return_value_info)
+        self.assertTrue(return_value_info.IsValid())
+        self.assertFalse(return_value_info.IsThrownError())
+        ret_int = return_value_info.GetValue().GetValueAsSigned(error)
+        self.assertSuccess(error)
+        self.assertEqual(in_int, ret_int)
 
         # Run again and we will stop in inner_sint the second time outer_sint is called.
         # Then test stepping out two frames at once:

@@ -483,6 +483,7 @@ protected:
   friend class SBCommandReturnObject;
   friend class SBFrame;
   friend class SBModule;
+  friend class SBStopReturnValue;
   friend class SBTarget;
   friend class SBThread;
   friend class SBType;
