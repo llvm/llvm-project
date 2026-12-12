@@ -44,6 +44,19 @@ using __make_32_64_or_128_bit_t _LIBCPP_NODEBUG =
     > > >;
 // clang-format on
 
+#if _LIBCPP_STD_VER >= 17
+
+// Integers without a native charconv promotion target use the limb path.
+template <class _Tp>
+inline const bool __is_wide_bitint_v =
+#  if _LIBCPP_HAS_INT128
+    sizeof(_Tp) > sizeof(__int128_t);
+#  else
+    sizeof(_Tp) > sizeof(long long);
+#  endif
+
+#endif // _LIBCPP_STD_VER >= 17
+
 _LIBCPP_END_NAMESPACE_STD
 
 #endif // _LIBCPP___TYPE_TRAITS_MAKE_32_64_OR_128_BIT_H
