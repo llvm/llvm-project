@@ -42,9 +42,7 @@ func.func @entry() {
   vector.print %9 : vector<5xi1>
   // CHECK: ( 1, 1, 1, 1, 1 )
 
-  // Verify that a negative bound produces an all-false mask even when its low
-  // 32 bits are positive. A truncating cast of -2^32 + 9 to i32 gives 9 and an
-  // all-true mask; the fix clamps the bound to 0 before casting.
+  // A negative bound whose low 32 bits are positive gives an all-false mask.
   %neg = arith.constant -4294967287 : index  // -2^32 + 9
   %10 = func.call @create_mask_large_bound(%neg) : (index) -> vector<5xi1>
   vector.print %10 : vector<5xi1>
