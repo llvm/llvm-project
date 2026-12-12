@@ -213,10 +213,11 @@ def CapturesNone
     : ValueAttr<[ParamAttr],
                 "Attribute::getWithCaptureInfo(C, CaptureInfo::none())">;
 
-/// Abstract definition for functionality the compiler may need to
-/// emit a call to. Emits the RTLIB::Libcall enum - This enum defines
-/// all of the runtime library calls the backend can emit. The various
-/// long double types cannot be merged, because 80-bit library
+/// Abstract definition for functionality provided by a runtime
+/// library. Emits the RTLIB::Libcall enum - This enum defines all of
+/// the runtime library calls the compiler knows about, both those it
+/// may introduce a call to and those it only recognizes (see Emittable). The
+/// various long double types cannot be merged, because 80-bit library
 /// functions use "xf" and 128-bit use "tf".
 ///
 /// When adding PPCF128 functions here, note that their names generally need
@@ -238,6 +239,11 @@ class RuntimeLibcall<FuncArgType RetType = NoneType,
   /// target's math library supports it. This adds errnomem write
   /// effects to Memory.
   bit MathErrno = false;
+
+  /// Whether the compiler may introduce a reference to this function or
+  /// variable, as opposed to only recognizing it. Only the
+  /// implementations of emittable libcalls are RTLIB::LibcallImpls.
+  bit Emittable = true;
 }
 
 class RuntimeLibcallVariable<FuncArgType Ty, bit threadLocal = false>
@@ -254,6 +260,7 @@ class MaskedRuntimeLibcall<RuntimeLibcall unmasked, FuncArgType mask>
   let ParamAttrs = unmasked.ParamAttrs;
   let ParamPointeeTypes = unmasked.ParamPointeeTypes;
   let MathErrno = unmasked.MathErrno;
+  let Emittable = unmasked.Emittable;
 }
 
 // TODO: NoCallback probably unsafe in general

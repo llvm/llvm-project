@@ -14,8 +14,18 @@
 namespace llvm {
 class DeclareRuntimeLibcallsPass
     : public OptionalPassInfoMixin<DeclareRuntimeLibcallsPass> {
+  /// Declare every available runtime symbol, not only the ones the compiler
+  /// may introduce a reference to.
+  bool DeclareAll;
+
 public:
+  explicit DeclareRuntimeLibcallsPass(bool DeclareAll = false)
+      : DeclareAll(DeclareAll) {}
+
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &MAM);
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 };
 
 } // end namespace llvm

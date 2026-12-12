@@ -978,6 +978,11 @@ Expected<bool> parseGlobalDCEPassOptions(StringRef Params) {
       Params, "vfe-linkage-unit-visibility", "GlobalDCE");
 }
 
+Expected<bool> parseDeclareRuntimeLibcallsPassOptions(StringRef Params) {
+  return PassBuilder::parseSinglePassOption(Params, "all",
+                                            "DeclareRuntimeLibcallsPass");
+}
+
 Expected<bool> parseCGProfilePassOptions(StringRef Params) {
   return PassBuilder::parseSinglePassOption(Params, "in-lto-post-link",
                                             "CGProfile");

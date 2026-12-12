@@ -8,7 +8,10 @@
 
 #include "RuntimeLibcalls.h"
 #include "PredicateExpanderDag.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TableGen/Error.h"
 
@@ -38,9 +41,34 @@ std::string AvailabilityPredicate::lowerCondDag(const Record *Owner,
   return Result;
 }
 
+bool RuntimeLibcallImpl::isEmittable(const Record *Def) {
+  if (!Def->isSubClassOf("LongDoubleLibcallImpl")) {
+    const Record *Provides = Def->getValueAsOptionalDef("Provides");
+    return !Provides || Provides->getValueAsBit("Emittable");
+  }
+
+  bool Emittable =
+      Def->getValueAsDef("ProvidesF80")->getValueAsBit("Emittable");
+  for (StringRef Field : {"ProvidesF128", "ProvidesPPCF128"}) {
+    if (Def->getValueAsDef(Field)->getValueAsBit("Emittable") != Emittable) {
+      PrintFatalError(Def,
+                      "long double libcall impl provides both emittable and "
+                      "non-emittable libcalls");
+    }
+  }
+
+  return Emittable;
+}
+
 RuntimeLibcalls::RuntimeLibcalls(const RecordKeeper &Records) {
-  ArrayRef<const Record *> AllRuntimeLibcalls =
-      Records.getAllDerivedDefinitions("RuntimeLibcall");
+  SmallVector<const Record *, 1024> AllRuntimeLibcalls(
+      Records.getAllDerivedDefinitions("RuntimeLibcall"));
+
+  // Number the emittable libcalls first, so tables which only
+  // track emittable libcalls do not need entries for the rest.
+  std::stable_partition(
+      AllRuntimeLibcalls.begin(), AllRuntimeLibcalls.end(),
+      [](const Record *Def) { return Def->getValueAsBit("Emittable"); });
 
   RuntimeLibcallDefList.reserve(AllRuntimeLibcalls.size());
 
@@ -49,10 +77,24 @@ RuntimeLibcalls::RuntimeLibcalls(const RecordKeeper &Records) {
   for (const Record *RuntimeLibcallDef : AllRuntimeLibcalls) {
     RuntimeLibcallDefList.emplace_back(RuntimeLibcallDef, CallTypeEnumVal++);
     Def2RuntimeLibcall[RuntimeLibcallDef] = &RuntimeLibcallDefList.back();
+    if (RuntimeLibcallDefList.back().isEmittable())
+      ++NumEmittableLibcalls;
   }
 
-  for (RuntimeLibcall &LibCall : RuntimeLibcallDefList)
-    Def2RuntimeLibcall[LibCall.getDef()] = &LibCall;
+  for (RuntimeLibcall &LibCall : RuntimeLibcallDefList) {
+    const Record *Def = LibCall.getDef();
+    Def2RuntimeLibcall[Def] = &LibCall;
+
+    if (!Def->isSubClassOf("MaskedRuntimeLibcall"))
+      continue;
+
+    const Record *UnmaskedDef = Def->getValueAsDef("Unmasked");
+    if (UnmaskedDef->getValueAsBit("Emittable") != LibCall.isEmittable()) {
+      PrintError(Def, "masked libcall and its unmasked libcall must both be "
+                      "emittable, or neither");
+      PrintFatalNote(UnmaskedDef, "unmasked libcall defined here");
+    }
+  }
 
   ArrayRef<const Record *> AllRuntimeLibcallImplsRaw =
       Records.getAllDerivedDefinitions("RuntimeLibcallImpl");
@@ -60,14 +102,22 @@ RuntimeLibcalls::RuntimeLibcalls(const RecordKeeper &Records) {
   SmallVector<const Record *, 1024> AllRuntimeLibcallImpls(
       AllRuntimeLibcallImplsRaw);
 
-  // Sort by libcall impl name and secondarily by the enum name.
-  sort(AllRuntimeLibcallImpls, [](const Record *A, const Record *B) {
-    return std::pair(A->getValueAsString("LibCallFuncName"), A->getName()) <
-           std::pair(B->getValueAsString("LibCallFuncName"), B->getName());
+  // Sort the emittable implementations first, then by libcall impl name and
+  // finally by the enum name.
+  DenseMap<const Record *, bool> IsEmittable;
+  for (const Record *Def : AllRuntimeLibcallImpls)
+    IsEmittable[Def] = RuntimeLibcallImpl::isEmittable(Def);
+
+  sort(AllRuntimeLibcallImpls, [&](const Record *A, const Record *B) {
+    return std::tuple(!IsEmittable.at(A),
+                      A->getValueAsString("LibCallFuncName"), A->getName()) <
+           std::tuple(!IsEmittable.at(B),
+                      B->getValueAsString("LibCallFuncName"), B->getName());
   });
 
   RuntimeLibcallImplDefList.reserve(AllRuntimeLibcallImpls.size());
 
+  StringMap<const Record *> EmittableNames;
   size_t LibCallImplEnumVal = 1;
   for (const Record *LibCallImplDef : AllRuntimeLibcallImpls) {
     RuntimeLibcallImplDefList.emplace_back(LibCallImplDef, Def2RuntimeLibcall,
@@ -75,6 +125,19 @@ RuntimeLibcalls::RuntimeLibcalls(const RecordKeeper &Records) {
 
     const RuntimeLibcallImpl &LibCallImpl = RuntimeLibcallImplDefList.back();
     Def2RuntimeLibcallImpl[LibCallImplDef] = &LibCallImpl;
+
+    // The lookup by name finds a single run of implementations, so one name
+    // cannot be split between the emittable and other implementations.
+    StringRef FuncName = LibCallImpl.getLibcallFuncName();
+    if (IsEmittable.at(LibCallImplDef)) {
+      ++NumEmittableLibcallImpls;
+      EmittableNames.try_emplace(FuncName, LibCallImplDef);
+    } else if (const Record *EmittableDef = EmittableNames.lookup(FuncName)) {
+      PrintError(LibCallImplDef, "function '" + FuncName +
+                                     "' has both emittable and non-emittable "
+                                     "libcall implementations");
+      PrintFatalNote(EmittableDef, "emittable implementation defined here");
+    }
   }
 
   FuncArgTypeList = Records.getAllDerivedDefinitions("FuncArgType");
