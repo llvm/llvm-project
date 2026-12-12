@@ -79,6 +79,87 @@
 ; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_121 | FileCheck %s --check-prefix=SM121
 ; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_121a | FileCheck %s --check-prefix=SM121a
 ; RUN: llc < %s -mtriple=nvptx64 -mcpu=sm_121f | FileCheck %s --check-prefix=SM121f
+; RUN: %if ptxas-ptr32 && ptxas-sm_20 %{ llc < %s -mtriple=nvptx -mcpu=sm_20 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_21 %{ llc < %s -mtriple=nvptx -mcpu=sm_21 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_30 %{ llc < %s -mtriple=nvptx -mcpu=sm_30 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_32 %{ llc < %s -mtriple=nvptx -mcpu=sm_32 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_35 %{ llc < %s -mtriple=nvptx -mcpu=sm_35 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_37 %{ llc < %s -mtriple=nvptx -mcpu=sm_37 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_50 %{ llc < %s -mtriple=nvptx -mcpu=sm_50 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_52 %{ llc < %s -mtriple=nvptx -mcpu=sm_52 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_53 %{ llc < %s -mtriple=nvptx -mcpu=sm_53 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_60 %{ llc < %s -mtriple=nvptx -mcpu=sm_60 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_61 %{ llc < %s -mtriple=nvptx -mcpu=sm_61 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_62 %{ llc < %s -mtriple=nvptx -mcpu=sm_62 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_70 %{ llc < %s -mtriple=nvptx -mcpu=sm_70 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_75 %{ llc < %s -mtriple=nvptx -mcpu=sm_75 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_80 %{ llc < %s -mtriple=nvptx -mcpu=sm_80 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_86 %{ llc < %s -mtriple=nvptx -mcpu=sm_86 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_88 %{ llc < %s -mtriple=nvptx -mcpu=sm_88 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_90 %{ llc < %s -mtriple=nvptx -mcpu=sm_90 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_90a %{ llc < %s -mtriple=nvptx -mcpu=sm_90a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_100 %{ llc < %s -mtriple=nvptx -mcpu=sm_100 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_100a %{ llc < %s -mtriple=nvptx -mcpu=sm_100a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_100f %{ llc < %s -mtriple=nvptx -mcpu=sm_100f | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_101 %{ llc < %s -mtriple=nvptx -mcpu=sm_101 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_101a %{ llc < %s -mtriple=nvptx -mcpu=sm_101a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_101f %{ llc < %s -mtriple=nvptx -mcpu=sm_101f | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_103 %{ llc < %s -mtriple=nvptx -mcpu=sm_103 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_103a %{ llc < %s -mtriple=nvptx -mcpu=sm_103a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_103f %{ llc < %s -mtriple=nvptx -mcpu=sm_103f | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_107 %{ llc < %s -mtriple=nvptx -mcpu=sm_107 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_107a %{ llc < %s -mtriple=nvptx -mcpu=sm_107a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_107f %{ llc < %s -mtriple=nvptx -mcpu=sm_107f | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_101 %{ llc < %s -mtriple=nvptx -mcpu=sm_110 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_101a %{ llc < %s -mtriple=nvptx -mcpu=sm_110a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_101f %{ llc < %s -mtriple=nvptx -mcpu=sm_110f | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_120 %{ llc < %s -mtriple=nvptx -mcpu=sm_120 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_120a %{ llc < %s -mtriple=nvptx -mcpu=sm_120a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_120f %{ llc < %s -mtriple=nvptx -mcpu=sm_120f | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_121 %{ llc < %s -mtriple=nvptx -mcpu=sm_121 | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_121a %{ llc < %s -mtriple=nvptx -mcpu=sm_121a | %ptxas-verify %}
+; RUN: %if ptxas-ptr32 && ptxas-sm_121f %{ llc < %s -mtriple=nvptx -mcpu=sm_121f | %ptxas-verify %}
+
+; RUN: %if ptxas-sm_20 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_20 | %ptxas-verify %}
+; RUN: %if ptxas-sm_21 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_21 | %ptxas-verify %}
+; RUN: %if ptxas-sm_30 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_30 | %ptxas-verify %}
+; RUN: %if ptxas-sm_32 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_32 | %ptxas-verify %}
+; RUN: %if ptxas-sm_35 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_35 | %ptxas-verify %}
+; RUN: %if ptxas-sm_37 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_37 | %ptxas-verify %}
+; RUN: %if ptxas-sm_50 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_50 | %ptxas-verify %}
+; RUN: %if ptxas-sm_52 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_52 | %ptxas-verify %}
+; RUN: %if ptxas-sm_53 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_53 | %ptxas-verify %}
+; RUN: %if ptxas-sm_60 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_60 | %ptxas-verify %}
+; RUN: %if ptxas-sm_61 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_61 | %ptxas-verify %}
+; RUN: %if ptxas-sm_62 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_62 | %ptxas-verify %}
+; RUN: %if ptxas-sm_70 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_70 | %ptxas-verify %}
+; RUN: %if ptxas-sm_75 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_75 | %ptxas-verify %}
+; RUN: %if ptxas-sm_80 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_80 | %ptxas-verify %}
+; RUN: %if ptxas-sm_86 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_86 | %ptxas-verify %}
+; RUN: %if ptxas-sm_88 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_88 | %ptxas-verify %}
+; RUN: %if ptxas-sm_90 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_90 | %ptxas-verify %}
+; RUN: %if ptxas-sm_90a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_90a | %ptxas-verify %}
+; RUN: %if ptxas-sm_100 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_100 | %ptxas-verify %}
+; RUN: %if ptxas-sm_100a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_100a | %ptxas-verify %}
+; RUN: %if ptxas-sm_100f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_100f | %ptxas-verify %}
+; RUN: %if ptxas-sm_101 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_101 | %ptxas-verify %}
+; RUN: %if ptxas-sm_101a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_101a | %ptxas-verify %}
+; RUN: %if ptxas-sm_101f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_101f | %ptxas-verify %}
+; RUN: %if ptxas-sm_103 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_103 | %ptxas-verify %}
+; RUN: %if ptxas-sm_103a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_103a | %ptxas-verify %}
+; RUN: %if ptxas-sm_103f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_103f | %ptxas-verify %}
+; RUN: %if ptxas-sm_107 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_107 | %ptxas-verify %}
+; RUN: %if ptxas-sm_107a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_107a | %ptxas-verify %}
+; RUN: %if ptxas-sm_107f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_107f | %ptxas-verify %}
+; RUN: %if ptxas-sm_101 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_110 | %ptxas-verify %}
+; RUN: %if ptxas-sm_101a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_110a | %ptxas-verify %}
+; RUN: %if ptxas-sm_101f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_110f | %ptxas-verify %}
+; RUN: %if ptxas-sm_120 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_120 | %ptxas-verify %}
+; RUN: %if ptxas-sm_120a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_120a | %ptxas-verify %}
+; RUN: %if ptxas-sm_120f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_120f | %ptxas-verify %}
+; RUN: %if ptxas-sm_121 %{ llc < %s -mtriple=nvptx64 -mcpu=sm_121 | %ptxas-verify %}
+; RUN: %if ptxas-sm_121a %{ llc < %s -mtriple=nvptx64 -mcpu=sm_121a | %ptxas-verify %}
+; RUN: %if ptxas-sm_121f %{ llc < %s -mtriple=nvptx64 -mcpu=sm_121f | %ptxas-verify %}
 
 ; SM20: .version 3.2
 ; SM21: .version 3.2
