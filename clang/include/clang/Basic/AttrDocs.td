@@ -5798,6 +5798,50 @@ system) and does not imply undefined behavior, making it more widely applicable.
   }];
 }
 
+def NonNullIfNonZeroDocs : Documentation {
+  let Category = NullabilityDocs;
+  let Content = [{
+The `nonnull_if_nonzero` attribute is a conditional form of the `nonnull`
+attribute for functions (or Objective-C methods) which accept a null pointer
+only when there is nothing for the pointer to refer to, such as a buffer which
+may be null when its length is zero. It takes two or three parameter indices:
+the first names a parameter of pointer type, and each of the others names a
+parameter of integer or enumeration type other than `bool`. The pointer must
+not be null when the integer is nonzero, and may be null when the integer is
+zero. With three indices, the pointer must not be null when both integers are
+nonzero, and may be null when either of them is zero. A function can have
+several of these attributes to describe more than one pointer parameter. For
+example:
+
+```c
+extern void * my_memcpy (void *dest, const void *src, size_t len)
+                __attribute__((nonnull_if_nonzero (1, 3),
+                               nonnull_if_nonzero (2, 3)));
+extern size_t my_fread (void *buf, size_t size, size_t count, FILE *stream)
+                __attribute__((nonnull_if_nonzero (1, 2, 3)));
+```
+
+Here, `my_memcpy (NULL, NULL, 0)` is a valid call, but
+`my_memcpy (NULL, NULL, 4)` is not. Likewise, `my_fread (NULL, 4, 0, stream)`
+and `my_fread (NULL, 0, 4, stream)` are valid calls, but
+`my_fread (NULL, 4, 4, stream)` is not. Parameter indices start at one, and as
+with `nonnull`, the implicit `this` parameter of a non-static member function
+is counted as the first parameter and cannot itself be named by the attribute.
+
+Clang diagnoses a call under `-Wnonnull` when the pointer argument is a null
+pointer constant and each integer argument is a nonzero constant. Unlike with
+`nonnull`, the attribute does not currently affect constant evaluation, code
+generation or `-fsanitize=nonnull-attribute`, so such a call is not diagnosed
+in a constant-evaluated context, such as a `static_assert`, the initializer of
+a `constexpr` variable or the body of a `consteval` function.
+
+This attribute is compatible with
+[GCC's attribute of the same name](https://gcc.gnu.org/onlinedocs/gcc/Common-Attributes.html#index-nonnull_005fif_005fnonzero),
+which has had the two-argument form since GCC 15 and the three-argument form
+since GCC 16.
+  }];
+}
+
 def RestrictDocs : Documentation {
   let Category = DocCatFunction;
   let Heading = "malloc";

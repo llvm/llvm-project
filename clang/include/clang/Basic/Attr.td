@@ -2678,6 +2678,16 @@ def NonNull : InheritableParamAttr {
   let Documentation = [NonNullDocs];
 }
 
+def NonNullIfNonZero : InheritableAttr {
+  let Spellings = [GCC<"nonnull_if_nonzero">];
+  let Subjects = SubjectList<[HasFunctionProto]>;
+  let Args = [ParamIdxArgument<"PointerParam">,
+              ParamIdxArgument<"IntegerParam">,
+              ParamIdxArgument<"SecondIntegerParam", /*opt=*/ 1>];
+  let InheritEvenIfAlreadyPresent = 1;
+  let Documentation = [NonNullIfNonZeroDocs];
+}
+
 def ReturnsNonNull : InheritableAttr {
   let Spellings = [GCC<"returns_nonnull">];
   let Subjects = SubjectList<[ObjCMethod, Function]>;
