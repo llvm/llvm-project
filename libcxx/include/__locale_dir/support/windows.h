@@ -174,6 +174,11 @@ inline _LIBCPP_HIDE_FROM_ABI wchar_t* __wsetlocale(int __category, const wchar_t
 }
 _LIBCPP_EXPORTED_FROM_ABI __lconv_t* __localeconv(__locale_t& __loc);
 _LIBCPP_EXPORTED_FROM_ABI const char* __get_locale_encoding(__locale_t __loc);
+
+// Returns the "C" locale's character classification table. Unlike
+// __pctype_func(), the result does not depend on the calling thread's locale
+// and remains valid for the lifetime of the program. Internal to the library.
+const unsigned short* __get_c_ctype_table();
 #endif // _LIBCPP_BUILDING_LIBRARY
 
 //
