@@ -1947,6 +1947,7 @@ static void DumpProtocolSection(MachOObjectFile *O, const char *sect,
                                 uint32_t size, uint32_t addr);
 static void DumpSectionContents(StringRef Filename, MachOObjectFile *O,
                                 bool verbose) {
+  UsedSectionFilter = true;
   SymbolAddressMap AddrMap;
   if (verbose)
     CreateSymbolAddressMap(O, &AddrMap);

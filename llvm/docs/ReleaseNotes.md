@@ -605,6 +605,10 @@ Makes programs 10x faster by doing Special New Thing.
 
 ### Changes to the LLVM tools
 
+* `llvm-objdump` no longer warns that a `--section` filter failed to match when
+  the requested operation does not search sections, such as printing only the
+  symbol table. (#GH49429)
+
 * `llvm-mc` now supports `--verify[=<prefixes>]` to check diagnostics against `<prefix>-<kind> {{...}}` comments in the input instead of printing them.
 
 * `opt` and `llc` load `-load-pass-plugin` plugins after parsing the command line, so a loaded plugin's options are no longer accepted as ordinary options.

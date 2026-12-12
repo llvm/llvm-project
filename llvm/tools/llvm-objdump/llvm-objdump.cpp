@@ -324,6 +324,7 @@ int objdump::DbgIndent = 52;
 
 static StringSet<> DisasmSymbolSet;
 StringSet<> objdump::FoundSectionSet;
+bool objdump::UsedSectionFilter;
 static StringRef ToolName;
 
 std::unique_ptr<BuildIDFetcher> BIDFetcher;
@@ -399,6 +400,7 @@ static FilterResult checkSectionFilter(object::SectionRef S) {
 
 SectionFilter objdump::ToolSectionFilter(object::ObjectFile const &O,
                                          uint64_t *Idx) {
+  UsedSectionFilter = true;
   // Start at UINT64_MAX so that the first index returned after an increment is
   // zero (after the unsigned wrap).
   if (Idx)
@@ -465,6 +467,8 @@ static void reportCmdLineWarning(const Twine &Message) {
 }
 
 static void warnOnNoMatchForSections() {
+  if (!UsedSectionFilter)
+    return;
   SetVector<StringRef> MissingSections;
   for (StringRef S : FilterSections) {
     if (FoundSectionSet.count(S))
@@ -3989,6 +3993,7 @@ static void parseObjdumpOptions(const llvm::opt::InputArgList &InputArgs) {
 int llvm_objdump_main(int argc, char **argv, const llvm::ToolContext &) {
   using namespace llvm;
 
+  UsedSectionFilter = false;
   ToolName = argv[0];
   std::unique_ptr<CommonOptTable> T;
   OptSpecifier Unknown, HelpFlag, HelpHiddenFlag, VersionFlag;
