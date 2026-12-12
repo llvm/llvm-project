@@ -415,9 +415,13 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed incorrect fix-its for raw pointers to containers.
 
 - Improved {doc}`modernize-use-using
-  <clang-tidy/checks/modernize/use-using>` check by preserving leading
-  qualifiers, such as `const` in `typedef const int *P;`, which were dropped
-  from the aliased type.
+  <clang-tidy/checks/modernize/use-using>` check:
+
+  - Preserved leading qualifiers, such as `const` in `typedef const int *P;`,
+    which were dropped from the aliased type.
+
+  - Fixed the aliased type of later names in a typedef with several names,
+    such as `B` in `typedef int *A, *B;`, which became a pointer to `A`.
 
 - Improved {doc}`performance-inefficient-algorithm
   <clang-tidy/checks/performance/inefficient-algorithm>` check to no longer

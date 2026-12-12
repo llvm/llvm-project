@@ -213,6 +213,31 @@ static std::string getLeadingText(bool IsFirstTypedefInGroup,
   return Result;
 }
 
+// Returns where the first pointer, reference, or member pointer of \p TL is
+// written, e.g. the first `*` in `int **`.
+// Returns an invalid location if \p TL has none of these.
+static SourceLocation getFirstDeclaratorChunkLoc(TypeLoc TL) {
+  SourceLocation ChunkLoc;
+  TypeLoc Cur = TL.getUnqualifiedLoc();
+  while (true) {
+    TypeLoc Pointee;
+    if (const auto Ptr = Cur.getAs<PointerTypeLoc>())
+      Pointee = Ptr.getPointeeLoc();
+    else if (const auto Ref = Cur.getAs<ReferenceTypeLoc>())
+      Pointee = Ref.getPointeeLoc();
+    else if (const auto MemPtr = Cur.getAs<MemberPointerTypeLoc>())
+      Pointee = MemPtr.getPointeeLoc();
+    else if (const auto BlockPtr = Cur.getAs<BlockPointerTypeLoc>())
+      Pointee = BlockPtr.getPointeeLoc();
+    else if (const auto ObjCPtr = Cur.getAs<ObjCObjectPointerTypeLoc>())
+      Pointee = ObjCPtr.getPointeeLoc();
+    else
+      return ChunkLoc;
+    ChunkLoc = Cur.getLocalSourceRange().getBegin();
+    Cur = Pointee.getUnqualifiedLoc();
+  }
+}
+
 static RangeTextInfo
 getSuffixTextInfo(bool FunctionPointerCase, bool IsFirstTypedefInGroup,
                   SourceLocation PrevReplacementEnd, SourceRange TypeRange,
@@ -381,19 +406,19 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
       // Each type introduced in a typedef can specify being a reference or
       // pointer type separately, so we need to figure out if the new using-decl
       // needs to be to a reference or pointer as well.
-      const SourceLocation Tok = lexer::findPreviousAnyTokenKind(
-          MatchedDecl->getLocation(), SM, LO, tok::TokenKind::star,
-          tok::TokenKind::amp, tok::TokenKind::comma,
-          tok::TokenKind::kw_typedef);
-
-      const std::optional<std::string> Reference = getSourceText(
-          CharSourceRange::getCharRange(Tok, Tok.getLocWithOffset(1)), SM, LO);
-      if (!Reference)
+      // Take everything between the preceding comma and the name, so that
+      // `**` and `* const` are kept whole.
+      const SourceLocation Comma = lexer::findPreviousAnyTokenKind(
+          MatchedDecl->getLocation(), SM, LO, tok::TokenKind::comma);
+      if (Comma.isInvalid())
         return Info;
-      ExtraReference = *Reference;
-
-      if (ExtraReference != "*" && ExtraReference != "&")
-        ExtraReference.clear();
+      std::optional<std::string> Declarator = getSourceText(
+          CharSourceRange::getCharRange(Comma.getLocWithOffset(1),
+                                        MatchedDecl->getLocation()),
+          SM, LO);
+      if (!Declarator)
+        return Info;
+      ExtraReference = StringRef(*Declarator).trim().str();
 
       Info.Range.setEnd(MainTypeEndLoc);
     }
@@ -434,12 +459,34 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
        Result.SourceManager->getFileID(LastReplacementEnd)) ||
       (ReplaceRange.getBegin() >= LastReplacementEnd);
 
+  const std::string LeadingText =
+      getLeadingText(IsFirstTypedefInGroup, ReplaceRange, TypeRange, SM, LO);
+
+  bool SpellOutBase = false;
   if (IsFirstTypedefInGroup) {
     // This is the first (and possibly the only) TypedefDecl in a typedef. Save
     // Type and Name in case we find subsequent TypedefDecl's in this typedef.
     FirstTypedefType = Type;
     FirstTypedefName = Name.str();
     MainTypeEndLoc = TL.getEndLoc();
+
+    // If the first name adds its own pointer or reference, as in
+    // `typedef int *A, *B;`, the others cannot refer back to it.
+    // Keep the shared type instead, unless it defines a tag, which must not
+    // be repeated.
+    FirstTypedefBase.clear();
+    const SourceLocation ChunkLoc = getFirstDeclaratorChunkLoc(TL);
+    if (ChunkLoc.isValid()) {
+      const SourceRange BaseRange(TypeRange.getBegin(), ChunkLoc);
+      const auto TagRange = LastTagDeclRanges.find(ParentDecl);
+      const bool DefinesTag = TagRange != LastTagDeclRanges.end() &&
+                              TagRange->second.isValid() &&
+                              BaseRange.fullyContains(TagRange->second);
+      std::optional<std::string> Base =
+          getSourceText(CharSourceRange::getCharRange(BaseRange), SM, LO);
+      if (!DefinesTag && Base)
+        FirstTypedefBase = LeadingText + StringRef(*Base).rtrim().str();
+    }
   } else {
     // This is additional TypedefDecl in a comma-separated typedef declaration.
     // Start replacement *after* prior replacement and separate with semicolon.
@@ -449,12 +496,14 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
     // If this additional TypedefDecl's Type starts with the first TypedefDecl's
     // type, make this using statement refer back to the first type, e.g. make
     // "typedef int Foo, *Foo_p;" -> "using Foo = int;\nusing Foo_p = Foo*;"
-    if (Type == FirstTypedefType && !QualifierStr.empty())
-      Type = FirstTypedefName;
+    // If the first name has its own pointer or reference, spell out the shared
+    // type instead, e.g. "typedef int *Foo, *Bar;" -> "using Bar = int *;".
+    if (Type == FirstTypedefType && !QualifierStr.empty()) {
+      SpellOutBase = !FirstTypedefBase.empty();
+      Type = SpellOutBase ? FirstTypedefBase : FirstTypedefName;
+    }
   }
 
-  const std::string LeadingText =
-      getLeadingText(IsFirstTypedefInGroup, ReplaceRange, TypeRange, SM, LO);
   RangeTextInfo SuffixTextInfo =
       getSuffixTextInfo(FunctionPointerCase, IsFirstTypedefInGroup,
                         PrevReplacementEnd, TypeRange, NameLoc, SM, LO);
@@ -471,7 +520,9 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
              !SuffixTextInfo.Tokens.HasIdentifier) {
     SuffixText = SuffixTextInfo.Text;
   }
-  const std::string QualifierText = SuffixHasComment ? "" : QualifierStr;
+  std::string QualifierText;
+  if (!SuffixHasComment)
+    QualifierText = SpellOutBase ? " " + QualifierStr : QualifierStr;
 
   if (!ReplaceRange.getEnd().isMacroID()) {
     const SourceLocation::IntTy Offset = FunctionPointerCase ? 0 : Name.size();

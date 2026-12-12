@@ -25,6 +25,9 @@ class UseUsingCheck : public ClangTidyCheck {
 
   std::string FirstTypedefType;
   std::string FirstTypedefName;
+  // The type shared by all names of a typedef, spelled out.
+  // Empty if the first name can be referred to instead.
+  std::string FirstTypedefBase;
   SourceLocation MainTypeEndLoc;
 
 public:
