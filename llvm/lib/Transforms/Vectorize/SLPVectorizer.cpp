@@ -7993,7 +7993,11 @@ void BoUpSLP::buildReorderableOperands(
 void BoUpSLP::reorderBottomToTop(bool IgnoreReorder) {
   struct TreeEntryCompare {
     bool operator()(const TreeEntry *LHS, const TreeEntry *RHS) const {
-      if (LHS->UserTreeIndex && RHS->UserTreeIndex)
+      // Operands of the same user are ordered by their own index: if they
+      // compared equal, the order in which the heap returns them would depend
+      // on the standard library.
+      if (LHS->UserTreeIndex && RHS->UserTreeIndex &&
+          LHS->UserTreeIndex.UserTE != RHS->UserTreeIndex.UserTE)
         return LHS->UserTreeIndex.UserTE->Idx < RHS->UserTreeIndex.UserTE->Idx;
       return LHS->Idx < RHS->Idx;
     }
