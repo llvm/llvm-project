@@ -481,6 +481,20 @@ public:
                         MachineFunctionAnalysisManager &MFAM);
 };
 
+class SIMarkReturnAddressLivePass
+    : public RequiredPassInfoMixin<SIMarkReturnAddressLivePass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &AM);
+
+  MachineFunctionProperties getRequiredProperties() const {
+    return MachineFunctionProperties().setNoVRegs();
+  }
+};
+
+void initializeSIMarkReturnAddressLiveLegacyPass(PassRegistry &);
+extern char &SIMarkReturnAddressLiveLegacyID;
+
 class GCNCreateVOPDPass : public OptionalPassInfoMixin<GCNCreateVOPDPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,

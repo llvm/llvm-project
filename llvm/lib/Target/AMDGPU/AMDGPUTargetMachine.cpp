@@ -89,6 +89,7 @@
 #include "llvm/CodeGen/MachineLICM.h"
 #include "llvm/CodeGen/MachinePipeliner.h"
 #include "llvm/CodeGen/MachineScheduler.h"
+#include "llvm/CodeGen/PEI.h"
 #include "llvm/CodeGen/PHIElimination.h"
 #include "llvm/CodeGen/Passes.h"
 #include "llvm/CodeGen/PatchableFunction.h"
@@ -549,6 +550,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
   initializeSILowerControlFlowLegacyPass(*PR);
   initializeSIPreEmitPeepholeLegacyPass(*PR);
   initializeSILateBranchLoweringLegacyPass(*PR);
+  initializeSIMarkReturnAddressLiveLegacyPass(*PR);
   initializeSIMemoryLegalizerLegacyPass(*PR);
   initializeSIOptimizeExecMaskingLegacyPass(*PR);
   initializeSIPreAllocateWWMRegsLegacyPass(*PR);
@@ -1295,6 +1297,7 @@ public:
   GCNPassConfig(TargetMachine &TM, PassManagerBase &PM)
       : AMDGPUPassConfig(TM, PM) {
     substitutePass(&PostRASchedulerID, &PostMachineSchedulerID);
+    insertPass(&PrologEpilogCodeInserterID, &SIMarkReturnAddressLiveLegacyID);
   }
 
   bool addPreISel() override;
@@ -2178,6 +2181,7 @@ AMDGPUCodeGenPassBuilder::AMDGPUCodeGenPassBuilder(
   Opt.MISchedPostRA = true;
   Opt.RequiresCodeGenSCCOrder = true;
   Opt.EnableSSAMachineScheduler = CLOpts.use_ssa_machine_scheduler;
+  insertPass<PrologEpilogInserterPass>(SIMarkReturnAddressLivePass());
   // Exceptions and StackMaps are not supported, so these passes will never do
   // anything.
   // Garbage collection is not supported.
