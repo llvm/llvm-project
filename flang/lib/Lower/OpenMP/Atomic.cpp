@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Atomic.h"
+#include "Utils.h"
 #include "flang/Evaluate/expression.h"
 #include "flang/Evaluate/fold.h"
 #include "flang/Evaluate/tools.h"
@@ -469,11 +470,17 @@ genAtomicUpdate(lower::AbstractConverter &converter,
   }
 
   mlir::ModuleOp module = builder.getModule();
+  // Under unified shared memory, device code may access host memory, which can
+  // be fine-grained or remote.
+  bool mayAccessHostMemory =
+      llvm::cast<mlir::omp::OffloadModuleInterface>(*module)
+          .getIsTargetDevice() &&
+      omp::requiresUnifiedSharedMemory(module, semaCtx);
   mlir::omp::AtomicControlAttr atomicControlAttr =
       mlir::omp::AtomicControlAttr::get(
           builder.getContext(), fir::getAtomicIgnoreDenormalMode(module),
-          fir::getAtomicFineGrainedMemory(module),
-          fir::getAtomicRemoteMemory(module));
+          fir::getAtomicFineGrainedMemory(module) || mayAccessHostMemory,
+          fir::getAtomicRemoteMemory(module) || mayAccessHostMemory);
   builder.restoreInsertionPoint(atomicAt);
   auto updateOp = mlir::omp::AtomicUpdateOp::create(
       builder, loc, atomAddr, atomicControlAttr, hint,
