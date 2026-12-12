@@ -4214,6 +4214,11 @@ public:
     Type *ElemTy = nullptr;
     bool IsSigned = false;
     bool IsVolatile = false;
+    /// Alignment of the memory \p Var points to. Only createAtomicCompare
+    /// uses it so far. When unset, IRBuilder defaults a load or store to the
+    /// ABI alignment of the accessed IR type, and a cmpxchg or atomicrmw to
+    /// that type's store size.
+    MaybeAlign Alignment = std::nullopt;
   };
 
   /// Emit atomic Read for : V = X --- Only Scalar data types.
