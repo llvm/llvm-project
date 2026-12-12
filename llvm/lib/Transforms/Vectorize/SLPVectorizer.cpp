@@ -9961,7 +9961,7 @@ BoUpSLP::TreeEntry::EntryState BoUpSLP::getScalarsVectorizationState(
     return TreeEntry::Vectorize;
   }
   case Instruction::Select:
-    if (Opts.slp_revec) {
+    if (Opts.slp_revec && !S.areInstructionsWithCopyableElements()) {
       SmallPtrSet<Type *, 4> CondTypes;
       for (Value *V : VL) {
         Value *Cond;
@@ -10574,7 +10574,7 @@ bool BoUpSLP::tryToFindDuplicates(SmallVectorImpl<Value *> &VL,
             for (Value *V : make_filter_range(VL, IsNotPoison)) {
               Value *Op;
               if (S.isCopyableElement(V)) {
-                if (OpIdx != 0)
+                if (!S.hasCopyableOp(OpIdx))
                   continue;
                 Op = V;
               } else {
@@ -10832,10 +10832,13 @@ class InstructionsCompatibilityAnalysis {
   /// modeled as zexts of truncated constants. A freeze is supported: the
   /// copyable lanes are modeled as freezes of the lane values, which refine
   /// them. A scalar integer compare is supported: the copyable lanes are i1
-  /// constants modeled as compares of constants or of a value with itself.
+  /// constants modeled as compares of constants or of a value with itself. A
+  /// select is supported: the copyable lanes are modeled as select(true, V,
+  /// poison), select(false, poison, V), or select(true, V, V).
   static bool isSupportedMainOp(Instruction *I) {
     return isSupportedOpcode(I->getOpcode()) ||
-           isa<MinMaxIntrinsic, FreezeInst>(I) || isFMAOrFMulAdd(I) ||
+           isa<MinMaxIntrinsic, FreezeInst, SelectInst>(I) ||
+           isFMAOrFMulAdd(I) ||
            (isa<ExtractElementInst>(I) && isVectorLikeInstWithConstOps(I) &&
             isa<FixedVectorType>(I->getOperand(0)->getType())) ||
            (isa<GetElementPtrInst>(I) && I->getNumOperands() == 2 &&
@@ -10897,6 +10900,14 @@ class InstructionsCompatibilityAnalysis {
         Operands.insert(I->op_begin(), I->op_end());
       }
     }
+    auto HasOperandLike = [](Instruction *Outer, Instruction *Inner) {
+      return any_of(Outer->operands(), [&](Value *Op) {
+        auto *OpI = dyn_cast<Instruction>(Op);
+        return OpI && OpI->getOpcode() == Inner->getOpcode() &&
+               OpI->getType() == Inner->getType() &&
+               OpI->getParent() == Inner->getParent();
+      });
+    };
     unsigned BestOpcodeNum = 0;
     MainOp = nullptr;
     bool UsedOutside = false;
@@ -10913,26 +10924,41 @@ class InstructionsCompatibilityAnalysis {
             return Operands.contains(I);
           }))
         continue;
-      // On a tie, keep the outer binary op or freeze as MainOp rather than
-      // replacing it with an inner op that appears as its direct operand. For
-      // example, in (2.0f * A) + B the fadd and fmul each appear once in VL;
-      // without this check the fmul could win and prevent vectorization of the
-      // fadd pair.
+      auto IsOuterCandidate = [&](Instruction *Outer) {
+        return HasOperandLike(Outer, P.second.front()) &&
+               IsSupportedInstruction(Outer, AnyUndef) &&
+               InstructionsState(Outer, Outer, /*HasCopyables=*/true, IsRegion)
+                   .isCopyableElement(P.second.front()) &&
+               none_of(P.second, [&](Instruction *Inner) {
+                 return HasOperandLike(Inner, Outer);
+               });
+      };
+      // Prefer the outer op to keep the selects in one operand bundle.
+      if (P.first == Instruction::Select &&
+          any_of(Candidates, [&](const auto &Other) {
+            if (Other.first == Instruction::Select ||
+                none_of(Other.second, IsOuterCandidate))
+              return false;
+            if (all_of(Other.second, isUsedOutsideBlock))
+              return true;
+            return !PUsedOutside && none_of(Other.second, [&](Instruction *OI) {
+              return Operands.contains(OI);
+            });
+          }))
+        continue;
+      // On a tie, keep the outer binary op, freeze or select as MainOp rather
+      // than replacing it with an inner op that appears as its direct operand.
+      // For example, in (2.0f * A) + B the fadd and fmul each appear once in
+      // VL; without this check the fmul could win and prevent vectorization of
+      // the fadd pair.
       if (P.second.size() == BestOpcodeNum) {
         auto *I = P.second.front();
-        auto HasOperandLike = [](Instruction *Outer, Instruction *Inner) {
-          return any_of(Outer->operands(), [&](Value *Op) {
-            auto *OpI = dyn_cast<Instruction>(Op);
-            return OpI && OpI->getOpcode() == Inner->getOpcode() &&
-                   OpI->getParent() == Inner->getParent();
-          });
-        };
-        if (isa<BinaryOperator, FreezeInst>(MainOp) &&
+        if (isa<BinaryOperator, FreezeInst, SelectInst>(MainOp) &&
             HasOperandLike(MainOp, I))
           continue;
-        // A freeze replaces another op only as its outer op, so the choice
-        // does not depend on the order of the lanes.
-        if (isa<FreezeInst>(I) && !HasOperandLike(I, MainOp))
+        // A freeze or select replaces another op only as its outer op, so the
+        // choice does not depend on the order of the lanes.
+        if (isa<FreezeInst, SelectInst>(I) && !HasOperandLike(I, MainOp))
           continue;
         // Keep fmuladd over fmul/fadd on a tie only when every copyable is
         // an absorbed fmul/fadd.
@@ -10948,14 +10974,18 @@ class InstructionsCompatibilityAnalysis {
           continue;
       }
       UsedOutside = PUsedOutside;
-      if (P.first == Instruction::GetElementPtr) {
+      if (P.first == Instruction::GetElementPtr ||
+          (P.first == Instruction::Select && R.Opts.slp_revec)) {
         // Only the GEPs of the main op shape (source element type and index
-        // type) are matching lanes, the others are copyable. Select the most
-        // frequent shape to minimize the number of copyable lanes.
+        // type) and the selects of the main op condition type are matching
+        // lanes, the others are copyable. Select the most frequent shape to
+        // minimize the number of copyable lanes.
         SmallDenseMap<std::pair<Type *, Type *>, unsigned, 4> ShapeCounts;
-        auto GetShape = [](Instruction *I) {
-          return std::make_pair(cast<GEPOperator>(I)->getSourceElementType(),
-                                I->getOperand(1)->getType());
+        auto GetShape = [](Instruction *I) -> std::pair<Type *, Type *> {
+          if (auto *SI = dyn_cast<SelectInst>(I))
+            return {SI->getCondition()->getType(), nullptr};
+          return {cast<GEPOperator>(I)->getSourceElementType(),
+                  I->getOperand(1)->getType()};
         };
         for (Instruction *I : P.second)
           if (IsSupportedInstruction(I, AnyUndef))
@@ -11070,7 +11100,7 @@ class InstructionsCompatibilityAnalysis {
         return {ConstantFP::get(Ty, 1.0), I->getOperand(0), I->getOperand(1)};
       }
       // fmuladd(V, 1.0, -0.0) == V.
-      if (S.getCopyableOpIdx() == 0)
+      if (S.hasCopyableOp(0))
         return {V, ConstantFP::get(Ty, 1.0), ConstantFP::getNegativeZero(Ty)};
       // fmuladd(0.0, -0.0, V) == V.
       return {ConstantFP::getZero(Ty), ConstantFP::getNegativeZero(Ty), V};
@@ -11088,6 +11118,17 @@ class InstructionsCompatibilityAnalysis {
     // freeze(V) refines V.
     if (MainOpcode == Instruction::Freeze)
       return {V};
+    // select(true, V, poison) == select(false, poison, V) ==
+    // select(true, V, V) == V.
+    if (MainOpcode == Instruction::Select) {
+      const bool InTrue = S.hasCopyableOp(1);
+      const bool InFalse = S.hasCopyableOp(2);
+      assert((InTrue || InFalse) && "Expected select copyable arm.");
+      return {ConstantInt::getBool(
+                  cast<SelectInst>(MainOp)->getCondition()->getType(), InTrue),
+              InTrue ? V : PoisonValue::get(V->getType()),
+              InFalse ? V : PoisonValue::get(V->getType())};
+    }
     assert(isSupportedMainOp(MainOp) && "Unsupported opcode");
     Type *Ty = V->getType();
     if (PoisonPlaceholder &&
@@ -11753,8 +11794,8 @@ public:
     // denormal mode is not IEEE, flush a subnormal. An FP math user may quiet
     // the NaN and, if input subnormals are zero, flush the subnormal itself, so
     // only its vector may keep such lanes. Otherwise the original values are
-    // blended into the result. Absorbed fmuls/fadds are not identities.
-    if (isa<FPMathOperator>(MainOp)) {
+    // blended into the result. Absorbed fmuls/fadds and selects are exact.
+    if (isa<FPMathOperator>(MainOp) && !isa<SelectInst>(MainOp)) {
       const DenormalMode Mode = MainOp->getFunction()->getDenormalMode(
           MainOp->getType()->getScalarType()->getFltSemantics());
       FPClassTest Inexact = fcNan;
@@ -11783,45 +11824,65 @@ public:
     if (IsRegion)
       return S;
     SmallVector<BoUpSLP::ValueList> Operands = buildOperands(S, VL, R);
-    auto CheckOperand = [&](ArrayRef<Value *> Ops) {
+    enum OperandScore : unsigned {
+      ScoreGather = 0,
+      ScoreAlmostSplat = 1,
+      ScoreCopyable = 2,
+      ScoreVectorizable = 3,
+      ScoreFree = 4,
+    };
+    auto ScoreOperand = [&](ArrayRef<Value *> Ops) -> OperandScore {
       if (allConstant(Ops) || isSplat(Ops))
-        return true;
+        return ScoreFree;
       // Non-instruction operands of a call (args, constants) are always a
       // trivial gather, same as the constant/splat cases above.
       if (MainOpcode == Instruction::Call && none_of(Ops, IsaPred<Instruction>))
-        return true;
+        return ScoreFree;
       // Check if it is "almost" splat, i.e. has >= 4 elements and only single
       // one is different.
       constexpr unsigned Limit = 4;
-      if (Operands.front().size() >= Limit) {
+      bool AlmostSplat = false;
+      if (Ops.size() >= Limit) {
         SmallDenseMap<const Value *, unsigned> Counters;
         auto IsNotUndef = [](Value *V) { return !isa<UndefValue>(V); };
         for (Value *V : make_filter_range(Ops, IsNotUndef))
           ++Counters[V];
-        if (Counters.size() == 2 &&
-            any_of(Counters, [&](const auto &C) { return C.second == 1; }))
-          return true;
+        AlmostSplat =
+            Counters.size() == 2 &&
+            any_of(Counters, [&](const auto &C) { return C.second == 1; });
+        if (AlmostSplat && MainOpcode != Instruction::Select)
+          return ScoreAlmostSplat;
       }
       // First operand not a constant or splat? Last attempt - check for
       // potential vectorization.
       InstructionsCompatibilityAnalysis Analysis(DT, DL, TTI, TLI);
       InstructionsState OpS = Analysis.buildInstructionsState(Ops, R);
       if (!OpS || (OpS.getOpcode() == Instruction::PHI && !allSameBlock(Ops)))
-        return false;
-      // Loads have a valid state even if gathered; a freeze of gathered loads
-      // only freezes the copyable lanes needlessly.
-      if (MainOpcode == Instruction::Freeze &&
+        return AlmostSplat ? ScoreAlmostSplat : ScoreGather;
+      // Matching loads may still need a gather. Avoid widening a freeze for
+      // them or preferring them over a vector load in the other select arm.
+      if ((MainOpcode == Instruction::Freeze ||
+           MainOpcode == Instruction::Select) &&
           OpS.getOpcode() == Instruction::Load) {
         BoUpSLP::OrdersType Order;
         SmallVector<Value *> PointerOps;
         BoUpSLP::StridedPtrInfo SPtrInfo;
         if (R.canVectorizeLoads(Ops, OpS.getMainOp(), Order, PointerOps,
                                 SPtrInfo) == BoUpSLP::LoadsState::Gather)
-          return false;
+          return AlmostSplat ? ScoreAlmostSplat : ScoreGather;
       }
-      unsigned CopyableNum =
+      if (!OpS.areInstructionsWithCopyableElements())
+        return ScoreVectorizable;
+      unsigned OpCopyableNum =
           count_if(Ops, [&](Value *V) { return OpS.isCopyableElement(V); });
-      return CopyableNum <= VL.size() / 2;
+      if (OpCopyableNum == 0)
+        return ScoreVectorizable;
+      if (OpCopyableNum <= VL.size() / 2)
+        return ScoreCopyable;
+      return AlmostSplat ? ScoreAlmostSplat : ScoreGather;
+    };
+    auto CheckOperand = [&](ArrayRef<Value *> Ops) {
+      return ScoreOperand(Ops) > ScoreGather;
     };
     // A copyable GEP node is a vector GEP over the base pointers of the
     // matching lanes and the values of the copyable lanes. It is profitable
@@ -11833,6 +11894,76 @@ public:
          MainOpcode == Instruction::Freeze) &&
         !CheckOperand(Operands.front()))
       return OrigS;
+    if (MainOpcode == Instruction::Select) {
+      if (CopyableNum == 0)
+        return OrigS;
+      // Constant copyable lanes are free in a gather; when they are at least
+      // half of the bundle and the condition is not constant, a copyable
+      // compare cannot vectorize the condition either, so let the matching
+      // selects sub-vectorize instead.
+      if (CopyableNum * 2 >= VL.size() && !allConstant(Operands[0]) &&
+          all_of(VL, [&](Value *V) {
+            return isa<Constant>(V) || !S.isCopyableElement(V);
+          }))
+        return OrigS;
+      // Pick between select(true, V, poison), select(false, poison, V) and
+      // select(true, V, V). Prefer poison in the unselected arm so constants,
+      // splats and vectorizable ops stay clean; use both arms only when poison
+      // blocks a div/rem/call arm.
+      BoUpSLP::ValueList TrueWithP = Operands[1];
+      BoUpSLP::ValueList FalseWithV = Operands[2];
+      Value *Poison = PoisonValue::get(MainOp->getType());
+      for (auto [Idx, V] : enumerate(VL)) {
+        if (!S.isCopyableElement(V))
+          continue;
+        TrueWithP[Idx] = Poison;
+        FalseWithV[Idx] = V;
+      }
+      const OperandScore ScoreTrueV = ScoreOperand(Operands[1]);
+      const OperandScore ScoreFalseV = ScoreOperand(FalseWithV);
+      // Do not widen a select over copyable lanes if neither arm with the
+      // copyables is cheap or vectorizable.
+      if (ScoreTrueV == ScoreGather && ScoreFalseV == ScoreGather)
+        return OrigS;
+      const OperandScore ScoreFalseP = ScoreOperand(Operands[2]);
+      const OperandScore ScoreTrueP = ScoreOperand(TrueWithP);
+      uint8_t BestMask = 1u << 1;
+      unsigned BestSum = ScoreTrueV + ScoreFalseP;
+      OperandScore BestCopyableScore = ScoreTrueV;
+      if (std::pair(ScoreTrueP + ScoreFalseV, ScoreFalseV) >
+          std::pair(BestSum, BestCopyableScore)) {
+        BestMask = 1u << 2;
+        BestSum = ScoreTrueP + ScoreFalseV;
+        BestCopyableScore = ScoreFalseV;
+      }
+      if (ScoreTrueV + ScoreFalseV >= BestSum) {
+        auto HasPoisonBlockedInst = [&](ArrayRef<Value *> Ops) {
+          unsigned Cnt =
+              count_if(make_isa_range<Instruction>(Ops), [](Instruction *I) {
+                return I->isIntDivRem() || I->isFPDivRem() || isa<CallInst>(I);
+              });
+          return Cnt >= 2 && Cnt >= VL.size() / 2;
+        };
+        const bool PoisonBlockedTrue = ScoreTrueP < ScoreCopyable &&
+                                       ScoreTrueV >= ScoreCopyable &&
+                                       HasPoisonBlockedInst(TrueWithP);
+        const bool PoisonBlockedFalse = ScoreFalseP < ScoreCopyable &&
+                                        ScoreFalseV >= ScoreCopyable &&
+                                        HasPoisonBlockedInst(Operands[2]);
+        // On a tie, the arm blocked by poison already gets V. Keeping V in
+        // the other arm too can complete a vector load and save a scalar load.
+        if ((PoisonBlockedTrue || PoisonBlockedFalse) &&
+            (ScoreTrueV + ScoreFalseV > BestSum ||
+             (PoisonBlockedFalse && ScoreTrueV == ScoreVectorizable) ||
+             (PoisonBlockedTrue && ScoreFalseV == ScoreVectorizable))) {
+          BestMask = (1u << 1) | (1u << 2);
+          BestCopyableScore = std::max(ScoreTrueV, ScoreFalseV);
+        }
+      }
+      if (CopyableNum >= VL.size() / 2 && BestCopyableScore == ScoreGather)
+        return OrigS;
+      S.setCopyableOpMask(BestMask);
+    }
     auto BuildCandidates =
         [](SmallVectorImpl<std::pair<Value *, Value *>> &Candidates, Value *V1,
            Value *V2) {
@@ -11847,11 +11978,11 @@ public:
         };
     if (VL.size() == 2) {
       // The operand-pairing heuristic below does not apply to calls, GEPs,
-      // casts and freezes; defer to the full tree cost computation instead of
-      // pre-rejecting here.
+      // casts, freezes and selects; defer to the full tree cost computation
+      // instead of pre-rejecting here.
       if (MainOpcode == Instruction::Call ||
           MainOpcode == Instruction::GetElementPtr ||
-          isa<CastInst, FreezeInst>(MainOp))
+          isa<CastInst, FreezeInst, SelectInst>(MainOp))
         return S;
       // Check if the operands allow better vectorization.
       SmallVector<std::pair<Value *, Value *>, 4> Candidates1, Candidates2;
@@ -11905,11 +12036,12 @@ public:
         return OrigS;
       return S;
     }
-    // Casts and freezes are the only 1-operand and fma/fmuladd are the only
-    // 3-operand copyables.
+    // Casts and freezes are the only 1-operand and fma/fmuladd/select are the
+    // only 3-operand copyables.
     assert((Operands.size() == 2 ||
             (Operands.size() == 1 && isa<CastInst, FreezeInst>(MainOp)) ||
-            (Operands.size() == 3 && isFMAOrFMulAdd(MainOp))) &&
+            (Operands.size() == 3 &&
+             (isFMAOrFMulAdd(MainOp) || isa<SelectInst>(MainOp)))) &&
            "Unexpected number of operands!");
     if (CopyableNum < VL.size() / 2)
       return S;
@@ -11971,14 +12103,16 @@ public:
           });
         }))
       return OrigS;
+    if (MainOpcode == Instruction::Select)
+      return S;
     // Check the operand holding the copyable values.
-    if (!CheckOperand(Operands[S.getCopyableOpIdx()])) {
+    if (!CheckOperand(Operands[S.hasCopyableOp(2) ? 2 : 0])) {
       if (!isFMAOrFMulAdd(MainOp))
         return OrigS;
       // Retry with the copyable modeled as the first multiplicand.
-      S.setCopyableOpIdx(0);
+      S.setCopyableOpMask(1u << 0);
       Operands = buildOperands(S, VL, R);
-      if (!CheckOperand(Operands[S.getCopyableOpIdx()]))
+      if (!CheckOperand(Operands[0]))
         return OrigS;
     }
 
@@ -12317,7 +12451,7 @@ BoUpSLP::getCopyableBlendMasks(const TreeEntry &E) const {
   const unsigned VF = E.Scalars.size();
   // The copyable values are the addend of fma/fmuladd, if modeled there, and
   // the first (possibly swapped) operand otherwise.
-  const bool InAddend = E.getOperations().getCopyableOpIdx() == 2;
+  const bool InAddend = E.getOperations().hasCopyableOp(2);
   for (unsigned Idx : seq<unsigned>(E.getNumOperands())) {
     if ((Idx == 2) != InAddend)
       continue;
@@ -15783,7 +15917,7 @@ void BoUpSLP::transformNodes() {
       break;
     }
     case Instruction::Select: {
-      if (E.State != TreeEntry::Vectorize)
+      if (E.State != TreeEntry::Vectorize || E.hasCopyableElements())
         break;
       auto [MinMaxID, SelectOnly] = canConvertToMinOrMaxIntrinsic(E.Scalars);
       if (MinMaxID != Intrinsic::not_intrinsic) {
@@ -18317,7 +18451,8 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
                                      ? CmpInst::BAD_FCMP_PREDICATE
                                      : CmpInst::BAD_ICMP_PREDICATE;
     // The bit tests of trunc X to i1 lanes compare and A, B with a constant.
-    const bool IsBitTest = any_of(E->Scalars, IsaPred<TruncInst>);
+    const bool IsBitTest = E->getOpcode() == Instruction::ICmp &&
+                           any_of(E->Scalars, IsaPred<TruncInst>);
     Constant *BitTestC = nullptr;
     if (IsBitTest)
       std::tie(VecPred, BitTestC) =
