@@ -950,6 +950,19 @@ void visitAllSymbols(const Evaluation &eval,
 bool isWrappableConstruct(const Evaluation &eval,
                           const semantics::SemanticsContext &semaCtx);
 
+/// Return the evaluation a branch from \p source to the labeled evaluation
+/// \p target actually enters.
+///
+/// An `!$acc loop` or combined `!$acc ... loop` directive is a comment, so it
+/// cannot carry a label; the label of the DO statement it is attached to stands
+/// in for the label of the whole construct. A branch from outside the construct
+/// therefore enters the construct (like a branch to a label placed before the
+/// directive), while a branch from inside the construct's body targets the DO
+/// statement itself and restarts the loop, as the Fortran DO statement does.
+/// Only the outermost DO of the construct is its entry. Any other target is
+/// returned unchanged.
+Evaluation &resolveBranchTarget(Evaluation &target, const Evaluation &source);
+
 } // namespace Fortran::lower::pft
 
 namespace Fortran::lower {
