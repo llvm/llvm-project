@@ -108,4 +108,16 @@ def MLGOAddReflectionMapPass : EmitCPass<"mlgo-add-reflection-map", "ModuleOp"> 
   ];
 }
 
+def RemoveEmitCIncludesPass : Pass<"remove-emitc-includes", "ModuleOp"> {
+  let summary = "Remove existing EmitC include operations";
+  let description = [{
+    Removes `emitc.include` operations present when the pass runs, including
+    those in nested regions.
+    Run this pass after all other transformations and immediately before
+    C/C++ translation, since later passes may add new `emitc.include` operations.
+    The caller must provide all required standard-library headers before
+    including the generated file.
+  }];
+}
+
 #endif // MLIR_DIALECT_EMITC_TRANSFORMS_PASSES
