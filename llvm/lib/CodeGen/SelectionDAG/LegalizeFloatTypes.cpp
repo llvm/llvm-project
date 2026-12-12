@@ -3059,6 +3059,9 @@ bool DAGTypeLegalizer::SoftPromoteHalfOperand(SDNode *N, unsigned OpNo) {
   case ISD::INSERT_VECTOR_ELT:
     Res = SoftPromoteHalfOp_INSERT_VECTOR_ELT(N, OpNo);
     break;
+  case ISD::SCALAR_TO_VECTOR:
+    Res = SoftPromoteHalfOp_SCALAR_TO_VECTOR(N);
+    break;
   case ISD::FAKE_USE:
     Res = SoftPromoteHalfOp_FAKE_USE(N, OpNo);
     break;
@@ -3143,6 +3146,14 @@ SDValue DAGTypeLegalizer::SoftPromoteHalfOp_INSERT_VECTOR_ELT(SDNode *N,
   SDValue Res = DAG.getNode(ISD::INSERT_VECTOR_ELT, SDLoc(N),
                             Vec.getValueType(), Vec, Elt, N->getOperand(2));
   return DAG.getBitcast(N->getValueType(0), Res);
+}
+
+SDValue DAGTypeLegalizer::SoftPromoteHalfOp_SCALAR_TO_VECTOR(SDNode *N) {
+  EVT VT = N->getValueType(0);
+  SDValue Op = GetSoftPromotedHalf(N->getOperand(0));
+  SDValue Res = DAG.getNode(ISD::SCALAR_TO_VECTOR, SDLoc(N),
+                            VT.changeVectorElementTypeToInteger(), Op);
+  return DAG.getBitcast(VT, Res);
 }
 
 SDValue DAGTypeLegalizer::SoftPromoteHalfOp_FAKE_USE(SDNode *N, unsigned OpNo) {
