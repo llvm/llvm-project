@@ -51,6 +51,7 @@ C++20
 C++23
 ^^^^^
 
+- P0448R4: A ``strstream`` replacement using ``span<charT>`` as buffer (`Github <https://llvm.org/PR105145>`__)
 - P2374R4: ``views::cartesian_product`` (`Github <https://llvm.org/PR105209>`__)
 
 C++26
