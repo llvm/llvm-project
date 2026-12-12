@@ -541,6 +541,7 @@ template <> struct HostRuntimeLibrary<__float128, LibraryVersion::Libm> {
       FolderFactory<F, F{::coshq}>::Create("cosh"),
       FolderFactory<F, F{::erfq}>::Create("erf"),
       FolderFactory<F, F{::erfcq}>::Create("erfc"),
+      FolderFactory<F, F{common::ErfcScaled}>::Create("erfc_scaled"),
       FolderFactory<F, F{::expq}>::Create("exp"),
       FolderFactory<F, F{::tgammaq}>::Create("gamma"),
       FolderFactory<F, F{::logq}>::Create("log"),

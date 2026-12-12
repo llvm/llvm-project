@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "math-entries.h"
+#include "../../flang/include/flang/Common/erfc-scaled.h"
 
 namespace Fortran::runtime {
 extern "C" {
@@ -15,6 +16,11 @@ extern "C" {
 CppTypeFor<TypeCategory::Real, 16> RTDEF(ErfcF128)(
     CppTypeFor<TypeCategory::Real, 16> x) {
   return Erfc<true>::invoke(x);
+}
+
+CppTypeFor<TypeCategory::Real, 16> RTDEF(ErfcScaledF128)(
+    CppTypeFor<TypeCategory::Real, 16> x) {
+    return common::ErfcScaled(x);
 }
 #endif
 
