@@ -2669,7 +2669,7 @@ RValue CIRGenFunction::emitBuiltinExpr(const GlobalDecl &gd, unsigned builtinID,
 
     cir::ClearPaddingOp::create(
         builder, loc, addr.getPointer(),
-        builder.getI64IntegerAttr(addr.getAlignment().getQuantity()),
+        builder.getAlignmentAttr(addr.getAlignment()),
         mlir::ArrayAttr::get(&getMLIRContext(), paddingLocs));
     return RValue::get(nullptr);
   }

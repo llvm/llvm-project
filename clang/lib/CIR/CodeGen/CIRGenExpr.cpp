@@ -3109,7 +3109,7 @@ mlir::Value CIRGenFunction::emitAlloca(StringRef name, mlir::Type ty,
   // the lowering pass instead.
   cir::PointerType localVarPtrTy =
       builder.getPointerTo(ty, getCIRAllocaAddressSpace());
-  mlir::IntegerAttr alignIntAttr = cgm.getSize(alignment);
+  mlir::IntegerAttr alignIntAttr = builder.getAlignmentAttr(alignment);
 
   mlir::Value addr;
   {
@@ -3247,7 +3247,7 @@ Address CIRGenFunction::createTempAllocaWithoutCast(
   cir::AllocaOp alloca = ip.isSet()
                              ? createTempAlloca(ty, loc, name, ip, arraySize)
                              : createTempAlloca(ty, loc, name, arraySize);
-  alloca.setAlignmentAttr(cgm.getSize(align));
+  alloca.setAlignment(align.getQuantity());
   return Address(alloca, ty, align);
 }
 

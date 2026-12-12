@@ -354,7 +354,7 @@ emitAtomicUpdate(CIRGenFunction &cgf, CIRGenBuilderTy &builder,
     // alloca/load/store set.
     auto alloca = cir::AllocaOp::create(
         builder, start, x.getType(), "x_var",
-        cgf.cgm.getSize(
+        builder.getAlignmentAttr(
             cgf.getContext().getTypeAlignInChars(inf.X->getType())));
 
     alloca.setInitAttr(builder.getUnitAttr());

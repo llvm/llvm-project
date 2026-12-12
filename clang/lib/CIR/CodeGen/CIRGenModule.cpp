@@ -1482,7 +1482,7 @@ cir::GlobalOp CIRGenModule::getOrCreateCIRGlobal(
     if (langOpts.OpenMP && !langOpts.OpenMPSimd)
       getOpenMPRuntime().registerTargetGlobalVariable(d);
 
-    gv.setAlignmentAttr(getSize(astContext.getDeclAlign(d)));
+    gv.setAlignment(astContext.getDeclAlign(d).getQuantity());
 
     setLinkageForGV(gv, d);
 
@@ -1877,7 +1877,7 @@ void CIRGenModule::emitGlobalVarDefinition(const clang::VarDecl *vd,
 
   // The global may have been created without a declaration, e.g. as the target
   // of a weakref, so make sure the alignment comes from the definition.
-  gv.setAlignmentAttr(getSize(astContext.getDeclAlign(vd)));
+  gv.setAlignment(astContext.getDeclAlign(vd).getQuantity());
 
   // Set CIR linkage and DLL storage class.
   gv.setLinkage(linkage);
@@ -2207,7 +2207,7 @@ cir::GlobalOp CIRGenModule::createOrReplaceCXXRuntimeVariable(
     gv.setSelfComdat();
   }
 
-  gv.setAlignmentAttr(getSize(alignment));
+  gv.setAlignment(alignment.getQuantity());
   setDSOLocal(static_cast<mlir::Operation *>(gv));
   return gv;
 }
@@ -2443,7 +2443,7 @@ generateStringLiteral(mlir::Location loc, mlir::TypedAttr c,
                          !cgm.getLangOpts().WritableStrings, addrSpace);
 
   // Set up extra information and add to the module
-  gv.setAlignmentAttr(cgm.getSize(alignment));
+  gv.setAlignment(alignment.getQuantity());
   gv.setLinkageAttr(
       cir::GlobalLinkageKindAttr::get(cgm.getBuilder().getContext(), lt));
   assert(!cir::MissingFeatures::opGlobalThreadLocal());
@@ -2495,7 +2495,7 @@ cir::GlobalOp CIRGenModule::getGlobalForStringLiteral(const StringLiteral *s,
     // The bigger alignment always wins.
     if (!gv.getAlignment() ||
         uint64_t(alignment.getQuantity()) > *gv.getAlignment())
-      gv.setAlignmentAttr(getSize(alignment));
+      gv.setAlignment(alignment.getQuantity());
   } else {
     // Mangle the string literal if that's how the ABI merges duplicate strings.
     // Don't do it if they are writable, since we don't want writes in one TU to

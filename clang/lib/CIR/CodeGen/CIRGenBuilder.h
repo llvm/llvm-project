@@ -190,25 +190,24 @@ public:
                          bool skipTailPadding = false) {
     cir::CopyOp op = createCopy(dst.getPointer(), src.getPointer(), isVolatile,
                                 skipTailPadding);
-    op.setDstAlignment(dst.getAlignment().getQuantity());
-    op.setSrcAlignment(src.getAlignment().getQuantity());
+    op.setDstAlignmentAttr(getAlignmentAttr(dst.getAlignment()));
+    op.setSrcAlignmentAttr(getAlignmentAttr(src.getAlignment()));
     return op;
   }
 
   cir::MemCpyOp createMemCpy(mlir::Location loc, Address dst, Address src,
                              mlir::Value len) {
-    return cir::MemCpyOp::create(
-        *this, loc, dst.getPointer(), src.getPointer(), len,
-        getI64IntegerAttr(dst.getAlignment().getQuantity()),
-        getI64IntegerAttr(src.getAlignment().getQuantity()));
+    return cir::MemCpyOp::create(*this, loc, dst.getPointer(), src.getPointer(),
+                                 len, getAlignmentAttr(dst.getAlignment()),
+                                 getAlignmentAttr(src.getAlignment()));
   }
 
   cir::MemMoveOp createMemMove(mlir::Location loc, Address dst, Address src,
                                mlir::Value len) {
-    return cir::MemMoveOp::create(
-        *this, loc, dst.getPointer(), src.getPointer(), len,
-        getI64IntegerAttr(dst.getAlignment().getQuantity()),
-        getI64IntegerAttr(src.getAlignment().getQuantity()));
+    return cir::MemMoveOp::create(*this, loc, dst.getPointer(),
+                                  src.getPointer(), len,
+                                  getAlignmentAttr(dst.getAlignment()),
+                                  getAlignmentAttr(src.getAlignment()));
   }
 
   cir::MemSetOp createMemSet(mlir::Location loc, mlir::Value dst,
@@ -794,8 +793,7 @@ public:
     if (!passThru)
       passThru = this->getConstant(loc, cir::PoisonAttr::get(ty));
 
-    auto alignAttr =
-        this->getI64IntegerAttr(static_cast<int64_t>(alignment.value()));
+    auto alignAttr = getAlignmentAttr(alignment);
 
     return cir::VecMaskedLoadOp::create(*this, loc, ty, ptr, mask, passThru,
                                         alignAttr);
