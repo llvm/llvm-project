@@ -5076,6 +5076,19 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
     // Check if FindLastExpression is a simple expression of a widened IV. If
     // so, we can track the underlying IV instead and sink the expression.
     auto *IVOfExpressionToSink = getExpressionIV(FindLastExpression);
+    // A coupled argmin/argmax reconstructs the selected index itself. Keep an
+    // additive offset in the loop so handleMultiUseReductions can see it.
+    if (IVOfExpressionToSink &&
+        match(FindLastExpression,
+              m_c_Add(m_Specific(IVOfExpressionToSink), m_VPValue())) &&
+        match(Cond, m_Cmp(m_VPValue(), m_VPValue())) &&
+        any_of(Cond->getDefiningRecipe()->operands(), [](VPValue *V) {
+          auto *Rdx = dyn_cast<VPReductionPHIRecipe>(V);
+          return Rdx && Rdx->hasUsesOutsideReductionChain() &&
+                 RecurrenceDescriptor::isMinMaxRecurrenceKind(
+                     Rdx->getRecurrenceKind());
+        }))
+      IVOfExpressionToSink = nullptr;
     const SCEV *IVSCEV = vputils::getSCEVExprForVPValue(
         IVOfExpressionToSink ? IVOfExpressionToSink : FindLastExpression, PSE,
         &L);
