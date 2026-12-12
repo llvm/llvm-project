@@ -466,6 +466,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   be detected by watching the directories or by comparing their modification
   times.
 
+- Clang now uses more precise type information for virtual calls on targets
+  using the Itanium C++ ABI, taking the static type of the object in the call
+  expression into account where possible. This can improve devirtualization
+  when `-fwhole-program-vtables` or `-fdevirtualize-speculatively` is used.
+
 ### New Compiler Flags
 
 - Added `--[no-]offload-embed-virtual-arch` for device offloading, which

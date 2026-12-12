@@ -331,7 +331,8 @@ public:
 
   CGCallee getVirtualFunctionPointer(CodeGenFunction &CGF, GlobalDecl GD,
                                      Address This, llvm::Type *Ty,
-                                     SourceLocation Loc) override;
+                                     SourceLocation Loc,
+                                     const CallExpr *CE) override;
 
   llvm::Value *
   EmitVirtualDestructorCall(CodeGenFunction &CGF, const CXXDestructorDecl *Dtor,
@@ -2218,11 +2219,85 @@ llvm::GlobalVariable *ItaniumCXXABI::getAddrOfVTable(const CXXRecordDecl *RD,
   return VTable;
 }
 
+// Returns true if Base is known to be a direct base class of Derived at offset
+// 0 for any access made through Derived*. This may conservatively return false
+// in some cases even if Base will be at offset 0.
+static bool isZeroOffsetBaseClass(const CodeGenFunction &CGF,
+                                  const CXXRecordDecl *Base,
+                                  const CXXRecordDecl *Derived) {
+  const ASTRecordLayout &Layout = CGF.getContext().getASTRecordLayout(Derived);
+  return !Layout.isPrimaryBaseVirtual() &&
+         declaresSameEntity(Base, Layout.getPrimaryBase());
+}
+
+// Returns true if a CFI check would be emitted for Base, but not for Derived.
+// This can happen when Base and Derived have different LTO visibilities.
+static bool mayLoseCFICheckForDerived(const CodeGenFunction &CGF,
+                                      const CXXRecordDecl *Base,
+                                      const CXXRecordDecl *Derived) {
+  return CGF.SanOpts.has(SanitizerKind::CFIVCall) &&
+         !CGF.CGM.getCodeGenOpts().SanitizeCfiCrossDso &&
+         CGF.CGM.HasHiddenLTOVisibility(Base) &&
+         !CGF.CGM.HasHiddenLTOVisibility(Derived);
+}
+
+static const CXXRecordDecl *
+getVCallTypeTestClass(CodeGenFunction &CGF, const CXXMethodDecl *MethodDecl,
+                      const CallExpr *CE) {
+  const CXXRecordDecl *DeclClass = MethodDecl->getParent();
+  if (!CE)
+    return DeclClass;
+
+  const Expr *ObjectExpr = nullptr;
+  if (const auto *MemberCall = dyn_cast<CXXMemberCallExpr>(CE))
+    ObjectExpr = MemberCall->getImplicitObjectArgument();
+  else if (const auto *OperatorCall = dyn_cast<CXXOperatorCallExpr>(CE))
+    ObjectExpr = OperatorCall->getArg(0);
+
+  if (!ObjectExpr)
+    return DeclClass;
+
+  // Virtual calls are emitted with a derived-to-base cast for the object
+  // argument to the class type that declares the function. If we want to
+  // use a type that is not just the declaring class, we have to look through
+  // this cast.
+  const auto *CastExpr = dyn_cast<ImplicitCastExpr>(ObjectExpr->IgnoreParens());
+  if (!CastExpr ||
+      CastExpr->getCastKind() != CastKind::CK_UncheckedDerivedToBase)
+    return DeclClass;
+
+  QualType CallerTy = CastExpr->getSubExpr()->getType();
+  if (CallerTy->isPointerType())
+    CallerTy = CallerTy->getPointeeType();
+
+  const auto *CallerClass = CallerTy->getAsCXXRecordDecl();
+  if (!CallerClass)
+    return DeclClass;
+
+  // Find the most derived type of the declaring class in the cast path that
+  // still shares its vptrs. The last entry in the path will always be the
+  // class declaring the virtual function.
+  const CXXRecordDecl *TypeTestClass = DeclClass;
+  for (const CXXBaseSpecifier *Base : drop_begin(reverse(CastExpr->path()))) {
+    const CXXRecordDecl *RD = Base->getType()->getAsCXXRecordDecl();
+    if (!isZeroOffsetBaseClass(CGF, TypeTestClass, RD) ||
+        mayLoseCFICheckForDerived(CGF, TypeTestClass, RD))
+      return TypeTestClass;
+    TypeTestClass = RD;
+  }
+
+  if (isZeroOffsetBaseClass(CGF, TypeTestClass, CallerClass) &&
+      !mayLoseCFICheckForDerived(CGF, TypeTestClass, CallerClass))
+    TypeTestClass = CallerClass;
+
+  return TypeTestClass;
+}
+
 CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
-                                                  GlobalDecl GD,
-                                                  Address This,
+                                                  GlobalDecl GD, Address This,
                                                   llvm::Type *Ty,
-                                                  SourceLocation Loc) {
+                                                  SourceLocation Loc,
+                                                  const CallExpr *CE) {
   llvm::Type *PtrTy = CGM.GlobalsInt8PtrTy;
   auto *MethodDecl = cast<CXXMethodDecl>(GD.getDecl());
   llvm::Value *VTable = CGF.GetVTablePtr(This, PtrTy, MethodDecl->getParent());
@@ -2253,11 +2328,14 @@ CGCallee ItaniumCXXABI::getVirtualFunctionPointer(CodeGenFunction &CGF,
   uint64_t ByteOffset =
       VTableIndex * CGM.getDataLayout().getTypeSizeInBits(ComponentTy) / 8;
 
-  if (!Schema && CGF.ShouldEmitVTableTypeCheckedLoad(MethodDecl->getParent())) {
-    VFunc = CGF.EmitVTableTypeCheckedLoad(MethodDecl->getParent(), VTable,
-                                          PtrTy, ByteOffset, Loc);
+  const CXXRecordDecl *TypeTestClassDecl =
+      getVCallTypeTestClass(CGF, MethodDecl, CE);
+
+  if (!Schema && CGF.ShouldEmitVTableTypeCheckedLoad(TypeTestClassDecl)) {
+    VFunc = CGF.EmitVTableTypeCheckedLoad(TypeTestClassDecl, VTable, PtrTy,
+                                          ByteOffset, Loc);
   } else {
-    CGF.EmitTypeMetadataCodeForVCall(MethodDecl->getParent(), VTable, Loc);
+    CGF.EmitTypeMetadataCodeForVCall(TypeTestClassDecl, VTable, Loc);
 
     llvm::Value *VFuncLoad;
     if (CGM.getLangOpts().RelativeCXXABIVTables) {
