@@ -467,13 +467,14 @@ diagnoseUnsupportedCoExecSchedulerSelection(const Function &F,
                                 DiagnosticLocation(), DS_Warning));
 }
 
-static bool useNoopPostScheduler(const AMDGPUOptions &CLOpts,
-                                 const Function &F) {
+static bool useNoopPostScheduler(const AMDGPUOptions &CLOpts, const Function &F,
+                                 const GCNSubtarget &ST) {
   Attribute PostSchedStrategyAttr =
       F.getFnAttribute("amdgpu-post-sched-strategy");
   if (PostSchedStrategyAttr.isValid())
     return PostSchedStrategyAttr.getValueAsString() == "nop";
-  return AMDGPU::getSchedStrategy(CLOpts, F) == "coexec";
+  return AMDGPU::getSchedStrategy(CLOpts, F) == "coexec" &&
+         !ST.hasGFX90AInsts();
 }
 
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
@@ -1262,13 +1263,13 @@ GCNTargetMachine::createMachineScheduler(MachineSchedContext *C) const {
 
 ScheduleDAGInstrs *
 GCNTargetMachine::createPostMachineScheduler(MachineSchedContext *C) const {
-  if (useNoopPostScheduler(CLOpts, C->MF->getFunction()))
+  const GCNSubtarget &ST = C->MF->getSubtarget<GCNSubtarget>();
+  if (useNoopPostScheduler(CLOpts, C->MF->getFunction(), ST))
     return createGCNNoopPostMachineScheduler(C);
 
   ScheduleDAGMI *DAG =
       new GCNPostScheduleDAGMILive(C, std::make_unique<PostGenericScheduler>(C),
                                    /*RemoveKillFlags=*/true);
-  const GCNSubtarget &ST = C->MF->getSubtarget<GCNSubtarget>();
   DAG->addMutation(createLoadClusterDAGMutation(DAG->TII));
   if (ST.shouldClusterStores())
     DAG->addMutation(createStoreClusterDAGMutation(DAG->TII));
