@@ -33,7 +33,7 @@ void UncheckedExpectedAccessCheck::registerMatchers(MatchFinder *Finder) {
   Finder->addMatcher(
       decl(anyOf(functionDecl(
                      // FIXME: Remove the filter below when lambdas are
-                     // well supported by the check.
+                     // well supported by the dataflow framework.
                      unless(hasDeclContext(cxxRecordDecl(isLambda()))),
                      hasBody(HasExpectedCallDescendant)),
                  cxxConstructorDecl(hasAnyConstructorInitializer(
