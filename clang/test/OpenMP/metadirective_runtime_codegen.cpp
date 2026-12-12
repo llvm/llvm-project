@@ -562,6 +562,92 @@ void match_none_nonconst_score(int a, int s) {
   bar();
 }
 
+// All three clauses tie. The first is a strict subset of the third only while
+// c is true; when c is false it applies again and comes before the second.
+// CHECK-LABEL: define {{.*}}void @_Z11tied_subsetii(
+// CHECK:       [[C:%.*]] = load i32, ptr %c.addr
+// CHECK-NEXT:  [[CC:%.*]] = icmp ne i32 [[C]], 0
+// CHECK-NEXT:  br i1 [[CC]], label %[[CTRUE:omp.metadirective.cond[0-9]*]], label %[[CFALSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[CTRUE]]:
+// CHECK-NEXT:  [[B:%.*]] = load i32, ptr %b.addr
+// CHECK-NEXT:  [[BC:%.*]] = icmp ne i32 [[B]], 0
+// CHECK-NEXT:  br i1 [[BC]], label %[[SINGLE:omp.metadirective.variant[0-9]*]], label %[[BFALSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[BFALSE]]:
+// CHECK-NEXT:  br label %[[MASKED:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[CFALSE]]:
+// CHECK-NEXT:  br label %[[PAR:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[PAR]]:
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[SINGLE]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+// CHECK:       [[MASKED]]:
+// CHECK-NEXT:  call i32 @__kmpc_masked(
+void tied_subset(int b, int c) {
+#pragma omp metadirective \
+    when(implementation={vendor(llvm)}: parallel) \
+    when(user={condition(b)}: single) \
+    when(implementation={vendor(llvm)}, user={condition(c)}: masked)
+  bar();
+}
+
+// Two score groups: when a is false, the second group is checked in the same
+// block, and its split on c needs no extra block.
+// CHECK-LABEL: define {{.*}}void @_Z16two_score_groupsii(
+// CHECK:       [[A:%.*]] = load i32, ptr %a.addr
+// CHECK-NEXT:  [[AC:%.*]] = icmp ne i32 [[A]], 0
+// CHECK-NEXT:  br i1 [[AC]], label %[[PAR:omp.metadirective.variant[0-9]*]], label %[[ELSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[ELSE]]:
+// CHECK-NEXT:  [[C:%.*]] = load i32, ptr %c.addr
+// CHECK-NEXT:  [[CC:%.*]] = icmp ne i32 [[C]], 0
+// CHECK-NEXT:  br i1 [[CC]], label %[[CTRUE:omp.metadirective.cond[0-9]*]], label %[[CFALSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[CTRUE]]:
+// CHECK-NEXT:  br label %[[MASKED:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[CFALSE]]:
+// CHECK-NEXT:  br label %[[SINGLE:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[PAR]]:
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[SINGLE]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+// CHECK:       [[MASKED]]:
+// CHECK-NEXT:  call i32 @__kmpc_masked(
+void two_score_groups(int a, int c) {
+#pragma omp metadirective \
+    when(implementation={vendor(score(5): llvm)}, user={condition(a)}: \
+         parallel) \
+    when(implementation={vendor(llvm)}: single) \
+    when(implementation={vendor(llvm)}, user={condition(c)}: masked)
+  bar();
+}
+
+int f();
+
+// As in tied_subset, but the conditions call functions: g() is called first,
+// and f() only when g() returns true (OpenMP 6.0 [9.4.1]).
+// CHECK-LABEL: define {{.*}}void @_Z17side_effect_orderv(
+// CHECK-NOT:   @_Z1fv(
+// CHECK:       call noundef i32 @_Z1gv()
+// CHECK:       br i1 {{.*}}, label %[[GTRUE:omp.metadirective.cond[0-9]*]], label %[[GFALSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[GTRUE]]:
+// CHECK-NEXT:  call noundef i32 @_Z1fv()
+// CHECK:       br i1 {{.*}}, label %[[SINGLE:omp.metadirective.variant[0-9]*]], label %[[FFALSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[FFALSE]]:
+// CHECK-NEXT:  br label %[[MASKED:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[GFALSE]]:
+// CHECK-NEXT:  br label %[[PAR:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[PAR]]:
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[SINGLE]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+// CHECK:       [[MASKED]]:
+// CHECK-NEXT:  call i32 @__kmpc_masked(
+void side_effect_order() {
+#pragma omp metadirective \
+    when(implementation={vendor(llvm)}: parallel) \
+    when(user={condition(f())}: single) \
+    when(implementation={vendor(llvm)}, user={condition(g())}: masked)
+  bar();
+}
+
 // Instantiated template. Kept last: the instantiation may be emitted at the
 // end of the file.
 // CHECK-LABEL: define {{.*}}void @_Z4tmplIiEvT_(

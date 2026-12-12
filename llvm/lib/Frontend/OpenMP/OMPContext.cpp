@@ -206,8 +206,8 @@ static bool hasUserConditionTrait(const VariantMatchInfo &VMI) {
   return false;
 }
 
-static bool isStrictSubset(const VariantMatchInfo &VMI0,
-                           const VariantMatchInfo &VMI1) {
+bool llvm::omp::isStrictSubset(const VariantMatchInfo &VMI0,
+                               const VariantMatchInfo &VMI1) {
   // VMI0 is a strict subset if its required traits are a subset of VMI1's, its
   // construct traits are an ordered subsequence of VMI1's, and either relation
   // is strict.
@@ -515,7 +515,8 @@ int llvm::omp::getBestVariantMatchForContext(
   return -1;
 }
 
-SmallVector<unsigned> llvm::omp::getOrderedVariantMatchesForContext(
+SmallVector<SmallVector<unsigned>>
+llvm::omp::getOrderedVariantMatchGroupsForContext(
     const SmallVectorImpl<VariantMatchInfo> &VMIs, const OMPContext &Ctx) {
   SmallVector<std::pair<APInt, unsigned>> Scores;
   for (auto [Idx, VMI] : enumerate(VMIs)) {
@@ -531,34 +532,19 @@ SmallVector<unsigned> llvm::omp::getOrderedVariantMatchesForContext(
     unsigned Width = std::max(LHS.first.getBitWidth(), RHS.first.getBitWidth());
     return LHS.first.zext(Width).ugt(RHS.first.zext(Width));
   });
-  // As in getBestVariantMatchForContext, a strict subset only loses to a
-  // variant with the same score. OpenMP 6.0 [9.3] would give it a score of
-  // zero instead.
-  auto IsSubset = [&](unsigned I, unsigned J) {
-    return I != J && isStrictSubset(VMIs[I], VMIs[J]);
-  };
   auto SameScore = [](const APInt &A, const APInt &B) {
     unsigned Width = std::max(A.getBitWidth(), B.getBitWidth());
     return A.zext(Width) == B.zext(Width);
   };
-  SmallVector<unsigned> Order;
+  SmallVector<SmallVector<unsigned>> Groups;
   for (auto *Begin = Scores.begin(); Begin != Scores.end();) {
     auto *End = std::find_if(Begin, Scores.end(), [&](const auto &Entry) {
       return !SameScore(Entry.first, Begin->first);
     });
-    // Take the first variant that isn't a strict subset of another one left.
-    SmallVector<unsigned> Tied =
-        to_vector(make_second_range(make_range(Begin, End)));
-    while (!Tied.empty()) {
-      auto *It = find_if(Tied, [&](unsigned I) {
-        return none_of(Tied, [&](unsigned J) { return IsSubset(I, J); });
-      });
-      Order.push_back(*It);
-      Tied.erase(It);
-    }
+    Groups.push_back(to_vector(make_second_range(make_range(Begin, End))));
     Begin = End;
   }
-  return Order;
+  return Groups;
 }
 
 TraitSet llvm::omp::getOpenMPContextTraitSetKind(StringRef S) {
