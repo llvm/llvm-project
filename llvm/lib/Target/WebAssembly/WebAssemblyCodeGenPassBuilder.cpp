@@ -241,8 +241,13 @@ void WebAssemblyCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   addMachineFunctionPass(WebAssemblyCFGStackifyPass(), PMW);
 
   // Insert explicit local.get and local.set operators.
-  if (getTM().getCLOpts().emit_explicit_locals)
+  if (getTM().getCLOpts().emit_explicit_locals) {
     addMachineFunctionPass(WebAssemblyExplicitLocalsPass(), PMW);
+
+    // Remove local writes that store the local's initial value.
+    if (getOptLevel() != CodeGenOptLevel::None)
+      addMachineFunctionPass(WebAssemblyRemoveZeroLocalSetsPass(), PMW);
+  }
 
   // Lower br_unless into br_if.
   addMachineFunctionPass(WebAssemblyLowerBrUnlessPass(), PMW);

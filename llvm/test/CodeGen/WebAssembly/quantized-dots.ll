@@ -103,10 +103,6 @@ define hidden float @vec_dot_q2k_q8k(i32 noundef %arg, ptr noundef readonly %arg
 ; CHECK-NEXT:    local.set 2
 ; CHECK-NEXT:    v128.const 0, 1, 2, 3
 ; CHECK-NEXT:    local.set 4
-; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.set 5
-; CHECK-NEXT:    i32.const 0
-; CHECK-NEXT:    local.set 6
 ; CHECK-NEXT:  .LBB1_1: # %bb9
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    loop # label0:
@@ -629,8 +625,6 @@ define hidden float @vec_dot_q6_K_q8_K(i32 noundef %arg, ptr noundef readonly %a
 ; CHECK-NEXT:    local.set 0
 ; CHECK-NEXT:    v128.const 0, 1, 2, 3
 ; CHECK-NEXT:    local.set 5
-; CHECK-NEXT:    v128.const 0, 0, 0, 0
-; CHECK-NEXT:    local.set 6
 ; CHECK-NEXT:    i32.const 0
 ; CHECK-NEXT:    local.set 2
 ; CHECK-NEXT:  .LBB5_2: # %bb10
