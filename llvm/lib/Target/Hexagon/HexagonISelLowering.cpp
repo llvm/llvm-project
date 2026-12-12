@@ -829,6 +829,47 @@ SDValue HexagonTargetLowering::LowerCLMUL(SDValue Op, SelectionDAG &DAG) const {
   return getCombine(Hi, Half(Hexagon::isub_lo, LL), dl, MVT::i64, DAG);
 }
 
+// Hexagon keeps the FP rounding mode in USR[23:22] with the encoding
+//   0 = to nearest, 1 = toward zero, 2 = downward, 3 = upward.
+// llvm.get.rounding / llvm.set.rounding use the FLT_ROUNDS encoding
+//   0 = toward zero, 1 = to nearest, 2 = upward, 3 = downward,
+// which is the USR field with bit 0 flipped.
+static constexpr unsigned USRRoundShift = 22;
+
+SDValue HexagonTargetLowering::LowerGET_ROUNDING(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  // r = extractu(usr, #2, #22) ^ 1.  The USR read is chained so that it is
+  // ordered after any preceding SET_ROUNDING.
+  SDLoc dl(Op);
+  SDValue Usr =
+      DAG.getCopyFromReg(Op.getOperand(0), dl, Hexagon::USR, MVT::i32);
+  SDValue Fld = DAG.getNode(HexagonISD::EXTRACTU, dl, MVT::i32,
+                            {Usr, DAG.getConstant(2, dl, MVT::i32),
+                             DAG.getConstant(USRRoundShift, dl, MVT::i32)});
+  SDValue Res = DAG.getNode(ISD::XOR, dl, MVT::i32, Fld,
+                            DAG.getConstant(1, dl, MVT::i32));
+  return DAG.getMergeValues({Res, Usr.getValue(1)}, dl);
+}
+
+SDValue HexagonTargetLowering::LowerSET_ROUNDING(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  // usr = insert(usr, mode ^ 1, #2, #22).  This is a read-modify-write of
+  // USR, so all other USR fields (sticky exception flags, overflow bit, loop
+  // and HW configuration bits) are preserved.
+  SDLoc dl(Op);
+  SDValue Chain = Op.getOperand(0);
+  SDValue Mode = DAG.getZExtOrTrunc(Op.getOperand(1), dl, MVT::i32);
+  // Flip bit 0 to get the USR encoding.  The 2-bit insert below ignores
+  // everything above bit 1, so no masking is needed.
+  SDValue Fld = DAG.getNode(ISD::XOR, dl, MVT::i32, Mode,
+                            DAG.getConstant(1, dl, MVT::i32));
+  SDValue Usr = DAG.getCopyFromReg(Chain, dl, Hexagon::USR, MVT::i32);
+  SDValue NewUsr = DAG.getNode(HexagonISD::INSERT, dl, MVT::i32,
+                               {Usr, Fld, DAG.getConstant(2, dl, MVT::i32),
+                                DAG.getConstant(USRRoundShift, dl, MVT::i32)});
+  return DAG.getCopyToReg(Usr.getValue(1), dl, Hexagon::USR, NewUsr);
+}
+
 SDValue HexagonTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
                                                    SelectionDAG &DAG) const {
   SDValue Chain = Op.getOperand(0);
@@ -1688,6 +1729,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::PREFETCH,             MVT::Other, Custom);
   setOperationAction(ISD::READCYCLECOUNTER, MVT::i64, Legal);
   setOperationAction(ISD::READSTEADYCOUNTER, MVT::i64, Legal);
+  setOperationAction(ISD::GET_ROUNDING, MVT::i32, Custom);
+  setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_WO_CHAIN, MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_VOID,       MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_W_CHAIN, MVT::Other, Custom);
@@ -3705,6 +3748,10 @@ HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
       return LowerPREFETCH(Op, DAG);
     case ISD::CLMUL:
       return LowerCLMUL(Op, DAG);
+    case ISD::GET_ROUNDING:
+      return LowerGET_ROUNDING(Op, DAG);
+    case ISD::SET_ROUNDING:
+      return LowerSET_ROUNDING(Op, DAG);
     case ISD::FMAXIMUM:
     case ISD::FMINIMUM:
       return LowerFMINFMAX(Op, DAG);
