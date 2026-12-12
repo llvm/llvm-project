@@ -119,6 +119,27 @@ def BranchOpInterface : OpInterface<"BranchOpInterface"> {
 // RegionBranchOpInterface
 //===----------------------------------------------------------------------===//
 
+// Declared with `InterfaceMethodDeclaration` so that the dispatching wrapper is
+// defined by hand in ControlFlowInterfaces.cpp
+// (`RegionBranchOpInterface::getSuccessorInputs`) instead of being forwarded
+// to the concrete op. Concrete ops still implement the method for the
+// successors they own; the wrapper dispatches to the destination's native or
+// external model, including when the edge propagates to an ancestor operation.
+def RegionBranchOpInterface_GetSuccessorInputs : InterfaceMethodDeclaration<[{
+    Return the inputs that receive the forwarded operands. These are entry
+    block arguments for a region successor or results for an operation
+    successor. The interface method dispatches to the destination owner,
+    which may be an ancestor of the op enumerating the edge.
+
+    A direct call to a concrete op's `getSuccessorInputs` implementation
+    bypasses this dispatch and requires a successor owned by that op. For
+    successors that may be owned by an ancestor, call through
+    `RegionBranchOpInterface`.
+  }], "::mlir::ValueRange", "getSuccessorInputs",
+  (ins "::mlir::RegionSuccessor":$successor)> {
+  let defaultBody = [{ return ::mlir::ValueRange(); }];
+}
+
 def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
   let description = [{
     This interface provides information for region-holding operations that
@@ -142,12 +163,17 @@ def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
     specified with `getEntrySuccessorOperands` /
     `RegionBranchTerminatorOpInterface::getSuccessorOperands`.
 
-    A "region successor" indicates the target of a branch. It can indicate:
-    1. A region of this op.
-    2. A parent operation, i.e., the control flow leaves/resumes after that op.
+    A "region successor" indicates the target of a branch. Within this op,
+    the target is either an immediately nested region or this op itself
+    (control flow resumes after it). When reporting a propagated region exit,
+    the successor can instead target an ancestor op or one of its immediately
+    nested regions.
 
     The SSA values to which successor operands are forwarded are called
-    "successor inputs".
+    "successor inputs". When processing the successors of an operation,
+    check `RegionSuccessor::isOwnedBy(op)` before rewriting inputs using
+    that operation's predecessor information. A successor owned by an
+    ancestor may have other incoming edges.
 
     By default, successor operands and successor block arguments/successor
     results must have the same type. `areTypesCompatible` can be implemented to
@@ -237,7 +263,8 @@ def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
         When `point = RegionBranchPoint::parent()`, this method returns the
         region successors when entering the operation. Otherwise, this method
         returns the successor regions when branching from the region indicated
-        by `point`.
+        by `point`. A propagated region exit may target an ancestor operation
+        or one of its regions instead of a region/result owned by this op.
 
         Example: In the above example, this method returns the region of the
         `scf.for` and `parent` for either region branch point. An implementation
@@ -267,19 +294,7 @@ def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
                                      regions);
         }
       }]>,
-    InterfaceMethod<[{
-        Return all successor inputs for the given region successor. If the
-        given region successor is a region, then the returned values are block
-        arguments. Otherwise, if the given region successor is an operation,
-        the returned values are op results.
-      }],
-      "::mlir::ValueRange", "getSuccessorInputs",
-      (ins "::mlir::RegionSuccessor":$successor),
-      [{}],
-      /*defaultImplementation=*/[{
-        // Default implementation: No successor inputs.
-        return ::mlir::ValueRange();
-      }]>,
+    RegionBranchOpInterface_GetSuccessorInputs,
     InterfaceMethod<[{
         Returns all potential branching points (predecessors) for a given
         region successor.
@@ -394,7 +409,10 @@ def RegionBranchOpInterface : OpInterface<"RegionBranchOpInterface"> {
     /// successor operand could be forwarded to multiple successor inputs.
     /// Operands that are not forwarded are not added to the map. Unless a
     /// specific region branch point is specified, this function takes into
-    /// account all possible region branch points.
+    /// account all possible region branch points. Inputs may belong to an
+    /// ancestor operation or its regions. Such entries describe only the
+    /// edges visible from this op, not the owner's complete predecessor set;
+    /// callers must not use them to rewrite another owner's inputs.
     void getSuccessorOperandInputMapping(
         ::mlir::RegionBranchSuccessorMapping &mapping,
         std::optional<::mlir::RegionBranchPoint> src = std::nullopt);
@@ -445,7 +463,8 @@ def RegionBranchTerminatorOpInterface :
     >,
     InterfaceMethod<[{
         Returns all potential region successors that are branched to after this
-        terminator based on the given constant operands.
+        terminator based on the given constant operands. A propagated exit may
+        target an ancestor operation or a region owned by that ancestor.
 
         This method also receives the constant operands of this op (one entry
         per operand, "null" if the operand has no/unknown constant value). The
