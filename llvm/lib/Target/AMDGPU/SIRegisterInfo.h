@@ -61,7 +61,23 @@ private:
   // Second index is 32 different dword offsets.
   static std::array<std::array<uint16_t, 32>, 9> SubRegFromChannelTable;
 
+  // The part of getReservedRegs that only depends on the subtarget and on the
+  // register limits. It is cached here rather than per function, so that it
+  // is shared by all functions using this subtarget.
+  struct BaseReservedRegsEntry {
+    unsigned MaxNumSGPRs;
+    unsigned MaxNumVGPRs;
+    unsigned MaxNumAGPRs;
+    BitVector Regs;
+  };
+  mutable SmallVector<BaseReservedRegsEntry, 2> BaseReservedRegsCache;
+
   void reserveRegisterTuples(BitVector &, MCRegister Reg) const;
+  const BitVector &getBaseReservedRegs(unsigned MaxNumSGPRs,
+                                       unsigned MaxNumVGPRs,
+                                       unsigned MaxNumAGPRs) const;
+  BitVector computeBaseReservedRegs(unsigned MaxNumSGPRs, unsigned MaxNumVGPRs,
+                                    unsigned MaxNumAGPRs) const;
 
   /// True if assigning Reg would fit in the current occupancy VGPR budget.
   bool isRegWithinOccupancyBudget(MCPhysReg Reg, unsigned NumVGPRs,
