@@ -734,11 +734,6 @@ static llvm::Value *emitModfBuiltin(CodeGenFunction &CGF, const CallExpr *E,
   return FractionalResult;
 }
 
-/// EmitFAbs - Emit a call to @llvm.fabs().
-static Value *EmitFAbs(CodeGenFunction &CGF, Value *V) {
-  return CGF.Builder.CreateFAbs(V);
-}
-
 /// Emit the computation of the sign bit for a floating point value. Returns
 /// the i1 sign bit value.
 static Value *EmitSignBit(CodeGenFunction &CGF, Value *V) {
@@ -5148,13 +5143,10 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     return RValue();
   }
   case Builtin::BI__builtin_isinf_sign: {
-    // isinf_sign(x) -> fabs(x) == infinity ? (signbit(x) ? -1 : 1) : 0
+    // isinf_sign(x) -> isinf(x) ? (signbit(x) ? -1 : 1) : 0
     CodeGenFunction::CGFPOptionsRAII FPOptsRAII(*this, E);
-    // FIXME: for strictfp/IEEE-754 we need to not trap on SNaN here.
     Value *Arg = EmitScalarExpr(E->getArg(0));
-    Value *AbsArg = EmitFAbs(*this, Arg);
-    Value *IsInf = Builder.CreateFCmpOEQ(
-        AbsArg, ConstantFP::getInfinity(Arg->getType()), "isinf");
+    Value *IsInf = Builder.createIsFPClass(Arg, FPClassTest::fcInf);
     Value *IsNeg = EmitSignBit(*this, Arg);
 
     llvm::Type *IntTy = ConvertType(E->getType());
@@ -5187,9 +5179,7 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
   case Builtin::BI__builtin_fpclassify: {
     CodeGenFunction::CGFPOptionsRAII FPOptsRAII(*this, E);
-    // FIXME: for strictfp/IEEE-754 we need to not trap on SNaN here.
     Value *V = EmitScalarExpr(E->getArg(5));
-    llvm::Type *Ty = ConvertType(E->getArg(5)->getType());
 
     // Create Result
     BasicBlock *Begin = Builder.GetInsertBlock();
@@ -5199,41 +5189,33 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
       Builder.CreatePHI(ConvertType(E->getArg(0)->getType()), 4,
                         "fpclassify_result");
 
-    // if (V==0) return FP_ZERO
+    // if (iszero(V)) return FP_ZERO
     Builder.SetInsertPoint(Begin);
-    Value *IsZero = Builder.CreateFCmpOEQ(V, Constant::getNullValue(Ty),
-                                          "iszero");
+    Value *IsZero = Builder.createIsFPClass(V, FPClassTest::fcZero);
     Value *ZeroLiteral = EmitScalarExpr(E->getArg(4));
     BasicBlock *NotZero = createBasicBlock("fpclassify_not_zero", this->CurFn);
     Builder.CreateCondBr(IsZero, End, NotZero);
     Result->addIncoming(ZeroLiteral, Begin);
 
-    // if (V != V) return FP_NAN
+    // if (isnan(V)) return FP_NAN
     Builder.SetInsertPoint(NotZero);
-    Value *IsNan = Builder.CreateFCmpUNO(V, V, "cmp");
+    Value *IsNan = Builder.createIsFPClass(V, FPClassTest::fcNan);
     Value *NanLiteral = EmitScalarExpr(E->getArg(0));
     BasicBlock *NotNan = createBasicBlock("fpclassify_not_nan", this->CurFn);
     Builder.CreateCondBr(IsNan, End, NotNan);
     Result->addIncoming(NanLiteral, NotZero);
 
-    // if (fabs(V) == infinity) return FP_INFINITY
+    // if (isinf(V)) return FP_INFINITY
     Builder.SetInsertPoint(NotNan);
-    Value *VAbs = EmitFAbs(*this, V);
-    Value *IsInf =
-      Builder.CreateFCmpOEQ(VAbs, ConstantFP::getInfinity(V->getType()),
-                            "isinf");
+    Value *IsInf = Builder.createIsFPClass(V, FPClassTest::fcInf);
     Value *InfLiteral = EmitScalarExpr(E->getArg(1));
     BasicBlock *NotInf = createBasicBlock("fpclassify_not_inf", this->CurFn);
     Builder.CreateCondBr(IsInf, End, NotInf);
     Result->addIncoming(InfLiteral, NotNan);
 
-    // if (fabs(V) >= MIN_NORMAL) return FP_NORMAL else FP_SUBNORMAL
+    // if (isnormal(V)) return FP_NORMAL else FP_SUBNORMAL
     Builder.SetInsertPoint(NotInf);
-    APFloat Smallest = APFloat::getSmallestNormalized(
-        getContext().getFloatTypeSemantics(E->getArg(5)->getType()));
-    Value *IsNormal =
-      Builder.CreateFCmpUGE(VAbs, ConstantFP::get(V->getContext(), Smallest),
-                            "isnormal");
+    Value *IsNormal = Builder.createIsFPClass(V, FPClassTest::fcNormal);
     Value *NormalResult =
       Builder.CreateSelect(IsNormal, EmitScalarExpr(E->getArg(2)),
                            EmitScalarExpr(E->getArg(3)));
