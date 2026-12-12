@@ -7896,7 +7896,9 @@ static uint64_t getArrayElementSizeInBits(LLVM::LLVMArrayType arrTy,
   if (auto nestedArrTy = llvm::dyn_cast_if_present<LLVM::LLVMArrayType>(
           arrTy.getElementType()))
     return getArrayElementSizeInBits(nestedArrTy, dl);
-  return dl.getTypeSizeInBits(arrTy.getElementType());
+  // Adjacent elements are separated by their allocation size, including any
+  // ABI padding (for example, x86_fp80 occupies 16 bytes rather than 10).
+  return dl.getTypeAllocSize(arrTy.getElementType()) * 8;
 }
 
 // The intent is to verify if the mapped data being passed is a
@@ -7971,9 +7973,8 @@ static llvm::Value *getSizeInBytes(DataLayout &dl, const mlir::Type &type,
         }
       }
 
-      // utilising getTypeSizeInBits instead of getTypeSize as getTypeSize gives
-      // the size in inconsistent byte or bit format.
-      uint64_t underlyingTypeSzInBits = dl.getTypeSizeInBits(type);
+      // Bounds count array elements, whose storage includes ABI padding.
+      uint64_t underlyingTypeSzInBits = dl.getTypeAllocSize(type) * 8;
       if (auto arrTy = llvm::dyn_cast_if_present<LLVM::LLVMArrayType>(type))
         underlyingTypeSzInBits = getArrayElementSizeInBits(arrTy, dl);
 
@@ -8030,7 +8031,9 @@ static llvm::Value *getSizeInBytes(DataLayout &dl, const mlir::Type &type,
     }
   }
 
-  return builder.getInt64(dl.getTypeSizeInBits(type) / 8);
+  // A scalar occupies storage even when its value has fewer than eight bits.
+  // Use its allocation size, including ABI padding, just as for bounded maps.
+  return builder.getInt64(dl.getTypeAllocSize(type));
 }
 
 // Convert the MLIR map flag set to the runtime map flag set for embedding
