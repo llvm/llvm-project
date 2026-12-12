@@ -18,9 +18,22 @@
 #include "min_allocator.h"
 #include "asan_testing.h"
 
+struct Polymorphic {
+  TEST_CONSTEXPR_CXX20 Polymorphic() {}
+  TEST_CONSTEXPR_CXX20 Polymorphic(const Polymorphic&) {}
+  TEST_CONSTEXPR_CXX20 Polymorphic& operator=(const Polymorphic&) { return *this; }
+  TEST_CONSTEXPR_CXX20 virtual ~Polymorphic() {}
+};
+
 TEST_CONSTEXPR_CXX20 bool tests() {
   {
     std::vector<int> v;
+    v.reserve(10);
+    assert(v.capacity() >= 10);
+    assert(is_contiguous_container_asan_correct(v));
+  }
+  {
+    std::vector<Polymorphic> v;
     v.reserve(10);
     assert(v.capacity() >= 10);
     assert(is_contiguous_container_asan_correct(v));
