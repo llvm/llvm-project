@@ -110,3 +110,33 @@ ml_program.subgraph @global_load_store_tokens() -> (tensor<?xi32>, !ml_program.t
 
   ml_program.output %0, %token3 : tensor<?xi32>, !ml_program.token
 }
+
+// -----
+
+ml_program.global private mutable @g(dense<0> : tensor<4xi32>) : tensor<4xi32>
+
+func.func @store_missing_ordering(%x: tensor<4xi32>) {
+  // expected-error@+1 {{expected 'ordering'}}
+  %tok = ml_program.global_store_graph @g = %x : tensor<4xi32>
+  return
+}
+
+// -----
+
+ml_program.global private mutable @g(dense<0> : tensor<4xi32>) : tensor<4xi32>
+
+func.func @store_ordering_missing_paren(%x: tensor<4xi32>) {
+  // expected-error@+1 {{expected '('}}
+  %tok = ml_program.global_store_graph @g = %x ordering : tensor<4xi32>
+  return
+}
+
+// -----
+
+ml_program.global private mutable @g(dense<0> : tensor<4xi32>) : tensor<4xi32>
+
+func.func @load_missing_ordering() {
+  // expected-error@+1 {{expected 'ordering'}}
+  %v, %tok = ml_program.global_load_graph @g : tensor<4xi32>
+  return
+}
