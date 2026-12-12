@@ -1,13 +1,13 @@
 ; RUN: llc < %s -mtriple=aarch64 -global-isel=0 -O1 -verify-machineinstrs | FileCheck %s
 ; RUN: llc < %s -mtriple=aarch64 -mattr=+rcpc3 -global-isel=0 -O1 -verify-machineinstrs | FileCheck %s
 
-; Positive FP zero has the same bit pattern as integer zero. Check all
-; store orderings so changes to FP lowering can be checked against this case.
+; Positive FP zero has the same bit pattern as integer zero. Use the zero
+; register even when the target supports direct FP stores for the ordering.
 
 define void @store_zero_half(ptr %ptr) {
 ; CHECK-LABEL: store_zero_half:
-; CHECK:       str h0, [x0]
-; CHECK-NEXT:  str h0, [x0]
+; CHECK:       strh wzr, [x0]
+; CHECK-NEXT:  strh wzr, [x0]
 ; CHECK-NEXT:  stlrh wzr, [x0]
 ; CHECK-NEXT:  stlrh wzr, [x0]
 ; CHECK-NEXT:  ret
@@ -20,8 +20,8 @@ define void @store_zero_half(ptr %ptr) {
 
 define void @store_zero_bfloat(ptr %ptr) {
 ; CHECK-LABEL: store_zero_bfloat:
-; CHECK:       str h0, [x0]
-; CHECK-NEXT:  str h0, [x0]
+; CHECK:       strh wzr, [x0]
+; CHECK-NEXT:  strh wzr, [x0]
 ; CHECK-NEXT:  stlrh wzr, [x0]
 ; CHECK-NEXT:  stlrh wzr, [x0]
 ; CHECK-NEXT:  ret
@@ -34,8 +34,8 @@ define void @store_zero_bfloat(ptr %ptr) {
 
 define void @store_zero_float(ptr %ptr) {
 ; CHECK-LABEL: store_zero_float:
-; CHECK:       str s0, [x0]
-; CHECK-NEXT:  str s0, [x0]
+; CHECK:       str wzr, [x0]
+; CHECK-NEXT:  str wzr, [x0]
 ; CHECK-NEXT:  stlr wzr, [x0]
 ; CHECK-NEXT:  stlr wzr, [x0]
 ; CHECK-NEXT:  ret
@@ -48,8 +48,8 @@ define void @store_zero_float(ptr %ptr) {
 
 define void @store_zero_double(ptr %ptr) {
 ; CHECK-LABEL: store_zero_double:
-; CHECK:       str d0, [x0]
-; CHECK-NEXT:  str d0, [x0]
+; CHECK:       str xzr, [x0]
+; CHECK-NEXT:  str xzr, [x0]
 ; CHECK-NEXT:  stlr xzr, [x0]
 ; CHECK-NEXT:  stlr xzr, [x0]
 ; CHECK-NEXT:  ret

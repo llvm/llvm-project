@@ -1142,6 +1142,8 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
   if (Subtarget->isSVEorStreamingSVEAvailable())
     setTargetDAGCombine(ISD::BITCAST);
 
+  setTargetDAGCombine(ISD::ATOMIC_STORE);
+
   // In case of strict alignment, avoid an excessive number of byte wide stores.
   MaxStoresPerMemsetOptSize = 8;
   MaxStoresPerMemset =
@@ -32729,6 +32731,25 @@ static SDValue performPredicateLoadCombine(SDNode *N,
   return LoadPred;
 }
 
+static SDValue performAtomicStoreCombine(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI,
+                                         SelectionDAG &DAG) {
+  // If the value being stored is a compile time constant equal to positive zero
+  // then replace this store with integer store. This results in better codegen
+  // because of a dedicated zero register in GPR bank.
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+  auto *Store = cast<AtomicSDNode>(N);
+  auto *Constant = dyn_cast<ConstantFPSDNode>(Store->getVal());
+  if (!Constant || !Constant->isPosZero())
+    return SDValue();
+  SDLoc DL(N);
+  EVT IntVT = Store->getMemoryVT().changeTypeToInteger();
+  SDValue Zero = DAG.getConstant(0, DL, IntVT);
+  return DAG.getAtomic(ISD::ATOMIC_STORE, DL, IntVT, Store->getChain(), Zero,
+                       Store->getBasePtr(), Store->getMemOperand());
+}
+
 SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
                                                  DAGCombinerInfo &DCI) const {
   SelectionDAG &DAG = DCI.DAG;
@@ -33094,6 +33115,8 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
     return performCTPOPCombine(N, DCI, DAG);
   case ISD::BITCAST:
     return performPredicateLoadCombine(N, DCI, DAG);
+  case ISD::ATOMIC_STORE:
+    return performAtomicStoreCombine(N, DCI, DAG);
   }
   return SDValue();
 }
@@ -34223,11 +34246,17 @@ static bool isSupportedFPAtomicType(Type *Ty) {
 
 TargetLoweringBase::AtomicExpansionKind
 AArch64TargetLowering::shouldCastAtomicLoadInIR(LoadInst *LI) const {
-  if (Subtarget->hasFPARMv8() && isSupportedFPAtomicType(LI->getType())) {
+  if (isSupportedFPAtomicType(LI->getType())) {
     switch (LI->getOrdering()) {
     case AtomicOrdering::Unordered:
     case AtomicOrdering::Monotonic:
-      return AtomicExpansionKind::None;
+      if (Subtarget->hasFPARMv8())
+        return AtomicExpansionKind::None;
+      break;
+    case AtomicOrdering::Acquire:
+      if (Subtarget->hasRCPC3() && Subtarget->isNeonAvailable())
+        return AtomicExpansionKind::None;
+      break;
     default:
       break;
     }
@@ -34243,12 +34272,18 @@ AArch64TargetLowering::shouldCastAtomicStoreInIR(StoreInst *SI) const {
   if (SI->getMetadata(LLVMContext::MD_mem_cache_hint))
     return TargetLowering::shouldCastAtomicStoreInIR(SI);
 
-  if (Subtarget->hasFPARMv8() &&
-      isSupportedFPAtomicType(SI->getValueOperand()->getType())) {
+  if (isSupportedFPAtomicType(SI->getValueOperand()->getType())) {
     switch (SI->getOrdering()) {
     case AtomicOrdering::Unordered:
     case AtomicOrdering::Monotonic:
-      return AtomicExpansionKind::None;
+      if (Subtarget->hasFPARMv8())
+        return AtomicExpansionKind::None;
+      break;
+    case AtomicOrdering::Release:
+    case AtomicOrdering::SequentiallyConsistent:
+      if (Subtarget->hasRCPC3() && Subtarget->isNeonAvailable())
+        return AtomicExpansionKind::None;
+      break;
     default:
       break;
     }
