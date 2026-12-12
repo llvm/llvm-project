@@ -855,7 +855,8 @@ inline _LIBCPP_CONSTEXPR_SINCE_CXX23 size_t bitset<_Size>::count() const _NOEXCE
   if constexpr (_Size == 0) {
     return 0;
   } else if constexpr (_Size <= __base::__bits_per_word) {
-    return __builtin_popcountg(static_cast<unsigned _BitInt(_Size)>(__base::__first_));
+    typedef typename __base::__storage_type _Storage;
+    return __builtin_popcountg(__base::__first_ & (~_Storage(0) >> (__base::__bits_per_word - _Size)));
   } else
 #  endif
   {
