@@ -86,6 +86,27 @@ class LLVM_ABI LVIRReader final : public LVReader {
   // An anonymous type for index type.
   LVType *NodeIndexType = nullptr;
 
+  // Abstract scopes mapped to the associated inlined scopes.
+  // When creating inlined scopes, there is no direct information to find
+  // the correct lexical scope.
+  using LVScopeEntry = std::pair<const DILocalScope *, const DILocation *>;
+  using LVInlinedScopes =
+      std::unordered_map<LVScopeEntry, LVScope *,
+                         pair_hash<const DILocalScope *, const DILocation *>>;
+  LVInlinedScopes InlinedScopes;
+
+  // Used to find the correct location for the inlined lexical blocks that
+  // are allocated at their enclosing function level.
+  // Keep a link between the inlined scope and its associated origin scope.
+  using LVInlinedToOrigin = std::unordered_map<LVScope *, LVScope *>;
+  LVInlinedToOrigin InlinedToOrigin;
+
+  // Keep a list of inlined scopes created from the same origin scope.
+  // The original scope can be inlined multiple times.
+  using LVList = llvm::SmallVector<LVScope *, 2>;
+  using LVInlinedList = std::unordered_map<LVScope *, LVList>;
+  LVInlinedList InlinedList;
+
   // Looking at IR generated with the '-gdwarf -gsplit-dwarf=split' the only
   // difference is setting the 'DICompileUnit::splitDebugFilename' to the
   // name of the split filename: "xxx.dwo".
@@ -225,6 +246,34 @@ class LLVM_ABI LVIRReader final : public LVReader {
   LVScope *getOrCreateAbstractScope(const DILocation *DL);
   LVScope *getOrCreateInlinedScope(const DILocation *DL);
 
+  void addInlinedScope(const DILocalScope *OriginContext,
+                       const DILocation *InlinedAt, LVScope *InlinedScope) {
+    auto Entry = LVScopeEntry(OriginContext, InlinedAt);
+    InlinedScopes.try_emplace(Entry, InlinedScope);
+  }
+  LVScope *getInlinedScope(const DILocalScope *OriginContext,
+                           const DILocation *InlinedAt) {
+    auto Entry = LVScopeEntry(OriginContext, InlinedAt);
+    LVInlinedScopes::const_iterator Iter = InlinedScopes.find(Entry);
+    return Iter != InlinedScopes.end() ? Iter->second : nullptr;
+  }
+
+  void addInlinedInfo(LVScope *Origin, LVScope *Inlined) {
+    // Add the link between the inlined and the origin scopes.
+    InlinedToOrigin.try_emplace(Inlined, Origin);
+
+    // For the given origin scope, add the inlined scope to its inlined list.
+    auto [It, _] = InlinedList.try_emplace(Origin, LVList{});
+    LVList &List = It->second;
+    List.push_back(Inlined);
+  }
+
+  LVList &getInlinedList(LVScope *Origin) {
+    static LVList EmptyList;
+    auto It = InlinedList.find(Origin);
+    return (It == InlinedList.end()) ? EmptyList : It->second;
+  }
+
   void constructSubrange(LVScopeArray *Array, const DISubrange *SR,
                          LVType *IndexType);
 
@@ -295,6 +344,11 @@ public:
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
   void dump() const { print(dbgs()); }
+#endif
+
+private:
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  void dumpInlinedInfo(const char *Text, bool Full = false) const;
 #endif
 };
 

@@ -34,59 +34,8 @@ using namespace llvm::logicalview;
 
 #define DEBUG_TYPE "IRReader"
 
-namespace {
-
-// Abstract scopes mapped to the associated inlined scopes.
-// When creating inlined scopes, there is no direct information to find
-// the correct lexical scope.
-using LVScopeEntry = std::pair<const DILocalScope *, const DILocation *>;
-using LVInlinedScopes =
-    std::unordered_map<LVScopeEntry, LVScope *,
-                       pair_hash<const DILocalScope *, const DILocation *>>;
-LVInlinedScopes InlinedScopes;
-
-void addInlinedScope(const DILocalScope *OriginContext,
-                     const DILocation *InlinedAt, LVScope *InlinedScope) {
-  auto Entry = LVScopeEntry(OriginContext, InlinedAt);
-  InlinedScopes.try_emplace(Entry, InlinedScope);
-}
-LVScope *getInlinedScope(const DILocalScope *OriginContext,
-                         const DILocation *InlinedAt) {
-  auto Entry = LVScopeEntry(OriginContext, InlinedAt);
-  LVInlinedScopes::const_iterator Iter = InlinedScopes.find(Entry);
-  return Iter != InlinedScopes.end() ? Iter->second : nullptr;
-}
-
-// Used to find the correct location for the inlined lexical blocks that
-// are allocated at their enclosing function level.
-// Keep a link between the inlined scope and its associated origin scope.
-using LVInlinedToOrigin = std::unordered_map<LVScope *, LVScope *>;
-LVInlinedToOrigin InlinedToOrigin;
-
-// Keep a list of inlined scopes created from the same origin scope.
-// The original scope can be inlined multiple times.
-using LVList = llvm::SmallVector<LVScope *, 2>;
-using LVInlinedList = std::unordered_map<LVScope *, LVList>;
-LVInlinedList InlinedList;
-
-void addInlinedInfo(LVScope *Origin, LVScope *Inlined) {
-  // Add the link between the inlined and the origin scopes.
-  InlinedToOrigin.try_emplace(Inlined, Origin);
-
-  // For the given origin scope, add the inlined scope to its inlined list.
-  auto [It, _] = InlinedList.try_emplace(Origin, LVList{});
-  LVList &List = It->second;
-  List.push_back(Inlined);
-}
-
-LVList &getInlinedList(LVScope *Origin) {
-  static LVList EmptyList;
-  auto It = InlinedList.find(Origin);
-  return (It == InlinedList.end()) ? EmptyList : It->second;
-}
-
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
-void dumpInlinedInfo(const char *Text, bool Full = false) {
+void LVIRReader::dumpInlinedInfo(const char *Text, bool Full) const {
   // Use 17 as the field length; it corresponds to '{InlinedFunction}'
   constexpr unsigned LEN = 17;
 
@@ -106,11 +55,11 @@ void dumpInlinedInfo(const char *Text, bool Full = false) {
   dbgs() << "\nOrigin -> Inlined list: " << Text << "\n\n";
   for (auto &Entry : InlinedList) {
     LVScope *OriginScope = Entry.first;
-    LVList &List = Entry.second;
+    const LVList &List = Entry.second;
     PrintEntry("", OriginScope);
     dbgs() << "\n";
     unsigned Count = 0;
-    for (auto &Scope : List) {
+    for (const auto &Scope : List) {
       dbgs() << decString(++Count, /*Width=*/2);
       PrintEntry(" ", Scope);
       dbgs() << "\n";
@@ -141,8 +90,6 @@ void dumpInlinedInfo(const char *Text, bool Full = false) {
   }
 }
 #endif
-
-} // namespace
 
 // These flavours of 'DINode's are not implemented but technically possible:
 //   DW_TAG_APPLE_property   = 0x4200
