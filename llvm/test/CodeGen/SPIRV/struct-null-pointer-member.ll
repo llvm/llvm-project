@@ -8,6 +8,7 @@
 %struct = type { i32, ptr addrspace(4) }
 
 @gv = internal addrspace(1) constant %struct { i32 42, ptr addrspace(4) addrspacecast (ptr null to ptr addrspace(4)) }, align 8
+@g = addrspace(1) global ptr addrspace(4) addrspacecast (ptr addrspace(1) null to ptr addrspace(4))
 
 ; CHECK-DAG: %[[#INT:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#CHAR:]] = OpTypeInt 8 0
@@ -22,6 +23,10 @@
 ; Composite constant: addrspacecast(null) in struct member should become
 ; OpConstantNull of the pointer type.
 ; CHECK-DAG: OpConstantComposite %[[#STRUCT]] %[[#CONST]] %[[#NULL]]
+
+; Scalar global initializer: addrspacecast(null) should become OpConstantNull
+; of the pointer type, not of an integer type.
+; CHECK-DAG: OpVariable %[[#]] CrossWorkgroup %[[#NULL]]
 
 define spir_kernel void @test(ptr addrspace(1) %out) {
 entry:

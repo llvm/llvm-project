@@ -3203,6 +3203,10 @@ void SPIRVEmitIntrinsicsImpl::processGlobalValue(GlobalVariable &GV,
   Constant *Init = nullptr;
   if (hasInitializer(&GV, *STI)) {
     Init = GV.getInitializer();
+    if (auto *CE = dyn_cast<ConstantExpr>(Init);
+        CE && CE->getOpcode() == Instruction::AddrSpaceCast &&
+        isa<ConstantPointerNull>(CE->getOperand(0)))
+      Init = ConstantPointerNull::get(cast<PointerType>(CE->getType()));
     Value *InitOp = Init;
     if (isa<UndefValue>(Init) && Init->getType()->isAggregateType()) {
       bool UsePoison =
