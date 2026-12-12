@@ -171,6 +171,13 @@ infrastructure are described first, followed by tool-specific sections.
 
   Warns about inconsistent macro usage in preprocessor conditions.
 
+- New {doc}`google-objc-protocol-order
+  <clang-tidy/checks/google/objc-protocol-order>` check.
+
+  Finds Objective-C `@interface`, category/extension, and `@protocol`
+  declarations whose referenced protocol lists are not sorted alphabetically,
+  and reorders them.
+
 - New {doc}`llvm-invalid-regex-pattern
   <clang-tidy/checks/llvm/invalid-regex-pattern>` check.
 

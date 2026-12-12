@@ -240,6 +240,7 @@ readability/*
 | {doc}`google-objc-avoid-throwing-exception <google/objc-avoid-throwing-exception>` |  |
 | {doc}`google-objc-function-naming <google/objc-function-naming>` |  |
 | {doc}`google-objc-global-variable-declaration <google/objc-global-variable-declaration>` |  |
+| {doc}`google-objc-protocol-order <google/objc-protocol-order>` |  |
 | {doc}`google-readability-avoid-underscore-in-googletest-name <google/readability-avoid-underscore-in-googletest-name>` |  |
 | {doc}`google-readability-todo <google/readability-todo>` |  |
 | {doc}`google-runtime-float <google/runtime-float>` |  |
