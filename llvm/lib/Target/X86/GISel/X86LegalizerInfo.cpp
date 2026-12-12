@@ -584,6 +584,12 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
       .clampNumElements(0, v2s64, s64MaxVector)
       .moreElementsToNextPow2(0);
 
+  getActionDefinitionsBuilder(G_INSERT_VECTOR_ELT)
+      .customFor(HasSSE2, {v8s16})
+      .customFor(HasSSE41, {v16s8, v4s32})
+      .customFor(HasSSE41 && Is64Bit, {v2s64})
+      .unsupported();
+
   getActionDefinitionsBuilder({G_EXTRACT, G_INSERT})
       .legalIf([=](const LegalityQuery &Query) {
         unsigned SubIdx = Query.Opcode == G_EXTRACT ? 0 : 1;
@@ -662,6 +668,8 @@ bool X86LegalizerInfo::legalizeCustom(LegalizerHelper &Helper, MachineInstr &MI,
     return false;
   case TargetOpcode::G_BUILD_VECTOR:
     return legalizeBuildVector(MI, MRI, Helper);
+  case TargetOpcode::G_INSERT_VECTOR_ELT:
+    return legalizeInsertVectorElt(MI, MRI, Helper);
   case TargetOpcode::G_FPTOUI:
     return legalizeFPTOUI(MI, MRI, Helper);
   case TargetOpcode::G_UITOFP:
@@ -750,28 +758,60 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
   uint64_t DstTySize = DstTy.getScalarSizeInBits();
 
   SmallVector<Constant *, 4> CstIdxs;
+  SmallVector<unsigned, 4> VariableLanes;
+  SmallVector<unsigned, 4> DefinedLanes;
+  Type *EltTy = Type::getIntNTy(Ctx, DstTySize);
   for (unsigned i = 0; i < BuildVector.getNumSources(); ++i) {
     Register Source = BuildVector.getSourceReg(i);
 
-    auto ValueAndReg = getIConstantVRegValWithLookThrough(Source, MRI);
-    if (ValueAndReg) {
+    if (getOpcodeDef<GImplicitDef>(Source, MRI)) {
+      CstIdxs.emplace_back(PoisonValue::get(EltTy));
+      continue;
+    }
+
+    DefinedLanes.push_back(i);
+    if (auto ValueAndReg = getIConstantVRegValWithLookThrough(Source, MRI)) {
       CstIdxs.emplace_back(ConstantInt::get(Ctx, ValueAndReg->Value));
       continue;
     }
 
-    auto FPValueAndReg = getFConstantVRegValWithLookThrough(Source, MRI);
-    if (FPValueAndReg) {
+    if (auto FPValueAndReg = getFConstantVRegValWithLookThrough(Source, MRI)) {
       CstIdxs.emplace_back(ConstantFP::get(Ctx, FPValueAndReg->Value));
       continue;
     }
 
-    if (getOpcodeDef<GImplicitDef>(Source, MRI)) {
-      CstIdxs.emplace_back(UndefValue::get(Type::getIntNTy(Ctx, DstTySize)));
-      continue;
-    }
-    return false;
+    VariableLanes.push_back(i);
+    CstIdxs.emplace_back(PoisonValue::get(EltTy));
   }
 
+  const LLT IdxTy = Subtarget.getTargetLowering()->getVectorIdxLLT(
+      MIRBuilder.getDataLayout());
+  // Constant builds can always use the constant-pool path. For a variable
+  // lane, only emit insertions that this target knows how to legalize.
+  if (!VariableLanes.empty() &&
+      !isLegalOrCustom(
+          {G_INSERT_VECTOR_ELT, {DstTy, DstTy.getElementType(), IdxTy}}))
+    return false;
+
+  auto InsertLane = [&](const DstOp &Result, Register Vec, unsigned Lane) {
+    auto Idx = MIRBuilder.buildConstant(IdxTy, Lane);
+    return MIRBuilder.buildInsertVectorElement(
+        Result, Vec, BuildVector.getSourceReg(Lane), Idx);
+  };
+
+  // Build the vector with insertions when there is no useful constant base.
+  if (VariableLanes.size() > 1 ||
+      (VariableLanes.size() == 1 && DefinedLanes.size() == 1)) {
+    Register Vec = MIRBuilder.buildUndef(DstTy).getReg(0);
+    for (unsigned Lane : ArrayRef<unsigned>(DefinedLanes).drop_back())
+      Vec = InsertLane(DstTy, Vec, Lane).getReg(0);
+    InsertLane(Dst, Vec, DefinedLanes.back());
+    MI.eraseFromParent();
+    return true;
+  }
+
+  // For a single variable element, load the constant part of the vector
+  // and replace the variable lane with one insertion.
   Constant *ConstVal = ConstantVector::get(CstIdxs);
 
   const DataLayout &DL = MIRBuilder.getDataLayout();
@@ -784,7 +824,33 @@ bool X86LegalizerInfo::legalizeBuildVector(MachineInstr &MI,
       MF.getMachineMemOperand(MachinePointerInfo::getConstantPool(MF),
                               MachineMemOperand::MOLoad, DstTy, Alignment);
 
-  MIRBuilder.buildLoad(Dst, Addr, *MMO);
+  Register ConstDst =
+      VariableLanes.empty() ? Dst : MRI.createGenericVirtualRegister(DstTy);
+  MIRBuilder.buildLoad(ConstDst, Addr, *MMO);
+  if (!VariableLanes.empty())
+    InsertLane(Dst, ConstDst, VariableLanes.front());
+  MI.eraseFromParent();
+  return true;
+}
+
+bool X86LegalizerInfo::legalizeInsertVectorElt(MachineInstr &MI,
+                                               MachineRegisterInfo &MRI,
+                                               LegalizerHelper &Helper) const {
+  const auto &Insert = cast<GInsertVectorElement>(MI);
+  Register Dst = Insert.getReg(0);
+  LLT DstTy = MRI.getType(Dst);
+  auto Index = getIConstantVRegValWithLookThrough(Insert.getIndexReg(), MRI);
+  if (!Index || Index->Value.uge(DstTy.getNumElements()))
+    return false;
+
+  // Select dword and qword inserts using the shared insertelt patterns.
+  if (DstTy.getScalarSizeInBits() >= 32)
+    return true;
+
+  MachineIRBuilder &MIRBuilder = Helper.MIRBuilder;
+  auto Scalar = MIRBuilder.buildAnyExt(LLT::scalar(32), Insert.getElementReg());
+  MIRBuilder.buildInstr(X86::G_PINSR, {Dst}, {Insert.getVectorReg(), Scalar})
+      .addImm(Index->Value.getZExtValue());
   MI.eraseFromParent();
   return true;
 }
