@@ -6,13 +6,13 @@ define arm_aapcs_vfpcc void @float_float_mul(ptr nocapture readonly %a, ptr noca
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, lr}
 ; CHECK-NEXT:    cmp r3, #0
-; CHECK-NEXT:    beq .LBB0_10
+; CHECK-NEXT:    beq.w .LBB0_13
 ; CHECK-NEXT:  @ %bb.1: @ %for.body.preheader
 ; CHECK-NEXT:    cmp r3, #3
 ; CHECK-NEXT:    bhi .LBB0_3
 ; CHECK-NEXT:  @ %bb.2:
 ; CHECK-NEXT:    mov.w r12, #0
-; CHECK-NEXT:    b .LBB0_4
+; CHECK-NEXT:    b .LBB0_7
 ; CHECK-NEXT:  .LBB0_3: @ %vector.memcheck
 ; CHECK-NEXT:    add.w r7, r1, r3, lsl #2
 ; CHECK-NEXT:    add.w r6, r2, r3, lsl #2
@@ -29,36 +29,54 @@ define arm_aapcs_vfpcc void @float_float_mul(ptr nocapture readonly %a, ptr noca
 ; CHECK-NEXT:    tst r5, r6
 ; CHECK-NEXT:    it eq
 ; CHECK-NEXT:    cmpeq r7, #0
-; CHECK-NEXT:    beq .LBB0_11
-; CHECK-NEXT:  .LBB0_4: @ %for.body.preheader22
+; CHECK-NEXT:    bne .LBB0_7
+; CHECK-NEXT:  @ %bb.4: @ %vector.ph
+; CHECK-NEXT:    bic r12, r3, #3
+; CHECK-NEXT:    movs r6, #1
+; CHECK-NEXT:    sub.w r7, r12, #4
+; CHECK-NEXT:    mov r4, r0
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    add.w lr, r6, r7, lsr #2
+; CHECK-NEXT:    mov r6, r2
+; CHECK-NEXT:  .LBB0_5: @ %vector.body
+; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    vldrw.u32 q0, [r5], #16
+; CHECK-NEXT:    vldrw.u32 q1, [r4], #16
+; CHECK-NEXT:    vmul.f32 q0, q1, q0
+; CHECK-NEXT:    vstrb.8 q0, [r6], #16
+; CHECK-NEXT:    le lr, .LBB0_5
+; CHECK-NEXT:  @ %bb.6: @ %middle.block
+; CHECK-NEXT:    cmp r12, r3
+; CHECK-NEXT:    beq .LBB0_13
+; CHECK-NEXT:  .LBB0_7: @ %for.body.preheader22
 ; CHECK-NEXT:    mvn.w r7, r12
 ; CHECK-NEXT:    adds r4, r7, r3
 ; CHECK-NEXT:    and r7, r3, #3
 ; CHECK-NEXT:    add.w r8, r12, r7
-; CHECK-NEXT:    wls lr, r7, .LBB0_7
-; CHECK-NEXT:  @ %bb.5: @ %for.body.prol.preheader
+; CHECK-NEXT:    wls lr, r7, .LBB0_10
+; CHECK-NEXT:  @ %bb.8: @ %for.body.prol.preheader
 ; CHECK-NEXT:    add.w r6, r0, r12, lsl #2
 ; CHECK-NEXT:    add.w r7, r1, r12, lsl #2
 ; CHECK-NEXT:    add.w r5, r2, r12, lsl #2
 ; CHECK-NEXT:    mov r12, r8
-; CHECK-NEXT:  .LBB0_6: @ %for.body.prol
+; CHECK-NEXT:  .LBB0_9: @ %for.body.prol
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vldmia r7!, {s0}
 ; CHECK-NEXT:    vldmia r6!, {s2}
 ; CHECK-NEXT:    vmul.f32 s0, s2, s0
 ; CHECK-NEXT:    vstmia r5!, {s0}
-; CHECK-NEXT:    le lr, .LBB0_6
-; CHECK-NEXT:  .LBB0_7: @ %for.body.prol.loopexit
+; CHECK-NEXT:    le lr, .LBB0_9
+; CHECK-NEXT:  .LBB0_10: @ %for.body.prol.loopexit
 ; CHECK-NEXT:    cmp r4, #3
-; CHECK-NEXT:    blo .LBB0_10
-; CHECK-NEXT:  @ %bb.8: @ %for.body.preheader1
+; CHECK-NEXT:    blo .LBB0_13
+; CHECK-NEXT:  @ %bb.11: @ %for.body.preheader1
 ; CHECK-NEXT:    sub.w r3, r8, r3
 ; CHECK-NEXT:    movs r7, #1
 ; CHECK-NEXT:    rsb r3, r3, r3, lsl #30
 ; CHECK-NEXT:    subs r3, #4
 ; CHECK-NEXT:    add.w lr, r7, r3, lsr #2
 ; CHECK-NEXT:    lsl.w r3, r12, #2
-; CHECK-NEXT:  .LBB0_9: @ %for.body
+; CHECK-NEXT:  .LBB0_12: @ %for.body
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    adds r7, r1, r3
 ; CHECK-NEXT:    adds r6, r0, r3
@@ -82,28 +100,9 @@ define arm_aapcs_vfpcc void @float_float_mul(ptr nocapture readonly %a, ptr noca
 ; CHECK-NEXT:    vldr s2, [r6, #12]
 ; CHECK-NEXT:    vmul.f32 s0, s2, s0
 ; CHECK-NEXT:    vstr s0, [r5, #12]
-; CHECK-NEXT:    le lr, .LBB0_9
-; CHECK-NEXT:  .LBB0_10: @ %for.cond.cleanup
-; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, pc}
-; CHECK-NEXT:  .LBB0_11: @ %vector.ph
-; CHECK-NEXT:    bic r12, r3, #3
-; CHECK-NEXT:    movs r6, #1
-; CHECK-NEXT:    sub.w r7, r12, #4
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    add.w lr, r6, r7, lsr #2
-; CHECK-NEXT:    mov r6, r2
-; CHECK-NEXT:  .LBB0_12: @ %vector.body
-; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vldrw.u32 q0, [r5], #16
-; CHECK-NEXT:    vldrw.u32 q1, [r4], #16
-; CHECK-NEXT:    vmul.f32 q0, q1, q0
-; CHECK-NEXT:    vstrb.8 q0, [r6], #16
 ; CHECK-NEXT:    le lr, .LBB0_12
-; CHECK-NEXT:  @ %bb.13: @ %middle.block
-; CHECK-NEXT:    cmp r12, r3
-; CHECK-NEXT:    bne .LBB0_4
-; CHECK-NEXT:    b .LBB0_10
+; CHECK-NEXT:  .LBB0_13: @ %for.cond.cleanup
+; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, pc}
 entry:
   %cmp8 = icmp eq i32 %N, 0
   br i1 %cmp8, label %for.cond.cleanup, label %for.body.preheader
@@ -220,13 +219,13 @@ define arm_aapcs_vfpcc void @float_float_add(ptr nocapture readonly %a, ptr noca
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, lr}
 ; CHECK-NEXT:    cmp r3, #0
-; CHECK-NEXT:    beq .LBB1_10
+; CHECK-NEXT:    beq.w .LBB1_13
 ; CHECK-NEXT:  @ %bb.1: @ %for.body.preheader
 ; CHECK-NEXT:    cmp r3, #3
 ; CHECK-NEXT:    bhi .LBB1_3
 ; CHECK-NEXT:  @ %bb.2:
 ; CHECK-NEXT:    mov.w r12, #0
-; CHECK-NEXT:    b .LBB1_4
+; CHECK-NEXT:    b .LBB1_7
 ; CHECK-NEXT:  .LBB1_3: @ %vector.memcheck
 ; CHECK-NEXT:    add.w r7, r1, r3, lsl #2
 ; CHECK-NEXT:    add.w r6, r2, r3, lsl #2
@@ -243,36 +242,54 @@ define arm_aapcs_vfpcc void @float_float_add(ptr nocapture readonly %a, ptr noca
 ; CHECK-NEXT:    tst r5, r6
 ; CHECK-NEXT:    it eq
 ; CHECK-NEXT:    cmpeq r7, #0
-; CHECK-NEXT:    beq .LBB1_11
-; CHECK-NEXT:  .LBB1_4: @ %for.body.preheader22
+; CHECK-NEXT:    bne .LBB1_7
+; CHECK-NEXT:  @ %bb.4: @ %vector.ph
+; CHECK-NEXT:    bic r12, r3, #3
+; CHECK-NEXT:    movs r6, #1
+; CHECK-NEXT:    sub.w r7, r12, #4
+; CHECK-NEXT:    mov r4, r0
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    add.w lr, r6, r7, lsr #2
+; CHECK-NEXT:    mov r6, r2
+; CHECK-NEXT:  .LBB1_5: @ %vector.body
+; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    vldrw.u32 q0, [r5], #16
+; CHECK-NEXT:    vldrw.u32 q1, [r4], #16
+; CHECK-NEXT:    vadd.f32 q0, q1, q0
+; CHECK-NEXT:    vstrb.8 q0, [r6], #16
+; CHECK-NEXT:    le lr, .LBB1_5
+; CHECK-NEXT:  @ %bb.6: @ %middle.block
+; CHECK-NEXT:    cmp r12, r3
+; CHECK-NEXT:    beq .LBB1_13
+; CHECK-NEXT:  .LBB1_7: @ %for.body.preheader22
 ; CHECK-NEXT:    mvn.w r7, r12
 ; CHECK-NEXT:    adds r4, r7, r3
 ; CHECK-NEXT:    and r7, r3, #3
 ; CHECK-NEXT:    add.w r8, r12, r7
-; CHECK-NEXT:    wls lr, r7, .LBB1_7
-; CHECK-NEXT:  @ %bb.5: @ %for.body.prol.preheader
+; CHECK-NEXT:    wls lr, r7, .LBB1_10
+; CHECK-NEXT:  @ %bb.8: @ %for.body.prol.preheader
 ; CHECK-NEXT:    add.w r6, r0, r12, lsl #2
 ; CHECK-NEXT:    add.w r7, r1, r12, lsl #2
 ; CHECK-NEXT:    add.w r5, r2, r12, lsl #2
 ; CHECK-NEXT:    mov r12, r8
-; CHECK-NEXT:  .LBB1_6: @ %for.body.prol
+; CHECK-NEXT:  .LBB1_9: @ %for.body.prol
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vldmia r7!, {s0}
 ; CHECK-NEXT:    vldmia r6!, {s2}
 ; CHECK-NEXT:    vadd.f32 s0, s2, s0
 ; CHECK-NEXT:    vstmia r5!, {s0}
-; CHECK-NEXT:    le lr, .LBB1_6
-; CHECK-NEXT:  .LBB1_7: @ %for.body.prol.loopexit
+; CHECK-NEXT:    le lr, .LBB1_9
+; CHECK-NEXT:  .LBB1_10: @ %for.body.prol.loopexit
 ; CHECK-NEXT:    cmp r4, #3
-; CHECK-NEXT:    blo .LBB1_10
-; CHECK-NEXT:  @ %bb.8: @ %for.body.preheader1
+; CHECK-NEXT:    blo .LBB1_13
+; CHECK-NEXT:  @ %bb.11: @ %for.body.preheader1
 ; CHECK-NEXT:    sub.w r3, r8, r3
 ; CHECK-NEXT:    movs r7, #1
 ; CHECK-NEXT:    rsb r3, r3, r3, lsl #30
 ; CHECK-NEXT:    subs r3, #4
 ; CHECK-NEXT:    add.w lr, r7, r3, lsr #2
 ; CHECK-NEXT:    lsl.w r3, r12, #2
-; CHECK-NEXT:  .LBB1_9: @ %for.body
+; CHECK-NEXT:  .LBB1_12: @ %for.body
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    adds r7, r1, r3
 ; CHECK-NEXT:    adds r6, r0, r3
@@ -296,28 +313,9 @@ define arm_aapcs_vfpcc void @float_float_add(ptr nocapture readonly %a, ptr noca
 ; CHECK-NEXT:    vldr s2, [r6, #12]
 ; CHECK-NEXT:    vadd.f32 s0, s2, s0
 ; CHECK-NEXT:    vstr s0, [r5, #12]
-; CHECK-NEXT:    le lr, .LBB1_9
-; CHECK-NEXT:  .LBB1_10: @ %for.cond.cleanup
-; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, pc}
-; CHECK-NEXT:  .LBB1_11: @ %vector.ph
-; CHECK-NEXT:    bic r12, r3, #3
-; CHECK-NEXT:    movs r6, #1
-; CHECK-NEXT:    sub.w r7, r12, #4
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    add.w lr, r6, r7, lsr #2
-; CHECK-NEXT:    mov r6, r2
-; CHECK-NEXT:  .LBB1_12: @ %vector.body
-; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vldrw.u32 q0, [r5], #16
-; CHECK-NEXT:    vldrw.u32 q1, [r4], #16
-; CHECK-NEXT:    vadd.f32 q0, q1, q0
-; CHECK-NEXT:    vstrb.8 q0, [r6], #16
 ; CHECK-NEXT:    le lr, .LBB1_12
-; CHECK-NEXT:  @ %bb.13: @ %middle.block
-; CHECK-NEXT:    cmp r12, r3
-; CHECK-NEXT:    bne .LBB1_4
-; CHECK-NEXT:    b .LBB1_10
+; CHECK-NEXT:  .LBB1_13: @ %for.cond.cleanup
+; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, pc}
 entry:
   %cmp8 = icmp eq i32 %N, 0
   br i1 %cmp8, label %for.cond.cleanup, label %for.body.preheader
@@ -434,13 +432,13 @@ define arm_aapcs_vfpcc void @float_float_sub(ptr nocapture readonly %a, ptr noca
 ; CHECK:       @ %bb.0: @ %entry
 ; CHECK-NEXT:    push.w {r4, r5, r6, r7, r8, lr}
 ; CHECK-NEXT:    cmp r3, #0
-; CHECK-NEXT:    beq .LBB2_10
+; CHECK-NEXT:    beq.w .LBB2_13
 ; CHECK-NEXT:  @ %bb.1: @ %for.body.preheader
 ; CHECK-NEXT:    cmp r3, #3
 ; CHECK-NEXT:    bhi .LBB2_3
 ; CHECK-NEXT:  @ %bb.2:
 ; CHECK-NEXT:    mov.w r12, #0
-; CHECK-NEXT:    b .LBB2_4
+; CHECK-NEXT:    b .LBB2_7
 ; CHECK-NEXT:  .LBB2_3: @ %vector.memcheck
 ; CHECK-NEXT:    add.w r7, r1, r3, lsl #2
 ; CHECK-NEXT:    add.w r6, r2, r3, lsl #2
@@ -457,36 +455,54 @@ define arm_aapcs_vfpcc void @float_float_sub(ptr nocapture readonly %a, ptr noca
 ; CHECK-NEXT:    tst r5, r6
 ; CHECK-NEXT:    it eq
 ; CHECK-NEXT:    cmpeq r7, #0
-; CHECK-NEXT:    beq .LBB2_11
-; CHECK-NEXT:  .LBB2_4: @ %for.body.preheader22
+; CHECK-NEXT:    bne .LBB2_7
+; CHECK-NEXT:  @ %bb.4: @ %vector.ph
+; CHECK-NEXT:    bic r12, r3, #3
+; CHECK-NEXT:    movs r6, #1
+; CHECK-NEXT:    sub.w r7, r12, #4
+; CHECK-NEXT:    mov r4, r0
+; CHECK-NEXT:    mov r5, r1
+; CHECK-NEXT:    add.w lr, r6, r7, lsr #2
+; CHECK-NEXT:    mov r6, r2
+; CHECK-NEXT:  .LBB2_5: @ %vector.body
+; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
+; CHECK-NEXT:    vldrw.u32 q0, [r5], #16
+; CHECK-NEXT:    vldrw.u32 q1, [r4], #16
+; CHECK-NEXT:    vsub.f32 q0, q1, q0
+; CHECK-NEXT:    vstrb.8 q0, [r6], #16
+; CHECK-NEXT:    le lr, .LBB2_5
+; CHECK-NEXT:  @ %bb.6: @ %middle.block
+; CHECK-NEXT:    cmp r12, r3
+; CHECK-NEXT:    beq .LBB2_13
+; CHECK-NEXT:  .LBB2_7: @ %for.body.preheader22
 ; CHECK-NEXT:    mvn.w r7, r12
 ; CHECK-NEXT:    adds r4, r7, r3
 ; CHECK-NEXT:    and r7, r3, #3
 ; CHECK-NEXT:    add.w r8, r12, r7
-; CHECK-NEXT:    wls lr, r7, .LBB2_7
-; CHECK-NEXT:  @ %bb.5: @ %for.body.prol.preheader
+; CHECK-NEXT:    wls lr, r7, .LBB2_10
+; CHECK-NEXT:  @ %bb.8: @ %for.body.prol.preheader
 ; CHECK-NEXT:    add.w r6, r0, r12, lsl #2
 ; CHECK-NEXT:    add.w r7, r1, r12, lsl #2
 ; CHECK-NEXT:    add.w r5, r2, r12, lsl #2
 ; CHECK-NEXT:    mov r12, r8
-; CHECK-NEXT:  .LBB2_6: @ %for.body.prol
+; CHECK-NEXT:  .LBB2_9: @ %for.body.prol
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    vldmia r7!, {s0}
 ; CHECK-NEXT:    vldmia r6!, {s2}
 ; CHECK-NEXT:    vsub.f32 s0, s2, s0
 ; CHECK-NEXT:    vstmia r5!, {s0}
-; CHECK-NEXT:    le lr, .LBB2_6
-; CHECK-NEXT:  .LBB2_7: @ %for.body.prol.loopexit
+; CHECK-NEXT:    le lr, .LBB2_9
+; CHECK-NEXT:  .LBB2_10: @ %for.body.prol.loopexit
 ; CHECK-NEXT:    cmp r4, #3
-; CHECK-NEXT:    blo .LBB2_10
-; CHECK-NEXT:  @ %bb.8: @ %for.body.preheader1
+; CHECK-NEXT:    blo .LBB2_13
+; CHECK-NEXT:  @ %bb.11: @ %for.body.preheader1
 ; CHECK-NEXT:    sub.w r3, r8, r3
 ; CHECK-NEXT:    movs r7, #1
 ; CHECK-NEXT:    rsb r3, r3, r3, lsl #30
 ; CHECK-NEXT:    subs r3, #4
 ; CHECK-NEXT:    add.w lr, r7, r3, lsr #2
 ; CHECK-NEXT:    lsl.w r3, r12, #2
-; CHECK-NEXT:  .LBB2_9: @ %for.body
+; CHECK-NEXT:  .LBB2_12: @ %for.body
 ; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    adds r7, r1, r3
 ; CHECK-NEXT:    adds r6, r0, r3
@@ -510,28 +526,9 @@ define arm_aapcs_vfpcc void @float_float_sub(ptr nocapture readonly %a, ptr noca
 ; CHECK-NEXT:    vldr s2, [r6, #12]
 ; CHECK-NEXT:    vsub.f32 s0, s2, s0
 ; CHECK-NEXT:    vstr s0, [r5, #12]
-; CHECK-NEXT:    le lr, .LBB2_9
-; CHECK-NEXT:  .LBB2_10: @ %for.cond.cleanup
-; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, pc}
-; CHECK-NEXT:  .LBB2_11: @ %vector.ph
-; CHECK-NEXT:    bic r12, r3, #3
-; CHECK-NEXT:    movs r6, #1
-; CHECK-NEXT:    sub.w r7, r12, #4
-; CHECK-NEXT:    mov r4, r0
-; CHECK-NEXT:    mov r5, r1
-; CHECK-NEXT:    add.w lr, r6, r7, lsr #2
-; CHECK-NEXT:    mov r6, r2
-; CHECK-NEXT:  .LBB2_12: @ %vector.body
-; CHECK-NEXT:    @ =>This Inner Loop Header: Depth=1
-; CHECK-NEXT:    vldrw.u32 q0, [r5], #16
-; CHECK-NEXT:    vldrw.u32 q1, [r4], #16
-; CHECK-NEXT:    vsub.f32 q0, q1, q0
-; CHECK-NEXT:    vstrb.8 q0, [r6], #16
 ; CHECK-NEXT:    le lr, .LBB2_12
-; CHECK-NEXT:  @ %bb.13: @ %middle.block
-; CHECK-NEXT:    cmp r12, r3
-; CHECK-NEXT:    bne .LBB2_4
-; CHECK-NEXT:    b .LBB2_10
+; CHECK-NEXT:  .LBB2_13: @ %for.cond.cleanup
+; CHECK-NEXT:    pop.w {r4, r5, r6, r7, r8, pc}
 entry:
   %cmp8 = icmp eq i32 %N, 0
   br i1 %cmp8, label %for.cond.cleanup, label %for.body.preheader
