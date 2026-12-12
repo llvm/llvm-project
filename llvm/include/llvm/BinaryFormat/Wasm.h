@@ -540,6 +540,21 @@ struct WasmSignature {
   WasmSignature() = default;
 };
 
+enum class WasmCodeMetadataBranchHint : uint8_t {
+  UNLIKELY = 0x0,
+  LIKELY = 0x1,
+};
+
+struct WasmBranchHint {
+  uint32_t Offset;
+  WasmCodeMetadataBranchHint Data;
+};
+
+struct WasmFunctionBranchHints {
+  uint32_t FuncIdx;
+  std::vector<WasmBranchHint> Hints;
+};
+
 // Useful comparison operators
 inline bool operator==(const WasmSignature &LHS, const WasmSignature &RHS) {
   return LHS.State == RHS.State && LHS.Returns == RHS.Returns &&
