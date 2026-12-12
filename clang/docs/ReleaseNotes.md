@@ -2036,6 +2036,7 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   invalid expression, such as `0--;`. (#GH107979)
 - Fixed a crash on a task reduction of an array whose `declare reduction` has
   no `initializer` clause. (#GH141228)
+- Fixed a spurious invalid offloading entry error on a constant-initialized `declare target` struct with tail padding. (#GH84942)
 - Canonicalize intra-tiles in loop tiling. `#pragma omp tile` still emits a
   min-bounded inner loop, which vectorizes well. When a parent directive such as
   `for collapse(n)` needs a constant per-tile trip count, Clang rereads a

@@ -13587,10 +13587,15 @@ void OffloadEntriesInfoManager::registerDeviceGlobalVarEntryInfo(
       auto &Entry = OffloadEntriesDeviceGlobalVar[VarName];
       assert(Entry.isValid() && Entry.getFlags() == Flags &&
              "Entry not initialized!");
-      if (Entry.getVarSize() == 0) {
+      // The tracked global may have been replaced by one of a different type
+      // (and size) and erased, which clears the handle; adopt the new one.
+      bool Replaced = !Entry.getAddress();
+      if (Replaced || Entry.getVarSize() == 0) {
         Entry.setVarSize(VarSize);
         Entry.setLinkage(Linkage);
       }
+      if (Replaced)
+        Entry.setAddress(Addr);
       return;
     }
     if (Flags == OffloadEntriesInfoManager::OMPTargetGlobalVarEntryIndirect ||
