@@ -708,6 +708,7 @@ NVPTXTargetLowering::NVPTXTargetLowering(const NVPTXTargetMachine &TM,
 
   if (STI.hasCLMAD())
     setOperationAction({ISD::CLMUL, ISD::CLMULH}, MVT::i64, Legal);
+  setOperationAction(ISD::BITREVERSE, MVT::i16, Promote);
   setOperationAction(ISD::BITREVERSE, MVT::i32, Legal);
   setOperationAction(ISD::BITREVERSE, MVT::i64, Legal);
 
