@@ -204,13 +204,16 @@ entry:
   ret void
 }
 
-; Call to dso_preemptable function
+; Call to dso_preemptable function. It can only be replaced with semantic
+; interposition, which is not enabled, so the module analysis uses its
+; definition. ThinLTO does not: its summary does not say that it is dso_local.
 define void @PreemptableCall() #0 {
 ; CHECK-LABEL: @PreemptableCall dso_preemptable{{$}}
 ; CHECK-NEXT: args uses:
 ; CHECK-NEXT: allocas uses:
 ; LOCAL-NEXT: x[4]: empty-set, @PreemptableWrite1(arg0, [0,1)){{$}}
-; GLOBAL-NEXT: x[4]: full-set, @PreemptableWrite1(arg0, [0,1)){{$}}
+; NOLTO-NEXT: x[4]: [0,1), @PreemptableWrite1(arg0, [0,1)){{$}}
+; LTO-NEXT: x[4]: full-set, @PreemptableWrite1(arg0, [0,1)){{$}}
 ; GLOBAL-NEXT: safe accesses:
 ; CHECK-EMPTY:
 entry:
