@@ -339,6 +339,11 @@ void f(non_forward_iterator non_fwd,
   }
 
   {
+    (void)std::shift_left(pol, non_fwd, non_fwd, 1);  // expected-error@*:* {{static assertion failed: shift_left}}
+    (void)std::shift_right(pol, non_fwd, non_fwd, 1); // expected-error@*:* {{static assertion failed: shift_right}}
+  }
+
+  {
     (void)std::rotate_copy(
         pol, non_fwd, non_fwd, non_fwd, out);            // expected-error@*:* {{static assertion failed: rotate_copy}}
     (void)std::rotate_copy(pol, it, it, it, non_fwd);    // expected-error@*:* {{static assertion failed: rotate_copy}}
