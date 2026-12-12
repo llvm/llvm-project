@@ -1658,6 +1658,42 @@ func.func @subview_wrapped_stride(%mem: memref<8xf32, strided<[1]>>) -> memref<?
 
 // -----
 
+// CHECK-LABEL: func @no_fold_narrowing_strided_to_identity_cast(
+func.func @no_fold_narrowing_strided_to_identity_cast(
+    %src: memref<?x?xf32, strided<[?, 1]>>) -> memref<?xf32> {
+  // CHECK: %[[CAST:.*]] = memref.cast %{{.*}} : memref<?x?xf32, strided<[?, 1]>> to memref<?x?xf32>
+  // CHECK: memref.collapse_shape %[[CAST]] {{\[\[}}0, 1]] : memref<?x?xf32> into memref<?xf32>
+  %cast = memref.cast %src : memref<?x?xf32, strided<[?, 1]>> to memref<?x?xf32>
+  %col = memref.collapse_shape %cast [[0, 1]] : memref<?x?xf32> into memref<?xf32>
+  return %col : memref<?xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @no_fold_unit_dim_stride_widening_cast(
+func.func @no_fold_unit_dim_stride_widening_cast(
+    %src: memref<1x4xf32, strided<[999, 1]>>, %n: index) -> memref<?x4xf32> {
+  // CHECK: %[[CAST:.*]] = memref.cast %{{.*}} : memref<1x4xf32, strided<[999, 1]>> to memref<?x4xf32>
+  // CHECK: memref.subview %[[CAST]][0, 0] [%{{.*}}, 4] [1, 1] : memref<?x4xf32> to memref<?x4xf32>
+  %cast = memref.cast %src : memref<1x4xf32, strided<[999, 1]>> to memref<?x4xf32>
+  %sv = memref.subview %cast[0, 0][%n, 4][1, 1] : memref<?x4xf32> to memref<?x4xf32>
+  return %sv : memref<?x4xf32>
+}
+
+// -----
+
+// CHECK-LABEL: func @no_fold_incompatible_cast_chain(
+func.func @no_fold_incompatible_cast_chain(
+    %src: memref<4x16xf32, strided<[32, 1]>>) -> memref<4x?xf32> {
+  // CHECK: %[[C0:.*]] = memref.cast %{{.*}} : memref<4x16xf32, strided<[32, 1]>> to memref<?x?xf32, strided<[?, 1]>>
+  // CHECK: memref.cast %[[C0]] : memref<?x?xf32, strided<[?, 1]>> to memref<4x?xf32>
+  %0 = memref.cast %src : memref<4x16xf32, strided<[32, 1]>> to memref<?x?xf32, strided<[?, 1]>>
+  %1 = memref.cast %0 : memref<?x?xf32, strided<[?, 1]>> to memref<4x?xf32>
+  return %1 : memref<4x?xf32>
+}
+
+// -----
+
 // CHECK-LABEL: func @fold_double_transpose(
 //  CHECK-SAME:     %[[arg0:.*]]: memref<1x2x3x4x5xf32>
 func.func @fold_double_transpose(%arg0: memref<1x2x3x4x5xf32>) -> memref<5x3x2x4x1xf32, strided<[1, 20, 60, 5, 120]>> {

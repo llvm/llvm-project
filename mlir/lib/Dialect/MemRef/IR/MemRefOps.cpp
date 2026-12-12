@@ -724,13 +724,21 @@ bool CastOp::canFoldIntoConsumerOp(CastOp castOp) {
         ShapedType::isStatic(resultOffset))
       return false;
 
-  // If cast is towards more static strides along any dimension, don't fold.
-  for (auto it : llvm::zip(sourceStrides, resultStrides)) {
-    auto ss = std::get<0>(it), st = std::get<1>(it);
-    if (ss != st)
-      if (ShapedType::isDynamic(ss) && ShapedType::isStatic(st))
-        return false;
+  // If cast is towards more static strides, or changes a static stride to a
+  // different static stride (on a size-1 dimension), don't fold.
+  for (const auto [sourceStride, resultStride] :
+       llvm::zip_equal(sourceStrides, resultStrides)) {
+    if (sourceStride != resultStride && ShapedType::isStatic(resultStride))
+      return false;
   }
+
+  // An identity layout guarantees contiguity even when inner dimensions are
+  // dynamic. Each stride equals the product of the inner dimension sizes. If
+  // the result has an identity layout, the cast asserts contiguity unless the
+  // source type is statically contiguous.
+  if (resultType.getLayout().isIdentity() &&
+      !sourceType.areTrailingDimsContiguous(sourceType.getRank()))
+    return false;
 
   return true;
 }
@@ -750,42 +758,45 @@ bool CastOp::areCastCompatible(TypeRange inputs, TypeRange outputs) {
   if (aT && bT) {
     if (aT.getElementType() != bT.getElementType())
       return false;
-    if (aT.getLayout() != bT.getLayout()) {
-      int64_t aOffset, bOffset;
-      SmallVector<int64_t, 4> aStrides, bStrides;
-      if (failed(aT.getStridesAndOffset(aStrides, aOffset)) ||
-          failed(bT.getStridesAndOffset(bStrides, bOffset)) ||
-          aStrides.size() != bStrides.size())
-        return false;
-
-      // Strides along a dimension/offset are compatible if the value in the
-      // source memref is static and the value in the target memref is the
-      // same. They are also compatible if either one is dynamic (see
-      // description of MemRefCastOp for details).
-      // Note that for dimensions of size 1, the stride can differ.
-      auto checkCompatible = [](int64_t a, int64_t b) {
-        return (ShapedType::isDynamic(a) || ShapedType::isDynamic(b) || a == b);
-      };
-      if (!checkCompatible(aOffset, bOffset))
-        return false;
-      for (const auto &[index, aStride] : enumerate(aStrides)) {
-        if (aT.getDimSize(index) == 1 || bT.getDimSize(index) == 1)
-          continue;
-        if (!checkCompatible(aStride, bStrides[index]))
-          return false;
-      }
-    }
     if (aT.getMemorySpace() != bT.getMemorySpace())
       return false;
 
     // They must have the same rank, and any specified dimensions must match.
-    if (aT.getRank() != bT.getRank())
+    if (failed(verifyCompatibleShape(aT.getShape(), bT.getShape())))
+      return false;
+    if (aT.getLayout() == bT.getLayout())
+      return true;
+
+    SmallVector<int64_t, 4> combinedShape;
+    combinedShape.reserve(aT.getRank());
+    for (auto [aDim, bDim] : llvm::zip_equal(aT.getShape(), bT.getShape()))
+      combinedShape.push_back(ShapedType::isStatic(aDim) ? aDim : bDim);
+
+    int64_t aOffset, bOffset;
+    SmallVector<int64_t, 4> aStrides, bStrides;
+    // Compute strides against `combinedShape` so an identity layout uses
+    // static inner dimensions from the other type.
+    if (failed(aT.getLayout().getStridesAndOffset(combinedShape, aStrides,
+                                                  aOffset)) ||
+        failed(bT.getLayout().getStridesAndOffset(combinedShape, bStrides,
+                                                  bOffset)) ||
+        aStrides.size() != bStrides.size())
       return false;
 
-    for (unsigned i = 0, e = aT.getRank(); i != e; ++i) {
-      int64_t aDim = aT.getDimSize(i), bDim = bT.getDimSize(i);
-      if (ShapedType::isStatic(aDim) && ShapedType::isStatic(bDim) &&
-          aDim != bDim)
+    // Strides along a dimension/offset are compatible if the value in the
+    // source memref is static and the value in the target memref is the
+    // same. They are also compatible if either one is dynamic (see
+    // description of MemRefCastOp for details).
+    // Note that for dimensions of size 1, the stride can differ.
+    auto checkCompatible = [](int64_t a, int64_t b) {
+      return (ShapedType::isDynamic(a) || ShapedType::isDynamic(b) || a == b);
+    };
+    if (!checkCompatible(aOffset, bOffset))
+      return false;
+    for (const auto &[index, aStride] : enumerate(aStrides)) {
+      if (combinedShape[index] == 1)
+        continue;
+      if (!checkCompatible(aStride, bStrides[index]))
         return false;
     }
     return true;
@@ -812,6 +823,10 @@ bool CastOp::areCastCompatible(TypeRange inputs, TypeRange outputs) {
 }
 
 OpFoldResult CastOp::fold(FoldAdaptor adaptor) {
+  if (auto prevCast = getSource().getDefiningOp<CastOp>()) {
+    if (!areCastCompatible(prevCast.getSource().getType(), getType()))
+      return {};
+  }
   return succeeded(foldMemRefCast(*this)) ? getResult() : Value();
 }
 
