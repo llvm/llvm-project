@@ -3240,6 +3240,102 @@ CodeGenModule::getMostBaseClasses(const CXXRecordDecl *RD) {
   return MostBases.takeVector();
 }
 
+namespace {
+/// Scan a template instantiation's arguments (direct and nested), detect
+/// whether they name an entity defined in the main source file. For the purpose
+/// of emitting `likely_module_local` hint on linkonce_odr linkage functions.
+class MainFileTemplateArgFinder {
+  const SourceManager &SM;
+  // Bound the walk over deeply nested template arguments.
+  unsigned Budget = 128;
+
+  // Whether D is defined in the main file. A forward declaration alone doesn't
+  // count, but a header declaration followed by main-file definition (pimpl
+  // pattern) does.
+  bool inMainFile(const Decl *D) {
+    if (const auto *TD = dyn_cast_if_present<TemplateDecl>(D))
+      D = TD->getTemplatedDecl();
+    if (const auto *TD = dyn_cast_if_present<TagDecl>(D))
+      D = TD->getDefinition();
+    else if (const auto *FD = dyn_cast_if_present<FunctionDecl>(D))
+      D = FD->getDefinition();
+    else if (const auto *VD = dyn_cast_if_present<VarDecl>(D))
+      D = VD->getDefinition(); // variable as template argument, e.g. tmpl<&var>
+    return D && SM.isInMainFile(D->getLocation());
+  }
+
+  bool visitType(QualType T) {
+    if (T.isNull() || Budget == 0)
+      return false;
+    --Budget;
+    const Type *Ty = T.getCanonicalType().getTypePtr();
+    if (const auto *PT = dyn_cast<PointerType>(Ty))
+      return visitType(PT->getPointeeType());
+    if (const auto *RT = dyn_cast<ReferenceType>(Ty))
+      return visitType(RT->getPointeeType());
+    if (const auto *AT = dyn_cast<ArrayType>(Ty))
+      return visitType(AT->getElementType());
+    if (const auto *MPT = dyn_cast<MemberPointerType>(Ty))
+      return inMainFile(MPT->getMostRecentCXXRecordDecl()) ||
+             visitType(MPT->getPointeeType());
+    if (const auto *FPT = dyn_cast<FunctionProtoType>(Ty))
+      return visitType(FPT->getReturnType()) ||
+             llvm::any_of(FPT->param_types(),
+                          [&](QualType P) { return visitType(P); });
+    if (const TagDecl *TD = Ty->getAsTagDecl())
+      return inMainFile(TD) || visitContext(TD);
+    return false;
+  }
+
+  bool visitArg(const TemplateArgument &A) {
+    switch (A.getKind()) {
+    case TemplateArgument::Type:
+      return visitType(A.getAsType());
+    case TemplateArgument::Declaration:
+      return inMainFile(A.getAsDecl());
+    case TemplateArgument::Template:
+    case TemplateArgument::TemplateExpansion:
+      return inMainFile(A.getAsTemplateOrTemplatePattern().getAsTemplateDecl());
+    case TemplateArgument::Pack:
+      return visitArgs(A.pack_elements());
+    default:
+      return false;
+    }
+  }
+
+  bool visitArgs(ArrayRef<TemplateArgument> Args) {
+    return llvm::any_of(Args,
+                        [&](const TemplateArgument &A) { return visitArg(A); });
+  }
+
+  // Template arguments of D itself (if a specialization) and of the class and
+  // function template specializations enclosing it, e.g. a member function of
+  // std::vector<T>, or a lambda inside std::sort<It, Cmp>.
+  bool visitContext(const Decl *D) {
+    for (const DeclContext *DC = dyn_cast<DeclContext>(D); DC;
+         DC = DC->getParent()) {
+      if (const auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(DC)) {
+        // A specialization of a main-file class template, even one that isn't
+        // instantiated (e.g. `LocalBox<int> *`).
+        if (inMainFile(CTSD->getSpecializedTemplate()) ||
+            visitArgs(CTSD->getTemplateArgs().asArray()))
+          return true;
+      } else if (const auto *FD = dyn_cast<FunctionDecl>(DC)) {
+        if (const TemplateArgumentList *Args =
+                FD->getTemplateSpecializationArgs())
+          if (visitArgs(Args->asArray()))
+            return true;
+      }
+    }
+    return false;
+  }
+
+public:
+  MainFileTemplateArgFinder(const SourceManager &SM) : SM(SM) {}
+  bool find(const FunctionDecl *FD) { return visitContext(FD); }
+};
+} // namespace
+
 void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
                                                            llvm::Function *F) {
   const Decl *D = GD.getDecl();
@@ -3401,8 +3497,6 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
   if (CodeGenOpts.ModuleLocalHints && !F->hasLocalLinkage()) {
     const auto *FD = dyn_cast<FunctionDecl>(D);
     const SourceManager &SM = getContext().getSourceManager();
-    // TODO: Also consider template instantiations where a template argument is
-    // a class declared in the main file.
     if (FD && (FD->isInlined() || FD->isTemplateInstantiation())) {
       // Usually, check the decl directly...
       const FunctionDecl *DeclToCheck = FD;
@@ -3424,7 +3518,14 @@ void CodeGenModule::SetLLVMFunctionAttributesForDefinition(GlobalDecl GD,
       //     the likely_module_local hint makes inlining happen more.
       // So instead, require the first declaration to be in the main file.
       DeclToCheck = DeclToCheck->getFirstDecl();
-      if (SM.isInMainFile(DeclToCheck->getLocation()))
+      bool InMainFile = SM.isInMainFile(DeclToCheck->getLocation());
+
+      // A template defined in a header but instantiated with a main-file class,
+      // e.g. std::sort with a main-file comparator or lambda.
+      if (!InMainFile && FD->isTemplateInstantiation())
+        InMainFile = MainFileTemplateArgFinder(SM).find(FD);
+
+      if (InMainFile)
         B.addAttribute(llvm::Attribute::LikelyModuleLocal);
     }
   }
