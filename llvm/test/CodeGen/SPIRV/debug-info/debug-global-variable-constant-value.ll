@@ -11,25 +11,25 @@
 
 ; DebugOperation requires int32 operands and DI for Hash and Scale cannot be encoded.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[HASH:%[0-9]+]] = OpString "Hash"
-; CHECK-DAG: [[SCALE:%[0-9]+]] = OpString "Scale"
-; CHECK-DAG: [[SMALL:%[0-9]+]] = OpString "Small"
-; The trailing anchors keep e.g. [[C7]] from binding to "OpConstant %3 72".
-; CHECK-DAG: [[C7:%[0-9]+]] = OpConstant [[I32T]] 7{{ *$}}
-; CHECK-DAG: [[C8:%[0-9]+]] = OpConstant [[I32T]] 8{{ *$}}
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32T]] 42{{ *$}}
-; CHECK-DAG: [[NONE:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugInfoNone
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#HASH:]] = OpString "Hash"
+; CHECK-DAG: %[[#SCALE:]] = OpString "Scale"
+; CHECK-DAG: %[[#SMALL:]] = OpString "Small"
+; The trailing anchors keep e.g. %[[#C7]] from binding to "OpConstant %3 72".
+; CHECK-DAG: %[[#C7:]] = OpConstant %[[#I32T]] 7{{ *$}}
+; CHECK-DAG: %[[#C8:]] = OpConstant %[[#I32T]] 8{{ *$}}
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32T]] 42{{ *$}}
+; CHECK-DAG: %[[#NONE:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugInfoNone
 
-; CHECK-DAG: [[CONSTU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C8]] [[C42]]{{ *$}}
-; CHECK-DAG: [[SV:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugOperation [[C7]]{{ *$}}
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression [[CONSTU]] [[SV]]{{ *$}}
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[SMALL]] {{.*}} [[SMALL]] [[EXPR]]
+; CHECK-DAG: %[[#CONSTU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C8]] %[[#C42]]{{ *$}}
+; CHECK-DAG: %[[#SV:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugOperation %[[#C7]]{{ *$}}
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression %[[#CONSTU]] %[[#SV]]{{ *$}}
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#SMALL]] {{.*}} %[[#SMALL]] %[[#EXPR]]
 
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[HASH]] {{.*}} [[HASH]] [[NONE]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[SCALE]] {{.*}} [[SCALE]] [[NONE]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#HASH]] {{.*}} %[[#HASH]] %[[#NONE]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#SCALE]] {{.*}} %[[#SCALE]] %[[#NONE]]
 
 ; Small's two operations and one expression are the only ones emitted.
 ; ONE: OpExtInst {{.*}} DebugOperation

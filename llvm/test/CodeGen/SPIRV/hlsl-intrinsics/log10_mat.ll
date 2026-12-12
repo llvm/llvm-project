@@ -18,11 +18,11 @@
 
 define internal void @log10_float6_from_shuffle() {
 entry:
-  ; CHECK-LABEL: %{{[0-9]+}} = OpFunction %{{[0-9]+}} None %{{[0-9]+}} ; -- Begin function log10_float6_from_shuffle
-  ; CHECK: %{{[0-9]+}} = OpLoad %[[#vec4f32]]
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#vec4f32]] %[[#ext]] Log2
+  ; CHECK-LABEL: %[[#]] = OpFunction %[[#]] None %[[#]] ; -- Begin function log10_float6_from_shuffle
+  ; CHECK: %[[#]] = OpLoad %[[#vec4f32]]
+  ; CHECK: %[[#]] = OpExtInst %[[#vec4f32]] %[[#ext]] Log2
   ; CHECK: OpVectorTimesScalar
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#vec2f32]] %[[#ext]] Log2
+  ; CHECK: %[[#]] = OpExtInst %[[#vec2f32]] %[[#ext]] Log2
   ; CHECK: OpVectorTimesScalar
   %vec = load <4 x float>, ptr addrspace(10) @shuffle_f32_4
   %va = shufflevector <4 x float> %vec, <4 x float> %vec,
@@ -34,12 +34,12 @@ entry:
 
 define internal void @log10_half9() {
 entry:
-  ; CHECK-LABEL: %{{[0-9]+}} = OpFunction %{{[0-9]+}} None %{{[0-9]+}} ; -- Begin function log10_half9
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#vec4f16]] %[[#ext]] Log2
+  ; CHECK-LABEL: %[[#]] = OpFunction %[[#]] None %[[#]] ; -- Begin function log10_half9
+  ; CHECK: %[[#]] = OpExtInst %[[#vec4f16]] %[[#ext]] Log2
   ; CHECK: OpVectorTimesScalar
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#vec4f16]] %[[#ext]] Log2
+  ; CHECK: %[[#]] = OpExtInst %[[#vec4f16]] %[[#ext]] Log2
   ; CHECK: OpVectorTimesScalar
-  ; CHECK: %{{[0-9]+}} = OpExtInst %[[#f16]] %[[#ext]] Log2
+  ; CHECK: %[[#]] = OpExtInst %[[#f16]] %[[#ext]] Log2
   ; CHECK: OpFMul
   %va = load <9 x half>, ptr addrspace(10) @wide_f16_9
   %r = call <9 x half> @llvm.log10.v9f16(<9 x half> %va)
@@ -49,8 +49,8 @@ entry:
 
 define internal void @log10_float16() {
 entry:
-  ; CHECK-LABEL: %{{[0-9]+}} = OpFunction %{{[0-9]+}} None %{{[0-9]+}} ; -- Begin function log10_float16
-  ; CHECK-COUNT-4: %{{[0-9]+}} = OpExtInst %[[#vec4f32]] %[[#ext]] Log2
+  ; CHECK-LABEL: %[[#]] = OpFunction %[[#]] None %[[#]] ; -- Begin function log10_float16
+  ; CHECK-COUNT-4: %[[#]] = OpExtInst %[[#vec4f32]] %[[#ext]] Log2
   %va = load <16 x float>, ptr addrspace(10) @wide_f32_16
   %r = call <16 x float> @llvm.log10.v16f32(<16 x float> %va)
   store <16 x float> %r, ptr addrspace(10) @wide_f32_16

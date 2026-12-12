@@ -3,13 +3,13 @@
 
 ; DebugFunctionDefinition must follow function-local OpVariable instructions.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction {{.*}}
-; CHECK: [[FOO:%[0-9]+]] = OpFunction
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction {{.*}}
+; CHECK: %[[#FOO:]] = OpFunction
 ; CHECK: OpVariable {{.*}} Function
 ; CHECK-NEXT: OpVariable {{.*}} Function
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]] [[FOO]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]] %[[#FOO]]
 
 target triple = "spirv64-unknown-unknown"
 

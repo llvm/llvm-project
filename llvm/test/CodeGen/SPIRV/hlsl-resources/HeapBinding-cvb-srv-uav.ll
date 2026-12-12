@@ -14,41 +14,41 @@ target datalayout = "e-p:32:32-ve-i64:64-n8:16:32:64-G10"
 
 ; CHECK-DAG: OpCapability RuntimeDescriptorArrayEXT
 
-; CHECK-DAG: OpName [[Buf:%[0-9]+]] "Buf"
-; CHECK-DAG: OpDecorate [[Buf]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[Buf]] Binding 1
+; CHECK-DAG: OpName %[[#Buf:]] "Buf"
+; CHECK-DAG: OpDecorate %[[#Buf]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#Buf]] Binding 1
 
-; CHECK-DAG: OpName [[Heap0:%[0-9]+]] ".ResourceDescriptorHeap.0"
-; CHECK-DAG: OpDecorate [[Heap0]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[Heap0]] Binding 0
+; CHECK-DAG: OpName %[[#Heap0:]] ".ResourceDescriptorHeap.0"
+; CHECK-DAG: OpDecorate %[[#Heap0]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#Heap0]] Binding 0
 
-; CHECK-DAG: OpName [[Heap1:%[0-9]+]] ".ResourceDescriptorHeap.1"
-; CHECK-DAG: OpDecorate [[Heap1]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[Heap1]] Binding 0
+; CHECK-DAG: OpName %[[#Heap1:]] ".ResourceDescriptorHeap.1"
+; CHECK-DAG: OpDecorate %[[#Heap1]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#Heap1]] Binding 0
 
-; CHECK-DAG: OpName [[Heap2:%[0-9]+]] ".ResourceDescriptorHeap.2"
-; CHECK-DAG: OpDecorate [[Heap2]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[Heap2]] Binding 0
+; CHECK-DAG: OpName %[[#Heap2:]] ".ResourceDescriptorHeap.2"
+; CHECK-DAG: OpDecorate %[[#Heap2]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#Heap2]] Binding 0
 
 ; Types of ResourceDescriptorHeap arrays
 
-; CHECK: [[Int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK: [[Int32Vec:%[0-9]+]] = OpTypeVector [[Int32]] 4
-; CHECK: [[StructS:%[0-9]+]] = OpTypeStruct [[Int32Vec]]
-; CHECK: [[ImageType:%[0-9]+]] = OpTypeImage [[Int32]] Buffer 2 0 0 2 R32i
-; CHECK: [[RTArrayInt32Vec:%[0-9]+]] = OpTypeRuntimeArray [[Int32Vec]]
-; CHECK: [[Heap1Struct:%[0-9]+]] = OpTypeStruct [[RTArrayInt32Vec]]
-; CHECK: [[Heap0Struct:%[0-9]+]] = OpTypeStruct [[StructS]]
-; CHECK: [[RTArrayImage:%[0-9]+]] = OpTypeRuntimeArray [[ImageType]]
-; CHECK: [[Heap0RTArrayPtr:%[0-9]+]] = OpTypePointer UniformConstant [[RTArrayImage]]
-; CHECK: [[Heap1RTArray:%[0-9]+]] = OpTypeRuntimeArray [[Heap1Struct]]
-; CHECK: [[Heap1RTArrayPtr:%[0-9]+]] = OpTypePointer StorageBuffer [[Heap1RTArray]]
-; CHECK: [[Heap0RTArray:%[0-9]+]] = OpTypeRuntimeArray [[Heap0Struct]]
-; CHECK: [[Heap2RTArrayPtr:%[0-9]+]] = OpTypePointer Uniform [[Heap0RTArray]]
+; CHECK: %[[#Int32:]] = OpTypeInt 32 0
+; CHECK: %[[#Int32Vec:]] = OpTypeVector %[[#Int32]] 4
+; CHECK: %[[#StructS:]] = OpTypeStruct %[[#Int32Vec]]
+; CHECK: %[[#ImageType:]] = OpTypeImage %[[#Int32]] Buffer 2 0 0 2 R32i
+; CHECK: %[[#RTArrayInt32Vec:]] = OpTypeRuntimeArray %[[#Int32Vec]]
+; CHECK: %[[#Heap1Struct:]] = OpTypeStruct %[[#RTArrayInt32Vec]]
+; CHECK: %[[#Heap0Struct:]] = OpTypeStruct %[[#StructS]]
+; CHECK: %[[#RTArrayImage:]] = OpTypeRuntimeArray %[[#ImageType]]
+; CHECK: %[[#Heap0RTArrayPtr:]] = OpTypePointer UniformConstant %[[#RTArrayImage]]
+; CHECK: %[[#Heap1RTArray:]] = OpTypeRuntimeArray %[[#Heap1Struct]]
+; CHECK: %[[#Heap1RTArrayPtr:]] = OpTypePointer StorageBuffer %[[#Heap1RTArray]]
+; CHECK: %[[#Heap0RTArray:]] = OpTypeRuntimeArray %[[#Heap0Struct]]
+; CHECK: %[[#Heap2RTArrayPtr:]] = OpTypePointer Uniform %[[#Heap0RTArray]]
 
-; CHECK: [[Heap2:%[0-9]+]] = OpVariable [[Heap2RTArrayPtr]] Uniform
-; CHECK: [[Heap1:%[0-9]+]] = OpVariable [[Heap1RTArrayPtr]] StorageBuffer
-; CHECK: [[Heap0:%[0-9]+]] = OpVariable [[Heap0RTArrayPtr]] UniformConstant
+; CHECK: %[[#Heap2:]] = OpVariable %[[#Heap2RTArrayPtr]] Uniform
+; CHECK: %[[#Heap1:]] = OpVariable %[[#Heap1RTArrayPtr]] StorageBuffer
+; CHECK: %[[#Heap0:]] = OpVariable %[[#Heap0RTArrayPtr]] UniformConstant
 
 define void @test(i32 %CbvIndex, i32 %SrvIndex, i32 %UavIndex) {
 entry:

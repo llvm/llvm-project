@@ -13,16 +13,16 @@
 
 ; CHECK-ERROR: LLVM ERROR: unable to legalize instruction: %3:iid(i64) = G_READCYCLECOUNTER (in function: foo)
 
-; CHECK: Name %[[READCYCLECOUNTER:[0-9]+]] "spirv.llvm_readcyclecounter"
-; CHECK: Name %[[SOME_CUSTOM_INTRINSIC:[0-9]+]] "spirv.llvm_some_custom_intrinsic"
-; CHECK-DAG: Decorate %[[READCYCLECOUNTER]] LinkageAttributes {{.*}} Import
-; CHECK: Decorate %[[SOME_CUSTOM_INTRINSIC]] LinkageAttributes {{.*}} Import
-; CHECK-DAG: %[[I64:[0-9]+]] = OpTypeInt 64
-; CHECK: %[[FnTy:[0-9]+]] = OpTypeFunction %[[I64]]
-; CHECK: %[[READCYCLECOUNTER]] = OpFunction %[[I64]] {{.*}} %[[FnTy]]
-; CHECK-DAG: %[[SOME_CUSTOM_INTRINSIC]] = OpFunction %[[I64]] {{.*}} %[[FnTy]]
-; CHECK-DAG: OpFunctionCall %[[I64]] %[[READCYCLECOUNTER]]
-; CHECK:     OpFunctionCall %[[I64]] %[[SOME_CUSTOM_INTRINSIC]]
+; CHECK: Name %[[#READCYCLECOUNTER:]] "spirv.llvm_readcyclecounter"
+; CHECK: Name %[[#SOME_CUSTOM_INTRINSIC:]] "spirv.llvm_some_custom_intrinsic"
+; CHECK-DAG: Decorate %[[#READCYCLECOUNTER]] LinkageAttributes {{.*}} Import
+; CHECK: Decorate %[[#SOME_CUSTOM_INTRINSIC]] LinkageAttributes {{.*}} Import
+; CHECK-DAG: %[[#I64:]] = OpTypeInt 64
+; CHECK: %[[#FnTy:]] = OpTypeFunction %[[#I64]]
+; CHECK: %[[#READCYCLECOUNTER]] = OpFunction %[[#I64]] {{.*}} %[[#FnTy]]
+; CHECK-DAG: %[[#SOME_CUSTOM_INTRINSIC]] = OpFunction %[[#I64]] {{.*}} %[[#FnTy]]
+; CHECK-DAG: OpFunctionCall %[[#I64]] %[[#READCYCLECOUNTER]]
+; CHECK:     OpFunctionCall %[[#I64]] %[[#SOME_CUSTOM_INTRINSIC]]
 
 define spir_func void @foo() {
 entry:

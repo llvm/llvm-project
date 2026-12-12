@@ -4,9 +4,9 @@
 ; CHECK: OpCapability Shader
 ; CHECK: OpExtension "SPV_KHR_maximal_reconvergence"
 ; CHECK-NOT: OpExecutionMode {{.*}} MaximallyReconvergesKHR
-; CHECK: OpExecutionMode [[main:%[0-9]+]] MaximallyReconvergesKHR
+; CHECK: OpExecutionMode %[[#main:]] MaximallyReconvergesKHR
 ; CHECK-NOT: OpExecutionMode {{.*}} MaximallyReconvergesKHR
-; CHECK: OpName [[main]] "main"
+; CHECK: OpName %[[#main]] "main"
 define void @main() local_unnamed_addr #0 {
 entry:
   ret void

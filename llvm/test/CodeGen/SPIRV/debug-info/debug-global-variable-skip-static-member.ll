@@ -4,23 +4,23 @@
 ; struct A { static int member; }; int A::member;
 ; The struct must list the member, and the global must point to that member.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32T:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "member"
-; CHECK-DAG: [[STR_INT:%[0-9]+]] = OpString "int"
-; CHECK-DAG: [[STR_A:%[0-9]+]] = OpString "A"
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32T]] 0{{$}}
-; CHECK-DAG: [[C8:%[0-9]+]] = OpConstant [[I32T]] 8{{$}}
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32T]] 42{{$}}
-; CHECK-DAG: [[C512:%[0-9]+]] = OpConstant [[I32T]] 512{{$}}
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit
-; CHECK-DAG: [[DTI:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic [[STR_INT]]
-; CHECK-DAG: [[MEM:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeMember [[NAME]] [[DTI]] [[DS]] {{%[0-9]+}} [[C0]] [[C0]] [[C0]] [[C512]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypeComposite [[STR_A]] {{.*}} [[MEM]]{{$}}
-; CHECK-DAG: [[GV:%[0-9]+]] = OpVariable {{.*}} CrossWorkgroup
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugGlobalVariable [[NAME]] [[DTI]] [[DS]] [[C42]] [[C0]] [[CU]] [[NAME]] [[GV]] [[C8]] [[MEM]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32T:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#NAME:]] = OpString "member"
+; CHECK-DAG: %[[#STR_INT:]] = OpString "int"
+; CHECK-DAG: %[[#STR_A:]] = OpString "A"
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32T]] 0{{$}}
+; CHECK-DAG: %[[#C8:]] = OpConstant %[[#I32T]] 8{{$}}
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32T]] 42{{$}}
+; CHECK-DAG: %[[#C512:]] = OpConstant %[[#I32T]] 512{{$}}
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit
+; CHECK-DAG: %[[#DTI:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic %[[#STR_INT]]
+; CHECK-DAG: %[[#MEM:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeMember %[[#NAME]] %[[#DTI]] %[[#DS]] %[[#]] %[[#C0]] %[[#C0]] %[[#C0]] %[[#C512]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeComposite %[[#STR_A]] {{.*}} %[[#MEM]]{{$}}
+; CHECK-DAG: %[[#GV:]] = OpVariable {{.*}} CrossWorkgroup
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugGlobalVariable %[[#NAME]] %[[#DTI]] %[[#DS]] %[[#C42]] %[[#C0]] %[[#CU]] %[[#NAME]] %[[#GV]] %[[#C8]] %[[#MEM]]
 
 target triple = "spirv64-unknown-unknown"
 

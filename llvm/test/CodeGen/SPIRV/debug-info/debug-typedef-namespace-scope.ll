@@ -1,13 +1,13 @@
 ; RUN: llc --verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_KHR_non_semantic_info %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc --verify-machineinstrs --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NS:%[0-9]+]] = OpString "outer"
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit
-; CHECK-DAG: [[LB:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock {{.*}} [[CU]] [[NS]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypeComposite {{.*}} [[LB]]
-; CHECK-DAG: OpExtInst [[VOID]] [[EXT]] DebugTypedef {{.*}} [[LB]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NS:]] = OpString "outer"
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit
+; CHECK-DAG: %[[#LB:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock {{.*}} %[[#CU]] %[[#NS]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeComposite {{.*}} %[[#LB]]
+; CHECK-DAG: OpExtInst %[[#VOID]] %[[#EXT]] DebugTypedef {{.*}} %[[#LB]]
 
 target triple = "spirv64-unknown-unknown"
 

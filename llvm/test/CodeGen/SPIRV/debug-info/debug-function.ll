@@ -3,21 +3,21 @@
 
 ; Exercise NonSemantic DebugFunction for a defined function (module scope).
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-function.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "add_one"
-; CHECK-DAG: [[C100:%[0-9]+]] = OpConstant [[I32]] 100
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32]] 5
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0
-; CHECK-DAG: [[C136:%[0-9]+]] = OpConstant [[I32]] 136
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[CU:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugCompilationUnit [[C100]] [[C5]] [[DS]] [[C0]]
-; CHECK-DAG: [[INTNAME:%[0-9]+]] = OpString "int"
-; CHECK-DAG: [[INT:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeBasic [[INTNAME]] {{.*}} [[C0]]
-; CHECK-DAG: [[TF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeFunction [[C0]] [[INT]] [[INT]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME]] [[TF]] [[DS]] {{.*}} [[C0]] [[CU]] [[NAME]] [[C136]] {{.*}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-function.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "add_one"
+; CHECK-DAG: %[[#C100:]] = OpConstant %[[#I32]] 100
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32]] 5
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0
+; CHECK-DAG: %[[#C136:]] = OpConstant %[[#I32]] 136
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#CU:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugCompilationUnit %[[#C100]] %[[#C5]] %[[#DS]] %[[#C0]]
+; CHECK-DAG: %[[#INTNAME:]] = OpString "int"
+; CHECK-DAG: %[[#INT:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeBasic %[[#INTNAME]] {{.*}} %[[#C0]]
+; CHECK-DAG: %[[#TF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeFunction %[[#C0]] %[[#INT]] %[[#INT]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME]] %[[#TF]] %[[#DS]] {{.*}} %[[#C0]] %[[#CU]] %[[#NAME]] %[[#C136]] {{.*}}
 
 target triple = "spirv64-unknown-unknown"
 

@@ -4,15 +4,15 @@
 
 ; DINamespace parented by a function-body DILexicalBlock. Clang never emits this for C++;
 
-; CHECK-DAG: [[FNNAME:%[0-9]+]] = OpString "fn"
-; CHECK-DAG: [[NSNAME:%[0-9]+]] = OpString "weird"
-; CHECK-DAG: [[SNAME:%[0-9]+]] = OpString "S"
-; CHECK-DAG: [[MNAME:%[0-9]+]] = OpString "m"
-; CHECK: [[DF:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugFunction [[FNNAME]]
-; CHECK: [[BLOCK:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLexicalBlock {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[DF]]{{$}}
-; CHECK: [[NS:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugLexicalBlock {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[BLOCK]] [[NSNAME]]
-; CHECK: [[M:%[0-9]+]] = OpExtInst {{%[0-9]+}} {{%[0-9]+}} DebugTypeMember [[MNAME]]
-; CHECK: DebugTypeComposite [[SNAME]] {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[NS]] {{%[0-9]+}} {{%[0-9]+}} {{%[0-9]+}} [[M]]
+; CHECK-DAG: %[[#FNNAME:]] = OpString "fn"
+; CHECK-DAG: %[[#NSNAME:]] = OpString "weird"
+; CHECK-DAG: %[[#SNAME:]] = OpString "S"
+; CHECK-DAG: %[[#MNAME:]] = OpString "m"
+; CHECK: %[[#DF:]] = OpExtInst %[[#]] %[[#]] DebugFunction %[[#FNNAME]]
+; CHECK: %[[#BLOCK:]] = OpExtInst %[[#]] %[[#]] DebugLexicalBlock %[[#]] %[[#]] %[[#]] %[[#DF]]{{$}}
+; CHECK: %[[#NS:]] = OpExtInst %[[#]] %[[#]] DebugLexicalBlock %[[#]] %[[#]] %[[#]] %[[#BLOCK]] %[[#NSNAME]]
+; CHECK: %[[#M:]] = OpExtInst %[[#]] %[[#]] DebugTypeMember %[[#MNAME]]
+; CHECK: DebugTypeComposite %[[#SNAME]] %[[#]] %[[#]] %[[#]] %[[#]] %[[#NS]] %[[#]] %[[#]] %[[#]] %[[#M]]
 
 target triple = "spirv64-unknown-unknown"
 

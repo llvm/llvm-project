@@ -11,30 +11,30 @@
 
 ; CHECK-DAG: OpCapability RuntimeDescriptorArrayEXT
 
-; CHECK-DAG: OpName [[Buf:%[0-9]+]] "Buf"
-; CHECK-DAG: OpDecorate [[Buf]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[Buf]] Binding 1
+; CHECK-DAG: OpName %[[#Buf:]] "Buf"
+; CHECK-DAG: OpDecorate %[[#Buf]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#Buf]] Binding 1
 
-; CHECK-DAG: OpName [[ResourceHeap:%[0-9]+]] ".ResourceDescriptorHeap.0"
-; CHECK-DAG: OpDecorate [[ResourceHeap]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[ResourceHeap]] Binding 0
+; CHECK-DAG: OpName %[[#ResourceHeap:]] ".ResourceDescriptorHeap.0"
+; CHECK-DAG: OpDecorate %[[#ResourceHeap]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#ResourceHeap]] Binding 0
 
-; CHECK-DAG: OpName [[SamplerHeap:%[0-9]+]] ".SamplerDescriptorHeap.0"
-; CHECK-DAG: OpDecorate [[SamplerHeap]] DescriptorSet 0
-; CHECK-DAG: OpDecorate [[SamplerHeap]] Binding 2
+; CHECK-DAG: OpName %[[#SamplerHeap:]] ".SamplerDescriptorHeap.0"
+; CHECK-DAG: OpDecorate %[[#SamplerHeap]] DescriptorSet 0
+; CHECK-DAG: OpDecorate %[[#SamplerHeap]] Binding 2
 
 ; Types of descriptor heap arrays
 
-; CHECK: [[Float32:%[0-9]+]] = OpTypeFloat 32
-; CHECK: [[SamplerType:%[0-9]+]] = OpTypeSampler
-; CHECK: [[ImageType:%[0-9]+]] = OpTypeImage [[Float32]] 2D 2 0 0 1 Unknown
-; CHECK: [[ResourceRTArray:%[0-9]+]] = OpTypeRuntimeArray [[ImageType]]
-; CHECK: [[ResourceRTArrayPtr:%[0-9]+]] = OpTypePointer UniformConstant [[ResourceRTArray]]
-; CHECK: [[SamplerRTArray:%[0-9]+]] = OpTypeRuntimeArray [[SamplerType]]
-; CHECK: [[SamplerRTArrayPtr:%[0-9]+]] = OpTypePointer UniformConstant [[SamplerRTArray]]
+; CHECK: %[[#Float32:]] = OpTypeFloat 32
+; CHECK: %[[#SamplerType:]] = OpTypeSampler
+; CHECK: %[[#ImageType:]] = OpTypeImage %[[#Float32]] 2D 2 0 0 1 Unknown
+; CHECK: %[[#ResourceRTArray:]] = OpTypeRuntimeArray %[[#ImageType]]
+; CHECK: %[[#ResourceRTArrayPtr:]] = OpTypePointer UniformConstant %[[#ResourceRTArray]]
+; CHECK: %[[#SamplerRTArray:]] = OpTypeRuntimeArray %[[#SamplerType]]
+; CHECK: %[[#SamplerRTArrayPtr:]] = OpTypePointer UniformConstant %[[#SamplerRTArray]]
 
-; CHECK: [[ResourceHeap]] = OpVariable [[ResourceRTArrayPtr]] UniformConstant
-; CHECK: [[SamplerHeap]] = OpVariable [[SamplerRTArrayPtr]] UniformConstant
+; CHECK: %[[#ResourceHeap]] = OpVariable %[[#ResourceRTArrayPtr]] UniformConstant
+; CHECK: %[[#SamplerHeap]] = OpVariable %[[#SamplerRTArrayPtr]] UniformConstant
 
 define void @test(i32 %TexIndex, i32 %Samp0Index, i32 %Samp1Index) {
 entry:

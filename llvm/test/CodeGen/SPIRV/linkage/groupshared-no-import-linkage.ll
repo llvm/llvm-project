@@ -7,7 +7,7 @@
 
 ; The groupshared variable is still emitted, in the Workgroup storage class.
 ; CHECK-DAG: OpName %[[#gs:]] "gs"
-; CHECK-DAG: %[[#PtrWG:]] = OpTypePointer Workgroup %{{[0-9]+}}
+; CHECK-DAG: %[[#PtrWG:]] = OpTypePointer Workgroup %[[#]]
 ; CHECK-DAG: %[[#gs]] = OpVariable %[[#PtrWG]] Workgroup
 
 ; No Linkage capability and no LinkageAttributes decoration may be present.

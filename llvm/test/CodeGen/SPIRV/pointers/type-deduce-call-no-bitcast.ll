@@ -1,36 +1,36 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-SPIRV
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-SPIRV-DAG: OpName %[[Foo:.*]] "foo"
-; CHECK-SPIRV-DAG: %[[TyChar:.*]] = OpTypeInt 8 0
-; CHECK-SPIRV-DAG: %[[TyVoid:.*]] = OpTypeVoid
-; CHECK-SPIRV-DAG: %[[TyGenPtrChar:.*]] = OpTypePointer Generic %[[TyChar]]
-; CHECK-SPIRV-DAG: %[[TyFunBar:.*]] = OpTypeFunction %[[TyVoid]] %[[TyGenPtrChar]]
-; CHECK-SPIRV-DAG: %[[TyLong:.*]] = OpTypeInt 64 0
-; CHECK-SPIRV-DAG: %[[TyGenPtrPtrChar:.*]] = OpTypePointer Generic %[[TyGenPtrChar]]
-; CHECK-SPIRV-DAG: %[[TyFunFoo:.*]] = OpTypeFunction %[[TyVoid]] %[[TyLong]] %[[TyGenPtrPtrChar]] %[[TyGenPtrPtrChar]]
-; CHECK-SPIRV-DAG: %[[TyStruct:.*]] = OpTypeStruct %[[TyLong]]
-; CHECK-SPIRV-DAG: %[[Const100:.*]] = OpConstant %[[TyLong]] 100
-; CHECK-SPIRV-DAG: %[[TyFunPtrGenPtrChar:.*]] = OpTypePointer Function %[[TyGenPtrChar]]
-; CHECK-SPIRV-DAG: %[[TyPtrStruct:.*]] = OpTypePointer Generic %[[TyStruct]]
-; CHECK-SPIRV-DAG: %[[TyPtrLong:.*]] = OpTypePointer Generic %[[TyLong]]
+; CHECK-SPIRV-DAG: OpName %[[#Foo:]] "foo"
+; CHECK-SPIRV-DAG: %[[#TyChar:]] = OpTypeInt 8 0
+; CHECK-SPIRV-DAG: %[[#TyVoid:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#TyGenPtrChar:]] = OpTypePointer Generic %[[#TyChar]]
+; CHECK-SPIRV-DAG: %[[#TyFunBar:]] = OpTypeFunction %[[#TyVoid]] %[[#TyGenPtrChar]]
+; CHECK-SPIRV-DAG: %[[#TyLong:]] = OpTypeInt 64 0
+; CHECK-SPIRV-DAG: %[[#TyGenPtrPtrChar:]] = OpTypePointer Generic %[[#TyGenPtrChar]]
+; CHECK-SPIRV-DAG: %[[#TyFunFoo:]] = OpTypeFunction %[[#TyVoid]] %[[#TyLong]] %[[#TyGenPtrPtrChar]] %[[#TyGenPtrPtrChar]]
+; CHECK-SPIRV-DAG: %[[#TyStruct:]] = OpTypeStruct %[[#TyLong]]
+; CHECK-SPIRV-DAG: %[[#Const100:]] = OpConstant %[[#TyLong]] 100
+; CHECK-SPIRV-DAG: %[[#TyFunPtrGenPtrChar:]] = OpTypePointer Function %[[#TyGenPtrChar]]
+; CHECK-SPIRV-DAG: %[[#TyPtrStruct:]] = OpTypePointer Generic %[[#TyStruct]]
+; CHECK-SPIRV-DAG: %[[#TyPtrLong:]] = OpTypePointer Generic %[[#TyLong]]
 
-; CHECK-SPIRV: %[[Bar:.*]] = OpFunction %[[TyVoid]] None %[[TyFunBar]]
-; CHECK-SPIRV: %[[BarArg:.*]] = OpFunctionParameter %[[TyGenPtrChar]]
+; CHECK-SPIRV: %[[#Bar:]] = OpFunction %[[#TyVoid]] None %[[#TyFunBar]]
+; CHECK-SPIRV: %[[#BarArg:]] = OpFunctionParameter %[[#TyGenPtrChar]]
 ; CHECK-SPIRV-NEXT: OpLabel
-; CHECK-SPIRV-NEXT: OpVariable %[[TyFunPtrGenPtrChar]] Function
-; CHECK-SPIRV-NEXT: OpVariable %[[TyFunPtrGenPtrChar]] Function
-; CHECK-SPIRV-NEXT: OpVariable %[[TyFunPtrGenPtrChar]] Function
-; CHECK-SPIRV: %[[Var1:.*]] = OpPtrCastToGeneric %[[TyGenPtrPtrChar]] %[[#]]
-; CHECK-SPIRV: %[[Var2:.*]] = OpPtrCastToGeneric %[[TyGenPtrPtrChar]] %[[#]]
-; CHECK-SPIRV: OpStore %[[#]] %[[BarArg]]
-; CHECK-SPIRV-NEXT: OpFunctionCall %[[TyVoid]] %[[Foo]] %[[Const100]] %[[Var1]] %[[Var2]]
-; CHECK-SPIRV-NEXT: OpFunctionCall %[[TyVoid]] %[[Foo]] %[[Const100]] %[[Var2]] %[[Var1]]
+; CHECK-SPIRV-NEXT: OpVariable %[[#TyFunPtrGenPtrChar]] Function
+; CHECK-SPIRV-NEXT: OpVariable %[[#TyFunPtrGenPtrChar]] Function
+; CHECK-SPIRV-NEXT: OpVariable %[[#TyFunPtrGenPtrChar]] Function
+; CHECK-SPIRV: %[[#Var1:]] = OpPtrCastToGeneric %[[#TyGenPtrPtrChar]] %[[#]]
+; CHECK-SPIRV: %[[#Var2:]] = OpPtrCastToGeneric %[[#TyGenPtrPtrChar]] %[[#]]
+; CHECK-SPIRV: OpStore %[[#]] %[[#BarArg]]
+; CHECK-SPIRV-NEXT: OpFunctionCall %[[#TyVoid]] %[[#Foo]] %[[#Const100]] %[[#Var1]] %[[#Var2]]
+; CHECK-SPIRV-NEXT: OpFunctionCall %[[#TyVoid]] %[[#Foo]] %[[#Const100]] %[[#Var2]] %[[#Var1]]
 
-; CHECK-SPIRV: %[[Foo]] = OpFunction %[[TyVoid]] None %[[TyFunFoo]]
-; CHECK-SPIRV-NEXT: OpFunctionParameter %[[TyLong]]
-; CHECK-SPIRV-NEXT: OpFunctionParameter %[[TyGenPtrPtrChar]]
-; CHECK-SPIRV-NEXT: OpFunctionParameter %[[TyGenPtrPtrChar]]
+; CHECK-SPIRV: %[[#Foo]] = OpFunction %[[#TyVoid]] None %[[#TyFunFoo]]
+; CHECK-SPIRV-NEXT: OpFunctionParameter %[[#TyLong]]
+; CHECK-SPIRV-NEXT: OpFunctionParameter %[[#TyGenPtrPtrChar]]
+; CHECK-SPIRV-NEXT: OpFunctionParameter %[[#TyGenPtrPtrChar]]
 
 %class.CustomType = type { i64 }
 

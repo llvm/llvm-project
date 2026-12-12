@@ -5,28 +5,28 @@
 ; OpFunction declaration must not cause DebugFunctionDefinition to be emitted
 ; before the last function-local OpVariable.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "caller_with_vars"
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME]]
-; CHECK-DAG: OpName [[EXT_HELPER:%[0-9]+]] "external_helper"
-; CHECK-DAG: OpDecorate [[EXT_HELPER]] LinkageAttributes "external_helper" Import
-; CHECK-DAG: OpDecorate [[CALLER:%[0-9]+]] LinkageAttributes "caller_with_vars" Export
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NAME:]] = OpString "caller_with_vars"
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME]]
+; CHECK-DAG: OpName %[[#EXT_HELPER:]] "external_helper"
+; CHECK-DAG: OpDecorate %[[#EXT_HELPER]] LinkageAttributes "external_helper" Import
+; CHECK-DAG: OpDecorate %[[#CALLER:]] LinkageAttributes "caller_with_vars" Export
 
 ; external_helper: hoisted declaration in the declarations section.
-; CHECK: [[EXT_HELPER]] = OpFunction %{{.*}}
+; CHECK: %[[#EXT_HELPER]] = OpFunction %[[#]]
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpFunctionEnd
 
-; CHECK: [[CALLER]] = OpFunction %{{.*}} ; -- Begin function caller_with_vars
+; CHECK: %[[#CALLER]] = OpFunction %[[#]] None %[[#]] ; -- Begin function caller_with_vars
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
 ; CHECK-NEXT: OpVariable {{.*}} Function
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF]] [[CALLER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF]] %[[#CALLER]]
 ; CHECK-NEXT: OpStore
 ; CHECK-NEXT: OpFunctionCall
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 

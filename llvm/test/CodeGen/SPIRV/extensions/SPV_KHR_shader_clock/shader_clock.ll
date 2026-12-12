@@ -6,23 +6,23 @@
 
 ; CHECK: OpCapability ShaderClockKHR
 ; CHECK: OpExtension "SPV_KHR_shader_clock"
-; CHECK-DAG: [[uint:%[a-z0-9_]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[ulong:%[a-z0-9_]+]] = OpTypeInt 64
-; CHECK-DAG: [[v2uint:%[a-z0-9_]+]] = OpTypeVector [[uint]] 2
-; CHECK-DAG: OpConstant [[uint]] 8
-; CHECK-DAG: OpConstant [[uint]] 16
-; CHECK-DAG: [[uint_1:%[a-z0-9_]+]] = OpConstant [[uint]] 1
-; CHECK-DAG: [[uint_2:%[a-z0-9_]+]] = OpConstant [[uint]] 2
-; CHECK-DAG: [[uint_3:%[a-z0-9_]+]] = OpConstant [[uint]] 3
-; CHECK: OpReadClockKHR [[ulong]] [[uint_1]]
-; CHECK: OpReadClockKHR [[ulong]] [[uint_2]]
-; CHECK: OpReadClockKHR [[ulong]] [[uint_3]]
-; CHECK: OpReadClockKHR [[v2uint]] [[uint_1]]
-; CHECK: OpReadClockKHR [[v2uint]] [[uint_2]]
-; CHECK: OpReadClockKHR [[v2uint]] [[uint_3]]
-; CHECK: OpReadClockKHR [[ulong]] [[uint_1]]
-; CHECK: OpReadClockKHR [[ulong]] [[uint_2]]
-; CHECK: OpReadClockKHR [[ulong]] [[uint_3]]
+; CHECK-DAG: %[[#uint:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#ulong:]] = OpTypeInt 64
+; CHECK-DAG: %[[#v2uint:]] = OpTypeVector %[[#uint]] 2
+; CHECK-DAG: OpConstant %[[#uint]] 8
+; CHECK-DAG: OpConstant %[[#uint]] 16
+; CHECK-DAG: %[[#uint_1:]] = OpConstant %[[#uint]] 1
+; CHECK-DAG: %[[#uint_2:]] = OpConstant %[[#uint]] 2
+; CHECK-DAG: %[[#uint_3:]] = OpConstant %[[#uint]] 3
+; CHECK: OpReadClockKHR %[[#ulong]] %[[#uint_1]]
+; CHECK: OpReadClockKHR %[[#ulong]] %[[#uint_2]]
+; CHECK: OpReadClockKHR %[[#ulong]] %[[#uint_3]]
+; CHECK: OpReadClockKHR %[[#v2uint]] %[[#uint_1]]
+; CHECK: OpReadClockKHR %[[#v2uint]] %[[#uint_2]]
+; CHECK: OpReadClockKHR %[[#v2uint]] %[[#uint_3]]
+; CHECK: OpReadClockKHR %[[#ulong]] %[[#uint_1]]
+; CHECK: OpReadClockKHR %[[#ulong]] %[[#uint_2]]
+; CHECK: OpReadClockKHR %[[#ulong]] %[[#uint_3]]
 
 define dso_local spir_kernel void @test_clocks(ptr addrspace(1) nocapture noundef writeonly align 8 %out64, ptr addrspace(1) nocapture noundef writeonly align 8 %outv2) {
 entry:

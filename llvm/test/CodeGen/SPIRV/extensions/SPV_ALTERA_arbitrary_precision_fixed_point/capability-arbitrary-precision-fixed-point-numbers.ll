@@ -7,65 +7,65 @@
 ; CHECK-DAG: OpExtension "SPV_ALTERA_arbitrary_precision_fixed_point"
 ; CHECK-DAG: OpExtension "SPV_ALTERA_arbitrary_precision_integers"
 
-; CHECK-DAG: %[[Ty_8:[0-9]+]] = OpTypeInt 8 0
-; CHECK-DAG: %[[Ty_13:[0-9]+]] = OpTypeInt 13 0
-; CHECK-DAG: %[[Ty_5:[0-9]+]] = OpTypeInt 5 0
-; CHECK-DAG: %[[Ty_3:[0-9]+]] = OpTypeInt 3 0
-; CHECK-DAG: %[[Ty_11:[0-9]+]] = OpTypeInt 11 0
-; CHECK-DAG: %[[Ty_10:[0-9]+]] = OpTypeInt 10 0
-; CHECK-DAG: %[[Ty_17:[0-9]+]] = OpTypeInt 17 0
-; CHECK-DAG: %[[Ty_35:[0-9]+]] = OpTypeInt 35 0
-; CHECK-DAG: %[[Ty_28:[0-9]+]] = OpTypeInt 28 0
-; CHECK-DAG: %[[Ty_31:[0-9]+]] = OpTypeInt 31 0
-; CHECK-DAG: %[[Ty_40:[0-9]+]] = OpTypeInt 40 0
-; CHECK-DAG: %[[Ty_60:[0-9]+]] = OpTypeInt 60 0
-; CHECK-DAG: %[[Ty_16:[0-9]+]] = OpTypeInt 16 0
-; CHECK-DAG: %[[Ty_64:[0-9]+]] = OpTypeInt 64 0
-; CHECK-DAG: %[[Ty_44:[0-9]+]] = OpTypeInt 44 0
-; CHECK-DAG: %[[Ty_34:[0-9]+]] = OpTypeInt 34 0
-; CHECK-DAG: %[[Ty_51:[0-9]+]] = OpTypeInt 51 0
+; CHECK-DAG: %[[#Ty_8:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#Ty_13:]] = OpTypeInt 13 0
+; CHECK-DAG: %[[#Ty_5:]] = OpTypeInt 5 0
+; CHECK-DAG: %[[#Ty_3:]] = OpTypeInt 3 0
+; CHECK-DAG: %[[#Ty_11:]] = OpTypeInt 11 0
+; CHECK-DAG: %[[#Ty_10:]] = OpTypeInt 10 0
+; CHECK-DAG: %[[#Ty_17:]] = OpTypeInt 17 0
+; CHECK-DAG: %[[#Ty_35:]] = OpTypeInt 35 0
+; CHECK-DAG: %[[#Ty_28:]] = OpTypeInt 28 0
+; CHECK-DAG: %[[#Ty_31:]] = OpTypeInt 31 0
+; CHECK-DAG: %[[#Ty_40:]] = OpTypeInt 40 0
+; CHECK-DAG: %[[#Ty_60:]] = OpTypeInt 60 0
+; CHECK-DAG: %[[#Ty_16:]] = OpTypeInt 16 0
+; CHECK-DAG: %[[#Ty_64:]] = OpTypeInt 64 0
+; CHECK-DAG: %[[#Ty_44:]] = OpTypeInt 44 0
+; CHECK-DAG: %[[#Ty_34:]] = OpTypeInt 34 0
+; CHECK-DAG: %[[#Ty_51:]] = OpTypeInt 51 0
 
-; CHECK:        %[[Sqrt_InId:[0-9]+]] = OpLoad %[[Ty_13]]
-; CHECK-NEXT:  %[[#]] = OpFixedSqrtALTERA %[[Ty_5]] %[[Sqrt_InId]] 0 2 2 0 0
+; CHECK:        %[[#Sqrt_InId:]] = OpLoad %[[#Ty_13]]
+; CHECK-NEXT:  %[[#]] = OpFixedSqrtALTERA %[[#Ty_5]] %[[#Sqrt_InId]] 0 2 2 0 0
 
-; CHECK:        %[[Recip_InId:[0-9]+]] = OpLoad %[[Ty_3]]
-; CHECK-NEXT:  %[[#]] = OpFixedRecipALTERA %[[Ty_8]] %[[Recip_InId]] 1 4 4 0 0
+; CHECK:        %[[#Recip_InId:]] = OpLoad %[[#Ty_3]]
+; CHECK-NEXT:  %[[#]] = OpFixedRecipALTERA %[[#Ty_8]] %[[#Recip_InId]] 1 4 4 0 0
 
-; CHECK:        %[[Rsqrt_InId:[0-9]+]] = OpLoad %[[Ty_11]]
-; CHECK-NEXT:  %[[#]] = OpFixedRsqrtALTERA %[[Ty_10]] %[[Rsqrt_InId]] 0 8 6 0 0
+; CHECK:        %[[#Rsqrt_InId:]] = OpLoad %[[#Ty_11]]
+; CHECK-NEXT:  %[[#]] = OpFixedRsqrtALTERA %[[#Ty_10]] %[[#Rsqrt_InId]] 0 8 6 0 0
 
-; CHECK:        %[[Sin_InId:[0-9]+]] = OpLoad %[[Ty_17]]
-; CHECK-NEXT:  %[[#]] = OpFixedSinALTERA %[[Ty_11]] %[[Sin_InId]] 1 7 5 0 0
+; CHECK:        %[[#Sin_InId:]] = OpLoad %[[#Ty_17]]
+; CHECK-NEXT:  %[[#]] = OpFixedSinALTERA %[[#Ty_11]] %[[#Sin_InId]] 1 7 5 0 0
 
-; CHECK:        %[[Cos_InId:[0-9]+]] = OpLoad %[[Ty_35]]
-; CHECK-NEXT:  %[[#]] = OpFixedCosALTERA %[[Ty_28]] %[[Cos_InId]] 0 9 3 0 0
+; CHECK:        %[[#Cos_InId:]] = OpLoad %[[#Ty_35]]
+; CHECK-NEXT:  %[[#]] = OpFixedCosALTERA %[[#Ty_28]] %[[#Cos_InId]] 0 9 3 0 0
 
-; CHECK:        %[[SinCos_InId:[0-9]+]] = OpLoad %[[Ty_31]]
-; CHECK-NEXT:  %[[#]] = OpFixedSinCosALTERA %[[Ty_40]] %[[SinCos_InId]] 1 10 12 0 0
+; CHECK:        %[[#SinCos_InId:]] = OpLoad %[[#Ty_31]]
+; CHECK-NEXT:  %[[#]] = OpFixedSinCosALTERA %[[#Ty_40]] %[[#SinCos_InId]] 1 10 12 0 0
 
-; CHECK:        %[[SinPi_InId:[0-9]+]] = OpLoad %[[Ty_60]]
-; CHECK-NEXT:  %[[#]] = OpFixedSinPiALTERA %[[Ty_5]] %[[SinPi_InId]] 0 2 2 0 0
+; CHECK:        %[[#SinPi_InId:]] = OpLoad %[[#Ty_60]]
+; CHECK-NEXT:  %[[#]] = OpFixedSinPiALTERA %[[#Ty_5]] %[[#SinPi_InId]] 0 2 2 0 0
 
-; CHECK:        %[[CosPi_InId:[0-9]+]] = OpLoad %[[Ty_28]]
-; CHECK-NEXT:  %[[#]] = OpFixedCosPiALTERA %[[Ty_16]] %[[CosPi_InId]] 0 8 5 0 0
+; CHECK:        %[[#CosPi_InId:]] = OpLoad %[[#Ty_28]]
+; CHECK-NEXT:  %[[#]] = OpFixedCosPiALTERA %[[#Ty_16]] %[[#CosPi_InId]] 0 8 5 0 0
 
-; CHECK:        %[[SinCosPi_InId:[0-9]+]] = OpLoad %[[Ty_13]]
-; CHECK-NEXT:  %[[#]] = OpFixedSinCosPiALTERA %[[Ty_10]] %[[SinCosPi_InId]] 0 2 2 0 0
+; CHECK:        %[[#SinCosPi_InId:]] = OpLoad %[[#Ty_13]]
+; CHECK-NEXT:  %[[#]] = OpFixedSinCosPiALTERA %[[#Ty_10]] %[[#SinCosPi_InId]] 0 2 2 0 0
 
-; CHECK:        %[[Log_InId:[0-9]+]] = OpLoad %[[Ty_64]]
-; CHECK-NEXT:  %[[#]] = OpFixedLogALTERA %[[Ty_44]] %[[Log_InId]] 1 24 22 0 0
+; CHECK:        %[[#Log_InId:]] = OpLoad %[[#Ty_64]]
+; CHECK-NEXT:  %[[#]] = OpFixedLogALTERA %[[#Ty_44]] %[[#Log_InId]] 1 24 22 0 0
 
-; CHECK:        %[[Exp_InId:[0-9]+]] = OpLoad %[[Ty_44]]
-; CHECK-NEXT:  %[[#]] = OpFixedExpALTERA %[[Ty_34]] %[[Exp_InId]] 0 20 20 0 0
+; CHECK:        %[[#Exp_InId:]] = OpLoad %[[#Ty_44]]
+; CHECK-NEXT:  %[[#]] = OpFixedExpALTERA %[[#Ty_34]] %[[#Exp_InId]] 0 20 20 0 0
 
-; CHECK:        %[[SinCos_InId:[0-9]+]] = OpLoad %[[Ty_34]]
-; CHECK-NEXT:  %[[SinCos_ResultId:[0-9]+]] = OpFixedSinCosALTERA %[[Ty_51]] %[[SinCos_InId]] 1 3 2 0 0
-; CHECK-NEXT:        OpStore %[[#]] %[[SinCos_ResultId]]
+; CHECK:        %[[#SinCos_InId:]] = OpLoad %[[#Ty_34]]
+; CHECK-NEXT:  %[[#SinCos_ResultId:]] = OpFixedSinCosALTERA %[[#Ty_51]] %[[#SinCos_InId]] 1 3 2 0 0
+; CHECK-NEXT:        OpStore %[[#]] %[[#SinCos_ResultId]]
 
-; CHECK:       %[[ResId:[0-9]+]] = OpLoad %[[Ty_51]]
-; CHECK-NEXT:  OpStore %[[PtrId:[0-9]+]] %[[ResId]]
-; CHECK-NEXT:  %[[ExpInId2:[0-9]+]] = OpLoad %[[Ty_51]] %[[PtrId]]
-; CHECK-NEXT:  %[[#]] = OpFixedExpALTERA %[[Ty_51]] %[[ExpInId2]] 0 20 20 0 0
+; CHECK:       %[[#ResId:]] = OpLoad %[[#Ty_51]]
+; CHECK-NEXT:  OpStore %[[#PtrId:]] %[[#ResId]]
+; CHECK-NEXT:  %[[#ExpInId2:]] = OpLoad %[[#Ty_51]] %[[#PtrId]]
+; CHECK-NEXT:  %[[#]] = OpFixedExpALTERA %[[#Ty_51]] %[[#ExpInId2]] 0 20 20 0 0
 
 %"class._ZTSZ4mainE3$_0.anon" = type { i8 }
 

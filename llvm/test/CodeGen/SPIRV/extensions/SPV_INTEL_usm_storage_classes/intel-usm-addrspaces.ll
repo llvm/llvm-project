@@ -8,9 +8,9 @@
 
 ; CHECK-SPIRV-EXT: Capability USMStorageClassesINTEL
 ; CHECK-SPIRV-WITHOUT-NOT: Capability USMStorageClassesINTEL
-; CHECK-SPIRV-EXT-DAG: %[[DevTy:[0-9]+]] = OpTypePointer DeviceOnlyINTEL %[[#]]
-; CHECK-SPIRV-EXT-DAG: %[[HostTy:[0-9]+]] = OpTypePointer HostOnlyINTEL %[[#]]
-; CHECK-SPIRV-DAG: %[[CrsWrkTy:[0-9]+]] = OpTypePointer CrossWorkgroup %[[#]]
+; CHECK-SPIRV-EXT-DAG: %[[#DevTy:]] = OpTypePointer DeviceOnlyINTEL %[[#]]
+; CHECK-SPIRV-EXT-DAG: %[[#HostTy:]] = OpTypePointer HostOnlyINTEL %[[#]]
+; CHECK-SPIRV-DAG: %[[#CrsWrkTy:]] = OpTypePointer CrossWorkgroup %[[#]]
 
 target datalayout = "e-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:256-v512:512-v1024:1024-n8:16:32:64"
 target triple = "spir64-unknown-unknown"
@@ -20,10 +20,10 @@ entry:
   ret void
 }
 
-; CHECK-SPIRV: %[[Ptr1:[0-9]+]] = OpLoad %[[CrsWrkTy]] %[[#]]
-; CHECK-SPIRV-EXT: %[[CastedPtr1:[0-9]+]] = OpCrossWorkgroupCastToPtrINTEL %[[DevTy]] %[[Ptr1]]
+; CHECK-SPIRV: %[[#Ptr1:]] = OpLoad %[[#CrsWrkTy]] %[[#]]
+; CHECK-SPIRV-EXT: %[[#CastedPtr1:]] = OpCrossWorkgroupCastToPtrINTEL %[[#DevTy]] %[[#Ptr1]]
 ; CHECK-SPIRV-WITHOUT-NOT: OpCrossWorkgroupCastToPtrINTEL
-; CHECK-SPIRV-EXT: OpStore %[[#]] %[[CastedPtr1]]
+; CHECK-SPIRV-EXT: OpStore %[[#]] %[[#CastedPtr1]]
 define spir_func void @test1(ptr addrspace(1) %arg_glob, ptr addrspace(5) %arg_dev) {
 entry:
   %arg_glob.addr = alloca ptr addrspace(1), align 4
@@ -36,10 +36,10 @@ entry:
   ret void
 }
 
-; CHECK-SPIRV: %[[Ptr2:[0-9]+]] = OpLoad %[[CrsWrkTy]] %[[#]]
-; CHECK-SPIRV-EXT: %[[CastedPtr2:[0-9]+]] = OpCrossWorkgroupCastToPtrINTEL %[[HostTy]] %[[Ptr2]]
+; CHECK-SPIRV: %[[#Ptr2:]] = OpLoad %[[#CrsWrkTy]] %[[#]]
+; CHECK-SPIRV-EXT: %[[#CastedPtr2:]] = OpCrossWorkgroupCastToPtrINTEL %[[#HostTy]] %[[#Ptr2]]
 ; CHECK-SPIRV-WITHOUT-NOT: OpCrossWorkgroupCastToPtrINTEL
-; CHECK-SPIRV-EXT: OpStore %[[#]] %[[CastedPtr2]]
+; CHECK-SPIRV-EXT: OpStore %[[#]] %[[#CastedPtr2]]
 define spir_func void @test2(ptr addrspace(1) %arg_glob, ptr addrspace(6) %arg_host) {
 entry:
   %arg_glob.addr = alloca ptr addrspace(1), align 4
@@ -52,10 +52,10 @@ entry:
   ret void
 }
 
-; CHECK-SPIRV-EXT: %[[Ptr3:[0-9]+]] = OpLoad %[[DevTy]] %[[#]]
-; CHECK-SPIRV-EXT: %[[CastedPtr3:[0-9]+]] = OpPtrCastToCrossWorkgroupINTEL %[[CrsWrkTy]] %[[Ptr3]]
+; CHECK-SPIRV-EXT: %[[#Ptr3:]] = OpLoad %[[#DevTy]] %[[#]]
+; CHECK-SPIRV-EXT: %[[#CastedPtr3:]] = OpPtrCastToCrossWorkgroupINTEL %[[#CrsWrkTy]] %[[#Ptr3]]
 ; CHECK-SPIRV-WITHOUT-NOT: OpPtrCastToCrossWorkgroupINTEL
-; CHECK-SPIRV-EXT: OpStore %[[#]] %[[CastedPtr3]]
+; CHECK-SPIRV-EXT: OpStore %[[#]] %[[#CastedPtr3]]
 define spir_func void @test3(ptr addrspace(1) %arg_glob, ptr addrspace(5) %arg_dev) {
 entry:
   %arg_glob.addr = alloca ptr addrspace(1), align 4
@@ -68,10 +68,10 @@ entry:
   ret void
 }
 
-; CHECK-SPIRV-EXT: %[[Ptr4:[0-9]+]] = OpLoad %[[HostTy]] %[[#]]
-; CHECK-SPIRV-EXT: %[[CastedPtr4:[0-9]+]] = OpPtrCastToCrossWorkgroupINTEL %[[CrsWrkTy]] %[[Ptr4]]
+; CHECK-SPIRV-EXT: %[[#Ptr4:]] = OpLoad %[[#HostTy]] %[[#]]
+; CHECK-SPIRV-EXT: %[[#CastedPtr4:]] = OpPtrCastToCrossWorkgroupINTEL %[[#CrsWrkTy]] %[[#Ptr4]]
 ; CHECK-SPIRV-WITHOUT-NOT: OpPtrCastToCrossWorkgroupINTEL
-; CHECK-SPIRV-EXT: OpStore %[[#]] %[[CastedPtr4]]
+; CHECK-SPIRV-EXT: OpStore %[[#]] %[[#CastedPtr4]]
 define spir_func void @test4(ptr addrspace(1) %arg_glob, ptr addrspace(6) %arg_host) {
 entry:
   %arg_glob.addr = alloca ptr addrspace(1), align 4

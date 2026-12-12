@@ -4,20 +4,20 @@
 ; Bar is a typedef of the typedef Foo (Bar -> Foo -> int). Foo is emitted
 ; first, so Bar uses it as its Base Type.
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[i32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_int:%[0-9]+]] = OpString "int"
-; CHECK-SPIRV-DAG: [[str_foo:%[0-9]+]] = OpString "Foo"
-; CHECK-SPIRV-DAG: [[str_bar:%[0-9]+]] = OpString "Bar"
-; CHECK-SPIRV-DAG: [[c0:%[0-9]+]] = OpConstant [[i32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[c2:%[0-9]+]] = OpConstant [[i32]] 2{{$}}
-; CHECK-SPIRV-DAG: [[ds:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugSource
-; CHECK-SPIRV-DAG: [[cu:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugCompilationUnit
-; CHECK-SPIRV-DAG: [[basic_int:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_int]]
-; CHECK-SPIRV: [[foo:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypedef [[str_foo]] [[basic_int]] [[ds]] [[c2]] [[c0]] [[cu]]{{$}}
-; CHECK-SPIRV: [[c3:%[0-9]+]] = OpConstant [[i32]] 3{{$}}
-; CHECK-SPIRV: OpExtInst [[void]] [[ext]] DebugTypedef [[str_bar]] [[foo]] [[ds]] [[c3]] [[c0]] [[cu]]{{$}}
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#i32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_int:]] = OpString "int"
+; CHECK-SPIRV-DAG: %[[#str_foo:]] = OpString "Foo"
+; CHECK-SPIRV-DAG: %[[#str_bar:]] = OpString "Bar"
+; CHECK-SPIRV-DAG: %[[#c0:]] = OpConstant %[[#i32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#c2:]] = OpConstant %[[#i32]] 2{{$}}
+; CHECK-SPIRV-DAG: %[[#ds:]] = OpExtInst %[[#void]] %[[#ext]] DebugSource
+; CHECK-SPIRV-DAG: %[[#cu:]] = OpExtInst %[[#void]] %[[#ext]] DebugCompilationUnit
+; CHECK-SPIRV-DAG: %[[#basic_int:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_int]]
+; CHECK-SPIRV: %[[#foo:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypedef %[[#str_foo]] %[[#basic_int]] %[[#ds]] %[[#c2]] %[[#c0]] %[[#cu]]{{$}}
+; CHECK-SPIRV: %[[#c3:]] = OpConstant %[[#i32]] 3{{$}}
+; CHECK-SPIRV: OpExtInst %[[#void]] %[[#ext]] DebugTypedef %[[#str_bar]] %[[#foo]] %[[#ds]] %[[#c3]] %[[#c0]] %[[#cu]]{{$}}
 
 define spir_func void @test() !dbg !6 {
 entry:

@@ -22,7 +22,7 @@ entry:
   %src0 = load <2 x i32>, ptr addrspace(11) %src0_ptr, align 8
   %src1_ptr = tail call noundef align 8 dereferenceable(8) ptr addrspace(11) @llvm.spv.resource.getpointer(target("spirv.VulkanBuffer", [0 x <2 x i32>], 12, 0) %in_buffer_handle, i32 1)
   %src1 = load <2 x i32>, ptr addrspace(11) %src1_ptr, align 8
-; CHECK: %[[#tmp:]] = OpVectorShuffle %[[#v4_uint]] {{%[0-9]+}} {{%[0-9]+}} 0 2 1 3
+; CHECK: %[[#tmp:]] = OpVectorShuffle %[[#v4_uint]] %[[#]] %[[#]] 0 2 1 3
   %shuffled = shufflevector <2 x i32> %src0, <2 x i32> %src1, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
 ; CHECK: %[[#access:]] = OpAccessChain {{.*}}
   %dst_ptr = tail call noundef align 16 dereferenceable(16) ptr addrspace(11) @llvm.spv.resource.getpointer(target("spirv.VulkanBuffer", [0 x <2 x double>], 12, 1) %out_buffer_handle, i32 0)
@@ -39,10 +39,10 @@ entry:
 
 define void @main2() local_unnamed_addr #0 {
 entry:
-; CHECK:  %[[LOAD:[0-9]+]] = OpLoad %[[#v2_double]] {{.*}}
-; CHECK:  %[[BITCAST1:[0-9]+]] = OpBitcast %[[#v4_uint]] %[[LOAD]]
-; CHECK:  %[[BITCAST2:[0-9]+]] = OpBitcast %[[#v2_double]] %[[BITCAST1]]
-; CHECK: OpStore {{%[0-9]+}} %[[BITCAST2]] {{.*}}
+; CHECK:  %[[#LOAD:]] = OpLoad %[[#v2_double]] {{.*}}
+; CHECK:  %[[#BITCAST1:]] = OpBitcast %[[#v4_uint]] %[[#LOAD]]
+; CHECK:  %[[#BITCAST2:]] = OpBitcast %[[#v2_double]] %[[#BITCAST1]]
+; CHECK: OpStore %[[#]] %[[#BITCAST2]] {{.*}}
 
   %out_buffer_handle = tail call target("spirv.VulkanBuffer", [0 x <2 x double>], 12, 1) @llvm.spv.resource.handlefrombinding(i32 0, i32 2, i32 1, i32 0, ptr nonnull @.str.2)
   %src_ptr = tail call noundef align 16 dereferenceable(16) ptr addrspace(11) @llvm.spv.resource.getpointer(target("spirv.VulkanBuffer", [0 x <2 x double>], 12, 1) %out_buffer_handle, i32 0)
@@ -57,10 +57,10 @@ entry:
 
 define void @main3() local_unnamed_addr #0 {
 entry:
-; CHECK:       %[[LOAD3:[0-9]+]] = OpLoad %[[#v4_float]] {{.*}}
-; CHECK-NEXT:  %[[BITCAST3:[0-9]+]] = OpBitcast %[[#v4_uint]] %[[LOAD3]]
-; CHECK-NEXT:  %[[SHUFFLE3:[0-9]+]] = OpVectorShuffle %[[#v2_uint]] %[[BITCAST3]] %[[BITCAST3]] 0 1
-; CHECK:       OpStore {{%[0-9]+}} %[[SHUFFLE3]] {{.*}}
+; CHECK:       %[[#LOAD3:]] = OpLoad %[[#v4_float]] {{.*}}
+; CHECK-NEXT:  %[[#BITCAST3:]] = OpBitcast %[[#v4_uint]] %[[#LOAD3]]
+; CHECK-NEXT:  %[[#SHUFFLE3:]] = OpVectorShuffle %[[#v2_uint]] %[[#BITCAST3]] %[[#BITCAST3]] 0 1
+; CHECK:       OpStore %[[#]] %[[#SHUFFLE3]] {{.*}}
 
   %in_buffer_handle = tail call target("spirv.VulkanBuffer", [0 x <4 x float>], 12, 0) @llvm.spv.resource.handlefrombinding(i32 1, i32 0, i32 1, i32 0, ptr nonnull @.str.3)
   %out_buffer_handle = tail call target("spirv.VulkanBuffer", [0 x <2 x i32>], 12, 0) @llvm.spv.resource.handlefrombinding(i32 1, i32 1, i32 1, i32 0, ptr nonnull @.str.4)
@@ -79,10 +79,10 @@ entry:
 
 define void @main4() local_unnamed_addr #0 {
 entry:
-; CHECK:       %[[LOAD:[0-9]+]] = OpLoad %[[#v3_uint]] {{.*}}
-; CHECK-NEXT:  %[[SHUFFLE:[0-9]+]] = OpVectorShuffle %[[#v4_uint]] %[[LOAD]] %[[LOAD]] 0 1 2 0xFFFFFFFF{{.*}}
-; CHECK-NEXT:  %[[BITCAST:[0-9]+]] = OpBitcast %[[#v2_ulong]] %[[SHUFFLE]]{{.*}}
-; CHECK:       OpStore {{%[0-9]+}} %[[BITCAST]] {{.*}}
+; CHECK:       %[[#LOAD:]] = OpLoad %[[#v3_uint]] {{.*}}
+; CHECK-NEXT:  %[[#SHUFFLE:]] = OpVectorShuffle %[[#v4_uint]] %[[#LOAD]] %[[#LOAD]] 0 1 2 0xFFFFFFFF{{.*}}
+; CHECK-NEXT:  %[[#BITCAST:]] = OpBitcast %[[#v2_ulong]] %[[#SHUFFLE]]{{.*}}
+; CHECK:       OpStore %[[#]] %[[#BITCAST]] {{.*}}
 
   %in_buffer_handle = tail call target("spirv.VulkanBuffer", [0 x <3 x i32>], 12, 0) @llvm.spv.resource.handlefrombinding(i32 0, i32 0, i32 1, i32 0, ptr nonnull @.str.in)
   %out_buffer_handle = tail call target("spirv.VulkanBuffer", [0 x <2 x i64>], 12, 0) @llvm.spv.resource.handlefrombinding(i32 0, i32 1, i32 1, i32 0, ptr nonnull @.str.out)

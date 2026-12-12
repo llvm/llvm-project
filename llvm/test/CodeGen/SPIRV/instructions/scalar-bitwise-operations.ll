@@ -1,17 +1,17 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv32-unknown-unknown %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv32-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: OpName [[SCALAR_SHL:%.+]] "scalar_shl"
-; CHECK-DAG: OpName [[SCALAR_LSHR:%.+]] "scalar_lshr"
-; CHECK-DAG: OpName [[SCALAR_ASHR:%.+]] "scalar_ashr"
-; CHECK-DAG: OpName [[SCALAR_AND:%.+]] "scalar_and"
-; CHECK-DAG: OpName [[SCALAR_OR:%.+]] "scalar_or"
-; CHECK-DAG: OpName [[SCALAR_XOR:%.+]] "scalar_xor"
+; CHECK-DAG: OpName %[[#SCALAR_SHL:]] "scalar_shl"
+; CHECK-DAG: OpName %[[#SCALAR_LSHR:]] "scalar_lshr"
+; CHECK-DAG: OpName %[[#SCALAR_ASHR:]] "scalar_ashr"
+; CHECK-DAG: OpName %[[#SCALAR_AND:]] "scalar_and"
+; CHECK-DAG: OpName %[[#SCALAR_OR:]] "scalar_or"
+; CHECK-DAG: OpName %[[#SCALAR_XOR:]] "scalar_xor"
 
 ; CHECK-NOT: DAG-FENCE
 
-; CHECK-DAG: [[SCALAR:%.+]] = OpTypeInt 32
-; CHECK-DAG: [[SCALAR_FN:%.+]] = OpTypeFunction [[SCALAR]] [[SCALAR]] [[SCALAR]]
+; CHECK-DAG: %[[#SCALAR:]] = OpTypeInt 32
+; CHECK-DAG: %[[#SCALAR_FN:]] = OpTypeFunction %[[#SCALAR]] %[[#SCALAR]] %[[#SCALAR]]
 
 ; CHECK-NOT: DAG-FENCE
 
@@ -22,12 +22,12 @@ define i32 @scalar_shl(i32 %a, i32 %b) {
     ret i32 %c
 }
 
-; CHECK:      [[SCALAR_SHL]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_SHL]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpShiftLeftLogical [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpShiftLeftLogical %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -37,12 +37,12 @@ define i32 @scalar_lshr(i32 %a, i32 %b) {
     ret i32 %c
 }
 
-; CHECK:      [[SCALAR_LSHR]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_LSHR]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpShiftRightLogical [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpShiftRightLogical %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -52,12 +52,12 @@ define i32 @scalar_ashr(i32 %a, i32 %b) {
     ret i32 %c
 }
 
-; CHECK:      [[SCALAR_ASHR]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_ASHR]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpShiftRightArithmetic [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpShiftRightArithmetic %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -67,12 +67,12 @@ define i32 @scalar_and(i32 %a, i32 %b) {
     ret i32 %c
 }
 
-; CHECK:      [[SCALAR_AND]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_AND]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpBitwiseAnd [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpBitwiseAnd %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -82,12 +82,12 @@ define i32 @scalar_or(i32 %a, i32 %b) {
     ret i32 %c
 }
 
-; CHECK:      [[SCALAR_OR]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_OR]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpBitwiseOr [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpBitwiseOr %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd
 
 
@@ -97,10 +97,10 @@ define i32 @scalar_xor(i32 %a, i32 %b) {
     ret i32 %c
 }
 
-; CHECK:      [[SCALAR_XOR]] = OpFunction [[SCALAR]] None [[SCALAR_FN]]
-; CHECK-NEXT: [[A:%.+]] = OpFunctionParameter [[SCALAR]]
-; CHECK-NEXT: [[B:%.+]] = OpFunctionParameter [[SCALAR]]
+; CHECK:      %[[#SCALAR_XOR]] = OpFunction %[[#SCALAR]] None %[[#SCALAR_FN]]
+; CHECK-NEXT: %[[#A:]] = OpFunctionParameter %[[#SCALAR]]
+; CHECK-NEXT: %[[#B:]] = OpFunctionParameter %[[#SCALAR]]
 ; CHECK:      OpLabel
-; CHECK:      [[C:%.+]] = OpBitwiseXor [[SCALAR]] [[A]] [[B]]
-; CHECK:      OpReturnValue [[C]]
+; CHECK:      %[[#C:]] = OpBitwiseXor %[[#SCALAR]] %[[#A]] %[[#B]]
+; CHECK:      OpReturnValue %[[#C]]
 ; CHECK-NEXT: OpFunctionEnd

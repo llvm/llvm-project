@@ -1,41 +1,41 @@
 ; RUN: llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv-unknown-vulkan-compute %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: %[[FLOAT:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[VEC4:[0-9]+]] = OpTypeVector %[[FLOAT]] 4
-; CHECK-DAG: %[[PTR_VEC4:[0-9]+]] = OpTypePointer Uniform %[[VEC4]]
-; CHECK-DAG: %[[INT:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[ZERO:[0-9]+]] = OpConstant %[[INT]] 0{{$}}
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VEC4:]] = OpTypeVector %[[#FLOAT]] 4
+; CHECK-DAG: %[[#PTR_VEC4:]] = OpTypePointer Uniform %[[#VEC4]]
+; CHECK-DAG: %[[#INT:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#ZERO:]] = OpConstant %[[#INT]] 0{{$}}
 
-; CHECK-DAG: %[[STRUCT_MATRIX:[0-9]+]] = OpTypeStruct %[[VEC4]] %[[VEC4]] %[[VEC4]] %[[VEC4]]
-; CHECK-DAG: %[[PTR_MATRIX:[0-9]+]] = OpTypePointer Uniform %[[STRUCT_MATRIX]]
-; CHECK-DAG: %[[PTR_FLOAT:[0-9]+]] = OpTypePointer Uniform %[[FLOAT]]
+; CHECK-DAG: %[[#STRUCT_MATRIX:]] = OpTypeStruct %[[#VEC4]] %[[#VEC4]] %[[#VEC4]] %[[#VEC4]]
+; CHECK-DAG: %[[#PTR_MATRIX:]] = OpTypePointer Uniform %[[#STRUCT_MATRIX]]
+; CHECK-DAG: %[[#PTR_FLOAT:]] = OpTypePointer Uniform %[[#FLOAT]]
 
-; CHECK-DAG: %[[STRUCT_MYSTRUCT:[0-9]+]] = OpTypeStruct %[[STRUCT_MATRIX]] %[[STRUCT_MATRIX]] %[[STRUCT_MATRIX]]
+; CHECK-DAG: %[[#STRUCT_MYSTRUCT:]] = OpTypeStruct %[[#STRUCT_MATRIX]] %[[#STRUCT_MATRIX]] %[[#STRUCT_MATRIX]]
 
-; CHECK-DAG: %[[PTR_MYSTRUCT:[0-9]+]] = OpTypePointer Uniform %[[STRUCT_MYSTRUCT]]
-; CHECK-DAG: %[[STRUCT_INNER:[0-9]+]] = OpTypeStruct %[[STRUCT_MYSTRUCT]] %[[FLOAT]]
+; CHECK-DAG: %[[#PTR_MYSTRUCT:]] = OpTypePointer Uniform %[[#STRUCT_MYSTRUCT]]
+; CHECK-DAG: %[[#STRUCT_INNER:]] = OpTypeStruct %[[#STRUCT_MYSTRUCT]] %[[#FLOAT]]
 
-; CHECK-DAG: %[[STRUCT_CBUFFER:[0-9]+]] = OpTypeStruct %[[STRUCT_INNER]]
-; CHECK-DAG: %[[PTR_CBUFFER:[0-9]+]] = OpTypePointer Uniform %[[STRUCT_CBUFFER]]
+; CHECK-DAG: %[[#STRUCT_CBUFFER:]] = OpTypeStruct %[[#STRUCT_INNER]]
+; CHECK-DAG: %[[#PTR_CBUFFER:]] = OpTypePointer Uniform %[[#STRUCT_CBUFFER]]
 
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_CBUFFER]] 0 Offset 0
-; CHECK-DAG: OpDecorate %[[STRUCT_CBUFFER]] Block
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_INNER]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_INNER]] 1 Offset 192
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_MYSTRUCT]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_MYSTRUCT]] 1 Offset 64
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_MYSTRUCT]] 2 Offset 128
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_MATRIX]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_MATRIX]] 1 Offset 16
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_MATRIX]] 2 Offset 32
-; CHECK-DAG: OpMemberDecorate %[[STRUCT_MATRIX]] 3 Offset 48
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_CBUFFER]] 0 Offset 0
+; CHECK-DAG: OpDecorate %[[#STRUCT_CBUFFER]] Block
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_INNER]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_INNER]] 1 Offset 192
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_MYSTRUCT]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_MYSTRUCT]] 1 Offset 64
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_MYSTRUCT]] 2 Offset 128
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_MATRIX]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_MATRIX]] 1 Offset 16
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_MATRIX]] 2 Offset 32
+; CHECK-DAG: OpMemberDecorate %[[#STRUCT_MATRIX]] 3 Offset 48
 
-; CHECK-DAG: %[[ONE:[0-9]+]] = OpConstant %[[INT]] 1{{$}}
-; CHECK-DAG: %[[TWO:[0-9]+]] = OpConstant %[[INT]] 2{{$}}
-; CHECK-DAG: %[[THREE:[0-9]+]] = OpConstant %[[INT]] 3{{$}}
+; CHECK-DAG: %[[#ONE:]] = OpConstant %[[#INT]] 1{{$}}
+; CHECK-DAG: %[[#TWO:]] = OpConstant %[[#INT]] 2{{$}}
+; CHECK-DAG: %[[#THREE:]] = OpConstant %[[#INT]] 3{{$}}
 
-; CHECK: %[[CBUFFER:[0-9]+]] = OpVariable %[[PTR_CBUFFER]] Uniform
+; CHECK: %[[#CBUFFER:]] = OpVariable %[[#PTR_CBUFFER]] Uniform
 
 %__cblayout_MyCBuffer = type <{ %MyStruct, float }>
 %MyStruct = type <{ %MyMatrix, %MyMatrix, %MyMatrix }>
@@ -53,9 +53,9 @@ declare <4 x float> @llvm.fmuladd.v4f32(<4 x float>, <4 x float>, <4 x float>)
 
 define void @main() #3 {
 entry:
-; CHECK: %[[COPY:[0-9]+]] = OpCopyObject %[[PTR_CBUFFER]] %[[CBUFFER]]
-; CHECK: %[[PTR_STRUCT:[0-9]+]] = OpAccessChain %[[PTR_MYSTRUCT]] %[[COPY]] %[[ZERO]] %[[ZERO]]
-; CHECK: %[[PTR_FLOAT_VAL:[0-9]+]] = OpAccessChain %[[PTR_FLOAT]] %[[COPY]] %[[ZERO]] %[[ONE]]
+; CHECK: %[[#COPY:]] = OpCopyObject %[[#PTR_CBUFFER]] %[[#CBUFFER]]
+; CHECK: %[[#PTR_STRUCT:]] = OpAccessChain %[[#PTR_MYSTRUCT]] %[[#COPY]] %[[#ZERO]] %[[#ZERO]]
+; CHECK: %[[#PTR_FLOAT_VAL:]] = OpAccessChain %[[#PTR_FLOAT]] %[[#COPY]] %[[#ZERO]] %[[#ONE]]
   %MyCBuffer.cb_h.i.i = tail call target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) @llvm.spv.resource.handlefrombinding.tspirv.VulkanBuffer_s___cblayout_MyCBuffers_2_0t(i32 0, i32 0, i32 1, i32 0, ptr nonnull @MyCBuffer.str)
   store target("spirv.VulkanBuffer", %__cblayout_MyCBuffer, 2, 0) %MyCBuffer.cb_h.i.i, ptr @MyCBuffer.cb, align 8
 
@@ -66,16 +66,16 @@ entry:
   %conv2.i = uitofp i32 %2 to float
   %3 = insertelement <4 x float> poison, float %conv.i, i64 0
 
-; CHECK: %[[PTR_M0_V0:[0-9]+]] = OpAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[ZERO]] %[[ZERO]]
-; CHECK: %[[VAL_M0_V0:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M0_V0]]
+; CHECK: %[[#PTR_M0_V0:]] = OpAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#ZERO]] %[[#ZERO]]
+; CHECK: %[[#VAL_M0_V0:]] = OpLoad %[[#VEC4]] %[[#PTR_M0_V0]]
   %4 = load <4 x float>, ptr addrspace(12) @transforms, align 16
 
-; CHECK: %[[PTR_M0_V1:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[ZERO]] %[[ONE]]
-; CHECK: %[[VAL_M0_V1:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M0_V1]]
+; CHECK: %[[#PTR_M0_V1:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#ZERO]] %[[#ONE]]
+; CHECK: %[[#VAL_M0_V1:]] = OpLoad %[[#VEC4]] %[[#PTR_M0_V1]]
   %5 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 16), align 16
 
-; CHECK: %[[PTR_M0_V3:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[ZERO]] %[[THREE]]
-; CHECK: %[[VAL_M0_V3:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M0_V3]]
+; CHECK: %[[#PTR_M0_V3:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#ZERO]] %[[#THREE]]
+; CHECK: %[[#VAL_M0_V3:]] = OpLoad %[[#VEC4]] %[[#PTR_M0_V3]]
   %6 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 48), align 16
 
   %splat.splat.i18.i = shufflevector <4 x float> %3, <4 x float> poison, <4 x i32> zeroinitializer
@@ -84,18 +84,18 @@ entry:
   %mul3.i20.i = fmul reassoc nnan ninf nsz arcp afn <4 x float> %splat.splat2.i19.i, %5
   %8 = tail call reassoc nnan ninf nsz arcp afn <4 x float> @llvm.fmuladd.v4f32(<4 x float> %splat.splat.i18.i, <4 x float> nofpclass(nan inf) %4, <4 x float> %mul3.i20.i)
   %9 = fadd reassoc nnan ninf nsz arcp afn <4 x float> %8, %6
-; CHECK: %[[PTR_M1:[0-9]+]] = OpInBoundsAccessChain %[[PTR_MATRIX]] %[[PTR_STRUCT]] %[[ONE]]
-; CHECK: %[[PTR_M1_V0:[0-9]+]] = OpAccessChain %[[PTR_VEC4]] %[[PTR_M1]] %[[ZERO]]
-; CHECK: %[[VAL_M1_V0:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M1_V0]]
+; CHECK: %[[#PTR_M1:]] = OpInBoundsAccessChain %[[#PTR_MATRIX]] %[[#PTR_STRUCT]] %[[#ONE]]
+; CHECK: %[[#PTR_M1_V0:]] = OpAccessChain %[[#PTR_VEC4]] %[[#PTR_M1]] %[[#ZERO]]
+; CHECK: %[[#VAL_M1_V0:]] = OpLoad %[[#VEC4]] %[[#PTR_M1_V0]]
   %10 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 64), align 16
-; CHECK: %[[PTR_M1_V1:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[ONE]] %[[ONE]]
-; CHECK: %[[VAL_M1_V1:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M1_V1]]
+; CHECK: %[[#PTR_M1_V1:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#ONE]] %[[#ONE]]
+; CHECK: %[[#VAL_M1_V1:]] = OpLoad %[[#VEC4]] %[[#PTR_M1_V1]]
   %11 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 80), align 16
-; CHECK: %[[PTR_M1_V2:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[ONE]] %[[TWO]]
-; CHECK: %[[VAL_M1_V2:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M1_V2]]
+; CHECK: %[[#PTR_M1_V2:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#ONE]] %[[#TWO]]
+; CHECK: %[[#VAL_M1_V2:]] = OpLoad %[[#VEC4]] %[[#PTR_M1_V2]]
   %12 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 96), align 16
-; CHECK: %[[PTR_M1_V3:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[ONE]] %[[THREE]]
-; CHECK: %[[VAL_M1_V3:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M1_V3]]
+; CHECK: %[[#PTR_M1_V3:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#ONE]] %[[#THREE]]
+; CHECK: %[[#VAL_M1_V3:]] = OpLoad %[[#VEC4]] %[[#PTR_M1_V3]]
   %13 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 112), align 16
   %splat.splat.i13.i = shufflevector <4 x float> %9, <4 x float> poison, <4 x i32> zeroinitializer
   %splat.splat2.i14.i = shufflevector <4 x float> %9, <4 x float> poison, <4 x i32> <i32 1, i32 1, i32 1, i32 1>
@@ -105,18 +105,18 @@ entry:
   %15 = tail call reassoc nnan ninf nsz arcp afn <4 x float> @llvm.fmuladd.v4f32(<4 x float> %splat.splat5.i16.i, <4 x float> nofpclass(nan inf) %12, <4 x float> %14)
   %splat.splat7.i17.i = shufflevector <4 x float> %9, <4 x float> poison, <4 x i32> <i32 3, i32 3, i32 3, i32 3>
   %16 = tail call reassoc nnan ninf nsz arcp afn noundef <4 x float> @llvm.fmuladd.v4f32(<4 x float> %splat.splat7.i17.i, <4 x float> nofpclass(nan inf) %13, <4 x float> %15)
-; CHECK: %[[PTR_M2:[0-9]+]] = OpInBoundsAccessChain %[[PTR_MATRIX]] %[[PTR_STRUCT]] %[[TWO]]
-; CHECK: %[[PTR_M2_V0:[0-9]+]] = OpAccessChain %[[PTR_VEC4]] %[[PTR_M2]] %[[ZERO]]
-; CHECK: %[[VAL_M2_V0:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M2_V0]]
+; CHECK: %[[#PTR_M2:]] = OpInBoundsAccessChain %[[#PTR_MATRIX]] %[[#PTR_STRUCT]] %[[#TWO]]
+; CHECK: %[[#PTR_M2_V0:]] = OpAccessChain %[[#PTR_VEC4]] %[[#PTR_M2]] %[[#ZERO]]
+; CHECK: %[[#VAL_M2_V0:]] = OpLoad %[[#VEC4]] %[[#PTR_M2_V0]]
   %17 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 128), align 16
-; CHECK: %[[PTR_M2_V1:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[TWO]] %[[ONE]]
-; CHECK: %[[VAL_M2_V1:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M2_V1]]
+; CHECK: %[[#PTR_M2_V1:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#TWO]] %[[#ONE]]
+; CHECK: %[[#VAL_M2_V1:]] = OpLoad %[[#VEC4]] %[[#PTR_M2_V1]]
   %18 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 144), align 16
-; CHECK: %[[PTR_M2_V2:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[TWO]] %[[TWO]]
-; CHECK: %[[VAL_M2_V2:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M2_V2]]
+; CHECK: %[[#PTR_M2_V2:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#TWO]] %[[#TWO]]
+; CHECK: %[[#VAL_M2_V2:]] = OpLoad %[[#VEC4]] %[[#PTR_M2_V2]]
   %19 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 160), align 16
-; CHECK: %[[PTR_M2_V3:[0-9]+]] = OpInBoundsAccessChain %[[PTR_VEC4]] %[[PTR_STRUCT]] %[[TWO]] %[[THREE]]
-; CHECK: %[[VAL_M2_V3:[0-9]+]] = OpLoad %[[VEC4]] %[[PTR_M2_V3]]
+; CHECK: %[[#PTR_M2_V3:]] = OpInBoundsAccessChain %[[#PTR_VEC4]] %[[#PTR_STRUCT]] %[[#TWO]] %[[#THREE]]
+; CHECK: %[[#VAL_M2_V3:]] = OpLoad %[[#VEC4]] %[[#PTR_M2_V3]]
   %20 = load <4 x float>, ptr addrspace(12) getelementptr inbounds nuw (i8, ptr addrspace(12) @transforms, i64 176), align 16
   %splat.splat.i.i = shufflevector <4 x float> %16, <4 x float> poison, <4 x i32> zeroinitializer
   %splat.splat2.i.i = shufflevector <4 x float> %16, <4 x float> poison, <4 x i32> <i32 1, i32 1, i32 1, i32 1>
@@ -127,16 +127,16 @@ entry:
   %splat.splat7.i.i = shufflevector <4 x float> %16, <4 x float> poison, <4 x i32> <i32 3, i32 3, i32 3, i32 3>
   %23 = tail call reassoc nnan ninf nsz arcp afn noundef <4 x float> @llvm.fmuladd.v4f32(<4 x float> %splat.splat7.i.i, <4 x float> nofpclass(nan inf) %20, <4 x float> %22)
   %24 = load float, ptr addrspace(12) @blend, align 4
-; CHECK: %[[VAL_FLOAT:[0-9]+]] = OpLoad %[[FLOAT]] %[[PTR_FLOAT_VAL]]
-; CHECK: %[[SPLAT_INS:[0-9]+]] = OpCompositeInsert %[[VEC4]] %[[VAL_FLOAT]] {{.*}} 0
-; CHECK: %[[SPLAT:[0-9]+]] = OpVectorShuffle %[[VEC4]] %[[SPLAT_INS]] {{.*}} 0 0 0 0
-; CHECK: %[[RES:[0-9]+]] = OpFMul %[[VEC4]] {{%[0-9]+}} %[[SPLAT]]
+; CHECK: %[[#VAL_FLOAT:]] = OpLoad %[[#FLOAT]] %[[#PTR_FLOAT_VAL]]
+; CHECK: %[[#SPLAT_INS:]] = OpCompositeInsert %[[#VEC4]] %[[#VAL_FLOAT]] {{.*}} 0
+; CHECK: %[[#SPLAT:]] = OpVectorShuffle %[[#VEC4]] %[[#SPLAT_INS]] {{.*}} 0 0 0 0
+; CHECK: %[[#RES:]] = OpFMul %[[#VEC4]] %[[#]] %[[#SPLAT]]
   %splat.splatinsert.i = insertelement <4 x float> poison, float %24, i64 0
   %splat.splat.i = shufflevector <4 x float> %splat.splatinsert.i, <4 x float> poison, <4 x i32> zeroinitializer
   %mul.i = fmul reassoc nnan ninf nsz arcp afn <4 x float> %23, %splat.splat.i
   %25 = tail call noundef align 16 dereferenceable(16) ptr addrspace(11) @llvm.spv.resource.getpointer.p11.tspirv.VulkanBuffer_a0v4f32_12_1t(target("spirv.VulkanBuffer", [0 x <4 x float>], 12, 1) %0, i32 0)
   store <4 x float> %mul.i, ptr addrspace(11) %25, align 16
-; CHECK: OpStore {{%[0-9]+}} %[[RES]]
+; CHECK: OpStore %[[#]] %[[#RES]]
   ret void
 }
 

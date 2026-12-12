@@ -4,26 +4,26 @@
 ; Exercise NonSemantic DebugLexicalBlock for two levels of DILexicalBlock
 ; nesting. Scope tree on the left, emitted NSDI instruction on the right:
 ;
-;   !5  DISubprogram "nested"      -> DebugFunction     [[DF]]
-;   `- !8  DILexicalBlock 42:43    -> DebugLexicalBlock [[OUTER]]
-;      `- !10 DILexicalBlock 44:45 -> DebugLexicalBlock [[INNER]]
+;   !5  DISubprogram "nested"      -> DebugFunction     %[[#DF]]
+;   `- !8  DILexicalBlock 42:43    -> DebugLexicalBlock %[[#OUTER]]
+;      `- !10 DILexicalBlock 44:45 -> DebugLexicalBlock %[[#INNER]]
 ;
 ; Each block's Parent operand is the instruction emitted for its parent scope,
-; so [[OUTER]] points at [[DF]] and [[INNER]] points at [[OUTER]].
+; so %[[#OUTER]] points at %[[#DF]] and %[[#INNER]] points at %[[#OUTER]].
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}debug-lexical-block.c"
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "nested"
-; CHECK-DAG: [[C42:%[0-9]+]] = OpConstant [[I32]] 42
-; CHECK-DAG: [[C43:%[0-9]+]] = OpConstant [[I32]] 43
-; CHECK-DAG: [[C44:%[0-9]+]] = OpConstant [[I32]] 44
-; CHECK-DAG: [[C45:%[0-9]+]] = OpConstant [[I32]] 45
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[DF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME]] {{.*}} [[DS]] {{.*}}
-; CHECK-DAG: [[OUTER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock [[DS]] [[C42]] [[C43]] [[DF]]
-; CHECK-DAG: [[INNER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLexicalBlock [[DS]] [[C44]] [[C45]] [[OUTER]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}src{{[/\\]}}debug-lexical-block.c"
+; CHECK-DAG: %[[#NAME:]] = OpString "nested"
+; CHECK-DAG: %[[#C42:]] = OpConstant %[[#I32]] 42
+; CHECK-DAG: %[[#C43:]] = OpConstant %[[#I32]] 43
+; CHECK-DAG: %[[#C44:]] = OpConstant %[[#I32]] 44
+; CHECK-DAG: %[[#C45:]] = OpConstant %[[#I32]] 45
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#DF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME]] {{.*}} %[[#DS]] {{.*}}
+; CHECK-DAG: %[[#OUTER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#DS]] %[[#C42]] %[[#C43]] %[[#DF]]
+; CHECK-DAG: %[[#INNER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLexicalBlock %[[#DS]] %[[#C44]] %[[#C45]] %[[#OUTER]]
 
 target triple = "spirv64-unknown-unknown"
 

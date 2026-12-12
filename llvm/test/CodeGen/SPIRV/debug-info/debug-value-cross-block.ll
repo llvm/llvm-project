@@ -6,17 +6,17 @@
 ; block to precede every block it dominates, so a dominating definition has
 ; also been printed already and can be named.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "v"
-; CHECK-DAG: [[VAR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[NAME]]
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NAME:]] = OpString "v"
+; CHECK-DAG: %[[#VAR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#NAME]]
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
 
-; CHECK: [[SUM:%[0-9]+]] = OpIAdd
+; CHECK: %[[#SUM:]] = OpIAdd
 ; The record is in the successor block, after its OpLabel, naming the entry
 ; block's definition.
 ; CHECK: OpLabel
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugValue [[VAR]] [[SUM]] [[EXPR]]{{ *$}}
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugValue %[[#VAR]] %[[#SUM]] %[[#EXPR]]{{ *$}}
 
 target triple = "spirv64-unknown-unknown"
 

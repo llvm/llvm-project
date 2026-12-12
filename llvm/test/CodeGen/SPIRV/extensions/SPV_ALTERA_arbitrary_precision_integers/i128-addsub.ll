@@ -17,7 +17,7 @@ define spir_func void @test_add(i64 %AL, i64 %AH, i64 %BL, i64 %BH, ptr %RL, ptr
 entry:
 ; CHECK: {{.*}} = OpUConvert %[[#Int128Ty]]
 ; CHECK: {{.*}} = OpUConvert %[[#Int128Ty]]
-; CHECK: {{.*}} = OpShiftLeftLogical %[[#Int128Ty]] {{%[0-9]+}} %[[#Const64Int128]]
+; CHECK: {{.*}} = OpShiftLeftLogical %[[#Int128Ty]] %[[#]] %[[#Const64Int128]]
 ; CHECK: {{.*}} = OpBitwiseOr %[[#Int128Ty]]
 ; CHECK: {{.*}} = OpUConvert %[[#Int128Ty]]
 ; CHECK: {{.*}} = OpIAdd %[[#Int128Ty]]
@@ -44,7 +44,7 @@ define spir_func void @test_sub(i64 %AL, i64 %AH, i64 %BL, i64 %BH, ptr %RL, ptr
 entry:
 ; CHECK: {{.*}} = OpUConvert %[[#Int128Ty]]
 ; CHECK: {{.*}} = OpUConvert %[[#Int128Ty]]
-; CHECK: {{.*}} = OpShiftLeftLogical %[[#Int128Ty]] {{%[0-9]+}} %[[#Const64Int128]]
+; CHECK: {{.*}} = OpShiftLeftLogical %[[#Int128Ty]] %[[#]] %[[#Const64Int128]]
 ; CHECK: {{.*}} = OpBitwiseOr %[[#Int128Ty]]
 ; CHECK: {{.*}} = OpUConvert %[[#Int128Ty]]
 ; CHECK: {{.*}} = OpISub %[[#Int128Ty]]

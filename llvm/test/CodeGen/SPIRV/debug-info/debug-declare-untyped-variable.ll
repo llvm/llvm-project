@@ -8,14 +8,14 @@
 ; It requires the Variable operand to be an OpVariable.
 ; -spirv-debug-declare-untyped-variable relaxes this.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[X:%[0-9]+]] = OpString "x"
-; CHECK-DAG: [[LV:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugLocalVariable [[X]]
-; CHECK-DAG: [[EXPR:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugExpression{{ *$}}
-; CHECK: [[VAR:%[0-9]+]] = OpUntypedVariableKHR {{%[0-9]+}} Function
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition
-; CHECK-ON: OpExtInst [[VOID]] [[EXT]] DebugDeclare [[LV]] [[VAR]] [[EXPR]]
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#X:]] = OpString "x"
+; CHECK-DAG: %[[#LV:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugLocalVariable %[[#X]]
+; CHECK-DAG: %[[#EXPR:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugExpression{{ *$}}
+; CHECK: %[[#VAR:]] = OpUntypedVariableKHR %[[#]] Function
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition
+; CHECK-ON: OpExtInst %[[#VOID]] %[[#EXT]] DebugDeclare %[[#LV]] %[[#VAR]] %[[#EXPR]]
 
 ; VAL-ON: error: {{.*}}NonSemantic.Shader.DebugInfo.100 DebugDeclare: expected operand Variable must be a result id of OpVariable or OpFunctionParameter
 

@@ -9,32 +9,32 @@ target datalayout = "e-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:
 @.str.b3 = private unnamed_addr constant [3 x i8] c"B3\00", align 1
 @.str.b4 = private unnamed_addr constant [3 x i8] c"B4\00", align 1
 
-; CHECK-DAG: OpName [[standard_layout:%[0-9]+]] "standard_layout"
-; CHECK-DAG: OpMemberDecorate [[standard_layout]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate [[standard_layout]] 1 Offset 4
+; CHECK-DAG: OpName %[[#standard_layout:]] "standard_layout"
+; CHECK-DAG: OpMemberDecorate %[[#standard_layout]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#standard_layout]] 1 Offset 4
 
-; CHECK-DAG: OpName [[standard_layout_with_different_offset:%[0-9]+]] "standard_layout"
-; CHECK-DAG: OpMemberDecorate [[standard_layout_with_different_offset]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate [[standard_layout_with_different_offset]] 1 Offset 8
+; CHECK-DAG: OpName %[[#standard_layout_with_different_offset:]] "standard_layout"
+; CHECK-DAG: OpMemberDecorate %[[#standard_layout_with_different_offset]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#standard_layout_with_different_offset]] 1 Offset 8
 %standard_layout = type { i32, i32 }
 
-; CHECK-DAG: OpName [[backwards_layout:%[0-9]+]] "backwards_layout"
-; CHECK-DAG: OpMemberDecorate [[backwards_layout]] 0 Offset 4
-; CHECK-DAG: OpMemberDecorate [[backwards_layout]] 1 Offset 0
+; CHECK-DAG: OpName %[[#backwards_layout:]] "backwards_layout"
+; CHECK-DAG: OpMemberDecorate %[[#backwards_layout]] 0 Offset 4
+; CHECK-DAG: OpMemberDecorate %[[#backwards_layout]] 1 Offset 0
 %backwards_layout = type { i32, i32 }
 
-; CHECK-DAG: OpName [[large_gap:%[0-9]+]] "large_gap"
-; CHECK-DAG: OpMemberDecorate [[large_gap]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate [[large_gap]] 1 Offset 64
-; CHECK-DAG: OpMemberDecorate [[large_gap]] 2 Offset 1020
-; CHECK-DAG: OpMemberDecorate [[large_gap]] 3 Offset 4
+; CHECK-DAG: OpName %[[#large_gap:]] "large_gap"
+; CHECK-DAG: OpMemberDecorate %[[#large_gap]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#large_gap]] 1 Offset 64
+; CHECK-DAG: OpMemberDecorate %[[#large_gap]] 2 Offset 1020
+; CHECK-DAG: OpMemberDecorate %[[#large_gap]] 3 Offset 4
 %large_gap = type { i32, i32, i32, i32 }
 
-; CHECK-DAG: OpName [[mixed_layout:%[0-9]+]] "mixed_layout"
-; CHECK-DAG: OpMemberDecorate [[mixed_layout]] 0 Offset 0
-; CHECK-DAG: OpMemberDecorate [[mixed_layout]] 1 Offset 8
-; CHECK-DAG: OpMemberDecorate [[mixed_layout]] 2 Offset 4
-; CHECK-DAG: OpMemberDecorate [[mixed_layout]] 3 Offset 12
+; CHECK-DAG: OpName %[[#mixed_layout:]] "mixed_layout"
+; CHECK-DAG: OpMemberDecorate %[[#mixed_layout]] 0 Offset 0
+; CHECK-DAG: OpMemberDecorate %[[#mixed_layout]] 1 Offset 8
+; CHECK-DAG: OpMemberDecorate %[[#mixed_layout]] 2 Offset 4
+; CHECK-DAG: OpMemberDecorate %[[#mixed_layout]] 3 Offset 12
 %mixed_layout = type { i32, i32, i32, i32 }
 
 define void @main() local_unnamed_addr #1 {

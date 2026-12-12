@@ -32,15 +32,15 @@
 define dso_local spir_func void @test_crossworkgroup() {
 entry:
   ; CrossWorkgroup pointer + acq_rel -> MemSem 520 (8 | 0x200)
-  ; CHECK: OpAtomicIAdd %[[#Int]] %{{[0-9]+}} %{{[0-9]+}} %[[#MemSem_AcqRel_CW]] %{{[0-9]+}}
+  ; CHECK: OpAtomicIAdd %[[#Int]] %[[#]] %[[#]] %[[#MemSem_AcqRel_CW]] %[[#]]
   %0 = atomicrmw add ptr addrspace(1) @g_cw, i32 1 acq_rel
 
   ; CrossWorkgroup pointer + seq_cst -> MemSem 528 (16 | 0x200)
-  ; CHECK: OpAtomicExchange %[[#Int]] %{{[0-9]+}} %{{[0-9]+}} %[[#MemSem_SeqCst_CW]] %{{[0-9]+}}
+  ; CHECK: OpAtomicExchange %[[#Int]] %[[#]] %[[#]] %[[#MemSem_SeqCst_CW]] %[[#]]
   %1 = atomicrmw xchg ptr addrspace(1) @g_cw, i32 7 seq_cst
 
   ; CrossWorkgroup pointer + acquire -> MemSem 514 (2 | 0x200)
-  ; CHECK: OpAtomicOr %[[#Int]] %{{[0-9]+}} %{{[0-9]+}} %[[#MemSem_Acquire_CW]] %{{[0-9]+}}
+  ; CHECK: OpAtomicOr %[[#Int]] %[[#]] %[[#]] %[[#MemSem_Acquire_CW]] %[[#]]
   %2 = atomicrmw or ptr addrspace(1) @g_cw, i32 3 acquire
 
   ret void
@@ -49,11 +49,11 @@ entry:
 define dso_local spir_func void @test_workgroup() {
 entry:
   ; Workgroup pointer + acq_rel -> MemSem 264 (8 | 0x100)
-  ; CHECK: OpAtomicIAdd %[[#Int]] %{{[0-9]+}} %{{[0-9]+}} %[[#MemSem_AcqRel_WG]] %{{[0-9]+}}
+  ; CHECK: OpAtomicIAdd %[[#Int]] %[[#]] %[[#]] %[[#MemSem_AcqRel_WG]] %[[#]]
   %0 = atomicrmw add ptr addrspace(3) @g_wg, i32 1 acq_rel
 
   ; Workgroup pointer + seq_cst -> MemSem 272 (16 | 0x100)
-  ; CHECK: OpAtomicExchange %[[#Int]] %{{[0-9]+}} %{{[0-9]+}} %[[#MemSem_SeqCst_WG]] %{{[0-9]+}}
+  ; CHECK: OpAtomicExchange %[[#Int]] %[[#]] %[[#]] %[[#MemSem_SeqCst_WG]] %[[#]]
   %1 = atomicrmw xchg ptr addrspace(3) @g_wg, i32 7 seq_cst
 
   ret void
@@ -61,7 +61,7 @@ entry:
 
 define dso_local spir_func void @test_generic(ptr addrspace(4) %p) {
 entry:
-  ; CHECK: OpAtomicIAdd %[[#Int]] %{{[0-9]+}} %{{[0-9]+}} %[[#MemSem_AcqRel_GEN]] %{{[0-9]+}}
+  ; CHECK: OpAtomicIAdd %[[#Int]] %[[#]] %[[#]] %[[#MemSem_AcqRel_GEN]] %[[#]]
   %0 = atomicrmw add ptr addrspace(4) %p, i32 1 acq_rel
 
   ret void

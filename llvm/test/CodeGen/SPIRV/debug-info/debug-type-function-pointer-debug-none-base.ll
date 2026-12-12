@@ -4,14 +4,14 @@
 ; Pointer parameter with null baseType should lower to DebugTypePointer using
 ; DebugInfoNone as Base Type, and still be consumed by DebugTypeFunction.
 
-; CHECK: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[type_void:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[type_int32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[flag_zero:%[0-9]+]] = OpConstant [[type_int32]] 0{{$}}
-; CHECK-DAG: [[debug_none:%[0-9]+]] = OpExtInst [[type_void]] [[ext]] DebugInfoNone
-; CHECK-DAG: [[storage_class:%[0-9]+]] = OpConstant [[type_int32]] 8{{$}}
-; CHECK: [[dbg_ptr:%[0-9]+]] = OpExtInst [[type_void]] [[ext]] DebugTypePointer [[debug_none]] [[storage_class]] [[flag_zero]]
-; CHECK: OpExtInst [[type_void]] [[ext]] DebugTypeFunction [[flag_zero]] [[type_void]] [[dbg_ptr]]
+; CHECK: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#type_void:]] = OpTypeVoid
+; CHECK-DAG: %[[#type_int32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#flag_zero:]] = OpConstant %[[#type_int32]] 0{{$}}
+; CHECK-DAG: %[[#debug_none:]] = OpExtInst %[[#type_void]] %[[#ext]] DebugInfoNone
+; CHECK-DAG: %[[#storage_class:]] = OpConstant %[[#type_int32]] 8{{$}}
+; CHECK: %[[#dbg_ptr:]] = OpExtInst %[[#type_void]] %[[#ext]] DebugTypePointer %[[#debug_none]] %[[#storage_class]] %[[#flag_zero]]
+; CHECK: OpExtInst %[[#type_void]] %[[#ext]] DebugTypeFunction %[[#flag_zero]] %[[#type_void]] %[[#dbg_ptr]]
 
 target triple = "spirv64-unknown-unknown"
 

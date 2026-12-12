@@ -4,51 +4,51 @@
 ; RUN: llc --verify-machineinstrs --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=UNIQUE
 ; RUN: %if spirv-tools %{ llc --verify-machineinstrs --spirv-ext=+SPV_KHR_non_semantic_info -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; UNIQUE: [[i32:%[0-9]+]] = OpTypeInt 32 0
-; UNIQUE-COUNT-1: OpConstant [[i32]] 8{{$}}
-; UNIQUE-NOT: OpConstant [[i32]] 8{{$}}
+; UNIQUE: %[[#i32:]] = OpTypeInt 32 0
+; UNIQUE-COUNT-1: OpConstant %[[#i32]] 8{{$}}
+; UNIQUE-NOT: OpConstant %[[#i32]] 8{{$}}
 
 ; Anchor the DAG group on OpTypeInt 32 0. A module constant with the same type
 ; and value is now reused rather than emitted a second time for the NSDI
 ; section, so there is one OpConstant i32 N to bind and it can sit anywhere
 ; after the type. The UNIQUE prefix above asserts that reuse: a DAG group only
 ; proves a match exists, so it would pass against a duplicate.
-; CHECK-SPIRV:	[[i32type:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG:	[[i32_8:%[0-9]+]] = OpConstant [[i32type]] 8{{$}}
-; CHECK-SPIRV-DAG:	[[i32_0:%[0-9]+]] = OpConstant [[i32type]] 0{{$}}
-; CHECK-SPIRV-DAG:	[[i32_5:%[0-9]+]] = OpConstant [[i32type]] 5{{$}}
-; CHECK-SPIRV-DAG:	[[enc_float:%[0-9]+]] = OpConstant [[i32type]] 3{{$}}
-; CHECK-SPIRV-DAG:	[[enc_boolean:%[0-9]+]] = OpConstant [[i32type]] 2{{$}}
-; CHECK-SPIRV-DAG:	[[i32_16:%[0-9]+]] = OpConstant [[i32type]] 16{{$}}
-; CHECK-SPIRV-DAG:	[[enc_signed:%[0-9]+]] = OpConstant [[i32type]] 4{{$}}
-; CHECK-SPIRV-DAG:	[[i32_64:%[0-9]+]] = OpConstant [[i32type]] 64{{$}}
-; CHECK-SPIRV-DAG:	[[i32_32:%[0-9]+]] = OpConstant [[i32type]] 32{{$}}
-; CHECK-SPIRV-DAG:	[[enc_unsigned:%[0-9]+]] = OpConstant [[i32type]] 6{{$}}
-; CHECK-SPIRV-DAG:	[[enc_unsigned_char:%[0-9]+]] = OpConstant [[i32type]] 7{{$}}
-; CHECK-SPIRV-DAG:	[[bool:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_8]] [[enc_boolean]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[short:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_16]] [[enc_signed]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[char:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_8]] [[i32_5]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[long:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_64]] [[enc_signed]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[unsigned_int:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_32]] [[enc_unsigned]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[unsigned_short:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_16]] [[enc_unsigned]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[unsigned_char:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_8]] [[enc_unsigned_char]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[unsigned_long:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_64]] [[enc_unsigned]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[float:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_32]] [[enc_float]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[double:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_64]] [[enc_float]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[int:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypeBasic {{%[0-9]+}} [[i32_32]] [[enc_signed]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[bool]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[short]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[char]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[long]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[unsigned_int]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[unsigned_short]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[unsigned_char]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[unsigned_long]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[float]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[double]] [[i32_8]] [[i32_0]]
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[int]] [[i32_5]] [[i32_0]]
-; CHECK-SPIRV-DAG:	[[debug_info_none:%[0-9]+]] = OpExtInst {{%[0-9]+ %[0-9]+}} DebugInfoNone
-; CHECK-SPIRV-DAG:	OpExtInst {{%[0-9]+ %[0-9]+}} DebugTypePointer [[debug_info_none]] [[i32_5]] [[i32_0]]
+; CHECK-SPIRV:	%[[#i32type:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG:	%[[#i32_8:]] = OpConstant %[[#i32type]] 8{{$}}
+; CHECK-SPIRV-DAG:	%[[#i32_0:]] = OpConstant %[[#i32type]] 0{{$}}
+; CHECK-SPIRV-DAG:	%[[#i32_5:]] = OpConstant %[[#i32type]] 5{{$}}
+; CHECK-SPIRV-DAG:	%[[#enc_float:]] = OpConstant %[[#i32type]] 3{{$}}
+; CHECK-SPIRV-DAG:	%[[#enc_boolean:]] = OpConstant %[[#i32type]] 2{{$}}
+; CHECK-SPIRV-DAG:	%[[#i32_16:]] = OpConstant %[[#i32type]] 16{{$}}
+; CHECK-SPIRV-DAG:	%[[#enc_signed:]] = OpConstant %[[#i32type]] 4{{$}}
+; CHECK-SPIRV-DAG:	%[[#i32_64:]] = OpConstant %[[#i32type]] 64{{$}}
+; CHECK-SPIRV-DAG:	%[[#i32_32:]] = OpConstant %[[#i32type]] 32{{$}}
+; CHECK-SPIRV-DAG:	%[[#enc_unsigned:]] = OpConstant %[[#i32type]] 6{{$}}
+; CHECK-SPIRV-DAG:	%[[#enc_unsigned_char:]] = OpConstant %[[#i32type]] 7{{$}}
+; CHECK-SPIRV-DAG:	%[[#bool:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_8]] %[[#enc_boolean]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#short:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_16]] %[[#enc_signed]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#char:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_8]] %[[#i32_5]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#long:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_64]] %[[#enc_signed]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#unsigned_int:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_32]] %[[#enc_unsigned]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#unsigned_short:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_16]] %[[#enc_unsigned]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#unsigned_char:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_8]] %[[#enc_unsigned_char]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#unsigned_long:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_64]] %[[#enc_unsigned]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#float:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_32]] %[[#enc_float]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#double:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_64]] %[[#enc_float]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#int:]] = OpExtInst %[[#]] %[[#]] DebugTypeBasic %[[#]] %[[#i32_32]] %[[#enc_signed]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#bool]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#short]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#char]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#long]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#unsigned_int]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#unsigned_short]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#unsigned_char]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#unsigned_long]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#float]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#double]] %[[#i32_8]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#int]] %[[#i32_5]] %[[#i32_0]]
+; CHECK-SPIRV-DAG:	%[[#debug_info_none:]] = OpExtInst %[[#]] %[[#]] DebugInfoNone
+; CHECK-SPIRV-DAG:	OpExtInst %[[#]] %[[#]] DebugTypePointer %[[#debug_info_none]] %[[#i32_5]] %[[#i32_0]]
 
 ; CHECK-OPTION: DebugTypePointer
 

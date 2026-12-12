@@ -18,19 +18,19 @@
 ; CHECK-EXT: OpCapability ArithmeticFenceEXT
 ; CHECK-EXT: OpExtension "SPV_EXT_arithmetic_fence"
 ; CHECK-EXT: OpFunction
-; CHECK-EXT: [[R1:%.*]] = OpFMul [[I32Ty:%.*]] %[[#]] %[[#]]
-; CHECK-EXT: [[R2:%.*]] = OpArithmeticFenceEXT [[I32Ty]] [[R1]]
-; CHECK-EXT: %[[#]] = OpFAdd [[I32Ty]] [[R2]] %[[#]]
+; CHECK-EXT: %[[#R1:]] = OpFMul %[[#I32Ty:]] %[[#]] %[[#]]
+; CHECK-EXT: %[[#R2:]] = OpArithmeticFenceEXT %[[#I32Ty]] %[[#R1]]
+; CHECK-EXT: %[[#]] = OpFAdd %[[#I32Ty]] %[[#R2]] %[[#]]
 ; CHECK-EXT: OpFunction
-; CHECK-EXT: [[R3:%.*]] = OpFAdd [[I64Ty:%.*]] [[A1:%.*]] [[A1]]
-; CHECK-EXT: [[R4:%.*]] = OpArithmeticFenceEXT [[I64Ty]] [[R3]]
-; CHECK-EXT: [[R5:%.*]] = OpFAdd [[I64Ty]] [[A1]] [[A1]]
-; CHECK-EXT: %[[#]] = OpFAdd [[I64Ty]] [[R4]] [[R5]]
+; CHECK-EXT: %[[#R3:]] = OpFAdd %[[#I64Ty:]] [[A1:%.*]] [[A1]]
+; CHECK-EXT: %[[#R4:]] = OpArithmeticFenceEXT %[[#I64Ty]] %[[#R3]]
+; CHECK-EXT: %[[#R5:]] = OpFAdd %[[#I64Ty]] [[A1]] [[A1]]
+; CHECK-EXT: %[[#]] = OpFAdd %[[#I64Ty]] %[[#R4]] %[[#R5]]
 ; CHECK-EXT: OpFunction
-; CHECK-EXT: [[R6:%.*]] = OpFAdd [[I32VecTy:%.*]] [[A2:%.*]] [[A2]]
-; CHECK-EXT: [[R7:%.*]] = OpArithmeticFenceEXT [[I32VecTy]] [[R6]]
-; CHECK-EXT: [[R8:%.*]] = OpFAdd [[I32VecTy]] [[A2]] [[A2]]
-; CHECK-EXT: %[[#]] = OpFAdd [[I32VecTy]] [[R7]] [[R8]]
+; CHECK-EXT: %[[#R6:]] = OpFAdd %[[#I32VecTy:]] [[A2:%.*]] [[A2]]
+; CHECK-EXT: %[[#R7:]] = OpArithmeticFenceEXT %[[#I32VecTy]] %[[#R6]]
+; CHECK-EXT: %[[#R8:]] = OpFAdd %[[#I32VecTy]] [[A2]] [[A2]]
+; CHECK-EXT: %[[#]] = OpFAdd %[[#I32VecTy]] %[[#R7]] %[[#R8]]
 
 define float @f1(float %a, float %b, float %c) {
   %mul = fmul fast float %b, %a

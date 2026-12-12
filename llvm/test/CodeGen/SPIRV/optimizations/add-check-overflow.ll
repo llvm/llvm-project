@@ -16,55 +16,55 @@
 ; RUN: llc -O3 -disable-lsr -mtriple=spirv64-unknown-unknown %s -o - | FileCheck --check-prefix=NOLSR %s
 ; RUN: %if spirv-tools %{ llc -O3 -disable-lsr -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-DAG: %[[Int:.*]] = OpTypeInt 32 0
-; CHECK-DAG: %[[Char:.*]] = OpTypeInt 8 0
-; CHECK-DAG: %[[PtrChar:.*]] = OpTypePointer Generic %[[Char]]
-; CHECK-DAG: %[[Bool:.*]] = OpTypeBool
-; CHECK-DAG: %[[Const1:.*]] = OpConstant %[[Int]] 1{{$}}
-; CHECK-DAG: %[[Zero:.*]] = OpConstantNull %[[Int]]
-; CHECK-DAG: %[[Const42:.*]] = OpConstant %[[Char]] 42{{$}}
+; CHECK-DAG: %[[#Int:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#Char:]] = OpTypeInt 8 0
+; CHECK-DAG: %[[#PtrChar:]] = OpTypePointer Generic %[[#Char]]
+; CHECK-DAG: %[[#Bool:]] = OpTypeBool
+; CHECK-DAG: %[[#Const1:]] = OpConstant %[[#Int]] 1{{$}}
+; CHECK-DAG: %[[#Zero:]] = OpConstantNull %[[#Int]]
+; CHECK-DAG: %[[#Const42:]] = OpConstant %[[#Char]] 42{{$}}
 
 ; CHECK: OpFunction
-; CHECK: %[[A:.*]] = OpFunctionParameter %[[Int]]
-; CHECK: %[[Ptr:.*]] = OpFunctionParameter %[[PtrChar]]
-; CHECK: %[[APlusOne:.*]] = OpIAdd %[[Int]] %[[A]] %[[Const1]]
+; CHECK: %[[#A:]] = OpFunctionParameter %[[#Int]]
+; CHECK: %[[#Ptr:]] = OpFunctionParameter %[[#PtrChar]]
+; CHECK: %[[#APlusOne:]] = OpIAdd %[[#Int]] %[[#A]] %[[#Const1]]
 ;	CHECK: OpBranch %[[#]]
 ;	CHECK: [[#]] = OpLabel
-;	CHECK: %[[PhiRes:.*]] = OpPhi %[[Int]] %[[Val:.*]] %[[#]] %[[APlusOne]] %[[#]]
-;	CHECK: %[[IsOver:.*]] = OpIEqual %[[Bool]] %[[#]] %[[#]]
-;	CHECK: OpBranchConditional %[[IsOver]] %[[#]] %[[#]]
+;	CHECK: %[[#PhiRes:]] = OpPhi %[[#Int]] %[[#Val:]] %[[#]] %[[#APlusOne]] %[[#]]
+;	CHECK: %[[#IsOver:]] = OpIEqual %[[#Bool]] %[[#]] %[[#]]
+;	CHECK: OpBranchConditional %[[#IsOver]] %[[#]] %[[#]]
 ;	CHECK: [[#]] = OpLabel
-;	CHECK: OpStore %[[Ptr]] %[[Const42]] Aligned 1
-;	CHECK: [[Val]] = OpIAdd %[[Int]] %[[PhiRes]] %[[Const1]]
+;	CHECK: OpStore %[[#Ptr]] %[[#Const42]] Aligned 1
+;	CHECK: %[[#Val]] = OpIAdd %[[#Int]] %[[#PhiRes]] %[[#Const1]]
 ; CHECK: OpBranch %[[#]]
 ;	CHECK: [[#]] = OpLabel
-;	OpReturnValue %[[PhiRes]]
+;	OpReturnValue %[[#PhiRes]]
 
-; NOLSR-DAG: %[[Int:.*]] = OpTypeInt 32 0
-; NOLSR-DAG: %[[Char:.*]] = OpTypeInt 8 0
-; NOLSR-DAG: %[[PtrChar:.*]] = OpTypePointer Generic %[[Char]]
-; NOLSR-DAG: %[[Bool:.*]] = OpTypeBool
-; NOLSR-DAG: %[[Struct:.*]] = OpTypeStruct %[[Int]] %[[Int]]
-; NOLSR-DAG: %[[Const1:.*]] = OpConstant %[[Int]] 1
-; NOLSR-DAG: %[[Const42:.*]] = OpConstant %[[Char]] 42
-; NOLSR-DAG: %[[Zero:.*]] = OpConstantNull %[[Int]]
+; NOLSR-DAG: %[[#Int:]] = OpTypeInt 32 0
+; NOLSR-DAG: %[[#Char:]] = OpTypeInt 8 0
+; NOLSR-DAG: %[[#PtrChar:]] = OpTypePointer Generic %[[#Char]]
+; NOLSR-DAG: %[[#Bool:]] = OpTypeBool
+; NOLSR-DAG: %[[#Struct:]] = OpTypeStruct %[[#Int]] %[[#Int]]
+; NOLSR-DAG: %[[#Const1:]] = OpConstant %[[#Int]] 1
+; NOLSR-DAG: %[[#Const42:]] = OpConstant %[[#Char]] 42
+; NOLSR-DAG: %[[#Zero:]] = OpConstantNull %[[#Int]]
 
 ; NOLSR: OpFunction
-; NOLSR: %[[A:.*]] = OpFunctionParameter %[[Int]]
-; NOLSR: %[[Ptr:.*]] = OpFunctionParameter %[[PtrChar]]
+; NOLSR: %[[#A:]] = OpFunctionParameter %[[#Int]]
+; NOLSR: %[[#Ptr:]] = OpFunctionParameter %[[#PtrChar]]
 ; NOLSR: %[[#]] = OpLabel
 ; NOLSR: OpBranch %[[#]]
 ; NOLSR: %[[#]] = OpLabel
-; NOLSR: %[[PhiRes:.*]] = OpPhi %[[Int]] %[[A]] %[[#]] %[[Val:.*]] %[[#]]
-; NOLSR: %[[AggRes:.*]] = OpIAddCarry %[[Struct]] %[[PhiRes]] %[[Const1]]
-; NOLSR: %[[Val]] = OpCompositeExtract %[[Int]] %[[AggRes]] 0
-; NOLSR: %[[Over:.*]] = OpCompositeExtract %[[Int]] %[[AggRes]] 1
-; NOLSR: %[[IsOver:.*]] = OpINotEqual %[[Bool:.*]] %[[Over]] %[[Zero]]
-; NOLSR: OpBranchConditional %[[IsOver]] %[[#]] %[[#]]
-; NOLSR: OpStore %[[Ptr]] %[[Const42]] Aligned 1
+; NOLSR: %[[#PhiRes:]] = OpPhi %[[#Int]] %[[#A]] %[[#]] %[[#Val:]] %[[#]]
+; NOLSR: %[[#AggRes:]] = OpIAddCarry %[[#Struct]] %[[#PhiRes]] %[[#Const1]]
+; NOLSR: %[[#Val]] = OpCompositeExtract %[[#Int]] %[[#AggRes]] 0
+; NOLSR: %[[#Over:]] = OpCompositeExtract %[[#Int]] %[[#AggRes]] 1
+; NOLSR: %[[#IsOver:]] = OpINotEqual %[[#Bool:]] %[[#Over]] %[[#Zero]]
+; NOLSR: OpBranchConditional %[[#IsOver]] %[[#]] %[[#]]
+; NOLSR: OpStore %[[#Ptr]] %[[#Const42]] Aligned 1
 ; NOLSR: OpBranch %[[#]]
 ; NOLSR: %[[#]] = OpLabel
-; NOLSR: OpReturnValue %[[Val]]
+; NOLSR: OpReturnValue %[[#Val]]
 ; NOLSR: OpFunctionEnd
 
 define spir_func i32 @foo(i32 %a, ptr addrspace(4) %p) {

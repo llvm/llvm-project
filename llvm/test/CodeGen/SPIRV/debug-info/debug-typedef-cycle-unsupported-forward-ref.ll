@@ -13,10 +13,10 @@
 ; CHECK-SPIRV-NOT: OpExtInstWithForwardRefsKHR
 
 ; FWD: OpExtension "SPV_KHR_relaxed_extended_instruction"
-; FWD: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; FWD-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; FWD: OpExtInstWithForwardRefsKHR [[void]] [[ext]] DebugTypePointer [[none:%[0-9]+]]
-; FWD: [[none]] = OpExtInst [[void]] [[ext]] DebugInfoNone
+; FWD: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; FWD-DAG: %[[#void:]] = OpTypeVoid
+; FWD: OpExtInstWithForwardRefsKHR %[[#void]] %[[#ext]] DebugTypePointer %[[#none:]]
+; FWD: %[[#none]] = OpExtInst %[[#void]] %[[#ext]] DebugInfoNone
 ; FWD-NOT: DebugTypedef
 
 define spir_func void @test() !dbg !6 {

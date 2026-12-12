@@ -12,52 +12,52 @@
 ; metadata has no underlying type, which must use DebugInfoNone. The
 ; DebugLocalVariable for c must name Color as its type.
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[i32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_int:%[0-9]+]] = OpString "int"
-; CHECK-SPIRV-DAG: [[str_uint:%[0-9]+]] = OpString "unsigned int"
-; CHECK-SPIRV-DAG: [[str_Color:%[0-9]+]] = OpString "Color"
-; CHECK-SPIRV-DAG: [[str_Red:%[0-9]+]] = OpString "Red"
-; CHECK-SPIRV-DAG: [[str_Green:%[0-9]+]] = OpString "Green"
-; CHECK-SPIRV-DAG: [[str_Blue:%[0-9]+]] = OpString "Blue"
-; CHECK-SPIRV-DAG: [[str_Mode:%[0-9]+]] = OpString "Mode"
-; CHECK-SPIRV-DAG: [[str_Off:%[0-9]+]] = OpString "Off"
-; CHECK-SPIRV-DAG: [[str_On:%[0-9]+]] = OpString "On"
-; CHECK-SPIRV-DAG: [[str_Bare:%[0-9]+]] = OpString "Bare"
-; CHECK-SPIRV-DAG: [[str_Only:%[0-9]+]] = OpString "Only"
-; CHECK-SPIRV-DAG: [[str_S:%[0-9]+]] = OpString "S"
-; CHECK-SPIRV-DAG: [[str_Kind:%[0-9]+]] = OpString "Kind"
-; CHECK-SPIRV-DAG: [[str_K:%[0-9]+]] = OpString "K"
-; CHECK-SPIRV-DAG: [[str_c:%[0-9]+]] = OpString "c"
-; CHECK-SPIRV-DAG: [[c0:%[0-9]+]] = OpConstant [[i32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[c1:%[0-9]+]] = OpConstant [[i32]] 1{{$}}
-; CHECK-SPIRV-DAG: [[c2:%[0-9]+]] = OpConstant [[i32]] 2{{$}}
-; CHECK-SPIRV-DAG: [[c3:%[0-9]+]] = OpConstant [[i32]] 3{{$}}
-; CHECK-SPIRV-DAG: [[c4:%[0-9]+]] = OpConstant [[i32]] 4{{$}}
-; CHECK-SPIRV-DAG: [[c5:%[0-9]+]] = OpConstant [[i32]] 5{{$}}
-; CHECK-SPIRV-DAG: [[c6:%[0-9]+]] = OpConstant [[i32]] 6{{$}}
-; CHECK-SPIRV-DAG: [[c7:%[0-9]+]] = OpConstant [[i32]] 7{{$}}
-; CHECK-SPIRV-DAG: [[c8:%[0-9]+]] = OpConstant [[i32]] 8{{$}}
-; CHECK-SPIRV-DAG: [[c11:%[0-9]+]] = OpConstant [[i32]] 11{{$}}
-; CHECK-SPIRV-DAG: [[c32:%[0-9]+]] = OpConstant [[i32]] 32{{$}}
-; CHECK-SPIRV-DAG: [[c16384:%[0-9]+]] = OpConstant [[i32]] 16384{{$}}
-; CHECK-SPIRV-DAG: [[cneg1:%[0-9]+]] = OpConstant [[i32]] 4294967295{{$}}
-; CHECK-SPIRV-DAG: [[dbgnone:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugInfoNone
-; CHECK-SPIRV-DAG: [[ds:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugSource
-; CHECK-SPIRV-DAG: [[cu:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugCompilationUnit
-; CHECK-SPIRV-DAG: [[basic_int:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_int]]
-; CHECK-SPIRV-DAG: [[basic_uint:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_uint]]
-; CHECK-SPIRV-DAG: [[enum_Color:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_Color]] [[basic_int]] [[ds]] [[c2]] [[c0]] [[cu]] [[c32]] [[c0]] [[c0]] [[str_Red]] [[c5]] [[str_Green]] [[cneg1]] [[str_Blue]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_Mode]] [[basic_uint]] [[ds]] [[c3]] [[c0]] [[cu]] [[c32]] [[c16384]] [[c0]] [[str_Off]] [[c1]] [[str_On]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_Bare]] [[dbgnone]] [[ds]] [[c4]] [[c0]] [[cu]] [[c32]] [[c0]] [[c7]] [[str_Only]]{{$}}
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#i32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_int:]] = OpString "int"
+; CHECK-SPIRV-DAG: %[[#str_uint:]] = OpString "unsigned int"
+; CHECK-SPIRV-DAG: %[[#str_Color:]] = OpString "Color"
+; CHECK-SPIRV-DAG: %[[#str_Red:]] = OpString "Red"
+; CHECK-SPIRV-DAG: %[[#str_Green:]] = OpString "Green"
+; CHECK-SPIRV-DAG: %[[#str_Blue:]] = OpString "Blue"
+; CHECK-SPIRV-DAG: %[[#str_Mode:]] = OpString "Mode"
+; CHECK-SPIRV-DAG: %[[#str_Off:]] = OpString "Off"
+; CHECK-SPIRV-DAG: %[[#str_On:]] = OpString "On"
+; CHECK-SPIRV-DAG: %[[#str_Bare:]] = OpString "Bare"
+; CHECK-SPIRV-DAG: %[[#str_Only:]] = OpString "Only"
+; CHECK-SPIRV-DAG: %[[#str_S:]] = OpString "S"
+; CHECK-SPIRV-DAG: %[[#str_Kind:]] = OpString "Kind"
+; CHECK-SPIRV-DAG: %[[#str_K:]] = OpString "K"
+; CHECK-SPIRV-DAG: %[[#str_c:]] = OpString "c"
+; CHECK-SPIRV-DAG: %[[#c0:]] = OpConstant %[[#i32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#c1:]] = OpConstant %[[#i32]] 1{{$}}
+; CHECK-SPIRV-DAG: %[[#c2:]] = OpConstant %[[#i32]] 2{{$}}
+; CHECK-SPIRV-DAG: %[[#c3:]] = OpConstant %[[#i32]] 3{{$}}
+; CHECK-SPIRV-DAG: %[[#c4:]] = OpConstant %[[#i32]] 4{{$}}
+; CHECK-SPIRV-DAG: %[[#c5:]] = OpConstant %[[#i32]] 5{{$}}
+; CHECK-SPIRV-DAG: %[[#c6:]] = OpConstant %[[#i32]] 6{{$}}
+; CHECK-SPIRV-DAG: %[[#c7:]] = OpConstant %[[#i32]] 7{{$}}
+; CHECK-SPIRV-DAG: %[[#c8:]] = OpConstant %[[#i32]] 8{{$}}
+; CHECK-SPIRV-DAG: %[[#c11:]] = OpConstant %[[#i32]] 11{{$}}
+; CHECK-SPIRV-DAG: %[[#c32:]] = OpConstant %[[#i32]] 32{{$}}
+; CHECK-SPIRV-DAG: %[[#c16384:]] = OpConstant %[[#i32]] 16384{{$}}
+; CHECK-SPIRV-DAG: %[[#cneg1:]] = OpConstant %[[#i32]] 4294967295{{$}}
+; CHECK-SPIRV-DAG: %[[#dbgnone:]] = OpExtInst %[[#void]] %[[#ext]] DebugInfoNone
+; CHECK-SPIRV-DAG: %[[#ds:]] = OpExtInst %[[#void]] %[[#ext]] DebugSource
+; CHECK-SPIRV-DAG: %[[#cu:]] = OpExtInst %[[#void]] %[[#ext]] DebugCompilationUnit
+; CHECK-SPIRV-DAG: %[[#basic_int:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_int]]
+; CHECK-SPIRV-DAG: %[[#basic_uint:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_uint]]
+; CHECK-SPIRV-DAG: %[[#enum_Color:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_Color]] %[[#basic_int]] %[[#ds]] %[[#c2]] %[[#c0]] %[[#cu]] %[[#c32]] %[[#c0]] %[[#c0]] %[[#str_Red]] %[[#c5]] %[[#str_Green]] %[[#cneg1]] %[[#str_Blue]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_Mode]] %[[#basic_uint]] %[[#ds]] %[[#c3]] %[[#c0]] %[[#cu]] %[[#c32]] %[[#c16384]] %[[#c0]] %[[#str_Off]] %[[#c1]] %[[#str_On]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_Bare]] %[[#dbgnone]] %[[#ds]] %[[#c4]] %[[#c0]] %[[#cu]] %[[#c32]] %[[#c0]] %[[#c7]] %[[#str_Only]]{{$}}
 
 ; An enum declared in a struct names the struct's DebugTypeComposite as Parent.
-; CHECK-SPIRV-DAG: [[comp_S:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeComposite [[str_S]] [[c1]] [[ds]] [[c5]] [[c0]] [[cu]] {{%[0-9]+}} [[c8]] [[c0]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_Kind]] [[basic_int]] [[ds]] [[c6]] [[c0]] [[comp_S]] [[c32]] [[c0]] [[c2]] [[str_K]]{{$}}
+; CHECK-SPIRV-DAG: %[[#comp_S:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeComposite %[[#str_S]] %[[#c1]] %[[#ds]] %[[#c5]] %[[#c0]] %[[#cu]] %[[#]] %[[#c8]] %[[#c0]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_Kind]] %[[#basic_int]] %[[#ds]] %[[#c6]] %[[#c0]] %[[#comp_S]] %[[#c32]] %[[#c0]] %[[#c2]] %[[#str_K]]{{$}}
 
-; CHECK-SPIRV-DAG: [[df:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugFunction
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugLocalVariable [[str_c]] [[enum_Color]] [[ds]] [[c11]] [[c0]] [[df]] [[c0]]{{$}}
+; CHECK-SPIRV-DAG: %[[#df:]] = OpExtInst %[[#void]] %[[#ext]] DebugFunction
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugLocalVariable %[[#str_c]] %[[#enum_Color]] %[[#ds]] %[[#c11]] %[[#c0]] %[[#df]] %[[#c0]]{{$}}
 
 define spir_func void @test() !dbg !21 {
 entry:

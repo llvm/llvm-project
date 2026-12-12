@@ -2,24 +2,24 @@
 ; RUN: llc -verify-machineinstrs -O0 -mtriple=spirv1.6-unknown-vulkan1.3 %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv1.6-unknown-vulkan1.3 %s -o - -filetype=obj | spirv-val --target-env vulkan1.3 %}
 
-; CHECK-DAG: [[FLOAT:%[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: [[VEC2FLOAT:%[0-9]+]] = OpTypeVector [[FLOAT]] 2
-; CHECK-DAG: [[UINT:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[UINT4:%[0-9]+]] = OpConstant [[UINT]] 4
-; CHECK-DAG: [[ARRAY4VEC2:%[0-9]+]] = OpTypeArray [[VEC2FLOAT]] [[UINT4]]
-; CHECK-DAG: [[STRUCT:%[0-9]+]] = OpTypeStruct [[ARRAY4VEC2]]
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VEC2FLOAT:]] = OpTypeVector %[[#FLOAT]] 2
+; CHECK-DAG: %[[#UINT:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#UINT4:]] = OpConstant %[[#UINT]] 4
+; CHECK-DAG: %[[#ARRAY4VEC2:]] = OpTypeArray %[[#VEC2FLOAT]] %[[#UINT4]]
+; CHECK-DAG: %[[#STRUCT:]] = OpTypeStruct %[[#ARRAY4VEC2]]
 
 ; Load:
-; CHECK: [[IN_AC_STRUCT:%[0-9]+]] = OpAccessChain %{{[0-9]+}} %{{[0-9]+}} %{{[0-9]+}} %{{[0-9]+}}
-; CHECK: [[IN_AC_ARR:%[0-9]+]] = OpAccessChain %{{[0-9]+}} [[IN_AC_STRUCT]] %{{[0-9]+}}
-; CHECK: [[IN_AC_VEC:%[0-9]+]] = OpAccessChain %{{[0-9]+}} [[IN_AC_ARR]] %{{[0-9]+}}
-; CHECK: OpLoad [[VEC2FLOAT]] [[IN_AC_VEC]]
+; CHECK: %[[#IN_AC_STRUCT:]] = OpAccessChain %[[#]] %[[#]] %[[#]] %[[#]]
+; CHECK: %[[#IN_AC_ARR:]] = OpAccessChain %[[#]] %[[#IN_AC_STRUCT]] %[[#]]
+; CHECK: %[[#IN_AC_VEC:]] = OpAccessChain %[[#]] %[[#IN_AC_ARR]] %[[#]]
+; CHECK: OpLoad %[[#VEC2FLOAT]] %[[#IN_AC_VEC]]
 
 ; Store:
-; CHECK: [[OUT_AC_STRUCT:%[0-9]+]] = OpAccessChain %{{[0-9]+}} %{{[0-9]+}} %{{[0-9]+}} %{{[0-9]+}}
-; CHECK: [[OUT_AC_ARR:%[0-9]+]] = OpInBoundsAccessChain %{{[0-9]+}} [[OUT_AC_STRUCT]] %{{[0-9]+}}
-; CHECK: [[OUT_AC_VEC:%[0-9]+]] = OpAccessChain %{{[0-9]+}} [[OUT_AC_ARR]] %{{[0-9]+}}
-; CHECK: OpStore [[OUT_AC_VEC]]
+; CHECK: %[[#OUT_AC_STRUCT:]] = OpAccessChain %[[#]] %[[#]] %[[#]] %[[#]]
+; CHECK: %[[#OUT_AC_ARR:]] = OpInBoundsAccessChain %[[#]] %[[#OUT_AC_STRUCT]] %[[#]]
+; CHECK: %[[#OUT_AC_VEC:]] = OpAccessChain %[[#]] %[[#OUT_AC_ARR]] %[[#]]
+; CHECK: OpStore %[[#OUT_AC_VEC]]
 
 ; IRCHECK-LABEL: define void @main
 

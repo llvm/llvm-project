@@ -6,75 +6,75 @@
 ; Each function's definition must reference its own OpFunction id, placed after
 ; the entry OpLabel (no locals) or after the last function-local OpVariable.
 
-; CHECK-DAG: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[NAME_LEAF:%[0-9]+]] = OpString "leaf_no_vars"
-; CHECK-DAG: [[NAME_WITH:%[0-9]+]] = OpString "helper_with_vars"
-; CHECK-DAG: [[NAME_CALLER:%[0-9]+]] = OpString "caller_no_vars"
-; CHECK-DAG: [[NAME_ORCH:%[0-9]+]] = OpString "orchestrator"
-; CHECK-DAG: [[DF_LEAF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_LEAF]]
-; CHECK-DAG: [[DF_WITH:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_WITH]]
-; CHECK-DAG: [[DF_CALLER:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_CALLER]]
-; CHECK-DAG: [[DF_ORCH:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugFunction [[NAME_ORCH]]
-; CHECK-DAG: OpDecorate [[LEAF:%[0-9]+]] LinkageAttributes "leaf_no_vars" Export
-; CHECK-DAG: OpDecorate [[WITH:%[0-9]+]] LinkageAttributes "helper_with_vars" Export
-; CHECK-DAG: OpDecorate [[CALLER:%[0-9]+]] LinkageAttributes "caller_no_vars" Export
-; CHECK-DAG: OpDecorate [[ORCH:%[0-9]+]] LinkageAttributes "orchestrator" Export
+; CHECK-DAG: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#NAME_LEAF:]] = OpString "leaf_no_vars"
+; CHECK-DAG: %[[#NAME_WITH:]] = OpString "helper_with_vars"
+; CHECK-DAG: %[[#NAME_CALLER:]] = OpString "caller_no_vars"
+; CHECK-DAG: %[[#NAME_ORCH:]] = OpString "orchestrator"
+; CHECK-DAG: %[[#DF_LEAF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_LEAF]]
+; CHECK-DAG: %[[#DF_WITH:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_WITH]]
+; CHECK-DAG: %[[#DF_CALLER:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_CALLER]]
+; CHECK-DAG: %[[#DF_ORCH:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugFunction %[[#NAME_ORCH]]
+; CHECK-DAG: OpDecorate %[[#LEAF:]] LinkageAttributes "leaf_no_vars" Export
+; CHECK-DAG: OpDecorate %[[#WITH:]] LinkageAttributes "helper_with_vars" Export
+; CHECK-DAG: OpDecorate %[[#CALLER:]] LinkageAttributes "caller_no_vars" Export
+; CHECK-DAG: OpDecorate %[[#ORCH:]] LinkageAttributes "orchestrator" Export
 
 ; leaf_no_vars: no local variables -> DebugFunctionDefinition after OpLabel.
-; CHECK: [[LEAF]] = OpFunction %{{.*}} ; -- Begin function leaf_no_vars
+; CHECK: %[[#LEAF]] = OpFunction %[[#]] None %[[#]] ; -- Begin function leaf_no_vars
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_LEAF]] [[LEAF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_LEAF]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_LEAF]] %[[#LEAF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_LEAF]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 
 ; helper_with_vars: two local variables -> DebugFunctionDefinition after them.
-; CHECK: [[WITH]] = OpFunction %{{.*}} ; -- Begin function helper_with_vars
+; CHECK: %[[#WITH]] = OpFunction %[[#]] None %[[#]] ; -- Begin function helper_with_vars
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
 ; CHECK-NEXT: OpVariable {{.*}} Function
 ; CHECK-NEXT: OpVariable {{.*}} Function
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_WITH]] [[WITH]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_WITH]] %[[#WITH]]
 ; CHECK-NEXT: OpStore
 ; CHECK-NEXT: OpStore
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_WITH]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_WITH]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpFunctionCall
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugNoScope
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugNoLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugNoScope
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugNoLine
 ; CHECK-NEXT: OpIAdd
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_WITH]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_WITH]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 
 ; caller_no_vars: calls both helpers, no locals -> after OpLabel.
-; CHECK: [[CALLER]] = OpFunction %{{.*}} ; -- Begin function caller_no_vars
+; CHECK: %[[#CALLER]] = OpFunction %[[#]] None %[[#]] ; -- Begin function caller_no_vars
 ; CHECK-NEXT: OpFunctionParameter
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_CALLER]] [[CALLER]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_CALLER]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_CALLER]] %[[#CALLER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_CALLER]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpFunctionCall
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpFunctionCall
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpReturnValue
 ; CHECK-NEXT: OpFunctionEnd
 
 ; orchestrator: no args, no locals, only calls -> after OpLabel.
-; CHECK: [[ORCH]] = OpFunction %{{.*}} ; -- Begin function orchestrator
+; CHECK: %[[#ORCH]] = OpFunction %[[#]] None %[[#]] ; -- Begin function orchestrator
 ; CHECK-NEXT: OpLabel
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugFunctionDefinition [[DF_ORCH]] [[ORCH]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugScope [[DF_ORCH]]
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDefinition %[[#DF_ORCH]] %[[#ORCH]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugScope %[[#DF_ORCH]]
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpFunctionCall
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpFunctionCall
-; CHECK-NEXT: OpExtInst [[VOID]] [[EXT]] DebugLine
+; CHECK-NEXT: OpExtInst %[[#VOID]] %[[#EXT]] DebugLine
 ; CHECK-NEXT: OpReturn
 ; CHECK-NEXT: OpFunctionEnd
 

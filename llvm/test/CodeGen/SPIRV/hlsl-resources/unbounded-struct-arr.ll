@@ -5,13 +5,13 @@
 ; counters enable RuntimeDescriptorArrayEXT.
 
 ; CHECK-DAG: OpCapability RuntimeDescriptorArrayEXT
-; CHECK-DAG: %[[FLOAT:[0-9]+]] = OpTypeFloat 32
-; CHECK-DAG: %[[UINT:[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: %[[DATA_ARRAY:[0-9]+]] = OpTypeRuntimeArray %[[FLOAT]]
-; CHECK-DAG: %[[BUFFER:[0-9]+]] = OpTypeStruct %[[DATA_ARRAY]]
-; CHECK-DAG: OpTypeRuntimeArray %[[BUFFER]]
-; CHECK-DAG: %[[COUNTER:[0-9]+]] = OpTypeStruct %[[UINT]]
-; CHECK-DAG: OpTypeRuntimeArray %[[COUNTER]]
+; CHECK-DAG: %[[#FLOAT:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#UINT:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#DATA_ARRAY:]] = OpTypeRuntimeArray %[[#FLOAT]]
+; CHECK-DAG: %[[#BUFFER:]] = OpTypeStruct %[[#DATA_ARRAY]]
+; CHECK-DAG: OpTypeRuntimeArray %[[#BUFFER]]
+; CHECK-DAG: %[[#COUNTER:]] = OpTypeStruct %[[#UINT]]
+; CHECK-DAG: OpTypeRuntimeArray %[[#COUNTER]]
 
 @Bufs.str = private unnamed_addr constant [5 x i8] c"Bufs\00", align 1
 

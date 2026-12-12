@@ -18,9 +18,9 @@
 ; CHECK-SPIRV-DAG: %[[#struct1_ty:]] = OpTypeStruct %[[#struct1_in_ty]]
 ; CHECK-SPIRV-DAG: %[[#struct1_ptr_ty:]] = OpTypePointer CrossWorkgroup %[[#struct1_ty]]
 ; CHECK-SPIRV-DAG: %[[#struct1_in_ptr_ty:]] = OpTypePointer CrossWorkgroup %[[#struct1_in_ty]]
-; CHECK-SPIRV-NOT: OpConstant %{{.*}} 2
-; CHECK-SPIRV-NOT: OpConstant %{{.*}} 4
-; CHECK-SPIRV-NOT: OpConstant %{{.*}} 5
+; CHECK-SPIRV-NOT: OpConstant %[[#]] 2
+; CHECK-SPIRV-NOT: OpConstant %[[#]] 4
+; CHECK-SPIRV-NOT: OpConstant %[[#]] 5
 
 ; CHECK-SPIRV-LABEL:  OpFunction
 ; CHECK-SPIRV-NEXT:   %[[#object:]] = OpFunctionParameter %[[#struct_ptr_ty]]

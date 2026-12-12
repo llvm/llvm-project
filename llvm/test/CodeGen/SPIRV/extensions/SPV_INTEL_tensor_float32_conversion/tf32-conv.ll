@@ -7,28 +7,28 @@
 ; CHECK: OpCapability TensorFloat32RoundingINTEL
 ; CHECK: OpExtension "SPV_INTEL_tensor_float32_conversion"
 
-; CHECK-DAG: %[[VoidTy:.*]] = OpTypeVoid
-; CHECK-DAG: %[[FP32Ty:.*]] = OpTypeFloat 32
-; CHECK-DAG: %[[VecFloat2:.*]] = OpTypeVector %[[FP32Ty]] 2
-; CHECK-DAG: %[[VecFloat3:.*]] = OpTypeVector %[[FP32Ty]] 3
-; CHECK-DAG: %[[VecFloat4:.*]] = OpTypeVector %[[FP32Ty]] 4
-; CHECK-DAG: %[[VecFloat8:.*]] = OpTypeVector %[[FP32Ty]] 8
-; CHECK-DAG: %[[VecFloat16:.*]] = OpTypeVector %[[FP32Ty]] 16
-; CHECK-DAG: %[[FloatConstId:.*]] = OpConstant %[[FP32Ty]] 1.5
+; CHECK-DAG: %[[#VoidTy:]] = OpTypeVoid
+; CHECK-DAG: %[[#FP32Ty:]] = OpTypeFloat 32
+; CHECK-DAG: %[[#VecFloat2:]] = OpTypeVector %[[#FP32Ty]] 2
+; CHECK-DAG: %[[#VecFloat3:]] = OpTypeVector %[[#FP32Ty]] 3
+; CHECK-DAG: %[[#VecFloat4:]] = OpTypeVector %[[#FP32Ty]] 4
+; CHECK-DAG: %[[#VecFloat8:]] = OpTypeVector %[[#FP32Ty]] 8
+; CHECK-DAG: %[[#VecFloat16:]] = OpTypeVector %[[#FP32Ty]] 16
+; CHECK-DAG: %[[#FloatConstId:]] = OpConstant %[[#FP32Ty]] 1.5
 
-; CHECK: OpFunction %[[VoidTy]]
-; CHECK: %[[FP32ValId:.*]] = OpFunctionParameter %[[FP32Ty]]
-; CHECK: %[[FP32v8ValId:.*]] = OpFunctionParameter %[[VecFloat8]]
-; CHECK: OpRoundFToTF32INTEL %[[FP32Ty]] %[[FP32ValId]]
-; CHECK: OpRoundFToTF32INTEL %[[VecFloat8]] %[[FP32v8ValId]]
-; CHECK: OpRoundFToTF32INTEL %[[FP32Ty]] %[[FloatConstId]]
+; CHECK: OpFunction %[[#VoidTy]]
+; CHECK: %[[#FP32ValId:]] = OpFunctionParameter %[[#FP32Ty]]
+; CHECK: %[[#FP32v8ValId:]] = OpFunctionParameter %[[#VecFloat8]]
+; CHECK: OpRoundFToTF32INTEL %[[#FP32Ty]] %[[#FP32ValId]]
+; CHECK: OpRoundFToTF32INTEL %[[#VecFloat8]] %[[#FP32v8ValId]]
+; CHECK: OpRoundFToTF32INTEL %[[#FP32Ty]] %[[#FloatConstId]]
 
-; CHECK: OpRoundFToTF32INTEL %[[FP32Ty]] 
-; CHECK: OpRoundFToTF32INTEL %[[VecFloat2]]
-; CHECK: OpRoundFToTF32INTEL %[[VecFloat3]]
-; CHECK: OpRoundFToTF32INTEL %[[VecFloat4]]
-; CHECK: OpRoundFToTF32INTEL %[[VecFloat8]]
-; CHECK: OpRoundFToTF32INTEL %[[VecFloat16]]
+; CHECK: OpRoundFToTF32INTEL %[[#FP32Ty]] 
+; CHECK: OpRoundFToTF32INTEL %[[#VecFloat2]]
+; CHECK: OpRoundFToTF32INTEL %[[#VecFloat3]]
+; CHECK: OpRoundFToTF32INTEL %[[#VecFloat4]]
+; CHECK: OpRoundFToTF32INTEL %[[#VecFloat8]]
+; CHECK: OpRoundFToTF32INTEL %[[#VecFloat16]]
 
 target datalayout = "e-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:256-v512:512-v1024:1024-n8:16:32:64"
 target triple = "spir64-unknown-unknown"

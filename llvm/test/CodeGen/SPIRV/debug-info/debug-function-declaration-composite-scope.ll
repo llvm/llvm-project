@@ -3,22 +3,22 @@
 
 ; A declaration whose Parent is a composite.
 
-; CHECK: [[EXT:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[VOID:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[I32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-DAG: [[NAME:%[0-9]+]] = OpString "member_fn"
-; CHECK-DAG: [[SNAME:%[0-9]+]] = OpString "S"
-; CHECK-DAG: [[PATH:%[0-9]+]] = OpString "{{[/\\]}}tmp{{[/\\]}}composite-scope-decl.c"
-; CHECK-DAG: [[C100:%[0-9]+]] = OpConstant [[I32]] 100
-; CHECK-DAG: [[C5:%[0-9]+]] = OpConstant [[I32]] 5
-; CHECK-DAG: [[C0:%[0-9]+]] = OpConstant [[I32]] 0
-; CHECK-DAG: [[DS:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugSource [[PATH]]
-; CHECK-DAG: [[TF:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeFunction [[C0]] [[VOID]]
-; CHECK-DAG: [[C1:%[0-9]+]] = OpConstant [[I32]] 1
-; CHECK-DAG: [[S:%[0-9]+]] = OpExtInst [[VOID]] [[EXT]] DebugTypeComposite [[SNAME]] [[C1]]
-; CHECK-DAG: [[C2:%[0-9]+]] = OpConstant [[I32]] 2
-; CHECK-DAG: [[C128:%[0-9]+]] = OpConstant [[I32]] 128
-; CHECK: OpExtInst [[VOID]] [[EXT]] DebugFunctionDeclaration [[NAME]] [[TF]] [[DS]] [[C2]] [[C0]] [[S]] [[NAME]] [[C128]]
+; CHECK: %[[#EXT:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#VOID:]] = OpTypeVoid
+; CHECK-DAG: %[[#I32:]] = OpTypeInt 32 0
+; CHECK-DAG: %[[#NAME:]] = OpString "member_fn"
+; CHECK-DAG: %[[#SNAME:]] = OpString "S"
+; CHECK-DAG: %[[#PATH:]] = OpString "{{[/\\]}}tmp{{[/\\]}}composite-scope-decl.c"
+; CHECK-DAG: %[[#C100:]] = OpConstant %[[#I32]] 100
+; CHECK-DAG: %[[#C5:]] = OpConstant %[[#I32]] 5
+; CHECK-DAG: %[[#C0:]] = OpConstant %[[#I32]] 0
+; CHECK-DAG: %[[#DS:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugSource %[[#PATH]]
+; CHECK-DAG: %[[#TF:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeFunction %[[#C0]] %[[#VOID]]
+; CHECK-DAG: %[[#C1:]] = OpConstant %[[#I32]] 1
+; CHECK-DAG: %[[#S:]] = OpExtInst %[[#VOID]] %[[#EXT]] DebugTypeComposite %[[#SNAME]] %[[#C1]]
+; CHECK-DAG: %[[#C2:]] = OpConstant %[[#I32]] 2
+; CHECK-DAG: %[[#C128:]] = OpConstant %[[#I32]] 128
+; CHECK: OpExtInst %[[#VOID]] %[[#EXT]] DebugFunctionDeclaration %[[#NAME]] %[[#TF]] %[[#DS]] %[[#C2]] %[[#C0]] %[[#S]] %[[#NAME]] %[[#C128]]
 
 target triple = "spirv64-unknown-unknown"
 

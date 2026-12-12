@@ -8,30 +8,30 @@
 ; which linking merges into one node that both units list. Its one
 ; DebugTypeEnum must name first.hlsl's unit, the first unit that lists it.
 
-; CHECK-SPIRV: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-SPIRV-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-SPIRV-DAG: [[i32:%[0-9]+]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: [[str_first_file:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}first.hlsl"
-; CHECK-SPIRV-DAG: [[str_second_file:%[0-9]+]] = OpString "{{[/\\]}}src{{[/\\]}}second.hlsl"
-; CHECK-SPIRV-DAG: [[str_header:%[0-9]+]] = OpString "{{[/\\]}}include{{[/\\]}}enums.h"
-; CHECK-SPIRV-DAG: [[str_int:%[0-9]+]] = OpString "int"
-; CHECK-SPIRV-DAG: [[str_First:%[0-9]+]] = OpString "First"
-; CHECK-SPIRV-DAG: [[str_Second:%[0-9]+]] = OpString "Second"
-; CHECK-SPIRV-DAG: [[str_Shared:%[0-9]+]] = OpString "Shared"
-; CHECK-SPIRV-DAG: [[str_Zero:%[0-9]+]] = OpString "Zero"
-; CHECK-SPIRV-DAG: [[c0:%[0-9]+]] = OpConstant [[i32]] 0{{$}}
-; CHECK-SPIRV-DAG: [[c1:%[0-9]+]] = OpConstant [[i32]] 1{{$}}
-; CHECK-SPIRV-DAG: [[c2:%[0-9]+]] = OpConstant [[i32]] 2{{$}}
-; CHECK-SPIRV-DAG: [[c32:%[0-9]+]] = OpConstant [[i32]] 32{{$}}
-; CHECK-SPIRV-DAG: [[source_first:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugSource [[str_first_file]]{{$}}
-; CHECK-SPIRV-DAG: [[source_second:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugSource [[str_second_file]]{{$}}
-; CHECK-SPIRV-DAG: [[source_header:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugSource [[str_header]]{{$}}
-; CHECK-SPIRV-DAG: [[cu_first:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugCompilationUnit {{%[0-9]+}} {{%[0-9]+}} [[source_first]] {{%[0-9]+}}{{$}}
-; CHECK-SPIRV-DAG: [[cu_second:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugCompilationUnit {{%[0-9]+}} {{%[0-9]+}} [[source_second]] {{%[0-9]+}}{{$}}
-; CHECK-SPIRV-DAG: [[basic_int:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugTypeBasic [[str_int]]
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_First]] [[basic_int]] [[source_header]] [[c1]] [[c0]] [[cu_first]] [[c32]] [[c0]] [[c0]] [[str_Zero]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_Second]] [[basic_int]] [[source_header]] [[c1]] [[c0]] [[cu_second]] [[c32]] [[c0]] [[c0]] [[str_Zero]]{{$}}
-; CHECK-SPIRV-DAG: OpExtInst [[void]] [[ext]] DebugTypeEnum [[str_Shared]] [[basic_int]] [[source_header]] [[c2]] [[c0]] [[cu_first]] [[c32]] [[c0]] [[c0]] [[str_Zero]]{{$}}
+; CHECK-SPIRV: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-SPIRV-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-SPIRV-DAG: %[[#i32:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#str_first_file:]] = OpString "{{[/\\]}}src{{[/\\]}}first.hlsl"
+; CHECK-SPIRV-DAG: %[[#str_second_file:]] = OpString "{{[/\\]}}src{{[/\\]}}second.hlsl"
+; CHECK-SPIRV-DAG: %[[#str_header:]] = OpString "{{[/\\]}}include{{[/\\]}}enums.h"
+; CHECK-SPIRV-DAG: %[[#str_int:]] = OpString "int"
+; CHECK-SPIRV-DAG: %[[#str_First:]] = OpString "First"
+; CHECK-SPIRV-DAG: %[[#str_Second:]] = OpString "Second"
+; CHECK-SPIRV-DAG: %[[#str_Shared:]] = OpString "Shared"
+; CHECK-SPIRV-DAG: %[[#str_Zero:]] = OpString "Zero"
+; CHECK-SPIRV-DAG: %[[#c0:]] = OpConstant %[[#i32]] 0{{$}}
+; CHECK-SPIRV-DAG: %[[#c1:]] = OpConstant %[[#i32]] 1{{$}}
+; CHECK-SPIRV-DAG: %[[#c2:]] = OpConstant %[[#i32]] 2{{$}}
+; CHECK-SPIRV-DAG: %[[#c32:]] = OpConstant %[[#i32]] 32{{$}}
+; CHECK-SPIRV-DAG: %[[#source_first:]] = OpExtInst %[[#void]] %[[#ext]] DebugSource %[[#str_first_file]]{{$}}
+; CHECK-SPIRV-DAG: %[[#source_second:]] = OpExtInst %[[#void]] %[[#ext]] DebugSource %[[#str_second_file]]{{$}}
+; CHECK-SPIRV-DAG: %[[#source_header:]] = OpExtInst %[[#void]] %[[#ext]] DebugSource %[[#str_header]]{{$}}
+; CHECK-SPIRV-DAG: %[[#cu_first:]] = OpExtInst %[[#void]] %[[#ext]] DebugCompilationUnit %[[#]] %[[#]] %[[#source_first]] %[[#]]{{$}}
+; CHECK-SPIRV-DAG: %[[#cu_second:]] = OpExtInst %[[#void]] %[[#ext]] DebugCompilationUnit %[[#]] %[[#]] %[[#source_second]] %[[#]]{{$}}
+; CHECK-SPIRV-DAG: %[[#basic_int:]] = OpExtInst %[[#void]] %[[#ext]] DebugTypeBasic %[[#str_int]]
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_First]] %[[#basic_int]] %[[#source_header]] %[[#c1]] %[[#c0]] %[[#cu_first]] %[[#c32]] %[[#c0]] %[[#c0]] %[[#str_Zero]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_Second]] %[[#basic_int]] %[[#source_header]] %[[#c1]] %[[#c0]] %[[#cu_second]] %[[#c32]] %[[#c0]] %[[#c0]] %[[#str_Zero]]{{$}}
+; CHECK-SPIRV-DAG: OpExtInst %[[#void]] %[[#ext]] DebugTypeEnum %[[#str_Shared]] %[[#basic_int]] %[[#source_header]] %[[#c2]] %[[#c0]] %[[#cu_first]] %[[#c32]] %[[#c0]] %[[#c0]] %[[#str_Zero]]{{$}}
 
 define spir_func void @first() !dbg !12 {
 entry:

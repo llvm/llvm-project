@@ -29,11 +29,11 @@
 ; potential interference with optimizations.
 ; With --spirv-emit-op-names, we expect them to be generated.
 
-; CHECK-DEFAULT-NOT: OpName %{{.*}} "add"
-; CHECK-DEFAULT-NOT: OpName %{{.*}} "sub"
+; CHECK-DEFAULT-NOT: OpName %[[#]] "add"
+; CHECK-DEFAULT-NOT: OpName %[[#]] "sub"
 
-; CHECK-ALL-NAMES-DAG: OpName %{{.*}} "add"
-; CHECK-ALL-NAMES-DAG: OpName %{{.*}} "sub"
+; CHECK-ALL-NAMES-DAG: OpName %[[#]] "add"
+; CHECK-ALL-NAMES-DAG: OpName %[[#]] "sub"
 
 @GlobalVar = global i32 0
 

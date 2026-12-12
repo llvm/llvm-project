@@ -10,21 +10,21 @@
 ; CHECK-SPIRV-UNTYPED: Capability UntypedVariableLengthArrayINTEL
 ; CHECK-COMMON-DAG: Extension "SPV_INTEL_variable_length_array"
 ; CHECK-SPIRV-UNTYPED-DAG: Extension "SPV_KHR_untyped_pointers"
-; CHECK-COMMON: OpDecorate %[[SpecConst:.*]] SpecId 0
-; CHECK-COMMON-DAG: %[[Long:.*]] = OpTypeInt 64 0
-; CHECK-COMMON-DAG: %[[Int:.*]] = OpTypeInt 32 0
-; CHECK-SPIRV-DAG: %[[IntPtr:.*]] = OpTypePointer {{[a-zA-Z]+}} %[[Int]]
-; CHECK-SPIRV-UNTYPED-DAG: %[[UPtr:.*]] = OpTypeUntypedPointerKHR Function
-; CHECK-COMMON: %[[SpecConst]] = OpSpecConstant %[[Long]]
+; CHECK-COMMON: OpDecorate %[[#SpecConst:]] SpecId 0
+; CHECK-COMMON-DAG: %[[#Long:]] = OpTypeInt 64 0
+; CHECK-COMMON-DAG: %[[#Int:]] = OpTypeInt 32 0
+; CHECK-SPIRV-DAG: %[[#IntPtr:]] = OpTypePointer {{[a-zA-Z]+}} %[[#Int]]
+; CHECK-SPIRV-UNTYPED-DAG: %[[#UPtr:]] = OpTypeUntypedPointerKHR Function
+; CHECK-COMMON: %[[#SpecConst]] = OpSpecConstant %[[#Long]]
 ; CHECK-COMMON-LABEL: FunctionEnd
-; CHECK-COMMON: %[[SpecConstVal:.*]] = OpFunctionCall %[[Long]]
+; CHECK-COMMON: %[[#SpecConstVal:]] = OpFunctionCall %[[#Long]]
 ; CHECK-COMMON: OpSaveMemoryINTEL
-; CHECK-SPIRV: OpVariableLengthArrayINTEL %[[IntPtr]] %[[SpecConstVal]]
-; CHECK-SPIRV-UNTYPED: OpUntypedVariableLengthArrayINTEL %[[UPtr]] %[[Int]] %[[SpecConstVal]]
+; CHECK-SPIRV: OpVariableLengthArrayINTEL %[[#IntPtr]] %[[#SpecConstVal]]
+; CHECK-SPIRV-UNTYPED: OpUntypedVariableLengthArrayINTEL %[[#UPtr]] %[[#Int]] %[[#SpecConstVal]]
 ; CHECK-COMMON: OpRestoreMemoryINTEL
 
-; CHECK-COMMON: OpFunction %[[Long]]
-; CHECK-COMMON: ReturnValue %[[SpecConst]]
+; CHECK-COMMON: OpFunction %[[#Long]]
+; CHECK-COMMON: ReturnValue %[[#SpecConst]]
 
 target datalayout = "e-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:256-v512:512-v1024:1024-n8:16:32:64"
 target triple = "spir64-unknown-linux"

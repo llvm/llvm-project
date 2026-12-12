@@ -3,11 +3,11 @@
 
 ; typedef void V: a typedef with no base type uses DebugInfoNone as Base Type.
 
-; CHECK-DAG: [[ext:%[0-9]+]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
-; CHECK-DAG: [[void:%[0-9]+]] = OpTypeVoid
-; CHECK-DAG: [[name_v:%[0-9]+]] = OpString "V"
-; CHECK-DAG: [[none:%[0-9]+]] = OpExtInst [[void]] [[ext]] DebugInfoNone
-; CHECK: OpExtInst [[void]] [[ext]] DebugTypedef [[name_v]] [[none]]
+; CHECK-DAG: %[[#ext:]] = OpExtInstImport "NonSemantic.Shader.DebugInfo.100"
+; CHECK-DAG: %[[#void:]] = OpTypeVoid
+; CHECK-DAG: %[[#name_v:]] = OpString "V"
+; CHECK-DAG: %[[#none:]] = OpExtInst %[[#void]] %[[#ext]] DebugInfoNone
+; CHECK: OpExtInst %[[#void]] %[[#ext]] DebugTypedef %[[#name_v]] %[[#none]]
 
 define spir_func void @test() !dbg !6 {
 entry:

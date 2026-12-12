@@ -575,7 +575,7 @@ entry:
   ; CHECK: OpFunction %[[#void]] None
   ; CHECK: %[[#shuffle_f32:]] = OpLoad %[[#vec4_float_32]]
   ; CHECK: OpCompositeExtract %[[#float_32]] %[[#shuffle_f32]] 0
-  ; CHECK-COUNT-2: OpExtInst {{%[0-9]+}} %[[#op_ext_glsl]] Atan2
+  ; CHECK-COUNT-2: OpExtInst %[[#]] %[[#op_ext_glsl]] Atan2
   ; CHECK: OpFunctionEnd
   %vec = load <4 x float>, ptr addrspace(10) @shuffle_f32_4
   %va = shufflevector <4 x float> %vec, <4 x float> %vec,
@@ -588,7 +588,7 @@ entry:
 define internal void @atan2_half6() {
 entry:
   ; CHECK: OpFunction %[[#void]] None
-  ; CHECK-COUNT-2: OpExtInst {{%[0-9]+}} %[[#op_ext_glsl]] Atan2
+  ; CHECK-COUNT-2: OpExtInst %[[#]] %[[#op_ext_glsl]] Atan2
   ; CHECK: OpFunctionEnd
   %va = load <6 x half>, ptr addrspace(10) @wide_f16_6
   %vb = load <6 x half>, ptr addrspace(10) @wide_f16_6
@@ -624,7 +624,7 @@ entry:
 define internal void @atan2_float9() {
 entry:
   ; CHECK: OpFunction %[[#void]] None
-  ; CHECK-COUNT-3: OpExtInst {{%[0-9]+}} %[[#op_ext_glsl]] Atan2
+  ; CHECK-COUNT-3: OpExtInst %[[#]] %[[#op_ext_glsl]] Atan2
   ; CHECK: OpFunctionEnd
   %va = load <9 x float>, ptr addrspace(10) @wide_f32_9
   %vb = load <9 x float>, ptr addrspace(10) @wide_f32_9
@@ -636,7 +636,7 @@ entry:
 define internal void @atan2_half9() {
 entry:
   ; CHECK: OpFunction %[[#void]] None
-  ; CHECK-COUNT-3: OpExtInst {{%[0-9]+}} %[[#op_ext_glsl]] Atan2
+  ; CHECK-COUNT-3: OpExtInst %[[#]] %[[#op_ext_glsl]] Atan2
   ; CHECK: OpFunctionEnd
   %va = load <9 x half>, ptr addrspace(10) @wide_f16_9
   %vb = load <9 x half>, ptr addrspace(10) @wide_f16_9

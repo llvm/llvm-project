@@ -33,10 +33,10 @@
 
 ; CHECK: %[[#MAIN]] = OpFunction
 ; NATIVE: %[[#ALL:]] = OpGroupNonUniformQuadAllKHR %[[#BOOL]] %[[#TRUE]]
-; EMULATED-COUNT-3: OpGroupNonUniformQuadSwap %[[#BOOL]] %{{[0-9]+}} %[[#TRUE]]
+; EMULATED-COUNT-3: OpGroupNonUniformQuadSwap %[[#BOOL]] %[[#]] %[[#TRUE]]
 ; EMULATED-NEXT: %[[#ALL:]] = OpLogicalAnd %[[#BOOL]]
-; CHECK: %[[#VALUE:]] = OpSelect %{{[0-9]+}} %[[#ALL]]
-; CHECK: OpStore %{{[0-9]+}} %[[#VALUE]] Volatile
+; CHECK: %[[#VALUE:]] = OpSelect %[[#]] %[[#ALL]]
+; CHECK: OpStore %[[#]] %[[#VALUE]] Volatile
 define void @main() #0 {
   %result = alloca i32
   %tok = call token @llvm.experimental.convergence.entry()

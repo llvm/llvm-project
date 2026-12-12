@@ -30,7 +30,7 @@
 
 ; Scalar argument: passed by value, lowered to OpAbortKHR with the i32 type.
 ; The trailing OpReturn from the OpenCL ABI must be dropped.
-; CHECK:     OpAbortKHR %[[#I32]] %{{[0-9]+}}
+; CHECK:     OpAbortKHR %[[#I32]] %[[#]]
 ; CHECK-NEXT: OpFunctionEnd
 
 ; Struct argument: passed by `byval` pointer, must be loaded so OpAbortKHR

@@ -14,9 +14,9 @@ entry:
 }
 
 ; CHECK: OpCapability VariablePointersStorageBuffer
-; CHECK: %[[BUFFER:[0-9]+]] = OpTypePointer StorageBuffer
-; CHECK: %[[A:[0-9]+]] = OpTypeStruct %[[BUFFER]]
-; CHECK: %[[A_PTR:[0-9]+]] = OpTypePointer Function %[[A]]
-; CHECK: OpVariable %[[A_PTR]] Function
+; CHECK: %[[#BUFFER:]] = OpTypePointer StorageBuffer
+; CHECK: %[[#A:]] = OpTypeStruct %[[#BUFFER]]
+; CHECK: %[[#A_PTR:]] = OpTypePointer Function %[[#A]]
+; CHECK: OpVariable %[[#A_PTR]] Function
 
 attributes #0 = { "hlsl.numthreads"="1,1,1" "hlsl.shader"="compute" }
