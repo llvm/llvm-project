@@ -21,6 +21,10 @@
 #include <optional>
 #include <random>
 
+namespace llvm {
+class VAArgInst;
+} // namespace llvm
+
 namespace llvm::ubi {
 
 enum class MemInitKind {
@@ -173,13 +177,34 @@ public:
   virtual void onImmediateUB(StringRef Msg) {}
   virtual bool onBBJump(Instruction &I, BasicBlock &To) { return true; }
   virtual bool onFunctionEntry(Function &F, ArrayRef<AnyValue> Args,
-                               CallBase *CallSite) {
+                               CallBase *CallSite, ExecutorBase &Exec) {
     return true;
   }
-  virtual bool onFunctionExit(Function &F, const AnyValue &RetVal) {
+  virtual bool onFunctionExit(Function &F, const AnyValue &RetVal,
+                              ExecutorBase &Exec) {
     return true;
   }
   virtual void onProgramExit(const ProgramExitInfo &ExitInfo) {}
+
+  /// Hooks for target-specific variable argument handling.
+
+  virtual std::optional<AnyValue> onVAArg(VAArgInst &I, const AnyValue &VAPtr,
+                                          ExecutorBase &Exec) {
+    return std::nullopt;
+  }
+  virtual bool onVAStart(CallBase &CB, const AnyValue &VAPtr,
+                         ExecutorBase &Exec) {
+    return false;
+  }
+  virtual bool onVACopy(CallBase &CB, const AnyValue &DstVAPtr,
+                        const AnyValue &SrcVAPtr, ExecutorBase &Exec) {
+    return false;
+  }
+  virtual bool onVAEnd(CallBase &CB, const AnyValue &VAPtr,
+                       ExecutorBase &Exec) {
+    return false;
+  }
+
   virtual bool onPrint(StringRef Msg) {
     outs() << Msg;
     outs().flush();
