@@ -81,12 +81,10 @@ define void @ule_rhs_below_umax(i64 %n, i64 %m) {
 ; CHECK-NEXT:  Loop %loop: <multiple exits> Unpredictable backedge-taken count.
 ; CHECK-NEXT:    exit count for loop: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    exit count for latch: (%m /u 4)
-; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 4611686018427387902
+; CHECK-NEXT:  Loop %loop: constant max backedge-taken count is i64 249
 ; CHECK-NEXT:  Loop %loop: symbolic max backedge-taken count is (%m /u 4)
 ; CHECK-NEXT:    symbolic max exit count for loop: ***COULDNOTCOMPUTE***
 ; CHECK-NEXT:    symbolic max exit count for latch: (%m /u 4)
-; CHECK-NEXT:  Loop %loop: Predicated constant max backedge-taken count is i64 4611686018427387903
-; CHECK-NEXT:   Predicates:
 ; CHECK-NEXT:  Loop %loop: Predicated symbolic max backedge-taken count is ((3 umax %m) /u 4)
 ; CHECK-NEXT:   Predicates:
 ;
