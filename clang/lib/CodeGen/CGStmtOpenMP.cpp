@@ -2468,6 +2468,11 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
       Fallback = I;
       continue;
     }
+    // A non-constant score makes the variant never apply.
+    if (TI->anyScoreOrCondition([&](Expr *&E, bool IsScore) {
+          return IsScore && E && !E->getIntegerConstantExpr(getContext());
+        }))
+      continue;
     llvm::omp::VariantMatchInfo &VMI = VMIs.emplace_back();
     TI->getAsVariantMatchInfo(getContext(), VMI);
     bool IsMatchAny = VMI.RequiredTraits.test(
@@ -2476,14 +2481,9 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
         llvm::omp::TraitProperty::implementation_extension_match_none));
     // Non-constant conditions are checked at runtime; treat them as true here.
     // match_none runs the variant when the condition is false. match_any needs
-    // no check if the other traits already match. A non-constant score makes
-    // the variant never apply.
+    // no check if the other traits already match.
     // Identical non-constant conditions without side effects share a key.
     if (const Expr *Cond = Conditions[I]) {
-      bool HasNonConstScore =
-          TI->anyScoreOrCondition([&](Expr *&E, bool IsScore) {
-            return IsScore && E && !E->getIntegerConstantExpr(getContext());
-          });
       std::optional<llvm::APSInt> ConstVal =
           Cond->getIntegerConstantExpr(getContext());
       auto SetConditionTrue = [&VMI] {
@@ -2493,11 +2493,11 @@ void CodeGenFunction::EmitOMPMetaDirective(const OMPMetaDirective &S) {
             unsigned(llvm::omp::TraitProperty::user_condition_true));
       };
       if (ConstVal) {
-        if (!ConstVal->isZero() && !HasNonConstScore)
+        if (!ConstVal->isZero())
           SetConditionTrue();
       } else if (IsMatchNone) {
         RuntimeConds[I] = {Cond, /*Negated=*/true};
-      } else if (!HasNonConstScore) {
+      } else {
         if (!IsMatchAny ||
             !llvm::omp::isVariantApplicableInContext(VMI, OMPCtx))
           RuntimeConds[I] = {Cond, /*Negated=*/false};

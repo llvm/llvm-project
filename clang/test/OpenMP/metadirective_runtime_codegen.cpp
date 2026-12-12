@@ -524,6 +524,44 @@ void non_const_score(int a, int s) {
   bar();
 }
 
+// match_any: a non-constant score also makes the variant inapplicable, so
+// only the condition of the second clause decides.
+// CHECK-LABEL: define {{.*}}void @_Z24match_any_nonconst_scoreii(
+// CHECK:       [[A:%.*]] = load i32, ptr %a.addr
+// CHECK-NEXT:  [[CMP:%.*]] = icmp ne i32 [[A]], 0
+// CHECK-NEXT:  br i1 [[CMP]], label %[[WHEN:omp.metadirective.variant[0-9]*]], label %[[ELSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[ELSE]]:
+// CHECK-NEXT:  br label %[[OTHER:omp.metadirective.variant[0-9]*]]
+// CHECK:       omp.metadirective.variant{{[0-9]*}}:{{.*}}No predecessors!
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[WHEN]]:
+// CHECK-NEXT:  call i32 @__kmpc_masked(
+// CHECK:       [[OTHER]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+void match_any_nonconst_score(int a, int s) {
+#pragma omp metadirective \
+    when(implementation={vendor(score(s): llvm), extension(match_any)}: \
+         parallel) \
+    when(user={condition(a)}: masked) otherwise(single)
+  bar();
+}
+
+// match_none: a non-constant score also makes the variant inapplicable, so
+// its condition is not checked.
+// CHECK-LABEL: define {{.*}}void @_Z25match_none_nonconst_scoreii(
+// CHECK-NOT:   icmp
+// CHECK:       br label %[[OTHER:omp.metadirective.variant[0-9]*]]
+// CHECK:       omp.metadirective.variant{{[0-9]*}}:{{.*}}No predecessors!
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[OTHER]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+void match_none_nonconst_score(int a, int s) {
+#pragma omp metadirective \
+    when(implementation={vendor(score(s): amd), extension(match_none)}, \
+         user={condition(a)}: parallel) otherwise(single)
+  bar();
+}
+
 // Instantiated template. Kept last: the instantiation may be emitted at the
 // end of the file.
 // CHECK-LABEL: define {{.*}}void @_Z4tmplIiEvT_(
