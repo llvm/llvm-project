@@ -23791,13 +23791,12 @@ bool DAGCombiner::hasSameUnderlyingObj(ArrayRef<MemOpLink> MemOps) {
 
 /// Returns true if Loc is in Outer's function instance, either directly or
 /// in a function inlined into it.
-static bool isInFunctionInstance(const DILocation *Loc,
-                                 const DILocation *Outer) {
-  const DISubprogram *SP = Outer->getScope()->getSubprogram();
-  const DILocation *InlinedAt = Outer->getInlinedAt();
-  for (; Loc; Loc = Loc->getInlinedAt())
-    if (Loc->getScope()->getSubprogram() == SP &&
-        Loc->getInlinedAt() == InlinedAt)
+static bool isInFunctionInstance(DebugLoc Loc, DebugLoc Outer) {
+  const DISubprogram *SP = Outer.getScope()->getSubprogram();
+  DebugLoc InlinedAt = Outer.getInlinedAt();
+  for (; Loc; Loc = Loc.getInlinedAt())
+    if (Loc.getScope()->getSubprogram() == SP &&
+        Loc.getInlinedAt() == InlinedAt)
       return true;
   return false;
 }

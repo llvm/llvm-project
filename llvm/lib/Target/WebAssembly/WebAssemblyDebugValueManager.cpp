@@ -100,7 +100,7 @@ WebAssemblyDebugValueManager::getSinkableDebugValues(
   for (MachineInstr *DV : DbgValues)
     OurVars.insert(DebugVariable(DV->getDebugVariable(),
                                  DV->getDebugExpression(),
-                                 DV->getDebugLoc()->getInlinedAt()));
+                                 DV->getDebugLoc().getInlinedAt()));
 
   SmallDenseMap<DebugVariable, SmallVector<MachineInstr *, 2>>
       SeenDbgVarToDbgValues;
@@ -108,7 +108,7 @@ WebAssemblyDebugValueManager::getSinkableDebugValues(
     if (!MI.isDebugValue())
       return;
     DebugVariable Var(MI.getDebugVariable(), MI.getDebugExpression(),
-                      MI.getDebugLoc()->getInlinedAt());
+                      MI.getDebugLoc().getInlinedAt());
     if (OurVars.contains(Var) && !llvm::is_contained(DbgValues, &MI))
       SeenDbgVarToDbgValues[Var].push_back(&MI);
   };
@@ -165,7 +165,7 @@ WebAssemblyDebugValueManager::getSinkableDebugValues(
   MachineRegisterInfo &MRI = Def->getParent()->getParent()->getRegInfo();
   for (auto *DV : DbgValues) {
     DebugVariable Var(DV->getDebugVariable(), DV->getDebugExpression(),
-                      DV->getDebugLoc()->getInlinedAt());
+                      DV->getDebugLoc().getInlinedAt());
     auto It = SeenDbgVarToDbgValues.find(Var);
     if (It == SeenDbgVarToDbgValues.end()) {
       SinkableDbgValues.push_back(DV);

@@ -779,7 +779,7 @@ bool SafeStack::run() {
   // we explicitly set a artificial debug location here.
   if (DISubprogram *SP = F.getSubprogram())
     IRB.SetCurrentDebugLocation(
-        DILocation::get(SP->getContext(), SP->getScopeLine(), 0, SP));
+        DebugLoc::get(SP->getContext(), SP->getScopeLine(), 0, SP));
   if (Opts.safe_stack_use_pointer_address)
     UnsafeStackPtr = TL.getSafeStackPointerAddressCall(IRB, Libcalls);
   else

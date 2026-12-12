@@ -198,7 +198,7 @@ body:             |
       }
     }
     for (auto &MI : MBB) {
-      auto *DbgLoc = MI.getDebugLoc().get();
+      auto DbgLoc = MI.getDebugLoc().get();
       if (DbgLoc) {
         MI.eraseFromParent();
         break;

@@ -158,12 +158,12 @@ DebugLoc llvm::getDebugValueLoc(DbgVariableRecord *DVR) {
   // Original dbg.declare must have a location.
   const DebugLoc &DeclareLoc = DVR->getDebugLoc();
   MDNode *Scope = DeclareLoc.getScope();
-  DILocation *InlinedAt = DeclareLoc.getInlinedAt();
+  DebugLoc InlinedAt = DeclareLoc.getInlinedAt();
   // Because no machine insts can come from debug intrinsics, only the scope
   // and inlinedAt is significant. Zero line numbers are used in case this
   // DebugLoc leaks into any adjacent instructions. Produce an unknown location
   // with the correct scope / inlinedAt fields.
-  return DILocation::get(DVR->getContext(), 0, 0, Scope, InlinedAt);
+  return DebugLoc::get(DVR->getContext(), 0, 0, Scope, InlinedAt);
 }
 
 //===----------------------------------------------------------------------===//
@@ -228,23 +228,23 @@ void DebugInfoFinder::processInstruction(const Module &M,
     processVariable(DVI->getVariable());
 
   if (auto DbgLoc = I.getDebugLoc())
-    processLocation(M, DbgLoc.get());
+    processLocation(M, DbgLoc);
 
   for (const DbgRecord &DPR : I.getDbgRecordRange())
     processDbgRecord(M, DPR);
 }
 
-void DebugInfoFinder::processLocation(const Module &M, const DILocation *Loc) {
+void DebugInfoFinder::processLocation(const Module &M, DebugLoc Loc) {
   if (!Loc)
     return;
-  processScope(Loc->getScope());
-  processLocation(M, Loc->getInlinedAt());
+  processScope(Loc.getScope());
+  processLocation(M, Loc.getInlinedAt());
 }
 
 void DebugInfoFinder::processDbgRecord(const Module &M, const DbgRecord &DR) {
   if (const DbgVariableRecord *DVR = dyn_cast<const DbgVariableRecord>(&DR))
     processVariable(DVR->getVariable());
-  processLocation(M, DR.getDebugLoc().get());
+  processLocation(M, DR.getDebugLoc());
 }
 
 void DebugInfoFinder::processVariable(DIVariable *DV) {
@@ -1018,7 +1018,7 @@ bool llvm::stripNonLineTableDebugInfo(Module &M) {
           InlinedAt = remap(InlinedAt);
           // Layers need no remapping (Mapper maps them to themselves), but they
           // do need carrying over -- they are line-table data.
-          return DILocation::get(
+          return DebugLoc::get(
               M.getContext(), DL.getLine(), DL.getCol(), Scope,
               DebugLoc::getFromMDNode(cast_or_null<DILocation>(InlinedAt)),
               /*ImplicitCode=*/false,
@@ -1137,7 +1137,7 @@ void Instruction::dropLocation() {
     // If a function scope is available, set it on the line 0 location. When
     // hoisting a call to a predecessor block, using the function scope avoids
     // making it look like the callee was reached earlier than it should be.
-    setDebugLoc(DILocation::get(getContext(), 0, 0, SP));
+    setDebugLoc(DebugLoc::get(getContext(), 0, 0, SP));
   else
     // The parent function has no scope. Go ahead and drop the location. If
     // the parent function is inlined, and the callee has a subprogram, the

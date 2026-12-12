@@ -223,7 +223,7 @@ protected:
     F->setSubprogram(SP);
     auto Scope = DIB.createLexicalBlockFile(SP, File, 0);
     DIB.finalize();
-    DL = DILocation::get(Ctx, 3, 7, Scope);
+    DL = DebugLoc::get(Ctx, 3, 7, Scope);
   }
 
   void TearDown() override {
@@ -5627,7 +5627,7 @@ TEST_F(OpenMPIRBuilderTest, GPUTeamsReductionRuntimeCallHasDebugLoc) {
           OMPBuilder)};
   for (CallInst *Call : Calls) {
     ASSERT_TRUE(Call->getDebugLoc());
-    EXPECT_EQ(Call->getDebugLoc()->getScope()->getSubprogram(),
+    EXPECT_EQ(Call->getDebugLoc().getScope()->getSubprogram(),
               F->getSubprogram());
   }
 
@@ -7123,7 +7123,7 @@ TEST_F(OpenMPIRBuilderTest, TargetInitDeinitDebugLoc) {
   IRBuilder<> Builder(KernelBB);
   // The kernel-scoped location createOutlinedFunction installs from
   // OutlinedFnLoc before emitting the runtime calls.
-  DebugLoc DL = DILocation::get(Ctx, 10, /*Column=*/0, SP);
+  DebugLoc DL = DebugLoc::get(Ctx, 10, /*Column=*/0, SP);
   Builder.SetCurrentDebugLocation(DL);
 
   OpenMPIRBuilder::TargetKernelDefaultAttrs DefaultAttrs = {
@@ -7158,9 +7158,9 @@ TEST_F(OpenMPIRBuilderTest, TargetInitDeinitDebugLoc) {
   // Both runtime calls carry a !dbg location scoped to the kernel's subprogram,
   // so the kernel verifies.
   ASSERT_TRUE(InitCall->getDebugLoc());
-  EXPECT_EQ(InitCall->getDebugLoc()->getScope()->getSubprogram(), SP);
+  EXPECT_EQ(InitCall->getDebugLoc().getScope()->getSubprogram(), SP);
   ASSERT_TRUE(DeinitCall->getDebugLoc());
-  EXPECT_EQ(DeinitCall->getDebugLoc()->getScope()->getSubprogram(), SP);
+  EXPECT_EQ(DeinitCall->getDebugLoc().getScope()->getSubprogram(), SP);
 
   EXPECT_FALSE(verifyFunction(*Kernel, &errs()));
 }
@@ -7618,7 +7618,7 @@ TEST_F(OpenMPIRBuilderTest, DebugRecordLoc) {
     Builder.restoreIP(CodeGenIP);
     OutlinedFn = CodeGenIP.getNodeParent()->getParent();
     OutlinedFn->setSubprogram(SP);
-    DebugLoc Loc = DILocation::get(Ctx, 3, 7, SP);
+    DebugLoc Loc = DebugLoc::get(Ctx, 3, 7, SP);
     DIType *VoidPtrTy =
         DIB.createQualifiedType(dwarf::DW_TAG_pointer_type, nullptr);
     // The location of this variable is in the CapturedArgs so it will get the
@@ -7648,7 +7648,7 @@ TEST_F(OpenMPIRBuilderTest, DebugRecordLoc) {
         Ctx, {dwarf::DW_OP_LLVM_arg, 0, dwarf::DW_OP_LLVM_arg, 1,
               dwarf::DW_OP_plus, dwarf::DW_OP_stack_value});
     auto *MultiDVR =
-        new DbgVariableRecord(ArgList, VarMulti, MultiExpr, Loc.get(),
+        new DbgVariableRecord(ArgList, VarMulti, MultiExpr, Loc,
                               DbgVariableRecord::LocationType::Value);
     Builder.GetInsertBlock()->insertDbgRecordBefore(MultiDVR,
                                                     Builder.GetInsertPoint());
@@ -7676,7 +7676,7 @@ TEST_F(OpenMPIRBuilderTest, DebugRecordLoc) {
           /*IfCond=*/nullptr, CapturedArgs, GenMapInfoCB, BodyGenCB,
           SimpleArgAccessorCB, CustomMapperCB, {}, false,
           /*DynCGroupMem=*/nullptr, omp::OMPDynGroupprivateFallbackType::Abort,
-          /*OutlinedFnLoc=*/DILocation::get(Ctx, 2, 0, SP)));
+          /*OutlinedFnLoc=*/DebugLoc::get(Ctx, 2, 0, SP)));
   EXPECT_EQ(DL, Builder.getCurrentDebugLocation());
   Builder.restoreIP(AfterIP);
 
@@ -9534,7 +9534,7 @@ TEST_P(OpenMPIRBuilderTestWithIVBits, VirtualCollapseAssertOK) {
   B.CreateRetVoid();
   // New executor instructions use the collapse location, not the source loops'.
   DebugLoc CollapseDL =
-      DILocation::get(Ctx, DL.getLine() + 1, DL.getCol(), DL.getScope());
+      DebugLoc::get(Ctx, DL.getLine() + 1, DL.getCol(), DL.getScope());
   auto *Collapsed = OMP.collapseLoops(CollapseDL, {Outer, Inner}, ComputeIP);
   // MLIR connects block-argument inputs after translating the loop.
   Phi->addIncoming(Incoming, BB);

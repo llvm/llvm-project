@@ -1329,18 +1329,18 @@ void llvm::RemapSourceAtom(Instruction *I, ValueToValueMapTy &VM) {
   if (!DL)
     return;
 
-  auto AtomGroup = DL->getAtomGroup();
+  auto AtomGroup = DL.getAtomGroup();
   if (!AtomGroup)
     return;
 
-  auto R = VM.AtomMap.find({DL->getInlinedAt(), AtomGroup});
+  auto R = VM.AtomMap.find({DL.getInlinedAt(), AtomGroup});
   if (R == VM.AtomMap.end())
     return;
   AtomGroup = R->second;
 
   // Remap the atom group and copy all other fields.
-  DILocation *New = DILocation::get(
+  DebugLoc New = DebugLoc::get(
       I->getContext(), DL.getLine(), DL.getCol(), DL.getScope(),
-      DL.getInlinedAt(), DL.isImplicitCode(), AtomGroup, DL->getAtomRank());
+      DL.getInlinedAt(), DL.isImplicitCode(), AtomGroup, DL.getAtomRank());
   I->setDebugLoc(New);
 }

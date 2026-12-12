@@ -1850,7 +1850,7 @@ static void HandleByValArgumentInit(Type *ByValType, Value *Dst, Value *Src,
   // purposes). Assign a dummy location to satisfy the constraint.
   if (!CI->getDebugLoc() && InsertBlock->getParent()->getSubprogram())
     if (DISubprogram *SP = CalledFunc->getSubprogram())
-      CI->setDebugLoc(DILocation::get(SP->getContext(), 0, 0, SP));
+      CI->setDebugLoc(DebugLoc::get(SP->getContext(), 0, 0, SP));
 }
 
 /// When inlining a call site that has a byval argument,
@@ -1920,16 +1920,16 @@ static DebugLoc
 inlineDebugLoc(DebugLoc OrigDL, DebugLoc InlinedAt, LLVMContext &Ctx,
                DenseMap<const MDNode *, MDNode *> &IANodes,
                SmallDenseMap<DebugLoc, DebugLoc, 16> &InlineLocs) {
-  if (DebugLoc Cached = InlineLocs.lookup(OrigDL.get()))
+  if (DebugLoc Cached = InlineLocs.lookup(OrigDL))
     return Cached;
-  DebugLoc IA = OrigDL->getInlinedAt()
+  DebugLoc IA = OrigDL.getInlinedAt()
                     ? DebugLoc::appendInlinedAt(OrigDL, InlinedAt, Ctx, IANodes)
                     : InlinedAt;
   DebugLoc Result = DebugLoc::getDistinct(
       Ctx, OrigDL.getLine(), OrigDL.getCol(), OrigDL.getScope(), IA,
-      OrigDL.isImplicitCode(), OrigDL->getAtomGroup(), OrigDL->getAtomRank(),
+      OrigDL.isImplicitCode(), OrigDL.getAtomGroup(), OrigDL.getAtomRank(),
       OrigDL.getRawIRLayers());
-  InlineLocs[OrigDL.get()] = Result;
+  InlineLocs[OrigDL] = Result;
   return Result;
 }
 
@@ -1945,31 +1945,31 @@ static void fixupLineNumbers(Function *Fn, Function::iterator FI,
   // not-nodebug instructions. FIXME: Possibly worth transferring/generating
   // an atom for the returned value, otherwise we miss stepping on inlined
   // nodebug functions (which is different to existing behaviour).
-  DebugLoc TheCallDL = TheCall->getDebugLoc()->getWithoutAtom();
+  DebugLoc TheCallDL = TheCall->getDebugLoc().getWithoutAtom();
 
   // A call receiving the outer callsite's fallback location has no usable
   // callsite probe of its own. Do not let it inherit the outer call's probe
   // discriminator, but preserve any packed DWARF base discriminator.
   DebugLoc TheCallDLForInlinedCall = TheCallDL;
-  uint32_t Discriminator = TheCallDLForInlinedCall->getDiscriminator();
-  if (DILocation::isPseudoProbeDiscriminator(Discriminator)) {
+  uint32_t Discriminator = TheCallDLForInlinedCall.getDiscriminator();
+  if (DebugLoc::isPseudoProbeDiscriminator(Discriminator)) {
     std::optional<uint32_t> DwarfDiscriminator =
         PseudoProbeDwarfDiscriminator::extractDwarfBaseDiscriminator(
             Discriminator);
-    TheCallDLForInlinedCall = TheCallDLForInlinedCall->cloneWithDiscriminator(
+    TheCallDLForInlinedCall = TheCallDLForInlinedCall.cloneWithDiscriminator(
         DwarfDiscriminator.value_or(0));
   }
 
   auto &Ctx = Fn->getContext();
-  DILocation *InlinedAtNode = TheCallDL;
+  DebugLoc InlinedAtNode = TheCallDL;
 
   // Create a unique call site, not to be confused with any other call from the
   // same location.
   // Keep the call site's irlayers: this node ends the inlinedAt chain of
   // every location inlined here.
-  InlinedAtNode = DILocation::getDistinct(
-      Ctx, InlinedAtNode->getLine(), InlinedAtNode->getColumn(),
-      InlinedAtNode->getScope(), InlinedAtNode->getInlinedAt(),
+  InlinedAtNode = DebugLoc::getDistinct(
+      Ctx, InlinedAtNode.getLine(), InlinedAtNode.getColumn(),
+      InlinedAtNode.getScope(), InlinedAtNode.getInlinedAt(),
       /*ImplicitCode=*/false, /*AtomGroup=*/0, /*AtomRank=*/0,
       InlinedAtNode->getRawIRLayers());
 

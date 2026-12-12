@@ -207,7 +207,7 @@ private:
                             SmallVectorImpl<uint64_t> &Record);
   void writeMDTuple(const MDTuple *N, SmallVectorImpl<uint64_t> &Record,
                     unsigned Abbrev);
-  void writeDILocation(const DILocation *N, SmallVectorImpl<uint64_t> &Record,
+  void writeDILocation(DebugLoc N, SmallVectorImpl<uint64_t> &Record,
                        unsigned &Abbrev);
   void writeGenericDINode(const GenericDINode *N,
                           SmallVectorImpl<uint64_t> &Record, unsigned &Abbrev) {
@@ -1371,16 +1371,16 @@ void DXILBitcodeWriter::writeMDTuple(const MDTuple *N,
   Record.clear();
 }
 
-void DXILBitcodeWriter::writeDILocation(const DILocation *N,
+void DXILBitcodeWriter::writeDILocation(DebugLoc N,
                                         SmallVectorImpl<uint64_t> &Record,
                                         unsigned &Abbrev) {
   if (!Abbrev)
     Abbrev = createDILocationAbbrev();
   Record.push_back(N->isDistinct());
-  Record.push_back(N->getLine());
-  Record.push_back(N->getColumn());
-  Record.push_back(VE.getMetadataID(N->getScope()));
-  Record.push_back(VE.getMetadataOrNullID(N->getInlinedAt()));
+  Record.push_back(N.getLine());
+  Record.push_back(N.getColumn());
+  Record.push_back(VE.getMetadataID(N.getScope()));
+  Record.push_back(VE.getMetadataOrNullID(N.getInlinedAt()));
 
   Stream.EmitRecord(bitc::METADATA_LOCATION, Record, Abbrev);
   Record.clear();
@@ -2673,7 +2673,7 @@ void DXILBitcodeWriter::writeFunction(const Function &F) {
 
   bool NeedsMetadataAttachment = F.hasMetadata();
 
-  DILocation *LastDL = nullptr;
+  DebugLoc LastDL = nullptr;
 
   // Finally, emit all the instructions, in order.
   for (Function::const_iterator BB = F.begin(), E = F.end(); BB != E; ++BB)
@@ -2690,7 +2690,7 @@ void DXILBitcodeWriter::writeFunction(const Function &F) {
       NeedsMetadataAttachment |= I.hasMetadataOtherThanDebugLoc();
 
       // If the instruction has a debug location, emit it.
-      DILocation *DL = I.getDebugLoc();
+      DebugLoc DL = I.getDebugLoc();
       if (!DL)
         continue;
 
@@ -2700,10 +2700,10 @@ void DXILBitcodeWriter::writeFunction(const Function &F) {
         continue;
       }
 
-      Vals.push_back(DL->getLine());
-      Vals.push_back(DL->getColumn());
-      Vals.push_back(VE.getMetadataOrNullID(DL->getScope()));
-      Vals.push_back(VE.getMetadataOrNullID(DL->getInlinedAt()));
+      Vals.push_back(DL.getLine());
+      Vals.push_back(DL.getColumn());
+      Vals.push_back(VE.getMetadataOrNullID(DL.getScope()));
+      Vals.push_back(VE.getMetadataOrNullID(DL.getInlinedAt()));
       Stream.EmitRecord(bitc::FUNC_CODE_DEBUG_LOC, Vals);
       Vals.clear();
 
