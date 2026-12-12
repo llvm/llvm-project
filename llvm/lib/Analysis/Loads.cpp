@@ -957,12 +957,14 @@ bool llvm::canReplacePointersIfEqual(const Value *From, const Value *To,
 bool llvm::isReadOnlyLoop(
     Loop *L, ScalarEvolution *SE, DominatorTree *DT, AssumptionCache *AC,
     SmallVectorImpl<LoadInst *> &NonDereferenceableAndAlignedLoads,
-    SmallVectorImpl<const SCEVPredicate *> *Predicates) {
+    SmallVectorImpl<const SCEVPredicate *> *Predicates, bool IgnoreAssumes) {
   for (BasicBlock *BB : L->blocks()) {
     for (Instruction &I : *BB) {
       // Pseudo-probes are placeholders with side effects but
       // no real memory access, and do not affect dereferenceability.
       if (isa<PseudoProbeInst>(I))
+        continue;
+      if (IgnoreAssumes && isa<AssumeInst>(I))
         continue;
       if (auto *LI = dyn_cast<LoadInst>(&I)) {
         if (!isDereferenceableAndAlignedInLoop(LI, L, *SE, *DT, AC, Predicates))
