@@ -7009,32 +7009,11 @@ SwitchReplacement::SwitchReplacement(
     return;
   }
 
-  // If every pointer entry is an addrspacecast from the same type without
-  // restricted memory locations, build the table from the cast operands and
-  // cast after the load. Pointers with restricted memory locations must not be
-  // stored in a new table.
-  if (ValueType->isPtrOrPtrVectorTy()) {
-    Type *SrcTy = nullptr;
-    for (Constant *C : TableContents) {
-      if (isa<PoisonValue>(C))
-        continue;
-      auto *CE = dyn_cast<ConstantExpr>(C);
-      if (!CE || CE->getOpcode() != Instruction::AddrSpaceCast ||
-          (SrcTy && CE->getOperand(0)->getType() != SrcTy)) {
-        SrcTy = nullptr;
-        break;
-      }
-      SrcTy = CE->getOperand(0)->getType();
-    }
-    if (SrcTy && !DL.hasRestrictedMemoryLocations(SrcTy)) {
-      for (Constant *&C : TableContents)
-        C = isa<PoisonValue>(C) ? PoisonValue::get(SrcTy)
-                                : cast<ConstantExpr>(C)->getOperand(0);
-    }
-    if (DL.hasRestrictedMemoryLocations(TableContents[0]->getType())) {
-      Kind = InvalidKind;
-      return;
-    }
+  // Pointers with restricted memory locations must not be stored in a new
+  // table.
+  if (DL.hasRestrictedMemoryLocations(TableContents[0]->getType())) {
+    Kind = InvalidKind;
+    return;
   }
 
   // The remaining representation needs a global initializer.
@@ -7139,11 +7118,8 @@ Value *SwitchReplacement::replaceSwitch(Value *Index, IRBuilder<> &Builder,
                            Initializer, "switch.table." + Func->getName());
     Table->setUnnamedAddr(GlobalValue::UnnamedAddr::Global);
     // Set the alignment to that of an array items. We will be only loading one
-    // value out of it. The items may be pointers in another address space than
-    // ValueType, so use the larger alignment of the two.
-    Table->setAlignment(std::max(
-        DL.getPrefTypeAlign(ValueType),
-        DL.getPrefTypeAlign(Initializer->getType()->getArrayElementType())));
+    // value out of it.
+    Table->setAlignment(DL.getPrefTypeAlign(ValueType));
     Type *IndexTy = DL.getIndexType(Table->getType());
     auto *ArrayTy = cast<ArrayType>(Table->getValueType());
 
@@ -7170,8 +7146,6 @@ Value *SwitchReplacement::replaceSwitch(Value *Index, IRBuilder<> &Builder,
                         MDNode::get(Load->getContext(), {}));
     if (Load->getType() == ValueType)
       return Load;
-    if (ValueType->isPtrOrPtrVectorTy())
-      return Builder.CreateAddrSpaceCast(Load, ValueType, "switch.cast");
     return Builder.CreateZExt(Load, ValueType, "switch.ext");
   }
   }

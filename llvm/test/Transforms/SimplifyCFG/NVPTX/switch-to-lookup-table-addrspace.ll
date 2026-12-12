@@ -52,7 +52,7 @@ target triple = "nvptx64-nvidia-cuda"
 ; CHECK: @ge1 = global i32 0
 ; CHECK: @ge2 = global i32 0
 ; CHECK: @ge3 = global i32 0
-; CHECK: @switch.table.shared_only_in_default = private unnamed_addr constant [4 x ptr addrspace(1)] [ptr addrspace(1) @gg0, ptr addrspace(1) @gg1, ptr addrspace(1) @gg2, ptr addrspace(1) @gg3], align 8
+; CHECK: @switch.table.shared_only_in_default = private unnamed_addr constant [4 x ptr] [ptr addrspacecast (ptr addrspace(1) @gg0 to ptr), ptr addrspacecast (ptr addrspace(1) @gg1 to ptr), ptr addrspacecast (ptr addrspace(1) @gg2 to ptr), ptr addrspacecast (ptr addrspace(1) @gg3 to ptr)], align 8
 ; CHECK: @switch.table.int_table = private unnamed_addr constant [4 x i8] c"*\07c\0D", align 4
 ; CHECK: @switch.table.global_table = private unnamed_addr constant [4 x ptr addrspace(1)] [ptr addrspace(1) @gg0, ptr addrspace(1) @gg1, ptr addrspace(1) @gg2, ptr addrspace(1) @gg3], align 8
 ; CHECK: @switch.table.const_table = private unnamed_addr constant [4 x ptr addrspace(4)] [ptr addrspace(4) @cc0, ptr addrspace(4) @cc1, ptr addrspace(4) @cc2, ptr addrspace(4) @cc3], align 8
@@ -351,11 +351,10 @@ define ptr @shared_only_in_default(i32 %i) {
 ; CHECK:       [[SWITCH_LOOKUP]]:
 ; CHECK-NEXT:    [[TMP1:%.*]] = zext nneg i32 [[I]] to i64
 ; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @switch.table.shared_only_in_default, i64 [[TMP1]]
-; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr addrspace(1), ptr [[SWITCH_GEP]], align 8
-; CHECK-NEXT:    [[SWITCH_CAST:%.*]] = addrspacecast ptr addrspace(1) [[SWITCH_LOAD]] to ptr
+; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr, ptr [[SWITCH_GEP]], align 8
 ; CHECK-NEXT:    br label %[[RETURN]]
 ; CHECK:       [[RETURN]]:
-; CHECK-NEXT:    [[R:%.*]] = phi ptr [ [[SWITCH_CAST]], %[[SWITCH_LOOKUP]] ], [ addrspacecast (ptr addrspace(3) @buf0 to ptr), %[[ENTRY]] ]
+; CHECK-NEXT:    [[R:%.*]] = phi ptr [ [[SWITCH_LOAD]], %[[SWITCH_LOOKUP]] ], [ addrspacecast (ptr addrspace(3) @buf0 to ptr), %[[ENTRY]] ]
 ; CHECK-NEXT:    ret ptr [[R]]
 ;
 entry:
