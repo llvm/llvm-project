@@ -526,9 +526,10 @@ LogicalResult spirv::Deserializer::setFunctionArgAttrs(
     functionParameterAttrs.erase(it);
   }
   for (NamedAttribute decAttr : decorations.lookup(argID)) {
-    if (decAttr.getName() == getSymbolDecoration(stringifyDecoration(
-                                 spirv::Decoration::Alignment))) {
-      attributes.set(spirv::getFuncParamAlignmentAttrName(),
+    std::optional<spirv::Decoration> decoration = spirv::symbolizeDecoration(
+        llvm::convertToCamelFromSnakeCase(decAttr.getName(), true));
+    if (decoration && spirv::isFuncParamLiteralDecoration(*decoration)) {
+      attributes.set(spirv::getFuncParamDecorationAttrName(*decoration),
                      decAttr.getValue());
       continue;
     }
@@ -543,8 +544,6 @@ LogicalResult spirv::Deserializer::setFunctionArgAttrs(
                                    "argument with result <id> ")
              << argID;
 
-    std::optional<spirv::Decoration> decoration = spirv::symbolizeDecoration(
-        llvm::convertToCamelFromSnakeCase(decAttr.getName(), true));
     if (!decoration)
       return emitError(unknownLoc, "unknown decoration '")
              << decAttr.getName().getValue()
