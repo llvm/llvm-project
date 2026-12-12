@@ -232,6 +232,10 @@ struct IfLowering : public OpConversionPattern<IfOp> {
 LogicalResult
 IfLowering::matchAndRewrite(IfOp ifOp, OpAdaptor adaptor,
                             ConversionPatternRewriter &rewriter) const {
+  // Branches ending in a region exit (e.g. `scf.break`) cannot be lowered.
+  if (ifOp.hasEscapingBranch())
+    return rewriter.notifyMatchFailure(ifOp, "branch exits the enclosing op");
+
   Location loc = ifOp.getLoc();
 
   // Create an emitc::variable op for each result. These variables will be
