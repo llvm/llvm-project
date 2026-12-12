@@ -186,11 +186,6 @@ namespace {
 class HorizontalReduction;
 } // namespace
 
-static std::pair<size_t, size_t> generateKeySubkey(
-    Value *V, const TargetLibraryInfo *TLI,
-    function_ref<hash_code(size_t, LoadInst *)> LoadsSubkeyGenerator,
-    bool AllowAlternate);
-
 struct SLPGraphView;
 
 /// Bottom Up SLP Vectorizer.
@@ -440,6 +435,20 @@ public:
   /// casting.
   std::optional<std::pair<Type *, bool>> getRootNodeTypeWithNoCast() const {
     return Candidate.getRootNodeTypeWithNoCast();
+  }
+
+  /// Returns the root node of the graph.
+  const TreeEntry &getRootNode() const { return Candidate.getRootNode(); }
+
+  /// Returns the scalars of the root node.
+  ArrayRef<Value *> getRootNodeScalars() const {
+    return Candidate.getRootNodeScalars();
+  }
+
+  /// Checks if the root graph node can be emitted with narrower bitwidth at
+  /// codegen and returns it signedness, if so.
+  bool isSignedMinBitwidthRootNode() const {
+    return Candidate.isSignedMinBitwidthRootNode();
   }
 
   /// Returns reduction type after minbitdth analysis.
@@ -2354,6 +2363,22 @@ public:
 
   ~BoUpSLP();
 
+  /// \returns the scale of the given tree entry to the loop iteration.
+  /// \p Scalar is the scalar value from the entry, if using the parent for the
+  /// external use.
+  /// \p U is the user of the vectorized value from the entry, if using the
+  /// parent for the external use.
+  uint64_t getScaleToLoopIterations(const TreeEntry &TE,
+                                    Value *Scalar = nullptr,
+                                    Instruction *U = nullptr);
+
+  /// \returns the product of trip counts of the loop \p L and all of its
+  /// enclosing loops. Unlike the state kept by getScaleToLoopIterations(),
+  /// this helper depends only on the loop structure and is independent of
+  /// per-entry operand invariance. Returns 1 when loop-aware cost modeling
+  /// is disabled or \p L is null.
+  uint64_t getLoopNestScale(const Loop *L);
+
 private:
   /// Checks that every instruction appears once in the list and if not, packs
   /// them, building \p ReuseShuffleIndices mask and mutating \p VL. The list of
@@ -2451,22 +2476,6 @@ private:
   /// non-widened strided load/store node with the reverse order, the root
   /// instruction is the last one, otherwise it is the main operation.
   Instruction *getRootEntryInstruction(const TreeEntry &Entry) const;
-
-  /// \returns the scale of the given tree entry to the loop iteration.
-  /// \p Scalar is the scalar value from the entry, if using the parent for the
-  /// external use.
-  /// \p U is the user of the vectorized value from the entry, if using the
-  /// parent for the external use.
-  uint64_t getScaleToLoopIterations(const TreeEntry &TE,
-                                    Value *Scalar = nullptr,
-                                    Instruction *U = nullptr);
-
-  /// \returns the product of trip counts of the loop \p L and all of its
-  /// enclosing loops. Unlike the state kept by getScaleToLoopIterations(),
-  /// this helper depends only on the loop structure and is independent of
-  /// per-entry operand invariance. Returns 1 when loop-aware cost modeling
-  /// is disabled or \p L is null.
-  uint64_t getLoopNestScale(const Loop *L);
 
   /// \returns a refined execution scale for a gather/buildvector tree entry
   /// \p TE. The scale is computed as the average of per-lane execution
@@ -4694,7 +4703,6 @@ private:
   friend struct ::SLPGraphView;
   friend struct GraphTraits<SLPGraphView>;
   friend struct DOTGraphTraits<SLPGraphView>;
-  friend class ::HorizontalReduction;
 
   /// Contains all scheduling data for a basic block.
   /// It does not schedules instructions, which are not memory read/write
@@ -9555,98 +9563,6 @@ void BoUpSLP::tryToVectorizeGatheredLoads(
   if (static_cast<unsigned>(*Candidate.GatheredLoadsEntriesFirst) ==
       Candidate.VectorizableTree.size())
     Candidate.GatheredLoadsEntriesFirst.reset();
-}
-
-/// Generates key/subkey pair for the given value to provide effective sorting
-/// of the values and better detection of the vectorizable values sequences. The
-/// keys/subkeys can be used for better sorting of the values themselves (keys)
-/// and in values subgroups (subkeys).
-static std::pair<size_t, size_t> generateKeySubkey(
-    Value *V, const TargetLibraryInfo *TLI,
-    function_ref<hash_code(size_t, LoadInst *)> LoadsSubkeyGenerator,
-    bool AllowAlternate) {
-  hash_code Key = hash_value(V->getValueID() + 2);
-  hash_code SubKey = hash_value(0);
-  // Sort the loads by the distance between the pointers.
-  if (auto *LI = dyn_cast<LoadInst>(V)) {
-    Key = hash_combine(LI->getType(), hash_value(Instruction::Load), Key);
-    if (LI->isSimple())
-      SubKey = hash_value(LoadsSubkeyGenerator(Key, LI));
-    else
-      Key = SubKey = hash_value(LI);
-  } else if (isVectorLikeInstWithConstOps(V)) {
-    // Sort extracts by the vector operands.
-    if (isa<ExtractElementInst, UndefValue>(V))
-      Key = hash_value(Value::UndefValueVal + 1);
-    if (auto *EI = dyn_cast<ExtractElementInst>(V)) {
-      if (!isUndefVector(EI->getVectorOperand()).all() &&
-          !isa<UndefValue>(EI->getIndexOperand()))
-        SubKey = hash_value(EI->getVectorOperand());
-    }
-  } else if (auto *I = dyn_cast<Instruction>(V)) {
-    // Sort other instructions just by the opcodes except for CMPInst.
-    // For CMP also sort by the predicate kind.
-    if ((isa<BinaryOperator, CastInst>(I)) &&
-        isValidForAlternation(I->getOpcode())) {
-      if (AllowAlternate)
-        Key = hash_value(isa<BinaryOperator>(I) ? 1 : 0);
-      else
-        Key = hash_combine(hash_value(I->getOpcode()), Key);
-      SubKey = hash_combine(
-          hash_value(I->getOpcode()), hash_value(I->getType()),
-          hash_value(isa<BinaryOperator>(I)
-                         ? I->getType()
-                         : cast<CastInst>(I)->getOperand(0)->getType()));
-      // For casts, look through the only operand to improve compile time.
-      if (isa<CastInst>(I)) {
-        std::pair<size_t, size_t> OpVals =
-            generateKeySubkey(I->getOperand(0), TLI, LoadsSubkeyGenerator,
-                              /*AllowAlternate=*/true);
-        Key = hash_combine(OpVals.first, Key);
-        SubKey = hash_combine(OpVals.first, SubKey);
-      }
-    } else if (auto *CI = dyn_cast<CmpInst>(I)) {
-      CmpInst::Predicate Pred = CI->getPredicate();
-      if (CI->isCommutative())
-        Pred = std::min(Pred, CmpInst::getInversePredicate(Pred));
-      CmpInst::Predicate SwapPred = CmpInst::getSwappedPredicate(Pred);
-      SubKey = hash_combine(hash_value(I->getOpcode()), hash_value(Pred),
-                            hash_value(SwapPred),
-                            hash_value(CI->getOperand(0)->getType()));
-    } else if (auto *Call = dyn_cast<CallInst>(I)) {
-      Intrinsic::ID ID = getVectorIntrinsicIDForCall(Call, TLI);
-      if (isTriviallyVectorizable(ID)) {
-        if (ID == Intrinsic::fmuladd)
-          ID = Intrinsic::fma;
-        SubKey = hash_combine(hash_value(I->getOpcode()), hash_value(ID),
-                              hash_value(I->getType()));
-      } else if (!VFDatabase(*Call).getMappings(*Call).empty()) {
-        SubKey = hash_combine(hash_value(I->getOpcode()),
-                              hash_value(Call->getCalledFunction()),
-                              hash_value(I->getType()));
-      } else {
-        Key = hash_combine(hash_value(Call), Key);
-        SubKey = hash_combine(hash_value(I->getOpcode()), hash_value(Call));
-      }
-      for (const CallBase::BundleOpInfo &Op : Call->bundle_op_infos())
-        SubKey = hash_combine(hash_value(Op.Begin), hash_value(Op.End),
-                              hash_value(Op.Tag), SubKey);
-    } else if (auto *Gep = dyn_cast<GetElementPtrInst>(I)) {
-      if (Gep->getNumOperands() == 2 && isa<ConstantInt>(Gep->getOperand(1)))
-        SubKey = hash_value(Gep->getPointerOperand());
-      else
-        SubKey = hash_value(Gep);
-    } else if (BinaryOperator::isIntDivRem(I->getOpcode()) &&
-               !isa<ConstantInt>(I->getOperand(1))) {
-      // Do not try to vectorize instructions with potentially high cost.
-      SubKey = hash_value(I);
-    } else {
-      SubKey =
-          hash_combine(hash_value(I->getOpcode()), hash_value(I->getType()));
-    }
-    Key = hash_combine(hash_value(I->getParent()->getNumber()), Key);
-  }
-  return std::make_pair(Key, SubKey);
 }
 
 /// Checks if the specified instruction \p I is an main operation for the given
@@ -34724,11 +34640,10 @@ public:
       InstructionCost AccVecCost =
           HorVecCost - RdxOpCost + getAccumulationCost(FMF, VectorTy, ScalarTy);
       Loop *L = LI.getLoopFor(Phi->getParent());
-      InstructionCost Delta =
-          AccVecCost * R.getLoopNestScale(L) -
-          HorVecCost * R.getScaleToLoopIterations(R.Candidate.getRootNode(),
-                                                  nullptr, Root) +
-          getExitCost(FMF, L);
+      InstructionCost Delta = AccVecCost * R.getLoopNestScale(L) -
+                              HorVecCost * R.getScaleToLoopIterations(
+                                               R.getRootNode(), nullptr, Root) +
+                              getExitCost(FMF, L);
       LLVM_DEBUG(dbgs() << "SLP: Loop accumulator cost delta " << Delta
                         << "\n");
       return Delta;
@@ -35724,7 +35639,7 @@ public:
           if (VectorizedRoot->getType()->getScalarType() != NarrowTy) {
             VectorizedRoot = Builder.CreateIntCast(
                 VectorizedRoot, getWidenedType(NarrowTy, VF),
-                V.Candidate.isSignedMinBitwidthRootNode());
+                V.isSignedMinBitwidthRootNode());
             ++NumVectorInstructions;
           }
           SmallVector<Constant *> ShiftConsts(VF, ConstantInt::get(WideTy, 0));
@@ -35767,8 +35682,7 @@ public:
         Type *ScalarTy = VL.front()->getType();
         Type *VecTy = VectorizedRoot->getType();
         Type *RedScalarTy = VecTy->getScalarType();
-        TTI::CastContextHint RootCtx =
-            V.getCastContextHint(V.Candidate.getRootNode());
+        TTI::CastContextHint RootCtx = V.getCastContextHint(V.getRootNode());
         // A group of negated reduced values (from an fsub/fneg in the chain)
         // is subtracted in the final combine.
         VectorValuesAndScales.emplace_back(
@@ -35777,8 +35691,7 @@ public:
                 ? SameValuesCounter.front().second
                 : 1,
             RedScalarTy != ScalarTy->getScalarType()
-                ? NarrowedLeafShifts.empty() &&
-                      V.Candidate.isSignedMinBitwidthRootNode()
+                ? NarrowedLeafShifts.empty() && V.isSignedMinBitwidthRootNode()
                 : true,
             V.Candidate.isReducedBitcastRoot() ||
                 V.Candidate.isReducedCmpBitcastRoot() ||
@@ -36283,11 +36196,11 @@ public:
              "Expected floating point types for ordered reduction");
       Builder.SetCurrentDebugLocation(
           cast<Instruction>(ReductionRoot)->getDebugLoc());
-      VectorizedTree = createSingleOp(
-          Builder, *TTI, V.getCastContextHint(V.Candidate.getRootNode()),
-          SuccessRoot, /*Scale=*/1,
-          /*IsSigned=*/false, DestTy,
-          /*ReducedInTree=*/false, VectorizedTree);
+      VectorizedTree =
+          createSingleOp(Builder, *TTI, V.getCastContextHint(V.getRootNode()),
+                         SuccessRoot, /*Scale=*/1,
+                         /*IsSigned=*/false, DestTy,
+                         /*ReducedInTree=*/false, VectorizedTree);
 
       // Fold trailing scalars [SuccessStart+SuccessWidth, N).
       for (Value *RdxVal :
@@ -36420,7 +36333,7 @@ private:
     // Applies only when the whole reduction is a single vector part.
     if (NarrowedLeafShifts.size() != VL.size() || VF != VL.size() ||
         !VectorValuesAndScales.empty() ||
-        !R.Candidate.getRootNode().ReuseShuffleIndices.empty())
+        !R.getRootNode().ReuseShuffleIndices.empty())
       return nullptr;
     if (Match == BoolBitmask::None)
       return nullptr;
@@ -36642,9 +36555,8 @@ private:
           BoolBitmask Match =
               VectorValuesAndScales.empty() &&
                       NarrowedLeafShifts.size() == ReduxWidth &&
-                      R.Candidate.getRootNode().getVectorFactor() ==
-                          ReduxWidth &&
-                      R.Candidate.getRootNode().ReuseShuffleIndices.empty()
+                      R.getRootNode().getVectorFactor() == ReduxWidth &&
+                      R.getRootNode().ReuseShuffleIndices.empty()
                   ? isBoolBitmaskRdx(RdxKind, NarrowedLeafShifts, DL)
                   : BoolBitmask::None;
           if (Match != BoolBitmask::None) {
@@ -36699,10 +36611,9 @@ private:
                     (RdxKind == RecurKind::And || RdxKind == RecurKind::Or)) ||
                    (RdxKind == RecurKind::Add && !ScalarTy->isIntegerTy(1)))) {
                 VectorCost =
-                    getI1ReductionCost(
-                        RdxKind, *TTI, VectorTy, ScalarTy,
-                        R.getCastContextHint(R.Candidate.getRootNode()),
-                        CostKind)
+                    getI1ReductionCost(RdxKind, *TTI, VectorTy, ScalarTy,
+                                       R.getCastContextHint(R.getRootNode()),
+                                       CostKind)
                         .first;
               } else {
                 VectorCost = TTI->getArithmeticReductionCost(
@@ -37222,12 +37133,12 @@ private:
     assert(IsSupportedHorRdxIdentityOp &&
            "The optimization of matched scalar identity horizontal reductions "
            "must be supported.");
-    Type *ScalarTy = R.Candidate.getRootNodeScalars().front()->getType();
+    Type *ScalarTy = R.getRootNodeScalars().front()->getType();
     auto *VTy = cast<FixedVectorType>(VectorizedValue->getType());
     if (VTy->getElementType() != ScalarTy) {
       VectorizedValue = Builder.CreateIntCast(
           VectorizedValue, getWidenedType(ScalarTy, VTy->getNumElements()),
-          R.Candidate.isSignedMinBitwidthRootNode());
+          R.isSignedMinBitwidthRootNode());
     }
     assert(TrackedToOrig.size() == VTy->getNumElements() &&
            "Expected the original value for each lane.");
