@@ -32,7 +32,7 @@ def clamp : OperandWithDefaultOps <i1, (ops (i1 0))>;
 
 
 // CHECK:      const uint8_t *MyTargetInstructionSelector::getMatchTable() const {
-// CHECK-NEXT:   constexpr static uint8_t MatchTable0[] = {
+// CHECK-NEXT:   static const uint8_t MatchTable0[] = {
 // CHECK-NEXT:     GIM_Try, /*On fail goto*//*Label 0*/ GIMT_Encode4(69), // Rule ID 3 //
 // CHECK-NEXT:       GIM_CheckNumOperands, /*MI*/0, /*Expected*/3,
 // CHECK-NEXT:       GIM_CheckOpcode, /*MI*/0, GIMT_Encode2(TargetOpcode::G_FMAXNUM),

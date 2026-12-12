@@ -16,7 +16,7 @@ def : Pat<(v8bf16 (concat_vectors (v4bf16 FPR64:$Rn), (v4bf16 (fpround (v4f32 FP
 def : Pat<(v8f16 (concat_vectors (v4f16 FPR64:$Rn), (v4f16 (fpround (v4f32 FPR128:$Rm))))),
           (F16I $Rn, $Rm)>;
 
-// CHECK:      constexpr static uint8_t MatchTable0[] = {
+// CHECK:      static const uint8_t MatchTable0[] = {
 // CHECK-NEXT:   /*   0 */ GIM_Try, /*On fail goto*//*Label 0*/ GIMT_Encode4(112),
 // CHECK-NEXT:   /*   5 */   GIM_CheckOpcode, /*MI*/0, GIMT_Encode2(TargetOpcode::G_CONCAT_VECTORS),
 // CHECK-NEXT:   /*   9 */   GIM_CheckNumOperands, /*MI*/0, /*Expected*/3,
