@@ -3657,7 +3657,11 @@ bool ScopeHandler::ImplicitlyTypeForwardRef(Symbol &symbol) {
 // the INTRINSIC attribute.  Also set SIMPLE, PURE &/or ELEMENTAL as
 // appropriate.
 void ScopeHandler::AcquireIntrinsicProcedureFlags(Symbol &symbol) {
-  SetImplicitAttr(symbol, Attr::INTRINSIC);
+  if (!symbol.attrs().test(Attr::INTRINSIC)) {
+    // An explicit INTRINSIC attribute must not be turned into an implicit
+    // one; symbols that are only implicitly intrinsic are not use-associated.
+    SetImplicitAttr(symbol, Attr::INTRINSIC);
+  }
   switch (context().intrinsics().GetIntrinsicClass(symbol.name().ToString())) {
   case evaluate::IntrinsicClass::elementalFunction:
   case evaluate::IntrinsicClass::elementalSubroutine:
