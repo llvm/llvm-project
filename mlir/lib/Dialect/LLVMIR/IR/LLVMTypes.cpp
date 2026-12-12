@@ -708,6 +708,11 @@ LogicalResult LLVMStructType::verifyEntries(DataLayoutEntryListRef entries,
       return emitError(loc) << "unexpected layout attribute for struct " << key;
     }
 
+    for (uint64_t alignment : values.getValues<uint64_t>())
+      if (alignment % kBitsInByte != 0)
+        return emitError(loc)
+               << "struct alignment must be a multiple of 8 bits";
+
     if (values.size() == 1)
       continue;
 

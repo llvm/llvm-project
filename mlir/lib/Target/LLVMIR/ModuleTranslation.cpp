@@ -175,7 +175,6 @@ InstructionCapturingInserter::CollectionScope::~CollectionScope() {
 }
 
 /// Translates the given data layout spec attribute to the LLVM IR data layout.
-/// Only integer, float, pointer and endianness entries are currently supported.
 static FailureOr<llvm::DataLayout>
 translateDataLayout(DataLayoutSpecInterface attribute,
                     const DataLayout &dataLayout,
@@ -292,6 +291,19 @@ translateDataLayout(DataLayoutSpecInterface attribute,
                 layoutStream << ":" << preferred;
               return success();
             })
+            .Case([&](LLVMStructType type) {
+              // A packed struct always has byte ABI alignment. Query the
+              // unpacked empty struct for the aggregate layout instead.
+              auto aggregate =
+                  LLVMStructType::getLiteral(type.getContext(), {});
+              uint64_t abi = dataLayout.getTypeABIAlignment(aggregate) * 8u;
+              uint64_t preferred =
+                  dataLayout.getTypePreferredAlignment(aggregate) * 8u;
+              layoutStream << "a:" << abi;
+              if (abi != preferred)
+                layoutStream << ":" << preferred;
+              return success();
+            })
             .Case([&](LLVMPointerType type) {
               layoutStream << "p" << type.getAddressSpace() << ":";
               uint64_t size = dataLayout.getTypeSizeInBits(type);
@@ -313,7 +325,10 @@ translateDataLayout(DataLayoutSpecInterface attribute,
   StringRef layoutSpec(llvmDataLayout);
   layoutSpec.consume_front("-");
 
-  return llvm::DataLayout(layoutSpec);
+  auto layout = llvm::DataLayout::parse(layoutSpec);
+  if (!layout)
+    return emitError(*loc) << llvm::toString(layout.takeError());
+  return std::move(*layout);
 }
 
 /// Builds a constant of a sequential LLVM type `type`, potentially containing

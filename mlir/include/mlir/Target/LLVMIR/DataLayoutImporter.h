@@ -89,7 +89,8 @@ private:
   FailureOr<SmallVector<uint64_t>> tryToParseIntList(StringRef token) const;
 
   /// Tries to parse the parameters of a type alignment entry.
-  FailureOr<DenseIntElementsAttr> tryToParseAlignment(StringRef token) const;
+  FailureOr<DenseIntElementsAttr>
+  tryToParseAlignment(StringRef token, bool allowZeroABI = false) const;
 
   /// Tries to parse the parameters of a pointer alignment entry.
   FailureOr<DenseIntElementsAttr>
