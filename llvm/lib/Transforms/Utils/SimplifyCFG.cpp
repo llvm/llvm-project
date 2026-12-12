@@ -7881,6 +7881,79 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI) {
   return true;
 }
 
+/// Replaces (switch (usub.sat(X, C)) case K:) with (switch (X) case K+C:).
+static bool simplifySwitchOnUSubSat(SwitchInst *SI) {
+  Value *Cond = SI->getCondition();
+  Value *X;
+  const APInt *C;
+
+  if (!Cond->hasOneUse())
+    return false;
+
+  if (!match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(X), m_APInt(C))))
+    return false;
+
+  // Subtracting zero will fold down the line.
+  if (C->isZero())
+    return false;
+
+  // Limit the number of new cases that we create.
+  //
+  // All inputs X <= C must be mapped to 0. If there is no existing case for 0,
+  // then the default is used. But if there is, we add C new cases. Generating
+  // too many cases is not profitable and can grow jump tables.
+  //
+  // A maximum of 8 additional cases seems to catch the vast majority of
+  // real-world cases with little downside.
+  auto *Ty = cast<IntegerType>(X->getType());
+  auto ZeroCase = SI->findCaseValue(ConstantInt::get(Ty, 0));
+  BasicBlock *ZeroDest = ZeroCase->getCaseSuccessor();
+  if (ZeroDest != SI->getDefaultDest() && C->ugt(8))
+    return false;
+
+  // Bail if any of the additions would overflow. The result of usub.sat(X, C)
+  // is at most UINT_MAX - C, so such cases are unreachable, but K + C would
+  // wrap and could collide with another case value.
+  //
+  // We could drop such branches, but the overflowing case is rare and
+  // simplified elsewhere, so here we want to keep the code simple.
+  APInt Max = APInt::getMaxValue(C->getBitWidth()) - *C;
+  if (any_of(SI->cases(), [&](const auto &Case) {
+        return Case.getCaseValue()->getValue().ugt(Max);
+      }))
+    return false;
+
+  for (auto &Case : SI->cases()) {
+    const APInt &K = Case.getCaseValue()->getValue();
+    Case.setValue(ConstantInt::get(SI->getContext(), K + *C));
+  }
+
+  if (ZeroDest != SI->getDefaultDest()) {
+    SwitchInstProfUpdateWrapper SIW(*SI);
+
+    // Split the weight of case 0 evenly across the cases that target its BB.
+    unsigned ZeroIdx = ZeroCase->getSuccessorIndex();
+    SwitchInstProfUpdateWrapper::CaseWeightOpt NewWeight;
+    if (auto W = SIW.getSuccessorWeight(ZeroIdx)) {
+      uint64_t N = C->getZExtValue() + 1;
+      NewWeight = *W / N;
+      // The original case keeps the remainder when W / N rounds.
+      SIW.setSuccessorWeight(ZeroIdx, *W / N + *W % N);
+    }
+
+    BasicBlock *BB = SI->getParent();
+    for (uint64_t I = 0, E = C->getZExtValue(); I < E; ++I) {
+      SIW.addCase(ConstantInt::get(Ty, I), ZeroDest, NewWeight);
+      for (PHINode &PN : ZeroDest->phis())
+        PN.addIncoming(PN.getIncomingValueForBlock(BB), BB);
+    }
+  }
+
+  SI->setCondition(X);
+  cast<Instruction>(Cond)->eraseFromParent();
+  return true;
+}
+
 static bool simplifySwitchDefaultBranch(SwitchInst *SI, AssumptionCache *AC,
                                         const DataLayout &DL) {
   assert(SI);
@@ -8433,6 +8506,9 @@ bool SimplifyCFGOpt::simplifySwitch(SwitchInst *SI, IRBuilder<> &Builder) {
     return requestResimplify();
 
   if (simplifySwitchWhenUMin(SI))
+    return requestResimplify();
+
+  if (simplifySwitchOnUSubSat(SI))
     return requestResimplify();
 
   if (simplifySwitchDefaultBranch(SI, Options.AC, DL))
