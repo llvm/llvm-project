@@ -7594,6 +7594,10 @@ def macev1 : Flag<["-"], "macev1">, Group<m_x86_Features_Group>,
              HelpText<"Enable ACE V1 instructions">;
 def mno_acev1 : Flag<["-"], "mno-acev1">, Group<m_x86_Features_Group>,
                 HelpText<"Disable ACE V1 instructions">;
+def macev2 : Flag<["-"], "macev2">, Group<m_x86_Features_Group>,
+             HelpText<"Enable ACE V2 instructions">;
+def mno_acev2 : Flag<["-"], "mno-acev2">, Group<m_x86_Features_Group>,
+                HelpText<"Disable ACE V2 instructions">;
 def mcmpccxadd : Flag<["-"], "mcmpccxadd">, Group<m_x86_Features_Group>;
 def mno_cmpccxadd : Flag<["-"], "mno-cmpccxadd">, Group<m_x86_Features_Group>;
 def msse : Flag<["-"], "msse">, Group<m_x86_Features_Group>;

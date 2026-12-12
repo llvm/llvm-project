@@ -5613,6 +5613,14 @@ static void recordACEProgModel(SelectionDAG *DAG, unsigned IntNo) {
   case Intrinsic::x86_acev1_top4mxhbf8ps:
   case Intrinsic::x86_acev1_top4mxbf8ps:
   case Intrinsic::x86_acev1_top4mxbssps:
+  case Intrinsic::x86_acev2_top4mxbsups:
+  case Intrinsic::x86_acev2_top4mxbusps:
+  case Intrinsic::x86_acev2_top4mxbuups:
+  case Intrinsic::x86_acev2_top8fmxbf4ps:
+  case Intrinsic::x86_acev2_top8fmxnssps:
+  case Intrinsic::x86_acev2_top8fmxnsups:
+  case Intrinsic::x86_acev2_top8fmxnusps:
+  case Intrinsic::x86_acev2_top8fmxnuups:
     Model = ACEProgModelEnum::ACE_DirectReg;
     break;
   case Intrinsic::x86_acev1_tilezero_internal:
@@ -5634,6 +5642,14 @@ static void recordACEProgModel(SelectionDAG *DAG, unsigned IntNo) {
   case Intrinsic::x86_acev1_top4mxhbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbf8ps_internal:
   case Intrinsic::x86_acev1_top4mxbssps_internal:
+  case Intrinsic::x86_acev2_top4mxbsups_internal:
+  case Intrinsic::x86_acev2_top4mxbusps_internal:
+  case Intrinsic::x86_acev2_top4mxbuups_internal:
+  case Intrinsic::x86_acev2_top8fmxbf4ps_internal:
+  case Intrinsic::x86_acev2_top8fmxnssps_internal:
+  case Intrinsic::x86_acev2_top8fmxnsups_internal:
+  case Intrinsic::x86_acev2_top8fmxnusps_internal:
+  case Intrinsic::x86_acev2_top8fmxnuups_internal:
     Model = ACEProgModelEnum::ACE_ManagedRA;
     break;
   }

@@ -173,6 +173,7 @@ set(webassembly_files
 set(x86_files
 # Intrinsics
   acev1intrin.h
+  acev2intrin.h
   adcintrin.h
   adxintrin.h
   ammintrin.h

@@ -39811,6 +39811,14 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
   case X86::PTOP4MXHBF8PStrriV:
   case X86::PTOP4MXBF8PStrriV:
   case X86::PTOP4MXBSSPStrriV:
+  case X86::PTOP4MXBSUPStrriV:
+  case X86::PTOP4MXBUSPStrriV:
+  case X86::PTOP4MXBUUPStrriV:
+  case X86::PTOP8FMXBF4PStrriV:
+  case X86::PTOP8FMXNSSPStrriV:
+  case X86::PTOP8FMXNSUPStrriV:
+  case X86::PTOP8FMXNUSPStrriV:
+  case X86::PTOP8FMXNUUPStrriV:
   case X86::ACE_PTILEZEROV:
   case X86::ACE_PTCVTROWPS2BF16HrtiV:
   case X86::ACE_PTCVTROWPS2BF16LrtiV:
@@ -40067,7 +40075,15 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
   case X86::PTOP4MXBHF8PStrri:
   case X86::PTOP4MXHBF8PStrri:
   case X86::PTOP4MXBF8PStrri:
-  case X86::PTOP4MXBSSPStrri: {
+  case X86::PTOP4MXBSSPStrri:
+  case X86::PTOP4MXBSUPStrri:
+  case X86::PTOP4MXBUSPStrri:
+  case X86::PTOP4MXBUUPStrri:
+  case X86::PTOP8FMXBF4PStrri:
+  case X86::PTOP8FMXNSSPStrri:
+  case X86::PTOP8FMXNSUPStrri:
+  case X86::PTOP8FMXNUSPStrri:
+  case X86::PTOP8FMXNUUPStrri: {
     unsigned Opc;
     switch (MI.getOpcode()) {
     default:
@@ -40086,6 +40102,30 @@ X86TargetLowering::EmitInstrWithCustomInserter(MachineInstr &MI,
       break;
     case X86::PTOP4MXBSSPStrri:
       Opc = X86::TOP4MXBSSPStrri;
+      break;
+    case X86::PTOP4MXBSUPStrri:
+      Opc = X86::TOP4MXBSUPStrri;
+      break;
+    case X86::PTOP4MXBUSPStrri:
+      Opc = X86::TOP4MXBUSPStrri;
+      break;
+    case X86::PTOP4MXBUUPStrri:
+      Opc = X86::TOP4MXBUUPStrri;
+      break;
+    case X86::PTOP8FMXBF4PStrri:
+      Opc = X86::TOP8FMXBF4PStrri;
+      break;
+    case X86::PTOP8FMXNSSPStrri:
+      Opc = X86::TOP8FMXNSSPStrri;
+      break;
+    case X86::PTOP8FMXNSUPStrri:
+      Opc = X86::TOP8FMXNSUPStrri;
+      break;
+    case X86::PTOP8FMXNUSPStrri:
+      Opc = X86::TOP8FMXNUSPStrri;
+      break;
+    case X86::PTOP8FMXNUUPStrri:
+      Opc = X86::TOP8FMXNUUPStrri;
       break;
     }
     unsigned DstReg = TMMImmToTMMReg(MI.getOperand(0).getImm());

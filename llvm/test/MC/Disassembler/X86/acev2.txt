@@ -1,0 +1,98 @@
+# RUN: llvm-mc --disassemble %s -triple=x86_64 | FileCheck %s --check-prefixes=ATT
+# RUN: llvm-mc --disassemble %s -triple=x86_64 -x86-asm-syntax=intel --output-asm-variant=1 | FileCheck %s --check-prefixes=INTEL
+
+# ATT:   top4mxbsups	$15, %zmm9, %zmm8, %tmm4
+# INTEL: top4mxbsups	tmm4, zmm8, zmm9, 15
+0x62,0xd3,0x36,0x48,0x8f,0xe0,0x0f
+
+# ATT:   top4mxbsups	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top4mxbsups	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x06,0x40,0x8f,0xfe,0xff
+
+# ATT:   top4mxbsups	$0, %zmm2, %zmm1, %tmm0
+# INTEL: top4mxbsups	tmm0, zmm1, zmm2, 0
+0x62,0xf3,0x6e,0x48,0x8f,0xc1,0x00
+
+# ATT:   top4mxbusps	$15, %zmm9, %zmm8, %tmm4
+# INTEL: top4mxbusps	tmm4, zmm8, zmm9, 15
+0x62,0xd3,0x35,0x48,0x8f,0xe0,0x0f
+
+# ATT:   top4mxbusps	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top4mxbusps	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x05,0x40,0x8f,0xfe,0xff
+
+# ATT:   top4mxbusps	$0, %zmm2, %zmm1, %tmm0
+# INTEL: top4mxbusps	tmm0, zmm1, zmm2, 0
+0x62,0xf3,0x6d,0x48,0x8f,0xc1,0x00
+
+# ATT:   top4mxbuups	$15, %zmm9, %zmm8, %tmm4
+# INTEL: top4mxbuups	tmm4, zmm8, zmm9, 15
+0x62,0xd3,0x34,0x48,0x8f,0xe0,0x0f
+
+# ATT:   top4mxbuups	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top4mxbuups	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x04,0x40,0x8f,0xfe,0xff
+
+# ATT:   top4mxbuups	$0, %zmm2, %zmm1, %tmm0
+# INTEL: top4mxbuups	tmm0, zmm1, zmm2, 0
+0x62,0xf3,0x6c,0x48,0x8f,0xc1,0x00
+
+# ATT:   top8fmxbf4ps	$91, %zmm9, %zmm8, %tmm4
+# INTEL: top8fmxbf4ps	tmm4, zmm8, zmm9, 91
+0x62,0xd3,0x36,0x48,0x8c,0xe0,0x5b
+
+# ATT:   top8fmxbf4ps	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top8fmxbf4ps	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x06,0x40,0x8c,0xfe,0xff
+
+# ATT:   top8fmxbf4ps	$64, %zmm2, %zmm1, %tmm0
+# INTEL: top8fmxbf4ps	tmm0, zmm1, zmm2, 64
+0x62,0xf3,0x6e,0x48,0x8c,0xc1,0x40
+
+# ATT:   top8fmxnssps	$91, %zmm9, %zmm8, %tmm4
+# INTEL: top8fmxnssps	tmm4, zmm8, zmm9, 91
+0x62,0xd3,0x37,0x48,0x8e,0xe0,0x5b
+
+# ATT:   top8fmxnssps	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top8fmxnssps	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x07,0x40,0x8e,0xfe,0xff
+
+# ATT:   top8fmxnssps	$64, %zmm2, %zmm1, %tmm0
+# INTEL: top8fmxnssps	tmm0, zmm1, zmm2, 64
+0x62,0xf3,0x6f,0x48,0x8e,0xc1,0x40
+
+# ATT:   top8fmxnsups	$91, %zmm9, %zmm8, %tmm4
+# INTEL: top8fmxnsups	tmm4, zmm8, zmm9, 91
+0x62,0xd3,0x36,0x48,0x8e,0xe0,0x5b
+
+# ATT:   top8fmxnsups	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top8fmxnsups	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x06,0x40,0x8e,0xfe,0xff
+
+# ATT:   top8fmxnsups	$64, %zmm2, %zmm1, %tmm0
+# INTEL: top8fmxnsups	tmm0, zmm1, zmm2, 64
+0x62,0xf3,0x6e,0x48,0x8e,0xc1,0x40
+
+# ATT:   top8fmxnusps	$91, %zmm9, %zmm8, %tmm4
+# INTEL: top8fmxnusps	tmm4, zmm8, zmm9, 91
+0x62,0xd3,0x35,0x48,0x8e,0xe0,0x5b
+
+# ATT:   top8fmxnusps	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top8fmxnusps	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x05,0x40,0x8e,0xfe,0xff
+
+# ATT:   top8fmxnusps	$64, %zmm2, %zmm1, %tmm0
+# INTEL: top8fmxnusps	tmm0, zmm1, zmm2, 64
+0x62,0xf3,0x6d,0x48,0x8e,0xc1,0x40
+
+# ATT:   top8fmxnuups	$91, %zmm9, %zmm8, %tmm4
+# INTEL: top8fmxnuups	tmm4, zmm8, zmm9, 91
+0x62,0xd3,0x34,0x48,0x8e,0xe0,0x5b
+
+# ATT:   top8fmxnuups	$255, %zmm31, %zmm30, %tmm7
+# INTEL: top8fmxnuups	tmm7, zmm30, zmm31, 255
+0x62,0x93,0x04,0x40,0x8e,0xfe,0xff
+
+# ATT:   top8fmxnuups	$64, %zmm2, %zmm1, %tmm0
+# INTEL: top8fmxnuups	tmm0, zmm1, zmm2, 64
+0x62,0xf3,0x6c,0x48,0x8e,0xc1,0x40

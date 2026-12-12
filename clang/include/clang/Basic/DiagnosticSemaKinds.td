@@ -11723,7 +11723,7 @@ def err_x86_builtin_invalid_scale : Error<
 def err_x86_builtin_tile_arg_duplicate : Error<
   "tile arguments must refer to different tiles">;
 def err_x86_builtin_invalid_scale_group : Error<
-  "scale group argument must have bits 2, 5, 6, and 7 clear">;
+  "scale group argument must have bits 2, 5, %select{6, |}0and 7 clear">;
 
 def err_builtin_target_unsupported : Error<
   "builtin is not supported on this target">;
