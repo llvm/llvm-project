@@ -771,7 +771,13 @@ bool llvm::UnrollRuntimeLoopRemainder(
 
   BasicBlock *PreHeader = L->getLoopPreheader();
   Instruction *PreHeaderBR = PreHeader->getTerminator();
-  SCEVExpander Expander(*SE, "loop-unroll");
+  // The trip count is materialised ahead of any guard inside the loop, so a
+  // divisor that may be zero must be clamped: expand it with SafeDivisorMode.
+  // SCEV never computes an exit count over a divisor that varies in the loop,
+  // so the value clamped here is the one the loop divides by.
+  SCEVExpander Expander(*SE, "loop-unroll", /*PreserveLCSSA=*/true,
+                        /*SafeDivisorMode=*/true);
+
   if (!AllowExpensiveTripCount &&
       Expander.isHighCostExpansion(TripCountSC, L, SCEVExpansionBudget, TTI,
                                    PreHeaderBR)) {
