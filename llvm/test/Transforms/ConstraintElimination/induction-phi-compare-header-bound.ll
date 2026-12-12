@@ -759,7 +759,7 @@ define void @dom_block_tested_postinc_ult(i8 %n, i1 %c) {
 ; CHECK-NEXT:    call void @use(i1 [[C_1]])
 ; CHECK-NEXT:    br i1 [[C]], label %[[LOOP_BODY:.*]], label %[[EXIT]]
 ; CHECK:       [[LOOP_BODY]]:
-; CHECK-NEXT:    [[IV_NEXT]] = add i8 [[IV]], 1
+; CHECK-NEXT:    [[IV_NEXT]] = add nuw i8 [[IV]], 1
 ; CHECK-NEXT:    [[CMP:%.*]] = icmp ult i8 [[IV_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[CMP]], label %[[LOOP_LATCH]], label %[[EXIT]]
 ; CHECK:       [[LOOP_LATCH]]:
@@ -898,7 +898,7 @@ define void @dom_block_after_subloop_tested_ult(i8 %n, i8 %m) {
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[J:%.*]] = phi i8 [ 0, %[[OUTER_HEADER]] ], [ [[J_NEXT:%.*]], %[[INNER]] ]
-; CHECK-NEXT:    [[J_NEXT]] = add i8 [[J]], 1
+; CHECK-NEXT:    [[J_NEXT]] = add nuw i8 [[J]], 1
 ; CHECK-NEXT:    [[INNER_CMP:%.*]] = icmp ult i8 [[J_NEXT]], [[M]]
 ; CHECK-NEXT:    br i1 [[INNER_CMP]], label %[[INNER]], label %[[OUTER_BODY:.*]]
 ; CHECK:       [[OUTER_BODY]]:
