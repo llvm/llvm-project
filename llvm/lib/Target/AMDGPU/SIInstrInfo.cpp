@@ -11833,7 +11833,16 @@ unsigned SIInstrInfo::getInstrLatency(const InstrItineraryData *ItinData,
 unsigned SIInstrInfo::getBlockingCycles(const MachineInstr &MI) const {
   if (!ST.hasGFX1250VALUBlockingCycles())
     return 0;
-  return getGFX1250BlockingCyclesTable(MI);
+  unsigned Opc = MI.getOpcode();
+  if (!AMDGPU::isVOPD(Opc))
+    return getGFX1250BlockingCyclesTable(MI);
+
+  auto [OpX, OpY] = AMDGPU::getVOPDComponents(Opc);
+  unsigned Cycles = 0;
+  for (unsigned CompOpc : {OpX, OpY})
+    if (const auto *Entry = AMDGPU::getGFX1250BlockingCyclesInfo(CompOpc))
+      Cycles = std::max<unsigned>(Cycles, Entry->GFX1250BlockingCycles);
+  return Cycles;
 }
 
 unsigned
