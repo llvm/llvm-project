@@ -474,12 +474,10 @@ defm WriteCvtPH2PS  : X86SchedWritePair<ReadAfterVecXLd>; // Half -> Float size 
 defm WriteCvtPH2PSY : X86SchedWritePair<ReadAfterVecYLd>; // Half -> Float size conversion (YMM).
 defm WriteCvtPH2PSZ : X86SchedWritePair<ReadAfterVecYLd>; // Half -> Float size conversion (ZMM).
 
-def  WriteCvtPS2PH    : SchedWrite; // // Float -> Half size conversion.
-def  WriteCvtPS2PHY   : SchedWrite; // // Float -> Half size conversion (YMM).
-def  WriteCvtPS2PHZ   : SchedWrite; // // Float -> Half size conversion (ZMM).
-def  WriteCvtPS2PHSt  : SchedWrite; // // Float -> Half + store size conversion.
-def  WriteCvtPS2PHYSt : SchedWrite; // // Float -> Half + store size conversion (YMM).
-def  WriteCvtPS2PHZSt : SchedWrite; // // Float -> Half + store size conversion (ZMM).
+// Float -> half conversion in a register or with a folded store.
+defm WriteCvtPS2PH  : X86SchedWriteStorePair;
+defm WriteCvtPS2PHY : X86SchedWriteStorePair;
+defm WriteCvtPS2PHZ : X86SchedWriteStorePair;
 
 // CRC32 instruction.
 defm WriteCRC32 : X86SchedWritePair<ReadAfterLd>;
