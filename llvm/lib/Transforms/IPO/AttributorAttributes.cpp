@@ -3724,6 +3724,13 @@ bool AANoAlias::isImpliedByIR(Attributor &A, const IRPosition &IRP,
     IgnoreSubsumingPositions = true;
   }
 
+  // A call that returns one of its arguments does not return new memory. The
+  // subsuming positions include that argument and its operand, but noalias on
+  // them does not make the call result noalias.
+  if (IRP.getPositionKind() == IRP_CALL_SITE_RETURNED &&
+      cast<CallBase>(IRP.getAnchorValue()).getReturnedArgOperand())
+    IgnoreSubsumingPositions = true;
+
   if (isa<UndefValue>(Val))
     return true;
 
