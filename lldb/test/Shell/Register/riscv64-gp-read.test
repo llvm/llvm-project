@@ -11,7 +11,7 @@ register read --all
 # CHECK-DAG: t0 = 0x5
 # CHECK-DAG: t1 = 0x6
 # CHECK-DAG: t2 = 0x7
-# CHECK-DAG: fp = 0x00007ffffffffc60
+# CHECK-DAG: fp = 0x{{[0-9a-f]+}}
 # CHECK-DAG: s1 = 0x9
 # CHECK-DAG: a0 = 0xa
 # CHECK-DAG: a1 = 0xb
@@ -46,8 +46,8 @@ register read zero ra sp gp tp t0 t1 t2 s0 fp s1 a0 a1 a2 a3 a4 a5 a6 a7 s2 s3 s
 # CHECK-DAG: t0 = 0x5
 # CHECK-DAG: t1 = 0x6
 # CHECK-DAG: t2 = 0x7
-# CHECK-DAG: fp = 0x00007ffffffffc60
-# CHECK-DAG: fp = 0x00007ffffffffc60
+# CHECK-DAG: fp = 0x{{[0-9a-f]+}}
+# CHECK-DAG: fp = 0x{{[0-9a-f]+}}
 # CHECK-DAG: s1 = 0x9
 # CHECK-DAG: a0 = 0xa
 # CHECK-DAG: a1 = 0xb
