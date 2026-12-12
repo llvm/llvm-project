@@ -1006,6 +1006,9 @@ static bool isAddressUse(const TargetTransformInfo &TTI,
       if (TTI.getTgtMemIntrinsic(II, IntrInfo)) {
         if (IntrInfo.PtrVal == OperandVal)
           isAddress = true;
+        for (const auto &Op : IntrInfo.InterestingOperands)
+          if (Op.PtrUse->get() == OperandVal)
+            isAddress = true;
       }
     }
     }
@@ -1059,9 +1062,17 @@ static MemAccessTy getAccessType(const TargetTransformInfo &TTI,
       break;
     default: {
       MemIntrinsicInfo IntrInfo;
-      if (TTI.getTgtMemIntrinsic(II, IntrInfo) && IntrInfo.PtrVal) {
-        AccessTy.AddrSpace
-          = IntrInfo.PtrVal->getType()->getPointerAddressSpace();
+      if (TTI.getTgtMemIntrinsic(II, IntrInfo)) {
+        if (IntrInfo.PtrVal)
+          AccessTy.AddrSpace =
+              IntrInfo.PtrVal->getType()->getPointerAddressSpace();
+        for (const auto &Op : IntrInfo.InterestingOperands) {
+          if (Op.PtrUse->get() != OperandVal)
+            continue;
+          AccessTy.MemTy = Op.OpType;
+          AccessTy.AddrSpace = OperandVal->getType()->getPointerAddressSpace();
+          break;
+        }
       }
 
       break;
@@ -4838,8 +4849,26 @@ LSRInstance::GenerateAllReuseFormulae() {
              print_uses(dbgs()));
 }
 
-/// If there are multiple formulae with the same set of registers used
-/// by other uses, pick the best one and delete the others.
+static bool hasSingleBaseReg(const Formula &F) {
+  return F.BaseRegs.size() == 1 && !F.ScaledReg && F.UnfoldedOffset.isZero() &&
+         !F.BaseGV;
+}
+
+static bool isBaseRegOnlyAddress(const TargetTransformInfo &TTI,
+                                 const DataLayout &DL, const LSRUse &LU) {
+  if (LU.Kind != LSRUse::Address || !LU.AccessTy.MemTy->isSized())
+    return false;
+  TypeSize Size = DL.getTypeStoreSize(LU.AccessTy.MemTy);
+  return !isAMCompletelyFolded(TTI, LU.Kind, LU.AccessTy, nullptr,
+                               Immediate::getZero(), /*HasBaseReg=*/true,
+                               /*Scale=*/1) &&
+         !isAMCompletelyFolded(
+             TTI, LU.Kind, LU.AccessTy, nullptr,
+             Immediate::get(Size.getKnownMinValue(), Size.isScalable()),
+             /*HasBaseReg=*/true, /*Scale=*/0);
+}
+
+/// Pick the best formula for each set of registers shared with other uses.
 void LSRInstance::FilterOutUndesirableDedicatedRegisters() {
   DenseSet<const SCEV *> VisitedRegs;
   SmallPtrSet<const SCEV *, 16> Regs;
@@ -4858,6 +4887,23 @@ void LSRInstance::FilterOutUndesirableDedicatedRegisters() {
     LSRUse &LU = Uses[LUIdx];
     LLVM_DEBUG(dbgs() << "Filtering for use "; LU.print(dbgs());
                dbgs() << '\n');
+
+    auto IsShared = [&](const SCEV *Reg) {
+      return RegUses.isRegUsedByUsesOtherThan(Reg, LUIdx);
+    };
+    // Pick one formula for an independent base-register-only address so
+    // its alternatives don't multiply the solver's search space.
+    bool PickBestAddress =
+        LU.Formulae.size() > 1 && !(AMK & TTI::AMK_PostIndexed) &&
+        !LU.AllFixupsOutsideLoop &&
+        isBaseRegOnlyAddress(TTI, SE.getDataLayout(), LU) &&
+        none_of(LU.Regs,
+                [&](const SCEV *Reg) {
+                  return Reg->getType()->isPointerTy() && IsShared(Reg);
+                }) &&
+        any_of(LU.Formulae, [&](const Formula &F) {
+          return hasSingleBaseReg(F) && isAMCompletelyFolded(TTI, LU, F);
+        });
 
     bool Any = false;
     for (size_t FIdx = 0, NumForms = LU.Formulae.size();
@@ -4887,16 +4933,12 @@ void LSRInstance::FilterOutUndesirableDedicatedRegisters() {
       }
       else {
         SmallVector<const SCEV *, 4> Key;
-        for (const SCEV *Reg : F.BaseRegs) {
-          if (RegUses.isRegUsedByUsesOtherThan(Reg, LUIdx))
-            Key.push_back(Reg);
+        if (!PickBestAddress) {
+          llvm::copy_if(F.BaseRegs, std::back_inserter(Key), IsShared);
+          if (F.ScaledReg && IsShared(F.ScaledReg))
+            Key.push_back(F.ScaledReg);
+          llvm::sort(Key); // The order is only used for uniquing.
         }
-        if (F.ScaledReg &&
-            RegUses.isRegUsedByUsesOtherThan(F.ScaledReg, LUIdx))
-          Key.push_back(F.ScaledReg);
-        // Unstable sort by host order ok, because this is only used for
-        // uniquifying.
-        llvm::sort(Key);
 
         std::pair<BestFormulaeTy::const_iterator, bool> P =
           BestFormulae.insert(std::make_pair(Key, FIdx));
@@ -5628,6 +5670,38 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
     if (LU.Regs.count(S))
       ReqRegs.insert(S);
 
+  auto CanSkipReuse = [&](const Formula &F) {
+    if (LU.Kind != LSRUse::Address || ReqRegs.size() != 1 ||
+        !hasSingleBaseReg(F) || F.BaseOffset.isScalable() ||
+        !LU.AccessTy.MemTy->isSized())
+      return false;
+    const auto *SharedIV = dyn_cast<SCEVAddRecExpr>(ReqRegs[0]);
+    const auto *IV = dyn_cast<SCEVAddRecExpr>(F.BaseRegs.front());
+    if (!SharedIV || !IV || IV->getLoop() != L ||
+        IV->getType() != SharedIV->getType() || !IV->getType()->isPointerTy())
+      return false;
+    if (const Loop *Parent = L->getParentLoop();
+        Parent && !SE.isLoopInvariant(SharedIV->getStart(), Parent))
+      return false;
+
+    // Consider a separate pointer when reusing the IV needs a large constant.
+    std::optional<APInt> Diff = SE.computeConstantDifference(IV, SharedIV);
+    if (!Diff || Diff->isZero() || !Diff->isSignedIntN(64) ||
+        isBaseRegOnlyAddress(TTI, SE.getDataLayout(), LU))
+      return false;
+    Immediate Offset = F.BaseOffset + Immediate::getFixed(Diff->getSExtValue());
+    if (isAMCompletelyFolded(TTI, LU.MinOffset, LU.MaxOffset, LU.Kind,
+                             LU.AccessTy, nullptr, Offset,
+                             /*HasBaseReg=*/true, /*Scale=*/0))
+      return false;
+    // Don't introduce a new start address in the preheader.
+    return any_of(LU.Fixups, [&](const LSRFixup &Fixup) {
+      auto *GEP = dyn_cast<GEPOperator>(Fixup.OperandValToReplace);
+      return GEP &&
+             SE.getExistingSCEV(GEP->getPointerOperand()) == IV->getStart();
+    });
+  };
+
   SmallPtrSet<const SCEV *, 16> NewRegs;
   Cost NewCost(Opts, L, SE, TTI, AMK);
   for (const Formula &F : LU.Formulae) {
@@ -5640,18 +5714,11 @@ void LSRInstance::SolveRecurse(SmallVectorImpl<const Formula *> &Solution,
     if (!(AMK & TTI::AMK_PostIndexed) || LU.Kind != LSRUse::Address) {
       int NumReqRegsToFind = std::min(F.getNumRegs(), ReqRegs.size());
       for (const SCEV *Reg : ReqRegs) {
-        if ((F.ScaledReg && F.ScaledReg == Reg) ||
-            is_contained(F.BaseRegs, Reg)) {
-          --NumReqRegsToFind;
-          if (NumReqRegsToFind == 0)
-            break;
-        }
+        if (F.referencesReg(Reg) && --NumReqRegsToFind == 0)
+          break;
       }
-      if (NumReqRegsToFind != 0) {
-        // If none of the formulae satisfied the required registers, then we could
-        // clear ReqRegs and try again. Currently, we simply give up in this case.
+      if (NumReqRegsToFind != 0 && !CanSkipReuse(F))
         continue;
-      }
     }
 
     // Evaluate the cost of the current formula. If it's already worse than
