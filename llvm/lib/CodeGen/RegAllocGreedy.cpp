@@ -2531,6 +2531,13 @@ void RAGreedy::aboutToRemoveInterval(const LiveInterval &LI) {
 }
 
 void RAGreedy::initializeCSRCost() {
+  // Saving a callee-saved register in the prologue is smaller than the spill
+  // or split that would avoid it.
+  if (MF->getFunction().hasOptSize()) {
+    CSRCost = BlockFrequency(0);
+    return;
+  }
+
   if (!CSRCostScale.getNumOccurrences() &&
       (CSRFirstTimeCost.getNumOccurrences() || TRI->getCSRCost())) {
     // We should deprecate the usage of CSRFirstTimeCost!
