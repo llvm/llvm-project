@@ -5186,14 +5186,35 @@ void Parser::ParseSafeCxxChoiceAlternatives(Decl *ChoiceDecl) {
       if (Tok.is(tok::l_paren)) {
         BalancedDelimiterTracker Parens(*this, tok::l_paren);
         Parens.consumeOpen();
-        Payload = ParseTypeName();
-        if (Tok.is(tok::comma)) {
-          Diag(Tok, diag::err_safecxx_choice_multiple_payloads);
-          Payload = true;
-          SkipUntil(tok::r_paren, StopAtSemi | StopBeforeMatch);
+        // 'a(T, U)' and 'a(Ts...)' have the tuple payload '(T, U)' or
+        // '(Ts..., )'.
+        SmallVector<ParsedType, 4> Types;
+        bool IsTuple = false, Invalid = false;
+        while (true) {
+          TypeResult T = ParseTypeName();
+          if (Tok.is(tok::ellipsis)) {
+            SourceLocation EllipsisLoc = ConsumeToken();
+            IsTuple = true;
+            if (T.isUsable())
+              T = Actions.ActOnPackExpansion(T.get(), EllipsisLoc);
+          }
+          if (T.isUsable())
+            Types.push_back(T.get());
+          else
+            Invalid = true;
+          if (!TryConsumeToken(tok::comma))
+            break;
+          IsTuple = true;
         }
         Parens.consumeClose();
         RParenLoc = Parens.getCloseLocation();
+        if (Invalid)
+          Payload = true;
+        else if (IsTuple)
+          Payload = Actions.ActOnSafeCxxTupleType(Parens.getOpenLocation(),
+                                                  Types, RParenLoc);
+        else
+          Payload = Types.front();
         if (!Payload.isUsable())
           Payload = true;
       }

@@ -9081,6 +9081,10 @@ public:
                                                  SourceLocation RParenLoc);
   SafeCxxPattern *ActOnSafeCxxValuePattern(Expr *Value);
   SafeCxxPattern *ActOnSafeCxxOrPattern(ArrayRef<SafeCxxPattern *> Branches);
+  SafeCxxPattern *
+  ActOnSafeCxxAggregatePattern(SourceLocation LSquareLoc,
+                               ArrayRef<SafeCxxPattern *> Elements,
+                               SourceLocation RSquareLoc);
 
   /// Safe C++: checks the pattern \p Pattern of a match arm against
   /// \p Operand (as returned by ActOnSafeCxxMatchOperand), declares its

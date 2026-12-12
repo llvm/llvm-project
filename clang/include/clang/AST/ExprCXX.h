@@ -4562,7 +4562,10 @@ public:
 ///   alternative 'a' and its payload against the sub-pattern;
 /// - value: a literal or '(constant-expression)', tests an integral or
 ///   enumeration object for equality;
-/// - or: 'p | q | ...', matches if any branch does.
+/// - or: 'p | q | ...', matches if any branch does;
+/// - aggregate: '[p, q, ...]', tests the elements of a tuple, the elements
+///   of an array or the fields of an aggregate class, in order, against the
+///   element patterns.
 ///
 /// A pattern is first built as written; Sema then resolves it against the
 /// type it matches, setting the binding and alternative declarations and
@@ -4577,7 +4580,7 @@ class SafeCxxPattern final
   friend TrailingObjects;
 
 public:
-  enum PatternKind { Wildcard, Binding, Alternative, Value, Or };
+  enum PatternKind { Wildcard, Binding, Alternative, Value, Or, Aggregate };
 
 private:
   PatternKind Kind;
@@ -4585,8 +4588,9 @@ private:
   /// The BindingDecl of a binding, the ChoiceAlternativeDecl of a resolved
   /// alternative.
   ValueDecl *D = nullptr;
-  /// Loc is the '_' of a wildcard, the '.' of an alternative and the name of
-  /// a binding; NameLoc is the name of a binding or alternative.
+  /// Loc is the '_' of a wildcard, the '.' of an alternative, the name of a
+  /// binding and the '[' of an aggregate; NameLoc is the name of a binding or
+  /// alternative. LParenLoc and RParenLoc are the brackets of an aggregate.
   SourceLocation Loc, NameLoc, AtLoc, LParenLoc, RParenLoc;
   unsigned NumChildren;
 
@@ -4618,6 +4622,10 @@ public:
   static SafeCxxPattern *CreateValue(const ASTContext &C, Expr *E);
   static SafeCxxPattern *CreateOr(const ASTContext &C,
                                   ArrayRef<SafeCxxPattern *> Branches);
+  static SafeCxxPattern *CreateAggregate(const ASTContext &C,
+                                         SourceLocation LSquareLoc,
+                                         ArrayRef<SafeCxxPattern *> Elements,
+                                         SourceLocation RSquareLoc);
   static SafeCxxPattern *CreateEmpty(const ASTContext &C,
                                      unsigned NumChildren);
 
@@ -4627,6 +4635,7 @@ public:
   bool isAlternative() const { return Kind == Alternative; }
   bool isValue() const { return Kind == Value; }
   bool isOr() const { return Kind == Or; }
+  bool isAggregate() const { return Kind == Aggregate; }
 
   /// The name of a binding or alternative.
   IdentifierInfo *getName() const { return Name; }
@@ -4666,6 +4675,12 @@ public:
   }
   ArrayRef<SafeCxxPattern *> getBranches() const {
     assert(Kind == Or);
+    return {reinterpret_cast<SafeCxxPattern *const *>(getTrailingObjects()),
+            NumChildren};
+  }
+  /// The element patterns of an aggregate, in order.
+  ArrayRef<SafeCxxPattern *> getElements() const {
+    assert(Kind == Aggregate);
     return {reinterpret_cast<SafeCxxPattern *const *>(getTrailingObjects()),
             NumChildren};
   }

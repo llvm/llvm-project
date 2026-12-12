@@ -1539,6 +1539,73 @@ Sema::ActOnSafeCxxOrPattern(ArrayRef<SafeCxxPattern *> Branches) {
   return SafeCxxPattern::CreateOr(Context, Branches);
 }
 
+SafeCxxPattern *
+Sema::ActOnSafeCxxAggregatePattern(SourceLocation LSquareLoc,
+                                   ArrayRef<SafeCxxPattern *> Elements,
+                                   SourceLocation RSquareLoc) {
+  return SafeCxxPattern::CreateAggregate(Context, LSquareLoc, Elements,
+                                         RSquareLoc);
+}
+
+namespace {
+/// A part of the object an aggregate pattern matches: a field of a class
+/// (a tuple's element is its field) or an element of an array.
+struct SafeCxxAggregatePart {
+  FieldDecl *Field = nullptr;
+  unsigned Index = 0;
+  /// The part's type, with the object's cv-qualifiers; a reference field's
+  /// is the type it refers to.
+  QualType Type;
+};
+
+enum class SafeCxxAggregateKind {
+  Aggregate,
+  NotAggregate,
+  HasBase,
+  HasAnonymousMember
+};
+} // namespace
+
+/// The type of field \p FD of an object of type \p ObjectTy, as an lvalue.
+static QualType getSafeCxxFieldType(ASTContext &Ctx, QualType ObjectTy,
+                                    const FieldDecl *FD) {
+  QualType T = FD->getType();
+  if (T->isReferenceType())
+    return T.getNonReferenceType();
+  Qualifiers Quals = ObjectTy.getQualifiers();
+  if (FD->isMutable())
+    Quals.removeConst();
+  return Ctx.getQualifiedType(T, Quals);
+}
+
+/// The parts an aggregate pattern matches in an object of the complete,
+/// non-dependent type \p T: the fields of a tuple or aggregate class, or the
+/// elements of an array of known bound.
+static SafeCxxAggregateKind
+getSafeCxxAggregateParts(ASTContext &Ctx, QualType T,
+                         SmallVectorImpl<SafeCxxAggregatePart> &Parts) {
+  if (const ConstantArrayType *CAT = Ctx.getAsConstantArrayType(T)) {
+    uint64_t Size = CAT->getZExtSize();
+    for (uint64_t I = 0; I != Size; ++I)
+      Parts.push_back({nullptr, unsigned(I), CAT->getElementType()});
+    return SafeCxxAggregateKind::Aggregate;
+  }
+  const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition() || RD->isChoice() || RD->isUnion() ||
+      RD->isLambda() || !RD->isAggregate())
+    return SafeCxxAggregateKind::NotAggregate;
+  if (RD->getNumBases())
+    return SafeCxxAggregateKind::HasBase;
+  for (FieldDecl *FD : RD->fields()) {
+    if (FD->isUnnamedBitField())
+      continue;
+    if (FD->isAnonymousStructOrUnion())
+      return SafeCxxAggregateKind::HasAnonymousMember;
+    Parts.push_back({FD, 0, getSafeCxxFieldType(Ctx, T, FD)});
+  }
+  return SafeCxxAggregateKind::Aggregate;
+}
+
 static ChoiceAlternativeDecl *
 findSafeCxxChoiceAlternative(const CXXRecordDecl *Choice,
                              const IdentifierInfo *Name) {
@@ -1555,17 +1622,28 @@ namespace {
 /// and builds the expressions the arm needs: the test of the pattern and the
 /// expressions its bindings are bound to.
 ///
-/// A subobject of the operand is named by a path of alternatives: the
-/// payload of the first alternative of the operand, then the payload of the
-/// second alternative of that, and so on. Expressions are built afresh for
-/// each use, so no part of the AST is shared.
+/// A subobject of the operand is named by a path of steps from the operand:
+/// into the payload of an alternative, a field of a class or an element of
+/// an array. Expressions are built afresh for each use, so no part of the
+/// AST is shared.
 class SafeCxxPatternChecker {
-  using Path = SmallVector<ChoiceAlternativeDecl *, 2>;
+public:
+  /// A step into the payload of Alt, the field Field, or the element Index.
+  struct Step {
+    ChoiceAlternativeDecl *Alt = nullptr;
+    FieldDecl *Field = nullptr;
+    unsigned Index = 0;
+  };
+  using Path = SmallVector<Step, 2>;
 
+private:
   Sema &S;
   ASTContext &Ctx;
   DecompositionDecl *Var;
   bool Dependent;
+  /// The parts each resolved aggregate pattern matches.
+  llvm::DenseMap<const SafeCxxPattern *, SmallVector<SafeCxxAggregatePart, 4>>
+      AggregateParts;
 
   /// How to build the expression a binding is bound to: the subobject at
   /// Subject, or, for a binding of an or-pattern, the binding in the first
@@ -1596,10 +1674,32 @@ public:
   }
 
   /// An lvalue naming the subobject at \p P.
-  Expr *buildSubject(ArrayRef<ChoiceAlternativeDecl *> P, SourceLocation Loc) {
+  Expr *buildSubject(ArrayRef<Step> P, SourceLocation Loc) {
     QualType T = operandType();
     Expr *E = S.BuildDeclRefExpr(Var, T, VK_LValue, Loc);
-    for (ChoiceAlternativeDecl *Alt : P) {
+    for (const Step &St : P) {
+      if (FieldDecl *FD = St.Field) {
+        QualType FieldTy = getSafeCxxFieldType(Ctx, T, FD);
+        E = MemberExpr::CreateImplicit(
+            Ctx, E, /*IsArrow=*/false, FD, FieldTy, VK_LValue,
+            FD->isBitField() ? OK_BitField : OK_Ordinary);
+        T = FieldTy;
+        continue;
+      }
+      if (!St.Alt) {
+        QualType ElemTy = Ctx.getAsArrayType(T)->getElementType();
+        Expr *Base = ImplicitCastExpr::Create(
+            Ctx, Ctx.getPointerType(ElemTy), CK_ArrayToPointerDecay, E,
+            nullptr, VK_PRValue, FPOptionsOverride());
+        Expr *Index = IntegerLiteral::Create(
+            Ctx, llvm::APInt(Ctx.getTypeSize(Ctx.getSizeType()), St.Index),
+            Ctx.getSizeType(), Loc);
+        E = new (Ctx) ArraySubscriptExpr(Base, Index, ElemTy, VK_LValue,
+                                         OK_Ordinary, Loc);
+        T = ElemTy;
+        continue;
+      }
+      ChoiceAlternativeDecl *Alt = St.Alt;
       FieldDecl *Payload = Alt->getStorageField();
       FieldDecl *Storage = nullptr;
       for (FieldDecl *FD : Alt->getParent()->fields())
@@ -1681,11 +1781,29 @@ public:
       Expr *Test = buildEquals(
           TagRef, llvm::APSInt::getUnsigned(Alt->getIndex()), Loc);
       if (SafeCxxPattern *Sub = Pat->getSubPattern()) {
-        P.push_back(Alt);
+        P.push_back({Alt});
         Expr *SubTest = buildTest(Sub, P);
         P.pop_back();
         if (SubTest)
           Test = buildLogical(BO_LAnd, Test, SubTest, Loc);
+      }
+      return Test;
+    }
+    case SafeCxxPattern::Aggregate: {
+      // The element tests in order, as if by '&&'. While the operand is
+      // dependent the pattern has no parts and matches anything.
+      auto It = AggregateParts.find(Pat);
+      if (It == AggregateParts.end())
+        return nullptr;
+      Expr *Test = nullptr;
+      for (auto [Element, Part] : llvm::zip(Pat->getElements(), It->second)) {
+        P.push_back({nullptr, Part.Field, Part.Index});
+        Expr *ElementTest = buildTest(Element, P);
+        P.pop_back();
+        if (ElementTest)
+          Test = Test ? buildLogical(BO_LAnd, Test, ElementTest,
+                                     Element->getBeginLoc())
+                      : ElementTest;
       }
       return Test;
     }
@@ -1785,9 +1903,54 @@ public:
         S.Diag(Sub->getBeginLoc(), diag::err_safecxx_match_no_payload) << Alt;
         return true;
       }
-      P.push_back(Alt);
+      P.push_back({Alt});
       bool Invalid = check(Sub, P, payloadType(T, Alt), Bindings);
       P.pop_back();
+      return Invalid;
+    }
+
+    case SafeCxxPattern::Aggregate: {
+      ArrayRef<SafeCxxPattern *> Elements = Pat->getElements();
+      bool Invalid = false;
+      if (T->isDependentType()) {
+        for (SafeCxxPattern *Element : Elements)
+          Invalid |= check(Element, P, T, Bindings);
+        return Invalid;
+      }
+      SourceLocation Loc = Pat->getBeginLoc();
+      if (T->isRecordType() &&
+          S.RequireCompleteType(Loc, T, diag::err_incomplete_type))
+        return true;
+      SmallVector<SafeCxxAggregatePart, 4> Parts;
+      switch (getSafeCxxAggregateParts(Ctx, T, Parts)) {
+      case SafeCxxAggregateKind::Aggregate:
+        break;
+      case SafeCxxAggregateKind::NotAggregate:
+        S.Diag(Loc, diag::err_safecxx_match_not_aggregate)
+            << T << Pat->getSourceRange();
+        return true;
+      case SafeCxxAggregateKind::HasBase:
+      case SafeCxxAggregateKind::HasAnonymousMember:
+        S.Diag(Loc, diag::err_safecxx_match_aggregate_member)
+            << T
+            << (getSafeCxxAggregateParts(Ctx, T, Parts) ==
+                SafeCxxAggregateKind::HasAnonymousMember)
+            << Pat->getSourceRange();
+        return true;
+      }
+      if (Parts.size() != Elements.size()) {
+        S.Diag(Loc, diag::err_safecxx_match_aggregate_count)
+            << unsigned(Elements.size()) << T << unsigned(Parts.size())
+            << Pat->getSourceRange();
+        return true;
+      }
+      for (auto [Element, Part] : llvm::zip(Elements, Parts)) {
+        P.push_back({nullptr, Part.Field, Part.Index});
+        Invalid |= check(Element, P, Part.Type, Bindings);
+        P.pop_back();
+      }
+      if (!Invalid)
+        AggregateParts[Pat] = std::move(Parts);
       return Invalid;
     }
 
@@ -1883,7 +2046,7 @@ bool Sema::ActOnSafeCxxMatchArmPattern(Scope *Sc, Stmt *Operand,
   Cond = nullptr;
   auto *Var = cast<DecompositionDecl>(cast<DeclStmt>(Operand)->getSingleDecl());
   SafeCxxPatternChecker Checker(*this, Var);
-  SmallVector<ChoiceAlternativeDecl *, 2> Path;
+  SafeCxxPatternChecker::Path Path;
   SmallVector<BindingDecl *, 4> Bindings;
   bool Invalid = Checker.check(Pattern, Path, Checker.operandType(), Bindings);
 
@@ -1922,7 +2085,8 @@ namespace {
 /// A choice's alternatives, `true` and `false`, and the enumerators of a
 /// scoped enumeration (as in Circle) form complete sets of constructors;
 /// other integers and unscoped enumerations can only be covered by '_' or
-/// a binding.
+/// a binding. A tuple, array or aggregate class has a single constructor
+/// (0) whose fields are its parts.
 class SafeCxxExhaustivenessChecker {
 public:
   /// A pattern reduced to what matters here: anything, a constructor (an
@@ -1970,6 +2134,13 @@ public:
       Pat &New = make(Pat::Or);
       for (const SafeCxxPattern *Branch : P->getBranches())
         New.Subs.push_back(lower(Branch));
+      return &New;
+    }
+    case SafeCxxPattern::Aggregate: {
+      Pat &New = make(Pat::Ctor);
+      New.Value = llvm::APSInt::getUnsigned(0);
+      for (const SafeCxxPattern *Element : P->getElements())
+        New.Subs.push_back(lower(Element));
       return &New;
     }
     }
@@ -2080,8 +2251,15 @@ public:
     if (const ChoiceAlternativeDecl *Alt = alternative(Ty, W.Value)) {
       std::string S = "." + Alt->getName().str();
       if (Alt->hasPayload())
-        S += "(" + spell(W.Fields.front(), fieldType(Ty, W.Value)) + ")";
+        S += "(" + spell(W.Fields.front(), fieldTypes(Ty, W.Value)[0]) + ")";
       return S;
+    }
+    SmallVector<SafeCxxAggregatePart, 4> Parts;
+    if (isAggregate(Ty, Parts)) {
+      std::string S = "[";
+      for (size_t I = 0; I != W.Fields.size(); ++I)
+        S += (I ? ", " : "") + spell(W.Fields[I], Parts[I].Type);
+      return S + "]";
     }
     if (Ty->isBooleanType())
       return W.Value.getBoolValue() ? "true" : "false";
@@ -2133,21 +2311,44 @@ private:
     return nullptr;
   }
 
-  unsigned arity(QualType Ty, const llvm::APSInt &C) {
-    const ChoiceAlternativeDecl *Alt = alternative(Ty, C);
-    return Alt && Alt->hasPayload() ? 1 : 0;
+  /// Whether \p Ty is matched by aggregate patterns, and if so its parts.
+  bool isAggregate(QualType Ty, SmallVectorImpl<SafeCxxAggregatePart> &Parts) {
+    if (Ty->isRecordType() && !Ty->getAsCXXRecordDecl()->hasDefinition())
+      return false;
+    return getSafeCxxAggregateParts(Ctx, Ty, Parts) ==
+           SafeCxxAggregateKind::Aggregate;
   }
 
-  QualType fieldType(QualType Ty, const llvm::APSInt &C) {
-    return alternative(Ty, C)
-        ->getPayloadType()
-        .getNonReferenceType()
-        .getUnqualifiedType();
+  unsigned arity(QualType Ty, const llvm::APSInt &C) {
+    return fieldTypes(Ty, C).size();
+  }
+
+  /// The types of the fields of constructor \p C of \p Ty.
+  SmallVector<QualType, 4> fieldTypes(QualType Ty, const llvm::APSInt &C) {
+    SmallVector<QualType, 4> Types;
+    if (choiceOf(Ty)) {
+      const ChoiceAlternativeDecl *Alt = alternative(Ty, C);
+      if (Alt && Alt->hasPayload())
+        Types.push_back(Alt->getPayloadType()
+                            .getNonReferenceType()
+                            .getUnqualifiedType());
+      return Types;
+    }
+    SmallVector<SafeCxxAggregatePart, 4> Parts;
+    if (isAggregate(Ty, Parts))
+      for (const SafeCxxAggregatePart &Part : Parts)
+        Types.push_back(Part.Type.getUnqualifiedType());
+    return Types;
   }
 
   /// The constructors of \p Ty if they form a complete set.
   std::optional<SmallVector<llvm::APSInt, 8>> allCtors(QualType Ty) {
     SmallVector<llvm::APSInt, 8> All;
+    SmallVector<SafeCxxAggregatePart, 4> Parts;
+    if (!choiceOf(Ty) && isAggregate(Ty, Parts)) {
+      All.push_back(llvm::APSInt::getUnsigned(0));
+      return All;
+    }
     if (const CXXRecordDecl *Choice = choiceOf(Ty)) {
       for (const Decl *D : Choice->decls())
         if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
@@ -2196,9 +2397,7 @@ private:
     }
     Row Q2;
     Specialize(Q, Q2);
-    SmallVector<QualType, 4> Types2;
-    if (N)
-      Types2.push_back(fieldType(Ty, C));
+    SmallVector<QualType, 4> Types2 = fieldTypes(Ty, C);
     Types2.append(Types.begin() + 1, Types.end());
 
     auto W = useful(Specialized, Q2, Types2);
@@ -2209,7 +2408,9 @@ private:
     Head.Value = C;
     Head.Fields.assign(std::make_move_iterator(W->begin()),
                        std::make_move_iterator(W->begin() + N));
-    W->erase(W->begin(), W->begin() + N);
+    // An empty erase would move each witness onto itself.
+    if (N)
+      W->erase(W->begin(), W->begin() + N);
     W->insert(W->begin(), std::move(Head));
     return W;
   }

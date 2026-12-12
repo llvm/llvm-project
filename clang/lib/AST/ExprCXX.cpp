@@ -1857,6 +1857,16 @@ SafeCxxPattern *SafeCxxPattern::CreateOr(const ASTContext &C,
                      Children, SourceLocation());
 }
 
+SafeCxxPattern *
+SafeCxxPattern::CreateAggregate(const ASTContext &C, SourceLocation LSquareLoc,
+                                ArrayRef<SafeCxxPattern *> Elements,
+                                SourceLocation RSquareLoc) {
+  SmallVector<Stmt *, 4> Children(Elements.begin(), Elements.end());
+  return new (allocate(C, Children.size()))
+      SafeCxxPattern(Aggregate, nullptr, LSquareLoc, SourceLocation(),
+                     SourceLocation(), LSquareLoc, Children, RSquareLoc);
+}
+
 SafeCxxPattern *SafeCxxPattern::CreateEmpty(const ASTContext &C,
                                             unsigned NumChildren) {
   return new (allocate(C, NumChildren))
@@ -1896,6 +1906,10 @@ void SafeCxxPattern::collectBindings(SmallVectorImpl<BindingDecl *> &Out) const 
     if (!getBranches().empty())
       getBranches().front()->collectBindings(Out);
     return;
+  case Aggregate:
+    for (const SafeCxxPattern *Element : getElements())
+      Element->collectBindings(Out);
+    return;
   case Wildcard:
   case Value:
     return;
@@ -1924,6 +1938,8 @@ SourceLocation SafeCxxPattern::getEndLoc() const {
     return getValue()->getEndLoc();
   case Or:
     return getBranches().back()->getEndLoc();
+  case Aggregate:
+    return RParenLoc;
   }
   llvm_unreachable("unknown pattern kind");
 }

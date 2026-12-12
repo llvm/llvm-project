@@ -2864,6 +2864,12 @@ void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
     llvm::interleave(
         P->getBranches(), OS, [&](SafeCxxPattern *B) { Visit(B); }, " | ");
     return;
+  case SafeCxxPattern::Aggregate:
+    OS << "[";
+    llvm::interleave(
+        P->getElements(), OS, [&](SafeCxxPattern *E) { Visit(E); }, ", ");
+    OS << "]";
+    return;
   }
 }
 

@@ -4151,8 +4151,34 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
 
   if (Tok.is(tok::l_brace))
     return Unsupported(1);
-  if (Tok.is(tok::l_square))
-    return Unsupported(2);
+
+  // '[' pattern, ... ']': an aggregate.
+  if (Tok.is(tok::l_square)) {
+    BalancedDelimiterTracker T(*this, tok::l_square);
+    T.consumeOpen();
+    SmallVector<SafeCxxPattern *, 4> Elements;
+    if (Tok.isNot(tok::r_square)) {
+      while (true) {
+        if (Tok.is(tok::period) && NextToken().is(tok::period)) {
+          Unsupported(2);
+          T.skipToEnd();
+          return nullptr;
+        }
+        SafeCxxPattern *Element = ParseSafeCxxPattern();
+        if (!Element) {
+          T.skipToEnd();
+          return nullptr;
+        }
+        Elements.push_back(Element);
+        if (!TryConsumeToken(tok::comma))
+          break;
+      }
+    }
+    if (T.consumeClose())
+      return nullptr;
+    return Actions.ActOnSafeCxxAggregatePattern(
+        T.getOpenLocation(), Elements, T.getCloseLocation());
+  }
 
   // A literal, or '-' followed by a numeric literal: a value.
   bool IsNegative =

@@ -17398,6 +17398,17 @@ TreeTransform<Derived>::TransformSafeCxxPatternAsWritten(SafeCxxPattern *P) {
     }
     return SemaRef.ActOnSafeCxxOrPattern(Branches);
   }
+  case SafeCxxPattern::Aggregate: {
+    SmallVector<SafeCxxPattern *, 4> Elements;
+    for (SafeCxxPattern *Element : P->getElements()) {
+      SafeCxxPattern *New = TransformSafeCxxPatternAsWritten(Element);
+      if (!New)
+        return nullptr;
+      Elements.push_back(New);
+    }
+    return SemaRef.ActOnSafeCxxAggregatePattern(P->getLParenLoc(), Elements,
+                                                P->getRParenLoc());
+  }
   }
   llvm_unreachable("unknown pattern kind");
 }

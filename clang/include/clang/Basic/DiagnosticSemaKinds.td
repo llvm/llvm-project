@@ -4348,6 +4348,14 @@ def err_safecxx_match_no_payload : Error<
 def err_safecxx_match_value_type : Error<
   "a value pattern cannot match a value of type %0; it must be an integral "
   "or enumeration type">;
+def err_safecxx_match_not_aggregate : Error<
+  "an aggregate pattern cannot match a value of type %0; it must be a tuple, "
+  "an array of known bound or an aggregate class">;
+def err_safecxx_match_aggregate_member : Error<
+  "an aggregate pattern cannot match %0, which has %select{a base class|an "
+  "anonymous struct or union member}1">;
+def err_safecxx_match_aggregate_count : Error<
+  "aggregate pattern has %0 element%s0, but a value of type %1 has %2">;
 def err_safecxx_match_pointer_operand : Error<
   "cannot match a value of pointer type %0; dereference it first">;
 def err_safecxx_match_binding_redeclared : Error<

@@ -2003,6 +2003,9 @@ void TextNodeDumper::VisitSafeCxxPattern(const SafeCxxPattern *Node) {
   case SafeCxxPattern::Or:
     OS << " or";
     break;
+  case SafeCxxPattern::Aggregate:
+    OS << " aggregate";
+    break;
   }
 }
 
