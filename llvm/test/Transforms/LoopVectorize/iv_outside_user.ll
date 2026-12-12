@@ -2326,3 +2326,135 @@ exit:
   %r = phi i64 [ %wide, %loop ]
   ret i64 %r
 }
+
+; %iv.next only increments while the latch condition %c is true, so it is
+; not incremented on the exiting iteration and the exit value is 1.
+define i64 @postinc_step_is_latch_cond() {
+; VEC-LABEL: define i64 @postinc_step_is_latch_cond() {
+; VEC-NEXT:  [[ENTRY:.*:]]
+; VEC-NEXT:    br label %[[VECTOR_PH:.*]]
+; VEC:       [[VECTOR_PH]]:
+; VEC-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VEC:       [[VECTOR_BODY]]:
+; VEC-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; VEC:       [[MIDDLE_BLOCK]]:
+; VEC-NEXT:    br label %[[EXIT:.*]]
+; VEC:       [[EXIT]]:
+; VEC-NEXT:    ret i64 1
+;
+; INTERLEAVE-LABEL: define i64 @postinc_step_is_latch_cond() {
+; INTERLEAVE-NEXT:  [[ENTRY:.*:]]
+; INTERLEAVE-NEXT:    br label %[[VECTOR_PH:.*]]
+; INTERLEAVE:       [[VECTOR_PH]]:
+; INTERLEAVE-NEXT:    br label %[[VECTOR_BODY:.*]]
+; INTERLEAVE:       [[VECTOR_BODY]]:
+; INTERLEAVE-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; INTERLEAVE:       [[MIDDLE_BLOCK]]:
+; INTERLEAVE-NEXT:    [[TMP0:%.*]] = icmp ult i64 1, 1
+; INTERLEAVE-NEXT:    [[TMP1:%.*]] = zext i1 [[TMP0]] to i64
+; INTERLEAVE-NEXT:    [[TMP2:%.*]] = add i64 1, [[TMP1]]
+; INTERLEAVE-NEXT:    br label %[[EXIT:.*]]
+; INTERLEAVE:       [[EXIT]]:
+; INTERLEAVE-NEXT:    ret i64 [[TMP2]]
+;
+; TAILFOLD-LABEL: define i64 @postinc_step_is_latch_cond() {
+; TAILFOLD-NEXT:  [[ENTRY:.*:]]
+; TAILFOLD-NEXT:    br label %[[VECTOR_PH:.*]]
+; TAILFOLD:       [[VECTOR_PH]]:
+; TAILFOLD-NEXT:    br label %[[VECTOR_BODY:.*]]
+; TAILFOLD:       [[VECTOR_BODY]]:
+; TAILFOLD-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; TAILFOLD:       [[MIDDLE_BLOCK]]:
+; TAILFOLD-NEXT:    br label %[[EXIT:.*]]
+; TAILFOLD:       [[EXIT]]:
+; TAILFOLD-NEXT:    ret i64 1
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %c = icmp ult i64 %iv, 1
+  %inc = zext i1 %c to i64
+  %iv.next = add i64 %iv, %inc
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret i64 %iv.next
+}
+
+define ptr @postinc_step_is_latch_cond_ptr_induction(ptr %start) {
+; VEC-LABEL: define ptr @postinc_step_is_latch_cond_ptr_induction(
+; VEC-SAME: ptr [[START:%.*]]) {
+; VEC-NEXT:  [[ENTRY:.*:]]
+; VEC-NEXT:    [[END:%.*]] = getelementptr nuw i8, ptr [[START]], i64 1
+; VEC-NEXT:    br label %[[VECTOR_PH:.*]]
+; VEC:       [[VECTOR_PH]]:
+; VEC-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x ptr> poison, ptr [[END]], i64 0
+; VEC-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x ptr> [[BROADCAST_SPLATINSERT]], <2 x ptr> poison, <2 x i32> zeroinitializer
+; VEC-NEXT:    br label %[[VECTOR_BODY:.*]]
+; VEC:       [[VECTOR_BODY]]:
+; VEC-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr i8, ptr [[START]], <2 x i64> <i64 0, i64 1>
+; VEC-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; VEC:       [[MIDDLE_BLOCK]]:
+; VEC-NEXT:    [[TMP0:%.*]] = icmp ult <2 x ptr> [[VECTOR_GEP]], [[BROADCAST_SPLAT]]
+; VEC-NEXT:    [[TMP1:%.*]] = zext <2 x i1> [[TMP0]] to <2 x i64>
+; VEC-NEXT:    [[WIDE_GEP:%.*]] = getelementptr i8, <2 x ptr> [[VECTOR_GEP]], <2 x i64> [[TMP1]]
+; VEC-NEXT:    [[TMP2:%.*]] = extractelement <2 x ptr> [[WIDE_GEP]], i64 1
+; VEC-NEXT:    br label %[[EXIT:.*]]
+; VEC:       [[EXIT]]:
+; VEC-NEXT:    ret ptr [[TMP2]]
+;
+; INTERLEAVE-LABEL: define ptr @postinc_step_is_latch_cond_ptr_induction(
+; INTERLEAVE-SAME: ptr [[START:%.*]]) {
+; INTERLEAVE-NEXT:  [[ENTRY:.*:]]
+; INTERLEAVE-NEXT:    [[END:%.*]] = getelementptr nuw i8, ptr [[START]], i64 1
+; INTERLEAVE-NEXT:    br label %[[VECTOR_PH:.*]]
+; INTERLEAVE:       [[VECTOR_PH]]:
+; INTERLEAVE-NEXT:    br label %[[VECTOR_BODY:.*]]
+; INTERLEAVE:       [[VECTOR_BODY]]:
+; INTERLEAVE-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; INTERLEAVE:       [[MIDDLE_BLOCK]]:
+; INTERLEAVE-NEXT:    [[NEXT_GEP:%.*]] = getelementptr i8, ptr [[START]], i64 1
+; INTERLEAVE-NEXT:    [[TMP0:%.*]] = icmp ult ptr [[NEXT_GEP]], [[END]]
+; INTERLEAVE-NEXT:    [[TMP1:%.*]] = zext i1 [[TMP0]] to i64
+; INTERLEAVE-NEXT:    [[TMP2:%.*]] = getelementptr i8, ptr [[NEXT_GEP]], i64 [[TMP1]]
+; INTERLEAVE-NEXT:    br label %[[EXIT:.*]]
+; INTERLEAVE:       [[EXIT]]:
+; INTERLEAVE-NEXT:    ret ptr [[TMP2]]
+;
+; TAILFOLD-LABEL: define ptr @postinc_step_is_latch_cond_ptr_induction(
+; TAILFOLD-SAME: ptr [[START:%.*]]) {
+; TAILFOLD-NEXT:  [[ENTRY:.*:]]
+; TAILFOLD-NEXT:    [[END:%.*]] = getelementptr nuw i8, ptr [[START]], i64 1
+; TAILFOLD-NEXT:    br label %[[VECTOR_PH:.*]]
+; TAILFOLD:       [[VECTOR_PH]]:
+; TAILFOLD-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <2 x ptr> poison, ptr [[END]], i64 0
+; TAILFOLD-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <2 x ptr> [[BROADCAST_SPLATINSERT]], <2 x ptr> poison, <2 x i32> zeroinitializer
+; TAILFOLD-NEXT:    br label %[[VECTOR_BODY:.*]]
+; TAILFOLD:       [[VECTOR_BODY]]:
+; TAILFOLD-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr i8, ptr [[START]], <2 x i64> <i64 0, i64 1>
+; TAILFOLD-NEXT:    br label %[[MIDDLE_BLOCK:.*]]
+; TAILFOLD:       [[MIDDLE_BLOCK]]:
+; TAILFOLD-NEXT:    [[TMP0:%.*]] = icmp ult <2 x ptr> [[VECTOR_GEP]], [[BROADCAST_SPLAT]]
+; TAILFOLD-NEXT:    [[TMP1:%.*]] = zext <2 x i1> [[TMP0]] to <2 x i64>
+; TAILFOLD-NEXT:    [[WIDE_GEP:%.*]] = getelementptr i8, <2 x ptr> [[VECTOR_GEP]], <2 x i64> [[TMP1]]
+; TAILFOLD-NEXT:    [[TMP2:%.*]] = extractelement <2 x ptr> [[WIDE_GEP]], i64 1
+; TAILFOLD-NEXT:    br label %[[EXIT:.*]]
+; TAILFOLD:       [[EXIT]]:
+; TAILFOLD-NEXT:    ret ptr [[TMP2]]
+;
+entry:
+  %end = getelementptr nuw i8, ptr %start, i64 1
+  br label %loop
+
+loop:
+  %p = phi ptr [ %start, %entry ], [ %p.next, %loop ]
+  %c = icmp ult ptr %p, %end
+  %inc = zext i1 %c to i64
+  %p.next = getelementptr i8, ptr %p, i64 %inc
+  br i1 %c, label %loop, label %exit
+
+exit:
+  ret ptr %p.next
+}
