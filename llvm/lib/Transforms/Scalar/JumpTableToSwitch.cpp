@@ -182,7 +182,8 @@ expandToSwitch(CallBase *CB, const JumpTable &JT, DomTreeUpdater &DTU,
   if (HadProfile && llvm::any_of(BranchWeights, not_equal_to(0))) {
     setBranchWeights(*Switch, downscaleWeights(BranchWeights),
                      /*IsExpected=*/false);
-  } else if (Select && extractBranchWeights(*Select, SelectWeights) &&
+  } else if (!ProfcheckDisableMetadataFixes && Select &&
+             extractBranchWeights(*Select, SelectWeights) &&
              llvm::any_of(SelectWeights, not_equal_to(0))) {
     // Switch branches:
     // - default (never taken)

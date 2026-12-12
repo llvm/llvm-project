@@ -1231,7 +1231,8 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
             CB, InstrProfValueKind::IPVK_IndirectCallTarget,
             std::numeric_limits<uint32_t>::max(), TotalCount);
         MDNode *Weights = nullptr;
-        if (ValueData.empty() || TotalCount == 0) {
+        if (ProfcheckDisableMetadataFixes || ValueData.empty() ||
+            TotalCount == 0) {
           Weights = MDB.createLikelyBranchWeights();
         } else {
           GlobalValue::GUID TargetGUID = TheFn->getGUID();

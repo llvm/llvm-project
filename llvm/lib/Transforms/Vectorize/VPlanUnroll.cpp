@@ -26,6 +26,7 @@
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include <numeric>
 
 using namespace llvm;
@@ -767,8 +768,11 @@ static void convertRecipesInRegionBlocksToSingleScalar(VPlan &Plan, Type *IdxTy,
         // Turn the frequency of the predicated block into branch weights.
         auto *BOC = Builder.createNaryOp(VPInstruction::BranchOnCond,
                                          {BranchOnMask->getOperand(0)}, OldDL);
-        if (MDNode *Weights = convertFrequencyToBranchWeights(
-                BranchOnMask->getExecutionFrequency(), Plan.getContext()))
+        if (MDNode *Weights = ProfcheckDisableMetadataFixes
+                                  ? nullptr
+                                  : convertFrequencyToBranchWeights(
+                                        BranchOnMask->getExecutionFrequency(),
+                                        Plan.getContext()))
           BOC->setMetadata(LLVMContext::MD_prof, Weights);
         BranchOnMask->eraseFromParent();
       } else if (auto *PredPhi = dyn_cast<VPPredInstPHIRecipe>(&OldR)) {
