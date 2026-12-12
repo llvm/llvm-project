@@ -36,20 +36,12 @@ char func_01() {
 
 char func_02() {
   return C1<int>::s_var_1; // expected-warning{{instantiation of variable 'C1<int>::s_var_1' required here, but no definition is available}}
-                           // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'C1<int>::s_var_1' is explicitly instantiated in another translation unit}}
-                           // expected-note@-2{{there are 3 ways to fix this:}}
-                           // expected-note@-3{{use 'extern template char C1<int>::s_var_1;'}}
-                           // expected-note@-4{{or use 'template <> char C1<int>::s_var_1;'}}
-                           // expected-note@-5{{or use 'template <class T> char C1<T>::s_var_1;' to provide a definition for all types}}
+                           // expected-note@-1{{add an explicit instantiation declaration ('extern template char C1<int>::s_var_1;') to suppress this warning if 'C1<int>::s_var_1' is explicitly instantiated in another translation unit}}
 }
 
 char func_03() {
   return C1<char>::s_var_2; // expected-warning{{instantiation of variable 'C1<char>::s_var_2' required here, but no definition is available}}
-                            // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'C1<char>::s_var_2' is explicitly instantiated in another translation unit}}
-                            // expected-note@-2{{there are 3 ways to fix this:}}
-                            // expected-note@-3{{use 'extern template char C1<char>::s_var_2;'}}
-                            // expected-note@-4{{or use 'template <> char C1<char>::s_var_2;'}}
-                            // expected-note@-5{{or use 'template <class T> char C1<T>::s_var_2;' to provide a definition for all types}}
+                            // expected-note@-1{{add an explicit instantiation declaration ('extern template char C1<char>::s_var_2;') to suppress this warning if 'C1<char>::s_var_2' is explicitly instantiated in another translation unit}}
 }
 
 void func_04() {
@@ -86,11 +78,7 @@ char func_10() {
 
 char func_11() {
   return C1<int>::s_tvar_2<long>; // expected-warning{{instantiation of variable 'C1<int>::s_tvar_2<long>' required here, but no definition is available}}
-                                  // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'C1<int>::s_tvar_2<long>' is explicitly instantiated in another translation unit}}
-                                  // expected-note@-2{{there are 3 ways to fix this:}}
-                                  // expected-note@-3{{use 'extern template char C1<int>::s_tvar_2<long>;'}}
-                                  // expected-note@-4{{or use 'template <> template <> char C1<int>::s_tvar_2<long>;'}}
-                                  // expected-note@-5{{or use 'template <class T> template <class T1> char C1<T>::s_tvar_2;' to provide a definition for all types}}
+                                  // expected-note@-1{{add an explicit instantiation declaration ('extern template char C1<int>::s_tvar_2<long>;') to suppress this warning if 'C1<int>::s_tvar_2<long>' is explicitly instantiated in another translation unit}}
 }
 
 void func_12() {
@@ -108,11 +96,7 @@ char func_14() {
 
 char func_15() {
   return C1<int>::C2<char>::s_var_2;  //expected-warning {{instantiation of variable 'C1<int>::C2<char>::s_var_2' required here, but no definition is available}}
-                                      // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'C1<int>::C2<char>::s_var_2' is explicitly instantiated in another translation unit}}
-                                      // expected-note@-2{{there are 3 ways to fix this:}}
-                                      // expected-note@-3{{use 'extern template char C1<int>::C2<char>::s_var_2;'}}
-                                      // expected-note@-4{{or use 'template <> template <> char C1<int>::C2<char>::s_var_2;'}}
-                                      // expected-note@-5{{or use 'template <class T> template <typename T1> char C1<T>::C2<T1>::s_var_2;' to provide a definition for all types}}
+                                      // expected-note@-1{{add an explicit instantiation declaration ('extern template char C1<int>::C2<char>::s_var_2;') to suppress this warning if 'C1<int>::C2<char>::s_var_2' is explicitly instantiated in another translation unit}}
 }
 
 void func_16() {
@@ -139,11 +123,7 @@ char func_20() {
 
 char func_21() {
   return C1<int>::C2<long>::s_tvar_2<long>; // expected-warning{{instantiation of variable 'C1<int>::C2<long>::s_tvar_2<long>' required here, but no definition is available}}
-                                  // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'C1<int>::C2<long>::s_tvar_2<long>' is explicitly instantiated in another translation unit}}
-                                  // expected-note@-2{{there are 3 ways to fix this:}}
-                                  // expected-note@-3{{use 'extern template char C1<int>::C2<long>::s_tvar_2<long>;'}}
-                                  // expected-note@-4{{or use 'template <> template <> template <> char C1<int>::C2<long>::s_tvar_2<long>;'}}
-                                  // expected-note@-5{{or use 'template <class T> template <typename T1> template <class T2> char C1<T>::C2<T1>::s_tvar_2;' to provide a definition for all types}}
+                                  // expected-note@-1{{add an explicit instantiation declaration ('extern template char C1<int>::C2<long>::s_tvar_2<long>;') to suppress this warning if 'C1<int>::C2<long>::s_tvar_2<long>' is explicitly instantiated in another translation unit}}
 }
 
 void func_22(C1<int>::C2<long> *x) {
@@ -161,6 +141,57 @@ namespace test_24 {
     operator int() { return 0; }
   };
   void h(X<int> x) { g(x); } // no warning for use of 'g' despite the declaration having been instantiated from a template
+}
+
+namespace test_25 {
+  // No syntax is suggested when no other translation unit can name the
+  // specialization.
+  namespace { struct Internal {}; }
+  template <typename T> struct X {
+    static int value; // expected-note{{forward declaration of template entity is here}}
+                      // expected-warning@-1{{variable 'test_25::X<test_25::(anonymous namespace)::Internal>::value' has internal linkage but is not defined}}
+  };
+  int f() {
+    return X<Internal>::value; // expected-warning{{instantiation of variable 'test_25::X<test_25::(anonymous namespace)::Internal>::value' required here, but no definition is available}}
+                               // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_25::X<test_25::(anonymous namespace)::Internal>::value' is explicitly instantiated in another translation unit}}
+                               // expected-note@-2{{used here}}
+  }
+}
+
+namespace test_26 {
+  // The same applies when a template argument is a local type.
+  template <typename T> struct X {
+    static int value; // expected-note{{forward declaration of template entity is here}}
+                      // expected-warning@-1{{variable 'test_26::X<Local>::value' has internal linkage but is not defined}}
+  };
+  int f() {
+    struct Local {};
+    return X<Local>::value; // expected-warning{{instantiation of variable 'test_26::X<Local>::value' required here, but no definition is available}}
+                            // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_26::X<Local>::value' is explicitly instantiated in another translation unit}}
+                            // expected-note@-2{{used here}}
+  }
+}
+
+namespace test_27 {
+  // The suggested declaration qualifies the type as well as the name.
+  struct S { int a; };
+  template <typename T> struct X {
+    static S value;        // expected-note{{forward declaration of template entity is here}}
+    static int (*fp)(S);   // expected-note{{forward declaration of template entity is here}}
+  };
+  template <typename T> extern S var; // expected-note{{forward declaration of template entity is here}}
+  int f() {
+    return X<int>::value.a; // expected-warning{{instantiation of variable 'test_27::X<int>::value' required here, but no definition is available}}
+                            // expected-note@-1{{add an explicit instantiation declaration ('extern template test_27::S test_27::X<int>::value;') to suppress this warning if 'test_27::X<int>::value' is explicitly instantiated in another translation unit}}
+  }
+  bool g() {
+    return X<int>::fp; // expected-warning{{instantiation of variable 'test_27::X<int>::fp' required here, but no definition is available}}
+                       // expected-note@-1{{add an explicit instantiation declaration ('extern template int (*test_27::X<int>::fp)(test_27::S);') to suppress this warning if 'test_27::X<int>::fp' is explicitly instantiated in another translation unit}}
+  }
+  int h() {
+    return var<long>.a; // expected-warning{{instantiation of variable 'test_27::var<long>' required here, but no definition is available}}
+                        // expected-note@-1{{add an explicit instantiation declaration ('extern template test_27::S test_27::var<long>;') to suppress this warning if 'test_27::var<long>' is explicitly instantiated in another translation unit}}
+  }
 }
 
 #define INCLUDE
