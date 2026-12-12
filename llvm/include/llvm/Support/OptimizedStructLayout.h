@@ -136,8 +136,14 @@ struct OptimizedStructLayoutField {
 /// The return value is the total size of the struct and its required
 /// alignment.  Note that the total size is not rounded up to a multiple
 /// of the required alignment; clients which require this can do so easily.
+///
+/// If lifetimeOverlaps is set, it is used to overlap values in the struct
+/// that are not live at the same point in time.
 LLVM_ABI std::pair<uint64_t, Align> performOptimizedStructLayout(
-    MutableArrayRef<OptimizedStructLayoutField> Fields);
+    MutableArrayRef<OptimizedStructLayoutField> Fields,
+    function_ref<bool(const OptimizedStructLayoutField *A,
+                      const OptimizedStructLayoutField *B)>
+        lifetimeOverlaps = nullptr);
 
 } // namespace llvm
 

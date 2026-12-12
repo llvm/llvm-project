@@ -19,6 +19,7 @@
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Analysis/StackLifetime.h"
+#include "llvm/Analysis/ValueLifetime.h"
 #include "llvm/IR/DIBuilder.h"
 #include "llvm/IR/DebugInfo.h"
 #include "llvm/IR/Dominators.h"
@@ -280,7 +281,7 @@ public:
   }
 
   /// Finish the layout and compute final size and alignment.
-  void finish();
+  void finish(Function &F, FrameDataInfo &FrameData, bool OptimizeFrame);
 
   uint64_t getStructSize() const {
     assert(IsFinished && "not yet finished!");
@@ -446,7 +447,8 @@ void FrameTypeBuilder::addFieldForAllocas(const Function &F,
   });
 }
 
-void FrameTypeBuilder::finish() {
+void FrameTypeBuilder::finish(Function &F, FrameDataInfo &FrameData,
+                              bool OptimizeFrame) {
   assert(!IsFinished && "already finished!");
 
   // Prepare the optimal-layout field array.
@@ -458,10 +460,41 @@ void FrameTypeBuilder::finish() {
                               Field.Offset);
   }
 
-  // Perform layout to compute size, alignment, and field offsets.
-  auto SizeAndAlign = performOptimizedStructLayout(LayoutFields);
-  StructSize = SizeAndAlign.first;
-  StructAlign = SizeAndAlign.second;
+  if (OptimizeFrame) {
+    // Compute liveness of values and re-use space for new value if it is free.
+    SmallVector<Value *> Values;
+    Values.reserve(Fields.size());
+    SmallDenseMap<const void *, Value *> FieldIdToValue;
+    FieldIdToValue.reserve(Fields.size());
+    for (auto &S : FrameData.Spills) {
+      Values.push_back(S.first);
+      uint32_t FieldIndex = FrameData.getFieldIndex(S.first);
+      FieldIdToValue[LayoutFields[FieldIndex].Id] = S.first;
+    }
+    ValueLifetime Lifetime(F, Values);
+
+    auto lifetimeOverlaps = [&](const OptimizedStructLayoutField *A,
+                                const OptimizedStructLayoutField *B) {
+      auto AF = FieldIdToValue.find(A->Id);
+      auto BF = FieldIdToValue.find(B->Id);
+      // If either is not found, e.g. because it is an alloca, they overlap
+      if (AF == FieldIdToValue.end() || BF == FieldIdToValue.end())
+        return true;
+
+      return Lifetime.lifetimeIntersects(AF->second, BF->second);
+    };
+
+    // Perform layout to compute size, alignment, and field offsets.
+    auto SizeAndAlign =
+        performOptimizedStructLayout(LayoutFields, lifetimeOverlaps);
+    StructSize = SizeAndAlign.first;
+    StructAlign = SizeAndAlign.second;
+  } else {
+    // Perform layout to compute size, alignment, and field offsets.
+    auto SizeAndAlign = performOptimizedStructLayout(LayoutFields);
+    StructSize = SizeAndAlign.first;
+    StructAlign = SizeAndAlign.second;
+  }
 
   auto getField = [](const OptimizedStructLayoutField &LayoutField) -> Field & {
     return *static_cast<Field *>(const_cast<void*>(LayoutField.Id));
@@ -911,7 +944,7 @@ static void buildFrameLayout(Function &F, const DominatorTree &DT,
     FrameData.setFieldIndex(S.first, Id);
   }
 
-  B.finish();
+  B.finish(F, FrameData, OptimizeFrame);
 
   FrameData.updateLayoutInfo(B);
   Shape.FrameAlign = B.getStructAlign();
