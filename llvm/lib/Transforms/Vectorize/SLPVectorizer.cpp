@@ -6466,7 +6466,7 @@ bool BoUpSLP::analyzeRtStrideCandidate(ArrayRef<Value *> PointerOps,
     return dyn_cast<FixedVectorType>(
         getWidenedType(NewScalarTy, Sz / NumOffsets));
   };
-  auto IsLegalStridedTy = [&](FixedVectorType *StridedTy) {
+  auto IsLegalStridedTy = [&, TTI = TTI](FixedVectorType *StridedTy) {
     return StridedTy && TTI->isTypeLegal(StridedTy) &&
            TTI->isLegalStridedLoadStore(StridedTy, CommonAlignment);
   };
@@ -14222,7 +14222,7 @@ uint64_t BoUpSLP::getNumVectorInsts(bool HasTreeLoop, bool CountExtracts) {
   uint64_t Total = 0;
   // The alternate op, fused with the multiplication by the target, is counted
   // with the multiplication node, the same way as the scalar fmas.
-  auto IsFusedAlt = [&](const TreeEntry &TE) {
+  auto IsFusedAlt = [&, TTI = TTI](const TreeEntry &TE) {
     if (!TE.hasState() || TE.State != TreeEntry::Vectorize ||
         Shared.DeletedNodes.contains(&TE) ||
         Shared.TransformedToGatherNodes.contains(&TE) || !TE.isAltShuffle() ||
@@ -17969,7 +17969,7 @@ BoUpSLP::getEntryCost(const TreeEntry *E, ArrayRef<Value *> VectorizedVals,
     APInt DemandedElts;
     APInt CopyableInsertElts;
     VectorType *SrcVecTy = nullptr;
-    auto GetScalarCost = [&](unsigned Idx) {
+    auto GetScalarCost = [&, TTI = TTI](unsigned Idx) {
       if (isa<PoisonValue>(UniqueValues[Idx]))
         return InstructionCost(TTI::TCC_Free);
 
