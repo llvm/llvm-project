@@ -2578,6 +2578,10 @@ void Generic_GCC::GCCInstallationDetector::AddDefaultGCCPrefixes(
       LibDirs.append(begin(AArch64LibDirs), end(AArch64LibDirs));
       TripleAliases.push_back("aarch64-gnu");
       break;
+    case llvm::Triple::loongarch64:
+      LibDirs.append(begin(LoongArch64LibDirs), end(LoongArch64LibDirs));
+      TripleAliases.push_back("loongarch64-gnu");
+      break;
     case llvm::Triple::riscv64:
       LibDirs.append(begin(RISCV64LibDirs), end(RISCV64LibDirs));
       TripleAliases.push_back("riscv64-gnu");
