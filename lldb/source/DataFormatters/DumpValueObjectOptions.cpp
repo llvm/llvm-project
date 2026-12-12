@@ -145,11 +145,8 @@ DumpValueObjectOptions::SetSummary(lldb::TypeSummaryImplSP summary) {
 }
 
 DumpValueObjectOptions &
-DumpValueObjectOptions::SetRootValueObjectName(const char *name) {
-  if (name)
-    m_root_valobj_name.assign(name);
-  else
-    m_root_valobj_name.clear();
+DumpValueObjectOptions::SetRootValueObjectName(std::string name) {
+  m_root_valobj_name = std::move(name);
   return *this;
 }
 

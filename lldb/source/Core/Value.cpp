@@ -456,11 +456,11 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
 
             if (module) {
               if (variable)
-                error = Status::FromErrorStringWithFormat(
-                    "unable to resolve the module for file address 0x%" PRIx64
-                    " for variable '%s' in %s",
-                    address, variable->GetName().AsCString(""),
-                    module->GetFileSpec().GetPath().c_str());
+                error = Status::FromErrorStringWithFormatv(
+                    "unable to resolve the module for file address {0:x} for "
+                    "variable '{1}' in {2}",
+                    address, variable->GetName(),
+                    module->GetFileSpec().GetPath());
               else
                 error = Status::FromErrorStringWithFormat(
                     "unable to resolve the module for file address 0x%" PRIx64
@@ -468,10 +468,10 @@ Status Value::GetValueAsData(ExecutionContext *exe_ctx, DataExtractor &data,
                     address, module->GetFileSpec().GetPath().c_str());
             } else {
               if (variable)
-                error = Status::FromErrorStringWithFormat(
-                    "unable to resolve the module for file address 0x%" PRIx64
-                    " for variable '%s'",
-                    address, variable->GetName().AsCString(""));
+                error = Status::FromErrorStringWithFormatv(
+                    "unable to resolve the module for file address {0:x} for "
+                    "variable '{1}'",
+                    address, variable->GetName());
               else
                 error = Status::FromErrorStringWithFormat(
                     "unable to resolve the module for file address 0x%" PRIx64,

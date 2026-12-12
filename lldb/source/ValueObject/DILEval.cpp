@@ -341,17 +341,17 @@ Interpreter::ArithmeticConversion(lldb::ValueObjectSP &lhs,
   return lhs_type;
 }
 
-static lldb::VariableSP DILFindVariable(ConstString name,
+static lldb::VariableSP DILFindVariable(llvm::StringRef name,
                                         VariableList &variable_list) {
   lldb::VariableSP exact_match;
   std::vector<lldb::VariableSP> possible_matches;
 
   for (lldb::VariableSP var_sp : variable_list) {
-    llvm::StringRef str_ref_name = var_sp->GetName().GetStringRef();
+    llvm::StringRef str_ref_name = var_sp->GetName();
 
     str_ref_name.consume_front("::");
     // Check for the exact same match
-    if (str_ref_name == name.GetStringRef())
+    if (str_ref_name == name)
       return var_sp;
 
     // Check for possible matches by base name
@@ -382,8 +382,7 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
   name_ref.consume_front("::");
   lldb::ValueObjectSP value_sp;
   if (variable_list) {
-    lldb::VariableSP var_sp =
-        DILFindVariable(ConstString(name_ref), *variable_list);
+    lldb::VariableSP var_sp = DILFindVariable(name_ref, *variable_list);
     if (var_sp)
       value_sp = frame_sp->GetValueObjectForFrameVariable(var_sp, use_dynamic);
   }
@@ -401,8 +400,7 @@ lldb::ValueObjectSP LookupGlobalIdentifier(llvm::StringRef name_ref,
       modules_var_list);
 
   if (!modules_var_list.Empty()) {
-    lldb::VariableSP var_sp =
-        DILFindVariable(ConstString(name_ref), modules_var_list);
+    lldb::VariableSP var_sp = DILFindVariable(name_ref, modules_var_list);
     if (var_sp)
       value_sp = ValueObjectVariable::Create(
           exe_ctx.GetBestExecutionContextScope(), var_sp);

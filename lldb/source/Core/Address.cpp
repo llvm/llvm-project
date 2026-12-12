@@ -737,8 +737,8 @@ bool Address::Dump(Stream *s, ExecutionContextScope *exe_scope, DumpStyle style,
               ABI::FindPlugin(ProcessSP(), module_sp->GetArchitecture());
           for (const VariableSP &var_sp : variable_list) {
             s->Indent();
-            s->Printf("   Variable: id = {0x%8.8" PRIx64 "}, name = \"%s\"",
-                      var_sp->GetID(), var_sp->GetName().GetCString());
+            s->Format("   Variable: id = {{{0:x+8}}, name = \"{1}\"",
+                      var_sp->GetID(), var_sp->GetName());
             Type *type = var_sp->GetType();
             if (type)
               s->Printf(", type = \"%s\"", type->GetName().GetCString());

@@ -814,7 +814,9 @@ public:
         m_variable_sp->GetType()->GetForwardCompilerType().IsReferenceType();
   }
 
-  ConstString GetName() const override { return m_variable_sp->GetName(); }
+  ConstString GetName() const override {
+    return ConstString(m_variable_sp->GetName());
+  }
 
   lldb::ValueObjectSP SetupValueObject(ExecutionContextScope *scope) override {
     assert(m_variable_sp != nullptr);

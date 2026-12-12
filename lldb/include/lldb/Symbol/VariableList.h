@@ -41,10 +41,11 @@ public:
 
   lldb::VariableSP RemoveVariableAtIndex(size_t idx);
 
-  lldb::VariableSP FindVariable(ConstString name,
+  lldb::VariableSP FindVariable(llvm::StringRef name,
                                 bool include_static_members = true) const;
 
-  lldb::VariableSP FindVariable(ConstString name, lldb::ValueType value_type,
+  lldb::VariableSP FindVariable(llvm::StringRef name,
+                                lldb::ValueType value_type,
                                 bool include_static_members = true) const;
 
   uint32_t FindVariableIndex(const lldb::VariableSP &var_sp);
