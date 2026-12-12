@@ -78,6 +78,7 @@ public:
 
   bool legalizeGlobalValue(MachineInstr &MI, MachineRegisterInfo &MRI,
                            MachineIRBuilder &B) const;
+  bool legalizePrefetch(LegalizerHelper &Helper, MachineInstr &MI) const;
   bool legalizeLoad(LegalizerHelper &Helper, MachineInstr &MI) const;
   bool legalizeStore(LegalizerHelper &Helper, MachineInstr &MI) const;
 
@@ -251,6 +252,8 @@ public:
   bool legalizeSBufferLoad(LegalizerHelper &Helper, MachineInstr &MI) const;
 
   bool legalizeSBufferPrefetch(LegalizerHelper &Helper, MachineInstr &MI) const;
+  bool legalizePrefetchIntrinsic(LegalizerHelper &Helper, MachineInstr &MI,
+                                 Intrinsic::ID IntrID) const;
 
   bool legalizeTrap(LegalizerHelper &Helper, MachineInstr &MI) const;
   bool legalizeTrapEndpgm(LegalizerHelper &Helper, MachineInstr &MI) const;

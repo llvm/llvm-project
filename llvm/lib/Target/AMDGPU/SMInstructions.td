@@ -252,10 +252,10 @@ class SM_Prefetch_Pseudo <string opName, RegisterClass baseClass, bit hasSBase,
                    (ins offsetClass:$offset, SReg_32:$soffset, i8imm:$sdata,
                         CPol_0:$cpol)),
               !if(hasSBase, " $sbase,", "") # " $offset, $soffset, $sdata$cpol"> {
-  // Mark prefetches as both load and store to prevent reordering with loads
-  // and stores. This is also needed for pattern to match prefetch intrinsic.
+  // A prefetch has no result and does not write memory, so hasSideEffects is
+  // what keeps it from being deleted.
   let mayLoad = 1;
-  let mayStore = 1;
+  let mayStore = 0;
   let has_glc = 0;
   let LGKM_CNT = 0;
   let has_sbase = hasSBase;
@@ -869,7 +869,7 @@ def smrd_sextloadi16 : SMRDLoadPat<sextloadi16>;
 // first active lane, since a prefetch is a hint and this is as valid a
 // refinement as dropping it.
 def smrd_prefetch : PatFrag <(ops node:$ptr, node:$rw, node:$loc, node:$type),
-                             (prefetch node:$ptr, node:$rw, node:$loc, node:$type),
+                             (AMDGPUprefetch node:$ptr, node:$rw, node:$loc, node:$type),
                              [{ return Subtarget->hasSafeSmemPrefetch() &&
                                        (!N->getOperand(1)->isDivergent() || !Subtarget->hasVmemPrefInsts() ||
                                         !N->getConstantOperandVal(4)); }]> {
@@ -1169,27 +1169,33 @@ def as_prefetch_len : SDNodeXForm<timm, [{
   return CurDAG->getTargetConstant(N->getZExtValue() & 0x1f, SDLoc(N), MVT::i8);
 }]>;
 
+multiclass SMIntrPrefetchPats<string type, TImmLeaf cache_type> {
+  defvar inst = !cast<SM_Prefetch_Pseudo>("S_PREFETCH_"#type);
+
+  def : GCNPat <
+    (SIs_prefetch (SMRDImm i64:$sbase, i32:$offset), (i32 SReg_32:$len), cache_type),
+    (inst $sbase, $offset, $len, 0, 0)
+  >;
+
+  def : GCNPat <
+    (SIs_prefetch (i64 SReg_64:$sbase), (i32 SReg_32:$len), cache_type),
+    (inst $sbase, 0, $len, 0, 0)
+  >;
+
+  def : GCNPat <
+    (SIs_prefetch (SMRDImm i64:$sbase, i32:$offset), imm:$len, cache_type),
+    (inst $sbase, $offset, (i32 SGPR_NULL), (as_prefetch_len $len), 0)
+  >;
+
+  def : GCNPat <
+    (SIs_prefetch (i64 SReg_64:$sbase), imm:$len, cache_type),
+    (inst $sbase, 0, (i32 SGPR_NULL), (as_prefetch_len $len), 0)
+  >;
+}
+
 let SubtargetPredicate = HasSmemPrefetchInsts in {
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_data (SMRDImm i64:$sbase, i32:$offset), (i32 SReg_32:$len)),
-    (S_PREFETCH_DATA $sbase, $offset, $len, 0, 0)
-  >;
-
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_data (i64 SReg_64:$sbase), (i32 SReg_32:$len)),
-    (S_PREFETCH_DATA $sbase, 0, $len, 0, 0)
-  >;
-
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_data (SMRDImm i64:$sbase, i32:$offset), imm:$len),
-    (S_PREFETCH_DATA $sbase, $offset, (i32 SGPR_NULL), (as_prefetch_len $len), 0)
-  >;
-
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_data (i64 SReg_64:$sbase), imm:$len),
-    (S_PREFETCH_DATA $sbase, 0, (i32 SGPR_NULL), (as_prefetch_len $len), 0)
-
-  >;
+  defm : SMIntrPrefetchPats<"DATA", i32imm_one>;
+  defm : SMIntrPrefetchPats<"INST", i32imm_zero>;
 
   def : GCNPat <
     (SIsbuffer_prefetch v4i32:$sbase, (SMRDBufferImm i32:$offset), (i32 SReg_32:$len)),
@@ -1199,26 +1205,6 @@ let SubtargetPredicate = HasSmemPrefetchInsts in {
   def : GCNPat <
     (SIsbuffer_prefetch v4i32:$sbase, (SMRDBufferImm i32:$offset), imm:$len),
     (S_BUFFER_PREFETCH_DATA SReg_128:$sbase, i32imm:$offset, (i32 SGPR_NULL), (as_prefetch_len $len), 0)
-  >;
-
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_inst (SMRDImm i64:$sbase, i32:$offset), (i32 SReg_32:$len)),
-    (S_PREFETCH_INST $sbase, $offset, $len, 0, 0)
-  >;
-
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_inst (i64 SReg_64:$sbase), (i32 SReg_32:$len)),
-    (S_PREFETCH_INST $sbase, 0, $len, 0, 0)
-  >;
-
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_inst (SMRDImm i64:$sbase, i32:$offset), imm:$len),
-    (S_PREFETCH_INST $sbase, $offset, (i32 SGPR_NULL), (as_prefetch_len $len), 0)
-  >;
-
-  def : GCNPat <
-    (int_amdgcn_s_prefetch_inst (i64 SReg_64:$sbase), imm:$len),
-    (S_PREFETCH_INST $sbase, 0, (i32 SGPR_NULL), (as_prefetch_len $len), 0)
   >;
 } // End let SubtargetPredicate = HasSmemPrefetchInsts
 

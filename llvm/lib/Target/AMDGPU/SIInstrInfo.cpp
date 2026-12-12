@@ -5336,8 +5336,8 @@ bool SIInstrInfo::modifiesModeRegister(const MachineInstr &MI) {
 bool SIInstrInfo::hasUnwantedEffectsWhenEXECEmpty(const MachineInstr &MI) const {
   unsigned Opcode = MI.getOpcode();
 
-  if (MI.mayStore() && isSMRD(MI))
-    return true; // scalar store or atomic
+  if (isSMRD(MI) && (MI.mayStore() || isPrefetch(MI)))
+    return true; // scalar store, atomic or prefetch
 
   // This will terminate the function when other lanes may need to continue.
   if (MI.isReturn())
