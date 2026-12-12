@@ -36,6 +36,8 @@ typedef __sanitizer::u64 dispatch_time_t;
 typedef int dispatch_fd_t;
 typedef unsigned long dispatch_io_type_t;
 typedef unsigned long dispatch_io_close_flags_t;
+typedef unsigned long dispatch_block_flags_t;
+typedef unsigned int dispatch_qos_class_t;
 
 extern "C" {
 void *dispatch_get_context(dispatch_object_t object);
