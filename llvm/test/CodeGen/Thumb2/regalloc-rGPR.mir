@@ -1,0 +1,196 @@
+# RUN: llc -mtriple thumbv8.1m.main-unknown-none-eabihf -mcpu=cortex-m55 -passes=greedy %s -o - | FileCheck %s
+
+# This test previously computed the wrong register type for a t2MOVi after
+# splitting, running into machine verifier problems.
+
+# CHECK-NOT: :gpr = t2MOVi 1
+
+---
+name:            test
+liveins:         []
+frameInfo:
+  stackSize:       0
+  maxAlignment:    8
+  adjustsStack:    true
+fixedStack:
+  - { id: 0, type: default, offset: 0, size: 4, alignment: 8, isImmutable: true }
+  - { id: 1, type: default, offset: 4, size: 4, alignment: 4, isImmutable: true }
+  - { id: 2, type: default, offset: 8, size: 4, alignment: 8, isImmutable: true }
+  - { id: 3, type: default, offset: 12, size: 4, alignment: 4, isImmutable: true }
+  - { id: 4, type: default, offset: 16, size: 4, alignment: 8, isImmutable: true }
+  - { id: 5, type: default, offset: 20, size: 4, alignment: 4, isImmutable: true }
+  - { id: 6, type: default, offset: 24, size: 4, alignment: 8, isImmutable: true }
+  - { id: 7, type: default, offset: 28, size: 4, alignment: 4, isImmutable: true }
+  - { id: 8, type: default, offset: 32, size: 4, alignment: 8, isImmutable: true }
+  - { id: 9, type: default, offset: 36, size: 4, alignment: 4, isImmutable: true }
+  - { id: 10, type: default, offset: 40, size: 4, alignment: 8, isImmutable: true }
+  - { id: 11, type: default, offset: 44, size: 4, alignment: 4, isImmutable: true }
+  - { id: 12, type: default, offset: 48, size: 4, alignment: 8, isImmutable: true }
+  - { id: 13, type: default, offset: 52, size: 4, alignment: 4, isImmutable: true }
+  - { id: 14, type: default, offset: 56, size: 4, alignment: 8, isImmutable: true }
+body:             |
+  bb.0:
+    successors: %bb.1(0x80000000)
+    liveins: $r0, $r1
+
+    %0:rgpr = COPY undef $r1
+    %1:rgpr = IMPLICIT_DEF
+    %2:rgpr = IMPLICIT_DEF
+    %3:rgpr = t2LDRi12 %fixed-stack.0, 0, 14 /* CC::al */, undef $noreg :: (load (s32), align 8)
+    %4:rgpr = t2LDRi12 %fixed-stack.14, 0, 14 /* CC::al */, undef $noreg :: (load (s32), align 8)
+    %5:rgpr = t2LDRi12 %fixed-stack.13, 0, 14 /* CC::al */, undef $noreg :: (load (s32))
+    %11:gprnopc = t2LDRi12 %fixed-stack.7, 0, 14 /* CC::al */, undef $noreg :: (load (s32))
+    %12:gpr = IMPLICIT_DEF
+    %13:rgpr = t2MOVi 0, 14 /* CC::al */, undef $noreg, undef $noreg
+    %14:rgpr = t2MOVi 1, 14 /* CC::al */, undef $noreg, undef $noreg
+    %16:gpr = t2LDRi12 %fixed-stack.6, 0, 14 /* CC::al */, undef $noreg :: (load (s32), align 8)
+    %19:rgpr = t2LDRi12 %fixed-stack.2, 0, 14 /* CC::al */, undef $noreg :: (load (s32), align 8)
+
+  bb.1:
+    successors: %bb.2(0x80000000)
+
+    t2STRDi8 %14, %13, undef %12, 0, 14 /* CC::al */, undef $noreg :: (store (s32), align 8), (store (s32), align 8)
+
+  bb.2:
+    successors: %bb.3(0x04000000), %bb.2(0x7c000000)
+
+    %23:rgpr = t2LSLri undef %5, 31, 14 /* CC::al */, undef $noreg, def $cpsr
+    t2Bcc %bb.2, 0 /* CC::eq */, undef $cpsr
+    t2B %bb.3, 14 /* CC::al */, undef $noreg
+
+  bb.3:
+    successors: %bb.4(0x80000000)
+
+    %24:rgpr = IMPLICIT_DEF
+
+  bb.4:
+    successors: %bb.4(0x7c000000), %bb.5(0x04000000)
+
+    %26:rgpr = IMPLICIT_DEF
+    %25:rgpr, %68:rgpr = t2LDRDi8 %16, 0, 14 /* CC::al */, undef $noreg :: (load (s32), align 8), (load (s32), align 8)
+    %27:rgpr = t2ASRri %19, 31, 14 /* CC::al */, undef $noreg, undef $noreg
+    ADJCALLSTACKDOWN 0, 0, 14 /* CC::al */, undef $noreg, implicit-def dead $sp, implicit $sp
+    $r2 = COPY %3
+    $r3 = COPY %2
+    ADJCALLSTACKUP 0, -1, 14 /* CC::al */, undef $noreg, implicit-def dead $sp, implicit $sp
+    ADJCALLSTACKDOWN 0, 0, 14 /* CC::al */, undef $noreg, implicit-def dead $sp, implicit $sp
+    $r1 = COPY undef %27
+    tBL 14 /* CC::al */, undef $noreg, &"\80\8E\C5\E7\88U", csr_aapcs, implicit-def dead $lr, implicit $sp, implicit-def $sp, implicit-def $r0
+    ADJCALLSTACKUP 0, -1, 14 /* CC::al */, undef $noreg, implicit-def dead $sp, implicit $sp
+    %31:rgpr = t2MUL %24, %27, 14 /* CC::al */, undef $noreg
+    t2CMPri %23, 0, 14 /* CC::al */, undef $noreg, implicit-def $cpsr
+    t2STRBi12 undef %31, %12, 0, 14 /* CC::al */, undef $noreg :: (store (s8))
+    %24:rgpr = IMPLICIT_DEF
+    t2Bcc %bb.4, 1 /* CC::ne */, undef $cpsr
+    t2B %bb.5, 14 /* CC::al */, undef $noreg
+
+  bb.5:
+    successors: %bb.6(0x80000000)
+
+    %34:gprnopc = t2ADDrs undef %11, undef %24, 34, 14 /* CC::al */, undef $noreg, undef $noreg
+    %37:rgpr = IMPLICIT_DEF
+    %38:rgpr = IMPLICIT_DEF
+    %39:rgpr = IMPLICIT_DEF
+    %40:rgpr = IMPLICIT_DEF
+    %41:rgpr = IMPLICIT_DEF
+
+  bb.6:
+    successors: %bb.7(0x04000000), %bb.8(0x7c000000)
+
+    %42:rgpr = t2ANDri %5, 1, 14 /* CC::al */, undef $noreg, def $cpsr
+    %43:rgpr = t2MUL undef %0, %0, 14 /* CC::al */, undef $noreg
+    %44:rgpr = IMPLICIT_DEF
+    %45:rgpr = t2MUL %43, undef %44, 14 /* CC::al */, undef $noreg
+    %46:rgpr = t2MUL undef %45, %42, 14 /* CC::al */, undef $noreg
+    t2Bcc %bb.8, 0 /* CC::eq */, undef $cpsr
+    t2B %bb.7, 14 /* CC::al */, undef $noreg
+
+  bb.7:
+    tBX_RET 14 /* CC::al */, undef $noreg
+
+  bb.8:
+    successors: %bb.9(0x40000000), %bb.12(0x40000000)
+
+    t2STRs %14, undef %46, %5, 2, 14 /* CC::al */, undef $noreg :: (store (s32))
+    %50:rgpr = COPY %0
+    t2Bcc %bb.12, 0 /* CC::eq */, undef $cpsr
+    t2B %bb.9, 14 /* CC::al */, undef $noreg
+
+  bb.9:
+    successors: %bb.10(0x30000000), %bb.11(0x50000000)
+
+    %51:rgpr = t2LDRi12 undef %19, 0, 14 /* CC::al */, undef $noreg :: (load (s32), align 8)
+    %50:rgpr = IMPLICIT_DEF
+    %52:rgpr = IMPLICIT_DEF
+    dead %53:rgpr = t2ORRrr undef %52, %51, 14 /* CC::al */, undef $noreg, def $cpsr
+    t2Bcc %bb.11, 1 /* CC::ne */, undef $cpsr
+
+  bb.10:
+    successors: %bb.12(0x80000000)
+
+    t2B %bb.12, 14 /* CC::al */, undef $noreg
+
+  bb.11:
+    successors: %bb.12(0x80000000)
+
+    %50:rgpr = t2LDRBi12 %13, 0, 14 /* CC::al */, undef $noreg :: (load (s8))
+
+  bb.12:
+    successors: %bb.15(0x80000000)
+
+    t2STRDi8 %50, %13, %16, 0, 14 /* CC::al */, undef $noreg :: (store (s32), align 8), (store (s32), align 8)
+    %55:gprnopc = t2LDRHs %34, %19, 1, 14 /* CC::al */, undef $noreg :: (load (s16))
+    %56:rgpr = t2LDRHi12 %34, 0, 14 /* CC::al */, undef $noreg :: (load (s16))
+    %58:gprnopc = t2ADDrs %19, %46, 34, 14 /* CC::al */, undef $noreg, undef $noreg
+    t2STRHi12 %1, %16, 0, 14 /* CC::al */, undef $noreg :: (store (s16))
+    t2STRi12 %14, %12, 0, 14 /* CC::al */, undef $noreg :: (store (s32))
+    %59:rgpr = IMPLICIT_DEF
+    t2B %bb.15, 14 /* CC::al */, undef $noreg
+
+  bb.13:
+    successors: %bb.6(0x7c000000), %bb.14(0x04000000)
+
+    %40:rgpr = IMPLICIT_DEF
+    %37:rgpr = IMPLICIT_DEF
+    %39:rgpr = IMPLICIT_DEF
+    %41:rgpr = IMPLICIT_DEF
+    t2Bcc %bb.6, 1 /* CC::ne */, undef $cpsr
+
+  bb.14:
+    successors: %bb.1(0x80000000)
+
+    t2B %bb.1, 14 /* CC::al */, undef $noreg
+
+  bb.15:
+    successors: %bb.17(0x30000000), %bb.16(0x50000000)
+
+    %61:gprnopc = t2LDRBs %38, %41, 0, 14 /* CC::al */, undef $noreg :: (load (s8))
+    t2CMPri undef %61, 0, 14 /* CC::al */, undef $noreg, implicit-def $cpsr
+    %60:rgpr = COPY %37
+    t2Bcc %bb.17, 0 /* CC::eq */, undef $cpsr
+
+  bb.16:
+    successors: %bb.18(0x80000000)
+
+    %62:rgpr = IMPLICIT_DEF
+    t2B %bb.18, 14 /* CC::al */, undef $noreg
+
+  bb.17:
+    successors: %bb.18(0x80000000)
+
+    %62:rgpr = t2LDRBi12 %11, 0, 14 /* CC::al */, undef $noreg :: (load (s8))
+
+  bb.18:
+    successors: %bb.15(0x7c000000), %bb.13(0x04000000)
+
+    %63:rgpr = IMPLICIT_DEF
+    %39:rgpr, %69:rgpr = t2UMULL %39, undef %62, 14 /* CC::al */, undef $noreg
+    %40:rgpr = t2MLA %40, undef %62, undef %63, 14 /* CC::al */, undef $noreg
+    t2STRDi8 %3, %2, %12, 0, 14 /* CC::al */, undef $noreg :: (store (s32), align 8), (store (s32), align 8)
+    t2STRHi12 %4, %59, 0, 14 /* CC::al */, undef $noreg :: (store (s16))
+    %37:rgpr = IMPLICIT_DEF
+    t2CMPri %14, 0, 14 /* CC::al */, undef $noreg, implicit-def $cpsr
+    t2STRHi12 undef %13, %16, 0, 14 /* CC::al */, undef $noreg :: (store (s16))
+    t2Bcc %bb.15, 1 /* CC::ne */, undef $cpsr
+    t2B %bb.13, 14 /* CC::al */, undef $noreg
+...
