@@ -12,10 +12,11 @@
 #include "Utils/AArch64BaseInfo.h"
 
 namespace llvm {
-namespace AArch64PAuth {
 
-/// PAuth key to be used with function pointers in .init_array and .fini_array.
-constexpr AArch64PACKey::ID InitFiniKey = AArch64PACKey::IA;
+class Module;
+class Triple;
+
+namespace AArch64PAuth {
 
 /// Constant discriminator to be used with function pointers in .init_array and
 /// .fini_array. The value is ptrauth_string_discriminator("init_fini")
@@ -127,6 +128,31 @@ enum class SetRAStateMode {
 
 /// Returns the number of bytes added by checkAuthenticatedRegister.
 unsigned getCheckerSizeInBytes(AuthCheckMethod Method);
+
+// Functions to retrieve the PAuthABI and arm64e key ids to sign code and data
+// pointers. On arm64e the terms process-independent and process-dependent are
+// used for global and local respectively. See
+// clang/docs/PointerAuthentication.md
+
+/// Returns the global code key used to sign code pointers. Currently used for
+/// all code pointers except for the return address. On ELF platforms the key
+/// can be chosen by the aarch64-elf-pauthabi-platfom and
+/// aarch64-pauthabi-version module-flags. Otherwise the default for the
+/// TargetTriple is used, currently IA for all targets.
+AArch64PACKey::ID getGlobalCodeKey(const Module &M, const Triple &TT);
+
+/// Returns the global data key used to sign data pointers. Currently used for
+/// all data pointers. On ELF platforms the key can be chosen by the
+/// aarch64-elf-pauthabi-platfom and aarch64-pauthabi-version
+/// module-flags. Otherwise the default for the TargetTriple is used, currently
+/// DA for all targets.
+AArch64PACKey::ID getGlobalDataKey(const Module &M, const Triple &TT);
+
+/// Returns the local code key used to sign return addresses. On ELF platforms
+/// the key can be chosen by the aarch64-elf-pauthabi-platfom and
+/// aarch64-pauthabi-version module-flags. Otherwise the default for the
+/// TargetTriple is used, currently IB for all targets.
+AArch64PACKey::ID getLocalCodeKey(const Module &M, const Triple &TT);
 
 } // end namespace AArch64PAuth
 } // end namespace llvm
