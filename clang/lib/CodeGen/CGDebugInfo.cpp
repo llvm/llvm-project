@@ -2262,16 +2262,33 @@ CGDebugInfo::CreateRecordStaticField(const VarDecl *Var, llvm::DIType *RecordTy,
   // FIXME: to avoid complications with type merging we should
   // emit the constant on the definition instead of the declaration.
   llvm::Constant *C = nullptr;
+  const APValue *Value = nullptr;
   if (Var->getInit()) {
-    const APValue *Value = Var->evaluateValue();
-    if (Value) {
-      if (Value->isInt())
-        C = llvm::ConstantInt::get(CGM.getLLVMContext(), Value->getInt());
-      if (Value->isFloat())
-        C = llvm::ConstantFP::get(CGM.getLLVMContext(), Value->getFloat());
-      if (Value->isArray())
-        C = tryEmitConstexprArrayAsConstant(CGM, Var, Value);
-    }
+    Value = Var->evaluateValue();
+  } else if (const VarDecl *Pattern =
+                 Var->getInstantiatedFromStaticDataMember();
+             Pattern &&
+             isTemplateInstantiation(Var->getTemplateSpecializationKind())) {
+    // The initializer of an inline static data member of a class template is
+    // only instantiated if the member is used. Otherwise, take the value from
+    // the template, if it's the same in every instantiation: neither the
+    // initializer nor the type may be dependent, as in the template the
+    // initializer isn't converted to a dependent type. An explicit
+    // specialization has its own initializer, but not on this declaration.
+    // FIXME: Still doesn't get a value if the initializer is dependent, and
+    // doesn't see explicit specializations of members the initializer uses.
+    const Expr *PatternInit = Pattern->getInit();
+    if (PatternInit && !Pattern->getType()->isDependentType() &&
+        !PatternInit->isValueDependent())
+      Value = Pattern->evaluateValue();
+  }
+  if (Value) {
+    if (Value->isInt())
+      C = llvm::ConstantInt::get(CGM.getLLVMContext(), Value->getInt());
+    if (Value->isFloat())
+      C = llvm::ConstantFP::get(CGM.getLLVMContext(), Value->getFloat());
+    if (Value->isArray())
+      C = tryEmitConstexprArrayAsConstant(CGM, Var, Value);
   }
 
   llvm::DINode::DIFlags Flags = getAccessFlag(Var->getAccess(), RD);
