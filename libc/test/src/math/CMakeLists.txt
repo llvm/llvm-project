@@ -293,6 +293,18 @@ add_fp_unittest(
 )
 
 add_fp_unittest(
+  lgammabf16_test
+  NEED_MPFR
+  SUITE
+    libc-math-tests
+  SRCS
+    lgammabf16_test.cpp
+  DEPENDS
+    libc.src.math.lgammabf16
+    libc.src.__support.FPUtil.bfloat16
+)
+
+add_fp_unittest(
   tanpif16_test
   NEED_MPFR
   SUITE

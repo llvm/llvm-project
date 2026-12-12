@@ -4830,6 +4830,25 @@ libc_support_library(
 )
 
 libc_support_library(
+    name = "lgammabf16",
+    hdrs = ["lgammabf16.h"],
+    deps = [
+        ":acoshf_utils",
+        "//libc/hdr:errno_macros",
+        "//libc/hdr:fenv_macros",
+        "//libc/src/__support/FPUtil:bfloat16",
+        "//libc/src/__support/FPUtil:cast",
+        "//libc/src/__support/FPUtil:fenv_impl",
+        "//libc/src/__support/FPUtil:fp_bits",
+        "//libc/src/__support/FPUtil:is_integer",
+        "//libc/src/__support/FPUtil:multiply_add",
+        "//libc/src/__support/FPUtil:nearest_integer",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
+    ],
+)
+
+libc_support_library(
     name = "lgammaf16",
     hdrs = ["lgammaf16.h"],
     deps = [

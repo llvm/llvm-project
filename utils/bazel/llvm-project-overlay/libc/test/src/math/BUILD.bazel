@@ -1373,6 +1373,11 @@ math_mpfr_test(
 
 math_mpfr_test(name = "log10p1f16")
 
+math_mpfr_test(
+    name = "lgammabf16",
+    deps = ["//libc/src/__support/FPUtil:bfloat16"],
+)
+
 math_mpfr_test(name = "lgammaf")
 
 math_mpfr_test(name = "lgammaf16")
