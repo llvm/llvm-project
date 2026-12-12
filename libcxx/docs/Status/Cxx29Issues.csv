@@ -29,7 +29,7 @@
 "[LWG2819](https://wg21.link/LWG2819)","Unspecified _Return type:_ elements","2026-11 (Búzios)","","","[#247498](https://github.com/llvm/llvm-project/issues/247498)",""
 "[LWG2983](https://wg21.link/LWG2983)","`money_put::do_put` underspecified","2026-11 (Búzios)","","","[#247499](https://github.com/llvm/llvm-project/issues/247499)",""
 "[LWG3047](https://wg21.link/LWG3047)","`atomic` compound assignment operators can cause undefined behavior when corresponding `fetch_`_`meow`_ members don't","2026-11 (Búzios)","","","[#247500](https://github.com/llvm/llvm-project/issues/247500)",""
-"[LWG3053](https://wg21.link/LWG3053)","Prohibit `error_code` construction from rvalues of `error_category`","2026-11 (Búzios)","","","[#247502](https://github.com/llvm/llvm-project/issues/247502)",""
+"[LWG3053](https://wg21.link/LWG3053)","Prohibit `error_code` construction from rvalues of `error_category`","2026-11 (Búzios)","{{Complete}}","24","[#247502](https://github.com/llvm/llvm-project/issues/247502)",""
 "[LWG3126](https://wg21.link/LWG3126)","There's no `std::sub_match::compare(string_view)` overload","2026-11 (Búzios)","","","[#247503](https://github.com/llvm/llvm-project/issues/247503)",""
 "[LWG3172](https://wg21.link/LWG3172)","3-arg `std::hypot` is underspecified compared to the 2-arg overload","2026-11 (Búzios)","","","[#247504](https://github.com/llvm/llvm-project/issues/247504)",""
 "[LWG3353](https://wg21.link/LWG3353)","`locale`'s copy assignment operator should return `locale&`","2026-11 (Búzios)","","","[#247505](https://github.com/llvm/llvm-project/issues/247505)",""
