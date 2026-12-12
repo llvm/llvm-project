@@ -1983,15 +1983,6 @@ m_Select(const Cond &C, const LHS &L, const RHS &R) {
   return ThreeOps_match<Cond, LHS, RHS, Instruction::Select>(C, L, R);
 }
 
-/// This matches a select of two constants, e.g.:
-/// m_SelectCst<-1, 0>(m_Value(V))
-template <int64_t L, int64_t R, typename Cond>
-inline ThreeOps_match<Cond, constantint_match<L>, constantint_match<R>,
-                      Instruction::Select>
-m_SelectCst(const Cond &C) {
-  return m_Select(C, m_ConstantInt<L>(), m_ConstantInt<R>());
-}
-
 /// Match Select(C, LHS, RHS) or Select(C, RHS, LHS)
 template <typename LHS, typename RHS>
 inline ThreeOps_match<decltype(m_Value()), LHS, RHS, Instruction::Select, true>
