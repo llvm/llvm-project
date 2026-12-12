@@ -338,3 +338,15 @@
 // RUN: %clang --target=riscv64-unknown-netbsd -mno-relax -### %s 2>&1 \
 // RUN:   | FileCheck -check-prefix=RISCV-FLAGS %s
 // RISCV-FLAGS: "-X" "--no-relax"
+
+// Check that LTO links: driver passes bitcode to linker with the LTO options
+// RUN: %clang --target=x86_64-unknown-netbsd \
+// RUN:   --sysroot=%S/Inputs/basic_netbsd_tree -fuse-ld=lld -flto -O2 \
+// RUN:   -### %s 2>&1 | FileCheck -check-prefix=LTO %s
+// RUN: %clang --target=x86_64-unknown-netbsd \
+// RUN:   --sysroot=%S/Inputs/basic_netbsd_tree -fuse-ld=lld -flto=thin -O2 \
+// RUN:   -### %s 2>&1 | FileCheck -check-prefixes=LTO,THINLTO %s
+// LTO-NOT: unable to pass LLVM bit-code files to linker
+// LTO: "-plugin-opt=mcpu=x86-64"
+// LTO-SAME: "-plugin-opt=O2"
+// THINLTO-SAME: "-plugin-opt=thinlto"
