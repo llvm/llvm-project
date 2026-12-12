@@ -392,6 +392,12 @@ struct PragmaExportHandler : public PragmaHandler {
                     Token &FirstToken) override;
 };
 
+struct PragmaMapHandler : public PragmaHandler {
+  PragmaMapHandler() : PragmaHandler("map") {}
+  void HandlePragma(Preprocessor &PP, PragmaIntroducer Introducer,
+                    Token &FirstToken) override;
+};
+
 struct PragmaRISCVHandler : public PragmaHandler {
   PragmaRISCVHandler(Sema &Actions)
       : PragmaHandler("riscv"), Actions(Actions) {}
@@ -559,6 +565,8 @@ void Parser::initializePragmaHandlers() {
   if (getLangOpts().ZOSExt) {
     ExportHandler = std::make_unique<PragmaExportHandler>();
     PP.AddPragmaHandler(ExportHandler.get());
+    MapHandler = std::make_unique<PragmaMapHandler>();
+    PP.AddPragmaHandler(MapHandler.get());
   }
 
   if (getTargetInfo().getTriple().isRISCV()) {
@@ -699,6 +707,8 @@ void Parser::resetPragmaHandlers() {
   if (getLangOpts().ZOSExt) {
     PP.RemovePragmaHandler(ExportHandler.get());
     ExportHandler.reset();
+    PP.RemovePragmaHandler(MapHandler.get());
+    MapHandler.reset();
   }
 
   if (getTargetInfo().getTriple().isRISCV()) {
@@ -1409,8 +1419,6 @@ bool Parser::HandlePragmaMSAllocText(StringRef PragmaName,
 void Parser::zOSHandlePragmaHelper(tok::TokenKind PragmaKind) {
   assert(Tok.is(PragmaKind));
 
-  StringRef PragmaName = "export";
-
   using namespace clang::charinfo;
   auto *TheTokens = static_cast<std::pair<std::unique_ptr<Token[]>, size_t> *>(
       Tok.getAnnotationValue());
@@ -1426,6 +1434,11 @@ void Parser::zOSHandlePragmaHelper(tok::TokenKind PragmaKind) {
   });
 
   do {
+    const bool IsPragmaMap = PragmaKind == tok::annot_pragma_map;
+    StringRef PragmaName = IsPragmaMap ? "map" : "export";
+    const bool AcceptCxxAndFunctionIdents =
+        IsPragmaMap && PP.getLangOpts().CPlusPlus;
+
     PP.Lex(Tok);
     if (Tok.isNot(tok::l_paren)) {
       PP.Diag(Tok.getLocation(), diag::warn_pragma_expected_lparen)
@@ -1444,6 +1457,41 @@ void Parser::zOSHandlePragmaHelper(tok::TokenKind PragmaKind) {
     SourceLocation IdentNameLoc = Tok.getLocation();
     PP.Lex(Tok);
 
+    if (AcceptCxxAndFunctionIdents && Tok.is(tok::l_paren)) {
+      SourceLocation LparenLoc = Tok.getLocation();
+      PP.Lex(Tok);
+      if (!SkipUntil(tok::r_paren)) {
+        PP.Diag(Tok.getLocation(), diag::warn_pragma_expected_rparen)
+            << PragmaName;
+        return;
+      }
+      PP.Diag(LparenLoc, diag::warn_pragma_ignore_args) << PragmaName;
+    }
+
+    // If we are parsing string literal for this pragma.
+    StringLiteral *MappedName = nullptr;
+    if (IsPragmaMap) {
+      if (Tok.isNot(tok::comma)) {
+        PP.Diag(Tok.getLocation(), diag::warn_pragma_expected_comma)
+            << PragmaName;
+        return;
+      }
+      PP.Lex(Tok);
+
+      if (Tok.isNot(tok::string_literal)) {
+        PP.Diag(Tok.getLocation(), diag::warn_pragma_expected_string)
+            << PragmaName;
+        return;
+      }
+
+      ExprResult StringResult = ParseStringLiteralExpression(
+          /*AllowUserDefinedLiteral=*/false,
+          /*Unevaluated=*/false, CA_ToLiteralEncodingForAsm);
+      if (StringResult.isInvalid())
+        return; // Already diagnosed.
+      MappedName = cast<StringLiteral>(StringResult.get());
+    }
+
     if (Tok.isNot(tok::r_paren)) {
       PP.Diag(Tok.getLocation(), diag::warn_pragma_expected_rparen)
           << PragmaName;
@@ -1451,14 +1499,26 @@ void Parser::zOSHandlePragmaHelper(tok::TokenKind PragmaKind) {
     }
 
     PP.Lex(Tok);
-    Actions.ActOnPragmaExport(IdentName, IdentNameLoc, getCurScope());
+    if (IsPragmaMap) {
+      assert(MappedName && "MappedName was not set.");
+      if (MappedName->getLength() != 0)
+        Actions.ActOnPragmaMap(IdentName, IdentNameLoc, getCurScope(),
+                               MappedName->getString());
+    } else
+      Actions.ActOnPragmaExport(IdentName, IdentNameLoc, getCurScope());
 
     // Because export is also a C++ keyword, we also check for that.
     if (Tok.is(tok::identifier) || Tok.is(tok::kw_export)) {
-      PragmaName = Tok.getIdentifierInfo()->getName();
-      if (PragmaName != "export")
+      StringRef TokenName = Tok.getIdentifierInfo()->getName();
+      if (TokenName == "map")
+        PragmaKind = tok::annot_pragma_map;
+      else if (TokenName == "export")
+        PragmaKind = tok::annot_pragma_export;
+      else {
         PP.Diag(Tok.getLocation(), diag::warn_pragma_extra_tokens_at_eol)
             << PragmaName;
+        return;
+      }
     } else if (Tok.isNot(tok::eof)) {
       PP.Diag(Tok.getLocation(), diag::warn_pragma_extra_tokens_at_eol)
           << PragmaName;
@@ -1468,11 +1528,15 @@ void Parser::zOSHandlePragmaHelper(tok::TokenKind PragmaKind) {
   return;
 }
 
+/// Handle #pragma export.
 void Parser::HandlePragmaExport() {
   assert(Tok.is(tok::annot_pragma_export));
 
   zOSHandlePragmaHelper(tok::annot_pragma_export);
 }
+
+/// Handle #pragma map.
+void Parser::HandlePragmaMap() { zOSHandlePragmaHelper(tok::annot_pragma_map); }
 
 static std::string PragmaLoopHintString(Token PragmaName, Token Option) {
   StringRef Str = PragmaName.getIdentifierInfo()->getName();
@@ -4209,6 +4273,13 @@ void PragmaExportHandler::HandlePragma(Preprocessor &PP,
                                        PragmaIntroducer Introducer,
                                        Token &FirstToken) {
   zOSPragmaHandlerHelper(PP, FirstToken, tok::annot_pragma_export);
+}
+//
+/// Handle #pragma map.
+void PragmaMapHandler::HandlePragma(Preprocessor &PP,
+                                    PragmaIntroducer Introducer,
+                                    Token &FirstToken) {
+  zOSPragmaHandlerHelper(PP, FirstToken, tok::annot_pragma_map);
 }
 
 // Handle '#pragma clang riscv intrinsic vector'.
