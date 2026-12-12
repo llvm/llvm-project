@@ -86,6 +86,26 @@ dvyukov@google.com (email), [dvyukov](https://github.com/dvyukov) (GitHub)
 Richard Smith \
 richard-llvm@metafoo.co.uk (email), [zygoloid](https://github.com/zygoloid) (GitHub)
 
+#### Peripheral Tier targets
+
+Sanitizer support for Alpha and 32-bit PA-RISC Linux is in the
+[Peripheral Tier](https://llvm.org/docs/SupportPolicy.html#peripheral-tier).
+It is for GCC's libsanitizer. LLVM has no backend for these targets, so no
+buildbot or pre-merge check covers them. Don't revert a change because it
+broke them; their maintainer fixes it forward. The
+[RFC](https://discourse.llvm.org/t/93107) has the full terms, including when
+the support is removed.
+
+Matt Turner \
+[mattst88](https://github.com/mattst88) (GitHub)
+
+Reviewers for architecture details: Magnus Lindholm
+([linmag7](https://github.com/linmag7)) for Alpha, John David Anglin
+([danglin44](https://github.com/danglin44)) and Helge Deller
+([hdeller](https://github.com/hdeller)) for PA-RISC. A change that only
+affects one of these targets needs approval from one of its reviewers other
+than the author.
+
 ### ORC
 
 Lang Hames \
