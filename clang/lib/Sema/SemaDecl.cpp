@@ -3939,6 +3939,16 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
   FunctionType::ExtInfo OldTypeInfo = OldType->getExtInfo();
   FunctionType::ExtInfo NewTypeInfo = NewType->getExtInfo();
   bool RequiresAdjustment = false;
+  unsigned OldBuiltinID = Old->getBuiltinID();
+  bool IsImplicitLibBuiltin =
+      Old->isImplicit() && OldBuiltinID &&
+      Context.BuiltinInfo.isPredefinedLibFunction(OldBuiltinID);
+  const auto WarnIncompatibleLibBuiltin = [&]() {
+    Diag(New->getLocation(), diag::warn_redecl_library_builtin) << New;
+    Diag(OldLocation, diag::note_previous_builtin_declaration)
+        << Old << Old->getType();
+    return false;
+  };
 
   if (OldTypeInfo.getCC() != NewTypeInfo.getCC()) {
     FunctionDecl *First = Old->getFirstDecl();
@@ -3951,7 +3961,12 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
       // there but not here.
       NewTypeInfo = NewTypeInfo.withCallingConv(OldTypeInfo.getCC());
       RequiresAdjustment = true;
-    } else if (Old->getBuiltinID()) {
+    } else if (IsImplicitLibBuiltin) {
+      // Altering the calling convention of a predefined library function makes
+      // it a different function; warn and preserve the user's declaration
+      // without treating it as a builtin.
+      return WarnIncompatibleLibBuiltin();
+    } else if (OldBuiltinID) {
       // Builtin attribute isn't propagated to the new one yet at this point,
       // so we check if the old one is a builtin.
 
@@ -3965,6 +3980,14 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
       RequiresAdjustment = true;
     } else {
       // Calling conventions aren't compatible, so complain.
+      if (First->isImplicit() && First->getBuiltinID()) {
+        for (FunctionDecl *D : Old->redecls()) {
+          if (!D->isImplicit())
+            First = D;
+        }
+        FT = First->getType().getCanonicalType()->castAs<FunctionType>();
+        FI = FT->getExtInfo();
+      }
       bool FirstCCExplicit = getCallingConvAttributedType(First->getType());
       Diag(New->getLocation(), diag::err_cconv_change)
         << FunctionType::getNameForCallConv(NewTypeInfo.getCC())
@@ -4005,6 +4028,8 @@ bool Sema::MergeFunctionDecl(FunctionDecl *New, NamedDecl *&OldD, Scope *S,
   if (OldTypeInfo.getHasRegParm() != NewTypeInfo.getHasRegParm() ||
       OldTypeInfo.getRegParm() != NewTypeInfo.getRegParm()) {
     if (NewTypeInfo.getHasRegParm()) {
+      if (IsImplicitLibBuiltin)
+        return WarnIncompatibleLibBuiltin();
       Diag(New->getLocation(), diag::err_regparm_mismatch)
         << NewType->getRegParmType()
         << OldType->getRegParmType();
