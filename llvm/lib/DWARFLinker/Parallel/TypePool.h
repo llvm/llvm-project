@@ -32,20 +32,20 @@ using TypeEntry = StringMapEntry<std::atomic<TypeEntryBody *>>;
 /// A type key is text interleaved with references to other type entries. A
 /// reference stands for the referenced entry's key without copying it. Keys
 /// are interned, so equal references mean equal keys.
-class TypeKey {
+class LLVM_ABI_FOR_TEST TypeKey {
 public:
   /// A maximal run of text, or a reference.
   using Part = std::variant<StringRef, const TypeEntry *>;
 
   /// Remove the first part of the non-empty key \p Key and return it.
-  LLVM_ABI_FOR_TEST static Part takePart(StringRef &Key);
+  static Part takePart(StringRef &Key);
 
   /// Compare \p LHS and \p RHS as if every reference were replaced by the key
   /// it refers to, so the result does not depend on pointer values.
-  LLVM_ABI_FOR_TEST static int compare(StringRef LHS, StringRef RHS);
+  static int compare(StringRef LHS, StringRef RHS);
 
   /// \returns \p Key with every reference replaced by the key it refers to.
-  LLVM_ABI_FOR_TEST static std::string expand(StringRef Key);
+  static std::string expand(StringRef Key);
 
   TypeKey &operator+=(StringRef Text) {
     assert(!Text.contains(RefMarker) && "text would read as a reference");
