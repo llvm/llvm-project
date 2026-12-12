@@ -1147,10 +1147,7 @@ func.func @reduce_float_dyn(%arg0: tensor<?x5x4xf32>) -> () {
   // CHECK:   %[[RES:.+]] = arith.addf %[[ARG1]], %[[ARG2]] : f32
   // CHECK:   linalg.yield %[[RES]] : f32
   // CHECK:  }
-  // CHECK: %[[C0_0:.+]] = arith.constant 0 : index
-  // CHECK: %[[DIM_1:.+]] = tensor.dim %[[REDUCE]], %[[C0_0]] : tensor<?x4xf32>
-  // CHECK: %[[C1:.+]] = arith.constant 1 : index
-  // CHECK: tensor.expand_shape %[[REDUCE]] {{\[}}[0], [1, 2]] output_shape [%[[DIM_1]], 1, 4] : tensor<?x4xf32> into tensor<?x1x4xf32>
+  // CHECK: tensor.expand_shape %[[REDUCE]] {{\[}}[0], [1, 2]] output_shape [%[[DYN]], 1, 4] : tensor<?x4xf32> into tensor<?x1x4xf32>
   %0 = tosa.reduce_sum %arg0 axis(1) : (tensor<?x5x4xf32>) -> tensor<?x1x4xf32>
   return
 }
@@ -1188,10 +1185,7 @@ func.func @reduce_float_dyn_nonzero_batch(%arg0: tensor<5x?x4xf32>) -> () {
   // CHECK:   %[[RES:.+]] = arith.mulf %[[ARG1]], %[[ARG2]] : f32
   // CHECK:   linalg.yield %[[RES]] : f32
   // CHECK:  }
-  // CHECK: %[[C1_0:.+]] = arith.constant 1 : index
-  // CHECK: %[[DIM_1:.+]] = tensor.dim %[[REDUCE]], %[[C1_0]] : tensor<5x?xf32>
-  // CHECK: %[[C1_2:.+]] = arith.constant 1 : index
-  // CHECK: tensor.expand_shape %[[REDUCE]] {{\[}}[0], [1, 2]] output_shape [5, %[[DIM_1]], 1] : tensor<5x?xf32> into tensor<5x?x1xf32>
+  // CHECK: tensor.expand_shape %[[REDUCE]] {{\[}}[0], [1, 2]] output_shape [5, %[[DYN]], 1] : tensor<5x?xf32> into tensor<5x?x1xf32>
   %0 = tosa.reduce_product %arg0 axis(2) : (tensor<5x?x4xf32>) -> tensor<5x?x1xf32>
   return
 }
@@ -1212,12 +1206,59 @@ func.func @reduce_float_dyn_multiple(%arg0: tensor<?x?xf32>) -> () {
   // CHECK:   %[[MAX:.+]] = arith.maximumf %[[ARG1]], %[[ARG2]] : f32
   // CHECK:   linalg.yield %[[MAX]] : f32
   // CHECK:  }
-  // CHECK: %[[C0_0:.+]] = arith.constant 0 : index
-  // CHECK: %[[DIM_1:.+]] = tensor.dim %[[REDUCE]], %[[C0_0]] : tensor<?xf32>
-  // CHECK: %[[C1_2:.+]] = arith.constant 1 : index
-  // CHECK: tensor.expand_shape %[[REDUCE]] {{\[}}[0, 1]] output_shape [%[[DIM_1]], 1] : tensor<?xf32> into tensor<?x1xf32>
+  // CHECK: tensor.expand_shape %[[REDUCE]] {{\[}}[0, 1]] output_shape [%[[DYN]], 1] : tensor<?xf32> into tensor<?x1xf32>
   %0 = tosa.reduce_max %arg0 axis(1) : (tensor<?x?xf32>) -> tensor<?x1xf32>
   return
+}
+
+// -----
+
+// Check that a result type that is more dynamic than the input still lowers:
+// the expand_shape must target the statically-known shape and a trailing
+// tensor.cast converts to the declared result type.
+
+// CHECK-LABEL: @reduce_all_dyn_result
+// CHECK-SAME: %[[ARG0:[0-9a-zA-Z_]*]]: tensor<2x3x?x?xi1>
+func.func @reduce_all_dyn_result(%arg0: tensor<2x3x?x?xi1>) -> tensor<?x?x?x?xi1> {
+  // CHECK: %[[C2:.+]] = arith.constant 2
+  // CHECK: %[[DIM2:.+]] = tensor.dim %[[ARG0]], %[[C2]]
+  // CHECK: %[[C3:.+]] = arith.constant 3
+  // CHECK: %[[DIM3:.+]] = tensor.dim %[[ARG0]], %[[C3]]
+  // CHECK: %[[INIT:.+]] = tensor.empty(%[[DIM2]], %[[DIM3]]) : tensor<2x?x?xi1>
+  // CHECK: %[[CST:.+]] = arith.constant true
+  // CHECK: %[[FILL:.+]] = linalg.fill ins(%[[CST]]{{.*}}outs(%[[INIT]]
+  // CHECK: %[[REDUCE:.+]] = linalg.reduce ins(%[[ARG0]] : tensor<2x3x?x?xi1>) outs(%[[FILL]] : tensor<2x?x?xi1>) dimensions = [1]
+  // CHECK:  (%[[ARG1:.*]]: i1, %[[ARG2:.*]]: i1) {
+  // CHECK:   %[[RES:.+]] = arith.andi %[[ARG1]], %[[ARG2]] : i1
+  // CHECK:   linalg.yield %[[RES]] : i1
+  // CHECK:  }
+  // CHECK: %[[EXPAND:.+]] = tensor.expand_shape %[[REDUCE]] {{\[}}[0], [1, 2], [3]] output_shape [2, 1, %[[DIM2]], %[[DIM3]]] : tensor<2x?x?xi1> into tensor<2x1x?x?xi1>
+  // CHECK: %[[CAST:.+]] = tensor.cast %[[EXPAND]] : tensor<2x1x?x?xi1> to tensor<?x?x?x?xi1>
+  // CHECK: return %[[CAST]] : tensor<?x?x?x?xi1>
+  %0 = tosa.reduce_all %arg0 axis(1) : (tensor<2x3x?x?xi1>) -> tensor<?x?x?x?xi1>
+  return %0 : tensor<?x?x?x?xi1>
+}
+
+// -----
+
+// CHECK-LABEL: @reduce_sum_dyn_result
+// CHECK-SAME: %[[ARG0:[0-9a-zA-Z_]*]]: tensor<?x?xf32>
+func.func @reduce_sum_dyn_result(%arg0: tensor<?x?xf32>) -> tensor<?x?xf32> {
+  // CHECK: %[[C0:.+]] = arith.constant 0
+  // CHECK: %[[DIM0:.+]] = tensor.dim %[[ARG0]], %[[C0]]
+  // CHECK: %[[INIT:.+]] = tensor.empty(%[[DIM0]]) : tensor<?xf32>
+  // CHECK: %[[CST:.+]] = arith.constant 0.0
+  // CHECK: %[[FILL:.+]] = linalg.fill ins(%[[CST]]{{.*}}outs(%[[INIT]]
+  // CHECK: %[[REDUCE:.+]] = linalg.reduce ins(%[[ARG0]] : tensor<?x?xf32>) outs(%[[FILL]] : tensor<?xf32>) dimensions = [1]
+  // CHECK:  (%[[ARG1:.*]]: f32, %[[ARG2:.*]]: f32) {
+  // CHECK:   %[[RES:.+]] = arith.addf %[[ARG1]], %[[ARG2]] : f32
+  // CHECK:   linalg.yield %[[RES]] : f32
+  // CHECK:  }
+  // CHECK: %[[EXPAND:.+]] = tensor.expand_shape %[[REDUCE]] {{\[}}[0, 1]] output_shape [%[[DIM0]], 1] : tensor<?xf32> into tensor<?x1xf32>
+  // CHECK: %[[CAST:.+]] = tensor.cast %[[EXPAND]] : tensor<?x1xf32> to tensor<?x?xf32>
+  // CHECK: return %[[CAST]] : tensor<?x?xf32>
+  %0 = tosa.reduce_sum %arg0 axis(1) : (tensor<?x?xf32>) -> tensor<?x?xf32>
+  return %0 : tensor<?x?xf32>
 }
 
 // -----
