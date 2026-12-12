@@ -27,3 +27,27 @@ define void @unused_double(double %unused) {
   call void @callee_int(i32 20)
   ret void
 }
+
+; CHECK-LABEL: _tail_call:
+define void @tail_call() {
+  tail call void @callee_int(i32 4)
+  ret void
+}
+
+; CHECK-LABEL: _store_i8.Tgm:
+define void @store_i8(ptr %a) {
+  store i8 0, ptr %a
+  ret void
+}
+
+; CHECK-LABEL: _store_i8_two.Tgm:
+define void @store_i8_two(ptr %a) {
+  store i8 1, ptr %a
+  ret void
+}
+
+; CHECK-LABEL: _store_i16:
+define void @store_i16(ptr %a) {
+  store i16 0, ptr %a
+  ret void
+}

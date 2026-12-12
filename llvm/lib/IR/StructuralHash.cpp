@@ -14,6 +14,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Module.h"
+#include "llvm/Support/xxhash.h"
 
 using namespace llvm;
 
@@ -265,6 +266,24 @@ public:
     return stable_hash_combine(Hashes);
   }
 
+  void appendInstructionProperties(const Instruction &Inst,
+                                   SmallVectorImpl<stable_hash> &Hashes) {
+    if (const auto *SI = dyn_cast<StoreInst>(&Inst))
+      Hashes.emplace_back(hashType(SI->getValueOperand()->getType()));
+    if (const auto *LP = dyn_cast<LandingPadInst>(&Inst))
+      Hashes.emplace_back(LP->isCleanup());
+    if (const auto *CB = dyn_cast<CallBase>(&Inst)) {
+      Hashes.emplace_back(CB->getNumOperandBundles());
+      for (unsigned I = 0; I != CB->getNumOperandBundles(); ++I) {
+        OperandBundleUse Bundle = CB->getOperandBundleAt(I);
+        Hashes.emplace_back(xxh3_64bits(Bundle.getTagName()));
+        Hashes.emplace_back(Bundle.Inputs.size());
+      }
+    }
+    if (const auto *CI = dyn_cast<CallInst>(&Inst))
+      Hashes.emplace_back(CI->getTailCallKind());
+  }
+
   stable_hash hashInstruction(const Instruction &Inst) {
     SmallVector<stable_hash> Hashes;
     Hashes.emplace_back(Inst.getOpcode());
@@ -278,6 +297,7 @@ public:
     // semantic differences in the IR.
     if (const auto *ComparisonInstruction = dyn_cast<CmpInst>(&Inst))
       Hashes.emplace_back(ComparisonInstruction->getPredicate());
+    appendInstructionProperties(Inst, Hashes);
 
     unsigned InstIdx = 0;
     if (IndexInstruction) {
