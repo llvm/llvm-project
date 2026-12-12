@@ -356,8 +356,7 @@ def update_test(ti: common.TestInfo):
         for prefix, (o, run_ids) in p_dict_sorted:
             if run_ids and used_run_ids.isdisjoint(run_ids):
                 selected_prefixes.add(prefix)
-
-            used_run_ids.update(run_ids)
+                used_run_ids.update(run_ids)
 
         # Use smallest outputs across RUN lines as sorting keys for
         # disassembler tests. Sort by instruction codes if no RUN line
