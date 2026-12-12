@@ -2719,14 +2719,6 @@ public:
     return isCompAndBranch(Inst);
   }
 
-  void createDirectBranch(MCInst &Inst, const MCSymbol *Target,
-                          MCContext *Ctx) override {
-    Inst.setOpcode(AArch64::B);
-    Inst.clear();
-    Inst.addOperand(MCOperand::createExpr(getTargetExprFor(
-        Inst, MCSymbolRefExpr::create(Target, *Ctx), *Ctx, 0)));
-  }
-
   bool analyzeBranch(InstructionIterator Begin, InstructionIterator End,
                      const MCSymbol *&TBB, const MCSymbol *&FBB,
                      MCInst *&CondBranch,
