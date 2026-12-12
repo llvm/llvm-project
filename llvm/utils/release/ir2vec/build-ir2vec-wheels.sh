@@ -31,7 +31,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SRC="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+SRC="$(cd "$SCRIPT_DIR/../../../.." && pwd)"
 VERSION=""
 PYTHONS="cp311-cp311 cp312-cp312 cp313-cp313 cp314-cp314 cp315-cp315"
 PYTHON_ROOT="/opt/python"

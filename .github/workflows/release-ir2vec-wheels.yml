@@ -30,8 +30,7 @@ on:
     paths:
       - '.github/workflows/release-ir2vec-wheels.yml'
       - 'llvm/tools/llvm-ir2vec/Bindings/**'
-      - 'llvm/utils/release/build-ir2vec-wheels.sh'
-      - 'llvm/utils/release/ir2vec-wheel-*'
+      - 'llvm/utils/release/ir2vec/**'
 
 env:
   PYTHONS: cp311-cp311 cp312-cp312 cp313-cp313 cp314-cp314 cp315-cp315
@@ -82,7 +81,7 @@ jobs:
             bash -euo pipefail -c '
               version_args=()
               if [ -n "${VERSION}" ]; then version_args=(--version "${VERSION}"); fi
-              /src/llvm/utils/release/build-ir2vec-wheels.sh --src /src \
+              /src/llvm/utils/release/ir2vec/build-ir2vec-wheels.sh --src /src \
                 "${version_args[@]}" --pythons "${PYTHONS}" \
                 --build-dir /build --out-dir /out --jobs "$(nproc)"
               chmod -R a+rX /build/wheel-version.txt /out'
@@ -116,7 +115,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.ref }}
-          sparse-checkout: llvm/utils/release/ir2vec-wheel-smoke-test.py
+          sparse-checkout: llvm/utils/release/ir2vec/ir2vec-wheel-smoke-test.py
           sparse-checkout-cone-mode: false
 
       - name: Download wheels
@@ -136,7 +135,7 @@ jobs:
         run: |
           docker run --rm \
             -v "$PWD/wheelhouse:/wheels:ro" \
-            -v "$PWD/llvm/utils/release/ir2vec-wheel-smoke-test.py:/test.py:ro" \
+            -v "$PWD/llvm/utils/release/ir2vec/ir2vec-wheel-smoke-test.py:/test.py:ro" \
             -e PY -e SETUP -e WHEEL_VERSION \
             "$IMAGE" bash -euo pipefail -c '
               if [ -n "${SETUP}" ]; then eval "${SETUP}"; fi

@@ -1,4 +1,4 @@
-# Hash-locked tooling for llvm/utils/release/build-ir2vec-wheels.sh (per-Python module build tools).
+# Hash-locked tooling for llvm/utils/release/ir2vec/build-ir2vec-wheels.sh (per-Python module build tools).
 # Regenerate with: pip-compile --generate-hashes --strip-extras --allow-unsafe ir2vec-wheel-target-requirements.in
 # (run under CPython 3.12). Kept separate from Bindings/requirements.txt, which pins
 # the ml-compiler-opt buildbot environment.
