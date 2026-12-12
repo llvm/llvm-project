@@ -372,6 +372,7 @@ readability/*
 | {doc}`performance-no-int-to-ptr <performance/no-int-to-ptr>` |  |
 | {doc}`performance-noexcept-destructor <performance/noexcept-destructor>` | Yes |
 | {doc}`performance-noexcept-move-constructor <performance/noexcept-move-constructor>` | Yes |
+| {doc}`performance-noexcept-move-trait <performance/noexcept-move-trait>` |  |
 | {doc}`performance-noexcept-swap <performance/noexcept-swap>` | Yes |
 | {doc}`performance-prefer-single-char-overloads <performance/prefer-single-char-overloads>` | Yes |
 | {doc}`performance-string-view-conversions <performance/string-view-conversions>` | Yes |

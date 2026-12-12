@@ -19,6 +19,7 @@ add_clang_library(clangTidyPerformanceModule STATIC
   NoexceptDestructorCheck.cpp
   NoexceptFunctionBaseCheck.cpp
   NoexceptMoveConstructorCheck.cpp
+  NoexceptMoveTraitCheck.cpp
   NoexceptSwapCheck.cpp
   PerformanceTidyModule.cpp
   PreferSingleCharOverloadsCheck.cpp

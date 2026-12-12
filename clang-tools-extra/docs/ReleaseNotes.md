@@ -194,6 +194,16 @@ infrastructure are described first, followed by tool-specific sections.
   Finds calls to `value_or` (and alternative spellings `valueOr`,
   `ValueOr`) on optional types where the return type is expensive to copy.
 
+- New {doc}`performance-noexcept-move-trait
+  <clang-tidy/checks/performance/noexcept-move-trait>` check.
+
+  Flags user types whose move constructor is not `noexcept` at the point
+  where the compiler is asked about that property, i.e. at instantiations of
+  `std::is_nothrow_move_constructible[_v]` and at calls to
+  `std::move_if_noexcept`. Complementary to
+  {doc}`performance-noexcept-move-constructor
+  <clang-tidy/checks/performance/noexcept-move-constructor>`.
+
 - New {doc}`portability-avoid-pragma-comment
   <clang-tidy/checks/portability/avoid-pragma-comment>` check.
 
