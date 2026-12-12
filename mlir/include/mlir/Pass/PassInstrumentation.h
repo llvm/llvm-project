@@ -9,6 +9,7 @@
 #ifndef MLIR_PASS_PASSINSTRUMENTATION_H_
 #define MLIR_PASS_PASSINSTRUMENTATION_H_
 
+#include "mlir/Analysis/AnalysisInstrumentor.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Support/TypeID.h"
 #include <optional>
@@ -83,7 +84,7 @@ public:
   /// current operation being analyzed.
   virtual void runBeforeAnalysis(StringRef name, TypeID id, Operation *op) {}
 
-  /// A callback to run before an analysis is computed. This function takes the
+  /// A callback to run after an analysis is computed. This function takes the
   /// name of the analysis that was computed, its TypeID, as well as the
   /// current operation being analyzed.
   virtual void runAfterAnalysis(StringRef name, TypeID id, Operation *op) {}
@@ -95,12 +96,12 @@ public:
 
 /// This class holds a collection of PassInstrumentation objects, and invokes
 /// their respective call backs.
-class PassInstrumentor {
+class PassInstrumentor : public AnalysisInstrumentor {
 public:
   PassInstrumentor();
   PassInstrumentor(PassInstrumentor &&) = delete;
   PassInstrumentor(const PassInstrumentor &) = delete;
-  ~PassInstrumentor();
+  ~PassInstrumentor() override;
 
   /// See PassInstrumentation::runBeforePipeline for details.
   void
@@ -122,10 +123,10 @@ public:
   void runAfterPassFailed(Pass *pass, Operation *op);
 
   /// See PassInstrumentation::runBeforeAnalysis for details.
-  void runBeforeAnalysis(StringRef name, TypeID id, Operation *op);
+  void runBeforeAnalysis(StringRef name, TypeID id, Operation *op) override;
 
   /// See PassInstrumentation::runAfterAnalysis for details.
-  void runAfterAnalysis(StringRef name, TypeID id, Operation *op);
+  void runAfterAnalysis(StringRef name, TypeID id, Operation *op) override;
 
   /// Add the given instrumentation to the collection.
   void addInstrumentation(std::unique_ptr<PassInstrumentation> pi);
@@ -133,7 +134,6 @@ public:
 private:
   std::unique_ptr<detail::PassInstrumentorImpl> impl;
 };
-
 } // namespace mlir
 
 namespace llvm {
