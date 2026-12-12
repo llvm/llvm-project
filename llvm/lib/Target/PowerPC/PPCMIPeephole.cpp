@@ -189,9 +189,13 @@ static MachineInstr *getVRegDefOrNull(MachineOperand *Op,
 
 // This function returns number of known zero bits in output of MI
 // starting from the most significant bit.
-static unsigned getKnownLeadingZeroCount(const unsigned Reg,
-                                         const PPCInstrInfo *TII,
-                                         const MachineRegisterInfo *MRI) {
+static unsigned
+getKnownLeadingZeroCountHelper(const Register Reg, const PPCInstrInfo *TII,
+                               const MachineRegisterInfo *MRI,
+                               SmallDenseMap<Register, unsigned, 16> &Cache) {
+  if (const auto It = Cache.find(Reg); It != Cache.end())
+    return It->second;
+
   MachineInstr *MI = MRI->getVRegDef(Reg);
   unsigned Opcode = MI->getOpcode();
   if (Opcode == PPC::RLDICL || Opcode == PPC::RLDICL_rec ||
@@ -238,22 +242,34 @@ static unsigned getKnownLeadingZeroCount(const unsigned Reg,
 
   if (Opcode == PPC::AND || Opcode == PPC::AND8 || Opcode == PPC::AND_rec ||
       Opcode == PPC::AND8_rec)
-    return std::max(
-        getKnownLeadingZeroCount(MI->getOperand(1).getReg(), TII, MRI),
-        getKnownLeadingZeroCount(MI->getOperand(2).getReg(), TII, MRI));
+    return (Cache[Reg] =
+                std::max(getKnownLeadingZeroCountHelper(
+                             MI->getOperand(1).getReg(), TII, MRI, Cache),
+                         getKnownLeadingZeroCountHelper(
+                             MI->getOperand(2).getReg(), TII, MRI, Cache)));
 
   if (Opcode == PPC::OR || Opcode == PPC::OR8 || Opcode == PPC::XOR ||
       Opcode == PPC::XOR8 || Opcode == PPC::OR_rec ||
       Opcode == PPC::OR8_rec || Opcode == PPC::XOR_rec ||
       Opcode == PPC::XOR8_rec)
-    return std::min(
-        getKnownLeadingZeroCount(MI->getOperand(1).getReg(), TII, MRI),
-        getKnownLeadingZeroCount(MI->getOperand(2).getReg(), TII, MRI));
+    return (Cache[Reg] =
+                std::min(getKnownLeadingZeroCountHelper(
+                             MI->getOperand(1).getReg(), TII, MRI, Cache),
+                         getKnownLeadingZeroCountHelper(
+                             MI->getOperand(2).getReg(), TII, MRI, Cache)));
 
   if (TII->isZeroExtended(Reg, MRI))
     return 32;
 
   return 0;
+}
+
+static unsigned getKnownLeadingZeroCount(const Register Reg,
+                                         const PPCInstrInfo *TII,
+                                         const MachineRegisterInfo *MRI) {
+  SmallDenseMap<Register, unsigned, 16> CacheKnownLeadingZeroCount;
+  return getKnownLeadingZeroCountHelper(Reg, TII, MRI,
+                                        CacheKnownLeadingZeroCount);
 }
 
 // This function maintains a map for the pairs <TOC Save Instr, Keep>
