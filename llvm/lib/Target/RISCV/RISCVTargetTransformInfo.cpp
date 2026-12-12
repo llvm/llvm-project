@@ -1323,14 +1323,15 @@ RISCVTTIImpl::getMemIntrinsicInstrCost(const MemIntrinsicCostAttributes &MICA,
 InstructionCost
 RISCVTTIImpl::getMaskedMemoryOpCost(const MemIntrinsicCostAttributes &MICA,
                                     TTI::TargetCostKind CostKind) const {
-  unsigned Opcode = MICA.getID() == Intrinsic::masked_load ? Instruction::Load
-                                                           : Instruction::Store;
+  unsigned Opcode = (MICA.getID() == Intrinsic::masked_load ||
+                     MICA.getID() == Intrinsic::vp_load)
+                        ? Instruction::Load
+                        : Instruction::Store;
   Type *Src = MICA.getDataType();
   Align Alignment = MICA.getAlignment();
   unsigned AddressSpace = MICA.getAddressSpace();
 
-  if (!isLegalMaskedLoadStore(Src, Alignment) ||
-      CostKind != TTI::TCK_RecipThroughput)
+  if (!isLegalMaskedLoadStore(Src, Alignment))
     return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
 
   // Splitting involves additional evl arithmetic and vl toggles.
@@ -1485,21 +1486,21 @@ RISCVTTIImpl::getGatherScatterOpCost(const MemIntrinsicCostAttributes &MICA,
   Type *PtrTy = DataTy->getWithNewType(
       DL.getAddressType(DataTy->getContext(), MICA.getAddressSpace()));
   Align Alignment = MICA.getAlignment();
-  if (CostKind != TTI::TCK_RecipThroughput)
-    return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
-
   if ((Opcode == Instruction::Load &&
        !isLegalMaskedGather(DataTy, Align(Alignment))) ||
       (Opcode == Instruction::Store &&
        !isLegalMaskedScatter(DataTy, Align(Alignment))))
     return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
 
+  auto DataLT = getTypeLegalizationCost(DataTy);
+  auto PtrLT = getTypeLegalizationCost(PtrTy);
+  if (CostKind == TTI::TCK_CodeSize)
+    return std::max(DataLT.first, PtrLT.first) * TTI::TCC_Basic;
+
   // Splitting vp intrinsics involves additional evl arithmetic and vl toggles.
   InstructionCost SplitCost = 0;
   if (MICA.getID() == Intrinsic::vp_gather ||
       MICA.getID() == Intrinsic::vp_scatter) {
-    auto DataLT = getTypeLegalizationCost(DataTy);
-    auto PtrLT = getTypeLegalizationCost(PtrTy);
     if (DataLT.first > 1)
       SplitCost += DataLT.first * TTI::TCC_Expensive;
     if (PtrLT.first > 1)
@@ -1527,7 +1528,7 @@ InstructionCost RISCVTTIImpl::getExpandCompressMemoryOpCost(
                   isLegalMaskedCompressStore(DataTy, Alignment)) ||
                  (Opcode == Instruction::Load &&
                   isLegalMaskedExpandLoad(DataTy, Alignment));
-  if (!IsLegal || CostKind != TTI::TCK_RecipThroughput)
+  if (!IsLegal)
     return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
   // Example compressstore sequence:
   // vsetivli        zero, 8, e32, m2, ta, ma (ignored)
