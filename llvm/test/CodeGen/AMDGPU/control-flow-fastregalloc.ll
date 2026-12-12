@@ -33,7 +33,8 @@
 
 ; GCN: s_cbranch_execz [[ENDIF:.LBB[0-9]+_[0-9]+]]
 
-; GCN: ; %bb.{{[0-9]+}}: ; %if
+; GCN-NEXT: s_branch [[IF:.LBB[0-9]+_[0-9]+]]
+; GCN-NEXT: [[IF]]: ; %if
 ; GCN: buffer_load_dword [[RELOAD_LOAD0:v[0-9]+]], off, s[0:3], 0 offset:[[LOAD0_OFFSET]] ; 4-byte Folded Reload
 ; GCN: s_mov_b32 m0, -1
 ; GCN: ds_read_b32 [[LOAD1:v[0-9]+]]
@@ -221,7 +222,8 @@ end:
 ; GCN-NEXT: s_cbranch_execz [[ENDIF:.LBB[0-9]+_[0-9]+]]
 
 
-; GCN: ; %bb.{{[0-9]+}}: ; %if
+; GCN-NEXT: s_branch [[IF:.LBB[0-9]+_[0-9]+]]
+; GCN-NEXT: [[IF]]: ; %if
 ; GCN: buffer_load_dword v[[LOAD0_RELOAD:[0-9]+]], off, s[0:3], 0 offset:[[LOAD0_OFFSET]] ; 4-byte Folded Reload
 ; GCN: ds_read_b32
 ; GCN: v_add_i32_e32 v[[LOAD0_RELOAD]], vcc, v[[LOAD0_RELOAD]], [[ADD:v[0-9]+]]

@@ -245,16 +245,6 @@ bool SILateBranchLowering::run(MachineFunction &MF) {
   for (MachineBasicBlock &MBB : MF) {
     for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
       switch (MI.getOpcode()) {
-      case AMDGPU::S_BRANCH:
-        // Optimize out branches to the next block.
-        // This only occurs in -O0 when BranchFolding is not executed.
-        if (MBB.isLayoutSuccessor(MI.getOperand(0).getMBB())) {
-          assert(&MI == &MBB.back());
-          MI.eraseFromParent();
-          MadeChange = true;
-        }
-        break;
-
       case AMDGPU::SI_CS_CHAIN_TC_W32:
       case AMDGPU::SI_CS_CHAIN_TC_W64:
         expandChainCall(MI, ST, /*DynamicVGPR=*/false);

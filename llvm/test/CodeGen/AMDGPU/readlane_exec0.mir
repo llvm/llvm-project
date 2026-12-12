@@ -4,6 +4,7 @@
 # GCN-LABEL: readlane_exec0
 # GCN: bb.0
 # GCN: S_CBRANCH_EXECZ %bb.2
+# GCN-NEXT: S_BRANCH %bb.1
 
 ---
 name: readlane_exec0
