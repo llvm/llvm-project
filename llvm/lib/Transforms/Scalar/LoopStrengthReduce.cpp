@@ -2273,7 +2273,7 @@ class LSRInstance {
   void NarrowSearchSpaceByCollapsingUnrolledCode();
   void NarrowSearchSpaceByRefilteringUndesirableDedicatedRegisters();
   void NarrowSearchSpaceByFilterFormulaWithSameScaledReg();
-  void NarrowSearchSpaceByFilterPostInc();
+  void NarrowSearchSpaceByFilterIndexed();
   void NarrowSearchSpaceByMergingUsesOutsideLoop();
   void NarrowSearchSpaceByDeletingCostlyFormulas();
   void NarrowSearchSpaceByPickingWinnerRegs();
@@ -3806,9 +3806,10 @@ LSRInstance::CollectLoopInvariantFixupsAndFormulae() {
   SmallVector<const SCEV *, 8> Worklist(RegUses.begin(), RegUses.end());
   SmallPtrSet<const SCEV *, 32> Visited;
 
-  // Don't collect outside uses if we are favoring postinc - the instructions in
-  // the loop are more important than the ones outside of it.
-  if (AMK == TTI::AMK_PostIndexed)
+  // Don't collect outside uses if we are favoring pre- or post-indexed
+  // addressing - the instructions in the loop are more important than the ones
+  // outside of it.
+  if (AMK == TTI::AMK_PreIndexed || AMK == TTI::AMK_PostIndexed)
     return;
 
   while (!Worklist.empty()) {
@@ -5221,25 +5222,28 @@ void LSRInstance::NarrowSearchSpaceByFilterFormulaWithSameScaledReg() {
   });
 }
 
-/// If we are over the complexity limit, filter out any post-inc prefering
-/// variables to only post-inc values.
-void LSRInstance::NarrowSearchSpaceByFilterPostInc() {
-  if (AMK != TTI::AMK_PostIndexed)
+/// If we are over the complexity limit, keep only the fewest-register formulae
+/// of the address uses that can use the preferred pre- or post-indexed mode.
+void LSRInstance::NarrowSearchSpaceByFilterIndexed() {
+  if (AMK != TTI::AMK_PreIndexed && AMK != TTI::AMK_PostIndexed)
     return;
   if (EstimateSearchSpaceComplexity() < Opts.lsr_complexity_limit)
     return;
 
   LLVM_DEBUG(dbgs() << "The search space is too complex.\n"
                        "Narrowing the search space by choosing the lowest "
-                       "register Formula for PostInc Uses.\n");
+                       "register Formula for indexed Uses.\n");
+
+  TTI::MemIndexedMode Mode =
+      AMK == TTI::AMK_PreIndexed ? TTI::MIM_PreInc : TTI::MIM_PostInc;
 
   for (size_t LUIdx = 0, NumUses = Uses.size(); LUIdx != NumUses; ++LUIdx) {
     LSRUse &LU = Uses[LUIdx];
 
     if (LU.Kind != LSRUse::Address)
       continue;
-    if (!TTI.isIndexedLoadLegal(TTI.MIM_PostInc, LU.AccessTy.getType()) &&
-        !TTI.isIndexedStoreLegal(TTI.MIM_PostInc, LU.AccessTy.getType()))
+    if (!TTI.isIndexedLoadLegal(Mode, LU.AccessTy.getType()) &&
+        !TTI.isIndexedStoreLegal(Mode, LU.AccessTy.getType()))
       continue;
 
     size_t MinRegs = std::numeric_limits<size_t>::max();
@@ -5592,7 +5596,7 @@ void LSRInstance::NarrowSearchSpaceUsingHeuristics() {
   NarrowSearchSpaceByRefilteringUndesirableDedicatedRegisters();
   if (Opts.lsr_filter_same_scaled_reg)
     NarrowSearchSpaceByFilterFormulaWithSameScaledReg();
-  NarrowSearchSpaceByFilterPostInc();
+  NarrowSearchSpaceByFilterIndexed();
   NarrowSearchSpaceByMergingUsesOutsideLoop();
   if (Opts.lsr_exp_narrow)
     NarrowSearchSpaceByDeletingCostlyFormulas();

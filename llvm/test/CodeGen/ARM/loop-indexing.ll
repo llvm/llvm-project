@@ -289,8 +289,9 @@ for.body:                                         ; preds = %for.body, %for.body
 ; CHECK-LABEL: mul_16x8
 ; CHECK: @ %for.body 
 
-; CHECK-DEFAULT: str{{.*}}, #16]!
 ; CHECK-DEFAULT: ldrsh{{.*}}, #8]!
+; CHECK-DEFAULT: str{{.*}}, #16]!
+; CHECK-DEFAULT: ldrb{{.*}}, #4]!
 
 ; CHECK-COMPLEX: ldrsh{{.*}}, #8]!
 ; CHECK-COMPLEX: str{{.*}}, #16]!
@@ -395,8 +396,8 @@ for.body:                                         ; preds = %for.body, %for.body
 ; CHECK-LABEL: mul_16x16
 ; CHECK: @ %for.body
 
-; TODO: pre-indexed loads
-; CHECK-DEFAULT-NOT: ldrsh{{.*}}]!
+; TODO: pre-indexed loads for both input arrays.
+; CHECK-DEFAULT: ldrsh{{.*}}, #8]!
 ; CHECK-DEFAULT: str{{.*}}, #16]!
 ; CHECK-DEFAULT-NOT: ldrsh{{.*}}]!
 
@@ -622,8 +623,8 @@ for.cond.cleanup:                                 ; preds = %for.cond1.for.cond.
 ; CHECK-LABEL: mul_16x16_2d
 ; CHECK: @ %for.body4.us
 
-; CHECK-DEFAULT: ldr{{.*}}, #16]!
 ; CHECK-DEFAULT: ldrsh{{.*}}, #8]!
+; CHECK-DEFAULT: ldr{{.*}}, #16]!
 
 ; DISABLED-NOT: ldr{{.*}}]!
 ; DISABLED-NOT: str{{.*}}]!
@@ -1037,11 +1038,9 @@ for.body:                                         ; preds = %for.body, %for.body
 ; CHECK-LABEL: mul32x32_forwards
 ; CHECK: @ %for.body
 
-; TODO: Would be good for the complexity limit didn't have to be increased to
-; enable the pre-indexed accesses.
-
-; CHECK-DEFAULT-NOT: ldr{{.*}}]!
-; CHECK-DEFAULT-NOT: str{{.*}}]!
+; CHECK-DEFAULT: ldr{{.*}}, #16]!
+; CHECK-DEFAULT: ldr{{.*}}, #16]!
+; CHECK-DEFAULT: str{{.*}}, #16]!
 
 ; CHECK-COMPLEX: ldr{{.*}}, #16]!
 ; CHECK-COMPLEX: ldr{{.*}}, #16]!
