@@ -97,6 +97,11 @@ public:
   bool NeedToBeConvertedToVALU = false;
   // Marks entries lowered to VALU for bulk removal from V2SCopies.
   bool Erased = false;
+  // A value that SALU instructions compute from the copy reaches a buffer
+  // instruction through an operand that has to be an SGPR (resource, scalar
+  // offset). Moving the chain to VALU would make legalization wrap that
+  // instruction in a waterfall loop.
+  bool FeedsSGPROnlyBufOperand = false;
   // Unique ID. Used as a key for mapping to keep permanent order.
   unsigned ID;
 
@@ -981,23 +986,39 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
 
   V2SCopyInfo Info(getNextVGPRToSGPRCopyId(), MI,
                    TRI->getRegSizeInBits(*DstRC));
-  SmallVector<MachineInstr *, 8> AnalysisWorklist;
+  // Each entry also says whether a SALU instruction lies between the copy and
+  // the instruction.
+  SmallVector<std::pair<MachineInstr *, bool>, 8> AnalysisWorklist;
   // Needed because the SSA is not a tree but a graph and may have
   // forks and joins. We should not then go same way twice.
-  DenseSet<MachineInstr *> Visited;
-  AnalysisWorklist.push_back(Info.Copy);
+  // An instruction first reached without a SALU instruction on the way is
+  // walked again when a path through one reaches it.
+  DenseMap<MachineInstr *, bool> Visited;
+  AnalysisWorklist.push_back({Info.Copy, false});
   while (!AnalysisWorklist.empty()) {
 
-    MachineInstr *Inst = AnalysisWorklist.pop_back_val();
+    auto [Inst, ViaSALU] = AnalysisWorklist.pop_back_val();
 
-    if (!Visited.insert(Inst).second)
-      continue;
+    // SALU instructions computed this value from the copy and it reaches a
+    // buffer instruction. SGPR values only reach these through operands that
+    // cannot live in a VGPR; a VGPR operand needs a copy first, which stops
+    // this walk.
+    if (ViaSALU && TII->isBUF(*Inst))
+      Info.FeedsSGPROnlyBufOperand = true;
+
+    auto [VisitedIt, IsFirstVisit] = Visited.try_emplace(Inst, ViaSALU);
+    if (!IsFirstVisit) {
+      if (VisitedIt->second || !ViaSALU)
+        continue;
+      VisitedIt->second = true;
+    }
 
     // Copies and REG_SEQUENCE do not contribute to the final assembly
     // So, skip them but take care of the SGPR to VGPR copies bookkeeping.
     if (Inst->isRegSequence() &&
         TRI->isVGPR(*MRI, Inst->getOperand(0).getReg())) {
-      Info.NumSVCopies++;
+      if (IsFirstVisit)
+        Info.NumSVCopies++;
       continue;
     }
     if (Inst->isCopy()) {
@@ -1005,7 +1026,8 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
       std::tie(SrcRC, DstRC) = getCopyRegClasses(*Inst, *TRI, *MRI);
       if (isSGPRToVGPRCopy(SrcRC, DstRC, *TRI) &&
           !tryChangeVGPRtoSGPRinCopy(*Inst, TRI, TII)) {
-        Info.NumSVCopies++;
+        if (IsFirstVisit)
+          Info.NumSVCopies++;
         continue;
       }
     }
@@ -1033,7 +1055,7 @@ void SIFixSGPRCopies::analyzeVGPRToSGPRCopy(MachineInstr* MI) {
     for (auto *U : Users) {
       if (TII->isSALU(*U))
         Info.SChain.insert(U);
-      AnalysisWorklist.push_back(U);
+      AnalysisWorklist.push_back({U, ViaSALU || TII->isSALU(*Inst)});
     }
   }
   V2SCopies[Info.ID] = std::move(Info);
@@ -1070,6 +1092,18 @@ bool SIFixSGPRCopies::needToBeConvertedToVALU(V2SCopyInfo *Info) {
     }
   }
   Info->SiblingPenalty = SrcRegs.size();
+
+  // SALU instructions compute a buffer resource or scalar offset from the
+  // copy. Instruction selection only uses SALU instructions for uniform
+  // values, which the V_READFIRSTLANE_B32 lowering of the long chains below
+  // relies on as well. One V_READFIRSTLANE_B32 per 32 bits costs less than the
+  // waterfall loop that moving the chain to VALU puts around every buffer
+  // instruction it feeds.
+  if (Info->FeedsSGPROnlyBufOperand) {
+    Info->Score = std::numeric_limits<unsigned>::max();
+    Info->NeedToBeConvertedToVALU = false;
+    return false;
+  }
 
   unsigned Penalty =
       Info->NumSVCopies + Info->SiblingPenalty + Info->NumReadfirstlanes;
