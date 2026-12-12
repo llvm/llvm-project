@@ -251,6 +251,13 @@ public:
                                   bool IsAux = false)
       : MangleContext(C, D, MK_Microsoft, IsAux) {}
 
+  /// Retrieve the number that mangled names use for the function-local scope
+  /// of \p ND, which undname prints as `2' in `foo'::`2'::ND. Returns false if
+  /// \p ND is not local to a function or has no such number. Declarations that
+  /// are not externally visible are numbered on first use, so query only those
+  /// that have already been mangled to avoid changing later mangled names.
+  virtual bool getNextDiscriminator(const NamedDecl *ND, unsigned &Disc) = 0;
+
   /// Mangle vftable symbols.  Only a subset of the bases along the path
   /// to the vftable are included in the name.  It's up to the caller to pick
   /// them correctly.

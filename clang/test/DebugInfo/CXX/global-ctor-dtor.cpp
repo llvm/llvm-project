@@ -46,8 +46,7 @@ template A FooTpl<int>::sdm_tpl<int>;
 // CHECK-MSVC: !DISubprogram(name: "`dynamic atexit destructor for 'array'", linkageName: "??__Farray@@YAXXZ",{{.*}} flags: DIFlagArtificial, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition
 // CHECK-MSVC: !DISubprogram(name: "`dynamic atexit destructor for 'stat'", linkageName: "??__Fstat@?1??foo@@YAXXZ@YAXXZ",{{.*}} flags: DIFlagArtificial, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition
 
-// MSVC does weird stuff when templates are involved, so we don't match exactly,
-// but these names are reasonable.
+// These match the names MSVC emits.
 // FIXME: These should not be marked DISPFlagLocalToUnit.
-// CHECK-MSVC: !DISubprogram(name: "FooTpl<int>::`dynamic initializer for 'sdm_tpl<int>'", linkageName: "??__E??$sdm_tpl@H@?$FooTpl@H@@2VA@@A@@YAXXZ",{{.*}} flags: DIFlagArtificial, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition
-// CHECK-MSVC: !DISubprogram(name: "FooTpl<int>::`dynamic atexit destructor for 'sdm_tpl<int>'", linkageName: "??__F??$sdm_tpl@H@?$FooTpl@H@@2VA@@A@@YAXXZ",{{.*}} flags: DIFlagArtificial, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition
+// CHECK-MSVC: !DISubprogram(name: "FooTpl<int>::`dynamic initializer for 'FooTpl<int>::sdm_tpl<int>'", linkageName: "??__E??$sdm_tpl@H@?$FooTpl@H@@2VA@@A@@YAXXZ",{{.*}} flags: DIFlagArtificial, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition
+// CHECK-MSVC: !DISubprogram(name: "FooTpl<int>::`dynamic atexit destructor for 'FooTpl<int>::sdm_tpl<int>'", linkageName: "??__F??$sdm_tpl@H@?$FooTpl@H@@2VA@@A@@YAXXZ",{{.*}} flags: DIFlagArtificial, spFlags: DISPFlagLocalToUnit | DISPFlagDefinition

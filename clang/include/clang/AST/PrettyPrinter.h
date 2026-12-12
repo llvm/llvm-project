@@ -21,6 +21,7 @@ namespace clang {
 
 class DeclContext;
 class LangOptions;
+class NamedDecl;
 class Stmt;
 
 class PrinterHelper {
@@ -48,6 +49,17 @@ public:
   /// The printing stops at the first isScopeVisible() == true, so there will
   /// be no calls with outer scopes.
   virtual bool isScopeVisible(const DeclContext *DC) const { return false; }
+
+  /// Called when the qualified name being printed reaches the function or
+  /// method that \p D is declared in. That scope is normally left out (or, for
+  /// a declaration nested in a local class, printed as a function declarator).
+  /// To spell it instead, print it with its trailing "::" and return true;
+  /// otherwise print nothing and return false. Outer scopes are not printed
+  /// after a call that returns true.
+  virtual bool printFunctionLocalScope(raw_ostream &OS,
+                                       const NamedDecl *D) const {
+    return false;
+  }
 };
 
 /// Describes how types, statements, expressions, and declarations should be

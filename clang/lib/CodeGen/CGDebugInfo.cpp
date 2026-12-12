@@ -27,6 +27,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/LambdaCapture.h"
+#include "clang/AST/Mangle.h"
 #include "clang/AST/RecordLayout.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/VTableBuilder.h"
@@ -92,6 +93,68 @@ static uint32_t getTypeAlignIfRequired(QualType Ty, const ASTContext &Ctx) {
 static uint32_t getDeclAlignIfRequired(const Decl *D, const ASTContext &Ctx) {
   return D->hasAttr<AlignedAttr>() ? D->getMaxAlignment() : 0;
 }
+
+namespace {
+/// Printing callbacks that spell function-local types the way MSVC does in
+/// CodeView dynamic initializer names, as in `Class::method'::`2'::Local.
+/// TypePrinter leaves out function scopes, so without them local types of
+/// different functions would print alike. The number is the local scope
+/// discriminator from the mangled name.
+class CodeViewLocalScopeCallbacks final : public PrintingCallbacks {
+  const PrintingCallbacks *Base;
+  MicrosoftMangleContext &MC;
+  PrintingPolicy Policy;
+
+public:
+  CodeViewLocalScopeCallbacks(const PrintingPolicy &PP,
+                              MicrosoftMangleContext &MC)
+      : Base(PP.Callbacks), MC(MC), Policy(PP) {
+    Policy.Callbacks = this;
+  }
+  CodeViewLocalScopeCallbacks(const CodeViewLocalScopeCallbacks &) = delete;
+  CodeViewLocalScopeCallbacks &
+  operator=(const CodeViewLocalScopeCallbacks &) = delete;
+
+  /// The policy to print with; it uses these callbacks.
+  const PrintingPolicy &getPolicy() const { return Policy; }
+
+  std::string remapPath(StringRef Path) const override {
+    return Base ? Base->remapPath(Path) : std::string(Path);
+  }
+
+  bool printFunctionLocalScope(raw_ostream &OS,
+                               const NamedDecl *D) const override {
+    // Like MSVC, leave static local variables unqualified.
+    if (!isa<TagDecl>(D))
+      return false;
+    const auto *FD = dyn_cast<FunctionDecl>(D->getDeclContext());
+    if (!FD)
+      return false;
+
+    OS << '`';
+    const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+    if (MD && MD->getParent()->isLambda()) {
+      // Name the closure type as CodeView type records do, e.g. <lambda_1>,
+      // rather than by its source location.
+      const CXXRecordDecl *Lambda = MD->getParent();
+      Lambda->printNestedNameSpecifier(OS, Policy);
+      OS << MC.getLambdaString(Lambda) << "::";
+      FD->printName(OS, Policy);
+    } else {
+      FD->printQualifiedName(OS, Policy);
+    }
+    if (const TemplateArgumentList *TAL = FD->getTemplateSpecializationArgs())
+      printTemplateArgumentList(OS, TAL->asArray(), Policy);
+    OS << '\'';
+
+    unsigned Disc;
+    if (MC.getNextDiscriminator(D, Disc))
+      OS << "::`" << Disc << '\'';
+    OS << "::";
+    return true;
+  }
+};
+} // namespace
 
 /// Returns true if \ref VD is a a holding variable (aka a
 /// VarDecl retrieved using \ref BindingDecl::getHoldingVar).
@@ -3071,24 +3134,39 @@ StringRef CGDebugInfo::getDynamicInitializerName(const VarDecl *VD,
       StubKind == DynamicInitKind::GlobalArrayDestructor)
     return InitFn->getName();
 
-  // Print the normal qualified name for the variable, then break off the last
-  // NNS, and add the appropriate other text. Clang always prints the global
-  // variable name without template arguments, so we can use rsplit("::") and
-  // then recombine the pieces.
+  // Qualify function-local types in template arguments the way MSVC does.
+  // They all appear in the mangled name of InitFn, so their local scope
+  // numbers are already assigned.
+  PrintingPolicy BasePP = getPrintingPolicy();
+  std::optional<CodeViewLocalScopeCallbacks> LocalScopeCB;
+  if (auto *MC =
+          dyn_cast<MicrosoftMangleContext>(&CGM.getCXXABI().getMangleContext()))
+    LocalScopeCB.emplace(BasePP, *MC);
+  const PrintingPolicy &PP = LocalScopeCB ? LocalScopeCB->getPolicy() : BasePP;
+
+  // Print the qualified name for the variable, then break off the last NNS.
+  // Clang always prints the variable name without template arguments, so we
+  // can use rsplit("::") and then recombine the pieces.
   SmallString<128> QualifiedGV;
   StringRef Quals;
   StringRef GVName;
   {
-    llvm::raw_svector_ostream OS(QualifiedGV);
-    VD->printQualifiedName(OS, getPrintingPolicy());
-    std::tie(Quals, GVName) = OS.str().rsplit("::");
+    llvm::raw_svector_ostream QOS(QualifiedGV);
+    VD->printQualifiedName(QOS, PP);
+    std::tie(Quals, GVName) = QOS.str().rsplit("::");
     if (GVName.empty())
       std::swap(Quals, GVName);
   }
 
-  SmallString<128> InitName;
+  // Match MSVC: static data members are fully qualified inside the quotes,
+  // other variables get their scope in front, e.g. ns::`dynamic initializer
+  // for 'var'. Static data member variable templates get both.
+  const bool IsStaticDataMember = VD->isStaticDataMember();
+  const auto *VTSD = dyn_cast<VarTemplateSpecializationDecl>(VD);
+
+  SmallString<256> InitName;
   llvm::raw_svector_ostream OS(InitName);
-  if (!Quals.empty())
+  if (!Quals.empty() && (!IsStaticDataMember || VTSD))
     OS << Quals << "::";
 
   switch (StubKind) {
@@ -3103,14 +3181,9 @@ StringRef CGDebugInfo::getDynamicInitializerName(const VarDecl *VD,
     break;
   }
 
-  OS << GVName;
-
-  // Add any template specialization args.
-  if (const auto *VTpl = dyn_cast<VarTemplateSpecializationDecl>(VD)) {
-    printTemplateArgumentList(OS, VTpl->getTemplateArgs().asArray(),
-                              getPrintingPolicy());
-  }
-
+  OS << (IsStaticDataMember ? StringRef(QualifiedGV) : GVName);
+  if (VTSD)
+    printTemplateArgumentList(OS, VTSD->getTemplateArgs().asArray(), PP);
   OS << '\'';
 
   return internString(OS.str());

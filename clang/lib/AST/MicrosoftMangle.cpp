@@ -209,7 +209,7 @@ public:
   void mangleSEHFinallyBlock(GlobalDecl EnclosingDecl,
                              raw_ostream &Out) override;
   void mangleStringLiteral(const StringLiteral *SL, raw_ostream &Out) override;
-  bool getNextDiscriminator(const NamedDecl *ND, unsigned &disc) {
+  bool getNextDiscriminator(const NamedDecl *ND, unsigned &disc) override {
     const DeclContext *DC = getEffectiveDeclContext(ND);
     if (!DC->isFunctionOrMethod())
       return false;
