@@ -600,24 +600,24 @@ DINode::DIFlags DINode::splitFlags(DIFlags Flags,
   return Flags;
 }
 
-DIScope *DIScope::getScope() const {
+Metadata *DIScope::getRawScope() const {
   if (auto *T = dyn_cast<DIType>(this))
-    return T->getScope();
+    return T->getRawScope();
 
   if (auto *SP = dyn_cast<DISubprogram>(this))
-    return SP->getScope();
+    return SP->getRawScope();
 
   if (auto *LB = dyn_cast<DILexicalBlockBase>(this))
-    return LB->getScope();
+    return LB->getRawScope();
 
   if (auto *NS = dyn_cast<DINamespace>(this))
-    return NS->getScope();
+    return NS->getRawScope();
 
   if (auto *CB = dyn_cast<DICommonBlock>(this))
-    return CB->getScope();
+    return CB->getRawScope();
 
   if (auto *M = dyn_cast<DIModule>(this))
-    return M->getScope();
+    return M->getRawScope();
 
   assert((isa<DIFile>(this) || isa<DICompileUnit>(this)) &&
          "Unhandled type of scope.");

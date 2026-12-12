@@ -548,7 +548,8 @@ public:
   inline std::optional<StringRef> getSource() const;
 
   LLVM_ABI StringRef getName() const;
-  LLVM_ABI DIScope *getScope() const;
+  LLVM_ABI Metadata *getRawScope() const;
+  DIScope *getScope() const { return cast_or_null<DIScope>(getRawScope()); }
 
   /// Return the raw underlying file.
   ///
