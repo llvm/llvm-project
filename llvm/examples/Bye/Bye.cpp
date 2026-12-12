@@ -72,6 +72,10 @@ bool preCodeGenCallback(TargetMachine &, Module &M, raw_pwrite_stream &OS,
 } // namespace
 
 static Error parseArguments(ArrayRef<const char *> Args) {
+  // ParseCommandLineOptions only acts on the options it receives, so empty Args
+  // wouldn't reset any cl::opts. Just keep the defaults.
+  if (Args.empty())
+    return Error::success();
   SmallVector<const char *, 0> Argv = {"Bye"};
   append_range(Argv, Args);
   std::string Msg;
