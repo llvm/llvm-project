@@ -21,11 +21,14 @@
 #include "SIMachineFunctionInfo.h"
 #include "SIPreAllocateWWMRegs.h"
 #include "SISpillUtils.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MFPropsModifier.h"
 #include "llvm/CodeGen/MachineCycleAnalysis.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
+#include "llvm/CodeGen/PseudoSourceValue.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/InitializePasses.h"
 
@@ -469,43 +472,68 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
 
   // TODO: CSR VGPRs will never be spilled to AGPRs. These can probably be
   // handled as SpilledToReg in regular PrologEpilogInserter.
-  const bool HasSGPRSpillToVGPR = TRI->spillSGPRToVGPR() &&
-                                  (HasCSRs || FuncInfo->hasSpilledSGPRs());
-  if (HasSGPRSpillToVGPR) {
-    // Process all SGPR spills before frame offsets are finalized. Ideally SGPRs
-    // are spilled to VGPRs, in which case we can eliminate the stack usage.
-    //
-    // This operates under the assumption that only other SGPR spills are users
-    // of the frame index.
+  const bool HasSGPRSpillToVGPR =
+      TRI->spillSGPRToVGPR() && (HasCSRs || FuncInfo->hasSpilledSGPRs());
 
-    // To track the spill frame indices handled in this pass.
-    BitVector SpillFIs(MFI.getObjectIndexEnd(), false);
+  // Rematerialization during SGPR allocation can orphan spill slots. Track
+  // their references while walking the instructions for spill lowering.
+  SmallDenseSet<int, 8> Unused;
+  for (int FI = 0, E = MFI.getObjectIndexEnd(); FI != E; ++FI) {
+    if (!MFI.isDeadObjectIndex(FI) && MFI.isSpillSlotObjectIndex(FI) &&
+        MFI.getStackID(FI) == TargetStackID::SGPRSpill &&
+        !MFI.isCalleeSavedObjectIndex(FI) &&
+        !FuncInfo->checkIndexInPrologEpilogSGPRSpills(FI))
+      Unused.insert(FI);
+  }
+  for (const auto &Var : MF.getInStackSlotVariableDbgInfo())
+    Unused.erase(Var.getStackSlot());
 
-    // To track the IMPLICIT_DEF insertion point for the lane vgprs.
-    DenseMap<Register, LaneVGPRInsertPt> LaneVGPRDomInstr;
+  BitVector SpillFIs(HasSGPRSpillToVGPR ? MFI.getObjectIndexEnd() : 0, false);
+  DenseMap<Register, LaneVGPRInsertPt> LaneVGPRDomInstr;
+  SmallVector<MachineInstr *> OrdinarySGPRSpills;
+  bool HasStrictWWMRegion = false;
 
-    // Defer ordinary spills until physical CSR spills have reserved their
-    // lane VGPRs and the WWM allocation pool can be selected.
-    SmallVector<MachineInstr *> OrdinarySGPRSpills;
-    bool HasStrictWWMRegion = false;
+  if (HasSGPRSpillToVGPR || !Unused.empty()) {
 
     for (MachineBasicBlock &MBB : MF) {
       for (MachineInstr &MI : llvm::make_early_inc_range(MBB)) {
+        const bool IsSGPRSpill = HasSGPRSpillToVGPR && TII->isSGPRSpill(MI);
+        if (IsSGPRSpill && MI.getOperand(0).isUndef()) {
+          if (Indexes)
+            Indexes->removeMachineInstrFromMaps(MI);
+          MI.eraseFromParent();
+          continue;
+        }
+
+        if (!Unused.empty()) {
+          for (const MachineInstr &BundledMI :
+               make_range(MI.getIterator(), getBundleEnd(MI.getIterator()))) {
+            for (const MachineOperand &MO : BundledMI.operands()) {
+              if (MO.isFI())
+                Unused.erase(MO.getIndex());
+            }
+            for (const MachineMemOperand *MMO : BundledMI.memoperands()) {
+              if (const auto *PSV =
+                      dyn_cast_if_present<FixedStackPseudoSourceValue>(
+                          MMO->getPseudoValue())) {
+                Unused.erase(PSV->getFrameIndex());
+              }
+            }
+          }
+        }
+        if (!HasSGPRSpillToVGPR && Unused.empty())
+          break;
+        if (!HasSGPRSpillToVGPR)
+          continue;
+
         if (MI.getOpcode() == AMDGPU::ENTER_STRICT_WWM ||
             MI.getOpcode() == AMDGPU::ENTER_STRICT_WQM) {
           HasStrictWWMRegion = true;
           continue;
         }
 
-        if (!TII->isSGPRSpill(MI))
+        if (!IsSGPRSpill)
           continue;
-
-        if (MI.getOperand(0).isUndef()) {
-          if (Indexes)
-            Indexes->removeMachineInstrFromMaps(MI);
-          MI.eraseFromParent();
-          continue;
-        }
 
         int FI = TII->getNamedOperand(MI, AMDGPU::OpName::addr)->getIndex();
         assert(MFI.getStackID(FI) == TargetStackID::SGPRSpill);
@@ -533,8 +561,16 @@ bool SILowerSGPRSpills::run(MachineFunction &MF) {
         } else
           OrdinarySGPRSpills.push_back(&MI);
       }
+      if (!HasSGPRSpillToVGPR && Unused.empty())
+        break;
     }
 
+    for (int FI : Unused)
+      MFI.RemoveStackObject(FI);
+    MadeChange = !Unused.empty();
+  }
+
+  if (HasSGPRSpillToVGPR) {
     // Select candidates once, before ordinary lane lowering creates virtual
     // VGPRs and changes the number of registers desired for the WWM pool.
     SmallVector<MCRegister> WWMRegCandidates;
