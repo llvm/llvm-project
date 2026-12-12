@@ -2280,3 +2280,155 @@ declare half @llvm.fabs.f16(half)
 declare void @llvm.assume(i1 noundef)
 
 attributes #0 = { denormal_fpenv(preservesign) }
+
+; https://github.com/llvm/llvm-project/issues/240229
+; A negative denormal constant is a logical zero when the function may flush
+; denormal inputs, so fabs(x) oeq/ole/ugt/une C must not be folded from the
+; sign of C alone. olt and uge are still foldable because they hold for both
+; -0.0 and +0.0.
+
+define i1 @fabs_oeq_neg_denorm_ieee(float %x) denormal_fpenv(ieee|ieee) {
+; CHECK-LABEL: @fabs_oeq_neg_denorm_ieee(
+; CHECK-NEXT:    ret i1 false
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp oeq float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_oeq_neg_denorm_preservesign(float %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: @fabs_oeq_neg_denorm_preservesign(
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[FABS]], -1.401300e-45
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp oeq float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_oeq_neg_denorm_positivezero(float %x) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fabs_oeq_neg_denorm_positivezero(
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[FABS]], -1.401300e-45
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp oeq float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_oeq_neg_denorm_dynamic(float %x) denormal_fpenv(dynamic) {
+; CHECK-LABEL: @fabs_oeq_neg_denorm_dynamic(
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[FABS]], -1.401300e-45
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp oeq float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_ole_neg_denorm_preservesign(float %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: @fabs_ole_neg_denorm_preservesign(
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ole float [[FABS]], -1.401300e-45
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp ole float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_ugt_neg_denorm_preservesign(float %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: @fabs_ugt_neg_denorm_preservesign(
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp ugt float [[FABS]], -1.401300e-45
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp ugt float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_une_neg_denorm_preservesign(float %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: @fabs_une_neg_denorm_preservesign(
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp une float [[FABS]], -1.401300e-45
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp une float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_une_neg_denorm_ieee(float %x) denormal_fpenv(ieee|ieee) {
+; CHECK-LABEL: @fabs_une_neg_denorm_ieee(
+; CHECK-NEXT:    ret i1 true
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp une float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+; Still folds: fabs(x) < -0.0 and fabs(x) < +0.0 are both false.
+define i1 @fabs_olt_neg_denorm_preservesign(float %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: @fabs_olt_neg_denorm_preservesign(
+; CHECK-NEXT:    ret i1 false
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp olt float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+; Still folds: fabs(x) u>= -0.0 and fabs(x) u>= +0.0 are both true.
+define i1 @fabs_uge_neg_denorm_positivezero(float %x) denormal_fpenv(ieee|positivezero) {
+; CHECK-LABEL: @fabs_uge_neg_denorm_positivezero(
+; CHECK-NEXT:    ret i1 true
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp uge float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+; Only the input mode of the compared type matters.
+define i1 @fabs_oeq_neg_denorm_float_ieee_double_daz(float %x) denormal_fpenv(ieee|preservesign, float: ieee|ieee) {
+; CHECK-LABEL: @fabs_oeq_neg_denorm_float_ieee_double_daz(
+; CHECK-NEXT:    ret i1 false
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp oeq float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+define i1 @fabs_oeq_neg_denorm_float_daz(float %x) denormal_fpenv(ieee|ieee, float: ieee|preservesign) {
+; CHECK-LABEL: @fabs_oeq_neg_denorm_float_daz(
+; CHECK-NEXT:    [[FABS:%.*]] = call float @llvm.fabs.f32(float [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq float [[FABS]], -1.401300e-45
+; CHECK-NEXT:    ret i1 [[CMP]]
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp oeq float %fabs, f0x80000001
+  ret i1 %cmp
+}
+
+; A normal negative constant is unaffected by the denormal mode.
+define i1 @fabs_oeq_neg_normal_preservesign(float %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: @fabs_oeq_neg_normal_preservesign(
+; CHECK-NEXT:    ret i1 false
+;
+  %fabs = call float @llvm.fabs.f32(float %x)
+  %cmp = fcmp oeq float %fabs, -1.0
+  ret i1 %cmp
+}
+
+define <2 x i1> @fabs_oeq_neg_denorm_preservesign_vec(<2 x float> %x) denormal_fpenv(ieee|preservesign) {
+; CHECK-LABEL: @fabs_oeq_neg_denorm_preservesign_vec(
+; CHECK-NEXT:    [[FABS:%.*]] = call <2 x float> @llvm.fabs.v2f32(<2 x float> [[X:%.*]])
+; CHECK-NEXT:    [[CMP:%.*]] = fcmp oeq <2 x float> [[FABS]], splat (float -1.401300e-45)
+; CHECK-NEXT:    ret <2 x i1> [[CMP]]
+;
+  %fabs = call <2 x float> @llvm.fabs.v2f32(<2 x float> %x)
+  %cmp = fcmp oeq <2 x float> %fabs, splat (float f0x80000001)
+  ret <2 x i1> %cmp
+}
