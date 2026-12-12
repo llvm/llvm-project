@@ -20026,7 +20026,7 @@ void Sema::LoadExternalVTableUses() {
 }
 
 void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                          bool DefinitionRequired) {
+                          bool DefinitionRequired, bool ForOpenMPOffload) {
   // Ignore any vtable uses in unevaluated operands or for classes that do
   // not have a vtable.
   if (!Class->isDynamicClass() || Class->isDependentContext() ||
@@ -20035,7 +20035,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
   // Do not mark as used if compiling for the device outside of the target
   // region.
   if (TUKind != TU_Prefix && LangOpts.OpenMP && LangOpts.OpenMPIsTargetDevice &&
-      !OpenMP().isInOpenMPDeclareTargetContext() &&
+      !ForOpenMPOffload && !OpenMP().isInOpenMPDeclareTargetContext() &&
       !OpenMP().isInOpenMPTargetExecutionDirective()) {
     if (!DefinitionRequired)
       MarkVirtualMembersReferenced(Loc, Class);

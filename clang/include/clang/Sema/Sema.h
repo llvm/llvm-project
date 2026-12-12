@@ -6142,8 +6142,10 @@ public:
 
   /// Note that the vtable for the given class was used at the
   /// given location.
+  /// \p ForOpenMPOffload marks it even outside a device target region.
   void MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
-                      bool DefinitionRequired = false);
+                      bool DefinitionRequired = false,
+                      bool ForOpenMPOffload = false);
 
   /// Mark the exception specifications of all virtual member functions
   /// in the given class as needed.

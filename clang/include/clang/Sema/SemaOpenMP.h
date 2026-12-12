@@ -29,6 +29,7 @@
 #include "clang/Sema/Ownership.h"
 #include "clang/Sema/SemaBase.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/Frontend/OpenMP/OMP.h.inc"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include <array>
@@ -353,6 +354,21 @@ public:
   /// Report unterminated 'omp declare target' or 'omp begin declare target' at
   /// the end of a compilation unit.
   void DiagnoseUnterminatedOpenMPDeclareTarget();
+
+  /// Mark vtables used for mapped classes that were incomplete when their map
+  /// clause was checked. Returns true if any vtable was marked.
+  bool markDeferredOffloadVTables();
+
+  /// Mapped classes whose vtable marking is deferred, for serialization.
+  ArrayRef<std::pair<CXXRecordDecl *, SourceLocation>>
+  getDeferredOffloadVTables() const {
+    return DeferredOffloadVTables.getArrayRef();
+  }
+
+  /// Add a deferred mapped class read from an AST file.
+  void addDeferredOffloadVTable(CXXRecordDecl *RD, SourceLocation Loc) {
+    DeferredOffloadVTables.try_emplace(RD, Loc);
+  }
 
   /// Searches for the provided declaration name for OpenMP declare target
   /// directive.
@@ -1550,6 +1566,10 @@ private:
 
   /// Number of nested '#pragma omp declare target' directives.
   SmallVector<DeclareTargetContextInfo, 4> DeclareTargetNesting;
+
+  /// Mapped classes incomplete when their map clause was checked.
+  llvm::SmallMapVector<CXXRecordDecl *, SourceLocation, 4>
+      DeferredOffloadVTables;
 
   /// Initialization of data-sharing attributes stack.
   void InitDataSharingAttributesStack();
