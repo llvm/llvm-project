@@ -899,13 +899,15 @@ void ExprEngine::VisitUnaryOperator(const UnaryOperator* U, ExplodedNode *Pred,
     //
     //  Note: technically we do "E == 0", but this is the same in the
     //    transfer functions as "0 == E".
-    if (std::optional<Loc> LV = V.getAs<Loc>()) {
+    if (V.isUnknownOrUndef()) {
+      // Leave `V` unchanged, it will be the result of the expression.
+    } else if (std::optional<Loc> LV = V.getAs<Loc>()) {
       Loc X = svalBuilder.makeNullWithType(Ex->getType());
       V = evalBinOp(State, BO_EQ, *LV, X, U->getType());
     } else if (Ex->getType()->isFloatingType()) {
       // FIXME: handle floating point types.
       V = UnknownVal();
-    } else if (!V.isUnknownOrUndef()) {
+    } else {
       nonloc::ConcreteInt X(getBasicVals().getValue(0, Ex->getType()));
       V = evalBinOp(State, BO_EQ, V.castAs<NonLoc>(), X, U->getType());
     }
