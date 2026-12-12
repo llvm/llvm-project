@@ -1,0 +1,53 @@
+# REQUIRES: aarch64
+# RUN: rm -rf %t && split-file %s %t
+# RUN: llvm-as %t/functions.ll -o %t/functions.o
+# RUN: llvm-mc -filetype=obj -triple=aarch64-unknown-linux-gnu %t/main.s -o %t/main.o
+# RUN: ld.lld -m aarch64elf --lto-linker-scripts -plugin-opt=O2 -save-temps -T %t/script.t \
+# RUN:   -e _start %t/functions.o %t/main.o -o %t/out
+# RUN: llvm-dis %t/out.0.0.preopt.bc -o - | FileCheck %s --check-prefix=IR
+# RUN: llvm-readelf -S -s -W %t/out | FileCheck %s
+
+# IR: define dso_local i32 @callee() #[[CALLEE_ATTR:[0-9]+]] section
+# IR: define dso_local i32 @caller_second() #[[SECOND_ATTR:[0-9]+]] section
+# IR: attributes #[[CALLEE_ATTR]] = { {{.*}}"linker_output_section"=".first"{{.*}} }
+# IR: attributes #[[SECOND_ATTR]] = { {{.*}}"linker_output_section"=".second"{{.*}} }
+
+# CHECK: [ [[FIRST:[0-9]+]]] .first PROGBITS
+# CHECK: [ [[SECOND:[0-9]+]]] .second PROGBITS
+# CHECK: FUNC GLOBAL DEFAULT [[FIRST]] callee
+# CHECK: FUNC GLOBAL DEFAULT [[SECOND]] caller_second
+
+#--- functions.ll
+target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+target triple = "aarch64-unknown-linux-gnu"
+
+define i32 @callee() section ".text.callee" {
+  ret i32 17
+}
+
+define i32 @caller_second() section ".text.caller_second" {
+  ret i32 23
+}
+
+define i32 @caller_unmatched() section ".text.unmatched" {
+  ret i32 31
+}
+
+#--- main.s
+.text
+.section .text.start,"ax",@progbits
+.globl _start
+.type _start,@function
+_start:
+  bl callee
+  bl caller_second
+  bl caller_unmatched
+  ret
+.size _start, .-_start
+
+#--- script.t
+SECTIONS {
+  CLASS(callee) { *(.text.callee) }
+  .first : { CLASS(callee) }
+  .second : { *(.text.caller_second) CLASS(callee) *(.text.start) }
+}

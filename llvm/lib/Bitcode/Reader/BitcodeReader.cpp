@@ -8472,6 +8472,20 @@ Error ModuleSummaryIndexBitcodeReader::parseEntireSummary(unsigned ID) {
       break;
     }
 
+    case bitc::FS_SECTION_INFO: {
+      if (Record.size() < 3)
+        return error("Invalid record");
+      if (Record[1] > Strtab.size() || Record[2] > Strtab.size() - Record[1])
+        return error("Invalid record");
+      uint64_t GUID = Record[0];
+      StringRef OutputSectionName(Strtab.data() + Record[1], Record[2]);
+
+      TheIndex.getOrInsertValueInfo(GUID);
+      auto &Entry = TheIndex.sectionInfos()[GUID];
+      Entry.OutputSectionName = TheIndex.saveString(OutputSectionName);
+      break;
+    }
+
     case bitc::FS_STACK_IDS: { // [n x stackid]
       // Save stack ids in the reader to consult when adding stack ids from the
       // lists in the stack node and alloc node entries.
