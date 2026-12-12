@@ -15102,15 +15102,24 @@ TreeTransform<Derived>::TransformCXXMemberCallExpr(CXXMemberCallExpr *E) {
 
 template <typename Derived>
 ExprResult TreeTransform<Derived>::TransformSourceLocExpr(SourceLocExpr *E) {
+  DeclContext *DC = getSema().CurContext;
+  // Template argument deduction substitutes into a function template's
+  // declaration with the templated declaration, which is dependent, as the
+  // current context. Rebuilding a builtin written outside of it (e.g. in its
+  // return type) in that context would leave the builtin value-dependent
+  // after substitution, so keep its own context.
+  if (getSema().CurrentInstantiationScope && DC->isDependentContext() &&
+      !E->getParentContext()->isDependentContext())
+    DC = E->getParentContext();
+
   bool NeedRebuildFunc = SourceLocExpr::MayBeDependent(E->getIdentKind()) &&
-                         getSema().CurContext != E->getParentContext();
+                         DC != E->getParentContext();
 
   if (!getDerived().AlwaysRebuild() && !NeedRebuildFunc)
     return E;
 
-  return getDerived().RebuildSourceLocExpr(E->getIdentKind(), E->getType(),
-                                           E->getBeginLoc(), E->getEndLoc(),
-                                           getSema().CurContext);
+  return getDerived().RebuildSourceLocExpr(
+      E->getIdentKind(), E->getType(), E->getBeginLoc(), E->getEndLoc(), DC);
 }
 
 template <typename Derived>
