@@ -3528,6 +3528,40 @@ counter's true frequency will need to be provided by the user.
 
 Query for this feature with `__has_builtin(__builtin_readsteadycounter)`.
 
+### `__builtin_is_debugging_enabled`
+
+`__builtin_is_debugging_enabled` reports whether debugging is enabled for the
+current execution context, as defined by the target.
+
+**Syntax**:
+
+```c++
+bool __builtin_is_debugging_enabled();
+```
+
+**Example of Use**:
+
+```c++
+bool debugging() {
+#if __has_builtin(__builtin_is_debugging_enabled)
+  return __builtin_is_debugging_enabled();
+#else
+  return library_provided_fallback();
+#endif
+}
+```
+
+**Description**:
+
+The builtin makes a distinct observation at run time on each call, even if its
+result is unused. Sequenced calls to this builtin retain their relative order. See
+[`llvm.is.debugging.enabled`](https://llvm.org/docs/LangRef.html#llvm-is-debugging-enabled).
+The query runs without calling the operating system or a runtime library.
+
+Check whether the builtin is available for the current compilation target with
+`__has_builtin(__builtin_is_debugging_enabled)`. Calling it on an unsupported
+target is a compile-time error.
+
 ### `__builtin_cpu_supports`
 
 **Syntax**:
