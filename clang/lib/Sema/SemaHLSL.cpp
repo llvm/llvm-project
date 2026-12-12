@@ -3162,6 +3162,19 @@ void SemaHLSL::handleParamModifierAttr(Decl *D, const ParsedAttr &AL) {
     D->addAttr(NewAttr);
 }
 
+void SemaHLSL::handlePreciseAttr(Decl *D, const ParsedAttr &AL) {
+  const LangOptions &LO = SemaRef.getLangOpts();
+  if (LO.FastMath || LO.UnsafeFPMath || LO.AllowFPReassoc || LO.NoHonorNaNs ||
+      LO.NoHonorInfs || LO.NoSignedZero || LO.AllowRecip || LO.ApproxFunc ||
+      LO.getDefaultFPContractMode() != LangOptions::FPM_Off) {
+    Diag(AL.getLoc(), diag::err_hlsl_precise_requires_gis);
+    return;
+  }
+  HLSLPreciseAttr *NewAttr = HLSLPreciseAttr::Create(getASTContext(), AL);
+  if (NewAttr)
+    D->addAttr(NewAttr);
+}
+
 static bool isMatrixType(QualType QT) {
   const Type *Ty = QT->getUnqualifiedDesugaredType();
   return Ty->isDependentType() || Ty->isConstantMatrixType();

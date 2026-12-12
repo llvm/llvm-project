@@ -10004,6 +10004,22 @@ row_major float2x2 myMatrix;
   }];
 }
 
+def HLSLPreciseDocs : Documentation {
+  let Category = DocCatVariable;
+  let Heading = "precise";
+  let Content = [{
+The HLSL ``precise`` keyword can be applied to variables, parameters, fields,
+typedefs, and function return values to request that floating-point computations
+contributing to their values are performed with IEEE-strict semantics.
+
+Clang currently requires IEEE-strict floating-point mode to use ``precise``.
+Enable this mode with ``-Gis`` (``-fno-fast-math -ffp-model=strict``), which
+applies to the whole translation unit.
+
+The full documentation is available here: https://learn.microsoft.com/en-us/windows/win32/direct3dhlsl/dx-graphics-hlsl-variable-syntax
+  }];
+}
+
 def WebAssemblyFuncrefDocs : Documentation {
   let Category = DocCatType;
   let Content = [{
