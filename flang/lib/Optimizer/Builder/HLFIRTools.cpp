@@ -653,7 +653,12 @@ mlir::Value hlfir::genExtent(mlir::Location loc, fir::FirOpBuilder &builder,
         hlfir::getFortranElementOrSequenceType(entity.getType()));
     return computeVariableExtent(loc, builder, entity, seqTy, dim);
   }
-  TODO(loc, "get extent from HLFIR expr without producer holding the shape");
+  auto exprType = mlir::cast<hlfir::ExprType>(entity.getType());
+  int64_t extent = exprType.getShape()[dim];
+  if (extent != hlfir::ExprType::getUnknownExtent())
+    return builder.createIntegerConstant(loc, builder.getIndexType(), extent);
+  mlir::Value shape = hlfir::ShapeOfOp::create(builder, loc, entity.getBase());
+  return hlfir::GetExtentOp::create(builder, loc, shape, dim);
 }
 
 mlir::Value hlfir::genLBound(mlir::Location loc, fir::FirOpBuilder &builder,
