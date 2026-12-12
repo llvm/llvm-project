@@ -11,6 +11,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/StringRef.h"
 #include "llvm/Support/DynamicLibrary.h"
 
 #include "Shared/Debug.h"
@@ -70,6 +72,7 @@ DLWRAP(cuMemFreeHost, 1)
 DLWRAP(cuMemFreeAsync, 2)
 
 DLWRAP(cuMemPrefetchAsync, 4)
+DLWRAP(cuMemPrefetchBatchAsync, 8)
 DLWRAP(cuPointerGetAttribute, 3)
 DLWRAP(cuPointerGetAttributes, 4)
 
@@ -147,6 +150,9 @@ static bool resolveSymbols(llvm::sys::DynamicLibrary &Lib, const char *Name) {
       {"cuDevicePrimaryCtxSetFlags", "cuDevicePrimaryCtxSetFlags_v2"},
   };
 
+  // Set of APIs that might not be supported in older versions of CUDA
+  llvm::DenseSet<llvm::StringRef> OptionalAPIs = {"cuMemPrefetchBatchAsync"};
+
   for (size_t I = 0; I < dlwrap::size(); I++) {
     const char *Sym = dlwrap::symbol(I);
 
@@ -165,8 +171,16 @@ static bool resolveSymbols(llvm::sys::DynamicLibrary &Lib, const char *Name) {
     void *P = Lib.getAddressOfSymbol(Sym);
     if (P == nullptr) {
       ODBG(OLDT_Init) << "Unable to find '" << Sym << "' in '" << Name << "'!";
-      return false;
+
+      // Check if the missing symbol is in the optional list
+      if (!OptionalAPIs.contains(Sym))
+        return false;
+
+      ODBG(OLDT_Init) << "Symbol '" << Sym
+                      << "' is optional, continue without it";
+      continue;
     }
+
     ODBG(OLDT_Init) << "Implementing " << Sym << " with dlsym(" << Sym
                     << ") -> " << P;
 
