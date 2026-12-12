@@ -318,8 +318,7 @@
 /// \param src1
 ///    The A input: ZMM vector of MX INT4 signed values, two per byte.
 /// \param src2
-///    The B input: ZMM vector of MX INT4 unsigned values, two per
-///    byte.
+///    The B input: ZMM vector of MX INT4 unsigned values, two per byte.
 /// \param imm
 ///    Scale group selector, formed from \c _MM_ACE_SCALE_A and
 ///    \c _MM_ACE_SCALE_B, optionally ORed with \c _MM_ACE_SCALE_E5M3; all other
