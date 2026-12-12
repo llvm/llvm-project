@@ -272,6 +272,9 @@
 'platform:windows':
   - '/\bWindows\b\i'
 
+'polly':
+  - '\b[Pp]olly\b'
+
 'SYCL':
   - '\b(libsycl|SYCL)\b'
 
