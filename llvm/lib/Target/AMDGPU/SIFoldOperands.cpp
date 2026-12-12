@@ -952,9 +952,14 @@ bool SIFoldOperandsImpl::tryAddToFoldList(
 
       assert(MI->getOperand(1).isDef());
 
-      // Make sure to get the 32-bit version of the commuted opcode.
+      // Make sure to get the 32-bit version of the commuted opcode, and that
+      // it can be encoded: V_ADD_CO_U32_e32 and friends do not exist on GFX10+.
       unsigned MaybeCommutedOpc = MI->getOpcode();
       Op32 = AMDGPU::getVOPe32(MaybeCommutedOpc);
+      if (Op32 == -1 || TII->pseudoToMCOpcode(Op32) == -1) {
+        TII->commuteInstruction(*MI, false, OpNo, CommuteOpNo);
+        return false;
+      }
     }
 
     appendFoldCandidate(FoldList, MI, CommuteOpNo, OpToFold, /*Commuted=*/true,
