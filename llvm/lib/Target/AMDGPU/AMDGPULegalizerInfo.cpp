@@ -1276,31 +1276,44 @@ AMDGPULegalizerInfo::AMDGPULegalizerInfo(const GCNSubtarget &ST_,
     .widenScalarToNextPow2(1, 32);
 
   // TODO: Split s1->s64 during regbankselect for VALU.
-  auto &IToFP = getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
-                    .legalFor({{F32, I32}, {F64, I32}})
-                    .widenScalarFor({{F16, I32}}, changeElementSizeTo(0, F32))
-                    .lowerIf(typeIs(1, I1))
-                    .customFor({{F32, I64}, {F64, I64}});
+  auto &IToFP =
+      getActionDefinitionsBuilder({G_SITOFP, G_UITOFP})
+          .legalFor({{F32, I32}, {F64, I32}})
+          .widenScalarFor({{F16, I32}}, changeElementSizeTo(0, F32))
+          // if we are converting to F32/F64 then src integer must be atleast
+          // I32
+          .widenScalarFor({{F32, I16}, {F64, I16}}, changeElementSizeTo(1, I32))
+          // handling the case for I64 -> F16
+          .widenScalarFor({{F16, I64}}, changeElementSizeTo(0, F32))
+          .lowerIf(typeIs(1, I1))
+          .customFor({{F32, I64}, {F64, I64}});
   if (ST.has16BitInsts())
     IToFP.legalFor({{F16, I16}});
-  IToFP.clampScalar(1, I32, I64)
-      .minScalar(0, F32)
+  IToFP.clampScalar(1, ST.has16BitInsts() ? I16 : I32, I64)
+      .minScalar(0, ST.has16BitInsts() ? F16 : F32)
       .scalarize(0)
-      .widenScalarToNextPow2(1);
+      .widenScalarToNextPow2(1, ST.has16BitInsts() ? 16 : 32);
 
-  auto &FPToI = getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
-                    .legalFor({{I32, F32}, {I32, F64}})
-                    .customFor({{I64, F32}, {I64, F64}})
-                    .widenScalarFor({{I32, F16}}, changeElementSizeTo(1, F32))
-                    .narrowScalarFor({{I64, F16}}, changeElementSizeTo(0, I32))
-                    .widenScalarFor({{I16, BF16}, {I32, BF16}, {I64, BF16}},
-                                    changeElementTo(1, F32));
+  auto &FPToI =
+      getActionDefinitionsBuilder({G_FPTOSI, G_FPTOUI})
+          .legalFor({{I32, F32}, {I32, F64}})
+          .customFor({{I64, F32}, {I64, F64}})
+          .widenScalarFor({{I32, F16}}, changeElementSizeTo(1, F32))
+          // if we are converting from F32/F64 then dest integer must be atleast
+          // I32
+          .widenScalarFor({{I16, F32}, {I16, F64}}, changeElementSizeTo(0, I32))
+          .narrowScalarFor({{I64, F16}}, changeElementSizeTo(0, I32))
+          .widenScalarFor({{I16, BF16}, {I32, BF16}, {I64, BF16}},
+                          changeElementTo(1, F32));
   if (ST.has16BitInsts())
     FPToI.legalFor({{I16, F16}});
   else
     FPToI.minScalar(1, F32);
 
-  FPToI.minScalar(0, I32).widenScalarToNextPow2(0, 32).scalarize(0).lower();
+  FPToI.minScalar(0, ST.has16BitInsts() ? I16 : I32)
+      .widenScalarToNextPow2(0, ST.has16BitInsts() ? 16 : 32)
+      .scalarize(0)
+      .lower();
 
   // clang-format off
   auto &FPToISat = getActionDefinitionsBuilder({G_FPTOSI_SAT, G_FPTOUI_SAT})
