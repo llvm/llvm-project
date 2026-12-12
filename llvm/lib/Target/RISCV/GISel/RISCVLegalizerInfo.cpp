@@ -1627,6 +1627,28 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   if (IsFP && IdxC && *IdxC == 0 && IsLMUL1)
     return true;
 
+  // If the index is a constant that is known to be in the first one, two or
+  // four registers of a register group, only use those registers, so that the
+  // slide below works on a smaller LMUL. This matches getSmallestVTForIndex in
+  // SelectionDAG. A negative index converts to a large unsigned value, so it
+  // is not reduced.
+  if (IdxC && !IsLMUL1) {
+    uint64_t IdxVal = *IdxC;
+    unsigned MinVLMAX = STI.getRealMinVLen() / VecTy.getScalarSizeInBits();
+    LLT SmallerTy;
+    if (IdxVal < MinVLMAX)
+      SmallerTy = LMUL1Ty;
+    else if (IdxVal < MinVLMAX * 2)
+      SmallerTy = LMUL1Ty.multiplyElements(2);
+    else if (IdxVal < MinVLMAX * 4)
+      SmallerTy = LMUL1Ty.multiplyElements(4);
+    if (SmallerTy.isValid() &&
+        TypeSize::isKnownGT(VecTy.getSizeInBits(), SmallerTy.getSizeInBits())) {
+      Vec = MIB.buildExtractSubvector(SmallerTy, Vec, 0).getReg(0);
+      VecTy = SmallerTy;
+    }
+  }
+
   // Slide the requested element down to element 0, using a VL of 1 to avoid
   // processing more elements than needed. If the index is 0, the element is
   // already in place.
@@ -1642,7 +1664,7 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   // vmv.x.s and vfmv.f.s only read element 0, and are only selected for types
   // that fit in one vector register. For a register group, use its low LMUL=1
   // part.
-  if (!IsLMUL1)
+  if (TypeSize::isKnownGT(VecTy.getSizeInBits(), LMUL1Ty.getSizeInBits()))
     Vec = MIB.buildExtractSubvector(LMUL1Ty, Vec, 0).getReg(0);
 
   if (IsFP) {
