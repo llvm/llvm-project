@@ -152,6 +152,11 @@ class LockTest {
     fprintf(stderr, "Starting Test1\n");
     // CHECK: Starting Test1
     Init(5);
+    L(4);
+    Lock2(2, 3);
+    Lock2(3, 2);
+    U(4);
+    // CHECK-NOT: WARNING: ThreadSanitizer:
     print_address("Expecting lock inversion: ", 2, A(0), A(1));
     // CHECK: Expecting lock inversion: [[A1:0x[a-f0-9]*]] [[A2:0x[a-f0-9]*]]
     Lock_0_1();
@@ -287,8 +292,10 @@ class LockTest {
     fprintf(stderr, "Have cycle: 0=>1\n");
     // CHECK-RD: Have cycle: 0=>1
 
+    RL(4);
     RL(2); RL(3); RU(2); RU(3);
     RL(3); RL(2); RU(2); RU(3);
+    RU(4);
     // CHECK-RD: WARNING: ThreadSanitizer: lock-order-inversion
     fprintf(stderr, "Have cycle: 2=>3\n");
     // CHECK-RD: Have cycle: 2=>3

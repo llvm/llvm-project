@@ -30,6 +30,7 @@ struct DDLogicalThread {
   DeadlockDetectorTLS<DDBV> dd;
   DDReport rep;
   bool report_pending;
+  uptr pending_lock;
 };
 
 struct DD final : public DDetector {
@@ -81,6 +82,7 @@ DDLogicalThread* DD::CreateLogicalThread(u64 ctx) {
   lt->ctx = ctx;
   lt->dd.clear();
   lt->report_pending = false;
+  lt->pending_lock = 0;
   return lt;
 }
 
@@ -103,16 +105,22 @@ void DD::MutexEnsureID(DDLogicalThread *lt, DDMutex *m) {
 void DD::MutexBeforeLock(DDCallback *cb,
     DDMutex *m, bool wlock) {
   DDLogicalThread *lt = cb->lt;
+  lt->pending_lock = 0;
   if (lt->dd.empty()) return;  // This will be the first lock held by lt.
-  if (dd.hasAllEdges(&lt->dd, m->id)) return;  // We already have all edges.
   SpinMutexLock lk(&mtx);
   MutexEnsureID(lt, m);
   if (dd.isHeld(&lt->dd, m->id))
     return;  // FIXME: allow this only for recursive locks.
+  if (dd.hasAllEdges(&lt->dd, m->id)) {
+    lt->pending_lock = m->id;
+    return;
+  }
   if (dd.onLockBefore(&lt->dd, m->id)) {
     // Actually add this edge now so that we have all the stack traces.
-    dd.addEdges(&lt->dd, m->id, cb->Unwind(), cb->UniqueTid());
+    dd.addEdges(&lt->dd, m->id, 0, cb->UniqueTid(),
+                [cb] { return cb->Unwind(); });
     ReportDeadlock(cb, m);
+    lt->pending_lock = m->id;
   }
 }
 
@@ -126,6 +134,10 @@ void DD::ReportDeadlock(DDCallback *cb, DDMutex *m) {
     return;
   }
   CHECK_EQ(m->id, path[0]);
+  const DeadlockDetector<DDBV>::Edge* cycle[ARRAY_SIZE(path)];
+  len = dd.findGuardedCycle(&lt->dd, m->id, cycle, ARRAY_SIZE(cycle), path);
+  if (!len)
+    return;
   lt->report_pending = true;
   len = Min<uptr>(len, DDReport::kMaxLoopSize);
   DDReport *rep = &lt->rep;
@@ -136,40 +148,43 @@ void DD::ReportDeadlock(DDCallback *cb, DDMutex *m) {
     DDMutex *m0 = (DDMutex*)dd.getData(from);
     DDMutex *m1 = (DDMutex*)dd.getData(to);
 
-    u32 stk_from = 0, stk_to = 0;
-    int unique_tid = 0;
-    dd.findEdge(from, to, &stk_from, &stk_to, &unique_tid);
-    // Printf("Edge: %zd=>%zd: %u/%u T%d\n", from, to, stk_from, stk_to,
-    //    unique_tid);
-    rep->loop[i].thr_ctx = unique_tid;
+    rep->loop[i].thr_ctx = cycle[i]->unique_tid;
     rep->loop[i].mtx_ctx0 = m0->ctx;
     rep->loop[i].mtx_ctx1 = m1->ctx;
-    rep->loop[i].stk[0] = stk_to;
-    rep->loop[i].stk[1] = stk_from;
+    rep->loop[i].stk[0] = cycle[i]->stk_to;
+    rep->loop[i].stk[1] = cycle[i]->stk_from;
   }
 }
 
 void DD::MutexAfterLock(DDCallback *cb, DDMutex *m, bool wlock, bool trylock) {
   DDLogicalThread *lt = cb->lt;
+  uptr pending_lock = lt->pending_lock;
+  lt->pending_lock = 0;
   u32 stk = 0;
   if (flags.second_deadlock_stack)
     stk = cb->Unwind();
   // Printf("T%p MutexLock:   %zx stk %u\n", lt, m->id, stk);
-  if (dd.onFirstLock(&lt->dd, m->id, stk))
+  if (dd.onFirstLock(&lt->dd, m->id, stk, wlock))
     return;
-  if (dd.onLockFast(&lt->dd, m->id, stk))
+  if (!trylock && pending_lock && pending_lock == m->id) {
+    dd.onLockFast(&lt->dd, m->id, stk, wlock, true);
     return;
+  }
 
   SpinMutexLock lk(&mtx);
   MutexEnsureID(lt, m);
+  if (dd.onLockFast(&lt->dd, m->id, stk, wlock))
+    return;
   if (wlock)  // Only a recursive rlock may be held.
     CHECK(!dd.isHeld(&lt->dd, m->id));
   if (!trylock)
-    dd.addEdges(&lt->dd, m->id, stk ? stk : cb->Unwind(), cb->UniqueTid());
-  dd.onLockAfter(&lt->dd, m->id, stk);
+    dd.addEdges(&lt->dd, m->id, stk, cb->UniqueTid(),
+                [cb] { return cb->Unwind(); });
+  dd.onLockAfter(&lt->dd, m->id, stk, wlock);
 }
 
 void DD::MutexBeforeUnlock(DDCallback *cb, DDMutex *m, bool wlock) {
+  cb->lt->pending_lock = 0;
   // Printf("T%p MutexUnLock: %zx\n", cb->lt, m->id);
   dd.onUnlock(&cb->lt->dd, m->id);
 }

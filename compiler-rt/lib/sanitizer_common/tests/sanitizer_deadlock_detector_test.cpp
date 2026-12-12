@@ -133,6 +133,66 @@ TEST(DeadlockDetector, BasicTest) {
   RunBasicTest<BV4>();
 }
 
+TEST(DeadlockDetector, GateLocks) {
+  for (bool first_write : {false, true}) {
+    for (bool second_write : {false, true}) {
+      ScopedDD<BV1> sdd;
+      auto& detector = *sdd.dp;
+      auto& tls = sdd.dtls;
+      uptr gate = detector.newNode(0);
+      uptr first = detector.newNode(1);
+      uptr second = detector.newNode(2);
+      detector.onLock(&tls, gate, 0, first_write);
+      detector.onLock(&tls, first);
+      detector.onLock(&tls, second);
+      tls.clear();
+      detector.onLock(&tls, gate, 0, second_write);
+      detector.onLock(&tls, second);
+      EXPECT_EQ(!first_write && !second_write, detector.onLock(&tls, first));
+    }
+  }
+}
+
+TEST(DeadlockDetector, GateAlternativePath) {
+  ScopedDD<BV1> sdd;
+  auto& detector = *sdd.dp;
+  auto& tls = sdd.dtls;
+  uptr gate = detector.newNode(0);
+  uptr first = detector.newNode(1);
+  uptr second = detector.newNode(2);
+  uptr third = detector.newNode(3);
+  detector.onLockAfter(&tls, gate);
+  detector.onLockAfter(&tls, first);
+  detector.addEdges(&tls, second, 0, 0);
+  tls.clear();
+  detector.onLockAfter(&tls, first);
+  detector.addEdges(&tls, third, 0, 0);
+  tls.clear();
+  detector.onLockAfter(&tls, third);
+  detector.addEdges(&tls, second, 0, 0);
+  tls.clear();
+  detector.onLockAfter(&tls, gate);
+  detector.onLockAfter(&tls, second);
+  detector.addEdges(&tls, first, 0, 0);
+
+  const DeadlockDetector<BV1>::Edge* cycle[3];
+  EXPECT_EQ(0U, detector.findGuardedCycle(&tls, first, cycle, 2));
+  ASSERT_EQ(3U, detector.findGuardedCycle(&tls, first, cycle, 3));
+  EXPECT_EQ(third % detector.size(), cycle[1]->from);
+
+  tls.clear();
+  detector.onLockAfter(&tls, first);
+  EXPECT_FALSE(detector.hasAllEdges(&tls, second));
+  detector.addEdges(&tls, second, 17, 0);
+  EXPECT_TRUE(detector.hasAllEdges(&tls, second));
+  tls.clear();
+  detector.onLockAfter(&tls, gate);
+  detector.onLockAfter(&tls, second);
+  ASSERT_EQ(2U,
+            detector.findGuardedCycle(&tls, first, cycle, ARRAY_SIZE(cycle)));
+  EXPECT_EQ(17U, cycle[0]->stk_to);
+}
+
 template <class BV>
 void RunRemoveNodeTest() {
   ScopedDD<BV> sdd;
@@ -455,8 +515,6 @@ void RunRemoveEdgesTest() {
   DeadlockDetector<BV> &d = *sdd.dp;
   DeadlockDetectorTLS<BV> &dtls = sdd.dtls;
   vector<uptr> node(BV::kSize);
-  u32 stk_from = 0, stk_to = 0;
-  int unique_tid = 0;
   for (size_t i = 0; i < BV::kSize; i++)
     node[i] = d.newNode(0);
 
@@ -464,10 +522,10 @@ void RunRemoveEdgesTest() {
     EXPECT_FALSE(d.onLock(&dtls, node[i], i + 1));
   for (size_t i = 0; i < BV::kSize; i++) {
     for (uptr j = i + 1; j < BV::kSize; j++) {
-      EXPECT_TRUE(
-          d.findEdge(node[i], node[j], &stk_from, &stk_to, &unique_tid));
-      EXPECT_EQ(stk_from, i + 1);
-      EXPECT_EQ(stk_to, j + 1);
+      const auto* edge = d.findEdge(node[i], node[j]);
+      ASSERT_NE(nullptr, edge);
+      EXPECT_EQ(edge->stk_from, i + 1);
+      EXPECT_EQ(edge->stk_to, j + 1);
     }
   }
   EXPECT_EQ(d.testOnlyGetEpoch(), d.size());
@@ -481,13 +539,14 @@ void RunRemoveEdgesTest() {
   for (size_t i = 0; i < BV::kSize; i++) {
     for (uptr j = i + 1; j < BV::kSize; j++) {
       if ((i % 2) || (j % 2))
-        EXPECT_FALSE(
-            d.findEdge(node[i], node[j], &stk_from, &stk_to, &unique_tid));
+        EXPECT_EQ(nullptr, d.findEdge(node[i], node[j]));
       else
-        EXPECT_TRUE(
-            d.findEdge(node[i], node[j], &stk_from, &stk_to, &unique_tid));
+        EXPECT_NE(nullptr, d.findEdge(node[i], node[j]));
     }
   }
+  const auto* edge = d.findEdge(node[0], node[2]);
+  ASSERT_NE(nullptr, edge);
+  EXPECT_EQ(nullptr, edge->held);
 }
 
 TEST(DeadlockDetector, RemoveEdgesTest) {
