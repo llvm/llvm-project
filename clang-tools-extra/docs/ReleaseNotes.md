@@ -281,6 +281,11 @@ infrastructure are described first, followed by tool-specific sections.
     available. This leads to faster analysis, but the trade-off is more false
     positives (when has value checks involve correlated variables or ORs).
 
+- Fixed false positives in {doc}`concurrency-mt-unsafe
+  <clang-tidy/checks/concurrency/mt-unsafe>` when calling functions with
+  internal linkage (such as those in anonymous namespaces or declared `static`)
+  that share a name with an unsafe library function.
+
 - Improved {doc}`cppcoreguidelines-missing-std-forward
   <clang-tidy/checks/cppcoreguidelines/missing-std-forward>` check by diagnosing
   unforwarded `auto&&` parameters in C++20 abbreviated function templates.
