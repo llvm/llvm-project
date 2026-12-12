@@ -485,6 +485,10 @@ bool matchAndClearOneLane(MachineInstr &MI, MachineRegisterInfo &MRI,
   }
   if (!ZeroLane)
     return false;
+  // Clearing the upper lane of a two-element vector keeps its low half, which
+  // the and_keep_low_bits rules turn into a cheaper fmov.
+  if (Ty.getNumElements() == 2 && *ZeroLane == 1)
+    return false;
   MatchInfo = {MI.getOperand(1).getReg(), *ZeroLane};
   return true;
 }

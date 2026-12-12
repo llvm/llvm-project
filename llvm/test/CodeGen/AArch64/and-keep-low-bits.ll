@@ -111,10 +111,15 @@ define <16 x i8> @and_v16i8_keep_low_32(<16 x i8> %a) {
 
 ; <2 x i64> keeping lane 0 is handled by the lane-clearing combine.
 define <2 x i64> @and_v2i64_keep_low_64(<2 x i64> %a) {
-; CHECK-LABEL: and_v2i64_keep_low_64:
-; CHECK:       // %bb.0:
-; CHECK-NEXT:    mov v0.d[1], xzr
-; CHECK-NEXT:    ret
+; CHECK-SD-LABEL: and_v2i64_keep_low_64:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    mov v0.d[1], xzr
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: and_v2i64_keep_low_64:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    fmov d0, d0
+; CHECK-GI-NEXT:    ret
   %r = and <2 x i64> %a, <i64 -1, i64 0>
   ret <2 x i64> %r
 }
@@ -201,4 +206,59 @@ define <4 x i32> @keep_low_64_or(<4 x i32> %a, <4 x i32> %b) {
   %lo = and <4 x i32> %a, <i32 -1, i32 -1, i32 0, i32 0>
   %r = or <4 x i32> %lo, %b
   ret <4 x i32> %r
+}
+
+; Keeping the low 32 bits of a 64-bit vector: mov v.s[1], wzr.
+
+define <2 x i32> @and_v2i32_keep_low_32(<2 x i32> %a) {
+; CHECK-SD-LABEL: and_v2i32_keep_low_32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-SD-NEXT:    mov v0.s[1], wzr
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: and_v2i32_keep_low_32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-GI-NEXT:    fmov s0, s0
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-GI-NEXT:    ret
+  %r = and <2 x i32> %a, <i32 -1, i32 0>
+  ret <2 x i32> %r
+}
+
+define <4 x i16> @and_v4i16_keep_low_32(<4 x i16> %a) {
+; CHECK-SD-LABEL: and_v4i16_keep_low_32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-SD-NEXT:    mov v0.s[1], wzr
+; CHECK-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: and_v4i16_keep_low_32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-GI-NEXT:    fmov s0, s0
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-GI-NEXT:    ret
+  %r = and <4 x i16> %a, <i16 -1, i16 -1, i16 0, i16 0>
+  ret <4 x i16> %r
+}
+
+define <8 x i8> @and_v8i8_keep_low_32(<8 x i8> %a) {
+; CHECK-SD-LABEL: and_v8i8_keep_low_32:
+; CHECK-SD:       // %bb.0:
+; CHECK-SD-NEXT:    movi d1, #0x000000ffffffff
+; CHECK-SD-NEXT:    and v0.8b, v0.8b, v1.8b
+; CHECK-SD-NEXT:    ret
+;
+; CHECK-GI-LABEL: and_v8i8_keep_low_32:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-GI-NEXT:    fmov s0, s0
+; CHECK-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-GI-NEXT:    ret
+  %r = and <8 x i8> %a, <i8 -1, i8 -1, i8 -1, i8 -1, i8 0, i8 0, i8 0, i8 0>
+  ret <8 x i8> %r
 }
