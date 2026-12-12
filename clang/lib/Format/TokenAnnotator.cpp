@@ -508,8 +508,10 @@ private:
           //   auto my_lambda = MACRO((Type *type, int i) { .. body .. });
           for (FormatToken *Tok = &OpeningParen; Tok != CurrentToken;
                Tok = Tok->Next) {
-            if (Tok->is(TT_BinaryOperator) && Tok->isPointerOrReference())
+            if (Tok->is(TT_BinaryOperator) && !Tok->isTypeFinalized() &&
+                Tok->isPointerOrReference()) {
               Tok->setType(TT_PointerOrReference);
+            }
           }
         }
 
