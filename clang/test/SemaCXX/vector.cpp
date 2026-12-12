@@ -559,6 +559,34 @@ void use() {
 }
 } // namespace PR48540
 
+namespace GH111301 {
+typedef int v4i __attribute__((vector_size(16)));
+typedef float v4f __attribute__((vector_size(16)));
+
+template <typename T> v4i sub(v4i v, T t) {
+  // expected-error@+1 {{cannot convert between vector and non-scalar values ('v4i' (vector of 4 'int' values) and '_Complex double')}}
+  return v - t;
+}
+template <typename T> v4i mul(v4i v, T t) {
+  // expected-error@+1 {{cannot convert between vector and non-scalar values ('_Complex double' and 'v4i' (vector of 4 'int' values))}}
+  return t * v;
+}
+
+void use(v4i v, v4f f, _Complex double c, bool b) {
+  (void)sub(v, 1);
+  // expected-note@+1 {{in instantiation of function template specialization 'GH111301::sub<_Complex double>' requested here}}
+  (void)sub(v, c);
+  // expected-note@+1 {{in instantiation of function template specialization 'GH111301::mul<_Complex double>' requested here}}
+  (void)mul(v, c);
+  (void)(v + c);     // expected-error {{cannot convert between vector and non-scalar values ('v4i' (vector of 4 'int' values) and '_Complex double')}}
+  (void)(v == c);    // expected-error {{cannot convert between vector and non-scalar values}}
+  (void)(v && c);    // expected-error {{cannot convert between vector and non-scalar values}}
+  (void)(b ? v : c); // expected-error {{cannot convert between vector and non-scalar values}}
+  (void)(f + c);     // expected-error {{cannot convert between vector and non-scalar values ('v4f' (vector of 4 'float' values) and '_Complex double')}}
+  v += c;            // expected-error {{cannot convert between vector and non-scalar values}}
+}
+} // namespace GH111301
+
 #if __cplusplus >= 201703L // C++17 or later
 namespace PR180563 {
 typedef int __attribute__((vector_size(8))) v_int;
