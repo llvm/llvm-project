@@ -98,6 +98,22 @@
     ret void
   }
 
+  define void @load_common_ptr_across_kcfi_bundle_no_opt(ptr %p) #0 {
+  entry:
+    %f1 = load volatile ptr, ptr %p, align 8
+    call void %f1() [ "kcfi"(i32 12345678) ]
+    %f2 = load volatile ptr, ptr %p, align 8
+    ret void
+  }
+
+  define void @load_common_ptr_across_kcfi_bundle_csr(ptr %p) #0 {
+  entry:
+    %f1 = load volatile ptr, ptr %p, align 8
+    call void %f1() [ "kcfi"(i32 12345678) ]
+    %f2 = load volatile ptr, ptr %p, align 8
+    ret void
+  }
+
   attributes #0 = { optsize "target-features"="+c" }
 
 ...
@@ -326,5 +342,66 @@ body:             |
     dead renamable $x11 = LD renamable $x10, 800 :: (volatile load (s64) from %ir.0)
     dead renamable $x10 = LD killed renamable $x10, 808 :: (volatile load (s64) from %ir.1)
     PseudoRET
+
+...
+---
+name:            load_common_ptr_across_kcfi_bundle_no_opt
+body:             |
+  bb.0:
+    liveins: $x8, $x9, $x18
+
+    ; CHECK-LABEL: name: load_common_ptr_across_kcfi_bundle_no_opt
+    ; CHECK: liveins: $x8, $x9, $x18
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: renamable $x11 = LD renamable $x18, 8 :: (volatile load (s64) from %ir.p)
+    ; CHECK-NEXT: BUNDLE implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31, implicit-def dead $x1, implicit-def $x2, implicit killed $x11 {
+    ; CHECK-NEXT:   KCFI_CHECK $x11, 12345678, implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31
+    ; CHECK-NEXT:   PseudoCALLIndirect killed $x11, csr_ilp32_lp64, implicit-def dead $x1, implicit-def $x2
+    ; CHECK-NEXT: }
+    ; CHECK-NEXT: dead renamable $x11 = LD killed renamable $x18, 0 :: (volatile load (s64) from %ir.p)
+    ; CHECK-NEXT: PseudoRET implicit $x8, implicit $x9
+    renamable $x11 = LD renamable $x18, 8 :: (volatile load (s64) from %ir.p)
+    BUNDLE implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31, implicit-def dead $x1, implicit-def $x2, implicit killed $x11 {
+      KCFI_CHECK $x11, 12345678, implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31
+      PseudoCALLIndirect killed $x11, csr_ilp32_lp64, implicit-def dead $x1, implicit-def $x2
+    }
+    dead renamable $x11 = LD killed renamable $x18, 0 :: (volatile load (s64) from %ir.p)
+    PseudoRET implicit $x8, implicit $x9
+
+...
+---
+name:            load_common_ptr_across_kcfi_bundle_csr
+stack:
+  - { id: 0, type: spill-slot, offset: -8, size: 8, alignment: 8, callee-saved-register: '$x8' }
+body:             |
+  bb.0:
+    liveins: $x8, $x9, $x18
+
+    ; CHECK-LABEL: name: load_common_ptr_across_kcfi_bundle_csr
+    ; CHECK: liveins: $x8, $x9, $x18
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: $x2 = frame-setup ADDI $x2, -16
+    ; CHECK-NEXT: frame-setup SD killed $x8, $x2, 8 :: (store (s64) into %stack.0)
+    ; CHECK-NEXT: $x8 = ADDI $x18, 0
+    ; CHECK-NEXT: renamable $x11 = LD $x8, 8 :: (volatile load (s64) from %ir.p)
+    ; CHECK-NEXT: BUNDLE implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31, implicit-def dead $x1, implicit-def $x2, implicit killed $x11 {
+    ; CHECK-NEXT:   KCFI_CHECK $x11, 12345678, implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31
+    ; CHECK-NEXT:   PseudoCALLIndirect killed $x11, csr_ilp32_lp64, implicit-def dead $x1, implicit-def $x2
+    ; CHECK-NEXT: }
+    ; CHECK-NEXT: dead renamable $x11 = LD killed $x8, 0 :: (volatile load (s64) from %ir.p)
+    ; CHECK-NEXT: $x8 = frame-destroy LD $x2, 8 :: (load (s64) from %stack.0)
+    ; CHECK-NEXT: $x2 = frame-destroy ADDI $x2, 16
+    ; CHECK-NEXT: PseudoRET implicit $x9
+    $x2 = frame-setup ADDI $x2, -16
+    frame-setup SD killed $x8, $x2, 8 :: (store (s64) into %stack.0)
+    renamable $x11 = LD renamable $x18, 8 :: (volatile load (s64) from %ir.p)
+    BUNDLE implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31, implicit-def dead $x1, implicit-def $x2, implicit killed $x11 {
+      KCFI_CHECK $x11, 12345678, implicit-def $x6, implicit-def $x7, implicit-def $x28, implicit-def $x29, implicit-def $x30, implicit-def $x31
+      PseudoCALLIndirect killed $x11, csr_ilp32_lp64, implicit-def dead $x1, implicit-def $x2
+    }
+    dead renamable $x11 = LD killed renamable $x18, 0 :: (volatile load (s64) from %ir.p)
+    $x8 = frame-destroy LD $x2, 8 :: (load (s64) from %stack.0)
+    $x2 = frame-destroy ADDI $x2, 16
+    PseudoRET implicit $x9
 
 ...
