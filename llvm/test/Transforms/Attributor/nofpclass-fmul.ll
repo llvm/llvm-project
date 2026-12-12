@@ -1348,6 +1348,114 @@ define float @ret_fmul__no_pzero_psub_pnorm__no_pinf_psub_pnorm(float nofpclass(
   ret float %fmul
 }
 
+define float @ret_fmul_neg_square_f32(float noundef %arg) {
+; CHECK-LABEL: define noundef nofpclass(pinf pzero psub pnorm) float @ret_fmul_neg_square_f32(
+; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
+define float @ret_fmul_neg_square_commuted_f32(float noundef %arg) {
+; CHECK-LABEL: define noundef nofpclass(pinf pzero psub pnorm) float @ret_fmul_neg_square_commuted_f32(
+; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[ARG]], [[NEG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %arg, %neg
+  ret float %fmul
+}
+
+define float @ret_fmul_neg_square_f32_maybe_undef(float %arg) {
+; CHECK-LABEL: define float @ret_fmul_neg_square_f32_maybe_undef(
+; CHECK-SAME: float [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
+define float @ret_fmul_neg_square_f32__mode_ieee_positivezero(float noundef %arg) #2 {
+; CHECK-LABEL: define noundef nofpclass(pinf psub pnorm) float @ret_fmul_neg_square_f32__mode_ieee_positivezero(
+; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
+define float @ret_fmul_neg_square_f32__mode_positivezero_positivezero(float noundef %arg) #4 {
+; CHECK-LABEL: define noundef nofpclass(pinf psub pnorm) float @ret_fmul_neg_square_f32__mode_positivezero_positivezero(
+; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR5]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
+define float @ret_fmul_neg_square_f32__mode_positivezero_ieee(float noundef %arg) #6 {
+; CHECK-LABEL: define noundef nofpclass(pinf psub pnorm) float @ret_fmul_neg_square_f32__mode_positivezero_ieee(
+; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR8]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
+define float @ret_fmul_neg_square_f32__mode_ieee_preservesign(float noundef %arg) #1 {
+; CHECK-LABEL: define noundef nofpclass(pinf pzero psub pnorm) float @ret_fmul_neg_square_f32__mode_ieee_preservesign(
+; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR2]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
+define float @ret_fmul_neg_square_f32_src_no_nan(float noundef nofpclass(nan) %arg) {
+; CHECK-LABEL: define noundef nofpclass(nan pinf pzero psub pnorm) float @ret_fmul_neg_square_f32_src_no_nan(
+; CHECK-SAME: float noundef nofpclass(nan) [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fneg float [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fneg float %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
+define float @ret_fmul_fsub_pzero_not_neg_square(float noundef %arg) {
+; CHECK-LABEL: define noundef float @ret_fmul_fsub_pzero_not_neg_square(
+; CHECK-SAME: float noundef [[ARG:%.*]]) #[[ATTR0]] {
+; CHECK-NEXT:    [[NEG:%.*]] = fsub float 0.000000e+00, [[ARG]]
+; CHECK-NEXT:    [[FMUL:%.*]] = fmul float [[NEG]], [[ARG]]
+; CHECK-NEXT:    ret float [[FMUL]]
+;
+  %neg = fsub float 0.0, %arg
+  %fmul = fmul float %neg, %arg
+  ret float %fmul
+}
+
 attributes #0 = { denormal_fpenv(ieee|ieee) }
 attributes #1 = { denormal_fpenv(ieee|preservesign) }
 attributes #2 = { denormal_fpenv(ieee|positivezero) }
