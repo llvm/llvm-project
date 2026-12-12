@@ -1883,6 +1883,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `.mjs` and `.cjs` files by default.
 - Add `NonAnonymous` option to `NamespaceIndentation` to indent declarations inside
   named namespaces while leaving anonymous namespaces unindented.
+- Add `TernaryOperandIndent` option to break a wrapped conditional expression
+  at both operators and indent its operands by `ContinuationIndentWidth`
+  instead of aligning them.
 
 ### libclang
 
