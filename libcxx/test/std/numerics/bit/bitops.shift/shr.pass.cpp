@@ -275,25 +275,5 @@ int main(int, char**) {
   types::for_each(types::unsigned_integer_types{}, test_type);
   types::for_each(types::signed_integer_types{}, test_type);
 
-#if TEST_HAS_BITINT
-  using bitint_types = types::type_list<
-      signed _BitInt(32),
-      unsigned _BitInt(32),
-      signed _BitInt(64),
-      unsigned _BitInt(64)
-#  if __BITINT_MAXWIDTH__ >= 128
-          ,
-      signed _BitInt(128),
-      unsigned _BitInt(128)
-#  endif
-#  if __BITINT_MAXWIDTH__ >= 256
-          ,
-      signed _BitInt(256),
-      unsigned _BitInt(256)
-#  endif
-      >;
-  types::for_each(bitint_types{}, test_type);
-#endif
-
   return 0;
 }

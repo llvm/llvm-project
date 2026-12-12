@@ -30,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <ranges>
 #include <vector>
 #include <type_traits>
@@ -39,10 +40,15 @@
 #include "test_iterators.h"
 #include "type_algorithms.h"
 
+// XFAIL: FROZEN-CXX03-HEADERS-FIXME
+
 static std::vector<int> comparable_data;
 
 template <class ArrayT, class CompareT>
 struct Test {
+  // Some of the checks don't work properly due to truncation when the type
+  // is tiny (e.g. unsigned _BitInt(1)).
+  static const bool arrayT_is_tiny = std::numeric_limits<ArrayT>::digits < 4;
   template <class Iter>
   TEST_CONSTEXPR_CXX20 void operator()() {
     ArrayT arr[] = {
@@ -61,7 +67,7 @@ struct Test {
       assert(base(iter) == arr);
     }
 
-    { // if multiple elements match, return the first match
+    if (!arrayT_is_tiny) { // if multiple elements match, return the first match
       ArrayT data[] = {
           ArrayT(1), ArrayT(2), ArrayT(3), ArrayT(4), ArrayT(5), ArrayT(6), ArrayT(7), ArrayT(5), ArrayT(4)};
       Iter iter = std::find(Iter(std::begin(data)), Iter(std::end(data)), CompareT(5));
@@ -69,13 +75,13 @@ struct Test {
       assert(base(iter) == data + 4);
     }
 
-    { // some element matches
+    if (!arrayT_is_tiny) { // some element matches
       Iter iter = std::find(Iter(arr), Iter(arr + 10), CompareT(6));
       assert(*iter == ArrayT(6));
       assert(base(iter) == arr + 5);
     }
 
-    { // last element matches
+    if (!arrayT_is_tiny) { // last element matches
       Iter iter = std::find(Iter(arr), Iter(arr + 10), CompareT(10));
       assert(*iter == ArrayT(10));
       assert(base(iter) == arr + 9);

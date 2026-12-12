@@ -272,9 +272,9 @@ struct TestTypes {
   struct Test {
     template <class U>
     void operator()() {
-      T a[] = {1, 2, 3, 4, 5, 6};
-      U b[] = {1, 2, 3, 4, 5, 6};
-      assert(std::equal(a, a + 6, b));
+      T a[] = {0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1};
+      U b[] = {0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1};
+      assert(std::equal(a, a + 16, b));
     }
   };
 

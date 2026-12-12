@@ -19,6 +19,7 @@
 #include <numeric>
 
 #include "test_macros.h"
+#include "type_algorithms.h"
 
 //  Users are not supposed to provide template argument lists for
 //  functions in the standard library (there's an exception for min and max)
@@ -34,36 +35,7 @@ void test()
 
 int main(int, char**)
 {
-    test<signed char>();
-    test<short>();
-    test<int>();
-    test<long>();
-    test<long long>();
+  types::for_each(types::integral_types(), []<typename T> { test<T>(); });
 
-    test<std::int8_t>();
-    test<std::int16_t>();
-    test<std::int32_t>();
-    test<std::int64_t>();
-
-    test<unsigned char>();
-    test<unsigned short>();
-    test<unsigned int>();
-    test<unsigned long>();
-    test<unsigned long long>();
-
-    test<std::uint8_t>();
-    test<std::uint16_t>();
-    test<std::uint32_t>();
-    test<std::uint64_t>();
-
-#ifndef TEST_HAS_NO_INT128
-    test<__int128_t>();
-    test<__uint128_t>();
-#endif
-
-    test<char>();
-    test<std::ptrdiff_t>();
-    test<std::size_t>();
-
-    return 0;
+  return 0;
 }

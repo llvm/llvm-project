@@ -94,12 +94,16 @@ constexpr bool test_value_categories() {
 
 constexpr bool test_integer_like_return_types() {
   types::for_each(types::integer_types(), []<typename IntegerType> {
-    std::string s;
-    s.resize_and_overwrite(10, [](char* p, std::size_t n) -> IntegerType {
-      std::fill(p, p + n, 'f');
-      return n;
-    });
-    assert(s.size() == 10);
+    // We cannot run this test for tiny integers like _BitInt(2) that cannot
+    // represent the number 10.
+    if constexpr (requires { IntegerType{10}; }) {
+      std::string s;
+      s.resize_and_overwrite(10, [](char* p, std::size_t n) -> IntegerType {
+        std::fill(p, p + n, 'f');
+        return n;
+      });
+      assert(s.size() == 10);
+    }
   });
   return true;
 }
