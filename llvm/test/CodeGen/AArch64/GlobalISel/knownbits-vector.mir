@@ -519,8 +519,8 @@ body:             |
   ; CHECK-NEXT: %val0:_ KnownBits:0000000000010?10 SignBits:11 IsKnownNeverZero:1
   ; CHECK-NEXT: %cst:_ KnownBits:0000000000001100 SignBits:12 IsKnownNeverZero:1
   ; CHECK-NEXT: %cst_splat:_ KnownBits:0000000000001100 SignBits:12 IsKnownNeverZero:1
-  ; CHECK-NEXT: %mul:_ KnownBits:0000000?????1000 SignBits:7 IsKnownNeverZero:1
-  ; CHECK-NEXT: %copy_mul:_ KnownBits:0000000?????1000 SignBits:7 IsKnownNeverZero:1
+  ; CHECK-NEXT: %mul:_ KnownBits:0000000???0?1000 SignBits:7 IsKnownNeverZero:1
+  ; CHECK-NEXT: %copy_mul:_ KnownBits:0000000???0?1000 SignBits:7 IsKnownNeverZero:1
     %ptr:_(p0) = G_IMPLICIT_DEF
     %unknown:_(<2 x i16>) = G_LOAD %ptr(p0) :: (load (<2 x i16>))
     %mask0:_(i16) = G_CONSTANT i16 4
