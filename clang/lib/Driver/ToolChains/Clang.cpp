@@ -7623,6 +7623,7 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   Args.AddLastArg(CmdArgs, options::OPT_fapinotes_swift_version);
   Args.AddAllArgs(CmdArgs, options::OPT_fsafecxx_apinotes_EQ);
   Args.AddLastArg(CmdArgs, options::OPT_fsafecxx_std_apinotes);
+  Args.AddLastArg(CmdArgs, options::OPT_fsafecxx_no_panic);
 
   if (Args.hasFlag(options::OPT_fswift_version_independent_apinotes,
                    options::OPT_fno_swift_version_independent_apinotes, false))

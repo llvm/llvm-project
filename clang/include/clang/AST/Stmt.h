@@ -554,6 +554,17 @@ protected:
     LLVM_PREFERRED_TYPE(ExprBitfields)
     unsigned : NumExprBits;
 
+    /// Safe C++: the subscript is in a file where the safety feature is on,
+    /// so CodeGen bounds-checks it when the bound is known. ArraySubscriptExpr
+    /// only.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxRuntimeChecks : 1;
+
+    /// Safe C++: the subscript was written 'a[i; unsafe]', which suppresses
+    /// the bounds check. ArraySubscriptExpr only.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxUnsafe : 1;
+
     SourceLocation RBracketLoc;
   };
 
@@ -673,6 +684,12 @@ protected:
     /// overflow sanitization.
     LLVM_PREFERRED_TYPE(bool)
     unsigned ExcludedOverflowPattern : 1;
+
+    /// Safe C++: the operator is in a file where the safety feature is on, so
+    /// CodeGen checks an integer division or remainder for a zero divisor and
+    /// for overflow.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxRuntimeChecks : 1;
 
     SourceLocation OpLoc;
   };

@@ -1812,9 +1812,19 @@ void StmtPrinter::VisitGenericSelectionExpr(GenericSelectionExpr *Node) {
 }
 
 void StmtPrinter::VisitArraySubscriptExpr(ArraySubscriptExpr *Node) {
-  PrintExpr(Node->getLHS());
+  // A Safe C++ subscript of a borrow of a slice dereferences the borrow
+  // implicitly; the dereference is located at its operand.
+  Expr *LHS = Node->getLHS();
+  if (auto *UO = dyn_cast<UnaryOperator>(LHS);
+      UO && UO->getOpcode() == UO_Deref &&
+      UO->getSubExpr()->getType()->isBorrowType() &&
+      UO->getOperatorLoc() == UO->getSubExpr()->getBeginLoc())
+    LHS = UO->getSubExpr();
+  PrintExpr(LHS);
   OS << "[";
   PrintExpr(Node->getRHS());
+  if (Node->isSafeCxxUnsafe())
+    OS << "; unsafe";
   OS << "]";
 }
 
@@ -1902,6 +1912,18 @@ void StmtPrinter::VisitCallExpr(CallExpr *Call) {
   OS << "(";
   PrintCallArgs(Call);
   OS << ")";
+}
+
+/// Whether \p T is 'std2::no_runtime_check', the tag a Safe C++ unsafe
+/// subscript 'x[i; unsafe]' of a class passes to its 'operator[]'.
+static bool isSafeCxxNoRuntimeCheck(QualType T) {
+  const auto *RD = T->getAsCXXRecordDecl();
+  if (!RD || !RD->getIdentifier() ||
+      !RD->getIdentifier()->isStr("no_runtime_check"))
+    return false;
+  const auto *NS = dyn_cast<NamespaceDecl>(RD->getDeclContext());
+  return NS && NS->getIdentifier() && NS->getIdentifier()->isStr("std2") &&
+         NS->getDeclContext()->getRedeclContext()->isTranslationUnit();
 }
 
 static bool isImplicitThis(const Expr *E) {
@@ -2249,12 +2271,21 @@ void StmtPrinter::VisitCXXOperatorCallExpr(CXXOperatorCallExpr *Node) {
   } else if (Kind == OO_Call || Kind == OO_Subscript) {
     PrintExpr(Node->getArg(0));
     OS << (Kind == OO_Call ? '(' : '[');
-    for (unsigned ArgIdx = 1; ArgIdx < Node->getNumArgs(); ++ArgIdx) {
+    unsigned NumArgs = Node->getNumArgs();
+    // Safe C++ 'x[i; unsafe]' passes a trailing 'std2::no_runtime_check'.
+    bool SafeCxxUnsafe =
+        Kind == OO_Subscript && NumArgs > 2 &&
+        isSafeCxxNoRuntimeCheck(Node->getArg(NumArgs - 1)->getType());
+    if (SafeCxxUnsafe)
+      --NumArgs;
+    for (unsigned ArgIdx = 1; ArgIdx < NumArgs; ++ArgIdx) {
       if (ArgIdx > 1)
         OS << ", ";
       if (!isa<CXXDefaultArgExpr>(Node->getArg(ArgIdx)))
         PrintExpr(Node->getArg(ArgIdx));
     }
+    if (SafeCxxUnsafe)
+      OS << "; unsafe";
     OS << (Kind == OO_Call ? ')' : ']');
   } else if (Node->getNumArgs() == 1) {
     OS << getOperatorSpelling(Kind) << ' ';

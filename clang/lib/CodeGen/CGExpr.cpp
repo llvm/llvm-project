@@ -5209,6 +5209,7 @@ LValue CodeGenFunction::EmitArraySubscriptExpr(const ArraySubscriptExpr *E,
 
     if (SanOpts.has(SanitizerKind::ArrayBounds))
       EmitBoundsCheck(E, E->getBase(), Idx, IdxTy, Accessed);
+    EmitSafeCxxBoundsCheck(E, Idx);
 
     // Extend or truncate the index type to 32 or 64-bits.
     if (Promote && Idx->getType() != IntPtrTy)
@@ -7870,14 +7871,12 @@ LValue CodeGenFunction::EmitSafeCxxSliceSubscript(const ArraySubscriptExpr *E) {
       IdxTy->isSignedIntegerOrEnumerationType(), "idxprom");
 
   // A negative index converts to a size_t no less than the length.
-  llvm::Value *InBounds = Builder.CreateICmpULT(Idx, Length, "slice.inbounds");
-  llvm::BasicBlock *Cont = createBasicBlock("slice.cont");
-  llvm::BasicBlock *OutOfBounds = createBasicBlock("slice.oob");
-  Builder.CreateCondBr(InBounds, Cont, OutOfBounds);
-  EmitBlock(OutOfBounds);
-  EmitTrapCall(llvm::Intrinsic::trap);
-  Builder.CreateUnreachable();
-  EmitBlock(Cont);
+  if (E->hasSafeCxxRuntimeChecks() && !getLangOpts().SafeCxxNoPanic)
+    EmitSafeCxxRuntimeCheck(
+        Builder.CreateICmpULT(Idx, Length, "slice.inbounds"),
+        E->getIdx()->getExprLoc(),
+        "subscript is out-of-range of type " +
+            E->getBase()->getType().getAsString(getContext().getPrintingPolicy()));
 
   QualType ElemTy = E->getType();
   llvm::Type *ElemLLVMTy = ConvertTypeForMem(ElemTy);
@@ -7886,4 +7885,141 @@ LValue CodeGenFunction::EmitSafeCxxSliceSubscript(const ArraySubscriptExpr *E) {
       getContext().getTypeAlignInChars(ElemTy), "slice.elem");
   return MakeAddrLValue(Elem, ElemTy, Base.getBaseInfo(),
                         CGM.getTBAAAccessInfo(ElemTy));
+}
+
+/// The module's Safe C++ panic routine,
+///   void __safecxx_panic(const char *Message)
+/// which writes the message to stderr, flushes it and aborts, as the panics of
+/// Circle and std2 do. It is defined linkonce_odr in each module that
+/// panics, so no runtime library is needed.
+static llvm::FunctionCallee getSafeCxxPanicFn(CodeGenModule &CGM) {
+  static constexpr llvm::StringLiteral Name = "__safecxx_panic";
+  llvm::Module &M = CGM.getModule();
+  if (llvm::Function *F = M.getFunction(Name))
+    return F;
+
+  llvm::PointerType *PtrTy = CGM.DefaultPtrTy;
+  auto *F = llvm::Function::Create(
+      llvm::FunctionType::get(CGM.VoidTy, {PtrTy}, /*isVarArg=*/false),
+      llvm::GlobalValue::LinkOnceODRLinkage, Name, M);
+  F->setVisibility(llvm::GlobalValue::HiddenVisibility);
+  if (CGM.supportsCOMDAT())
+    F->setComdat(M.getOrInsertComdat(Name));
+  F->setDoesNotReturn();
+  F->setDoesNotThrow();
+  F->addFnAttr(llvm::Attribute::Cold);
+  F->addFnAttr(llvm::Attribute::NoInline);
+
+  llvm::IRBuilder<> B(llvm::BasicBlock::Create(CGM.getLLVMContext(), "entry", F));
+  const llvm::Triple &T = CGM.getTriple();
+  llvm::Value *Stream;
+  if (T.isOSWindows()) {
+    // The UCRT's 'stderr' is '__acrt_iob_func(2)'.
+    llvm::FunctionCallee Iob = M.getOrInsertFunction(
+        "__acrt_iob_func",
+        llvm::FunctionType::get(PtrTy, {CGM.Int32Ty}, /*isVarArg=*/false));
+    Stream = B.CreateCall(Iob, {B.getInt32(2)});
+  } else {
+    StringRef StreamName =
+        T.isOSDarwin() || T.isOSFreeBSD() || T.isOSOpenBSD() ||
+                T.isOSDragonFly()
+            ? "__stderrp"
+            : "stderr";
+    llvm::GlobalVariable *GV = M.getGlobalVariable(StreamName);
+    if (!GV)
+      GV = new llvm::GlobalVariable(M, PtrTy, /*isConstant=*/false,
+                                    llvm::GlobalValue::ExternalLinkage,
+                                    /*Initializer=*/nullptr, StreamName);
+    Stream = B.CreateLoad(PtrTy, GV);
+  }
+  B.CreateCall(M.getOrInsertFunction(
+                   "fputs", llvm::FunctionType::get(CGM.Int32Ty, {PtrTy, PtrTy},
+                                                    /*isVarArg=*/false)),
+               {F->getArg(0), Stream});
+  B.CreateCall(M.getOrInsertFunction(
+                   "fflush", llvm::FunctionType::get(CGM.Int32Ty, {PtrTy},
+                                                     /*isVarArg=*/false)),
+               {Stream});
+  llvm::CallInst *Abort = B.CreateCall(M.getOrInsertFunction(
+      "abort", llvm::FunctionType::get(CGM.VoidTy, /*isVarArg=*/false)));
+  Abort->setDoesNotReturn();
+  B.CreateUnreachable();
+  return F;
+}
+
+void CodeGenFunction::EmitSafeCxxRuntimeCheck(llvm::Value *OK,
+                                              SourceLocation Loc,
+                                              const Twine &Reason) {
+  if (const auto *C = dyn_cast<llvm::ConstantInt>(OK); C && C->isOne())
+    return;
+  llvm::BasicBlock *Cont = createBasicBlock("safecxx.cont");
+  llvm::BasicBlock *Panic = createBasicBlock("safecxx.panic");
+  Builder.CreateCondBr(
+      OK, Cont, Panic,
+      llvm::MDBuilder(getLLVMContext()).createLikelyBranchWeights());
+  EmitBlock(Panic);
+
+  std::string Message;
+  llvm::raw_string_ostream OS(Message);
+  PresumedLoc PLoc = getContext().getSourceManager().getPresumedLoc(Loc);
+  if (PLoc.isValid())
+    OS << PLoc.getFilename() << ':' << PLoc.getLine() << ':'
+       << PLoc.getColumn();
+  OS << '\n';
+  if (CurCodeDecl) {
+    OS << PredefinedExpr::ComputeName(PredefinedIdentKind::PrettyFunction,
+                                      CurCodeDecl);
+    if (const auto *FD = dyn_cast<FunctionDecl>(CurCodeDecl))
+      if (const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
+          FPT && FPT->isSafe())
+        OS << " safe";
+  }
+  OS << '\n' << Reason << '\n';
+  llvm::Constant *Str =
+      CGM.GetAddrOfConstantCString(Message, ".safecxx.panic").getPointer();
+  llvm::CallInst *Call = Builder.CreateCall(getSafeCxxPanicFn(CGM), {Str});
+  Call->setDoesNotReturn();
+  Call->setDoesNotThrow();
+  Builder.CreateUnreachable();
+  EmitBlock(Cont);
+}
+
+void CodeGenFunction::EmitSafeCxxBoundsCheck(const ArraySubscriptExpr *E,
+                                             llvm::Value *Idx) {
+  if (!E->hasSafeCxxRuntimeChecks() || getLangOpts().SafeCxxNoPanic)
+    return;
+  const auto *Decay = dyn_cast<ImplicitCastExpr>(E->getBase()->IgnoreParens());
+  if (!Decay || Decay->getCastKind() != CK_ArrayToPointerDecay)
+    return;
+  const Expr *Array = Decay->getSubExpr();
+  const ConstantArrayType *CAT =
+      getContext().getAsConstantArrayType(Array->getType());
+  if (!CAT)
+    return;
+  uint64_t Bound = CAT->getZExtSize();
+  bool Signed = E->getIdx()->getType()->isSignedIntegerOrEnumerationType();
+  if (const auto *C = dyn_cast<llvm::ConstantInt>(Idx);
+      C && !(Signed && C->isNegative()) && C->getValue().ult(Bound))
+    return;
+
+  // A Safe C++ array '[T; N]' is subscripted through its one field, the
+  // builtin array; the message names the Safe C++ array.
+  QualType ArrayTy = Array->getType();
+  if (const auto *ME = dyn_cast<MemberExpr>(Array->IgnoreParens()))
+    if (const auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl());
+        FD && FD->isImplicit() && isSafeCxxArrayRecord(FD->getParent()))
+      ArrayTy = ME->isArrow() ? ME->getBase()->getType()->getPointeeType()
+                              : ME->getBase()->getType();
+
+  // A negative index converts to a value no less than the bound.
+  unsigned Width = std::max(Idx->getType()->getIntegerBitWidth(),
+                            SizeTy->getIntegerBitWidth());
+  llvm::IntegerType *WideTy = Builder.getIntNTy(Width);
+  llvm::Value *InBounds = Builder.CreateICmpULT(
+      Builder.CreateIntCast(Idx, WideTy, Signed),
+      llvm::ConstantInt::get(WideTy, Bound), "safecxx.inbounds");
+  EmitSafeCxxRuntimeCheck(
+      InBounds, E->getIdx()->getExprLoc(),
+      "subscript is out-of-range of type " +
+          ArrayTy.getAsString(getContext().getPrintingPolicy()));
 }

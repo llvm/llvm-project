@@ -4382,7 +4382,43 @@ void ScalarExprEmitter::EmitUndefinedBehaviorIntegerDivAndRemCheck(
     EmitBinOpCheck(Checks, Ops);
 }
 
+/// Safe C++ panics on an integer division or remainder by zero, and on the
+/// signed overflow of the minimum value divided by -1.
+static void EmitSafeCxxDivChecks(CodeGenFunction &CGF, const BinOpInfo &Ops) {
+  const auto *BO = dyn_cast_or_null<BinaryOperator>(Ops.E);
+  if (!BO || !BO->hasSafeCxxRuntimeChecks() ||
+      CGF.getLangOpts().SafeCxxNoPanic || !Ops.Ty->isIntegerType() ||
+      Ops.isFixedPointOp())
+    return;
+  CGBuilderTy &Builder = CGF.Builder;
+  auto *Ty = cast<llvm::IntegerType>(Ops.RHS->getType());
+  SourceLocation Loc = BO->getOperatorLoc();
+  std::string TyName =
+      Ops.Ty.getAsString(CGF.getContext().getPrintingPolicy());
+  const auto *RHSConst = dyn_cast<llvm::ConstantInt>(Ops.RHS);
+  if (!RHSConst || RHSConst->isZero())
+    CGF.EmitSafeCxxRuntimeCheck(
+        Builder.CreateICmpNE(Ops.RHS, llvm::ConstantInt::get(Ty, 0)), Loc,
+        "cannot divide integer type " + TyName + " by 0");
+
+  if (!Ops.Ty->hasSignedIntegerRepresentation() ||
+      (RHSConst && !RHSConst->isMinusOne()))
+    return;
+  llvm::APInt Min = llvm::APInt::getSignedMinValue(Ty->getBitWidth());
+  if (const auto *LHSConst = dyn_cast<llvm::ConstantInt>(Ops.LHS);
+      LHSConst && LHSConst->getValue() != Min)
+    return;
+  llvm::Value *NoOverflow = Builder.CreateOr(
+      Builder.CreateICmpNE(Ops.LHS, Builder.getInt(Min)),
+      Builder.CreateICmpNE(Ops.RHS, llvm::ConstantInt::getAllOnesValue(Ty)));
+  CGF.EmitSafeCxxRuntimeCheck(NoOverflow, Loc,
+                              "cannot divide " + TyName + " " +
+                                  llvm::toString(Min, 10, /*Signed=*/true) +
+                                  " by -1");
+}
+
 Value *ScalarExprEmitter::EmitDiv(const BinOpInfo &Ops) {
+  EmitSafeCxxDivChecks(CGF, Ops);
   {
     SanitizerDebugLocation SanScope(&CGF,
                                     {SanitizerKind::SO_IntegerDivideByZero,
@@ -4438,6 +4474,7 @@ Value *ScalarExprEmitter::EmitDiv(const BinOpInfo &Ops) {
 }
 
 Value *ScalarExprEmitter::EmitRem(const BinOpInfo &Ops) {
+  EmitSafeCxxDivChecks(CGF, Ops);
   // Rem in C can't be a floating point type: C99 6.5.5p2.
   if ((CGF.SanOpts.has(SanitizerKind::IntegerDivideByZero) ||
        CGF.SanOpts.has(SanitizerKind::SignedIntegerOverflow)) &&

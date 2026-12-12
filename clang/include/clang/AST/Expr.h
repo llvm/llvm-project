@@ -2837,13 +2837,36 @@ public:
       : Expr(ArraySubscriptExprClass, t, VK, OK) {
     SubExprs[LHS] = lhs;
     SubExprs[RHS] = rhs;
+    ArrayOrMatrixSubscriptExprBits.SafeCxxRuntimeChecks = false;
+    ArrayOrMatrixSubscriptExprBits.SafeCxxUnsafe = false;
     ArrayOrMatrixSubscriptExprBits.RBracketLoc = rbracketloc;
     setDependence(computeDependence(this));
   }
 
   /// Create an empty array subscript expression.
   explicit ArraySubscriptExpr(EmptyShell Shell)
-    : Expr(ArraySubscriptExprClass, Shell) { }
+      : Expr(ArraySubscriptExprClass, Shell) {
+    ArrayOrMatrixSubscriptExprBits.SafeCxxRuntimeChecks = false;
+    ArrayOrMatrixSubscriptExprBits.SafeCxxUnsafe = false;
+  }
+
+  /// Safe C++: whether CodeGen bounds-checks this subscript when the bound of
+  /// the array or slice is known. Set for subscripts in a file where the
+  /// safety feature is on, unless written 'a[i; unsafe]'.
+  bool hasSafeCxxRuntimeChecks() const {
+    return ArrayOrMatrixSubscriptExprBits.SafeCxxRuntimeChecks;
+  }
+  void setSafeCxxRuntimeChecks(bool B) {
+    ArrayOrMatrixSubscriptExprBits.SafeCxxRuntimeChecks = B;
+  }
+
+  /// Safe C++: whether the subscript was written 'a[i; unsafe]'.
+  bool isSafeCxxUnsafe() const {
+    return ArrayOrMatrixSubscriptExprBits.SafeCxxUnsafe;
+  }
+  void setSafeCxxUnsafe(bool B) {
+    ArrayOrMatrixSubscriptExprBits.SafeCxxUnsafe = B;
+  }
 
   /// An array access can be written A[4] or 4[A] (both are equivalent).
   /// - getBase() and getIdx() always present the normalized view: A[4].
@@ -4174,6 +4197,7 @@ protected:
   explicit BinaryOperator(EmptyShell Empty) : Expr(BinaryOperatorClass, Empty) {
     BinaryOperatorBits.Opc = BO_Comma;
     BinaryOperatorBits.ExcludedOverflowPattern = false;
+    BinaryOperatorBits.SafeCxxRuntimeChecks = false;
   }
 
 public:
@@ -4334,6 +4358,16 @@ public:
   void setExcludedOverflowPattern(bool B) {
     BinaryOperatorBits.ExcludedOverflowPattern = B;
   }
+  /// Safe C++: whether CodeGen checks this integer division or remainder for
+  /// a zero divisor and for overflow. Set for operators in a file where the
+  /// safety feature is on.
+  bool hasSafeCxxRuntimeChecks() const {
+    return BinaryOperatorBits.SafeCxxRuntimeChecks;
+  }
+  void setSafeCxxRuntimeChecks(bool B) {
+    BinaryOperatorBits.SafeCxxRuntimeChecks = B;
+  }
+
   bool hasExcludedOverflowPattern() const {
     return BinaryOperatorBits.ExcludedOverflowPattern;
   }
@@ -4389,6 +4423,7 @@ protected:
   /// Construct an empty BinaryOperator, SC is CompoundAssignOperator.
   BinaryOperator(StmtClass SC, EmptyShell Empty) : Expr(SC, Empty) {
     BinaryOperatorBits.Opc = BO_MulAssign;
+    BinaryOperatorBits.SafeCxxRuntimeChecks = false;
   }
 
   /// Return the size in bytes needed for the trailing objects.

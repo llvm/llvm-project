@@ -2960,13 +2960,12 @@ public:
   ///
   /// By default, performs semantic analysis to build the new expression.
   /// Subclasses may override this routine to provide different behavior.
-  ExprResult RebuildArraySubscriptExpr(Expr *LHS,
-                                             SourceLocation LBracketLoc,
-                                             Expr *RHS,
-                                             SourceLocation RBracketLoc) {
+  ExprResult RebuildArraySubscriptExpr(Expr *LHS, SourceLocation LBracketLoc,
+                                       Expr *RHS, SourceLocation RBracketLoc,
+                                       bool SafeCxxUnsafe = false) {
     return getSema().ActOnArraySubscriptExpr(/*Scope=*/nullptr, LHS,
-                                             LBracketLoc, RHS,
-                                             RBracketLoc);
+                                             LBracketLoc, RHS, RBracketLoc,
+                                             SafeCxxUnsafe);
   }
 
   /// Build a new matrix single subscript expression.
@@ -14392,7 +14391,8 @@ TreeTransform<Derived>::TransformArraySubscriptExpr(ArraySubscriptExpr *E) {
 
   return getDerived().RebuildArraySubscriptExpr(
       LHS.get(),
-      /*FIXME:*/ E->getLHS()->getBeginLoc(), RHS.get(), E->getRBracketLoc());
+      /*FIXME:*/ E->getLHS()->getBeginLoc(), RHS.get(), E->getRBracketLoc(),
+      E->isSafeCxxUnsafe());
 }
 
 template <typename Derived>

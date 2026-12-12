@@ -2136,6 +2136,12 @@ def fsafecxx_dump_regions : Flag<["-"], "fsafecxx-dump-regions">,
            "and loans of each function definition in a file where the safety "
            "feature is on">,
   MarshallingInfoFlag<LangOpts<"SafeCxxDumpRegions">>;
+def fsafecxx_no_panic : Flag<["-"], "fsafecxx-no-panic">,
+  Group<f_clang_Group>, Visibility<[ClangOption, CC1Option]>,
+  HelpText<"Safe C++: omit the runtime checks that panic, on out-of-bounds "
+           "subscripts of arrays and slices and on integer division by zero "
+           "or overflow">,
+  MarshallingInfoFlag<LangOpts<"SafeCxxNoPanic">>;
 
 defm bounds_safety : BoolFOption<
   "experimental-bounds-safety",

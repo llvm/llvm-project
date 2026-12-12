@@ -4656,9 +4656,18 @@ public:
   /// 'E~length' and 'E~as_pointer' of an array or slice glvalue \p E.
   llvm::Value *EmitSafeCxxLength(const Expr *E);
   llvm::Value *EmitSafeCxxDataPointer(const Expr *E);
-  /// The element 'S[I]' of the slice glvalue \p E's base, trapping when the
-  /// index is out of bounds.
+  /// The element 'S[I]' of the slice glvalue \p E's base, panicking when the
+  /// index is out of bounds unless the subscript is unchecked.
   LValue EmitSafeCxxSliceSubscript(const ArraySubscriptExpr *E);
+  /// Safe C++ runtime check: continues when \p OK is true, and otherwise
+  /// panics. A panic writes "file:line:column", the enclosing function and
+  /// \p Reason, each on its own line, to stderr and aborts.
+  void EmitSafeCxxRuntimeCheck(llvm::Value *OK, SourceLocation Loc,
+                               const Twine &Reason);
+  /// The Safe C++ bounds check of the subscript \p E of an array of known
+  /// bound, whose index \p Idx has been emitted; nothing for other
+  /// subscripts, unchecked ones, or under -fsafecxx-no-panic.
+  void EmitSafeCxxBoundsCheck(const ArraySubscriptExpr *E, llvm::Value *Idx);
   LValue EmitCastLValue(const CastExpr *E);
   LValue EmitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *E);
   LValue EmitOpaqueValueLValue(const OpaqueValueExpr *e);

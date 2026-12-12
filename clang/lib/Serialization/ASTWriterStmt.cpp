@@ -939,6 +939,8 @@ void ASTStmtWriter::VisitArraySubscriptExpr(ArraySubscriptExpr *E) {
   Record.AddStmt(E->getLHS());
   Record.AddStmt(E->getRHS());
   Record.AddSourceLocation(E->getRBracketLoc());
+  Record.push_back(E->hasSafeCxxRuntimeChecks());
+  Record.push_back(E->isSafeCxxUnsafe());
   Code = serialization::EXPR_ARRAY_SUBSCRIPT;
 }
 
@@ -1149,6 +1151,7 @@ void ASTStmtWriter::VisitBinaryOperator(BinaryOperator *E) {
   bool HasFPFeatures = E->hasStoredFPFeatures();
   CurrentPackingBits.addBit(HasFPFeatures);
   CurrentPackingBits.addBit(E->hasExcludedOverflowPattern());
+  CurrentPackingBits.addBit(E->hasSafeCxxRuntimeChecks());
   Record.AddStmt(E->getLHS());
   Record.AddStmt(E->getRHS());
   Record.AddSourceLocation(E->getOperatorLoc());

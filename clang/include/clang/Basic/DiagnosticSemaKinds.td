@@ -4307,6 +4307,9 @@ def err_safecxx_slice_property : Error<
   "%1">;
 def err_safecxx_slice_pointer_cast : Error<
   "cannot convert between slice pointer type %0 and %1">;
+def err_safecxx_unsafe_subscript_tag : Error<
+  "unsafe subscript of class type %0 requires 'std2::no_runtime_check' to be "
+  "defined">;
 def note_safecxx_rel_move : Note<
   "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
   "and destroys the original">;

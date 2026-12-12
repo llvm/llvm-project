@@ -5220,6 +5220,7 @@ BinaryOperator::BinaryOperator(const ASTContext &Ctx, Expr *lhs, Expr *rhs,
          "Use CompoundAssignOperator for compound assignments");
   BinaryOperatorBits.OpLoc = opLoc;
   BinaryOperatorBits.ExcludedOverflowPattern = false;
+  BinaryOperatorBits.SafeCxxRuntimeChecks = false;
   SubExprs[LHS] = lhs;
   SubExprs[RHS] = rhs;
   computeOverflowPatternExclusion(Ctx, this);
@@ -5236,6 +5237,7 @@ BinaryOperator::BinaryOperator(const ASTContext &Ctx, Expr *lhs, Expr *rhs,
     : Expr(CompoundAssignOperatorClass, ResTy, VK, OK) {
   BinaryOperatorBits.Opc = opc;
   BinaryOperatorBits.ExcludedOverflowPattern = false;
+  BinaryOperatorBits.SafeCxxRuntimeChecks = false;
   assert(isCompoundAssignmentOp() &&
          "Use CompoundAssignOperator for compound assignments");
   BinaryOperatorBits.OpLoc = opLoc;

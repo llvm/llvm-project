@@ -17905,10 +17905,13 @@ bool Sema::CheckOverloadedOperatorDeclaration(FunctionDecl *FnDecl) {
       << FnDecl->getDeclName() << NumParams << ErrorKind;
   }
 
+  // Safe C++ allows a multidimensional subscript operator in any language
+  // mode, as std2's 'operator[](self^, size_type, no_runtime_check)' needs.
   if (Op == OO_Subscript && NumParams != 2) {
-    Diag(FnDecl->getLocation(), LangOpts.CPlusPlus23
-                                    ? diag::ext_subscript_overload
-                                    : diag::error_subscript_overload)
+    Diag(FnDecl->getLocation(),
+         LangOpts.CPlusPlus23 || isSafeCxxSafetyOn(FnDecl->getLocation())
+             ? diag::ext_subscript_overload
+             : diag::error_subscript_overload)
         << FnDecl->getDeclName() << (NumParams == 1 ? 0 : 2);
   }
 

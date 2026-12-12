@@ -7650,9 +7650,11 @@ public:
   ExprResult ActOnPostfixUnaryOp(Scope *S, SourceLocation OpLoc,
                                  tok::TokenKind Kind, Expr *Input);
 
+  /// \p SafeCxxUnsafe is true for a Safe C++ unsafe subscript 'x[i; unsafe]',
+  /// which suppresses the runtime bounds check.
   ExprResult ActOnArraySubscriptExpr(Scope *S, Expr *Base, SourceLocation LLoc,
-                                     MultiExprArg ArgExprs,
-                                     SourceLocation RLoc);
+                                     MultiExprArg ArgExprs, SourceLocation RLoc,
+                                     bool SafeCxxUnsafe = false);
   ExprResult CreateBuiltinArraySubscriptExpr(Expr *Base, SourceLocation LLoc,
                                              Expr *Idx, SourceLocation RLoc);
 
@@ -9062,6 +9064,23 @@ public:
   bool CheckSafeCxxSlicePointerConversion(QualType FromType, QualType ToType,
                                           SourceLocation Loc,
                                           SourceRange Range);
+
+  /// Safe C++: records on the subscript \p E, whose '[' is at \p LLoc,
+  /// whether it was written 'x[i; unsafe]' and whether CodeGen bounds-checks
+  /// it: it does when the safety feature is on at \p LLoc and it is not
+  /// unsafe.
+  void markSafeCxxSubscript(ArraySubscriptExpr *E, SourceLocation LLoc,
+                            bool Unsafe);
+
+  /// Safe C++: whether \p Loc is C++ in a file where `#feature on safety` is
+  /// in effect.
+  bool isSafeCxxSafetyOn(SourceLocation Loc) const;
+
+  /// Safe C++: the value 'std2::no_runtime_check{}' passed as the last
+  /// argument of 'operator[]' for the unsafe subscript 'x[i; unsafe]' of the
+  /// class object \p Base; diagnoses and returns an error if that type is
+  /// not declared.
+  ExprResult BuildSafeCxxNoRuntimeCheck(SourceLocation Loc, Expr *Base);
 
   /// Safe C++: the one field of the array type \p Array being defined, the
   /// builtin array `T __elems[N]`, located at \p PointOfInstantiation.

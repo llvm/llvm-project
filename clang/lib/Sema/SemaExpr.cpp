@@ -5234,7 +5234,8 @@ static QualType getDependentArraySubscriptType(Expr *LHS, Expr *RHS,
 ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
                                          SourceLocation lbLoc,
                                          MultiExprArg ArgExprs,
-                                         SourceLocation rbLoc) {
+                                         SourceLocation rbLoc,
+                                         bool SafeCxxUnsafe) {
 
   if (base && !base->getType().isNull() &&
       base->hasPlaceholderType(BuiltinType::ArraySection)) {
@@ -5367,10 +5368,12 @@ ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
       (base->isTypeDependent() ||
        Expr::hasAnyTypeDependentArguments(ArgExprs)) &&
       !isa<PackExpansionExpr>(ArgExprs[0])) {
-    return new (Context) ArraySubscriptExpr(
+    auto *ASE = new (Context) ArraySubscriptExpr(
         base, ArgExprs.front(),
         getDependentArraySubscriptType(base, ArgExprs.front(), getASTContext()),
         VK_LValue, OK_Ordinary, rbLoc);
+    markSafeCxxSubscript(ASE, lbLoc, SafeCxxUnsafe);
+    return ASE;
   }
 
   // MSDN, property (C++)
@@ -5415,6 +5418,18 @@ ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
     return ExprError();
   }
 
+  // A Safe C++ unsafe subscript 'x[i; unsafe]' of a class calls the
+  // 'operator[]' that takes a trailing 'std2::no_runtime_check'.
+  if (SafeCxxUnsafe && getLangOpts().CPlusPlus &&
+      base->getType()->isRecordType()) {
+    ExprResult Tag = BuildSafeCxxNoRuntimeCheck(rbLoc, base);
+    if (Tag.isInvalid())
+      return ExprError();
+    SmallVector<Expr *, 2> Args(ArgExprs.begin(), ArgExprs.end());
+    Args.push_back(Tag.get());
+    return CreateOverloadedArraySubscriptExpr(lbLoc, rbLoc, base, Args);
+  }
+
   if (getLangOpts().CPlusPlus && !base->getType()->isObjCObjectPointerType() &&
       ((base->getType()->isRecordType() ||
         (ArgExprs.size() != 1 || isa<PackExpansionExpr>(ArgExprs[0]) ||
@@ -5425,8 +5440,11 @@ ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
   ExprResult Res =
       CreateBuiltinArraySubscriptExpr(base, lbLoc, ArgExprs.front(), rbLoc);
 
-  if (!Res.isInvalid() && isa<ArraySubscriptExpr>(Res.get()))
+  if (!Res.isInvalid() && isa<ArraySubscriptExpr>(Res.get())) {
+    markSafeCxxSubscript(cast<ArraySubscriptExpr>(Res.get()), lbLoc,
+                         SafeCxxUnsafe);
     CheckSubscriptAccessOfNoDeref(cast<ArraySubscriptExpr>(Res.get()));
+  }
 
   return Res;
 }
@@ -16486,13 +16504,22 @@ ExprResult Sema::CreateBuiltinBinOp(SourceLocation OpLoc,
            dyn_cast<ObjCIvarRefExpr>(LHS.get()->IgnoreParenCasts()))
     DiagnoseDirectIsaAccess(*this, OIRE, OpLoc, RHS.get());
 
+  // Safe C++ checks integer division and remainder at runtime.
+  bool SafeCxxChecks =
+      (Opc == BO_Div || Opc == BO_Rem || Opc == BO_DivAssign ||
+       Opc == BO_RemAssign) &&
+      isSafeCxxSafetyOn(OpLoc);
+
   // Opc is not a compound assignment if CompResultTy is null.
   if (CompResultTy.isNull()) {
     if (ConvertHalfVec)
       return convertHalfVecBinOp(*this, LHS, RHS, Opc, ResultTy, VK, OK, false,
                                  OpLoc, CurFPFeatureOverrides());
-    return BinaryOperator::Create(Context, LHS.get(), RHS.get(), Opc, ResultTy,
-                                  VK, OK, OpLoc, CurFPFeatureOverrides());
+    auto *BO = BinaryOperator::Create(Context, LHS.get(), RHS.get(), Opc,
+                                      ResultTy, VK, OK, OpLoc,
+                                      CurFPFeatureOverrides());
+    BO->setSafeCxxRuntimeChecks(SafeCxxChecks);
+    return BO;
   }
 
   // Handle compound assignments.
@@ -16512,9 +16539,11 @@ ExprResult Sema::CreateBuiltinBinOp(SourceLocation OpLoc,
     return convertHalfVecBinOp(*this, LHS, RHS, Opc, ResultTy, VK, OK, true,
                                OpLoc, CurFPFeatureOverrides());
 
-  return CompoundAssignOperator::Create(
+  auto *CAO = CompoundAssignOperator::Create(
       Context, LHS.get(), RHS.get(), Opc, ResultTy, VK, OK, OpLoc,
       CurFPFeatureOverrides(), CompLHSTy, CompResultTy);
+  CAO->setSafeCxxRuntimeChecks(SafeCxxChecks);
+  return CAO;
 }
 
 /// DiagnoseBitwisePrecedence - Emit a warning when bitwise and comparison

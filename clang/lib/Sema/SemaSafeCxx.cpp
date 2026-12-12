@@ -3473,6 +3473,38 @@ bool Sema::CheckSafeCxxSlicePointerConversion(QualType FromType,
   return true;
 }
 
+bool Sema::isSafeCxxSafetyOn(SourceLocation Loc) const {
+  return getLangOpts().CPlusPlus &&
+         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc);
+}
+
+void Sema::markSafeCxxSubscript(ArraySubscriptExpr *E, SourceLocation LLoc,
+                                bool Unsafe) {
+  E->setSafeCxxUnsafe(Unsafe);
+  E->setSafeCxxRuntimeChecks(!Unsafe && isSafeCxxSafetyOn(LLoc));
+}
+
+ExprResult Sema::BuildSafeCxxNoRuntimeCheck(SourceLocation Loc, Expr *Base) {
+  CXXRecordDecl *Tag = nullptr;
+  LookupResult NS(*this, &PP.getIdentifierTable().get("std2"), Loc,
+                  LookupNamespaceName);
+  LookupQualifiedName(NS, Context.getTranslationUnitDecl());
+  if (auto *Std2 = NS.getAsSingle<NamespaceDecl>()) {
+    LookupResult R(*this, &PP.getIdentifierTable().get("no_runtime_check"),
+                   Loc, LookupTagName);
+    LookupQualifiedName(R, Std2);
+    Tag = R.getAsSingle<CXXRecordDecl>();
+  }
+  if (!Tag || !Tag->hasDefinition()) {
+    Diag(Loc, diag::err_safecxx_unsafe_subscript_tag)
+        << Base->getType() << Base->getSourceRange();
+    return ExprError();
+  }
+  QualType T = Context.getCanonicalTagType(Tag);
+  return BuildCXXTypeConstructExpr(Context.getTrivialTypeSourceInfo(T, Loc),
+                                   Loc, {}, Loc, /*ListInitialization=*/false);
+}
+
 void Sema::BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,
                                    SourceLocation PointOfInstantiation,
                                    SmallVectorImpl<Decl *> &Fields) {

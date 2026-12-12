@@ -1000,6 +1000,8 @@ void ASTStmtReader::VisitArraySubscriptExpr(ArraySubscriptExpr *E) {
   E->setLHS(Record.readSubExpr());
   E->setRHS(Record.readSubExpr());
   E->setRBracketLoc(readSourceLocation());
+  E->setSafeCxxRuntimeChecks(Record.readInt());
+  E->setSafeCxxUnsafe(Record.readInt());
 }
 
 void ASTStmtReader::VisitMatrixSingleSubscriptExpr(
@@ -1200,6 +1202,7 @@ void ASTStmtReader::VisitBinaryOperator(BinaryOperator *E) {
   bool hasFP_Features = CurrentUnpackingBits->getNextBit();
   E->setHasStoredFPFeatures(hasFP_Features);
   E->setExcludedOverflowPattern(CurrentUnpackingBits->getNextBit());
+  E->setSafeCxxRuntimeChecks(CurrentUnpackingBits->getNextBit());
   E->setLHS(Record.readSubExpr());
   E->setRHS(Record.readSubExpr());
   E->setOperatorLoc(readSourceLocation());

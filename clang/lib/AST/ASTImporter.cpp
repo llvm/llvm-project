@@ -8244,10 +8244,12 @@ ExpectedStmt ASTNodeImporter::VisitBinaryOperator(BinaryOperator *E) {
   if (Err)
     return std::move(Err);
 
-  return BinaryOperator::Create(
+  auto *ToE = BinaryOperator::Create(
       Importer.getToContext(), ToLHS, ToRHS, E->getOpcode(), ToType,
       E->getValueKind(), E->getObjectKind(), ToOperatorLoc,
       E->getFPFeatures());
+  ToE->setSafeCxxRuntimeChecks(E->hasSafeCxxRuntimeChecks());
+  return ToE;
 }
 
 ExpectedStmt ASTNodeImporter::VisitConditionalOperator(ConditionalOperator *E) {
@@ -8348,9 +8350,12 @@ ExpectedStmt ASTNodeImporter::VisitArraySubscriptExpr(ArraySubscriptExpr *E) {
   if (Err)
     return std::move(Err);
 
-  return new (Importer.getToContext()) ArraySubscriptExpr(
+  auto *ToE = new (Importer.getToContext()) ArraySubscriptExpr(
       ToLHS, ToRHS, ToType, E->getValueKind(), E->getObjectKind(),
       ToRBracketLoc);
+  ToE->setSafeCxxRuntimeChecks(E->hasSafeCxxRuntimeChecks());
+  ToE->setSafeCxxUnsafe(E->isSafeCxxUnsafe());
+  return ToE;
 }
 
 ExpectedStmt
@@ -8366,11 +8371,13 @@ ASTNodeImporter::VisitCompoundAssignOperator(CompoundAssignOperator *E) {
   if (Err)
     return std::move(Err);
 
-  return CompoundAssignOperator::Create(
+  auto *ToE = CompoundAssignOperator::Create(
       Importer.getToContext(), ToLHS, ToRHS, E->getOpcode(), ToType,
       E->getValueKind(), E->getObjectKind(), ToOperatorLoc,
       E->getFPFeatures(),
       ToComputationLHSType, ToComputationResultType);
+  ToE->setSafeCxxRuntimeChecks(E->hasSafeCxxRuntimeChecks());
+  return ToE;
 }
 
 Expected<CXXCastPath>

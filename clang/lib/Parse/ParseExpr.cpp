@@ -2077,6 +2077,15 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
         }
       }
 
+      // Safe C++ unsafe subscript 'x[i; unsafe]': no runtime bounds check.
+      bool SafeCxxUnsafe = false;
+      if (getLangOpts().CPlusPlus && Tok.is(tok::semi) &&
+          isSafeCxxKeyword(NextToken(), Ident_unsafe)) {
+        ConsumeToken();
+        ConsumeToken();
+        SafeCxxUnsafe = true;
+      }
+
       // Handle OpenACC first, since 'AllowOpenACCArraySections' is only enabled
       // when actively parsing a 'var' in a 'var-list' during clause/'cache'
       // parsing, so it is the most specific, and best allows us to handle
@@ -2134,7 +2143,7 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
           }
         } else {
           LHS = Actions.ActOnArraySubscriptExpr(getCurScope(), LHS.get(), Loc,
-                                                ArgExprs, RLoc);
+                                                ArgExprs, RLoc, SafeCxxUnsafe);
         }
       } else {
         LHS = ExprError();
