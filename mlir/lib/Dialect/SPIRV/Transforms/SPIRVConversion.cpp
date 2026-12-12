@@ -1302,17 +1302,19 @@ struct ReturnOpVectorUnroll final : OpRewritePattern<func::ReturnOp> {
   }
 };
 
-static void addNoWrapDecorations(Operation *op,
-                                 spirv::LinearizedIndexNoWrapFlags flags,
-                                 OpBuilder &builder) {
+static SmallVector<NamedAttribute, 2>
+getNoWrapDecorations(spirv::LinearizedIndexNoWrapFlags flags,
+                     OpBuilder &builder) {
+  SmallVector<NamedAttribute, 2> decorations;
   if (flags.noSignedWrap)
-    op->setDiscardableAttr(
+    decorations.push_back(builder.getNamedAttr(
         spirv::getDecorationString(spirv::Decoration::NoSignedWrap),
-        builder.getUnitAttr());
+        builder.getUnitAttr()));
   if (flags.noUnsignedWrap)
-    op->setDiscardableAttr(
+    decorations.push_back(builder.getNamedAttr(
         spirv::getDecorationString(spirv::Decoration::NoUnsignedWrap),
-        builder.getUnitAttr());
+        builder.getUnitAttr()));
+  return decorations;
 }
 
 static std::optional<uint64_t> getMaxLinearizedIndex(ArrayRef<int64_t> shape,
@@ -1472,23 +1474,24 @@ Value mlir::spirv::linearizeIndex(ValueRange indices, ArrayRef<int64_t> strides,
   // broken down into progressive small steps so we can have intermediate steps
   // using other dialects. At the moment SPIR-V is the final sink.
 
+  // Folding may return an existing operand instead of a newly created value.
+  // Decorating its defining operation afterward would then apply the no-wrap
+  // guarantees to an earlier computation, where they may not hold. Attach
+  // decorations before folding so they apply only to the intended operations.
+  auto decorations = getNoWrapDecorations(noWrapFlags, builder);
   Value linearizedIndex = builder.createOrFold<spirv::ConstantOp>(
       loc, integerType, IntegerAttr::get(integerType, offset));
   for (const auto &index : llvm::enumerate(indices)) {
     Value strideVal = builder.createOrFold<spirv::ConstantOp>(
         loc, integerType,
         IntegerAttr::get(integerType, strides[index.index()]));
-    Value update =
-        builder.createOrFold<spirv::IMulOp>(loc, index.value(), strideVal);
-    if (noWrapFlags.noSignedWrap || noWrapFlags.noUnsignedWrap)
-      if (auto mul = update.getDefiningOp<spirv::IMulOp>())
-        addNoWrapDecorations(mul, noWrapFlags, builder);
+    Value update = builder.createOrFold<spirv::IMulOp>(
+        loc, TypeRange{integerType}, ValueRange{index.value(), strideVal},
+        decorations);
 
-    linearizedIndex =
-        builder.createOrFold<spirv::IAddOp>(loc, update, linearizedIndex);
-    if (noWrapFlags.noSignedWrap || noWrapFlags.noUnsignedWrap)
-      if (auto add = linearizedIndex.getDefiningOp<spirv::IAddOp>())
-        addNoWrapDecorations(add, noWrapFlags, builder);
+    linearizedIndex = builder.createOrFold<spirv::IAddOp>(
+        loc, TypeRange{integerType}, ValueRange{update, linearizedIndex},
+        decorations);
   }
   return linearizedIndex;
 }
