@@ -699,58 +699,6 @@ KnownFPClass KnownFPClass::fadd(const KnownFPClass &KnownLHS_,
   return fadd_constant(RHS, KnownLHS_, RM, Mode, /*NegateRHS=*/false);
 }
 
-KnownFPClass KnownFPClass::fadd_self(const KnownFPClass &KnownSrc_,
-                                     RoundingMode RM, DenormalMode Mode) {
-  KnownFPClass KnownSrc = applyInputDenormalMode(KnownSrc_, Mode);
-
-  KnownFPClass Known;
-
-  Known.propagateNonNaN(KnownSrc);
-
-  switch (RM) {
-  case RoundingMode::TowardZero:
-  case RoundingMode::TowardNegative:
-    // Positive overflow saturates to max-pos-normal.
-    if (KnownSrc.isKnownNever(fcPosInf))
-      Known.knownNot(fcPosInf);
-    break;
-  default:
-    if (KnownSrc.isKnownNever(fcPosNormal | fcPosInf))
-      Known.knownNot(fcPosInf);
-    break;
-  }
-  switch (RM) {
-  case RoundingMode::TowardZero:
-  case RoundingMode::TowardPositive:
-    // Negative overflow saturates to max-neg-normal.
-    if (KnownSrc.isKnownNever(fcNegInf))
-      Known.knownNot(fcNegInf);
-    break;
-  default:
-    if (KnownSrc.isKnownNever(fcNegNormal | fcNegInf))
-      Known.knownNot(fcNegInf);
-    break;
-  }
-
-  if (KnownSrc.isKnownNever(fcPosSubnormal | fcPosNormal))
-    Known.knownNot(fcPosNormal);
-  if (KnownSrc.isKnownNever(fcNegSubnormal | fcNegNormal))
-    Known.knownNot(fcNegNormal);
-
-  if (KnownSrc.isKnownNever(fcPosSubnormal))
-    Known.knownNot(fcPosSubnormal);
-  if (KnownSrc.isKnownNever(fcNegSubnormal))
-    Known.knownNot(fcNegSubnormal);
-
-  // Doubling 0.0 will give the same 0.0.
-  if (KnownSrc.isKnownNever(fcPosZero))
-    Known.knownNot(fcPosZero);
-  if (KnownSrc.isKnownNever(fcNegZero))
-    Known.knownNot(fcNegZero);
-
-  return applyOutputDenormalMode(Known, Mode);
-}
-
 KnownFPClass KnownFPClass::fsub(const KnownFPClass &KnownLHS_,
                                 const KnownFPClass &KnownRHS_, RoundingMode RM,
                                 DenormalMode Mode) {
