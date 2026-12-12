@@ -800,3 +800,25 @@ add_libc_test(
     libc.src.wchar.vswprintf
     libc.test.UnitTest.ErrnoCheckingTest
 )
+
+add_libc_test(
+  vfwprintf_test
+  SUITE
+    libc-wchar-tests
+  SRCS
+    vfwprintf_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.wchar_t
+    libc.hdr.wchar_macros
+    libc.src.stdio.fclose
+    libc.src.stdio.ferror
+    libc.src.stdio.fopen
+    libc.src.stdio.fread
+    libc.src.wchar.fwide
+    libc.src.wchar.vfwprintf
+    libc.test.UnitTest.ErrnoCheckingTest
+  COMPILE_OPTIONS
+    ${swprintf_test_copts}
+)
