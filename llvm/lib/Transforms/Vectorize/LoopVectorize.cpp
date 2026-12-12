@@ -759,6 +759,13 @@ public:
     if (!DiffChecks || DiffChecks->empty())
       return;
 
+    // materializeAliasMask rounds the distance between the pointers using its
+    // low bits, which requires power-of-2 access sizes.
+    if (any_of(*DiffChecks, [](const PointerDiffInfo &C) {
+          return !isPowerOf2_32(C.AccessSize);
+        }))
+      return;
+
     [[maybe_unused]] auto HasPointerArgs = [](CallBase *CB) {
       return any_of(CB->args(), [](Value const *Arg) {
         return Arg->getType()->isPointerTy();
