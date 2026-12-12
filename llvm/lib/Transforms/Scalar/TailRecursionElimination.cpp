@@ -997,6 +997,34 @@ bool TailRecursionEliminator::eliminateCall(CallInst *CI) {
 }
 
 void TailRecursionEliminator::cleanupAndFinalize() {
+  // markTails() ran before this transform, while the function's pointer
+  // parameters were still parameters.  A `tail` marker set then was telling
+  // the truth: the callee could not be accessing any alloca of OUR frame,
+  // because the only pointers reaching it came from our caller.
+  //
+  // Eliminating the recursion can break that.  An argument PHI may now carry
+  // a local alloca -- the temporary holding the next iteration's by-value
+  // argument -- so a call that reads through that argument does read our
+  // frame after all, and its `tail` marker has become a lie.  Alias analysis
+  // believes the marker and reports that the call cannot read the alloca, so
+  // DSE deletes the stores that feed it and the computation disappears.
+  //
+  // Collect the allocas an argument PHI can carry before the PHIs are
+  // simplified away below, since a PHI that collapses to its single incoming
+  // alloca leaves its users pointing straight at that alloca.
+  SmallPtrSet<const Value *, 8> FrameCarriedByArgs;
+  for (PHINode *PN : ArgumentPHIs) {
+    if (!PN->getType()->isPointerTy())
+      continue;
+    for (Value *Incoming : PN->incoming_values()) {
+      SmallVector<const Value *, 4> Objects;
+      getUnderlyingObjects(Incoming, Objects);
+      for (const Value *Obj : Objects)
+        if (isa<AllocaInst>(Obj))
+          FrameCarriedByArgs.insert(Obj);
+    }
+  }
+
   // If we eliminated any tail recursions, it's possible that we inserted some
   // silly PHI nodes which just merge an initial value (the incoming operand)
   // with themselves.  Check to see if we did and clean up our mess if so.  This
@@ -1007,6 +1035,29 @@ void TailRecursionEliminator::cleanupAndFinalize() {
     if (Value *PNV = simplifyInstruction(PN, F.getDataLayout())) {
       PN->replaceAllUsesWith(PNV);
       PN->eraseFromParent();
+    }
+  }
+
+  // Now drop the stale markers described above.  Only plain `tail` is cleared:
+  // it is an optimisation hint and removing it is always sound, whereas
+  // `musttail` is part of the call's contract and the verifier enforces its
+  // own rules for it.
+  if (!FrameCarriedByArgs.empty()) {
+    for (Instruction &I : instructions(F)) {
+      auto *CI = dyn_cast<CallInst>(&I);
+      if (!CI || CI->getTailCallKind() != CallInst::TCK_Tail)
+        continue;
+      bool ReadsOurFrame = any_of(CI->args(), [&](const Use &U) {
+        if (!U->getType()->isPointerTy())
+          return false;
+        SmallVector<const Value *, 4> Objects;
+        getUnderlyingObjects(U.get(), Objects);
+        return any_of(Objects, [&](const Value *Obj) {
+          return FrameCarriedByArgs.contains(Obj);
+        });
+      });
+      if (ReadsOurFrame)
+        CI->setTailCallKind(CallInst::TCK_None);
     }
   }
 
