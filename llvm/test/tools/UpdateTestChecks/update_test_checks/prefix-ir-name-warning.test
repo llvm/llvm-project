@@ -1,0 +1,8 @@
+# RUN: cp %S/Inputs/prefix-ir-name-warning.ll %t.ll
+# RUN: %update_test_checks %t.ll 2>&1 | FileCheck %s --check-prefix=WARN
+# RUN: cp %S/Inputs/prefix-ir-name-warning.ll %t.ll
+# RUN: %update_test_checks %t.ll --prefix-filecheck-ir-name _ 2>&1 | FileCheck %s --check-prefix=QUIET --allow-empty
+# RUN: diff -u %t.ll %S/Inputs/prefix-ir-name-warning.ll.expected
+
+# WARN: WARNING: Change IR value name 'tmp1'
+# QUIET-NOT: WARNING:
