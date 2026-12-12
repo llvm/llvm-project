@@ -538,9 +538,9 @@ TEST_F(AArch64GISelMITest, TestKnownBitsMUL) {
   //          00010?1000
   //  +      00010?10000
   //  = 0000000010??1000
-  // KB 0000000?????1000
+  // KB 0000000???0?1000
   EXPECT_EQ(0x0008u, Res.One.getZExtValue());
-  EXPECT_EQ(0xFE07u, Res.Zero.getZExtValue());
+  EXPECT_EQ(0xFE27u, Res.Zero.getZExtValue());
 }
 
 TEST_F(AArch64GISelMITest, TestKnownBitsICMP) {
