@@ -1964,28 +1964,41 @@ void ASTWriter::WriteInputFiles(SourceManager &SourceMgr) {
 
   // Files referenced by #embed or __has_embed are not sloc entries, but their
   // contents affect the AST.
-  for (FileEntryRef File : PP->getEmbeddedFiles()) {
+  for (auto [File, ContentsRead] : PP->getEmbeddedFiles()) {
     InputFileEntry Entry(File);
     Entry.IsTopLevel = false;
     Entry.IsModuleMap = false;
     // Embed does not differentiate user/system; treating as a user file is more
     // conservative here, and matches what dependency files do.
     Entry.IsSystemFile = false;
+    Entry.IsTransient = false;
+    Entry.BufferOverridden = false;
+
+    assert((!ContentsRead || SourceMgr.hasFileInfo(File)) &&
+           "#embed should have content cache entry");
+
     if (SourceMgr.hasFileInfo(File)) {
       // #embed creates a content cache entry and may have overrides.
+      // __has_embed does not, but the file may have an entry via
+      // e.g. -fmodules-embed-file, so get the flags from the content cache in
+      // that case too.
       const auto &Cache = SourceMgr.getOrCreateContentCache(File);
       Entry.IsTransient = Cache.IsTransient;
       Entry.BufferOverridden = Cache.BufferOverridden;
-      Entry.trySetContentHash(*PP, [&] { return Cache.getBufferIfLoaded(); });
-    } else {
-      // __has_embed alone will not create a content cache entry.
-      Entry.IsTransient = false;
-      Entry.BufferOverridden = false;
+      // For #embed, set the content hash.
+      if (ContentsRead) {
+        assert(Cache.getBufferIfLoaded() && "#embed should have buffer");
+        Entry.trySetContentHash(*PP, [&] { return Cache.getBufferIfLoaded(); });
+      }
+    }
+
+    if (!ContentsRead) {
       // __has_embed results do not depend on file content, only size, which is
       // already set on creating of Entry.
       Entry.ValidateSizeOnly = true;
       Entry.ContentHash[0] = Entry.ContentHash[1] = 0;
     }
+
     UserFiles.push_back(Entry);
   }
 

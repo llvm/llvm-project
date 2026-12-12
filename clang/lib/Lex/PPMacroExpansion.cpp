@@ -1327,9 +1327,9 @@ EmbedResult Preprocessor::EvaluateHasEmbed(Token &Tok, IdentifierInfo *II) {
   if (!MaybeFileEntry)
     return EmbedResult::NotFound;
 
-  // The size of a __has_embed'd file affects the value, so record it.
-
-  EmbeddedFiles.insert(*MaybeFileEntry);
+  // The size of a __has_embed'd file affects the value, so record it. Do not
+  // overwrite the entry if the contents were already read by #embed.
+  EmbeddedFiles.try_emplace(*MaybeFileEntry, false);
 
   if (Params->getEffectiveOffsetAndSize(MaybeFileEntry->getSize()).second == 0)
     return EmbedResult::Empty;

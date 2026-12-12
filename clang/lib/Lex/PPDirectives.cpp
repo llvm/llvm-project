@@ -4149,7 +4149,8 @@ void Preprocessor::HandleEmbedDirective(SourceLocation HashLoc,
       Params->getEffectiveOffsetAndSize(BinaryContents.size());
   BinaryContents = BinaryContents.substr(Offset, Size);
 
-  EmbeddedFiles.insert(*MaybeFileRef);
+  // Contents were read, overwriting any earlier false from __has_embed.
+  EmbeddedFiles[*MaybeFileRef] = true;
 
   if (Callbacks)
     Callbacks->EmbedDirective(HashLoc, Filename, isAngled, MaybeFileRef,
