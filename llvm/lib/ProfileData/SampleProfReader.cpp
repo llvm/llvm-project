@@ -38,6 +38,7 @@
 #include "llvm/Support/MD5.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SaveAndRestore.h"
+#include "llvm/Support/StringSaver.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
@@ -1196,8 +1197,18 @@ bool SampleProfileReaderExtBinaryBase::collectFuncsFromModule() {
   if (!M)
     return false;
   FuncsToUse.clear();
-  for (auto &F : *M)
-    FuncsToUse.insert(FunctionSamples::getCanonicalFnName(F));
+  StringSaver Saver(Allocator);
+  for (auto &F : *M) {
+    StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
+    FuncsToUse.insert(CanonName);
+    if (!ReadCoroutineProfiles)
+      continue;
+    // The samples of a pre-split coroutine also come from its post-split
+    // .resume function so add .resume to FuncsToUse.
+    if (F.isPresplitCoroutine())
+      FuncsToUse.insert(
+          Saver.save(CanonName + FunctionSamples::CoroResumeSuffix));
+  }
   return true;
 }
 

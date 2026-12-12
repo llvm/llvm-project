@@ -293,6 +293,14 @@ protected:
   bool runOnFunction(Function &F, ModuleAnalysisManager &AM);
   bool emitAnnotations(Function &F);
   ErrorOr<uint64_t> getInstWeight(const Instruction &I) override;
+  FunctionSamples *prepareCoroutineSamples(Function &F);
+  ErrorOr<uint64_t>
+  getCoroAwaitSuspendWeight(const CallBase &AwaitSuspendCB) const;
+  uint64_t getCoroWrapperSamples(const CallBase &AwaitSuspendCB) const;
+  uint64_t queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
+                                   const Function &WrapperFn) const;
+  const FunctionSamples *lookupCoroCloneSamples(const Function &F,
+                                                StringRef CloneSuffix) const;
   const FunctionSamples *findCalleeFunctionSamples(const CallBase &I) const;
   const FunctionSamples *
   findFunctionSamples(const Instruction &I) const override;
@@ -402,6 +410,16 @@ protected:
   // A helper to implement the sample profile matching algorithm.
   std::unique_ptr<SampleProfileMatcher> MatchingManager;
 
+  // Per-function state for adapting post-CoroSplit (.ramp / .resume) sample
+  // profiles onto a presplitcoroutine function.
+  std::optional<FunctionSamples> SyntheticCoroSamples;
+
+  const FunctionSamples *CoroRampSamples = nullptr;
+
+  const FunctionSamples *CoroResumeSamples = nullptr;
+
+  bool IsAdaptingPresplitCoro = false;
+
 private:
   const char *getAnnotatedRemarkPassName() const {
     return AnnotatedPassName.c_str();
@@ -454,9 +472,49 @@ void SampleProfileLoaderBaseImpl<Function>::computeDominanceAndLoopInfo(
 }
 } // namespace llvm
 
+// The helpers below check intrinsic IDs instead of using CoroInstr.h, because
+// the Coroutines library depends on IPO.
+
+/// Return true if \p CB calls or invokes llvm.coro.await.suspend.void, .bool,
+/// or .handle. The three intrinsics have the same wrapper argument.
+static bool isCoroAwaitSuspend(const CallBase &CB) {
+  const Function *Callee = CB.getCalledFunction();
+  if (!Callee)
+    return false;
+  switch (Callee->getIntrinsicID()) {
+  case Intrinsic::coro_await_suspend_void:
+  case Intrinsic::coro_await_suspend_bool:
+  case Intrinsic::coro_await_suspend_handle:
+    return true;
+  default:
+    return false;
+  }
+}
+
 ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
   if (FunctionSamples::ProfileIsProbeBased)
     return getProbeWeight(Inst);
+
+  if (IsAdaptingPresplitCoro) {
+    // For llvm.coro.await.suspend.{void,bool,handle}, return the measured
+    // wrapper samples when present (> 0), and leave unknown otherwise.
+    const auto *CB = dyn_cast<CallBase>(&Inst);
+    if (CB && isCoroAwaitSuspend(*CB))
+      return getCoroAwaitSuspendWeight(*CB);
+    if (const auto *II = dyn_cast<IntrinsicInst>(&Inst)) {
+      if (II->getIntrinsicID() == Intrinsic::coro_id &&
+          Inst.getParent() == &Inst.getFunction()->getEntryBlock())
+        return Samples->getHeadSamples() + 1;
+    }
+    // Ignore the suspend switch. It carries the source line of the co_await, so
+    // any samples at its location can come from other code on that line (such
+    // as await_ready), not from actual suspends.
+    if (const auto *SW = dyn_cast<SwitchInst>(&Inst)) {
+      if (const auto *CSI = dyn_cast<IntrinsicInst>(SW->getCondition()))
+        if (CSI->getIntrinsicID() == Intrinsic::coro_suspend)
+          return std::error_code();
+    }
+  }
 
   const DebugLoc &DLoc = Inst.getDebugLoc();
   if (!DLoc)
@@ -480,6 +538,160 @@ ErrorOr<uint64_t> SampleProfileLoader::getInstWeight(const Instruction &Inst) {
         return 0;
 
   return getInstWeightImpl(Inst);
+}
+
+/// FunctionSamples::getCanonicalFnName keeps ".__uniq.<hash>" whenever
+/// FunctionSamples::HasUniqSuffix is set. This is always the case for text
+/// profiles, because only the extbinary reader records if the profile names
+/// have that suffix. So a text profile can still have names without it. Callers
+/// look up the canonical name first and then the name that this function
+/// returns. Returns an empty StringRef if there is nothing to drop.
+static StringRef getNameWithoutUniqSuffix(StringRef CanonName) {
+  if (!FunctionSamples::HasUniqSuffix)
+    return StringRef();
+  size_t Pos = CanonName.rfind(FunctionSamples::UniqSuffix);
+  return Pos == StringRef::npos ? StringRef() : CanonName.substr(0, Pos);
+}
+
+const FunctionSamples *
+SampleProfileLoader::lookupCoroCloneSamples(const Function &F,
+                                            StringRef CloneSuffix) const {
+  // Sample profiles name coroutine functions as "<pre-split
+  // name><CloneSuffix>", so append the suffix to the canonical name of F. An
+  // empty CloneSuffix looks up the ramp, which keeps the pre-split name.
+  StringRef CanonName = FunctionSamples::getCanonicalFnName(F);
+  return Reader->getSamplesFor((CanonName + CloneSuffix).str());
+}
+
+FunctionSamples *SampleProfileLoader::prepareCoroutineSamples(Function &F) {
+  assert(F.isPresplitCoroutine() && !F.isDeclaration());
+  CoroRampSamples = lookupCoroCloneSamples(F, "");
+  CoroResumeSamples =
+      lookupCoroCloneSamples(F, FunctionSamples::CoroResumeSuffix);
+
+  bool HasRampProfile = CoroRampSamples && !CoroRampSamples->empty();
+  bool HasResumeProfile = CoroResumeSamples && !CoroResumeSamples->empty();
+  if (!HasRampProfile && !HasResumeProfile)
+    // No coroutine profile to adapt. Return here to avoid creating a wrong
+    // Known-Zero synthetic profile.
+    return nullptr;
+
+  SyntheticCoroSamples.emplace();
+  FunctionSamples &Merged = *SyntheticCoroSamples;
+
+  // First merge the whole .ramp profile: its entry count, its name, and its
+  // own samples. The entry count must come from .ramp, because the entry count
+  // of .resume counts the suspend and resume dispatches, not the calls of the
+  // coroutine. The loops below add the body and inlined callsite samples of
+  // .resume.
+  // FIXME: Preserve the .resume entry count (and other split clone counts) and
+  // apply them after CoroSplit creates the split functions.
+  if (CoroRampSamples) {
+    Merged.merge(*CoroRampSamples, 1);
+  } else {
+    // The ramp got no samples, but .resume did. Take only the name of .resume.
+    Merged.setFunction(CoroResumeSamples->getFunction());
+  }
+
+  // Return the merged profile. The caller sets Samples to it. Set
+  // IsAdaptingPresplitCoro so that getInstWeight applies the coroutine rules
+  // to this function.
+  IsAdaptingPresplitCoro = true;
+
+  if (!CoroResumeSamples)
+    return &Merged;
+
+  for (const auto &[Loc, Rec] : CoroResumeSamples->getBodySamples()) {
+    // Skip the record at (0, 0). This record counts the switch that
+    // CoroSplit adds at the entry of .resume to select the resume point. The
+    // pre-split function does not have this switch. If the merged profile
+    // keeps this record, the entry block and the initial suspend point get
+    // the number of resumes, not the number of calls.
+    if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
+      continue;
+    Merged.addSampleRecord(Loc, Rec, 1);
+  }
+
+  for (const auto &[Loc, CSMap] : CoroResumeSamples->getCallsiteSamples()) {
+    if (Loc.LineOffset == 0 && Loc.Discriminator == 0)
+      continue;
+    FunctionSamplesMap &MergedCSMap = Merged.functionSamplesAt(Loc);
+    for (const auto &[CalleeName, CalleeFS] : CSMap)
+      MergedCSMap[CalleeName].merge(CalleeFS, 1);
+  }
+
+  Merged.updateTotalSamples();
+  return &Merged;
+}
+
+uint64_t
+SampleProfileLoader::queryCoroWrapperSamples(const CallBase &AwaitSuspendCB,
+                                             const Function &WrapperFn) const {
+  StringRef WrapperName = WrapperFn.getName();
+
+  size_t MarkerPos =
+      WrapperName.find(FunctionSamples::CoroAwaitSuspendWrapperMarker);
+  if (MarkerPos == StringRef::npos)
+    return 0;
+  StringRef Prefix = WrapperName.substr(0, MarkerPos);
+  StringRef WrapperSuffix = WrapperName.substr(MarkerPos);
+
+  // Look up the canonical name first. Like the lookup of the .resume samples,
+  // it keeps ".__uniq.<hash>" when the profile names have it.
+  StringRef CanonPrefix = FunctionSamples::getCanonicalFnName(Prefix);
+  std::string CanonName = (CanonPrefix + WrapperSuffix).str();
+
+  // If the canonical name keeps ".__uniq.<hash>", also look up the name
+  // without it. A text profile does not record if its names have the suffix.
+  std::string NoUniqName;
+  StringRef NoUniqPrefix = getNameWithoutUniqSuffix(CanonPrefix);
+  if (!NoUniqPrefix.empty())
+    NoUniqName = (NoUniqPrefix + WrapperSuffix).str();
+
+  uint64_t InlineSamples = 0;
+  if (const DILocation *DIL = AwaitSuspendCB.getDebugLoc()) {
+    LineLocation CallSiteLoc = FunctionSamples::getCallSiteIdentifier(DIL);
+    // A suspend point can run in both the ramp and the resume functions.
+    // Add the wrapper samples from both profiles.
+    for (const FunctionSamples *ParentFS :
+         {CoroRampSamples, CoroResumeSamples}) {
+      if (!ParentFS)
+        continue;
+      const FunctionSamples *MatchedFS = ParentFS->findFunctionSamplesAt(
+          CallSiteLoc, CanonName, /*Remapper=*/nullptr,
+          /*FuncNameToProfNameMap=*/nullptr);
+      if (!MatchedFS && !NoUniqName.empty())
+        MatchedFS = ParentFS->findFunctionSamplesAt(
+            CallSiteLoc, NoUniqName, /*Remapper=*/nullptr,
+            /*FuncNameToProfNameMap=*/nullptr);
+      if (MatchedFS)
+        InlineSamples += MatchedFS->getHeadSamplesEstimate();
+    }
+  }
+
+  return InlineSamples;
+}
+
+uint64_t SampleProfileLoader::getCoroWrapperSamples(
+    const CallBase &AwaitSuspendCB) const {
+  const auto *WrapperFn = dyn_cast<Function>(AwaitSuspendCB.getArgOperand(2));
+  if (!WrapperFn)
+    return 0;
+  return queryCoroWrapperSamples(AwaitSuspendCB, *WrapperFn);
+}
+
+// Return the measured samples of the await_suspend wrapper when present.
+// When the wrapper has no samples (e.g., an empty or tiny await_suspend such
+// as std::suspend_always), leave the block unknown rather than assuming 0.
+// For the .bool variant, this annotates only the await.suspend block (how many
+// times await_suspend ran) and leaves the successor llvm.coro.suspend block
+// unknown.
+ErrorOr<uint64_t> SampleProfileLoader::getCoroAwaitSuspendWeight(
+    const CallBase &AwaitSuspendCB) const {
+  uint64_t WrapperSamples = getCoroWrapperSamples(AwaitSuspendCB);
+  if (WrapperSamples > 0)
+    return WrapperSamples;
+  return std::error_code();
 }
 
 /// Get the FunctionSamples for a call instruction.
@@ -1830,6 +2042,7 @@ bool SampleProfileLoader::doInitialization(Module &M,
   }
   Reader = std::move(ReaderOrErr.get());
   Reader->setSkipFlatProf(LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink);
+  Reader->setReadCoroutineProfiles(Opts.sample_profile_coro_massage);
   // set module before reading the profile so reader may be able to only
   // read the function profiles which are used by the current module.
   Reader->setModule(&M);
@@ -2117,6 +2330,10 @@ bool SampleProfileLoader::runOnFunction(Function &F,
                                         ModuleAnalysisManager &AM) {
   LLVM_DEBUG(dbgs() << "\n\nProcessing Function " << F.getName() << "\n");
   DILocation2SampleMap.clear();
+  SyntheticCoroSamples.reset();
+  CoroRampSamples = nullptr;
+  CoroResumeSamples = nullptr;
+  IsAdaptingPresplitCoro = false;
   // By default the entry count is initialized to -1, which will be treated
   // conservatively by getEntryCount as the same as unknown (None). This is
   // to avoid newly added code to be treated as cold. If we have samples
@@ -2173,7 +2390,11 @@ bool SampleProfileLoader::runOnFunction(Function &F,
   if (FunctionSamples::ProfileIsCS)
     Samples = ContextTracker->getBaseSamplesFor(F);
   else {
-    Samples = Reader->getSamplesFor(F);
+    if (Opts.sample_profile_coro_massage &&
+        !FunctionSamples::ProfileIsProbeBased && F.isPresplitCoroutine())
+      Samples = prepareCoroutineSamples(F);
+    else
+      Samples = Reader->getSamplesFor(F);
     // Try search in previously inlined functions that were split or duplicated
     // into base.
     if (!Samples) {
@@ -2191,7 +2412,7 @@ bool SampleProfileLoader::runOnFunction(Function &F,
     }
   }
 
-  if (Samples && !Samples->empty())
+  if (Samples && (!Samples->empty() || IsAdaptingPresplitCoro))
     return emitAnnotations(F);
   return false;
 }

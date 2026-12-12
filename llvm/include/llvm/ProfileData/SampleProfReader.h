@@ -760,6 +760,10 @@ public:
   /// Don't read profile without context if the flag is set.
   void setSkipFlatProf(bool Skip) { SkipFlatProf = Skip; }
 
+  /// When reading the samplePGO profiles of a pre-split coroutine function,
+  /// also read the profile of the .resume function.
+  void setReadCoroutineProfiles(bool Read) { ReadCoroutineProfiles = Read; }
+
   /// Return whether any name in the profile contains ".__uniq." suffix.
   virtual bool hasUniqSuffix() { return false; }
 
@@ -882,6 +886,9 @@ protected:
   /// If SkipFlatProf is true, skip functions marked with !Flat in text mode or
   /// sections with SecFlagFlat flag in ExtBinary mode.
   bool SkipFlatProf = false;
+
+  /// Whether to read the .resume profiles of pre-split coroutine functions.
+  bool ReadCoroutineProfiles = false;
 };
 
 class LLVM_ABI SampleProfileReaderText : public SampleProfileReader {
