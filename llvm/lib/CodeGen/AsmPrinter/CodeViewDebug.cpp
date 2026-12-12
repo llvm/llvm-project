@@ -3240,7 +3240,16 @@ void CodeViewDebug::endFunctionImpl(const MachineFunction *MF) {
 
   // Don't emit anything if we don't have any line tables.
   // Thunks are compiler-generated and probably won't have source correlation.
-  if (!CurFn->HaveLineInfo && !GV.getSubprogram()->isThunk()) {
+  // MS-ABI C++ dynamic-init / atexit-destructor stubs (??__E* / ??__F*) are
+  // also compiler-generated and typically have no usable line info, but MSVC
+  // still emits an S_LPROC32_ID for them carrying the demangled subject
+  // (e.g. `` `dynamic initializer for 'foo'` ``). Some tooling looks them up
+  // via the per-module symbol stream, so match MSVC and keep the record.
+  StringRef LinkageName = GV.getSubprogram()->getLinkageName();
+  bool IsCXXDynamicInitStub =
+      LinkageName.starts_with("??__E") || LinkageName.starts_with("??__F");
+  if (!CurFn->HaveLineInfo && !GV.getSubprogram()->isThunk() &&
+      !IsCXXDynamicInitStub) {
     FnDebugInfo.erase(&GV);
     CurFn = nullptr;
     return;
