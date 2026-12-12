@@ -5711,6 +5711,13 @@ SDValue AMDGPUTargetLowering::PerformDAGCombine(SDNode *N,
     SDValue BitsFrom = N->getOperand(0);
     uint32_t OffsetVal = Offset->getZExtValue() & 0x1f;
 
+    // Only the low 5 bits of the offset are used.
+    if (Offset->getZExtValue() != OffsetVal) {
+      return DAG.getNode(N->getOpcode(), DL, MVT::i32, BitsFrom,
+                         DAG.getConstant(OffsetVal, DL, MVT::i32),
+                         N->getOperand(2));
+    }
+
     bool Signed = N->getOpcode() == AMDGPUISD::BFE_I32;
 
     if (OffsetVal == 0) {
