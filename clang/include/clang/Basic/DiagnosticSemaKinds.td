@@ -4010,6 +4010,15 @@ def err_attribute_selectany_non_extern_data : Error<
 def warn_attribute_hybrid_patchable_non_extern : Warning<
   "'hybrid_patchable' is ignored on functions without external linkage">,
   InGroup<IgnoredAttributes>;
+def err_oracle_function_no_external_linkage : Error<
+  "'oracle_function' cannot be applied to a function with external linkage">;
+def err_oracle_function_no_prototype : Error<
+  "'oracle_function' cannot be applied to a function with no prototype">;
+def err_oracle_function_variadic : Error<
+  "'oracle_function' cannot be applied to a variadic function">;
+def err_oracle_function_return_type : Error<
+  "'oracle_function' can only be applied to functions that return a 64-bit "
+  "integer">;
 def err_declspec_thread_on_thread_variable : Error<
   "'__declspec(thread)' applied to variable that already has a "
   "thread-local storage specifier">;

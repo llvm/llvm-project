@@ -121,6 +121,9 @@ def NonStaticCXXMethod : SubsetSubject<CXXMethod,
                                        [{!S->isStatic()}],
                                        "non-static member functions">;
 
+def StaticCXXMethod : SubsetSubject<CXXMethod, [{S->isStatic()}],
+                                    "static member functions">;
+
 def NonStaticNonConstCXXMethod
     : SubsetSubject<CXXMethod,
                     [{!S->isStatic() && !S->isConst()}],
@@ -168,6 +171,9 @@ def NonTLSGlobalVar : SubsetSubject<Var,
 
 def InlineFunction : SubsetSubject<Function,
                              [{S->isInlineSpecified()}], "inline functions">;
+
+def NonMemberFunction : SubsetSubject<Function, [{!isa<CXXMethodDecl>(S)}],
+                                      "non-member functions">;
 
 def FunctionTmpl
     : SubsetSubject<Function, [{S->getTemplatedKind() ==
@@ -5691,4 +5697,11 @@ def Personality : InheritableAttr {
   let Args = [DeclArgument<Function, "Routine">];
   let Subjects = SubjectList<[Function]>;
   let Documentation = [PersonalityDocs];
+}
+
+def OracleFunction : InheritableAttr {
+  let Spellings = [Clang<"oracle_function">];
+  let Subjects = SubjectList<[NonMemberFunction, StaticCXXMethod], ErrorDiag>;
+  let Documentation = [OracleFunctionDocs];
+  let SimpleHandler = 1;
 }

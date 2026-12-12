@@ -14,6 +14,7 @@
 #include "clang/AST/ASTConsumer.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ASTLambda.h"
+#include "clang/AST/Attrs.inc"
 #include "clang/AST/CXXInheritance.h"
 #include "clang/AST/CharUnits.h"
 #include "clang/AST/Decl.h"
@@ -30,6 +31,7 @@
 #include "clang/AST/StmtCXX.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/Builtins.h"
+#include "clang/Basic/DiagnosticSema.h"
 #include "clang/Basic/HLSLRuntime.h"
 #include "clang/Basic/PartialDiagnostic.h"
 #include "clang/Basic/SourceManager.h"
@@ -7346,6 +7348,34 @@ static void checkLifetimeBoundAttr(Sema &S, NamedDecl &ND) {
   }
 }
 
+static void checkOracleFunctionAttr(Sema &S, FunctionDecl &FD) {
+  auto *Attr = FD.getAttr<OracleFunctionAttr>();
+  if (!Attr)
+    return;
+
+  if (FD.isExternallyVisible()) {
+    S.Diag(Attr->getLocation(), diag::err_oracle_function_no_external_linkage);
+    return;
+  }
+
+  if (!FD.hasPrototype()) {
+    S.Diag(Attr->getLocation(), diag::err_oracle_function_no_prototype);
+    return;
+  }
+
+  if (FD.isVariadic()) {
+    S.Diag(Attr->getLocation(), diag::err_oracle_function_variadic);
+    return;
+  }
+
+  QualType RetTy = FD.getReturnType();
+  if (!RetTy->isDependentType() &&
+      (!RetTy->isIntegerType() || S.Context.getIntWidth(RetTy) != 64)) {
+    S.Diag(Attr->getLocation(), diag::err_oracle_function_return_type);
+    return;
+  }
+}
+
 static void checkModularFormatAttr(Sema &S, NamedDecl &ND) {
   if (ND.hasAttr<ModularFormatAttr>() && !ND.hasAttr<FormatAttr>())
     S.Diag(ND.getLocation(), diag::err_modular_format_attribute_no_format);
@@ -11500,21 +11530,26 @@ Sema::ActOnFunctionDeclarator(Scope *S, Declarator &D, DeclContext *DC,
   // the FunctionDecl and at this point of the code
   // FunctionDecl::isThisDeclarationADefinition() which always returns `false`
   // because Sema::ActOnStartOfFunctionDef has not been called yet.
-  if (const auto *NBA = NewFD->getAttr<NoBuiltinAttr>())
+  auto DiagnoseNonDefinitionAttr = [&](const Attr *A) {
+    if (!A || A->isInherited())
+      return;
     switch (D.getFunctionDefinitionKind()) {
     case FunctionDefinitionKind::Defaulted:
     case FunctionDefinitionKind::Deleted:
-      Diag(NBA->getLocation(),
+      Diag(A->getLocation(),
            diag::err_attribute_no_builtin_on_defaulted_deleted_function)
-          << NBA->getSpelling();
+          << A->getSpelling();
       break;
     case FunctionDefinitionKind::Declaration:
-      Diag(NBA->getLocation(), diag::err_attribute_no_builtin_on_non_definition)
-          << NBA->getSpelling();
+      Diag(A->getLocation(), diag::err_attribute_no_builtin_on_non_definition)
+          << A->getSpelling();
       break;
     case FunctionDefinitionKind::Definition:
       break;
     }
+  };
+  DiagnoseNonDefinitionAttr(NewFD->getAttr<NoBuiltinAttr>());
+  DiagnoseNonDefinitionAttr(NewFD->getAttr<OracleFunctionAttr>());
 
   // Similar to no_builtin logic above, at this point of the code
   // FunctionDecl::isThisDeclarationADefinition() always returns `false`
@@ -17133,6 +17168,8 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
         if (FD->getReturnType()->isRecordType() &&
             (!getLangOpts().CPlusPlus || !FD->isDependentContext()))
           computeNRVO(Body, FSI);
+
+        checkOracleFunctionAttr(*this, *FD);
       }
 
       // GNU warning -Wmissing-prototypes:
