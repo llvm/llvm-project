@@ -1965,12 +1965,12 @@ SCEVExpander::replaceCongruentIVs(Loop *L, const DominatorTree *DT,
     if (MoreCanonical)
       std::swap(OrigPhiRef, Phi);
 
-    // Keep the phi whose start values are not more poisonous. Without a more
-    // canonical phi, prefer the one that needs no flags dropped. If neither
-    // phi can replace the other, keep both.
+    // Keep the phi whose start values are not more poisonous. If neither phi
+    // is more canonical, prefer the one that needs no flags dropped. If
+    // neither phi can replace the other, keep both.
     bool SameType = OrigPhiRef->getType() == Phi->getType();
     SmallVector<Instruction *> DropPoisonGeneratingInsts;
-    if (!MoreCanonical && SameType &&
+    if (!MoreCanonical && SameType && !isMoreCanonicalIV(OrigPhiRef, Phi, L) &&
         !canReplaceCongruentPhi(SE, L, Phi, OrigPhiRef, nullptr) &&
         canReplaceCongruentPhi(SE, L, OrigPhiRef, Phi, nullptr)) {
       std::swap(OrigPhiRef, Phi);

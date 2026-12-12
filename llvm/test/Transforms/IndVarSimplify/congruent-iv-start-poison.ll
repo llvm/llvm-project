@@ -112,6 +112,40 @@ exit:
   ret void
 }
 
+; As above, but %k has the more canonical increment. Keep %k and drop nuw.
+define void @start_shl_nuw_more_canonical(i16 %x) {
+; CHECK-LABEL: define void @start_shl_nuw_more_canonical(
+; CHECK-SAME: i16 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[S1:%.*]] = shl i16 [[X]], 1
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[K:%.*]] = phi i16 [ [[S1]], %[[ENTRY]] ], [ [[K_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    call void @use(i16 [[K]])
+; CHECK-NEXT:    [[K_NEXT]] = add i16 [[K]], 1
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i16 [[K_NEXT]], 2
+; CHECK-NEXT:    br i1 [[C]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %s1 = shl nuw i16 %x, 1
+  %s2 = shl i16 %x, 1
+  br label %loop
+
+loop:
+  %k = phi i16 [ %s1, %entry ], [ %k.next, %loop ]
+  %l = phi i16 [ %s2, %entry ], [ %l.next, %loop ]
+  call void @use(i16 %k)
+  %k.next = add i16 %k, 1
+  %l.next = add i16 1, %l
+  %c = icmp eq i16 %l.next, 2
+  br i1 %c, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 ; Both phis start at the same value, so its flags can stay.
 define void @same_start(i16 %a, i16 %b) {
 ; CHECK-LABEL: define void @same_start(
@@ -145,9 +179,10 @@ exit:
   ret void
 }
 
-; %k starts at an "or disjoint" and %l at an "add nuw". Neither implies that
-; the other is poison: for %a = %b = 1 only the "or disjoint" is poison.
-; %l can replace %k after dropping nuw.
+; %k starts at an "or disjoint" and %l at an "add nuw". %k cannot replace %l:
+; for %a = %b = 1 only the "or disjoint" is poison. A poison "add nuw" makes
+; the "or disjoint" poison too, but impliesPoison cannot prove it, so %l
+; replaces %k after dropping nuw.
 define void @start_or_disjoint_add_nuw(i16 %a, i16 %b) {
 ; CHECK-LABEL: define void @start_or_disjoint_add_nuw(
 ; CHECK-SAME: i16 [[A:%.*]], i16 [[B:%.*]]) {
