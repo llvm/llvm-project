@@ -1141,6 +1141,12 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
   ParseIdentifier: {    // primary-expression: identifier
                         // unqualified-id: identifier
                         // constant: enumeration-constant
+    // Safe C++: 'self' in a constructor or destructor names the object.
+    if (isSafeCxxConstructorSelf()) {
+      Res = Actions.BuildSafeCxxConstructorSelf(ConsumeToken());
+      break;
+    }
+
     // Turn a potentially qualified name into a annot_typename or
     // annot_cxxscope if it would be valid.  This handles things like x::y, etc.
     if (getLangOpts().CPlusPlus) {
@@ -2000,9 +2006,11 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
   while (true) {
     // Each iteration relies on preferred type for the whole expression.
     PreferredType = SavedType;
-    // Safe C++ postfix '&' before '.' or '->': the member access sees its
-    // object in the mutable context, as '(mut x).f()' would.
-    if (Tok.is(tok::amp) && NextToken().isOneOf(tok::period, tok::arrow) &&
+    // Safe C++ postfix '&' or '^' before '.' or '->': the member access sees
+    // its object in the mutable context, as '(mut x).f()' would. ('x ^ .5'
+    // lexes '.5' as one number, so '^' then '.' is never an operator.)
+    if (Tok.isOneOf(tok::amp, tok::caret) &&
+        NextToken().isOneOf(tok::period, tok::arrow) &&
         isSafeCxxBorrowCaret(Tok.getLocation())) {
       ConsumeToken();
       if (!LHS.isInvalid())

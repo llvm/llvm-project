@@ -2943,6 +2943,15 @@ private:
   /// parameter: '[const] self [const] [^ [lifetime]]' followed by ',' or ')'.
   bool isSafeCxxSelfParameterStart();
 
+  /// Whether the current token is 'self' naming the object of the
+  /// constructor or destructor being defined (see
+  /// Sema::isSafeCxxConstructorSelf).
+  bool isSafeCxxConstructorSelf() {
+    return Tok.is(tok::identifier) && Tok.getIdentifierInfo() == Ident_self &&
+           !NextToken().is(tok::coloncolon) &&
+           Actions.isSafeCxxConstructorSelf(getCurScope(), Tok.getLocation());
+  }
+
   /// Whether the current token is the Safe C++ `mut` that enters the mutable
   /// context: `mut` where safety is on, followed by a token that can begin a
   /// cast-expression operand worth mutating (a name, a literal, '(', '*',

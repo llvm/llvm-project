@@ -1701,7 +1701,7 @@ Parser::TryAnnotateName(CorrectionCandidateCallback *CCC,
   // The Safe C++ safe-operator and match expression are not names; leave
   // them for ParseCastExpression.
   if ((isSafeCxxKeyword(Tok, Ident_safe) && NextToken().is(tok::l_paren)) ||
-      isSafeCxxMatchKeyword())
+      isSafeCxxMatchKeyword() || isSafeCxxConstructorSelf())
     return AnnotatedNameKind::Unresolved;
 
   const bool EnteringContext = false;

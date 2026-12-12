@@ -4363,6 +4363,7 @@ def err_safecxx_tuple_element_incomplete : Error<
   "tuple element %0 has incomplete type %1">;
 def err_safecxx_tuple_element_abstract : Error<
   "tuple element %0 has abstract type %1">;
+def err_safecxx_unknown_type_trait : Error<"unknown type trait %0">;
 def err_safecxx_member_pack_without_packs : Error<
   "type %0 of member pack does not contain any unexpanded parameter packs">;
 def err_safecxx_member_pack_not_data_member : Error<

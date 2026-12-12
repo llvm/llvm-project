@@ -9008,6 +9008,15 @@ public:
   DeclarationName getSafeCxxMemberPackElementName(const FieldDecl *Pack,
                                                   unsigned Index);
 
+  /// Whether 'self' at \p Loc names the object of the constructor or
+  /// destructor being defined, as in Circle: safety is on there, and no
+  /// declaration named 'self' is visible.
+  bool isSafeCxxConstructorSelf(Scope *S, SourceLocation Loc);
+
+  /// The object of the constructor or destructor being defined, '*this',
+  /// written as 'self'.
+  ExprResult BuildSafeCxxConstructorSelf(SourceLocation Loc);
+
   /// Safe C++: the tuple type `(T, U)` (or `(T, )`, `()`) with the parsed
   /// element types \p Elements, which may be pack expansions.
   TypeResult ActOnSafeCxxTupleType(SourceLocation LParenLoc,

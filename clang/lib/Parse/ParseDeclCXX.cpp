@@ -5301,8 +5301,11 @@ bool Parser::TryAnnotateSafeCxxImplTemplateId() {
 bool Parser::isSafeCxxTypeTraitSuffix(const Token &Tilde, const Token &Name) {
   if (!Tilde.is(tok::tilde) || !Name.is(tok::identifier))
     return false;
+  // After a type, '~' cannot otherwise begin anything (a destructor name
+  // follows '::'), so every 'is_' name is taken as a trait; Sema rejects the
+  // ones it does not know.
   const IdentifierInfo *II = Name.getIdentifierInfo();
-  return (II->isStr("is_send") || II->isStr("is_sync")) &&
+  return II->getName().starts_with("is_") &&
          PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
                                     Tilde.getLocation());
 }

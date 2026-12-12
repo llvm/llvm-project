@@ -32,6 +32,7 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/SmallPtrSet.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include <deque>
 
@@ -4228,6 +4229,27 @@ public:
 };
 } // namespace
 
+bool Sema::isSafeCxxConstructorSelf(Scope *S, SourceLocation Loc) {
+  if (!isSafeCxxSafetyOn(Loc))
+    return false;
+  // Inside a lambda in the constructor, 'self' still names the object, as
+  // 'this' does.
+  const FunctionDecl *FD = getCurFunctionDecl(/*AllowLambda=*/false);
+  if (!isa_and_nonnull<CXXConstructorDecl, CXXDestructorDecl>(FD))
+    return false;
+  LookupResult R(*this, &Context.Idents.get("self"), Loc,
+                 LookupOrdinaryName);
+  LookupName(R, S);
+  return R.empty();
+}
+
+ExprResult Sema::BuildSafeCxxConstructorSelf(SourceLocation Loc) {
+  ExprResult This = ActOnCXXThis(Loc);
+  if (This.isInvalid())
+    return ExprError();
+  return CreateBuiltinUnaryOp(Loc, UO_Deref, This.get());
+}
+
 bool Sema::isSafeCxxSendOrSync(SourceLocation Loc, QualType T, bool Sync) {
   return SafeCxxSendSync(*this, Loc).get(T, Sync);
 }
@@ -4241,9 +4263,50 @@ ExprResult Sema::ActOnSafeCxxTypeTraitSuffix(SourceLocation Loc, ParsedType T,
     return ExprError();
   if (!TSI)
     TSI = Context.getTrivialTypeSourceInfo(Ty, Loc);
-  return BuildTypeTrait(Trait->isStr("is_sync") ? UTT_IsSafeCxxSync
-                                                : UTT_IsSafeCxxSend,
-                        Loc, {TSI}, EndLoc);
+
+  // Circle's value traits 'T~is_xxx' mean 'std::is_xxx_v<T>'. They are built
+  // on Clang's unary type traits, so no standard header is needed.
+  std::optional<TypeTrait> Kind =
+      llvm::StringSwitch<std::optional<TypeTrait>>(Trait->getName())
+          .Case("is_send", UTT_IsSafeCxxSend)
+          .Case("is_sync", UTT_IsSafeCxxSync)
+          .Case("is_abstract", UTT_IsAbstract)
+          .Case("is_aggregate", UTT_IsAggregate)
+          .Case("is_arithmetic", UTT_IsArithmetic)
+          .Case("is_array", UTT_IsArray)
+          .Case("is_class", UTT_IsClass)
+          .Case("is_compound", UTT_IsCompound)
+          .Case("is_const", UTT_IsConst)
+          .Case("is_empty", UTT_IsEmpty)
+          .Case("is_enum", UTT_IsEnum)
+          .Case("is_final", UTT_IsFinal)
+          .Case("is_floating_point", UTT_IsFloatingPoint)
+          .Case("is_function", UTT_IsFunction)
+          .Case("is_fundamental", UTT_IsFundamental)
+          .Case("is_integral", UTT_IsIntegral)
+          .Case("is_lvalue_reference", UTT_IsLvalueReference)
+          .Case("is_member_pointer", UTT_IsMemberPointer)
+          .Case("is_object", UTT_IsObject)
+          .Case("is_pointer", UTT_IsPointer)
+          .Case("is_polymorphic", UTT_IsPolymorphic)
+          .Case("is_reference", UTT_IsReference)
+          .Case("is_rvalue_reference", UTT_IsRvalueReference)
+          .Case("is_scalar", UTT_IsScalar)
+          .Case("is_signed", UTT_IsSigned)
+          .Case("is_standard_layout", UTT_IsStandardLayout)
+          .Case("is_trivial", UTT_IsTrivial)
+          .Case("is_trivially_copyable", UTT_IsTriviallyCopyable)
+          .Case("is_trivially_destructible", UTT_IsTriviallyDestructible)
+          .Case("is_union", UTT_IsUnion)
+          .Case("is_unsigned", UTT_IsUnsigned)
+          .Case("is_void", UTT_IsVoid)
+          .Case("is_volatile", UTT_IsVolatile)
+          .Default(std::nullopt);
+  if (!Kind) {
+    Diag(EndLoc, diag::err_safecxx_unknown_type_trait) << Trait;
+    return ExprError();
+  }
+  return BuildTypeTrait(*Kind, Loc, {TSI}, EndLoc);
 }
 
 bool Sema::isSafeCxxImplDefined(SourceLocation Loc, QualType T) {
