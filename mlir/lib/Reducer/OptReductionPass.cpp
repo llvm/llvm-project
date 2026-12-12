@@ -100,7 +100,6 @@ void OptReductionPass::runOnOperation() {
     topOp->emitError() << "the original input is not interesting";
     return signalPassFailure();
   }
-  // Owned here, so it is destroyed on every return path.
   OwningOpRef<Operation *> topOpVariant(topOp->clone());
 
   LogicalResult pipelineResult = passManager.run(topOpVariant.get());
