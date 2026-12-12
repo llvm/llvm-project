@@ -123,17 +123,32 @@ void NopFutexWait(int*, int) { assert(false); }
 void NopFutexWake(int*) { assert(false); }
 uint32_t MockGetThreadID() { return 0; }
 
+template <bool HasFutex>
+void test_selected_implementation() {
+  if constexpr (HasFutex) {
+    static_assert(CurrentImplementation == Implementation::Futex, "");
+    static_assert(
+        std::is_same<SelectedImplementation, FutexGuard<PlatformFutexWait, PlatformFutexWake, PlatformThreadID>>::value,
+        "");
+  } else {
+    static_assert(CurrentImplementation == Implementation::GlobalMutex, "");
+    static_assert(
+        std::is_same<SelectedImplementation,
+                     GlobalMutexGuard<LibcppMutex,
+                                      LibcppCondVar,
+                                      GlobalStatic<LibcppMutex>::instance,
+                                      GlobalStatic<LibcppCondVar>::instance>>::value,
+        "");
+  }
+}
+
 int main(int, char**) {
   {
 #if defined(TEST_HAS_NO_THREADS)
     static_assert(CurrentImplementation == Implementation::NoThreads, "");
     static_assert(std::is_same<SelectedImplementation, NoThreadsGuard>::value, "");
 #else
-    static_assert(CurrentImplementation == Implementation::GlobalMutex, "");
-    static_assert(std::is_same<SelectedImplementation,
-                               GlobalMutexGuard<LibcppMutex, LibcppCondVar, GlobalStatic<LibcppMutex>::instance,
-                                                GlobalStatic<LibcppCondVar>::instance>>::value,
-                  "");
+    test_selected_implementation<PlatformSupportsFutex()>();
 #endif
   }
   {
