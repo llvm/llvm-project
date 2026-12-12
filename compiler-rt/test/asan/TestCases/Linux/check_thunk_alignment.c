@@ -2,6 +2,8 @@
 // 64 B (1/2/4-byte) and fit within their alignment.
 //
 // REQUIRES: x86_64-target-arch, shadow-scale-3
+// On Android %t is a wrapper script (android_run.py), so llvm-nm fails.
+// UNSUPPORTED: android
 //
 // RUN: %clang_asan -Wl,--no-gc-sections %s -o %t
 // RUN: llvm-nm -S %t > %t.nm
