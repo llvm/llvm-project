@@ -189,16 +189,35 @@ static unsigned getPOP2Opcode(const X86Subtarget &ST) {
   return ST.hasPPX() ? X86::POP2P : X86::POP2;
 }
 
-static bool isEAXLiveIn(MachineBasicBlock &MBB) {
-  for (MachineBasicBlock::RegisterMaskPair RegMask : MBB.liveins()) {
-    MCRegister Reg = RegMask.PhysReg;
+static bool isEAXLiveIn(MachineBasicBlock &MBB,
+                        MachineBasicBlock::iterator MBBI) {
+  MachineFunction &MF = *MBB.getParent();
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const X86Subtarget &STI = MF.getSubtarget<X86Subtarget>();
+  const TargetRegisterInfo *TRI = STI.getRegisterInfo();
+  ArrayRef<CalleeSavedInfo> CSI = MF.getFrameInfo().getCalleeSavedInfo();
 
-    if (Reg == X86::RAX || Reg == X86::EAX || Reg == X86::AX ||
-        Reg == X86::AH || Reg == X86::AL)
-      return true;
+  if (const MCPhysReg *CSRegs = MRI.getCalleeSavedRegs()) {
+    for (; *CSRegs; ++CSRegs) {
+      if (*CSRegs == X86::RAX || *CSRegs == X86::EAX) {
+        if (none_of(CSI, [&](const CalleeSavedInfo &I) {
+              return TRI->regsOverlap(I.getReg(), *CSRegs);
+            }))
+          return true;
+      }
+    }
   }
 
-  return false;
+  LivePhysRegs LiveRegs(*TRI);
+  LiveRegs.addLiveOutsNoPristines(MBB);
+  const MachineInstr *SaveMI =
+      MF.getInfo<X86MachineFunctionInfo>()->getStackPtrSaveMI();
+  for (const MachineInstr &MI : llvm::reverse(make_range(MBBI, MBB.end()))) {
+    if (&MI == SaveMI)
+      continue;
+    LiveRegs.stepBackward(MI);
+  }
+  return !LiveRegs.available(MRI, STI.is64Bit() ? X86::RAX : X86::EAX);
 }
 
 /// Check if the flags need to be preserved before the terminators.
@@ -280,7 +299,7 @@ void X86FrameLowering::emitSPUpdate(MachineBasicBlock &MBB,
     unsigned Reg = 0;
     unsigned Rax = (unsigned)(Uses64BitFramePtr ? X86::RAX : X86::EAX);
 
-    if (isSub && !isEAXLiveIn(MBB))
+    if (isSub && !isEAXLiveIn(MBB, MBBI))
       Reg = Rax;
     else
       Reg = getX86SubSuperRegister(TRI->findDeadScratchReg(MBB, MBBI),
@@ -936,13 +955,105 @@ void X86FrameLowering::emitStackProbeInlineGenericLoop(
   MF.insert(MBBIter, testMBB);
   MF.insert(MBBIter, tailMBB);
 
-  Register FinalStackProbed = Uses64BitFramePtr ? X86::R11
-                              : Is64Bit         ? X86::R11D
-                                                : X86::EAX;
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const MachineInstr *SaveMI =
+      MF.getInfo<X86MachineFunctionInfo>()->getStackPtrSaveMI();
+  ArrayRef<CalleeSavedInfo> CSI = MF.getFrameInfo().getCalleeSavedInfo();
+  auto IsCSRSaved = [&](MCRegister Reg) {
+    return any_of(CSI, [&](const CalleeSavedInfo &I) {
+      return TRI->regsOverlap(I.getReg(), Reg);
+    });
+  };
+  auto IsModifiedBeforeProbe = [&](MCRegister Reg) {
+    if (SaveMI && TRI->regsOverlap(SaveMI->getOperand(0).getReg(), Reg))
+      return true;
+    return any_of(make_range(MBB.begin(), MBBI), [&](const MachineInstr &MI) {
+      return MI.modifiesRegister(Reg, TRI);
+    });
+  };
+  auto IsUnusable = [&](MCRegister Reg) {
+    return MRI.isReserved(Reg) || IsModifiedBeforeProbe(Reg);
+  };
+
+  LivePhysRegs LiveAfterProbe(*TRI);
+  LiveAfterProbe.addLiveOutsNoPristines(MBB);
+  for (const MachineInstr &MI : llvm::reverse(make_range(MBBI, MBB.end()))) {
+    if (&MI == SaveMI)
+      continue;
+    LiveAfterProbe.stepBackward(MI);
+  }
+
+  auto IsRegAvailable = [&](MCRegister Reg) {
+    if (IsUnusable(Reg))
+      return false;
+    if (!LiveAfterProbe.available(MRI, Reg))
+      return false;
+    if (const MCPhysReg *CSRegs = MRI.getCalleeSavedRegs()) {
+      for (; *CSRegs; ++CSRegs)
+        if (TRI->regsOverlap(*CSRegs, Reg) && !IsCSRSaved(*CSRegs))
+          return false;
+    }
+    return true;
+  };
+
+  static constexpr MCPhysReg Cands64[] = {X86::R11, X86::R10, X86::RAX};
+  static constexpr MCPhysReg CandsX32[] = {X86::R11D, X86::R10D, X86::EAX};
+  static constexpr MCPhysReg Cands32[] = {X86::EAX, X86::ECX, X86::EDX};
+  ArrayRef<MCPhysReg> Cands = Uses64BitFramePtr ? ArrayRef(Cands64)
+                              : Is64Bit         ? ArrayRef(CandsX32)
+                                                : ArrayRef(Cands32);
+  Register FinalStackProbed = Cands.front();
+  bool SpillFinalStackProbed = true;
+  for (MCPhysReg Cand : Cands) {
+    if (IsRegAvailable(Cand)) {
+      FinalStackProbed = Cand;
+      SpillFinalStackProbed = false;
+      break;
+    }
+  }
+  if (SpillFinalStackProbed) {
+    for (MCPhysReg Cand : Cands) {
+      if (!IsUnusable(Cand)) {
+        FinalStackProbed = Cand;
+        break;
+      }
+    }
+    assert(!IsUnusable(FinalStackProbed) &&
+           "No usable scratch register for inline stack probe");
+  }
+
+  const Register SpillReg =
+      Is64Bit ? Register(getX86SubSuperRegister(FinalStackProbed, 64))
+              : FinalStackProbed;
+  uint64_t LoopOffset = Offset;
+  if (SpillFinalStackProbed) {
+    if (!IsModifiedBeforeProbe(SpillReg) &&
+        !any_of(MBB.liveins(), [&](const auto &LI) {
+          return TRI->regsOverlap(LI.PhysReg, SpillReg);
+        }))
+      MBB.addLiveIn(SpillReg);
+    // Allocate the first probed page and save SpillReg at the top of the stack,
+    // which both probes the page and keeps the saved register above the stack
+    // pointer.
+    BuildStackAdjustment(MBB, MBBI, DL, -StackProbeSize,
+                         /*InEpilogue=*/false)
+        .setMIFlag(MachineInstr::FrameSetup);
+    if (!HasFP && NeedsDwarfCFI) {
+      BuildCFI(
+          MBB, MBBI, DL,
+          MCCFIInstruction::createAdjustCfaOffset(nullptr, StackProbeSize));
+    }
+    const unsigned MovRMOpc = Is64Bit ? X86::MOV64mr : X86::MOV32mr;
+    addRegOffset(BuildMI(MBB, MBBI, DL, TII.get(MovRMOpc))
+                     .setMIFlag(MachineInstr::FrameSetup),
+                 StackPtr, 0)
+        .addReg(SpillReg);
+    LoopOffset -= StackProbeSize;
+  }
 
   // save loop bound
   {
-    const uint64_t BoundOffset = alignDown(Offset, StackProbeSize);
+    const uint64_t BoundOffset = alignDown(LoopOffset, StackProbeSize);
 
     // Can we calculate the loop bound using SUB with a 32-bit immediate?
     // Note that the immediate gets sign-extended when used with a 64-bit
@@ -1044,10 +1155,46 @@ void X86FrameLowering::emitStackProbeInlineGenericLoop(
     BuildCFI(*tailMBB, TailMBBIter, DL,
              MCCFIInstruction::createDefCfaRegister(
                  nullptr, TRI->getDwarfRegNum(DwarfStackPtr, true)));
+    if (SpillFinalStackProbed && TailOffset) {
+      BuildCFI(*tailMBB, TailMBBIter, DL,
+               MCCFIInstruction::createAdjustCfaOffset(nullptr, TailOffset));
+    }
+  }
+
+  if (SpillFinalStackProbed) {
+    const uint64_t ReloadOffset = Offset - StackProbeSize;
+    const unsigned MovMROpc = Is64Bit ? X86::MOV64rm : X86::MOV32rm;
+    if (!Uses64BitFramePtr || isInt<32>(ReloadOffset)) {
+      addRegOffset(
+          BuildMI(*tailMBB, TailMBBIter, DL, TII.get(MovMROpc), SpillReg)
+              .setMIFlag(MachineInstr::FrameSetup),
+          StackPtr, ReloadOffset);
+    } else {
+      BuildMI(*tailMBB, TailMBBIter, DL, TII.get(X86::MOV64ri), SpillReg)
+          .addImm(ReloadOffset)
+          .setMIFlag(MachineInstr::FrameSetup);
+      addRegReg(
+          BuildMI(*tailMBB, TailMBBIter, DL, TII.get(X86::MOV64rm), SpillReg)
+              .setMIFlag(MachineInstr::FrameSetup),
+          StackPtr, false, 0, SpillReg, true, 0);
+    }
   }
 
   // Update Live In information
   fullyRecomputeLiveIns({tailMBB, testMBB});
+  // SaveMI (PLEA) has a dummy def of ArgBaseReg before the spill in tailMBB
+  // and is only erased later in processFunctionBeforeFrameIndicesReplaced.
+  if (SaveMI && SaveMI->getParent() == tailMBB) {
+    Register ArgBaseReg = SaveMI->getOperand(0).getReg();
+    if (!MRI.isReserved(ArgBaseReg)) {
+      for (MachineBasicBlock *BB : {testMBB, tailMBB}) {
+        if (!BB->isLiveIn(ArgBaseReg)) {
+          BB->addLiveIn(ArgBaseReg);
+          BB->sortUniqueLiveIns();
+        }
+      }
+    }
+  }
 }
 
 void X86FrameLowering::emitStackProbeInlineWindowsCoreCLR64(
@@ -1573,7 +1720,8 @@ bool X86FrameLowering::has128ByteRedZone(const MachineFunction &MF) const {
          "MF used frame lowering for wrong subtarget");
   const Function &Fn = MF.getFunction();
   const bool IsWin64CC = STI.isCallingConvWin64(Fn.getCallingConv());
-  return Is64Bit && !IsWin64CC && !Fn.hasFnAttribute(Attribute::NoRedZone);
+  return Is64Bit && !IsWin64CC && !STI.isTargetWin64() &&
+         !STI.isTargetUEFI64() && !Fn.hasFnAttribute(Attribute::NoRedZone);
 }
 
 bool X86FrameLowering::needsDwarfCFI(const MachineFunction &MF) const {
@@ -2228,7 +2376,7 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
            "The Red Zone is not accounted for in stack probes");
 
     // Check whether EAX is livein for this block.
-    bool isEAXAlive = isEAXLiveIn(MBB);
+    bool isEAXAlive = isEAXLiveIn(MBB, MBBI);
 
     if (isEAXAlive) {
       if (Is64Bit) {
@@ -2265,15 +2413,25 @@ void X86FrameLowering::emitPrologue(MachineFunction &MF,
 
     if (isEAXAlive) {
       // Restore RAX/EAX
-      MachineInstr *MI;
-      if (Is64Bit)
-        MI = addRegOffset(BuildMI(MF, DL, TII.get(X86::MOV64rm), X86::RAX),
-                          StackPtr, NumBytes - 8);
-      else
-        MI = addRegOffset(BuildMI(MF, DL, TII.get(X86::MOV32rm), X86::EAX),
-                          StackPtr, NumBytes - 4);
-      MI->setFlag(MachineInstr::FrameSetup);
-      MBB.insert(MBBI, MI);
+      if (Is64Bit) {
+        const uint64_t ReloadOffset = NumBytes - 8;
+        if (!Uses64BitFramePtr || isInt<32>(ReloadOffset)) {
+          addRegOffset(BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64rm), X86::RAX)
+                           .setMIFlag(MachineInstr::FrameSetup),
+                       StackPtr, ReloadOffset);
+        } else {
+          BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64ri), X86::RAX)
+              .addImm(ReloadOffset)
+              .setMIFlag(MachineInstr::FrameSetup);
+          addRegReg(BuildMI(MBB, MBBI, DL, TII.get(X86::MOV64rm), X86::RAX)
+                        .setMIFlag(MachineInstr::FrameSetup),
+                    StackPtr, false, 0, X86::RAX, true, 0);
+        }
+      } else {
+        addRegOffset(BuildMI(MBB, MBBI, DL, TII.get(X86::MOV32rm), X86::EAX)
+                         .setMIFlag(MachineInstr::FrameSetup),
+                     StackPtr, NumBytes - 4);
+      }
     }
   } else if (NumBytes) {
     emitSPUpdate(MBB, MBBI, DL, -(int64_t)NumBytes, /*InEpilogue=*/false);
