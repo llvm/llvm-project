@@ -30,6 +30,7 @@
 #include "LTO.h"
 #include "LinkerScript.h"
 #include "MarkLive.h"
+#include "ODRCheck.h"
 #include "OutputSections.h"
 #include "ScriptParser.h"
 #include "SymbolTable.h"
@@ -1647,6 +1648,7 @@ static void readConfigs(Ctx &ctx, opt::InputArgList &args) {
   ctx.arg.timeTraceGranularity =
       args::getInteger(args, OPT_time_trace_granularity, 500);
   ctx.arg.trace = args.hasArg(OPT_trace);
+  ctx.arg.odrError = args.hasFlag(OPT_odr_error, OPT_no_odr_error, false);
   ctx.arg.undefined = args::getStrings(args, OPT_undefined);
   ctx.arg.undefinedVersion =
       args.hasFlag(OPT_undefined_version, OPT_no_undefined_version, false);
@@ -3504,6 +3506,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
 
   {
     llvm::TimeTraceScope timeScope("Aggregate sections");
+    checkOdrViolations(ctx);
     // Now that we have a complete list of input files.
     // Beyond this point, no new files are added.
     // Aggregate all input sections into one place.

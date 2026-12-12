@@ -515,6 +515,10 @@ defm undefined: Eq<"undefined", "Force undefined symbol during linking">,
 defm undefined_glob: EEq<"undefined-glob", "Force undefined symbol during linking">,
   MetaVarName<"<pattern>">;
 
+defm odr_error: B<"odr-error",
+  "Report ODR violations as errors (default: warnings)",
+  "Report ODR violations as warnings (default)">;
+
 def unique: F<"unique">, HelpText<"Creates a separate output section for every orphan input section">;
 
 defm unresolved_symbols:

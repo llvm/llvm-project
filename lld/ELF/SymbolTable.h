@@ -12,6 +12,7 @@
 #include "Symbols.h"
 #include "llvm/ADT/CachedHashString.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/Support/Compiler.h"
 #include <array>
 #include <mutex>
@@ -93,6 +94,10 @@ public:
   // True if <sym> from the input Arm CMSE import library is written to the
   // output Arm CMSE import library.
   llvm::StringMap<bool> inCMSEOutImpLib;
+
+  using OdrHashBuckets = llvm::SmallDenseMap<
+      unsigned, llvm::SmallVector<std::pair<std::string, std::string>, 1>, 1>;
+  llvm::StringMap<std::array<OdrHashBuckets, 2>> odrTab;
 
 private:
   SmallVector<Symbol *, 0> findByVersion(SymbolVersion ver);
