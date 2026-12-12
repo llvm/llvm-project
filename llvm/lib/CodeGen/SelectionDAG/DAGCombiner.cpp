@@ -19191,12 +19191,9 @@ SDValue DAGCombiner::foldFAbsOfFMulToFMA(SDValue AbsXY, SDValue Z,
   if (!TLI.isFAbsFree(VT))
     return SDValue();
 
-  SDValue Mul;
-  if (!sd_match(AbsXY, m_OneUse(m_FAbs(m_Value(Mul)))))
-    return SDValue();
-
-  SDValue X, Y;
-  if (!sd_match(Mul, m_FMul(m_Value(X), m_Value(Y))))
+  SDValue Mul, X, Y;
+  if (!sd_match(AbsXY,
+                m_OneUse(m_FAbs(m_Value(Mul, m_FMul(m_Value(X), m_Value(Y)))))))
     return SDValue();
 
   // The multiply must be contractable: FMAD (with intermediate rounding) is
@@ -19285,6 +19282,13 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
                        N0.getOperand(1), N1);
   }
 
+  // fold (fadd x, (fmul y, z)) -> (fma y, z, x)
+  // Note: Commutes FADD operands.
+  if (isContractableFMUL(N1) && (Aggressive || N1->hasOneUse())) {
+    return DAG.getNode(PreferredFusedOpcode, SL, VT, N1.getOperand(0),
+                       N1.getOperand(1), N0);
+  }
+
   // fold (fadd (fabs (fmul x, y)), z) -> (fma (fabs x), (fabs y), z)
   if (SDValue R = foldFAbsOfFMulToFMA(N0, N1, SL, HasFMAD, Aggressive,
                                       /*NegMul=*/false, /*NegAcc=*/false))
@@ -19294,13 +19298,6 @@ SDValue DAGCombiner::visitFADDForFMACombine(SDNode *N) {
   if (SDValue R = foldFAbsOfFMulToFMA(N1, N0, SL, HasFMAD, Aggressive,
                                       /*NegMul=*/false, /*NegAcc=*/false))
     return R;
-
-  // fold (fadd x, (fmul y, z)) -> (fma y, z, x)
-  // Note: Commutes FADD operands.
-  if (isContractableFMUL(N1) && (Aggressive || N1->hasOneUse())) {
-    return DAG.getNode(PreferredFusedOpcode, SL, VT, N1.getOperand(0),
-                       N1.getOperand(1), N0);
-  }
 
   // fadd (fma A, B, (fmul C, D)), E --> fma A, B, (fma C, D, E)
   // fadd E, (fma A, B, (fmul C, D)) --> fma A, B, (fma C, D, E)
