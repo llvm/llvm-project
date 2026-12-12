@@ -77,9 +77,11 @@ libc_function(
     srcs = ["memccpy.cpp"],
     hdrs = ["memccpy.h"],
     deps = [
+        ":utils",
         "//libc/src/__support:common",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:null_check",
+        "//libc/src/string/memory_utils",
     ],
 )
 
