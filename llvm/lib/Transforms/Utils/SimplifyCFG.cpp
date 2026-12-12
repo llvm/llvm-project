@@ -218,7 +218,7 @@ STATISTIC(
 STATISTIC(NumTableCmpReuses, "Number of reused switch table lookup compares");
 STATISTIC(NumFoldValueComparisonIntoPredecessors,
           "Number of value comparisons folded into predecessor basic blocks");
-STATISTIC(NumFoldBranchToCommonDest,
+STATISTIC(NumFoldBranchingIntoPredecessor,
           "Number of branches folded into predecessor basic block");
 STATISTIC(
     NumHoistCommonCode,
@@ -4023,12 +4023,12 @@ static bool extractPredSuccWeights(CondBrInst *PBI, CondBrInst *BI,
   }
 }
 
-/// Determine if the two branches share a common destination and deduce a glue
-/// that joins the branches' conditions to arrive at the common destination if
-/// that would be profitable.
+/// Determine if the branching \p BI and the predecessor branching \p PBI share
+/// a common destination and deduce a glue that joins the branches' conditions
+/// to arrive at the common destination if that would be profitable.
 static std::optional<std::tuple<BasicBlock *, Instruction::BinaryOps, bool>>
-shouldFoldCondBranchesToCommonDestination(CondBrInst *BI, CondBrInst *PBI,
-                                          const TargetTransformInfo *TTI) {
+shouldFoldBranchingIntoPredecessor(CondBrInst *BI, CondBrInst *PBI,
+                                   const TargetTransformInfo *TTI) {
   assert(BI && PBI && "Both blocks must end with a conditional branches.");
   assert(is_contained(predecessors(BI->getParent()), PBI->getParent()) &&
          "PredBB must be a predecessor of BB.");
@@ -4065,9 +4065,11 @@ shouldFoldCondBranchesToCommonDestination(CondBrInst *BI, CondBrInst *PBI,
   return std::nullopt;
 }
 
-static bool performBranchToCommonDestFolding(CondBrInst *BI, CondBrInst *PBI,
-                                             MemorySSAUpdater *MSSAU,
-                                             const TargetTransformInfo *TTI) {
+/// Fold the branching \p BI into the branching in the predecessor BasicBlock,
+/// \p PBI, cloning any necessary instructions.
+static bool performFoldBranchingIntoPredecssor(CondBrInst *BI, CondBrInst *PBI,
+                                               MemorySSAUpdater *MSSAU,
+                                               const TargetTransformInfo *TTI) {
   BasicBlock *BB = BI->getParent();
   BasicBlock *PredBlock = PBI->getParent();
 
@@ -4076,9 +4078,9 @@ static bool performBranchToCommonDestFolding(CondBrInst *BI, CondBrInst *PBI,
   Instruction::BinaryOps Opc;
   bool InvertPredCond;
   std::tie(CommonSucc, Opc, InvertPredCond) =
-      *shouldFoldCondBranchesToCommonDestination(BI, PBI, TTI);
+      *shouldFoldBranchingIntoPredecessor(BI, PBI, TTI);
 
-  LLVM_DEBUG(dbgs() << "FOLDING BRANCH TO COMMON DEST:\n" << *PBI << *BB);
+  LLVM_DEBUG(dbgs() << "Folding branching into predecessor:\n" << *PBI << *BB);
 
   IRBuilder<ConstantFolder, IRBuilderCallbackInserter> Builder(
       *BB->getModule(), ConstantFolder{},
@@ -4176,7 +4178,7 @@ static bool performBranchToCommonDestFolding(CondBrInst *BI, CondBrInst *PBI,
     }
   }
 
-  ++NumFoldBranchToCommonDest;
+  ++NumFoldBranchingIntoPredecessor;
   return true;
 }
 
@@ -4188,13 +4190,10 @@ static bool isVectorOp(Instruction &I) {
          });
 }
 
-/// If this basic block is simple enough, and if a predecessor branches to us
-/// and one of our successors, fold the block into the predecessor and use
-/// logical operations to pick the right destination.
-bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
-                                  const TargetTransformInfo *TTI,
-                                  AssumptionCache *AC,
-                                  unsigned BonusInstThreshold) {
+bool llvm::foldBranchingIntoPredecessor(CondBrInst *BI, MemorySSAUpdater *MSSAU,
+                                        const TargetTransformInfo *TTI,
+                                        AssumptionCache *AC,
+                                        unsigned BonusInstThreshold) {
   BasicBlock *BB = BI->getParent();
   TargetTransformInfo::TargetCostKind CostKind =
     BB->getParent()->hasMinSize() ? TargetTransformInfo::TCK_CodeSize
@@ -4225,7 +4224,7 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
     BasicBlock *CommonSucc;
     Instruction::BinaryOps Opc;
     bool InvertPredCond;
-    if (auto Recipe = shouldFoldCondBranchesToCommonDestination(BI, PBI, TTI))
+    if (auto Recipe = shouldFoldBranchingIntoPredecessor(BI, PBI, TTI))
       std::tie(CommonSucc, Opc, InvertPredCond) = *Recipe;
     else
       continue;
@@ -4309,7 +4308,7 @@ bool llvm::foldBranchToCommonDest(CondBrInst *BI, MemorySSAUpdater *MSSAU,
     return false;
 
   auto *PBI = cast<CondBrInst>(Preds.front()->getTerminator());
-  return performBranchToCommonDestFolding(BI, PBI, MSSAU, TTI);
+  return performFoldBranchingIntoPredecssor(BI, PBI, MSSAU, TTI);
 }
 
 // If there is only one store in BB1 and BB2, return it, otherwise return
@@ -8764,8 +8763,8 @@ bool SimplifyCFGOpt::simplifyCondBranch(CondBrInst *BI, IRBuilder<> &Builder) {
   // branches to us and one of our successors, fold the comparison into the
   // predecessor and use logical operations to pick the right destination.
   if (Options.SpeculateBlocks &&
-      foldBranchToCommonDest(BI, /*MSSAU=*/nullptr, &TTI, Options.AC,
-                             Options.BonusInstThreshold))
+      foldBranchingIntoPredecessor(BI, /*MSSAU=*/nullptr, &TTI, Options.AC,
+                                   Options.BonusInstThreshold))
     return requestResimplify();
 
   // We have a conditional branch to two blocks that are only reachable
