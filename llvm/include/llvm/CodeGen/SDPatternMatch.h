@@ -24,6 +24,7 @@
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/TypeSize.h"
 
+#include <array>
 #include <type_traits>
 
 namespace llvm {
@@ -1511,31 +1512,52 @@ template <typename... PatternTs> struct ReassociatableOpc_match {
       : Opcode(Opcode), Patterns(Patterns...), Flags(Flags) {}
 
   bool match(SDValue N) {
-    std::array<SDValue, NumPatterns> Leaves;
-    size_t LeavesIdx = 0;
-    if (!(collectLeaves(N, Leaves, LeavesIdx) && (LeavesIdx == NumPatterns)))
+    if constexpr (NumPatterns == 0) {
       return false;
+    } else {
+      std::array<SDValue, NumPatterns> Leaves;
+      size_t LeavesIdx = 0;
+      if (!(collectLeaves(N, Leaves, LeavesIdx) && (LeavesIdx == NumPatterns)))
+        return false;
 
-    Bitset<NumPatterns> Used;
-    return std::apply(
-        [&](auto &...P) -> bool {
-          return reassociatableMatchHelper(Leaves, Used, P...);
-        },
-        Patterns);
+      Bitset<NumPatterns> Used;
+      return std::apply(
+          [&](auto &...P) -> bool {
+            return reassociatableMatchHelper(Leaves, Used, P...);
+          },
+          Patterns);
+    }
   }
 
   bool collectLeaves(SDValue V, std::array<SDValue, NumPatterns> &Leaves,
                      std::size_t &LeafIdx) {
-    if (V->getOpcode() == Opcode && (Flags & V->getFlags()) == Flags) {
-      for (size_t I = 0, N = V->getNumOperands(); I < N; I++)
-        if ((LeafIdx == NumPatterns) ||
-            !collectLeaves(V->getOperand(I), Leaves, LeafIdx))
-          return false;
+    if constexpr (NumPatterns == 0) {
+      return false;
     } else {
-      Leaves[LeafIdx] = V;
-      LeafIdx++;
+      if (LeafIdx >= NumPatterns)
+        return false;
+
+      // Bound traversal by the remaining leaf budget so deep chains and
+      // diamond DAGs bail out in O(NumPatterns) instead of O(N) per node.
+      std::array<SDValue, NumPatterns> Worklist;
+      size_t Top = 0;
+      Worklist[Top++] = V;
+      while (Top > 0) {
+        SDValue Cur = Worklist[--Top];
+        if (Cur->getOpcode() == Opcode && (Flags & Cur->getFlags()) == Flags) {
+          unsigned NumOps = Cur->getNumOperands();
+          if (NumOps == 0 ||
+              static_cast<size_t>(NumOps) > NumPatterns - LeafIdx - Top)
+            return false;
+          // Push operands in reverse order to preserve left-to-right DFS order.
+          for (unsigned I = NumOps; I-- > 0;)
+            Worklist[Top++] = Cur->getOperand(I);
+        } else {
+          Leaves[LeafIdx++] = Cur;
+        }
+      }
+      return true;
     }
-    return true;
   }
 
   // Searchs for a matching leaf for every sub-pattern.
