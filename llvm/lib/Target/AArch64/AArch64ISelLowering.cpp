@@ -32269,6 +32269,70 @@ static bool isDeinterleave4ForWideningUToFP(SDNode *N) {
   return llvm::all_of(Users, [](SDNode *User) { return User != nullptr; });
 }
 
+// Match:
+//   X0, X1, X2, X3 = four consecutive EXTRACT_SUBVECTORs(Wide)
+//   (A, B, C, D) = VECTOR_DEINTERLEAVE(X0, X1, X2, X3)
+// Replace the four-way deinterleave with:
+//   (AC, BD) = VECTOR_DEINTERLEAVE(WideLo, WideHi)
+//   (A, C) = VECTOR_DEINTERLEAVE(ACLo, ACHi)
+//   (B, D) = VECTOR_DEINTERLEAVE(BDLo, BDHi)
+// WideLo and WideHi are full SVE vectors, so the first deinterleave can unzip
+// them before the partial vectors are unpacked. If Wide is a load, type
+// legalization can split it into consecutive loads that
+// performLegalizedVectorDeinterleaveCombine folds into an LD2.
+static SDValue tryPartialSVEDeinterleave(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI,
+                                         SelectionDAG &DAG,
+                                         const TargetLowering &TLI) {
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+
+  if (N->getNumOperands() != 4)
+    return SDValue();
+
+  // Check that VT is half an SVE vector
+  EVT VT = N->getValueType(0);
+  EVT FullVecType = VT.getDoubleNumVectorElementsVT(*DAG.getContext());
+  if (FullVecType.isFixedLengthVector() || !TLI.isTypeLegal(FullVecType) ||
+      !isPackedVectorType(FullVecType, DAG))
+    return SDValue();
+
+  // Ensure each extract is consecutive and from the same widevec
+  unsigned MinNumElements = VT.getVectorMinNumElements();
+  SDValue Op0 = N->getOperand(0);
+  for (unsigned I = 0; I != N->getNumOperands(); ++I) {
+    SDValue OpI = N->getOperand(I);
+    if (OpI.getOpcode() != ISD::EXTRACT_SUBVECTOR ||
+        OpI->getOperand(0) != Op0->getOperand(0))
+      return SDValue();
+    if (OpI->getConstantOperandVal(1) != I * MinNumElements)
+      return SDValue();
+  }
+
+  SDValue WideVec = Op0->getOperand(0);
+  if (WideVec.getValueSizeInBits() != 2 * FullVecType.getSizeInBits())
+    return SDValue();
+
+  SDLoc DL(N);
+  auto [WideLo, WideHi] = DAG.SplitVector(WideVec, DL);
+  SDValue DeinterleaveWide =
+      DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                  DAG.getVTList(FullVecType, FullVecType), {WideLo, WideHi});
+  SDValue AC = DeinterleaveWide.getValue(0);
+  SDValue BD = DeinterleaveWide.getValue(1);
+  auto [ACLo, ACHi] = DAG.SplitVector(AC, DL);
+  auto [BDLo, BDHi] = DAG.SplitVector(BD, DL);
+
+  SDVTList DeinterleaveTypes = DAG.getVTList(VT, VT);
+  SDValue DeinterleaveAC = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                                       DeinterleaveTypes, {ACLo, ACHi});
+  SDValue DeinterleaveBD = DAG.getNode(ISD::VECTOR_DEINTERLEAVE, DL,
+                                       DeinterleaveTypes, {BDLo, BDHi});
+  SDValue Results[] = {DeinterleaveAC.getValue(0), DeinterleaveBD.getValue(0),
+                       DeinterleaveAC.getValue(1), DeinterleaveBD.getValue(1)};
+  return DCI.CombineTo(N, Results);
+}
+
 static SDValue performLegalizedVectorDeinterleaveCombine(
     SDNode *N, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG) {
   // Type legalization splits a wide load into consecutive legal loads. Combine
@@ -32368,6 +32432,10 @@ static SDValue performLegalizedVectorDeinterleaveCombine(
 
 static SDValue performVectorDeinterleaveCombine(
     SDNode *N, TargetLowering::DAGCombinerInfo &DCI, SelectionDAG &DAG) {
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (SDValue Res = tryPartialSVEDeinterleave(N, DCI, DAG, TLI))
+    return Res;
+
   if (SDValue Res = performLegalizedVectorDeinterleaveCombine(N, DCI, DAG))
     return Res;
 
@@ -32379,7 +32447,6 @@ static SDValue performVectorDeinterleaveCombine(
     return SDValue();
 
   EVT SubVecTy = N->getValueType(0);
-  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   const AArch64Subtarget &Subtarget = DAG.getSubtarget<AArch64Subtarget>();
 
   bool IsScalable = SubVecTy.isScalableVector();
