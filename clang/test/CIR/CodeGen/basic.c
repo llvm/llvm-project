@@ -279,9 +279,7 @@ size_type max_size(void) {
 }
 
 // CIR: cir.func{{.*}} @max_size()
-// CIR:   %[[NOT_ZERO:.*]] = cir.const #cir.int<18446744073709551615> : !u64i
-// CIR:   %[[SIZE_OF_TP:.*]] = cir.const #cir.int<8> : !u64i
-// CIR:   %[[RESULT:.*]] = cir.div %[[NOT_ZERO]], %[[SIZE_OF_TP]] : !u64i
+// CIR:   %[[RESULT:.*]] = cir.const #cir.int<2305843009213693951> : !u64i
 
 // LLVM: define{{.*}} i64 @max_size()
 // LLVM:   ret i64 2305843009213693951

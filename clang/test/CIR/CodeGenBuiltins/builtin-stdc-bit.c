@@ -620,36 +620,36 @@ void test_stdc_bit_ceil(unsigned char uc, unsigned short us, unsigned int ui,
 // CIR: cir.clz %{{.+}} : !u8i
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u8i
 // CIR: cir.cmp le
-// CIR: cir.shift(left, %{{.+}} : !u8i, %{{.+}} : !u8i) -> !u8i
-// CIR: cir.shift(left, %{{.+}} : !u8i, %{{.+}} : !u8i) -> !u8i
+// CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u8i
+// CIR: cir.shift(left, %[[TWO]] : !u8i, %{{.+}} : !u8i) -> !u8i
 // CIR: cir.select
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u16i
 // CIR: cir.clz %{{.+}} : !u16i
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u16i
 // CIR: cir.cmp le
-// CIR: cir.shift(left, %{{.+}} : !u16i, %{{.+}} : !u16i) -> !u16i
-// CIR: cir.shift(left, %{{.+}} : !u16i, %{{.+}} : !u16i) -> !u16i
+// CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u16i
+// CIR: cir.shift(left, %[[TWO]] : !u16i, %{{.+}} : !u16i) -> !u16i
 // CIR: cir.select
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u32i
 // CIR: cir.clz %{{.+}} : !u32i
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u32i
 // CIR: cir.cmp le
-// CIR: cir.shift(left, %{{.+}} : !u32i, %{{.+}} : !u32i) -> !u32i
-// CIR: cir.shift(left, %{{.+}} : !u32i, %{{.+}} : !u32i) -> !u32i
+// CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u32i
+// CIR: cir.shift(left, %[[TWO]] : !u32i, %{{.+}} : !u32i) -> !u32i
 // CIR: cir.select
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
 // CIR: cir.clz %{{.+}} : !u64i
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
 // CIR: cir.cmp le
-// CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
-// CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
+// CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u64i
+// CIR: cir.shift(left, %[[TWO]] : !u64i, %{{.+}} : !u64i) -> !u64i
 // CIR: cir.select
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
 // CIR: cir.clz %{{.+}} : !u64i
 // CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
 // CIR: cir.cmp le
-// CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
-// CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
+// CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u64i
+// CIR: cir.shift(left, %[[TWO]] : !u64i, %{{.+}} : !u64i) -> !u64i
 // CIR: cir.select
 // LLVM-LABEL: @test_stdc_bit_ceil(
 // LLVM: call i8 @llvm.ctlz.i8(i8 %{{.*}}, i1 false)
@@ -1093,32 +1093,32 @@ void test_stdc_bit_ceil_lib(unsigned char uc, unsigned short us,
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u8i
 // LIB-CIR: cir.clz %{{.+}} : !u8i
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u8i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u8i, %{{.+}} : !u8i) -> !u8i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u8i, %{{.+}} : !u8i) -> !u8i
+// LIB-CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u8i
+// LIB-CIR: cir.shift(left, %[[TWO]] : !u8i, %{{.+}} : !u8i) -> !u8i
 // LIB-CIR: cir.select
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u16i
 // LIB-CIR: cir.clz %{{.+}} : !u16i
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u16i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u16i, %{{.+}} : !u16i) -> !u16i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u16i, %{{.+}} : !u16i) -> !u16i
+// LIB-CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u16i
+// LIB-CIR: cir.shift(left, %[[TWO]] : !u16i, %{{.+}} : !u16i) -> !u16i
 // LIB-CIR: cir.select
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u32i
 // LIB-CIR: cir.clz %{{.+}} : !u32i
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u32i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u32i, %{{.+}} : !u32i) -> !u32i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u32i, %{{.+}} : !u32i) -> !u32i
+// LIB-CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u32i
+// LIB-CIR: cir.shift(left, %[[TWO]] : !u32i, %{{.+}} : !u32i) -> !u32i
 // LIB-CIR: cir.select
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
 // LIB-CIR: cir.clz %{{.+}} : !u64i
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
+// LIB-CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u64i
+// LIB-CIR: cir.shift(left, %[[TWO]] : !u64i, %{{.+}} : !u64i) -> !u64i
 // LIB-CIR: cir.select
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
 // LIB-CIR: cir.clz %{{.+}} : !u64i
 // LIB-CIR: cir.sub %{{.+}}, %{{.+}} : !u64i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
-// LIB-CIR: cir.shift(left, %{{.+}} : !u64i, %{{.+}} : !u64i) -> !u64i
+// LIB-CIR: %[[TWO:.*]] = cir.const #cir.int<2> : !u64i
+// LIB-CIR: cir.shift(left, %[[TWO]] : !u64i, %{{.+}} : !u64i) -> !u64i
 // LIB-CIR: cir.select
 
 void test_stdc_bit_floor_lib(unsigned char uc, unsigned short us,
