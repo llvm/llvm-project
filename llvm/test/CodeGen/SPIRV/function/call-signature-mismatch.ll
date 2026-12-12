@@ -1,4 +1,5 @@
 ; RUN: llc -O0 -mtriple=spirv64 %s -o - | FileCheck %s
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64 %s -o - -filetype=obj | spirv-val %}
 
 ; CHECK-DAG: OpName [[AS_INT:%[0-9]+]] "as_int"
 ; CHECK-DAG: OpName [[AS_PTR:%[0-9]+]] "as_ptr"
@@ -10,26 +11,19 @@
 ; CHECK-DAG: [[BYTE:%[0-9]+]] = OpTypeInt 8 0
 ; CHECK-DAG: [[GEN:%[0-9]+]] = OpTypePointer Generic [[BYTE]]
 ; CHECK-DAG: [[FUNC_PTR:%[0-9]+]] = OpTypePointer Function [[BYTE]]
-; EXPECTED-DAG: [[NULL:%[0-9]+]] = OpConstantNull [[FUNC_PTR]]
-; CHECK-DAG:    [[NULL:%[0-9]+]] = OpConstantNull [[GEN]]
-; FIXME: A null generic argument needs conversion to a Function pointer.
+; CHECK-DAG:    [[NULL:%[0-9]+]] = OpConstantNull [[FUNC_PTR]]
 ; CHECK: [[TEST]] = OpFunction
 ; CHECK: [[P:%[0-9]+]] = OpFunctionParameter [[GEN]]
 ; CHECK: [[I:%[0-9]+]] = OpFunctionParameter [[INT]]
 
-; EXPECTED: [[BITS:%[0-9]+]] = OpConvertPtrToU [[INT]] [[P]]
-; EXPECTED: [[A:%[0-9]+]] = OpFunctionCall [[INT]] [[AS_INT]] [[BITS]]
-; CHECK:    [[A:%[0-9]+]] = OpFunctionCall [[INT]] [[AS_INT]] [[P]]
-; EXPECTED: [[PTR:%[0-9]+]] = OpConvertUToPtr [[GEN]] [[I]]
-; EXPECTED: [[B:%[0-9]+]] = OpFunctionCall [[GEN]] [[AS_PTR]] [[PTR]]
-; CHECK:    [[B:%[0-9]+]] = OpFunctionCall [[GEN]] [[AS_PTR]] [[I]]
-; EXPECTED: [[PRIVATE:%[0-9]+]] = OpGenericCastToPtr [[FUNC_PTR]] [[P]]
-; EXPECTED: [[C:%[0-9]+]] = OpFunctionCall [[FUNC_PTR]] [[AS_PRIVATE]] [[PRIVATE]]
-; CHECK:    [[C:%[0-9]+]] = OpFunctionCall [[FUNC_PTR]] [[AS_PRIVATE]] [[P]]
-; EXPECTED: [[RETURN_BITS:%[0-9]+]] = OpConvertPtrToU [[INT]] [[B]]
-; EXPECTED: [[RETURNED:%[0-9]+]] = OpFunctionCall [[GEN]] [[AS_BITS]] [[RETURN_BITS]]
-; CHECK:    [[RETURNED:%[0-9]+]] = OpFunctionCall [[GEN]] [[AS_BITS]] [[B]]
-; FIXME: Arguments are not converted to the callee's parameter types.
+; CHECK:    [[BITS:%[0-9]+]] = OpConvertPtrToU [[INT]] [[P]]
+; CHECK:    [[A:%[0-9]+]] = OpFunctionCall [[INT]] [[AS_INT]] [[BITS]]
+; CHECK:    [[PTR:%[0-9]+]] = OpConvertUToPtr [[GEN]] [[I]]
+; CHECK:    [[B:%[0-9]+]] = OpFunctionCall [[GEN]] [[AS_PTR]] [[PTR]]
+; CHECK:    [[PRIVATE:%[0-9]+]] = OpGenericCastToPtr [[FUNC_PTR]] [[P]]
+; CHECK:    [[C:%[0-9]+]] = OpFunctionCall [[FUNC_PTR]] [[AS_PRIVATE]] [[PRIVATE]]
+; CHECK:    [[RETURN_BITS:%[0-9]+]] = OpConvertPtrToU [[INT]] [[B]]
+; CHECK:    [[RETURNED:%[0-9]+]] = OpFunctionCall [[GEN]] [[AS_BITS]] [[RETURN_BITS]]
 ; CHECK: OpStore {{%[0-9]+}} [[A]]
 ; CHECK: OpStore {{%[0-9]+}} [[B]]
 ; CHECK: OpStore {{%[0-9]+}} [[C]]
