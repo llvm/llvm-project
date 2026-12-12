@@ -7982,7 +7982,10 @@ static SDValue LowerNTStore(StoreSDNode *StoreNode, EVT VT, EVT MemVT,
     // the custom lowering, as there are no un-paired non-temporal stores and
     // legalization will break up 256 bit inputs.
     ElementCount EC = MemVT.getVectorElementCount();
-    if (VT.isVector() && MemVT.getSizeInBits() == 256u && EC.isKnownEven() &&
+    const AArch64Subtarget &Subtarget = DAG.getSubtarget<AArch64Subtarget>();
+    if (!(Subtarget.requiresStrictAlign() &&
+          StoreNode->getAlign() < Align(16)) &&
+        VT.isVector() && MemVT.getSizeInBits() == 256u && EC.isKnownEven() &&
         (MemVT.getScalarSizeInBits() == 8u ||
          MemVT.getScalarSizeInBits() == 16u ||
          MemVT.getScalarSizeInBits() == 32u ||
@@ -33891,7 +33894,9 @@ void AArch64TargetLowering::ReplaceNodeResults(
     // Coordinated with LDNP constraints in
     // `llvm/lib/Target/AArch64/AArch64InstrInfo.td`
     // and `AArch64TTIImpl::isLegalNTLoad`.
-    if (LoadNode->isNonTemporal() && Subtarget->isLittleEndian() &&
+    if (!(Subtarget->requiresStrictAlign() &&
+          LoadNode->getAlign() < Align(16)) &&
+        LoadNode->isNonTemporal() && Subtarget->isLittleEndian() &&
         MemVT.getSizeInBits() == 256u &&
         (MemVT.getScalarSizeInBits() == 8u ||
          MemVT.getScalarSizeInBits() == 16u ||
