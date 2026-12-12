@@ -19075,7 +19075,9 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
       N0.getOpcode() == ISD::INSERT_SUBVECTOR ||
       N0.getOpcode() == ISD::BUILD_PAIR ||
       N0.getOpcode() == ISD::VECTOR_SHUFFLE ||
-      N0.getOpcode() == ISD::CONCAT_VECTORS || N0.getOpcode() == ISD::FMUL;
+      N0.getOpcode() == ISD::CONCAT_VECTORS || N0.getOpcode() == ISD::FMUL ||
+      N0.getOpcode() == ISD::AND || N0.getOpcode() == ISD::OR ||
+      N0.getOpcode() == ISD::XOR;
 
   // Avoid turning a BUILD_VECTOR that can be recognized as "all zeros", "all
   // ones" or "constant" into something that depends on FrozenUndef. We can

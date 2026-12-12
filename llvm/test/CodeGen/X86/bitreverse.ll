@@ -2846,6 +2846,7 @@ define void @PR250985(ptr %in, ptr %out) nounwind {
 ; X64-NEXT:    pand %xmm2, %xmm1
 ; X64-NEXT:    pand %xmm2, %xmm0
 ; X64-NEXT:    psllw $2, %xmm0
+; X64-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; X64-NEXT:    por %xmm1, %xmm0
 ; X64-NEXT:    movdqa %xmm0, %xmm1
 ; X64-NEXT:    psrlw $1, %xmm1
