@@ -226,6 +226,10 @@ void UpdateVCEPass::runOnOperation() {
             dyn_cast<spirv::EXTSpecConstantCompositeReplicateOp>(op))
       valueTypes.push_back(specReplicate.getType());
 
+    // Function storage class adds no data type requirements.
+    if (auto untypedVar = dyn_cast<spirv::KHRUntypedVariableOp>(op))
+      valueTypes.push_back(untypedVar.getDataType());
+
     if (auto funcOp = dyn_cast<spirv::FuncOp>(op))
       if (auto linkage = funcOp.getLinkageAttributes())
         if (failed(requireLinkage(linkage->getLinkageType().getValue())))

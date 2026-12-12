@@ -162,6 +162,12 @@ private:
 
   LogicalResult processVariableOp(spirv::VariableOp op);
 
+  LogicalResult processUntypedVariableOp(spirv::KHRUntypedVariableOp op);
+
+  /// Emits `op` into the function header. A null `dataType` is omitted.
+  template <typename OpTy>
+  LogicalResult processFunctionVariable(OpTy op, Type dataType);
+
   /// Process a SPIR-V GlobalVariableOp
   LogicalResult processGlobalVariableOp(spirv::GlobalVariableOp varOp);
 

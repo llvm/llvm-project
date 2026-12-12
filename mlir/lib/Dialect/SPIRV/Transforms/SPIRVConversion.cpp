@@ -1866,6 +1866,10 @@ bool SPIRVConversionTarget::isLegalOp(Operation *op) {
   valueTypes.append(op->operand_type_begin(), op->operand_type_end());
   valueTypes.append(op->result_type_begin(), op->result_type_end());
 
+  // Function storage class adds no data type requirements.
+  if (auto untypedVar = dyn_cast<spirv::KHRUntypedVariableOp>(op))
+    valueTypes.push_back(untypedVar.getDataType());
+
   // Ensure that all types have been converted to SPIRV types.
   if (llvm::any_of(valueTypes,
                    [](Type t) { return !isa<spirv::SPIRVType>(t); }))

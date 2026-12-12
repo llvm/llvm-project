@@ -1749,6 +1749,9 @@ LogicalResult Serializer::processOperation(Operation *opInst) {
       .Case([&](spirv::SwitchOp op) { return processSwitchOp(op); })
       .Case([&](spirv::UndefOp op) { return processUndefOp(op); })
       .Case([&](spirv::VariableOp op) { return processVariableOp(op); })
+      .Case([&](spirv::KHRUntypedVariableOp op) {
+        return processUntypedVariableOp(op);
+      })
 
       // Then handle all the ops that directly mirror SPIR-V instructions with
       // auto-generated methods.
