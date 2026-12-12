@@ -993,6 +993,8 @@ public:
   T dyn_cast() const {
     return nullptr;
   }
+
+  explicit operator bool() const { return false; }
 };
 class PDLResultList {};
 using PDLConstraintFunction = std::function<LogicalResult(
