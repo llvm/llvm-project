@@ -41,9 +41,9 @@ constexpr bool test() {
   // Test `friend constexpr bool operator==(const iterator&, default_sentinel_t)`
   {
     std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked(
-      std::ranges::subrange<Iterator, Sentinel>(
-        Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))),
-      3);
+        std::ranges::subrange<Iterator, Sentinel>(
+            Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))),
+        3);
 
     auto first  = chunked.begin();
     auto second = first;

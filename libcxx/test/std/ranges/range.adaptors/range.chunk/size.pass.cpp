@@ -20,10 +20,10 @@
 #include "test_iterators.h"
 
 constexpr bool test() {
-  std::vector<int> vector = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
-  std::vector<int> empty_vector = {};
+  std::vector<int> vector        = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+  std::vector<int> empty_vector  = {};
   std::vector<int> single_vector = {1};
-  
+
   // Test `chunk_view.size()` is well-formed when V models only `input_range`
   {
     static_assert(std::ranges::sized_range<std::ranges::chunk_view<

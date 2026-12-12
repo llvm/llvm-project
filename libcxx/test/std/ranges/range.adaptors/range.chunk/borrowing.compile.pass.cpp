@@ -19,10 +19,10 @@
 #include "test_iterators.h"
 #include "test_range.h"
 
-// When V models only `input_range`.
+// When V models `input_range`
 static_assert(!std::ranges::enable_borrowed_range<std::ranges::chunk_view<
                   std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>>);
 
-// When V models at least `forward_range`.
+// When V models `forward_range`
 static_assert(std::ranges::enable_borrowed_range<std::ranges::chunk_view<BorrowedView>>);
 static_assert(!std::ranges::enable_borrowed_range<std::ranges::chunk_view<NonBorrowedView>>);

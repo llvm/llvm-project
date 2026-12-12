@@ -30,8 +30,8 @@ constexpr bool test() {
   // Test `constexpr outer_iterator& operator++();`
   {
     std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
-      std::ranges::subrange<Iterator, Sentinel>(
-        Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
+        std::ranges::subrange<Iterator, Sentinel>(
+            Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
         std::views::chunk(2);
 
     /*chunk_view::__outer_iterator*/ std::input_iterator auto it = chunked.begin();
@@ -41,8 +41,8 @@ constexpr bool test() {
   // Test `constexpr void operator++(int);`
   {
     std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
-      std::ranges::subrange<Iterator, Sentinel>(
-        Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
+        std::ranges::subrange<Iterator, Sentinel>(
+            Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
         std::views::chunk(2);
 
     /*chunk_view::__outer_iterator*/ std::input_iterator auto it = chunked.begin();

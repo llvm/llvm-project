@@ -29,8 +29,8 @@ constexpr bool test() {
   // Test `constexpr value_type outer_iterator::operator*() const`
   {
     std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
-      std::ranges::subrange<Iterator, Sentinel>(
-        Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
+        std::ranges::subrange<Iterator, Sentinel>(
+            Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
         std::views::chunk(3);
 
     static_assert(
@@ -41,8 +41,8 @@ constexpr bool test() {
   // Test `constexpr inner_iterator outer_iterator::value_type::begin() const noexcept`
   {
     std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
-      std::ranges::subrange<Iterator, Sentinel>(
-        Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
+        std::ranges::subrange<Iterator, Sentinel>(
+            Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
         std::views::chunk(3);
 
     /*chunk_view::__outer_iterator::value_type*/ std::ranges::input_range auto inner = *chunked.begin();
@@ -53,8 +53,8 @@ constexpr bool test() {
   // Test `constexpr default_sentinel_t outer_iterator::value_type::end() const noexcept`
   {
     std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
-      std::ranges::subrange<Iterator, Sentinel>(
-        Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
+        std::ranges::subrange<Iterator, Sentinel>(
+            Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
         std::views::chunk(3);
 
     /*chunk_view::__outer_iterator::value_type*/ std::ranges::input_range auto inner = *chunked.begin();

@@ -28,10 +28,12 @@ constexpr bool test() {
   {
     std::same_as<std::ranges::chunk_view<std::ranges::ref_view<std::array<int, 8>>>> decltype(auto) chunked =
         std::views::chunk(view, 2);
-    assert(std::ranges::equal(chunked, std::vector<std::vector<int>>{{1, 2}, {3, 4}, {5, 6}, {7, 8}}, std::ranges::equal));
+    assert(
+        std::ranges::equal(chunked, std::vector<std::vector<int>>{{1, 2}, {3, 4}, {5, 6}, {7, 8}}, std::ranges::equal));
     std::same_as<std::ranges::chunk_view<std::ranges::ref_view<std::array<int, 8>>>> decltype(auto) const_chunked =
         std::views::chunk(std::as_const(view), 2);
-    assert(std::ranges::equal(const_chunked, std::vector<std::vector<int>>{{1, 2}, {3, 4}, {5, 6}, {7, 8}}, std::ranges::equal));
+    assert(std::ranges::equal(
+        const_chunked, std::vector<std::vector<int>>{{1, 2}, {3, 4}, {5, 6}, {7, 8}}, std::ranges::equal));
   }
 
   // Test `views::chunk(n)(range)`
@@ -40,10 +42,12 @@ constexpr bool test() {
     auto adaptor = std::views::chunk(3);
     std::same_as<std::ranges::chunk_view<std::ranges::ref_view<std::array<int, 8>>>> decltype(auto) chunked =
         adaptor(view);
-    assert(std::ranges::equal(chunked, std::vector<std::vector<int>>{{1, 2, 3}, {4, 5, 6}, {7, 8}}, std::ranges::equal));
+    assert(
+        std::ranges::equal(chunked, std::vector<std::vector<int>>{{1, 2, 3}, {4, 5, 6}, {7, 8}}, std::ranges::equal));
     std::same_as<std::ranges::chunk_view<std::ranges::ref_view<std::array<int, 8>>>> decltype(auto) const_chunked =
         adaptor(std::as_const(view));
-    assert(std::ranges::equal(const_chunked, std::vector<std::vector<int>>{{1, 2, 3}, {4, 5, 6}, {7, 8}}, std::ranges::equal));
+    assert(std::ranges::equal(
+        const_chunked, std::vector<std::vector<int>>{{1, 2, 3}, {4, 5, 6}, {7, 8}}, std::ranges::equal));
   }
 
   // Test `view | views::chunk`
@@ -53,7 +57,8 @@ constexpr bool test() {
     assert(std::ranges::equal(chunked, std::vector<std::vector<int>>{{1, 2, 3, 4}, {5, 6, 7, 8}}, std::ranges::equal));
     std::same_as<std::ranges::chunk_view<std::ranges::ref_view<std::array<int, 8>>>> decltype(auto) const_chunked =
         std::as_const(view) | std::views::chunk(4);
-    assert(std::ranges::equal(const_chunked, std::vector<std::vector<int>>{{1, 2, 3, 4}, {5, 6, 7, 8}}, std::ranges::equal));
+    assert(std::ranges::equal(
+        const_chunked, std::vector<std::vector<int>>{{1, 2, 3, 4}, {5, 6, 7, 8}}, std::ranges::equal));
   }
 
   // Test `views::chunk | adaptor`

@@ -84,9 +84,7 @@ public:
     return __outer_iterator(*this);
   }
 
-  [[nodiscard]] constexpr default_sentinel_t end() const noexcept {
-    return std::default_sentinel;
-  }
+  [[nodiscard]] constexpr default_sentinel_t end() const noexcept { return std::default_sentinel; }
 
   [[nodiscard]] constexpr auto size()
     requires sized_range<_View>
@@ -108,8 +106,7 @@ class chunk_view<_View>::__outer_iterator {
 
   chunk_view* __parent_;
 
-  constexpr explicit __outer_iterator(chunk_view& __parent)
-      : __parent_(std::addressof(__parent)) {}
+  constexpr explicit __outer_iterator(chunk_view& __parent) : __parent_(std::addressof(__parent)) {}
 
 public:
   class value_type;
@@ -138,8 +135,7 @@ public:
     return *__i.__parent_->__current_ == ranges::end(__i.__parent_->__base_) && __i.__parent_->__remainder_ != 0;
   }
 
-  [[nodiscard]] friend constexpr difference_type
-  operator-(default_sentinel_t, const __outer_iterator& __i)
+  [[nodiscard]] friend constexpr difference_type operator-(default_sentinel_t, const __outer_iterator& __i)
     requires sized_sentinel_for<sentinel_t<_View>, iterator_t<_View>>
   {
     const auto __dist = ranges::end(__i.__parent_->__base_) - *__i.__parent_->__current_;
@@ -148,8 +144,7 @@ public:
     return std::__div_ceil(__dist - __i.__parent_->__remainder_, __i.__parent_->__n_) + 1;
   }
 
-  [[nodiscard]] friend constexpr difference_type
-  operator-(const __outer_iterator& __i, default_sentinel_t __s)
+  [[nodiscard]] friend constexpr difference_type operator-(const __outer_iterator& __i, default_sentinel_t __s)
     requires sized_sentinel_for<sentinel_t<_View>, iterator_t<_View>>
   {
     return -(__s - __i);
@@ -166,9 +161,7 @@ class chunk_view<_View>::__outer_iterator::value_type : public view_interface<va
   constexpr explicit value_type(chunk_view& __parent) : __parent_(std::addressof(__parent)) {}
 
 public:
-  [[nodiscard]] constexpr __inner_iterator begin() const noexcept {
-    return __inner_iterator(*__parent_);
-  }
+  [[nodiscard]] constexpr __inner_iterator begin() const noexcept { return __inner_iterator(*__parent_); }
 
   [[nodiscard]] constexpr default_sentinel_t end() const noexcept { return default_sentinel; }
 
@@ -187,8 +180,7 @@ class chunk_view<_View>::__inner_iterator {
 
   chunk_view* __parent_;
 
-  constexpr explicit __inner_iterator(chunk_view& __parent) noexcept
-      : __parent_(std::addressof(__parent)) {}
+  constexpr explicit __inner_iterator(chunk_view& __parent) noexcept : __parent_(std::addressof(__parent)) {}
 
 public:
   using iterator_concept = input_iterator_tag;
@@ -199,9 +191,7 @@ public:
 
   __inner_iterator& operator=(__inner_iterator&&) = default;
 
-  [[nodiscard]] constexpr const iterator_t<_View>& base() const& {
-    return *__parent_->__current_;
-  }
+  [[nodiscard]] constexpr const iterator_t<_View>& base() const& { return *__parent_->__current_; }
 
   [[nodiscard]] constexpr range_reference_t<_View> operator*() const {
     _LIBCPP_ASSERT_PEDANTIC(*this != default_sentinel, "Trying to dereference past-the-end chunk_view iterator");
@@ -224,15 +214,13 @@ public:
     return __i.__parent_->__remainder_ == 0;
   }
 
-  [[nodiscard]] friend constexpr difference_type
-  operator-(default_sentinel_t, const __inner_iterator& __i)
+  [[nodiscard]] friend constexpr difference_type operator-(default_sentinel_t, const __inner_iterator& __i)
     requires sized_sentinel_for<sentinel_t<_View>, iterator_t<_View>>
   {
     return ranges::min(__i.__parent_->__remainder_, ranges::end(__i.__parent_->__base_) - *__i.__parent_->__current_);
   }
 
-  [[nodiscard]] friend constexpr difference_type
-  operator-(const __inner_iterator& __i, default_sentinel_t __s)
+  [[nodiscard]] friend constexpr difference_type operator-(const __inner_iterator& __i, default_sentinel_t __s)
     requires sized_sentinel_for<sentinel_t<_View>, iterator_t<_View>>
   {
     return -(__s - __i);
@@ -243,8 +231,7 @@ public:
     return ranges::iter_move(*__i.__parent_->__current_);
   }
 
-  friend constexpr void
-  iter_swap(const __inner_iterator& __x, const __inner_iterator& __y) noexcept(
+  friend constexpr void iter_swap(const __inner_iterator& __x, const __inner_iterator& __y) noexcept(
       noexcept((ranges::iter_swap(*__x.__parent_->__current_, *__y.__parent_->__current_))))
     requires indirectly_swappable<iterator_t<_View>>
   {
@@ -262,8 +249,7 @@ class chunk_view<_View> : public view_interface<chunk_view<_View>> {
   class __iterator;
 
 public:
-  constexpr explicit chunk_view(_View __base, range_difference_t<_View> __n)
-      : __base_(std::move(__base)), __n_(__n) {
+  constexpr explicit chunk_view(_View __base, range_difference_t<_View> __n) : __base_(std::move(__base)), __n_(__n) {
     _LIBCPP_ASSERT_PEDANTIC(__n > 0, "Trying to construct a chunk_view with chunk size <= 0");
   }
 
@@ -338,8 +324,7 @@ class chunk_view<_View>::__iterator {
   range_difference_t<_Base> __n_       = 0;
   range_difference_t<_Base> __missing_ = 0;
 
-  constexpr __iterator(
-      _Parent* __parent, iterator_t<_Base> __current, range_difference_t<_Base> __missing = 0)
+  constexpr __iterator(_Parent* __parent, iterator_t<_Base> __current, range_difference_t<_Base> __missing = 0)
       : __current_(__current), __end_(ranges::end(__parent->__base_)), __n_(__parent->__n_), __missing_(__missing) {}
 
   static consteval auto __get_iterator_concept() {
@@ -433,9 +418,7 @@ public:
     return __x.__current_ == __y.__current_;
   }
 
-  friend constexpr bool operator==(const __iterator& __x, default_sentinel_t) {
-    return __x.__current_ == __x.__end_;
-  }
+  friend constexpr bool operator==(const __iterator& __x, default_sentinel_t) { return __x.__current_ == __x.__end_; }
 
   friend constexpr bool operator<(const __iterator& __x, const __iterator& __y)
     requires random_access_range<_Base>
@@ -467,8 +450,7 @@ public:
     return __x.__current_ <=> __y.__current_;
   }
 
-  [[nodiscard]] friend constexpr __iterator
-  operator+(const __iterator& __i, difference_type __pos)
+  [[nodiscard]] friend constexpr __iterator operator+(const __iterator& __i, difference_type __pos)
     requires random_access_range<_Base>
   {
     auto __r = __i;
@@ -476,8 +458,7 @@ public:
     return __r;
   }
 
-  [[nodiscard]] friend constexpr __iterator
-  operator+(difference_type __pos, const __iterator& __i)
+  [[nodiscard]] friend constexpr __iterator operator+(difference_type __pos, const __iterator& __i)
     requires random_access_range<_Base>
   {
     auto __r = __i;
@@ -485,8 +466,7 @@ public:
     return __r;
   }
 
-  [[nodiscard]] friend constexpr __iterator
-  operator-(const __iterator& __i, difference_type __pos)
+  [[nodiscard]] friend constexpr __iterator operator-(const __iterator& __i, difference_type __pos)
     requires random_access_range<_Base>
   {
     auto __r = __i;
@@ -494,22 +474,19 @@ public:
     return __r;
   }
 
-  [[nodiscard]] friend constexpr difference_type
-  operator-(const __iterator& __i, const __iterator& __j)
+  [[nodiscard]] friend constexpr difference_type operator-(const __iterator& __i, const __iterator& __j)
     requires sized_sentinel_for<iterator_t<_Base>, iterator_t<_Base>>
   {
     return (__i.__current_ - __j.__current_ + __i.__missing_ - __j.__missing_) / __i.__n_;
   }
 
-  [[nodiscard]] friend constexpr difference_type
-  operator-(default_sentinel_t, const __iterator& __i)
+  [[nodiscard]] friend constexpr difference_type operator-(default_sentinel_t, const __iterator& __i)
     requires sized_sentinel_for<sentinel_t<_Base>, iterator_t<_Base>>
   {
     return std::__div_ceil(__i.__end_ - __i.__current_, __i.__n_);
   }
 
-  [[nodiscard]] friend constexpr difference_type
-  operator-(const __iterator& __i, default_sentinel_t __s)
+  [[nodiscard]] friend constexpr difference_type operator-(const __iterator& __i, default_sentinel_t __s)
     requires sized_sentinel_for<sentinel_t<_Base>, iterator_t<_Base>>
   {
     return -(__s - __i);
@@ -526,8 +503,7 @@ namespace views {
 namespace __chunk {
 struct __fn {
   template <viewable_range _Range>
-  [[nodiscard]] static constexpr auto
-  operator()(_Range&& __range, range_difference_t<_Range> __n) noexcept(
+  [[nodiscard]] static constexpr auto operator()(_Range&& __range, range_difference_t<_Range> __n) noexcept(
       noexcept(/*-----*/ chunk_view(std::forward<_Range>(__range), std::forward<range_difference_t<_Range>>(__n))))
       -> decltype(/*--*/ chunk_view(std::forward<_Range>(__range), std::forward<range_difference_t<_Range>>(__n))) {
     return /*---------*/ chunk_view(std::forward<_Range>(__range), std::forward<range_difference_t<_Range>>(__n));

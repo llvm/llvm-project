@@ -27,32 +27,35 @@
 #include "test_range.h"
 
 // In this file we only test the `chunk_view.begin()` does return an iterator and has a correct type.
-// For the tests on "whether the `*chunk_view.begin()` has correct data inside it", 
+// For the tests on "whether the `*chunk_view.begin()` has correct data inside it",
 // see files `libcxx/test/std/ranges/range.adaptors/range.chunk/range.chunk.(iter|inner.iter|outer.iter)/deref.*`.
 
 constexpr bool test() {
-  std::vector<int> vector       = {1, 2, 3, 4, 5, 6, 7, 8};
+  std::vector<int> vector = {1, 2, 3, 4, 5, 6, 7, 8};
 
   // Test `chunk_view.begin()` when V models only input_range
   {
-    std::ranges::chunk_view<
-        std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>>>
+    std::ranges::chunk_view< std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                                   sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>>>
         chunked =
-            std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>>(
+            std::ranges::subrange<cpp17_input_iterator<std::vector<int>::iterator>,
+                                  sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>>(
                 cpp17_input_iterator<std::vector<int>::iterator>(vector.begin()),
                 sentinel_wrapper<cpp17_input_iterator<std::vector<int>::iterator>>(
                     cpp17_input_iterator<std::vector<int>::iterator>(vector.end()))) |
             std::views::chunk(3);
     std::ranges::chunk_view<
-        std::ranges::subrange<cpp17_input_iterator<std::vector<int>::const_iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>>>
+        std::ranges::subrange<cpp17_input_iterator<std::vector<int>::const_iterator>,
+                              sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>>>
         const_chunked =
-            std::ranges::subrange<cpp17_input_iterator<std::vector<int>::const_iterator>, sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>>(
+            std::ranges::subrange<cpp17_input_iterator<std::vector<int>::const_iterator>,
+                                  sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>>(
                 cpp17_input_iterator<std::vector<int>::const_iterator>(std::as_const(vector).begin()),
                 sentinel_wrapper<cpp17_input_iterator<std::vector<int>::const_iterator>>(
                     cpp17_input_iterator<std::vector<int>::const_iterator>(std::as_const(vector).end()))) |
             std::views::chunk(3);
 
-    /*std::ranges::chunk_view::__outer_iterator*/ std::input_iterator auto it = chunked.begin();
+    /*std::ranges::chunk_view::__outer_iterator*/ std::input_iterator auto it       = chunked.begin();
     /*std::ranges::chunk_view::__outer_iterator*/ std::input_iterator auto const_it = const_chunked.begin();
   }
 
@@ -62,7 +65,7 @@ constexpr bool test() {
     std::ranges::chunk_view<std::ranges::ref_view<const std::vector<int>>> const_chunked =
         std::as_const(vector) | std::views::chunk(3);
 
-    /*std::ranges::chunk_view::__iterator<false>*/ std::forward_iterator auto it = chunked.begin();
+    /*std::ranges::chunk_view::__iterator<false>*/ std::forward_iterator auto it      = chunked.begin();
     /*std::ranges::chunk_view::__iterator<true>*/ std::forward_iterator auto const_it = const_chunked.begin();
   }
 

@@ -29,9 +29,9 @@ constexpr bool test() {
   {
     // When range is general
     {
-        std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
+      std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
           std::ranges::subrange<Iterator, Sentinel>(
-            Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
+              Iterator(vector.data()), Sentinel(Iterator(vector.data() + vector.size()))) |
           std::views::chunk(3);
 
       /*chunk_view::__inner_iterator*/ std::input_iterator auto it = (*chunked.begin()).begin();
@@ -41,9 +41,9 @@ constexpr bool test() {
 
     // When range is smaller than chunk
     {
-        std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
+      std::ranges::chunk_view<std::ranges::subrange<Iterator, Sentinel>> chunked =
           std::ranges::subrange<Iterator, Sentinel>(
-            Iterator(single_vector.data()), Sentinel(Iterator(single_vector.data() + single_vector.size()))) |
+              Iterator(single_vector.data()), Sentinel(Iterator(single_vector.data() + single_vector.size()))) |
           std::views::chunk(3);
 
       /*chunk_view::__inner_iterator*/ std::input_iterator auto it = (*chunked.begin()).begin();

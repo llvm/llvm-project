@@ -38,10 +38,12 @@ static_assert(std::ranges::view<test_view<cpp17_output_iterator>>);
 static_assert(!__can_form_chunk_view<test_view<cpp17_output_iterator>>);
 
 // Test whether chunk_view can be formed when the template argument is both an input_range and a view
-static_assert(std::ranges::input_range<std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>);
-static_assert(std::ranges::view<std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>);
+static_assert(std::ranges::input_range<
+              std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>);
+static_assert(
+    std::ranges::view<std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>);
 static_assert(__can_form_chunk_view<
-                  std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>);
+              std::ranges::subrange<cpp17_input_iterator<int*>, sentinel_wrapper<cpp17_input_iterator<int*>>>>);
 
 // Test whether chunk_view can be formed when the template argument is both a forward_range and a view
 static_assert(std::ranges::forward_range<test_view<forward_iterator>>);
