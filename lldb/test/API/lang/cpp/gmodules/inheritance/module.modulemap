@@ -1,0 +1,4 @@
+module Inheritance {
+  header "inheritance.h"
+  export *
+}

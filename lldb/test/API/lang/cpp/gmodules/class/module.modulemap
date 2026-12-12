@@ -1,0 +1,4 @@
+module Classes {
+  header "classes.h"
+  export *
+}

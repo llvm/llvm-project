@@ -1,0 +1,4 @@
+module NestedTypes {
+  header "nested.h"
+  export *
+}
