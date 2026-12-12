@@ -32985,6 +32985,32 @@ bool X86TargetLowering::needsCmpXchgNb(unsigned OpWidth) const {
   return false;
 }
 
+// A 64-bit vector is an illegal atomic type on a 32-bit target, and the generic
+// vector legalization of ATOMIC_LOAD/ATOMIC_STORE cannot split or widen it
+// without losing the other half. Treat it as an i64 instead, which is handled
+// by the custom i64 atomic lowering (or expanded to cmpxchg8b).
+static bool shouldCastAtomicVectorToInt(const X86Subtarget &Subtarget,
+                                        const DataLayout &DL, Type *Ty) {
+  return !Subtarget.is64Bit() && Ty->isVectorTy() &&
+         DL.getTypeSizeInBits(Ty) == 64;
+}
+
+TargetLoweringBase::AtomicExpansionKind
+X86TargetLowering::shouldCastAtomicLoadInIR(LoadInst *LI) const {
+  if (shouldCastAtomicVectorToInt(Subtarget, LI->getDataLayout(),
+                                  LI->getType()))
+    return AtomicExpansionKind::CastToInteger;
+  return TargetLowering::shouldCastAtomicLoadInIR(LI);
+}
+
+TargetLoweringBase::AtomicExpansionKind
+X86TargetLowering::shouldCastAtomicStoreInIR(StoreInst *SI) const {
+  if (shouldCastAtomicVectorToInt(Subtarget, SI->getDataLayout(),
+                                  SI->getValueOperand()->getType()))
+    return AtomicExpansionKind::CastToInteger;
+  return TargetLowering::shouldCastAtomicStoreInIR(SI);
+}
+
 TargetLoweringBase::AtomicExpansionKind
 X86TargetLowering::shouldExpandAtomicStoreInIR(const StoreInst *SI) const {
   unsigned Size =

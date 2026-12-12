@@ -381,7 +381,9 @@ define <2 x ptr> @atomic_vec2_ptr_align(ptr %x) nounwind {
 ;
 ; CHECK32-LABEL: define <2 x ptr> @atomic_vec2_ptr_align(
 ; CHECK32-SAME: ptr [[X:%.*]]) #[[ATTR0:[0-9]+]] {
-; CHECK32-NEXT:    [[RET:%.*]] = load atomic <2 x ptr>, ptr [[X]] acquire, align 16
+; CHECK32-NEXT:    [[TMP1:%.*]] = load atomic i64, ptr [[X]] acquire, align 16
+; CHECK32-NEXT:    [[TMP2:%.*]] = bitcast i64 [[TMP1]] to <2 x i32>
+; CHECK32-NEXT:    [[RET:%.*]] = inttoptr <2 x i32> [[TMP2]] to <2 x ptr>
 ; CHECK32-NEXT:    ret <2 x ptr> [[RET]]
 ;
 ; CX16-LABEL: define <2 x ptr> @atomic_vec2_ptr_align(
@@ -663,7 +665,9 @@ define void @store_atomic_vec2_ptr_align(ptr %x, <2 x ptr> %v) nounwind {
 ;
 ; CHECK32-LABEL: define void @store_atomic_vec2_ptr_align(
 ; CHECK32-SAME: ptr [[X:%.*]], <2 x ptr> [[V:%.*]]) #[[ATTR0]] {
-; CHECK32-NEXT:    store atomic <2 x ptr> [[V]], ptr [[X]] release, align 16
+; CHECK32-NEXT:    [[TMP1:%.*]] = ptrtoint <2 x ptr> [[V]] to <2 x i32>
+; CHECK32-NEXT:    [[TMP2:%.*]] = bitcast <2 x i32> [[TMP1]] to i64
+; CHECK32-NEXT:    store atomic i64 [[TMP2]], ptr [[X]] release, align 16
 ; CHECK32-NEXT:    ret void
 ;
 ; CX16-LABEL: define void @store_atomic_vec2_ptr_align(
@@ -818,3 +822,105 @@ define void @store_atomic_vec4_float(ptr %x, <4 x float> %v) nounwind {
   store atomic <4 x float> %v, ptr %x release, align 16
   ret void
 }
+define <2 x i32> @atomic_vec2_i32_elementwise(ptr %x) {
+; CHECK64-LABEL: define <2 x i32> @atomic_vec2_i32_elementwise(
+; CHECK64-SAME: ptr [[X:%.*]]) {
+; CHECK64-NEXT:    [[RET:%.*]] = load atomic elementwise <2 x i32>, ptr [[X]] acquire, align 8
+; CHECK64-NEXT:    ret <2 x i32> [[RET]]
+;
+; CHECK32-LABEL: define <2 x i32> @atomic_vec2_i32_elementwise(
+; CHECK32-SAME: ptr [[X:%.*]]) {
+; CHECK32-NEXT:    [[TMP1:%.*]] = load atomic i64, ptr [[X]] acquire, align 8
+; CHECK32-NEXT:    [[TMP2:%.*]] = bitcast i64 [[TMP1]] to <2 x i32>
+; CHECK32-NEXT:    ret <2 x i32> [[TMP2]]
+;
+; CX16-LABEL: define <2 x i32> @atomic_vec2_i32_elementwise(
+; CX16-SAME: ptr [[X:%.*]]) #[[ATTR0]] {
+; CX16-NEXT:    [[RET:%.*]] = load atomic elementwise <2 x i32>, ptr [[X]] acquire, align 8
+; CX16-NEXT:    ret <2 x i32> [[RET]]
+;
+  %ret = load atomic elementwise <2 x i32>, ptr %x acquire, align 8
+  ret <2 x i32> %ret
+}
+
+define <2 x ptr> @atomic_vec2_ptr_elementwise(ptr %x) {
+; CHECK64-LABEL: define <2 x ptr> @atomic_vec2_ptr_elementwise(
+; CHECK64-SAME: ptr [[X:%.*]]) {
+; CHECK64-NEXT:    [[TMP1:%.*]] = alloca <2 x ptr>, align 16
+; CHECK64-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TMP1]])
+; CHECK64-NEXT:    call void @__atomic_load(i64 16, ptr captures(none) [[X]], ptr writeonly captures(none) [[TMP1]], i32 2) #[[ATTR1]]
+; CHECK64-NEXT:    [[TMP2:%.*]] = load <2 x ptr>, ptr [[TMP1]], align 16
+; CHECK64-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TMP1]])
+; CHECK64-NEXT:    ret <2 x ptr> [[TMP2]]
+;
+; CHECK32-LABEL: define <2 x ptr> @atomic_vec2_ptr_elementwise(
+; CHECK32-SAME: ptr [[X:%.*]]) {
+; CHECK32-NEXT:    [[TMP1:%.*]] = load atomic i64, ptr [[X]] acquire, align 8
+; CHECK32-NEXT:    [[TMP2:%.*]] = bitcast i64 [[TMP1]] to <2 x i32>
+; CHECK32-NEXT:    [[TMP3:%.*]] = inttoptr <2 x i32> [[TMP2]] to <2 x ptr>
+; CHECK32-NEXT:    ret <2 x ptr> [[TMP3]]
+;
+; CX16-LABEL: define <2 x ptr> @atomic_vec2_ptr_elementwise(
+; CX16-SAME: ptr [[X:%.*]]) #[[ATTR0]] {
+; CX16-NEXT:    [[TMP1:%.*]] = alloca <2 x ptr>, align 16
+; CX16-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TMP1]])
+; CX16-NEXT:    call void @__atomic_load(i64 16, ptr captures(none) [[X]], ptr writeonly captures(none) [[TMP1]], i32 2) #[[ATTR3:[0-9]+]]
+; CX16-NEXT:    [[TMP2:%.*]] = load <2 x ptr>, ptr [[TMP1]], align 16
+; CX16-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TMP1]])
+; CX16-NEXT:    ret <2 x ptr> [[TMP2]]
+;
+  %ret = load atomic elementwise <2 x ptr>, ptr %x acquire, align 8
+  ret <2 x ptr> %ret
+}
+
+define void @store_atomic_vec2_i32_elementwise(ptr %x, <2 x i32> %v) {
+; CHECK64-LABEL: define void @store_atomic_vec2_i32_elementwise(
+; CHECK64-SAME: ptr [[X:%.*]], <2 x i32> [[V:%.*]]) {
+; CHECK64-NEXT:    store atomic elementwise <2 x i32> [[V]], ptr [[X]] release, align 8
+; CHECK64-NEXT:    ret void
+;
+; CHECK32-LABEL: define void @store_atomic_vec2_i32_elementwise(
+; CHECK32-SAME: ptr [[X:%.*]], <2 x i32> [[V:%.*]]) {
+; CHECK32-NEXT:    [[TMP1:%.*]] = bitcast <2 x i32> [[V]] to i64
+; CHECK32-NEXT:    store atomic i64 [[TMP1]], ptr [[X]] release, align 8
+; CHECK32-NEXT:    ret void
+;
+; CX16-LABEL: define void @store_atomic_vec2_i32_elementwise(
+; CX16-SAME: ptr [[X:%.*]], <2 x i32> [[V:%.*]]) #[[ATTR0]] {
+; CX16-NEXT:    store atomic elementwise <2 x i32> [[V]], ptr [[X]] release, align 8
+; CX16-NEXT:    ret void
+;
+  store atomic elementwise <2 x i32> %v, ptr %x release, align 8
+  ret void
+}
+
+define void @store_atomic_vec2_ptr_elementwise(ptr %x, <2 x ptr> %v) {
+; CHECK64-LABEL: define void @store_atomic_vec2_ptr_elementwise(
+; CHECK64-SAME: ptr [[X:%.*]], <2 x ptr> [[V:%.*]]) {
+; CHECK64-NEXT:    [[TMP1:%.*]] = alloca <2 x ptr>, align 16
+; CHECK64-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TMP1]])
+; CHECK64-NEXT:    store <2 x ptr> [[V]], ptr [[TMP1]], align 16
+; CHECK64-NEXT:    call void @__atomic_store(i64 16, ptr captures(none) [[X]], ptr readonly captures(none) [[TMP1]], i32 3) #[[ATTR1]]
+; CHECK64-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TMP1]])
+; CHECK64-NEXT:    ret void
+;
+; CHECK32-LABEL: define void @store_atomic_vec2_ptr_elementwise(
+; CHECK32-SAME: ptr [[X:%.*]], <2 x ptr> [[V:%.*]]) {
+; CHECK32-NEXT:    [[TMP1:%.*]] = ptrtoint <2 x ptr> [[V]] to <2 x i32>
+; CHECK32-NEXT:    [[TMP2:%.*]] = bitcast <2 x i32> [[TMP1]] to i64
+; CHECK32-NEXT:    store atomic i64 [[TMP2]], ptr [[X]] release, align 8
+; CHECK32-NEXT:    ret void
+;
+; CX16-LABEL: define void @store_atomic_vec2_ptr_elementwise(
+; CX16-SAME: ptr [[X:%.*]], <2 x ptr> [[V:%.*]]) #[[ATTR0]] {
+; CX16-NEXT:    [[TMP1:%.*]] = alloca <2 x ptr>, align 16
+; CX16-NEXT:    call void @llvm.lifetime.start.p0(ptr [[TMP1]])
+; CX16-NEXT:    store <2 x ptr> [[V]], ptr [[TMP1]], align 16
+; CX16-NEXT:    call void @__atomic_store(i64 16, ptr captures(none) [[X]], ptr readonly captures(none) [[TMP1]], i32 3) #[[ATTR3]]
+; CX16-NEXT:    call void @llvm.lifetime.end.p0(ptr [[TMP1]])
+; CX16-NEXT:    ret void
+;
+  store atomic elementwise <2 x ptr> %v, ptr %x release, align 8
+  ret void
+}
+
