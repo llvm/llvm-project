@@ -905,14 +905,6 @@ Register
 AArch64FrameLowering::findScratchNonCalleeSaveRegister(MachineBasicBlock *MBB,
                                                        bool HasCall) const {
   MachineFunction *MF = MBB->getParent();
-
-  // If MBB is an entry block, use X9 as the scratch register
-  // preserve_none functions may be using X9 to pass arguments,
-  // so prefer to pick an available register below.
-  if (&MF->front() == MBB &&
-      MF->getFunction().getCallingConv() != CallingConv::PreserveNone)
-    return AArch64::X9;
-
   const AArch64Subtarget &Subtarget = MF->getSubtarget<AArch64Subtarget>();
   const AArch64RegisterInfo &TRI = *Subtarget.getRegisterInfo();
   LivePhysRegs LiveRegs(TRI);
