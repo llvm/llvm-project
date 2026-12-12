@@ -2997,6 +2997,10 @@ static QualType adjustFunctionTypeForInstantiation(ASTContext &Context,
 
   FunctionProtoType::ExtProtoInfo NewEPI = NewFunc->getExtProtoInfo();
   NewEPI.ExtInfo = OrigFunc->getExtInfo();
+  // Keep a calling convention the instantiated signature implies, such as
+  // riscv_vls_cc.
+  if (OrigFunc->getCallConv() == CC_C)
+    NewEPI.ExtInfo = NewEPI.ExtInfo.withCallingConv(NewFunc->getCallConv());
   return Context.getFunctionType(NewFunc->getReturnType(),
                                  NewFunc->getParamTypes(), NewEPI);
 }
@@ -3343,6 +3347,7 @@ Decl *TemplateDeclInstantiator::VisitFunctionDecl(
     }
   }
 
+  SemaRef.addImplicitCallingConvAbiTag(Function);
   SemaRef.CheckFunctionDeclaration(/*Scope*/ nullptr, Function, Previous,
                                    IsExplicitSpecialization,
                                    Function->isThisDeclarationADefinition());
@@ -3750,6 +3755,7 @@ Decl *TemplateDeclInstantiator::VisitCXXMethodDecl(
     }
   }
 
+  SemaRef.addImplicitCallingConvAbiTag(Method);
   SemaRef.CheckFunctionDeclaration(nullptr, Method, Previous,
                                    IsExplicitSpecialization,
                                    Method->isThisDeclarationADefinition());

@@ -1673,6 +1673,121 @@ bool SemaRISCV::isValidRVVBitcast(QualType srcTy, QualType destTy) {
          ValidScalableConversion(destTy, srcTy);
 }
 
+/// ABI_VLEN of a riscv_rvv_vector_bits type: N / LMUL, or lanes * R for a
+/// mask.
+static std::optional<uint64_t>
+getRVVFixedLengthImpliedABIVLen(ASTContext &Context, QualType Ty) {
+  const auto *VT = Ty->getAs<VectorType>();
+  if (!VT)
+    return std::nullopt;
+  VectorKind VK = VT->getVectorKind();
+  if (isRVVFixedLengthDataVectorKind(VK)) {
+    uint64_t Size = Context.getTypeSize(VT);
+    int LMulLog2 = getRVVFixedLengthDataLMulLog2(VK);
+    return LMulLog2 >= 0 ? Size >> LMulLog2 : Size << -LMulLog2;
+  }
+  if (isRVVFixedLengthMaskVectorKind(VK))
+    return uint64_t(VT->getRVVFixedLengthMaskLanes())
+           << getRVVFixedLengthMaskRatioLog2(VK);
+  return std::nullopt;
+}
+
+/// The vector type that decides how \p Ty is passed: \p Ty, or the field type
+/// of a struct whose fields are all that type (or arrays of it). Null if none.
+static QualType getRVVFixedLengthArgType(ASTContext &Context, QualType Ty) {
+  if (Ty->getAs<VectorType>())
+    return Ty;
+  const RecordDecl *RD = Ty->getAsRecordDecl();
+  if (RD)
+    RD = RD->getDefinition();
+  if (!RD || RD->isUnion())
+    return QualType();
+  if (const auto *CXXRD = dyn_cast<CXXRecordDecl>(RD))
+    if (CXXRD->getNumBases() != 0)
+      return QualType();
+
+  QualType Common;
+  for (const FieldDecl *FD : RD->fields()) {
+    QualType FieldTy = FD->getType();
+    if (const ConstantArrayType *AT = Context.getAsConstantArrayType(FieldTy))
+      FieldTy = AT->getElementType();
+    if (!getRVVFixedLengthImpliedABIVLen(Context, FieldTy))
+      return QualType();
+    if (Common.isNull())
+      Common = FieldTy;
+    else if (!Context.hasSameType(Common, FieldTy))
+      return QualType();
+  }
+  return Common;
+}
+
+CallingConv SemaRISCV::getImpliedVLSCallingConv(CallingConv CC, QualType RetTy,
+                                                ArrayRef<QualType> ParamTys,
+                                                SourceLocation Loc) {
+  ASTContext &Context = getASTContext();
+  if (!Context.getTargetInfo().getTriple().isRISCV())
+    return CC;
+
+  std::optional<uint64_t> ExplicitABIVLen;
+  if (CC >= CC_RISCVVLSCall_32 && CC <= CC_RISCVVLSCall_65536)
+    ExplicitABIVLen = uint64_t(32) << (CC - CC_RISCVVLSCall_32);
+  else if (CC != CC_C)
+    return CC;
+
+  // Keep the standard calling convention at the VLEN fixed by
+  // -mrvv-vector-bits=, so existing typedefs keep their ABI and mangled names.
+  auto VScale = Context.getTargetInfo().getVScaleRange(
+      getLangOpts(), TargetInfo::ArmStreamingKind::NotStreaming);
+  uint64_t FixedVLEN = VScale && VScale->first == VScale->second
+                           ? VScale->first * llvm::RISCV::RVVBitsPerBlock
+                           : 0;
+
+  SmallVector<uint64_t, 2> ABIVLens;
+  bool Invalid = false;
+  auto Scan = [&](QualType Ty) {
+    if (Ty.isNull() || Ty->isDependentType())
+      return;
+    QualType VecTy = getRVVFixedLengthArgType(Context, Ty);
+    if (VecTy.isNull())
+      return;
+    std::optional<uint64_t> ABIVLen =
+        getRVVFixedLengthImpliedABIVLen(Context, VecTy);
+    if (!ABIVLen)
+      return;
+    if (*ABIVLen < 32) {
+      Diag(Loc, diag::err_riscv_vls_cc_unsupported_abi_vlen)
+          << VecTy << unsigned(*ABIVLen);
+      Invalid = true;
+      return;
+    }
+    if (!llvm::is_contained(ABIVLens, *ABIVLen))
+      ABIVLens.push_back(*ABIVLen);
+  };
+  Scan(RetTy);
+  for (QualType ParamTy : ParamTys)
+    Scan(ParamTy);
+
+  if (Invalid || ABIVLens.empty())
+    return CC;
+  if (ABIVLens.size() > 1) {
+    Diag(Loc, diag::err_riscv_vls_cc_inconsistent_abi_vlen)
+        << unsigned(ABIVLens[0]) << unsigned(ABIVLens[1]);
+    return CC;
+  }
+
+  uint64_t ABIVLen = ABIVLens.front();
+  if (ExplicitABIVLen) {
+    if (*ExplicitABIVLen != ABIVLen && ABIVLen != FixedVLEN)
+      Diag(Loc, diag::err_riscv_vls_cc_abi_vlen_mismatch)
+          << unsigned(*ExplicitABIVLen) << unsigned(ABIVLen);
+    return CC;
+  }
+  if (ABIVLen == FixedVLEN)
+    return CC;
+  return static_cast<CallingConv>(CC_RISCVVLSCall_32 + llvm::Log2_64(ABIVLen) -
+                                  5);
+}
+
 void SemaRISCV::handleInterruptAttr(Decl *D, const ParsedAttr &AL) {
   // Warn about repeated attributes.
   if (const auto *A = D->getAttr<RISCVInterruptAttr>()) {

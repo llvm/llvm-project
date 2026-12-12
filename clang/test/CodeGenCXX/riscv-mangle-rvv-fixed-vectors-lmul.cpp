@@ -28,15 +28,15 @@ void f(mf2_64);
 void f(m1_64);
 void f(m2_64);
 
-void use(mf2_64 a, m1_64 b, m2_64 c) {
-  f(a);
-  f(b);
-  f(c);
-}
+// One function per type: their ABI_VLENs differ, so one signature would be
+// rejected.
+void use_mf2(mf2_64 a) { f(a); }
+void use_m1(m1_64 a) { f(a); }
+void use_m2(m2_64 a) { f(a); }
 
-// CHECK: declare {{.*}}@_Z1f9__RVV_VLSIu16__rvv_int32mf2_tLj64EE
-// CHECK: declare {{.*}}@_Z1f9__RVV_VLSIu15__rvv_int32m1_tLj64EE
-// CHECK: declare {{.*}}@_Z1f9__RVV_VLSIu15__rvv_int32m2_tLj64EE
+// CHECK: declare {{.*}}@_Z1fB16riscv_vls_cc_1289__RVV_VLSIu16__rvv_int32mf2_tLj64EE
+// CHECK: declare {{.*}}@_Z1fB15riscv_vls_cc_649__RVV_VLSIu15__rvv_int32m1_tLj64EE
+// CHECK: declare {{.*}}@_Z1fB15riscv_vls_cc_329__RVV_VLSIu15__rvv_int32m2_tLj64EE
 
 // Masks: b8_8 and b4_8 both hold 8 lanes, b32_2 and b64_2 both hold 2 lanes
 // in a single byte.
@@ -50,14 +50,13 @@ void g(b4_8);
 void g(b32_2);
 void g(b64_2);
 
-void use_b(b8_8 a, b4_8 b, b32_2 c, b64_2 d) {
-  g(a);
-  g(b);
-  g(c);
-  g(d);
-}
+// One function per type, as above.
+void use_b8(b8_8 a) { g(a); }
+void use_b4(b4_8 a) { g(a); }
+void use_b32(b32_2 a) { g(a); }
+void use_b64(b64_2 a) { g(a); }
 
-// CHECK: declare {{.*}}@_Z1g9__RVV_VLSIu13__rvv_bool8_tLj8EE
-// CHECK: declare {{.*}}@_Z1g9__RVV_VLSIu13__rvv_bool4_tLj8EE
-// CHECK: declare {{.*}}@_Z1g9__RVV_VLSIu14__rvv_bool32_tLj2EE
-// CHECK: declare {{.*}}@_Z1g9__RVV_VLSIu14__rvv_bool64_tLj2EE
+// CHECK: declare {{.*}}@_Z1gB15riscv_vls_cc_649__RVV_VLSIu13__rvv_bool8_tLj8EE
+// CHECK: declare {{.*}}@_Z1gB15riscv_vls_cc_329__RVV_VLSIu13__rvv_bool4_tLj8EE
+// CHECK: declare {{.*}}@_Z1gB15riscv_vls_cc_649__RVV_VLSIu14__rvv_bool32_tLj2EE
+// CHECK: declare {{.*}}@_Z1gB16riscv_vls_cc_1289__RVV_VLSIu14__rvv_bool64_tLj2EE

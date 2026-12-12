@@ -547,7 +547,8 @@ private:
   void manglePrefix(NestedNameSpecifier Qualifier);
   void manglePrefix(const DeclContext *DC, bool NoFunction=false);
   void manglePrefix(QualType type);
-  void mangleTemplatePrefix(GlobalDecl GD, bool NoFunction=false);
+  void mangleTemplatePrefix(GlobalDecl GD, bool NoFunction = false,
+                            ArrayRef<StringRef> AdditionalAbiTags = {});
   void mangleTemplatePrefix(TemplateName Template);
   void DiagnoseUnsupportedPackIndexTemplateName();
   const NamedDecl *getClosurePrefix(const Decl *ND);
@@ -860,6 +861,13 @@ void CXXNameMangler::mangleFunctionEncoding(GlobalDecl GD) {
     return;
   }
 
+  // A specialization is mangled from its pattern, so add the ABI tags only the
+  // specialization has, such as an implied riscv_vls_cc.
+  AbiTagList SpecializationAbiTags;
+  if (FD->getPrimaryTemplate())
+    if (const auto *A = FD->getAttr<AbiTagAttr>())
+      llvm::append_range(SpecializationAbiTags, A->tags());
+
   AbiTagList ReturnTypeAbiTags = makeFunctionReturnTypeTags(FD);
   if (ReturnTypeAbiTags.empty()) {
     // There are no tags for return type, the simplest case. Enter the function
@@ -871,7 +879,7 @@ void CXXNameMangler::mangleFunctionEncoding(GlobalDecl GD) {
     // ... is mangled as ...
     //   template<typename T, C<decltype(param 1)> U> void f(T, U)
     FunctionTypeDepthState Saved = FunctionTypeDepth.push();
-    mangleName(GD);
+    mangleNameWithAbiTags(GD, SpecializationAbiTags);
     FunctionTypeDepth.pop(Saved);
     mangleFunctionEncodingBareType(FD);
     return;
@@ -905,6 +913,7 @@ void CXXNameMangler::mangleFunctionEncoding(GlobalDecl GD) {
                           UsedAbiTags.begin(), UsedAbiTags.end(),
                           AdditionalAbiTags.begin()),
       AdditionalAbiTags.end());
+  llvm::append_range(AdditionalAbiTags, SpecializationAbiTags);
 
   // Output name with implicit tags and function encoding from temporary buffer.
   FunctionTypeDepthState Saved = FunctionTypeDepth.push();
@@ -1898,7 +1907,7 @@ void CXXNameMangler::mangleNestedName(GlobalDecl GD, const DeclContext *DC,
   // Check if we have a template.
   const TemplateArgumentList *TemplateArgs = nullptr;
   if (GlobalDecl TD = isTemplate(GD, TemplateArgs)) {
-    mangleTemplatePrefix(TD, NoFunction);
+    mangleTemplatePrefix(TD, NoFunction, AdditionalAbiTags);
     mangleTemplateArgs(asTemplateName(TD), *TemplateArgs);
   } else {
     manglePrefix(DC, NoFunction);
@@ -2390,8 +2399,8 @@ void CXXNameMangler::mangleTemplatePrefix(TemplateName Template) {
   addSubstitution(Template);
 }
 
-void CXXNameMangler::mangleTemplatePrefix(GlobalDecl GD,
-                                          bool NoFunction) {
+void CXXNameMangler::mangleTemplatePrefix(
+    GlobalDecl GD, bool NoFunction, ArrayRef<StringRef> AdditionalAbiTags) {
   const TemplateDecl *ND = cast<TemplateDecl>(GD.getDecl());
   // <template-prefix> ::= <prefix> <template unqualified-name>
   //                   ::= <template-param>
@@ -2409,9 +2418,10 @@ void CXXNameMangler::mangleTemplatePrefix(GlobalDecl GD,
     const DeclContext *DC = Context.getEffectiveDeclContext(ND);
     manglePrefix(DC, NoFunction);
     if (isa<BuiltinTemplateDecl>(ND) || isa<ConceptDecl>(ND))
-      mangleUnqualifiedName(GD, DC);
+      mangleUnqualifiedName(GD, DC, AdditionalAbiTags);
     else
-      mangleUnqualifiedName(GD.getWithDecl(ND->getTemplatedDecl()), DC);
+      mangleUnqualifiedName(GD.getWithDecl(ND->getTemplatedDecl()), DC,
+                            AdditionalAbiTags);
   }
 
   addSubstitution(ND);

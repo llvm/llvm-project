@@ -3484,6 +3484,16 @@ def err_attribute_bad_rvv_vector_size_not_multiple_of_elem : Error<
 def err_attribute_bad_rvv_vector_size_not_pow2 : Error<
   "invalid RVV vector size '%0', the resulting element count '%1' must be a "
   "power of 2">;
+def err_riscv_vls_cc_inconsistent_abi_vlen : Error<
+  "RVV VLS types in this function signature imply inconsistent ABI VLEN "
+  "values (saw both %0 and %1); all VLS-bearing parameters and the return "
+  "type must agree on the same ABI VLEN">;
+def err_riscv_vls_cc_unsupported_abi_vlen : Error<
+  "%0 implies an ABI VLEN of %1, which 'riscv_vls_cc' does not support; the "
+  "ABI VLEN must be at least 32">;
+def err_riscv_vls_cc_abi_vlen_mismatch : Error<
+  "'riscv_vls_cc(%0)' does not match the ABI VLEN %1 implied by the RVV "
+  "fixed-length vector types in this function signature">;
 def err_attribute_invalid_rvv_type : Error<
   "%0 attribute applied to non-RVV type %1">;
 def err_attribute_requires_positive_integer : Error<

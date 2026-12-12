@@ -1772,7 +1772,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   the type it was written against, and converts implicitly to and from that
   sizeless type (truncating, or leaving the upper lanes undefined). The new
   `__riscv_rvv_vector_bits` macro is defined to `1` to tell code that these
-  rules are available.
+  rules are available. Functions that use a shorter typedef pick up
+  `riscv_vls_cc(N / LMUL)`, or `riscv_vls_cc(N * R)` for a mask, automatically;
+  typedefs that were already valid keep their ABI and mangled names.
 
 - The handling of __int128 arguments with the LP64E ABI now matches gcc.
 

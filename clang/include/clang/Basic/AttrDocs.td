@@ -3508,6 +3508,13 @@ register group:
   the sizeless type leaves the upper lanes undefined; converting back keeps the
   first `N` bits or lanes. When such a value is passed to an RVV intrinsic, the
   programmer must keep `vl` (and any `vrgather` index) within those lanes.
+- A function whose parameters or return type use such a typedef gets the
+  `riscv_vls_cc(ABI_VLEN)` calling convention automatically, with
+  `ABI_VLEN = N / LMUL` for a data type and `ABI_VLEN = N * R` for a
+  `vbool<R>_t` mask type. All such types in one signature must imply the same
+  `ABI_VLEN`. When `-mrvv-vector-bits` fixes VLEN to that same value, the
+  standard calling convention is kept, since it lays the vectors out the same
+  way.
 }];
 }
 

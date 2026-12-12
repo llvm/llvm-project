@@ -40,6 +40,7 @@
 #include "clang/Sema/SemaHLSL.h"
 #include "clang/Sema/SemaObjC.h"
 #include "clang/Sema/SemaOpenMP.h"
+#include "clang/Sema/SemaRISCV.h"
 #include "clang/Sema/Template.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLForwardCompat.h"
@@ -2927,7 +2928,11 @@ QualType Sema::BuildFunctionType(QualType T,
   if (Invalid)
     return QualType();
 
-  return Context.getFunctionType(T, ParamTypes, EPI);
+  // An instantiated signature picks its implied riscv_vls_cc here.
+  FunctionProtoType::ExtProtoInfo NewEPI = EPI;
+  NewEPI.ExtInfo = EPI.ExtInfo.withCallingConv(RISCV().getImpliedVLSCallingConv(
+      EPI.ExtInfo.getCC(), T, ParamTypes, Loc));
+  return Context.getFunctionType(T, ParamTypes, NewEPI);
 }
 
 QualType Sema::BuildMemberPointerType(QualType T, const CXXScopeSpec &SS,
@@ -5368,6 +5373,15 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
 
       FunctionType::ExtInfo EI(
           getCCForDeclaratorChunk(S, D, DeclType.getAttrs(), FTI, chunkIndex));
+
+      if (S.Context.getTargetInfo().getTriple().isRISCV()) {
+        SmallVector<QualType, 8> ParamTys;
+        for (unsigned i = 0; i < FTI.NumParams; ++i)
+          if (auto *Param = dyn_cast_or_null<ParmVarDecl>(FTI.Params[i].Param))
+            ParamTys.push_back(Param->getType());
+        EI = EI.withCallingConv(S.RISCV().getImpliedVLSCallingConv(
+            EI.getCC(), T, ParamTys, D.getIdentifierLoc()));
+      }
 
       // OpenCL disallows functions without a prototype, but it doesn't enforce
       // strict prototypes as in C23 because it allows a function definition to
