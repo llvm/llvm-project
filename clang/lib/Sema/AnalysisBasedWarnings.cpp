@@ -755,30 +755,31 @@ struct CheckFallThroughDiagnostics {
 
   bool checkDiagnostics(DiagnosticsEngine &D, bool ReturnsVoid,
                         bool HasNoReturn) const {
+    // A diagnostic with an ID of 0 is turned off.
+    bool ReturnsNonVoidIgnored =
+        !diag_FallThrough_ReturnsNonVoid ||
+        D.isIgnored(diag::warn_falloff_nonvoid, FuncLoc);
     if (FunKind == diag::FalloffFunctionKind::Function) {
-      return (ReturnsVoid ||
-              D.isIgnored(diag::warn_falloff_nonvoid, FuncLoc)) &&
+      return (ReturnsVoid || ReturnsNonVoidIgnored) &&
              (!HasNoReturn ||
               D.isIgnored(diag::warn_noreturn_has_return_expr, FuncLoc)) &&
              (!ReturnsVoid ||
               D.isIgnored(diag::warn_suggest_noreturn_block, FuncLoc));
     }
     if (FunKind == diag::FalloffFunctionKind::Coroutine) {
-      return (ReturnsVoid ||
-              D.isIgnored(diag::warn_falloff_nonvoid, FuncLoc)) &&
-             (!HasNoReturn);
+      return (ReturnsVoid || ReturnsNonVoidIgnored) && (!HasNoReturn);
     }
     // For blocks / lambdas.
-    return ReturnsVoid && !HasNoReturn;
+    return (ReturnsVoid || !diag_FallThrough_ReturnsNonVoid) && !HasNoReturn;
   }
 };
 
 } // anonymous namespace
 
-/// Whether ClangIR checks \p D for falling off its end instead of the CFG:
+/// Whether ClangIR issues -Wreturn-type for \p D instead of the CFG:
 /// functions, lambdas and coroutines (-fclangir-analysis-warnings=return-type).
-static bool isFallThroughCheckedByClangIR(const sema::AnalysisBasedWarnings &AW,
-                                          const Decl *D) {
+static bool isReturnTypeIssuedByClangIR(const sema::AnalysisBasedWarnings &AW,
+                                        const Decl *D) {
   // TODO: Blocks and ObjC methods are not implemented in ClangIR yet, so the
   // CFG still checks them.
   return AW.isIssuedByClangIR(ClangIRAnalysisWarning::ReturnType) &&
@@ -3276,8 +3277,8 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
   emitPossiblyUnreachableDiags(S, AC, std::make_pair(PUDs.begin(), PUDs.end()));
 
   // Warning: check missing 'return'
-  if (P.enableCheckFallThrough && !isFallThroughCheckedByClangIR(*this, D)) {
-    const CheckFallThroughDiagnostics &CD =
+  if (P.enableCheckFallThrough) {
+    CheckFallThroughDiagnostics CD =
         (isa<BlockDecl>(D) ? CheckFallThroughDiagnostics::MakeForBlock()
          : (isa<CXXMethodDecl>(D) &&
             cast<CXXMethodDecl>(D)->getOverloadedOperator() == OO_Call &&
@@ -3286,6 +3287,8 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
              : (fscope->isCoroutine()
                     ? CheckFallThroughDiagnostics::MakeForCoroutine(D)
                     : CheckFallThroughDiagnostics::MakeForFunction(S, D)));
+    if (isReturnTypeIssuedByClangIR(*this, D))
+      CD.diag_FallThrough_ReturnsNonVoid = 0;
     CheckFallThroughForBody(S, D, Body, BlockType, CD, AC);
   }
 

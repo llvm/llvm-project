@@ -448,15 +448,6 @@ public:
   /// Analysis-based warnings listed in -fclangir-analysis-warnings=.
   ClangIRAnalysisWarningSet ClangIRAnalysisWarnings;
 
-  /// The analysis-based warnings ClangIR issues instead of Clang's CFG: the
-  /// listed ones if the ClangIR pipeline generates code for the input, else
-  /// none.
-  ClangIRAnalysisWarningSet getClangIRIssuedAnalysisWarnings() const;
-
-  bool issuesClangIRAnalysisWarning(ClangIRAnalysisWarning W) const {
-    return getClangIRIssuedAnalysisWarnings().contains(W);
-  }
-
   CodeCompleteOptions CodeCompleteOpts;
 
   /// Specifies the output format of the AST.

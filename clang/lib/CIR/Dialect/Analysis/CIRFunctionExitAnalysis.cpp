@@ -795,14 +795,25 @@ void FunctionExitResult::emitRemark(llvm::StringRef subCategory) const {
 }
 
 llvm::SmallVector<FunctionExitResult>
-cir::analyzeFunctionExits(mlir::ModuleOp module,
-                          llvm::function_ref<bool(FuncOp)> shouldAnalyze) {
-  llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
+cir::analyzeFunctionExits(mlir::ModuleOp module) {
   // Declarations and aliases have no body to analyze.
-  llvm::SmallVector<FunctionExitResult> results;
+  llvm::SmallVector<FuncOp> funcs;
   for (FuncOp func : module.getOps<FuncOp>())
-    if (!func.getBody().empty() && (!shouldAnalyze || shouldAnalyze(func)))
-      results.emplace_back().func = func;
+    if (!func.getBody().empty())
+      funcs.push_back(func);
+  return analyzeFunctionExits(module, funcs);
+}
+
+llvm::SmallVector<FunctionExitResult>
+cir::analyzeFunctionExits(mlir::ModuleOp module, llvm::ArrayRef<FuncOp> funcs) {
+  llvm::TimeTraceScope timeScope("CIRFunctionExitAnalysis");
+  llvm::SmallVector<FunctionExitResult> results;
+  results.reserve(funcs.size());
+  for (FuncOp func : funcs) {
+    assert(!func.getBody().empty() && func->getParentOp() == module &&
+           "expected a function defined in the module");
+    results.emplace_back().func = func;
+  }
 
   // Waking the thread pool costs about as much as analyzing a thousand
   // functions, so smaller modules stay on this thread. Otherwise each task

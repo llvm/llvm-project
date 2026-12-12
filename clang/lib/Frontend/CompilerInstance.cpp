@@ -782,8 +782,6 @@ void CompilerInstance::createSema(TranslationUnitKind TUKind,
                                   CodeCompleteConsumer *CompletionConsumer) {
   TheSema.reset(new Sema(getPreprocessor(), getASTContext(), getASTConsumer(),
                          TUKind, CompletionConsumer));
-  TheSema->AnalysisWarnings.setIssuedByClangIR(
-      getFrontendOpts().getClangIRIssuedAnalysisWarnings());
 
   // Set up API notes.
   TheSema->APINotes.setSwiftVersion(getAPINotesOpts().SwiftVersion);

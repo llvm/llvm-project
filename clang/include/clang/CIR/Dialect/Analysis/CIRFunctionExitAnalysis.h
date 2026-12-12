@@ -18,7 +18,7 @@
 #define CLANG_CIR_DIALECT_ANALYSIS_CIRFUNCTIONEXITANALYSIS_H
 
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
-#include "llvm/ADT/STLFunctionalExtras.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 
 namespace mlir {
@@ -68,11 +68,14 @@ struct FunctionExitResult {
 bool mustReturnValue(cir::FuncOp func);
 
 /// Classify how control can leave each function defined in `module`, in
-/// parallel when allowed. In module order. If given, only the functions for
-/// which `shouldAnalyze` holds are analyzed, and it runs on this thread.
-llvm::SmallVector<FunctionExitResult> analyzeFunctionExits(
-    mlir::ModuleOp module,
-    llvm::function_ref<bool(cir::FuncOp)> shouldAnalyze = nullptr);
+/// parallel when allowed. In module order.
+llvm::SmallVector<FunctionExitResult>
+analyzeFunctionExits(mlir::ModuleOp module);
+
+/// Like the above, for `funcs` only, which must be defined in `module`. In the
+/// order of `funcs`.
+llvm::SmallVector<FunctionExitResult>
+analyzeFunctionExits(mlir::ModuleOp module, llvm::ArrayRef<cir::FuncOp> funcs);
 
 } // namespace cir
 

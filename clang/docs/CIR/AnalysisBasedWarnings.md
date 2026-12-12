@@ -34,11 +34,12 @@ clang -fclangir -fclangir-analysis-warnings=return-type -c f.c
 only take effect with `-fclangir` and an action that runs CIRGen, such as
 `-emit-cir`, `-emit-llvm` or `-c`. They do nothing under `-fsyntax-only`.
 
-For each warning selected, Sema skips the CFG-based check that issues it.
-After CIRGen, and before any CIR pass rewrites the module, `CIRGenConsumer`
-runs the matching CIR analysis and issues the warning with the same
-diagnostic and text Sema would. Nothing is analyzed when Sema reported
-errors.
+`CIRGenConsumer`, which runs CIRGen, tells Sema which warnings it issues, and
+Sema stops issuing them from the CFG. Other warnings from the same CFG-based
+check are still issued by Sema. After CIRGen, and before any CIR pass
+rewrites the module, `CIRGenConsumer` runs the matching CIR analysis and
+issues the warning with the same diagnostic and text Sema would. Nothing is
+analyzed when Sema reported errors.
 
 An analysis returns an explicit `Unknown` for a construct it can't classify
 the way Sema does, and no warning is issued for it. Missing a warning is
@@ -147,9 +148,8 @@ Not a difference, but the analysis can improve on the CFG here: a switch on a
 Next warnings:
 
 - -Winvalid-noreturn and the -Wmissing-noreturn suggestions, which Sema's
-  fall-through check issues together with -Wreturn-type, so they are not
-  issued under `-fclangir-analysis-warnings=return-type` yet. They can be
-  issued from the same analysis result.
+  fall-through check issues together with -Wreturn-type. They can be issued
+  from the same analysis result.
 - -Wunreachable-code, -Wimplicit-fallthrough and -Wconsumed.
 - The remaining CFG-based warnings, until Sema doesn't need to build the CFG
   under `-fclangir`.

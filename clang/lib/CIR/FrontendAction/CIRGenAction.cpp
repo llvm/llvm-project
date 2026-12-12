@@ -28,6 +28,8 @@
 #include "clang/CodeGen/ModuleLinker.h"
 #include "clang/CodeGenUtils/BackendDiagnosticHandler.h"
 #include "clang/Frontend/CompilerInstance.h"
+#include "clang/Sema/Sema.h"
+#include "clang/Sema/SemaConsumer.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
@@ -271,15 +273,20 @@ static bool endsInThrowingCall(const FunctionDecl *fd) {
   return callee && callee->hasAttr<InferredNoReturnAttr>();
 }
 
+/// The diag::FalloffFunctionKind of `func`.
+static unsigned getFalloffKind(cir::FuncOp func) {
+  if (func.getLambda())
+    return diag::FalloffFunctionKind::Lambda;
+  if (func.getCoroutineKind())
+    return diag::FalloffFunctionKind::Coroutine;
+  return diag::FalloffFunctionKind::Function;
+}
+
 /// Issue -Wreturn-type from ClangIR's function exit analysis.
 static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
   llvm::TimeTraceScope scope("ClangIR return-type warnings");
   DiagnosticsEngine &diags = ci.getDiagnostics();
   const LangOptions &langOpts = ci.getLangOpts();
-  auto getDecl = [&](cir::FuncOp func) {
-    return dyn_cast_or_null<FunctionDecl>(
-        gen.getDeclForMangledName(func.getSymName()));
-  };
   auto getDiagID = [&](cir::FuncOp func, const FunctionDecl *fd) -> unsigned {
     if (!func.getLambda() && !langOpts.CPlusPlus && !langOpts.C99 &&
         fd->isMain())
@@ -290,25 +297,29 @@ static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
   // Like Sema, analyze only the functions that can get the warning. A
   // constructor or destructor may have several CIR functions, so only the
   // first one is analyzed.
+  mlir::ModuleOp module = gen.getModule();
+  llvm::SmallVector<cir::FuncOp> funcs;
+  llvm::SmallVector<const FunctionDecl *> decls;
   llvm::SmallPtrSet<const FunctionDecl *, 8> seen;
-  auto shouldAnalyze = [&](cir::FuncOp func) {
-    if (!mustReturnValue(func))
-      return false;
-    const FunctionDecl *fd = getDecl(func);
-    return fd && !diags.isIgnored(getDiagID(func, fd), fd->getLocation()) &&
-           !endsInThrowingCall(fd) && seen.insert(fd).second;
-  };
+  for (cir::FuncOp func : module.getOps<cir::FuncOp>()) {
+    if (func.getBody().empty() || !mustReturnValue(func))
+      continue;
+    const auto *fd = dyn_cast_or_null<FunctionDecl>(
+        gen.getDeclForMangledName(func.getSymName()));
+    if (!fd || diags.isIgnored(getDiagID(func, fd), fd->getLocation()) ||
+        endsInThrowingCall(fd) || !seen.insert(fd).second)
+      continue;
+    funcs.push_back(func);
+    decls.push_back(fd);
+  }
 
-  for (FunctionExitResult &result :
-       analyzeFunctionExits(gen.getModule(), shouldAnalyze)) {
+  llvm::SmallVector<FunctionExitResult> results =
+      analyzeFunctionExits(module, funcs);
+  for (auto [fd, result] : llvm::zip_equal(decls, results)) {
     if (!result.mayReachEndWithoutValue())
       continue;
-    cir::FuncOp func = result.func;
-    const FunctionDecl *fd = getDecl(func);
-    diags.Report(fd->getBody()->getEndLoc(), getDiagID(func, fd))
-        << (func.getLambda()          ? diag::FalloffFunctionKind::Lambda
-            : func.getCoroutineKind() ? diag::FalloffFunctionKind::Coroutine
-                                      : diag::FalloffFunctionKind::Function)
+    diags.Report(fd->getBody()->getEndLoc(), getDiagID(result.func, fd))
+        << getFalloffKind(result.func)
         << (result.kind == FunctionExitKind::MayReachEnd);
 
     // The CFG check runs while the function is instantiated, so its
@@ -322,9 +333,9 @@ static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
   }
 }
 
-class CIRGenConsumer : public clang::ASTConsumer {
+class CIRGenConsumer : public clang::SemaConsumer {
 
-  virtual void anchor();
+  void anchor() override;
 
   CIRGenAction::OutputType Action;
 
@@ -347,6 +358,9 @@ class CIRGenConsumer : public clang::ASTConsumer {
   // IR and while running emitBackendOutput) into clang diagnostics; shared
   // with classic CodeGen's BackendConsumer.
   BackendDiagnosticConsumer DiagConsumer;
+
+  // The analysis-based warnings Sema left to this consumer.
+  ClangIRAnalysisWarningSet IssuedAnalysisWarnings;
 
 public:
   CIRGenConsumer(CIRGenAction::OutputType Action, CompilerInstance &CI,
@@ -371,6 +385,12 @@ public:
     // CIR-to-CIR passes, and CIR-to-LLVM lowering.
     MLIRDiagHandler.emplace(&Gen->getMLIRContext(), CI.getDiagnostics(),
                             CI.getSourceManager(), CI.getFileManager());
+  }
+
+  void InitializeSema(Sema &S) override {
+    // Sema leaves these warnings to this consumer.
+    S.AnalysisWarnings.setIssuedByClangIR(FEOptions.ClangIRAnalysisWarnings);
+    IssuedAnalysisWarnings = FEOptions.ClangIRAnalysisWarnings;
   }
 
   bool HandleTopLevelDecl(DeclGroupRef D) override {
@@ -409,8 +429,7 @@ public:
 
     // The analysis needs CIRGen output, before passes rewrite it. Like a Sema
     // error, a warning promoted to an error stops compilation here.
-    if (CI.getFrontendOpts().issuesClangIRAnalysisWarning(
-            ClangIRAnalysisWarning::ReturnType) &&
+    if (IssuedAnalysisWarnings.contains(ClangIRAnalysisWarning::ReturnType) &&
         !CI.getDiagnostics().hasErrorOccurred()) {
       issueReturnTypeWarnings(CI, *Gen);
       if (CI.getDiagnostics().hasErrorOccurred())

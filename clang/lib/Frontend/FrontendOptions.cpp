@@ -8,7 +8,6 @@
 
 #include "clang/Frontend/FrontendOptions.h"
 #include "clang/Basic/LangStandard.h"
-#include "clang/Config/config.h"
 #include "llvm/ADT/StringSwitch.h"
 
 using namespace clang;
@@ -38,23 +37,4 @@ InputKind FrontendOptions::getInputKindForExtension(StringRef Extension) {
       .Case("hlsl", Language::HLSL)
       .Cases({"cir", "cirbc"}, Language::CIR)
       .Default(Language::Unknown);
-}
-
-ClangIRAnalysisWarningSet
-FrontendOptions::getClangIRIssuedAnalysisWarnings() const {
-  if (!CLANG_ENABLE_CIR || !UseClangIRPipeline)
-    return {};
-  // With -fclangir, these actions run the ClangIR frontend actions (see
-  // CreateFrontendBaseAction).
-  switch (ProgramAction) {
-  case frontend::EmitAssembly:
-  case frontend::EmitBC:
-  case frontend::EmitCIR:
-  case frontend::EmitCIRBC:
-  case frontend::EmitLLVM:
-  case frontend::EmitObj:
-    return ClangIRAnalysisWarnings;
-  default:
-    return {};
-  }
 }
