@@ -3783,6 +3783,11 @@ bool TargetLowering::SimplifyDemandedVectorElts(
         return TLO.CombineTo(Op, TLO.DAG.getNode(ISD::SCALAR_TO_VECTOR, DL, VT,
                                                  TLO.DAG.getFreeze(Scalar)));
     }
+
+    APInt SrcUndef, SrcZero;
+    if (SimplifyDemandedVectorElts(N0, DemandedElts, SrcUndef, SrcZero, TLO,
+                                   Depth + 1))
+      return true;
     break;
   }
   case ISD::BUILD_VECTOR: {
