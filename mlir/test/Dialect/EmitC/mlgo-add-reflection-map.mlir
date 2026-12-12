@@ -183,3 +183,21 @@ emitc.class @foo_multiple_attrs {
 // CHECK-NEXT:      return
 // CHECK-NEXT:    }
 // CHECK-NEXT:  }
+
+// -----
+
+/// Test that non-reflected pointer fields are allowed.
+
+emitc.class @foo_unreflected_ptr {
+  emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref = ["feature"]}
+  emitc.field @fieldName1 : !emitc.ptr<i64>
+  emitc.func @bar() {
+    return
+  }
+}
+
+// CHECK-LABEL: emitc.class @foo_unreflected_ptr {
+// CHECK-NEXT:    emitc.field @fieldName0 : !emitc.array<1xf32> {emitc.field_ref = ["feature"]}
+// CHECK-NEXT:    emitc.field @fieldName1 : !emitc.ptr<i64>
+// CHECK-NEXT:    emitc.field @reflectionMap : !emitc.opaque<"const std::map<std::string, std::pair<char*, size_t>>"> =
+// CHECK-SAME:    #emitc.opaque<"{ { [[$QUOTE]]feature[[$QUOTE]], { reinterpret_cast<char*>(&fieldName0), sizeof(fieldName0) } } }">

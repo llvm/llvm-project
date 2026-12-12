@@ -12,6 +12,7 @@
 #include "mlir/IR/Attributes.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinAttributes.h"
+#include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/WalkPatternRewriteDriver.h"
 #include "llvm/ADT/STLExtras.h"
@@ -56,8 +57,19 @@ class MLGOAddReflectionMapPass
     RewritePatternSet patterns(&getContext());
     populateMLGOAddReflectionMapPatterns(patterns, includedFieldAttrs);
 
+    bool hasError = false;
+    ScopedDiagnosticHandler diagHandler(&getContext(), [&](Diagnostic &diag) {
+      if (diag.getSeverity() == DiagnosticSeverity::Error)
+        hasError = true;
+      return failure();
+    });
+
     PatternMatchListener listener;
     walkAndApplyPatterns(moduleOp, std::move(patterns), &listener);
+    if (hasError) {
+      signalPassFailure();
+      return;
+    }
 
     // If nothing was matched, no reflection maps were added, removing the need
     // to add include headers for map and string
@@ -152,6 +164,7 @@ public:
     // includedFieldAttrs to use the first element of the array attribute
     // as the reflection map key
     std::vector<std::pair<StringRef, StringRef>> fieldNames;
+    bool hasError = false;
     classOp.walk([&](FieldOp fieldOp) {
       for (const auto &attr : includedFieldAttrs) {
         auto arrayAttr =
@@ -161,14 +174,24 @@ public:
           continue;
 
         if (!arrayAttr.empty() && isa<StringAttr>(arrayAttr[0])) {
-          fieldNames.emplace_back(cast<StringAttr>(arrayAttr[0]).getValue(),
-                                  fieldOp.getName());
+          StringRef featureName = cast<StringAttr>(arrayAttr[0]).getValue();
+          if (isa<emitc::PointerType>(fieldOp.getType())) {
+            fieldOp.emitError()
+                << "reflected field '" << featureName << "' has pointer type "
+                << fieldOp.getType()
+                << ", which has no inline storage for reflectionMap; model "
+                   "inputs must have static rank >= 1 (e.g. shape (1,) instead "
+                   "of ())";
+            hasError = true;
+            return;
+          }
+          fieldNames.emplace_back(featureName, fieldOp.getName());
           return;
         }
       }
     });
 
-    if (fieldNames.empty())
+    if (hasError || fieldNames.empty())
       return failure();
 
     // Create reflection map contents
