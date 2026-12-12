@@ -183,8 +183,11 @@ transferWriteSupportsMMAMatrixType(vector::TransferWriteOp writeOp) {
 }
 
 static bool supportsMMaMatrixType(Operation *op) {
-  if (isa<scf::ForOp, scf::YieldOp>(op))
+  if (isa<scf::ForOp>(op))
     return true;
+  // A yield is only convertible as the terminator of an scf.for body.
+  if (isa<scf::YieldOp>(op))
+    return isa<scf::ForOp>(op->getParentOp());
   // MMA ops cannot honor a mask. An op masked by an enclosing vector.mask has
   // no mask operand, so the checks below would miss it; rewriting it in place
   // would leave non-maskable ops inside the vector.mask region.
