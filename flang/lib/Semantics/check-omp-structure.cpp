@@ -1265,12 +1265,18 @@ void OmpStructureChecker::CheckDirectiveInDoConcurrent(parser::CharBlock source,
 void OmpStructureChecker::AddClauses(
     llvm::iterator_range<ClauseIterator> beginClauses,
     llvm::iterator_range<ClauseIterator> endClauses) {
+  llvm::SmallVector<const parser::OmpClause *> reductionClauses;
   // Record the clauses in the directive context.
   auto addClause{[&](const parser::OmpClause &clause) {
     llvm::omp::Clause clauseId{clause.Id()};
     AddClauseToCrtContext(clauseId);
     SetContextClause(clause);
     SetContextClauseInfo(clauseId);
+    if (clauseId == llvm::omp::OMPC_reduction ||
+        clauseId == llvm::omp::OMPC_in_reduction ||
+        clauseId == llvm::omp::OMPC_task_reduction) {
+      reductionClauses.push_back(&clause);
+    }
   }};
 
   for (const parser::OmpClause &clause : beginClauses) {
@@ -1281,6 +1287,7 @@ void OmpStructureChecker::AddClauses(
       addClause(clause);
     }
   }
+  CheckReductionStorageOverlap(reductionClauses);
 }
 
 void OmpStructureChecker::CheckMultipleOccurrence(
@@ -4710,6 +4717,142 @@ void OmpStructureChecker::CheckReductionArraySection(
       if (const auto *arrayElement{GetArrayElementFromObj(ompObject)}) {
         CheckArraySection(*arrayElement, GetLastName(*dataRef), clauseId);
       }
+    }
+  }
+}
+
+namespace {
+struct ReductionIndexRange {
+  std::int64_t lower;
+  std::int64_t upper;
+};
+
+struct ReductionSelection {
+  const Symbol *symbol;
+  parser::CharBlock source;
+  llvm::omp::Clause clause;
+  std::vector<ReductionIndexRange> dimensions;
+  bool isBare;
+};
+
+std::optional<ReductionIndexRange> GetReductionSubscriptRange(
+    evaluate::FoldingContext &foldingContext,
+    const evaluate::NamedEntity &entity, std::size_t dimension,
+    const parser::SectionSubscript &subscript) {
+  std::optional<std::int64_t> lower, upper;
+  std::optional<std::int64_t> stride{1};
+  if (const auto *index{std::get_if<parser::IntExpr>(&subscript.u)}) {
+    lower = upper = GetIntValue(*index);
+  } else if (const auto *triplet{
+                 std::get_if<parser::SubscriptTriplet>(&subscript.u)}) {
+    const std::optional<parser::Subscript> &lo{std::get<0>(triplet->t)};
+    const std::optional<parser::Subscript> &hi{std::get<1>(triplet->t)};
+    const std::optional<parser::Subscript> &step{std::get<2>(triplet->t)};
+    lower = lo ? GetIntValue(*lo)
+               : evaluate::ToInt64(evaluate::GetRawLowerBound(
+                     foldingContext, entity, dimension));
+    upper = hi ? GetIntValue(*hi)
+               : evaluate::ToInt64(evaluate::GetRawUpperBound(
+                     foldingContext, entity, dimension));
+    stride = step ? GetIntValue(*step) : 1;
+  }
+  // A nonunit stride with more than one element is not contiguous and
+  // receives the existing contiguity diagnostic. A singleton still
+  // selects exactly its lower bound.
+  if (!lower || !upper || !stride || *upper < *lower || *stride <= 0 ||
+      (*stride != 1 && *lower != *upper)) {
+    return std::nullopt;
+  }
+  return ReductionIndexRange{*lower, *upper};
+}
+
+std::optional<ReductionSelection> GetReductionSelection(
+    evaluate::FoldingContext &foldingContext, const parser::OmpObject &object,
+    const parser::OmpClause &clause) {
+  const parser::ArrayElement *array{GetArrayElementFromObj(object)};
+  const parser::Name *base{nullptr};
+  if (array) {
+    base = std::get_if<parser::Name>(&array->Base().u);
+  } else if (const auto *designator{
+                 std::get_if<parser::Designator>(&object.u)}) {
+    if (const auto *dataRef{std::get_if<parser::DataRef>(&designator->u)}) {
+      base = std::get_if<parser::Name>(&dataRef->u);
+    }
+  }
+  if (!base || !base->symbol) {
+    return std::nullopt;
+  }
+  evaluate::NamedEntity entity{base->symbol->GetUltimate()};
+  if (entity.Rank() == 0) {
+    return std::nullopt; // Scalar duplicates are diagnosed elsewhere.
+  }
+  ReductionSelection current{&base->symbol->GetUltimate(),
+      GetObjectSource(object).value_or(clause.source), clause.Id(), {}, !array};
+  // Every valid element of a whole array belongs to it, even when its
+  // extent is only known at run time.
+  if (!array) {
+    return current;
+  }
+  const std::list<parser::SectionSubscript> &subscripts{array->Subscripts()};
+  if (subscripts.size() != static_cast<std::size_t>(entity.Rank())) {
+    return std::nullopt;
+  }
+  for (const auto &[dimension, subscript] : llvm::enumerate(subscripts)) {
+    std::optional<ReductionIndexRange> range{GetReductionSubscriptRange(
+        foldingContext, entity, dimension, subscript)};
+    if (!range) {
+      return std::nullopt;
+    }
+    current.dimensions.push_back(*range);
+  }
+  return current;
+}
+
+bool ReductionSelectionsOverlap(
+    const ReductionSelection &x, const ReductionSelection &y) {
+  if (x.symbol != y.symbol) {
+    return false;
+  }
+  if (x.isBare || y.isBare) {
+    return true;
+  }
+  for (const auto &[lhs, rhs] : llvm::zip_equal(x.dimensions, y.dimensions)) {
+    if (lhs.upper < rhs.lower || rhs.upper < lhs.lower) {
+      return false;
+    }
+  }
+  return true;
+}
+} // namespace
+
+void OmpStructureChecker::CheckReductionStorageOverlap(
+    llvm::ArrayRef<const parser::OmpClause *> reductionClauses) {
+  std::vector<ReductionSelection> previous;
+  for (const parser::OmpClause *clause : reductionClauses) {
+    const parser::OmpObjectList &objects{*GetOmpObjectList(*clause)};
+    for (const parser::OmpObject &object : objects.v) {
+      std::optional<ReductionSelection> current{
+          GetReductionSelection(context_.foldingContext(), object, *clause)};
+      if (!current) {
+        continue;
+      }
+      for (const ReductionSelection &earlier : previous) {
+        if (earlier.isBare && current->isBare) {
+          continue;
+        }
+        if (ReductionSelectionsOverlap(earlier, *current)) {
+          context_
+              .Say(current->source,
+                  "%s list item selects storage already selected by another %s list item"_err_en_US,
+                  parser::omp::GetUpperName(current->clause,
+                      context_.langOptions().getOpenMPVersion()),
+                  parser::omp::GetUpperName(earlier.clause,
+                      context_.langOptions().getOpenMPVersion()))
+              .Attach(earlier.source, "Previous selection is here"_en_US);
+          break;
+        }
+      }
+      previous.push_back(std::move(*current));
     }
   }
 }
