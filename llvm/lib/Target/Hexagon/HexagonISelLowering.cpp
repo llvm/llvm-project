@@ -1683,6 +1683,7 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   MaxStoresPerMemsetOptSize = 4;
 
   setTargetDAGCombine(ISD::VECREDUCE_ADD);
+  setTargetDAGCombine(ISD::LOAD);
 
   //
   // Set up register classes.
@@ -3822,6 +3823,80 @@ HexagonTargetLowering::ReplaceNodeResults(SDNode *N,
   }
 }
 
+/// Replace a 32-bit load that reads one half of a 64-bit load with the
+/// matching subregister of that 64-bit load.
+///
+/// The 64-bit "double" intrinsics (vsfmpy, vsfadd, ...) operate on two float
+/// lanes, so source code tends to view the same 8 bytes both as one 64-bit
+/// value and as two 32-bit halves:
+///   t1: f32,ch = load<(load (s32))> t0, p
+///   t2: f32,ch = load<(load (s32))> t0, p+4
+///   t3: f64,ch = load<(load (s64))> t0, p
+/// No IR pass merges loads of different width and type, so each half is read
+/// from memory again (and later widened to a second memd). Rewrite to:
+///   t1 = bitcast (extract_subreg (bitcast i64 t3), isub_lo)
+///   t2 = bitcast (extract_subreg (bitcast i64 t3), isub_hi)
+///
+/// This is sound because both loads hang off the same input chain, so no store
+/// can intervene and they read identical bytes. Hexagon is little-endian, so
+/// offset 0 is isub_lo and offset 4 is isub_hi. No memory access is added,
+/// and volatile, atomic, indexed and extending loads are left alone.
+static SDValue performLoadHalfOfWideLoad(SDNode *N,
+                                         TargetLowering::DAGCombinerInfo &DCI) {
+  if (!DCI.isBeforeLegalize())
+    return SDValue();
+  // Only values that live in a general-purpose register (pair) qualify.
+  // Vectors of i1 are predicate types and are left alone.
+  auto IsGPRValue = [](EVT VT, unsigned Bits) {
+    return VT.getSizeInBits() == Bits && VT.getScalarSizeInBits() >= 8;
+  };
+  auto *Ld = cast<LoadSDNode>(N);
+  if (!Ld->isSimple() || Ld->isIndexed() ||
+      Ld->getExtensionType() != ISD::NON_EXTLOAD ||
+      !IsGPRValue(Ld->getValueType(0), 32))
+    return SDValue();
+
+  SelectionDAG &DAG = DCI.DAG;
+  SDValue Chain = Ld->getChain();
+  // The chain is often the entry token, which can have many users; bound the
+  // scan to keep this linear.
+  unsigned NumScanned = 0;
+  for (SDNode *U : Chain->users()) {
+    if (++NumScanned > 64)
+      break;
+    auto *Wide = dyn_cast<LoadSDNode>(U);
+    if (!Wide || Wide == Ld || Wide->getChain() != Chain || !Wide->isSimple() ||
+        Wide->isIndexed() || Wide->getExtensionType() != ISD::NON_EXTLOAD ||
+        !IsGPRValue(Wide->getValueType(0), 64) ||
+        Wide->getMemoryVT().getSizeInBits() != 64)
+      continue;
+
+    unsigned SubIdx;
+    if (DAG.areNonVolatileConsecutiveLoads(Ld, Wide, 4, 0))
+      SubIdx = Hexagon::isub_lo;
+    else if (DAG.areNonVolatileConsecutiveLoads(Ld, Wide, 4, 1))
+      SubIdx = Hexagon::isub_hi;
+    else
+      continue;
+
+    // Using Wide in place of Ld must not create a cycle.
+    SmallPtrSet<const SDNode *, 16> Visited;
+    SmallVector<const SDNode *, 16> Worklist;
+    Worklist.push_back(Wide);
+    if (SDNode::hasPredecessorHelper(Ld, Visited, Worklist, 1024))
+      continue;
+
+    LLVM_DEBUG(dbgs() << "Replacing load with half of wide load: ";
+               Ld->dump(&DAG));
+    SDLoc DL(N);
+    SDValue W64 = DAG.getBitcast(MVT::i64, SDValue(Wide, 0));
+    SDValue Half = DAG.getTargetExtractSubreg(SubIdx, DL, MVT::i32, W64);
+    return DCI.CombineTo(N, DAG.getBitcast(Ld->getValueType(0), Half),
+                         SDValue(Wide, 1));
+  }
+  return SDValue();
+}
+
 SDValue
 HexagonTargetLowering::PerformDAGCombine(SDNode *N,
                                          DAGCombinerInfo &DCI) const {
@@ -3852,6 +3927,10 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
       if (SDValue V = splitExtendingPartialReduceMLA(N, DCI.DAG))
         return V;
       return SDValue();
+    case ISD::LOAD:
+      if (SDValue V = performLoadHalfOfWideLoad(N, DCI))
+        return V;
+      break;
     }
   } else {
     switch (Opc) {
