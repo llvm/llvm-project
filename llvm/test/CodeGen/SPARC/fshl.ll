@@ -6,20 +6,43 @@ define <2 x i64> @fshl_v2i64(<2 x i64> %x, <2 x i64> %y, <2 x i64> %z) {
 ; CHECK:         .cfi_startproc
 ; CHECK-NEXT:    .register %g2, #scratch
 ; CHECK-NEXT:  ! %bb.0: ! %bb
+; CHECK-NEXT:    add %sp, -192, %sp
+; CHECK-NEXT:    .cfi_def_cfa_offset 2239
+; CHECK-NEXT:    std %f8, [%sp+2207]
+; CHECK-NEXT:    std %f10, [%sp+2215]
+; CHECK-NEXT:    std %f0, [%sp+2175]
+; CHECK-NEXT:    std %f4, [%sp+2191]
+; CHECK-NEXT:    std %f2, [%sp+2183]
+; CHECK-NEXT:    std %f6, [%sp+2199]
+; CHECK-NEXT:    add %sp, 2207, %o0
+; CHECK-NEXT:    or %o0, 4, %o0
+; CHECK-NEXT:    ld [%o0], %o0
+; CHECK-NEXT:    add %sp, 2215, %o1
+; CHECK-NEXT:    or %o1, 4, %o1
+; CHECK-NEXT:    ld [%o1], %o1
+; CHECK-NEXT:    ldx [%sp+2175], %o2
+; CHECK-NEXT:    ldx [%sp+2191], %o3
+; CHECK-NEXT:    ldx [%sp+2199], %o4
+; CHECK-NEXT:    ldx [%sp+2183], %o5
 ; CHECK-NEXT:    mov 63, %g1
-; CHECK-NEXT:    andn %g1, %o4, %g2
-; CHECK-NEXT:    srlx %o2, 1, %o2
-; CHECK-NEXT:    srlx %o2, %g2, %o2
-; CHECK-NEXT:    and %o4, 63, %o4
-; CHECK-NEXT:    sllx %o0, %o4, %o0
-; CHECK-NEXT:    or %o0, %o2, %o0
-; CHECK-NEXT:    andn %g1, %o5, %o2
+; CHECK-NEXT:    andn %g1, %o1, %g2
+; CHECK-NEXT:    srlx %o4, 1, %o4
+; CHECK-NEXT:    srlx %o4, %g2, %o4
+; CHECK-NEXT:    and %o1, 63, %o1
+; CHECK-NEXT:    sllx %o5, %o1, %o1
+; CHECK-NEXT:    or %o1, %o4, %o1
+; CHECK-NEXT:    andn %g1, %o0, %o4
 ; CHECK-NEXT:    srlx %o3, 1, %o3
-; CHECK-NEXT:    srlx %o3, %o2, %o2
-; CHECK-NEXT:    and %o5, 63, %o3
-; CHECK-NEXT:    sllx %o1, %o3, %o1
+; CHECK-NEXT:    srlx %o3, %o4, %o3
+; CHECK-NEXT:    and %o0, 63, %o0
+; CHECK-NEXT:    sllx %o2, %o0, %o0
+; CHECK-NEXT:    or %o0, %o3, %o0
+; CHECK-NEXT:    stx %o0, [%sp+2223]
+; CHECK-NEXT:    stx %o1, [%sp+2231]
+; CHECK-NEXT:    ldd [%sp+2223], %f0
+; CHECK-NEXT:    ldd [%sp+2231], %f2
 ; CHECK-NEXT:    retl
-; CHECK-NEXT:    or %o1, %o2, %o1
+; CHECK-NEXT:    add %sp, 192, %sp
 bb:
   %i = call <2 x i64> @llvm.fshl.v2i64(<2 x i64> %x, <2 x i64> %y, <2 x i64> %z)
   ret <2 x i64> %i
