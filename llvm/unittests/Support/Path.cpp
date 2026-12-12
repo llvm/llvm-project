@@ -46,6 +46,11 @@
 #include <unistd.h>
 #endif
 
+#ifdef __DragonFly__
+#include <sys/mount.h>
+#include <sys/param.h>
+#endif
+
 using namespace llvm;
 using namespace llvm::sys;
 
@@ -2558,6 +2563,12 @@ TEST_F(FileSystemTest, is_local) {
   // Expect that the file and its parent directory are equally local or equally
   // remote.
   EXPECT_EQ(TestDirectoryIsLocal, TempFileIsLocal);
+
+#ifdef __DragonFly__
+  struct statfs Stat;
+  ASSERT_EQ(0, ::statfs(TestDirectory.c_str(), &Stat));
+  EXPECT_EQ(TestDirectoryIsLocal, !!(Stat.f_flags & MNT_LOCAL));
+#endif
 }
 
 TEST_F(FileSystemTest, getUmask) {
