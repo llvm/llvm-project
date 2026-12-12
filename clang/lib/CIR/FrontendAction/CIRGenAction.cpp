@@ -104,7 +104,7 @@ static void embedSYCLDeviceBinary(CompilerInstance &CI, llvm::Module &M) {
   std::unique_ptr<llvm::MemoryBuffer> buffer = std::move(bufferOrErr.get());
   if (llvm::Error err = llvm::offloading::wrapSYCLBinaries(
           M, ArrayRef<char>(buffer->getBufferStart(), buffer->getBufferSize()),
-          llvm::offloading::SYCLJITOptions(), /*IsFinalizedImage=*/true)) {
+          /*IsFinalizedImage=*/true)) {
     CI.getDiagnostics().Report(diag::err_fe_error_backend)
         << llvm::toString(std::move(err));
     return;
