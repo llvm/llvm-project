@@ -979,6 +979,8 @@ static uint64_t getAttrKindEncoding(Attribute::AttrKind Kind) {
     return bitc::ATTR_KIND_SANITIZE_REALTIME;
   case Attribute::SanitizeRealtimeBlocking:
     return bitc::ATTR_KIND_SANITIZE_REALTIME_BLOCKING;
+  case Attribute::SanitizeBorrow:
+    return bitc::ATTR_KIND_SANITIZE_BORROW;
   case Attribute::SpeculativeLoadHardening:
     return bitc::ATTR_KIND_SPECULATIVE_LOAD_HARDENING;
   case Attribute::SwiftError:
