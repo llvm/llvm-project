@@ -165,6 +165,8 @@ bool ThreadPlanStepInRange::ShouldStop(Event *event_ptr) {
 
     bool stop_others = (m_stop_others == lldb::eOnlyThisThread);
 
+    if (IsCurrentFrameEquivalentToStartFrame())
+      SetCurrentFrameAsStartFrame();
     FrameComparison frame_order = CompareCurrentFrameToStartFrame();
 
     Thread &thread = GetThread();

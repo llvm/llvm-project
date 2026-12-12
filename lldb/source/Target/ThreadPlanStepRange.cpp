@@ -13,6 +13,7 @@
 #include "lldb/Symbol/Function.h"
 #include "lldb/Symbol/Symbol.h"
 #include "lldb/Target/ExecutionContext.h"
+#include "lldb/Target/Language.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/RegisterContext.h"
 #include "lldb/Target/StopInfo.h"
@@ -237,6 +238,34 @@ lldb::FrameComparison ThreadPlanStepRange::CompareCurrentFrameToStartFrame() {
       frame_order = eFrameCompareOlder;
   }
   return frame_order;
+}
+
+bool ThreadPlanStepRange::IsCurrentFrameEquivalentToStartFrame() {
+  StackFrameSP frame = GetThread().GetStackFrameAtIndex(0);
+  StackID frame_id = frame->GetStackID();
+
+  // This is testing strictly for "equivalent" but not equal frames.
+  if (frame_id == m_stack_id)
+    return false;
+
+  // Different CFAs imply non-equivalent frames.
+  if (frame_id.GetCallFrameAddressWithoutMetadata() !=
+      m_stack_id.GetCallFrameAddressWithoutMetadata())
+    return false;
+
+  // Let the Language decide if these contexts are equivalent.
+  SymbolContext sc = frame->GetSymbolContext(eSymbolContextEverything);
+  Language *language = Language::FindPlugin(sc.GetLanguage());
+  return language && language->AreEqualForFrameComparison(sc, m_addr_context)
+                         .value_or(false);
+}
+
+void ThreadPlanStepRange::SetCurrentFrameAsStartFrame() {
+  StackFrameSP frame = GetThread().GetStackFrameAtIndex(0);
+  m_stack_id = frame->GetStackID();
+  LineEntry line_entry = m_addr_context.line_entry;
+  m_addr_context = frame->GetSymbolContext(eSymbolContextEverything);
+  m_addr_context.line_entry = line_entry;
 }
 
 bool ThreadPlanStepRange::StopOthers() {
@@ -540,7 +569,8 @@ bool ThreadPlanStepRange::IsPlanStale() {
     LLDB_LOGF(log, "ThreadPlanStepRange::IsPlanStale returning true, we've "
                    "stepped out.");
     return true;
-  } else if (frame_order == eFrameCompareEqual && InSymbol()) {
+  } else if ((frame_order == eFrameCompareEqual && InSymbol()) ||
+             IsCurrentFrameEquivalentToStartFrame()) {
     // If we are not in a place we should step through, we've gotten stale. One
     // tricky bit here is that some stubs don't push a frame, so we should.
     // check that we are in the same symbol.
