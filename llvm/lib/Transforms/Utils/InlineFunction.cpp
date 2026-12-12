@@ -16,6 +16,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/Analysis/AliasAnalysis.h"
@@ -89,6 +90,9 @@
 using namespace llvm;
 using namespace llvm::memprof;
 
+STATISTIC(NumCalleeBodiesMoved,
+          "Number of callee bodies moved instead of cloned");
+
 static cl::opt<bool>
 EnableNoAliasConversion("enable-noalias-to-md-conversion", cl::init(true),
   cl::Hidden,
@@ -112,6 +116,11 @@ static cl::opt<bool> PropagateSampleProfileImports(
     "sample-profile-propagate-import-hints", cl::Hidden, cl::init(true),
     cl::desc("Propagate sample-profile import GUIDs from callee to caller "
              "during inlining"));
+
+static cl::opt<bool> MoveCalleeBody(
+    "inline-move-callee-body", cl::init(true), cl::Hidden,
+    cl::desc("Move instead of clone the body of a callee that is deleted "
+             "after inlining."));
 
 static cl::opt<unsigned> InlinerAttributeWindow(
     "max-inst-checked-for-throw-during-inlining", cl::Hidden,
@@ -1492,7 +1501,8 @@ static bool MayContainThrowingOrExitingCallAfterCB(CallBase *Begin,
 }
 
 // Add attributes from CB params and Fn attributes that can always be propagated
-// to the corresponding argument / inner callbases.
+// to the corresponding argument / inner callbases. If GetNewCall is null, the
+// attributes are added to the calls in the callee.
 static void AddParamAndFnBasicAttributes(
     const CallBase &CB, function_ref<CallBase *(const CallBase &)> GetNewCall) {
   auto *CalledFunction = CB.getCalledFunction();
@@ -1538,10 +1548,10 @@ static void AddParamAndFnBasicAttributes(
 
   for (BasicBlock &BB : *CalledFunction) {
     for (Instruction &Ins : BB) {
-      const auto *InnerCB = dyn_cast<CallBase>(&Ins);
+      CallBase *InnerCB = dyn_cast<CallBase>(&Ins);
       if (!InnerCB)
         continue;
-      CallBase *NewInnerCB = GetNewCall(*InnerCB);
+      CallBase *NewInnerCB = GetNewCall ? GetNewCall(*InnerCB) : InnerCB;
       if (!NewInnerCB)
         continue;
 
@@ -1682,7 +1692,7 @@ AddReturnAttributes(CallBase &CB,
     if (!RI || !isa<CallBase>(RI->getOperand(0)))
       continue;
     auto *RetVal = cast<CallBase>(RI->getOperand(0));
-    CallBase *NewRetVal = GetNewCall(*RetVal);
+    CallBase *NewRetVal = GetNewCall ? GetNewCall(*RetVal) : RetVal;
     if (!NewRetVal)
       continue;
     // Backward propagation of attributes to the returned value may be incorrect
@@ -2169,6 +2179,50 @@ static void updateCallerBFI(BasicBlock *CallSiteBlock,
   BasicBlock *EntryClone = cast<BasicBlock>(VMap.lookup(&CalleeEntryBlock));
   CallerBFI->setBlockFreqAndScale(
       EntryClone, CallerBFI->getBlockFreq(CallSiteBlock), ClonedBBs);
+}
+
+/// Move the body of the callee of \p CB into its caller. If \p CallerBFI is
+/// set, the moved blocks keep their frequencies from \p CalleeBFI, scaled as
+/// updateCallerBFI does for cloned blocks.
+static void moveCalleeBody(CallBase &CB, ArrayRef<Value *> ArgValues,
+                           SmallVectorImpl<ReturnInst *> &Returns,
+                           ClonedCodeInfo &CodeInfo,
+                           BlockFrequencyInfo *CallerBFI,
+                           BlockFrequencyInfo *CalleeBFI) {
+  Function *Caller = CB.getCaller();
+  Function *Callee = CB.getCalledFunction();
+  if (!CallerBFI) {
+    moveAndPruneFunctionInto(Caller, Callee, ArgValues, Returns, CodeInfo);
+    return;
+  }
+
+  // Block frequencies are looked up by block number, which changes when a
+  // block moves to another function, so read them before moving.
+  DenseMap<BasicBlock *, BlockFrequency> Freqs;
+  Freqs.reserve(Callee->size());
+  for (BasicBlock &BB : *Callee)
+    Freqs[&BB] = CalleeBFI->getBlockFreq(&BB);
+
+  // A block merged away keeps the highest frequency among the blocks it
+  // was merged with, as when the merged blocks map to the same clone.
+  auto OnBlockMerged = [&](BasicBlock *From, BasicBlock *Into) {
+    BlockFrequency Freq = std::max(Freqs.lookup(From), Freqs.lookup(Into));
+    Freqs[Into] = Freq;
+  };
+
+  Function::iterator LastBlock = std::prev(Caller->end());
+  moveAndPruneFunctionInto(Caller, Callee, ArgValues, Returns, CodeInfo,
+                           OnBlockMerged);
+
+  Function::iterator FirstNewBlock = std::next(LastBlock);
+  SmallPtrSet<BasicBlock *, 16> MovedBBs;
+  for (BasicBlock &BB : make_range(FirstNewBlock, Caller->end())) {
+    MovedBBs.insert(&BB);
+    CallerBFI->setBlockFreq(&BB, Freqs.lookup(&BB));
+  }
+
+  CallerBFI->setBlockFreqAndScale(
+      &*FirstNewBlock, CallerBFI->getBlockFreq(CB.getParent()), MovedBBs);
 }
 
 /// Update the branch metadata for cloned call instructions.
@@ -2723,6 +2777,28 @@ llvm::InlineResult llvm::CanInlineCallSite(const CallBase &CB,
   return InlineResult::success();
 }
 
+// Moving the callee body loses the correspondence between the original and
+// inlined instructions, so leave cases that need it to the cloner.
+static bool canMoveCalleeBody(CallBase &CB, const InlineFunctionInfo &IFI) {
+  Function *Caller = CB.getCaller();
+  Function *Callee = CB.getCalledFunction();
+  if (!MoveCalleeBody || Caller == Callee ||
+      Caller->hasFnAttribute(Attribute::StrictFP))
+    return false;
+  if (CB.getOperandBundle(LLVMContext::OB_deopt) ||
+      CB.hasMetadata(LLVMContext::MD_callsite) ||
+      CB.hasMetadata(LLVMContext::MD_alloc_token) ||
+      objcarc::getAttachedARCFunctionKind(&CB) != objcarc::ARCInstKind::None)
+    return false;
+  if (IFI.UpdateProfile && Callee->getEntryCount())
+    return false;
+  return !EnableNoAliasConversion ||
+         none_of(Callee->args(), [&](const Argument &Arg) {
+           return CB.paramHasAttr(Arg.getArgNo(), Attribute::NoAlias) &&
+                  !Arg.use_empty();
+         });
+}
+
 /// This function inlines the called function into the basic block of the
 /// caller. This returns false if it is not possible to inline this call.
 /// The program is still in a well defined state if this occurs though.
@@ -2794,8 +2870,15 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
              "CanInlineCallSite should have verified compatible personality");
   }
 
+  const bool MoveBody =
+      IFI.CalleeDeletedAfterInlining && canMoveCalleeBody(CB, IFI);
+  assert((!MoveBody || CalledFunc->hasOneLiveUse()) &&
+         "moving the body of a callee that has other uses");
+  IFI.CalleeBodyMoved = MoveBody;
+
   { // Scope to destroy VMap after cloning.
     ValueToValueMapTy VMap;
+    SmallVector<Value *, 8> MovedArgValues;
     struct ByValInit {
       Value *Dst;
       Value *Src;
@@ -2812,7 +2895,8 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // have different "unique scopes" at every call site.
     // Track the metadata that must be cloned. Do this before other changes to
     // the function, so that we do not get in trouble when inlining caller ==
-    // callee.
+    // callee. A moved body is still cloned, since its scopes may be shared
+    // with a copy of the callee that is inlined into the same caller.
     ScopedAliasMetadataDeepCloner SAMetadataCloner(CB.getCalledFunction());
 
     auto &DL = Caller->getDataLayout();
@@ -2839,7 +2923,10 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
                                 CB.getParamByValType(ArgNo)});
       }
 
-      VMap[&*I] = ActualArg;
+      if (MoveBody)
+        MovedArgValues.push_back(ActualArg);
+      else
+        VMap[&*I] = ActualArg;
     }
 
     // TODO: Remove this when users have been updated to the assume bundles.
@@ -2854,13 +2941,27 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     /// Preserve all attributes on of the call and its parameters.
     salvageKnowledge(&CB, AC);
 
-    // We want the inliner to prune the code as it copies.  We would LOVE to
-    // have no dead or constant instructions leftover after inlining occurs
-    // (which can happen, e.g., because an argument was constant), but we'll be
-    // happy with whatever the cloner can do.
-    CloneAndPruneFunctionInto(Caller, CalledFunc, VMap,
-                              /*ModuleLevelChanges=*/false, Returns, ".i",
-                              InlinedFunctionInfo);
+    const bool UpdateCallerBFI =
+        IFI.UpdateProfile && IFI.CallerBFI && IFI.CalleeBFI;
+
+    if (MoveBody) {
+      ++NumCalleeBodiesMoved;
+
+      // The moved calls are the inlined calls, and their uses and attributes
+      // are still those of the callee.
+      AddReturnAttributes(CB, /*GetNewCall=*/nullptr);
+      AddParamAndFnBasicAttributes(CB, /*GetNewCall=*/nullptr);
+      moveCalleeBody(CB, MovedArgValues, Returns, InlinedFunctionInfo,
+                     UpdateCallerBFI ? IFI.CallerBFI : nullptr, IFI.CalleeBFI);
+    } else {
+      // We want the inliner to prune the code as it copies.  We would LOVE to
+      // have no dead or constant instructions leftover after inlining occurs
+      // (which can happen, e.g., because an argument was constant), but we'll
+      // be happy with whatever the cloner can do.
+      CloneAndPruneFunctionInto(Caller, CalledFunc, VMap,
+                                /*ModuleLevelChanges=*/false, Returns, ".i",
+                                InlinedFunctionInfo);
+    }
     // Remember the first block that is newly cloned over.
     FirstNewBlock = LastBlock; ++FirstNewBlock;
 
@@ -2874,14 +2975,17 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     // subtracted from callee profile, and the inlined clone also doesn't need
     // to be scaled based on call site count.
     if (IFI.UpdateProfile) {
-      if (IFI.CallerBFI != nullptr && IFI.CalleeBFI != nullptr)
+      if (UpdateCallerBFI && !MoveBody) {
         // Update the BFI of blocks cloned into the caller.
         updateCallerBFI(OrigBB, VMap, IFI.CallerBFI, IFI.CalleeBFI,
                         CalledFunc->front());
+      }
 
-      if (auto Profile = CalledFunc->getEntryCount())
+      if (auto Profile = CalledFunc->getEntryCount()) {
+        assert(!MoveBody && "updating the call profile requires a value map");
         updateCallProfile(CalledFunc, VMap, *Profile, CB, IFI.PSI,
                           IFI.CallerBFI);
+      }
     }
 
     // Inject byval arguments initialization.
@@ -2958,40 +3062,55 @@ void llvm::InlineFunctionImpl(CallBase &CB, InlineFunctionInfo &IFI,
     SAMetadataCloner.clone();
     SAMetadataCloner.remap(FirstNewBlock, Caller->end());
 
-    // Add noalias metadata if necessary.
-    AddAliasScopeMetadata(CB, VMap, DL, CalleeAAR, InlinedFunctionInfo);
+    if (!MoveBody) {
+      // Add noalias metadata if necessary.
+      AddAliasScopeMetadata(CB, VMap, DL, CalleeAAR, InlinedFunctionInfo);
 
-    auto GetClonedCall = [&](const CallBase &OrigCall) -> CallBase * {
-      // Check that the cloned call exists and is a call, otherwise we cannot
-      // add the attributes on the cloned call. Simplification during inlining
-      // could have transformed the cloned instruction.
-      auto *NewCall = dyn_cast_or_null<CallBase>(VMap.lookup(&OrigCall));
-      if (!NewCall)
-        return nullptr;
+      auto GetClonedCall = [&](const CallBase &OrigCall) -> CallBase * {
+        // Check that the cloned call exists and is a call, otherwise we cannot
+        // add the attributes on the cloned call. Simplification during
+        // inlining could have transformed the cloned instruction.
+        CallBase *NewCall = dyn_cast_or_null<CallBase>(VMap.lookup(&OrigCall));
+        if (!NewCall)
+          return nullptr;
 
-      // The call might have be simplified during the inlining
-      // process which can make propagation incorrect.
-      if (InlinedFunctionInfo.isSimplified(&OrigCall, NewCall))
-        return nullptr;
-      return NewCall;
-    };
+        // The call might have be simplified during the inlining
+        // process which can make propagation incorrect.
+        if (InlinedFunctionInfo.isSimplified(&OrigCall, NewCall))
+          return nullptr;
+        return NewCall;
+      };
 
-    // Clone return attributes on the callsite into the calls within the inlined
-    // function which feed into its return value.
-    AddReturnAttributes(CB, GetClonedCall);
+      // Clone return attributes on the callsite into the calls within the
+      // inlined function which feed into its return value.
+      AddReturnAttributes(CB, GetClonedCall);
 
-    // Clone attributes on the params of the callsite to calls within the
-    // inlined function which use the same param.
-    AddParamAndFnBasicAttributes(CB, GetClonedCall);
+      // Clone attributes on the params of the callsite to calls within the
+      // inlined function which use the same param.
+      AddParamAndFnBasicAttributes(CB, GetClonedCall);
 
-    propagateMemProfMetadata(
-        CalledFunc, CB, InlinedFunctionInfo.ContainsMemProfMetadata, VMap, ORE);
+      propagateMemProfMetadata(CalledFunc, CB,
+                               InlinedFunctionInfo.ContainsMemProfMetadata,
+                               VMap, ORE);
+    } else if (InlinedFunctionInfo.ContainsMemProfMetadata) {
+      // The inlined callsite has no callsite metadata, so the moved calls are
+      // not involved in any profiled call contexts.
+      for (BasicBlock &BB : make_range(FirstNewBlock, Caller->end())) {
+        for (Instruction &I : BB) {
+          if (CallBase *Call = dyn_cast<CallBase>(&I)) {
+            removeMemProfMetadata(Call);
+            removeCallsiteMetadata(Call);
+          }
+        }
+      }
+    }
 
     // Propagate metadata on the callsite if necessary.
     PropagateCallSiteMetadata(CB, FirstNewBlock, Caller->end());
 
     // Propagate an allocation wrapper's !alloc_token if necessary.
-    propagateAllocTokenMetadata(CalledFunc, CB, VMap, InlinedFunctionInfo);
+    if (!MoveBody)
+      propagateAllocTokenMetadata(CalledFunc, CB, VMap, InlinedFunctionInfo);
 
     // Propagate implicit ref metadata.
     if (CalledFunc->hasMetadata(LLVMContext::MD_implicit_ref)) {

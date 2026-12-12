@@ -108,6 +108,15 @@ InlinerPass::getAdvisor(const ModuleAnalysisManagerCGSCCProxy::Result &MAM,
   return *IAA->getAdvisor();
 }
 
+static bool isDiscardableCallee(Function &Callee, const LazyCallGraph &CG) {
+  return Callee.isDiscardableIfUnused() && !CG.isLibFunction(Callee);
+}
+
+static bool canDeleteCalleeEagerly(const Function &Callee) {
+  return Callee.hasLocalLinkage() || !Callee.hasComdat() ||
+         Callee.getComdat()->getUsers().size() == 1;
+}
+
 PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
                                    CGSCCAnalysisManager &AM, LazyCallGraph &CG,
                                    CGSCCUpdateResult &UR) {
@@ -302,6 +311,22 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
           &FAM.getResult<BlockFrequencyAnalysis>(*(CB->getCaller())),
           &FAM.getResult<BlockFrequencyAnalysis>(Callee));
 
+      // The callee will be deleted if this inlines its last use. Callees in
+      // this SCC are excluded since the calls in them may still be queued.
+      // Other callees have no queued calls. Calls are only queued from
+      // functions that were in this SCC, and one that is still called from
+      // this SCC when it would be split out still reaches it.
+      IFI.CalleeDeletedAfterInlining =
+          CalleeSCC != C && Callee.hasOneLiveUse() &&
+          isDiscardableCallee(Callee, CG) && canDeleteCalleeEagerly(Callee);
+
+      assert((!IFI.CalleeDeletedAfterInlining ||
+              none_of(drop_begin(Calls, I + 1),
+                      [&](const CallBase *QueuedCB) {
+                        return QueuedCB->getCaller() == &Callee;
+                      })) &&
+             "calls in a callee with a movable body are still queued");
+
       // For compile time reasons we try to only track inline history for the
       // calls where it may actually prevent inlining, which is inlining through
       // an SCC. This can happen if the callee is in a non-trivial SCC/RefSCC,
@@ -378,22 +403,28 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
       // of other functions to one, changing inline cost thresholds. Non-local
       // discardable functions with non-trivial comdats are checked later on.
       bool CalleeWasDeleted = false;
-      if (Callee.isDiscardableIfUnused() && Callee.hasZeroLiveUses() &&
-          !CG.isLibFunction(Callee)) {
-        if (Callee.hasLocalLinkage() || !Callee.hasComdat() ||
-            Callee.getComdat()->getUsers().size() == 1) {
-          Calls.erase(std::remove_if(Calls.begin() + I + 1, Calls.end(),
-                                     [&](const CallBase *CB) {
-                                       return CB->getCaller() == &Callee;
-                                     }),
-                      Calls.end());
+      const bool CalleeIsDead =
+          Callee.hasZeroLiveUses() && isDiscardableCallee(Callee, CG);
+      assert((!IFI.CalleeDeletedAfterInlining || CalleeIsDead) &&
+             "callee body may have been moved, but callee is not dead");
+      if (IFI.CalleeDeletedAfterInlining || CalleeIsDead) {
+        if (IFI.CalleeDeletedAfterInlining || canDeleteCalleeEagerly(Callee)) {
+          if (!IFI.CalleeDeletedAfterInlining) {
+            Calls.erase(std::remove_if(Calls.begin() + I + 1, Calls.end(),
+                                       [&](const CallBase *CB) {
+                                         return CB->getCaller() == &Callee;
+                                       }),
+                        Calls.end());
+          }
 
           // Report inlining decision BEFORE deleting function contents, so we
-          // can still access e.g. the DebugLoc
+          // can still access e.g. the DebugLoc. The contents are already gone
+          // if the body was moved.
           Advice->recordInliningWithCalleeDeleted();
           // Clear the body and queue the function itself for call graph
           // updating when we finish inlining.
-          makeFunctionBodyUnreachable(Callee);
+          if (!IFI.CalleeBodyMoved)
+            makeFunctionBodyUnreachable(Callee);
           assert(!is_contained(DeadFunctions, &Callee) &&
                  "Cannot put cause a function to become dead twice!");
           DeadFunctions.push_back(&Callee);
@@ -402,6 +433,7 @@ PreservedAnalyses InlinerPass::run(LazyCallGraph::SCC &InitialC,
           DeadFunctionsInComdats.push_back(&Callee);
         }
       }
+
       if (!CalleeWasDeleted)
         Advice->recordInlining();
     }
