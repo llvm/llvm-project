@@ -23,6 +23,7 @@
 #include "llvm/CodeGen/GlobalISel/IRTranslator.h"
 #include "llvm/CodeGen/GlobalISel/InstructionSelect.h"
 #include "llvm/CodeGen/GlobalISel/Legalizer.h"
+#include "llvm/CodeGen/GlobalISel/Localizer.h"
 #include "llvm/CodeGen/GlobalISel/RegBankSelect.h"
 #include "llvm/CodeGen/MIRParser/MIParser.h"
 #include "llvm/CodeGen/Passes.h"
@@ -52,6 +53,7 @@ LLVMInitializeWebAssemblyTarget() {
   // Register backend passes
   auto &PR = *PassRegistry::getPassRegistry();
   initializeGlobalISel(PR);
+  initializeWebAssemblyO0PreLegalizerCombinerLegacyPass(PR);
   initializeWebAssemblyPreLegalizerCombinerLegacyPass(PR);
   initializeWebAssemblyPostLegalizerCombinerLegacyPass(PR);
   initializeWebAssemblyAddMissingPrototypesLegacyPass(PR);
@@ -405,9 +407,12 @@ bool WebAssemblyPassConfig::addIRTranslator() {
 }
 
 void WebAssemblyPassConfig::addPreLegalizeMachineIR() {
-  if (getOptLevel() != CodeGenOptLevel::None) {
+  if (getOptLevel() == CodeGenOptLevel::None) {
+    addPass(createWebAssemblyO0PreLegalizerCombinerLegacyPass());
+  } else {
     addPass(createWebAssemblyPreLegalizerCombinerLegacyPass());
   }
+  addPass(new LocalizerLegacy());
 }
 bool WebAssemblyPassConfig::addLegalizeMachineIR() {
   addPass(new LegalizerLegacy());

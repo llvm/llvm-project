@@ -117,6 +117,15 @@ public:
 
 FunctionPass *createWebAssemblyPostLegalizerCombinerLegacyPass();
 
+class WebAssemblyO0PreLegalizerCombinerPass
+    : public RequiredPassInfoMixin<WebAssemblyO0PreLegalizerCombinerPass> {
+public:
+  PreservedAnalyses run(MachineFunction &MF,
+                        MachineFunctionAnalysisManager &MFAM);
+};
+
+FunctionPass *createWebAssemblyO0PreLegalizerCombinerLegacyPass();
+
 class WebAssemblyPreLegalizerCombinerPass
     : public RequiredPassInfoMixin<WebAssemblyPreLegalizerCombinerPass> {
 public:
@@ -346,6 +355,7 @@ void initializeWebAssemblyNullifyDebugValueListsLegacyPass(PassRegistry &);
 void initializeWebAssemblyOptimizeLiveIntervalsLegacyPass(PassRegistry &);
 void initializeWebAssemblyPeepholeLegacyPass(PassRegistry &);
 void initializeWebAssemblyPostLegalizerCombinerLegacyPass(PassRegistry &);
+void initializeWebAssemblyO0PreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeWebAssemblyPreLegalizerCombinerLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegColoringLegacyPass(PassRegistry &);
 void initializeWebAssemblyRegNumberingLegacyPass(PassRegistry &);

@@ -15,11 +15,14 @@
 ; RUN:   | FileCheck %s --check-prefixes=DISABLED
 
 ; ENABLED:       IRTranslator
-; ENABLED-O0-NEXT:  Analysis containing CSE Info
 ; ENABLED-NEXT:  Analysis for ComputingKnownBits
+; ENABLED-O0-NEXT:  WebAssemblyO0PreLegalizerCombiner
 ; ENABLED-O1-NEXT:  MachineDominator Tree Construction
 ; ENABLED-O1-NEXT:  Analysis containing CSE Info
 ; ENABLED-O1-NEXT:  WebAssemblyPreLegalizerCombiner
+; ENABLED-NEXT:  Localizer
+; ENABLED-NEXT:  Analysis containing CSE Info
+; ENABLED-NEXT:  Analysis for ComputingKnownBits
 ; ENABLED-NEXT:  Legalizer
 ; ENABLED-O1-NEXT:  MachineDominator Tree Construction
 ; ENABLED-O1-NEXT:  WebAssemblyPostLegalizerCombiner

@@ -23,6 +23,7 @@
 #include "llvm/CodeGen/GlobalISel/CombinerInfo.h"
 #include "llvm/CodeGen/GlobalISel/GIMatchTableExecutorImpl.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
+#include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
 #include "llvm/CodeGen/GlobalISel/MachineIRBuilder.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
@@ -44,6 +45,60 @@ namespace {
 #define GET_GICOMBINER_TYPES
 #include "WebAssemblyGenPostLegalizeGICombiner.inc"
 #undef GET_GICOMBINER_TYPES
+
+bool matchFoldGlobalOffset(MachineOperand &Dst, MachineOperand &Global,
+                           MachineOperand &Offset, BuildFnTy &MatchInfo) {
+  if (Dst.getParent()->getMF()->getTarget().isPositionIndependent())
+    return false;
+
+  // We assume at this point that we are looking at the Global as the operand of
+  // a G_GLOBAL_VALUE, which is on the left-hand side of a NUW G_PTRADD, with
+  // Offset being the immediate from a G_CONSTANT on the right-hand side.
+  if (!Dst.isReg() || !Global.isGlobal() || !Offset.isCImm())
+    return false;
+
+  Register DstReg = Dst.getReg();
+  auto *GV = Global.getGlobal();
+
+  if (GV->isThreadLocal())
+    return false;
+
+  uint64_t NewOffset = Global.getOffset() + Offset.getCImm()->getSExtValue();
+
+  if (int64_t(NewOffset) < 0) {
+    return false;
+  }
+
+  MatchInfo = [=](MachineIRBuilder &B) {
+    B.buildInstr(TargetOpcode::G_GLOBAL_VALUE)
+        .addDef(DstReg)
+        .addGlobalAddress(GV, NewOffset);
+  };
+
+  return true;
+}
+
+bool matchFormTruncstore(MachineInstr &MI, MachineRegisterInfo &MRI,
+                         Register &SrcReg) {
+  assert(MI.getOpcode() == TargetOpcode::G_STORE);
+  Register DstReg = MI.getOperand(0).getReg();
+  if (MRI.getType(DstReg).isVector())
+    return false;
+  // Match a store of a truncate.
+  if (!mi_match(DstReg, MRI, m_GTrunc(MIPatternMatch::m_Reg(SrcReg))))
+    return false;
+  // Only form truncstores for value types of max 64b.
+  return MRI.getType(SrcReg).getSizeInBits() <= 64;
+}
+
+void applyFormTruncstore(MachineInstr &MI, MachineRegisterInfo &MRI,
+                         MachineIRBuilder &B, GISelChangeObserver &Observer,
+                         Register &SrcReg) {
+  assert(MI.getOpcode() == TargetOpcode::G_STORE);
+  Observer.changingInstr(MI);
+  MI.getOperand(0).setReg(SrcReg);
+  Observer.changedInstr(MI);
+}
 
 class WebAssemblyPostLegalizerCombinerImpl : public Combiner {
 protected:
