@@ -6827,9 +6827,12 @@ bool AMDGPULegalizerInfo::legalizeIsAddrSpace(MachineInstr &MI,
 // The raw.(t)buffer and struct.(t)buffer intrinsics have two offset args:
 // offset (the offset that is included in bounds checking and swizzling, to be
 // split between the instruction's voffset and immoffset fields) and soffset
-// (the offset that is excluded from bounds checking and swizzling, to go in
-// the instruction's soffset field).  This function takes the first kind of
-// offset and figures out how to split it between voffset and immoffset.
+// (the offset that goes in the instruction's soffset field). In GFX9 raw mode,
+// the address is out of bounds if:
+//   zext(voffset) + immoffset >= usub_sat(num_records, soffset)
+// The addition is 33-bit and the comparison is unsigned; usub_sat is unsigned
+// subtraction clamped at zero. This function splits the first kind of offset
+// between voffset and immoffset.
 std::pair<Register, unsigned>
 AMDGPULegalizerInfo::splitBufferOffsets(MachineIRBuilder &B,
                                         Register OrigOffset) const {
