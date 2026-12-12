@@ -2706,11 +2706,15 @@ void MicrosoftCXXABI::EmitGuardedInit(CodeGenFunction &CGF, const VarDecl &D,
                                       bool PerformInit) {
   // MSVC only uses guards for static locals.
   if (!D.isStaticLocal()) {
-    assert(GV->hasWeakLinkage() || GV->hasLinkOnceLinkage());
-    // GlobalOpt is allowed to discard the initializer, so use linkonce_odr.
-    llvm::Function *F = CGF.CurFn;
-    F->setLinkage(llvm::GlobalValue::LinkOnceODRLinkage);
-    F->setComdat(CGM.getModule().getOrInsertComdat(F->getName()));
+    assert(GV->hasWeakLinkage() || GV->hasLinkOnceLinkage() ||
+           (GV->hasLocalLinkage() && D.getTLSKind() == VarDecl::TLS_Dynamic &&
+            isTemplateInstantiation(D.getTemplateSpecializationKind())));
+    if (!GV->hasLocalLinkage()) {
+      // GlobalOpt is allowed to discard the initializer, so use linkonce_odr.
+      llvm::Function *F = CGF.CurFn;
+      F->setLinkage(llvm::GlobalValue::LinkOnceODRLinkage);
+      F->setComdat(CGM.getModule().getOrInsertComdat(F->getName()));
+    }
     CGF.EmitCXXGlobalVarDeclInit(D, GV, PerformInit);
     return;
   }
