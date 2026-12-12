@@ -852,6 +852,13 @@ libc_math_function(
 )
 
 libc_math_function(
+    name = "erfbf16",
+    additional_deps = [
+        "//libc/src/__support/math:erfbf16",
+    ],
+)
+
+libc_math_function(
     name = "erff",
     additional_deps = ["//libc/src/__support/math:erff"],
 )
