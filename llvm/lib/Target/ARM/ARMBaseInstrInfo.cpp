@@ -6179,7 +6179,8 @@ outliner::InstrType ARMBaseInstrInfo::getOutliningTypeImpl(
     // kernel function tracing relies on it.
     if (Callee &&
         (Callee->getName() == "\01__gnu_mcount_nc" ||
-         Callee->getName() == "\01mcount" || Callee->getName() == "__mcount"))
+         Callee->getName() == "\01mcount" || Callee->getName() == "mcount" ||
+         Callee->getName() == "__mcount"))
       return outliner::InstrType::Illegal;
 
     // If we don't know anything about the callee, assume it depends on the
