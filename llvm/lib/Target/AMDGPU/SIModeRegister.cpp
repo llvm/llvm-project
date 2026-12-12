@@ -132,6 +132,9 @@ public:
   bool AnyNonDefaultMode = false;
   bool AnyWritesRoundMode = false;
 
+  // Set during Phase 1 when a conversion needs MODE.FP16_OVFL set.
+  bool AnyFP16OvflSat = false;
+
   bool run(MachineFunction &MF);
 
   void processBlockPhase1(MachineBasicBlock &MBB, const SIInstrInfo *TII);
@@ -141,6 +144,8 @@ public:
   void processBlockPhase3(MachineBasicBlock &MBB, const SIInstrInfo *TII);
 
   Status getInstructionMode(MachineInstr &MI, const SIInstrInfo *TII);
+
+  void bracketFP16OvflConversions(MachineFunction &MF, const SIInstrInfo *TII);
 
   void insertSetreg(MachineBasicBlock &MBB, MachineBasicBlock::iterator I,
                     const SIInstrInfo *TII, Status InstrMode);
@@ -183,6 +188,14 @@ static bool isFPTruncRoundPseudo(const MachineInstr &MI) {
   default:
     return false;
   }
+}
+
+// Returns the real opcode of a conversion that needs FP16_OVFL set, e.g.
+// V_CVT_PK_FP8_F32_sat_t16_e64 -> V_CVT_PK_FP8_F32_t16_e64.
+static std::optional<unsigned> getFP16OvflRealOpc(unsigned Opc) {
+  const AMDGPU::FP16OvflSatMappingInfo *Info =
+      AMDGPU::getFP16OvflSatMappingInfo(Opc);
+  return Info ? std::optional<unsigned>(Info->RealOpcode) : std::nullopt;
 }
 
 // The opcodes for which getInstructionMode below returns a non-default Status.
@@ -330,6 +343,7 @@ void SIModeRegister::processBlockPhase1(MachineBasicBlock &MBB,
     // getInstructionMode rewrites the pseudos, so classify MI before the call.
     AnyNonDefaultMode |= mayNeedNonDefaultMode(MI);
     AnyWritesRoundMode |= MI.getOpcode() == AMDGPU::S_ROUND_MODE;
+    AnyFP16OvflSat |= getFP16OvflRealOpc(MI.getOpcode()).has_value();
     Status InstrMode = getInstructionMode(MI, TII);
     if (auto Field = getModeSetregField(MI, TII)) {
       // We preserve any explicit mode register setreg instruction we encounter,
@@ -505,6 +519,33 @@ void SIModeRegister::processBlockPhase3(MachineBasicBlock &MBB,
   }
 }
 
+// Rewrite each conversion that needs FP16_OVFL to its real instruction, and set
+// the bit just before it and clear it just after, e.g.
+//   s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 1
+//   v_cvt_pk_fp8_f32 v0, v1, v2
+//   s_setreg_imm32_b32 hwreg(HW_REG_MODE, 23, 1), 0
+// No other instruction sees the bit set.
+void SIModeRegister::bracketFP16OvflConversions(MachineFunction &MF,
+                                                const SIInstrInfo *TII) {
+  if (!AnyFP16OvflSat) {
+    return;
+  }
+
+  using AMDGPU::Hwreg::FP16_OVFL_MASK;
+  for (MachineBasicBlock &MBB : MF) {
+    for (MachineInstr &MI : MBB) {
+      std::optional<unsigned> RealOpc = getFP16OvflRealOpc(MI.getOpcode());
+      if (!RealOpc)
+        continue;
+
+      MI.setDesc(TII->get(*RealOpc));
+      insertSetreg(MBB, MI, TII, Status(FP16_OVFL_MASK, FP16_OVFL_MASK));
+      insertSetreg(MBB, std::next(MI.getIterator()), TII,
+                   Status(FP16_OVFL_MASK, 0));
+    }
+  }
+}
+
 bool SIModeRegisterLegacy::runOnMachineFunction(MachineFunction &MF) {
   return SIModeRegister().run(MF);
 }
@@ -552,6 +593,8 @@ bool SIModeRegister::run(MachineFunction &MF) {
   // is not satisfied by the exit mode of all its predecessors.
   for (MachineBasicBlock &BB : MF)
     processBlockPhase3(BB, TII);
+
+  bracketFP16OvflConversions(MF, TII);
 
   BlockInfo.clear();
 
