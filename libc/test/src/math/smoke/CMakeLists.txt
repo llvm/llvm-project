@@ -5801,6 +5801,17 @@ if(NOT LIBC_TARGET_OS_IS_GPU)
 endif()
 
 add_fp_unittest(
+  pownbf16_test
+  SUITE
+    libc-math-smoke-tests
+  SRCS
+    pownbf16_test.cpp
+  DEPENDS
+    libc.src.math.pownbf16
+    libc.src.__support.FPUtil.fp_bits
+)
+
+add_fp_unittest(
   totalorder_test
   SUITE
     libc-math-smoke-tests
