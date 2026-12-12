@@ -22,6 +22,11 @@ registration winning. They were previously ignored when expanding `$_self` and
 `$_builder`. `FmtContext::getSubstFor("_self")` likewise returns that binding
 instead of nothing.
 
+When PDLL imports ODS attribute and type constraints, a predicate whose only
+unavailable substitution is `$_op` is skipped until referenced. Any other
+unavailable substitution, such as `$_builder`, now fails the include with a
+diagnostic instead of leaving `<no-subst-found>` in the imported constraint.
+
 ### CMake generated-header dependencies
 
 Object libraries used to wait for their public link providers as whole

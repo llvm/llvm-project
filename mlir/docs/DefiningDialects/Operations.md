@@ -2008,6 +2008,7 @@ note: failed occurrence of '$_self' starts at template byte offset 1
 Ops.td:24:1: note: while expanding operation verifier
 note: available named substitutions: $_op
 note: no positional substitutions were supplied
+note: use '$_op' to refer to the operation, or use '!subst' to replace '$_self' with the intended expression
 ```
 
 ### Format templates in a generator
