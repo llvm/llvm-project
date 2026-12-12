@@ -1185,9 +1185,17 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
   // in -wholeprogramdevirt-skip.
   if (FunctionsToSkip.match(TheFn->getName()))
     return;
+  // Fallback checking and speculative devirtualization guard the direct call.
+  bool Guarded = Opts.wholeprogramdevirt_check == WPDCheckMode::Fallback ||
+                 HasPublicTarget;
   auto Apply = [&](CallSiteInfo &CSInfo) {
     for (auto &&VCallSite : CSInfo.CallSites) {
       if (!OptimizedCalls.insert(&VCallSite.CB).second)
+        continue;
+
+      // The guard is built by versionCallSite, so keep the call indirect if
+      // that can't handle its ptrauth bundle.
+      if (Guarded && !canVersionCallSite(VCallSite.CB))
         continue;
 
       // Stop when the number of devirted calls reaches the cutoff.
@@ -1223,8 +1231,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
       // devirtualized target. In case of a mismatch, fall back to indirect
       // call. The guard's weights come from the indirect call's value
       // profile when one is available.
-      if (Opts.wholeprogramdevirt_check == WPDCheckMode::Fallback ||
-          HasPublicTarget) {
+      if (Guarded) {
         MDBuilder MDB(M.getContext());
         uint64_t TotalCount = 0;
         SmallVector<InstrProfValueData> ValueData = getValueProfDataFromInst(
