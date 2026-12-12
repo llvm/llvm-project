@@ -497,7 +497,7 @@ void ManualDWARFIndex::GetFunctions(
     const CompilerDeclContext &parent_decl_ctx,
     llvm::function_ref<IterationAction(DWARFDIE die)> callback) {
   Index();
-  ConstString name = lookup_info.GetLookupName();
+  ConstString name(lookup_info.GetLookupName());
   FunctionNameType name_type_mask = lookup_info.GetNameTypeMask();
 
   if (name_type_mask & eFunctionNameTypeFull) {
