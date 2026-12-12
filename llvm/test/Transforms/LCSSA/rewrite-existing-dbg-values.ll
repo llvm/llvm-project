@@ -107,8 +107,43 @@ exit:                                             ; preds = %for.exit2, %for.exi
   ret void, !dbg !14
 }
 
+; For the test case @dead_end_exits, LCSSA only inserts a PHI node in
+; %use.exit: a debug value must not make it insert one in %dbg.exit. The
+; llvm.dbg.value call in %dbg.exit must not be rewritten to use the PHI node
+; in %use.exit either, because %use.exit does not dominate %dbg.exit.
+
+; CHECK-LABEL: @dead_end_exits()
+
+; CHECK-LABEL: use.exit:
+; CHECK-NEXT: [[PN3:%[^ ]*]] = phi i32 [ %add, %loop ]
+; CHECK-NEXT: call void @bar(i32 [[PN3]])
+
+; CHECK-LABEL: dbg.exit:
+; CHECK-NEXT: #dbg_value(i32 %add, [[VAR3:![0-9]+]], !DIExpression(),
+
+define void @dead_end_exits() !dbg !18 {
+entry:
+  br label %loop, !dbg !19
+
+loop:                                             ; preds = %latch, %entry
+  %add = add nsw i32 0, 2, !dbg !19
+  br i1 false, label %latch, label %use.exit, !dbg !19
+
+latch:                                            ; preds = %loop
+  br i1 false, label %loop, label %dbg.exit, !dbg !19
+
+use.exit:                                         ; preds = %loop
+  tail call void @bar(i32 %add), !dbg !19
+  unreachable
+
+dbg.exit:                                         ; preds = %latch
+  call void @llvm.dbg.value(metadata i32 %add, metadata !20, metadata !DIExpression()), !dbg !19
+  unreachable
+}
+
 ; CHECK: [[VAR]] = !DILocalVariable(name: "sum",
 ; CHECK: [[VAR2]] = !DILocalVariable(name: "sum2",
+; CHECK: [[VAR3]] = !DILocalVariable(name: "sum3",
 
 declare void @bar(i32)
 
@@ -136,3 +171,7 @@ declare void @llvm.dbg.value(metadata, metadata, metadata)
 !15 = !DILexicalBlockFile(scope: !13, file: !1, discriminator: 0)
 !16 = !DILocalVariable(name: "sum2", scope: !15, file: !1, line: 11, type: !11)
 !17 = !{!16}
+!18 = distinct !DISubprogram(name: "dead_end_exits", scope: !1, file: !1, line: 10, type: !7, scopeLine: 10, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !21)
+!19 = !DILocation(line: 0, scope: !18)
+!20 = !DILocalVariable(name: "sum3", scope: !18, file: !1, line: 11, type: !11)
+!21 = !{!20}
