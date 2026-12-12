@@ -11301,6 +11301,14 @@ SDValue RISCVTargetLowering::lowerShiftLeftParts(SDValue Op,
 
   SDValue CC = DAG.getSetCC(DL, VT, ShamtMinusXLen, Zero, ISD::SETLT);
 
+  // With Zicond the selects use CC as a value, so test Shamt <=u XLEN-1
+  // directly. When HiFalse is selected, Shamt-XLEN == Shamt & (XLEN-1).
+  if (Subtarget.hasStdExtZicond()) {
+    SDValue ShamtMasked = DAG.getNode(ISD::AND, DL, VT, Shamt, XLenMinus1);
+    HiFalse = DAG.getNode(ISD::SHL, DL, VT, Lo, ShamtMasked);
+    CC = DAG.getSetCC(DL, VT, Shamt, XLenMinus1, ISD::SETULE);
+  }
+
   Lo = DAG.getNode(ISD::SELECT, DL, VT, CC, LoTrue, Zero);
   Hi = DAG.getNode(ISD::SELECT, DL, VT, CC, HiTrue, HiFalse);
 
@@ -11409,6 +11417,14 @@ SDValue RISCVTargetLowering::lowerShiftRightParts(SDValue Op, SelectionDAG &DAG,
       IsSRA ? DAG.getNode(ISD::SRA, DL, VT, Hi, XLenMinus1) : Zero;
 
   SDValue CC = DAG.getSetCC(DL, VT, ShamtMinusXLen, Zero, ISD::SETLT);
+
+  // With Zicond the selects use CC as a value, so test Shamt <=u XLEN-1
+  // directly. When LoFalse is selected, Shamt-XLEN == Shamt & (XLEN-1).
+  if (Subtarget.hasStdExtZicond()) {
+    SDValue ShamtMasked = DAG.getNode(ISD::AND, DL, VT, Shamt, XLenMinus1);
+    LoFalse = DAG.getNode(ShiftRightOp, DL, VT, Hi, ShamtMasked);
+    CC = DAG.getSetCC(DL, VT, Shamt, XLenMinus1, ISD::SETULE);
+  }
 
   Lo = DAG.getNode(ISD::SELECT, DL, VT, CC, LoTrue, LoFalse);
   Hi = DAG.getNode(ISD::SELECT, DL, VT, CC, HiTrue, HiFalse);
