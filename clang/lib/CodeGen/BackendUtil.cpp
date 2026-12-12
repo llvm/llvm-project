@@ -13,6 +13,7 @@
 #include "clang/Basic/CodeGenOptions.h"
 #include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/DiagnosticFrontend.h"
+#include "clang/Basic/FileManager.h"
 #include "clang/Basic/LangOptions.h"
 #include "clang/Basic/TargetOptions.h"
 #include "clang/Frontend/Utils.h"
@@ -55,6 +56,7 @@
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/PrettyStackTrace.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/TimeProfiler.h"
@@ -629,10 +631,29 @@ static void addKCFIPass(const Triple &TargetTriple, const LangOptions &LangOpts,
       });
 }
 
+/// Returns -fsanitize-compilation-dir= as an absolute path without dot
+/// components, or an empty string if it isn't set.
+static std::string getSanitizeCompilationDir(const CompilerInstance &CI,
+                                             const CodeGenOptions &CodeGenOpts,
+                                             llvm::vfs::FileSystem *VFS) {
+  if (CodeGenOpts.SanitizeCompilationDir.empty())
+    return {};
+  SmallString<256> Dir(CodeGenOpts.SanitizeCompilationDir);
+  if (CI.hasFileManager())
+    CI.getFileManager().makeAbsolutePath(Dir);
+  else if (VFS)
+    VFS->makeAbsolute(Dir);
+  llvm::sys::path::remove_dots(Dir, /*remove_dot_dot=*/true);
+  return std::string(Dir);
+}
+
 static void addSanitizers(const CodeGen::CodeGenCLOptions &CLOpts,
                           const Triple &TargetTriple,
                           const CodeGenOptions &CodeGenOpts,
-                          const LangOptions &LangOpts, PassBuilder &PB) {
+                          const LangOptions &LangOpts,
+                          const CompilerInstance &CI,
+                          const IntrusiveRefCntPtr<llvm::vfs::FileSystem> &VFS,
+                          PassBuilder &PB) {
   auto SanitizersCallback = [&](ModulePassManager &MPM, OptimizationLevel Level,
                                 ThinOrFullLTOPhase) {
     if (CodeGenOpts.hasSanitizeCoverage()) {
@@ -708,6 +729,8 @@ static void addSanitizers(const CodeGen::CodeGenCLOptions &CLOpts,
         Opts.Recover = CodeGenOpts.SanitizeRecover.has(Mask);
         Opts.UseAfterScope = CodeGenOpts.SanitizeAddressUseAfterScope;
         Opts.UseAfterReturn = CodeGenOpts.getSanitizeAddressUseAfterReturn();
+        Opts.CompilationDir =
+            getSanitizeCompilationDir(CI, CodeGenOpts, VFS.get());
         MPM.addPass(AddressSanitizerPass(Opts, UseGlobalGC, UseOdrIndicator,
                                          DestructorKind));
       }
@@ -1069,7 +1092,7 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
 
     if (!IsThinLTOPostLink) {
       // Most sanitizers only run during PreLink stage.
-      addSanitizers(CLOpts, TargetTriple, CodeGenOpts, LangOpts, PB);
+      addSanitizers(CLOpts, TargetTriple, CodeGenOpts, LangOpts, CI, VFS, PB);
       addKCFIPass(TargetTriple, LangOpts, PB);
       addLowerAllowCheckPass(LibraryOptions, CodeGenOpts, LangOpts, PB);
 

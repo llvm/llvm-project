@@ -1996,6 +1996,10 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   normalize `cfi-icall` and `kcfi` function type metadata, leaving C++ class
   vtable, member-pointer, and `-fexperimental-call-graph-section` metadata
   canonical so whole-program devirtualization works reliably. (#GH242466)
+- Added `-fsanitize-compilation-dir=`. For reproducible builds, sanitizers make
+  absolute source paths in their metadata relative to this directory. Like
+  `-fdebug-compilation-dir=` and `-fcoverage-compilation-dir=`, it defaults to
+  the working directory and is also set by `-ffile-compilation-dir=`.
 
 ### Python Binding Changes
 

@@ -25,6 +25,7 @@
 // CHECK-NEXT:         "-cc1"
 // CHECK-NOT:          "-fdebug-compilation-dir="
 // CHECK-NOT:          "-fcoverage-compilation-dir="
+// CHECK-NOT:          "-fsanitize-compilation-dir="
 // CHECK-NOT:          "-coverage-notes-file
 // CHECK-NOT:          "-coverage-data-file
 // CHECK-NOT:          "-fprofile-instrument-use-path
@@ -52,6 +53,7 @@
 // CHECK-NEXT:         "-cc1"
 // CHECK-NOT:          "-fdebug-compilation-dir=
 // CHECK-NOT:          "-fcoverage-compilation-dir=
+// CHECK-NOT:          "-fsanitize-compilation-dir=
 // CHECK-NOT:          "-coverage-notes-file
 // CHECK-NOT:          "-coverage-data-file
 // CHECK-NOT:          "-fprofile-instrument-use-path
@@ -105,6 +107,7 @@
 //
 // PCH-NOT:          "-fdebug-compilation-dir="
 // PCH-NOT:          "-fcoverage-compilation-dir="
+// PCH-NOT:          "-fsanitize-compilation-dir="
 // PCH-NOT:          "-coverage-notes-file
 // PCH-NOT:          "-coverage-data-file
 // PCH-NOT:          "-fprofile-instrument-use-path
@@ -119,7 +122,7 @@
 [
   {
     "directory": "DIR",
-    "command": "clang -x c-header DIR/header.h -fmodules -fimplicit-module-maps -fmodules-cache-path=DIR/cache -fdebug-compilation-dir=DIR/debug -fcoverage-compilation-dir=DIR/coverage -ftest-coverage -fprofile-instr-use=DIR/tu.profdata -o DIR/header.h.pch -serialize-diagnostics DIR/header.h.pch.diag ",
+    "command": "clang -x c-header DIR/header.h -fmodules -fimplicit-module-maps -fmodules-cache-path=DIR/cache -fdebug-compilation-dir=DIR/debug -fcoverage-compilation-dir=DIR/coverage -fsanitize-compilation-dir=DIR/sanitize -ftest-coverage -fprofile-instr-use=DIR/tu.profdata -o DIR/header.h.pch -serialize-diagnostics DIR/header.h.pch.diag ",
     "file": "DIR/header.h.pch"
   }
 ]
