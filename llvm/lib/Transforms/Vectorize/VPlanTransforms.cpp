@@ -2221,7 +2221,8 @@ static bool isVectorLatchCheck(VPRecipeBase *Term, VPValue *Cond, VPlan &Plan) {
   // BranchOnCount compares the canonical IV increment against the vector trip
   // count, plus an offset for epilogue loops.
   VPValue *Offset = nullptr;
-  auto m_CanIVInc = m_Add(m_VPValue(), m_Specific(&Plan.getVFxUF()));
+  auto m_VFxUF = m_Specific(&Plan.getVFxUF());
+  auto m_CanIVInc = m_Add(m_CanonicalIV(), m_VFxUF);
   if (match(Term,
             m_BranchOnCount(
                 m_CombineOr(m_CanIVInc, m_c_Add(m_CanIVInc, m_VPValue(Offset))),
@@ -2231,11 +2232,20 @@ static bool isVectorLatchCheck(VPRecipeBase *Term, VPValue *Cond, VPlan &Plan) {
   if (!Cond)
     return false;
 
-  // The active-lane-mask form used when the tail is folded by masking.
-  return match(Cond,
-               m_Not(m_CombineOr(m_WideActiveLaneMask(),
-                                 m_ExtractVectorForPart(m_WideActiveLaneMask(),
-                                                        m_ZeroInt()))));
+  // The active-lane-mask form used when the tail is folded by masking, if the
+  // canonical IV steps by VF * UF. An alias mask may clamp the step. Epilogue
+  // loops add an offset to the canonical IV.
+  auto m_WithOffset = [&Offset](auto IV) {
+    return m_CombineOr(IV, m_c_Add(IV, m_VPValue(Offset)));
+  };
+  auto m_ALM = m_CombineOr(
+      m_WideActiveLaneMask(m_WithOffset(m_CanIVInc), m_VPValue(), m_VPValue()),
+      m_WideActiveLaneMask(
+          m_WithOffset(m_CanonicalIV()),
+          m_Intrinsic<Intrinsic::usub_sat>(m_VPValue(), m_VFxUF), m_VPValue()));
+  return match(Cond, m_Not(m_CombineOr(
+                         m_ALM, m_ExtractVectorForPart(m_ALM, m_ZeroInt())))) &&
+         (!Offset || Offset->isDefinedOutsideLoopRegions());
 }
 
 /// Try to simplify the branch condition of \p Plan. This may restrict the
