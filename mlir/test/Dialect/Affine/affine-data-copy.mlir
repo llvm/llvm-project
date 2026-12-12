@@ -495,3 +495,33 @@ func.func @multiple_blocks(%arg0: index) -> memref<1x2x1xi32> {
 ^bb3:  // pred: ^bb1
   return %1 : memref<1x2x1xi32>
 }
+
+// -----
+
+// The two accesses to %A have incomparable symbolic bounds with floor divisor
+// 8 (%j floordiv 8 and (%j * 3) floordiv 8), so unionBoundingBox falls back to
+// constant bounds on %A's index (0..30). The fallback bounds must be scaled by
+// the divisor 8 so the fast buffer has 31 elements, not 4.
+
+// CHECK-SMALL-LABEL: func @union_bounding_box_divisor
+//       CHECK-SMALL:   affine.for %{{.*}} = 0 to 81 {
+//       CHECK-SMALL:     %[[BUF:.*]] = memref.alloc() : memref<31xf32>
+//       CHECK-SMALL:     affine.for %[[K:.*]] = 0 to 31 {
+//       CHECK-SMALL:       %[[V:.*]] = affine.load %{{.*}}[%[[K]]] : memref<100xf32>
+//       CHECK-SMALL:       affine.store %[[V]], %[[BUF]][%[[K]]] : memref<31xf32>
+//       CHECK-SMALL:     }
+func.func @union_bounding_box_divisor(%A: memref<100xf32>, %big: memref<81x64xf32>, %B: memref<4xf32>) {
+  affine.for %j = 0 to 81 {
+    affine.for %r = 0 to 64 {
+      %s = affine.load %big[%j, %r] : memref<81x64xf32>
+      affine.store %s, %big[%j, %r] : memref<81x64xf32>
+    }
+    affine.for %i = 0 to 4 {
+      %v0 = affine.load %A[%j floordiv 8] : memref<100xf32>
+      %v1 = affine.load %A[(%j * 3) floordiv 8] : memref<100xf32>
+      %sum = arith.addf %v0, %v1 : f32
+      affine.store %sum, %B[%i] : memref<4xf32>
+    }
+  }
+  return
+}

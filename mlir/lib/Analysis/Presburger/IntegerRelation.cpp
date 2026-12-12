@@ -2290,8 +2290,9 @@ IntegerRelation::unionBoundingBox(const IntegerRelation &otherCst) {
       auto constOtherLb = otherCst.getConstantBound(BoundType::LB, d);
       if (!constLb.has_value() || !constOtherLb.has_value())
         return failure();
+      // The bound is on lbFloorDivisor * d.
       llvm::fill(minLb, 0);
-      minLb.back() = std::min(*constLb, *constOtherLb);
+      minLb.back() = std::min(*constLb, *constOtherLb) * lbFloorDivisor;
     }
 
     // Do the same for ub's but max of upper bounds. Identify max.
@@ -2306,8 +2307,9 @@ IntegerRelation::unionBoundingBox(const IntegerRelation &otherCst) {
       auto constOtherUb = otherCst.getConstantBound(BoundType::UB, d);
       if (!constUb.has_value() || !constOtherUb.has_value())
         return failure();
+      // The bound is on lbFloorDivisor * d.
       llvm::fill(maxUb, 0);
-      maxUb.back() = std::max(*constUb, *constOtherUb);
+      maxUb.back() = std::max(*constUb, *constOtherUb) * lbFloorDivisor;
     }
 
     llvm::fill(newLb, 0);
