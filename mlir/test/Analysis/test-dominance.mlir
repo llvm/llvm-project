@@ -680,3 +680,206 @@ func.func @func_loop_nested_region(
 // CHECK:   ^{{.*}}
 // CHECK:   }
 // CHECK: }
+
+
+// -----
+
+// CHECK-LABEL: Testing : func_loop_early_exit
+func.func @func_loop_early_exit(%cond : i1, %arg0 : index) -> index {
+  %0 = scf.loop token(%outer) -> index {
+    scf.loop token(%inner) {
+      scf.if %cond {
+        scf.break [%outer] %arg0 : index
+      }
+      "test.foo"() : () -> ()
+      scf.break [%inner] {test.print_dominance = true}
+    }
+    scf.continue [%outer]
+  }
+  return %0 : index
+}
+
+// CHECK: postdominates(scf.break {{.*}} {test.print_dominance = true} {{.*}} scf.break
+// CHECK-SAME: = 0
+// CHECK: postdominates(scf.break {{.*}} {test.print_dominance = true} {{.*}} scf.if
+// CHECK-SAME: = 0
+// CHECK: postdominates(scf.break {{.*}} {test.print_dominance = true} {{.*}} "test.foo"
+// CHECK-SAME: = 1
+// CHECK: postdominates(scf.break {{.*}} {test.print_dominance = true} {{.*}} scf.break
+// CHECK-SAME: = 1
+
+// -----
+
+// CHECK-LABEL: Testing : func_loop_early_exit_cross_block
+func.func @func_loop_early_exit_cross_block(%cond : i1, %arg0 : index) -> index {
+  %0 = scf.loop token(%outer) -> index {
+    scf.loop token(%inner) {
+      test.propagates_region_exits {
+      ^bb0:
+        cf.cond_br %cond, ^bb1, ^bb2
+      ^bb1:
+        scf.if %cond {
+          scf.break [%outer] %arg0 : index
+        }
+        cf.br ^bb2
+      ^bb2:
+        "test.foo"() {test.print_dominance = true} : () -> ()
+        "test.return"() : () -> ()
+      }
+      scf.break [%inner]
+    }
+    scf.continue [%outer]
+  }
+  return %0 : index
+}
+
+// CHECK: --- PostDominanceInfo ---
+// CHECK: postdominates("test.foo"() {test.print_dominance = true} {{.*}} cf.cond_br
+// CHECK-SAME: = 0
+// CHECK: postdominates("test.foo"() {test.print_dominance = true} {{.*}} scf.if
+// CHECK-SAME: = 0
+// CHECK: postdominates("test.foo"() {test.print_dominance = true} {{.*}} cf.br
+// CHECK-SAME: = 1
+// CHECK: postdominates("test.foo"() {test.print_dominance = true} {{.*}} "test.foo"
+// CHECK-SAME: = 1
+// The escaping source block (^bb1, id 2) is not post-dominated by the CFG
+// continuation (^bb2, id 3). The entry block (id 0) can escape as well.
+// CHECK: --- Block PostDominance relationship ---
+// CHECK: postdominates(3, 0) = 0 (properly = 0)
+// CHECK: postdominates(3, 2) = 0 (properly = 0)
+
+// -----
+
+// The destination if is entered before its own escaping break. It therefore
+// post-dominates the preceding operation, just as in the same-block case.
+// CHECK-LABEL: Testing : func_cross_block_enter_escaping_op
+func.func @func_cross_block_enter_escaping_op(%cond: i1) {
+  scf.loop token(%token) {
+    test.propagates_region_exits {
+      "test.before"() : () -> ()
+      cf.br ^next
+    ^next:
+      scf.if %cond {
+        scf.break [%token]
+      } {test.print_dominance}
+      "test.return"() : () -> ()
+    }
+    scf.continue [%token]
+  }
+  return
+}
+// CHECK: --- PostDominanceInfo ---
+// CHECK: postdominates(scf.if {{.*}}, "test.before"()
+// CHECK-SAME: = 1
+// CHECK: postdominates(scf.if {{.*}}, cf.br
+// CHECK-SAME: = 1
+
+// -----
+
+// CHECK-LABEL: Testing : func_destination_block_early_exit
+func.func @func_destination_block_early_exit(%cond: i1) {
+  scf.loop token(%outer) {
+    test.propagates_region_exits {
+      cf.cond_br %cond, ^bb1, ^bb2
+    ^bb1:
+      cf.br ^bb2
+    ^bb2:
+      scf.if %cond { scf.break [%outer] }
+      "test.foo"() {test.print_dominance = true} : () -> ()
+      "test.return"() : () -> ()
+    }
+    scf.continue [%outer]
+  }
+  return
+}
+// CHECK: --- PostDominanceInfo ---
+// CHECK: postdominates("test.foo"() {test.print_dominance = true} {{.*}} cf.cond_br
+// CHECK-SAME: = 0
+// CHECK: postdominates("test.foo"() {test.print_dominance = true} {{.*}} cf.br
+// CHECK-SAME: = 0
+
+// -----
+
+// Nested exit edits invalidate the cached summaries and block-pair paths even
+// if the containing region's block CFG is unchanged.
+// CHECK-LABEL: Testing : func_exit_invalidation
+// CHECK: Before removing exit: 0
+// CHECK-NEXT: After removing exit: 1
+// CHECK-NEXT: After inserting exit: 0
+// CHECK-NEXT: After full invalidation: 0
+func.func @func_exit_invalidation(%c: i1) attributes {test.exit_invalidation} {
+  scf.loop token(%token) {
+    test.propagates_region_exits {
+      "test.from"() {test.from} : () -> ()
+      cf.br ^middle
+    ^middle:
+      scf.if %c {
+        scf.break [%token] {test.exit}
+      }
+      cf.br ^last
+    ^last:
+      "test.to"() {test.to} : () -> ()
+      "test.return"() : () -> ()
+    }
+    scf.continue [%token]
+  }
+  return
+}
+
+// -----
+
+// A CFG back-edge must terminate the escaping-path search and preserve the
+// escaping edge from the cycle. An unreachable exit must not poison a query
+// whose source cannot reach it.
+// CHECK-LABEL: Testing : func_backedge_and_unreachable_exit
+func.func @func_backedge_and_unreachable_exit(%c: i1) attributes {test.skip_common_dominator} {
+  scf.loop token(%token) {
+    test.propagates_region_exits {
+      "test.before"() : () -> ()
+      cf.br ^cycle
+    ^cycle:
+      scf.if %c { scf.break [%token] }
+      cf.cond_br %c, ^cycle, ^last
+    ^unreachable:
+      scf.if %c { scf.break [%token] }
+      cf.br ^last
+    ^last:
+      "test.after"() {test.print_dominance} : () -> ()
+      "test.return"() : () -> ()
+    }
+    scf.continue [%token]
+  }
+  return
+}
+// CHECK: --- PostDominanceInfo ---
+// CHECK: postdominates("test.after"() {{.*}} "test.before"()
+// CHECK-SAME: = 0
+// CHECK: postdominates("test.after"() {{.*}} cf.cond_br
+// CHECK-SAME: = 0
+
+// -----
+
+// An unreachable exit is present in the summary but cannot bypass the
+// destination from the entry block.
+// CHECK-LABEL: Testing : func_unreachable_exit
+func.func @func_unreachable_exit(%c: i1) attributes {test.skip_common_dominator} {
+  scf.loop token(%token) {
+    test.propagates_region_exits {
+      "test.before"() : () -> ()
+      cf.br ^last
+    ^unreachable:
+      scf.if %c { scf.break [%token] }
+      cf.br ^last
+    ^last:
+      "test.after"() {test.print_dominance} : () -> ()
+      "test.return"() : () -> ()
+    }
+    scf.continue [%token]
+  }
+  return
+}
+// CHECK: --- PostDominanceInfo ---
+// CHECK: postdominates("test.after"() {{.*}} "test.before"()
+// CHECK-SAME: = 1
+// CHECK: postdominates("test.after"() {{.*}} cf.br
+// CHECK-SAME: = 1
