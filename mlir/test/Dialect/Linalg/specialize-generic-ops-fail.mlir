@@ -162,3 +162,69 @@ func.func @reduce_multi_input_shape_mismatch(%A: tensor<?x8xf32>, %B: tensor<4x8
   } -> (tensor<?xf32>, tensor<?xf32>)
   return %0#0, %0#1 : tensor<?xf32>, tensor<?xf32>
 }
+
+// -----
+
+// i1 subtraction has no linalg.elementwise equivalent; leave the generic.
+#map = affine_map<(d0) -> (d0)>
+// CHECK-LABEL: func @subi_i1
+//  CHECK-NOT:    linalg.elementwise
+//      CHECK:    linalg.generic
+func.func @subi_i1(%a: tensor<2xi1>, %b: tensor<2xi1>) -> tensor<2xi1> {
+  %0 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel"]}
+      ins(%a, %b : tensor<2xi1>, tensor<2xi1>) outs(%a : tensor<2xi1>) {
+  ^bb0(%x: i1, %y: i1, %z: i1):
+    %r = arith.subi %x, %y : i1
+    linalg.yield %r : i1
+  } -> tensor<2xi1>
+  return %0 : tensor<2xi1>
+}
+
+// -----
+
+// i1 addition is xor, not the `or` that linalg.elementwise<add> builds.
+#map = affine_map<(d0) -> (d0)>
+// CHECK-LABEL: func @addi_i1
+//  CHECK-NOT:    linalg.elementwise
+//      CHECK:    linalg.generic
+func.func @addi_i1(%a: tensor<2xi1>, %b: tensor<2xi1>) -> tensor<2xi1> {
+  %0 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel"]}
+      ins(%a, %b : tensor<2xi1>, tensor<2xi1>) outs(%a : tensor<2xi1>) {
+  ^bb0(%x: i1, %y: i1, %z: i1):
+    %r = arith.addi %x, %y : i1
+    linalg.yield %r : i1
+  } -> tensor<2xi1>
+  return %0 : tensor<2xi1>
+}
+
+// -----
+
+#map = affine_map<(d0) -> (d0)>
+// CHECK-LABEL: func @addi_index
+//  CHECK-NOT:    linalg.elementwise
+//      CHECK:    linalg.generic
+func.func @addi_index(%a: tensor<2xindex>, %b: tensor<2xindex>) -> tensor<2xindex> {
+  %0 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel"]}
+      ins(%a, %b : tensor<2xindex>, tensor<2xindex>) outs(%a : tensor<2xindex>) {
+  ^bb0(%x: index, %y: index, %z: index):
+    %r = arith.addi %x, %y : index
+    linalg.yield %r : index
+  } -> tensor<2xindex>
+  return %0 : tensor<2xindex>
+}
+
+// -----
+
+#map = affine_map<(d0) -> (d0)>
+// CHECK-LABEL: func @subf_vector
+//  CHECK-NOT:    linalg.elementwise
+//      CHECK:    linalg.generic
+func.func @subf_vector(%a: tensor<2xvector<4xf32>>, %b: tensor<2xvector<4xf32>>) -> tensor<2xvector<4xf32>> {
+  %0 = linalg.generic {indexing_maps = [#map, #map, #map], iterator_types = ["parallel"]}
+      ins(%a, %b : tensor<2xvector<4xf32>>, tensor<2xvector<4xf32>>) outs(%a : tensor<2xvector<4xf32>>) {
+  ^bb0(%x: vector<4xf32>, %y: vector<4xf32>, %z: vector<4xf32>):
+    %r = arith.subf %x, %y : vector<4xf32>
+    linalg.yield %r : vector<4xf32>
+  } -> tensor<2xvector<4xf32>>
+  return %0 : tensor<2xvector<4xf32>>
+}
