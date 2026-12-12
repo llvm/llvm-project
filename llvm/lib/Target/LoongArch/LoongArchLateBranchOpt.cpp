@@ -52,31 +52,41 @@ static bool runOnBasicBlock(MachineBasicBlock &MBB,
   if (TII->analyzeBranch(MBB, TBB, FBB, Cond, /*AllowModify=*/false))
     return false;
 
-  if (!TBB || Cond.size() < 1)
+  if (!TBB || Cond.empty() || !Cond[0].isImm())
     return false;
 
-  // Try and convert a conditional branch that can be evaluated statically
-  // into an unconditional branch.
-  unsigned Opc = Cond[0].getImm();
+  // Try and convert a tautological or contradictory (collectively "degenerate")
+  // conditional branch into an unconditional branch.
+  bool IsBccZ;
   MachineBasicBlock *Folded;
-  switch (Opc) {
+  switch (Cond[0].getImm()) {
   case LoongArch::BEQZ:
+    IsBccZ = true;
+    Folded = TBB;
+    break;
   case LoongArch::BNEZ:
-    if (Cond.size() < 2 || !Cond[1].isReg() ||
-        Cond[1].getReg() != LoongArch::R0)
-      return false;
-    Folded = (Opc == LoongArch::BEQZ) ? TBB : FBB;
+    IsBccZ = true;
+    Folded = FBB;
     break;
   case LoongArch::BEQ:
+  case LoongArch::BGE:
+  case LoongArch::BGEU:
+    IsBccZ = false;
+    Folded = TBB;
+    break;
   case LoongArch::BNE:
-    if (Cond.size() < 3 || !Cond[1].isReg() || !Cond[2].isReg() ||
-        Cond[1].getReg() != Cond[2].getReg())
-      return false;
-    Folded = (Opc == LoongArch::BEQ) ? TBB : FBB;
+  case LoongArch::BLT:
+  case LoongArch::BLTU:
+    IsBccZ = false;
+    Folded = FBB;
     break;
   default:
     return false;
   }
+  const bool Degenerate = IsBccZ ? (Cond[1].getReg() == LoongArch::R0)
+                                 : (Cond[1].getReg() == Cond[2].getReg());
+  if (!Degenerate)
+    return false;
 
   // At this point, its legal to optimize.
   TII->removeBranch(MBB);
