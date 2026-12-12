@@ -75,6 +75,9 @@ protected:
   void *mallocForGrow(void *FirstEl, size_t MinSize, size_t TSize,
                       size_t &NewCapacity);
 
+  /// Create a new allocation holding exactly \p NewCapacity elements.
+  void *mallocForCapacity(void *FirstEl, size_t NewCapacity, size_t TSize);
+
   /// This is an implementation of the grow() method which only works
   /// on POD-like data types and is out of line to reduce code duplication.
   /// This function will report a fatal error if it cannot increase capacity.
@@ -142,6 +145,11 @@ protected:
 
   void grow_pod(size_t MinSize, size_t TSize) {
     Base::grow_pod(getFirstEl(), MinSize, TSize);
+  }
+
+  LLVM_NO_SANITIZE_CFI_UNRELATED_CAST T *mallocForCapacity(size_t NewCapacity) {
+    return static_cast<T *>(
+        Base::mallocForCapacity(getFirstEl(), NewCapacity, sizeof(T)));
   }
 
   /// Return true if this is a smallvector which has not had dynamic
@@ -640,6 +648,30 @@ protected:
     this->uninitialized_move(RHS.begin(), RHS.end(), this->begin());
     this->set_size(RHSSize);
     RHS.clear();
+  }
+
+  LLVM_NO_SANITIZE_CFI_UNRELATED_CAST void
+  shrinkToFit(unsigned InlineCapacity) {
+    size_t CurrentSize = this->size();
+    if (CurrentSize <= InlineCapacity) {
+      if (!this->isSmall()) {
+        T *InlineElts = static_cast<T *>(this->getFirstEl());
+        this->uninitialized_move(this->begin(), this->end(), InlineElts);
+        this->destroy_range(this->begin(), this->end());
+        free(this->begin());
+      }
+      // SmallVectorImpl moves leave the capacity at 0.
+      this->set_allocation_range(this->getFirstEl(), InlineCapacity);
+      return;
+    }
+
+    if (this->capacity() == CurrentSize)
+      return;
+    T *NewElts = this->mallocForCapacity(CurrentSize);
+    this->uninitialized_move(this->begin(), this->end(), NewElts);
+    this->destroy_range(this->begin(), this->end());
+    free(this->begin());
+    this->set_allocation_range(NewElts, CurrentSize);
   }
 
   ~SmallVectorImpl() {
@@ -1383,6 +1415,11 @@ public:
     this->assign(IL);
     return *this;
   }
+
+  /// Set the capacity to max(size(), inline capacity), freeing the heap
+  /// buffer when the elements fit inline. This can increase the capacity of a
+  /// vector moved through SmallVectorImpl, which is left with capacity 0.
+  void shrink_to_fit() { this->shrinkToFit(N); }
 };
 
 template <typename T, unsigned N>
