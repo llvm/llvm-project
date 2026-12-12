@@ -1675,6 +1675,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   does not set that feature on x86 and still gives 2. `-ffp-eval-method=source`
   no longer warns in these configurations. (#GH198405)
 - `-march=razorlake` is now supported.
+- Fixed missing required target feature check for TargetLibBuiltin. Removed
+  redundant feature request for `_m_prefetch` and `_m_prefetchw`. (#GH242987)
 
 #### Arm and AArch64 Support
 
