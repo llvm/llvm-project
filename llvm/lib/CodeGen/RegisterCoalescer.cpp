@@ -2095,6 +2095,18 @@ RegisterCoalescer::JoinResult RegisterCoalescer::joinCopy(
     LLVM_DEBUG(dbgs() << "\tConsidering merging "
                       << printReg(CP.getSrcReg(), TRI) << " with "
                       << printReg(CP.getDstReg(), TRI, CP.getSrcIdx()) << '\n');
+    // A copy from a sub-register, such as
+    //   $sp = COPY %y.sub_16bit
+    // writes only part of DstReg, the matching super-register ($esp). Both
+    // joining and rematerializing can widen the write to all of DstReg, and
+    // the live range of a reserved register can't show whether the other bits
+    // are still needed.
+    Register DstReg = CP.getDstReg();
+    if (CP.isPartial() && !CP.isFlipped() && MRI->isReserved(DstReg) &&
+        !MRI->isConstantPhysReg(DstReg)) {
+      LLVM_DEBUG(dbgs() << "\tPartial copy into a reserved register.\n");
+      return JoinResult::Rejected;
+    }
     if (!canJoinPhys(CP)) {
       // Before giving up coalescing, try rematerializing the source of
       // the copy instead if it is cheap.
