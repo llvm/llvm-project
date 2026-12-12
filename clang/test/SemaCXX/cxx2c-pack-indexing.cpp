@@ -404,3 +404,14 @@ void test() {
   // expected-note@#GH232220-f {{candidate template ignored: substitution failure [with T = <int>]: invalid index 1 for pack 'T' of size 1}}
 }
 } // namespace GH232220
+
+namespace GH249289 {
+template <class... Ts> using First = Ts...[0];
+template <class T> using Function = First<auto() -> T>;
+template <class T> using QualifiedFunction = First<auto() const & -> T>;
+
+static_assert(is_same<Function<int>, int()>);
+static_assert(is_same<QualifiedFunction<int>, int() const &>);
+
+QualifiedFunction<int> f; // expected-error {{cannot have 'const &' qualifier}}
+} // namespace GH249289

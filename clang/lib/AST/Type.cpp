@@ -4536,7 +4536,8 @@ PackIndexingType::PackIndexingType(QualType Canonical, QualType Pattern,
 }
 
 UnsignedOrNone PackIndexingType::getSelectedIndex() const {
-  if (isInstantiationDependentType())
+  // The selected type can still be dependent even when the index is known.
+  if (!isFullySubstituted() || getIndexExpr()->isInstantiationDependent())
     return std::nullopt;
   // Should only be not a constant for error recovery.
   ConstantExpr *CE = dyn_cast<ConstantExpr>(getIndexExpr());
