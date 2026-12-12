@@ -7642,7 +7642,8 @@ bool ASTContext::isFunctionConversion(QualType FromType, QualType ToType) {
   return true;
 }
 
-bool ASTContext::handlerCanCatch(QualType HandlerType, QualType ExceptionType) {
+bool ASTContext::handlerCanCatch(QualType HandlerType, QualType ExceptionType,
+                                 bool RuntimeBehavior) {
   // [except.handle]p3:
   //   A handler is a match for an exception object of type E if:
 
@@ -7658,7 +7659,7 @@ bool ASTContext::handlerCanCatch(QualType HandlerType, QualType ExceptionType) {
 
   // FIXME: ObjC pointer types?
   if (HandlerType->isPointerType() || HandlerType->isMemberPointerType()) {
-    if (RefTy &&
+    if (!RuntimeBehavior && RefTy &&
         (!HandlerType.isConstQualified() || HandlerType.isVolatileQualified()))
       return false;
 
