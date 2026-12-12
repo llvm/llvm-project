@@ -146,6 +146,7 @@ const unsigned struct_kernel_stat64_sz = 136;
 const unsigned struct_kernel_stat_sz = 104;
 const unsigned struct_kernel_stat64_sz = 104;
 #    endif
+const unsigned struct_kernel_statx_sz = 256;
 struct __sanitizer_perf_event_attr {
   unsigned type;
   unsigned size;

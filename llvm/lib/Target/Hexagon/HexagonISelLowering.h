@@ -122,6 +122,8 @@ public:
   SDValue LowerFDIV(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerPREFETCH(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerCLMUL(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerGET_ROUNDING(SDValue Op, SelectionDAG &DAG) const;
+  SDValue LowerSET_ROUNDING(SDValue Op, SelectionDAG &DAG) const;
   SDValue LowerEH_RETURN(SDValue Op, SelectionDAG &DAG) const;
   SDValue
   LowerFormalArguments(SDValue Chain, CallingConv::ID CallConv, bool isVarArg,
@@ -574,6 +576,9 @@ private:
   /// Match VECREDUCE_ADD of (add (ext v4i16 A), (ext v4i16 B)) and select the
   /// scalar-SIMD vraddh / vradduh instruction (full 4-halfword reduce add).
   SDValue matchScalarVReduceAddHalf(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of an unsigned byte absolute difference and select
+  /// the reduce sum-of-absolute-differences instruction (vrsadub).
+  SDValue matchScalarVReduceSAD(SDNode *N, SelectionDAG &DAG) const;
   SDValue createExtendingPartialReduceMLA(
       unsigned Opcode, EVT AccEltType, unsigned AccNumElements, EVT InputType,
       const SDValue &A, const SDValue &B, unsigned &RemainingReductionRatio,
