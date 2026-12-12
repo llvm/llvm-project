@@ -28767,7 +28767,13 @@ BoUpSLP::vectorizeTree(const ExtraValueToDebugLocsMap &ExternallyUsedValues,
             Instruction *IncomingTerminator =
                 PH->getIncomingBlock(I)->getTerminator();
             if (isa<CatchSwitchInst>(IncomingTerminator)) {
-              Builder.SetInsertPoint(std::next(VecI->getIterator()));
+              // Other PHIs may follow a vector PHI, so go after all of them.
+              if (auto *VecPHI = dyn_cast<PHINode>(VecI)) {
+                Builder.SetInsertPoint(
+                    VecPHI->getParent()->getFirstInsertionPt());
+              } else {
+                Builder.SetInsertPoint(std::next(VecI->getIterator()));
+              }
             } else {
               Builder.SetInsertPoint(PH->getIncomingBlock(I)->getTerminator());
             }
