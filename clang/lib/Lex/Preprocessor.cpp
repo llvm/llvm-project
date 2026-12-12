@@ -1484,7 +1484,7 @@ void Preprocessor::CollectPPImportSuffix(SmallVectorImpl<Token> &Toks) {
   do {
     Toks.emplace_back();
     Lex(Toks.back());
-  } while (!Toks.back().isOneOf(tok::semi, tok::eod, tok::eof));
+  } while (Toks.back().isNoneOf(tok::semi, tok::eod, tok::eof));
 }
 
 // Allocate a holding buffer for a sequence of tokens and introduce it into
