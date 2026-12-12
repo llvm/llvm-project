@@ -3549,6 +3549,8 @@ ElaboratedTypeKeyword KeywordHelpers::getKeywordForTypeSpec(unsigned TypeSpec) {
     return ElaboratedTypeKeyword::Union;
   case TST_enum:
     return ElaboratedTypeKeyword::Enum;
+  case TST_choice:
+    return ElaboratedTypeKeyword::Choice;
   }
 }
 
@@ -3564,6 +3566,8 @@ TagTypeKind KeywordHelpers::getTagTypeKindForTypeSpec(unsigned TypeSpec) {
     return TagTypeKind::Union;
   case TST_enum:
     return TagTypeKind::Enum;
+  case TST_choice:
+    return TagTypeKind::Choice;
   }
 
   llvm_unreachable("Type specifier is not a tag type kind.");
@@ -3582,6 +3586,8 @@ KeywordHelpers::getKeywordForTagTypeKind(TagTypeKind Kind) {
     return ElaboratedTypeKeyword::Union;
   case TagTypeKind::Enum:
     return ElaboratedTypeKeyword::Enum;
+  case TagTypeKind::Choice:
+    return ElaboratedTypeKeyword::Choice;
   }
   llvm_unreachable("Unknown tag type kind.");
 }
@@ -3599,6 +3605,8 @@ KeywordHelpers::getTagTypeKindForKeyword(ElaboratedTypeKeyword Keyword) {
     return TagTypeKind::Union;
   case ElaboratedTypeKeyword::Enum:
     return TagTypeKind::Enum;
+  case ElaboratedTypeKeyword::Choice:
+    return TagTypeKind::Choice;
   case ElaboratedTypeKeyword::None: // Fall through.
   case ElaboratedTypeKeyword::Typename:
     llvm_unreachable("Elaborated type keyword is not a tag type kind.");
@@ -3616,6 +3624,7 @@ bool KeywordHelpers::KeywordIsTagTypeKind(ElaboratedTypeKeyword Keyword) {
   case ElaboratedTypeKeyword::Interface:
   case ElaboratedTypeKeyword::Union:
   case ElaboratedTypeKeyword::Enum:
+  case ElaboratedTypeKeyword::Choice:
     return true;
   }
   llvm_unreachable("Unknown elaborated type keyword.");
@@ -3637,6 +3646,8 @@ StringRef KeywordHelpers::getKeywordName(ElaboratedTypeKeyword Keyword) {
     return "union";
   case ElaboratedTypeKeyword::Enum:
     return "enum";
+  case ElaboratedTypeKeyword::Choice:
+    return "choice";
   }
 
   llvm_unreachable("Unknown elaborated type keyword.");

@@ -1165,6 +1165,10 @@ private:
   llvm::DenseMap<FileID, SmallVector<std::pair<unsigned, unsigned>, 2>>
       SafeCxxFeatureTransitions;
 
+  /// The identifier 'choice', set once a #feature directive is seen. Where
+  /// safety is on, Lex gives it the keyword kind tok::kw_choice.
+  IdentifierInfo *SafeCxxIdentChoice = nullptr;
+
   /// The file ID for the PCH through header.
   FileID PCHThroughHeaderFileID;
 

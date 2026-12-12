@@ -752,8 +752,14 @@ void CXXRecordDecl::addedMember(Decl *D) {
   if (!D->isImplicit() && !isa<FieldDecl>(D) && !isa<IndirectFieldDecl>(D) &&
       (!isa<TagDecl>(D) ||
        cast<TagDecl>(D)->getTagKind() == TagTypeKind::Class ||
-       cast<TagDecl>(D)->getTagKind() == TagTypeKind::Interface))
+       cast<TagDecl>(D)->getTagKind() == TagTypeKind::Interface ||
+       cast<TagDecl>(D)->getTagKind() == TagTypeKind::Choice))
     data().HasOnlyCMembers = false;
+
+  // [Safe C++] A choice is never an aggregate: its implicit storage members
+  // are initialized only through its alternatives.
+  if (isChoice())
+    data().Aggregate = false;
 
   // Ignore friends and invalid declarations.
   if (D->getFriendObjectKind() || D->isInvalidDecl())
@@ -1672,6 +1678,7 @@ void CXXRecordDecl::setTrivialForCallFlags(CXXMethodDecl *D) {
 bool CXXRecordDecl::isCLike() const {
   if (getTagKind() == TagTypeKind::Class ||
       getTagKind() == TagTypeKind::Interface ||
+      getTagKind() == TagTypeKind::Choice ||
       !TemplateOrInstantiation.isNull())
     return false;
   if (!hasDefinition())
@@ -3982,6 +3989,23 @@ UnnamedGlobalConstantDecl::CreateDeserialized(ASTContext &C, GlobalDeclID ID) {
 void UnnamedGlobalConstantDecl::printName(llvm::raw_ostream &OS,
                                           const PrintingPolicy &) const {
   OS << "unnamed-global-constant";
+}
+
+void ChoiceAlternativeDecl::anchor() {}
+
+ChoiceAlternativeDecl *ChoiceAlternativeDecl::Create(
+    ASTContext &C, CXXRecordDecl *Choice, SourceLocation DefaultLoc,
+    SourceLocation NameLoc, const IdentifierInfo *Id, QualType T,
+    TypeSourceInfo *PayloadTInfo, SourceLocation RParenLoc, unsigned Index) {
+  return new (C, Choice) ChoiceAlternativeDecl(
+      Choice, DefaultLoc, NameLoc, Id, T, PayloadTInfo, RParenLoc, Index);
+}
+
+ChoiceAlternativeDecl *
+ChoiceAlternativeDecl::CreateDeserialized(ASTContext &C, GlobalDeclID ID) {
+  return new (C, ID)
+      ChoiceAlternativeDecl(nullptr, SourceLocation(), SourceLocation(),
+                            nullptr, QualType(), nullptr, SourceLocation(), 0);
 }
 
 static const char *getAccessName(AccessSpecifier AS) {

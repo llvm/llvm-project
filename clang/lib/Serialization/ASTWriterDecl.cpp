@@ -111,6 +111,7 @@ namespace clang {
     void VisitMSPropertyDecl(MSPropertyDecl *D);
     void VisitMSGuidDecl(MSGuidDecl *D);
     void VisitUnnamedGlobalConstantDecl(UnnamedGlobalConstantDecl *D);
+    void VisitChoiceAlternativeDecl(ChoiceAlternativeDecl *D);
     void VisitTemplateParamObjectDecl(TemplateParamObjectDecl *D);
     void VisitIndirectFieldDecl(IndirectFieldDecl *D);
     void VisitVarDecl(VarDecl *D);
@@ -1256,6 +1257,16 @@ void ASTDeclWriter::VisitUnnamedGlobalConstantDecl(
   VisitValueDecl(D);
   Record.AddAPValue(D->getValue());
   Code = serialization::DECL_UNNAMED_GLOBAL_CONSTANT;
+}
+
+void ASTDeclWriter::VisitChoiceAlternativeDecl(ChoiceAlternativeDecl *D) {
+  VisitValueDecl(D);
+  Record.AddTypeSourceInfo(D->getPayloadTypeSourceInfo());
+  Record.AddDeclRef(D->getStorageField());
+  Record.AddSourceLocation(D->DefaultLoc);
+  Record.AddSourceLocation(D->RParenLoc);
+  Record.push_back(D->getIndex());
+  Code = serialization::DECL_CHOICE_ALTERNATIVE;
 }
 
 void ASTDeclWriter::VisitTemplateParamObjectDecl(TemplateParamObjectDecl *D) {

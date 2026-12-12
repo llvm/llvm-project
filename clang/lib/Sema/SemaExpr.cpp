@@ -3534,6 +3534,12 @@ ExprResult Sema::BuildDeclarationNameExpr(
   case Decl::ObjCAtDefsField:
     llvm_unreachable("forming non-member reference to ivar?");
 
+  // Constructing a choice from an alternative needs the choice expressions,
+  // which don't exist yet.
+  case Decl::ChoiceAlternative:
+    Diag(Loc, diag::err_safecxx_choice_alternative_expr) << VD;
+    return ExprError();
+
   // Enum constants are always r-values and never references.
   // Unresolved using declarations are dependent.
   case Decl::EnumConstant:

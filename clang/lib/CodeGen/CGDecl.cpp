@@ -128,6 +128,7 @@ void CodeGenFunction::EmitDecl(const Decl &D, bool EvaluateConditionDecl) {
     return;
   case Decl::Function:     // void X();
   case Decl::EnumConstant: // enum ? { X = ? }
+  case Decl::ChoiceAlternative: // choice ? { X(?) }
   case Decl::StaticAssert: // static_assert(X, ""); [C++0x]
   case Decl::ExplicitInstantiation:
   case Decl::Label:        // __label__ x;

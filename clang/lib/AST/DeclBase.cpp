@@ -915,6 +915,7 @@ unsigned Decl::getIdentifierNamespaceForKind(Kind DeclKind) {
     case CXXDestructor:
     case CXXConversion:
     case EnumConstant:
+    case ChoiceAlternative:
     case Var:
     case ImplicitParam:
     case ParmVar:

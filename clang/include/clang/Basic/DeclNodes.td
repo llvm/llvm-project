@@ -44,6 +44,7 @@ def Named : DeclNode<Decl, "named declarations", 1>;
     def MSGuid : DeclNode<Value>;
     def UnnamedGlobalConstant : DeclNode<Value>;
     def TemplateParamObject : DeclNode<Value>;
+    def ChoiceAlternative : DeclNode<Value, "choice alternatives">;
     def Declarator : DeclNode<Value, "declarators", 1>;
       def Field : DeclNode<Declarator, "non-static data members">;
         def ObjCIvar : DeclNode<Field>;

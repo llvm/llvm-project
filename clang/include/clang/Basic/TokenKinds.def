@@ -643,6 +643,12 @@ KEYWORD(__single_inheritance          , KEYMS)
 KEYWORD(__multiple_inheritance        , KEYMS)
 KEYWORD(__virtual_inheritance         , KEYMS)
 KEYWORD(__interface                   , KEYMS)
+
+// Safe C++ keywords. No language option enables them: the preprocessor gives
+// the identifier its keyword kind where `#feature on safety` is in effect
+// (see Preprocessor::Lex).
+KEYWORD(choice                        , 0)
+
 ALIAS("__int8"           , char       , KEYMS)
 ALIAS("__int16"          , short      , KEYMS)
 ALIAS("__int32"          , int        , KEYMS)

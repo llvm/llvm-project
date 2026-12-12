@@ -1967,6 +1967,7 @@ static unsigned getRecordDiagFromTagKind(TagTypeKind Tag) {
   case TagTypeKind::Interface:
     return 1;
   case TagTypeKind::Class:
+  case TagTypeKind::Choice:
     return 2;
   default: llvm_unreachable("Invalid tag kind for record diagnostic!");
   }
@@ -3108,7 +3109,13 @@ void Sema::ActOnBaseSpecifiers(Decl *ClassDecl,
     return;
 
   AdjustDeclIfTemplate(ClassDecl);
-  AttachBaseSpecifiers(cast<CXXRecordDecl>(ClassDecl), Bases);
+  auto *Class = cast<CXXRecordDecl>(ClassDecl);
+  if (Class->isChoice()) {
+    Diag(Bases.front()->getBeginLoc(), diag::err_safecxx_choice_member)
+        << /*a base class*/ 3;
+    return;
+  }
+  AttachBaseSpecifiers(Class, Bases);
 }
 
 bool Sema::IsDerivedFrom(SourceLocation Loc, CXXRecordDecl *Derived,
@@ -7121,6 +7128,8 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
     return;
 
   CheckSafeCxxSpecialMembers(Record);
+  if (Record->isChoice())
+    CheckSafeCxxChoiceMembers(Record);
 
   if (Record->isAbstract() && !Record->isInvalidDecl()) {
     AbstractUsageInfo Info(*this, Record);

@@ -4563,6 +4563,86 @@ public:
   static bool classofKind(Kind K) { return K == Decl::UnnamedGlobalConstant; }
 };
 
+/// [Safe C++] An alternative of a choice type, in the list at the start of
+/// the choice's body:
+/// \code
+///   choice optional {
+///     default none,       // no payload, the default alternative
+///     some(T);            // payload of type T
+///   };
+/// \endcode
+/// Its type is the choice type, as an enumerator's type is its enumeration;
+/// the payload type is separate. The alternative's index is the value of
+/// the choice's tag when it is active. A choice that isn't dependent stores
+/// each payload in a member of an implicit union (getStorageField).
+class ChoiceAlternativeDecl : public ValueDecl {
+  TypeSourceInfo *PayloadTInfo;
+  FieldDecl *StorageField = nullptr;
+  SourceLocation DefaultLoc;
+  SourceLocation RParenLoc;
+  unsigned Index;
+
+  ChoiceAlternativeDecl(DeclContext *DC, SourceLocation DefaultLoc,
+                        SourceLocation NameLoc, const IdentifierInfo *Id,
+                        QualType T, TypeSourceInfo *PayloadTInfo,
+                        SourceLocation RParenLoc, unsigned Index)
+      : ValueDecl(ChoiceAlternative, DC, NameLoc, Id, T),
+        PayloadTInfo(PayloadTInfo), DefaultLoc(DefaultLoc),
+        RParenLoc(RParenLoc), Index(Index) {}
+
+  void anchor() override;
+
+public:
+  friend class ASTDeclReader;
+  friend class ASTDeclWriter;
+
+  static ChoiceAlternativeDecl *
+  Create(ASTContext &C, CXXRecordDecl *Choice, SourceLocation DefaultLoc,
+         SourceLocation NameLoc, const IdentifierInfo *Id, QualType T,
+         TypeSourceInfo *PayloadTInfo, SourceLocation RParenLoc,
+         unsigned Index);
+  static ChoiceAlternativeDecl *CreateDeserialized(ASTContext &C,
+                                                   GlobalDeclID ID);
+
+  /// The choice type this is an alternative of.
+  const CXXRecordDecl *getParent() const {
+    return cast<CXXRecordDecl>(getDeclContext());
+  }
+  CXXRecordDecl *getParent() { return cast<CXXRecordDecl>(getDeclContext()); }
+
+  /// Whether the alternative carries a value: `name(T)` rather than `name`.
+  bool hasPayload() const { return PayloadTInfo != nullptr; }
+  TypeSourceInfo *getPayloadTypeSourceInfo() const { return PayloadTInfo; }
+  QualType getPayloadType() const {
+    return PayloadTInfo ? PayloadTInfo->getType() : QualType();
+  }
+
+  /// Whether this is the alternative that a default-initialized choice
+  /// holds (`default name`).
+  bool isDefault() const { return DefaultLoc.isValid(); }
+  SourceLocation getDefaultLoc() const { return DefaultLoc; }
+
+  /// The ')' after the payload type; invalid without a payload.
+  SourceLocation getRParenLoc() const { return RParenLoc; }
+
+  /// The position of the alternative in its choice, from 0; the tag value.
+  unsigned getIndex() const { return Index; }
+
+  /// The member of the choice's implicit storage union that holds the
+  /// payload; null without a payload and in a dependent choice. A
+  /// reference payload is stored as a pointer.
+  FieldDecl *getStorageField() const { return StorageField; }
+  void setStorageField(FieldDecl *FD) { StorageField = FD; }
+
+  SourceRange getSourceRange() const override LLVM_READONLY {
+    return SourceRange(DefaultLoc.isValid() ? DefaultLoc : getLocation(),
+                       RParenLoc.isValid() ? RParenLoc : getLocation());
+  }
+
+  static bool classof(const Decl *D) { return classofKind(D->getKind()); }
+  static bool classofKind(Kind K) { return K == Decl::ChoiceAlternative; }
+};
+
 /// Insertion operator for diagnostics.  This allows sending an AccessSpecifier
 /// into a diagnostic with <<.
 const StreamingDiagnostic &operator<<(const StreamingDiagnostic &DB,

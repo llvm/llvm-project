@@ -25,6 +25,7 @@
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/Initialization.h"
+#include "clang/Sema/Lookup.h"
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/BitVector.h"
@@ -1059,6 +1060,215 @@ void Sema::CheckSafeCxxSpecialMembers(CXXRecordDecl *Record) {
   // they are here and checked by actOnDelayedExceptionSpecification.
   for (CXXMethodDecl *MD : Record->methods())
     CheckSafeCxxSpecialMember(MD);
+}
+
+ChoiceAlternativeDecl *Sema::BuildSafeCxxChoiceAlternative(
+    CXXRecordDecl *Choice, SourceLocation DefaultLoc, SourceLocation NameLoc,
+    const IdentifierInfo *Name, TypeSourceInfo *Payload,
+    SourceLocation RParenLoc, unsigned Index) {
+  auto *Alt = ChoiceAlternativeDecl::Create(
+      Context, Choice, DefaultLoc, NameLoc, Name,
+      Context.getCanonicalTagType(Choice), Payload, RParenLoc, Index);
+  Alt->setAccess(AS_public);
+
+  if (!Payload)
+    return Alt;
+  QualType T = Payload->getType();
+  if (T->isDependentType())
+    return Alt;
+
+  // The payload is an object, or a reference to one, of complete type.
+  int Bad = T->isVoidType()              ? 0
+            : T->isFunctionType()        ? 1
+            : T->isVariablyModifiedType() ? 2
+                                         : -1;
+  if (Bad >= 0) {
+    Diag(NameLoc, diag::err_safecxx_choice_payload_type) << Alt << Bad << T;
+    Alt->setInvalidDecl();
+  } else if (!T->isReferenceType() &&
+             (RequireCompleteType(NameLoc, T,
+                                  diag::err_safecxx_choice_payload_incomplete,
+                                  Alt->getDeclName()) ||
+              RequireNonAbstractType(NameLoc, T,
+                                     diag::err_safecxx_choice_payload_abstract,
+                                     Alt->getDeclName())))
+    Alt->setInvalidDecl();
+  return Alt;
+}
+
+void Sema::ActOnSafeCxxChoiceAlternative(Scope *S, Decl *ChoiceDecl,
+                                         SourceLocation DefaultLoc,
+                                         SourceLocation NameLoc,
+                                         IdentifierInfo *Name,
+                                         TypeResult Payload,
+                                         SourceLocation RParenLoc,
+                                         const ParsedAttributesView &Attrs) {
+  AdjustDeclIfTemplate(ChoiceDecl);
+  auto *Choice = cast<CXXRecordDecl>(ChoiceDecl);
+
+  TypeSourceInfo *PayloadTSI = nullptr;
+  if (Payload.isUsable())
+    GetTypeFromParser(Payload.get(), &PayloadTSI);
+
+  ChoiceAlternativeDecl *PrevDefault = nullptr;
+  unsigned Index = 0;
+  for (Decl *D : Choice->decls())
+    if (auto *Prev = dyn_cast<ChoiceAlternativeDecl>(D)) {
+      ++Index;
+      if (Prev->isDefault() && !PrevDefault)
+        PrevDefault = Prev;
+    }
+
+  ChoiceAlternativeDecl *Alt = BuildSafeCxxChoiceAlternative(
+      Choice, DefaultLoc, NameLoc, Name, PayloadTSI, RParenLoc, Index);
+  if (Payload.isInvalid())
+    Alt->setInvalidDecl();
+
+  if (DefaultLoc.isValid()) {
+    if (Payload.isUsable() || Payload.isInvalid()) {
+      Diag(DefaultLoc, diag::err_safecxx_choice_default_payload);
+      Alt->setInvalidDecl();
+    } else if (PrevDefault) {
+      Diag(DefaultLoc, diag::err_safecxx_choice_multiple_default) << Choice;
+      Diag(PrevDefault->getLocation(), diag::note_safecxx_choice_default)
+          << PrevDefault;
+      Alt->setInvalidDecl();
+    }
+  }
+
+  // An alternative is a member: its name can't be the choice's or another
+  // member's. An alternative that redeclares a name is kept out of lookup.
+  bool Hidden = false;
+  if (Name == Choice->getIdentifier()) {
+    Diag(NameLoc, diag::err_member_name_of_class) << Name;
+    Hidden = true;
+  } else {
+    LookupResult R(*this, Name, NameLoc, LookupOrdinaryName,
+                   forRedeclarationInCurContext());
+    LookupQualifiedName(R, Choice);
+    if (NamedDecl *Prev = R.getAsSingle<NamedDecl>()) {
+      Diag(NameLoc, diag::err_redefinition) << Name;
+      Diag(Prev->getLocation(), diag::note_previous_definition);
+      Hidden = true;
+    } else if (!R.empty()) {
+      Diag(NameLoc, diag::err_redefinition) << Name;
+      Hidden = true;
+    }
+  }
+
+  ProcessDeclAttributeList(S, Alt, Attrs);
+  if (Hidden) {
+    Alt->setInvalidDecl();
+    Choice->addHiddenDecl(Alt);
+  } else {
+    PushOnScopeChains(Alt, S);
+  }
+}
+
+void Sema::ActOnSafeCxxChoiceAlternativesEnd(Decl *ChoiceDecl) {
+  AdjustDeclIfTemplate(ChoiceDecl);
+  auto *Choice = cast<CXXRecordDecl>(ChoiceDecl);
+  if (!Choice->isDependentContext())
+    BuildSafeCxxChoiceStorage(Choice);
+}
+
+void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
+  assert(!Choice->isDependentContext() && "dependent choice has no storage");
+  SmallVector<ChoiceAlternativeDecl *, 8> Alts;
+  for (Decl *D : Choice->decls())
+    if (auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
+      Alts.push_back(Alt);
+
+  SourceLocation Loc = Choice->getLocation();
+  auto AddField = [&](RecordDecl *Parent, const IdentifierInfo *Name,
+                      QualType T) {
+    auto *FD = FieldDecl::Create(Context, Parent, Loc, Loc, Name, T,
+                                 Context.getTrivialTypeSourceInfo(T, Loc),
+                                 /*BW=*/nullptr, /*Mutable=*/false,
+                                 ICIS_NoInit);
+    FD->setImplicit();
+    FD->setAccess(AS_private);
+    Parent->addDecl(FD);
+    return FD;
+  };
+
+  // The tag holds the index of the active alternative. The names below
+  // contain a '.', so they can't be spelled in source.
+  size_t N = Alts.size();
+  QualType TagTy = N <= 0x100     ? Context.UnsignedCharTy
+                   : N <= 0x10000 ? Context.UnsignedShortTy
+                                  : Context.UnsignedIntTy;
+  AddField(Choice, &Context.Idents.get("choice.tag"), TagTy);
+
+  if (llvm::none_of(Alts, [](ChoiceAlternativeDecl *Alt) {
+        return Alt->hasPayload() && !Alt->isInvalidDecl();
+      }))
+    return;
+
+  auto *Storage = CXXRecordDecl::Create(Context, TagTypeKind::Union, Choice,
+                                        Loc, Loc,
+                                        &Context.Idents.get("choice.union"));
+  Storage->setImplicit();
+  Storage->setAccess(AS_private);
+  Storage->startDefinition();
+  Choice->addDecl(Storage);
+  SmallVector<Decl *, 8> StorageFields;
+  for (ChoiceAlternativeDecl *Alt : Alts) {
+    if (!Alt->hasPayload() || Alt->isInvalidDecl())
+      continue;
+    // A union can't have a reference member; a reference payload is stored
+    // as a pointer. The payload's cv-qualifiers belong to the alternative,
+    // not to the storage, which the choice's own members initialize.
+    QualType T = Alt->getPayloadType();
+    if (T->isReferenceType()) {
+      T = Context.getPointerType(T.getNonReferenceType());
+    } else {
+      Qualifiers Quals;
+      T = Context.getUnqualifiedArrayType(T, Quals);
+    }
+    FieldDecl *FD = AddField(Storage, Alt->getIdentifier(), T);
+    Alt->setStorageField(FD);
+    StorageFields.push_back(FD);
+  }
+  // ActOnFields declares the union's implicit special members, which
+  // CheckCompletedCXXClass needs.
+  ActOnFields(/*S=*/nullptr, Loc, Storage, StorageFields, Loc, Loc,
+              ParsedAttributesView());
+  CheckCompletedCXXClass(/*S=*/nullptr, Storage);
+
+  AddField(Choice, &Context.Idents.get("choice.storage"),
+           Context.getCanonicalTagType(Storage));
+}
+
+/// Whether \p FD is one of the members BuildSafeCxxChoiceStorage adds.
+static bool isSafeCxxChoiceStorageField(const FieldDecl *FD) {
+  return FD->isImplicit() && FD->getIdentifier() &&
+         FD->getName().starts_with("choice.");
+}
+
+void Sema::CheckSafeCxxChoiceMembers(CXXRecordDecl *Choice) {
+  // An instantiation's members were checked in its template.
+  if (Choice->getTemplateInstantiationPattern())
+    return;
+  for (Decl *D : Choice->decls()) {
+    if (auto *FTD = dyn_cast<FunctionTemplateDecl>(D))
+      D = FTD->getTemplatedDecl();
+    int Kind = -1;
+    if (auto *FD = dyn_cast<FieldDecl>(D)) {
+      if (!isSafeCxxChoiceStorageField(FD))
+        Kind = 0;
+    } else if (auto *Ctor = dyn_cast<CXXConstructorDecl>(D)) {
+      if (!Ctor->isImplicit())
+        Kind = 1;
+    } else if (auto *MD = dyn_cast<CXXMethodDecl>(D)) {
+      if (MD->isVirtualAsWritten())
+        Kind = 2;
+    }
+    if (Kind >= 0) {
+      Diag(D->getLocation(), diag::err_safecxx_choice_member) << Kind;
+      D->setInvalidDecl();
+    }
+  }
 }
 
 bool Sema::CheckSafeCxxRelocationConstructor(FunctionDecl *FD) {

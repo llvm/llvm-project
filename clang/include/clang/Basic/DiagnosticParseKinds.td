@@ -1788,5 +1788,9 @@ def err_hlsl_rootsig_non_zero_flag : Error<"flag value is neither a literal 0 no
 def err_safecxx_trivial_out_of_class : Error<
   "'= trivial' must be on the declaration in the class, not on a later "
   "definition">;
+def err_safecxx_choice_unnamed : Error<"a choice type must have a name">;
+def err_safecxx_choice_multiple_payloads : Error<
+  "a choice alternative with more than one payload type is not supported "
+  "yet">;
 
 } // end of Parser diagnostics

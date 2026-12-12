@@ -3100,7 +3100,7 @@ def err_invalid_constexpr : Error<
 def err_invalid_constexpr_member : Error<"non-static data member cannot be "
   "constexpr%select{; did you intend to make it %select{const|static}0?|}1">;
 def err_constexpr_tag : Error<
-  "%select{class|struct|interface|union|enum|enum class|enum struct}0 "
+  "%select{class|struct|interface|union|enum|enum class|enum struct|choice}0 "
   "cannot be marked %sub{select_constexpr_spec_kind}1">;
 def err_constexpr_dtor : Error<
   "destructor cannot be declared %sub{select_constexpr_spec_kind}0">;
@@ -3960,11 +3960,11 @@ def warn_type_attribute_deprecated_on_decl : Warning<
   InGroup<DeprecatedAttributes>;
 def warn_declspec_attribute_ignored : Warning<
   "attribute %0 is ignored, place it after "
-  "\"%select{class|struct|interface|union|enum|enum class|enum struct}1\" to apply attribute to "
+  "\"%select{class|struct|interface|union|enum|enum class|enum struct|choice}1\" to apply attribute to "
   "type declaration">, InGroup<IgnoredAttributes>;
 def err_declspec_keyword_has_no_effect : Error<
   "%0 cannot appear here, place it after "
-  "\"%select{class|struct|interface|union|enum}1\" to apply it to the "
+  "\"%select{class|struct|interface|union|enum|enum class|enum struct|choice}1\" to apply it to the "
   "type declaration">;
 def warn_attribute_precede_definition : Warning<
   "attribute declaration must precede definition">,
@@ -4304,6 +4304,24 @@ def note_safecxx_rel_move : Note<
 def err_safecxx_special_noexcept : Error<
   "%select{a relocation constructor|a trivial destructor}0 cannot be "
   "potentially throwing">;
+def err_safecxx_choice_member : Error<
+  "a choice type cannot have %select{a non-static data member|a "
+  "user-declared constructor|a virtual function|a base class}0">;
+def err_safecxx_choice_default_payload : Error<
+  "a 'default' choice alternative cannot have a payload">;
+def err_safecxx_choice_multiple_default : Error<
+  "choice %0 has more than one 'default' alternative">;
+def note_safecxx_choice_default : Note<
+  "'default' alternative %0 is here">;
+def err_safecxx_choice_payload_type : Error<
+  "choice alternative %0 cannot have a payload of %select{void|function|"
+  "variably modified}1 type %2">;
+def err_safecxx_choice_payload_incomplete : Error<
+  "choice alternative %0 has incomplete payload type %1">;
+def err_safecxx_choice_payload_abstract : Error<
+  "choice alternative %0 has abstract payload type %1">;
+def err_safecxx_choice_alternative_expr : Error<
+  "naming choice alternative %0 in an expression is not supported yet">;
 def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<

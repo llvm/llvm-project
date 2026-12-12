@@ -82,6 +82,7 @@ namespace clang {
     TST_struct,
     TST_class,             // C++ class type
     TST_interface,         // C++ (Microsoft-specific) __interface type
+    TST_choice,            // Safe C++ choice type
     TST_typename,          // Typedef, C++ class-name or enum name, etc.
     TST_typeofType,        // C23 (and GNU extension) typeof(type-name)
     TST_typeofExpr,        // C23 (and GNU extension) typeof(expression)

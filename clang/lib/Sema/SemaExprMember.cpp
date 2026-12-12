@@ -1130,6 +1130,11 @@ Sema::BuildMemberReferenceExpr(Expr *BaseExpr, QualType BaseExprType,
   }
   assert(!isa<FunctionDecl>(MemberDecl) && "member function not C++ method?");
 
+  if (isa<ChoiceAlternativeDecl>(MemberDecl)) {
+    Diag(MemberLoc, diag::err_safecxx_choice_alternative_expr) << MemberDecl;
+    return ExprError();
+  }
+
   if (EnumConstantDecl *Enum = dyn_cast<EnumConstantDecl>(MemberDecl)) {
     if (ConvertBaseExprToDiscardedValue())
       return ExprError();

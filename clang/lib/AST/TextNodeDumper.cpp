@@ -2476,6 +2476,16 @@ void TextNodeDumper::VisitEnumConstantDecl(const EnumConstantDecl *D) {
   dumpType(D->getType());
 }
 
+void TextNodeDumper::VisitChoiceAlternativeDecl(
+    const ChoiceAlternativeDecl *D) {
+  dumpName(D);
+  OS << " index " << D->getIndex();
+  if (D->hasPayload())
+    dumpType(D->getPayloadType());
+  if (D->isDefault())
+    OS << " default";
+}
+
 void TextNodeDumper::VisitIndirectFieldDecl(const IndirectFieldDecl *D) {
   dumpName(D);
   dumpType(D->getType());

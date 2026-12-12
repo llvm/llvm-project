@@ -8954,6 +8954,39 @@ public:
   /// once a member's delayed exception specification has been parsed.
   void CheckSafeCxxSpecialMember(CXXMethodDecl *MD);
 
+  /// Safe C++: an alternative in the list at the start of a choice's body.
+  /// \p Payload is unset for an alternative without a payload and invalid
+  /// when its type couldn't be parsed.
+  void ActOnSafeCxxChoiceAlternative(Scope *S, Decl *ChoiceDecl,
+                                     SourceLocation DefaultLoc,
+                                     SourceLocation NameLoc,
+                                     IdentifierInfo *Name, TypeResult Payload,
+                                     SourceLocation RParenLoc,
+                                     const ParsedAttributesView &Attrs);
+
+  /// Safe C++: the end of a choice's alternative list. A choice that isn't
+  /// dependent gets its storage here; an instantiated one gets it in
+  /// InstantiateClass.
+  void ActOnSafeCxxChoiceAlternativesEnd(Decl *ChoiceDecl);
+
+  /// Safe C++: creates an alternative of \p Choice, with index \p Index,
+  /// and adds it to the choice. A payload type that isn't dependent is
+  /// checked; the alternative is invalid if it is wrong.
+  ChoiceAlternativeDecl *BuildSafeCxxChoiceAlternative(
+      CXXRecordDecl *Choice, SourceLocation DefaultLoc, SourceLocation NameLoc,
+      const IdentifierInfo *Name, TypeSourceInfo *Payload,
+      SourceLocation RParenLoc, unsigned Index);
+
+  /// Safe C++: gives \p Choice, which isn't dependent, its storage: an
+  /// implicit tag member of the smallest unsigned integer type that can
+  /// index the alternatives, followed by an implicit union with a member
+  /// for each payload. Neither can be named in source.
+  void BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice);
+
+  /// Safe C++: the members a completed choice may not have (non-static data
+  /// members, user-declared constructors, virtual functions).
+  void CheckSafeCxxChoiceMembers(CXXRecordDecl *Choice);
+
   /// Safe C++: how objects of type \p T are relocated.
   enum class SafeCxxRelocation {
     /// The bytes are copied and the source is forgotten.

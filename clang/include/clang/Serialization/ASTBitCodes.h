@@ -1565,7 +1565,10 @@ enum DeclCode {
   /// An ExplicitInstantiationDecl record.
   DECL_EXPLICIT_INSTANTIATION,
 
-  DECL_LAST = DECL_EXPLICIT_INSTANTIATION
+  /// A Safe C++ ChoiceAlternativeDecl record.
+  DECL_CHOICE_ALTERNATIVE,
+
+  DECL_LAST = DECL_CHOICE_ALTERNATIVE
 };
 
 /// Record codes for each kind of statement or expression.

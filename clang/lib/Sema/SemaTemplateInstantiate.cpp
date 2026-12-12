@@ -3847,6 +3847,11 @@ bool Sema::InstantiateClassImpl(
     }
   }
 
+  // [Safe C++] A choice's storage depends on its payload types, so it is
+  // built for each instantiation rather than instantiated.
+  if (Instantiation->isChoice())
+    BuildSafeCxxChoiceStorage(Instantiation);
+
   // Finish checking fields.
   ActOnFields(nullptr, Instantiation->getLocation(), Instantiation, Fields,
               SourceLocation(), SourceLocation(), ParsedAttributesView());

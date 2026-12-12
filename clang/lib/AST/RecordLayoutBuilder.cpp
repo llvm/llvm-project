@@ -2272,6 +2272,7 @@ static unsigned getPaddingDiagFromTagKind(TagTypeKind Tag) {
   case TagTypeKind::Interface:
     return 1;
   case TagTypeKind::Class:
+  case TagTypeKind::Choice:
     return 2;
   default: llvm_unreachable("Invalid tag kind for field padding diagnostic!");
   }

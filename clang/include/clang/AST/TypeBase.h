@@ -6353,6 +6353,9 @@ enum class ElaboratedTypeKeyword {
   /// The "enum" keyword introduces the elaborated-type-specifier.
   Enum,
 
+  /// The Safe C++ "choice" keyword introduces the elaborated-type-specifier.
+  Choice,
+
   /// The "typename" keyword precedes the qualified type name, e.g.,
   /// \c typename T::type.
   Typename,
@@ -6376,7 +6379,11 @@ enum class TagTypeKind {
   Class,
 
   /// The "enum" keyword.
-  Enum
+  Enum,
+
+  /// The Safe C++ "choice" keyword: a discriminated union, represented as a
+  /// CXXRecordDecl whose alternatives are ChoiceAlternativeDecls.
+  Choice
 };
 
 /// Provides a few static helpers for converting and printing

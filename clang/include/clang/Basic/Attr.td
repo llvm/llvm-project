@@ -950,6 +950,15 @@ def SafeCxxCopy : InheritableAttr {
   let Documentation = [SafeCxxCopyDocs];
 }
 
+// [Safe C++] [[safety::unwrap]] on a choice alternative: the alternative that
+// unwrapping the choice yields. It has no effect yet.
+def SafeCxxUnwrap : InheritableAttr {
+  let Spellings = [CXX11<"safety", "unwrap">];
+  let Subjects = SubjectList<[ChoiceAlternative]>;
+  let SimpleHandler = 1;
+  let Documentation = [SafeCxxUnwrapDocs];
+}
+
 def SafeCxxSpecialDefinition : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

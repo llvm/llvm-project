@@ -8224,6 +8224,26 @@ __global__ __no_cluster__ void kernel(...) {
   }];
 }
 
+def SafeCxxUnwrapDocs : Documentation {
+  let Category = DocCatType;
+  let Heading = "safety::unwrap";
+  let Content = [{
+Marks the alternative of a Safe C++ ``choice`` type that holds the value when
+the choice is unwrapped, such as ``some`` in ``std2::optional`` and ``ok`` in
+``std2::expected``. The attribute is accepted on choice alternatives; the
+unwrapping it describes is not implemented yet.
+
+.. code-block:: c++
+
+  #feature on safety
+  template<class T>
+  choice optional {
+    default none,
+    [[safety::unwrap]] some(T);
+  };
+  }];
+}
+
 def SafeCxxCopyDocs : Documentation {
   let Category = DocCatType;
   let Heading = "safety::copy";

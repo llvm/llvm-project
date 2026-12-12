@@ -2148,6 +2148,8 @@ static const char *GetCompletionTypeString(QualType T, ASTContext &Context,
             return "union <anonymous>";
           case TagTypeKind::Enum:
             return "enum <anonymous>";
+          case TagTypeKind::Choice:
+            return "choice <anonymous>";
           }
         }
   }
@@ -4547,6 +4549,7 @@ CXCursorKind clang::getCursorKindForDecl(const Decl *D) {
       case TagTypeKind::Struct:
         return CXCursor_StructDecl;
       case TagTypeKind::Class:
+      case TagTypeKind::Choice:
         return CXCursor_ClassDecl;
       case TagTypeKind::Union:
         return CXCursor_UnionDecl;
@@ -6249,6 +6252,7 @@ void SemaCodeCompletion::CodeCompleteTag(Scope *S, unsigned TagSpec) {
   case DeclSpec::TST_struct:
   case DeclSpec::TST_class:
   case DeclSpec::TST_interface:
+  case DeclSpec::TST_choice:
     Filter = &ResultBuilder::IsClassOrStruct;
     ContextKind = CodeCompletionContext::CCC_ClassOrStructTag;
     break;

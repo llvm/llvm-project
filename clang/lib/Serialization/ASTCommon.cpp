@@ -419,6 +419,7 @@ bool serialization::isRedeclarableDeclKind(unsigned Kind) {
   case Decl::UnresolvedUsingTypename:
   case Decl::TemplateTypeParm:
   case Decl::EnumConstant:
+  case Decl::ChoiceAlternative:
   case Decl::UnresolvedUsingValue:
   case Decl::IndirectField:
   case Decl::Field:

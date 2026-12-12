@@ -2562,6 +2562,29 @@ Decl *TemplateDeclInstantiator::VisitEnumConstantDecl(EnumConstantDecl *D) {
 }
 
 Decl *
+TemplateDeclInstantiator::VisitChoiceAlternativeDecl(ChoiceAlternativeDecl *D) {
+  TypeSourceInfo *Payload = nullptr;
+  if (TypeSourceInfo *PatternPayload = D->getPayloadTypeSourceInfo()) {
+    Payload = SemaRef.SubstType(PatternPayload, TemplateArgs, D->getLocation(),
+                                D->getDeclName());
+    if (!Payload)
+      Payload = PatternPayload;
+  }
+
+  ChoiceAlternativeDecl *Alt = SemaRef.BuildSafeCxxChoiceAlternative(
+      cast<CXXRecordDecl>(Owner), D->getDefaultLoc(), D->getLocation(),
+      D->getIdentifier(), Payload, D->getRParenLoc(), D->getIndex());
+  if (Payload && Payload->getType()->isDependentType() &&
+      !Owner->isDependentContext())
+    Alt->setInvalidDecl();
+  if (D->isInvalidDecl())
+    Alt->setInvalidDecl();
+  SemaRef.InstantiateAttrs(TemplateArgs, D, Alt, LateAttrs, StartingScope);
+  Owner->addDecl(Alt);
+  return Alt;
+}
+
+Decl *
 TemplateDeclInstantiator::VisitBuiltinTemplateDecl(BuiltinTemplateDecl *D) {
   llvm_unreachable("BuiltinTemplateDecls cannot be instantiated.");
 }

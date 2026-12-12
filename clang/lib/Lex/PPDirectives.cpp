@@ -1896,6 +1896,8 @@ void Preprocessor::HandleFeatureDirective(Token &Tok) {
   auto [FID, Offset] =
       SourceMgr.getDecomposedExpansionLoc(Tok.getLocation());
   auto &Transitions = SafeCxxFeatureTransitions[FID];
+  if (!SafeCxxIdentChoice)
+    SafeCxxIdentChoice = getIdentifierInfo("choice");
   unsigned Current = Transitions.empty() ? 0 : Transitions.back().second;
   Transitions.push_back({Offset, Enable ? (Current | Mask) : (Current & ~Mask)});
 }

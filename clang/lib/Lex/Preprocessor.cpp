@@ -1017,6 +1017,13 @@ void Preprocessor::Lex(Token &Result) {
   if (Result.is(tok::unknown) && TheModuleLoader.HadFatalFailure)
     return;
 
+  // [Safe C++] Keywords that exist only where '#feature on safety' is in
+  // effect are lexed as identifiers and given their keyword kind here.
+  if (SafeCxxIdentChoice && Result.is(tok::identifier) &&
+      Result.getIdentifierInfo() == SafeCxxIdentChoice &&
+      isSafeCxxFeatureEnabled(SafeCxxFeature::Safety, Result.getLocation()))
+    Result.setKind(tok::kw_choice);
+
   if (Result.is(tok::code_completion) && Result.getIdentifierInfo()) {
     // Remember the identifier before code completion token.
     setCodeCompletionIdentifierInfo(Result.getIdentifierInfo());

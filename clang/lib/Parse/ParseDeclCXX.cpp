@@ -1630,6 +1630,8 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
     TagType = DeclSpec::TST_interface;
   else if (TagTokKind == tok::kw_class)
     TagType = DeclSpec::TST_class;
+  else if (TagTokKind == tok::kw_choice)
+    TagType = DeclSpec::TST_choice;
   else {
     assert(TagTokKind == tok::kw_union && "Not a class specifier");
     TagType = DeclSpec::TST_union;
@@ -2043,6 +2045,18 @@ void Parser::ParseClassSpecifier(tok::TokenKind TagTokKind,
       // of the class so they can be applied on the class later.
       attrs.takeAllAppendingFrom(Attributes);
     }
+  }
+
+  // [Safe C++] A choice type always has a name.
+  if (!Name && !TemplateId && TagType == DeclSpec::TST_choice &&
+      TUK == TagUseKind::Definition) {
+    Diag(StartLoc, diag::err_safecxx_choice_unnamed);
+    DS.SetTypeSpecError();
+    if (Tok.is(tok::l_brace)) {
+      ConsumeBrace();
+      SkipUntil(tok::r_brace);
+    }
+    return;
   }
 
   if (!Name && !TemplateId &&
@@ -3603,7 +3617,8 @@ void Parser::ParseCXXMemberSpecification(SourceLocation RecordLoc,
                                          unsigned TagType, Decl *TagDecl) {
   assert((TagType == DeclSpec::TST_struct ||
           TagType == DeclSpec::TST_interface ||
-          TagType == DeclSpec::TST_union || TagType == DeclSpec::TST_class) &&
+          TagType == DeclSpec::TST_union || TagType == DeclSpec::TST_class ||
+          TagType == DeclSpec::TST_choice) &&
          "Invalid TagType!");
 
   llvm::TimeTraceScope TimeScope("ParseClass", [&]() {
@@ -3784,6 +3799,10 @@ void Parser::ParseCXXMemberSpecification(SourceLocation RecordLoc,
   else
     CurAS = AS_public;
   ParsedAttributes AccessAttrs(AttrFactory);
+
+  // [Safe C++] A choice's alternatives come first.
+  if (TagDecl && TagType == DeclSpec::TST_choice)
+    ParseSafeCxxChoiceAlternatives(TagDecl);
 
   if (TagDecl) {
     // While we still have something to read, read the member-declarations.
@@ -5138,4 +5157,69 @@ void Parser::ParseMicrosoftIfExistsClassDeclaration(
   }
 
   Braces.consumeClose();
+}
+
+void Parser::ParseSafeCxxChoiceAlternatives(Decl *ChoiceDecl) {
+  // A ';' with no alternatives before it ends an empty list.
+  if (TryConsumeToken(tok::semi)) {
+    Actions.ActOnSafeCxxChoiceAlternativesEnd(ChoiceDecl);
+    return;
+  }
+
+  while (Tok.isNot(tok::r_brace) && Tok.isNot(tok::eof)) {
+    ParsedAttributes Attrs(AttrFactory);
+    MaybeParseCXX11Attributes(Attrs);
+
+    SourceLocation DefaultLoc;
+    TryConsumeToken(tok::kw_default, DefaultLoc);
+
+    if (Tok.isNot(tok::identifier)) {
+      Diag(Tok, diag::err_expected) << tok::identifier;
+      SkipUntil(tok::comma, tok::semi, tok::r_brace,
+                StopAtSemi | StopBeforeMatch);
+    } else {
+      IdentifierInfo *Name = Tok.getIdentifierInfo();
+      SourceLocation NameLoc = ConsumeToken();
+
+      TypeResult Payload;
+      SourceLocation RParenLoc;
+      if (Tok.is(tok::l_paren)) {
+        BalancedDelimiterTracker Parens(*this, tok::l_paren);
+        Parens.consumeOpen();
+        Payload = ParseTypeName();
+        if (Tok.is(tok::comma)) {
+          Diag(Tok, diag::err_safecxx_choice_multiple_payloads);
+          Payload = true;
+          SkipUntil(tok::r_paren, StopAtSemi | StopBeforeMatch);
+        }
+        Parens.consumeClose();
+        RParenLoc = Parens.getCloseLocation();
+        if (!Payload.isUsable())
+          Payload = true;
+      }
+
+      Actions.ActOnSafeCxxChoiceAlternative(getCurScope(), ChoiceDecl,
+                                            DefaultLoc, NameLoc, Name, Payload,
+                                            RParenLoc, Attrs);
+    }
+
+    if (TryConsumeToken(tok::comma)) {
+      // A trailing ',' may end the list, before the ';' or the '}'.
+      if (TryConsumeToken(tok::semi))
+        break;
+      continue;
+    }
+    if (TryConsumeToken(tok::semi) || Tok.is(tok::r_brace))
+      break;
+
+    Diag(Tok, diag::err_expected_either) << tok::comma << tok::semi;
+    SkipUntil(tok::comma, tok::semi, tok::r_brace,
+              StopAtSemi | StopBeforeMatch);
+    if (TryConsumeToken(tok::comma))
+      continue;
+    TryConsumeToken(tok::semi);
+    break;
+  }
+
+  Actions.ActOnSafeCxxChoiceAlternativesEnd(ChoiceDecl);
 }

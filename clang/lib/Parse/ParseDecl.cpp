@@ -2952,6 +2952,8 @@ bool Parser::ParseImplicitInt(DeclSpec &DS, CXXScopeSpec *SS,
         TagKind=tok::kw___interface;break;
       case DeclSpec::TST_class:
         TagName="class" ; FixitTagName = "class " ;TagKind=tok::kw_class ;break;
+      case DeclSpec::TST_choice:
+        TagName="choice"; FixitTagName = "choice ";TagKind=tok::kw_choice;break;
     }
 
     if (TagName) {
@@ -4558,7 +4560,8 @@ void Parser::ParseDeclarationSpecifiers(
     case tok::kw_class:
     case tok::kw_struct:
     case tok::kw___interface:
-    case tok::kw_union: {
+    case tok::kw_union:
+    case tok::kw_choice: {
       tok::TokenKind Kind = Tok.getKind();
       ConsumeToken();
 
@@ -5734,6 +5737,7 @@ bool Parser::isKnownToBeTypeSpecifier(const Token &Tok) const {
   case tok::kw_struct:
   case tok::kw___interface:
   case tok::kw_union:
+  case tok::kw_choice:
     // enum-specifier
   case tok::kw_enum:
 
@@ -5826,6 +5830,7 @@ bool Parser::isTypeSpecifierQualifier(const Token &Tok) {
   case tok::kw_struct:
   case tok::kw___interface:
   case tok::kw_union:
+  case tok::kw_choice:
     // enum-specifier
   case tok::kw_enum:
 
@@ -6050,6 +6055,7 @@ bool Parser::isDeclarationSpecifier(
   case tok::kw_struct:
   case tok::kw_union:
   case tok::kw___interface:
+  case tok::kw_choice:
     // enum-specifier
   case tok::kw_enum:
 

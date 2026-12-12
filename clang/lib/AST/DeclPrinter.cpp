@@ -70,6 +70,7 @@ namespace {
     void VisitEnumDecl(EnumDecl *D);
     void VisitRecordDecl(RecordDecl *D);
     void VisitEnumConstantDecl(EnumConstantDecl *D);
+    void VisitChoiceAlternativeDecl(ChoiceAlternativeDecl *D);
     void VisitEmptyDecl(EmptyDecl *D);
     void VisitFunctionDecl(FunctionDecl *D);
     void VisitFriendDecl(FriendDecl *D);
@@ -556,6 +557,15 @@ void DeclPrinter::VisitDeclContext(DeclContext *DC, bool Indent) {
       ++Next;
       if (Next != DEnd)
         Terminator = ",";
+    } else if (isa<ChoiceAlternativeDecl>(*D)) {
+      // The alternatives come first in a choice's body, separated by ',';
+      // the last one ends with ';', which may be followed by the members.
+      DeclContext::decl_iterator Next = D;
+      ++Next;
+      while (Next != DEnd && Next->isImplicit())
+        ++Next;
+      Terminator = Next != DEnd && isa<ChoiceAlternativeDecl>(*Next) ? ","
+                                                                     : ";";
     } else
       Terminator = ";";
 
@@ -650,6 +660,19 @@ void DeclPrinter::VisitRecordDecl(RecordDecl *D) {
     Out << " {\n";
     VisitDeclContext(D);
     Indent() << "}";
+  }
+}
+
+void DeclPrinter::VisitChoiceAlternativeDecl(ChoiceAlternativeDecl *D) {
+  if (std::optional<std::string> Attrs = prettyPrintAttributes(D))
+    Out << *Attrs << ' ';
+  if (D->isDefault())
+    Out << "default ";
+  Out << *D;
+  if (D->hasPayload()) {
+    Out << '(';
+    D->getPayloadType().print(Out, Policy);
+    Out << ')';
   }
 }
 
@@ -1242,6 +1265,18 @@ void DeclPrinter::VisitCXXRecordDecl(CXXRecordDecl *D) {
       Out << "{}";
     } else {
       Out << "{\n";
+      // A choice's members follow its alternatives after a ';', which is
+      // printed on its own when there are members but no alternatives.
+      if (D->isChoice()) {
+        auto Explicit = llvm::make_filter_range(
+            D->decls(), [](const Decl *M) { return !M->isImplicit(); });
+        if (!Explicit.empty() &&
+            !isa<ChoiceAlternativeDecl>(*Explicit.begin())) {
+          Indentation += Policy.Indentation;
+          Indent() << ";\n";
+          Indentation -= Policy.Indentation;
+        }
+      }
       VisitDeclContext(D);
       Indent() << "}";
     }

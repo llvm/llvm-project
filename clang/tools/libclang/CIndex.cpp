@@ -7305,6 +7305,7 @@ CXCursor clang_getCursorDefinition(CXCursor C) {
   case Decl::TypeAliasTemplate:
   case Decl::TemplateTypeParm:
   case Decl::EnumConstant:
+  case Decl::ChoiceAlternative:
   case Decl::Field:
   case Decl::Binding:
   case Decl::MSProperty:

@@ -1221,7 +1221,8 @@ static QualType ConvertDeclSpecToType(TypeProcessingState &state) {
   case DeclSpec::TST_enum:
   case DeclSpec::TST_union:
   case DeclSpec::TST_struct:
-  case DeclSpec::TST_interface: {
+  case DeclSpec::TST_interface:
+  case DeclSpec::TST_choice: {
     TagDecl *D = dyn_cast_or_null<TagDecl>(DS.getRepAsDecl());
     if (!D) {
       // This can happen in C++ with ambiguous lookups.
@@ -3528,6 +3529,7 @@ static QualType GetDeclSpecTypeForDeclarator(TypeProcessingState &state,
           Error = Cxx ? 3 : 4; /* Union member */
           break;
         case TagTypeKind::Class:
+        case TagTypeKind::Choice:
           Error = 5; /* Class member */
           break;
         case TagTypeKind::Interface:

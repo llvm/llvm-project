@@ -370,6 +370,7 @@ public:
   void VisitMSPropertyDecl(MSPropertyDecl *FD);
   void VisitMSGuidDecl(MSGuidDecl *D);
   void VisitUnnamedGlobalConstantDecl(UnnamedGlobalConstantDecl *D);
+  void VisitChoiceAlternativeDecl(ChoiceAlternativeDecl *D);
   void VisitTemplateParamObjectDecl(TemplateParamObjectDecl *D);
   void VisitIndirectFieldDecl(IndirectFieldDecl *FD);
   RedeclarableResult VisitVarDeclImpl(VarDecl *D);
@@ -891,6 +892,15 @@ void ASTDeclReader::VisitValueDecl(ValueDecl *VD) {
     DeferredTypeID = Record.getGlobalTypeID(Record.readInt());
   else
     VD->setType(Record.readType());
+}
+
+void ASTDeclReader::VisitChoiceAlternativeDecl(ChoiceAlternativeDecl *D) {
+  VisitValueDecl(D);
+  D->PayloadTInfo = readTypeSourceInfo();
+  D->StorageField = readDeclAs<FieldDecl>();
+  D->DefaultLoc = readSourceLocation();
+  D->RParenLoc = readSourceLocation();
+  D->Index = Record.readInt();
 }
 
 void ASTDeclReader::VisitEnumConstantDecl(EnumConstantDecl *ECD) {
@@ -4293,6 +4303,9 @@ Decl *ASTReader::ReadDeclRecord(GlobalDeclID ID) {
     break;
   case DECL_UNNAMED_GLOBAL_CONSTANT:
     D = UnnamedGlobalConstantDecl::CreateDeserialized(Context, ID);
+    break;
+  case DECL_CHOICE_ALTERNATIVE:
+    D = ChoiceAlternativeDecl::CreateDeserialized(Context, ID);
     break;
   case DECL_TEMPLATE_PARAM_OBJECT:
     D = TemplateParamObjectDecl::CreateDeserialized(Context, ID);

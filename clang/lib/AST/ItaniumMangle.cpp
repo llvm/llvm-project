@@ -4701,6 +4701,7 @@ void CXXNameMangler::mangleType(const DependentNameType *T) {
   case ElaboratedTypeKeyword::Struct:
   case ElaboratedTypeKeyword::Class:
   case ElaboratedTypeKeyword::Interface:
+  case ElaboratedTypeKeyword::Choice:
     Out << "Ts";
     break;
   case ElaboratedTypeKeyword::Union:

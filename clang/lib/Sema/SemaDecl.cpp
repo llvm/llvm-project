@@ -704,6 +704,8 @@ DeclSpec::TST Sema::isTagName(IdentifierInfo &II, Scope *S) {
         return DeclSpec::TST_union;
       case TagTypeKind::Class:
         return DeclSpec::TST_class;
+      case TagTypeKind::Choice:
+        return DeclSpec::TST_choice;
       case TagTypeKind::Enum:
         return DeclSpec::TST_enum;
       }
@@ -889,6 +891,10 @@ static bool isTagTypeWithMissingTag(Sema &SemaRef, LookupResult &Result,
 
     case TagTypeKind::Union:
       FixItTagName = "union ";
+      break;
+
+    case TagTypeKind::Choice:
+      FixItTagName = "choice ";
       break;
     }
 
@@ -5358,6 +5364,8 @@ static unsigned GetDiagnosticTypeSpecifierID(const DeclSpec &DS) {
         return 6;
     }
     return 4;
+  case DeclSpec::TST_choice:
+    return 7;
   default:
     llvm_unreachable("unexpected type specifier");
   }
@@ -5376,7 +5384,8 @@ Decl *Sema::ParsedFreeStandingDeclSpec(Scope *S, AccessSpecifier AS,
       DS.getTypeSpecType() == DeclSpec::TST_struct ||
       DS.getTypeSpecType() == DeclSpec::TST_interface ||
       DS.getTypeSpecType() == DeclSpec::TST_union ||
-      DS.getTypeSpecType() == DeclSpec::TST_enum) {
+      DS.getTypeSpecType() == DeclSpec::TST_enum ||
+      DS.getTypeSpecType() == DeclSpec::TST_choice) {
     TagD = DS.getRepAsDecl();
 
     if (!TagD) // We probably had an error
@@ -5593,7 +5602,8 @@ Decl *Sema::ParsedFreeStandingDeclSpec(Scope *S, AccessSpecifier AS,
         TypeSpecType == DeclSpec::TST_struct ||
         TypeSpecType == DeclSpec::TST_interface ||
         TypeSpecType == DeclSpec::TST_union ||
-        TypeSpecType == DeclSpec::TST_enum) {
+        TypeSpecType == DeclSpec::TST_enum ||
+        TypeSpecType == DeclSpec::TST_choice) {
 
       auto EmitAttributeDiagnostic = [this, &DS](const ParsedAttr &AL) {
         unsigned DiagnosticId = diag::warn_declspec_attribute_ignored;
@@ -17970,7 +17980,8 @@ TypedefDecl *Sema::ParseTypedefDecl(Scope *S, Declarator &D, QualType T,
   case TST_struct:
   case TST_interface:
   case TST_union:
-  case TST_class: {
+  case TST_class:
+  case TST_choice: {
     TagDecl *tagFromDeclSpec = cast<TagDecl>(D.getDeclSpec().getRepAsDecl());
     setTagNameForLinkagePurposes(tagFromDeclSpec, NewTD);
     break;
@@ -18068,6 +18079,7 @@ static unsigned getRedeclDiagFromTagKind(TagTypeKind Tag) {
   case TagTypeKind::Interface:
     return 1;
   case TagTypeKind::Class:
+  case TagTypeKind::Choice:
     return 2;
   default: llvm_unreachable("Invalid tag kind for redecl diagnostic!");
   }
@@ -18098,6 +18110,7 @@ NonTagKind Sema::getNonTagTypeDeclKind(const Decl *PrevDecl, TagTypeKind TTK) {
   case TagTypeKind::Struct:
   case TagTypeKind::Interface:
   case TagTypeKind::Class:
+  case TagTypeKind::Choice:
     return getLangOpts().CPlusPlus ? NonTagKind::NonClass
                                    : NonTagKind::NonStruct;
   case TagTypeKind::Union:

@@ -4118,6 +4118,8 @@ public:
   bool isClass() const { return getTagKind() == TagTypeKind::Class; }
   bool isUnion() const { return getTagKind() == TagTypeKind::Union; }
   bool isEnum() const { return getTagKind() == TagTypeKind::Enum; }
+  /// Whether this is a Safe C++ choice type.
+  bool isChoice() const { return getTagKind() == TagTypeKind::Choice; }
 
   bool isStructureOrClass() const {
     return isStruct() || isClass() || isInterface();

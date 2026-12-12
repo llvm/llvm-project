@@ -6901,6 +6901,7 @@ getCanonicalElaboratedTypeKeyword(ElaboratedTypeKeyword Keyword) {
   case ElaboratedTypeKeyword::Union:
   case ElaboratedTypeKeyword::Enum:
   case ElaboratedTypeKeyword::Interface:
+  case ElaboratedTypeKeyword::Choice:
     return Keyword;
 
   // These are equivalent.

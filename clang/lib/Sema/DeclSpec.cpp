@@ -342,6 +342,7 @@ bool Declarator::isDeclarationOfFunction() const {
     case TST_struct:
     case TST_interface:
     case TST_union:
+    case TST_choice:
     case TST_unknown_anytype:
     case TST_unspecified:
     case TST_void:
@@ -563,6 +564,7 @@ const char *DeclSpec::getSpecifierName(DeclSpec::TST T,
   case DeclSpec::TST_union:       return "union";
   case DeclSpec::TST_struct:      return "struct";
   case DeclSpec::TST_interface:   return "__interface";
+  case DeclSpec::TST_choice:      return "choice";
   case DeclSpec::TST_typename:    return "type-name";
   case DeclSpec::TST_typename_pack_indexing:
     return "type-name-pack-indexing";

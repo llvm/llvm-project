@@ -2949,6 +2949,18 @@ private:
   /// `const` or a token that can begin an operand.
   bool isSafeCxxAddrKeyword();
 
+  /// Parse the alternatives at the start of a Safe C++ choice body, after
+  /// the '{':
+  ///   choice-alternative-list:
+  ///     choice-alternative
+  ///     choice-alternative-list ',' choice-alternative
+  ///   choice-alternative:
+  ///     attribute-specifier-seq[opt] 'default'[opt] identifier
+  ///         ( '(' type-id ')' )[opt]
+  /// The list ends at the '}' or at a ';' that the member declarations
+  /// follow; a trailing ',' is allowed.
+  void ParseSafeCxxChoiceAlternatives(Decl *ChoiceDecl);
+
   /// Whether the current token is the Safe C++ `rel`, `drp` or `cpy` that
   /// relocates, drops or copies its operand: the keyword where safety is
   /// on, followed by '*' or a token that can begin an operand.

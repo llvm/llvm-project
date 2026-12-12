@@ -559,6 +559,7 @@ void USRGenerator::VisitTagDecl(const TagDecl *D) {
       case TagTypeKind::Interface:
       case TagTypeKind::Class:
       case TagTypeKind::Struct:
+      case TagTypeKind::Choice:
         Out << "@ST";
         break;
       case TagTypeKind::Union:
@@ -577,6 +578,7 @@ void USRGenerator::VisitTagDecl(const TagDecl *D) {
       case TagTypeKind::Interface:
       case TagTypeKind::Class:
       case TagTypeKind::Struct:
+      case TagTypeKind::Choice:
         Out << "@SP";
         break;
       case TagTypeKind::Union:
@@ -594,6 +596,7 @@ void USRGenerator::VisitTagDecl(const TagDecl *D) {
     case TagTypeKind::Interface:
     case TagTypeKind::Class:
     case TagTypeKind::Struct:
+    case TagTypeKind::Choice:
       Out << "@S";
       break;
     case TagTypeKind::Union:
