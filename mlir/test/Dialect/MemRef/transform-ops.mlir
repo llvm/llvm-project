@@ -711,10 +711,12 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
-// CHECK-LABEL: func.func @block_size(
+// Expanding strided metadata replaces the size extracted from this block argument
+// with the constant dimension from its memref type.
+// CHECK-LABEL: func.func @expand_strided_metadata_static_size(
 // CHECK: %[[SIZE:.*]] = arith.constant 4 : index
 // CHECK-NEXT: return %[[SIZE]] : index
-func.func @block_size(%m: memref<4xi32>) -> index {
+func.func @expand_strided_metadata_static_size(%m: memref<4xi32>) -> index {
   %base, %offset, %size, %stride = memref.extract_strided_metadata %m
       : memref<4xi32> -> memref<i32>, index, index, index
   return %size : index
