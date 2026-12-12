@@ -473,9 +473,8 @@ define i128 @ui128_7(i128 %a, i128 %b) {
 ; CHECK-GI-NEXT:    movk x8, #9362, lsl #16
 ; CHECK-GI-NEXT:    movk x10, #37449, lsl #16
 ; CHECK-GI-NEXT:    movk x8, #37449, lsl #32
-; CHECK-GI-NEXT:    movk x10, #18724, lsl #32
+; CHECK-GI-NEXT:    orr x10, x10, x10, lsl #30
 ; CHECK-GI-NEXT:    movk x8, #18724, lsl #48
-; CHECK-GI-NEXT:    movk x10, #9362, lsl #48
 ; CHECK-GI-NEXT:    umulh x9, x0, x8
 ; CHECK-GI-NEXT:    mul x11, x0, x10
 ; CHECK-GI-NEXT:    mul x12, x1, x8
@@ -2699,9 +2698,8 @@ define <2 x i128> @uv2i128_7(<2 x i128> %d, <2 x i128> %e) {
 ; CHECK-GI-NEXT:    movk x8, #9362, lsl #16
 ; CHECK-GI-NEXT:    movk x10, #37449, lsl #16
 ; CHECK-GI-NEXT:    movk x8, #37449, lsl #32
-; CHECK-GI-NEXT:    movk x10, #18724, lsl #32
+; CHECK-GI-NEXT:    orr x10, x10, x10, lsl #30
 ; CHECK-GI-NEXT:    movk x8, #18724, lsl #48
-; CHECK-GI-NEXT:    movk x10, #9362, lsl #48
 ; CHECK-GI-NEXT:    umulh x9, x0, x8
 ; CHECK-GI-NEXT:    mul x11, x0, x10
 ; CHECK-GI-NEXT:    mul x12, x1, x8
