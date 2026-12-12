@@ -36,10 +36,6 @@ class Function;
 class Module;
 class Value;
 
-namespace object {
-class MachOUniversalBinary;
-}
-
 namespace orc {
 
 class ObjectLayer;
@@ -370,8 +366,6 @@ private:
   DLLImportDefinitionGenerator(ExecutionSession &ES, ObjectLinkingLayer &L)
       : ES(ES), L(L) {}
 
-  static Expected<unsigned> getTargetPointerSize(const Triple &TT);
-  static Expected<llvm::endianness> getEndianness(const Triple &TT);
   Expected<std::unique_ptr<jitlink::LinkGraph>>
   createStubsGraph(const SymbolMap &Resolved);
 

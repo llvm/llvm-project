@@ -13,15 +13,18 @@
 # CHECK: Use of %0 does not have a corresponding definition on every path
 # CHECK: ERROR: Use not jointly dominated by defs.
 name: func
-registers:
-  - { id: 0, class: gr32 }
+## FIXME: This test exercises a codepath in `LiveRangeCalc` that is only
+## reachable in the `tracksRegLiveness: false` configuration. Once this
+## configuration is no longer supported, we can drop this path and either update
+## this test to match the verifier output or drop it entirely.
+tracksRegLiveness: false
 body: |
   bb.0:
     JCC_1 %bb.2, 15, implicit $eflags
     JMP_1 %bb.3
 
   bb.2:
-    %0 = IMPLICIT_DEF
+    %0:gr32 = IMPLICIT_DEF
     JMP_1 %bb.3
 
   bb.3:

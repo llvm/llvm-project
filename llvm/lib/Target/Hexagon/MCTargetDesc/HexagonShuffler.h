@@ -172,7 +172,6 @@ protected:
                              const bool DoShuffle);
   void restrictSlot1AOK(HexagonPacketSummary const &Summary);
   void restrictNoSlot1Store(HexagonPacketSummary const &Summary);
-  void restrictNoSlot1();
   bool restrictStoreLoadOrder(HexagonPacketSummary const &Summary);
   void restrictBranchOrder(HexagonPacketSummary const &Summary);
   void restrictPreferSlot3(HexagonPacketSummary const &Summary,
@@ -236,6 +235,7 @@ public:
   void reportError(Twine const &Msg);
   void reportResourceError(HexagonPacketSummary const &Summary, StringRef Err);
   void reportResourceUsage(HexagonPacketSummary const &Summary);
+  void reportHVXResourceUsage() const;
 };
 
 } // end namespace llvm

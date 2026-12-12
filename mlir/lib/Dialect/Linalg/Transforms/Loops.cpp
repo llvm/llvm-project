@@ -25,12 +25,10 @@
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "llvm/ADT/TypeSwitch.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTLINALGTOAFFINELOOPSPASS
 #define GEN_PASS_DEF_CONVERTLINALGTOLOOPSPASS
 #define GEN_PASS_DEF_CONVERTLINALGTOPARALLELLOOPSPASS
 #include "mlir/Dialect/Linalg/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::linalg;
@@ -74,24 +72,6 @@ static void inlineRegionAndEmitStore(OpBuilder &b, Location loc, OpType op,
                       outputBuffers[operand.getOperandNumber()],
                       indexing[operand.getOperandNumber()]);
   }
-}
-
-// Returns a pair that contains input indices and output indices of a
-// SingleInputPoolingOp `op`.
-struct InputAndOutputIndices {
-  SmallVector<Value> inputs;
-  SmallVector<Value> outputs;
-};
-template <typename SingleInputPoolingOp>
-static InputAndOutputIndices
-getInputAndOutputIndices(OpBuilder &b, Location loc, ArrayRef<Value> allIvs,
-                         SingleInputPoolingOp op) {
-  auto mapsRange = op.getIndexingMapsArray();
-  auto maps = llvm::to_vector<8>(
-      llvm::map_range(mapsRange, [](AffineMapAttr a) { return a.getValue(); }));
-  return InputAndOutputIndices{
-      makeCanonicalAffineApplies(b, loc, maps[0], allIvs),
-      makeCanonicalAffineApplies(b, loc, maps[2], allIvs)};
 }
 
 /// Emits the MLIR for the scalar part of the generic op by:

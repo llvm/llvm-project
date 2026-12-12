@@ -69,9 +69,9 @@ void LifetimeSafetyAnalysis::run() {
     return;
   }
 
-  FactMgr = std::make_unique<FactManager>(AC, Cfg);
+  FactMgr = std::make_unique<FactManager>(AC, Cfg, Allocator);
 
-  FactsGenerator FactGen(*FactMgr, AC);
+  FactsGenerator FactGen(*FactMgr, AC, LSOpts);
   FactGen.run();
 
   /// TODO(opt): Consider optimizing individual blocks before running the

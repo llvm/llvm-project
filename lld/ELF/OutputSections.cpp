@@ -271,9 +271,9 @@ void OutputSection::finalizeInputSections() {
         s->parent->addralign = std::max(s->parent->addralign, s->addralign);
       }
     }
-
-    ms->finalizeContents();
   }
+  parallelForEach(mergeSections,
+                  [](MergeSyntheticSection *ms) { ms->finalizeContents(); });
 }
 
 static void sortByOrder(MutableArrayRef<InputSection *> in,
@@ -923,6 +923,11 @@ void OutputSection::checkDynRelAddends(Ctx &ctx) {
       if (is_contained({EM_PPC, EM_PPC64}, ctx.arg.emachine) &&
           (rel.inputSec == ctx.in.ppc64LongBranchTarget.get() ||
            rel.inputSec == ctx.in.igotPlt.get()))
+        continue;
+      // With -z mark-plt, the JUMP_SLOT relocation's addend is the PLT entry
+      // address, but the .got.plt entry it targets holds the lazy-binding
+      // address instead, so the written value intentionally differs.
+      if (ctx.arg.zMarkPlt && rel.type == ctx.target->pltRel)
         continue;
       const uint8_t *relocTarget =
           ctx.bufferStart + relOsec->offset + (rel.r_offset - relOsec->addr);

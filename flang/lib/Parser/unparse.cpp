@@ -877,7 +877,18 @@ public:
   }
   void Unparse(const Allocation &x) { // R932
     Walk(std::get<AllocateObject>(x.t));
-    Walk("(", std::get<std::list<AllocateShapeSpec>>(x.t), ",", ")");
+    common::visit(common::visitors{
+                      [&](const std::list<AllocateShapeSpec> &y) {
+                        Walk("(", y, ",", ")");
+                      },
+                      [&](const AllocateShapeBoundsSpec &y) {
+                        Put('(');
+                        Walk(std::get<std::optional<IntExpr>>(y.t), ":");
+                        Walk(std::get<IntExpr>(y.t));
+                        Put(')');
+                      },
+                  },
+        std::get<AllocateShapeSpecListOrBounds>(x.t).u);
     Walk("[", std::get<std::optional<AllocateCoarraySpec>>(x.t), "]");
   }
   void Unparse(const AllocateShapeSpec &x) { // R934 & R938
@@ -1377,26 +1388,66 @@ public:
     Walk(", ", std::get<std::list<OutputItem>>(x.t), ", ");
   }
   bool Pre(const IoControlSpec &x) { // R1213
-    common::visit(
-        common::visitors{
-            [&](const IoUnit &) { Word("UNIT="); },
-            [&](const Format &) { Word("FMT="); },
-            [&](const Name &) { Word("NML="); },
-            [&](const IoControlSpec::CharExpr &y) { Walk(y.t, "="); },
-            [&](const IoControlSpec::Asynchronous &) { Word("ASYNCHRONOUS="); },
-            [&](const EndLabel &) { Word("END="); },
-            [&](const EorLabel &) { Word("EOR="); },
-            [&](const ErrLabel &) { Word("ERR="); },
-            [&](const IdVariable &) { Word("ID="); },
-            [&](const MsgVariable &) { Word("IOMSG="); },
-            [&](const StatVariable &) { Word("IOSTAT="); },
-            [&](const IoControlSpec::Pos &) { Word("POS="); },
-            [&](const IoControlSpec::Rec &) { Word("REC="); },
-            [&](const IoControlSpec::Size &) { Word("SIZE="); },
-            [&](const ErrorRecovery &) {},
-        },
+    return common::visit(common::visitors{
+                             [&](const IoUnit &) {
+                               Word("UNIT=");
+                               return true;
+                             },
+                             [&](const Format &) {
+                               Word("FMT=");
+                               return true;
+                             },
+                             [&](const Name &) {
+                               Word("NML=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::CharExpr &y) {
+                               Walk(y.t, "=");
+                               return false;
+                             },
+                             [&](const IoControlSpec::Asynchronous &) {
+                               Word("ASYNCHRONOUS=");
+                               return true;
+                             },
+                             [&](const EndLabel &) {
+                               Word("END=");
+                               return true;
+                             },
+                             [&](const EorLabel &) {
+                               Word("EOR=");
+                               return true;
+                             },
+                             [&](const ErrLabel &) {
+                               Word("ERR=");
+                               return true;
+                             },
+                             [&](const IdVariable &) {
+                               Word("ID=");
+                               return true;
+                             },
+                             [&](const MsgVariable &) {
+                               Word("IOMSG=");
+                               return true;
+                             },
+                             [&](const StatVariable &) {
+                               Word("IOSTAT=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::Pos &) {
+                               Word("POS=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::Rec &) {
+                               Word("REC=");
+                               return true;
+                             },
+                             [&](const IoControlSpec::Size &) {
+                               Word("SIZE=");
+                               return true;
+                             },
+                             [&](const ErrorRecovery &) { return true; },
+                         },
         x.u);
-    return true;
   }
   void Unparse(const InputImpliedDo &x) { // R1218
     Put('('), Walk(std::get<std::list<InputItem>>(x.t), ", "), Put(", ");
@@ -1883,6 +1934,12 @@ public:
               Word("!DIR$ ASSUME_ALIGNED ");
               Walk(" ", assumeAligned, ", ");
             },
+            [&](const CompilerDirective::Align &align) {
+              // Canonical spelling.
+              Word("!DIR$ ALIGN(");
+              Walk(std::get<std::uint64_t>(align.t));
+              Walk(") :: ", std::get<std::list<Name>>(align.t), ", ");
+            },
             [&](const CompilerDirective::VectorAlways &valways) {
               Word("!DIR$ VECTOR ALWAYS");
             },
@@ -1977,7 +2034,8 @@ public:
   // OpenACC Directives & Clauses
   void Unparse(const AccAtomicCapture &x) {
     BeginOpenACC();
-    Word("!$ACC CAPTURE");
+    Word("!$ACC ATOMIC CAPTURE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<AccAtomicCapture::Stmt1>(x.t));
@@ -1990,6 +2048,7 @@ public:
   void Unparse(const AccAtomicRead &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC READ");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -2000,6 +2059,7 @@ public:
   void Unparse(const AccAtomicWrite &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC WRITE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -2010,6 +2070,7 @@ public:
   void Unparse(const AccAtomicUpdate &x) {
     BeginOpenACC();
     Word("!$ACC ATOMIC UPDATE");
+    Walk(std::get<AccClauseList>(x.t));
     Put("\n");
     EndOpenACC();
     Walk(std::get<Statement<AssignmentStmt>>(x.t));
@@ -2058,6 +2119,16 @@ public:
                   },
         x.u);
   }
+  void Unparse(const AccVectorArgList &x) { Walk(x.v, ","); }
+  void Before(const AccVectorArg &x) {
+    common::visit(common::visitors{
+                      [&](const AccVectorArg::Length &) {},
+                      [&](const AccVectorArg::Static &) { Word("STATIC:"); },
+                      [&](const AccVectorArg::Unroll &) { Word("UNROLL:"); },
+                  },
+        x.u);
+  }
+  void Before(const AccSeqArg &) { Word("UNROLL:"); }
   void Unparse(const AccCollapseArg &x) {
     const auto &force{std::get<bool>(x.t)};
     const auto &collapseValue{std::get<parser::ScalarIntConstantExpr>(x.t)};
@@ -2910,6 +2981,12 @@ public:
   WALK_NESTED_ENUM(AccDataModifier, Modifier)
   WALK_NESTED_ENUM(AccessSpec, Kind) // R807
   WALK_NESTED_ENUM(common, TypeParamAttr) // R734
+  void Unparse(const CUDADataAttrSpec &x) { // CUDA
+    Walk(std::get<common::CUDADataAttr>(x.t));
+    if (std::get<std::optional<CUDADataAttrSpec::Implicit>>(x.t)) {
+      Word("(IMPLICIT)");
+    }
+  }
   WALK_NESTED_ENUM(common, CUDADataAttr) // CUDA
   WALK_NESTED_ENUM(common, CUDASubprogramAttrs) // CUDA
   WALK_NESTED_ENUM(common, OmpDependenceKind)

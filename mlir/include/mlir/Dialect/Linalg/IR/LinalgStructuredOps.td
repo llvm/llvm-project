@@ -34,6 +34,7 @@ class LinalgStructuredBase_Op<string mnemonic, list<Trait> props>
        DestinationStyleOpInterface,
        LinalgStructuredInterface,
        ReifyRankedShapedTypeOpInterface], props)> {
+  let partition = Linalg_StructuredPartition;
   code structuredOpsBaseDecls = [{
     // Return whether the op accesses the iteration indices.
     bool hasIndexSemantics() {
@@ -573,16 +574,14 @@ def ElementwiseOp : LinalgStructuredBase_Op<"elementwise", [
 
     Defining a unary linalg.elementwise with default indexing-map:
     ```mlir
-    %exp = linalg.elementwise
-        kind=#linalg.elementwise_kind<exp>
+    %exp = linalg.elementwise <exp>
         ins(%x : tensor<4x16x8xf32>)
         outs(%y: tensor<4x16x8xf32>) -> tensor<4x16x8xf32>
     ```
 
     Defining a binary linalg.elementwise with user-defined indexing-map:
     ```mlir
-    %add = linalg.elementwise
-        kind=#linalg.elementwise_kind<add>
+    %add = linalg.elementwise <add>
         indexing_maps = [#transpose, #broadcast, #identity]
         ins(%exp, %arg1 : tensor<4x16x8xf32>, tensor<4x16xf32>)
         outs(%arg2: tensor<4x8x16xf32>) -> tensor<4x8x16xf32>
@@ -610,11 +609,21 @@ def ElementwiseOp : LinalgStructuredBase_Op<"elementwise", [
       }]>,
 
      OpBuilder<(ins "ValueRange":$inputs, "ValueRange":$outputs,
-          "ElementwiseKindAttr":$kind,
-          "ArrayAttr":$indexingMaps,
+          "ElementwiseKind":$kind,
+          CArg<"ArrayAttr", "{}">:$indexingMaps,
           CArg<"ArrayRef<NamedAttribute>", "{}">:$attributes),
       [{
-        $_state.addAttribute("kind", kind);
+        assert((unsigned)kind <= getMaxEnumValForElementwiseKind() &&
+               "expected a valid elementwise kind attribute");
+        ElementwiseKindAttr kindAttr = ElementwiseKindAttr::get($_builder.getContext(), kind);
+        $_state.addAttribute("kind", kindAttr);
+        if (!indexingMaps) {
+          auto affineMaps = ElementwiseOp::getDefaultIndexingMaps(
+                            inputs.size() + outputs.size(),
+                            llvm::cast<ShapedType>(outputs[0].getType()).getRank(),
+                            $_builder.getContext());
+          indexingMaps = $_builder.getAffineMapArrayAttr(affineMaps);
+        }
         $_state.addAttribute("indexing_maps", indexingMaps);
         buildStructuredOp($_builder, $_state, std::nullopt, inputs, outputs,
                           attributes, ElementwiseOp::getRegionBuilder());
@@ -832,6 +841,11 @@ def ContractOp : LinalgStructuredBase_Op<"contract", [
     dimensions in the set `dims` (with `I`, `J`, and `K` treated as _sets_ of
     dim identifiers).
 
+    Currently, this operation supports multiplication followed by summation,
+    with the corresponding type-specific operations (`int`, `float`, `bool`, `complex`).
+    Support for other combinations can be added in the future if required
+    by concrete use cases and can be lowered to appropriate lower-level operations.
+
     The iteration space consists of all dimensions in `I`, `J` and `H`, i.e. the
     domain of each of the `affine_map`s. Like for einsums, the iteration type of
     each dim is inferred and is either:
@@ -874,9 +888,6 @@ def ContractOp : LinalgStructuredBase_Op<"contract", [
 
     Numeric casting is performed on the operands to the inner multiplication,
     promoting/truncating them to the same data type as the accumulator/output.
-
-    TODO: Allow control over the combining/accumulating op and possibly the
-          multiplication op.
   }];
 
   let arguments = (ins
@@ -1222,6 +1233,7 @@ def BatchReduceMatmulOp : LinalgStructuredBase_Op<"batch_reduce_matmul", [
 //===----------------------------------------------------------------------===//
 
 def ScaledContractOp : LinalgStructuredBase_Op<"scaled_contract", [
+    DeclareOpInterfaceMethods<AggregatedOpInterface, ["decomposeOperation"]>,
     AttrSizedOperandSegments]> {
   let summary = [{
     Perform a scaled contraction on two inputs where their scaling is described
@@ -1242,6 +1254,9 @@ def ScaledContractOp : LinalgStructuredBase_Op<"scaled_contract", [
       `D[H] = (SUM_{(I ∪ J) \ H} (A[I] * scale_A[I]) * (B[J] * scale_B[J])) + C[H]`
 
     The iteration type of each dim is inferred.
+
+    Currently, this operation supports multiplication followed by summation,
+    with the corresponding type-specific operations.
 
     The input operands `A`, `B`, and `C` follow the standard contraction semantics
     together with broadcasting and transposition rules.
@@ -1303,8 +1318,21 @@ def ScaledContractOp : LinalgStructuredBase_Op<"scaled_contract", [
 
     Numeric casting promotes inputs and scales to the accumulator/output type.
 
-    TODO: Allow control over the combining/accumulating op and possibly the
-          multiplication op.
+    **Decomposition**
+
+    The op can be decomposed by first expanding block scaled dims at scaling
+    block boundaries. The unscaled inputs are then contracted over reduction
+    dims `R` not used by the scales, followed by scaling of the partial results
+    and reduction over the remaining reduction dims `S`:
+
+      `T[H ∪ S] = SUM_{R} A[I] * B[J]`
+
+      `D[H] = (SUM_{S} T[H ∪ S] * scale_A[I] * scale_B[J]) + C[H]`
+
+    This follows the dot product definition of the OCP Microscaling
+    specification, where the order of operations and internal precision are
+    implementation-defined. Intermediate values may be computed in a wider type
+    than the output element type.
   }];
 
   let arguments = (ins
@@ -1376,6 +1404,16 @@ def ScaledContractOp : LinalgStructuredBase_Op<"scaled_contract", [
     // Implement function necessary for DestinationStyleOpInterface.
     ::mlir::MutableOperandRange getDpsInitsMutable() {
       return getOutputsMutable();
+    }
+
+    /// Returns the input data operands.
+    SmallVector<OpOperand *> getDataOperands() {
+      return {getDpsInputOperand(0), getDpsInputOperand(2)};
+    }
+
+    /// Returns the input scale operands.
+    SmallVector<OpOperand *> getScaleOperands() {
+      return {getDpsInputOperand(1), getDpsInputOperand(3)};
     }
   }];
 }

@@ -21,6 +21,7 @@ from typing import (
     Any,
     ClassVar,
     Dict,
+    FrozenSet,
     List,
     Literal,
     Optional,
@@ -305,6 +306,13 @@ def _prepare_dataclass_fields(cls: Type) -> Dict[str, dataclasses.Field]:
     return {f.name: f for f in _get_dataclass_fields(cls) if f.init}
 
 
+@lru_cache
+def _known_keys(cls: Type) -> FrozenSet[str]:
+    """The JSON keys of cls's fields, including fields with default values."""
+    names = (f.metadata.get("alias", f.name) for f in _get_dataclass_fields(cls))
+    return frozenset(names)
+
+
 def _get_compatible_union_types(data: Any, possible_types: List[Type]) -> List[Type]:
     """Filters a list of candidate types to find those compatible with the given raw data.
 
@@ -483,6 +491,13 @@ def _dict_to_message_impl(
                 f"expected dict for '{cls.__name__}' at {full_path}, "
                 f"got {type(data).__name__}: {data!r}"
             )
+        unknown_keys = data.keys() - _known_keys(cls)
+        if unknown_keys:
+            raise TypeError(
+                f"unexpected field(s) {sorted(unknown_keys)!r} in {data!r} "
+                f"at {full_path!r} for {cls.__name__!r}"
+            )
+
         fields = _prepare_dataclass_fields(cls)
         deserialized = {}
         for key, f in fields.items():
@@ -696,6 +711,9 @@ class FunctionBreakpoint:
     name: str
     condition: Optional[str] = None
     hitCondition: Optional[str] = None
+    modules: Optional[List[str]] = field(
+        metadata={"alias": "$__lldb_modules"}, default=None
+    )
 
 
 @dataclass(frozen=True)
@@ -780,6 +798,14 @@ class Thread:
 
 
 @dataclass(frozen=True)
+class CompileUnit:
+    id: int
+    compileUnitPath: str
+    language: Optional[str] = None
+    isOptimized: Optional[bool] = None
+
+
+@dataclass(frozen=True)
 class StackFrame:
     id: int
     name: str
@@ -791,6 +817,15 @@ class StackFrame:
     canRestart: Optional[bool] = None
     instructionPointerReference: Optional[str] = None
     moduleId: Optional[Union[int, str]] = None
+    compileUnitId: Optional[int] = field(
+        metadata={"alias": "$__lldb_compileUnitId"}, default=None
+    )
+    languageSpecificData: Optional[Dict[str, Any]] = field(
+        metadata={"alias": "$__lldb_languageSpecificData"}, default=None
+    )
+    isOptimized: Optional[bool] = field(
+        metadata={"alias": "$__lldb_isOptimized"}, default=None
+    )
     presentationHint: Optional[StackFramePresentationHint] = None
 
 
@@ -1027,9 +1062,8 @@ class RunInTerminalResponse(Response):
 
 @dataclass(frozen=True)
 class RunInTerminalArgs:
-    # TODO: Fix this cwd is not optional
-    cwd: Optional[str] = None
-    args: List[str] = field(default_factory=list)
+    cwd: str
+    args: List[str]
     kind: Optional[Literal["integrated", "external"]] = None
     title: Optional[str] = None
     env: Optional[Dict[str, Union[str, None]]] = None
@@ -1043,15 +1077,6 @@ class RunInTerminalRequest(Request):
 
 ReverseResponse = Union[RunInTerminalResponse, EmptyBodyResponse, ErrorResponse]
 """Possible Responses from a reverse Request"""
-
-
-@dataclass(frozen=True)
-class StartDebuggingRequestArgs:
-    configuration: Dict[str, Any] = field(default_factory=dict)
-    request: StartDebuggingRequestType = StartDebuggingRequestType.LAUNCH
-
-    command_ = "startDebugging"
-    response_class_ = EmptyBodyResponse
 
 
 @dataclass(frozen=True)
@@ -1117,7 +1142,7 @@ class LaunchArgs:
     args: Optional[List[str]] = None
     env: Optional[Union[Dict[str, str], List[str]]] = None
     detachOnError: Optional[bool] = None
-    disableASLR: bool = False
+    disableASLR: Optional[bool] = False
     disableSTDIO: Optional[bool] = None
     shellExpandArguments: bool = False
     console: Optional[Console] = None
@@ -1150,11 +1175,6 @@ class LaunchArgs:
 @dataclass(frozen=True)
 @args_protocol
 class AttachArgs:
-    @dataclass(frozen=True)
-    class Session:
-        targetId: int
-        debuggerId: Optional[int] = None
-
     program: Optional[str] = None
     attachCommands: Optional[List[str]] = None
     pid: Optional[int] = None
@@ -1166,7 +1186,6 @@ class AttachArgs:
         metadata={"alias": "gdb-remote-hostname"}, default=None
     )
     coreFile: Optional[str] = None
-    session: Optional[Session] = None
     restart: Optional[Any] = field(metadata={"alias": "__restart"}, default=None)
 
     # Configurations.
@@ -1191,6 +1210,31 @@ class AttachArgs:
 
     command_ = "attach"
     response_class_ = EmptyBodyResponse
+
+
+@dataclass(frozen=True)
+class StartDebuggingRequestArgs:
+    configuration: Union[LaunchArgs, AttachArgs]
+    request: StartDebuggingRequestType
+
+    command_ = "startDebugging"
+    response_class_ = EmptyBodyResponse
+
+    def __post_init__(self):
+        if self.request == StartDebuggingRequestType.LAUNCH:
+            assert isinstance(
+                self.configuration, LaunchArgs
+            ), "request should match the configuration"
+
+        elif self.request == StartDebuggingRequestType.ATTACH:
+            assert isinstance(
+                self.configuration, AttachArgs
+            ), "request should match the configuration"
+
+
+@dataclass(frozen=True)
+class StartDebuggingRequest(Request):
+    arguments: StartDebuggingRequestArgs
 
 
 @dataclass(frozen=True)
@@ -1350,11 +1394,6 @@ class SetInstructionBreakpointsArgs:
 
 
 @dataclass(frozen=True)
-class CompileUnit:
-    compileUnitPath: str
-
-
-@dataclass(frozen=True)
 class CompileUnitsResponse(Response):
     @dataclass(frozen=True)
     class Body:
@@ -1367,6 +1406,7 @@ class CompileUnitsResponse(Response):
 @args_protocol
 class CompileUnitsArgs:
     moduleId: str
+    compileUnitIds: Optional[List[int]] = None
 
     command_ = "compileUnits"
     response_class_ = CompileUnitsResponse
@@ -1728,6 +1768,12 @@ class ExceptionInfoResponse(Response):
         breakMode: ExceptionBreakMode
         description: Optional[str] = None
         details: Optional[ExceptionDetails] = None
+        lldb_stop_reason_extended_info: Optional[Dict[str, Any]] = field(
+            metadata={"alias": "$__lldb_stopReasonExtendedInfo"}, default=None
+        )
+        lldb_extended_crash_information: Optional[Dict[str, Any]] = field(
+            metadata={"alias": "$__lldb_extendedCrashInformation"}, default=None
+        )
 
     body: Body
 

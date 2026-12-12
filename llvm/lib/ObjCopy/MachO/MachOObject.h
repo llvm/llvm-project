@@ -124,8 +124,11 @@ struct SymbolEntry {
   }
 
   std::optional<uint32_t> section() const {
-    return n_sect == MachO::NO_SECT ? std::nullopt
-                                    : std::optional<uint32_t>(n_sect);
+    // The n_sect field of an N_OSO stab is not a section index. It may hold the
+    // low byte of the CPU subtype.
+    if (n_type == MachO::N_OSO || n_sect == MachO::NO_SECT)
+      return std::nullopt;
+    return n_sect;
   }
 };
 
@@ -172,7 +175,7 @@ struct StringTable {
 
 struct RelocationInfo {
   // The referenced symbol entry. Set if !Scattered && Extern.
-  std::optional<const SymbolEntry *> Symbol;
+  std::optional<SymbolEntry *> Symbol;
   // The referenced section. Set if !Scattered && !Extern.
   std::optional<const Section *> Sec;
   // True if Info is a scattered_relocation_info.

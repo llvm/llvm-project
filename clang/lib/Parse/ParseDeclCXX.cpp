@@ -227,9 +227,11 @@ void Parser::ParseInnerNamespace(const InnerNamespaceInfoList &InnerNSs,
     while (!tryParseMisplacedModuleImport() && Tok.isNot(tok::r_brace) &&
            Tok.isNot(tok::eof)) {
       ParsedAttributes DeclAttrs(AttrFactory);
-      MaybeParseCXX11Attributes(DeclAttrs);
-      ParsedAttributes EmptyDeclSpecAttrs(AttrFactory);
-      ParseExternalDeclaration(DeclAttrs, EmptyDeclSpecAttrs);
+      ParsedAttributes DeclSpecAttrs(AttrFactory);
+      while (MaybeParseCXX11Attributes(DeclAttrs) ||
+             MaybeParseGNUAttributes(DeclSpecAttrs))
+        ;
+      ParseExternalDeclaration(DeclAttrs, DeclSpecAttrs);
     }
 
     // The caller is what called check -- we are simply calling
@@ -740,7 +742,7 @@ Parser::DeclGroupPtrTy Parser::ParseUsingDeclaration(
       return nullptr;
     }
 
-    ProhibitAttributes(PrefixAttrs);
+    ProhibitAttributes(PrefixAttrs, Tok.getLocation());
 
     Decl *DeclFromDeclSpec = nullptr;
     Scope *CurScope = getCurScope();
@@ -1075,9 +1077,7 @@ SourceLocation Parser::ParseDecltypeSpecifier(DeclSpec &DS) {
     DS.setTypeArgumentRange(T.getRange());
     if (T.getCloseLocation().isInvalid()) {
       DS.SetTypeSpecError();
-      // FIXME: this should return the location of the last token
-      //        that was consumed (by "consumeClose()")
-      return T.getCloseLocation();
+      return Tok.getLocation();
     }
 
     if (Result.isInvalid()) {
@@ -1110,6 +1110,13 @@ void Parser::AnnotateExistingDecltypeSpecifier(const DeclSpec &DS,
   // make sure we have a token we can turn into an annotation token
   if (PP.isBacktrackEnabled()) {
     PP.RevertCachedTokens(1);
+    if (DS.getTypeSpecType() == TST_error) {
+      // We encountered an error in parsing 'decltype(...)' so lets annotate all
+      // the tokens in the backtracking cache - that we likely had to skip over
+      // to get to a token that allows us to resume parsing, such as a
+      // semi-colon.
+      EndLoc = PP.getLastCachedTokenLocation();
+    }
   } else
     PP.EnterToken(Tok, /*IsReinject*/ true);
 
@@ -1157,8 +1164,11 @@ SourceLocation Parser::ParsePackIndexingType(DeclSpec &DS) {
     return Tok.getEndLoc();
   }
 
-  ParsedType Ty = Actions.getTypeName(*Tok.getIdentifierInfo(),
-                                      Tok.getLocation(), getCurScope());
+  ParsedType Ty = Actions.getTypeName(
+      *Tok.getIdentifierInfo(), Tok.getLocation(), getCurScope(),
+      /*SS=*/nullptr, /*isClassName=*/false, /*HasTrailingDot=*/false,
+      /*ObjectType=*/nullptr, /*IsCtorOrDtorName=*/false,
+      /*WantNontrivialTypeSourceInfo=*/true);
   if (!Ty) {
     DS.SetTypeSpecError();
     return Tok.getEndLoc();
@@ -1225,8 +1235,13 @@ bool Parser::AnnotatePackIndexingTemplateName(CXXScopeSpec &SS,
 
   TemplateName Indexed = Actions.ActOnPackIndexingTemplateName(
       Template.get(), NameLoc, IndexExpr.get());
+
+  // If we are unable to index a template name, treat is as a non
+  // template and recover by eating the arguments and producing a
+  // TypeError annotation.
   if (Indexed.isNull())
-    return true;
+    TNK = TNK_Non_template;
+
   Template = TemplateTy::make(Indexed);
 
   // C++29 [temp.names]p7:
@@ -1247,11 +1262,14 @@ bool Parser::AnnotatePackIndexingTemplateName(CXXScopeSpec &SS,
   // C++29 [dcl.type.simple]p1:
   //   A type specifier is a placeholder for a deduced class type if [...] it
   //   is of the form typename pack-index-template-name.
-  if ((TNK == TNK_Type_template || TNK == TNK_Dependent_template_name) &&
-      getLangOpts().CPlusPlus17) {
+  if (Indexed.isNull() ||
+      ((TNK == TNK_Type_template || TNK == TNK_Dependent_template_name) &&
+       getLangOpts().CPlusPlus17)) {
     TypeResult Type =
-        Actions.ActOnPackIndexingDeducedTemplateSpecializationType(Indexed,
-                                                                   NameLoc);
+        Indexed.isNull()
+            ? TypeError()
+            : Actions.ActOnPackIndexingDeducedTemplateSpecializationType(
+                  Indexed, NameLoc);
     Tok.setKind(tok::annot_typename);
     setTypeAnnotation(Tok, Type);
   } else {
@@ -1266,7 +1284,7 @@ bool Parser::AnnotatePackIndexingTemplateName(CXXScopeSpec &SS,
   Tok.setLocation(NameLoc);
   Tok.setAnnotationEndLoc(T.getCloseLocation());
   PP.AnnotateCachedTokens(Tok);
-  return false;
+  return Indexed.isNull();
 }
 
 void Parser::AnnotateExistingIndexedTypeNamePack(ParsedType T,
@@ -1535,7 +1553,8 @@ bool Parser::isValidAfterTypeSpecifier(bool CouldBeBitfield) {
     return true;
   case tok::colon:
     return CouldBeBitfield || // enum E { ... }   :         2;
-           ColonIsSacred;     // _Generic(..., enum E :     2);
+           ColonIsSacred ||
+           ParsingGenericAssociationType; // _Generic(..., enum E :     2);
   // Microsoft compatibility
   case tok::kw___cdecl:      // struct foo {...} __cdecl      x;
   case tok::kw___fastcall:   // struct foo {...} __fastcall   x;
@@ -2572,9 +2591,10 @@ bool Parser::ParseCXXMemberDeclaratorBeforeInitializer(
   //
   // NOTE: the latter two productions are a proposed bugfix rather than the
   // current grammar rules as of C++20.
-  if (Tok.isNot(tok::colon))
+  if (Tok.isNot(tok::colon)) {
+    DeclaratorInfo.setDeclarationLateAttrs(&LateParsedAttrs);
     ParseDeclarator(DeclaratorInfo);
-  else
+  } else
     DeclaratorInfo.SetIdentifier(nullptr, Tok.getLocation());
 
   bool IsFunctionDeclarator = DeclaratorInfo.isFunctionDeclarator();
@@ -2592,12 +2612,7 @@ bool Parser::ParseCXXMemberDeclaratorBeforeInitializer(
     if (BitfieldSize.isInvalid())
       SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
   } else if (Tok.is(tok::kw_requires)) {
-    TemplateParameterDepthRAII CurTemplateDepthTracker(TemplateParameterDepth);
-    // With abbreviated function templates - we need to explicitly add depth to
-    // account for the implicit template parameter list induced by the template.
-    if (DeclaratorInfo.getTemplateParameterLists().empty() &&
-        DeclaratorInfo.getInventedTemplateParameterList())
-      ++CurTemplateDepthTracker;
+    ReenterTemplateScopeRAII InTemplateScope(*this, DeclaratorInfo);
     ParseTrailingRequiresClauseWithScope(DeclaratorInfo);
   } else {
     ParseOptionalCXX11VirtSpecifierSeq(
@@ -3110,9 +3125,10 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
         for (unsigned i = 0, ni = CommonLateParsedAttrs.size(); i < ni; ++i) {
           CommonLateParsedAttrs[i]->addDecl(FunDecl);
         }
-        for (unsigned i = 0, ni = LateParsedAttrs.size(); i < ni; ++i) {
-          LateParsedAttrs[i]->addDecl(FunDecl);
-        }
+        // A parameter's attribute already has its parameter.
+        for (unsigned i = 0, ni = LateParsedAttrs.size(); i < ni; ++i)
+          if (LateParsedAttrs[i]->Decls.empty())
+            LateParsedAttrs[i]->addDecl(FunDecl);
       }
       LateParsedAttrs.clear();
 
@@ -3230,21 +3246,31 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
           ThisDecl->setInvalidDecl();
       } else
         ParseCXXNonStaticMemberInitializer(ThisDecl);
-    } else if (HasStaticInitializer) {
-      // Normal initializer.
-      ExprResult Init = ParseCXXMemberInitializer(
-          ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
+    } else if (HasStaticInitializer ||
+               (ThisDecl && DeclaratorInfo.isStaticMember())) {
+      // The evaluation context must outlive the call to AddInitializerToDecl
+      // or ActOnUninitializedDecl, to determine whether the initialization is
+      // manifestly constant-evaluated.
+      EnterExpressionEvaluationContext InitContext(
+          Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
+          ThisDecl, Sema::ExpressionEvaluationContextRecord::EK_VariableInit);
+      if (HasStaticInitializer) {
+        // Normal initializer.
+        ExprResult Init = ParseCXXMemberInitializer(
+            ThisDecl, DeclaratorInfo.isDeclarationOfFunction(), EqualLoc);
 
-      if (Init.isInvalid()) {
-        if (ThisDecl)
-          Actions.ActOnUninitializedDecl(ThisDecl);
-        SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
-      } else if (ThisDecl)
-        Actions.AddInitializerToDecl(ThisDecl, Init.get(),
-                                     EqualLoc.isInvalid());
-    } else if (ThisDecl && DeclaratorInfo.isStaticMember())
-      // No initializer.
-      Actions.ActOnUninitializedDecl(ThisDecl);
+        if (Init.isInvalid()) {
+          if (ThisDecl)
+            Actions.ActOnUninitializedDecl(ThisDecl);
+          SkipUntil(tok::comma, StopAtSemi | StopBeforeMatch);
+        } else if (ThisDecl)
+          Actions.AddInitializerToDecl(ThisDecl, Init.get(),
+                                       EqualLoc.isInvalid());
+      } else {
+        // No initializer.
+        Actions.ActOnUninitializedDecl(ThisDecl);
+      }
+    }
 
     if (ThisDecl) {
       if (!ThisDecl->isInvalidDecl()) {
@@ -3252,8 +3278,10 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
         for (unsigned i = 0, ni = CommonLateParsedAttrs.size(); i < ni; ++i)
           CommonLateParsedAttrs[i]->addDecl(ThisDecl);
 
+        // A parameter's attribute already has its parameter.
         for (unsigned i = 0, ni = LateParsedAttrs.size(); i < ni; ++i)
-          LateParsedAttrs[i]->addDecl(ThisDecl);
+          if (LateParsedAttrs[i]->Decls.empty())
+            LateParsedAttrs[i]->addDecl(ThisDecl);
       }
       Actions.FinalizeDeclaration(ThisDecl);
       DeclsInGroup.push_back(ThisDecl);
@@ -3334,11 +3362,9 @@ ExprResult Parser::ParseCXXMemberInitializer(Decl *D, bool IsFunction,
   bool IsFieldInitialization = isa_and_present<FieldDecl>(D);
 
   EnterExpressionEvaluationContext Context(
-      Actions,
-      IsFieldInitialization
-          ? Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed
-          : Sema::ExpressionEvaluationContext::PotentiallyEvaluated,
-      D);
+      Actions, Sema::ExpressionEvaluationContext::PotentiallyEvaluatedIfUsed, D,
+      Sema::ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/IsFieldInitialization);
 
   // CWG2760
   // Default member initializers used to initialize a base or member subobject
@@ -3369,7 +3395,11 @@ ExprResult Parser::ParseCXXMemberInitializer(Decl *D, bool IsFunction,
             << 0 /* default */;
       else
         Diag(ConsumeToken(), diag::err_default_special_members)
-            << getLangOpts().CPlusPlus20;
+            << (getLangOpts().CPlusPlus29
+                    ? diag::DefaultableFunctionKinds::Cxx29
+                : getLangOpts().CPlusPlus20
+                    ? diag::DefaultableFunctionKinds::Cxx20
+                    : diag::DefaultableFunctionKinds::Default);
       return ExprError();
     }
   }
@@ -3806,9 +3836,7 @@ void Parser::DiagnoseUnexpectedNamespace(NamedDecl *D) {
   // Push '};' onto the token stream to recover.
   PP.EnterToken(Tok, /*IsReinject*/ true);
 
-  Tok.startToken();
-  Tok.setLocation(PP.getLocForEndOfToken(PrevTokLocation));
-  Tok.setKind(tok::semi);
+  Tok = Token::create(tok::semi, PP.getLocForEndOfToken(PrevTokLocation));
   PP.EnterToken(Tok, /*IsReinject*/ true);
 
   Tok.setKind(tok::r_brace);
@@ -4374,18 +4402,14 @@ void Parser::ParseOpenMPAttributeArgs(const IdentifierInfo *AttrName,
     // If the attribute is named `directive`, we can consume its argument list
     // and push the tokens from it into the cached token stream for a new OpenMP
     // pragma directive.
-    Token OMPBeginTok;
-    OMPBeginTok.startToken();
-    OMPBeginTok.setKind(tok::annot_attr_openmp);
-    OMPBeginTok.setLocation(Tok.getLocation());
+    Token OMPBeginTok =
+        Token::createAnnotation(tok::annot_attr_openmp, Tok.getLocation());
     OpenMPTokens.push_back(OMPBeginTok);
 
     ConsumeAndStoreUntil(tok::r_paren, OpenMPTokens, /*StopAtSemi=*/false,
                          /*ConsumeFinalToken*/ false);
-    Token OMPEndTok;
-    OMPEndTok.startToken();
-    OMPEndTok.setKind(tok::annot_pragma_openmp_end);
-    OMPEndTok.setLocation(Tok.getLocation());
+    Token OMPEndTok = Token::createAnnotation(tok::annot_pragma_openmp_end,
+                                              Tok.getLocation());
     OpenMPTokens.push_back(OMPEndTok);
   } else {
     assert(AttrName->isStr("sequence") &&
@@ -4886,11 +4910,8 @@ void Parser::ParseMicrosoftUuidAttributeArgs(ParsedAttributes &Attrs) {
     // ActOnStringLiteral() copies the string data into the literal, so it's
     // ok that the Token points to StrBuffer.
     Token Toks[1];
-    Toks[0].startToken();
-    Toks[0].setKind(tok::string_literal);
-    Toks[0].setLocation(StartLoc);
+    Toks[0] = Token::create(tok::string_literal, StartLoc, StrBuffer.size());
     Toks[0].setLiteralData(StrBuffer.data());
-    Toks[0].setLength(StrBuffer.size());
     StringLiteral *UuidString =
         cast<StringLiteral>(Actions.ActOnUnevaluatedStringLiteral(Toks).get());
     ArgExprs.push_back(UuidString);

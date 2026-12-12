@@ -14,6 +14,7 @@
 #include "CPPLanguageRuntime.h"
 #include "CommandObjectCPlusPlus.h"
 #include "ItaniumABIRuntime.h"
+#include "MicrosoftABIRuntime.h"
 #include "VerboseTrapFrameRecognizer.h"
 
 #include "llvm/ADT/StringRef.h"
@@ -125,9 +126,11 @@ CPPLanguageRuntime::CPPLanguageRuntime(Process *process)
   }
 
   m_abi_runtimes.emplace_back(new ItaniumABIRuntime(process));
+  if (process->GetTarget().GetArchitecture().GetTriple().isOSWindows())
+    m_abi_runtimes.emplace_back(new MicrosoftABIRuntime(process));
 }
 
-bool CPPLanguageRuntime::IsAllowedRuntimeValue(ConstString name) {
+bool CPPLanguageRuntime::IsAllowedRuntimeValue(llvm::StringRef name) {
   return name == g_this || name == g_promise || name == g_coro_frame;
 }
 
@@ -744,17 +747,19 @@ static llvm::Error TypeHasVTable(CompilerType type) {
   // Make sure this is a class or a struct first by checking the type class
   // bitfield that gets returned.
   if ((type.GetTypeClass() & (eTypeClassStruct | eTypeClassClass)) == 0) {
+    std::string type_name = original_type.GetTypeName();
     return llvm::createStringError(
         std::errc::invalid_argument,
         "type \"%s\" is not a class or struct or a pointer to one",
-        original_type.GetTypeName().AsCString("<invalid>"));
+        type_name.empty() ? "<invalid>" : type_name.c_str());
   }
 
   // Check if the type has virtual functions by asking it if it is polymorphic.
   if (!type.IsPolymorphicClass()) {
-    return llvm::createStringError(std::errc::invalid_argument,
-                                   "type \"%s\" doesn't have a vtable",
-                                   type.GetTypeName().AsCString("<invalid>"));
+    std::string type_name = type.GetTypeName();
+    return llvm::createStringError(
+        std::errc::invalid_argument, "type \"%s\" doesn't have a vtable",
+        type_name.empty() ? "<invalid>" : type_name.c_str());
   }
   return llvm::Error::success();
 }
@@ -808,9 +813,9 @@ CPPLanguageRuntime::GetVTableInfoEntry(ValueObject &in_value, bool check_type) {
 
   // Check our cache first to see if we already have this info
   {
-    std::lock_guard<std::mutex> locker(m_vtable_mutex);
-    auto pos = m_vtable_info_map.find(vtable_addr);
-    if (pos != m_vtable_info_map.end())
+    auto vtable_info_map = m_vtable_info_map.Lock();
+    auto pos = vtable_info_map->find(vtable_addr);
+    if (pos != vtable_info_map->end())
       return pos->second;
   }
 
@@ -832,8 +837,7 @@ CPPLanguageRuntime::GetVTableInfoEntry(ValueObject &in_value, bool check_type) {
           /*info=*/VTableInfo{vtable_addr, symbol},
           /*runtime=*/runtime.get(),
       };
-      std::lock_guard<std::mutex> locker(m_vtable_mutex);
-      m_vtable_info_map[vtable_addr] = entry;
+      (*m_vtable_info_map.Lock())[vtable_addr] = entry;
       return entry;
     }
   }

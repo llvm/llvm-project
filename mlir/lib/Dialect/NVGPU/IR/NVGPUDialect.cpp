@@ -17,11 +17,10 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
-#include "mlir/IR/DialectImplementation.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/Verifier.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
 using namespace mlir::nvgpu;
@@ -29,18 +28,6 @@ using namespace mlir::nvgpu;
 #include "mlir/Dialect/NVGPU/IR/NVGPUDialect.cpp.inc"
 
 void NVGPUDialect::initialize() {
-  addTypes<
-#define GET_TYPEDEF_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUTypeDefs.cpp.inc"
-      >();
-  addAttributes<
-#define GET_ATTRDEF_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUAttrDefs.cpp.inc"
-      >();
-  addOperations<
-#define GET_OP_LIST
-#include "mlir/Dialect/NVGPU/IR/NVGPUOps.cpp.inc"
-      >();
   declarePromisedInterfaces<memref::IndexedAccessOpInterface, LdMatrixOp>();
   declarePromisedInterfaces<memref::IndexedMemCopyOpInterface,
                             DeviceAsyncCopyOp>();
@@ -275,6 +262,13 @@ LogicalResult MmaSyncOp::verify() {
                          getTf32Enabled().value_or(false));
 }
 
+Speculation::Speculatability MmaSyncOp::getSpeculatability() {
+  // A warp-level MMA requires all threads of the warp to execute it together;
+  // speculating it across control flow can change the set of active threads
+  // and therefore the result.
+  return Speculation::NotSpeculatable;
+}
+
 //===----------------------------------------------------------------------===//
 // NVGPU_MmaSparseSyncOp
 //===----------------------------------------------------------------------===//
@@ -297,6 +291,12 @@ LogicalResult MmaSparseSyncOp::verify() {
   return verifyMmaSyncOp(this->getOperation(), getMatrixA(), getMatrixB(),
                          getMatrixC(), getMmaShapeAsArray(),
                          getTf32Enabled().value_or(false), true);
+}
+
+Speculation::Speculatability MmaSparseSyncOp::getSpeculatability() {
+  // A sparse warp-level MMA has the same convergence requirements as the dense
+  // variant above.
+  return Speculation::NotSpeculatable;
 }
 
 //===----------------------------------------------------------------------===//
@@ -539,7 +539,7 @@ LogicalResult isAllowedWGMMADataType(Type typeD, Type typeA, Type typeB) {
   if (typeA.isTF32() && typeD.isF32() && typeB.isTF32())
     return success();
   // s32 += i8 + i8
-  if (typeA.isInteger(16) && typeB.isInteger(16) && typeD.isInteger(32))
+  if (typeA.isInteger(8) && typeB.isInteger(8) && typeD.isInteger(32))
     return success();
   // s32 += i1 + i1
   if (typeA.isInteger(1) && typeB.isInteger(1) && typeD.isInteger(32))

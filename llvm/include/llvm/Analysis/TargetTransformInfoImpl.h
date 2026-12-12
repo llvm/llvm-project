@@ -116,6 +116,8 @@ public:
 
   virtual uint64_t getMaxMemIntrinsicInlineSizeThreshold() const { return 64; }
 
+  virtual uint64_t getMaxBoundedMemSetInlineSize() const { return 0; }
+
   // Although this default value is arbitrary, it is not random. It is assumed
   // that a condition that evaluates the same way by a higher percentage than
   // this is best represented as control flow. Therefore, the default value N
@@ -145,6 +147,10 @@ public:
   }
 
   virtual unsigned getFlatAddressSpace() const { return -1; }
+
+  virtual unsigned getAddressSpaceJoin(unsigned AS1, unsigned AS2) const {
+    return getFlatAddressSpace();
+  }
 
   virtual bool collectFlatAddressOperands(SmallVectorImpl<int> &OpIndexes,
                                           Intrinsic::ID IID) const {
@@ -204,8 +210,6 @@ public:
   };
 
   virtual unsigned getAssumedAddrSpace(const Value *V) const { return -1; }
-
-  virtual bool isSingleThreaded() const { return false; }
 
   virtual std::pair<const Value *, unsigned>
   getPredicatedAddrSpace(const Value *V) const {
@@ -315,6 +319,11 @@ public:
 
   virtual bool isLegalICmpImmediate(int64_t Imm) const { return false; }
 
+  virtual bool preferLoopExitWithEqualityComparison(const ICmpInst &,
+                                                    const APInt &) const {
+    return false;
+  }
+
   virtual bool isLegalAddressingMode(Type *Ty, GlobalValue *BaseGV,
                                      int64_t BaseOffset, bool HasBaseReg,
                                      int64_t Scale, unsigned AddrSpace,
@@ -366,6 +375,11 @@ public:
     return false;
   }
 
+  virtual bool isLegalSpeculativeLoad(Type *DataType,
+                                      unsigned AddressSpace) const {
+    return false;
+  }
+
   virtual bool isLegalNTStore(Type *DataType, Align Alignment) const {
     // By default, assume nontemporal memory stores are available for stores
     // that are aligned and have a size that is a power of 2.
@@ -410,7 +424,8 @@ public:
 
   virtual bool isLegalAltInstr(VectorType *VecTy, unsigned Opcode0,
                                unsigned Opcode1,
-                               const SmallBitVector &OpcodeMask) const {
+                               const SmallBitVector &OpcodeMask,
+                               ArrayRef<const Value *> Scalars) const {
     return false;
   }
 
@@ -419,6 +434,13 @@ public:
   }
 
   virtual bool isLegalStridedLoadStore(Type *DataType, Align Alignment) const {
+    return false;
+  }
+
+  virtual bool
+  hasMultiVectorLoadStore(unsigned NumVectors, TTI::MaskSource Mask,
+                          VectorType *VectorTy, bool IsStore,
+                          std::optional<Instruction::CastOps> CastHint) const {
     return false;
   }
 
@@ -563,14 +585,7 @@ public:
     return false;
   }
 
-  virtual TTI::PopcntSupportKind
-  getPopcntSupport(unsigned IntTyWidthInBit) const {
-    return TTI::PSK_Software;
-  }
-
   virtual bool haveFastSqrt(Type *Ty) const { return false; }
-
-  virtual bool haveFastClmul(IntegerType *Ty) const { return false; }
 
   virtual bool isExpensiveToSpeculativelyExecute(const Instruction *I) const {
     return true;
@@ -655,8 +670,8 @@ public:
     return std::nullopt;
   }
 
-  virtual bool
-  shouldMaximizeVectorBandwidth(TargetTransformInfo::RegisterKind K) const {
+  virtual bool shouldMaximizeVectorBandwidth(TargetTransformInfo::VectorKind K,
+                                             Type *ElementTy) const {
     return false;
   }
 
@@ -731,7 +746,9 @@ public:
   virtual InstructionCost getArithmeticInstrCost(
       unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
       TTI::OperandValueInfo Opd1Info, TTI::OperandValueInfo Opd2Info,
-      ArrayRef<const Value *> Args, const Instruction *CxtI = nullptr) const {
+      ArrayRef<const Value *> Args, const Instruction *CtxI = nullptr,
+      const TargetLibraryInfo *TLibInfo = nullptr,
+      ArrayRef<const Value *> Scalars = {}) const {
     // Widenable conditions will eventually lower into constants, so some
     // operations with them will be trivially optimized away.
     auto IsWidenableCondition = [](const Value *V) {
@@ -768,18 +785,20 @@ public:
     return 1;
   }
 
-  virtual InstructionCost getAltInstrCost(VectorType *VecTy, unsigned Opcode0,
-                                          unsigned Opcode1,
-                                          const SmallBitVector &OpcodeMask,
-                                          TTI::TargetCostKind CostKind) const {
+  virtual InstructionCost
+  getAltInstrCost(VectorType *VecTy, unsigned Opcode0, unsigned Opcode1,
+                  const SmallBitVector &OpcodeMask,
+                  TTI::TargetCostKind CostKind,
+                  ArrayRef<const Value *> Scalars) const {
     return InstructionCost::getInvalid();
   }
 
-  virtual InstructionCost
-  getShuffleCost(TTI::ShuffleKind Kind, VectorType *DstTy, VectorType *SrcTy,
-                 TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
-                 VectorType *SubTp, ArrayRef<const Value *> Args = {},
-                 const Instruction *CxtI = nullptr) const {
+  virtual InstructionCost getShuffleCost(
+      TTI::ShuffleKind Kind, VectorType *DstTy, VectorType *SrcTy,
+      TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
+      VectorType *SubTp, ArrayRef<const Value *> Args = {},
+      const Instruction *CtxI = nullptr,
+      TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const {
     return 1;
   }
 
@@ -865,7 +884,7 @@ public:
   virtual InstructionCost getVectorInstrCost(
       unsigned Opcode, Type *Val, TTI::TargetCostKind CostKind, unsigned Index,
       Value *Scalar,
-      ArrayRef<std::tuple<Value *, User *, int>> ScalarUserAndIdx,
+      ArrayRef<std::tuple<Value *, User *, unsigned>> ScalarUserAndIdx,
       TTI::VectorInstrContext VIC = TTI::VectorInstrContext::None) const {
     return 1;
   }
@@ -903,6 +922,22 @@ public:
     return TTI::TCC_Free;
   }
 
+  virtual InstructionCost getBitInsertCost(Type *Base, Type *Val,
+                                           TTI::TargetCostKind CostKind,
+                                           TTI::OperandValueInfo OffsetInfo,
+                                           ArrayRef<const Value *> Args,
+                                           const Instruction *CtxI) const {
+    return 1;
+  }
+
+  virtual InstructionCost getBitExtractCost(Type *Dst, Type *Src,
+                                            TTI::TargetCostKind CostKind,
+                                            TTI::OperandValueInfo OffsetInfo,
+                                            ArrayRef<const Value *> Args,
+                                            const Instruction *CtxI) const {
+    return 1;
+  }
+
   virtual InstructionCost
   getMemoryOpCost(unsigned Opcode, Type *Src, Align Alignment,
                   unsigned AddressSpace, TTI::TargetCostKind CostKind,
@@ -930,14 +965,9 @@ public:
     case Intrinsic::sideeffect:
     case Intrinsic::pseudoprobe:
     case Intrinsic::arithmetic_fence:
-    case Intrinsic::dbg_assign:
-    case Intrinsic::dbg_declare:
-    case Intrinsic::dbg_value:
-    case Intrinsic::dbg_label:
     case Intrinsic::invariant_start:
     case Intrinsic::invariant_end:
     case Intrinsic::launder_invariant_group:
-    case Intrinsic::strip_invariant_group:
     case Intrinsic::is_constant:
     case Intrinsic::lifetime_start:
     case Intrinsic::lifetime_end:
@@ -988,6 +1018,7 @@ public:
     case Intrinsic::vp_gather:
     case Intrinsic::masked_compressstore:
     case Intrinsic::masked_expandload:
+    case Intrinsic::speculative_load:
       return 1;
     }
     return InstructionCost::getInvalid();
@@ -1142,6 +1173,14 @@ public:
     return true;
   }
 
+  virtual TargetTransformInfo::VectorInstrContext getBuildVectorContextHint(
+      ArrayRef<int> Mask, ArrayRef<Value *> Scalars,
+      function_ref<
+          bool(SmallVectorImpl<TargetTransformInfo::BuildVectorUseOp> &)>
+          GatherUseOps) const {
+    return TargetTransformInfo::VectorInstrContext::None;
+  }
+
   virtual bool isElementTypeLegalForScalableVector(Type *Ty) const {
     return true;
   }
@@ -1201,6 +1240,12 @@ public:
     return false;
   }
 
+  virtual bool isProfitableToSinkOperands(Instruction *I,
+                                          SmallVectorImpl<Use *> &Ops,
+                                          const LoopInfo *) const {
+    return isProfitableToSinkOperands(I, Ops);
+  }
+
   virtual bool isVectorShiftByScalarCheap(Type *Ty) const { return false; }
 
   virtual TargetTransformInfo::VPLegalization
@@ -1225,11 +1270,6 @@ public:
   }
 
   virtual unsigned getMaxNumArgs() const { return UINT_MAX; }
-
-  virtual unsigned getNumBytesToPadGlobalArray(unsigned Size,
-                                               Type *ArrayType) const {
-    return 0;
-  }
 
   virtual void collectKernelLaunchBounds(
       const Function &F,
@@ -1429,11 +1469,8 @@ public:
     // any their index is a non-const.
     // If no known dependecies between the pointers cost is calculated as a sum
     // of costs of GEP instructions.
-    for (const Value *V : Ptrs) {
-      const auto *GEP = dyn_cast<GetElementPtrInst>(V);
-      if (!GEP)
-        continue;
-      if (Info.isSameBase() && V != Base) {
+    for (const auto *GEP : make_isa_range<GetElementPtrInst>(Ptrs)) {
+      if (Info.isSameBase() && GEP != Base) {
         if (GEP->hasAllConstantIndices())
           continue;
         Cost += static_cast<const T *>(this)->getArithmeticInstrCost(
@@ -1553,6 +1590,14 @@ public:
       return TargetTTI->getCastInstrCost(
           Opcode, Ty, OpTy, TTI::getCastContextHint(I), CostKind, I);
     }
+    case Instruction::BitInsert:
+      return TargetTTI->getBitInsertCost(Ty, Operands[1]->getType(), CostKind,
+                                         TTI::getOperandInfo(Operands[2]),
+                                         Operands, I);
+    case Instruction::BitExtract:
+      return TargetTTI->getBitExtractCost(Ty, Operands[0]->getType(), CostKind,
+                                          TTI::getOperandInfo(Operands[1]),
+                                          Operands, I);
     case Instruction::Store: {
       auto *SI = cast<StoreInst>(U);
       Type *ValTy = Operands[0]->getType();

@@ -30,6 +30,7 @@
 #include "llvm/Object/SymbolSize.h"
 #include "llvm/Support/Alignment.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/raw_ostream.h"
 
@@ -54,7 +55,8 @@ static bool generateSnippetSetupCode(const ExegesisTarget &ET,
                                      const MCSubtargetInfo *const MSI,
                                      BasicBlockFiller &BBF,
                                      const BenchmarkKey &Key,
-                                     bool GenerateMemoryInstructions) {
+                                     bool GenerateMemoryInstructions,
+                                     bool WarmCaches) {
   bool IsSnippetSetupComplete = true;
   if (GenerateMemoryInstructions) {
     BBF.addInstructions(ET.generateMemoryInitialSetup());
@@ -72,6 +74,8 @@ static bool generateSnippetSetupCode(const ExegesisTarget &ET,
           ET.getAuxiliaryMemoryStartAddress() +
               sizeof(int) *
                   (MemVal.Index + SubprocessMemory::AuxiliaryMemoryOffset)));
+      if (WarmCaches)
+        BBF.addInstructions(ET.generateWarmCache(MM.Address, MemVal.SizeBytes));
     }
     BBF.addInstructions(ET.setStackRegisterToAuxMem());
   }
@@ -225,15 +229,26 @@ ArrayRef<MCRegister> FunctionFiller::getRegistersSetUp() const {
 }
 
 static std::unique_ptr<Module>
-createModule(const std::unique_ptr<LLVMContext> &Context, const DataLayout &DL) {
+createModule(const std::unique_ptr<LLVMContext> &Context,
+             const TargetMachine &TM) {
+  if (const cl::LibraryOptionsContext *C = TM.Options.MCOptions.LibraryOptions)
+    Context->getLibraryOptions().assign(*C);
   auto Mod = std::make_unique<Module>(ModuleID, *Context);
-  Mod->setDataLayout(DL);
+  const Triple &TT = TM.getTargetTriple();
+  Mod->setTargetTriple(TT);
+  StringRef ABIName = TM.Options.MCOptions.getABIName();
+  if (!ABIName.empty()) {
+    Mod->addModuleFlag(Module::Error, "target-abi",
+                       MDString::get(*Context, ABIName));
+  }
+
+  Mod->setDataLayout(DataLayout(TT.computeDataLayout(ABIName)));
   return Mod;
 }
 
 BitVector getFunctionReservedRegs(const TargetMachine &TM) {
   std::unique_ptr<LLVMContext> Context = std::make_unique<LLVMContext>();
-  std::unique_ptr<Module> Module = createModule(Context, TM.createDataLayout());
+  std::unique_ptr<Module> Module = createModule(Context, TM);
   auto MMIWP = std::make_unique<MachineModuleInfoWrapperPass>(&TM);
   MachineFunction &MF = createVoidVoidPtrMachineFunction(
       FunctionID, Module.get(), &MMIWP->getMMI());
@@ -245,10 +260,9 @@ Error assembleToStream(const ExegesisTarget &ET,
                        std::unique_ptr<TargetMachine> TM,
                        ArrayRef<MCRegister> LiveIns, const FillFunction &Fill,
                        raw_pwrite_stream &AsmStream, const BenchmarkKey &Key,
-                       bool GenerateMemoryInstructions) {
+                       bool GenerateMemoryInstructions, bool WarmCaches) {
   auto Context = std::make_unique<LLVMContext>();
-  std::unique_ptr<Module> Module =
-      createModule(Context, TM->createDataLayout());
+  std::unique_ptr<Module> Module = createModule(Context, *TM);
   auto MMIWP = std::make_unique<MachineModuleInfoWrapperPass>(TM.get());
   MachineFunction &MF = createVoidVoidPtrMachineFunction(
       FunctionID, Module.get(), &MMIWP.get()->getMMI());
@@ -291,8 +305,9 @@ Error assembleToStream(const ExegesisTarget &ET,
       Entry.MBB->addLiveIn(Reg);
   }
 
-  const bool IsSnippetSetupComplete = generateSnippetSetupCode(
-      ET, &TM->getMCSubtargetInfo(), Entry, Key, GenerateMemoryInstructions);
+  const bool IsSnippetSetupComplete =
+      generateSnippetSetupCode(ET, &TM->getMCSubtargetInfo(), Entry, Key,
+                               GenerateMemoryInstructions, WarmCaches);
 
   // If the snippet setup is not complete, we disable liveliness tracking. This
   // means that we won't know what values are in the registers.
@@ -321,9 +336,9 @@ Error assembleToStream(const ExegesisTarget &ET,
   ET.addTargetSpecificPasses(PM);
   TPC->printAndVerify("After ExegesisTarget::addTargetSpecificPasses");
   // Adding the following passes:
-  // - postrapseudos: expands pseudo return instructions used on some targets.
+  // - post-ra-pseudos: expands pseudo return instructions used on some targets.
   // - prologepilog: saves and restore callee saved registers.
-  for (const char *PassName : {"postrapseudos", "prolog-epilog"})
+  for (const char *PassName : {"post-ra-pseudos", "prolog-epilog"})
     if (addPass(PM, PassName, *TPC))
       return make_error<Failure>("Unable to add a mandatory pass");
   TPC->setInitialized();
@@ -382,7 +397,10 @@ Expected<ExecutableFunction> ExecutableFunction::create(
   uintptr_t CodeSize = SymbolIt->second;
 
   auto EJITOrErr =
-      orc::LLJITBuilder().setDataLayout(TM->createDataLayout()).create();
+      orc::LLJITBuilder()
+          .setDataLayout(DataLayout(TM->getTargetTriple().computeDataLayout(
+              TM->Options.MCOptions.getABIName())))
+          .create();
   if (!EJITOrErr)
     return EJITOrErr.takeError();
 

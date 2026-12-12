@@ -17,7 +17,8 @@
 #include <cctype>
 #include <cstring>
 
-static const char *CategoryNames[] = {"General", "ControllerAccess", "Session"};
+static const char *CategoryNames[] = {"General", "ControllerAccess", "Session",
+                                      "LoaderAPIs"};
 static_assert(std::size(CategoryNames) == orc_rt_log_Category_Count,
               "CategoryNames array is the wrong size");
 
@@ -26,6 +27,10 @@ static const char *LevelNames[] = {
 };
 static_assert(std::size(LevelNames) == ORC_RT_LOG_LEVEL_COUNT,
               "LevelNames array is the wrong size");
+
+// --- C API Implementation ---
+
+extern "C" {
 
 const char *orc_rt_log_Category_getName(orc_rt_log_Category Cat) noexcept {
   if (Cat < 0 || Cat >= orc_rt_log_Category_Count)
@@ -60,3 +65,5 @@ orc_rt_log_Level orc_rt_log_Level_parse(const char *Str) noexcept {
 
   return -1;
 }
+
+} // extern "C"

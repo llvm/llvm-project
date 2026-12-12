@@ -78,11 +78,6 @@ public:
 
   /// Support LLVM type casting.
   static bool classof(Attribute attr);
-
-  /// Required by DenseMapInfo to create the empty key.
-  static TBAANodeAttr getFromOpaquePointer(const void *pointer) {
-    return TBAANodeAttr(reinterpret_cast<const ImplType *>(pointer));
-  }
 };
 
 // Inline the LLVM generated Linkage enum and utility.
@@ -113,5 +108,17 @@ verifyModuleFlagValue(StringAttr key, Attribute value,
 
 #define GET_ATTRDEF_CLASSES
 #include "mlir/Dialect/LLVMIR/LLVMOpsAttrDefs.h.inc"
+
+namespace mlir {
+namespace LLVM {
+
+/// Canonical name used when attaching LoopAnnotationAttr as a discardable
+/// attribute on operations that do not declare it inherently.
+inline constexpr llvm::StringLiteral getLoopAnnotationAttrName() {
+  return LoopAnnotationAttr::name;
+}
+
+} // namespace LLVM
+} // namespace mlir
 
 #endif // MLIR_DIALECT_LLVMIR_LLVMATTRS_H_

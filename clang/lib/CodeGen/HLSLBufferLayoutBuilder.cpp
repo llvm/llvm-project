@@ -11,7 +11,6 @@
 #include "CodeGenModule.h"
 #include "TargetInfo.h"
 #include "clang/AST/Type.h"
-#include <climits>
 
 //===----------------------------------------------------------------------===//
 // Implementation of constant buffer layout common between DirectX and
@@ -21,7 +20,7 @@
 using namespace clang;
 using namespace clang::CodeGen;
 
-static const CharUnits CBufferRowSize =
+constexpr CharUnits CBufferRowSize =
     CharUnits::fromQuantity(llvm::hlsl::CBufferRowSizeInBytes);
 
 namespace clang {

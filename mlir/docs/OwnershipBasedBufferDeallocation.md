@@ -386,6 +386,14 @@ check whether two MemRef values come from the same allocation at runtime (when
 the `buffer-deallocation-simplification` pass wasn't able to determine it
 statically).
 
+The pass, the `-ownership-based-buffer-deallocation` pass and the
+`-buffer-deallocation-pipeline` take an `allocation-op` option that names an
+operation implementing `AllocationOpInterface`, by default `memref.alloc`. A
+buffer that operation allocates is owned, a buffer any other operation
+allocates is not owned and thus not deallocated, and each deallocation is built
+by the named operation's `buildDealloc`. The allocation ids the lowering
+compares are built by the `getAllocationIdentity` of each buffer's type.
+
 The same lowering of the `bufferization.dealloc` operation is also part of the
 `-convert-bufferization-to-memref` conversion pass which also lowers all the
 other operations of the bufferization dialect.
@@ -399,7 +407,7 @@ it requires allocating auxiliary MemRefs of index values.
 ### Generic Lowering
 
 A library function is generated to avoid code-size blow-up. On a high level, the
-base-memref of all operands is extracted as an index value and stored into
+allocation id of each operand is built as an index value and stored into
 specifically allocated MemRefs and passed to the library function which then
 determines whether they come from the same original allocation. This information
 is needed to avoid double-free situations and to correctly retain the MemRef
@@ -408,7 +416,7 @@ values in the `retained` list.
 **Dealloc Operation Lowering**
 
 This lowering supports all features the dealloc operation has to offer. It
-computes the base pointer of each memref (as an index), stores it in a
+computes the allocation id of each buffer, stores it in a
 new memref helper structure and passes it to the helper function generated
 in `buildDeallocationLibraryFunction`. The results are stored in two lists
 (represented as MemRefs) of booleans passed as arguments. The first list
@@ -482,19 +490,18 @@ allocation and their new ownerships.
 
 The generated function takes two MemRefs of indices and three MemRefs of
 booleans as arguments:
-  * The first argument A should contain the result of the
-  extract_aligned_pointer_as_index operation applied to the MemRefs to be
-  deallocated
-  * The second argument B should contain the result of the
-  extract_aligned_pointer_as_index operation applied to the MemRefs to be
-  retained
+  * The first argument A should contain the allocation ids of the buffers to
+  be deallocated (for MemRefs, the result of the
+  extract_aligned_pointer_as_index operation)
+  * The second argument B should contain the allocation ids of the buffers to
+  be retained
   * The third argument C should contain the conditions as passed directly
   to the deallocation operation.
   * The fourth argument D is used to pass results to the caller. Those
   represent the condition under which the MemRef at the corresponding
   position in A should be deallocated.
   * The fifth argument E is used to pass results to the caller. It
-  provides the ownership value corresponding the the MemRef at the same
+  provides the ownership value corresponding to the MemRef at the same
   position in B
 
 This helper function is supposed to be called once for each

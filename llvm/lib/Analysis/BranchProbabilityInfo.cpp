@@ -11,9 +11,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Analysis/BranchProbabilityInfo.h"
+#include "AnalysisOptions.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Analysis/ConstantFolding.h"
 #include "llvm/Analysis/CycleAnalysis.h"
 #include "llvm/Analysis/PostDominators.h"
@@ -37,7 +39,6 @@
 #include "llvm/Pass.h"
 #include "llvm/Support/BranchProbability.h"
 #include "llvm/Support/Casting.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
@@ -47,15 +48,6 @@
 using namespace llvm;
 
 #define DEBUG_TYPE "branch-prob"
-
-static cl::opt<bool> PrintBranchProb(
-    "print-bpi", cl::init(false), cl::Hidden,
-    cl::desc("Print the branch probability info."));
-
-static cl::opt<std::string> PrintBranchProbFuncName(
-    "print-bpi-func-name", cl::Hidden,
-    cl::desc("The option to specify the name of the function "
-             "whose branch probability info is printed."));
 
 INITIALIZE_PASS_BEGIN(BranchProbabilityInfoWrapperPass, "branch-prob",
                       "Branch Probability Analysis", false, true)
@@ -294,10 +286,6 @@ bool BPIConstruction::calcMetadataWeights(const BasicBlock *BB) {
   // Check that the number of successors is manageable.
   assert(TI->getNumSuccessors() < UINT32_MAX && "Too many successors");
 
-  // Build up the final weights that will be used in a temporary buffer.
-  // Compute the sum of all weights to later decide whether they need to
-  // be scaled to fit in 32 bits.
-  uint64_t WeightSum = 0;
   SmallVector<uint32_t, 2> Weights;
   SmallVector<unsigned, 2> UnreachableIdxs;
   SmallVector<unsigned, 2> ReachableIdxs;
@@ -305,7 +293,6 @@ bool BPIConstruction::calcMetadataWeights(const BasicBlock *BB) {
   extractBranchWeights(WeightsNode, Weights);
   auto Succs = succ_begin(TI);
   for (unsigned I = 0, E = Weights.size(); I != E; ++I) {
-    WeightSum += Weights[I];
     auto EstimatedWeight = getEstimatedEdgeWeight({BB, *Succs++});
     if (EstimatedWeight &&
         *EstimatedWeight <= static_cast<uint32_t>(BlockExecWeight::UNREACHABLE))
@@ -315,31 +302,13 @@ bool BPIConstruction::calcMetadataWeights(const BasicBlock *BB) {
   }
   assert(Weights.size() == TI->getNumSuccessors() && "Checked above");
 
-  // If the sum of weights does not fit in 32 bits, scale every weight down
-  // accordingly.
-  uint64_t ScalingFactor =
-      (WeightSum > UINT32_MAX) ? WeightSum / UINT32_MAX + 1 : 1;
-
-  if (ScalingFactor > 1) {
-    WeightSum = 0;
-    for (unsigned I = 0, E = TI->getNumSuccessors(); I != E; ++I) {
-      Weights[I] /= ScalingFactor;
-      WeightSum += Weights[I];
-    }
-  }
-  assert(WeightSum <= UINT32_MAX &&
-         "Expected weights to scale down to 32 bits");
-
-  if (WeightSum == 0 || ReachableIdxs.size() == 0) {
-    for (unsigned I = 0, E = TI->getNumSuccessors(); I != E; ++I)
-      Weights[I] = 1;
-    WeightSum = TI->getNumSuccessors();
-  }
+  // If all successors are unreachable, all edges are equally likely.
+  if (ReachableIdxs.empty())
+    fill(Weights, 1);
 
   // Set the probability.
-  SmallVector<BranchProbability, 2> BP;
-  for (unsigned I = 0, E = TI->getNumSuccessors(); I != E; ++I)
-    BP.push_back({ Weights[I], static_cast<uint32_t>(WeightSum) });
+  SmallVector<BranchProbability> BP =
+      BranchProbabilityInfo::getEdgeProbabilitiesFromWeights(Weights);
 
   // Examine the metadata against unreachable heuristic.
   // If the unreachable heuristic is more strong then we use it for this edge.
@@ -528,18 +497,19 @@ computeUnlikelySuccessors(const BasicBlock *BB, const CycleInfo &CI, CycleRef C,
       if (!CmpLHSConst || !llvm::is_contained(successors(BB), B))
         continue;
       // First collapse InstChain
+      // Pass the Instruction when folding to access the denormal_fpenv.
       const DataLayout &DL = BB->getDataLayout();
       for (Instruction *I : llvm::reverse(InstChain)) {
-        CmpLHSConst = ConstantFoldBinaryOpOperands(
-            I->getOpcode(), CmpLHSConst, cast<Constant>(I->getOperand(1)), DL);
+        CmpLHSConst = ConstantFoldInstOperands(
+            I, {CmpLHSConst, cast<Constant>(I->getOperand(1))}, DL);
         if (!CmpLHSConst)
           break;
       }
       if (!CmpLHSConst)
         continue;
       // Now constant-evaluate the compare
-      Constant *Result = ConstantFoldCompareInstOperands(
-          Cmp->getPredicate(), CmpLHSConst, CmpConst, DL);
+      Constant *Result =
+          ConstantFoldInstOperands(Cmp, {CmpLHSConst, CmpConst}, DL);
       // If the result means we don't branch to the block then that block is
       // unlikely.
       if (Result && ((Result->isNullValue() && B == BI->getSuccessor(0)) ||
@@ -664,10 +634,9 @@ std::optional<uint32_t>
 BPIConstruction::getInitialEstimatedBlockWeight(const BasicBlock *BB) {
   // Returns true if \p BB has call marked with "NoReturn" attribute.
   auto hasNoReturn = [&](const BasicBlock *BB) {
-    for (const auto &I : reverse(*BB))
-      if (const CallInst *CI = dyn_cast<CallInst>(&I))
-        if (CI->hasFnAttr(Attribute::NoReturn))
-          return true;
+    for (const auto &CI : make_isa_range<CallInst>(reverse(*BB)))
+      if (CI.hasFnAttr(Attribute::NoReturn))
+        return true;
 
     return false;
   };
@@ -690,10 +659,9 @@ BPIConstruction::getInitialEstimatedBlockWeight(const BasicBlock *BB) {
     return static_cast<uint32_t>(BlockExecWeight::UNWIND);
 
   // Check if the block contains 'cold' call.
-  for (const auto &I : *BB)
-    if (const CallInst *CI = dyn_cast<CallInst>(&I))
-      if (CI->hasFnAttr(Attribute::Cold))
-        return static_cast<uint32_t>(BlockExecWeight::COLD);
+  for (const auto &CI : make_isa_range<CallInst>(*BB))
+    if (CI.hasFnAttr(Attribute::Cold))
+      return static_cast<uint32_t>(BlockExecWeight::COLD);
 
   return std::nullopt;
 }
@@ -1111,6 +1079,33 @@ BranchProbabilityInfo::getEdgeProbability(const BasicBlock *Src,
   return Prob;
 }
 
+SmallVector<BranchProbability>
+BranchProbabilityInfo::getEdgeProbabilitiesFromWeights(
+    ArrayRef<uint32_t> Weights) {
+  // If the sum of weights does not fit in 32 bits, scale every weight down
+  // accordingly.
+  SmallVector<uint32_t> ScaledWeights(Weights);
+  uint64_t WeightSum = sum_of(ScaledWeights, uint64_t(0));
+  if (WeightSum > UINT32_MAX) {
+    uint64_t ScalingFactor = WeightSum / UINT32_MAX + 1;
+    for (uint32_t &Weight : ScaledWeights)
+      Weight /= ScalingFactor;
+    WeightSum = sum_of(ScaledWeights, uint64_t(0));
+  }
+
+  assert(WeightSum <= UINT32_MAX &&
+         "Expected weights to scale down to 32 bits");
+
+  if (WeightSum == 0) {
+    fill(ScaledWeights, 1);
+    WeightSum = ScaledWeights.size();
+  }
+
+  return map_to_vector(ScaledWeights, [WeightSum](uint32_t Weight) {
+    return BranchProbability(Weight, static_cast<uint32_t>(WeightSum));
+  });
+}
+
 /// Set the edge probability for all edges at once.
 void BranchProbabilityInfo::setEdgeProbability(
     const BasicBlock *Src, ArrayRef<BranchProbability> Probs) {
@@ -1201,8 +1196,9 @@ void BranchProbabilityInfo::calculate(const Function &F,
   EdgeStarts.clear();
   BPIConstruction(*this).calculate(F, CycleI, TLI, DT, PDT);
 
-  if (PrintBranchProb && (PrintBranchProbFuncName.empty() ||
-                          F.getName() == PrintBranchProbFuncName)) {
+  const AnalysisOptions &Opts = getAnalysisOptions(F);
+  if (Opts.print_bpi && (Opts.print_bpi_func_name.empty() ||
+                         F.getName() == Opts.print_bpi_func_name)) {
     print(dbgs());
   }
 }
