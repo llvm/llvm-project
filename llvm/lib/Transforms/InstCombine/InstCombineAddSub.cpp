@@ -2358,6 +2358,12 @@ Value *InstCombinerImpl::OptimizePointerDifference(Value *LHS, Value *RHS,
   bool RewriteGEPs = !Base.LHSGEPs.empty() && !Base.RHSGEPs.empty();
 
   Type *IdxTy = DL.getIndexType(LHS->getType());
+
+  // Pointer differences are computed at index width. Do not use that
+  // result when the subtraction can observe bits outside the index width.
+  if (Ty->getScalarSizeInBits() > IdxTy->getScalarSizeInBits())
+    return nullptr;
+
   Value *Result = EmitGEPOffsets(Base.LHSGEPs, Base.LHSNW, IdxTy, RewriteGEPs);
   Value *Offset2 = EmitGEPOffsets(Base.RHSGEPs, Base.RHSNW, IdxTy, RewriteGEPs);
 
