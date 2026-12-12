@@ -279,7 +279,7 @@ BinarySection::reorderRelocations(bool Inplace) const {
     Relocation NewRel(Rel);
     uint64_t RelOffset = RelAddr - BD->getAddress();
     NewRel.Offset = BD->getOutputOffset() + RelOffset;
-    assert(NewRel.Offset < getSize());
+    assert((!Inplace || NewRel.Offset < getSize()) && "offset outside section");
     LLVM_DEBUG({
       dbgs() << "BOLT-DEBUG: moving ";
       Rel.print(dbgs(), BC.getRelocationHandler());
@@ -304,8 +304,8 @@ void BinarySection::reorderContents(const std::vector<BinaryData *> &Order,
   const char *Src = Contents.data();
   LLVM_DEBUG(dbgs() << "BOLT-DEBUG: reorderContents for " << Name << "\n");
   for (BinaryData *BD : Order) {
-    assert((BD->isMoved() || !Inplace) && !BD->isJumpTable());
-    assert(BD->isAtomic() && BD->isMoveable());
+    assert(BD->isAtomic() && !BD->isJumpTable());
+    assert(Inplace || BD->isMoveable());
     const uint64_t SrcOffset = BD->getAddress() - getAddress();
     assert(SrcOffset < Contents.size());
     assert(SrcOffset == BD->getOffset());
@@ -314,6 +314,11 @@ void BinarySection::reorderContents(const std::vector<BinaryData *> &Order,
     LLVM_DEBUG(dbgs() << "BOLT-DEBUG: " << BD->getName() << " @ " << OS.tell()
                       << "\n");
     OS.write(&Src[SrcOffset], BD->getOutputSize());
+  }
+  if (Inplace) {
+    assert(OS.tell() == getSize() && "in-place layout must cover the section");
+    updateContents(copyByteArray(OS.str()), OS.tell());
+    return;
   }
   if (Relocations.empty()) {
     // If there are no existing relocations, tack a phony one at the end

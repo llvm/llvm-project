@@ -14,6 +14,7 @@
 #include "bolt/Core/BinarySection.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Regex.h"
+#include <algorithm>
 
 using namespace llvm;
 using namespace bolt;
@@ -131,4 +132,21 @@ BinaryData::BinaryData(MCSymbol &Symbol, uint64_t Address, uint64_t Size,
     : Section(&Section), Address(Address), Size(Size), Alignment(Alignment),
       Flags(Flags), OutputSection(&Section), OutputOffset(getOffset()) {
   Symbols.push_back(&Symbol);
+}
+
+BinaryData *BinaryDataUnion::getRootUnion(BinaryData *BD) {
+  BinaryData *&Parent = BinaryDataUnionMap.try_emplace(BD, BD).first->second;
+  if (Parent != BD)
+    Parent = getRootUnion(Parent);
+  return Parent;
+}
+
+void BinaryDataUnion::merge(BinaryData *BD1, BinaryData *BD2) {
+  auto *Root1 = getRootUnion(BD1);
+  auto *Root2 = getRootUnion(BD2);
+
+  if (Root1->getAddress() < Root2->getAddress())
+    BinaryDataUnionMap[Root2] = Root1;
+  else
+    BinaryDataUnionMap[Root1] = Root2;
 }

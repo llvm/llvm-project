@@ -104,6 +104,7 @@ extern cl::list<std::string> PrintOnly;
 extern cl::opt<std::string> PrintOnlyFile;
 extern cl::list<std::string> ReorderData;
 extern cl::opt<bolt::ReorderFunctions::ReorderType> ReorderFunctions;
+extern cl::opt<bool> ReorderInplace;
 extern cl::opt<bool> SimplifyRODataLoads;
 extern cl::opt<bool> TerminalHLT;
 extern cl::opt<bool> TerminalTrap;
@@ -3463,6 +3464,15 @@ void RewriteInstance::handleRelocation(const SectionRef &RelocatedSection,
 
   const bool IsToCode = ReferencedSection && ReferencedSection->isText();
 
+  // Keep both sections in place to preserve the displacement.
+  if (opts::ReorderInplace && !IsFromCode && !IsToCode &&
+      RH.isPCRelative(RType)) {
+    if (auto Source = BC->getSectionForAddress(Rel.getOffset()))
+      BC->SectionsWithPCRelativeDataRefs.insert(&*Source);
+    if (ReferencedSection)
+      BC->SectionsWithPCRelativeDataRefs.insert(&*ReferencedSection);
+  }
+
   // Special handling of PC-relative relocations.
   if (IsX86 && RH.isPCRelative(RType)) {
     if (!IsFromCode && IsToCode) {
@@ -6036,7 +6046,8 @@ void RewriteInstance::updateELFSymbolTable(
         BinaryData *BD = opts::ReorderData.empty()
                              ? nullptr
                              : BC->getBinaryDataAtAddress(Symbol.st_value);
-        if (BD && BD->isMoved() && !BD->isJumpTable()) {
+        if (BD && BD->isMoved() && !BD->isJumpTable() &&
+            Symbol.getType() != ELF::STT_SECTION) {
           assert((!BD->getSize() || !Symbol.st_size ||
                   Symbol.st_size == BD->getSize()) &&
                  "sizes must match");
