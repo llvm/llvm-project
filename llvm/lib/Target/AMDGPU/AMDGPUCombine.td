@@ -347,6 +347,20 @@ def fold_carry_into_addsub_combines : GICombineGroup<[
   fold_sub_into_usube
 ]>;
 
+// (G_UBFX i32:$src, 0, $width) -> (G_AND $src, (-1 >> (32 - $width)))
+//
+// Extracting starting at bit 0 is a zero-extend in register, aka an AND. This
+// matches SDAG's combine on BFE and allows some AND-related combines. ALl the
+// SUBs and LSHRs will be constant-folded here.
+// This doesn't match 64-bit UBFE since that would require a 64-bit AND mask.
+def ubfx_lsb0_to_and : GICombineRule<
+  (defs root:$dst),
+  (match (G_CONSTANT $width, $imm),
+         (G_UBFX i32:$dst, $src, 0, $width)),
+  (apply (G_SUB $amt, (GITypeOf<"$dst"> 32), $width),
+         (G_LSHR $mask, (GITypeOf<"$dst"> -1), $amt),
+         (G_AND $dst, $src, $mask))>;
+
 let Predicates = [Has16BitInsts, NotHasMed3_16] in {
 // For gfx8, expand f16-fmed3-as-f32 into a min/max f16 sequence. This
 // saves one instruction compared to the promotion.
@@ -411,7 +425,7 @@ def AMDGPUPostLegalizerCombiner: GICombiner<
    sign_extension_in_reg, smulu64, trunc_lshr16_to_unmerge,
    binop_s64_with_s32_mask_combines, combine_or_s64_s32,
    fold_carry_into_addsub_combines, simplify_demanded_bits,
-   bfe_constant_offset_combines]> {
+   bfe_constant_offset_combines, ubfx_lsb0_to_and]> {
   let CombineAllMethodName = "tryCombineAllImpl";
 }
 
