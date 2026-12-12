@@ -12,14 +12,17 @@
 //===----------------------------------------------------------------------===//
 
 #include "copyprof_allocator.h"
+#include "copyprof_flags.h"
 #include "copyprof_interceptors.h"
 #include "copyprof_interface_internal.h"
 #include "copyprof_per_object_state.h"
+#include "copyprof_report_backend.h"
+#include "copyprof_report_sink.h"
 #include "copyprof_reporting.h"
 #include "copyprof_shadow.h"
 #include "copyprof_state.h"
+#include "copyprof_stderr_backend.h"
 #include "sanitizer_common/sanitizer_common.h"
-#include "sanitizer_common/sanitizer_flags.h"
 #include "sanitizer_common/sanitizer_internal_defs.h"
 
 using namespace __copyprof;
@@ -38,6 +41,8 @@ static void CheckUnwind() {
   trace.Print();
 }
 
+static ReportBackend* CreateReportBackend() { return StderrBackend::Create(); }
+
 static void Initialize() {
   if (LIKELY(copyprof_is_initialized))
     return;
@@ -46,16 +51,26 @@ static void Initialize() {
         "BUG: CopyProf Initialize() must not call itself.");
   copyprof_init_is_running = true;
   CacheBinaryName();
+  InitializeFlags();
   // CopyProf uses interception so ensure we're not statically linked.
   __interception::DoesNotSupportStaticLinking();
   SetCheckUnwindCallback(&CheckUnwind);
   InitializePlatformEarly();
-  SetCommonFlagsDefaults();
-  InitializeCommonFlags();
   InitializeInterceptors();
   InitializeShadowMemory();
   InitializePerObjectTracking();
   InitializeCopyProfAllocator();
+  EnableBackgroundFlushing(CreateReportBackend());
+  // Threads generally return their report buffers to the sink when they exit or
+  // when their buffers are full. If they keep running past `atexit` handlers,
+  // those reports will be lost.
+  // Whichever thread invokes `exit()` (typically the main thread) executes the
+  // `atexit` handlers without running its thread-local destructors first, so
+  // return its buffer explicitly before disabling background flushing.
+  Atexit([]() {
+    ReturnCurrentThreadReportBuffer();
+    DisableBackgroundFlushing();
+  });
   copyprof_init_is_running = false;
   copyprof_is_initialized = true;
 }
