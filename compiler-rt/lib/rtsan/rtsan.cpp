@@ -13,6 +13,7 @@
 #include "rtsan/rtsan_diagnostics.h"
 #include "rtsan/rtsan_flags.h"
 #include "rtsan/rtsan_interceptors.h"
+#include "rtsan/rtsan_mutex_priority.h"
 #include "rtsan/rtsan_stats.h"
 #include "rtsan/rtsan_suppressions.h"
 
@@ -76,6 +77,22 @@ static void OnViolation(const BufferedStackTrace &stack,
   }
 }
 
+void __rtsan::ReportPriorityInversion(ThreadID owner_thread, int owner_priority,
+                                      ThreadID requester_thread,
+                                      int requester_priority) {
+  if (GetInitializationState() == InitializationState::Initializing)
+    return;
+
+  __rtsan_ensure_initialized();
+  GET_CALLER_PC_BP;
+  CHECK(owner_priority < requester_priority);
+  ExpectNotRealtime(GetContextForThisThread(),
+                    {DiagnosticsInfoType::PriorityInversion,
+                     "pthread_mutex_lock", pc, bp, owner_priority,
+                     requester_priority, owner_thread, requester_thread},
+                    OnViolation);
+}
+
 extern "C" {
 
 SANITIZER_INTERFACE_ATTRIBUTE void __rtsan_init() {
@@ -85,6 +102,7 @@ SANITIZER_INTERFACE_ATTRIBUTE void __rtsan_init() {
   SanitizerToolName = "RealtimeSanitizer";
   CacheBinaryName();
   InitializeFlags();
+  InitializeMutexPriority();
   __sanitizer_set_report_path(common_flags()->log_path);
 
   InitializePlatformEarly();

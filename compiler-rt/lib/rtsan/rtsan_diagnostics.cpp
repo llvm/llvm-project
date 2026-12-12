@@ -45,6 +45,8 @@ static const char *GetErrorTypeStr(const DiagnosticsInfo &info) {
     return "unsafe-library-call";
   case DiagnosticsInfoType::BlockingCall:
     return "blocking-call";
+  case DiagnosticsInfoType::PriorityInversion:
+    return "priority-inverted";
   }
   CHECK(false);
   return "(unknown error)";
@@ -72,6 +74,15 @@ static void PrintReason(const Decorator &decorator,
     Printf("Call to blocking function "
            "`%s%s%s` in real-time context!",
            decorator.FunctionName(), info.func_name, decorator.Reason());
+    break;
+  }
+  case DiagnosticsInfoType::PriorityInversion: {
+    Printf("Thread %u with priority %d attempted to lock `%s%s%s` held by "
+           "thread %u with priority %d in real-time context!",
+           static_cast<unsigned>(info.requester_thread),
+           info.requester_priority, decorator.FunctionName(), info.func_name,
+           decorator.Reason(), static_cast<unsigned>(info.owner_thread),
+           info.owner_priority);
     break;
   }
   }

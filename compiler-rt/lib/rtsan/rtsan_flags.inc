@@ -18,6 +18,13 @@
 
 RTSAN_FLAG(bool, halt_on_error, true, "Exit after first reported error.")
 RTSAN_FLAG(bool, print_stats_on_exit, false, "Print stats on exit.")
+RTSAN_FLAG(bool, detect_priority_inversion, false,
+           "Detect when a real-time thread synchronizes with a lower "
+           "priority thread.")
+RTSAN_FLAG(int, priority_inversion_map_entry_count, 256,
+           "Initial number of map entries reserved for priority inversion "
+           "detection. Should correspond to max number of concurrently locked "
+           "mutexes")
 RTSAN_FLAG(const char *, suppressions, "", "Suppressions file name.")
 RTSAN_FLAG(bool, suppress_equal_stacks, true,
            "Suppress a report if we've already output another report "

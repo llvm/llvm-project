@@ -20,6 +20,7 @@
 
 #include "interception/interception.h"
 #include "rtsan/rtsan.h"
+#include "rtsan/rtsan_mutex_priority.h"
 
 #if SANITIZER_APPLE
 #include <libkern/OSAtomic.h>
@@ -46,6 +47,7 @@
 #include <unistd.h>
 
 using namespace __sanitizer;
+using namespace __rtsan;
 
 namespace {
 struct DlsymAlloc : public DlSymAllocator<DlsymAlloc> {
@@ -753,13 +755,25 @@ INTERCEPTOR(int, pthread_create, pthread_t *thread, const pthread_attr_t *attr,
 }
 
 INTERCEPTOR(int, pthread_mutex_lock, pthread_mutex_t *mutex) {
+  const LockActionInfo context = BeforeLockAction(mutex);
   __rtsan_notify_intercepted_call("pthread_mutex_lock");
-  return REAL(pthread_mutex_lock)(mutex);
+  const int result = REAL(pthread_mutex_lock)(mutex);
+  AfterLockAction(mutex, result, context);
+  return result;
 }
 
 INTERCEPTOR(int, pthread_mutex_unlock, pthread_mutex_t *mutex) {
   __rtsan_notify_intercepted_call("pthread_mutex_unlock");
-  return REAL(pthread_mutex_unlock)(mutex);
+
+  // TODO: Potential race condition here?
+  //   imagine we have:
+  //   threadB -> Unlock(M) - hits pthread_mutex_unlock and succeeds
+  //   threadA -> Lock(M)  - goes into BeforeLockAction
+  //   BeforeLockAction has stale info about threadB
+  //   may have to lock the map lock before this call?
+  const int result = REAL(pthread_mutex_unlock)(mutex);
+  AfterMutexUnlock(mutex, result);
+  return result;
 }
 
 INTERCEPTOR(int, pthread_join, pthread_t thread, void **value_ptr) {

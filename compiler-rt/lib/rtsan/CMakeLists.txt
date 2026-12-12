@@ -6,6 +6,7 @@ set(RTSAN_CXX_SOURCES
   rtsan_diagnostics.cpp
   rtsan_flags.cpp
   rtsan_interceptors_posix.cpp
+  rtsan_mutex_priority.cpp
   rtsan_stats.cpp
   rtsan_suppressions.cpp
   )
@@ -21,6 +22,7 @@ set(RTSAN_HEADERS
   rtsan_diagnostics.h
   rtsan_flags.h
   rtsan_flags.inc
+  rtsan_mutex_priority.h
   rtsan_stats.h
   rtsan_suppressions.h
   )
