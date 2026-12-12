@@ -6431,7 +6431,7 @@ KnownFPClass SelectionDAG::computeKnownFPClass(SDValue Op,
                                 InterestedClasses, Depth + 1);
     FPClassTest AssertedClasses =
         static_cast<FPClassTest>(Op->getConstantOperandVal(1));
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & ~AssertedClasses);
+    Known.knownNot(AssertedClasses);
     break;
   }
   case ISD::EXTRACT_SUBVECTOR: {

@@ -1478,11 +1478,11 @@ void GISelValueTracking::computeKnownFPClass(Register R,
     KnownFPClass Known2;
     computeKnownFPClass(LHS, DemandedElts, InterestedClasses & FilterLHS, Known,
                         Depth + 1);
-    Known.setKnownFPClasses(Known.getKnownFPClasses() & FilterLHS);
+    Known.knownNot(~FilterLHS);
 
     computeKnownFPClass(RHS, DemandedElts, InterestedClasses & FilterRHS,
                         Known2, Depth + 1);
-    Known2.setKnownFPClasses(Known2.getKnownFPClasses() & FilterRHS);
+    Known2.knownNot(~FilterRHS);
 
     Known |= Known2;
     break;
@@ -2063,7 +2063,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
 
     if (LHS == RHS && isGuaranteedNotToBeUndef(LHS, MRI, Depth + 1)) {
       // X / X is always exactly 1.0 or a NaN.
-      Known.setKnownFPClasses(fcPosNormal | fcNan);
+      Known = fcPosNormal | fcNan;
 
       if (!WantNan)
         break;
@@ -2472,9 +2472,9 @@ KnownFPClass GISelValueTracking::computeKnownFPClass(
       computeKnownFPClass(R, DemandedElts, InterestedClasses, Depth);
 
   if (Flags & MachineInstr::MIFlag::FmNoNans)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcNan);
+    Result.knownNot(fcNan);
   if (Flags & MachineInstr::MIFlag::FmNoInfs)
-    Result.setKnownFPClasses(Result.getKnownFPClasses() & ~fcInf);
+    Result.knownNot(fcInf);
   return Result;
 }
 

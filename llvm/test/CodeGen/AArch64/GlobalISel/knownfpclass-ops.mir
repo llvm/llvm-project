@@ -1753,7 +1753,7 @@ body:             |
   ; CHECK-NEXT: %pos_snan_vec:_ FPClasses:(snan) SignBitKnown:0
   ; CHECK-NEXT: %load:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %pos_vec:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
-  ; CHECK-NEXT: %vec:_ FPClasses:(snan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %vec:_ FPClasses:(snan pinf pzero psub pnorm) SignBitKnown:0
   ; CHECK-NEXT: %reduce:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
   ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF

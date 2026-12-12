@@ -182,7 +182,7 @@ KnownFPClass KnownFPClass::canonicalize(const KnownFPClass &KnownSrc,
 
   // Canonicalize may flush denormals to zero, so we have to consider the
   // denormal mode to preserve known-not-0 knowledge.
-  Known.setKnownFPClasses(KnownSrc.getKnownFPClasses() | fcZero | fcQNan);
+  Known = KnownSrc | fcZero | fcQNan;
 
   // Stronger version of propagateNaN
   // Canonicalize is guaranteed to quiet signaling nans.
@@ -1775,7 +1775,7 @@ KnownFPClass KnownFPClass::ldexp(const KnownFPClass &KnownSrc_,
   if (ConstantRangeExpMin.isZero() && ConstantRangeExpMax.isZero()) {
     // ldexp(x, 0) -> x
     // Here we make sure to properly propagate sNaN and denormals.
-    Known.setKnownFPClasses(KnownSrc.getKnownFPClasses() | fcNan);
+    Known = KnownSrc | fcNan;
     Known.propagateNonNaN(KnownSrc);
     return applyOutputDenormalMode(Known, Mode);
   }
