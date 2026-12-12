@@ -142,8 +142,8 @@ static std::pair<Type *, bool> computeRecurrenceType(Instruction *Exit,
 
 /// Collect cast instructions that can be ignored in the vectorizer's cost
 /// model, given a reduction exit value and the minimal type in which the
-// reduction can be represented. Also search casts to the recurrence type
-// to find the minimum width used by the recurrence.
+/// reduction can be represented. Also search casts to the recurrence type
+/// to find the minimum width used by the recurrence.
 static void collectCastInstrs(Loop *TheLoop, Instruction *Exit,
                               Type *RecurrenceType,
                               SmallPtrSetImpl<Instruction *> &Casts,
@@ -175,6 +175,14 @@ static void collectCastInstrs(Loop *TheLoop, Instruction *Exit,
             SrcTy->getScalarSizeInBits() <
                 MinWidthCastToRecurTy->getScalarSizeInBits())
           MinWidthCastToRecurTy = SrcTy;
+
+        // Also mark FP casts that convert back to recurrence type as ignorable.
+        // This handles fptrunc in patterns like: fpext half->float, op, fptrunc
+        // float->half
+        if ((isa<FPExtInst>(Cast) || isa<FPTruncInst>(Cast)) &&
+            cast<FPMathOperator>(Cast)->hasAllowReassoc()) {
+          Casts.insert(Cast);
+        }
         continue;
       }
     }
@@ -1049,6 +1057,11 @@ RecurrenceDescriptor::isRecurrenceInstr(Loop *L, PHINode *OrigPhi,
     return InstDesc(Kind == RecurKind::FAdd ||
                         Kind == RecurKind::FAddChainWithSubs,
                     I, I->hasAllowReassoc() ? nullptr : I);
+  case Instruction::FPExt:
+  case Instruction::FPTrunc:
+    if (!isFloatingPointRecurrenceKind(Kind))
+      return InstDesc(false, I);
+    return InstDesc(I, Prev.getRecKind(), Prev.getExactFPMathInst());
   case Instruction::Select:
     if (isSubRecurrenceKind(Kind) || Kind == RecurKind::FAdd ||
         Kind == RecurKind::FMul || Kind == RecurKind::Add ||
