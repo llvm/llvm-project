@@ -5781,7 +5781,13 @@ add_fp_unittest(
   DEPENDS
     libc.hdr.errno_macros
     libc.hdr.fenv_macros
+    libc.hdr.stdint_proxy
     libc.src.math.pow
+    libc.src.__support.FPUtil.fp_bits
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.optimization
+    libc.src.__support.math.pow_double_eval
+    libc.src.__support.math.pow_double_eval_fast
 )
 
 # TODO: Re-enable the test for GPU.

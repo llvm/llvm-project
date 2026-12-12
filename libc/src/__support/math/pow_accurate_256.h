@@ -17,14 +17,13 @@
 #include "src/__support/CPP/bit.h"
 #include "src/__support/FPUtil/dyadic_float.h"
 #include "src/__support/big_int.h"
-#include "src/__support/common.h"
 #include "src/__support/frac128.h"
 #include "src/__support/frac256.h"
 #include "src/__support/frac64.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/optimization.h"
-#include "src/__support/math/pow_utils.h"
+#include "src/__support/math/log_constants.h"
 #include "src/__support/math_extras.h"
 #include "src/__support/sign.h"
 
@@ -33,6 +32,7 @@ namespace math {
 namespace pow_internal {
 
 using DFloat256 = typename fputil::DyadicFloat<256>;
+using log_internal::RD_SMALL_K;
 
 // Lookup table for -log2(R_1[i]) for i = 0..16 as Frac256 (lsb = 2^-255),
 // where R_1[i] = RD_SMALL_K[i] * 2^-6.

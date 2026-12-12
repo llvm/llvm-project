@@ -200,10 +200,15 @@ add_header_library(
   HDRS
     double_double.h
   DEPENDS
-    libc.src.__support.common
+    libc.src.__support.CPP.bit
+    libc.src.__support.CPP.type_traits
     libc.src.__support.number_pair
+    libc.src.__support.macros.attributes
+    libc.src.__support.macros.config
     libc.src.__support.macros.optimization
     libc.src.__support.macros.properties.cpu_features
+    .fp_bits
+    .fp_bitwise
     .multiply_add
 )
 

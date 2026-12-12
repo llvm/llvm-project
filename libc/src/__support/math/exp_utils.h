@@ -36,37 +36,53 @@
 namespace LIBC_NAMESPACE_DECL {
 
 // Rounding tests for 2^hi * (mid + lo) when the output might be denormal. We
-// assume further that 1 <= mid < 2, mid + lo < 2, and |lo| << mid.
-// Notice that, if 0 < x < 2^-1022,
-//   double(2^-1022 + x) - 2^-1022 = double(x).
+// assume further that hi is in [-1077, -1022], 0.5 <= |mid| < 2 (with
+// mid < 0 iff is_neg), |mid + lo| < 2, and |lo| << |mid|.
+// Notice that, if |x| < 2^-1022,
+//   double(+-2^-1022 + x) - (+-2^-1022) = double(x).
 // So if we scale x up by 2^1022, we can use
-//   double(1.0 + 2^1022 * x) - 1.0 to test how x is rounded in denormal range.
+//   double(+-1.0 + 2^1022 * x) - (+-1.0)
+// to test how x is rounded in denormal range.
 template <bool SKIP_ZIV_TEST = false>
 LIBC_INLINE constexpr cpp::optional<double>
-ziv_test_denorm(int hi, double mid, double lo, double err) {
-  // Scaling factor = 1/(min normal number) = 2^1022
-  int scale_up = hi + 1022;
-  double mid_hi = fputil::scale_exp2(mid, scale_up);
-  double lo_scaled = (lo != 0.0) ? fputil::scale_exp2(lo, scale_up) : 0.0;
+ziv_test_denorm(int hi, double mid, double lo, double err,
+                bool is_neg = false) {
+  using FPBits = fputil::FPBits<double>;
+
+  // Scaling factor = 2^(hi + 1022), with biased exponent hi + 1022 + 1023.
+  uint64_t scale_u = static_cast<uint64_t>(hi + 2045) << FPBits::FRACTION_LEN;
+  double exp_scale = cpp::bit_cast<double>(scale_u);
+
+  double mid_hi = mid * exp_scale;
+  double lo_scaled = lo * exp_scale;
 
   double extra_factor = 0.0;
   int scale_down = -1022;
 
-  // Result is denormal if (mid_hi + lo_scale < 1.0).
-  if ((1.0 - mid_hi) > lo_scaled) {
-    // Extra rounding step is needed, which adds more rounding errors.
-    err += 0x1.0p-52;
-    extra_factor = 1.0;
-    scale_down = -1023;
+  // Result is denormal if |mid_hi + lo_scaled| < 1.0.
+  if (is_neg) {
+    if ((-1.0 - mid_hi) < lo_scaled) {
+      // Extra rounding step is needed, which adds more rounding errors.
+      extra_factor = -1.0;
+      scale_down = -1023;
+      err += 0x1.0p-52;
+    }
+  } else {
+    if ((1.0 - mid_hi) > lo_scaled) {
+      // Extra rounding step is needed, which adds more rounding errors.
+      err += 0x1.0p-52;
+      extra_factor = 1.0;
+      scale_down = -1023;
+    }
   }
 
-  // By adding 1.0, the results will have similar rounding points as denormal
+  // By adding +-1.0, the results will have similar rounding points as denormal
   // outputs.
   if constexpr (SKIP_ZIV_TEST) {
     double r = extra_factor + (mid_hi + lo_scaled);
     return fputil::scale_exp2(r, scale_down);
   } else {
-    double err_scaled = fputil::scale_exp2(err, scale_up);
+    double err_scaled = err * exp_scale;
 
     double lo_u = lo_scaled + err_scaled;
     double lo_l = lo_scaled - err_scaled;
@@ -209,11 +225,14 @@ LIBC_NOINLINE LIBC_INLINE double set_exceptional(double x) {
 //    (1 + 2^-30) and increasing the polynomial approximation error by < 2^-90.
 LIBC_INLINE_VAR constexpr double ROUND_BIAS = 0x1.8000080000001p+20;
 LIBC_INLINE_VAR constexpr double ROUND_SHIFT = 0x1.8p+20;
+// High 32 bits of ROUND_SHIFT = 1.5 * 2^20 = 0x1.8p+20.
+LIBC_INLINE_VAR constexpr uint32_t ROUND_SHIFT_HI = 0x4138'0000U;
 LIBC_BIT_CAST_CONSTEXPR_VAR double ROUND_MASK =
     cpp::bit_cast<double>(0xffff'ffff'0000'0000ULL);
 
-#if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) ||                              \
-    !defined(LIBC_MATH_HAS_SMALL_TABLES)
+} // namespace double_eval
+
+namespace exp_fast_internal {
 
 LIBC_INLINE_VAR constexpr int EXP_N_BITS = 7;
 LIBC_INLINE_VAR constexpr double EXP_SCALE = 128.0; // 2^EXP_N_BITS = 2^7
@@ -285,9 +304,20 @@ LIBC_INLINE_VAR constexpr double EXP_P_COEFFS[4] = {
 LIBC_INLINE_VAR constexpr double MLOG_2_EXP2_HI = -0x1.62e42fefcp-8;
 LIBC_INLINE_VAR constexpr double MLOG_2_EXP2_MID = 0x1.c610ca86c3899p-44;
 
-#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS || !LIBC_MATH_HAS_SMALL_TABLES
+} // namespace exp_fast_internal
 
-#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+namespace double_eval {
+
+#if !defined(LIBC_MATH_HAS_SKIP_ACCURATE_PASS) ||                              \
+    !defined(LIBC_MATH_HAS_SMALL_TABLES)
+using exp_fast_internal::EXP_MASK;
+using exp_fast_internal::EXP_N_BITS;
+using exp_fast_internal::EXP_P_COEFFS;
+using exp_fast_internal::EXP_SCALE;
+using exp_fast_internal::EXP_SCALE_INV;
+using exp_fast_internal::MLOG_2_EXP2_HI;
+using exp_fast_internal::MLOG_2_EXP2_MID;
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS || !LIBC_MATH_HAS_SMALL_TABLES
 
 // Fixed-point splitting constants (ulp = 2^-18, 2^-30) and pre-split
 // 12-bit + 53-bit logarithm constants for exact non-FMA multiplication without
@@ -445,6 +475,7 @@ LIBC_INLINE_VAR constexpr DoubleDouble EXP2_MID[128] = {
     {0x1.2eb74966579e7p-57, 0x1.fd3c22b8f71f1p0},
 };
 
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
 // Cold path for scaling and rounding:
 //   2^hi * (r_hi + r_lo) ~ b^x
 // when the result may be subnormal (hi <= -1022). Falls back to 128-bit
@@ -480,39 +511,40 @@ exp_denorm(double x, int hi, double r_hi, double lo_u, double err_d,
   }
   return exp_accurate_128(x, log2_base);
 }
+#endif // !LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+
+// Result of exp2_mant_eval:
+//   exp2_mid * exp(u) ~ r_hi + r_lo
+// with Ziv's upper and lower bounds:
+//   lo_u = r_lo + err_d
+//   lo_l = r_lo - err_d
+struct Exp2MantResult {
+  double r_hi;
+  double lo_u;
+  double lo_l;
+};
 
 // Evaluate:
-//   b^x = 2^hi * 2^(idx / 2^7) * exp(u)
-// in double-double precision and apply Ziv's rounding test, falling back to
-// exp_denorm (when hi <= -1022) or exp_accurate_128 (when Ziv's test fails).
+//   exp2_mid * exp(u) ~ exp2_mid * (1 + u + u^2 * P(u))
+// in double-double precision, returning r_hi and Ziv's bounds lo_u and lo_l.
 //
 // Input expectations:
-//   - x: original input after filtering out tiny, overflow, underflow, and
-//     Inf/NaN cases.
+//   - exp2_mid: 1 <= |exp2_mid.hi| < 2 (with sign applied for negative
+//     outputs) and |exp2_mid.lo| <= 2^-53 * |exp2_mid.hi|.
 //   - u: reduced argument:
-//       u.hi + u.lo ~ x * log(b) - k * 2^-7 * log(2)
-//     with |u.hi + u.lo| <= 2^-8 * log(2). On targets without FMA,
+//       u = u.hi + u.lo
+//     with |u.hi + u.lo| <= 2^-8 * log(2) and |u.lo + u^2 * P(u)| < 2^-18.
+//     On targets without FMA,
 //       lsb(u.hi) >= 2^-30 and |u.lo| < 2^-18
 //     so that m_hi * u.hi is exact in double.
-//   - hi: integer exponent k >> 7 in [-1075, 1024].
-//     When hi == 1024, k = 1024 * 2^7 so
-//       idx = 0 (exp2_mid = 1.0) and u < -2^-46 < 0,
-//     since x is strictly below the overflow threshold, which keeps upper in
-//     [1 - 2^-8, 1) with unbiased exponent -1 (biased exponent 1022). Adding
-//     hi = 1024 in scale_exp2(upper, hi) then produces biased exponent 2046
-//     (unbiased exponent 1023) without overflowing.
-//   - idx: table index k & 0x7f in [0, 127].
 //   - err_d: Ziv error bound on the double-double approximation r_hi + r_lo.
-//   - log2_base: pointer to 192-bit log2(b) table (or nullptr when b = 2).
-LIBC_ALWAYS_INLINE double exp2_eval(double x, DoubleDouble u, int hi,
-                                    unsigned idx, double err_d = EXP2_ERR_D,
-                                    const ExpBase192 *log2_base = nullptr) {
-  DoubleDouble exp2_mid = EXP2_MID[idx];
-
-  // Reconstruction of 2^(idx / 2^7) * exp(u) ~ exp2_mid * (1 + u + u^2 * P(u))
-  // where:
-  //   exp2_mid = 2^(idx / 2^7) = exp2_mid.hi + exp2_mid.lo
-  //   u        = dx * log(b)   = u.hi + u.lo
+//   - LARGE_U_LO: on FMA targets, set to true when |u.lo| is too large to
+//     drop the cross-terms u.hi * u.lo and 0.5 * u.hi^2 * u.lo in
+//     exp(u.hi + u.lo).
+template <bool LARGE_U_LO = false>
+LIBC_ALWAYS_INLINE Exp2MantResult exp2_mant_eval(const DoubleDouble &exp2_mid,
+                                                 const DoubleDouble &u,
+                                                 double err_d) {
 #ifdef LIBC_TARGET_CPU_HAS_FMA_DOUBLE
   // Decompose exp2_mid * (1 + u + u^2 * P(u)) ~ r_hi + (r_lo + tail):
   //   r_hi + r_lo = exp2_mid.hi * (1 + u.hi)
@@ -522,16 +554,24 @@ LIBC_ALWAYS_INLINE double exp2_eval(double x, DoubleDouble u, int hi,
   //   exp2_mid.lo * (u.lo + u^2 * P(u))
   // is bounded by 2^(-54 - 18) = 2^-72 and absorbed into err_d.
 
-  // p ~ (exp(u) - 1 - u) / u^2
+  // p ~ (exp(u.hi) - 1 - u.hi) / u.hi^2
   double u2 = u.hi * u.hi;
-  double p = fputil::estrin_polyeval(u.hi, EXP_P_COEFFS);
+  double p = fputil::estrin_polyeval(u.hi, exp_fast_internal::EXP_P_COEFFS);
+  double u_lo = u.lo;
+  if constexpr (LARGE_U_LO) {
+    // Keep cross-terms from exp(u.hi + u.lo) ~ exp(u.hi) * (1 + u.lo):
+    //   exp(u.hi + u.lo) ~ 1 + u.hi + u.lo * (1 + u.hi)
+    //                      + u.hi^2 * (P(u.hi) + 0.5 * u.lo)
+    p = fputil::multiply_add(0.5, u.lo, p);
+    u_lo = fputil::multiply_add(u.hi, u.lo, u.lo);
+  }
 
   // r_hi = round(exp2_mid.hi * (1 + u.hi))
   double r_hi = fputil::multiply_add(exp2_mid.hi, u.hi, exp2_mid.hi);
   // mid_lo ~ exp2_mid.lo * (1 + u.hi)
   double mid_lo = fputil::multiply_add(exp2_mid.lo, u.hi, exp2_mid.lo);
-  // poly_lo ~ u.lo + u^2 * P(u)
-  double poly_lo = fputil::multiply_add(u2, p, u.lo);
+  // poly_lo ~ u_lo + u.hi^2 * p
+  double poly_lo = fputil::multiply_add(u2, p, u_lo);
 
   // Fold +/-err_d into mid_lo so tail_u, tail_l, and r_lo can be evaluated in
   // parallel:
@@ -549,11 +589,12 @@ LIBC_ALWAYS_INLINE double exp2_eval(double x, DoubleDouble u, int hi,
   // lo_{u,l} ~ r_lo + tail +/- err_d
   double lo_u = r_lo + tail_u;
   double lo_l = r_lo + tail_l;
+  return {r_hi, lo_u, lo_l};
 #else
-  // p ~ (exp(u) - 1 - u) / u^2
   double u_sum = u.hi + u.lo;
+  // p ~ (exp(u) - 1 - u) / u^2
   double u2 = u_sum * u_sum;
-  double p = fputil::estrin_polyeval(u_sum, EXP_P_COEFFS);
+  double p = fputil::estrin_polyeval(u_sum, exp_fast_internal::EXP_P_COEFFS);
 
   // Split exp2_mid = m_hi + m_lo with lsb(m_hi) >= 2^-22 and |m_lo| < 2^-22:
   LIBC_BIT_CAST_CONSTEXPR_VAR double HI_MASK_22 =
@@ -561,7 +602,7 @@ LIBC_ALWAYS_INLINE double exp2_eval(double x, DoubleDouble u, int hi,
   double m_hi = fputil::fp_and(exp2_mid.hi, HI_MASK_22); // lsb = 2^-22
   double m_lo = (exp2_mid.hi - m_hi) + exp2_mid.lo;
 
-  // Since lsb(u.hi) >= 2^-30 and r_hi is in [1 - 2^-8, 2), both:
+  // Since lsb(u.hi) >= 2^-30 and |r_hi| is in [1 - 2^-8, 2), both:
   //   m_hi * u.hi  and  r_hi = m_hi * (1 + u.hi)
   // are exact:
   double prod_hi = m_hi * u.hi; // exact, lsb = 2^-52
@@ -579,16 +620,48 @@ LIBC_ALWAYS_INLINE double exp2_eval(double x, DoubleDouble u, int hi,
   // lo_{u,l} = r_lo +/- err_d
   double lo_u = r_lo + err_d;
   double lo_l = r_lo - err_d;
-#endif
+  return {r_hi, lo_u, lo_l};
+#endif // LIBC_TARGET_CPU_HAS_FMA_DOUBLE
+}
+
+#ifndef LIBC_MATH_HAS_SKIP_ACCURATE_PASS
+// Evaluate:
+//   b^x = 2^hi * 2^(idx / 2^7) * exp(u)
+// in double-double precision and apply Ziv's rounding test, falling back to
+// exp_denorm (when hi <= -1022) or exp_accurate_128 (when Ziv's test fails).
+//
+// Input expectations:
+//   - x: original input after filtering out small, overflow, underflow, and
+//     Inf/NaN cases.
+//   - u: reduced argument:
+//       u.hi + u.lo ~ x * log(b) - k * 2^-7 * log(2)
+//     with |u.hi + u.lo| <= 2^-8 * log(2). On targets without FMA,
+//       lsb(u.hi) >= 2^-30 and |u.lo| < 2^-18
+//     so that exp2_mant_eval's m_hi * u.hi is exact in double.
+//   - hi: integer exponent k >> 7 in [-1075, 1024].
+//     When hi == 1024, k = 1024 * 2^7 so
+//       idx = 0 (exp2_mid = 1.0) and u < -2^-46 < 0,
+//     since x is strictly below the overflow threshold, which keeps upper in
+//     [1 - 2^-8, 1) with unbiased exponent -1 (biased exponent 1022). Adding
+//     hi = 1024 in scale_exp2(upper, hi) then produces biased exponent 2046
+//     (unbiased exponent 1023) without overflowing.
+//   - idx: table index k & 0x7f in [0, 127].
+//   - err_d: Ziv error bound on exp2_mant_eval's double-double output.
+//   - log2_base: pointer to 192-bit log2(b) table (or nullptr when b = 2).
+LIBC_ALWAYS_INLINE double exp2_eval(double x, const DoubleDouble &u, int hi,
+                                    unsigned idx, double err_d = EXP2_ERR_D,
+                                    const ExpBase192 *log2_base = nullptr) {
+  Exp2MantResult m = exp2_mant_eval(EXP2_MID[idx], u, err_d);
+
   // Ziv's rounding test in the current rounding mode:
-  double upper = r_hi + lo_u;
-  double lower = r_hi + lo_l;
+  double upper = m.r_hi + m.lo_u;
+  double lower = m.r_hi + m.lo_l;
 
   if (LIBC_LIKELY(upper == lower && hi > -1022))
     return scale_exp2(upper, hi);
 
   if (LIBC_UNLIKELY(hi <= -1022))
-    return exp_denorm(x, hi, r_hi, lo_u, err_d, log2_base);
+    return exp_denorm(x, hi, m.r_hi, m.lo_u, err_d, log2_base);
 
   return exp_accurate_128(x, log2_base);
 }

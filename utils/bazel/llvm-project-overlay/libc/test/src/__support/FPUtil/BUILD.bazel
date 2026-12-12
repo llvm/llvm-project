@@ -16,6 +16,7 @@ libc_test(
     deps = [
         "//libc/src/__support/FPUtil:double_double",
         "//libc/src/__support/macros:optimization",
+        "//libc/src/__support/macros/properties:cpu_features",
         "//libc/test/UnitTest:fp_test_helpers",
     ],
 )
