@@ -19,10 +19,8 @@
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/AffineMap.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_GPUMAPPARALLELLOOPSPASS
 #include "mlir/Dialect/GPU/Transforms/Passes.h.inc"
-} // namespace mlir
 
 namespace mlir {
 

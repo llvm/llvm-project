@@ -224,9 +224,9 @@ void call(Foo *obj, void (Foo::*func)(int), int arg) {
 // LLVM:     [[HANDLE_VIRTUAL]]:
 // LLVM:       %[[VTABLE:.*]] = load ptr, ptr %[[ADJUSTED_THIS]]
 // LLVM-X86:   %[[OFFSET:.*]] = sub i64 %[[PTR_FIELD]], 1
-// LLVM-X86:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[OFFSET]]
-// LLVM-ARM:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[PTR_FIELD]]
-// LLVM:       %[[VIRTUAL_FN_PTR:.*]] = load ptr, ptr %[[VTABLE_SLOT]]
+// LLVM-X86:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[OFFSET]], !nosanitize !{{[0-9]+}}
+// LLVM-ARM:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[PTR_FIELD]], !nosanitize !{{[0-9]+}}
+// LLVM:       %[[VIRTUAL_FN_PTR:.*]] = load ptr, ptr %[[VTABLE_SLOT]], align 8, !nosanitize !{{[0-9]+}}
 // LLVM:       br label %[[CONTINUE:.*]]
 // LLVM:     [[HANDLE_NON_VIRTUAL]]:
 // LLVM:       %[[FUNC_PTR:.*]] = inttoptr i64 %[[PTR_FIELD]] to ptr
@@ -252,9 +252,9 @@ void call(Foo *obj, void (Foo::*func)(int), int arg) {
 // OGCG:     [[HANDLE_VIRTUAL]]:
 // OGCG:       %[[VTABLE:.*]] = load ptr, ptr %[[ADJUSTED_THIS]]
 // OGCG-X86:   %[[OFFSET:.*]] = sub i64 %[[PTR_FIELD]], 1
-// OGCG-X86:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[OFFSET]]
-// OGCG-ARM:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[PTR_FIELD]]
-// OGCG:       %[[VIRTUAL_FN_PTR:.*]] = load ptr, ptr %[[VTABLE_SLOT]]
+// OGCG-X86:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[OFFSET]], !nosanitize !{{[0-9]+}}
+// OGCG-ARM:   %[[VTABLE_SLOT:.*]] = getelementptr i8, ptr %[[VTABLE]], i64 %[[PTR_FIELD]], !nosanitize !{{[0-9]+}}
+// OGCG:       %[[VIRTUAL_FN_PTR:.*]] = load ptr, ptr %[[VTABLE_SLOT]], align 8, !nosanitize !{{[0-9]+}}
 // OGCG:       br label %[[CONTINUE:.*]]
 // OGCG:     [[HANDLE_NON_VIRTUAL]]:
 // OGCG:       %[[FUNC_PTR:.*]] = inttoptr i64 %[[PTR_FIELD]] to ptr

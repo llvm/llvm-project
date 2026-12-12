@@ -1421,7 +1421,8 @@ def fir_BoxDimsOp
   }];
 }
 
-def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
+def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "return the size of an element of the boxed value";
 
   let description = [{
@@ -1442,6 +1443,11 @@ def fir_BoxEleSizeOp : fir_SimpleOneResultOp<"box_elesize", [NoMemoryEffect]> {
   let results = (outs AnyIntegerLike);
 
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTypeCodeOp : fir_SimpleOneResultOp<"box_typecode", [NoMemoryEffect]>
@@ -1644,7 +1650,8 @@ def fir_BoxTypeDescOp : fir_SimpleOneResultOp<"box_tdesc", [NoMemoryEffect]> {
 //===----------------------------------------------------------------------===//
 
 def fir_ArrayCoorOp
-    : fir_Op<"array_coor", [NoMemoryEffect, AttrSizedOperandSegments,
+    : fir_Op<"array_coor", [NoMemoryEffect, ConditionallySpeculatable,
+                            AttrSizedOperandSegments,
                             fir_FortranObjectViewOpInterface]> {
 
   let summary = "Find the coordinate of an element of an array";
@@ -1692,6 +1699,9 @@ def fir_ArrayCoorOp
     // FortranObjectViewOpInterface methods:
     mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
     std::optional<std::int64_t> getViewOffset(mlir::OpResult);
+
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
   }];
 }
 
@@ -3426,6 +3436,17 @@ def fir_DeclareOp
     If these operands are absent, then the storage of the declared variable
     is only known to start where the memref operand points to.
 
+    The dummy_scope operand is present only on the declarations of dummy
+    arguments (see fir.dummy_scope). The scope operand is the identity of the
+    runtime instance of the procedure that owns a declaration that is not a
+    dummy argument (e.g. a local variable, or the name of an ASSOCIATE or a
+    BLOCK construct entity). Unlike dummy_scope, scope does not make the
+    declaration a dummy argument.
+    Because the scope is an SSA value, it is remapped together with the
+    fir.dummy_scope operation when a callee is inlined, so the optimizer can
+    tell which procedure instance owns a declaration without looking at the
+    position of the declaration relative to the fir.dummy_scope operations.
+
     Example:
 
     CHARACTER(n), OPTIONAL, TARGET :: c(10:, 20:)
@@ -3452,13 +3473,15 @@ def fir_DeclareOp
       Builtin_StringAttr:$uniq_name,
       OptionalAttr<fir_FortranVariableFlagsAttr>:$fortran_attrs,
       OptionalAttr<cuf_DataAttributeAttr>:$data_attr,
-      OptionalAttr<UI32Attr>:$dummy_arg_no);
+      OptionalAttr<UI32Attr>:$dummy_arg_no,
+      Optional<fir_DummyScopeType>:$scope);
 
   let results = (outs AnyRefOrBox);
 
   let assemblyFormat = [{
     $memref (`(` $shape^ `)`)? (`typeparams` $typeparams^)?
     (`dummy_scope` $dummy_scope^ (`arg` $dummy_arg_no^)?)?
+    (`scope` $scope^)?
     (`storage` `(` $storage^ `[` $storage_offset `]` `)`)?
     `uniq_name` `(` $uniq_name `)`
     (`fortran_attrs` `` $fortran_attrs^)?
@@ -3470,6 +3493,16 @@ def fir_DeclareOp
     // FortranObjectViewOpInterface methods:
     mlir::Value getViewSource(mlir::OpResult) { return getMemref(); }
     std::optional<std::int64_t> getViewOffset(mlir::OpResult) { return 0; }
+
+    /// Return the fir.dummy_scope value that identifies the procedure
+    /// instance owning this declaration: the dummy_scope operand for a dummy
+    /// argument, the scope operand otherwise. Return a null value if the
+    /// declaration does not carry an explicit scope.
+    mlir::Value getExplicitScope() {
+      if (mlir::Value dummyScope = getDummyScope())
+        return dummyScope;
+      return getScope();
+    }
   }];
 
   let hasVerifier = 1;
@@ -3633,6 +3666,23 @@ def fir_DummyScopeOp : fir_Op<"dummy_scope",
     fir.dummy_scope operations for their fir.declare ops. This
     two distinct fir.dummy_scope must remain distinct during the optimizations.
     This is guaranteed by the write memory effect on the DebuggingResource.
+
+    The declarations that do not declare dummy arguments (local variables,
+    ASSOCIATE names, etc.) refer to the fir.dummy_scope of their procedure with
+    the scope operand of fir.declare/hlfir.declare (see the
+    fir-attach-declare-scope pass). Unlike the dummy_scope operand, it does not
+    make the declaration a dummy argument. It is required to tell which
+    procedure instance owns such a declaration after inlining, e.g.
+    ```
+      %scope = fir.dummy_scope : !fir.dscope
+      %a = fir.declare %arg0 dummy_scope %scope uniq_name("a") : ...
+      // Inlined call: its declarations use %scope_callee.
+      %scope_callee = fir.dummy_scope : !fir.dscope
+      %b = fir.declare %a dummy_scope %scope_callee uniq_name("b") : ...
+      // ASSOCIATE (x => a) is a part of the caller, even though the closest
+      // dominating fir.dummy_scope is the one of the callee.
+      %x = fir.declare %a scope %scope uniq_name("x") : ...
+    ```
   }];
 
   let results = (outs fir_DummyScopeType);
@@ -3755,7 +3805,8 @@ def fir_UnpackArrayOp
   let hasVerifier = 1;
 }
 
-def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
+def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box",
+    [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns true if the boxed entity is contiguous";
   let description = [{
     Returns true iff the boxed entity is contiguous:
@@ -3764,25 +3815,36 @@ def fir_IsContiguousBoxOp : fir_Op<"is_contiguous_box", [NoMemoryEffect]> {
 
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box, UnitAttr:$innermost);
+  let arguments = (ins BoxOrClassType:$box, UnitAttr:$innermost);
   let results = (outs I1);
 
   let assemblyFormat = [{
     $box (`innermost` $innermost^):(`whole`)? attr-dict `:` functional-type(operands, results)
   }];
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def fir_BoxTotalElementsOp
-    : fir_SimpleOneResultOp<"box_total_elements", [NoMemoryEffect]> {
+    : fir_SimpleOneResultOp<"box_total_elements",
+          [NoMemoryEffect, ConditionallySpeculatable]> {
   let summary = "Returns the boxed entity's total size in elements";
   let description = [{
     Returns the boxed entity's total size in elements.
     The input box cannot be absent.
   }];
-  let arguments = (ins AnyBoxLike:$box);
+  let arguments = (ins BoxOrClassType:$box);
   let results = (outs AnyIntegerLike);
   let hasCanonicalizer = 1;
+
+  let extraClassDeclaration = [{
+    // Interface method for ConditionallySpeculatable.
+    mlir::Speculation::Speculatability getSpeculatability();
+  }];
 }
 
 def YieldOp : fir_Op<"yield",

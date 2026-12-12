@@ -14,10 +14,8 @@
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/Transforms/DialectConversion.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTCOMPLEXTOROCDLLIBRARYCALLS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

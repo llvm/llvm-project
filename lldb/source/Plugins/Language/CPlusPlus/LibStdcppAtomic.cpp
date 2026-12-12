@@ -32,7 +32,7 @@ public:
 
   ValueObjectSP GetChildAtIndex(uint32_t idx) override {
     if (idx == 0 && m_inner)
-      return m_inner->GetSP()->Clone(k_inner_name);
+      return m_inner->GetSP()->Clone(k_inner_name.str());
 
     return {};
   }
@@ -84,16 +84,17 @@ public:
     if (first_type.IsPointerType())
       return backend.GetChildAtNamePath({"_M_b", "_M_p"});
 
-    const auto first_typename = first_type.GetDisplayTypeName().GetStringRef();
-    if (first_typename.starts_with("std::shared_ptr<") ||
-        first_typename.starts_with("std::weak_ptr<"))
+    const std::string first_typename = first_type.GetDisplayTypeName();
+    llvm::StringRef first_typename_ref = first_typename;
+    if (first_typename_ref.starts_with("std::shared_ptr<") ||
+        first_typename_ref.starts_with("std::weak_ptr<"))
       return backend.GetChildAtNamePath({"_M_impl", "_M_ptr"});
 
     return backend.GetChildMemberWithName("_M_i");
   }
 
 private:
-  inline static const ConstString k_inner_name = ConstString("Value");
+  inline static constexpr llvm::StringLiteral k_inner_name = "Value";
   ValueObject *m_inner = nullptr;
 };
 

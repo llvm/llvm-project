@@ -4495,4 +4495,51 @@ define amdgpu_kernel void @test_bitcast_to_half(ptr addrspace(1) %out, ptr addrs
   ret void
 }
 
+; Without optimization AMDGPU runs no generic DAG combine, so the selected pair
+; reaches type legalization as a MERGE_VALUES.
+define { half, half } @select_half_pair_optnone(i1 %c, { half, half } %a, { half, half } %b) noinline optnone {
+; CI-LABEL: select_half_pair_optnone:
+; CI:       ; %bb.0:
+; CI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; CI-NEXT:    v_and_b32_e64 v0, 1, v0
+; CI-NEXT:    v_cmp_eq_u32_e64 s[4:5], v0, 1
+; CI-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s[4:5]
+; CI-NEXT:    v_cndmask_b32_e64 v1, v4, v2, s[4:5]
+; CI-NEXT:    s_setpc_b64 s[30:31]
+;
+; VI-LABEL: select_half_pair_optnone:
+; VI:       ; %bb.0:
+; VI-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; VI-NEXT:    v_and_b32_e64 v0, 1, v0
+; VI-NEXT:    v_cmp_eq_u32_e64 s[4:5], v0, 1
+; VI-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s[4:5]
+; VI-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s[4:5]
+; VI-NEXT:    v_mov_b32_e32 v1, v2
+; VI-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-TRUE16-LABEL: select_half_pair_optnone:
+; GFX11-TRUE16:       ; %bb.0:
+; GFX11-TRUE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-TRUE16-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX11-TRUE16-NEXT:    v_cmp_eq_u32_e64 s0, v0, 1
+; GFX11-TRUE16-NEXT:    v_perm_b32 v0, v1, v3, 0x5040100
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v0.l, v0.l, v0.h, s0
+; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v0.h, v4.l
+; GFX11-TRUE16-NEXT:    v_mov_b16_e32 v1.l, v2.l
+; GFX11-TRUE16-NEXT:    v_cndmask_b16 v1.l, v0.h, v1.l, s0
+; GFX11-TRUE16-NEXT:    s_setpc_b64 s[30:31]
+;
+; GFX11-FAKE16-LABEL: select_half_pair_optnone:
+; GFX11-FAKE16:       ; %bb.0:
+; GFX11-FAKE16-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-FAKE16-NEXT:    v_and_b32_e64 v0, 1, v0
+; GFX11-FAKE16-NEXT:    v_cmp_eq_u32_e64 s0, v0, 1
+; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v2, v4, v2, s0
+; GFX11-FAKE16-NEXT:    v_cndmask_b32_e64 v0, v3, v1, s0
+; GFX11-FAKE16-NEXT:    v_mov_b32_e32 v1, v2
+; GFX11-FAKE16-NEXT:    s_setpc_b64 s[30:31]
+  %s = select i1 %c, { half, half } %a, { half, half } %b
+  ret { half, half } %s
+}
+
 attributes #0 = { nounwind }

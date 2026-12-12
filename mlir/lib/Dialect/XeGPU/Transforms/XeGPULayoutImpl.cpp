@@ -15,8 +15,6 @@
 #include "mlir/Dialect/XeGPU/Transforms/XeGPULayoutImpl.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
-#include "mlir/Dialect/GPU/IR/GPUDialect.h"
-#include "mlir/Dialect/LLVMIR/XeVMDialect.h"
 #include "mlir/Dialect/SCF/Transforms/Patterns.h"
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
@@ -828,6 +826,22 @@ xegpu::inferExtractSourceLayout(xegpu::DistributeLayoutAttr resLayout,
   int resShapeSize = resShape.size();
   int dimDiff = srcShapeSize - resShapeSize;
   auto context = resLayout.getContext();
+  // For a slice, add the leading dims to its parent and shift the slice dims.
+  // Rebuilding a plain layout from the sliced fields would lose the position
+  // of the sliced dims in the order.
+  if (auto slice = dyn_cast<xegpu::SliceAttr>(resLayout);
+      slice && dimDiff > 0) {
+    xegpu::SliceAttr flattened = slice.flatten();
+    xegpu::DistributeLayoutAttr parent = flattened.getParent();
+    SmallVector<int64_t> parentShape(parent.getRank(), 1);
+    SmallVector<int64_t> srcParentShape(parent.getRank() + dimDiff, 1);
+    SmallVector<int64_t> dims(flattened.getDims().asArrayRef());
+    for (int64_t &dim : dims)
+      dim += dimDiff;
+    return xegpu::SliceAttr::get(
+        context, inferExtractSourceLayout(parent, parentShape, srcParentShape),
+        DenseI64ArrayAttr::get(context, dims));
+  }
   // construct the source layout by adding unit dimensions to the front of
   // result layout
   if (dimDiff > 0) {
@@ -1389,9 +1403,9 @@ getSliceParentOnDims(xegpu::SliceAttr sliceLayout,
   return isIdentityPermutation(perm) ? parent : parent.transposeDims(perm);
 }
 
-/// Derives (lane_layout, lane_data, inst_data) for a vector.multi_reduction
-/// source from the layout requested by its result's consumer. Each returned
-/// vector has one entry per source dimension.
+/// Derives (lane_layout, lane_data, inst_data, order) for a
+/// vector.multi_reduction source from the layout requested by its result's
+/// consumer. Each returned vector has one entry per source dimension.
 ///
 /// Reuse the consumer's slice parent, permuted by getSliceParentOnDims to be
 /// sliced on `reductionDims`, when the parent's effective lane_layout and
@@ -1446,7 +1460,7 @@ getSliceParentOnDims(xegpu::SliceAttr sliceLayout,
 ///   source:   lane_layout=[1, 16], lane_data=[1, 1], inst_data=[1, 16]
 /// \endcode
 static std::tuple<SmallVector<int64_t>, SmallVector<int64_t>,
-                  SmallVector<int64_t>>
+                  SmallVector<int64_t>, DenseI32ArrayAttr>
 computeReductionLaneLayoutAndData(
     ArrayRef<int64_t> srcShape, ArrayRef<int64_t> reductionDims,
     int subgroupSize, int64_t maxReduceVectorSize,
@@ -1460,6 +1474,7 @@ computeReductionLaneLayoutAndData(
   // A matching slice parent provides lane information for reduced dimensions
   // as well as the dimensions present in the result.
   SmallVector<int64_t> parentInstData;
+  DenseI32ArrayAttr order;
   bool reusedParent = false;
   if (xegpu::DistributeLayoutAttr parent = getSliceParentOnDims(
           dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout),
@@ -1476,6 +1491,10 @@ computeReductionLaneLayoutAndData(
       parentInstData = parent.getEffectiveInstDataAsInt();
       if (static_cast<int>(parentInstData.size()) != srcRank)
         parentInstData.clear();
+      // Keep the parent's order, which getSliceParentOnDims permuted along
+      // with the other fields.
+      if (auto parentLayout = dyn_cast<xegpu::LayoutAttr>(parent))
+        order = parentLayout.getOrder();
 
       // The parent may come from a broadcast to a larger shape. Bound its
       // lane counts by the source extent, accounting for per-lane packing.
@@ -1549,7 +1568,7 @@ computeReductionLaneLayoutAndData(
       instData[i] = wider;
   }
 
-  return {laneLayout, laneData, instData};
+  return {laneLayout, laneData, instData, order};
 }
 
 //===----------------------------------------------------------------------===//
@@ -2575,7 +2594,7 @@ xegpu::completeDpasMxLaneLayoutFromInstData(
 ///
 /// InstData kind: `computeReductionLaneLayoutAndData` derives lane_layout,
 /// lane_data, and inst_data. It can preserve a reused parent's larger inst_data
-/// on non-reduced dimensions.
+/// on non-reduced dimensions, and keeps a reused parent's order.
 ///
 /// Lane kind: a consumer sliced over exactly `reductionDims` is reused.
 /// This preserves the lane layout chosen during instruction-data propagation.
@@ -2733,11 +2752,11 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
                               /*laneData=*/{}, resOrderAttr);
     }
   } else if (layoutKind == xegpu::LayoutKind::InstData) {
-    auto [laneLayout, laneData, instData] =
+    auto [laneLayout, laneData, instData, order] =
         computeReductionLaneLayoutAndData(srcShape, reductionDims, subgroupSize,
                                           maxReduceVectorSize, consumerLayout);
-    srcLayout =
-        buildInstDataLayoutWithLane(context, instData, laneLayout, laneData);
+    srcLayout = buildInstDataLayoutWithLane(context, instData, laneLayout,
+                                            laneData, order);
   } else if (layoutKind == xegpu::LayoutKind::Lane) {
     xegpu::DistributeLayoutAttr consumerParent = getSliceParentOnDims(
         dyn_cast_if_present<xegpu::SliceAttr>(consumerLayout), reductionDims);
@@ -2747,10 +2766,12 @@ xegpu::SliceAttr xegpu::setupMultiReductionResultLayout(
       // the layout is not consistent
       srcLayout = consumerParent;
     } else {
-      auto [laneLayout, laneData, instData] = computeReductionLaneLayoutAndData(
-          srcShape, reductionDims, subgroupSize, maxReduceVectorSize,
-          consumerLayout);
+      auto [laneLayout, laneData, instData, order] =
+          computeReductionLaneLayoutAndData(srcShape, reductionDims,
+                                            subgroupSize, maxReduceVectorSize,
+                                            consumerLayout);
       (void)instData;
+      (void)order;
       srcLayout = buildLaneLayout(context, laneLayout, laneData);
     }
   }

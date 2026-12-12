@@ -71,12 +71,8 @@
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCLOOPTILING
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-loop-tile"
 

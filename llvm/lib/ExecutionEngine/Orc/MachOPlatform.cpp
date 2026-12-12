@@ -1267,16 +1267,20 @@ Error MachOPlatform::MachOPlatformPlugin::fixTLVSectionsAndEdges(
         support::endian::byte_swap(*Key, G.getEndianness());
 
     for (auto *B : ThreadDataSec->blocks()) {
-      if (B->getSize() != 3 * G.getPointerSize())
-        return make_error<StringError>("__thread_vars block at " +
-                                           formatv("{0:x}", B->getAddress()) +
-                                           " has unexpected size",
-                                       inconvertibleErrorCode());
-
+      const size_t ThreadVarsBlockSize = 3 * G.getPointerSize();
+      if (B->getSize() % ThreadVarsBlockSize != 0)
+        return make_error<StringError>(
+            "__thread_vars block at " + formatv("{0:x}", B->getAddress()) +
+                " in " + G.getName() + " has unexpected size",
+            inconvertibleErrorCode());
+      size_t NumEntries = B->getSize() / ThreadVarsBlockSize;
       auto NewBlockContent = G.allocateBuffer(B->getSize());
       llvm::copy(B->getContent(), NewBlockContent.data());
-      memcpy(NewBlockContent.data() + G.getPointerSize(), &PlatformKeyBits,
-             G.getPointerSize());
+      char *NextKeyField = NewBlockContent.data() + G.getPointerSize();
+      for (size_t I = 0; I != NumEntries; ++I) {
+        memcpy(NextKeyField, &PlatformKeyBits, G.getPointerSize());
+        NextKeyField += ThreadVarsBlockSize;
+      }
       B->setContent(NewBlockContent);
     }
   }

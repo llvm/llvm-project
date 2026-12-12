@@ -4810,7 +4810,12 @@ DataExtractor ProcessGDBRemote::GetAuxvData() {
     else
       LLDB_LOG_ERROR(GetLog(GDBRLog::Process), response.takeError(), "{0}");
   }
-  return DataExtractor(buf, GetByteOrder(), GetAddressByteSize());
+  // Without an architecture the address size is 0, which DataExtractor does
+  // not allow.
+  const uint32_t addr_size = GetAddressByteSize();
+  if (!buf || addr_size == 0)
+    return DataExtractor();
+  return DataExtractor(buf, GetByteOrder(), addr_size);
 }
 
 StructuredData::ObjectSP

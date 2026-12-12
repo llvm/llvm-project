@@ -46,12 +46,8 @@
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/IR/Value.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCROUTINELOWERING
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-routine-lowering"
 
@@ -154,7 +150,7 @@ buildRoutineBody(func::FuncOp deviceFunc, func::FuncOp hostFunc,
   rewriter.setInsertionPointAfter(parWidthVal.getDefiningOp());
   ComputeRegionOp computeRegion = buildComputeRegion(
       loc, {parWidthVal}, inputArgs, RoutineOp::getOperationName(),
-      hostFunc.getBody(), rewriter, mapping,
+      ParMapping::prescriptive, hostFunc.getBody(), rewriter, mapping,
       /*output=*/funcReturnVals, /*kernelFuncName=*/{},
       /*kernelModuleName=*/{}, /*stream=*/{}, sourceArgsToMap);
   if (!computeRegion)

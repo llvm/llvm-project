@@ -1669,6 +1669,11 @@ bool SampleProfileLoader::emitAnnotations(Function &F) {
   else
     Changed |= inlineHotFunctions(F, InlinedGUIDs);
 
+  // The inliner can inherit import GUIDs from an already annotated callee.
+  // Keep them when profile annotation replaces the caller's entry-count node.
+  if (LTOPhase == ThinOrFullLTOPhase::ThinLTOPreLink)
+    InlinedGUIDs.insert_range(F.getImportGUIDs());
+
   Changed |= computeAndPropagateWeights(F, InlinedGUIDs);
 
   if (Changed)
@@ -2212,6 +2217,10 @@ SampleProfileLoaderPass::getInlineOptions(const cl::LibraryOptionsContext &C,
       Opts.sample_profile_inline_limit_max.value_or(Defaults.LimitMax);
   Defaults.SortProfiledSCC =
       valueOr(Opts.sort_profiled_scc_member, Defaults.SortProfiledSCC);
+  Defaults.ICPRelativeHotness = Opts.sample_profile_icp_relative_hotness;
+  Defaults.ICPRelativeHotnessSkip =
+      Opts.sample_profile_icp_relative_hotness_skip;
+  Defaults.ICPMaxProm = Opts.sample_profile_icp_max_prom;
   return Defaults;
 }
 

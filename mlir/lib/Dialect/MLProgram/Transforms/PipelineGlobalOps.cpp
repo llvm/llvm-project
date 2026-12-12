@@ -11,11 +11,11 @@
 #include "mlir/Dialect/MLProgram/IR/MLProgram.h"
 #include "mlir/IR/BuiltinOps.h"
 
-namespace mlir {
-namespace ml_program {
 #define GEN_PASS_DEF_MLPROGRAMPIPELINEGLOBALSPASS
 #include "mlir/Dialect/MLProgram/Transforms/Passes.h.inc"
 
+namespace mlir {
+namespace ml_program {
 namespace {
 
 class MLProgramPipelineGlobals
@@ -226,6 +226,5 @@ void MLProgramPipelineGlobals::runOnOperation() {
 }
 
 } // namespace
-
 } // namespace ml_program
 } // namespace mlir
