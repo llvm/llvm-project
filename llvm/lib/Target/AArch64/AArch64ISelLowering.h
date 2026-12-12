@@ -163,6 +163,9 @@ public:
   /// shuffle mask can be codegen'd directly.
   bool isVectorClearMaskLegal(ArrayRef<int> M, EVT VT) const override;
 
+  static bool isPackedVectorType(EVT VT, SelectionDAG &DAG);
+  static SDValue getPTrueAsCounter(SelectionDAG &DAG, SDLoc DL, EVT VT);
+
   /// Return the ISD::SETCC ValueType.
   EVT getSetCCResultType(const DataLayout &DL, LLVMContext &Context,
                          EVT VT) const override;

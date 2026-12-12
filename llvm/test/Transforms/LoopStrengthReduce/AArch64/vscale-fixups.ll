@@ -594,31 +594,31 @@ define void @multivector_accesses(ptr noalias %x, ptr noalias %y, i64 %n) #1 {
 ; COMMON-LABEL: multivector_accesses:
 ; COMMON:       // %bb.0: // %entry
 ; COMMON-NEXT:    mov w8, #4096 // =0x1000
-; COMMON-NEXT:    ptrue pn8.d
-; COMMON-NEXT:    ptrue pn9.s
+; COMMON-NEXT:    ptrue pn8.s
+; COMMON-NEXT:    ptrue pn9.d
 ; COMMON-NEXT:  .LBB11_1: // %vector.body
 ; COMMON-NEXT:    // =>This Inner Loop Header: Depth=1
-; COMMON-NEXT:    ld1d { z0.d - z3.d }, pn8/z, [x0, #4, mul vl]
-; COMMON-NEXT:    ld1d { z4.d - z7.d }, pn8/z, [x0]
+; COMMON-NEXT:    ld1w { z0.s - z3.s }, pn8/z, [x1]
+; COMMON-NEXT:    ld1d { z4.d - z7.d }, pn9/z, [x0, #4, mul vl]
+; COMMON-NEXT:    ld1d { z16.d - z19.d }, pn9/z, [x0]
 ; COMMON-NEXT:    decb x8
 ; COMMON-NEXT:    add z5.d, z5.d, #1 // =0x1
-; COMMON-NEXT:    add z1.d, z1.d, #1 // =0x1
-; COMMON-NEXT:    add z4.d, z4.d, #1 // =0x1
-; COMMON-NEXT:    add z0.d, z0.d, #1 // =0x1
-; COMMON-NEXT:    add z7.d, z7.d, #1 // =0x1
-; COMMON-NEXT:    add z3.d, z3.d, #1 // =0x1
-; COMMON-NEXT:    add z6.d, z6.d, #1 // =0x1
-; COMMON-NEXT:    add z2.d, z2.d, #1 // =0x1
-; COMMON-NEXT:    st1d { z0.d - z3.d }, pn8, [x0, #4, mul vl]
-; COMMON-NEXT:    st1d { z4.d - z7.d }, pn8, [x0]
-; COMMON-NEXT:    addvl x0, x0, #8
-; COMMON-NEXT:    ld1w { z0.s - z3.s }, pn9/z, [x1]
+; COMMON-NEXT:    add z17.d, z17.d, #1 // =0x1
 ; COMMON-NEXT:    add z0.s, z0.s, #1 // =0x1
+; COMMON-NEXT:    add z4.d, z4.d, #1 // =0x1
+; COMMON-NEXT:    add z16.d, z16.d, #1 // =0x1
 ; COMMON-NEXT:    add z1.s, z1.s, #1 // =0x1
+; COMMON-NEXT:    add z7.d, z7.d, #1 // =0x1
+; COMMON-NEXT:    add z6.d, z6.d, #1 // =0x1
+; COMMON-NEXT:    add z19.d, z19.d, #1 // =0x1
 ; COMMON-NEXT:    add z2.s, z2.s, #1 // =0x1
+; COMMON-NEXT:    add z18.d, z18.d, #1 // =0x1
 ; COMMON-NEXT:    add z3.s, z3.s, #1 // =0x1
-; COMMON-NEXT:    st1w { z0.s - z3.s }, pn9, [x1]
+; COMMON-NEXT:    st1d { z4.d - z7.d }, pn9, [x0, #4, mul vl]
+; COMMON-NEXT:    st1d { z16.d - z19.d }, pn9, [x0]
+; COMMON-NEXT:    st1w { z0.s - z3.s }, pn8, [x1]
 ; COMMON-NEXT:    incb x1, all, mul #4
+; COMMON-NEXT:    addvl x0, x0, #8
 ; COMMON-NEXT:    cbnz x8, .LBB11_1
 ; COMMON-NEXT:  // %bb.2: // %exit
 ; COMMON-NEXT:    ret
