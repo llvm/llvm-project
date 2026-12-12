@@ -45,6 +45,11 @@ def no_preprocess : F<"no-preprocess", "Don't try to preprocess the input file."
 def show_includes : F<"showIncludes", "Print cl.exe-style include information "
                                       "to stderr.">;
 
+def clang_arg : Joined<["/", "-"], "clang:">,
+    HelpText<"Pass the given argument through to the clang preprocessor "
+             "invocation (as with clang-cl's /clang:). May be specified "
+             "multiple times. Requires preprocessing.">;
+
 // Print (but do not run) the commands to run for preprocessing
 def _HASH_HASH_HASH : F_nodoc<"###">;
 

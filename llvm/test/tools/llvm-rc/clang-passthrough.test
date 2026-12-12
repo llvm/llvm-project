@@ -1,0 +1,7 @@
+; Check that /clang:<arg> options are forwarded verbatim to the clang
+; preprocessor invocation, after the implicit flags and any -I/-D/-U, and that
+; multiple occurrences are preserved in order.
+
+; RUN: llvm-rc -### /clang:-Wno-nonportable-include-path /clang:-fno-caret-diagnostics /DFOO /FOtest.res -- %p/Inputs/empty.rc | FileCheck %s
+
+; CHECK: {{^}} "clang" "--driver-mode=gcc" "-target" "{{.*}}-pc-windows-msvc-coff" "-E" "-xc" "-DRC_INVOKED" "-D" "FOO" "-Wno-nonportable-include-path" "-fno-caret-diagnostics" "{{.*}}empty.rc" "-o" "{{.*}}preproc-{{.*}}.rc"{{$}}
