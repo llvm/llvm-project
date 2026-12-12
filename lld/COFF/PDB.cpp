@@ -1461,20 +1461,16 @@ void PDBLinker::addCommonLinkerModuleSymbols(
       ebs, bAlloc, CodeViewContainer::Pdb));
 }
 
-static void addLinkerModuleCoffGroup(PartialSection *sec,
+// Describe one byte range of a partial section in the linker module's PDB.
+static void addLinkerModuleCoffGroup(const PartialSection *sec, uint32_t begin,
+                                     uint64_t end,
                                      pdb::DbiModuleDescriptorBuilder &mod,
-                                     OutputSection &os) {
-  // If there's a section, there's at least one chunk
-  assert(!sec->chunks.empty());
-  const Chunk *firstChunk = *sec->chunks.begin();
-  const Chunk *lastChunk = *sec->chunks.rbegin();
-
-  // Emit COFF group
+                                     const OutputSection &os) {
   CoffGroupSym cgs(SymbolRecordKind::CoffGroupSym);
   cgs.Name = sec->name;
   cgs.Segment = os.sectionIndex;
-  cgs.Offset = firstChunk->getRVA() - os.getRVA();
-  cgs.Size = lastChunk->getRVA() + lastChunk->getSize() - firstChunk->getRVA();
+  cgs.Offset = begin - os.getRVA();
+  cgs.Size = end - begin;
   cgs.Characteristics = sec->characteristics;
 
   // Somehow .idata sections & sections groups in the debug symbol stream have
@@ -1501,13 +1497,65 @@ static void addLinkerModuleSectionSymbol(pdb::DbiModuleDescriptorBuilder &mod,
 
   // Skip COFF groups in MinGW because it adds a significant footprint to the
   // PDB, due to each function being in its own section
-  if (isMinGW)
+  if (isMinGW || os.contribSections.empty())
     return;
 
-  // Output COFF groups for individual chunks of this section.
-  for (PartialSection *sec : os.contribSections) {
-    addLinkerModuleCoffGroup(sec, mod, os);
+  // Partial sections tell us which group owns each chunk, but not where it
+  // landed. ARM64X lays out code and .CRT chunks by architecture, which can
+  // interleave contributions from different groups.
+  DenseMap<const Chunk *, const PartialSection *> owners;
+  for (const PartialSection *sec : os.contribSections) {
+    bool hasData = false;
+    for (const Chunk *chunk : sec->chunks) {
+      if (chunk->getSize()) {
+        owners.try_emplace(chunk, sec);
+        hasData = true;
+      }
+    }
+    // Keep an empty group visible in the PDB, using its first chunk as its
+    // location. Empty chunks in a nonempty group do not need their own record.
+    if (!hasData && !sec->chunks.empty())
+      owners.try_emplace(sec->chunks.front(), sec);
   }
+
+  // An S_COFFGROUP record has one offset and length. Walk chunks in final
+  // address order and emit a separate range for each run of the same group.
+  // A single range spanning multiple runs could claim another group's bytes.
+  struct GroupRange {
+    const PartialSection *owner;
+    uint32_t begin;
+    uint64_t end;
+  };
+  SmallVector<GroupRange> ranges;
+  const PartialSection *previous = nullptr;
+  // An empty group can append a record without ending the active run, so
+  // the range to extend is not necessarily the last one in the vector.
+  size_t runIndex = 0;
+  for (const Chunk *chunk : os.chunks) {
+    const PartialSection *owner = owners.lookup(chunk);
+    uint32_t begin = chunk->getRVA();
+    size_t size = chunk->getSize();
+    if (!size) {
+      if (owner)
+        ranges.push_back({owner, begin, begin});
+      continue;
+    }
+    // Unowned bytes, such as a linker-generated range extension thunk, must
+    // not be included in a group's range even if that group resumes later.
+    if (owner) {
+      uint64_t end = uint64_t(begin) + size;
+      if (owner != previous) {
+        runIndex = ranges.size();
+        ranges.push_back({owner, begin, end});
+      } else {
+        ranges[runIndex].end = end;
+      }
+    }
+    previous = owner;
+  }
+
+  for (const GroupRange &range : ranges)
+    addLinkerModuleCoffGroup(range.owner, range.begin, range.end, mod, os);
 }
 
 // Add all import files as modules to the PDB.
