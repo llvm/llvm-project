@@ -193,6 +193,18 @@ func.func @fcst_maskedload(%A: memref<?xi4>, %passthru: vector<6xi4>) -> vector<
   return %1 : vector<6xi4>
 }
 
+func.func @widening_bitcast_extui(%a: vector<4xi8>) -> vector<2xi32> {
+  %0 = vector.bitcast %a : vector<4xi8> to vector<2xi16>
+  %1 = arith.extui %0 : vector<2xi16> to vector<2xi32>
+  return %1 : vector<2xi32>
+}
+
+func.func @widening_bitcast_of_trunc(%a: vector<16xi16>) -> vector<2xi32> {
+  %0 = arith.trunci %a : vector<16xi16> to vector<16xi4>
+  %1 = vector.bitcast %0 : vector<16xi4> to vector<2xi32>
+  return %1 : vector<2xi32>
+}
+
 func.func @entry() {
   %v = arith.constant dense<[
     0xffff, 0xfffe, 0xfffd, 0xfffc, 0xfffb, 0xfffa, 0xfff9, 0xfff8,
@@ -219,6 +231,17 @@ func.func @entry() {
     0xef, 0xee, 0xed, 0xec, 0xeb, 0x02, 0x01, 0x00
   ]> : vector<8xi8>
   func.call @ftrunc_i2(%v5) : (vector<8xi8>) -> ()
+
+  %bytes = arith.constant dense<[1, 2, 3, 4]> : vector<4xi8>
+  %ext = func.call @widening_bitcast_extui(%bytes) : (vector<4xi8>) -> vector<2xi32>
+  vector.print %ext : vector<2xi32>
+  // CHECK: ( 513, 1027 )
+  %nibbles = arith.constant dense<[
+    1, 2, 3, 4, 5, 6, 7, 0, 7, 6, 5, 4, 3, 2, 1, 0
+  ]> : vector<16xi16>
+  %packed = func.call @widening_bitcast_of_trunc(%nibbles) : (vector<16xi16>) -> vector<2xi32>
+  vector.print %packed : vector<2xi32>
+  // CHECK-NEXT: ( 124076833, 19088743 )
 
   // Set up memory.
   %c0 = arith.constant 0: index

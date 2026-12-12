@@ -119,15 +119,15 @@ func.func @f2(%a: vector<16xi16>) -> vector<3xi16> {
   return %1 : vector<3xi16>
 }
 
-/// This pattern requires an extui 16 -> 32 and not a trunci.
+/// The generic rewrite cannot pack i32 elements in an i16 container.
+/// The aligned truncation can still pack two i4 elements into each i8.
 // CHECK-LABEL: func.func @f3(
 func.func @f3(%a: vector<16xi16>) -> vector<2xi32> {
-  /// Rewriting this standalone pattern is about 25x faster on skylake-ax512 according to llvm-mca.
-  /// Benefit further increases when mixed with other compute ops.
-  ///
-  // CHECK-NOT: arith.trunci
-  // CHECK-NOT: bitcast
-  //     CHECK: arith.extui
+  // CHECK: %[[BYTES:.*]] = arith.trunci {{.*}} : vector<16xi16> to vector<16xi8>
+  // CHECK: vector.deinterleave %[[BYTES]] : vector<16xi8> -> vector<8xi8>
+  // CHECK: %[[PACKED:.*]] = arith.ori {{.*}} : vector<8xi8>
+  // CHECK-NEXT: %[[RESULT:.*]] = vector.bitcast %[[PACKED]] : vector<8xi8> to vector<2xi32>
+  // CHECK-NEXT: return %[[RESULT]] : vector<2xi32>
   %0 = arith.trunci %a : vector<16xi16> to vector<16xi4>
   %1 = vector.bitcast %0 : vector<16xi4> to vector<2xi32>
   return %1 : vector<2xi32>
@@ -191,6 +191,16 @@ func.func @f3ext(%a: vector<5xi8>) -> vector<8xi17> {
   %0 = vector.bitcast %a : vector<5xi8> to vector<8xi5>
   %1 = arith.extsi %0 : vector<8xi5> to vector<8xi17>
   return %1 : vector<8xi17>
+}
+
+// CHECK-LABEL: func.func @extui_of_widening_bitcast(
+func.func @extui_of_widening_bitcast(%a: vector<4xi8>) -> vector<2xi32> {
+  // CHECK-NEXT: %[[PACKED:.*]] = vector.bitcast {{.*}} : vector<4xi8> to vector<2xi16>
+  // CHECK-NEXT: %[[RESULT:.*]] = arith.extui %[[PACKED]] : vector<2xi16> to vector<2xi32>
+  // CHECK-NEXT: return %[[RESULT]] : vector<2xi32>
+  %0 = vector.bitcast %a : vector<4xi8> to vector<2xi16>
+  %1 = arith.extui %0 : vector<2xi16> to vector<2xi32>
+  return %1 : vector<2xi32>
 }
 
 // CHECK-LABEL: func.func @i4_transpose(
