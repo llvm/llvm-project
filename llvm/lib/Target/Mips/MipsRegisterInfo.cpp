@@ -87,6 +87,7 @@ MipsRegisterInfo::getCalleeSavedRegs(const MachineFunction *MF) const {
                                      : CSR_Interrupt_64_SaveList;
     else
       return Subtarget.hasMips32r6() ? CSR_Interrupt_32R6_SaveList
+             : Subtarget.hasDSP()    ? CSR_Interrupt_32_DSP_SaveList
                                      : CSR_Interrupt_32_SaveList;
   }
 
