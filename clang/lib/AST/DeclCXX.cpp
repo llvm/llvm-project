@@ -1319,6 +1319,19 @@ void CXXRecordDecl::addedMember(Decl *D) {
           data().HasTrivialSpecialMembers &= ~SMF_Destructor;
         if (!FieldRec->hasTrivialDestructorForCall())
           data().HasTrivialSpecialMembersForCall &= ~SMF_Destructor;
+
+        // [Safe C++] A choice is assigned by destroying its payload and
+        // constructing the source's, so an assignment is trivial only if the
+        // payloads' constructors and destructors are.
+        if (isChoice()) {
+          if (!FieldRec->hasTrivialCopyConstructor() ||
+              !FieldRec->hasTrivialDestructor())
+            data().HasTrivialSpecialMembers &= ~SMF_CopyAssignment;
+          if (!FieldRec->hasTrivialMoveConstructor() ||
+              !FieldRec->hasTrivialDestructor())
+            data().HasTrivialSpecialMembers &= ~SMF_MoveAssignment;
+        }
+
         if (!FieldRec->hasIrrelevantDestructor())
           data().HasIrrelevantDestructor = false;
         if (FieldRec->isAnyDestructorNoReturn())

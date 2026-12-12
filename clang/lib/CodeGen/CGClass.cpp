@@ -564,6 +564,105 @@ static void EmitLValueForAnyFieldInitialization(CodeGenFunction &CGF,
   }
 }
 
+/// The lvalue of the payload of \p Alt within the choice \p This.
+static LValue emitSafeCxxChoicePayloadLValue(CodeGenFunction &CGF, LValue This,
+                                             const ChoiceAlternativeDecl *Alt) {
+  const FieldDecl *Payload = Alt->getStorageField();
+  for (const FieldDecl *Storage : Alt->getParent()->fields())
+    if (Storage->getType()->getAsRecordDecl() == Payload->getParent())
+      return CGF.EmitLValueForField(CGF.EmitLValueForField(This, Storage),
+                                    Payload);
+  llvm_unreachable("choice payload outside the choice's storage");
+}
+
+/// Emit a switch on the tag of the choice \p This, with a case for each
+/// alternative that has a payload and satisfies \p Wanted. Each case runs
+/// \p Body for its alternative; other tags do nothing.
+static void emitSafeCxxChoiceSwitch(
+    CodeGenFunction &CGF, LValue This, const CXXRecordDecl *Choice,
+    llvm::function_ref<bool(const ChoiceAlternativeDecl *)> Wanted,
+    llvm::function_ref<void(const ChoiceAlternativeDecl *)> Body) {
+  SmallVector<const ChoiceAlternativeDecl *, 8> Alts;
+  for (const Decl *D : Choice->decls())
+    if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+        Alt && Alt->getStorageField() && Wanted(Alt))
+      Alts.push_back(Alt);
+  if (Alts.empty())
+    return;
+
+  // The tag is the choice's first field.
+  LValue TagLV = CGF.EmitLValueForField(This, *Choice->field_begin());
+  llvm::Value *Tag = CGF.EmitLoadOfScalar(TagLV, Choice->getLocation());
+  auto *TagTy = cast<llvm::IntegerType>(Tag->getType());
+  llvm::BasicBlock *Cont = CGF.createBasicBlock("choice.cont");
+  llvm::SwitchInst *Switch = CGF.Builder.CreateSwitch(Tag, Cont, Alts.size());
+  for (const ChoiceAlternativeDecl *Alt : Alts) {
+    llvm::BasicBlock *Case = CGF.createBasicBlock("choice.alt");
+    Switch->addCase(llvm::ConstantInt::get(TagTy, Alt->getIndex()), Case);
+    CGF.EmitBlock(Case);
+    Body(Alt);
+    if (CGF.HaveInsertPoint())
+      CGF.Builder.CreateBr(Cont);
+  }
+  CGF.EmitBlock(Cont);
+}
+
+static void EmitMemberInitializer(CodeGenFunction &CGF,
+                                  const CXXRecordDecl *ClassDecl,
+                                  CXXCtorInitializer *MemberInit,
+                                  const CXXConstructorDecl *Constructor,
+                                  FunctionArgList &Args);
+
+/// Emit the member initializers of a choice's copy or move constructor: the
+/// tag's, then the one payload initializer the copied tag selects.
+static void emitSafeCxxChoiceMemberInits(
+    CodeGenFunction &CGF, const CXXRecordDecl *Choice,
+    llvm::iterator_range<CXXCtorInitializer *const *> MemberInits,
+    const CXXConstructorDecl *Ctor, FunctionArgList &Args) {
+  llvm::SmallDenseMap<const FieldDecl *, CXXCtorInitializer *, 8> PayloadInits;
+  for (CXXCtorInitializer *Member : MemberInits) {
+    if (Member->isIndirectMemberInitializer())
+      PayloadInits[Member->getAnyMember()] = Member;
+    else
+      EmitMemberInitializer(CGF, Choice, Member, Ctor, Args);
+  }
+  if (PayloadInits.empty())
+    return;
+
+  CanQualType ChoiceTy = CGF.getContext().getCanonicalTagType(Choice);
+  LValue This = CGF.MakeAddrLValue(CGF.LoadCXXThisAddress(), ChoiceTy);
+  emitSafeCxxChoiceSwitch(
+      CGF, This, Choice,
+      [&](const ChoiceAlternativeDecl *Alt) {
+        return PayloadInits.count(Alt->getStorageField());
+      },
+      [&](const ChoiceAlternativeDecl *Alt) {
+        // An exception cleanup for the payload ends with its case.
+        CodeGenFunction::RunCleanupsScope Scope(CGF);
+        EmitMemberInitializer(CGF, Choice,
+                              PayloadInits.lookup(Alt->getStorageField()),
+                              Ctor, Args);
+      });
+}
+
+/// Destroy the active payload of the choice \p Choice at \p This.
+static void emitSafeCxxChoicePayloadDestroy(CodeGenFunction &CGF, LValue This,
+                                            const CXXRecordDecl *Choice,
+                                            bool UseEHCleanupForArray) {
+  emitSafeCxxChoiceSwitch(
+      CGF, This, Choice,
+      [](const ChoiceAlternativeDecl *Alt) {
+        return Alt->getStorageField()->getType().isDestructedType();
+      },
+      [&](const ChoiceAlternativeDecl *Alt) {
+        QualType T = Alt->getStorageField()->getType();
+        LValue LV = emitSafeCxxChoicePayloadLValue(CGF, This, Alt);
+        CGF.emitDestroy(LV.getAddress(), T,
+                        CGF.getDestroyer(T.isDestructedType()),
+                        UseEHCleanupForArray);
+      });
+}
+
 static void EmitMemberInitializer(CodeGenFunction &CGF,
                                   const CXXRecordDecl *ClassDecl,
                                   CXXCtorInitializer *MemberInit,
@@ -610,8 +709,8 @@ static void EmitMemberInitializer(CodeGenFunction &CGF,
           CGF.CGM.getCXXABI().getSrcArgforCopyCtor(Constructor, Args);
       llvm::Value *SrcPtr =
           CGF.Builder.CreateLoad(CGF.GetAddrOfLocalVar(Args[SrcArgIndex]));
-      LValue ThisRHSLV = CGF.MakeNaturalAlignAddrLValue(SrcPtr, RecordTy);
-      LValue Src = CGF.EmitLValueForFieldInitialization(ThisRHSLV, Field);
+      LValue Src = CGF.MakeNaturalAlignAddrLValue(SrcPtr, RecordTy);
+      EmitLValueForAnyFieldInitialization(CGF, MemberInit, Src);
 
       // Copy the aggregate.
       CGF.EmitAggregateCopy(LHS, Src, FieldType,
@@ -1298,6 +1397,10 @@ void CodeGenFunction::EmitCtorPrologue(const CXXConstructorDecl *CD,
 
   // And finally, initialize class members.
   FieldConstructionScope FCS(*this, LoadCXXThisAddress());
+  if (ClassDecl->isChoice()) {
+    emitSafeCxxChoiceMemberInits(*this, ClassDecl, MemberInits, CD, Args);
+    return;
+  }
   ConstructorMemcpyizer CM(*this, CD, Args);
   for (CXXCtorInitializer *Member : MemberInits) {
     assert(!Member->isBaseInitializer());
@@ -1542,6 +1645,51 @@ void CodeGenFunction::emitImplicitAssignmentOperatorBody(
 
   incrementProfileCounter(RootCS);
   maybeCreateMCDCCondBitmap();
+
+  // A choice is assigned by destroying the target and constructing the
+  // source in its place, unless they are the same object. Sema left only
+  // the return in the body.
+  if (const CXXRecordDecl *Choice = AssignOp->getParent(); Choice->isChoice()) {
+    // A move assignment moves if the choice can be moved, else copies.
+    auto FindCtor = [&](bool Move) -> const CXXConstructorDecl * {
+      for (const CXXConstructorDecl *C : Choice->ctors())
+        if ((Move ? C->isMoveConstructor() : C->isCopyConstructor()) &&
+            !C->isDeleted())
+          return C;
+      return nullptr;
+    };
+    const CXXConstructorDecl *Ctor = nullptr;
+    if (AssignOp->isMoveAssignmentOperator())
+      Ctor = FindCtor(/*Move=*/true);
+    if (!Ctor)
+      Ctor = FindCtor(/*Move=*/false);
+    assert(Ctor && "Sema marks the constructor a choice assignment uses");
+    const CXXDestructorDecl *Dtor = Choice->getDestructor();
+    QualType ChoiceTy = getContext().getCanonicalTagType(Choice);
+
+    Address This = LoadCXXThisAddress();
+    llvm::Value *Src = Builder.CreateLoad(
+        GetAddrOfLocalVar(AssignOp->getNonObjectParameter(0)));
+    llvm::BasicBlock *Assign = createBasicBlock("choice.assign");
+    llvm::BasicBlock *Done = createBasicBlock("choice.assign.done");
+    Builder.CreateCondBr(Builder.CreateICmpEQ(This.emitRawPointer(*this), Src),
+                         Done, Assign);
+    EmitBlock(Assign);
+    EmitCXXDestructorCall(Dtor, Dtor_Complete, /*ForVirtualBase=*/false,
+                          /*Delegating=*/false, This, ChoiceTy);
+    CallArgList CtorArgs;
+    CtorArgs.add(RValue::get(This.emitRawPointer(*this)), Ctor->getThisType());
+    CtorArgs.add(RValue::get(Src), Ctor->getParamDecl(0)->getType());
+    EmitCXXConstructorCall(Ctor, Ctor_Complete, /*ForVirtualBase=*/false,
+                           /*Delegating=*/false, This, CtorArgs,
+                           AggValueSlot::DoesNotOverlap, AssignOp->getLocation(),
+                           /*NewPointerIsChecked=*/true);
+    EmitBlock(Done);
+    for (const Stmt *S : RootCS->body())
+      EmitStmt(S);
+    return;
+  }
+
   AssignmentMemcpyizer AM(*this, AssignOp, Args);
   for (auto *I : RootCS->body())
     AM.emitAssignment(I);
@@ -1700,6 +1848,23 @@ public:
 
     CGF.emitDestroy(LV.getAddress(), field->getType(), destroyer,
                     flags.isForNormalCleanup() && useEHCleanupForArray);
+  }
+};
+
+class DestroySafeCxxChoicePayload final : public EHScopeStack::Cleanup {
+  const CXXRecordDecl *Choice;
+  bool UseEHCleanupForArray;
+
+public:
+  DestroySafeCxxChoicePayload(const CXXRecordDecl *Choice,
+                              bool UseEHCleanupForArray)
+      : Choice(Choice), UseEHCleanupForArray(UseEHCleanupForArray) {}
+
+  void Emit(CodeGenFunction &CGF, Flags flags) override {
+    CanQualType ChoiceTy = CGF.getContext().getCanonicalTagType(Choice);
+    LValue This = CGF.MakeAddrLValue(CGF.LoadCXXThisAddress(), ChoiceTy);
+    emitSafeCxxChoicePayloadDestroy(
+        CGF, This, Choice, flags.isForNormalCleanup() && UseEHCleanupForArray);
   }
 };
 
@@ -2010,6 +2175,15 @@ void CodeGenFunction::EnterDtorCleanups(const CXXDestructorDecl *DD,
       continue;
 
     CleanupKind cleanupKind = getCleanupKind(dtorKind);
+
+    // A choice destroys the payload its tag selects, not its storage union.
+    if (RT && ClassDecl->isChoice()) {
+      EHStack.pushCleanup<DestroySafeCxxChoicePayload>(
+          cleanupKind, ClassDecl, cleanupKind & EHCleanup);
+      continue;
+    }
+
+
     EHStack.pushCleanup<DestroyField>(
         cleanupKind, Field, getDestroyer(dtorKind), cleanupKind & EHCleanup);
   }

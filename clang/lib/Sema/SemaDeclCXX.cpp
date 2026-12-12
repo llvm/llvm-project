@@ -5421,6 +5421,34 @@ static bool CollectFieldInitializer(Sema &SemaRef, BaseAndFieldInfo &Info,
   return Info.addFieldInitializer(Init);
 }
 
+/// Build the initializers of an implicit copy or move constructor of a choice
+/// for the payloads in \p Storage, one per alternative, each reaching its
+/// payload through the storage union.
+static bool collectSafeCxxChoicePayloadInitializers(Sema &S,
+                                                    BaseAndFieldInfo &Info,
+                                                    FieldDecl *Storage) {
+  auto *Choice = cast<CXXRecordDecl>(Storage->getParent());
+  for (Decl *D : Choice->decls()) {
+    auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+    FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
+    if (!Payload || Payload->isInvalidDecl())
+      continue;
+    auto *Chain = new (S.Context) NamedDecl *[2]{Storage, Payload};
+    auto *Indirect = IndirectFieldDecl::Create(
+        S.Context, Choice, Payload->getLocation(), Payload->getIdentifier(),
+        Payload->getType(), {Chain, 2});
+    Indirect->setImplicit();
+    Indirect->setAccess(AS_private);
+    CXXCtorInitializer *Init = nullptr;
+    if (BuildImplicitMemberInitializer(S, Info.Ctor, Info.IIK, Payload,
+                                       Indirect, Init))
+      return true;
+    if (Init)
+      Info.addFieldInitializer(Init);
+  }
+  return false;
+}
+
 bool
 Sema::SetDelegatingInitializer(CXXConstructorDecl *Constructor,
                                CXXCtorInitializer *Initializer) {
@@ -5454,6 +5482,15 @@ static CXXDestructorDecl *LookupDestructorIfRelevant(Sema &S,
   return S.LookupDestructor(Class);
 }
 
+/// Whether \p FD is the member of a choice that holds its payloads: an
+/// implicit union whose own special members are never used. The choice's
+/// special members act on the payload the tag selects instead.
+static bool isSafeCxxChoiceStorage(const FieldDecl *FD) {
+  const auto *RD = FD->getType()->getAsCXXRecordDecl();
+  return FD->isImplicit() && RD && RD->isUnion() && RD->isImplicit() &&
+         FD->getParent()->isChoice();
+}
+
 static void MarkFieldDestructorReferenced(Sema &S, SourceLocation Location,
                                           FieldDecl *Field) {
   if (Field->isInvalidDecl())
@@ -5468,6 +5505,13 @@ static void MarkFieldDestructorReferenced(Sema &S, SourceLocation Location,
   auto *FieldClassDecl = FieldType->getAsCXXRecordDecl();
   if (!FieldClassDecl)
     return;
+
+  // A choice destroys whichever payload is active.
+  if (isSafeCxxChoiceStorage(Field)) {
+    for (FieldDecl *Payload : FieldClassDecl->fields())
+      MarkFieldDestructorReferenced(S, Location, Payload);
+    return;
+  }
 
   // The destructor for an implicit anonymous union member is never invoked.
   if (FieldClassDecl->isUnion() && FieldClassDecl->isAnonymousStructOrUnion())
@@ -5656,6 +5700,16 @@ bool Sema::SetCtorInitializers(CXXConstructorDecl *Constructor, bool AnyErrors,
 
   // Fields.
   for (auto *Mem : ClassDecl->direct_or_indirect_fields()) {
+    if (auto *F = dyn_cast<FieldDecl>(Mem); F && isSafeCxxChoiceStorage(F)) {
+      // A choice's default constructor selects an alternative without a
+      // payload. Its copy and move constructors initialize every payload
+      // here; CodeGen runs only the initializer of the one the tag selects.
+      if (Info.isImplicitCopyOrMove() && !Info.AnyErrorsInInits &&
+          collectSafeCxxChoicePayloadInitializers(*this, Info, F))
+        HadError = true;
+      continue;
+    }
+
     if (auto *F = dyn_cast<FieldDecl>(Mem)) {
       // C++ [class.bit]p2:
       //   A declaration for a bit-field that omits the identifier declares an
@@ -10184,6 +10238,11 @@ struct SpecialMemberDeletionInfo
 
   bool AllFieldsAreConst;
 
+  /// Whether the fields being checked are a choice's payloads, which the
+  /// choice's special members construct and destroy themselves, so they
+  /// need not have trivial special members as other union members do.
+  bool InChoicePayload = false;
+
   SpecialMemberDeletionInfo(Sema &S, CXXMethodDecl *MD,
                             CXXSpecialMemberKind CSM,
                             Sema::InheritedConstructorInfo *ICI, bool Diagnose)
@@ -10272,8 +10331,8 @@ bool SpecialMemberDeletionInfo::shouldDeleteForSubobjectCall(
     DiagKind = MultipleDecl;
   else if (!isAccessible(Subobj, Decl))
     DiagKind = InaccessibleDecl;
-  else if (!IsDtorCallInCtor && Field && Field->getParent()->isUnion() &&
-           !Decl->isTrivial()) {
+  else if (!IsDtorCallInCtor && !InChoicePayload && Field &&
+           Field->getParent()->isUnion() && !Decl->isTrivial()) {
     // A member of a union must have a trivial corresponding special member.
     // As a weird special case, a destructor call from a union's constructor
     // must be accessible and non-deleted, but need not be trivial. Such a
@@ -10692,6 +10751,44 @@ bool Sema::ShouldDeleteSpecialMember(CXXMethodDecl *MD,
         Diag(RD->getLocation(), diag::note_deleted_dtor_no_operator_delete);
       return true;
     }
+  }
+
+  // [Safe C++] A choice's special members act on its tag and on the payload
+  // the tag selects, never on the storage union as a whole. The default
+  // constructor selects an alternative without a payload. Assignment
+  // destroys the target's payload and copy- or move-constructs the source's,
+  // so it needs the payloads' constructors rather than their assignments.
+  if (RD->isChoice()) {
+    if (CSM == CXXSpecialMemberKind::DefaultConstructor)
+      return false;
+    CXXSpecialMemberKind PayloadCSM = CSM;
+    if (CSM == CXXSpecialMemberKind::CopyAssignment)
+      PayloadCSM = CXXSpecialMemberKind::CopyConstructor;
+    else if (CSM == CXXSpecialMemberKind::MoveAssignment)
+      PayloadCSM = CXXSpecialMemberKind::MoveConstructor;
+    SpecialMemberDeletionInfo PayloadSMI(*this, MD, PayloadCSM, ICI, Diagnose);
+    PayloadSMI.InChoicePayload = true;
+    for (Decl *D : RD->decls()) {
+      auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+      FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
+      if (Payload && !Payload->isInvalidDecl() &&
+          PayloadSMI.shouldDeleteForField(Payload))
+        return true;
+    }
+    // Assignment also destroys the target's payload.
+    if (PayloadCSM != CSM) {
+      SpecialMemberDeletionInfo DtorSMI(
+          *this, MD, CXXSpecialMemberKind::Destructor, ICI, Diagnose);
+      DtorSMI.InChoicePayload = true;
+      for (Decl *D : RD->decls()) {
+        auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+        FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
+        if (Payload && !Payload->isInvalidDecl() &&
+            DtorSMI.shouldDeleteForField(Payload))
+          return true;
+      }
+    }
+    return false;
   }
 
   SpecialMemberDeletionInfo SMI(*this, MD, CSM, ICI, Diagnose);
@@ -11135,6 +11232,15 @@ bool Sema::SpecialMemberIsTrivial(CXXMethodDecl *MD, CXXSpecialMemberKind CSM,
   //    -- for all of the non-static data members of its class that are of class
   //       type (or array thereof), each such class has a trivial [default
   //       constructor or destructor]
+  // [Safe C++] A choice is assigned by destroying its payload and
+  // constructing the source's, not by assigning its members; the record
+  // tracks whether that is trivial.
+  if (RD->isChoice() && (CSM == CXXSpecialMemberKind::CopyAssignment ||
+                         CSM == CXXSpecialMemberKind::MoveAssignment))
+    return CSM == CXXSpecialMemberKind::CopyAssignment
+               ? RD->hasTrivialCopyAssignment()
+               : RD->hasTrivialMoveAssignment();
+
   if (!checkTrivialClassMembers(*this, RD, CSM, ConstArg, TAH, Diagnose))
     return false;
 
@@ -14814,6 +14920,36 @@ ComputeDefaultedSpecialMemberExceptionSpec(
                             diag::err_exception_spec_incomplete_type))
     return Info.ExceptSpec;
 
+  // [Safe C++] A choice's special members call its payloads' constructors
+  // and destructors, never the storage union's members; an assignment
+  // destroys the target's payload and constructs the source's. The default
+  // constructor stores only the tag.
+  if (ClassDecl->isChoice()) {
+    CXXSpecialMemberKind PayloadCSM = CSM;
+    if (CSM == CXXSpecialMemberKind::CopyAssignment)
+      PayloadCSM = CXXSpecialMemberKind::CopyConstructor;
+    else if (CSM == CXXSpecialMemberKind::MoveAssignment)
+      PayloadCSM = CXXSpecialMemberKind::MoveConstructor;
+    SpecialMemberExceptionSpecInfo PayloadInfo(S, MD, PayloadCSM, ICI,
+                                               MD->getLocation());
+    if (CSM == CXXSpecialMemberKind::DefaultConstructor)
+      return PayloadInfo.ExceptSpec;
+    for (Decl *D : ClassDecl->decls()) {
+      auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+      FieldDecl *Payload = Alt ? Alt->getStorageField() : nullptr;
+      if (!Payload || Payload->isInvalidDecl())
+        continue;
+      PayloadInfo.visitField(Payload);
+      if (PayloadCSM == CSM)
+        continue;
+      if (auto *RD = S.Context.getBaseElementType(Payload->getType())
+                         ->getAsCXXRecordDecl())
+        if (CXXDestructorDecl *Dtor = S.LookupDestructor(RD))
+          PayloadInfo.ExceptSpec.CalledDecl(Payload->getLocation(), Dtor);
+    }
+    return PayloadInfo.ExceptSpec;
+  }
+
   // C++1z [except.spec]p7:
   //   [Look for exceptions thrown by] a constructor selected [...] to
   //   initialize a potentially constructed subobject,
@@ -15976,6 +16112,24 @@ static void diagnoseDeprecatedCopyOperation(Sema &S, CXXMethodDecl *CopyOp) {
   }
 }
 
+/// Mark what an implicit assignment of a choice calls: unless the operands
+/// are the same object, it destroys the target and copy- or move-constructs
+/// the source in its place. Returns true if either is unusable.
+static bool markSafeCxxChoiceAssignmentReferenced(Sema &S, SourceLocation Loc,
+                                                  CXXRecordDecl *Choice,
+                                                  bool Moving,
+                                                  unsigned OtherQuals) {
+  CXXConstructorDecl *Ctor =
+      Moving ? S.LookupMovingConstructor(Choice, OtherQuals)
+             : S.LookupCopyingConstructor(Choice, OtherQuals);
+  CXXDestructorDecl *Dtor = S.LookupDestructor(Choice);
+  if (!Ctor || Ctor->isDeleted() || !Dtor || Dtor->isDeleted())
+    return true;
+  S.MarkFunctionReferenced(Loc, Ctor);
+  S.MarkFunctionReferenced(Loc, Dtor);
+  return false;
+}
+
 void Sema::DefineImplicitCopyAssignment(SourceLocation CurrentLocation,
                                         CXXMethodDecl *CopyAssignOperator) {
   DefaultedFunctionFPFeaturesRAII RestoreFP(*this, CopyAssignOperator);
@@ -16121,10 +16275,20 @@ void Sema::DefineImplicitCopyAssignment(SourceLocation CurrentLocation,
     Statements.push_back(Copy.getAs<Stmt>());
   }
 
+  // A choice is assigned as a whole; CodeGen emits it ahead of the return.
+  if (ClassDecl->isChoice() &&
+      markSafeCxxChoiceAssignmentReferenced(*this, Loc, ClassDecl,
+                                            /*Moving=*/false,
+                                            OtherQuals.getCVRQualifiers())) {
+    CopyAssignOperator->setInvalidDecl();
+    return;
+  }
+
   // Assign non-static members.
   for (auto *Field : ClassDecl->fields()) {
     // Union members are copied by the whole-object memcpy emitted above.
-    if (Field->isUnnamedBitField() || Field->getParent()->isUnion())
+    if (Field->isUnnamedBitField() || Field->getParent()->isUnion() ||
+        ClassDecl->isChoice())
       continue;
 
     if (Field->isInvalidDecl()) {
@@ -16530,10 +16694,20 @@ void Sema::DefineImplicitMoveAssignment(SourceLocation CurrentLocation,
     Statements.push_back(Copy.getAs<Stmt>());
   }
 
+  // A choice is assigned as a whole; CodeGen emits it ahead of the return.
+  if (ClassDecl->isChoice() &&
+      markSafeCxxChoiceAssignmentReferenced(*this, Loc, ClassDecl,
+                                            /*Moving=*/true,
+                                            OtherRefType.getCVRQualifiers())) {
+    MoveAssignOperator->setInvalidDecl();
+    return;
+  }
+
   // Assign non-static members.
   for (auto *Field : ClassDecl->fields()) {
     // Union members are copied by the whole-object memcpy emitted above.
-    if (Field->isUnnamedBitField() || Field->getParent()->isUnion())
+    if (Field->isUnnamedBitField() || Field->getParent()->isUnion() ||
+        ClassDecl->isChoice())
       continue;
 
     if (Field->isInvalidDecl()) {

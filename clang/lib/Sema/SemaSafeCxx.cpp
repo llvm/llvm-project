@@ -1181,15 +1181,21 @@ void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
 
   SourceLocation Loc = Choice->getLocation();
   auto AddField = [&](RecordDecl *Parent, const IdentifierInfo *Name,
-                      QualType T, Expr *Init = nullptr) {
-    auto *FD = FieldDecl::Create(Context, Parent, Loc, Loc, Name, T,
-                                 Context.getTrivialTypeSourceInfo(T, Loc),
+                      QualType T, Expr *Init = nullptr,
+                      SourceLocation FieldLoc = SourceLocation()) {
+    if (FieldLoc.isInvalid())
+      FieldLoc = Loc;
+    auto *FD = FieldDecl::Create(Context, Parent, FieldLoc, FieldLoc, Name, T,
+                                 Context.getTrivialTypeSourceInfo(T, FieldLoc),
                                  /*BW=*/nullptr, /*Mutable=*/false,
                                  Init ? ICIS_CopyInit : ICIS_NoInit);
     if (Init)
       FD->setInClassInitializer(Init);
     FD->setImplicit();
-    FD->setAccess(AS_private);
+    // The choice's members are private. The union's members are public, so
+    // the choice's special members can reach them; the union itself is
+    // private to the choice.
+    FD->setAccess(Parent == Choice ? AS_private : AS_public);
     Parent->addDecl(FD);
     return FD;
   };
@@ -1237,7 +1243,8 @@ void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
       Qualifiers Quals;
       T = Context.getUnqualifiedArrayType(T, Quals);
     }
-    FieldDecl *FD = AddField(Storage, Alt->getIdentifier(), T);
+    FieldDecl *FD = AddField(Storage, Alt->getIdentifier(), T,
+                             /*Init=*/nullptr, Alt->getLocation());
     Alt->setStorageField(FD);
     StorageFields.push_back(FD);
   }
