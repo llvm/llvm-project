@@ -84,6 +84,7 @@ EVAL_EXPR(36, constbool)
 
 EVAL_EXPR(37, ((void)1,2.0) == 2.0 ? 1 : -1)
 EVAL_EXPR(38, __builtin_expect(1,1) == 1 ? 1 : -1)
+EVAL_EXPR(56, __builtin_unpredictable(1) == 1 ? 1 : -1)
 
 // PR7884
 EVAL_EXPR(39, __real__(1.f) == 1 ? 1 : -1)
