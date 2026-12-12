@@ -2551,8 +2551,12 @@ Error BitcodeReader::parseAttributeGroupBlock() {
             B.addNoFPClassAttr(
                 static_cast<FPClassTest>(Record[++i] & fcAllFlags));
           else if (Kind == Attribute::DenormalFPEnv) {
-            B.addDenormalFPEnvAttr(
-                DenormalFPEnv::createFromIntValue(Record[++i]));
+            DenormalFPEnv Env = DenormalFPEnv::createFromIntValue(Record[++i]);
+            // Decode half by XORing with the default. An encoded zero means use
+            // the default mode, preserving the meaning of old bitcode.
+            Env.F16Mode = DenormalMode::createFromIntValue(
+                Env.F16Mode.toIntValue() ^ Env.DefaultMode.toIntValue());
+            B.addDenormalFPEnvAttr(Env);
           }
         } else if (Record[i] == 3 || Record[i] == 4) { // String attribute
           bool HasValue = (Record[i++] == 4);

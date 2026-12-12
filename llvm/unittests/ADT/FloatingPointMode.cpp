@@ -18,6 +18,16 @@ static constexpr FPClassTest OrderedLessThanZeroMask =
 static constexpr FPClassTest OrderedGreaterThanZeroMask =
     fcPosSubnormal | fcPosNormal | fcPosInf;
 
+TEST(FloatingPointModeTest, DenormalFPEnvHalfEncoding) {
+  for (unsigned Data = 0; Data != 4096; ++Data) {
+    DenormalFPEnv Env = DenormalFPEnv::createFromIntValue(Data);
+    EXPECT_EQ(Env.DefaultMode.toIntValue(), Data & 0xF);
+    EXPECT_EQ(Env.F32Mode.toIntValue(), (Data >> 4) & 0xF);
+    EXPECT_EQ(Env.F16Mode.toIntValue(), Data >> 8);
+    EXPECT_EQ(Env.toIntValue(), Data);
+  }
+}
+
 TEST(FloatingPointModeTest, ParseDenormalFPAttributeComponent) {
   EXPECT_EQ(DenormalMode::IEEE, parseDenormalFPAttributeComponent("ieee"));
   EXPECT_EQ(DenormalMode::IEEE, parseDenormalFPAttributeComponent(""));
