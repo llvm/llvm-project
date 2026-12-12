@@ -1071,6 +1071,21 @@ static const SCEV *getNumBytes(const SCEV *BECount, Type *IntPtr,
                         SCEV::FlagNUW);
 }
 
+/// Return true if the NumBytes-byte ranges starting at LoadStart and
+/// StoreStart are proven not to overlap. This holds when the signed
+/// distance between their start addresses is at least NumBytes in
+/// either direction.
+static bool loadAndStoreAreDisjoint(const SCEV *LoadStart,
+                                    const SCEV *StoreStart,
+                                    const SCEV *NumBytes, ScalarEvolution &SE) {
+  const SCEV *Dist = SE.getMinusSCEV(StoreStart, LoadStart);
+  if (isa<SCEVCouldNotCompute>(Dist) || !SE.isKnownNonNegative(NumBytes))
+    return false;
+  return SE.isKnownPredicate(ICmpInst::ICMP_SGE, Dist, NumBytes) ||
+         SE.isKnownPredicate(ICmpInst::ICMP_SLE, Dist,
+                             SE.getNegativeSCEV(NumBytes));
+}
+
 /// Add a range to the length (or, for memset.pattern, the count) of a newly
 /// formed memset/memset.pattern/memmove/memcpy intrinsic, with an upper bound
 /// derived from the loop's constant max backedge-taken count (BTC). Only small
@@ -1510,6 +1525,14 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
 
   bool IsAtomic = TheStore->isAtomic() || TheLoad->isAtomic();
   bool UseMemMove = IsMemCpy ? Verifier.IsSameObject : LoopAccessStore;
+
+  // AA cannot separate ranges of one object whose offsets depend on an outer
+  // loop. If the loaded and stored ranges are disjoint, a memcpy is enough.
+  if (UseMemMove &&
+      loadAndStoreAreDisjoint(
+          LdStart, StrStart,
+          getNumBytes(BECount, IntIdxTy, StoreSizeSCEV, CurLoop, DL, SE), *SE))
+    UseMemMove = false;
 
   if (IsAtomic) {
     // For now don't support unordered atomic memmove.
