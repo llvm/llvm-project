@@ -23,6 +23,9 @@ define void @copy_nested(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %m) {
 ; CHECK:       [[OUTER_PREHEADER]]:
 ; CHECK-NEXT:    [[TMP0:%.*]] = shl i64 [[M]], 1
 ; CHECK-NEXT:    [[TMP1:%.*]] = shl nuw i64 [[M]], 1
+; CHECK-NEXT:    [[TMP2:%.*]] = mul i64 [[M]], [[N]]
+; CHECK-NEXT:    [[TMP3:%.*]] = shl i64 [[TMP2]], 1
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 2 [[DST]], ptr align 2 [[SRC]], i64 [[TMP3]], i1 false)
 ; CHECK-NEXT:    br label %[[OUTER:.*]]
 ; CHECK:       [[OUTER]]:
 ; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[OUTER_LATCH:.*]] ], [ 0, %[[OUTER_PREHEADER]] ]
@@ -30,7 +33,6 @@ define void @copy_nested(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %m) {
 ; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP4]]
 ; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP4]]
 ; CHECK-NEXT:    [[BASE:%.*]] = mul nuw i64 [[X]], [[M]]
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr align 2 [[SCEVGEP]], ptr align 2 [[SCEVGEP1]], i64 [[TMP1]], i1 false)
 ; CHECK-NEXT:    br label %[[INNER:.*]]
 ; CHECK:       [[INNER]]:
 ; CHECK-NEXT:    [[C:%.*]] = phi i64 [ 0, %[[OUTER]] ], [ [[C_NEXT:%.*]], %[[INNER]] ]
@@ -86,13 +88,14 @@ define void @memcpy_invariant(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %s
 ; CHECK-LABEL: define void @memcpy_invariant(
 ; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[SIZE:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = mul nuw i64 [[SIZE]], [[N]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[TMP0]], i1 false)
 ; CHECK-NEXT:    br label %[[LOOP:.*]]
 ; CHECK:       [[LOOP]]:
 ; CHECK-NEXT:    [[X:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[X_NEXT:%.*]], %[[LOOP]] ]
 ; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], [[SIZE]]
 ; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
 ; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
-; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[S]], i64 [[SIZE]], i1 false)
 ; CHECK-NEXT:    [[X_NEXT]] = add nuw i64 [[X]], 1
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
