@@ -25,12 +25,14 @@ name:            test_gstore_v4s8
 body:             |
   bb.0:
     ; X86-64-AVX-LABEL: name: test_gstore_v4s8
-    ; X86-64-AVX: [[DEF:%[0-9]+]]:_(<4 x s8>) = IMPLICIT_DEF
+    ; X86-64-AVX: [[DEF:%[0-9]+]]:_(s8) = G_IMPLICIT_DEF
     ; X86-64-AVX-NEXT: [[DEF1:%[0-9]+]]:_(p0) = IMPLICIT_DEF
-    ; X86-64-AVX-NEXT: G_STORE [[DEF]](<4 x s8>), [[DEF1]](p0) :: (store (<4 x s8>) into `ptr undef`)
+    ; X86-64-AVX-NEXT: [[CONSTANT_POOL:%[0-9]+]]:_(p0) = G_CONSTANT_POOL %const.0
+    ; X86-64-AVX-NEXT: [[LOAD:%[0-9]+]]:_(<16 x s8>) = G_LOAD [[CONSTANT_POOL]](p0) :: (load (<16 x s8>) from constant-pool)
+    ; X86-64-AVX-NEXT: G_STORE [[LOAD]](<16 x s8>), [[DEF1]](p0) :: (store (<4 x s8>) into `ptr undef`)
     ; X86-64-AVX-NEXT: [[COPY:%[0-9]+]]:_(p0) = COPY [[DEF1]](p0)
     ; X86-64-AVX-NEXT: RET 0, implicit [[COPY]](p0)
-    %0:_(<4 x s8>) = IMPLICIT_DEF
+    %0:_(<4 x s8>) = G_IMPLICIT_DEF
     %1:_(p0) = IMPLICIT_DEF
     G_STORE %0:_(<4 x s8>), %1:_(p0) :: (store (<4 x s8>) into `ptr undef`)
     %2:_(p0) = COPY %1:_(p0)

@@ -1,0 +1,60 @@
+# RUN: llc -mtriple=x86_64-linux-gnu -run-pass=legalizer %s -o - | FileCheck %s --implicit-check-not=G_UNMERGE_VALUES
+
+--- |
+  define i8 @unmerge16() "target-features"="+sse2,-sse4.1,-avx" { ret i8 0 }
+  define i8 @unmerge32() "target-features"="+avx2" { ret i8 0 }
+  define i8 @unmerge64() "target-features"="+avx512bw" { ret i8 0 }
+...
+# CHECK-LABEL: name: unmerge16
+# CHECK: G_PEXTR {{.*}}, 0
+# CHECK: G_PEXTR {{.*}}, 7
+# CHECK: G_LSHR
+# CHECK: G_XOR
+---
+name: unmerge16
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $xmm0
+    %0:_(<16 x s8>) = COPY $xmm0
+    %1:_(s8), %2:_(s8), %3:_(s8), %4:_(s8), %5:_(s8), %6:_(s8), %7:_(s8), %8:_(s8), %9:_(s8), %10:_(s8), %11:_(s8), %12:_(s8), %13:_(s8), %14:_(s8), %15:_(s8), %16:_(s8) = G_UNMERGE_VALUES %0(<16 x s8>)
+    %17:_(s8) = G_XOR %1, %16
+    $al = COPY %17
+    RET 0, implicit $al
+...
+# CHECK-LABEL: name: unmerge32
+# CHECK: G_EXTRACT {{.*}}, 0
+# CHECK: G_PEXTR {{.*}}, 0
+# CHECK: G_EXTRACT {{.*}}, 128
+# CHECK: G_PEXTR {{.*}}, 15
+# CHECK: G_XOR
+---
+name: unmerge32
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $ymm0
+    %0:_(<32 x s8>) = COPY $ymm0
+    %1:_(s8), %2:_(s8), %3:_(s8), %4:_(s8), %5:_(s8), %6:_(s8), %7:_(s8), %8:_(s8), %9:_(s8), %10:_(s8), %11:_(s8), %12:_(s8), %13:_(s8), %14:_(s8), %15:_(s8), %16:_(s8), %17:_(s8), %18:_(s8), %19:_(s8), %20:_(s8), %21:_(s8), %22:_(s8), %23:_(s8), %24:_(s8), %25:_(s8), %26:_(s8), %27:_(s8), %28:_(s8), %29:_(s8), %30:_(s8), %31:_(s8), %32:_(s8) = G_UNMERGE_VALUES %0(<32 x s8>)
+    %33:_(s8) = G_XOR %1, %32
+    $al = COPY %33
+    RET 0, implicit $al
+...
+# CHECK-LABEL: name: unmerge64
+# CHECK: G_EXTRACT {{.*}}, 0
+# CHECK: G_PEXTR {{.*}}, 0
+# CHECK: G_EXTRACT {{.*}}, 384
+# CHECK: G_PEXTR {{.*}}, 15
+# CHECK: G_XOR
+---
+name: unmerge64
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $zmm0
+    %0:_(<64 x s8>) = COPY $zmm0
+    %1:_(s8), %2:_(s8), %3:_(s8), %4:_(s8), %5:_(s8), %6:_(s8), %7:_(s8), %8:_(s8), %9:_(s8), %10:_(s8), %11:_(s8), %12:_(s8), %13:_(s8), %14:_(s8), %15:_(s8), %16:_(s8), %17:_(s8), %18:_(s8), %19:_(s8), %20:_(s8), %21:_(s8), %22:_(s8), %23:_(s8), %24:_(s8), %25:_(s8), %26:_(s8), %27:_(s8), %28:_(s8), %29:_(s8), %30:_(s8), %31:_(s8), %32:_(s8), %33:_(s8), %34:_(s8), %35:_(s8), %36:_(s8), %37:_(s8), %38:_(s8), %39:_(s8), %40:_(s8), %41:_(s8), %42:_(s8), %43:_(s8), %44:_(s8), %45:_(s8), %46:_(s8), %47:_(s8), %48:_(s8), %49:_(s8), %50:_(s8), %51:_(s8), %52:_(s8), %53:_(s8), %54:_(s8), %55:_(s8), %56:_(s8), %57:_(s8), %58:_(s8), %59:_(s8), %60:_(s8), %61:_(s8), %62:_(s8), %63:_(s8), %64:_(s8) = G_UNMERGE_VALUES %0(<64 x s8>)
+    %65:_(s8) = G_XOR %1, %64
+    $al = COPY %65
+    RET 0, implicit $al
+...
