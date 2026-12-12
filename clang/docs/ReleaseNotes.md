@@ -1734,6 +1734,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed ``/hotpatch`` with LTO, where objects were not marked as hotpatchable,
   so ``/FUNCTIONPADMIN`` didn't pad their functions.
 
+- Fixed a miscompile on x86 and x86-64 when a lambda is converted to a
+  function pointer in a C++20 precompiled header: the function could get
+  another calling convention, such as ``__vectorcall``. (#GH212386)
+
 - `__attribute__((pcs("aapcs-vfp")))` is now accepted without a warning on
   32-bit Arm Windows, where it is the default calling convention.
 
