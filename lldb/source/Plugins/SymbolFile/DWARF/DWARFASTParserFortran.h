@@ -94,6 +94,29 @@ public:
     return {};
   }
 
+  bool CanCompleteTypeFromImporter(
+      const lldb_private::CompilerType &compiler_type) override {
+    return false;
+  }
+
+  bool CompleteTypeFromImporter(
+      const lldb_private::CompilerType &compiler_type) override {
+    return false;
+  }
+
+  void MapDeclDIEToDefDIE(
+      const lldb_private::plugin::dwarf::DWARFDIE &decl_die,
+      const lldb_private::plugin::dwarf::DWARFDIE &def_die) override {}
+
+  void *GetCachedDeclContext(
+      const lldb_private::plugin::dwarf::DWARFDIE &die) override {
+    return nullptr;
+  }
+
+  void LinkCachedDeclContextToDIE(
+      void *decl_ctx,
+      const lldb_private::plugin::dwarf::DWARFDIE &die) override {}
+
 private:
   lldb_private::TypeSystemFortran &m_ast;
 };

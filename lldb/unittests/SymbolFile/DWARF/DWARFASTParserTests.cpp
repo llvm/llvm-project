@@ -71,6 +71,17 @@ public:
   void EnsureAllDIEsInDeclContextHaveBeenParsed(
       CompilerDeclContext decl_context) override {}
   std::string GetDIEClassTemplateParams(DWARFDIE die) override { return {}; }
+  bool CanCompleteTypeFromImporter(const CompilerType &compiler_type) override {
+    return false;
+  }
+  bool CompleteTypeFromImporter(const CompilerType &compiler_type) override {
+    return false;
+  }
+  void MapDeclDIEToDefDIE(const DWARFDIE &decl_die,
+                          const DWARFDIE &def_die) override {}
+  void *GetCachedDeclContext(const DWARFDIE &die) override { return nullptr; }
+  void LinkCachedDeclContextToDIE(void *decl_ctx,
+                                  const DWARFDIE &die) override {}
 };
 
 char MockFortranParser::ID;
