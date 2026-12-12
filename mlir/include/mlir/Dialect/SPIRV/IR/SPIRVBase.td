@@ -4832,7 +4832,11 @@ def SPIRV_OC_OpGraphEndARM                    : I32EnumAttrCase<"OpGraphEndARM",
 def SPIRV_OC_OpTypeGraphARM                   : I32EnumAttrCase<"OpTypeGraphARM", 4190>;
 def SPIRV_OC_OpTypeUntypedPointerKHR          : I32EnumAttrCase<"OpTypeUntypedPointerKHR", 4417>;
 def SPIRV_OC_OpUntypedVariableKHR             : I32EnumAttrCase<"OpUntypedVariableKHR", 4418>;
+def SPIRV_OC_OpUntypedAccessChainKHR          : I32EnumAttrCase<"OpUntypedAccessChainKHR", 4419>;
+def SPIRV_OC_OpUntypedInBoundsAccessChainKHR  : I32EnumAttrCase<"OpUntypedInBoundsAccessChainKHR", 4420>;
 def SPIRV_OC_OpSubgroupBallotKHR              : I32EnumAttrCase<"OpSubgroupBallotKHR", 4421>;
+def SPIRV_OC_OpUntypedPtrAccessChainKHR       : I32EnumAttrCase<"OpUntypedPtrAccessChainKHR", 4423>;
+def SPIRV_OC_OpUntypedInBoundsPtrAccessChainKHR : I32EnumAttrCase<"OpUntypedInBoundsPtrAccessChainKHR", 4424>;
 def SPIRV_OC_OpGroupNonUniformRotateKHR       : I32EnumAttrCase<"OpGroupNonUniformRotateKHR", 4431>;
 def SPIRV_OC_OpSDot                           : I32EnumAttrCase<"OpSDot", 4450>;
 def SPIRV_OC_OpUDot                           : I32EnumAttrCase<"OpUDot", 4451>;
@@ -4980,7 +4984,9 @@ def SPIRV_OpcodeAttr :
       SPIRV_OC_OpGraphInputARM, SPIRV_OC_OpGraphSetOutputARM, SPIRV_OC_OpGraphEndARM,
       SPIRV_OC_OpTypeGraphARM, SPIRV_OC_OpGraphConstantARM,
       SPIRV_OC_OpTypeUntypedPointerKHR, SPIRV_OC_OpUntypedVariableKHR,
-      SPIRV_OC_OpSubgroupBallotKHR,
+      SPIRV_OC_OpUntypedAccessChainKHR, SPIRV_OC_OpUntypedInBoundsAccessChainKHR,
+      SPIRV_OC_OpSubgroupBallotKHR, SPIRV_OC_OpUntypedPtrAccessChainKHR,
+      SPIRV_OC_OpUntypedInBoundsPtrAccessChainKHR,
       SPIRV_OC_OpGroupNonUniformRotateKHR, SPIRV_OC_OpSDot, SPIRV_OC_OpUDot,
       SPIRV_OC_OpSUDot, SPIRV_OC_OpSDotAccSat, SPIRV_OC_OpUDotAccSat,
       SPIRV_OC_OpSUDotAccSat, SPIRV_OC_OpTypeCooperativeMatrixKHR,
