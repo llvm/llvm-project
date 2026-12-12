@@ -4072,58 +4072,57 @@ define i512 @isolate_msb_i512(i512 %a0, i512 %idx) nounwind {
 ; SSE-NEXT:    pushq %r12
 ; SSE-NEXT:    pushq %rbx
 ; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %r11
-; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
 ; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %r14
+; SSE-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
 ; SSE-NEXT:    movq %r8, %r10
 ; SSE-NEXT:    orq %r14, %r10
 ; SSE-NEXT:    movq %rdx, %rax
-; SSE-NEXT:    orq %r11, %rax
+; SSE-NEXT:    orq %rbx, %rax
 ; SSE-NEXT:    orq %r10, %rax
-; SSE-NEXT:    movq %rcx, %r15
-; SSE-NEXT:    orq %rbx, %r15
-; SSE-NEXT:    movq %rsi, %r10
-; SSE-NEXT:    orq %r9, %r10
+; SSE-NEXT:    movq %rsi, %r15
+; SSE-NEXT:    orq %r9, %r15
+; SSE-NEXT:    movq %rcx, %r10
+; SSE-NEXT:    orq %r11, %r10
 ; SSE-NEXT:    orq %r15, %r10
 ; SSE-NEXT:    bsrq %r14, %r15
-; SSE-NEXT:    xorq $63, %r15
-; SSE-NEXT:    bsrq %rbx, %r12
-; SSE-NEXT:    xorq $63, %r12
-; SSE-NEXT:    orq $64, %r12
+; SSE-NEXT:    xorl $63, %r15d
+; SSE-NEXT:    bsrq %r11, %r12
+; SSE-NEXT:    xorl $63, %r12d
+; SSE-NEXT:    addl $64, %r12d
 ; SSE-NEXT:    testq %r14, %r14
-; SSE-NEXT:    cmovneq %r15, %r12
-; SSE-NEXT:    bsrq %r11, %r15
-; SSE-NEXT:    xorq $63, %r15
-; SSE-NEXT:    bsrq %r9, %r13
-; SSE-NEXT:    xorq $63, %r13
-; SSE-NEXT:    orq $64, %r13
-; SSE-NEXT:    testq %r11, %r11
-; SSE-NEXT:    cmovneq %r15, %r13
-; SSE-NEXT:    orq $128, %r13
-; SSE-NEXT:    movq %rbx, %r15
-; SSE-NEXT:    orq %r14, %r15
-; SSE-NEXT:    cmovneq %r12, %r13
-; SSE-NEXT:    bsrq %r8, %r15
-; SSE-NEXT:    xorq $63, %r15
-; SSE-NEXT:    bsrq %rcx, %r12
-; SSE-NEXT:    xorq $63, %r12
-; SSE-NEXT:    orq $64, %r12
+; SSE-NEXT:    cmovnel %r15d, %r12d
+; SSE-NEXT:    bsrq %rbx, %r13
+; SSE-NEXT:    xorl $63, %r13d
+; SSE-NEXT:    bsrq %r9, %r15
+; SSE-NEXT:    xorl $63, %r15d
+; SSE-NEXT:    addl $64, %r15d
+; SSE-NEXT:    testq %rbx, %rbx
+; SSE-NEXT:    cmovnel %r13d, %r15d
+; SSE-NEXT:    subl $-128, %r15d
+; SSE-NEXT:    movq %r11, %r13
+; SSE-NEXT:    orq %r14, %r13
+; SSE-NEXT:    cmovnel %r12d, %r15d
+; SSE-NEXT:    bsrq %r8, %r12
+; SSE-NEXT:    xorl $63, %r12d
+; SSE-NEXT:    bsrq %rcx, %r13
+; SSE-NEXT:    xorl $63, %r13d
+; SSE-NEXT:    addl $64, %r13d
 ; SSE-NEXT:    testq %r8, %r8
-; SSE-NEXT:    cmovneq %r15, %r12
-; SSE-NEXT:    bsrq %rdx, %r15
-; SSE-NEXT:    xorq $63, %r15
+; SSE-NEXT:    cmovnel %r12d, %r13d
+; SSE-NEXT:    bsrq %rdx, %r12
+; SSE-NEXT:    xorl $63, %r12d
 ; SSE-NEXT:    bsrq %rsi, %rsi
-; SSE-NEXT:    xorq $63, %rsi
-; SSE-NEXT:    orq $64, %rsi
+; SSE-NEXT:    xorl $63, %esi
+; SSE-NEXT:    addl $64, %esi
 ; SSE-NEXT:    testq %rdx, %rdx
-; SSE-NEXT:    cmovneq %r15, %rsi
-; SSE-NEXT:    orq $128, %rsi
+; SSE-NEXT:    cmovnel %r12d, %esi
+; SSE-NEXT:    subl $-128, %esi
 ; SSE-NEXT:    orq %r8, %rcx
-; SSE-NEXT:    cmovneq %r12, %rsi
-; SSE-NEXT:    orq $256, %rsi # imm = 0x100
-; SSE-NEXT:    orq %r14, %r11
-; SSE-NEXT:    orq %rbx, %r9
+; SSE-NEXT:    cmovnel %r13d, %esi
+; SSE-NEXT:    addl $256, %esi # imm = 0x100
+; SSE-NEXT:    orq %r14, %rbx
 ; SSE-NEXT:    orq %r11, %r9
-; SSE-NEXT:    cmovneq %r13, %rsi
+; SSE-NEXT:    orq %rbx, %r9
 ; SSE-NEXT:    xorps %xmm0, %xmm0
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
@@ -4134,6 +4133,7 @@ define i512 @isolate_msb_i512(i512 %a0, i512 %idx) nounwind {
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
 ; SSE-NEXT:    movaps %xmm0, -{{[0-9]+}}(%rsp)
+; SSE-NEXT:    cmovnel %r15d, %esi
 ; SSE-NEXT:    movl %esi, %ecx
 ; SSE-NEXT:    andl $63, %ecx
 ; SSE-NEXT:    shrl $3, %esi
@@ -4190,124 +4190,119 @@ define i512 @isolate_msb_i512(i512 %a0, i512 %idx) nounwind {
 ;
 ; AVX2-LABEL: isolate_msb_i512:
 ; AVX2:       # %bb.0:
-; AVX2-NEXT:    pushq %rbp
 ; AVX2-NEXT:    pushq %r15
 ; AVX2-NEXT:    pushq %r14
 ; AVX2-NEXT:    pushq %r13
 ; AVX2-NEXT:    pushq %r12
 ; AVX2-NEXT:    pushq %rbx
-; AVX2-NEXT:    pushq %rax
 ; AVX2-NEXT:    movq {{[0-9]+}}(%rsp), %rbx
 ; AVX2-NEXT:    movq {{[0-9]+}}(%rsp), %r14
-; AVX2-NEXT:    movq {{[0-9]+}}(%rsp), %r15
-; AVX2-NEXT:    movq %r8, %rax
-; AVX2-NEXT:    orq %r15, %rax
+; AVX2-NEXT:    movq {{[0-9]+}}(%rsp), %rax
+; AVX2-NEXT:    movq %r8, %r11
+; AVX2-NEXT:    orq %r14, %r11
 ; AVX2-NEXT:    movq %rdx, %r10
-; AVX2-NEXT:    orq %rbx, %r10
 ; AVX2-NEXT:    orq %rax, %r10
-; AVX2-NEXT:    movq %rcx, %rax
-; AVX2-NEXT:    orq %r14, %rax
-; AVX2-NEXT:    movq %rsi, %r11
-; AVX2-NEXT:    orq %r9, %r11
-; AVX2-NEXT:    orq %rax, %r11
-; AVX2-NEXT:    xorl %eax, %eax
-; AVX2-NEXT:    lzcntq %r15, %rax
+; AVX2-NEXT:    orq %r11, %r10
+; AVX2-NEXT:    movq %rsi, %r15
+; AVX2-NEXT:    orq %r9, %r15
+; AVX2-NEXT:    movq %rcx, %r11
+; AVX2-NEXT:    orq %rbx, %r11
+; AVX2-NEXT:    orq %r15, %r11
+; AVX2-NEXT:    xorl %r15d, %r15d
+; AVX2-NEXT:    lzcntq %r14, %r15
 ; AVX2-NEXT:    xorl %r12d, %r12d
-; AVX2-NEXT:    lzcntq %r14, %r12
-; AVX2-NEXT:    addq $64, %r12
-; AVX2-NEXT:    testq %r15, %r15
-; AVX2-NEXT:    cmovneq %rax, %r12
-; AVX2-NEXT:    xorl %eax, %eax
-; AVX2-NEXT:    lzcntq %rbx, %rax
+; AVX2-NEXT:    lzcntq %rbx, %r12
+; AVX2-NEXT:    addl $64, %r12d
+; AVX2-NEXT:    testq %r14, %r14
+; AVX2-NEXT:    cmovnel %r15d, %r12d
 ; AVX2-NEXT:    xorl %r13d, %r13d
-; AVX2-NEXT:    lzcntq %r9, %r13
-; AVX2-NEXT:    addq $64, %r13
-; AVX2-NEXT:    testq %rbx, %rbx
-; AVX2-NEXT:    cmovneq %rax, %r13
-; AVX2-NEXT:    subq $-128, %r13
-; AVX2-NEXT:    movq %r14, %rax
-; AVX2-NEXT:    orq %r15, %rax
-; AVX2-NEXT:    cmovneq %r12, %r13
-; AVX2-NEXT:    xorl %eax, %eax
-; AVX2-NEXT:    lzcntq %r8, %rax
+; AVX2-NEXT:    lzcntq %rax, %r13
+; AVX2-NEXT:    xorl %r15d, %r15d
+; AVX2-NEXT:    lzcntq %r9, %r15
+; AVX2-NEXT:    addl $64, %r15d
+; AVX2-NEXT:    testq %rax, %rax
+; AVX2-NEXT:    cmovnel %r13d, %r15d
+; AVX2-NEXT:    subl $-128, %r15d
+; AVX2-NEXT:    movq %rbx, %r13
+; AVX2-NEXT:    orq %r14, %r13
+; AVX2-NEXT:    cmovnel %r12d, %r15d
 ; AVX2-NEXT:    xorl %r12d, %r12d
-; AVX2-NEXT:    lzcntq %rcx, %r12
-; AVX2-NEXT:    addq $64, %r12
+; AVX2-NEXT:    lzcntq %r8, %r12
+; AVX2-NEXT:    xorl %r13d, %r13d
+; AVX2-NEXT:    lzcntq %rcx, %r13
+; AVX2-NEXT:    addl $64, %r13d
 ; AVX2-NEXT:    testq %r8, %r8
-; AVX2-NEXT:    cmovneq %rax, %r12
-; AVX2-NEXT:    xorl %ebp, %ebp
-; AVX2-NEXT:    lzcntq %rdx, %rbp
-; AVX2-NEXT:    xorl %eax, %eax
-; AVX2-NEXT:    lzcntq %rsi, %rax
-; AVX2-NEXT:    addq $64, %rax
+; AVX2-NEXT:    cmovnel %r12d, %r13d
+; AVX2-NEXT:    xorl %r12d, %r12d
+; AVX2-NEXT:    lzcntq %rdx, %r12
+; AVX2-NEXT:    lzcntq %rsi, %rsi
+; AVX2-NEXT:    addl $64, %esi
 ; AVX2-NEXT:    testq %rdx, %rdx
-; AVX2-NEXT:    cmovneq %rbp, %rax
-; AVX2-NEXT:    subq $-128, %rax
+; AVX2-NEXT:    cmovnel %r12d, %esi
+; AVX2-NEXT:    subl $-128, %esi
 ; AVX2-NEXT:    orq %r8, %rcx
-; AVX2-NEXT:    cmovneq %r12, %rax
-; AVX2-NEXT:    addq $256, %rax # imm = 0x100
-; AVX2-NEXT:    orq %r15, %rbx
-; AVX2-NEXT:    orq %r14, %r9
-; AVX2-NEXT:    orq %rbx, %r9
-; AVX2-NEXT:    cmovneq %r13, %rax
+; AVX2-NEXT:    cmovnel %r13d, %esi
+; AVX2-NEXT:    addl $256, %esi # imm = 0x100
+; AVX2-NEXT:    orq %r14, %rax
 ; AVX2-NEXT:    vmovaps {{.*#+}} ymm0 = [0,0,0,9223372036854775808]
 ; AVX2-NEXT:    vmovups %ymm0, -{{[0-9]+}}(%rsp)
+; AVX2-NEXT:    orq %rbx, %r9
 ; AVX2-NEXT:    vxorps %xmm0, %xmm0, %xmm0
 ; AVX2-NEXT:    vmovups %ymm0, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    vmovups %ymm0, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    vmovups %ymm0, -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    movl %eax, %ecx
+; AVX2-NEXT:    orq %rax, %r9
+; AVX2-NEXT:    cmovnel %r15d, %esi
+; AVX2-NEXT:    movl %esi, %ecx
 ; AVX2-NEXT:    andl $63, %ecx
-; AVX2-NEXT:    shrl $3, %eax
-; AVX2-NEXT:    andl $56, %eax
-; AVX2-NEXT:    movq -72(%rsp,%rax), %r9
-; AVX2-NEXT:    movq -80(%rsp,%rax), %r8
-; AVX2-NEXT:    movq %r8, %rdx
-; AVX2-NEXT:    shrdq %cl, %r9, %rdx
-; AVX2-NEXT:    movq -88(%rsp,%rax), %rbx
-; AVX2-NEXT:    movq %rbx, %rsi
-; AVX2-NEXT:    shrdq %cl, %r8, %rsi
-; AVX2-NEXT:    movq -96(%rsp,%rax), %r14
+; AVX2-NEXT:    shrl $3, %esi
+; AVX2-NEXT:    andl $56, %esi
+; AVX2-NEXT:    movq -72(%rsp,%rsi), %rbx
+; AVX2-NEXT:    movq -80(%rsp,%rsi), %rax
+; AVX2-NEXT:    movq %rax, %rdx
+; AVX2-NEXT:    shrdq %cl, %rbx, %rdx
+; AVX2-NEXT:    movq -88(%rsp,%rsi), %r14
 ; AVX2-NEXT:    movq %r14, %r8
-; AVX2-NEXT:    shrdq %cl, %rbx, %r8
-; AVX2-NEXT:    movq -104(%rsp,%rax), %rbx
-; AVX2-NEXT:    movq %rbx, %r15
-; AVX2-NEXT:    shrdq %cl, %r14, %r15
-; AVX2-NEXT:    movq -112(%rsp,%rax), %r14
-; AVX2-NEXT:    movq %r14, %r12
-; AVX2-NEXT:    shrdq %cl, %rbx, %r12
-; AVX2-NEXT:    movq -128(%rsp,%rax), %rbx
-; AVX2-NEXT:    movq -120(%rsp,%rax), %rax
-; AVX2-NEXT:    movq %rax, %r13
-; AVX2-NEXT:    shrdq %cl, %r14, %r13
-; AVX2-NEXT:    shrdq %cl, %rax, %rbx
+; AVX2-NEXT:    shrdq %cl, %rax, %r8
+; AVX2-NEXT:    movq -96(%rsp,%rsi), %rax
+; AVX2-NEXT:    movq %rax, %r9
+; AVX2-NEXT:    shrdq %cl, %r14, %r9
+; AVX2-NEXT:    movq -104(%rsp,%rsi), %r14
+; AVX2-NEXT:    movq %r14, %r15
+; AVX2-NEXT:    shrdq %cl, %rax, %r15
+; AVX2-NEXT:    movq -112(%rsp,%rsi), %rax
+; AVX2-NEXT:    movq %rax, %r12
+; AVX2-NEXT:    shrdq %cl, %r14, %r12
+; AVX2-NEXT:    movq -128(%rsp,%rsi), %r14
+; AVX2-NEXT:    movq -120(%rsp,%rsi), %rsi
+; AVX2-NEXT:    movq %rsi, %r13
+; AVX2-NEXT:    shrdq %cl, %rax, %r13
+; AVX2-NEXT:    shrdq %cl, %rsi, %r14
 ; AVX2-NEXT:    movq %rdi, %rax
-; AVX2-NEXT:    xorl %edi, %edi
+; AVX2-NEXT:    xorl %esi, %esi
 ; AVX2-NEXT:    orq %r10, %r11
-; AVX2-NEXT:    shrxq %rcx, %r9, %rcx
-; AVX2-NEXT:    cmoveq %rdi, %r13
-; AVX2-NEXT:    cmoveq %rdi, %r12
-; AVX2-NEXT:    cmoveq %rdi, %r15
-; AVX2-NEXT:    cmoveq %rdi, %r8
-; AVX2-NEXT:    cmoveq %rdi, %rsi
-; AVX2-NEXT:    cmoveq %rdi, %rdx
-; AVX2-NEXT:    cmoveq %rdi, %rbx
-; AVX2-NEXT:    cmoveq %rdi, %rcx
-; AVX2-NEXT:    movq %rcx, 56(%rax)
-; AVX2-NEXT:    movq %rdx, 48(%rax)
-; AVX2-NEXT:    movq %rsi, 40(%rax)
-; AVX2-NEXT:    movq %r8, 32(%rax)
-; AVX2-NEXT:    movq %r15, 24(%rax)
-; AVX2-NEXT:    movq %r12, 16(%rax)
-; AVX2-NEXT:    movq %r13, 8(%rax)
-; AVX2-NEXT:    movq %rbx, (%rax)
-; AVX2-NEXT:    addq $8, %rsp
+; AVX2-NEXT:    shrxq %rcx, %rbx, %rcx
+; AVX2-NEXT:    cmoveq %rsi, %r13
+; AVX2-NEXT:    cmoveq %rsi, %r12
+; AVX2-NEXT:    cmoveq %rsi, %r15
+; AVX2-NEXT:    cmoveq %rsi, %r9
+; AVX2-NEXT:    cmoveq %rsi, %r8
+; AVX2-NEXT:    cmoveq %rsi, %rdx
+; AVX2-NEXT:    cmoveq %rsi, %r14
+; AVX2-NEXT:    cmoveq %rsi, %rcx
+; AVX2-NEXT:    movq %rcx, 56(%rdi)
+; AVX2-NEXT:    movq %rdx, 48(%rdi)
+; AVX2-NEXT:    movq %r8, 40(%rdi)
+; AVX2-NEXT:    movq %r9, 32(%rdi)
+; AVX2-NEXT:    movq %r15, 24(%rdi)
+; AVX2-NEXT:    movq %r12, 16(%rdi)
+; AVX2-NEXT:    movq %r13, 8(%rdi)
+; AVX2-NEXT:    movq %r14, (%rdi)
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r12
 ; AVX2-NEXT:    popq %r13
 ; AVX2-NEXT:    popq %r14
 ; AVX2-NEXT:    popq %r15
-; AVX2-NEXT:    popq %rbp
 ; AVX2-NEXT:    vzeroupper
 ; AVX2-NEXT:    retq
 ;
@@ -4466,10 +4461,10 @@ define i512 @isolate_msb_i512_vector(<8 x i64> %v0, i512 %idx) nounwind {
 ; SSE2-NEXT:    movq %xmm0, %rdx
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm0[2,3,2,3]
 ; SSE2-NEXT:    movq %xmm4, %rcx
-; SSE2-NEXT:    movq %xmm1, %r8
+; SSE2-NEXT:    movq %xmm1, %r9
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm1[2,3,2,3]
-; SSE2-NEXT:    movq %xmm4, %rsi
-; SSE2-NEXT:    movq %xmm2, %r9
+; SSE2-NEXT:    movq %xmm4, %r8
+; SSE2-NEXT:    movq %xmm2, %rsi
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm4 = xmm2[2,3,2,3]
 ; SSE2-NEXT:    movq %xmm4, %r10
 ; SSE2-NEXT:    movq %xmm3, %r11
@@ -4484,49 +4479,48 @@ define i512 @isolate_msb_i512_vector(<8 x i64> %v0, i512 %idx) nounwind {
 ; SSE2-NEXT:    movmskps %xmm0, %eax
 ; SSE2-NEXT:    xorl $15, %eax
 ; SSE2-NEXT:    bsrq %rbx, %r14
-; SSE2-NEXT:    xorq $63, %r14
+; SSE2-NEXT:    xorl $63, %r14d
 ; SSE2-NEXT:    bsrq %r11, %r11
-; SSE2-NEXT:    xorq $63, %r11
-; SSE2-NEXT:    orq $64, %r11
+; SSE2-NEXT:    xorl $63, %r11d
+; SSE2-NEXT:    addl $64, %r11d
 ; SSE2-NEXT:    testq %rbx, %rbx
-; SSE2-NEXT:    cmovneq %r14, %r11
+; SSE2-NEXT:    cmovnel %r14d, %r11d
 ; SSE2-NEXT:    bsrq %r10, %rbx
-; SSE2-NEXT:    xorq $63, %rbx
-; SSE2-NEXT:    bsrq %r9, %r9
-; SSE2-NEXT:    xorq $63, %r9
-; SSE2-NEXT:    orq $64, %r9
+; SSE2-NEXT:    xorl $63, %ebx
+; SSE2-NEXT:    bsrq %rsi, %rsi
+; SSE2-NEXT:    xorl $63, %esi
+; SSE2-NEXT:    addl $64, %esi
 ; SSE2-NEXT:    testq %r10, %r10
-; SSE2-NEXT:    cmovneq %rbx, %r9
-; SSE2-NEXT:    orq $128, %r9
+; SSE2-NEXT:    cmovnel %ebx, %esi
+; SSE2-NEXT:    subl $-128, %esi
 ; SSE2-NEXT:    por %xmm3, %xmm2
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm3
 ; SSE2-NEXT:    movmskps %xmm3, %r10d
 ; SSE2-NEXT:    xorl $15, %r10d
-; SSE2-NEXT:    cmovneq %r11, %r9
-; SSE2-NEXT:    bsrq %rsi, %r10
-; SSE2-NEXT:    xorq $63, %r10
-; SSE2-NEXT:    bsrq %r8, %r8
-; SSE2-NEXT:    xorq $63, %r8
-; SSE2-NEXT:    orq $64, %r8
-; SSE2-NEXT:    testq %rsi, %rsi
-; SSE2-NEXT:    cmovneq %r10, %r8
-; SSE2-NEXT:    bsrq %rcx, %rsi
-; SSE2-NEXT:    xorq $63, %rsi
+; SSE2-NEXT:    cmovnel %r11d, %esi
+; SSE2-NEXT:    bsrq %r8, %r10
+; SSE2-NEXT:    xorl $63, %r10d
+; SSE2-NEXT:    bsrq %r9, %r9
+; SSE2-NEXT:    xorl $63, %r9d
+; SSE2-NEXT:    addl $64, %r9d
+; SSE2-NEXT:    testq %r8, %r8
+; SSE2-NEXT:    cmovnel %r10d, %r9d
+; SSE2-NEXT:    bsrq %rcx, %r8
+; SSE2-NEXT:    xorl $63, %r8d
 ; SSE2-NEXT:    bsrq %rdx, %rdx
-; SSE2-NEXT:    xorq $63, %rdx
-; SSE2-NEXT:    orq $64, %rdx
+; SSE2-NEXT:    xorl $63, %edx
+; SSE2-NEXT:    addl $64, %edx
 ; SSE2-NEXT:    testq %rcx, %rcx
-; SSE2-NEXT:    cmovneq %rsi, %rdx
-; SSE2-NEXT:    orq $128, %rdx
+; SSE2-NEXT:    cmovnel %r8d, %edx
+; SSE2-NEXT:    subl $-128, %edx
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm1
 ; SSE2-NEXT:    movmskps %xmm1, %ecx
 ; SSE2-NEXT:    xorl $15, %ecx
-; SSE2-NEXT:    cmovneq %r8, %rdx
-; SSE2-NEXT:    orq $256, %rdx # imm = 0x100
+; SSE2-NEXT:    cmovnel %r9d, %edx
+; SSE2-NEXT:    addl $256, %edx # imm = 0x100
 ; SSE2-NEXT:    pcmpeqd %xmm4, %xmm2
 ; SSE2-NEXT:    movmskps %xmm2, %ecx
 ; SSE2-NEXT:    xorl $15, %ecx
-; SSE2-NEXT:    cmovneq %r9, %rdx
 ; SSE2-NEXT:    movdqa %xmm4, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movdqa %xmm4, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movdqa %xmm4, -{{[0-9]+}}(%rsp)
@@ -4536,6 +4530,7 @@ define i512 @isolate_msb_i512_vector(<8 x i64> %v0, i512 %idx) nounwind {
 ; SSE2-NEXT:    movdqa %xmm4, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movdqa %xmm4, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movdqa %xmm4, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    cmovnel %esi, %edx
 ; SSE2-NEXT:    movl %edx, %ecx
 ; SSE2-NEXT:    andl $63, %ecx
 ; SSE2-NEXT:    shrl $3, %edx
@@ -4596,62 +4591,62 @@ define i512 @isolate_msb_i512_vector(<8 x i64> %v0, i512 %idx) nounwind {
 ; SSE42-NEXT:    pushq %r14
 ; SSE42-NEXT:    pushq %rbx
 ; SSE42-NEXT:    movq %xmm0, %rax
-; SSE42-NEXT:    pextrq $1, %xmm0, %rcx
-; SSE42-NEXT:    pextrq $1, %xmm1, %rdx
-; SSE42-NEXT:    movq %xmm1, %rsi
-; SSE42-NEXT:    movq %xmm2, %r8
+; SSE42-NEXT:    pextrq $1, %xmm0, %rdx
+; SSE42-NEXT:    pextrq $1, %xmm1, %rsi
+; SSE42-NEXT:    movq %xmm1, %r8
+; SSE42-NEXT:    movq %xmm2, %rcx
 ; SSE42-NEXT:    pextrq $1, %xmm2, %r9
 ; SSE42-NEXT:    movq %xmm3, %r10
 ; SSE42-NEXT:    pextrq $1, %xmm3, %r11
 ; SSE42-NEXT:    bsrq %r11, %rbx
-; SSE42-NEXT:    xorq $63, %rbx
+; SSE42-NEXT:    xorl $63, %ebx
 ; SSE42-NEXT:    bsrq %r10, %r10
-; SSE42-NEXT:    xorq $63, %r10
-; SSE42-NEXT:    orq $64, %r10
+; SSE42-NEXT:    xorl $63, %r10d
+; SSE42-NEXT:    addl $64, %r10d
 ; SSE42-NEXT:    testq %r11, %r11
-; SSE42-NEXT:    cmovneq %rbx, %r10
+; SSE42-NEXT:    cmovnel %ebx, %r10d
 ; SSE42-NEXT:    bsrq %r9, %r11
-; SSE42-NEXT:    xorq $63, %r11
-; SSE42-NEXT:    bsrq %r8, %r8
-; SSE42-NEXT:    xorq $63, %r8
-; SSE42-NEXT:    orq $64, %r8
+; SSE42-NEXT:    xorl $63, %r11d
+; SSE42-NEXT:    bsrq %rcx, %rcx
+; SSE42-NEXT:    xorl $63, %ecx
+; SSE42-NEXT:    addl $64, %ecx
 ; SSE42-NEXT:    testq %r9, %r9
-; SSE42-NEXT:    cmovneq %r11, %r8
-; SSE42-NEXT:    orq $128, %r8
+; SSE42-NEXT:    cmovnel %r11d, %ecx
+; SSE42-NEXT:    subl $-128, %ecx
 ; SSE42-NEXT:    ptest %xmm3, %xmm3
-; SSE42-NEXT:    cmovneq %r10, %r8
-; SSE42-NEXT:    bsrq %rdx, %r9
-; SSE42-NEXT:    xorq $63, %r9
-; SSE42-NEXT:    bsrq %rsi, %rsi
-; SSE42-NEXT:    xorq $63, %rsi
-; SSE42-NEXT:    orq $64, %rsi
-; SSE42-NEXT:    testq %rdx, %rdx
-; SSE42-NEXT:    cmovneq %r9, %rsi
-; SSE42-NEXT:    bsrq %rcx, %rdx
-; SSE42-NEXT:    xorq $63, %rdx
+; SSE42-NEXT:    cmovnel %r10d, %ecx
+; SSE42-NEXT:    bsrq %rsi, %r9
+; SSE42-NEXT:    xorl $63, %r9d
+; SSE42-NEXT:    bsrq %r8, %r8
+; SSE42-NEXT:    xorl $63, %r8d
+; SSE42-NEXT:    addl $64, %r8d
+; SSE42-NEXT:    testq %rsi, %rsi
+; SSE42-NEXT:    cmovnel %r9d, %r8d
+; SSE42-NEXT:    bsrq %rdx, %rsi
+; SSE42-NEXT:    xorl $63, %esi
 ; SSE42-NEXT:    bsrq %rax, %rax
-; SSE42-NEXT:    xorq $63, %rax
-; SSE42-NEXT:    orq $64, %rax
-; SSE42-NEXT:    testq %rcx, %rcx
-; SSE42-NEXT:    cmovneq %rdx, %rax
-; SSE42-NEXT:    por %xmm2, %xmm0
-; SSE42-NEXT:    orq $128, %rax
+; SSE42-NEXT:    xorl $63, %eax
+; SSE42-NEXT:    addl $64, %eax
+; SSE42-NEXT:    testq %rdx, %rdx
+; SSE42-NEXT:    cmovnel %esi, %eax
+; SSE42-NEXT:    subl $-128, %eax
 ; SSE42-NEXT:    ptest %xmm1, %xmm1
-; SSE42-NEXT:    cmovneq %rsi, %rax
-; SSE42-NEXT:    orq $256, %rax # imm = 0x100
+; SSE42-NEXT:    por %xmm2, %xmm0
+; SSE42-NEXT:    cmovnel %r8d, %eax
+; SSE42-NEXT:    addl $256, %eax # imm = 0x100
 ; SSE42-NEXT:    por %xmm3, %xmm2
 ; SSE42-NEXT:    ptest %xmm2, %xmm2
-; SSE42-NEXT:    cmovneq %r8, %rax
 ; SSE42-NEXT:    pxor %xmm2, %xmm2
 ; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movabsq $-9223372036854775808, %rcx # imm = 0x8000000000000000
-; SSE42-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    movabsq $-9223372036854775808, %rdx # imm = 0x8000000000000000
+; SSE42-NEXT:    movq %rdx, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    cmovnel %ecx, %eax
 ; SSE42-NEXT:    movl %eax, %ecx
 ; SSE42-NEXT:    andl $63, %ecx
 ; SSE42-NEXT:    shrl $3, %eax
@@ -4711,57 +4706,57 @@ define i512 @isolate_msb_i512_vector(<8 x i64> %v0, i512 %idx) nounwind {
 ; AVX2-NEXT:    pushq %r15
 ; AVX2-NEXT:    pushq %r14
 ; AVX2-NEXT:    pushq %rbx
-; AVX2-NEXT:    vpextrq $1, %xmm0, %rcx
+; AVX2-NEXT:    vpextrq $1, %xmm0, %rax
+; AVX2-NEXT:    vmovq %xmm0, %rdx
 ; AVX2-NEXT:    vextracti128 $1, %ymm0, %xmm2
-; AVX2-NEXT:    vmovq %xmm2, %rax
-; AVX2-NEXT:    vpextrq $1, %xmm2, %rsi
-; AVX2-NEXT:    vmovq %xmm1, %rdx
-; AVX2-NEXT:    vpextrq $1, %xmm1, %r8
+; AVX2-NEXT:    vpextrq $1, %xmm2, %rcx
+; AVX2-NEXT:    vmovq %xmm2, %rsi
+; AVX2-NEXT:    vmovq %xmm1, %r8
+; AVX2-NEXT:    vpextrq $1, %xmm1, %r9
 ; AVX2-NEXT:    vextracti128 $1, %ymm1, %xmm2
-; AVX2-NEXT:    vmovq %xmm2, %r9
-; AVX2-NEXT:    vpextrq $1, %xmm2, %r10
-; AVX2-NEXT:    lzcntq %r10, %r11
+; AVX2-NEXT:    vmovq %xmm2, %r10
+; AVX2-NEXT:    vpextrq $1, %xmm2, %r11
+; AVX2-NEXT:    xorl %ebx, %ebx
+; AVX2-NEXT:    lzcntq %r11, %rbx
+; AVX2-NEXT:    xorl %r14d, %r14d
+; AVX2-NEXT:    lzcntq %r10, %r14
+; AVX2-NEXT:    addl $64, %r14d
+; AVX2-NEXT:    testq %r11, %r11
+; AVX2-NEXT:    cmovnel %ebx, %r14d
 ; AVX2-NEXT:    xorl %ebx, %ebx
 ; AVX2-NEXT:    lzcntq %r9, %rbx
-; AVX2-NEXT:    addq $64, %rbx
-; AVX2-NEXT:    testq %r10, %r10
-; AVX2-NEXT:    cmovneq %r11, %rbx
-; AVX2-NEXT:    xorl %r11d, %r11d
-; AVX2-NEXT:    lzcntq %r8, %r11
-; AVX2-NEXT:    xorl %r14d, %r14d
-; AVX2-NEXT:    lzcntq %rdx, %r14
-; AVX2-NEXT:    addq $64, %r14
-; AVX2-NEXT:    testq %r8, %r8
-; AVX2-NEXT:    cmovneq %r11, %r14
-; AVX2-NEXT:    subq $-128, %r14
-; AVX2-NEXT:    orq %r10, %r9
-; AVX2-NEXT:    cmovneq %rbx, %r14
-; AVX2-NEXT:    xorl %edx, %edx
-; AVX2-NEXT:    lzcntq %rsi, %rdx
-; AVX2-NEXT:    xorl %r8d, %r8d
-; AVX2-NEXT:    lzcntq %rax, %r8
-; AVX2-NEXT:    addq $64, %r8
-; AVX2-NEXT:    testq %rsi, %rsi
-; AVX2-NEXT:    cmovneq %rdx, %r8
-; AVX2-NEXT:    vmovq %xmm0, %rdx
+; AVX2-NEXT:    lzcntq %r8, %r8
+; AVX2-NEXT:    addl $64, %r8d
+; AVX2-NEXT:    testq %r9, %r9
+; AVX2-NEXT:    cmovnel %ebx, %r8d
+; AVX2-NEXT:    subl $-128, %r8d
+; AVX2-NEXT:    orq %r11, %r10
+; AVX2-NEXT:    cmovnel %r14d, %r8d
 ; AVX2-NEXT:    xorl %r9d, %r9d
 ; AVX2-NEXT:    lzcntq %rcx, %r9
-; AVX2-NEXT:    lzcntq %rdx, %rdx
-; AVX2-NEXT:    addq $64, %rdx
+; AVX2-NEXT:    xorl %r10d, %r10d
+; AVX2-NEXT:    lzcntq %rsi, %r10
+; AVX2-NEXT:    addl $64, %r10d
 ; AVX2-NEXT:    testq %rcx, %rcx
-; AVX2-NEXT:    cmovneq %r9, %rdx
-; AVX2-NEXT:    subq $-128, %rdx
-; AVX2-NEXT:    orq %rsi, %rax
-; AVX2-NEXT:    cmovneq %r8, %rdx
-; AVX2-NEXT:    addq $256, %rdx # imm = 0x100
+; AVX2-NEXT:    cmovnel %r9d, %r10d
+; AVX2-NEXT:    xorl %r9d, %r9d
+; AVX2-NEXT:    lzcntq %rax, %r9
+; AVX2-NEXT:    lzcntq %rdx, %rdx
+; AVX2-NEXT:    addl $64, %edx
+; AVX2-NEXT:    testq %rax, %rax
+; AVX2-NEXT:    cmovnel %r9d, %edx
+; AVX2-NEXT:    subl $-128, %edx
+; AVX2-NEXT:    orq %rcx, %rsi
+; AVX2-NEXT:    cmovnel %r10d, %edx
+; AVX2-NEXT:    addl $256, %edx # imm = 0x100
 ; AVX2-NEXT:    vptest %ymm1, %ymm1
-; AVX2-NEXT:    cmovneq %r14, %rdx
 ; AVX2-NEXT:    vmovaps {{.*#+}} ymm2 = [0,0,0,9223372036854775808]
 ; AVX2-NEXT:    vmovups %ymm2, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    vxorps %xmm2, %xmm2, %xmm2
 ; AVX2-NEXT:    vmovups %ymm2, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    vmovups %ymm2, -{{[0-9]+}}(%rsp)
 ; AVX2-NEXT:    vmovups %ymm2, -{{[0-9]+}}(%rsp)
+; AVX2-NEXT:    cmovnel %r8d, %edx
 ; AVX2-NEXT:    movl %edx, %ecx
 ; AVX2-NEXT:    andl $63, %ecx
 ; AVX2-NEXT:    shrl $3, %edx
@@ -4916,72 +4911,82 @@ define i512 @isolate_msb_i512_load(ptr %p0, i512 %idx) nounwind {
 ; SSE2-NEXT:    pushq %r12
 ; SSE2-NEXT:    pushq %rbx
 ; SSE2-NEXT:    pushq %rax
-; SSE2-NEXT:    movq 8(%rsi), %r9
-; SSE2-NEXT:    movq 16(%rsi), %rcx
-; SSE2-NEXT:    movq 24(%rsi), %r8
-; SSE2-NEXT:    movq 48(%rsi), %rdx
+; SSE2-NEXT:    movq 40(%rsi), %r9
+; SSE2-NEXT:    movq %r9, %xmm1
+; SSE2-NEXT:    movq 32(%rsi), %r10
+; SSE2-NEXT:    movq %r10, %xmm0
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE2-NEXT:    movq (%rsi), %rdx
+; SSE2-NEXT:    movq 8(%rsi), %rcx
+; SSE2-NEXT:    movq %rdx, %xmm3
+; SSE2-NEXT:    movq %rcx, %xmm1
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm3 = xmm3[0],xmm1[0]
 ; SSE2-NEXT:    movq 56(%rsi), %r11
-; SSE2-NEXT:    movdqa 32(%rsi), %xmm1
-; SSE2-NEXT:    movdqa 48(%rsi), %xmm2
-; SSE2-NEXT:    movdqa 16(%rsi), %xmm0
-; SSE2-NEXT:    por %xmm2, %xmm0
-; SSE2-NEXT:    movdqa (%rsi), %xmm3
-; SSE2-NEXT:    por %xmm1, %xmm3
+; SSE2-NEXT:    movq %r11, %xmm1
+; SSE2-NEXT:    movq 48(%rsi), %rbx
+; SSE2-NEXT:    movq %rbx, %xmm2
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
+; SSE2-NEXT:    movq 24(%rsi), %r8
+; SSE2-NEXT:    movq %r8, %xmm1
+; SSE2-NEXT:    movq 16(%rsi), %rsi
+; SSE2-NEXT:    movq %rsi, %xmm4
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm4 = xmm4[0],xmm1[0]
+; SSE2-NEXT:    por %xmm2, %xmm4
 ; SSE2-NEXT:    por %xmm0, %xmm3
-; SSE2-NEXT:    pxor %xmm0, %xmm0
-; SSE2-NEXT:    pcmpeqd %xmm0, %xmm3
+; SSE2-NEXT:    por %xmm4, %xmm3
+; SSE2-NEXT:    pxor %xmm1, %xmm1
+; SSE2-NEXT:    pcmpeqd %xmm1, %xmm3
 ; SSE2-NEXT:    movmskps %xmm3, %eax
 ; SSE2-NEXT:    xorl $15, %eax
-; SSE2-NEXT:    bsrq %r11, %r10
-; SSE2-NEXT:    xorq $63, %r10
-; SSE2-NEXT:    bsrq %rdx, %rbx
-; SSE2-NEXT:    xorq $63, %rbx
-; SSE2-NEXT:    orq $64, %rbx
+; SSE2-NEXT:    bsrq %r11, %r14
+; SSE2-NEXT:    xorl $63, %r14d
+; SSE2-NEXT:    bsrq %rbx, %r15
+; SSE2-NEXT:    xorl $63, %r15d
+; SSE2-NEXT:    addl $64, %r15d
 ; SSE2-NEXT:    testq %r11, %r11
-; SSE2-NEXT:    cmovneq %r10, %rbx
-; SSE2-NEXT:    movq 40(%rsi), %r14
-; SSE2-NEXT:    bsrq %r14, %r15
-; SSE2-NEXT:    bsrq 32(%rsi), %r10
-; SSE2-NEXT:    xorq $63, %r15
-; SSE2-NEXT:    xorq $63, %r10
-; SSE2-NEXT:    orq $64, %r10
-; SSE2-NEXT:    testq %r14, %r14
-; SSE2-NEXT:    cmovneq %r15, %r10
-; SSE2-NEXT:    orq $128, %r10
-; SSE2-NEXT:    orq %r11, %rdx
-; SSE2-NEXT:    cmovneq %rbx, %r10
-; SSE2-NEXT:    bsrq %r8, %rdx
-; SSE2-NEXT:    xorq $63, %rdx
-; SSE2-NEXT:    bsrq %rcx, %r11
-; SSE2-NEXT:    xorq $63, %r11
-; SSE2-NEXT:    orq $64, %r11
-; SSE2-NEXT:    testq %r8, %r8
-; SSE2-NEXT:    cmovneq %rdx, %r11
-; SSE2-NEXT:    bsrq %r9, %rbx
-; SSE2-NEXT:    xorq $63, %rbx
-; SSE2-NEXT:    bsrq (%rsi), %rdx
-; SSE2-NEXT:    xorq $63, %rdx
-; SSE2-NEXT:    orq $64, %rdx
+; SSE2-NEXT:    cmovnel %r14d, %r15d
+; SSE2-NEXT:    bsrq %r9, %r14
+; SSE2-NEXT:    xorl $63, %r14d
+; SSE2-NEXT:    bsrq %r10, %r10
+; SSE2-NEXT:    xorl $63, %r10d
+; SSE2-NEXT:    addl $64, %r10d
 ; SSE2-NEXT:    testq %r9, %r9
-; SSE2-NEXT:    cmovneq %rbx, %rdx
-; SSE2-NEXT:    orq $128, %rdx
-; SSE2-NEXT:    orq %r8, %rcx
-; SSE2-NEXT:    cmovneq %r11, %rdx
-; SSE2-NEXT:    orq $256, %rdx # imm = 0x100
-; SSE2-NEXT:    por %xmm2, %xmm1
-; SSE2-NEXT:    pcmpeqd %xmm0, %xmm1
-; SSE2-NEXT:    movmskps %xmm1, %ecx
+; SSE2-NEXT:    cmovnel %r14d, %r10d
+; SSE2-NEXT:    subl $-128, %r10d
+; SSE2-NEXT:    orq %r11, %rbx
+; SSE2-NEXT:    cmovnel %r15d, %r10d
+; SSE2-NEXT:    bsrq %r8, %r9
+; SSE2-NEXT:    xorl $63, %r9d
+; SSE2-NEXT:    bsrq %rsi, %r11
+; SSE2-NEXT:    xorl $63, %r11d
+; SSE2-NEXT:    addl $64, %r11d
+; SSE2-NEXT:    testq %r8, %r8
+; SSE2-NEXT:    cmovnel %r9d, %r11d
+; SSE2-NEXT:    bsrq %rcx, %r9
+; SSE2-NEXT:    xorl $63, %r9d
+; SSE2-NEXT:    bsrq %rdx, %rdx
+; SSE2-NEXT:    xorl $63, %edx
+; SSE2-NEXT:    addl $64, %edx
+; SSE2-NEXT:    testq %rcx, %rcx
+; SSE2-NEXT:    cmovnel %r9d, %edx
+; SSE2-NEXT:    subl $-128, %edx
+; SSE2-NEXT:    orq %r8, %rsi
+; SSE2-NEXT:    cmovnel %r11d, %edx
+; SSE2-NEXT:    addl $256, %edx # imm = 0x100
+; SSE2-NEXT:    por %xmm0, %xmm2
+; SSE2-NEXT:    pcmpeqd %xmm1, %xmm2
+; SSE2-NEXT:    movmskps %xmm2, %ecx
 ; SSE2-NEXT:    xorl $15, %ecx
-; SSE2-NEXT:    cmovneq %r10, %rdx
-; SSE2-NEXT:    movdqa %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movdqa %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movdqa %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movdqa %xmm0, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
 ; SSE2-NEXT:    movabsq $-9223372036854775808, %rcx # imm = 0x8000000000000000
 ; SSE2-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movdqa %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movdqa %xmm0, -{{[0-9]+}}(%rsp)
-; SSE2-NEXT:    movdqa %xmm0, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    movdqa %xmm1, -{{[0-9]+}}(%rsp)
+; SSE2-NEXT:    cmovnel %r10d, %edx
 ; SSE2-NEXT:    movl %edx, %ecx
 ; SSE2-NEXT:    andl $63, %ecx
 ; SSE2-NEXT:    shrl $3, %edx
@@ -5040,116 +5045,130 @@ define i512 @isolate_msb_i512_load(ptr %p0, i512 %idx) nounwind {
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    pushq %r15
 ; SSE42-NEXT:    pushq %r14
+; SSE42-NEXT:    pushq %r13
+; SSE42-NEXT:    pushq %r12
 ; SSE42-NEXT:    pushq %rbx
-; SSE42-NEXT:    movq 8(%rsi), %r8
-; SSE42-NEXT:    movq 16(%rsi), %rcx
-; SSE42-NEXT:    movq 24(%rsi), %rdx
-; SSE42-NEXT:    movq 40(%rsi), %rax
-; SSE42-NEXT:    movq 48(%rsi), %r9
-; SSE42-NEXT:    movq 56(%rsi), %r10
-; SSE42-NEXT:    movdqa 32(%rsi), %xmm2
-; SSE42-NEXT:    movdqa 48(%rsi), %xmm1
-; SSE42-NEXT:    movdqa (%rsi), %xmm0
-; SSE42-NEXT:    bsrq %r10, %r11
-; SSE42-NEXT:    xorq $63, %r11
-; SSE42-NEXT:    bsrq %r9, %rbx
-; SSE42-NEXT:    xorq $63, %rbx
-; SSE42-NEXT:    orq $64, %rbx
+; SSE42-NEXT:    movq 40(%rsi), %r10
+; SSE42-NEXT:    movq %r10, %xmm1
+; SSE42-NEXT:    movq 32(%rsi), %r8
+; SSE42-NEXT:    movq %r8, %xmm0
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm1[0]
+; SSE42-NEXT:    movq (%rsi), %rax
+; SSE42-NEXT:    movq 8(%rsi), %rdx
+; SSE42-NEXT:    movq 56(%rsi), %r11
+; SSE42-NEXT:    movq %r11, %xmm1
+; SSE42-NEXT:    movq 48(%rsi), %rbx
+; SSE42-NEXT:    movq %rbx, %xmm2
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm1[0]
+; SSE42-NEXT:    movq 24(%rsi), %rcx
+; SSE42-NEXT:    movq %rcx, %xmm3
+; SSE42-NEXT:    movq 16(%rsi), %r9
+; SSE42-NEXT:    movq %r9, %xmm1
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm3[0]
+; SSE42-NEXT:    por %xmm2, %xmm1
+; SSE42-NEXT:    bsrq %r11, %rsi
+; SSE42-NEXT:    xorl $63, %esi
+; SSE42-NEXT:    bsrq %rbx, %r14
+; SSE42-NEXT:    xorl $63, %r14d
+; SSE42-NEXT:    addl $64, %r14d
+; SSE42-NEXT:    testq %r11, %r11
+; SSE42-NEXT:    cmovnel %esi, %r14d
+; SSE42-NEXT:    bsrq %r10, %rsi
+; SSE42-NEXT:    xorl $63, %esi
+; SSE42-NEXT:    bsrq %r8, %r8
+; SSE42-NEXT:    xorl $63, %r8d
+; SSE42-NEXT:    addl $64, %r8d
 ; SSE42-NEXT:    testq %r10, %r10
-; SSE42-NEXT:    cmovneq %r11, %rbx
-; SSE42-NEXT:    bsrq %rax, %r11
-; SSE42-NEXT:    xorq $63, %r11
-; SSE42-NEXT:    bsrq 32(%rsi), %r14
-; SSE42-NEXT:    xorq $63, %r14
-; SSE42-NEXT:    orq $64, %r14
-; SSE42-NEXT:    testq %rax, %rax
-; SSE42-NEXT:    cmovneq %r11, %r14
-; SSE42-NEXT:    orq $128, %r14
-; SSE42-NEXT:    orq %r10, %r9
-; SSE42-NEXT:    cmovneq %rbx, %r14
-; SSE42-NEXT:    bsrq %rdx, %rax
-; SSE42-NEXT:    xorq $63, %rax
-; SSE42-NEXT:    bsrq %rcx, %r9
-; SSE42-NEXT:    xorq $63, %r9
-; SSE42-NEXT:    orq $64, %r9
+; SSE42-NEXT:    cmovnel %esi, %r8d
+; SSE42-NEXT:    subl $-128, %r8d
+; SSE42-NEXT:    orq %r11, %rbx
+; SSE42-NEXT:    cmovnel %r14d, %r8d
+; SSE42-NEXT:    bsrq %rcx, %rsi
+; SSE42-NEXT:    xorl $63, %esi
+; SSE42-NEXT:    bsrq %r9, %r10
+; SSE42-NEXT:    xorl $63, %r10d
+; SSE42-NEXT:    addl $64, %r10d
+; SSE42-NEXT:    testq %rcx, %rcx
+; SSE42-NEXT:    cmovnel %esi, %r10d
+; SSE42-NEXT:    bsrq %rdx, %r11
+; SSE42-NEXT:    xorl $63, %r11d
+; SSE42-NEXT:    bsrq %rax, %rsi
+; SSE42-NEXT:    xorl $63, %esi
+; SSE42-NEXT:    addl $64, %esi
 ; SSE42-NEXT:    testq %rdx, %rdx
-; SSE42-NEXT:    cmovneq %rax, %r9
-; SSE42-NEXT:    por %xmm2, %xmm0
-; SSE42-NEXT:    bsrq %r8, %r10
-; SSE42-NEXT:    bsrq (%rsi), %rax
-; SSE42-NEXT:    xorq $63, %r10
-; SSE42-NEXT:    xorq $63, %rax
-; SSE42-NEXT:    orq $64, %rax
-; SSE42-NEXT:    testq %r8, %r8
-; SSE42-NEXT:    cmovneq %r10, %rax
-; SSE42-NEXT:    orq $128, %rax
-; SSE42-NEXT:    orq %rdx, %rcx
-; SSE42-NEXT:    cmovneq %r9, %rax
-; SSE42-NEXT:    orq $256, %rax # imm = 0x100
-; SSE42-NEXT:    por %xmm1, %xmm2
+; SSE42-NEXT:    cmovnel %r11d, %esi
+; SSE42-NEXT:    subl $-128, %esi
+; SSE42-NEXT:    orq %rcx, %r9
+; SSE42-NEXT:    cmovnel %r10d, %esi
+; SSE42-NEXT:    addl $256, %esi # imm = 0x100
+; SSE42-NEXT:    por %xmm0, %xmm2
 ; SSE42-NEXT:    ptest %xmm2, %xmm2
-; SSE42-NEXT:    cmovneq %r14, %rax
-; SSE42-NEXT:    movdqa 16(%rsi), %xmm2
-; SSE42-NEXT:    xorps %xmm3, %xmm3
-; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    pxor %xmm2, %xmm2
+; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
 ; SSE42-NEXT:    movabsq $-9223372036854775808, %rcx # imm = 0x8000000000000000
 ; SSE42-NEXT:    movq %rcx, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movaps %xmm3, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movl %eax, %ecx
+; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    movdqa %xmm2, -{{[0-9]+}}(%rsp)
+; SSE42-NEXT:    cmovnel %r8d, %esi
+; SSE42-NEXT:    movl %esi, %ecx
 ; SSE42-NEXT:    andl $63, %ecx
-; SSE42-NEXT:    shrl $3, %eax
-; SSE42-NEXT:    andl $56, %eax
+; SSE42-NEXT:    shrl $3, %esi
+; SSE42-NEXT:    andl $56, %esi
 ; SSE42-NEXT:    movq $0, -{{[0-9]+}}(%rsp)
-; SSE42-NEXT:    movq -72(%rsp,%rax), %rdx
-; SSE42-NEXT:    movq -80(%rsp,%rax), %r9
-; SSE42-NEXT:    movq %r9, %rsi
-; SSE42-NEXT:    shrdq %cl, %rdx, %rsi
-; SSE42-NEXT:    movq -88(%rsp,%rax), %r10
-; SSE42-NEXT:    movq %r10, %r8
-; SSE42-NEXT:    shrdq %cl, %r9, %r8
-; SSE42-NEXT:    movq -96(%rsp,%rax), %r11
+; SSE42-NEXT:    movq -72(%rsp,%rsi), %r8
+; SSE42-NEXT:    movq -80(%rsp,%rsi), %r11
 ; SSE42-NEXT:    movq %r11, %r9
-; SSE42-NEXT:    shrdq %cl, %r10, %r9
-; SSE42-NEXT:    movq -104(%rsp,%rax), %rbx
+; SSE42-NEXT:    shrdq %cl, %r8, %r9
+; SSE42-NEXT:    movq -88(%rsp,%rsi), %rbx
 ; SSE42-NEXT:    movq %rbx, %r10
 ; SSE42-NEXT:    shrdq %cl, %r11, %r10
-; SSE42-NEXT:    movq -112(%rsp,%rax), %r11
-; SSE42-NEXT:    movq %r11, %r14
-; SSE42-NEXT:    shrdq %cl, %rbx, %r14
-; SSE42-NEXT:    movq -120(%rsp,%rax), %rbx
-; SSE42-NEXT:    movq %rbx, %r15
-; SSE42-NEXT:    shrdq %cl, %r11, %r15
-; SSE42-NEXT:    movq -128(%rsp,%rax), %r11
-; SSE42-NEXT:    shrq %cl, %rdx
-; SSE42-NEXT:    # kill: def $cl killed $cl killed $ecx
+; SSE42-NEXT:    movq -96(%rsp,%rsi), %r14
+; SSE42-NEXT:    movq %r14, %r11
 ; SSE42-NEXT:    shrdq %cl, %rbx, %r11
+; SSE42-NEXT:    movq -104(%rsp,%rsi), %r15
+; SSE42-NEXT:    movq %r15, %rbx
+; SSE42-NEXT:    shrdq %cl, %r14, %rbx
+; SSE42-NEXT:    movq -112(%rsp,%rsi), %r12
+; SSE42-NEXT:    movq %r12, %r14
+; SSE42-NEXT:    shrdq %cl, %r15, %r14
+; SSE42-NEXT:    movq -120(%rsp,%rsi), %r15
+; SSE42-NEXT:    movq %r15, %r13
+; SSE42-NEXT:    shrdq %cl, %r12, %r13
+; SSE42-NEXT:    movq %rax, %xmm2
+; SSE42-NEXT:    movq %rdx, %xmm3
+; SSE42-NEXT:    movq -128(%rsp,%rsi), %rdx
+; SSE42-NEXT:    shrq %cl, %r8
+; SSE42-NEXT:    # kill: def $cl killed $cl killed $ecx
+; SSE42-NEXT:    shrdq %cl, %r15, %rdx
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm3[0]
+; SSE42-NEXT:    por %xmm0, %xmm2
 ; SSE42-NEXT:    por %xmm1, %xmm2
-; SSE42-NEXT:    por %xmm2, %xmm0
 ; SSE42-NEXT:    xorl %ecx, %ecx
-; SSE42-NEXT:    ptest %xmm0, %xmm0
-; SSE42-NEXT:    cmoveq %rcx, %r15
+; SSE42-NEXT:    ptest %xmm2, %xmm2
+; SSE42-NEXT:    cmoveq %rcx, %r13
 ; SSE42-NEXT:    cmoveq %rcx, %r14
+; SSE42-NEXT:    cmoveq %rcx, %rbx
+; SSE42-NEXT:    cmoveq %rcx, %r11
 ; SSE42-NEXT:    cmoveq %rcx, %r10
 ; SSE42-NEXT:    cmoveq %rcx, %r9
-; SSE42-NEXT:    cmoveq %rcx, %r8
-; SSE42-NEXT:    cmoveq %rcx, %rsi
-; SSE42-NEXT:    cmoveq %rcx, %r11
-; SSE42-NEXT:    movq %rdi, %rax
 ; SSE42-NEXT:    cmoveq %rcx, %rdx
-; SSE42-NEXT:    movq %rdx, 56(%rdi)
-; SSE42-NEXT:    movq %rsi, 48(%rdi)
-; SSE42-NEXT:    movq %r8, 40(%rdi)
-; SSE42-NEXT:    movq %r9, 32(%rdi)
-; SSE42-NEXT:    movq %r10, 24(%rdi)
+; SSE42-NEXT:    movq %rdi, %rax
+; SSE42-NEXT:    cmoveq %rcx, %r8
+; SSE42-NEXT:    movq %r8, 56(%rdi)
+; SSE42-NEXT:    movq %r9, 48(%rdi)
+; SSE42-NEXT:    movq %r10, 40(%rdi)
+; SSE42-NEXT:    movq %r11, 32(%rdi)
+; SSE42-NEXT:    movq %rbx, 24(%rdi)
 ; SSE42-NEXT:    movq %r14, 16(%rdi)
-; SSE42-NEXT:    movq %r15, 8(%rdi)
-; SSE42-NEXT:    movq %r11, (%rdi)
+; SSE42-NEXT:    movq %r13, 8(%rdi)
+; SSE42-NEXT:    movq %rdx, (%rdi)
 ; SSE42-NEXT:    popq %rbx
+; SSE42-NEXT:    popq %r12
+; SSE42-NEXT:    popq %r13
 ; SSE42-NEXT:    popq %r14
 ; SSE42-NEXT:    popq %r15
 ; SSE42-NEXT:    retq
@@ -5159,101 +5178,117 @@ define i512 @isolate_msb_i512_load(ptr %p0, i512 %idx) nounwind {
 ; AVX2-NEXT:    pushq %r15
 ; AVX2-NEXT:    pushq %r14
 ; AVX2-NEXT:    pushq %rbx
-; AVX2-NEXT:    vmovdqu 32(%rsi), %ymm1
-; AVX2-NEXT:    movq 16(%rsi), %rax
-; AVX2-NEXT:    movq 24(%rsi), %rcx
-; AVX2-NEXT:    movq 40(%rsi), %rdx
-; AVX2-NEXT:    movq 48(%rsi), %r8
-; AVX2-NEXT:    vpor (%rsi), %ymm1, %ymm0
-; AVX2-NEXT:    movq 56(%rsi), %r9
-; AVX2-NEXT:    lzcntq %r9, %r10
-; AVX2-NEXT:    lzcntq %r8, %r11
-; AVX2-NEXT:    addq $64, %r11
-; AVX2-NEXT:    testq %r9, %r9
-; AVX2-NEXT:    cmovneq %r10, %r11
-; AVX2-NEXT:    xorl %r10d, %r10d
-; AVX2-NEXT:    lzcntq %rdx, %r10
+; AVX2-NEXT:    movq 56(%rsi), %rax
+; AVX2-NEXT:    vmovq %rax, %xmm0
+; AVX2-NEXT:    movq 48(%rsi), %rcx
+; AVX2-NEXT:    vmovq %rcx, %xmm1
+; AVX2-NEXT:    vpunpcklqdq {{.*#+}} xmm0 = xmm1[0],xmm0[0]
+; AVX2-NEXT:    movq 40(%rsi), %r9
+; AVX2-NEXT:    vmovq %r9, %xmm1
+; AVX2-NEXT:    movq 32(%rsi), %r10
+; AVX2-NEXT:    vmovq %r10, %xmm2
+; AVX2-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
+; AVX2-NEXT:    movq 24(%rsi), %r8
+; AVX2-NEXT:    movq 16(%rsi), %r11
+; AVX2-NEXT:    vmovq %r11, %xmm2
+; AVX2-NEXT:    movq (%rsi), %rdx
+; AVX2-NEXT:    movq 8(%rsi), %rsi
 ; AVX2-NEXT:    xorl %ebx, %ebx
-; AVX2-NEXT:    lzcntq 32(%rsi), %rbx
-; AVX2-NEXT:    addq $64, %rbx
-; AVX2-NEXT:    testq %rdx, %rdx
-; AVX2-NEXT:    cmovneq %r10, %rbx
-; AVX2-NEXT:    subq $-128, %rbx
-; AVX2-NEXT:    orq %r9, %r8
-; AVX2-NEXT:    cmovneq %r11, %rbx
-; AVX2-NEXT:    xorl %edx, %edx
-; AVX2-NEXT:    lzcntq %rcx, %rdx
-; AVX2-NEXT:    xorl %r8d, %r8d
-; AVX2-NEXT:    lzcntq %rax, %r8
-; AVX2-NEXT:    addq $64, %r8
-; AVX2-NEXT:    testq %rcx, %rcx
-; AVX2-NEXT:    cmovneq %rdx, %r8
-; AVX2-NEXT:    movq 8(%rsi), %r9
-; AVX2-NEXT:    xorl %r10d, %r10d
-; AVX2-NEXT:    lzcntq %r9, %r10
-; AVX2-NEXT:    xorl %edx, %edx
-; AVX2-NEXT:    lzcntq (%rsi), %rdx
-; AVX2-NEXT:    addq $64, %rdx
+; AVX2-NEXT:    lzcntq %rax, %rbx
+; AVX2-NEXT:    xorl %r14d, %r14d
+; AVX2-NEXT:    lzcntq %rcx, %r14
+; AVX2-NEXT:    addl $64, %r14d
+; AVX2-NEXT:    testq %rax, %rax
+; AVX2-NEXT:    cmovnel %ebx, %r14d
+; AVX2-NEXT:    xorl %ebx, %ebx
+; AVX2-NEXT:    lzcntq %r9, %rbx
+; AVX2-NEXT:    lzcntq %r10, %r10
+; AVX2-NEXT:    addl $64, %r10d
 ; AVX2-NEXT:    testq %r9, %r9
-; AVX2-NEXT:    cmovneq %r10, %rdx
-; AVX2-NEXT:    subq $-128, %rdx
-; AVX2-NEXT:    orq %rcx, %rax
-; AVX2-NEXT:    cmovneq %r8, %rdx
-; AVX2-NEXT:    addq $256, %rdx # imm = 0x100
-; AVX2-NEXT:    vpor 48(%rsi), %xmm1, %xmm1
-; AVX2-NEXT:    vptest %xmm1, %xmm1
-; AVX2-NEXT:    cmovneq %rbx, %rdx
-; AVX2-NEXT:    vmovaps {{.*#+}} ymm1 = [0,0,0,9223372036854775808]
-; AVX2-NEXT:    vmovups %ymm1, -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    vxorps %xmm1, %xmm1, %xmm1
-; AVX2-NEXT:    vmovups %ymm1, -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    vmovups %ymm1, -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    vmovups %ymm1, -{{[0-9]+}}(%rsp)
-; AVX2-NEXT:    movl %edx, %ecx
+; AVX2-NEXT:    cmovnel %ebx, %r10d
+; AVX2-NEXT:    subl $-128, %r10d
+; AVX2-NEXT:    orq %rax, %rcx
+; AVX2-NEXT:    cmovnel %r14d, %r10d
+; AVX2-NEXT:    xorl %eax, %eax
+; AVX2-NEXT:    lzcntq %r8, %rax
+; AVX2-NEXT:    xorl %ecx, %ecx
+; AVX2-NEXT:    lzcntq %r11, %rcx
+; AVX2-NEXT:    addl $64, %ecx
+; AVX2-NEXT:    testq %r8, %r8
+; AVX2-NEXT:    cmovnel %eax, %ecx
+; AVX2-NEXT:    xorl %eax, %eax
+; AVX2-NEXT:    lzcntq %rsi, %rax
+; AVX2-NEXT:    xorl %r9d, %r9d
+; AVX2-NEXT:    lzcntq %rdx, %r9
+; AVX2-NEXT:    addl $64, %r9d
+; AVX2-NEXT:    testq %rsi, %rsi
+; AVX2-NEXT:    cmovnel %eax, %r9d
+; AVX2-NEXT:    subl $-128, %r9d
+; AVX2-NEXT:    orq %r8, %r11
+; AVX2-NEXT:    cmovnel %ecx, %r9d
+; AVX2-NEXT:    addl $256, %r9d # imm = 0x100
+; AVX2-NEXT:    vpor %xmm0, %xmm1, %xmm3
+; AVX2-NEXT:    vptest %xmm3, %xmm3
+; AVX2-NEXT:    vmovaps {{.*#+}} ymm3 = [0,0,0,9223372036854775808]
+; AVX2-NEXT:    vmovups %ymm3, -{{[0-9]+}}(%rsp)
+; AVX2-NEXT:    vxorps %xmm3, %xmm3, %xmm3
+; AVX2-NEXT:    vmovups %ymm3, -{{[0-9]+}}(%rsp)
+; AVX2-NEXT:    vmovups %ymm3, -{{[0-9]+}}(%rsp)
+; AVX2-NEXT:    vmovups %ymm3, -{{[0-9]+}}(%rsp)
+; AVX2-NEXT:    cmovnel %r10d, %r9d
+; AVX2-NEXT:    movl %r9d, %ecx
 ; AVX2-NEXT:    andl $63, %ecx
-; AVX2-NEXT:    shrl $3, %edx
-; AVX2-NEXT:    andl $56, %edx
-; AVX2-NEXT:    movq -72(%rsp,%rdx), %r10
-; AVX2-NEXT:    movq -80(%rsp,%rdx), %rax
-; AVX2-NEXT:    movq %rax, %rsi
-; AVX2-NEXT:    shrdq %cl, %r10, %rsi
-; AVX2-NEXT:    movq -88(%rsp,%rdx), %r11
-; AVX2-NEXT:    movq %r11, %r8
-; AVX2-NEXT:    shrdq %cl, %rax, %r8
-; AVX2-NEXT:    movq -96(%rsp,%rdx), %rax
-; AVX2-NEXT:    movq %rax, %r9
-; AVX2-NEXT:    shrdq %cl, %r11, %r9
-; AVX2-NEXT:    movq -104(%rsp,%rdx), %r11
-; AVX2-NEXT:    movq %r11, %rbx
-; AVX2-NEXT:    shrdq %cl, %rax, %rbx
-; AVX2-NEXT:    movq -112(%rsp,%rdx), %r14
-; AVX2-NEXT:    movq %r14, %r15
-; AVX2-NEXT:    shrdq %cl, %r11, %r15
+; AVX2-NEXT:    shrl $3, %r9d
+; AVX2-NEXT:    andl $56, %r9d
+; AVX2-NEXT:    movq -72(%rsp,%r9), %rbx
+; AVX2-NEXT:    movq -80(%rsp,%r9), %rax
+; AVX2-NEXT:    movq %rax, %r10
+; AVX2-NEXT:    shrdq %cl, %rbx, %r10
+; AVX2-NEXT:    movq -88(%rsp,%r9), %r14
+; AVX2-NEXT:    movq %r14, %r11
+; AVX2-NEXT:    shrdq %cl, %rax, %r11
 ; AVX2-NEXT:    movq %rdi, %rax
-; AVX2-NEXT:    movq -128(%rsp,%rdx), %rdi
-; AVX2-NEXT:    movq -120(%rsp,%rdx), %rdx
-; AVX2-NEXT:    movq %rdx, %r11
-; AVX2-NEXT:    shrdq %cl, %r14, %r11
-; AVX2-NEXT:    shrdq %cl, %rdx, %rdi
+; AVX2-NEXT:    movq -96(%rsp,%r9), %r15
+; AVX2-NEXT:    movq %r15, %rdi
+; AVX2-NEXT:    shrdq %cl, %r14, %rdi
+; AVX2-NEXT:    vinserti128 $1, %xmm0, %ymm1, %ymm0
+; AVX2-NEXT:    vmovq %r8, %xmm1
+; AVX2-NEXT:    vpunpcklqdq {{.*#+}} xmm1 = xmm2[0],xmm1[0]
+; AVX2-NEXT:    movq -104(%rsp,%r9), %r14
+; AVX2-NEXT:    movq %r14, %r8
+; AVX2-NEXT:    shrdq %cl, %r15, %r8
+; AVX2-NEXT:    vmovq %rsi, %xmm2
+; AVX2-NEXT:    vmovq %rdx, %xmm3
+; AVX2-NEXT:    vpunpcklqdq {{.*#+}} xmm2 = xmm3[0],xmm2[0]
+; AVX2-NEXT:    movq -112(%rsp,%r9), %rdx
+; AVX2-NEXT:    movq %rdx, %rsi
+; AVX2-NEXT:    shrdq %cl, %r14, %rsi
+; AVX2-NEXT:    vinserti128 $1, %xmm1, %ymm2, %ymm1
+; AVX2-NEXT:    vpor %ymm0, %ymm1, %ymm0
+; AVX2-NEXT:    movq -128(%rsp,%r9), %r14
+; AVX2-NEXT:    movq -120(%rsp,%r9), %r9
+; AVX2-NEXT:    movq %r9, %r15
+; AVX2-NEXT:    shrdq %cl, %rdx, %r15
+; AVX2-NEXT:    shrdq %cl, %r9, %r14
 ; AVX2-NEXT:    xorl %edx, %edx
 ; AVX2-NEXT:    vptest %ymm0, %ymm0
-; AVX2-NEXT:    shrxq %rcx, %r10, %rcx
-; AVX2-NEXT:    cmoveq %rdx, %r11
+; AVX2-NEXT:    shrxq %rcx, %rbx, %rcx
 ; AVX2-NEXT:    cmoveq %rdx, %r15
-; AVX2-NEXT:    cmoveq %rdx, %rbx
-; AVX2-NEXT:    cmoveq %rdx, %r9
-; AVX2-NEXT:    cmoveq %rdx, %r8
 ; AVX2-NEXT:    cmoveq %rdx, %rsi
+; AVX2-NEXT:    cmoveq %rdx, %r8
 ; AVX2-NEXT:    cmoveq %rdx, %rdi
+; AVX2-NEXT:    cmoveq %rdx, %r11
+; AVX2-NEXT:    cmoveq %rdx, %r10
+; AVX2-NEXT:    cmoveq %rdx, %r14
 ; AVX2-NEXT:    cmoveq %rdx, %rcx
 ; AVX2-NEXT:    movq %rcx, 56(%rax)
-; AVX2-NEXT:    movq %rsi, 48(%rax)
-; AVX2-NEXT:    movq %r8, 40(%rax)
-; AVX2-NEXT:    movq %r9, 32(%rax)
-; AVX2-NEXT:    movq %rbx, 24(%rax)
-; AVX2-NEXT:    movq %r15, 16(%rax)
-; AVX2-NEXT:    movq %r11, 8(%rax)
-; AVX2-NEXT:    movq %rdi, (%rax)
+; AVX2-NEXT:    movq %r10, 48(%rax)
+; AVX2-NEXT:    movq %r11, 40(%rax)
+; AVX2-NEXT:    movq %rdi, 32(%rax)
+; AVX2-NEXT:    movq %r8, 24(%rax)
+; AVX2-NEXT:    movq %rsi, 16(%rax)
+; AVX2-NEXT:    movq %r15, 8(%rax)
+; AVX2-NEXT:    movq %r14, (%rax)
 ; AVX2-NEXT:    popq %rbx
 ; AVX2-NEXT:    popq %r14
 ; AVX2-NEXT:    popq %r15

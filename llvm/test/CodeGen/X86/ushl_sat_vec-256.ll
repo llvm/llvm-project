@@ -203,7 +203,7 @@ define <16 x i16> @vec_v16i16(<16 x i16> %x, <16 x i16> %y) nounwind {
 ; X64-AVX2-NEXT:    vpsllvd %ymm1, %ymm0, %ymm5
 ; X64-AVX2-NEXT:    vpblendw {{.*#+}} ymm3 = ymm5[0],ymm3[1],ymm5[2],ymm3[3],ymm5[4],ymm3[5],ymm5[6],ymm3[7],ymm5[8],ymm3[9],ymm5[10],ymm3[11],ymm5[12],ymm3[13],ymm5[14],ymm3[15]
 ; X64-AVX2-NEXT:    vpsrlvd %ymm4, %ymm3, %ymm4
-; X64-AVX2-NEXT:    vpblendw {{.*#+}} ymm2 = ymm3[0],ymm2[1],ymm3[2],ymm2[3],ymm3[4],ymm2[5],ymm3[6],ymm2[7],ymm3[8],ymm2[9],ymm3[10],ymm2[11],ymm3[12],ymm2[13],ymm3[14],ymm2[15]
+; X64-AVX2-NEXT:    vpblendw {{.*#+}} ymm2 = ymm5[0],ymm2[1],ymm5[2],ymm2[3],ymm5[4],ymm2[5],ymm5[6],ymm2[7],ymm5[8],ymm2[9],ymm5[10],ymm2[11],ymm5[12],ymm2[13],ymm5[14],ymm2[15]
 ; X64-AVX2-NEXT:    vpsrlvd %ymm1, %ymm2, %ymm1
 ; X64-AVX2-NEXT:    vpblendw {{.*#+}} ymm1 = ymm1[0],ymm4[1],ymm1[2],ymm4[3],ymm1[4],ymm4[5],ymm1[6],ymm4[7],ymm1[8],ymm4[9],ymm1[10],ymm4[11],ymm1[12],ymm4[13],ymm1[14],ymm4[15]
 ; X64-AVX2-NEXT:    vpcmpeqw %ymm1, %ymm0, %ymm0

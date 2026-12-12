@@ -22,10 +22,7 @@ define i8 @PR246044(<3 x i8> %x) {
 ; SSE2-NEXT:    addb %al, %cl
 ; SSE2-NEXT:    shrl $8, %eax
 ; SSE2-NEXT:    addb %cl, %al
-; SSE2-NEXT:    movzbl %al, %eax
-; SSE2-NEXT:    movd %eax, %xmm0
-; SSE2-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; SSE2-NEXT:    movd %xmm0, %eax
+; SSE2-NEXT:    orb $-3, %al
 ; SSE2-NEXT:    xorb $2, %al
 ; SSE2-NEXT:    # kill: def $al killed $al killed $eax
 ; SSE2-NEXT:    retq
@@ -35,17 +32,14 @@ define i8 @PR246044(<3 x i8> %x) {
 ; SSE42-NEXT:    movd %edi, %xmm0
 ; SSE42-NEXT:    pinsrb $1, %esi, %xmm0
 ; SSE42-NEXT:    pinsrb $2, %edx, %xmm0
+; SSE42-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; SSE42-NEXT:    pxor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
 ; SSE42-NEXT:    pextrb $2, %xmm0, %eax
-; SSE42-NEXT:    movd %eax, %xmm1
-; SSE42-NEXT:    paddb %xmm0, %xmm1
-; SSE42-NEXT:    movd %xmm1, %eax
-; SSE42-NEXT:    pextrb $1, %xmm0, %ecx
+; SSE42-NEXT:    movd %xmm0, %ecx
 ; SSE42-NEXT:    addb %al, %cl
-; SSE42-NEXT:    movzbl %cl, %eax
-; SSE42-NEXT:    movd %eax, %xmm0
-; SSE42-NEXT:    por {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
-; SSE42-NEXT:    movd %xmm0, %eax
+; SSE42-NEXT:    pextrb $1, %xmm0, %eax
+; SSE42-NEXT:    addb %cl, %al
+; SSE42-NEXT:    orb $-3, %al
 ; SSE42-NEXT:    xorb $2, %al
 ; SSE42-NEXT:    # kill: def $al killed $al killed $eax
 ; SSE42-NEXT:    retq
@@ -55,17 +49,14 @@ define i8 @PR246044(<3 x i8> %x) {
 ; AVX2-NEXT:    vmovd %edi, %xmm0
 ; AVX2-NEXT:    vpinsrb $1, %esi, %xmm0, %xmm0
 ; AVX2-NEXT:    vpinsrb $2, %edx, %xmm0, %xmm0
+; AVX2-NEXT:    vpand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
 ; AVX2-NEXT:    vpxor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
-; AVX2-NEXT:    vpextrb $2, %xmm0, %eax
-; AVX2-NEXT:    vmovd %eax, %xmm1
-; AVX2-NEXT:    vpaddb %xmm1, %xmm0, %xmm1
+; AVX2-NEXT:    vpextrb $2, %xmm0, %ecx
+; AVX2-NEXT:    vmovd %xmm0, %edx
 ; AVX2-NEXT:    vpextrb $1, %xmm0, %eax
-; AVX2-NEXT:    vmovd %xmm1, %ecx
-; AVX2-NEXT:    addb %cl, %al
-; AVX2-NEXT:    movzbl %al, %eax
-; AVX2-NEXT:    vmovd %eax, %xmm0
-; AVX2-NEXT:    vpor {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0
-; AVX2-NEXT:    vmovd %xmm0, %eax
+; AVX2-NEXT:    addb %cl, %dl
+; AVX2-NEXT:    addb %dl, %al
+; AVX2-NEXT:    orb $-3, %al
 ; AVX2-NEXT:    xorb $2, %al
 ; AVX2-NEXT:    # kill: def $al killed $al killed $eax
 ; AVX2-NEXT:    retq
@@ -75,17 +66,17 @@ define i8 @PR246044(<3 x i8> %x) {
 ; AVX512-NEXT:    vmovd %edi, %xmm0
 ; AVX512-NEXT:    vpinsrb $1, %esi, %xmm0, %xmm0
 ; AVX512-NEXT:    vpinsrb $2, %edx, %xmm0, %xmm0
-; AVX512-NEXT:    vpxord {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm0
-; AVX512-NEXT:    vpextrb $2, %xmm0, %eax
-; AVX512-NEXT:    vmovd %eax, %xmm1
-; AVX512-NEXT:    vpaddb %xmm1, %xmm0, %xmm1
+; AVX512-NEXT:    vmovd {{.*#+}} xmm1 = [1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0]
+; AVX512-NEXT:    vpxor %xmm0, %xmm1, %xmm0
+; AVX512-NEXT:    movw $7, %ax
+; AVX512-NEXT:    kmovd %eax, %k1
+; AVX512-NEXT:    vmovdqu8 %xmm0, %xmm1 {%k1}
 ; AVX512-NEXT:    vmovd %xmm1, %eax
-; AVX512-NEXT:    vpextrb $1, %xmm0, %ecx
+; AVX512-NEXT:    vpextrb $2, %xmm0, %ecx
 ; AVX512-NEXT:    addb %al, %cl
-; AVX512-NEXT:    movzbl %cl, %eax
-; AVX512-NEXT:    vmovd %eax, %xmm0
-; AVX512-NEXT:    vpord {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %xmm0
-; AVX512-NEXT:    vmovd %xmm0, %eax
+; AVX512-NEXT:    vpextrb $1, %xmm0, %eax
+; AVX512-NEXT:    addb %cl, %al
+; AVX512-NEXT:    orb $-3, %al
 ; AVX512-NEXT:    xorb $2, %al
 ; AVX512-NEXT:    # kill: def $al killed $al killed $eax
 ; AVX512-NEXT:    retq
