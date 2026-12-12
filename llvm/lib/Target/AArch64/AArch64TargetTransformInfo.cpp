@@ -5679,8 +5679,15 @@ AArch64TTIImpl::getAddressComputationCost(Type *PtrTy, ScalarEvolution *SE,
   int MaxMergeDistance = 64;
 
   if (PtrTy->isVectorTy() && SE &&
-      !BaseT::isConstantStridedAccessLessThan(SE, Ptr, MaxMergeDistance + 1))
+      !BaseT::isConstantStridedAccessLessThan(SE, Ptr, MaxMergeDistance + 1)) {
+    // Single-lane-inserting ld1 only needs an add:
+    //   add x0, ..., lsl #imm
+    //   ld1 { v1.s }[1], [x0]
+    if (ST->hasFastLD1Single())
+      return 2;
+
     return NumVectorInstToHideOverhead;
+  }
 
   // In many cases the address computation is not merged into the instruction
   // addressing mode.
