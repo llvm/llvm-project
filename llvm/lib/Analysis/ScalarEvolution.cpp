@@ -13444,13 +13444,32 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
   const SCEV *Stride = IV->getStepRecurrence(*this);
   if (Invert)
     Stride = getNegativeSCEV(Stride);
+  const SCEV *Start = IV->getStart();
+
+  // Preserve pointer-typed Start/RHS to pass to isLoopEntryGuardedByCond.
+  // If we convert to integers, isLoopEntryGuardedByCond will miss some cases.
+  // Use integer-typed versions for actual computation; we can't subtract
+  // pointers in general.
+  const SCEV *OrigStart = Start;
+  const SCEV *OrigRHS = RHS;
+  if (Start->getType()->isPointerTy()) {
+    Start = getPtrToAddrExpr(Start);
+    if (isa<SCEVCouldNotCompute>(Start))
+      return Start;
+  }
+  if (RHS->getType()->isPointerTy()) {
+    RHS = getPtrToAddrExpr(RHS);
+    if (isa<SCEVCouldNotCompute>(RHS))
+      return RHS;
+  }
+
   const SCEV *GuardedStride = Stride;
 
   // Whether the IV may reach the maximum (or minimum if inverted) value
   // before the exit is taken.
   bool IVMayOverflow = true;
-
   bool PositiveStride = isKnownPositive(Stride);
+
   // A dominating guard may prove the stride positive.
   if (!PositiveStride) {
     const SCEV *LoopGuardedStride = applyLoopGuards(Stride, Guards);
@@ -13551,11 +13570,21 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
     }
   } else {
     // Avoid proven overflow cases: this will ensure that the backedge taken
-    // count will not generate any unsigned overflow.
-    IVMayOverflow = canIVOverflowOnLT(RHS, GuardedStride, IsSigned, Invert) &&
-                    canIVOverflowOnLT(applyLoopGuards(RHS, Guards),
-                                      GuardedStride, IsSigned, Invert);
-    if (IVMayOverflow && !NoWrap)
+    // count will not generate any unsigned overflow. NoWrap does not make this
+    // check redundant: IVMayOverflow also guards End + (Stride - 1) below. Use
+    // RHS as it was before pointer normalization.
+    IVMayOverflow =
+        canIVOverflowOnLT(OrigRHS, GuardedStride, IsSigned, Invert) &&
+        canIVOverflowOnLT(applyLoopGuards(OrigRHS, Guards), GuardedStride,
+                          IsSigned, Invert);
+    // An increasing IV with a constant stride that may overflow can still get
+    // a predicated count (below). Inverted (greater-than) loops keep the
+    // no-wrap requirement, and an unknown stride would only give a vacuous
+    // RHS limit. RHS must be loop-invariant: a predicate on a value that
+    // changes in the loop cannot be checked once, before the loop.
+    if (IVMayOverflow && !NoWrap &&
+        (Invert || !AllowPredicates || !isa<SCEVConstant>(Stride) ||
+         !isLoopInvariant(RHS, L)))
       return getCouldNotCompute();
   }
 
@@ -13566,25 +13595,30 @@ ScalarEvolution::ExitLimit ScalarEvolution::howManyLessThans(
   //      1a) canIVOverflowOnLT, and b) step of one
   //   2) We can show that if overflow occurs, the loop must execute UB
   //      before any possible exit.
-  // Note that we have not yet proved RHS invariant (in general).
+  //   3) A predicate added below bounds a loop-invariant RHS.
+  // Outside case 3, we have not yet proved RHS invariant (in general).
 
-  const SCEV *Start = IV->getStart();
+  // Add a predicate to ensure RHS does not exceed the maximum value
+  // that can be represented without overflow, given the stride. This assumes
+  // an increasing IV with a constant stride and a loop-invariant RHS (checked
+  // above).
+  if (!Invert && !NoWrap && IVMayOverflow) {
+    assert(AllowPredicates && isa<SCEVConstant>(Stride) &&
+           isLoopInvariant(RHS, L) &&
+           "an overflowing IV without a usable RHS limit returned above");
+    unsigned BitWidth = getTypeSizeInBits(RHS->getType());
+    const SCEV *One = getOne(Stride->getType());
+    const SCEV *StrideMinusOne = getMinusSCEV(Stride, One);
 
-  // Preserve pointer-typed Start/RHS to pass to isLoopEntryGuardedByCond.
-  // If we convert to integers, isLoopEntryGuardedByCond will miss some cases.
-  // Use integer-typed versions for actual computation; we can't subtract
-  // pointers in general.
-  const SCEV *OrigStart = Start;
-  const SCEV *OrigRHS = RHS;
-  if (Start->getType()->isPointerTy()) {
-    Start = getPtrToAddrExpr(Start);
-    if (isa<SCEVCouldNotCompute>(Start))
-      return Start;
-  }
-  if (RHS->getType()->isPointerTy()) {
-    RHS = getPtrToAddrExpr(RHS);
-    if (isa<SCEVCouldNotCompute>(RHS))
-      return RHS;
+    APInt MaxStrideMinusOne = IsSigned ? getSignedRangeMax(StrideMinusOne)
+                                       : getUnsignedRangeMax(StrideMinusOne);
+    APInt Limit = (IsSigned ? APInt::getSignedMaxValue(BitWidth)
+                            : APInt::getMaxValue(BitWidth)) -
+                  MaxStrideMinusOne;
+
+    Predicates.push_back(
+        getComparePredicate(IsSigned ? ICmpInst::ICMP_SLE : ICmpInst::ICMP_ULE,
+                            RHS, getConstant(Limit)));
   }
 
   const SCEV *End = nullptr, *BECount = getCouldNotCompute(),
