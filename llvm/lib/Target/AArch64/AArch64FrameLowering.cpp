@@ -2808,6 +2808,76 @@ void AArch64FrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(AArch64::X18);
   }
 
+  // Save the frame base pointer whenever the function has one and its calling
+  // convention does not already preserve it.
+  //
+  // A function with a variable-sized object or a realigned stack reaches its
+  // locals through a base pointer (X19 on AArch64). It is written in the
+  // function's own prologue (`mov x19, sp`, once the frame is set up) and the
+  // register allocator reserves it and relies on it surviving every call
+  // unspilled. The loop above only marks X19 saved when it appears in the
+  // convention's callee-saved list. preserve_none's list is
+  // CSR_AArch64_NoneRegs == (add LR, FP) and omits X19, so without this frame
+  // lowering writes X19 in the prologue and never restores it -- destroying
+  // the CALLER's base pointer, which is the same physical register. Add the
+  // base register to this function's callee-saved set so PEI brackets it with
+  // a save/restore like any other saved register.
+  //
+  // Guard on the call-preserved mask, not on SavedRegs alone: a convention
+  // that already preserves X19 by some other means must be left untouched.
+  // AAPCS and preserve_most keep it in the callee-saved list, so the loop
+  // above has set it in SavedRegs already and this is a no-op; cxx_fast_tls
+  // preserves it through the split-CSR copy mechanism, where it is deliberately
+  // absent from SavedRegs and must not be double-saved here. Only when the
+  // convention's mask actually clobbers the base register does frame lowering
+  // have to save it.
+  const uint32_t *CallPreservedMask =
+      RegInfo->getCallPreservedMask(MF, MF.getFunction().getCallingConv());
+  bool ConvClobbersBasePointer =
+      BasePointerReg &&
+      (!CallPreservedMask ||
+       MachineOperand::clobbersPhysReg(CallPreservedMask, BasePointerReg));
+  if (ConvClobbersBasePointer && !SavedRegs.test(BasePointerReg)) {
+    SavedRegs.set(BasePointerReg);
+
+    // MachO compact unwind, and the paired-store frame layout generally,
+    // require the GPR callee-saves to come in pairs. The base register's
+    // natural pair is the next callee-saved GPR -- X19 pairs with X20 -- so
+    // save that too, keeping the count even. The extra register is
+    // caller-clobberable under this convention, so preserving it is always
+    // safe; it costs one store/load pair. On a target that does not form
+    // register pairs the single base-pointer save is emitted on its own.
+    MCRegister PairReg;
+    if (producePairRegisters(MF)) {
+      PairReg = AArch64::X20; // the STP partner of the base register X19
+      SavedRegs.set(PairReg);
+    }
+
+    // PEI only creates a spill slot for a register that is both set in
+    // SavedRegs and present in the callee-saved list, so the base register
+    // (and its pair) have to be in that list for the save/restore to be
+    // emitted. Append them if the convention's list omits them, keeping the
+    // pair adjacent so the group builder spills them together.
+    MachineRegisterInfo &MRI = MF.getRegInfo();
+    bool HaveBP = false, HavePair = false;
+    SmallVector<MCPhysReg, 32> UpdatedCSRs;
+    for (const MCPhysReg *I = MRI.getCalleeSavedRegs(); *I; ++I) {
+      UpdatedCSRs.push_back(*I);
+      if (MCRegister(*I) == BasePointerReg)
+        HaveBP = true;
+      if (PairReg && MCRegister(*I) == PairReg)
+        HavePair = true;
+    }
+    if (!HaveBP || (PairReg && !HavePair)) {
+      if (!HaveBP)
+        UpdatedCSRs.push_back(BasePointerReg);
+      if (PairReg && !HavePair)
+        UpdatedCSRs.push_back(PairReg);
+      UpdatedCSRs.push_back(0);
+      MRI.setCalleeSavedRegs(UpdatedCSRs);
+    }
+  }
+
   // Determine if a Hazard slot should be used and where it should go.
   // If SplitSVEObjects is used, the hazard padding is placed between the PPRs
   // and ZPRs. Otherwise, it goes in the callee save area.
