@@ -4371,6 +4371,10 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::USUBSAT,    MVT::v32i16,  {  1,  1,  1,  1 } },
     { ISD::USUBSAT,    MVT::v64i8,   {  1,  1,  1,  1 } },
   };
+  static const CostKindTblEntry AVX512DQCostTbl[] = {
+    { ISD::MULHS,      MVT::v8i64,   { 13, 23, 17, 22 } }, // 2*pmullq/pmuludq/pmuldq/5*shift/4*add/3*and
+    { ISD::MULHS,      MVT::v4i64,   {  7, 21, 17, 21 } }, // 2*pmullq/pmuludq/pmuldq/5*shift/4*add/3*blend
+  };
   static const CostKindTblEntry AVX512CostTbl[] = {
     { ISD::ABS,        MVT::v8i64,   {  1,  1,  1,  1 } },
     { ISD::ABS,        MVT::v4i64,   {  1,  1,  1,  1 } },
@@ -4412,6 +4416,12 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::MULHU,      MVT::v8i32,   {  3,  9,  6,  6 } },
     { ISD::MULHU,      MVT::v32i16,  {  3,  7,  5,  5 } },
     { ISD::MULHU,      MVT::v16i16,  {  1,  5,  1,  1 } },
+    { ISD::MULHS,      MVT::v8i64,   { 18, 24, 27, 28 } }, // 8*pmuludq/shift/add/and
+    { ISD::MULHS,      MVT::v4i64,   { 13, 17, 22, 30 } }, // 4*imul + extract/insert
+    { ISD::MULHS,      MVT::v2i64,   {  7, 13,  9, 13 } }, // 2*imul + extract/insert
+    { ISD::MULHU,      MVT::v8i64,   {  9, 20, 14, 15 } }, // 4*pmuludq/5*shift/4*add/and
+    { ISD::MULHU,      MVT::v4i64,   {  5, 11, 15, 15 } }, // 4*pmuludq/5*shift/4*add/blend
+    { ISD::MULHU,      MVT::v2i64,   {  7, 13,  9, 15 } }, // 2*mul/mulx + extract/insert
     { ISD::ROTL,       MVT::v8i64,   {  1,  1,  1,  1 } },
     { ISD::ROTL,       MVT::v4i64,   {  1,  1,  1,  1 } },
     { ISD::ROTL,       MVT::v2i64,   {  1,  1,  1,  1 } },
@@ -4609,6 +4619,10 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::MULHS,      MVT::v16i16,  {  2,  5,  1,  2 } },
     { ISD::MULHU,      MVT::v8i32,   {  4,  9,  6, 12 } },
     { ISD::MULHU,      MVT::v16i16,  {  2,  5,  1,  2 } },
+    { ISD::MULHS,      MVT::v4i64,   { 17, 19, 22, 30 } }, // 4*imul + extract/insert
+    { ISD::MULHS,      MVT::v2i64,   {  8, 14, 10, 14 } }, // 2*imul + extract/insert
+    { ISD::MULHU,      MVT::v4i64,   { 10, 13, 15, 29 } }, // 4*pmuludq/5*shift/4*add/blend
+    { ISD::MULHU,      MVT::v2i64,   {  8, 13,  9, 15 } }, // 2*mul/mulx + extract/insert
     { ISD::SADDSAT,    MVT::v2i64,   {  4, 13,  8, 11 } },
     { ISD::SADDSAT,    MVT::v4i64,   {  3, 10,  8, 12 } },
     { ISD::SADDSAT,    MVT::v4i32,   {  2,  6,  7,  9 } },
@@ -4732,6 +4746,10 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::MULHS,      MVT::v16i16,  {  3,  7,  5,  6 } },
     { ISD::MULHU,      MVT::v8i32,   {  9, 11, 14, 18 } },
     { ISD::MULHU,      MVT::v16i16,  {  3,  7,  5,  6 } },
+    { ISD::MULHS,      MVT::v4i64,   { 12, 15, 22, 30 } }, // 4*imul + extract/insert
+    { ISD::MULHS,      MVT::v2i64,   {  6, 11, 10, 14 } }, // 2*imul + extract/insert
+    { ISD::MULHU,      MVT::v4i64,   { 12, 15, 22, 30 } }, // 4*mul/mulx + extract/insert
+    { ISD::MULHU,      MVT::v2i64,   {  6, 11, 10, 14 } }, // 2*mul/mulx + extract/insert
     { ISD::SADDSAT,    MVT::v2i64,   {  6, 13,  8, 11 } },
     { ISD::SADDSAT,    MVT::v4i64,   { 13, 20, 15, 25 } }, // 2 x 128-bit Op + extract/insert
     { ISD::SADDSAT,    MVT::v8i32,   { 12, 18, 14, 24 } }, // 2 x 128-bit Op + extract/insert
@@ -4853,6 +4871,8 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::MASK_BEFOREFIRST, MVT::v2i64, {  8, 11,  9, 11 } }, // movmsk seq
     { ISD::MULHS,      MVT::v4i32,   {  3,  9,  6,  7 } },
     { ISD::MULHU,      MVT::v4i32,   {  3,  9,  6,  7 } },
+    { ISD::MULHS,      MVT::v2i64,   {  6, 11, 10, 14 } }, // 2*imul + extract/insert
+    { ISD::MULHU,      MVT::v2i64,   {  6, 11, 10, 14 } }, // 2*mul/mulx + extract/insert
     { ISD::SADDSAT,    MVT::v2i64,   { 10, 14, 17, 21 } },
     { ISD::SADDSAT,    MVT::v4i32,   {  5, 11,  8, 10 } },
     { ISD::SSUBSAT,    MVT::v2i64,   { 12, 19, 25, 29 } },
@@ -4941,6 +4961,8 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::MULHS,      MVT::v8i16,   {  1,  5,  1,  1 } },
     { ISD::MULHU,      MVT::v4i32,   {  3,  9,  7,  7 } },
     { ISD::MULHU,      MVT::v8i16,   {  1,  5,  1,  1 } },
+    { ISD::MULHS,      MVT::v2i64,   {  6, 11, 12, 14 } }, // 2*imul + extract/insert
+    { ISD::MULHU,      MVT::v2i64,   {  6, 11, 12, 14 } }, // 2*mul/mulx + extract/insert
     { ISD::SADDSAT,    MVT::v2i64,   { 12, 14, 24, 24 } },
     { ISD::SADDSAT,    MVT::v4i32,   {  6, 11, 11, 12 } },
     { ISD::SADDSAT,    MVT::v8i16,   {  1,  2,  1,  1 } },
@@ -5000,6 +5022,9 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::CTTZ,       MVT::i16,     {  2,  1,  1,  1 } },
     { ISD::CTTZ,       MVT::i8,      {  2,  1,  1,  1 } },
   };
+  static const CostKindTblEntry BMI2_64CostTbl[] = { // 64-bit targets
+    { ISD::MULHU,      MVT::i64,     {  2,  5,  2,  4 } }, // MULX + MOV
+  };
   static const CostKindTblEntry LZCNT64CostTbl[] = { // 64-bit targets
     { ISD::CTLZ,       MVT::i64,     {  1,  1,  1,  1 } },
   };
@@ -5055,6 +5080,8 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     { ISD::UADDO,      MVT::i64,     {  2,  2,  4,  6 } },
     { ISD::SMULO,      MVT::i64,     {  4,  4,  4,  6 } },
     { ISD::UMULO,      MVT::i64,     {  8,  8,  4,  7 } },
+    { ISD::MULHS,      MVT::i64,     {  1,  5,  2,  3 } }, // IMUL + MOV
+    { ISD::MULHU,      MVT::i64,     {  1,  5,  2,  3 } }, // MUL + MOV
   };
   static const CostKindTblEntry X86CostTbl[] = { // 32 or 64-bit targets
     { ISD::ABS,        MVT::i32,     {  1,  2,  3,  3 } }, // SUB+XOR+SRA or SUB+CMOV
@@ -5360,6 +5387,11 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
         if (auto KindCost = Entry->Cost[CostKind])
           return adjustTableCost(Entry->ISD, *KindCost, LT, ICA.getFlags());
 
+    if (ST->hasDQI())
+      if (const auto *Entry = CostTableLookup(AVX512DQCostTbl, ISD, MTy))
+        if (auto KindCost = Entry->Cost[CostKind])
+          return adjustTableCost(Entry->ISD, *KindCost, LT, ICA.getFlags());
+
     if (ST->hasAVX512())
       if (const auto *Entry = CostTableLookup(AVX512CostTbl, ISD, MTy))
         if (auto KindCost = Entry->Cost[CostKind])
@@ -5421,6 +5453,11 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
         if (auto KindCost = Entry->Cost[CostKind])
           return adjustTableCost(Entry->ISD, *KindCost, LT, ICA.getFlags());
     }
+
+    if (ST->hasBMI2() && ST->is64Bit())
+      if (const auto *Entry = CostTableLookup(BMI2_64CostTbl, ISD, MTy))
+        if (auto KindCost = Entry->Cost[CostKind])
+          return adjustTableCost(Entry->ISD, *KindCost, LT, ICA.getFlags());
 
     if (ST->hasLZCNT()) {
       if (ST->is64Bit())
