@@ -195,6 +195,10 @@ static void __builtin_cpu_init(); // expected-error {{static declaration of '__b
                                      expected-note {{'__builtin_cpu_init' is a builtin with type 'void () noexcept'}}
 #endif
 
+// GH120083: the type-generic __sync builtins are noexcept.
+int gh120083_i;
+static_assert(noexcept(__sync_fetch_and_add(&gh120083_i, 1)), "");
+
 #ifdef _MSC_VER
 constexpr int x = [] {
   __noop;
