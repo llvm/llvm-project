@@ -55,6 +55,8 @@ public:
 private:
   template <bool constant> void segregate(size_t begin, size_t end);
 
+  void findForeignPdata();
+  ArrayRef<const SectionChunk *> getForeignPdata(const SectionChunk *c) const;
   bool assocEquals(const SectionChunk *a, const SectionChunk *b);
 
   template <bool constant>
@@ -73,6 +75,8 @@ private:
   void forEachClass(std::function<void(size_t, size_t)> fn);
 
   std::vector<SectionChunk *> chunks;
+  DenseMap<const SectionChunk *, SmallVector<const SectionChunk *, 1>>
+      foreignPdata;
   int cnt = 0;
   std::atomic<bool> repeat = {false};
 
@@ -142,15 +146,61 @@ template <bool constant> void ICF::segregate(size_t begin, size_t end) {
   }
 }
 
+// A .pdata section usually describes the section it is associated with, but
+// MSVC emits EH funclets into .text$x sections that are associative to the
+// parent function, and associates the funclets' .pdata and .xdata with the
+// parent too. A funclet's .xdata can refer to EH tables that differ between
+// functions whose funclets have identical code: with __CxxFrameHandler3, which
+// MSVC uses on ARM64, and on x64 with /d2FH4- or older toolsets, it refers to
+// the parent's $cppxdata, and with __CxxFrameHandler4 a funclet that contains
+// a try block has EH tables of its own. Record which sections are described by
+// such .pdata, so that they are only folded if their unwind info is equal as
+// well. Clang emits funclets into the parent's section, so its .pdata is never
+// recorded here.
+void ICF::findForeignPdata() {
+  for (Chunk *c : ctx.driver.getChunks()) {
+    auto *parent = dyn_cast<SectionChunk>(c);
+    if (!parent || !parent->live)
+      continue;
+    for (const SectionChunk &pdata : parent->children()) {
+      if (pdata.getSectionName().split('$').first != ".pdata")
+        continue;
+      for (Symbol *sym : pdata.symbols()) {
+        auto *d = dyn_cast_or_null<DefinedRegular>(sym);
+        if (!d)
+          continue;
+        SectionChunk *target = d->getChunk();
+        if (target == parent || !(target->getOutputCharacteristics() &
+                                  llvm::COFF::IMAGE_SCN_MEM_EXECUTE))
+          continue;
+        SmallVector<const SectionChunk *, 1> &v = foreignPdata[target];
+        if (v.empty() || v.back() != &pdata)
+          v.push_back(&pdata);
+      }
+    }
+  }
+}
+
+ArrayRef<const SectionChunk *>
+ICF::getForeignPdata(const SectionChunk *c) const {
+  auto it = foreignPdata.find(c);
+  if (it == foreignPdata.end())
+    return {};
+  return it->second;
+}
+
 // Returns true if two sections' associative children, i.e. exception handling
-// metadata such as .pdata and .xdata, are equal.
+// metadata such as .pdata and .xdata, are equal, as well as any .pdata that
+// describes them from elsewhere.
 bool ICF::assocEquals(const SectionChunk *a, const SectionChunk *b) {
+  auto eq = [&](const SectionChunk &ia, const SectionChunk &ib) {
+    return ia.eqClass[cnt % 2] == ib.eqClass[cnt % 2];
+  };
   auto ra = make_filter_range(a->children(), considerForICF);
   auto rb = make_filter_range(b->children(), considerForICF);
-  return std::equal(ra.begin(), ra.end(), rb.begin(), rb.end(),
-                    [&](const SectionChunk &ia, const SectionChunk &ib) {
-                      return ia.eqClass[cnt % 2] == ib.eqClass[cnt % 2];
-                    });
+  return std::equal(ra.begin(), ra.end(), rb.begin(), rb.end(), eq) &&
+         llvm::equal(make_pointee_range(getForeignPdata(a)),
+                     make_pointee_range(getForeignPdata(b)), eq);
 }
 
 // Compare the "non-moving" or "moving" parts of two sections.
@@ -232,6 +282,8 @@ void ICF::hashRelocs(const SectionChunk &sc, uint64_t &h,
   for (const SectionChunk &c : sc.children())
     if (considerForICF(c))
       hashChunk(&c);
+  for (const SectionChunk *pdata : getForeignPdata(&sc))
+    hashChunk(pdata);
 }
 
 // Find the first Chunk after Begin that has a different class from Begin.
@@ -287,6 +339,8 @@ void ICF::forEachClass(std::function<void(size_t, size_t)> fn) {
 void ICF::run() {
   llvm::TimeTraceScope timeScope("ICF");
   ScopedTimer t(ctx.icfTimer);
+
+  findForeignPdata();
 
   // Collect only mergeable sections and group by hash value.
   uint32_t nextId = 1;
