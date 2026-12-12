@@ -16,7 +16,8 @@
 
 // std::enumerate_view::<iterator>::difference_type;
 // std::enumerate_view::<iterator>::value_type;
-// std::enumerate_view::<iterator>::iterator_category;
+// std::enumerate_view::<iterator>::iterator_category;   // present only if Base
+//                                                       // models forward_range
 // std::enumerate_view::<iterator>::iterator_concept;
 
 #include <ranges>
@@ -70,8 +71,8 @@ constexpr void test() {
 
   // Check iterator_category for various categories of ranges
   {
-    static_assert(HasIteratorCategory<EnumerateIteratorFor<cpp17_input_iterator<int*>>>);
-    static_assert(HasIteratorCategory<EnumerateIteratorFor<cpp20_input_iterator<int*>>>);
+    static_assert(!HasIteratorCategory<EnumerateIteratorFor<cpp17_input_iterator<int*>>>);
+    static_assert(!HasIteratorCategory<EnumerateIteratorFor<cpp20_input_iterator<int*>>>);
     static_assert(std::is_same_v<EnumerateIteratorFor<ForwardIteratorWithInputCategory>::iterator_category,
                                  std::input_iterator_tag>);
     static_assert(
