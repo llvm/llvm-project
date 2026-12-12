@@ -1,0 +1,79 @@
+# RUN: llc -mtriple=amdgpu12.50 -verify-machineinstrs -run-pass=si-pre-emit-peephole,post-RA-hazard-rec %s -o - | FileCheck %s
+# RUN: llc -mtriple=amdgpu12.51 -verify-machineinstrs -run-pass=si-pre-emit-peephole,post-RA-hazard-rec %s -o - | FileCheck %s
+
+# The three masked VALUs can be skipped. Together with the NOP at
+# the join they cannot retire the four-slot partial-write hazard.
+# CHECK-LABEL: name: join
+# CHECK: S_CBRANCH_EXECZ
+# CHECK: bb.5:
+# CHECK: V_NOP_e32
+# CHECK-NEXT: S_WAITCNT_DEPCTR
+# CHECK-NEXT: {{.*}}V_ADD_F16
+---
+name: join
+tracksRegLiveness: false
+body: |
+  bb.0:
+    S_CMP_EQ_U32 $sgpr1, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.2, implicit $scc
+  bb.1:
+    $vgpr1_lo16 = V_RCP_F16_t16_e32 $vgpr1_lo16, implicit $mode, implicit $exec
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr4, $vgpr2_vgpr3, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 1), (store (s32), addrspace 3)
+    S_BRANCH %bb.5
+  bb.2:
+    successors: %bb.3, %bb.4
+    $vgpr0_lo16 = V_SQRT_F16_t16_e32 $vgpr0_lo16, implicit $mode, implicit $exec
+    $sgpr1 = S_AND_SAVEEXEC_B32 $sgpr0, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CBRANCH_EXECZ %bb.4, implicit $exec
+  bb.3:
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr6 = V_ADD_F32_e32 1065353216, $vgpr6, implicit $mode, implicit $exec
+    $vgpr7 = V_ADD_F32_e32 1065353216, $vgpr7, implicit $mode, implicit $exec
+  bb.4:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr1, implicit-def $scc
+  bb.5:
+    $vgpr0_hi16 = V_ADD_F16_t16_e32 $vgpr0_lo16, $vgpr1_lo16, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr0, implicit $vgpr5, implicit $vgpr6, implicit $vgpr7
+...
+
+# The reciprocal path requires a V_NOP. The square root path has two
+# guaranteed adds, so even with this NOP the partial write requires a wait.
+# CHECK-LABEL: name: skip_both
+# CHECK: S_CBRANCH_EXECZ %bb.3
+# CHECK: S_CBRANCH_EXECZ %bb.6
+# CHECK: bb.7:
+# CHECK: V_NOP_e32
+# CHECK-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+# CHECK-NEXT: {{.*}}V_ADD_F16
+---
+name: skip_both
+tracksRegLiveness: false
+body: |
+  bb.0:
+    S_CMP_EQ_U32 $sgpr1, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.4, implicit $scc
+  bb.1:
+    $vgpr1 = V_RCP_F32_e32 $vgpr1, implicit $mode, implicit $exec
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr4, $vgpr2_vgpr3, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 1), (store (s32), addrspace 3)
+    $sgpr2 = S_AND_SAVEEXEC_B32 $sgpr3, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CBRANCH_EXECZ %bb.3, implicit $exec
+  bb.2:
+    $vgpr8 = V_MOV_B32_e32 $vgpr9, implicit $exec
+  bb.3:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr2, implicit-def $scc
+    S_BRANCH %bb.7
+  bb.4:
+    successors: %bb.5, %bb.6
+    $vgpr0_lo16 = V_SQRT_F16_t16_e32 $vgpr0_lo16, implicit $mode, implicit $exec
+    $vgpr5 = V_ADD_F32_e32 1065353216, $vgpr5, implicit $mode, implicit $exec
+    $vgpr6 = V_ADD_F32_e32 1065353216, $vgpr6, implicit $mode, implicit $exec
+    $sgpr1 = S_AND_SAVEEXEC_B32 $sgpr0, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CBRANCH_EXECZ %bb.6, implicit $exec
+  bb.5:
+    $vgpr7 = V_ADD_F32_e32 1065353216, $vgpr7, implicit $mode, implicit $exec
+  bb.6:
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr1, implicit-def $scc
+  bb.7:
+    $vgpr0_hi16 = V_ADD_F16_t16_e32 $vgpr0_lo16, $vgpr1_lo16, implicit $mode, implicit $exec
+    S_ENDPGM 0, implicit $vgpr0, implicit $vgpr5, implicit $vgpr6, implicit $vgpr7, implicit $vgpr8
+...

@@ -16,6 +16,7 @@
 #include "AMDGPUCoExecInfo.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/ScheduleHazardRecognizer.h"
 #include "llvm/CodeGen/TargetSchedule.h"
@@ -148,6 +149,14 @@ private:
   /// Scheduler-mode part of Reset().
   void schedulerReset();
 
+  // An EXEC assignment can suppress instructions without a CFG edge.
+  mutable std::optional<SmallPtrSet<const MachineInstr *, 8>> PossiblySkipped;
+  bool mayBeSkipped(const MachineInstr &MI) const;
+  bool countsAsVALU(const MachineInstr &MI) const;
+  bool countsAsVALU(const MachineInstr &MI,
+                    const MachineInstr *&Consumer) const;
+  void closeVALUWindows(MachineInstr *MI);
+
   /// RegUnits of uses in the current soft memory clause.
   mutable BitVector ClauseUses;
 
@@ -212,7 +221,8 @@ private:
   int checkFPAtomicToDenormModeHazard(MachineInstr *MI) const;
   // Emit \p WaitStatesNeeded V_NOP instructions before \p InsertPt.
   // If IsHoisting is true, uses empty DebugLoc for compiler-inserted NOPs.
-  void emitVNops(MachineBasicBlock &MBB, MachineBasicBlock::iterator InsertPt,
+  void emitVNops(MachineBasicBlock &MBB,
+                 MachineBasicBlock::instr_iterator InsertPt,
                  int WaitStatesNeeded, bool IsHoisting = false);
   void fixHazards(MachineInstr *MI);
   bool fixVcmpxPermlaneHazards(MachineInstr *MI);
@@ -226,17 +236,14 @@ private:
   bool fixVALUTransUseHazard(MachineInstr *MI);
   bool fixVALUTransCoexecutionHazards(MachineInstr *MI);
   bool fixWMMAHazards(MachineInstr *MI);
-  int checkWMMACoexecutionHazards(MachineInstr *MI) const;
+  int checkWMMACoexecutionHazards(MachineInstr *MI,
+                                  const MachineLoop *Within = nullptr) const;
   bool fixWMMACoexecutionHazards(MachineInstr *MI);
   bool tryHoistWMMAVnopsFromLoop(MachineInstr *MI, int WaitStatesNeeded);
-  bool hasWMMAHazardInLoop(MachineLoop *L, MachineInstr *MI,
-                           bool IncludeSubloops = true);
   bool hasWMMAToWMMARegOverlap(const MachineInstr &WMMA,
                                const MachineInstr &MI) const;
   bool hasWMMAToVALURegOverlap(const MachineInstr &WMMA,
                                const MachineInstr &MI) const;
-  bool isCoexecutionHazardFor(const MachineInstr &I,
-                              const MachineInstr &MI) const;
   bool fixShift64HighRegBug(MachineInstr *MI);
   bool fixVPermPk16Hazard(MachineInstr *MI);
   bool fixVALUMaskWriteHazard(MachineInstr *MI);
@@ -320,6 +327,24 @@ public:
   /// Get the CoExecMask for a given instruction.
   static AMDGPU::CoExecMaskT getCoExecMaskForMI(const MachineInstr &MI,
                                                 const SIInstrInfo &TII);
+
+  /// Collect instructions which might be suppressed by an empty EXEC mask.
+  static void
+  collectPossiblySkipped(const MachineFunction &MF,
+                         SmallPtrSetImpl<const MachineInstr *> &Masked);
+
+  /// Number of intervening VALUs needed to avoid TRANS forwarding.
+  static constexpr unsigned TransUseWaitStates = 6;
+
+  /// Number of VALUs needed before writing the other half of a TRANS result.
+  static constexpr unsigned TransF16PartialWriteWaitStates = 4;
+  static bool isTransF16(const MachineInstr &MI);
+  static bool isPermlane(const MachineInstr &MI);
+
+  /// Number of intervening VALUs required after this XDL WMMA.
+  static unsigned getWMMACoexecutionWaitStates(const MachineInstr &Producer,
+                                               const GCNSubtarget &ST,
+                                               bool ConsumerIsWMMA);
 
   /// Largest number of intervening VALUs checkWMMACoexecutionHazards() can
   /// require between an XDL WMMA and a dependent WMMA or VALU.

@@ -500,3 +500,33 @@ body:            |
     $vgpr4 = V_ADD_F32_e32 $vgpr1, $vgpr2, implicit $mode, implicit $exec
     S_ENDPGM 0
 ...
+
+---
+name: trans_result_copy
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr66, $sgpr1, $sgpr2, $vgpr64
+    ; GFX11-LABEL: name: trans_result_copy
+    ; GFX11: liveins: $vgpr0, $vgpr66, $sgpr1, $sgpr2, $vgpr64
+    ; GFX11-NEXT: {{  $}}
+    ; GFX11-NEXT: $vgpr16 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX11-NEXT: V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+    ; GFX11-NEXT: S_WAITCNT_DEPCTR .VaVdst_0
+    ; GFX11-NEXT: $vgpr16 = V_MOV_B32_e32 killed $vgpr16, implicit $exec
+    ; GFX11-NEXT: $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr16, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    ; GFX11-NEXT: S_ENDPGM 0, implicit $vgpr64
+    ;
+    ; GFX1150-LABEL: name: trans_result_copy
+    ; GFX1150: liveins: $vgpr0, $vgpr66, $sgpr1, $sgpr2, $vgpr64
+    ; GFX1150-NEXT: {{  $}}
+    ; GFX1150-NEXT: $vgpr16 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    ; GFX1150-NEXT: V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+    ; GFX1150-NEXT: $vgpr16 = V_MOV_B32_e32 killed $vgpr16, implicit $exec
+    ; GFX1150-NEXT: $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr16, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    ; GFX1150-NEXT: S_ENDPGM 0, implicit $vgpr64
+    $vgpr16 = V_SQRT_F32_e32 $vgpr0, implicit $mode, implicit $exec
+    V_CMPX_LE_F32_nosdst_e32 0, $vgpr66, implicit-def $exec, implicit $mode, implicit $exec
+    $vgpr64 = V_PERMLANE16_B32_e64 0, $vgpr16, 0, $sgpr1, 0, $sgpr2, $vgpr64, 0, implicit $exec
+    S_ENDPGM 0, implicit $vgpr64
+...

@@ -82,6 +82,9 @@ class VOP_Pseudo <string opName, string suffix, VOPProfile P, dag outs, dag ins,
 
   string Mnemonic = opName;
   Instruction Opcode = !cast<Instruction>(NAME);
+  bit HasFP8DstByteSel = P.HasFP8DstByteSel;
+  bit HasFP4DstByteSel = P.HasFP4DstByteSel;
+  bit HasFPDstByteSel = !or(HasFP8DstByteSel, HasFP4DstByteSel);
   bit IsTrue16 = P.IsTrue16;
   bit IsDPMACCInstruction = 0;
   // How well the VALU can be co-issued with a VALU of another wave on the same
@@ -139,9 +142,6 @@ class VOP3_Pseudo <string opName, VOPProfile P, list<dag> pattern = [],
   let IsMAI = P.IsMAI;
   let IsWMMA = P.IsWMMA;
   let IsSWMMAC = P.IsSWMMAC;
-
-  bit HasFP8DstByteSel = P.HasFP8DstByteSel;
-  bit HasFP4DstByteSel = P.HasFP4DstByteSel;
 
   let AsmOperands = !if(!and(isVOP3P, P.IsPacked), P.AsmVOP3P, P.Asm64);
 
