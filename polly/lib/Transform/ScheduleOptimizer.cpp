@@ -124,6 +124,11 @@ static cl::opt<bool> FirstLevelTiling("polly-tiling",
                                       cl::desc("Enable loop tiling"),
                                       cl::init(true), cl::cat(PollyCategory));
 
+static cl::opt<bool> TileOuterBands(
+    "polly-tile-outer-bands",
+    cl::desc("Also tile permutable bands that contain other loops"),
+    cl::init(true), cl::cat(PollyCategory));
+
 static cl::opt<int> FirstLevelDefaultTileSize(
     "polly-default-tile-size",
     cl::desc("The default tile size (if not enough were provided by"
@@ -400,8 +405,10 @@ private:
 
   /// Apply tiling optimizations on the bands in the schedule tree.
   ///
-  /// @param Node The schedule node to (possibly) optimize.
-  static isl::schedule_node applyTileBandOpt(isl::schedule_node Node);
+  /// @param Node        The schedule node to (possibly) optimize.
+  /// @param IsInnermost Whether @p Node contains no other loops.
+  static isl::schedule_node applyTileBandOpt(isl::schedule_node Node,
+                                             bool IsInnermost);
 
   /// Apply prevectorization on the bands in the schedule tree.
   ///
@@ -581,6 +588,43 @@ static bool isOneTimeParentBandNode(isl::schedule_node Node) {
   return true;
 }
 
+/// Check whether an outer band has a tileable child and a parameter-independent
+/// schedule over a subtree without anchored nodes.
+static bool isTileableOuterBand(isl::schedule_node Node) {
+  isl::schedule_node Child = Node.child(0);
+  while (Child.isa<isl::schedule_node_mark>())
+    Child = Child.child(0);
+  if (!Child.isa<isl::schedule_node_sequence>() &&
+      !Child.isa<isl::schedule_node_set>() &&
+      !Child.isa<isl::schedule_node_band>())
+    return false;
+
+  // isl cannot tile a band above an extension node, as inserted by the
+  // optimization of matrix multiplications.
+  if (!Node.is_subtree_anchored().is_false())
+    return false;
+
+  // If the schedule of the band depends on parameters, the statements in it are
+  // typically shifted against each other by parametric offsets. The tile
+  // boundaries of each statement then depend on the parameters modulo the tile
+  // size, and the AST generator has to distinguish all these cases for every
+  // loop nested in the band, which blows up the generated code.
+  isl::union_map Partial = isl::union_map::from(
+      Node.as<isl::schedule_node_band>().get_partial_schedule());
+  isl::map_list Maps = Partial.get_map_list();
+  if (Maps.is_null())
+    return false;
+  for (isl::map Map : Maps) {
+    isl::size NumParams = Map.dim(isl::dim::param);
+    if (NumParams.is_error() ||
+        !Map.involves_dims(isl::dim::param, 0, unsignedFromIslSize(NumParams))
+             .is_false())
+      return false;
+  }
+
+  return true;
+}
+
 bool ScheduleTreeOptimizer::isTileableBandNode(isl::schedule_node Node) {
   if (!isOneTimeParentBandNode(Node))
     return false;
@@ -593,7 +637,10 @@ bool ScheduleTreeOptimizer::isTileableBandNode(isl::schedule_node Node) {
   if (unsignedFromIslSize(Space.dim(isl::dim::set)) <= 1u)
     return false;
 
-  return isSimpleInnermostBand(Node);
+  if (isSimpleInnermostBand(Node))
+    return true;
+
+  return TileOuterBands && isTileableOuterBand(Node);
 }
 
 bool ScheduleTreeOptimizer::isPMOptimizableBandNode(isl::schedule_node Node) {
@@ -615,7 +662,8 @@ static SmallVector<int, 4> resolveTileSizes(isl::schedule_node Node,
 }
 
 __isl_give isl::schedule_node
-ScheduleTreeOptimizer::applyTileBandOpt(isl::schedule_node Node) {
+ScheduleTreeOptimizer::applyTileBandOpt(isl::schedule_node Node,
+                                        bool IsInnermost) {
   if (FirstLevelTiling) {
     // Resolve the tile size of every dimension before tiling splits the band.
     SmallVector<int, 4> Sizes;
@@ -643,7 +691,9 @@ ScheduleTreeOptimizer::applyTileBandOpt(isl::schedule_node Node) {
       Node = isolateCompleteTiles(Node, Sizes);
   }
 
-  if (RegisterTiling) {
+  // Register tiling unrolls the point loops, which would duplicate the loops
+  // nested in them.
+  if (RegisterTiling && IsInnermost) {
     SmallVector<int, 4> Sizes;
     if (IsolateCompleteRegisterTiles)
       Sizes =
@@ -696,10 +746,12 @@ ScheduleTreeOptimizer::optimizeBand(__isl_take isl_schedule_node *NodeArg,
   if (!isTileableBandNode(Node))
     return Node.release();
 
+  isl::size Depth = Node.get_tree_depth();
+  bool IsInnermost = isSimpleInnermostBand(Node);
   if (OAI->Postopts)
-    Node = applyTileBandOpt(Node);
+    Node = applyTileBandOpt(Node, IsInnermost);
 
-  if (OAI->Prevect) {
+  if (OAI->Prevect && IsInnermost) {
     IslQuotaScope MaxScope = OAI->MaxOpGuard.enter();
 
     // FIXME: Prevectorization requirements are different from those checked by
@@ -710,7 +762,14 @@ ScheduleTreeOptimizer::optimizeBand(__isl_take isl_schedule_node *NodeArg,
       return (isl::schedule_node()).release();
   }
 
-  return Node.release();
+  // Resume the bottom-up traversal at the root of the transformed subtree so
+  // it visits the original parent after processing this band.
+  isl::size NewDepth = Node.get_tree_depth();
+  if (Depth.is_error() || NewDepth.is_error())
+    return nullptr;
+  return Node
+      .ancestor(unsignedFromIslSize(NewDepth) - unsignedFromIslSize(Depth))
+      .release();
 }
 
 isl::schedule
