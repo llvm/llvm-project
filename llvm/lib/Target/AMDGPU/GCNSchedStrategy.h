@@ -697,7 +697,7 @@ private:
 public:
   void schedule() override;
 
-  void finalizeSchedule() override;
+  void exitRegion() override;
 
   GCNPostScheduleDAGMILive(MachineSchedContext *C,
                            std::unique_ptr<MachineSchedStrategy> S,
