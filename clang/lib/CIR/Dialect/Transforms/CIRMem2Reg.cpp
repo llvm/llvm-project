@@ -27,44 +27,39 @@ struct CIRMem2RegPass : public impl::CIRMem2RegBase<CIRMem2RegPass> {
 
 void CIRMem2RegPass::runOnOperation() {
   llvm::TimeTraceScope scope("CIR Mem2Reg");
+  cir::FuncOp func = getOperation();
+
+  // Leave optnone functions alone, like LLVM's SROA and mem2reg.
+  if (func->hasAttr(cir::CIRDialect::getOptNoneAttrName()))
+    return markAllAnalysesPreserved();
+
+  // Only promote scalar slots. A record, array or complex slot would become
+  // one aggregate SSA value, and its block arguments aggregate phis, which
+  // the backend expands element by element (a loop-carried copy of a 4 KB
+  // struct grows from 66 to 24K lines of assembly). Left in memory, LLVM's
+  // SROA splits them per field, as for classic CodeGen. A dynamically sized
+  // slot needs no special case: a cir.ptr_stride use blocks promotion, so it
+  // is only promoted when every access is to its first element.
+  // TODO: Implement MLIR's destructurable slot interfaces for records,
+  // arrays and complex values, so MLIR's SROA can split them into scalar
+  // slots for this pass to promote.
+  SmallVector<PromotableAllocationOpInterface> allocators;
+  func.walk([&](cir::AllocaOp alloca) {
+    if (!mlir::isa<cir::StructType, cir::UnionType, cir::ArrayType,
+                   cir::ComplexType>(alloca.getAllocaType()))
+      allocators.push_back(alloca);
+  });
+  // This also covers bodiless functions.
+  if (allocators.empty())
+    return markAllAnalysesPreserved();
 
   const DataLayout &dataLayout =
-      getAnalysis<DataLayoutAnalysis>().getAtOrAbove(getOperation());
+      getAnalysis<DataLayoutAnalysis>().getAtOrAbove(func);
   auto &dominance = getAnalysis<DominanceInfo>();
   Mem2RegStatistics statistics{&promotedAmount, &newBlockArgumentAmount};
-  bool changed = false;
-
-  getOperation()->walk<WalkOrder::PreOrder>([&](cir::FuncOp func) {
-    // Skip bodiless functions, and optnone ones like LLVM's SROA and mem2reg.
-    if (func.getBody().empty() ||
-        func->hasAttr(cir::CIRDialect::getOptNoneAttrName()))
-      return WalkResult::skip();
-
-    // Only promote scalar slots. A record, array or complex slot would become
-    // one aggregate SSA value, and its block arguments aggregate phis, which
-    // the backend expands element by element (a loop-carried copy of a 4 KB
-    // struct grows from 66 to 24K lines of assembly). Left in memory, LLVM's
-    // SROA splits them per field, as for classic CodeGen. A dynamically sized
-    // slot holds `size` elements, not one value of its type.
-    // TODO: Implement MLIR's destructurable slot interfaces for records,
-    // arrays and complex values, so MLIR's SROA can split them into scalar
-    // slots for this pass to promote.
-    SmallVector<PromotableAllocationOpInterface> allocators;
-    func.walk([&](cir::AllocaOp alloca) {
-      if (!alloca.getDynAllocSize() &&
-          !mlir::isa<cir::StructType, cir::UnionType, cir::ArrayType,
-                     cir::ComplexType>(alloca.getAllocaType()))
-        allocators.push_back(alloca);
-    });
-
-    OpBuilder builder(&func.getBody().front(), func.getBody().front().begin());
-    if (succeeded(tryToPromoteMemorySlots(allocators, builder, dataLayout,
-                                          dominance, statistics)))
-      changed = true;
-    return WalkResult::skip();
-  });
-
-  if (!changed)
+  OpBuilder builder = OpBuilder::atBlockBegin(&func.getBody().front());
+  if (failed(tryToPromoteMemorySlots(allocators, builder, dataLayout, dominance,
+                                     statistics)))
     markAllAnalysesPreserved();
 }
 

@@ -190,7 +190,7 @@ void populateCIRPreLoweringPasses(OpPassManager &pm,
   // Promote flat allocas before conversion so the LLVM optimizer gets less
   // stack traffic as input. Runs last so it sees the final CFG shape.
   if (any(opts & cir::OptimizationFlags::Mem2Reg))
-    pm.addPass(createCIRMem2RegPass());
+    pm.addNestedPass<cir::FuncOp>(createCIRMem2RegPass());
 }
 
 } // namespace mlir

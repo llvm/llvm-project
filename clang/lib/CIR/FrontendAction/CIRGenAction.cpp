@@ -197,9 +197,9 @@ static void emitCIRModuleOutput(
     // -fclangir-* flag is off; at -O0 the lowered IR keeps its raw shape.
     OptimizationFlags Opts = OptimizationFlags::None;
     if (CGO.OptimizationLevel > 0) {
-      Opts = OptimizationFlags::All;
-      if (!CI.getFrontendOpts().ClangIREnableMem2Reg)
-        Opts &= ~OptimizationFlags::Mem2Reg;
+      Opts = OptimizationFlags::SimplifyCFG;
+      if (CI.getFrontendOpts().ClangIREnableMem2Reg)
+        Opts |= OptimizationFlags::Mem2Reg;
     }
     std::unique_ptr<llvm::Module> LLVMModule = lowerFromCIRToLLVMIR(
         MlirModule, LLVMCtx, EnableOpenMP, mlirSaveTempsOutFile,

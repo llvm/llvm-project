@@ -95,11 +95,11 @@ def HoistAllocas : CIRPass<"cir-hoist-allocas"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIRMem2Reg : CIRPass<"cir-mem2reg"> {
+def CIRMem2Reg : CIRPass<"cir-mem2reg", "cir::FuncOp"> {
   let summary = "Promote non-aggregate stack slots of flat CIR to SSA values";
   let description = [{
-    Runs MLIR's memory slot promotion on the fixed-size allocas of each
-    function that is not optnone, except records, arrays and complex values.
+    Runs MLIR's memory slot promotion on the allocas of a function that is not
+    optnone, except records, arrays and complex values.
   }];
   let constructor = "mlir::createCIRMem2RegPass()";
   let dependentDialects = ["cir::CIRDialect"];

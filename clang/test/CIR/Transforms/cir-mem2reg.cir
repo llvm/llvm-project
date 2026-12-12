@@ -50,30 +50,52 @@ module {
   cir.func private @use_ptr(!cir.ptr<!s32i>)
   cir.func private @use_vec(!cir.vector<4 x !s32i>)
 
-  // Aggregate and dynamically sized slots are left for LLVM's SROA.
+  // Aggregate slots are left for LLVM's SROA.
   // CHECK-LABEL: cir.func @keep_aggregates
-  cir.func @keep_aggregates(%s: !rec_S, %u: !rec_U, %a: !cir.array<!s32i x 2>, %c: !cir.complex<!s32i>, %n: !u64i, %x: !s32i) {
+  cir.func @keep_aggregates(%s: !rec_S, %u: !rec_U, %a: !cir.array<!s32i x 2>, %c: !cir.complex<!s32i>) {
     // CHECK: %[[S:.*]] = cir.alloca "s" align(4) : !cir.ptr<!rec_S>
     // CHECK: %[[U:.*]] = cir.alloca "u" align(4) : !cir.ptr<!rec_U>
     // CHECK: %[[A:.*]] = cir.alloca "a" align(4) : !cir.ptr<!cir.array<!s32i x 2>>
     // CHECK: %[[C:.*]] = cir.alloca "c" align(4) : !cir.ptr<!cir.complex<!s32i>>
-    // CHECK: %[[D:.*]] = cir.alloca "d" align(4) size(%{{.+}}) : !cir.ptr<!s32i>
     // CHECK: cir.store %{{.+}}, %[[S]] : !rec_S, !cir.ptr<!rec_S>
     // CHECK: cir.store %{{.+}}, %[[U]] : !rec_U, !cir.ptr<!rec_U>
     // CHECK: cir.store %{{.+}}, %[[A]] : !cir.array<!s32i x 2>, !cir.ptr<!cir.array<!s32i x 2>>
     // CHECK: cir.store %{{.+}}, %[[C]] : !cir.complex<!s32i>, !cir.ptr<!cir.complex<!s32i>>
-    // CHECK: cir.store %{{.+}}, %[[D]] : !s32i, !cir.ptr<!s32i>
     %0 = cir.alloca "s" align(4) : !cir.ptr<!rec_S>
     %1 = cir.alloca "u" align(4) : !cir.ptr<!rec_U>
     %2 = cir.alloca "a" align(4) : !cir.ptr<!cir.array<!s32i x 2>>
     %3 = cir.alloca "c" align(4) : !cir.ptr<!cir.complex<!s32i>>
-    %4 = cir.alloca "d" align(4) size(%n) : !cir.ptr<!s32i>
     cir.store %s, %0 : !rec_S, !cir.ptr<!rec_S>
     cir.store %u, %1 : !rec_U, !cir.ptr<!rec_U>
     cir.store %a, %2 : !cir.array<!s32i x 2>, !cir.ptr<!cir.array<!s32i x 2>>
     cir.store %c, %3 : !cir.complex<!s32i>, !cir.ptr<!cir.complex<!s32i>>
-    cir.store %x, %4 : !s32i, !cir.ptr<!s32i>
     cir.return
+  }
+
+  // A dynamically sized slot is promoted when every access is to its first
+  // element, and kept once an access goes through cir.ptr_stride.
+  // CHECK-LABEL: cir.func @dyn_size_first_element
+  // CHECK-SAME: (%{{.+}}: !u64i, %[[X:.*]]: !s32i)
+  cir.func @dyn_size_first_element(%n: !u64i, %x: !s32i) -> !s32i {
+    // CHECK-NOT: cir.alloca
+    // CHECK: cir.return %[[X]] : !s32i
+    %0 = cir.alloca "d" align(4) size(%n) : !cir.ptr<!s32i>
+    cir.store %x, %0 : !s32i, !cir.ptr<!s32i>
+    %1 = cir.load %0 : !cir.ptr<!s32i>, !s32i
+    cir.return %1 : !s32i
+  }
+
+  // CHECK-LABEL: cir.func @dyn_size_stride
+  cir.func @dyn_size_stride(%n: !u64i, %x: !s32i) -> !s32i {
+    // CHECK: %[[D:.*]] = cir.alloca "d" align(4) size(%{{.+}}) : !cir.ptr<!s32i>
+    // CHECK: cir.store %{{.+}}, %[[D]] : !s32i, !cir.ptr<!s32i>
+    // CHECK: cir.ptr_stride %[[D]], %{{.+}} : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
+    %0 = cir.alloca "d" align(4) size(%n) : !cir.ptr<!s32i>
+    cir.store %x, %0 : !s32i, !cir.ptr<!s32i>
+    %1 = cir.const #cir.int<1> : !u64i
+    %2 = cir.ptr_stride %0, %1 : (!cir.ptr<!s32i>, !u64i) -> !cir.ptr<!s32i>
+    %3 = cir.load %2 : !cir.ptr<!s32i>, !s32i
+    cir.return %3 : !s32i
   }
 
   // Like LLVM's SROA and mem2reg, optnone functions are left alone.
