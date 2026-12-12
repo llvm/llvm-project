@@ -5133,12 +5133,12 @@ QualType SemaObjC::FindCompositeObjCPointerType(ExprResult &LHS,
     return RHSTy;
   }
   // And the same for struct objc_selector* / SEL
-  if (Context.isObjCSelType(LHSTy) &&
+  if (Context.isObjCSelTypedef(LHSTy) &&
       (Context.hasSameType(RHSTy, Context.getObjCSelRedefinitionType()))) {
     RHS = SemaRef.ImpCastExprToType(RHS.get(), LHSTy, CK_BitCast);
     return LHSTy;
   }
-  if (Context.isObjCSelType(RHSTy) &&
+  if (Context.isObjCSelTypedef(RHSTy) &&
       (Context.hasSameType(LHSTy, Context.getObjCSelRedefinitionType()))) {
     LHS = SemaRef.ImpCastExprToType(LHS.get(), RHSTy, CK_BitCast);
     return RHSTy;

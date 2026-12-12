@@ -154,11 +154,11 @@ CXType cxtype::MakeCXType(QualType T, CXTranslationUnit TU) {
     ASTContext &Ctx = cxtu::getASTUnit(TU)->getASTContext();
     if (Ctx.getLangOpts().ObjC) {
       QualType UnqualT = T.getUnqualifiedType();
-      if (Ctx.isObjCIdType(UnqualT))
+      if (Ctx.isObjCIdTypedef(UnqualT))
         TK = CXType_ObjCId;
-      else if (Ctx.isObjCClassType(UnqualT))
+      else if (Ctx.isObjCClassTypedef(UnqualT))
         TK = CXType_ObjCClass;
-      else if (Ctx.isObjCSelType(UnqualT))
+      else if (Ctx.isObjCSelTypedef(UnqualT))
         TK = CXType_ObjCSel;
     }
 

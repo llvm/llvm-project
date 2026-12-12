@@ -2337,7 +2337,7 @@ static bool isObjCTypeSubstitutable(ASTContext &Context,
   /*
   // id is a special type that bypasses type checking completely.  We want a
   // warning when it is used in one place but not another.
-  if (C.isObjCIdType(A) || C.isObjCIdType(B)) return false;
+  if (C.isObjCIdTypedef(A) || C.isObjCIdTypedef(B)) return false;
 
 
   // If B is a qualified id, then A must also be a qualified id (which it isn't
@@ -5589,7 +5589,7 @@ Decl *SemaObjC::ActOnIvar(Scope *S, SourceLocation DeclStart, Declarator &D,
   ASTContext &Context = getASTContext();
   if (Context.getLangOpts().PointerAuthObjcInterfaceSel &&
       !T.getPointerAuth()) {
-    if (Context.isObjCSelType(T.getUnqualifiedType())) {
+    if (Context.isObjCSelTypedef(T.getUnqualifiedType())) {
       if (auto PAQ = Context.getObjCMemberSelTypePtrAuth())
         T = Context.getPointerAuthType(T, PAQ);
     }
