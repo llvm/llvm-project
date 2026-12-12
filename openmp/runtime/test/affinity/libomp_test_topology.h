@@ -9,11 +9,13 @@
 #include <ctype.h>
 #include <omp.h>
 #include <stdarg.h>
+#include <string.h>
 
 typedef enum topology_obj_type_t {
   TOPOLOGY_OBJ_THREAD,
   TOPOLOGY_OBJ_CORE,
   TOPOLOGY_OBJ_SOCKET,
+  TOPOLOGY_OBJ_LL_CACHE,
   TOPOLOGY_OBJ_MAX
 } topology_obj_type_t;
 
@@ -109,6 +111,38 @@ static affinity_mask_t *topology_get_mask_from_file(const char *filename) {
   return mask;
 }
 
+// Return the index K of the highest level data or unified cache in
+// /sys/devices/system/cpu/cpu<cpu>/cache/index<K>, or -1 if there is none
+static int topology_get_ll_cache_index(int cpu) {
+  char buf[1024], type[64];
+  int index, level, ll_index = -1, ll_level = 0;
+  for (index = 0;; ++index) {
+    snprintf(buf, sizeof(buf),
+             "/sys/devices/system/cpu/cpu%d/cache/index%d/level", cpu, index);
+    FILE *f = fopen(buf, "r");
+    if (!f)
+      break;
+    int n = fscanf(f, "%d", &level);
+    fclose(f);
+    if (n != 1)
+      continue;
+    snprintf(buf, sizeof(buf),
+             "/sys/devices/system/cpu/cpu%d/cache/index%d/type", cpu, index);
+    f = fopen(buf, "r");
+    if (!f)
+      continue;
+    n = fscanf(f, "%63s", type);
+    fclose(f);
+    if (n != 1 || strcmp(type, "Instruction") == 0)
+      continue;
+    if (level > ll_level) {
+      ll_level = level;
+      ll_index = index;
+    }
+  }
+  return ll_index;
+}
+
 static int topology_get_num_cpus() {
   char buf[1024];
   // Count the number of cpus
@@ -167,6 +201,16 @@ static place_list_t *topology_alloc_type_places(topology_obj_type_t type) {
       snprintf(buf, sizeof(buf),
                "/sys/devices/system/cpu/cpu%d/topology/core_siblings_list",
                cpu);
+      mask = topology_get_mask_from_file(buf);
+    } else if (type == TOPOLOGY_OBJ_LL_CACHE) {
+      int index = topology_get_ll_cache_index(cpu);
+      if (index < 0) {
+        fprintf(stderr, "No last level cache information for cpu %d\n", cpu);
+        exit(EXIT_FAILURE);
+      }
+      snprintf(buf, sizeof(buf),
+               "/sys/devices/system/cpu/cpu%d/cache/index%d/shared_cpu_list",
+               cpu, index);
       mask = topology_get_mask_from_file(buf);
     } else if (type == TOPOLOGY_OBJ_THREAD) {
       mask = affinity_mask_alloc();
