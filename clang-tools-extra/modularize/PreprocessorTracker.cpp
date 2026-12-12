@@ -426,7 +426,7 @@ static std::string getMacroExpandedString(clang::Preprocessor &PP,
     // We get here if it's a function-style macro with arguments.
     const clang::Token *ResultArgToks;
     const clang::Token *ArgTok = Args->getUnexpArgument(ArgNo);
-    if (Args->ArgNeedsPreexpansion(ArgTok, PP))
+    if (clang::MacroArgs::ArgNeedsPreexpansion(ArgTok))
       ResultArgToks = &(const_cast<clang::MacroArgs *>(Args))
           ->getPreExpArgument(ArgNo, PP)[0];
     else
@@ -1078,9 +1078,6 @@ public:
     auto I = ConditionalExpansions.find(InstanceKey);
     // If existing instance of condition not found, add one.
     if (I == ConditionalExpansions.end()) {
-      std::string InstanceSourceLine =
-          getSourceLocationString(PP, InstanceLoc) + ":\n" +
-          getSourceLine(PP, InstanceLoc) + "\n";
       ConditionalExpansions[InstanceKey] =
           ConditionalTracker(DirectiveKind, ConditionValue,
                              ConditionUnexpandedHandle, InclusionPathHandle);

@@ -44,33 +44,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "armtti"
 
-static cl::opt<bool> EnableMaskedLoadStores(
-  "enable-arm-maskedldst", cl::Hidden, cl::init(true),
-  cl::desc("Enable the generation of masked loads and stores"));
-
-static cl::opt<bool> DisableLowOverheadLoops(
-  "disable-arm-loloops", cl::Hidden, cl::init(false),
-  cl::desc("Disable the generation of low-overhead loops"));
-
-static cl::opt<bool>
-    AllowWLSLoops("allow-arm-wlsloops", cl::Hidden, cl::init(true),
-                  cl::desc("Enable the generation of WLS loops"));
-
-static cl::opt<bool> UseWidenGlobalArrays(
-    "widen-global-strings", cl::Hidden, cl::init(true),
-    cl::desc("Enable the widening of global strings to alignment boundaries"));
-
-extern cl::opt<TailPredication::Mode> EnableTailPredication;
-
-extern cl::opt<bool> EnableMaskedGatherScatters;
-
-extern cl::opt<unsigned> MVEMaxSupportedInterleaveFactor;
-
-static cl::opt<int> ArmForceUnrollThreshold(
-    "arm-force-unroll-threshold", cl::init(12), cl::Hidden,
-    cl::desc(
-        "Threshold for forced unrolling of small loops in Arm architecture"));
-
 /// Convert a vector load intrinsic into a simple llvm load instruction.
 /// This is beneficial when the underlying object being addressed comes
 /// from a constant, since we get constant-folding for free.
@@ -92,71 +65,31 @@ static Value *simplifyNeonVld1(const IntrinsicInst &II, unsigned MemAlign,
                                    Align(Alignment));
 }
 
-bool ARMTTIImpl::areInlineCompatible(const Function *Caller,
-                                     const Function *Callee) const {
-  const TargetMachine &TM = getTLI()->getTargetMachine();
-  const FeatureBitset &CallerBits =
-      TM.getSubtargetImpl(*Caller)->getFeatureBits();
-  const FeatureBitset &CalleeBits =
-      TM.getSubtargetImpl(*Callee)->getFeatureBits();
+/// Convert a single-register vector store intrinsic into a simple llvm store
+/// instruction, so that passes reasoning about stores (GVN, DSE, if-conversion)
+/// can see it. Returns null if the resulting alignment is not a power of two,
+/// or where a plain store would not lower to an equivalent single VST1:
+///  - on big-endian targets a plain vector store needs a VREV to get from lane
+///    order to memory order, while VST1 stores lane order directly;
+///  - without unaligned access, a D register below word alignment is split into
+///    byte or halfword stores when it is held in core registers.
+static StoreInst *simplifyNeonVst1(const IntrinsicInst &II, uint64_t IntrAlign,
+                                   Align KnownAlign, const ARMSubtarget &ST,
+                                   const DataLayout &DL,
+                                   InstCombiner::BuilderTy &Builder) {
+  if (!ST.isLittle())
+    return nullptr;
 
-  // To inline a callee, all features not in the allowed list must match exactly.
-  bool MatchExact = (CallerBits & ~InlineFeaturesAllowed) ==
-                    (CalleeBits & ~InlineFeaturesAllowed);
-  // For features in the allowed list, the callee's features must be a subset of
-  // the callers'.
-  bool MatchSubset = ((CallerBits & CalleeBits) & InlineFeaturesAllowed) ==
-                     (CalleeBits & InlineFeaturesAllowed);
+  uint64_t Alignment = std::max<uint64_t>(IntrAlign, KnownAlign.value());
+  if (!isPowerOf2_64(Alignment))
+    return nullptr;
 
-  LLVM_DEBUG({
-    if (!MatchExact || !MatchSubset) {
-      dbgs() << "=== Inline compatibility debug ===\n";
-      dbgs() << "Caller: " << Caller->getName() << "\n";
-      dbgs() << "Callee: " << Callee->getName() << "\n";
+  Value *Val = II.getArgOperand(1);
+  if (!ST.allowsUnalignedMem() && DL.getTypeStoreSize(Val->getType()) == 8 &&
+      Alignment < 4)
+    return nullptr;
 
-      // Bit diffs
-      FeatureBitset MissingInCaller = CalleeBits & ~CallerBits; // callee-only
-      FeatureBitset ExtraInCaller = CallerBits & ~CalleeBits;   // caller-only
-
-      // Counts
-      dbgs() << "Only-in-caller bit count: " << ExtraInCaller.count() << "\n";
-      dbgs() << "Only-in-callee bit count: " << MissingInCaller.count() << "\n";
-
-      dbgs() << "Only-in-caller feature indices [";
-      {
-        bool First = true;
-        for (size_t I = 0, E = ExtraInCaller.size(); I < E; ++I) {
-          if (ExtraInCaller.test(I)) {
-            if (!First)
-              dbgs() << ", ";
-            dbgs() << I;
-            First = false;
-          }
-        }
-      }
-      dbgs() << "]\n";
-
-      dbgs() << "Only-in-callee feature indices [";
-      {
-        bool First = true;
-        for (size_t I = 0, E = MissingInCaller.size(); I < E; ++I) {
-          if (MissingInCaller.test(I)) {
-            if (!First)
-              dbgs() << ", ";
-            dbgs() << I;
-            First = false;
-          }
-        }
-      }
-      dbgs() << "]\n";
-
-      // Indices map to features as found in
-      // llvm-project/(your_build)/lib/Target/ARM/ARMGenSubtargetInfo.inc
-      dbgs() << "MatchExact=" << (MatchExact ? "true" : "false")
-             << " MatchSubset=" << (MatchSubset ? "true" : "false") << "\n";
-    }
-  });
-  return MatchExact && MatchSubset;
+  return Builder.CreateAlignedStore(Val, II.getArgOperand(0), Align(Alignment));
 }
 
 TTI::AddressingModeKind
@@ -192,13 +125,31 @@ ARMTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
     break;
   }
 
+  case Intrinsic::arm_neon_vst1: {
+    auto *IntrAlign = cast<ConstantInt>(II.getArgOperand(2));
+    Align MemAlign =
+        getKnownAlignment(II.getArgOperand(0), IC.getDataLayout(), &II,
+                          &IC.getAssumptionCache(), &IC.getDominatorTree());
+    uint64_t Alignment = IntrAlign->getLimitedValue();
+    if (simplifyNeonVst1(II, Alignment, MemAlign, *ST, IC.getDataLayout(),
+                         IC.Builder))
+      return IC.eraseInstFromFunction(II);
+    // Otherwise raise the alignment operand, as for the other NEON loads and
+    // stores below.
+    if (isPowerOf2_64(Alignment) && Alignment < MemAlign.value())
+      return IC.replaceOperand(
+          II, 2,
+          ConstantInt::get(Type::getInt32Ty(II.getContext()), MemAlign.value(),
+                           false));
+    break;
+  }
+
   case Intrinsic::arm_neon_vld2:
   case Intrinsic::arm_neon_vld3:
   case Intrinsic::arm_neon_vld4:
   case Intrinsic::arm_neon_vld2lane:
   case Intrinsic::arm_neon_vld3lane:
   case Intrinsic::arm_neon_vld4lane:
-  case Intrinsic::arm_neon_vst1:
   case Intrinsic::arm_neon_vst2:
   case Intrinsic::arm_neon_vst3:
   case Intrinsic::arm_neon_vst4:
@@ -305,7 +256,7 @@ ARMTTIImpl::instCombineIntrinsic(InstCombiner &IC, IntrinsicInst &II) const {
   case Intrinsic::arm_mve_vmldava: {
     Instruction *I = cast<Instruction>(&II);
     if (I->hasOneUse()) {
-      auto *User = cast<Instruction>(*I->user_begin());
+      auto *User = *I->user_begin();
       Value *OpZ;
       if (match(User, m_c_Add(m_Specific(I), m_Value(OpZ))) &&
           match(I->getOperand(3), m_Zero())) {
@@ -458,7 +409,7 @@ static bool isFPSatMinMaxPattern(Instruction *Inst, const APInt &Imm) {
     return false;
   Value *FP = isSSATMinMaxPattern(Inst, Imm);
   if (!FP && isa<ICmpInst>(Inst) && Inst->hasOneUse())
-    FP = isSSATMinMaxPattern(cast<Instruction>(*Inst->user_begin()), Imm);
+    FP = isSSATMinMaxPattern(*Inst->user_begin(), Imm);
   if (!FP)
     return false;
   return isa<FPToSIInst>(FP);
@@ -517,7 +468,7 @@ InstructionCost ARMTTIImpl::getIntImmCostInst(unsigned Opcode, unsigned Idx,
       Ty->getIntegerBitWidth() <= 32) {
     if (isSSATMinMaxPattern(Inst, Imm) ||
         (isa<ICmpInst>(Inst) && Inst->hasOneUse() &&
-         isSSATMinMaxPattern(cast<Instruction>(*Inst->user_begin()), Imm)))
+         isSSATMinMaxPattern(*Inst->user_begin(), Imm)))
       return 0;
   }
 
@@ -694,7 +645,7 @@ InstructionCost ARMTTIImpl::getCastInstrCost(unsigned Opcode, Type *Dst,
       { ISD::SHL, MVT::v8i16, MVT::v8i8,  0 },
     };
 
-    auto *User = cast<Instruction>(*I->user_begin());
+    auto *User = *I->user_begin();
     int UserISD = TLI->InstructionOpcodeToISD(User->getOpcode());
     if (auto *Entry = ConvertCostTableLookup(NEONDoubleWidthTbl, UserISD,
                                              DstTy.getSimpleVT(),
@@ -1029,7 +980,7 @@ InstructionCost ARMTTIImpl::getCmpSelInstrCost(
   const Instruction *Sel = I;
   if ((Opcode == Instruction::ICmp || Opcode == Instruction::FCmp) && Sel &&
       Sel->hasOneUse())
-    Sel = cast<Instruction>(Sel->user_back());
+    Sel = Sel->user_back();
   if (Sel && ValTy->isVectorTy() &&
       (ValTy->isIntOrIntVectorTy() || ValTy->isFPOrFPVectorTy())) {
     const Value *LHS, *RHS;
@@ -1182,7 +1133,7 @@ bool ARMTTIImpl::isProfitableLSRChainElement(Instruction *I) const {
 bool ARMTTIImpl::isLegalMaskedLoad(Type *DataTy, Align Alignment,
                                    unsigned /*AddressSpace*/,
                                    TTI::MaskKind /*MaskKind*/) const {
-  if (!EnableMaskedLoadStores || !ST->hasMVEIntegerOps())
+  if (!ST->getCLOpts().maskedldst || !ST->hasMVEIntegerOps())
     return false;
 
   if (auto *VecTy = dyn_cast<FixedVectorType>(DataTy)) {
@@ -1202,7 +1153,7 @@ bool ARMTTIImpl::isLegalMaskedLoad(Type *DataTy, Align Alignment,
 }
 
 bool ARMTTIImpl::isLegalMaskedGather(Type *Ty, Align Alignment) const {
-  if (!EnableMaskedGatherScatters || !ST->hasMVEIntegerOps())
+  if (!ST->getCLOpts().maskedgatscat || !ST->hasMVEIntegerOps())
     return false;
 
   unsigned EltWidth = Ty->getScalarSizeInBits();
@@ -1229,7 +1180,8 @@ int ARMTTIImpl::getNumMemOps(const IntrinsicInst *I) const {
     const Align DstAlign = MC->getDestAlign().valueOrOne();
     const Align SrcAlign = MC->getSourceAlign().valueOrOne();
 
-    MOp = MemOp::Copy(Size, /*DstAlignCanChange*/ false, DstAlign, SrcAlign,
+    // Use the most restrictive of memset, memcpy, memmove.
+    MOp = MemOp::Move(Size, /*DstAlignCanChange*/ false, DstAlign, SrcAlign,
                       /*IsVolatile*/ false);
     DstAddrSpace = MC->getDestAddressSpace();
     SrcAddrSpace = MC->getSourceAddressSpace();
@@ -1290,13 +1242,11 @@ InstructionCost ARMTTIImpl::getMemcpyCost(const Instruction *I) const {
   return NumOps;
 }
 
-InstructionCost ARMTTIImpl::getShuffleCost(TTI::ShuffleKind Kind,
-                                           VectorType *DstTy, VectorType *SrcTy,
-                                           ArrayRef<int> Mask,
-                                           TTI::TargetCostKind CostKind,
-                                           int Index, VectorType *SubTp,
-                                           ArrayRef<const Value *> Args,
-                                           const Instruction *CxtI) const {
+InstructionCost ARMTTIImpl::getShuffleCost(
+    TTI::ShuffleKind Kind, VectorType *DstTy, VectorType *SrcTy,
+    TTI::TargetCostKind CostKind, ArrayRef<int> Mask, int Index,
+    VectorType *SubTp, ArrayRef<const Value *> Args, const Instruction *CtxI,
+    TTI::VectorInstrContext VIC) const {
   assert((Mask.empty() || DstTy->isScalableTy() ||
           Mask.size() == DstTy->getElementCount().getKnownMinValue()) &&
          "Expected the Mask to match the return size if given");
@@ -1374,6 +1324,24 @@ InstructionCost ARMTTIImpl::getShuffleCost(TTI::ShuffleKind Kind,
                                               ISD::VECTOR_SHUFFLE, LT.second))
         return LT.first * Entry->Cost;
     }
+
+    // Check for other shuffles that are not SK_ kinds but we have native
+    // instructions for, for example REV.
+    if (!Mask.empty()) {
+      std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(SrcTy);
+      unsigned Unused;
+      if (LT.second.isVector() &&
+          Mask.size() <= LT.second.getVectorNumElements() &&
+          (isVREVMask(Mask, LT.second, 16) || isVREVMask(Mask, LT.second, 32) ||
+           isVREVMask(Mask, LT.second, 64) ||
+           isVTRNMask(Mask, LT.second, Unused) ||
+           isVTRN_v_undef_Mask(Mask, LT.second, Unused) ||
+           isVZIPMask(Mask, LT.second, Unused) ||
+           isVZIP_v_undef_Mask(Mask, LT.second, Unused) ||
+           isVUZPMask(Mask, LT.second, Unused) ||
+           isVUZP_v_undef_Mask(Mask, LT.second, Unused)))
+        return LT.first;
+    }
   }
   if (ST->hasMVEIntegerOps()) {
     if (Kind == TTI::SK_Broadcast) {
@@ -1413,7 +1381,7 @@ InstructionCost ARMTTIImpl::getShuffleCost(TTI::ShuffleKind Kind,
       // store(interleaving-shuffle). The shuffle cost could potentially be
       // free, but we model it with a cost of LT.first so that ST2/ST4 have a
       // higher cost than just the store.
-      if (CxtI && CxtI->hasOneUse() && isa<StoreInst>(*CxtI->user_begin()) &&
+      if (CtxI && CtxI->hasOneUse() && isa<StoreInst>(*CtxI->user_begin()) &&
           (LT.second.getScalarSizeInBits() == 8 ||
            LT.second.getScalarSizeInBits() == 16 ||
            LT.second.getScalarSizeInBits() == 32) &&
@@ -1440,14 +1408,15 @@ InstructionCost ARMTTIImpl::getShuffleCost(TTI::ShuffleKind Kind,
   int BaseCost = ST->hasMVEIntegerOps() && SrcTy->isVectorTy()
                      ? ST->getMVEVectorCostFactor(CostKind)
                      : 1;
-  return BaseCost * BaseT::getShuffleCost(Kind, DstTy, SrcTy, Mask, CostKind,
+  return BaseCost * BaseT::getShuffleCost(Kind, DstTy, SrcTy, CostKind, Mask,
                                           Index, SubTp);
 }
 
 InstructionCost ARMTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
-    ArrayRef<const Value *> Args, const Instruction *CxtI) const {
+    ArrayRef<const Value *> Args, const Instruction *CtxI,
+    const TargetLibraryInfo *TLibInfo, ArrayRef<const Value *> Scalars) const {
   int ISDOpcode = TLI->InstructionOpcodeToISD(Opcode);
   if (ST->isThumb() && CostKind == TTI::TCK_CodeSize && Ty->isIntegerTy(1)) {
     // Make operations on i1 relatively expensive as this often involves
@@ -1535,13 +1504,13 @@ InstructionCost ARMTTIImpl::getArithmeticInstrCost(
     if (ST->isThumb1Only() || Ty->isVectorTy())
       return false;
 
-    if (!CxtI || !CxtI->hasOneUse() || !CxtI->isShift())
+    if (!CtxI || !CtxI->hasOneUse() || !CtxI->isShift())
       return false;
     if (!Op2Info.isUniform() || !Op2Info.isConstant())
       return false;
 
     // Folded into a ADC/ADD/AND/BIC/CMP/EOR/MVN/ORR/ORN/RSB/SBC/SUB
-    switch (cast<Instruction>(CxtI->user_back())->getOpcode()) {
+    switch (CtxI->user_back()->getOpcode()) {
     case Instruction::Add:
     case Instruction::Sub:
     case Instruction::And:
@@ -1610,7 +1579,7 @@ InstructionCost ARMTTIImpl::getArithmeticInstrCost(
     return false;
   };
 
-  if (MulInDSPMLALPattern(CxtI, Opcode, Ty))
+  if (MulInDSPMLALPattern(CtxI, Opcode, Ty))
     return 0;
 
   // Default to cheap (throughput/size of 1 instruction) but adjust throughput
@@ -1647,6 +1616,11 @@ InstructionCost ARMTTIImpl::getMemoryOpCost(unsigned Opcode, Type *Src,
                                             TTI::TargetCostKind CostKind,
                                             TTI::OperandValueInfo OpInfo,
                                             const Instruction *I) const {
+  // FIXME: Load latency isn't handled here
+  if (Opcode == Instruction::Load && CostKind == TTI::TCK_Latency)
+    return BaseT::getMemoryOpCost(Opcode, Src, Alignment, AddressSpace,
+                                  CostKind, OpInfo, I);
+
   // TODO: Handle other cost kinds.
   if (CostKind != TTI::TCK_RecipThroughput)
     return 1;
@@ -1775,7 +1749,7 @@ ARMTTIImpl::getGatherScatterOpCost(const MemIntrinsicCostAttributes &MICA,
   const Instruction *I = MICA.getInst();
 
   using namespace PatternMatch;
-  if (!ST->hasMVEIntegerOps() || !EnableMaskedGatherScatters)
+  if (!ST->hasMVEIntegerOps() || !ST->getCLOpts().maskedgatscat)
     return BaseT::getMemIntrinsicInstrCost(MICA, CostKind);
 
   assert(DataTy->isVectorTy() && "Can't do gather/scatters on scalar!");
@@ -1855,9 +1829,9 @@ ARMTTIImpl::getGatherScatterOpCost(const MemIntrinsicCostAttributes &MICA,
   if (ExtSize != 8 && ExtSize != 16)
     return ScalarCost;
 
-  if (const auto *BC = dyn_cast<BitCastInst>(Ptr))
+  if (const auto *BC = dyn_cast_if_present<BitCastInst>(Ptr))
     Ptr = BC->getOperand(0);
-  if (const auto *GEP = dyn_cast<GetElementPtrInst>(Ptr)) {
+  if (const auto *GEP = dyn_cast_if_present<GetElementPtrInst>(Ptr)) {
     if (GEP->getNumOperands() != 2)
       return ScalarCost;
     unsigned Scale = DL.getTypeAllocSize(GEP->getResultElementType());
@@ -2104,7 +2078,7 @@ ARMTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
   case Intrinsic::ssub_sat:
   case Intrinsic::uadd_sat:
   case Intrinsic::usub_sat: {
-    bool IsAdd = (Opc == Intrinsic::sadd_sat || Opc == Intrinsic::ssub_sat);
+    bool IsAdd = (Opc == Intrinsic::sadd_sat || Opc == Intrinsic::uadd_sat);
     bool IsSigned = (Opc == Intrinsic::sadd_sat || Opc == Intrinsic::ssub_sat);
     Type *RetTy = ICA.getReturnType();
 
@@ -2385,7 +2359,7 @@ bool ARMTTIImpl::isHardwareLoopProfitable(Loop *L, ScalarEvolution &SE,
                                           HardwareLoopInfo &HWLoopInfo) const {
   // Low-overhead branches are only supported in the 'low-overhead branch'
   // extension of v8.1-m.
-  if (!ST->hasLOB() || DisableLowOverheadLoops) {
+  if (!ST->hasV8_1MMainlineOps() || !ST->hasLOB() || !ST->getCLOpts().loloops) {
     LLVM_DEBUG(dbgs() << "ARMHWLoops: Disabled\n");
     return false;
   }
@@ -2468,7 +2442,8 @@ bool ARMTTIImpl::isHardwareLoopProfitable(Loop *L, ScalarEvolution &SE,
   LLVMContext &C = L->getHeader()->getContext();
   HWLoopInfo.CounterInReg = true;
   HWLoopInfo.IsNestingLegal = false;
-  HWLoopInfo.PerformEntryTest = AllowWLSLoops && !IsTailPredLoop;
+  HWLoopInfo.PerformEntryTest =
+      ST->getCLOpts().allow_wlsloops && !IsTailPredLoop;
   HWLoopInfo.CountType = Type::getInt32Ty(C);
   HWLoopInfo.LoopDecrement = ConstantInt::get(HWLoopInfo.CountType, 1);
   return true;
@@ -2525,7 +2500,8 @@ static bool canTailPredicateInstruction(Instruction &I, int &ICmpCount) {
 // 3) we don't want elements to be reversed or shuffled, to make sure the
 //    tail-predication masks/predicates the right lanes.
 //
-static bool canTailPredicateLoop(Loop *L, LoopInfo *LI, ScalarEvolution &SE,
+static bool canTailPredicateLoop(const ARMOptions &CLOpts, Loop *L,
+                                 LoopInfo *LI, ScalarEvolution &SE,
                                  const DataLayout &DL,
                                  const LoopAccessInfo *LAI,
                                  const DominatorTree &DT) {
@@ -2541,8 +2517,8 @@ static bool canTailPredicateLoop(Loop *L, LoopInfo *LI, ScalarEvolution &SE,
   SmallVector< Instruction *, 8 > LiveOuts;
   LiveOuts = llvm::findDefsUsedOutsideOfLoop(L);
   bool ReductionsDisabled =
-      EnableTailPredication == TailPredication::EnabledNoReductions ||
-      EnableTailPredication == TailPredication::ForceEnabledNoReductions;
+      CLOpts.tail_predication == TailPredication::EnabledNoReductions ||
+      CLOpts.tail_predication == TailPredication::ForceEnabledNoReductions;
 
   for (auto *I : LiveOuts) {
     if (!I->getType()->isIntegerTy() && !I->getType()->isFloatTy() &&
@@ -2586,14 +2562,14 @@ static bool canTailPredicateLoop(Loop *L, LoopInfo *LI, ScalarEvolution &SE,
           // for now.
           continue;
         } else if (NextStride == -1 ||
-                   (NextStride == 2 && MVEMaxSupportedInterleaveFactor >= 2) ||
-                   (NextStride == 4 && MVEMaxSupportedInterleaveFactor >= 4)) {
+                   (NextStride == 2 && CLOpts.mve_max_interleave_factor >= 2) ||
+                   (NextStride == 4 && CLOpts.mve_max_interleave_factor >= 4)) {
           LLVM_DEBUG(dbgs()
                      << "Consecutive strides of 2 found, vld2/vstr2 can't "
                         "be tail-predicated\n.");
           return false;
           // TODO: don't tail predicate if there is a reversed load?
-        } else if (EnableMaskedGatherScatters) {
+        } else if (CLOpts.maskedgatscat) {
           // Gather/scatters do allow loading from arbitrary strides, at
           // least if they are loop invariant.
           // TODO: Loop variant strides should in theory work, too, but
@@ -2616,14 +2592,14 @@ static bool canTailPredicateLoop(Loop *L, LoopInfo *LI, ScalarEvolution &SE,
   return true;
 }
 
-bool ARMTTIImpl::preferPredicateOverEpilogue(TailFoldingInfo *TFI) const {
-  if (!EnableTailPredication) {
-    LLVM_DEBUG(dbgs() << "Tail-predication not enabled.\n");
+bool ARMTTIImpl::preferTailFoldingOverEpilogue(TailFoldingInfo *TFI) const {
+  if (ST->getCLOpts().tail_predication == TailPredication::Disabled) {
+    LLVM_DEBUG(dbgs() << "Tail-folding not enabled.\n");
     return false;
   }
 
-  // Creating a predicated vector loop is the first step for generating a
-  // tail-predicated hardware loop, for which we need the MVE masked
+  // Creating a tail-folded vector loop is the first step for generating a
+  // tail-folded hardware loop, for which we need the MVE masked
   // load/stores instructions:
   if (!ST->hasMVEIntegerOps())
     return false;
@@ -2633,17 +2609,18 @@ bool ARMTTIImpl::preferPredicateOverEpilogue(TailFoldingInfo *TFI) const {
 
   // For now, restrict this to single block loops.
   if (L->getNumBlocks() > 1) {
-    LLVM_DEBUG(dbgs() << "preferPredicateOverEpilogue: not a single block "
+    LLVM_DEBUG(dbgs() << "preferTailFoldingOverEpilogue: not a single block "
                          "loop.\n");
     return false;
   }
 
-  assert(L->isInnermost() && "preferPredicateOverEpilogue: inner-loop expected");
+  assert(L->isInnermost() &&
+         "preferTailFoldingOverEpilogue: inner-loop expected");
 
   LoopInfo *LI = LVL->getLoopInfo();
   HardwareLoopInfo HWLoopInfo(L);
   if (!HWLoopInfo.canAnalyze(*LI)) {
-    LLVM_DEBUG(dbgs() << "preferPredicateOverEpilogue: hardware-loop is not "
+    LLVM_DEBUG(dbgs() << "preferTailFoldingOverEpilogue: hardware-loop is not "
                          "analyzable.\n");
     return false;
   }
@@ -2654,24 +2631,25 @@ bool ARMTTIImpl::preferPredicateOverEpilogue(TailFoldingInfo *TFI) const {
   // This checks if we have the low-overhead branch architecture
   // extension, and if we will create a hardware-loop:
   if (!isHardwareLoopProfitable(L, *SE, *AC, TFI->TLI, HWLoopInfo)) {
-    LLVM_DEBUG(dbgs() << "preferPredicateOverEpilogue: hardware-loop is not "
+    LLVM_DEBUG(dbgs() << "preferTailFoldingOverEpilogue: hardware-loop is not "
                          "profitable.\n");
     return false;
   }
 
   DominatorTree *DT = LVL->getDominatorTree();
   if (!HWLoopInfo.isHardwareLoopCandidate(*SE, *LI, *DT)) {
-    LLVM_DEBUG(dbgs() << "preferPredicateOverEpilogue: hardware-loop is not "
+    LLVM_DEBUG(dbgs() << "preferTailFoldingOverEpilogue: hardware-loop is not "
                          "a candidate.\n");
     return false;
   }
 
-  return canTailPredicateLoop(L, LI, *SE, DL, LVL->getLAI(),
+  return canTailPredicateLoop(ST->getCLOpts(), L, LI, *SE, DL, LVL->getLAI(),
                               *LVL->getDominatorTree());
 }
 
 TailFoldingStyle ARMTTIImpl::getPreferredTailFoldingStyle() const {
-  if (!ST->hasMVEIntegerOps() || !EnableTailPredication)
+  if (!ST->hasMVEIntegerOps() ||
+      ST->getCLOpts().tail_predication == TailPredication::Disabled)
     return TailFoldingStyle::DataWithoutLaneMask;
 
   // Intrinsic @llvm.get.active.lane.mask is supported.
@@ -2806,7 +2784,7 @@ void ARMTTIImpl::getUnrollingPreferences(Loop *L, ScalarEvolution &SE,
 
   // Force unrolling small loops can be very useful because of the branch
   // taken cost of the backedge.
-  if (Cost < ArmForceUnrollThreshold)
+  if (Cost < ST->getCLOpts().force_unroll_threshold)
     UP.Force = true;
 }
 
@@ -2850,6 +2828,13 @@ InstructionCost ARMTTIImpl::getScalingFactorCost(Type *Ty, GlobalValue *BaseGV,
     return 0;
   }
   return InstructionCost::getInvalid();
+}
+
+bool ARMTTIImpl::shouldConsiderVectorizationRegPressure() const {
+  // MVE only has 8 vector registers, so we should consider register pressure to
+  // avoid vectorizing when the cost of spills exceeds the gains from
+  // vectorization.
+  return ST->hasMVEIntegerOps();
 }
 
 bool ARMTTIImpl::hasArmWideBranch(bool Thumb) const {
@@ -2915,12 +2900,13 @@ bool ARMTTIImpl::isProfitableToSinkOperands(Instruction *I,
   auto IsFMSMul = [&](Instruction *I) {
     if (!I->hasOneUse())
       return false;
-    auto *Sub = cast<Instruction>(*I->users().begin());
+    auto *Sub = *I->users().begin();
     return Sub->getOpcode() == Instruction::FSub && Sub->getOperand(1) == I;
   };
   auto IsFMS = [&](Instruction *I) {
-    if (match(I->getOperand(0), m_FNeg(m_Value())) ||
-        match(I->getOperand(1), m_FNeg(m_Value())))
+    // TODO: Confirm whether m_FNegOrFSubNegZero is correct.
+    if (match(I->getOperand(0), m_FNegOrFSubNegZero(m_Value())) ||
+        match(I->getOperand(1), m_FNegOrFSubNegZero(m_Value())))
       return true;
     return false;
   };
@@ -3009,33 +2995,4 @@ bool ARMTTIImpl::isProfitableToSinkOperands(Instruction *I,
     Ops.push_back(&OpIdx.value());
   }
   return true;
-}
-
-unsigned ARMTTIImpl::getNumBytesToPadGlobalArray(unsigned Size,
-                                                 Type *ArrayType) const {
-  if (!UseWidenGlobalArrays) {
-    LLVM_DEBUG(dbgs() << "Padding global arrays disabled\n");
-    return false;
-  }
-
-  // Don't modify none integer array types
-  if (!ArrayType || !ArrayType->isArrayTy() ||
-      !ArrayType->getArrayElementType()->isIntegerTy())
-    return 0;
-
-  // We pad to 4 byte boundaries
-  if (Size % 4 == 0)
-    return 0;
-
-  unsigned NumBytesToPad = 4 - (Size % 4);
-  unsigned NewSize = Size + NumBytesToPad;
-
-  // Max number of bytes that memcpy allows for lowering to load/stores before
-  // it uses library function (__aeabi_memcpy).
-  unsigned MaxMemIntrinsicSize = getMaxMemIntrinsicInlineSizeThreshold();
-
-  if (NewSize > MaxMemIntrinsicSize)
-    return 0;
-
-  return NumBytesToPad;
 }

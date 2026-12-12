@@ -18,19 +18,35 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/IR/Metadata.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include <cstddef>
 #include <type_traits>
 
 namespace llvm {
+namespace cl {
+class LibraryOptionsContext;
+} // namespace cl
+
 struct MDProfLabels {
   LLVM_ABI static const char *BranchWeights;
   LLVM_ABI static const char *ValueProfile;
   LLVM_ABI static const char *FunctionEntryCount;
-  LLVM_ABI static const char *SyntheticFunctionEntryCount;
   LLVM_ABI static const char *ExpectedBranchWeights;
   LLVM_ABI static const char *UnknownBranchWeightsMarker;
 };
+
+extern LLVM_ABI cl::opt<bool> ProfcheckDisableMetadataFixes;
+
+/// Return -profcheck-in-pipeline.
+LLVM_ABI bool
+getProfcheckInPipeline(const cl::LibraryOptionsContext &LibraryOptions);
+
+/// Union the callee's import GUIDs into the caller's profile metadata after a
+/// successful inline. Preserve the caller's entry count (or keep it unknown)
+/// and leave the callee's metadata unchanged.
+LLVM_ABI void mergeSampleProfileImports(Function &Caller,
+                                        const Function &Callee);
 
 /// Profile-based loop metadata that should be accessed only by using
 /// \c llvm::getLoopEstimatedTripCount and \c llvm::setLoopEstimatedTripCount.
@@ -256,8 +272,18 @@ getDisjunctionWeights(const SmallVector<T1, 2> &B1,
   // the product of sums, the subtracted one cancels out).
   assert(B1.size() == 2);
   assert(B2.size() == 2);
-  uint64_t FalseWeight = B1[1] * B2[1];
-  uint64_t TrueWeight = B1[0] * (B2[0] + B2[1]) + B1[1] * B2[0];
+
+  uint64_t FalseWeight, TrueWeight;
+
+  if (!ProfcheckDisableMetadataFixes) {
+    FalseWeight = static_cast<uint64_t>(B1[1]) * B2[1];
+    TrueWeight =
+        static_cast<uint64_t>(B1[0]) * (static_cast<uint64_t>(B2[0]) + B2[1]) +
+        static_cast<uint64_t>(B1[1]) * B2[0];
+  } else {
+    FalseWeight = B1[1] * B2[1];
+    TrueWeight = B1[0] * (B2[0] + B2[1]) + B1[1] * B2[0];
+  }
   return {TrueWeight, FalseWeight};
 }
 } // namespace llvm

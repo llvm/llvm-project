@@ -21,9 +21,16 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCOpsInterfaces.h"
 #include "flang/Optimizer/OpenACC/Support/FIROpenACCTypeInterfaces.h"
+#include "mlir/Dialect/OpenACC/Extensions/AllExtensions.h"
 
 namespace fir::acc {
+template <typename... Ops>
+static void attachAccStoreModels(mlir::MLIRContext &ctx) {
+  (Ops::template attachInterface<AccStoreModel<Ops>>(ctx), ...);
+}
+
 void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
+  mlir::acc::registerAllExtensions(registry);
   registry.addExtension(+[](mlir::MLIRContext *ctx,
                             fir::FIROpsDialect *dialect) {
     fir::BoxType::attachInterface<OpenACCMappableModel<fir::BaseBoxType>>(*ctx);
@@ -53,7 +60,12 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         PartialEntityAccessModel<fir::CoordinateOp>>(*ctx);
     fir::DeclareOp::attachInterface<PartialEntityAccessModel<fir::DeclareOp>>(
         *ctx);
+    fir::DeclareOp::attachInterface<
+        OutlineIdentityOperandDeclareModel<fir::DeclareOp>>(*ctx);
 
+    fir::StoreOp::attachInterface<StoreLikeModel>(*ctx);
+    fir::CallOp::attachInterface<CallModel>(*ctx);
+    fir::DispatchOp::attachInterface<DispatchCallModel>(*ctx);
     fir::AddrOfOp::attachInterface<AddressOfGlobalModel>(*ctx);
     fir::GlobalOp::attachInterface<GlobalVariableModel>(*ctx);
 
@@ -61,6 +73,8 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         *ctx);
     fir::EmboxOp::attachInterface<IndirectGlobalAccessModel<fir::EmboxOp>>(
         *ctx);
+    fir::CreateBoxOp::attachInterface<
+        IndirectGlobalAccessModel<fir::CreateBoxOp>>(*ctx);
     fir::ReboxOp::attachInterface<IndirectGlobalAccessModel<fir::ReboxOp>>(
         *ctx);
     fir::TypeDescOp::attachInterface<
@@ -81,6 +95,12 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
         OutlineRematerializationModel<fir::FieldIndexOp>>(*ctx);
     fir::ConvertOp::attachInterface<
         OutlineRematerializationModel<fir::ConvertOp>>(*ctx);
+    fir::UndefOp::attachInterface<OutlineRematerializationModel<fir::UndefOp>>(
+        *ctx);
+    fir::SliceOp::attachInterface<OutlineRematerializationModel<fir::SliceOp>>(
+        *ctx);
+    fir::AbsentOp::attachInterface<
+        OutlineRematerializationModel<fir::AbsentOp>>(*ctx);
   });
 
   // Register HLFIR operation interfaces
@@ -90,6 +110,8 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
             PartialEntityAccessModel<hlfir::DesignateOp>>(*ctx);
         hlfir::DeclareOp::attachInterface<
             PartialEntityAccessModel<hlfir::DeclareOp>>(*ctx);
+        hlfir::DeclareOp::attachInterface<
+            OutlineIdentityOperandDeclareModel<hlfir::DeclareOp>>(*ctx);
       });
 
   // Register CUF operation interfaces
@@ -102,8 +124,24 @@ void registerOpenACCExtensions(mlir::DialectRegistry &registry) {
                             mlir::acc::OpenACCDialect *dialect) {
     mlir::acc::LoopOp::attachInterface<OperationMoveModel<mlir::acc::LoopOp>>(
         *ctx);
+    mlir::acc::KernelsOp::attachInterface<
+        OperationMoveModel<mlir::acc::KernelsOp>>(*ctx);
+    mlir::acc::ParallelOp::attachInterface<
+        OperationMoveModel<mlir::acc::ParallelOp>>(*ctx);
+    mlir::acc::SerialOp::attachInterface<
+        OperationMoveModel<mlir::acc::SerialOp>>(*ctx);
     mlir::acc::ReductionInitOp::attachInterface<
-        fir::acc::ReductionInitOpFortranObjectViewModel>(*ctx);
+        fir::acc::AccFortranObjectViewModel<mlir::acc::ReductionInitOp>>(*ctx);
+    mlir::acc::UnwrapPrivateOp::attachInterface<
+        fir::acc::AccFortranObjectViewModel<mlir::acc::UnwrapPrivateOp>>(*ctx);
+    mlir::acc::ReductionCombineOp::attachInterface<
+        fir::acc::ReductionCombineStoreModel>(*ctx);
+    attachAccStoreModels<
+        ACC_DATA_CLAUSE_OPS, ACC_COMPUTE_LOOP_AND_DATA_CONSTRUCT_OPS,
+        mlir::acc::KernelEnvironmentOp, mlir::acc::ComputeRegionOp,
+        mlir::acc::MapInfoOp, mlir::acc::AtomicReadOp, mlir::acc::AtomicWriteOp,
+        mlir::acc::AtomicUpdateOp, mlir::acc::ReductionAccumulateOp,
+        mlir::acc::ReductionAccumulateArrayOp>(*ctx);
   });
 
   registerAttrsExtensions(registry);

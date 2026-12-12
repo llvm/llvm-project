@@ -23,6 +23,7 @@
 #include "clang/Basic/SourceLocation.h"
 #include "clang/Sema/CleanupInfo.h"
 #include "clang/Sema/DeclSpec.h"
+#include "clang/Sema/SemaSYCL.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseMapInfo.h"
 #include "llvm/ADT/MapVector.h"
@@ -201,8 +202,13 @@ private:
 
 public:
   /// A SwitchStmt, along with a flag indicating if its list of case statements
-  /// is incomplete (because we dropped an invalid one while parsing).
-  using SwitchInfo = llvm::PointerIntPair<SwitchStmt*, 1, bool>;
+  /// is incomplete (because we dropped an invalid one while parsing), as well
+  /// as the DeclContext containing the statement.
+  struct SwitchInfo : llvm::PointerIntPair<SwitchStmt *, 1, bool> {
+    DeclContext *EnclosingDC;
+    SwitchInfo(SwitchStmt *Switch, DeclContext *DC)
+        : PointerIntPair(Switch, false), EnclosingDC(DC) {}
+  };
 
   /// SwitchStack - This is the current set of active switch statements in the
   /// block.
@@ -245,9 +251,15 @@ public:
   /// The set of GNU address of label extension "&&label".
   llvm::SmallVector<AddrLabelExpr *, 4> AddrLabels;
 
-  /// An unresolved identifier lookup expression for an implicit call
-  /// to a SYCL kernel launch function in a dependent context.
-  Expr *SYCLKernelLaunchIdExpr = nullptr;
+  /// Implicit calls to the SYCL runtime library are synthesized for functions
+  /// declared with the sycl_kernel_entry_point attribute. These calls require
+  /// types and lookup results for SYCL runtime library declared functions that
+  /// are produced at the start of a function definition. SYCLKernelASTFragments
+  /// caches these artifacts for later use to construct a SYCLKernelCallStmt or
+  /// UnresolvedSYCLKernelCallStmt. If production of these artifacts fails, a
+  /// diagnostic will have been issued and a disengaged optional stored.
+  std::optional<SemaSYCL::SYCLKernelCallStmtASTFragments>
+      SYCLKernelASTFragments;
 
 public:
   /// Represents a simple identification of a weak object.
@@ -328,14 +340,6 @@ public:
     // instantiated.
     class DenseMapInfo {
     public:
-      static inline WeakObjectProfileTy getEmptyKey() {
-        return WeakObjectProfileTy();
-      }
-
-      static inline WeakObjectProfileTy getTombstoneKey() {
-        return WeakObjectProfileTy::getSentinel();
-      }
-
       static unsigned getHashValue(const WeakObjectProfileTy &Val) {
         using Pair = std::pair<BaseInfoTy, const NamedDecl *>;
 
@@ -881,6 +885,8 @@ public:
   /// at which point the mutability of the lambda
   /// is known.
   bool AfterParameterList = true;
+
+  bool BeforeCompoundStatement = true;
 
   ParmVarDecl *ExplicitObjectParameter = nullptr;
 

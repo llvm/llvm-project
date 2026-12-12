@@ -9,10 +9,11 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SIFOLDOPERANDS_H
 #define LLVM_LIB_TARGET_AMDGPU_SIFOLDOPERANDS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
-class SIFoldOperandsPass : public PassInfoMixin<SIFoldOperandsPass> {
+class SIFoldOperandsPass : public OptionalPassInfoMixin<SIFoldOperandsPass> {
 public:
   SIFoldOperandsPass() = default;
   PreservedAnalyses run(MachineFunction &MF,

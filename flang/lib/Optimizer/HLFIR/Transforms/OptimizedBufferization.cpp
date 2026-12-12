@@ -22,10 +22,9 @@
 #include "flang/Optimizer/HLFIR/HLFIROps.h"
 #include "flang/Optimizer/HLFIR/Passes.h"
 #include "flang/Optimizer/OpenMP/Passes.h"
-#include "flang/Optimizer/Support/Utils.h"
-#include "flang/Optimizer/Transforms/Utils.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/IR/Dominance.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Pass/Pass.h"
@@ -37,10 +36,8 @@
 #include <mlir/Analysis/AliasAnalysis.h>
 #include <optional>
 
-namespace hlfir {
 #define GEN_PASS_DEF_OPTIMIZEDBUFFERIZATION
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "opt-bufferization"
 
@@ -87,10 +84,16 @@ private:
     hlfir::DestroyOp destroy;
   };
   /// determines if the transformation can be applied to this elemental
-  static std::optional<MatchInfo> findMatch(hlfir::ElementalOp elemental);
+  std::optional<MatchInfo> findMatch(hlfir::ElementalOp elemental) const;
+
+  mlir::AliasAnalysis &aliasAnalysis;
 
 public:
   using mlir::OpRewritePattern<hlfir::ElementalOp>::OpRewritePattern;
+
+  ElementalAssignBufferization(mlir::MLIRContext *ctx,
+                               mlir::AliasAnalysis &aliasAnalysis)
+      : OpRewritePattern{ctx}, aliasAnalysis{aliasAnalysis} {}
 
   llvm::LogicalResult
   matchAndRewrite(hlfir::ElementalOp elemental,
@@ -122,17 +125,75 @@ getEffectsBetween(mlir::Operation *start, mlir::Operation *end) {
   return ret;
 }
 
+/// Given two sets of memory effects checks if they contain
+/// conflicting effects on overlapping non-addressable resources.
+/// Only read-read effects are not conflicting.
+/// If any of the given sets is std::nullopt, the result is true.
+static bool haveNonAddressableEffectsConflict(
+    const std::optional<mlir::SmallVector<mlir::MemoryEffects::EffectInstance>>
+        &effects1,
+    const std::optional<mlir::SmallVector<mlir::MemoryEffects::EffectInstance>>
+        &effects2) {
+  if (!effects1 || !effects2)
+    return true;
+  auto splitEffects =
+      [](const mlir::SmallVector<mlir::MemoryEffects::EffectInstance> &effects)
+      -> std::pair<llvm::SmallPtrSet<mlir::SideEffects::Resource *, 4>,
+                   llvm::SmallPtrSet<mlir::SideEffects::Resource *, 4>> {
+    llvm::SmallPtrSet<mlir::SideEffects::Resource *, 4> reads;
+    llvm::SmallPtrSet<mlir::SideEffects::Resource *, 4> others;
+    for (const mlir::MemoryEffects::EffectInstance &effect : effects) {
+      mlir::SideEffects::Resource *resource = effect.getResource();
+      if (!resource->isAddressable()) {
+        if (mlir::isa<mlir::MemoryEffects::Read>(effect.getEffect()))
+          reads.insert(resource);
+        else
+          others.insert(resource);
+      }
+    }
+    return {std::move(reads), std::move(others)};
+  };
+  auto [reads1, others1] = splitEffects(*effects1);
+  auto [reads2, others2] = splitEffects(*effects2);
+
+  auto accessSameResource =
+      [](const llvm::SmallPtrSetImpl<mlir::SideEffects::Resource *> &set1,
+         const llvm::SmallPtrSetImpl<mlir::SideEffects::Resource *> &set2) {
+        if (set1.empty() || set2.empty())
+          return false;
+        for (const auto *r1 : set1) {
+          for (const auto *r2 : set2) {
+            if (!r1->isDisjointFrom(r2)) {
+              LLVM_DEBUG(llvm::dbgs()
+                         << "resources " << r1->getName() << " and "
+                         << r2->getName() << " are not disjoint\n");
+              return true;
+            }
+          }
+        }
+        return false;
+      };
+  if (accessSameResource(reads1, others2) ||
+      accessSameResource(reads2, others1) ||
+      accessSameResource(others1, others2)) {
+    LLVM_DEBUG(
+        llvm::dbgs()
+        << "conflicting effects on overlapping non-addressable resources\n");
+    return true;
+  }
+  return false;
+}
+
 /// If effect is a read or write on val, return whether it aliases.
 /// Otherwise return mlir::AliasResult::NoAlias
 static mlir::AliasResult
 containsReadOrWriteEffectOn(const mlir::MemoryEffects::EffectInstance &effect,
-                            mlir::Value val) {
-  fir::AliasAnalysis aliasAnalysis;
-
+                            mlir::Value val,
+                            mlir::AliasAnalysis &aliasAnalysis) {
   if (mlir::isa<mlir::MemoryEffects::Read, mlir::MemoryEffects::Write>(
           effect.getEffect())) {
     mlir::Value accessedVal = effect.getValue();
-    if (mlir::isa<fir::DebuggingResource>(effect.getResource()))
+    if (!effect.getResource()->isAddressable())
       return mlir::AliasResult::NoAlias;
     if (!accessedVal)
       return mlir::AliasResult::MayAlias;
@@ -162,7 +223,7 @@ containsReadOrWriteEffectOn(const mlir::MemoryEffects::EffectInstance &effect,
 }
 
 std::optional<ElementalAssignBufferization::MatchInfo>
-ElementalAssignBufferization::findMatch(hlfir::ElementalOp elemental) {
+ElementalAssignBufferization::findMatch(hlfir::ElementalOp elemental) const {
   mlir::Operation::user_range users = elemental->getUsers();
   // the only uses of the elemental should be the assignment and the destroy
   if (std::distance(users.begin(), users.end()) != 2) {
@@ -236,17 +297,29 @@ ElementalAssignBufferization::findMatch(hlfir::ElementalOp elemental) {
   mlir::SmallVector<mlir::Value, 1> notToBeWrittenBeforeAssign;
 
   // 1) side effects in the elemental body - it isn't sufficient to just look
-  // for ordered elementals because we also cannot support out of order reads
+  // for ordered elementals because we also cannot support out of order reads.
+  // We can use mlir::getEffectsRecursively(), because the hlfir.elemental's
+  // MemAlloc effect will effectively be ignored below.
   std::optional<mlir::SmallVector<mlir::MemoryEffects::EffectInstance>>
-      effects = getEffectsBetween(&elemental.getBody()->front(),
-                                  elemental.getBody()->getTerminator());
-  if (!effects) {
+      elementalEffects = mlir::getEffectsRecursively(elemental);
+  if (!elementalEffects) {
     LLVM_DEBUG(llvm::dbgs()
                << "operation with unknown effects inside elemental\n");
     return std::nullopt;
   }
-  for (const mlir::MemoryEffects::EffectInstance &effect : *effects) {
-    mlir::AliasResult res = containsReadOrWriteEffectOn(effect, match.array);
+  std::optional<mlir::SmallVector<mlir::MemoryEffects::EffectInstance>>
+      assignEffects = mlir::getEffectsRecursively(match.assign);
+  if (haveNonAddressableEffectsConflict(elementalEffects, assignEffects)) {
+    LLVM_DEBUG(llvm::dbgs() << "the elemental and assign have conflicting "
+                               "effects on non-addressable resources\n");
+    return std::nullopt;
+  }
+
+  for (const mlir::MemoryEffects::EffectInstance &effect : *elementalEffects) {
+    // TODO: we should probably use AliasAnalysis::getModRef() here,
+    // because it might be more precise in identifying no aliases.
+    mlir::AliasResult res =
+        containsReadOrWriteEffectOn(effect, match.array, aliasAnalysis);
     if (res.isNo()) {
       if (effect.getValue()) {
         if (mlir::isa<mlir::MemoryEffects::Write>(effect.getEffect()))
@@ -310,18 +383,48 @@ ElementalAssignBufferization::findMatch(hlfir::ElementalOp elemental) {
   }
 
   // 2) look for conflicting effects between the elemental and the assignment
-  effects = getEffectsBetween(elemental->getNextNode(), match.assign);
+  std::optional<mlir::SmallVector<mlir::MemoryEffects::EffectInstance>>
+      effects = getEffectsBetween(elemental->getNextNode(), match.assign);
   if (!effects) {
     LLVM_DEBUG(
         llvm::dbgs()
         << "operation with unknown effects between elemental and assign\n");
     return std::nullopt;
   }
+  if (haveNonAddressableEffectsConflict(elementalEffects, effects)) {
+    LLVM_DEBUG(llvm::dbgs()
+               << "the elemental and an operation between elemental and assign "
+                  "have conflicting effects on non-addressable resources\n");
+    return std::nullopt;
+  }
   for (const mlir::MemoryEffects::EffectInstance &effect : *effects) {
+    // A deallocation between the elemental and the assignment would invalidate
+    // memory accessed by the elemental once its evaluation is moved down to the
+    // assignment. containsReadOrWriteEffectOn only covers Read/Write effects,
+    // so MemoryEffects::Free is checked explicitly here.
+    if (mlir::isa<mlir::MemoryEffects::Free>(effect.getEffect())) {
+      mlir::Value freed = effect.getValue();
+      auto mayAccessFreed = [&](llvm::ArrayRef<mlir::Value> vals) {
+        if (!freed)
+          return true; // unknown freed memory - be conservative
+        for (mlir::Value val : vals)
+          if (!aliasAnalysis.alias(val, freed).isNo())
+            return true;
+        return false;
+      };
+      if (mayAccessFreed(notToBeWrittenBeforeAssign) ||
+          mayAccessFreed(notToBeAccessedBeforeAssign)) {
+        LLVM_DEBUG(llvm::dbgs()
+                   << "disallowed deallocation between elemental and assign: "
+                   << freed << " for " << elemental.getLoc() << "\n");
+        return std::nullopt;
+      }
+    }
     // not safe to access anything written in the elemental as this write
     // will be moved to the assignment
     for (mlir::Value val : notToBeAccessedBeforeAssign) {
-      mlir::AliasResult res = containsReadOrWriteEffectOn(effect, val);
+      mlir::AliasResult res =
+          containsReadOrWriteEffectOn(effect, val, aliasAnalysis);
       if (!res.isNo()) {
         LLVM_DEBUG(llvm::dbgs()
                    << "disallowed side-effect: " << effect.getValue() << " for "
@@ -332,7 +435,8 @@ ElementalAssignBufferization::findMatch(hlfir::ElementalOp elemental) {
     // Anything that is read inside the elemental can only be safely read
     // between the elemental and the assignment.
     for (mlir::Value val : notToBeWrittenBeforeAssign) {
-      mlir::AliasResult res = containsReadOrWriteEffectOn(effect, val);
+      mlir::AliasResult res =
+          containsReadOrWriteEffectOn(effect, val, aliasAnalysis);
       if (!res.isNo() &&
           !mlir::isa<mlir::MemoryEffects::Read>(effect.getEffect())) {
         LLVM_DEBUG(llvm::dbgs()
@@ -376,7 +480,6 @@ llvm::LogicalResult ElementalAssignBufferization::matchAndRewrite(
   auto yield = hlfir::inlineElementalOp(loc, builder, elemental,
                                         loopNest.oneBasedIndices);
   hlfir::Entity elementValue{yield.getElementValue()};
-  rewriter.eraseOp(yield);
 
   // Assign the element value to the array element for this iteration.
   auto arrayElement =
@@ -388,6 +491,13 @@ llvm::LogicalResult ElementalAssignBufferization::matchAndRewrite(
           match->assign.getOperation()->getAttrOfType<mlir::ArrayAttr>(
               fir::getAccessGroupsAttrName()))
     newAssign->setAttr(fir::getAccessGroupsAttrName(), accessGroups);
+
+  if (!yield.getCleanup().empty()) {
+    mlir::IRMapping cleanupMapper;
+    for (auto &op : yield.getCleanup().front().without_terminator())
+      builder.clone(op, cleanupMapper);
+  }
+  rewriter.eraseOp(yield);
 
   rewriter.eraseOp(match->assign);
   rewriter.eraseOp(match->destroy);
@@ -512,26 +622,163 @@ class EvaluateIntoMemoryAssignBufferization
 public:
   using mlir::OpRewritePattern<hlfir::EvaluateInMemoryOp>::OpRewritePattern;
 
+  EvaluateIntoMemoryAssignBufferization(mlir::MLIRContext *ctx,
+                                        mlir::AliasAnalysis &aliasAnalysis)
+      : OpRewritePattern{ctx}, aliasAnalysis{aliasAnalysis} {}
+
   llvm::LogicalResult
   matchAndRewrite(hlfir::EvaluateInMemoryOp,
                   mlir::PatternRewriter &rewriter) const override;
+
+private:
+  mlir::AliasAnalysis &aliasAnalysis;
 };
+
+/// Return the shape operand of the hlfir.eval_in_mem or hlfir.elemental that
+/// defines the expression \p shape is the hlfir.shape_of of, otherwise \p
+/// shape.
+static mlir::Value lookThroughShapeOf(mlir::Value shape) {
+  auto shapeOf = shape.getDefiningOp<hlfir::ShapeOfOp>();
+  if (!shapeOf)
+    return shape;
+  mlir::Operation *expr = shapeOf.getExpr().getDefiningOp();
+  if (auto evalInMem = mlir::dyn_cast_or_null<hlfir::EvaluateInMemoryOp>(expr))
+    return evalInMem.getShape() ? evalInMem.getShape() : shape;
+  if (auto elemental = mlir::dyn_cast_or_null<hlfir::ElementalOp>(expr))
+    return elemental.getShape();
+  return shape;
+}
+
+/// Return true if \p lhs and \p rhs are known to be the same shape: they are
+/// the same value, or fir.shape with extents that are the same values or equal
+/// constants (looking through hlfir.shape_of of an hlfir.eval_in_mem or
+/// hlfir.elemental). A false result means the shapes are not known to be the
+/// same.
+static bool knownSameShape(mlir::Value lhs, mlir::Value rhs) {
+  lhs = lookThroughShapeOf(lhs);
+  rhs = lookThroughShapeOf(rhs);
+  if (lhs == rhs)
+    return true;
+  auto lhsShape = lhs.getDefiningOp<fir::ShapeOp>();
+  auto rhsShape = rhs.getDefiningOp<fir::ShapeOp>();
+  if (!lhsShape || !rhsShape ||
+      lhsShape.getExtents().size() != rhsShape.getExtents().size())
+    return false;
+  for (auto [lhsExtent, rhsExtent] :
+       llvm::zip(lhsShape.getExtents(), rhsShape.getExtents())) {
+    if (lhsExtent == rhsExtent)
+      continue;
+    std::optional<llvm::APInt> lhsCst = fir::getIntIfConstant(lhsExtent);
+    std::optional<llvm::APInt> rhsCst = fir::getIntIfConstant(rhsExtent);
+    if (!lhsCst || !rhsCst || lhsCst->getSExtValue() != rhsCst->getSExtValue())
+      return false;
+  }
+  return true;
+}
 
 static llvm::LogicalResult
 tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
-                          mlir::PatternRewriter &rewriter) {
+                          mlir::PatternRewriter &rewriter,
+                          mlir::AliasAnalysis &aliasAnalysis) {
   mlir::Location loc = evalInMem.getLoc();
   hlfir::DestroyOp destroy;
   hlfir::AssignOp assign;
-  for (auto user : llvm::enumerate(evalInMem->getUsers())) {
-    if (user.index() > 2)
+  // To evaluate the hlfir.eval_in_mem directly into the LHS, its result must
+  // only be used in the assignment, in a destroy, and in hlfir.shape_of (which
+  // can be replaced by a direct use of the shape operand).
+  // It may alternatively be read element-wise, at the elemental indices, by a
+  // single hlfir.elemental that is itself assigned to the LHS (e.g. in
+  // x = s * matmul(a, b)). The hlfir.apply are then replaced by loads from the
+  // LHS, and ElementalAssignBufferization can turn the elemental into an
+  // in-place update of the LHS.
+  llvm::SmallVector<hlfir::ShapeOfOp> shapeOfs;
+  llvm::SmallVector<hlfir::ApplyOp> applies;
+  hlfir::ElementalOp elemental;
+  for (mlir::Operation *user : evalInMem->getUsers()) {
+    if (auto op = mlir::dyn_cast<hlfir::AssignOp>(user)) {
+      if (assign)
+        return mlir::failure();
+      assign = op;
+    } else if (auto op = mlir::dyn_cast<hlfir::DestroyOp>(user)) {
+      if (destroy)
+        return mlir::failure();
+      destroy = op;
+    } else if (auto op = mlir::dyn_cast<hlfir::ShapeOfOp>(user)) {
+      shapeOfs.push_back(op);
+    } else if (auto op = mlir::dyn_cast<hlfir::ApplyOp>(user)) {
+      auto parent = mlir::dyn_cast<hlfir::ElementalOp>(op->getParentOp());
+      if (!parent || (elemental && parent != elemental))
+        return mlir::failure();
+      // Each element must only be read at the elemental indices.
+      if (!llvm::equal(op.getIndices(), parent.getIndices()))
+        return mlir::failure();
+      elemental = parent;
+      applies.push_back(op);
+    } else {
       return mlir::failure();
-    mlir::TypeSwitch<mlir::Operation *, void>(user.value())
-        .Case([&](hlfir::AssignOp op) { assign = op; })
-        .Case([&](hlfir::DestroyOp op) { destroy = op; });
+    }
   }
-  if (!assign || !destroy || destroy.mustFinalizeExpr() ||
-      assign.isAllocatableAssignment())
+  if (!destroy || destroy.mustFinalizeExpr())
+    return mlir::failure();
+  if (!shapeOfs.empty() && !evalInMem.getShape())
+    return mlir::failure();
+
+  if (elemental) {
+    // The elemental must only be used by the assignment to the variable.
+    if (assign || hlfir::elementalOpMustProduceTemp(elemental))
+      return mlir::failure();
+    // The elemental only accesses the hlfir.eval_in_mem at its own indices, but
+    // it is not required to cover all of it (e.g. reshape of a larger array).
+    // Evaluating the hlfir.eval_in_mem into the LHS would then write past it.
+    if (!evalInMem.getShape() ||
+        !knownSameShape(elemental.getShape(), evalInMem.getShape()))
+      return mlir::failure();
+    hlfir::DestroyOp elementalDestroy;
+    for (mlir::Operation *user : elemental->getUsers()) {
+      if (auto op = mlir::dyn_cast<hlfir::AssignOp>(user)) {
+        if (assign)
+          return mlir::failure();
+        assign = op;
+      } else if (auto op = mlir::dyn_cast<hlfir::DestroyOp>(user)) {
+        if (elementalDestroy)
+          return mlir::failure();
+        elementalDestroy = op;
+      } else {
+        return mlir::failure();
+      }
+    }
+    if (!assign || !elementalDestroy ||
+        assign.getRhs() != elemental.getResult())
+      return mlir::failure();
+    // The operations between the elemental and the assignment are inspected
+    // below, which requires them to be in the same block.
+    if (elemental->getBlock() != assign->getBlock())
+      return mlir::failure();
+    // The loads from the LHS would index it with the lower bounds added,
+    // which ElementalAssignBufferization cannot see through to turn the
+    // elemental into an in-place update. The temporary is then still needed
+    // for the elemental, so keep the original form for variables that may
+    // have such bounds.
+    hlfir::Entity lhs{assign.getLhs()};
+    if (lhs.mayHaveNonDefaultLowerBounds())
+      return mlir::failure();
+    // The transform introduces new stores to LHS, so volatile is disallowed.
+    if (fir::isa_volatile_type(lhs.getType()))
+      return mlir::failure();
+    // The hlfir.apply are replaced by loads of the elements from the LHS,
+    // which requires a trivial element type that the hlfir.apply also yield
+    // (the elemental may convert them to the element type of the LHS).
+    mlir::Type eleTy = lhs.getFortranElementType();
+    if (!fir::isa_trivial(eleTy) ||
+        llvm::any_of(applies, [&](hlfir::ApplyOp apply) {
+          return apply.getType() != eleTy;
+        }))
+      return mlir::failure();
+    // The LHS will be used at the elemental, so it must be defined before it.
+    if (!mlir::DominanceInfo{}.properlyDominates(lhs, elemental))
+      return mlir::failure();
+  }
+  if (!assign || assign.isAllocatableAssignment())
     return mlir::failure();
 
   hlfir::Entity lhs{assign.getLhs()};
@@ -544,7 +791,6 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
   // RHS lengths are the same.
   if (lhs.isCharacter())
     return mlir::failure();
-  fir::AliasAnalysis aliasAnalysis;
   // The region must not read or write the LHS.
   // Note that getModRef is used instead of mlir::MemoryEffects because
   // EvaluateInMemoryOp is typically expected to hold fir.calls and that
@@ -554,30 +800,60 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
   // hence getModRef is needed here and below. Also note that getModRef uses
   // mlir::MemoryEffects for operations that do not have special handling in
   // getModRef.
-  if (aliasAnalysis.getModRef(evalInMem.getBody(), lhs).isModOrRef())
+  if (aliasAnalysis.getModRef(evalInMem, lhs).isModOrRef())
     return mlir::failure();
-  // Any variables affected between the hlfir.evalInMem and assignment must not
-  // be read or written inside the region since it will be moved at the
-  // assignment insertion point.
-  auto effects = getEffectsBetween(evalInMem->getNextNode(), assign);
+
+  // The region is evaluated where the hlfir.eval_in_mem result is consumed:
+  // at the assignment, or at the elemental.
+  mlir::Operation *consumer =
+      elemental ? elemental.getOperation() : assign.getOperation();
+  // getEffectsBetween requires the hlfir.eval_in_mem and its consumer to be in
+  // the same block.
+  if (evalInMem->getBlock() != consumer->getBlock())
+    return mlir::failure();
+  if (elemental) {
+    // The LHS holds the evaluated expression from the elemental on, instead of
+    // from the assignment on. Neither the elemental nor the operations between
+    // it and the assignment may therefore access the LHS, or they would see the
+    // new value. For the elemental, the hlfir.apply have no memory effects, so
+    // these are the effects of the other values it reads.
+    for (mlir::Operation *op = elemental; op && op != assign;
+         op = op->getNextNode())
+      if (aliasAnalysis.getModRef(op, lhs).isModOrRef())
+        return mlir::failure();
+  }
+  // Any variables affected between the hlfir.evalInMem and the consumer must
+  // not be read or written inside the region since it will be moved to the
+  // consumer insertion point.
+  auto effects = getEffectsBetween(evalInMem->getNextNode(), consumer);
   if (!effects) {
     LLVM_DEBUG(
         llvm::dbgs()
-        << "operation with unknown effects between eval_in_mem and assign\n");
+        << "operation with unknown effects between eval_in_mem and consumer\n");
     return mlir::failure();
   }
   for (const mlir::MemoryEffects::EffectInstance &effect : *effects) {
     mlir::Value affected = effect.getValue();
-    if (!affected ||
-        aliasAnalysis.getModRef(evalInMem.getBody(), affected).isModOrRef())
+    if (!affected || aliasAnalysis.getModRef(evalInMem, affected).isModOrRef())
       return mlir::failure();
   }
 
-  rewriter.setInsertionPoint(assign);
+  rewriter.setInsertionPoint(consumer);
   fir::FirOpBuilder builder(rewriter, evalInMem.getOperation());
   mlir::Value rawLhs = hlfir::genVariableRawAddress(loc, builder, lhs);
   hlfir::computeEvaluateOpIn(loc, builder, evalInMem, rawLhs);
-  rewriter.eraseOp(assign);
+  for (hlfir::ApplyOp apply : applies) {
+    builder.setInsertionPoint(apply);
+    hlfir::Entity element =
+        hlfir::loadElementAt(apply.getLoc(), builder, lhs, apply.getIndices());
+    rewriter.replaceOp(apply, element);
+  }
+  // Redirect shape_of users to the shape operand so the eval_in_mem can be
+  // erased without leaving dangling uses.
+  for (hlfir::ShapeOfOp shapeOf : shapeOfs)
+    rewriter.replaceOp(shapeOf, evalInMem.getShape());
+  if (!elemental)
+    rewriter.eraseOp(assign);
   rewriter.eraseOp(destroy);
   rewriter.eraseOp(evalInMem);
   return mlir::success();
@@ -586,7 +862,8 @@ tryUsingAssignLhsDirectly(hlfir::EvaluateInMemoryOp evalInMem,
 llvm::LogicalResult EvaluateIntoMemoryAssignBufferization::matchAndRewrite(
     hlfir::EvaluateInMemoryOp evalInMem,
     mlir::PatternRewriter &rewriter) const {
-  if (mlir::succeeded(tryUsingAssignLhsDirectly(evalInMem, rewriter)))
+  if (mlir::succeeded(
+          tryUsingAssignLhsDirectly(evalInMem, rewriter, aliasAnalysis)))
     return mlir::success();
   // Rewrite to temp + as_expr here so that the assign + as_expr pattern can
   // kick-in for simple types and at least implement the assignment inline
@@ -605,23 +882,29 @@ class OptimizedBufferizationPass
           OptimizedBufferizationPass> {
 public:
   void runOnOperation() override {
+    auto &aliasAnalysis = getAnalysis<mlir::AliasAnalysis>();
+    aliasAnalysis.addAnalysisImplementation(fir::AliasAnalysis{});
+
     mlir::MLIRContext *context = &getContext();
 
     mlir::GreedyRewriteConfig config;
     // Prevent the pattern driver from merging blocks
     config.setRegionSimplificationLevel(
         mlir::GreedySimplifyRegionLevel::Disabled);
+    config.setUseTopDownTraversal(true);
 
     mlir::RewritePatternSet patterns(context);
-    // TODO: right now the patterns are non-conflicting,
-    // but it might be better to run this pass on hlfir.assign
+    // TODO: right now there's one conflict between ElementalAssignBufferization
+    // and EvaluateIntoMemoryAssignBufferization that requires the pass order to
+    // be top-down, but it might be better to run this pass on hlfir.assign
     // operations and decide which transformation to apply
     // at one place (e.g. we may use some heuristics and
     // choose different optimization strategies).
     // This requires small code reordering in ElementalAssignBufferization.
-    patterns.insert<ElementalAssignBufferization>(context);
+    patterns.insert<ElementalAssignBufferization>(context, aliasAnalysis);
     patterns.insert<BroadcastAssignBufferization>(context);
-    patterns.insert<EvaluateIntoMemoryAssignBufferization>(context);
+    patterns.insert<EvaluateIntoMemoryAssignBufferization>(context,
+                                                           aliasAnalysis);
 
     if (mlir::failed(mlir::applyPatternsGreedily(
             getOperation(), std::move(patterns), config))) {

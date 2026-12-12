@@ -46,10 +46,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "arm-mve-gather-scatter-lowering"
 
-cl::opt<bool> EnableMaskedGatherScatters(
-    "enable-arm-maskedgatscat", cl::Hidden, cl::init(true),
-    cl::desc("Enable the generation of masked gathers and scatters"));
-
 namespace {
 
 class MVEGatherScatterLowering : public FunctionPass {
@@ -417,10 +413,7 @@ Instruction *MVEGatherScatterLowering::lowerGather(IntrinsicInst *I) {
   lookThroughBitcast(Ptr);
   assert(Ptr->getType()->isVectorTy() && "Unexpected pointer type");
 
-  IRBuilder<> Builder(I->getContext());
-  Builder.SetInsertPoint(I);
-  Builder.SetCurrentDebugLocation(I->getDebugLoc());
-
+  IRBuilder<> Builder(I);
   Instruction *Root = I;
 
   Instruction *Load = tryCreateIncrementingGatScat(I, Ptr, Builder);
@@ -460,14 +453,13 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherBase(
     return nullptr;
   Value *Mask = I->getArgOperand(1);
   if (match(Mask, m_One()))
-    return Builder.CreateIntrinsic(Intrinsic::arm_mve_vldr_gather_base,
-                                   {Ty, Ptr->getType()},
-                                   {Ptr, Builder.getInt32(Increment)});
-  else
-    return Builder.CreateIntrinsic(
-        Intrinsic::arm_mve_vldr_gather_base_predicated,
-        {Ty, Ptr->getType(), Mask->getType()},
-        {Ptr, Builder.getInt32(Increment), Mask});
+    return Builder.CreateIntrinsicWithoutFolding(
+        Intrinsic::arm_mve_vldr_gather_base, {Ty, Ptr->getType()},
+        {Ptr, Builder.getInt32(Increment)});
+  return Builder.CreateIntrinsicWithoutFolding(
+      Intrinsic::arm_mve_vldr_gather_base_predicated,
+      {Ty, Ptr->getType(), Mask->getType()},
+      {Ptr, Builder.getInt32(Increment), Mask});
 }
 
 Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherBaseWB(
@@ -481,14 +473,13 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherBaseWB(
     return nullptr;
   Value *Mask = I->getArgOperand(1);
   if (match(Mask, m_One()))
-    return Builder.CreateIntrinsic(Intrinsic::arm_mve_vldr_gather_base_wb,
-                                   {Ty, Ptr->getType()},
-                                   {Ptr, Builder.getInt32(Increment)});
-  else
-    return Builder.CreateIntrinsic(
-        Intrinsic::arm_mve_vldr_gather_base_wb_predicated,
-        {Ty, Ptr->getType(), Mask->getType()},
-        {Ptr, Builder.getInt32(Increment), Mask});
+    return Builder.CreateIntrinsicWithoutFolding(
+        Intrinsic::arm_mve_vldr_gather_base_wb, {Ty, Ptr->getType()},
+        {Ptr, Builder.getInt32(Increment)});
+  return Builder.CreateIntrinsicWithoutFolding(
+      Intrinsic::arm_mve_vldr_gather_base_wb_predicated,
+      {Ty, Ptr->getType(), Mask->getType()},
+      {Ptr, Builder.getInt32(Increment), Mask});
 }
 
 Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherOffset(
@@ -508,7 +499,7 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherOffset(
       // If the gather has a single extend of the correct type, use an extending
       // gather and replace the ext. In which case the correct root to replace
       // is not the CallInst itself, but the instruction which extends it.
-      Instruction* User = cast<Instruction>(*I->users().begin());
+      Instruction *User = *I->users().begin();
       if (isa<SExtInst>(User) &&
           User->getType()->getPrimitiveSizeInBits() == 128) {
         LLVM_DEBUG(dbgs() << "masked gathers: Incorporating extend: "
@@ -555,13 +546,13 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedGatherOffset(
   Value *Mask = I->getArgOperand(1);
   Instruction *Load = nullptr;
   if (!match(Mask, m_One()))
-    Load = Builder.CreateIntrinsic(
+    Load = Builder.CreateIntrinsicWithoutFolding(
         Intrinsic::arm_mve_vldr_gather_offset_predicated,
         {ResultTy, BasePtr->getType(), Offsets->getType(), Mask->getType()},
         {BasePtr, Offsets, Builder.getInt32(MemoryTy->getScalarSizeInBits()),
          Builder.getInt32(Scale), Builder.getInt32(Unsigned), Mask});
   else
-    Load = Builder.CreateIntrinsic(
+    Load = Builder.CreateIntrinsicWithoutFolding(
         Intrinsic::arm_mve_vldr_gather_offset,
         {ResultTy, BasePtr->getType(), Offsets->getType()},
         {BasePtr, Offsets, Builder.getInt32(MemoryTy->getScalarSizeInBits()),
@@ -594,10 +585,7 @@ Instruction *MVEGatherScatterLowering::lowerScatter(IntrinsicInst *I) {
   lookThroughBitcast(Ptr);
   assert(Ptr->getType()->isVectorTy() && "Unexpected pointer type");
 
-  IRBuilder<> Builder(I->getContext());
-  Builder.SetInsertPoint(I);
-  Builder.SetCurrentDebugLocation(I->getDebugLoc());
-
+  IRBuilder<> Builder(I);
   Instruction *Store = tryCreateIncrementingGatScat(I, Ptr, Builder);
   if (!Store)
     Store = tryCreateMaskedScatterOffset(I, Ptr, Builder);
@@ -626,14 +614,14 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedScatterBase(
   //  int_arm_mve_vstr_scatter_base(_predicated) addr, offset, data(, mask)
   LLVM_DEBUG(dbgs() << "masked scatters: storing to a vector of pointers\n");
   if (match(Mask, m_One()))
-    return Builder.CreateIntrinsic(Intrinsic::arm_mve_vstr_scatter_base,
-                                   {Ptr->getType(), Input->getType()},
-                                   {Ptr, Builder.getInt32(Increment), Input});
-  else
-    return Builder.CreateIntrinsic(
-        Intrinsic::arm_mve_vstr_scatter_base_predicated,
-        {Ptr->getType(), Input->getType(), Mask->getType()},
-        {Ptr, Builder.getInt32(Increment), Input, Mask});
+    return Builder.CreateIntrinsicWithoutFolding(
+        Intrinsic::arm_mve_vstr_scatter_base,
+        {Ptr->getType(), Input->getType()},
+        {Ptr, Builder.getInt32(Increment), Input});
+  return Builder.CreateIntrinsicWithoutFolding(
+      Intrinsic::arm_mve_vstr_scatter_base_predicated,
+      {Ptr->getType(), Input->getType(), Mask->getType()},
+      {Ptr, Builder.getInt32(Increment), Input, Mask});
 }
 
 Instruction *MVEGatherScatterLowering::tryCreateMaskedScatterBaseWB(
@@ -648,14 +636,14 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedScatterBaseWB(
     return nullptr;
   Value *Mask = I->getArgOperand(2);
   if (match(Mask, m_One()))
-    return Builder.CreateIntrinsic(Intrinsic::arm_mve_vstr_scatter_base_wb,
-                                   {Ptr->getType(), Input->getType()},
-                                   {Ptr, Builder.getInt32(Increment), Input});
-  else
-    return Builder.CreateIntrinsic(
-        Intrinsic::arm_mve_vstr_scatter_base_wb_predicated,
-        {Ptr->getType(), Input->getType(), Mask->getType()},
-        {Ptr, Builder.getInt32(Increment), Input, Mask});
+    return Builder.CreateIntrinsicWithoutFolding(
+        Intrinsic::arm_mve_vstr_scatter_base_wb,
+        {Ptr->getType(), Input->getType()},
+        {Ptr, Builder.getInt32(Increment), Input});
+  return Builder.CreateIntrinsicWithoutFolding(
+      Intrinsic::arm_mve_vstr_scatter_base_wb_predicated,
+      {Ptr->getType(), Input->getType(), Mask->getType()},
+      {Ptr, Builder.getInt32(Increment), Input, Mask});
 }
 
 Instruction *MVEGatherScatterLowering::tryCreateMaskedScatterOffset(
@@ -707,20 +695,19 @@ Instruction *MVEGatherScatterLowering::tryCreateMaskedScatterOffset(
   if (ExtendInput)
     Input = Builder.CreateZExt(Input, InputTy);
   if (!match(Mask, m_One()))
-    return Builder.CreateIntrinsic(
+    return Builder.CreateIntrinsicWithoutFolding(
         Intrinsic::arm_mve_vstr_scatter_offset_predicated,
         {BasePtr->getType(), Offsets->getType(), Input->getType(),
          Mask->getType()},
         {BasePtr, Offsets, Input,
          Builder.getInt32(MemoryTy->getScalarSizeInBits()),
          Builder.getInt32(Scale), Mask});
-  else
-    return Builder.CreateIntrinsic(
-        Intrinsic::arm_mve_vstr_scatter_offset,
-        {BasePtr->getType(), Offsets->getType(), Input->getType()},
-        {BasePtr, Offsets, Input,
-         Builder.getInt32(MemoryTy->getScalarSizeInBits()),
-         Builder.getInt32(Scale)});
+  return Builder.CreateIntrinsicWithoutFolding(
+      Intrinsic::arm_mve_vstr_scatter_offset,
+      {BasePtr->getType(), Offsets->getType(), Input->getType()},
+      {BasePtr, Offsets, Input,
+       Builder.getInt32(MemoryTy->getScalarSizeInBits()),
+       Builder.getInt32(Scale)});
 }
 
 Instruction *MVEGatherScatterLowering::tryCreateIncrementingGatScat(
@@ -951,18 +938,15 @@ static bool hasAllGatScatUsers(Instruction *I, const DataLayout &DL) {
     return false;
   }
   bool Gatscat = true;
-  for (User *U : I->users()) {
-    if (!isa<Instruction>(U))
-      return false;
+  for (Instruction *U : I->users()) {
     if (isa<GetElementPtrInst>(U) ||
         isGatherScatter(dyn_cast<IntrinsicInst>(U))) {
       return Gatscat;
     } else {
-      unsigned OpCode = cast<Instruction>(U)->getOpcode();
+      unsigned OpCode = U->getOpcode();
       if ((OpCode == Instruction::Add || OpCode == Instruction::Mul ||
-           OpCode == Instruction::Shl ||
-           isAddLikeOr(cast<Instruction>(U), DL)) &&
-          hasAllGatScatUsers(cast<Instruction>(U), DL)) {
+           OpCode == Instruction::Shl || isAddLikeOr(U, DL)) &&
+          hasAllGatScatUsers(U, DL)) {
         continue;
       }
       return false;
@@ -1054,17 +1038,9 @@ bool MVEGatherScatterLowering::optimiseOffsets(Value *Offsets, BasicBlock *BB,
   // If the phi is not used by anything else, we can just adapt it when
   // replacing the instruction; if it is, we'll have to duplicate it
   PHINode *NewPhi;
-  if (Phi->hasNUses(2)) {
+  if (Phi->hasNUses(2) && IncInstruction->hasOneUse()) {
     // No other users -> reuse existing phi (One user is the instruction
     // we're looking at, the other is the phi increment)
-    if (!IncInstruction->hasOneUse()) {
-      // If the incrementing instruction does have more users than
-      // our phi, we need to copy it
-      IncInstruction = BinaryOperator::Create(
-          Instruction::BinaryOps(IncInstruction->getOpcode()), Phi,
-          IncrementPerRound, "LoopIncrement", IncInstruction->getIterator());
-      Phi->setIncomingValue(IncrementingBlock, IncInstruction);
-    }
     NewPhi = Phi;
   } else {
     // There are other users -> create a new phi
@@ -1080,8 +1056,7 @@ bool MVEGatherScatterLowering::optimiseOffsets(Value *Offsets, BasicBlock *BB,
     IncrementingBlock = 1;
   }
 
-  IRBuilder<> Builder(BB->getContext());
-  Builder.SetInsertPoint(Phi);
+  IRBuilder<> Builder(Phi);
   Builder.SetCurrentDebugLocation(Offs->getDebugLoc());
 
   switch (Offs->getOpcode()) {
@@ -1142,7 +1117,8 @@ static Value *CheckAndCreateOffsetAdd(Value *X, unsigned ScaleX, Value *Y,
   } else if (YElType && !XElType) {
     FixSummands(YElType, X);
     XElType = cast<FixedVectorType>(X->getType());
-  }
+  } else if (!XElType && !YElType)
+    return nullptr;
   assert(XElType && YElType && "Unknown vector types");
   // Check that the summands are of compatible types
   if (XElType != YElType) {
@@ -1219,9 +1195,7 @@ bool MVEGatherScatterLowering::optimiseAddress(Value *Address, BasicBlock *BB,
     return false;
   bool Changed = false;
   if (GEP->hasOneUse() && isa<GetElementPtrInst>(GEP->getPointerOperand())) {
-    IRBuilder<> Builder(GEP->getContext());
-    Builder.SetInsertPoint(GEP);
-    Builder.SetCurrentDebugLocation(GEP->getDebugLoc());
+    IRBuilder<> Builder(GEP);
     Value *Offsets;
     unsigned Scale;
     Value *Base = foldGEP(GEP, Offsets, Scale, Builder);
@@ -1250,12 +1224,10 @@ bool MVEGatherScatterLowering::optimiseAddress(Value *Address, BasicBlock *BB,
 }
 
 bool MVEGatherScatterLowering::runOnFunction(Function &F) {
-  if (!EnableMaskedGatherScatters)
-    return false;
   auto &TPC = getAnalysis<TargetPassConfig>();
   auto &TM = TPC.getTM<TargetMachine>();
   auto *ST = &TM.getSubtarget<ARMSubtarget>(F);
-  if (!ST->hasMVEIntegerOps())
+  if (!ST->getCLOpts().maskedgatscat || !ST->hasMVEIntegerOps())
     return false;
   LI = &getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
   DL = &F.getDataLayout();

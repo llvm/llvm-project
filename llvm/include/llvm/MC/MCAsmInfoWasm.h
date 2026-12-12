@@ -12,12 +12,9 @@
 #include "llvm/MC/MCAsmInfo.h"
 
 namespace llvm {
-class MCAsmInfoWasm : public MCAsmInfo {
-  void printSwitchToSection(const MCSection &, uint32_t, const Triple &,
-                            raw_ostream &) const final;
-
+class LLVM_ABI MCAsmInfoWasm : public MCAsmInfo {
 protected:
-  MCAsmInfoWasm();
+  MCAsmInfoWasm(const MCTargetOptions &Options);
 };
 } // namespace llvm
 

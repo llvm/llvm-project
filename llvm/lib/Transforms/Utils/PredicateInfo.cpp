@@ -17,6 +17,7 @@
 #include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/IR/AssemblyAnnotationWriter.h"
+#include "llvm/IR/BundleAttributes.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
@@ -363,12 +364,24 @@ void PredicateInfoBuilder::processAssume(
     AssumeInst *II, BasicBlock *AssumeBB,
     SmallVectorImpl<Value *> &OpsToRename) {
   if (II->hasOperandBundles()) {
-    for (auto BOI : II->bundle_op_infos()) {
-      if (RetainedKnowledge RK = getKnowledgeFromBundle(*II, BOI)) {
-        if (RK.AttrKind == Attribute::NonNull && shouldRename(RK.WasOn))
-          addInfoFor(OpsToRename, RK.WasOn,
-                     new (Allocator) PredicateBundleAssume(RK.WasOn, II,
-                                                           Attribute::NonNull));
+    for (auto OBU : II->operand_bundles()) {
+      switch (getBundleAttrFromOBU(OBU)) {
+      case BundleAttr::NonNull: {
+        auto [Ptr] = getAssumeNonNullInfo(OBU);
+        if (shouldRename(Ptr))
+          addInfoFor(OpsToRename, Ptr,
+                     new (Allocator) PredicateBundleAssume(
+                         Ptr, II, BundleAttr::NonNull, OBU));
+      } break;
+      case BundleAttr::Range: {
+        auto [Val, Range] = getAssumeRangeInfo(OBU);
+        if (shouldRename(Val))
+          addInfoFor(OpsToRename, Val,
+                     new (Allocator) PredicateBundleAssume(
+                         Val, II, BundleAttr::Range, OBU));
+      } break;
+      default:
+        break;
       }
     }
     return;
@@ -724,10 +737,15 @@ PredicateInfo::PredicateInfo(Function &F, DominatorTree &DT,
 std::optional<PredicateConstraint> PredicateBase::getConstraint() const {
   switch (Type) {
   case PT_BundleAssume: {
-    assert(cast<PredicateBundleAssume>(this)->AttrKind == Attribute::NonNull &&
-           "Cannot handle anything other than NonNull");
-    return {{CmpInst::ICMP_NE, ConstantPointerNull::get(
-                                   cast<PointerType>(OriginalOp->getType()))}};
+    switch (cast<PredicateBundleAssume>(this)->AttrKind) {
+    case BundleAttr::NonNull:
+      return {{CmpInst::ICMP_NE, ConstantPointerNull::get(cast<PointerType>(
+                                     OriginalOp->getType()))}};
+    case BundleAttr::Range:
+      return std::nullopt;
+    default:
+      llvm_unreachable("Unexpected bundle attribute in PredicateAssumeBundle");
+    }
   }
 
   case PT_ConditionAssume:
@@ -844,7 +862,10 @@ public:
       } else if (const auto *PA = dyn_cast<PredicateAssume>(PI)) {
         OS << "; assume predicate info {";
         if (auto *PBA = dyn_cast<PredicateBundleAssume>(PA)) {
-          OS << " Attribute: " << Attribute::getNameFromAttrKind(PBA->AttrKind);
+          OS << " Attribute: " << getNameFromBundleAttr(PBA->AttrKind);
+          if (PBA->AttrKind == BundleAttr::Range) {
+            OS << ", Range: " << getAssumeRangeInfo(PBA->OBU).Range;
+          }
         } else {
           assert(isa<PredicateConditionAssume>(PA));
           OS << " Comparison:" << *PA->Condition;

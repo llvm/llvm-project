@@ -36,6 +36,7 @@
 #include "lldb/lldb-private-enumerations.h"
 
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/SaveAndRestore.h"
 
 using namespace lldb;
 using namespace lldb_private;
@@ -319,7 +320,7 @@ void Type::GetDescription(Stream *s, lldb::DescriptionLevel level,
   }
 
   // Call the get byte size accessor so we resolve our byte size
-  if (GetByteSize(exe_scope))
+  if (llvm::expectedToOptional(GetByteSize(exe_scope)))
     s->Printf(", byte-size = %" PRIu64, m_byte_size);
   bool show_fullpaths = (level == lldb::eDescriptionLevelVerbose);
   m_decl.Dump(s, show_fullpaths);
@@ -440,12 +441,12 @@ void Type::Dump(Stream *s, bool show_context, lldb::DescriptionLevel level) {
 
 ConstString Type::GetName() {
   if (!m_name)
-    m_name = GetForwardCompilerType().GetTypeName();
+    m_name = ConstString(GetForwardCompilerType().GetTypeName());
   return m_name;
 }
 
 ConstString Type::GetBaseName() {
-  return GetForwardCompilerType().GetTypeName(/*BaseOnly*/ true);
+  return ConstString(GetForwardCompilerType().GetTypeName(/*BaseOnly*/ true));
 }
 
 void Type::DumpTypeName(Stream *s) { GetName().Dump(s, "<invalid-type-name>"); }
@@ -584,10 +585,31 @@ bool Type::WriteToMemory(ExecutionContext *exe_ctx, lldb::addr_t addr,
 const Declaration &Type::GetDeclaration() const { return m_decl; }
 
 bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
+  if (m_resolving_compiler_type) {
+    LLDB_LOG(GetLog(LLDBLog::Symbols),
+             "Cycle detected while resolving type {0:x} ({1})", GetID(),
+             m_name.AsCString("<anonymous>"));
+    return false;
+  }
+  llvm::SaveAndRestore<bool> guard(m_resolving_compiler_type, true);
+
   // TODO: This needs to consider the correct type system to use.
   Type *encoding_type = nullptr;
   if (!m_compiler_type.IsValid()) {
     encoding_type = GetEncodingType();
+    auto make_pointer_type = [this](CompilerType pointee_type) {
+      if (m_payload != LLDB_DEFAULT_ADDRESS_SPACE_ID) {
+        if (llvm::Expected<CompilerType> qualified_or_err =
+                pointee_type.AddAddressSpaceModifier(m_payload)) {
+          pointee_type = *qualified_or_err;
+        } else {
+          LLDB_LOG_ERROR(GetLog(LLDBLog::Symbols), qualified_or_err.takeError(),
+                         "Unable to add address space modifier: {0}");
+        }
+      }
+      return pointee_type.GetPointerType();
+    };
+
     if (encoding_type) {
       switch (m_encoding_uid_type) {
       case eEncodingIsUID: {
@@ -629,7 +651,7 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
 
       case eEncodingIsPointerUID:
         m_compiler_type =
-            encoding_type->GetForwardCompilerType().GetPointerType();
+            make_pointer_type(encoding_type->GetForwardCompilerType());
         break;
 
       case eEncodingIsLValueReferenceUID:
@@ -692,7 +714,7 @@ bool Type::ResolveCompilerType(ResolveState compiler_type_resolve_state) {
           break;
 
         case eEncodingIsPointerUID:
-          m_compiler_type = void_compiler_type.GetPointerType();
+          m_compiler_type = make_pointer_type(void_compiler_type);
           break;
 
         case eEncodingIsLValueReferenceUID:
@@ -785,7 +807,7 @@ CompilerType Type::GetForwardCompilerType() {
 }
 
 ConstString Type::GetQualifiedName() {
-  return GetForwardCompilerType().GetTypeName();
+  return ConstString(GetForwardCompilerType().GetTypeName());
 }
 
 std::optional<Type::ParsedName>
@@ -895,7 +917,7 @@ ConstString TypeAndOrName::GetName() const {
   if (m_type_name)
     return m_type_name;
   if (m_compiler_type)
-    return m_compiler_type.GetTypeName();
+    return ConstString(m_compiler_type.GetTypeName());
   return ConstString("<invalid>");
 }
 
@@ -922,7 +944,7 @@ void TypeAndOrName::SetTypeSP(lldb::TypeSP type_sp) {
 void TypeAndOrName::SetCompilerType(CompilerType compiler_type) {
   m_compiler_type = compiler_type;
   if (m_compiler_type)
-    m_type_name = m_compiler_type.GetTypeName();
+    m_type_name = ConstString(m_compiler_type.GetTypeName());
 }
 
 bool TypeAndOrName::IsEmpty() const {
@@ -1063,8 +1085,8 @@ ConstString TypeImpl::GetName() const {
   ModuleSP module_sp;
   if (CheckModule(module_sp)) {
     if (m_dynamic_type)
-      return m_dynamic_type.GetTypeName();
-    return m_static_type.GetTypeName();
+      return ConstString(m_dynamic_type.GetTypeName());
+    return ConstString(m_static_type.GetTypeName());
   }
   return ConstString();
 }
@@ -1073,8 +1095,8 @@ ConstString TypeImpl::GetDisplayTypeName() const {
   ModuleSP module_sp;
   if (CheckModule(module_sp)) {
     if (m_dynamic_type)
-      return m_dynamic_type.GetDisplayTypeName();
-    return m_static_type.GetDisplayTypeName();
+      return ConstString(m_dynamic_type.GetDisplayTypeName());
+    return ConstString(m_static_type.GetDisplayTypeName());
   }
   return ConstString();
 }
@@ -1192,9 +1214,9 @@ bool TypeImpl::GetDescription(lldb_private::Stream &strm,
   ModuleSP module_sp;
   if (CheckModule(module_sp)) {
     if (m_dynamic_type.IsValid()) {
-      strm.Printf("Dynamic:\n");
+      strm.PutCString("Dynamic:\n");
       m_dynamic_type.DumpTypeDescription(&strm);
-      strm.Printf("\nStatic:\n");
+      strm.PutCString("\nStatic:\n");
     }
     m_static_type.DumpTypeDescription(&strm);
   } else {
@@ -1206,7 +1228,7 @@ bool TypeImpl::GetDescription(lldb_private::Stream &strm,
 CompilerType TypeImpl::FindDirectNestedType(llvm::StringRef name) {
   if (name.empty())
     return CompilerType();
-  return GetCompilerType(/*prefer_dynamic=*/false)
+  return GetCompilerType(/*prefer_dynamic=*/true)
       .GetDirectNestedTypeWithName(name);
 }
 
@@ -1217,7 +1239,7 @@ bool TypeMemberFunctionImpl::IsValid() {
 ConstString TypeMemberFunctionImpl::GetName() const { return m_name; }
 
 ConstString TypeMemberFunctionImpl::GetMangledName() const {
-  return m_decl.GetMangledName();
+  return ConstString(m_decl.GetMangledName());
 }
 
 CompilerType TypeMemberFunctionImpl::GetType() const { return m_type; }
@@ -1230,21 +1252,25 @@ bool TypeMemberFunctionImpl::GetDescription(Stream &stream) {
   switch (m_kind) {
   case lldb::eMemberFunctionKindUnknown:
     return false;
-  case lldb::eMemberFunctionKindConstructor:
-    stream.Printf("constructor for %s",
-                  m_type.GetTypeName().AsCString("<unknown>"));
+  case lldb::eMemberFunctionKindConstructor: {
+    std::string type_name = m_type.GetTypeName();
+    stream.Format("constructor for {0}",
+                  type_name.empty() ? "<unknown>" : type_name);
     break;
-  case lldb::eMemberFunctionKindDestructor:
-    stream.Printf("destructor for %s",
-                  m_type.GetTypeName().AsCString("<unknown>"));
+  }
+  case lldb::eMemberFunctionKindDestructor: {
+    std::string type_name = m_type.GetTypeName();
+    stream.Format("destructor for {0}",
+                  type_name.empty() ? "<unknown>" : type_name);
     break;
+  }
   case lldb::eMemberFunctionKindInstanceMethod:
-    stream.Printf("instance method %s of type %s", m_name.AsCString(),
-                  m_decl.GetDeclContext().GetName().AsCString());
+    stream.Format("instance method {0} of type {1}", m_name,
+                  m_decl.GetDeclContext().GetName());
     break;
   case lldb::eMemberFunctionKindStaticMethod:
-    stream.Printf("static method %s of type %s", m_name.AsCString(),
-                  m_decl.GetDeclContext().GetName().AsCString());
+    stream.Format("static method {0} of type {1}", m_name,
+                  m_decl.GetDeclContext().GetName());
     break;
   }
   return true;

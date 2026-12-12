@@ -20,7 +20,9 @@
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/IR/BasicBlock.h"
+#include "llvm/IR/CycleInfo.h"
 #include "llvm/IR/Dominators.h"
+#include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/Support/SourceMgr.h"
@@ -67,6 +69,59 @@ bb2:
   EXPECT_TRUE(Result);
   EXPECT_EQ(F->size(), (size_t)3);
   EXPECT_TRUE(DT.verify());
+}
+
+TEST(BasicBlockUtils, ComputeReachableBlocks) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+define i32 @f(i1 %cond) {
+entry:
+  br label %bb0
+dead:
+  br label %bb1
+bb0:
+  br i1 %cond, label %bb1, label %bb2
+bb1:
+  br label %bb0
+bb2:
+  ret i32 0
+}
+)IR");
+  Function *F = M->getFunction("f");
+  BasicBlock *Entry = getBasicBlockByName(*F, "entry");
+  BasicBlock *Dead = getBasicBlockByName(*F, "dead");
+  BasicBlock *BB0 = getBasicBlockByName(*F, "bb0");
+  BasicBlock *BB1 = getBasicBlockByName(*F, "bb1");
+  BasicBlock *BB2 = getBasicBlockByName(*F, "bb2");
+
+  SmallVector<bool> Reachable = computeReachableBlocks(*Entry);
+  EXPECT_EQ(Reachable.size(), F->getMaxBlockNumber());
+  EXPECT_TRUE(Reachable[Entry->getNumber()]);
+  EXPECT_FALSE(Reachable[Dead->getNumber()]);
+  EXPECT_TRUE(Reachable[BB0->getNumber()]);
+  EXPECT_TRUE(Reachable[BB1->getNumber()]);
+  EXPECT_TRUE(Reachable[BB2->getNumber()]);
+
+  BasicBlock *New0 = BasicBlock::Create(C, "new0", F);
+  BasicBlock *New1 = BasicBlock::Create(C, "new1", F);
+  BasicBlock *NewDead = BasicBlock::Create(C, "newdead", F);
+  BasicBlock *New2 = BasicBlock::Create(C, "new2", F);
+  IRBuilder<> Builder(New0);
+  Builder.CreateCondBr(F->getArg(0), New1, New2);
+  Builder.SetInsertPoint(New1);
+  Builder.CreateBr(New0);
+  Builder.SetInsertPoint(NewDead);
+  Builder.CreateBr(New1);
+  Builder.SetInsertPoint(New2);
+  Builder.CreateRet(Builder.getInt32(0));
+
+  Reachable = computeReachableBlocks(*New0);
+  EXPECT_EQ(Reachable.size(), F->getMaxBlockNumber());
+  EXPECT_EQ(count(Reachable, true), 3);
+  EXPECT_TRUE(Reachable[New0->getNumber()]);
+  EXPECT_TRUE(Reachable[New1->getNumber()]);
+  EXPECT_FALSE(Reachable[NewDead->getNumber()]);
+  EXPECT_TRUE(Reachable[New2->getNumber()]);
 }
 
 TEST(BasicBlockUtils, SplitEdge_ex1) {
@@ -373,7 +428,7 @@ exit:
   LoopInfo LI(DT);
 
   EXPECT_TRUE(DT.verify());
-  LI.verify(DT);
+  LI.verify();
   auto *LoopBB = getBasicBlockByName(*F, "loop");
   DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Eager);
   auto *New = splitBlockBefore(LoopBB, LoopBB->getFirstInsertionPt(), &DTU, &LI,
@@ -381,7 +436,7 @@ exit:
                                LoopBB->getName() + ".split");
 
   EXPECT_TRUE(DT.verify());
-  LI.verify(DT);
+  LI.verify();
   EXPECT_EQ(LI.getLoopFor(New)->getHeader(), New);
 }
 
@@ -454,6 +509,98 @@ bb1:
   // entry block.
   SplitBlockPredecessors(&F->getEntryBlock(), {}, "split.entry", &DT);
   EXPECT_TRUE(DT.verify());
+}
+
+TEST(BasicBlockUtils, SplitLandingPadPredecessors) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @foo()
+
+define void @split-lp-predecessors-test() personality ptr null {
+entry:
+  invoke void @foo()
+          to label %loop unwind label %catch_dest
+
+loop:
+  invoke void @foo()
+          to label %latch unwind label %catch_dest
+
+latch:
+  br label %loop
+
+catch_dest:
+  %lp = landingpad i32
+          cleanup
+  invoke void @foo()
+          to label %exit unwind label %catch_dest
+
+exit:
+  ret void
+}
+)IR");
+  Function *F = M->getFunction("split-lp-predecessors-test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(getBasicBlockByName(*F, "catch_dest"),
+                         {getBasicBlockByName(*F, "loop")}, "", &DT, &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  EXPECT_EQ(LI.getLoopFor(getBasicBlockByName(*F, "catch_dest")), nullptr);
+}
+
+TEST(BasicBlockUtils, SplitLandingPadPredecessorsLoopStruct) {
+  LLVMContext C;
+  std::unique_ptr<Module> M = parseIR(C, R"IR(
+declare void @foo()
+
+define void @split-lp-predecessors-test(i1 %flag) personality ptr null {
+entry:
+  br label %superloop
+
+superloop:
+  invoke void @foo()
+          to label %loop unwind label %catch_dest
+
+loop:
+  invoke void @foo()
+          to label %latch unwind label %catch_dest
+
+latch:
+  br label %loop
+
+catch_dest:
+  %lp = landingpad i32
+          cleanup
+  br label %loop2
+
+loop2:
+  br i1 %flag, label %loop2, label %loop2_exit
+
+loop2_exit:
+  invoke void @foo()
+          to label %exit unwind label %catch_dest
+
+exit:
+  br label %superloop
+}
+)IR");
+  Function *F = M->getFunction("split-lp-predecessors-test");
+  DominatorTree DT(*F);
+  LoopInfo LI(DT);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  SplitBlockPredecessors(getBasicBlockByName(*F, "catch_dest"),
+                         {getBasicBlockByName(*F, "loop")}, "", &DT, &LI);
+
+  EXPECT_TRUE(DT.verify());
+  LI.verify();
+  EXPECT_EQ(LI.getLoopFor(getBasicBlockByName(*F, "catch_dest")),
+            LI.getLoopFor(getBasicBlockByName(*F, "superloop")));
 }
 
 TEST(BasicBlockUtils, SplitCriticalEdge) {
@@ -558,9 +705,10 @@ bb4:
 )IR");
   Function *F = M->getFunction("crit_edge");
   DominatorTree DT(*F);
-  LoopInfo LI(DT);
-  BranchProbabilityInfo BPI(*F, LI);
-  BlockFrequencyInfo BFI(*F, BPI, LI);
+  CycleInfo CI;
+  CI.compute(*F);
+  BranchProbabilityInfo BPI(*F, CI);
+  BlockFrequencyInfo BFI(*F, BPI, CI);
 
   ASSERT_TRUE(SplitIndirectBrCriticalEdges(*F, /*IgnoreBlocksWithoutPHI=*/true,
                                            &BPI, &BFI));
@@ -600,9 +748,10 @@ bb4:
 )IR");
   Function *F = M->getFunction("crit_edge");
   DominatorTree DT(*F);
-  LoopInfo LI(DT);
-  BranchProbabilityInfo BPI(*F, LI);
-  BlockFrequencyInfo BFI(*F, BPI, LI);
+  CycleInfo CI;
+  CI.compute(*F);
+  BranchProbabilityInfo BPI(*F, CI);
+  BlockFrequencyInfo BFI(*F, BPI, CI);
 
   ASSERT_TRUE(SplitIndirectBrCriticalEdges(*F, /*IgnoreBlocksWithoutPHI=*/false,
                                            &BPI, &BFI));
@@ -702,8 +851,9 @@ L19:
 )IR");
   Function *F = M->getFunction("edge_probability");
   DominatorTree DT(*F);
-  LoopInfo LI(DT);
-  BranchProbabilityInfo BPI(*F, LI);
+  CycleInfo CI;
+  CI.compute(*F);
+  BranchProbabilityInfo BPI(*F, CI);
 
   // Check that the unreachable block has the minimal probability.
   const BasicBlock *EntryBB = getBasicBlockByName(*F, "entry");

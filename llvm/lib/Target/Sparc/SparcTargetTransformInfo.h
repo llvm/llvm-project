@@ -40,7 +40,8 @@ public:
 
   /// \name Scalar TTI Implementations
   /// @{
-  TTI::PopcntSupportKind getPopcntSupport(unsigned TyWidth) const override;
+  bool isLSRCostLess(const TTI::LSRCost &C1,
+                     const TTI::LSRCost &C2) const override;
   /// @}
 
   /// \name Vector TTI Implementations
@@ -51,6 +52,15 @@ public:
                                    Type *Ty = nullptr) const override;
   TypeSize
   getRegisterBitWidth(TargetTransformInfo::RegisterKind K) const override;
+
+  InstructionCost getPartialReductionCost(
+      unsigned Opcode, Type *InputTypeA, Type *InputTypeB, Type *AccumType,
+      ElementCount VF, TTI::PartialReductionExtendKind OpAExtend,
+      TTI::PartialReductionExtendKind OpBExtend, std::optional<unsigned> BinOp,
+      TTI::TargetCostKind CostKind,
+      std::optional<FastMathFlags> FMF) const override {
+    return InstructionCost::getInvalid();
+  }
   /// @}
 };
 

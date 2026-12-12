@@ -23,8 +23,6 @@
 namespace llvm {
 class WebAssemblyTargetLowering;
 
-struct WasmEHFuncInfo;
-
 namespace yaml {
 struct WebAssemblyFunctionInfo;
 }
@@ -61,6 +59,9 @@ class WebAssemblyFunctionInfo final : public MachineFunctionInfo {
   // The local holding the frame base. This is either FP or SP
   // after WebAssemblyExplicitLocals
   unsigned FrameBaseLocal = -1U;
+
+  // The stack object that llvm.swift.async.context.addr points to.
+  std::optional<int> SwiftAsyncContextFrameIdx;
 
   // Function properties.
   bool CFGStackified = false;
@@ -119,6 +120,11 @@ public:
   }
   void setBasePointerVreg(unsigned Reg) { BasePtrVreg = Reg; }
 
+  std::optional<int> getSwiftAsyncContextFrameIdx() const {
+    return SwiftAsyncContextFrameIdx;
+  }
+  void setSwiftAsyncContextFrameIdx(int FI) { SwiftAsyncContextFrameIdx = FI; }
+
   void stackifyVReg(MachineRegisterInfo &MRI, Register VReg) {
     assert(MRI.getUniqueVRegDef(VReg));
     auto I = VReg.virtRegIndex();
@@ -163,7 +169,7 @@ void computeLegalValueVTs(const Function &F, const TargetMachine &TM, Type *Ty,
                           SmallVectorImpl<MVT> &ValueVTs);
 
 // Compute the signature for a given FunctionType (Ty). Note that it's not the
-// signature for ContextFunc (ContextFunc is just used to get varous context)
+// signature for ContextFunc (ContextFunc is just used to get various context)
 void computeSignatureVTs(const FunctionType *Ty, const Function *TargetFunc,
                          const Function &ContextFunc, const TargetMachine &TM,
                          SmallVectorImpl<MVT> &Params,
@@ -183,9 +189,6 @@ struct WebAssemblyFunctionInfo final : public yaml::MachineFunctionInfo {
   std::vector<FlowStringValue> Params;
   std::vector<FlowStringValue> Results;
   bool CFGStackified = false;
-  // The same as WasmEHFuncInfo's SrcToUnwindDest, but stored in the mapping of
-  // BB numbers
-  BBNumberMap SrcToUnwindDest;
 
   WebAssemblyFunctionInfo() = default;
   WebAssemblyFunctionInfo(const llvm::MachineFunction &MF,
@@ -200,19 +203,6 @@ template <> struct MappingTraits<WebAssemblyFunctionInfo> {
     YamlIO.mapOptional("params", MFI.Params, std::vector<FlowStringValue>());
     YamlIO.mapOptional("results", MFI.Results, std::vector<FlowStringValue>());
     YamlIO.mapOptional("isCFGStackified", MFI.CFGStackified, false);
-    YamlIO.mapOptional("wasmEHFuncInfo", MFI.SrcToUnwindDest);
-  }
-};
-
-template <> struct CustomMappingTraits<BBNumberMap> {
-  static void inputOne(IO &YamlIO, StringRef Key,
-                       BBNumberMap &SrcToUnwindDest) {
-    YamlIO.mapRequired(Key, SrcToUnwindDest[std::atoi(Key.str().c_str())]);
-  }
-
-  static void output(IO &YamlIO, BBNumberMap &SrcToUnwindDest) {
-    for (auto [Src, Dest] : SrcToUnwindDest)
-      YamlIO.mapRequired(std::to_string(Src), Dest);
   }
 };
 

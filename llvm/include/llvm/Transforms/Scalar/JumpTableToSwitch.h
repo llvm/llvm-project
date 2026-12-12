@@ -15,14 +15,16 @@ namespace llvm {
 
 class Function;
 
-class JumpTableToSwitchPass : public PassInfoMixin<JumpTableToSwitchPass> {
-  // Necessary until we switch to GUIDs as metadata, after which we can drop it.
+class JumpTableToSwitchPass
+    : public OptionalPassInfoMixin<JumpTableToSwitchPass> {
+  // Only used for functions without a GUID, with instrumented profiles. See
+  // getIRPGOObjectName.
   const bool InLTO;
 
 public:
   explicit JumpTableToSwitchPass(bool InLTO = false) : InLTO(InLTO) {}
   /// Run the pass over the function.
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+  LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
 };
 } // end namespace llvm
 

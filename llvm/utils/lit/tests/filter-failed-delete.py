@@ -2,9 +2,9 @@
 # before running with --filter-failed.
 
 # RUN: rm -rf %t
-# RUN: cp -r %{inputs}%{fs-sep}filter-failed %t
+# RUN: cp -RL %{inputs}%{fs-sep}filter-failed %t
 #
-# RUN: not %{lit} %t | FileCheck %s --check-prefix=CHECK-FIRST
+# RUN: not %{lit-test-time-recording} %t | FileCheck %s --check-prefix=CHECK-FIRST
 #
 # RUN: rm %t%{fs-sep}fail.txt
 # RUN: not %{lit} --filter-failed %t | FileCheck %s --check-prefix=CHECK-SECOND

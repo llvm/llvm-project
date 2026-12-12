@@ -50,69 +50,69 @@ define i16 @fcvt_si_bf16(bfloat %a) nounwind {
 define i16 @fcvt_si_bf16_sat(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_si_bf16_sat:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK32ZFBFMIN-NEXT:    lui a0, 815104
-; CHECK32ZFBFMIN-NEXT:    lui a1, 290816
+; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, a0
+; CHECK32ZFBFMIN-NEXT:    lui a0, 290816
+; CHECK32ZFBFMIN-NEXT:    addi a0, a0, -512
+; CHECK32ZFBFMIN-NEXT:    fmax.s fa4, fa5, fa4
+; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa3, a0
+; CHECK32ZFBFMIN-NEXT:    fmin.s fa4, fa4, fa3
 ; CHECK32ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
-; CHECK32ZFBFMIN-NEXT:    addi a1, a1, -512
+; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a1, fa4, rtz
 ; CHECK32ZFBFMIN-NEXT:    neg a0, a0
-; CHECK32ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
-; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, a1
-; CHECK32ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
-; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a1, fa5, rtz
 ; CHECK32ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK32ZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_si_bf16_sat:
 ; RV32ID:       # %bb.0: # %start
-; RV32ID-NEXT:    fmv.x.w a0, fa0
-; RV32ID-NEXT:    lui a1, 815104
+; RV32ID-NEXT:    lui a0, 815104
+; RV32ID-NEXT:    fmv.x.w a1, fa0
+; RV32ID-NEXT:    slli a1, a1, 16
 ; RV32ID-NEXT:    fmv.w.x fa5, a1
-; RV32ID-NEXT:    lui a1, 290816
-; RV32ID-NEXT:    slli a0, a0, 16
-; RV32ID-NEXT:    addi a1, a1, -512
 ; RV32ID-NEXT:    fmv.w.x fa4, a0
-; RV32ID-NEXT:    feq.s a0, fa4, fa4
-; RV32ID-NEXT:    fmax.s fa5, fa4, fa5
-; RV32ID-NEXT:    fmv.w.x fa4, a1
+; RV32ID-NEXT:    lui a0, 290816
+; RV32ID-NEXT:    addi a0, a0, -512
+; RV32ID-NEXT:    fmax.s fa4, fa5, fa4
+; RV32ID-NEXT:    fmv.w.x fa3, a0
+; RV32ID-NEXT:    fmin.s fa4, fa4, fa3
+; RV32ID-NEXT:    feq.s a0, fa5, fa5
+; RV32ID-NEXT:    fcvt.w.s a1, fa4, rtz
 ; RV32ID-NEXT:    neg a0, a0
-; RV32ID-NEXT:    fmin.s fa5, fa5, fa4
-; RV32ID-NEXT:    fcvt.w.s a1, fa5, rtz
 ; RV32ID-NEXT:    and a0, a0, a1
 ; RV32ID-NEXT:    ret
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_si_bf16_sat:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK64ZFBFMIN-NEXT:    lui a0, 815104
-; CHECK64ZFBFMIN-NEXT:    lui a1, 290816
+; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, a0
+; CHECK64ZFBFMIN-NEXT:    lui a0, 290816
+; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -512
+; CHECK64ZFBFMIN-NEXT:    fmax.s fa4, fa5, fa4
+; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa3, a0
+; CHECK64ZFBFMIN-NEXT:    fmin.s fa4, fa4, fa3
 ; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    addi a1, a1, -512
+; CHECK64ZFBFMIN-NEXT:    fcvt.l.s a1, fa4, rtz
 ; CHECK64ZFBFMIN-NEXT:    neg a0, a0
-; CHECK64ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
-; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, a1
-; CHECK64ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
-; CHECK64ZFBFMIN-NEXT:    fcvt.l.s a1, fa5, rtz
 ; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK64ZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_si_bf16_sat:
 ; RV64ID:       # %bb.0: # %start
-; RV64ID-NEXT:    fmv.x.w a0, fa0
-; RV64ID-NEXT:    lui a1, 815104
+; RV64ID-NEXT:    lui a0, 815104
+; RV64ID-NEXT:    fmv.x.w a1, fa0
+; RV64ID-NEXT:    slli a1, a1, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a1
-; RV64ID-NEXT:    lui a1, 290816
-; RV64ID-NEXT:    slli a0, a0, 16
-; RV64ID-NEXT:    addi a1, a1, -512
 ; RV64ID-NEXT:    fmv.w.x fa4, a0
-; RV64ID-NEXT:    feq.s a0, fa4, fa4
-; RV64ID-NEXT:    fmax.s fa5, fa4, fa5
-; RV64ID-NEXT:    fmv.w.x fa4, a1
+; RV64ID-NEXT:    lui a0, 290816
+; RV64ID-NEXT:    addi a0, a0, -512
+; RV64ID-NEXT:    fmax.s fa4, fa5, fa4
+; RV64ID-NEXT:    fmv.w.x fa3, a0
+; RV64ID-NEXT:    fmin.s fa4, fa4, fa3
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.l.s a1, fa4, rtz
 ; RV64ID-NEXT:    neg a0, a0
-; RV64ID-NEXT:    fmin.s fa5, fa5, fa4
-; RV64ID-NEXT:    fcvt.l.s a1, fa5, rtz
 ; RV64ID-NEXT:    and a0, a0, a1
 ; RV64ID-NEXT:    ret
 start:
@@ -155,11 +155,11 @@ define i16 @fcvt_ui_bf16(bfloat %a) nounwind {
 define i16 @fcvt_ui_bf16_sat(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_ui_bf16_sat:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, zero
+; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa5, zero
+; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa4, fa0
 ; CHECK32ZFBFMIN-NEXT:    lui a0, 292864
-; CHECK32ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
 ; CHECK32ZFBFMIN-NEXT:    addi a0, a0, -256
+; CHECK32ZFBFMIN-NEXT:    fmax.s fa5, fa4, fa5
 ; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, a0
 ; CHECK32ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
 ; CHECK32ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
@@ -167,8 +167,8 @@ define i16 @fcvt_ui_bf16_sat(bfloat %a) nounwind {
 ;
 ; RV32ID-LABEL: fcvt_ui_bf16_sat:
 ; RV32ID:       # %bb.0: # %start
-; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    fmv.w.x fa5, zero
+; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    slli a0, a0, 16
 ; RV32ID-NEXT:    fmv.w.x fa4, a0
 ; RV32ID-NEXT:    lui a0, 292864
@@ -181,11 +181,11 @@ define i16 @fcvt_ui_bf16_sat(bfloat %a) nounwind {
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_ui_bf16_sat:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, zero
+; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa5, zero
+; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa4, fa0
 ; CHECK64ZFBFMIN-NEXT:    lui a0, 292864
-; CHECK64ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
 ; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -256
+; CHECK64ZFBFMIN-NEXT:    fmax.s fa5, fa4, fa5
 ; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, a0
 ; CHECK64ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
 ; CHECK64ZFBFMIN-NEXT:    fcvt.lu.s a0, fa5, rtz
@@ -193,8 +193,8 @@ define i16 @fcvt_ui_bf16_sat(bfloat %a) nounwind {
 ;
 ; RV64ID-LABEL: fcvt_ui_bf16_sat:
 ; RV64ID:       # %bb.0: # %start
-; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    fmv.w.x fa5, zero
+; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa4, a0
 ; RV64ID-NEXT:    lui a0, 292864
@@ -235,7 +235,39 @@ define i32 @fcvt_w_bf16(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.l.s a0, fa5, rtz
+; RV64ID-NEXT:    fcvt.w.s a0, fa5, rtz
+; RV64ID-NEXT:    ret
+  %1 = fptosi bfloat %a to i32
+  ret i32 %1
+}
+
+define signext i32 @fcvt_w_bf16_signext(bfloat %a) nounwind {
+; CHECK32ZFBFMIN-LABEL: fcvt_w_bf16_signext:
+; CHECK32ZFBFMIN:       # %bb.0:
+; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
+; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a0, fa5, rtz
+; CHECK32ZFBFMIN-NEXT:    ret
+;
+; RV32ID-LABEL: fcvt_w_bf16_signext:
+; RV32ID:       # %bb.0:
+; RV32ID-NEXT:    fmv.x.w a0, fa0
+; RV32ID-NEXT:    slli a0, a0, 16
+; RV32ID-NEXT:    fmv.w.x fa5, a0
+; RV32ID-NEXT:    fcvt.w.s a0, fa5, rtz
+; RV32ID-NEXT:    ret
+;
+; CHECK64ZFBFMIN-LABEL: fcvt_w_bf16_signext:
+; CHECK64ZFBFMIN:       # %bb.0:
+; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
+; CHECK64ZFBFMIN-NEXT:    fcvt.w.s a0, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    ret
+;
+; RV64ID-LABEL: fcvt_w_bf16_signext:
+; RV64ID:       # %bb.0:
+; RV64ID-NEXT:    fmv.x.w a0, fa0
+; RV64ID-NEXT:    slli a0, a0, 16
+; RV64ID-NEXT:    fmv.w.x fa5, a0
+; RV64ID-NEXT:    fcvt.w.s a0, fa5, rtz
 ; RV64ID-NEXT:    ret
   %1 = fptosi bfloat %a to i32
   ret i32 %1
@@ -245,11 +277,11 @@ define i32 @fcvt_w_bf16_sat(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_w_bf16_sat:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
 ; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a0, fa5, rtz
-; CHECK32ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK32ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK32ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK32ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK32ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a1, fa5, rtz
+; CHECK32ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK32ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK32ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK32ZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_w_bf16_sat:
@@ -257,21 +289,21 @@ define i32 @fcvt_w_bf16_sat(bfloat %a) nounwind {
 ; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    slli a0, a0, 16
 ; RV32ID-NEXT:    fmv.w.x fa5, a0
-; RV32ID-NEXT:    fcvt.w.s a0, fa5, rtz
-; RV32ID-NEXT:    feq.s a1, fa5, fa5
-; RV32ID-NEXT:    seqz a1, a1
-; RV32ID-NEXT:    addi a1, a1, -1
-; RV32ID-NEXT:    and a0, a1, a0
+; RV32ID-NEXT:    feq.s a0, fa5, fa5
+; RV32ID-NEXT:    fcvt.w.s a1, fa5, rtz
+; RV32ID-NEXT:    seqz a0, a0
+; RV32ID-NEXT:    addi a0, a0, -1
+; RV32ID-NEXT:    and a0, a0, a1
 ; RV32ID-NEXT:    ret
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_w_bf16_sat:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
 ; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fcvt.w.s a0, fa5, rtz
-; CHECK64ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK64ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK64ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK64ZFBFMIN-NEXT:    fcvt.w.s a1, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK64ZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_w_bf16_sat:
@@ -279,11 +311,11 @@ define i32 @fcvt_w_bf16_sat(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.w.s a0, fa5, rtz
-; RV64ID-NEXT:    feq.s a1, fa5, fa5
-; RV64ID-NEXT:    seqz a1, a1
-; RV64ID-NEXT:    addi a1, a1, -1
-; RV64ID-NEXT:    and a0, a1, a0
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.w.s a1, fa5, rtz
+; RV64ID-NEXT:    seqz a0, a0
+; RV64ID-NEXT:    addi a0, a0, -1
+; RV64ID-NEXT:    and a0, a0, a1
 ; RV64ID-NEXT:    ret
 start:
   %0 = tail call i32 @llvm.fptosi.sat.i32.bf16(bfloat %a)
@@ -316,7 +348,39 @@ define i32 @fcvt_wu_bf16(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.lu.s a0, fa5, rtz
+; RV64ID-NEXT:    fcvt.wu.s a0, fa5, rtz
+; RV64ID-NEXT:    ret
+  %1 = fptoui bfloat %a to i32
+  ret i32 %1
+}
+
+define signext i32 @fcvt_wu_bf16_signext(bfloat %a) nounwind {
+; CHECK32ZFBFMIN-LABEL: fcvt_wu_bf16_signext:
+; CHECK32ZFBFMIN:       # %bb.0:
+; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
+; CHECK32ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
+; CHECK32ZFBFMIN-NEXT:    ret
+;
+; RV32ID-LABEL: fcvt_wu_bf16_signext:
+; RV32ID:       # %bb.0:
+; RV32ID-NEXT:    fmv.x.w a0, fa0
+; RV32ID-NEXT:    slli a0, a0, 16
+; RV32ID-NEXT:    fmv.w.x fa5, a0
+; RV32ID-NEXT:    fcvt.wu.s a0, fa5, rtz
+; RV32ID-NEXT:    ret
+;
+; CHECK64ZFBFMIN-LABEL: fcvt_wu_bf16_signext:
+; CHECK64ZFBFMIN:       # %bb.0:
+; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
+; CHECK64ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    ret
+;
+; RV64ID-LABEL: fcvt_wu_bf16_signext:
+; RV64ID:       # %bb.0:
+; RV64ID-NEXT:    fmv.x.w a0, fa0
+; RV64ID-NEXT:    slli a0, a0, 16
+; RV64ID-NEXT:    fmv.w.x fa5, a0
+; RV64ID-NEXT:    fcvt.wu.s a0, fa5, rtz
 ; RV64ID-NEXT:    ret
   %1 = fptoui bfloat %a to i32
   ret i32 %1
@@ -354,7 +418,7 @@ define i32 @fcvt_wu_bf16_multiple_use(bfloat %x, ptr %y) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.lu.s a0, fa5, rtz
+; RV64ID-NEXT:    fcvt.wu.s a0, fa5, rtz
 ; RV64ID-NEXT:    seqz a1, a0
 ; RV64ID-NEXT:    add a0, a0, a1
 ; RV64ID-NEXT:    ret
@@ -368,11 +432,11 @@ define i32 @fcvt_wu_bf16_sat(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_wu_bf16_sat:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
 ; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK32ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
-; CHECK32ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK32ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK32ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK32ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK32ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK32ZFBFMIN-NEXT:    fcvt.wu.s a1, fa5, rtz
+; CHECK32ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK32ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK32ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK32ZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_wu_bf16_sat:
@@ -380,21 +444,21 @@ define i32 @fcvt_wu_bf16_sat(bfloat %a) nounwind {
 ; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    slli a0, a0, 16
 ; RV32ID-NEXT:    fmv.w.x fa5, a0
-; RV32ID-NEXT:    fcvt.wu.s a0, fa5, rtz
-; RV32ID-NEXT:    feq.s a1, fa5, fa5
-; RV32ID-NEXT:    seqz a1, a1
-; RV32ID-NEXT:    addi a1, a1, -1
-; RV32ID-NEXT:    and a0, a1, a0
+; RV32ID-NEXT:    feq.s a0, fa5, fa5
+; RV32ID-NEXT:    fcvt.wu.s a1, fa5, rtz
+; RV32ID-NEXT:    seqz a0, a0
+; RV32ID-NEXT:    addi a0, a0, -1
+; RV32ID-NEXT:    and a0, a0, a1
 ; RV32ID-NEXT:    ret
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_wu_bf16_sat:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
 ; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
-; CHECK64ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK64ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
+; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK64ZFBFMIN-NEXT:    fcvt.wu.s a1, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK64ZFBFMIN-NEXT:    and a0, a1, a0
 ; CHECK64ZFBFMIN-NEXT:    slli a0, a0, 32
 ; CHECK64ZFBFMIN-NEXT:    srli a0, a0, 32
 ; CHECK64ZFBFMIN-NEXT:    ret
@@ -404,11 +468,11 @@ define i32 @fcvt_wu_bf16_sat(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.wu.s a0, fa5, rtz
-; RV64ID-NEXT:    feq.s a1, fa5, fa5
-; RV64ID-NEXT:    seqz a1, a1
-; RV64ID-NEXT:    addi a1, a1, -1
-; RV64ID-NEXT:    and a0, a0, a1
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.wu.s a1, fa5, rtz
+; RV64ID-NEXT:    seqz a0, a0
+; RV64ID-NEXT:    addi a0, a0, -1
+; RV64ID-NEXT:    and a0, a1, a0
 ; RV64ID-NEXT:    slli a0, a0, 32
 ; RV64ID-NEXT:    srli a0, a0, 32
 ; RV64ID-NEXT:    ret
@@ -464,33 +528,33 @@ define i64 @fcvt_l_bf16_sat(bfloat %a) nounwind {
 ; RV32IZFBFMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZFBFMIN-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
 ; RV32IZFBFMIN-NEXT:    fsw fs0, 4(sp) # 4-byte Folded Spill
-; RV32IZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; RV32IZFBFMIN-NEXT:    lui a0, 913408
+; RV32IZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; RV32IZFBFMIN-NEXT:    fmv.w.x fa5, a0
 ; RV32IZFBFMIN-NEXT:    fle.s s0, fa5, fs0
 ; RV32IZFBFMIN-NEXT:    fmv.s fa0, fs0
 ; RV32IZFBFMIN-NEXT:    call __fixsfdi
 ; RV32IZFBFMIN-NEXT:    lui a3, 524288
 ; RV32IZFBFMIN-NEXT:    lui a2, 524288
-; RV32IZFBFMIN-NEXT:    beqz s0, .LBB10_2
+; RV32IZFBFMIN-NEXT:    beqz s0, .LBB12_2
 ; RV32IZFBFMIN-NEXT:  # %bb.1: # %start
 ; RV32IZFBFMIN-NEXT:    mv a2, a1
-; RV32IZFBFMIN-NEXT:  .LBB10_2: # %start
+; RV32IZFBFMIN-NEXT:  .LBB12_2: # %start
 ; RV32IZFBFMIN-NEXT:    lui a1, 389120
 ; RV32IZFBFMIN-NEXT:    addi a1, a1, -1
 ; RV32IZFBFMIN-NEXT:    fmv.w.x fa5, a1
 ; RV32IZFBFMIN-NEXT:    flt.s a1, fa5, fs0
-; RV32IZFBFMIN-NEXT:    beqz a1, .LBB10_4
+; RV32IZFBFMIN-NEXT:    beqz a1, .LBB12_4
 ; RV32IZFBFMIN-NEXT:  # %bb.3:
 ; RV32IZFBFMIN-NEXT:    addi a2, a3, -1
-; RV32IZFBFMIN-NEXT:  .LBB10_4: # %start
+; RV32IZFBFMIN-NEXT:  .LBB12_4: # %start
 ; RV32IZFBFMIN-NEXT:    feq.s a3, fs0, fs0
 ; RV32IZFBFMIN-NEXT:    neg a4, s0
-; RV32IZFBFMIN-NEXT:    neg a5, a1
-; RV32IZFBFMIN-NEXT:    neg a3, a3
 ; RV32IZFBFMIN-NEXT:    and a0, a4, a0
+; RV32IZFBFMIN-NEXT:    neg a1, a1
+; RV32IZFBFMIN-NEXT:    neg a3, a3
+; RV32IZFBFMIN-NEXT:    or a0, a1, a0
 ; RV32IZFBFMIN-NEXT:    and a1, a3, a2
-; RV32IZFBFMIN-NEXT:    or a0, a5, a0
 ; RV32IZFBFMIN-NEXT:    and a0, a3, a0
 ; RV32IZFBFMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32IZFBFMIN-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
@@ -504,33 +568,33 @@ define i64 @fcvt_l_bf16_sat(bfloat %a) nounwind {
 ; R32IDZFBFMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; R32IDZFBFMIN-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
 ; R32IDZFBFMIN-NEXT:    fsd fs0, 0(sp) # 8-byte Folded Spill
-; R32IDZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; R32IDZFBFMIN-NEXT:    lui a0, 913408
+; R32IDZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
 ; R32IDZFBFMIN-NEXT:    fle.s s0, fa5, fs0
 ; R32IDZFBFMIN-NEXT:    fmv.s fa0, fs0
 ; R32IDZFBFMIN-NEXT:    call __fixsfdi
 ; R32IDZFBFMIN-NEXT:    lui a3, 524288
 ; R32IDZFBFMIN-NEXT:    lui a2, 524288
-; R32IDZFBFMIN-NEXT:    beqz s0, .LBB10_2
+; R32IDZFBFMIN-NEXT:    beqz s0, .LBB12_2
 ; R32IDZFBFMIN-NEXT:  # %bb.1: # %start
 ; R32IDZFBFMIN-NEXT:    mv a2, a1
-; R32IDZFBFMIN-NEXT:  .LBB10_2: # %start
+; R32IDZFBFMIN-NEXT:  .LBB12_2: # %start
 ; R32IDZFBFMIN-NEXT:    lui a1, 389120
 ; R32IDZFBFMIN-NEXT:    addi a1, a1, -1
 ; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a1
 ; R32IDZFBFMIN-NEXT:    flt.s a1, fa5, fs0
-; R32IDZFBFMIN-NEXT:    beqz a1, .LBB10_4
+; R32IDZFBFMIN-NEXT:    beqz a1, .LBB12_4
 ; R32IDZFBFMIN-NEXT:  # %bb.3:
 ; R32IDZFBFMIN-NEXT:    addi a2, a3, -1
-; R32IDZFBFMIN-NEXT:  .LBB10_4: # %start
+; R32IDZFBFMIN-NEXT:  .LBB12_4: # %start
 ; R32IDZFBFMIN-NEXT:    feq.s a3, fs0, fs0
 ; R32IDZFBFMIN-NEXT:    neg a4, s0
-; R32IDZFBFMIN-NEXT:    neg a5, a1
-; R32IDZFBFMIN-NEXT:    neg a3, a3
 ; R32IDZFBFMIN-NEXT:    and a0, a4, a0
+; R32IDZFBFMIN-NEXT:    neg a1, a1
+; R32IDZFBFMIN-NEXT:    neg a3, a3
+; R32IDZFBFMIN-NEXT:    or a0, a1, a0
 ; R32IDZFBFMIN-NEXT:    and a1, a3, a2
-; R32IDZFBFMIN-NEXT:    or a0, a5, a0
 ; R32IDZFBFMIN-NEXT:    and a0, a3, a0
 ; R32IDZFBFMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; R32IDZFBFMIN-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
@@ -544,35 +608,35 @@ define i64 @fcvt_l_bf16_sat(bfloat %a) nounwind {
 ; RV32ID-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32ID-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
 ; RV32ID-NEXT:    fsd fs0, 0(sp) # 8-byte Folded Spill
-; RV32ID-NEXT:    fmv.x.w a0, fa0
-; RV32ID-NEXT:    slli a0, a0, 16
-; RV32ID-NEXT:    fmv.w.x fs0, a0
 ; RV32ID-NEXT:    lui a0, 913408
+; RV32ID-NEXT:    fmv.x.w a1, fa0
+; RV32ID-NEXT:    slli a1, a1, 16
+; RV32ID-NEXT:    fmv.w.x fs0, a1
 ; RV32ID-NEXT:    fmv.w.x fa5, a0
 ; RV32ID-NEXT:    fle.s s0, fa5, fs0
 ; RV32ID-NEXT:    fmv.s fa0, fs0
 ; RV32ID-NEXT:    call __fixsfdi
 ; RV32ID-NEXT:    lui a3, 524288
 ; RV32ID-NEXT:    lui a2, 524288
-; RV32ID-NEXT:    beqz s0, .LBB10_2
+; RV32ID-NEXT:    beqz s0, .LBB12_2
 ; RV32ID-NEXT:  # %bb.1: # %start
 ; RV32ID-NEXT:    mv a2, a1
-; RV32ID-NEXT:  .LBB10_2: # %start
+; RV32ID-NEXT:  .LBB12_2: # %start
 ; RV32ID-NEXT:    lui a1, 389120
 ; RV32ID-NEXT:    addi a1, a1, -1
 ; RV32ID-NEXT:    fmv.w.x fa5, a1
 ; RV32ID-NEXT:    flt.s a1, fa5, fs0
-; RV32ID-NEXT:    beqz a1, .LBB10_4
+; RV32ID-NEXT:    beqz a1, .LBB12_4
 ; RV32ID-NEXT:  # %bb.3:
 ; RV32ID-NEXT:    addi a2, a3, -1
-; RV32ID-NEXT:  .LBB10_4: # %start
+; RV32ID-NEXT:  .LBB12_4: # %start
 ; RV32ID-NEXT:    feq.s a3, fs0, fs0
-; RV32ID-NEXT:    neg a4, a1
-; RV32ID-NEXT:    neg a1, s0
+; RV32ID-NEXT:    neg a4, s0
+; RV32ID-NEXT:    neg a1, a1
+; RV32ID-NEXT:    and a0, a4, a0
 ; RV32ID-NEXT:    neg a3, a3
-; RV32ID-NEXT:    and a0, a1, a0
+; RV32ID-NEXT:    or a0, a1, a0
 ; RV32ID-NEXT:    and a1, a3, a2
-; RV32ID-NEXT:    or a0, a4, a0
 ; RV32ID-NEXT:    and a0, a3, a0
 ; RV32ID-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32ID-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
@@ -583,11 +647,11 @@ define i64 @fcvt_l_bf16_sat(bfloat %a) nounwind {
 ; CHECK64ZFBFMIN-LABEL: fcvt_l_bf16_sat:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
 ; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fcvt.l.s a0, fa5, rtz
-; CHECK64ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK64ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK64ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK64ZFBFMIN-NEXT:    fcvt.l.s a1, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK64ZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_l_bf16_sat:
@@ -595,11 +659,11 @@ define i64 @fcvt_l_bf16_sat(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.l.s a0, fa5, rtz
-; RV64ID-NEXT:    feq.s a1, fa5, fa5
-; RV64ID-NEXT:    seqz a1, a1
-; RV64ID-NEXT:    addi a1, a1, -1
-; RV64ID-NEXT:    and a0, a1, a0
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.l.s a1, fa5, rtz
+; RV64ID-NEXT:    seqz a0, a0
+; RV64ID-NEXT:    addi a0, a0, -1
+; RV64ID-NEXT:    and a0, a0, a1
 ; RV64ID-NEXT:    ret
 start:
   %0 = tail call i64 @llvm.fptosi.sat.i64.bf16(bfloat %a)
@@ -653,19 +717,19 @@ define i64 @fcvt_lu_bf16_sat(bfloat %a) nounwind {
 ; RV32IZFBFMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32IZFBFMIN-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
 ; RV32IZFBFMIN-NEXT:    fsw fs0, 4(sp) # 4-byte Folded Spill
-; RV32IZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; RV32IZFBFMIN-NEXT:    fmv.w.x fa5, zero
+; RV32IZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; RV32IZFBFMIN-NEXT:    fle.s a0, fa5, fs0
 ; RV32IZFBFMIN-NEXT:    neg s0, a0
 ; RV32IZFBFMIN-NEXT:    fmv.s fa0, fs0
 ; RV32IZFBFMIN-NEXT:    call __fixunssfdi
-; RV32IZFBFMIN-NEXT:    and a0, s0, a0
 ; RV32IZFBFMIN-NEXT:    lui a2, 391168
-; RV32IZFBFMIN-NEXT:    and a1, s0, a1
 ; RV32IZFBFMIN-NEXT:    addi a2, a2, -1
 ; RV32IZFBFMIN-NEXT:    fmv.w.x fa5, a2
 ; RV32IZFBFMIN-NEXT:    flt.s a2, fa5, fs0
+; RV32IZFBFMIN-NEXT:    and a0, s0, a0
 ; RV32IZFBFMIN-NEXT:    neg a2, a2
+; RV32IZFBFMIN-NEXT:    and a1, s0, a1
 ; RV32IZFBFMIN-NEXT:    or a0, a2, a0
 ; RV32IZFBFMIN-NEXT:    or a1, a2, a1
 ; RV32IZFBFMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
@@ -680,19 +744,19 @@ define i64 @fcvt_lu_bf16_sat(bfloat %a) nounwind {
 ; R32IDZFBFMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; R32IDZFBFMIN-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
 ; R32IDZFBFMIN-NEXT:    fsd fs0, 0(sp) # 8-byte Folded Spill
-; R32IDZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, zero
+; R32IDZFBFMIN-NEXT:    fcvt.s.bf16 fs0, fa0
 ; R32IDZFBFMIN-NEXT:    fle.s a0, fa5, fs0
 ; R32IDZFBFMIN-NEXT:    neg s0, a0
 ; R32IDZFBFMIN-NEXT:    fmv.s fa0, fs0
 ; R32IDZFBFMIN-NEXT:    call __fixunssfdi
-; R32IDZFBFMIN-NEXT:    and a0, s0, a0
 ; R32IDZFBFMIN-NEXT:    lui a2, 391168
-; R32IDZFBFMIN-NEXT:    and a1, s0, a1
 ; R32IDZFBFMIN-NEXT:    addi a2, a2, -1
 ; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a2
 ; R32IDZFBFMIN-NEXT:    flt.s a2, fa5, fs0
+; R32IDZFBFMIN-NEXT:    and a0, s0, a0
 ; R32IDZFBFMIN-NEXT:    neg a2, a2
+; R32IDZFBFMIN-NEXT:    and a1, s0, a1
 ; R32IDZFBFMIN-NEXT:    or a0, a2, a0
 ; R32IDZFBFMIN-NEXT:    or a1, a2, a1
 ; R32IDZFBFMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
@@ -707,15 +771,15 @@ define i64 @fcvt_lu_bf16_sat(bfloat %a) nounwind {
 ; RV32ID-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
 ; RV32ID-NEXT:    sw s0, 8(sp) # 4-byte Folded Spill
 ; RV32ID-NEXT:    sw s1, 4(sp) # 4-byte Folded Spill
-; RV32ID-NEXT:    fmv.x.w a0, fa0
-; RV32ID-NEXT:    lui a1, 391168
-; RV32ID-NEXT:    slli a0, a0, 16
-; RV32ID-NEXT:    addi a1, a1, -1
-; RV32ID-NEXT:    fmv.w.x fa0, a0
-; RV32ID-NEXT:    fmv.w.x fa5, a1
+; RV32ID-NEXT:    lui a0, 391168
+; RV32ID-NEXT:    fmv.x.w a1, fa0
+; RV32ID-NEXT:    addi a0, a0, -1
+; RV32ID-NEXT:    slli a1, a1, 16
+; RV32ID-NEXT:    fmv.w.x fa5, a0
+; RV32ID-NEXT:    fmv.w.x fa0, a1
+; RV32ID-NEXT:    fmv.w.x fa4, zero
 ; RV32ID-NEXT:    flt.s a0, fa5, fa0
-; RV32ID-NEXT:    fmv.w.x fa5, zero
-; RV32ID-NEXT:    fle.s a1, fa5, fa0
+; RV32ID-NEXT:    fle.s a1, fa4, fa0
 ; RV32ID-NEXT:    neg s0, a0
 ; RV32ID-NEXT:    neg s1, a1
 ; RV32ID-NEXT:    call __fixunssfdi
@@ -732,11 +796,11 @@ define i64 @fcvt_lu_bf16_sat(bfloat %a) nounwind {
 ; CHECK64ZFBFMIN-LABEL: fcvt_lu_bf16_sat:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
 ; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fcvt.lu.s a0, fa5, rtz
-; CHECK64ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK64ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK64ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK64ZFBFMIN-NEXT:    fcvt.lu.s a1, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK64ZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_lu_bf16_sat:
@@ -744,11 +808,11 @@ define i64 @fcvt_lu_bf16_sat(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.lu.s a0, fa5, rtz
-; RV64ID-NEXT:    feq.s a1, fa5, fa5
-; RV64ID-NEXT:    seqz a1, a1
-; RV64ID-NEXT:    addi a1, a1, -1
-; RV64ID-NEXT:    and a0, a1, a0
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.lu.s a1, fa5, rtz
+; RV64ID-NEXT:    seqz a0, a0
+; RV64ID-NEXT:    addi a0, a0, -1
+; RV64ID-NEXT:    and a0, a0, a1
 ; RV64ID-NEXT:    ret
 start:
   %0 = tail call i64 @llvm.fptoui.sat.i64.bf16(bfloat %a)
@@ -948,11 +1012,28 @@ define bfloat @fcvt_bf16_ui_zeroext(i16 zeroext %a) nounwind {
 }
 
 define bfloat @fcvt_bf16_w(i32 %a) nounwind {
-; CHECK32ZFBFMIN-LABEL: fcvt_bf16_w:
-; CHECK32ZFBFMIN:       # %bb.0:
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.w fa5, a0
-; CHECK32ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK32ZFBFMIN-NEXT:    ret
+; RV32IZFBFMIN-LABEL: fcvt_bf16_w:
+; RV32IZFBFMIN:       # %bb.0:
+; RV32IZFBFMIN-NEXT:    fcvt.s.w fa5, a0
+; RV32IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV32IZFBFMIN-NEXT:    ret
+;
+; R32IDZFBFMIN-LABEL: fcvt_bf16_w:
+; R32IDZFBFMIN:       # %bb.0:
+; R32IDZFBFMIN-NEXT:    fcvt.d.w fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; R32IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; R32IDZFBFMIN-NEXT:    fabs.d fa2, fa5
+; R32IDZFBFMIN-NEXT:    fabs.d fa1, fa3
+; R32IDZFBFMIN-NEXT:    flt.d a0, fa2, fa1
+; R32IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; R32IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; R32IDZFBFMIN-NEXT:    sub a1, a1, a0
+; R32IDZFBFMIN-NEXT:    xori a0, a2, 1
+; R32IDZFBFMIN-NEXT:    or a0, a1, a0
+; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; R32IDZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_bf16_w:
 ; RV32ID:       # %bb.0:
@@ -968,11 +1049,28 @@ define bfloat @fcvt_bf16_w(i32 %a) nounwind {
 ; RV32ID-NEXT:    addi sp, sp, 16
 ; RV32ID-NEXT:    ret
 ;
-; CHECK64ZFBFMIN-LABEL: fcvt_bf16_w:
-; CHECK64ZFBFMIN:       # %bb.0:
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.w fa5, a0
-; CHECK64ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK64ZFBFMIN-NEXT:    ret
+; RV64IZFBFMIN-LABEL: fcvt_bf16_w:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    fcvt.s.w fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_w:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    fcvt.d.w fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    fabs.d fa2, fa5
+; RV64IDZFBFMIN-NEXT:    fabs.d fa1, fa3
+; RV64IDZFBFMIN-NEXT:    flt.d a0, fa2, fa1
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a1, a1, a0
+; RV64IDZFBFMIN-NEXT:    xori a0, a2, 1
+; RV64IDZFBFMIN-NEXT:    or a0, a1, a0
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IDZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_bf16_w:
 ; RV64ID:       # %bb.0:
@@ -992,12 +1090,30 @@ define bfloat @fcvt_bf16_w(i32 %a) nounwind {
 }
 
 define bfloat @fcvt_bf16_w_load(ptr %p) nounwind {
-; CHECK32ZFBFMIN-LABEL: fcvt_bf16_w_load:
-; CHECK32ZFBFMIN:       # %bb.0:
-; CHECK32ZFBFMIN-NEXT:    lw a0, 0(a0)
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.w fa5, a0
-; CHECK32ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK32ZFBFMIN-NEXT:    ret
+; RV32IZFBFMIN-LABEL: fcvt_bf16_w_load:
+; RV32IZFBFMIN:       # %bb.0:
+; RV32IZFBFMIN-NEXT:    lw a0, 0(a0)
+; RV32IZFBFMIN-NEXT:    fcvt.s.w fa5, a0
+; RV32IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV32IZFBFMIN-NEXT:    ret
+;
+; R32IDZFBFMIN-LABEL: fcvt_bf16_w_load:
+; R32IDZFBFMIN:       # %bb.0:
+; R32IDZFBFMIN-NEXT:    lw a0, 0(a0)
+; R32IDZFBFMIN-NEXT:    fcvt.d.w fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; R32IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; R32IDZFBFMIN-NEXT:    fabs.d fa2, fa5
+; R32IDZFBFMIN-NEXT:    fabs.d fa1, fa3
+; R32IDZFBFMIN-NEXT:    flt.d a0, fa2, fa1
+; R32IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; R32IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; R32IDZFBFMIN-NEXT:    sub a1, a1, a0
+; R32IDZFBFMIN-NEXT:    xori a0, a2, 1
+; R32IDZFBFMIN-NEXT:    or a0, a1, a0
+; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; R32IDZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_bf16_w_load:
 ; RV32ID:       # %bb.0:
@@ -1014,12 +1130,30 @@ define bfloat @fcvt_bf16_w_load(ptr %p) nounwind {
 ; RV32ID-NEXT:    addi sp, sp, 16
 ; RV32ID-NEXT:    ret
 ;
-; CHECK64ZFBFMIN-LABEL: fcvt_bf16_w_load:
-; CHECK64ZFBFMIN:       # %bb.0:
-; CHECK64ZFBFMIN-NEXT:    lw a0, 0(a0)
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.w fa5, a0
-; CHECK64ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK64ZFBFMIN-NEXT:    ret
+; RV64IZFBFMIN-LABEL: fcvt_bf16_w_load:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    lw a0, 0(a0)
+; RV64IZFBFMIN-NEXT:    fcvt.s.w fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_w_load:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    lw a0, 0(a0)
+; RV64IDZFBFMIN-NEXT:    fcvt.d.w fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    fabs.d fa2, fa5
+; RV64IDZFBFMIN-NEXT:    fabs.d fa1, fa3
+; RV64IDZFBFMIN-NEXT:    flt.d a0, fa2, fa1
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a1, a1, a0
+; RV64IDZFBFMIN-NEXT:    xori a0, a2, 1
+; RV64IDZFBFMIN-NEXT:    or a0, a1, a0
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IDZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_bf16_w_load:
 ; RV64ID:       # %bb.0:
@@ -1041,11 +1175,26 @@ define bfloat @fcvt_bf16_w_load(ptr %p) nounwind {
 }
 
 define bfloat @fcvt_bf16_wu(i32 %a) nounwind {
-; CHECK32ZFBFMIN-LABEL: fcvt_bf16_wu:
-; CHECK32ZFBFMIN:       # %bb.0:
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
-; CHECK32ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK32ZFBFMIN-NEXT:    ret
+; RV32IZFBFMIN-LABEL: fcvt_bf16_wu:
+; RV32IZFBFMIN:       # %bb.0:
+; RV32IZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
+; RV32IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV32IZFBFMIN-NEXT:    ret
+;
+; R32IDZFBFMIN-LABEL: fcvt_bf16_wu:
+; R32IDZFBFMIN:       # %bb.0:
+; R32IDZFBFMIN-NEXT:    fcvt.d.wu fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; R32IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; R32IDZFBFMIN-NEXT:    flt.d a0, fa5, fa3
+; R32IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; R32IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; R32IDZFBFMIN-NEXT:    sub a1, a1, a0
+; R32IDZFBFMIN-NEXT:    xori a0, a2, 1
+; R32IDZFBFMIN-NEXT:    or a0, a1, a0
+; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; R32IDZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_bf16_wu:
 ; RV32ID:       # %bb.0:
@@ -1061,11 +1210,26 @@ define bfloat @fcvt_bf16_wu(i32 %a) nounwind {
 ; RV32ID-NEXT:    addi sp, sp, 16
 ; RV32ID-NEXT:    ret
 ;
-; CHECK64ZFBFMIN-LABEL: fcvt_bf16_wu:
-; CHECK64ZFBFMIN:       # %bb.0:
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
-; CHECK64ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK64ZFBFMIN-NEXT:    ret
+; RV64IZFBFMIN-LABEL: fcvt_bf16_wu:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_wu:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    fcvt.d.wu fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    flt.d a0, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a1, a1, a0
+; RV64IDZFBFMIN-NEXT:    xori a0, a2, 1
+; RV64IDZFBFMIN-NEXT:    or a0, a1, a0
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IDZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_bf16_wu:
 ; RV64ID:       # %bb.0:
@@ -1085,12 +1249,28 @@ define bfloat @fcvt_bf16_wu(i32 %a) nounwind {
 }
 
 define bfloat @fcvt_bf16_wu_load(ptr %p) nounwind {
-; CHECK32ZFBFMIN-LABEL: fcvt_bf16_wu_load:
-; CHECK32ZFBFMIN:       # %bb.0:
-; CHECK32ZFBFMIN-NEXT:    lw a0, 0(a0)
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
-; CHECK32ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK32ZFBFMIN-NEXT:    ret
+; RV32IZFBFMIN-LABEL: fcvt_bf16_wu_load:
+; RV32IZFBFMIN:       # %bb.0:
+; RV32IZFBFMIN-NEXT:    lw a0, 0(a0)
+; RV32IZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
+; RV32IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV32IZFBFMIN-NEXT:    ret
+;
+; R32IDZFBFMIN-LABEL: fcvt_bf16_wu_load:
+; R32IDZFBFMIN:       # %bb.0:
+; R32IDZFBFMIN-NEXT:    lw a0, 0(a0)
+; R32IDZFBFMIN-NEXT:    fcvt.d.wu fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; R32IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; R32IDZFBFMIN-NEXT:    flt.d a0, fa5, fa3
+; R32IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; R32IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; R32IDZFBFMIN-NEXT:    sub a1, a1, a0
+; R32IDZFBFMIN-NEXT:    xori a0, a2, 1
+; R32IDZFBFMIN-NEXT:    or a0, a1, a0
+; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; R32IDZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_bf16_wu_load:
 ; RV32ID:       # %bb.0:
@@ -1107,12 +1287,28 @@ define bfloat @fcvt_bf16_wu_load(ptr %p) nounwind {
 ; RV32ID-NEXT:    addi sp, sp, 16
 ; RV32ID-NEXT:    ret
 ;
-; CHECK64ZFBFMIN-LABEL: fcvt_bf16_wu_load:
-; CHECK64ZFBFMIN:       # %bb.0:
-; CHECK64ZFBFMIN-NEXT:    lw a0, 0(a0)
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
-; CHECK64ZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
-; CHECK64ZFBFMIN-NEXT:    ret
+; RV64IZFBFMIN-LABEL: fcvt_bf16_wu_load:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    lw a0, 0(a0)
+; RV64IZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_wu_load:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    lw a0, 0(a0)
+; RV64IDZFBFMIN-NEXT:    fcvt.d.wu fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    flt.d a0, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a1, a1, a0
+; RV64IDZFBFMIN-NEXT:    xori a0, a2, 1
+; RV64IDZFBFMIN-NEXT:    or a0, a1, a0
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IDZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_bf16_wu_load:
 ; RV64ID:       # %bb.0:
@@ -1227,6 +1423,158 @@ define bfloat @fcvt_bf16_lu(i64 %a) nounwind {
   ret bfloat %1
 }
 
+; The shift leaves at most 53 significant bits, so the conversion can be done
+; exactly through f64.
+define bfloat @fcvt_bf16_l_ashr(i64 %a) nounwind {
+; CHECK32ZFBFMIN-LABEL: fcvt_bf16_l_ashr:
+; CHECK32ZFBFMIN:       # %bb.0:
+; CHECK32ZFBFMIN-NEXT:    addi sp, sp, -16
+; CHECK32ZFBFMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; CHECK32ZFBFMIN-NEXT:    slli a2, a1, 21
+; CHECK32ZFBFMIN-NEXT:    srli a0, a0, 11
+; CHECK32ZFBFMIN-NEXT:    or a0, a0, a2
+; CHECK32ZFBFMIN-NEXT:    srai a1, a1, 11
+; CHECK32ZFBFMIN-NEXT:    call __floatdibf
+; CHECK32ZFBFMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; CHECK32ZFBFMIN-NEXT:    addi sp, sp, 16
+; CHECK32ZFBFMIN-NEXT:    ret
+;
+; RV32ID-LABEL: fcvt_bf16_l_ashr:
+; RV32ID:       # %bb.0:
+; RV32ID-NEXT:    addi sp, sp, -16
+; RV32ID-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32ID-NEXT:    slli a2, a1, 21
+; RV32ID-NEXT:    srli a0, a0, 11
+; RV32ID-NEXT:    or a0, a0, a2
+; RV32ID-NEXT:    srai a1, a1, 11
+; RV32ID-NEXT:    call __floatdisf
+; RV32ID-NEXT:    call __truncsfbf2
+; RV32ID-NEXT:    fmv.x.w a0, fa0
+; RV32ID-NEXT:    lui a1, 1048560
+; RV32ID-NEXT:    or a0, a0, a1
+; RV32ID-NEXT:    fmv.w.x fa0, a0
+; RV32ID-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; RV32ID-NEXT:    addi sp, sp, 16
+; RV32ID-NEXT:    ret
+;
+; RV64IZFBFMIN-LABEL: fcvt_bf16_l_ashr:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    srai a0, a0, 11
+; RV64IZFBFMIN-NEXT:    fcvt.s.l fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_l_ashr:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    srai a0, a0, 11
+; RV64IDZFBFMIN-NEXT:    fcvt.d.l fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    fabs.d fa2, fa5
+; RV64IDZFBFMIN-NEXT:    fabs.d fa1, fa3
+; RV64IDZFBFMIN-NEXT:    flt.d a0, fa2, fa1
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a1, a1, a0
+; RV64IDZFBFMIN-NEXT:    xori a0, a2, 1
+; RV64IDZFBFMIN-NEXT:    or a0, a1, a0
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IDZFBFMIN-NEXT:    ret
+;
+; RV64ID-LABEL: fcvt_bf16_l_ashr:
+; RV64ID:       # %bb.0:
+; RV64ID-NEXT:    addi sp, sp, -16
+; RV64ID-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64ID-NEXT:    srai a0, a0, 11
+; RV64ID-NEXT:    fcvt.s.l fa0, a0
+; RV64ID-NEXT:    call __truncsfbf2
+; RV64ID-NEXT:    fmv.x.w a0, fa0
+; RV64ID-NEXT:    lui a1, 1048560
+; RV64ID-NEXT:    or a0, a0, a1
+; RV64ID-NEXT:    fmv.w.x fa0, a0
+; RV64ID-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64ID-NEXT:    addi sp, sp, 16
+; RV64ID-NEXT:    ret
+  %b = ashr i64 %a, 11
+  %1 = sitofp i64 %b to bfloat
+  ret bfloat %1
+}
+
+define bfloat @fcvt_bf16_lu_lshr(i64 %a) nounwind {
+; CHECK32ZFBFMIN-LABEL: fcvt_bf16_lu_lshr:
+; CHECK32ZFBFMIN:       # %bb.0:
+; CHECK32ZFBFMIN-NEXT:    addi sp, sp, -16
+; CHECK32ZFBFMIN-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; CHECK32ZFBFMIN-NEXT:    slli a2, a1, 21
+; CHECK32ZFBFMIN-NEXT:    srli a0, a0, 11
+; CHECK32ZFBFMIN-NEXT:    or a0, a0, a2
+; CHECK32ZFBFMIN-NEXT:    srli a1, a1, 11
+; CHECK32ZFBFMIN-NEXT:    call __floatundibf
+; CHECK32ZFBFMIN-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; CHECK32ZFBFMIN-NEXT:    addi sp, sp, 16
+; CHECK32ZFBFMIN-NEXT:    ret
+;
+; RV32ID-LABEL: fcvt_bf16_lu_lshr:
+; RV32ID:       # %bb.0:
+; RV32ID-NEXT:    addi sp, sp, -16
+; RV32ID-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
+; RV32ID-NEXT:    slli a2, a1, 21
+; RV32ID-NEXT:    srli a0, a0, 11
+; RV32ID-NEXT:    or a0, a0, a2
+; RV32ID-NEXT:    srli a1, a1, 11
+; RV32ID-NEXT:    call __floatundisf
+; RV32ID-NEXT:    call __truncsfbf2
+; RV32ID-NEXT:    fmv.x.w a0, fa0
+; RV32ID-NEXT:    lui a1, 1048560
+; RV32ID-NEXT:    or a0, a0, a1
+; RV32ID-NEXT:    fmv.w.x fa0, a0
+; RV32ID-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
+; RV32ID-NEXT:    addi sp, sp, 16
+; RV32ID-NEXT:    ret
+;
+; RV64IZFBFMIN-LABEL: fcvt_bf16_lu_lshr:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    srli a0, a0, 11
+; RV64IZFBFMIN-NEXT:    fcvt.s.lu fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_lu_lshr:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    srli a0, a0, 11
+; RV64IDZFBFMIN-NEXT:    fcvt.d.lu fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    flt.d a0, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a1, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a2, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a1, a1, a0
+; RV64IDZFBFMIN-NEXT:    xori a0, a2, 1
+; RV64IDZFBFMIN-NEXT:    or a0, a1, a0
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
+; RV64IDZFBFMIN-NEXT:    ret
+;
+; RV64ID-LABEL: fcvt_bf16_lu_lshr:
+; RV64ID:       # %bb.0:
+; RV64ID-NEXT:    addi sp, sp, -16
+; RV64ID-NEXT:    sd ra, 8(sp) # 8-byte Folded Spill
+; RV64ID-NEXT:    srli a0, a0, 11
+; RV64ID-NEXT:    fcvt.s.lu fa0, a0
+; RV64ID-NEXT:    call __truncsfbf2
+; RV64ID-NEXT:    fmv.x.w a0, fa0
+; RV64ID-NEXT:    lui a1, 1048560
+; RV64ID-NEXT:    or a0, a0, a1
+; RV64ID-NEXT:    fmv.w.x fa0, a0
+; RV64ID-NEXT:    ld ra, 8(sp) # 8-byte Folded Reload
+; RV64ID-NEXT:    addi sp, sp, 16
+; RV64ID-NEXT:    ret
+  %b = lshr i64 %a, 11
+  %1 = uitofp i64 %b to bfloat
+  ret bfloat %1
+}
+
 define bfloat @fcvt_bf16_s(float %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_bf16_s:
 ; CHECK32ZFBFMIN:       # %bb.0:
@@ -1308,6 +1656,16 @@ define bfloat @fcvt_bf16_d(double %a) nounwind {
 ; R32IDZFBFMIN-LABEL: fcvt_bf16_d:
 ; R32IDZFBFMIN:       # %bb.0:
 ; R32IDZFBFMIN-NEXT:    fcvt.s.d fa5, fa0
+; R32IDZFBFMIN-NEXT:    fcvt.d.s fa4, fa5
+; R32IDZFBFMIN-NEXT:    fabs.d fa3, fa0
+; R32IDZFBFMIN-NEXT:    fabs.d fa2, fa4
+; R32IDZFBFMIN-NEXT:    flt.d a0, fa3, fa2
+; R32IDZFBFMIN-NEXT:    fmv.x.w a1, fa5
+; R32IDZFBFMIN-NEXT:    feq.d a2, fa0, fa4
+; R32IDZFBFMIN-NEXT:    sub a1, a1, a0
+; R32IDZFBFMIN-NEXT:    xori a0, a2, 1
+; R32IDZFBFMIN-NEXT:    or a0, a1, a0
+; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
 ; R32IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
 ; R32IDZFBFMIN-NEXT:    ret
 ;
@@ -1336,6 +1694,16 @@ define bfloat @fcvt_bf16_d(double %a) nounwind {
 ; RV64IDZFBFMIN-LABEL: fcvt_bf16_d:
 ; RV64IDZFBFMIN:       # %bb.0:
 ; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa5, fa0
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fabs.d fa3, fa0
+; RV64IDZFBFMIN-NEXT:    fabs.d fa2, fa4
+; RV64IDZFBFMIN-NEXT:    flt.d a0, fa3, fa2
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a1, fa5
+; RV64IDZFBFMIN-NEXT:    feq.d a2, fa0, fa4
+; RV64IDZFBFMIN-NEXT:    sub a1, a1, a0
+; RV64IDZFBFMIN-NEXT:    xori a0, a2, 1
+; RV64IDZFBFMIN-NEXT:    or a0, a1, a0
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a0
 ; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa0, fa5
 ; RV64IDZFBFMIN-NEXT:    ret
 ;
@@ -1460,13 +1828,32 @@ define i16 @bitcast_i16_bf16(bfloat %a) nounwind {
 }
 
 define signext i32 @fcvt_bf16_w_demanded_bits(i32 signext %0, ptr %1) nounwind {
-; CHECK32ZFBFMIN-LABEL: fcvt_bf16_w_demanded_bits:
-; CHECK32ZFBFMIN:       # %bb.0:
-; CHECK32ZFBFMIN-NEXT:    addi a0, a0, 1
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.w fa5, a0
-; CHECK32ZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
-; CHECK32ZFBFMIN-NEXT:    fsh fa5, 0(a1)
-; CHECK32ZFBFMIN-NEXT:    ret
+; RV32IZFBFMIN-LABEL: fcvt_bf16_w_demanded_bits:
+; RV32IZFBFMIN:       # %bb.0:
+; RV32IZFBFMIN-NEXT:    addi a0, a0, 1
+; RV32IZFBFMIN-NEXT:    fcvt.s.w fa5, a0
+; RV32IZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; RV32IZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; RV32IZFBFMIN-NEXT:    ret
+;
+; R32IDZFBFMIN-LABEL: fcvt_bf16_w_demanded_bits:
+; R32IDZFBFMIN:       # %bb.0:
+; R32IDZFBFMIN-NEXT:    addi a0, a0, 1
+; R32IDZFBFMIN-NEXT:    fcvt.d.w fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; R32IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; R32IDZFBFMIN-NEXT:    fabs.d fa2, fa5
+; R32IDZFBFMIN-NEXT:    fabs.d fa1, fa3
+; R32IDZFBFMIN-NEXT:    flt.d a2, fa2, fa1
+; R32IDZFBFMIN-NEXT:    fmv.x.w a3, fa4
+; R32IDZFBFMIN-NEXT:    feq.d a4, fa5, fa3
+; R32IDZFBFMIN-NEXT:    sub a3, a3, a2
+; R32IDZFBFMIN-NEXT:    xori a2, a4, 1
+; R32IDZFBFMIN-NEXT:    or a2, a3, a2
+; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a2
+; R32IDZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; R32IDZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; R32IDZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_bf16_w_demanded_bits:
 ; RV32ID:       # %bb.0:
@@ -1478,22 +1865,41 @@ define signext i32 @fcvt_bf16_w_demanded_bits(i32 signext %0, ptr %1) nounwind {
 ; RV32ID-NEXT:    addi s1, a0, 1
 ; RV32ID-NEXT:    fcvt.s.w fa0, s1
 ; RV32ID-NEXT:    call __truncsfbf2
-; RV32ID-NEXT:    fmv.x.w a0, fa0
-; RV32ID-NEXT:    sh a0, 0(s0)
+; RV32ID-NEXT:    fmv.x.w a1, fa0
 ; RV32ID-NEXT:    mv a0, s1
+; RV32ID-NEXT:    sh a1, 0(s0)
 ; RV32ID-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32ID-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32ID-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
 ; RV32ID-NEXT:    addi sp, sp, 16
 ; RV32ID-NEXT:    ret
 ;
-; CHECK64ZFBFMIN-LABEL: fcvt_bf16_w_demanded_bits:
-; CHECK64ZFBFMIN:       # %bb.0:
-; CHECK64ZFBFMIN-NEXT:    addiw a0, a0, 1
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.w fa5, a0
-; CHECK64ZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    fsh fa5, 0(a1)
-; CHECK64ZFBFMIN-NEXT:    ret
+; RV64IZFBFMIN-LABEL: fcvt_bf16_w_demanded_bits:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    addiw a0, a0, 1
+; RV64IZFBFMIN-NEXT:    fcvt.s.w fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; RV64IZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_w_demanded_bits:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    addiw a0, a0, 1
+; RV64IDZFBFMIN-NEXT:    fcvt.d.w fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    fabs.d fa2, fa5
+; RV64IDZFBFMIN-NEXT:    fabs.d fa1, fa3
+; RV64IDZFBFMIN-NEXT:    flt.d a2, fa2, fa1
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a3, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a4, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a3, a3, a2
+; RV64IDZFBFMIN-NEXT:    xori a2, a4, 1
+; RV64IDZFBFMIN-NEXT:    or a2, a3, a2
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a2
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; RV64IDZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; RV64IDZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_bf16_w_demanded_bits:
 ; RV64ID:       # %bb.0:
@@ -1505,9 +1911,9 @@ define signext i32 @fcvt_bf16_w_demanded_bits(i32 signext %0, ptr %1) nounwind {
 ; RV64ID-NEXT:    addiw s1, a0, 1
 ; RV64ID-NEXT:    fcvt.s.w fa0, s1
 ; RV64ID-NEXT:    call __truncsfbf2
-; RV64ID-NEXT:    fmv.x.w a0, fa0
-; RV64ID-NEXT:    sh a0, 0(s0)
+; RV64ID-NEXT:    fmv.x.w a1, fa0
 ; RV64ID-NEXT:    mv a0, s1
+; RV64ID-NEXT:    sh a1, 0(s0)
 ; RV64ID-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; RV64ID-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; RV64ID-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -1520,13 +1926,30 @@ define signext i32 @fcvt_bf16_w_demanded_bits(i32 signext %0, ptr %1) nounwind {
 }
 
 define signext i32 @fcvt_bf16_wu_demanded_bits(i32 signext %0, ptr %1) nounwind {
-; CHECK32ZFBFMIN-LABEL: fcvt_bf16_wu_demanded_bits:
-; CHECK32ZFBFMIN:       # %bb.0:
-; CHECK32ZFBFMIN-NEXT:    addi a0, a0, 1
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
-; CHECK32ZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
-; CHECK32ZFBFMIN-NEXT:    fsh fa5, 0(a1)
-; CHECK32ZFBFMIN-NEXT:    ret
+; RV32IZFBFMIN-LABEL: fcvt_bf16_wu_demanded_bits:
+; RV32IZFBFMIN:       # %bb.0:
+; RV32IZFBFMIN-NEXT:    addi a0, a0, 1
+; RV32IZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
+; RV32IZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; RV32IZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; RV32IZFBFMIN-NEXT:    ret
+;
+; R32IDZFBFMIN-LABEL: fcvt_bf16_wu_demanded_bits:
+; R32IDZFBFMIN:       # %bb.0:
+; R32IDZFBFMIN-NEXT:    addi a0, a0, 1
+; R32IDZFBFMIN-NEXT:    fcvt.d.wu fa5, a0
+; R32IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; R32IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; R32IDZFBFMIN-NEXT:    flt.d a2, fa5, fa3
+; R32IDZFBFMIN-NEXT:    fmv.x.w a3, fa4
+; R32IDZFBFMIN-NEXT:    feq.d a4, fa5, fa3
+; R32IDZFBFMIN-NEXT:    sub a3, a3, a2
+; R32IDZFBFMIN-NEXT:    xori a2, a4, 1
+; R32IDZFBFMIN-NEXT:    or a2, a3, a2
+; R32IDZFBFMIN-NEXT:    fmv.w.x fa5, a2
+; R32IDZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; R32IDZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; R32IDZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_bf16_wu_demanded_bits:
 ; RV32ID:       # %bb.0:
@@ -1538,22 +1961,39 @@ define signext i32 @fcvt_bf16_wu_demanded_bits(i32 signext %0, ptr %1) nounwind 
 ; RV32ID-NEXT:    addi s1, a0, 1
 ; RV32ID-NEXT:    fcvt.s.wu fa0, s1
 ; RV32ID-NEXT:    call __truncsfbf2
-; RV32ID-NEXT:    fmv.x.w a0, fa0
-; RV32ID-NEXT:    sh a0, 0(s0)
+; RV32ID-NEXT:    fmv.x.w a1, fa0
 ; RV32ID-NEXT:    mv a0, s1
+; RV32ID-NEXT:    sh a1, 0(s0)
 ; RV32ID-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
 ; RV32ID-NEXT:    lw s0, 8(sp) # 4-byte Folded Reload
 ; RV32ID-NEXT:    lw s1, 4(sp) # 4-byte Folded Reload
 ; RV32ID-NEXT:    addi sp, sp, 16
 ; RV32ID-NEXT:    ret
 ;
-; CHECK64ZFBFMIN-LABEL: fcvt_bf16_wu_demanded_bits:
-; CHECK64ZFBFMIN:       # %bb.0:
-; CHECK64ZFBFMIN-NEXT:    addiw a0, a0, 1
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
-; CHECK64ZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    fsh fa5, 0(a1)
-; CHECK64ZFBFMIN-NEXT:    ret
+; RV64IZFBFMIN-LABEL: fcvt_bf16_wu_demanded_bits:
+; RV64IZFBFMIN:       # %bb.0:
+; RV64IZFBFMIN-NEXT:    addiw a0, a0, 1
+; RV64IZFBFMIN-NEXT:    fcvt.s.wu fa5, a0
+; RV64IZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; RV64IZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; RV64IZFBFMIN-NEXT:    ret
+;
+; RV64IDZFBFMIN-LABEL: fcvt_bf16_wu_demanded_bits:
+; RV64IDZFBFMIN:       # %bb.0:
+; RV64IDZFBFMIN-NEXT:    addiw a0, a0, 1
+; RV64IDZFBFMIN-NEXT:    fcvt.d.wu fa5, a0
+; RV64IDZFBFMIN-NEXT:    fcvt.s.d fa4, fa5
+; RV64IDZFBFMIN-NEXT:    fcvt.d.s fa3, fa4
+; RV64IDZFBFMIN-NEXT:    flt.d a2, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    fmv.x.w a3, fa4
+; RV64IDZFBFMIN-NEXT:    feq.d a4, fa5, fa3
+; RV64IDZFBFMIN-NEXT:    sub a3, a3, a2
+; RV64IDZFBFMIN-NEXT:    xori a2, a4, 1
+; RV64IDZFBFMIN-NEXT:    or a2, a3, a2
+; RV64IDZFBFMIN-NEXT:    fmv.w.x fa5, a2
+; RV64IDZFBFMIN-NEXT:    fcvt.bf16.s fa5, fa5
+; RV64IDZFBFMIN-NEXT:    fsh fa5, 0(a1)
+; RV64IDZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_bf16_wu_demanded_bits:
 ; RV64ID:       # %bb.0:
@@ -1565,9 +2005,9 @@ define signext i32 @fcvt_bf16_wu_demanded_bits(i32 signext %0, ptr %1) nounwind 
 ; RV64ID-NEXT:    addiw s1, a0, 1
 ; RV64ID-NEXT:    fcvt.s.wu fa0, s1
 ; RV64ID-NEXT:    call __truncsfbf2
-; RV64ID-NEXT:    fmv.x.w a0, fa0
-; RV64ID-NEXT:    sh a0, 0(s0)
+; RV64ID-NEXT:    fmv.x.w a1, fa0
 ; RV64ID-NEXT:    mv a0, s1
+; RV64ID-NEXT:    sh a1, 0(s0)
 ; RV64ID-NEXT:    ld ra, 24(sp) # 8-byte Folded Reload
 ; RV64ID-NEXT:    ld s0, 16(sp) # 8-byte Folded Reload
 ; RV64ID-NEXT:    ld s1, 8(sp) # 8-byte Folded Reload
@@ -1614,65 +2054,65 @@ define signext i8 @fcvt_w_s_i8(bfloat %a) nounwind {
 define signext i8 @fcvt_w_s_sat_i8(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_w_s_sat_i8:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK32ZFBFMIN-NEXT:    lui a0, 798720
-; CHECK32ZFBFMIN-NEXT:    lui a1, 274400
+; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, a0
+; CHECK32ZFBFMIN-NEXT:    lui a0, 274400
+; CHECK32ZFBFMIN-NEXT:    fmax.s fa4, fa5, fa4
+; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa3, a0
+; CHECK32ZFBFMIN-NEXT:    fmin.s fa4, fa4, fa3
 ; CHECK32ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a1, fa4, rtz
 ; CHECK32ZFBFMIN-NEXT:    neg a0, a0
-; CHECK32ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
-; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, a1
-; CHECK32ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
-; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a1, fa5, rtz
 ; CHECK32ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK32ZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_w_s_sat_i8:
 ; RV32ID:       # %bb.0: # %start
-; RV32ID-NEXT:    fmv.x.w a0, fa0
-; RV32ID-NEXT:    lui a1, 798720
+; RV32ID-NEXT:    lui a0, 798720
+; RV32ID-NEXT:    fmv.x.w a1, fa0
+; RV32ID-NEXT:    slli a1, a1, 16
 ; RV32ID-NEXT:    fmv.w.x fa5, a1
-; RV32ID-NEXT:    lui a1, 274400
-; RV32ID-NEXT:    slli a0, a0, 16
 ; RV32ID-NEXT:    fmv.w.x fa4, a0
-; RV32ID-NEXT:    feq.s a0, fa4, fa4
-; RV32ID-NEXT:    fmax.s fa5, fa4, fa5
-; RV32ID-NEXT:    fmv.w.x fa4, a1
+; RV32ID-NEXT:    lui a0, 274400
+; RV32ID-NEXT:    fmax.s fa4, fa5, fa4
+; RV32ID-NEXT:    fmv.w.x fa3, a0
+; RV32ID-NEXT:    fmin.s fa4, fa4, fa3
+; RV32ID-NEXT:    feq.s a0, fa5, fa5
+; RV32ID-NEXT:    fcvt.w.s a1, fa4, rtz
 ; RV32ID-NEXT:    neg a0, a0
-; RV32ID-NEXT:    fmin.s fa5, fa5, fa4
-; RV32ID-NEXT:    fcvt.w.s a1, fa5, rtz
 ; RV32ID-NEXT:    and a0, a0, a1
 ; RV32ID-NEXT:    ret
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_w_s_sat_i8:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK64ZFBFMIN-NEXT:    lui a0, 798720
-; CHECK64ZFBFMIN-NEXT:    lui a1, 274400
+; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
 ; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, a0
+; CHECK64ZFBFMIN-NEXT:    lui a0, 274400
+; CHECK64ZFBFMIN-NEXT:    fmax.s fa4, fa5, fa4
+; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa3, a0
+; CHECK64ZFBFMIN-NEXT:    fmin.s fa4, fa4, fa3
 ; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK64ZFBFMIN-NEXT:    fcvt.l.s a1, fa4, rtz
 ; CHECK64ZFBFMIN-NEXT:    neg a0, a0
-; CHECK64ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
-; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, a1
-; CHECK64ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
-; CHECK64ZFBFMIN-NEXT:    fcvt.l.s a1, fa5, rtz
 ; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK64ZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_w_s_sat_i8:
 ; RV64ID:       # %bb.0: # %start
-; RV64ID-NEXT:    fmv.x.w a0, fa0
-; RV64ID-NEXT:    lui a1, 798720
+; RV64ID-NEXT:    lui a0, 798720
+; RV64ID-NEXT:    fmv.x.w a1, fa0
+; RV64ID-NEXT:    slli a1, a1, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a1
-; RV64ID-NEXT:    lui a1, 274400
-; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa4, a0
-; RV64ID-NEXT:    feq.s a0, fa4, fa4
-; RV64ID-NEXT:    fmax.s fa5, fa4, fa5
-; RV64ID-NEXT:    fmv.w.x fa4, a1
+; RV64ID-NEXT:    lui a0, 274400
+; RV64ID-NEXT:    fmax.s fa4, fa5, fa4
+; RV64ID-NEXT:    fmv.w.x fa3, a0
+; RV64ID-NEXT:    fmin.s fa4, fa4, fa3
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.l.s a1, fa4, rtz
 ; RV64ID-NEXT:    neg a0, a0
-; RV64ID-NEXT:    fmin.s fa5, fa5, fa4
-; RV64ID-NEXT:    fcvt.l.s a1, fa5, rtz
 ; RV64ID-NEXT:    and a0, a0, a1
 ; RV64ID-NEXT:    ret
 start:
@@ -1715,10 +2155,10 @@ define zeroext i8 @fcvt_wu_s_i8(bfloat %a) nounwind {
 define zeroext i8 @fcvt_wu_s_sat_i8(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_wu_s_sat_i8:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
-; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, zero
+; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa5, zero
+; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa4, fa0
 ; CHECK32ZFBFMIN-NEXT:    lui a0, 276464
-; CHECK32ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
+; CHECK32ZFBFMIN-NEXT:    fmax.s fa5, fa4, fa5
 ; CHECK32ZFBFMIN-NEXT:    fmv.w.x fa4, a0
 ; CHECK32ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
 ; CHECK32ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
@@ -1726,8 +2166,8 @@ define zeroext i8 @fcvt_wu_s_sat_i8(bfloat %a) nounwind {
 ;
 ; RV32ID-LABEL: fcvt_wu_s_sat_i8:
 ; RV32ID:       # %bb.0: # %start
-; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    fmv.w.x fa5, zero
+; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    slli a0, a0, 16
 ; RV32ID-NEXT:    fmv.w.x fa4, a0
 ; RV32ID-NEXT:    lui a0, 276464
@@ -1739,10 +2179,10 @@ define zeroext i8 @fcvt_wu_s_sat_i8(bfloat %a) nounwind {
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_wu_s_sat_i8:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
-; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, zero
+; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa5, zero
+; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa4, fa0
 ; CHECK64ZFBFMIN-NEXT:    lui a0, 276464
-; CHECK64ZFBFMIN-NEXT:    fmax.s fa5, fa5, fa4
+; CHECK64ZFBFMIN-NEXT:    fmax.s fa5, fa4, fa5
 ; CHECK64ZFBFMIN-NEXT:    fmv.w.x fa4, a0
 ; CHECK64ZFBFMIN-NEXT:    fmin.s fa5, fa5, fa4
 ; CHECK64ZFBFMIN-NEXT:    fcvt.lu.s a0, fa5, rtz
@@ -1750,8 +2190,8 @@ define zeroext i8 @fcvt_wu_s_sat_i8(bfloat %a) nounwind {
 ;
 ; RV64ID-LABEL: fcvt_wu_s_sat_i8:
 ; RV64ID:       # %bb.0: # %start
-; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    fmv.w.x fa5, zero
+; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa4, a0
 ; RV64ID-NEXT:    lui a0, 276464
@@ -1769,11 +2209,11 @@ define zeroext i32 @fcvt_wu_bf16_sat_zext(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_wu_bf16_sat_zext:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
 ; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK32ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
-; CHECK32ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK32ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK32ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK32ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK32ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK32ZFBFMIN-NEXT:    fcvt.wu.s a1, fa5, rtz
+; CHECK32ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK32ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK32ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK32ZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_wu_bf16_sat_zext:
@@ -1781,21 +2221,21 @@ define zeroext i32 @fcvt_wu_bf16_sat_zext(bfloat %a) nounwind {
 ; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    slli a0, a0, 16
 ; RV32ID-NEXT:    fmv.w.x fa5, a0
-; RV32ID-NEXT:    fcvt.wu.s a0, fa5, rtz
-; RV32ID-NEXT:    feq.s a1, fa5, fa5
-; RV32ID-NEXT:    seqz a1, a1
-; RV32ID-NEXT:    addi a1, a1, -1
-; RV32ID-NEXT:    and a0, a1, a0
+; RV32ID-NEXT:    feq.s a0, fa5, fa5
+; RV32ID-NEXT:    fcvt.wu.s a1, fa5, rtz
+; RV32ID-NEXT:    seqz a0, a0
+; RV32ID-NEXT:    addi a0, a0, -1
+; RV32ID-NEXT:    and a0, a0, a1
 ; RV32ID-NEXT:    ret
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_wu_bf16_sat_zext:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
 ; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fcvt.wu.s a0, fa5, rtz
-; CHECK64ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK64ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
+; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK64ZFBFMIN-NEXT:    fcvt.wu.s a1, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK64ZFBFMIN-NEXT:    and a0, a1, a0
 ; CHECK64ZFBFMIN-NEXT:    slli a0, a0, 32
 ; CHECK64ZFBFMIN-NEXT:    srli a0, a0, 32
 ; CHECK64ZFBFMIN-NEXT:    ret
@@ -1805,11 +2245,11 @@ define zeroext i32 @fcvt_wu_bf16_sat_zext(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.wu.s a0, fa5, rtz
-; RV64ID-NEXT:    feq.s a1, fa5, fa5
-; RV64ID-NEXT:    seqz a1, a1
-; RV64ID-NEXT:    addi a1, a1, -1
-; RV64ID-NEXT:    and a0, a0, a1
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.wu.s a1, fa5, rtz
+; RV64ID-NEXT:    seqz a0, a0
+; RV64ID-NEXT:    addi a0, a0, -1
+; RV64ID-NEXT:    and a0, a1, a0
 ; RV64ID-NEXT:    slli a0, a0, 32
 ; RV64ID-NEXT:    srli a0, a0, 32
 ; RV64ID-NEXT:    ret
@@ -1822,11 +2262,11 @@ define signext i32 @fcvt_w_bf16_sat_sext(bfloat %a) nounwind {
 ; CHECK32ZFBFMIN-LABEL: fcvt_w_bf16_sat_sext:
 ; CHECK32ZFBFMIN:       # %bb.0: # %start
 ; CHECK32ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a0, fa5, rtz
-; CHECK32ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK32ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK32ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK32ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK32ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK32ZFBFMIN-NEXT:    fcvt.w.s a1, fa5, rtz
+; CHECK32ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK32ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK32ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK32ZFBFMIN-NEXT:    ret
 ;
 ; RV32ID-LABEL: fcvt_w_bf16_sat_sext:
@@ -1834,21 +2274,21 @@ define signext i32 @fcvt_w_bf16_sat_sext(bfloat %a) nounwind {
 ; RV32ID-NEXT:    fmv.x.w a0, fa0
 ; RV32ID-NEXT:    slli a0, a0, 16
 ; RV32ID-NEXT:    fmv.w.x fa5, a0
-; RV32ID-NEXT:    fcvt.w.s a0, fa5, rtz
-; RV32ID-NEXT:    feq.s a1, fa5, fa5
-; RV32ID-NEXT:    seqz a1, a1
-; RV32ID-NEXT:    addi a1, a1, -1
-; RV32ID-NEXT:    and a0, a1, a0
+; RV32ID-NEXT:    feq.s a0, fa5, fa5
+; RV32ID-NEXT:    fcvt.w.s a1, fa5, rtz
+; RV32ID-NEXT:    seqz a0, a0
+; RV32ID-NEXT:    addi a0, a0, -1
+; RV32ID-NEXT:    and a0, a0, a1
 ; RV32ID-NEXT:    ret
 ;
 ; CHECK64ZFBFMIN-LABEL: fcvt_w_bf16_sat_sext:
 ; CHECK64ZFBFMIN:       # %bb.0: # %start
 ; CHECK64ZFBFMIN-NEXT:    fcvt.s.bf16 fa5, fa0
-; CHECK64ZFBFMIN-NEXT:    fcvt.w.s a0, fa5, rtz
-; CHECK64ZFBFMIN-NEXT:    feq.s a1, fa5, fa5
-; CHECK64ZFBFMIN-NEXT:    seqz a1, a1
-; CHECK64ZFBFMIN-NEXT:    addi a1, a1, -1
-; CHECK64ZFBFMIN-NEXT:    and a0, a1, a0
+; CHECK64ZFBFMIN-NEXT:    feq.s a0, fa5, fa5
+; CHECK64ZFBFMIN-NEXT:    fcvt.w.s a1, fa5, rtz
+; CHECK64ZFBFMIN-NEXT:    seqz a0, a0
+; CHECK64ZFBFMIN-NEXT:    addi a0, a0, -1
+; CHECK64ZFBFMIN-NEXT:    and a0, a0, a1
 ; CHECK64ZFBFMIN-NEXT:    ret
 ;
 ; RV64ID-LABEL: fcvt_w_bf16_sat_sext:
@@ -1856,11 +2296,11 @@ define signext i32 @fcvt_w_bf16_sat_sext(bfloat %a) nounwind {
 ; RV64ID-NEXT:    fmv.x.w a0, fa0
 ; RV64ID-NEXT:    slli a0, a0, 16
 ; RV64ID-NEXT:    fmv.w.x fa5, a0
-; RV64ID-NEXT:    fcvt.w.s a0, fa5, rtz
-; RV64ID-NEXT:    feq.s a1, fa5, fa5
-; RV64ID-NEXT:    seqz a1, a1
-; RV64ID-NEXT:    addi a1, a1, -1
-; RV64ID-NEXT:    and a0, a1, a0
+; RV64ID-NEXT:    feq.s a0, fa5, fa5
+; RV64ID-NEXT:    fcvt.w.s a1, fa5, rtz
+; RV64ID-NEXT:    seqz a0, a0
+; RV64ID-NEXT:    addi a0, a0, -1
+; RV64ID-NEXT:    and a0, a0, a1
 ; RV64ID-NEXT:    ret
 start:
   %0 = tail call i32 @llvm.fptosi.sat.i32.bf16(bfloat %a)

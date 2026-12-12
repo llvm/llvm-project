@@ -2,12 +2,12 @@ add_lldb_unittest(DAPTests
   ClientLauncherTest.cpp
   DAPErrorTest.cpp
   DAPLogTest.cpp
-  DAPSessionManagerTest.cpp
   DAPTest.cpp
   DAPTypesTest.cpp
   FifoFilesTest.cpp
   Handler/DisconnectTest.cpp
   Handler/ContinueTest.cpp
+  Handler/ModulesTest.cpp
   JSONUtilsTest.cpp
   LLDBUtilsTest.cpp
   ProtocolBaseTest.cpp
@@ -15,6 +15,9 @@ add_lldb_unittest(DAPTests
   ProtocolRequestsTest.cpp
   ProtocolTypesTest.cpp
   ProtocolUtilsTest.cpp
+  ProgressEventTest.cpp
+  RunInTerminalTest.cpp
+  ServerTest.cpp
   TestBase.cpp
   VariablesTest.cpp
 
@@ -22,11 +25,14 @@ add_lldb_unittest(DAPTests
 
   LINK_COMPONENTS
     Support
+
   LINK_LIBS
-    liblldb
     lldbDAP
+    lldbHost
+    lldbUtility
     lldbUtilityHelpers
     LLVMTestingSupport
+    liblldb
   )
 
 set(test_inputs

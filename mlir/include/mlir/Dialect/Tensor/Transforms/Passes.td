@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def FoldTensorSubsetOpsPass : Pass<"fold-tensor-subset-ops"> {
+class TensorPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::tensor";
+}
+
+def FoldTensorSubsetOpsPass : TensorPass<"fold-tensor-subset-ops"> {
   let summary = "Fold tensor subset ops into producer/consumer ops";
   let description = [{
     The pass folds tensor subset ops into producer/consumer ops.
@@ -22,7 +27,21 @@ def FoldTensorSubsetOpsPass : Pass<"fold-tensor-subset-ops"> {
 
   }];
   let dependentDialects = [
-      "affine::AffineDialect", "tensor::TensorDialect", "vector::VectorDialect"
+      "affine::AffineDialect", "vector::VectorDialect"
+  ];
+}
+
+def ScalarizeSingleElementTensorReturnPass
+    : TensorPass<"scalarize-single-element-tensor-return", "ModuleOp"> {
+  let summary = "Scalarize private functions that return single-element tensor";
+  let description = [{
+    Rewrites private functions returning exactly one statically shaped ranked
+    tensor of exactly one element into functions returning the tensor element
+    type, provided all transitive users can be updated safely.
+  }];
+  let dependentDialects = [
+      "arith::ArithDialect", "func::FuncDialect",
+      "tensor::TensorDialect"
   ];
 }
 

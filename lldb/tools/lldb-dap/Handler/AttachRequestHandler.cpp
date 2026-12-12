@@ -16,6 +16,7 @@
 #include "lldb/lldb-defines.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
 
 using namespace llvm;
 using namespace lldb_dap::protocol;
@@ -28,17 +29,14 @@ namespace lldb_dap {
 /// Since attaching is debugger/runtime specific, the arguments for this request
 /// are not part of this specification.
 Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
-  // Initialize DAP debugger and related components if not sharing previously
-  // launched debugger.
-  std::optional<DAPSession> session = args.session;
-
-  if (Error err =
-          session ? dap.InitializeDebugger(*session) : dap.InitializeDebugger())
+  if (Error err = dap.InitializeDebugger())
     return err;
 
   dap.SetConfiguration(args.configuration, /*is_attach=*/true);
-  if (!args.coreFile.empty())
+  if (!args.coreFile.empty()) {
     dap.stop_at_entry = true;
+    dap.is_live_session = false;
+  }
 
   PrintWelcomeMessage();
 
@@ -56,25 +54,19 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
   dap.ConfigureSourceMaps();
 
   lldb::SBError error;
-  lldb::SBTarget target;
-  if (session) {
-    // Use the unique target ID to get the target.
-    target = dap.debugger.FindTargetByGloballyUniqueID(session->targetId);
-    if (!target.IsValid()) {
-      error.SetErrorString(
-          llvm::formatv("invalid targetId {0} in attach config",
-                        session->targetId)
-              .str()
-              .c_str());
-    }
-  } else {
-    target = dap.CreateTarget(error);
+  // Attach by name passes a process name as program, so this can fail.
+  lldb::SBError create_error;
+  lldb::SBTarget target =
+      dap.CreateTarget(dap.configuration.program, create_error);
+  // Otherwise attach with an empty target, which the attach fills in.
+  // `attachCommands` create or select their own.
+  if (!target.IsValid() && args.attachCommands.empty()) {
+    target = dap.CreateTarget(/*program=*/"", create_error);
+    if (create_error.Fail())
+      return ToError(create_error);
   }
-
-  if (error.Fail())
-    return ToError(error);
-
-  dap.SetTarget(target);
+  if (target.IsValid())
+    dap.SetTarget(target);
 
   // Run any pre run LLDB commands the user specified in the launch.json
   if (Error err = dap.RunPreRunCommands())
@@ -82,11 +74,12 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
 
   if ((args.pid == LLDB_INVALID_PROCESS_ID ||
        args.gdbRemotePort == LLDB_DAP_INVALID_PORT) &&
-      args.waitFor)
-    dap.SendOutput(OutputType::Console,
-                   llvm::formatv("Waiting to attach to \"{0}\"...\n",
-                                 dap.target.GetExecutable().GetFilename())
-                       .str());
+      args.waitFor && !args.configuration.program.empty())
+    dap.SendOutput(
+        OutputType::Console,
+        llvm::formatv("Waiting to attach to \"{0}\"...\n",
+                      llvm::sys::path::filename(dap.configuration.program))
+            .str());
 
   {
     // Perform the launch in synchronous mode so that we don't have to worry
@@ -101,12 +94,21 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
       if (llvm::Error err = dap.RunAttachCommands(args.attachCommands))
         return err;
 
-      dap.target = dap.debugger.GetSelectedTarget();
+      dap.SetTarget(dap.debugger.GetSelectedTarget());
 
       // Validate the attachCommand results.
       if (!dap.target.GetProcess().IsValid())
         return make_error<DAPError>(
             "attachCommands failed to attach to a process");
+
+      // If the attach commands produced a non-live session (e.g. a core file
+      // loaded via `target create --core`), report the session's stop reason
+      // instead of trying to resume it, matching the behavior of the
+      // `coreFile` attach key.
+      if (!dap.target.GetProcess().IsLiveDebugSession()) {
+        dap.stop_at_entry = true;
+        dap.is_live_session = false;
+      }
     } else if (!args.coreFile.empty()) {
       dap.target.LoadCore(args.coreFile.data(), error);
     } else if (args.gdbRemotePort != LLDB_DAP_INVALID_PORT) {
@@ -119,7 +121,7 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
       connect_url += std::to_string(args.gdbRemotePort);
       dap.target.ConnectRemote(listener, connect_url.c_str(), "gdb-remote",
                                error);
-    } else if (!session) {
+    } else {
       // Attach by pid or process name.
       lldb::SBAttachInfo attach_info;
       if (args.pid != LLDB_INVALID_PROCESS_ID)
@@ -127,7 +129,10 @@ Error AttachRequestHandler::Run(const AttachRequestArguments &args) const {
       else if (!dap.configuration.program.empty())
         attach_info.SetExecutable(dap.configuration.program.data());
       attach_info.SetWaitForLaunch(args.waitFor, /*async=*/false);
-      dap.target.Attach(attach_info, error);
+      auto process = dap.target.Attach(attach_info, error);
+      // Use the target the process was attached to.
+      if (process.IsValid())
+        dap.SetTarget(process.GetTarget());
     }
 
     if (error.Fail())

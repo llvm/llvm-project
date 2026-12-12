@@ -9,15 +9,16 @@
 #ifndef LLVM_CODEGEN_POSTRAMACHINESINK_H
 #define LLVM_CODEGEN_POSTRAMACHINESINK_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
 class PostRAMachineSinkingPass
-    : public PassInfoMixin<PostRAMachineSinkingPass> {
+    : public OptionalPassInfoMixin<PostRAMachineSinkingPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setNoVRegs();

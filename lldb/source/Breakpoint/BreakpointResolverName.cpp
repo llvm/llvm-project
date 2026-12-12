@@ -37,12 +37,11 @@ BreakpointResolverName::BreakpointResolverName(
     if (!m_regex.IsValid()) {
       Log *log = GetLog(LLDBLog::Breakpoints);
 
-      if (log)
-        log->Warning("function name regexp: \"%s\" did not compile.",
-                     name_cstr);
+      LLDB_LOGF(log, "warning: function name regexp: \"%s\" did not compile.",
+                name_cstr);
     }
   } else {
-    AddNameLookup(ConstString(name_cstr), name_type_mask);
+    AddNameLookup(name_cstr, name_type_mask);
   }
 }
 
@@ -54,7 +53,7 @@ BreakpointResolverName::BreakpointResolverName(
       m_match_type(Breakpoint::Exact), m_language(language),
       m_skip_prologue(skip_prologue) {
   for (size_t i = 0; i < num_names; i++) {
-    AddNameLookup(ConstString(names[i]), name_type_mask);
+    AddNameLookup(names[i], name_type_mask);
   }
 }
 
@@ -66,7 +65,7 @@ BreakpointResolverName::BreakpointResolverName(
       m_match_type(Breakpoint::Exact), m_language(language),
       m_skip_prologue(skip_prologue) {
   for (const std::string &name : names) {
-    AddNameLookup(ConstString(name.c_str(), name.size()), name_type_mask);
+    AddNameLookup(name, name_type_mask);
   }
 }
 
@@ -181,7 +180,7 @@ BreakpointResolverSP BreakpointResolverName::CreateFromStructuredData(
             Breakpoint::MatchType::Exact, offset,
             /*offset_is_insn_count = */ false, skip_prologue);
     for (size_t i = 1; i < num_elem; i++) {
-      resolver_sp->AddNameLookup(ConstString(names[i]), name_masks[i]);
+      resolver_sp->AddNameLookup(names[i], name_masks[i]);
     }
     return resolver_sp;
 }
@@ -197,8 +196,8 @@ StructuredData::ObjectSP BreakpointResolverName::SerializeToStructuredData() {
     StructuredData::ArraySP names_sp(new StructuredData::Array());
     StructuredData::ArraySP name_masks_sp(new StructuredData::Array());
     for (auto lookup : m_lookups) {
-      names_sp->AddItem(std::make_shared<StructuredData::String>(
-          lookup.GetName().GetStringRef()));
+      names_sp->AddItem(
+          std::make_shared<StructuredData::String>(lookup.GetName()));
       name_masks_sp->AddItem(std::make_shared<StructuredData::UnsignedInteger>(
           lookup.GetNameTypeMask()));
     }
@@ -215,7 +214,7 @@ StructuredData::ObjectSP BreakpointResolverName::SerializeToStructuredData() {
   return WrapOptionsDict(options_dict_sp);
 }
 
-void BreakpointResolverName::AddNameLookup(ConstString name,
+void BreakpointResolverName::AddNameLookup(llvm::StringRef name,
                                            FunctionNameType name_type_mask) {
   std::vector<Module::LookupInfo> infos =
       Module::LookupInfo::MakeLookupInfos(name, name_type_mask, m_language);
@@ -287,8 +286,7 @@ BreakpointResolverName::SearchCallback(SearchFilter &filter,
     }
     break;
   case Breakpoint::Glob:
-    if (log)
-      log->Warning("glob is not supported yet.");
+    LLDB_LOG(log, "warning: glob is not supported yet.");
     break;
   }
 
@@ -339,24 +337,22 @@ BreakpointResolverName::SearchCallback(SearchFilter &filter,
       if (m_skip_prologue && break_addr.IsValid()) {
         const uint32_t prologue_byte_size = sc.function->GetPrologueByteSize();
         if (prologue_byte_size)
-          break_addr.SetOffset(break_addr.GetOffset() + prologue_byte_size);
+          break_addr.Slide(prologue_byte_size);
       }
     } else if (sc.symbol) {
-      if (sc.symbol->GetType() == eSymbolTypeReExported) {
-        const Symbol *actual_symbol =
-            sc.symbol->ResolveReExportedSymbol(breakpoint.GetTarget());
-        if (actual_symbol) {
-          is_reexported = true;
-          break_addr = actual_symbol->GetAddress();
-        }
-      } else {
+      const Symbol *actual_symbol = sc.symbol->ResolveReExportedSymbol(
+          breakpoint.GetTarget(), sc.module_sp);
+      if (actual_symbol) {
+        is_reexported = true;
+        break_addr = actual_symbol->GetAddress();
+      } else if (sc.symbol->GetType() != eSymbolTypeReExported) {
         break_addr = sc.symbol->GetAddress();
       }
 
       if (m_skip_prologue && break_addr.IsValid()) {
         const uint32_t prologue_byte_size = sc.symbol->GetPrologueByteSize();
         if (prologue_byte_size)
-          break_addr.SetOffset(break_addr.GetOffset() + prologue_byte_size);
+          break_addr.Slide(prologue_byte_size);
         else {
           const Architecture *arch =
               breakpoint.GetTarget().GetArchitecturePlugin();
@@ -398,21 +394,20 @@ void BreakpointResolverName::GetDescription(Stream *s) {
     // Since there may be many lookups objects for the same name breakpoint (one
     // per language available), unique them by name, and operate on those unique
     // names.
-    std::vector<ConstString> unique_lookups;
+    std::vector<llvm::StringRef> unique_lookups;
     for (auto &lookup : m_lookups) {
       if (!llvm::is_contained(unique_lookups, lookup.GetName()))
         unique_lookups.push_back(lookup.GetName());
     }
     if (unique_lookups.size() == 1)
-      s->Printf("name = '%s'", unique_lookups[0].GetCString());
+      s->Format("name = '{0}'", unique_lookups[0]);
     else {
       size_t num_names = unique_lookups.size();
-      s->Printf("names = {");
+      s->PutCString("names = {");
       for (size_t i = 0; i < num_names; i++) {
-        s->Printf("%s'%s'", (i == 0 ? "" : ", "),
-                  unique_lookups[i].GetCString());
+        s->Format("{0}'{1}'", (i == 0 ? "" : ", "), unique_lookups[i]);
       }
-      s->Printf("}");
+      s->PutCString("}");
     }
   }
   if (m_language != eLanguageTypeUnknown) {

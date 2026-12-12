@@ -1191,118 +1191,36 @@ entry:
 }
 
 define <3 x double> @stofp_v3i64_v3f64(<3 x i64> %a) {
-; CHECK-NOFP16-SD-LABEL: stofp_v3i64_v3f64:
-; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NOFP16-SD-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-NOFP16-SD-NEXT:    scvtf v2.2d, v2.2d
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-SD-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-NOFP16-SD-NEXT:    ret
-;
-; CHECK-FP16-SD-LABEL: stofp_v3i64_v3f64:
-; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-FP16-SD-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-FP16-SD-NEXT:    scvtf v2.2d, v2.2d
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-SD-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-FP16-SD-NEXT:    ret
-;
-; CHECK-NOFP16-GI-LABEL: stofp_v3i64_v3f64:
-; CHECK-NOFP16-GI:       // %bb.0: // %entry
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-NOFP16-GI-NEXT:    scvtf v2.2d, v2.2d
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-GI-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-NOFP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-GI-NEXT:    ret
-;
-; CHECK-FP16-GI-LABEL: stofp_v3i64_v3f64:
-; CHECK-FP16-GI:       // %bb.0: // %entry
-; CHECK-FP16-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-FP16-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-FP16-GI-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-FP16-GI-NEXT:    scvtf v2.2d, v2.2d
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-GI-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-FP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-FP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-GI-NEXT:    ret
+; CHECK-LABEL: stofp_v3i64_v3f64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    scvtf v2.2d, v2.2d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-NEXT:    scvtf v0.2d, v0.2d
+; CHECK-NEXT:    mov d1, v0.d[1]
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-NEXT:    ret
 entry:
   %c = sitofp <3 x i64> %a to <3 x double>
   ret <3 x double> %c
 }
 
 define <3 x double> @utofp_v3i64_v3f64(<3 x i64> %a) {
-; CHECK-NOFP16-SD-LABEL: utofp_v3i64_v3f64:
-; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NOFP16-SD-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-NOFP16-SD-NEXT:    ucvtf v2.2d, v2.2d
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-NOFP16-SD-NEXT:    ret
-;
-; CHECK-FP16-SD-LABEL: utofp_v3i64_v3f64:
-; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-FP16-SD-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-FP16-SD-NEXT:    ucvtf v2.2d, v2.2d
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-FP16-SD-NEXT:    ret
-;
-; CHECK-NOFP16-GI-LABEL: utofp_v3i64_v3f64:
-; CHECK-NOFP16-GI:       // %bb.0: // %entry
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-NOFP16-GI-NEXT:    ucvtf v2.2d, v2.2d
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-GI-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-NOFP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-GI-NEXT:    ret
-;
-; CHECK-FP16-GI-LABEL: utofp_v3i64_v3f64:
-; CHECK-FP16-GI:       // %bb.0: // %entry
-; CHECK-FP16-GI-NEXT:    // kill: def $d0 killed $d0 def $q0
-; CHECK-FP16-GI-NEXT:    // kill: def $d1 killed $d1 def $q1
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 def $q2
-; CHECK-FP16-GI-NEXT:    mov v0.d[1], v1.d[0]
-; CHECK-FP16-GI-NEXT:    ucvtf v2.2d, v2.2d
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-GI-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-FP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-FP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-GI-NEXT:    ret
+; CHECK-LABEL: utofp_v3i64_v3f64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NEXT:    // kill: def $d1 killed $d1 def $q1
+; CHECK-NEXT:    // kill: def $d2 killed $d2 def $q2
+; CHECK-NEXT:    mov v0.d[1], v1.d[0]
+; CHECK-NEXT:    ucvtf v2.2d, v2.2d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-NEXT:    ucvtf v0.2d, v0.2d
+; CHECK-NEXT:    mov d1, v0.d[1]
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-NEXT:    ret
 entry:
   %c = uitofp <3 x i64> %a to <3 x double>
   ret <3 x double> %c
@@ -1353,102 +1271,32 @@ entry:
 }
 
 define <3 x double> @stofp_v3i32_v3f64(<3 x i32> %a) {
-; CHECK-NOFP16-SD-LABEL: stofp_v3i32_v3f64:
-; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    sshll v1.2d, v0.2s, #0
-; CHECK-NOFP16-SD-NEXT:    sshll2 v0.2d, v0.4s, #0
-; CHECK-NOFP16-SD-NEXT:    scvtf v3.2d, v1.2d
-; CHECK-NOFP16-SD-NEXT:    scvtf v2.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-SD-NEXT:    fmov d0, d3
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v3.16b, v3.16b, #8
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-NOFP16-SD-NEXT:    ret
-;
-; CHECK-FP16-SD-LABEL: stofp_v3i32_v3f64:
-; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    sshll v1.2d, v0.2s, #0
-; CHECK-FP16-SD-NEXT:    sshll2 v0.2d, v0.4s, #0
-; CHECK-FP16-SD-NEXT:    scvtf v3.2d, v1.2d
-; CHECK-FP16-SD-NEXT:    scvtf v2.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-SD-NEXT:    fmov d0, d3
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v3.16b, v3.16b, #8
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-FP16-SD-NEXT:    ret
-;
-; CHECK-NOFP16-GI-LABEL: stofp_v3i32_v3f64:
-; CHECK-NOFP16-GI:       // %bb.0: // %entry
-; CHECK-NOFP16-GI-NEXT:    sshll v1.2d, v0.2s, #0
-; CHECK-NOFP16-GI-NEXT:    sshll2 v0.2d, v0.4s, #0
-; CHECK-NOFP16-GI-NEXT:    scvtf v3.2d, v1.2d
-; CHECK-NOFP16-GI-NEXT:    scvtf v2.2d, v0.2d
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-GI-NEXT:    mov d1, v3.d[1]
-; CHECK-NOFP16-GI-NEXT:    fmov d0, d3
-; CHECK-NOFP16-GI-NEXT:    ret
-;
-; CHECK-FP16-GI-LABEL: stofp_v3i32_v3f64:
-; CHECK-FP16-GI:       // %bb.0: // %entry
-; CHECK-FP16-GI-NEXT:    sshll v1.2d, v0.2s, #0
-; CHECK-FP16-GI-NEXT:    sshll2 v0.2d, v0.4s, #0
-; CHECK-FP16-GI-NEXT:    scvtf v3.2d, v1.2d
-; CHECK-FP16-GI-NEXT:    scvtf v2.2d, v0.2d
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-GI-NEXT:    mov d1, v3.d[1]
-; CHECK-FP16-GI-NEXT:    fmov d0, d3
-; CHECK-FP16-GI-NEXT:    ret
+; CHECK-LABEL: stofp_v3i32_v3f64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    sshll v1.2d, v0.2s, #0
+; CHECK-NEXT:    sshll2 v0.2d, v0.4s, #0
+; CHECK-NEXT:    scvtf v3.2d, v1.2d
+; CHECK-NEXT:    scvtf v2.2d, v0.2d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-NEXT:    mov d1, v3.d[1]
+; CHECK-NEXT:    fmov d0, d3
+; CHECK-NEXT:    ret
 entry:
   %c = sitofp <3 x i32> %a to <3 x double>
   ret <3 x double> %c
 }
 
 define <3 x double> @utofp_v3i32_v3f64(<3 x i32> %a) {
-; CHECK-NOFP16-SD-LABEL: utofp_v3i32_v3f64:
-; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ushll v1.2d, v0.2s, #0
-; CHECK-NOFP16-SD-NEXT:    ushll2 v0.2d, v0.4s, #0
-; CHECK-NOFP16-SD-NEXT:    ucvtf v3.2d, v1.2d
-; CHECK-NOFP16-SD-NEXT:    ucvtf v2.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-SD-NEXT:    fmov d0, d3
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v3.16b, v3.16b, #8
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-NOFP16-SD-NEXT:    ret
-;
-; CHECK-FP16-SD-LABEL: utofp_v3i32_v3f64:
-; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ushll v1.2d, v0.2s, #0
-; CHECK-FP16-SD-NEXT:    ushll2 v0.2d, v0.4s, #0
-; CHECK-FP16-SD-NEXT:    ucvtf v3.2d, v1.2d
-; CHECK-FP16-SD-NEXT:    ucvtf v2.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-SD-NEXT:    fmov d0, d3
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v3.16b, v3.16b, #8
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-FP16-SD-NEXT:    ret
-;
-; CHECK-NOFP16-GI-LABEL: utofp_v3i32_v3f64:
-; CHECK-NOFP16-GI:       // %bb.0: // %entry
-; CHECK-NOFP16-GI-NEXT:    ushll v1.2d, v0.2s, #0
-; CHECK-NOFP16-GI-NEXT:    ushll2 v0.2d, v0.4s, #0
-; CHECK-NOFP16-GI-NEXT:    ucvtf v3.2d, v1.2d
-; CHECK-NOFP16-GI-NEXT:    ucvtf v2.2d, v0.2d
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-GI-NEXT:    mov d1, v3.d[1]
-; CHECK-NOFP16-GI-NEXT:    fmov d0, d3
-; CHECK-NOFP16-GI-NEXT:    ret
-;
-; CHECK-FP16-GI-LABEL: utofp_v3i32_v3f64:
-; CHECK-FP16-GI:       // %bb.0: // %entry
-; CHECK-FP16-GI-NEXT:    ushll v1.2d, v0.2s, #0
-; CHECK-FP16-GI-NEXT:    ushll2 v0.2d, v0.4s, #0
-; CHECK-FP16-GI-NEXT:    ucvtf v3.2d, v1.2d
-; CHECK-FP16-GI-NEXT:    ucvtf v2.2d, v0.2d
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-GI-NEXT:    mov d1, v3.d[1]
-; CHECK-FP16-GI-NEXT:    fmov d0, d3
-; CHECK-FP16-GI-NEXT:    ret
+; CHECK-LABEL: utofp_v3i32_v3f64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    ushll v1.2d, v0.2s, #0
+; CHECK-NEXT:    ushll2 v0.2d, v0.4s, #0
+; CHECK-NEXT:    ucvtf v3.2d, v1.2d
+; CHECK-NEXT:    ucvtf v2.2d, v0.2d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-NEXT:    mov d1, v3.d[1]
+; CHECK-NEXT:    fmov d0, d3
+; CHECK-NEXT:    ret
 entry:
   %c = uitofp <3 x i32> %a to <3 x double>
   ret <3 x double> %c
@@ -1709,110 +1557,34 @@ entry:
 }
 
 define <3 x double> @stofp_v3i16_v3f64(<3 x i16> %a) {
-; CHECK-NOFP16-SD-LABEL: stofp_v3i16_v3f64:
-; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    sshll v1.4s, v0.4h, #0
-; CHECK-NOFP16-SD-NEXT:    sshll v0.2d, v1.2s, #0
-; CHECK-NOFP16-SD-NEXT:    sshll2 v1.2d, v1.4s, #0
-; CHECK-NOFP16-SD-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    scvtf v2.2d, v1.2d
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-NOFP16-SD-NEXT:    ret
-;
-; CHECK-FP16-SD-LABEL: stofp_v3i16_v3f64:
-; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    sshll v1.4s, v0.4h, #0
-; CHECK-FP16-SD-NEXT:    sshll v0.2d, v1.2s, #0
-; CHECK-FP16-SD-NEXT:    sshll2 v1.2d, v1.4s, #0
-; CHECK-FP16-SD-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    scvtf v2.2d, v1.2d
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-FP16-SD-NEXT:    ret
-;
-; CHECK-NOFP16-GI-LABEL: stofp_v3i16_v3f64:
-; CHECK-NOFP16-GI:       // %bb.0: // %entry
-; CHECK-NOFP16-GI-NEXT:    sshll v1.4s, v0.4h, #0
-; CHECK-NOFP16-GI-NEXT:    sshll v0.2d, v1.2s, #0
-; CHECK-NOFP16-GI-NEXT:    sshll2 v1.2d, v1.4s, #0
-; CHECK-NOFP16-GI-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-NOFP16-GI-NEXT:    scvtf v2.2d, v1.2d
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-GI-NEXT:    ret
-;
-; CHECK-FP16-GI-LABEL: stofp_v3i16_v3f64:
-; CHECK-FP16-GI:       // %bb.0: // %entry
-; CHECK-FP16-GI-NEXT:    sshll v1.4s, v0.4h, #0
-; CHECK-FP16-GI-NEXT:    sshll v0.2d, v1.2s, #0
-; CHECK-FP16-GI-NEXT:    sshll2 v1.2d, v1.4s, #0
-; CHECK-FP16-GI-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-FP16-GI-NEXT:    scvtf v2.2d, v1.2d
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-FP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-GI-NEXT:    ret
+; CHECK-LABEL: stofp_v3i16_v3f64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    sshll v1.4s, v0.4h, #0
+; CHECK-NEXT:    sshll v0.2d, v1.2s, #0
+; CHECK-NEXT:    sshll2 v1.2d, v1.4s, #0
+; CHECK-NEXT:    scvtf v0.2d, v0.2d
+; CHECK-NEXT:    scvtf v2.2d, v1.2d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-NEXT:    mov d1, v0.d[1]
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-NEXT:    ret
 entry:
   %c = sitofp <3 x i16> %a to <3 x double>
   ret <3 x double> %c
 }
 
 define <3 x double> @utofp_v3i16_v3f64(<3 x i16> %a) {
-; CHECK-NOFP16-SD-LABEL: utofp_v3i16_v3f64:
-; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ushll v1.4s, v0.4h, #0
-; CHECK-NOFP16-SD-NEXT:    ushll v0.2d, v1.2s, #0
-; CHECK-NOFP16-SD-NEXT:    ushll2 v1.2d, v1.4s, #0
-; CHECK-NOFP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    ucvtf v2.2d, v1.2d
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-NOFP16-SD-NEXT:    ret
-;
-; CHECK-FP16-SD-LABEL: utofp_v3i16_v3f64:
-; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ushll v1.4s, v0.4h, #0
-; CHECK-FP16-SD-NEXT:    ushll v0.2d, v1.2s, #0
-; CHECK-FP16-SD-NEXT:    ushll2 v1.2d, v1.4s, #0
-; CHECK-FP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    ucvtf v2.2d, v1.2d
-; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
-; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
-; CHECK-FP16-SD-NEXT:    ret
-;
-; CHECK-NOFP16-GI-LABEL: utofp_v3i16_v3f64:
-; CHECK-NOFP16-GI:       // %bb.0: // %entry
-; CHECK-NOFP16-GI-NEXT:    ushll v1.4s, v0.4h, #0
-; CHECK-NOFP16-GI-NEXT:    ushll v0.2d, v1.2s, #0
-; CHECK-NOFP16-GI-NEXT:    ushll2 v1.2d, v1.4s, #0
-; CHECK-NOFP16-GI-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-NOFP16-GI-NEXT:    ucvtf v2.2d, v1.2d
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-NOFP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-GI-NEXT:    ret
-;
-; CHECK-FP16-GI-LABEL: utofp_v3i16_v3f64:
-; CHECK-FP16-GI:       // %bb.0: // %entry
-; CHECK-FP16-GI-NEXT:    ushll v1.4s, v0.4h, #0
-; CHECK-FP16-GI-NEXT:    ushll v0.2d, v1.2s, #0
-; CHECK-FP16-GI-NEXT:    ushll2 v1.2d, v1.4s, #0
-; CHECK-FP16-GI-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-FP16-GI-NEXT:    ucvtf v2.2d, v1.2d
-; CHECK-FP16-GI-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-GI-NEXT:    mov d1, v0.d[1]
-; CHECK-FP16-GI-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-GI-NEXT:    ret
+; CHECK-LABEL: utofp_v3i16_v3f64:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    ushll v1.4s, v0.4h, #0
+; CHECK-NEXT:    ushll v0.2d, v1.2s, #0
+; CHECK-NEXT:    ushll2 v1.2d, v1.4s, #0
+; CHECK-NEXT:    ucvtf v0.2d, v0.2d
+; CHECK-NEXT:    ucvtf v2.2d, v1.2d
+; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
+; CHECK-NEXT:    mov d1, v0.d[1]
+; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-NEXT:    ret
 entry:
   %c = uitofp <3 x i16> %a to <3 x double>
   ret <3 x double> %c
@@ -2313,9 +2085,8 @@ define <3 x double> @stofp_v3i8_v3f64(<3 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-NOFP16-SD-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
 ; CHECK-FP16-SD-LABEL: stofp_v3i8_v3f64:
@@ -2332,9 +2103,8 @@ define <3 x double> @stofp_v3i8_v3f64(<3 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-FP16-SD-NEXT:    scvtf v0.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-NOFP16-GI-LABEL: stofp_v3i8_v3f64:
@@ -2399,9 +2169,8 @@ define <3 x double> @utofp_v3i8_v3f64(<3 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v0.2d, v0.2d
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v2.2d, v1.2d
 ; CHECK-NOFP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NOFP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
 ; CHECK-FP16-SD-LABEL: utofp_v3i8_v3f64:
@@ -2417,18 +2186,16 @@ define <3 x double> @utofp_v3i8_v3f64(<3 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    ucvtf v0.2d, v0.2d
 ; CHECK-FP16-SD-NEXT:    ucvtf v2.2d, v1.2d
 ; CHECK-FP16-SD-NEXT:    // kill: def $d2 killed $d2 killed $q2
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-FP16-SD-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-NOFP16-GI-LABEL: utofp_v3i8_v3f64:
 ; CHECK-NOFP16-GI:       // %bb.0: // %entry
 ; CHECK-NOFP16-GI-NEXT:    fmov s0, w0
-; CHECK-NOFP16-GI-NEXT:    movi d1, #0xff00ff00ff00ff
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
-; CHECK-NOFP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
+; CHECK-NOFP16-GI-NEXT:    bic v0.4h, #255, lsl #8
 ; CHECK-NOFP16-GI-NEXT:    umov w8, v0.h[0]
 ; CHECK-NOFP16-GI-NEXT:    umov w9, v0.h[1]
 ; CHECK-NOFP16-GI-NEXT:    fmov d1, x8
@@ -2447,10 +2214,9 @@ define <3 x double> @utofp_v3i8_v3f64(<3 x i8> %a) {
 ; CHECK-FP16-GI-LABEL: utofp_v3i8_v3f64:
 ; CHECK-FP16-GI:       // %bb.0: // %entry
 ; CHECK-FP16-GI-NEXT:    fmov s0, w0
-; CHECK-FP16-GI-NEXT:    movi d1, #0xff00ff00ff00ff
 ; CHECK-FP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-FP16-GI-NEXT:    mov v0.h[2], w2
-; CHECK-FP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
+; CHECK-FP16-GI-NEXT:    bic v0.4h, #255, lsl #8
 ; CHECK-FP16-GI-NEXT:    umov w8, v0.h[0]
 ; CHECK-FP16-GI-NEXT:    umov w9, v0.h[1]
 ; CHECK-FP16-GI-NEXT:    fmov d1, x8
@@ -2474,7 +2240,7 @@ define <4 x double> @stofp_v4i8_v4f64(<4 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: stofp_v4i8_v4f64:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
 ; CHECK-NOFP16-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    shl v0.2s, v0.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshr v0.2s, v0.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v1.2s, v1.2s, #24
@@ -2488,7 +2254,7 @@ define <4 x double> @stofp_v4i8_v4f64(<4 x i8> %a) {
 ; CHECK-FP16-SD-LABEL: stofp_v4i8_v4f64:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
 ; CHECK-FP16-SD-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    shl v0.2s, v0.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshr v0.2s, v0.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v1.2s, v1.2s, #24
@@ -2534,7 +2300,7 @@ define <4 x double> @utofp_v4i8_v4f64(<4 x i8> %a) {
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
 ; CHECK-NOFP16-SD-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-SD-NEXT:    movi d1, #0x0000ff000000ff
-; CHECK-NOFP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d2, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-NOFP16-SD-NEXT:    and v1.8b, v2.8b, v1.8b
 ; CHECK-NOFP16-SD-NEXT:    ushll v0.2d, v0.2s, #0
@@ -2547,7 +2313,7 @@ define <4 x double> @utofp_v4i8_v4f64(<4 x i8> %a) {
 ; CHECK-FP16-SD:       // %bb.0: // %entry
 ; CHECK-FP16-SD-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-FP16-SD-NEXT:    movi d1, #0x0000ff000000ff
-; CHECK-FP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d2, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    and v0.8b, v0.8b, v1.8b
 ; CHECK-FP16-SD-NEXT:    and v1.8b, v2.8b, v1.8b
 ; CHECK-FP16-SD-NEXT:    ushll v0.2d, v0.2s, #0
@@ -2767,7 +2533,7 @@ entry:
 define <16 x double> @stofp_v16i8_v16f64(<16 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: stofp_v16i8_v16f64:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    mov b2, v0.b[0]
 ; CHECK-NOFP16-SD-NEXT:    mov b3, v0.b[2]
 ; CHECK-NOFP16-SD-NEXT:    mov b4, v0.b[4]
@@ -2820,7 +2586,7 @@ define <16 x double> @stofp_v16i8_v16f64(<16 x i8> %a) {
 ;
 ; CHECK-FP16-SD-LABEL: stofp_v16i8_v16f64:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    mov b2, v0.b[0]
 ; CHECK-FP16-SD-NEXT:    mov b3, v0.b[2]
 ; CHECK-FP16-SD-NEXT:    mov b4, v0.b[4]
@@ -2930,7 +2696,7 @@ entry:
 define <16 x double> @utofp_v16i8_v16f64(<16 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: utofp_v16i8_v16f64:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d2, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    mov b3, v0.b[0]
 ; CHECK-NOFP16-SD-NEXT:    mov b4, v0.b[2]
 ; CHECK-NOFP16-SD-NEXT:    mov b5, v0.b[4]
@@ -2976,7 +2742,7 @@ define <16 x double> @utofp_v16i8_v16f64(<16 x i8> %a) {
 ;
 ; CHECK-FP16-SD-LABEL: utofp_v16i8_v16f64:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d2, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    mov b3, v0.b[0]
 ; CHECK-FP16-SD-NEXT:    mov b4, v0.b[2]
 ; CHECK-FP16-SD-NEXT:    mov b5, v0.b[4]
@@ -3079,7 +2845,7 @@ entry:
 define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: stofp_v32i8_v32f64:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ext v3.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d2, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    mov b5, v1.b[6]
 ; CHECK-NOFP16-SD-NEXT:    mov b17, v1.b[4]
 ; CHECK-NOFP16-SD-NEXT:    mov b20, v1.b[2]
@@ -3087,11 +2853,11 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    mov b18, v0.b[0]
 ; CHECK-NOFP16-SD-NEXT:    mov b19, v0.b[6]
 ; CHECK-NOFP16-SD-NEXT:    mov b22, v0.b[4]
-; CHECK-NOFP16-SD-NEXT:    ext v16.16b, v1.16b, v1.16b, #8
-; CHECK-NOFP16-SD-NEXT:    mov b2, v3.b[0]
-; CHECK-NOFP16-SD-NEXT:    mov b4, v3.b[2]
-; CHECK-NOFP16-SD-NEXT:    mov b6, v3.b[4]
-; CHECK-NOFP16-SD-NEXT:    mov b7, v3.b[6]
+; CHECK-NOFP16-SD-NEXT:    mov d16, v1.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov b3, v2.b[0]
+; CHECK-NOFP16-SD-NEXT:    mov b4, v2.b[2]
+; CHECK-NOFP16-SD-NEXT:    mov b6, v2.b[4]
+; CHECK-NOFP16-SD-NEXT:    mov b7, v2.b[6]
 ; CHECK-NOFP16-SD-NEXT:    mov v5.b[4], v1.b[7]
 ; CHECK-NOFP16-SD-NEXT:    mov v17.b[4], v1.b[5]
 ; CHECK-NOFP16-SD-NEXT:    mov v20.b[4], v1.b[3]
@@ -3100,11 +2866,11 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    mov v22.b[4], v0.b[5]
 ; CHECK-NOFP16-SD-NEXT:    mov v18.b[4], v0.b[1]
 ; CHECK-NOFP16-SD-NEXT:    mov b23, v16.b[0]
-; CHECK-NOFP16-SD-NEXT:    mov v2.b[4], v3.b[1]
-; CHECK-NOFP16-SD-NEXT:    mov v4.b[4], v3.b[3]
-; CHECK-NOFP16-SD-NEXT:    mov v6.b[4], v3.b[5]
-; CHECK-NOFP16-SD-NEXT:    mov v7.b[4], v3.b[7]
-; CHECK-NOFP16-SD-NEXT:    mov b3, v0.b[2]
+; CHECK-NOFP16-SD-NEXT:    mov v3.b[4], v2.b[1]
+; CHECK-NOFP16-SD-NEXT:    mov v4.b[4], v2.b[3]
+; CHECK-NOFP16-SD-NEXT:    mov v6.b[4], v2.b[5]
+; CHECK-NOFP16-SD-NEXT:    mov v7.b[4], v2.b[7]
+; CHECK-NOFP16-SD-NEXT:    mov b2, v0.b[2]
 ; CHECK-NOFP16-SD-NEXT:    shl v5.2s, v5.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v17.2s, v17.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v20.2s, v20.2s, #24
@@ -3113,10 +2879,10 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    shl v18.2s, v18.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v19.2s, v19.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshr v5.2s, v5.2s, #24
-; CHECK-NOFP16-SD-NEXT:    shl v1.2s, v2.2s, #24
-; CHECK-NOFP16-SD-NEXT:    shl v2.2s, v4.2s, #24
+; CHECK-NOFP16-SD-NEXT:    shl v1.2s, v3.2s, #24
+; CHECK-NOFP16-SD-NEXT:    shl v3.2s, v4.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshr v17.2s, v17.2s, #24
-; CHECK-NOFP16-SD-NEXT:    mov v3.b[4], v0.b[3]
+; CHECK-NOFP16-SD-NEXT:    mov v2.b[4], v0.b[3]
 ; CHECK-NOFP16-SD-NEXT:    shl v0.2s, v21.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v4.2s, v6.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v6.2s, v7.2s, #24
@@ -3127,7 +2893,7 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    sshll v17.2d, v17.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    sshr v0.2s, v0.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v22.2s, v22.2s, #24
-; CHECK-NOFP16-SD-NEXT:    shl v3.2s, v3.2s, #24
+; CHECK-NOFP16-SD-NEXT:    shl v2.2s, v2.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    mov v24.b[4], v16.b[5]
 ; CHECK-NOFP16-SD-NEXT:    sshr v19.2s, v19.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    scvtf v5.2d, v5.2d
@@ -3136,29 +2902,29 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    scvtf v17.2d, v17.2d
 ; CHECK-NOFP16-SD-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    mov v21.b[4], v16.b[7]
-; CHECK-NOFP16-SD-NEXT:    sshr v3.2s, v3.2s, #24
+; CHECK-NOFP16-SD-NEXT:    sshr v2.2s, v2.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshr v16.2s, v22.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshll v19.2d, v19.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    scvtf v20.2d, v20.2d
 ; CHECK-NOFP16-SD-NEXT:    shl v22.2s, v24.2s, #24
-; CHECK-NOFP16-SD-NEXT:    sshr v6.2s, v6.2s, #24
+; CHECK-NOFP16-SD-NEXT:    sshr v3.2s, v3.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    scvtf v0.2d, v0.2d
 ; CHECK-NOFP16-SD-NEXT:    shl v7.2s, v7.2s, #24
-; CHECK-NOFP16-SD-NEXT:    sshr v4.2s, v4.2s, #24
+; CHECK-NOFP16-SD-NEXT:    sshr v6.2s, v6.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    stp q17, q5, [x8, #160]
 ; CHECK-NOFP16-SD-NEXT:    sshr v5.2s, v18.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    shl v17.2s, v23.2s, #24
-; CHECK-NOFP16-SD-NEXT:    sshll v3.2d, v3.2s, #0
+; CHECK-NOFP16-SD-NEXT:    sshll v2.2d, v2.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    sshll v16.2d, v16.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    shl v21.2s, v21.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    scvtf v19.2d, v19.2d
-; CHECK-NOFP16-SD-NEXT:    sshr v2.2s, v2.2s, #24
+; CHECK-NOFP16-SD-NEXT:    sshr v4.2s, v4.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshr v1.2s, v1.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    stp q0, q20, [x8, #128]
 ; CHECK-NOFP16-SD-NEXT:    sshll v5.2d, v5.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    sshr v0.2s, v7.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshr v7.2s, v17.2s, #24
-; CHECK-NOFP16-SD-NEXT:    scvtf v3.2d, v3.2d
+; CHECK-NOFP16-SD-NEXT:    scvtf v2.2d, v2.2d
 ; CHECK-NOFP16-SD-NEXT:    scvtf v16.2d, v16.2d
 ; CHECK-NOFP16-SD-NEXT:    sshr v18.2s, v21.2s, #24
 ; CHECK-NOFP16-SD-NEXT:    sshr v20.2s, v22.2s, #24
@@ -3167,29 +2933,29 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    sshll v4.2d, v4.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    sshll v7.2d, v7.2s, #0
-; CHECK-NOFP16-SD-NEXT:    sshll v2.2d, v2.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    sshll v1.2d, v1.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    stp q16, q19, [x8, #32]
 ; CHECK-NOFP16-SD-NEXT:    sshll v17.2d, v18.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    sshll v16.2d, v20.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    scvtf v0.2d, v0.2d
 ; CHECK-NOFP16-SD-NEXT:    scvtf v4.2d, v4.2d
-; CHECK-NOFP16-SD-NEXT:    stp q5, q3, [x8]
+; CHECK-NOFP16-SD-NEXT:    stp q5, q2, [x8]
+; CHECK-NOFP16-SD-NEXT:    sshll v2.2d, v3.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    scvtf v3.2d, v7.2d
-; CHECK-NOFP16-SD-NEXT:    scvtf v5.2d, v6.2d
 ; CHECK-NOFP16-SD-NEXT:    scvtf v17.2d, v17.2d
 ; CHECK-NOFP16-SD-NEXT:    scvtf v16.2d, v16.2d
+; CHECK-NOFP16-SD-NEXT:    scvtf v5.2d, v6.2d
 ; CHECK-NOFP16-SD-NEXT:    scvtf v2.2d, v2.2d
-; CHECK-NOFP16-SD-NEXT:    stp q4, q5, [x8, #96]
 ; CHECK-NOFP16-SD-NEXT:    stp q3, q0, [x8, #192]
 ; CHECK-NOFP16-SD-NEXT:    scvtf v0.2d, v1.2d
+; CHECK-NOFP16-SD-NEXT:    stp q4, q5, [x8, #96]
 ; CHECK-NOFP16-SD-NEXT:    stp q16, q17, [x8, #224]
 ; CHECK-NOFP16-SD-NEXT:    stp q0, q2, [x8, #64]
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
 ; CHECK-FP16-SD-LABEL: stofp_v32i8_v32f64:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ext v3.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d2, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    mov b5, v1.b[6]
 ; CHECK-FP16-SD-NEXT:    mov b17, v1.b[4]
 ; CHECK-FP16-SD-NEXT:    mov b20, v1.b[2]
@@ -3197,11 +2963,11 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    mov b18, v0.b[0]
 ; CHECK-FP16-SD-NEXT:    mov b19, v0.b[6]
 ; CHECK-FP16-SD-NEXT:    mov b22, v0.b[4]
-; CHECK-FP16-SD-NEXT:    ext v16.16b, v1.16b, v1.16b, #8
-; CHECK-FP16-SD-NEXT:    mov b2, v3.b[0]
-; CHECK-FP16-SD-NEXT:    mov b4, v3.b[2]
-; CHECK-FP16-SD-NEXT:    mov b6, v3.b[4]
-; CHECK-FP16-SD-NEXT:    mov b7, v3.b[6]
+; CHECK-FP16-SD-NEXT:    mov d16, v1.d[1]
+; CHECK-FP16-SD-NEXT:    mov b3, v2.b[0]
+; CHECK-FP16-SD-NEXT:    mov b4, v2.b[2]
+; CHECK-FP16-SD-NEXT:    mov b6, v2.b[4]
+; CHECK-FP16-SD-NEXT:    mov b7, v2.b[6]
 ; CHECK-FP16-SD-NEXT:    mov v5.b[4], v1.b[7]
 ; CHECK-FP16-SD-NEXT:    mov v17.b[4], v1.b[5]
 ; CHECK-FP16-SD-NEXT:    mov v20.b[4], v1.b[3]
@@ -3210,11 +2976,11 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    mov v22.b[4], v0.b[5]
 ; CHECK-FP16-SD-NEXT:    mov v18.b[4], v0.b[1]
 ; CHECK-FP16-SD-NEXT:    mov b23, v16.b[0]
-; CHECK-FP16-SD-NEXT:    mov v2.b[4], v3.b[1]
-; CHECK-FP16-SD-NEXT:    mov v4.b[4], v3.b[3]
-; CHECK-FP16-SD-NEXT:    mov v6.b[4], v3.b[5]
-; CHECK-FP16-SD-NEXT:    mov v7.b[4], v3.b[7]
-; CHECK-FP16-SD-NEXT:    mov b3, v0.b[2]
+; CHECK-FP16-SD-NEXT:    mov v3.b[4], v2.b[1]
+; CHECK-FP16-SD-NEXT:    mov v4.b[4], v2.b[3]
+; CHECK-FP16-SD-NEXT:    mov v6.b[4], v2.b[5]
+; CHECK-FP16-SD-NEXT:    mov v7.b[4], v2.b[7]
+; CHECK-FP16-SD-NEXT:    mov b2, v0.b[2]
 ; CHECK-FP16-SD-NEXT:    shl v5.2s, v5.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v17.2s, v17.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v20.2s, v20.2s, #24
@@ -3223,10 +2989,10 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    shl v18.2s, v18.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v19.2s, v19.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshr v5.2s, v5.2s, #24
-; CHECK-FP16-SD-NEXT:    shl v1.2s, v2.2s, #24
-; CHECK-FP16-SD-NEXT:    shl v2.2s, v4.2s, #24
+; CHECK-FP16-SD-NEXT:    shl v1.2s, v3.2s, #24
+; CHECK-FP16-SD-NEXT:    shl v3.2s, v4.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshr v17.2s, v17.2s, #24
-; CHECK-FP16-SD-NEXT:    mov v3.b[4], v0.b[3]
+; CHECK-FP16-SD-NEXT:    mov v2.b[4], v0.b[3]
 ; CHECK-FP16-SD-NEXT:    shl v0.2s, v21.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v4.2s, v6.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v6.2s, v7.2s, #24
@@ -3237,7 +3003,7 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    sshll v17.2d, v17.2s, #0
 ; CHECK-FP16-SD-NEXT:    sshr v0.2s, v0.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v22.2s, v22.2s, #24
-; CHECK-FP16-SD-NEXT:    shl v3.2s, v3.2s, #24
+; CHECK-FP16-SD-NEXT:    shl v2.2s, v2.2s, #24
 ; CHECK-FP16-SD-NEXT:    mov v24.b[4], v16.b[5]
 ; CHECK-FP16-SD-NEXT:    sshr v19.2s, v19.2s, #24
 ; CHECK-FP16-SD-NEXT:    scvtf v5.2d, v5.2d
@@ -3246,29 +3012,29 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    scvtf v17.2d, v17.2d
 ; CHECK-FP16-SD-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-FP16-SD-NEXT:    mov v21.b[4], v16.b[7]
-; CHECK-FP16-SD-NEXT:    sshr v3.2s, v3.2s, #24
+; CHECK-FP16-SD-NEXT:    sshr v2.2s, v2.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshr v16.2s, v22.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshll v19.2d, v19.2s, #0
 ; CHECK-FP16-SD-NEXT:    scvtf v20.2d, v20.2d
 ; CHECK-FP16-SD-NEXT:    shl v22.2s, v24.2s, #24
-; CHECK-FP16-SD-NEXT:    sshr v6.2s, v6.2s, #24
+; CHECK-FP16-SD-NEXT:    sshr v3.2s, v3.2s, #24
 ; CHECK-FP16-SD-NEXT:    scvtf v0.2d, v0.2d
 ; CHECK-FP16-SD-NEXT:    shl v7.2s, v7.2s, #24
-; CHECK-FP16-SD-NEXT:    sshr v4.2s, v4.2s, #24
+; CHECK-FP16-SD-NEXT:    sshr v6.2s, v6.2s, #24
 ; CHECK-FP16-SD-NEXT:    stp q17, q5, [x8, #160]
 ; CHECK-FP16-SD-NEXT:    sshr v5.2s, v18.2s, #24
 ; CHECK-FP16-SD-NEXT:    shl v17.2s, v23.2s, #24
-; CHECK-FP16-SD-NEXT:    sshll v3.2d, v3.2s, #0
+; CHECK-FP16-SD-NEXT:    sshll v2.2d, v2.2s, #0
 ; CHECK-FP16-SD-NEXT:    sshll v16.2d, v16.2s, #0
 ; CHECK-FP16-SD-NEXT:    shl v21.2s, v21.2s, #24
 ; CHECK-FP16-SD-NEXT:    scvtf v19.2d, v19.2d
-; CHECK-FP16-SD-NEXT:    sshr v2.2s, v2.2s, #24
+; CHECK-FP16-SD-NEXT:    sshr v4.2s, v4.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshr v1.2s, v1.2s, #24
 ; CHECK-FP16-SD-NEXT:    stp q0, q20, [x8, #128]
 ; CHECK-FP16-SD-NEXT:    sshll v5.2d, v5.2s, #0
 ; CHECK-FP16-SD-NEXT:    sshr v0.2s, v7.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshr v7.2s, v17.2s, #24
-; CHECK-FP16-SD-NEXT:    scvtf v3.2d, v3.2d
+; CHECK-FP16-SD-NEXT:    scvtf v2.2d, v2.2d
 ; CHECK-FP16-SD-NEXT:    scvtf v16.2d, v16.2d
 ; CHECK-FP16-SD-NEXT:    sshr v18.2s, v21.2s, #24
 ; CHECK-FP16-SD-NEXT:    sshr v20.2s, v22.2s, #24
@@ -3277,22 +3043,22 @@ define <32 x double> @stofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    sshll v0.2d, v0.2s, #0
 ; CHECK-FP16-SD-NEXT:    sshll v4.2d, v4.2s, #0
 ; CHECK-FP16-SD-NEXT:    sshll v7.2d, v7.2s, #0
-; CHECK-FP16-SD-NEXT:    sshll v2.2d, v2.2s, #0
 ; CHECK-FP16-SD-NEXT:    sshll v1.2d, v1.2s, #0
 ; CHECK-FP16-SD-NEXT:    stp q16, q19, [x8, #32]
 ; CHECK-FP16-SD-NEXT:    sshll v17.2d, v18.2s, #0
 ; CHECK-FP16-SD-NEXT:    sshll v16.2d, v20.2s, #0
 ; CHECK-FP16-SD-NEXT:    scvtf v0.2d, v0.2d
 ; CHECK-FP16-SD-NEXT:    scvtf v4.2d, v4.2d
-; CHECK-FP16-SD-NEXT:    stp q5, q3, [x8]
+; CHECK-FP16-SD-NEXT:    stp q5, q2, [x8]
+; CHECK-FP16-SD-NEXT:    sshll v2.2d, v3.2s, #0
 ; CHECK-FP16-SD-NEXT:    scvtf v3.2d, v7.2d
-; CHECK-FP16-SD-NEXT:    scvtf v5.2d, v6.2d
 ; CHECK-FP16-SD-NEXT:    scvtf v17.2d, v17.2d
 ; CHECK-FP16-SD-NEXT:    scvtf v16.2d, v16.2d
+; CHECK-FP16-SD-NEXT:    scvtf v5.2d, v6.2d
 ; CHECK-FP16-SD-NEXT:    scvtf v2.2d, v2.2d
-; CHECK-FP16-SD-NEXT:    stp q4, q5, [x8, #96]
 ; CHECK-FP16-SD-NEXT:    stp q3, q0, [x8, #192]
 ; CHECK-FP16-SD-NEXT:    scvtf v0.2d, v1.2d
+; CHECK-FP16-SD-NEXT:    stp q4, q5, [x8, #96]
 ; CHECK-FP16-SD-NEXT:    stp q16, q17, [x8, #224]
 ; CHECK-FP16-SD-NEXT:    stp q0, q2, [x8, #64]
 ; CHECK-FP16-SD-NEXT:    ret
@@ -3418,190 +3184,190 @@ define <32 x double> @utofp_v32i8_v32f64(<32 x i8> %a) {
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
 ; CHECK-NOFP16-SD-NEXT:    mov b6, v1.b[6]
 ; CHECK-NOFP16-SD-NEXT:    mov b7, v1.b[4]
-; CHECK-NOFP16-SD-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d5, v1.d[1]
 ; CHECK-NOFP16-SD-NEXT:    mov b16, v1.b[2]
 ; CHECK-NOFP16-SD-NEXT:    mov b17, v1.b[0]
 ; CHECK-NOFP16-SD-NEXT:    mov b19, v0.b[6]
 ; CHECK-NOFP16-SD-NEXT:    mov b20, v0.b[4]
-; CHECK-NOFP16-SD-NEXT:    movi d5, #0x0000ff000000ff
+; CHECK-NOFP16-SD-NEXT:    movi d3, #0x0000ff000000ff
 ; CHECK-NOFP16-SD-NEXT:    mov b24, v0.b[2]
 ; CHECK-NOFP16-SD-NEXT:    mov b25, v0.b[0]
-; CHECK-NOFP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d4, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    mov v6.b[4], v1.b[7]
 ; CHECK-NOFP16-SD-NEXT:    mov v7.b[4], v1.b[5]
-; CHECK-NOFP16-SD-NEXT:    mov b18, v3.b[0]
-; CHECK-NOFP16-SD-NEXT:    mov b21, v3.b[2]
-; CHECK-NOFP16-SD-NEXT:    mov b23, v3.b[4]
+; CHECK-NOFP16-SD-NEXT:    mov b18, v5.b[0]
+; CHECK-NOFP16-SD-NEXT:    mov b21, v5.b[2]
+; CHECK-NOFP16-SD-NEXT:    mov b23, v5.b[4]
 ; CHECK-NOFP16-SD-NEXT:    mov v16.b[4], v1.b[3]
 ; CHECK-NOFP16-SD-NEXT:    mov v17.b[4], v1.b[1]
-; CHECK-NOFP16-SD-NEXT:    mov b1, v3.b[6]
+; CHECK-NOFP16-SD-NEXT:    mov b1, v5.b[6]
 ; CHECK-NOFP16-SD-NEXT:    mov v19.b[4], v0.b[7]
 ; CHECK-NOFP16-SD-NEXT:    mov v20.b[4], v0.b[5]
 ; CHECK-NOFP16-SD-NEXT:    mov v24.b[4], v0.b[3]
 ; CHECK-NOFP16-SD-NEXT:    mov v25.b[4], v0.b[1]
-; CHECK-NOFP16-SD-NEXT:    and v6.8b, v6.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    and v7.8b, v7.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    mov v18.b[4], v3.b[1]
-; CHECK-NOFP16-SD-NEXT:    mov v21.b[4], v3.b[3]
-; CHECK-NOFP16-SD-NEXT:    mov v23.b[4], v3.b[5]
-; CHECK-NOFP16-SD-NEXT:    and v16.8b, v16.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    and v17.8b, v17.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    mov v1.b[4], v3.b[7]
-; CHECK-NOFP16-SD-NEXT:    and v3.8b, v19.8b, v5.8b
+; CHECK-NOFP16-SD-NEXT:    and v6.8b, v6.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    and v7.8b, v7.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    mov v18.b[4], v5.b[1]
+; CHECK-NOFP16-SD-NEXT:    mov v21.b[4], v5.b[3]
+; CHECK-NOFP16-SD-NEXT:    mov v23.b[4], v5.b[5]
+; CHECK-NOFP16-SD-NEXT:    and v16.8b, v16.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    and v17.8b, v17.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    mov v1.b[4], v5.b[7]
+; CHECK-NOFP16-SD-NEXT:    and v5.8b, v19.8b, v3.8b
 ; CHECK-NOFP16-SD-NEXT:    ushll v6.2d, v6.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    ushll v7.2d, v7.2s, #0
-; CHECK-NOFP16-SD-NEXT:    and v20.8b, v20.8b, v5.8b
+; CHECK-NOFP16-SD-NEXT:    and v20.8b, v20.8b, v3.8b
 ; CHECK-NOFP16-SD-NEXT:    ushll v16.2d, v16.2s, #0
-; CHECK-NOFP16-SD-NEXT:    mov b4, v2.b[0]
-; CHECK-NOFP16-SD-NEXT:    mov b22, v2.b[2]
+; CHECK-NOFP16-SD-NEXT:    mov b2, v4.b[0]
+; CHECK-NOFP16-SD-NEXT:    mov b22, v4.b[2]
 ; CHECK-NOFP16-SD-NEXT:    ushll v17.2d, v17.2s, #0
-; CHECK-NOFP16-SD-NEXT:    ushll v0.2d, v3.2s, #0
-; CHECK-NOFP16-SD-NEXT:    mov b19, v2.b[4]
+; CHECK-NOFP16-SD-NEXT:    ushll v0.2d, v5.2s, #0
+; CHECK-NOFP16-SD-NEXT:    mov b19, v4.b[4]
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v6.2d, v6.2d
-; CHECK-NOFP16-SD-NEXT:    ucvtf v3.2d, v7.2d
+; CHECK-NOFP16-SD-NEXT:    ucvtf v5.2d, v7.2d
 ; CHECK-NOFP16-SD-NEXT:    ushll v20.2d, v20.2s, #0
-; CHECK-NOFP16-SD-NEXT:    mov b7, v2.b[6]
+; CHECK-NOFP16-SD-NEXT:    mov b7, v4.b[6]
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v16.2d, v16.2d
-; CHECK-NOFP16-SD-NEXT:    and v24.8b, v24.8b, v5.8b
+; CHECK-NOFP16-SD-NEXT:    and v24.8b, v24.8b, v3.8b
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v17.2d, v17.2d
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    mov v4.b[4], v2.b[1]
+; CHECK-NOFP16-SD-NEXT:    mov v2.b[4], v4.b[1]
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v20.2d, v20.2d
-; CHECK-NOFP16-SD-NEXT:    mov v22.b[4], v2.b[3]
-; CHECK-NOFP16-SD-NEXT:    mov v19.b[4], v2.b[5]
-; CHECK-NOFP16-SD-NEXT:    stp q3, q6, [x8, #160]
-; CHECK-NOFP16-SD-NEXT:    and v6.8b, v25.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    and v1.8b, v1.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    mov v7.b[4], v2.b[7]
-; CHECK-NOFP16-SD-NEXT:    and v2.8b, v23.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    ushll v3.2d, v24.2s, #0
+; CHECK-NOFP16-SD-NEXT:    mov v22.b[4], v4.b[3]
+; CHECK-NOFP16-SD-NEXT:    mov v19.b[4], v4.b[5]
+; CHECK-NOFP16-SD-NEXT:    stp q5, q6, [x8, #160]
+; CHECK-NOFP16-SD-NEXT:    and v6.8b, v25.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    and v1.8b, v1.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    mov v7.b[4], v4.b[7]
+; CHECK-NOFP16-SD-NEXT:    and v4.8b, v23.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    ushll v5.2d, v24.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    stp q17, q16, [x8, #128]
-; CHECK-NOFP16-SD-NEXT:    and v16.8b, v21.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    and v4.8b, v4.8b, v5.8b
+; CHECK-NOFP16-SD-NEXT:    and v16.8b, v21.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    and v2.8b, v2.8b, v3.8b
 ; CHECK-NOFP16-SD-NEXT:    stp q20, q0, [x8, #32]
 ; CHECK-NOFP16-SD-NEXT:    ushll v6.2d, v6.2s, #0
-; CHECK-NOFP16-SD-NEXT:    and v0.8b, v18.8b, v5.8b
+; CHECK-NOFP16-SD-NEXT:    and v0.8b, v18.8b, v3.8b
 ; CHECK-NOFP16-SD-NEXT:    ushll v1.2d, v1.2s, #0
-; CHECK-NOFP16-SD-NEXT:    ushll v2.2d, v2.2s, #0
-; CHECK-NOFP16-SD-NEXT:    ucvtf v3.2d, v3.2d
+; CHECK-NOFP16-SD-NEXT:    ushll v4.2d, v4.2s, #0
+; CHECK-NOFP16-SD-NEXT:    ucvtf v5.2d, v5.2d
 ; CHECK-NOFP16-SD-NEXT:    ushll v16.2d, v16.2s, #0
-; CHECK-NOFP16-SD-NEXT:    and v7.8b, v7.8b, v5.8b
-; CHECK-NOFP16-SD-NEXT:    and v17.8b, v19.8b, v5.8b
+; CHECK-NOFP16-SD-NEXT:    and v7.8b, v7.8b, v3.8b
+; CHECK-NOFP16-SD-NEXT:    and v17.8b, v19.8b, v3.8b
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v6.2d, v6.2d
 ; CHECK-NOFP16-SD-NEXT:    ushll v0.2d, v0.2s, #0
-; CHECK-NOFP16-SD-NEXT:    and v18.8b, v22.8b, v5.8b
+; CHECK-NOFP16-SD-NEXT:    and v18.8b, v22.8b, v3.8b
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v1.2d, v1.2d
-; CHECK-NOFP16-SD-NEXT:    ucvtf v2.2d, v2.2d
-; CHECK-NOFP16-SD-NEXT:    ushll v4.2d, v4.2s, #0
+; CHECK-NOFP16-SD-NEXT:    ucvtf v4.2d, v4.2d
+; CHECK-NOFP16-SD-NEXT:    ushll v2.2d, v2.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v16.2d, v16.2d
-; CHECK-NOFP16-SD-NEXT:    ushll v5.2d, v7.2s, #0
+; CHECK-NOFP16-SD-NEXT:    ushll v3.2d, v7.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    ushll v7.2d, v17.2s, #0
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-NOFP16-SD-NEXT:    stp q6, q3, [x8]
-; CHECK-NOFP16-SD-NEXT:    ushll v3.2d, v18.2s, #0
-; CHECK-NOFP16-SD-NEXT:    stp q2, q1, [x8, #224]
-; CHECK-NOFP16-SD-NEXT:    ucvtf v5.2d, v5.2d
+; CHECK-NOFP16-SD-NEXT:    stp q6, q5, [x8]
+; CHECK-NOFP16-SD-NEXT:    ushll v5.2d, v18.2s, #0
+; CHECK-NOFP16-SD-NEXT:    stp q4, q1, [x8, #224]
+; CHECK-NOFP16-SD-NEXT:    ucvtf v3.2d, v3.2d
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v1.2d, v7.2d
 ; CHECK-NOFP16-SD-NEXT:    stp q0, q16, [x8, #192]
-; CHECK-NOFP16-SD-NEXT:    ucvtf v2.2d, v3.2d
-; CHECK-NOFP16-SD-NEXT:    ucvtf v0.2d, v4.2d
-; CHECK-NOFP16-SD-NEXT:    stp q1, q5, [x8, #96]
-; CHECK-NOFP16-SD-NEXT:    stp q0, q2, [x8, #64]
+; CHECK-NOFP16-SD-NEXT:    ucvtf v4.2d, v5.2d
+; CHECK-NOFP16-SD-NEXT:    ucvtf v0.2d, v2.2d
+; CHECK-NOFP16-SD-NEXT:    stp q1, q3, [x8, #96]
+; CHECK-NOFP16-SD-NEXT:    stp q0, q4, [x8, #64]
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
 ; CHECK-FP16-SD-LABEL: utofp_v32i8_v32f64:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
 ; CHECK-FP16-SD-NEXT:    mov b6, v1.b[6]
 ; CHECK-FP16-SD-NEXT:    mov b7, v1.b[4]
-; CHECK-FP16-SD-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d5, v1.d[1]
 ; CHECK-FP16-SD-NEXT:    mov b16, v1.b[2]
 ; CHECK-FP16-SD-NEXT:    mov b17, v1.b[0]
 ; CHECK-FP16-SD-NEXT:    mov b19, v0.b[6]
 ; CHECK-FP16-SD-NEXT:    mov b20, v0.b[4]
-; CHECK-FP16-SD-NEXT:    movi d5, #0x0000ff000000ff
+; CHECK-FP16-SD-NEXT:    movi d3, #0x0000ff000000ff
 ; CHECK-FP16-SD-NEXT:    mov b24, v0.b[2]
 ; CHECK-FP16-SD-NEXT:    mov b25, v0.b[0]
-; CHECK-FP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d4, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    mov v6.b[4], v1.b[7]
 ; CHECK-FP16-SD-NEXT:    mov v7.b[4], v1.b[5]
-; CHECK-FP16-SD-NEXT:    mov b18, v3.b[0]
-; CHECK-FP16-SD-NEXT:    mov b21, v3.b[2]
-; CHECK-FP16-SD-NEXT:    mov b23, v3.b[4]
+; CHECK-FP16-SD-NEXT:    mov b18, v5.b[0]
+; CHECK-FP16-SD-NEXT:    mov b21, v5.b[2]
+; CHECK-FP16-SD-NEXT:    mov b23, v5.b[4]
 ; CHECK-FP16-SD-NEXT:    mov v16.b[4], v1.b[3]
 ; CHECK-FP16-SD-NEXT:    mov v17.b[4], v1.b[1]
-; CHECK-FP16-SD-NEXT:    mov b1, v3.b[6]
+; CHECK-FP16-SD-NEXT:    mov b1, v5.b[6]
 ; CHECK-FP16-SD-NEXT:    mov v19.b[4], v0.b[7]
 ; CHECK-FP16-SD-NEXT:    mov v20.b[4], v0.b[5]
 ; CHECK-FP16-SD-NEXT:    mov v24.b[4], v0.b[3]
 ; CHECK-FP16-SD-NEXT:    mov v25.b[4], v0.b[1]
-; CHECK-FP16-SD-NEXT:    and v6.8b, v6.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    and v7.8b, v7.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    mov v18.b[4], v3.b[1]
-; CHECK-FP16-SD-NEXT:    mov v21.b[4], v3.b[3]
-; CHECK-FP16-SD-NEXT:    mov v23.b[4], v3.b[5]
-; CHECK-FP16-SD-NEXT:    and v16.8b, v16.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    and v17.8b, v17.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    mov v1.b[4], v3.b[7]
-; CHECK-FP16-SD-NEXT:    and v3.8b, v19.8b, v5.8b
+; CHECK-FP16-SD-NEXT:    and v6.8b, v6.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    and v7.8b, v7.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    mov v18.b[4], v5.b[1]
+; CHECK-FP16-SD-NEXT:    mov v21.b[4], v5.b[3]
+; CHECK-FP16-SD-NEXT:    mov v23.b[4], v5.b[5]
+; CHECK-FP16-SD-NEXT:    and v16.8b, v16.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    and v17.8b, v17.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    mov v1.b[4], v5.b[7]
+; CHECK-FP16-SD-NEXT:    and v5.8b, v19.8b, v3.8b
 ; CHECK-FP16-SD-NEXT:    ushll v6.2d, v6.2s, #0
 ; CHECK-FP16-SD-NEXT:    ushll v7.2d, v7.2s, #0
-; CHECK-FP16-SD-NEXT:    and v20.8b, v20.8b, v5.8b
+; CHECK-FP16-SD-NEXT:    and v20.8b, v20.8b, v3.8b
 ; CHECK-FP16-SD-NEXT:    ushll v16.2d, v16.2s, #0
-; CHECK-FP16-SD-NEXT:    mov b4, v2.b[0]
-; CHECK-FP16-SD-NEXT:    mov b22, v2.b[2]
+; CHECK-FP16-SD-NEXT:    mov b2, v4.b[0]
+; CHECK-FP16-SD-NEXT:    mov b22, v4.b[2]
 ; CHECK-FP16-SD-NEXT:    ushll v17.2d, v17.2s, #0
-; CHECK-FP16-SD-NEXT:    ushll v0.2d, v3.2s, #0
-; CHECK-FP16-SD-NEXT:    mov b19, v2.b[4]
+; CHECK-FP16-SD-NEXT:    ushll v0.2d, v5.2s, #0
+; CHECK-FP16-SD-NEXT:    mov b19, v4.b[4]
 ; CHECK-FP16-SD-NEXT:    ucvtf v6.2d, v6.2d
-; CHECK-FP16-SD-NEXT:    ucvtf v3.2d, v7.2d
+; CHECK-FP16-SD-NEXT:    ucvtf v5.2d, v7.2d
 ; CHECK-FP16-SD-NEXT:    ushll v20.2d, v20.2s, #0
-; CHECK-FP16-SD-NEXT:    mov b7, v2.b[6]
+; CHECK-FP16-SD-NEXT:    mov b7, v4.b[6]
 ; CHECK-FP16-SD-NEXT:    ucvtf v16.2d, v16.2d
-; CHECK-FP16-SD-NEXT:    and v24.8b, v24.8b, v5.8b
+; CHECK-FP16-SD-NEXT:    and v24.8b, v24.8b, v3.8b
 ; CHECK-FP16-SD-NEXT:    ucvtf v17.2d, v17.2d
 ; CHECK-FP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    mov v4.b[4], v2.b[1]
+; CHECK-FP16-SD-NEXT:    mov v2.b[4], v4.b[1]
 ; CHECK-FP16-SD-NEXT:    ucvtf v20.2d, v20.2d
-; CHECK-FP16-SD-NEXT:    mov v22.b[4], v2.b[3]
-; CHECK-FP16-SD-NEXT:    mov v19.b[4], v2.b[5]
-; CHECK-FP16-SD-NEXT:    stp q3, q6, [x8, #160]
-; CHECK-FP16-SD-NEXT:    and v6.8b, v25.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    and v1.8b, v1.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    mov v7.b[4], v2.b[7]
-; CHECK-FP16-SD-NEXT:    and v2.8b, v23.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    ushll v3.2d, v24.2s, #0
+; CHECK-FP16-SD-NEXT:    mov v22.b[4], v4.b[3]
+; CHECK-FP16-SD-NEXT:    mov v19.b[4], v4.b[5]
+; CHECK-FP16-SD-NEXT:    stp q5, q6, [x8, #160]
+; CHECK-FP16-SD-NEXT:    and v6.8b, v25.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    and v1.8b, v1.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    mov v7.b[4], v4.b[7]
+; CHECK-FP16-SD-NEXT:    and v4.8b, v23.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    ushll v5.2d, v24.2s, #0
 ; CHECK-FP16-SD-NEXT:    stp q17, q16, [x8, #128]
-; CHECK-FP16-SD-NEXT:    and v16.8b, v21.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    and v4.8b, v4.8b, v5.8b
+; CHECK-FP16-SD-NEXT:    and v16.8b, v21.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    and v2.8b, v2.8b, v3.8b
 ; CHECK-FP16-SD-NEXT:    stp q20, q0, [x8, #32]
 ; CHECK-FP16-SD-NEXT:    ushll v6.2d, v6.2s, #0
-; CHECK-FP16-SD-NEXT:    and v0.8b, v18.8b, v5.8b
+; CHECK-FP16-SD-NEXT:    and v0.8b, v18.8b, v3.8b
 ; CHECK-FP16-SD-NEXT:    ushll v1.2d, v1.2s, #0
-; CHECK-FP16-SD-NEXT:    ushll v2.2d, v2.2s, #0
-; CHECK-FP16-SD-NEXT:    ucvtf v3.2d, v3.2d
+; CHECK-FP16-SD-NEXT:    ushll v4.2d, v4.2s, #0
+; CHECK-FP16-SD-NEXT:    ucvtf v5.2d, v5.2d
 ; CHECK-FP16-SD-NEXT:    ushll v16.2d, v16.2s, #0
-; CHECK-FP16-SD-NEXT:    and v7.8b, v7.8b, v5.8b
-; CHECK-FP16-SD-NEXT:    and v17.8b, v19.8b, v5.8b
+; CHECK-FP16-SD-NEXT:    and v7.8b, v7.8b, v3.8b
+; CHECK-FP16-SD-NEXT:    and v17.8b, v19.8b, v3.8b
 ; CHECK-FP16-SD-NEXT:    ucvtf v6.2d, v6.2d
 ; CHECK-FP16-SD-NEXT:    ushll v0.2d, v0.2s, #0
-; CHECK-FP16-SD-NEXT:    and v18.8b, v22.8b, v5.8b
+; CHECK-FP16-SD-NEXT:    and v18.8b, v22.8b, v3.8b
 ; CHECK-FP16-SD-NEXT:    ucvtf v1.2d, v1.2d
-; CHECK-FP16-SD-NEXT:    ucvtf v2.2d, v2.2d
-; CHECK-FP16-SD-NEXT:    ushll v4.2d, v4.2s, #0
+; CHECK-FP16-SD-NEXT:    ucvtf v4.2d, v4.2d
+; CHECK-FP16-SD-NEXT:    ushll v2.2d, v2.2s, #0
 ; CHECK-FP16-SD-NEXT:    ucvtf v16.2d, v16.2d
-; CHECK-FP16-SD-NEXT:    ushll v5.2d, v7.2s, #0
+; CHECK-FP16-SD-NEXT:    ushll v3.2d, v7.2s, #0
 ; CHECK-FP16-SD-NEXT:    ushll v7.2d, v17.2s, #0
 ; CHECK-FP16-SD-NEXT:    ucvtf v0.2d, v0.2d
-; CHECK-FP16-SD-NEXT:    stp q6, q3, [x8]
-; CHECK-FP16-SD-NEXT:    ushll v3.2d, v18.2s, #0
-; CHECK-FP16-SD-NEXT:    stp q2, q1, [x8, #224]
-; CHECK-FP16-SD-NEXT:    ucvtf v5.2d, v5.2d
+; CHECK-FP16-SD-NEXT:    stp q6, q5, [x8]
+; CHECK-FP16-SD-NEXT:    ushll v5.2d, v18.2s, #0
+; CHECK-FP16-SD-NEXT:    stp q4, q1, [x8, #224]
+; CHECK-FP16-SD-NEXT:    ucvtf v3.2d, v3.2d
 ; CHECK-FP16-SD-NEXT:    ucvtf v1.2d, v7.2d
 ; CHECK-FP16-SD-NEXT:    stp q0, q16, [x8, #192]
-; CHECK-FP16-SD-NEXT:    ucvtf v2.2d, v3.2d
-; CHECK-FP16-SD-NEXT:    ucvtf v0.2d, v4.2d
-; CHECK-FP16-SD-NEXT:    stp q1, q5, [x8, #96]
-; CHECK-FP16-SD-NEXT:    stp q0, q2, [x8, #64]
+; CHECK-FP16-SD-NEXT:    ucvtf v4.2d, v5.2d
+; CHECK-FP16-SD-NEXT:    ucvtf v0.2d, v2.2d
+; CHECK-FP16-SD-NEXT:    stp q1, q3, [x8, #96]
+; CHECK-FP16-SD-NEXT:    stp q0, q4, [x8, #64]
 ; CHECK-FP16-SD-NEXT:    ret
 ;
 ; CHECK-NOFP16-GI-LABEL: utofp_v32i8_v32f64:
@@ -4104,13 +3870,13 @@ define <4 x float> @stofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-NOFP16-SD-NEXT:    mov x8, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    fmov x9, d0
 ; CHECK-NOFP16-SD-NEXT:    scvtf s0, x9
-; CHECK-NOFP16-SD-NEXT:    mov x9, v1.d[1]
 ; CHECK-NOFP16-SD-NEXT:    scvtf s2, x8
 ; CHECK-NOFP16-SD-NEXT:    fmov x8, d1
-; CHECK-NOFP16-SD-NEXT:    scvtf s1, x8
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-NOFP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-SD-NEXT:    scvtf s1, x9
+; CHECK-NOFP16-SD-NEXT:    scvtf s2, x8
+; CHECK-NOFP16-SD-NEXT:    mov x8, v1.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov v0.s[2], v2.s[0]
+; CHECK-NOFP16-SD-NEXT:    scvtf s1, x8
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
@@ -4119,13 +3885,13 @@ define <4 x float> @stofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-FP16-SD-NEXT:    mov x8, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    fmov x9, d0
 ; CHECK-FP16-SD-NEXT:    scvtf s0, x9
-; CHECK-FP16-SD-NEXT:    mov x9, v1.d[1]
 ; CHECK-FP16-SD-NEXT:    scvtf s2, x8
 ; CHECK-FP16-SD-NEXT:    fmov x8, d1
-; CHECK-FP16-SD-NEXT:    scvtf s1, x8
 ; CHECK-FP16-SD-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-FP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-SD-NEXT:    scvtf s1, x9
+; CHECK-FP16-SD-NEXT:    scvtf s2, x8
+; CHECK-FP16-SD-NEXT:    mov x8, v1.d[1]
+; CHECK-FP16-SD-NEXT:    mov v0.s[2], v2.s[0]
+; CHECK-FP16-SD-NEXT:    scvtf s1, x8
 ; CHECK-FP16-SD-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-FP16-SD-NEXT:    ret
 ;
@@ -4134,14 +3900,14 @@ define <4 x float> @stofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov x8, v0.d[1]
 ; CHECK-NOFP16-GI-NEXT:    fmov x9, d0
 ; CHECK-NOFP16-GI-NEXT:    scvtf s0, x9
-; CHECK-NOFP16-GI-NEXT:    mov x9, v1.d[1]
 ; CHECK-NOFP16-GI-NEXT:    scvtf s2, x8
 ; CHECK-NOFP16-GI-NEXT:    fmov x8, d1
-; CHECK-NOFP16-GI-NEXT:    scvtf s1, x8
+; CHECK-NOFP16-GI-NEXT:    scvtf s3, x8
+; CHECK-NOFP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-NOFP16-GI-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-NOFP16-GI-NEXT:    scvtf s2, x9
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v2.s[0]
+; CHECK-NOFP16-GI-NEXT:    scvtf s1, x8
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v3.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-NOFP16-GI-NEXT:    ret
 ;
 ; CHECK-FP16-GI-LABEL: stofp_v4i64_v4f32:
@@ -4149,14 +3915,14 @@ define <4 x float> @stofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-FP16-GI-NEXT:    mov x8, v0.d[1]
 ; CHECK-FP16-GI-NEXT:    fmov x9, d0
 ; CHECK-FP16-GI-NEXT:    scvtf s0, x9
-; CHECK-FP16-GI-NEXT:    mov x9, v1.d[1]
 ; CHECK-FP16-GI-NEXT:    scvtf s2, x8
 ; CHECK-FP16-GI-NEXT:    fmov x8, d1
-; CHECK-FP16-GI-NEXT:    scvtf s1, x8
+; CHECK-FP16-GI-NEXT:    scvtf s3, x8
+; CHECK-FP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-FP16-GI-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-FP16-GI-NEXT:    scvtf s2, x9
-; CHECK-FP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-GI-NEXT:    mov v0.s[3], v2.s[0]
+; CHECK-FP16-GI-NEXT:    scvtf s1, x8
+; CHECK-FP16-GI-NEXT:    mov v0.s[2], v3.s[0]
+; CHECK-FP16-GI-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-FP16-GI-NEXT:    ret
 entry:
   %c = sitofp <4 x i64> %a to <4 x float>
@@ -4169,13 +3935,13 @@ define <4 x float> @utofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-NOFP16-SD-NEXT:    mov x8, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    fmov x9, d0
 ; CHECK-NOFP16-SD-NEXT:    ucvtf s0, x9
-; CHECK-NOFP16-SD-NEXT:    mov x9, v1.d[1]
 ; CHECK-NOFP16-SD-NEXT:    ucvtf s2, x8
 ; CHECK-NOFP16-SD-NEXT:    fmov x8, d1
-; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x8
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-NOFP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x9
+; CHECK-NOFP16-SD-NEXT:    ucvtf s2, x8
+; CHECK-NOFP16-SD-NEXT:    mov x8, v1.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov v0.s[2], v2.s[0]
+; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x8
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
@@ -4184,13 +3950,13 @@ define <4 x float> @utofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-FP16-SD-NEXT:    mov x8, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    fmov x9, d0
 ; CHECK-FP16-SD-NEXT:    ucvtf s0, x9
-; CHECK-FP16-SD-NEXT:    mov x9, v1.d[1]
 ; CHECK-FP16-SD-NEXT:    ucvtf s2, x8
 ; CHECK-FP16-SD-NEXT:    fmov x8, d1
-; CHECK-FP16-SD-NEXT:    ucvtf s1, x8
 ; CHECK-FP16-SD-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-FP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-SD-NEXT:    ucvtf s1, x9
+; CHECK-FP16-SD-NEXT:    ucvtf s2, x8
+; CHECK-FP16-SD-NEXT:    mov x8, v1.d[1]
+; CHECK-FP16-SD-NEXT:    mov v0.s[2], v2.s[0]
+; CHECK-FP16-SD-NEXT:    ucvtf s1, x8
 ; CHECK-FP16-SD-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-FP16-SD-NEXT:    ret
 ;
@@ -4199,14 +3965,14 @@ define <4 x float> @utofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov x8, v0.d[1]
 ; CHECK-NOFP16-GI-NEXT:    fmov x9, d0
 ; CHECK-NOFP16-GI-NEXT:    ucvtf s0, x9
-; CHECK-NOFP16-GI-NEXT:    mov x9, v1.d[1]
 ; CHECK-NOFP16-GI-NEXT:    ucvtf s2, x8
 ; CHECK-NOFP16-GI-NEXT:    fmov x8, d1
-; CHECK-NOFP16-GI-NEXT:    ucvtf s1, x8
+; CHECK-NOFP16-GI-NEXT:    ucvtf s3, x8
+; CHECK-NOFP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-NOFP16-GI-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-NOFP16-GI-NEXT:    ucvtf s2, x9
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v2.s[0]
+; CHECK-NOFP16-GI-NEXT:    ucvtf s1, x8
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v3.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-NOFP16-GI-NEXT:    ret
 ;
 ; CHECK-FP16-GI-LABEL: utofp_v4i64_v4f32:
@@ -4214,14 +3980,14 @@ define <4 x float> @utofp_v4i64_v4f32(<4 x i64> %a) {
 ; CHECK-FP16-GI-NEXT:    mov x8, v0.d[1]
 ; CHECK-FP16-GI-NEXT:    fmov x9, d0
 ; CHECK-FP16-GI-NEXT:    ucvtf s0, x9
-; CHECK-FP16-GI-NEXT:    mov x9, v1.d[1]
 ; CHECK-FP16-GI-NEXT:    ucvtf s2, x8
 ; CHECK-FP16-GI-NEXT:    fmov x8, d1
-; CHECK-FP16-GI-NEXT:    ucvtf s1, x8
+; CHECK-FP16-GI-NEXT:    ucvtf s3, x8
+; CHECK-FP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-FP16-GI-NEXT:    mov v0.s[1], v2.s[0]
-; CHECK-FP16-GI-NEXT:    ucvtf s2, x9
-; CHECK-FP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-GI-NEXT:    mov v0.s[3], v2.s[0]
+; CHECK-FP16-GI-NEXT:    ucvtf s1, x8
+; CHECK-FP16-GI-NEXT:    mov v0.s[2], v3.s[0]
+; CHECK-FP16-GI-NEXT:    mov v0.s[3], v1.s[0]
 ; CHECK-FP16-GI-NEXT:    ret
 entry:
   %c = uitofp <4 x i64> %a to <4 x float>
@@ -4231,54 +3997,54 @@ entry:
 define <8 x float> @stofp_v8i64_v8f32(<8 x i64> %a) {
 ; CHECK-NOFP16-SD-LABEL: stofp_v8i64_v8f32:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    mov x8, v0.d[1]
-; CHECK-NOFP16-SD-NEXT:    mov x9, v2.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov x9, v0.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov x8, v2.d[1]
 ; CHECK-NOFP16-SD-NEXT:    fmov x10, d0
-; CHECK-NOFP16-SD-NEXT:    fmov x11, d2
 ; CHECK-NOFP16-SD-NEXT:    scvtf s0, x10
-; CHECK-NOFP16-SD-NEXT:    mov x10, v3.d[1]
-; CHECK-NOFP16-SD-NEXT:    scvtf s4, x8
-; CHECK-NOFP16-SD-NEXT:    scvtf s5, x9
-; CHECK-NOFP16-SD-NEXT:    scvtf s2, x11
-; CHECK-NOFP16-SD-NEXT:    fmov x9, d1
-; CHECK-NOFP16-SD-NEXT:    fmov x11, d3
-; CHECK-NOFP16-SD-NEXT:    mov x8, v1.d[1]
-; CHECK-NOFP16-SD-NEXT:    scvtf s1, x9
+; CHECK-NOFP16-SD-NEXT:    scvtf s4, x9
+; CHECK-NOFP16-SD-NEXT:    fmov x9, d2
+; CHECK-NOFP16-SD-NEXT:    scvtf s5, x8
+; CHECK-NOFP16-SD-NEXT:    fmov x8, d1
+; CHECK-NOFP16-SD-NEXT:    scvtf s2, x9
+; CHECK-NOFP16-SD-NEXT:    mov x9, v1.d[1]
+; CHECK-NOFP16-SD-NEXT:    scvtf s1, x8
+; CHECK-NOFP16-SD-NEXT:    fmov x8, d3
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-NOFP16-SD-NEXT:    scvtf s3, x11
 ; CHECK-NOFP16-SD-NEXT:    mov v2.s[1], v5.s[0]
 ; CHECK-NOFP16-SD-NEXT:    scvtf s4, x8
+; CHECK-NOFP16-SD-NEXT:    mov x8, v3.d[1]
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-SD-NEXT:    scvtf s1, x10
-; CHECK-NOFP16-SD-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-NOFP16-SD-NEXT:    mov v0.s[3], v4.s[0]
+; CHECK-NOFP16-SD-NEXT:    scvtf s3, x9
+; CHECK-NOFP16-SD-NEXT:    mov v2.s[2], v4.s[0]
+; CHECK-NOFP16-SD-NEXT:    scvtf s1, x8
+; CHECK-NOFP16-SD-NEXT:    mov v0.s[3], v3.s[0]
 ; CHECK-NOFP16-SD-NEXT:    mov v2.s[3], v1.s[0]
 ; CHECK-NOFP16-SD-NEXT:    mov v1.16b, v2.16b
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
 ; CHECK-FP16-SD-LABEL: stofp_v8i64_v8f32:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    mov x8, v0.d[1]
-; CHECK-FP16-SD-NEXT:    mov x9, v2.d[1]
+; CHECK-FP16-SD-NEXT:    mov x9, v0.d[1]
+; CHECK-FP16-SD-NEXT:    mov x8, v2.d[1]
 ; CHECK-FP16-SD-NEXT:    fmov x10, d0
-; CHECK-FP16-SD-NEXT:    fmov x11, d2
 ; CHECK-FP16-SD-NEXT:    scvtf s0, x10
-; CHECK-FP16-SD-NEXT:    mov x10, v3.d[1]
-; CHECK-FP16-SD-NEXT:    scvtf s4, x8
-; CHECK-FP16-SD-NEXT:    scvtf s5, x9
-; CHECK-FP16-SD-NEXT:    scvtf s2, x11
-; CHECK-FP16-SD-NEXT:    fmov x9, d1
-; CHECK-FP16-SD-NEXT:    fmov x11, d3
-; CHECK-FP16-SD-NEXT:    mov x8, v1.d[1]
-; CHECK-FP16-SD-NEXT:    scvtf s1, x9
+; CHECK-FP16-SD-NEXT:    scvtf s4, x9
+; CHECK-FP16-SD-NEXT:    fmov x9, d2
+; CHECK-FP16-SD-NEXT:    scvtf s5, x8
+; CHECK-FP16-SD-NEXT:    fmov x8, d1
+; CHECK-FP16-SD-NEXT:    scvtf s2, x9
+; CHECK-FP16-SD-NEXT:    mov x9, v1.d[1]
+; CHECK-FP16-SD-NEXT:    scvtf s1, x8
+; CHECK-FP16-SD-NEXT:    fmov x8, d3
 ; CHECK-FP16-SD-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-FP16-SD-NEXT:    scvtf s3, x11
 ; CHECK-FP16-SD-NEXT:    mov v2.s[1], v5.s[0]
 ; CHECK-FP16-SD-NEXT:    scvtf s4, x8
+; CHECK-FP16-SD-NEXT:    mov x8, v3.d[1]
 ; CHECK-FP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-SD-NEXT:    scvtf s1, x10
-; CHECK-FP16-SD-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-FP16-SD-NEXT:    mov v0.s[3], v4.s[0]
+; CHECK-FP16-SD-NEXT:    scvtf s3, x9
+; CHECK-FP16-SD-NEXT:    mov v2.s[2], v4.s[0]
+; CHECK-FP16-SD-NEXT:    scvtf s1, x8
+; CHECK-FP16-SD-NEXT:    mov v0.s[3], v3.s[0]
 ; CHECK-FP16-SD-NEXT:    mov v2.s[3], v1.s[0]
 ; CHECK-FP16-SD-NEXT:    mov v1.16b, v2.16b
 ; CHECK-FP16-SD-NEXT:    ret
@@ -4291,22 +4057,22 @@ define <8 x float> @stofp_v8i64_v8f32(<8 x i64> %a) {
 ; CHECK-NOFP16-GI-NEXT:    scvtf s0, x10
 ; CHECK-NOFP16-GI-NEXT:    fmov x10, d2
 ; CHECK-NOFP16-GI-NEXT:    scvtf s5, x9
-; CHECK-NOFP16-GI-NEXT:    fmov x9, d1
 ; CHECK-NOFP16-GI-NEXT:    scvtf s4, x8
-; CHECK-NOFP16-GI-NEXT:    mov x8, v1.d[1]
+; CHECK-NOFP16-GI-NEXT:    fmov x8, d1
+; CHECK-NOFP16-GI-NEXT:    fmov x9, d3
 ; CHECK-NOFP16-GI-NEXT:    scvtf s2, x10
-; CHECK-NOFP16-GI-NEXT:    fmov x10, d3
+; CHECK-NOFP16-GI-NEXT:    scvtf s6, x8
+; CHECK-NOFP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-NOFP16-GI-NEXT:    scvtf s1, x9
 ; CHECK-NOFP16-GI-NEXT:    mov x9, v3.d[1]
 ; CHECK-NOFP16-GI-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-NOFP16-GI-NEXT:    scvtf s3, x10
-; CHECK-NOFP16-GI-NEXT:    scvtf s4, x8
 ; CHECK-NOFP16-GI-NEXT:    mov v2.s[1], v5.s[0]
-; CHECK-NOFP16-GI-NEXT:    scvtf s5, x9
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v4.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v2.s[3], v5.s[0]
+; CHECK-NOFP16-GI-NEXT:    scvtf s3, x8
+; CHECK-NOFP16-GI-NEXT:    scvtf s4, x9
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v6.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v2.s[2], v1.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v3.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v2.s[3], v4.s[0]
 ; CHECK-NOFP16-GI-NEXT:    mov v1.16b, v2.16b
 ; CHECK-NOFP16-GI-NEXT:    ret
 ;
@@ -4318,22 +4084,22 @@ define <8 x float> @stofp_v8i64_v8f32(<8 x i64> %a) {
 ; CHECK-FP16-GI-NEXT:    scvtf s0, x10
 ; CHECK-FP16-GI-NEXT:    fmov x10, d2
 ; CHECK-FP16-GI-NEXT:    scvtf s5, x9
-; CHECK-FP16-GI-NEXT:    fmov x9, d1
 ; CHECK-FP16-GI-NEXT:    scvtf s4, x8
-; CHECK-FP16-GI-NEXT:    mov x8, v1.d[1]
+; CHECK-FP16-GI-NEXT:    fmov x8, d1
+; CHECK-FP16-GI-NEXT:    fmov x9, d3
 ; CHECK-FP16-GI-NEXT:    scvtf s2, x10
-; CHECK-FP16-GI-NEXT:    fmov x10, d3
+; CHECK-FP16-GI-NEXT:    scvtf s6, x8
+; CHECK-FP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-FP16-GI-NEXT:    scvtf s1, x9
 ; CHECK-FP16-GI-NEXT:    mov x9, v3.d[1]
 ; CHECK-FP16-GI-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-FP16-GI-NEXT:    scvtf s3, x10
-; CHECK-FP16-GI-NEXT:    scvtf s4, x8
 ; CHECK-FP16-GI-NEXT:    mov v2.s[1], v5.s[0]
-; CHECK-FP16-GI-NEXT:    scvtf s5, x9
-; CHECK-FP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-GI-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-FP16-GI-NEXT:    mov v0.s[3], v4.s[0]
-; CHECK-FP16-GI-NEXT:    mov v2.s[3], v5.s[0]
+; CHECK-FP16-GI-NEXT:    scvtf s3, x8
+; CHECK-FP16-GI-NEXT:    scvtf s4, x9
+; CHECK-FP16-GI-NEXT:    mov v0.s[2], v6.s[0]
+; CHECK-FP16-GI-NEXT:    mov v2.s[2], v1.s[0]
+; CHECK-FP16-GI-NEXT:    mov v0.s[3], v3.s[0]
+; CHECK-FP16-GI-NEXT:    mov v2.s[3], v4.s[0]
 ; CHECK-FP16-GI-NEXT:    mov v1.16b, v2.16b
 ; CHECK-FP16-GI-NEXT:    ret
 entry:
@@ -4344,54 +4110,54 @@ entry:
 define <8 x float> @utofp_v8i64_v8f32(<8 x i64> %a) {
 ; CHECK-NOFP16-SD-LABEL: utofp_v8i64_v8f32:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    mov x8, v0.d[1]
-; CHECK-NOFP16-SD-NEXT:    mov x9, v2.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov x9, v0.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov x8, v2.d[1]
 ; CHECK-NOFP16-SD-NEXT:    fmov x10, d0
-; CHECK-NOFP16-SD-NEXT:    fmov x11, d2
 ; CHECK-NOFP16-SD-NEXT:    ucvtf s0, x10
-; CHECK-NOFP16-SD-NEXT:    mov x10, v3.d[1]
-; CHECK-NOFP16-SD-NEXT:    ucvtf s4, x8
-; CHECK-NOFP16-SD-NEXT:    ucvtf s5, x9
-; CHECK-NOFP16-SD-NEXT:    ucvtf s2, x11
-; CHECK-NOFP16-SD-NEXT:    fmov x9, d1
-; CHECK-NOFP16-SD-NEXT:    fmov x11, d3
-; CHECK-NOFP16-SD-NEXT:    mov x8, v1.d[1]
-; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x9
+; CHECK-NOFP16-SD-NEXT:    ucvtf s4, x9
+; CHECK-NOFP16-SD-NEXT:    fmov x9, d2
+; CHECK-NOFP16-SD-NEXT:    ucvtf s5, x8
+; CHECK-NOFP16-SD-NEXT:    fmov x8, d1
+; CHECK-NOFP16-SD-NEXT:    ucvtf s2, x9
+; CHECK-NOFP16-SD-NEXT:    mov x9, v1.d[1]
+; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x8
+; CHECK-NOFP16-SD-NEXT:    fmov x8, d3
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-NOFP16-SD-NEXT:    ucvtf s3, x11
 ; CHECK-NOFP16-SD-NEXT:    mov v2.s[1], v5.s[0]
 ; CHECK-NOFP16-SD-NEXT:    ucvtf s4, x8
+; CHECK-NOFP16-SD-NEXT:    mov x8, v3.d[1]
 ; CHECK-NOFP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x10
-; CHECK-NOFP16-SD-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-NOFP16-SD-NEXT:    mov v0.s[3], v4.s[0]
+; CHECK-NOFP16-SD-NEXT:    ucvtf s3, x9
+; CHECK-NOFP16-SD-NEXT:    mov v2.s[2], v4.s[0]
+; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x8
+; CHECK-NOFP16-SD-NEXT:    mov v0.s[3], v3.s[0]
 ; CHECK-NOFP16-SD-NEXT:    mov v2.s[3], v1.s[0]
 ; CHECK-NOFP16-SD-NEXT:    mov v1.16b, v2.16b
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
 ; CHECK-FP16-SD-LABEL: utofp_v8i64_v8f32:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    mov x8, v0.d[1]
-; CHECK-FP16-SD-NEXT:    mov x9, v2.d[1]
+; CHECK-FP16-SD-NEXT:    mov x9, v0.d[1]
+; CHECK-FP16-SD-NEXT:    mov x8, v2.d[1]
 ; CHECK-FP16-SD-NEXT:    fmov x10, d0
-; CHECK-FP16-SD-NEXT:    fmov x11, d2
 ; CHECK-FP16-SD-NEXT:    ucvtf s0, x10
-; CHECK-FP16-SD-NEXT:    mov x10, v3.d[1]
-; CHECK-FP16-SD-NEXT:    ucvtf s4, x8
-; CHECK-FP16-SD-NEXT:    ucvtf s5, x9
-; CHECK-FP16-SD-NEXT:    ucvtf s2, x11
-; CHECK-FP16-SD-NEXT:    fmov x9, d1
-; CHECK-FP16-SD-NEXT:    fmov x11, d3
-; CHECK-FP16-SD-NEXT:    mov x8, v1.d[1]
-; CHECK-FP16-SD-NEXT:    ucvtf s1, x9
+; CHECK-FP16-SD-NEXT:    ucvtf s4, x9
+; CHECK-FP16-SD-NEXT:    fmov x9, d2
+; CHECK-FP16-SD-NEXT:    ucvtf s5, x8
+; CHECK-FP16-SD-NEXT:    fmov x8, d1
+; CHECK-FP16-SD-NEXT:    ucvtf s2, x9
+; CHECK-FP16-SD-NEXT:    mov x9, v1.d[1]
+; CHECK-FP16-SD-NEXT:    ucvtf s1, x8
+; CHECK-FP16-SD-NEXT:    fmov x8, d3
 ; CHECK-FP16-SD-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-FP16-SD-NEXT:    ucvtf s3, x11
 ; CHECK-FP16-SD-NEXT:    mov v2.s[1], v5.s[0]
 ; CHECK-FP16-SD-NEXT:    ucvtf s4, x8
+; CHECK-FP16-SD-NEXT:    mov x8, v3.d[1]
 ; CHECK-FP16-SD-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-SD-NEXT:    ucvtf s1, x10
-; CHECK-FP16-SD-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-FP16-SD-NEXT:    mov v0.s[3], v4.s[0]
+; CHECK-FP16-SD-NEXT:    ucvtf s3, x9
+; CHECK-FP16-SD-NEXT:    mov v2.s[2], v4.s[0]
+; CHECK-FP16-SD-NEXT:    ucvtf s1, x8
+; CHECK-FP16-SD-NEXT:    mov v0.s[3], v3.s[0]
 ; CHECK-FP16-SD-NEXT:    mov v2.s[3], v1.s[0]
 ; CHECK-FP16-SD-NEXT:    mov v1.16b, v2.16b
 ; CHECK-FP16-SD-NEXT:    ret
@@ -4404,22 +4170,22 @@ define <8 x float> @utofp_v8i64_v8f32(<8 x i64> %a) {
 ; CHECK-NOFP16-GI-NEXT:    ucvtf s0, x10
 ; CHECK-NOFP16-GI-NEXT:    fmov x10, d2
 ; CHECK-NOFP16-GI-NEXT:    ucvtf s5, x9
-; CHECK-NOFP16-GI-NEXT:    fmov x9, d1
 ; CHECK-NOFP16-GI-NEXT:    ucvtf s4, x8
-; CHECK-NOFP16-GI-NEXT:    mov x8, v1.d[1]
+; CHECK-NOFP16-GI-NEXT:    fmov x8, d1
+; CHECK-NOFP16-GI-NEXT:    fmov x9, d3
 ; CHECK-NOFP16-GI-NEXT:    ucvtf s2, x10
-; CHECK-NOFP16-GI-NEXT:    fmov x10, d3
+; CHECK-NOFP16-GI-NEXT:    ucvtf s6, x8
+; CHECK-NOFP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-NOFP16-GI-NEXT:    ucvtf s1, x9
 ; CHECK-NOFP16-GI-NEXT:    mov x9, v3.d[1]
 ; CHECK-NOFP16-GI-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-NOFP16-GI-NEXT:    ucvtf s3, x10
-; CHECK-NOFP16-GI-NEXT:    ucvtf s4, x8
 ; CHECK-NOFP16-GI-NEXT:    mov v2.s[1], v5.s[0]
-; CHECK-NOFP16-GI-NEXT:    ucvtf s5, x9
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v4.s[0]
-; CHECK-NOFP16-GI-NEXT:    mov v2.s[3], v5.s[0]
+; CHECK-NOFP16-GI-NEXT:    ucvtf s3, x8
+; CHECK-NOFP16-GI-NEXT:    ucvtf s4, x9
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[2], v6.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v2.s[2], v1.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v0.s[3], v3.s[0]
+; CHECK-NOFP16-GI-NEXT:    mov v2.s[3], v4.s[0]
 ; CHECK-NOFP16-GI-NEXT:    mov v1.16b, v2.16b
 ; CHECK-NOFP16-GI-NEXT:    ret
 ;
@@ -4431,22 +4197,22 @@ define <8 x float> @utofp_v8i64_v8f32(<8 x i64> %a) {
 ; CHECK-FP16-GI-NEXT:    ucvtf s0, x10
 ; CHECK-FP16-GI-NEXT:    fmov x10, d2
 ; CHECK-FP16-GI-NEXT:    ucvtf s5, x9
-; CHECK-FP16-GI-NEXT:    fmov x9, d1
 ; CHECK-FP16-GI-NEXT:    ucvtf s4, x8
-; CHECK-FP16-GI-NEXT:    mov x8, v1.d[1]
+; CHECK-FP16-GI-NEXT:    fmov x8, d1
+; CHECK-FP16-GI-NEXT:    fmov x9, d3
 ; CHECK-FP16-GI-NEXT:    ucvtf s2, x10
-; CHECK-FP16-GI-NEXT:    fmov x10, d3
+; CHECK-FP16-GI-NEXT:    ucvtf s6, x8
+; CHECK-FP16-GI-NEXT:    mov x8, v1.d[1]
 ; CHECK-FP16-GI-NEXT:    ucvtf s1, x9
 ; CHECK-FP16-GI-NEXT:    mov x9, v3.d[1]
 ; CHECK-FP16-GI-NEXT:    mov v0.s[1], v4.s[0]
-; CHECK-FP16-GI-NEXT:    ucvtf s3, x10
-; CHECK-FP16-GI-NEXT:    ucvtf s4, x8
 ; CHECK-FP16-GI-NEXT:    mov v2.s[1], v5.s[0]
-; CHECK-FP16-GI-NEXT:    ucvtf s5, x9
-; CHECK-FP16-GI-NEXT:    mov v0.s[2], v1.s[0]
-; CHECK-FP16-GI-NEXT:    mov v2.s[2], v3.s[0]
-; CHECK-FP16-GI-NEXT:    mov v0.s[3], v4.s[0]
-; CHECK-FP16-GI-NEXT:    mov v2.s[3], v5.s[0]
+; CHECK-FP16-GI-NEXT:    ucvtf s3, x8
+; CHECK-FP16-GI-NEXT:    ucvtf s4, x9
+; CHECK-FP16-GI-NEXT:    mov v0.s[2], v6.s[0]
+; CHECK-FP16-GI-NEXT:    mov v2.s[2], v1.s[0]
+; CHECK-FP16-GI-NEXT:    mov v0.s[3], v3.s[0]
+; CHECK-FP16-GI-NEXT:    mov v2.s[3], v4.s[0]
 ; CHECK-FP16-GI-NEXT:    mov v1.16b, v2.16b
 ; CHECK-FP16-GI-NEXT:    ret
 entry:
@@ -4838,8 +4604,7 @@ define <3 x float> @stofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-NOFP16-GI-NEXT:    shl v0.4h, v0.4h, #8
 ; CHECK-NOFP16-GI-NEXT:    sshr v0.4h, v0.4h, #8
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    sshll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    sshll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -4853,8 +4618,7 @@ define <3 x float> @stofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-FP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-FP16-GI-NEXT:    shl v0.4h, v0.4h, #8
 ; CHECK-FP16-GI-NEXT:    sshr v0.4h, v0.4h, #8
-; CHECK-FP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-FP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-FP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-FP16-GI-NEXT:    sshll v0.4s, v0.4h, #0
 ; CHECK-FP16-GI-NEXT:    sshll v1.4s, v1.4h, #0
 ; CHECK-FP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -4889,12 +4653,10 @@ define <3 x float> @utofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-LABEL: utofp_v3i8_v3f32:
 ; CHECK-NOFP16-GI:       // %bb.0: // %entry
 ; CHECK-NOFP16-GI-NEXT:    fmov s0, w0
-; CHECK-NOFP16-GI-NEXT:    movi d1, #0xff00ff00ff00ff
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
-; CHECK-NOFP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    bic v0.4h, #255, lsl #8
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    ushll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -4904,12 +4666,10 @@ define <3 x float> @utofp_v3i8_v3f32(<3 x i8> %a) {
 ; CHECK-FP16-GI-LABEL: utofp_v3i8_v3f32:
 ; CHECK-FP16-GI:       // %bb.0: // %entry
 ; CHECK-FP16-GI-NEXT:    fmov s0, w0
-; CHECK-FP16-GI-NEXT:    movi d1, #0xff00ff00ff00ff
 ; CHECK-FP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-FP16-GI-NEXT:    mov v0.h[2], w2
-; CHECK-FP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
-; CHECK-FP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-FP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-FP16-GI-NEXT:    bic v0.4h, #255, lsl #8
+; CHECK-FP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-FP16-GI-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-FP16-GI-NEXT:    ushll v1.4s, v1.4h, #0
 ; CHECK-FP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -5093,7 +4853,7 @@ entry:
 define <16 x float> @stofp_v16i8_v16f32(<16 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: stofp_v16i8_v16f32:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    zip1 v2.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    zip1 v3.8b, v1.8b, v0.8b
@@ -5118,7 +4878,7 @@ define <16 x float> @stofp_v16i8_v16f32(<16 x i8> %a) {
 ;
 ; CHECK-FP16-SD-LABEL: stofp_v16i8_v16f32:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    zip1 v2.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    zip1 v3.8b, v1.8b, v0.8b
@@ -5176,7 +4936,7 @@ entry:
 define <16 x float> @utofp_v16i8_v16f32(<16 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: utofp_v16i8_v16f32:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-NOFP16-SD-NEXT:    zip1 v2.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    zip1 v3.8b, v1.8b, v0.8b
@@ -5197,7 +4957,7 @@ define <16 x float> @utofp_v16i8_v16f32(<16 x i8> %a) {
 ;
 ; CHECK-FP16-SD-LABEL: utofp_v16i8_v16f32:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d1, v0.d[1]
 ; CHECK-FP16-SD-NEXT:    zip1 v2.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    zip1 v3.8b, v1.8b, v0.8b
@@ -5251,8 +5011,8 @@ entry:
 define <32 x float> @stofp_v32i8_v32f32(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: stofp_v32i8_v32f32:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
-; CHECK-NOFP16-SD-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d2, v0.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov d3, v1.d[1]
 ; CHECK-NOFP16-SD-NEXT:    zip1 v4.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    shl v4.4h, v4.4h, #8
@@ -5287,9 +5047,9 @@ define <32 x float> @stofp_v32i8_v32f32(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    sshll v7.4s, v7.4h, #0
 ; CHECK-NOFP16-SD-NEXT:    sshll v19.4s, v3.4h, #0
 ; CHECK-NOFP16-SD-NEXT:    scvtf v1.4s, v16.4s
-; CHECK-NOFP16-SD-NEXT:    scvtf v4.4s, v5.4s
 ; CHECK-NOFP16-SD-NEXT:    scvtf v2.4s, v6.4s
 ; CHECK-NOFP16-SD-NEXT:    scvtf v3.4s, v17.4s
+; CHECK-NOFP16-SD-NEXT:    scvtf v4.4s, v5.4s
 ; CHECK-NOFP16-SD-NEXT:    scvtf v5.4s, v18.4s
 ; CHECK-NOFP16-SD-NEXT:    scvtf v6.4s, v7.4s
 ; CHECK-NOFP16-SD-NEXT:    scvtf v7.4s, v19.4s
@@ -5297,8 +5057,8 @@ define <32 x float> @stofp_v32i8_v32f32(<32 x i8> %a) {
 ;
 ; CHECK-FP16-SD-LABEL: stofp_v32i8_v32f32:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
-; CHECK-FP16-SD-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d2, v0.d[1]
+; CHECK-FP16-SD-NEXT:    mov d3, v1.d[1]
 ; CHECK-FP16-SD-NEXT:    zip1 v4.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    shl v4.4h, v4.4h, #8
@@ -5333,9 +5093,9 @@ define <32 x float> @stofp_v32i8_v32f32(<32 x i8> %a) {
 ; CHECK-FP16-SD-NEXT:    sshll v7.4s, v7.4h, #0
 ; CHECK-FP16-SD-NEXT:    sshll v19.4s, v3.4h, #0
 ; CHECK-FP16-SD-NEXT:    scvtf v1.4s, v16.4s
-; CHECK-FP16-SD-NEXT:    scvtf v4.4s, v5.4s
 ; CHECK-FP16-SD-NEXT:    scvtf v2.4s, v6.4s
 ; CHECK-FP16-SD-NEXT:    scvtf v3.4s, v17.4s
+; CHECK-FP16-SD-NEXT:    scvtf v4.4s, v5.4s
 ; CHECK-FP16-SD-NEXT:    scvtf v5.4s, v18.4s
 ; CHECK-FP16-SD-NEXT:    scvtf v6.4s, v7.4s
 ; CHECK-FP16-SD-NEXT:    scvtf v7.4s, v19.4s
@@ -5396,8 +5156,8 @@ entry:
 define <32 x float> @utofp_v32i8_v32f32(<32 x i8> %a) {
 ; CHECK-NOFP16-SD-LABEL: utofp_v32i8_v32f32:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
-; CHECK-NOFP16-SD-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
+; CHECK-NOFP16-SD-NEXT:    mov d2, v0.d[1]
+; CHECK-NOFP16-SD-NEXT:    mov d3, v1.d[1]
 ; CHECK-NOFP16-SD-NEXT:    zip1 v4.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-NOFP16-SD-NEXT:    bic v4.4h, #255, lsl #8
@@ -5434,8 +5194,8 @@ define <32 x float> @utofp_v32i8_v32f32(<32 x i8> %a) {
 ;
 ; CHECK-FP16-SD-LABEL: utofp_v32i8_v32f32:
 ; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    ext v2.16b, v0.16b, v0.16b, #8
-; CHECK-FP16-SD-NEXT:    ext v3.16b, v1.16b, v1.16b, #8
+; CHECK-FP16-SD-NEXT:    mov d2, v0.d[1]
+; CHECK-FP16-SD-NEXT:    mov d3, v1.d[1]
 ; CHECK-FP16-SD-NEXT:    zip1 v4.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    zip2 v0.8b, v0.8b, v0.8b
 ; CHECK-FP16-SD-NEXT:    bic v4.4h, #255, lsl #8
@@ -6486,8 +6246,9 @@ entry:
 define <2 x half> @utofp_v2i16_v2f16(<2 x i16> %a) {
 ; CHECK-NOFP16-SD-LABEL: utofp_v2i16_v2f16:
 ; CHECK-NOFP16-SD:       // %bb.0: // %entry
-; CHECK-NOFP16-SD-NEXT:    uzp1 v0.4h, v0.4h, v0.4h
-; CHECK-NOFP16-SD-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-NOFP16-SD-NEXT:    movi v1.2d, #0x00ffff0000ffff
+; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 def $q0
+; CHECK-NOFP16-SD-NEXT:    and v0.16b, v0.16b, v1.16b
 ; CHECK-NOFP16-SD-NEXT:    ucvtf v0.4s, v0.4s
 ; CHECK-NOFP16-SD-NEXT:    fcvtn v0.4h, v0.4s
 ; CHECK-NOFP16-SD-NEXT:    ret
@@ -6852,8 +6613,7 @@ define <3 x half> @stofp_v3i8_v3f16(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
 ; CHECK-NOFP16-GI-NEXT:    shl v0.4h, v0.4h, #8
 ; CHECK-NOFP16-GI-NEXT:    sshr v0.4h, v0.4h, #8
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    sshll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    sshll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -6898,12 +6658,10 @@ define <3 x half> @utofp_v3i8_v3f16(<3 x i8> %a) {
 ; CHECK-NOFP16-GI-LABEL: utofp_v3i8_v3f16:
 ; CHECK-NOFP16-GI:       // %bb.0: // %entry
 ; CHECK-NOFP16-GI-NEXT:    fmov s0, w0
-; CHECK-NOFP16-GI-NEXT:    movi d1, #0xff00ff00ff00ff
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[1], w1
 ; CHECK-NOFP16-GI-NEXT:    mov v0.h[2], w2
-; CHECK-NOFP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[0], v0.h[2]
-; CHECK-NOFP16-GI-NEXT:    mov v1.h[1], v0.h[3]
+; CHECK-NOFP16-GI-NEXT:    bic v0.4h, #255, lsl #8
+; CHECK-NOFP16-GI-NEXT:    ext v1.8b, v0.8b, v0.8b, #4
 ; CHECK-NOFP16-GI-NEXT:    ushll v0.4s, v0.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    ushll v1.4s, v1.4h, #0
 ; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], v1.d[0]
@@ -6963,11 +6721,11 @@ define <4 x half> @utofp_v4i8_v4f16(<4 x i8> %a) {
 ; CHECK-NOFP16-SD-NEXT:    fcvtn v0.4h, v0.4s
 ; CHECK-NOFP16-SD-NEXT:    ret
 ;
-; CHECK-FP16-SD-LABEL: utofp_v4i8_v4f16:
-; CHECK-FP16-SD:       // %bb.0: // %entry
-; CHECK-FP16-SD-NEXT:    bic v0.4h, #255, lsl #8
-; CHECK-FP16-SD-NEXT:    ucvtf v0.4h, v0.4h
-; CHECK-FP16-SD-NEXT:    ret
+; CHECK-FP16-LABEL: utofp_v4i8_v4f16:
+; CHECK-FP16:       // %bb.0: // %entry
+; CHECK-FP16-NEXT:    bic v0.4h, #255, lsl #8
+; CHECK-FP16-NEXT:    ucvtf v0.4h, v0.4h
+; CHECK-FP16-NEXT:    ret
 ;
 ; CHECK-NOFP16-GI-LABEL: utofp_v4i8_v4f16:
 ; CHECK-NOFP16-GI:       // %bb.0: // %entry
@@ -6977,13 +6735,6 @@ define <4 x half> @utofp_v4i8_v4f16(<4 x i8> %a) {
 ; CHECK-NOFP16-GI-NEXT:    ucvtf v0.4s, v0.4s
 ; CHECK-NOFP16-GI-NEXT:    fcvtn v0.4h, v0.4s
 ; CHECK-NOFP16-GI-NEXT:    ret
-;
-; CHECK-FP16-GI-LABEL: utofp_v4i8_v4f16:
-; CHECK-FP16-GI:       // %bb.0: // %entry
-; CHECK-FP16-GI-NEXT:    movi d1, #0xff00ff00ff00ff
-; CHECK-FP16-GI-NEXT:    and v0.8b, v0.8b, v1.8b
-; CHECK-FP16-GI-NEXT:    ucvtf v0.4h, v0.4h
-; CHECK-FP16-GI-NEXT:    ret
 entry:
   %c = uitofp <4 x i8> %a to <4 x half>
   ret <4 x half> %c
@@ -8229,4 +7980,76 @@ define <2 x fp128> @utofp_v2i128_v2f128(<2 x i128> %a) {
 entry:
   %c = uitofp <2 x i128> %a to <2 x fp128>
   ret <2 x fp128> %c
+}
+
+define <4 x half> @utofp_v4i48_v4f16(<4 x i48> %a) {
+; CHECK-NOFP16-SD-LABEL: utofp_v4i48_v4f16:
+; CHECK-NOFP16-SD:       // %bb.0:
+; CHECK-NOFP16-SD-NEXT:    and x8, x1, #0xffffffffffff
+; CHECK-NOFP16-SD-NEXT:    and x9, x0, #0xffffffffffff
+; CHECK-NOFP16-SD-NEXT:    ucvtf s0, x8
+; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x9
+; CHECK-NOFP16-SD-NEXT:    and x8, x2, #0xffffffffffff
+; CHECK-NOFP16-SD-NEXT:    fcvt h2, s0
+; CHECK-NOFP16-SD-NEXT:    fcvt h0, s1
+; CHECK-NOFP16-SD-NEXT:    ucvtf s1, x8
+; CHECK-NOFP16-SD-NEXT:    and x8, x3, #0xffffffffffff
+; CHECK-NOFP16-SD-NEXT:    mov v0.h[1], v2.h[0]
+; CHECK-NOFP16-SD-NEXT:    fcvt h1, s1
+; CHECK-NOFP16-SD-NEXT:    ucvtf s2, x8
+; CHECK-NOFP16-SD-NEXT:    mov v0.h[2], v1.h[0]
+; CHECK-NOFP16-SD-NEXT:    fcvt h1, s2
+; CHECK-NOFP16-SD-NEXT:    mov v0.h[3], v1.h[0]
+; CHECK-NOFP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-NOFP16-SD-NEXT:    ret
+;
+; CHECK-FP16-SD-LABEL: utofp_v4i48_v4f16:
+; CHECK-FP16-SD:       // %bb.0:
+; CHECK-FP16-SD-NEXT:    and x8, x1, #0xffffffffffff
+; CHECK-FP16-SD-NEXT:    and x9, x0, #0xffffffffffff
+; CHECK-FP16-SD-NEXT:    ucvtf h1, x8
+; CHECK-FP16-SD-NEXT:    ucvtf h0, x9
+; CHECK-FP16-SD-NEXT:    and x8, x2, #0xffffffffffff
+; CHECK-FP16-SD-NEXT:    mov v0.h[1], v1.h[0]
+; CHECK-FP16-SD-NEXT:    ucvtf h1, x8
+; CHECK-FP16-SD-NEXT:    and x8, x3, #0xffffffffffff
+; CHECK-FP16-SD-NEXT:    mov v0.h[2], v1.h[0]
+; CHECK-FP16-SD-NEXT:    ucvtf h1, x8
+; CHECK-FP16-SD-NEXT:    mov v0.h[3], v1.h[0]
+; CHECK-FP16-SD-NEXT:    // kill: def $d0 killed $d0 killed $q0
+; CHECK-FP16-SD-NEXT:    ret
+;
+; CHECK-NOFP16-GI-LABEL: utofp_v4i48_v4f16:
+; CHECK-NOFP16-GI:       // %bb.0:
+; CHECK-NOFP16-GI-NEXT:    fmov d0, x0
+; CHECK-NOFP16-GI-NEXT:    movi v1.2d, #0x00ffffffffffff
+; CHECK-NOFP16-GI-NEXT:    fmov d2, x2
+; CHECK-NOFP16-GI-NEXT:    mov v0.d[1], x1
+; CHECK-NOFP16-GI-NEXT:    mov v2.d[1], x3
+; CHECK-NOFP16-GI-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-NOFP16-GI-NEXT:    and v1.16b, v2.16b, v1.16b
+; CHECK-NOFP16-GI-NEXT:    ucvtf v0.2d, v0.2d
+; CHECK-NOFP16-GI-NEXT:    ucvtf v1.2d, v1.2d
+; CHECK-NOFP16-GI-NEXT:    fcvtn v0.2s, v0.2d
+; CHECK-NOFP16-GI-NEXT:    fcvtn2 v0.4s, v1.2d
+; CHECK-NOFP16-GI-NEXT:    fcvtn v0.4h, v0.4s
+; CHECK-NOFP16-GI-NEXT:    ret
+;
+; CHECK-FP16-GI-LABEL: utofp_v4i48_v4f16:
+; CHECK-FP16-GI:       // %bb.0:
+; CHECK-FP16-GI-NEXT:    fmov d0, x0
+; CHECK-FP16-GI-NEXT:    movi v1.2d, #0x00ffffffffffff
+; CHECK-FP16-GI-NEXT:    fmov d2, x2
+; CHECK-FP16-GI-NEXT:    mov v0.d[1], x1
+; CHECK-FP16-GI-NEXT:    mov v2.d[1], x3
+; CHECK-FP16-GI-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-FP16-GI-NEXT:    and v1.16b, v2.16b, v1.16b
+; CHECK-FP16-GI-NEXT:    ucvtf v0.2d, v0.2d
+; CHECK-FP16-GI-NEXT:    ucvtf v1.2d, v1.2d
+; CHECK-FP16-GI-NEXT:    fcvtn v0.2s, v0.2d
+; CHECK-FP16-GI-NEXT:    fcvtn2 v0.4s, v1.2d
+; CHECK-FP16-GI-NEXT:    fcvtn v0.4h, v0.4s
+; CHECK-FP16-GI-NEXT:    ret
+  %r = uitofp <4 x i48> %a to <4 x half>
+  ret <4 x half> %r
 }

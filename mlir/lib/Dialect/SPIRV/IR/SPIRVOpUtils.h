@@ -18,13 +18,12 @@ inline unsigned getBitWidth(Type type) {
     return 64;
   }
 
-  if (type.isIntOrFloat())
-    return type.getIntOrFloatBitWidth();
+  if (auto scalarType = dyn_cast<ScalarType>(type))
+    return scalarType.getBitWidth();
 
   if (auto vectorType = dyn_cast<VectorType>(type)) {
-    assert(vectorType.getElementType().isIntOrFloat());
     return vectorType.getNumElements() *
-           vectorType.getElementType().getIntOrFloatBitWidth();
+           cast<ScalarType>(vectorType.getElementType()).getBitWidth();
   }
   llvm_unreachable("unhandled bit width computation for type");
 }
@@ -36,5 +35,12 @@ LogicalResult extractValueFromConstOp(Operation *op, int32_t &value);
 
 LogicalResult verifyMemorySemantics(Operation *op,
                                     spirv::MemorySemantics memorySemantics);
+
+/// Verifies the SPV_KHR_physical_storage_buffer rule that a variable whose
+/// pointee is a pointer (or array of pointers) in the PhysicalStorageBuffer
+/// storage class must be decorated with exactly one of AliasedPointer or
+/// RestrictPointer.
+LogicalResult verifyPhysicalStorageBufferDecorations(Operation *op,
+                                                     Type pointeeType);
 
 } // namespace mlir::spirv

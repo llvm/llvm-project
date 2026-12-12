@@ -121,6 +121,15 @@ size_t Process::GetMallocUsage() {
 #endif
 }
 
+std::optional<ProcessStatistics> Process::getStatistics() {
+#if defined(HAVE_GETRUSAGE)
+  struct rusage RU;
+  if (::getrusage(RUSAGE_SELF, &RU) == 0)
+    return toProcessStatistics(RU);
+#endif
+  return std::nullopt;
+}
+
 void Process::GetTimeUsage(TimePoint<> &elapsed,
                            std::chrono::nanoseconds &user_time,
                            std::chrono::nanoseconds &sys_time) {
@@ -348,8 +357,11 @@ static bool terminalHasColors() {
   // ANSI color escape codes.
   if (const char *TermStr = std::getenv("TERM")) {
     return StringSwitch<bool>(TermStr)
+        .Case("alacritty", true)
         .Case("ansi", true)
         .Case("cygwin", true)
+        .Case("ghostty", true)
+        .Case("kitty", true)
         .Case("linux", true)
         .StartsWith("screen", true)
         .StartsWith("xterm", true)

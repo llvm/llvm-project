@@ -48,6 +48,7 @@ const ThreadList &ThreadList::operator=(const ThreadList &rhs) {
 
     m_stop_id = rhs.m_stop_id;
     m_threads = rhs.m_threads;
+    m_tid_to_index.clear();
     m_selected_tid = rhs.m_selected_tid;
   }
   return *this;
@@ -102,22 +103,42 @@ ThreadSP ThreadList::GetThreadAtIndex(uint32_t idx, bool can_update) {
   return thread_sp;
 }
 
+void ThreadList::AddThread(const ThreadSP &thread_sp) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::AddThread(thread_sp);
+  m_tid_to_index.clear();
+}
+
+void ThreadList::AddThreadSortedByIndexID(const ThreadSP &thread_sp) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::AddThreadSortedByIndexID(thread_sp);
+  m_tid_to_index.clear();
+}
+
+void ThreadList::InsertThread(const ThreadSP &thread_sp, uint32_t idx) {
+  std::lock_guard<std::recursive_mutex> guard(GetMutex());
+  ThreadCollection::InsertThread(thread_sp, idx);
+  m_tid_to_index.clear();
+}
+
 ThreadSP ThreadList::FindThreadByID(lldb::tid_t tid, bool can_update) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
 
   if (can_update)
     m_process.UpdateThreadListIfNeeded();
 
-  ThreadSP thread_sp;
-  uint32_t idx = 0;
-  const uint32_t num_threads = m_threads.size();
-  for (idx = 0; idx < num_threads; ++idx) {
-    if (m_threads[idx]->GetID() == tid) {
-      thread_sp = m_threads[idx];
-      break;
-    }
+  if (m_tid_to_index.empty()) {
+    const uint32_t num_threads = m_threads.size();
+    m_tid_to_index.reserve(num_threads);
+    // try_emplace keeps the first thread with a given ID.
+    for (uint32_t idx = 0; idx < num_threads; ++idx)
+      m_tid_to_index.try_emplace(m_threads[idx]->GetID(), idx);
   }
-  return thread_sp;
+
+  auto pos = m_tid_to_index.find(tid);
+  if (pos == m_tid_to_index.end())
+    return ThreadSP();
+  return m_threads[pos->second];
 }
 
 ThreadSP ThreadList::FindThreadByProtocolID(lldb::tid_t tid, bool can_update) {
@@ -151,6 +172,7 @@ ThreadSP ThreadList::RemoveThreadByID(lldb::tid_t tid, bool can_update) {
     if (m_threads[idx]->GetID() == tid) {
       thread_sp = m_threads[idx];
       m_threads.erase(m_threads.begin() + idx);
+      m_tid_to_index.clear();
       break;
     }
   }
@@ -171,6 +193,7 @@ ThreadSP ThreadList::RemoveThreadByProtocolID(lldb::tid_t tid,
     if (m_threads[idx]->GetProtocolID() == tid) {
       thread_sp = m_threads[idx];
       m_threads.erase(m_threads.begin() + idx);
+      m_tid_to_index.clear();
       break;
     }
   }
@@ -460,6 +483,7 @@ void ThreadList::Clear() {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
   m_stop_id = 0;
   m_threads.clear();
+  m_tid_to_index.clear();
   m_selected_tid = LLDB_INVALID_THREAD_ID;
 }
 
@@ -482,8 +506,10 @@ void ThreadList::RefreshStateAfterStop() {
       "a thread.");
 
   collection::iterator pos, end = m_threads.end();
-  for (pos = m_threads.begin(); pos != end; ++pos)
+  for (pos = m_threads.begin(); pos != end; ++pos) {
+    (*pos)->SetState(eStateStopped);
     (*pos)->RefreshStateAfterStop();
+  }
 }
 
 void ThreadList::DiscardThreadPlans() {
@@ -704,6 +730,28 @@ bool ThreadList::WillResume(RunDirection &direction) {
 
   bool need_to_resume = true;
 
+  // Check if any threads should always be allowed to run based on their name.
+  Args always_run_names = m_process.GetAlwaysRunThreadNames();
+  auto resume_state_for_thread = [&](const ThreadSP &thread_sp) -> StateType {
+    if (always_run_names.GetArgumentCount() == 0)
+      return eStateSuspended;
+    const char *name = thread_sp->GetName();
+    if (!name)
+      return eStateSuspended;
+    llvm::StringRef name_str(name);
+    Log *log = GetLog(LLDBLog::Step);
+    for (size_t i = 0; i < always_run_names.GetArgumentCount(); ++i) {
+      if (name_str == always_run_names.GetArgumentAtIndex(i)) {
+        LLDB_LOG(log,
+                 "Thread \"{0}\" (tid={1:x}) will continue due to "
+                 "always-run-thread-names setting",
+                 name, thread_sp->GetID());
+        return eStateRunning;
+      }
+    }
+    return eStateSuspended;
+  };
+
   if (!batched_step_threads.empty()) {
     // Batched stepping: all threads in the batch step together,
     // all other threads stay suspended.
@@ -717,8 +765,8 @@ bool ThreadList::WillResume(RunDirection &direction) {
         if (!thread_sp->ShouldResume(thread_sp->GetCurrentPlan()->RunState()))
           need_to_resume = false;
       } else {
-        // Suspend it since it's not in the batch.
-        thread_sp->ShouldResume(eStateSuspended);
+        // Suspend it since it's not in the batch, unless it should always run.
+        thread_sp->ShouldResume(resume_state_for_thread(thread_sp));
       }
     }
   } else if (thread_to_run == nullptr) {
@@ -754,7 +802,7 @@ bool ThreadList::WillResume(RunDirection &direction) {
         if (!thread_sp->ShouldResume(thread_sp->GetCurrentPlan()->RunState()))
           need_to_resume = false;
       } else
-        thread_sp->ShouldResume(eStateSuspended);
+        thread_sp->ShouldResume(resume_state_for_thread(thread_sp));
     }
   }
 
@@ -854,6 +902,8 @@ void ThreadList::Update(ThreadList &rhs) {
 
     m_stop_id = rhs.m_stop_id;
     m_threads.swap(rhs.m_threads);
+    m_tid_to_index.clear();
+    rhs.m_tid_to_index.clear();
     m_selected_tid = rhs.m_selected_tid;
 
     // Now we look for threads that we are done with and make sure to clear
@@ -909,7 +959,7 @@ ThreadList::ExpressionExecutionThreadPusher::ExpressionExecutionThreadPusher(
 }
 
 void ThreadList::RegisterThreadSteppingOverBreakpoint(addr_t breakpoint_addr,
-                                                      tid_t tid) {
+                                                      lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
   m_threads_stepping_over_bp[breakpoint_addr].insert(tid);
 
@@ -923,7 +973,7 @@ void ThreadList::RegisterThreadSteppingOverBreakpoint(addr_t breakpoint_addr,
 }
 
 void ThreadList::ThreadFinishedSteppingOverBreakpoint(addr_t breakpoint_addr,
-                                                      tid_t tid) {
+                                                      lldb::tid_t tid) {
   std::lock_guard<std::recursive_mutex> guard(GetMutex());
 
   Log *log = GetLog(LLDBLog::Step);

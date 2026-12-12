@@ -50,22 +50,22 @@ TEST_F(VPlanHCFGTest, testBuildHCFGInnerLoop) {
   // Check that the region following the preheader consists of a block for the
   // original header and a separate latch.
   VPBasicBlock *VecBB = Plan->getVectorLoopRegion()->getEntryBasicBlock();
-  EXPECT_EQ(11u, VecBB->size());
+  EXPECT_EQ(10u, VecBB->size());
   EXPECT_EQ(0u, VecBB->getNumPredecessors());
   EXPECT_EQ(0u, VecBB->getNumSuccessors());
   EXPECT_EQ(VecBB->getParent()->getEntryBasicBlock(), VecBB);
   EXPECT_EQ(&*Plan, VecBB->getPlan());
 
   auto Iter = VecBB->begin();
-  auto *CanIV = dyn_cast<VPCanonicalIVPHIRecipe>(&*Iter++);
-  EXPECT_NE(nullptr, CanIV);
-  auto *Phi = dyn_cast<VPPhi>(&*Iter++);
-  EXPECT_NE(nullptr, Phi);
+  // The first recipe is now a scalar PHI for the canonical IV
+  VPRecipeBase *ScalarIVPhi = &*Iter++;
+  VPValue *IVValue = ScalarIVPhi->getVPSingleValue();
+  EXPECT_NE(nullptr, IVValue);
 
   VPInstruction *Idx = dyn_cast<VPInstruction>(&*Iter++);
   EXPECT_EQ(Instruction::GetElementPtr, Idx->getOpcode());
   EXPECT_EQ(2u, Idx->getNumOperands());
-  EXPECT_EQ(Phi, Idx->getOperand(1));
+  EXPECT_EQ(IVValue, Idx->getOperand(1));
 
   VPInstruction *Load = dyn_cast<VPInstruction>(&*Iter++);
   EXPECT_EQ(Instruction::Load, Load->getOpcode());
@@ -86,7 +86,7 @@ TEST_F(VPlanHCFGTest, testBuildHCFGInnerLoop) {
   VPInstruction *IndvarAdd = dyn_cast<VPInstruction>(&*Iter++);
   EXPECT_EQ(Instruction::Add, IndvarAdd->getOpcode());
   EXPECT_EQ(2u, IndvarAdd->getNumOperands());
-  EXPECT_EQ(Phi, IndvarAdd->getOperand(0));
+  EXPECT_EQ(IVValue, IndvarAdd->getOperand(0));
 
   VPInstruction *ICmp = dyn_cast<VPInstruction>(&*Iter++);
   EXPECT_EQ(Instruction::ICmp, ICmp->getOpcode());
@@ -136,9 +136,9 @@ compound=true
   subgraph cluster_N5 {
     fontname=Courier
     label="\<x1\> vector loop"
+    "vp\<%2\> = CANONICAL-IV"
     N4 [label =
       "vector.body:\l" +
-      "  EMIT vp\<%2\> = CANONICAL-INDUCTION ir\<0\>, vp\<%index.next\>\l" +
       "  EMIT-SCALAR ir\<%indvars.iv\> = phi [ ir\<0\>, vector.ph ], [ ir\<%indvars.iv.next\>, vector.body ]\l" +
       "  EMIT ir\<%arr.idx\> = getelementptr inbounds ir\<%A\>, ir\<%indvars.iv\>\l" +
       "  EMIT-SCALAR ir\<%l1\> = load ir\<%arr.idx\>\l" +
@@ -197,6 +197,9 @@ TEST_F(VPlanHCFGTest, testVPInstructionToVPRecipesInner) {
   BasicBlock *LoopHeader = F->getEntryBlock().getSingleSuccessor();
   auto Plan = buildVPlan(LoopHeader);
 
+  Loop *L = LI->getLoopFor(LoopHeader);
+  PredicatedScalarEvolution PSE(*SE, *L);
+
   TargetLibraryInfoImpl TLII(M.getTargetTriple());
   TargetLibraryInfo TLI(TLII);
   // Current VPlan construction doesn't add a terminator for top-level loop
@@ -205,7 +208,7 @@ TEST_F(VPlanHCFGTest, testVPInstructionToVPRecipesInner) {
       ->appendRecipe(new VPInstruction(
           VPInstruction::BranchOnCond,
           {Plan->getOrAddLiveIn(ConstantInt::getTrue(F->getContext()))}));
-  VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(*Plan, TLI);
+  VPlanTransforms::tryToConvertVPInstructionsToVPRecipes(*Plan, TLI, PSE, L);
 
   VPBlockBase *Entry = Plan->getEntry()->getEntryBasicBlock();
   EXPECT_EQ(0u, Entry->getNumPredecessors());
@@ -214,13 +217,12 @@ TEST_F(VPlanHCFGTest, testVPInstructionToVPRecipesInner) {
   // Check that the region following the preheader consists of a block for the
   // original header and a separate latch.
   VPBasicBlock *VecBB = Plan->getVectorLoopRegion()->getEntryBasicBlock();
-  EXPECT_EQ(12u, VecBB->size());
+  EXPECT_EQ(11u, VecBB->size());
   EXPECT_EQ(0u, VecBB->getNumPredecessors());
   EXPECT_EQ(0u, VecBB->getNumSuccessors());
   EXPECT_EQ(VecBB->getParent()->getEntryBasicBlock(), VecBB);
 
   auto Iter = VecBB->begin();
-  EXPECT_NE(nullptr, dyn_cast<VPCanonicalIVPHIRecipe>(&*Iter++));
   EXPECT_NE(nullptr, dyn_cast<VPWidenPHIRecipe>(&*Iter++));
   EXPECT_NE(nullptr, dyn_cast<VPWidenGEPRecipe>(&*Iter++));
   EXPECT_NE(nullptr, dyn_cast<VPWidenMemoryRecipe>(&*Iter++));
@@ -304,9 +306,9 @@ compound=true
   subgraph cluster_N5 {
     fontname=Courier
     label="\<x1\> vector loop"
+    "vp\<%2\> = CANONICAL-IV"
     N4 [label =
       "vector.body:\l" +
-      "  EMIT vp\<%2\> = CANONICAL-INDUCTION ir\<0\>, vp\<%index.next\>\l" +
       "  EMIT-SCALAR ir\<%iv\> = phi [ ir\<0\>, vector.ph ], [ ir\<%iv.next\>, loop.latch ]\l" +
       "  EMIT ir\<%arr.idx\> = getelementptr inbounds ir\<%A\>, ir\<%iv\>\l" +
       "  EMIT-SCALAR ir\<%l1\> = load ir\<%arr.idx\>\l" +
@@ -345,6 +347,35 @@ compound=true
 )";
   EXPECT_EQ(ExpectedStr, FullDump);
 #endif
+}
+
+// Folding the middle block's branch to the scalar preheader leaves the scalar
+// tail reachable via vector.early.exit for early exits with side effects.
+TEST_F(VPlanHCFGTest, hasScalarTailEarlyExitWithSideEffects) {
+  Module &M = parseModule(R"(
+    define void @f(ptr align 2 dereferenceable(40) %p, ptr noalias %q) {
+    entry:
+      br label %loop
+    loop:
+      %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+      store i16 0, ptr %q, align 2
+      %gep = getelementptr inbounds nuw i16, ptr %p, i64 %iv
+      %l = load i16, ptr %gep, align 2
+      %c = icmp sgt i16 %l, 500
+      br i1 %c, label %exit, label %latch
+    latch:
+      %iv.next = add nuw nsw i64 %iv, 1
+      %ec = icmp eq i64 %iv.next, 20
+      br i1 %ec, label %exit, label %loop
+    exit:
+      ret void
+    }
+  )");
+  BasicBlock *Header = M.getFunction("f")->getEntryBlock().getSingleSuccessor();
+  auto Plan = buildVPlan(Header, /*HasUncountableExits=*/true);
+  Plan->getMiddleBlock()->getTerminator()->setOperand(0, Plan->getTrue());
+  VPlanTransforms::removeBranchOnConst(*Plan);
+  EXPECT_TRUE(Plan->hasScalarTail());
 }
 
 } // namespace

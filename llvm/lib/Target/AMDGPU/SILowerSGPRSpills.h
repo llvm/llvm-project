@@ -9,10 +9,12 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_SILOWERSGPRSPILLS_H
 #define LLVM_LIB_TARGET_AMDGPU_SILOWERSGPRSPILLS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
-class SILowerSGPRSpillsPass : public PassInfoMixin<SILowerSGPRSpillsPass> {
+class SILowerSGPRSpillsPass
+    : public RequiredPassInfoMixin<SILowerSGPRSpillsPass> {
 public:
   PreservedAnalyses run(MachineFunction &MF,
                         MachineFunctionAnalysisManager &MFAM);

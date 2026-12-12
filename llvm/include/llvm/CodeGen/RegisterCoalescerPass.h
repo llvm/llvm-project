@@ -9,13 +9,15 @@
 #ifndef LLVM_CODEGEN_REGISTER_COALESCERPASS_H
 #define LLVM_CODEGEN_REGISTER_COALESCERPASS_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
-class RegisterCoalescerPass : public PassInfoMixin<RegisterCoalescerPass> {
+class RegisterCoalescerPass
+    : public RequiredPassInfoMixin<RegisterCoalescerPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getClearedProperties() const {
     return MachineFunctionProperties().setIsSSA();

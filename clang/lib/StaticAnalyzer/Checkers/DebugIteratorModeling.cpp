@@ -39,8 +39,8 @@ class DebugIteratorModeling
   void analyzerIteratorValidity(const CallExpr *CE, CheckerContext &C) const;
   ExplodedNode *reportDebugMsg(llvm::StringRef Msg, CheckerContext &C) const;
 
-  typedef void (DebugIteratorModeling::*FnCheck)(const CallExpr *,
-                                                 CheckerContext &) const;
+  using FnCheck = void (DebugIteratorModeling::*)(const CallExpr *,
+                                                  CheckerContext &) const;
 
   CallDescriptionMap<FnCheck> Callbacks = {
       {{CDM::SimpleFunc, {"clang_analyzer_iterator_position"}, 1},
@@ -85,9 +85,9 @@ void DebugIteratorModeling::analyzerIteratorDataField(const CallExpr *CE,
   SVal V = C.getSVal(CE->getArg(0));
   const auto *Pos = getIteratorPosition(State, V);
   if (Pos) {
-    State = State->BindExpr(CE, C.getLocationContext(), get(Pos));
+    State = State->BindExpr(CE, C.getStackFrame(), get(Pos));
   } else {
-    State = State->BindExpr(CE, C.getLocationContext(), Default);
+    State = State->BindExpr(CE, C.getStackFrame(), Default);
   }
   C.addTransition(State);
 }

@@ -9,17 +9,20 @@
 #ifndef LLVM_CODEGEN_POSTRASCHEDULERLIST_H
 #define LLVM_CODEGEN_POSTRASCHEDULERLIST_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
-class PostRASchedulerPass : public PassInfoMixin<PostRASchedulerPass> {
+class TargetMachine;
+
+class PostRASchedulerPass : public OptionalPassInfoMixin<PostRASchedulerPass> {
   const TargetMachine *TM;
 
 public:
   PostRASchedulerPass(const TargetMachine *TM) : TM(TM) {}
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setNoVRegs();

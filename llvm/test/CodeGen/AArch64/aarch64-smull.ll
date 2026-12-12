@@ -147,10 +147,9 @@ define <8 x i32> @smull_zext_v8i8_v8i32_top_bit_is_1(ptr %A, ptr %B) nounwind {
 ;
 ; CHECK-GI-LABEL: smull_zext_v8i8_v8i32_top_bit_is_1:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    movi v0.8h, #128, lsl #8
-; CHECK-GI-NEXT:    ldr q1, [x0]
-; CHECK-GI-NEXT:    orr v0.16b, v1.16b, v0.16b
+; CHECK-GI-NEXT:    ldr q0, [x0]
 ; CHECK-GI-NEXT:    ldr q1, [x1]
+; CHECK-GI-NEXT:    orr v0.8h, #128, lsl #8
 ; CHECK-GI-NEXT:    ushll v2.4s, v0.4h, #0
 ; CHECK-GI-NEXT:    ushll2 v3.4s, v0.8h, #0
 ; CHECK-GI-NEXT:    sshll v0.4s, v1.4h, #0
@@ -168,46 +167,13 @@ define <8 x i32> @smull_zext_v8i8_v8i32_top_bit_is_1(ptr %A, ptr %B) nounwind {
 }
 
 define <4 x i32> @smull_zext_v4i16_v4i32(ptr %A, ptr %B) nounwind {
-; CHECK-NEON-LABEL: smull_zext_v4i16_v4i32:
-; CHECK-NEON:       // %bb.0:
-; CHECK-NEON-NEXT:    ldr s0, [x0]
-; CHECK-NEON-NEXT:    ldr d1, [x1]
-; CHECK-NEON-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-NEON-NEXT:    smull v0.4s, v0.4h, v1.4h
-; CHECK-NEON-NEXT:    ret
-;
-; CHECK-SVE-LABEL: smull_zext_v4i16_v4i32:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    ldr s0, [x0]
-; CHECK-SVE-NEXT:    ldr d1, [x1]
-; CHECK-SVE-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-SVE-NEXT:    smull v0.4s, v0.4h, v1.4h
-; CHECK-SVE-NEXT:    ret
-;
-; CHECK-GI-LABEL: smull_zext_v4i16_v4i32:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    ldr w8, [x0]
-; CHECK-GI-NEXT:    fmov s0, w8
-; CHECK-GI-NEXT:    uxtb w8, w8
-; CHECK-GI-NEXT:    mov b1, v0.b[2]
-; CHECK-GI-NEXT:    mov b2, v0.b[1]
-; CHECK-GI-NEXT:    mov b3, v0.b[3]
-; CHECK-GI-NEXT:    fmov s0, w8
-; CHECK-GI-NEXT:    fmov w9, s1
-; CHECK-GI-NEXT:    fmov w10, s2
-; CHECK-GI-NEXT:    fmov w11, s3
-; CHECK-GI-NEXT:    uxtb w9, w9
-; CHECK-GI-NEXT:    uxtb w10, w10
-; CHECK-GI-NEXT:    uxtb w11, w11
-; CHECK-GI-NEXT:    fmov s1, w9
-; CHECK-GI-NEXT:    mov v0.h[1], w10
-; CHECK-GI-NEXT:    mov v1.h[1], w11
-; CHECK-GI-NEXT:    ushll v0.4s, v0.4h, #0
-; CHECK-GI-NEXT:    ushll v1.4s, v1.4h, #0
-; CHECK-GI-NEXT:    uzp1 v0.4h, v0.4h, v1.4h
-; CHECK-GI-NEXT:    ldr d1, [x1]
-; CHECK-GI-NEXT:    smull v0.4s, v0.4h, v1.4h
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: smull_zext_v4i16_v4i32:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ldr s0, [x0]
+; CHECK-NEXT:    ldr d1, [x1]
+; CHECK-NEXT:    ushll v0.8h, v0.8b, #0
+; CHECK-NEXT:    smull v0.4s, v0.4h, v1.4h
+; CHECK-NEXT:    ret
   %load.A = load <4 x i8>, ptr %A
   %load.B = load <4 x i16>, ptr %B
   %zext.A = zext <4 x i8> %load.A to <4 x i32>
@@ -235,15 +201,12 @@ define <2 x i64> @smull_zext_v2i32_v2i64(ptr %A, ptr %B) nounwind {
 ;
 ; CHECK-GI-LABEL: smull_zext_v2i32_v2i64:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    ld1 { v1.h }[0], [x0]
-; CHECK-GI-NEXT:    ldr h2, [x0, #2]
-; CHECK-GI-NEXT:    movi d0, #0x00ffff0000ffff
-; CHECK-GI-NEXT:    mov v1.s[1], v2.s[0]
-; CHECK-GI-NEXT:    and v0.8b, v1.8b, v0.8b
-; CHECK-GI-NEXT:    mov v1.s[0], v0.s[0]
-; CHECK-GI-NEXT:    mov v1.s[1], v0.s[1]
-; CHECK-GI-NEXT:    ldr d0, [x1]
-; CHECK-GI-NEXT:    smull v0.2d, v1.2s, v0.2s
+; CHECK-GI-NEXT:    ldr h0, [x0]
+; CHECK-GI-NEXT:    add x8, x0, #2
+; CHECK-GI-NEXT:    ldr d1, [x1]
+; CHECK-GI-NEXT:    ld1 { v0.h }[1], [x8]
+; CHECK-GI-NEXT:    ushll v0.4s, v0.4h, #0
+; CHECK-GI-NEXT:    smull v0.2d, v0.2s, v1.2s
 ; CHECK-GI-NEXT:    ret
   %load.A = load <2 x i16>, ptr %A
   %load.B = load <2 x i32>, ptr %B
@@ -254,30 +217,13 @@ define <2 x i64> @smull_zext_v2i32_v2i64(ptr %A, ptr %B) nounwind {
 }
 
 define <2 x i64> @smull_zext_and_v2i32_v2i64(ptr %A, ptr %B) nounwind {
-; CHECK-NEON-LABEL: smull_zext_and_v2i32_v2i64:
-; CHECK-NEON:       // %bb.0:
-; CHECK-NEON-NEXT:    ldr d0, [x0]
-; CHECK-NEON-NEXT:    ldr d1, [x1]
-; CHECK-NEON-NEXT:    bic v0.2s, #128, lsl #24
-; CHECK-NEON-NEXT:    smull v0.2d, v0.2s, v1.2s
-; CHECK-NEON-NEXT:    ret
-;
-; CHECK-SVE-LABEL: smull_zext_and_v2i32_v2i64:
-; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    ldr d0, [x0]
-; CHECK-SVE-NEXT:    ldr d1, [x1]
-; CHECK-SVE-NEXT:    bic v0.2s, #128, lsl #24
-; CHECK-SVE-NEXT:    smull v0.2d, v0.2s, v1.2s
-; CHECK-SVE-NEXT:    ret
-;
-; CHECK-GI-LABEL: smull_zext_and_v2i32_v2i64:
-; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    mvni v0.2s, #128, lsl #24
-; CHECK-GI-NEXT:    ldr d1, [x0]
-; CHECK-GI-NEXT:    and v0.8b, v1.8b, v0.8b
-; CHECK-GI-NEXT:    ldr d1, [x1]
-; CHECK-GI-NEXT:    smull v0.2d, v0.2s, v1.2s
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: smull_zext_and_v2i32_v2i64:
+; CHECK:       // %bb.0:
+; CHECK-NEXT:    ldr d0, [x0]
+; CHECK-NEXT:    ldr d1, [x1]
+; CHECK-NEXT:    bic v0.2s, #128, lsl #24
+; CHECK-NEXT:    smull v0.2d, v0.2s, v1.2s
+; CHECK-NEXT:    ret
   %load.A = load <2 x i32>, ptr %A
   %and.A = and <2 x i32> %load.A, <i32 u0x7FFFFFFF, i32 u0x7FFFFFFF>
   %load.B = load <2 x i32>, ptr %B
@@ -351,11 +297,10 @@ define <8 x i16> @amull_v8i8_v8i16(ptr %A, ptr %B) nounwind {
 ;
 ; CHECK-GI-LABEL: amull_v8i8_v8i16:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    ldr d1, [x0]
-; CHECK-GI-NEXT:    ldr d2, [x1]
-; CHECK-GI-NEXT:    movi v0.2d, #0xff00ff00ff00ff
-; CHECK-GI-NEXT:    umull v1.8h, v1.8b, v2.8b
-; CHECK-GI-NEXT:    and v0.16b, v1.16b, v0.16b
+; CHECK-GI-NEXT:    ldr d0, [x0]
+; CHECK-GI-NEXT:    ldr d1, [x1]
+; CHECK-GI-NEXT:    umull v0.8h, v0.8b, v1.8b
+; CHECK-GI-NEXT:    bic v0.8h, #255, lsl #8
 ; CHECK-GI-NEXT:    ret
   %tmp1 = load <8 x i8>, ptr %A
   %tmp2 = load <8 x i8>, ptr %B
@@ -378,11 +323,11 @@ define <4 x i32> @amull_v4i16_v4i32(ptr %A, ptr %B) nounwind {
 ;
 ; CHECK-SVE-LABEL: amull_v4i16_v4i32:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    ldr d1, [x0]
-; CHECK-SVE-NEXT:    ldr d2, [x1]
-; CHECK-SVE-NEXT:    movi v0.2d, #0x00ffff0000ffff
-; CHECK-SVE-NEXT:    smull v1.4s, v1.4h, v2.4h
-; CHECK-SVE-NEXT:    and v0.16b, v1.16b, v0.16b
+; CHECK-SVE-NEXT:    ldr d0, [x0]
+; CHECK-SVE-NEXT:    ldr d1, [x1]
+; CHECK-SVE-NEXT:    smull v0.4s, v0.4h, v1.4h
+; CHECK-SVE-NEXT:    and z0.s, z0.s, #0xffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amull_v4i16_v4i32:
@@ -414,11 +359,11 @@ define <2 x i64> @amull_v2i32_v2i64(ptr %A, ptr %B) nounwind {
 ;
 ; CHECK-SVE-LABEL: amull_v2i32_v2i64:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    ldr d1, [x0]
-; CHECK-SVE-NEXT:    ldr d2, [x1]
-; CHECK-SVE-NEXT:    movi v0.2d, #0x000000ffffffff
-; CHECK-SVE-NEXT:    smull v1.2d, v1.2s, v2.2s
-; CHECK-SVE-NEXT:    and v0.16b, v1.16b, v0.16b
+; CHECK-SVE-NEXT:    ldr d0, [x0]
+; CHECK-SVE-NEXT:    ldr d1, [x1]
+; CHECK-SVE-NEXT:    smull v0.2d, v0.2s, v1.2s
+; CHECK-SVE-NEXT:    and z0.d, z0.d, #0xffffffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amull_v2i32_v2i64:
@@ -569,10 +514,9 @@ define <8 x i16> @amlal_v8i8_v8i16(ptr %A, ptr %B, ptr %C) nounwind {
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    ldr q0, [x0]
 ; CHECK-GI-NEXT:    ldr d1, [x1]
-; CHECK-GI-NEXT:    movi v3.2d, #0xff00ff00ff00ff
 ; CHECK-GI-NEXT:    ldr d2, [x2]
 ; CHECK-GI-NEXT:    umlal v0.8h, v1.8b, v2.8b
-; CHECK-GI-NEXT:    and v0.16b, v0.16b, v3.16b
+; CHECK-GI-NEXT:    bic v0.8h, #255, lsl #8
 ; CHECK-GI-NEXT:    ret
   %tmp1 = load <8 x i16>, ptr %A
   %tmp2 = load <8 x i8>, ptr %B
@@ -602,8 +546,8 @@ define <4 x i32> @amlal_v4i16_v4i32(ptr %A, ptr %B, ptr %C) nounwind {
 ; CHECK-SVE-NEXT:    ldr d1, [x1]
 ; CHECK-SVE-NEXT:    ldr d2, [x2]
 ; CHECK-SVE-NEXT:    smlal v0.4s, v1.4h, v2.4h
-; CHECK-SVE-NEXT:    movi v1.2d, #0x00ffff0000ffff
-; CHECK-SVE-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-SVE-NEXT:    and z0.s, z0.s, #0xffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amlal_v4i16_v4i32:
@@ -643,8 +587,8 @@ define <2 x i64> @amlal_v2i32_v2i64(ptr %A, ptr %B, ptr %C) nounwind {
 ; CHECK-SVE-NEXT:    ldr d1, [x1]
 ; CHECK-SVE-NEXT:    ldr d2, [x2]
 ; CHECK-SVE-NEXT:    smlal v0.2d, v1.2s, v2.2s
-; CHECK-SVE-NEXT:    movi v1.2d, #0x000000ffffffff
-; CHECK-SVE-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-SVE-NEXT:    and z0.d, z0.d, #0xffffffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amlal_v2i32_v2i64:
@@ -798,10 +742,9 @@ define <8 x i16> @amlsl_v8i8_v8i16(ptr %A, ptr %B, ptr %C) nounwind {
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    ldr q0, [x0]
 ; CHECK-GI-NEXT:    ldr d1, [x1]
-; CHECK-GI-NEXT:    movi v3.2d, #0xff00ff00ff00ff
 ; CHECK-GI-NEXT:    ldr d2, [x2]
 ; CHECK-GI-NEXT:    umlsl v0.8h, v1.8b, v2.8b
-; CHECK-GI-NEXT:    and v0.16b, v0.16b, v3.16b
+; CHECK-GI-NEXT:    bic v0.8h, #255, lsl #8
 ; CHECK-GI-NEXT:    ret
   %tmp1 = load <8 x i16>, ptr %A
   %tmp2 = load <8 x i8>, ptr %B
@@ -831,8 +774,8 @@ define <4 x i32> @amlsl_v4i16_v4i32(ptr %A, ptr %B, ptr %C) nounwind {
 ; CHECK-SVE-NEXT:    ldr d1, [x1]
 ; CHECK-SVE-NEXT:    ldr d2, [x2]
 ; CHECK-SVE-NEXT:    smlsl v0.4s, v1.4h, v2.4h
-; CHECK-SVE-NEXT:    movi v1.2d, #0x00ffff0000ffff
-; CHECK-SVE-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-SVE-NEXT:    and z0.s, z0.s, #0xffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amlsl_v4i16_v4i32:
@@ -872,8 +815,8 @@ define <2 x i64> @amlsl_v2i32_v2i64(ptr %A, ptr %B, ptr %C) nounwind {
 ; CHECK-SVE-NEXT:    ldr d1, [x1]
 ; CHECK-SVE-NEXT:    ldr d2, [x2]
 ; CHECK-SVE-NEXT:    smlsl v0.2d, v1.2s, v2.2s
-; CHECK-SVE-NEXT:    movi v1.2d, #0x000000ffffffff
-; CHECK-SVE-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-SVE-NEXT:    and z0.d, z0.d, #0xffffffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amlsl_v2i32_v2i64:
@@ -1086,9 +1029,8 @@ define <8 x i16> @amull_extvec_v8i8_v8i16(<8 x i8> %arg) nounwind {
 ; CHECK-GI-LABEL: amull_extvec_v8i8_v8i16:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    movi v1.8b, #12
-; CHECK-GI-NEXT:    movi v2.2d, #0xff00ff00ff00ff
 ; CHECK-GI-NEXT:    umull v0.8h, v0.8b, v1.8b
-; CHECK-GI-NEXT:    and v0.16b, v0.16b, v2.16b
+; CHECK-GI-NEXT:    bic v0.8h, #255, lsl #8
 ; CHECK-GI-NEXT:    ret
   %tmp3 = zext <8 x i8> %arg to <8 x i16>
   %tmp4 = mul <8 x i16> %tmp3, <i16 12, i16 12, i16 12, i16 12, i16 12, i16 12, i16 12, i16 12>
@@ -1111,8 +1053,8 @@ define <4 x i32> @amull_extvec_v4i16_v4i32(<4 x i16> %arg) nounwind {
 ; CHECK-SVE-NEXT:    mov w8, #1234 // =0x4d2
 ; CHECK-SVE-NEXT:    dup v1.4h, w8
 ; CHECK-SVE-NEXT:    smull v0.4s, v0.4h, v1.4h
-; CHECK-SVE-NEXT:    movi v1.2d, #0x00ffff0000ffff
-; CHECK-SVE-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-SVE-NEXT:    and z0.s, z0.s, #0xffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amull_extvec_v4i16_v4i32:
@@ -1144,8 +1086,8 @@ define <2 x i64> @amull_extvec_v2i32_v2i64(<2 x i32> %arg) nounwind {
 ; CHECK-SVE-NEXT:    mov w8, #1234 // =0x4d2
 ; CHECK-SVE-NEXT:    dup v1.2s, w8
 ; CHECK-SVE-NEXT:    smull v0.2d, v0.2s, v1.2s
-; CHECK-SVE-NEXT:    movi v1.2d, #0x000000ffffffff
-; CHECK-SVE-NEXT:    and v0.16b, v0.16b, v1.16b
+; CHECK-SVE-NEXT:    and z0.d, z0.d, #0xffffffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amull_extvec_v2i32_v2i64:
@@ -1432,11 +1374,11 @@ define <16 x i16> @amull2_i8(<16 x i8> %arg1, <16 x i8> %arg2) {
 ;
 ; CHECK-GI-LABEL: amull2_i8:
 ; CHECK-GI:       // %bb.0:
-; CHECK-GI-NEXT:    movi v2.2d, #0xff00ff00ff00ff
-; CHECK-GI-NEXT:    umull v3.8h, v0.8b, v1.8b
+; CHECK-GI-NEXT:    umull v2.8h, v0.8b, v1.8b
 ; CHECK-GI-NEXT:    umull2 v1.8h, v0.16b, v1.16b
-; CHECK-GI-NEXT:    and v0.16b, v3.16b, v2.16b
-; CHECK-GI-NEXT:    and v1.16b, v1.16b, v2.16b
+; CHECK-GI-NEXT:    bic v2.8h, #255, lsl #8
+; CHECK-GI-NEXT:    bic v1.8h, #255, lsl #8
+; CHECK-GI-NEXT:    mov v0.16b, v2.16b
 ; CHECK-GI-NEXT:    ret
   %arg1_ext = zext <16 x i8> %arg1 to <16 x i16>
   %arg2_ext = zext <16 x i8> %arg2 to <16 x i16>
@@ -1457,11 +1399,14 @@ define <8 x i32> @amull2_i16(<8 x i16> %arg1, <8 x i16> %arg2) {
 ;
 ; CHECK-SVE-LABEL: amull2_i16:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    movi v2.2d, #0x00ffff0000ffff
-; CHECK-SVE-NEXT:    smull v3.4s, v0.4h, v1.4h
+; CHECK-SVE-NEXT:    smull v2.4s, v0.4h, v1.4h
 ; CHECK-SVE-NEXT:    smull2 v0.4s, v0.8h, v1.8h
-; CHECK-SVE-NEXT:    and v1.16b, v0.16b, v2.16b
-; CHECK-SVE-NEXT:    and v0.16b, v3.16b, v2.16b
+; CHECK-SVE-NEXT:    movprfx z1, z0
+; CHECK-SVE-NEXT:    and z1.s, z1.s, #0xffff
+; CHECK-SVE-NEXT:    movprfx z0, z2
+; CHECK-SVE-NEXT:    and z0.s, z0.s, #0xffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 killed $z1
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amull2_i16:
@@ -1491,11 +1436,14 @@ define <4 x i64> @amull2_i32(<4 x i32> %arg1, <4 x i32> %arg2) {
 ;
 ; CHECK-SVE-LABEL: amull2_i32:
 ; CHECK-SVE:       // %bb.0:
-; CHECK-SVE-NEXT:    movi v2.2d, #0x000000ffffffff
-; CHECK-SVE-NEXT:    smull v3.2d, v0.2s, v1.2s
+; CHECK-SVE-NEXT:    smull v2.2d, v0.2s, v1.2s
 ; CHECK-SVE-NEXT:    smull2 v0.2d, v0.4s, v1.4s
-; CHECK-SVE-NEXT:    and v1.16b, v0.16b, v2.16b
-; CHECK-SVE-NEXT:    and v0.16b, v3.16b, v2.16b
+; CHECK-SVE-NEXT:    movprfx z1, z0
+; CHECK-SVE-NEXT:    and z1.d, z1.d, #0xffffffff
+; CHECK-SVE-NEXT:    movprfx z0, z2
+; CHECK-SVE-NEXT:    and z0.d, z0.d, #0xffffffff
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 killed $z1
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: amull2_i32:
@@ -1515,27 +1463,12 @@ define <4 x i64> @amull2_i32(<4 x i32> %arg1, <4 x i32> %arg2) {
 
 
 define <8 x i16> @umull_and_v8i16(<8 x i8> %src1, <8 x i16> %src2) {
-; CHECK-NEON-LABEL: umull_and_v8i16:
-; CHECK-NEON:       // %bb.0: // %entry
-; CHECK-NEON-NEXT:    bic v1.8h, #255, lsl #8
-; CHECK-NEON-NEXT:    xtn v1.8b, v1.8h
-; CHECK-NEON-NEXT:    umull v0.8h, v0.8b, v1.8b
-; CHECK-NEON-NEXT:    ret
-;
-; CHECK-SVE-LABEL: umull_and_v8i16:
-; CHECK-SVE:       // %bb.0: // %entry
-; CHECK-SVE-NEXT:    bic v1.8h, #255, lsl #8
-; CHECK-SVE-NEXT:    xtn v1.8b, v1.8h
-; CHECK-SVE-NEXT:    umull v0.8h, v0.8b, v1.8b
-; CHECK-SVE-NEXT:    ret
-;
-; CHECK-GI-LABEL: umull_and_v8i16:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    movi v2.2d, #0xff00ff00ff00ff
-; CHECK-GI-NEXT:    and v1.16b, v1.16b, v2.16b
-; CHECK-GI-NEXT:    xtn v1.8b, v1.8h
-; CHECK-GI-NEXT:    umull v0.8h, v0.8b, v1.8b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: umull_and_v8i16:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    bic v1.8h, #255, lsl #8
+; CHECK-NEXT:    xtn v1.8b, v1.8h
+; CHECK-NEXT:    umull v0.8h, v0.8b, v1.8b
+; CHECK-NEXT:    ret
 entry:
   %in1 = zext <8 x i8> %src1 to <8 x i16>
   %in2 = and <8 x i16> %src2, <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>
@@ -1544,27 +1477,12 @@ entry:
 }
 
 define <8 x i16> @umull_and_v8i16_c(<8 x i8> %src1, <8 x i16> %src2) {
-; CHECK-NEON-LABEL: umull_and_v8i16_c:
-; CHECK-NEON:       // %bb.0: // %entry
-; CHECK-NEON-NEXT:    bic v1.8h, #255, lsl #8
-; CHECK-NEON-NEXT:    xtn v1.8b, v1.8h
-; CHECK-NEON-NEXT:    umull v0.8h, v1.8b, v0.8b
-; CHECK-NEON-NEXT:    ret
-;
-; CHECK-SVE-LABEL: umull_and_v8i16_c:
-; CHECK-SVE:       // %bb.0: // %entry
-; CHECK-SVE-NEXT:    bic v1.8h, #255, lsl #8
-; CHECK-SVE-NEXT:    xtn v1.8b, v1.8h
-; CHECK-SVE-NEXT:    umull v0.8h, v1.8b, v0.8b
-; CHECK-SVE-NEXT:    ret
-;
-; CHECK-GI-LABEL: umull_and_v8i16_c:
-; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    movi v2.2d, #0xff00ff00ff00ff
-; CHECK-GI-NEXT:    and v1.16b, v1.16b, v2.16b
-; CHECK-GI-NEXT:    xtn v1.8b, v1.8h
-; CHECK-GI-NEXT:    umull v0.8h, v1.8b, v0.8b
-; CHECK-GI-NEXT:    ret
+; CHECK-LABEL: umull_and_v8i16_c:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    bic v1.8h, #255, lsl #8
+; CHECK-NEXT:    xtn v1.8b, v1.8h
+; CHECK-NEXT:    umull v0.8h, v1.8b, v0.8b
+; CHECK-NEXT:    ret
 entry:
   %in1 = zext <8 x i8> %src1 to <8 x i16>
   %in2 = and <8 x i16> %src2, <i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255, i16 255>
@@ -1639,21 +1557,20 @@ define <8 x i16> @umull_smaller_v8i16(<8 x i4> %src1, <8 x i16> %src2) {
 ;
 ; CHECK-SVE-LABEL: umull_smaller_v8i16:
 ; CHECK-SVE:       // %bb.0: // %entry
-; CHECK-SVE-NEXT:    movi v2.8b, #15
 ; CHECK-SVE-NEXT:    bic v1.8h, #255, lsl #8
+; CHECK-SVE-NEXT:    // kill: def $d0 killed $d0 def $z0
+; CHECK-SVE-NEXT:    and z0.b, z0.b, #0xf
 ; CHECK-SVE-NEXT:    xtn v1.8b, v1.8h
-; CHECK-SVE-NEXT:    and v0.8b, v0.8b, v2.8b
 ; CHECK-SVE-NEXT:    umull v0.8h, v0.8b, v1.8b
 ; CHECK-SVE-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: umull_smaller_v8i16:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    movi v2.2d, #0xff00ff00ff00ff
-; CHECK-GI-NEXT:    movi v3.8h, #15
-; CHECK-GI-NEXT:    ushll v0.8h, v0.8b, #0
-; CHECK-GI-NEXT:    and v0.16b, v0.16b, v3.16b
-; CHECK-GI-NEXT:    and v1.16b, v1.16b, v2.16b
-; CHECK-GI-NEXT:    mul v0.8h, v0.8h, v1.8h
+; CHECK-GI-NEXT:    movi v2.8b, #15
+; CHECK-GI-NEXT:    bic v1.8h, #255, lsl #8
+; CHECK-GI-NEXT:    xtn v1.8b, v1.8h
+; CHECK-GI-NEXT:    and v0.8b, v0.8b, v2.8b
+; CHECK-GI-NEXT:    umull v0.8h, v0.8b, v1.8b
 ; CHECK-GI-NEXT:    ret
 entry:
   %in1 = zext <8 x i4> %src1 to <8 x i16>
@@ -1663,13 +1580,29 @@ entry:
 }
 
 define <4 x i32> @umull_and_v4i32(<4 x i16> %src1, <4 x i32> %src2) {
-; CHECK-LABEL: umull_and_v4i32:
-; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    movi v2.2d, #0x0000ff000000ff
-; CHECK-NEXT:    and v1.16b, v1.16b, v2.16b
-; CHECK-NEXT:    xtn v1.4h, v1.4s
-; CHECK-NEXT:    umull v0.4s, v0.4h, v1.4h
-; CHECK-NEXT:    ret
+; CHECK-NEON-LABEL: umull_and_v4i32:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    movi v2.2d, #0x0000ff000000ff
+; CHECK-NEON-NEXT:    and v1.16b, v1.16b, v2.16b
+; CHECK-NEON-NEXT:    xtn v1.4h, v1.4s
+; CHECK-NEON-NEXT:    umull v0.4s, v0.4h, v1.4h
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: umull_and_v4i32:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    and z1.s, z1.s, #0xff
+; CHECK-SVE-NEXT:    xtn v1.4h, v1.4s
+; CHECK-SVE-NEXT:    umull v0.4s, v0.4h, v1.4h
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-GI-LABEL: umull_and_v4i32:
+; CHECK-GI:       // %bb.0: // %entry
+; CHECK-GI-NEXT:    movi v2.2d, #0x0000ff000000ff
+; CHECK-GI-NEXT:    and v1.16b, v1.16b, v2.16b
+; CHECK-GI-NEXT:    xtn v1.4h, v1.4s
+; CHECK-GI-NEXT:    umull v0.4s, v0.4h, v1.4h
+; CHECK-GI-NEXT:    ret
 entry:
   %in1 = zext <4 x i16> %src1 to <4 x i32>
   %in2 = and <4 x i32> %src2, <i32 255, i32 255, i32 255, i32 255>
@@ -1690,9 +1623,10 @@ define <8 x i32> @umull_and_v8i32(<8 x i16> %src1, <8 x i32> %src2) {
 ;
 ; CHECK-SVE-LABEL: umull_and_v8i32:
 ; CHECK-SVE:       // %bb.0: // %entry
-; CHECK-SVE-NEXT:    movi v3.2d, #0x0000ff000000ff
-; CHECK-SVE-NEXT:    and v2.16b, v2.16b, v3.16b
-; CHECK-SVE-NEXT:    and v1.16b, v1.16b, v3.16b
+; CHECK-SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    and z2.s, z2.s, #0xff
+; CHECK-SVE-NEXT:    and z1.s, z1.s, #0xff
 ; CHECK-SVE-NEXT:    uzp1 v2.8h, v1.8h, v2.8h
 ; CHECK-SVE-NEXT:    umull2 v1.4s, v0.8h, v2.8h
 ; CHECK-SVE-NEXT:    umull v0.4s, v0.4h, v2.4h
@@ -1736,11 +1670,10 @@ define <8 x i32> @umull_and_v8i32_dup(<8 x i16> %src1, i32 %src2) {
 ; CHECK-GI-LABEL: umull_and_v8i32_dup:
 ; CHECK-GI:       // %bb.0: // %entry
 ; CHECK-GI-NEXT:    and w8, w0, #0xff
-; CHECK-GI-NEXT:    mov d2, v0.d[1]
-; CHECK-GI-NEXT:    dup v1.4s, w8
-; CHECK-GI-NEXT:    xtn v1.4h, v1.4s
-; CHECK-GI-NEXT:    umull v0.4s, v0.4h, v1.4h
-; CHECK-GI-NEXT:    umull v1.4s, v2.4h, v1.4h
+; CHECK-GI-NEXT:    dup v1.8h, w8
+; CHECK-GI-NEXT:    umull v2.4s, v0.4h, v1.4h
+; CHECK-GI-NEXT:    umull2 v1.4s, v0.8h, v1.8h
+; CHECK-GI-NEXT:    mov v0.16b, v2.16b
 ; CHECK-GI-NEXT:    ret
 entry:
   %in1 = zext <8 x i16> %src1 to <8 x i32>
@@ -1752,13 +1685,29 @@ entry:
 }
 
 define <2 x i64> @umull_and_v2i64(<2 x i32> %src1, <2 x i64> %src2) {
-; CHECK-LABEL: umull_and_v2i64:
-; CHECK:       // %bb.0: // %entry
-; CHECK-NEXT:    movi v2.2d, #0x000000000000ff
-; CHECK-NEXT:    and v1.16b, v1.16b, v2.16b
-; CHECK-NEXT:    xtn v1.2s, v1.2d
-; CHECK-NEXT:    umull v0.2d, v0.2s, v1.2s
-; CHECK-NEXT:    ret
+; CHECK-NEON-LABEL: umull_and_v2i64:
+; CHECK-NEON:       // %bb.0: // %entry
+; CHECK-NEON-NEXT:    movi v2.2d, #0x000000000000ff
+; CHECK-NEON-NEXT:    and v1.16b, v1.16b, v2.16b
+; CHECK-NEON-NEXT:    xtn v1.2s, v1.2d
+; CHECK-NEON-NEXT:    umull v0.2d, v0.2s, v1.2s
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: umull_and_v2i64:
+; CHECK-SVE:       // %bb.0: // %entry
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    and z1.d, z1.d, #0xff
+; CHECK-SVE-NEXT:    xtn v1.2s, v1.2d
+; CHECK-SVE-NEXT:    umull v0.2d, v0.2s, v1.2s
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-GI-LABEL: umull_and_v2i64:
+; CHECK-GI:       // %bb.0: // %entry
+; CHECK-GI-NEXT:    movi v2.2d, #0x000000000000ff
+; CHECK-GI-NEXT:    and v1.16b, v1.16b, v2.16b
+; CHECK-GI-NEXT:    xtn v1.2s, v1.2d
+; CHECK-GI-NEXT:    umull v0.2d, v0.2s, v1.2s
+; CHECK-GI-NEXT:    ret
 entry:
   %in1 = zext <2 x i32> %src1 to <2 x i64>
   %in2 = and <2 x i64> %src2, <i64 255, i64 255>
@@ -1779,9 +1728,10 @@ define <4 x i64> @umull_and_v4i64(<4 x i32> %src1, <4 x i64> %src2) {
 ;
 ; CHECK-SVE-LABEL: umull_and_v4i64:
 ; CHECK-SVE:       // %bb.0: // %entry
-; CHECK-SVE-NEXT:    movi v3.2d, #0x000000000000ff
-; CHECK-SVE-NEXT:    and v2.16b, v2.16b, v3.16b
-; CHECK-SVE-NEXT:    and v1.16b, v1.16b, v3.16b
+; CHECK-SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    and z2.d, z2.d, #0xff
+; CHECK-SVE-NEXT:    and z1.d, z1.d, #0xff
 ; CHECK-SVE-NEXT:    uzp1 v2.4s, v1.4s, v2.4s
 ; CHECK-SVE-NEXT:    umull2 v1.2d, v0.4s, v2.4s
 ; CHECK-SVE-NEXT:    umull v0.2d, v0.2s, v2.2s
@@ -1824,12 +1774,11 @@ define <4 x i64> @umull_and_v4i64_dup(<4 x i32> %src1, i64 %src2) {
 ;
 ; CHECK-GI-LABEL: umull_and_v4i64_dup:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    and x8, x0, #0xff
-; CHECK-GI-NEXT:    mov d2, v0.d[1]
-; CHECK-GI-NEXT:    dup v1.2d, x8
-; CHECK-GI-NEXT:    xtn v1.2s, v1.2d
-; CHECK-GI-NEXT:    umull v0.2d, v0.2s, v1.2s
-; CHECK-GI-NEXT:    umull v1.2d, v2.2s, v1.2s
+; CHECK-GI-NEXT:    and w8, w0, #0xff
+; CHECK-GI-NEXT:    dup v1.4s, w8
+; CHECK-GI-NEXT:    umull v2.2d, v0.2s, v1.2s
+; CHECK-GI-NEXT:    umull2 v1.2d, v0.4s, v1.4s
+; CHECK-GI-NEXT:    mov v0.16b, v2.16b
 ; CHECK-GI-NEXT:    ret
 entry:
   %in1 = zext <4 x i32> %src1 to <4 x i64>
@@ -2875,17 +2824,16 @@ define <2 x i64> @sdistribute_const2_v2i32(<2 x i32> %src1, <2 x i32> %src2) {
 ;
 ; CHECK-GI-LABEL: sdistribute_const2_v2i32:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    adrp x8, .LCPI102_0
 ; CHECK-GI-NEXT:    saddl v0.2d, v0.2s, v1.2s
-; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI102_0]
-; CHECK-GI-NEXT:    fmov x10, d0
-; CHECK-GI-NEXT:    fmov x11, d1
-; CHECK-GI-NEXT:    mov x8, v0.d[1]
-; CHECK-GI-NEXT:    mov x9, v1.d[1]
-; CHECK-GI-NEXT:    mul x10, x10, x11
-; CHECK-GI-NEXT:    mul x8, x8, x9
-; CHECK-GI-NEXT:    fmov d0, x10
-; CHECK-GI-NEXT:    mov v0.d[1], x8
+; CHECK-GI-NEXT:    mov d1, v0.d[1]
+; CHECK-GI-NEXT:    fmov x8, d0
+; CHECK-GI-NEXT:    add x8, x8, x8, lsl #2
+; CHECK-GI-NEXT:    fmov x9, d1
+; CHECK-GI-NEXT:    lsl x8, x8, #1
+; CHECK-GI-NEXT:    add x9, x9, x9, lsl #2
+; CHECK-GI-NEXT:    fmov d0, x8
+; CHECK-GI-NEXT:    lsl x9, x9, #1
+; CHECK-GI-NEXT:    mov v0.d[1], x9
 ; CHECK-GI-NEXT:    ret
 entry:
   %4 = sext <2 x i32> %src1 to <2 x i64>
@@ -2985,17 +2933,16 @@ define <2 x i64> @udistribute_const2_v2i32(<2 x i32> %src1, <2 x i32> %src2) {
 ;
 ; CHECK-GI-LABEL: udistribute_const2_v2i32:
 ; CHECK-GI:       // %bb.0: // %entry
-; CHECK-GI-NEXT:    adrp x8, .LCPI105_0
 ; CHECK-GI-NEXT:    uaddl v0.2d, v0.2s, v1.2s
-; CHECK-GI-NEXT:    ldr q1, [x8, :lo12:.LCPI105_0]
-; CHECK-GI-NEXT:    fmov x10, d0
-; CHECK-GI-NEXT:    fmov x11, d1
-; CHECK-GI-NEXT:    mov x8, v0.d[1]
-; CHECK-GI-NEXT:    mov x9, v1.d[1]
-; CHECK-GI-NEXT:    mul x10, x10, x11
-; CHECK-GI-NEXT:    mul x8, x8, x9
-; CHECK-GI-NEXT:    fmov d0, x10
-; CHECK-GI-NEXT:    mov v0.d[1], x8
+; CHECK-GI-NEXT:    mov d1, v0.d[1]
+; CHECK-GI-NEXT:    fmov x8, d0
+; CHECK-GI-NEXT:    add x8, x8, x8, lsl #2
+; CHECK-GI-NEXT:    fmov x9, d1
+; CHECK-GI-NEXT:    lsl x8, x8, #1
+; CHECK-GI-NEXT:    add x9, x9, x9, lsl #2
+; CHECK-GI-NEXT:    fmov d0, x8
+; CHECK-GI-NEXT:    lsl x9, x9, #1
+; CHECK-GI-NEXT:    mov v0.d[1], x9
 ; CHECK-GI-NEXT:    ret
 entry:
   %4 = zext <2 x i32> %src1 to <2 x i64>
@@ -3003,6 +2950,309 @@ entry:
   %8 = add nuw nsw <2 x i64> %4, %5
   %9 = mul <2 x i64> %8, <i64 10, i64 10>
   ret <2 x i64> %9
+}
+
+define <8 x i32> @smull_no_cycle(<8 x i16> %x, <4 x i32> %a) {
+; CHECK-NEON-LABEL: smull_no_cycle:
+; CHECK-NEON:       // %bb.0:
+; CHECK-NEON-NEXT:    shrn v1.4h, v1.4s, #16
+; CHECK-NEON-NEXT:    smull v2.4s, v1.4h, v0.4h
+; CHECK-NEON-NEXT:    mov d0, v0.d[1]
+; CHECK-NEON-NEXT:    shrn v1.4h, v2.4s, #16
+; CHECK-NEON-NEXT:    smull v1.4s, v1.4h, v0.4h
+; CHECK-NEON-NEXT:    mov v0.16b, v2.16b
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: smull_no_cycle:
+; CHECK-SVE:       // %bb.0:
+; CHECK-SVE-NEXT:    shrn v1.4h, v1.4s, #16
+; CHECK-SVE-NEXT:    smull v2.4s, v1.4h, v0.4h
+; CHECK-SVE-NEXT:    mov d0, v0.d[1]
+; CHECK-SVE-NEXT:    shrn v1.4h, v2.4s, #16
+; CHECK-SVE-NEXT:    smull v1.4s, v1.4h, v0.4h
+; CHECK-SVE-NEXT:    mov v0.16b, v2.16b
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-GI-LABEL: smull_no_cycle:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    sshll v2.4s, v0.4h, #0
+; CHECK-GI-NEXT:    sshr v1.4s, v1.4s, #16
+; CHECK-GI-NEXT:    sshll2 v0.4s, v0.8h, #0
+; CHECK-GI-NEXT:    mul v2.4s, v1.4s, v2.4s
+; CHECK-GI-NEXT:    sshr v1.4s, v2.4s, #16
+; CHECK-GI-NEXT:    mul v1.4s, v1.4s, v0.4s
+; CHECK-GI-NEXT:    mov v0.16b, v2.16b
+; CHECK-GI-NEXT:    ret
+  %xe = sext <8 x i16> %x to <8 x i32>
+  %xl = shufflevector <8 x i32> %xe, <8 x i32> poison, <4 x i32> <i32 0, i32 1, i32 2, i32 3>
+  %xh = shufflevector <8 x i32> %xe, <8 x i32> poison, <4 x i32> <i32 4, i32 5, i32 6, i32 7>
+  %al = ashr <4 x i32> %a, splat (i32 16)
+  %ml = mul <4 x i32> %al, %xl
+  %bh = ashr <4 x i32> %ml, splat (i32 16)
+  %mh = mul <4 x i32> %bh, %xh
+  %r = shufflevector <4 x i32> %ml, <4 x i32> %mh, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
+  ret <8 x i32> %r
+}
+
+define <32 x i32> @smull_uzp1_no_cycle(<16 x i32> %a, <32 x i8> %b, ptr %p) {
+; CHECK-NEON-LABEL: smull_uzp1_no_cycle:
+; CHECK-NEON:       // %bb.0:
+; CHECK-NEON-NEXT:    movi v6.2d, #0000000000000000
+; CHECK-NEON-NEXT:    movi v7.4s, #1
+; CHECK-NEON-NEXT:    smax v1.4s, v1.4s, v6.4s
+; CHECK-NEON-NEXT:    smax v2.4s, v2.4s, v6.4s
+; CHECK-NEON-NEXT:    smax v3.4s, v3.4s, v6.4s
+; CHECK-NEON-NEXT:    smax v0.4s, v0.4s, v6.4s
+; CHECK-NEON-NEXT:    smin v1.4s, v1.4s, v7.4s
+; CHECK-NEON-NEXT:    smin v3.4s, v3.4s, v7.4s
+; CHECK-NEON-NEXT:    smin v2.4s, v2.4s, v7.4s
+; CHECK-NEON-NEXT:    smin v0.4s, v0.4s, v7.4s
+; CHECK-NEON-NEXT:    sshll v7.8h, v4.8b, #0
+; CHECK-NEON-NEXT:    uzp1 v6.8h, v2.8h, v3.8h
+; CHECK-NEON-NEXT:    xtn v20.4h, v2.4s
+; CHECK-NEON-NEXT:    sshll2 v2.8h, v4.16b, #0
+; CHECK-NEON-NEXT:    uzp1 v16.8h, v0.8h, v1.8h
+; CHECK-NEON-NEXT:    ldr q0, [x0]
+; CHECK-NEON-NEXT:    ushll v18.8h, v0.8b, #0
+; CHECK-NEON-NEXT:    ushll2 v19.8h, v0.16b, #0
+; CHECK-NEON-NEXT:    uzp1 v17.16b, v16.16b, v6.16b
+; CHECK-NEON-NEXT:    sshll2 v6.8h, v5.16b, #0
+; CHECK-NEON-NEXT:    sshll v5.8h, v5.8b, #0
+; CHECK-NEON-NEXT:    smull2 v1.4s, v18.8h, v7.8h
+; CHECK-NEON-NEXT:    smull v0.4s, v18.4h, v7.4h
+; CHECK-NEON-NEXT:    mov d22, v6.d[1]
+; CHECK-NEON-NEXT:    smull v4.4s, v16.4h, v5.4h
+; CHECK-NEON-NEXT:    smull2 v5.4s, v16.8h, v5.8h
+; CHECK-NEON-NEXT:    fmov w8, s17
+; CHECK-NEON-NEXT:    smull v6.4s, v20.4h, v6.4h
+; CHECK-NEON-NEXT:    str q17, [x0, #16]
+; CHECK-NEON-NEXT:    and w8, w8, #0x1
+; CHECK-NEON-NEXT:    mov v3.s[2], w8
+; CHECK-NEON-NEXT:    xtn v21.4h, v3.4s
+; CHECK-NEON-NEXT:    smull2 v3.4s, v19.8h, v2.8h
+; CHECK-NEON-NEXT:    smull v2.4s, v19.4h, v2.4h
+; CHECK-NEON-NEXT:    smull v7.4s, v21.4h, v22.4h
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: smull_uzp1_no_cycle:
+; CHECK-SVE:       // %bb.0:
+; CHECK-SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    sshll v7.8h, v4.8b, #0
+; CHECK-SVE-NEXT:    smax z1.s, z1.s, #0
+; CHECK-SVE-NEXT:    smax z2.s, z2.s, #0
+; CHECK-SVE-NEXT:    smax z3.s, z3.s, #0
+; CHECK-SVE-NEXT:    smax z0.s, z0.s, #0
+; CHECK-SVE-NEXT:    smin z1.s, z1.s, #1
+; CHECK-SVE-NEXT:    smin z3.s, z3.s, #1
+; CHECK-SVE-NEXT:    smin z2.s, z2.s, #1
+; CHECK-SVE-NEXT:    smin z0.s, z0.s, #1
+; CHECK-SVE-NEXT:    uzp1 v6.8h, v2.8h, v3.8h
+; CHECK-SVE-NEXT:    xtn v20.4h, v2.4s
+; CHECK-SVE-NEXT:    sshll2 v2.8h, v4.16b, #0
+; CHECK-SVE-NEXT:    uzp1 v16.8h, v0.8h, v1.8h
+; CHECK-SVE-NEXT:    ldr q0, [x0]
+; CHECK-SVE-NEXT:    ushll v18.8h, v0.8b, #0
+; CHECK-SVE-NEXT:    ushll2 v19.8h, v0.16b, #0
+; CHECK-SVE-NEXT:    uzp1 v17.16b, v16.16b, v6.16b
+; CHECK-SVE-NEXT:    sshll2 v6.8h, v5.16b, #0
+; CHECK-SVE-NEXT:    sshll v5.8h, v5.8b, #0
+; CHECK-SVE-NEXT:    smull2 v1.4s, v18.8h, v7.8h
+; CHECK-SVE-NEXT:    smull v0.4s, v18.4h, v7.4h
+; CHECK-SVE-NEXT:    mov d22, v6.d[1]
+; CHECK-SVE-NEXT:    smull v4.4s, v16.4h, v5.4h
+; CHECK-SVE-NEXT:    smull2 v5.4s, v16.8h, v5.8h
+; CHECK-SVE-NEXT:    fmov w8, s17
+; CHECK-SVE-NEXT:    smull v6.4s, v20.4h, v6.4h
+; CHECK-SVE-NEXT:    str q17, [x0, #16]
+; CHECK-SVE-NEXT:    and w8, w8, #0x1
+; CHECK-SVE-NEXT:    mov v3.s[2], w8
+; CHECK-SVE-NEXT:    xtn v21.4h, v3.4s
+; CHECK-SVE-NEXT:    smull2 v3.4s, v19.8h, v2.8h
+; CHECK-SVE-NEXT:    smull v2.4s, v19.4h, v2.4h
+; CHECK-SVE-NEXT:    smull v7.4s, v21.4h, v22.4h
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-GI-LABEL: smull_uzp1_no_cycle:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    movi v6.2d, #0000000000000000
+; CHECK-GI-NEXT:    movi v7.4s, #1
+; CHECK-GI-NEXT:    smax v0.4s, v0.4s, v6.4s
+; CHECK-GI-NEXT:    smax v1.4s, v1.4s, v6.4s
+; CHECK-GI-NEXT:    smax v2.4s, v2.4s, v6.4s
+; CHECK-GI-NEXT:    smax v3.4s, v3.4s, v6.4s
+; CHECK-GI-NEXT:    umin v0.4s, v0.4s, v7.4s
+; CHECK-GI-NEXT:    umin v1.4s, v1.4s, v7.4s
+; CHECK-GI-NEXT:    umin v2.4s, v2.4s, v7.4s
+; CHECK-GI-NEXT:    umin v3.4s, v3.4s, v7.4s
+; CHECK-GI-NEXT:    sshll2 v7.8h, v5.16b, #0
+; CHECK-GI-NEXT:    sshll v5.8h, v5.8b, #0
+; CHECK-GI-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
+; CHECK-GI-NEXT:    uzp1 v1.8h, v2.8h, v3.8h
+; CHECK-GI-NEXT:    mov d20, v7.d[1]
+; CHECK-GI-NEXT:    sshll v3.8h, v4.8b, #0
+; CHECK-GI-NEXT:    sshll2 v4.8h, v4.16b, #0
+; CHECK-GI-NEXT:    uzp1 v0.16b, v0.16b, v1.16b
+; CHECK-GI-NEXT:    str q0, [x0, #16]
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    ldr q0, [x0]
+; CHECK-GI-NEXT:    ldr q1, [x0, #16]
+; CHECK-GI-NEXT:    ushll v16.8h, v0.8b, #0
+; CHECK-GI-NEXT:    ushll2 v17.8h, v0.16b, #0
+; CHECK-GI-NEXT:    ushll2 v6.8h, v1.16b, #0
+; CHECK-GI-NEXT:    and w8, w8, #0xff
+; CHECK-GI-NEXT:    ushll v18.8h, v1.8b, #0
+; CHECK-GI-NEXT:    smull v0.4s, v16.4h, v3.4h
+; CHECK-GI-NEXT:    smull2 v1.4s, v16.8h, v3.8h
+; CHECK-GI-NEXT:    smull2 v3.4s, v17.8h, v4.8h
+; CHECK-GI-NEXT:    ushll2 v2.4s, v6.8h, #0
+; CHECK-GI-NEXT:    smull v6.4s, v6.4h, v7.4h
+; CHECK-GI-NEXT:    mov v2.s[2], w8
+; CHECK-GI-NEXT:    xtn v19.4h, v2.4s
+; CHECK-GI-NEXT:    smull v2.4s, v17.4h, v4.4h
+; CHECK-GI-NEXT:    smull v4.4s, v18.4h, v5.4h
+; CHECK-GI-NEXT:    smull2 v5.4s, v18.8h, v5.8h
+; CHECK-GI-NEXT:    smull v7.4s, v19.4h, v20.4h
+; CHECK-GI-NEXT:    ret
+  %max = call <16 x i32> @llvm.smax.v16i32(<16 x i32> %a, <16 x i32> zeroinitializer)
+  %min = call <16 x i32> @llvm.umin.v16i32(<16 x i32> %max, <16 x i32> splat (i32 1))
+  %t = trunc <16 x i32> %min to <16 x i8>
+  %p16 = getelementptr i8, ptr %p, i64 16
+  store <16 x i8> %t, ptr %p16
+  %ld = load <32 x i8>, ptr %p
+  %bc = bitcast <16 x i8> %t to i128
+  %lo = trunc i128 %bc to i8
+  %ldext = zext <32 x i8> %ld to <32 x i32>
+  %loext = zext i8 %lo to i32
+  %v = insertelement <32 x i32> %ldext, i32 %loext, i64 30
+  %bext = sext <32 x i8> %b to <32 x i32>
+  %mul = mul <32 x i32> %v, %bext
+  ret <32 x i32> %mul
+}
+
+define <32 x i32> @umull_uzp1_no_cycle(<16 x i32> %a, <32 x i8> %b, ptr %p) {
+; CHECK-NEON-LABEL: umull_uzp1_no_cycle:
+; CHECK-NEON:       // %bb.0:
+; CHECK-NEON-NEXT:    movi v6.4s, #1
+; CHECK-NEON-NEXT:    ushll v7.8h, v4.8b, #0
+; CHECK-NEON-NEXT:    umin v1.4s, v1.4s, v6.4s
+; CHECK-NEON-NEXT:    umin v0.4s, v0.4s, v6.4s
+; CHECK-NEON-NEXT:    umin v3.4s, v3.4s, v6.4s
+; CHECK-NEON-NEXT:    umin v2.4s, v2.4s, v6.4s
+; CHECK-NEON-NEXT:    uzp1 v16.8h, v0.8h, v1.8h
+; CHECK-NEON-NEXT:    ldr q0, [x0]
+; CHECK-NEON-NEXT:    uzp1 v6.8h, v2.8h, v3.8h
+; CHECK-NEON-NEXT:    xtn v20.4h, v2.4s
+; CHECK-NEON-NEXT:    ushll2 v2.8h, v4.16b, #0
+; CHECK-NEON-NEXT:    ushll v18.8h, v0.8b, #0
+; CHECK-NEON-NEXT:    ushll2 v19.8h, v0.16b, #0
+; CHECK-NEON-NEXT:    uzp1 v17.16b, v16.16b, v6.16b
+; CHECK-NEON-NEXT:    ushll2 v6.8h, v5.16b, #0
+; CHECK-NEON-NEXT:    ushll v5.8h, v5.8b, #0
+; CHECK-NEON-NEXT:    umull2 v1.4s, v18.8h, v7.8h
+; CHECK-NEON-NEXT:    umull v0.4s, v18.4h, v7.4h
+; CHECK-NEON-NEXT:    mov d22, v6.d[1]
+; CHECK-NEON-NEXT:    umull v4.4s, v16.4h, v5.4h
+; CHECK-NEON-NEXT:    umull2 v5.4s, v16.8h, v5.8h
+; CHECK-NEON-NEXT:    fmov w8, s17
+; CHECK-NEON-NEXT:    umull v6.4s, v20.4h, v6.4h
+; CHECK-NEON-NEXT:    str q17, [x0, #16]
+; CHECK-NEON-NEXT:    and w8, w8, #0x1
+; CHECK-NEON-NEXT:    mov v3.s[2], w8
+; CHECK-NEON-NEXT:    xtn v21.4h, v3.4s
+; CHECK-NEON-NEXT:    umull2 v3.4s, v19.8h, v2.8h
+; CHECK-NEON-NEXT:    umull v2.4s, v19.4h, v2.4h
+; CHECK-NEON-NEXT:    umull v7.4s, v21.4h, v22.4h
+; CHECK-NEON-NEXT:    ret
+;
+; CHECK-SVE-LABEL: umull_uzp1_no_cycle:
+; CHECK-SVE:       // %bb.0:
+; CHECK-SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
+; CHECK-SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
+; CHECK-SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; CHECK-SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; CHECK-SVE-NEXT:    ushll v7.8h, v4.8b, #0
+; CHECK-SVE-NEXT:    umin z1.s, z1.s, #1
+; CHECK-SVE-NEXT:    umin z0.s, z0.s, #1
+; CHECK-SVE-NEXT:    umin z3.s, z3.s, #1
+; CHECK-SVE-NEXT:    umin z2.s, z2.s, #1
+; CHECK-SVE-NEXT:    uzp1 v16.8h, v0.8h, v1.8h
+; CHECK-SVE-NEXT:    ldr q0, [x0]
+; CHECK-SVE-NEXT:    uzp1 v6.8h, v2.8h, v3.8h
+; CHECK-SVE-NEXT:    xtn v20.4h, v2.4s
+; CHECK-SVE-NEXT:    ushll2 v2.8h, v4.16b, #0
+; CHECK-SVE-NEXT:    ushll v18.8h, v0.8b, #0
+; CHECK-SVE-NEXT:    ushll2 v19.8h, v0.16b, #0
+; CHECK-SVE-NEXT:    uzp1 v17.16b, v16.16b, v6.16b
+; CHECK-SVE-NEXT:    ushll2 v6.8h, v5.16b, #0
+; CHECK-SVE-NEXT:    ushll v5.8h, v5.8b, #0
+; CHECK-SVE-NEXT:    umull2 v1.4s, v18.8h, v7.8h
+; CHECK-SVE-NEXT:    umull v0.4s, v18.4h, v7.4h
+; CHECK-SVE-NEXT:    mov d22, v6.d[1]
+; CHECK-SVE-NEXT:    umull v4.4s, v16.4h, v5.4h
+; CHECK-SVE-NEXT:    umull2 v5.4s, v16.8h, v5.8h
+; CHECK-SVE-NEXT:    fmov w8, s17
+; CHECK-SVE-NEXT:    umull v6.4s, v20.4h, v6.4h
+; CHECK-SVE-NEXT:    str q17, [x0, #16]
+; CHECK-SVE-NEXT:    and w8, w8, #0x1
+; CHECK-SVE-NEXT:    mov v3.s[2], w8
+; CHECK-SVE-NEXT:    xtn v21.4h, v3.4s
+; CHECK-SVE-NEXT:    umull2 v3.4s, v19.8h, v2.8h
+; CHECK-SVE-NEXT:    umull v2.4s, v19.4h, v2.4h
+; CHECK-SVE-NEXT:    umull v7.4s, v21.4h, v22.4h
+; CHECK-SVE-NEXT:    ret
+;
+; CHECK-GI-LABEL: umull_uzp1_no_cycle:
+; CHECK-GI:       // %bb.0:
+; CHECK-GI-NEXT:    movi v6.4s, #1
+; CHECK-GI-NEXT:    ushll2 v7.8h, v5.16b, #0
+; CHECK-GI-NEXT:    ushll v5.8h, v5.8b, #0
+; CHECK-GI-NEXT:    mov d20, v7.d[1]
+; CHECK-GI-NEXT:    umin v0.4s, v0.4s, v6.4s
+; CHECK-GI-NEXT:    umin v1.4s, v1.4s, v6.4s
+; CHECK-GI-NEXT:    umin v2.4s, v2.4s, v6.4s
+; CHECK-GI-NEXT:    umin v3.4s, v3.4s, v6.4s
+; CHECK-GI-NEXT:    uzp1 v0.8h, v0.8h, v1.8h
+; CHECK-GI-NEXT:    uzp1 v1.8h, v2.8h, v3.8h
+; CHECK-GI-NEXT:    ushll v3.8h, v4.8b, #0
+; CHECK-GI-NEXT:    ushll2 v4.8h, v4.16b, #0
+; CHECK-GI-NEXT:    uzp1 v0.16b, v0.16b, v1.16b
+; CHECK-GI-NEXT:    str q0, [x0, #16]
+; CHECK-GI-NEXT:    fmov w8, s0
+; CHECK-GI-NEXT:    ldr q0, [x0]
+; CHECK-GI-NEXT:    ldr q1, [x0, #16]
+; CHECK-GI-NEXT:    ushll v16.8h, v0.8b, #0
+; CHECK-GI-NEXT:    ushll2 v17.8h, v0.16b, #0
+; CHECK-GI-NEXT:    ushll2 v6.8h, v1.16b, #0
+; CHECK-GI-NEXT:    and w8, w8, #0xff
+; CHECK-GI-NEXT:    ushll v18.8h, v1.8b, #0
+; CHECK-GI-NEXT:    umull v0.4s, v16.4h, v3.4h
+; CHECK-GI-NEXT:    umull2 v1.4s, v16.8h, v3.8h
+; CHECK-GI-NEXT:    umull2 v3.4s, v17.8h, v4.8h
+; CHECK-GI-NEXT:    ushll2 v2.4s, v6.8h, #0
+; CHECK-GI-NEXT:    umull v6.4s, v6.4h, v7.4h
+; CHECK-GI-NEXT:    mov v2.s[2], w8
+; CHECK-GI-NEXT:    xtn v19.4h, v2.4s
+; CHECK-GI-NEXT:    umull v2.4s, v17.4h, v4.4h
+; CHECK-GI-NEXT:    umull v4.4s, v18.4h, v5.4h
+; CHECK-GI-NEXT:    umull2 v5.4s, v18.8h, v5.8h
+; CHECK-GI-NEXT:    umull v7.4s, v19.4h, v20.4h
+; CHECK-GI-NEXT:    ret
+  %min = call <16 x i32> @llvm.umin.v16i32(<16 x i32> %a, <16 x i32> splat (i32 1))
+  %t = trunc <16 x i32> %min to <16 x i8>
+  %p16 = getelementptr i8, ptr %p, i64 16
+  store <16 x i8> %t, ptr %p16
+  %ld = load <32 x i8>, ptr %p
+  %bc = bitcast <16 x i8> %t to i128
+  %lo = trunc i128 %bc to i8
+  %ldext = zext <32 x i8> %ld to <32 x i32>
+  %loext = zext i8 %lo to i32
+  %v = insertelement <32 x i32> %ldext, i32 %loext, i64 30
+  %bext = zext <32 x i8> %b to <32 x i32>
+  %mul = mul <32 x i32> %v, %bext
+  ret <32 x i32> %mul
 }
 
 declare <8 x i16> @llvm.aarch64.neon.pmull.v8i16(<8 x i8>, <8 x i8>)

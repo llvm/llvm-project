@@ -21,15 +21,9 @@ namespace llvm {
 class Triple;
 
 class RISCVMCAsmInfo : public MCAsmInfoELF {
-  void anchor() override;
-
 public:
-  explicit RISCVMCAsmInfo(const Triple &TargetTriple);
-
-  const MCExpr *getExprForFDESymbol(const MCSymbol *Sym, unsigned Encoding,
-                                    MCStreamer &Streamer) const override;
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
+  explicit RISCVMCAsmInfo(const Triple &TargetTriple,
+                          const MCTargetOptions &Options);
 };
 
 namespace RISCV {
@@ -48,6 +42,7 @@ enum {
   // Vendor-specific relocation types might conflict across vendors.
   // Refer to them using Specifier constants.
   S_QC_ABS20,
+  S_QC_ACCESS,
 };
 
 Specifier parseSpecifierName(StringRef name);
@@ -56,9 +51,7 @@ StringRef getSpecifierName(Specifier Kind);
 
 class RISCVMCAsmInfoDarwin : public MCAsmInfoDarwin {
 public:
-  explicit RISCVMCAsmInfoDarwin();
-  void printSpecifierExpr(raw_ostream &OS,
-                          const MCSpecifierExpr &Expr) const override;
+  explicit RISCVMCAsmInfoDarwin(const MCTargetOptions &Options);
 };
 
 } // namespace llvm

@@ -61,6 +61,8 @@ public:
                                  lldb_private::FileSpec &shared_cache_path,
                                  std::optional<uint64_t> &size) override;
 
+  bool SharedCacheInUse() override;
+
   // PluginInterface protocol
   llvm::StringRef GetPluginName() override { return GetPluginNameStatic(); }
 
@@ -77,7 +79,9 @@ protected:
 
   void ClearDYLDHandoverBreakpoint();
 
-  void AddBinaries(const std::vector<lldb::addr_t> &load_addresses);
+  void
+  AddBinaries(const std::vector<lldb::addr_t> &load_addresses,
+              lldb_private::StructuredData::ObjectSP expedited_binary_infos);
 
   void DoClear() override;
 

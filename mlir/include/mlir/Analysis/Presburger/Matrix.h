@@ -196,7 +196,8 @@ public:
 
   // Copy the cells in the intersection of
   // the rows between `fromRows` and `toRows` and
-  // the columns between `fromColumns` and `toColumns`, both inclusive.
+  // the columns between `fromColumns` and `toColumns`, inclusive on the left
+  // but exclusive on the right (same as canonical C++ ranges).
   Matrix<T> getSubMatrix(unsigned fromRow, unsigned toRow, unsigned fromColumn,
                          unsigned toColumn) const;
 
@@ -209,7 +210,9 @@ public:
 
   /// Print the matrix.
   void print(raw_ostream &os) const;
-  void dump() const;
+#if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
+  LLVM_DUMP_METHOD void dump() const;
+#endif
 
   /// Return whether the Matrix is in a consistent state with all its
   /// invariants satisfied.
@@ -254,6 +257,7 @@ extern template class Matrix<Fraction>;
 // An inherited class for integer matrices, with no new data attributes.
 // This is only used for the matrix-related methods which apply only
 // to integers (hermite normal form computation and row normalisation).
+class FracMatrix;
 class IntMatrix : public Matrix<DynamicAPInt> {
 public:
   IntMatrix(unsigned rows, unsigned columns, unsigned reservedRows = 0,
@@ -293,6 +297,17 @@ public:
   /// Returns the GCD of the columns of the specified row.
   DynamicAPInt normalizeRow(unsigned row);
 
+  /// Eliminates column `col` from `targetRow` using `pivot`, i.e., replaces
+  /// `targetRow` by `a * targetRow + b * pivot` where `a > 0` and `b` are the
+  /// smallest multipliers that make the entry at `col` zero. Since `a` is
+  /// positive, if `targetRow` and `pivot` are interpreted as constraints, this
+  /// preserves the meaning of `targetRow` (as an equality or inequality)
+  /// wherever `pivot` holds as an equality. Does nothing if the entry at `col`
+  /// is already zero. `pivot` must have a non-zero entry at `col` and must not
+  /// be a view of `targetRow` itself.
+  void eliminateColumnUsingRow(unsigned col, ArrayRef<DynamicAPInt> pivot,
+                               unsigned targetRow);
+
   // Compute the determinant of the matrix (cubic time).
   // Stores the integer inverse of the matrix in the pointer
   // passed (if any). The pointer is unchanged if the inverse
@@ -301,6 +316,9 @@ public:
   // M x M' = M'  M = det(M) x I.
   // Assert-fails if the matrix is not square.
   DynamicAPInt determinant(IntMatrix *inverse = nullptr) const;
+
+  // Converts the matrix into a FracMatrix as-is.
+  FracMatrix asFracMatrix() const;
 };
 
 // An inherited class for rational matrices, with no new data attributes.
@@ -339,6 +357,10 @@ public:
   // Multiply each row of the matrix by the LCM of the denominators, thereby
   // converting it to an integer matrix.
   IntMatrix normalizeRows() const;
+
+  // Converts the matrix to an IntMatrix as-is. If any value in the matrix
+  // is not an integer, the function triggers an assertion failure.
+  IntMatrix asIntMatrix() const;
 };
 
 } // namespace presburger

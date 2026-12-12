@@ -1,35 +1,51 @@
-from __future__ import absolute_import
-import itertools
+from __future__ import annotations
 
-import lit.util
-from lit.ShCommands import Command, GlobItem, Pipeline, Seq
+import itertools
+from typing import Iterator, Union
+
+from lit.ShCommands import (
+    Arg,
+    Command,
+    GlobItem,
+    Operator,
+    Pipeline,
+    Redirect,
+    Seq,
+    ShellCommand,
+)
+
+Token = Union[Arg, Operator]
+
+
+class ShParseError(Exception):
+    pass
 
 
 class ShLexer:
-    def __init__(self, data, win32Escapes=False):
+    def __init__(self, data: str, win32Escapes: bool = False) -> None:
         self.data = data
         self.pos = 0
         self.end = len(data)
         self.win32Escapes = win32Escapes
 
-    def eat(self):
+    def eat(self) -> str:
         c = self.data[self.pos]
         self.pos += 1
         return c
 
-    def look(self):
+    def look(self) -> str:
         return self.data[self.pos]
 
-    def maybe_eat(self, c):
+    def maybe_eat(self, c: str) -> bool:
         """
         maybe_eat(c) - Consume the character c if it is the next character,
         returning True if a character was consumed."""
-        if self.data[self.pos] == c:
+        if self.pos != self.end and self.data[self.pos] == c:
             self.pos += 1
             return True
         return False
 
-    def lex_arg_fast(self, c):
+    def lex_arg_fast(self, c: str) -> Arg | None:
         # Get the leading whitespace free section.
         chunk = self.data[self.pos - 1 :].split(None, 1)[0]
 
@@ -49,11 +65,11 @@ class ShLexer:
         self.pos = self.pos - 1 + len(chunk)
         return GlobItem(chunk) if "*" in chunk or "?" in chunk else chunk
 
-    def lex_arg_slow(self, c):
+    def lex_arg_slow(self, c: str) -> Token:
         if c in "'\"":
-            str = self.lex_arg_quoted(c)
+            parts = [self.lex_arg_quoted(c)]
         else:
-            str = c
+            parts = [c]
         unquoted_glob_char = False
         quoted_glob_char = False
         while self.pos != self.end:
@@ -65,12 +81,13 @@ class ShLexer:
                 # we don't have to track whitespace tokens.
 
                 # If the parse string isn't an integer, do the usual thing.
-                if not str.isdigit():
+                fd_cand = "".join(parts)
+                if not fd_cand.isdigit():
                     break
 
                 # Otherwise, lex the operator and convert to a redirection
                 # token.
-                num = int(str)
+                num = int(fd_cand)
                 tok = self.lex_one_token()
                 assert isinstance(tok, tuple) and len(tok) == 1
                 return (tok[0], num)
@@ -79,21 +96,18 @@ class ShLexer:
                 quoted_arg = self.lex_arg_quoted(c)
                 if "*" in quoted_arg or "?" in quoted_arg:
                     quoted_glob_char = True
-                str += quoted_arg
+                parts.append(quoted_arg)
             elif not self.win32Escapes and c == "\\":
                 # Outside of a string, '\\' escapes everything.
                 self.eat()
                 if self.pos == self.end:
-                    lit.util.warning(
-                        "escape at end of quoted argument in: %r" % self.data
-                    )
-                    return str
-                str += self.eat()
+                    raise ShParseError("escape at end of argument in: %r" % self.data)
+                parts.append(self.eat())
             elif c in "*?":
                 unquoted_glob_char = True
-                str += self.eat()
+                parts.append(self.eat())
             else:
-                str += self.eat()
+                parts.append(self.eat())
         # If a quote character is present, lex_arg_quoted will remove the quotes
         # and append the argument directly.  This causes a problem when the
         # quoted portion contains a glob character, as the character will no
@@ -107,40 +121,44 @@ class ShLexer:
         # and flag the user of a non-portable test (which could almost certainly
         # be re-written to work correctly without triggering this).
         assert not (quoted_glob_char and unquoted_glob_char)
-        return GlobItem(str) if unquoted_glob_char else str
+        token = "".join(parts)
+        return GlobItem(token) if unquoted_glob_char else token
 
-    def lex_arg_quoted(self, delim):
-        str = ""
+    def lex_arg_quoted(self, delim: str) -> str:
+        parts: list[str] = []
         while self.pos != self.end:
             c = self.eat()
             if c == delim:
-                return str
+                return "".join(parts)
             # LLDB uses "$" at the start of global variable names; it should
             # not be escaped nor dropped.
-            elif c == "\\" and self.look() == "$" and delim == '"':
+            elif (
+                c == "\\"
+                and self.pos != self.end
+                and self.look() == "$"
+                and delim == '"'
+            ):
                 c = self.eat()
-                str += c
+                parts.append(c)
             elif c == "\\" and delim == '"':
                 # Inside a '"' quoted string, '\\' only escapes the quote
                 # character and backslash, otherwise it is preserved.
                 if self.pos == self.end:
-                    lit.util.warning(
+                    raise ShParseError(
                         "escape at end of quoted argument in: %r" % self.data
                     )
-                    return str
                 c = self.eat()
-                if c == '"':  #
-                    str += '"'
+                if c == '"':
+                    parts.append('"')
                 elif c == "\\":
-                    str += "\\"
+                    parts.append("\\")
                 else:
-                    str += "\\" + c
+                    parts.extend(["\\", c])
             else:
-                str += c
-        lit.util.warning("missing quote character in %r" % self.data)
-        return str
+                parts.append(c)
+        raise ShParseError("missing quote character in %r" % self.data)
 
-    def lex_arg_checked(self, c):
+    def lex_arg_checked(self, c: str) -> Token:
         pos = self.pos
         res = self.lex_arg_fast(c)
         end = self.pos
@@ -154,10 +172,10 @@ class ShLexer:
                 raise ValueError("Fast path failure: %r != %r" % (self.pos, end))
         return reference
 
-    def lex_arg(self, c):
+    def lex_arg(self, c: str) -> Token:
         return self.lex_arg_fast(c) or self.lex_arg_slow(c)
 
-    def lex_one_token(self):
+    def lex_one_token(self) -> Token:
         """
         lex_one_token - Lex a single 'sh' token."""
 
@@ -189,7 +207,7 @@ class ShLexer:
 
         return self.lex_arg(c)
 
-    def lex(self):
+    def lex(self) -> Iterator[Token]:
         while self.pos != self.end:
             if self.look().isspace():
                 self.eat()
@@ -201,31 +219,33 @@ class ShLexer:
 
 
 class ShParser:
-    def __init__(self, data, win32Escapes=False, pipefail=False):
+    def __init__(
+        self, data: str, win32Escapes: bool = False, pipefail: bool = False
+    ) -> None:
         self.data = data
         self.pipefail = pipefail
-        self.tokens = ShLexer(data, win32Escapes=win32Escapes).lex()
+        self.tokens: Iterator[Token] = ShLexer(data, win32Escapes=win32Escapes).lex()
 
-    def lex(self):
+    def lex(self) -> Token | None:
         for item in self.tokens:
             return item
         return None
 
-    def look(self):
+    def look(self) -> Token | None:
         token = self.lex()
         if token is not None:
             self.tokens = itertools.chain([token], self.tokens)
         return token
 
-    def parse_command(self):
+    def parse_command(self) -> Command:
         tok = self.lex()
         if not tok:
-            raise ValueError("empty command!")
+            raise ShParseError("empty command!")
         if isinstance(tok, tuple):
-            raise ValueError("syntax error near unexpected token %r" % tok[0])
+            raise ShParseError("syntax error near unexpected token %r" % tok[0])
 
-        args = [tok]
-        redirects = []
+        args: list[Arg] = [tok]
+        redirects: list[Redirect] = []
         while 1:
             tok = self.look()
 
@@ -235,7 +255,9 @@ class ShParser:
 
             # If this is an argument, just add it to the current command.
             if isinstance(tok, (str, GlobItem)):
-                args.append(self.lex())
+                arg = self.lex()
+                assert isinstance(arg, (str, GlobItem))
+                args.append(arg)
                 continue
 
             # Otherwise see if it is a terminator.
@@ -245,14 +267,15 @@ class ShParser:
 
             # Otherwise it must be a redirection.
             op = self.lex()
+            assert isinstance(op, tuple)
             arg = self.lex()
-            if not arg:
-                raise ValueError("syntax error near token %r" % op[0])
+            if not arg or isinstance(arg, tuple):
+                raise ShParseError("syntax error near token %r" % op[0])
             redirects.append((op, arg))
 
         return Command(args, redirects)
 
-    def parse_pipeline(self):
+    def parse_pipeline(self) -> Pipeline:
         negate = False
 
         commands = [self.parse_command()]
@@ -261,15 +284,15 @@ class ShParser:
             commands.append(self.parse_command())
         return Pipeline(commands, negate, self.pipefail)
 
-    def parse(self):
-        lhs = self.parse_pipeline()
+    def parse(self) -> ShellCommand:
+        lhs: ShellCommand = self.parse_pipeline()
 
         while self.look():
             operator = self.lex()
             assert isinstance(operator, tuple) and len(operator) == 1
 
             if not self.look():
-                raise ValueError("missing argument to operator %r" % operator[0])
+                raise ShParseError("missing argument to operator %r" % operator[0])
 
             # FIXME: Operator precedence!!
             lhs = Seq(lhs, operator[0], self.parse_pipeline())

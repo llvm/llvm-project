@@ -11,7 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "BPFSelectionDAGInfo.h"
-#include "BPFTargetMachine.h"
+#include "BPFSubtarget.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 
 #define GET_SDNODE_DESC
@@ -26,17 +26,26 @@ BPFSelectionDAGInfo::BPFSelectionDAGInfo()
 
 SDValue BPFSelectionDAGInfo::EmitTargetCodeForMemcpy(
     SelectionDAG &DAG, const SDLoc &dl, SDValue Chain, SDValue Dst, SDValue Src,
-    SDValue Size, Align Alignment, bool isVolatile, bool AlwaysInline,
-    MachinePointerInfo DstPtrInfo, MachinePointerInfo SrcPtrInfo) const {
+    SDValue Size, Align DstAlign, Align SrcAlign, bool isVolatile,
+    bool AlwaysInline, bool &IsTailCall, MachinePointerInfo DstPtrInfo,
+    MachinePointerInfo SrcPtrInfo) const {
+  IsTailCall = false;
+  Align Alignment = std::min(DstAlign, SrcAlign);
+
   // Requires the copy size to be a constant.
   ConstantSDNode *ConstantSize = dyn_cast<ConstantSDNode>(Size);
   if (!ConstantSize)
     return SDValue();
 
+  // `BPFInstrInfo::expandMEMCPY` supports alignment up to 8 bytes.
+  if (Alignment.value() > 8)
+    return SDValue();
+
   unsigned CopyLen = ConstantSize->getZExtValue();
   unsigned StoresNumEstimate = alignTo(CopyLen, Alignment) >> Log2(Alignment);
   // Impose the same copy length limit as MaxStoresPerMemcpy.
-  if (StoresNumEstimate > getCommonMaxStoresPerMemFunc())
+  if (StoresNumEstimate >
+      DAG.getSubtarget<BPFSubtarget>().getCLOpts().max_stores_per_memfunc)
     return SDValue();
 
   return DAG.getNode(BPFISD::MEMCPY, dl, MVT::Other, Chain, Dst, Src,

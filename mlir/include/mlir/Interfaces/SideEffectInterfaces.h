@@ -15,7 +15,11 @@
 #define MLIR_INTERFACES_SIDEEFFECTINTERFACES_H
 
 #include "mlir/IR/OpDefinition.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/PointerUnion.h"
 #include "llvm/ADT/Twine.h"
+#include <cstdint>
 
 namespace mlir {
 namespace SideEffects {
@@ -127,8 +131,8 @@ public:
   /// Return a string name of the resource.
   virtual StringRef getName() const = 0;
 
-  /// Return the parent resource in the hierarchy, or nullptr for a root.
-  virtual Resource *getParent() const { return nullptr; }
+  /// Return the parent resource in the hierarchy.
+  virtual Resource *getParent() const;
 
   /// Returns true if this resource is addressable (effects on it can alias
   /// pointer-based memory). Default is true.
@@ -175,16 +179,23 @@ private:
   TypeID id;
 };
 
-/// A conservative default resource kind.
+/// The default resource kind. It serves as the root of the resource hierarchy:
+/// all resources that do not override getParent() have DefaultResource as their
+/// parent.
 struct DefaultResource : public Resource::Base<DefaultResource> {
   DefaultResource() = default;
   StringRef getName() const override { return "<Default>"; }
+  Resource *getParent() const override { return nullptr; }
 
 protected:
   /// For use when this type is the parent of another resource; allows the
   /// derived resource to pass its TypeID so the hierarchy is correct.
   DefaultResource(TypeID id) : Base(id) {}
 };
+
+/// All resources that do not override getParent() have DefaultResource
+/// as their parent.
+inline Resource *Resource::getParent() const { return DefaultResource::get(); }
 
 /// An automatic allocation-scope resource that is valid in the context of a
 /// parent AutomaticAllocationScope trait.
@@ -538,6 +549,53 @@ bool isOpTriviallyDead(Operation *op);
 ///
 /// Note: Terminators and symbols are never considered to be trivially dead.
 bool wouldOpBeTriviallyDead(Operation *op);
+
+/// A cache for repeated deadness queries on nested operations. Report erasure
+/// of scheduled operations and blocks before destroying them.
+class DeadnessCache {
+public:
+  enum class State : uint8_t { Alive, Dead };
+
+  /// Return true if the operation is unused and can be erased. Terminators and
+  /// symbols cannot be erased. Uses are checked on every query.
+  bool isOpTriviallyDead(Operation *op);
+
+  /// Report a change to this operation or its nested IR. For a move, report
+  /// the previous parent operation with scheduleAncestorInvalidation.
+  void scheduleInvalidation(Operation *op);
+
+  /// Invalidate the cached effects of this operation and its ancestors.
+  void scheduleAncestorInvalidation(Operation *op);
+
+  /// Report a change to a block and its contents. For a move, report the
+  /// previous parent operation with scheduleAncestorInvalidation.
+  void scheduleBlockInvalidation(Block *block);
+
+  /// Call before an empty block is detached and destroyed.
+  void notifyBlockErased(Block *block);
+
+  /// Call once for each erased operation before it is detached or destroyed.
+  /// Report descendants before their parent.
+  void notifyOperationErased(Operation *op);
+
+private:
+  using Target = llvm::PointerUnion<Operation *, Block *>;
+  enum class Request { Ancestors, Subtree, Cancelled };
+  void enqueue(Target target, Request request);
+  void cancel(Target target);
+  void removeCancelled();
+  void flushInvalidations();
+
+  DenseMap<Operation *, State> cache;
+
+  // Each target has one slot. A subtree request upgrades an ancestor request
+  // in place. For a block, the subtree consists of its current contents.
+  // Mark erased targets and compact in bulk to avoid shifting the remaining
+  // slots on every erasure. Compact before dereferencing targets or once at
+  // least half the slots are cancelled.
+  llvm::MapVector<Target, Request> pending;
+  size_t numCancelled = 0;
+};
 
 /// Returns true if the given operation is free of memory effects.
 ///

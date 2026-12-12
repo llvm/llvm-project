@@ -9,19 +9,20 @@
 #ifndef LLVM_CODEGEN_PATCHABLEFUNCTION_H
 #define LLVM_CODEGEN_PATCHABLEFUNCTION_H
 
+#include "llvm/CodeGen/MachineFunctionProperties.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {
 
-class PatchableFunctionPass : public PassInfoMixin<PatchableFunctionPass> {
+class PatchableFunctionPass
+    : public RequiredPassInfoMixin<PatchableFunctionPass> {
 public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
+  LLVM_ABI PreservedAnalyses run(MachineFunction &MF,
+                                 MachineFunctionAnalysisManager &MFAM);
 
   MachineFunctionProperties getRequiredProperties() const {
     return MachineFunctionProperties().setNoVRegs();
   }
-  static bool isRequired() { return true; }
 };
 
 } // namespace llvm

@@ -1,29 +1,20 @@
 add_flang_library(FIRTestOpenACCInterfaces
   TestOpenACCInterfaces.cpp
-
-  DEPENDS
-  HLFIRDialect
-  FIRDialect
-  FIROpenACCSupport
-  FIRSupport
+  TestOpenACCSupport.cpp
 
   LINK_LIBS
   HLFIRDialect
   FIRDialect
+  FIROpenACCAnalysis
   FIROpenACCSupport
   FIRSupport
-
-  MLIR_DEPS
-  MLIRDLTIDialect
-  MLIRIR
-  MLIROpenACCDialect
-  MLIRPass
-  MLIRSupport
 
   MLIR_LIBS
   MLIRDLTIDialect
   MLIRIR
+  MLIROpenACCAnalysis
   MLIROpenACCDialect
+  MLIROpenACCUtils
   MLIRPass
   MLIRSupport
 )

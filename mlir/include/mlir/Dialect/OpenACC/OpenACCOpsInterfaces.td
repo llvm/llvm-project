@@ -22,7 +22,7 @@ def ComputeRegionOpInterface : OpInterface<"ComputeRegionOpInterface"> {
   let methods = [
     InterfaceMethod<"Get alloca block", "::mlir::Block*", "getAllocaBlock",
       (ins), [{
-        return &$_op.getRegion().front();
+        return &$_raw_op->getRegion(0).front();
       }]>,
   ];
 }
@@ -73,10 +73,36 @@ def GlobalVariableOpInterface : OpInterface<"GlobalVariableOpInterface"> {
       "isConstant", (ins), [{
         return false;
       }]>,
+    InterfaceMethod<"Check if the global variable has an initializer", "bool",
+      "hasInitializer", (ins), [{
+        return false;
+      }]>,
     InterfaceMethod<"Get the initialization region (returns nullptr if none)",
       "::mlir::Region*", "getInitRegion", (ins)>,
     InterfaceMethod<"Check if the global variable is device data",
-      "bool", "isDeviceData", (ins), [{
+      "bool", "isDeviceAccessible", (ins), [{
+        return false;
+      }]>,
+    InterfaceMethod<[{
+        Check if the global variable is backed by memory that is residing in 
+        the current device. This is a subset of `isDeviceAccessible`: memory
+        that is accessible from the device but is physically shared with the
+        host (and so may migrate on demand) is accessible but not in device 
+        memory.
+      }],
+      "bool", "isInDeviceMemory", (ins), [{
+        return ::mlir::cast<::mlir::acc::GlobalVariableOpInterface>(*$_raw_op)
+            .isDeviceAccessible();
+      }]>,
+    InterfaceMethod<"Check if the global variable is compiler generated", "bool",
+      "isCompilerGenerated", (ins), [{
+        return false;
+      }]>,
+    InterfaceMethod<[{
+        Check if the global variable has local linkage. This matches LLVM's
+        `hasLocalLinkage`, which is true for private or internal linkage.
+      }],
+      "bool", "hasLocalLinkage", (ins), [{
         return false;
       }]>,
   ];
@@ -117,6 +143,21 @@ def OutlineRematerializationOpInterface : OpInterface<"OutlineRematerializationO
     Operations implementing this interface are expected to be memory effect
     free. Their results are typically used for type construction or providing
     metadata (such as shape information for arrays).
+
+    `isRematerializationCandidate` refines whether a particular operation
+    instance participates in rematerialization; `isa<OutlineRematerializationOpInterface>`
+    requires both a registered model and this predicate.
+  }];
+
+  let methods = [
+    InterfaceMethod<"Returns whether this operation instance should be treated "
+                      "as an outline rematerialization candidate.",
+                      "bool", "isRematerializationCandidate", (ins),
+                      /*methodBody=*/"return true;">,
+  ];
+
+  let extraClassOf = [{
+    return $_op.isRematerializationCandidate();
   }];
 
   let verify = [{
@@ -124,6 +165,68 @@ def OutlineRematerializationOpInterface : OpInterface<"OutlineRematerializationO
       return $_op->emitOpError("must be memory effect free");
     return ::mlir::success();
   }];
+}
+
+def OutlineIdentityOperandOpInterface
+    : OpInterface<"OutlineIdentityOperandOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    An interface for operations with an "identity" operand (e.g. FIR's
+    dummy scope handle) that must never be duplicated, unlike operands
+    handled by `OutlineRematerializationOpInterface`. When such an
+    operation is sunk/cloned into an offload region and the operand would
+    otherwise reference a value outside it, drop the operand instead of
+    cloning it; implementations must preserve correctness some other way
+    (e.g. FIR's dominance-based scope lookup fallback).
+  }];
+
+  let methods = [
+    InterfaceMethod<"Drop any identity operands from this operation "
+                      "instance that reference values defined outside its "
+                      "containing region.",
+                      "void", "dropOutlinedIdentityOperands", (ins), [{}]>,
+  ];
+}
+
+def StoreLikeOpInterface : OpInterface<"StoreLikeOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    Names the bits an operation stores and the operands that receive them.
+    The source is an SSA operand, one dereference of an operand or symbol,
+    a symbol's address, or a source the operation cannot name.
+  }];
+
+  let methods = [
+    InterfaceMethod<"Appends each value stored by this operation.",
+      "void", "getStoredValues",
+      (ins "::llvm::SmallVectorImpl<::mlir::acc::StoredValue> &":$stored)>,
+  ];
+}
+
+def CallLikeOpInterface : OpInterface<"CallLikeOpInterface"> {
+  let cppNamespace = "::mlir::acc";
+
+  let description = [{
+    An operation that calls a procedure. `isAddressNotCaptured` is true when
+    this call receives `address` and cannot use the storage of `tracked`
+    after it returns. The default is false: the address may be kept.
+  }];
+
+  let methods = [
+    InterfaceMethod<[{
+        Return true when this call receives `address` and cannot use the
+        storage of `tracked` after it returns. `symbolTable`, when
+        non-null, caches symbol lookups across repeated queries. If the
+        caller may invalidate a symbol table, pass null.
+      }],
+      "bool", "isAddressNotCaptured",
+      (ins "::mlir::Value":$tracked, "::mlir::Value":$address,
+           "::mlir::SymbolTableCollection *":$symbolTable), [{
+        return false;
+      }]>,
+  ];
 }
 
 def OffloadRegionOpInterface : OpInterface<"OffloadRegionOpInterface"> {
@@ -140,7 +243,7 @@ def OffloadRegionOpInterface : OpInterface<"OffloadRegionOpInterface"> {
     InterfaceMethod<"Get the offload region", "::mlir::Region&",
       "getOffloadRegion",
       (ins), [{
-        return $_op.getRegion();
+        return $_raw_op->getRegion(0);
       }]>,
   ];
 }

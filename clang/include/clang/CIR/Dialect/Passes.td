@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def CIRCanonicalize : Pass<"cir-canonicalize"> {
+class CIRPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def CIRCanonicalize : CIRPass<"cir-canonicalize"> {
   let summary = "Performs CIR canonicalization";
   let description = [{
     Perform canonicalizations on CIR and removes some redundant operations.
@@ -29,7 +34,39 @@ def CIRCanonicalize : Pass<"cir-canonicalize"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIRSimplify : Pass<"cir-simplify"> {
+def CIRFoldEmptyBranches : CIRPass<"cir-fold-empty-branches"> {
+  let summary = "Removes blocks that contain only an unconditional branch";
+  let description = [{
+    Removes every non-entry block that has no arguments, contains only a
+    `cir.br`, and is the only predecessor of the `cir.br` destination. Each
+    predecessor of such a block branches directly to the `cir.br`
+    destination, passing the operands the `cir.br` passed.
+
+    A `cir.br` with a `loop_id` is never removed, so loop metadata is
+    preserved. No operations other than `cir.br` are erased.
+  }];
+
+  let constructor = "mlir::createCIRFoldEmptyBranchesPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+}
+
+def CIRForwardReturnSlot
+    : CIRPass<"cir-forward-return-slot", "cir::FuncOp"> {
+  let summary = "Return the value stored to the return slot directly";
+  let description = [{
+    In a function with a single `cir.return` of a value loaded from its
+    `return_slot` alloca, returns the stored value instead and erases the load
+    and the store. The store must either be the slot's only other use and
+    reach the load through a chain of single predecessors, or immediately
+    precede the load. The slot is erased once unused. Volatile and atomic
+    accesses and record, array and complex slots are left alone.
+  }];
+
+  let constructor = "mlir::createCIRForwardReturnSlotPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+}
+
+def CIRSimplify : CIRPass<"cir-simplify"> {
   let summary = "Performs CIR simplification and code optimization";
   let description = [{
     The pass performs semantics-preserving code simplifications and optimizations
@@ -48,7 +85,7 @@ def CIRSimplify : Pass<"cir-simplify"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def HoistAllocas : Pass<"cir-hoist-allocas"> {
+def HoistAllocas : CIRPass<"cir-hoist-allocas"> {
   let summary = "Hoist allocas to the entry of the function";
   let description = [{
     This pass hoist all non-dynamic allocas to the entry of the function.
@@ -58,7 +95,7 @@ def HoistAllocas : Pass<"cir-hoist-allocas"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIRFlattenCFG : Pass<"cir-flatten-cfg"> {
+def CIRFlattenCFG : CIRPass<"cir-flatten-cfg"> {
   let summary = "Produces flatten CFG";
   let description = [{
     This pass transforms CIR by inlining all the nested regions. Thus,
@@ -72,7 +109,7 @@ def CIRFlattenCFG : Pass<"cir-flatten-cfg"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def GotoSolver : Pass<"cir-goto-solver"> {
+def GotoSolver : CIRPass<"cir-goto-solver", "mlir::ModuleOp"> {
   let summary = "Replaces goto operations with branches";
   let description = [{
     This pass transforms CIR and replaces goto-s with branch
@@ -82,7 +119,7 @@ def GotoSolver : Pass<"cir-goto-solver"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CXXABILowering : Pass<"cir-cxxabi-lowering", "mlir::ModuleOp"> {
+def CXXABILowering : CIRPass<"cir-cxxabi-lowering", "mlir::ModuleOp"> {
   let summary = "Lower CIR according to C++ ABI requirements";
   let description = [{
     This pass lowers CIR operations and types that represent high-level C/C++
@@ -96,7 +133,7 @@ def CXXABILowering : Pass<"cir-cxxabi-lowering", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def TargetLowering : Pass<"cir-target-lowering", "mlir::ModuleOp"> {
+def TargetLowering : CIRPass<"cir-target-lowering", "mlir::ModuleOp"> {
   let summary = "Lower CIR to a target-specific form";
   let description = [{
     This pass lowers CIR operations from a target-agnostic form to a
@@ -108,7 +145,7 @@ def TargetLowering : Pass<"cir-target-lowering", "mlir::ModuleOp"> {
 
       1. The `TargetLowering` pass.
       2. The `CXXABILowering` pass.
-      3. The `CallConvLowering` pass (not implemented yet).
+      3. The `CallConvLowering` pass.
 
     The `TargetLowering` pass acts more like a legalization pass. It ensures
     every operation in CIR conforms to the target's constraints. An example
@@ -117,11 +154,11 @@ def TargetLowering : Pass<"cir-target-lowering", "mlir::ModuleOp"> {
     any atomic operations with a different synchronization scope would be
     transformed to use the system-wide scope in this pass.
 
-    The `CXXABILowering` pass and the (not yet implemented) `CallConvLowering`
-    pass transform the CIR according to the target's ABI requirements. The
-    former handles all ABI-related lowering except for calling convention
-    handling, which is handled specifically in the latter. Example
-    transformations that the `CXXABILowering` pass could make include:
+    The `CXXABILowering` pass and the `CallConvLowering` pass transform the
+    CIR according to the target's ABI requirements. The former handles all
+    ABI-related lowering except for calling convention handling, which is
+    handled specifically in the latter. Example transformations that the
+    `CXXABILowering` pass could make include:
 
       - Replace C/C++ types that have an ABI-defined layout with more
         fundamental types corresponding to the ABI requirements. For example,
@@ -150,7 +187,7 @@ def TargetLowering : Pass<"cir-target-lowering", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIREHABILowering : Pass<"cir-eh-abi-lowering", "mlir::ModuleOp"> {
+def CIREHABILowering : CIRPass<"cir-eh-abi-lowering", "mlir::ModuleOp"> {
   let summary = "Lower flattened CIR EH operations to target-specific ABI form";
   let description = [{
     This pass lowers the ABI-agnostic exception handling operations produced by
@@ -173,7 +210,7 @@ def CIREHABILowering : Pass<"cir-eh-abi-lowering", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def LoweringPrepare : Pass<"cir-lowering-prepare"> {
+def LoweringPrepare : CIRPass<"cir-lowering-prepare", "mlir::ModuleOp"> {
   let summary = "Lower to more fine-grained CIR operations before lowering to "
     "other dialects";
   let description = [{
@@ -184,7 +221,7 @@ def LoweringPrepare : Pass<"cir-lowering-prepare"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def IdiomRecognizer : Pass<"cir-idiom-recognizer", "mlir::ModuleOp"> {
+def IdiomRecognizer : CIRPass<"cir-idiom-recognizer", "mlir::ModuleOp"> {
   let summary = "Raise calls to C/C++ libraries to CIR operations";
   let description = [{
     This pass recognizes idiomatic C++ usage and captures information about C++
@@ -193,6 +230,87 @@ def IdiomRecognizer : Pass<"cir-idiom-recognizer", "mlir::ModuleOp"> {
   }];
   let constructor = "mlir::createIdiomRecognizerPass()";
   let dependentDialects = ["cir::CIRDialect"];
+}
+
+def LibOpt : CIRPass<"cir-lib-opt"> {
+  let summary = "Optimize C/C++ library calls";
+  let description = [{
+    This pass applies transformations on C/C++ standard library idioms,
+    such as library function calls and structs raised to CIR operations
+     using the `cir-idiom-recognize` pass.
+  }];
+
+  let constructor = "mlir::createLibOptPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+}
+
+def CallConvLowering : CIRPass<"cir-call-conv-lowering", "mlir::ModuleOp"> {
+  let summary = "Lower CIR function signatures and call sites to match target ABI";
+  let description = [{
+    This pass rewrites `cir.func` signatures and `cir.call` sites to match the
+    target ABI's calling convention requirements (extension attributes, struct
+    coercion, sret/byval indirect passing, struct flattening, etc.).
+
+    Requirements on the input IR:
+
+    - All C++-specific CIR types must already be lowered to ABI-relevant
+      shapes.  In particular, member pointers and method types must have
+      been rewritten by `CXXABILowering` so that the pass sees only the
+      final ABI representation of each value.
+    - The module must carry a `dlti.dl_spec` attribute so the classifier
+      can query type sizes and alignments.
+
+    Two driver modes select how each function's classification is computed:
+
+    - `target=<name>` selects an ABI target.  The clang pipeline picks the
+      target from the module triple.  Supported targets:
+      - `"x86_64"`: System V.
+      - `"amdgpu"`: AMDGPU.
+      - `"spirv"`: SPIR-V (`spirv`, `spirv32`, `spirv64` triples).
+      - `"aarch64"`: AAPCS64 and its Darwin variant.
+      - `"test"`: the MLIR test target in `mlir/lib/ABI/Targets/Test/`.
+      Other targets will be added as the LLVM ABI library ships them.
+    - `classification-attr=<name>` reads a `DictionaryAttr` named `<name>`
+      from each `cir.func` and parses it via the test-target injection
+      helper.  Used by tests to inject arbitrary classifications without
+      depending on a real ABI target.
+
+    Exactly one of the two options must be set.
+  }];
+  let constructor = "mlir::createCallConvLoweringPass()";
+  let dependentDialects = ["cir::CIRDialect"];
+  let options = [
+    Option<"target", "target", "cir::CallConvTarget",
+           /*default=*/"cir::CallConvTarget::None",
+           "Target whose ABI rules drive classification",
+           [{::llvm::cl::values(
+             clEnumValN(cir::CallConvTarget::Test, "test",
+                        "MLIR test ABI target"),
+             clEnumValN(cir::CallConvTarget::X86_64, "x86_64",
+                        "x86_64 System V"),
+             clEnumValN(cir::CallConvTarget::AMDGPU, "amdgpu",
+                        "AMDGPU"),
+             clEnumValN(cir::CallConvTarget::SPIRV, "spirv", "SPIR-V"),
+             clEnumValN(cir::CallConvTarget::AArch64, "aarch64",
+                        "AArch64 AAPCS64")
+           )}]>,
+    Option<"classificationAttr", "classification-attr", "std::string",
+           /*default=*/"\"\"",
+           "Function attribute name carrying a pre-built FunctionClassification "
+           "DictionaryAttr (alternative to target=, used by tests)">,
+    Option<"x86AvxAbiLevel", "x86-avx-abi-level", "llvm::abi::X86AVXABILevel",
+           /*default=*/"llvm::abi::X86AVXABILevel::None",
+           "AVX ABI level for the x86_64 target",
+           [{::llvm::cl::values(
+             clEnumValN(llvm::abi::X86AVXABILevel::None, "none", "No AVX"),
+             clEnumValN(llvm::abi::X86AVXABILevel::AVX, "avx", "AVX"),
+             clEnumValN(llvm::abi::X86AVXABILevel::AVX512, "avx512", "AVX512")
+           )}]>,
+    Option<"allowsX86TargetAttrAvx", "x86-target-attr-avx", "bool",
+           /*default=*/"true",
+           "Let a function's own target features raise its AVX ABI level "
+           "above x86-avx-abi-level">,
+  ];
 }
 
 #endif // CLANG_CIR_DIALECT_PASSES_TD

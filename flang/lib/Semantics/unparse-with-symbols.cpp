@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "flang/Semantics/unparse-with-symbols.h"
+
 #include "mod-file.h"
 #include "flang/Parser/parse-tree-visitor.h"
 #include "flang/Parser/parse-tree.h"
@@ -49,38 +50,42 @@ public:
     return true;
   }
   void Post(const parser::OmpClause &) { currStmt_ = std::nullopt; }
-  bool Pre(const parser::OpenMPGroupprivate &dir) {
+  bool Pre(const parser::OmpGroupprivateDirective &dir) {
     currStmt_ = dir.source;
     return true;
   }
-  void Post(const parser::OpenMPGroupprivate &) { currStmt_ = std::nullopt; }
-  bool Pre(const parser::OpenMPThreadprivate &dir) {
+  void Post(const parser::OmpGroupprivateDirective &) {
+    currStmt_ = std::nullopt;
+  }
+  bool Pre(const parser::OmpThreadprivateDirective &dir) {
     currStmt_ = dir.source;
     return true;
   }
-  void Post(const parser::OpenMPThreadprivate &) { currStmt_ = std::nullopt; }
-
-  bool Pre(const parser::OpenMPDeclareMapperConstruct &x) {
-    currStmt_ = x.source;
-    return true;
-  }
-  void Post(const parser::OpenMPDeclareMapperConstruct &) {
+  void Post(const parser::OmpThreadprivateDirective &) {
     currStmt_ = std::nullopt;
   }
 
-  bool Pre(const parser::OpenMPDeclareReductionConstruct &x) {
+  bool Pre(const parser::OmpDeclareMapperDirective &x) {
     currStmt_ = x.source;
     return true;
   }
-  void Post(const parser::OpenMPDeclareReductionConstruct &) {
+  void Post(const parser::OmpDeclareMapperDirective &) {
     currStmt_ = std::nullopt;
   }
 
-  bool Pre(const parser::OpenMPDeclareTargetConstruct &x) {
+  bool Pre(const parser::OmpDeclareReductionDirective &x) {
     currStmt_ = x.source;
     return true;
   }
-  void Post(const parser::OpenMPDeclareTargetConstruct &) {
+  void Post(const parser::OmpDeclareReductionDirective &) {
+    currStmt_ = std::nullopt;
+  }
+
+  bool Pre(const parser::OmpDeclareTargetDirective &x) {
+    currStmt_ = x.source;
+    return true;
+  }
+  void Post(const parser::OmpDeclareTargetDirective &) {
     currStmt_ = std::nullopt;
   }
 
@@ -97,8 +102,23 @@ public:
   }
   void Post(const parser::OmpEndDirective &) { currStmt_ = std::nullopt; }
 
+  // A compiler directive can name objects. It is a statement only among the
+  // components of a derived type. Elsewhere its names are recorded under the
+  // directive, where nothing is printed: the unparser prints symbols only
+  // before a statement, so such a symbol is listed at the first statement
+  // that names it, if any.
+  bool Pre(const parser::CompilerDirective &x) {
+    currDirective_ = x.source;
+    return true;
+  }
+  void Post(const parser::CompilerDirective &) {
+    currDirective_ = std::nullopt;
+  }
+
 private:
   std::optional<SourceName> currStmt_; // current statement we are processing
+  // current compiler directive, used when it is not in a statement
+  std::optional<SourceName> currDirective_;
   std::multimap<const char *, const Symbol *> symbols_; // location to symbol
   std::set<const Symbol *> symbolsDefined_; // symbols that have been processed
   void Indent(llvm::raw_ostream &, int) const;
@@ -129,8 +149,9 @@ void SymbolDumpVisitor::Indent(llvm::raw_ostream &out, int indent) const {
 void SymbolDumpVisitor::Post(const parser::Name &name) {
   if (const auto *symbol{name.symbol}) {
     if (!symbol->has<MiscDetails>()) {
-      CHECK(currStmt_.has_value());
-      symbols_.emplace(currStmt_.value().begin(), symbol);
+      const auto &source{currStmt_ ? currStmt_ : currDirective_};
+      CHECK(source.has_value());
+      symbols_.emplace(source->begin(), symbol);
     }
   }
 }

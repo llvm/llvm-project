@@ -16,10 +16,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 
-namespace mlir::math {
 #define GEN_PASS_DEF_MATHUPLIFTTOFMA
 #include "mlir/Dialect/Math/Transforms/Passes.h.inc"
-} // namespace mlir::math
 
 using namespace mlir;
 
@@ -31,7 +29,7 @@ static bool isValidForFMA(Op op) {
 namespace {
 
 struct UpliftFma final : OpRewritePattern<arith::AddFOp> {
-  using OpRewritePattern::OpRewritePattern;
+  using Base::Base;
 
   LogicalResult matchAndRewrite(arith::AddFOp op,
                                 PatternRewriter &rewriter) const override {

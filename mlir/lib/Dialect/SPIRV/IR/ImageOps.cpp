@@ -18,6 +18,10 @@ using namespace mlir;
 // Common utility functions
 //===----------------------------------------------------------------------===//
 
+static bool isCoreFloat(Type type) {
+  return isa<Float16Type, Float32Type, Float64Type>(type);
+}
+
 // TODO: In the future we should model image operands better, so we can move
 // some verification into ODS.
 static LogicalResult verifyImageOperands(Operation *imageOp,
@@ -50,7 +54,7 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     if (index + 1 > operands.size())
       return imageOp->emitError("Bias operand requires 1 argument");
 
-    if (!isa<FloatType>(operands[index].getType()))
+    if (!isCoreFloat(operands[index].getType()))
       return imageOp->emitError("Bias must be a floating-point type scalar");
 
     auto samplingOp = cast<spirv::SamplingOpInterface>(imageOp);
@@ -84,7 +88,7 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     spirv::ImageType imageType;
 
     if (isa<spirv::SamplingOpInterface>(imageOp)) {
-      if (!isa<mlir::FloatType>(operands[index].getType()))
+      if (!isCoreFloat(operands[index].getType()))
         return imageOp->emitError("for sampling operations, Lod must be a "
                                   "floating-point type scalar");
 
@@ -157,12 +161,12 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
             "of components in coordinate, minus the array layer component, if "
             "present");
 
-      if (!isa<mlir::FloatType>(dXVector.getElementType()) ||
-          !isa<mlir::FloatType>(dYVector.getElementType()))
+      if (!isCoreFloat(dXVector.getElementType()) ||
+          !isCoreFloat(dYVector.getElementType()))
         return imageOp->emitError(
             "Grad arguments must be a vector of floating-point type");
-    } else if (isa<mlir::FloatType>(operands[index].getType()) &&
-               isa<mlir::FloatType>(operands[index + 1].getType())) {
+    } else if (isCoreFloat(operands[index].getType()) &&
+               isCoreFloat(operands[index + 1].getType())) {
       if (numberOfComponents != 1)
         return imageOp->emitError(
             "number of components of each Grad argument must equal the number "
@@ -176,13 +180,47 @@ static LogicalResult verifyImageOperands(Operation *imageOp,
     index += 2;
   }
 
+  if (spirv::bitEnumContainsAll(attr.getValue(),
+                                spirv::ImageOperands::SignExtend |
+                                    spirv::ImageOperands::ZeroExtend))
+    return imageOp->emitError(
+        "it is invalid to set both the sign extend and zero extend operands");
+
+  if (spirv::bitEnumContainsAny(attr.getValue(),
+                                spirv::ImageOperands::SignExtend |
+                                    spirv::ImageOperands::ZeroExtend)) {
+    mlir::Type texelValueTy;
+    // TODO : Support sparse images when the relevant ops are added. Per spec
+    // "for sparse images, the texel value type is the second member of the
+    // result type."
+    if (auto imgWriteOp = dyn_cast<spirv::ImageWriteOp>(imageOp))
+      texelValueTy = imgWriteOp.getTexel().getType();
+    else
+      texelValueTy = imageOp->getResult(0).getType();
+
+    mlir::Type elemTy = texelValueTy;
+    if (auto vecTy = dyn_cast<mlir::VectorType>(texelValueTy))
+      elemTy = vecTy.getElementType();
+
+    if (auto intTy = dyn_cast<mlir::IntegerType>(elemTy)) {
+      // ZeroExtend has a single additional constraint over SignExtend
+      if (spirv::bitEnumContainsAny(attr.getValue(),
+                                    spirv::ImageOperands::ZeroExtend) &&
+          intTy.isSigned())
+        return imageOp->emitError("texel type must be unsigned or signless "
+                                  "when ZeroExtend is present");
+    } else {
+      return imageOp->emitError(
+          "texel type must be a scalar or vector of integer type");
+    }
+  }
+
   // TODO: Add the validation rules for the following Image Operands.
   spirv::ImageOperands noSupportOperands =
       spirv::ImageOperands::ConstOffset | spirv::ImageOperands::Offset |
       spirv::ImageOperands::ConstOffsets | spirv::ImageOperands::Sample |
       spirv::ImageOperands::MinLod | spirv::ImageOperands::MakeTexelAvailable |
-      spirv::ImageOperands::MakeTexelVisible |
-      spirv::ImageOperands::SignExtend | spirv::ImageOperands::ZeroExtend;
+      spirv::ImageOperands::MakeTexelVisible;
 
   assert(!spirv::bitEnumContainsAny(attr.getValue(), noSupportOperands) &&
          "unimplemented operands of Image Operands");

@@ -102,6 +102,8 @@ public:
 
     virtual ~Cleanup() = default;
 
+    virtual bool isRedundantBeforeReturn() { return false; }
+
     /// Generation flags.
     class Flags {
       enum {
@@ -166,6 +168,12 @@ private:
   /// The CGF this Stack belong to
   CIRGenFunction *cgf = nullptr;
 
+  /// When true, pushCleanup() does not create a cir.cleanup.scope op for the
+  /// pushed cleanup. This is set while emitting a variable whose cleanups are
+  /// captured on the stack and later emitted into a cleanup region owned by an
+  /// enclosing op, such as a loop's per-iteration cleanup region.
+  bool capturingCleanups = false;
+
   // This class uses a custom allocator for maximum efficiency because cleanups
   // are allocated and freed very frequently. It's basically a bump pointer
   // allocator, but we can't use LLVM's BumpPtrAllocator because we use offsets
@@ -206,15 +214,82 @@ public:
     return new (buffer) T(n, a...);
   }
 
+  /// Push a cleanup by copying a serialized cleanup object from the
+  /// LifetimeExtendedCleanupStack onto the EH scope stack. This is used when
+  /// a full-expression's RunCleanupsScope exits: cleanups that were deferred
+  /// for lifetime extension (e.g. destroying a temporary bound to a local
+  /// reference) are promoted from the byte buffer to the enclosing scope's
+  /// EH stack so they run when that scope ends.
+  ///
+  /// The memcpy is safe because Cleanup subclasses are required to be POD-like
+  /// (see the Cleanup class comment), and the vtable pointer is part of the
+  /// copied bytes, so the clone dispatches to the correct emit() override.
+  void pushCopyOfCleanup(CleanupKind kind, const void *cleanup, size_t size) {
+    void *buffer = pushCleanup(kind, size);
+    std::memcpy(buffer, cleanup, size);
+  }
+
   void setCGF(CIRGenFunction *inCGF) { cgf = inCGF; }
+
+  bool isCapturingCleanups() const { return capturingCleanups; }
+  void setCapturingCleanups(bool value) { capturingCleanups = value; }
 
   /// Pops a cleanup scope off the stack.  This is private to CIRGenCleanup.cpp.
   void popCleanup();
+
+  /// Push a terminate scope onto the stack.
+  void pushTerminate();
+
+  /// Pop a terminate scope off the stack.
+  void popTerminate();
+
+  /// Push a catch scope onto the stack.
+  void pushCatch();
+
+  /// Pop a catch scope off the stack.
+  void popCatch();
+
+  /// RAII helper that pushes a terminate scope onto an EHScopeStack and pops
+  /// it on destruction.
+  class TerminateScope {
+    EHScopeStack &stack;
+    bool active;
+
+  public:
+    explicit TerminateScope(EHScopeStack &stack, bool active = true)
+        : stack(stack), active(active) {
+      if (active)
+        stack.pushTerminate();
+    }
+    ~TerminateScope() {
+      if (active)
+        stack.popTerminate();
+    }
+    TerminateScope(const TerminateScope &) = delete;
+    TerminateScope &operator=(const TerminateScope &) = delete;
+  };
+
+  /// RAII helper that pushes a catch scope onto an EHScopeStack and pops it on
+  /// destruction.
+  class CatchScope {
+    EHScopeStack &stack;
+
+  public:
+    explicit CatchScope(EHScopeStack &stack) : stack(stack) {
+      stack.pushCatch();
+    }
+    ~CatchScope() { stack.popCatch(); }
+    CatchScope(const CatchScope &) = delete;
+    CatchScope &operator=(const CatchScope &) = delete;
+  };
 
   /// Determines whether the exception-scopes stack is empty.
   bool empty() const { return startOfData == endOfBuffer; }
 
   bool requiresCatchOrCleanup() const;
+
+  /// Determines whether the innermost EH scope is a terminate scope.
+  bool inTerminateScope() const;
 
   /// Determines whether there are any normal cleanups on the stack.
   bool hasNormalCleanups() const {

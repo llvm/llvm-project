@@ -12,8 +12,14 @@
 #include "llvm/IR/PassManager.h"
 
 namespace llvm {
-struct FixIrreduciblePass : PassInfoMixin<FixIrreduciblePass> {
-  PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+struct FixIrreduciblePass : RequiredPassInfoMixin<FixIrreduciblePass> {
+  FixIrreduciblePass(bool SwitchGuards = false) : SwitchGuards(SwitchGuards) {}
+  LLVM_ABI PreservedAnalyses run(Function &F, FunctionAnalysisManager &AM);
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
+
+  bool SwitchGuards;
 };
 } // namespace llvm
 

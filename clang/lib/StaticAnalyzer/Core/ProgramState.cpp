@@ -17,31 +17,19 @@
 #include "clang/StaticAnalyzer/Core/PathSensitive/CallEvent.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/DynamicType.h"
 #include "clang/StaticAnalyzer/Core/PathSensitive/ExprEngine.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallVectorExtras.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
 using namespace clang;
 using namespace ento;
 
-namespace clang { namespace  ento {
-/// Increments the number of times this state is referenced.
-
-void ProgramStateRetain(const ProgramState *state) {
-  ++const_cast<ProgramState*>(state)->refCount;
+void ProgramStateManager::freeState(ProgramState *State) {
+  StateSet.erase(State);
+  State->~ProgramState();
+  freeStates.push_back(State);
 }
-
-/// Decrement the number of times this state is referenced.
-void ProgramStateRelease(const ProgramState *state) {
-  assert(state->refCount > 0);
-  ProgramState *s = const_cast<ProgramState*>(state);
-  if (--s->refCount == 0) {
-    ProgramStateManager &Mgr = s->getStateManager();
-    Mgr.StateSet.RemoveNode(s);
-    s->~ProgramState();
-    Mgr.freeStates.push_back(s);
-  }
-}
-}}
 
 ProgramState::ProgramState(ProgramStateManager *mgr, const Environment& env,
                  StoreRef st, GenericDataMap gdm)
@@ -57,6 +45,13 @@ ProgramState::ProgramState(const ProgramState &RHS)
     : stateMgr(RHS.stateMgr), Env(RHS.Env), store(RHS.store), GDM(RHS.GDM),
       PosteriorlyOverconstrained(RHS.PosteriorlyOverconstrained), refCount(0) {
   stateMgr->getStoreManager().incrementReferenceCount(store);
+}
+
+ProgramState::ProgramState(ProgramState &&RHS)
+    : stateMgr(RHS.stateMgr), Env(std::move(RHS.Env)), store(RHS.store),
+      GDM(std::move(RHS.GDM)),
+      PosteriorlyOverconstrained(RHS.PosteriorlyOverconstrained), refCount(0) {
+  RHS.store = nullptr;
 }
 
 ProgramState::~ProgramState() {
@@ -76,20 +71,15 @@ ProgramStateManager::ProgramStateManager(ASTContext &Ctx,
   : Eng(ExprEng), EnvMgr(alloc), GDMFactory(alloc),
     svalBuilder(createSimpleSValBuilder(alloc, Ctx, *this)),
     CallEventMgr(new CallEventManager(alloc)), Alloc(alloc) {
-  StoreMgr = (*CreateSMgr)(*this);
-  ConstraintMgr = (*CreateCMgr)(*this, ExprEng);
+  StoreMgr = CreateSMgr(*this);
+  ConstraintMgr = CreateCMgr(*this, ExprEng);
 }
 
-
-ProgramStateManager::~ProgramStateManager() {
-  for (GDMContextsTy::iterator I=GDMContexts.begin(), E=GDMContexts.end();
-       I!=E; ++I)
-    I->second.second(I->second.first);
-}
+// Out-of-line so unique_ptr members can use forward-declared types.
+ProgramStateManager::~ProgramStateManager() = default;
 
 ProgramStateRef ProgramStateManager::removeDeadBindingsFromEnvironmentAndStore(
-    ProgramStateRef state, const StackFrameContext *LCtx,
-    SymbolReaper &SymReaper) {
+    ProgramStateRef state, const StackFrame *SF, SymbolReaper &SymReaper) {
 
   // This code essentially performs a "mark-and-sweep" of the VariableBindings.
   // The roots are any Block-level exprs and Decls that our liveness algorithm
@@ -102,17 +92,15 @@ ProgramStateRef ProgramStateManager::removeDeadBindingsFromEnvironmentAndStore(
   NewState.Env = EnvMgr.removeDeadBindings(NewState.Env, SymReaper, state);
 
   // Clean up the store.
-  StoreRef newStore = StoreMgr->removeDeadBindings(NewState.getStore(), LCtx,
-                                                   SymReaper);
+  StoreRef newStore =
+      StoreMgr->removeDeadBindings(NewState.getStore(), SF, SymReaper);
   NewState.setStore(newStore);
-  SymReaper.setReapedStore(newStore);
+  SymReaper.setReapedStore(std::move(newStore));
 
-  return getPersistentState(NewState);
+  return getPersistentState(std::move(NewState));
 }
 
-ProgramStateRef ProgramState::bindLoc(Loc LV,
-                                      SVal V,
-                                      const LocationContext *LCtx,
+ProgramStateRef ProgramState::bindLoc(Loc LV, SVal V, const StackFrame *SF,
                                       bool notifyChanges) const {
   ProgramStateManager &Mgr = getStateManager();
   ExprEngine &Eng = Mgr.getOwningEngine();
@@ -120,51 +108,49 @@ ProgramStateRef ProgramState::bindLoc(Loc LV,
   const MemRegion *MR = LV.getAsRegion();
 
   if (MR && notifyChanges)
-    return Eng.processRegionChange(State, MR, LCtx);
+    return Eng.processRegionChange(State, MR, SF);
 
   return State;
 }
 
-ProgramStateRef
-ProgramState::bindDefaultInitial(SVal loc, SVal V,
-                                 const LocationContext *LCtx) const {
+ProgramStateRef ProgramState::bindDefaultInitial(SVal loc, SVal V,
+                                                 const StackFrame *SF) const {
   ProgramStateManager &Mgr = getStateManager();
   const MemRegion *R = loc.castAs<loc::MemRegionVal>().getRegion();
   BindResult BindRes = Mgr.StoreMgr->BindDefaultInitial(getStore(), R, V);
   ProgramStateRef State = makeWithStore(BindRes);
-  return Mgr.getOwningEngine().processRegionChange(State, R, LCtx);
+  return Mgr.getOwningEngine().processRegionChange(State, R, SF);
 }
 
-ProgramStateRef
-ProgramState::bindDefaultZero(SVal loc, const LocationContext *LCtx) const {
+ProgramStateRef ProgramState::bindDefaultZero(SVal loc,
+                                              const StackFrame *SF) const {
   ProgramStateManager &Mgr = getStateManager();
   const MemRegion *R = loc.castAs<loc::MemRegionVal>().getRegion();
   BindResult BindRes = Mgr.StoreMgr->BindDefaultZero(getStore(), R);
   ProgramStateRef State = makeWithStore(BindRes);
-  return Mgr.getOwningEngine().processRegionChange(State, R, LCtx);
+  return Mgr.getOwningEngine().processRegionChange(State, R, SF);
 }
 
-typedef ArrayRef<const MemRegion *> RegionList;
-typedef ArrayRef<SVal> ValueList;
+using RegionList = ArrayRef<const MemRegion *>;
+using ValueList = ArrayRef<SVal>;
 
 ProgramStateRef ProgramState::invalidateRegions(
     RegionList Regions, ConstCFGElementRef Elem, unsigned Count,
-    const LocationContext *LCtx, bool CausedByPointerEscape,
-    InvalidatedSymbols *IS, const CallEvent *Call,
-    RegionAndSymbolInvalidationTraits *ITraits) const {
-  SmallVector<SVal, 8> Values;
-  for (const MemRegion *Reg : Regions)
-    Values.push_back(loc::MemRegionVal(Reg));
+    const StackFrame *SF, bool CausedByPointerEscape, InvalidatedSymbols *IS,
+    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits) const {
+  auto ToSVal = [](const MemRegion *Reg) -> SVal {
+    return loc::MemRegionVal(Reg);
+  };
+  auto Values = llvm::map_to_vector<8>(Regions, ToSVal);
 
-  return invalidateRegions(Values, Elem, Count, LCtx, CausedByPointerEscape, IS,
+  return invalidateRegions(Values, Elem, Count, SF, CausedByPointerEscape, IS,
                            Call, ITraits);
 }
 
 ProgramStateRef ProgramState::invalidateRegions(
     ValueList Values, ConstCFGElementRef Elem, unsigned Count,
-    const LocationContext *LCtx, bool CausedByPointerEscape,
-    InvalidatedSymbols *IS, const CallEvent *Call,
-    RegionAndSymbolInvalidationTraits *ITraits) const {
+    const StackFrame *SF, bool CausedByPointerEscape, InvalidatedSymbols *IS,
+    const CallEvent *Call, RegionAndSymbolInvalidationTraits *ITraits) const {
 
   ProgramStateManager &Mgr = getStateManager();
   ExprEngine &Eng = Mgr.getOwningEngine();
@@ -180,7 +166,7 @@ ProgramStateRef ProgramState::invalidateRegions(
   StoreManager::InvalidatedRegions TopLevelInvalidated;
   StoreManager::InvalidatedRegions Invalidated;
   const StoreRef &NewStore = Mgr.StoreMgr->invalidateRegions(
-      getStore(), Values, Elem, Count, LCtx, Call, *IS, *ITraits,
+      getStore(), Values, Elem, Count, SF, Call, *IS, *ITraits,
       &TopLevelInvalidated, &Invalidated);
 
   ProgramStateRef NewState = makeWithStore(NewStore);
@@ -191,7 +177,7 @@ ProgramStateRef ProgramState::invalidateRegions(
   }
 
   return Eng.processRegionChanges(NewState, IS, TopLevelInvalidated,
-                                  Invalidated, LCtx, Call);
+                                  Invalidated, SF, Call);
 }
 
 ProgramStateRef ProgramState::killBinding(Loc LV) const {
@@ -231,16 +217,16 @@ SVal ProgramState::wrapSymbolicRegion(SVal Val) const {
 
 ProgramStateRef
 ProgramState::enterStackFrame(const CallEvent &Call,
-                              const StackFrameContext *CalleeCtx) const {
+                              const StackFrame *CalleeCtx) const {
   return makeWithStore(
       getStateManager().StoreMgr->enterStackFrame(getStore(), Call, CalleeCtx));
 }
 
-SVal ProgramState::getSelfSVal(const LocationContext *LCtx) const {
-  const ImplicitParamDecl *SelfDecl = LCtx->getSelfDecl();
+SVal ProgramState::getSelfSVal(const StackFrame *SF) const {
+  const ImplicitParamDecl *SelfDecl = SF->getSelfDecl();
   if (!SelfDecl)
     return SVal();
-  return getSVal(getRegion(SelfDecl, LCtx));
+  return getSVal(getRegion(SelfDecl, SF));
 }
 
 SVal ProgramState::getSValAsScalarOrLoc(const MemRegion *R) const {
@@ -298,18 +284,16 @@ SVal ProgramState::getSVal(Loc location, QualType T) const {
   return V;
 }
 
-ProgramStateRef ProgramState::BindExpr(const Stmt *S,
-                                           const LocationContext *LCtx,
-                                           SVal V, bool Invalidate) const{
-  Environment NewEnv =
-    getStateManager().EnvMgr.bindExpr(Env, EnvironmentEntry(S, LCtx), V,
-                                      Invalidate);
+ProgramStateRef ProgramState::BindExpr(const Expr *E, const StackFrame *SF,
+                                       SVal V, bool Invalidate) const {
+  Environment NewEnv = getStateManager().EnvMgr.bindExpr(
+      Env, EnvironmentEntry(E, SF), V, Invalidate);
   if (NewEnv == Env)
     return this;
 
   ProgramState NewSt = *this;
   NewSt.Env = std::move(NewEnv);
-  return getStateManager().getPersistentState(NewSt);
+  return getStateManager().getPersistentState(std::move(NewSt));
 }
 
 [[nodiscard]] std::pair<ProgramStateRef, ProgramStateRef>
@@ -391,13 +375,12 @@ ConditionTruthVal ProgramState::isNull(SVal V) const {
   return getStateManager().ConstraintMgr->isNull(this, Sym);
 }
 
-ProgramStateRef ProgramStateManager::getInitialState(const LocationContext *InitLoc) {
-  ProgramState State(this,
-                EnvMgr.getInitialEnvironment(),
-                StoreMgr->getInitialStore(InitLoc),
-                GDMFactory.getEmptyMap());
+ProgramStateRef ProgramStateManager::getInitialState(const StackFrame *InitSF) {
+  ProgramState State(this, EnvMgr.getInitialEnvironment(),
+                     StoreMgr->getInitialStore(InitSF),
+                     GDMFactory.getEmptyMap());
 
-  return getPersistentState(State);
+  return getPersistentState(std::move(State));
 }
 
 ProgramStateRef ProgramStateManager::getPersistentStateWithGDM(
@@ -405,16 +388,16 @@ ProgramStateRef ProgramStateManager::getPersistentStateWithGDM(
                                                      ProgramStateRef GDMState) {
   ProgramState NewState(*FromState);
   NewState.GDM = GDMState->GDM;
-  return getPersistentState(NewState);
+  return getPersistentState(std::move(NewState));
 }
 
-ProgramStateRef ProgramStateManager::getPersistentState(ProgramState &State) {
+ProgramStateRef ProgramStateManager::getPersistentState(ProgramState &&State) {
 
   llvm::FoldingSetNodeID ID;
   State.Profile(ID);
-  void *InsertPos;
+  llvm::FoldingSetInsertToken InsertToken;
 
-  if (ProgramState *I = StateSet.FindNodeOrInsertPos(ID, InsertPos))
+  if (ProgramState *I = StateSet.lookup(ID, InsertToken))
     return I;
 
   ProgramState *newState = nullptr;
@@ -425,15 +408,15 @@ ProgramStateRef ProgramStateManager::getPersistentState(ProgramState &State) {
   else {
     newState = Alloc.Allocate<ProgramState>();
   }
-  new (newState) ProgramState(State);
-  StateSet.InsertNode(newState, InsertPos);
+  new (newState) ProgramState(std::move(State));
+  StateSet.insert(newState, InsertToken);
   return newState;
 }
 
 ProgramStateRef ProgramState::makeWithStore(const StoreRef &store) const {
   ProgramState NewSt(*this);
   NewSt.setStore(store);
-  return getStateManager().getPersistentState(NewSt);
+  return getStateManager().getPersistentState(std::move(NewSt));
 }
 
 ProgramStateRef ProgramState::makeWithStore(const BindResult &BindRes) const {
@@ -451,7 +434,7 @@ ProgramStateRef ProgramState::makeWithStore(const BindResult &BindRes) const {
 ProgramStateRef ProgramState::cloneAsPosteriorlyOverconstrained() const {
   ProgramState NewSt(*this);
   NewSt.PosteriorlyOverconstrained = true;
-  return getStateManager().getPersistentState(NewSt);
+  return getStateManager().getPersistentState(std::move(NewSt));
 }
 
 void ProgramState::setStore(const StoreRef &newStore) {
@@ -487,7 +470,7 @@ SVal ProgramState::getLValue(const IndirectFieldDecl *D, SVal Base) const {
 //  State pretty-printing.
 //===----------------------------------------------------------------------===//
 
-void ProgramState::printJson(raw_ostream &Out, const LocationContext *LCtx,
+void ProgramState::printJson(raw_ostream &Out, const StackFrame *SF,
                              const char *NL, unsigned int Space,
                              bool IsDot) const {
   Indent(Out, Space, IsDot) << "\"program_state\": {" << NL;
@@ -499,7 +482,7 @@ void ProgramState::printJson(raw_ostream &Out, const LocationContext *LCtx,
   Mgr.getStoreManager().printJson(Out, getStore(), NL, Space, IsDot);
 
   // Print out the environment.
-  Env.printJson(Out, Mgr.getContext(), LCtx, NL, Space, IsDot);
+  Env.printJson(Out, Mgr.getContext(), SF, NL, Space, IsDot);
 
   // Print out the constraints.
   Mgr.getConstraintManager().printJson(Out, this, NL, Space, IsDot);
@@ -508,15 +491,15 @@ void ProgramState::printJson(raw_ostream &Out, const LocationContext *LCtx,
   printDynamicTypeInfoJson(Out, this, NL, Space, IsDot);
 
   // Print checker-specific data.
-  Mgr.getOwningEngine().printJson(Out, this, LCtx, NL, Space, IsDot);
+  Mgr.getOwningEngine().printJson(Out, this, SF, NL, Space, IsDot);
 
   --Space;
   Indent(Out, Space, IsDot) << '}';
 }
 
-void ProgramState::printDOT(raw_ostream &Out, const LocationContext *LCtx,
+void ProgramState::printDOT(raw_ostream &Out, const StackFrame *SF,
                             unsigned int Space) const {
-  printJson(Out, LCtx, /*NL=*/"\\l", Space, /*IsDot=*/true);
+  printJson(Out, SF, /*NL=*/"\\l", Space, /*IsDot=*/true);
 }
 
 LLVM_DUMP_METHOD void ProgramState::dump() const {
@@ -539,17 +522,22 @@ void *ProgramStateManager::FindGDMContext(
     const void *K, void *(*CreateContext)(llvm::BumpPtrAllocator &),
     void (*DeleteContext)(void *)) {
 
-  std::pair<void*, void (*)(void*)>& p = GDMContexts[K];
-  if (!p.first) {
-    p.first = CreateContext(Alloc);
-    p.second = DeleteContext;
+  auto &[GDMKey, Deleter] = GDMContexts[K];
+  if (!GDMKey) {
+    GDMKey = CreateContext(Alloc);
+    Deleter = DeleteContext;
   }
 
-  return p.first;
+  return GDMKey;
 }
 
 ProgramStateRef ProgramStateManager::addGDM(ProgramStateRef St, const void *Key,
                                             void *Data) {
+  // A null value is indistinguishable from an absent entry for every trait, so
+  // remove the key to keep a single canonical representation of the state.
+  if (!Data)
+    return removeGDM(St, Key);
+
   ProgramState::GenericDataMap M1 = St->getGDM();
   ProgramState::GenericDataMap M2 = GDMFactory.add(M1, Key, Data);
 
@@ -557,8 +545,8 @@ ProgramStateRef ProgramStateManager::addGDM(ProgramStateRef St, const void *Key,
     return St;
 
   ProgramState NewSt = *St;
-  NewSt.GDM = M2;
-  return getPersistentState(NewSt);
+  NewSt.GDM = std::move(M2);
+  return getPersistentState(std::move(NewSt));
 }
 
 ProgramStateRef ProgramStateManager::removeGDM(ProgramStateRef state,
@@ -570,8 +558,8 @@ ProgramStateRef ProgramStateManager::removeGDM(ProgramStateRef state,
     return state;
 
   ProgramState NewState = *state;
-  NewState.GDM = NewM;
-  return getPersistentState(NewState);
+  NewState.GDM = std::move(NewM);
+  return getPersistentState(std::move(NewState));
 }
 
 bool ScanReachableSymbols::scan(nonloc::LazyCompoundVal val) {
@@ -588,11 +576,7 @@ bool ScanReachableSymbols::scan(nonloc::LazyCompoundVal val) {
 }
 
 bool ScanReachableSymbols::scan(nonloc::CompoundVal val) {
-  for (SVal V : val)
-    if (!scan(V))
-      return false;
-
-  return true;
+  return llvm::all_of(val, [this](SVal V) { return scan(V); });
 }
 
 bool ScanReachableSymbols::scan(const SymExpr *sym) {
@@ -678,9 +662,6 @@ bool ProgramState::scanReachableSymbols(
     llvm::iterator_range<region_iterator> Reachable,
     SymbolVisitor &visitor) const {
   ScanReachableSymbols S(this, visitor);
-  for (const MemRegion *R : Reachable) {
-    if (!S.scan(R))
-      return false;
-  }
-  return true;
+  return llvm::all_of(Reachable,
+                      [&S](const MemRegion *R) { return S.scan(R); });
 }

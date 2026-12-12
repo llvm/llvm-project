@@ -415,6 +415,14 @@ int test_macros(bool b) {
   // CHECK-FIXES-NEXT: do_something("for in wrapping macro 3")
   // CHECK-FIXES-NEXT: );
 
+  #define BAD_MACRO(x) \
+    do_something(x);   \
+    do_something(x)
+
+  if (b)
+    BAD_MACRO("macro body");
+  // CHECK-MESSAGES: :[[@LINE-2]]:9: warning: statement should be inside braces
+
   // Taken from https://bugs.llvm.org/show_bug.cgi?id=22785
   int i;
   #define MACRO_1 i++
@@ -479,4 +487,66 @@ auto constexpr_lambda_2 = [] {
 void test_constexpr() {
   constexpr_lambda_1<false>();
   constexpr_lambda_2<false>();
+}
+
+void test_line_splice() {
+  {
+    if (cond("line-splice-1"))
+      return; \
+  }
+  // CHECK-MESSAGES: :[[@LINE-3]]:31: warning: statement should be inside braces
+  // CHECK-FIXES: if (cond("line-splice-1")) {
+  // CHECK-FIXES-NEXT: return; \
+  // CHECK-FIXES-NEXT: {{^ $}}
+  // CHECK-FIXES-NEXT: }}
+
+  if (cond("line-splice-comment"))
+    do_something("line-splice-comment"); \
+  // trailing comment
+  // CHECK-MESSAGES: :[[@LINE-3]]:35: warning: statement should be inside braces
+  // CHECK-FIXES: if (cond("line-splice-comment")) {
+  // CHECK-FIXES-NEXT: do_something("line-splice-comment"); \
+  // CHECK-FIXES-NEXT: // trailing comment
+  // CHECK-FIXES-NEXT: }
+
+  if (cond("line-splice-multiline-comment"))
+    do_something("line-splice-multiline-comment"); \
+  /* multi
+     line */
+  // CHECK-MESSAGES: :[[@LINE-4]]:45: warning: statement should be inside braces
+  // CHECK-FIXES: if (cond("line-splice-multiline-comment")) {
+  // CHECK-FIXES-NEXT: do_something("line-splice-multiline-comment"); \
+  // CHECK-FIXES-NEXT: {{^ $}}
+  // CHECK-FIXES-NEXT: }/* multi
+  // CHECK-FIXES-NEXT: line */
+
+  {
+    if (cond("line-splice-chained"))
+      return; \
+              \
+  }
+  // CHECK-MESSAGES: :[[@LINE-4]]:37: warning: statement should be inside braces
+  // CHECK-FIXES: if (cond("line-splice-chained")) {
+  // CHECK-FIXES-NEXT: return; \
+  // CHECK-FIXES-NEXT: \
+  // CHECK-FIXES-NEXT: {{^ $}}
+  // CHECK-FIXES-NEXT: }}
+
+  if (cond("line-splice-blank-line"))
+    do_something("line-splice-blank-line"); \
+
+  // CHECK-MESSAGES: :[[@LINE-3]]:38: warning: statement should be inside braces
+  // CHECK-FIXES: if (cond("line-splice-blank-line")) {
+  // CHECK-FIXES-NEXT: do_something("line-splice-blank-line");
+  // CHECK-FIXES-NEXT: }\
+
+  {
+    if (cond("line-splice-after-block-comment"))
+      return; /* comment */ \
+  }
+  // CHECK-MESSAGES: :[[@LINE-3]]:49: warning: statement should be inside braces
+  // CHECK-FIXES: if (cond("line-splice-after-block-comment")) {
+  // CHECK-FIXES-NEXT: return; /* comment */ \
+  // CHECK-FIXES-NEXT: {{^ $}}
+  // CHECK-FIXES-NEXT: }}
 }

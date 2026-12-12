@@ -21,6 +21,7 @@
 #include "llvm/Analysis/ProfileSummaryInfo.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Module.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Transforms/Utils/Cloning.h"
@@ -52,9 +53,26 @@ bool AlwaysInlineImpl(
     DebugLoc DLoc = CB.getDebugLoc();
     BasicBlock *Block = CB.getParent();
 
+    TargetTransformInfo &CallerTTI = GetTTI(*Caller);
+    std::optional<InlineResult> CanInlineWithAttributes =
+        getAttributeBasedInliningDecision(CB, &Callee, CallerTTI, GetTLI);
+    if (!CanInlineWithAttributes || !CanInlineWithAttributes->isSuccess()) {
+      ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "NotInlined", DLoc, Block)
+               << "'" << ore::NV("Callee", &Callee) << ", is not inlined into"
+               << ore::NV("Caller", Caller) << "': "
+               << ore::NV("Reason",
+                          CanInlineWithAttributes.has_value()
+                              ? CanInlineWithAttributes->getFailureReason()
+                              : "due to incompatible function attributes");
+      });
+      return false;
+    }
+
     InlineFunctionInfo IFI(GetAssumptionCache, &PSI);
-    InlineResult Res = InlineFunction(CB, IFI, /*MergeAttributes=*/true,
-                                      &GetAAR(Callee), InsertLifetime);
+    InlineResult Res = InlineFunction(
+        CB, IFI, /*MergeAttributes=*/true, &GetAAR(Callee), InsertLifetime,
+        /*TrackInlineHistory=*/NewCallSites != nullptr);
     if (!Res.isSuccess()) {
       ORE.emit([&]() {
         return OptimizationRemarkMissed(DEBUG_TYPE, "NotInlined", DLoc, Block)
@@ -140,8 +158,7 @@ bool AlwaysInlineImpl(
         continue;
 
       // Detect recursion.
-      if (Callee == F ||
-          inlineHistoryIncludes(Callee, InlineHistoryID, InlineHistory)) {
+      if (Callee == F) {
         ORE.emit([&]() {
           return OptimizationRemarkMissed("inline", "NotInlined",
                                           CB->getDebugLoc(), CB->getParent())
@@ -155,9 +172,9 @@ bool AlwaysInlineImpl(
 
       // Use getAttributeBasedInliningDecision for all attribute-based checks
       // including TTI/TLI compatibility and isInlineViable.
-      TargetTransformInfo &CalleeTTI = GetTTI(*Callee);
+      TargetTransformInfo &CallerTTI = GetTTI(*CB->getCaller());
       auto Decision =
-          getAttributeBasedInliningDecision(*CB, Callee, CalleeTTI, GetTLI);
+          getAttributeBasedInliningDecision(*CB, Callee, CallerTTI, GetTLI);
       if (!Decision || !Decision->isSuccess())
         continue;
 
@@ -277,7 +294,9 @@ PreservedAnalyses AlwaysInlinerPass::run(Module &M,
     return PreservedAnalyses::all();
 
   PreservedAnalyses PA;
-  // We have already invalidated all analyses on modified functions.
+  // We have already invalidated all analyses on modified functions, and
+  // cleared the ones of deleted functions.
+  PA.preserve<FunctionAnalysisManagerModuleProxy>();
   PA.preserveSet<AllAnalysesOn<Function>>();
   return PA;
 }

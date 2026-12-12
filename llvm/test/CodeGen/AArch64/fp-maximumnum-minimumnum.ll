@@ -137,6 +137,7 @@
 ; CHECK-FP16-GI-NEXT:  warning: Instruction selection used fallback path for min_v8f16
 ; CHECK-FP16-GI-NEXT:  warning: Instruction selection used fallback path for min_v9f16
 ; CHECK-FP16-GI-NEXT:  warning: Instruction selection used fallback path for min_v16f16
+;
 
 ;;;;;;;;;;;;;;;;  max_f64
 define double @max_nnan_f64(double %a, double %b) {
@@ -173,9 +174,8 @@ define <3 x double> @max_nnan_v3f64(<3 x double> %a, <3 x double> %b) {
 ; CHECK-NEXT:    fmaxnm v2.2d, v2.2d, v5.2d
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-NEXT:    fmaxnm v0.2d, v0.2d, v3.2d
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-NEXT:    ret
 entry:
   %c = call nnan <3 x double> @llvm.maximumnum.v3f64(<3 x double> %a, <3 x double> %b)
@@ -555,113 +555,113 @@ entry:
 define <16 x half> @max_nnan_v16f16(<16 x half> %a, <16 x half> %b) {
 ; CHECK-NOFP16-LABEL: max_nnan_v16f16:
 ; CHECK-NOFP16:       // %bb.0: // %entry
-; CHECK-NOFP16-NEXT:    mov h6, v2.h[1]
-; CHECK-NOFP16-NEXT:    mov h7, v0.h[1]
-; CHECK-NOFP16-NEXT:    fcvt s4, h2
-; CHECK-NOFP16-NEXT:    fcvt s5, h0
+; CHECK-NOFP16-NEXT:    mov v4.16b, v0.16b
+; CHECK-NOFP16-NEXT:    mov h0, v2.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s6, h2
 ; CHECK-NOFP16-NEXT:    mov h16, v3.h[1]
 ; CHECK-NOFP16-NEXT:    mov h17, v1.h[1]
 ; CHECK-NOFP16-NEXT:    mov h18, v2.h[2]
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[2]
 ; CHECK-NOFP16-NEXT:    fcvt s20, h3
 ; CHECK-NOFP16-NEXT:    fcvt s21, h1
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[2]
+; CHECK-NOFP16-NEXT:    mov h5, v4.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s7, h4
+; CHECK-NOFP16-NEXT:    mov h19, v4.h[2]
+; CHECK-NOFP16-NEXT:    fcvt s0, h0
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[2]
-; CHECK-NOFP16-NEXT:    fcvt s6, h6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    mov h24, v0.h[6]
-; CHECK-NOFP16-NEXT:    fmaxnm s4, s5, s4
-; CHECK-NOFP16-NEXT:    fcvt s5, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h17
-; CHECK-NOFP16-NEXT:    fcvt s17, h18
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[3]
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
 ; CHECK-NOFP16-NEXT:    fmaxnm s20, s21, s20
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s5, h5
 ; CHECK-NOFP16-NEXT:    fmaxnm s6, s7, s6
-; CHECK-NOFP16-NEXT:    mov h7, v2.h[3]
-; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
-; CHECK-NOFP16-NEXT:    fcvt h4, s4
-; CHECK-NOFP16-NEXT:    fmaxnm s5, s16, s5
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
+; CHECK-NOFP16-NEXT:    fcvt s7, h16
+; CHECK-NOFP16-NEXT:    fcvt s16, h17
+; CHECK-NOFP16-NEXT:    mov h17, v2.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fmaxnm s5, s5, s0
+; CHECK-NOFP16-NEXT:    fcvt h0, s6
+; CHECK-NOFP16-NEXT:    fmaxnm s6, s16, s7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[3]
-; CHECK-NOFP16-NEXT:    fmaxnm s17, s18, s17
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    fcvt h19, s5
+; CHECK-NOFP16-NEXT:    fmaxnm s18, s19, s18
+; CHECK-NOFP16-NEXT:    fcvt s17, h17
+; CHECK-NOFP16-NEXT:    fcvt s19, h24
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[6]
+; CHECK-NOFP16-NEXT:    fcvt h16, s5
 ; CHECK-NOFP16-NEXT:    fcvt h5, s20
-; CHECK-NOFP16-NEXT:    fmaxnm s16, s16, s21
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
-; CHECK-NOFP16-NEXT:    mov v4.h[1], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h22
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[4]
-; CHECK-NOFP16-NEXT:    fmaxnm s7, s18, s7
-; CHECK-NOFP16-NEXT:    mov h18, v3.h[4]
-; CHECK-NOFP16-NEXT:    mov v5.h[1], v19.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h16, s16
-; CHECK-NOFP16-NEXT:    fmaxnm s6, s20, s6
-; CHECK-NOFP16-NEXT:    mov v4.h[2], v17.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s17, h21
-; CHECK-NOFP16-NEXT:    fcvt s19, h22
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fcvt s18, h18
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[5]
-; CHECK-NOFP16-NEXT:    mov v5.h[2], v16.h[0]
-; CHECK-NOFP16-NEXT:    mov h16, v3.h[5]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
 ; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    mov h0, v0.h[7]
-; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    fmaxnm s7, s7, s21
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
 ; CHECK-NOFP16-NEXT:    fmaxnm s17, s19, s17
-; CHECK-NOFP16-NEXT:    mov h19, v2.h[6]
-; CHECK-NOFP16-NEXT:    mov v4.h[3], v7.h[0]
-; CHECK-NOFP16-NEXT:    fmaxnm s18, s20, s18
+; CHECK-NOFP16-NEXT:    mov h19, v3.h[4]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
+; CHECK-NOFP16-NEXT:    mov v0.h[1], v16.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h22
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[4]
+; CHECK-NOFP16-NEXT:    mov v5.h[1], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fmaxnm s7, s20, s16
+; CHECK-NOFP16-NEXT:    mov v0.h[2], v18.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h21
+; CHECK-NOFP16-NEXT:    fcvt s18, h22
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    mov v5.h[2], v6.h[0]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[5]
+; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    mov h4, v4.h[7]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    mov h7, v3.h[5]
+; CHECK-NOFP16-NEXT:    mov v0.h[3], v17.h[0]
+; CHECK-NOFP16-NEXT:    fmaxnm s16, s18, s16
+; CHECK-NOFP16-NEXT:    fmaxnm s19, s20, s19
 ; CHECK-NOFP16-NEXT:    mov h20, v3.h[6]
-; CHECK-NOFP16-NEXT:    fcvt s7, h21
+; CHECK-NOFP16-NEXT:    mov h18, v2.h[6]
+; CHECK-NOFP16-NEXT:    fcvt s17, h21
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
+; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
 ; CHECK-NOFP16-NEXT:    fcvt s22, h24
 ; CHECK-NOFP16-NEXT:    mov h2, v2.h[7]
 ; CHECK-NOFP16-NEXT:    mov v5.h[3], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    fcvt s19, h19
-; CHECK-NOFP16-NEXT:    fcvt s23, h25
-; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    fcvt s6, h7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
+; CHECK-NOFP16-NEXT:    fcvt h16, s16
+; CHECK-NOFP16-NEXT:    fcvt h19, s19
 ; CHECK-NOFP16-NEXT:    fcvt s20, h20
-; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
-; CHECK-NOFP16-NEXT:    fmaxnm s7, s21, s7
-; CHECK-NOFP16-NEXT:    fcvt s2, h2
-; CHECK-NOFP16-NEXT:    fcvt s0, h0
-; CHECK-NOFP16-NEXT:    fmaxnm s6, s16, s6
-; CHECK-NOFP16-NEXT:    fcvt s1, h1
-; CHECK-NOFP16-NEXT:    mov v4.h[4], v17.h[0]
-; CHECK-NOFP16-NEXT:    fmaxnm s16, s22, s19
-; CHECK-NOFP16-NEXT:    mov v5.h[4], v18.h[0]
-; CHECK-NOFP16-NEXT:    fmaxnm s17, s23, s20
+; CHECK-NOFP16-NEXT:    fcvt s23, h25
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    fmaxnm s17, s21, s17
 ; CHECK-NOFP16-NEXT:    fcvt s3, h3
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fmaxnm s0, s0, s2
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt h2, s16
+; CHECK-NOFP16-NEXT:    fcvt s1, h1
+; CHECK-NOFP16-NEXT:    fcvt s2, h2
+; CHECK-NOFP16-NEXT:    fmaxnm s6, s7, s6
+; CHECK-NOFP16-NEXT:    fcvt s4, h4
+; CHECK-NOFP16-NEXT:    mov v0.h[4], v16.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[4], v19.h[0]
+; CHECK-NOFP16-NEXT:    fmaxnm s16, s23, s20
+; CHECK-NOFP16-NEXT:    fmaxnm s7, s22, s18
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
 ; CHECK-NOFP16-NEXT:    fmaxnm s1, s1, s3
-; CHECK-NOFP16-NEXT:    mov v4.h[5], v7.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h0, s0
-; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h6, s17
+; CHECK-NOFP16-NEXT:    fcvt h6, s6
+; CHECK-NOFP16-NEXT:    fmaxnm s2, s4, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[5], v17.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h4, s7
 ; CHECK-NOFP16-NEXT:    fcvt h1, s1
-; CHECK-NOFP16-NEXT:    mov v4.h[6], v2.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s16
+; CHECK-NOFP16-NEXT:    fcvt h2, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[6], v4.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[6], v6.h[0]
-; CHECK-NOFP16-NEXT:    mov v4.h[7], v0.h[0]
+; CHECK-NOFP16-NEXT:    mov v0.h[7], v2.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[7], v1.h[0]
-; CHECK-NOFP16-NEXT:    mov v0.16b, v4.16b
 ; CHECK-NOFP16-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NOFP16-NEXT:    ret
 ;
@@ -710,9 +710,8 @@ define <3 x double> @min_nnan_v3f64(<3 x double> %a, <3 x double> %b) {
 ; CHECK-NEXT:    fminnm v2.2d, v2.2d, v5.2d
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-NEXT:    fminnm v0.2d, v0.2d, v3.2d
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-NEXT:    ret
 entry:
   %c = call nnan <3 x double> @llvm.minimumnum.v3f64(<3 x double> %a, <3 x double> %b)
@@ -1092,113 +1091,113 @@ entry:
 define <16 x half> @min_nnan_v16f16(<16 x half> %a, <16 x half> %b) {
 ; CHECK-NOFP16-LABEL: min_nnan_v16f16:
 ; CHECK-NOFP16:       // %bb.0: // %entry
-; CHECK-NOFP16-NEXT:    mov h6, v2.h[1]
-; CHECK-NOFP16-NEXT:    mov h7, v0.h[1]
-; CHECK-NOFP16-NEXT:    fcvt s4, h2
-; CHECK-NOFP16-NEXT:    fcvt s5, h0
+; CHECK-NOFP16-NEXT:    mov v4.16b, v0.16b
+; CHECK-NOFP16-NEXT:    mov h0, v2.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s6, h2
 ; CHECK-NOFP16-NEXT:    mov h16, v3.h[1]
 ; CHECK-NOFP16-NEXT:    mov h17, v1.h[1]
 ; CHECK-NOFP16-NEXT:    mov h18, v2.h[2]
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[2]
 ; CHECK-NOFP16-NEXT:    fcvt s20, h3
 ; CHECK-NOFP16-NEXT:    fcvt s21, h1
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[2]
+; CHECK-NOFP16-NEXT:    mov h5, v4.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s7, h4
+; CHECK-NOFP16-NEXT:    mov h19, v4.h[2]
+; CHECK-NOFP16-NEXT:    fcvt s0, h0
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[2]
-; CHECK-NOFP16-NEXT:    fcvt s6, h6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    mov h24, v0.h[6]
-; CHECK-NOFP16-NEXT:    fminnm s4, s5, s4
-; CHECK-NOFP16-NEXT:    fcvt s5, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h17
-; CHECK-NOFP16-NEXT:    fcvt s17, h18
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[3]
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
 ; CHECK-NOFP16-NEXT:    fminnm s20, s21, s20
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s5, h5
 ; CHECK-NOFP16-NEXT:    fminnm s6, s7, s6
-; CHECK-NOFP16-NEXT:    mov h7, v2.h[3]
-; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
-; CHECK-NOFP16-NEXT:    fcvt h4, s4
-; CHECK-NOFP16-NEXT:    fminnm s5, s16, s5
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
+; CHECK-NOFP16-NEXT:    fcvt s7, h16
+; CHECK-NOFP16-NEXT:    fcvt s16, h17
+; CHECK-NOFP16-NEXT:    mov h17, v2.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fminnm s5, s5, s0
+; CHECK-NOFP16-NEXT:    fcvt h0, s6
+; CHECK-NOFP16-NEXT:    fminnm s6, s16, s7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[3]
-; CHECK-NOFP16-NEXT:    fminnm s17, s18, s17
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    fcvt h19, s5
+; CHECK-NOFP16-NEXT:    fminnm s18, s19, s18
+; CHECK-NOFP16-NEXT:    fcvt s17, h17
+; CHECK-NOFP16-NEXT:    fcvt s19, h24
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[6]
+; CHECK-NOFP16-NEXT:    fcvt h16, s5
 ; CHECK-NOFP16-NEXT:    fcvt h5, s20
-; CHECK-NOFP16-NEXT:    fminnm s16, s16, s21
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
-; CHECK-NOFP16-NEXT:    mov v4.h[1], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h22
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[4]
-; CHECK-NOFP16-NEXT:    fminnm s7, s18, s7
-; CHECK-NOFP16-NEXT:    mov h18, v3.h[4]
-; CHECK-NOFP16-NEXT:    mov v5.h[1], v19.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h16, s16
-; CHECK-NOFP16-NEXT:    fminnm s6, s20, s6
-; CHECK-NOFP16-NEXT:    mov v4.h[2], v17.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s17, h21
-; CHECK-NOFP16-NEXT:    fcvt s19, h22
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fcvt s18, h18
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[5]
-; CHECK-NOFP16-NEXT:    mov v5.h[2], v16.h[0]
-; CHECK-NOFP16-NEXT:    mov h16, v3.h[5]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
 ; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    mov h0, v0.h[7]
-; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    fminnm s7, s7, s21
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
 ; CHECK-NOFP16-NEXT:    fminnm s17, s19, s17
-; CHECK-NOFP16-NEXT:    mov h19, v2.h[6]
-; CHECK-NOFP16-NEXT:    mov v4.h[3], v7.h[0]
-; CHECK-NOFP16-NEXT:    fminnm s18, s20, s18
+; CHECK-NOFP16-NEXT:    mov h19, v3.h[4]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
+; CHECK-NOFP16-NEXT:    mov v0.h[1], v16.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h22
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[4]
+; CHECK-NOFP16-NEXT:    mov v5.h[1], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fminnm s7, s20, s16
+; CHECK-NOFP16-NEXT:    mov v0.h[2], v18.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h21
+; CHECK-NOFP16-NEXT:    fcvt s18, h22
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    mov v5.h[2], v6.h[0]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[5]
+; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    mov h4, v4.h[7]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    mov h7, v3.h[5]
+; CHECK-NOFP16-NEXT:    mov v0.h[3], v17.h[0]
+; CHECK-NOFP16-NEXT:    fminnm s16, s18, s16
+; CHECK-NOFP16-NEXT:    fminnm s19, s20, s19
 ; CHECK-NOFP16-NEXT:    mov h20, v3.h[6]
-; CHECK-NOFP16-NEXT:    fcvt s7, h21
+; CHECK-NOFP16-NEXT:    mov h18, v2.h[6]
+; CHECK-NOFP16-NEXT:    fcvt s17, h21
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
+; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
 ; CHECK-NOFP16-NEXT:    fcvt s22, h24
 ; CHECK-NOFP16-NEXT:    mov h2, v2.h[7]
 ; CHECK-NOFP16-NEXT:    mov v5.h[3], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    fcvt s19, h19
-; CHECK-NOFP16-NEXT:    fcvt s23, h25
-; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    fcvt s6, h7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
+; CHECK-NOFP16-NEXT:    fcvt h16, s16
+; CHECK-NOFP16-NEXT:    fcvt h19, s19
 ; CHECK-NOFP16-NEXT:    fcvt s20, h20
-; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
-; CHECK-NOFP16-NEXT:    fminnm s7, s21, s7
-; CHECK-NOFP16-NEXT:    fcvt s2, h2
-; CHECK-NOFP16-NEXT:    fcvt s0, h0
-; CHECK-NOFP16-NEXT:    fminnm s6, s16, s6
-; CHECK-NOFP16-NEXT:    fcvt s1, h1
-; CHECK-NOFP16-NEXT:    mov v4.h[4], v17.h[0]
-; CHECK-NOFP16-NEXT:    fminnm s16, s22, s19
-; CHECK-NOFP16-NEXT:    mov v5.h[4], v18.h[0]
-; CHECK-NOFP16-NEXT:    fminnm s17, s23, s20
+; CHECK-NOFP16-NEXT:    fcvt s23, h25
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    fminnm s17, s21, s17
 ; CHECK-NOFP16-NEXT:    fcvt s3, h3
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fminnm s0, s0, s2
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt h2, s16
+; CHECK-NOFP16-NEXT:    fcvt s1, h1
+; CHECK-NOFP16-NEXT:    fcvt s2, h2
+; CHECK-NOFP16-NEXT:    fminnm s6, s7, s6
+; CHECK-NOFP16-NEXT:    fcvt s4, h4
+; CHECK-NOFP16-NEXT:    mov v0.h[4], v16.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[4], v19.h[0]
+; CHECK-NOFP16-NEXT:    fminnm s16, s23, s20
+; CHECK-NOFP16-NEXT:    fminnm s7, s22, s18
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
 ; CHECK-NOFP16-NEXT:    fminnm s1, s1, s3
-; CHECK-NOFP16-NEXT:    mov v4.h[5], v7.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h0, s0
-; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h6, s17
+; CHECK-NOFP16-NEXT:    fcvt h6, s6
+; CHECK-NOFP16-NEXT:    fminnm s2, s4, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[5], v17.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h4, s7
 ; CHECK-NOFP16-NEXT:    fcvt h1, s1
-; CHECK-NOFP16-NEXT:    mov v4.h[6], v2.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s16
+; CHECK-NOFP16-NEXT:    fcvt h2, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[6], v4.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[6], v6.h[0]
-; CHECK-NOFP16-NEXT:    mov v4.h[7], v0.h[0]
+; CHECK-NOFP16-NEXT:    mov v0.h[7], v2.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[7], v1.h[0]
-; CHECK-NOFP16-NEXT:    mov v0.16b, v4.16b
 ; CHECK-NOFP16-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NOFP16-NEXT:    ret
 ;
@@ -1237,7 +1236,6 @@ define fp128 @max_fp128(fp128 %x, fp128 %y) {
 ; CHECK-NEXT:  // %bb.3: // %start
 ; CHECK-NEXT:    mov v1.16b, v0.16b
 ; CHECK-NEXT:  .LBB32_4: // %start
-; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
 ; CHECK-NEXT:    str q1, [sp, #16] // 16-byte Spill
 ; CHECK-NEXT:    bl __gttf2
 ; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
@@ -1316,9 +1314,8 @@ define <3 x double> @max_v3f64(<3 x double> %a, <3 x double> %b) {
 ; CHECK-NEXT:    fmaxnm v0.2d, v0.2d, v1.2d
 ; CHECK-NEXT:    fminnm v1.2d, v5.2d, v5.2d
 ; CHECK-NEXT:    fmaxnm v2.2d, v2.2d, v1.2d
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-NEXT:    ret
 entry:
@@ -1685,42 +1682,42 @@ define <9 x half> @max_v9f16(<9 x half> %a, <9 x half> %b) {
 ; CHECK-FP16-NEXT:    // kill: def $h0 killed $h0 def $q0
 ; CHECK-FP16-NEXT:    // kill: def $h1 killed $h1 def $q1
 ; CHECK-FP16-NEXT:    // kill: def $h2 killed $h2 def $q2
-; CHECK-FP16-NEXT:    add x9, sp, #16
 ; CHECK-FP16-NEXT:    // kill: def $h3 killed $h3 def $q3
 ; CHECK-FP16-NEXT:    // kill: def $h4 killed $h4 def $q4
-; CHECK-FP16-NEXT:    add x10, sp, #40
+; CHECK-FP16-NEXT:    add x9, sp, #40
+; CHECK-FP16-NEXT:    add x10, sp, #48
 ; CHECK-FP16-NEXT:    // kill: def $h5 killed $h5 def $q5
 ; CHECK-FP16-NEXT:    // kill: def $h6 killed $h6 def $q6
 ; CHECK-FP16-NEXT:    // kill: def $h7 killed $h7 def $q7
 ; CHECK-FP16-NEXT:    mov v0.h[1], v1.h[0]
 ; CHECK-FP16-NEXT:    ldr h1, [sp, #8]
+; CHECK-FP16-NEXT:    mov v0.h[2], v2.h[0]
+; CHECK-FP16-NEXT:    ldr h2, [x9]
+; CHECK-FP16-NEXT:    add x9, sp, #16
 ; CHECK-FP16-NEXT:    ld1 { v1.h }[1], [x9]
 ; CHECK-FP16-NEXT:    add x9, sp, #24
-; CHECK-FP16-NEXT:    mov v0.h[2], v2.h[0]
+; CHECK-FP16-NEXT:    ld1 { v2.h }[1], [x10]
+; CHECK-FP16-NEXT:    add x10, sp, #56
+; CHECK-FP16-NEXT:    mov v0.h[3], v3.h[0]
 ; CHECK-FP16-NEXT:    ld1 { v1.h }[2], [x9]
 ; CHECK-FP16-NEXT:    add x9, sp, #32
-; CHECK-FP16-NEXT:    mov v0.h[3], v3.h[0]
-; CHECK-FP16-NEXT:    ld1 { v1.h }[3], [x9]
-; CHECK-FP16-NEXT:    ldr h2, [x10]
-; CHECK-FP16-NEXT:    add x9, sp, #48
+; CHECK-FP16-NEXT:    ld1 { v2.h }[2], [x10]
+; CHECK-FP16-NEXT:    add x10, sp, #64
 ; CHECK-FP16-NEXT:    ldr h3, [sp, #72]
-; CHECK-FP16-NEXT:    ld1 { v2.h }[1], [x9]
-; CHECK-FP16-NEXT:    add x9, sp, #56
+; CHECK-FP16-NEXT:    ld1 { v1.h }[3], [x9]
 ; CHECK-FP16-NEXT:    fminnm v3.8h, v3.8h, v3.8h
 ; CHECK-FP16-NEXT:    mov v0.h[4], v4.h[0]
-; CHECK-FP16-NEXT:    ld1 { v2.h }[2], [x9]
-; CHECK-FP16-NEXT:    add x9, sp, #64
-; CHECK-FP16-NEXT:    mov v0.h[5], v5.h[0]
-; CHECK-FP16-NEXT:    ld1 { v2.h }[3], [x9]
+; CHECK-FP16-NEXT:    ld1 { v2.h }[3], [x10]
 ; CHECK-FP16-NEXT:    zip1 v1.2d, v1.2d, v2.2d
 ; CHECK-FP16-NEXT:    ldr h2, [sp]
-; CHECK-FP16-NEXT:    mov v0.h[6], v6.h[0]
+; CHECK-FP16-NEXT:    mov v0.h[5], v5.h[0]
 ; CHECK-FP16-NEXT:    fminnm v2.8h, v2.8h, v2.8h
 ; CHECK-FP16-NEXT:    fminnm v1.8h, v1.8h, v1.8h
-; CHECK-FP16-NEXT:    mov v0.h[7], v7.h[0]
+; CHECK-FP16-NEXT:    mov v0.h[6], v6.h[0]
 ; CHECK-FP16-NEXT:    fmaxnm v2.8h, v2.8h, v3.8h
-; CHECK-FP16-NEXT:    fminnm v0.8h, v0.8h, v0.8h
+; CHECK-FP16-NEXT:    mov v0.h[7], v7.h[0]
 ; CHECK-FP16-NEXT:    str h2, [x8, #16]
+; CHECK-FP16-NEXT:    fminnm v0.8h, v0.8h, v0.8h
 ; CHECK-FP16-NEXT:    fmaxnm v0.8h, v0.8h, v1.8h
 ; CHECK-FP16-NEXT:    str q0, [x8]
 ; CHECK-FP16-NEXT:    ret
@@ -1732,113 +1729,113 @@ entry:
 define <16 x half> @max_v16f16(<16 x half> %a, <16 x half> %b) {
 ; CHECK-NOFP16-LABEL: max_v16f16:
 ; CHECK-NOFP16:       // %bb.0: // %entry
-; CHECK-NOFP16-NEXT:    mov h6, v2.h[1]
-; CHECK-NOFP16-NEXT:    mov h7, v0.h[1]
-; CHECK-NOFP16-NEXT:    fcvt s4, h2
-; CHECK-NOFP16-NEXT:    fcvt s5, h0
+; CHECK-NOFP16-NEXT:    mov v4.16b, v0.16b
+; CHECK-NOFP16-NEXT:    mov h0, v2.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s6, h2
 ; CHECK-NOFP16-NEXT:    mov h16, v3.h[1]
 ; CHECK-NOFP16-NEXT:    mov h17, v1.h[1]
 ; CHECK-NOFP16-NEXT:    mov h18, v2.h[2]
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[2]
 ; CHECK-NOFP16-NEXT:    fcvt s20, h3
 ; CHECK-NOFP16-NEXT:    fcvt s21, h1
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[2]
+; CHECK-NOFP16-NEXT:    mov h5, v4.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s7, h4
+; CHECK-NOFP16-NEXT:    mov h19, v4.h[2]
+; CHECK-NOFP16-NEXT:    fcvt s0, h0
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[2]
-; CHECK-NOFP16-NEXT:    fcvt s6, h6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    mov h24, v0.h[6]
-; CHECK-NOFP16-NEXT:    fmaxnm s4, s5, s4
-; CHECK-NOFP16-NEXT:    fcvt s5, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h17
-; CHECK-NOFP16-NEXT:    fcvt s17, h18
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[3]
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
 ; CHECK-NOFP16-NEXT:    fmaxnm s20, s21, s20
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s5, h5
 ; CHECK-NOFP16-NEXT:    fmaxnm s6, s7, s6
-; CHECK-NOFP16-NEXT:    mov h7, v2.h[3]
-; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
-; CHECK-NOFP16-NEXT:    fcvt h4, s4
-; CHECK-NOFP16-NEXT:    fmaxnm s5, s16, s5
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
+; CHECK-NOFP16-NEXT:    fcvt s7, h16
+; CHECK-NOFP16-NEXT:    fcvt s16, h17
+; CHECK-NOFP16-NEXT:    mov h17, v2.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fmaxnm s5, s5, s0
+; CHECK-NOFP16-NEXT:    fcvt h0, s6
+; CHECK-NOFP16-NEXT:    fmaxnm s6, s16, s7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[3]
-; CHECK-NOFP16-NEXT:    fmaxnm s17, s18, s17
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    fcvt h19, s5
+; CHECK-NOFP16-NEXT:    fmaxnm s18, s19, s18
+; CHECK-NOFP16-NEXT:    fcvt s17, h17
+; CHECK-NOFP16-NEXT:    fcvt s19, h24
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[6]
+; CHECK-NOFP16-NEXT:    fcvt h16, s5
 ; CHECK-NOFP16-NEXT:    fcvt h5, s20
-; CHECK-NOFP16-NEXT:    fmaxnm s16, s16, s21
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
-; CHECK-NOFP16-NEXT:    mov v4.h[1], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h22
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[4]
-; CHECK-NOFP16-NEXT:    fmaxnm s7, s18, s7
-; CHECK-NOFP16-NEXT:    mov h18, v3.h[4]
-; CHECK-NOFP16-NEXT:    mov v5.h[1], v19.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h16, s16
-; CHECK-NOFP16-NEXT:    fmaxnm s6, s20, s6
-; CHECK-NOFP16-NEXT:    mov v4.h[2], v17.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s17, h21
-; CHECK-NOFP16-NEXT:    fcvt s19, h22
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fcvt s18, h18
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[5]
-; CHECK-NOFP16-NEXT:    mov v5.h[2], v16.h[0]
-; CHECK-NOFP16-NEXT:    mov h16, v3.h[5]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
 ; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    mov h0, v0.h[7]
-; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    fmaxnm s7, s7, s21
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
 ; CHECK-NOFP16-NEXT:    fmaxnm s17, s19, s17
-; CHECK-NOFP16-NEXT:    mov h19, v2.h[6]
-; CHECK-NOFP16-NEXT:    mov v4.h[3], v7.h[0]
-; CHECK-NOFP16-NEXT:    fmaxnm s18, s20, s18
+; CHECK-NOFP16-NEXT:    mov h19, v3.h[4]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
+; CHECK-NOFP16-NEXT:    mov v0.h[1], v16.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h22
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[4]
+; CHECK-NOFP16-NEXT:    mov v5.h[1], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fmaxnm s7, s20, s16
+; CHECK-NOFP16-NEXT:    mov v0.h[2], v18.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h21
+; CHECK-NOFP16-NEXT:    fcvt s18, h22
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    mov v5.h[2], v6.h[0]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[5]
+; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    mov h4, v4.h[7]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    mov h7, v3.h[5]
+; CHECK-NOFP16-NEXT:    mov v0.h[3], v17.h[0]
+; CHECK-NOFP16-NEXT:    fmaxnm s16, s18, s16
+; CHECK-NOFP16-NEXT:    fmaxnm s19, s20, s19
 ; CHECK-NOFP16-NEXT:    mov h20, v3.h[6]
-; CHECK-NOFP16-NEXT:    fcvt s7, h21
+; CHECK-NOFP16-NEXT:    mov h18, v2.h[6]
+; CHECK-NOFP16-NEXT:    fcvt s17, h21
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
+; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
 ; CHECK-NOFP16-NEXT:    fcvt s22, h24
 ; CHECK-NOFP16-NEXT:    mov h2, v2.h[7]
 ; CHECK-NOFP16-NEXT:    mov v5.h[3], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    fcvt s19, h19
-; CHECK-NOFP16-NEXT:    fcvt s23, h25
-; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    fcvt s6, h7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
+; CHECK-NOFP16-NEXT:    fcvt h16, s16
+; CHECK-NOFP16-NEXT:    fcvt h19, s19
 ; CHECK-NOFP16-NEXT:    fcvt s20, h20
-; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
-; CHECK-NOFP16-NEXT:    fmaxnm s7, s21, s7
-; CHECK-NOFP16-NEXT:    fcvt s2, h2
-; CHECK-NOFP16-NEXT:    fcvt s0, h0
-; CHECK-NOFP16-NEXT:    fmaxnm s6, s16, s6
-; CHECK-NOFP16-NEXT:    fcvt s1, h1
-; CHECK-NOFP16-NEXT:    mov v4.h[4], v17.h[0]
-; CHECK-NOFP16-NEXT:    fmaxnm s16, s22, s19
-; CHECK-NOFP16-NEXT:    mov v5.h[4], v18.h[0]
-; CHECK-NOFP16-NEXT:    fmaxnm s17, s23, s20
+; CHECK-NOFP16-NEXT:    fcvt s23, h25
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    fmaxnm s17, s21, s17
 ; CHECK-NOFP16-NEXT:    fcvt s3, h3
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fmaxnm s0, s0, s2
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt h2, s16
+; CHECK-NOFP16-NEXT:    fcvt s1, h1
+; CHECK-NOFP16-NEXT:    fcvt s2, h2
+; CHECK-NOFP16-NEXT:    fmaxnm s6, s7, s6
+; CHECK-NOFP16-NEXT:    fcvt s4, h4
+; CHECK-NOFP16-NEXT:    mov v0.h[4], v16.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[4], v19.h[0]
+; CHECK-NOFP16-NEXT:    fmaxnm s16, s23, s20
+; CHECK-NOFP16-NEXT:    fmaxnm s7, s22, s18
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
 ; CHECK-NOFP16-NEXT:    fmaxnm s1, s1, s3
-; CHECK-NOFP16-NEXT:    mov v4.h[5], v7.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h0, s0
-; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h6, s17
+; CHECK-NOFP16-NEXT:    fcvt h6, s6
+; CHECK-NOFP16-NEXT:    fmaxnm s2, s4, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[5], v17.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h4, s7
 ; CHECK-NOFP16-NEXT:    fcvt h1, s1
-; CHECK-NOFP16-NEXT:    mov v4.h[6], v2.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s16
+; CHECK-NOFP16-NEXT:    fcvt h2, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[6], v4.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[6], v6.h[0]
-; CHECK-NOFP16-NEXT:    mov v4.h[7], v0.h[0]
+; CHECK-NOFP16-NEXT:    mov v0.h[7], v2.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[7], v1.h[0]
-; CHECK-NOFP16-NEXT:    mov v0.16b, v4.16b
 ; CHECK-NOFP16-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NOFP16-NEXT:    ret
 ;
@@ -1881,7 +1878,6 @@ define fp128 @min_fp128(fp128 %x, fp128 %y) {
 ; CHECK-NEXT:  // %bb.3: // %start
 ; CHECK-NEXT:    mov v1.16b, v0.16b
 ; CHECK-NEXT:  .LBB49_4: // %start
-; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
 ; CHECK-NEXT:    str q1, [sp, #16] // 16-byte Spill
 ; CHECK-NEXT:    bl __gttf2
 ; CHECK-NEXT:    ldr q0, [sp] // 16-byte Reload
@@ -1960,9 +1956,8 @@ define <3 x double> @min_v3f64(<3 x double> %a, <3 x double> %b) {
 ; CHECK-NEXT:    fminnm v0.2d, v0.2d, v1.2d
 ; CHECK-NEXT:    fminnm v1.2d, v5.2d, v5.2d
 ; CHECK-NEXT:    fminnm v2.2d, v2.2d, v1.2d
-; CHECK-NEXT:    ext v1.16b, v0.16b, v0.16b, #8
+; CHECK-NEXT:    mov d1, v0.d[1]
 ; CHECK-NEXT:    // kill: def $d0 killed $d0 killed $q0
-; CHECK-NEXT:    // kill: def $d1 killed $d1 killed $q1
 ; CHECK-NEXT:    // kill: def $d2 killed $d2 killed $q2
 ; CHECK-NEXT:    ret
 entry:
@@ -2329,42 +2324,42 @@ define <9 x half> @min_v9f16(<9 x half> %a, <9 x half> %b) {
 ; CHECK-FP16-NEXT:    // kill: def $h0 killed $h0 def $q0
 ; CHECK-FP16-NEXT:    // kill: def $h1 killed $h1 def $q1
 ; CHECK-FP16-NEXT:    // kill: def $h2 killed $h2 def $q2
-; CHECK-FP16-NEXT:    add x9, sp, #16
 ; CHECK-FP16-NEXT:    // kill: def $h3 killed $h3 def $q3
 ; CHECK-FP16-NEXT:    // kill: def $h4 killed $h4 def $q4
-; CHECK-FP16-NEXT:    add x10, sp, #40
+; CHECK-FP16-NEXT:    add x9, sp, #40
+; CHECK-FP16-NEXT:    add x10, sp, #48
 ; CHECK-FP16-NEXT:    // kill: def $h5 killed $h5 def $q5
 ; CHECK-FP16-NEXT:    // kill: def $h6 killed $h6 def $q6
 ; CHECK-FP16-NEXT:    // kill: def $h7 killed $h7 def $q7
 ; CHECK-FP16-NEXT:    mov v0.h[1], v1.h[0]
 ; CHECK-FP16-NEXT:    ldr h1, [sp, #8]
+; CHECK-FP16-NEXT:    mov v0.h[2], v2.h[0]
+; CHECK-FP16-NEXT:    ldr h2, [x9]
+; CHECK-FP16-NEXT:    add x9, sp, #16
 ; CHECK-FP16-NEXT:    ld1 { v1.h }[1], [x9]
 ; CHECK-FP16-NEXT:    add x9, sp, #24
-; CHECK-FP16-NEXT:    mov v0.h[2], v2.h[0]
+; CHECK-FP16-NEXT:    ld1 { v2.h }[1], [x10]
+; CHECK-FP16-NEXT:    add x10, sp, #56
+; CHECK-FP16-NEXT:    mov v0.h[3], v3.h[0]
 ; CHECK-FP16-NEXT:    ld1 { v1.h }[2], [x9]
 ; CHECK-FP16-NEXT:    add x9, sp, #32
-; CHECK-FP16-NEXT:    mov v0.h[3], v3.h[0]
-; CHECK-FP16-NEXT:    ld1 { v1.h }[3], [x9]
-; CHECK-FP16-NEXT:    ldr h2, [x10]
-; CHECK-FP16-NEXT:    add x9, sp, #48
+; CHECK-FP16-NEXT:    ld1 { v2.h }[2], [x10]
+; CHECK-FP16-NEXT:    add x10, sp, #64
 ; CHECK-FP16-NEXT:    ldr h3, [sp, #72]
-; CHECK-FP16-NEXT:    ld1 { v2.h }[1], [x9]
-; CHECK-FP16-NEXT:    add x9, sp, #56
+; CHECK-FP16-NEXT:    ld1 { v1.h }[3], [x9]
 ; CHECK-FP16-NEXT:    fminnm v3.8h, v3.8h, v3.8h
 ; CHECK-FP16-NEXT:    mov v0.h[4], v4.h[0]
-; CHECK-FP16-NEXT:    ld1 { v2.h }[2], [x9]
-; CHECK-FP16-NEXT:    add x9, sp, #64
-; CHECK-FP16-NEXT:    mov v0.h[5], v5.h[0]
-; CHECK-FP16-NEXT:    ld1 { v2.h }[3], [x9]
+; CHECK-FP16-NEXT:    ld1 { v2.h }[3], [x10]
 ; CHECK-FP16-NEXT:    zip1 v1.2d, v1.2d, v2.2d
 ; CHECK-FP16-NEXT:    ldr h2, [sp]
-; CHECK-FP16-NEXT:    mov v0.h[6], v6.h[0]
+; CHECK-FP16-NEXT:    mov v0.h[5], v5.h[0]
 ; CHECK-FP16-NEXT:    fminnm v2.8h, v2.8h, v2.8h
 ; CHECK-FP16-NEXT:    fminnm v1.8h, v1.8h, v1.8h
-; CHECK-FP16-NEXT:    mov v0.h[7], v7.h[0]
+; CHECK-FP16-NEXT:    mov v0.h[6], v6.h[0]
 ; CHECK-FP16-NEXT:    fminnm v2.8h, v2.8h, v3.8h
-; CHECK-FP16-NEXT:    fminnm v0.8h, v0.8h, v0.8h
+; CHECK-FP16-NEXT:    mov v0.h[7], v7.h[0]
 ; CHECK-FP16-NEXT:    str h2, [x8, #16]
+; CHECK-FP16-NEXT:    fminnm v0.8h, v0.8h, v0.8h
 ; CHECK-FP16-NEXT:    fminnm v0.8h, v0.8h, v1.8h
 ; CHECK-FP16-NEXT:    str q0, [x8]
 ; CHECK-FP16-NEXT:    ret
@@ -2376,113 +2371,113 @@ entry:
 define <16 x half> @min_v16f16(<16 x half> %a, <16 x half> %b) {
 ; CHECK-NOFP16-LABEL: min_v16f16:
 ; CHECK-NOFP16:       // %bb.0: // %entry
-; CHECK-NOFP16-NEXT:    mov h6, v2.h[1]
-; CHECK-NOFP16-NEXT:    mov h7, v0.h[1]
-; CHECK-NOFP16-NEXT:    fcvt s4, h2
-; CHECK-NOFP16-NEXT:    fcvt s5, h0
+; CHECK-NOFP16-NEXT:    mov v4.16b, v0.16b
+; CHECK-NOFP16-NEXT:    mov h0, v2.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s6, h2
 ; CHECK-NOFP16-NEXT:    mov h16, v3.h[1]
 ; CHECK-NOFP16-NEXT:    mov h17, v1.h[1]
 ; CHECK-NOFP16-NEXT:    mov h18, v2.h[2]
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[2]
 ; CHECK-NOFP16-NEXT:    fcvt s20, h3
 ; CHECK-NOFP16-NEXT:    fcvt s21, h1
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[2]
+; CHECK-NOFP16-NEXT:    mov h5, v4.h[1]
+; CHECK-NOFP16-NEXT:    fcvt s7, h4
+; CHECK-NOFP16-NEXT:    mov h19, v4.h[2]
+; CHECK-NOFP16-NEXT:    fcvt s0, h0
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[2]
-; CHECK-NOFP16-NEXT:    fcvt s6, h6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    mov h24, v0.h[6]
-; CHECK-NOFP16-NEXT:    fminnm s4, s5, s4
-; CHECK-NOFP16-NEXT:    fcvt s5, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h17
-; CHECK-NOFP16-NEXT:    fcvt s17, h18
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    mov h19, v0.h[3]
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
 ; CHECK-NOFP16-NEXT:    fminnm s20, s21, s20
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
 ; CHECK-NOFP16-NEXT:    mov h22, v3.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s5, h5
 ; CHECK-NOFP16-NEXT:    fminnm s6, s7, s6
-; CHECK-NOFP16-NEXT:    mov h7, v2.h[3]
-; CHECK-NOFP16-NEXT:    mov h25, v1.h[6]
-; CHECK-NOFP16-NEXT:    fcvt h4, s4
-; CHECK-NOFP16-NEXT:    fminnm s5, s16, s5
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
+; CHECK-NOFP16-NEXT:    fcvt s7, h16
+; CHECK-NOFP16-NEXT:    fcvt s16, h17
+; CHECK-NOFP16-NEXT:    mov h17, v2.h[3]
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fminnm s5, s5, s0
+; CHECK-NOFP16-NEXT:    fcvt h0, s6
+; CHECK-NOFP16-NEXT:    fminnm s6, s16, s7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
 ; CHECK-NOFP16-NEXT:    mov h23, v1.h[3]
-; CHECK-NOFP16-NEXT:    fminnm s17, s18, s17
-; CHECK-NOFP16-NEXT:    fcvt s18, h19
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt s7, h7
-; CHECK-NOFP16-NEXT:    fcvt h19, s5
+; CHECK-NOFP16-NEXT:    fminnm s18, s19, s18
+; CHECK-NOFP16-NEXT:    fcvt s17, h17
+; CHECK-NOFP16-NEXT:    fcvt s19, h24
+; CHECK-NOFP16-NEXT:    mov h24, v4.h[6]
+; CHECK-NOFP16-NEXT:    fcvt h16, s5
 ; CHECK-NOFP16-NEXT:    fcvt h5, s20
-; CHECK-NOFP16-NEXT:    fminnm s16, s16, s21
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
-; CHECK-NOFP16-NEXT:    mov v4.h[1], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h22
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[4]
-; CHECK-NOFP16-NEXT:    fminnm s7, s18, s7
-; CHECK-NOFP16-NEXT:    mov h18, v3.h[4]
-; CHECK-NOFP16-NEXT:    mov v5.h[1], v19.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h16, s16
-; CHECK-NOFP16-NEXT:    fminnm s6, s20, s6
-; CHECK-NOFP16-NEXT:    mov v4.h[2], v17.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s17, h21
-; CHECK-NOFP16-NEXT:    fcvt s19, h22
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fcvt s18, h18
-; CHECK-NOFP16-NEXT:    fcvt s20, h23
-; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
-; CHECK-NOFP16-NEXT:    mov h22, v0.h[5]
-; CHECK-NOFP16-NEXT:    mov v5.h[2], v16.h[0]
-; CHECK-NOFP16-NEXT:    mov h16, v3.h[5]
-; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
 ; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    mov h0, v0.h[7]
-; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    fminnm s7, s7, s21
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[4]
 ; CHECK-NOFP16-NEXT:    fminnm s17, s19, s17
-; CHECK-NOFP16-NEXT:    mov h19, v2.h[6]
-; CHECK-NOFP16-NEXT:    mov v4.h[3], v7.h[0]
-; CHECK-NOFP16-NEXT:    fminnm s18, s20, s18
+; CHECK-NOFP16-NEXT:    mov h19, v3.h[4]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[4]
+; CHECK-NOFP16-NEXT:    mov v0.h[1], v16.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h22
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[4]
+; CHECK-NOFP16-NEXT:    mov v5.h[1], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
+; CHECK-NOFP16-NEXT:    fcvt s19, h19
+; CHECK-NOFP16-NEXT:    fminnm s7, s20, s16
+; CHECK-NOFP16-NEXT:    mov v0.h[2], v18.h[0]
+; CHECK-NOFP16-NEXT:    fcvt s16, h21
+; CHECK-NOFP16-NEXT:    fcvt s18, h22
+; CHECK-NOFP16-NEXT:    fcvt s20, h23
+; CHECK-NOFP16-NEXT:    mov v5.h[2], v6.h[0]
+; CHECK-NOFP16-NEXT:    mov h23, v1.h[5]
+; CHECK-NOFP16-NEXT:    mov h21, v2.h[5]
+; CHECK-NOFP16-NEXT:    mov h22, v4.h[5]
+; CHECK-NOFP16-NEXT:    mov h1, v1.h[7]
+; CHECK-NOFP16-NEXT:    mov h4, v4.h[7]
+; CHECK-NOFP16-NEXT:    fcvt h6, s7
+; CHECK-NOFP16-NEXT:    mov h7, v3.h[5]
+; CHECK-NOFP16-NEXT:    mov v0.h[3], v17.h[0]
+; CHECK-NOFP16-NEXT:    fminnm s16, s18, s16
+; CHECK-NOFP16-NEXT:    fminnm s19, s20, s19
 ; CHECK-NOFP16-NEXT:    mov h20, v3.h[6]
-; CHECK-NOFP16-NEXT:    fcvt s7, h21
+; CHECK-NOFP16-NEXT:    mov h18, v2.h[6]
+; CHECK-NOFP16-NEXT:    fcvt s17, h21
 ; CHECK-NOFP16-NEXT:    fcvt s21, h22
+; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
 ; CHECK-NOFP16-NEXT:    fcvt s22, h24
 ; CHECK-NOFP16-NEXT:    mov h2, v2.h[7]
 ; CHECK-NOFP16-NEXT:    mov v5.h[3], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt s6, h16
-; CHECK-NOFP16-NEXT:    fcvt s16, h23
-; CHECK-NOFP16-NEXT:    fcvt h17, s17
-; CHECK-NOFP16-NEXT:    fcvt s19, h19
-; CHECK-NOFP16-NEXT:    fcvt s23, h25
-; CHECK-NOFP16-NEXT:    fcvt h18, s18
+; CHECK-NOFP16-NEXT:    fcvt s6, h7
+; CHECK-NOFP16-NEXT:    fcvt s7, h23
+; CHECK-NOFP16-NEXT:    fcvt h16, s16
+; CHECK-NOFP16-NEXT:    fcvt h19, s19
 ; CHECK-NOFP16-NEXT:    fcvt s20, h20
-; CHECK-NOFP16-NEXT:    mov h3, v3.h[7]
-; CHECK-NOFP16-NEXT:    fminnm s7, s21, s7
-; CHECK-NOFP16-NEXT:    fcvt s2, h2
-; CHECK-NOFP16-NEXT:    fcvt s0, h0
-; CHECK-NOFP16-NEXT:    fminnm s6, s16, s6
-; CHECK-NOFP16-NEXT:    fcvt s1, h1
-; CHECK-NOFP16-NEXT:    mov v4.h[4], v17.h[0]
-; CHECK-NOFP16-NEXT:    fminnm s16, s22, s19
-; CHECK-NOFP16-NEXT:    mov v5.h[4], v18.h[0]
-; CHECK-NOFP16-NEXT:    fminnm s17, s23, s20
+; CHECK-NOFP16-NEXT:    fcvt s23, h25
+; CHECK-NOFP16-NEXT:    fcvt s18, h18
+; CHECK-NOFP16-NEXT:    fminnm s17, s21, s17
 ; CHECK-NOFP16-NEXT:    fcvt s3, h3
-; CHECK-NOFP16-NEXT:    fcvt h7, s7
-; CHECK-NOFP16-NEXT:    fminnm s0, s0, s2
-; CHECK-NOFP16-NEXT:    fcvt h6, s6
-; CHECK-NOFP16-NEXT:    fcvt h2, s16
+; CHECK-NOFP16-NEXT:    fcvt s1, h1
+; CHECK-NOFP16-NEXT:    fcvt s2, h2
+; CHECK-NOFP16-NEXT:    fminnm s6, s7, s6
+; CHECK-NOFP16-NEXT:    fcvt s4, h4
+; CHECK-NOFP16-NEXT:    mov v0.h[4], v16.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[4], v19.h[0]
+; CHECK-NOFP16-NEXT:    fminnm s16, s23, s20
+; CHECK-NOFP16-NEXT:    fminnm s7, s22, s18
+; CHECK-NOFP16-NEXT:    fcvt h17, s17
 ; CHECK-NOFP16-NEXT:    fminnm s1, s1, s3
-; CHECK-NOFP16-NEXT:    mov v4.h[5], v7.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h0, s0
-; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
-; CHECK-NOFP16-NEXT:    fcvt h6, s17
+; CHECK-NOFP16-NEXT:    fcvt h6, s6
+; CHECK-NOFP16-NEXT:    fminnm s2, s4, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[5], v17.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h4, s7
 ; CHECK-NOFP16-NEXT:    fcvt h1, s1
-; CHECK-NOFP16-NEXT:    mov v4.h[6], v2.h[0]
+; CHECK-NOFP16-NEXT:    mov v5.h[5], v6.h[0]
+; CHECK-NOFP16-NEXT:    fcvt h6, s16
+; CHECK-NOFP16-NEXT:    fcvt h2, s2
+; CHECK-NOFP16-NEXT:    mov v0.h[6], v4.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[6], v6.h[0]
-; CHECK-NOFP16-NEXT:    mov v4.h[7], v0.h[0]
+; CHECK-NOFP16-NEXT:    mov v0.h[7], v2.h[0]
 ; CHECK-NOFP16-NEXT:    mov v5.h[7], v1.h[0]
-; CHECK-NOFP16-NEXT:    mov v0.16b, v4.16b
 ; CHECK-NOFP16-NEXT:    mov v1.16b, v5.16b
 ; CHECK-NOFP16-NEXT:    ret
 ;

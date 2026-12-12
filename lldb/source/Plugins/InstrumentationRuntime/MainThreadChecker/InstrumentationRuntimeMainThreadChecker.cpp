@@ -67,7 +67,8 @@ InstrumentationRuntimeMainThreadChecker::GetPatternForRuntimeLibrary() {
 
 bool InstrumentationRuntimeMainThreadChecker::CheckIfRuntimeIsValid(
     const lldb::ModuleSP module_sp) {
-  static ConstString test_sym("__main_thread_checker_on_report");
+  static constexpr llvm::StringLiteral test_sym(
+      "__main_thread_checker_on_report");
   const Symbol *symbol =
       module_sp->FindFirstSymbolWithNameAndType(test_sym, lldb::eSymbolTypeAny);
   return symbol != nullptr;
@@ -103,7 +104,7 @@ InstrumentationRuntimeMainThreadChecker::RetrieveReportData(
 
   std::string apiName;
   Status read_error;
-  target.ReadCStringFromMemory(apiname_ptr, apiName, read_error);
+  target.ReadCStringFromMemory(Address(apiname_ptr), apiName, read_error);
   if (read_error.Fail())
     return StructuredData::ObjectSP();
 
@@ -194,7 +195,8 @@ void InstrumentationRuntimeMainThreadChecker::Activate() {
 
   ModuleSP runtime_module_sp = GetRuntimeModuleSP();
 
-  ConstString symbol_name("__main_thread_checker_on_report");
+  static constexpr llvm::StringLiteral symbol_name(
+      "__main_thread_checker_on_report");
   const Symbol *symbol = runtime_module_sp->FindFirstSymbolWithNameAndType(
       symbol_name, eSymbolTypeCode);
 

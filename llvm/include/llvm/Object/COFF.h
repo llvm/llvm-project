@@ -877,6 +877,8 @@ struct coff_dynamic_relocation64_v2 {
   support::ulittle32_t Flags;
 };
 
+static constexpr StringLiteral kArm64ECSectionName = ".obj.arm64ec";
+
 class LLVM_ABI COFFObjectFile : public ObjectFile {
 private:
   COFFObjectFile(MemoryBufferRef Object);
@@ -927,6 +929,7 @@ private:
   Error initTLSDirectoryPtr();
   Error initLoadConfigPtr();
   Error initDynamicRelocPtr(uint32_t SectionIndex, uint32_t SectionOffset);
+  const coff_section *getHybridSection() const;
 
 public:
   static Expected<std::unique_ptr<COFFObjectFile>>
@@ -1100,6 +1103,8 @@ public:
     return SubtargetFeatures();
   }
   std::unique_ptr<MemoryBuffer> getHybridObjectView() const;
+  std::optional<MemoryBufferRef> findHybridObjectSection() const;
+  std::unique_ptr<MemoryBuffer> stripHybridSection() const;
 
   import_directory_iterator import_directory_begin() const;
   import_directory_iterator import_directory_end() const;
@@ -1477,6 +1482,9 @@ class SectionStrippedError
 public:
   SectionStrippedError() { setErrorCode(object_error::section_stripped); }
 };
+
+LLVM_ABI StringRef getCOFFRelocationTypeName(Triple::ArchType Arch,
+                                             uint16_t Type);
 
 } // end namespace object
 

@@ -15423,81 +15423,6 @@ float __ovld __purefn read_imagef(read_write image2d_msaa_depth_t, int2, int);
 float __ovld __purefn read_imagef(read_write image2d_array_msaa_depth_t, int4, int);
 #endif //cl_khr_gl_msaa_sharing
 
-#ifdef cl_khr_mipmap_image
-#if defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >= CL_VERSION_1_2)
-float4 __ovld __purefn read_imagef(read_write image1d_t, sampler_t, float, float);
-int4 __ovld __purefn read_imagei(read_write image1d_t, sampler_t, float, float);
-uint4 __ovld __purefn read_imageui(read_write image1d_t, sampler_t, float, float);
-
-float4 __ovld __purefn read_imagef(read_write image1d_array_t, sampler_t, float2, float);
-int4 __ovld __purefn read_imagei(read_write image1d_array_t, sampler_t, float2, float);
-uint4 __ovld __purefn read_imageui(read_write image1d_array_t, sampler_t, float2, float);
-#endif // defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >=
-       // CL_VERSION_1_2)
-
-float4 __ovld __purefn read_imagef(read_write image2d_t, sampler_t, float2, float);
-int4 __ovld __purefn read_imagei(read_write image2d_t, sampler_t, float2, float);
-uint4 __ovld __purefn read_imageui(read_write image2d_t, sampler_t, float2, float);
-
-#if defined(__opencl_depth_image_builtins)
-float __ovld __purefn read_imagef(read_write image2d_depth_t, sampler_t, float2, float);
-#endif // defined(__opencl_depth_image_builtins)
-
-#if defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >= CL_VERSION_1_2)
-float4 __ovld __purefn read_imagef(read_write image2d_array_t, sampler_t, float4, float);
-int4 __ovld __purefn read_imagei(read_write image2d_array_t, sampler_t, float4, float);
-uint4 __ovld __purefn read_imageui(read_write image2d_array_t, sampler_t, float4, float);
-#endif // defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >=
-       // CL_VERSION_1_2)
-
-#if defined(__opencl_depth_image_builtins)
-float __ovld __purefn read_imagef(read_write image2d_array_depth_t, sampler_t, float4, float);
-#endif // defined(__opencl_depth_image_builtins)
-
-#ifdef cl_khr_3d_image_writes
-float4 __ovld __purefn read_imagef(read_write image3d_t, sampler_t, float4, float);
-int4 __ovld __purefn read_imagei(read_write image3d_t, sampler_t, float4, float);
-uint4 __ovld __purefn read_imageui(read_write image3d_t, sampler_t, float4, float);
-#endif // cl_khr_3d_image_writes
-
-#if defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >= CL_VERSION_1_2)
-float4 __ovld __purefn read_imagef(read_write image1d_t, sampler_t, float, float, float);
-int4 __ovld __purefn read_imagei(read_write image1d_t, sampler_t, float, float, float);
-uint4 __ovld __purefn read_imageui(read_write image1d_t, sampler_t, float, float, float);
-
-float4 __ovld __purefn read_imagef(read_write image1d_array_t, sampler_t, float2, float, float);
-int4 __ovld __purefn read_imagei(read_write image1d_array_t, sampler_t, float2, float, float);
-uint4 __ovld __purefn read_imageui(read_write image1d_array_t, sampler_t, float2, float, float);
-#endif // defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >=
-       // CL_VERSION_1_2)
-
-float4 __ovld __purefn read_imagef(read_write image2d_t, sampler_t, float2, float2, float2);
-int4 __ovld __purefn read_imagei(read_write image2d_t, sampler_t, float2, float2, float2);
-uint4 __ovld __purefn read_imageui(read_write image2d_t, sampler_t, float2, float2, float2);
-
-#if defined(__opencl_depth_image_builtins)
-float __ovld __purefn read_imagef(read_write image2d_depth_t, sampler_t, float2, float2, float2);
-#endif // defined(__opencl_depth_image_builtins)
-
-#if defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >= CL_VERSION_1_2)
-float4 __ovld __purefn read_imagef(read_write image2d_array_t, sampler_t, float4, float2, float2);
-int4 __ovld __purefn read_imagei(read_write image2d_array_t, sampler_t, float4, float2, float2);
-uint4 __ovld __purefn read_imageui(read_write image2d_array_t, sampler_t, float4, float2, float2);
-#endif // defined(__OPENCL_CPP_VERSION__) || (__OPENCL_C_VERSION__ >=
-       // CL_VERSION_1_2)
-
-#if defined(__opencl_depth_image_builtins)
-float __ovld __purefn read_imagef(read_write image2d_array_depth_t, sampler_t, float4, float2, float2);
-#endif // defined(__opencl_depth_image_builtins)
-
-#ifdef cl_khr_3d_image_writes
-float4 __ovld __purefn read_imagef(read_write image3d_t, sampler_t, float4, float4, float4);
-int4 __ovld __purefn read_imagei(read_write image3d_t, sampler_t, float4, float4, float4);
-uint4 __ovld __purefn read_imageui(read_write image3d_t, sampler_t, float4, float4, float4);
-#endif // cl_khr_3d_image_writes
-
-#endif //cl_khr_mipmap_image
-
 // Image read functions returning half4 type
 #ifdef cl_khr_fp16
 half4 __ovld __purefn read_imageh(read_write image1d_t, int);
@@ -17553,10 +17478,14 @@ uint4      __ovld __conv intel_sub_group_block_read_ui4( const __global uint* p 
 uint8      __ovld __conv intel_sub_group_block_read_ui8( const __global uint* p );
 
 #if defined(__opencl_c_images)
-void       __ovld __conv intel_sub_group_block_write_ui(read_only image2d_t, int2, uint);
-void       __ovld __conv intel_sub_group_block_write_ui2(read_only image2d_t, int2, uint2);
-void       __ovld __conv intel_sub_group_block_write_ui4(read_only image2d_t, int2, uint4);
-void       __ovld __conv intel_sub_group_block_write_ui8(read_only image2d_t, int2, uint8);
+void __ovld __conv intel_sub_group_block_write_ui(write_only image2d_t, int2,
+                                                  uint);
+void __ovld __conv intel_sub_group_block_write_ui2(write_only image2d_t, int2,
+                                                   uint2);
+void __ovld __conv intel_sub_group_block_write_ui4(write_only image2d_t, int2,
+                                                   uint4);
+void __ovld __conv intel_sub_group_block_write_ui8(write_only image2d_t, int2,
+                                                   uint8);
 #endif // defined(__opencl_c_images)
 
 #if defined(__opencl_c_read_write_images)
@@ -17930,19 +17859,15 @@ void    __ovld __conv intel_sub_group_block_write2( __local uint* p, uint2 data 
 void    __ovld __conv intel_sub_group_block_write4( __local uint* p, uint4 data );
 void    __ovld __conv intel_sub_group_block_write8( __local uint* p, uint8 data );
 
-#if defined(cl_intel_subgroups_char) || defined(cl_intel_subgroups_short) ||   \
-    defined(cl_intel_subgroups_long)
-uint       __ovld __conv intel_sub_group_block_read_ui( const __local uint* p );
-uint2      __ovld __conv intel_sub_group_block_read_ui2( const __local uint* p );
-uint4      __ovld __conv intel_sub_group_block_read_ui4( const __local uint* p );
-uint8      __ovld __conv intel_sub_group_block_read_ui8( const __local uint* p );
+uint __ovld __conv intel_sub_group_block_read_ui(const __local uint *p);
+uint2 __ovld __conv intel_sub_group_block_read_ui2(const __local uint *p);
+uint4 __ovld __conv intel_sub_group_block_read_ui4(const __local uint *p);
+uint8 __ovld __conv intel_sub_group_block_read_ui8(const __local uint *p);
 
-void       __ovld __conv intel_sub_group_block_write_ui( __local uint* p, uint data );
-void       __ovld __conv intel_sub_group_block_write_ui2( __local uint* p, uint2 data );
-void       __ovld __conv intel_sub_group_block_write_ui4( __local uint* p, uint4 data );
-void       __ovld __conv intel_sub_group_block_write_ui8( __local uint* p, uint8 data );
-#endif // defined(cl_intel_subgroups_char) || defined(cl_intel_subgroups_short) ||
-       // defined(cl_intel_subgroups_long)
+void __ovld __conv intel_sub_group_block_write_ui(__local uint *p, uint data);
+void __ovld __conv intel_sub_group_block_write_ui2(__local uint *p, uint2 data);
+void __ovld __conv intel_sub_group_block_write_ui4(__local uint *p, uint4 data);
+void __ovld __conv intel_sub_group_block_write_ui8(__local uint *p, uint8 data);
 
 #if defined(cl_intel_subgroups_char)
 uchar      __ovld __conv intel_sub_group_block_read_uc(   const __local uchar* p );

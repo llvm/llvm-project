@@ -20,12 +20,8 @@
 #include <algorithm>
 #include <vector>
 
-namespace mlir {
-namespace shard {
 #define GEN_PASS_DEF_SHARDINGPROPAGATION
 #include "mlir/Dialect/Shard/Transforms/Passes.h.inc"
-} // namespace shard
-} // namespace mlir
 
 #define DEBUG_TYPE "sharding-propagation"
 #define DBGS() (llvm::dbgs() << "[" DEBUG_TYPE << "]: ")
@@ -153,7 +149,7 @@ getOrderedPossibleShardingAttrs(ArrayRef<Sharding> mustShardings,
 //     `annotate_for_users`.
 // 3. All other cases. Resharding is required for operands/results with
 //   annotation targeting explicitly this operation.
-ReshardingRquirementKind getReshardingRquirementKind(
+static ReshardingRquirementKind getReshardingRquirementKind(
     Operation *op, const std::vector<Sharding> &operandAndResultShardings) {
   ReshardingRquirementKind res = ReshardingRquirementKind::NO_RESHARDING;
 

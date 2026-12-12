@@ -23,6 +23,7 @@
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/InstSimplifyFolder.h"
 #include "llvm/Analysis/InstructionSimplify.h"
+#include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/ValueTracking.h"
@@ -44,6 +45,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 
 #include "Hexagon.h"
 #include "HexagonSubtarget.h"
@@ -51,7 +53,6 @@
 
 #include <algorithm>
 #include <deque>
-#include <map>
 #include <optional>
 #include <set>
 #include <utility>
@@ -84,10 +85,12 @@ class HexagonVectorCombine {
 public:
   HexagonVectorCombine(Function &F_, AliasAnalysis &AA_, AssumptionCache &AC_,
                        DominatorTree &DT_, ScalarEvolution &SE_,
-                       TargetLibraryInfo &TLI_, const TargetMachine &TM_)
-      : F(F_), DL(F.getDataLayout()), AA(AA_), AC(AC_), DT(DT_),
-        SE(SE_), TLI(TLI_),
-        HST(static_cast<const HexagonSubtarget &>(*TM_.getSubtargetImpl(F))) {}
+                       TargetLibraryInfo &TLI_, const TargetMachine &TM_,
+                       OptimizationRemarkEmitter &ORE_)
+      : F(F_), DL(F.getDataLayout()), AA(AA_), AC(AC_), DT(DT_), SE(SE_),
+        TLI(TLI_),
+        HST(static_cast<const HexagonSubtarget &>(*TM_.getSubtargetImpl(F))),
+        ORE(ORE_) {}
 
   bool run();
 
@@ -181,6 +184,7 @@ public:
   ScalarEvolution &SE;
   TargetLibraryInfo &TLI;
   const HexagonSubtarget &HST;
+  OptimizationRemarkEmitter &ORE;
 
 private:
   Value *getElementRange(IRBuilderBase &Builder, Value *Lo, Value *Hi,
@@ -508,6 +512,11 @@ private:
     // If present, add 1 << RoundAt before shift:
     std::optional<unsigned> RoundAt;
     VectorType *ResTy;
+    // True if the shift by Frac was an arithmetic shift. The lowering
+    // computes the exact product and then extracts the shifted result from
+    // it, so it needs to know whether the bits above the product are the
+    // replicated sign bit (arithmetic shift) or zeros (logical shift).
+    bool ArithShr = false;
   };
 
   auto getNumSignificantBits(Value *V, Instruction *In) const
@@ -752,7 +761,7 @@ auto AlignVectors::createAdjustedPointer(IRBuilderBase &Builder, Value *Ptr,
   if (auto *I = dyn_cast<Instruction>(Ptr))
     if (Instruction *New = CloneMap.lookup(I))
       Ptr = New;
-  return Builder.CreatePtrAdd(Ptr, HVC.getConstInt(Adjust), "gep");
+  return Builder.CreatePtrAddWithSignedOffset(Ptr, Adjust, "gep");
 }
 
 auto AlignVectors::createAlignedPointer(IRBuilderBase &Builder, Value *Ptr,
@@ -802,7 +811,7 @@ auto AlignVectors::createLoad(IRBuilderBase &Builder, Type *ValTy, Value *Ptr,
   Instruction *Load =
       Builder.CreateMaskedLoad(ValTy, Ptr, EffA, Mask, PassThru, "mld");
   LLVM_DEBUG(dbgs() << "\t[Creating masked Load:] "; Load->dump());
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   return Load;
 }
 
@@ -812,7 +821,7 @@ auto AlignVectors::createSimpleLoad(IRBuilderBase &Builder, Type *ValTy,
     -> Value * {
   Align EffA = effectiveAlignForValueTy(HVC.DL, ValTy, Alignment);
   Instruction *Load = Builder.CreateAlignedLoad(ValTy, Ptr, EffA, "ald");
-  propagateMetadata(Load, MDSources);
+  propagateMetadataForVectorization(Load, MDSources);
   LLVM_DEBUG(dbgs() << "\t[Creating Load:] "; Load->dump());
   return Load;
 }
@@ -869,7 +878,7 @@ auto AlignVectors::createStore(IRBuilderBase &Builder, Value *Val, Value *Ptr,
   if (!Predicate) {
     Instruction *Store =
         Builder.CreateMaskedStore(Val, Ptr, Align(Alignment), Mask);
-    propagateMetadata(Store, MDSources);
+    propagateMetadataForVectorization(Store, MDSources);
     return Store;
   }
 
@@ -889,7 +898,7 @@ auto AlignVectors::createSimpleStore(IRBuilderBase &Builder, Value *Val,
   Align EffA = effectiveAlignForValueTy(HVC.DL, Val->getType(), Alignment);
   Instruction *Store = Builder.CreateAlignedStore(Val, Ptr, EffA);
   LLVM_DEBUG(dbgs() << "\t[Creating store:] "; Store->dump());
-  propagateMetadata(Store, MDSources);
+  propagateMetadataForVectorization(Store, MDSources);
   return Store;
 }
 
@@ -1003,8 +1012,15 @@ auto AlignVectors::createLoadGroups(const AddrList &Group) const -> MoveList {
 
   auto tryAddTo = [&](const AddrInfo &Info, MoveGroup &Move) {
     assert(!Move.Main.empty() && "Move group should have non-empty Main");
-    if (Move.Main.size() >= SizeLimit)
+    if (Move.Main.size() >= SizeLimit) {
+      HVC.ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "GroupSizeLimitExceeded",
+                                        Info.Inst->getDebugLoc(),
+                                        Info.Inst->getParent())
+               << "alignment group exceeds size limit";
+      });
       return false;
+    }
     // Don't mix HVX and non-HVX instructions.
     if (Move.IsHvx != isHvx(Info))
       return false;
@@ -1013,8 +1029,15 @@ auto AlignVectors::createLoadGroups(const AddrList &Group) const -> MoveList {
     if (Base->getParent() != Info.Inst->getParent())
       return false;
     // Check if it's safe to move the load.
-    if (!HVC.isSafeToMoveBeforeInBB(*Info.Inst, Base->getIterator()))
+    if (!HVC.isSafeToMoveBeforeInBB(*Info.Inst, Base->getIterator())) {
+      HVC.ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "UnsafeToRelocate",
+                                        Info.Inst->getDebugLoc(),
+                                        Info.Inst->getParent())
+               << "unsafe to relocate memory access for alignment";
+      });
       return false;
+    }
     // And if it's safe to clone the dependencies.
     auto isSafeToCopyAtBase = [&](const Instruction *I) {
       return HVC.isSafeToMoveBeforeInBB(*I, Base->getIterator()) &&
@@ -1045,8 +1068,18 @@ auto AlignVectors::createLoadGroups(const AddrList &Group) const -> MoveList {
   });
 
   // Erase HVX groups on targets < HvxV62 (due to lack of predicated loads).
-  if (!HVC.HST.useHVXV62Ops())
+  if (!HVC.HST.useHVXV62Ops()) {
+    bool HadHvx =
+        llvm::any_of(LoadGroups, [](const MoveGroup &G) { return G.IsHvx; });
     erase_if(LoadGroups, [](const MoveGroup &G) { return G.IsHvx; });
+    if (HadHvx) {
+      HVC.ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "HvxVersionTooLow",
+                                        HVC.F.getSubprogram(), &HVC.F.front())
+               << "HVX version too low for predicated load operations";
+      });
+    }
+  }
 
   LLVM_DEBUG(dbgs() << "LoadGroups list: " << LoadGroups);
   return LoadGroups;
@@ -1062,8 +1095,15 @@ auto AlignVectors::createStoreGroups(const AddrList &Group) const -> MoveList {
 
   auto tryAddTo = [&](const AddrInfo &Info, MoveGroup &Move) {
     assert(!Move.Main.empty() && "Move group should have non-empty Main");
-    if (Move.Main.size() >= SizeLimit)
+    if (Move.Main.size() >= SizeLimit) {
+      HVC.ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "GroupSizeLimitExceeded",
+                                        Info.Inst->getDebugLoc(),
+                                        Info.Inst->getParent())
+               << "alignment group exceeds size limit";
+      });
       return false;
+    }
     // For stores with return values we'd have to collect downward dependencies.
     // There are no such stores that we handle at the moment, so omit that.
     assert(Info.Inst->getType()->isVoidTy() &&
@@ -1077,8 +1117,16 @@ auto AlignVectors::createStoreGroups(const AddrList &Group) const -> MoveList {
     Instruction *Base = Move.Main.front();
     if (Base->getParent() != Info.Inst->getParent())
       return false;
-    if (!HVC.isSafeToMoveBeforeInBB(*Info.Inst, Base->getIterator(), Move.Main))
+    if (!HVC.isSafeToMoveBeforeInBB(*Info.Inst, Base->getIterator(),
+                                    Move.Main)) {
+      HVC.ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "UnsafeToRelocate",
+                                        Info.Inst->getDebugLoc(),
+                                        Info.Inst->getParent())
+               << "unsafe to relocate memory access for alignment";
+      });
       return false;
+    }
     Move.Main.push_back(Info.Inst);
     return true;
   };
@@ -1097,8 +1145,18 @@ auto AlignVectors::createStoreGroups(const AddrList &Group) const -> MoveList {
   erase_if(StoreGroups, [](const MoveGroup &G) { return G.Main.size() <= 1; });
 
   // Erase HVX groups on targets < HvxV62 (due to lack of predicated loads).
-  if (!HVC.HST.useHVXV62Ops())
+  if (!HVC.HST.useHVXV62Ops()) {
+    bool HadHvx =
+        llvm::any_of(StoreGroups, [](const MoveGroup &G) { return G.IsHvx; });
     erase_if(StoreGroups, [](const MoveGroup &G) { return G.IsHvx; });
+    if (HadHvx) {
+      HVC.ORE.emit([&]() {
+        return OptimizationRemarkMissed(DEBUG_TYPE, "HvxVersionTooLow",
+                                        HVC.F.getSubprogram(), &HVC.F.front())
+               << "HVX version too low for predicated store operations";
+      });
+    }
+  }
 
   // Erase groups where every store is a full HVX vector. The reason is that
   // aligning predicated stores generates complex code that may be less
@@ -1539,8 +1597,7 @@ auto AlignVectors::realignGroup(const MoveGroup &Move) -> bool {
     InsertAt = &*std::next(InsertAt->getIterator());
   }
 
-  IRBuilder Builder(InsertAt->getParent(), InsertAt->getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(InsertAt->getIterator(), InstSimplifyFolder(HVC.DL));
   Value *AlignAddr = nullptr; // Actual aligned address.
   Value *AlignVal = nullptr;  // Right-shift amount (for valign).
 
@@ -1604,6 +1661,13 @@ auto AlignVectors::realignGroup(const MoveGroup &Move) -> bool {
     realignLoadGroup(Builder, VSpan, ScLen, AlignVal, AlignAddr);
   else
     realignStoreGroup(Builder, VSpan, ScLen, AlignVal, AlignAddr);
+
+  Instruction *Front = Move.Main.front();
+  HVC.ORE.emit([&]() {
+    return OptimizationRemark(DEBUG_TYPE, "VectorsAligned",
+                              Front->getDebugLoc(), Front->getParent())
+           << "aligned vector memory operations";
+  });
 
   for (auto *Inst : Move.Main)
     Inst->eraseFromParent();
@@ -1758,6 +1822,8 @@ auto HvxIdioms::matchFxpMul(Instruction &In) const -> std::optional<FxpOp> {
   uint64_t Qn = 0;
   if (Value *T; match(Exp, m_Shr(m_Value(T), m_ConstantInt(Qn)))) {
     Op.Frac = Qn;
+    // Exp is still &In here, so this is the shift that was just matched.
+    Op.ArithShr = In.getOpcode() == Instruction::AShr;
     Exp = T;
   } else {
     Op.Frac = 0;
@@ -1817,11 +1883,19 @@ auto HvxIdioms::processFxpMul(Instruction &In, const FxpOp &Op) const
   auto [BitsX, SignX] = getNumSignificantBits(Op.X.Val, &In);
   auto [BitsY, SignY] = getNumSignificantBits(Op.Y.Val, &In);
 
+  // The lowering below forms the exact product and extracts the shifted result
+  // out of it. That is only the value the source shifted if the product fits
+  // in the type of the multiplication: if it does not, the source truncated it
+  // before shifting, and bits that the source dropped would be shifted into
+  // the result. This does not apply without a shift, where only the low bits
+  // of the product are used anyway.
+  if (Op.Frac != 0 && BitsX + BitsY > Op.ResTy->getScalarSizeInBits())
+    return nullptr;
+
   // TODO: Add multiplication of vectors by scalar registers (up to 4 bytes).
 
   Value *X = Op.X.Val, *Y = Op.Y.Val;
-  IRBuilder Builder(In.getParent(), In.getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(In.getIterator(), InstSimplifyFolder(HVC.DL));
 
   auto roundUpWidth = [](unsigned Width) -> unsigned {
     if (Width <= 32 && !isPowerOf2_32(Width)) {
@@ -1876,9 +1950,15 @@ auto HvxIdioms::processFxpMul(Instruction &In, const FxpOp &Op) const
     return nullptr;
 
   Value *Cat = HVC.concat(Builder, Results);
-  Value *Ext = SignX == Signed || SignY == Signed
-                   ? Builder.CreateSExt(Cat, VecTy, "sxt")
-                   : Builder.CreateZExt(Cat, VecTy, "zxt");
+  // The chopped results can be narrower than the type of the original
+  // multiplication: the Width <= 16 case returns the shifted product
+  // truncated to 16 bits. The bits above it are the ones the original shift
+  // would have shifted in, so extend according to the shift and not according
+  // to the signedness of the operands. An unsigned product still has to be
+  // sign-extended if it was shifted arithmetically, because its top bit is a
+  // value bit that the shift replicates.
+  Value *Ext = Op.ArithShr ? Builder.CreateSExt(Cat, VecTy, "sxt")
+                           : Builder.CreateZExt(Cat, VecTy, "zxt");
   return Ext;
 }
 
@@ -2004,12 +2084,10 @@ Instruction *locateDestination(Instruction *In, HvxIdioms::DstQualifier &Qual) {
   // Get all possible destinations
   SmallVector<Instruction *> Users;
   // Iterate over the uses of the instruction
-  for (auto &U : In->uses()) {
-    if (auto *UI = dyn_cast<Instruction>(U.getUser())) {
-      Destination = selectDestination(UI, Qual);
-      if (Destination)
-        Users.push_back(Destination);
-    }
+  for (Instruction *UI : In->users()) {
+    Destination = selectDestination(UI, Qual);
+    if (Destination)
+      Users.push_back(Destination);
   }
   // Now see which of the users (if any) is a memory destination.
   for (auto *I : Users)
@@ -2203,8 +2281,7 @@ Value *HvxIdioms::processVScatter(Instruction &In) const {
            << ElemWidth << ")\n";
   });
 
-  IRBuilder Builder(In.getParent(), In.getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(In.getIterator(), InstSimplifyFolder(HVC.DL));
 
   auto *ValueToScatter = In.getOperand(0);
   LLVM_DEBUG(dbgs() << "  ValueToScatter   : " << *ValueToScatter << "\n");
@@ -2345,8 +2422,7 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
   // TODO: Handle masking of elements.
   assert(dyn_cast<VectorType>(In.getOperand(2)->getType()) &&
          "llvm.gather needs vector for mask");
-  IRBuilder Builder(In.getParent(), In.getIterator(),
-                    InstSimplifyFolder(HVC.DL));
+  IRBuilder Builder(In.getIterator(), InstSimplifyFolder(HVC.DL));
 
   // See who is using the result. The difference between LLVM and HVX vgather
   // Intrinsic makes it impossible to handle all cases with temp storage. Alloca
@@ -2383,7 +2459,7 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
     return nullptr;
   LLVM_DEBUG(dbgs() << "  Indexes        : " << *Indexes << "\n");
 
-  Instruction *Gather = nullptr;
+  Value *Gather = nullptr;
   Type *NT = HVC.getHvxTy(HVC.getIntTy(32), false);
   if (Qual == HvxIdioms::LdSt || Qual == HvxIdioms::Arithmetic) {
     // We fully assume the address space is in VTCM. We also assume that all
@@ -2499,14 +2575,10 @@ Value *HvxIdioms::processVGather(Instruction &In) const {
               {Ptr, CastedPtr, HVC.getConstInt(DEFAULT_HVX_VTCM_PAGE_SIZE),
                AdjustedIndex},
               nullptr);
-          for (auto &U : Dst->uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    dst used by: " << *UI << "\n";
-          }
-          for (auto &U : In.uses()) {
-            if (auto *UI = dyn_cast<Instruction>(U.getUser()))
-              dbgs() << "    In used by : " << *UI << "\n";
-          }
+          for (Instruction *UI : Dst->users())
+            dbgs() << "    dst used by: " << *UI << "\n";
+          for (Instruction *UI : In.users())
+            dbgs() << "    In used by : " << *UI << "\n";
           // Create temp load from result in case the result is used by any
           // other instruction.
           Value *LoadedResult = Builder.CreateLoad(
@@ -2966,9 +3038,21 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
     }
 
     Value *ShiftAmt = ConstantInt::get(Prod32->getType(), Op.Frac);
-    Value *Shifted = Op.X.Sgn == Signed || Op.Y.Sgn == Signed
-                         ? Builder.CreateAShr(Prod32, ShiftAmt, "asr")
-                         : Builder.CreateLShr(Prod32, ShiftAmt, "lsr");
+    Value *Shifted = Op.ArithShr ? Builder.CreateAShr(Prod32, ShiftAmt, "asr")
+                                 : Builder.CreateLShr(Prod32, ShiftAmt, "lsr");
+    // The product of two Width-bit values takes 2*Width bits, so the shifted
+    // product only fits back into Width-bit elements once at least Width
+    // fraction bits have been dropped. With a shorter shift, truncating here
+    // would cut off bits that belong to the result, so keep the full-precision
+    // value instead and let the caller widen it to the type of the
+    // multiplication. If even that type cannot hold the product then the
+    // multiplication in the source truncated it before shifting, and the
+    // product computed here is not the value that was shifted, so bail out.
+    if (Op.Frac < Width) {
+      if (Op.ResTy->getScalarSizeInBits() < 2 * Width)
+        return nullptr;
+      return Shifted;
+    }
     return Builder.CreateTrunc(Shifted, InpTy, "trn");
   }
 
@@ -2997,21 +3081,40 @@ auto HvxIdioms::processFxpMulChopped(IRBuilderBase &Builder, Instruction &In,
   unsigned SkipWords = Op.Frac / 32;
   Constant *ShiftAmt = ConstantInt::get(HvxWordTy, Op.Frac % 32);
 
+  // The words of the product below the most significant one are plain bit
+  // patterns: they are always filled from the word above them. The shift of
+  // the most significant word is the only one that brings in bits from above
+  // the product, so it must fill them the way the original shift did:
+  // replicate the sign bit for an arithmetic shift, shift in zeros for a
+  // logical one. Shifting arithmetically in both cases corrupts an unsigned
+  // multiply-high whose shift amount is not a multiple of 32, which is the
+  // sequence emitted for an unsigned division by a non-power-of-2 constant.
   for (int Dst = 0, End = WordP.size() - SkipWords; Dst != End; ++Dst) {
     int Src = Dst + SkipWords;
     Value *Lo = WordP[Src];
-    if (Src + 1 < End) {
+    if (Src + 1 < static_cast<int>(WordP.size())) {
       Value *Hi = WordP[Src + 1];
       WordP[Dst] = Builder.CreateIntrinsic(HvxWordTy, Intrinsic::fshr,
                                            {Hi, Lo, ShiftAmt},
                                            /*FMFSource*/ nullptr, "int");
     } else {
       // The shift of the most significant word.
-      WordP[Dst] = Builder.CreateAShr(Lo, ShiftAmt, "asr");
+      WordP[Dst] = Op.ArithShr ? Builder.CreateAShr(Lo, ShiftAmt, "asr")
+                               : Builder.CreateLShr(Lo, ShiftAmt, "lsr");
     }
   }
   if (SkipWords != 0)
     WordP.resize(WordP.size() - SkipWords);
+
+  // If the shift dropped whole words, the result can need more words than are
+  // left. joinVectorElements fills the missing ones with the sign of the last
+  // word, which is what an arithmetic shift needs, but a logical shift brings
+  // in zeros, so supply them here.
+  if (!Op.ArithShr) {
+    unsigned NeedWords = Op.ResTy->getScalarSizeInBits() / 32;
+    if (WordP.size() < NeedWords)
+      WordP.resize(NeedWords, Constant::getNullValue(HvxWordTy));
+  }
 
   return HVC.joinVectorElements(Builder, WordP, Op.ResTy);
 }
@@ -3734,7 +3837,7 @@ auto HexagonVectorCombine::createHvxIntrinsic(IRBuilderBase &Builder,
 
   MemoryEffects ME = Call->getAttributes().getMemoryEffects();
   if (!ME.doesNotAccessMemory() && !ME.onlyAccessesInaccessibleMem())
-    propagateMetadata(Call, MDSources);
+    propagateMetadataForVectorization(Call, MDSources);
 
   Type *CallTy = Call->getType();
   if (RetTy == nullptr || CallTy == RetTy)
@@ -3906,6 +4009,13 @@ auto HexagonVectorCombine::calculatePointerDifference(Value *Ptr0,
   if (Gep0->getNumOperands() != 2 || Gep1->getNumOperands() != 2)
     return std::nullopt;
 
+  // Only indices already in the pointer's index type are subtracted. Other
+  // widths can assert (mixed types) or wrap (narrow types), so give up.
+  Type *IdxTy = DL.getIndexType(Gep0->getType());
+  if (Gep0->getOperand(1)->getType() != IdxTy ||
+      Gep1->getOperand(1)->getType() != IdxTy)
+    return std::nullopt;
+
   Value *Idx0 = Gep0->getOperand(1);
   Value *Idx1 = Gep1->getOperand(1);
 
@@ -3950,7 +4060,7 @@ auto HexagonVectorCombine::calculatePointerDifference(Value *Ptr0,
 auto HexagonVectorCombine::getNumSignificantBits(const Value *V,
                                                  const Instruction *CtxI) const
     -> unsigned {
-  return ComputeMaxSignificantBits(V, DL, &AC, CtxI, &DT);
+  return ComputeMaxSignificantBits(V, SimplifyQuery(DL, &DT, &AC, CtxI));
 }
 
 auto HexagonVectorCombine::getKnownBits(const Value *V,
@@ -4070,6 +4180,7 @@ public:
     AU.addRequired<ScalarEvolutionWrapperPass>();
     AU.addRequired<TargetLibraryInfoWrapperPass>();
     AU.addRequired<TargetPassConfig>();
+    AU.addRequired<OptimizationRemarkEmitterWrapperPass>();
     FunctionPass::getAnalysisUsage(AU);
   }
 
@@ -4084,7 +4195,8 @@ public:
     TargetLibraryInfo &TLI =
         getAnalysis<TargetLibraryInfoWrapperPass>().getTLI(F);
     auto &TM = getAnalysis<TargetPassConfig>().getTM<HexagonTargetMachine>();
-    HexagonVectorCombine HVC(F, AA, AC, DT, SE, TLI, TM);
+    auto &ORE = getAnalysis<OptimizationRemarkEmitterWrapperPass>().getORE();
+    HexagonVectorCombine HVC(F, AA, AC, DT, SE, TLI, TM, ORE);
     return HVC.run();
   }
 };
@@ -4100,6 +4212,7 @@ INITIALIZE_PASS_DEPENDENCY(DominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(ScalarEvolutionWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(TargetLibraryInfoWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(TargetPassConfig)
+INITIALIZE_PASS_DEPENDENCY(OptimizationRemarkEmitterWrapperPass)
 INITIALIZE_PASS_END(HexagonVectorCombineLegacy, DEBUG_TYPE,
                     "Hexagon Vector Combine", false, false)
 

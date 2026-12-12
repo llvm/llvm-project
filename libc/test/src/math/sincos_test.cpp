@@ -25,6 +25,22 @@ namespace mpfr = LIBC_NAMESPACE::testing::mpfr;
 
 using LIBC_NAMESPACE::testing::tlog;
 
+#ifdef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+#define ASSERT_SINCOS_MATCH_ALL_ROUNDING(input)                                \
+  do {                                                                         \
+    double sin_x, cos_x;                                                       \
+    namespace mpfr = LIBC_NAMESPACE::testing::mpfr;                            \
+                                                                               \
+    mpfr::ForceRoundingMode __r1(mpfr::RoundingMode::Nearest);                 \
+    if (__r1.success) {                                                        \
+      LIBC_NAMESPACE::sincos(input, &sin_x, &cos_x);                           \
+      ASSERT_MPFR_MATCH(mpfr::Operation::Sin, input, sin_x, TOLERANCE + 0.5,   \
+                        mpfr::RoundingMode::Nearest);                          \
+      ASSERT_MPFR_MATCH(mpfr::Operation::Cos, input, cos_x, TOLERANCE + 0.5,   \
+                        mpfr::RoundingMode::Nearest);                          \
+    }                                                                          \
+  } while (0)
+#else
 #define ASSERT_SINCOS_MATCH_ALL_ROUNDING(input)                                \
   do {                                                                         \
     double sin_x, cos_x;                                                       \
@@ -66,6 +82,7 @@ using LIBC_NAMESPACE::testing::tlog;
                         mpfr::RoundingMode::TowardZero);                       \
     }                                                                          \
   } while (0)
+#endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
 
 TEST_F(LlvmLibcSincosTest, TrickyInputs) {
   constexpr double INPUTS[] = {
@@ -109,11 +126,24 @@ TEST_F(LlvmLibcSincosTest, TrickyInputs) {
   }
 }
 
+TEST_F(LlvmLibcSincosTest, TinyInputs) {
+  constexpr double INPUTS[] = {
+      0x0.0000000000001p-1022, 0x0.0000000000003p-1022,
+      0x0.fffffffffffffp-1022, 0x1.0p-1022,
+      0x1.0000000000001p-1022, 0x1.8000000000001p-1021,
+      0x1.fe48bdeead11fp-1017, 0x1.fffffffffffffp-969,
+  };
+  for (double x : INPUTS) {
+    ASSERT_SINCOS_MATCH_ALL_ROUNDING(x);
+    ASSERT_SINCOS_MATCH_ALL_ROUNDING(-x);
+  }
+}
+
 TEST_F(LlvmLibcSincosTest, InDoubleRange) {
-  constexpr uint64_t COUNT = 123'41;
-  uint64_t START = LIBC_NAMESPACE::fputil::FPBits<double>(0x1.0p-50).uintval();
-  uint64_t STOP = LIBC_NAMESPACE::fputil::FPBits<double>(0x1.0p200).uintval();
-  uint64_t STEP = (STOP - START) / COUNT;
+  constexpr uint64_t COUNT = 1'231;
+  constexpr uint64_t START = FPBits(0x1.0p-50).uintval();
+  constexpr uint64_t STOP = FPBits(0x1.0p200).uintval();
+  constexpr uint64_t STEP = (STOP - START) / COUNT;
 
   for (uint64_t i = 0, v = START; i <= COUNT; ++i, v += STEP) {
     double x = FPBits(v).get_val();

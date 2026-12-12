@@ -3,7 +3,8 @@
 
 [[clang::require_constant_initialization]] int cc = cc; // both-error {{variable does not have a constant initializer}} \
                                                         // both-note {{attribute here}} \
-                                                        // both-note {{ead of object outside its lifetime}}
+                                                        // both-note {{ead of object outside its lifetime}} \
+                                                        // both-note {{declared here}}
 
 
 struct F { int a; int b;};
@@ -148,4 +149,68 @@ namespace NonConstexprStructuredBinding {
     auto [a, b] = arr;
     static_assert(&a != &b);
   }
+}
+
+
+
+
+int d, m;
+struct C {
+  constexpr C() {}
+  constexpr C(const C &) {}
+  template <int I> int &get() const {
+    // static_assert(d == 1 + I);
+    ++d;
+    return m;
+  }
+};
+
+template <> struct std::tuple_size<const C> {
+  static const int value = 3;
+};
+template <int I> struct std::tuple_element<I, const C> {
+  using type = int;
+};
+
+namespace ZeroInCheckInvoke {
+  constexpr C foo(const C &) { return C{}; }
+#ifndef __MVS__
+  thread_local const auto &[s, t, u] = foo(C{}); // both-warning {{thread_local}}
+#endif
+}
+
+namespace InitListBaseInit {
+  struct A {
+    int m;
+    constexpr A(int m) : m(m) {}
+  };
+
+  struct B : A {
+    A a;
+    int i;
+  };
+  constexpr B b{42, 43};
+  static_assert(b.m == 42);
+  static_assert(b.a.m == 43);
+  static_assert(b.i == 0);
+}
+
+namespace NonCastExprInvalidCast {
+  struct S1 {
+    volatile unsigned int x : 16;
+    volatile unsigned int y : 16;
+  };
+  void fS1() {
+    S1 s1;
+    auto [a, b] = s1;
+  }
+}
+
+namespace UnknownSizeArray {
+  struct S {
+    int foo[(long)1e19]; // both-error {{fields must have a constant size}} \
+                         // both-warning {{Clang extension}} \
+                         // both-note {{value 1.0E+19 is outside the range of representable values of type 'long'}}
+  };
+  S s = S();
 }

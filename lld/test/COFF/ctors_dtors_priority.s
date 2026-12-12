@@ -3,6 +3,12 @@
 # RUN: lld-link -lldmingw -entry:main %t.obj -out:%t.exe
 # RUN: llvm-objdump -s %t.exe | FileCheck %s
 
+## In MSVC mode the second-dot stripping must NOT apply.
+## For LLD on Windows non-standard section names ".llvm." and "llvm_" should NOT be truncated.
+# RUN: lld-link -force:unresolved -entry:main %t.obj -out:%t.msvc.exe 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=WARN
+# RUN: llvm-readobj --section-headers %t.msvc.exe | FileCheck %s --check-prefix=MSVC
+
 .globl main
 main:
   nop
@@ -43,3 +49,22 @@ main:
 # __DTOR_LIST__ pointing at 0x140002038.
 # CHECK-NEXT: Contents of section .data:
 # CHECK-NEXT: 140003000 10200040 01000000 38200040 01000000
+
+# MSVC: Name: .ctors (
+# MSVC: Name: .dtors (
+# MSVC: Name: .ctors.0
+# MSVC: Name: .ctors.0
+# MSVC: Name: .dtors.0
+# MSVC: Name: .dtors.0
+
+.section .llvm.offload.bad, "w"
+.quad 0
+
+.section llvm_offload_bad, "w"
+.quad 0
+
+# MSVC: Name: .llvm.offload.bad
+# MSVC: Name: llvm_offload_bad
+
+# WARN-DAG: warning: section name .llvm.offload.bad is longer than 8 characters and will use a non-standard string table
+# WARN-DAG: warning: section name llvm_offload_bad is longer than 8 characters and will use a non-standard string table

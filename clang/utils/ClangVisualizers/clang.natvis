@@ -807,7 +807,6 @@ For later versions of Visual Studio, no setup is required-->
     <DisplayString Condition="IncludeMacroStack._Mypair._Myval2._Mylast - IncludeMacroStack._Mypair._Myval2._Myfirst">
       {this,view(cached)}
     </DisplayString>
-    <DisplayString>CLK_LexAfterModuleImport</DisplayString>
   </Type>
   <Type Name="clang::Parser">
     <DisplayString>[{Tok}] {PP,na}</DisplayString>
@@ -1038,11 +1037,9 @@ For later versions of Visual Studio, no setup is required-->
     </Expand>
   </Type>
   <Type Name="clang::DeclGroupRef">
-    <DisplayString Condition="(Kind)((uintptr_t)D&amp;1)==SingleDeclKind">{*D}</DisplayString>
-    <DisplayString>{*(DeclGroup *)((uintptr_t)D&amp;~1)}</DisplayString>
+    <DisplayString>{D}</DisplayString>
     <Expand>
-      <ExpandedItem Condition="(Kind)((uintptr_t)D&amp;1)==SingleDeclKind">D</ExpandedItem>
-      <ExpandedItem Condition="(Kind)((uintptr_t)D&amp;1)==DeclGroupKind">(DeclGroup *)((uintptr_t)D&amp;~1)</ExpandedItem>
+      <ExpandedItem>D</ExpandedItem>
     </Expand>
   </Type>
   <Type Name="clang::Declarator">
