@@ -1478,6 +1478,24 @@ bool AArch64InstrInfo::isAsCheapAsAMove(const MachineInstr &MI) const {
   }
 }
 
+bool AArch64InstrInfo::canOccurInTerminatorSequence(
+    const MachineInstr &MI) const {
+  switch (MI.getOpcode()) {
+  case AArch64::MSRpstatesvcrImm1:
+  case AArch64::MSRpstatePseudo: {
+    // `smstop sm` occurs as part of the terminator sequence in locally
+    // streaming functions.
+    const MachineFunction &MF = *MI.getParent()->getParent();
+    SMEAttrs FuncAttrs = MF.getInfo<AArch64FunctionInfo>()->getSMEFnAttrs();
+    return FuncAttrs.hasStreamingBody() &&
+           MI.getOperand(0).getImm() == AArch64SVCR::SVCRSM &&
+           MI.getOperand(1).getImm() == 0;
+  }
+  default:
+    return false;
+  }
+}
+
 bool AArch64InstrInfo::isFalkorShiftExtFast(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   default:
