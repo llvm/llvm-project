@@ -516,8 +516,9 @@ struct VPlanTransforms {
       bool RequiresScalarEpilogue, VPValue *Step,
       std::optional<uint64_t> MaxRuntimeStep = std::nullopt);
 
-  /// Add explicit Unpack recipes to extract scalars from vectors as needed.
-  static void materializeUnpacks(VPlan &Plan);
+  /// Add explicit Unpack recipes to extract scalars from vectors as needed and
+  /// Packs for predicated values used as vectors.
+  static void materializeUnpacksAndPacks(VPlan &Plan);
 
   /// Materialize UF, VF and VFxUF to be computed explicitly using
   /// VPInstructions.
