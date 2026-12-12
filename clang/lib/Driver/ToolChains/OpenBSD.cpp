@@ -313,6 +313,12 @@ OpenBSD::OpenBSD(const Driver &D, const llvm::Triple &Triple,
                  const ArgList &Args)
     : Generic_ELF(D, Triple, Args) {
   getFilePaths().push_back(concat(getDriver().SysRoot, "/usr/lib"));
+
+  // The base system installs the compiler-rt runtimes directly in the
+  // resource directory's lib/, without an OS subdirectory or arch suffix.
+  SmallString<128> P(D.ResourceDir);
+  llvm::sys::path::append(P, "lib");
+  getLibraryPaths().push_back(std::string(P));
 }
 
 void OpenBSD::AddClangSystemIncludeArgs(
@@ -362,19 +368,11 @@ void OpenBSD::AddCXXStdlibLibArgs(const ArgList &Args,
 
 std::string OpenBSD::getCompilerRT(const ArgList &Args, StringRef Component,
                                    FileType Type, bool IsFortran) const {
-  if (Component == "builtins") {
-    SmallString<128> Path(getDriver().SysRoot);
-    llvm::sys::path::append(Path, "/usr/lib/libcompiler_rt.a");
-    if (getVFS().exists(Path))
-      return std::string(Path);
-  }
-  SmallString<128> P(getDriver().ResourceDir);
-  std::string CRTBasename = buildCompilerRTBasename(
-      Args, Component, Type, /*AddArch=*/false, IsFortran);
-  llvm::sys::path::append(P, "lib", CRTBasename);
-  // Checks if this is the base system case which uses a different location.
-  if (getVFS().exists(P))
-    return std::string(P);
+  // The builtins are libcompiler_rt.a, the library linked with -lcompiler_rt.
+  if (Component == "builtins")
+    if (std::optional<std::string> Path =
+            GetFilePathIfExists("libcompiler_rt.a"))
+      return *Path;
   return ToolChain::getCompilerRT(Args, Component, Type, IsFortran);
 }
 
