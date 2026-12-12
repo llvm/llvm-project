@@ -2341,6 +2341,30 @@ static std::optional<bool> checkCondition(CmpInst::Predicate Pred, Value *A,
   return std::nullopt;
 }
 
+static bool onlyUsedByAssumes(Instruction *I) {
+  SmallVector<Instruction *, 8> Worklist({I});
+  SmallPtrSet<Instruction *, 8> Visited({I});
+  bool FoundAssume = false;
+  while (!Worklist.empty()) {
+    Instruction *Cur = Worklist.pop_back_val();
+    if (match(Cur, m_Intrinsic<Intrinsic::assume>())) {
+      FoundAssume = true;
+      continue;
+    }
+    if (Cur->mayHaveSideEffects() || Cur->isTerminator())
+      return false;
+    for (User *U : Cur->users()) {
+      auto *UI = cast<Instruction>(U);
+      if (!Visited.insert(UI).second)
+        continue;
+      if (Visited.size() > 16)
+        return false;
+      Worklist.push_back(UI);
+    }
+  }
+  return FoundAssume;
+}
+
 static bool checkAndReplaceCondition(
     CmpPredicate Pred, Value *A, Value *B, Instruction *CheckInst,
     ConstraintInfo &Info, unsigned NumIn, unsigned NumOut,
@@ -2362,9 +2386,11 @@ static bool checkAndReplaceCondition(
         return false;
 
       // Conditions in an assume trivially simplify to true. Skip uses
-      // in assume calls to not destroy the available information.
-      auto *II = dyn_cast<IntrinsicInst>(U.getUser());
-      return !II || II->getIntrinsicID() != Intrinsic::assume;
+      // in assume calls and in values only used to compute assume conditions
+      // to not destroy available information.
+      if (match(U.getUser(), m_Intrinsic<Intrinsic::assume>()))
+        return false;
+      return !IsTrue || !onlyUsedByAssumes(cast<Instruction>(U.getUser()));
     });
     NumCondsRemoved++;
 
@@ -2543,13 +2569,17 @@ static bool checkOrAndOpImpliedByOther(
   assert(Matched && "expected icmp-like match");
   // Check if the second condition can be simplified now.
   if (auto ImpliedCondition = checkCondition(Pred, A, B, CmpToCheck, Info)) {
-    if (IsOr == *ImpliedCondition)
-      JoinOp->replaceAllUsesWith(
-          ConstantInt::getBool(JoinOp->getType(), *ImpliedCondition));
-    else
-      JoinOp->replaceAllUsesWith(JoinOp->getOperand(OtherOpIdx));
-    ToRemove.push_back(JoinOp);
-    return true;
+    Value *Replacement =
+        IsOr == *ImpliedCondition
+            ? ConstantInt::getBool(JoinOp->getType(), *ImpliedCondition)
+            : JoinOp->getOperand(OtherOpIdx);
+    bool Changed = JoinOp->replaceUsesWithIf(Replacement, [&](Use &U) {
+      return !*ImpliedCondition ||
+             !onlyUsedByAssumes(cast<Instruction>(U.getUser()));
+    });
+    if (JoinOp->use_empty())
+      ToRemove.push_back(JoinOp);
+    return Changed;
   }
 
   return false;
