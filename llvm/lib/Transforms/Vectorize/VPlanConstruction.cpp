@@ -2175,12 +2175,19 @@ static bool handleFirstArgMinOrMax(
          "FindIV reduction must not be scaled");
 
   Type *Ty = Plan.getVectorLoopRegion()->getCanonicalIVType();
-  // TODO: Support non (i.e., narrower than) canonical IV types.
+  Type *IndexTy = FindLastIVPhiR->getScalarType();
+  bool IsNarrow = IndexTy != Ty;
+  VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
+  // TODO: Support narrow integer min/max indices and tail folding.
   // TODO: Emit remarks for failed transformations.
-  if (Ty != WideIV->getScalarType() || Ty != SelectedIndex->getScalarType())
+  if (IsNarrow ? (HeaderMask || !IndexTy->isIntegerTy() ||
+                  IndexTy->getIntegerBitWidth() >= Ty->getIntegerBitWidth() ||
+                  WideIV->getStartValue()->getScalarType() != Ty ||
+                  !RecurrenceDescriptor::isFPMinMaxRecurrenceKind(
+                      MinOrMaxPhiR->getRecurrenceKind()))
+               : WideIV->getScalarType() != Ty)
     return false;
 
-  VPValue *HeaderMask = Plan.getVectorLoopRegion()->getHeaderMask();
   auto *BackedgeVal = FindLastIVPhiR->getBackedgeValue();
   auto *FindIVSelectVal = BackedgeVal;
   if (HeaderMask && !match(BackedgeVal, m_Select(m_Specific(HeaderMask),
@@ -2209,8 +2216,25 @@ static bool handleFirstArgMinOrMax(
         WideIV->getDebugLoc());
     WidenCanIV->insertBefore(WideIV);
   }
-  FindIVSelectR->setOperand(IndexOp, WidenCanIV);
-  FindLastIVPhiR->setOperand(0, Plan.getPoison(Ty));
+  auto *IndexForReduction = FindIVRdxResult->getOperand(0);
+  if (IsNarrow) {
+    // The original recipes have fixed scalar types. Track the canonical
+    // induction in a new wide pair instead of changing the narrow pair.
+    VPValue *Poison = Plan.getPoison(Ty);
+    auto *WidePhi = FindLastIVPhiR->cloneWithOperands(Poison, Poison);
+    WidePhi->insertBefore(FindLastIVPhiR);
+    VPValue *TrueVal = WidenCanIV, *FalseVal = WidePhi;
+    if (IndexOp == 2)
+      std::swap(TrueVal, FalseVal);
+    IndexForReduction =
+        VPBuilder(FindIVSelectR)
+            .createSelect(FindIVSelectR->getOperand(0), TrueVal, FalseVal,
+                          FindIVSelectR->getDebugLoc());
+    WidePhi->setBackedgeValue(IndexForReduction);
+  } else {
+    FindIVSelectR->setOperand(IndexOp, WidenCanIV);
+    FindLastIVPhiR->setOperand(0, Plan.getPoison(Ty));
+  }
 
   // The reduction using MinOrMaxPhiR needs adjusting to compute the correct
   // result:
@@ -2271,11 +2295,10 @@ static bool handleFirstArgMinOrMax(
                : Builder.createICmp(CmpInst::ICMP_EQ, LHS, RHS);
   };
   auto *FinalMinOrMaxCmp = CreateValueEqCmp(MinOrMaxExiting, MinOrMaxResult);
-  VPValue *LastIVExiting = FindIVRdxResult->getOperand(0);
   VPValue *MaxIV =
       Plan.getConstantInt(APInt::getMaxValue(Ty->getIntegerBitWidth()));
   auto *FinalIVSelect =
-      Builder.createSelect(FinalMinOrMaxCmp, LastIVExiting, MaxIV);
+      Builder.createSelect(FinalMinOrMaxCmp, IndexForReduction, MaxIV);
   VPIRFlags RdxFlags(RecurKind::UMin, false, false, FastMathFlags());
   VPSingleDefRecipe *FinalCanIV = Builder.createNaryOp(
       VPInstruction::ComputeReductionResult, {FinalIVSelect}, RdxFlags,
@@ -2295,6 +2318,10 @@ static bool handleFirstArgMinOrMax(
   if (IndexOffset)
     FinalCanIV = Builder.createAdd(FinalCanIV, IndexOffset,
                                    FindIVRdxResult->getDebugLoc());
+  if (IsNarrow)
+    FinalCanIV =
+        Builder.createScalarCast(Instruction::Trunc, FinalCanIV, IndexTy,
+                                 FindIVRdxResult->getDebugLoc());
 
   // If the final min/max value matches its start value, the condition in the
   // loop was always false, i.e. no induction value has been selected. If that's
@@ -2309,19 +2336,27 @@ static bool handleFirstArgMinOrMax(
   FindIVSelect->eraseFromParent();
   FindIVCmp->eraseFromParent();
   FindIVRdxResult->eraseFromParent();
+  if (IsNarrow) {
+    FindLastIVPhiR->setBackedgeValue(FindLastIVPhiR->getStartValue());
+    FindIVSelectR->eraseFromParent();
+    FindLastIVPhiR->eraseFromParent();
+  }
   return true;
 }
 
 bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
                                                OptimizationRemarkEmitter *ORE,
                                                Loop *TheLoop) {
-  for (auto &PhiR : make_early_inc_range(
-           Plan.getVectorLoopRegion()->getEntryBasicBlock()->phis())) {
-    auto *MinOrMaxPhiR = dyn_cast<VPReductionPHIRecipe>(&PhiR);
-    // TODO: check for multi-uses in VPlan directly.
-    if (!MinOrMaxPhiR || !MinOrMaxPhiR->hasUsesOutsideReductionChain())
-      continue;
+  // Collect candidates before replacing index phis.
+  // TODO: check for multi-uses in VPlan directly.
+  SmallVector<VPReductionPHIRecipe *> ValuePhis;
+  for (VPRecipeBase &Phi :
+       Plan.getVectorLoopRegion()->getEntryBasicBlock()->phis())
+    if (auto *Rdx = dyn_cast<VPReductionPHIRecipe>(&Phi);
+        Rdx && Rdx->hasUsesOutsideReductionChain())
+      ValuePhis.push_back(Rdx);
 
+  for (VPReductionPHIRecipe *MinOrMaxPhiR : ValuePhis) {
     // MinOrMaxPhiR has users outside the reduction cycle in the loop. Check if
     // the only other user is a FindLastIV reduction. MinOrMaxPhiR must have
     // exactly 2 users if not tailfolded:
@@ -2476,7 +2511,7 @@ bool VPlanTransforms::handleMultiUseReductions(VPlan &Plan,
     if (!WideIV) {
       VPValue *IV;
       auto MatchIV = m_VPValue(IV, m_Isa<VPWidenIntOrFpInductionRecipe>());
-      if (!match(IVOp, m_c_Add(MatchIV, m_VPValue(IndexOffset))) ||
+      if (!match(BaseIndex, m_c_Add(MatchIV, m_VPValue(IndexOffset))) ||
           !IndexOffset->isDefinedOutsideLoopRegions() || !IsDecreasing ||
           !IsStrictPredicate)
         return false;

@@ -5148,14 +5148,22 @@ void VPlanTransforms::optimizeFindIVReductions(VPlan &Plan,
         UseSigned = true;
       else if (AR->hasNoUnsignedWrap())
         UseSigned = false;
-      else if (!UseMax && AR->hasNoSelfWrap() && CoupledReduction &&
-               RecurrenceDescriptor::isFPMinMaxRecurrenceKind(
-                   CoupledReduction->getRecurrenceKind()))
+      else {
+        if (UseMax || !CoupledReduction ||
+            !RecurrenceDescriptor::isFPMinMaxRecurrenceKind(
+                CoupledReduction->getRecurrenceKind()))
+          continue;
+        auto *NarrowIV =
+            dyn_cast<VPWidenIntOrFpInductionRecipe>(FindLastExpression);
+        bool IsNarrow = NarrowIV
+                            ? NarrowIV->isTruncated()
+                            : match(FindLastExpression, m_Trunc(m_VPValue()));
+        if (!AR->hasNoSelfWrap() && !IsNarrow)
+          continue;
         // The coupled FP reduction tracks the canonical induction and does
-        // not depend on the signedness of the original index.
+        // not depend on the signedness or wrap behavior of the narrow index.
         UseSigned = true;
-      else
-        continue;
+      }
     }
 
     VPInstruction *RdxResult =
