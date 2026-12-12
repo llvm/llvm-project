@@ -39,8 +39,8 @@ void test_big() {
   assert(std::abs(negative_big_value) == big_value); // make sure it doesn't get casted to a smaller type
 }
 
-// std::abs has __int128/_BitInt(N) overloads as a libc++ extension.
-// Narrow signed types stay on the abs(int) promotion path.
+// std::abs has same-type overloads for extended signed integer types as a libc++ extension.
+// Standard integer types stay on the promotion path.
 template <class T>
 struct unpromoted_abs : std::is_same<decltype(std::abs(T(0))), T> {};
 static_assert(!unpromoted_abs<signed char>::value, "");

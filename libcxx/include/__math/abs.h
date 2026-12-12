@@ -11,7 +11,9 @@
 
 #include <__config>
 #include <__type_traits/enable_if.h>
+#include <__type_traits/integer_traits.h>
 #include <__type_traits/is_integral.h>
+#include <__type_traits/is_same.h>
 
 #if !defined(_LIBCPP_HAS_NO_PRAGMA_SYSTEM_HEADER)
 #  pragma GCC system_header
@@ -59,18 +61,16 @@ template <class = int>
   return __builtin_llabs(__x);
 }
 
-#if _LIBCPP_HAS_INT128
-[[__nodiscard__]] inline __int128_t abs(__int128_t __x) _NOEXCEPT { return __x < 0 ? -__x : __x; }
-#endif
-
-#if defined(__BITINT_MAXWIDTH__)
-// _BitInt does not integer-promote, so without a same-type overload a narrow
-// signed _BitInt would be an ambiguous call against abs(int/long/long long).
-template <int _Np>
-[[__nodiscard__]] _BitInt(_Np) abs(_BitInt(_Np) __x) _NOEXCEPT {
+// Extension: extended signed integer types (__int128, signed _BitInt(N)) get a same-type abs.
+// Naming no target-dependent type keeps this declaration valid on targets that reject _BitInt.
+template <
+    class _Tp,
+    __enable_if_t<__is_signed_integer_v<_Tp> && !is_same<_Tp, signed char>::value && !is_same<_Tp, short>::value &&
+                      !is_same<_Tp, int>::value && !is_same<_Tp, long>::value && !is_same<_Tp, long long>::value,
+                  int> = 0>
+[[__nodiscard__]] _LIBCPP_HIDE_FROM_ABI _Tp abs(_Tp __x) _NOEXCEPT {
   return __x < 0 ? -__x : __x;
 }
-#endif
 
 } // namespace __math
 
