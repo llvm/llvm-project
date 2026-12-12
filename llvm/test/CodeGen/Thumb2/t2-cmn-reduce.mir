@@ -1,0 +1,79 @@
+# RUN: llc -run-pass thumb2-reduce-size %s -o - | FileCheck %s
+--- |
+  target datalayout = "e-m:e-p:32:32-Fi8-i64:64-v128:64:128-a:0:32-n32-S64"
+  target triple = "thumbv7m-none-eabi"
+
+  declare dso_local void @foo(i32 noundef) local_unnamed_addr #1
+
+  ; Function Attrs: nounwind
+  define dso_local void @cmp_neg_42(i32 noundef %a) local_unnamed_addr #0 {
+  entry:
+    %cmp = icmp sgt i32 %a, -43
+    br i1 %cmp, label %if.then, label %if.end
+
+  if.then:                                          ; preds = %entry
+    tail call void @foo(i32 noundef 0) #2
+    ret void
+
+  if.end:                                           ; preds = %entry
+    ret void
+  }
+
+  ; Function Attrs: nounwind
+  define dso_local void @cmp_neg_42_preserve(i32 noundef %a) local_unnamed_addr #0 {
+  entry:
+    %cmp = icmp sgt i32 %a, -43
+    br i1 %cmp, label %if.then, label %if.end
+
+  if.then:                                          ; preds = %entry
+    tail call void @foo(i32 noundef %a) #2
+    ret void
+
+  if.end:                                           ; preds = %entry
+    ret void
+  }
+
+...
+---
+name:            cmp_neg_42
+liveins:
+  - { reg: '$r0' }
+body:             |
+  ; CHECK-LABEL: name: cmp_neg_42
+  ; CHECK: bb.0.entry:
+  ; CHECK:   dead renamable $r0, $cpsr = tADDi8 killed renamable $r0, 42, 14 /* CC::al */, $noreg
+  bb.0.entry:
+    liveins: $r0
+
+    t2CMNri killed renamable $r0, 42, 14 /* CC::al */, $noreg, implicit-def $cpsr
+    t2Bcc %bb.2, 10 /* CC::ge */, $cpsr
+
+  bb.1.if.end:
+    tBX_RET 14 /* CC::al */, $noreg
+
+  bb.2.if.then:
+    $r0 = t2MOVi 0, 14 /* CC::al */, $noreg, $noreg
+    tTAILJMPdND @foo, 14 /* CC::al */, $noreg, csr_aapcs, implicit $sp, implicit $sp, implicit $r0
+...
+---
+name:            cmp_neg_42_preserve
+liveins:
+  - { reg: '$r0' }
+body:             |
+  ; CHECK-LABEL: name: cmp_neg_42_preserve
+  ; CHECK: bb.0.entry:
+  ; CHECK:   t2CMNri renamable $r0, 42, 14 /* CC::al */, $noreg, implicit-def $cpsr
+  bb.0.entry:
+    liveins: $r0
+
+    t2CMNri renamable $r0, 42, 14 /* CC::al */, $noreg, implicit-def $cpsr
+    t2Bcc %bb.2, 10 /* CC::ge */, $cpsr
+
+  bb.1.if.end:
+    tBX_RET 14 /* CC::al */, $noreg
+
+  bb.2.if.then:
+    liveins: $r0
+
+    tTAILJMPdND @foo, 14 /* CC::al */, $noreg, csr_aapcs, implicit $sp, implicit $sp, implicit $r0
+...
