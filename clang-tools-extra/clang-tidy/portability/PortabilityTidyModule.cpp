@@ -10,6 +10,7 @@
 #include "../ClangTidyModule.h"
 #include "AvoidPragmaCommentCheck.h"
 #include "AvoidPragmaOnceCheck.h"
+#include "FunctionPointerEqualityCheck.h"
 #include "NoAssemblerCheck.h"
 #include "RestrictSystemIncludesCheck.h"
 #include "SIMDIntrinsicsCheck.h"
@@ -27,6 +28,8 @@ public:
         "portability-avoid-pragma-comment");
     CheckFactories.registerCheck<AvoidPragmaOnceCheck>(
         "portability-avoid-pragma-once");
+    CheckFactories.registerCheck<FunctionPointerEqualityCheck>(
+        "portability-function-pointer-equality");
     CheckFactories.registerCheck<NoAssemblerCheck>("portability-no-assembler");
     CheckFactories.registerCheck<RestrictSystemIncludesCheck>(
         "portability-restrict-system-includes");

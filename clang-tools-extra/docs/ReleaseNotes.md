@@ -200,6 +200,15 @@ infrastructure are described first, followed by tool-specific sections.
   Finds uses of `#pragma comment` and, for `lib` or `linker` comments, suggests
   using the build system for improved portability.
 
+- New {doc}`portability-function-pointer-equality
+  <clang-tidy/checks/portability/function-pointer-equality>` check.
+
+  Detects equality comparisons between function pointers and containers keyed
+  by function pointers, which are not compatible with aggressive Identical Code
+  Folding link-time optimizations (`--icf=all`). These comparisons and
+  containers can behave unpredictably and may miscompile when ICF is set to
+  `all`.
+
 - New {doc}`readability-redundant-zero-initializer
   <clang-tidy/checks/readability/redundant-zero-initializer>` check.
 

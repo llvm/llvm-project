@@ -382,6 +382,7 @@ readability/*
 | {doc}`performance-use-std-move <performance/use-std-move>` | Yes |
 | {doc}`portability-avoid-pragma-comment <portability/avoid-pragma-comment>` |  |
 | {doc}`portability-avoid-pragma-once <portability/avoid-pragma-once>` |  |
+| {doc}`portability-function-pointer-equality <portability/function-pointer-equality>` |  |
 | {doc}`portability-no-assembler <portability/no-assembler>` |  |
 | {doc}`portability-restrict-system-includes <portability/restrict-system-includes>` | Yes |
 | {doc}`portability-simd-intrinsics <portability/simd-intrinsics>` |  |

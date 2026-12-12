@@ -135,6 +135,7 @@ clang_tidy_library(
     name = "portability",
     deps = [
         ":lib",
+        ":utils",
         "//llvm:TargetParser",
     ],
 )
