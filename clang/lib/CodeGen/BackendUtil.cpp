@@ -27,6 +27,7 @@
 #include "llvm/Bitcode/BitcodeReader.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/Bitcode/BitcodeWriterPass.h"
+#include "llvm/CodeGen/CommandFlags.h"
 #include "llvm/CodeGen/MachineModuleInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/Config/llvm-config.h"
@@ -357,9 +358,18 @@ static std::string flattenClangCommandLine(ArrayRef<std::string> Args,
   return FlatCmdLine;
 }
 
-static bool initTargetOptions(const CompilerInstance &CI,
-                              DiagnosticsEngine &Diags,
-                              llvm::TargetOptions &Options) {
+static llvm::VectorLibrary
+getEffectiveVectorLibrary(const llvm::cl::LibraryOptionsContext &LibraryOptions,
+                          const clang::CodeGenOptions &CodeGenOpts) {
+  return llvm::codegen::getExplicitVectorLibrary(LibraryOptions)
+      .value_or(llvm::driver::convertDriverVectorLibraryToVectorLibrary(
+          CodeGenOpts.getVecLib()));
+}
+
+static bool
+initTargetOptions(const CompilerInstance &CI, DiagnosticsEngine &Diags,
+                  llvm::TargetOptions &Options,
+                  const llvm::cl::LibraryOptionsContext &LibraryOptions) {
   const auto &CodeGenOpts = CI.getCodeGenOpts();
   const auto &TargetOpts = CI.getTargetOpts();
   const auto &LangOpts = CI.getLangOpts();
@@ -419,8 +429,7 @@ static bool initTargetOptions(const CompilerInstance &CI,
       CodeGenOpts.remapDebugPathPrefix(CodeGenOpts.ObjectFilenameForDebug);
   Options.JMCInstrument = CodeGenOpts.JMCInstrument;
   Options.XCOFFReadOnlyPointers = CodeGenOpts.XCOFFReadOnlyPointers;
-  Options.VecLib =
-      convertDriverVectorLibraryToVectorLibrary(CodeGenOpts.getVecLib());
+  Options.VecLib = getEffectiveVectorLibrary(LibraryOptions, CodeGenOpts);
 
   switch (CodeGenOpts.getSwiftAsyncFramePointer()) {
   case CodeGenOptions::SwiftAsyncFramePointerKind::Auto:
@@ -573,7 +582,8 @@ void EmitAssemblyHelper::CreateTargetMachine(bool MustCreateTM) {
   CodeGenOptLevel OptLevel = *OptLevelOrNone;
 
   llvm::TargetOptions Options;
-  if (!initTargetOptions(CI, Diags, Options))
+  if (!initTargetOptions(CI, Diags, Options,
+                         TheModule->getContext().getLibraryOptions()))
     return;
   Options.MCOptions.LibraryOptions =
       &TheModule->getContext().getLibraryOptions();
@@ -986,9 +996,9 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
 
   // Register the target library analysis directly and give it a customized
   // preset TLI.
-  std::unique_ptr<TargetLibraryInfoImpl> TLII(
-      llvm::driver::createTLII(TargetTriple, CodeGenOpts.getVecLib()));
-  FAM.registerPass([&] { return TargetLibraryAnalysis(*TLII); });
+  TargetLibraryInfoImpl TLII(
+      TargetTriple, getEffectiveVectorLibrary(LibraryOptions, CodeGenOpts));
+  FAM.registerPass([&] { return TargetLibraryAnalysis(TLII); });
 
   // Register all the basic analyses with the managers.
   PB.registerModuleAnalyses(MAM);
@@ -1367,10 +1377,10 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
   assert(OptLevelOrNone && "Invalid optimization level!");
   Conf.CGOptLevel = *OptLevelOrNone;
   Conf.OptLevel = CGOpts.OptimizationLevel;
-  initTargetOptions(CI, Diags, Conf.Options);
-  Conf.SampleProfile = std::move(SampleProfile);
   const cl::LibraryOptionsContext &LibraryOptions =
       M->getContext().getLibraryOptions();
+  initTargetOptions(CI, Diags, Conf.Options, LibraryOptions);
+  Conf.SampleProfile = std::move(SampleProfile);
   Conf.PTO.LoopUnrolling = CGOpts.UnrollLoops;
   Conf.PTO.LoopInterchange = CGOpts.InterchangeLoops;
   Conf.PTO.LoopFusion = CGOpts.FuseLoops;

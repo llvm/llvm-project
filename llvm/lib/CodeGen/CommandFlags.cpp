@@ -13,6 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/CodeGen/CommandFlags.h"
+#include "CodeGenOptions.h"
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/Statistic.h"
@@ -173,7 +174,8 @@ codegen::getTargetOptions(const cl::LibraryOptionsContext &LibraryOptions,
       valueOr(Opts.emulated_tls, TheTriple.hasDefaultEmulatedTLS());
   Options.EnableTLSDESC =
       valueOr(Opts.enable_tlsdesc, TheTriple.hasDefaultTLSDESC());
-  Options.VecLib = Opts.vector_library;
+  Options.VecLib = getExplicitVectorLibrary(LibraryOptions)
+                       .value_or(VectorLibrary::NoLibrary);
   Options.EmitStackSizeSection = Opts.stack_size_section;
   Options.EnableStaticDataPartitioning = Opts.partition_static_data_sections;
   Options.EmitAddrsig = Opts.addrsig;
@@ -442,4 +444,9 @@ int codegen::maybeSaveStatistics(const cl::LibraryOptionsContext &C,
 
   llvm::PrintStatisticsJSON(*StatsOS);
   return 0;
+}
+
+std::optional<VectorLibrary>
+codegen::getExplicitVectorLibrary(const cl::LibraryOptionsContext &C) {
+  return C.get<CodeGenOptions>().vector_library;
 }
