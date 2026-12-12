@@ -198,6 +198,7 @@ public:
   RISCV64TargetInfo(const llvm::Triple &Triple, const TargetOptions &Opts)
       : RISCVTargetInfo(Triple, Opts) {
     LongWidth = LongAlign = PointerWidth = PointerAlign = 64;
+    BitIntMaxAlign = 128;
     IntMaxType = Int64Type = SignedLong;
     resetDataLayout();
   }

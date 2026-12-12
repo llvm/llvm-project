@@ -907,6 +907,13 @@ RValue RISCVABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
 
   auto TInfo = getContext().getTypeInfoInChars(Ty);
 
+  // Arguments bigger than 2*XLEN bits are passed indirectly.
+  bool IsIndirect = TInfo.Width > 2 * SlotSize;
+  // Direct _BitInt arguments use their natural alignment even when the C type
+  // specifies a different alignment.
+  if (!IsIndirect && Ty->isBitIntType())
+    TInfo.Align = getContext().getTypeUnadjustedAlignInChars(Ty);
+
   // TODO: To be compatible with GCC's behaviors, we force arguments with
   // 2×XLEN-bit alignment and size at most 2×XLEN bits like `long long`,
   // `unsigned long long`, `double` and `__int128` to have XLEN-byte alignment
@@ -914,9 +921,6 @@ RValue RISCVABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
   // ratified.
   if (EABI)
     TInfo.Align = std::min(TInfo.Align, SlotSize);
-
-  // Arguments bigger than 2*Xlen bytes are passed indirectly.
-  bool IsIndirect = TInfo.Width > 2 * SlotSize;
 
   return emitVoidPtrVAArg(CGF, VAListAddr, Ty, IsIndirect, TInfo, SlotSize,
                           /*AllowHigherAlign=*/true, Slot);

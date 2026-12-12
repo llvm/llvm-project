@@ -3,6 +3,17 @@
 // RUN: %clang_cc1 -triple riscv32 -O2 -emit-llvm -o - %s | FileCheck %s --check-prefix=RISCV32
 // RUN: %clang_cc1 -triple riscv32 -fforce-enable-int128 -O2 -emit-llvm -o - %s | FileCheck %s --check-prefix=RISCV32_INT128
 
+typedef _BitInt(__riscv_xlen) single_slot_t;
+typedef _BitInt(__riscv_xlen + 1) register_pair_t;
+typedef _BitInt(2 * __riscv_xlen + 1) indirect_t;
+
+_Static_assert(sizeof(single_slot_t) == sizeof(void *), "");
+_Static_assert(_Alignof(single_slot_t) == sizeof(void *), "");
+_Static_assert(sizeof(register_pair_t) == 2 * sizeof(void *), "");
+_Static_assert(_Alignof(register_pair_t) == 2 * sizeof(void *), "");
+_Static_assert(sizeof(indirect_t) == 4 * sizeof(void *), "");
+_Static_assert(_Alignof(indirect_t) == 2 * sizeof(void *), "");
+
 // RISCV64-LABEL: define {{[^@]+}}@test_bitint_17_add_unsigned
 // RISCV64-SAME: (i17 noundef zeroext [[A:%.*]], i17 noundef zeroext [[B:%.*]]) local_unnamed_addr #[[ATTR0:[0-9]+]] {
 // RISCV64-NEXT:  entry:
@@ -344,15 +355,15 @@ _BitInt(77) test_bitint_77_add_default(_BitInt(77) a, _BitInt(77) b) {
 // BitInt(200) tests - requires BitInt larger than 128 bits support
 
 // RISCV64-LABEL: define {{[^@]+}}@test_bitint_200_add_unsigned
-// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 8 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], ptr nofreeobj noundef readonly align 8 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]], ptr nofreeobj noundef readonly align 8 captures(none) dead_on_return dereferenceable(32) [[TMP1:%.*]]) local_unnamed_addr #[[ATTR1:[0-9]+]] {
+// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 16 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], ptr nofreeobj noundef readonly align 16 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]], ptr nofreeobj noundef readonly align 16 captures(none) dead_on_return dereferenceable(32) [[TMP1:%.*]]) local_unnamed_addr #[[ATTR1:[0-9]+]] {
 // RISCV64-NEXT:  entry:
-// RISCV64-NEXT:    [[TMP2:%.*]] = load i256, ptr [[TMP0]], align 8, !tbaa [[TBAA10:![0-9]+]]
+// RISCV64-NEXT:    [[TMP2:%.*]] = load i256, ptr [[TMP0]], align 16, !tbaa [[TBAA10:![0-9]+]]
 // RISCV64-NEXT:    [[A:%.*]] = trunc i256 [[TMP2]] to i200
-// RISCV64-NEXT:    [[TMP3:%.*]] = load i256, ptr [[TMP1]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    [[TMP3:%.*]] = load i256, ptr [[TMP1]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    [[B:%.*]] = trunc i256 [[TMP3]] to i200
 // RISCV64-NEXT:    [[ADD:%.*]] = add i200 [[B]], [[A]]
 // RISCV64-NEXT:    [[STOREDV4:%.*]] = zext i200 [[ADD]] to i256
-// RISCV64-NEXT:    store i256 [[STOREDV4]], ptr [[AGG_RESULT]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    store i256 [[STOREDV4]], ptr [[AGG_RESULT]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    ret void
 //
 // RISCV32-LABEL: define {{[^@]+}}@test_bitint_200_add_unsigned
@@ -384,15 +395,15 @@ unsigned _BitInt(200) test_bitint_200_add_unsigned(unsigned _BitInt(200) a, unsi
 }
 
 // RISCV64-LABEL: define {{[^@]+}}@test_bitint_200_add_signed
-// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 8 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], ptr nofreeobj noundef readonly align 8 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]], ptr nofreeobj noundef readonly align 8 captures(none) dead_on_return dereferenceable(32) [[TMP1:%.*]]) local_unnamed_addr #[[ATTR1]] {
+// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 16 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], ptr nofreeobj noundef readonly align 16 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]], ptr nofreeobj noundef readonly align 16 captures(none) dead_on_return dereferenceable(32) [[TMP1:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // RISCV64-NEXT:  entry:
-// RISCV64-NEXT:    [[TMP2:%.*]] = load i256, ptr [[TMP0]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    [[TMP2:%.*]] = load i256, ptr [[TMP0]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    [[A:%.*]] = trunc i256 [[TMP2]] to i200
-// RISCV64-NEXT:    [[TMP3:%.*]] = load i256, ptr [[TMP1]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    [[TMP3:%.*]] = load i256, ptr [[TMP1]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    [[B:%.*]] = trunc i256 [[TMP3]] to i200
 // RISCV64-NEXT:    [[ADD:%.*]] = add nsw i200 [[B]], [[A]]
 // RISCV64-NEXT:    [[STOREDV4:%.*]] = sext i200 [[ADD]] to i256
-// RISCV64-NEXT:    store i256 [[STOREDV4]], ptr [[AGG_RESULT]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    store i256 [[STOREDV4]], ptr [[AGG_RESULT]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    ret void
 //
 // RISCV32-LABEL: define {{[^@]+}}@test_bitint_200_add_signed
@@ -424,15 +435,15 @@ signed _BitInt(200) test_bitint_200_add_signed(signed _BitInt(200) a, signed _Bi
 }
 
 // RISCV64-LABEL: define {{[^@]+}}@test_bitint_200_add_default
-// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 8 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], ptr nofreeobj noundef readonly align 8 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]], ptr nofreeobj noundef readonly align 8 captures(none) dead_on_return dereferenceable(32) [[TMP1:%.*]]) local_unnamed_addr #[[ATTR1]] {
+// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 16 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], ptr nofreeobj noundef readonly align 16 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]], ptr nofreeobj noundef readonly align 16 captures(none) dead_on_return dereferenceable(32) [[TMP1:%.*]]) local_unnamed_addr #[[ATTR1]] {
 // RISCV64-NEXT:  entry:
-// RISCV64-NEXT:    [[TMP2:%.*]] = load i256, ptr [[TMP0]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    [[TMP2:%.*]] = load i256, ptr [[TMP0]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    [[A:%.*]] = trunc i256 [[TMP2]] to i200
-// RISCV64-NEXT:    [[TMP3:%.*]] = load i256, ptr [[TMP1]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    [[TMP3:%.*]] = load i256, ptr [[TMP1]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    [[B:%.*]] = trunc i256 [[TMP3]] to i200
 // RISCV64-NEXT:    [[ADD:%.*]] = add nsw i200 [[B]], [[A]]
 // RISCV64-NEXT:    [[STOREDV4:%.*]] = sext i200 [[ADD]] to i256
-// RISCV64-NEXT:    store i256 [[STOREDV4]], ptr [[AGG_RESULT]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    store i256 [[STOREDV4]], ptr [[AGG_RESULT]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    ret void
 //
 // RISCV32-LABEL: define {{[^@]+}}@test_bitint_200_add_default
@@ -466,9 +477,9 @@ _BitInt(200) test_bitint_200_add_default(_BitInt(200) a, _BitInt(200) b) {
 // Float <-> BitInt(200) conversions
 
 // RISCV64-LABEL: define {{[^@]+}}@test_bitint_200_to_float
-// RISCV64-SAME: (ptr nofreeobj noundef readonly align 8 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]]) local_unnamed_addr #[[ATTR2:[0-9]+]] {
+// RISCV64-SAME: (ptr nofreeobj noundef readonly align 16 captures(none) dead_on_return dereferenceable(32) [[TMP0:%.*]]) local_unnamed_addr #[[ATTR2:[0-9]+]] {
 // RISCV64-NEXT:  entry:
-// RISCV64-NEXT:    [[TMP1:%.*]] = load i256, ptr [[TMP0]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    [[TMP1:%.*]] = load i256, ptr [[TMP0]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    [[I:%.*]] = trunc i256 [[TMP1]] to i200
 // RISCV64-NEXT:    [[CONV:%.*]] = sitofp i200 [[I]] to float
 // RISCV64-NEXT:    ret float [[CONV]]
@@ -495,11 +506,11 @@ float test_bitint_200_to_float(_BitInt(200) i) {
 }
 
 // RISCV64-LABEL: define {{[^@]+}}@test_float_to_bitint_200
-// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 8 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], float noundef [[F:%.*]]) local_unnamed_addr #[[ATTR3:[0-9]+]] {
+// RISCV64-SAME: (ptr dead_on_unwind noalias nofree writable writeonly sret(i256) align 16 captures(none) initializes((0, 32)) [[AGG_RESULT:%.*]], float noundef [[F:%.*]]) local_unnamed_addr #[[ATTR3:[0-9]+]] {
 // RISCV64-NEXT:  entry:
 // RISCV64-NEXT:    [[CONV:%.*]] = fptosi float [[F]] to i200
 // RISCV64-NEXT:    [[STOREDV:%.*]] = sext i200 [[CONV]] to i256
-// RISCV64-NEXT:    store i256 [[STOREDV]], ptr [[AGG_RESULT]], align 8, !tbaa [[TBAA10]]
+// RISCV64-NEXT:    store i256 [[STOREDV]], ptr [[AGG_RESULT]], align 16, !tbaa [[TBAA10]]
 // RISCV64-NEXT:    ret void
 //
 // RISCV32-LABEL: define {{[^@]+}}@test_float_to_bitint_200
