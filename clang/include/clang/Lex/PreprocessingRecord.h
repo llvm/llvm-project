@@ -42,7 +42,8 @@ class PreprocessingRecord;
 void *operator new(size_t bytes, clang::PreprocessingRecord &PR,
                    unsigned alignment = 8) noexcept;
 
-/// Frees memory allocated in a Clang preprocessing record.
+/// Matches placement new for a Clang preprocessing record. The record releases
+/// the storage when it is destroyed.
 void operator delete(void *ptr, clang::PreprocessingRecord &PR,
                      unsigned) noexcept;
 
@@ -404,9 +405,6 @@ class Token;
       return BumpAlloc.Allocate(Size, Align);
     }
 
-    /// Deallocate memory in the preprocessing record.
-    void Deallocate(void *Ptr) {}
-
     size_t getTotalMemory() const;
 
     SourceManager &getSourceManager() const { return SourceMgr; }
@@ -574,9 +572,7 @@ inline void *operator new(size_t bytes, clang::PreprocessingRecord &PR,
   return PR.Allocate(bytes, alignment);
 }
 
-inline void operator delete(void *ptr, clang::PreprocessingRecord &PR,
-                            unsigned) noexcept {
-  PR.Deallocate(ptr);
-}
+inline void operator delete(void *, clang::PreprocessingRecord &,
+                            unsigned) noexcept {}
 
 #endif // LLVM_CLANG_LEX_PREPROCESSINGRECORD_H
