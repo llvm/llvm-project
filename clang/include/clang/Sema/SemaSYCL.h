@@ -77,6 +77,9 @@ public:
   void CheckSYCLExternalFunctionDecl(FunctionDecl *FD);
   void CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD);
 
+  static bool isDynamicLocalMemoryDecl(const VarDecl *VD);
+  void CheckDynamicLocalMemoryDecl(VarDecl *VD);
+
   /// GetSYCLKernelInfoClassTemplate builds a class template used to pass SYCL
   /// kernel information in synthesized calls to SYCL runtime library functions.
   /// The class template has an unspecified name, is an incomplete class

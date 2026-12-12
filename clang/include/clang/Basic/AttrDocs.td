@@ -928,6 +928,19 @@ int [[clang::sycl_global]] gv;   // error: the top-level type has an address spa
 int [[clang::sycl_global]] *pgi; // ok; the address space qualifier is on the pointee type.
 ```
 
+An exception to the top-level type restriction is made for declarations of an
+`extern [[clang::sycl_local]]` array variable with unknown bound. Such variable
+declarations are mapped to the dynamically allocated local memory region
+for a kernel launch and are reserved for use by the SYCL implementation.
+Outside of a system header, such declarations are diagnosed with a warning
+which can be disabled with `-Wno-sycl-dynamic-local-memory-decl`. For example:
+
+```c++
+extern unsigned char [[clang::sycl_local]] dyn[];  // warning: refers to dynamic local memory.
+extern unsigned char [[clang::sycl_local]] sla[4]; // error: the array has a known bound.
+unsigned char [[clang::sycl_local]] la[] = {0};    // error: not declared extern.
+```
+
 Conversions between SYCL address space attributed types are permitted as
 follows.
 
