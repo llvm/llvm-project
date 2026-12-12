@@ -3373,6 +3373,55 @@ TEST(SignatureHelpTest, InsideArgument) {
   }
 }
 
+TEST(SignatureHelpTest, InsideComment) {
+  {
+    const auto Results = signatures(R"cpp(
+      void foo(int a, int b);
+      int main() { foo(1, /* ,^ */ 2); }
+    )cpp");
+    EXPECT_THAT(Results.signatures, IsEmpty());
+  }
+  {
+    const auto Results = signatures(R"cpp(
+      void foo(int a, int b);
+      int main() { foo(1,
+                       // ,^
+                       2);
+      }
+    )cpp");
+    EXPECT_THAT(Results.signatures, IsEmpty());
+  }
+
+  // Signature help must still show when cursor is next to comment.
+  {
+    const auto Results = signatures(R"cpp(
+      void foo(int a, int b);
+      int main() { foo(1, /*b=*/^ 2); }
+    )cpp");
+    EXPECT_THAT(Results.signatures,
+                ElementsAre(sig("foo([[int a]], [[int b]]) -> void")));
+    EXPECT_EQ(1, Results.activeParameter);
+  }
+  {
+    const auto Results = signatures(R"cpp(
+      void foo(int a, int b);
+      int main() { foo(1, ^/*b=*/ 2); }
+    )cpp");
+    EXPECT_THAT(Results.signatures,
+                ElementsAre(sig("foo([[int a]], [[int b]]) -> void")));
+    EXPECT_EQ(1, Results.activeParameter);
+  }
+  {
+    const auto Results = signatures(R"cpp(
+      void foo(const char *a, int b);
+      int main() { foo("// ^", 2); }
+    )cpp");
+    EXPECT_THAT(Results.signatures,
+                ElementsAre(sig("foo([[const char *a]], [[int b]]) -> void")));
+    EXPECT_EQ(0, Results.activeParameter);
+  }
+}
+
 TEST(SignatureHelpTest, ConstructorInitializeFields) {
   {
     const auto Results = signatures(R"cpp(

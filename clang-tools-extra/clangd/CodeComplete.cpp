@@ -40,6 +40,7 @@
 #include "support/Markup.h"
 #include "support/Threading.h"
 #include "support/ThreadsafeFS.h"
+#include "support/Token.h"
 #include "support/Trace.h"
 #include "clang/AST/Decl.h"
 #include "clang/AST/DeclBase.h"
@@ -1641,7 +1642,7 @@ public:
               .getLocWithOffset(1),
           SM, LangOpts);
       // Lex the token after the identifier suffix to determine NextTokenKind.
-      if (Token NextToken;
+      if (clang::Token NextToken;
           !Lexer::getRawToken(IdentifierSuffixEnd, NextToken, SM, LangOpts,
                               /*IgnoreWhiteSpace=*/true))
         NextTokenKind = NextToken.getKind();
@@ -2387,6 +2388,23 @@ CodeCompleteResult codeComplete(PathRef FileName, Position Pos,
                                     ParseInput});
 }
 
+// Return true if Offset is inside a comment in Code.
+static bool isInsideComment(const std::string &Code, size_t Offset) {
+  TokenStream Toks = lex(Code, genericLangOpts());
+  for (const Token &T : Toks.tokens()) {
+    if (T.Kind != tok::comment)
+      continue;
+    size_t Begin = T.Data - Code.data();
+    size_t End = Begin + T.Length;
+    // A line comment runs to the end of its line, so a cursor right at its
+    // end is still inside it. A block comment ends after the closing "*/".
+    bool IsLineComment = T.text().starts_with("//");
+    if (Offset > Begin && (Offset < End || (IsLineComment && Offset == End)))
+      return true;
+  }
+  return false;
+}
+
 SignatureHelp signatureHelp(PathRef FileName, Position Pos,
                             const PreambleData &Preamble,
                             const ParseInputs &ParseInput,
@@ -2396,6 +2414,8 @@ SignatureHelp signatureHelp(PathRef FileName, Position Pos,
     elog("Signature help position was invalid {0}", Offset.takeError());
     return SignatureHelp();
   }
+  if (isInsideComment(ParseInput.Contents, *Offset))
+    return SignatureHelp();
   SignatureHelp Result;
   clang::CodeCompleteOptions Options;
   Options.IncludeGlobals = false;
