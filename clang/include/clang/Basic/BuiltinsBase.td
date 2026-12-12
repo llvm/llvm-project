@@ -64,6 +64,11 @@ def UnevaluatedArguments : Attribute<"u">;
 // is required for a builtin.
 def FunctionWithBuiltinPrefix : Attribute<"F">;
 
+// This builtin is an alias for a fortified `__*_chk` libc function. It is
+// only available on targets whose libc provides the `_chk` functions (see
+// TargetInfo::hasFortifyChkFunctions).
+def FortifyChkFunction : Attribute<"k">;
+
 def FunctionWithoutBuiltinPrefix : Attribute<"f">;
 
 // const, but only when -fno-math-errno and FP exceptions are ignored.

@@ -252,6 +252,11 @@ class TargetBuiltins {
   unsigned NumTargetBuiltins = 0;
   unsigned NumAuxTargetBuiltins = 0;
 
+  /// Whether the target's libc provides the fortified `__*_chk` functions.
+  /// Builtins tagged with the FortifyChkFunction attribute are only
+  /// registered when this is true.
+  bool HasFortifyChkFunctions = true;
+
   /// Whether the builtin with \p ID is named \p Name.
   bool hasName(unsigned ID, llvm::StringRef Name) const;
 
@@ -270,6 +275,9 @@ public:
   }
 
   unsigned getNumTargetBuiltins() const { return NumTargetBuiltins; }
+
+  /// Whether the target's libc provides the fortified `__*_chk` functions.
+  bool hasFortifyChkFunctions() const { return HasFortifyChkFunctions; }
 
   /// Return the shard of the builtin with \p ID and its info.
   std::pair<const InfosShard &, const Info &>

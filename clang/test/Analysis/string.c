@@ -63,6 +63,14 @@
 # define BUILTIN(f) f
 #endif /* USE_BUILTINS */
 
+// Like BUILTIN, but for the __*_chk functions. AIX does not provide the
+// __builtin___*_chk builtins, so they are ordinary functions there.
+#if defined(USE_BUILTINS) && !defined(_AIX)
+# define BUILTIN_CHK(f) __builtin_ ## f
+#else
+# define BUILTIN_CHK(f) f
+#endif
+
 #define NULL 0
 typedef typeof(sizeof(int)) size_t;
 
@@ -368,7 +376,7 @@ void strnlen_at_actual_1(size_t limit) {
 
 #ifdef VARIANT
 
-#define __strcpy_chk BUILTIN(__strcpy_chk)
+#define __strcpy_chk BUILTIN_CHK(__strcpy_chk)
 char *__strcpy_chk(char *restrict s1, const char *restrict s2, size_t destlen);
 
 #define strcpy(a,b) __strcpy_chk(a,b,(size_t)-1)
@@ -447,7 +455,7 @@ char f(char ***c, int *i) {
 
 #ifdef VARIANT
 
-#define __stpcpy_chk BUILTIN(__stpcpy_chk)
+#define __stpcpy_chk BUILTIN_CHK(__stpcpy_chk)
 char *__stpcpy_chk(char *restrict s1, const char *restrict s2, size_t destlen);
 
 #define stpcpy(a,b) __stpcpy_chk(a,b,(size_t)-1)
@@ -488,7 +496,7 @@ void stpcpy_no_overflow(char *y) {
 
 #ifdef VARIANT
 
-#define __strcat_chk BUILTIN(__strcat_chk)
+#define __strcat_chk BUILTIN_CHK(__strcat_chk)
 char *__strcat_chk(char *restrict s1, const char *restrict s2, size_t destlen);
 
 #define strcat(a,b) __strcat_chk(a,b,(size_t)-1)
@@ -601,7 +609,7 @@ void strcat_too_big(char *dst, char *src) {
 
 #ifdef VARIANT
 
-#define __strncpy_chk BUILTIN(__strncpy_chk)
+#define __strncpy_chk BUILTIN_CHK(__strncpy_chk)
 char *__strncpy_chk(char *restrict s1, const char *restrict s2, size_t n, size_t destlen);
 
 #define strncpy(a,b,n) __strncpy_chk(a,b,n,(size_t)-1)
@@ -717,7 +725,7 @@ void strncpy_empty(void) {
 
 #ifdef VARIANT
 
-#define __strncat_chk BUILTIN(__strncat_chk)
+#define __strncat_chk BUILTIN_CHK(__strncat_chk)
 char *__strncat_chk(char *restrict s1, const char *restrict s2, size_t n, size_t destlen);
 
 #define strncat(a,b,c) __strncat_chk(a,b,c, (size_t)-1)
@@ -1757,11 +1765,13 @@ void memset29_plain_int_zero(void) {
   clang_analyzer_eval(x == 0); // expected-warning{{TRUE}}
 }
 
+#ifndef _AIX // AIX does not provide the __builtin___*_chk builtins.
 void test_memset_chk(void) {
   int x;
   __builtin___memset_chk(&x, 0, sizeof(x), __builtin_object_size(&x, 0));
   clang_analyzer_eval(x == 0); // expected-warning{{TRUE}}
 }
+#endif
 
 #ifndef SUPPRESS_OUT_OF_BOUND
 void strcpy_no_overflow_2(char *y) {
