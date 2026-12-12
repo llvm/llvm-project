@@ -103,9 +103,12 @@ add_entrypoint_object(
     libc.src.__support.CPP.algorithm
     libc.src.__support.CPP.new
     libc.src.__support.File.file
+    libc.src.__support.File.platform_file
+    libc.src.__support.File.platform_file_hdr
     libc.src.__support.alloc_checker
     libc.src.__support.libc_errno
     libc.src.__support.macros.null_check
+    libc.src.errno.errno
     libc.src.string.memory_utils.inline_memcpy
 )
 
@@ -117,13 +120,21 @@ add_entrypoint_object(
     fopencookie.h
   DEPENDS
     libc.hdr.errno_macros
+    libc.hdr.func.free
+    libc.hdr.stdint_proxy
     libc.hdr.stdio_macros
-    libc.hdr.types.off_t
-    libc.hdr.types.ssize_t
     libc.hdr.types.cookie_io_functions_t
     libc.hdr.types.FILE
+    libc.hdr.types.off_t
+    libc.hdr.types.ssize_t
     libc.src.__support.CPP.new
     libc.src.__support.File.file
+    libc.src.__support.File.platform_file
+    libc.src.__support.File.platform_file_hdr
+    libc.src.__support.alloc_checker
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.null_check
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(

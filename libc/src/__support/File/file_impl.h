@@ -7,14 +7,13 @@
 //===----------------------------------------------------------------------===//
 ///
 /// \file
-/// Implementation of a platform independent file data structure.
+/// Out-of-line method definitions for FileImpl<Platform>.
 ///
 //===----------------------------------------------------------------------===//
 
-#include "file.h"
+#ifndef LLVM_LIBC_SRC___SUPPORT_FILE_FILE_IMPL_H
+#define LLVM_LIBC_SRC___SUPPORT_FILE_FILE_IMPL_H
 
-#include "file_io_result.h"
-#include "file_mode.h"
 #include "hdr/errno_macros.h"
 #include "hdr/func/realloc.h"
 #include "hdr/stdint_proxy.h"
@@ -22,6 +21,7 @@
 #include "hdr/types/char32_t.h"
 #include "hdr/types/char8_t.h"
 #include "hdr/types/off_t.h"
+#include "hdr/types/size_t.h"
 #include "hdr/types/wchar_t.h"
 #include "hdr/types/wint_t.h"
 #include "hdr/wchar_macros.h"
@@ -29,6 +29,9 @@
 #include "src/__support/CPP/new.h"
 #include "src/__support/CPP/optional.h"
 #include "src/__support/CPP/span.h"
+#include "src/__support/File/file.h"
+#include "src/__support/File/file_io_result.h"
+#include "src/__support/File/file_mode.h"
 #include "src/__support/alloc-checker.h"
 #include "src/__support/error_or.h"
 #include "src/__support/libc_assert.h"
@@ -40,43 +43,90 @@
 #include "src/__support/wchar/wcrtomb.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 
-#include <stddef.h>
-
 namespace LIBC_NAMESPACE_DECL {
-File *File::list_all = nullptr;
-Mutex File::list_lock(/*timed=*/false, /*recursive=*/false, /*robust=*/false,
-                      /*pshared=*/false);
+
+template <typename Platform>
+FileImpl<Platform> *FileImpl<Platform>::list_all = nullptr;
+
+template <typename Platform>
+Mutex FileImpl<Platform>::list_lock(/*timed=*/false,
+                                    /*recursive=*/false,
+                                    /*robust=*/false,
+                                    /*pshared=*/false);
 
 // Adds a file to the global list of all open files.
-void File::add_file(File *f) {
-  File::list_lock.lock();
-  f->next = File::list_all;
+template <typename Platform> void FileImpl<Platform>::add_file(FileImpl *f) {
+  list_lock.lock();
+  f->next = list_all;
   f->prev = nullptr;
-  if (File::list_all != nullptr)
-    File::list_all->prev = f;
-  File::list_all = f;
-  File::list_lock.unlock();
+  if (list_all != nullptr)
+    list_all->prev = f;
+  list_all = f;
+  list_lock.unlock();
 }
 
 // Removes a file from the global list of all open files.
-void File::remove_file(File *f) {
-  File::list_lock.lock();
+template <typename Platform> void FileImpl<Platform>::remove_file(FileImpl *f) {
+  list_lock.lock();
   if (f->prev != nullptr)
     f->prev->next = f->next;
   if (f->next != nullptr)
     f->next->prev = f->prev;
-  if (File::list_all == f)
-    File::list_all = f->next;
+  if (list_all == f)
+    list_all = f->next;
   f->prev = nullptr;
   f->next = nullptr;
-  File::list_lock.unlock();
+  list_lock.unlock();
 }
 
-File *File::get_first_file() { return File::list_all; }
-void File::lock_list() { File::list_lock.lock(); }
-void File::unlock_list() { File::list_lock.unlock(); }
+template <typename Platform>
+FileImpl<Platform> *FileImpl<Platform>::get_first_file() {
+  return list_all;
+}
 
-FileIOResult File::write_unlocked(const void *data, size_t len) {
+template <typename Platform> void FileImpl<Platform>::lock_list() {
+  list_lock.lock();
+}
+
+template <typename Platform> void FileImpl<Platform>::unlock_list() {
+  list_lock.unlock();
+}
+
+template <typename Platform>
+FileIOResult CustomFileImpl<Platform>::write_dynamic(FileImpl<Platform> *f,
+                                                     const void *data,
+                                                     size_t len) {
+  return static_cast<CustomFileImpl<Platform> *>(f)->ops->write(f, data, len);
+}
+
+template <typename Platform>
+FileIOResult CustomFileImpl<Platform>::read_dynamic(FileImpl<Platform> *f,
+                                                    void *data, size_t len) {
+  return static_cast<CustomFileImpl<Platform> *>(f)->ops->read(f, data, len);
+}
+
+template <typename Platform>
+ErrorOr<off_t> CustomFileImpl<Platform>::seek_dynamic(FileImpl<Platform> *f,
+                                                      off_t offset,
+                                                      int whence) {
+  return static_cast<CustomFileImpl<Platform> *>(f)->ops->seek(f, offset,
+                                                               whence);
+}
+
+template <typename Platform>
+int CustomFileImpl<Platform>::close_dynamic(FileImpl<Platform> *f) {
+  auto *cf = static_cast<CustomFileImpl<Platform> *>(f);
+  int retval =
+      cf->get_dispatch_kind() == FileImpl<Platform>::DispatchKind::CUSTOM
+          ? cf->ops->close(f)
+          : Platform::close_handle(f);
+  if (cf->owns_file() && cf->ops->destroy != nullptr)
+    cf->ops->destroy(f);
+  return retval;
+}
+
+template <typename Platform>
+FileIOResult FileImpl<Platform>::write_unlocked(const void *data, size_t len) {
   switch (orientation) {
   case Orientation::WIDE:
     err = true;
@@ -90,7 +140,9 @@ FileIOResult File::write_unlocked(const void *data, size_t len) {
   return write_unlocked_impl(data, len);
 }
 
-FileIOResult File::write_unlocked_impl(const void *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::write_unlocked_impl(const void *data,
+                                                     size_t len) {
   if (!write_allowed()) {
     err = true;
     return {0, EBADF};
@@ -117,7 +169,9 @@ FileIOResult File::write_unlocked_impl(const void *data, size_t len) {
   __builtin_unreachable();
 }
 
-FileIOResult File::write_unlocked_nbf(const uint8_t *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::write_unlocked_nbf(const uint8_t *data,
+                                                    size_t len) {
   if (pos > 0) { // If the buffer is not empty
     // Flush the buffer
     const size_t write_size = pos;
@@ -137,7 +191,9 @@ FileIOResult File::write_unlocked_nbf(const uint8_t *data, size_t len) {
   return write_result;
 }
 
-FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::write_unlocked_fbf(const uint8_t *data,
+                                                    size_t len) {
   const size_t init_pos = pos;
   const size_t bufspace = bufsize - pos;
 
@@ -195,7 +251,6 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
     inline_memcpy(bufref.data(), remainder.data(), remainder.size());
     pos = static_cast<uint32_t>(remainder.size());
   } else {
-
     FileIOResult result =
         platform_write(this, remainder.data(), remainder.size());
     bytes_written = result.value;
@@ -211,7 +266,9 @@ FileIOResult File::write_unlocked_fbf(const uint8_t *data, size_t len) {
   return len;
 }
 
-FileIOResult File::write_unlocked_lbf(const uint8_t *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::write_unlocked_lbf(const uint8_t *data,
+                                                    size_t len) {
   constexpr uint8_t NEWLINE_CHAR = '\n';
   size_t last_newline = len;
   for (size_t i = len; i >= 1; --i) {
@@ -258,7 +315,8 @@ FileIOResult File::write_unlocked_lbf(const uint8_t *data, size_t len) {
   return len;
 }
 
-FileIOResult File::read_unlocked(void *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::read_unlocked(void *data, size_t len) {
   switch (orientation) {
   case Orientation::WIDE:
     err = true;
@@ -272,7 +330,8 @@ FileIOResult File::read_unlocked(void *data, size_t len) {
   return read_unlocked_impl(data, len);
 }
 
-FileIOResult File::read_unlocked_impl(void *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::read_unlocked_impl(void *data, size_t len) {
   if (!read_allowed()) {
     err = true;
     return {0, EBADF};
@@ -292,7 +351,8 @@ FileIOResult File::read_unlocked_impl(void *data, size_t len) {
   __builtin_unreachable();
 }
 
-size_t File::copy_data_from_buf(uint8_t *data, size_t len) {
+template <typename Platform>
+size_t FileImpl<Platform>::copy_data_from_buf(uint8_t *data, size_t len) {
   cpp::span<uint8_t> bufref(static_cast<uint8_t *>(buf), bufsize);
   cpp::span<uint8_t> dataref(static_cast<uint8_t *>(data), len);
 
@@ -312,8 +372,10 @@ size_t File::copy_data_from_buf(uint8_t *data, size_t len) {
   return available_data;
 }
 
-FileIOResult File::read_from_platform(uint8_t *dst, size_t min_bytes,
-                                      size_t max_bytes) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::read_from_platform(uint8_t *dst,
+                                                    size_t min_bytes,
+                                                    size_t max_bytes) {
   LIBC_ASSERT(min_bytes <= max_bytes);
   size_t total_read = 0;
   cpp::span<uint8_t> dstref(dst, max_bytes);
@@ -334,7 +396,8 @@ FileIOResult File::read_from_platform(uint8_t *dst, size_t min_bytes,
   return total_read;
 }
 
-FileIOResult File::read_unlocked_fbf(uint8_t *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::read_unlocked_fbf(uint8_t *data, size_t len) {
   // Read data from the buffer first.
   size_t available_data = copy_data_from_buf(data, len);
   if (available_data == len)
@@ -359,7 +422,8 @@ FileIOResult File::read_unlocked_fbf(uint8_t *data, size_t len) {
   return {available_data, result.error};
 }
 
-FileIOResult File::read_unlocked_nbf(uint8_t *data, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::read_unlocked_nbf(uint8_t *data, size_t len) {
   // Check whether there is a character in the ungetc buffer.
   size_t available_data = copy_data_from_buf(data, len);
   if (available_data == len)
@@ -372,11 +436,8 @@ FileIOResult File::read_unlocked_nbf(uint8_t *data, size_t len) {
   return {available_data + result.value, result.error};
 }
 
-int File::ungetc_unlocked(int c) {
-  // There is no meaning to unget if:
-  // 1. You are trying to push back EOF.
-  // 2. Read operations are not allowed on this file.
-  // 3. The previous operation was a write operation.
+template <typename Platform> int FileImpl<Platform>::ungetc_unlocked(int c) {
+  // Cannot push back EOF, on a non-readable file, or after a write.
   if (c == EOF || !read_allowed() || (prev_op == FileOp::WRITE))
     return EOF;
 
@@ -393,23 +454,15 @@ int File::ungetc_unlocked(int c) {
 
   cpp::span<uint8_t> bufref(static_cast<uint8_t *>(buf), bufsize);
   if (read_limit == 0) {
-    // If |read_limit| is zero, it can mean three things:
-    //   a. This file was just created.
-    //   b. The previous operation was a seek operation.
-    //   c. The previous operation was a read operation which emptied
-    //      the buffer.
-    // For all the above cases, we simply write |c| at the beginning
-    // of the buffer and bump |read_limit|. Note that |pos| will also
-    // be zero in this case, so we don't need to adjust it.
+    // When |read_limit| is zero (newly opened, after seek, or emptied read
+    // buffer), write |c| at the start of the buffer and bump |read_limit|
+    // while keeping |pos| at zero.
     bufref[0] = static_cast<unsigned char>(c);
     ++read_limit;
   } else {
-    // If |read_limit| is non-zero, it means that there is data in the buffer
-    // from a previous read operation. Which would also mean that |pos| is not
-    // zero. So, we decrement |pos| and write |c| in to the buffer at the new
-    // |pos|. If too many ungetc operations are performed without reads, it
-    // can lead to (pos == 0 but read_limit != 0). We will just error out in
-    // such a case.
+    // If |read_limit| is non-zero, there is unread data in the buffer from a
+    // previous read. Decrement |pos| and store |c| there; fail if no room
+    // remains before |pos|.
     if (pos == 0)
       return EOF;
     --pos;
@@ -417,12 +470,13 @@ int File::ungetc_unlocked(int c) {
   }
 
   prev_op = FileOp::READ;
-  eof = false; // There is atleast one character that can be read now.
+  eof = false; // There is at least one character that can be read now.
   err = false; // This operation was a success.
   return c;
 }
 
-ErrorOr<int> File::seek_unlocked(off_t offset, int whence) {
+template <typename Platform>
+ErrorOr<int> FileImpl<Platform>::seek_unlocked(off_t offset, int whence) {
   if (prev_op == FileOp::WRITE && pos > 0) {
     FileIOResult buf_result = platform_write(this, buf, pos);
     if (buf_result.has_error() || buf_result.value < pos) {
@@ -455,7 +509,8 @@ ErrorOr<int> File::seek_unlocked(off_t offset, int whence) {
   return 0;
 }
 
-ErrorOr<off_t> File::tell_unlocked() {
+template <typename Platform>
+ErrorOr<off_t> FileImpl<Platform>::tell_unlocked() {
   int seek_target = (eof || (mode.is_append() && prev_op == FileOp::WRITE))
                         ? SEEK_END
                         : SEEK_CUR;
@@ -477,7 +532,9 @@ ErrorOr<off_t> File::tell_unlocked() {
   return platform_offset;
 }
 
-ErrorOr<File::Position> File::get_pos_unlocked() {
+template <typename Platform>
+ErrorOr<typename FileImpl<Platform>::Position>
+FileImpl<Platform>::get_pos_unlocked() {
   auto pos_result = tell_unlocked();
   if (!pos_result.has_value())
     return Error(pos_result.error());
@@ -488,7 +545,8 @@ ErrorOr<File::Position> File::get_pos_unlocked() {
   };
 }
 
-ErrorOr<int> File::set_pos_unlocked(const Position &fpos) {
+template <typename Platform>
+ErrorOr<int> FileImpl<Platform>::set_pos_unlocked(const Position &fpos) {
   auto result = seek_unlocked(fpos.offset, SEEK_SET);
   if (!result.has_value())
     return Error(result.error());
@@ -497,7 +555,7 @@ ErrorOr<int> File::set_pos_unlocked(const Position &fpos) {
   return 0;
 }
 
-int File::flush_unlocked() {
+template <typename Platform> int FileImpl<Platform>::flush_unlocked() {
   if (prev_op == FileOp::WRITE && pos > 0) {
     FileIOResult buf_result = platform_write(this, buf, pos);
     if (buf_result.has_error() || buf_result.value < pos) {
@@ -522,7 +580,7 @@ int File::flush_unlocked() {
 // releases owned buffer memory, and calls platform_close to tear down the
 // underlying stream resource. Even if flushing fails, the stream is still
 // unlinked and closed per ISO C / POSIX.
-int File::close() {
+template <typename Platform> int FileImpl<Platform>::close() {
   int flush_err = 0;
   uint8_t *owned_buf = nullptr;
   {
@@ -564,7 +622,8 @@ int File::close() {
   return flush_err != 0 ? flush_err : close_err;
 }
 
-int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
+template <typename Platform>
+int FileImpl<Platform>::set_buffer(void *buffer, size_t size, int buffer_mode) {
   // We do not need to lock the file as this method should be called before
   // other operations are performed on the file.
   if (buffer != nullptr && size == 0)
@@ -616,7 +675,8 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
   return 0;
 }
 
-FileIOResult File::write_unlocked(const wchar_t *ws, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::write_unlocked(const wchar_t *ws, size_t len) {
   switch (orientation) {
   case Orientation::BYTE:
     err = true;
@@ -661,7 +721,8 @@ FileIOResult File::write_unlocked(const wchar_t *ws, size_t len) {
   return {written, 0};
 }
 
-FileIOResult File::read_unlocked(wchar_t *ws, size_t len) {
+template <typename Platform>
+FileIOResult FileImpl<Platform>::read_unlocked(wchar_t *ws, size_t len) {
   switch (orientation) {
   case Orientation::BYTE:
     err = true;
@@ -704,11 +765,9 @@ FileIOResult File::read_unlocked(wchar_t *ws, size_t len) {
   return {read_count, 0};
 }
 
-ErrorOr<wint_t> File::ungetwc_unlocked(wint_t wc) {
-  // There is no meaning to unget if:
-  // 1. You are trying to push back EOF.
-  // 2. Read operations are not allowed on this file.
-  // 3. The previous operation was a write operation.
+template <typename Platform>
+ErrorOr<wint_t> FileImpl<Platform>::ungetwc_unlocked(wint_t wc) {
+  // Cannot push back WEOF, on a non-readable file, or after a write.
   if (wc == WEOF || !read_allowed() || (prev_op == FileOp::WRITE))
     return WEOF;
   switch (orientation) {
@@ -752,3 +811,5 @@ ErrorOr<wint_t> File::ungetwc_unlocked(wint_t wc) {
 }
 
 } // namespace LIBC_NAMESPACE_DECL
+
+#endif // LLVM_LIBC_SRC___SUPPORT_FILE_FILE_IMPL_H
