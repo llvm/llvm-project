@@ -45,7 +45,7 @@
 "[LWG4022](https://wg21.link/LWG4022)","Ambiguity in the formatting of negative years with format specifier `%C`","2026-11 (Búzios)","","","[#247517](https://github.com/llvm/llvm-project/issues/247517)",""
 "[LWG4039](https://wg21.link/LWG4039)","§[ostream.formatted.print]: Inappropriate usage of `badbit` in definition of `vprint_unicode`/`vprint_nonunicode`","2026-11 (Búzios)","","","[#247518](https://github.com/llvm/llvm-project/issues/247518)",""
 "[LWG4055](https://wg21.link/LWG4055)","§[iterator.operations] `std::distance` is missing a precondition","2026-11 (Búzios)","","","[#247519](https://github.com/llvm/llvm-project/issues/247519)",""
-"[LWG4110](https://wg21.link/LWG4110)","`shared_ptr(nullptr_t, Deleter)` is overconstrained, breaking some sensible deleters","2026-11 (Búzios)","","","[#247520](https://github.com/llvm/llvm-project/issues/247520)",""
+"[LWG4110](https://wg21.link/LWG4110)","`shared_ptr(nullptr_t, Deleter)` is overconstrained, breaking some sensible deleters","2026-11 (Búzios)","{{Complete}}","19","[#247520](https://github.com/llvm/llvm-project/issues/247520)",""
 "[LWG4116](https://wg21.link/LWG4116)","`enumerate_view::`_`iterator`_ and `cartesian_product_view::`_`iterator`_ should not always provide `iterator_category`","2026-11 (Búzios)","","","[#247521](https://github.com/llvm/llvm-project/issues/247521)",""
 "[LWG4117](https://wg21.link/LWG4117)","`generator::`_`iterator`_ should provide `iterator_concept`","2026-11 (Búzios)","","","[#247522](https://github.com/llvm/llvm-project/issues/247522)",""
 "[LWG4138](https://wg21.link/LWG4138)","`is_within_lifetime` should mandate `is_object`","2026-11 (Búzios)","","","[#247523](https://github.com/llvm/llvm-project/issues/247523)",""
