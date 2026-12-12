@@ -508,8 +508,11 @@ static SectionKind getELFKindForNamedSection(StringRef Name, SectionKind K) {
 }
 
 static bool hasPrefix(StringRef SectionName, StringRef Prefix) {
+  // The LTO ModuleID marker is also a valid boundary after special section
+  // names such as .init_array.
   return SectionName.consume_front(Prefix) &&
-         (SectionName.empty() || SectionName[0] == '.');
+         (SectionName.empty() || SectionName[0] == '.' ||
+          SectionName.starts_with("^^"));
 }
 
 static unsigned getELFSectionType(StringRef Name, SectionKind K) {
