@@ -708,7 +708,9 @@ __cpp_lib_void_t                                        201411L <type_traits>
 // # define __cpp_lib_hardened_basic_string_view           202502L
 // # define __cpp_lib_hardened_bitset                      202502L
 // # define __cpp_lib_hardened_common_iterator             202506L
-// # define __cpp_lib_hardened_counted_iterator            202506L
+# if _LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && _LIBCPP_ASSERTION_SEMANTIC != _LIBCPP_ASSERTION_SEMANTIC_IGNORE
+#   define __cpp_lib_hardened_counted_iterator          202506L
+# endif
 // # define __cpp_lib_hardened_deque                       202502L
 // # define __cpp_lib_hardened_expected                    202502L
 // # define __cpp_lib_hardened_forward_list                202502L

@@ -8938,7 +8938,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && _LIBCPP_ASSERTION_SEMANTIC != _LIBCPP_ASSERTION_SEMANTIC_IGNORE)
 #    ifndef __cpp_lib_hardened_counted_iterator
 #      error "__cpp_lib_hardened_counted_iterator should be defined in c++26"
 #    endif
@@ -8947,7 +8947,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_hardened_counted_iterator
-#      error "__cpp_lib_hardened_counted_iterator should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_hardened_counted_iterator should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && _LIBCPP_ASSERTION_SEMANTIC != _LIBCPP_ASSERTION_SEMANTIC_IGNORE)' is not met!"
 #    endif
 #  endif
 
@@ -11741,7 +11741,7 @@
 #    endif
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && _LIBCPP_ASSERTION_SEMANTIC != _LIBCPP_ASSERTION_SEMANTIC_IGNORE)
 #    ifndef __cpp_lib_hardened_counted_iterator
 #      error "__cpp_lib_hardened_counted_iterator should be defined in c++29"
 #    endif
@@ -11750,7 +11750,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_hardened_counted_iterator
-#      error "__cpp_lib_hardened_counted_iterator should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_hardened_counted_iterator should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HARDENING_MODE != _LIBCPP_HARDENING_MODE_NONE && _LIBCPP_ASSERTION_SEMANTIC != _LIBCPP_ASSERTION_SEMANTIC_IGNORE)' is not met!"
 #    endif
 #  endif
 

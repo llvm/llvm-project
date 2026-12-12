@@ -275,7 +275,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_hardened_basic_string_view`                 | *unimplemented* |
 | `__cpp_lib_hardened_bitset`                            | *unimplemented* |
 | `__cpp_lib_hardened_common_iterator`                   | *unimplemented* |
-| `__cpp_lib_hardened_counted_iterator`                  | *unimplemented* |
+| `__cpp_lib_hardened_counted_iterator`                  | `202506L`       |
 | `__cpp_lib_hardened_deque`                             | *unimplemented* |
 | `__cpp_lib_hardened_expected`                          | *unimplemented* |
 | `__cpp_lib_hardened_forward_list`                      | *unimplemented* |
