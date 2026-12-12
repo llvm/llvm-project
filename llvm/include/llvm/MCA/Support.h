@@ -14,6 +14,7 @@
 #ifndef LLVM_MCA_SUPPORT_H
 #define LLVM_MCA_SUPPORT_H
 
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/MC/MCSchedule.h"
@@ -72,6 +73,15 @@ public:
   LLVM_ABI ReleaseAtCycles &operator+=(const ReleaseAtCycles &RHS);
 };
 
+/// Returns the bit width of the processor resource masks computed for \p SM.
+///
+/// All the processor resource masks of a scheduling model share the same bit
+/// width, so that they can be freely combined with bitwise operators. There is
+/// one bit for every processor resource declared by the model. The width is
+/// never smaller than 64 bits: models with up to 64 processor resources (i.e.
+/// most models) use single-word masks, which avoids heap allocations in APInt.
+LLVM_ABI unsigned getProcResourceMaskBitWidth(const MCSchedModel &SM);
+
 /// Populates vector Masks with processor resource masks.
 ///
 /// The number of bits set in a mask depends on the processor resource type.
@@ -94,19 +104,26 @@ public:
 ///
 /// Resource masks are used by the ResourceManager to solve set membership
 /// problems with simple bit manipulation operations.
+///
+/// Every mask is getProcResourceMaskBitWidth(SM) bits wide.
 LLVM_ABI void computeProcResourceMasks(const MCSchedModel &SM,
-                                       MutableArrayRef<uint64_t> Masks);
+                                       MutableArrayRef<APInt> Masks);
 
 #ifndef NDEBUG
 LLVM_ABI void dumpProcResourceMasks(const MCSchedModel &SM,
-                                    ArrayRef<uint64_t> Masks);
+                                    ArrayRef<APInt> Masks);
 #endif
+
+/// Returns a hexadecimal representation of processor resource mask \p Mask.
+///
+/// Masks whose value fits in 64 bits are formatted like format_hex(Mask, 16).
+LLVM_ABI std::string formatResourceMask(const APInt &Mask);
 
 // Returns the index of the highest bit set. For resource masks, the position of
 // the highest bit set can be used to construct a resource mask identifier.
-inline unsigned getResourceStateIndex(uint64_t Mask) {
-  assert(Mask && "Processor Resource Mask cannot be zero!");
-  return llvm::Log2_64(Mask);
+inline unsigned getResourceStateIndex(const APInt &Mask) {
+  assert(!Mask.isZero() && "Processor Resource Mask cannot be zero!");
+  return Mask.logBase2();
 }
 
 /// Compute the reciprocal block throughput from a set of processor resource

@@ -15,6 +15,7 @@
 #ifndef LLVM_MCA_INSTRUCTION_H
 #define LLVM_MCA_INSTRUCTION_H
 
+#include "llvm/ADT/APInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
@@ -452,17 +453,18 @@ struct InstrDesc {
   SmallVector<ReadDescriptor, 4> Reads;   // Implicit reads are at the end.
 
   // For every resource used by an instruction of this kind, this vector
-  // reports the number of "consumed cycles".
-  SmallVector<std::pair<uint64_t, ResourceUsage>, 4> Resources;
+  // reports the number of "consumed cycles". Resources are identified by their
+  // processor resource mask (see mca::computeProcResourceMasks).
+  SmallVector<std::pair<APInt, ResourceUsage>, 4> Resources;
 
   // A bitmask of used hardware buffers.
-  uint64_t UsedBuffers;
+  APInt UsedBuffers;
 
   // A bitmask of used processor resource units.
-  uint64_t UsedProcResUnits;
+  APInt UsedProcResUnits;
 
   // A bitmask of used processor resource groups.
-  uint64_t UsedProcResGroups;
+  APInt UsedProcResGroups;
 
   unsigned MaxLatency;
   // Number of MicroOps for this instruction.
@@ -630,7 +632,7 @@ class Instruction : public InstructionBase {
   // instruction at dispatch stage. In the absence of macro-fusion, this value
   // should always match the value of field `UsedBuffers` from the instruction
   // descriptor (see field InstrBase::Desc).
-  uint64_t UsedBuffers;
+  APInt UsedBuffers;
 
   // Critical register dependency.
   CriticalDependency CriticalRegDep;
@@ -641,7 +643,7 @@ class Instruction : public InstructionBase {
   // A bitmask of busy processor resource units.
   // This field is set to zero only if execution is not delayed during this
   // cycle because of unavailable pipeline resources.
-  uint64_t CriticalResourceMask;
+  APInt CriticalResourceMask;
 
   // True if this instruction has been optimized at register renaming stage.
   bool IsEliminated;
@@ -651,7 +653,8 @@ public:
       : InstructionBase(D, Opcode), Stage(IS_INVALID),
         CyclesLeft(UNKNOWN_CYCLES), RCUTokenID(0), LSUTokenID(0),
         UsedBuffers(D.UsedBuffers), CriticalRegDep(), CriticalMemDep(),
-        CriticalResourceMask(0), IsEliminated(false) {}
+        CriticalResourceMask(APInt::getZero(D.UsedBuffers.getBitWidth())),
+        IsEliminated(false) {}
 
   LLVM_ABI void reset();
 
@@ -659,9 +662,9 @@ public:
   unsigned getLSUTokenID() const { return LSUTokenID; }
   void setLSUTokenID(unsigned LSUTok) { LSUTokenID = LSUTok; }
 
-  uint64_t getUsedBuffers() const { return UsedBuffers; }
-  void setUsedBuffers(uint64_t Mask) { UsedBuffers = Mask; }
-  void clearUsedBuffers() { UsedBuffers = 0ULL; }
+  const APInt &getUsedBuffers() const { return UsedBuffers; }
+  void setUsedBuffers(const APInt &Mask) { UsedBuffers = Mask; }
+  void clearUsedBuffers() { UsedBuffers.clearAllBits(); }
 
   int getCyclesLeft() const { return CyclesLeft; }
 
@@ -709,8 +712,8 @@ public:
     CriticalMemDep = MemDep;
   }
 
-  uint64_t getCriticalResourceMask() const { return CriticalResourceMask; }
-  void setCriticalResourceMask(uint64_t ResourceMask) {
+  const APInt &getCriticalResourceMask() const { return CriticalResourceMask; }
+  void setCriticalResourceMask(const APInt &ResourceMask) {
     CriticalResourceMask = ResourceMask;
   }
 

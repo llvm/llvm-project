@@ -119,7 +119,7 @@ class Scheduler : public HardwareUnit {
   // It is updated every time the scheduler fails to issue an instruction from
   // the ready set due to unavailable pipeline resources.
   // Each bit of the mask represents an unavailable resource.
-  uint64_t BusyResourceUnits;
+  APInt BusyResourceUnits;
 
   // Counts the number of instructions in the pending set that were dispatched
   // during this cycle.
@@ -168,7 +168,8 @@ public:
 
   Scheduler(std::unique_ptr<ResourceManager> RM, LSUnitBase &Lsu,
             std::unique_ptr<SchedulerStrategy> SelectStrategy)
-      : LSU(Lsu), Resources(std::move(RM)), BusyResourceUnits(0),
+      : LSU(Lsu), Resources(std::move(RM)),
+        BusyResourceUnits(APInt::getZero(Resources->getResourceMaskBitWidth())),
         NumDispatchedToThePendingSet(0), HadTokenStall(false) {
     initializeStrategy(std::move(SelectStrategy));
   }
@@ -234,7 +235,7 @@ public:
   ///
   /// Only the most significant bit of the Mask is used by this method to
   /// identify the processor resource.
-  unsigned getResourceID(uint64_t Mask) const {
+  unsigned getResourceID(const APInt &Mask) const {
     return Resources->resolveResourceMask(Mask);
   }
 
@@ -257,7 +258,8 @@ public:
   /// Returns a mask of busy resources, and populates vector Insts with
   /// instructions that could not be issued to the underlying pipelines because
   /// not all pipeline resources were available.
-  LLVM_ABI uint64_t analyzeResourcePressure(SmallVectorImpl<InstRef> &Insts);
+  LLVM_ABI const APInt &
+  analyzeResourcePressure(SmallVectorImpl<InstRef> &Insts);
 
   // Returns true if the dispatch logic couldn't dispatch a full group due to
   // unavailable scheduler and/or LS resources.

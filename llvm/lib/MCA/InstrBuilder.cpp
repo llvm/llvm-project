@@ -46,11 +46,11 @@ InstrBuilder::InstrBuilder(const llvm::MCSubtargetInfo &sti,
 static void initializeUsedResources(InstrDesc &ID,
                                     const MCSchedClassDesc &SCDesc,
                                     const MCSubtargetInfo &STI,
-                                    ArrayRef<uint64_t> ProcResourceMasks) {
+                                    ArrayRef<APInt> ProcResourceMasks) {
   const MCSchedModel &SM = STI.getSchedModel();
 
   // Populate resources consumed.
-  using ResourcePlusCycles = std::pair<uint64_t, ResourceUsage>;
+  using ResourcePlusCycles = std::pair<APInt, ResourceUsage>;
   SmallVector<ResourcePlusCycles, 4> Worklist;
 
   // Track cycles contributed by resources that are in a "Super" relationship.
@@ -63,10 +63,11 @@ static void initializeUsedResources(InstrDesc &ID,
   // part of a group, and it is also used as the "Super" of other resources.
   // This map stores the number of cycles contributed by sub-resources that are
   // part of a "Super" resource. The key value is the "Super" resource mask ID.
-  DenseMap<uint64_t, unsigned> SuperResources;
+  DenseMap<APInt, unsigned> SuperResources;
 
   unsigned NumProcResources = SM.getNumProcResourceKinds();
-  APInt Buffers(NumProcResources, 0);
+  const unsigned MaskBitWidth = getProcResourceMaskBitWidth(SM);
+  APInt Buffers = APInt::getZero(MaskBitWidth);
 
   bool AllInOrderResources = true;
   bool AnyDispatchHazards = false;
@@ -85,7 +86,7 @@ static void initializeUsedResources(InstrDesc &ID,
       continue;
     }
 
-    uint64_t Mask = ProcResourceMasks[PRE->ProcResourceIdx];
+    const APInt &Mask = ProcResourceMasks[PRE->ProcResourceIdx];
     // Reservation station scaling preserves whether a size is -1, 0, or 1.
     const int BufferSize = PR.BufferSize;
     if (BufferSize < 0) {
@@ -99,7 +100,7 @@ static void initializeUsedResources(InstrDesc &ID,
     CycleSegment RCy(0, PRE->ReleaseAtCycle, false);
     Worklist.emplace_back(ResourcePlusCycles(Mask, ResourceUsage(RCy)));
     if (PR.SuperIdx) {
-      uint64_t Super = ProcResourceMasks[PR.SuperIdx];
+      const APInt &Super = ProcResourceMasks[PR.SuperIdx];
       SuperResources[Super] += PRE->ReleaseAtCycle;
     }
   }
@@ -109,18 +110,18 @@ static void initializeUsedResources(InstrDesc &ID,
   // Sort elements by mask popcount, so that we prioritize resource units over
   // resource groups, and smaller groups over larger groups.
   sort(Worklist, [](const ResourcePlusCycles &A, const ResourcePlusCycles &B) {
-    unsigned popcntA = llvm::popcount(A.first);
-    unsigned popcntB = llvm::popcount(B.first);
+    unsigned popcntA = A.first.popcount();
+    unsigned popcntB = B.first.popcount();
     if (popcntA < popcntB)
       return true;
     if (popcntA > popcntB)
       return false;
-    return A.first < B.first;
+    return A.first.ult(B.first);
   });
 
-  uint64_t UsedResourceUnits = 0;
-  uint64_t UsedResourceGroups = 0;
-  uint64_t UnitsFromResourceGroups = 0;
+  APInt UsedResourceUnits = APInt::getZero(MaskBitWidth);
+  APInt UsedResourceGroups = APInt::getZero(MaskBitWidth);
+  APInt UnitsFromResourceGroups = APInt::getZero(MaskBitWidth);
 
   // Remove cycles contributed by smaller resources, and check if there
   // are partially overlapping resource groups.
@@ -129,20 +130,20 @@ static void initializeUsedResources(InstrDesc &ID,
   for (unsigned I = 0, E = Worklist.size(); I < E; ++I) {
     ResourcePlusCycles &A = Worklist[I];
     if (!A.second.size()) {
-      assert(llvm::popcount(A.first) > 1 && "Expected a group!");
-      UsedResourceGroups |= llvm::bit_floor(A.first);
+      assert(A.first.popcount() > 1 && "Expected a group!");
+      UsedResourceGroups.setBit(getResourceStateIndex(A.first));
       continue;
     }
 
     ID.Resources.emplace_back(A);
-    uint64_t NormalizedMask = A.first;
+    APInt NormalizedMask = A.first;
 
-    if (llvm::popcount(A.first) == 1) {
+    if (A.first.popcount() == 1) {
       UsedResourceUnits |= A.first;
     } else {
       // Remove the leading 1 from the resource group mask.
-      NormalizedMask ^= llvm::bit_floor(NormalizedMask);
-      if (UnitsFromResourceGroups & NormalizedMask)
+      NormalizedMask.clearBit(getResourceStateIndex(NormalizedMask));
+      if (UnitsFromResourceGroups.intersects(NormalizedMask))
         ID.HasPartiallyOverlappingGroups = true;
 
       UnitsFromResourceGroups |= NormalizedMask;
@@ -151,9 +152,9 @@ static void initializeUsedResources(InstrDesc &ID,
 
     for (unsigned J = I + 1; J < E; ++J) {
       ResourcePlusCycles &B = Worklist[J];
-      if ((NormalizedMask & B.first) == NormalizedMask) {
+      if (NormalizedMask.isSubsetOf(B.first)) {
         B.second.CS.subtract(A.second.size() - SuperResources[A.first]);
-        if (llvm::popcount(B.first) > 1)
+        if (B.first.popcount() > 1)
           B.second.NumUnits++;
       }
     }
@@ -177,11 +178,12 @@ static void initializeUsedResources(InstrDesc &ID,
   // extra delay on top of the 2 cycles latency.
   // During those extra cycles, HWPort01 is not usable by other instructions.
   for (ResourcePlusCycles &RPC : ID.Resources) {
-    if (llvm::popcount(RPC.first) > 1 && !RPC.second.isReserved()) {
+    if (RPC.first.popcount() > 1 && !RPC.second.isReserved()) {
       // Remove the leading 1 from the resource group mask.
-      uint64_t Mask = RPC.first ^ llvm::bit_floor(RPC.first);
-      uint64_t MaxResourceUnits = llvm::popcount(Mask);
-      if (RPC.second.NumUnits > (unsigned)llvm::popcount(Mask)) {
+      APInt Mask = RPC.first;
+      Mask.clearBit(getResourceStateIndex(Mask));
+      unsigned MaxResourceUnits = Mask.popcount();
+      if (RPC.second.NumUnits > MaxResourceUnits) {
         RPC.second.setReserved();
         RPC.second.NumUnits = MaxResourceUnits;
       }
@@ -194,30 +196,34 @@ static void initializeUsedResources(InstrDesc &ID,
       if (SM.getProcResource(I)->BufferSize == -1)
         continue;
 
-      uint64_t Mask = ProcResourceMasks[I];
-      if (Mask != SR.first && ((Mask & SR.first) == SR.first))
+      const APInt &Mask = ProcResourceMasks[I];
+      if (Mask != SR.first && SR.first.isSubsetOf(Mask))
         Buffers.setBit(getResourceStateIndex(Mask));
     }
   }
 
-  ID.UsedBuffers = Buffers.getZExtValue();
-  ID.UsedProcResUnits = UsedResourceUnits;
-  ID.UsedProcResGroups = UsedResourceGroups;
+  ID.UsedBuffers = std::move(Buffers);
+  ID.UsedProcResUnits = std::move(UsedResourceUnits);
+  ID.UsedProcResGroups = std::move(UsedResourceGroups);
 
   LLVM_DEBUG({
-    for (const std::pair<uint64_t, ResourceUsage> &R : ID.Resources)
-      dbgs() << "\t\tResource Mask=" << format_hex(R.first, 16) << ", "
+    for (const std::pair<APInt, ResourceUsage> &R : ID.Resources)
+      dbgs() << "\t\tResource Mask=" << formatResourceMask(R.first) << ", "
              << "Reserved=" << R.second.isReserved() << ", "
              << "#Units=" << R.second.NumUnits << ", "
              << "cy=" << R.second.size() << '\n';
-    uint64_t BufferIDs = ID.UsedBuffers;
-    while (BufferIDs) {
-      uint64_t Current = BufferIDs & (-BufferIDs);
-      dbgs() << "\t\tBuffer Mask=" << format_hex(Current, 16) << '\n';
-      BufferIDs ^= Current;
+    APInt BufferIDs = ID.UsedBuffers;
+    while (!BufferIDs.isZero()) {
+      unsigned Current = BufferIDs.countr_zero();
+      dbgs() << "\t\tBuffer Mask="
+             << formatResourceMask(
+                    APInt::getOneBitSet(BufferIDs.getBitWidth(), Current))
+             << '\n';
+      BufferIDs.clearBit(Current);
     }
-    dbgs() << "\t\t Used Units=" << format_hex(ID.UsedProcResUnits, 16) << '\n';
-    dbgs() << "\t\tUsed Groups=" << format_hex(ID.UsedProcResGroups, 16)
+    dbgs() << "\t\t Used Units=" << formatResourceMask(ID.UsedProcResUnits)
+           << '\n';
+    dbgs() << "\t\tUsed Groups=" << formatResourceMask(ID.UsedProcResGroups)
            << '\n';
     dbgs() << "\t\tHasPartiallyOverlappingGroups="
            << ID.HasPartiallyOverlappingGroups << '\n';
@@ -522,7 +528,7 @@ Error InstrBuilder::verifyInstrDesc(const InstrDesc &ID,
   if (ID.NumMicroOps != 0)
     return ErrorSuccess();
 
-  bool UsesBuffers = ID.UsedBuffers;
+  bool UsesBuffers = !ID.UsedBuffers.isZero();
   bool UsesResources = !ID.Resources.empty();
   if (!UsesBuffers && !UsesResources)
     return ErrorSuccess();

@@ -79,7 +79,7 @@ bool InOrderIssueStage::isAvailable(const InstRef &IR) const {
 }
 
 static bool hasResourceHazard(const ResourceManager &RM, const InstRef &IR) {
-  if (RM.checkAvailability(IR.getInstruction()->getDesc())) {
+  if (!RM.checkAvailability(IR.getInstruction()->getDesc()).isZero()) {
     LLVM_DEBUG(dbgs() << "[E] Stall #" << IR << '\n');
     return true;
   }
@@ -239,11 +239,6 @@ llvm::Error InOrderIssueStage::tryIssue(InstRef &IR) {
   if (IS.isMemOp())
     LSU.onInstructionIssued(IR);
 
-  // Replace resource masks with valid resource processor IDs.
-  for (ResourceUse &Use : UsedResources) {
-    uint64_t Mask = Use.first.first;
-    Use.first.first = RM.resolveResourceMask(Mask);
-  }
   notifyInstructionIssued(IR, UsedResources);
 
   bool ShouldCarryOver = NumMicroOps > Bandwidth;
