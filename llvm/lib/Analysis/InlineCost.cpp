@@ -2819,7 +2819,7 @@ InlineResult CallAnalyzer::analyze() {
   // Check if the caller function is recursive itself.
   for (User *U : Caller->users()) {
     CallBase *Call = dyn_cast<CallBase>(U);
-    if (Call && Call->getFunction() == Caller) {
+    if (Call && !isa<IntrinsicInst>(Call) && Call->getFunction() == Caller) {
       IsCallerRecursive = true;
       break;
     }
