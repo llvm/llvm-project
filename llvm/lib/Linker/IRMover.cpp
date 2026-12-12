@@ -11,6 +11,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/IR/AutoUpgrade.h"
 #include "llvm/IR/Constants.h"
@@ -394,6 +395,8 @@ class IRLinker {
   Error linkModuleFlagsMetadata();
 
   void linkGlobalVariable(GlobalVariable &Dst, GlobalVariable &Src);
+  void mergeGlobalVariableDebugInfo(GlobalVariable &Dst,
+                                    const GlobalVariable &Src);
   Error linkFunctionBody(Function &Dst, Function &Src);
   void linkAliasAliasee(GlobalAlias &Dst, GlobalAlias &Src);
   void linkIFuncResolver(GlobalIFunc &Dst, GlobalIFunc &Src);
@@ -1070,11 +1073,47 @@ Error IRLinker::linkGlobalValueBody(GlobalValue &Dst, GlobalValue &Src) {
   return Error::success();
 }
 
+void IRLinker::mergeGlobalVariableDebugInfo(GlobalVariable &Dst,
+                                            const GlobalVariable &Src) {
+  // Skip appending globals. Each debug binding describes an input array
+  // that occupies only part of the concatenated result.
+  //
+  // Normally, there is no need to handle a bare declaration. But during
+  // ThinLTO importing, it can refer to storage emitted in another object.
+  if (Dst.hasAppendingLinkage() || (Dst.isDeclaration() && !IsPerformingImport))
+    return;
+
+  SmallVector<DIGlobalVariableExpression *, 1> SrcExprs, DstExprs;
+  Src.getDebugInfo(SrcExprs);
+  if (SrcExprs.empty())
+    return;
+
+  Dst.getDebugInfo(DstExprs);
+  SmallPtrSet<Metadata *, 4> Seen(DstExprs.begin(), DstExprs.end());
+  for (DIGlobalVariableExpression *Expr : SrcExprs) {
+    // A newly created declaration may already carry the source expression.
+    if (!Expr->getVariable()->isDefinition() || Seen.contains(Expr))
+      continue;
+
+    // For globals from SrcM, only use existing mappings to avoid pulling
+    // in dead debug scopes.
+    Metadata *Mapped = Expr;
+    if (Src.getParent() == SrcM.get())
+      Mapped = ValueMap.getMappedMD(Expr).value_or(nullptr);
+    if (Mapped && Seen.insert(Mapped).second)
+      Dst.addDebugInfo(cast<DIGlobalVariableExpression>(Mapped));
+  }
+}
+
 void IRLinker::flushRAUWWorklist() {
   for (const auto &Elem : RAUWWorklist) {
     GlobalValue *Old;
     Value *New;
     std::tie(Old, New) = Elem;
+
+    if (auto *OldGV = dyn_cast<GlobalVariable>(Old))
+      if (auto *NewGV = dyn_cast<GlobalVariable>(New->stripPointerCasts()))
+        mergeGlobalVariableDebugInfo(*NewGV, *OldGV);
 
     Old->replaceAllUsesWith(New);
     Old->eraseFromParent();
@@ -1585,6 +1624,13 @@ Error IRLinker::run() {
       if (NewGV) {
         NewGV->removeFromParent();
         DstM.insertGlobalVariable(NewGV);
+
+        // For an alias pointing to a separate copy of the source definition,
+        // keep the debug bindings on that copy.
+        if (Value *Indirect = IndirectSymbolValueMap.lookup(&GV);
+            Indirect && Indirect->stripPointerCasts() != NewGV)
+          continue;
+        mergeGlobalVariableDebugInfo(*NewGV, GV);
       }
     }
   }
