@@ -13,6 +13,7 @@
 !rec_Pair32 = !cir.struct<"Pair32" {data !s32i, data !s32i}>
 !rec_Triple = !cir.struct<"Triple" {data !s32i, data !s32i, data !s32i}>
 !rec_Outer = !cir.struct<"Outer" {data !s32i, data !rec_Triple}>
+!rec_TripleC = !cir.struct<class "TripleC" {data !s32i, data !s32i, data !s32i}>
 
 module attributes {
   dlti.dl_spec = #dlti.dl_spec<
@@ -165,6 +166,23 @@ module attributes {
   // CHECK-NEXT: %[[SLOT1:.*]] = cir.get_member %[[TMP]][1] {name = ""} : !cir.ptr<!rec_Outer> -> !cir.ptr<!rec_Triple>
   // CHECK-NEXT: cir.store %[[INNER]], %[[SLOT1]] : !rec_Triple, !cir.ptr<!rec_Triple>
   // CHECK-NEXT: cir.return
+
+  // A class-keyed record is split the same way.
+  cir.func @takes_triple_class(%arg0: !rec_TripleC) requires_call_conv_lowering {
+    cir.return
+  }
+
+  // CHECK: cir.func{{.*}} @takes_triple_class(%{{[^:]*}}: !s32i, %{{[^:]*}}: !s32i, %{{[^:]*}}: !s32i) {
+
+  cir.func @call_triple_class() requires_call_conv_lowering {
+    %0 = cir.alloca "t" align(4) : !cir.ptr<!rec_TripleC>
+    %1 = cir.load %0 : !cir.ptr<!rec_TripleC>, !rec_TripleC
+    cir.call @takes_triple_class(%1) : (!rec_TripleC) -> ()
+    cir.return
+  }
+
+  // CHECK: cir.func{{.*}} @call_triple_class() {
+  // CHECK: cir.call @takes_triple_class(%{{.*}}, %{{.*}}, %{{.*}}) : (!s32i, !s32i, !s32i) -> ()
 
   // A kernel scalar argument stays Direct: the AMDGPU_KERNEL convention is
   // routed to the kernel classifier and the signature is unchanged.
