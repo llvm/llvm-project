@@ -2182,8 +2182,9 @@ public:
   SourceLocation getBeginLoc() const { return getIdentLoc(); }
   SourceLocation getEndLoc() const LLVM_READONLY { return SubStmt->getEndLoc();}
 
-  /// Look through nested labels and return the first non-label statement; e.g.
-  /// if this is 'a:' in 'a: b: c: for(;;)', this returns the for loop.
+  /// Look through nested label-like statements and return the first other
+  /// statement; e.g. if this is 'a:' in 'a: default: b: for(;;)', this returns
+  /// the for loop.
   const Stmt *getInnermostLabeledStmt() const;
   Stmt *getInnermostLabeledStmt() {
     return const_cast<Stmt *>(
