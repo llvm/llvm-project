@@ -170,7 +170,7 @@ define void @dynamic(ptr %fadd_res, ptr %fma_res, ptr %ceil_res, ptr %minnum_res
 ; All FP results should store +0, and fcmp should store true (zext to 1),
 ; independently of float: ieee. %output_mul has normal inputs but a subnormal
 ; result, so it tests output flushing separately from input flushing.
-define void @f16_ftz(ptr %out) denormal_fpenv(preservesign, float: ieee) {
+define void @f16_ftz(ptr %out) denormal_fpenv(half: preservesign) {
 ; CHECK-LABEL: f16_ftz(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .b64 %rd<2>;
@@ -241,7 +241,7 @@ define void @f16_ftz(ptr %out) denormal_fpenv(preservesign, float: ieee) {
 ; Keep all six floating-point operations unfolded: the default dynamic
 ; mode applies to f16 despite float: ieee. ceil can produce 1 or +0, fcmp
 ; can produce false or true, and the other results can be subnormal or +0.
-define void @f16_dynamic(ptr %out) denormal_fpenv(dynamic, float: ieee) {
+define void @f16_dynamic(ptr %out) denormal_fpenv(half: dynamic) {
 ; CHECK-LABEL: f16_dynamic(
 ; CHECK:       {
 ; CHECK-NEXT:    .reg .pred %p<2>;
