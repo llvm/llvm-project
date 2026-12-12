@@ -724,35 +724,44 @@ lldb::ValueObjectSP lldb_private::python::SWIGBridge::LLDBSWIGPython_GetValueObj
   return valobj_sp;
 }
 
-/// A Python callable LLDB calls back from any thread, with the interpreter
-/// that owns it.
-struct LLDBSwigPythonCallback {
-  PyObject *callable;
-  int64_t interpreter;
-};
+/// Returns the baton for a Python callback: a StructuredPythonObject that
+/// holds \p callable, or null for None. On a null baton the callback returns
+/// without taking the GIL.
+static void *LLDBSwigPythonCreateCallbackBaton(PyObject *callable) {
+  if (callable == Py_None)
+    return nullptr;
+  return new StructuredPythonObject(Retain<PythonObject>(callable));
+}
 
 // For the LogOutputCallback functions
 static void LLDBSwigPythonCallPythonLogOutputCallback(const char *str,
                                                       void *baton) {
-  auto *callback = static_cast<LLDBSwigPythonCallback *>(baton);
-  if (callback->callable != Py_None) {
-    GIL gil(callback->interpreter);
-    PyObject *result = PyObject_CallFunction(callback->callable,
-                                             const_cast<char *>("s"), str);
+  if (auto *callback = static_cast<StructuredPythonObject *>(baton)) {
+    GIL gil(callback->GetInterpreter());
+    auto *callable = static_cast<PyObject *>(callback->GetValue());
+    if (!callable)
+      return;
+    PyObject *result =
+        PyObject_CallFunction(callable, const_cast<char *>("s"), str);
     Py_XDECREF(result);
   }
 }
 
 // For CommandPrintCallback functions
 static CommandReturnObjectCallbackResult LLDBSwigPythonCallPythonCommandPrintCallback(SBCommandReturnObject& result, void *callback_baton) {
-  auto *callback = static_cast<LLDBSwigPythonCallback *>(callback_baton);
-  GIL gil(callback->interpreter);
+  auto *callback = static_cast<StructuredPythonObject *>(callback_baton);
+  if (!callback)
+    return eCommandReturnObjectPrintCallbackSkipped;
+  GIL gil(callback->GetInterpreter());
+  if (!callback->GetValue())
+    return eCommandReturnObjectPrintCallbackSkipped;
 
   PyErr_Cleaner py_err_cleaner(true);
 
   PythonObject result_arg = SWIGBridge::ToSWIGWrapper(
       std::make_unique<SBCommandReturnObject>(result));
-  PythonCallable callable = Retain<PythonCallable>(callback->callable);
+  PythonCallable callable =
+      Retain<PythonCallable>(static_cast<PyObject *>(callback->GetValue()));
 
   if (!callable.IsValid())
     return eCommandReturnObjectPrintCallbackSkipped;
@@ -766,20 +775,24 @@ static CommandReturnObjectCallbackResult LLDBSwigPythonCallPythonCommandPrintCal
 // For DebuggerTerminateCallback functions
 static void LLDBSwigPythonCallPythonSBDebuggerTerminateCallback(lldb::user_id_t debugger_id,
                                                       void *baton) {
-  auto *callback = static_cast<LLDBSwigPythonCallback *>(baton);
-  if (callback->callable != Py_None) {
-    GIL gil(callback->interpreter);
-    PyObject *result = PyObject_CallFunction(
-        callback->callable, const_cast<char *>("l"), debugger_id);
+  if (auto *callback = static_cast<StructuredPythonObject *>(baton)) {
+    GIL gil(callback->GetInterpreter());
+    auto *callable = static_cast<PyObject *>(callback->GetValue());
+    if (!callable)
+      return;
+    PyObject *result =
+        PyObject_CallFunction(callable, const_cast<char *>("l"), debugger_id);
     Py_XDECREF(result);
   }
 }
 
 static bool LLDBSwigPythonCallPythonSBCommandInterpreterSetCommandOverrideCallback(void *baton, const char **argv) {
   bool ret_val = false;
-  auto *callback = static_cast<LLDBSwigPythonCallback *>(baton);
-  if (callback->callable != Py_None) {
-    GIL gil(callback->interpreter);
+  if (auto *callback = static_cast<StructuredPythonObject *>(baton)) {
+    GIL gil(callback->GetInterpreter());
+    auto *callable = static_cast<PyObject *>(callback->GetValue());
+    if (!callable)
+      return false;
     // Create a PyList of items since we're going to pass it to the callback as a tuple
     // of arguments.
     PyObject *py_argv = PyList_New(0);
@@ -790,7 +803,7 @@ static bool LLDBSwigPythonCallPythonSBCommandInterpreterSetCommandOverrideCallba
     }
 
     PyObject *result =
-        PyObject_CallObject(callback->callable, PyList_AsTuple(py_argv));
+        PyObject_CallObject(callable, PyList_AsTuple(py_argv));
     ret_val = result ? PyObject_IsTrue(result) : false;
     Py_XDECREF(result);
   }
@@ -800,8 +813,10 @@ static bool LLDBSwigPythonCallPythonSBCommandInterpreterSetCommandOverrideCallba
 static SBError LLDBSwigPythonCallLocateModuleCallback(
     void *callback_baton, const SBModuleSpec &module_spec_sb,
     SBFileSpec &module_file_spec_sb, SBFileSpec &symbol_file_spec_sb) {
-  auto *callback = static_cast<LLDBSwigPythonCallback *>(callback_baton);
-  GIL gil(callback->interpreter);
+  auto *callback = static_cast<StructuredPythonObject *>(callback_baton);
+  GIL gil(callback->GetInterpreter());
+  if (!callback->GetValue())
+    return SBError("The callback's Python interpreter has terminated.");
 
   PyErr_Cleaner py_err_cleaner(true);
   PythonObject module_spec_arg = SWIGBridge::ToSWIGWrapper(
@@ -811,7 +826,8 @@ static SBError LLDBSwigPythonCallLocateModuleCallback(
   PythonObject symbol_file_spec_arg = SWIGBridge::ToSWIGWrapper(
       std::make_unique<SBFileSpec>(symbol_file_spec_sb));
 
-  PythonCallable callable = Retain<PythonCallable>(callback->callable);
+  PythonCallable callable =
+      Retain<PythonCallable>(static_cast<PyObject *>(callback->GetValue()));
   if (!callable.IsValid()) {
     return SBError("The callback callable is not valid.");
   }

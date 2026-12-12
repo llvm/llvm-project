@@ -528,10 +528,8 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   // baton) nor can we just remove all traces of a callback, if we want to
   // revert to a file logging mechanism.
 
-  // Don't lose the callback reference
-  Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonLogOutputCallback;
-  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
+  $2 = LLDBSwigPythonCreateCallbackBaton($input);
 }
 
 %typemap(typecheck) (lldb::LogOutputCallback log_callback, void *baton) {
@@ -554,10 +552,8 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
   // baton) nor can we just remove all traces of a callback, if we want to
   // revert to a file logging mechanism.
 
-  // Don't lose the callback reference
-  Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonSBDebuggerTerminateCallback;
-  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
+  $2 = LLDBSwigPythonCreateCallbackBaton($input);
 }
 
 %typemap(typecheck) (lldb::SBDebuggerDestroyCallback destroy_callback, void *baton) {
@@ -575,10 +571,8 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
     SWIG_fail;
   }
 
-  // Don't lose the callback reference.
-  Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonCommandPrintCallback;
-  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
+  $2 = LLDBSwigPythonCreateCallbackBaton($input);
 }
 
 %typemap(typecheck) (lldb::SBCommandPrintCallback callback, void *baton) {
@@ -595,10 +589,8 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
     SWIG_fail;
   }
 
-  // Don't lose the callback reference.
-  Py_INCREF($input);
   $1 = LLDBSwigPythonCallPythonSBCommandInterpreterSetCommandOverrideCallback;
-  $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
+  $2 = LLDBSwigPythonCreateCallbackBaton($input);
 }
 %typemap(typecheck) (lldb::CommandOverrideCallback callback, void *baton) {
   $1 = $input == Py_None;
@@ -808,11 +800,8 @@ template <> bool SetNumberFromPyObject<double>(double &number, PyObject *obj) {
     // the object. But it should be almost zero impact since this method is
     // expected to be called only once.
 
-    // Don't lose the callback reference
-    Py_INCREF($input);
-
     $1 = LLDBSwigPythonCallLocateModuleCallback;
-    $2 = new LLDBSwigPythonCallback{$input, GetCurrentSubInterpreter()};
+    $2 = LLDBSwigPythonCreateCallbackBaton($input);
   }
 }
 
