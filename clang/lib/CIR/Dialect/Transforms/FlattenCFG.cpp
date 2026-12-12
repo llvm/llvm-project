@@ -1058,6 +1058,8 @@ public:
   static llvm::SmallVector<ExitDestination>
   groupExitsByDestination(llvm::ArrayRef<CleanupExit> exits) {
     auto sameDestination = [](mlir::Operation *a, mlir::Operation *b) {
+      // OperationName compares by identity, not by string, so this checks
+      // whether the two exits are different kinds of operation.
       if (a->getName() != b->getName())
         return false;
       auto gotoOp = dyn_cast<cir::GotoOp>(a);
@@ -1317,8 +1319,7 @@ public:
   // the operand's defining op to the dispatch block (for the operands in
   // \p sinkableOperands) or by storing to a temporary alloca and reloading it.
   // Several returns that share one path out of the cleanup all store to the
-  // same temporary, the way classic CodeGen routes every return through the
-  // return value slot.
+  // same temporary.
   void getReturnOpOperands(
       llvm::ArrayRef<mlir::Operation *> exitOps, mlir::Location loc,
       const llvm::SmallPtrSetImpl<mlir::Operation *> &sinkableOperands,
@@ -1887,7 +1888,7 @@ public:
     // branches to it, and no goto reaches it since it has no label. Counted as
     // an exit, it would give the scope a second destination and a needless
     // dispatch.
-    bool erasedDeadContinuation = false;
+    [[maybe_unused]] bool erasedDeadContinuation = false;
     for (mlir::Block &block : llvm::make_early_inc_range(
              llvm::drop_begin(cleanupOp.getBodyRegion()))) {
       if (block.hasNoPredecessors() && llvm::hasSingleElement(block) &&
@@ -1916,7 +1917,6 @@ public:
     assert((!exits.empty() || hasMustTailCall || erasedDeadContinuation) &&
            "cleanup scope body has no exit");
 #endif
-    (void)erasedDeadContinuation;
 
     // Collect non-nothrow calls and throws that need to be converted to
     // try_call/try_throw. A marker-only cleanup must not introduce an unwind
