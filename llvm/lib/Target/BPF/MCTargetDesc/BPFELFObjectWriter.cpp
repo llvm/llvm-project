@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "MCTargetDesc/BPFMCFixups.h"
 #include "MCTargetDesc/BPFMCTargetDesc.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/MC/MCELFObjectWriter.h"
@@ -38,18 +39,52 @@ BPFELFObjectWriter::BPFELFObjectWriter(uint8_t OSABI)
 unsigned BPFELFObjectWriter::getRelocType(const MCFixup &Fixup,
                                           const MCValue &Target,
                                           bool IsPCRel) const {
+  // Fixup.isPCRel() marks the fixups of call and jump instructions, whose
+  // operands are PC-relative by encoding. IsPCRel is set for those and also
+  // for a data fixup whose value is a difference against a symbol in the
+  // current section, such as `sym - .`, so the two can differ.
+
   // determine the type of the relocation
   switch (Fixup.getKind()) {
   default:
     llvm_unreachable("invalid fixup kind!");
   case FK_SecRel_8:
     // LD_imm64 instruction.
+    if (IsPCRel) {
+      reportError(Fixup.getLoc(), "unsupported PC-relative relocation");
+      return ELF::R_BPF_NONE;
+    }
     return ELF::R_BPF_64_64;
+  case FK_Data_1:
+    reportError(Fixup.getLoc(), "1-byte data relocations not supported");
+    return ELF::R_BPF_NONE;
+  case FK_Data_2:
+    if (!Fixup.isPCRel()) {
+      reportError(Fixup.getLoc(), "2-byte data relocations not supported");
+      return ELF::R_BPF_NONE;
+    }
+    [[fallthrough]];
+  case BPF::FK_BPF_PCRel_4:
+    // Jump instruction. BPF has no jump relocation, so the assembler must
+    // resolve the target, which ELF only allows for a local symbol.
+    reportError(Fixup.getLoc(),
+                "jump target must be a local label in the same section");
+    return ELF::R_BPF_NONE;
   case FK_Data_8:
+    if (IsPCRel) {
+      // BPF has no PC-relative data relocation. An absolute relocation would
+      // silently drop the subtraction.
+      reportError(Fixup.getLoc(), "unsupported PC-relative relocation");
+      return ELF::R_BPF_NONE;
+    }
     return ELF::R_BPF_64_ABS64;
   case FK_Data_4:
     if (Fixup.isPCRel()) // CALL instruction
       return ELF::R_BPF_64_32;
+    if (IsPCRel) {
+      reportError(Fixup.getLoc(), "unsupported PC-relative relocation");
+      return ELF::R_BPF_NONE;
+    }
     if (const auto *A = Target.getAddSym()) {
       const MCSymbol &Sym = *A;
 

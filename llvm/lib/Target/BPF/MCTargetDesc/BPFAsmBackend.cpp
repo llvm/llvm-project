@@ -14,6 +14,7 @@
 #include "llvm/MC/MCFixup.h"
 #include "llvm/MC/MCObjectWriter.h"
 #include "llvm/Support/EndianStream.h"
+#include "llvm/Support/MathExtras.h"
 #include <cassert>
 #include <cstdint>
 
@@ -36,6 +37,9 @@ public:
 
   bool writeNopData(raw_ostream &OS, uint64_t Count,
                     const MCSubtargetInfo *STI) const override;
+
+private:
+  void reportValueTooLarge(const MCFixup &Fixup, uint64_t Value, unsigned Size);
 };
 
 } // end anonymous namespace
@@ -64,20 +68,59 @@ bool BPFAsmBackend::writeNopData(raw_ostream &OS, uint64_t Count,
   return true;
 }
 
+void BPFAsmBackend::reportValueTooLarge(const MCFixup &Fixup, uint64_t Value,
+                                        unsigned Size) {
+  getContext().reportError(Fixup.getLoc(),
+                           "value of " + Twine(int64_t(Value)) +
+                               " is too large for field of " + Twine(Size) +
+                               (Size == 1 ? " byte" : " bytes"));
+}
+
 void BPFAsmBackend::applyFixup(const MCFragment &F, const MCFixup &Fixup,
                                const MCValue &Target, uint8_t *Data,
                                uint64_t Value, bool IsResolved) {
   maybeAddReloc(F, Fixup, Target, Value, IsResolved);
+  bool IsJump = (Fixup.getKind() == FK_Data_2 && Fixup.isPCRel()) ||
+                Fixup.getKind() == BPF::FK_BPF_PCRel_4;
+  // The object writer has reported an unresolved jump, and Value is then a
+  // relocation addend rather than a displacement.
+  if (IsJump && !IsResolved)
+    return;
+  bool IsData = (Fixup.getKind() == FK_Data_1 || Fixup.getKind() == FK_Data_2 ||
+                 Fixup.getKind() == FK_Data_4) &&
+                !Fixup.isPCRel();
+  // BPF ELF uses REL relocations, so the addend of an unresolved fixup is
+  // written to the field as well. The object writer has reported 1- and 2-byte
+  // data relocations. As on X86, the signedness of an unresolved fixup is
+  // unknown, so any magnitude that fits the field is accepted.
+  if (IsData && (IsResolved || Fixup.getKind() == FK_Data_4)) {
+    unsigned Bits = getFixupKindInfo(Fixup.getKind()).TargetSize;
+    if (IsResolved ? !isIntN(Bits, int64_t(Value)) && !isUIntN(Bits, Value)
+                   : !isUIntN(Bits, Value) && !isUIntN(Bits, -Value))
+      reportValueTooLarge(Fixup, Value, Bits / 8);
+  }
   if (Fixup.getKind() == FK_SecRel_8) {
     // The Value is 0 for global variables, and the in-section offset
     // for static variables. Write to the immediate field of the inst.
-    assert(Value <= UINT32_MAX);
+    // An unresolved value is the addend of an R_BPF_64_64 relocation, which
+    // libbpf adds to the symbol offset modulo 2^32. A resolved value is a
+    // constant, and its high word goes to the immediate of the second
+    // instruction, as BPFMCCodeEmitter writes a constant operand.
+    if (!IsResolved && !isUInt<32>(Value) && !isUInt<32>(-Value))
+      reportValueTooLarge(Fixup, Value, 4);
     support::endian::write<uint32_t>(Data + 4, static_cast<uint32_t>(Value),
                                      Endian);
+    if (IsResolved)
+      support::endian::write<uint32_t>(
+          Data + 12, static_cast<uint32_t>(Value >> 32), Endian);
   } else if (Fixup.getKind() == FK_Data_4 && !Fixup.isPCRel()) {
     support::endian::write<uint32_t>(Data, Value, Endian);
   } else if (Fixup.getKind() == FK_Data_8) {
     support::endian::write<uint64_t>(Data, Value, Endian);
+  } else if (Fixup.getKind() == FK_Data_2 && !Fixup.isPCRel()) {
+    support::endian::write<uint16_t>(Data, Value, Endian);
+  } else if (Fixup.getKind() == FK_Data_1) {
+    *Data = static_cast<uint8_t>(Value);
   } else if (Fixup.getKind() == FK_Data_4 && Fixup.isPCRel()) {
     Value = (uint32_t)((Value - 8) / 8);
     if (Endian == llvm::endianness::little) {
