@@ -35,6 +35,8 @@
 #include "llvm/CodeGen/CalcSpillWeights.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineBlockFrequencyInfo.h"
+#include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/RegisterPressure.h"
 #include "llvm/MC/MCSchedule.h"
@@ -3018,6 +3020,87 @@ void GCNPostScheduleDAGMILive::schedule() {
   }
 
   ScheduleDAGMI::schedule();
+
+  if (MF.getSubtarget<GCNSubtarget>().getGeneration() >= AMDGPUSubtarget::GFX12)
+    dropMovedLastUseHints();
+}
+
+static bool isLastUseScratchLoad(const MachineInstr &MI) {
+  if (!MI.mayLoad() || !MI.hasOneMemOperand())
+    return false;
+  const MachineMemOperand *MMO = *MI.memoperands_begin();
+  return (MMO->getFlags() & MOLastUse) &&
+         MMO->getAddrSpace() == AMDGPUAS::PRIVATE_ADDRESS;
+}
+
+// Whether \p MI may read memory that the scratch load \p LastUse reads.
+static bool mayReadSameScratch(const SIInstrInfo &TII,
+                               const MachineInstr &LastUse,
+                               const MachineInstr &MI) {
+  if (MI.hasOneMemOperand()) {
+    const MachineMemOperand *MMO = *MI.memoperands_begin();
+    unsigned AS = MMO->getAddrSpace();
+    if (MMO->isInvariant() ||
+        (AS != AMDGPUAS::PRIVATE_ADDRESS && AS != AMDGPUAS::FLAT_ADDRESS))
+      return false;
+  }
+  return !TII.areMemAccessesTriviallyDisjoint(MI, LastUse);
+}
+
+static void clearLastUse(MachineInstr &MI, const SIInstrInfo &TII) {
+  MachineFunction &MF = *MI.getMF();
+
+  if (MachineOperand *CPol = TII.getNamedOperand(MI, AMDGPU::OpName::cpol))
+    if ((CPol->getImm() & AMDGPU::CPol::TH) == AMDGPU::CPol::TH_LU)
+      CPol->setImm(CPol->getImm() & ~AMDGPU::CPol::TH);
+
+  MachineMemOperand *Old = *MI.memoperands_begin();
+  MachineMemOperand *New =
+      MF.getMachineMemOperand(Old, Old->getFlags() & ~MOLastUse);
+
+  // The bundle header carries copies of the memory operands of its members.
+  if (MI.isBundledWithPred()) {
+    MachineInstr &Header = *getBundleStart(MI.getIterator());
+    SmallVector<MachineMemOperand *, 4> HeaderMMOs(Header.memoperands());
+    replace(HeaderMMOs, Old, New);
+    Header.setMemRefs(MF, HeaderMMOs);
+  }
+  MI.setMemRefs(MF, New);
+}
+
+// Last use hints are valid in the original order, so only a pair of loads whose
+// order the scheduler swapped can invalidate one. Drop the hint of a last use
+// load moved above a load of the same memory, as it may drop that memory from
+// the cache.
+void GCNPostScheduleDAGMILive::dropMovedLastUseHints() {
+  // Last use hints are only set on loads from stack objects.
+  if (!MF.getFrameInfo().hasStackObjects())
+    return;
+
+  const SIInstrInfo &SII = *static_cast<const SIInstrInfo *>(TII);
+  SmallVector<std::pair<MachineInstr *, unsigned>, 4> LastUses;
+
+  for (MachineInstr &Top : make_range(begin(), end())) {
+    if (!Top.mayLoad())
+      continue;
+    const SUnit *SU = getSUnit(&Top);
+    if (!SU)
+      continue;
+    for (MachineInstr &MI :
+         make_range(Top.getIterator(), getBundleEnd(Top.getIterator()))) {
+      if (MI.isBundle() || !MI.mayLoad())
+        continue;
+      erase_if(LastUses, [&](const std::pair<MachineInstr *, unsigned> &LU) {
+        if (LU.second <= SU->NodeNum || !mayReadSameScratch(SII, *LU.first, MI))
+          return false;
+        LLVM_DEBUG(dbgs() << "Dropping last use hint: " << *LU.first);
+        clearLastUse(*LU.first, SII);
+        return true;
+      });
+      if (isLastUseScratchLoad(MI))
+        LastUses.push_back({&MI, SU->NodeNum});
+    }
+  }
 }
 
 void GCNPostScheduleDAGMILive::finalizeSchedule() {
