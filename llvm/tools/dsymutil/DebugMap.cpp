@@ -44,17 +44,23 @@ DebugMapObject::DebugMapObject(StringRef ObjectFilename,
 bool DebugMapObject::addSymbol(StringRef Name,
                                std::optional<uint64_t> ObjectAddress,
                                uint64_t LinkedAddress, uint32_t Size) {
-  if (Symbols.count(Name)) {
-    // Symbol was previously added.
-    return true;
+  SymbolMapping Mapping(ObjectAddress, LinkedAddress, Size);
+  auto [It, IsNewName] = Symbols.try_emplace(Name, Mapping);
+  DebugMapEntry *Entry = &*It;
+  if (!IsNewName) {
+    // A symbol with the same name was already added. Only keep this one if
+    // it has a different object address.
+    const DebugMapEntry *Known =
+        ObjectAddress ? lookupSymbol(Name, *ObjectAddress) : Entry;
+    if (Known)
+      return Known->getValue().BinaryAddress == LinkedAddress;
+    Entry = DebugMapEntry::create(Name, HomonymAllocator, Mapping);
+    Homonyms[{Entry->getKey(), *ObjectAddress}] = Entry;
   }
 
-  auto InsertResult = Symbols.insert(
-      std::make_pair(Name, SymbolMapping(ObjectAddress, LinkedAddress, Size)));
-
-  if (ObjectAddress && InsertResult.second)
-    AddressToMapping[*ObjectAddress] = &*InsertResult.first;
-  return InsertResult.second;
+  if (ObjectAddress)
+    AddressToMapping[*ObjectAddress] = Entry;
+  return true;
 }
 
 void DebugMapObject::setRelocationMap(dsymutil::RelocationMap &RM) {
@@ -69,10 +75,11 @@ void DebugMapObject::print(raw_ostream &OS) const {
   // deterministic output for testing).
   using Entry = std::pair<StringRef, SymbolMapping>;
   std::vector<Entry> Entries;
-  Entries.reserve(Symbols.getNumItems());
-  for (const auto &Sym : Symbols)
+  Entries.reserve(Symbols.getNumItems() + Homonyms.size());
+  for (const auto &Sym : symbols())
     Entries.push_back(std::make_pair(Sym.getKey(), Sym.getValue()));
-  llvm::sort(Entries, llvm::less_first());
+  // Keep symbols with the same name in the order they were added.
+  llvm::stable_sort(Entries, llvm::less_first());
   for (const auto &Sym : Entries) {
     if (Sym.second.ObjectAddress)
       OS << format("\t%016" PRIx64, uint64_t(*Sym.second.ObjectAddress));
@@ -103,6 +110,15 @@ DebugMapObject::lookupSymbol(StringRef SymbolName) const {
   if (Sym == Symbols.end())
     return nullptr;
   return &*Sym;
+}
+
+const DebugMapObject::DebugMapEntry *
+DebugMapObject::lookupSymbol(StringRef SymbolName,
+                             uint64_t ObjectAddress) const {
+  const DebugMapEntry *Entry = lookupSymbol(SymbolName);
+  if (!Entry || Entry->getValue().ObjectAddress == ObjectAddress)
+    return Entry;
+  return Homonyms.lookup({SymbolName, ObjectAddress});
 }
 
 const DebugMapObject::DebugMapEntry *
@@ -175,6 +191,7 @@ struct MappingTraits<dsymutil::DebugMapObject>::YamlDMO {
   std::string Filename;
   int64_t Timestamp = 0;
   uint8_t Type = MachO::N_OSO;
+  std::string InstallName;
   std::vector<dsymutil::DebugMapObject::YAMLSymbolMapping> Entries;
 };
 
@@ -192,6 +209,7 @@ void MappingTraits<dsymutil::DebugMapObject>::mapping(
   io.mapRequired("filename", Norm->Filename);
   io.mapOptional("timestamp", Norm->Timestamp);
   io.mapOptional("type", Norm->Type);
+  io.mapOptional("install-name", Norm->InstallName, std::string());
   io.mapRequired("symbols", Norm->Entries);
 }
 
@@ -282,11 +300,13 @@ MappingTraits<dsymutil::DebugMapObject>::YamlDMO::YamlDMO(
   Filename = Obj.Filename;
   Timestamp = sys::toTimeT(Obj.getTimestamp());
   Type = Obj.getType();
-  Entries.reserve(Obj.Symbols.size());
-  for (auto &Entry : Obj.Symbols)
+  InstallName = Obj.getInstallName().value_or("");
+  Entries.reserve(Obj.Symbols.size() + Obj.Homonyms.size());
+  for (auto &Entry : Obj.symbols())
     Entries.push_back(
         std::make_pair(std::string(Entry.getKey()), Entry.getValue()));
-  llvm::sort(Entries, llvm::less_first());
+  // Keep symbols with the same name in the order they were added.
+  llvm::stable_sort(Entries, llvm::less_first());
 }
 
 dsymutil::DebugMapObject
@@ -296,6 +316,10 @@ MappingTraits<dsymutil::DebugMapObject>::YamlDMO::denormalize(IO &IO) {
   StringMap<uint64_t> SymbolAddresses;
 
   sys::path::append(Path, Filename);
+
+  // An entry with an install name is a library. Its debug info comes from the
+  // library's dSYM and relocation map.
+  bool IsLib = !InstallName.empty();
 
   auto ObjectEntry = Ctxt.BinHolder.getObjectEntry(Path);
   if (!ObjectEntry) {
@@ -327,25 +351,56 @@ MappingTraits<dsymutil::DebugMapObject>::YamlDMO::denormalize(IO &IO) {
             consumeError(Name.takeError());
           continue;
         }
-        SymbolAddresses[*Name] = *AddressOrErr;
+        if (!IsLib ||
+            (*FlagsOrErr & (SymbolRef::SF_Global | SymbolRef::SF_Hidden))) {
+          SymbolAddresses[*Name] = *AddressOrErr;
+        } else {
+          // Multiple symbols of a library can have the same name. The name
+          // refers to the one with external linkage, or else the first one.
+          SymbolAddresses.try_emplace(*Name, *AddressOrErr);
+        }
       }
     }
   }
 
-  if (Path.ends_with(".dylib")) {
+  if (IsLib || Path.ends_with(".dylib")) {
     // FIXME: find a more resilient way
     Type = MachO::N_LIB;
   }
   dsymutil::DebugMapObject Res(Path, sys::toTimePoint(Timestamp), Type);
+
+  if (IsLib) {
+    // The relocation map is in Relocations/<arch>, next to the DWARF directory
+    // of the dSYM.
+    SmallString<256> RMPath =
+        sys::path::parent_path(sys::path::parent_path(Path));
+    sys::path::append(RMPath, "Relocations",
+                      Triple::getArchName(Ctxt.BinaryTriple.getArch(),
+                                          Ctxt.BinaryTriple.getSubArch()),
+                      sys::path::filename(Path) + ".yml");
+    auto RelocMapOrErr =
+        RelocationMap::parseYAMLRelocationMap(RMPath, Ctxt.PrependPath);
+    if (RelocMapOrErr) {
+      Res.setInstallName(InstallName);
+      Res.setRelocationMap(**RelocMapOrErr);
+    } else {
+      WithColor::warning() << RMPath << " cannot parse relocation map file: "
+                           << RelocMapOrErr.getError().message() << '\n';
+    }
+  }
 
   for (auto &Entry : Entries) {
     auto &Mapping = Entry.second;
     std::optional<uint64_t> ObjAddress;
     if (Mapping.ObjectAddress)
       ObjAddress = *Mapping.ObjectAddress;
-    auto AddressIt = SymbolAddresses.find(Entry.first);
-    if (AddressIt != SymbolAddresses.end())
-      ObjAddress = AddressIt->getValue();
+    // Symbols of a library can have the same name, so the object address in
+    // the debug map takes precedence over the lookup by name.
+    if (!IsLib || !ObjAddress) {
+      auto AddressIt = SymbolAddresses.find(Entry.first);
+      if (AddressIt != SymbolAddresses.end())
+        ObjAddress = AddressIt->getValue();
+    }
     Res.addSymbol(Entry.first, ObjAddress, Mapping.BinaryAddress, Mapping.Size);
   }
   return Res;

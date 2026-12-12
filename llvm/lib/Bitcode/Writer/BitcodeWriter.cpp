@@ -3151,15 +3151,8 @@ void ModuleBitcodeWriter::writeConstants(unsigned FirstVal, unsigned LastVal,
     } else if (const ConstantDataSequential *CDS =
                    dyn_cast<ConstantDataSequential>(C)) {
       Code = bitc::CST_CODE_DATA;
-      Type *EltTy = CDS->getElementType();
-      if (isa<IntegerType>(EltTy) || isa<ByteType>(EltTy)) {
-        for (uint64_t i = 0, e = CDS->getNumElements(); i != e; ++i)
-          Record.push_back(CDS->getElementAsInteger(i));
-      } else {
-        for (uint64_t i = 0, e = CDS->getNumElements(); i != e; ++i)
-          Record.push_back(
-              CDS->getElementAsAPFloat(i).bitcastToAPInt().getLimitedValue());
-      }
+      for (uint64_t i = 0, e = CDS->getNumElements(); i != e; ++i)
+        Record.push_back(CDS->getElementAsInteger(i));
     } else if (isa<ConstantAggregate>(C)) {
       Code = bitc::CST_CODE_AGGREGATE;
       for (const Value *Op : C->operands())

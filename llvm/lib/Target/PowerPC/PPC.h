@@ -39,7 +39,14 @@ class ModulePass;
   FunctionPass *createPPCCTRLoopsVerify();
 #endif
   FunctionPass *createPPCLoopInstrFormPrepPass(PPCTargetMachine &TM);
-  FunctionPass *createPPCTOCRegDepsPass();
+
+  class PPCTOCRegDepsPass : public RequiredPassInfoMixin<PPCTOCRegDepsPass> {
+  public:
+    PreservedAnalyses run(MachineFunction &MF,
+                          MachineFunctionAnalysisManager &MFAM);
+  };
+
+  FunctionPass *createPPCTOCRegDepsLegacyPass();
   FunctionPass *createPPCEarlyReturnPass();
   FunctionPass *createPPCVSXWACCCopyPass();
   FunctionPass *createPPCVSXFMAMutatePass();
@@ -80,7 +87,7 @@ class ModulePass;
   void initializePPCCTRLoopsVerifyPass(PassRegistry&);
 #endif
   void initializePPCLoopInstrFormPrepPass(PassRegistry&);
-  void initializePPCTOCRegDepsPass(PassRegistry&);
+  void initializePPCTOCRegDepsLegacyPass(PassRegistry &);
   void initializePPCEarlyReturnPass(PassRegistry&);
   void initializePPCVSXWACCCopyPass(PassRegistry &);
   void initializePPCVSXFMAMutatePass(PassRegistry&);

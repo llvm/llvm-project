@@ -63,7 +63,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCCTRLoopsVerifyPass(PR);
 #endif
   initializePPCLoopInstrFormPrepPass(PR);
-  initializePPCTOCRegDepsPass(PR);
+  initializePPCTOCRegDepsLegacyPass(PR);
   initializePPCEarlyReturnPass(PR);
   initializePPCVSXWACCCopyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
@@ -475,7 +475,7 @@ void PPCPassConfig::addPreRegAlloc() {
   if (getPPCTargetMachine().isPositionIndependent())
     addPass(createPPCTLSDynamicCallPass());
   if (CLOpts.extra_toc_reg_deps)
-    addPass(createPPCTOCRegDepsPass());
+    addPass(createPPCTOCRegDepsLegacyPass());
 }
 
 void PPCPassConfig::addPreSched2() {
