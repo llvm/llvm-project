@@ -21,6 +21,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopedHashTable.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringRef.h"
@@ -48,6 +49,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Metadata.h"
 #include "llvm/IR/PatternMatch.h"
+#include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Use.h"
 #include "llvm/IR/User.h"
 #include "llvm/IR/ValueHandle.h"
@@ -485,13 +487,18 @@ void llvm::simplifyLoopAfterUnroll(Loop *L, bool SimplifyIVs, LoopInfo *LI,
 // latches and !UnrollUniformWeights, this function just quickly hacks a few of
 // their probabilities to restore the original total loop body frequency.
 // Otherwise, it tries harder to determine less arbitrary probabilities.
+//
+// If FreqFraction < 1, the caller has removed a final conditional latch from
+// CondLatches and sets its probability itself, and the remaining latches must
+// produce only FreqFraction of the original total loop body frequency.
 static void fixProbContradiction(Loop *L, UnrollLoopOptions ULO,
                                  OptimizationRemarkEmitter *ORE,
                                  BranchProbability OriginalLoopProb,
                                  bool CompletelyUnroll,
                                  std::vector<unsigned> &IterCounts,
                                  const std::vector<BasicBlock *> &CondLatches,
-                                 std::vector<BasicBlock *> &CondLatchNexts) {
+                                 std::vector<BasicBlock *> &CondLatchNexts,
+                                 double FreqFraction = 1) {
   // Runtime unrolling is handled later in LoopUnroll not here.
   //
   // There are two scenarios in which LoopUnroll sets ProbUpdateRequired to true
@@ -546,7 +553,7 @@ static void fixProbContradiction(Loop *L, UnrollLoopOptions ULO,
     return;
 
   // FreqDesired is the frequency implied by the original loop probability.
-  double FreqDesired = 1 / (1 - OriginalLoopProb.toDouble());
+  double FreqDesired = FreqFraction / (1 - OriginalLoopProb.toDouble());
 
   // Get the probability at CondLatches[I].
   auto GetProb = [&](unsigned I) {
@@ -887,7 +894,224 @@ static void fixProbContradiction(Loop *L, UnrollLoopOptions ULO,
   // <https://github.com/llvm/llvm-project/pull/164799#issuecomment-3438681519>.
   // For now, we just let our corrected probabilities be less accurate in that
   // scenario.  Alternatively, we could refuse to correct probabilities at all
-  // in that scenario, but that seems worse.
+  // in that scenario, but that seems worse.  The one non-latch exit we do
+  // consider is a header exit that the trip count decides after complete
+  // unrolling: see fixProbContradictionAtFinalExit.
+}
+
+/// Returns the probability, under the branch weights of the innermost loop
+/// \p L, that an iteration entered at its header goes on to the next
+/// execution of the exiting block that the trip count decides: the latch, or,
+/// if \p CountedAtHeader, the header of the next iteration. \p Begin and \p End
+/// are the loop's blocks in reverse postorder. Returns std::nullopt if a block
+/// with several successors has no branch weights.
+static std::optional<double>
+getContinueProbability(const Loop *L, bool CountedAtHeader,
+                       LoopBlocksDFS::RPOIterator Begin,
+                       LoopBlocksDFS::RPOIterator End) {
+  const BasicBlock *Header = L->getHeader();
+  const BasicBlock *Latch = L->getLoopLatch();
+  // The probability of each successor of BB, normalised over the successors
+  // for which Keep is true.
+  auto SuccProbs = [&](const BasicBlock *BB, auto Keep)
+      -> std::optional<SmallVector<std::pair<const BasicBlock *, double>, 4>> {
+    const Instruction *Term = BB->getTerminator();
+    SmallVector<std::pair<const BasicBlock *, double>, 4> Probs;
+    if (Term->getNumSuccessors() == 0)
+      return Probs;
+    if (Term->getNumSuccessors() == 1) {
+      Probs.push_back({Term->getSuccessor(0), 1.0});
+      return Probs;
+    }
+    SmallVector<uint32_t, 4> Weights;
+    if (!extractBranchWeights(*Term, Weights))
+      return std::nullopt;
+    uint64_t Total = 0;
+    for (unsigned I = 0, E = Weights.size(); I != E; ++I)
+      if (Keep(Term->getSuccessor(I)))
+        Total += Weights[I];
+    if (Total == 0)
+      return std::nullopt;
+    for (unsigned I = 0, E = Weights.size(); I != E; ++I)
+      Probs.push_back({Term->getSuccessor(I), double(Weights[I]) / Total});
+    return Probs;
+  };
+
+  DenseMap<const BasicBlock *, double> Reach;
+  Reach[Header] = 1.0;
+  for (BasicBlock *BB : make_range(Begin, End)) {
+    if (BB == Latch)
+      continue;
+    // A header whose exit the trip count decides does not exit before the
+    // final iteration.
+    auto Probs = SuccProbs(BB, [&](const BasicBlock *Succ) {
+      return !(CountedAtHeader && BB == Header) || L->contains(Succ);
+    });
+    if (!Probs)
+      return std::nullopt;
+    const double R = Reach.lookup(BB);
+    for (auto [Succ, Prob] : *Probs)
+      if (L->contains(Succ))
+        Reach[Succ] += R * Prob;
+  }
+  double Continue = Reach.lookup(Latch);
+  if (CountedAtHeader) {
+    auto Probs = SuccProbs(Latch, [](const BasicBlock *) { return true; });
+    if (!Probs)
+      return std::nullopt;
+    double ToHeader = 0.0;
+    for (auto [Succ, Prob] : *Probs)
+      if (Succ == Header)
+        ToHeader += Prob;
+    Continue *= ToHeader;
+  }
+  return Continue;
+}
+
+/// After a complete unroll, the blocks of each iteration keep the branch
+/// weights of the original loop, which count all iterations together. The
+/// exit that the trip count decides (at the latch or the header) is always
+/// taken once the final iteration reaches it, so these weights can predict far
+/// more flow into it than the profile recorded. For example, a search whose
+/// counted exit (no element found) was never taken still reaches it in the
+/// final iteration with the probability of any iteration going on to the
+/// next. Inside a loop that never returns, that probability bounds the
+/// enclosing loop's estimated trip count, and with it every count derived from
+/// block frequencies.
+///
+/// Returns the factor by which to scale the flow into the final iteration's
+/// counted exiting block, so that its share of all executions of that block
+/// matches the recorded exit share, \p ExitWeight of \p Weight. Returns
+/// std::nullopt if the copied weights already agree with the profile, or
+/// predict fewer exits. \p TripCount is the number of unrolled iterations;
+/// \p L, \p CountedAtHeader, \p Begin and \p End are as for
+/// getContinueProbability.
+static std::optional<double>
+getFinalExitScale(const Loop *L, bool CountedAtHeader, unsigned TripCount,
+                  uint64_t ExitWeight, uint64_t Weight,
+                  LoopBlocksDFS::RPOIterator Begin,
+                  LoopBlocksDFS::RPOIterator End) {
+  if (TripCount < 2 || ExitWeight >= Weight)
+    return std::nullopt;
+  // A counted exit that was never taken stays never taken, whatever the other
+  // weights in the loop.
+  if (ExitWeight == 0)
+    return 0.0;
+  std::optional<double> ContinueProb =
+      getContinueProbability(L, CountedAtHeader, Begin, End);
+  if (!ContinueProb || *ContinueProb <= 0.0)
+    return std::nullopt;
+
+  // Under the copied weights, the counted exiting block executes in iteration
+  // K with a probability proportional to ContinueProb^K.
+  double Earlier = 0.0;
+  double Final = 1.0;
+  for (unsigned K = 1; K != TripCount; ++K) {
+    Earlier += Final;
+    Final *= *ContinueProb;
+  }
+
+  // Find Scale such that Scale * Final / (Earlier + Scale * Final) equals the
+  // recorded exit share.
+  const double ExitShare = double(ExitWeight) / double(Weight);
+  const double Scale = ExitShare * Earlier / ((1.0 - ExitShare) * Final);
+  if (!(Scale < 1.0))
+    return std::nullopt;
+  return Scale;
+}
+
+/// Scales by \p Scale the flow into \p Target from exiting blocks of \p L,
+/// keeping the weights of their exits. Blocks with a single successor are
+/// passed through to their predecessors, up to an iteration's header in
+/// \p Headers.
+static void scaleExitingEdgesInto(const Loop *L, BasicBlock *Target,
+                                  ArrayRef<BasicBlock *> Headers,
+                                  double Scale) {
+  SmallVector<BasicBlock *, 4> Worklist = {Target};
+  SmallPtrSet<BasicBlock *, 8> Visited;
+  while (!Worklist.empty()) {
+    BasicBlock *BB = Worklist.pop_back_val();
+    if (!Visited.insert(BB).second)
+      continue;
+    SmallSetVector<BasicBlock *, 4> Preds;
+    Preds.insert_range(predecessors(BB));
+    for (BasicBlock *Pred : Preds) {
+      if (!L->contains(Pred))
+        continue;
+      Instruction *Term = Pred->getTerminator();
+      if (Term->getNumSuccessors() == 1) {
+        if (!is_contained(Headers, Pred))
+          Worklist.push_back(Pred);
+        continue;
+      }
+      // Only rewrite exiting blocks. Elsewhere, the flow taken from the edge
+      // would move to another path in the loop instead of leaving it.
+      if (any_of(successors(Pred), [&](const BasicBlock *Succ) {
+            return Succ != BB && L->contains(Succ);
+          }))
+        continue;
+      SmallVector<uint32_t, 4> Weights;
+      if (!extractBranchWeights(*Term, Weights))
+        continue;
+      uint64_t ToBB = 0;
+      uint64_t Total = 0;
+      for (unsigned I = 0, E = Weights.size(); I != E; ++I) {
+        Total += Weights[I];
+        if (Term->getSuccessor(I) == BB)
+          ToBB += Weights[I];
+      }
+      const uint64_t ToExits = Total - ToBB;
+      if (ToBB == 0 || ToExits == 0)
+        continue;
+      // Keep the exits' weights, and give the edge into BB Scale times its
+      // probability: NewToBB / (NewToBB + ToExits) == Prob.
+      const double Prob = Scale * double(ToBB) / double(Total);
+      const double NewToBB = Prob * double(ToExits) / (1.0 - Prob);
+      for (unsigned I = 0, E = Weights.size(); I != E; ++I)
+        if (Term->getSuccessor(I) == BB)
+          Weights[I] = static_cast<uint32_t>(
+              std::round(NewToBB * Weights[I] / double(ToBB)));
+      setBranchWeights(*Term, Weights, hasBranchWeightOrigin(*Term));
+    }
+  }
+}
+
+/// Like fixProbContradiction, for a complete unroll whose trip count decides
+/// the header's exit while the latch takes other exits. The final conditional
+/// latch then continues only into the final iteration's header, which always
+/// exits, so set that latch's probability from the header exit's recorded
+/// share of header executions, \p FinalExitShare, and fix the remaining
+/// conditional latches to produce the rest of the original total loop body
+/// frequency.
+static void fixProbContradictionAtFinalExit(
+    Loop *L, UnrollLoopOptions ULO, OptimizationRemarkEmitter *ORE,
+    BranchProbability OriginalLoopProb, double FinalExitShare,
+    std::vector<unsigned> &IterCounts, std::vector<BasicBlock *> &CondLatches,
+    std::vector<BasicBlock *> &CondLatchNexts) {
+  auto *Final = cast<CondBrInst>(CondLatches.back()->getTerminator());
+  bool FinalFirstTargetIsNext = Final->getSuccessor(0) == CondLatchNexts.back();
+  unsigned FinalIters = IterCounts.back();
+  CondLatches.pop_back();
+  CondLatchNexts.pop_back();
+  IterCounts.pop_back();
+
+  // The final header is reached with frequency FinalExitShare * FreqDesired,
+  // and the FinalIters iterations after the final latch run that often.
+  double FreqDesired = 1 / (1 - OriginalLoopProb.toDouble());
+  double ReachDesired = FinalExitShare * FreqDesired;
+  fixProbContradiction(L, ULO, ORE, OriginalLoopProb,
+                       /*CompletelyUnroll=*/true, IterCounts, CondLatches,
+                       CondLatchNexts,
+                       std::max(0., 1 - FinalIters * FinalExitShare));
+
+  double Reach = 1;
+  for (auto [Latch, Next] : zip(CondLatches, CondLatchNexts)) {
+    auto *B = cast<CondBrInst>(Latch->getTerminator());
+    Reach *= getBranchProbability(B, B->getSuccessor(0) == Next).toDouble();
+  }
+  double Prob = Reach > 0 ? std::min(ReachDesired / Reach, 1.) : 0.;
+  setBranchProbability(Final, BranchProbability::getBranchProbability(Prob),
+                       FinalFirstTargetIsNext);
 }
 
 /// Unroll the given loop by Count. The loop must be in LCSSA form.  Unrolling
@@ -1172,6 +1396,43 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
   // Stash the DFS iterators before adding blocks to the loop.
   LoopBlocksDFS::RPOIterator BlockBegin = DFS.beginRPO();
   LoopBlocksDFS::RPOIterator BlockEnd = DFS.endRPO();
+
+  // After a complete unroll, the final iteration always takes the exit that the
+  // trip count decides, at the latch or, as in loops whose latch only takes
+  // early exits, at the header. Record that exit's share in the profile to
+  // correct the copied weights of the edges that lead to it.
+  std::optional<double> FinalExitScale;
+  std::optional<double> FinalExitShare;
+  bool CountedAtHeader = false;
+  if (CompletelyUnroll && L->isInnermost()) {
+    auto IsCounted = [&](BasicBlock *BB) {
+      auto Info = ExitInfos.find(BB);
+      return Info != ExitInfos.end() && Info->second.TripCount == ULO.Count;
+    };
+    BasicBlock *Counted = nullptr;
+    if (IsCounted(LatchBlock))
+      Counted = LatchBlock;
+    else if (IsCounted(Header))
+      Counted = Header;
+    uint64_t TrueWeight, FalseWeight;
+    if (Counted && extractBranchWeights(*Counted->getTerminator(), TrueWeight,
+                                        FalseWeight)) {
+      CountedAtHeader = Counted != LatchBlock;
+      uint64_t ExitWeight =
+          ExitInfos[Counted].ExitOnTrue ? TrueWeight : FalseWeight;
+      uint64_t Weight = TrueWeight + FalseWeight;
+      // If the latch still exits, fixProbContradiction sets the latch
+      // probabilities, so the final latch is fixed together with them.
+      if (CountedAtHeader && LatchIsExiting) {
+        if (Weight)
+          FinalExitShare = double(ExitWeight) / double(Weight);
+      } else {
+        FinalExitScale =
+            getFinalExitScale(L, CountedAtHeader, ULO.Count, ExitWeight, Weight,
+                              BlockBegin, BlockEnd);
+      }
+    }
+  }
 
   std::vector<BasicBlock*> UnrolledLoopBlocks = L->getBlocks();
 
@@ -1505,6 +1766,10 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
     }
   }
 
+  if (FinalExitScale)
+    scaleExitingEdgesInto(L, CountedAtHeader ? Headers.back() : Latches.back(),
+                          Headers, *FinalExitScale);
+
   DomTreeUpdater DTU(DT, DomTreeUpdater::UpdateStrategy::Lazy);
   DomTreeUpdater *DTUToUse = &DTU;
   if (ExitingBlocks.size() == 1 && ExitInfos.size() == 1) {
@@ -1584,8 +1849,14 @@ llvm::UnrollLoop(Loop *L, UnrollLoopOptions ULO, LoopInfo *LI,
 
   // Fix probabilities we contradicted above.
   if (ProbUpdateRequired) {
-    fixProbContradiction(L, ULO, ORE, OriginalLoopProb, CompletelyUnroll,
-                         IterCounts, CondLatches, CondLatchNexts);
+    if (FinalExitShare && !OriginalLoopProb.isOne() && !CondLatches.empty() &&
+        CondLatchNexts.back() == Headers.back())
+      fixProbContradictionAtFinalExit(L, ULO, ORE, OriginalLoopProb,
+                                      *FinalExitShare, IterCounts, CondLatches,
+                                      CondLatchNexts);
+    else
+      fixProbContradiction(L, ULO, ORE, OriginalLoopProb, CompletelyUnroll,
+                           IterCounts, CondLatches, CondLatchNexts);
   }
 
   // If there are partial reductions, create code in the exit block to compute
