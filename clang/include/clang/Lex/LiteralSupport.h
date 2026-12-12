@@ -35,8 +35,9 @@ class TargetInfo;
 class SourceManager;
 class LangOptions;
 
-/// Copy characters from Input to Buf, expanding any UCNs.
-void expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input);
+/// Append Input to Buf, expanding UCNs and, on the first expansion failure,
+/// appending the remaining input verbatim and returning false.
+bool expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input);
 
 /// Return true if the token corresponds to a function local predefined macro,
 /// which expands to a string literal, that can be concatenated with other

@@ -102,8 +102,6 @@ TokenStream cook(const TokenStream &Code, const LangOptions &LangOpts) {
       //  - they can appear in literals, but we need not unescape them now.
       //    We treat them as escape sequences when evaluating the literal.
       //  - comments are handled similarly to literals
-      // This is good fortune, because expandUCNs requires its input to be a
-      // reasonably valid identifier (e.g. without stray backslashes).
       if (Tok.Kind == tok::raw_identifier) {
         clang::expandUCNs(UCNBuffer, CleanBuffer);
         Text = UCNBuffer;

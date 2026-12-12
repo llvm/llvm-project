@@ -403,74 +403,69 @@ static unsigned ProcessCharEscape(
   return ResultChar;
 }
 
-static void appendCodePoint(unsigned Codepoint,
-                            llvm::SmallVectorImpl<char> &Str) {
-  char ResultBuf[4];
-  char *ResultPtr = ResultBuf;
-  if (llvm::ConvertCodePointToUTF8(Codepoint, ResultPtr))
-    Str.append(ResultBuf, ResultPtr);
+static bool tryExpandUCN(StringRef &Input, SmallVectorImpl<char> &Buf) {
+  StringRef Rest = Input;
+  auto AppendCodePoint = [&Buf, &Input, &Rest](uint32_t CodePoint) {
+    char Bytes[4];
+    char *End = Bytes;
+    if (!llvm::ConvertCodePointToUTF8(CodePoint, End))
+      return false;
+    Buf.append(Bytes, End);
+    Input = Rest;
+    return true;
+  };
+
+  StringRef Body;
+  if (Rest.starts_with("\\N{") || Rest.starts_with("\\u{")) {
+    size_t End = Rest.find('}');
+    if (End == StringRef::npos)
+      return false;
+    Body = Rest.take_front(End);
+    Rest = Rest.drop_front(End + 1);
+    if (Body.consume_front("\\N{")) {
+      auto Result = llvm::sys::unicode::nameToCodepointLooseMatching(Body);
+      if (!Result)
+        return false;
+      assert(Result->CodePoint != 0xFFFFFFFF);
+      return AppendCodePoint(Result->CodePoint);
+    }
+    // Skip the \u{
+    Body = Body.drop_front(3);
+  } else {
+    unsigned Length;
+    if (Rest.consume_front("\\u"))
+      Length = 4;
+    else if (Rest.consume_front("\\U"))
+      Length = 8;
+    else
+      return false;
+    if (Rest.size() < Length)
+      return false;
+    Body = Rest.take_front(Length);
+    Rest = Rest.drop_front(Length);
+  }
+
+  uint32_t CodePoint;
+  if (Body.getAsInteger(16, CodePoint))
+    return false;
+  return AppendCodePoint(CodePoint);
 }
 
-void clang::expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input) {
-  for (StringRef::iterator I = Input.begin(), E = Input.end(); I != E; ++I) {
-    if (*I != '\\') {
-      Buf.push_back(*I);
-      continue;
+bool clang::expandUCNs(SmallVectorImpl<char> &Buf, StringRef Input) {
+  while (!Input.empty()) {
+    StringRef Text = Input.take_front(Input.find('\\'));
+    Buf.append(Text.begin(), Text.end());
+    Input = Input.drop_front(Text.size());
+    if (Input.empty())
+      break;
+
+    // A token loaded from a PCH can refer to a spelling that has since changed.
+    if (!tryExpandUCN(Input, Buf)) {
+      Buf.append(Input.begin(), Input.end());
+      return false;
     }
-
-    ++I;
-    char Kind = *I;
-    ++I;
-
-    assert(Kind == 'u' || Kind == 'U' || Kind == 'N');
-    uint32_t CodePoint = 0;
-
-    if (Kind == 'u' && *I == '{') {
-      for (++I; *I != '}'; ++I) {
-        unsigned Value = llvm::hexDigitValue(*I);
-        assert(Value != -1U);
-        CodePoint <<= 4;
-        CodePoint += Value;
-      }
-      appendCodePoint(CodePoint, Buf);
-      continue;
-    }
-
-    if (Kind == 'N') {
-      assert(*I == '{');
-      ++I;
-      const auto *Delim = std::find(I, Input.end(), '}');
-      assert(Delim != Input.end());
-      StringRef Name(I, std::distance(I, Delim));
-      std::optional<llvm::sys::unicode::LooseMatchingResult> Res =
-          llvm::sys::unicode::nameToCodepointLooseMatching(Name);
-      assert(Res && "could not find a codepoint that was previously found");
-      CodePoint = Res->CodePoint;
-      assert(CodePoint != 0xFFFFFFFF);
-      appendCodePoint(CodePoint, Buf);
-      I = Delim;
-      continue;
-    }
-
-    unsigned NumHexDigits;
-    if (Kind == 'u')
-      NumHexDigits = 4;
-    else
-      NumHexDigits = 8;
-
-    assert(I + NumHexDigits <= E);
-
-    for (; NumHexDigits != 0; ++I, --NumHexDigits) {
-      unsigned Value = llvm::hexDigitValue(*I);
-      assert(Value != -1U);
-
-      CodePoint <<= 4;
-      CodePoint += Value;
-    }
-
-    appendCodePoint(CodePoint, Buf);
-    --I;
   }
+  return true;
 }
 
 bool clang::isFunctionLocalStringLiteralMacro(tok::TokenKind K,
@@ -1238,7 +1233,12 @@ NumericLiteralParser::NumericLiteralParser(StringRef TokSpelling,
   // "i", "if", and "il" are user-defined suffixes in C++1y.
   if (s != ThisTokEnd || isImaginary) {
     // FIXME: Don't bother expanding UCNs if !tok.hasUCN().
-    expandUCNs(UDSuffixBuf, StringRef(SuffixBegin, ThisTokEnd - SuffixBegin));
+    StringRef Suffix(SuffixBegin, ThisTokEnd - SuffixBegin);
+    if (!expandUCNs(UDSuffixBuf, Suffix)) {
+      Diags.Report(TokLoc, diag::err_lexing_numeric);
+      hadError = true;
+      return;
+    }
     if (isValidUDSuffix(LangOpts, UDSuffixBuf)) {
       if (!isImaginary) {
         // Any suffix pieces we might have parsed are actually part of the
