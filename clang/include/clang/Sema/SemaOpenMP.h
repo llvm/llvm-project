@@ -211,6 +211,10 @@ public:
   /// \param Init First part of the for loop.
   void ActOnOpenMPLoopInitialization(SourceLocation ForLoc, Stmt *Init);
 
+  /// Called on a 'continue' statement of the loop associated with the current
+  /// OpenMP loop directive.
+  void ActOnOpenMPLoopContinue(SourceLocation ContinueLoc);
+
   /// Called for metadirectives with user conditions that require runtime
   /// selection. \p Variants holds one complete directive (or the plain
   /// associated statement) per entry of \p TraitInfos.

@@ -211,6 +211,7 @@ private:
     bool LoopStart = false;
     bool BodyComplete = false;
     SourceLocation PrevScanLocation;
+    SmallVector<SourceLocation, 1> LoopContinueLocs;
     SourceLocation PrevOrderedLocation;
     SourceLocation InnerTeamsRegionLoc;
     /// Reference to the taskgroup task_reduction reference expression.
@@ -998,6 +999,21 @@ public:
   SourceLocation getParentScanDirectiveLoc() const {
     const SharingMapTy *Top = getSecondOnStackOrNull();
     return Top ? Top->PrevScanLocation : SourceLocation();
+  }
+  /// Return the location of the scan directive in the current region.
+  SourceLocation getScanDirectiveLoc() const {
+    const SharingMapTy *Top = getTopOfStackOrNull();
+    return Top ? Top->PrevScanLocation : SourceLocation();
+  }
+  /// Mark that the loop of the current region has a 'continue' statement.
+  void addLoopContinue(SourceLocation Loc) {
+    if (SharingMapTy *Top = getTopOfStackOrNull())
+      Top->LoopContinueLocs.push_back(Loc);
+  }
+  /// Return the 'continue' statements of the loop of the current region.
+  ArrayRef<SourceLocation> getLoopContinueLocs() const {
+    const SharingMapTy *Top = getTopOfStackOrNull();
+    return Top ? ArrayRef(Top->LoopContinueLocs) : ArrayRef<SourceLocation>();
   }
   /// Mark that parent region already has ordered directive.
   void setParentHasOrderedDirective(SourceLocation Loc) {
@@ -3177,6 +3193,16 @@ void SemaOpenMP::EndOpenMPDSABlock(Stmt *CurDirective) {
     if (!SemaRef.CurContext->isDependentContext())
       checkAllocateClauses(SemaRef, DSAStack, D->clauses());
     checkReductionClauses(SemaRef, DSAStack, D->clauses());
+  }
+
+  // A 'continue' of a loop with a scan directive branches out of the
+  // structured block sequence it is in.
+  if (SourceLocation ScanLoc = DSAStack->getScanDirectiveLoc();
+      ScanLoc.isValid()) {
+    for (SourceLocation Loc : DSAStack->getLoopContinueLocs()) {
+      Diag(Loc, diag::err_omp_scan_loop_continue);
+      Diag(ScanLoc, diag::note_omp_directive_here) << "scan";
+    }
   }
 
   DSAStack->pop();
@@ -10324,6 +10350,11 @@ void SemaOpenMP::ActOnOpenMPLoopInitialization(SourceLocation ForLoc,
     }
   }
   DSAStack->setAssociatedLoops(AssociatedLoops - 1);
+}
+
+void SemaOpenMP::ActOnOpenMPLoopContinue(SourceLocation ContinueLoc) {
+  assert(getLangOpts().OpenMP && "OpenMP is not active.");
+  DSAStack->addLoopContinue(ContinueLoc);
 }
 
 namespace {
