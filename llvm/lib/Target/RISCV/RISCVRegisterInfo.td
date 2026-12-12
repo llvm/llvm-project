@@ -423,6 +423,9 @@ def YGPRC : YGPRRegisterClass<(add (sequence "X%u_Y", 10, 15),
 defm BasePtrRegClass : PtrRegClassByHwMode<GPR, YGPRNoX0>;
 defm BasePtrCRegClass : PtrRegClassByHwMode<GPRC, YGPRC>;
 
+// The list of GPR registers not using with compressed instructions
+def GPRNoGPRC : GPRRegisterClass<(sub GPR, GPRC)>;
+
 // For indirect tail calls, we can't use callee-saved registers, as they are
 // restored to the saved value before the tail call, which would clobber a call
 // address. We shouldn't use x5 since that is a hint for to pop the return
