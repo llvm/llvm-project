@@ -950,7 +950,7 @@ define float @fadd_reduce_sqr_sum_varA_invalid3(float %a, float %b) {
 ; CHECK-NEXT:    ret float [[ADD]]
 ;
   %a_sq = fmul float %a, %a
-  %not_two_a = fmul float %a, 0x4000CCCCC0000000 ; 2.1
+  %not_two_a = fmul float %a, f0x40066666 ; 2.1
   %two_a_plus_b = fadd float %not_two_a, %b
   %mul = fmul float %two_a_plus_b, %b
   %add = fadd reassoc nsz float %mul, %a_sq
@@ -1039,7 +1039,7 @@ define float @fadd_reduce_sqr_sum_varB_invalid3(float %a, float %b) {
 ; CHECK-NEXT:    ret float [[ADD]]
 ;
   %a_b = fmul float %a, %b
-  %not_a_b_2 = fmul float %a_b, 0x4000CCCCC0000000 ; 2.1
+  %not_a_b_2 = fmul float %a_b, f0x40066666 ; 2.1
   %a_sq = fmul float %a, %a
   %b_sq = fmul float %b, %b
   %a_sq_b_sq = fadd float %a_sq, %b_sq
@@ -1114,7 +1114,7 @@ define float @fadd_reduce_sqr_sum_varB2_invalid2(float %a, float %b) {
 ; CHECK-NEXT:    [[ADD:%.*]] = fadd reassoc nsz float [[A_B_2]], [[A_SQ_B_SQ]]
 ; CHECK-NEXT:    ret float [[ADD]]
 ;
-  %not_a_2 = fmul float %a, 0x4000CCCCC0000000 ; 2.1
+  %not_a_2 = fmul float %a, f0x40066666 ; 2.1
   %a_b_2 = fmul float %not_a_2, %b
   %a_sq = fmul float %a, %a
   %b_sq = fmul float %b, %b

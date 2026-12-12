@@ -1150,7 +1150,7 @@ entry:
 
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
-  %max = phi float [ 0x7FF8000000000000, %entry ], [ %max.next, %loop ]
+  %max = phi float [ +qnan, %entry ], [ %max.next, %loop ]
   %gep.src = getelementptr inbounds nuw float, ptr %src, i64 %iv
   %l = load float, ptr %gep.src, align 4
   %cmp = fcmp ogt float %l, %max
@@ -1189,7 +1189,7 @@ entry:
 
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
-  %max = phi float [ 0x7FF8000000000000, %entry ], [ %max.next, %loop ]
+  %max = phi float [ +qnan, %entry ], [ %max.next, %loop ]
   %gep.src = getelementptr inbounds nuw float, ptr %src, i64 %iv
   %l = load float, ptr %gep.src, align 4
   %cmp = fcmp ugt float %l, %max

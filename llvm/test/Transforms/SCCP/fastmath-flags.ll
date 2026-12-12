@@ -183,7 +183,7 @@ bb2:
   br label %exit
 
 exit:
-  %p = phi float [ %a, %bb1 ], [ 0x7FF8000000000000, %bb2 ]
+  %p = phi float [ %a, %bb1 ], [ +qnan, %bb2 ]
   %r = fmul nnan nsz float %p, 0.000000e+00
   ret float %r
 }

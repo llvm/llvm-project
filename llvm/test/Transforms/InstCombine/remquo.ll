@@ -33,7 +33,7 @@ define float @remquo_f32_round(ptr %quo) {
 ; CHECK-NEXT:    ret float f0xBE4CCCC8
 ;
 entry:
-  %call = call float @remquof(float -5.000000e+00, float 0x3FE99999A0000000, ptr %quo)
+  %call = call float @remquof(float -5.000000e+00, float f0x3F4CCCCD, ptr %quo)
   ret float %call
 }
 

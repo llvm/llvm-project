@@ -31,7 +31,7 @@ define <8 x i32> @partial_load() {
   ret <8 x i32> %load
 }
 
-@constvec = internal constant <3 x float> <float 0xBFDA20BC40000000, float 0xBFE6A09EE0000000, float 0x3FE279A760000000>
+@constvec = internal constant <3 x float> <float f0xBED105E2, float f0xBF3504F7, float f0x3F13CD3B>
 
 ; This does an out of bounds load from the global constant
 define <3 x float> @load_vec3() {

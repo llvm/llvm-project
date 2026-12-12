@@ -26,7 +26,7 @@ define <8 x i16> @exact_256() {
 ; CHECK-LABEL: define <8 x i16> @exact_256() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 15360, i16 -17408, i16 0, i16 -32768, i16 31743, i16 -1025, i16 1024, i16 1>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.256(<8 x float> <float 1.0, float -1.0, float 0.0, float -0.0, float 65504.0, float -65504.0, float 0x3F10000000000000, float 0x3E70000000000000>, i32 0)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.256(<8 x float> <float 1.0, float -1.0, float 0.0, float -0.0, float 65504.0, float -65504.0, float f0x38800000, float f0x33800000>, i32 0)
   ret <8 x i16> %r
 }
 
@@ -115,7 +115,7 @@ define <8 x i16> @mxcsr_exact_256() {
 ; CHECK-LABEL: define <8 x i16> @mxcsr_exact_256() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 15360, i16 -17408, i16 0, i16 -32768, i16 31743, i16 -1025, i16 1024, i16 1>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.256(<8 x float> <float 1.0, float -1.0, float 0.0, float -0.0, float 65504.0, float -65504.0, float 0x3F10000000000000, float 0x3E70000000000000>, i32 7)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.256(<8 x float> <float 1.0, float -1.0, float 0.0, float -0.0, float 65504.0, float -65504.0, float f0x38800000, float f0x33800000>, i32 7)
   ret <8 x i16> %r
 }
 
@@ -141,7 +141,7 @@ define <8 x i16> @special_values() {
 ; CHECK-LABEL: define <8 x i16> @special_values() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 31744, i16 -1024, i16 32265, i16 -503, i16 0, i16 0, i16 0, i16 0>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float 0x7FF0000000000000, float 0xFFF0000000000000, float 0x7FF82468A0000000, float 0xFFF02468A0000000>, i32 0)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float +inf, float -inf, float +nan(0x12345), float -snan(0x12345)>, i32 0)
   ret <8 x i16> %r
 }
 
@@ -149,7 +149,7 @@ define <8 x i16> @extreme_nearest() {
 ; CHECK-LABEL: define <8 x i16> @extreme_nearest() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 31744, i16 -1024, i16 0, i16 -32768, i16 0, i16 0, i16 0, i16 0>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float 0x47EFFFFFE0000000, float 0xC7EFFFFFE0000000, float 0x3E60000000000000, float 0xBE60000000000000>, i32 0)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float f0x7F7FFFFF, float f0xFF7FFFFF, float f0x33000000, float f0xB3000000>, i32 0)
   ret <8 x i16> %r
 }
 
@@ -157,7 +157,7 @@ define <8 x i16> @extreme_down() {
 ; CHECK-LABEL: define <8 x i16> @extreme_down() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 31743, i16 -1024, i16 0, i16 -32767, i16 0, i16 0, i16 0, i16 0>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float 0x47EFFFFFE0000000, float 0xC7EFFFFFE0000000, float 0x3E60000000000000, float 0xBE60000000000000>, i32 1)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float f0x7F7FFFFF, float f0xFF7FFFFF, float f0x33000000, float f0xB3000000>, i32 1)
   ret <8 x i16> %r
 }
 
@@ -165,7 +165,7 @@ define <8 x i16> @extreme_up() {
 ; CHECK-LABEL: define <8 x i16> @extreme_up() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 31744, i16 -1025, i16 1, i16 -32768, i16 0, i16 0, i16 0, i16 0>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float 0x47EFFFFFE0000000, float 0xC7EFFFFFE0000000, float 0x3E60000000000000, float 0xBE60000000000000>, i32 2)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float f0x7F7FFFFF, float f0xFF7FFFFF, float f0x33000000, float f0xB3000000>, i32 2)
   ret <8 x i16> %r
 }
 
@@ -173,7 +173,7 @@ define <8 x i16> @extreme_zero() {
 ; CHECK-LABEL: define <8 x i16> @extreme_zero() {
 ; CHECK-NEXT:    ret <8 x i16> <i16 31743, i16 -1025, i16 0, i16 -32768, i16 0, i16 0, i16 0, i16 0>
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float 0x47EFFFFFE0000000, float 0xC7EFFFFFE0000000, float 0x3E60000000000000, float 0xBE60000000000000>, i32 3)
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.128(<4 x float> <float f0x7F7FFFFF, float f0xFF7FFFFF, float f0x33000000, float f0xB3000000>, i32 3)
   ret <8 x i16> %r
 }
 
@@ -193,7 +193,7 @@ define <8 x i16> @strict_256() strictfp {
 ; CHECK-NEXT:    [[R:%.*]] = call <8 x i16> @llvm.x86.vcvtps2ph.256(<8 x float> <float 1.000000e+00, float -1.000000e+00, float 0.000000e+00, float -0.000000e+00, float 6.550400e+04, float -6.550400e+04, float f0x38800000, float f0x33800000>, i32 4) #[[ATTR1]]
 ; CHECK-NEXT:    ret <8 x i16> [[R]]
 ;
-  %r = call <8 x i16> @llvm.x86.vcvtps2ph.256(<8 x float> <float 1.0, float -1.0, float 0.0, float -0.0, float 65504.0, float -65504.0, float 0x3F10000000000000, float 0x3E70000000000000>, i32 4) strictfp
+  %r = call <8 x i16> @llvm.x86.vcvtps2ph.256(<8 x float> <float 1.0, float -1.0, float 0.0, float -0.0, float 65504.0, float -65504.0, float f0x38800000, float f0x33800000>, i32 4) strictfp
   ret <8 x i16> %r
 }
 

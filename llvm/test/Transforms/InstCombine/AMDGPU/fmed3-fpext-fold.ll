@@ -559,7 +559,7 @@ define float @fmed3_f32_fpext_f16_unrepresentable_k0(half %arg1, half %arg2) #1 
 ;
   %arg1.ext = fpext half %arg1 to float
   %arg2.ext = fpext half %arg2 to float
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float 0x41f0000000000000, float %arg1.ext, float %arg2.ext)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float f0x4F800000, float %arg1.ext, float %arg2.ext)
   ret float %med3
 }
 
@@ -580,7 +580,7 @@ define float @fmed3_f32_fpext_f16_unrepresentable_k1(half %arg0, half %arg2) #1 
 ;
   %arg0.ext = fpext half %arg0 to float
   %arg2.ext = fpext half %arg2 to float
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %arg0.ext, float 0x41f0000000000000, float %arg2.ext)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %arg0.ext, float f0x4F800000, float %arg2.ext)
   ret float %med3
 }
 
@@ -601,7 +601,7 @@ define float @fmed3_f32_fpext_f16_unrepresentable_k2(half %arg0, half %arg1) #1 
 ;
   %arg0.ext = fpext half %arg0 to float
   %arg1.ext = fpext half %arg1 to float
-  %med3 = call float @llvm.amdgcn.fmed3.f32(float %arg0.ext, float %arg1.ext, float 0x41f0000000000000)
+  %med3 = call float @llvm.amdgcn.fmed3.f32(float %arg0.ext, float %arg1.ext, float f0x4F800000)
   ret float %med3
 }
 

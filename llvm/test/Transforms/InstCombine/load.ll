@@ -5,7 +5,7 @@ target datalayout = "e-m:e-p:64:64:64-i64:64-f80:128-n8:16:32:64-S128-ni:1"
 
 @X = constant i32 42		; <ptr> [#uses=2]
 @X2 = constant i32 47		; <ptr> [#uses=1]
-@Y = constant [2 x { i32, float }] [ { i32, float } { i32 12, float 1.000000e+00 }, { i32, float } { i32 37, float 0x3FF3B2FEC0000000 } ]		; <ptr> [#uses=2]
+@Y = constant [2 x { i32, float }] [ { i32, float } { i32 12, float 1.000000e+00 }, { i32, float } { i32 37, float f0x3F9D97F6 } ]		; <ptr> [#uses=2]
 @Z = constant [2 x { i32, float }] zeroinitializer		; <ptr> [#uses=1]
 
 @GLOBAL = internal constant [4 x i32] zeroinitializer

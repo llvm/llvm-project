@@ -481,15 +481,15 @@ if.end:
   br i1 %cmp1, label %if.end3, label %return
 
 if.end3:
-  %cmp4 = fcmp olt float %val, 0x3FC99999A0000000
+  %cmp4 = fcmp olt float %val, f0x3E4CCCCD
   br i1 %cmp4, label %return, label %if.end6
 
 if.end6:
-  %sub = fadd float %val, 0xBFB99999A0000000
+  %sub = fadd float %val, f0xBDCCCCCD
   br label %return
 
 return:
-  %retval.0 = phi float [ %sub, %if.end6 ], [ 0.000000e+00, %entry ], [ 0x3FB99999A0000000, %if.end ], [ 0.000000e+00, %if.end3 ]
+  %retval.0 = phi float [ %sub, %if.end6 ], [ 0.000000e+00, %entry ], [ f0x3DCCCCCD, %if.end ], [ 0.000000e+00, %if.end3 ]
   ret float %retval.0
 }
 

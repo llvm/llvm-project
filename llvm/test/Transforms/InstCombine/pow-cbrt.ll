@@ -15,7 +15,7 @@ define float @powf_intrinsic_third_fast(float %x) {
 ; CHECK-NEXT:    [[POW:%.*]] = call fast float @llvm.pow.f32(float [[X:%.*]], float f0x3EAAAAAB)
 ; CHECK-NEXT:    ret float [[POW]]
 ;
-  %pow = call fast float @llvm.pow.f32(float %x, float 0x3fd5555560000000)
+  %pow = call fast float @llvm.pow.f32(float %x, float f0x3EAAAAAB)
   ret float %pow
 }
 
@@ -33,7 +33,7 @@ define float @powf_intrinsic_third_approx(float %x) {
 ; CHECK-NEXT:    [[POW:%.*]] = call afn float @llvm.pow.f32(float [[X:%.*]], float f0x3EAAAAAB)
 ; CHECK-NEXT:    ret float [[POW]]
 ;
-  %pow = call afn float @llvm.pow.f32(float %x, float 0x3fd5555560000000)
+  %pow = call afn float @llvm.pow.f32(float %x, float f0x3EAAAAAB)
   ret float %pow
 }
 
@@ -51,7 +51,7 @@ define float @powf_libcall_third_fast(float %x) {
 ; CHECK-NEXT:    [[POW:%.*]] = call fast float @powf(float [[X:%.*]], float f0x3EAAAAAB)
 ; CHECK-NEXT:    ret float [[POW]]
 ;
-  %pow = call fast float @powf(float %x, float 0x3fd5555560000000)
+  %pow = call fast float @powf(float %x, float f0x3EAAAAAB)
   ret float %pow
 }
 
@@ -69,7 +69,7 @@ define float @powf_intrinsic_negthird_fast(float %x) {
 ; CHECK-NEXT:    [[POW:%.*]] = call fast float @llvm.pow.f32(float [[X:%.*]], float f0xBEAAAAAB)
 ; CHECK-NEXT:    ret float [[POW]]
 ;
-  %pow = call fast float @llvm.pow.f32(float %x, float 0xbfd5555560000000)
+  %pow = call fast float @llvm.pow.f32(float %x, float f0xBEAAAAAB)
   ret float %pow
 }
 
@@ -87,7 +87,7 @@ define float @powf_intrinsic_negthird_approx(float %x) {
 ; CHECK-NEXT:    [[POW:%.*]] = call afn float @llvm.pow.f32(float [[X:%.*]], float f0xBEAAAAAB)
 ; CHECK-NEXT:    ret float [[POW]]
 ;
-  %pow = call afn float @llvm.pow.f32(float %x, float 0xbfd5555560000000)
+  %pow = call afn float @llvm.pow.f32(float %x, float f0xBEAAAAAB)
   ret float %pow
 }
 
@@ -105,7 +105,7 @@ define float @powf_libcall_negthird_fast(float %x) {
 ; CHECK-NEXT:    [[POW:%.*]] = call fast float @powf(float [[X:%.*]], float f0xBEAAAAAB)
 ; CHECK-NEXT:    ret float [[POW]]
 ;
-  %pow = call fast float @powf(float %x, float 0xbfd5555560000000)
+  %pow = call fast float @powf(float %x, float f0xBEAAAAAB)
   ret float %pow
 }
 

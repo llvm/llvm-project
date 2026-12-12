@@ -199,7 +199,7 @@ define float @ret_canonicalize_ieee_constant_snan() denormal_fpenv(ieee|ieee) {
 ; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(snan inf zero sub norm) float @llvm.canonicalize.f32(float noundef +snan(0x80000)) #[[ATTR12]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
-  %call = call float @llvm.canonicalize.f32(float 0x7FF1000000000000)
+  %call = call float @llvm.canonicalize.f32(float +snan(0x80000))
   ret float %call
 }
 
@@ -299,7 +299,7 @@ define float @ret_canonicalize_daz_constant_snan() denormal_fpenv(preservesign) 
 ; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(snan inf zero sub norm) float @llvm.canonicalize.f32(float noundef +snan(0x80000)) #[[ATTR12]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
-  %call = call float @llvm.canonicalize.f32(float 0x7FF1000000000000)
+  %call = call float @llvm.canonicalize.f32(float +snan(0x80000))
   ret float %call
 }
 
@@ -399,7 +399,7 @@ define float @ret_canonicalize_dapz_constant_snan() denormal_fpenv(positivezero|
 ; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(snan inf zero sub norm) float @llvm.canonicalize.f32(float noundef +snan(0x80000)) #[[ATTR12]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
-  %call = call float @llvm.canonicalize.f32(float 0x7FF1000000000000)
+  %call = call float @llvm.canonicalize.f32(float +snan(0x80000))
   ret float %call
 }
 
@@ -499,7 +499,7 @@ define float @ret_canonicalize_dynamic_constant_snan() denormal_fpenv(dynamic) {
 ; CHECK-NEXT:    [[CALL:%.*]] = call noundef nofpclass(snan inf sub norm) float @llvm.canonicalize.f32(float noundef +snan(0x80000)) #[[ATTR12]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
-  %call = call float @llvm.canonicalize.f32(float 0x7FF1000000000000)
+  %call = call float @llvm.canonicalize.f32(float +snan(0x80000))
   ret float %call
 }
 

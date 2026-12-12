@@ -27,7 +27,7 @@ define float @fsub_nan_op0(float %x) {
 ; CHECK-LABEL: @fsub_nan_op0(
 ; CHECK-NEXT:    ret float +nan(0x3FF800)
 ;
-  %r = fsub float 0x7FFFFF0000000000, %x
+  %r = fsub float +nan(0x3FF800), %x
   ret float %r
 }
 
@@ -37,7 +37,7 @@ define float @fsub_nan_op1(float %x) {
 ; CHECK-LABEL: @fsub_nan_op1(
 ; CHECK-NEXT:    ret float +nan(0x80000)
 ;
-  %r = fsub float %x, 0x7FF1000000000000
+  %r = fsub float %x, +snan(0x80000)
   ret float %r
 }
 
@@ -45,7 +45,7 @@ define <2 x float> @fsub_nan_op1_vec(<2 x float> %x) {
 ; CHECK-LABEL: @fsub_nan_op1_vec(
 ; CHECK-NEXT:    ret <2 x float> <float +nan(0x80000), float -nan(0x80000)>
 ;
-  %r = fsub <2 x float> %x, <float 0x7FF1000000000000, float 0xFFF1000000000000>
+  %r = fsub <2 x float> %x, <float +snan(0x80000), float -snan(0x80000)>
   ret <2 x float> %r
 }
 
@@ -53,7 +53,7 @@ define <vscale x 1 x float> @fsub_nan_op1_scalable_vec_0(<vscale x 1 x float> %x
 ; CHECK-LABEL: @fsub_nan_op1_scalable_vec_0(
 ; CHECK-NEXT:    ret <vscale x 1 x float> splat (float +nan(0x80000))
 ;
-  %r = fsub <vscale x 1 x float> %x, splat (float 0x7FF1000000000000)
+  %r = fsub <vscale x 1 x float> %x, splat (float +snan(0x80000))
   ret <vscale x 1 x float> %r
 }
 
@@ -61,7 +61,7 @@ define <vscale x 1 x float> @fsub_nan_op1_scalable_vec_1(<vscale x 1 x float> %x
 ; CHECK-LABEL: @fsub_nan_op1_scalable_vec_1(
 ; CHECK-NEXT:    ret <vscale x 1 x float> splat (float -nan(0x80000))
 ;
-  %r = fsub <vscale x 1 x float> %x, splat (float 0xFFF1000000000000)
+  %r = fsub <vscale x 1 x float> %x, splat (float -snan(0x80000))
   ret <vscale x 1 x float> %r
 }
 

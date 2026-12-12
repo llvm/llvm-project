@@ -36,7 +36,7 @@ define float @callatanDenorm() {
 ; CHECK-LABEL: @callatanDenorm(
 ; CHECK-NEXT:    ret float 9.999940e-41
 ;
-  %call = call float @atanf(float 0x37A16C2000000000)
+  %call = call float @atanf(float f0x000116C2)
   ret float %call
 }
 
@@ -122,7 +122,7 @@ define float @callatan2_denorm() {
 ; CHECK-LABEL: @callatan2_denorm(
 ; CHECK-NEXT:    ret float 9.999940e-41
 ;
-  %call = call float @atan2f(float 0x39B4484C00000000, float 1.0e+10)
+  %call = call float @atan2f(float f0x0DA24260, float 1.0e+10)
   ret float %call
 }
 
@@ -130,7 +130,7 @@ define float @callatan2_flush_to_zero() {
 ; CHECK-LABEL: @callatan2_flush_to_zero(
 ; CHECK-NEXT:    ret float 0.000000e+00
 ;
-  %call = call float @atan2f(float 0x39B4484C00000000, float 0x4415AF1D80000000)
+  %call = call float @atan2f(float f0x0DA24260, float f0x60AD78EC)
   ret float %call
 }
 

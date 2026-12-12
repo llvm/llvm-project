@@ -15,13 +15,13 @@ define void @stackrestore1(ptr %out) {
 ;
   %stack = call ptr @llvm.stacksave()
   %local_alloca = alloca [16 x i8], align 4
-  store float 0x3FF3333340000000, ptr %local_alloca, align 4
+  store float f0x3F99999A, ptr %local_alloca, align 4
   %addr1 = getelementptr inbounds i8, ptr %local_alloca, i64 4
-  store float 0x3FF3333340000000, ptr %addr1, align 4
+  store float f0x3F99999A, ptr %addr1, align 4
   %addr2 = getelementptr inbounds i8, ptr %local_alloca, i64 8
-  store float 0x3FF3333340000000, ptr %addr2, align 4
+  store float f0x3F99999A, ptr %addr2, align 4
   %addr3 = getelementptr inbounds i8, ptr %local_alloca, i64 12
-  store float 0x3FF3333340000000, ptr %addr3, align 4
+  store float f0x3F99999A, ptr %addr3, align 4
   %val0 = load float, ptr %local_alloca, align 4
   %val1 = load float, ptr %addr1, align 4
   %val2 = load float, ptr %addr2, align 4

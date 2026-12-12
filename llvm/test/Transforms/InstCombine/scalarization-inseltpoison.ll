@@ -100,7 +100,7 @@ for.cond:
 for.body:
   %t2 = extractelement <4 x float> %x.0, i32 1
   store volatile float %t2, ptr %inout, align 4
-  %mul = fmul <4 x float> %x.0, <float 0x4002A3D700000000, float 0x4002A3D700000000, float 0x4002A3D700000000, float 0x4002A3D700000000>
+  %mul = fmul <4 x float> %x.0, <float f0x40151EB8, float f0x40151EB8, float f0x40151EB8, float f0x40151EB8>
   %inc = add nsw i32 %i.0, 1
   br label %for.cond
 
@@ -115,7 +115,7 @@ define float @extract_element_binop_splat_constant_index(<4 x float> %x) {
 ; CHECK-NEXT:    [[R:%.*]] = fadd float [[TMP1]], 2.330000e+00
 ; CHECK-NEXT:    ret float [[R]]
 ;
-  %b = fadd <4 x float> %x, <float 0x4002A3D700000000, float 0x4002A3D700000000, float 0x4002A3D700000000, float 0x4002A3D700000000>
+  %b = fadd <4 x float> %x, <float f0x40151EB8, float f0x40151EB8, float f0x40151EB8, float f0x40151EB8>
   %r = extractelement <4 x float> %b, i32 2
   ret float %r
 }

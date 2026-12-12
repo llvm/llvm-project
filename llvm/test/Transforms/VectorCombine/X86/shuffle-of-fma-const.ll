@@ -15,7 +15,7 @@ define <4 x float> @shuffle_fma_const_chain(<4 x float> %a0) {
 ; AVX-NEXT:    [[RES:%.*]] = call <4 x float> @llvm.fma.v4f32(<4 x float> [[TMP1]], <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
 ; AVX-NEXT:    ret <4 x float> [[RES]]
 ;
-  %f = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float 0x3F8DE8D040000000), <4 x float> splat (float 0xBFB3715EE0000000))
+  %f = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
   %res = shufflevector <4 x float> %f, <4 x float> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
   ret <4 x float> %res
 }
@@ -27,8 +27,8 @@ define <8 x float> @concat_fma_const_chain(<4 x float> %a0, <4 x float> %a1) {
 ; CHECK-NEXT:    [[RES:%.*]] = call <8 x float> @llvm.fma.v8f32(<8 x float> [[TMP1]], <8 x float> splat (float f0x3C6F4682), <8 x float> splat (float f0xBD9B8AF7))
 ; CHECK-NEXT:    ret <8 x float> [[RES]]
 ;
-  %l = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float 0x3F8DE8D040000000), <4 x float> splat (float 0xBFB3715EE0000000))
-  %h = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a1, <4 x float> splat (float 0x3F8DE8D040000000), <4 x float> splat (float 0xBFB3715EE0000000))
+  %l = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
+  %h = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a1, <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
   %res = shufflevector <4 x float> %l, <4 x float> %h, <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
   ret <8 x float> %res
 }
@@ -47,8 +47,8 @@ define <8 x float> @interleave_fma_const_chain(<4 x float> %a0, <4 x float> %a1)
 ; AVX-NEXT:    [[RES:%.*]] = call <8 x float> @llvm.fma.v8f32(<8 x float> [[TMP1]], <8 x float> splat (float f0x3C6F4682), <8 x float> splat (float f0xBD9B8AF7))
 ; AVX-NEXT:    ret <8 x float> [[RES]]
 ;
-  %l = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float 0x3F8DE8D040000000), <4 x float> splat (float 0xBFB3715EE0000000))
-  %h = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a1, <4 x float> splat (float 0x3F8DE8D040000000), <4 x float> splat (float 0xBFB3715EE0000000))
+  %l = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
+  %h = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a1, <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
   %res = shufflevector <4 x float> %l, <4 x float> %h, <8 x i32> <i32 0, i32 4, i32 1, i32 5, i32 2, i32 6, i32 3, i32 7>
   ret <8 x float> %res
 }
@@ -62,7 +62,7 @@ define <4 x float> @shuffle_fma_const_chain_multiuse(<4 x float> %a0, ptr %p) {
 ; CHECK-NEXT:    store <4 x float> [[F]], ptr [[P]], align 16
 ; CHECK-NEXT:    ret <4 x float> [[RES]]
 ;
-  %f = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float 0x3F8DE8D040000000), <4 x float> splat (float 0xBFB3715EE0000000))
+  %f = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
   %res = shufflevector <4 x float> %f, <4 x float> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
   store <4 x float> %f, ptr %p, align 16
   ret <4 x float> %res
@@ -78,7 +78,7 @@ define <4 x float> @shuffle_fma_multiuse_with_arith(<4 x float> %a0, <4 x float>
 ; CHECK-NEXT:    [[RES:%.*]] = fadd <4 x float> [[SHUF]], [[ADD]]
 ; CHECK-NEXT:    ret <4 x float> [[RES]]
 ;
-  %f = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float 0x3F8DE8D040000000), <4 x float> splat (float 0xBFB3715EE0000000))
+  %f = tail call noundef <4 x float> @llvm.fma.v4f32(<4 x float> %a0, <4 x float> splat (float f0x3C6F4682), <4 x float> splat (float f0xBD9B8AF7))
   %shuf = shufflevector <4 x float> %f, <4 x float> poison, <4 x i32> <i32 3, i32 2, i32 1, i32 0>
   %add = fadd <4 x float> %f, %b
   %res = fadd <4 x float> %shuf, %add

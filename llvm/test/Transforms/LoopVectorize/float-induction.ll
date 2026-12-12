@@ -1113,7 +1113,7 @@ for.body.lr.ph:
 
 for.body:
   %indvars.iv = phi i64 [ 0, %for.body.lr.ph ], [ %indvars.iv.next, %for.body ]
-  %y.012 = phi float [ 0x3FB99999A0000000, %for.body.lr.ph ], [ %conv1, %for.body ]
+  %y.012 = phi float [ f0x3DCCCCCD, %for.body.lr.ph ], [ %conv1, %for.body ]
   %x.011 = phi float [ %init, %for.body.lr.ph ], [ %add, %for.body ]
   %arrayidx = getelementptr inbounds float, ptr %A, i64 %indvars.iv
   store float %x.011, ptr %arrayidx, align 4

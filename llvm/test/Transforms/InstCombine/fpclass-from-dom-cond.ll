@@ -107,7 +107,7 @@ define float @test4(float %x) {
 ; CHECK-NEXT:    ret float [[DIV]]
 ;
 entry:
-  %cmp = fcmp olt float %x, 0x3EB0C6F7A0000000
+  %cmp = fcmp olt float %x, f0x358637BD
   br i1 %cmp, label %if.then, label %if.end
 
 if.then:
