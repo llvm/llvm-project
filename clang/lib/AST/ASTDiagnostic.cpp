@@ -1470,6 +1470,12 @@ class TemplateDiff {
   static bool hasSameTemplate(ASTContext &Context,
                               const TemplateSpecializationType *&FromTST,
                               const TemplateSpecializationType *&ToTST) {
+    // Dependent template names have no TemplateDecl, so we cannot retrieve a
+    // template parameter list to diff their arguments.
+    if (!FromTST->getTemplateName().getAsTemplateDecl(true) ||
+        !ToTST->getTemplateName().getAsTemplateDecl(true))
+      return false;
+
     // Check the top templates if they are the same.
     if (hasSameBaseTemplate(Context, FromTST, ToTST))
       return true;
