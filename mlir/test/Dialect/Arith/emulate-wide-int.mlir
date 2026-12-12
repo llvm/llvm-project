@@ -736,19 +736,20 @@ func.func @muli_vector(%a : vector<3xi64>, %b : vector<3xi64>) -> vector<3xi64> 
 // CHECK-NEXT:    [[HIGH0:%.+]]    = vector.extract [[ARG0]][1] : i32 from vector<2xi32>
 // CHECK-NEXT:    [[LOW1:%.+]]     = vector.extract [[ARG1]][0] : i32 from vector<2xi32>
 // CHECK-NEXT:    [[CST0:%.+]]     = arith.constant 0 : i32
+// CHECK-NEXT:    [[CST1:%.+]]     = arith.constant 1 : i32
 // CHECK-NEXT:    [[CST32:%.+]]    = arith.constant 32 : i32
-// CHECK-NEXT:    [[OOB:%.+]]      = arith.cmpi uge, [[LOW1]], [[CST32]] : i32
-// CHECK-NEXT:    [[SHLOW0:%.+]]   = arith.shli [[LOW0]], [[LOW1]] : i32
-// CHECK-NEXT:    [[RES0:%.+]]     = arith.select [[OOB]], [[CST0]], [[SHLOW0]] : i32
-// CHECK-NEXT:    [[SHAMT:%.+]]    = arith.select [[OOB]], [[CST32]], [[LOW1]] : i32
-// CHECK-NEXT:    [[RSHAMT:%.+]]   = arith.subi [[CST32]], [[SHAMT]] : i32
-// CHECK-NEXT:    [[SHRHIGH0:%.+]] = arith.shrui [[LOW0]], [[RSHAMT]] : i32
-// CHECK-NEXT:    [[LSHAMT:%.+]]   = arith.subi [[LOW1]], [[CST32]] : i32
-// CHECK-NEXT:    [[SHLHIGH0:%.+]] = arith.shli [[LOW0]], [[LSHAMT]] : i32
-// CHECK-NEXT:    [[SHLHIGH1:%.+]] = arith.shli [[HIGH0]], [[LOW1]] : i32
-// CHECK-NEXT:    [[RES1HIGH:%.+]] = arith.select [[OOB]], [[CST0]], [[SHLHIGH1]] : i32
-// CHECK-NEXT:    [[RES1LOW:%.+]]  = arith.select [[OOB]], [[SHLHIGH0]], [[SHRHIGH0]] : i32
-// CHECK-NEXT:    [[RES1:%.+]]     = arith.ori [[RES1LOW]], [[RES1HIGH]] : i32
+// CHECK-NEXT:    [[CST31:%.+]]    = arith.constant 31 : i32
+// CHECK-NEXT:    [[LOWTRUE:%.+]]  = arith.shli [[LOW0]], [[LOW1]] : i32
+// CHECK-NEXT:    [[SHLHI:%.+]]    = arith.shli [[HIGH0]], [[LOW1]] : i32
+// CHECK-NEXT:    [[RSHAMT:%.+]]   = arith.subi [[CST31]], [[LOW1]] : i32
+// CHECK-NEXT:    [[SHRLO1:%.+]]   = arith.shrui [[LOW0]], [[CST1]] : i32
+// CHECK-NEXT:    [[SHRLO:%.+]]    = arith.shrui [[SHRLO1]], [[RSHAMT]] : i32
+// CHECK-NEXT:    [[HITRUE:%.+]]   = arith.ori [[SHLHI]], [[SHRLO]] : i32
+// CHECK-NEXT:    [[OVER:%.+]]     = arith.subi [[LOW1]], [[CST32]] : i32
+// CHECK-NEXT:    [[HIFALSE:%.+]]  = arith.shli [[LOW0]], [[OVER]] : i32
+// CHECK-NEXT:    [[INBOUNDS:%.+]] = arith.cmpi ult, [[LOW1]], [[CST32]] : i32
+// CHECK-NEXT:    [[RES0:%.+]]     = arith.select [[INBOUNDS]], [[LOWTRUE]], [[CST0]] : i32
+// CHECK-NEXT:    [[RES1:%.+]]     = arith.select [[INBOUNDS]], [[HITRUE]], [[HIFALSE]] : i32
 // CHECK-NEXT:    [[VZ:%.+]]       = arith.constant dense<0> : vector<2xi32>
 // CHECK-NEXT:    [[INS0:%.+]]     = vector.insert [[RES0]], [[VZ]] [0] : i32 into vector<2xi32>
 // CHECK-NEXT:    [[INS1:%.+]]     = vector.insert [[RES1]], [[INS0]] [1] : i32 into vector<2xi32>
@@ -761,9 +762,11 @@ func.func @shli_scalar(%a : i64, %b : i64) -> i64 {
 // CHECK-LABEL: func.func @shli_vector
 // CHECK-SAME:    ({{%.+}}: vector<3x2xi32>, {{%.+}}: vector<3x2xi32>) -> vector<3x2xi32>
 // CHECK:         {{%.+}} = arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         {{%.+}} = arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         {{%.+}} = arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         {{%.+}} = arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         {{%.+}} = arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
-// CHECK:         {{%.+}} = arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         {{%.+}} = arith.cmpi ult, {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:       return {{%.+}} : vector<3x2xi32>
 func.func @shli_vector(%a : vector<3xi64>, %b : vector<3xi64>) -> vector<3xi64> {
     %m = arith.shli %a, %b : vector<3xi64>
@@ -775,23 +778,24 @@ func.func @shli_vector(%a : vector<3xi64>, %b : vector<3xi64>) -> vector<3xi64> 
 // CHECK-NEXT:    [[LOW0:%.+]]     = vector.extract [[ARG0]][0] : i32 from vector<2xi32>
 // CHECK-NEXT:    [[HIGH0:%.+]]    = vector.extract [[ARG0]][1] : i32 from vector<2xi32>
 // CHECK-NEXT:    [[LOW1:%.+]]     = vector.extract [[ARG1]][0] : i32 from vector<2xi32>
-// CHECK-NEXT:    [[CST0:%.+]]     = arith.constant 0 : i32
+// CHECK-NEXT:    [[CST1:%.+]]     = arith.constant 1 : i32
 // CHECK-NEXT:    [[CST32:%.+]]    = arith.constant 32 : i32
-// CHECK-DAG:     [[OOB:%.+]]      = arith.cmpi uge, [[LOW1]], [[CST32]] : i32
-// CHECK-DAG:     [[SHLOW0:%.+]]   = arith.shrui [[LOW0]], [[LOW1]] : i32
-// CHECK-NEXT:    [[RES0LOW:%.+]]  = arith.select [[OOB]], [[CST0]], [[SHLOW0]] : i32
-// CHECK-NEXT:    [[SHRHIGH0:%.+]] = arith.shrui [[HIGH0]], [[LOW1]] : i32
-// CHECK-NEXT:    [[RESLOW1:%.+]]  = arith.select [[OOB]], [[CST0]], [[SHRHIGH0]] : i32
-// CHECK-NEXT:    [[SHAMT:%.+]]    = arith.select [[OOB]], [[CST32]], [[LOW1]] : i32
-// CHECK-NEXT:    [[LSHAMT:%.+]]   = arith.subi [[CST32]], [[SHAMT]] : i32
-// CHECK-NEXT:    [[SHLHIGH0:%.+]] = arith.shli [[HIGH0]], [[LSHAMT]] : i32
-// CHECK-NEXT:    [[RSHAMT:%.+]]   = arith.subi [[LOW1]], [[CST32]] : i32
-// CHECK-NEXT:    [[SHRHIGH0:%.+]] = arith.shrui [[HIGH0]], [[RSHAMT]] : i32
-// CHECK-NEXT:    [[RES0HIGH:%.+]] = arith.select [[OOB]], [[SHRHIGH0]], [[SHLHIGH0]] : i32
-// CHECK-NEXT:    [[RES0:%.+]]     = arith.ori [[RES0LOW]], [[RES0HIGH]] : i32
+// CHECK-NEXT:    [[CST31:%.+]]    = arith.constant 31 : i32
+// CHECK-NEXT:    [[SHRLO:%.+]]    = arith.shrui [[LOW0]], [[LOW1]] : i32
+// CHECK-NEXT:    [[LSHAMT:%.+]]   = arith.subi [[CST31]], [[LOW1]] : i32
+// CHECK-NEXT:    [[SHLHI1:%.+]]   = arith.shli [[HIGH0]], [[CST1]] : i32
+// CHECK-NEXT:    [[SHLHI:%.+]]    = arith.shli [[SHLHI1]], [[LSHAMT]] : i32
+// CHECK-NEXT:    [[LOWTRUE:%.+]]  = arith.ori [[SHRLO]], [[SHLHI]] : i32
+// CHECK-NEXT:    [[HITRUE:%.+]]   = arith.shrui [[HIGH0]], [[LOW1]] : i32
+// CHECK-NEXT:    [[OVER:%.+]]     = arith.subi [[LOW1]], [[CST32]] : i32
+// CHECK-NEXT:    [[LOWFALSE:%.+]] = arith.shrui [[HIGH0]], [[OVER]] : i32
+// CHECK-NEXT:    [[CST0:%.+]]     = arith.constant 0 : i32
+// CHECK-NEXT:    [[INBOUNDS:%.+]] = arith.cmpi ult, [[LOW1]], [[CST32]] : i32
+// CHECK-NEXT:    [[RES0:%.+]]     = arith.select [[INBOUNDS]], [[LOWTRUE]], [[LOWFALSE]] : i32
+// CHECK-NEXT:    [[RES1:%.+]]     = arith.select [[INBOUNDS]], [[HITRUE]], [[CST0]] : i32
 // CHECK-NEXT:    [[VZ:%.+]]       = arith.constant dense<0> : vector<2xi32>
 // CHECK-NEXT:    [[INS0:%.+]]     = vector.insert [[RES0]], [[VZ]] [0] : i32 into vector<2xi32>
-// CHECK-NEXT:    [[INS1:%.+]]     = vector.insert [[RESLOW1]], [[INS0]] [1] : i32 into vector<2xi32>
+// CHECK-NEXT:    [[INS1:%.+]]     = vector.insert [[RES1]], [[INS0]] [1] : i32 into vector<2xi32>
 // CHECK-NEXT:    return [[INS1]] : vector<2xi32>
 func.func @shrui_scalar(%a : i64, %b : i64) -> i64 {
     %c = arith.shrui %a, %b : i64
@@ -819,9 +823,11 @@ func.func @shrui_scalar_cst_36(%a : i64) -> i64 {
 // CHECK-LABEL: func.func @shrui_vector
 // CHECK-SAME:    ({{%.+}}: vector<3x2xi32>, {{%.+}}: vector<3x2xi32>) -> vector<3x2xi32>
 // CHECK:         {{%.+}} = arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
-// CHECK:         {{%.+}} = arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         {{%.+}} = arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         {{%.+}} = arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         {{%.+}} = arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         {{%.+}} = arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         {{%.+}} = arith.cmpi ult, {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:       return {{%.+}} : vector<3x2xi32>
 func.func @shrui_vector(%a : vector<3xi64>, %b : vector<3xi64>) -> vector<3xi64> {
     %m = arith.shrui %a, %b : vector<3xi64>
@@ -830,22 +836,28 @@ func.func @shrui_vector(%a : vector<3xi64>, %b : vector<3xi64>) -> vector<3xi64>
 
 // CHECK-LABEL: func.func @shrsi_scalar
 // CHECK-SAME:    ([[ARG0:%.+]]: vector<2xi32>, [[ARG1:%.+]]: vector<2xi32>) -> vector<2xi32>
+// CHECK-NEXT:    [[LOW0:%.+]]     = vector.extract [[ARG0]][0] : i32 from vector<2xi32>
 // CHECK-NEXT:    [[HIGH0:%.+]]    = vector.extract [[ARG0]][1] : i32 from vector<2xi32>
 // CHECK-NEXT:    [[LOW1:%.+]]     = vector.extract [[ARG1]][0] : i32 from vector<2xi32>
-// CHECK-NEXT:    [[CST0:%.+]]     = arith.constant 0 : i32
-// CHECK-NEXT:    [[NEG:%.+]]      = arith.cmpi slt, [[HIGH0]], [[CST0]] : i32
-// CHECK-NEXT:    [[NEGEXT:%.+]]   = arith.extsi [[NEG]] : i1 to i32
-// CHECK:         [[CST64:%.+]]    = arith.constant 64 : i32
-// CHECK-NEXT:    [[SIGNBITS:%.+]] = arith.subi [[CST64]], [[LOW1]] : i32
-// CHECK:         arith.shli
-// CHECK:         arith.shrui
-// CHECK:         arith.shli
-// CHECK:         arith.shli
-// CHECK:         arith.shrui
-// CHECK:         arith.shrui
-// CHECK:         arith.shli
-// CHECK:         arith.shrui
-// CHECK:         return {{%.+}} : vector<2xi32>
+// CHECK-NEXT:    [[CST1:%.+]]     = arith.constant 1 : i32
+// CHECK-NEXT:    [[CST32:%.+]]    = arith.constant 32 : i32
+// CHECK-NEXT:    [[CST31:%.+]]    = arith.constant 31 : i32
+// CHECK-NEXT:    [[SHRLO:%.+]]    = arith.shrui [[LOW0]], [[LOW1]] : i32
+// CHECK-NEXT:    [[LSHAMT:%.+]]   = arith.subi [[CST31]], [[LOW1]] : i32
+// CHECK-NEXT:    [[SHLHI1:%.+]]   = arith.shli [[HIGH0]], [[CST1]] : i32
+// CHECK-NEXT:    [[SHLHI:%.+]]    = arith.shli [[SHLHI1]], [[LSHAMT]] : i32
+// CHECK-NEXT:    [[LOWTRUE:%.+]]  = arith.ori [[SHRLO]], [[SHLHI]] : i32
+// CHECK-NEXT:    [[HITRUE:%.+]]   = arith.shrsi [[HIGH0]], [[LOW1]] : i32
+// CHECK-NEXT:    [[OVER:%.+]]     = arith.subi [[LOW1]], [[CST32]] : i32
+// CHECK-NEXT:    [[LOWFALSE:%.+]] = arith.shrsi [[HIGH0]], [[OVER]] : i32
+// CHECK-NEXT:    [[HIFALSE:%.+]]  = arith.shrsi [[HIGH0]], [[CST31]] : i32
+// CHECK-NEXT:    [[INBOUNDS:%.+]] = arith.cmpi ult, [[LOW1]], [[CST32]] : i32
+// CHECK-NEXT:    [[RES0:%.+]]     = arith.select [[INBOUNDS]], [[LOWTRUE]], [[LOWFALSE]] : i32
+// CHECK-NEXT:    [[RES1:%.+]]     = arith.select [[INBOUNDS]], [[HITRUE]], [[HIFALSE]] : i32
+// CHECK-NEXT:    [[VZ:%.+]]       = arith.constant dense<0> : vector<2xi32>
+// CHECK-NEXT:    [[INS0:%.+]]     = vector.insert [[RES0]], [[VZ]] [0] : i32 into vector<2xi32>
+// CHECK-NEXT:    [[INS1:%.+]]     = vector.insert [[RES1]], [[INS0]] [1] : i32 into vector<2xi32>
+// CHECK-NEXT:    return [[INS1]] : vector<2xi32>
 func.func @shrsi_scalar(%a : i64, %b : i64) -> i64 {
     %c = arith.shrsi %a, %b : i64
     return %c : i64
@@ -853,14 +865,13 @@ func.func @shrsi_scalar(%a : i64, %b : i64) -> i64 {
 
 // CHECK-LABEL: func.func @shrsi_vector
 // CHECK-SAME:    ({{%.+}}: vector<3x2xi32>, {{%.+}}: vector<3x2xi32>) -> vector<3x2xi32>
-// CHECK:         arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
-// CHECK:         arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
-// CHECK:         arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
-// CHECK:         arith.shli {{%.+}}, {{%.+}} : vector<3x1xi32>
-// CHECK:         arith.shrui {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         arith.shrsi {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         arith.shrsi {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         arith.shrsi {{%.+}}, {{%.+}} : vector<3x1xi32>
+// CHECK:         arith.cmpi ult, {{%.+}}, {{%.+}} : vector<3x1xi32>
 // CHECK:         return {{%.+}} : vector<3x2xi32>
 func.func @shrsi_vector(%a : vector<3xi64>, %b : vector<3xi64>) -> vector<3xi64> {
     %m = arith.shrsi %a, %b : vector<3xi64>
