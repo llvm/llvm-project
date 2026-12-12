@@ -33,7 +33,7 @@ public:
   using difference_type = std::ptrdiff_t;
   using value_type = sandboxir::Use;
   using pointer = value_type *;
-  using reference = value_type &;
+  using reference = value_type;
   using iterator_category = std::forward_iterator_tag;
 
   OperandUseIterator() = default;
