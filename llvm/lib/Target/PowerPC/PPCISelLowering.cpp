@@ -6015,6 +6015,11 @@ SDValue PPCTargetLowering::LowerCall_32SVR4(
   // call optimization.
   int SPDiff = CalculateTailCallSPDiff(DAG, IsTailCall, NumBytes);
 
+  // To protect arguments on the stack from being clobbered in a tail call,
+  // force all the loads to happen before doing any other lowering.
+  if (IsTailCall)
+    Chain = DAG.getStackArgumentTokenFactor(Chain);
+
   // Adjust the stack pointer for the new arguments...
   // These operations are automatically eliminated by the prolog/epilog pass
   Chain = DAG.getCALLSEQ_START(Chain, NumBytes, 0, dl);
