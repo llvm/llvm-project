@@ -11,6 +11,7 @@
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Object/BBAddrMap.h"
 #include "llvm/Object/Decompressor.h"
+#include "llvm/Object/Error.h"
 #include "llvm/Support/Compiler.h"
 
 using namespace llvm;
@@ -760,12 +761,13 @@ ELFFile<ELFT>::toMappedAddr(uint64_t VAddr, WarningHandler WarnHandler) const {
 class ELFBBAddrMapAddressExtractor : public AddressExtractor {
   bool IsRelocatable;
   // Maps the offset of each address field in the BB addr map section to the
-  // resolved function address (the relocation addend).
-  DenseMap<uint64_t, uint64_t> FunctionOffsetTranslations;
+  // resolved function address (the relocation addend). A value of std::nullopt
+  // means that an implicit addend is stored in-place (to support REL).
+  DenseMap<uint64_t, std::optional<uint64_t>> FunctionOffsetTranslations;
 
   ELFBBAddrMapAddressExtractor(
       const DataExtractor &Data, unsigned AddressSize, bool IsRelocatable,
-      DenseMap<uint64_t, uint64_t> FunctionOffsetTranslations)
+      DenseMap<uint64_t, std::optional<uint64_t>> FunctionOffsetTranslations)
       : AddressExtractor(Data, AddressSize), IsRelocatable(IsRelocatable),
         FunctionOffsetTranslations(std::move(FunctionOffsetTranslations)) {}
 
@@ -778,7 +780,7 @@ public:
     bool IsRelocatable = EF.getHeader().e_type == ELF::ET_REL;
 
     // Build relocation offset-to-addend map.
-    DenseMap<uint64_t, uint64_t> FunctionOffsetTranslations;
+    DenseMap<uint64_t, std::optional<uint64_t>> FunctionOffsetTranslations;
     if (IsRelocatable && RelaSec) {
       assert(RelaSec &&
              "Can't read a SHT_LLVM_BB_ADDR_MAP section in a relocatable "
@@ -792,6 +794,15 @@ public:
                              toString(Relas.takeError()));
         for (typename ELFFile<ELFT>::Elf_Rela Rela : std::get<1>(*Relas))
           FunctionOffsetTranslations[Rela.r_offset] = Rela.r_addend;
+      } else if (RelaSec->sh_type == ELF::SHT_REL) {
+        Expected<typename ELFFile<ELFT>::Elf_Rel_Range> Rels =
+            EF.rels(*RelaSec);
+        if (!Rels)
+          return createError("unable to read REL relocations for section" +
+                             describe(EF, Sec) + ": " +
+                             toString(Rels.takeError()));
+        for (typename ELFFile<ELFT>::Elf_Rel Rel : *Rels)
+          FunctionOffsetTranslations[Rel.r_offset] = std::nullopt;
       } else {
         Expected<typename ELFFile<ELFT>::Elf_Rela_Range> Relas =
             EF.relas(*RelaSec);
@@ -820,7 +831,7 @@ public:
     if (FOTIterator == FunctionOffsetTranslations.end())
       return createError("failed to get relocation data for offset: " +
                          Twine::utohexstr(Offset));
-    return FOTIterator->second;
+    return FOTIterator->second.value_or(*AddressOrErr);
   }
 };
 
