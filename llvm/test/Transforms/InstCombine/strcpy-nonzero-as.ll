@@ -3,6 +3,7 @@
 ; libcall arguments are in a non-zero address space.
 ; RUN: opt < %s -passes=instcombine -S | FileCheck %s
 target datalayout = "e-m:e-p200:128:128:128:64-p:64:64-A200-P200-G200"
+target triple = "riscv64"
 
 @str = private unnamed_addr addrspace(200) constant [17 x i8] c"exactly 16 chars\00", align 1
 
@@ -71,3 +72,6 @@ entry:
   %call = call ptr addrspace(200) @stpncpy(ptr addrspace(200) %dst, ptr addrspace(200) @str, i64 17)
   ret void
 }
+
+!llvm.module.flags = !{!0}
+!0 = !{i32 1, !"target-abi", !"l64pc128"}

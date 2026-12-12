@@ -340,10 +340,10 @@ def cospi : TargetLibCall<"__cospi", Dbl, [Dbl]>;
 def cospif : TargetLibCall<"__cospif", Flt, [Flt]>;
 
 /// int __cxa_atexit(void (*f)(void *), void *p, void *d);
-def cxa_atexit : TargetLibCall<"__cxa_atexit", Int, [Ptr, Ptr, Ptr]>;
+def cxa_atexit : TargetLibCall<"__cxa_atexit", Int, [FuncPtr, Ptr, Ptr]>;
 
 /// int atexit(void (*f)(void));
-def atexit : TargetLibCall<"atexit", Int, [Ptr]>;
+def atexit : TargetLibCall<"atexit", Int, [FuncPtr]>;
 
 /// void abort(void)
 def abort : TargetLibCall<"abort", Void, []>;
@@ -358,7 +358,7 @@ def Exit : TargetLibCall<"_Exit", Void, [Int]>;
 def terminate : TargetLibCall<"_ZSt9terminatev", Void, []>;
 
 /// void __cxa_throw(void *, void *, void (*)(void *));
-def cxa_throw : TargetLibCall<"__cxa_throw", Void, [Ptr, Ptr, Ptr]>;
+def cxa_throw : TargetLibCall<"__cxa_throw", Void, [Ptr, Ptr, FuncPtr]>;
 
 /// void __cxa_guard_abort(guard_t *guard);
 /// guard_t is int64_t in Itanium ABI or int32_t on ARM eabi.
@@ -1331,7 +1331,7 @@ def pwrite : TargetLibCall<"pwrite", SSizeT, [Int, Ptr, SizeT, IntPlus]>;
 
 /// void qsort(void *base, size_t nel, size_t width,
 ///            int (*compar)(const void *, const void *));
-def qsort : TargetLibCall<"qsort", Void, [Ptr, SizeT, SizeT, Ptr]>;
+def qsort : TargetLibCall<"qsort", Void, [Ptr, SizeT, SizeT, FuncPtr]>;
 
 /// ssize_t read(int fildes, void *buf, size_t nbyte);
 def read : TargetLibCall<"read", SSizeT, [Int, Ptr, SizeT]>;
