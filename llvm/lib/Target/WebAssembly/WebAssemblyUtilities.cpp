@@ -184,13 +184,18 @@ unsigned WebAssembly::getCopyOpcodeForRegClass(const TargetRegisterClass *RC) {
 }
 
 bool WebAssembly::canLowerMultivalueReturn(
-    const WebAssemblySubtarget *Subtarget) {
-  return Subtarget->hasMultivalue() && Subtarget->usesMultivalueABI();
+    const WebAssemblySubtarget *Subtarget, CallingConv::ID CC) {
+  if (!Subtarget->hasMultivalue())
+    return false;
+  if (CC == CallingConv::WASM_Multivalue)
+    return true;
+  return Subtarget->usesMultivalueABI();
 }
 
 bool WebAssembly::canLowerReturn(size_t ResultSize,
-                                 const WebAssemblySubtarget *Subtarget) {
-  return ResultSize <= 1 || canLowerMultivalueReturn(Subtarget);
+                                 const WebAssemblySubtarget *Subtarget,
+                                 CallingConv::ID CC) {
+  return ResultSize <= 1 || canLowerMultivalueReturn(Subtarget, CC);
 }
 
 MachineSDNode *WebAssembly::getTLSBase(SelectionDAG &DAG, const SDLoc &DL,
