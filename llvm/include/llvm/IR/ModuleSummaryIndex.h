@@ -1968,6 +1968,39 @@ public:
     return findSummaryInModule(CalleeInfo, ModuleId);
   }
 
+  /// Returns the summary of the definition of the function \p VI that is used
+  /// when linking, or null if it is not known, e.g. because there are summaries
+  /// that cannot be told apart. Aliases are resolved to the function they
+  /// alias.
+  ///
+  /// \p IsPrevailing says which copy prevails if there is more than one with
+  /// weak, linkonce or ODR linkage. It comes from the symbol resolutions of the
+  /// linker, which only the ThinLTO link has. It may be null if that is not
+  /// available, in which case this function returns null for multiple weak
+  /// copies. Weak copies that do not prevail should have already been made
+  /// available_externally by thinLTOResolvePrevailingInIndex.
+  ///
+  /// \p CallerModule is the module that refers to the function, if there is
+  /// one. A function with local linkage is only visible to its own module, so
+  /// when there are several the one in that module is used. If it is empty they
+  /// cannot be told apart, and this returns null.
+  LLVM_ABI FunctionSummary *findPrevailingFunctionSummary(
+      ValueInfo VI,
+      function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+          IsPrevailing,
+      StringRef CallerModule = StringRef()) const;
+
+  /// As above, for the global with \p ValueGUID, or nullptr if it has no
+  /// summary.
+  FunctionSummary *findPrevailingFunctionSummary(
+      GlobalValue::GUID ValueGUID,
+      function_ref<bool(GlobalValue::GUID, const GlobalValueSummary *)>
+          IsPrevailing,
+      StringRef CallerModule = StringRef()) const {
+    return findPrevailingFunctionSummary(getValueInfo(ValueGUID), IsPrevailing,
+                                         CallerModule);
+  }
+
   /// Returns the first GlobalValueSummary for \p GV, asserting that there
   /// is only one if \p PerModuleIndex.
   GlobalValueSummary *getGlobalValueSummary(const GlobalValue &GV,
