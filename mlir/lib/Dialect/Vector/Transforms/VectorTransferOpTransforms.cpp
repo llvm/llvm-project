@@ -383,33 +383,25 @@ static SmallVector<int64_t> getReducedShape(ArrayRef<OpFoldResult> mixedSizes) {
   return reducedShape;
 }
 
-/// Drops unit dimensions from the input MemRefType.
-static MemRefType dropUnitDims(MemRefType inputType,
-                               ArrayRef<OpFoldResult> offsets,
-                               ArrayRef<OpFoldResult> sizes,
-                               ArrayRef<OpFoldResult> strides) {
-  auto targetShape = getReducedShape(sizes);
-  MemRefType rankReducedType = memref::SubViewOp::inferRankReducedResultType(
-      targetShape, inputType, offsets, sizes, strides);
-  return rankReducedType.canonicalizeStridedLayout();
-}
-
 /// Creates a rank-reducing memref.subview op that drops unit dims from its
 /// input. Or just returns the input if it was already without unit dims.
 static Value rankReducingSubviewDroppingUnitDims(PatternRewriter &rewriter,
                                                  mlir::Location loc,
                                                  Value input) {
   MemRefType inputType = cast<MemRefType>(input.getType());
+  SmallVector<OpFoldResult> sizes = memref::getMixedSizes(rewriter, loc, input);
+  SmallVector<int64_t> targetShape = getReducedShape(sizes);
+  if (static_cast<int64_t>(targetShape.size()) == inputType.getRank())
+    return input;
   SmallVector<OpFoldResult> offsets(inputType.getRank(),
                                     rewriter.getIndexAttr(0));
-  SmallVector<OpFoldResult> sizes = memref::getMixedSizes(rewriter, loc, input);
   SmallVector<OpFoldResult> strides(inputType.getRank(),
                                     rewriter.getIndexAttr(1));
-  MemRefType resultType = dropUnitDims(inputType, offsets, sizes, strides);
-
-  if (resultType.canonicalizeStridedLayout() ==
-      inputType.canonicalizeStridedLayout())
-    return input;
+  MemRefType rankReducedType = memref::SubViewOp::inferRankReducedResultType(
+      targetShape, inputType, offsets, sizes, strides);
+  MemRefType canonicalType = rankReducedType.canonicalizeStridedLayout();
+  MemRefType resultType =
+      canonicalType.getLayout().isIdentity() ? canonicalType : rankReducedType;
   return memref::SubViewOp::create(rewriter, loc, resultType, input, offsets,
                                    sizes, strides);
 }

@@ -1693,6 +1693,19 @@ func.func @fold_identity_transpose(%arg0: memref<1x2x3x4x5xf32>) -> memref<1x2x3
 
 // -----
 
+// CHECK-LABEL: func @no_fold_double_dynamic_transpose_widening(
+//  CHECK-SAME:     %[[ARG0:.*]]: memref<?x?xf32>
+func.func @no_fold_double_dynamic_transpose_widening(%arg0: memref<?x?xf32>) -> memref<?x?xf32, strided<[?, 1]>> {
+  // CHECK: %[[T0:.*]] = memref.transpose %[[ARG0]] (d0, d1) -> (d1, d0)
+  // CHECK: %[[T1:.*]] = memref.transpose %[[T0]] (d0, d1) -> (d1, d0)
+  // CHECK: return %[[T1]]
+  %0 = memref.transpose %arg0 (d0, d1) -> (d1, d0) : memref<?x?xf32> to memref<?x?xf32, strided<[1, ?]>>
+  %1 = memref.transpose %0 (d0, d1) -> (d1, d0) : memref<?x?xf32, strided<[1, ?]>> to memref<?x?xf32, strided<[?, 1]>>
+  return %1 : memref<?x?xf32, strided<[?, 1]>>
+}
+
+// -----
+
 #transpose_map = affine_map<(d0, d1)[s0] -> (d0 + d1 * s0)>
 
 // CHECK-LABEL: func @cannot_fold_transpose_cast(
