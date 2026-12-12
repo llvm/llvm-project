@@ -104,6 +104,9 @@ class SchedMachineModel {
 
   // Warn about InstRWs that resolve to the same entries as the base SchedRW.
   bit WarnRedundantInstRW = true;
+  
+  // Treat redundant InstRW definitions as a fatal error instead of a warning.
+  bit ErrorOnRedundantInstRW = false;
 
   // A processor may only implement part of published ISA, due to either new ISA
   // extensions, (e.g. Pentium 4 doesn't have AVX) or implementation
