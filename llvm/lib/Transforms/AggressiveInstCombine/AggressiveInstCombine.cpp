@@ -1656,6 +1656,17 @@ struct PartStore {
                Other.Store->getPointerAddressSpace();
   }
 
+  /// Whether the stored bytes overlap. Assumes isCompatibleWith(Other).
+  /// Widens the offsets by one bit so the end calculations cannot wrap.
+  bool overlapsWith(const PartStore &Other) const {
+    unsigned WideBits = PtrOffset.getBitWidth() + 1;
+    APInt ThisOff = PtrOffset.sext(WideBits);
+    APInt OtherOff = Other.PtrOffset.sext(WideBits);
+    APInt ThisEnd = ThisOff + APInt(WideBits, ValWidth / 8);
+    APInt OtherEnd = OtherOff + APInt(WideBits, Other.ValWidth / 8);
+    return ThisOff.slt(OtherEnd) && OtherOff.slt(ThisEnd);
+  }
+
   bool operator<(const PartStore &Other) const {
     return PtrOffset.slt(Other.PtrOffset);
   }
@@ -1750,19 +1761,23 @@ static bool mergePartStores(SmallVectorImpl<PartStore> &Parts,
   llvm::sort(Parts);
   int64_t LastEndOffsetFromFirst = 0;
   const PartStore *First = &Parts[0];
+  const PartStore *Prev = &Parts[0];
   for (const PartStore &Part : Parts) {
     APInt PtrOffsetFromFirst = Part.PtrOffset - First->PtrOffset;
     int64_t ValOffsetFromFirst = Part.ValOffset - First->ValOffset;
     if (PtrOffsetFromFirst * 8 != ValOffsetFromFirst ||
-        LastEndOffsetFromFirst != ValOffsetFromFirst) {
+        LastEndOffsetFromFirst != ValOffsetFromFirst ||
+        (&Part != First && Prev->overlapsWith(Part))) {
       Changed |= mergeConsecutivePartStores(ArrayRef(First, &Part),
                                             LastEndOffsetFromFirst, DL, TTI);
       First = &Part;
+      Prev = &Part;
       LastEndOffsetFromFirst = Part.ValWidth;
       continue;
     }
 
     LastEndOffsetFromFirst = ValOffsetFromFirst + Part.ValWidth;
+    Prev = &Part;
   }
 
   Changed |= mergeConsecutivePartStores(ArrayRef(First, Parts.end()),
@@ -1781,7 +1796,15 @@ static bool foldConsecutiveStores(BasicBlock &BB, const DataLayout &DL,
   bool MadeChange = false;
   for (Instruction &I : make_early_inc_range(BB)) {
     if (std::optional<PartStore> Part = matchPartStore(I, DL)) {
-      if (Parts.empty() || Part->isCompatibleWith(Parts[0])) {
+      // A store that overwrites bytes of an earlier part ends the run, as the
+      // merged store may be placed after it. This has to be done here, in
+      // program order: mergePartStores sorts by address, so a later overlapping
+      // store would not stop it from combining earlier parts and placing the
+      // merged store after the overwrite.
+      if (Parts.empty() || (Part->isCompatibleWith(Parts[0]) &&
+                            none_of(Parts, [&](const PartStore &P) {
+                              return P.overlapsWith(*Part);
+                            }))) {
         Parts.push_back(std::move(*Part));
         continue;
       }
