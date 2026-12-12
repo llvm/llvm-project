@@ -28,6 +28,26 @@ calls, wrap the link in `$<BUILD_LOCAL_INTERFACE:...>` to keep it out of
 exports. Libraries created by `llvm_add_library` also order generation for
 compile-only dependencies inherited through another target's link interface.
 
+The `add_mlir_dialect_library`, `add_mlir_conversion_library`,
+`add_mlir_extension_library`, and `add_mlir_translation_library` helpers no
+longer depend on `mlir-headers` by default. `add_mlir_library` and
+`add_mlir_example_library` no longer depend on `mlir-generic-headers` by
+default. This breaks downstream builds that relied on either implicit
+dependency. Clean parallel builds can fail with missing generated headers.
+
+To migrate, list each library's own generators in `DEPENDS` and link the
+libraries that own the other generated headers it uses. If a consumer needs
+another library's headers without linking its implementation, use
+`"$<COMPILE_ONLY:Lib>"` in `LINK_LIBS`. If a generator has no owning library,
+list it in the consumer's `DEPENDS`.
+
+Both aggregate targets remain available. When building against MLIR from
+source, downstream projects can temporarily restore the old ordering by
+adding `mlir-headers` or `mlir-generic-headers` to `DEPENDS`, as appropriate.
+See the [generated-header dependency guide][generated-header guide].
+
+[generated-header guide]: CMakeInfrastructure.md#generated-header-dependencies
+
 ### Context Locking Without Parallel Execution
 
 Clients that access an `MLIRContext` from their own threads can enable

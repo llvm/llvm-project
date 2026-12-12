@@ -829,6 +829,47 @@ SDValue HexagonTargetLowering::LowerCLMUL(SDValue Op, SelectionDAG &DAG) const {
   return getCombine(Hi, Half(Hexagon::isub_lo, LL), dl, MVT::i64, DAG);
 }
 
+// Hexagon keeps the FP rounding mode in USR[23:22] with the encoding
+//   0 = to nearest, 1 = toward zero, 2 = downward, 3 = upward.
+// llvm.get.rounding / llvm.set.rounding use the FLT_ROUNDS encoding
+//   0 = toward zero, 1 = to nearest, 2 = upward, 3 = downward,
+// which is the USR field with bit 0 flipped.
+static constexpr unsigned USRRoundShift = 22;
+
+SDValue HexagonTargetLowering::LowerGET_ROUNDING(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  // r = extractu(usr, #2, #22) ^ 1.  The USR read is chained so that it is
+  // ordered after any preceding SET_ROUNDING.
+  SDLoc dl(Op);
+  SDValue Usr =
+      DAG.getCopyFromReg(Op.getOperand(0), dl, Hexagon::USR, MVT::i32);
+  SDValue Fld = DAG.getNode(HexagonISD::EXTRACTU, dl, MVT::i32,
+                            {Usr, DAG.getConstant(2, dl, MVT::i32),
+                             DAG.getConstant(USRRoundShift, dl, MVT::i32)});
+  SDValue Res = DAG.getNode(ISD::XOR, dl, MVT::i32, Fld,
+                            DAG.getConstant(1, dl, MVT::i32));
+  return DAG.getMergeValues({Res, Usr.getValue(1)}, dl);
+}
+
+SDValue HexagonTargetLowering::LowerSET_ROUNDING(SDValue Op,
+                                                 SelectionDAG &DAG) const {
+  // usr = insert(usr, mode ^ 1, #2, #22).  This is a read-modify-write of
+  // USR, so all other USR fields (sticky exception flags, overflow bit, loop
+  // and HW configuration bits) are preserved.
+  SDLoc dl(Op);
+  SDValue Chain = Op.getOperand(0);
+  SDValue Mode = DAG.getZExtOrTrunc(Op.getOperand(1), dl, MVT::i32);
+  // Flip bit 0 to get the USR encoding.  The 2-bit insert below ignores
+  // everything above bit 1, so no masking is needed.
+  SDValue Fld = DAG.getNode(ISD::XOR, dl, MVT::i32, Mode,
+                            DAG.getConstant(1, dl, MVT::i32));
+  SDValue Usr = DAG.getCopyFromReg(Chain, dl, Hexagon::USR, MVT::i32);
+  SDValue NewUsr = DAG.getNode(HexagonISD::INSERT, dl, MVT::i32,
+                               {Usr, Fld, DAG.getConstant(2, dl, MVT::i32),
+                                DAG.getConstant(USRRoundShift, dl, MVT::i32)});
+  return DAG.getCopyToReg(Usr.getValue(1), dl, Hexagon::USR, NewUsr);
+}
+
 SDValue HexagonTargetLowering::LowerINTRINSIC_VOID(SDValue Op,
                                                    SelectionDAG &DAG) const {
   SDValue Chain = Op.getOperand(0);
@@ -1688,6 +1729,8 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::PREFETCH,             MVT::Other, Custom);
   setOperationAction(ISD::READCYCLECOUNTER, MVT::i64, Legal);
   setOperationAction(ISD::READSTEADYCOUNTER, MVT::i64, Legal);
+  setOperationAction(ISD::GET_ROUNDING, MVT::i32, Custom);
+  setOperationAction(ISD::SET_ROUNDING, MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_WO_CHAIN, MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_VOID,       MVT::Other, Custom);
   setOperationAction(ISD::INTRINSIC_W_CHAIN, MVT::Other, Custom);
@@ -1898,6 +1941,17 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
 
   setOperationAction(ISD::SADDSAT, MVT::i32, Legal);
   setOperationAction(ISD::SADDSAT, MVT::i64, Legal);
+  // A2_subsat provides the saturating subtract for i32.  Without this the
+  // generic expansion produces a compare/select sequence.  There is no
+  // 64-bit saturating subtract (no A2_subpsat), so i64 is left to expand.
+  setOperationAction(ISD::SSUBSAT, MVT::i32, Legal);
+
+  // S4_parity computes popcount(Rs & Rt) & 1, so the single-operand
+  // ISD::PARITY (popcount(Rs) & 1) is S4_parity(Rs, Rs).  S2_parityp does the
+  // same over a register pair.  Marking these Legal keeps the generic
+  // expansion (a full CTPOP followed by an AND) away.
+  setOperationAction(ISD::PARITY, MVT::i32, Legal);
+  setOperationAction(ISD::PARITY, MVT::i64, Legal);
 
   // Extending loads from (native) vectors of i8 into (native) vectors of i16
   // are legal.
@@ -1945,6 +1999,56 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::SMAX, VT, Legal);
     setOperationAction(ISD::UMIN, VT, Legal);
     setOperationAction(ISD::UMAX, VT, Legal);
+  }
+
+  // Vector average (halving add).  Marking AVGFLOOR*/AVGCEIL* Legal lets the
+  // generic DAGCombiner canonicalize (a+b)>>1 into AVGFLOOR* and (a+b+1)>>1
+  // into AVGCEIL* (the ':rnd' instruction form), which the .td patterns then
+  // select to vavg* / vavg*:rnd.  Signed halfword/word and unsigned
+  // byte/halfword/word have scalar-SIMD instructions; the 32-bit-wide v2i16
+  // signed form has its own A2_sv* encoding.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORS, VT, Legal);
+    setOperationAction(ISD::AVGCEILS, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::AVGFLOORU, VT, Legal);
+    setOperationAction(ISD::AVGCEILU, VT, Legal);
+  }
+  setOperationAction(ISD::AVGFLOORS, MVT::v2i16, Legal);
+  setOperationAction(ISD::AVGCEILS, MVT::v2i16, Legal);
+
+  // Vector absolute difference.  Marking ABDS/ABDU Legal lets the generic
+  // DAGCombiner canonicalize abs(sub a,b) into these nodes, which the .td
+  // patterns then select to vabsdiff*.  Mirrors the HVX support in
+  // HexagonISelLoweringHVX.cpp.  Only the widths with a real scalar-SIMD
+  // instruction are enabled: signed halfword/word, and signed/unsigned bytes
+  // (there is no scalar vabsdiffuh / vabsdiffuw).  The byte forms were added
+  // in V62.
+  setOperationAction(ISD::ABDS, MVT::v4i16, Legal);
+  setOperationAction(ISD::ABDS, MVT::v2i32, Legal);
+  if (Subtarget.hasV62Ops()) {
+    setOperationAction(ISD::ABDS, MVT::v8i8, Legal);
+    setOperationAction(ISD::ABDU, MVT::v8i8, Legal);
+  }
+
+  // Vector saturating add/subtract.  These map directly to the vadd*:sat /
+  // vsub*:sat scalar-SIMD instructions.  Enabled for the element widths that
+  // have a real instruction: signed h/w and unsigned b/h for both add and
+  // sub, plus the 32-bit-wide v2i16 (A2_sv*) forms.
+  for (MVT VT : {MVT::v4i16, MVT::v2i32}) {
+    setOperationAction(ISD::SADDSAT, VT, Legal);
+    setOperationAction(ISD::SSUBSAT, VT, Legal);
+  }
+  for (MVT VT : {MVT::v8i8, MVT::v4i16}) {
+    setOperationAction(ISD::UADDSAT, VT, Legal);
+    setOperationAction(ISD::USUBSAT, VT, Legal);
+  }
+  for (MVT VT : {MVT::v2i16}) {
+    setOperationAction(ISD::SADDSAT, VT, Legal);
+    setOperationAction(ISD::SSUBSAT, VT, Legal);
+    setOperationAction(ISD::UADDSAT, VT, Legal);
+    setOperationAction(ISD::USUBSAT, VT, Legal);
   }
 
   // Custom lower unaligned loads.
@@ -2354,6 +2458,13 @@ bool HexagonTargetLowering::isTruncateFree(EVT VT1, EVT VT2) const {
   if (!VT1.isSimple() || !VT2.isSimple())
     return false;
   return VT1.getSimpleVT() == MVT::i64 && VT2.getSimpleVT() == MVT::i32;
+}
+
+unsigned HexagonTargetLowering::combineRepeatedFPDivisors() const {
+  // Combine multiple FDIVs with the same divisor into multiple FMULs by the
+  // reciprocal. This is performed if the optimization is enabled (e.g.
+  // -ffast-math) and there are at least 2 divisions with the same divisor.
+  return 2;
 }
 
 bool HexagonTargetLowering::isFMAFasterThanFMulAndFAdd(
@@ -3637,6 +3748,10 @@ HexagonTargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
       return LowerPREFETCH(Op, DAG);
     case ISD::CLMUL:
       return LowerCLMUL(Op, DAG);
+    case ISD::GET_ROUNDING:
+      return LowerGET_ROUNDING(Op, DAG);
+    case ISD::SET_ROUNDING:
+      return LowerSET_ROUNDING(Op, DAG);
     case ISD::FMAXIMUM:
     case ISD::FMINIMUM:
       return LowerFMINFMAX(Op, DAG);
@@ -3718,6 +3833,14 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
   if (DCI.isBeforeLegalizeOps()) {
     switch (Opc) {
     case ISD::VECREDUCE_ADD:
+      // vraddh/vradduh: full v4i16 reduce-add, one scalar-SIMD instruction.
+      if (SDValue V = matchScalarVReduceAddHalf(N, DCI.DAG))
+        return V;
+      // vrsadub: reduce-add of an unsigned byte absolute difference.
+      if (SDValue V = matchScalarVReduceSAD(N, DCI.DAG))
+        return V;
+      // splitVecReduceAdd detects an extending-multiply feeding the reduction
+      // and rewrites it to an HVX partial-reduce MLA; it is add-specific.
       if (SDValue V = splitVecReduceAdd(N, DCI.DAG))
         return V;
       if (SDValue V = expandVecReduceAdd(N, DCI.DAG))
@@ -4144,6 +4267,91 @@ SDValue HexagonTargetLowering::expandVecReduceAdd(SDNode *N,
     return getShuffleReduction(Input, ISD::ADD, DAG);
   // Otherwise, reduction will be scalarized.
   return getOrderedReduction(Input, ISD::ADD, DAG);
+}
+
+// Match VECREDUCE_ADD whose input is (add (ext A), (ext B)) where A and B are
+// v4i16 extended (both signed or both unsigned) to v4i32, and select the
+// scalar-SIMD vraddh / vradduh instruction:
+//   Rd = sum over i in 0..3 of (A.h[i] + B.h[i])   (signed  -> vraddh)
+//   Rd = sum over i in 0..3 of (A.uh[i] + B.uh[i]) (unsigned -> vradduh)
+// This one instruction replaces the generic sequence of two vsxthw/vzxthw
+// widenings, three vaddw, and a scalar add.  Must run before
+// expandVecReduceAdd, which would otherwise rewrite the reduction into a
+// shuffle ladder.
+SDValue
+HexagonTargetLowering::matchScalarVReduceAddHalf(SDNode *N,
+                                                 SelectionDAG &DAG) const {
+  // Result must be i32 (the vraddh/vradduh destination).
+  if (N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  SDValue Add = N->getOperand(0);
+  if (Add.getOpcode() != ISD::ADD || Add.getValueType() != MVT::v4i32)
+    return SDValue();
+
+  SDValue E0 = Add.getOperand(0);
+  SDValue E1 = Add.getOperand(1);
+  unsigned Ext = E0.getOpcode();
+  if ((Ext != ISD::SIGN_EXTEND && Ext != ISD::ZERO_EXTEND) ||
+      E1.getOpcode() != Ext)
+    return SDValue();
+
+  // Both extends must come from v4i16.
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  if (A.getValueType() != MVT::v4i16 || B.getValueType() != MVT::v4i16)
+    return SDValue();
+
+  SDLoc DL(N);
+  unsigned Opc =
+      (Ext == ISD::SIGN_EXTEND) ? Hexagon::M2_vraddh : Hexagon::M2_vradduh;
+  return SDValue(DAG.getMachineNode(Opc, DL, MVT::i32, A, B), 0);
+}
+
+// Match VECREDUCE_ADD of an unsigned byte absolute-difference and select the
+// reduce sum-of-absolute-differences instruction:
+//
+//   i32 <- reduce.add(abs(sub(zext v8i8 A, zext v8i8 B)))    -> vrsadub + add
+//
+// A widening unsigned absolute difference is abs(sub(zext A, zext B)), and this
+// pre-legalize combine matches that shape directly.  (The generic combiner can
+// later canonicalize a narrow abs(sub(...)) into zext(abdu(A, B)), but that
+// runs after this combine and does not re-trigger it, so the abs/sub form is
+// what actually reaches here.)
+//
+// vrsadub is a register-pair producer: the low word is the sum of the four
+// low-byte absolute differences and the high word the sum of the high four,
+// so the full eight-way SAD is the instruction plus one add of the two words.
+// Each word is at most 4*255 and the final add at most 8*255, so nothing
+// overflows i32.  vrsadub is unsigned only (|a-b| taken over the unsigned
+// byte values); a *signed* byte SAD extends with sext / forms abds, which is
+// intentionally not matched here.
+SDValue HexagonTargetLowering::matchScalarVReduceSAD(SDNode *N,
+                                                     SelectionDAG &DAG) const {
+  if (N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  // abs(sub(zext v8i8 A, zext v8i8 B))
+  SDValue Op = N->getOperand(0);
+  if (Op.getOpcode() != ISD::ABS || Op.getValueType() != MVT::v8i32)
+    return SDValue();
+  SDValue Sub = Op.getOperand(0);
+  if (Sub.getOpcode() != ISD::SUB)
+    return SDValue();
+  SDValue E0 = Sub.getOperand(0), E1 = Sub.getOperand(1);
+  if (E0.getOpcode() != ISD::ZERO_EXTEND || E1.getOpcode() != ISD::ZERO_EXTEND)
+    return SDValue();
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  if (A.getValueType() != MVT::v8i8 || B.getValueType() != MVT::v8i8)
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Pair =
+      SDValue(DAG.getMachineNode(Hexagon::A2_vrsadub, DL, MVT::i64, A, B), 0);
+  SDValue Lo = DAG.getTargetExtractSubreg(Hexagon::isub_lo, DL, MVT::i32, Pair);
+  SDValue Hi = DAG.getTargetExtractSubreg(Hexagon::isub_hi, DL, MVT::i32, Pair);
+  return DAG.getNode(ISD::ADD, DL, MVT::i32, Lo, Hi);
 }
 
 bool HexagonTargetLowering::allowsMemoryAccess(

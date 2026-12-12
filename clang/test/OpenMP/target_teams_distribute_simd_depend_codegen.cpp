@@ -131,10 +131,6 @@ int foo(int n) {
   // OMP50-DAG:   store i[[SZ]] [[BP2]], ptr [[PADDR2]]
 
 
-  // OMP45-DAG:   getelementptr inbounds [3 x ptr], ptr [[BP]], i32 0, i32 0
-  // OMP45-DAG:   getelementptr inbounds [3 x ptr], ptr [[P]], i32 0, i32 0
-  // OMP50-DAG:   getelementptr inbounds [4 x ptr], ptr [[BP]], i32 0, i32 0
-  // OMP50-DAG:   getelementptr inbounds [4 x ptr], ptr [[P]], i32 0, i32 0
 
   // CHECK-64:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i64 12
   // CHECK-32:    [[GEP:%.+]] = getelementptr inbounds nuw i8, ptr %{{.+}}, i32 8

@@ -4251,7 +4251,7 @@ void FunctionProtoType::Profile(llvm::FoldingSetNodeID &ID, QualType Result,
   unsigned EffectCount = epi.FunctionEffects.size();
   bool HasConds = !epi.FunctionEffects.Conditions.empty();
 
-  ID.AddInteger((EffectCount << 3) | (HasConds << 2) |
+  ID.AddInteger((EffectCount << 11) | (HasConds << 10) |
                 (epi.AArch64SMEAttributes << 1) | epi.HasTrailingReturn);
   ID.AddInteger(epi.CFIUncheckedCallee);
 

@@ -19,6 +19,7 @@
 #include "llvm/ADT/StringMap.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/ManagedStatic.h"
 #include "llvm/Support/Mutex.h"
 #include "llvm/Support/Signals.h"
@@ -114,7 +115,7 @@ static LogicalResult appendReproducer(std::string &description, Operation *op,
                                       bool disableThreads, bool verifyPasses) {
   llvm::raw_string_ostream descOS(description);
 
-  // Try to create a new output stream for this crash reproducer.
+  // Try to create a new output stream for this reproducer.
   std::string error;
   std::unique_ptr<ReproducerStream> stream = factory(error);
   if (!stream) {
@@ -140,6 +141,7 @@ void RecoveryReproducerContext::generate(std::string &description) {
   std::string pipeline = (preCrashOperation->getName().getStringRef() + "(" +
                           pipelineElements + ")")
                              .str();
+  // A failure is reported through `description`.
   (void)appendReproducer(description, preCrashOperation, streamFactory,
                          pipeline, disableThreads, verifyPasses);
 }
@@ -388,7 +390,7 @@ private:
 } // namespace
 
 //===----------------------------------------------------------------------===//
-// FileReproducerStream
+// ReproducerStream implementations
 //===----------------------------------------------------------------------===//
 
 namespace {
@@ -410,27 +412,46 @@ private:
   std::unique_ptr<llvm::ToolOutputFile> outputFile = nullptr;
 };
 
-/// Write whole, independently replayable snapshots to shared stdout.
-class StdoutReproducerStream : public ReproducerStream {
-public:
-  StdoutReproducerStream() : lock(mutex) {
-    if (hasWritten)
-      os() << '\n' << kDefaultSplitMarker << '\n';
-    hasWritten = true;
-  }
+/// State shared by all the streams created from one factory: the underlying
+/// stream, a lock serializing the writers, and whether a split marker is
+/// needed before the next reproducer.
+struct ReproducerOutput {
+  explicit ReproducerOutput(raw_ostream &os) : os(os) {}
 
-  StringRef description() override { return "stdout"; }
-  raw_ostream &os() override { return llvm::outs(); }
-
-private:
-  static std::mutex mutex;
-  static bool hasWritten;
-  std::lock_guard<std::mutex> lock;
+  raw_ostream &os;
+  std::mutex mutex;
+  bool hasWritten = false;
 };
 
-std::mutex StdoutReproducerStream::mutex;
-bool StdoutReproducerStream::hasWritten = false;
+/// A ReproducerStream writing to a shared raw_ostream, separating successive
+/// reproducers with the split marker. It holds the shared lock for its whole
+/// lifetime so that concurrent reproducers do not interleave.
+class SplitReproducerStream : public ReproducerStream {
+public:
+  explicit SplitReproducerStream(std::shared_ptr<ReproducerOutput> sharedOutput)
+      : output(std::move(sharedOutput)), lock(output->mutex) {
+    if (output->hasWritten)
+      os() << '\n' << kDefaultSplitMarker << '\n';
+    output->hasWritten = true;
+  }
+  /// Flush so that the reproducer survives a crash of the pipeline it
+  /// captures.
+  ~SplitReproducerStream() override { os().flush(); }
+
+  StringRef description() override { return "output stream"; }
+  raw_ostream &os() override { return output->os; }
+
+private:
+  std::shared_ptr<ReproducerOutput> output;
+  std::lock_guard<std::mutex> lock;
+};
 } // namespace
+
+ReproducerStreamFactory mlir::makeReproducerStreamFactory(raw_ostream &os) {
+  return [output = std::make_shared<ReproducerOutput>(os)](std::string &) {
+    return std::make_unique<SplitReproducerStream>(output);
+  };
+}
 
 //===----------------------------------------------------------------------===//
 // PassManager
@@ -454,8 +475,13 @@ LogicalResult PassManager::runWithCrashRecovery(Operation *op,
   return passManagerResult;
 }
 
+/// Open `filename` the first time it is used in this process, and
+/// `filename.N` for the following uses, skipping the files that already exist.
 static std::unique_ptr<llvm::ToolOutputFile>
 openNumberedReproducerFile(StringRef filename, std::string &error) {
+  // The caller explicitly requested this on-disk debugging output, including
+  // when running inside a compiler's I/O sandbox.
+  auto allowOutputFile = llvm::sys::sandbox::scopedDisable();
   struct Numbering {
     std::mutex mutex;
     llvm::StringMap<uint64_t> nextSuffix;
@@ -464,7 +490,8 @@ openNumberedReproducerFile(StringRef filename, std::string &error) {
   std::lock_guard<std::mutex> lock(numbering->mutex);
   uint64_t &nextSuffix = numbering->nextSuffix[filename];
   if (nextSuffix == 0) {
-    auto outputFile = mlir::openOutputFile(filename, &error);
+    std::unique_ptr<llvm::ToolOutputFile> outputFile =
+        mlir::openOutputFile(filename, &error);
     if (outputFile)
       ++nextSuffix;
     return outputFile;
@@ -486,13 +513,12 @@ openNumberedReproducerFile(StringRef filename, std::string &error) {
 }
 
 static ReproducerStreamFactory
-makeReproducerStreamFactory(StringRef outputFile, bool numbered = false) {
+makeFileReproducerStreamFactory(StringRef outputFile, bool numbered = false) {
   return [filename = outputFile.str(),
           numbered](std::string &error) -> std::unique_ptr<ReproducerStream> {
-    if (numbered && filename == "-")
-      return std::make_unique<StdoutReproducerStream>();
-    auto outputFile = numbered ? openNumberedReproducerFile(filename, error)
-                               : mlir::openOutputFile(filename, &error);
+    std::unique_ptr<llvm::ToolOutputFile> outputFile =
+        numbered ? openNumberedReproducerFile(filename, error)
+                 : mlir::openOutputFile(filename, &error);
     if (!outputFile)
       return nullptr;
     return std::make_unique<FileReproducerStream>(std::move(outputFile));
@@ -509,16 +535,19 @@ std::string mlir::makeReproducer(
     const llvm::iterator_range<OpPassManager::pass_iterator> &passes,
     Operation *op, StringRef outputFile, bool disableThreads,
     bool verifyPasses) {
+
   std::string description;
   std::string pipelineStr;
   llvm::raw_string_ostream passOS(pipelineStr);
   ::printAsTextualPipeline(passOS, anchorName, passes);
   (void)appendReproducer(description, op,
-                         makeReproducerStreamFactory(outputFile), pipelineStr,
-                         disableThreads, verifyPasses);
+                         makeFileReproducerStreamFactory(outputFile),
+                         pipelineStr, disableThreads, verifyPasses);
   return description;
 }
 
+/// Return the first pass, including in nested pipelines, that isn't registered
+/// and so can't be named in a textual pipeline, or nullptr if there is none.
 static Pass *findUnregisteredPass(OpPassManager &pm) {
   for (Pass &pass : pm.getPasses()) {
     if (auto *adaptor = dyn_cast<OpToOpPassAdaptor>(&pass)) {
@@ -534,7 +563,9 @@ static Pass *findUnregisteredPass(OpPassManager &pm) {
 
 void PassManager::enableReproducerGeneration(StringRef outputFile) {
   enableReproducerGeneration(
-      makeReproducerStreamFactory(outputFile, /*numbered=*/true));
+      outputFile == "-"
+          ? makeReproducerStreamFactory(llvm::outs())
+          : makeFileReproducerStreamFactory(outputFile, /*numbered=*/true));
 }
 
 LogicalResult PassManager::generateReproducer(Operation *op) {
@@ -548,7 +579,7 @@ LogicalResult PassManager::generateReproducer(Operation *op) {
   printAsTextualPipeline(os);
   std::string description;
   if (failed(appendReproducer(
-          description, op, forceGenerateReproducer, pipeline,
+          description, op, reproducerStreamFactory, pipeline,
           !getContext()->isMultithreadingEnabled(), verifyPasses)))
     return emitError(op->getLoc()) << description;
   return success();
@@ -556,7 +587,7 @@ LogicalResult PassManager::generateReproducer(Operation *op) {
 
 void PassManager::enableCrashReproducerGeneration(StringRef outputFile,
                                                   bool genLocalReproducer) {
-  enableCrashReproducerGeneration(makeReproducerStreamFactory(outputFile),
+  enableCrashReproducerGeneration(makeFileReproducerStreamFactory(outputFile),
                                   genLocalReproducer);
 }
 

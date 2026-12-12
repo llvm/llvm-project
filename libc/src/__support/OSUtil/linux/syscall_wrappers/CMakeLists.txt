@@ -980,6 +980,19 @@ add_header_library(
 )
 
 add_header_library(
+  setdomainname
+  HDRS
+    setdomainname.h
+  DEPENDS
+    libc.hdr.types.size_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+)
+
+add_header_library(
   pipe
   HDRS
     pipe.h
@@ -2105,6 +2118,18 @@ add_header_library(
   renameat
   HDRS
     renameat.h
+  DEPENDS
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.error_or
+    libc.src.__support.macros.config
+    libc.include.sys_syscall
+)
+
+add_header_library(
+  renameat2
+  HDRS
+    renameat2.h
   DEPENDS
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common

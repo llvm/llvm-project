@@ -7036,6 +7036,30 @@ int bar2(bool coin_flip) {
 }
 ```
 
+When written as `[[clang::suppress]]`, the attribute accepts optional string
+arguments. In the Clang Static Analyzer, each argument names a checker or a
+checker package, and only reports from the named checkers are suppressed.
+A report is suppressed if it comes from a checker named by an argument, or from
+any checker in a package named by an argument. For example, `core` matches
+`core.NullDereference`, but `core.Null` does not.
+Arguments that match no analyzer checker have no effect.
+
+```c++
+int foo(int *p) {
+  [[clang::suppress("core.NullDereference")]]
+  return *p;  // only core.NullDereference reports are suppressed here
+}
+
+void bar() {
+  [[clang::suppress("core")]] {  // every checker in the "core" package
+    ...
+  }
+}
+
+[[clang::suppress("core.DivideZero", "unix.Malloc")]]  // any listed name
+void baz();
+```
+
 When written as `[[gsl::suppress]]`, this attribute suppresses specific
 clang-tidy diagnostics for rules of the [C++ Core Guidelines][c++ core guidelines] in a portable
 way. The attribute can be attached to declarations, statements, and at

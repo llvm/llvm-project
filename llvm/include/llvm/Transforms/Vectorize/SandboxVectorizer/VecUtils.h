@@ -238,9 +238,12 @@ public:
   }
   /// \Returns the instruction in \p Instrs that is lowest in the BB. Expects
   /// that all instructions are in the same BB.
-  static Instruction *getLowest(ArrayRef<Instruction *> Instrs) {
-    Instruction *LowestI = Instrs.front();
-    for (auto *I : drop_begin(Instrs)) {
+  template <typename T> static Instruction *getLowest(ArrayRef<T *> Instrs) {
+    assert(all_of(Instrs, [](Value *V) { return isa<Instruction>(V); }) &&
+           "Expected Instructions!");
+    Instruction *LowestI = cast<Instruction>(Instrs.front());
+    for (auto *V : drop_begin(Instrs)) {
+      auto *I = cast<Instruction>(V);
       if (LowestI->comesBefore(I))
         LowestI = I;
     }
@@ -248,9 +251,12 @@ public:
   }
   /// \Returns the instruction in \p Instrs that is highest in the BB. Expects
   /// that all instructions are in the same BB.
-  static Instruction *getHighest(ArrayRef<Instruction *> Instrs) {
-    Instruction *HighestI = Instrs.front();
-    for (auto *I : drop_begin(Instrs)) {
+  template <typename T> static Instruction *getHighest(ArrayRef<T *> Instrs) {
+    assert(all_of(Instrs, [](Value *V) { return isa<Instruction>(V); }) &&
+           "Expected Instructions!");
+    Instruction *HighestI = cast<Instruction>(Instrs.front());
+    for (auto *V : drop_begin(Instrs)) {
+      auto *I = cast<Instruction>(V);
       if (I->comesBefore(HighestI))
         HighestI = I;
     }

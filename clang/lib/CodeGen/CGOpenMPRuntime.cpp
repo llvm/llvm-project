@@ -13297,7 +13297,6 @@ class LastprivateConditionalRefChecker final
   StringRef UniqueDeclName;
   LValue IVLVal;
   llvm::Function *FoundFn = nullptr;
-  SourceLocation Loc;
 
 public:
   bool VisitDeclRefExpr(const DeclRefExpr *E) {

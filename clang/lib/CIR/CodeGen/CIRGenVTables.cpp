@@ -311,6 +311,15 @@ void CIRGenVTables::createVTableInitializer(cir::GlobalOp &vtableOp,
   cgm.setInitializer(vtableOp, vtableAttr);
 }
 
+void CIRGenVTables::removeHwasanMetadata(cir::GlobalOp gv) const {
+  if (cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress)) {
+    cir::SanitizerMetadataAttr meta = gv.getSanitizerMetadataAttr();
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        &cgm.getMLIRContext(), meta && meta.getNoAddress(),
+        /*no_hw_address=*/true));
+  }
+}
+
 cir::GlobalOp CIRGenVTables::generateConstructionVTable(
     const CXXRecordDecl *rd, const BaseSubobject &base, bool baseIsVirtual,
     cir::GlobalLinkageKind linkage, VTableAddressPointsMapTy &addressPoints) {
@@ -371,6 +380,9 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cgm.setGVProperties(vtable, rd);
 
   cgm.emitVTableTypeMetadata(rd, vtable, *vtLayout);
+
+  if (cir::usesRelativeVTables(cgm.getModule()))
+    removeHwasanMetadata(vtable);
 
   return vtable;
 }
