@@ -20,6 +20,7 @@
 #include "llvm/CodeGen/GlobalISel/CSEInfo.h"
 #include "llvm/CodeGen/GlobalISel/GISelValueTracking.h"
 #include "llvm/CodeGen/GlobalISel/MIPatternMatch.h"
+#include "llvm/CodeGen/GlobalISel/Utils.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
 #include "llvm/CodeGen/MachinePassManager.h"
@@ -1250,7 +1251,14 @@ insertInlineAsmProcess(MachineFunction &MF, SPIRVGlobalRegistry *GR,
           .addUse(AsmReg)
           .addImm(static_cast<uint32_t>(SPIRV::Decoration::SideEffectsINTEL));
 
-    Register DefReg = collectInlineAsmInstrOperands(I2);
+    SmallVector<unsigned, 4> UseOps;
+    Register DefReg = collectInlineAsmInstrOperands(I2, &UseOps);
+    SmallVector<Register, 4> InputRegs;
+    for (unsigned OpIdx : UseOps) {
+      const MachineOperand &MO = I2->getOperand(OpIdx);
+      if (MO.isReg() && MO.getReg().isVirtual())
+        InputRegs.push_back(MO.getReg());
+    }
     if (!DefReg.isValid()) {
       DefReg = MRI.createGenericVirtualRegister(LLT::scalar(32));
       MRI.setRegClass(DefReg, &SPIRV::iIDRegClass);
@@ -1269,10 +1277,10 @@ insertInlineAsmProcess(MachineFunction &MF, SPIRVGlobalRegistry *GR,
     AsmCall->setDebugLoc(I2->getDebugLoc());
 
     // IRTranslator gets a bit confused when lowering inline ASM with outputs
-    // and inserts a spurious COPY & TRUNC as registers are assumed to be i64;
-    // we have to clean that up here to prevent erroneous trunc casts either on
-    // a struct (for multiple outputs) or same width integers to get lowered
-    // into SPIR-V
+    // and inserts a spurious COPY & TRUNC (plus G_BITCAST for float outputs) as
+    // registers are assumed to be i64; we have to clean that up here to prevent
+    // erroneous casts either on a struct (for multiple outputs) or same width
+    // values to get lowered into SPIR-V.
     if (MRI.hasOneUse(DefReg)) {
       MachineInstr &CopyMI = *MRI.use_instr_begin(DefReg);
       if (CopyMI.getOpcode() == TargetOpcode::COPY) {
@@ -1280,18 +1288,43 @@ insertInlineAsmProcess(MachineFunction &MF, SPIRVGlobalRegistry *GR,
         if (MRI.hasOneUse(CopyDst)) {
           MachineInstr &TruncMI = *MRI.use_instr_begin(CopyDst);
           if (TruncMI.getOpcode() == TargetOpcode::G_TRUNC) {
-            MRI.setType(DefReg, GR->getRegType(RetType));
-            Register TruncReg = TruncMI.defs().begin()->getReg();
-            MRI.replaceRegWith(TruncReg, DefReg);
+            LLT RetLLT = GR->getRegType(RetType);
+            MRI.setType(DefReg, RetLLT);
+            Register FinalReg = TruncMI.defs().begin()->getReg();
+            MachineInstr *BitcastMI = nullptr;
+            if (MRI.getType(FinalReg) != RetLLT && MRI.hasOneUse(FinalReg)) {
+              MachineInstr &UseMI = *MRI.use_instr_begin(FinalReg);
+              if (UseMI.getOpcode() == TargetOpcode::G_BITCAST &&
+                  MRI.getType(UseMI.getOperand(0).getReg()) == RetLLT) {
+                FinalReg = UseMI.getOperand(0).getReg();
+                BitcastMI = &UseMI;
+              }
+            }
+            MRI.replaceRegWith(FinalReg, DefReg);
+            if (BitcastMI)
+              invalidateAndEraseMI(GR, BitcastMI);
             invalidateAndEraseMI(GR, &TruncMI);
             invalidateAndEraseMI(GR, &CopyMI);
           }
         }
       }
     }
+
+    // Erase the original spv_inline_asm and INLINEASM instructions and any
+    // now-dead input glue instructions left behind by InlineAsmLowering.
+    invalidateAndEraseMI(GR, I1);
+    invalidateAndEraseMI(GR, I2);
+    while (!InputRegs.empty()) {
+      Register Reg = InputRegs.pop_back_val();
+      MachineInstr *DefMI = MRI.getVRegDef(Reg);
+      if (!DefMI || !isTriviallyDead(*DefMI, MRI))
+        continue;
+      for (const MachineOperand &MO : DefMI->uses())
+        if (MO.isReg() && MO.getReg().isVirtual())
+          InputRegs.push_back(MO.getReg());
+      invalidateAndEraseMI(GR, DefMI);
+    }
   }
-  for (MachineInstr *MI : ToProcess)
-    invalidateAndEraseMI(GR, MI);
 }
 
 static void insertInlineAsm(MachineFunction &MF, SPIRVGlobalRegistry *GR,
