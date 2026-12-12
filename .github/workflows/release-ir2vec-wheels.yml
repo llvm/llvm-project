@@ -1,0 +1,143 @@
+name: Release ir2vec Wheels
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Git ref (tag, branch or SHA) to build. Defaults to the ref the workflow was dispatched from.'
+        required: false
+        type: string
+      version:
+        description: 'Release version (X.Y.Z or X.Y.Z-rcN) the ref corresponds to. Empty builds an X.Y.Z.dev0 wheel.'
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        required: false
+        type: string
+      version:
+        required: false
+        type: string
+    outputs:
+      wheel-version:
+        description: 'The version the wheels were built with.'
+        value: ${{ jobs.build.outputs.wheel-version }}
+  pull_request:
+    paths:
+      - '.github/workflows/release-ir2vec-wheels.yml'
+      - 'llvm/tools/llvm-ir2vec/Bindings/**'
+      - 'llvm/utils/release/build-ir2vec-wheels.sh'
+      - 'llvm/utils/release/ir2vec-wheel-*'
+
+env:
+  # Pinned by digest: the wheels must not change with the image tag.
+  MANYLINUX_IMAGE: quay.io/pypa/manylinux_2_28_x86_64@sha256:d325f4e0a9735c2dd2f37e20ebd5e3c062ad21de0f33cdb8b932d094662f0c05
+  PYTHONS: cp311-cp311 cp312-cp312 cp313-cp313 cp314-cp314 cp315-cp315
+
+jobs:
+  build:
+    name: Build manylinux wheels
+    runs-on: ubuntu-26.04
+    # The Python bindings (and this job) live in llvm/llvm-project only.
+    if: github.repository == 'llvm/llvm-project' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 240
+    outputs:
+      wheel-version: ${{ steps.build.outputs.wheel-version }}
+    steps:
+      - name: Checkout LLVM
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+
+      # The build runs in a manylinux container started by hand: running the
+      # whole job in a container would require a node runtime that works in it
+      # for every action.
+      - name: Build wheels
+        id: build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/build" "$RUNNER_TEMP/wheelhouse"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$RUNNER_TEMP/build:/build" \
+            -v "$RUNNER_TEMP/wheelhouse:/out" \
+            -e VERSION -e PYTHONS \
+            "$MANYLINUX_IMAGE" \
+            bash -euo pipefail -c '
+              version_args=()
+              if [ -n "${VERSION}" ]; then version_args=(--version "${VERSION}"); fi
+              /src/llvm/utils/release/build-ir2vec-wheels.sh --src /src \
+                "${version_args[@]}" --pythons "${PYTHONS}" \
+                --build-dir /build --out-dir /out --jobs "$(nproc)"
+              chmod -R a+rX /build/wheel-version.txt /out'
+          echo "wheel-version=$(cat "$RUNNER_TEMP/build/wheel-version.txt")" >> "$GITHUB_OUTPUT"
+          ls -l "$RUNNER_TEMP/wheelhouse"
+
+      - name: Upload wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ir2vec-wheels
+          path: ${{ runner.temp }}/wheelhouse/*.whl
+          if-no-files-found: error
+          retention-days: 90
+
+  test:
+    name: Test (${{ matrix.name }})
+    needs: build
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 'CPython 3.11', image: 'python:3.11-slim', python: python}
+          - {name: 'CPython 3.12', image: 'python:3.12-slim', python: python}
+          - {name: 'CPython 3.13', image: 'python:3.13-slim', python: python}
+          - {name: 'CPython 3.14', image: 'python:3.14-slim', python: python}
+          - {name: 'CPython 3.15', image: 'python:3.15-slim', python: python}
+          # glibc 2.28, the manylinux_2_28 baseline.
+          - {name: 'AlmaLinux 8, CPython 3.12', image: 'almalinux:8', python: python3.12, setup: 'dnf install -y python3.12'}
+    steps:
+      - name: Checkout test script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.ref }}
+          sparse-checkout: llvm/utils/release/ir2vec-wheel-smoke-test.py
+          sparse-checkout-cone-mode: false
+
+      - name: Download wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ir2vec-wheels
+          path: wheelhouse
+
+      # Install the wheel into a clean image (no LLVM, no compiler) and run the
+      # smoke test against the installed package, outside the source tree.
+      - name: Install and test
+        env:
+          IMAGE: ${{ matrix.image }}
+          PY: ${{ matrix.python }}
+          SETUP: ${{ matrix.setup }}
+          WHEEL_VERSION: ${{ needs.build.outputs.wheel-version }}
+        run: |
+          docker run --rm \
+            -v "$PWD/wheelhouse:/wheels:ro" \
+            -v "$PWD/llvm/utils/release/ir2vec-wheel-smoke-test.py:/test.py:ro" \
+            -e PY -e SETUP -e WHEEL_VERSION \
+            "$IMAGE" bash -euo pipefail -c '
+              if [ -n "${SETUP}" ]; then eval "${SETUP}"; fi
+              cd /tmp
+              "${PY}" -m venv venv
+              # Install the wheel from the artifact only (--no-index), so a
+              # same-version file on an index can never be tested instead.
+              # Its dependencies are installed first, then checked with pip.
+              venv/bin/pip install --quiet numpy
+              venv/bin/pip install --quiet --no-index --no-deps --find-links /wheels "ir2vec==${WHEEL_VERSION}"
+              venv/bin/pip check
+              venv/bin/python /test.py "${WHEEL_VERSION}"'

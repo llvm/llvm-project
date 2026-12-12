@@ -133,6 +133,81 @@ jobs:
         with:
           packages-dir: llvm/utils/lit/dist/
 
+  # Build the ir2vec Python wheels for every tag (including release candidates)
+  # so that build problems show up long before the final release.
+  build-ir2vec-wheels:
+    name: Build ir2vec Wheels
+    permissions:
+      contents: read
+    needs:
+      - validate-tag
+    uses: ./.github/workflows/release-ir2vec-wheels.yml
+    with:
+      ref: "llvmorg-${{ needs.validate-tag.outputs.release-version }}"
+      version: ${{ needs.validate-tag.outputs.release-version }}
+
+  # The pypi trusted publishing does not support called workflows, so this job
+  # is inline rather than part of release-ir2vec-wheels.yml. Nothing depends on
+  # it, so a failure here cannot block the other release tasks.
+  publish-ir2vec:
+    name: Publish ir2vec to PyPI
+    runs-on: ubuntu-26.04
+    permissions:
+      id-token: write # Required for pypi trusted publishing.
+    needs:
+      - validate-tag
+      - build-ir2vec-wheels
+    # Like lit, do not publish release candidates.
+    if: ${{ needs.build-ir2vec-wheels.result == 'success' && !contains(needs.validate-tag.outputs.release-version, 'rc') }}
+    environment: pypi-ir2vec
+    steps:
+      # Same permission check as release-lit: only a release manager may publish.
+      - name: Checkout LLVM
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: "llvmorg-${{ needs.validate-tag.outputs.release-version }}"
+          sparse-checkout: llvm/utils/release/github-upload-release.py
+          sparse-checkout-cone-mode: false
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-github
+
+      - name: Check Permissions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          USER_TOKEN: ${{ secrets.RELEASE_TASKS_USER_TOKEN }}
+        run: |
+          ./llvm/utils/release/./github-upload-release.py --token "$GITHUB_TOKEN" --user "$GITHUB_ACTOR" --user-token "$USER_TOKEN" check-permissions
+
+      - name: Download wheels
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ir2vec-wheels
+          path: dist
+
+      - name: Check wheels
+        env:
+          RELEASE_VERSION: ${{ needs.validate-tag.outputs.release-version }}
+        run: |
+          ls -l dist
+          # Refuse to upload anything that is not exactly this release.
+          for w in dist/*; do
+            case "$(basename "$w")" in
+              "ir2vec-${RELEASE_VERSION}-"*.whl) ;;
+              *) echo "unexpected file: $w"; exit 1 ;;
+            esac
+          done
+          compgen -G 'dist/*.whl' > /dev/null
+
+      - name: Upload ir2vec to pypi.org
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+          skip-existing: true
+
   release-binaries:
     name: Build Release Binaries
     permissions:
