@@ -17,6 +17,6 @@ mxclracc.hf
 
 # CHECK: { mxclracc.hf }
 
-# CHECK-NOHMX: hmx-support.s:[[#@LINE-4]]:1: error: invalid instruction
+# CHECK-NOHMX: hmx-support.s:[[#@LINE-4]]:1: error: instruction requires: -mhmx
 
 # CHECK-DIS-NOHMX:       unknown

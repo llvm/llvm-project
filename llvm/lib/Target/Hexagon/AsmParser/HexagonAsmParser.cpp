@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "HexagonDepArch.h"
 #include "MCTargetDesc/HexagonMCChecker.h"
 #include "MCTargetDesc/HexagonMCELFStreamer.h"
 #include "MCTargetDesc/HexagonMCExpr.h"
@@ -18,6 +19,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/MC/MCAssembler.h"
@@ -146,6 +148,7 @@ class HexagonAsmParser : public MCTargetAsmParser {
                          SMLoc IDLoc);
 
   MCRegister matchRegister(StringRef Name);
+  bool reportMissingFeatures(SMLoc IDLoc, const FeatureBitset &MissingFeatures);
 
   /// @name Auto-generated Match Functions
   /// {
@@ -559,8 +562,9 @@ bool HexagonAsmParser::matchOneInstruction(MCInst &MCI, SMLoc IDLoc,
                                            uint64_t &ErrorInfo,
                                            bool MatchingInlineAsm) {
   // Perform matching with tablegen asmmatcher generated function
-  int result =
-      MatchInstructionImpl(InstOperands, MCI, ErrorInfo, MatchingInlineAsm);
+  FeatureBitset MissingFeatures;
+  int result = MatchInstructionImpl(InstOperands, MCI, ErrorInfo,
+                                    MissingFeatures, MatchingInlineAsm);
   if (result == Match_Success) {
     MCI.setLoc(IDLoc);
     canonicalizeImmediates(MCI);
@@ -583,7 +587,7 @@ bool HexagonAsmParser::matchOneInstruction(MCInst &MCI, SMLoc IDLoc,
   case Match_Success:
     return false;
   case Match_MissingFeature:
-    return Error(IDLoc, "invalid instruction");
+    return reportMissingFeatures(IDLoc, MissingFeatures);
   case Match_MnemonicFail:
     return Error(IDLoc, "unrecognized instruction");
   case Match_InvalidOperand:
@@ -885,6 +889,7 @@ LLVMInitializeHexagonAsmParser() {
 
 #define GET_MATCHER_IMPLEMENTATION
 #define GET_REGISTER_MATCHER
+#define GET_SUBTARGET_FEATURE_NAME
 #include "HexagonGenAsmMatcher.inc"
 
 static bool previousEqual(OperandVector &Operands, size_t Index,
@@ -2064,4 +2069,44 @@ MCRegister HexagonAsmParser::matchRegister(StringRef Name) {
   if (MCRegister Reg = MatchRegisterName(Name))
     return Reg;
   return MatchRegisterAltName(Name);
+}
+
+// Features that are enabled by an -m<feature> option of the same name.
+static const StringSet<> FeatureNameToMOption = {
+    "hvx", "hvx-ieee-fp", "cabac", "hmx", "hlx",
+};
+
+// Convert a missing feature name to the command line option(s) that enable
+// it. Version features ("vNN", "hvxvNN") get "or higher" unless NN is the
+// latest supported architecture.
+static std::string subtargetFeatureToCommandLine(StringRef FeatureName,
+                                                 Hexagon::ArchEnum LatestArch) {
+  if (FeatureNameToMOption.contains(FeatureName))
+    return ("-m" + FeatureName).str();
+  StringRef Version = FeatureName;
+  bool IsHVX = Version.consume_front("hvx");
+  std::optional<Hexagon::ArchEnum> Arch =
+      Hexagon::getCpu(("hexagon" + Version).str());
+  if (!Version.starts_with("v") || !Arch)
+    return FeatureName.str();
+  std::string Message = IsHVX ? "-mhvx, " : "";
+  Message += ("-m" + Version).str();
+  if (*Arch < LatestArch)
+    Message += " or higher";
+  return Message;
+}
+
+bool HexagonAsmParser::reportMissingFeatures(
+    SMLoc IDLoc, const FeatureBitset &MissingFeatures) {
+  assert(MissingFeatures.any() && "Unknown missing feature!");
+  Hexagon::ArchEnum LatestArch = Hexagon::ArchEnum::NoArch;
+  for (const SubtargetSubTypeKV &P : getSTI().getAllProcessorDescriptions())
+    if (std::optional<Hexagon::ArchEnum> Arch = Hexagon::getCpu(P.key()))
+      LatestArch = std::max(LatestArch, *Arch);
+  SmallVector<std::string> Features;
+  for (unsigned I = 0, E = MissingFeatures.size(); I != E; ++I)
+    if (MissingFeatures[I])
+      Features.push_back(subtargetFeatureToCommandLine(
+          getSubtargetFeatureName(I), LatestArch));
+  return Error(IDLoc, "instruction requires: " + join(Features, ", "));
 }

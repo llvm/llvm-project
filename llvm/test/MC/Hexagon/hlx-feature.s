@@ -2,7 +2,7 @@
 // RUN: not llvm-mc --mcpu=hexagonv85 -triple=hexagon -filetype=obj %s 2>&1 \
 // RUN:   | FileCheck %s --check-prefix=ERROR --implicit-check-not=error
 
-// ERROR: error: invalid instruction
+// ERROR: error: instruction requires: -mhlx
 // ERROR-NEXT: l0.uh=max(l0.uh,l0.uh)
 
 /// Check the +hlx attribute in llvm-mc.

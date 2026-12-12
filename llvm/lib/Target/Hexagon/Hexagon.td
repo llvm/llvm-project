@@ -161,49 +161,49 @@ def FeatureCabac: SubtargetFeature<"cabac", "UseCabac", "false",
 
 def UseMEMOPS          : Predicate<"HST->useMemops()">;
 def UseHVX64B          : Predicate<"HST->useHVX64BOps()">,
-                         AssemblerPredicate<(all_of ExtensionHVX64B)>;
+                         AssemblerPredicate<(all_of ExtensionHVX64B), "hvx-length64b">;
 def UseHVX128B         : Predicate<"HST->useHVX128BOps()">,
-                         AssemblerPredicate<(all_of ExtensionHVX128B)>;
+                         AssemblerPredicate<(all_of ExtensionHVX128B), "hvx-length128b">;
 def UseHVX             : Predicate<"HST->useHVXOps()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV60)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV60), "hvx">;
 def NoHVX              : Predicate<"!HST->useHVXOps()">;
 def UseHVXV60          : Predicate<"HST->useHVXV60Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV60)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV60), "hvxv60">;
 def UseHVXV62          : Predicate<"HST->useHVXV62Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV62)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV62), "hvxv62">;
 def UseHVXV65          : Predicate<"HST->useHVXV65Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV65)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV65), "hvxv65">;
 def UseHVXV66          : Predicate<"HST->useHVXV66Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV66)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV66), "hvxv66">;
 def UseHVXV67          : Predicate<"HST->useHVXV67Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV67)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV67), "hvxv67">;
 def UseHVXV68          : Predicate<"HST->useHVXV68Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV68)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV68), "hvxv68">;
 def UseHVXV69          : Predicate<"HST->useHVXV69Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV69)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV69), "hvxv69">;
 def UseHVXV71          : Predicate<"HST->useHVXV71Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV71)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV71), "hvxv71">;
 def UseHVXV73          : Predicate<"HST->useHVXV73Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV73)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV73), "hvxv73">;
 def UseHVXV75          : Predicate<"HST->useHVXV75Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV75)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV75), "hvxv75">;
 def UseHVXV79          : Predicate<"HST->useHVXV79Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV79)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV79), "hvxv79">;
 def UseHVXV81          : Predicate<"HST->useHVXV81Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV81)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV81), "hvxv81">;
 def UseHVXV83          : Predicate<"HST->useHVXV83Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV83)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV83), "hvxv83">;
 def UseHVXV85          : Predicate<"HST->useHVXV85Ops()">,
-                         AssemblerPredicate<(all_of ExtensionHVXV85)>;
+                         AssemblerPredicate<(all_of ExtensionHVXV85), "hvxv85">;
 def UseAudio           : Predicate<"HST->useAudioOps()">,
-                         AssemblerPredicate<(all_of ExtensionAudio)>;
+                         AssemblerPredicate<(all_of ExtensionAudio), "audio">;
 def UseZReg            : Predicate<"HST->useZRegOps()">,
-                         AssemblerPredicate<(all_of ExtensionZReg)>;
+                         AssemblerPredicate<(all_of ExtensionZReg), "zreg">;
 def UseCompound        : Predicate<"HST->useCompound()">;
 def HasPreV65          : Predicate<"HST->hasPreV65()">,
-                         AssemblerPredicate<(all_of FeaturePreV65)>;
+                         AssemblerPredicate<(all_of FeaturePreV65), "prev65">;
 def UseHVXIEEEFP       : Predicate<"HST->useHVXIEEEFPOps()">,
-                         AssemblerPredicate<(all_of ExtensionHVXIEEEFP)>;
+                         AssemblerPredicate<(all_of ExtensionHVXIEEEFP), "hvx-ieee-fp">;
 def NoHLX              : Predicate<"!HST->useHLXOps()">;
 def UseHLX             : Predicate<"HST->useHLXOps()">,
                          AssemblerPredicate<(all_of ExtensionHLX), "hlx">;
@@ -211,19 +211,19 @@ def UseHLX2048B        : Predicate<"HST->useHLX2048BOps()">,
                          AssemblerPredicate<(all_of ExtensionHLX),
                                             "hlx-length2048b">;
 def UseHVXQFloat       : Predicate<"HST->useHVXQFloatOps()">,
-                         AssemblerPredicate<(all_of ExtensionHVXQFloat)>;
+                         AssemblerPredicate<(all_of ExtensionHVXQFloat), "hvx-qfloat">;
 def UseHVXFloatingPoint: Predicate<"HST->useHVXFloatingPoint()">;
 def UseHMX             : Predicate<"HST->useHMXOps()">,
                          AssemblerPredicate<(all_of ExtensionHMX), "hmx">;
 def HasMemNoShuf       : Predicate<"HST->hasMemNoShuf()">,
-                         AssemblerPredicate<(all_of FeatureMemNoShuf)>;
+                         AssemblerPredicate<(all_of FeatureMemNoShuf), "mem_noshuf">;
 def NotOptTinyCore     : Predicate<"!HST->isTinyCore() ||"
                                    "MF->getFunction().hasOptSize()"> {
   let RecomputePerFunction = 1;
 }
 def UseSmallData       : Predicate<"HST->useSmallData()">;
 def UseCabac           : Predicate<"HST->useCabac()">,
-                         AssemblerPredicate<(any_of FeatureCabac)>;
+                         AssemblerPredicate<(any_of FeatureCabac), "cabac">;
 
 def : HwModePredicateProlog<[{
   const auto *HST = static_cast<const HexagonSubtarget *>(this);
