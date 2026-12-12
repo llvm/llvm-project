@@ -24,6 +24,17 @@ To use this class in lldb, run the command:
 
 where `MyModule.py` is the file containing the class definition `MyStopHook`.
 
+LLDB calls `handle_stop` once for each thread that stopped for a reason, with an
+execution context that has that thread and its selected frame. A stop hook added
+with `--at-initial-stop true` also runs when LLDB first gains control of the
+process, and there, no thread may have stopped for a reason: when an attach
+completes, or when a core file loads, since core files don't always record why
+a thread stopped and some have no threads at all. Rather than pick one of the
+threads, LLDB then calls `handle_stop` once with an execution context that has
+the process but no thread or frame, so check `exe_ctx.thread.IsValid()` before
+using them. A stop hook that filters on a shared library, function or thread
+doesn't run then, since there's nothing to match the filter against.
+
 To run a stop hook only once, add it with `--one-shot true`. LLDB runs it at the
 next stop where it applies, for every thread it applies to, and then deletes it.
 At that stop, it votes on whether the process continues like any other stop

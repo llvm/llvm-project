@@ -54,9 +54,16 @@ class ScriptedHook(metaclass=ABCMeta):
         """Called whenever the process stops, before control is returned to
         the user.
 
+        LLDB calls it once for each thread that stopped for a reason. At the
+        initial stop of a hook added with `--at-initial-stop true`, no thread
+        may have stopped for a reason, for instance after an attach or when a
+        core file loads. LLDB then calls it once with an execution context
+        that has the process but no thread or frame.
+
         Args:
             exe_ctx (lldb.SBExecutionContext): The execution context at the
-                point of the stop.
+                point of the stop. Its thread and frame aren't valid when no
+                thread stopped for a reason at the initial stop.
             stream (lldb.SBStream): The stream to which the hook can write
                 output that will be reported to the user.
 
