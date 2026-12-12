@@ -43284,6 +43284,13 @@ static SDValue combineX86ShufflesRecursively(
     if (SDValue NewOp = TLI.SimplifyMultipleUseDemandedVectorElts(
             Op, OpScaledDemandedElts, DAG))
       Op = NewOp;
+
+    // The root is zero if it only takes known zero elements from its single
+    // input. To save compile time, skip target shuffles and fully used inputs.
+    if (Depth == 0 && Ops.size() == 1 && !OpScaledDemandedElts.isAllOnes() &&
+        !isTargetShuffle(peekThroughBitcasts(Op).getOpcode()) &&
+        DAG.MaskedVectorIsZero(Op, OpScaledDemandedElts))
+      return getZeroVector(RootVT, Subtarget, DAG, DL);
   }
 
   // Reresolve - we might have repeated subvector sources.

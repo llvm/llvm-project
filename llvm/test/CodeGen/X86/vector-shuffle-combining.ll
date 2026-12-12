@@ -4077,3 +4077,105 @@ define <2 x i64> @vzext_movl_pmuludq(<2 x i64> %x, <2 x i64> %y) {
   %s = shufflevector <2 x i64> %a, <2 x i64> zeroinitializer, <2 x i32> <i32 0, i32 2>
   ret <2 x i64> %s
 }
+
+; Only the known-zero upper elements of cvttpd2dq are used.
+define <4 x i32> @shuffle_cvttpd2dq_upper_elts(<2 x double> %x) nounwind {
+; SSE-LABEL: shuffle_cvttpd2dq_upper_elts:
+; SSE:       # %bb.0:
+; SSE-NEXT:    xorps %xmm0, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: shuffle_cvttpd2dq_upper_elts:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %c = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %x)
+  %s = shufflevector <4 x i32> %c, <4 x i32> poison, <4 x i32> <i32 2, i32 3, i32 2, i32 3>
+  ret <4 x i32> %s
+}
+
+; The known-zero upper elements of cvttpd2dq are blended with zeros.
+define <4 x i32> @shuffle_cvttpd2dq_upper_elt_with_zeros(<2 x double> %x) nounwind {
+; SSE-LABEL: shuffle_cvttpd2dq_upper_elt_with_zeros:
+; SSE:       # %bb.0:
+; SSE-NEXT:    xorps %xmm0, %xmm0
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: shuffle_cvttpd2dq_upper_elt_with_zeros:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; AVX-NEXT:    retq
+  %c = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %x)
+  %s = shufflevector <4 x i32> %c, <4 x i32> <i32 poison, i32 0, i32 0, i32 0>, <4 x i32> <i32 2, i32 5, i32 6, i32 7>
+  ret <4 x i32> %s
+}
+
+; Element 1 of cvttpd2dq is not known zero.
+define <4 x i32> @shuffle_cvttpd2dq_mixed_elts(<2 x double> %x) nounwind {
+; SSE-LABEL: shuffle_cvttpd2dq_mixed_elts:
+; SSE:       # %bb.0:
+; SSE-NEXT:    cvttpd2dq %xmm0, %xmm0
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[1,2,3,3]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: shuffle_cvttpd2dq_mixed_elts:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vcvttpd2dq %xmm0, %xmm0
+; AVX-NEXT:    vshufps {{.*#+}} xmm0 = xmm0[1,2,3,3]
+; AVX-NEXT:    retq
+  %c = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %x)
+  %s = shufflevector <4 x i32> %c, <4 x i32> poison, <4 x i32> <i32 1, i32 2, i32 3, i32 3>
+  ret <4 x i32> %s
+}
+
+; Only the elements taken from cvttpd2dq are known zero.
+define <4 x i32> @shuffle_cvttpd2dq_upper_elts_and_unknown(<2 x double> %x, <4 x i32> %y) nounwind {
+; SSE2-LABEL: shuffle_cvttpd2dq_upper_elts_and_unknown:
+; SSE2:       # %bb.0:
+; SSE2-NEXT:    cvttpd2dq %xmm0, %xmm0
+; SSE2-NEXT:    shufpd {{.*#+}} xmm0 = xmm0[1],xmm1[0]
+; SSE2-NEXT:    retq
+;
+; SSSE3-LABEL: shuffle_cvttpd2dq_upper_elts_and_unknown:
+; SSSE3:       # %bb.0:
+; SSSE3-NEXT:    movdqa %xmm1, %xmm0
+; SSSE3-NEXT:    pslldq {{.*#+}} xmm0 = zero,zero,zero,zero,zero,zero,zero,zero,xmm0[0,1,2,3,4,5,6,7]
+; SSSE3-NEXT:    retq
+;
+; SSE41-LABEL: shuffle_cvttpd2dq_upper_elts_and_unknown:
+; SSE41:       # %bb.0:
+; SSE41-NEXT:    movdqa %xmm1, %xmm0
+; SSE41-NEXT:    pslldq {{.*#+}} xmm0 = zero,zero,zero,zero,zero,zero,zero,zero,xmm0[0,1,2,3,4,5,6,7]
+; SSE41-NEXT:    retq
+;
+; AVX-LABEL: shuffle_cvttpd2dq_upper_elts_and_unknown:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vpslldq {{.*#+}} xmm0 = zero,zero,zero,zero,zero,zero,zero,zero,xmm1[0,1,2,3,4,5,6,7]
+; AVX-NEXT:    retq
+  %c = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %x)
+  %s = shufflevector <4 x i32> %c, <4 x i32> %y, <4 x i32> <i32 2, i32 3, i32 4, i32 5>
+  ret <4 x i32> %s
+}
+
+; The known-zero upper elements of two cvttpd2dq results are used.
+define <4 x i32> @shuffle_cvttpd2dq_upper_elts_of_two(<2 x double> %x, <2 x double> %y) nounwind {
+; SSE-LABEL: shuffle_cvttpd2dq_upper_elts_of_two:
+; SSE:       # %bb.0:
+; SSE-NEXT:    cvttpd2dq %xmm0, %xmm0
+; SSE-NEXT:    cvttpd2dq %xmm1, %xmm1
+; SSE-NEXT:    unpckhpd {{.*#+}} xmm0 = xmm0[1],xmm1[1]
+; SSE-NEXT:    retq
+;
+; AVX-LABEL: shuffle_cvttpd2dq_upper_elts_of_two:
+; AVX:       # %bb.0:
+; AVX-NEXT:    vcvttpd2dq %xmm0, %xmm0
+; AVX-NEXT:    vcvttpd2dq %xmm1, %xmm1
+; AVX-NEXT:    vunpckhpd {{.*#+}} xmm0 = xmm0[1],xmm1[1]
+; AVX-NEXT:    retq
+  %cx = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %x)
+  %cy = call <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double> %y)
+  %s = shufflevector <4 x i32> %cx, <4 x i32> %cy, <4 x i32> <i32 2, i32 3, i32 6, i32 7>
+  ret <4 x i32> %s
+}
+
+declare <4 x i32> @llvm.x86.sse2.cvttpd2dq(<2 x double>)
