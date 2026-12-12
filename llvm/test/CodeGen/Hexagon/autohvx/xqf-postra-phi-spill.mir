@@ -1,0 +1,106 @@
+# A qf value that reaches a spill through a phi must be converted to IEEE at
+# each real qf def behind the phi, since the refill reads the slot as IEEE.
+
+# RUN: llc -mtriple=hexagon -mcpu=hexagonv79 \
+# RUN:   -mattr=+hvxv79,+hvx-length128B -run-pass=handle-qfp-spills-refills \
+# RUN:   -verify-machineinstrs %s -o - | FileCheck %s
+
+# The loop-carried qf32 accumulator is spilled in the loop header. The IEEE
+# init needs nothing; the qf def in the latch needs a conversion.
+
+# CHECK-LABEL: name: loop_carried
+# CHECK:       bb.0:
+# CHECK-NOT:   V6_vconv_sf_qf32
+# CHECK:       bb.1:
+# CHECK:       renamable $v3 = PS_vloadrv_ai %stack.0, 0
+# CHECK-NEXT:  $v2 = V6_vadd_sf killed renamable $v3, renamable $v1
+# CHECK-NEXT:  $v2 = V6_vconv_sf_qf32 killed renamable $v2
+
+# Two qf32 defs meet at the join and are spilled there. Both need a
+# conversion.
+
+# CHECK-LABEL: name: diamond
+# CHECK:       renamable $v2 = V6_vadd_qf32_mix
+# CHECK-NEXT:  $v2 = V6_vconv_sf_qf32 killed renamable $v2
+# CHECK:       renamable $v2 = V6_vsub_qf32_mix
+# CHECK-NEXT:  $v2 = V6_vconv_sf_qf32 killed renamable $v2
+# CHECK:       bb.3:
+# CHECK-NOT:   V6_vconv
+# CHECK:       PS_vstorerv_ai %stack.0, 0, killed renamable $v2
+
+--- |
+  define void @loop_carried() {
+    ret void
+  }
+  define void @diamond() {
+    ret void
+  }
+...
+---
+name: loop_carried
+tracksRegLiveness: true
+frameInfo:
+  stackSize: 128
+  maxAlignment: 128
+stack:
+  - { id: 0, type: spill-slot, offset: 0, size: 128, alignment: 128 }
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $r0, $r31, $v1
+
+    renamable $v2 = V6_vd0
+    J2_jump %bb.1, implicit-def dead $pc
+
+  bb.1:
+    successors: %bb.1, %bb.2
+    liveins: $r0, $r31, $v1, $v2
+
+    PS_vstorerv_ai %stack.0, 0, killed renamable $v2 :: (store (s1024) into %stack.0)
+    renamable $v3 = PS_vloadrv_ai %stack.0, 0 :: (load (s1024) from %stack.0)
+    renamable $v2 = V6_vadd_qf32_mix killed renamable $v3, renamable $v1
+    renamable $r0 = A2_addi killed renamable $r0, -1
+    renamable $p0 = C2_cmpgti renamable $r0, 0
+    J2_jumpt killed renamable $p0, %bb.1, implicit-def dead $pc
+    J2_jump %bb.2, implicit-def dead $pc
+
+  bb.2:
+    liveins: $r31
+
+    PS_jmpret killed $r31, implicit-def dead $pc
+...
+---
+name: diamond
+tracksRegLiveness: true
+frameInfo:
+  stackSize: 128
+  maxAlignment: 128
+stack:
+  - { id: 0, type: spill-slot, offset: 0, size: 128, alignment: 128 }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $p0, $r31, $v0, $v1
+
+    J2_jumpt killed renamable $p0, %bb.2, implicit-def dead $pc
+    J2_jump %bb.1, implicit-def dead $pc
+
+  bb.1:
+    successors: %bb.3
+    liveins: $r31, $v0, $v1
+
+    renamable $v2 = V6_vadd_qf32_mix killed renamable $v0, killed renamable $v1
+    J2_jump %bb.3, implicit-def dead $pc
+
+  bb.2:
+    successors: %bb.3
+    liveins: $r31, $v0, $v1
+
+    renamable $v2 = V6_vsub_qf32_mix killed renamable $v0, killed renamable $v1
+
+  bb.3:
+    liveins: $r31, $v2
+
+    PS_vstorerv_ai %stack.0, 0, killed renamable $v2 :: (store (s1024) into %stack.0)
+    PS_jmpret killed $r31, implicit-def dead $pc
+...
