@@ -569,6 +569,34 @@ struct LLVMTypeRestorer {
 };
 } // namespace
 
+// As keyed by createConstInt and createConstFP.
+static const Constant *getScalarConstant(const MachineInstr &MI, Type *Ty) {
+  if (!Ty->isIntegerTy() && !Ty->isFloatingPointTy())
+    return nullptr;
+  switch (MI.getOpcode()) {
+  case SPIRV::OpConstantTrue:
+  case SPIRV::OpConstantFalse:
+    return Ty->isIntegerTy(1)
+               ? ConstantInt::getBool(Ty->getContext(),
+                                      MI.getOpcode() == SPIRV::OpConstantTrue)
+               : nullptr;
+  case SPIRV::OpConstantNull:
+    return Constant::getNullValue(Ty);
+  case SPIRV::OpConstantI:
+  case SPIRV::OpConstantF: {
+    if (Ty->isIntegerTy() != (MI.getOpcode() == SPIRV::OpConstantI))
+      return nullptr;
+    APInt Val = decodeNumImm(MI).zextOrTrunc(Ty->getScalarSizeInBits());
+    if (Ty->isIntegerTy())
+      return ConstantInt::get(Ty->getContext(), Val);
+    return ConstantFP::get(Ty->getContext(),
+                           APFloat(Ty->getFltSemantics(), Val));
+  }
+  default:
+    return nullptr;
+  }
+}
+
 void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
   LLVMTypeRestorer Restorer(MF);
   for (const MachineInstr *MI : getTypeDecls(MF)) {
@@ -691,6 +719,19 @@ void SPIRVGlobalRegistry::restoreFromMIR(const MachineFunction &MF) {
       }
       }
     }
+  }
+
+  if (MF.empty())
+    return;
+  // Only entry block constants dominate all uses, keep the earliest.
+  const SPIRVInstrInfo &TII = *MF.getSubtarget<SPIRVSubtarget>().getInstrInfo();
+  for (const MachineInstr &MI : MF.front()) {
+    if (!MI.getNumDefs() || !TII.isConstantInstr(MI))
+      continue;
+    Type *Ty = Restorer.getOperandType(MI.getOperand(1));
+    const Constant *C = Ty ? getScalarConstant(MI, Ty) : nullptr;
+    if (C && !find(C, &MF).isValid())
+      add(C, &MI);
   }
 }
 
