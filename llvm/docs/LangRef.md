@@ -792,6 +792,32 @@ Therefore it is not legal to convert an existing load/store (or a
 state to a load/store of an integer or byte type with the same bitwidth, as that
 may drop the external state.
 
+(restrictedmemptr)=
+
+#### Pointers with restricted memory locations
+
+Pointers in an address space with restricted memory locations may only be kept
+in memory locations that held them in the original program. This property is
+independent of the non-integral properties above, but it is typically
+combined with an unstable representation. For example, a copying garbage
+collector may only be able to find and update pointers in memory locations that
+are known to the frontend or runtime. A pointer that an optimization pass copies
+to a new location would not be updated when the object it points to is moved.
+
+Optimization passes must not introduce a store of such a pointer to, or a load
+of such a pointer from, a memory location that did not hold such a pointer in
+the original program. For example, a pass must not build a new global
+lookup table whose initializer contains such pointers, store them in a new
+`alloca` (for example to demote a value to the stack or to pass outlined
+arguments in a structure) or spill them to a new frame such as a coroutine
+frame. A pointer that is obtained by an `addrspacecast` from an address space
+without this property may still be kept in new memory before the cast, so a
+lookup table of the original pointers followed by an `addrspacecast` of the
+loaded value is allowed.
+
+Moving, merging or removing existing loads and stores, and forwarding values
+through memory locations that already hold such pointers, is allowed.
+
 
 (globalvars)=
 
@@ -3632,7 +3658,9 @@ as follows:
     The optional `<flags>` are used to specify properties of pointers in this
     address space: the character `u` marks pointers as having an unstable
     representation, and `e` marks pointers having external state. See
-    {ref}`Non-Integral Pointer Types <nointptrtype>`. Additionally, the
+    {ref}`Non-Integral Pointer Types <nointptrtype>`. The character `m` marks
+    pointers as having
+    {ref}`restricted memory locations <restrictedmemptr>`. Additionally, the
     null pointer bit representation can be specified: `z` indicates it is
     all-zeros, and `o` indicates it is all-ones. At most one of `z` or
     `o` may be specified. If neither `z` nor `o` is specified, the null
@@ -3708,6 +3736,8 @@ as follows:
 :   This marks pointer types with the specified address spaces
     as {ref}`unstable <nointptrtype>`.
     The `0` address space cannot be specified as non-integral.
+    It does not set or clear
+    {ref}`restricted memory locations <restrictedmemptr>`.
     It is only supported for backwards compatibility, the flags of the `p`
     specifier should be used instead for new code.
 
