@@ -1289,14 +1289,19 @@ SubsumingPositionIterator::SubsumingPositionIterator(const IRPosition &IRP) {
         if (SameType)
           IRPositions.emplace_back(IRPosition::returned(*Callee));
         IRPositions.emplace_back(IRPosition::function(*Callee));
-        for (const Argument &Arg : Callee->args())
-          if (SameType && Arg.hasReturnedAttr()) {
-            IRPositions.emplace_back(
-                IRPosition::callsite_argument(*CB, Arg.getArgNo()));
-            IRPositions.emplace_back(
-                IRPosition::value(*CB->getArgOperand(Arg.getArgNo())));
-            IRPositions.emplace_back(IRPosition::argument(Arg));
+        // A returned argument of the callee only describes an operand of the
+        // call if the call uses the callee's function type.
+        if (CB->getCalledFunction()) {
+          for (const Argument &Arg : Callee->args()) {
+            if (Arg.hasReturnedAttr()) {
+              IRPositions.emplace_back(
+                  IRPosition::callsite_argument(*CB, Arg.getArgNo()));
+              IRPositions.emplace_back(
+                  IRPosition::value(*CB->getArgOperand(Arg.getArgNo())));
+              IRPositions.emplace_back(IRPosition::argument(Arg));
+            }
           }
+        }
       }
     }
     IRPositions.emplace_back(IRPosition::callsite_function(*CB));
