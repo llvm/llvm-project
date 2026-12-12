@@ -118,8 +118,8 @@ static bool isDereferenceableAndAlignedPointer(
 
   // Recurse into both hands of select.
   if (const SelectInst *Sel = dyn_cast<SelectInst>(V)) {
-    return isGuaranteedNotToBeUndefOrPoison(Sel->getCondition(), SQ.AC, SQ.CtxI,
-                                            SQ.DT) &&
+    return isGuaranteedNotToBePoison(Sel->getCondition(), SQ.AC, SQ.CtxI,
+                                     SQ.DT) &&
            isDereferenceableAndAlignedPointer(Sel->getTrueValue(), Alignment,
                                               Size, SQ, IgnoreFree, Visited,
                                               MaxDepth) &&
