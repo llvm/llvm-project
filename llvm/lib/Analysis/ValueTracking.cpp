@@ -1223,6 +1223,23 @@ void llvm::computeKnownBitsFromContext(const Value *V, KnownBits &Known,
       Known.One.setBit(0);
       return;
     }
+    // assume(!(trunc V)) -> the low bit of V is zero.
+    // isValidAssumeForContext()'s ephemeral check misses the trunc and V when
+    // they have other uses, so reject the not, the trunc and V as context here
+    // and skip that check with allowEphemerals(true).
+    Value *NotOp;
+    if (match(Arg, m_Not(m_Value(NotOp, m_Trunc(m_Specific(V))))) &&
+        (Q.AllowEphemerals ||
+         (Q.CtxI != Arg && Q.CtxI != NotOp && Q.CtxI != V)) &&
+        isValidAssumeForContext(I, Q.allowEphemerals(true))) {
+      auto *NotTrunc = cast<TruncInst>(NotOp);
+      if (NotTrunc->hasNoUnsignedWrap()) {
+        Known = KnownBits::makeConstant(APInt(BitWidth, 0));
+        return;
+      }
+      Known.Zero.setBit(0);
+      return;
+    }
 
     // The remaining tests are all recursive, so bail out if we hit the limit.
     if (Depth == MaxAnalysisRecursionDepth)
