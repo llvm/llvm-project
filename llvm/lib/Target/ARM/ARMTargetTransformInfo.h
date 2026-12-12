@@ -51,6 +51,13 @@ class ARMTTIImpl final : public BasicTTIImplBase<ARMTTIImpl> {
   const ARMSubtarget *getST() const { return ST; }
   const ARMTargetLowering *getTLI() const { return TLI; }
 
+  /// Returns the cost of a NEON operation on \p VTy that is scalarized: per
+  /// lane, two extracts, the scalar operation costing \p LaneCost and an
+  /// insert.
+  InstructionCost getNEONScalarizedCost(FixedVectorType *VTy,
+                                        InstructionCost LaneCost,
+                                        TTI::TargetCostKind CostKind) const;
+
 public:
   explicit ARMTTIImpl(const ARMBaseTargetMachine *TM, const Function &F)
       : BaseT(TM, F.getDataLayout()), ST(TM->getSubtargetImpl(F)),

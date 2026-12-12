@@ -1412,6 +1412,22 @@ InstructionCost ARMTTIImpl::getShuffleCost(
                                           Index, SubTp);
 }
 
+InstructionCost
+ARMTTIImpl::getNEONScalarizedCost(FixedVectorType *VTy,
+                                  InstructionCost LaneCost,
+                                  TTI::TargetCostKind CostKind) const {
+  // Each lane move is one VMOV. Moves between the NEON and core registers
+  // also stall, which only the throughput cost counts.
+  InstructionCost ExtractCost = 1, InsertCost = 1;
+  if (CostKind == TTI::TCK_RecipThroughput) {
+    ExtractCost = getVectorInstrCost(Instruction::ExtractElement, VTy, CostKind,
+                                     -1, nullptr, nullptr);
+    InsertCost = getVectorInstrCost(Instruction::InsertElement, VTy, CostKind,
+                                    -1, nullptr, nullptr);
+  }
+  return VTy->getNumElements() * (LaneCost + 2 * ExtractCost + InsertCost);
+}
+
 InstructionCost ARMTTIImpl::getArithmeticInstrCost(
     unsigned Opcode, Type *Ty, TTI::TargetCostKind CostKind,
     TTI::OperandValueInfo Op1Info, TTI::OperandValueInfo Op2Info,
@@ -2074,6 +2090,41 @@ ARMTTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     if (ST->hasMVEIntegerOps())
       return 0;
     break;
+  case Intrinsic::smulh:
+  case Intrinsic::umulh: {
+    // NEON has no vector multiply-high. A 64-bit vector is a VMULL and a VSHRN
+    // of the high halves. Wider vectors are scalarized.
+    auto *VTy = dyn_cast<FixedVectorType>(ICA.getReturnType());
+    if (!ST->hasNEON() || !VTy || VTy->getScalarSizeInBits() > 32)
+      break;
+    std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(VTy);
+    Type *EltTy = VTy->getElementType();
+    // SMMUL/UMULL give the high half of an i32 product directly; narrower
+    // lanes need a MUL and a shift.
+    InstructionCost MulHCost =
+        getArithmeticInstrCost(Instruction::Mul, EltTy, CostKind);
+    if (EltTy->getScalarSizeInBits() < 32)
+      MulHCost += getArithmeticInstrCost(Instruction::AShr, EltTy, CostKind);
+    // A one-element vector is a scalar. Its narrow operands are extended in
+    // core registers, except that SMULBB sign extends i16 operands itself.
+    if (!LT.second.isVector()) {
+      if (EltTy->getScalarSizeInBits() < 32 &&
+          (Opc == Intrinsic::umulh || !ST->hasDSP() ||
+           EltTy->getScalarSizeInBits() != 16))
+        MulHCost += 2;
+      return LT.first * MulHCost;
+    }
+    if (LT.second.getSizeInBits() == 64) {
+      if (LT.second.getScalarSizeInBits() == VTy->getScalarSizeInBits())
+        return LT.first * 2;
+      // A promoted vector extends both operands in the wider lanes, with two
+      // shifts each for a sign extension or an AND for a zero extension, then
+      // multiplies and shifts.
+      unsigned ExtCost = Opc == Intrinsic::smulh ? 2 : 1;
+      return LT.first * (2 + 2 * ExtCost);
+    }
+    return getNEONScalarizedCost(VTy, MulHCost, CostKind);
+  }
   case Intrinsic::sadd_sat:
   case Intrinsic::ssub_sat:
   case Intrinsic::uadd_sat:
