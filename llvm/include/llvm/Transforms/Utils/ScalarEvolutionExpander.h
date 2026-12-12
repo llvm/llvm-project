@@ -361,7 +361,7 @@ public:
   /// instructions will be at position \p Loc.  The result will be of type i1
   /// and will have a value of 0 when the predicate is false and 1 otherwise.
   LLVM_ABI Value *expandCodeForPredicate(const SCEVPredicate *Pred,
-                                         Instruction *Loc);
+                                         Instruction *Loc, bool NeedsFreeze);
 
   /// A specialized variant of expandCodeForPredicate, handling the case when
   /// we are expanding code for a SCEVComparePredicate.
@@ -380,7 +380,7 @@ public:
   /// A specialized variant of expandCodeForPredicate, handling the case when
   /// we are expanding code for a SCEVUnionPredicate.
   LLVM_ABI Value *expandUnionPredicate(const SCEVUnionPredicate *Pred,
-                                       Instruction *Loc);
+                                       Instruction *Loc, bool NeedsFreeze);
 
   /// Set the current IV increment loop and position.
   void setIVIncInsertPos(const Loop *L, Instruction *Pos) {
