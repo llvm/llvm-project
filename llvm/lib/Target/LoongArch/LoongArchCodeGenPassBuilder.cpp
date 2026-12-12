@@ -134,6 +134,10 @@ void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
   if (getOptLevel() != CodeGenOptLevel::None &&
       getTM().getCLOpts().machine_copy_prop)
     addMachineFunctionPass(MachineCopyPropagationPass(true), PMW);
+  // Machine Block Placement and Machine Copy Propagation might have created new
+  // opportunities. Run the branch optimizer once more.
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(LoongArchLateBranchOptPass(), PMW);
   if (getOptLevel() != CodeGenOptLevel::None)
     addMachineFunctionPass(LoongArchPostRAFoldLoadOffsetPass(), PMW);
   addMachineFunctionPass(BranchRelaxationPass(), PMW);
