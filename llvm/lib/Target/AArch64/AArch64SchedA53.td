@@ -107,8 +107,10 @@ def A53UnitShV : ProcResource<1> { let BufferSize = 0; }
 def A53WriteIShV : SchedWriteRes<[A53UnitALU, A53UnitShV]> { let Latency = 3; }
 
 // MAC
-def : WriteRes<WriteIM32, [A53UnitMAC]> { let Latency = 4; }
-def : WriteRes<WriteIM64, [A53UnitMAC]> { let Latency = 4; }
+// The multiplies are RetireOOO: a younger load or ALU operation does not wait
+// for the multiply to write back.
+def : WriteRes<WriteIM32, [A53UnitMAC]> { let Latency = 4; let RetireOOO = 1; }
+def : WriteRes<WriteIM64, [A53UnitMAC]> { let Latency = 4; let RetireOOO = 1; }
 
 // 64-bit multiply (MUL/MADD/MSUB X) issues every other cycle and takes five
 // cycles to an ALU reader; the multiply-high (UMULH/SMULH) issues every four
@@ -118,10 +120,12 @@ def : WriteRes<WriteIM64, [A53UnitMAC]> { let Latency = 4; }
 def A53WriteIMulX : SchedWriteRes<[A53UnitMAC]> {
   let Latency = 5;
   let ReleaseAtCycles = [2];
+  let RetireOOO = 1;
 }
 def A53WriteIMulH : SchedWriteRes<[A53UnitMAC]> {
   let Latency = 7;
   let ReleaseAtCycles = [4];
+  let RetireOOO = 1;
 }
 
 // Div. The divider is not pipelined and shares the MAC pipeline: a multiply
@@ -685,8 +689,13 @@ def A53ReadIEReg : SchedReadVariant<[
 	SchedVar<NoSchedPred, [A53ReadNotShifted]>]>;
 def : SchedAlias<ReadIEReg, A53ReadIEReg>;
 
-// MAC - Operands are generally needed one cycle later in the MAC pipe.
-//       Accumulator operands are needed two cycles later.
+// MAC - Operands are generally needed one cycle later in the MAC pipe, and so
+//       is the accumulator, except that a multiply-accumulate result reaches
+//       the accumulator of the next one a cycle earlier. That forwarding only
+//       works if at most one instruction issues between the two; with two or
+//       more, the accumulator is read a cycle later, which the model cannot
+//       express. Modelling the slower case instead makes the q15 matrix
+//       multiply of CMSIS-DSP 4% slower on a Cortex-A53.
 def : ReadAdvance<ReadIM, 1, [WriteImm,WriteI,WriteAdr,
                               A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                               A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
@@ -696,7 +705,7 @@ def : ReadAdvance<ReadIM, 1, [WriteImm,WriteI,WriteAdr,
                               WriteIM32,WriteIM64,A53WriteF2R,
                               WriteExtr, A53WriteIShV,
                               A53WriteIMulX, A53WriteIMulH]>;
-def : ReadAdvance<ReadIMA, 2, [WriteImm,WriteI,WriteAdr,
+def : ReadAdvance<ReadIMA, 1, [WriteImm,WriteI,WriteAdr,
                                A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
                                A53WriteAdr10, A53WriteAdr11,
@@ -704,7 +713,8 @@ def : ReadAdvance<ReadIMA, 2, [WriteImm,WriteI,WriteAdr,
                                WriteID32,WriteID64,
                                WriteIM32,WriteIM64,A53WriteF2R,
                                WriteExtr, A53WriteIShV,
-                              A53WriteIMulX, A53WriteIMulH]>;
+                               A53WriteIMulX, A53WriteIMulH],
+                              [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1]>;
 
 // Div
 def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,WriteAdr,
@@ -742,7 +752,9 @@ def A53ReadIMAX : SchedReadAdvance<1, [WriteImm, WriteI, WriteAdr, A53WriteISReg
                                        WriteIS, WriteID32, WriteID64,
                                        WriteIM32, WriteIM64, A53WriteF2R,
                                        WriteExtr, A53WriteIShV,
-                                       A53WriteIMulX, A53WriteIMulH]>;
+                                       A53WriteIMulX, A53WriteIMulH,
+                                       WriteLD, WriteLDIdx, A53WriteLDN],
+                                      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-2,-2,-2]>;
 def : InstRW<[A53WriteIMulX, ReadIM, ReadIM, A53ReadIMAX],
       (instregex "^M(ADD|SUB)Xrrr$")>;
 def : InstRW<[A53WriteIMulH, ReadIM, ReadIM], (instregex "^[SU]MULHrr$")>;
