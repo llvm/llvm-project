@@ -50,6 +50,13 @@ class Hexagon_i64_i32i32_Intrinsic<string GCCIntSuffix,
        [llvm_i64_ty], [llvm_i32_ty,llvm_i32_ty],
        intr_properties>;
 
+// tag : A2_nop_rb
+class Hexagon___Intrinsic<string GCCIntSuffix,
+      list<IntrinsicProperty> intr_properties = [IntrNoMem]>
+  : Hexagon_Intrinsic<GCCIntSuffix,
+       [], [],
+       intr_properties>;
+
 // tag : A2_roundsat
 class Hexagon_i32_i64_Intrinsic<string GCCIntSuffix,
       list<IntrinsicProperty> intr_properties = [IntrNoMem]>
@@ -515,21 +522,14 @@ class Hexagon_i64_i64i32i32_Intrinsic<string GCCIntSuffix,
        [llvm_i64_ty], [llvm_i64_ty,llvm_i32_ty,llvm_i32_ty],
        intr_properties>;
 
-// tag : M8_cvt_rs_hf
+// tag : M8_cvt_rs_f8
 class Hexagon__i32_Intrinsic<string GCCIntSuffix,
       list<IntrinsicProperty> intr_properties = [IntrNoMem]>
   : Hexagon_Intrinsic<GCCIntSuffix,
        [], [llvm_i32_ty],
        intr_properties>;
 
-// tag : M8_mxclracc_hf
-class Hexagon___Intrinsic<string GCCIntSuffix,
-      list<IntrinsicProperty> intr_properties = [IntrNoMem]>
-  : Hexagon_Intrinsic<GCCIntSuffix,
-       [], [],
-       intr_properties>;
-
-// tag : M8_mxmem
+// tag : M8_mxcvta_sat_uh
 class Hexagon__ptri32_Intrinsic<string GCCIntSuffix,
       list<IntrinsicProperty> intr_properties = [IntrNoMem]>
   : Hexagon_Intrinsic<GCCIntSuffix,
@@ -543,7 +543,7 @@ class Hexagon__ptr_Intrinsic<string GCCIntSuffix,
        [], [llvm_ptr_ty],
        intr_properties>;
 
-// tag : M8_mxmem_blk_sm_act_hf
+// tag : M8_mxmem_blk_dm_act_ub
 class Hexagon__i32i32_Intrinsic<string GCCIntSuffix,
       list<IntrinsicProperty> intr_properties = [IntrNoMem]>
   : Hexagon_Intrinsic<GCCIntSuffix,
@@ -7494,8 +7494,107 @@ Hexagon_v64i32_v64i32v64i32_Intrinsic<"HEXAGON_V6_vsubuwwsat_dv_128B">;
 
 // V68 HMX Instructions.
 
+def int_hexagon_M8_mxclracc :
+Hexagon___Intrinsic<"HEXAGON_M8_mxclracc", []>;
+
 def int_hexagon_M8_mxclracc_hf :
 Hexagon___Intrinsic<"HEXAGON_M8_mxclracc_hf", []>;
+
+def int_hexagon_M8_mxcvta_sat_uh :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_sat_uh", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvta_sat_uh_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_sat_uh_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvta_uh :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_uh", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvta_uh_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_uh_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_sat_uh :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_sat_uh", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_sat_uh_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_sat_uh_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_uh :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_uh", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_uh_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_uh_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_dm_sat_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_dm_sat_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_dm_sat_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_dm_sat_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_dm_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_dm_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_dm_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_dm_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_sat_hf :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_sat_hf", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_sat_hf_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_sat_hf_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_sat_pos_hf :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_sat_pos_hf", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_sat_pos_hf_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_sat_pos_hf_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_sat_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_sat_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_sat_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_sat_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtl_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtl_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_dm_sat_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_dm_sat_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_dm_sat_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_dm_sat_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_dm_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_dm_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_dm_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_dm_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_sat_hf :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_sat_hf", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_sat_hf_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_sat_hf_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_sat_pos_hf :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_sat_pos_hf", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_sat_pos_hf_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_sat_pos_hf_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_sat_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_sat_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_sat_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_sat_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_ub :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_ub", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtr_ub_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtr_ub_r", [IntrWriteMem, IntrHasSideEffects]>;
 
 def int_hexagon_M8_mxmem2_bias :
 Hexagon__ptr_Intrinsic<"HEXAGON_M8_mxmem2_bias", [IntrHasSideEffects]>;
@@ -7503,28 +7602,339 @@ Hexagon__ptr_Intrinsic<"HEXAGON_M8_mxmem2_bias", [IntrHasSideEffects]>;
 def int_hexagon_M8_mxmem2_st_bias :
 Hexagon__ptr_Intrinsic<"HEXAGON_M8_mxmem2_st_bias", [IntrWriteMem, IntrHasSideEffects]>;
 
+def int_hexagon_M8_mxmem_bias :
+Hexagon__ptr_Intrinsic<"HEXAGON_M8_mxmem_bias", [IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_blk_dm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_blk_dm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
 def int_hexagon_M8_mxmem_blk_sm_act_hf :
 Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_blk_sm_act_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_blk_sm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_blk_sm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_dm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_dm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
 
 def int_hexagon_M8_mxmem_sm_act_hf :
 Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_sm_act_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
 
+def int_hexagon_M8_mxmem_sm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_sm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_st_bias :
+Hexagon__ptr_Intrinsic<"HEXAGON_M8_mxmem_st_bias", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_b :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_b", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_b1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_b1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_c :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_c", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
 def int_hexagon_M8_mxmem_wei_hf :
 Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_n :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_n", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_sb1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_sb1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_sc :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_sc", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_sm :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_sm", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_b :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_b", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_b1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_b1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_c :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_c", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_hf :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_n :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_n", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_sb1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_sb1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_sc :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_sc", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_sm :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_sm", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemd_blk_dm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemd_blk_dm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemd_blk_sm_act_hf :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemd_blk_sm_act_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemd_blk_sm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemd_blk_sm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_b :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_b", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_b1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_b1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_c :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_c", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_hf :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_n :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_n", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_sb1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_sb1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_sc :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_sc", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_sm :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_sm", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_b :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_b", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_b1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_b1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_c :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_c", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
 
 def int_hexagon_M8_mxmemdp_wei_hf :
 Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
 
+def int_hexagon_M8_mxmemdp_wei_n :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_n", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_sb1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_sb1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_sc :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_sc", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_sm :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_sm", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_b :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_b", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_b1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_b1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_c :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_c", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_hf :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_n :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_n", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_sb1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_sb1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_sc :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_sc", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_sm :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_sm", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_blk_dm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_blk_dm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
 def int_hexagon_M8_mxmems_blk_sm_act_hf :
 Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_blk_sm_act_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_blk_sm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_blk_sm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_b :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_b", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_b1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_b1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_c :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_c", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_hf :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_n :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_n", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_sb1 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_sb1", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_sc :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_sc", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_sm :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_sm", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemu_blk_dm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemu_blk_dm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemu_blk_sm_act_hf :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemu_blk_sm_act_hf", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemu_blk_sm_act_ub :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemu_blk_sm_act_ub", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxswap :
+Hexagon___Intrinsic<"HEXAGON_M8_mxswap", []>;
+
+def int_hexagon_M8_mxswap_hf :
+Hexagon___Intrinsic<"HEXAGON_M8_mxswap_hf", []>;
+
+// V69 HMX Instructions.
+
+def int_hexagon_M8_mxcvta_sat_uh2x2 :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_sat_uh2x2", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvta_sat_uh2x2_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_sat_uh2x2_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvta_uh2x2 :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_uh2x2", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvta_uh2x2_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvta_uh2x2_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_sat_uh2x2 :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_sat_uh2x2", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_sat_uh2x2_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_sat_uh2x2_r", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_uh2x2 :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_uh2x2", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxcvtb_uh2x2_r :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxcvtb_uh2x2_r", [IntrWriteMem, IntrHasSideEffects]>;
 
 // V73 HMX Instructions.
 
 def int_hexagon_M8_cvt_rs_hf :
 Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_hf", [IntrHasSideEffects]>;
 
+def int_hexagon_M8_cvt_rs_ub :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_ub", [IntrHasSideEffects]>;
+
+def int_hexagon_M8_cvt_rs_ub_sc0 :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_ub_sc0", [IntrHasSideEffects]>;
+
+def int_hexagon_M8_cvt_rs_ub_sc1 :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_ub_sc1", [IntrHasSideEffects]>;
+
+def int_hexagon_M8_cvt_rs_uh_2x1 :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_uh_2x1", [IntrHasSideEffects]>;
+
+def int_hexagon_M8_cvt_rs_uh_2x2 :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_uh_2x2", [IntrHasSideEffects]>;
+
 def int_hexagon_M8_mxmem :
 Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxmem", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_2x2 :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxmem_2x2", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_cm :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxmem_cm", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_n_2x :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_n_2x", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_n_2x :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_n_2x", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_n_2x :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_n_2x", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_n_2x :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_n_2x", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_n_2x :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_n_2x", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_n_2x :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_n_2x", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+// V79 HMX Instructions.
+
+def int_hexagon_M8_mxmem_blk_sm_act_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_blk_sm_act_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_cm_deep :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxmem_cm_deep", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_deep :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxmem_deep", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_sm_act_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_sm_act_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_wei_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmem_wei_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmema_wei_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmema_wei_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemd_blk_sm_act_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemd_blk_sm_act_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdi_wei_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdi_wei_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdp_wei_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdp_wei_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemdr_wei_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemdr_wei_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_blk_sm_act_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_blk_sm_act_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmems_wei_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmems_wei_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmemu_blk_sm_act_f8 :
+Hexagon__i32i32_Intrinsic<"HEXAGON_M8_mxmemu_blk_sm_act_f8", [IntrConvergent, IntrNoDuplicate, IntrNoMerge, IntrHasSideEffects]>;
+
+// V81 HMX Instructions.
+
+def int_hexagon_M8_cvt_rs_f8 :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_f8", [IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_deep_f8 :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxmem_deep_f8", [IntrWriteMem, IntrHasSideEffects]>;
+
+def int_hexagon_M8_mxmem_f8 :
+Hexagon__ptri32_Intrinsic<"HEXAGON_M8_mxmem_f8", [IntrWriteMem, IntrHasSideEffects]>;
+
+// V83 HMX Instructions.
+
+def int_hexagon_M8_cvt_rs_uh_2x1_sc0 :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_uh_2x1_sc0", [IntrHasSideEffects]>;
+
+def int_hexagon_M8_cvt_rs_uh_2x1_sc1 :
+Hexagon__i32_Intrinsic<"HEXAGON_M8_cvt_rs_uh_2x1_sc1", [IntrHasSideEffects]>;
 
 // V85 HLX Instructions.
 
