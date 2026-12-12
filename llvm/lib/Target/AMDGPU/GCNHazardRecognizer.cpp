@@ -1944,6 +1944,7 @@ void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
   fixVALUPartialForwardingHazard(MI);
   fixVALUTransUseHazard(MI);
   fixVALUTransCoexecutionHazards(MI);
+  fixWMMAAccumulatorFwdHazard(MI);
   fixWMMAHazards(MI); // fall-through if co-execution is enabled.
   fixWMMACoexecutionHazards(MI);
   fixShift64HighRegBug(MI);
@@ -3069,6 +3070,271 @@ bool GCNHazardRecognizer::fixShift64HighRegBug(MachineInstr *MI) {
     Src1->setIsUndef();
   }
 
+  return true;
+}
+
+/// Set \p End to the end of the range after \p MI, in which reads of \p Acc
+/// can read the result of \p MI from its new register, NewAcc, instead.
+/// \returns true if \p End is a tied WMMA on \p Acc, and can be
+/// untied. Otherwise, \p Acc must be restored before \p End, if live there.
+static bool findNewAccEnd(const SIInstrInfo &TII, const SIRegisterInfo &TRI,
+                          MachineInstr &MI, MCRegister Acc,
+                          MachineBasicBlock::iterator &End) {
+  MachineBasicBlock &MBB = *MI.getParent();
+  for (End = std::next(MI.getIterator()); End != MBB.end(); ++End) {
+    // Stop at a terminator or an EXEC write, so a restore of Acc runs in this
+    // block with the EXEC mask of the WMMA.
+    if (End->isTerminator() || End->modifiesRegister(AMDGPU::EXEC, &TRI))
+      return false;
+
+    // Stop at a call, bundle or inline asm, whose register operands cannot be
+    // changed.
+    if (End->isCall() || End->isBundle() || End->isInlineAsm())
+      return false;
+
+    // Check if a tied WMMA on Acc can be untied to read the new register
+    // and write Acc.
+    if (TII.isXDLWMMA(*End) && End->getOperand(0).isTied() &&
+        End->isConvertibleTo3Addr() && End->getOperand(0).getReg() == Acc)
+      return true;
+
+    // Stop at a write or clobber of Acc, since later reads read the new value.
+    if (End->modifiesRegister(Acc, &TRI))
+      return false;
+
+    if (!End->readsRegister(Acc, &TRI))
+      continue;
+
+    // Stop at a VMEM read of Acc, so the VMEM reads the original register. A
+    // VOPD has register bank constraints.
+    if (SIInstrInfo::isVMEM(*End) || AMDGPU::isVOPD(End->getOpcode()))
+      return false;
+
+    // Stop at a read that extends past Acc.
+    if (any_of(End->all_uses(), [&](const MachineOperand &MO) {
+          return MO.getReg() && TRI.regsOverlap(MO.getReg(), Acc) &&
+                 !TRI.isSubRegisterEq(Acc, MO.getReg());
+        }))
+      return false;
+  }
+  return false;
+}
+
+/// Returns the C/D registers of each tied WMMA that can be the next WMMA after
+/// \p MI. Each path through the successor blocks is followed to its first WMMA.
+static SmallVector<MCRegister, 2> findNextWMMAAccs(const SIInstrInfo &TII,
+                                                   const MachineInstr &MI) {
+  SmallVector<MCRegister, 2> Accs;
+  SmallVector<const MachineBasicBlock *, 8> Worklist = {MI.getParent()};
+  SmallPtrSet<const MachineBasicBlock *, 8> Visited;
+  MachineBasicBlock::const_iterator Begin = std::next(MI.getIterator());
+  while (!Worklist.empty()) {
+    const MachineBasicBlock *MBB = Worklist.pop_back_val();
+
+    // Find the first WMMA in the rest of this block.
+    auto It = find_if(make_range(Begin, MBB->end()),
+                      [&](const MachineInstr &I) { return TII.isXDLWMMA(I); });
+
+    // Search the successors if there is no WMMA, else keep its C/D if tied.
+    if (It == MBB->end()) {
+      for (const MachineBasicBlock *Succ : MBB->successors())
+        if (Visited.insert(Succ).second)
+          Worklist.push_back(Succ);
+    } else if (It->getOperand(0).isTied()) {
+      Accs.push_back(It->getOperand(0).getReg().asMCReg());
+    }
+    if (!Worklist.empty())
+      Begin = Worklist.back()->begin();
+  }
+  return Accs;
+}
+
+/// Switch the tied WMMA \p MI to its untied form, writing \p Dst and
+/// reading the C matrix from \p Acc.
+static void setWMMAUntied(const SIInstrInfo &TII, MachineInstr &MI,
+                          MCRegister Dst, MCRegister Acc) {
+  unsigned AccIdx = MI.findTiedOperandIdx(0);
+  MI.untieRegOperand(AccIdx);
+  MI.setDesc(TII.get(AMDGPU::mapWMMA2AddrTo3AddrOpcode(MI.getOpcode())));
+  MI.getOperand(0).setReg(Dst);
+  MI.getOperand(AccIdx).setReg(Acc);
+  MI.getOperand(AccIdx).setIsKill(false);
+}
+
+/// Make the tied WMMA \p MI accumulate in \p Acc.
+static void setWMMAAcc(MachineInstr &MI, MCRegister Acc) {
+  MachineOperand &Src = MI.getOperand(MI.findTiedOperandIdx(0));
+  MI.getOperand(0).setReg(Acc);
+  Src.setReg(Acc);
+  Src.setIsKill(false);
+}
+
+/// Swap the values of the VGPRs \p A and \p B before \p InsertPt.
+static void buildVGPRSwap(const SIInstrInfo &TII, const SIRegisterInfo &TRI,
+                          MachineBasicBlock &MBB,
+                          MachineBasicBlock::iterator InsertPt,
+                          const DebugLoc &DL, MCRegister A, MCRegister B) {
+  for (int16_t SubIdx : TRI.getRegSplitParts(TRI.getPhysRegBaseClass(A), 4)) {
+    MCRegister SubA = TRI.getSubReg(A, SubIdx);
+    MCRegister SubB = TRI.getSubReg(B, SubIdx);
+    BuildMI(MBB, InsertPt, DL, TII.get(AMDGPU::V_SWAP_B32), SubA)
+        .addDef(SubB)
+        .addReg(SubB)
+        .addReg(SubA);
+  }
+}
+
+bool GCNHazardRecognizer::fixWMMAAccumulatorFwdHazard(MachineInstr *MI) {
+  // Finding free registers needs liveness.
+  if (!ST.hasWMMAAccumulatorFwdHazard() ||
+      !MF.getProperties().hasTracksLiveness())
+    return false;
+
+  if (!TII.isXDLWMMA(*MI) || !MI->getOperand(0).isTied())
+    return false;
+
+  // Check if the previous WMMA wrote its result to the C/D accumulator of MI.
+  MCRegister Acc = MI->getOperand(0).getReg().asMCReg();
+  LiveRegUnits PrevDefs(TRI);
+  bool IsForwarded = false;
+  bool FollowsItself = false;
+  auto IsXDLWMMAFn = [&](const MachineInstr &I) {
+    if (!TII.isXDLWMMA(I))
+      return false;
+    IsForwarded |= TRI.regsOverlap(I.getOperand(0).getReg(), Acc);
+    FollowsItself |= &I == MI;
+    PrevDefs.addReg(I.getOperand(0).getReg().asMCReg());
+    return true;
+  };
+  auto IsExpiredFn = [](const MachineInstr &, int) { return false; };
+  ::getWaitStatesSince(IsXDLWMMAFn, MI, IsExpiredFn);
+  if (!IsForwarded)
+    return false;
+
+  // Give up if MI cannot be untied and follows itself, as in a loop.
+  bool CanUntie = MI->isConvertibleTo3Addr();
+  if (!CanUntie && FollowsItself)
+    return false;
+
+  MachineBasicBlock &MBB = *MI->getParent();
+  MachineBasicBlock::iterator Begin(MI), End;
+  // The result is in NewAcc in (MI, End), and goes back to Acc at End.
+  bool CanUntieEnd = findNewAccEnd(TII, TRI, *MI, Acc, End);
+
+  // Find the registers live at End. Acc is only restored if it is live there.
+  LiveRegUnits LiveAtEnd(TRI);
+  LiveAtEnd.addLiveOuts(MBB);
+  for (const MachineInstr &I :
+       reverse(instructionsWithoutDebug(End, MBB.end())))
+    LiveAtEnd.stepBackward(I);
+  bool IsAccLiveAtEnd = !LiveAtEnd.available(Acc);
+
+  // NewAcc must not be used between MI and End. It must also not be the C/D
+  // of a WMMA that can run right after MI, since it would read MI's result
+  // forwarded.
+  LiveRegUnits Used(TRI);
+  for (const MachineInstr &I : instructionsWithoutDebug(Begin, End))
+    Used.accumulate(I);
+  for (MCRegister Reg : findNextWMMAAccs(TII, *MI))
+    Used.addReg(Reg);
+
+  // Collect the registers that a memory access may still use. NewAcc cannot be
+  // one of them, since the access may not have read or written it yet.
+  if (!WMMAAccPendingMemUnits) {
+    LiveRegUnits &Units = WMMAAccPendingMemUnits.emplace(TRI);
+    for (const MachineBasicBlock &B : MF) {
+      for (const MachineInstr &I : B.instrs()) {
+        if (SIInstrInfo::isVMEM(I)) {
+          Units.accumulate(I);
+        } else if (I.mayLoad() || I.isInlineAsm()) {
+          for (const MachineOperand &MO : I.all_defs())
+            Units.addReg(MO.getReg().asMCReg());
+        }
+      }
+    }
+  }
+
+  // The reads of Acc between MI and End read the same part of NewAcc instead.
+  SmallVector<MachineOperand *, 8> AccUses;
+  for (MachineInstr &I : make_range(std::next(Begin), End))
+    for (MachineOperand &MO : I.all_uses())
+      if (MO.getReg() && TRI.regsOverlap(MO.getReg(), Acc))
+        AccUses.push_back(&MO);
+  auto GetUsePart = [&](const MachineOperand &Use, MCRegister Reg) {
+    unsigned SubIdx = TRI.getSubRegIndex(Acc, Use.getReg());
+    return SubIdx ? TRI.getSubReg(Reg, SubIdx) : Reg;
+  };
+  // Some operands only accept part of the VGPRs, such as the low 128 VGPRs of
+  // a true16 VOP2.
+  auto CanReplaceAcc = [&](MCRegister Reg) {
+    return all_of(AccUses, [&](const MachineOperand *Use) {
+      const TargetRegisterClass *OpRC =
+          TII.getRegClass(Use->getParent()->getDesc(), Use->getOperandNo());
+      return !OpRC || OpRC->contains(GetUsePart(*Use, Reg));
+    });
+  };
+
+  // Use the lowest free register, else the lowest live register to swap with.
+  // A free register is not live at End. If MI stays tied, NewAcc must not be
+  // the D of a previous WMMA.
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  const TargetRegisterClass &RC =
+      *TRI.getVGPRClassForBitWidth(TRI.getRegSizeInBits(Acc, MRI));
+  MCRegister NewAcc;
+  bool IsSwap = false;
+  for (MCPhysReg Reg : RC) {
+    if (MRI.isReserved(Reg) || !Used.available(Reg) ||
+        !WMMAAccPendingMemUnits->available(Reg) || !CanReplaceAcc(Reg))
+      continue;
+    bool IsFree =
+        LiveAtEnd.available(Reg) && (CanUntie || PrevDefs.available(Reg));
+    if (!IsFree && (NewAcc || FollowsItself || !PrevDefs.available(Reg)))
+      continue;
+    NewAcc = Reg;
+    IsSwap = !IsFree;
+    if (IsFree)
+      break;
+  }
+  if (!NewAcc)
+    return false;
+
+  // Make MI write NewAcc instead of Acc.
+  const DebugLoc &DL = MI->getDebugLoc();
+  MachineInstr *Prev = MI->getPrevNode();
+  if (IsSwap) {
+    buildVGPRSwap(TII, TRI, MBB, Begin, DL, Acc, NewAcc);
+    setWMMAAcc(*MI, NewAcc);
+  } else if (CanUntie) {
+    setWMMAUntied(TII, *MI, NewAcc, Acc);
+  } else {
+    TII.copyPhysReg(MBB, Begin, DL, NewAcc, Acc, /*KillSrc=*/true);
+    setWMMAAcc(*MI, NewAcc);
+  }
+
+  // Check hazards for the instructions inserted before MI.
+  MachineBasicBlock::iterator First =
+      Prev ? std::next(Prev->getIterator()) : MBB.begin();
+  for (MachineInstr &I : make_range(First, Begin))
+    runOnInstruction(&I);
+  CurrCycleInstr = MI;
+
+  // Replace Acc with NewAcc in the reads before End.
+  for (MachineOperand *Use : AccUses)
+    Use->setReg(GetUsePart(*Use, NewAcc));
+
+  // Put the result back in Acc at End. A swapped NewAcc gets its own value
+  // back. Otherwise, either the WMMA at End reads NewAcc and writes Acc, or
+  // NewAcc is copied to Acc if Acc is live there.
+  if (IsSwap) {
+    if (IsAccLiveAtEnd)
+      buildVGPRSwap(TII, TRI, MBB, End, DL, Acc, NewAcc);
+    else
+      TII.copyPhysReg(MBB, End, DL, NewAcc, Acc, /*KillSrc=*/true);
+  } else if (CanUntieEnd) {
+    setWMMAUntied(TII, *End, Acc, NewAcc);
+  } else if (IsAccLiveAtEnd) {
+    TII.copyPhysReg(MBB, End, DL, Acc, NewAcc, /*KillSrc=*/true);
+  }
   return true;
 }
 

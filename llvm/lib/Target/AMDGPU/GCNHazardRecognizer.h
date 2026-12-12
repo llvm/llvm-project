@@ -16,6 +16,7 @@
 #include "AMDGPUCoExecInfo.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/ScheduleHazardRecognizer.h"
 #include "llvm/CodeGen/TargetSchedule.h"
@@ -86,6 +87,10 @@ private:
   MachineLoopInfo *MLI = nullptr;
 
   bool RunLdsBranchVmemWARHazardFixup;
+
+  /// Register units that a memory access may still use. Computed on first
+  /// use.
+  std::optional<LiveRegUnits> WMMAAccPendingMemUnits;
 
   //===--------------------------------------------------------------------===//
   // WMMA Co-execution Window State
@@ -238,6 +243,9 @@ private:
   bool isCoexecutionHazardFor(const MachineInstr &I,
                               const MachineInstr &MI) const;
   bool fixShift64HighRegBug(MachineInstr *MI);
+  /// Move the result of a tied WMMA that would write its forwarded
+  /// C matrix to other registers, and make the later reads use them.
+  bool fixWMMAAccumulatorFwdHazard(MachineInstr *MI);
   bool fixVPermPk16Hazard(MachineInstr *MI);
   bool fixVALUMaskWriteHazard(MachineInstr *MI);
   bool fixRequiredExportPriority(MachineInstr *MI);

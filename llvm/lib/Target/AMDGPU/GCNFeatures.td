@@ -1341,6 +1341,12 @@ defm WMMACoexecutionHazards : AMDGPUSubtargetFeature<"wmma-coexecution-hazards",
   /*GenPredicate=*/0
 >;
 
+defm WMMAAccumulatorFwdHazard : AMDGPUSubtargetFeature<"wmma-accumulator-fwd-hazard",
+  "Hazard when a tied WMMA reads its C matrix from the result of the "
+  "previous WMMA",
+  /*GenPredicate=*/0
+>;
+
 defm VOPD3F64OPYSrcHazard : AMDGPUSubtargetFeature<"vopd3-f64-opy-src-hazard",
   "Hazard when an OPY VGPR source of a VOPD3 with a 64-bit OPX names the last "
   "VGPR allocated to the wave",
@@ -2669,6 +2675,7 @@ def FeatureISAVersion12_50_STRICT : FeatureSet<
    FeatureTransCoexecutionHazard,
    FeatureGFX1250VALUBlockingCycles,
    FeatureWMMACoexecutionHazards,
+   FeatureWMMAAccumulatorFwdHazard,
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
@@ -2713,6 +2720,7 @@ def FeatureISAVersion12_50 : FeatureSet<
    FeatureTransCoexecutionHazard,
    FeatureGFX1250VALUBlockingCycles,
    FeatureWMMACoexecutionHazards,
+   FeatureWMMAAccumulatorFwdHazard,
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
@@ -2761,6 +2769,7 @@ def FeatureISAVersion12_51 : FeatureSet<
    FeatureSWMMACGfx1250Insts,
    FeatureTransCoexecutionHazard,
    FeatureWMMACoexecutionHazards,
+   FeatureWMMAAccumulatorFwdHazard,
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
@@ -2792,6 +2801,7 @@ def FeatureISAVersion12_5_Generic: FeatureSet<
    FeatureTransCoexecutionHazard,
    FeatureGFX1250VALUBlockingCycles,
    FeatureWMMACoexecutionHazards,
+   FeatureWMMAAccumulatorFwdHazard,
    FeatureDataCacheLineSize128,
    FeatureRequiresInitialUnclausedVmem,
    FeatureNeedsTDMDrain,
