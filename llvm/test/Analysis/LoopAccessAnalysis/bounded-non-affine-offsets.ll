@@ -8,10 +8,29 @@ target datalayout = "ni:1"
 define void @lut_i8_index(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_i8_index'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw float, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: ((4 * %n) + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (%n + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: ((1024 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((4 * (zext i8 %l.src to i64))<nuw><nsw> + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -43,10 +62,33 @@ exit:
 define void @lut_lshr_index(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_lshr_index'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src.2 = getelementptr inbounds nuw i8, ptr %gep.src.0, i64 2
+; CHECK-NEXT:          %gep.src.1 = getelementptr inbounds nuw i8, ptr %gep.src.0, i64 1
+; CHECK-NEXT:          %gep.src.0 = getelementptr inbounds nuw i8, ptr %src, i64 %off
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw float, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: ((4 * %n) + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: ((3 * %n) + %src))
+; CHECK-NEXT:            Member: {(2 + %src)<nuw>,+,3}<nuw><%loop>
+; CHECK-NEXT:            Member: {(1 + %src)<nuw>,+,3}<nuw><%loop>
+; CHECK-NEXT:            Member: {%src,+,3}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: ((1024 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((4 * (((19 * (zext i8 %l.src.2 to i64))<nuw><nsw> + (54 * (zext i8 %l.src.0 to i64))<nuw><nsw> + (183 * (zext i8 %l.src.1 to i64))<nuw><nsw>)<nuw> /u 256))<nuw><nsw> + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -123,10 +165,21 @@ exit:
 define void @lut_store(ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_store'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw float, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %src High: (%n + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %lut High: ((1024 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((4 * (zext i8 %l.src to i64))<nuw><nsw> + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -154,10 +207,33 @@ exit:
 define void @lut_two_loads(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_two_loads'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src.1 = getelementptr inbounds nuw i8, ptr %gep.src.0, i64 1
+; CHECK-NEXT:          %gep.src.0 = getelementptr inbounds nuw [2 x i8], ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut.1 = getelementptr inbounds nuw float, ptr %lut, i64 %idx.1
+; CHECK-NEXT:          %gep.lut.0 = getelementptr inbounds nuw float, ptr %lut, i64 %idx.0
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: ((4 * %n) + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: ((2 * %n) + %src))
+; CHECK-NEXT:            Member: {(1 + %src)<nuw>,+,2}<nuw><%loop>
+; CHECK-NEXT:            Member: {%src,+,2}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: ((1024 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((4 * (zext i8 %l.src.1 to i64))<nuw><nsw> + %lut)<nuw>
+; CHECK-NEXT:            Member: ((4 * (zext i8 %l.src.0 to i64))<nuw><nsw> + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -194,10 +270,29 @@ exit:
 define void @lut_i16_index_span_64k(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_i16_index_span_64k'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i16, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (%n + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: ((2 * %n) + %src))
+; CHECK-NEXT:            Member: {%src,+,2}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: ((65536 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((zext i16 %l.src to i64) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -359,14 +454,85 @@ exit:
   ret void
 }
 
+; The !range metadata bounds the loaded i64 index to [4, 7].
+define void @lut_range_metadata_index(ptr %dst, ptr %src, ptr %lut, i64 %n) {
+; CHECK-LABEL: 'lut_range_metadata_index'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i64, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw float, ptr %lut, i64 %idx
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: ((4 * %n) + %dst))
+; CHECK-NEXT:            Member: {%dst,+,4}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: ((8 * %n) + %src))
+; CHECK-NEXT:            Member: {%src,+,8}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: (16 + %lut) High: ((32 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((4 * %idx)<nuw><nsw> + %lut)<nuw>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds nuw i64, ptr %src, i64 %iv
+  %idx = load i64, ptr %gep.src, align 8, !range !0
+  %gep.lut = getelementptr inbounds nuw float, ptr %lut, i64 %idx
+  %l.lut = load float, ptr %gep.lut, align 4
+  %gep.dst = getelementptr inbounds nuw float, ptr %dst, i64 %iv
+  store float %l.lut, ptr %gep.dst, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 ; The offset's unsigned range [2^64 - 512, 2^64 - 257] does not wrap.
 define void @lut_negative_constant_offset(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_negative_constant_offset'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr nuw i8, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (%n + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (%n + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: (-512 + %lut) High: ((-256 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: (-512 + (zext i8 %l.src to i64) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -398,10 +564,29 @@ exit:
 define void @lut_end_saturates(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_end_saturates'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr nuw i8, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (%n + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (%n + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: (-256 + %lut) High: (-1 + (-1 * (ptrtoaddr ptr %lut to i64)) + %lut))
+; CHECK-NEXT:            Member: (-256 + (zext i8 %l.src to i64) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -479,10 +664,29 @@ exit:
 define void @lut_and_invariant_load_far_apart(ptr dereferenceable(256) %lut, ptr %dst, ptr noalias %src, i1 %c) {
 ; CHECK-LABEL: 'lut_and_invariant_load_far_apart'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.far = getelementptr i8, ptr %lut, i64 -9223372036854775800
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (200 + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: (-9223372036854775800 + %lut) High: (-9223372036854775799 + %lut))
+; CHECK-NEXT:            Member: (-9223372036854775800 + %lut)
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: (256 + %lut)<nuw>)
+; CHECK-NEXT:            Member: ((zext i8 %l.src to i64) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -523,10 +727,29 @@ exit:
 define void @lut_and_invariant_load_far_apart_reverse(ptr dereferenceable(256) %lut, ptr %dst, ptr noalias %src, i1 %c) {
 ; CHECK-LABEL: 'lut_and_invariant_load_far_apart_reverse'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %idx
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.far = getelementptr i8, ptr %lut, i64 -9223372036854775800
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (200 + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %lut High: (256 + %lut)<nuw>)
+; CHECK-NEXT:            Member: ((zext i8 %l.src to i64) + %lut)<nuw>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: (-9223372036854775800 + %lut) High: (-9223372036854775799 + %lut))
+; CHECK-NEXT:            Member: (-9223372036854775800 + %lut)
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -566,10 +789,37 @@ exit:
 define void @lut_conditional_access(ptr %dst, ptr %src, ptr %c, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_conditional_access'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.c = getelementptr inbounds nuw i8, ptr %c, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 2:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP3:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (%n + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %c High: (%n + %c))
+; CHECK-NEXT:            Member: {%c,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %src High: (%n + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nw><%loop>
+; CHECK-NEXT:        Group GRP3:
+; CHECK-NEXT:          (Low: %lut High: ((256 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((zext i8 %l.src to i64) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -608,10 +858,29 @@ exit:
 define void @lut_and_addrec_store_same_table(ptr %src, ptr %lut) {
 ; CHECK-LABEL: 'lut_and_addrec_store_same_table'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
 ; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            %l.lut = load i8, ptr %gep.lut, align 1 ->
+; CHECK-NEXT:            store i8 %l.lut, ptr %gep.lut.iv, align 1
+; CHECK-EMPTY:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP1:
+; CHECK-NEXT:          %gep.lut.iv = getelementptr inbounds nuw i8, ptr %lut, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %lut High: ((256 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((zext i8 %l.src to i64) + %lut)<nuw>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %lut High: (256 + %lut))
+; CHECK-NEXT:            Member: {%lut,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %src High: (256 + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -638,13 +907,94 @@ exit:
   ret void
 }
 
+; Same as above, but the store is wider than the table load.
+define void @lut_and_addrec_store_same_table_different_sizes(ptr %src, ptr %lut) {
+; CHECK-LABEL: 'lut_and_addrec_store_same_table_different_sizes'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Report: unsafe dependent memory operations in loop. Use #pragma clang loop distribute(enable) to allow loop distribution to attempt to isolate the offending operations into a separate loop
+; CHECK-NEXT:  Unsafe indirect dependence.
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:        IndirectUnsafe:
+; CHECK-NEXT:            %l.lut = load i8, ptr %gep.lut, align 1 ->
+; CHECK-NEXT:            store i32 %ext, ptr %gep.lut.iv, align 4
+; CHECK-EMPTY:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP1:
+; CHECK-NEXT:          %gep.lut.iv = getelementptr inbounds nuw i32, ptr %lut, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %lut High: ((256 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((zext i8 %l.src to i64) + %lut)<nuw>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %lut High: (1024 + %lut))
+; CHECK-NEXT:            Member: {%lut,+,4}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %src High: (256 + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+  %l.src = load i8, ptr %gep.src, align 1
+  %idx = zext i8 %l.src to i64
+  %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %idx
+  %l.lut = load i8, ptr %gep.lut, align 1
+  %ext = zext i8 %l.lut to i32
+  %gep.lut.iv = getelementptr inbounds nuw i32, ptr %lut, i64 %iv
+  store i32 %ext, ptr %gep.lut.iv, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 256
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
 define void @lut_and_addrec_load_same_table(ptr %dst, ptr %src, ptr %lut) {
 ; CHECK-LABEL: 'lut_and_addrec_load_same_table'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut.iv = getelementptr inbounds nuw i8, ptr %lut, i64 %iv
+; CHECK-NEXT:      Check 2:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP3:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %idx
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (256 + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (256 + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: (256 + %lut))
+; CHECK-NEXT:            Member: {%lut,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP3:
+; CHECK-NEXT:          (Low: %lut High: ((256 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((zext i8 %l.src to i64) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -678,10 +1028,37 @@ exit:
 define void @lut_two_loads_different_ranges(ptr %dst, ptr %src, ptr %lut, i64 %n) {
 ; CHECK-LABEL: 'lut_two_loads_different_ranges'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut.1 = getelementptr inbounds nuw i8, ptr %lut, i64 %idx.1
+; CHECK-NEXT:      Check 2:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP3:
+; CHECK-NEXT:          %gep.lut.0 = getelementptr inbounds nuw i8, ptr %lut, i64 %idx.0
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: (%n + %dst))
+; CHECK-NEXT:            Member: {%dst,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: (%n + %src))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: ((128 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: (((zext i8 %l.src to i64) /u 2) + %lut)<nuw>
+; CHECK-NEXT:        Group GRP3:
+; CHECK-NEXT:          (Low: %lut High: ((256 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: ((zext i8 %l.src to i64) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -717,10 +1094,29 @@ exit:
 define void @monotonic_offset_early_exit(ptr %dst, ptr %src, ptr %lut) {
 ; CHECK-LABEL: 'monotonic_offset_early_exit'
 ; CHECK-NEXT:    loop:
-; CHECK-NEXT:      Report: cannot identify array bounds
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
 ; CHECK-NEXT:      Dependences:
 ; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut = getelementptr inbounds nuw i8, ptr %lut, i64 %div
 ; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: inttoptr (i64 -1 to ptr))
+; CHECK-NEXT:            Member: {%dst,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: inttoptr (i64 -1 to ptr))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: %lut High: ((500 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: (({0,+,1}<nuw><nsw><%loop> /u 2) + %lut)<nuw>
 ; CHECK-EMPTY:
 ; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
 ; CHECK-NEXT:      SCEV assumptions:
@@ -737,6 +1133,77 @@ loop:
   %l.lut = load i8, ptr %gep.lut, align 1
   %gep.dst = getelementptr inbounds nuw i8, ptr %dst, i64 %iv
   store i8 %l.lut, ptr %gep.dst, align 1
+  %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+  %l.src = load i8, ptr %gep.src, align 1
+  %ec.early = icmp eq i8 %l.src, 0
+  br i1 %ec.early, label %exit, label %latch
+
+latch:
+  %iv.next = add nuw nsw i64 %iv, 1
+  %ec = icmp eq i64 %iv.next, 1000
+  br i1 %ec, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+; Same as above, with two table loads. Both get unsigned range bounds with the
+; same end but different starts, so they are not grouped.
+define void @monotonic_offsets_early_exit_two_loads(ptr %dst, ptr %src, ptr %lut) {
+; CHECK-LABEL: 'monotonic_offsets_early_exit_two_loads'
+; CHECK-NEXT:    loop:
+; CHECK-NEXT:      Memory dependences are safe with run-time checks
+; CHECK-NEXT:      Dependences:
+; CHECK-NEXT:      Run-time memory checks:
+; CHECK-NEXT:      Check 0:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i16, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP1:
+; CHECK-NEXT:          %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
+; CHECK-NEXT:      Check 1:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i16, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP2:
+; CHECK-NEXT:          %gep.lut.1 = getelementptr inbounds nuw i8, ptr %lut, i64 %div.1
+; CHECK-NEXT:      Check 2:
+; CHECK-NEXT:        Comparing group GRP0:
+; CHECK-NEXT:          %gep.dst = getelementptr inbounds nuw i16, ptr %dst, i64 %iv
+; CHECK-NEXT:        Against group GRP3:
+; CHECK-NEXT:          %gep.lut.0 = getelementptr inbounds nuw i8, ptr %lut, i64 %div
+; CHECK-NEXT:      Grouped accesses:
+; CHECK-NEXT:        Group GRP0:
+; CHECK-NEXT:          (Low: %dst High: inttoptr (i64 -1 to ptr))
+; CHECK-NEXT:            Member: {%dst,+,2}<nuw><%loop>
+; CHECK-NEXT:        Group GRP1:
+; CHECK-NEXT:          (Low: %src High: inttoptr (i64 -1 to ptr))
+; CHECK-NEXT:            Member: {%src,+,1}<nuw><%loop>
+; CHECK-NEXT:        Group GRP2:
+; CHECK-NEXT:          (Low: (1 + %lut) High: ((501 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: (1 + ({0,+,1}<nuw><nsw><%loop> /u 2) + %lut)<nuw>
+; CHECK-NEXT:        Group GRP3:
+; CHECK-NEXT:          (Low: %lut High: ((501 umin (-1 + (-1 * (ptrtoaddr ptr %lut to i64)))) + %lut))
+; CHECK-NEXT:            Member: (({0,+,1}<nuw><nsw><%loop> /u 2) + %lut)<nuw>
+; CHECK-EMPTY:
+; CHECK-NEXT:      Non vectorizable stores to invariant address were not found in loop.
+; CHECK-NEXT:      SCEV assumptions:
+; CHECK-EMPTY:
+; CHECK-NEXT:      Expressions re-written:
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %latch ]
+  %div = lshr i64 %iv, 1
+  %gep.lut.0 = getelementptr inbounds nuw i8, ptr %lut, i64 %div
+  %l.lut.0 = load i16, ptr %gep.lut.0, align 1
+  %div.1 = add nuw nsw i64 %div, 1
+  %gep.lut.1 = getelementptr inbounds nuw i8, ptr %lut, i64 %div.1
+  %l.lut.1 = load i8, ptr %gep.lut.1, align 1
+  %ext = zext i8 %l.lut.1 to i16
+  %add = add i16 %l.lut.0, %ext
+  %gep.dst = getelementptr inbounds nuw i16, ptr %dst, i64 %iv
+  store i16 %add, ptr %gep.dst, align 2
   %gep.src = getelementptr inbounds nuw i8, ptr %src, i64 %iv
   %l.src = load i8, ptr %gep.src, align 1
   %ec.early = icmp eq i8 %l.src, 0
@@ -784,3 +1251,5 @@ loop:
 exit:
   ret void
 }
+
+!0 = !{i64 4, i64 8}

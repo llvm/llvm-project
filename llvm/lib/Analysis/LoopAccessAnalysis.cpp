@@ -328,18 +328,57 @@ static bool isKnownNonDecreasingInLoop(const SCEV *S, const Loop *L,
   }
 }
 
+/// Bound Base + Offset by the unsigned range of \p Offset, unless it is so wide
+/// that the runtime checks would fail whenever another object lies within the
+/// bounds. Returns {nullptr, nullptr} if no such bound can be formed.
+static std::pair<const SCEV *, const SCEV *>
+getUnsignedRangeBounds(const Loop *Lp, const SCEV *Base, const SCEV *Offset,
+                       const SCEV *EltSizeSCEV, ScalarEvolution *SE) {
+  APInt OffMin = SE->getUnsignedRangeMin(Offset);
+  APInt OffMaxEnd = SE->getUnsignedRangeMax(Offset).uadd_sat(
+      SE->getUnsignedRangeMax(EltSizeSCEV));
+  unsigned MaxRangeBytes =
+      getAnalysisOptions(*Lp).laa_max_nonaffine_range_bytes;
+  if ((OffMaxEnd - OffMin).ugt(MaxRangeBytes))
+    return {nullptr, nullptr};
+  const SCEV *BaseAddr = SE->getPtrToAddrExpr(Base);
+  if (isa<SCEVCouldNotCompute>(BaseAddr))
+    return {nullptr, nullptr};
+  // OffMin is at most any accessed offset, so the start cannot wrap. OffMax
+  // need not be accessed, so saturate the end at the highest address.
+  const SCEV *End =
+      SE->getUMinExpr(SE->getConstant(OffMaxEnd), SE->getNotSCEV(BaseAddr));
+  return {SE->getAddExpr(Base, SE->getConstant(OffMin)),
+          SE->getAddExpr(Base, End)};
+}
+
+/// Returns the values of \p S at the first and last iteration of \p Lp, if \p S
+/// is provably monotonically non-decreasing and both values are loop-invariant.
+/// Returns {nullptr, nullptr} otherwise.
+static std::pair<const SCEV *, const SCEV *>
+getMonotonicBounds(const Loop *Lp, const SCEV *S, ScalarEvolution *SE) {
+  if (!isKnownNonDecreasingInLoop(S, Lp, *SE))
+    return {nullptr, nullptr};
+  const SCEV *First = SE->SplitIntoInitAndPostInc(Lp, S).first;
+  const SCEV *Last = SE->getSCEVAtScope(S, Lp->getParentLoop());
+  if (isa<SCEVCouldNotCompute>(First) || isa<SCEVCouldNotCompute>(Last) ||
+      !SE->isLoopInvariant(First, Lp) || !SE->isLoopInvariant(Last, Lp))
+    return {nullptr, nullptr};
+  return {First, Last};
+}
+
 /// Try to bound a loop-variant pointer that is not an affine AddRec.
 ///
-/// If the offset is provably monotonically non-decreasing the accessed range is
-/// bounded by the offset's value at the first iteration (via
-/// SplitIntoInitAndPostInc) and last iteration (via getSCEVAtScope). The
-/// returned range is half-open: \p EltSizeSCEV is added to the address of the
-/// last accessed element to form the end.
+/// If the offset from the base is provably monotonically non-decreasing, it is
+/// bounded by its values at the first and last iteration (see
+/// getMonotonicBounds). Otherwise, the offset's unsigned range is used. The
+/// returned range is half-open: \p EltSizeSCEV is added to the upper bound of
+/// the accessed addresses to form the end.
 ///
 /// Returns {nullptr, nullptr} if no such bound can be formed.
 static std::pair<const SCEV *, const SCEV *>
-getNonAffineMonotonicBounds(const Loop *Lp, const SCEV *PtrExpr,
-                            const SCEV *EltSizeSCEV, ScalarEvolution *SE) {
+getNonAffineBounds(const Loop *Lp, const SCEV *PtrExpr, const SCEV *EltSizeSCEV,
+                   ScalarEvolution *SE) {
   const auto *PtrAdd = dyn_cast<SCEVAddExpr>(PtrExpr);
   if (!PtrAdd || !PtrAdd->hasNoUnsignedWrap())
     return {nullptr, nullptr};
@@ -351,15 +390,11 @@ getNonAffineMonotonicBounds(const Loop *Lp, const SCEV *PtrExpr,
     return {nullptr, nullptr};
 
   const SCEV *Offset = SE->getMinusSCEV(PtrExpr, Base);
-  if (isa<SCEVCouldNotCompute>(Offset) ||
-      !isKnownNonDecreasingInLoop(Offset, Lp, *SE))
+  if (isa<SCEVCouldNotCompute>(Offset))
     return {nullptr, nullptr};
-
-  const SCEV *OffStart = SE->SplitIntoInitAndPostInc(Lp, Offset).first;
-  const SCEV *OffEnd = SE->getSCEVAtScope(Offset, Lp->getParentLoop());
-  if (isa<SCEVCouldNotCompute>(OffStart) || isa<SCEVCouldNotCompute>(OffEnd) ||
-      !SE->isLoopInvariant(OffStart, Lp) || !SE->isLoopInvariant(OffEnd, Lp))
-    return {nullptr, nullptr};
+  auto [OffStart, OffEnd] = getMonotonicBounds(Lp, Offset, SE);
+  if (!OffStart)
+    return getUnsignedRangeBounds(Lp, Base, Offset, EltSizeSCEV, SE);
 
   return {SE->getAddExpr(Base, OffStart),
           SE->getAddExpr(Base, OffEnd, EltSizeSCEV)};
@@ -398,8 +433,8 @@ std::pair<const SCEV *, const SCEV *> llvm::getStartAndEndForAccess(
     PtrBoundsPair = &Iter->second;
   }
 
-  // ScStart is the lowest accessed address; ScEnd is the highest one plus the
-  // size of the accessed element.
+  // ScStart is a lower bound of the accessed addresses; ScEnd is an upper bound
+  // of the accessed addresses plus the size of the accessed element.
   const SCEV *ScStart;
   const SCEV *ScEnd;
 
@@ -454,10 +489,8 @@ std::pair<const SCEV *, const SCEV *> llvm::getStartAndEndForAccess(
       ScEnd = SE->getAddExpr(SE->getUMaxExpr(Start, LastAddr), EltSizeSCEV);
     }
   } else {
-    // The pointer is loop-variant but not an affine AddRec. Try to form a
-    // tight bound for a monotonic offset (see getNonAffineMonotonicBounds).
-    std::tie(ScStart, ScEnd) =
-        getNonAffineMonotonicBounds(Lp, PtrExpr, EltSizeSCEV, SE);
+    // The pointer is loop-variant but not an AddRec (see getNonAffineBounds).
+    std::tie(ScStart, ScEnd) = getNonAffineBounds(Lp, PtrExpr, EltSizeSCEV, SE);
     if (!ScStart)
       return {SE->getCouldNotCompute(), SE->getCouldNotCompute()};
   }
@@ -722,6 +755,18 @@ void RuntimePointerChecking::groupChecks(
   // case we will use the fallback path and create separate checking groups for
   // accesses not present in DepCands.
 
+  // Bounds from getUnsignedRangeBounds need not be accessed addresses.
+  auto HasRangeBounds = [&](unsigned Idx) {
+    const SCEV *Expr = Pointers[Idx].Expr;
+    const Loop *L = DC.getInnermostLoop();
+    if (SE->isLoopInvariant(Expr, L) || isa<SCEVAddRecExpr>(Expr))
+      return false;
+    const SCEV *Base =
+        *find_if(cast<SCEVAddExpr>(Expr)->operands(),
+                 [](const auto &Op) { return Op->getType()->isPointerTy(); });
+    return !getMonotonicBounds(L, SE->getMinusSCEV(Expr, Base), SE).first;
+  };
+
   unsigned TotalComparisons = 0;
 
   DenseMap<MemoryDepChecker::MemAccessInfo, SmallVector<unsigned>> PositionMap;
@@ -776,6 +821,15 @@ void RuntimePointerChecking::groupChecks(
             break;
 
           TotalComparisons++;
+
+          // addPointer orders bounds by the sign of their difference, which is
+          // wrong if they are half the address space or more apart, so only
+          // merge pointers with range bounds if the bounds are equal.
+          if ((Pointers[Pointer].Start != Group.Low ||
+               Pointers[Pointer].End != Group.High) &&
+              (HasRangeBounds(Pointer) ||
+               HasRangeBounds(Group.Members.front())))
+            continue;
 
           if (Group.addPointer(Pointer, *this)) {
             Merged = true;
@@ -2150,12 +2204,11 @@ bool AccessAnalysis::createCheckForAccess(RuntimePointerChecking &RtCheck,
     if (!AR && Assume)
       AR = PSE.getAsAddRec(Ptr, &Predicates);
     if (!AR || !AR->isAffine()) {
-      // Check if bounds for non-affine monotonic expressions can be formed.
+      // Check if bounds for non-affine expressions can be formed.
       const SCEV *EltSizeSCEV = SE->getStoreSizeOfExpr(
           DL.getIndexType(P.getPointer()->getType()), AccessTy);
       if (!Assume ||
-          !getNonAffineMonotonicBounds(TheLoop, P.getPointer(), EltSizeSCEV, SE)
-               .first)
+          !getNonAffineBounds(TheLoop, P.getPointer(), EltSizeSCEV, SE).first)
         return false;
       continue;
     }
