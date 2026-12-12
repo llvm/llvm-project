@@ -94,10 +94,14 @@ libc_support_library(
     hdrs = ["cast.h"],
     deps = [
         ":dyadic_float",
+        ":fenv_impl",
         ":fp_bits",
         "//libc/hdr:fenv_macros",
         "//libc/src/__support/CPP:algorithm",
         "//libc/src/__support/CPP:type_traits",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:optimization",
         "//libc/src/__support/macros/properties:types",
     ],
 )
@@ -123,6 +127,7 @@ libc_support_library(
         ":cast",
         ":fenv_impl",
         ":fp_bits",
+        ":multiply_add",
         ":rounding_mode",
         "//libc/hdr:errno_macros",
         "//libc/hdr:fenv_macros",

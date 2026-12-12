@@ -1,16 +1,30 @@
-//===-- Unittests for the DyadicFloat class -------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Unittests for the DyadicFloat class and subnormal underflow boundary
+/// rounding.
+///
+//===----------------------------------------------------------------------===//
 
+#include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "hdr/math_macros.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/FPUtil/FPBits.h"
+#include "src/__support/FPUtil/bfloat16.h"
 #include "src/__support/FPUtil/dyadic_float.h"
 #include "src/__support/big_int.h"
+#include "src/__support/libc_errno.h"
+#include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/types.h"
+#include "src/__support/sign.h"
+#include "test/UnitTest/FEnvSafeTest.h"
 #include "test/UnitTest/FPMatcher.h"
 #include "test/UnitTest/RoundingModeUtils.h"
 #include "test/UnitTest/Test.h"
@@ -20,6 +34,9 @@ using DFloat128 = LIBC_NAMESPACE::fputil::DyadicFloat<128>;
 using Float192 = LIBC_NAMESPACE::fputil::DyadicFloat<192>;
 using Float256 = LIBC_NAMESPACE::fputil::DyadicFloat<256>;
 using LIBC_NAMESPACE::Sign;
+using LIBC_NAMESPACE::fputil::BFloat16;
+using LIBC_NAMESPACE::fputil::testing::ForceRoundingMode;
+using LIBC_NAMESPACE::fputil::testing::RoundingMode;
 
 TEST(LlvmLibcDyadicFloatTest, BasicConversions) {
   DFloat128 x(Sign::POS, /*exponent*/ 0,
@@ -87,7 +104,7 @@ TEST(LlvmLibcDyadicFloatTest, QuickMul) {
     --x.exponent;                                                              \
     EXPECT_FP_EQ(min_normal / two, static_cast<Type>(x));                      \
                                                                                \
-    DFType y(two *min_normal - min_subnormal);                                 \
+    DFType y(two * min_normal - min_subnormal);                                \
     --y.exponent;                                                              \
     EXPECT_FP_EQ(min_normal, static_cast<Type>(y));                            \
                                                                                \
@@ -328,3 +345,213 @@ TEST(LlvmLibcDyadicFloatTest, RoundingDirectionDirectedLargeRShift) {
     }
   }
 }
+
+TEST(LlvmLibcDyadicFloatTest, UnderflowBoundaryMacroConsistency) {
+  static_assert(LIBC_MATH_UNDERFLOW_BOUNDARY ==
+                    LIBC_MATH_UNDERFLOW_BOUNDARY_BEFORE_ROUNDING ||
+                LIBC_MATH_UNDERFLOW_BOUNDARY ==
+                    LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING);
+  EXPECT_EQ(LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING,
+            (LIBC_MATH_UNDERFLOW_BOUNDARY ==
+             LIBC_MATH_UNDERFLOW_BOUNDARY_AFTER_ROUNDING));
+}
+
+template <typename T, size_t Bits>
+class DyadicFloatUnderflowBoundaryTest
+    : public LIBC_NAMESPACE::testing::FEnvSafeTest {
+  using BitsT = LIBC_NAMESPACE::fputil::FPBits<T>;
+  using DFType = LIBC_NAMESPACE::fputil::DyadicFloat<Bits>;
+  using MantT = typename DFType::MantissaType;
+
+  static constexpr int E_MIN = 1 - BitsT::EXP_BIAS;
+  static constexpr int P = BitsT::FRACTION_LEN + 1;
+
+  template <bool AfterRounding>
+  void check_convert(RoundingMode mode, const DFType &val, T expected,
+                     int expected_except, int expected_errno,
+                     bool check_default) {
+    ForceRoundingMode r(mode);
+    if (!r.success)
+      return;
+
+    DFType input = val;
+    volatile int runtime_exp = input.exponent;
+    input.exponent = runtime_exp;
+
+    libc_errno = 0;
+    LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+    T actual = input.template as<T, /*ShouldSignalExceptions=*/true,
+                                 /*UnderflowAfterRounding=*/AfterRounding>();
+    int actual_except = LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT);
+    int actual_errno = libc_errno;
+    EXPECT_FP_EQ(expected, actual);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+    if (math_errhandling & MATH_ERREXCEPT) {
+      EXPECT_EQ(actual_except, expected_except);
+    }
+#else
+    (void)actual_except;
+    (void)expected_except;
+#endif // LIBC_MATH_HAS_NO_EXCEPT
+#ifndef LIBC_MATH_HAS_NO_ERRNO
+    if (math_errhandling & MATH_ERRNO) {
+      EXPECT_EQ(actual_errno, expected_errno);
+    }
+#else
+    (void)actual_errno;
+    (void)expected_errno;
+#endif // LIBC_MATH_HAS_NO_ERRNO
+
+    if (check_default &&
+        AfterRounding == LIBC_NAMESPACE::fputil::UNDERFLOW_AFTER_ROUNDING) {
+      libc_errno = 0;
+      LIBC_NAMESPACE::fputil::clear_except(FE_ALL_EXCEPT);
+      T def_actual = static_cast<T>(input);
+      int def_except = LIBC_NAMESPACE::fputil::test_except(FE_ALL_EXCEPT);
+      int def_errno = libc_errno;
+      EXPECT_FP_EQ(expected, def_actual);
+#ifndef LIBC_MATH_HAS_NO_EXCEPT
+      if (math_errhandling & MATH_ERREXCEPT) {
+        EXPECT_EQ(def_except, expected_except);
+      }
+#else
+      (void)def_except;
+#endif // LIBC_MATH_HAS_NO_EXCEPT
+#ifndef LIBC_MATH_HAS_NO_ERRNO
+      if (math_errhandling & MATH_ERRNO) {
+        EXPECT_EQ(def_errno, expected_errno);
+      }
+#else
+      (void)def_errno;
+#endif // LIBC_MATH_HAS_NO_ERRNO
+    }
+  }
+
+  template <bool AfterRounding> void run_sign(Sign sign) {
+    T max_sub = BitsT::max_subnormal(sign).get_val();
+    T min_norm = BitsT::min_normal(sign).get_val();
+    T away_val = min_norm;
+    T toward_val = max_sub;
+    T up_val = sign.is_pos() ? away_val : toward_val;
+    T down_val = sign.is_neg() ? away_val : toward_val;
+
+    constexpr int UF_EX = FE_UNDERFLOW | FE_INEXACT;
+    constexpr int INEX = FE_INEXACT;
+
+    // 1) Exact max_subnormal = 2^E_min - 2^(E_min - P + 1): exact in all modes.
+    MantT max_sub_m = (MantT(1) << (P - 1)) - MantT(1);
+    DFType exact_max_sub(sign, E_MIN - P + 1, max_sub_m);
+    check_convert<AfterRounding>(RoundingMode::Nearest, exact_max_sub, max_sub,
+                                 0, 0, true);
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    check_convert<AfterRounding>(RoundingMode::Upward, exact_max_sub, max_sub,
+                                 0, 0, true);
+    check_convert<AfterRounding>(RoundingMode::Downward, exact_max_sub, max_sub,
+                                 0, 0, true);
+    check_convert<AfterRounding>(RoundingMode::TowardZero, exact_max_sub,
+                                 max_sub, 0, 0, true);
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+    // 2) 2^E_min - 2^(E_min - P + 1) + 2^(E_min - P - 2) (b0 = 0, r = 0, s =
+    // 1): Away-from-zero rounds to min_normal, yet |R_{P,inf}(v)| < 2^E_min, so
+    // BOTH before-rounding and after-rounding must signal FE_UNDERFLOW.
+    DFType below_half_ulp(sign, E_MIN - P - 2, (max_sub_m << 3) | MantT(1));
+    check_convert<AfterRounding>(RoundingMode::Nearest, below_half_ulp, max_sub,
+                                 UF_EX, ERANGE, true);
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    check_convert<AfterRounding>(RoundingMode::Upward, below_half_ulp, up_val,
+                                 UF_EX, ERANGE, true);
+    check_convert<AfterRounding>(RoundingMode::Downward, below_half_ulp,
+                                 down_val, UF_EX, ERANGE, true);
+    check_convert<AfterRounding>(RoundingMode::TowardZero, below_half_ulp,
+                                 toward_val, UF_EX, ERANGE, true);
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+    // 3) Exact subnormal midpoint 2^E_min - 2^(E_min - P) (b0 = 1, r = 0, s =
+    // 0): Ties to even min_normal in FE_TONEAREST, yet |R_{P,inf}(v)| <
+    // 2^E_min, so BOTH before-rounding and after-rounding must signal
+    // FE_UNDERFLOW.
+    DFType exact_mid(sign, E_MIN - P, (max_sub_m << 1) | MantT(1));
+    check_convert<AfterRounding>(RoundingMode::Nearest, exact_mid, min_norm,
+                                 UF_EX, ERANGE, true);
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    check_convert<AfterRounding>(RoundingMode::Upward, exact_mid, up_val, UF_EX,
+                                 ERANGE, true);
+    check_convert<AfterRounding>(RoundingMode::Downward, exact_mid, down_val,
+                                 UF_EX, ERANGE, true);
+    check_convert<AfterRounding>(RoundingMode::TowardZero, exact_mid,
+                                 toward_val, UF_EX, ERANGE, true);
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+    // 4) 2^E_min - 2^(E_min - P) + 2^(E_min - P - 2) (b0 = 1, r = 0, s = 1):
+    // In FE_TONEAREST, |R_{P,inf}(v)| < 2^E_min -> underflows in BOTH modes.
+    // Away from zero, |R_{P,inf}(v)| == 2^E_min -> underflows only in
+    // before-rounding mode.
+    DFType above_mid(sign, E_MIN - P - 2, (max_sub_m << 3) | MantT(5));
+    check_convert<AfterRounding>(RoundingMode::Nearest, above_mid, min_norm,
+                                 UF_EX, ERANGE, true);
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    int away_ex = AfterRounding ? INEX : UF_EX;
+    int away_err = AfterRounding ? 0 : ERANGE;
+    check_convert<AfterRounding>(RoundingMode::Upward, above_mid, up_val,
+                                 sign.is_pos() ? away_ex : UF_EX,
+                                 sign.is_pos() ? away_err : ERANGE, true);
+    check_convert<AfterRounding>(RoundingMode::Downward, above_mid, down_val,
+                                 sign.is_neg() ? away_ex : UF_EX,
+                                 sign.is_neg() ? away_err : ERANGE, true);
+    check_convert<AfterRounding>(RoundingMode::TowardZero, above_mid,
+                                 toward_val, UF_EX, ERANGE, true);
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+
+    // 5) Exact P-bit tie 2^E_min - 2^(E_min - P - 1) (b0 = 1, r = 1, s = 0)
+    // and interior 2^E_min - 2^(E_min - P - 2) (b0 = 1, r = 1, s = 1):
+    // In FE_TONEAREST and away-from-zero, |R_{P,inf}(v)| == 2^E_min ->
+    // underflows only in before-rounding mode.
+    DFType p_bit_tie(sign, E_MIN - P - 1, (max_sub_m << 2) | MantT(3));
+    DFType near_min_norm(sign, E_MIN - P - 2, (max_sub_m << 3) | MantT(7));
+    int rn_ex = AfterRounding ? INEX : UF_EX;
+    int rn_err = AfterRounding ? 0 : ERANGE;
+    const DFType cases[2] = {p_bit_tie, near_min_norm};
+    for (const DFType &tc : cases) {
+      check_convert<AfterRounding>(RoundingMode::Nearest, tc, min_norm, rn_ex,
+                                   rn_err, true);
+#ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+      check_convert<AfterRounding>(RoundingMode::Upward, tc, up_val,
+                                   sign.is_pos() ? rn_ex : UF_EX,
+                                   sign.is_pos() ? rn_err : ERANGE, true);
+      check_convert<AfterRounding>(RoundingMode::Downward, tc, down_val,
+                                   sign.is_neg() ? rn_ex : UF_EX,
+                                   sign.is_neg() ? rn_err : ERANGE, true);
+      check_convert<AfterRounding>(RoundingMode::TowardZero, tc, toward_val,
+                                   UF_EX, ERANGE, true);
+#endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+    }
+  }
+
+public:
+  void test_underflow_boundaries() {
+    run_sign</*AfterRounding=*/false>(Sign::POS);
+    run_sign</*AfterRounding=*/false>(Sign::NEG);
+    run_sign</*AfterRounding=*/true>(Sign::POS);
+    run_sign</*AfterRounding=*/true>(Sign::NEG);
+  }
+};
+
+#define TEST_UNDERFLOW_BOUNDARIES(Name, Type, Bits)                            \
+  using LlvmLibcDyadicFloatUnderflow##Name =                                   \
+      DyadicFloatUnderflowBoundaryTest<Type, Bits>;                            \
+  TEST_F(LlvmLibcDyadicFloatUnderflow##Name, SubnormalUnderflowBoundary) {     \
+    test_underflow_boundaries();                                               \
+  }                                                                            \
+  static_assert(true, "Require semicolon.")
+
+TEST_UNDERFLOW_BOUNDARIES(Float, float, 128);
+TEST_UNDERFLOW_BOUNDARIES(Double, double, 128);
+TEST_UNDERFLOW_BOUNDARIES(LongDouble, long double, 192);
+TEST_UNDERFLOW_BOUNDARIES(BFloat16, bfloat16, 64);
+#ifdef LIBC_TYPES_HAS_FLOAT16
+TEST_UNDERFLOW_BOUNDARIES(Float16, float16, 64);
+#endif // LIBC_TYPES_HAS_FLOAT16
+#ifdef LIBC_TYPES_HAS_FLOAT128
+TEST_UNDERFLOW_BOUNDARIES(Float128, float128, 256);
+#endif // LIBC_TYPES_HAS_FLOAT128
