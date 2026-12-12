@@ -28,25 +28,27 @@ define i8 @sgt_i128_smax_hi(i128 %x) {
 ; CHECK-NEXT:    mov r31, r25
 ; CHECK-NEXT:    mov r8, r16
 ; CHECK-NEXT:    mov r9, r17
-; CHECK-NEXT:    mov r4, r10
-; CHECK-NEXT:    mov r5, r11
-; CHECK-NEXT:    ldi r25, -1
+; CHECK-NEXT:    mov r16, r10
+; CHECK-NEXT:    mov r17, r11
 ; CHECK-NEXT:    ldi r26, 255
 ; CHECK-NEXT:    ldi r27, 255
-; CHECK-NEXT:    ldi r16, 255
-; CHECK-NEXT:    ldi r17, 127
+; CHECK-NEXT:    ldi r24, 255
+; CHECK-NEXT:    ldi r25, 127
+; CHECK-NEXT:    mov r4, r24
+; CHECK-NEXT:    mov r5, r25
 ; CHECK-NEXT:    ldi r24, 1
 ; CHECK-NEXT:    cpi r18, -1
+; CHECK-NEXT:    ldi r25, -1
 ; CHECK-NEXT:    mov r10, r25
 ; CHECK-NEXT:    cpc r19, r25
 ; CHECK-NEXT:    cpc r20, r26
 ; CHECK-NEXT:    cpc r21, r27
 ; CHECK-NEXT:    cpc r22, r26
 ; CHECK-NEXT:    cpc r23, r27
-; CHECK-NEXT:    mov r6, r16
-; CHECK-NEXT:    mov r7, r17
-; CHECK-NEXT:    cpc r30, r16
-; CHECK-NEXT:    cpc r31, r17
+; CHECK-NEXT:    mov r6, r4
+; CHECK-NEXT:    mov r7, r5
+; CHECK-NEXT:    cpc r30, r4
+; CHECK-NEXT:    cpc r31, r5
 ; CHECK-NEXT:    ldi r25, 1
 ; CHECK-NEXT:    std Y+1, r25 ; 1-byte Folded Spill
 ; CHECK-NEXT:    breq .LBB0_2
@@ -69,10 +71,8 @@ define i8 @sgt_i128_smax_hi(i128 %x) {
 ; CHECK-NEXT:  .LBB0_4:
 ; CHECK-NEXT:    ldi r20, 0
 ; CHECK-NEXT:    ldi r21, 0
-; CHECK-NEXT:    mov r22, r4
-; CHECK-NEXT:    mov r23, r5
-; CHECK-NEXT:    cpi r22, 1
-; CHECK-NEXT:    cpc r23, r1
+; CHECK-NEXT:    cpi r16, 1
+; CHECK-NEXT:    cpc r17, r1
 ; CHECK-NEXT:    cpc r12, r20
 ; CHECK-NEXT:    cpc r13, r21
 ; CHECK-NEXT:    cpc r14, r20
