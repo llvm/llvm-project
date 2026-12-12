@@ -706,6 +706,8 @@ buildPreamble(PathRef FileName, CompilerInvocation CI,
     // them anymore.
     Result->TargetOpts =
         std::make_unique<TargetOptions>(std::move(CI.getTargetOpts()));
+    Result->LangOpts =
+        std::make_unique<LangOptions>(std::move(CI.getLangOpts()));
     if (PreambleCallback) {
       trace::Span Tracer("Running PreambleCallback");
       auto Ctx = CapturedInfo.takeLife();
@@ -938,13 +940,16 @@ PreamblePatch PreamblePatch::createMacroPatch(llvm::StringRef FileName,
 }
 
 void PreamblePatch::apply(CompilerInvocation &CI) const {
-  // Make sure the compilation uses same target opts as the preamble. Clang has
-  // no guarantees around using arbitrary options when reusing PCHs, and
-  // different target opts can result in crashes, see
-  // ParsedASTTest.PreambleWithDifferentTarget.
+  // Make sure the compilation uses same target and language opts as the
+  // preamble. Clang has no guarantees around using arbitrary options when
+  // reusing PCHs, and different target or language opts can result in
+  // crashes, see ParsedASTTest.PreambleWithDifferentTarget and
+  // ParsedASTTest.PreambleWithDifferentLangStandard.
   // Make sure this is a deep copy, as the same Baseline might be used
   // concurrently.
   CI.getTargetOpts() = *Baseline->TargetOpts;
+  if (Baseline->LangOpts)
+    CI.getLangOpts() = *Baseline->LangOpts;
 
   // No need to map an empty file.
   if (PatchContents.empty())

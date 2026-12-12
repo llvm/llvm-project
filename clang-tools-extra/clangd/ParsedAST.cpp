@@ -315,11 +315,8 @@ ParsedAST::build(llvm::StringRef Filename, const ParseInputs &Inputs,
   // to leak memory in clangd.
   CI->getFrontendOpts().DisableFree = false;
   const PrecompiledPreamble *PreamblePCH =
-      Preamble ? &Preamble->Preamble : nullptr;
-
-  // This is on-by-default in windows to allow parsing SDK headers, but it
-  // breaks many features. Disable it for the main-file (not preamble).
-  CI->getLangOpts().DelayedTemplateParsing = false;
+      (Preamble && !Inputs.Opts.SkipPreambleBuild) ? &Preamble->Preamble
+                                                   : nullptr;
 
   std::vector<std::unique_ptr<FeatureModule::ASTListener>> ASTListeners;
   if (Inputs.FeatureModules) {
@@ -352,10 +349,14 @@ ParsedAST::build(llvm::StringRef Filename, const ParseInputs &Inputs,
   IgnoreDiagnostics DropDiags;
   if (Preamble) {
     Patch = PreamblePatch::createFullPatch(Filename, Inputs, *Preamble);
-    Patch->apply(*CI);
+    if (PreamblePCH)
+      Patch->apply(*CI);
   }
+  // This is on-by-default in windows to allow parsing SDK headers, but it
+  // breaks many features. Disable it for the main-file (not preamble).
+  CI->getLangOpts().DelayedTemplateParsing = false;
   auto Clang = prepareCompilerInstance(
-      std::move(CI), Inputs.Opts.SkipPreambleBuild ? nullptr : PreamblePCH,
+      std::move(CI), PreamblePCH,
       llvm::MemoryBuffer::getMemBufferCopy(Inputs.Contents, Filename), VFS,
       *DiagConsumer);
 

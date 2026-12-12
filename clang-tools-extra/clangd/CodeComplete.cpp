@@ -1391,12 +1391,6 @@ bool semaCodeComplete(std::unique_ptr<CodeCompleteConsumer> Consumer,
   }
   auto &FrontendOpts = CI->getFrontendOpts();
   FrontendOpts.SkipFunctionBodies = true;
-  // Disable typo correction in Sema.
-  CI->getLangOpts().SpellChecking = false;
-  // Code completion won't trigger in delayed template bodies.
-  // This is on-by-default in windows to allow parsing SDK headers; we're only
-  // disabling it for the main-file (not preamble).
-  CI->getLangOpts().DelayedTemplateParsing = false;
   // Setup code completion.
   FrontendOpts.CodeCompleteOpts = Options;
   FrontendOpts.CodeCompletionAt.FileName = std::string(Input.FileName);
@@ -1421,20 +1415,27 @@ bool semaCodeComplete(std::unique_ptr<CodeCompleteConsumer> Consumer,
   bool CompletingInPreamble = Input.Offset < PreambleRegion.Size ||
                               (!PreambleRegion.PreambleEndsAtStartOfLine &&
                                Input.Offset == PreambleRegion.Size);
-  if (Input.Patch)
+  const PrecompiledPreamble *PreamblePCH =
+      (!CompletingInPreamble && !Input.ParseInput.Opts.SkipPreambleBuild)
+          ? &Input.Preamble.Preamble
+          : nullptr;
+  if (PreamblePCH && Input.Patch)
     Input.Patch->apply(*CI);
+  // Disable typo correction in Sema.
+  CI->getLangOpts().SpellChecking = false;
+  // Code completion won't trigger in delayed template bodies.
+  // This is on-by-default in windows to allow parsing SDK headers; we're only
+  // disabling it for the main-file (not preamble).
+  CI->getLangOpts().DelayedTemplateParsing = false;
   // NOTE: we must call BeginSourceFile after prepareCompilerInstance. Otherwise
   // the remapped buffers do not get freed.
   llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS =
       Input.ParseInput.TFS->view(Input.ParseInput.CompileCommand.Directory);
   if (Input.Preamble.StatCache)
     VFS = Input.Preamble.StatCache->getConsumingFS(std::move(VFS));
-  auto Clang = prepareCompilerInstance(
-      std::move(CI),
-      (!CompletingInPreamble && !Input.ParseInput.Opts.SkipPreambleBuild)
-          ? &Input.Preamble.Preamble
-          : nullptr,
-      std::move(ContentsBuffer), std::move(VFS), IgnoreDiags);
+  auto Clang = prepareCompilerInstance(std::move(CI), PreamblePCH,
+                                       std::move(ContentsBuffer),
+                                       std::move(VFS), IgnoreDiags);
   Clang->getPreprocessorOpts().SingleFileParseMode = CompletingInPreamble;
   Clang->setCodeCompletionConsumer(Consumer.release());
 
