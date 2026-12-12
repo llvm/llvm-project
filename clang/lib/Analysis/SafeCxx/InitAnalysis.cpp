@@ -342,7 +342,12 @@ std::string InitChecker::nameOf(unsigned Path) const {
   std::string Suffix;
   unsigned Cur = Path;
   while (Paths[Cur].Parent >= 0) {
-    if (const FieldDecl *F = Paths[Cur].Field; F && !F->getName().empty())
+    // A choice's implicit storage member is omitted: `c.b` names the
+    // payload of its alternative b.
+    if (const FieldDecl *F = Paths[Cur].Field;
+        F && !F->getName().empty() &&
+        !(F->isImplicit() && F->getParent()->isChoice() &&
+          F->getType()->isUnionType()))
       Suffix = "." + F->getNameAsString() + Suffix;
     else if (Paths[Cur].IsElement)
       Suffix = "[" + std::to_string(Paths[Cur].Offset) + "]" + Suffix;

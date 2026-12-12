@@ -15687,6 +15687,37 @@ public:
     Tree.merge(FalseRegion);
   }
 
+  void VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
+    // The operand is evaluated first, then one arm's guard and expression,
+    // in that order. Only one arm runs, so the arms are treated as
+    // sequenced with each other, as the operands of a conditional operator
+    // are. Patterns and their tests have no side effects.
+    SequenceTree::Seq OperandRegion = Tree.allocate(Region);
+    SmallVector<SequenceTree::Seq, 4> ArmRegions;
+    for (unsigned I = 0; I < M->getNumArms(); ++I)
+      ArmRegions.push_back(Tree.allocate(Region));
+    SequenceTree::Seq OldRegion = Region;
+    {
+      SequencedSubexpression Sequenced(*this);
+      Region = OperandRegion;
+      Visit(M->getOperand());
+    }
+    for (unsigned I = 0; I < M->getNumArms(); ++I) {
+      SafeCxxMatchExpr::Arm Arm = M->getArm(I);
+      Region = ArmRegions[I];
+      if (Arm.Guard) {
+        SequencedSubexpression Sequenced(*this);
+        Visit(Arm.Guard);
+      }
+      if (Arm.Body)
+        Visit(Arm.Body);
+    }
+    Region = OldRegion;
+    Tree.merge(OperandRegion);
+    for (SequenceTree::Seq ArmRegion : ArmRegions)
+      Tree.merge(ArmRegion);
+  }
+
   void VisitCallExpr(const CallExpr *CE) {
     // FIXME: CXXNewExpr and CXXDeleteExpr implicitly call functions.
 

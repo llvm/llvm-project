@@ -593,6 +593,7 @@ private:
   CFGBlock *VisitUnsafeStmt(UnsafeStmt *U);
   CFGBlock *VisitConditionalOperator(AbstractConditionalOperator *C,
                                      AddStmtChoice asc);
+  CFGBlock *VisitSafeCxxMatchExpr(SafeCxxMatchExpr *M, AddStmtChoice asc);
   CFGBlock *VisitContinueStmt(ContinueStmt *C);
   CFGBlock *VisitCXXBindTemporaryExpr(CXXBindTemporaryExpr *E,
                                       AddStmtChoice asc);
@@ -2381,6 +2382,9 @@ CFGBlock *CFGBuilder::Visit(Stmt * S, AddStmtChoice asc,
     case Stmt::ConditionalOperatorClass:
       return VisitConditionalOperator(cast<ConditionalOperator>(S), asc);
 
+    case Stmt::SafeCxxMatchExprClass:
+      return VisitSafeCxxMatchExpr(cast<SafeCxxMatchExpr>(S), asc);
+
     case Stmt::ContinueStmtClass:
       return VisitContinueStmt(cast<ContinueStmt>(S));
 
@@ -3094,6 +3098,73 @@ CFGBlock *CFGBuilder::VisitConditionalOperator(AbstractConditionalOperator *C,
   }
 
   return addStmt(condExpr);
+}
+
+/// A match evaluates its operand once, then tests each arm's pattern in
+/// turn. When a test succeeds, the arm's bindings are evaluated, then its
+/// guard, if any, then its expression, and control joins at the match
+/// itself; a failed test or guard goes on to the next arm. A test block's
+/// terminator is the arm's pattern, a guard block's the match. A match is
+/// exhaustive, so the last arm never fails (its failure edge is null). A
+/// concise match has no expressions: success and failure both join at the
+/// match.
+CFGBlock *CFGBuilder::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *M,
+                                            AddStmtChoice asc) {
+  CFGBlock *ConfluenceBlock = Block ? Block : createBlock();
+  appendStmt(ConfluenceBlock, M);
+  if (badCFG)
+    return nullptr;
+  AddStmtChoice AlwaysAdd = asc.withAlwaysAdd(true);
+
+  // Arms are built last to first. Next is where control goes when an arm
+  // doesn't match.
+  CFGBlock *Next = M->isConcise() ? ConfluenceBlock : nullptr;
+  for (unsigned I = M->getNumArms(); I-- > 0;) {
+    SafeCxxMatchExpr::Arm Arm = M->getArm(I);
+    CFGBlock *Entry = ConfluenceBlock;
+    if (Arm.Body) {
+      Succ = ConfluenceBlock;
+      Block = nullptr;
+      if (CFGBlock *BodyBlock = Visit(Arm.Body, AlwaysAdd))
+        Entry = BodyBlock;
+      if (badCFG)
+        return nullptr;
+    }
+    if (Arm.Guard) {
+      Block = createBlock(false);
+      addSuccessor(Block, Entry);
+      addSuccessor(Block, Next);
+      Block->setTerminator(M);
+      Entry = addStmt(Arm.Guard);
+      if (badCFG)
+        return nullptr;
+    }
+    SmallVector<BindingDecl *, 4> Bindings;
+    Arm.Pattern->collectBindings(Bindings);
+    if (!Bindings.empty()) {
+      Succ = Entry;
+      Block = nullptr;
+      for (BindingDecl *BD : llvm::reverse(Bindings))
+        if (Expr *Binding = BD->getBinding())
+          Entry = addStmt(Binding);
+      if (badCFG)
+        return nullptr;
+    }
+    if (Arm.Cond) {
+      Block = createBlock(false);
+      addSuccessor(Block, Entry);
+      addSuccessor(Block, Next);
+      Block->setTerminator(Arm.Pattern);
+      Entry = addStmt(Arm.Cond);
+      if (badCFG)
+        return nullptr;
+    }
+    Next = Entry;
+  }
+
+  Succ = Next;
+  Block = nullptr;
+  return addStmt(M->getOperandDeclStmt());
 }
 
 CFGBlock *CFGBuilder::VisitDeclStmt(DeclStmt *DS) {
@@ -5783,6 +5854,13 @@ public:
   void VisitStmt(Stmt *Terminator) {
     Terminator->printPretty(OS, Helper, Policy);
   }
+
+  void VisitSafeCxxPattern(SafeCxxPattern *P) {
+    OS << "match ";
+    P->printPretty(OS, Helper, Policy);
+  }
+
+  void VisitSafeCxxMatchExpr(SafeCxxMatchExpr *) { OS << "match guard"; }
 
   void VisitDeclStmt(DeclStmt *DS) {
     VarDecl *VD = cast<VarDecl>(DS->getSingleDecl());

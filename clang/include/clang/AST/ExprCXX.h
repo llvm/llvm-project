@@ -4670,6 +4670,11 @@ public:
             NumChildren};
   }
 
+  /// Appends the bindings the pattern declares in its arm, outermost first.
+  /// An or-pattern's are its first branch's, which are bound to the binding
+  /// of the branch that matches.
+  void collectBindings(SmallVectorImpl<BindingDecl *> &Out) const;
+
   SourceLocation getBeginLoc() const LLVM_READONLY;
   SourceLocation getEndLoc() const LLVM_READONLY;
 

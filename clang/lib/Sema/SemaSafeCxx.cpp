@@ -619,18 +619,6 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   }
 }
 
-/// The first match expression in \p S, or null.
-static const SafeCxxMatchExpr *findSafeCxxMatch(const Stmt *S) {
-  if (!S)
-    return nullptr;
-  if (const auto *Match = dyn_cast<SafeCxxMatchExpr>(S))
-    return Match;
-  for (const Stmt *Child : S->children())
-    if (const SafeCxxMatchExpr *Match = findSafeCxxMatch(Child))
-      return Match;
-  return nullptr;
-}
-
 void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
   // As in rustc, code with errors isn't checked: the body may hold
   // unresolved expressions, and types it uses may have failed to
@@ -648,11 +636,6 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
       MD && MD->getParent()->isLambda() &&
       !MD->getParent()->isCompleteDefinition())
     return;
-
-  if (const SafeCxxMatchExpr *Match = findSafeCxxMatch(Body)) {
-    Diag(Match->getMatchLoc(), diag::warn_safecxx_match_not_checked) << FD;
-    return;
-  }
 
   std::unique_ptr<safecxx::mir::Body> MIR =
       safecxx::mir::buildMIR(Context, FD, Body);
@@ -807,6 +790,22 @@ static bool hasUserProvidedDestructor(const CXXRecordDecl *RD) {
   return Dtor && Dtor->isUserProvided();
 }
 
+/// Whether \p D is the variable a match expression's operand initializes:
+/// an implicit decomposition without bindings of its own.
+static bool isSafeCxxMatchOperandVar(const ValueDecl *D) {
+  const auto *DD = dyn_cast_or_null<DecompositionDecl>(D);
+  return DD && DD->isImplicit() && DD->bindings().empty();
+}
+
+/// Whether \p FD is the payload of a choice's alternative: a member of the
+/// choice's implicit storage union.
+static bool isSafeCxxChoicePayloadField(const FieldDecl *FD) {
+  const RecordDecl *Union = FD->getParent();
+  const auto *Choice = dyn_cast<CXXRecordDecl>(Union->getDeclContext());
+  return Union->isUnion() && Union->isImplicit() && Choice &&
+         Choice->isChoice();
+}
+
 bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
                                   bool IsDrop) {
   auto NotOwned = [&](NotOwnedReason Why, SourceLocation Loc, auto Arg) {
@@ -834,7 +833,9 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
         return NotOwned(NotOwnedReason::NotLvalue, ME->getMemberLoc(), 0);
       if (FD->getType()->isReferenceType())
         return NotOwned(NotOwnedReason::Reference, ME->getMemberLoc(), FD);
-      if (FD->getParent()->isUnion())
+      // A payload is a subobject of its choice, which tracks which payload
+      // it holds.
+      if (FD->getParent()->isUnion() && !isSafeCxxChoicePayloadField(FD))
         return NotOwned(NotOwnedReason::UnionMember, ME->getMemberLoc(),
                         Context.getCanonicalTagType(FD->getParent()));
       if (const auto *RD = dyn_cast<CXXRecordDecl>(FD->getParent());
@@ -890,11 +891,24 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
 
     if (const auto *DRE = dyn_cast<DeclRefExpr>(Cur)) {
       const ValueDecl *D = DRE->getDecl();
-      if (isa<BindingDecl>(D))
-        return NotOwned(NotOwnedReason::Binding, DRE->getLocation(), D);
+      // A match binding names a payload of the match's operand (unless it
+      // is an or-pattern's, which names whichever branch's matched), and
+      // the operand variable names the place its initializer does.
+      if (const auto *BD = dyn_cast<BindingDecl>(D)) {
+        const Expr *Binding = BD->getBinding();
+        if (!Binding || !isSafeCxxMatchOperandVar(BD->getDecomposedDecl()) ||
+            isa<ConditionalOperator>(Binding))
+          return NotOwned(NotOwnedReason::Binding, DRE->getLocation(), D);
+        Cur = Binding;
+        continue;
+      }
       const auto *VD = dyn_cast<VarDecl>(D);
       if (!VD)
         return NotOwned(NotOwnedReason::NotLvalue, DRE->getLocation(), 0);
+      if (isSafeCxxMatchOperandVar(VD) && VD->getInit()) {
+        Cur = VD->getInit();
+        continue;
+      }
       if (VD->getType()->isReferenceType())
         return NotOwned(NotOwnedReason::Reference, DRE->getLocation(), VD);
       if (!VD->hasLocalStorage())

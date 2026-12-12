@@ -363,6 +363,12 @@ void CoreEngine::HandleBlockExit(const CFGBlock * B, ExplodedNode *Pred) {
       default:
         llvm_unreachable("Analysis for this terminator not implemented.");
 
+      // A match's tests and guards aren't modeled (nor is the match
+      // itself, which ExprEngine sinks): the path ends here.
+      case Stmt::SafeCxxPatternClass:
+      case Stmt::SafeCxxMatchExprClass:
+        return;
+
       case Stmt::CXXBindTemporaryExprClass:
         HandleCleanupTemporaryBranch(
             cast<CXXBindTemporaryExpr>(Term), B, Pred);

@@ -410,6 +410,11 @@ std::string safecxx::mir::describePlace(const Body &B, const Place &P) {
       PendingDeref = true;
       continue;
     case Projection::Field:
+      // `c.b` names the payload of a choice's alternative b, which is a
+      // member of the choice's implicit storage member.
+      if (Proj.Member->isImplicit() && Proj.Member->getParent()->isChoice() &&
+          Proj.Member->getType()->isUnionType())
+        continue;
       if (PendingDeref)
         S += "->";
       else

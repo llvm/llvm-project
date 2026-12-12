@@ -1882,6 +1882,26 @@ void SafeCxxPattern::setAlternative(ChoiceAlternativeDecl *Alt) {
   D = Alt;
 }
 
+void SafeCxxPattern::collectBindings(SmallVectorImpl<BindingDecl *> &Out) const {
+  switch (Kind) {
+  case Binding:
+    if (BindingDecl *BD = getBindingDecl())
+      Out.push_back(BD);
+    [[fallthrough]];
+  case Alternative:
+    if (const SafeCxxPattern *Sub = getSubPattern())
+      Sub->collectBindings(Out);
+    return;
+  case Or:
+    if (!getBranches().empty())
+      getBranches().front()->collectBindings(Out);
+    return;
+  case Wildcard:
+  case Value:
+    return;
+  }
+}
+
 SourceLocation SafeCxxPattern::getBeginLoc() const {
   if (Kind == Value)
     return getValue()->getBeginLoc();

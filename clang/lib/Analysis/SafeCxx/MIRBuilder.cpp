@@ -120,6 +120,22 @@ private:
   llvm::DenseSet<const Expr *> TwoPhaseBorrows;
   llvm::DenseMap<const AbstractConditionalOperator *, LocalId>
       ConditionalResults;
+  /// The operand variables of match expressions. Such a variable names the
+  /// place its initializer refers to, rather than a reference of its own,
+  /// so that borrows through a match's bindings are loans on the matched
+  /// object, as in rustc, where a match operates on a place.
+  llvm::DenseSet<const ValueDecl *> MatchOperandVars;
+  llvm::DenseMap<const ValueDecl *, Place> MatchOperandPlaces;
+  /// The arm expressions of match expressions that have a value, and the
+  /// match they belong to.
+  llvm::DenseMap<const Expr *, const SafeCxxMatchExpr *> MatchArms;
+  llvm::DenseMap<const SafeCxxMatchExpr *, LocalId> MatchResults;
+  /// The conditional operators that choose an or-pattern binding's branch.
+  /// Their result is a borrow of the chosen payload, not a reference, as a
+  /// by-reference binding is in rustc: a borrow of the binding reborrows it,
+  /// so the payload stays borrowed while that borrow is in use, whichever
+  /// branch matched.
+  llvm::DenseSet<const AbstractConditionalOperator *> OrBindings;
   /// Locals whose StorageLive has been emitted.
   llvm::DenseSet<LocalId> Started;
 
@@ -134,6 +150,7 @@ private:
   LocalId localFor(const VarDecl *VD);
   LocalId temporaryFor(const MaterializeTemporaryExpr *MTE);
   LocalId conditionalResult(const AbstractConditionalOperator *CO);
+  LocalId matchResult(const SafeCxxMatchExpr *M);
   Place targetPlace(const Target &T);
   void start(LocalId L, SourceLocation Loc);
 
@@ -170,10 +187,12 @@ private:
   Operand addressOf(const Place &P, QualType PointeeTy, const Expr *E,
                     bool Assigns = false);
   void deliverArm(const Expr *E, const Value &V);
+  void deliverMatchArm(const Expr *E, const Value &V);
 
   // CFG elements.
   void lowerElement(const CFGElement &Elt);
   void lowerDecl(const DeclStmt *DS);
+  void lowerMatchOperand(const VarDecl *VD, const DeclStmt *DS);
   void lowerReturn(const ReturnStmt *RS);
   void lowerInitializer(const CXXCtorInitializer *I);
   /// Stores the value of an initializer into \p Dest unless it was written
@@ -244,8 +263,20 @@ LocalId Builder::conditionalResult(const AbstractConditionalOperator *CO) {
   auto It = ConditionalResults.find(CO);
   if (It != ConditionalResults.end())
     return It->second;
-  LocalId L = newTemp(CO->isGLValue() ? referenceTo(CO) : CO->getType(), CO);
+  QualType T = OrBindings.count(CO) ? Ctx.getBorrowType(CO->getType())
+               : CO->isGLValue()    ? referenceTo(CO)
+                                    : CO->getType();
+  LocalId L = newTemp(T, CO);
   ConditionalResults[CO] = L;
+  return L;
+}
+
+LocalId Builder::matchResult(const SafeCxxMatchExpr *M) {
+  auto It = MatchResults.find(M);
+  if (It != MatchResults.end())
+    return It->second;
+  LocalId L = newTemp(M->isGLValue() ? referenceTo(M) : M->getType(), M);
+  MatchResults[M] = L;
   return L;
 }
 
@@ -360,6 +391,40 @@ void Builder::prepare(const Stmt *S) {
   if (const auto *LE = dyn_cast<LambdaExpr>(S)) {
     for (const Expr *Init : LE->capture_inits())
       prepare(Init);
+    return;
+  }
+
+  // A match's patterns aren't evaluated; its bindings' expressions are, at
+  // the start of their arm.
+  if (const auto *M = dyn_cast<SafeCxxMatchExpr>(S)) {
+    MatchOperandVars.insert(M->getOperandVar());
+    prepare(M->getOperandDeclStmt());
+    bool HasValue = !M->isConcise() && !M->getType()->isVoidType();
+    for (unsigned I = 0; I < M->getNumArms(); ++I) {
+      SafeCxxMatchExpr::Arm Arm = M->getArm(I);
+      prepare(Arm.Cond);
+      llvm::SmallVector<BindingDecl *, 4> Bindings;
+      Arm.Pattern->collectBindings(Bindings);
+      for (const BindingDecl *BD : Bindings) {
+        // An or-pattern's binding chooses among its branches' bindings,
+        // which may be or-pattern bindings themselves.
+        llvm::SmallVector<const Expr *, 4> Work{BD->getBinding()};
+        while (!Work.empty()) {
+          const auto *CO = dyn_cast_or_null<ConditionalOperator>(Work.pop_back_val());
+          if (!CO)
+            continue;
+          OrBindings.insert(CO);
+          Work.push_back(CO->getTrueExpr());
+          Work.push_back(CO->getFalseExpr());
+        }
+        prepare(BD->getBinding());
+      }
+      prepare(Arm.Guard);
+      if (HasValue && Arm.Body &&
+          !isa<CXXThrowExpr>(Arm.Body->IgnoreParens()))
+        MatchArms[Arm.Body->IgnoreParens()] = M;
+      prepare(Arm.Body);
+    }
     return;
   }
 
@@ -547,7 +612,16 @@ void Builder::deliverArm(const Expr *E, const Value &V) {
   const AbstractConditionalOperator *CO = It->second;
   Arms.erase(It);
   LocalId R = conditionalResult(CO);
-  if (CO->isGLValue())
+  if (OrBindings.count(CO)) {
+    Rvalue RV;
+    RV.K = CO->getType().isConstQualified() ? Rvalue::SharedBorrow
+                                            : Rvalue::Borrow;
+    RV.P = toPlace(V, E);
+    RV.LoanRegion = B.newRegion();
+    // The branch's expression is implicit; the loan is the binding's.
+    RV.Origin = CO;
+    emitAssign(Place(R), std::move(RV), CO->getExprLoc(), CO);
+  } else if (CO->isGLValue())
     emitAssign(Place(R),
                [&] {
                  Rvalue RV;
@@ -562,6 +636,25 @@ void Builder::deliverArm(const Expr *E, const Value &V) {
     emitAssign(Place(R), useOf(toOperand(V, E), E), E->getExprLoc(), E);
 }
 
+void Builder::deliverMatchArm(const Expr *E, const Value &V) {
+  auto It = MatchArms.find(E);
+  if (It == MatchArms.end())
+    return;
+  const SafeCxxMatchExpr *M = It->second;
+  MatchArms.erase(It);
+  LocalId R = matchResult(M);
+  if (M->isGLValue()) {
+    Rvalue RV;
+    RV.K = Rvalue::AddressOf;
+    RV.P = toPlace(V, E);
+    RV.Mutable = !E->getType().isConstQualified();
+    RV.Origin = E;
+    emitAssign(Place(R), std::move(RV), E->getExprLoc(), E);
+    return;
+  }
+  emitAssign(Place(R), useOf(toOperand(V, E), E), E->getExprLoc(), E);
+}
+
 Value Builder::lower(const Expr *E) {
   auto It = Values.find(E);
   if (It != Values.end())
@@ -569,6 +662,7 @@ Value Builder::lower(const Expr *E) {
   Value V = lowerImpl(E);
   Values[E] = V;
   deliverArm(E, V);
+  deliverMatchArm(E, V);
   return V;
 }
 
@@ -617,13 +711,22 @@ Value Builder::lowerImpl(const Expr *E) {
 
   if (const auto *DRE = dyn_cast<DeclRefExpr>(E)) {
     if (const auto *VD = dyn_cast<VarDecl>(DRE->getDecl())) {
+      if (auto It = MatchOperandPlaces.find(VD);
+          It != MatchOperandPlaces.end())
+        return Value::place(It->second);
       Place P(localFor(VD));
       if (VD->getType()->isReferenceType())
         P = P.project(Projection::deref());
       return Value::place(std::move(P));
     }
-    if (isa<BindingDecl>(DRE->getDecl()))
+    // A match binding names the subobject its expression does; the
+    // expression was lowered at the start of the arm.
+    if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl())) {
+      if (const Expr *Binding = BD->getBinding();
+          Binding && MatchOperandVars.count(BD->getDecomposedDecl()))
+        return lower(Binding);
       return lowerOpaque(E);
+    }
     return Value::operand(Operand::constant(E));
   }
 
@@ -724,6 +827,22 @@ Value Builder::lowerImpl(const Expr *E) {
         lower(Arm->IgnoreParens());
     LocalId R = conditionalResult(CO);
     if (CO->isGLValue())
+      return Value::place(Place(R).project(Projection::deref()));
+    return finishPrvalue(E, useOf(Operand::move(Place(R)), E));
+  }
+
+  if (const auto *M = dyn_cast<SafeCxxMatchExpr>(E)) {
+    // A concise match's bool only decides control flow, like '&&'.
+    if (M->isConcise()) {
+      Rvalue RV;
+      RV.K = Rvalue::Opaque;
+      return finishPrvalue(E, std::move(RV));
+    }
+    if (M->getType()->isVoidType())
+      return Value();
+    // Each arm stored its value into the result when it was lowered.
+    LocalId R = matchResult(M);
+    if (M->isGLValue())
       return Value::place(Place(R).project(Projection::deref()));
     return finishPrvalue(E, useOf(Operand::move(Place(R)), E));
   }
@@ -1169,12 +1288,34 @@ void Builder::lowerDecl(const DeclStmt *DS) {
     const auto *VD = dyn_cast<VarDecl>(D);
     if (!VD || !VD->hasLocalStorage())
       continue;
+    if (MatchOperandVars.count(VD)) {
+      lowerMatchOperand(VD, DS);
+      continue;
+    }
     LocalId L = localFor(VD);
     start(L, VD->getLocation());
     if (const Expr *Init = VD->getInit())
       initialize(Place(L), Init, VD->getType()->isReferenceType(),
                  VD->getLocation(), DS);
   }
+}
+
+void Builder::lowerMatchOperand(const VarDecl *VD, const DeclStmt *DS) {
+  const Expr *Init = VD->getInit();
+  if (!Init)
+    return;
+  Place P = toPlace(lower(Init), Init);
+  // The match reads its operand as it starts, as rustc's fake read of the
+  // scrutinee does, even when no arm tests or binds anything: so matching a
+  // relocated object, or one that is mutably borrowed, is an error.
+  Rvalue RV;
+  RV.K = Rvalue::AddressOf;
+  RV.P = P;
+  RV.Mutable = false;
+  RV.Origin = Init;
+  LocalId T = newTemp(Ctx.getPointerType(Init->getType().withConst()), Init);
+  emitAssign(Place(T), std::move(RV), Init->getExprLoc(), DS);
+  MatchOperandPlaces[VD] = std::move(P);
 }
 
 void Builder::lowerReturn(const ReturnStmt *RS) {

@@ -4363,9 +4363,6 @@ def note_safecxx_match_guarded_arms : Note<
 def warn_safecxx_match_unreachable_arm : Warning<
   "unreachable match arm: earlier arms cover every value its pattern "
   "matches">, InGroup<DiagGroup<"safecxx-unreachable-pattern">>;
-def warn_safecxx_match_not_checked : Warning<
-  "%0 is not borrow-checked: the borrow checker does not support 'match' "
-  "expressions yet">, InGroup<DiagGroup<"safecxx-unchecked-match">>;
 def err_safecxx_trivial_spec : Error<
   "only a destructor or a relocation constructor can be '= trivial'">;
 def err_safecxx_rel_array : Error<
