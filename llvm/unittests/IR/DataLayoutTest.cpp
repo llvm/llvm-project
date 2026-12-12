@@ -404,7 +404,7 @@ TEST(DataLayout, ParsePointerSpec) {
         DataLayout::parse(Str),
         FailedWithMessage("index size cannot be larger than the pointer size"));
 
-  // Only 'e', 'u', 'z', and 'o' flags are valid.
+  // Only 'e', 'u', 'm', 'z', and 'o' flags are valid.
   EXPECT_THAT_EXPECTED(
       DataLayout::parse("pa:32:32"),
       FailedWithMessage("'a' is not a valid pointer specification flag"));
@@ -423,6 +423,11 @@ TEST(DataLayout, ParsePointerSpec) {
         DataLayout::parse(Str),
         FailedWithMessage(
             "address space 0 cannot be unstable or have external state"));
+  for (StringRef Str : {"pm:64:64", "pm0:64:64"})
+    EXPECT_THAT_EXPECTED(
+        DataLayout::parse(Str),
+        FailedWithMessage(
+            "address space 0 cannot have restricted memory locations"));
 
   // Duplicate address space names not allowed.
   EXPECT_THAT_EXPECTED(
@@ -678,6 +683,51 @@ TEST(DataLayout, IsNonIntegralAddressSpace) {
     EXPECT_THAT(DL.getNonStandardAddressSpaces(),
                 ::testing::ElementsAreArray({2U}));
   }
+
+  // The ni DataLayout part neither sets nor clears restricted memory
+  // locations.
+  for (const auto *Layout : {"ni:2-p2:64:64", "p2:64:64-ni:2"}) {
+    DataLayout DL = cantFail(DataLayout::parse(Layout));
+    EXPECT_TRUE(DL.hasUnstableRepresentation(2));
+    EXPECT_FALSE(DL.hasRestrictedMemoryLocations(2));
+  }
+  for (const auto *Layout : {"ni:2-pm2:64:64", "pm2:64:64-ni:2"}) {
+    DataLayout DL = cantFail(DataLayout::parse(Layout));
+    EXPECT_TRUE(DL.hasUnstableRepresentation(2));
+    EXPECT_TRUE(DL.hasRestrictedMemoryLocations(2));
+  }
+}
+
+TEST(DataLayout, RestrictedMemoryLocations) {
+  // Restricted memory locations ('m' flag) are independent of the other
+  // pointer properties.
+  DataLayout DL =
+      cantFail(DataLayout::parse("pm1:64:64-pmu2:64:64-pu3:64:64-p4:64:64"));
+  EXPECT_THAT(DL.getNonStandardAddressSpaces(),
+              ::testing::ElementsAreArray({1U, 2U, 3U}));
+  EXPECT_FALSE(DL.hasRestrictedMemoryLocations(0U));
+  EXPECT_TRUE(DL.hasRestrictedMemoryLocations(1));
+  EXPECT_FALSE(DL.hasUnstableRepresentation(1));
+  EXPECT_FALSE(DL.hasExternalState(1));
+  EXPECT_FALSE(DL.isNonIntegralAddressSpace(1));
+  EXPECT_TRUE(DL.hasRestrictedMemoryLocations(2));
+  EXPECT_TRUE(DL.hasUnstableRepresentation(2));
+  EXPECT_FALSE(DL.hasRestrictedMemoryLocations(3));
+  EXPECT_FALSE(DL.hasRestrictedMemoryLocations(4));
+  // Address spaces without a specification use the AS0 one.
+  EXPECT_FALSE(DL.hasRestrictedMemoryLocations(5));
+
+  LLVMContext Ctx;
+  Type *PtrTy = PointerType::get(Ctx, 2);
+  EXPECT_TRUE(DL.hasRestrictedMemoryLocations(PtrTy));
+  EXPECT_TRUE(DL.hasRestrictedMemoryLocations(
+      VectorType::get(PtrTy, 2, /*Scalable=*/false)));
+  EXPECT_FALSE(DL.hasRestrictedMemoryLocations(PointerType::get(Ctx, 3)));
+  EXPECT_FALSE(DL.hasRestrictedMemoryLocations(IntegerType::getInt64Ty(Ctx)));
+
+  // The flag is part of the layout's identity.
+  EXPECT_NE(DL, cantFail(DataLayout::parse(
+                    "p1:64:64-pmu2:64:64-pu3:64:64-p4:64:64")));
 }
 
 TEST(DataLayout, NonIntegralHelpers) {

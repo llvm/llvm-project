@@ -7009,6 +7009,13 @@ SwitchReplacement::SwitchReplacement(
     return;
   }
 
+  // Pointers with restricted memory locations must not be stored in a new
+  // table.
+  if (DL.hasRestrictedMemoryLocations(TableContents[0]->getType())) {
+    Kind = InvalidKind;
+    return;
+  }
+
   // The remaining representation needs a global initializer.
   if (!all_of(TableContents,
               [&](Constant *C) { return validLookupTableConstant(C, TTI); })) {

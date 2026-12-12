@@ -92,6 +92,11 @@ public:
     /// of this would be CHERI capabilities where the validity bit is stored
     /// separately from the pointer address+bounds information.
     bool HasExternalState;
+    /// Optimization passes must not store pointers in this address space to,
+    /// or load them from, memory locations that did not hold them in the
+    /// original program (e.g. a garbage collector must be able to find and
+    /// update every pointer in memory).
+    bool HasRestrictedMemoryLocations;
     // Symbolic name of the address space.
     std::string AddrSpaceName;
     /// The null pointer bit representation for this address space.
@@ -165,6 +170,7 @@ private:
   void setPointerSpec(uint32_t AddrSpace, uint32_t BitWidth, Align ABIAlign,
                       Align PrefAlign, uint32_t IndexBitWidth,
                       bool HasUnstableRepr, bool HasExternalState,
+                      bool HasRestrictedMemoryLocations,
                       StringRef AddrSpaceName, APInt NullPtrValue);
 
   /// Internal helper to get alignment for integer of given bitwidth.
@@ -389,7 +395,7 @@ public:
     SmallVector<unsigned, 8> AddrSpaces;
     for (const PointerSpec &PS : PointerSpecs) {
       if (PS.HasUnstableRepresentation || PS.HasExternalState ||
-          PS.BitWidth != PS.IndexBitWidth)
+          PS.HasRestrictedMemoryLocations || PS.BitWidth != PS.IndexBitWidth)
         AddrSpaces.push_back(PS.AddrSpace);
     }
     return AddrSpaces;
@@ -444,6 +450,20 @@ public:
   bool hasExternalState(Type *Ty) const {
     auto *PTy = dyn_cast<PointerType>(Ty->getScalarType());
     return PTy && hasExternalState(PTy->getPointerAddressSpace());
+  }
+
+  /// Returns whether optimization passes must not store pointers in this
+  /// address space to, or load them from, memory locations that did not hold
+  /// them in the original program. For example, a copying garbage collector
+  /// may only be able to find and update pointers in memory locations known to
+  /// the frontend, so a pass must not put such pointers in a new lookup table
+  /// or spill them to a new stack slot.
+  bool hasRestrictedMemoryLocations(unsigned AddrSpace) const {
+    return getPointerSpec(AddrSpace).HasRestrictedMemoryLocations;
+  }
+  bool hasRestrictedMemoryLocations(Type *Ty) const {
+    auto *PTy = dyn_cast<PointerType>(Ty->getScalarType());
+    return PTy && hasRestrictedMemoryLocations(PTy->getPointerAddressSpace());
   }
 
   /// Returns the null pointer bit pattern for the given address space.
