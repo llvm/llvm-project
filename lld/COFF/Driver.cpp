@@ -1842,6 +1842,8 @@ void LinkerDriver::linkerMain(ArrayRef<const char *> argsArr) {
         config->warnLongSectionNames = false;
       else if (s == "importeddllmain")
         config->warnImportedDllMain = false;
+      else if (s == "largeimage")
+        config->warnLargeImage = false;
       // Other warning numbers are ignored.
     }
   }
