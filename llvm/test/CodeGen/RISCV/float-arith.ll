@@ -371,12 +371,7 @@ define float @fmin_s(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: fmin_s:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fminf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fminf
 ;
 ; RV64I-LABEL: fmin_s:
 ; RV64I:       # %bb.0:
@@ -403,12 +398,7 @@ define float @fmax_s(float %a, float %b) nounwind {
 ;
 ; RV32I-LABEL: fmax_s:
 ; RV32I:       # %bb.0:
-; RV32I-NEXT:    addi sp, sp, -16
-; RV32I-NEXT:    sw ra, 12(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    call fmaxf
-; RV32I-NEXT:    lw ra, 12(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    addi sp, sp, 16
-; RV32I-NEXT:    ret
+; RV32I-NEXT:    tail fmaxf
 ;
 ; RV64I-LABEL: fmax_s:
 ; RV64I:       # %bb.0:
