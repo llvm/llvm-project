@@ -112,7 +112,7 @@ GPUKind parseArchImpl(StringRef CPU, const InfoT (&Table)[N], GPUKind FirstKind,
 
 // Reverse map: SubArch -> GPUKind, indexed by (SubArch - FirstAMDGPUSubArch).
 // Subarches with no GPU (incl. the NoSubArch pseudo targets) map to GK_NONE.
-constexpr std::array<GPUKind, NumAMDGPUSubArches> AMDGPUSubArchToGPUKind = [] {
+constexpr std::array<GPUKind, NumAMDGPUSubArches> makeAMDGPUSubArchToGPUKind() {
   std::array<GPUKind, NumAMDGPUSubArches> Map{};
 
   for (unsigned I = 0; I < std::size(AMDGPUGPUTable); ++I) {
@@ -123,43 +123,50 @@ constexpr std::array<GPUKind, NumAMDGPUSubArches> AMDGPUSubArchToGPUKind = [] {
     }
   }
   return Map;
-}();
+}
+
+constexpr auto AMDGPUSubArchToGPUKind = makeAMDGPUSubArchToGPUKind();
 
 /// SubArch -> major-family, indexed by (SubArch - FirstAMDGPUSubArch).
 constexpr std::array<Triple::SubArchType, NumAMDGPUSubArches>
-    AMDGPUMajorFamilies = [] {
-      std::array<Triple::SubArchType, NumAMDGPUSubArches> Map{};
+makeAMDGPUMajorFamilies() {
+  std::array<Triple::SubArchType, NumAMDGPUSubArches> Map{};
 
-      for (unsigned I = 0; I < NumAMDGPUSubArches; ++I) {
-        Map[I] =
-            static_cast<Triple::SubArchType>(Triple::FirstAMDGPUSubArch + I);
-      }
+  for (unsigned I = 0; I < NumAMDGPUSubArches; ++I) {
+    Map[I] = static_cast<Triple::SubArchType>(Triple::FirstAMDGPUSubArch + I);
+  }
 
-      for (const AMDGPUMajorSubArchEntry &Entry : AMDGPUMajorSubArch)
-        Map[Entry.SubArch - Triple::FirstAMDGPUSubArch] = Entry.Major;
-      return Map;
-    }();
+  for (const AMDGPUMajorSubArchEntry &Entry : AMDGPUMajorSubArch)
+    Map[Entry.SubArch - Triple::FirstAMDGPUSubArch] = Entry.Major;
+  return Map;
+}
+
+constexpr auto AMDGPUMajorFamilies = makeAMDGPUMajorFamilies();
 
 // SubArch -> name-offset, indexed by (SubArch - FirstAMDGPUSubArch). Unmapped
 // subarches keep offset 0 (the empty string).
 constexpr std::array<StringTable::Offset, NumAMDGPUSubArches>
-    AMDGPUSubArchNameOffsets = [] {
-      std::array<StringTable::Offset, NumAMDGPUSubArches> Map{};
-      for (const AMDGPUSubArchNameEntry &Entry : AMDGPUSubArchNames)
-        Map[Entry.SubArch - Triple::FirstAMDGPUSubArch] = Entry.NameOffset;
-      return Map;
-    }();
+makeAMDGPUSubArchNameOffsets() {
+  std::array<StringTable::Offset, NumAMDGPUSubArches> Map{};
+  for (const AMDGPUSubArchNameEntry &Entry : AMDGPUSubArchNames)
+    Map[Entry.SubArch - Triple::FirstAMDGPUSubArch] = Entry.NameOffset;
+  return Map;
+}
+
+constexpr auto AMDGPUSubArchNameOffsets = makeAMDGPUSubArchNameOffsets();
 
 // SubArch -> triple-name-offset (e.g. "amdgpu9.00"), like
 // AMDGPUSubArchNameOffsets.
 constexpr std::array<StringTable::Offset, NumAMDGPUSubArches>
-    AMDGPUSubArchTripleNameOffsets = [] {
-      std::array<StringTable::Offset, NumAMDGPUSubArches> Map{};
-      for (const AMDGPUSubArchNameEntry &Entry : AMDGPUSubArchNames)
-        Map[Entry.SubArch - Triple::FirstAMDGPUSubArch] =
-            Entry.TripleNameOffset;
-      return Map;
-    }();
+makeAMDGPUSubArchTripleNameOffsets() {
+  std::array<StringTable::Offset, NumAMDGPUSubArches> Map{};
+  for (const AMDGPUSubArchNameEntry &Entry : AMDGPUSubArchNames)
+    Map[Entry.SubArch - Triple::FirstAMDGPUSubArch] = Entry.TripleNameOffset;
+  return Map;
+}
+
+constexpr auto AMDGPUSubArchTripleNameOffsets =
+    makeAMDGPUSubArchTripleNameOffsets();
 } // namespace
 
 StringRef llvm::AMDGPU::getArchFamilyNameAMDGCN(GPUKind AK) {

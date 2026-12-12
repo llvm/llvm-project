@@ -445,12 +445,14 @@ public:
 protected:
   mutable std::optional<DenseSet<uint64_t>> GUIDSet;
 
-  static constexpr auto GetFunctionIdHash = [](FunctionId F) {
-    return F.getHashCode();
+  struct FunctionIdHash {
+    uint64_t operator()(FunctionId F) const { return F.getHashCode(); }
   };
-  static constexpr auto GetFunctionIdString = [](FunctionId F) {
-    return F.stringRef();
+  struct FunctionIdString {
+    StringRef operator()(FunctionId F) const { return F.stringRef(); }
   };
+  static constexpr FunctionIdHash GetFunctionIdHash{};
+  static constexpr FunctionIdString GetFunctionIdString{};
 
   template <typename SetT, typename RangeT, typename ProjT = llvm::identity>
   static const SetT &getOrCreateSet(std::optional<SetT> &Set,
