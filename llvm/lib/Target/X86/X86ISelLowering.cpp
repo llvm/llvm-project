@@ -48628,31 +48628,55 @@ static SDValue
 combineExtractFromVectorLoad(SDNode *N, EVT VecVT, SDValue SrcVec, uint64_t Idx,
                              const SDLoc &dl, SelectionDAG &DAG,
                              TargetLowering::DAGCombinerInfo &DCI) {
-  assert(N->getOpcode() == ISD::EXTRACT_VECTOR_ELT &&
-         "Only EXTRACT_VECTOR_ELT supported so far");
+  bool IsPextrW = N->getOpcode() == X86ISD::PEXTRW;
+  assert((N->getOpcode() == ISD::EXTRACT_VECTOR_ELT || IsPextrW) &&
+         "Only EXTRACT_VECTOR_ELT and PEXTRW supported so far");
 
   const TargetLowering &TLI = DAG.getTargetLoweringInfo();
   EVT VT = N->getValueType(0);
 
-  bool LikelyUsedAsVector = any_of(N->users(), [](SDNode *Use) {
+  auto IsVectorUser = [](SDNode *Use) {
     return Use->getOpcode() == ISD::STORE ||
            Use->getOpcode() == ISD::INSERT_VECTOR_ELT ||
-           Use->getOpcode() == ISD::SCALAR_TO_VECTOR;
+           Use->getOpcode() == ISD::SCALAR_TO_VECTOR ||
+           Use->getOpcode() == X86ISD::PINSRW ||
+           Use->getOpcode() == X86ISD::PINSRB;
+  };
+  bool LikelyUsedAsVector = any_of(N->users(), [&](SDNode *Use) {
+    if (IsVectorUser(Use))
+      return true;
+    if (IsPextrW && Use->getOpcode() == ISD::TRUNCATE) {
+      return any_of(Use->users(), [&](SDNode *TUse) {
+        if (IsVectorUser(TUse))
+          return true;
+        if (TUse->getOpcode() == ISD::ANY_EXTEND ||
+            TUse->getOpcode() == ISD::ZERO_EXTEND)
+          return any_of(TUse->users(), IsVectorUser);
+        return false;
+      });
+    }
+    return false;
   });
 
   auto *LoadVec = dyn_cast<LoadSDNode>(SrcVec);
+  EVT EltVT = VecVT.getVectorElementType();
   if (LoadVec && ISD::isNormalLoad(LoadVec) && VT.isInteger() &&
-      VecVT.getVectorElementType() == VT &&
+      (IsPextrW ? (EltVT == MVT::i16 && VT == MVT::i32) : (EltVT == VT)) &&
       VecVT.getSizeInBits() == SrcVec.getValueSizeInBits() &&
       DCI.isAfterLegalizeDAG() && !LikelyUsedAsVector && LoadVec->isSimple()) {
     SDValue NewPtr = TLI.getVectorElementPointer(
         DAG, LoadVec->getBasePtr(), VecVT, DAG.getVectorIdxConstant(Idx, dl));
-    unsigned PtrOff = VT.getSizeInBits() * Idx / 8;
+    unsigned PtrOff = EltVT.getSizeInBits() * Idx / 8;
     MachinePointerInfo MPI = LoadVec->getPointerInfo().getWithOffset(PtrOff);
     Align Alignment = commonAlignment(LoadVec->getAlign(), PtrOff);
     SDValue Load =
-        DAG.getLoad(VT, dl, LoadVec->getChain(), NewPtr, MPI, Alignment,
-                    LoadVec->getMemOperand()->getFlags(), LoadVec->getAAInfo());
+        IsPextrW ? DAG.getExtLoad(ISD::ZEXTLOAD, dl, VT, LoadVec->getChain(),
+                                  NewPtr, MPI, EltVT, Alignment,
+                                  LoadVec->getMemOperand()->getFlags(),
+                                  LoadVec->getMMOMetadataForSubAccess())
+                 : DAG.getLoad(VT, dl, LoadVec->getChain(), NewPtr, MPI,
+                               Alignment, LoadVec->getMemOperand()->getFlags(),
+                               LoadVec->getAAInfo());
     DAG.makeEquivalentMemoryOrdering(LoadVec, Load);
     return Load;
   }
@@ -49202,6 +49226,12 @@ static SDValue combineExtractVectorElt(SDNode *N, SelectionDAG &DAG,
       Scl = DAG.getNode(ISD::TRUNCATE, dl, SrcVT.getScalarType(), Scl);
       return DAG.getZExtOrTrunc(Scl, dl, VT);
     }
+
+    if (N->getOpcode() == X86ISD::PEXTRW && CIdx)
+      if (SDValue V = combineExtractFromVectorLoad(
+              N, InputVector.getValueType(), InputVector, CIdx->getZExtValue(),
+              dl, DAG, DCI))
+        return V;
 
     // TODO - Remove this once we can handle the implicit zero-extension of
     // X86ISD::PEXTRW/X86ISD::PEXTRB in combinePredicateReduction and
