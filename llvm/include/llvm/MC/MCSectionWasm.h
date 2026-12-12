@@ -41,7 +41,12 @@ class MCSectionWasm final : public MCSection {
 
   bool IsWasmData;
 
+  // Whether this is a custom section (as opposed to code or data).
   bool IsMetadata;
+
+  // Whether this custom section must not be copied into a linked module
+  // (WASM_SECTION_FLAG_EXCLUDE).
+  bool IsExcluded;
 
   // For data sections, bitfield of WasmSegmentFlag
   unsigned SegmentFlags;
@@ -53,7 +58,8 @@ class MCSectionWasm final : public MCSection {
       : MCSection(Name, K.isText(), /*IsVirtual=*/false, Begin),
         UniqueID(UniqueID), Group(Group),
         IsWasmData(K.isReadOnly() || K.isWriteable()),
-        IsMetadata(K.isMetadata()), SegmentFlags(SegmentFlags) {}
+        IsMetadata(K.isMetadata() || K.isExclude()), IsExcluded(K.isExclude()),
+        SegmentFlags(SegmentFlags) {}
 
 public:
   const MCSymbolWasm *getGroup() const { return Group; }
@@ -61,6 +67,7 @@ public:
 
   bool isWasmData() const { return IsWasmData; }
   bool isMetadata() const { return IsMetadata; }
+  bool isExcluded() const { return IsExcluded; }
 
   bool isUnique() const { return UniqueID != ~0U; }
   unsigned getUniqueID() const { return UniqueID; }

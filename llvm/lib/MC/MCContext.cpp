@@ -840,7 +840,7 @@ MCSectionWasm *MCContext::getWasmSection(const Twine &Section, SectionKind K,
   if (!Group.empty()) {
     GroupSym = static_cast<MCSymbolWasm *>(getOrCreateSymbol(Group));
     GroupSym->setComdat(true);
-    if (K.isMetadata() && !GroupSym->getType().has_value()) {
+    if ((K.isMetadata() || K.isExclude()) && !GroupSym->getType().has_value()) {
       // Comdat group symbol associated with a custom section is a section
       // symbol (not a data symbol).
       GroupSym->setType(wasm::WASM_SYMBOL_TYPE_SECTION);

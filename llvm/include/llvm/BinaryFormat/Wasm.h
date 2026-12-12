@@ -206,6 +206,7 @@ enum : unsigned {
   WASM_COMDAT_INFO = 0x7,
   WASM_SYMBOL_TABLE = 0x8,
   WASM_TARGET_ARCH = 0x9,
+  WASM_CUSTOM_SECTION_INFO = 0xa,
 };
 
 // Kind codes used in the custom "dylink" section
@@ -240,6 +241,13 @@ enum WasmSegmentFlag : unsigned {
   WASM_SEG_FLAG_STRINGS = 0x1,
   WASM_SEG_FLAG_TLS = 0x2,
   WASM_SEG_FLAG_RETAIN = 0x4,
+};
+
+// Flags used in the custom "linking" section in the WASM_CUSTOM_SECTION_INFO
+enum WasmCustomSectionFlag : unsigned {
+  // The section is only meaningful to tools that consume object files and
+  // must not be copied into a linked module.
+  WASM_SECTION_FLAG_EXCLUDE = 0x1,
 };
 
 // Kinds of tag attributes.

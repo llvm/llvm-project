@@ -113,6 +113,7 @@ struct WasmSection {
   uint32_t Offset = 0;       // Offset within the file
   StringRef Name;            // Section name (User-defined sections only)
   uint32_t Comdat = UINT32_MAX; // From the "comdat info" section
+  uint32_t Flags = 0;           // From the "custom section info" section
   ArrayRef<uint8_t> Content;
   std::vector<wasm::WasmRelocation> Relocations;
   // Length of the LEB encoding of the section header's size field
@@ -274,6 +275,7 @@ private:
   Error parseLinkingSection(ReadContext &Ctx);
   Error parseLinkingSectionSymtab(ReadContext &Ctx);
   Error parseLinkingSectionComdat(ReadContext &Ctx);
+  Error parseLinkingSectionCustomSectionInfo(ReadContext &Ctx);
   Error parseProducersSection(ReadContext &Ctx);
   Error parseTargetFeaturesSection(ReadContext &Ctx);
   Error parseRelocSection(StringRef Name, ReadContext &Ctx);
