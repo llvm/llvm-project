@@ -649,30 +649,31 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
     }
     case Intrinsic::sqrt:
     case Intrinsic::experimental_constrained_sqrt: {
+      const Function *F = II->getFunction();
+      const fltSemantics &FltSem =
+          II->getType()->getScalarType()->getFltSemantics();
+      DenormalMode Mode =
+          F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
+
+      const bool HasNSZ = cast<FPMathOperator>(II)->hasNoSignedZeros();
+
       KnownFPClass KnownSrc;
       FPClassTest InterestedSrcs = InterestedClasses;
       if (InterestedClasses & fcQNan)
         InterestedSrcs |= KnownFPClass::OrderedLessThanZeroMask | fcSNan;
-      // Subnormals may flush to zero.
-      if (InterestedClasses & fcZero)
-        InterestedSrcs |= fcSubnormal;
+      // Subnormals may flush to zero, and the NSZ flag may demand the other
+      // zero.
+      if (InterestedClasses & fcZero) {
+        if (Mode.inputsMayBeZero())
+          InterestedSrcs |= fcSubnormal;
+        if (HasNSZ)
+          InterestedSrcs |= fcZero;
+      }
 
       computeKnownFPClass(II->getArgOperand(0), DemandedElts, InterestedSrcs,
                           KnownSrc, Q, Depth + 1);
 
-      DenormalMode Mode = DenormalMode::getDynamic();
-
-      bool HasNSZ = Q.IIQ.hasNoSignedZeros(II);
-      if (!HasNSZ) {
-        const Function *F = II->getFunction();
-        const fltSemantics &FltSem =
-            II->getType()->getScalarType()->getFltSemantics();
-        Mode = F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
-      }
-
-      Known = KnownFPClass::sqrt(KnownSrc, Mode);
-      if (HasNSZ)
-        Known.knownNot(fcNegZero);
+      Known = KnownFPClass::sqrt(KnownSrc, Mode, HasNSZ);
 
       break;
     }

@@ -2423,16 +2423,18 @@ TEST_F(ComputeKnownFPClassTest, FCmpToClassTest_PInf) {
 TEST_F(ComputeKnownFPClassTest, SqrtNszSignBit) {
   parseAssembly(
       "declare float @llvm.sqrt.f32(float)\n"
-      "define float @test(float %arg, float nofpclass(nan) %arg.nnan) {\n"
+      "define float @test(float %arg, float nofpclass(nan) %arg.nnan, "
+      "float nofpclass(nzero) %arg.no.nzero) {\n"
       "  %A = call float @llvm.sqrt.f32(float %arg)\n"
       "  %A2 = call nsz float @llvm.sqrt.f32(float %arg)\n"
       "  %A3 = call float @llvm.sqrt.f32(float %arg.nnan)\n"
       "  %A4 = call nsz float @llvm.sqrt.f32(float %arg.nnan)\n"
+      "  %A5 = call float @llvm.sqrt.f32(float %arg.no.nzero)\n"
+      "  %A6 = call nsz float @llvm.sqrt.f32(float %arg.no.nzero)\n"
       "  ret float %A\n"
       "}\n");
 
   const FPClassTest SqrtMask = fcPosInf | fcPosNormal | fcZero | fcNan;
-  const FPClassTest NszSqrtMask = fcPosInf | fcPosNormal | fcPosZero | fcNan;
 
   {
     KnownFPClass UseInstrInfo = computeKnownFPClass(
@@ -2455,7 +2457,7 @@ TEST_F(ComputeKnownFPClassTest, SqrtNszSignBit) {
         A2, fcAllFlags,
         SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
                       /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
-    EXPECT_EQ(NszSqrtMask, UseInstrInfoNSZ.getKnownFPClasses());
+    EXPECT_EQ(SqrtMask, UseInstrInfoNSZ.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, UseInstrInfoNSZ.getSignBit());
 
     KnownFPClass NoUseInstrInfoNSZ = computeKnownFPClass(
@@ -2489,7 +2491,7 @@ TEST_F(ComputeKnownFPClassTest, SqrtNszSignBit) {
         A4, fcAllFlags,
         SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
                       /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
-    EXPECT_EQ(fcPosInf | fcPosNormal | fcPosZero | fcQNan,
+    EXPECT_EQ(fcPosInf | fcPosNormal | fcZero | fcQNan,
               UseInstrInfoNSZNoNan.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, UseInstrInfoNSZNoNan.getSignBit());
 
@@ -2500,6 +2502,40 @@ TEST_F(ComputeKnownFPClassTest, SqrtNszSignBit) {
     EXPECT_EQ(fcPosInf | fcPosNormal | fcZero | fcQNan,
               NoUseInstrInfoNSZNoNan.getKnownFPClasses());
     EXPECT_EQ(std::nullopt, NoUseInstrInfoNSZNoNan.getSignBit());
+  }
+
+  {
+    KnownFPClass UseInstrInfoNoNegZero = computeKnownFPClass(
+        A5, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
+    EXPECT_EQ(fcPosInf | fcPosNormal | fcPosZero | fcNan,
+              UseInstrInfoNoNegZero.getKnownFPClasses());
+    EXPECT_EQ(std::nullopt, UseInstrInfoNoNegZero.getSignBit());
+
+    KnownFPClass NoUseInstrInfoNoNegZero = computeKnownFPClass(
+        A5, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/false));
+    EXPECT_EQ(fcPosInf | fcPosNormal | fcPosZero | fcNan,
+              NoUseInstrInfoNoNegZero.getKnownFPClasses());
+    EXPECT_EQ(std::nullopt, NoUseInstrInfoNoNegZero.getSignBit());
+  }
+
+  {
+    KnownFPClass UseInstrInfoNSZNoNegZero = computeKnownFPClass(
+        A6, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/true));
+    EXPECT_EQ(SqrtMask, UseInstrInfoNSZNoNegZero.getKnownFPClasses());
+    EXPECT_EQ(std::nullopt, UseInstrInfoNSZNoNegZero.getSignBit());
+
+    KnownFPClass NoUseInstrInfoNSZNoNegZero = computeKnownFPClass(
+        A6, fcAllFlags,
+        SimplifyQuery(M->getDataLayout(), /*DT=*/nullptr, /*AC=*/nullptr,
+                      /*CtxI=*/nullptr, /*UseInstrInfo=*/false));
+    EXPECT_EQ(SqrtMask, NoUseInstrInfoNSZNoNegZero.getKnownFPClasses());
+    EXPECT_EQ(std::nullopt, NoUseInstrInfoNSZNoNegZero.getSignBit());
   }
 }
 
