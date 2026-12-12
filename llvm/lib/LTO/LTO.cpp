@@ -1116,6 +1116,9 @@ LTO::addRegularLTO(InputFile &Input, ArrayRef<SymbolResolution> InputRes,
       // Collect non-prevailing symbols.
       if (!R.Prevailing)
         NonPrevailingAsmSymbols.insert(AS->first);
+    } else if (isa<ModuleSymbolTable::ImplicitSymbol *>(Msym)) {
+      // Implicit undefined symbols have no IR GlobalValue or module asm to
+      // update in regular LTO.
     } else {
       llvm_unreachable("unknown symbol type");
     }

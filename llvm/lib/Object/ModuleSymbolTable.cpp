@@ -14,6 +14,7 @@
 
 #include "llvm/Object/ModuleSymbolTable.h"
 #include "RecordStreamer.h"
+#include "llvm/ADT/SmallSet.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/Function.h"
@@ -57,6 +58,24 @@ void ModuleSymbolTable::addModule(Module *M) {
 
   for (GlobalValue &GV : M->global_values())
     SymTab.push_back(&GV);
+
+  // Surface undefined references to "alloc-variant-zeroed" targets that are not
+  // already present in the module so linkers extract split-archive members and
+  // LTO global resolution marks cross-module targets as external.
+  SmallSet<StringRef, 4> SeenImplicitSyms;
+  for (Function &F : *M) {
+    Attribute Attr = F.getFnAttribute("alloc-variant-zeroed");
+    if (!Attr.isValid())
+      continue;
+    StringRef ZeroedVariantName = Attr.getValueAsString();
+    if (ZeroedVariantName.empty() || M->getNamedValue(ZeroedVariantName) ||
+        !SeenImplicitSyms.insert(ZeroedVariantName).second)
+      continue;
+    SymTab.push_back(new (ImplicitSymbols.Allocate()) ImplicitSymbol{
+        std::string(ZeroedVariantName), BasicSymbolRef::SF_Undefined |
+                                            BasicSymbolRef::SF_Global |
+                                            BasicSymbolRef::SF_Executable});
+  }
 
   CollectAsmSymbols(*M, [this](StringRef Name, BasicSymbolRef::Flags Flags) {
     SymTab.push_back(new (AsmSymbols.Allocate())
@@ -206,6 +225,10 @@ void ModuleSymbolTable::printSymbolName(raw_ostream &OS, Symbol S) const {
     OS << cast<AsmSymbol *>(S)->first;
     return;
   }
+  if (auto *IS = dyn_cast<ImplicitSymbol *>(S)) {
+    Mangler::getNameWithPrefix(OS, IS->IRName, FirstMod->getDataLayout());
+    return;
+  }
 
   auto *GV = cast<GlobalValue *>(S);
   if (GV->hasDLLImportStorageClass())
@@ -217,6 +240,8 @@ void ModuleSymbolTable::printSymbolName(raw_ostream &OS, Symbol S) const {
 uint32_t ModuleSymbolTable::getSymbolFlags(Symbol S) const {
   if (isa<AsmSymbol *>(S))
     return cast<AsmSymbol *>(S)->second;
+  if (auto *IS = dyn_cast<ImplicitSymbol *>(S))
+    return IS->Flags;
 
   auto *GV = cast<GlobalValue *>(S);
 
