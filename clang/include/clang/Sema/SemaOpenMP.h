@@ -1079,7 +1079,9 @@ public:
                                      SourceLocation EndLoc);
   /// Called on well-formed 'mergeable' clause.
   OMPClause *ActOnOpenMPMergeableClause(SourceLocation StartLoc,
-                                        SourceLocation EndLoc);
+                                        SourceLocation EndLoc,
+                                        SourceLocation LParenLoc,
+                                        Expr *Condition);
   /// Called on well-formed 'read' clause.
   OMPClause *ActOnOpenMPReadClause(SourceLocation StartLoc,
                                    SourceLocation EndLoc);

@@ -2127,6 +2127,9 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
 
 - Optimization remarks for a loop associated with an OpenMP loop directive now
   point at the loop instead of the `#pragma omp` line.
+- Added parsing and semantic analysis support for the optional `can_merge`
+  argument of the OpenMP 6.0 `mergeable` clause. The argument must be a
+  constant expression.
 
 ### SYCL Support
 

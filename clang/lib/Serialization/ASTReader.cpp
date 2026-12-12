@@ -12256,7 +12256,10 @@ void OMPClauseReader::VisitOMPNowaitClause(OMPNowaitClause *C) {
 
 void OMPClauseReader::VisitOMPUntiedClause(OMPUntiedClause *) {}
 
-void OMPClauseReader::VisitOMPMergeableClause(OMPMergeableClause *) {}
+void OMPClauseReader::VisitOMPMergeableClause(OMPMergeableClause *C) {
+  C->setCondition(Record.readSubExpr());
+  C->setLParenLoc(Record.readSourceLocation());
+}
 
 void OMPClauseReader::VisitOMPReadClause(OMPReadClause *) {}
 

@@ -8402,7 +8402,10 @@ void OMPClauseWriter::VisitOMPNowaitClause(OMPNowaitClause *C) {
 
 void OMPClauseWriter::VisitOMPUntiedClause(OMPUntiedClause *) {}
 
-void OMPClauseWriter::VisitOMPMergeableClause(OMPMergeableClause *) {}
+void OMPClauseWriter::VisitOMPMergeableClause(OMPMergeableClause *C) {
+  Record.AddStmt(C->getCondition());
+  Record.AddSourceLocation(C->getLParenLoc());
+}
 
 void OMPClauseWriter::VisitOMPReadClause(OMPReadClause *) {}
 
