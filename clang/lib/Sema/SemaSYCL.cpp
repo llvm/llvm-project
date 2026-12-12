@@ -416,6 +416,19 @@ void SemaSYCL::CheckSYCLEntryPointFunctionDecl(FunctionDecl *FD) {
     SKEPAttr->setInvalidAttr();
   }
 
+  for (ParmVarDecl *PVD : FD->parameters()) {
+    QualType ParamType = PVD->getType();
+    if (ParamType->isReferenceType()) {
+      ParamType = ParamType.getNonReferenceType();
+      if (ParamType->isArrayType()) {
+        Diag(PVD->getLocation(),
+             diag::err_sycl_entry_point_invalid_parameter_type)
+            << SKEPAttr;
+        SKEPAttr->setInvalidAttr();
+      }
+    }
+  }
+
   if (!FD->isInvalidDecl() && !FD->isTemplated() &&
       !SKEPAttr->isInvalidAttr()) {
     const SYCLKernelInfo *SKI =
@@ -696,12 +709,95 @@ ExprResult BuildSYCLKernelLaunchIdExpr(Sema &SemaRef, FunctionDecl *FD,
   return IdExpr;
 }
 
+/// BuildSYCLReifyKernelParamsIdExpr performs lookup for a
+/// 'sycl_reify_kernel_parameters' template with 'KIT' used as an explicit
+/// type template argument. If lookup fails, no diagnostic is issued, but
+/// an error expression is returned. Otherwise, an UnresolvedLookupExpr,
+/// UnresolvedMemberExpr, DeclRefExpr, or MemberExpr will be returned.
+/// The resulting expression is intended to be passed as the 'IdExpr'
+/// argument to BuildSYCLReifyKernelParamsCallStmt() after the function
+/// body has been parsed.
+///
+/// 'FD' must be a function declared with a valid sycl_kernel_entry_point
+/// attribute and the current Sema context must match 'FD' so that scopes
+/// are properly in place such that lookup is performed as if from the first
+/// statement of the function body.
+///
+/// 'KIT' is the SYCL kernel info type to be used for lookup and it may
+/// be a dependent type.
+ExprResult BuildSYCLReifyKernelParamsIdExpr(Sema &SemaRef, FunctionDecl *FD,
+                                            QualType KIT) {
+  // The current context must be the function definition context to ensure
+  // that name lookup is performed within the correct scope.
+  assert(SemaRef.CurContext == FD && "The current declaration context does not "
+                                     "match the requested function context");
+
+  // An appropriate source location is required to emit diagnostics if
+  // lookup fails to produce an overload set. The desired location is the
+  // start of the function body, but that is not yet available since the
+  // body of the function has not yet been set when this function is called.
+  // The general location of the function is used instead.
+  SourceLocation Loc = FD->getLocation();
+
+  ASTContext &Ctx = SemaRef.getASTContext();
+  IdentifierInfo &SYCLReifyKernelParamsID = Ctx.Idents.get(
+      "sycl_reify_kernel_parameters", tok::TokenKind::identifier);
+
+  // Establish a code synthesis context for the implicit name lookup of
+  // a template named 'sycl_reify_kernel_parameters'. In the event of an error,
+  // this ensures an appropriate diagnostic note is issued to explain why the
+  // lookup was performed.
+  Sema::CodeSynthesisContext CSC;
+  CSC.Kind = Sema::CodeSynthesisContext::SYCLReifyKernelParamsLookup;
+  CSC.Entity = FD;
+  Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+  // Perform ordinary name lookup for a function or variable template that
+  // accepts a single type template argument.
+  LookupResult Result(SemaRef, &SYCLReifyKernelParamsID, Loc,
+                      Sema::LookupOrdinaryName);
+  CXXScopeSpec EmptySS;
+  if (SemaRef.LookupTemplateName(Result, SemaRef.getCurScope(), EmptySS,
+                                 /*ObjectType*/ QualType(),
+                                 /*EnteringContext*/ false,
+                                 Sema::TemplateNameIsRequired))
+    return ExprError();
+  if (Result.isAmbiguous())
+    return ExprError();
+
+  TemplateArgumentListInfo TALI{Loc, Loc};
+  TemplateArgument KITA = TemplateArgument(KIT);
+  TemplateArgumentLoc TAL =
+      SemaRef.getTrivialTemplateArgumentLoc(KITA, QualType(), Loc);
+  TALI.addArgument(TAL);
+
+  ExprResult IdExpr;
+  if (SemaRef.isPotentialImplicitMemberAccess(EmptySS, Result,
+                                              /*IsAddressOfOperand*/ false)) {
+    // The lookup result allows for a possible implicit member access that
+    // would require an implicit or explicit 'this' argument.
+    IdExpr = SemaRef.BuildPossibleImplicitMemberExpr(
+        EmptySS, SourceLocation(), Result, &TALI, SemaRef.getCurScope());
+  } else {
+    IdExpr = SemaRef.BuildTemplateIdExpr(EmptySS, SourceLocation(), Result,
+                                         /*RequiresADL*/ true, &TALI);
+  }
+
+  // The resulting expression may be invalid if, for example, 'FD' is a
+  // non-static member function and name lookup selects a member function
+  // (which would require a 'this' argument which is not available).
+  if (IdExpr.isInvalid())
+    return ExprError();
+
+  return IdExpr;
+}
+
 // Constructs the arguments to be passed for the SYCL kernel launch call.
-// The arguments are the parameters of 'FD' passed as move-eligible xvalues.
 // Returns true on error and false otherwise.
-bool BuildSYCLKernelLaunchCallArgs(Sema &SemaRef, FunctionDecl *FD,
-                                   SmallVectorImpl<Expr *> &Args,
-                                   SourceLocation Loc) {
+bool BuildSYCLKernelParamsForwardingArgs(Sema &SemaRef, FunctionDecl *FD,
+                                         SourceLocation Loc,
+                                         SmallVectorImpl<Expr *> &Args,
+                                         SmallVectorImpl<Expr *> &SRKPExprs) {
   // The current context must be the function definition context to ensure
   // that parameter references occur within the correct scope.
   assert(SemaRef.CurContext == FD && "The current declaration context does not "
@@ -714,12 +810,22 @@ bool BuildSYCLKernelLaunchCallArgs(Sema &SemaRef, FunctionDecl *FD,
     ExprResult E = SemaRef.BuildDeclRefExpr(PVD, ParamType, VK_LValue, Loc);
     if (E.isInvalid())
       return true;
-    if (!PVD->getType()->isLValueReferenceType())
-      E = ImplicitCastExpr::Create(SemaRef.Context, E.get()->getType(), CK_NoOp,
-                                   E.get(), nullptr, VK_XValue,
-                                   FPOptionsOverride());
-    if (E.isInvalid())
-      return true;
+    if (SRKPExprs.empty()) {
+      // FIXME: If sycl_kernel_launch() returns a callable object, then the
+      // FIXME: parameters must be forwarded as lvalues regardless of whether
+      // FIXME: any parameters require reification. Or maybe not?
+      // If no kernel parameters require reification, then by-value parameters
+      // can be forwarded as xvalues. Otherwise, lvalues are required so that
+      // they can be captured by reference by the callback lambda which will
+      // then be called with lvalues referencing subobjects that require
+      // reification.
+      if (!PVD->getType()->isLValueReferenceType())
+        E = ImplicitCastExpr::Create(SemaRef.Context, E.get()->getType(),
+                                     CK_NoOp, E.get(), nullptr, VK_XValue,
+                                     FPOptionsOverride());
+      if (E.isInvalid())
+        return true;
+    }
     Args.push_back(E.get());
   }
 
@@ -728,11 +834,12 @@ bool BuildSYCLKernelLaunchCallArgs(Sema &SemaRef, FunctionDecl *FD,
 
 // Constructs the SYCL kernel launch call.
 StmtResult BuildSYCLKernelLaunchCallStmt(Sema &SemaRef, FunctionDecl *FD,
-                                         Expr *IdExpr, SourceLocation Loc) {
+                                         SourceLocation Loc, Expr *IdExpr,
+                                         SmallVectorImpl<Expr *> &SRKPExprs) {
   SmallVector<Stmt *> Stmts;
   // IdExpr may be null if name lookup failed.
   if (IdExpr) {
-    llvm::SmallVector<Expr *, 12> Args;
+    SmallVector<Expr *, 12> Args;
 
     // Establish a code synthesis context for construction of the arguments
     // for the implicit call to 'sycl_kernel_launch'.
@@ -742,12 +849,17 @@ StmtResult BuildSYCLKernelLaunchCallStmt(Sema &SemaRef, FunctionDecl *FD,
       CSC.Entity = FD;
       Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
 
-      if (BuildSYCLKernelLaunchCallArgs(SemaRef, FD, Args, Loc))
+      DiagnosticErrorTrap DiagTrap(SemaRef.getDiagnostics());
+      if (BuildSYCLKernelParamsForwardingArgs(SemaRef, FD, Loc, Args,
+                                              SRKPExprs))
+        return StmtError();
+      if (DiagTrap.hasErrorOccurred())
         return StmtError();
     }
 
     // Establish a code synthesis context for the implicit call to
     // 'sycl_kernel_launch'.
+    ExprResult CallResult;
     {
       Sema::CodeSynthesisContext CSC;
       CSC.Kind = Sema::CodeSynthesisContext::SYCLKernelLaunchOverloadResolution;
@@ -756,13 +868,131 @@ StmtResult BuildSYCLKernelLaunchCallStmt(Sema &SemaRef, FunctionDecl *FD,
       CSC.NumCallArgs = Args.size();
       Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
 
-      ExprResult LaunchResult =
+      DiagnosticErrorTrap DiagTrap(SemaRef.getDiagnostics());
+      CallResult =
           SemaRef.BuildCallExpr(SemaRef.getCurScope(), IdExpr, Loc, Args, Loc);
-      if (LaunchResult.isInvalid())
+      if (CallResult.isInvalid() || DiagTrap.hasErrorOccurred())
+        return StmtError();
+    }
+
+    // If kernel parameter reification is required or if 'sycl_kernel_launch'
+    // doesn't return void, establish a code synthesis context for the implicit
+    // call to the returned callable.
+    if (!SRKPExprs.empty() || !CallResult.get()->getType()->isVoidType()) {
+      Sema::CodeSynthesisContext CSC;
+      CSC.Kind = Sema::CodeSynthesisContext::
+          SYCLKernelLaunchCallbackOverloadResolution;
+      CSC.Entity = FD;
+      CSC.CallArgs = SRKPExprs.data();
+      CSC.NumCallArgs = SRKPExprs.size();
+      Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+      DiagnosticErrorTrap DiagTrap(SemaRef.getDiagnostics());
+      CallResult = SemaRef.BuildCallExpr(
+          SemaRef.getCurScope(), CallResult.get(), Loc, SRKPExprs, Loc);
+      if (CallResult.isInvalid() || DiagTrap.hasErrorOccurred())
         return StmtError();
 
-      Stmts.push_back(SemaRef.MaybeCreateExprWithCleanups(LaunchResult).get());
+      QualType ResultType = CallResult.get()->getType();
+      if (!ResultType->isDependentType() && !ResultType->isVoidType())
+        SemaRef.Diag(Loc, diag::err_sycl_runtime_callable_return_type)
+            << "sycl_kernel_launch" << CallResult.get()->getType();
     }
+
+    Stmts.push_back(SemaRef.MaybeCreateExprWithCleanups(CallResult).get());
+  }
+
+  return CompoundStmt::Create(SemaRef.getASTContext(), Stmts,
+                              FPOptionsOverride(), Loc, Loc);
+}
+
+// Constructs the SYCL reify kernel parameters call.
+StmtResult
+BuildSYCLReifyKernelParamsCallStmt(Sema &SemaRef, FunctionDecl *FD,
+                                   SourceLocation Loc, Expr *IdExpr,
+                                   SmallVectorImpl<Expr *> &SRKPExprs) {
+  assert(!SRKPExprs.empty() &&
+         "sycl_reify_kernel_parameters called with no SRKP expressions");
+  SmallVector<Stmt *> Stmts;
+  // IdExpr may be null if name lookup failed.
+  if (IdExpr) {
+    SmallVector<Expr *, 12> Args;
+
+    // Establish a code synthesis context for construction of the arguments
+    // for the implicit call to 'sycl_reify_kernel_parameters'.
+    {
+      Sema::CodeSynthesisContext CSC;
+      CSC.Kind = Sema::CodeSynthesisContext::SYCLReifyKernelParamsLookup;
+      CSC.Entity = FD;
+      Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+      DiagnosticErrorTrap DiagTrap(SemaRef.getDiagnostics());
+      if (BuildSYCLKernelParamsForwardingArgs(SemaRef, FD, Loc, Args,
+                                              SRKPExprs))
+        return StmtError();
+      if (DiagTrap.hasErrorOccurred())
+        return StmtError();
+    }
+
+    // Establish a code synthesis context for the implicit call to
+    // 'sycl_reify_kernel_parameters'.
+    ExprResult CallResult;
+    {
+      Sema::CodeSynthesisContext CSC;
+      CSC.Kind =
+          Sema::CodeSynthesisContext::SYCLReifyKernelParamsOverloadResolution;
+      CSC.Entity = FD;
+      CSC.CallArgs = Args.data();
+      CSC.NumCallArgs = Args.size();
+      Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+      DiagnosticErrorTrap DiagTrap(SemaRef.getDiagnostics());
+      CallResult =
+          SemaRef.BuildCallExpr(SemaRef.getCurScope(), IdExpr, Loc, Args, Loc);
+      if (CallResult.isInvalid() || DiagTrap.hasErrorOccurred())
+        return StmtError();
+
+      // If the call is to a non-static member function (but not to a function
+      // call operator for a function object), issue a diagnostic since 'this'
+      // is not available for use in the offload kernel entry point function.
+      // Ignore cases where an Expr kind other than one derived from CallExpr
+      // is returned; those correspond to cases that should already be
+      // diagnosed.
+      const auto *CE = dyn_cast<CallExpr>(CallResult.get()->IgnoreImplicit());
+      const auto *MD =
+          CE ? dyn_cast_or_null<CXXMethodDecl>(CE->getDirectCallee()) : nullptr;
+      if (MD && !MD->isStatic() && !dyn_cast<CXXOperatorCallExpr>(CE)) {
+        SemaRef.Diag(Loc, diag::err_sycl_runtime_non_static_member)
+            << "sycl_reify_kernel_parameters";
+        SemaRef.Diag(MD->getLocation(), diag::note_member_declared_here) << MD;
+        return StmtError();
+      }
+    }
+
+    // Establish a code synthesis context for the implicit call to the returned
+    // callable.
+    {
+      Sema::CodeSynthesisContext CSC;
+      CSC.Kind = Sema::CodeSynthesisContext::
+          SYCLReifyKernelParamsCallbackOverloadResolution;
+      CSC.Entity = FD;
+      CSC.CallArgs = SRKPExprs.data();
+      CSC.NumCallArgs = SRKPExprs.size();
+      Sema::ScopedCodeSynthesisContext ScopedCSC(SemaRef, CSC);
+
+      DiagnosticErrorTrap DiagTrap(SemaRef.getDiagnostics());
+      CallResult = SemaRef.BuildCallExpr(
+          SemaRef.getCurScope(), CallResult.get(), Loc, SRKPExprs, Loc);
+      if (CallResult.isInvalid() || DiagTrap.hasErrorOccurred())
+        return StmtError();
+
+      QualType ResultType = CallResult.get()->getType();
+      if (!ResultType->isDependentType() && !ResultType->isVoidType())
+        SemaRef.Diag(Loc, diag::err_sycl_runtime_callable_return_type)
+            << "sycl_reify_kernel_parameters" << CallResult.get()->getType();
+    }
+
+    Stmts.push_back(SemaRef.MaybeCreateExprWithCleanups(CallResult).get());
   }
 
   return CompoundStmt::Create(SemaRef.getASTContext(), Stmts,
@@ -824,14 +1054,34 @@ private:
   FunctionDecl *FD;
 };
 
-OutlinedFunctionDecl *BuildSYCLKernelEntryPointOutline(Sema &SemaRef,
-                                                       FunctionDecl *FD,
-                                                       CompoundStmt *Body) {
-  using ParmDeclMap = OutlinedFunctionDeclBodyInstantiator::ParmDeclMap;
-  ParmDeclMap ParmMap;
+DeclResult BuildSYCLKernelEntryPointOutline(Sema &SemaRef, FunctionDecl *FD,
+                                            SourceLocation Loc,
+                                            Expr *ReifyKernelParamsIdExpr,
+                                            SmallVectorImpl<Expr *> &SRKPExprs,
+                                            CompoundStmt *Body) {
+  // If any of the kernel parameter types have a subobject type that requires
+  // reification, then a call to sycl_reify_kernel_parameters() is synthesized
+  // to provide the SYCL RT an opportunity to update them.
+  if (!SRKPExprs.empty()) {
+    StmtResult ReifyParamsResult = BuildSYCLReifyKernelParamsCallStmt(
+        SemaRef, FD, Loc, ReifyKernelParamsIdExpr, SRKPExprs);
+    if (ReifyParamsResult.isInvalid())
+      return DeclResult(true);
+
+    SmallVector<Stmt *> Stmts;
+    Stmts.push_back(ReifyParamsResult.get());
+    Stmts.push_back(Body);
+    Body = CompoundStmt::Create(SemaRef.getASTContext(), Stmts,
+                                FPOptionsOverride(), Loc, Loc);
+  }
 
   OutlinedFunctionDecl *OFD = OutlinedFunctionDecl::Create(
       SemaRef.getASTContext(), FD, FD->getNumParams());
+
+  // Create a map from the function parameters to the replacement set of
+  // implicit parameters that will substitute for them in the outlined function
+  // declaration.
+  OutlinedFunctionDeclBodyInstantiator::ParmDeclMap ParmMap;
   unsigned i = 0;
   for (ParmVarDecl *PVD : FD->parameters()) {
     ImplicitParamDecl *IPD = ImplicitParamDecl::Create(
@@ -851,69 +1101,235 @@ OutlinedFunctionDecl *BuildSYCLKernelEntryPointOutline(Sema &SemaRef,
   return OFD;
 }
 
-class KernelParamsChecker : public ConstSubobjectVisitor<KernelParamsChecker> {
-  SemaSYCL &SemaSYCLRef;
-  bool IsValid = true;
-  using ObjectAccess =
-      llvm::PointerUnion<const ParmVarDecl *, const CXXBaseSpecifier *,
-                         const FieldDecl *>;
-  SmallVector<ObjectAccess, 4> ObjectAccessPath;
+bool isReifiedKernelParameterType(ASTContext &Ctx, QualType Ty) {
+  while (const auto *CAT = Ctx.getAsConstantArrayType(Ty))
+    Ty = CAT->getElementType();
+  if (const auto *RT = Ty->getAsRecordDecl())
+    return RT->getMostRecentDecl()->hasAttr<SYCLReifiedKernelParameterAttr>();
+  return false;
+}
 
-  void emitObjectAccessPathNotes() {
-    for (auto Parent : llvm::reverse(ObjectAccessPath)) {
-      if (auto *FD = dyn_cast<const FieldDecl *>(Parent)) {
-        const CXXRecordDecl *ParentRD = cast<CXXRecordDecl>(FD->getParent());
-        if (ParentRD->isLambda()) {
-          SemaSYCLRef.Diag(ParentRD->getLocation(), diag::note_within_capture)
-              << ParentRD->getCapture(FD->getFieldIndex())->getCapturedVar();
-        } else {
-          SemaSYCLRef.Diag(ParentRD->getLocation(),
-                           diag::note_within_field_of_type)
-              << ParentRD;
+class KernelParamsChecker : public ConstSubobjectVisitor<KernelParamsChecker> {
+  friend SubobjectVisitorAccess;
+
+  struct ArrayIndex {
+    uint64_t Size;
+    mutable uint64_t Index;
+
+    friend bool operator==(const ArrayIndex &ai1, const ArrayIndex &ai2) {
+      return ai1.Size == ai2.Size;
+    }
+  };
+  using ObjectAccess =
+      std::variant<const ParmVarDecl *, const CXXBaseSpecifier *,
+                   const FieldDecl *, ArrayIndex>;
+  class SRKPObjectAccessMap {
+    struct Node;
+    using NodeList = std::vector<Node>;
+    struct Node {
+      ObjectAccess Object;
+      NodeList EdgeList;
+    };
+
+    SemaSYCL &SemaSYCLRef;
+    ASTContext &Ctx;
+    SourceLocation Loc;
+    NodeList Root;
+
+    NodeList *mergeObjectAccess(NodeList *NL, const ObjectAccess &OA) {
+      auto it =
+          llvm::find_if(*NL, [&](const Node &N) { return N.Object == OA; });
+      if (it == NL->end()) {
+        NL->push_back(Node{OA, {}});
+        NL = &NL->back().EdgeList;
+        if (auto *FD = std::get_if<const FieldDecl *>(&OA)) {
+          if (const auto *CAT = Ctx.getAsConstantArrayType((*FD)->getType()))
+            do {
+              NL->push_back(Node{ArrayIndex{CAT->getZExtSize(), 0}, {}});
+              NL = &NL->back().EdgeList;
+            } while ((CAT = Ctx.getAsConstantArrayType(CAT->getElementType())));
         }
-      } else if (auto *BS = dyn_cast<const CXXBaseSpecifier *>(Parent)) {
-        CXXRecordDecl *RD = BS->getType()->getAsCXXRecordDecl();
-        assert(RD);
-        SemaSYCLRef.Diag(BS->getBeginLoc(), diag::note_within_base_of_type)
-            << RD;
       } else {
-        auto *Param = cast<const ParmVarDecl *>(Parent);
-        SemaSYCLRef.Diag(Param->getBeginLoc(), diag::note_within_param_of_type)
-            << Param << Param->getType();
+        NL = &it->EdgeList;
+        if (auto *FD = std::get_if<const FieldDecl *>(&OA)) {
+          if (const auto *CAT = Ctx.getAsConstantArrayType((*FD)->getType()))
+            do {
+              assert(NL->size() == 1);
+              assert(std::holds_alternative<ArrayIndex>(NL->back().Object));
+              NL = &NL->back().EdgeList;
+            } while ((CAT = Ctx.getAsConstantArrayType(CAT->getElementType())));
+        }
+      }
+      return NL;
+    }
+
+    Expr *BuildParmVarDeclAccessExpr(const ParmVarDecl *PVD) const {
+      QualType Ty = PVD->getType().getNonReferenceType();
+      return SemaSYCLRef.SemaRef.BuildDeclRefExpr(
+          const_cast<ParmVarDecl *>(PVD), Ty, VK_LValue, Loc);
+    }
+
+    Expr *BuildDerivedToBaseCastExpr(Expr *E,
+                                     const CXXBaseSpecifier *BS) const {
+      QualType BaseTy = BS->getType();
+      BaseTy = BaseTy.withCVRQualifiers(E->getType().getCVRQualifiers());
+      TypeSourceInfo *TSI =
+          Ctx.getTrivialTypeSourceInfo(Ctx.getLValueReferenceType(BaseTy));
+      CXXCastPath BasePath = {const_cast<CXXBaseSpecifier *>(BS)};
+      auto *ICE =
+          ImplicitCastExpr::Create(Ctx, BaseTy, CK_DerivedToBase, E, &BasePath,
+                                   VK_LValue, FPOptionsOverride());
+      ICE->setIsPartOfExplicitCast(true);
+      auto *SCE = CXXStaticCastExpr::Create(Ctx, BaseTy, VK_LValue, CK_NoOp,
+                                            ICE, /*Path*/ nullptr, TSI,
+                                            FPOptionsOverride(), Loc, Loc, Loc);
+      return SCE;
+    }
+
+    Expr *BuildFieldDeclAccessExpr(Expr *E, const FieldDecl *FD) const {
+      DeclAccessPair DAP =
+          DeclAccessPair::make(const_cast<FieldDecl *>(FD), AS_none);
+      ExprResult ER = SemaSYCLRef.SemaRef.BuildFieldReferenceExpr(
+          E, /*IsArrow*/ false, Loc, CXXScopeSpec(),
+          const_cast<FieldDecl *>(FD), DAP,
+          DeclarationNameInfo(FD->getDeclName(), Loc));
+      assert(ER.isUsable() && "Unexpected invalid member access expression");
+      return ER.get();
+    }
+
+    Expr *BuildArraySubscriptExpr(Expr *E, const ArrayIndex &AI) const {
+      Expr *Idx = IntegerLiteral::Create(
+          Ctx, llvm::APInt(Ctx.getTypeSize(Ctx.getSizeType()), AI.Index),
+          Ctx.getSizeType(), Loc);
+      ExprResult ER =
+          SemaSYCLRef.SemaRef.CreateBuiltinArraySubscriptExpr(E, Loc, Idx, Loc);
+      assert(ER.isUsable() && "Unexpected invalid array subscript expression");
+      return ER.get();
+    }
+
+    void BuildSRKPObjectAccessExpr(ArrayRef<ObjectAccess> ObjectAccessPath,
+                                   SmallVectorImpl<Expr *> &SRKPExprs) const {
+      Expr *E = nullptr;
+      for (auto &OA : ObjectAccessPath) {
+        if (auto *PVD = std::get_if<const ParmVarDecl *>(&OA)) {
+          assert(!E && "No base expression should exist yet");
+          E = BuildParmVarDeclAccessExpr(*PVD);
+        } else if (auto *BS = std::get_if<const CXXBaseSpecifier *>(&OA)) {
+          assert(E && "A base expression should already exist");
+          E = BuildDerivedToBaseCastExpr(E, *BS);
+        } else if (auto *FD = std::get_if<const FieldDecl *>(&OA)) {
+          assert(E && "A base expression should already exist");
+          E = BuildFieldDeclAccessExpr(E, *FD);
+        } else {
+          assert(E && "A base expression should already exist");
+          assert(std::holds_alternative<ArrayIndex>(OA));
+          auto &AI = std::get<ArrayIndex>(OA);
+          E = BuildArraySubscriptExpr(E, AI);
+        }
+      }
+      SRKPExprs.push_back(E);
+    }
+
+  public:
+    SRKPObjectAccessMap(SemaSYCL &SemaSYCLRef, SourceLocation Loc)
+        : SemaSYCLRef(SemaSYCLRef), Ctx(SemaSYCLRef.getASTContext()), Loc(Loc) {
+    }
+
+    void clear() { Root.clear(); }
+
+    void mergeObjectAccessPath(ArrayRef<ObjectAccess> ObjectAccessPath) {
+      NodeList *CurNodeList = &Root;
+      for (const auto &OA : ObjectAccessPath) {
+        // Array index access paths are not used in object access paths.
+        assert(!std::holds_alternative<ArrayIndex>(OA));
+        CurNodeList = mergeObjectAccess(CurNodeList, OA);
       }
     }
-  }
 
-public:
-  KernelParamsChecker(SemaSYCL &SR, SourceLocation Loc)
-      : ConstSubobjectVisitor<KernelParamsChecker>(SR.getASTContext()),
-        SemaSYCLRef(SR) {}
+    void buildObjectAccessExprs(SmallVectorImpl<Expr *> &SRKPExprs) const {
+      assert(SRKPExprs.empty());
+      SmallVector<ObjectAccess, 4> ObjectAccessPath;
+      struct Position {
+        const NodeList *CurNode;
+        NodeList::const_iterator CurEdge;
+      };
+      SmallVector<Position, 8> CurPosition;
+      const NodeList *CurNode = &Root;
+      auto CurEdge = CurNode->begin();
 
-  void checkParameter(const ParmVarDecl *PVD) {
-    QualType ParamTy = PVD->getType();
-    if (PVD->isInvalidDecl() ||
-        (ParamTy->isReferenceType() &&
-         SemaSYCLRef.SemaRef.RequireCompleteType(
-             PVD->getLocation(), ParamTy.getNonReferenceType(),
-             diag::err_typecheck_decl_incomplete_type))) {
-      IsValid = false;
-      return;
+      auto StepNext = [&] {
+        ++CurEdge;
+        if (CurEdge == CurNode->end()) {
+          if (!ObjectAccessPath.empty() &&
+              std::holds_alternative<ArrayIndex>(ObjectAccessPath.back())) {
+            auto &AI = std::get<ArrayIndex>(ObjectAccessPath.back());
+            if (++AI.Index < AI.Size)
+              CurEdge = CurNode->begin();
+          }
+        }
+      };
+
+      auto StepIn = [&] {
+        CurPosition.push_back({CurNode, CurEdge});
+        ObjectAccessPath.push_back(CurEdge->Object);
+        CurNode = &CurEdge->EdgeList;
+        CurEdge = CurNode->begin();
+        if (auto *AI = std::get_if<ArrayIndex>(&ObjectAccessPath.back())) {
+          AI->Index = 0;
+        }
+      };
+
+      auto StepOut = [&] {
+        if (CurPosition.empty()) {
+          assert(ObjectAccessPath.empty());
+          CurNode = nullptr;
+        } else {
+          CurNode = CurPosition.back().CurNode;
+          CurEdge = CurPosition.back().CurEdge;
+          CurPosition.pop_back();
+          ObjectAccessPath.pop_back();
+          StepNext();
+        }
+      };
+
+      while (CurNode != nullptr) {
+        if (CurEdge == CurNode->end()) {
+          StepOut();
+        } else if (!CurEdge->EdgeList.empty()) {
+          StepIn();
+        } else {
+          // An empty edge list implies that the current object is a SRKP
+          // object. Process it, but don't step into it since SRKP objects
+          // cannot have nested SRKP objects.
+          ObjectAccessPath.push_back(CurEdge->Object);
+          if (auto *AI = std::get_if<ArrayIndex>(&ObjectAccessPath.back())) {
+            for (AI->Index = 0; AI->Index < AI->Size; ++AI->Index) {
+              BuildSRKPObjectAccessExpr(ObjectAccessPath, SRKPExprs);
+            }
+          } else {
+            BuildSRKPObjectAccessExpr(ObjectAccessPath, SRKPExprs);
+          }
+          ObjectAccessPath.pop_back();
+          StepNext();
+        }
+      }
     }
+  };
 
-    ObjectAccessPath.push_back(PVD);
-    // Check the immediate type of the parameter.
-    if (checkType(ParamTy)) {
-      // If type checking wasn't short circuited, visit subobjects to check
-      // them.
-      visit(ParamTy);
-    }
-    ObjectAccessPath.pop_back();
-    assert(ObjectAccessPath.empty());
-  }
+  SemaSYCL &SemaSYCLRef;
+  SourceLocation Loc;
+  SmallVector<ObjectAccess, 4> ObjectAccessPath;
+  SRKPObjectAccessMap SRKPMap;
+  SmallVectorImpl<Expr *> &SRKPExprs;
+  bool IsValid = true;
 
   bool visitBaseSpecifierPre(const CXXBaseSpecifier *BS) {
     ObjectAccessPath.push_back(BS);
     return checkType(BS->getType());
+  }
+
+  void visitBaseSpecifierPost(const CXXBaseSpecifier *BS) {
+    ObjectAccessPath.pop_back();
   }
 
   bool visitFieldDeclPre(const FieldDecl *FD) {
@@ -921,19 +1337,21 @@ public:
     return checkType(FD->getType());
   }
 
+  void visitFieldDeclPost(const FieldDecl *FD) { ObjectAccessPath.pop_back(); }
+
   // Returns true if subobjects should be visited and false otherwise.
   bool checkType(QualType Ty) {
-    if (Ty->isReferenceType()) {
-      auto DirectParent = ObjectAccessPath.back();
-      // Reference cannot be a base, so just assume we came via a FieldDecl.
-      if (isa<const ParmVarDecl *>(DirectParent)) {
-        // If reference is a kernel parameter, there is nothing to do. We allow
-        // references in direct kernel parameters for better performance of the
-        // host code and we eliminate them when building actual kernel.
-        return true;
-      }
+    if (isReifiedKernelParameterType(SemaSYCLRef.getASTContext(), Ty)) {
+      SRKPMap.mergeObjectAccessPath(ObjectAccessPath);
+      // Don't visit subobjects of SRKP types; the SYCL RT takes full
+      // responsibility for them.
+      return false;
+    }
 
-      auto *DirectFieldParent = cast<const FieldDecl *>(DirectParent);
+    if (Ty->isReferenceType()) {
+      auto &DirectParent = ObjectAccessPath.back();
+      assert(std::holds_alternative<const FieldDecl *>(DirectParent));
+      auto &DirectFieldParent = std::get<const FieldDecl *>(DirectParent);
       SemaSYCLRef.Diag(DirectFieldParent->getLocation(),
                        diag::err_bad_kernel_param_type)
           << DirectFieldParent->getType();
@@ -946,23 +1364,82 @@ public:
       IsValid = false;
       return false;
     }
+
     return true;
   }
 
-  void visitFieldDeclPost(const FieldDecl *FD) { ObjectAccessPath.pop_back(); }
-  void visitBaseSpecifierPost(const CXXBaseSpecifier *BS) {
-    ObjectAccessPath.pop_back();
+  void emitObjectAccessPathNotes() {
+    for (auto &OA : llvm::reverse(ObjectAccessPath)) {
+      if (auto *PD = std::get_if<const ParmVarDecl *>(&OA)) {
+        SemaSYCLRef.Diag((*PD)->getBeginLoc(), diag::note_within_param_of_type)
+            << (*PD) << (*PD)->getType();
+      } else if (auto *BS = std::get_if<const CXXBaseSpecifier *>(&OA)) {
+        CXXRecordDecl *RD = (*BS)->getType()->getAsCXXRecordDecl();
+        assert(RD);
+        SemaSYCLRef.Diag((*BS)->getBeginLoc(), diag::note_within_base_of_type)
+            << RD;
+      } else if (auto *FD = std::get_if<const FieldDecl *>(&OA)) {
+        const CXXRecordDecl *ParentRD = cast<CXXRecordDecl>((*FD)->getParent());
+        if (ParentRD->isLambda()) {
+          SemaSYCLRef.Diag(ParentRD->getLocation(), diag::note_within_capture)
+              << ParentRD->getCapture((*FD)->getFieldIndex())->getCapturedVar();
+        } else {
+          SemaSYCLRef.Diag(ParentRD->getLocation(),
+                           diag::note_within_field_of_type)
+              << ParentRD;
+        }
+      } else {
+        assert(std::holds_alternative<ArrayIndex>(OA));
+        // Don't emit a diagnostic note for array indices; the presence of an
+        // array index is implicit in the note for a field declaration.
+      }
+    }
   }
 
-  bool isInvalid() { return !IsValid; }
-};
+  void checkParameter(const ParmVarDecl *PVD) {
+    assert(ObjectAccessPath.empty());
 
-bool verifyKernelParams(FunctionDecl *FD, SemaSYCL &SemaSYCLRef) {
-  KernelParamsChecker KAC(SemaSYCLRef, FD->getLocation());
-  for (auto Param : FD->parameters())
-    KAC.checkParameter(Param);
-  return KAC.isInvalid();
-}
+    QualType ParamTy = PVD->getType();
+    if (PVD->isInvalidDecl() ||
+        (ParamTy->isReferenceType() &&
+         SemaSYCLRef.SemaRef.RequireCompleteType(
+             PVD->getLocation(), ParamTy.getNonReferenceType(),
+             diag::err_typecheck_decl_incomplete_type))) {
+      IsValid = false;
+      return;
+    }
+
+    // If the parameter has a reference type, treat it like a value type with
+    // the same qualification. Reference parameter types are replaced by value
+    // parameter types when the kernel entry point is generated.
+    ParamTy = ParamTy.getNonReferenceType();
+
+    ObjectAccessPath.push_back(PVD);
+    if (checkType(ParamTy)) {
+      // If type checking wasn't short circuited, visit subobjects to check
+      // them.
+      visit(ParamTy);
+    }
+    ObjectAccessPath.pop_back();
+    assert(ObjectAccessPath.empty());
+  }
+
+public:
+  KernelParamsChecker(SemaSYCL &SR, SourceLocation Loc,
+                      SmallVectorImpl<Expr *> &SRKPExprs)
+      : ConstSubobjectVisitor<KernelParamsChecker>(SR.getASTContext()),
+        SemaSYCLRef(SR), Loc(Loc), SRKPMap(SR, Loc), SRKPExprs(SRKPExprs) {}
+
+  bool checkParameters(ArrayRef<ParmVarDecl *> Params) {
+    SRKPMap.clear();
+    SRKPExprs.clear();
+    IsValid = true;
+    for (auto P : Params)
+      checkParameter(P);
+    SRKPMap.buildObjectAccessExprs(SRKPExprs);
+    return IsValid;
+  }
+};
 
 /// BuildResolvedSYCLKernelCallStmt builds a SYCLKernelCallStmt to serve as
 /// the body of 'FD'. If construction fails, a diagnostic is issued and an
@@ -996,27 +1473,35 @@ StmtResult BuildResolvedSYCLKernelCallStmt(
   assert(declaresSameEntity(SKI.getKernelEntryPointDecl(), FD) &&
          "SYCL kernel name conflict");
 
-  if (verifyKernelParams(FD, SemaRef.SYCL()))
+  // Check the function parameters for invalid parameter types and types that
+  // require special handling.
+  SmallVector<Expr *, 12> SRKPObjectAccessExprs;
+  KernelParamsChecker KAC(SemaRef.SYCL(), FD->getLocation(),
+                          SRKPObjectAccessExprs);
+  if (!KAC.checkParameters(FD->parameters()))
     return StmtError();
 
   // Inject an explicit specialization definition for a specialization
   // of __sycl_kernel_info parameterized by the kernel name type.
   BuildSYCLKernelInfoClassSpecializationDefn(SemaRef, SKI.getKernelNameType());
 
-  // Build the outline of the synthesized device entry point function.
-  OutlinedFunctionDecl *OFD =
-      BuildSYCLKernelEntryPointOutline(SemaRef, FD, Body);
-  assert(OFD);
-
   // Build the host kernel launch statement. An appropriate source location
   // is required to emit diagnostics.
   SourceLocation Loc = Body->getLBracLoc();
   StmtResult LaunchResult = BuildSYCLKernelLaunchCallStmt(
-      SemaRef, FD, ASTFragments.KernelLaunchIdExpr, Loc);
+      SemaRef, FD, Loc, ASTFragments.KernelLaunchIdExpr, SRKPObjectAccessExprs);
   if (LaunchResult.isInvalid())
     return StmtError();
 
-  Stmt *NewBody = new (Ctx) SYCLKernelCallStmt(Body, LaunchResult.get(), OFD);
+  // Build the outline of the synthesized device entry point function.
+  DeclResult OFD = BuildSYCLKernelEntryPointOutline(
+      SemaRef, FD, Loc, ASTFragments.ReifyKernelParamsIdExpr,
+      SRKPObjectAccessExprs, Body);
+  if (OFD.isInvalid())
+    return StmtError();
+
+  Stmt *NewBody = new (Ctx) SYCLKernelCallStmt(
+      Body, LaunchResult.get(), cast<OutlinedFunctionDecl>(OFD.get()));
 
   return NewBody;
 }
@@ -1032,8 +1517,9 @@ StmtResult BuildResolvedSYCLKernelCallStmt(
 StmtResult BuildUnresolvedSYCLKernelCallStmt(
     Sema &SemaRef, CompoundStmt *Body,
     const SemaSYCL::SYCLKernelCallStmtASTFragments &ASTFragments) {
-  return UnresolvedSYCLKernelCallStmt::Create(SemaRef.getASTContext(), Body,
-                                              ASTFragments.KernelLaunchIdExpr);
+  return UnresolvedSYCLKernelCallStmt::Create(
+      SemaRef.getASTContext(), Body, ASTFragments.KernelLaunchIdExpr,
+      ASTFragments.ReifyKernelParamsIdExpr);
 }
 
 } // unnamed namespace
@@ -1058,7 +1544,13 @@ SemaSYCL::BuildSYCLKernelCallStmtASTFragments(FunctionDecl *FD) {
   if (KernelLaunchIdER.isInvalid())
     return {};
 
-  return SemaSYCL::SYCLKernelCallStmtASTFragments{KernelLaunchIdER.get()};
+  // Perform lookup for the sycl_reify_kernel_parameters template. This
+  // lookup is not required to succeed.
+  ExprResult ReifyKernelParamsIdER =
+      BuildSYCLReifyKernelParamsIdExpr(SemaRef, FD, KernelInfoType);
+
+  return SemaSYCL::SYCLKernelCallStmtASTFragments{KernelLaunchIdER.get(),
+                                                  ReifyKernelParamsIdER.get()};
 }
 
 StmtResult SemaSYCL::BuildSYCLKernelCallStmt(

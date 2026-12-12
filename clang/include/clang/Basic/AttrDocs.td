@@ -670,6 +670,7 @@ The attribute only appertains to functions and only those that meet the
 following requirements.
 
 - Has a non-deduced `void` return type.
+- Does not have a parameter type that is a reference to an array.
 - Is not a constructor or destructor.
 - Is not a non-static member function with an explicit object parameter.
 - Is not a C variadic function.
@@ -706,7 +707,7 @@ class handler {
 
   template<typename KernelName, typename KernelType>
   [[ clang::sycl_kernel_entry_point(KernelName) ]]
-  void kernel_entry_point(KernelType kernelFunc) {
+  void kernel_entry_point(const KernelType &kernelFunc) {
     // This code will run on the device. The call to kernelFunc() invokes
     // the SYCL kernel.
     kernelFunc();
@@ -737,10 +738,6 @@ requirements specified in section 3.13.1, "Device copyable", of the SYCL 2020
 specification. Additionally, any data members of the kernel object type are
 required to satisfy section 4.12.4, "Rules for parameter passing to kernels".
 For most types, these rules require that the type is trivially copyable.
-However, the SYCL specification mandates that certain special SYCL types, such
-as `sycl::accessor` and `sycl::stream`, be device copyable even if they are
-not trivially copyable. These types require special handling because they cannot
-necessarily be copied to device memory as if by `memcpy()`.
 
 The SYCL kernel object and its data members constitute the parameters of an
 offload kernel. An offload kernel consists of an offload entry point function
@@ -754,7 +751,7 @@ tasks (likely with the help of an offload backend like OpenCL):
 2. Validating that the SYCL kernel object type and its data members meet the
    SYCL device copyability and kernel parameter requirements noted above.
 3. Copying the SYCL kernel object and any other kernel arguments to device
-   memory including any special handling required for SYCL special types.
+   memory.
 4. Initiating execution of the offload kernel entry point.
 
 The offload kernel entry point for a SYCL kernel performs the following tasks:
@@ -786,7 +783,7 @@ generation of an offload kernel entry point function that looks approximately
 as follows.
 
 ```c++
-void sycl-kernel-caller-for-KN(kernel-type kernelFunc) {
+void sycl-kernel-caller-for-KN(const kernel-type kernelFunc) {
   kernelFunc();
 }
 ```
@@ -807,7 +804,11 @@ There are a few items worthy of note:
 3. The parameter and the call to `kernelFunc()` in the function body
    correspond to the definition of `kernel_entry_point()` as called by
    `single_task()`.
-4. The parameter is type checked for conformance with the SYCL device
+4. The `kernel_entry_point()` parameter has a reference type. The corresponding
+   parameter type of the generated offload kernel entry point function is
+   adjusted to remove the reference since kernel entry point functions require
+   parameters passed by value.
+5. The parameter is type checked for conformance with the SYCL device
    copyability and kernel parameter requirements.
 
 Within `single_task()`, the call to `kernel_entry_point()` is effectively
@@ -830,8 +831,8 @@ There are a few items worthy of note:
    If name lookup or overload resolution fails, the program is ill-formed.
    If the selected overload is a non-static member function, then `this` is
    passed as the implicit object parameter.
-2. Function arguments passed to `sycl_kernel_launch()` are passed
-   as if by `std::move(x)`.
+2. Arguments for the `sycl_kernel_launch()` call are passed as xvalues as if
+   by `std::move(x)`.
 3. The `sycl_kernel_launch` template is expected to be provided by the SYCL
    library implementation. It is responsible for copying the kernel arguments
    to device memory and for scheduling execution of the generated offload
@@ -861,6 +862,169 @@ restrictions described in section 5.4, "Language restrictions for device
 functions" in the SYCL 2020 specification. If the function is a non-static
 member function, `this` shall not be used in a potentially evaluated
 expression.
+
+The SYCL specification requires that objects of certain special SYCL types,
+such as `sycl::local_accessor`, be usable as kernel parameters even if their
+types don't satisfy the device copyable type requirements from section 3.13.1,
+"Device copyable", of the SYCL 2020 specification; see section 4.12.4,
+"Rules for parameter passing to kernels". These types require special handling
+by the SYCL runtime because they cannot necessarily be copied to device memory
+as if by `memcpy()`. Support for these types is provided through
+a process called kernel parameter reification. Types that require reification
+are declared with the
+[`sycl_reified_kernel_parameter`](#sycl-reified-kernel-parameter) attribute.
+
+When a kernel parameter has a type that requires reification or contains a
+subobject of a type that requires reification, the behavior of the
+`sycl_kernel_entry_point` attribute is changed as follows:
+
+1. All arguments for the `sycl_kernel_launch()` call are passed as lvalues
+   (arguments passed by value would otherwise be passed as xvalues).
+2. The implicit call to `sycl_kernel_launch()` is required to return an object
+   (e.g., a lambda) that is callable with lvalue arguments corresponding to
+   each object within the kernel parameters that requires reification. An
+   implicit call to the callable is synthesized. The synthesized call expression
+   is required to have a `void` type.
+3. The offload kernel entry point function is generated with an implicit call
+   to a `sycl_reify_kernel_parameters` template inserted at its start. The
+   arguments for the call are the same as for `sycl_kernel_launch`; the kernel
+   parameters are passed as lvalues, the result is required to be an object
+   that is callable with each object that requires reification passed as an
+   argument, and the call to the object must have a `void` type.
+
+The call to `sycl_kernel_launch()` may have a `void` type only if there are
+no kernel parameters that require reification. `sycl_kernel_launch()` may
+return a callable even if there are no kernel parameters that require
+reification.
+
+Consider the following kernel object type `T` which contains two
+`sycl::local_accessor` subobjects that require reification and a corresponding
+kernel invocation..
+
+```c++
+struct T {
+  void operator()(sycl::item work_item) const;
+  sycl::local_accessor<int> la1, la2;
+  int i;
+};
+void g(sycl::handler &handler, sycl::range<1> num_work_items, T t) {
+  handler.parallel_for<struct KN2>(num_work_items, t);
+}
+```
+
+The implementation of `sycl::handler::parallel_for()` will contain a call to
+a `sycl_kernel_entry_point` function that might look something like this:
+
+```c++
+namespace sycl {
+class handler {
+  template<typename KernelName, typename KernelType>
+  [[ clang::sycl_kernel_entry_point(KernelName) ]]
+  void parallel_for_kernel_entry_point(const KernelType &kernelFunc) {
+    // This code will run on the device. The call to kernelFunc() invokes
+    // the SYCL kernel. The call to get_work_item() returns the work
+    // item for this invocation.
+    kernelFunc(get_work_item());
+  }
+
+public:
+  template<typename KernelName, int Dimensions, typename KernelType>
+  void parallel_for(sycl::range<Dimensions>, const KernelType& kernelFunc) {
+    // This code will run on the host. parallel_for_kernel_entry_point() is
+    // called to trigger generation of an offload kernel entry point and to
+    // schedule invocations of it on a device.
+    parallel_for_kernel_entry_point<KernelName>(kernelFunc);
+  }
+};
+} // namespace sycl
+```
+
+Since `T` has data members that require reification, the synthesized call to
+`sycl_kernel_launch` is augmented to pass those members to the returned
+callable object. The call to `parallel_for_kernel_entry_point()` in the
+instantiation of `parallel_for()` for the example above will result in a
+call like this.
+
+```c++
+sycl_kernel_launch<KI>(kernelFunc)(kernelFunc.la1, kernelFunc.la2);
+```
+
+All of the arguments are passed as lvalues and each has a lifetime that lasts
+at least until return from the callable object. This allows `sycl_kernel_launch`
+to capture references to the kernel parameters for use in the returned object.
+
+```c++
+namespace sycl {
+class handler {
+  template<typename KernelInfo, typename... Ts>
+  void sycl_kernel_launch(Ts&... kernelArgs) {
+    return [&](auto&... reifyArgs) {
+      // Update the objects referenced by reifyArgs as neessary to prepare
+      // them to be copied to the device.
+    };
+  }
+};
+} // namespace sycl
+```
+
+As mentioned, a call to `sycl_reify_kernel_parameters` is synthesized within
+the generated offload kernel entry point function.
+
+```c++
+void sycl-kernel-caller-for-KN2(T kernelFunc) {
+  sycl_reify_kernel_parameters<KI>(kernelFunc)(kernelFunc.la1, kernelFunc.la2);
+  kernelFunc();
+}
+```
+
+Unlike `sycl_kernel_launch`, `sycl_reify_kernel_parameters` is not permitted to
+be a non-static member function but may otherwise be defined similarly.
+
+```c++
+namespace sycl {
+class handler {
+  template<typename KernelInfo, typename... Ts>
+  static void sycl_reify_kernel_parameters(Ts&... kernelArgs) {
+    return [&](auto&... reifyArgs) {
+      // Update the objects referenced by reifyArgs as neessary to prepare
+      // them to be used by device code.
+    };
+  }
+};
+} // namespace sycl
+```
+  }];
+}
+
+def SYCLReifiedKernelParameterDocs : Documentation {
+  let Category = DocCatDecl;
+  let Content = [{
+The `sycl_reified_kernel_parameter` attribute is used to mark a class type
+whose objects require special handling when passed as kernel arguments to a
+function declared with the `sycl_kernel_entry_point` attribute. This attribute
+is intended for use by SYCL library implementations to annotate types such as
+`sycl::local_accessor` that cannot be copied to device memory as if by
+`memcpy()`.
+
+See [`sycl_kernel_entry_point`](#sycl-kernel-entry-point) regarding how types
+declared with this attribute modify the behavior and requirements of functions
+declared with that attribute.
+
+A SYCL runtime library might declare the `sycl::local_accessor` type using
+this attribute as follows.
+
+```c++
+namespace sycl {
+template <typename DataT, int Dimensions = 1>
+class [[clang::sycl_reified_kernel_parameter]] local_accessor {
+  std::size_t size;
+  union {
+    std::size_t local_memory_offset;
+    DataT [[clang::sycl_local]]* local_memory_ptr;
+  };
+};
+} // namespace sycl
+```
   }];
 }
 
