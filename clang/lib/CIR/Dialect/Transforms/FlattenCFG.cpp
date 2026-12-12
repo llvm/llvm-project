@@ -25,6 +25,7 @@
 #include "clang/CIR/Dialect/Passes.h"
 #include "clang/CIR/Dialect/Transforms/CIRTransformUtils.h"
 #include "clang/CIR/MissingFeatures.h"
+#include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/TypeSwitch.h"
 
 using namespace mlir;
@@ -987,6 +988,50 @@ static mlir::Block *buildTerminateUnwindBlock(mlir::Location loc,
   return terminateBlock;
 }
 
+// Blocks in a region reachable from its entry block, following branch
+// successors as well as goto edges (resolved to labels within the region).
+// Used to find dead blocks in catch handlers.
+static llvm::SmallPtrSet<mlir::Block *, 8>
+collectReachableBlocks(mlir::Region &region) {
+  llvm::SmallPtrSet<mlir::Block *, 8> reachable;
+  if (region.empty())
+    return reachable;
+
+  // Map labels to their blocks for goto edge resolution.
+  llvm::StringMap<mlir::Block *> labelBlocks;
+  for (mlir::Block &block : region)
+    for (cir::LabelOp labelOp : block.getOps<cir::LabelOp>())
+      labelBlocks[labelOp.getLabel()] = &block;
+
+  llvm::SmallVector<mlir::Block *> worklist;
+  reachable.insert(&region.front());
+  worklist.push_back(&region.front());
+  while (!worklist.empty()) {
+    mlir::Block *block = worklist.pop_back_val();
+    auto visit = [&](mlir::Block *succ) {
+      if (succ && reachable.insert(succ).second)
+        worklist.push_back(succ);
+    };
+    for (mlir::Block *succ : block->getSuccessors())
+      visit(succ);
+    mlir::Operation *terminator = block->getTerminator();
+    if (isa<cir::IndirectGotoOp>(terminator)) {
+      // The target is unknowable; conservatively keep every block.
+      for (mlir::Block &block : region)
+        reachable.insert(&block);
+      return reachable;
+    }
+    if (auto gotoOp = dyn_cast<cir::GotoOp>(terminator)) {
+      // A goto whose label is outside the region exits it; otherwise the
+      // target block is reachable through the goto edge.
+      auto it = labelBlocks.find(gotoOp.getLabel());
+      if (it != labelBlocks.end())
+        visit(it->second);
+    }
+  }
+  return reachable;
+}
+
 class CIRCleanupScopeOpFlattening
     : public mlir::OpRewritePattern<cir::CleanupScopeOp> {
 public:
@@ -997,12 +1042,41 @@ public:
     // return, etc.)
     mlir::Operation *exitOp;
 
-    // A unique identifier for this exit's destination (used for switch dispatch
-    // when there are multiple exits).
-    int destinationId;
-
-    CleanupExit(mlir::Operation *op, int id) : exitOp(op), destinationId(id) {}
+    CleanupExit(mlir::Operation *op) : exitOp(op) {}
   };
+
+  // The exits that leave a cleanup scope for the same place. They share one
+  // path out of the cleanup.
+  using ExitDestination = llvm::SmallVector<mlir::Operation *, 2>;
+
+  // Group exits by the place they leave the cleanup scope for, so that only a
+  // cleanup that leaves for more than one place needs a dispatch, as in
+  // classic CodeGen. All yields continue after the scope, all returns leave
+  // the function, and a goto reaches its label. All breaks reach the same
+  // enclosing loop or switch, and so do all continues, because exits that stay
+  // within a nested loop or switch are not collected.
+  static llvm::SmallVector<ExitDestination>
+  groupExitsByDestination(llvm::ArrayRef<CleanupExit> exits) {
+    auto sameDestination = [](mlir::Operation *a, mlir::Operation *b) {
+      // OperationName compares by identity, not by string, so this checks
+      // whether the two exits are different kinds of operation.
+      if (a->getName() != b->getName())
+        return false;
+      auto gotoOp = dyn_cast<cir::GotoOp>(a);
+      return !gotoOp || gotoOp.getLabel() == cast<cir::GotoOp>(b).getLabel();
+    };
+    llvm::SmallVector<ExitDestination> destinations;
+    for (const CleanupExit &exit : exits) {
+      auto *it = llvm::find_if(destinations, [&](const ExitDestination &dest) {
+        return sameDestination(dest.front(), exit.exitOp);
+      });
+      if (it != destinations.end())
+        it->push_back(exit.exitOp);
+      else
+        destinations.push_back({exit.exitOp});
+    }
+    return destinations;
+  }
 
   // Determine whether a goto operation transfers control to a label that
   // exists somewhere inside the given region (or any of its nested regions).
@@ -1043,19 +1117,15 @@ public:
   // directly without running any cleanup, which is what the tail call means:
   // the frame those cleanups would run in no longer exists. CIRGen only emits
   // one when every cleanup it skips is redundant before a return.
-  //
-  // This function assigns unique destination IDs to each exit, which are
-  // used when multi-exit cleanup scopes are flattened.
   void collectExits(mlir::Region &cleanupBodyRegion,
-                    llvm::SmallVectorImpl<CleanupExit> &exits,
-                    int &nextId) const {
+                    llvm::SmallVectorImpl<CleanupExit> &exits) const {
     // Collect yield terminators from the body region. We do this separately
     // because yields in nested operations, including those in nested cleanup
     // scopes, won't branch through the outer cleanup region.
     for (mlir::Block &block : cleanupBodyRegion) {
       auto *terminator = block.getTerminator();
       if (isa<cir::YieldOp>(terminator))
-        exits.emplace_back(terminator, nextId++);
+        exits.emplace_back(terminator);
     }
 
     // Helper to decide whether an op is a goto that needs to be treated as an
@@ -1089,7 +1159,7 @@ public:
         if (isa<cir::CoroCleanupOp>(nestedOp) ||
             isReturnThatExitsCleanup(nestedOp) ||
             isGotoThatExitsCleanup(nestedOp)) {
-          exits.emplace_back(nestedOp, nextId++);
+          exits.emplace_back(nestedOp);
         }
         return mlir::WalkResult::advance();
       });
@@ -1117,7 +1187,7 @@ public:
                        nestedOp) ||
                    isReturnThatExitsCleanup(nestedOp) ||
                    isGotoThatExitsCleanup(nestedOp)) {
-          exits.emplace_back(nestedOp, nextId++);
+          exits.emplace_back(nestedOp);
         }
         return mlir::WalkResult::advance();
       });
@@ -1135,11 +1205,11 @@ public:
         // this walk. Exits from nested cleanups will be handled when we flatten
         // the nested cleanup.
         if (!ignoreBreak && isa<cir::BreakOp>(op)) {
-          exits.emplace_back(op, nextId++);
+          exits.emplace_back(op);
         } else if (isa<cir::ContinueOp, cir::CoReturnOp, cir::CoroCleanupOp>(
                        op) ||
                    isReturnThatExitsCleanup(op) || isGotoThatExitsCleanup(op)) {
-          exits.emplace_back(op, nextId++);
+          exits.emplace_back(op);
         } else if (isa<cir::CleanupScopeOp>(op)) {
           // Recurse into nested cleanup's body region.
           collectExitsInCleanup(cast<cir::CleanupScopeOp>(op).getBodyRegion(),
@@ -1248,18 +1318,22 @@ public:
   // dominate the dispatch block. This function handles that by either sinking
   // the operand's defining op to the dispatch block (for the operands in
   // \p sinkableOperands) or by storing to a temporary alloca and reloading it.
+  // Several returns that share one path out of the cleanup all store to the
+  // same temporary.
   void getReturnOpOperands(
-      cir::ReturnOp returnOp, mlir::Operation *exitOp, mlir::Location loc,
+      llvm::ArrayRef<mlir::Operation *> exitOps, mlir::Location loc,
       const llvm::SmallPtrSetImpl<mlir::Operation *> &sinkableOperands,
       mlir::PatternRewriter &rewriter,
       llvm::SmallVectorImpl<mlir::Value> &returnValues) const {
     mlir::Block *destBlock = rewriter.getInsertionBlock();
-    auto funcOp = exitOp->getParentOfType<cir::FuncOp>();
+    auto returnOp = cast<cir::ReturnOp>(exitOps.front());
+    auto funcOp = returnOp->getParentOfType<cir::FuncOp>();
     assert(funcOp && "Return op has no function parent?");
     mlir::Block &funcEntryBlock = funcOp.getBody().front();
 
-    for (mlir::Value operand : returnOp.getOperands()) {
-      if (sinkableOperands.contains(operand.getDefiningOp())) {
+    for (auto [idx, operand] : llvm::enumerate(returnOp.getOperands())) {
+      if (exitOps.size() == 1 &&
+          sinkableOperands.contains(operand.getDefiningOp())) {
         // Sink the defining op to the dispatch block.
         mlir::Operation *defOp = operand.getDefiningOp();
         rewriter.moveOpBefore(defOp, destBlock, destBlock->end());
@@ -1282,11 +1356,11 @@ public:
                                     rewriter.getI64IntegerAttr(alignment));
         }
 
-        // Store the operand value at the original return location.
-        {
+        // Store the operand value at each original return location.
+        for (mlir::Operation *exitOp : exitOps) {
           mlir::OpBuilder::InsertionGuard guard(rewriter);
           rewriter.setInsertionPoint(exitOp);
-          cir::StoreOp::create(rewriter, loc, operand, alloca);
+          cir::StoreOp::create(rewriter, loc, exitOp->getOperand(idx), alloca);
         }
 
         // Reload the value from the temporary alloca in the destination block.
@@ -1297,15 +1371,18 @@ public:
     }
   }
 
-  // Create the appropriate terminator for an exit operation in the dispatch
-  // block. For return ops with operands, this handles the dominance issue by
-  // either moving the operand's defining op to the dispatch block (if it's a
-  // trivial use) or by storing to a temporary alloca and loading it.
+  // Create the appropriate terminator for exit operations that share a
+  // destination, in the dispatch block. For return ops with operands, this
+  // handles the dominance issue by either moving the operand's defining op to
+  // the dispatch block (if it's a trivial use) or by storing to a temporary
+  // alloca and loading it.
   mlir::LogicalResult createExitTerminator(
-      mlir::Operation *exitOp, mlir::Location loc, mlir::Block *continueBlock,
+      const ExitDestination &exitOps, mlir::Location loc,
+      mlir::Block *continueBlock,
       const llvm::SmallPtrSetImpl<mlir::Operation *> &sinkableOperands,
       mlir::PatternRewriter &rewriter) const {
-    return llvm::TypeSwitch<mlir::Operation *, mlir::LogicalResult>(exitOp)
+    return llvm::TypeSwitch<mlir::Operation *, mlir::LogicalResult>(
+               exitOps.front())
         .Case<cir::YieldOp>([&](auto) {
           // Yield becomes a branch to continue block.
           cir::BrOp::create(rewriter, loc, continueBlock);
@@ -1340,8 +1417,8 @@ public:
           // branching through the outer cleanup.
           if (returnOp.hasOperand()) {
             llvm::SmallVector<mlir::Value, 2> returnValues;
-            getReturnOpOperands(returnOp, exitOp, loc, sinkableOperands,
-                                rewriter, returnValues);
+            getReturnOpOperands(exitOps, loc, sinkableOperands, rewriter,
+                                returnValues);
             cir::ReturnOp::create(rewriter, loc, returnValues);
           } else {
             cir::ReturnOp::create(rewriter, loc);
@@ -1525,7 +1602,9 @@ public:
     cir::CleanupKindAttr cleanupKind = cleanupOp.getCleanupKindAttr();
     bool hasNormalCleanup = cleanupKind.isNormal();
     bool hasEHCleanup = cleanupKind.isEH();
-    bool isMultiExit = exits.size() > 1;
+    llvm::SmallVector<ExitDestination> destinations =
+        groupExitsByDestination(exits);
+    bool isMultiExit = destinations.size() > 1;
 
     // If every exit from the body is a musttail return, nothing reaches the
     // normal cleanup, so it is dropped rather than emitted as dead code. The
@@ -1547,7 +1626,7 @@ public:
                                          "terminated with non-yield operation");
     }
 
-    // For multiple exits from the body region, get or create a destination slot
+    // For exits to more than one destination, get or create a destination slot
     // at function entry. The slot is shared across all cleanup scopes in the
     // function. This is only needed if the cleanup scope requires normal
     // cleanup.
@@ -1637,33 +1716,34 @@ public:
         // Load the destination slot value.
         auto slotValue = cir::LoadOp::create(rewriter, loc, destSlot);
 
-        // Create destination blocks for each exit and collect switch case info.
+        // Create a block for each destination and collect switch case info.
         llvm::SmallVector<mlir::APInt, 8> caseValues;
         llvm::SmallVector<mlir::Block *, 8> caseDestinations;
         llvm::SmallVector<mlir::ValueRange, 8> caseOperands;
         cir::IntType s32Type =
             cir::IntType::get(rewriter.getContext(), 32, /*isSigned=*/true);
 
-        for (const CleanupExit &exit : exits) {
+        for (auto [destId, destination] : llvm::enumerate(destinations)) {
           // Create a block for this destination.
           mlir::Block *destBlock = rewriter.createBlock(normalInsertPt);
           rewriter.setInsertionPointToEnd(destBlock);
-          result = createExitTerminator(exit.exitOp, loc, continueBlock,
+          result = createExitTerminator(destination, loc, continueBlock,
                                         sinkableOperands, rewriter);
 
           // Add to switch cases.
-          caseValues.push_back(
-              llvm::APInt(32, static_cast<uint64_t>(exit.destinationId), true));
+          caseValues.push_back(llvm::APInt(32, destId, true));
           caseDestinations.push_back(destBlock);
           caseOperands.push_back(mlir::ValueRange());
 
-          // Replace the original exit op with: store dest ID, branch to
-          // cleanup.
-          rewriter.setInsertionPoint(exit.exitOp);
-          auto destIdConst = cir::ConstantOp::create(
-              rewriter, loc, cir::IntAttr::get(s32Type, exit.destinationId));
-          cir::StoreOp::create(rewriter, loc, destIdConst, destSlot);
-          rewriter.replaceOpWithNewOp<cir::BrOp>(exit.exitOp, cleanupEntry);
+          // Replace each exit op to this destination with: store dest ID,
+          // branch to cleanup.
+          for (mlir::Operation *exitOp : destination) {
+            rewriter.setInsertionPoint(exitOp);
+            auto destIdConst = cir::ConstantOp::create(
+                rewriter, loc, cir::IntAttr::get(s32Type, destId));
+            cir::StoreOp::create(rewriter, loc, destIdConst, destSlot);
+            rewriter.replaceOpWithNewOp<cir::BrOp>(exitOp, cleanupEntry);
+          }
 
           // If the exit terminator creation failed, we're going to end up with
           // partially flattened code, but we'll also have reported an error so
@@ -1686,16 +1766,17 @@ public:
                                   mlir::ValueRange(), caseValues,
                                   caseDestinations, caseOperands);
       } else {
-        // Single exit: put the appropriate terminator directly in the exit
-        // block.
+        // Single destination: put the appropriate terminator directly in the
+        // exit block.
         rewriter.setInsertionPointToEnd(exitBlock);
-        mlir::Operation *exitOp = exits[0].exitOp;
-        result = createExitTerminator(exitOp, loc, continueBlock,
+        result = createExitTerminator(destinations.front(), loc, continueBlock,
                                       sinkableOperands, rewriter);
 
-        // Replace body exit with branch to cleanup entry.
-        rewriter.setInsertionPoint(exitOp);
-        rewriter.replaceOpWithNewOp<cir::BrOp>(exitOp, cleanupEntry);
+        // Replace each body exit with a branch to the cleanup entry.
+        for (mlir::Operation *exitOp : destinations.front()) {
+          rewriter.setInsertionPoint(exitOp);
+          rewriter.replaceOpWithNewOp<cir::BrOp>(exitOp, cleanupEntry);
+        }
       }
     } else {
       // No normal cleanup to run: normal exits skip the cleanup entirely.
@@ -1802,22 +1883,38 @@ public:
     if (hasNestedOpsToFlatten(cleanupOp.getBodyRegion()))
       return mlir::failure();
 
+    // Erase dead continuation blocks. CIRGen leaves a block holding only a
+    // yield after a body that ends in a return or another terminator. Nothing
+    // branches to it, and no goto reaches it since it has no label. Counted as
+    // an exit, it would give the scope a second destination and a needless
+    // dispatch.
+    [[maybe_unused]] bool erasedDeadContinuation = false;
+    for (mlir::Block &block : llvm::make_early_inc_range(
+             llvm::drop_begin(cleanupOp.getBodyRegion()))) {
+      if (block.hasNoPredecessors() && llvm::hasSingleElement(block) &&
+          isa<cir::YieldOp>(block.front())) {
+        rewriter.eraseBlock(&block);
+        erasedDeadContinuation = true;
+      }
+    }
+
     bool hasEHCleanup = cleanupOp.getCleanupKindAttr().isEH();
 
     // Collect all exits from the body region.
     llvm::SmallVector<CleanupExit> exits;
-    int nextId = 0;
-    collectExits(cleanupOp.getBodyRegion(), exits, nextId);
+    collectExits(cleanupOp.getBodyRegion(), exits);
 
 #ifndef NDEBUG
     // A body with no exits at all only happens when every path out of it is a
-    // musttail return, which leaves the function without running the cleanup.
+    // musttail return, which leaves the function without running the cleanup,
+    // or when its only exit was a dead continuation because the body never
+    // completes normally.
     bool hasMustTailCall = false;
     cleanupOp.getBodyRegion().walk([&](cir::CallOp callOp) {
       hasMustTailCall |=
           callOp.getTailCallKind() == cir::TailCallKind::MustTail;
     });
-    assert((!exits.empty() || hasMustTailCall) &&
+    assert((!exits.empty() || hasMustTailCall || erasedDeadContinuation) &&
            "cleanup scope body has no exit");
 #endif
 
@@ -1972,6 +2069,13 @@ public:
     // The handler region entry block has the !cir.eh_token argument.
     mlir::Block *handlerEntry = &handlerRegion.front();
 
+    // Yields in blocks unreachable from the handler entry are dead (e.g. the
+    // handler always returns, leaving the region's trailing yield
+    // unreachable). They need no end_catch on any path to them. Compute
+    // reachability before inlining; block pointers stay valid.
+    llvm::SmallPtrSet<mlir::Block *, 8> reachable =
+        collectReachableBlocks(handlerRegion);
+
     // Inline the handler region before insertBefore.
     rewriter.inlineRegionBefore(handlerRegion, insertBefore);
 
@@ -1979,6 +2083,11 @@ public:
     for (mlir::Block &block : llvm::make_range(handlerEntry->getIterator(),
                                                insertBefore->getIterator())) {
       if (auto yieldOp = dyn_cast<cir::YieldOp>(block.getTerminator())) {
+        if (!reachable.contains(&block)) {
+          rewriter.setInsertionPoint(yieldOp);
+          rewriter.replaceOpWithNewOp<cir::BrOp>(yieldOp, continueBlock);
+          continue;
+        }
         // Verify that end_catch is the last non-branch operation before
         // this yield.  After cleanup scope flattening, end_catch may be
         // in a predecessor block rather than immediately before the yield.

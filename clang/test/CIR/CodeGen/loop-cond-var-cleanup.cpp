@@ -174,22 +174,18 @@ void while_cond_var_break() {
 // LLVM-NEXT:            to label %[[CVB_CONT:.*]] unwind label %[[LPAD]]
 // LLVM:       [[CVB_CONT]]:
 // LLVM:         br i1 %[[CALL]], label %[[BODY:.*]], label %[[COND_FALSE:.*]]
+// Both exits are breaks, so they share one path out of the cleanup.
 // LLVM:       [[BODY]]:
-// LLVM:         store i32 1, ptr %[[DEST:.*]], align 4
-// LLVM:         br label %[[CLEANUP:.*]]
+// LLVM-NEXT:    br label %[[CLEANUP:.*]]
 // LLVM:       [[COND_FALSE]]:
-// LLVM:         store i32 2, ptr %[[DEST]], align 4
-// LLVM:         br label %[[CLEANUP]]
+// LLVM-NEXT:    br label %[[CLEANUP]]
 // LLVM:       [[CLEANUP]]:
 // LLVM:         %[[ACT:.*]] = load i8, ptr %[[FLAG]]
 // LLVM:         %[[ACTB:.*]] = trunc i8 %[[ACT]] to i1
 // LLVM:         br i1 %[[ACTB]], label %[[DTOR:.*]], label %{{.*}}
 // LLVM:       [[DTOR]]:
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
-// LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]], align 4
-// LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 0, label %[[CONTINUE:.*]]
-// LLVM:           i32 1, label %[[BREAK:.*]]
+// LLVM-NEXT:    br label %[[BREAK:.*]]
 // LLVM:       [[BREAK]]:
 // LLVM:         br label %[[EXIT]]
 // LLVM:       [[LPAD]]:
@@ -276,10 +272,10 @@ void while_cond_var_continue() {
 // LLVM:       [[CVB_CONT]]:
 // LLVM:         br i1 %[[CALL]], label %[[BODY:.*]], label %[[COND_FALSE:.*]]
 // LLVM:       [[BODY]]:
-// LLVM:         store i32 1, ptr %[[DEST:.*]], align 4
+// LLVM:         store i32 0, ptr %[[DEST:.*]], align 4
 // LLVM:         br label %[[CLEANUP:.*]]
 // LLVM:       [[COND_FALSE]]:
-// LLVM:         store i32 2, ptr %[[DEST]], align 4
+// LLVM:         store i32 1, ptr %[[DEST]], align 4
 // LLVM:         br label %[[CLEANUP]]
 // LLVM:       [[CLEANUP]]:
 // LLVM:         %[[ACT:.*]] = load i8, ptr %[[FLAG]]
@@ -289,8 +285,8 @@ void while_cond_var_continue() {
 // LLVM:         call void @_ZN1SD1Ev(ptr {{.*}} %[[S]])
 // LLVM:         %[[SEL:.*]] = load i32, ptr %[[DEST]], align 4
 // LLVM:         switch i32 %[[SEL]], label %{{.*}}
-// LLVM:           i32 1, label %[[CONTINUE:.*]]
-// LLVM:           i32 2, label %[[BREAK:.*]]
+// LLVM:           i32 0, label %[[CONTINUE:.*]]
+// LLVM:           i32 1, label %[[BREAK:.*]]
 // LLVM:       [[CONTINUE]]:
 // LLVM:         br label %[[COND]]
 // LLVM:       [[BREAK]]:
@@ -385,8 +381,9 @@ void for_cond_var_break() {
 // LLVM:       [[BODY]]:
 // LLVM:         store i32 1, ptr %[[DEST:.*]], align 4
 // LLVM:         br label %[[CLEANUP:.*]]
+// The condition-false exit is a break and shares the body break's destination.
 // LLVM:       [[COND_FALSE]]:
-// LLVM:         store i32 2, ptr %[[DEST]], align 4
+// LLVM:         store i32 1, ptr %[[DEST]], align 4
 // LLVM:         br label %[[CLEANUP]]
 // LLVM:       [[CLEANUP]]:
 // LLVM:         %[[ACT:.*]] = load i8, ptr %[[FLAG]]

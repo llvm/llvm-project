@@ -256,38 +256,32 @@ cir.func @read_then_store_in_cleanup() -> !s32i {
   cir.trap
 }
 
-// Each return is routed through the dispatch block. Only the return of x
-// needs its load before the cleanup.
+// Both returns leave for the same place, so they share one path out of the
+// cleanup. Each stores its value to one temporary before the cleanup runs,
+// the way classic CodeGen uses the return value slot, and no dispatch is
+// needed.
 
 // CHECK-LABEL: cir.func @multi_exit(
 // CHECK:         %[[TMP:.*]] = cir.alloca "__ret_operand_tmp"
-// CHECK:         %[[DEST:.*]] = cir.alloca "__cleanup_dest_slot"
+// CHECK-NOT:     cir.alloca "__cleanup_dest_slot"
 // CHECK:         %[[X:.*]] = cir.alloca "x"
 // CHECK:         %[[Y:.*]] = cir.alloca "y"
 // CHECK:         cir.brcond %{{.*}} ^[[RET_X:bb[0-9]+]], ^[[RET_Y:bb[0-9]+]]
 // CHECK:       ^[[RET_X]]:
-// CHECK-NEXT:    %[[VAL:.*]] = cir.load %[[X]]
-// CHECK-NEXT:    cir.store %[[VAL]], %[[TMP]]
-// CHECK:         cir.store %{{.*}}, %[[DEST]]
+// CHECK-NEXT:    %[[VAL_X:.*]] = cir.load %[[X]]
+// CHECK-NEXT:    cir.store %[[VAL_X]], %[[TMP]]
 // CHECK-NEXT:    cir.br ^[[CLEANUP:bb[0-9]+]]
 // CHECK:       ^[[RET_Y]]:
-// CHECK-NOT:     cir.load %[[Y]]
-// CHECK:         cir.store %{{.*}}, %[[DEST]]
+// CHECK-NEXT:    %[[VAL_Y:.*]] = cir.load %[[Y]]
+// CHECK-NEXT:    cir.store %[[VAL_Y]], %[[TMP]]
 // CHECK-NEXT:    cir.br ^[[CLEANUP]]
 // CHECK:       ^[[CLEANUP]]:
 // CHECK-NEXT:    %[[SEVEN:.*]] = cir.const #cir.int<7>
 // CHECK-NEXT:    cir.store %[[SEVEN]], %[[X]]
-// CHECK-NEXT:    cir.br ^[[DISPATCH:bb[0-9]+]]
-// CHECK:       ^[[DISPATCH]]:
-// CHECK:         cir.switch.flat
-// CHECK-NEXT:      0: ^[[DEST_X:bb[0-9]+]],
-// CHECK-NEXT:      1: ^[[DEST_Y:bb[0-9]+]]
-// CHECK:       ^[[DEST_X]]:
-// CHECK-NEXT:    %[[RET_X_VAL:.*]] = cir.load %[[TMP]]
-// CHECK-NEXT:    cir.return %[[RET_X_VAL]] : !s32i
-// CHECK:       ^[[DEST_Y]]:
-// CHECK-NEXT:    %[[RET_Y_VAL:.*]] = cir.load %[[Y]]
-// CHECK-NEXT:    cir.return %[[RET_Y_VAL]] : !s32i
+// CHECK-NEXT:    cir.br ^[[EXIT:bb[0-9]+]]
+// CHECK:       ^[[EXIT]]:
+// CHECK-NEXT:    %[[RET:.*]] = cir.load %[[TMP]]
+// CHECK-NEXT:    cir.return %[[RET]] : !s32i
 cir.func @multi_exit(%arg0: !cir.bool) -> !s32i {
   %0 = cir.alloca "x" align(4) : !cir.ptr<!s32i>
   %1 = cir.alloca "y" align(4) : !cir.ptr<!s32i>
@@ -312,7 +306,6 @@ cir.func @multi_exit(%arg0: !cir.bool) -> !s32i {
 
 // CHECK-LABEL: cir.func @nested_outer_clobbers(
 // CHECK:         %[[TMP:.*]] = cir.alloca "__ret_operand_tmp"
-// CHECK:         %[[DEST:.*]] = cir.alloca "__cleanup_dest_slot"
 // CHECK:         %[[X:.*]] = cir.alloca "x"
 // CHECK-NOT:     cir.load %[[X]]
 // CHECK:         cir.call @may_write()
@@ -320,14 +313,10 @@ cir.func @multi_exit(%arg0: !cir.bool) -> !s32i {
 // CHECK:       ^[[INNER_EXIT]]:
 // CHECK-NEXT:    %[[VAL:.*]] = cir.load %[[X]]
 // CHECK-NEXT:    cir.store %[[VAL]], %[[TMP]]
-// CHECK-NEXT:    %[[RET_ID:.*]] = cir.const #cir.int<1>
-// CHECK-NEXT:    cir.store %[[RET_ID]], %[[DEST]]
 // CHECK-NEXT:    cir.br ^[[OUTER_CLEANUP:bb[0-9]+]]
 // CHECK:       ^[[OUTER_CLEANUP]]:
 // CHECK-NEXT:    cir.lifetime.end %[[X]]
-// CHECK:         cir.switch.flat
-// CHECK-NEXT:      0: ^{{bb[0-9]+}},
-// CHECK-NEXT:      1: ^[[OUTER_RET:bb[0-9]+]]
+// CHECK-NEXT:    cir.br ^[[OUTER_RET:bb[0-9]+]]
 // CHECK:       ^[[OUTER_RET]]:
 // CHECK-NEXT:    %[[RET:.*]] = cir.load %[[TMP]]
 // CHECK-NEXT:    cir.return %[[RET]] : !s32i
@@ -353,8 +342,7 @@ cir.func @nested_outer_clobbers() -> !s32i {
 // is not touched by the outer cleanup, so its reload is sunk past both.
 
 // CHECK-LABEL: cir.func @nested_inner_clobbers(
-// CHECK-DAG:     %[[DEST:.*]] = cir.alloca "__cleanup_dest_slot"
-// CHECK-DAG:     %[[TMP:.*]] = cir.alloca "__ret_operand_tmp"
+// CHECK:         %[[TMP:.*]] = cir.alloca "__ret_operand_tmp"
 // CHECK:         %[[X:.*]] = cir.alloca "x"
 // CHECK:         %[[VAL:.*]] = cir.load %[[X]]
 // CHECK-NEXT:    cir.store %[[VAL]], %[[TMP]]
@@ -364,14 +352,10 @@ cir.func @nested_outer_clobbers() -> !s32i {
 // CHECK-NEXT:    cir.store %[[SEVEN]], %[[X]]
 // CHECK-NEXT:    cir.br ^[[INNER_EXIT:bb[0-9]+]]
 // CHECK:       ^[[INNER_EXIT]]:
-// CHECK-NEXT:    %[[RET_ID:.*]] = cir.const #cir.int<1>
-// CHECK-NEXT:    cir.store %[[RET_ID]], %[[DEST]]
 // CHECK-NEXT:    cir.br ^[[OUTER_CLEANUP:bb[0-9]+]]
 // CHECK:       ^[[OUTER_CLEANUP]]:
 // CHECK-NEXT:    cir.call @may_write()
-// CHECK:         cir.switch.flat
-// CHECK-NEXT:      0: ^{{bb[0-9]+}},
-// CHECK-NEXT:      1: ^[[OUTER_RET:bb[0-9]+]]
+// CHECK-NEXT:    cir.br ^[[OUTER_RET:bb[0-9]+]]
 // CHECK:       ^[[OUTER_RET]]:
 // CHECK-NEXT:    %[[RET:.*]] = cir.load %[[TMP]]
 // CHECK-NEXT:    cir.return %[[RET]] : !s32i
