@@ -8,6 +8,7 @@
 
 #include "lldb/Target/Thread.h"
 #include "Plugins/Platform/Linux/PlatformLinux.h"
+#include <map>
 #include <thread>
 #ifdef _WIN32
 #include "lldb/Host/windows/HostThreadWindows.h"
@@ -404,4 +405,54 @@ TEST_F(ThreadTest, ThreadListFindThreadByIDDuplicateIDs) {
   EXPECT_EQ(list.FindThreadByID(7, false), first);
   EXPECT_EQ(list.FindThreadByID(8, false), other);
   EXPECT_EQ(list.FindThreadByID(7, false), first);
+}
+
+namespace {
+/// A thread backed by another thread, as the threads of an OS plugin are.
+class DummyBackedThread : public DummyThread {
+public:
+  using DummyThread::DummyThread;
+
+  bool SetBackingThread(const ThreadSP &thread_sp) override {
+    m_backing_thread = thread_sp;
+    return true;
+  }
+
+  ThreadSP GetBackingThread() const override { return m_backing_thread; }
+
+private:
+  ThreadSP m_backing_thread;
+};
+} // namespace
+
+TEST_F(ThreadTest, ThreadListUpdateDestroysThreadsThatAreGone) {
+  ThreadListTestProcess test;
+  ASSERT_TRUE(test.process_sp);
+  ThreadList list(*test.process_sp);
+
+  std::map<lldb::tid_t, ThreadSP> old_threads;
+  for (lldb::tid_t tid = 1; tid <= 5; ++tid) {
+    old_threads[tid] = test.MakeThread(tid);
+    list.AddThread(old_threads[tid]);
+  }
+
+  // The new list has old thread 1 itself, a new thread with the ID of old
+  // thread 4, and a new thread that old thread 3 backs. It has neither the ID
+  // of old thread 2 nor that of old thread 5.
+  ThreadList new_list(*test.process_sp);
+  new_list.AddThread(old_threads[1]);
+  new_list.AddThread(test.MakeThread(4));
+  auto backed = std::make_shared<DummyBackedThread>(*test.process_sp, 100);
+  backed->SetBackingThread(old_threads[3]);
+  new_list.AddThread(backed);
+
+  // Update replaces the list's threads with the new ones. It destroys old
+  // threads 2 and 5, whose IDs the new list doesn't have, and keeps the others.
+  list.Update(new_list);
+  EXPECT_EQ(list.GetSize(false), 3u);
+  EXPECT_TRUE(old_threads[1]->IsValid());
+  EXPECT_FALSE(old_threads[2]->IsValid());
+  EXPECT_TRUE(old_threads[3]->IsValid());
+  EXPECT_TRUE(old_threads[4]->IsValid());
+  EXPECT_FALSE(old_threads[5]->IsValid());
 }
