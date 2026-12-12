@@ -47,7 +47,8 @@ def RetCC_SI_Gfx : CallingConv<[
   CCIfType<[i1, i16], CCIfExtend<CCPromoteToType<i32>>>,
 
   CCIfNotInReg<CCIfType<[f32, i32, f16, i16, v2i16, v2f16, bf16, v2bf16] , CCAssignToReg<
-    !foreach(i, !range(0, 136), !cast<Register>("VGPR"#i))  // VGPR0-135
+    !foreach(i, !filter(i, !range(0, 232), !or(!lt(i, 40), !eq(!and(i, 8), 0))),
+             !cast<Register>("VGPR"#i))  // VGPR0-39, 48-55, 64-71, ... 224-231
   >>>,
 ]>;
 
