@@ -4544,7 +4544,7 @@ UnsignedOrNone PackIndexingType::getSelectedIndex() const {
     return std::nullopt;
   auto Index = CE->getResultAsAPSInt();
   assert(Index.isNonNegative() && "Invalid index");
-  return static_cast<unsigned>(Index.getExtValue());
+  return static_cast<unsigned>(Index.getZExtValue());
 }
 
 TypeDependence
