@@ -7888,17 +7888,12 @@ static bool simplifySwitchWhenUMin(SwitchInst *SI) {
 /// Replaces (switch (usub.sat(X, C)) case K:) with (switch (X) case K+C:).
 static bool simplifySwitchOnUSubSat(SwitchInst *SI) {
   Value *Cond = SI->getCondition();
-  Value *X;
-  const APInt *C;
-
   if (!Cond->hasOneUse())
     return false;
 
+  Value *X;
+  const APInt *C;
   if (!match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(X), m_APInt(C))))
-    return false;
-
-  // Subtracting zero will fold down the line.
-  if (C->isZero())
     return false;
 
   // Limit the number of new cases that we create.
