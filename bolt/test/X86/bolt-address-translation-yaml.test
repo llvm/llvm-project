@@ -36,6 +36,23 @@ RUN: llvm-bolt %t.exe -data %t.fdata -w %t.yaml-fdata -o /dev/null \
 RUN:   2>&1 | FileCheck --check-prefix READ-BAT-FDATA-CHECK %s
 RUN: FileCheck --input-file %t.yaml-fdata --check-prefix YAML-BAT-CHECK %s
 
+## LEGACY-HEADER-TO-REMOVE
+## Exercise the BAT-specific YAML writer for both -o and -w. Only the branch
+## flag spelling may change when compatibility output is requested.
+RUN: perf2bolt %t.out --pa -p %p/Inputs/blarge_new_bat.preagg.txt \
+RUN:   --profile-format=yaml -o %t.direct.yaml
+RUN: diff %t.yaml %t.direct.yaml
+RUN: FileCheck --input-file %t.direct.yaml --check-prefix CHECK-BRSTACK %s
+RUN: perf2bolt %t.out --pa -p %p/Inputs/blarge_new_bat.preagg.txt \
+RUN:   --profile-format=yaml --legacy-profile-headers \
+RUN:   -o %t.legacy.yaml -w %t.legacy-saved.yaml
+RUN: sed '/profile-flags:/s/brstack/lbr/' %t.direct.yaml > %t.expected-legacy.yaml
+RUN: diff %t.expected-legacy.yaml %t.legacy.yaml
+RUN: diff %t.expected-legacy.yaml %t.legacy-saved.yaml
+RUN: llvm-bolt %t.exe -data %t.legacy.yaml -o %t.legacy.null -dyno-stats 2>&1 \
+RUN:   | FileCheck --check-prefix CHECK-BOLT-YAML %s
+CHECK-BRSTACK: profile-flags: {{\[ *brstack *\]$}}
+
 ## Test resulting YAML profile with the original binary (no-stale mode)
 RUN: llvm-bolt %t.exe -data %t.yaml -o %t.null -dyno-stats 2>&1 \
 RUN:   | FileCheck --check-prefix CHECK-BOLT-YAML %s

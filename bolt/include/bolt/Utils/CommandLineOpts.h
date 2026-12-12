@@ -110,6 +110,9 @@ extern llvm::cl::opt<bool> HotFunctionsAtEnd;
 extern llvm::cl::opt<bool> HotText;
 extern llvm::cl::opt<bool> Hugify;
 extern llvm::cl::opt<bool> Instrument;
+// LEGACY-HEADER-TO-REMOVE
+// Option to force legacy profile headers to be emitted.
+extern llvm::cl::opt<bool> LegacyProfileHeaders;
 extern llvm::cl::opt<std::string> OutputFilename;
 extern llvm::cl::list<std::string> PerfData;
 extern llvm::cl::opt<bool> PrintCacheMetrics;

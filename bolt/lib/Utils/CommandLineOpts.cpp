@@ -141,6 +141,14 @@ llvm::cl::opt<bool> ForcePatch(
 cl::opt<bool> RemoveSymtab("remove-symtab", cl::desc("Remove .symtab section"),
                            cl::cat(BoltCategory));
 
+// LEGACY-HEADER-TO-REMOVE
+// Option to force legacy profile headers to be emitted.
+cl::opt<bool> LegacyProfileHeaders(
+    "legacy-profile-headers",
+    cl::desc("Emit legacy profile labels (no_lbr and lbr) for compatibility "
+             "with older BOLT tools"),
+    cl::init(false), cl::cat(BoltOutputCategory));
+
 cl::opt<unsigned>
 ExecutionCountThreshold("execution-count-threshold",
   cl::desc("perform profiling accuracy-sensitive optimizations only if "

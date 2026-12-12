@@ -56,6 +56,15 @@ RUN: perf2bolt %t.exe -o %t.yaml --pa -p %p/Inputs/pre-aggregated.txt \
 RUN:   --profile-format=yaml --profile-use-dfs
 RUN: FileCheck %s -check-prefix=NEWFORMAT --input-file %t.yaml
 
+## LEGACY-HEADER-TO-REMOVE
+## Both YAML output modes retain identical profile data.
+RUN: perf2bolt %t.exe -o %t.legacy.yaml --pa -p %p/Inputs/pre-aggregated.txt \
+RUN:   --profile-format=yaml --profile-use-dfs --legacy-profile-headers
+RUN: FileCheck %s --check-prefix=CHECK-BRSTACK --input-file=%t.yaml
+RUN: sed '/profile-flags:/s/brstack/lbr/' %t.yaml > %t.expected-legacy.yaml
+RUN: diff %t.expected-legacy.yaml %t.legacy.yaml
+CHECK-BRSTACK: profile-flags: {{\[ *brstack *\]$}}
+
 ## Test --profile-format option with llvm-bolt --aggregate-only
 RUN: llvm-bolt %t.exe -o %t.bolt.fdata --pa -p %p/Inputs/pre-aggregated.txt \
 RUN:   --aggregate-only --profile-format=fdata
@@ -71,9 +80,17 @@ RUN:   2>&1 | FileCheck %s --check-prefix=BASIC-ERROR
 RUN: perf2bolt %t.exe -o %t --pa -p %p/Inputs/pre-aggregated-basic.txt -o %t.ba.nl \
 RUN:   -ba 2>&1 | FileCheck %s --check-prefix=BASIC-SUCCESS
 RUN: FileCheck %s --input-file %t.ba.nl --check-prefix CHECK-BASIC-BA
+
+## LEGACY-HEADER-TO-REMOVE
+## Text compatibility output retains the event name and all sample records.
+RUN: perf2bolt %t.exe --pa -p %p/Inputs/pre-aggregated-basic.txt \
+RUN:   -ba --legacy-profile-headers -o %t.ba.legacy
+RUN: sed '1s/^no_brstack/no_lbr/' %t.ba.nl > %t.ba.expected-legacy
+RUN: diff %t.ba.expected-legacy %t.ba.legacy
+
 BASIC-ERROR: BOLT-INFO: 0 out of 7 functions in the binary (0.0%) have non-empty execution profile
 BASIC-SUCCESS: BOLT-INFO: 4 out of 7 functions in the binary (57.1%) have non-empty execution profile
-CHECK-BASIC-BA: no_lbr cycles
+CHECK-BASIC-BA: no_brstack cycles
 
 PERF2BOLT: 1 frame_dummy/1 1e 1 frame_dummy/1 0 0 1
 PERF2BOLT-NEXT: 1 main 451 1 SolveCubic 0 0 2
