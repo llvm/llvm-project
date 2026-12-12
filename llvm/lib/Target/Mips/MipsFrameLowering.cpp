@@ -29,7 +29,7 @@ using namespace llvm;
 // The stack is allocated decrementing the stack pointer on
 // the first instruction of a function prologue. Once decremented,
 // all stack references are done thought a positive offset
-// from the stack/frame pointer, so the stack is considering
+// from the stack/frame pointer, so the stack is considered
 // to grow up! Otherwise terrible hacks would have to be made
 // to get this stack ABI compliant :)
 //
