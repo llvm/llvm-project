@@ -319,9 +319,9 @@ void ProfiledBinary::load(StringRef TripleStr) {
 
 bool ProfiledBinary::inlineContextEqual(uint64_t Address1, uint64_t Address2) {
   const SampleContextFrameVector &Context1 =
-      getCachedFrameLocationStack(Address1);
+      getCachedFrameLocationStack(Address1).Frames;
   const SampleContextFrameVector &Context2 =
-      getCachedFrameLocationStack(Address2);
+      getCachedFrameLocationStack(Address2).Frames;
   if (Context1.size() != Context2.size())
     return false;
   if (Context1.empty())
@@ -339,17 +339,22 @@ ProfiledBinary::getExpandedContext(const SmallVectorImpl<uint64_t> &Stack,
   if (Stack.empty())
     return ContextVec;
   // Process from frame root to leaf
-  for (auto Address : Stack) {
-    const SampleContextFrameVector &ExpandedContext =
-        getCachedFrameLocationStack(Address);
+  for (size_t I = 0, E = Stack.size(); I != E; ++I) {
+    const FrameLocationStack &ExpandedContext =
+        getCachedFrameLocationStack(Stack[I]);
     // An instruction without a valid debug line will be ignored by sample
     // processing
-    if (ExpandedContext.empty())
+    if (ExpandedContext.Frames.empty())
       return SampleContextFrameVector();
+    // Truncate the caller prefix at an invalid non-leaf callsite location.
+    if (I + 1 < E && !ExpandedContext.HasValidLeafLoc) {
+      ContextVec.clear();
+      continue;
+    }
     // Set WasLeafInlined to the size of inlined frame count for the last
     // address which is leaf
-    WasLeafInlined = (ExpandedContext.size() > 1);
-    ContextVec.append(ExpandedContext);
+    WasLeafInlined = (ExpandedContext.Frames.size() > 1);
+    ContextVec.append(ExpandedContext.Frames);
   }
 
   // Replace with decoded base discriminator
@@ -658,8 +663,10 @@ bool ProfiledBinary::dissassembleSymbol(std::size_t SI, ArrayRef<uint8_t> Bytes,
         if (Cur < 40)
           outs().indent(40 - Cur);
         InstructionPointer IP(this, Address);
-        outs() << getReversedLocWithContext(
-            symbolize(IP, ShowCanonicalFnName, ShowPseudoProbe));
+        FrameLocationStack LocStack =
+            symbolize(IP, ShowCanonicalFnName, ShowPseudoProbe);
+        outs() << getReversedLocWithContext(LocStack.Frames,
+                                            LocStack.HasValidLeafLoc);
       }
       outs() << "\n";
     }
@@ -1167,9 +1174,9 @@ symbolize::LLVMSymbolizer::Options ProfiledBinary::getSymbolizerOpts() const {
   return SymbolizerOpts;
 }
 
-SampleContextFrameVector ProfiledBinary::symbolize(const InstructionPointer &IP,
-                                                   bool UseCanonicalFnName,
-                                                   bool UseProbeDiscriminator) {
+FrameLocationStack ProfiledBinary::symbolize(const InstructionPointer &IP,
+                                             bool UseCanonicalFnName,
+                                             bool UseProbeDiscriminator) {
   assert(this == IP.Binary &&
          "Binary should only symbolize its own instruction");
   DIInliningInfo InlineStack =
@@ -1177,7 +1184,7 @@ SampleContextFrameVector ProfiledBinary::symbolize(const InstructionPointer &IP,
                         SymbolizerPath.str(), getSectionedAddress(IP.Address)),
                     SymbolizerPath);
 
-  SampleContextFrameVector CallStack;
+  FrameLocationStack CallStack;
   for (int32_t I = InlineStack.getNumberOfFrames() - 1; I >= 0; I--) {
     const auto &CallerFrame = InlineStack.getFrame(I);
     if (CallerFrame.FunctionName.empty() ||
@@ -1192,20 +1199,33 @@ SampleContextFrameVector ProfiledBinary::symbolize(const InstructionPointer &IP,
       FunctionName =
           FunctionSamples::getCanonicalFnName(FunctionName, CoroSuffixes);
 
-    uint32_t Discriminator = CallerFrame.Discriminator;
-    uint32_t LineOffset = (CallerFrame.Line - CallerFrame.StartLine) & 0xffff;
+    auto It = NameStrings.insert(FunctionName);
+    FunctionId FuncId(It.first->getKey());
+
     if (UseProbeDiscriminator) {
-      LineOffset =
-          PseudoProbeDwarfDiscriminator::extractProbeIndex(Discriminator);
-      Discriminator = 0;
+      uint32_t LineOffset = PseudoProbeDwarfDiscriminator::extractProbeIndex(
+          CallerFrame.Discriminator);
+      CallStack.Frames.emplace_back(FuncId, LineLocation(LineOffset, 0));
+      CallStack.HasValidLeafLoc = true;
+      continue;
     }
 
-    LineLocation Line(LineOffset, Discriminator);
-    auto It = NameStrings.insert(FunctionName);
-    CallStack.emplace_back(FunctionId(It.first->getKey()), Line);
+    // Line == 0 or StartLine == 0 has no valid relative line offset. Keep the
+    // frame so enclosing functions still account for total samples and byte
+    // sizes, and stop descending into inlined callees.
+    if (CallerFrame.Line == 0 || CallerFrame.StartLine == 0) {
+      CallStack.Frames.emplace_back(FuncId, LineLocation(0, 0));
+      CallStack.HasValidLeafLoc = false;
+      break;
+    }
+
+    uint32_t LineOffset = (CallerFrame.Line - CallerFrame.StartLine) & 0xffff;
+    CallStack.Frames.emplace_back(
+        FuncId, LineLocation(LineOffset, CallerFrame.Discriminator));
+    CallStack.HasValidLeafLoc = true;
   }
 
-  if (WarnNotSymbolized && CallStack.empty()) {
+  if (WarnNotSymbolized && CallStack.Frames.empty()) {
     uint64_t VAddr = IP.Address + BaseAddress - getPreferredBaseAddress();
     if (isVaddrMMapped(VAddr))
       WithColor::warning() << "Failed to symbolize address "
@@ -1239,11 +1259,11 @@ void ProfiledBinary::computeInlinedContextSizeForRange(uint64_t RangeBegin,
     return;
 
   do {
-    const SampleContextFrameVector SymbolizedCallStack =
+    const FrameLocationStack SymbolizedCallStack =
         getFrameLocationStack(IP.Address, usePseudoProbes());
     uint64_t Size = AddressToInstSizeMap[IP.Address];
     // Record instruction size for the corresponding context
-    FuncSizeTracker.addInstructionForContext(SymbolizedCallStack, Size);
+    FuncSizeTracker.addInstructionForContext(SymbolizedCallStack.Frames, Size);
 
   } while (IP.advance() && IP.Address < RangeEnd);
 }

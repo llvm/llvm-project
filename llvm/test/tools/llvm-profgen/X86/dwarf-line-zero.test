@@ -1,0 +1,544 @@
+# RUN: rm -rf %t
+# RUN: split-file %s %t
+# RUN: yaml2obj %t/binary.yaml -o %t/dwarf-line-zero.exe
+
+## 1. DWARF disassembly omits invalid Line == 0 / StartLine == 0 suffixes and
+##    preserves offset 0 and negative #include offsets.
+# RUN: llvm-profgen --show-disassembly-only --show-source-locations \
+# RUN:   --binary=%t/dwarf-line-zero.exe --output=/dev/null \
+# RUN:   | FileCheck %s --check-prefix=DISASM-DWARF
+
+## 2. Pseudo-probe mode preserves Line == 0 entries with probe discriminators.
+# RUN: llvm-profgen --show-disassembly-only --show-source-locations \
+# RUN:   --show-pseudo-probe --binary=%t/dwarf-line-zero.exe --output=/dev/null \
+# RUN:   | FileCheck %s --check-prefix=DISASM-PROBE
+
+## 3. Non-CS DWARF profile drops invalid body/call-target samples while keeping
+##    TotalSamples, callee HeadSamples, and negative #include offsets.
+# RUN: llvm-profgen --format=text --unsymbolized-profile=%t/noncs.raw.prof \
+# RUN:   --use-offset=0 --profile-summary-cold-count=0 \
+# RUN:   --binary=%t/dwarf-line-zero.exe --output=%t/noncs.prof
+# RUN: FileCheck %s --input-file=%t/noncs.prof --check-prefix=NONCS \
+# RUN:   --implicit-check-not=65516 --implicit-check-not=65336 \
+# RUN:   --implicit-check-not=inner
+
+## 4. Non-CS vtable type samples (extbinary serializes all type counts).
+# RUN: llvm-profgen --format=extbinary --extbinary-write-vtable-type-prof \
+# RUN:   --perfscript=%t/lbr.perfscript \
+# RUN:   --data-access-perftrace=%t/dap.perftrace --pid=1234 \
+# RUN:   --ignore-stack-samples --use-dwarf-correlation \
+# RUN:   --profile-summary-cold-count=0 \
+# RUN:   --binary=%t/dwarf-line-zero.exe --output=%t/vtable.prof
+# RUN: llvm-profdata show --sample --function=leaf_zero %t/vtable.prof \
+# RUN:   | FileCheck %s --check-prefix=VTABLE --implicit-check-not=65516
+
+## 5. CS DWARF profile preserves TotalSamples and truncates invalid callsites.
+# RUN: llvm-profgen --format=text --perfscript=%t/cs.perfscript \
+# RUN:   --profile-summary-cold-count=0 --csspgo-preinliner=0 \
+# RUN:   --gen-cs-nested-profile=0 \
+# RUN:   --binary=%t/dwarf-line-zero.exe --output=%t/cs.prof
+# RUN: FileCheck %s --input-file=%t/cs.prof --check-prefix=CS \
+# RUN:   --implicit-check-not=65516 --implicit-check-not=65336 \
+# RUN:   --implicit-check-not=inner --implicit-check-not="leaf_zero:"
+
+## 6. CS pre-inliner context size tracking with leaf/intermediate Line == 0.
+# RUN: llvm-profgen --format=text --perfscript=%t/cs.perfscript \
+# RUN:   --profile-summary-cold-count=0 --csspgo-preinliner=1 \
+# RUN:   --gen-cs-nested-profile=0 \
+# RUN:   --binary=%t/dwarf-line-zero.exe --output=%t/cs-preinl.prof
+# RUN: FileCheck %s --input-file=%t/cs-preinl.prof --check-prefix=CS-PREINL \
+# RUN:   --implicit-check-not=65516 --implicit-check-not=65336 \
+# RUN:   --implicit-check-not=inner --implicit-check-not="leaf_zero:"
+
+# DISASM-DWARF:      <callee>:
+# DISASM-DWARF-NEXT: 401000: nop callee:0{{$}}
+# DISASM-DWARF-NEXT: 401001: nop callee:1{{$}}
+# DISASM-DWARF-NEXT: 401002: retq callee:2{{$}}
+# DISASM-DWARF:      <leaf_zero>:
+# DISASM-DWARF-NEXT: 401010: nop leaf_zero{{$}}
+# DISASM-DWARF-NEXT: 401011: nop leaf_zero:2{{$}}
+# DISASM-DWARF-NEXT: 401012: nop leaf_zero{{$}}
+# DISASM-DWARF-NEXT: 401013: callq {{.*}} leaf_zero{{$}}
+# DISASM-DWARF-NEXT: 401018: nop leaf_zero:4{{$}}
+# DISASM-DWARF-NEXT: 401019: nop leaf_zero:4{{$}}
+# DISASM-DWARF-NEXT: 40101a: retq leaf_zero:4{{$}}
+# DISASM-DWARF:      <start_zero>:
+# DISASM-DWARF-NEXT: 401020: nop start_zero{{$}}
+# DISASM-DWARF-NEXT: 401021: nop start_zero{{$}}
+# DISASM-DWARF-NEXT: 401022: retq start_zero{{$}}
+# DISASM-DWARF:      <outer>:
+# DISASM-DWARF-NEXT: 401030: nop outer:1{{$}}
+# DISASM-DWARF-NEXT: 401031: nop mid:3 @ outer:2{{$}}
+# DISASM-DWARF-NEXT: 401032: nop mid @ outer:2{{$}}
+# DISASM-DWARF-NEXT: 401033: nop outer:4{{$}}
+# DISASM-DWARF-NEXT: 401034: jne {{.*}} outer:4{{$}}
+# DISASM-DWARF-NEXT: 401036: retq outer:4{{$}}
+# DISASM-DWARF:      <neg_offset>:
+# DISASM-DWARF-NEXT: 401040: nop neg_offset:0{{$}}
+# DISASM-DWARF-NEXT: 401041: nop neg_offset:65531{{$}}
+# DISASM-DWARF-NEXT: 401042: retq neg_offset:1{{$}}
+# DISASM-DWARF:      <probe_func>:
+# DISASM-DWARF-NEXT: 401050: nop probe_func{{$}}
+# DISASM-DWARF-NEXT: 401051: nop probe_func:1{{$}}
+# DISASM-DWARF-NEXT: 401052: retq probe_func:1{{$}}
+
+# DISASM-PROBE:      <probe_func>:
+# DISASM-PROBE-NEXT: 401050: nop probe_func:7{{$}}
+
+# NONCS:      leaf_zero:100:0
+# NONCS-NEXT:  2: 10
+# NONCS-NEXT:  4: 10
+# NONCS-NEXT: outer:70:0
+# NONCS-NEXT:  1: 10
+# NONCS-NEXT:  4: 10
+# NONCS-NEXT:  2: mid:20
+# NONCS-NEXT:   3: 10
+# NONCS-NEXT: callee:30:7
+# NONCS-NEXT:  0: 10
+# NONCS-NEXT:  1: 10
+# NONCS-NEXT:  2: 10
+# NONCS-NEXT: neg_offset:30:0
+# NONCS-NEXT:  0: 10
+# NONCS-NEXT:  1: 10
+# NONCS-NEXT:  65531: 10
+# NONCS-NEXT: start_zero:30:0
+
+# VTABLE:      Function: leaf_zero: 11, 1, 2 sampled lines
+# VTABLE-NEXT: Samples collected in the function's body {
+# VTABLE-NEXT:   2: 1
+# VTABLE-NEXT:   2: vtables: _ZTV3Foo:3
+# VTABLE-NEXT:   4: 1
+# VTABLE-NEXT: }
+
+# CS:      [leaf_zero]:4:1
+# CS-NEXT:  2: 1
+# CS-NEXT: [outer]:4:2
+# CS-NEXT:  1: 1
+# CS-NEXT:  2: 1 mid:1
+# CS-NEXT:  4: 2 outer:2
+# CS-NEXT: [callee]:3:1
+# CS-NEXT:  0: 1
+# CS-NEXT:  1: 1
+# CS-NEXT:  2: 1
+# CS-NEXT: [outer:2 @ mid]:2:0
+# CS-NEXT:  3: 1
+# CS-NEXT:  !Attributes: 1
+
+# CS-PREINL: [leaf_zero]:4:1
+# CS-PREINL: [callee]:3:1
+# CS-PREINL: [outer:2 @ mid]:2:0
+
+#--- binary.yaml
+--- !ELF
+FileHeader:
+  Class:   ELFCLASS64
+  Data:    ELFDATA2LSB
+  Type:    ET_EXEC
+  Machine: EM_X86_64
+  Entry:   0x401000
+ProgramHeaders:
+  - Type:     PT_LOAD
+    Flags:    [ PF_X, PF_R ]
+    VAddr:    0x401000
+    Offset:   0x1000
+    Align:    0x1000
+    FirstSec: .text
+    LastSec:  .text
+  - Type:     PT_LOAD
+    Flags:    [ PF_R ]
+    VAddr:    0x402000
+    Offset:   0x2000
+    Align:    0x1000
+    FirstSec: .rodata
+    LastSec:  .rodata
+Sections:
+  - Name:         .text
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:      0x401000
+    Offset:       0x1000
+    AddressAlign: 0x10
+    ## 401000 callee     (3B): nop; nop; retq
+    ## 401003..40100f    (13B padding)
+    ## 401010 leaf_zero  (11B): nop; nop; nop; callq 0x401000; nop; nop; retq
+    ## 40101b..40101f    (5B padding)
+    ## 401020 start_zero (3B): nop; nop; retq
+    ## 401023..40102f    (13B padding)
+    ## 401030 outer      (7B): nop; nop; nop; nop; jne 0x401030; retq
+    ## 401037..40103f    (9B padding)
+    ## 401040 neg_offset (3B): nop; nop; retq
+    ## 401043..40104f    (13B padding)
+    ## 401050 probe_func (3B): nop; nop; retq
+    Content: 9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC909090E8E8FFFFFF9090C3CCCCCCCCCC9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC9090909075FAC3CCCCCCCCCCCCCCCCCC9090C3CCCCCCCCCCCCCCCCCCCCCCCCCC9090C3
+  - Name:         .rodata
+    Type:         SHT_PROGBITS
+    Flags:        [ SHF_ALLOC ]
+    Address:      0x402000
+    Offset:       0x2000
+    AddressAlign: 0x10
+    Content:      '00000000000000000000000000000000'
+Symbols:
+  - Name:    callee
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x401000
+    Size:    0x3
+  - Name:    leaf_zero
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x401010
+    Size:    0xB
+  - Name:    start_zero
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x401020
+    Size:    0x3
+  - Name:    outer
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x401030
+    Size:    0x7
+  - Name:    neg_offset
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x401040
+    Size:    0x3
+  - Name:    probe_func
+    Type:    STT_FUNC
+    Section: .text
+    Binding: STB_GLOBAL
+    Value:   0x401050
+    Size:    0x3
+  - Name:    _ZTV3Foo
+    Type:    STT_OBJECT
+    Section: .rodata
+    Binding: STB_GLOBAL
+    Value:   0x402000
+    Size:    0x10
+DWARF:
+  debug_abbrev:
+    - Table:
+        - Code:     1
+          Tag:      DW_TAG_compile_unit
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_stmt_list
+              Form:      DW_FORM_sec_offset
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+        - Code:     2
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_decl_file
+              Form:      DW_FORM_data1
+            - Attribute: DW_AT_decl_line
+              Form:      DW_FORM_data2
+            - Attribute: DW_AT_inline
+              Form:      DW_FORM_data1
+        - Code:     3
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_decl_file
+              Form:      DW_FORM_data1
+            - Attribute: DW_AT_decl_line
+              Form:      DW_FORM_data2
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+        - Code:     4
+          Tag:      DW_TAG_subprogram
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_name
+              Form:      DW_FORM_string
+            - Attribute: DW_AT_decl_file
+              Form:      DW_FORM_data1
+            - Attribute: DW_AT_decl_line
+              Form:      DW_FORM_data2
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+        - Code:     5
+          Tag:      DW_TAG_inlined_subroutine
+          Children: DW_CHILDREN_yes
+          Attributes:
+            - Attribute: DW_AT_abstract_origin
+              Form:      DW_FORM_ref4
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+            - Attribute: DW_AT_call_file
+              Form:      DW_FORM_data1
+            - Attribute: DW_AT_call_line
+              Form:      DW_FORM_data2
+        - Code:     6
+          Tag:      DW_TAG_inlined_subroutine
+          Children: DW_CHILDREN_no
+          Attributes:
+            - Attribute: DW_AT_abstract_origin
+              Form:      DW_FORM_ref4
+            - Attribute: DW_AT_low_pc
+              Form:      DW_FORM_addr
+            - Attribute: DW_AT_high_pc
+              Form:      DW_FORM_data4
+            - Attribute: DW_AT_call_file
+              Form:      DW_FORM_data1
+            - Attribute: DW_AT_call_line
+              Form:      DW_FORM_data2
+  debug_info:
+    - Version:  4
+      AddrSize: 8
+      Entries:
+        - AbbrCode: 1
+          Values:
+            - CStr:  test.c
+            - Value: 0x0
+            - Value: 0x401000
+            - Value: 0x53
+        ## Abstract subprograms at fixed CU-relative offsets 0x23 (mid) and 0x2c (inner).
+        - AbbrCode: 2
+          Values:
+            - CStr:  mid
+            - Value: 1
+            - Value: 200
+            - Value: 1
+        - AbbrCode: 2
+          Values:
+            - CStr:  inner
+            - Value: 1
+            - Value: 300
+            - Value: 1
+        ## Concrete subprograms.
+        - AbbrCode: 3
+          Values:
+            - CStr:  callee
+            - Value: 1
+            - Value: 10
+            - Value: 0x401000
+            - Value: 0x3
+        - AbbrCode: 3
+          Values:
+            - CStr:  leaf_zero
+            - Value: 1
+            - Value: 20
+            - Value: 0x401010
+            - Value: 0xB
+        - AbbrCode: 3
+          Values:
+            - CStr:  start_zero
+            - Value: 1
+            - Value: 0
+            - Value: 0x401020
+            - Value: 0x3
+        - AbbrCode: 4
+          Values:
+            - CStr:  outer
+            - Value: 1
+            - Value: 100
+            - Value: 0x401030
+            - Value: 0x7
+        - AbbrCode: 5
+          Values:
+            - Value: 0x23
+            - Value: 0x401031
+            - Value: 0x2
+            - Value: 1
+            - Value: 102
+        - AbbrCode: 6
+          Values:
+            - Value: 0x2C
+            - Value: 0x401032
+            - Value: 0x1
+            - Value: 1
+            - Value: 0
+        - AbbrCode: 0
+        - AbbrCode: 0
+        - AbbrCode: 3
+          Values:
+            - CStr:  neg_offset
+            - Value: 1
+            - Value: 10
+            - Value: 0x401040
+            - Value: 0x3
+        - AbbrCode: 3
+          Values:
+            - CStr:  probe_func
+            - Value: 1
+            - Value: 40
+            - Value: 0x401050
+            - Value: 0x3
+        - AbbrCode: 0
+  debug_line:
+    - Version:               4
+      MinInstLength:         1
+      MaxOpsPerInst:         1
+      DefaultIsStmt:         1
+      LineBase:              251
+      LineRange:             14
+      OpcodeBase:            13
+      StandardOpcodeLengths: [ 0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1 ]
+      Files:
+        - Name:    test.c
+          DirIdx:  0
+          ModTime: 0
+          Length:  0
+      Opcodes:
+        ## callee: 401000 -> line 10, 401001 -> line 11, 401002 -> line 12
+        - Opcode:    DW_LNS_extended_op
+          ExtLen:    9
+          SubOpcode: DW_LNE_set_address
+          Data:      0x401000
+        - Opcode:    DW_LNS_advance_line
+          SData:     9
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     1
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     1
+        - Opcode:    DW_LNS_copy
+        ## leaf_zero: 401010 -> line 0, 401011 -> line 22, 401012..401017 -> line 0, 401018..401019 -> line 24
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0xE
+        - Opcode:    DW_LNS_advance_line
+          SData:     -12
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     22
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     -22
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      6
+        - Opcode:    DW_LNS_advance_line
+          SData:     24
+        - Opcode:    DW_LNS_copy
+        ## start_zero: 401020 -> line 5, 401021..401022 -> line 6
+        - Opcode:    DW_LNS_advance_pc
+          Data:      8
+        - Opcode:    DW_LNS_advance_line
+          SData:     -19
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     1
+        - Opcode:    DW_LNS_copy
+        ## outer: 401030 -> line 101, 401031 (mid) -> line 203, 401032 (mid->inner) -> line 305, 401033..401034 -> line 104
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0xF
+        - Opcode:    DW_LNS_advance_line
+          SData:     95
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     102
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     102
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     -201
+        - Opcode:    DW_LNS_copy
+        ## neg_offset: 401040 -> line 10, 401041 -> line 5 (offset 65531), 401042 -> line 11
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0xD
+        - Opcode:    DW_LNS_advance_line
+          SData:     -94
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     -5
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     6
+        - Opcode:    DW_LNS_copy
+        ## probe_func: 401050 -> line 0 with probe index 7 ((7 << 3) | 0x7 = 0x3F), 401051..401052 -> line 41
+        - Opcode:    DW_LNS_advance_pc
+          Data:      0xE
+        - Opcode:    DW_LNS_advance_line
+          SData:     -11
+        - Opcode:    DW_LNS_extended_op
+          ExtLen:    2
+          SubOpcode: DW_LNE_set_discriminator
+          Data:      0x3F
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      1
+        - Opcode:    DW_LNS_advance_line
+          SData:     41
+        - Opcode:    DW_LNS_copy
+        - Opcode:    DW_LNS_advance_pc
+          Data:      2
+        - Opcode:    DW_LNS_extended_op
+          ExtLen:    1
+          SubOpcode: DW_LNE_end_sequence
+
+#--- noncs.raw.prof
+5
+401000-401002:10
+401011-40101a:10
+401020-401022:10
+401030-401036:10
+401040-401042:10
+1
+401013->401000:7
+#--- lbr.perfscript
+PERF_RECORD_MMAP2 1234/1234: [0x401000(0x1000) @ 0x1000 00:00 0 0]: r-xp /tmp/dwarf-line-zero.exe
+           40101a 0x40101a/0x70000000/P/-/-/0  0x401002/0x401018/P/-/-/0  0x401013/0x401000/P/-/-/0  0x70000000/0x401010/P/-/-/0
+
+#--- dap.perftrace
+0 0x100 [0x88]: PERF_RECORD_MMAP2 1234/1234: [0x401000(0x1000) @ 0x1000 00:00 0 0]: r-xp /tmp/dwarf-line-zero.exe
+0 0x188 [0x88]: PERF_RECORD_MMAP2 1234/1234: [0x402000(0x1000) @ 0x2000 00:00 0 0]: r--p /tmp/dwarf-line-zero.exe
+1000 0x200 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401011 period: 1 addr: 0x402000
+1001 0x260 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401011 period: 1 addr: 0x402000
+1002 0x2c0 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401011 period: 1 addr: 0x402000
+1003 0x320 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401012 period: 1 addr: 0x402000
+1004 0x380 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401012 period: 1 addr: 0x402000
+1005 0x3e0 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401012 period: 1 addr: 0x402000
+1006 0x440 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401012 period: 1 addr: 0x402000
+1007 0x4a0 [0x60]: PERF_RECORD_SAMPLE(IP, 0x4002): 1234/1234: 0x401012 period: 1 addr: 0x402000
+
+#--- cs.perfscript
+PERF_RECORD_MMAP2 1234/1234: [0x401000(0x1000) @ 0x1000 00:00 0 0]: r-xp /tmp/dwarf-line-zero.exe
+
+	          401018
+ 0x401002/0x401018/P/-/-/0  0x401013/0x401000/P/-/-/0  0x70000000/0x401010/P/-/-/0
+
+	          401033
+ 0x401034/0x401030/P/-/-/0  0x401034/0x401030/P/-/-/0

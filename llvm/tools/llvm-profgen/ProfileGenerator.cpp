@@ -716,17 +716,19 @@ void ProfileGenerator::populateBodySamplesForAllFunctions(
       continue;
 
     do {
-      const SampleContextFrameVector FrameVec =
+      const FrameLocationStack FrameStack =
           Binary->getFrameLocationStack(IP.Address);
-      if (!FrameVec.empty()) {
+      if (!FrameStack.Frames.empty() &&
+          (FrameStack.HasValidLeafLoc || Count > 0)) {
         // FIXME: As accumulating total count per instruction caused some
         // regression, we changed to accumulate total count per byte as a
         // workaround. Tuning hotness threshold on the compiler side might be
         // necessary in the future.
         FunctionSamples &FunctionProfile = getLeafProfileAndAddTotalSamples(
-            FrameVec, Count * Binary->getInstSize(IP.Address));
-        updateBodySamplesforFunctionProfile(FunctionProfile, FrameVec.back(),
-                                            Count);
+            FrameStack.Frames, Count * Binary->getInstSize(IP.Address));
+        if (FrameStack.HasValidLeafLoc)
+          updateBodySamplesforFunctionProfile(FunctionProfile,
+                                              FrameStack.Frames.back(), Count);
       }
     } while (IP.advance() && IP.Address <= RangeEnd);
   }
@@ -765,14 +767,16 @@ void ProfileGenerator::populateBoundarySamplesForAllFunctions(
     if (CalleeName.size() == 0)
       continue;
     // Record called target sample and its count.
-    const SampleContextFrameVector &FrameVec =
+    const FrameLocationStack &FrameStack =
         Binary->getCachedFrameLocationStack(SourceAddress);
-    if (!FrameVec.empty()) {
+    if (FrameStack.HasValidLeafLoc) {
+      assert(!FrameStack.Frames.empty() &&
+             "Valid leaf location requires non-empty frame stack");
       FunctionSamples &FunctionProfile =
-          getLeafProfileAndAddTotalSamples(FrameVec, 0);
+          getLeafProfileAndAddTotalSamples(FrameStack.Frames, 0);
       FunctionProfile.addCalledTargetSamples(
-          FrameVec.back().Location.LineOffset,
-          getBaseDiscriminator(FrameVec.back().Location.Discriminator),
+          FrameStack.Frames.back().Location.LineOffset,
+          getBaseDiscriminator(FrameStack.Frames.back().Location.Discriminator),
           FunctionId(CalleeName), Count);
     }
     // Add head samples for callee.
@@ -788,15 +792,17 @@ void ProfileGenerator::populateTypeSamplesForAllFunctions(
   // stack, and add the vtable counters to the function samples.
   for (const auto &[IpData, Count] : VTableAccessSamples) {
     uint64_t InstAddr = IpData.first;
-    const SampleContextFrameVector &FrameVec =
+    const FrameLocationStack &FrameStack =
         Binary->getCachedFrameLocationStack(InstAddr,
                                             /* UseProbeDiscriminator= */ false);
-    if (!FrameVec.empty()) {
+    if (FrameStack.HasValidLeafLoc) {
+      assert(!FrameStack.Frames.empty() &&
+             "Valid leaf location requires non-empty frame stack");
       FunctionSamples &FunctionProfile =
-          getLeafProfileAndAddTotalSamples(FrameVec, /* Count= */ 0);
-      LineLocation Loc(
-          FrameVec.back().Location.LineOffset,
-          getBaseDiscriminator(FrameVec.back().Location.Discriminator));
+          getLeafProfileAndAddTotalSamples(FrameStack.Frames, /* Count= */ 0);
+      LineLocation Loc(FrameStack.Frames.back().Location.LineOffset,
+                       getBaseDiscriminator(
+                           FrameStack.Frames.back().Location.Discriminator));
       FunctionProfile.addTypeSamplesAt(Loc, FunctionId(IpData.second), Count);
     }
   }
@@ -1073,10 +1079,13 @@ void CSProfileGenerator::populateBodySamplesForFunction(
       continue;
 
     do {
-      auto LeafLoc = Binary->getInlineLeafFrameLoc(IP.Address);
-      if (LeafLoc) {
+      const FrameLocationStack &LocStack =
+          Binary->getCachedFrameLocationStack(IP.Address);
+      if (!LocStack.Frames.empty()) {
         // Recording body sample for this specific context
-        updateBodySamplesforFunctionProfile(FunctionProfile, *LeafLoc, Count);
+        if (LocStack.HasValidLeafLoc)
+          updateBodySamplesforFunctionProfile(FunctionProfile,
+                                              LocStack.Frames.back(), Count);
         FunctionProfile.addTotalSamples(Count);
       }
     } while (IP.advance() && IP.Address <= RangeEnd);
@@ -1109,6 +1118,10 @@ void CSProfileGenerator::populateBoundarySamplesForFunction(
             Count);
         // Record head sample for called target(callee)
         CalleeCallSite = LeafLoc->Location;
+      } else {
+        // Drop the invalid callsite context and attribute head samples to the
+        // top-level callee context, matching getExpandedContext().
+        CallerNode = &getRootContext();
       }
     }
 

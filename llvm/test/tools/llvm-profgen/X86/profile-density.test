@@ -5,8 +5,8 @@
 ; RUN: llvm-profgen --format=text --unsymbolized-profile=%S/Inputs/profile-density-cs.raw.prof --binary=%S/Inputs/inline-noprobe2.perfbin --output=%t5 --show-density -profile-density-threshold=1 -profile-density-cutoff-hot=800000  &> %t6
 ; RUN: FileCheck %s --input-file %t6 --check-prefix=CHECK-DENSITY-CS-80
 
-;CHECK-DENSITY: Sample PGO is estimated to optimize better with 2.9x more samples. Please consider increasing sampling rate or profiling for longer duration to get more samples.
-;CHECK-DENSITY: Functions with density >= 3.5 account for 99.00% total sample counts.
+;CHECK-DENSITY: Sample PGO is estimated to optimize better with 2.7x more samples. Please consider increasing sampling rate or profiling for longer duration to get more samples.
+;CHECK-DENSITY: Functions with density >= 3.7 account for 99.00% total sample counts.
 
 ;CHECK-DENSITY-CS: Sample PGO is estimated to optimize better with 12.5x more samples. Please consider increasing sampling rate or profiling for longer duration to get more samples.
 ;CHECK-DENSITY-CS: Functions with density >= 800.1 account for 99.00% total sample counts.
