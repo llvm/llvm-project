@@ -42,8 +42,8 @@
 // RUN:   --gcc-toolchain=%S/Inputs/basic_csky_elf_tree 2>&1 | FileCheck -check-prefix=C-CSKY-ELF %s
 
 // C-CSKY-ELF-NOT: warning:
-// C-CSKY-ELF: "-internal-isystem" "{{.*}}/Inputs/basic_csky_elf_tree/lib/gcc/csky-elf-noneabiv2/6.3.0/../../..{{/|\\\\}}..{{/|\\\\}}csky-elf-noneabiv2{{/|\\\\}}include"
-// C-CSKY-ELF-SAME: "-internal-isystem" "{{.*}}/Inputs/basic_csky_elf_tree/lib/gcc/csky-elf-noneabiv2/6.3.0/../../..{{/|\\\\}}..{{/|\\\\}}csky-elf-noneabiv2{{/|\\\\}}sys-include"
+// C-CSKY-ELF: "-internal-isystem" "{{.*}}/Inputs/basic_csky_elf_tree/lib/gcc/csky-elf-noneabiv2/6.3.0/../../..{{/|\\\\}}..{{/|\\\\}}csky-elf-noneabiv2{{/|\\\\}}sys-include"
+// C-CSKY-ELF-SAME: "-internal-isystem" "{{.*}}/Inputs/basic_csky_elf_tree/lib/gcc/csky-elf-noneabiv2/6.3.0/../../..{{/|\\\\}}..{{/|\\\\}}csky-elf-noneabiv2{{/|\\\\}}include"
 // C-CSKY-ELF: "{{.*}}/Inputs/basic_csky_elf_tree/lib/gcc/csky-elf-noneabiv2/6.3.0/../../..{{/|\\\\}}..{{/|\\\\}}csky-elf-noneabiv2/bin{{/|\\\\}}ld"
 // C-CSKY-ELF-NOT: "--sysroot=
 // C-CSKY-ELF-SAME: "-Bstatic" "-m" "cskyelf"
@@ -80,3 +80,13 @@
 // C-CSKY-ELF-RTLIB-NONE-NOT: "-lgcc"
 // C-CSKY-ELF-RTLIB-NONE-NOT: crtend
 // C-CSKY-ELF-RTLIB-NONE-SAME: "{{.*}}crtn.o"
+
+// Without a GCC toolchain, the GCC header layout and libnosys/libsemi are not
+// used.
+// RUN: %clang -### %s -fuse-ld=ld --target=csky-unknown-elf --rtlib=platform \
+// RUN:   --sysroot=%S/Inputs/basic_csky_elf_tree/csky-elf-noneabiv2 2>&1 \
+// RUN:   | FileCheck -check-prefix=C-CSKY-ELF-NOGCC %s
+// C-CSKY-ELF-NOGCC-NOT: sys-include
+// C-CSKY-ELF-NOGCC: "-internal-isystem" "{{.*}}/Inputs/basic_csky_elf_tree/csky-elf-noneabiv2{{/|\\\\}}include"
+// C-CSKY-ELF-NOGCC-NOT: sys-include
+// C-CSKY-ELF-NOGCC: "-lc" "--end-group"
