@@ -17,6 +17,7 @@
 #include "InstrumentationOptions.h"
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
 #include "llvm/ADT/StringExtras.h"
@@ -39,6 +40,7 @@
 #include "llvm/Transforms/Utils/Instrumentation.h"
 #include "llvm/Transforms/Utils/Local.h"
 #include "llvm/Transforms/Utils/ModuleUtils.h"
+#include "llvm/Transforms/Utils/SSAUpdater.h"
 
 #include <cstdint>
 
@@ -514,6 +516,11 @@ private:
   Value *handleCallBase(CallBase &Call, Type *VT, Type *ExtendedVT,
                         const TargetLibraryInfo &TLI,
                         const ValueToShadowMap &Map, IRBuilder<> &Builder);
+  void splitCallBrEdges(CallBrInst &CallBr);
+  Value *handleCallBr(CallBrInst &CallBr, Type *VT, Type *ExtendedVT,
+                      const TargetLibraryInfo &TLI,
+                      const ValueToShadowMap &Map);
+  void resolveCallBrShadows();
   Value *maybeHandleKnownCallBase(CallBase &Call, Type *VT, Type *ExtendedVT,
                                   const TargetLibraryInfo &TLI,
                                   const ValueToShadowMap &Map,
@@ -557,6 +564,15 @@ private:
   GlobalValue *NsanShadowArgsPtr = nullptr;
 
   std::optional<Regex> CheckFunctionsFilter;
+
+  // Shadow of a `callbr` result, computed separately on each outgoing edge of
+  // the `callbr`. Until `resolveCallBrShadows()` runs, users refer to
+  // `Placeholder`, a detached instruction standing for the merged shadow.
+  struct CallBrShadow {
+    Instruction *Placeholder;
+    SmallVector<std::pair<BasicBlock *, Value *>, 2> EdgeShadows;
+  };
+  SmallVector<CallBrShadow, 0> CallBrShadows;
 };
 } // end anonymous namespace
 
@@ -1627,6 +1643,63 @@ Value *NumericalStabilitySanitizer::handleCallBase(CallBase &Call, Type *VT,
   return Shadow;
 }
 
+// Splits all the outgoing edges of a callbr (e.g. an `asm goto`) producing a
+// floating-point value. This must happen before any shadow phi is created, as
+// splitting an edge updates the phis of the successors.
+//
+// Unlike an invoke, the outputs of a callbr are available in the fallthrough
+// block and in all the indirect blocks, so there is no single place where the
+// shadow can be computed such that it dominates all the uses. Instead,
+// `handleCallBr()` computes the shadow in the new block of each edge.
+void NumericalStabilitySanitizer::splitCallBrEdges(CallBrInst &CallBr) {
+  // A successor can appear several times in the callbr; give it a single edge
+  // block.
+  SmallDenseMap<BasicBlock *, BasicBlock *, 4> EdgeBlocks;
+  for (unsigned Idx = 0, E = CallBr.getNumSuccessors(); Idx != E; ++Idx) {
+    BasicBlock *&EdgeBB = EdgeBlocks[CallBr.getSuccessor(Idx)];
+    EdgeBB = SplitMultiBrEdge(CallBr.getParent(), CallBr.getSuccessor(Idx), Idx,
+                              EdgeBB);
+  }
+}
+
+// Handle a callbr producing a floating-point value, whose edges have been split
+// by `splitCallBrEdges()`. Returns a placeholder for the shadow, which
+// `resolveCallBrShadows()` later replaces by the merged value of the per-edge
+// shadows.
+Value *NumericalStabilitySanitizer::handleCallBr(CallBrInst &CallBr, Type *VT,
+                                                 Type *ExtendedVT,
+                                                 const TargetLibraryInfo &TLI,
+                                                 const ValueToShadowMap &Map) {
+  CallBrShadow &Shadow = CallBrShadows.emplace_back();
+  Shadow.Placeholder = new FreezeInst(PoisonValue::get(ExtendedVT));
+
+  SmallPtrSet<BasicBlock *, 4> Visited;
+  for (BasicBlock *EdgeBB : successors(&CallBr)) {
+    if (!Visited.insert(EdgeBB).second)
+      continue;
+    IRBuilder<> Builder(EdgeBB->getTerminator());
+    Builder.SetCurrentDebugLocation(CallBr.getDebugLoc());
+    Shadow.EdgeShadows.emplace_back(
+        EdgeBB, handleCallBase(CallBr, VT, ExtendedVT, TLI, Map, Builder));
+  }
+  return Shadow.Placeholder;
+}
+
+// Replaces the placeholders created by `handleCallBr()` with the values merged
+// from the per-edge shadows.
+void NumericalStabilitySanitizer::resolveCallBrShadows() {
+  for (CallBrShadow &Shadow : CallBrShadows) {
+    SSAUpdater Updater;
+    Updater.Initialize(Shadow.Placeholder->getType(), "nsan.shadow");
+    for (auto [EdgeBB, EdgeShadow] : Shadow.EdgeShadows)
+      Updater.AddAvailableValue(EdgeBB, EdgeShadow);
+    for (Use &U : make_early_inc_range(Shadow.Placeholder->uses()))
+      Updater.RewriteUse(U);
+    Shadow.Placeholder->deleteValue();
+  }
+  CallBrShadows.clear();
+}
+
 // Creates a shadow value for the given FT value. At that point all operands are
 // guaranteed to be available.
 Value *NumericalStabilitySanitizer::createShadowValueWithOperandsAvailable(
@@ -1663,6 +1736,9 @@ Value *NumericalStabilitySanitizer::createShadowValueWithOperandsAvailable(
     NewBB->replaceSuccessorsPhiUsesWith(InvokeBB, NewBB);
     return Shadow;
   }
+
+  if (auto *CallBr = dyn_cast<CallBrInst>(&Inst))
+    return handleCallBr(*CallBr, VT, ExtendedVT, TLI, Map);
 
   IRBuilder<> Builder(Inst.getNextNode());
   Builder.SetCurrentDebugLocation(Inst.getDebugLoc());
@@ -2084,6 +2160,16 @@ bool NumericalStabilitySanitizer::sanitizeFunction(
   // Calls of known math functions (sin, cos, exp, ...) are duplicated to call
   // their overload on the shadow type.
 
+  // Split the edges of the callbrs producing FT values first, as this updates
+  // the phis.
+  SmallVector<CallBrInst *, 2> FTCallBrs;
+  for (BasicBlock &BB : F)
+    if (auto *CallBr = dyn_cast<CallBrInst>(BB.getTerminator()))
+      if (Config.getExtendedFPType(CallBr->getType()))
+        FTCallBrs.push_back(CallBr);
+  for (CallBrInst *CallBr : FTCallBrs)
+    splitCallBrEdges(*CallBr);
+
   // Collect all instructions before processing, as creating shadow values
   // creates new instructions inside the function.
   std::vector<Instruction *> OriginalInstructions;
@@ -2132,6 +2218,8 @@ bool NumericalStabilitySanitizer::sanitizeFunction(
       ShadowPhi->addIncoming(Shadow, IncomingBB);
     }
   }
+
+  resolveCallBrShadows();
 
   return !ValueToShadow.empty();
 }
