@@ -10,6 +10,7 @@
 #include "llvm/ADT/FloatingPointMode.h"
 #include "llvm/Analysis/AssumptionCache.h"
 #include "llvm/Analysis/FloatingPointPredicateUtils.h"
+#include "llvm/Analysis/InstSimplifyFolder.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/IR/ConstantRange.h"
 #include "llvm/IR/Dominators.h"
@@ -20,6 +21,7 @@
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/Verifier.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
@@ -1139,6 +1141,84 @@ TEST_F(ValueTrackingTest, programUndefinedIfPoisonSelect) {
   // If A is poison, B is also poison, and therefore C is poison regardless of
   // the value of %Cond.
   EXPECT_EQ(programUndefinedIfPoison(A), true);
+}
+
+TEST_F(ValueTrackingTest, programUndefinedIfPoisonUnfinishedBlock) {
+  M = std::make_unique<Module>("UnfinishedBlockModule", Context);
+  Type *VoidTy = Type::getVoidTy(Context);
+  Type *Int32Ty = Type::getInt32Ty(Context);
+  PointerType *PtrTy = PointerType::getUnqual(Context);
+  FunctionType *FTy = FunctionType::get(VoidTy, {PtrTy}, /*isVarArg=*/false);
+  Function *Fn = Function::Create(FTy, Function::ExternalLinkage, "test", *M);
+  Argument *Ptr = Fn->getArg(0);
+
+  BasicBlock *EntryBB = BasicBlock::Create(Context, "entry", Fn);
+  IRBuilder<> Builder(EntryBB);
+  LoadInst *Val = Builder.CreateLoad(Int32Ty, Ptr, "val");
+  Value *Inc = Builder.CreateAdd(Val, Builder.getInt32(1), "inc");
+
+  // EntryBB has no terminator yet: scanning stops cleanly at the end of the
+  // block without querying successors.
+  EXPECT_FALSE(programUndefinedIfPoison(Val));
+  EXPECT_FALSE(isGuaranteedNotToBePoison(Val));
+
+  // Immediate UB already present in the unfinished block is still proved.
+  Builder.CreateUDiv(Builder.getInt32(1), Inc);
+  EXPECT_TRUE(programUndefinedIfPoison(Val));
+  EXPECT_TRUE(isGuaranteedNotToBePoison(Val));
+
+  // Stepping from a terminated predecessor into an unfinished single successor
+  // also stops cleanly once the unfinished successor has been scanned.
+  BasicBlock *SuccBB = BasicBlock::Create(Context, "succ", Fn);
+  LoadInst *PredVal = Builder.CreateLoad(Int32Ty, Ptr, "pred.val");
+  Builder.CreateBr(SuccBB);
+
+  Builder.SetInsertPoint(SuccBB);
+  Value *SuccInc = Builder.CreateAdd(PredVal, Builder.getInt32(1), "succ.inc");
+  EXPECT_FALSE(programUndefinedIfPoison(PredVal));
+
+  Builder.CreateUDiv(Builder.getInt32(1), SuccInc);
+  EXPECT_TRUE(programUndefinedIfPoison(PredVal));
+
+  Builder.CreateRetVoid();
+  EXPECT_FALSE(verifyModule(*M));
+}
+
+TEST_F(ValueTrackingTest, InstSimplifyFolderUnfinishedBlock) {
+  M = std::make_unique<Module>("InstSimplifyUnfinishedModule", Context);
+  Type *VoidTy = Type::getVoidTy(Context);
+  Type *Int32Ty = Type::getInt32Ty(Context);
+  PointerType *PtrTy = PointerType::getUnqual(Context);
+  FunctionType *FTy =
+      FunctionType::get(VoidTy, {Int32Ty, PtrTy}, /*isVarArg=*/false);
+  Function *Fn = Function::Create(FTy, Function::ExternalLinkage, "test", *M);
+  Argument *X = Fn->getArg(0);
+  X->addAttr(Attribute::NoUndef);
+  Argument *Ptr = Fn->getArg(1);
+
+  BasicBlock *EntryBB = BasicBlock::Create(Context, "entry", Fn);
+  IRBuilder<InstSimplifyFolder> Builder(EntryBB,
+                                        InstSimplifyFolder(M->getDataLayout()));
+  ConstantInt *Zero = Builder.getInt32(0);
+  ConstantInt *One = Builder.getInt32(1);
+
+  // Folding `(X == 0) ? 0 : (X * Y) -> X * Y` queries `impliesPoison(Mul, X)`
+  // -> `isGuaranteedNotToBePoison(Y)` -> `programUndefinedIfPoison(Y)` while
+  // `EntryBB` still has no terminator.
+  LoadInst *Y = Builder.CreateLoad(Int32Ty, Ptr, "y");
+  Value *Cmp = Builder.CreateICmpEQ(X, Zero, "cmp");
+  Value *Mul = Builder.CreateMul(X, Y, "mul");
+  Value *SelBeforeUB = Builder.CreateSelect(Cmp, Zero, Mul, "sel");
+  EXPECT_TRUE(isa<SelectInst>(SelBeforeUB));
+
+  // Once `Y` is guaranteed non-poison within the unfinished block, the same
+  // fold succeeds before any terminator is emitted.
+  Builder.CreateUDiv(One, Y);
+  Value *SelAfterUB = Builder.CreateSelect(Cmp, Zero, Mul, "sel.folded");
+  EXPECT_EQ(SelAfterUB, Mul);
+
+  Builder.CreateRetVoid();
+  EXPECT_FALSE(verifyModule(*M));
 }
 
 TEST_F(ValueTrackingTest, programUndefinedIfUndefOrPoison) {

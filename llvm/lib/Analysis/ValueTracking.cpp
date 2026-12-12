@@ -7235,6 +7235,11 @@ static bool programUndefinedIfUndefOrPoison(const Value *V,
       }
     }
 
+    // IRBuilder with InstSimplifyFolder can query ValueTracking while
+    // constructing a basic block before its terminator has been emitted.
+    if (!BB->hasTerminator())
+      break;
+
     BB = BB->getSingleSuccessor();
     if (!BB || !Visited.insert(BB).second)
       break;
