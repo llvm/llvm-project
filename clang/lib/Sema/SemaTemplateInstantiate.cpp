@@ -3852,6 +3852,13 @@ bool Sema::InstantiateClassImpl(
   if (Instantiation->isChoice())
     BuildSafeCxxChoiceStorage(Instantiation);
 
+  // [Safe C++] A tuple's fields come from its element types, which no
+  // pattern can spell, so they are built for each specialization.
+  if (isSafeCxxTupleRecord(Instantiation))
+    BuildSafeCxxTupleFields(
+        cast<ClassTemplateSpecializationDecl>(Instantiation),
+        PointOfInstantiation, Fields);
+
   // Finish checking fields.
   ActOnFields(nullptr, Instantiation->getLocation(), Instantiation, Fields,
               SourceLocation(), SourceLocation(), ParsedAttributesView());

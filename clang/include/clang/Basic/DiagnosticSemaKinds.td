@@ -4321,6 +4321,12 @@ def err_safecxx_choice_payload_incomplete : Error<
   "choice alternative %0 has incomplete payload type %1">;
 def err_safecxx_choice_payload_abstract : Error<
   "choice alternative %0 has abstract payload type %1">;
+def err_safecxx_tuple_element_type : Error<
+  "tuple element %0 cannot have %select{void|function}1 type %2">;
+def err_safecxx_tuple_element_incomplete : Error<
+  "tuple element %0 has incomplete type %1">;
+def err_safecxx_tuple_element_abstract : Error<
+  "tuple element %0 has abstract type %1">;
 def err_safecxx_choice_alternative_expr : Error<
   "naming choice alternative %0 in an expression is not supported yet">;
 def err_safecxx_choice_alternative_uncalled : Error<

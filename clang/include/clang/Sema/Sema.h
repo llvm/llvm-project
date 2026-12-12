@@ -8988,6 +8988,31 @@ public:
   /// members, user-declared constructors, virtual functions).
   void CheckSafeCxxChoiceMembers(CXXRecordDecl *Choice);
 
+  /// Safe C++: the implicit class template `__safecxx_tuple<class... Ts>`
+  /// whose specializations are the tuple types. It is created in the
+  /// translation unit the first time a tuple type is formed (or found there,
+  /// when it came from a PCH or module).
+  ClassTemplateDecl *getSafeCxxTupleTemplate();
+
+  /// Safe C++: the tuple type `(T, U)` (or `(T, )`, `()`) with the parsed
+  /// element types \p Elements, which may be pack expansions.
+  TypeResult ActOnSafeCxxTupleType(SourceLocation LParenLoc,
+                                   ArrayRef<ParsedType> Elements,
+                                   SourceLocation RParenLoc);
+
+  /// Safe C++: the fields of the tuple type \p Tuple, a specialization of
+  /// the tuple template being defined: one public field per element, named
+  /// `0`, `1`, ..., located at \p PointOfInstantiation. An element must be
+  /// a complete, non-abstract object type or a reference.
+  void BuildSafeCxxTupleFields(ClassTemplateSpecializationDecl *Tuple,
+                               SourceLocation PointOfInstantiation,
+                               SmallVectorImpl<Decl *> &Fields);
+
+private:
+  ClassTemplateDecl *SafeCxxTupleTemplate = nullptr;
+
+public:
+
   /// Safe C++: constructs the choice that owns \p Alt from that alternative,
   /// initializing its payload by direct-list-initialization from \p Args
   /// ('C::a(args)', or '.a(args)' once its choice type is known). In a

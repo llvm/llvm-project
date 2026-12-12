@@ -1002,8 +1002,26 @@ ClassTemplateSpecializationDecl::CreateDeserialized(ASTContext &C,
       ClassTemplateSpecializationDecl(C, ClassTemplateSpecialization);
 }
 
+bool clang::isSafeCxxTupleTemplate(const TemplateDecl *TD) {
+  if (!TD || !TD->isImplicit() || !isa<ClassTemplateDecl>(TD) ||
+      !TD->getDeclContext()->isTranslationUnit())
+    return false;
+  const IdentifierInfo *II = TD->getIdentifier();
+  return II && II->getName() == SafeCxxTupleTemplateName;
+}
+
+bool clang::isSafeCxxTupleRecord(const Decl *D) {
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(D);
+  return Spec && !isa<ClassTemplatePartialSpecializationDecl>(Spec) &&
+         isSafeCxxTupleTemplate(Spec->getSpecializedTemplate());
+}
+
 void ClassTemplateSpecializationDecl::getNameForDiagnostic(
     raw_ostream &OS, const PrintingPolicy &Policy, bool Qualified) const {
+  if (isSafeCxxTupleRecord(this)) {
+    printSafeCxxTupleArguments(OS, getTemplateArgs().asArray(), Policy);
+    return;
+  }
   NamedDecl::getNameForDiagnostic(OS, Policy, Qualified);
 
   const auto *PS = dyn_cast<ClassTemplatePartialSpecializationDecl>(this);

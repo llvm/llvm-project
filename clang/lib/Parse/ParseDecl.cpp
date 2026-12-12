@@ -3533,6 +3533,13 @@ void Parser::ParseDeclarationSpecifiers(
       DS.Finish(Actions, Policy);
       return;
 
+    // Safe C++ tuple type, '(T, U)', before any other type specifier.
+    case tok::l_paren:
+      if (DS.hasTypeSpecifier() ||
+          !TryAnnotateSafeCxxTupleType(/*NoTypeYet=*/true))
+        goto DoneWithDeclSpec;
+      continue;
+
     // alignment-specifier
     case tok::kw__Alignas:
       diagnoseUseOfC11Keyword(Tok);
@@ -5949,6 +5956,10 @@ bool Parser::isDeclarationSpecifier(
     bool DisambiguatingWithExpression) {
   switch (Tok.getKind()) {
   default: return false;
+
+  // Safe C++ tuple type, '(T, U)'.
+  case tok::l_paren:
+    return TryAnnotateSafeCxxTupleType();
 
   // OpenCL 2.0 and later define this keyword.
   case tok::kw_pipe:

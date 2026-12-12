@@ -1612,6 +1612,14 @@ void TypePrinter::printTagType(const TagType *T, raw_ostream &OS) {
     return;
   }
 
+  if (isSafeCxxTupleRecord(D)) {
+    printSafeCxxTupleArguments(
+        OS, cast<ClassTemplateSpecializationDecl>(D)->getTemplateArgs().asArray(),
+        Policy);
+    spaceBeforePlaceHolder(OS);
+    return;
+  }
+
   bool PrintedKindDecoration = false;
   if (T->isCanonicalUnqualified()) {
     if (!Policy.SuppressTagKeyword && !D->getTypedefNameForAnonDecl()) {
@@ -1809,6 +1817,11 @@ void TypePrinter::printTemplateId(const TemplateSpecializationType *T,
 
   TemplateDecl *TD =
       T->getTemplateName().getAsTemplateDecl(/*IgnoreDeduced=*/true);
+  if (isSafeCxxTupleTemplate(TD)) {
+    printSafeCxxTupleArguments(OS, T->template_arguments(), Policy);
+    spaceBeforePlaceHolder(OS);
+    return;
+  }
   // FIXME: Null TD never exercised in test suite.
   if (FullyQualify && TD) {
     if (!Policy.SuppressScope)
@@ -2690,6 +2703,30 @@ void clang::printTemplateArgumentList(raw_ostream &OS,
                                       const PrintingPolicy &Policy,
                                       const TemplateParameterList *TPL) {
   printTemplateArgumentList(OS, Args.arguments(), Policy, TPL);
+}
+
+void clang::printSafeCxxTupleArguments(raw_ostream &OS,
+                                       ArrayRef<TemplateArgument> Args,
+                                       const PrintingPolicy &Policy) {
+  PrintingPolicy InnerPolicy = Policy;
+  InnerPolicy.SuppressScope = false;
+  unsigned Count = 0;
+  auto Print = [&](auto &Self, ArrayRef<TemplateArgument> List) -> void {
+    for (const TemplateArgument &Arg : List) {
+      if (Arg.getKind() == TemplateArgument::Pack) {
+        Self(Self, Arg.getPackAsArray());
+        continue;
+      }
+      if (Count++)
+        OS << ", ";
+      Arg.print(InnerPolicy, OS, /*IncludeType=*/false);
+    }
+  };
+  OS << '(';
+  Print(Print, Args);
+  if (Count == 1)
+    OS << ", ";
+  OS << ')';
 }
 
 void clang::printTemplateArgumentList(raw_ostream &OS,

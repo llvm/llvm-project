@@ -1682,9 +1682,154 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
 
     return TPResult::True;
   }
+
+  // Safe C++ tuple type, '(T, U)'.
+  case tok::l_paren:
+    if (TryAnnotateSafeCxxTupleType())
+      return isCXXDeclarationSpecifier(AllowImplicitTypename, BracedCastResult,
+                                       InvalidAsDeclSpec);
+    return TPResult::False;
+
   default:
     return TPResult::False;
   }
+}
+
+bool Parser::isSafeCxxTupleTypeAhead() {
+  assert(Tok.is(tok::l_paren) && "a tuple type begins with '('");
+
+  // A tuple type is '()' or has a comma directly inside its parentheses.
+  // Look for one without annotating anything first: the tentative parse
+  // below turns names into type annotations, which a declarator such as a
+  // constructor's '(Foo)(int)' must still see as identifiers.
+  if (NextToken().isNot(tok::r_paren)) {
+    unsigned Depth = 0;
+    bool SawComma = false;
+    for (unsigned I = 1;; ++I) {
+      const Token &T = GetLookAheadToken(I);
+      if (T.isOneOf(tok::l_paren, tok::l_square, tok::l_brace)) {
+        ++Depth;
+      } else if (T.isOneOf(tok::r_paren, tok::r_square, tok::r_brace)) {
+        if (Depth == 0)
+          break;
+        --Depth;
+      } else if (T.isOneOf(tok::semi, tok::eof)) {
+        return false;
+      } else if (T.is(tok::comma) && Depth == 0) {
+        SawComma = true;
+        break;
+      }
+    }
+    if (!SawComma)
+      return false;
+  }
+
+  RevertingTentativeParsingAction PA(*this);
+  ConsumeParen();
+  if (Tok.is(tok::r_paren))
+    return true; // '()'
+
+  for (unsigned Count = 1;; ++Count) {
+    // type-specifier-seq
+    TPResult TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
+    if (TPR == TPResult::False || TPR == TPResult::Error)
+      return false;
+    do {
+      if (TryConsumeDeclarationSpecifier() == TPResult::Error)
+        return false;
+      TPR = isCXXDeclarationSpecifier(ImplicitTypenameContext::No);
+      if (TPR == TPResult::Error)
+        return false;
+    } while (TPR != TPResult::False);
+
+    // abstract-declarator[opt] '...'[opt]
+    TPR = TryParseDeclarator(/*mayBeAbstract=*/true,
+                             /*mayHaveIdentifier=*/false);
+    if (TPR == TPResult::False || TPR == TPResult::Error)
+      return false;
+    TryConsumeToken(tok::ellipsis);
+
+    // '(T)' is a parenthesized type; a tuple needs a comma.
+    if (Tok.is(tok::r_paren))
+      return Count > 1;
+    if (!TryConsumeToken(tok::comma))
+      return false;
+    if (Tok.is(tok::r_paren))
+      return true; // '(T, )'
+  }
+}
+
+bool Parser::TryAnnotateSafeCxxTupleType(bool NoTypeYet) {
+  if (Tok.isNot(tok::l_paren) || !isSafeCxxBorrowCaret(Tok.getLocation()))
+    return false;
+
+  // Whether the token before the '(' can end a type specifier: an
+  // identifier or simple type keyword ('T (int, int)', 'int (int, int)'),
+  // or the last token of a template-id, decltype or tuple type ('>', ')').
+  // Annotation tokens are recorded by their last token, so lexing the
+  // source at PrevTokLocation classifies them too.
+  auto PrevMayEndType = [&] {
+    SourceManager &SM = PP.getSourceManager();
+    if (PrevTokLocation.isInvalid())
+      return false;
+    Token Prev;
+    if (Lexer::getRawToken(SM.getSpellingLoc(PrevTokLocation), Prev, SM,
+                           getLangOpts(), /*IgnoreWhiteSpace=*/true))
+      return false;
+    if (Prev.is(tok::raw_identifier)) {
+      IdentifierInfo *II = PP.getIdentifierInfo(Prev.getRawIdentifier());
+      Prev.setIdentifierInfo(II);
+      Prev.setKind(II->getTokenID());
+      return Prev.is(tok::identifier) ||
+             Prev.isOneOf(tok::kw_auto, tok::kw_operator) ||
+             Prev.isSimpleTypeSpecifier(getLangOpts());
+    }
+    return Prev.isOneOf(tok::greater, tok::greatergreater, tok::r_paren,
+                        tok::r_square);
+  };
+  if (!NoTypeYet && PrevMayEndType())
+    return false;
+  if (!isSafeCxxTupleTypeAhead())
+    return false;
+
+  SourceLocation StartLoc = Tok.getLocation();
+  BalancedDelimiterTracker Parens(*this, tok::l_paren);
+  Parens.consumeOpen();
+  SmallVector<ParsedType, 4> Elements;
+  bool Invalid = false;
+  while (Tok.isNot(tok::r_paren)) {
+    TypeResult Element = ParseTypeName();
+    if (Tok.is(tok::ellipsis)) {
+      SourceLocation EllipsisLoc = ConsumeToken();
+      if (Element.isUsable())
+        Element = Actions.ActOnPackExpansion(Element.get(), EllipsisLoc);
+    }
+    if (Element.isUsable())
+      Elements.push_back(Element.get());
+    else
+      Invalid = true;
+    if (!TryConsumeToken(tok::comma))
+      break;
+  }
+  Parens.consumeClose();
+  SourceLocation EndLoc = Parens.getCloseLocation();
+
+  TypeResult Tuple = true;
+  if (!Invalid)
+    Tuple = Actions.ActOnSafeCxxTupleType(Parens.getOpenLocation(), Elements,
+                                          EndLoc);
+
+  // Replace the tokens with the annotation, as for decltype.
+  if (PP.isBacktrackEnabled())
+    PP.RevertCachedTokens(1);
+  else
+    PP.EnterToken(Tok, /*IsReinject=*/true);
+  Tok.setKind(tok::annot_typename);
+  setTypeAnnotation(Tok, Tuple.isUsable() ? Tuple.get() : nullptr);
+  Tok.setAnnotationEndLoc(EndLoc);
+  Tok.setLocation(StartLoc);
+  PP.AnnotateCachedTokens(Tok);
+  return true;
 }
 
 bool Parser::isCXXDeclarationSpecifierAType() {

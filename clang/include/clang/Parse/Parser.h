@@ -2968,6 +2968,20 @@ private:
   /// Otherwise `match` is an ordinary identifier.
   bool isSafeCxxMatchKeyword();
 
+  /// If the current '(' begins a Safe C++ tuple type where safety is on,
+  ///   tuple-type:
+  ///     '(' ')'
+  ///     '(' type-id '...'[opt] ',' ')'
+  ///     '(' type-id '...'[opt] ( ',' type-id '...'[opt] )+ ','[opt] ')'
+  /// parse it and replace its tokens with an annot_typename token, returning
+  /// true. A '(' after a token that can end a type specifier ('int (int,
+  /// int)', 'T (a, b)') begins a declarator, not a tuple type, unless
+  /// \p NoTypeYet says the caller knows no type specifier came before it.
+  bool TryAnnotateSafeCxxTupleType(bool NoTypeYet = false);
+
+  /// Tentatively: whether the tokens from the current '(' form a tuple type.
+  bool isSafeCxxTupleTypeAhead();
+
   /// Parse a Safe C++ match expression:
   ///   match-expression:
   ///     'match' '(' expression ')' ( '->' type-id )[opt]

@@ -7939,6 +7939,12 @@ void printTemplateArgumentList(raw_ostream &OS,
                                const PrintingPolicy &Policy,
                                const TemplateParameterList *TPL = nullptr);
 
+/// Print the arguments of a Safe C++ tuple type as the type is written:
+/// `(T, U)`, `(T, )` for one element, or `()`. Packs are flattened.
+void printSafeCxxTupleArguments(raw_ostream &OS,
+                                ArrayRef<TemplateArgument> Args,
+                                const PrintingPolicy &Policy);
+
 /// Make a best-effort determination of whether the type T can be produced by
 /// substituting Args into the default argument of Param.
 bool isSubstitutedDefaultArgument(ASTContext &Ctx, TemplateArgument Arg,

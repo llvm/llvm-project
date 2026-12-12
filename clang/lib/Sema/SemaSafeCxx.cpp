@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "TypeLocBuilder.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclTemplate.h"
@@ -2865,4 +2866,115 @@ void Sema::DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,
   unsigned NumParams = Info ? Info->getNumParams() : 0;
   Diag(Loc, diag::err_lifetime_return_elision) << (NumParams != 0)
                                                << NumParams;
+}
+
+//===----------------------------------------------------------------------===//
+// Tuples
+//===----------------------------------------------------------------------===//
+
+ClassTemplateDecl *Sema::getSafeCxxTupleTemplate() {
+  if (SafeCxxTupleTemplate)
+    return SafeCxxTupleTemplate;
+
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  IdentifierInfo *II = &Context.Idents.get(SafeCxxTupleTemplateName);
+  for (NamedDecl *D : TU->lookup(II))
+    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxTupleTemplate(TD))
+      return SafeCxxTupleTemplate = TD;
+
+  // template <class... Ts> struct __safecxx_tuple {};
+  auto *Param = TemplateTypeParmDecl::Create(
+      Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, /*P=*/0,
+      &Context.Idents.get("Ts"), /*Typename=*/false, /*ParameterPack=*/true);
+  Param->setImplicit();
+  auto *Params = TemplateParameterList::Create(
+      Context, SourceLocation(), SourceLocation(), {Param}, SourceLocation(),
+      /*RequiresClause=*/nullptr);
+  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
+                                        SourceLocation(), SourceLocation(), II);
+  Pattern->setImplicit();
+  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
+                                       DeclarationName(II), Params, Pattern);
+  TD->setImplicit();
+  Pattern->setDescribedClassTemplate(TD);
+  // The pattern has no members: instantiating a specialization gives it the
+  // fields its arguments call for (BuildSafeCxxTupleFields).
+  Pattern->startDefinition();
+  Pattern->completeDefinition();
+  TU->addDecl(TD);
+  return SafeCxxTupleTemplate = TD;
+}
+
+TypeResult Sema::ActOnSafeCxxTupleType(SourceLocation LParenLoc,
+                                       ArrayRef<ParsedType> Elements,
+                                       SourceLocation RParenLoc) {
+  TemplateArgumentListInfo Args(LParenLoc, RParenLoc);
+  for (ParsedType Element : Elements) {
+    TypeSourceInfo *TSI = nullptr;
+    QualType T = GetTypeFromParser(Element, &TSI);
+    if (T.isNull())
+      return true;
+    if (!TSI)
+      TSI = Context.getTrivialTypeSourceInfo(T, LParenLoc);
+    Args.addArgument(TemplateArgumentLoc(TemplateArgument(T), TSI));
+  }
+
+  ClassTemplateDecl *TD = getSafeCxxTupleTemplate();
+  QualType Tuple = CheckTemplateIdType(ElaboratedTypeKeyword::None,
+                                       TemplateName(TD), LParenLoc, Args,
+                                       /*Scope=*/nullptr,
+                                       /*ForNestedNameSpecifier=*/false);
+  if (Tuple.isNull())
+    return true;
+
+  TypeLocBuilder TLB;
+  TLB.push<TemplateSpecializationTypeLoc>(Tuple).set(
+      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), LParenLoc,
+      Args);
+  return CreateParsedType(Tuple, TLB.getTypeSourceInfo(Context, Tuple));
+}
+
+void Sema::BuildSafeCxxTupleFields(ClassTemplateSpecializationDecl *Tuple,
+                                   SourceLocation PointOfInstantiation,
+                                   SmallVectorImpl<Decl *> &Fields) {
+  const TemplateArgumentList &Args = Tuple->getTemplateArgs();
+  assert(Args.size() == 1 && Args[0].getKind() == TemplateArgument::Pack &&
+         "a tuple's argument is its pack of element types");
+  SourceLocation Loc = PointOfInstantiation;
+  unsigned Index = 0;
+  for (const TemplateArgument &Arg : Args[0].pack_elements()) {
+    QualType T = Arg.getAsType();
+    unsigned I = Index++;
+    bool Invalid = false;
+    if (T->isVoidType() || T->isFunctionType()) {
+      Diag(Loc, diag::err_safecxx_tuple_element_type)
+          << I << (T->isVoidType() ? 0 : 1) << T;
+      Invalid = true;
+    } else if (!T->isReferenceType()) {
+      Invalid = RequireCompleteType(
+                    Loc, T, diag::err_safecxx_tuple_element_incomplete, I) ||
+                RequireNonAbstractType(
+                    Loc, T, diag::err_safecxx_tuple_element_abstract, I);
+    }
+
+    auto *Field = FieldDecl::Create(
+        Context, Tuple, Loc, Loc, &Context.Idents.get(llvm::utostr(I)), T,
+        Context.getTrivialTypeSourceInfo(T, Loc), /*BW=*/nullptr,
+        /*Mutable=*/false, ICIS_NoInit);
+    Field->setAccess(AS_public);
+    // An empty element takes no space, as with Circle's
+    // [[circle::no_unique_address_any]]. Non-empty elements don't reuse each
+    // other's tail padding, which matches Circle's layout too, so the
+    // attribute is only on empty ones. (Circle also overlaps two empty
+    // elements of the same type; the C++ object model doesn't allow it.)
+    if (const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+        !Invalid && RD && RD->hasDefinition() && RD->isEmpty())
+      Field->addAttr(NoUniqueAddressAttr::CreateImplicit(Context));
+    if (Invalid) {
+      Field->setInvalidDecl();
+      Tuple->setInvalidDecl();
+    }
+    Tuple->addDecl(Field);
+    Fields.push_back(Field);
+  }
 }

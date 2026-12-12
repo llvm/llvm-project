@@ -3683,6 +3683,19 @@ public:
   static bool classofKind(Kind K) { return K == ExplicitInstantiation; }
 };
 
+/// The name of the implicit class template behind Safe C++ tuple types.
+inline constexpr llvm::StringLiteral SafeCxxTupleTemplateName =
+    "__safecxx_tuple";
+
+/// Whether \p TD is the implicit class template whose specializations are the
+/// Safe C++ tuple types `(T, U)`, `(T, )` and `()`. Sema creates it in the
+/// translation unit and defines each specialization as an aggregate with one
+/// public field per element, named `0`, `1`, ...
+bool isSafeCxxTupleTemplate(const TemplateDecl *TD);
+
+/// Whether \p D is a specialization of the Safe C++ tuple template.
+bool isSafeCxxTupleRecord(const Decl *D);
+
 } // namespace clang
 
 #endif // LLVM_CLANG_AST_DECLTEMPLATE_H
