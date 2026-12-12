@@ -11,17 +11,8 @@
 
 ; Loop nests in which a loop that contains sibling subloops is tightly nested
 ; in its parent. Unless noted otherwise, loop.i contains only loop.k, and
-; loop.k contains loop.l followed by loop.m. The LOOPS lines check the loop
-; nest after the pass.
-;
-; FIXME: [loop.i, loop.k] should be a candidate in these nests. Currently a
-; candidate always ends at an innermost loop and stops below the first loop
-; with more than one subloop, so loop.i and loop.k are never interchanged.
-; The only passed or missed remark is the one for [loop.l, loop.n] in
-; @candidate_in_sibling_subloop.
-
-; REMARK-NOT: --- !Passed
-; REMARK-NOT: --- !Missed
+; loop.k contains loop.l followed by loop.m, so the candidate is
+; [loop.i, loop.k]. The LOOPS lines check the loop nest after the pass.
 
 ; Every dependence has '=' for loop.i, and one is carried by loop.k.
 ; The direction vector of the store to A and the load of A in loop.m is
@@ -39,27 +30,38 @@
 ;       }
 ;     }
 ;
-; FIXME: loop.i and loop.k should be interchanged.
+; REMARK:      --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        dep_carried_by_inner_loop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
 ;
 ; LOOPS-LABEL: Loop info for function 'dep_carried_by_inner_loop':
-; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
+; LOOPS-NEXT:  Loop at depth 1 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.l<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.m<header>
 define void @dep_carried_by_inner_loop(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: define void @dep_carried_by_inner_loop(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
-; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH1:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_SPLIT:.*]]
+; CHECK:       [[LOOP_I_HEADER]]:
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER1:.*]]
+; CHECK:       [[LOOP_K_HEADER1]]:
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_K_HEADER_SPLIT]]:
 ; CHECK-NEXT:    [[K_PLUS:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    br label %[[LOOP_L:.*]]
 ; CHECK:       [[LOOP_L]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER_SPLIT]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
 ; CHECK-NEXT:    [[CLEAR:%.*]] = getelementptr [64 x [64 x i8]], ptr [[B]], i64 [[I]], i64 [[K]], i64 [[L]]
 ; CHECK-NEXT:    store i8 0, ptr [[CLEAR]], align 1
 ; CHECK-NEXT:    [[L_NEXT]] = add nuw nsw i64 [[L]], 1
@@ -77,15 +79,19 @@ define void @dep_carried_by_inner_loop(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[COPY:%.*]] = getelementptr [64 x [64 x i8]], ptr [[B]], i64 [[I]], i64 [[K]], i64 [[M]]
 ; CHECK-NEXT:    store i8 [[VAL]], ptr [[COPY]], align 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH1]]
 ; CHECK:       [[LOOP_I_LATCH]]:
+; CHECK-NEXT:    [[TMP0]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[LOOP_K_HEADER1]]
+; CHECK:       [[LOOP_I_LATCH1]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -140,12 +146,12 @@ exit:
 
 ; The nest of @dep_carried_by_inner_loop as the first subloop of loop.h, which
 ; has a second subloop, loop.n. loop.n keeps loop.h out of the candidate, so
-; the candidate should be [loop.i, loop.k] at depths 2 and 3. The accesses to
-; A and B do not depend on loop.h. The direction vector of the store to A and
-; the load of A in loop.m is [* = < >] for [loop.h, loop.i, loop.k, loop.m],
-; and its entries for [loop.i, loop.k] are the second and the third. With the
-; current legality check, using either its first two entries, [* =], or its
-; last two, [< >], instead would wrongly refuse the interchange.
+; the candidate is [loop.i, loop.k] at depths 2 and 3. The accesses to A and B
+; do not depend on loop.h. The direction vector of the store to A and the load
+; of A in loop.m is [* = < >] for [loop.h, loop.i, loop.k, loop.m], and its
+; entries for [loop.i, loop.k] are the second and the third. With the current
+; legality check, using either its first two entries, [* =], or its last two,
+; [< >], instead would wrongly refuse the interchange.
 ;
 ;   for (h = 0; h < 64; h++) {
 ;     for (i = 0; i < 64; i++)
@@ -161,12 +167,17 @@ exit:
 ;       C[h][n] = 0;
 ;   }
 ;
-; FIXME: loop.i and loop.k should be interchanged.
+; REMARK:      --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        dep_carried_by_inner_loop_below_sibling_loops
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
 ;
 ; LOOPS-LABEL: Loop info for function 'dep_carried_by_inner_loop_below_sibling_loops':
 ; LOOPS-NEXT:  Loop at depth 1 containing: %loop.h.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
-; LOOPS-NEXT:      Loop at depth 3 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
+; LOOPS-NEXT:      Loop at depth 3 containing: %loop.i.header<header>
 ; LOOPS-NEXT:        Loop at depth 4 containing: %loop.l<header>
 ; LOOPS-NEXT:        Loop at depth 4 containing: %loop.m<header>
 ; LOOPS-NEXT:    Loop at depth 2 containing: %loop.n<header>
@@ -178,15 +189,21 @@ define void @dep_carried_by_inner_loop_below_sibling_loops(ptr noalias %A, ptr n
 ; CHECK:       [[LOOP_H_HEADER]]:
 ; CHECK-NEXT:    [[H:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[H_NEXT:%.*]], %[[LOOP_H_LATCH:.*]] ]
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
-; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[LOOP_H_HEADER]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH1:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_SPLIT:.*]]
+; CHECK:       [[LOOP_I_HEADER]]:
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER1:.*]]
+; CHECK:       [[LOOP_K_HEADER1]]:
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_K_HEADER_SPLIT]]:
 ; CHECK-NEXT:    [[K_PLUS:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    br label %[[LOOP_L:.*]]
 ; CHECK:       [[LOOP_L]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER_SPLIT]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
 ; CHECK-NEXT:    [[CLEAR:%.*]] = getelementptr [64 x [64 x i8]], ptr [[B]], i64 [[I]], i64 [[K]], i64 [[L]]
 ; CHECK-NEXT:    store i8 0, ptr [[CLEAR]], align 1
 ; CHECK-NEXT:    [[L_NEXT]] = add nuw nsw i64 [[L]], 1
@@ -204,15 +221,19 @@ define void @dep_carried_by_inner_loop_below_sibling_loops(ptr noalias %A, ptr n
 ; CHECK-NEXT:    [[COPY:%.*]] = getelementptr [64 x [64 x i8]], ptr [[B]], i64 [[I]], i64 [[K]], i64 [[M]]
 ; CHECK-NEXT:    store i8 [[VAL]], ptr [[COPY]], align 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH1]]
 ; CHECK:       [[LOOP_I_LATCH]]:
+; CHECK-NEXT:    [[TMP0]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[LOOP_N_PREHEADER:.*]], label %[[LOOP_K_HEADER1]]
+; CHECK:       [[LOOP_I_LATCH1]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_N_PREHEADER:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[LOOP_N_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_N:.*]]
 ; CHECK:       [[LOOP_N]]:
@@ -312,6 +333,13 @@ exit:
 ;
 ; TODO: Interchanging loop.i and loop.k is legal: two dependent accesses are
 ; always in the same iteration of loop.i.
+;
+; REMARK:      --- !Missed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Dependence
+; REMARK-NEXT: Function:        unknown_dep_in_inner_loop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Cannot interchange loops due to dependences.
 ;
 ; LOOPS-LABEL: Loop info for function 'unknown_dep_in_inner_loop':
 ; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
@@ -417,6 +445,13 @@ exit:
 ;         B[i][k][m] = A[i][k + 1][m];
 ;     }
 ;
+; REMARK:      --- !Missed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Dependence
+; REMARK-NEXT: Function:        dep_carried_by_outer_loop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Cannot interchange loops due to dependences.
+;
 ; LOOPS-LABEL: Loop info for function 'dep_carried_by_outer_loop':
 ; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
 ; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
@@ -513,8 +548,8 @@ exit:
 }
 
 ; loop.i is the first subloop of loop.h, which has a second subloop, loop.n,
-; so the candidate should be [loop.i, loop.k] at depths 2 and 3. The store in
-; loop.l and the load in loop.m have the direction vector [= < >] for
+; so the candidate is [loop.i, loop.k] at depths 2 and 3. The store in loop.l
+; and the load in loop.m have the direction vector [= < >] for
 ; [loop.h, loop.i, loop.k]. Its entries for [loop.i, loop.k] are [< >], so
 ; loop.i and loop.k must not be interchanged. Using its first two entries,
 ; [= <], instead would wrongly allow the interchange.
@@ -530,6 +565,13 @@ exit:
 ;     for (n = 0; n < 64; n++)
 ;       C[h][n] = 0;
 ;   }
+;
+; REMARK:      --- !Missed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Dependence
+; REMARK-NEXT: Function:        dep_carried_by_outer_loop_below_sibling_loops
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Cannot interchange loops due to dependences.
 ;
 ; LOOPS-LABEL: Loop info for function 'dep_carried_by_outer_loop_below_sibling_loops':
 ; LOOPS-NEXT:  Loop at depth 1 containing: %loop.h.header<header>
@@ -679,6 +721,13 @@ exit:
 ;         B[i][k][m] = 0;
 ;     }
 ;
+; REMARK:      --- !Missed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Dependence
+; REMARK-NEXT: Function:        unknown_dep_in_outer_loop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Cannot interchange loops due to dependences.
+;
 ; LOOPS-LABEL: Loop info for function 'unknown_dep_in_outer_loop':
 ; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
 ; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
@@ -795,6 +844,13 @@ exit:
 ; one iteration of loop.k, and there are no dependences between different
 ; iterations of loop.i or loop.k.
 ;
+; REMARK:      --- !Missed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            UnsupportedPHIInner
+; REMARK-NEXT: Function:        reduction_in_sibling_subloop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Only inner loops with induction or reduction PHI nodes can be interchanged currently.
+;
 ; LOOPS-LABEL: Loop info for function 'reduction_in_sibling_subloop':
 ; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
 ; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
@@ -893,9 +949,10 @@ exit:
 }
 
 ; The nest of @dep_carried_by_inner_loop as the only subloop of loop.h, so the
-; candidate should be [loop.h, loop.i, loop.k]. The direction vector of the
-; store to A and the load of A in loop.m is [= = < >] for
-; [loop.h, loop.i, loop.k, loop.m].
+; candidate is [loop.h, loop.i, loop.k]. The direction vector of the store to
+; A and the load of A in loop.m is [= = < >] for
+; [loop.h, loop.i, loop.k, loop.m]. loop.k is interchanged with loop.i and
+; then with loop.h.
 ;
 ;   for (h = 0; h < 64; h++)
 ;     for (i = 0; i < 64; i++)
@@ -908,31 +965,64 @@ exit:
 ;         }
 ;       }
 ;
-; FIXME: loop.k should be interchanged with loop.i and then with loop.h.
+; TODO: [loop.h, loop.i] is then rejected as not tightly nested: the
+; interchanges leave an empty block between the header of loop.h and the
+; preheader of loop.i.
+;
+; REMARK:      --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        inner_loop_below_two_loops
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
+; REMARK-NEXT: ...
+; REMARK-NEXT: --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        inner_loop_below_two_loops
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
+; REMARK-NEXT: ...
+; REMARK-NEXT: --- !Missed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            NotTightlyNested
+; REMARK-NEXT: Function:        inner_loop_below_two_loops
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Cannot interchange loops because they are not tightly nested.
 ;
 ; LOOPS-LABEL: Loop info for function 'inner_loop_below_two_loops':
-; LOOPS-NEXT:  Loop at depth 1 containing: %loop.h.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
-; LOOPS-NEXT:      Loop at depth 3 containing: %loop.k.header<header>
+; LOOPS-NEXT:  Loop at depth 1 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.h.header<header>
+; LOOPS-NEXT:      Loop at depth 3 containing: %loop.i.header<header>
 ; LOOPS-NEXT:        Loop at depth 4 containing: %loop.l<header>
 ; LOOPS-NEXT:        Loop at depth 4 containing: %loop.m<header>
 define void @inner_loop_below_two_loops(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: define void @inner_loop_below_two_loops(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[LOOP_H_HEADER:.*]]
-; CHECK:       [[LOOP_H_HEADER]]:
-; CHECK-NEXT:    [[H:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[H_NEXT:%.*]], %[[LOOP_H_LATCH:.*]] ]
+; CHECK:       [[LOOP_H_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
 ; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[LOOP_H_HEADER]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK-NEXT:    [[H:%.*]] = phi i64 [ [[H_NEXT:%.*]], %[[LOOP_H_LATCH:.*]] ], [ 0, %[[LOOP_H_HEADER_PREHEADER]] ]
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER1:.*]]
+; CHECK:       [[LOOP_I_HEADER1]]:
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH1:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_SPLIT:.*]]
+; CHECK:       [[LOOP_H_HEADER]]:
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER1:.*]]
+; CHECK:       [[LOOP_K_HEADER1]]:
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP2:%.*]], %[[LOOP_K_LATCH_SPLIT_SPLIT:.*]] ], [ 0, %[[LOOP_H_HEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_H_HEADER_PREHEADER]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_K_HEADER_SPLIT]]:
 ; CHECK-NEXT:    [[K_PLUS:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    br label %[[LOOP_L:.*]]
 ; CHECK:       [[LOOP_L]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER_SPLIT]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
 ; CHECK-NEXT:    [[CLEAR:%.*]] = getelementptr [64 x [64 x [64 x i8]]], ptr [[B]], i64 [[H]], i64 [[I]], i64 [[K]], i64 [[L]]
 ; CHECK-NEXT:    store i8 0, ptr [[CLEAR]], align 1
 ; CHECK-NEXT:    [[L_NEXT]] = add nuw nsw i64 [[L]], 1
@@ -950,19 +1040,27 @@ define void @inner_loop_below_two_loops(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    [[COPY:%.*]] = getelementptr [64 x [64 x [64 x i8]]], ptr [[B]], i64 [[H]], i64 [[I]], i64 [[K]], i64 [[M]]
 ; CHECK-NEXT:    store i8 [[VAL]], ptr [[COPY]], align 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
-; CHECK:       [[LOOP_I_LATCH]]:
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH1]]
+; CHECK:       [[LOOP_I_LATCH:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br label %[[LOOP_H_LATCH]]
+; CHECK:       [[LOOP_K_LATCH_SPLIT_SPLIT]]:
+; CHECK-NEXT:    [[TMP2]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[TMP2]], 64
+; CHECK-NEXT:    br i1 [[TMP3]], label %[[EXIT:.*]], label %[[LOOP_K_HEADER1]]
+; CHECK:       [[LOOP_I_LATCH1]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_H_LATCH]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_I_HEADER1]]
 ; CHECK:       [[LOOP_H_LATCH]]:
 ; CHECK-NEXT:    [[H_NEXT]] = add nuw nsw i64 [[H]], 1
 ; CHECK-NEXT:    [[H_DONE:%.*]] = icmp eq i64 [[H_NEXT]], 64
-; CHECK-NEXT:    br i1 [[H_DONE]], label %[[EXIT:.*]], label %[[LOOP_H_HEADER]]
+; CHECK-NEXT:    br i1 [[H_DONE]], label %[[LOOP_K_LATCH_SPLIT_SPLIT]], label %[[LOOP_I_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -1024,8 +1122,9 @@ exit:
   ret void
 }
 
-; loop.l, the first subloop of loop.k, contains loop.n. [loop.l, loop.n] is a
-; candidate and is interchanged.
+; loop.l, the first subloop of loop.k, contains loop.n, so [loop.l, loop.n] is
+; a candidate as well. It is processed after loop.i and loop.k have been
+; interchanged, and is interchanged too.
 ;
 ;   for (i = 0; i < 64; i++)
 ;     for (k = 0; k < 64; k++) {
@@ -1036,38 +1135,45 @@ exit:
 ;         B[i][k][m] = 0;
 ;     }
 ;
-; FIXME: loop.i and loop.k should be interchanged as well.
-;
 ; REMARK:      --- !Passed
 ; REMARK-NEXT: Pass:            loop-interchange
 ; REMARK-NEXT: Name:            Interchanged
 ; REMARK-NEXT: Function:        candidate_in_sibling_subloop
 ; REMARK-NEXT: Args:
 ; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
-; REMARK-NOT:  --- !Passed
-; REMARK-NOT:  --- !Missed
+; REMARK-NEXT: ...
+; REMARK-NEXT: --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        candidate_in_sibling_subloop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
 ;
 ; LOOPS-LABEL: Loop info for function 'candidate_in_sibling_subloop':
-; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
+; LOOPS-NEXT:  Loop at depth 1 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.n<header>
 ; LOOPS-NEXT:        Loop at depth 4 containing: %loop.l.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.m<header>
 define void @candidate_in_sibling_subloop(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: define void @candidate_in_sibling_subloop(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
-; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH1:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
 ; CHECK-NEXT:    br label %[[LOOP_N_PREHEADER:.*]]
-; CHECK:       [[LOOP_L_HEADER_PREHEADER:.*]]:
+; CHECK:       [[LOOP_I_HEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_L_HEADER:.*]]
 ; CHECK:       [[LOOP_L_HEADER]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ [[L_NEXT:%.*]], %[[LOOP_L_LATCH:.*]] ], [ 0, %[[LOOP_L_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP2:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_L_HEADER_PREHEADER:.*]]:
+; CHECK-NEXT:    br label %[[LOOP_L_HEADER1:.*]]
+; CHECK:       [[LOOP_L_HEADER1]]:
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_L_HEADER_PREHEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L_LATCH:.*]] ]
 ; CHECK-NEXT:    [[L_PLUS:%.*]] = add nuw nsw i64 [[L]], 1
 ; CHECK-NEXT:    br label %[[LOOP_N_SPLIT1:.*]]
 ; CHECK:       [[LOOP_N_PREHEADER]]:
@@ -1090,7 +1196,7 @@ define void @candidate_in_sibling_subloop(ptr noalias %A, ptr noalias %B) {
 ; CHECK:       [[LOOP_L_LATCH]]:
 ; CHECK-NEXT:    [[L_NEXT]] = add nuw nsw i64 [[L]], 1
 ; CHECK-NEXT:    [[L_DONE:%.*]] = icmp eq i64 [[L_NEXT]], 64
-; CHECK-NEXT:    br i1 [[L_DONE]], label %[[LOOP_N_SPLIT]], label %[[LOOP_L_HEADER]]
+; CHECK-NEXT:    br i1 [[L_DONE]], label %[[LOOP_N_SPLIT]], label %[[LOOP_L_HEADER1]]
 ; CHECK:       [[LOOP_M_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_M:.*]]
 ; CHECK:       [[LOOP_M]]:
@@ -1099,15 +1205,19 @@ define void @candidate_in_sibling_subloop(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    store i8 0, ptr [[B_ELT]], align 1
 ; CHECK-NEXT:    [[M_NEXT]] = add nuw nsw i64 [[M]], 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH1]]
 ; CHECK:       [[LOOP_I_LATCH]]:
+; CHECK-NEXT:    [[TMP2]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[TMP2]], 64
+; CHECK-NEXT:    br i1 [[TMP3]], label %[[EXIT:.*]], label %[[LOOP_L_HEADER]]
+; CHECK:       [[LOOP_I_LATCH1]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -1288,7 +1398,8 @@ exit:
   ret void
 }
 
-; loop.l has two exiting blocks.
+; loop.l has two exiting blocks. Every loop in the nest must have a single
+; exiting block, so [loop.i, loop.k] is not a candidate.
 ;
 ;   for (i = 0; i < 64; i++)
 ;     for (k = 0; k < 64; k++) {
@@ -1418,32 +1529,39 @@ exit:
 ;     }
 ;   return sum;
 ;
-; FIXME: loop.i and loop.k should be interchanged.
-;
-; REMARK:      Function:        reduction_across_outer_and_inner_loop
-; REMARK-NOT:  --- !Passed
-; REMARK-NOT:  --- !Missed
+; REMARK:      --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        reduction_across_outer_and_inner_loop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
 ;
 ; LOOPS-LABEL: Loop info for function 'reduction_across_outer_and_inner_loop':
-; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
+; LOOPS-NEXT:  Loop at depth 1 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.l<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.m<header>
 define i8 @reduction_across_outer_and_inner_loop(ptr noalias %A, ptr noalias %B, ptr noalias %C) {
 ; CHECK-LABEL: define i8 @reduction_across_outer_and_inner_loop(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_PREHEADER:.*]]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
 ; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
-; CHECK-NEXT:    [[SUM_I:%.*]] = phi i8 [ 0, %[[ENTRY]] ], [ [[SUM_LCSSA:%.*]], %[[LOOP_I_LATCH]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    [[SUM_K:%.*]] = phi i8 [ [[SUM_NEXT:%.*]], %[[LOOP_I_LATCH]] ], [ [[SUM_I:%.*]], %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_SPLIT:.*]]
+; CHECK:       [[LOOP_K_HEADER_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
-; CHECK-NEXT:    [[SUM_K:%.*]] = phi i8 [ [[SUM_I]], %[[LOOP_I_HEADER]] ], [ [[SUM_NEXT:%.*]], %[[LOOP_K_LATCH]] ]
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[LOOP_K_LATCH_SPLIT:.*]] ], [ 0, %[[LOOP_K_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    [[SUM_I]] = phi i8 [ [[SUM_LCSSA:%.*]], %[[LOOP_K_LATCH_SPLIT]] ], [ 0, %[[LOOP_K_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_K_HEADER_SPLIT]]:
 ; CHECK-NEXT:    br label %[[LOOP_L:.*]]
 ; CHECK:       [[LOOP_L]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER_SPLIT]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
 ; CHECK-NEXT:    [[A_ELT:%.*]] = getelementptr [64 x [64 x i8]], ptr [[A]], i64 [[I]], i64 [[K]], i64 [[L]]
 ; CHECK-NEXT:    store i8 0, ptr [[A_ELT]], align 1
 ; CHECK-NEXT:    [[L_NEXT]] = add nuw nsw i64 [[L]], 1
@@ -1457,21 +1575,25 @@ define i8 @reduction_across_outer_and_inner_loop(ptr noalias %A, ptr noalias %B,
 ; CHECK-NEXT:    store i8 1, ptr [[B_ELT]], align 1
 ; CHECK-NEXT:    [[M_NEXT]] = add nuw nsw i64 [[M]], 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
 ; CHECK-NEXT:    [[C_ELT:%.*]] = getelementptr [64 x i8], ptr [[C]], i64 [[I]], i64 [[K]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i8, ptr [[C_ELT]], align 1
 ; CHECK-NEXT:    [[SUM_NEXT]] = add i8 [[SUM_K]], [[VAL]]
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH]]
+; CHECK:       [[LOOP_K_LATCH_SPLIT]]:
+; CHECK-NEXT:    [[SUM_LCSSA]] = phi i8 [ [[SUM_NEXT]], %[[LOOP_I_LATCH]] ]
+; CHECK-NEXT:    [[TMP0]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[LOOP_I_LATCH]]:
-; CHECK-NEXT:    [[SUM_LCSSA]] = phi i8 [ [[SUM_NEXT]], %[[LOOP_K_LATCH]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_K_LATCH_SPLIT]], label %[[LOOP_I_HEADER]]
 ; CHECK:       [[EXIT]]:
-; CHECK-NEXT:    [[SUM_EXIT:%.*]] = phi i8 [ [[SUM_LCSSA]], %[[LOOP_I_LATCH]] ]
+; CHECK-NEXT:    [[SUM_EXIT:%.*]] = phi i8 [ [[SUM_LCSSA]], %[[LOOP_K_LATCH_SPLIT]] ]
 ; CHECK-NEXT:    ret i8 [[SUM_EXIT]]
 ;
 entry:
@@ -1539,30 +1661,37 @@ exit:
 ;         C[i][k][m] = last;
 ;     }
 ;
-; FIXME: loop.i and loop.k should be interchanged.
-;
-; REMARK:      Function:        value_defined_in_sibling_subloop
-; REMARK-NOT:  --- !Passed
-; REMARK-NOT:  --- !Missed
+; REMARK:      --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        value_defined_in_sibling_subloop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
 ;
 ; LOOPS-LABEL: Loop info for function 'value_defined_in_sibling_subloop':
-; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
+; LOOPS-NEXT:  Loop at depth 1 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.l<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.m<header>
 define void @value_defined_in_sibling_subloop(ptr noalias %A, ptr noalias %B, ptr noalias %C) {
 ; CHECK-LABEL: define void @value_defined_in_sibling_subloop(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_PREHEADER:.*]]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
 ; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_SPLIT:.*]]
+; CHECK:       [[LOOP_K_HEADER_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[LOOP_K_LATCH_SPLIT:.*]] ], [ 0, %[[LOOP_K_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_K_HEADER_SPLIT]]:
 ; CHECK-NEXT:    br label %[[LOOP_L:.*]]
 ; CHECK:       [[LOOP_L]]:
-; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
+; CHECK-NEXT:    [[L:%.*]] = phi i64 [ 0, %[[LOOP_K_HEADER_SPLIT]] ], [ [[L_NEXT:%.*]], %[[LOOP_L]] ]
 ; CHECK-NEXT:    [[A_ELT:%.*]] = getelementptr [64 x [64 x i8]], ptr [[A]], i64 [[I]], i64 [[K]], i64 [[L]]
 ; CHECK-NEXT:    [[VAL:%.*]] = load i8, ptr [[A_ELT]], align 1
 ; CHECK-NEXT:    [[B_ELT:%.*]] = getelementptr [64 x [64 x i8]], ptr [[B]], i64 [[I]], i64 [[K]], i64 [[L]]
@@ -1580,15 +1709,19 @@ define void @value_defined_in_sibling_subloop(ptr noalias %A, ptr noalias %B, pt
 ; CHECK-NEXT:    store i8 [[LAST]], ptr [[C_ELT]], align 1
 ; CHECK-NEXT:    [[M_NEXT]] = add nuw nsw i64 [[M]], 1
 ; CHECK-NEXT:    [[M_DONE:%.*]] = icmp eq i64 [[M_NEXT]], 64
-; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH]], label %[[LOOP_M]]
+; CHECK-NEXT:    br i1 [[M_DONE]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH]]
+; CHECK:       [[LOOP_K_LATCH_SPLIT]]:
+; CHECK-NEXT:    [[TMP0]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[LOOP_I_LATCH]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_K_LATCH_SPLIT]], label %[[LOOP_I_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;
@@ -1653,27 +1786,34 @@ exit:
 ;         B[i][k][m] = 2;
 ;     }
 ;
-; FIXME: loop.i and loop.k should be interchanged.
-;
-; REMARK:      Function:        triangular_sibling_subloops
-; REMARK-NOT:  --- !Passed
-; REMARK-NOT:  --- !Missed
+; REMARK:      --- !Passed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            Interchanged
+; REMARK-NEXT: Function:        triangular_sibling_subloops
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Loop interchanged with enclosing loop.
 ;
 ; LOOPS-LABEL: Loop info for function 'triangular_sibling_subloops':
-; LOOPS-NEXT:  Loop at depth 1 containing: %loop.i.header<header>
-; LOOPS-NEXT:    Loop at depth 2 containing: %loop.k.header<header>
+; LOOPS-NEXT:  Loop at depth 1 containing: %loop.k.header<header>
+; LOOPS-NEXT:    Loop at depth 2 containing: %loop.i.header<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.l<header>
 ; LOOPS-NEXT:      Loop at depth 3 containing: %loop.m<header>
 define void @triangular_sibling_subloops(ptr noalias %A, ptr noalias %B) {
 ; CHECK-LABEL: define void @triangular_sibling_subloops(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_PREHEADER:.*]]
+; CHECK:       [[LOOP_I_HEADER_PREHEADER:.*]]:
 ; CHECK-NEXT:    br label %[[LOOP_I_HEADER:.*]]
 ; CHECK:       [[LOOP_I_HEADER]]:
-; CHECK-NEXT:    [[I:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ]
+; CHECK-NEXT:    [[I:%.*]] = phi i64 [ [[I_NEXT:%.*]], %[[LOOP_I_LATCH:.*]] ], [ 0, %[[LOOP_I_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_K_HEADER_SPLIT:.*]]
+; CHECK:       [[LOOP_K_HEADER_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_HEADER:.*]]
 ; CHECK:       [[LOOP_K_HEADER]]:
-; CHECK-NEXT:    [[K:%.*]] = phi i64 [ 0, %[[LOOP_I_HEADER]] ], [ [[K_NEXT:%.*]], %[[LOOP_K_LATCH:.*]] ]
+; CHECK-NEXT:    [[K:%.*]] = phi i64 [ [[TMP0:%.*]], %[[LOOP_K_LATCH_SPLIT:.*]] ], [ 0, %[[LOOP_K_HEADER_PREHEADER]] ]
+; CHECK-NEXT:    br label %[[LOOP_I_HEADER_PREHEADER]]
+; CHECK:       [[LOOP_K_HEADER_SPLIT]]:
 ; CHECK-NEXT:    [[L_SKIP:%.*]] = icmp eq i64 [[K]], 0
 ; CHECK-NEXT:    br i1 [[L_SKIP]], label %[[LOOP_M_GUARD:.*]], label %[[LOOP_L_PREHEADER:.*]]
 ; CHECK:       [[LOOP_L_PREHEADER]]:
@@ -1689,7 +1829,7 @@ define void @triangular_sibling_subloops(ptr noalias %A, ptr noalias %B) {
 ; CHECK-NEXT:    br label %[[LOOP_M_GUARD]]
 ; CHECK:       [[LOOP_M_GUARD]]:
 ; CHECK-NEXT:    [[M_SKIP:%.*]] = icmp eq i64 [[I]], 0
-; CHECK-NEXT:    br i1 [[M_SKIP]], label %[[LOOP_K_LATCH]], label %[[LOOP_M_PREHEADER:.*]]
+; CHECK-NEXT:    br i1 [[M_SKIP]], label %[[LOOP_K_LATCH:.*]], label %[[LOOP_M_PREHEADER:.*]]
 ; CHECK:       [[LOOP_M_PREHEADER]]:
 ; CHECK-NEXT:    br label %[[LOOP_M:.*]]
 ; CHECK:       [[LOOP_M]]:
@@ -1702,13 +1842,17 @@ define void @triangular_sibling_subloops(ptr noalias %A, ptr noalias %B) {
 ; CHECK:       [[LOOP_M_EXIT]]:
 ; CHECK-NEXT:    br label %[[LOOP_K_LATCH]]
 ; CHECK:       [[LOOP_K_LATCH]]:
-; CHECK-NEXT:    [[K_NEXT]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[K_NEXT:%.*]] = add nuw nsw i64 [[K]], 1
 ; CHECK-NEXT:    [[K_DONE:%.*]] = icmp eq i64 [[K_NEXT]], 64
-; CHECK-NEXT:    br i1 [[K_DONE]], label %[[LOOP_I_LATCH]], label %[[LOOP_K_HEADER]]
+; CHECK-NEXT:    br label %[[LOOP_I_LATCH]]
+; CHECK:       [[LOOP_K_LATCH_SPLIT]]:
+; CHECK-NEXT:    [[TMP0]] = add nuw nsw i64 [[K]], 1
+; CHECK-NEXT:    [[TMP1:%.*]] = icmp eq i64 [[TMP0]], 64
+; CHECK-NEXT:    br i1 [[TMP1]], label %[[EXIT:.*]], label %[[LOOP_K_HEADER]]
 ; CHECK:       [[LOOP_I_LATCH]]:
 ; CHECK-NEXT:    [[I_NEXT]] = add nuw nsw i64 [[I]], 1
 ; CHECK-NEXT:    [[I_DONE:%.*]] = icmp eq i64 [[I_NEXT]], 64
-; CHECK-NEXT:    br i1 [[I_DONE]], label %[[EXIT:.*]], label %[[LOOP_I_HEADER]]
+; CHECK-NEXT:    br i1 [[I_DONE]], label %[[LOOP_K_LATCH_SPLIT]], label %[[LOOP_I_HEADER]]
 ; CHECK:       [[EXIT]]:
 ; CHECK-NEXT:    ret void
 ;

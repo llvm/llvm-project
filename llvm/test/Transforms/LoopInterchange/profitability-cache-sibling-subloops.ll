@@ -4,15 +4,9 @@
 ; RUN: FileCheck --check-prefix=REMARK --input-file=%t %s
 
 ; Profitability of interchanging [loop.i, loop.k] with the cache rule when
-; loop.k contains the sibling subloops loop.l and loop.m. The rule should not
+; loop.k contains the sibling subloops loop.l and loop.m. The rule doesn't
 ; apply to such a pair: LoopCacheAnalysis computes the costs from the accesses
 ; in a single innermost loop, which is loop.m here (see #198694).
-;
-; FIXME: [loop.i, loop.k] is not a candidate currently, so no passed or missed
-; remark is emitted.
-
-; REMARK-NOT: --- !Passed
-; REMARK-NOT: --- !Missed
 
 ; The two stores in loop.l favor the current order of loop.i and loop.k, and
 ; the store in loop.m favors the other one. The costs computed from loop.m
@@ -28,6 +22,14 @@
 ;         C[m][k][i] = 2;
 ;     }
 ;
+; TODO: Let the cache rule decide once LoopCacheAnalysis handles loop nests
+; with sibling loops.
+; REMARK:      --- !Missed
+; REMARK-NEXT: Pass:            loop-interchange
+; REMARK-NEXT: Name:            InterchangeNotProfitable
+; REMARK-NEXT: Function:        costs_from_last_sibling_subloop
+; REMARK-NEXT: Args:
+; REMARK-NEXT:   - String:          Insufficient information to calculate the cost of loop for interchange.
 define void @costs_from_last_sibling_subloop(ptr noalias %A, ptr noalias %B, ptr noalias %C) {
 ; CHECK-LABEL: define void @costs_from_last_sibling_subloop(
 ; CHECK-SAME: ptr noalias [[A:%.*]], ptr noalias [[B:%.*]], ptr noalias [[C:%.*]]) {
