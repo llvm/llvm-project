@@ -2726,6 +2726,25 @@ MachineVerifier::visitMachineOperand(const MachineOperand *MO, unsigned MONum) {
     const Register Reg = MO->getReg();
     if (!Reg)
       return;
+
+    // FIXME: verify physreg earlyclobber uses as well, once all backends
+    // are fixed.
+    // Check that an early-clobber def does not clobber any untied input in the
+    // instruction.
+    if (Reg.isVirtual() && MO->isEarlyClobber()) {
+      for (const MachineOperand &UseMO : MI->all_uses()) {
+        if (!UseMO.readsReg() || UseMO.getReg() != Reg)
+          continue;
+        unsigned UseIdx = MI->getOperandNo(&UseMO);
+        if (MO->isTied() && MI->findTiedOperandIdx(MONum) == UseIdx)
+          continue;
+        if (!TRI->checkSubRegInterference(Reg, MO->getSubReg(), Reg,
+                                          UseMO.getSubReg()))
+          continue;
+        report("Early-clobber def overlaps an untied input", &UseMO, UseIdx);
+      }
+    }
+
     if (MRI->tracksLiveness() && !MI->isDebugInstr())
       checkLiveness(MO, MONum);
 
@@ -3213,7 +3232,6 @@ void MachineVerifier::checkLiveness(const MachineOperand *MO, unsigned MONum) {
 
   if (MO->isDef()) {
     // Register defined.
-    // TODO: verify that earlyclobber ops are not used.
     if (MO->isDead())
       addRegWithSubRegs(regsDead, Reg);
     else
