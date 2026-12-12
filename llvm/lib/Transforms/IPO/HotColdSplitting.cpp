@@ -242,7 +242,8 @@ bool HotColdSplitting::shouldOutlineFrom(const Function &F) const {
       F.hasFnAttribute(Attribute::SanitizeHWAddress) ||
       F.hasFnAttribute(Attribute::SanitizeThread) ||
       F.hasFnAttribute(Attribute::SanitizeConcurrency) ||
-      F.hasFnAttribute(Attribute::SanitizeMemory))
+      F.hasFnAttribute(Attribute::SanitizeMemory) ||
+      F.hasFnAttribute(Attribute::SanitizeBorrow))
     return false;
 
   // Do not outline scoped EH personality functions.

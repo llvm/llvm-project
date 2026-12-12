@@ -423,6 +423,20 @@ static bool hasDistinctMetadataIntrinsic(const Function &F) {
   return false;
 }
 
+static bool isBorrowSanitizedFunction(const Function &F) {
+  // Post-BorrowSanitizer functions pass &F into __bsan_validate_params(&F, ...)
+  // for boundary checks; merging them breaks caller/callee identity matching.
+  for (const User *U : F.users()) {
+    if (const auto *CB = dyn_cast<CallBase>(U)) {
+      if (const Function *Callee = CB->getCalledFunction()) {
+        if (Callee->getName() == "__bsan_validate_params")
+          return true;
+      }
+    }
+  }
+  return false;
+}
+
 /// Check whether \p F is eligible for function merging.
 static bool isEligibleForMerging(Function &F) {
   // Oracle functions of llvm.speculative.load may only be referenced by
@@ -430,7 +444,7 @@ static bool isEligibleForMerging(Function &F) {
   return !F.isDeclaration() && !F.hasAvailableExternallyLinkage() &&
          !F.hasFnAttribute(Attribute::NoIPA) &&
          !F.hasFnAttribute("oracle-function") &&
-         !hasDistinctMetadataIntrinsic(F);
+         !hasDistinctMetadataIntrinsic(F) && !isBorrowSanitizedFunction(F);
 }
 
 inline Function *asPtr(Function *Fn) { return Fn; }
@@ -772,6 +786,8 @@ void MergeFunctions::writeThunk(Function *F, Function *G) {
     NewG = Function::Create(G->getFunctionType(), G->getLinkage(),
                             G->getAddressSpace(), "", G->getParent());
     NewG->setComdat(G->getComdat());
+    if (G->hasFnAttribute(Attribute::SanitizeBorrow))
+      NewG->addFnAttr(Attribute::SanitizeBorrow);
     BB = BasicBlock::Create(F->getContext(), "", NewG);
   }
 
