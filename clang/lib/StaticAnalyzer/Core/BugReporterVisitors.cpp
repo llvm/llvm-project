@@ -920,15 +920,13 @@ class ReturnVisitor : public TrackingBugReporterVisitor {
 
   bool EnableNullFPSuppression;
   bool ShouldInvalidate = true;
-  AnalyzerOptions& Options;
   bugreporter::TrackingKind TKind;
 
 public:
   ReturnVisitor(TrackerRef ParentTracker, const StackFrame *Frame,
-                bool Suppressed, AnalyzerOptions &Options,
-                bugreporter::TrackingKind TKind)
+                bool Suppressed, bugreporter::TrackingKind TKind)
       : TrackingBugReporterVisitor(ParentTracker), CalleeSF(Frame),
-        EnableNullFPSuppression(Suppressed), Options(Options), TKind(TKind) {}
+        EnableNullFPSuppression(Suppressed), TKind(TKind) {}
 
   static void *getTag() {
     static int Tag = 0;
@@ -1005,8 +1003,7 @@ public:
         // If we have counter-suppression enabled, make sure we keep visiting
         // future nodes. We want to emit a path note as well, in case
         // the report is resurrected as valid later on.
-        if (EnableNullFPSuppression &&
-            Options.ShouldAvoidSuppressingNullArgumentPaths)
+        if (EnableNullFPSuppression)
           Mode = MaybeUnsuppress;
 
         if (RetE->getType()->isObjCObjectPointerType()) {
@@ -1071,7 +1068,7 @@ public:
   PathDiagnosticPieceRef visitNodeMaybeUnsuppress(const ExplodedNode *N,
                                                   BugReporterContext &BRC,
                                                   PathSensitiveBugReport &BR) {
-    assert(Options.ShouldAvoidSuppressingNullArgumentPaths);
+    assert(BRC.getAnalyzerOptions().ShouldAvoidSuppressingNullArgumentPaths);
 
     // Are we at the entry node for this call?
     std::optional<CallEnter> CE = N->getLocationAs<CallEnter>();
@@ -2376,7 +2373,7 @@ public:
 };
 
 /// Adds a ReturnVisitor if the given statement represents a call that was
-/// inlined.
+/// inlined, or suppresses the report if that call returned null.
 ///
 /// This will search back through the ExplodedGraph, starting from the given
 /// node, looking for when the given statement was processed. If it turns out
@@ -2459,9 +2456,17 @@ class InlinedFunctionCallHandler final : public ExpressionHandler {
         EnableNullFPSuppression = State->isNull(*RetLoc).isConstrainedTrue();
 
     PathSensitiveBugReport &Report = getParentTracker().getReport();
+
+    // Only the ReturnVisitor's MaybeUnsuppress mode could clear the
+    // suppression. Without it, nothing on the path can save the report.
+    if (EnableNullFPSuppression &&
+        !Options.ShouldAvoidSuppressingNullArgumentPaths) {
+      Report.markInvalid(ReturnVisitor::getTag(), CalleeSF);
+      return {true};
+    }
+
     Report.addVisitor<ReturnVisitor>(&getParentTracker(), CalleeSF,
-                                     EnableNullFPSuppression, Options,
-                                     Opts.Kind);
+                                     EnableNullFPSuppression, Opts.Kind);
     return {true};
   }
 };

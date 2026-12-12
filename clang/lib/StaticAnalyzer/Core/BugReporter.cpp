@@ -2630,12 +2630,10 @@ public:
 BugPathGetter::BugPathGetter(const ExplodedGraph *OriginalGraph,
                              ArrayRef<PathSensitiveBugReport *> &bugReports) {
   SmallVector<const ExplodedNode *, 32> Nodes;
-  for (const auto I : bugReports) {
-    assert(I->isValid() &&
-           "We only allow BugReporterVisitors and BugReporter itself to "
-           "invalidate reports!");
+  // Keep reports that trackers have already invalidated.
+  // findValidReport skips them; dropping them could change the path order.
+  for (const auto I : bugReports)
     Nodes.emplace_back(I->getErrorNode());
-  }
 
   // The trimmed graph is created in the body of the constructor to ensure
   // that the DenseMaps have been initialized already.
@@ -2984,7 +2982,11 @@ std::optional<PathDiagnosticBuilder> PathDiagnosticBuilder::findValidReport(
     // Find the BugReport with the original location.
     PathSensitiveBugReport *R = BugPath->Report;
     assert(R && "No original report found for sliced graph.");
-    assert(R->isValid() && "Report selected by trimmed graph marked invalid.");
+
+    // A tracker may have invalidated the report during its construction.
+    if (!R->isValid())
+      continue;
+
     const ExplodedNode *ErrorNode = BugPath->ErrorNode;
 
     BugReporterContext BRC(Reporter);
