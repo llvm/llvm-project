@@ -140,9 +140,11 @@ using RegionBuilderFn = llvm::function_ref<void(
 /// `regionBuilder`. The method is used by both named structured ops created by
 /// ods-gen and by manually defined C++ ops. It is called by both builders and
 /// parsers and creates a block with arguments corresponding to the elemental
-/// types of `inputTypes` and `outputTypes`.
-static void fillStructuredOpRegion(OpBuilder &opBuilder, Region &region,
-                                   TypeRange inputTypes, TypeRange outputTypes,
+/// types of `inputTypes` and `outputTypes`. The block arguments and body
+/// operations get location `loc`.
+static void fillStructuredOpRegion(OpBuilder &opBuilder, Location loc,
+                                   Region &region, TypeRange inputTypes,
+                                   TypeRange outputTypes,
                                    ArrayRef<NamedAttribute> attrs,
                                    function_ref<InFlightDiagnostic()> emitError,
                                    RegionBuilderFn regionBuilder) {
@@ -152,9 +154,7 @@ static void fillStructuredOpRegion(OpBuilder &opBuilder, Region &region,
     for (auto t : containers) {
       argTypes.push_back(
           isa<MemRefType, RankedTensorType>(t) ? getElementTypeOrSelf(t) : t);
-
-      // TODO: Pass in a proper location here.
-      argLocs.push_back(opBuilder.getUnknownLoc());
+      argLocs.push_back(loc);
     }
   }
 
@@ -164,7 +164,7 @@ static void fillStructuredOpRegion(OpBuilder &opBuilder, Region &region,
       opBuilder.createBlock(&region, /*insertPt=*/{}, argTypes, argLocs);
 
   opBuilder.setInsertionPointToStart(body);
-  ImplicitLocOpBuilder b(opBuilder.getUnknownLoc(), opBuilder);
+  ImplicitLocOpBuilder b(loc, opBuilder);
   regionBuilder(b, *body, attrs, emitError);
 
   // indexing_maps is an auto-generated method.
@@ -200,9 +200,9 @@ static void buildStructuredOp(OpBuilder &b, OperationState &state,
 
   // Create and fill the region of the structured operation.
   Region &region = *state.addRegion();
-  fillStructuredOpRegion(b, region, TypeRange(inputs), TypeRange(outputs),
-                         state.attributes.getAttrs(), /*emitError=*/{},
-                         regionBuilder);
+  fillStructuredOpRegion(b, state.location, region, TypeRange(inputs),
+                         TypeRange(outputs), state.attributes.getAttrs(),
+                         /*emitError=*/{}, regionBuilder);
 }
 
 static void buildMatmulOp(OpBuilder &b, OperationState &state,
@@ -365,8 +365,10 @@ static ParseResult parseNamedStructuredOpRegion(
 
   OpBuilder opBuilder(parser.getContext());
   ParseResult result = success();
+  // The body takes the op's location once it is parsed.
   fillStructuredOpRegion(
-      opBuilder, region, inputTypes, outputTypes, attrs,
+      opBuilder, parser.getImplicitRegionLocation(), region, inputTypes,
+      outputTypes, attrs,
       [&]() {
         result = failure();
         return parser.emitError(loc);
@@ -466,8 +468,11 @@ namespace {
 
 class RegionBuilderHelper {
 public:
-  RegionBuilderHelper(OpBuilder &builder, Block &block)
-      : builder(builder), block(block) {}
+  /// Ops without an operand to take a location from get `loc`.
+  RegionBuilderHelper(OpBuilder &builder, Block &block, Location loc)
+      : builder(builder), block(block), loc(loc) {}
+  RegionBuilderHelper(ImplicitLocOpBuilder &builder, Block &block)
+      : RegionBuilderHelper(builder, block, builder.getLoc()) {}
 
   // Build the unary functions defined by OpDSL.
   Value buildUnaryFn(UnaryFn unaryFn, Value arg,
@@ -695,14 +700,12 @@ public:
   void yieldOutputs(ValueRange values) {
     OpBuilder::InsertionGuard g(builder);
     builder.setInsertionPointToEnd(&block);
-    Location loc = builder.getUnknownLoc();
     YieldOp::create(builder, loc, values);
   }
 
   Value constant(const std::string &value) {
     OpBuilder::InsertionGuard g(builder);
     builder.setInsertionPointToEnd(&block);
-    Location loc = builder.getUnknownLoc();
     Attribute valueAttr = parseAttribute(value, builder.getContext());
     return arith::ConstantOp::create(builder, loc,
                                      ::cast<TypedAttr>(valueAttr));
@@ -711,7 +714,7 @@ public:
   Value index(int64_t dim) {
     OpBuilder::InsertionGuard g(builder);
     builder.setInsertionPointToEnd(&block);
-    return IndexOp::create(builder, builder.getUnknownLoc(), dim);
+    return IndexOp::create(builder, loc, dim);
   }
 
   Type getIntegerType(unsigned width) {
@@ -752,6 +755,7 @@ private:
 
   OpBuilder &builder;
   Block &block;
+  Location loc;
 };
 
 } // namespace
@@ -1562,13 +1566,14 @@ static void addBodyWithPayloadOp(OpAsmParser &parser, OperationState &result,
                                  ArrayRef<Value> operands,
                                  bool initFirst = false, bool mapInit = true) {
   OpBuilder b(parser.getContext());
+  // The body takes the op's location.
+  Location loc = parser.getImplicitRegionLocation();
   Region *body = result.addRegion();
   Block &block = body->emplaceBlock();
   b.setInsertionPointToStart(&block);
   for (auto &operand : operands) {
     block.addArgument(
-        llvm::cast<ShapedType>(operand.getType()).getElementType(),
-        b.getUnknownLoc());
+        llvm::cast<ShapedType>(operand.getType()).getElementType(), loc);
   }
   SmallVector<Value> payloadOpOperands;
   // If initFirst flag is enabled, we consider init as the first position of
@@ -1584,12 +1589,11 @@ static void addBodyWithPayloadOp(OpAsmParser &parser, OperationState &result,
   }
 
   Operation *payloadOp = b.create(
-      result.location, b.getStringAttr(payloadOpName.getStringRef()),
-      payloadOpOperands,
+      loc, b.getStringAttr(payloadOpName.getStringRef()), payloadOpOperands,
       TypeRange{llvm::cast<ShapedType>(result.operands.back().getType())
                     .getElementType()},
       payloadOpAttrs);
-  YieldOp::create(b, result.location, payloadOp->getResults());
+  YieldOp::create(b, loc, payloadOp->getResults());
 }
 
 ParseResult MapOp::parse(OpAsmParser &parser, OperationState &result) {
@@ -2255,7 +2259,8 @@ ParseResult TransposeOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
 
   OpBuilder builder(parser.getContext());
-  buildIdentityRegion(builder, result.location, *result.addRegion(),
+  buildIdentityRegion(builder, parser.getImplicitRegionLocation(),
+                      *result.addRegion(),
                       /*inputs=*/result.operands,
                       /*outputs=*/{});
   return success();
@@ -2504,7 +2509,8 @@ ParseResult BroadcastOp::parse(OpAsmParser &parser, OperationState &result) {
     return failure();
 
   OpBuilder builder(parser.getContext());
-  buildIdentityRegion(builder, result.location, *result.addRegion(),
+  buildIdentityRegion(builder, parser.getImplicitRegionLocation(),
+                      *result.addRegion(),
                       /*inputs=*/result.operands,
                       /*outputs=*/{});
   return success();
@@ -7633,8 +7639,8 @@ static Value buildSumInto(OpBuilder &b, Location loc, Value value, Value init,
       b, loc, TypeRange{init.getType()}, ValueRange{value}, ValueRange{init},
       maps, iterTypes,
       [&](OpBuilder &nestedBuilder, Location nestedLoc, ValueRange args) {
-        RegionBuilderHelper helper(nestedBuilder,
-                                   *nestedBuilder.getInsertionBlock());
+        RegionBuilderHelper helper(
+            nestedBuilder, *nestedBuilder.getInsertionBlock(), nestedLoc);
         Value acc = helper.buildTypeFn(castSignedness, computeType, args[1]);
         Value sum = helper.buildBinaryFn(BinaryFn::add, acc, args[0]);
         helper.yieldOutputs(
@@ -7766,8 +7772,8 @@ ScaledContractOp::decomposeOperation(OpBuilder &b) {
           b, loc, TypeRange{scalingInit.getType()}, scalingInputs,
           ValueRange{scalingInit}, scalingMaps, scalingIterTypes,
           [&](OpBuilder &nestedBuilder, Location nestedLoc, ValueRange args) {
-            RegionBuilderHelper helper(nestedBuilder,
-                                       *nestedBuilder.getInsertionBlock());
+            RegionBuilderHelper helper(
+                nestedBuilder, *nestedBuilder.getInsertionBlock(), nestedLoc);
             // Scales are converted directly to the compute type.
             Value partial = isInPlace ? args.back() : args.front();
             Value scaled =
