@@ -28,6 +28,7 @@
 #include "llvm/TableGen/Record.h"
 #include "llvm/TableGen/StringMatcher.h"
 #include "llvm/TableGen/TableGenBackend.h"
+#include <tuple>
 
 using namespace llvm;
 
@@ -652,24 +653,27 @@ bool BuiltinNameEmitter::CanReuseSignature(
   assert(Candidate->size() == SignatureList.size() &&
          "signature lists should have the same size");
 
-  auto &CandidateSigs =
-      SignatureListMap.find(Candidate)->second.Signatures;
-  for (unsigned Index = 0; Index < Candidate->size(); Index++) {
-    const Record *Rec = SignatureList[Index].first;
-    const Record *Rec2 = CandidateSigs[Index].first;
-    if (Rec->getValueAsBit("IsPure") == Rec2->getValueAsBit("IsPure") &&
-        Rec->getValueAsBit("IsConst") == Rec2->getValueAsBit("IsConst") &&
-        Rec->getValueAsBit("IsConv") == Rec2->getValueAsBit("IsConv") &&
-        Rec->getValueAsDef("MinVersion")->getValueAsInt("ID") ==
-            Rec2->getValueAsDef("MinVersion")->getValueAsInt("ID") &&
-        Rec->getValueAsDef("MaxVersion")->getValueAsInt("ID") ==
-            Rec2->getValueAsDef("MaxVersion")->getValueAsInt("ID") &&
-        Rec->getValueAsDef("Extension")->getName() ==
-            Rec2->getValueAsDef("Extension")->getName()) {
-      return true;
-    }
-  }
-  return false;
+  // Lists can share a table entry only if every overload agrees on all emitted
+  // properties; compare sorted keys since the overload order may differ.
+  auto MakeKeys =
+      [](const std::vector<std::pair<const Record *, unsigned>> &Sigs) {
+        using KeyTy =
+            std::tuple<unsigned, bool, bool, bool, int64_t, int64_t, StringRef>;
+        std::vector<KeyTy> Keys;
+        for (const auto &Sig : Sigs) {
+          const Record *Rec = Sig.first;
+          Keys.emplace_back(
+              Sig.second, Rec->getValueAsBit("IsPure"),
+              Rec->getValueAsBit("IsConst"), Rec->getValueAsBit("IsConv"),
+              Rec->getValueAsDef("MinVersion")->getValueAsInt("ID"),
+              Rec->getValueAsDef("MaxVersion")->getValueAsInt("ID"),
+              Rec->getValueAsDef("Extension")->getName());
+        }
+        llvm::sort(Keys);
+        return Keys;
+      };
+  return MakeKeys(SignatureListMap.find(Candidate)->second.Signatures) ==
+         MakeKeys(SignatureList);
 }
 
 void BuiltinNameEmitter::GroupBySignature() {
