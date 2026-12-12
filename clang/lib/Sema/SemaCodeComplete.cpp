@@ -7289,6 +7289,72 @@ void SemaCodeCompletion::CodeCompleteNamespaceDecl(Scope *S) {
                             Results.size());
 }
 
+void SemaCodeCompletion::CodeCompleteNestedNamespaceName(
+    Scope *S, SourceLocation IdentLoc, IdentifierInfo *Ident,
+    ArrayRef<IdentifierInfo *> ExtraNSs, bool AllowInline) {
+  if (!CodeCompleter)
+    return;
+
+  assert(SemaRef.getLangOpts().CPlusPlus &&
+         "Nested namespace definitions are only supported in C++");
+  assert(Ident && "Expected non-null namespace identifier");
+
+  NamespaceDecl *CurNS = nullptr;
+  LookupResult R(SemaRef, Ident, IdentLoc, Sema::LookupOrdinaryName);
+  if (SemaRef.LookupName(R, S)) {
+    for (auto *ND : R) {
+      if (auto *NS = dyn_cast<NamespaceDecl>(ND->getUnderlyingDecl())) {
+        CurNS = NS;
+        break;
+      }
+    }
+  }
+  if (!CurNS)
+    return;
+
+  for (const auto *ExtraIdent : ExtraNSs) {
+    if (!ExtraIdent)
+      return;
+
+    NamespaceDecl *NextNS = nullptr;
+    for (NamespaceDecl *Redecl : CurNS->redecls()) {
+      DeclContextLookupResult Found = Redecl->lookup(ExtraIdent);
+      for (NamedDecl *ND : Found) {
+        if (auto *NS = dyn_cast<NamespaceDecl>(ND->getUnderlyingDecl())) {
+          NextNS = NS;
+          break;
+        }
+        if (NextNS)
+          break;
+      }
+      if (!NextNS)
+        return;
+      CurNS = NextNS;
+    }
+  }
+
+  ResultBuilder Results(SemaRef, CodeCompleter->getAllocator(),
+                        CodeCompleter->getCodeCompletionTUInfo(),
+                        CodeCompletionContext::CCC_Namespace);
+  Results.EnterNewScope();
+  for (NamespaceDecl *Redecl : CurNS->redecls()) {
+    for (auto *D : Redecl->decls()) {
+      if (auto *ChildNS = dyn_cast<NamespaceDecl>(D)) {
+        if (ChildNS->isAnonymousNamespace() || !ChildNS->getIdentifier())
+          continue;
+        if (!AllowInline && !ChildNS->isInline())
+          continue;
+        Results.MaybeAddResult(ResultBuilder::Result(ChildNS, /*Priority=*/0),
+                               CurNS);
+      }
+    }
+  }
+  HandleCodeCompleteResults(&SemaRef, CodeCompleter,
+                            Results.getCompletionContext(), Results.data(),
+                            Results.size());
+  Results.ExitScope();
+}
+
 void SemaCodeCompletion::CodeCompleteNamespaceAliasDecl(Scope *S) {
   if (!CodeCompleter)
     return;
