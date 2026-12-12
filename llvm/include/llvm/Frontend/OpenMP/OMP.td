@@ -362,6 +362,7 @@ def OMPC_MemoryOrder : Clause<[Spelling<"memory_order">]> {
 }
 def OMPC_Mergeable : Clause<[Spelling<"mergeable">]> {
   let clangClass = "OMPMergeableClause";
+  let isValueOptional = true;
 }
 def OMPC_Message : Clause<[Spelling<"message">]> {
   let clangClass = "OMPMessageClause";

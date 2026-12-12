@@ -327,7 +327,7 @@ For Fortran, see [Flang OpenMP 6.0 support](https://flang.llvm.org/docs/OpenMPSu
 | C23, C++23                                               | {none}`unclaimed`   |                                                                                     |
 | decl attribute for declarative directives                | {none}`unclaimed`   |                                                                                     |
 | C attribute syntax                                       | {none}`unclaimed`   |                                                                                     |
-| Optional argument for all clauses                        | {part}`partial`     | Parse/Sema (nowait): [PR159628][PR159628]                                           |
+| Optional argument for all clauses                        | {part}`partial`     | Parse/Sema (nowait): [PR159628][PR159628], Parse/Sema (mergeable)                   |
 | Function references for locator list items               | {none}`unclaimed`   |                                                                                     |
 | All clauses accept directive name modifier               | {none}`unclaimed`   |                                                                                     |
 | Extensions to depobj construct                           | {none}`unclaimed`   |                                                                                     |

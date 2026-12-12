@@ -632,7 +632,10 @@ void OMPClauseProfiler::VisitOMPNowaitClause(const OMPNowaitClause *C) {
 
 void OMPClauseProfiler::VisitOMPUntiedClause(const OMPUntiedClause *) {}
 
-void OMPClauseProfiler::VisitOMPMergeableClause(const OMPMergeableClause *) {}
+void OMPClauseProfiler::VisitOMPMergeableClause(const OMPMergeableClause *C) {
+  if (C->getCondition())
+    Profiler->VisitStmt(C->getCondition());
+}
 
 void OMPClauseProfiler::VisitOMPReadClause(const OMPReadClause *) {}
 
