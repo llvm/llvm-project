@@ -17,6 +17,7 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
+#include <optional>
 
 using namespace llvm;
 
@@ -52,6 +53,45 @@ static KnownBits computeForAddCarry(const KnownBits &LHS, const KnownBits &RHS,
   return KnownOut;
 }
 
+/// If LHS and RHS have at most MaxUnknownBits unknown bits between them,
+/// evaluate Op on every pair of values they allow and return the intersection
+/// of the results, which is the optimal result. Op returns std::nullopt for a
+/// pair that is UB or poison. Returns std::nullopt if there are too many
+/// unknown bits, an operand has a conflict, or every pair is UB or poison.
+template <typename OpTy>
+static std::optional<KnownBits>
+computeExhaustive(const KnownBits &LHS, const KnownBits &RHS, OpTy Op) {
+  constexpr unsigned MaxUnknownBits = 1;
+  // Clamp the limit for small integers, so it stays below the bit width.
+  unsigned MaxUnknown =
+      std::min({MaxUnknownBits, LHS.getBitWidth() - 1, RHS.getBitWidth() - 1});
+  if (LHS.hasConflict() || RHS.hasConflict())
+    return std::nullopt;
+  APInt LHSUnknown = ~(LHS.Zero | LHS.One);
+  APInt RHSUnknown = ~(RHS.Zero | RHS.One);
+  if (LHSUnknown.popcount() + RHSUnknown.popcount() > MaxUnknown)
+    return std::nullopt;
+
+  // Enumerate every subset of the unknown bits of each operand: the update
+  // Sub = (Sub - Mask) & Mask steps through the subsets of Mask and wraps back
+  // to zero after the last one.
+  std::optional<KnownBits> Res;
+  APInt LHSSub = APInt::getZero(LHS.getBitWidth());
+  do {
+    APInt LHSVal = LHS.One | LHSSub;
+    APInt RHSSub = APInt::getZero(RHS.getBitWidth());
+    do {
+      if (std::optional<APInt> Val = Op(LHSVal, RHS.One | RHSSub)) {
+        KnownBits ValKnown = KnownBits::makeConstant(*Val);
+        Res = Res ? Res->intersectWith(ValKnown) : ValKnown;
+      }
+      RHSSub = (RHSSub - RHSUnknown) & RHSUnknown;
+    } while (!RHSSub.isZero());
+    LHSSub = (LHSSub - LHSUnknown) & LHSUnknown;
+  } while (!LHSSub.isZero());
+  return Res;
+}
+
 KnownBits KnownBits::computeForAddCarry(
     const KnownBits &LHS, const KnownBits &RHS, const KnownBits &Carry) {
   assert(Carry.getBitWidth() == 1 && "Carry must be 1-bit");
@@ -62,6 +102,18 @@ KnownBits KnownBits::computeForAddCarry(
 KnownBits KnownBits::computeForAddSub(bool Add, bool NSW, bool NUW,
                                       const KnownBits &LHS,
                                       const KnownBits &RHS) {
+  if (std::optional<KnownBits> Res = computeExhaustive(
+          LHS, RHS,
+          [=](const APInt &L, const APInt &R) -> std::optional<APInt> {
+            bool SOverflow, UOverflow;
+            APInt Val = Add ? L.sadd_ov(R, SOverflow) : L.ssub_ov(R, SOverflow);
+            (void)(Add ? L.uadd_ov(R, UOverflow) : L.usub_ov(R, UOverflow));
+            if ((NSW && SOverflow) || (NUW && UOverflow))
+              return std::nullopt;
+            return Val;
+          }))
+    return *Res;
+
   unsigned BitWidth = LHS.getBitWidth();
   KnownBits KnownOut(BitWidth);
   // This can be a relatively expensive helper, so optimistically save some
@@ -1114,6 +1166,22 @@ KnownBits KnownBits::mul(const KnownBits &LHS, const KnownBits &RHS,
   assert((!NoUndefSelfMultiply || LHS == RHS) &&
          "Self multiplication knownbits mismatch");
 
+  // For a self multiply both operands are the same value, so enumerate LHS
+  // alone by pairing it with a known constant.
+  if (std::optional<KnownBits> Res =
+          NoUndefSelfMultiply
+              ? computeExhaustive(
+                    LHS, KnownBits::makeConstant(APInt::getZero(BitWidth)),
+                    [](const APInt &L, const APInt &) -> std::optional<APInt> {
+                      return L * L;
+                    })
+              : computeExhaustive(
+                    LHS, RHS,
+                    [](const APInt &L, const APInt &R) -> std::optional<APInt> {
+                      return L * R;
+                    }))
+    return *Res;
+
   // Compute the high known-0 bits by multiplying the unsigned max of each side.
   // Conservatively, M active bits * N active bits results in M + N bits in the
   // result. But if we know a value is a power-of-2 for example, then this
@@ -1264,6 +1332,16 @@ static KnownBits divComputeLowBit(KnownBits Known, const KnownBits &LHS,
 
 KnownBits KnownBits::sdiv(const KnownBits &LHS, const KnownBits &RHS,
                           bool Exact) {
+  if (!Exact)
+    if (std::optional<KnownBits> Res = computeExhaustive(
+            LHS, RHS,
+            [](const APInt &L, const APInt &R) -> std::optional<APInt> {
+              if (R.isZero() || (L.isMinSignedValue() && R.isAllOnes()))
+                return std::nullopt;
+              return L.sdiv(R);
+            }))
+      return *Res;
+
   // Equivalent of `udiv`. We must have caught this before it was folded.
   if (LHS.isNonNegative() && RHS.isNonNegative())
     return udiv(LHS, RHS, Exact);
@@ -1324,6 +1402,16 @@ KnownBits KnownBits::sdiv(const KnownBits &LHS, const KnownBits &RHS,
 
 KnownBits KnownBits::udiv(const KnownBits &LHS, const KnownBits &RHS,
                           bool Exact) {
+  if (!Exact)
+    if (std::optional<KnownBits> Res = computeExhaustive(
+            LHS, RHS,
+            [](const APInt &L, const APInt &R) -> std::optional<APInt> {
+              if (R.isZero())
+                return std::nullopt;
+              return L.udiv(R);
+            }))
+      return *Res;
+
   unsigned BitWidth = LHS.getBitWidth();
   KnownBits Known(BitWidth);
 
@@ -1379,6 +1467,14 @@ KnownBits KnownBits::remGetLowBits(const KnownBits &LHS, const KnownBits &RHS) {
 }
 
 KnownBits KnownBits::urem(const KnownBits &LHS, const KnownBits &RHS) {
+  if (std::optional<KnownBits> Res = computeExhaustive(
+          LHS, RHS, [](const APInt &L, const APInt &R) -> std::optional<APInt> {
+            if (R.isZero())
+              return std::nullopt;
+            return L.urem(R);
+          }))
+    return *Res;
+
   // L % R for L < R is L. (A zero divisor is UB, and if MinR is zero this
   // condition cannot hold anyway.)
   if (LHS.getMaxValue().ult(RHS.getMinValue()))
@@ -1398,6 +1494,16 @@ KnownBits KnownBits::urem(const KnownBits &LHS, const KnownBits &RHS) {
 }
 
 KnownBits KnownBits::srem(const KnownBits &LHS, const KnownBits &RHS) {
+  // INT_MIN % -1 is UB, but it is still treated as a possible pair here: its
+  // mathematical result is zero, which APInt::srem returns.
+  if (std::optional<KnownBits> Res = computeExhaustive(
+          LHS, RHS, [](const APInt &L, const APInt &R) -> std::optional<APInt> {
+            if (R.isZero())
+              return std::nullopt;
+            return L.srem(R);
+          }))
+    return *Res;
+
   KnownBits Known = remGetLowBits(LHS, RHS);
   if (RHS.isConstant() && RHS.getConstant().isPowerOf2()) {
     // NB: Low bits are set in `remGetLowBits`.
