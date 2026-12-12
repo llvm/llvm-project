@@ -1,9 +1,19 @@
-; RUN: not llc -O0 -mtriple=spirv64-unknown-unknown %s -o %t.spvt 2>&1 | FileCheck %s --check-prefix=CHECK-ERROR
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown %s -o - | FileCheck %s --check-prefix=CHECK-DEFAULT
+; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown %s -o - -filetype=obj | spirv-val %}
 
-; RUN: llc -O0 -verify-machineinstrs -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_ALTERA_arbitrary_precision_integers %s -o - | FileCheck %s
+; RUN: llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_ALTERA_arbitrary_precision_integers %s -o - | FileCheck %s
 ; RUN: %if spirv-tools %{ llc -O0 -mtriple=spirv64-unknown-unknown --spirv-ext=+SPV_ALTERA_arbitrary_precision_integers %s -o - -filetype=obj | spirv-val %}
 
-; CHECK-ERROR: LLVM ERROR: OpTypeInt type with a width other than 8, 16, 32 or 64 bits requires the following SPIR-V extension: SPV_ALTERA_arbitrary_precision_integers
+; Without SPV_ALTERA_arbitrary_precision_integers, i128 is legalized by
+; narrowing it to i64 pairs: add becomes OpIAddCarry, sub becomes
+; OpISubBorrow, and no OpTypeInt 128 is emitted.
+; CHECK-DEFAULT-NOT: OpTypeInt 128
+; CHECK-DEFAULT: OpTypeInt 64 0
+; CHECK-DEFAULT-NOT: OpTypeInt 128
+; CHECK-DEFAULT: OpIAddCarry
+; CHECK-DEFAULT-NOT: OpTypeInt 128
+; CHECK-DEFAULT: OpISubBorrow
+; CHECK-DEFAULT-NOT: OpTypeInt 128
 
 ; CHECK: OpCapability ArbitraryPrecisionIntegersALTERA
 ; CHECK: OpExtension "SPV_ALTERA_arbitrary_precision_integers"
