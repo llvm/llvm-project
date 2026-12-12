@@ -8918,6 +8918,17 @@ ScalarEvolution::BackedgeTakenInfo::BackedgeTakenInfo(
          "No point in having a non-constant max backedge taken count!");
 }
 
+/// Returns true if every successor of \p BB outside \p L only contains
+/// `unreachable`.
+static bool allLoopExitSuccessorsAreUnreachable(const BasicBlock *BB,
+                                                const Loop *L) {
+  return none_of(successors(BB), [L](const BasicBlock *Succ) {
+    return !L->contains(Succ) &&
+           (!isa<UnreachableInst>(Succ->getTerminator()) ||
+            &Succ->front() != Succ->getTerminator());
+  });
+}
+
 /// Compute the number of times the backedge of the specified loop will execute.
 ScalarEvolution::BackedgeTakenInfo
 ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
@@ -8950,6 +8961,12 @@ ScalarEvolution::computeBackedgeTakenCount(const Loop *L,
       }
 
     ExitLimit EL = computeExitLimit(L, ExitBB, IsOnlyExit, AllowPredicates);
+
+    // We can skip switches where the only exit-case successors are unreachable,
+    // as they can never be taken without triggering undefined behavior.
+    if (!EL.hasAnyInfo() && isa<SwitchInst>(ExitBB->getTerminator()) &&
+        allLoopExitSuccessorsAreUnreachable(ExitBB, L))
+      continue;
 
     assert((AllowPredicates || EL.Predicates.empty()) &&
            "Predicated exit limit when predicates are not allowed!");
