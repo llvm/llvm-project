@@ -106,6 +106,50 @@ contains
   and is limited to 256.
   [This directive is currently recognised by the parser, but not
   handled by the other parts of the compiler].
+* `!dir$ align(n) :: name-list` sets the minimum byte alignment of the storage
+  of the named variables; `!dir$ attributes align : n :: name-list` is an
+  accepted alternative spelling for compatibility with other compilers. `n`
+  must be a power of two no greater than 2**28. The directive appears in the
+  specification part of the scoping unit that declares the variables, before
+  or after their declarations; it does not declare a name, and it is ignored
+  with a warning for a name that the specification part does not declare. In
+  particular, an
+  implicitly typed variable can be named only if a statement of the
+  specification part mentions it (`DIMENSION` or `SAVE`, for example): a
+  variable whose first appearance is in the executable part, or that appears
+  only in a `NAMELIST` group, cannot be aligned without a declaration. It
+  applies to local variables (including automatic arrays and `SAVE`d
+  variables) and to module variables; the alignment of a module variable is
+  recorded in the module file. The effective alignment is never lower than the
+  natural alignment of the type or the alignment the compiler would have
+  chosen anyway.
+  A copy that stands in for an aligned array at a call site is aligned the
+  same way: the copy-in buffer made for a non-contiguous section, and the copy
+  made when the array or a section of it is passed parenthesized or to a
+  `VALUE` dummy argument. This holds for an array designated directly (not as
+  a component of a derived type object) and passed as a non-polymorphic actual
+  argument; a scalar copy makes no alignment promise, and neither does any
+  other temporary, such as the value of an expression involving the variable.
+  A copy made by the runtime (for an assumed-rank or polymorphic actual
+  argument) is not aligned either. On targets where an aligned heap allocation
+  lowers to an ordinary `malloc` (Windows, GPU device code), a stand-in copy
+  that is allocated on the heap only gets the allocator's alignment.
+  Not supported yet: `ALLOCATABLE` and `POINTER` variables, `BIND(C)`
+  variables, CUDA Fortran variables (including the local variables of a
+  device subprogram) and the components of a derived type, which a directive
+  in the derived type definition names. The directive is ignored with a
+  warning for them. The directive is ignored with a warning in these cases
+  too: on a variable in `COMMON` or
+  `EQUIVALENCE` storage, on a dummy argument, function result, named
+  constant, coarray or Cray pointee, on a name that is not a variable (a
+  derived type or a procedure, for example), after an executable statement,
+  and outside a program unit. The warnings belong to `-Wignored-directive`.
+  Two different alignments for one name are an error. The private
+  copies made for OpenMP data-sharing clauses, OpenACC `private` and
+  `firstprivate` clauses and `DO CONCURRENT` locality specifiers do not honor
+  the directive yet; lowering emits a warning for them. A COFF object file
+  (Windows) cannot express a section alignment above 8192 bytes, so a larger
+  alignment on a module or `SAVE`d variable is an error on such targets.
 * `!dir$ vector always` forces vectorization on the following loop regardless
   of cost model decisions. The loop must still be vectorizable. The directive
   also allows the vectorizer to reorder floating-point operations in the loop

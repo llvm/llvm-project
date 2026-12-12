@@ -400,6 +400,24 @@ argument of the hlfir.associate that produced %var) must be provided. The
 rationale is that the original variable address is needed to verify if a
 temporary was created, and if needed, to copy the data back to it.
 
+#### Alignment of stand-in copies
+
+A variable with a `!dir$ align(n)` directive gets an `alignment` attribute on
+the `fir.alloca` or `fir.global` that lowering creates for it. The copies that
+stand in for such a variable at a call site satisfy the same requirement. The
+`hlfir.copy_in` created for a non-contiguous section carries an `alignment`
+attribute, which the code that allocates the buffer (the inlined copy in
+`InlineHLFIRCopy` and the conversion of `hlfir.copy_in` to FIR) applies to the
+allocation, and the copy made when the array is passed parenthesized or to a
+`VALUE` dummy argument is allocated with the alignment by lowering. The rule
+covers an array designated directly (not through a component) and passed as a
+non-polymorphic actual argument. Expression temporaries make no alignment
+promise. Neither do copies made by the runtime (assumed-rank and polymorphic
+actual arguments), and a heap buffer gets only the allocator's alignment on
+targets where an aligned `fir.allocmem` lowers to a plain `malloc` (Windows,
+GPU device code). The requirement is carried by the operation that produces
+the memory, never recovered from a `hlfir.declare`, which must stay droppable.
+
 #### hlfir.finalize
 
 Motivation: mark end of life of local variables

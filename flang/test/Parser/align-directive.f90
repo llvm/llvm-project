@@ -1,9 +1,6 @@
 ! RUN: %flang_fc1 -fdebug-unparse %s 2>&1 | FileCheck %s
 ! RUN: %flang_fc1 -fdebug-dump-parse-tree-no-sema %s | FileCheck --check-prefix=TREE %s
 
-! Until lowering honors the directive, semantics says that it is ignored.
-! CHECK: warning: {{.*}}!DIR$ ALIGN on 'a' is not yet implemented and was ignored
-
 ! Both spellings of the alignment directive parse to the same node and are
 ! unparsed in the canonical form.
 

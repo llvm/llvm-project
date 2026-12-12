@@ -12,6 +12,7 @@
 
 #include "flang/Lower/ConvertVariable.h"
 #include "flang/Evaluate/fold.h"
+#include "flang/Evaluate/tools.h"
 #include "flang/Lower/AbstractConverter.h"
 #include "flang/Lower/Allocatable.h"
 #include "flang/Lower/BoxAnalyzer.h"
@@ -198,6 +199,37 @@ static void attachAccDeclareAttribute(fir::FirOpBuilder &builder,
                                                 builder.getContext(), clause)));
 }
 
+/// Apply a !DIR$ ALIGN request to a global. The effective alignment is the
+/// maximum of the request and whatever default the global already carries
+/// (e.g. the 64-byte array default); codegen then raises it to the ABI
+/// alignment of the type if needed.
+static void applyAlignmentDirective(fir::GlobalOp global,
+                                    const Fortran::semantics::Symbol &sym) {
+  if (!global)
+    return;
+  if (std::optional<std::uint64_t> alignment =
+          Fortran::semantics::GetAlignment(sym)) {
+    std::int64_t requested = static_cast<std::int64_t>(*alignment);
+    if (std::optional<std::int64_t> current = global.getAlignment())
+      requested = std::max(requested, *current);
+    // A COFF object file cannot express a section alignment above 8192 bytes
+    // (IMAGE_SCN_ALIGN_8192BYTES is the largest encoding), and the object
+    // writer asserts on a larger one: reject the request instead.
+    constexpr std::int64_t maxCOFFAlignment = 8192;
+    if (requested > maxCOFFAlignment &&
+        fir::getTargetTriple(global->getParentOfType<mlir::ModuleOp>())
+            .isOSBinFormatCOFF())
+      fir::emitFatalError(global.getLoc(),
+                          "!DIR$ ALIGN(" + std::to_string(*alignment) +
+                              ") on '" + sym.name().ToString() +
+                              "' exceeds the largest alignment a COFF object "
+                              "file can express (" +
+                              std::to_string(maxCOFFAlignment) + ")",
+                          /*genCrashDiag=*/false);
+    global.setAlignment(requested);
+  }
+}
+
 /// Create the global op declaration without any initializer
 static fir::GlobalOp declareGlobal(Fortran::lower::AbstractConverter &converter,
                                    const Fortran::lower::pft::Variable &var,
@@ -228,6 +260,7 @@ static fir::GlobalOp declareGlobal(Fortran::lower::AbstractConverter &converter,
       loc, converter.genType(var), globalName, linkage, mlir::Attribute{},
       isConstant(ultimate), var.isTarget(), dataAttr,
       /*setDefaultAlignment=*/!isBindC);
+  applyAlignmentDirective(global, sym);
   attachAccDeclareAttribute(builder, global, sym);
   Fortran::lower::declareExternalAccModuleDeclareActionRecipes(converter,
                                                                builder, sym);
@@ -580,6 +613,7 @@ fir::GlobalOp Fortran::lower::defineGlobal(
             /*setDefaultAlignment=*/!isBindC);
         if (global) {
           global.setVisibility(mlir::SymbolTable::Visibility::Public);
+          applyAlignmentDirective(global, sym);
           return global;
         }
       }
@@ -590,6 +624,7 @@ fir::GlobalOp Fortran::lower::defineGlobal(
         builder.createGlobal(loc, symTy, globalName, linkage, mlir::Attribute{},
                              isConst, var.isTarget(), dataAttr,
                              /*setDefaultAlignment=*/!isBindC);
+  applyAlignmentDirective(global, sym);
   if (Fortran::semantics::IsAllocatableOrPointer(sym) &&
       !Fortran::semantics::IsProcedure(sym)) {
     if (oeDetails && oeDetails->init()) {
@@ -882,6 +917,12 @@ static mlir::Value createNewLocal(Fortran::lower::AbstractConverter &converter,
   if (!Fortran::semantics::IsProcedurePointer(ultimateSymbol)) {
     mlir::Value local =
         builder.allocateLocal(loc, ty, nm, symNm, shape, lenParams, isTarg);
+    // !DIR$ ALIGN: request the alignment on the stack allocation. Codegen
+    // raises it to the ABI alignment of the type when it is smaller.
+    if (std::optional<std::uint64_t> alignment =
+            Fortran::semantics::GetAlignment(ultimateSymbol))
+      if (auto alloca = local.getDefiningOp<fir::AllocaOp>())
+        alloca.setAlignment(static_cast<std::int64_t>(*alignment));
     // An array function result returned via the "result as argument" ABI has
     // its local storage replaced by the caller-provided buffer by the
     // abstract-result pass. Pin it to the stack so that allocation passes do
