@@ -184,6 +184,10 @@ page](https://llvm.org/releases/).
   Both modes fill every storage byte including struct padding.
   PowerPC vector locals (`vector(real(4))` etc.) are not initialized.
 
+- Added the clang-compatible `-fdiagnostics-absolute-paths` flag, which makes
+  flang print absolute paths in its parser/semantic diagnostics and optimization
+  remarks instead of the (relative) path it was invoked with.
+
 - Added `-f[no-]version-loops-for-trip-count`, enabled by default at `-O3` and
   above. It versions innermost array-section loops whose runtime bound may
   equal the array's declared leading extent, so that the common case has a

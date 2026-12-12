@@ -98,3 +98,7 @@ end subroutine swap_real
 ! RUN: cp %s %t/sub/vec.f90
 ! RUN: cd %t && %flang sub/vec.f90 -O2 %if target=s390x{{.*}} %{-march=z13%} -Rpass -S %{output} 2>&1 | FileCheck %s --check-prefix=SUBDIR
 ! SUBDIR: {{^}}sub{{[/\\]}}vec.f90:{{[0-9]+}}:{{[0-9]+}}: remark:
+
+! With -fdiagnostics-absolute-paths the relative path is printed as an absolute path.
+! RUN: cd %t && %flang sub/vec.f90 -O2 %if target=s390x{{.*}} %{-march=z13%} -fdiagnostics-absolute-paths -Rpass -S %{output} 2>&1 | FileCheck %s --check-prefix=SUBDIR-ABS
+! SUBDIR-ABS: {{^}}{{.*}}{{[/\\]}}sub{{[/\\]}}vec.f90:{{[0-9]+}}:{{[0-9]+}}: remark:
