@@ -451,11 +451,12 @@ private:
   void removeInstruction(Instruction *I);
   void verifyRemoved(const Instruction *I) const;
   bool splitCriticalEdges();
-  BasicBlock *splitCriticalEdges(BasicBlock *Pred, BasicBlock *Succ);
+  BasicBlock *splitCriticalEdges(BasicBlock *Pred, BasicBlock *Succ,
+                                 bool MergeIdenticalEdges = false);
   bool
   propagateEquality(Value *LHS, Value *RHS,
                     const std::variant<BasicBlockEdge, Instruction *> &Root);
-  bool processFoldableCondBr(CondBrInst *BI);
+  bool processFoldableTerminator(Instruction *TI);
   void addDeadBlock(BasicBlock *BB);
   void assignValNumForDeadCode();
   void assignBlockRPONumber(Function &F);
@@ -3772,7 +3773,7 @@ bool GVNPassImpl::processInstruction(Instruction *I) {
   // the condition value itself.
   if (CondBrInst *BI = dyn_cast<CondBrInst>(I)) {
     if (isa<Constant>(BI->getCondition()))
-      return processFoldableCondBr(BI);
+      return processFoldableTerminator(BI);
 
     Value *BranchCond = BI->getCondition();
     BasicBlock *TrueSucc = BI->getSuccessor(0);
@@ -3798,6 +3799,9 @@ bool GVNPassImpl::processInstruction(Instruction *I) {
   // For switches, propagate the case values into the case destinations.
   if (SwitchInst *SI = dyn_cast<SwitchInst>(I)) {
     Value *SwitchCond = SI->getCondition();
+    if (isa<Constant>(SwitchCond))
+      return processFoldableTerminator(SI);
+
     BasicBlock *Parent = SI->getParent();
     bool Changed = false;
 
@@ -4223,13 +4227,15 @@ bool GVNPassImpl::performPRE(Function &F) {
 
 /// Split the critical edge connecting the given two blocks, and return
 /// the block inserted to the critical edge.
-BasicBlock *GVNPassImpl::splitCriticalEdges(BasicBlock *Pred,
-                                            BasicBlock *Succ) {
+BasicBlock *GVNPassImpl::splitCriticalEdges(BasicBlock *Pred, BasicBlock *Succ,
+                                            bool MergeIdenticalEdges) {
   // GVN does not require loop-simplify, do not try to preserve it if it is not
   // possible.
-  BasicBlock *BB = SplitCriticalEdge(
-      Pred, Succ,
-      CriticalEdgeSplittingOptions(DT, LI, MSSAU).unsetPreserveLoopSimplify());
+  CriticalEdgeSplittingOptions Options =
+      CriticalEdgeSplittingOptions(DT, LI, MSSAU).unsetPreserveLoopSimplify();
+  if (MergeIdenticalEdges)
+    Options.setMergeIdenticalEdges().setKeepOneInputPHIs();
+  BasicBlock *BB = SplitCriticalEdge(Pred, Succ, Options);
   if (BB) {
     if (MD)
       MD->invalidateCachedPredecessors();
@@ -4384,9 +4390,9 @@ void GVNPassImpl::addDeadBlock(BasicBlock *BB) {
   }
 }
 
-// If the given branch is recognized as a foldable branch (i.e. conditional
-// branch with constant condition), it will perform following analyses and
-// transformation.
+// If the given terminator is recognized as foldable (i.e. a conditional
+// branch or switch with constant condition), it will perform following
+// analyses and transformation for each of its dead out-coming edges.
 //  1) If the dead out-coming edge is a critical-edge, split it. Let
 //     R be the target of the dead out-coming edge.
 //  1) Identify the set of dead blocks implied by the branch's dead outcoming
@@ -4397,25 +4403,34 @@ void GVNPassImpl::addDeadBlock(BasicBlock *BB) {
 //     dead blocks with "UndefVal" in an hope these PHIs will optimized away.
 //
 // Return true iff *NEW* dead code are found.
-bool GVNPassImpl::processFoldableCondBr(CondBrInst *BI) {
-  // If a branch has two identical successors, we cannot declare either dead.
-  if (BI->getSuccessor(0) == BI->getSuccessor(1))
+bool GVNPassImpl::processFoldableTerminator(Instruction *TI) {
+  BasicBlock *LiveSucc = nullptr;
+  if (auto *BI = dyn_cast<CondBrInst>(TI)) {
+    if (auto *Cond = dyn_cast<ConstantInt>(BI->getCondition()))
+      LiveSucc = BI->getSuccessor(Cond->isZero() ? 1 : 0);
+  } else if (auto *SI = dyn_cast<SwitchInst>(TI)) {
+    if (auto *Cond = dyn_cast<ConstantInt>(SI->getCondition()))
+      LiveSucc = SI->findCaseValue(Cond)->getCaseSuccessor();
+  }
+  if (!LiveSucc)
     return false;
 
-  ConstantInt *Cond = dyn_cast<ConstantInt>(BI->getCondition());
-  if (!Cond)
-    return false;
+  BasicBlock *BB = TI->getParent();
+  SmallVector<BasicBlock *, 4> DeadRoots;
+  for (BasicBlock *Succ :
+       SmallSetVector<BasicBlock *, 4>(llvm::from_range, successors(BB))) {
+    if (Succ == LiveSucc || DeadBlocks.count(Succ))
+      continue;
 
-  BasicBlock *DeadRoot =
-      Cond->getZExtValue() ? BI->getSuccessor(1) : BI->getSuccessor(0);
-  if (DeadBlocks.count(DeadRoot))
-    return false;
+    BasicBlock *DeadRoot = Succ;
+    if (Succ->getUniquePredecessor() != BB)
+      DeadRoot = splitCriticalEdges(BB, Succ, /*MergeIdenticalEdges=*/true);
+    DeadRoots.push_back(DeadRoot);
+  }
 
-  if (!DeadRoot->getSinglePredecessor())
-    DeadRoot = splitCriticalEdges(BI->getParent(), DeadRoot);
-
-  addDeadBlock(DeadRoot);
-  return true;
+  for (BasicBlock *DeadRoot : DeadRoots)
+    addDeadBlock(DeadRoot);
+  return !DeadRoots.empty();
 }
 
 // performPRE() will trigger assert if it comes across an instruction without
