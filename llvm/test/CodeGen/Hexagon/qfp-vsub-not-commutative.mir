@@ -1,0 +1,49 @@
+# RUN: llc -march=hexagon -mcpu=hexagonv79 -mattr=+hvxv79,+hvx-length128b -run-pass=hexagon-qfp-optimizer -verify-machineinstrs %s -o - | FileCheck %s
+# RUN: llc -march=hexagon -mcpu=hexagonv81 -mattr=+hvxv81,+hvx-length128b -run-pass=hexagon-qfp-optimizer -verify-machineinstrs %s -o - | FileCheck %s
+
+# Folding a - conv(q) into a fully-QF subtraction must keep a - q.
+# Check both QF32 and QF16, including targets without the v81 mixed opcodes.
+
+---
+name: sub_qf32_rhs_conversion
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $v0, $v1, $r31
+
+    ; CHECK-LABEL: name: sub_qf32_rhs_conversion
+    ; CHECK: %[[LHS32:[0-9]+]]:hvxvr = COPY $v0
+    ; CHECK: %[[RHS32:[0-9]+]]:hvxvr = COPY $v1
+    ; CHECK-NOT: V6_vsub_qf32_mix
+    ; CHECK: %[[RESULT32:[0-9]+]]:hvxvr = V6_vsub_qf32 %[[LHS32]], %[[RHS32]]
+    ; CHECK-NOT: V6_vsub_qf32_mix
+    ; CHECK: $v0 = COPY %[[RESULT32]]
+    %0:hvxvr = COPY $v0
+    %1:hvxvr = COPY $v1
+    %2:hvxvr = V6_vconv_sf_qf32 %1
+    %3:hvxvr = V6_vsub_qf32_mix %0, %2
+    $v0 = COPY %3
+    PS_jmpret $r31, implicit-def dead $pc, implicit $v0
+...
+
+---
+name: sub_qf16_rhs_conversion
+tracksRegLiveness: true
+body: |
+  bb.0:
+    liveins: $v0, $v1, $r31
+
+    ; CHECK-LABEL: name: sub_qf16_rhs_conversion
+    ; CHECK: %[[LHS16:[0-9]+]]:hvxvr = COPY $v0
+    ; CHECK: %[[RHS16:[0-9]+]]:hvxvr = COPY $v1
+    ; CHECK-NOT: V6_vsub_qf16_mix
+    ; CHECK: %[[RESULT16:[0-9]+]]:hvxvr = V6_vsub_qf16 %[[LHS16]], %[[RHS16]]
+    ; CHECK-NOT: V6_vsub_qf16_mix
+    ; CHECK: $v0 = COPY %[[RESULT16]]
+    %0:hvxvr = COPY $v0
+    %1:hvxvr = COPY $v1
+    %2:hvxvr = V6_vconv_hf_qf16 %1
+    %3:hvxvr = V6_vsub_qf16_mix %0, %2
+    $v0 = COPY %3
+    PS_jmpret $r31, implicit-def dead $pc, implicit $v0
+...

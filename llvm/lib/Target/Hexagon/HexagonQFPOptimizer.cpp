@@ -327,6 +327,12 @@ bool HexagonQFPOptimizer::optimizeQfpTwoOp(MachineInstr *MI,
       MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
                 .addReg(Src1.getReg(), {}, Src1.getSubReg())
                 .addReg(Src2.getReg(), {}, Src2.getSubReg());
+    } else if (InstTy == Hexagon::V6_vsub_qf16 ||
+               InstTy == Hexagon::V6_vsub_qf32) {
+      // Folding the right operand's conversion must preserve subtraction order.
+      MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
+                .addReg(Src1.getReg(), {}, Src1.getSubReg())
+                .addReg(Src2.getReg(), {}, Src2.getSubReg());
     } else {
       MIB = BuildMI(*MBB, MI, MI->getDebugLoc(), HII->get(InstTy), Res.getReg())
                 .addReg(Src2.getReg(), {},
