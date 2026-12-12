@@ -271,7 +271,10 @@ typedef __char32_t char32_t;
 // the latter depends on internal GNU libc details that are not appropriate
 // to depend on here, so any declarations present when __cpp_char8_t is not
 // defined are ignored.
-#  if _LIBCPP_GLIBC_PREREQ(2, 36) && defined(__cpp_char8_t)
+//
+// picolibc 1.8.9 and newer declare these functions.
+#  if (_LIBCPP_GLIBC_PREREQ(2, 36) && defined(__cpp_char8_t)) || \
+      (_LIBCPP_LIBC_PICOLIBC && _LIBCPP_PICOLIBC_PREREQ(1, 8, 9))
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 1
 #  else
 #    define _LIBCPP_HAS_C8RTOMB_MBRTOC8 0
