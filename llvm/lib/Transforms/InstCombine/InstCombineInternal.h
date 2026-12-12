@@ -16,6 +16,7 @@
 #define LLVM_LIB_TRANSFORMS_INSTCOMBINE_INSTCOMBINEINTERNAL_H
 
 #include "InstCombineCLOptions.h"
+#include "llvm/ADT/Hashing.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/PostOrderIterator.h"
 #include "llvm/ADT/Statistic.h"
@@ -27,6 +28,7 @@
 #include "llvm/IR/PatternMatch.h"
 #include "llvm/IR/ProfDataUtils.h"
 #include "llvm/IR/Value.h"
+#include "llvm/IR/ValueHandle.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/KnownBits.h"
 #include "llvm/Support/KnownFPClass.h"
@@ -486,6 +488,13 @@ private:
     setExplicitlyUnknownBranchWeightsIfProfiled(*Sel, DEBUG_TYPE, &F);
     return Sel;
   }
+
+  /// Per-block cache mapping a PHI's content hash to candidate PHI nodes for
+  /// CSE in blocks with many PHI nodes, avoiding O(P^2) scans in visitPHINode.
+  DenseMap<BasicBlock *, DenseMap<hash_code, SmallVector<WeakVH, 1>>>
+      PHICSECache;
+
+  PHINode *findIdenticalPHI(PHINode &PN);
 
 public:
   /// Create and insert the idiom we use to indicate a block is unreachable

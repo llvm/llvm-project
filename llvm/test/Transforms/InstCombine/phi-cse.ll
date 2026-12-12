@@ -321,3 +321,205 @@ end:
   store i16 %iBAD, ptr %d2
   ret void
 }
+
+; Exercise the hash-based PHI CSE cache path (>16 PHIs in one block),
+; including duplicates in the same and reversed predecessor orders.
+define void @test_many_phis_cse(i32 %v0, i32 %v1, i1 %c, ptr %out) {
+; CHECK-LABEL: @test_many_phis_cse(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[B0:%.*]], label [[B1:%.*]]
+; CHECK:       b0:
+; CHECK-NEXT:    br label [[END:%.*]]
+; CHECK:       b1:
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    [[P1:%.*]] = phi i32 [ [[V0:%.*]], [[B0]] ], [ 1, [[B1]] ]
+; CHECK-NEXT:    [[P2:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 2, [[B1]] ]
+; CHECK-NEXT:    [[P3:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 3, [[B1]] ]
+; CHECK-NEXT:    [[P4:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 4, [[B1]] ]
+; CHECK-NEXT:    [[P5:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 5, [[B1]] ]
+; CHECK-NEXT:    [[P6:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 6, [[B1]] ]
+; CHECK-NEXT:    [[P7:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 7, [[B1]] ]
+; CHECK-NEXT:    [[P8:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 8, [[B1]] ]
+; CHECK-NEXT:    [[P9:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 9, [[B1]] ]
+; CHECK-NEXT:    [[P10:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 10, [[B1]] ]
+; CHECK-NEXT:    [[P11:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 11, [[B1]] ]
+; CHECK-NEXT:    [[P12:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 12, [[B1]] ]
+; CHECK-NEXT:    [[P13:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 13, [[B1]] ]
+; CHECK-NEXT:    [[P14:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 14, [[B1]] ]
+; CHECK-NEXT:    [[P15:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 15, [[B1]] ]
+; CHECK-NEXT:    [[P16:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 16, [[B1]] ]
+; CHECK-NEXT:    [[P17:%.*]] = phi i32 [ [[V1:%.*]], [[B0]] ], [ 17, [[B1]] ]
+; CHECK-NEXT:    [[DUP0:%.*]] = phi i32 [ [[V0]], [[B0]] ], [ 0, [[B1]] ]
+; CHECK-NEXT:    store volatile i32 [[DUP0]], ptr [[OUT:%.*]], align 4
+; CHECK-NEXT:    store volatile i32 [[P1]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P2]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P3]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P4]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P5]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P6]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P7]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P8]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P9]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P10]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P11]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P12]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P13]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P14]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P15]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P16]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P17]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[DUP0]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P17]], ptr [[OUT]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %b0, label %b1
+
+b0:
+  br label %end
+
+b1:
+  br label %end
+
+end:
+  %p0 = phi i32 [ %v0, %b0 ], [ 0, %b1 ]
+  %p1 = phi i32 [ %v0, %b0 ], [ 1, %b1 ]
+  %p2 = phi i32 [ %v0, %b0 ], [ 2, %b1 ]
+  %p3 = phi i32 [ %v0, %b0 ], [ 3, %b1 ]
+  %p4 = phi i32 [ %v0, %b0 ], [ 4, %b1 ]
+  %p5 = phi i32 [ %v0, %b0 ], [ 5, %b1 ]
+  %p6 = phi i32 [ %v0, %b0 ], [ 6, %b1 ]
+  %p7 = phi i32 [ %v0, %b0 ], [ 7, %b1 ]
+  %p8 = phi i32 [ %v0, %b0 ], [ 8, %b1 ]
+  %p9 = phi i32 [ %v0, %b0 ], [ 9, %b1 ]
+  %p10 = phi i32 [ %v0, %b0 ], [ 10, %b1 ]
+  %p11 = phi i32 [ %v0, %b0 ], [ 11, %b1 ]
+  %p12 = phi i32 [ %v0, %b0 ], [ 12, %b1 ]
+  %p13 = phi i32 [ %v0, %b0 ], [ 13, %b1 ]
+  %p14 = phi i32 [ %v0, %b0 ], [ 14, %b1 ]
+  %p15 = phi i32 [ %v0, %b0 ], [ 15, %b1 ]
+  %p16 = phi i32 [ %v0, %b0 ], [ 16, %b1 ]
+  %p17 = phi i32 [ %v1, %b0 ], [ 17, %b1 ]
+  %dup0 = phi i32 [ %v0, %b0 ], [ 0, %b1 ]
+  %dup17_rev = phi i32 [ 17, %b1 ], [ %v1, %b0 ]
+  store volatile i32 %p0, ptr %out
+  store volatile i32 %p1, ptr %out
+  store volatile i32 %p2, ptr %out
+  store volatile i32 %p3, ptr %out
+  store volatile i32 %p4, ptr %out
+  store volatile i32 %p5, ptr %out
+  store volatile i32 %p6, ptr %out
+  store volatile i32 %p7, ptr %out
+  store volatile i32 %p8, ptr %out
+  store volatile i32 %p9, ptr %out
+  store volatile i32 %p10, ptr %out
+  store volatile i32 %p11, ptr %out
+  store volatile i32 %p12, ptr %out
+  store volatile i32 %p13, ptr %out
+  store volatile i32 %p14, ptr %out
+  store volatile i32 %p15, ptr %out
+  store volatile i32 %p16, ptr %out
+  store volatile i32 %p17, ptr %out
+  store volatile i32 %dup0, ptr %out
+  store volatile i32 %dup17_rev, ptr %out
+  ret void
+}
+
+; Exercise PHI CSE in a large block when a PHI becomes identical to an earlier
+; PHI only after a backedge operand simplifies after the cache is populated.
+define void @test_many_phis_mutated_to_identical(i32 %v0, i1 %c, ptr %out) {
+; CHECK-LABEL: @test_many_phis_mutated_to_identical(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br label [[LOOP:%.*]]
+; CHECK:       loop:
+; CHECK-NEXT:    [[P0:%.*]] = phi i32 [ [[V0:%.*]], [[ENTRY:%.*]] ], [ 0, [[LATCH:%.*]] ]
+; CHECK-NEXT:    [[P1:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 1, [[LATCH]] ]
+; CHECK-NEXT:    [[P2:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 2, [[LATCH]] ]
+; CHECK-NEXT:    [[P3:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 3, [[LATCH]] ]
+; CHECK-NEXT:    [[P4:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 4, [[LATCH]] ]
+; CHECK-NEXT:    [[P5:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 5, [[LATCH]] ]
+; CHECK-NEXT:    [[P6:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 6, [[LATCH]] ]
+; CHECK-NEXT:    [[P7:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 7, [[LATCH]] ]
+; CHECK-NEXT:    [[P8:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 8, [[LATCH]] ]
+; CHECK-NEXT:    [[P9:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 9, [[LATCH]] ]
+; CHECK-NEXT:    [[P10:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 10, [[LATCH]] ]
+; CHECK-NEXT:    [[P11:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 11, [[LATCH]] ]
+; CHECK-NEXT:    [[P12:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 12, [[LATCH]] ]
+; CHECK-NEXT:    [[P13:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 13, [[LATCH]] ]
+; CHECK-NEXT:    [[P14:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 14, [[LATCH]] ]
+; CHECK-NEXT:    [[P15:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 15, [[LATCH]] ]
+; CHECK-NEXT:    [[P16:%.*]] = phi i32 [ [[V0]], [[ENTRY]] ], [ 16, [[LATCH]] ]
+; CHECK-NEXT:    store volatile i32 [[P0]], ptr [[OUT:%.*]], align 4
+; CHECK-NEXT:    store volatile i32 [[P1]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P2]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P3]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P4]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P5]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P6]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P7]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P8]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P9]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P10]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P11]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P12]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P13]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P14]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P15]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P16]], ptr [[OUT]], align 4
+; CHECK-NEXT:    store volatile i32 [[P0]], ptr [[OUT]], align 4
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[LATCH]], label [[EXIT:%.*]]
+; CHECK:       latch:
+; CHECK-NEXT:    br label [[LOOP]]
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %p0 = phi i32 [ %v0, %entry ], [ 0, %latch ]
+  %p1 = phi i32 [ %v0, %entry ], [ 1, %latch ]
+  %p2 = phi i32 [ %v0, %entry ], [ 2, %latch ]
+  %p3 = phi i32 [ %v0, %entry ], [ 3, %latch ]
+  %p4 = phi i32 [ %v0, %entry ], [ 4, %latch ]
+  %p5 = phi i32 [ %v0, %entry ], [ 5, %latch ]
+  %p6 = phi i32 [ %v0, %entry ], [ 6, %latch ]
+  %p7 = phi i32 [ %v0, %entry ], [ 7, %latch ]
+  %p8 = phi i32 [ %v0, %entry ], [ 8, %latch ]
+  %p9 = phi i32 [ %v0, %entry ], [ 9, %latch ]
+  %p10 = phi i32 [ %v0, %entry ], [ 10, %latch ]
+  %p11 = phi i32 [ %v0, %entry ], [ 11, %latch ]
+  %p12 = phi i32 [ %v0, %entry ], [ 12, %latch ]
+  %p13 = phi i32 [ %v0, %entry ], [ 13, %latch ]
+  %p14 = phi i32 [ %v0, %entry ], [ 14, %latch ]
+  %p15 = phi i32 [ %v0, %entry ], [ 15, %latch ]
+  %p16 = phi i32 [ %v0, %entry ], [ 16, %latch ]
+  %p17 = phi i32 [ %v0, %entry ], [ %zero, %latch ]
+  store volatile i32 %p0, ptr %out
+  store volatile i32 %p1, ptr %out
+  store volatile i32 %p2, ptr %out
+  store volatile i32 %p3, ptr %out
+  store volatile i32 %p4, ptr %out
+  store volatile i32 %p5, ptr %out
+  store volatile i32 %p6, ptr %out
+  store volatile i32 %p7, ptr %out
+  store volatile i32 %p8, ptr %out
+  store volatile i32 %p9, ptr %out
+  store volatile i32 %p10, ptr %out
+  store volatile i32 %p11, ptr %out
+  store volatile i32 %p12, ptr %out
+  store volatile i32 %p13, ptr %out
+  store volatile i32 %p14, ptr %out
+  store volatile i32 %p15, ptr %out
+  store volatile i32 %p16, ptr %out
+  store volatile i32 %p17, ptr %out
+  br i1 %c, label %latch, label %exit
+
+latch:
+  %zero = sub i32 %v0, %v0
+  br label %loop
+
+exit:
+  ret void
+}

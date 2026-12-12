@@ -1381,6 +1381,85 @@ static Value *foldDependentIVs(PHINode &PN, IRBuilderBase &Builder) {
 
 // PHINode simplification
 //
+
+/// Number of PHI nodes scanned linearly in visitPHINode before building a
+/// per-block hash cache in PHICSECache.
+static constexpr unsigned PHICSELinearScanLimit = 16;
+
+/// Compute a content hash of \p PN matching
+/// Instruction::isIdenticalToWhenDefined.
+static hash_code hashPHINode(const PHINode &PN) {
+  return hash_combine(PN.getType(), hash_combine_range(PN.operand_values()),
+                      hash_combine_range(PN.blocks()));
+}
+
+PHINode *InstCombinerImpl::findIdenticalPHI(PHINode &PN) {
+  BasicBlock *BB = PN.getParent();
+  auto CacheIt = PHICSECache.find(BB);
+  if (CacheIt == PHICSECache.end()) {
+    unsigned Scanned = 0;
+    for (PHINode &IdenticalPN : BB->phis()) {
+      // Ignore the PHI node itself.
+      if (&IdenticalPN == &PN)
+        continue;
+      // Note that even though we've just canonicalized this PHI, due to the
+      // worklist visitation order, there are no guarantees that *every* PHI
+      // has been canonicalized, so we can't just compare operand ranges.
+      if (PN.isIdenticalToWhenDefined(&IdenticalPN))
+        return &IdenticalPN;
+      if (++Scanned == PHICSELinearScanLimit) {
+        // This block has many PHI nodes; lazily build a per-block hash cache
+        // seeded with one representative per equivalence class among the other
+        // PHIs so subsequent visits stay O(1) amortized.
+        CacheIt = PHICSECache.try_emplace(BB).first;
+        auto &BlockCache = CacheIt->second;
+        BlockCache.reserve(4 * PHICSELinearScanLimit);
+        for (PHINode &Phi : BB->phis()) {
+          if (&Phi == &PN)
+            continue;
+          auto &Bucket = BlockCache[hashPHINode(Phi)];
+          if (none_of(Bucket, [&Phi](const WeakVH &VH) {
+                return Phi.isIdenticalToWhenDefined(cast<PHINode>(VH));
+              }))
+            Bucket.push_back(&Phi);
+        }
+        break;
+      }
+    }
+    if (CacheIt == PHICSECache.end())
+      return nullptr;
+  }
+
+  hash_code Hash = hashPHINode(PN);
+  auto &Bucket = CacheIt->second[Hash];
+  PHINode *Match = nullptr;
+  bool AlreadyPresent = false;
+  // Compact erased, moved, or mutated entries while searching for a match.
+  llvm::erase_if(Bucket, [&](const WeakVH &VH) {
+    auto *Candidate = cast_or_null<PHINode>(VH);
+    if (!Candidate || Candidate->getParent() != BB)
+      return true;
+    if (Candidate == &PN) {
+      AlreadyPresent = true;
+      return false;
+    }
+    if (!Match && PN.isIdenticalToWhenDefined(Candidate)) {
+      Match = Candidate;
+      return false;
+    }
+    // Evict stale entries whose operands or block order changed since
+    // insertion; they will be re-inserted under their new hash when revisited.
+    return hashPHINode(*Candidate) != Hash;
+  });
+
+  if (Match)
+    return Match;
+
+  if (!AlreadyPresent)
+    Bucket.push_back(&PN);
+  return nullptr;
+}
+
 Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
   if (Value *V = simplifyInstruction(&PN, SQ.getWithInstruction(&PN)))
     return replaceInstUsesWith(PN, V);
@@ -1562,18 +1641,10 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
   }
 
   // Is there an identical PHI node in this basic block?
-  for (PHINode &IdenticalPN : PN.getParent()->phis()) {
-    // Ignore the PHI node itself.
-    if (&IdenticalPN == &PN)
-      continue;
-    // Note that even though we've just canonicalized this PHI, due to the
-    // worklist visitation order, there are no guarantess that *every* PHI
-    // has been canonicalized, so we can't just compare operands ranges.
-    if (!PN.isIdenticalToWhenDefined(&IdenticalPN))
-      continue;
+  if (PHINode *IdenticalPN = findIdenticalPHI(PN)) {
     // Just use that PHI instead then.
     ++NumPHICSEs;
-    return replaceInstUsesWith(PN, &IdenticalPN);
+    return replaceInstUsesWith(PN, IdenticalPN);
   }
 
   // If this is an integer PHI and we know that it has an illegal type, see if
