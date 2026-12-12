@@ -939,6 +939,13 @@ StackSafetyInfo::getParamAccesses(ModuleSummaryIndex &Index) const {
   // Implementation transforms internal representation of parameter information
   // into FunctionSummary format.
   std::vector<FunctionSummary::ParamAccess> ParamAccesses;
+  // How the parameters are accessed is only valid if this function is the one
+  // that executes. This may not hold, e.g. due to semantic interposition or
+  // certain attributes (see GlobalValue::mayBeDerefined). The users of the
+  // summary check the linkage.
+  if (F->isInterposable(/*CheckNoIPA=*/true, /*CheckLinkage=*/false) ||
+      F->hasFnAttribute(Attribute::NoBuiltin))
+    return ParamAccesses;
   for (const auto &KV : getInfo().Info.Params) {
     auto &PS = KV.second;
     // Parameter accessed by any or unknown offset, represented as FullSet by

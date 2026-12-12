@@ -197,7 +197,7 @@ define void @CallNoBuiltinAlias() {
 ; The same, with everything dso_local.
 define void @CallLocalNoIPAAlias() {
 ; CHECK-LABEL: @CallLocalNoIPAAlias dso_preemptable{{$}}
-; CHECK: [1]: [0,1), @LocalNoIPAAlias(arg0, [0,1)){{$}}
+; CHECK: [1]: full-set, @LocalNoIPAAlias(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @LocalNoIPAAlias(ptr %x)
   ret void
@@ -205,7 +205,7 @@ define void @CallLocalNoIPAAlias() {
 
 define void @CallLocalNoBuiltinChain() {
 ; CHECK-LABEL: @CallLocalNoBuiltinChain dso_preemptable{{$}}
-; CHECK: [1]: [0,1), @LocalNoBuiltinChain(arg0, [0,1)){{$}}
+; CHECK: [1]: full-set, @LocalNoBuiltinChain(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @LocalNoBuiltinChain(ptr %x)
   ret void

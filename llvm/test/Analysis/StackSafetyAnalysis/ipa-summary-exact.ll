@@ -1,9 +1,12 @@
 ; REQUIRES: aarch64-registered-target
 
 ; ThinLTO uses the parameter accesses recorded in function summaries to analyze
-; calls across modules. They are recorded for every function, including those
-; that may be replaced (noipa and nobuiltin functions, and functions that are not
-; dso_local when the module has semantic interposition).
+; calls across modules. If a function may be replaced, which is what the
+; attributes (noipa and nobuiltin) and semantic
+; interposition for a function that is not dso_local indicate, its summary
+; cannot be trusted, and no parameter accesses are recorded for it. They are
+; recorded otherwise, including for weak, ODR and available_externally
+; definitions: the users of the summaries only use the one that prevails.
 
 ; RUN: opt -module-summary -stack-safety-run %s -o %t.bc
 ; RUN: llvm-dis %t.bc -o - | FileCheck %s --check-prefixes=CHECK,DEFAULT
@@ -80,12 +83,12 @@ define void @nobuiltin(ptr %p) noinline nobuiltin {
 ; DEFAULT-DAG: name: "weak_odr", summaries: (function: {{.*}}, params: ((param: 0, offset: [0, 0]))
 ; DEFAULT-DAG: name: "linkonce_odr", summaries: (function: {{.*}}, params: ((param: 0, offset: [0, 0]))
 
-; Recorded for the functions that may be replaced as well.
-; CHECK-DAG: name: "noipa", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
-; CHECK-DAG: name: "nobuiltin", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
-; SI-DAG: name: "available_externally", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
-; SI-DAG: name: "exact", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
-; SI-DAG: name: "weak", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
-; SI-DAG: name: "linkonce", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
-; SI-DAG: name: "weak_odr", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
-; SI-DAG: name: "linkonce_odr", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}}), params: ((param: 0, offset: [0, 0]))))) ; guid
+; Not recorded.
+; CHECK-DAG: name: "noipa", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid
+; CHECK-DAG: name: "nobuiltin", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid
+; SI-DAG: name: "available_externally", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid
+; SI-DAG: name: "exact", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid
+; SI-DAG: name: "weak", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid
+; SI-DAG: name: "linkonce", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid
+; SI-DAG: name: "weak_odr", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid
+; SI-DAG: name: "linkonce_odr", summaries: (function: (module: ^0, flags: ({{[^)]*}}), insts: 2, funcFlags: ({{[^)]*}})))) ; guid

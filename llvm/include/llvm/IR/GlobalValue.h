@@ -530,8 +530,11 @@ public:
   /// attribute on a function definition is also treated as if it were
   /// interposable (and thus blocking interprocedural analysis). Passes
   /// which already have their own distinct control attributes (e.g. inlining)
-  /// may set `CheckNoIPA = false` when calling this.
-  LLVM_ABI bool isInterposable(bool CheckNoIPA = true) const;
+  /// may set `CheckNoIPA = false` when calling this. `CheckLinkage = false`
+  /// leaves out the interposable linkages, for a caller that handles those
+  /// itself, e.g. by looking for the prevailing definition.
+  LLVM_ABI bool isInterposable(bool CheckNoIPA = true,
+                               bool CheckLinkage = true) const;
   LLVM_ABI bool canBenefitFromLocalAlias() const;
 
   bool hasExternalLinkage() const { return isExternalLinkage(getLinkage()); }
