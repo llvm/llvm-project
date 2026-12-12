@@ -711,7 +711,7 @@ static SDValue isNOT(SDValue V, SelectionDAG &DAG) {
 
   // Match not(xor X, -1) -> X.
   if (V.getOpcode() == ISD::XOR &&
-      (ISD::isBuildVectorAllOnes(V.getOperand(1)) ||
+      (ISD::isConstantSplatVectorAllOnes(V.getOperand(1)) ||
        isAllOnesConstant(V.getOperand(1))))
     return V.getOperand(0);
 
@@ -1875,8 +1875,8 @@ static void computeZeroableShuffleElements(ArrayRef<int> Mask, SDValue V1,
   V1 = peekThroughBitcasts(V1);
   V2 = peekThroughBitcasts(V2);
 
-  bool V1IsZero = ISD::isBuildVectorAllZeros(V1);
-  bool V2IsZero = ISD::isBuildVectorAllZeros(V2);
+  bool V1IsZero = ISD::isConstantSplatVectorAllZeros(V1);
+  bool V2IsZero = ISD::isConstantSplatVectorAllZeros(V2);
 
   int VectorSizeInBits = V1.getValueSizeInBits();
   int ScalarSizeInBits = VectorSizeInBits / Size;
@@ -4188,7 +4188,7 @@ SDValue LoongArchTargetLowering::lowerCONCAT_VECTORS(SDValue Op,
         ++NumZero;
         Undefs.insert(SubVec);
       }
-    } else if (ISD::isBuildVectorAllZeros(SubVec))
+    } else if (ISD::isConstantSplatVectorAllZeros(SubVec))
       ++NumZero;
     else {
       assert(i < sizeof(NonZeros) * CHAR_BIT); // Ensure the shift is in range.
@@ -7347,7 +7347,8 @@ static bool checkBitcastSrcVectorSize(SDValue Src, unsigned Size,
            checkBitcastSrcVectorSize(Src.getOperand(1), Size, Depth + 1) &&
            checkBitcastSrcVectorSize(Src.getOperand(2), Size, Depth + 1);
   case ISD::BUILD_VECTOR:
-    return ISD::isBuildVectorAllZeros(Src) || ISD::isBuildVectorAllOnes(Src);
+    return ISD::isConstantSplatVectorAllZeros(Src) ||
+           ISD::isConstantSplatVectorAllOnes(Src);
   }
   return false;
 }
@@ -7409,36 +7410,36 @@ performSETCC_BITCASTCombine(SDNode *N, SelectionDAG &DAG,
     break;
   case ISD::SETEQ:
     // x == 0 => not (vmsknez.b x)
-    if (ISD::isBuildVectorAllZeros(SrcN1) && EltVT == MVT::i8)
+    if (ISD::isConstantSplatVectorAllZeros(SrcN1) && EltVT == MVT::i8)
       Opc = UseLASX ? LoongArchISD::XVMSKEQZ : LoongArchISD::VMSKEQZ;
     break;
   case ISD::SETGT:
     // x > -1 => vmskgez.b x
-    if (ISD::isBuildVectorAllOnes(SrcN1) && EltVT == MVT::i8)
+    if (ISD::isConstantSplatVectorAllOnes(SrcN1) && EltVT == MVT::i8)
       Opc = UseLASX ? LoongArchISD::XVMSKGEZ : LoongArchISD::VMSKGEZ;
     break;
   case ISD::SETGE:
     // x >= 0 => vmskgez.b x
-    if (ISD::isBuildVectorAllZeros(SrcN1) && EltVT == MVT::i8)
+    if (ISD::isConstantSplatVectorAllZeros(SrcN1) && EltVT == MVT::i8)
       Opc = UseLASX ? LoongArchISD::XVMSKGEZ : LoongArchISD::VMSKGEZ;
     break;
   case ISD::SETLT:
     // x < 0 => vmskltz.{b,h,w,d} x
-    if (ISD::isBuildVectorAllZeros(SrcN1) &&
+    if (ISD::isConstantSplatVectorAllZeros(SrcN1) &&
         (EltVT == MVT::i8 || EltVT == MVT::i16 || EltVT == MVT::i32 ||
          EltVT == MVT::i64))
       Opc = UseLASX ? LoongArchISD::XVMSKLTZ : LoongArchISD::VMSKLTZ;
     break;
   case ISD::SETLE:
     // x <= -1 => vmskltz.{b,h,w,d} x
-    if (ISD::isBuildVectorAllOnes(SrcN1) &&
+    if (ISD::isConstantSplatVectorAllOnes(SrcN1) &&
         (EltVT == MVT::i8 || EltVT == MVT::i16 || EltVT == MVT::i32 ||
          EltVT == MVT::i64))
       Opc = UseLASX ? LoongArchISD::XVMSKLTZ : LoongArchISD::VMSKLTZ;
     break;
   case ISD::SETNE:
     // x != 0 => vmsknez.b x
-    if (ISD::isBuildVectorAllZeros(SrcN1) && EltVT == MVT::i8)
+    if (ISD::isConstantSplatVectorAllZeros(SrcN1) && EltVT == MVT::i8)
       Opc = UseLASX ? LoongArchISD::XVMSKNEZ : LoongArchISD::VMSKNEZ;
     break;
   }
@@ -9324,15 +9325,15 @@ static SDValue performVANDNCombine(SDNode *N, SelectionDAG &DAG,
     return DAG.getConstant(0, DL, VT);
 
   // VANDN(0, x) -> x
-  if (ISD::isBuildVectorAllZeros(N0))
+  if (ISD::isConstantSplatVectorAllZeros(N0))
     return N1;
 
   // VANDN(x, 0) -> 0
-  if (ISD::isBuildVectorAllZeros(N1))
+  if (ISD::isConstantSplatVectorAllZeros(N1))
     return DAG.getConstant(0, DL, VT);
 
   // VANDN(x, -1) -> NOT(x) -> XOR(x, -1)
-  if (ISD::isBuildVectorAllOnes(N1))
+  if (ISD::isConstantSplatVectorAllOnes(N1))
     return DAG.getNOT(DL, N0, VT);
 
   // Turn VANDN back to AND if input is inverted.

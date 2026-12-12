@@ -1195,15 +1195,15 @@ static SDValue performXORCombine(SDNode *N, SelectionDAG &DAG,
 
   if (Subtarget.hasMSA() && Ty.is128BitVector() && Ty.isInteger()) {
     // Try the following combines:
-    //   (xor (or $a, $b), (build_vector allones))
-    //   (xor (or $a, $b), (bitcast (build_vector allones)))
+    //   (xor (or $a, $b), (vector allones))
+    //   (xor (or $a, $b), (bitcast (vector allones)))
     SDValue Op0 = N->getOperand(0);
     SDValue Op1 = N->getOperand(1);
     SDValue NotOp;
 
-    if (ISD::isBuildVectorAllOnes(Op0))
+    if (ISD::isConstantSplatVectorAllOnes(Op0))
       NotOp = Op1;
-    else if (ISD::isBuildVectorAllOnes(Op1))
+    else if (ISD::isConstantSplatVectorAllOnes(Op1))
       NotOp = Op0;
     else
       return SDValue();

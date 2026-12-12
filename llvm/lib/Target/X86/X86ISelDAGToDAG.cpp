@@ -833,7 +833,7 @@ X86DAGToDAGISel::IsProfitableToFold(SDValue N, SDNode *U, SDNode *Root) const {
   if (Root->getOpcode() == ISD::INSERT_SUBVECTOR &&
       isNullConstant(Root->getOperand(2)) &&
       (Root->getOperand(0).isUndef() ||
-       ISD::isBuildVectorAllZeros(Root->getOperand(0))))
+       ISD::isConstantSplatVectorAllZeros(Root->getOperand(0))))
     return false;
 
   return true;
@@ -5136,7 +5136,7 @@ bool X86DAGToDAGISel::tryVPTERNLOG(SDNode *N) {
   // Identify and (optionally) peel an outer NOT that wraps a pure logic tree
   auto tryPeelOuterNotWrappingLogic = [&](SDNode *Op) {
     if (Op->getOpcode() == ISD::XOR && Op->hasOneUse() &&
-        ISD::isBuildVectorAllOnes(Op->getOperand(1))) {
+        ISD::isConstantSplatVectorAllOnes(Op->getOperand(1))) {
       SDValue InnerOp = getFoldableLogicOp(Op->getOperand(0));
 
       if (!InnerOp)
@@ -5190,7 +5190,7 @@ bool X86DAGToDAGISel::tryVPTERNLOG(SDNode *N) {
   // TODO: There may be a bitcast before the xor that we should peek through.
   auto PeekThroughNot = [](SDValue &Op, SDNode *&Parent, uint8_t &Magic) {
     if (Op.getOpcode() == ISD::XOR && Op.hasOneUse() &&
-        ISD::isBuildVectorAllOnes(Op.getOperand(1))) {
+        ISD::isConstantSplatVectorAllOnes(Op.getOperand(1))) {
       Magic = ~Magic;
       Parent = Op.getNode();
       Op = Op.getOperand(0);
@@ -5386,11 +5386,11 @@ bool X86DAGToDAGISel::tryVPTESTM(SDNode *Root, SDValue Setcc,
   SDValue SetccOp1 = Setcc.getOperand(1);
 
   // Canonicalize the all zero vector to the RHS.
-  if (ISD::isBuildVectorAllZeros(SetccOp0))
+  if (ISD::isConstantSplatVectorAllZeros(SetccOp0))
     std::swap(SetccOp0, SetccOp1);
 
   // See if we're comparing against zero.
-  if (!ISD::isBuildVectorAllZeros(SetccOp1))
+  if (!ISD::isConstantSplatVectorAllZeros(SetccOp1))
     return false;
 
   SDValue N0 = SetccOp0;

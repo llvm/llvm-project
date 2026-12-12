@@ -9170,10 +9170,10 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
     auto *SV0 = dyn_cast<ShuffleVectorSDNode>(N0);
     auto *SV1 = dyn_cast<ShuffleVectorSDNode>(N1);
     if (SV0 && SV1 && TLI.isTypeLegal(VT)) {
-      bool ZeroN00 = ISD::isBuildVectorAllZeros(N0.getOperand(0));
-      bool ZeroN01 = ISD::isBuildVectorAllZeros(N0.getOperand(1));
-      bool ZeroN10 = ISD::isBuildVectorAllZeros(N1.getOperand(0));
-      bool ZeroN11 = ISD::isBuildVectorAllZeros(N1.getOperand(1));
+      bool ZeroN00 = ISD::isConstantSplatVectorAllZeros(N0.getOperand(0));
+      bool ZeroN01 = ISD::isConstantSplatVectorAllZeros(N0.getOperand(1));
+      bool ZeroN10 = ISD::isConstantSplatVectorAllZeros(N1.getOperand(0));
+      bool ZeroN11 = ISD::isConstantSplatVectorAllZeros(N1.getOperand(1));
       // Ensure both shuffles have a zero input.
       if ((ZeroN00 != ZeroN01) && (ZeroN10 != ZeroN11)) {
         assert((!ZeroN00 || !ZeroN01) && "Both inputs zero!");
@@ -15011,15 +15011,15 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
     SDValue LHS = N0.getOperand(0), RHS = N0.getOperand(1);
     ISD::CondCode CC = N0.getOperandCondCode(2);
     bool isAbs = false;
-    bool RHSIsAllZeros = ISD::isBuildVectorAllZeros(RHS);
+    bool RHSIsAllZeros = ISD::isConstantSplatVectorAllZeros(RHS);
 
     if (((RHSIsAllZeros && (CC == ISD::SETGT || CC == ISD::SETGE)) ||
-         (ISD::isBuildVectorAllOnes(RHS) && CC == ISD::SETGT)) &&
+         (ISD::isConstantSplatVectorAllOnes(RHS) && CC == ISD::SETGT)) &&
         N1 == LHS && N2.getOpcode() == ISD::SUB && N1 == N2.getOperand(1))
-      isAbs = ISD::isBuildVectorAllZeros(N2.getOperand(0));
+      isAbs = ISD::isConstantSplatVectorAllZeros(N2.getOperand(0));
     else if ((RHSIsAllZeros && (CC == ISD::SETLT || CC == ISD::SETLE)) &&
              N2 == LHS && N1.getOpcode() == ISD::SUB && N2 == N1.getOperand(1))
-      isAbs = ISD::isBuildVectorAllZeros(N1.getOperand(0));
+      isAbs = ISD::isConstantSplatVectorAllZeros(N1.getOperand(0));
 
     if (isAbs) {
       if (TLI.isOperationLegalOrCustom(ISD::ABS, VT))
@@ -15237,7 +15237,7 @@ SDValue DAGCombiner::visitVSELECT(SDNode *N) {
     return N2;
 
   // The ConvertSelectToConcatVector function is assuming both the above
-  // checks for (vselect (build_vector all{ones,zeros) ...) have been made
+  // checks for (vselect (vector all{ones,zeros) ...) have been made
   // and addressed.
   if (N1.getOpcode() == ISD::CONCAT_VECTORS &&
       N2.getOpcode() == ISD::CONCAT_VECTORS &&
@@ -19067,7 +19067,7 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   if (N0.getOpcode() == ISD::BUILD_VECTOR) {
     SDLoc DL(N0);
     EVT VT = N0.getValueType();
-    if (llvm::ISD::isBuildVectorAllOnes(N0) && VT.isInteger())
+    if (llvm::ISD::isConstantSplatVectorAllOnes(N0) && VT.isInteger())
       return DAG.getAllOnesConstant(DL, VT);
     if (llvm::ISD::isBuildVectorOfConstantSDNodes(N0)) {
       SmallVector<SDValue, 8> NewVecC;
@@ -24365,7 +24365,7 @@ bool DAGCombiner::tryStoreMergeOfConstants(
         IsElementZero = C->isZero();
       else if (ConstantFPSDNode *C = dyn_cast<ConstantFPSDNode>(StoredVal))
         IsElementZero = C->getConstantFPValue()->isNullValue();
-      else if (ISD::isBuildVectorAllZeros(StoredVal))
+      else if (ISD::isConstantSplatVectorAllZeros(StoredVal))
         IsElementZero = true;
       if (IsElementZero) {
         if (NonZero && FirstZeroAfterNonZero == NumConsecutiveStores)
@@ -29460,9 +29460,9 @@ static SDValue combineShuffleOfScalars(ShuffleVectorSDNode *SVN,
 
     bool N0AnyConst = isAnyConstantBuildVector(N0);
     bool N1AnyConst = isAnyConstantBuildVector(N1);
-    if (N0AnyConst && !N1AnyConst && !ISD::isBuildVectorAllZeros(N0))
+    if (N0AnyConst && !N1AnyConst && !ISD::isConstantSplatVectorAllZeros(N0))
       return SDValue();
-    if (!N0AnyConst && N1AnyConst && !ISD::isBuildVectorAllZeros(N1))
+    if (!N0AnyConst && N1AnyConst && !ISD::isConstantSplatVectorAllZeros(N1))
       return SDValue();
   }
 
