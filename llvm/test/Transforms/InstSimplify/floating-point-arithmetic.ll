@@ -621,7 +621,8 @@ define half @fabs_phi_negnan_after_all_classes(i32 %s, half %a, half nofpclass(n
 ; CHECK-NEXT:    [[P:%.*]] = phi half [ [[FA]], [[Z]] ], [ [[B:%.*]], [[Y]] ], [ -qnan, [[ENTRY:%.*]] ]
 ; CHECK-NEXT:    [[ISNAN:%.*]] = fcmp uno half [[P]], 0.000000e+00
 ; CHECK-NEXT:    call void @llvm.assume(i1 [[ISNAN]])
-; CHECK-NEXT:    ret half [[P]]
+; CHECK-NEXT:    [[R:%.*]] = call half @llvm.fabs.f16(half [[P]])
+; CHECK-NEXT:    ret half [[R]]
 ;
 entry:
   %fa = call half @llvm.fabs.f16(half %a)
