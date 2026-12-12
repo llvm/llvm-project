@@ -174,6 +174,7 @@ private:
   }
 
   bool handleConstantAddresses(const Value *V, X86AddressMode &AM);
+  bool isGlobalOffsetFoldable(const GlobalValue *GV, int64_t Disp) const;
 
   Register emitMOV32r0();
 
@@ -821,6 +822,25 @@ Register X86FastISel::X86FastEmitMul(unsigned Opc, MVT VT, MCRegister AccReg,
   return ResultReg;
 }
 
+/// Return true if a direct reference to \p GV can carry the displacement
+/// \p Disp. In 64-bit mode such a reference encodes GV + Disp: absolute in
+/// non-PIC code, RIP-relative (GV + Disp - PC) in PIC code. The code model
+/// bounds the offset in the first case (isOffsetSuitableForCodeModel), and the
+/// psABI keeps |GV - PC| below 2^31 - 2^24 in the small and medium code models,
+/// so only offsets of at most 2^24 in magnitude are safe in the second. A
+/// reference through a stub has the global in a register and takes any
+/// displacement.
+bool X86FastISel::isGlobalOffsetFoldable(const GlobalValue *GV,
+                                         int64_t Disp) const {
+  if (Disp == 0 || !Subtarget->is64Bit() ||
+      isGlobalStubReference(Subtarget->classifyGlobalReference(GV)))
+    return true;
+  if (!X86::isOffsetSuitableForCodeModel(Disp, TM.getCodeModel(),
+                                         /*HasSymbolicDisplacement=*/true))
+    return false;
+  return !Subtarget->isPICStyleRIPRel() || Disp >= -16 * 1024 * 1024;
+}
+
 bool X86FastISel::handleConstantAddresses(const Value *V, X86AddressMode &AM) {
   // Handle constant address.
   if (const GlobalValue *GV = dyn_cast<GlobalValue>(V)) {
@@ -844,8 +864,11 @@ bool X86FastISel::handleConstantAddresses(const Value *V, X86AddressMode &AM) {
     // RIP-relative addresses can't have additional register operands, so if
     // we've already folded stuff into the addressing mode, just force the
     // global value into its own register, which we can use as the basereg.
-    if (!Subtarget->isPICStyleRIPRel() ||
-        (AM.Base.Reg == 0 && AM.IndexReg == 0)) {
+    // Do the same when the displacement cannot be folded into a direct
+    // reference to the global (see isGlobalOffsetFoldable).
+    if ((!Subtarget->isPICStyleRIPRel() ||
+         (AM.Base.Reg == 0 && AM.IndexReg == 0)) &&
+        isGlobalOffsetFoldable(GV, AM.Disp)) {
       // Okay, we've committed to selecting this global. Set up the address.
       AM.GV = GV;
 
