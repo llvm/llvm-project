@@ -236,9 +236,47 @@ def imm22Op : Operand<i32> {
   let EncoderMethod = "getImm22OpValue";
 }
 
+// The trap number of Tcc is 7 bits in SPARC V8 and V9, and nonprivileged
+// software is limited to traps 0-127. The UltraSPARC Architecture 2005
+// widened the field to 8 bits, bits 7:0 of the instruction, for privileged
+// and hyperprivileged software, which use traps 128-255 (Linux on sun4v uses
+// ta 0x80 and ta 0xff). Bits 10:8 must be zero.
+//
+// The trap number is the low bits of rs1 plus the immediate, so in the rs1 +
+// imm form the immediate may also be negative: trapnum takes [-128, 255].
+// Without a register, rs1 is %g0 and the immediate is the trap number itself:
+// utrapnum takes [0, 255].
+def TrapNumAsmOperand : AsmOperandClass {
+  let Name = "TrapNum";
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "InvalidTrapNum";
+  let DiagnosticString = "trap number must be in the range [-128, 255]";
+}
+
+def UTrapNumAsmOperand : AsmOperandClass {
+  let Name = "UTrapNum";
+  let RenderMethod = "addImmOperands";
+  let DiagnosticType = "InvalidUTrapNum";
+  let DiagnosticString = "trap number must be in the range [0, 255]";
+}
+
 def trapnum : Operand<i32> {
   let OperandType = "OPERAND_IMMEDIATE";
   let EncoderMethod = "getTrapNumOpValue";
+  let ParserMatchClass = TrapNumAsmOperand;
+}
+
+def utrapnum : Operand<i32> {
+  let OperandType = "OPERAND_IMMEDIATE";
+  let EncoderMethod = "getTrapNumOpValue";
+  let ParserMatchClass = UTrapNumAsmOperand;
+  // Print %g0 + imm without the register only when imm can be read back.
+  let MCOperandPredicate = [{
+    int64_t Imm;
+    if (MCOp.evaluateAsConstantImm(Imm))
+      return isUInt<8>(Imm);
+    return MCOp.isExpr();
+  }];
 }
 
 def MEMrr : Operand<iPTR> {
