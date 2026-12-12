@@ -5964,6 +5964,32 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
         S.DiagCompat(D.getEllipsisLoc(), diag_compat::variadic_templates);
       break;
 
+    case DeclaratorContext::Member:
+      // Safe C++: 'Ts... m;' declares a member pack, one non-static data
+      // member per element of the expanded packs. It is represented as a
+      // field whose type is a pack expansion.
+      if (S.isSafeCxxSafetyOn(D.getEllipsisLoc())) {
+        DeclSpec::SCS SC = D.getDeclSpec().getStorageClassSpec();
+        if (SC == DeclSpec::SCS_static || SC == DeclSpec::SCS_typedef ||
+            D.getDeclSpec().isFriendSpecified() || T->isFunctionType()) {
+          S.Diag(D.getEllipsisLoc(),
+                 diag::err_safecxx_member_pack_not_data_member);
+          D.setEllipsisLoc(SourceLocation());
+        } else if (!T->containsUnexpandedParameterPack()) {
+          S.Diag(D.getEllipsisLoc(),
+                 diag::err_safecxx_member_pack_without_packs)
+              << T << D.getSourceRange();
+          D.setEllipsisLoc(SourceLocation());
+        } else {
+          T = Context.getPackExpansionType(T, std::nullopt,
+                                           /*ExpectPackInType=*/false);
+        }
+        break;
+      }
+      S.Diag(D.getEllipsisLoc(), diag::err_ellipsis_in_declarator_not_parameter);
+      D.setEllipsisLoc(SourceLocation());
+      break;
+
     case DeclaratorContext::File:
     case DeclaratorContext::KNRTypeList:
     case DeclaratorContext::ObjCParameter: // FIXME: special diagnostic here?
@@ -5973,7 +5999,6 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
     case DeclaratorContext::CXXNew:
     case DeclaratorContext::AliasDecl:
     case DeclaratorContext::AliasTemplate:
-    case DeclaratorContext::Member:
     case DeclaratorContext::Block:
     case DeclaratorContext::ForInit:
     case DeclaratorContext::SelectionInit:

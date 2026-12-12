@@ -1888,7 +1888,9 @@ Sema::BuildFieldReferenceExpr(Expr *BaseExpr, bool IsArrow,
     OK = OK_BitField;
 
   // Figure out the type of the member; see C99 6.5.2.3p3, C++ [expr.ref]
-  QualType MemberType = Field->getType();
+  // A Safe C++ member pack 'Ts... m' has type 'Ts...', and a reference to it
+  // has the unexpanded type 'Ts', as for a function parameter pack.
+  QualType MemberType = Field->getType().getNonPackExpansionType();
   if (const ReferenceType *Ref = MemberType->getAs<ReferenceType>()) {
     MemberType = Ref->getPointeeType();
     VK = VK_LValue;
@@ -1958,10 +1960,18 @@ Sema::BuildFieldReferenceExpr(Expr *BaseExpr, bool IsArrow,
     }
   }
 
+  // In an instantiated pack expansion, a use of a Safe C++ member pack 'm'
+  // names one of its elements, 'm#0', 'm#1', ...; the expression carries the
+  // element's name ('#' cannot appear in a written name).
+  DeclarationNameInfo NameInfo = MemberNameInfo;
+  if (NameInfo.getName() != Field->getDeclName() &&
+      Field->getIdentifier() && Field->getName().contains('#'))
+    NameInfo.setName(Field->getDeclName());
+
   return BuildMemberExpr(
       Base.get(), IsArrow, OpLoc, SS.getWithLocInContext(Context),
       /*TemplateKWLoc=*/SourceLocation(), Field, FoundDecl,
-      /*HadMultipleCandidates=*/false, MemberNameInfo, MemberType, VK, OK);
+      /*HadMultipleCandidates=*/false, NameInfo, MemberType, VK, OK);
 }
 
 ExprResult

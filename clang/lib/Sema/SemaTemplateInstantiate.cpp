@@ -3675,6 +3675,74 @@ namespace clang {
   }
 }
 
+DeclarationName Sema::getSafeCxxMemberPackElementName(const FieldDecl *Pack,
+                                                      unsigned Index) {
+  return &Context.Idents.get(
+      (Pack->getName() + "#" + llvm::Twine(Index)).str());
+}
+
+/// Instantiates the Safe C++ member pack \p Pattern ('Ts... m') of a class
+/// template as one field per element of the packs its type expands, named
+/// 'm#0', 'm#1', ... When the packs are not known yet, as in a member class of
+/// a partially instantiated template, the member stays a pack. Returns true
+/// on error.
+static bool instantiateSafeCxxMemberPack(
+    Sema &S, TemplateDeclInstantiator &Instantiator, FieldDecl *Pattern,
+    CXXRecordDecl *Instantiation,
+    const MultiLevelTemplateArgumentList &TemplateArgs,
+    SmallVectorImpl<Decl *> &Fields) {
+  auto Expansion =
+      Pattern->getTypeSourceInfo()->getTypeLoc().getAs<PackExpansionTypeLoc>();
+  if (!Expansion)
+    return true;
+  TypeLoc PatternTL = Expansion.getPatternLoc();
+
+  SmallVector<UnexpandedParameterPack, 2> Unexpanded;
+  S.collectUnexpandedParameterPacks(PatternTL, Unexpanded);
+  bool ShouldExpand = true;
+  bool RetainExpansion = false;
+  UnsignedOrNone NumExpansions = Expansion.getTypePtr()->getNumExpansions();
+  if (S.CheckParameterPacksForExpansion(
+          Expansion.getEllipsisLoc(), PatternTL.getSourceRange(), Unexpanded,
+          TemplateArgs, /*FailOnPackProducingTemplates=*/true, ShouldExpand,
+          RetainExpansion, NumExpansions))
+    return true;
+
+  if (!ShouldExpand) {
+    auto *Field = dyn_cast_or_null<FieldDecl>(Instantiator.Visit(Pattern));
+    if (!Field)
+      return true;
+    Fields.push_back(Field);
+    return false;
+  }
+
+  for (unsigned I = 0; I != *NumExpansions; ++I) {
+    Sema::ArgPackSubstIndexRAII SubstIndex(S, I);
+    DeclarationName Name = S.getSafeCxxMemberPackElementName(Pattern, I);
+    TypeSourceInfo *TSI =
+        S.SubstType(PatternTL, TemplateArgs, Pattern->getLocation(), Name);
+    if (!TSI)
+      return true;
+    if (TSI->getType()->isFunctionType()) {
+      S.Diag(Pattern->getLocation(), diag::err_field_instantiates_to_function)
+          << TSI->getType();
+      return true;
+    }
+    FieldDecl *Field = S.CheckFieldDecl(
+        Name, TSI->getType(), TSI, Instantiation, Pattern->getLocation(),
+        Pattern->isMutable(), /*BitfieldWidth=*/nullptr, ICIS_NoInit,
+        Pattern->getInnerLocStart(), Pattern->getAccess(), nullptr);
+    if (!Field)
+      return true;
+    S.InstantiateAttrs(TemplateArgs, Pattern, Field);
+    Field->setImplicit(Pattern->isImplicit());
+    Field->setAccess(Pattern->getAccess());
+    Instantiation->addDecl(Field);
+    Fields.push_back(Field);
+  }
+  return false;
+}
+
 bool Sema::InstantiateClass(SourceLocation PointOfInstantiation,
                             CXXRecordDecl *Instantiation,
                             CXXRecordDecl *Pattern,
@@ -3807,6 +3875,14 @@ bool Sema::InstantiateClassImpl(
       // cascading errors due to the parser's type recovery.
       if (!isa<VarTemplateDecl>(Member))
         continue;
+    }
+
+    // [Safe C++] A member pack expands to several fields, or none.
+    if (auto *FD = dyn_cast<FieldDecl>(Member); FD && FD->isParameterPack()) {
+      if (instantiateSafeCxxMemberPack(*this, Instantiator, FD, Instantiation,
+                                       TemplateArgs, Fields))
+        Instantiation->setInvalidDecl();
+      continue;
     }
 
     Decl *NewMember = Instantiator.Visit(Member);

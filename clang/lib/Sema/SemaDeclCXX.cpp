@@ -3713,6 +3713,16 @@ Sema::ActOnCXXMemberDeclarator(Scope *S, AccessSpecifier AS, Declarator &D,
                                 BitWidth, InitStyle, AS);
       if (!Member)
         return nullptr;
+      // Safe C++: the members a member pack expands to are created when the
+      // class is instantiated, without an initializer or bit-field width.
+      if (auto *FD = dyn_cast<FieldDecl>(Member);
+          FD && FD->isParameterPack()) {
+        if (InitStyle != ICIS_NoInit || BitWidth) {
+          Diag(D.getEllipsisLoc(), diag::err_safecxx_member_pack_unsupported)
+              << (InitStyle != ICIS_NoInit ? 0 : 1);
+          FD->setInvalidDecl();
+        }
+      }
     }
 
     CheckShadowInheritedFields(Loc, Name, cast<CXXRecordDecl>(CurContext));

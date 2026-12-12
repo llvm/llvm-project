@@ -7611,9 +7611,18 @@ NamedDecl *Sema::FindInstantiatedDecl(SourceLocation Loc, NamedDecl *D,
       Name = NewNameInfo.getName();
       if (!Name)
         return nullptr;
-      DeclContext::lookup_result Found = ParentDC->lookup(Name);
-
-      Result = findInstantiationOf(Context, D, Found.begin(), Found.end());
+      // A Safe C++ member pack 'm' is instantiated as the members 'm#0',
+      // 'm#1', ...; inside a pack expansion, 'm' names the current one.
+      if (auto *FD = dyn_cast<FieldDecl>(D);
+          FD && FD->isParameterPack() && ArgPackSubstIndex &&
+          !ParentDC->isDependentContext()) {
+        DeclContext::lookup_result Found = ParentDC->lookup(
+            getSafeCxxMemberPackElementName(FD, *ArgPackSubstIndex));
+        Result = Found.find_first<FieldDecl>();
+      } else {
+        DeclContext::lookup_result Found = ParentDC->lookup(Name);
+        Result = findInstantiationOf(Context, D, Found.begin(), Found.end());
+      }
     } else {
       // Since we don't have a name for the entity we're looking for,
       // our only option is to walk through all of the declarations to

@@ -769,6 +769,11 @@ ExprDependence clang::computeDependence(MemberExpr *E) {
     if (FD && FD->isBitField() && FD->getBitWidth()->isValueDependent()) {
       D |= ExprDependence::Type;
     }
+
+    // A Safe C++ member pack is expanded by an enclosing pack expansion.
+    if (FD->isParameterPack())
+      D |= ExprDependence::TypeValueInstantiation |
+           ExprDependence::UnexpandedPack;
   }
   return D;
 }

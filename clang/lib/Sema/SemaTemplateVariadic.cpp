@@ -142,6 +142,23 @@ class CollectUnexpandedParameterPacksVisitor
       return true;
     }
 
+    /// Record the packs a Safe C++ member pack 'Ts... m' expands, for a use
+    /// of 'm'. Its length is that of the template packs in its type, so those
+    /// are recorded rather than the member.
+    bool VisitMemberExpr(MemberExpr *E) override {
+      auto *FD = dyn_cast<FieldDecl>(E->getMemberDecl());
+      if (!FD || !FD->isParameterPack())
+        return true;
+      SmallVector<UnexpandedParameterPack, 2> Packs;
+      CollectUnexpandedParameterPacksVisitor Inner(Packs);
+      Inner.DepthLimit = DepthLimit;
+      Inner.TraverseType(
+          FD->getType()->castAs<PackExpansionType>()->getPattern());
+      for (UnexpandedParameterPack P : Packs)
+        Unexpanded.push_back({P.first, E->getMemberLoc()});
+      return true;
+    }
+
     /// Record occurrences of template template parameter packs.
     bool TraverseTemplateName(TemplateName Template,
                               bool TraverseQualifier = true) override {
@@ -1327,6 +1344,29 @@ ExprResult Sema::ActOnSizeofParameterPackExpr(Scope *S,
     return ExprError();
   }
 
+  // A Safe C++ member pack 'Ts... m' has as many members as the template
+  // packs in its type have elements, so 'sizeof...(m)' is the size of one of
+  // those packs.
+  if (auto *FD = dyn_cast<FieldDecl>(ParameterPack)) {
+    SmallVector<UnexpandedParameterPack, 2> Packs;
+    collectUnexpandedParameterPacks(
+        FD->getType()->castAs<PackExpansionType>()->getPattern(), Packs);
+    NamedDecl *TypePack = nullptr;
+    for (UnexpandedParameterPack P : Packs) {
+      if (auto *TTP = dyn_cast<const TemplateTypeParmType *>(P.first))
+        TypePack = TTP->getDecl();
+      else if (auto *ND = dyn_cast<NamedDecl *>(P.first))
+        TypePack = ND;
+      if (TypePack)
+        break;
+    }
+    if (!TypePack) {
+      Diag(NameLoc, diag::err_expected_name_of_pack) << &Name;
+      return ExprError();
+    }
+    ParameterPack = TypePack;
+  }
+
   MarkAnyDeclReferenced(OpLoc, ParameterPack, true);
 
   return SizeOfPackExpr::Create(Context, OpLoc, ParameterPack, NameLoc,
@@ -1338,6 +1378,9 @@ static bool isParameterPack(Expr *PackExpression) {
     ValueDecl *VD = D->getDecl();
     return VD->isParameterPack();
   }
+  // A Safe C++ member pack, named directly or through an object expression.
+  if (auto *ME = dyn_cast<MemberExpr>(PackExpression))
+    return ME->getMemberDecl()->isParameterPack();
   return false;
 }
 

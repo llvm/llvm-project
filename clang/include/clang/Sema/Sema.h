@@ -9002,6 +9002,12 @@ public:
   /// shares one template.
   void attachSafeCxxImplicitTemplateToGlobalModule(ClassTemplateDecl *TD);
 
+  /// The name of the field that element \p Index of the Safe C++ member pack
+  /// \p Pack ('Ts... m') is instantiated as: 'm#Index'. The '#' keeps these
+  /// fields out of reach of ordinary name lookup.
+  DeclarationName getSafeCxxMemberPackElementName(const FieldDecl *Pack,
+                                                  unsigned Index);
+
   /// Safe C++: the tuple type `(T, U)` (or `(T, )`, `()`) with the parsed
   /// element types \p Elements, which may be pack expansions.
   TypeResult ActOnSafeCxxTupleType(SourceLocation LParenLoc,
