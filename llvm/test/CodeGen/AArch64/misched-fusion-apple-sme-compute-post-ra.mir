@@ -1,11 +1,9 @@
 # REQUIRES: asserts
 
-# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mattr=+fuse-apple-sme-compute -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,FUSE
 # RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,FUSE
-# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m5 -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,FUSE
-
-# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,NOFUSE
 # RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -mattr=-fuse-apple-sme-compute -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=CHECK,NOFUSE
+# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -force-streaming -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=FPRCHECK,FPRFUSE
+# RUN: llc -filetype=null %s -mtriple=arm64-apple-macosx -mcpu=apple-m4 -passes=machine-scheduler -misched-print-dags 2>&1 | FileCheck %s --check-prefixes=FPRCHECK,FPRNOFUSE
 
 # CHECK-LABEL: fuse_fmla
 # CHECK: SU({{[0-9]+}}): $za = FMLA_VG2_M2ZZ_S $za(tied-def 0), $w8, 0, $z0_z1, $z2
@@ -219,5 +217,99 @@ body:             |
     $z0 = ADD_ZZZ_S $z1, $z2
     $w3 = ORRWri $w2, 4096
     $z0 = ADD_ZZZ_S $z3, $z4
+    RET undef $lr
+...
+
+## FPR8 and FPR128 are not tested because, in real codegen, streaming
+## instructions on them currently also operate on Z.
+
+# FPRCHECK-LABEL: fuse_fpr16_write
+# FPRCHECK: SU({{[0-9]+}}): $h0 = FADDHrr
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): $h4 = FMULHrr
+---
+name:            fuse_fpr16_write
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $h1, $h2, $h3, $w2
+    $h0 = FADDHrr $h1, $h2, implicit $fpcr
+    $w3 = ORRWri $w2, 4096
+    $h4 = FMULHrr $h0, $h3, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: fuse_fpr32_write
+# FPRCHECK: SU({{[0-9]+}}): $s0 = FADDSrr
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): $s4 = FMULSrr
+---
+name:            fuse_fpr32_write
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $s1, $s2, $s3, $w2
+    $s0 = FADDSrr $s1, $s2, implicit $fpcr
+    $w3 = ORRWri $w2, 4096
+    $s4 = FMULSrr $s0, $s3, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: fuse_fpr64_write
+# FPRCHECK: SU({{[0-9]+}}): $d0 = FADDDrr
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): $d4 = FMULDrr
+---
+name:            fuse_fpr64_write
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $d1, $d2, $d3, $w2
+    $d0 = FADDDrr $d1, $d2, implicit $fpcr
+    $w3 = ORRWri $w2, 4096
+    $d4 = FMULDrr $d0, $d3, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: fuse_z_fpr
+# FPRCHECK: SU({{[0-9]+}}): $s0 = LASTA_VPZ_S
+# FPRCHECK: Successors:
+# FPRFUSE: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRNOFUSE-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): $s4 = FADDSrr
+---
+name:            fuse_z_fpr
+tracksRegLiveness: true
+body:             |
+  bb.0:
+    liveins: $p0, $z1, $s3, $w2
+    $s0 = LASTA_VPZ_S $p0, $z1
+    $w3 = ORRWri $w2, 4096
+    $s4 = FADDSrr $s0, $s3, implicit $fpcr
+    RET undef $lr
+...
+
+# FPRCHECK-LABEL: no_fuse_fpr_streaming_mode_changes
+# FPRCHECK: SU({{[0-9]+}}): $d0 = FADDDrr
+# FPRCHECK: Successors:
+# FPRCHECK-NOT: SU({{[0-9]+}}): Ord  Latency={{[0-9]+}} Cluster
+# FPRCHECK: SU({{[0-9]+}}): $d4 = FMULDrr
+---
+name:            no_fuse_fpr_streaming_mode_changes
+tracksRegLiveness: true
+machineFunctionInfo:
+  hasStreamingModeChanges: true
+body:             |
+  bb.0:
+    liveins: $d1, $d2, $d3, $w2
+    $d0 = FADDDrr $d1, $d2, implicit $fpcr
+    $w3 = ORRWri $w2, 4096
+    $d4 = FMULDrr $d0, $d3, implicit $fpcr
     RET undef $lr
 ...
