@@ -5171,7 +5171,6 @@ recurse:
   case Expr::ObjCIndirectCopyRestoreExprClass:
   case Expr::ObjCAvailabilityCheckExprClass:
   case Expr::OffsetOfExprClass:
-  case Expr::PredefinedExprClass:
   case Expr::ShuffleVectorExprClass:
   case Expr::ConvertVectorExprClass:
   case Expr::StmtExprClass:
@@ -5182,7 +5181,6 @@ recurse:
   case Expr::AsTypeExprClass:
   case Expr::PseudoObjectExprClass:
   case Expr::AtomicExprClass:
-  case Expr::SourceLocExprClass:
   case Expr::EmbedExprClass:
   case Expr::BuiltinBitCastExprClass: {
     NotPrimaryExpr();
@@ -5219,6 +5217,26 @@ recurse:
         mangleExpression(UuidExp);
       }
     }
+    break;
+  }
+
+  case Expr::SourceLocExprClass: {
+    // Mangle __builtin_FILE() and friends as a call to the builtin, as GCC
+    // does.
+    NotPrimaryExpr();
+    StringRef Name = cast<SourceLocExpr>(E)->getBuiltinStr();
+    Out << "clL_Z" << Name.size() << Name << "EE";
+    break;
+  }
+
+  case Expr::PredefinedExprClass: {
+    // Mangle __func__ and friends as a reference to the internal-linkage
+    // variable of that name, as GCC does.
+    PredefinedIdentKind Kind = cast<PredefinedExpr>(E)->getIdentKind();
+    if (Kind == PredefinedIdentKind::PrettyFunctionNoVirtual)
+      Kind = PredefinedIdentKind::PrettyFunction;
+    StringRef Name = PredefinedExpr::getIdentKindName(Kind);
+    Out << "L_ZL" << Name.size() << Name << 'E';
     break;
   }
 

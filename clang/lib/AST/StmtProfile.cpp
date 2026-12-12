@@ -2552,6 +2552,7 @@ void StmtProfiler::VisitOpaqueValueExpr(const OpaqueValueExpr *E) {
 
 void StmtProfiler::VisitSourceLocExpr(const SourceLocExpr *E) {
   VisitExpr(E);
+  ID.AddInteger(llvm::to_underlying(E->getIdentKind()));
 }
 
 void StmtProfiler::VisitEmbedExpr(const EmbedExpr *E) { VisitExpr(E); }
