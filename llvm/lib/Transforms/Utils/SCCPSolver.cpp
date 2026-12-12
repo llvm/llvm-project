@@ -1545,12 +1545,17 @@ void SCCPInstVisitor::visitCastInst(CastInst &I) {
   if (OpSt.isUnknownOrUndef())
     return;
 
+  bool OpMayHaveDifferentProvenance = OpSt.mayHaveDifferentProvenance();
   if (Constant *OpC = getConstant(OpSt, I.getOperand(0)->getType())) {
     // Fold the constant as we build.
     if (Constant *C =
             ConstantFoldCastOperand(I.getOpcode(), OpC, I.getType(), DL)) {
-      auto &LV = ValueState[&I];
-      mergeInValue(LV, &I, ValueLatticeElement::get(C));
+      // The operand of the cast may differ in provenance from its pointer
+      // constant, and so may the result of the cast.
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      if (OpMayHaveDifferentProvenance && I.getType()->isPtrOrPtrVectorTy())
+        Res.setMayHaveDifferentProvenance(true);
+      mergeInValue(ValueState[&I], &I, Res);
       return;
     }
   }
@@ -1747,9 +1752,16 @@ void SCCPInstVisitor::visitFreezeInst(FreezeInst &I) {
   if (V0State.isUnknownOrUndef())
     return;
 
-  if (SCCPSolver::isConstant(V0State) &&
-      isGuaranteedNotToBeUndefOrPoison(getConstant(V0State, I.getType())))
-    return (void)markConstant(IV, &I, getConstant(V0State, I.getType()));
+  if (SCCPSolver::isConstant(V0State)) {
+    Constant *C = getConstant(V0State, I.getType());
+    if (isGuaranteedNotToBeUndefOrPoison(C)) {
+      ValueLatticeElement Res = ValueLatticeElement::get(C);
+      // A frozen pointer derives its provenance from its operand, and the
+      // constant being propagated may differ in provenance from the operand.
+      Res.setMayHaveDifferentProvenance(V0State.mayHaveDifferentProvenance());
+      return (void)mergeInValue(IV, &I, Res);
+    }
+  }
 
   markOverdefined(&I);
 }
