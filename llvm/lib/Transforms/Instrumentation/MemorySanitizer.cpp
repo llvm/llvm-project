@@ -1244,9 +1244,6 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       IRBuilder<> IRB(SI);
       Value *Val = SI->getValueOperand();
       Value *Addr = SI->getPointerOperand();
-      // No shadow for memory in untracked address spaces (see visitStoreInst).
-      if (isUntrackedAddrSpace(Addr))
-        continue;
       Value *Shadow = SI->isAtomic() ? getCleanShadow(Val) : getShadow(Val);
       Value *ShadowPtr, *OriginPtr;
       Type *ShadowTy = Shadow->getType();
@@ -2296,7 +2293,6 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   /// Stores the corresponding shadow and (optionally) origin.
   /// Optionally, checks that the store address is fully defined.
   void visitStoreInst(StoreInst &I) {
-    StoreList.push_back(&I);
     if (Opts.msan_check_access_address)
       insertCheckShadowOf(I.getPointerOperand(), &I);
     // There is no shadow to store for memory in untracked address spaces, so
@@ -2304,6 +2300,8 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     // stored value eagerly instead, as is done for inline asm inputs.
     if (isUntrackedAddrSpace(I.getPointerOperand()))
       insertCheckShadowOf(I.getValueOperand(), &I);
+    else
+      StoreList.push_back(&I);
   }
 
   void handleCASOrRMW(Instruction &I) {
@@ -3365,11 +3363,13 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   /// initialized, if \p Size is a small enough constant.
   void checkMemoryRangeIsInitialized(IRBuilder<> &IRB, Value *Addr, Value *Size,
                                      Instruction *OrigIns) {
+    if (!InsertChecks)
+      return;
     // Larger sizes are not checked, and the check is lost. This is
     // acceptable, as large copies into untracked memory are rare.
     constexpr uint64_t kMaxCheckedSize = 64;
     auto *CSize = dyn_cast<ConstantInt>(Size);
-    if (!CSize || CSize->isZero() || CSize->getZExtValue() > kMaxCheckedSize)
+    if (!CSize || CSize->isZero() || CSize->getValue().ugt(kMaxCheckedSize))
       return;
     Type *ShadowTy = IRB.getIntNTy(CSize->getZExtValue() * 8);
     auto [ShadowPtr, OriginPtr] =
@@ -3382,22 +3382,56 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     insertCheckShadow(Shadow, Origin, OrigIns);
   }
 
-  /// Handle an intrinsic that accesses memory through a pointer argument in an
+  /// Handle an intrinsic that may dereference a pointer argument in an
   /// untracked address space (see isUntrackedAddrSpace), for which there is no
   /// shadow to propagate: check the arguments eagerly (only the pointers, if
   /// the intrinsic only reads memory), and consider the result initialized.
-  /// Returns true if \p I was handled.
+  /// For masked intrinsics, only the active lanes of vector operands are
+  /// checked. Returns true if \p I was handled.
   bool maybeHandleUntrackedMemoryIntrinsic(IntrinsicInst &I) {
-    if (!I.mayReadOrWriteMemory() || none_of(I.args(), [](const Use &U) {
+    if (!I.getMemoryEffects().doesAccessArgPointees() ||
+        none_of(I.args(), [](const Use &U) {
           return U->getType()->isPtrOrPtrVectorTy() &&
                  isUntrackedAddrSpace(U.get());
         }))
       return false;
 
-    for (const Use &U : I.args())
-      if (U->getType()->isSized() &&
-          (!I.onlyReadsMemory() || U->getType()->isPtrOrPtrVectorTy()))
+    // The mask operand of masked intrinsics, and the vector operands whose
+    // lanes are only accessed if the corresponding mask bit is set.
+    Value *Mask = nullptr;
+    SmallVector<unsigned, 2> MaskedOps;
+    switch (I.getIntrinsicID()) {
+    case Intrinsic::masked_store:         // (value, ptr, mask)
+    case Intrinsic::masked_compressstore: // (value, ptr, mask)
+      Mask = I.getArgOperand(2);
+      MaskedOps = {0};
+      break;
+    case Intrinsic::masked_scatter: // (value, ptrs, mask)
+      Mask = I.getArgOperand(2);
+      MaskedOps = {0, 1};
+      break;
+    case Intrinsic::masked_gather: // (ptrs, mask, passthru)
+      Mask = I.getArgOperand(1);
+      MaskedOps = {0};
+      break;
+    default:
+      break;
+    }
+
+    IRBuilder<> IRB(&I);
+    for (const Use &U : I.args()) {
+      if (!U->getType()->isSized())
+        continue;
+      if (is_contained(MaskedOps, U.getOperandNo())) {
+        Value *Shadow = getShadow(U.get());
+        Value *MaskedShadow =
+            IRB.CreateSelect(Mask, Shadow, getCleanShadow(Shadow->getType()));
+        insertCheckShadow(MaskedShadow, getOrigin(U.get()), &I);
+      } else if (U.get() == Mask || !I.onlyReadsMemory() ||
+                 U->getType()->isPtrOrPtrVectorTy()) {
         insertCheckShadowOf(U.get(), &I);
+      }
+    }
     setShadow(&I, getCleanShadow(&I));
     setOrigin(&I, getCleanOrigin());
     return true;
