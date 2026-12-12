@@ -10,6 +10,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/STLForwardCompat.h"
+#include "llvm/BinaryFormat/ELF.h"
 #include "llvm/DebugInfo/DIContext.h"
 #include "llvm/DebugInfo/Symbolize/SymbolizableModule.h"
 #include "llvm/IR/Value.h"
@@ -20,7 +21,11 @@
 #include "llvm/ProfileData/MemProfRadixTree.h"
 #include "llvm/ProfileData/MemProfReader.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Endian.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Testing/Support/Error.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -944,6 +949,251 @@ TEST(MemProf, GetAllocType) {
   EXPECT_EQ(getAllocType(ColdTotalLifetimeAccessDensityThreshold - 1,
                          AllocCount, ColdTotalLifetimeThreshold - 1),
             AllocationType::NotCold);
+}
+
+// Helper to write a minimal x86-64 ELF64LE file so RawMemProfReader::create
+// proceeds past ELF validation into readRawProfile().
+struct TempMinimalElf {
+  SmallString<128> Path;
+
+  TempMinimalElf() {
+    int FD = -1;
+    std::error_code EC =
+        sys::fs::createTemporaryFile("memprof-test-elf", "bin", FD, Path);
+    EXPECT_FALSE(EC);
+    ELF::Elf64_Ehdr Ehdr = {};
+    Ehdr.e_ident[ELF::EI_MAG0] = 0x7f;
+    Ehdr.e_ident[ELF::EI_MAG1] = 'E';
+    Ehdr.e_ident[ELF::EI_MAG2] = 'L';
+    Ehdr.e_ident[ELF::EI_MAG3] = 'F';
+    Ehdr.e_ident[ELF::EI_CLASS] = ELF::ELFCLASS64;
+    Ehdr.e_ident[ELF::EI_DATA] = ELF::ELFDATA2LSB;
+    Ehdr.e_ident[ELF::EI_VERSION] = ELF::EV_CURRENT;
+    Ehdr.e_type = ELF::ET_EXEC;
+    Ehdr.e_machine = ELF::EM_X86_64;
+    Ehdr.e_version = ELF::EV_CURRENT;
+    Ehdr.e_ehsize = sizeof(ELF::Elf64_Ehdr);
+    raw_fd_ostream OS(FD, /*shouldClose=*/true);
+    OS.write(reinterpret_cast<const char *>(&Ehdr), sizeof(Ehdr));
+  }
+
+  ~TempMinimalElf() {
+    if (!Path.empty())
+      sys::fs::remove(Path);
+  }
+};
+
+static void appendLE64(std::vector<char> &Out, uint64_t V) {
+  char Buf[8];
+  support::endian::write64le(Buf, V);
+  Out.insert(Out.end(), Buf, Buf + 8);
+}
+
+static void appendLE16(std::vector<char> &Out, uint16_t V) {
+  char Buf[2];
+  support::endian::write16le(Buf, V);
+  Out.insert(Out.end(), Buf, Buf + 2);
+}
+
+static void appendHeader(std::vector<char> &Out, uint64_t Version,
+                         uint64_t TotalSize, uint64_t SegOff, uint64_t MibOff,
+                         uint64_t StackOff) {
+  appendLE64(Out, MEMPROF_RAW_MAGIC_64);
+  appendLE64(Out, Version);
+  appendLE64(Out, TotalSize);
+  appendLE64(Out, SegOff);
+  appendLE64(Out, MibOff);
+  appendLE64(Out, StackOff);
+}
+
+static void appendRawMIB(std::vector<char> &Out, uint32_t HistSize,
+                         uint64_t HistPtr) {
+  size_t Base = Out.size();
+  Out.resize(Base + sizeof(MemInfoBlock), 0);
+  support::endian::write32le(Out.data() + Base + 132, HistSize);
+  support::endian::write64le(Out.data() + Base + 136, HistPtr);
+}
+
+static std::unique_ptr<MemoryBuffer> makeExactBuffer(std::vector<char> &Bytes) {
+  Bytes.shrink_to_fit();
+  return MemoryBuffer::getMemBuffer(StringRef(Bytes.data(), Bytes.size()),
+                                    "memprof-test",
+                                    /*RequiresNullTerminator=*/false);
+}
+
+TEST(RawMemProfReaderTest, MergeZeroSizeHistogramDoesNotFreeUntrustedPointer) {
+  TempMinimalElf Elf;
+  uint64_t StackSentinel = 0;
+  std::vector<char> Bytes;
+  constexpr uint64_t HdrSize = sizeof(Header);
+  uint64_t SegOff = HdrSize;
+  std::vector<char> SegBytes;
+  appendLE64(SegBytes, 0);
+
+  uint64_t MibOff = SegOff + SegBytes.size();
+  std::vector<char> MibBytes;
+  appendLE64(MibBytes, 2); // 2 MIBs sharing StackId 1
+  appendLE64(MibBytes, 1);
+  appendRawMIB(MibBytes, /*HistSize=*/1, /*HistPtr=*/0);
+  appendLE16(MibBytes, 42);
+  appendLE64(MibBytes, 1);
+  // AccessHistogramSize == 0 with non-zero untrusted AccessHistogram pointer.
+  appendRawMIB(MibBytes, /*HistSize=*/0,
+               /*HistPtr=*/reinterpret_cast<uintptr_t>(&StackSentinel));
+
+  uint64_t StackOff = MibOff + MibBytes.size();
+  std::vector<char> StackBytes;
+  appendLE64(StackBytes, 0);
+
+  uint64_t Total =
+      HdrSize + SegBytes.size() + MibBytes.size() + StackBytes.size();
+  appendHeader(Bytes, 5, Total, SegOff, MibOff, StackOff);
+  Bytes.insert(Bytes.end(), SegBytes.begin(), SegBytes.end());
+  Bytes.insert(Bytes.end(), MibBytes.begin(), MibBytes.end());
+  Bytes.insert(Bytes.end(), StackBytes.begin(), StackBytes.end());
+
+  auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), Elf.Path);
+  // readRawProfile() must not free the untrusted pointer; it then fails
+  // cleanly in setupForSymbolization() because Elf has no build id.
+  EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+}
+
+TEST(RawMemProfReaderTest, TruncatedSecondHeader) {
+  std::vector<char> Bytes;
+  appendHeader(Bytes, 5, sizeof(Header), sizeof(Header), sizeof(Header),
+               sizeof(Header));
+  // Append 8 trailing bytes (< sizeof(Header)) for a truncated 2nd header.
+  appendLE64(Bytes, MEMPROF_RAW_MAGIC_64);
+
+  auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), "");
+  EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+}
+
+TEST(RawMemProfReaderTest, ZeroTotalSizeHeader) {
+  std::vector<char> Bytes;
+  appendHeader(Bytes, 5, /*TotalSize=*/0, sizeof(Header), sizeof(Header),
+               sizeof(Header));
+
+  auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), "");
+  EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+}
+
+TEST(RawMemProfReaderTest, SegmentBuildIdSizeOverflow) {
+  std::vector<char> Bytes;
+  constexpr uint64_t HdrSize = sizeof(Header);
+  std::vector<char> SegBytes;
+  appendLE64(SegBytes, 1);
+  // SegmentEntry: Start, End, Offset, BuildIdSize (128 > 32), BuildId[32]
+  appendLE64(SegBytes, 0x1000);
+  appendLE64(SegBytes, 0x2000);
+  appendLE64(SegBytes, 0);
+  appendLE64(SegBytes, 128);
+  SegBytes.insert(SegBytes.end(), MEMPROF_BUILDID_MAX_SIZE, 0x41);
+
+  uint64_t MibOff = HdrSize + SegBytes.size();
+  std::vector<char> MibBytes;
+  appendLE64(MibBytes, 0);
+  uint64_t StackOff = MibOff + MibBytes.size();
+  std::vector<char> StackBytes;
+  appendLE64(StackBytes, 0);
+  // Include trailing bytes so the source read stays in-bounds and the
+  // SegmentEntry copy constructor overflows the destination buffer on write.
+  StackBytes.insert(StackBytes.end(), 256, 0x42);
+  uint64_t Total =
+      HdrSize + SegBytes.size() + MibBytes.size() + StackBytes.size();
+  appendHeader(Bytes, 5, Total, HdrSize, MibOff, StackOff);
+  Bytes.insert(Bytes.end(), SegBytes.begin(), SegBytes.end());
+  Bytes.insert(Bytes.end(), MibBytes.begin(), MibBytes.end());
+  Bytes.insert(Bytes.end(), StackBytes.begin(), StackBytes.end());
+
+  // Reaches peekBuildIds() -> readSegmentEntries() without a profiled binary.
+  auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), "");
+  EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+}
+
+TEST(RawMemProfReaderTest, SegmentOffsetAndCountOutOfBounds) {
+  // Case A: SegmentOffset past TotalSize.
+  {
+    std::vector<char> Bytes;
+    appendHeader(Bytes, 5, sizeof(Header), /*SegOff=*/sizeof(Header) + 256,
+                 sizeof(Header), sizeof(Header));
+    auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), "");
+    EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+  }
+  // Case B: NumItemsToRead exceeds remaining bytes.
+  {
+    std::vector<char> Bytes;
+    constexpr uint64_t Total = sizeof(Header) + 8;
+    appendHeader(Bytes, 5, Total, sizeof(Header), sizeof(Header),
+                 sizeof(Header));
+    appendLE64(Bytes, 10); // claims 10 SegmentEntries with 0 bytes left
+    auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), "");
+    EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+  }
+}
+
+TEST(RawMemProfReaderTest, V3MemInfoBlockTruncated) {
+  TempMinimalElf Elf;
+  std::vector<char> Bytes;
+  constexpr uint64_t HdrSize = sizeof(Header);
+  uint64_t SegOff = HdrSize;
+  uint64_t StackOff = SegOff + 8;
+  uint64_t MibOff = StackOff + 8;
+  // Place a truncated V3 MIB (only 64 bytes instead of MEMPROF_V3_MIB_SIZE=132)
+  // at the end of the buffer.
+  uint64_t Total = MibOff + 8 + 8 + 64;
+  appendHeader(Bytes, 3, Total, SegOff, MibOff, StackOff);
+  appendLE64(Bytes, 0); // 0 segments
+  appendLE64(Bytes, 0); // 0 stacks
+  appendLE64(Bytes, 1); // 1 MIB
+  appendLE64(Bytes, 1); // StackId = 1
+  Bytes.insert(Bytes.end(), 64, 0);
+
+  auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), Elf.Path);
+  EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+}
+
+TEST(RawMemProfReaderTest, TruncatedMemInfoBlocksAndHistogram) {
+  TempMinimalElf Elf;
+  std::vector<char> Bytes;
+  constexpr uint64_t HdrSize = sizeof(Header);
+  uint64_t SegOff = HdrSize;
+  uint64_t StackOff = SegOff + 8;
+  uint64_t MibOff = StackOff + 8;
+  std::vector<char> MibBytes;
+  appendLE64(MibBytes, 1); // 1 MIB
+  appendLE64(MibBytes, 1); // StackId = 1
+  // Claims 1000 histogram entries with 0 bytes following.
+  appendRawMIB(MibBytes, /*HistSize=*/1000, /*HistPtr=*/0);
+
+  uint64_t Total = MibOff + MibBytes.size();
+  appendHeader(Bytes, 5, Total, SegOff, MibOff, StackOff);
+  appendLE64(Bytes, 0); // 0 segments
+  appendLE64(Bytes, 0); // 0 stacks
+  Bytes.insert(Bytes.end(), MibBytes.begin(), MibBytes.end());
+
+  auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), Elf.Path);
+  EXPECT_THAT_EXPECTED(ReaderOr, Failed());
+}
+
+TEST(RawMemProfReaderTest, TruncatedStackInfo) {
+  TempMinimalElf Elf;
+  std::vector<char> Bytes;
+  constexpr uint64_t HdrSize = sizeof(Header);
+  uint64_t SegOff = HdrSize;
+  uint64_t MibOff = SegOff + 8;
+  uint64_t StackOff = MibOff + 8;
+  // StackInfo claims 1 entry with 100 PCs and 0 bytes following.
+  uint64_t Total = StackOff + 24;
+  appendHeader(Bytes, 5, Total, SegOff, MibOff, StackOff);
+  appendLE64(Bytes, 0);   // 0 segments
+  appendLE64(Bytes, 0);   // 0 MIBs
+  appendLE64(Bytes, 1);   // 1 stack
+  appendLE64(Bytes, 1);   // StackId = 1
+  appendLE64(Bytes, 100); // 100 PCs, truncated
+
+  auto ReaderOr = RawMemProfReader::create(makeExactBuffer(Bytes), Elf.Path);
+  EXPECT_THAT_EXPECTED(ReaderOr, Failed());
 }
 
 } // namespace
