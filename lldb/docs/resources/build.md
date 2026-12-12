@@ -60,6 +60,7 @@ commands below.
 
 ```
 $ yum install libedit-devel libxml2-devel ncurses-devel python-devel swig
+$ sudo zypper install libedit-devel libxml2-devel ncurses-devel python3-devel swig
 $ sudo apt-get install build-essential swig python3-dev libedit-dev libncurses5-dev libxml2-dev
 $ pkg install swig python libxml2
 $ pkgin install swig python38 cmake ninja-build
@@ -453,11 +454,12 @@ dependencies are required:
 - doxygen (if you wish to build the C++ API reference)
 - SWIG (for generating Python bindings)
 
-To install the system prerequisites for building the documentation (on Debian/Ubuntu)
-do:
+To install the system prerequisites for building the documentation (on Debian/Ubuntu
+or openSUSE) do:
 
 ```
 $ sudo apt-get install doxygen graphviz swig
+$ sudo zypper install doxygen graphviz swig
 ```
 
 To install Sphinx and its dependencies, use the `requirements.txt` available within LLVM
