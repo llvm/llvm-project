@@ -1552,6 +1552,14 @@ CGDebugInfo::getOrCreateRecordFwdDecl(const RecordType *Ty,
   llvm::DIFile *DefUnit = getOrCreateFile(RD->getLocation());
   const unsigned Line =
       getLineNumber(RD->getLocation().isValid() ? RD->getLocation() : CurLoc);
+
+  // Don't include a linkage name in line tables only.
+  SmallString<256> Identifier;
+  if (CGM.getCodeGenOpts().hasReducedDebugInfo())
+    Identifier = getTypeIdentifier(Ty, CGM, TheCU);
+
+  // Get the name after the identifier: mangling the identifier assigns the
+  // IDs that the names of unnamed lambdas are built from.
   StringRef RDName = getClassName(RD);
 
   uint64_t Size = 0;
@@ -1572,10 +1580,6 @@ CGDebugInfo::getOrCreateRecordFwdDecl(const RecordType *Ty,
       Flags |= llvm::DINode::FlagNonTrivial;
 
   // Create the type.
-  SmallString<256> Identifier;
-  // Don't include a linkage name in line tables only.
-  if (CGM.getCodeGenOpts().hasReducedDebugInfo())
-    Identifier = getTypeIdentifier(Ty, CGM, TheCU);
   llvm::DICompositeType *RetTy = DBuilder.createReplaceableCompositeType(
       getTagForRecord(RD), RDName, Ctx, DefUnit, Line, 0, Size, Align, Flags,
       Identifier);
@@ -4633,10 +4637,6 @@ CGDebugInfo::getOrCreateLimitedType(const RecordType *Ty) {
 // TODO: Currently used for context chains when limiting debug info.
 llvm::DICompositeType *CGDebugInfo::CreateLimitedType(const RecordType *Ty) {
   RecordDecl *RD = Ty->getDecl()->getDefinitionOrSelf();
-  bool NameIsSimplified = false;
-
-  // Get overall information about the record type for the debug info.
-  StringRef RDName = getClassName(RD, &NameIsSimplified);
   const SourceLocation Loc = RD->getLocation();
   llvm::DIFile *DefUnit = nullptr;
   unsigned Line = 0;
@@ -4668,6 +4668,11 @@ llvm::DICompositeType *CGDebugInfo::CreateLimitedType(const RecordType *Ty) {
   auto Align = getTypeAlignIfRequired(Ty, CGM.getContext());
 
   SmallString<256> Identifier = getTypeIdentifier(Ty, CGM, TheCU);
+
+  // Get the name after the identifier: mangling the identifier assigns the
+  // IDs that the names of unnamed lambdas are built from.
+  bool NameIsSimplified = false;
+  StringRef RDName = getClassName(RD, &NameIsSimplified);
 
   // Explicitly record the calling convention and export symbols for C++
   // records.
