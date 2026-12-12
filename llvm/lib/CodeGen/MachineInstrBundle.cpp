@@ -150,7 +150,7 @@ void llvm::finalizeBundle(MachineBasicBlock &MBB,
 
   SmallSetVector<Register, 32> LocalDefs;
   BitVector LocalDefsP(TRI->getNumRegUnits());
-  SmallSet<Register, 8> DeadDefSet;
+  SmallSetVector<Register, 8> DeadDefSet;
   SmallSetVector<Register, 8> ExternUses;
   SmallSet<Register, 8> KilledUseSet;
   SmallSet<Register, 8> UndefUseSet;
@@ -198,19 +198,16 @@ void llvm::finalizeBundle(MachineBasicBlock &MBB,
       if (!Reg)
         continue;
 
-      if (LocalDefs.insert(Reg)) {
-        if (!MO.isDead() && Reg.isPhysical()) {
+      if (!MO.isDead() && LocalDefs.insert(Reg)) {
+        if (Reg.isPhysical()) {
           for (MCRegUnit Unit : TRI->regunits(Reg.asMCReg()))
             LocalDefsP.set(static_cast<unsigned>(Unit));
-        }
-      } else {
-        if (!MO.isDead()) {
-          // Re-defined inside the bundle, it's no longer dead.
-          DeadDefSet.erase(Reg);
         }
       }
       if (MO.isDead())
         DeadDefSet.insert(Reg);
+      else
+        DeadDefSet.remove(Reg);
     }
 
     // Set FrameSetup/FrameDestroy for the bundle. If any of the instructions
@@ -226,8 +223,14 @@ void llvm::finalizeBundle(MachineBasicBlock &MBB,
 
   for (Register Reg : LocalDefs) {
     // If it's not live beyond end of the bundle, mark it dead.
-    bool isDead = DeadDefSet.contains(Reg);
+    bool isDead = DeadDefSet.remove(Reg);
     MIB.addReg(Reg, getDefRegState(true) | getDeadRegState(isDead) |
+                        getImplRegState(true));
+  }
+
+  for (Register Reg : DeadDefSet) {
+    // Any dead defs act as clobbers
+    MIB.addReg(Reg, getDefRegState(true) | getDeadRegState(true) |
                         getImplRegState(true));
   }
 
