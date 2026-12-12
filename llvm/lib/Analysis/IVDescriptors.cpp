@@ -321,15 +321,24 @@ static RecurrenceDescriptor getMinMaxRecurrence(PHINode *Phi, Loop *TheLoop,
       return {};
 
     RK = CurRK;
+    // A shared compare belongs to the coupled value and index reductions.
+    auto *SI = dyn_cast<SelectInst>(I);
+    bool HasSharedCompare =
+        SI && any_of(SI->getCondition()->users(),
+                     [&](User *U) { return U != SI && isa<SelectInst>(U); });
+
     // Check required fast-math flags for FP recurrences.
     if (RecurrenceDescriptor::isFPMinMaxRecurrenceKind(CurRK)) {
       auto CurFMF = hasRequiredFastMathFlags(cast<FPMathOperator>(Cur), RK);
+      if (!CurFMF && HasSharedCompare)
+        if (auto *Cmp = dyn_cast<FCmpInst>(SI->getCondition()))
+          CurFMF = hasRequiredFastMathFlags(cast<FPMathOperator>(Cmp), RK);
       if (!CurFMF)
         return {};
       FMF &= *CurFMF;
     }
 
-    if (auto *SI = dyn_cast<SelectInst>(I))
+    if (SI && !HasSharedCompare)
       Chain.insert(SI->getCondition());
 
     if (A == Phi || B == Phi)
