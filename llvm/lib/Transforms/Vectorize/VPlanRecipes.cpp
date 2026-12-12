@@ -1274,8 +1274,7 @@ Value *VPInstruction::generate(VPTransformState &State,
 
 InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
     unsigned Opcode, ElementCount VF, VPCostContext &Ctx) const {
-  Type *ScalarTy = this->getScalarType();
-  Type *ResultTy = VF.isVector() ? toVectorTy(ScalarTy, VF) : ScalarTy;
+  Type *ResultTy = getWidenedType(VF);
   switch (Opcode) {
   case Instruction::FNeg:
     return Ctx.TTI.getArithmeticInstrCost(Opcode, ResultTy, Ctx.CostKind);
@@ -1327,8 +1326,7 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
                                              Ctx.CostKind);
   case Instruction::ICmp:
   case Instruction::FCmp: {
-    Type *ScalarOpTy = getOperand(0)->getScalarType();
-    Type *OpTy = VF.isVector() ? toVectorTy(ScalarOpTy, VF) : ScalarOpTy;
+    Type *OpTy = getOperand(0)->getWidenedType(VF);
     Instruction *CtxI = dyn_cast_or_null<Instruction>(getUnderlyingValue());
     return Ctx.TTI.getCmpSelInstrCost(
         Opcode, OpTy, CmpInst::makeCmpResultType(OpTy), getPredicate(),
@@ -1416,8 +1414,7 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
     if (IsReverse && CCH != TTI::CastContextHint::None)
       CCH = TTI::CastContextHint::Reversed;
 
-    auto *ScalarSrcTy = Operand->getScalarType();
-    Type *SrcTy = VF.isVector() ? toVectorTy(ScalarSrcTy, VF) : ScalarSrcTy;
+    Type *SrcTy = Operand->getWidenedType(VF);
     // Arm TTI will use the underlying instruction to determine the cost.
     return Ctx.TTI.getCastInstrCost(
         Opcode, ResultTy, SrcTy, CCH, Ctx.CostKind,
@@ -1457,16 +1454,15 @@ InstructionCost VPRecipeWithIRFlags::getCostForRecipeWithOpcode(
           Ctx.CostKind, {Op1VK, Op1VP}, {Op2VK, Op2VP}, Operands, SI);
     }
 
-    Type *CondTy = getOperand(0)->getScalarType();
-    if (!IsScalarCond && VF.isVector())
-      CondTy = VectorType::get(CondTy, VF);
+    Type *CondTy = IsScalarCond ? getOperand(0)->getScalarType()
+                                : getOperand(0)->getWidenedType(VF);
 
     llvm::CmpPredicate Pred;
     if (!match(getOperand(0), m_Cmp(Pred, m_VPValue(), m_VPValue())))
       if (auto *CondIRV = dyn_cast<VPIRValue>(getOperand(0)))
         if (auto *Cmp = dyn_cast<CmpInst>(CondIRV->getValue()))
           Pred = Cmp->getPredicate();
-    Type *VectorTy = toVectorTy(this->getScalarType(), VF);
+    Type *VectorTy = getWidenedType(VF);
     return Ctx.TTI.getCmpSelInstrCost(
         Instruction::Select, VectorTy, CondTy, Pred, Ctx.CostKind,
         {TTI::OK_AnyValue, TTI::OP_None}, {TTI::OK_AnyValue, TTI::OP_None}, SI);
@@ -1527,12 +1523,12 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
     }
 
     // Add on the cost of extracting the element.
-    auto *VecTy = toVectorTy(getScalarType(), VF);
+    auto *VecTy = getWidenedType(VF);
     return Ctx.TTI.getVectorInstrCost(Instruction::ExtractElement, VecTy,
                                       Ctx.CostKind);
   }
   case VPInstruction::AnyOf: {
-    auto *VecTy = toVectorTy(this->getScalarType(), VF);
+    auto *VecTy = getWidenedType(VF);
     return Ctx.TTI.getArithmeticReductionCost(
         Instruction::Or, cast<VectorType>(VecTy), std::nullopt, Ctx.CostKind);
   }
@@ -1582,7 +1578,7 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
   }
   case VPInstruction::FirstOrderRecurrenceSplice: {
     assert(VF.isVector() && "Scalar FirstOrderRecurrenceSplice?");
-    Type *VectorTy = toVectorTy(this->getScalarType(), VF);
+    Type *VectorTy = getWidenedType(VF);
     return Ctx.TTI.getShuffleCost(
         TargetTransformInfo::SK_Splice, cast<VectorType>(VectorTy),
         cast<VectorType>(VectorTy), Ctx.CostKind, {}, -1);
@@ -1622,7 +1618,7 @@ InstructionCost VPInstruction::computeCost(ElementCount VF,
   }
   case VPInstruction::ExtractLastLane: {
     // Add on the cost of extracting the element.
-    auto *VecTy = toVectorTy(getOperand(0)->getScalarType(), VF);
+    auto *VecTy = getOperand(0)->getWidenedType(VF);
     return Ctx.TTI.getIndexedVectorInstrCostFromEnd(Instruction::ExtractElement,
                                                     VecTy, Ctx.CostKind, 0);
   }
@@ -2466,7 +2462,7 @@ CallInst *VPWidenIntrinsicRecipe::createVectorCall(VPTransformState &State) {
   // Add return type if intrinsic is overloaded on it.
   if (isVectorIntrinsicWithOverloadTypeAtArg(VectorIntrinsicID, -1,
                                              State.TTI)) {
-    Type *RetTy = toVectorizedTy(getScalarType(), State.VF);
+    Type *RetTy = getWidenedType(State.VF);
     ArrayRef<Type *> ContainedTys = getContainedTypes(RetTy);
     for (auto [Idx, Ty] : enumerate(ContainedTys)) {
       if (isVectorIntrinsicWithStructReturnOverloadAtField(VectorIntrinsicID,
@@ -2540,11 +2536,9 @@ InstructionCost VPWidenIntrinsicRecipe::computeCallCost(
     Arguments.push_back(V);
   }
 
-  Type *RetTy = VF.isVector() ? toVectorizedTy(ScalarRetTy, VF) : ScalarRetTy;
-  SmallVector<Type *> ParamTys =
-      map_to_vector(Operands, [&](const VPValue *Op) {
-        return toVectorTy(Op->getScalarType(), VF);
-      });
+  Type *RetTy = R.getWidenedType(VF);
+  SmallVector<Type *> ParamTys = map_to_vector(
+      Operands, [&](const VPValue *Op) { return Op->getWidenedType(VF); });
 
   VectorInstrContext VIC = VectorInstrContext::None;
   for (const VPValue *Op : Operands) {
@@ -2629,13 +2623,13 @@ unsigned VPWidenMemIntrinsicRecipe::getAddrOpIdx() const {
 }
 
 Type *VPWidenMemIntrinsicRecipe::getAccessType(ElementCount VF) const {
-  Type *DataTy;
+  Type *Ty;
   if (auto DataPos = getVectorStoreIntrinsicDataArgIdx(getVectorIntrinsicID()))
-    DataTy = getOperand(*DataPos)->getScalarType();
+    Ty = getOperand(*DataPos)->getWidenedType(VF);
   else
-    DataTy = getScalarType();
-  assert(!DataTy->isVoidTy() && "Expected a non-void data type");
-  return toVectorTy(DataTy, VF);
+    Ty = getWidenedType(VF);
+  assert(!Ty->isVoidTy() && "Expected a non-void data type");
+  return Ty;
 }
 
 InstructionCost VPWidenMemIntrinsicRecipe::computeMemIntrinsicCost(
@@ -3131,8 +3125,7 @@ void VPWidenRecipe::execute(VPTransformState &State) {
 #if !defined(NDEBUG)
   // Verify that VPlan type inference results agree with the type of the
   // generated values.
-  assert(VectorType::get(this->getScalarType(), State.VF) ==
-             State.get(this)->getType() &&
+  assert(getWidenedType(State.VF) == State.get(this)->getType() &&
          "inferred type and type from generated instructions do not match");
 #endif
 }
@@ -3189,7 +3182,7 @@ void VPWidenCastRecipe::execute(VPTransformState &State) {
   auto &Builder = State.Builder;
   /// Vectorize casts.
   assert(State.VF.isVector() && "Not vectorizing?");
-  Type *DestTy = VectorType::get(getScalarType(), State.VF);
+  Type *DestTy = getWidenedType(State.VF);
   VPValue *Op = getOperand(0);
   Value *A = State.get(Op);
   Value *Cast = Builder.CreateCast(Instruction::CastOps(Opcode), A, DestTy);
@@ -3623,7 +3616,7 @@ InstructionCost VPBlendRecipe::computeCost(ElementCount VF,
   if (vputils::onlyFirstLaneUsed(this))
     VF = ElementCount::getFixed(1);
 
-  Type *ResultTy = toVectorTy(this->getScalarType(), VF);
+  Type *ResultTy = getWidenedType(VF);
   Type *CmpTy = toVectorTy(Type::getInt1Ty(Ctx.LLVMCtx), VF);
 
   InstructionCost Cost = 0;
@@ -3794,8 +3787,7 @@ InstructionCost VPReductionRecipe::computeCost(ElementCount VF,
     InstructionCost CondCost = 0;
     if (isConditional()) {
       CmpInst::Predicate Pred = CmpInst::BAD_ICMP_PREDICATE;
-      auto *CondTy =
-          cast<VectorType>(toVectorTy(getCondOp()->getScalarType(), VF));
+      auto *CondTy = cast<VectorType>(getCondOp()->getWidenedType(VF));
       CondCost = Ctx.TTI.getCmpSelInstrCost(Instruction::Select, VectorTy,
                                             CondTy, Pred, Ctx.CostKind);
     }
@@ -3930,8 +3922,7 @@ InstructionCost VPExpressionRecipe::computeCost(ElementCount VF,
   }
 
   Type *RedTy = this->getScalarType();
-  auto *SrcVecTy =
-      cast<VectorType>(toVectorTy(getOperand(0)->getScalarType(), VF));
+  auto *SrcVecTy = cast<VectorType>(getOperand(0)->getWidenedType(VF));
   unsigned Opcode = RecurrenceDescriptor::getOpcode(
       cast<VPReductionRecipe>(ExpressionRecipes.back())->getRecurrenceKind());
   switch (ExpressionType) {
@@ -4584,9 +4575,8 @@ InstructionCost VPWidenMemoryRecipe::computeCost(ElementCount VF,
                                                  VPCostContext &Ctx) const {
   const VPRecipeBase *R = getAsRecipe();
   bool IsLoad = isa<VPWidenLoadRecipe, VPWidenLoadEVLRecipe>(R);
-  Type *ScalarTy = IsLoad ? cast<VPSingleDefRecipe>(R)->getScalarType()
-                          : R->getOperand(1)->getScalarType();
-  Type *Ty = toVectorTy(ScalarTy, VF);
+  Type *Ty = IsLoad ? cast<VPSingleDefRecipe>(R)->getWidenedType(VF)
+                    : R->getOperand(1)->getWidenedType(VF);
   unsigned AS =
       cast<PointerType>(getAddr()->getScalarType())->getAddressSpace();
   unsigned Opcode = IsLoad ? Instruction::Load : Instruction::Store;
@@ -4632,8 +4622,7 @@ InstructionCost VPWidenMemoryRecipe::computeCost(ElementCount VF,
 }
 
 void VPWidenLoadRecipe::execute(VPTransformState &State) {
-  Type *ScalarDataTy = getScalarType();
-  auto *DataTy = VectorType::get(ScalarDataTy, State.VF);
+  Type *DataTy = getWidenedType(State.VF);
   bool CreateGather = !isConsecutive();
 
   auto &Builder = State.Builder;
@@ -4707,7 +4696,7 @@ InstructionCost VPWidenLoadEVLRecipe::computeCost(ElementCount VF,
   // legacy model, it will always calculate the cost of mask.
   // TODO: Using getMemoryOpCost() instead of getMemIntrinsicInstrCost  when we
   // don't need to compare to the legacy cost model.
-  Type *Ty = toVectorTy(getScalarType(), VF);
+  Type *Ty = getWidenedType(VF);
   unsigned AS =
       cast<PointerType>(getAddr()->getScalarType())->getAddressSpace();
   return Ctx.TTI.getMemIntrinsicInstrCost(
@@ -4797,7 +4786,7 @@ InstructionCost VPWidenStoreEVLRecipe::computeCost(ElementCount VF,
   // legacy model, it will always calculate the cost of mask.
   // TODO: Using getMemoryOpCost() instead of getMemIntrinsicInstrCost when we
   // don't need to compare to the legacy cost model.
-  Type *Ty = toVectorTy(getStoredValue()->getScalarType(), VF);
+  Type *Ty = getStoredValue()->getWidenedType(VF);
   unsigned AS =
       cast<PointerType>(getAddr()->getScalarType())->getAddressSpace();
   return Ctx.TTI.getMemIntrinsicInstrCost(
