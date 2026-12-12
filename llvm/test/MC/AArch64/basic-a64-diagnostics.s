@@ -41,7 +41,7 @@
         add xzr, x3, x5, uxtx
         sub x3, xzr, w9, sxth #1
         add x1, x2, sp, uxtx
-// CHECK-ERROR: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 63]
+// CHECK-ERROR: error: invalid operand for instruction
 // CHECK-ERROR:         add xzr, x3, x5, uxtx
 // CHECK-ERROR:                          ^
 // CHECK-ERROR: error: invalid operand for instruction
@@ -59,7 +59,7 @@
 // CHECK-ERROR: error: invalid operand for instruction
 // CHECK-ERROR:         adds sp, x3, w2, uxtb
 // CHECK-ERROR:              ^
-// CHECK-ERROR: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 63]
+// CHECK-ERROR: error: invalid operand for instruction
 // CHECK-ERROR:         adds x3, xzr, x9, uxtx
 // CHECK-ERROR:                           ^
 // CHECK-ERROR: error: expected compatible register, symbol or integer in range [0, 4095]
@@ -198,7 +198,7 @@
         add wsp, w1, w2, lsr #3
         add x4, sp, x9, asr #5
         add x9, x10, x5, ror #3
-// CHECK-ERROR: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR: error: invalid operand for instruction
 // CHECK-ERROR-NEXT:         add wsp, w1, w2, lsr #3
 // CHECK-ERROR-NEXT:                          ^
 // CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
@@ -229,13 +229,13 @@
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         add w1, w2, w3, lsr #-1
 // CHECK-ERROR-NEXT:                              ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         add w1, w2, w3, lsr #32
 // CHECK-ERROR-NEXT:                         ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         add w1, w2, w3, asr #-1
 // CHECK-ERROR-NEXT:                              ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         add w1, w2, w3, asr #32
 // CHECK-ERROR-NEXT:                         ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
@@ -278,13 +278,13 @@
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         adds w1, w2, w3, lsr #-1
 // CHECK-ERROR-NEXT:                               ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         adds w1, w2, w3, lsr #32
 // CHECK-ERROR-NEXT:                          ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         adds w1, w2, w3, asr #-1
 // CHECK-ERROR-NEXT:                               ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         adds w1, w2, w3, asr #32
 // CHECK-ERROR-NEXT:                          ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
@@ -327,13 +327,13 @@
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         sub w1, w2, w3, lsr #-1
 // CHECK-ERROR-NEXT:                              ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         sub w1, w2, w3, lsr #32
 // CHECK-ERROR-NEXT:                         ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         sub w1, w2, w3, asr #-1
 // CHECK-ERROR-NEXT:                              ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         sub w1, w2, w3, asr #32
 // CHECK-ERROR-NEXT:                         ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
@@ -376,13 +376,13 @@
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         subs w1, w2, w3, lsr #-1
 // CHECK-ERROR-NEXT:                               ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         subs w1, w2, w3, lsr #32
 // CHECK-ERROR-NEXT:                          ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         subs w1, w2, w3, asr #-1
 // CHECK-ERROR-NEXT:                               ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         subs w1, w2, w3, asr #32
 // CHECK-ERROR-NEXT:                          ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
@@ -425,7 +425,7 @@
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         cmn w11, w12, lsr #-1
 // CHECK-ERROR-NEXT:                            ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         cmn w11, w12, lsr #32
 // CHECK-ERROR-NEXT:                       ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
@@ -474,7 +474,7 @@
 // CHECK-ERROR-NEXT: error: expected integer shift amount
 // CHECK-ERROR-NEXT:         cmp w11, w12, lsr #-1
 // CHECK-ERROR-NEXT:                            ^
-// CHECK-ERROR-NEXT: error: expected 'sxtx' 'uxtx' or 'lsl' with optional integer in range [0, 4]
+// CHECK-ERROR-NEXT: error: expected 'lsl', 'lsr' or 'asr' with optional integer in range [0, 31]
 // CHECK-ERROR-NEXT:         cmp w11, w12, lsr #32
 // CHECK-ERROR-NEXT:                       ^
 // CHECK-ERROR-NEXT: error: expected integer shift amount
@@ -3973,4 +3973,3 @@ cbz w1, lsl
 // CHECK-ERROR-NEXT: error: invalid operand for instruction
 // CHECK-ERROR-NEXT:         drps x2
 // CHECK-ERROR-NEXT:              ^
-
