@@ -393,9 +393,22 @@ static mlir::LogicalResult emitLoopPreInit(CIRGenFunction &cgf,
 
 /// Emits the Sema-generated pre-init statements for an OpenMP loop directive.
 static mlir::LogicalResult emitLoopPreInits(CIRGenFunction &cgf,
-                                            const Stmt *preInits) {
+                                            const OMPLoopDirective &s) {
+  const Stmt *preInits = s.getPreInits();
   if (!preInits)
     return mlir::success();
+
+  // Pre-inits may read a counter, e.g. an inner step using an outer one.
+  llvm::SmallVector<CIRGenFunction::DeclMapRevertingRAII, 4> counterShadows;
+  counterShadows.reserve(s.counters().size());
+  for (const Expr *counter : s.counters()) {
+    const auto *vd = cast<VarDecl>(cast<DeclRefExpr>(counter)->getDecl());
+    counterShadows.emplace_back(cgf, vd);
+    Address tmp = cgf.createMemTemp(vd->getType().getNonReferenceType(),
+                                    cgf.getLoc(s.getBeginLoc()));
+    cgf.replaceAddrOfLocalVar(vd, tmp);
+    cgf.symbolTable.insert(vd, tmp.getPointer());
+  }
 
   if (const auto *compound = dyn_cast<CompoundStmt>(preInits)) {
     for (const Stmt *stmt : compound->body())
@@ -451,14 +464,16 @@ static const ContinueStmt *findLoopBodyContinue(const Stmt *s) {
 }
 
 /// Emits an omp.loop_nest that iterates a normalized `[0, tripCount)` range
-/// and recomputes the real induction variable each iteration using the given
-/// update expression.
-static mlir::LogicalResult
-emitOMPLoopNest(CIRGenFunction &cgf, const ForStmt &forStmt, mlir::Value lb,
-                mlir::Value ub, mlir::Value step, const VarDecl *ivDecl,
-                const Expr *update) {
+/// and recomputes the real induction variables each iteration using the
+/// update expressions of \p s.
+static mlir::LogicalResult emitOMPLoopNest(CIRGenFunction &cgf,
+                                           const OMPLoopDirective &s,
+                                           const Stmt *body, mlir::Value lb,
+                                           mlir::Value ub, mlir::Value step,
+                                           const VarDecl *ivDecl) {
   CIRGenBuilderTy &builder = cgf.getBuilder();
-  mlir::Location loc = cgf.getLoc(forStmt.getSourceRange());
+  const Stmt *loop = s.getInnermostCapturedStmt()->getCapturedStmt();
+  mlir::Location loc = cgf.getLoc(loop->getSourceRange());
 
   auto loopNestOp = mlir::omp::LoopNestOp::create(
       builder, loc, /*collapse_num_loops=*/1, lb, ub, step,
@@ -467,38 +482,36 @@ emitOMPLoopNest(CIRGenFunction &cgf, const ForStmt &forStmt, mlir::Value lb,
   block.addArgument(lb.getType(), loc);
 
   return emitOMPRegionBody<mlir::omp::YieldOp>(
-      cgf, block, loc, cgf.getLoc(forStmt.getEndLoc()),
+      cgf, block, loc, cgf.getLoc(loop->getEndLoc()),
       [&]() -> mlir::LogicalResult {
         // Store the normalized counter block argument into the normalized
-        // loop variable's storage location, then let Sema's update expression
-        // recompute the real induction variable from it.
+        // loop variable's storage location, then let the Sema update
+        // expressions recompute the real induction variables from it.
         mlir::Value iv = block.getArgument(0);
         Address ivAddr = cgf.getAddrOfLocalVar(ivDecl);
         mlir::Value civVal =
             builder.createBuiltinIntCast(loc, iv, ivAddr.getElementType());
         builder.createStore(loc, civVal, ivAddr);
-        cgf.emitIgnoredExpr(update);
-
-        if (!forStmt.getBody())
-          return mlir::success();
-        return cgf.emitStmt(forStmt.getBody(), /*useCurrentScope=*/true);
+        for (const Expr *update : s.updates())
+          cgf.emitIgnoredExpr(update);
+        return cgf.emitStmt(body, /*useCurrentScope=*/true);
       });
 }
 
-/// Evaluates the clauses allowed on the `for` directive; none are supported
-/// yet, so every eligible clause is reported as NYI.
+/// Evaluates the clauses allowed on the `for` directive, reporting the
+/// unsupported ones as NYI.
 static mlir::LogicalResult
 emitWsloopClauses(CIRGenFunction &cgf, CIRGenModule &cgm,
                   CIRGenBuilderTy &builder, mlir::Location loc,
                   llvm::ArrayRef<const OMPClause *> clauses,
                   mlir::omp::WsloopOperands &clauseOps) {
   OpenMPClauseEmitter ce(cgf, cgm, builder, loc, clauses);
-  return ce.emitNYI</*supported=*/>(
+  // Sema folds collapsed loops into one iteration space.
+  return ce.emitNYI</*supported=*/OMPCollapseClause>(
       /*nyi=*/OpenMPNYIClauseList<
-          OMPAllocateClause, OMPCollapseClause, OMPFirstprivateClause,
-          OMPLastprivateClause, OMPLinearClause, OMPNowaitClause,
-          OMPOrderClause, OMPOrderedClause, OMPPrivateClause,
-          OMPReductionClause, OMPScheduleClause>{},
+          OMPAllocateClause, OMPFirstprivateClause, OMPLastprivateClause,
+          OMPLinearClause, OMPNowaitClause, OMPOrderClause, OMPOrderedClause,
+          OMPPrivateClause, OMPReductionClause, OMPScheduleClause>{},
       llvm::omp::Directive::OMPD_for);
 }
 
@@ -546,20 +559,33 @@ static Address emitLoopPrivateCounter(CIRGenFunction &cgf, CIRGenModule &cgm,
   return moldAddr;
 }
 
-/// Returns the `for` loop associated with \p s, or reports NYI and returns
-/// null if the loop can't be emitted yet. Checked before any op is created,
-/// so that a failure doesn't leave behind a loop wrapper or SPMD target
-/// without its omp.loop_nest.
+/// Returns the innermost `for` loop associated with \p s, or reports NYI and
+/// returns null if the loop nest can't be emitted yet. Checked before any op is
+/// created, so that a failure doesn't leave behind a loop wrapper or SPMD
+/// target without its omp.loop_nest.
 static const ForStmt *getSupportedLoopForStmt(CIRGenFunction &cgf,
                                               const OMPLoopDirective &s) {
   CIRGenModule &cgm = cgf.getCIRGenModule();
   const Stmt *loopStmt = s.getInnermostCapturedStmt()->getCapturedStmt();
   const auto *forStmt = dyn_cast<ForStmt>(loopStmt);
+  for (unsigned level = 1; forStmt && level < s.getLoopsNumber(); ++level) {
+    loopStmt = forStmt->getBody()->IgnoreContainers();
+    forStmt = dyn_cast<ForStmt>(loopStmt);
+  }
   if (!forStmt) {
-    assert(isa<CXXForRangeStmt>(loopStmt) &&
-           "expected a for or range-based for loop");
     cgm.errorNYI(loopStmt->getSourceRange(),
-                 "range-based for loop in an OpenMP loop directive");
+                 isa<CXXForRangeStmt>(loopStmt)
+                     ? "range-based for loop in an OpenMP loop directive"
+                 : isa<OMPCanonicalLoop>(loopStmt)
+                     ? "OpenMP OMPCanonicalLoop"
+                     : "OpenMP loop nest with intervening code or a loop "
+                       "transformation");
+    return nullptr;
+  }
+
+  // Set only by non-rectangular nests, as tiles are rejected above.
+  if (llvm::any_of(s.finals_conditions(), [](const Expr *e) { return e; })) {
+    cgm.errorNYI(s.getSourceRange(), "non-rectangular OpenMP loop nest");
     return nullptr;
   }
 
@@ -626,7 +652,7 @@ emitHostEvalLoopBounds(CIRGenFunction &cgf, const OMPLoopDirective &s) {
     preInitShadows.emplace_back(cgf, vd);
   CIRGenFunction::SymTableScopeTy preInitScope(cgf.symbolTable);
 
-  if (emitLoopPreInits(cgf, s.getPreInits()).failed())
+  if (emitLoopPreInits(cgf, s).failed())
     return std::nullopt;
   CIRGenBuilderTy &builder = cgf.getBuilder();
   mlir::Location loc = cgf.getLoc(s.getBeginLoc());
@@ -686,7 +712,7 @@ static mlir::LogicalResult emitOMPLoop(CIRGenFunction &cgf,
   if (!forStmt)
     return mlir::failure();
 
-  if (emitLoopPreInits(cgf, s.getPreInits()).failed())
+  if (emitLoopPreInits(cgf, s).failed())
     return mlir::failure();
 
   // True when the enclosing omp.target already computed this loop's trip
@@ -740,8 +766,8 @@ static mlir::LogicalResult emitOMPLoop(CIRGenFunction &cgf,
     cgf.symbolTable.insert(vd, privAddr.getPointer());
   }
 
-  return emitOMPLoopNest(cgf, *forStmt, zero, tripCount, one, ivDecl,
-                         s.updates()[0]);
+  return emitOMPLoopNest(cgf, s, forStmt->getBody(), zero, tripCount, one,
+                         ivDecl);
 }
 
 /// Lowers an OMPLoopDirective's `for` directive to an omp.wsloop +
