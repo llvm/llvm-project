@@ -228,7 +228,7 @@ define i8 @rev8_mul_and_urem(i8 %0) {
 ; CHECK-NEXT:    [[TMP3:%.*]] = mul nuw nsw i64 [[TMP2]], 8623620610
 ; CHECK-NEXT:    [[TMP4:%.*]] = and i64 [[TMP3]], 1136090292240
 ; CHECK-NEXT:    [[TMP5:%.*]] = urem i64 [[TMP4]], 1023
-; CHECK-NEXT:    [[TMP6:%.*]] = trunc nuw i64 [[TMP5]] to i8
+; CHECK-NEXT:    [[TMP6:%.*]] = trunc i64 [[TMP5]] to i8
 ; CHECK-NEXT:    ret i8 [[TMP6]]
 ;
   %2 = zext i8 %0 to i64
