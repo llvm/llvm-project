@@ -1150,12 +1150,16 @@ bool HexagonAsmParser::parseExpressionOrOperand(OperandVector &Operands) {
     MCAsmParser &Parser = getParser();
     SMLoc Loc = Parser.getLexer().getLoc();
     MCExpr const *Expr = nullptr;
-    bool Error = parseExpression(Expr);
+    bool ExprParseError = parseExpression(Expr);
+    if (!ExprParseError && Expr->getKind() == MCExpr::Unary) {
+      Error(Loc, "invalid operand");
+      ExprParseError = true;
+    }
     Expr = HexagonMCExpr::create(Expr, getContext());
-    if (!Error)
+    if (!ExprParseError)
       Operands.push_back(
           HexagonOperand::CreateImm(getContext(), Expr, Loc, Loc));
-    return Error;
+    return ExprParseError;
   }
   return parseOperand(Operands);
 }
