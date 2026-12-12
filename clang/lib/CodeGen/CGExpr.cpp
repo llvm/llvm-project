@@ -59,6 +59,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/SaveAndRestore.h"
 #include "llvm/Support/xxhash.h"
+#include "llvm/Transforms/Utils/Instrumentation.h"
 #include "llvm/Transforms/Utils/SanitizerStats.h"
 
 #include <numeric>
@@ -4166,6 +4167,14 @@ llvm::Constant *CodeGenFunction::EmitCheckSourceLocation(SourceLocation Loc) {
   PresumedLoc PLoc = getContext().getSourceManager().getPresumedLoc(Loc);
   if (PLoc.isValid()) {
     StringRef FilenameString = PLoc.getFilename();
+
+    std::string RelativeName;
+    StringRef CompDir = CGM.getSanitizeCompilationDir();
+    if (!CompDir.empty()) {
+      RelativeName =
+          llvm::getPathRelativeToCompilationDir(FilenameString, CompDir);
+      FilenameString = RelativeName;
+    }
 
     int PathComponentsToStrip =
         CGM.getCodeGenOpts().EmitCheckPathComponentsToStrip;

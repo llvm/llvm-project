@@ -75,6 +75,7 @@
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/ConvertUTF.h"
 #include "llvm/Support/ErrorHandling.h"
+#include "llvm/Support/Path.h"
 #include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/TargetParser/AArch64TargetParser.h"
@@ -756,6 +757,18 @@ CodeGenModule::CodeGenModule(ASTContext &C,
 }
 
 CodeGenModule::~CodeGenModule() {}
+
+StringRef CodeGenModule::getSanitizeCompilationDir() {
+  if (!SanitizeCompilationDir) {
+    SmallString<256> Dir(CodeGenOpts.SanitizeCompilationDir);
+    if (!Dir.empty()) {
+      Context.getSourceManager().getFileManager().makeAbsolutePath(Dir);
+      llvm::sys::path::remove_dots(Dir, /*remove_dot_dot=*/true);
+    }
+    SanitizeCompilationDir = std::string(Dir);
+  }
+  return *SanitizeCompilationDir;
+}
 
 void CodeGenModule::createObjCRuntime() {
   // This is just isGNUFamily(), but we want to force implementors of

@@ -12,10 +12,12 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Transforms/Utils/Instrumentation.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/IR/DiagnosticInfo.h"
 #include "llvm/IR/DiagnosticPrinter.h"
 #include "llvm/IR/IntrinsicInst.h"
 #include "llvm/IR/Module.h"
+#include "llvm/Support/Path.h"
 #include "llvm/TargetParser/Triple.h"
 
 using namespace llvm;
@@ -91,6 +93,20 @@ GlobalVariable *llvm::createPrivateGlobalForString(Module &M, StringRef Str,
   GV->setAlignment(Align(1)); // Strings may not be merged w/o setting
                               // alignment explicitly.
   return GV;
+}
+
+std::string llvm::getPathRelativeToCompilationDir(StringRef Path,
+                                                  StringRef CompilationDir) {
+  if (CompilationDir.empty() || !sys::path::is_absolute(Path))
+    return std::string(Path);
+  SmallString<256> Result(Path);
+  sys::path::remove_dots(Result, /*remove_dot_dot=*/true);
+  SmallString<256> Prefix(CompilationDir);
+  if (!sys::path::is_separator(Prefix.back()))
+    Prefix += sys::path::get_separator();
+  if (!sys::path::replace_path_prefix(Result, Prefix, ""))
+    return std::string(Path);
+  return std::string(Result);
 }
 
 Comdat *llvm::getOrCreateFunctionComdat(Function &F, Triple &T) {

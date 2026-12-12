@@ -700,6 +700,8 @@ private:
 
   std::unique_ptr<SanitizerMetadata> SanitizerMD;
 
+  std::optional<std::string> SanitizeCompilationDir;
+
   llvm::MapVector<const Decl *, bool> DeferredEmptyCoverageMappingDecls;
 
   std::unique_ptr<CoverageMappingModuleGen> CoverageMapping;
@@ -1645,6 +1647,10 @@ public:
   SanitizerMetadata *getSanitizerMetadata() {
     return SanitizerMD.get();
   }
+
+  /// Returns -fsanitize-compilation-dir= as an absolute path without dot
+  /// components, or an empty string if it isn't set.
+  StringRef getSanitizeCompilationDir();
 
   void addDeferredVTable(const CXXRecordDecl *RD) {
     DeferredVTables.push_back(RD);
