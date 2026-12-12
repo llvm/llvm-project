@@ -826,9 +826,14 @@ DebugTypeGenerator::convertType(mlir::Type Ty, mlir::LLVM::DIFileAttr fileAttr,
   mlir::MLIRContext *context = module.getContext();
   if (Ty.isInteger()) {
     unsigned bitWidth = Ty.getIntOrFloatBitWidth();
+    bool isUnsigned = Ty.isUnsignedInteger();
+    unsigned encoding =
+        isUnsigned ? llvm::dwarf::DW_ATE_unsigned : llvm::dwarf::DW_ATE_signed;
     return genBasicType(context,
-                        getBasicTypeName(context, "integer", bitWidth / 8),
-                        bitWidth, llvm::dwarf::DW_ATE_signed);
+                        getBasicTypeName(context,
+                                         isUnsigned ? "unsigned" : "integer",
+                                         bitWidth / 8),
+                        bitWidth, encoding);
   } else if (mlir::isa<mlir::FloatType>(Ty)) {
     unsigned bitWidth = Ty.getIntOrFloatBitWidth();
     unsigned kind = fir::mlirFloatTypeToKind(Ty).value_or(bitWidth / 8);
