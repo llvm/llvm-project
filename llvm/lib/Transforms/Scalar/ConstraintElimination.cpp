@@ -1440,6 +1440,32 @@ struct HeaderPhi_match {
 };
 } // namespace
 
+/// Given a latch that continues while the remaining length B - A satisfies
+/// \p Pred against \p Cst, and an induction starting at \p Start that advances
+/// by \p Step, \returns the least B on entry for which B u>= A holds in the
+/// header of every iteration, or std::nullopt if there is none.
+static std::optional<APInt>
+getRemainingLengthEntryBound(CmpInst::Predicate Pred, const APInt &Cst,
+                             const APInt &Step, Value *Start) {
+  if (Pred != CmpInst::ICMP_UGT && Pred != CmpInst::ICMP_UGE)
+    return std::nullopt;
+
+  // The sub is nuw, so each backedge has B >= A + Threshold. A is PN in the
+  // next header, so B >= PN + Threshold >= PN + Step, which is the new A.
+  bool Overflow = false;
+  APInt Threshold = Cst;
+  if (Pred == CmpInst::ICMP_UGT)
+    Threshold = Threshold.uadd_ov(APInt(Threshold.getBitWidth(), 1), Overflow);
+  const APInt *StartCst;
+  if (Overflow || Step.ugt(Threshold) || !match(Start, m_APInt(StartCst)))
+    return std::nullopt;
+
+  APInt Bound = StartCst->uadd_ov(Step, Overflow);
+  if (Overflow)
+    return std::nullopt;
+  return Bound;
+}
+
 void State::addInfoForInductions(BasicBlock &BB) {
   auto *L = LI.getLoopFor(&BB);
   if (!L)
@@ -1466,7 +1492,11 @@ void State::addInfoForInductions(BasicBlock &BB) {
     return;
 
   auto CountingCmp = m_c_ICmp(Pred, IndValue, m_Value(B));
+  const APInt *RemainingCst = nullptr;
+  auto RemainingCmp =
+      m_c_ICmp(Pred, m_NUWSub(m_Value(B), IndValue), m_APInt(RemainingCst));
   std::optional<bool> PeeledOnEdge;
+  bool IsRemainingCmp = false;
   if (!match(Br->getCondition(), CountingCmp)) {
     // Look through AND/OR, and remember which edge requires all operands to be
     // true.
@@ -1474,6 +1504,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
       PeeledOnEdge = true;
     else if (match(Br->getCondition(), m_c_LogicalOr(CountingCmp, m_Value())))
       PeeledOnEdge = false;
+    else if (match(Br->getCondition(), RemainingCmp))
+      IsRemainingCmp = true;
     else
       return;
   }
@@ -1483,6 +1515,8 @@ void State::addInfoForInductions(BasicBlock &BB) {
 
   bool ContinueOnTrue =
       Pred == CmpInst::ICMP_NE || ICmpInst::isLT(Pred) || ICmpInst::isLE(Pred);
+  if (IsRemainingCmp)
+    ContinueOnTrue = ICmpInst::isGT(Pred) || ICmpInst::isGE(Pred);
   CmpInst::Predicate ContinuePred =
       ContinueOnTrue ? Pred.dropSameSign() : CmpInst::getInversePredicate(Pred);
   BasicBlock *InLoopSucc = Br->getSuccessor(ContinueOnTrue ? 0 : 1);
@@ -1502,6 +1536,23 @@ void State::addInfoForInductions(BasicBlock &BB) {
   auto [StartValue, Backedge] = getStartAndBackedgeValue(*PN, LoopPred);
   DomTreeNode *DTN = DT.getNode(InLoopSucc);
   DomTreeNode *HeaderDTN = DT.getNode(Header);
+
+  if (IsRemainingCmp) {
+    if (&BB != Latch || !IncStep || A != Backedge)
+      return;
+    // The entry fact decomposes B, and B is loop-invariant: the loop does not
+    // promise to read it, so its poison-generating flags must not be read as
+    // kept promises. The latch reads A, and the start is a constant.
+    if (!isGuaranteedNotToBePoison(B))
+      return;
+    if (auto Bound = getRemainingLengthEntryBound(ContinuePred, *RemainingCst,
+                                                  *IncStep, StartValue))
+      WorkList.push_back(FactOrCheck::getConditionFact(
+          HeaderDTN, CmpInst::ICMP_UGE, B, A,
+          ConditionTy(CmpInst::ICMP_UGE, B,
+                      ConstantInt::get(PN->getType(), *Bound))));
+    return;
+  }
 
   // BB is the header or the latch, so every iteration taking the backedge
   // checked PN ContinuePred B, which guarantees PN != B for NE and LT
