@@ -1326,11 +1326,24 @@ void FactsGenerator::handleFunctionCall(const Expr *Call,
           ArgList->peelOuterOrigin()->getOuterOriginID(), KillSrc));
       KillSrc = false;
     } else if (ShouldTrackArg) {
+      // For lifetime_capture_by(this) on a constructor taking a reference to a
+      // pointer-like type, peel the outer origin so we track the pointee rather
+      // than the parameter variable itself, matching handleLifetimeCaptureBy().
+      OriginList *SrcList = ArgList;
+      if (isa<CXXConstructorDecl>(FD)) {
+        if (const ParmVarDecl *PVD = getParamForArg(*FD, I);
+            PVD && !PVD->hasAttr<LifetimeBoundAttr>() &&
+            PVD->hasAttr<LifetimeCaptureByAttr>() &&
+            PVD->getType()->isReferenceType() &&
+            isPointerLikeType(PVD->getType()->getPointeeType()) &&
+            SrcList->getLength() > 1)
+          SrcList = SrcList->peelOuterOrigin();
+      }
       // Lifetimebound on a non-GSL-ctor function means the returned
       // pointer/reference itself must not outlive the arguments. This
       // only constrains the top-level origin.
       CurrentBlockFacts.push_back(FactMgr.createFact<OriginFlowFact>(
-          CallList->getOuterOriginID(), ArgList->getOuterOriginID(), KillSrc));
+          CallList->getOuterOriginID(), SrcList->getOuterOriginID(), KillSrc));
       KillSrc = false;
     }
   }
