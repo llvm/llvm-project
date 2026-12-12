@@ -554,6 +554,22 @@ TEST(LiveIntervalTest, DeadSubRegMoveUp) {
       });
 }
 
+TEST(LiveIntervalTest, DeadSubRegMoveUpAcrossDef) {
+  // handleMoveUp had a bug where moving a dead subreg def up across another
+  // def retagged the segments it moved across with the moved def's value
+  // number, resulting in an invalid live range.
+  liveIntervalTest(
+      R"MIR(
+    undef %10.sub0:vreg_64 = V_MOV_B32_e32 1, implicit $exec
+    %10.sub1:vreg_64 = V_MOV_B32_e32 2, implicit $exec
+    dead %10.sub1:vreg_64 = V_MOV_B32_e32 3, implicit $exec, implicit %10.sub1
+    %10.sub0:vreg_64 = V_MOV_B32_e32 4, implicit $exec, implicit %10.sub0
+)MIR",
+      [](MachineFunction &MF, LiveIntervalsWrapperPass &LISWrapper) {
+        testHandleMove(MF, LISWrapper.getLIS(), 3, 2);
+      });
+}
+
 TEST(LiveIntervalTest, EarlyClobberSubRegMoveUp) {
   // handleMoveUp had a bug where moving an early-clobber subreg def into the
   // middle of an earlier segment resulted in an invalid live range.
