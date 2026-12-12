@@ -17,8 +17,10 @@
 #include "X86.h"
 #include "X86InstrInfo.h"
 #include "X86Subtarget.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Statistic.h"
+#include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -172,6 +174,116 @@ static bool insertVZeroUpper(MachineBasicBlock::iterator I,
   return true;
 }
 
+/// Return the conditional tail call opcode of MI, looking through an XRay
+/// wrapper, or 0 if MI isn't a conditional tail call.
+static unsigned getCondTailCallOpcode(const MachineInstr &MI) {
+  unsigned Opc = MI.getOpcode();
+  if (Opc == TargetOpcode::PATCHABLE_TAIL_CALL)
+    Opc = MI.getOperand(0).getImm();
+  return Opc == X86::TAILJMPd_CC || Opc == X86::TAILJMPd64_CC ? Opc : 0;
+}
+
+namespace {
+/// A conditional tail call moved into a block of its own.
+struct SplitTailCall {
+  MachineInstr *CondCall;     // Taken out of its block, kept to put back.
+  MachineInstr *Branch;       // The branch to TailMBB that replaced CondCall.
+  MachineBasicBlock *TailMBB; // Holds the call, now unconditional.
+};
+} // end anonymous namespace
+
+/// Move a conditional tail call into a new block at the end of the function and
+/// branch there instead, so a vzeroupper runs only before the call. Placed
+/// before the conditional call, it would also run on the fall-through path and
+/// clear any ymm or zmm registers still live there.
+static SplitTailCall splitConditionalTailCall(MachineInstr &MI,
+                                              unsigned CondOpc,
+                                              const TargetInstrInfo *TII) {
+  // An XRay wrapper holds the original opcode in operand 0, which shifts the
+  // other operands by one.
+  unsigned FirstOp = MI.getOpcode() == TargetOpcode::PATCHABLE_TAIL_CALL;
+  const MachineOperand &Callee = MI.getOperand(FirstOp);
+  const MachineOperand &CC = MI.getOperand(FirstOp + 1);
+  auto Ops = drop_begin(MI.operands(), FirstOp + 2);
+
+  // Tail call folding added each register live into the fall-through block as
+  // an implicit use/def pair.
+  SmallDenseMap<Register, unsigned, 8> Pairs;
+  for (const MachineOperand &MO : Ops)
+    if (MO.isReg() && MO.isDef())
+      ++Pairs[MO.getReg()];
+
+  SmallVector<MachineOperand, 8> CallOps;
+  for (const MachineOperand &MO : Ops) {
+    if (MO.isReg()) {
+      if (MO.isDef())
+        continue;
+      // The new call adds its own stack pointer, flags and shadow stack uses.
+      if (is_contained(TII->get(CondOpc).implicit_uses(), MO.getReg()))
+        continue;
+      // Drop one use per pair. A use left over is a call argument.
+      auto It = Pairs.find(MO.getReg());
+      if (It != Pairs.end() && It->second) {
+        --It->second;
+        continue;
+      }
+    }
+    CallOps.push_back(MO);
+  }
+
+  MachineBasicBlock &MBB = *MI.getParent();
+  MachineFunction &MF = *MBB.getParent();
+  const DebugLoc &DL = MI.getDebugLoc();
+  MachineBasicBlock *TailMBB = MF.CreateMachineBasicBlock(MBB.getBasicBlock());
+  MF.push_back(TailMBB);
+
+  unsigned Opc =
+      CondOpc == X86::TAILJMPd64_CC ? X86::TAILJMPd64 : X86::TAILJMPd;
+  MachineInstrBuilder Call =
+      FirstOp
+          ? BuildMI(TailMBB, DL, TII->get(TargetOpcode::PATCHABLE_TAIL_CALL))
+                .addImm(Opc)
+          : BuildMI(TailMBB, DL, TII->get(Opc));
+  Call.add(Callee).add(CallOps);
+  // BuildMI adds the opcode's implicit uses, but not through an XRay wrapper.
+  if (FirstOp)
+    for (MCPhysReg Reg : TII->get(Opc).implicit_uses())
+      Call.addReg(Reg, RegState::Implicit);
+  if (MI.isCandidateForAdditionalCallInfo())
+    MF.moveAdditionalCallInfo(&MI, Call);
+
+  MachineInstr *Branch =
+      BuildMI(MBB, MI, DL, TII->get(X86::JCC_1)).addMBB(TailMBB).add(CC);
+  MI.removeFromParent();
+  MBB.addSuccessor(TailMBB);
+  MBB.normalizeSuccProbs();
+
+  LivePhysRegs LiveRegs;
+  computeAndAddLiveIns(LiveRegs, *TailMBB);
+  return {&MI, Branch, TailMBB};
+}
+
+/// Keep a split if its new block got a vzeroupper. Otherwise put the
+/// conditional tail call back and delete the block. Return true if the split
+/// stays.
+static bool keepOrUndoSplit(const SplitTailCall &S) {
+  MachineFunction &MF = *S.TailMBB->getParent();
+  if (S.TailMBB->front().getOpcode() == X86::VZEROUPPER) {
+    MF.deleteMachineInstr(S.CondCall);
+    return true;
+  }
+
+  MachineBasicBlock &MBB = *S.Branch->getParent();
+  MBB.insert(S.Branch, S.CondCall);
+  MachineInstr &Call = S.TailMBB->back();
+  if (Call.isCandidateForAdditionalCallInfo())
+    MF.moveAdditionalCallInfo(&Call, S.CondCall);
+  S.Branch->eraseFromParent();
+  MBB.removeSuccessor(S.TailMBB);
+  S.TailMBB->eraseFromParent();
+  return false;
+}
+
 /// Add MBB to the DirtySuccessors list if it hasn't already been added.
 static void addDirtySuccessor(MachineBasicBlock &MBB,
                               BlockStateMap &BlockStates,
@@ -271,7 +383,7 @@ static bool processBasicBlock(MachineBasicBlock &MBB,
 
 /// Loop over all of the basic blocks, inserting vzeroupper instructions before
 /// function calls.
-static bool insertVZeroUpper(MachineFunction &MF) {
+static bool insertVZeroUpper(MachineFunction &MF, bool &CFGChanged) {
   const X86Subtarget &ST = MF.getSubtarget<X86Subtarget>();
   if (!ST.getCLOpts().use_vzeroupper || !ST.hasAVX() || !ST.insertVZEROUPPER())
     return false;
@@ -299,6 +411,18 @@ static bool insertVZeroUpper(MachineFunction &MF) {
 
   const TargetInstrInfo *TII = ST.getInstrInfo();
   bool IsX86INTR = MF.getFunction().getCallingConv() == CallingConv::X86_INTR;
+
+  // Split every conditional tail call before placing vzeroupper. The ones that
+  // turn out not to need one are put back at the end.
+  SmallVector<std::pair<MachineInstr *, unsigned>, 4> CondTailCalls;
+  for (MachineBasicBlock &MBB : MF)
+    for (MachineInstr &MI : MBB) // An XRay wrapper isn't a terminator.
+      if (unsigned Opc = getCondTailCallOpcode(MI))
+        CondTailCalls.emplace_back(&MI, Opc);
+  SmallVector<SplitTailCall, 4> Splits;
+  for (auto [MI, Opc] : CondTailCalls)
+    Splits.push_back(splitConditionalTailCall(*MI, Opc, TII));
+
   bool EverMadeChange = false;
   BlockStateMap BlockStates(MF.getNumBlockIDs());
   DirtySuccessorsWorkList DirtySuccessors;
@@ -342,17 +466,26 @@ static bool insertVZeroUpper(MachineFunction &MF) {
     }
   }
 
+  // Put back the conditional tail calls that got no vzeroupper.
+  for (const SplitTailCall &S : Splits)
+    CFGChanged |= keepOrUndoSplit(S);
+
   return EverMadeChange;
 }
 
 bool X86InsertVZeroUpperLegacy::runOnMachineFunction(MachineFunction &MF) {
-  return insertVZeroUpper(MF);
+  bool CFGChanged = false;
+  return insertVZeroUpper(MF, CFGChanged);
 }
 
 PreservedAnalyses
 X86InsertVZeroUpperPass::run(MachineFunction &MF,
                              MachineFunctionAnalysisManager &MFAM) {
-  return insertVZeroUpper(MF) ? getMachineFunctionPassPreservedAnalyses()
-                                    .preserveSet<CFGAnalyses>()
-                              : PreservedAnalyses::all();
+  bool CFGChanged = false;
+  if (!insertVZeroUpper(MF, CFGChanged))
+    return PreservedAnalyses::all();
+  PreservedAnalyses PA = getMachineFunctionPassPreservedAnalyses();
+  if (!CFGChanged)
+    PA.preserveSet<CFGAnalyses>();
+  return PA;
 }
