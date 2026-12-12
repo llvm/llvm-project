@@ -1,7 +1,13 @@
-// RUN: %clang_cc1 -triple s390x-ibm-zos \
+// Default arch: z13
+// RUN: %clang_cc1 -triple s390x-ibm-zos -target-feature -vector \
 // RUN:   -emit-llvm -no-enable-noundef-analysis -o - %s | FileCheck %s --check-prefixes=CHECK,CHECKNOVEC
-// RUN: %clang_cc1 -triple s390x-ibm-zos -target-feature +vector \
+// RUN: %clang_cc1 -triple s390x-ibm-zos \
 // RUN:   -emit-llvm -no-enable-noundef-analysis -o - %s | FileCheck %s --check-prefixes=CHECK,CHECKVEC
+
+// RUN: %clang_cc1 -triple s390x-ibm-zos -target-cpu zEC12 \
+// RUN:   -emit-llvm -no-enable-noundef-analysis -o - %s | FileCheck %s --check-prefixes=CHECK,CHECKNOVEC
+// RUN: %clang_cc1 -triple s390x-ibm-zos -target-cpu arch10 \
+// RUN:   -emit-llvm -no-enable-noundef-analysis -o - %s | FileCheck %s --check-prefixes=CHECK,CHECKNOVEC
 // RUN: %clang_cc1 -triple s390x-ibm-zos -target-cpu z13 \
 // RUN:   -emit-llvm -no-enable-noundef-analysis -o - %s | FileCheck %s --check-prefixes=CHECK,CHECKVEC
 // RUN: %clang_cc1 -triple s390x-ibm-zos -target-cpu arch11 \
