@@ -5411,6 +5411,13 @@ defm codeview_cwd : BoolOption<"g", "codeview-cwd",
   NegFlag<SetFalse, [], [ClangOption], "Don't emit current working directory into CodeView debug information">,
   BothFlags<[], [ClangOption, CLOption, DXCOption, CC1Option]>>,
   Group<g_flags_Group>;
+defm codeview_alias_records : BoolOption<"g", "codeview-alias-records",
+  CodeGenOpts<"CodeViewAliasRecords">, DefaultFalse,
+  PosFlag<SetTrue, [], [ClangOption, CC1Option],
+          "Emit alias records for typedef types in CodeView debug information">,
+  NegFlag<SetFalse, [], [ClangOption]>,
+  BothFlags<[], [ClangOption, CLOption, CC1Option]>>,
+  Group<g_flags_Group>;
 defm inline_line_tables : BoolGOption<"inline-line-tables",
   CodeGenOpts<"NoInlineLineTables">, DefaultFalse,
   NegFlag<SetTrue, [], [ClangOption, CC1Option],
@@ -9872,6 +9879,12 @@ def _SLASH_d1nodatetime : CLFlag<"d1nodatetime">,
       HelpText<"Undefine the standard preprocessor macros __DATE__, __TIME__ and __TIMESTAMP__">;
 def _SLASH_d1nodatetime_ : CLFlag<"d1nodatetime-">,
       HelpText<"Disable undefinition of the standard preprocessor macros __DATE__, __TIME__ and __TIMESTAMP__">;
+def _SLASH_d1typeAliasDebugRecords : CLFlag<"d1typeAliasDebugRecords">,
+      HelpText<"Generate CodeView type records for typedefs">,
+      Alias<gcodeview_alias_records>;
+def _SLASH_d1typeAliasDebugRecords_ : CLFlag<"d1typeAliasDebugRecords-">,
+      HelpText<"Do not generate CodeView type records for typedefs">,
+      Alias<gno_codeview_alias_records>;
 
 // Non-aliases:
 

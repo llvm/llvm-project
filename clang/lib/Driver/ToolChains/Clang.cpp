@@ -5029,6 +5029,9 @@ renderDebugOptions(const ToolChain &TC, const Driver &D, const llvm::Triple &T,
 
     Args.addOptOutFlag(CmdArgs, options::OPT_gcodeview_command_line,
                        options::OPT_gno_codeview_command_line);
+
+    Args.addOptInFlag(CmdArgs, options::OPT_gcodeview_alias_records,
+                      options::OPT_gno_codeview_alias_records);
   }
 
   Args.addOptOutFlag(CmdArgs, options::OPT_ginline_line_tables,
