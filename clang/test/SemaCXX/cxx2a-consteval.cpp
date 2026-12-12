@@ -1364,3 +1364,45 @@ void bar() {
   __builtin_dump_struct(&g_c, F, s);
 }
 }  // namespace GH192846
+
+namespace GH157092 {
+struct Consteval1 {
+  consteval Consteval1() noexcept {}
+};
+
+struct Consteval2 {
+  consteval Consteval2() noexcept; // expected-note {{declared here}}
+};
+
+struct Caller {
+  Caller(Consteval1, Consteval2) noexcept {}
+};
+
+// Evaluated here, where Consteval2's constructor is not defined yet, not at the
+// end of the translation unit.
+struct Early {
+  inline static const Caller a{{}, {}}; // expected-error {{call to consteval function 'GH157092::Consteval2::Consteval2' is not a constant expression}} \
+                                        // expected-note {{undefined constructor 'Consteval2' cannot be used in a constant expression}}
+};
+
+consteval Consteval2::Consteval2() noexcept {}
+
+struct Late {
+  inline static const Caller a{{}, {}};
+  inline static const Caller b = {{}, {}};
+  static const Caller c;
+};
+const Caller Late::c{{}, {}};
+
+struct Id {
+  consteval Id(int) {}
+};
+struct Caller2 {
+  Caller2(Id) noexcept {}
+};
+int rt = 0; // expected-note {{declared here}}
+struct NotConstant {
+  inline static const Caller2 a{rt}; // expected-error {{call to consteval function 'GH157092::Id::Id' is not a constant expression}} \
+                                     // expected-note {{read of non-const variable 'rt' is not allowed in a constant expression}}
+};
+}  // namespace GH157092

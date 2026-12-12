@@ -117,6 +117,72 @@ void method() {
 
 } // namespace GH60166
 
+namespace GH157092 {
+struct Consteval1 {
+  consteval Consteval1() noexcept {}
+};
+
+struct Consteval2 {
+  consteval Consteval2() noexcept;
+};
+
+consteval Consteval2::Consteval2() noexcept {}
+
+struct Caller {
+  Caller(Consteval1, Consteval2) noexcept {}
+};
+
+// The consteval constructor calls in the initializer of a static data member
+// used to reach CodeGen unevaluated and were called at runtime.
+struct DefaultTestPlugin {
+  inline static const Caller a{{}, {}};
+};
+
+// CHECK-LABEL: define internal void @__cxx_global_var_init{{.*}}comdat($_ZN8GH15709217DefaultTestPlugin1aE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: call void @_ZN8GH1570926CallerC1ENS_10Consteval1ENS_10Consteval2E(ptr {{.*}}@_ZN8GH15709217DefaultTestPlugin1aE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: ret void
+// CHECK-NOT: @_ZN8GH15709210Consteval
+
+// The shape of the original report.
+struct StringLiteral {
+  template <unsigned long N>
+  consteval StringLiteral(const char (&value)[N]) noexcept;
+  const char *data;
+  unsigned long size;
+};
+
+template <unsigned long N>
+consteval StringLiteral::StringLiteral(const char (&value)[N]) noexcept
+    : data(value), size(N - 1) {}
+
+struct StringId {
+  StringId(StringLiteral) noexcept {}
+};
+
+struct Plugin {
+  inline static const StringId id{"default.test.channel"};
+};
+
+// CHECK-LABEL: define internal void @__cxx_global_var_init{{.*}}comdat($_ZN8GH1570926Plugin2idE)
+// CHECK-NOT: @_ZN8GH15709213StringLiteralC
+// CHECK: call void @_ZN8GH1570928StringIdC1ENS_13StringLiteralE(ptr {{.*}}@_ZN8GH1570926Plugin2idE,
+// CHECK-NOT: @_ZN8GH15709213StringLiteralC
+// CHECK: ret void
+// CHECK-NOT: @_ZN8GH15709213StringLiteralC
+
+// Control at namespace scope.
+inline const Caller ns_control{{}, {}};
+
+// CHECK-LABEL: define internal void @__cxx_global_var_init{{.*}}comdat($_ZN8GH15709210ns_controlE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: call void @_ZN8GH1570926CallerC1ENS_10Consteval1ENS_10Consteval2E(ptr {{.*}}@_ZN8GH15709210ns_controlE)
+// CHECK-NOT: @_ZN8GH15709210Consteval
+// CHECK: ret void
+// CHECK-NOT: @_ZN8GH15709210Consteval
+} // namespace GH157092
+
 namespace GH61142 {
 
 template <typename T>
