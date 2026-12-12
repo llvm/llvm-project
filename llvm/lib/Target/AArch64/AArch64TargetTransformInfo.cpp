@@ -7570,9 +7570,21 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
              Mask, 3, SrcTy->getElementCount().getKnownMinValue() * 2)))
       return LT.first;
 
-    unsigned LTNumElts = LT.second.getVectorNumElements();
+    // The scalar operands of a build vector include lanes omitted from the
+    // modeled source type. Split these shuffles at the emitted NEON width.
+    MVT SplitVT = LT.second;
+    if (Kind == TTI::SK_PermuteSingleSrc && SplitVT.is64BitVector() &&
+        Args.size() == Mask.size() &&
+        Args.size() > SrcTy->getElementCount().getKnownMinValue() &&
+        !Args.front()->getType()->isVectorTy() && ST->isNeonAvailable()) {
+      MVT DstVT = getTypeLegalizationCost(DstTy).second;
+      if (DstVT.is128BitVector() &&
+          DstVT.getScalarSizeInBits() == SplitVT.getScalarSizeInBits())
+        SplitVT = DstVT;
+    }
+    unsigned LTNumElts = SplitVT.getVectorNumElements();
     VectorType *NTp = VectorType::get(SrcTy->getScalarType(),
-                                      LT.second.getVectorElementCount());
+                                      SplitVT.getVectorElementCount());
     InstructionCost Cost;
     SmallDenseSet<ArrayRef<int>> SeenMasks;
     SmallVector<int> NMask;
