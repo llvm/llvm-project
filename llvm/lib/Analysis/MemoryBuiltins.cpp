@@ -311,6 +311,16 @@ bool llvm::getObjectSize(const Value *Ptr, uint64_t &Size, const DataLayout &DL,
   return true;
 }
 
+/// Return the type of the object that argument \p A points to, or nullptr if
+/// it is not known. A byval or preallocated argument points to an object of
+/// its type, made for the call. An sret, byref or inalloca argument may point
+/// into a larger object, so its type does not bound the object.
+static Type *getArgumentObjectType(const Argument &A) {
+  if (!A.hasByValAttr() && !A.hasPreallocatedAttr())
+    return nullptr;
+  return A.getPointeeInMemoryValueType();
+}
+
 std::optional<TypeSize> llvm::getBaseObjectSize(const Value *Ptr,
                                                 const DataLayout &DL,
                                                 const TargetLibraryInfo *TLI,
@@ -341,7 +351,7 @@ std::optional<TypeSize> llvm::getBaseObjectSize(const Value *Ptr,
   }
 
   if (auto *A = dyn_cast<Argument>(Ptr)) {
-    Type *MemoryTy = A->getPointeeInMemoryValueType();
+    Type *MemoryTy = getArgumentObjectType(*A);
     if (!MemoryTy || !MemoryTy->isSized())
       return std::nullopt;
     return Align(DL.getTypeAllocSize(MemoryTy), A->getParamAlign());
@@ -701,7 +711,7 @@ OffsetSpan ObjectSizeOffsetVisitor::visitAllocaInst(AllocaInst &I) {
 }
 
 OffsetSpan ObjectSizeOffsetVisitor::visitArgument(Argument &A) {
-  Type *MemoryTy = A.getPointeeInMemoryValueType();
+  Type *MemoryTy = getArgumentObjectType(A);
   // No interprocedural analysis is done at the moment.
   if (!MemoryTy || !MemoryTy->isSized()) {
     ++ObjectVisitorArgument;
