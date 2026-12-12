@@ -25,11 +25,13 @@
 #include "mlir/Target/LLVMIR/Dialect/LLVMIR/LLVMToLLVMIRTranslation.h"
 #include "mlir/Target/LLVMIR/Dialect/XeVM/XeVMToLLVMIRTranslation.h"
 #include "mlir/Target/LLVMIR/Export.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Bitcode/BitcodeWriter.h"
 #include "llvm/Config/Targets.h"
 #include "llvm/IR/LegacyPassManager.h"
+#include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FileUtilities.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -40,9 +42,16 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <mutex>
+#include <type_traits>
+#include <utility>
+
+#if !MLIR_XEVM_OCLOC_LIB_AVAILABLE
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
+#endif
 
 using namespace mlir;
 using namespace mlir::xevm;
@@ -169,8 +178,7 @@ void mlir::xevm::registerXeVMTargetInterfaceExternalModels(
 SerializeGPUModuleBase::SerializeGPUModuleBase(
     Operation &module, XeVMTargetAttr xeTarget,
     const gpu::TargetOptions &targetOptions)
-    : ModuleToObject(module, xeTarget.getTriple(), "", {}, xeTarget.getO(), {},
-                     {}, {}, {}, targetOptions.getLibraryOptions()),
+    : ModuleToObject(module, xeTarget.getTriple(), "", {}, xeTarget.getO()),
       xeTarget(xeTarget), librariesToLink(targetOptions.getLibrariesToLink()),
       targetOptions(targetOptions) {
   if (xeTarget.getLinkFiles())
@@ -389,16 +397,423 @@ SerializeGPUModuleBase::compileToBinaryViaOclocTool(StringRef asmStr,
   return SmallVector<char, 0>(bin.begin(), bin.end());
 }
 
+#if !MLIR_XEVM_OCLOC_LIB_AVAILABLE
 // ----------------------------------------------------------------------------
-// Public entry-point: prefer the in-process library path; fall back to the
-// external tool when the library is not available.
+// Compile SPIR-V to binary with the Level Zero driver. Acts as a fallback
+// when `ocloc` is not available. The Level Zero loader is loaded dynamically
+// at runtime so MLIRXeVMTarget has no build-time or runtime link dependency on
+// Level Zero.
 // ----------------------------------------------------------------------------
+namespace {
+// Minimal subset of the Level Zero 1.10+ C ABI (<level_zero/ze_api.h>).
+#ifdef _WIN32
+#define MLIR_ZE_APICALL __cdecl
+#else
+#define MLIR_ZE_APICALL
+#endif
+
+using ze_result_t = uint32_t;
+using ze_structure_type_t = uint32_t;
+using ze_init_driver_type_flags_t = uint32_t;
+using ze_device_type_t = uint32_t;
+using ze_device_property_flags_t = uint32_t;
+using ze_context_flags_t = uint32_t;
+using ze_module_format_t = uint32_t;
+
+constexpr ze_result_t ZE_RESULT_SUCCESS = 0;
+constexpr ze_structure_type_t ZE_STRUCTURE_TYPE_DRIVER_PROPERTIES = 0x1;
+constexpr ze_structure_type_t ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES = 0x3;
+constexpr ze_structure_type_t ZE_STRUCTURE_TYPE_CONTEXT_DESC = 0xd;
+constexpr ze_structure_type_t ZE_STRUCTURE_TYPE_MODULE_DESC = 0x1b;
+constexpr ze_structure_type_t ZE_STRUCTURE_TYPE_DEVICE_IP_VERSION_EXT = 0x1000f;
+constexpr ze_structure_type_t ZE_STRUCTURE_TYPE_INIT_DRIVER_TYPE_DESC =
+    0x00020021;
+constexpr ze_init_driver_type_flags_t ZE_INIT_DRIVER_TYPE_FLAG_GPU = 1u << 0;
+constexpr ze_device_type_t ZE_DEVICE_TYPE_GPU = 1;
+constexpr ze_module_format_t ZE_MODULE_FORMAT_IL_SPIRV = 0;
+
+struct _ze_driver_handle_t;
+struct _ze_device_handle_t;
+struct _ze_context_handle_t;
+struct _ze_module_handle_t;
+struct _ze_module_build_log_handle_t;
+
+using ze_driver_handle_t = _ze_driver_handle_t *;
+using ze_device_handle_t = _ze_device_handle_t *;
+using ze_context_handle_t = _ze_context_handle_t *;
+using ze_module_handle_t = _ze_module_handle_t *;
+using ze_module_build_log_handle_t = _ze_module_build_log_handle_t *;
+
+struct ze_init_driver_type_desc_t {
+  ze_structure_type_t stype;
+  const void *pNext;
+  ze_init_driver_type_flags_t flags;
+};
+
+struct ze_driver_uuid_t {
+  uint8_t id[16];
+};
+
+struct ze_driver_properties_t {
+  ze_structure_type_t stype;
+  void *pNext;
+  ze_driver_uuid_t uuid;
+  uint32_t driverVersion;
+};
+
+struct ze_device_uuid_t {
+  uint8_t id[16];
+};
+
+struct ze_device_properties_t {
+  ze_structure_type_t stype;
+  void *pNext;
+  ze_device_type_t type;
+  uint32_t vendorId;
+  uint32_t deviceId;
+  ze_device_property_flags_t flags;
+  uint32_t subdeviceId;
+  uint32_t coreClockRate;
+  uint64_t maxMemAllocSize;
+  uint32_t maxHardwareContexts;
+  uint32_t maxCommandQueuePriority;
+  uint32_t numThreadsPerEU;
+  uint32_t physicalEUSimdWidth;
+  uint32_t numEUsPerSubslice;
+  uint32_t numSubslicesPerSlice;
+  uint32_t numSlices;
+  uint64_t timerResolution;
+  uint32_t timestampValidBits;
+  uint32_t kernelTimestampValidBits;
+  ze_device_uuid_t uuid;
+  char name[256];
+};
+
+struct ze_device_ip_version_ext_t {
+  ze_structure_type_t stype;
+  const void *pNext;
+  uint32_t ipVersion;
+};
+
+struct ze_context_desc_t {
+  ze_structure_type_t stype;
+  const void *pNext;
+  ze_context_flags_t flags;
+};
+
+struct ze_module_desc_t {
+  ze_structure_type_t stype;
+  const void *pNext;
+  ze_module_format_t format;
+  size_t inputSize;
+  const uint8_t *pInputModule;
+  const char *pBuildFlags;
+  const void *pConstants;
+};
+
+extern "C" {
+using zeInitDriversFn = ze_result_t(MLIR_ZE_APICALL *)(
+    uint32_t *, ze_driver_handle_t *, ze_init_driver_type_desc_t *);
+using zeDriverGetPropertiesFn = ze_result_t(MLIR_ZE_APICALL *)(
+    ze_driver_handle_t, ze_driver_properties_t *);
+using zeDeviceGetFn = ze_result_t(MLIR_ZE_APICALL *)(ze_driver_handle_t,
+                                                     uint32_t *,
+                                                     ze_device_handle_t *);
+using zeDeviceGetPropertiesFn = ze_result_t(MLIR_ZE_APICALL *)(
+    ze_device_handle_t, ze_device_properties_t *);
+using zeContextCreateFn = ze_result_t(MLIR_ZE_APICALL *)(
+    ze_driver_handle_t, const ze_context_desc_t *, ze_context_handle_t *);
+using zeContextDestroyFn = ze_result_t(MLIR_ZE_APICALL *)(ze_context_handle_t);
+using zeModuleCreateFn = ze_result_t(MLIR_ZE_APICALL *)(
+    ze_context_handle_t, ze_device_handle_t, const ze_module_desc_t *,
+    ze_module_handle_t *, ze_module_build_log_handle_t *);
+using zeModuleDestroyFn = ze_result_t(MLIR_ZE_APICALL *)(ze_module_handle_t);
+using zeModuleBuildLogGetStringFn = ze_result_t(MLIR_ZE_APICALL *)(
+    ze_module_build_log_handle_t, size_t *, char *);
+using zeModuleBuildLogDestroyFn =
+    ze_result_t(MLIR_ZE_APICALL *)(ze_module_build_log_handle_t);
+using zeModuleGetNativeBinaryFn =
+    ze_result_t(MLIR_ZE_APICALL *)(ze_module_handle_t, size_t *, uint8_t *);
+}
+
+#undef MLIR_ZE_APICALL
+
+// Every entry point `N` requires a matching `NFn` pointer type above.
+#define MLIR_ZE_FUNCS(X)                                                       \
+  X(zeInitDrivers)                                                             \
+  X(zeDriverGetProperties)                                                     \
+  X(zeDeviceGet)                                                               \
+  X(zeDeviceGetProperties)                                                     \
+  X(zeContextCreate)                                                           \
+  X(zeContextDestroy)                                                          \
+  X(zeModuleCreate)                                                            \
+  X(zeModuleDestroy)                                                           \
+  X(zeModuleBuildLogGetString)                                                 \
+  X(zeModuleBuildLogDestroy)                                                   \
+  X(zeModuleGetNativeBinary)
+
+struct LevelZeroAPI {
+#define MLIR_ZE_FIELD(N) N##Fn N;
+  MLIR_ZE_FUNCS(MLIR_ZE_FIELD)
+#undef MLIR_ZE_FIELD
+};
+
+struct LevelZeroDevice {
+  ze_driver_handle_t driver;
+  ze_device_handle_t device;
+  /// Architecture name, e.g. "xe-bmg-g21"; empty if the driver does not report
+  /// a known one.
+  StringRef arch;
+  /// Packed GPU IP version reported by the driver, or 0 if unavailable.
+  uint32_t ipVersion;
+  /// PCI device ID reported by the driver.
+  uint32_t deviceId;
+};
+} // namespace
+
+/// Dynamically loads the Level Zero loader library and resolves required
+/// symbols. Returns nullptr if the loader is missing or older than 1.10.
+#define DEBUG_TYPE "serialize-to-binary"
+static const LevelZeroAPI *loadLevelZeroAPI() {
+  static const std::optional<LevelZeroAPI> api =
+      []() -> std::optional<LevelZeroAPI> {
+#ifdef _WIN32
+    constexpr const char *libNames[] = {"ze_loader.dll"};
+#else
+    constexpr const char *libNames[] = {"libze_loader.so.1", "libze_loader.so"};
+#endif
+    llvm::sys::DynamicLibrary lib;
+    for (const char *name : libNames) {
+      std::string errMsg;
+      lib = llvm::sys::DynamicLibrary::getLibrary(name, &errMsg);
+      if (lib.isValid())
+        break;
+      LLVM_DEBUG(llvm::dbgs()
+                 << "Failed to load `" << name << "`: " << errMsg << "\n");
+    }
+    if (!lib.isValid())
+      return std::nullopt;
+
+    LevelZeroAPI loaded{};
+    auto loadSym = [&](auto &fn, const char *name) {
+      fn = reinterpret_cast<std::remove_reference_t<decltype(fn)>>(
+          reinterpret_cast<uintptr_t>(lib.getAddressOfSymbol(name)));
+      if (!fn)
+        LLVM_DEBUG(llvm::dbgs()
+                   << "Level Zero loader older than 1.10, missing `" << name
+                   << "`\n");
+      return fn != nullptr;
+    };
+#define MLIR_ZE_LOAD(N) loadSym(loaded.N, #N) &&
+    if (MLIR_ZE_FUNCS(MLIR_ZE_LOAD) true)
+      return loaded;
+#undef MLIR_ZE_LOAD
+    llvm::sys::DynamicLibrary::closeLibrary(lib);
+    return std::nullopt;
+  }();
+  return api ? &*api : nullptr;
+}
+#undef DEBUG_TYPE
+#undef MLIR_ZE_FUNCS
+
+/// Collects the Intel GPUs found on this machine.
+static ze_result_t
+getLevelZeroDevices(const LevelZeroAPI &l0,
+                    SmallVectorImpl<LevelZeroDevice> &devices) {
+  ze_init_driver_type_desc_t initDesc{ZE_STRUCTURE_TYPE_INIT_DRIVER_TYPE_DESC,
+                                      nullptr, ZE_INIT_DRIVER_TYPE_FLAG_GPU};
+  uint32_t numDrivers = 0;
+  if (ze_result_t res = l0.zeInitDrivers(&numDrivers, nullptr, &initDesc);
+      res != ZE_RESULT_SUCCESS)
+    return res;
+  if (numDrivers == 0)
+    return ZE_RESULT_SUCCESS;
+  SmallVector<ze_driver_handle_t> drivers(numDrivers);
+  if (ze_result_t res =
+          l0.zeInitDrivers(&numDrivers, drivers.data(), &initDesc);
+      res != ZE_RESULT_SUCCESS)
+    return res;
+  drivers.truncate(std::min<size_t>(numDrivers, drivers.size()));
+
+  for (ze_driver_handle_t driver : drivers) {
+    uint32_t numHandles = 0;
+    if (l0.zeDeviceGet(driver, &numHandles, nullptr) != ZE_RESULT_SUCCESS ||
+        numHandles == 0)
+      continue;
+    SmallVector<ze_device_handle_t> handles(numHandles);
+    if (l0.zeDeviceGet(driver, &numHandles, handles.data()) !=
+        ZE_RESULT_SUCCESS)
+      continue;
+    handles.truncate(std::min<size_t>(numHandles, handles.size()));
+    for (ze_device_handle_t device : handles) {
+      // The IP version stays 0 if the driver lacks the extension.
+      ze_device_ip_version_ext_t ip{};
+      ip.stype = ZE_STRUCTURE_TYPE_DEVICE_IP_VERSION_EXT;
+      ze_device_properties_t props{};
+      props.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+      props.pNext = &ip;
+      if (l0.zeDeviceGetProperties(device, &props) != ZE_RESULT_SUCCESS) {
+        ip.ipVersion = 0;
+        props = {};
+        props.stype = ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES;
+        if (l0.zeDeviceGetProperties(device, &props) != ZE_RESULT_SUCCESS)
+          continue;
+      }
+      if (props.type == ZE_DEVICE_TYPE_GPU && props.vendorId == 0x8086)
+        devices.push_back({driver, device,
+                           llvm::IntelGPU::getArchName(ip.ipVersion),
+                           ip.ipVersion, props.deviceId});
+    }
+  }
+  return ZE_RESULT_SUCCESS;
+}
+
+static FailureOr<SmallVector<char, 0>>
+compileToBinaryViaLevelZero(const LevelZeroAPI &l0, gpu::GPUModuleOp op,
+                            StringRef chip, StringRef spirv,
+                            const std::string &buildFlags) {
+  auto succeeded = [&](ze_result_t res, StringRef call) {
+    if (res == ZE_RESULT_SUCCESS)
+      return true;
+    op.emitError() << "Level Zero: `" << call << "` failed, error code: 0x"
+                   << llvm::utohexstr(res);
+    return false;
+  };
+
+  SmallVector<LevelZeroDevice> devices;
+  if (!succeeded(getLevelZeroDevices(l0, devices), "zeInitDrivers"))
+    return failure();
+
+  // The chip is either a device ("pvc", "bmg_g21", "xe-bmg-g21", "xe_20.1.0")
+  // or a product line ("bmg" stands for "xe-bmg-g21" and "xe-bmg-g31").
+  std::string normalized = chip.lower();
+  llvm::IntelGPU::GPUKind kind = llvm::IntelGPU::parseArch(normalized);
+  if (kind == llvm::IntelGPU::GK_NONE) {
+    llvm::replace(normalized, '_', '-');
+    if (!StringRef(normalized).starts_with("xe-"))
+      normalized.insert(0, "xe-");
+    kind = llvm::IntelGPU::parseArch(normalized);
+  }
+  const StringRef family =
+      kind == llvm::IntelGPU::GK_XE_DG2 ? StringRef("xe-acm") : normalized;
+  const LevelZeroDevice *dev =
+      llvm::find_if(devices, [&](const LevelZeroDevice &candidate) {
+        StringRef arch = candidate.arch;
+        return (kind != llvm::IntelGPU::GK_NONE &&
+                llvm::IntelGPU::parseArch(arch) == kind) ||
+               (arch.consume_front(family) && arch.starts_with("-"));
+      });
+  if (dev == devices.end()) {
+    // Fall back to the nearest compatible device with the lowest IGCA target
+    // (and IP version) that is at least the requested chip's target.
+    if (uint16_t requestedTarget =
+            llvm::IntelGPU::getIGCATarget(kind).getTarget()) {
+      std::pair<uint16_t, uint32_t> bestKey{};
+      for (const LevelZeroDevice &candidate : devices) {
+        uint16_t target = llvm::IntelGPU::getIGCATarget(
+                              llvm::IntelGPU::parseArch(candidate.arch))
+                              .getTarget();
+        if (target < requestedTarget)
+          continue;
+        std::pair<uint16_t, uint32_t> key{target, candidate.ipVersion};
+        if (dev == devices.end() || key < bestKey) {
+          dev = &candidate;
+          bestKey = key;
+        }
+      }
+      if (dev != devices.end())
+        op.emitWarning()
+            << "Level Zero: no Intel GPU matching the target chip `" << chip
+            << "` found, falling back to `" << dev->arch << "` (device ID 0x"
+            << llvm::utohexstr(dev->deviceId) << ")";
+    }
+    if (dev == devices.end()) {
+      dev = llvm::find_if(devices, [](const LevelZeroDevice &candidate) {
+        return candidate.arch.empty();
+      });
+      if (dev == devices.end())
+        return op.emitError()
+               << "Level Zero: no compatible Intel GPU matching the target "
+                  "chip `"
+               << chip << "` found";
+      op.emitWarning()
+          << "Level Zero: unknown device architecture (device ID 0x"
+          << llvm::utohexstr(dev->deviceId)
+          << "), the binary may not match the target chip `" << chip << "`";
+    }
+  }
+
+  ze_context_desc_t contextDesc{};
+  contextDesc.stype = ZE_STRUCTURE_TYPE_CONTEXT_DESC;
+  ze_context_handle_t context = nullptr;
+  if (!succeeded(l0.zeContextCreate(dev->driver, &contextDesc, &context),
+                 "zeContextCreate"))
+    return failure();
+  auto destroyContext =
+      llvm::scope_exit([&]() { l0.zeContextDestroy(context); });
+
+  ze_module_desc_t moduleDesc{};
+  moduleDesc.stype = ZE_STRUCTURE_TYPE_MODULE_DESC;
+  moduleDesc.format = ZE_MODULE_FORMAT_IL_SPIRV;
+  moduleDesc.inputSize = spirv.size();
+  moduleDesc.pInputModule = spirv.bytes_begin();
+  moduleDesc.pBuildFlags = buildFlags.c_str();
+  ze_module_handle_t module = nullptr;
+  ze_module_build_log_handle_t log = nullptr;
+  ze_result_t res =
+      l0.zeModuleCreate(context, dev->device, &moduleDesc, &module, &log);
+  auto destroyModule = llvm::scope_exit([&]() {
+    if (log)
+      l0.zeModuleBuildLogDestroy(log);
+    if (module)
+      l0.zeModuleDestroy(module);
+  });
+  if (!succeeded(res, "zeModuleCreate")) {
+    size_t logSize = 0;
+    if (log &&
+        l0.zeModuleBuildLogGetString(log, &logSize, nullptr) ==
+            ZE_RESULT_SUCCESS &&
+        logSize) {
+      std::string logStr(logSize, '\0');
+      if (l0.zeModuleBuildLogGetString(log, &logSize, logStr.data()) ==
+          ZE_RESULT_SUCCESS)
+        if (StringRef msg = StringRef(logStr).rtrim('\0').trim(); !msg.empty())
+          op.emitError() << "Compiler log:\n" << msg;
+    }
+    return failure();
+  }
+
+  size_t size = 0;
+  if (!succeeded(l0.zeModuleGetNativeBinary(module, &size, nullptr),
+                 "zeModuleGetNativeBinary"))
+    return failure();
+  SmallVector<char, 0> binary(size);
+  if (!succeeded(l0.zeModuleGetNativeBinary(
+                     module, &size, reinterpret_cast<uint8_t *>(binary.data())),
+                 "zeModuleGetNativeBinary"))
+    return failure();
+  return binary;
+}
+#endif // !MLIR_XEVM_OCLOC_LIB_AVAILABLE
+
 FailureOr<SmallVector<char, 0>>
 SerializeGPUModuleBase::compileToBinary(StringRef asmStr,
                                         StringRef inputFormat) {
 #if MLIR_XEVM_OCLOC_LIB_AVAILABLE
   return compileToBinaryViaLibocloc(asmStr, inputFormat);
 #else
+  // Level Zero accepts SPIR-V only.
+  if (inputFormat == "-spirv_input" && !findTool("ocloc", targetOptions)) {
+    if (const LevelZeroAPI *l0 = loadLevelZeroAPI())
+      return compileToBinaryViaLevelZero(
+          *l0, getGPUModuleOp(), getTarget().getChip(), asmStr,
+          llvm::join(targetOptions.tokenizeCmdOptions().second, " "));
+    return getGPUModuleOp().emitError()
+           << "Couldn't find the `ocloc` binary or the Level Zero loader "
+              "(>= 1.10). Please specify the toolkit path via "
+              "GpuModuleToBinaryPass, add `ocloc` to $PATH, or install the "
+              "Level Zero runtime.";
+  }
   return compileToBinaryViaOclocTool(asmStr, inputFormat);
 #endif
 }
@@ -432,8 +847,38 @@ std::string SerializeGPUModuleBase::getCompilerInfo(
   return {};
 #else
   std::optional<std::string> oclocPath = findTool("ocloc", targetOptions);
+  // Without `ocloc` the Level Zero driver is the compiler.
+  if (!oclocPath) {
+    const LevelZeroAPI *l0 = loadLevelZeroAPI();
+    if (!l0)
+      return {};
+    SmallVector<LevelZeroDevice> devices;
+    if (getLevelZeroDevices(*l0, devices) != ZE_RESULT_SUCCESS)
+      return {};
+    SmallVector<uint32_t> versions;
+    for (const LevelZeroDevice &dev : devices) {
+      ze_driver_properties_t props{};
+      props.stype = ZE_STRUCTURE_TYPE_DRIVER_PROPERTIES;
+      if (l0->zeDriverGetProperties(dev.driver, &props) == ZE_RESULT_SUCCESS)
+        versions.push_back(props.driverVersion);
+    }
+    llvm::sort(versions);
+    versions.erase(llvm::unique(versions), versions.end());
+    std::string result;
+    llvm::raw_string_ostream os(result);
+    llvm::interleave(
+        versions, os,
+        [&](uint32_t ver) {
+          // Major, minor and build, the leading components of
+          // `OCL_DRIVER_VERSION`.
+          os << (ver >> 24) << '.' << ((ver >> 16) & 0xFF) << '.'
+             << (ver & 0xFFFF);
+        },
+        ",");
+    return result;
+  }
   SmallString<128> out;
-  if (!oclocPath || llvm::sys::fs::createTemporaryFile("ocloc", "query", out))
+  if (llvm::sys::fs::createTemporaryFile("ocloc", "query", out))
     return {};
   llvm::FileRemover outRemover(out);
   // ocloc writes the result to a file in the CWD, serialize the queries.
