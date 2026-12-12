@@ -33,6 +33,10 @@ defm : OptionalEnumField<"denormal-fp-math", "DenormalMode::DenormalModeKind",
   "ieee,preserve-sign,positive-zero,dynamic",
   ["DenormalMode::IEEE", "DenormalMode::PreserveSign", "DenormalMode::PositiveZero", "DenormalMode::Dynamic"],
   "Select which denormal numbers the code is permitted to require">;
+defm : OptionalEnumField<"denormal-fp-math-f16", "DenormalMode::DenormalModeKind",
+  "ieee,preserve-sign,positive-zero,dynamic",
+  ["DenormalMode::IEEE", "DenormalMode::PreserveSign", "DenormalMode::PositiveZero", "DenormalMode::Dynamic"],
+  "Select which denormal numbers the code is permitted to require for half">;
 defm : OptionalEnumField<"denormal-fp-math-f32", "DenormalMode::DenormalModeKind",
   "ieee,preserve-sign,positive-zero,dynamic",
   ["DenormalMode::IEEE", "DenormalMode::PreserveSign", "DenormalMode::PositiveZero", "DenormalMode::Dynamic"],

@@ -2937,43 +2937,57 @@ std::optional<DenormalFPEnv> LLParser::parseDenormalFPEnvAttr() {
 
   DenormalMode DefaultMode = DenormalMode::getIEEE();
   DenormalMode F32Mode = DenormalMode::getInvalid();
+  DenormalMode F16Mode = DenormalMode::getInvalid();
 
-  bool HasDefaultSection = false;
+  bool HasEntry = false;
   if (Lex.getKind() != lltok::Type) {
     std::optional<DenormalMode> ParsedDefaultMode = parseDenormalFPEnvEntry();
     if (!ParsedDefaultMode)
       return {};
     DefaultMode = *ParsedDefaultMode;
-    HasDefaultSection = true;
+    HasEntry = true;
   }
 
   bool HasComma = EatIfPresent(lltok::comma);
-  if (Lex.getKind() == lltok::Type) {
-    if (HasDefaultSection && !HasComma) {
-      tokError("expected ',' before float:");
+  while (Lex.getKind() == lltok::Type) {
+    if (HasEntry && !HasComma) {
+      tokError("expected ',' before float: or half:");
       return {};
     }
 
     Type *Ty = nullptr;
-    if (parseType(Ty) || !Ty->isFloatTy()) {
-      tokError("expected float:");
+    if (parseType(Ty) || (!Ty->isFloatTy() && !Ty->isHalfTy())) {
+      tokError("expected float: or half:");
       return {};
     }
 
-    if (parseToken(lltok::colon, "expected ':' before float denormal_fpenv"))
+    if (parseToken(lltok::colon,
+                   Ty->isHalfTy() ? "expected ':' before half denormal_fpenv"
+                                  : "expected ':' before float denormal_fpenv"))
       return {};
 
-    std::optional<DenormalMode> ParsedF32Mode = parseDenormalFPEnvEntry();
-    if (!ParsedF32Mode)
+    std::optional<DenormalMode> ParsedMode = parseDenormalFPEnvEntry();
+    if (!ParsedMode)
       return {};
 
-    F32Mode = *ParsedF32Mode;
+    DenormalMode &Mode = Ty->isHalfTy() ? F16Mode : F32Mode;
+    if (Mode.isValid()) {
+      tokError("duplicate denormal mode for type");
+      return {};
+    }
+    Mode = *ParsedMode;
+    HasEntry = true;
+    HasComma = EatIfPresent(lltok::comma);
+    if (HasComma && Lex.getKind() != lltok::Type) {
+      tokError("expected float: or half:");
+      return {};
+    }
   }
 
   if (parseToken(lltok::rparen, "unterminated denormal_fpenv"))
     return {};
 
-  return DenormalFPEnv(DefaultMode, F32Mode);
+  return DenormalFPEnv(DefaultMode, F32Mode, F16Mode);
 }
 
 static unsigned keywordToFPClassTest(lltok::Kind Tok) {

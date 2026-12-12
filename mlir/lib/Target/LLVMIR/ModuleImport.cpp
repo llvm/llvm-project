@@ -3048,12 +3048,19 @@ static void processDenormalFPEnv(llvm::Function *func, LLVMFuncOp funcOp) {
 
   llvm::DenormalMode defaultMode = denormalFpEnv.DefaultMode;
   llvm::DenormalMode floatMode = denormalFpEnv.F32Mode;
+  llvm::DenormalMode halfMode = denormalFpEnv.F16Mode;
+  if (halfMode.Output == defaultMode.Output)
+    halfMode.Output = llvm::DenormalMode::Invalid;
+  if (halfMode.Input == defaultMode.Input)
+    halfMode.Input = llvm::DenormalMode::Invalid;
 
   auto denormalFpEnvAttr = DenormalFPEnvAttr::get(
       funcOp.getContext(), convertDenormalModeKindFromLLVM(defaultMode.Output),
       convertDenormalModeKindFromLLVM(defaultMode.Input),
       convertDenormalModeKindFromLLVM(floatMode.Output),
-      convertDenormalModeKindFromLLVM(floatMode.Input));
+      convertDenormalModeKindFromLLVM(floatMode.Input),
+      convertDenormalModeKindFromLLVM(halfMode.Output),
+      convertDenormalModeKindFromLLVM(halfMode.Input));
   funcOp.setDenormalFpenvAttr(denormalFpEnvAttr);
 }
 
