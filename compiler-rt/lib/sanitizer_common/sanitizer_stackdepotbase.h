@@ -31,6 +31,17 @@ class StackDepotBase {
   static constexpr int kTabSize = 1 << kTabSizeLog;  // Hash table size.
   static constexpr u32 kUnlockMask = (1ull << kIdSizeLog) - 1;
   static constexpr u32 kLockMask = ~kUnlockMask;
+  // Skipping the walk in `UnlockAfterFork` needs fork() to give the child each
+  // thread's stores in order. Linux does, unless a page of this object is
+  // pinned for DMA. Android's table is small. Go does not call the fork hooks.
+  static constexpr bool kCountLockers =
+      SANITIZER_LINUX && !SANITIZER_ANDROID && !SANITIZER_GO;
+  // Dimensions of `n_lockers`: 4 KiB, one cache line per row.
+  static constexpr int kLockerRows =
+      kCountLockers ? 4096 / SANITIZER_CACHE_LINE_SIZE : 1;
+  static constexpr int kTabParts = SANITIZER_CACHE_LINE_SIZE / sizeof(u32);
+  static constexpr int kTabPartSize = kTabSize / kTabParts;
+  static_assert(kTabSize >= kTabParts, "");
 
  public:
   typedef typename Node::args_type args_type;
@@ -66,9 +77,29 @@ class StackDepotBase {
   u32 find(u32 s, args_type args, hash_type hash) const;
   static u32 lock(atomic_uint32_t *p);
   static void unlock(atomic_uint32_t *p, u32 s);
-  atomic_uint32_t tab[kTabSize];  // Hash table of Node's.
+  // Any row is correct. Hash the stack address to spread the threads.
+  static u32 locker_row() {
+    char local;
+    u32 hash =
+        static_cast<u32>(reinterpret_cast<uptr>(&local) >> 16) * 0x9E3779B1u;
+    return (hash >> 26) % kLockerRows;  // The top bits are the best mixed.
+  }
 
-  atomic_uint32_t n_uniq_ids;
+  // The counters are written on every insertion. Keep them far from `nodes`,
+  // which every lookup reads: on x86_64 even the next cache line slows lookups
+  // down.
+  alignas(SANITIZER_CACHE_LINE_SIZE) atomic_uint32_t n_uniq_ids;
+  // Number of `Put` calls that hold a bucket lock or wait for one. The row
+  // depends on the caller's stack, so that threads rarely share a cache line.
+  // The column is the part of `tab` that has the bucket. A count goes up before
+  // the lock is taken and down after it is released, so a forked child that
+  // reads a column of zeros has no locked bucket in that part. In a child a
+  // count can stay above zero, and then its own children walk that part too.
+  alignas(SANITIZER_CACHE_LINE_SIZE)
+      atomic_uint32_t n_lockers[kLockerRows][kTabParts];
+
+  alignas(SANITIZER_CACHE_LINE_SIZE)
+      atomic_uint32_t tab[kTabSize];  // Hash table of Node's.
 
   TwoLevelMap<Node, kNodesSize1, kNodesSize2> nodes;
 
@@ -93,9 +124,10 @@ u32 StackDepotBase<Node, kReservedBits, kTabSizeLog>::lock(atomic_uint32_t *p) {
   // Uses the pointer lsb as mutex.
   for (int i = 0;; i++) {
     u32 cmp = atomic_load(p, memory_order_relaxed);
+    // Release, so that the lock bit is not visible before the count is.
     if ((cmp & kLockMask) == 0 &&
         atomic_compare_exchange_weak(p, &cmp, cmp | kLockMask,
-                                     memory_order_acquire))
+                                     memory_order_acq_rel))
       return cmp;
     if (i < 10)
       proc_yield(10);
@@ -120,7 +152,7 @@ u32 StackDepotBase<Node, kReservedBits, kTabSizeLog>::Put(args_type args,
     return 0;
   hash_type h = Node::hash(args);
   atomic_uint32_t *p = &tab[h % kTabSize];
-  u32 v = atomic_load(p, memory_order_consume);
+  u32 v = atomic_load(p, memory_order_acquire);
   u32 s = v & kUnlockMask;
   // First, try to find the existing stack.
   u32 node = find(s, args, h);
@@ -128,11 +160,17 @@ u32 StackDepotBase<Node, kReservedBits, kTabSizeLog>::Put(args_type args,
     return node;
 
   // If failed, lock, retry and insert new.
+  atomic_uint32_t* lockers =
+      &n_lockers[locker_row()][h % kTabSize / kTabPartSize];
+  if (kCountLockers)  // Ordered by the release in `lock`.
+    atomic_fetch_add(lockers, 1, memory_order_relaxed);
   u32 s2 = lock(p);
   if (s2 != s) {
     node = find(s2, args, h);
     if (node) {
       unlock(p, s2);
+      if (kCountLockers)
+        atomic_fetch_sub(lockers, 1, memory_order_release);
       return node;
     }
   }
@@ -143,6 +181,8 @@ u32 StackDepotBase<Node, kReservedBits, kTabSizeLog>::Put(args_type args,
   new_node.store(s, args, h);
   new_node.link = s2;
   unlock(p, s);
+  if (kCountLockers)
+    atomic_fetch_sub(lockers, 1, memory_order_release);
   if (inserted) *inserted = true;
   return s;
 }
@@ -182,11 +222,21 @@ void StackDepotBase<Node, kReservedBits, kTabSizeLog>::UnlockAfterFork(
   if (!fork_child)
     return;
 
-  for (int i = 0; i < kTabSize; ++i) {
-    atomic_uint32_t *p = &tab[i];
-    uptr s = atomic_load(p, memory_order_relaxed);
-    if (s & kLockMask)
-      unlock(p, s & kUnlockMask);
+  // Walking the table is slow, so walk only the parts where a `Put` was
+  // inserting during the fork. Do not reset the counts: if a signal handler
+  // that interrupted `Put` has forked, that call is still going to decrement.
+  for (int part = 0; part < kTabParts; ++part) {
+    u32 walk = !kCountLockers;
+    for (auto& row : n_lockers)
+      walk |= atomic_load(&row[part], memory_order_acquire);
+    if (!walk)
+      continue;
+    for (int i = 0; i < kTabPartSize; ++i) {
+      atomic_uint32_t* p = &tab[part * kTabPartSize + i];
+      uptr s = atomic_load(p, memory_order_relaxed);
+      if (s & kLockMask)
+        unlock(p, s & kUnlockMask);
+    }
   }
 }
 
@@ -194,7 +244,7 @@ template <class Node, int kReservedBits, int kTabSizeLog>
 void StackDepotBase<Node, kReservedBits, kTabSizeLog>::PrintAll() {
   for (int i = 0; i < kTabSize; ++i) {
     atomic_uint32_t *p = &tab[i];
-    u32 s = atomic_load(p, memory_order_consume) & kUnlockMask;
+    u32 s = atomic_load(p, memory_order_acquire) & kUnlockMask;
     for (; s;) {
       const Node &node = nodes[s];
       Printf("Stack for id %u:\n", s);
