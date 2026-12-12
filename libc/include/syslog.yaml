@@ -12,6 +12,10 @@ macros:
     macro_header: syslog-macros.h
   - macro_name: LOG_NOWAIT
     macro_header: syslog-macros.h
+  - macro_name: LOG_PERROR
+    macro_header: syslog-macros.h
+  - macro_name: _PATH_LOG
+    macro_header: syslog-macros.h
   - macro_name: LOG_KERN
     macro_header: syslog-macros.h
   - macro_name: LOG_USER

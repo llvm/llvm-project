@@ -26,6 +26,28 @@ add_libc_test(
     ${syslog_internal_test_copts}
 )
 
+add_header_library(
+  log_receiver
+  HDRS
+    log_receiver.h
+  DEPENDS
+    libc.hdr.sys_socket_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.hdr.types.struct_sockaddr_un
+    libc.src.__support.CPP.string_view
+    libc.src.__support.libc_errno
+    libc.src.__support.macros.config
+    libc.src.sys.socket.bind
+    libc.src.sys.socket.recv
+    libc.src.sys.socket.socket
+    libc.src.syslog.closelog
+    libc.src.syslog.linux.syslog_internal
+    libc.src.unistd.close
+    libc.src.unistd.unlink
+    libc.test.src.sys.socket.linux.socket_test_support
+)
+
 add_libc_test(
   setlogmask_test
   SUITE
@@ -46,6 +68,7 @@ add_libc_test(
   SRCS
     openlog_syslog_closelog_test.cpp
   DEPENDS
+    .log_receiver
     libc.hdr.errno_macros
     libc.hdr.syslog_macros
     libc.src.__support.libc_errno
@@ -62,11 +85,30 @@ add_libc_test(
   SRCS
     vsyslog_test.cpp
   DEPENDS
+    .log_receiver
     libc.hdr.errno_macros
     libc.hdr.syslog_macros
     libc.src.__support.libc_errno
     libc.src.syslog.closelog
     libc.src.syslog.openlog
     libc.src.syslog.setlogmask
+    libc.src.syslog.vsyslog
+)
+
+add_libc_test(
+  syslog_socket_test
+  SUITE
+    libc-syslog-tests
+  SRCS
+    syslog_socket_test.cpp
+  DEPENDS
+    .log_receiver
+    libc.hdr.syslog_macros
+    libc.src.__support.CPP.string_view
+    libc.src.__support.libc_errno
+    libc.src.syslog.closelog
+    libc.src.syslog.openlog
+    libc.src.syslog.setlogmask
+    libc.src.syslog.syslog
     libc.src.syslog.vsyslog
 )
