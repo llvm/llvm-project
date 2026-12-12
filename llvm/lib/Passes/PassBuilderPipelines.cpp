@@ -355,6 +355,7 @@ static void addModuleInlinerPass(ModulePassManager &MPM,
                                  ThinOrFullLTOPhase Phase) {
   const PassesOptions &Opts = getPassesOptions(Context);
   InlineParams IP = ::getInlineParamsFromOptLevel(Context, Level);
+  IP.ModelLibCallFolding = isFullLTOPreLink(Phase);
   if (Opts.enable_module_inliner)
     MPM.addPass(ModuleInlinerPass(IP, Opts.enable_ml_inliner, Phase));
   else
@@ -731,6 +732,7 @@ void PassBuilder::addPreInlinerPasses(ModulePassManager &MPM,
 
   IP.DefaultThreshold = Opts.preinline_threshold;
   IP.IgnoreProfile = IgnoreProfile;
+  IP.ModelLibCallFolding = isFullLTOPreLink(LTOPhase);
 
   // FIXME: The hint threshold has the same value used by the regular inliner
   // when not optimzing for size. This should probably be lowered after
@@ -849,6 +851,7 @@ PassBuilder::buildInlinerPipeline(OptimizationLevel Level,
     IP = ::getInlineParamsFromOptLevel(Context, Level);
   else
     IP = getInlineParams(Context, PTO.InlinerThreshold);
+  IP.ModelLibCallFolding = isFullLTOPreLink(Phase);
   // For PreLinkThinLTO + SamplePGO or PreLinkFullLTO + SamplePGO,
   // set hot-caller threshold to 0 to disable hot
   // callsite inline (as much as possible [1]) because it makes
@@ -955,6 +958,7 @@ PassBuilder::buildModuleInlinerPipeline(OptimizationLevel Level,
   ModulePassManager MPM;
 
   InlineParams IP = ::getInlineParamsFromOptLevel(Context, Level);
+  IP.ModelLibCallFolding = isFullLTOPreLink(Phase);
   // For PreLinkThinLTO + SamplePGO or PreLinkFullLTO + SamplePGO,
   // set hot-caller threshold to 0 to disable hot
   // callsite inline (as much as possible [1]) because it makes

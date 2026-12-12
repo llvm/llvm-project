@@ -526,7 +526,6 @@ FUNCTION_PASS("print<demanded-bits>", DemandedBitsPrinterPass(errs()))
 FUNCTION_PASS("print<domfrontier>", DominanceFrontierPrinterPass(errs()))
 FUNCTION_PASS("print<domtree>", DominatorTreePrinterPass(errs()))
 FUNCTION_PASS("print<func-properties>", FunctionPropertiesPrinterPass(errs()))
-FUNCTION_PASS("print<inline-cost>", InlineCostAnnotationPrinterPass(errs()))
 FUNCTION_PASS("print<lazy-value-info>", LazyValueInfoPrinterPass(errs()))
 FUNCTION_PASS("print<loops>", LoopPrinterPass(errs()))
 FUNCTION_PASS("print<loop-cache-cost>", LoopCachePrinterPass(errs()))
@@ -694,6 +693,16 @@ FUNCTION_PASS_WITH_PARAMS(
       return DependenceAnalysisPrinterPass(errs(), NormalizeResults);
     },
     parseDependenceAnalysisPrinterOptions, "normalized-results")
+FUNCTION_PASS_WITH_PARAMS(
+    "print<inline-cost>", "InlineCostAnnotationPrinterPass",
+    [](bool ModelLibCallFolding) {
+      return InlineCostAnnotationPrinterPass(errs(), ModelLibCallFolding);
+    },
+    [](StringRef Params) {
+      return PassBuilder::parseSinglePassOption(
+          Params, "libcall-folding", "InlineCostAnnotationPrinterPass");
+    },
+    "libcall-folding")
 FUNCTION_PASS_WITH_PARAMS(
     "print<stack-lifetime>", "StackLifetimePrinterPass",
     [](StackLifetime::LivenessType Type) {
