@@ -121,6 +121,14 @@ func.func @memref_subview(%arg0 : index, %arg1 : index, %arg2 : index) {
   %40 = memref.subview %a40[%c8, 8][8, 8][1, 1]  :
     memref<16x16xf32> to memref<8x8xf32, affine_map<(d0, d1)[s0] -> (d0 * 16 + d1 + s0)>>
 
+  %a41 = memref.alloc(%arg0) : memref<?x16xf32>
+  // CHECK: memref.subview %{{.*}}[0, 0] [%{{.*}}, 16] [1, 1] : memref<?x16xf32> to memref<?x16xf32>
+  %41 = memref.subview %a41[0, 0][%arg1, 16][1, 1] : memref<?x16xf32> to memref<?x16xf32>
+
+  %a42 = memref.alloc(%arg0, %arg1) : memref<?x?x4xf32>
+  // CHECK: memref.subview %{{.*}}[0, 0, 0] [1, %{{.*}}, 4] [1, 1, 1] : memref<?x?x4xf32> to memref<?x4xf32>
+  %42 = memref.subview %a42[0, 0, 0][1, %arg2, 4][1, 1, 1] : memref<?x?x4xf32> to memref<?x4xf32>
+
   return
 }
 
