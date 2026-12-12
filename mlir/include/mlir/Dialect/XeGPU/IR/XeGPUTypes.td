@@ -66,7 +66,10 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
 
     Similar to the built-in tensor, it also provides optional attributes for encoding
     additional information via BlockTensorDescAttr, or supporting Workgroup & Subgroup
-    level programmings via the Layout attribute. Please check their definition for details.
+    level programming via the Layout attribute. An optional storage layout
+    describes how logical coordinates map to backing bytes, separately from
+    the block access encoding and the distribution layout. Special storage
+    layouts are currently IR-only.
 
     Syntax:
 
@@ -75,8 +78,9 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
     element-type ::= float-type | integer-type
     dim-list := (static-dim-list `x`)?
     static-dim-list ::= decimal-literal `x` decimal-literal
-    attr-list = (, encoding-attr)? (, layout-attr)?
+    attr-list = (, encoding-attr)? (, storage-layout-attr)? (, layout-attr)?
     enconding-attr = (, memory_space = value)? (, arr_len = value)? (, boundary_check = value)?
+    storage-layout-attr = PrepackedVnniLayoutAttr | StackedScaleLayoutAttr
     layout-attr = DistributeLayoutAttr
     ```
 
@@ -113,7 +117,8 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
   let parameters = (ins ArrayRefParameter<"int64_t">: $shape,
                         "mlir::Type": $elementType,
                         OptionalParameter<"mlir::Attribute">: $encoding,
-                        OptionalParameter<"mlir::Attribute">: $layout);
+                        OptionalParameter<"mlir::Attribute">: $layout,
+                        OptionalParameter<"mlir::Attribute">: $storageLayout);
 
   let builders = [
     TypeBuilderWithInferredContext<(ins
@@ -139,6 +144,13 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
       return llvm::cast<TensorDescType>(cloneWith(getShape(), elementType));
     }
 
+    static TensorDescType get(mlir::MLIRContext *context,
+                              llvm::ArrayRef<int64_t> shape,
+                              mlir::Type elementType, mlir::Attribute encoding,
+                              mlir::Attribute layout) {
+      return get(context, shape, elementType, encoding, layout, {});
+    }
+
     BlockTensorDescAttr getBlockAttr() const {
       return llvm::dyn_cast_if_present<BlockTensorDescAttr>(getEncoding());
     }
@@ -160,13 +172,13 @@ def XeGPU_TensorDesc: XeGPUTypeDef<"TensorDesc", "tensor_desc",
       return getBlockAttr().getBoundaryCheck().getValue();
     }
 
-    /// Helper to drop all layout information from the TensorDesc type.
+    /// Drop the distribution layout, retaining the backing storage layout.
     TensorDescType dropLayouts() {
       if (!getLayoutAttr())
         return *this;
 
       return get(getContext(), getShape(), getElementType(), getEncoding(),
-        xegpu::LayoutAttr());
+                 xegpu::LayoutAttr(), getStorageLayout());
     }
   }];
 

@@ -91,6 +91,52 @@ def XeGPU_BlockTensorDescAttr: XeGPU_TensorDescAttr<"BlockTensorDesc", "block_td
 
 }
 //===----------------------------------------------------------------------===//
+// Block storage layouts.
+//===----------------------------------------------------------------------===//
+
+def XeGPU_PrepackedVnniLayoutAttr
+    : XeGPUAttr<"PrepackedVnniLayout", "prepacked_vnni_layout"> {
+  let summary = "Storage layout for prepacked matrix B panels";
+  let description = [{
+    A logical `[K, N]` panel occupies 32 physical rows of 16 dwords.
+    Each dword holds consecutive K elements for one N column: 2 for BF16,
+    4 for FP8, and 8 for FP4. The N16 bands are stacked vertically.
+    Logical panel shapes are 32x32 for BF16, 32x64 for FP8, and 64x64 for FP4.
+    This attribute does not prescribe subgroup or lane ownership.
+  }];
+  let assemblyFormat = "";
+}
+
+def XeGPU_StackedScaleLayoutAttr
+    : XeGPUAttr<"StackedScaleLayout", "stacked_scale_layout"> {
+  let summary = "Storage layout for stacked MX scale blocks";
+  let description = [{
+    Logical `[K/32, M or N]` coordinates map to blocks stacked vertically.
+    Each physical row contains 16 bytes. With `columns_per_block = 8`,
+    bytes 8–15 repeat bytes 0–7; with 16 columns, no replication is used.
+    Each stack covers `columns_per_stack` logical columns in consecutive
+    blocks of `rows_per_block` logical K/32 rows. Adjacent stacks are laid
+    out horizontally. `row_order` maps physical row positions within a
+    block to logical rows. Omit it for natural order; the supported
+    nonidentity order is [0, 2, 1, 3]. This describes storage, not lane
+    distribution.
+  }];
+  let parameters = (ins
+    "int64_t":$columnsPerBlock,
+    "int64_t":$columnsPerStack,
+    "int64_t":$rowsPerBlock,
+    OptionalParameter<"DenseI64ArrayAttr">:$rowOrder
+  );
+  let assemblyFormat = [{
+    `<` `columns_per_block` `=` $columnsPerBlock `,`
+        `columns_per_stack` `=` $columnsPerStack `,`
+        `rows_per_block` `=` $rowsPerBlock
+        (`,` `row_order` `=` $rowOrder^)? `>`
+  }];
+  let genVerifyDecl = 1;
+}
+
+//===----------------------------------------------------------------------===//
 // XeGPU Cache Enums.
 //===----------------------------------------------------------------------===//
 def XeGPU_CachePolicyCached:        I32EnumAttrCase<"CACHED", 0, "cached">;                    // valid for read and write
