@@ -710,7 +710,8 @@ LogicalResult LLVMStructType::verifyEntries(DataLayoutEntryListRef entries,
 
     for (uint64_t alignment : values.getValues<uint64_t>())
       if (alignment % kBitsInByte != 0)
-        return emitError(loc) << "struct alignment must be a multiple of 8 bits";
+        return emitError(loc)
+               << "struct alignment must be a multiple of 8 bits";
 
     if (values.size() == 1)
       continue;

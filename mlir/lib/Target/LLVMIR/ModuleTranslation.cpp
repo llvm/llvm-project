@@ -294,7 +294,8 @@ translateDataLayout(DataLayoutSpecInterface attribute,
             .Case([&](LLVMStructType type) {
               // A packed struct always has byte ABI alignment. Query the
               // unpacked empty struct for the aggregate layout instead.
-              auto aggregate = LLVMStructType::getLiteral(type.getContext(), {});
+              auto aggregate =
+                  LLVMStructType::getLiteral(type.getContext(), {});
               uint64_t abi = dataLayout.getTypeABIAlignment(aggregate) * 8u;
               uint64_t preferred =
                   dataLayout.getTypePreferredAlignment(aggregate) * 8u;
