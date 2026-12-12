@@ -110,6 +110,20 @@ void init(struct SSS *priv, struct SSS orig);
 // CHECK-LOAD-NEXT: ret void
 // CHECK-LOAD-NEXT: }
 
+#pragma omp declare reduction(cap : int : omp_out += ({ _Pragma("clang __debug captured") { static int s = 0; s++; } omp_in; }))
+// CHECK: define internal {{.*}}void @{{[^(]+}}(ptr noalias noundef %0, ptr noalias noundef %1)
+// CHECK: call void @__captured_stmt(
+// CHECK: define internal {{.*}}void @__captured_stmt(
+// CHECK: store i32 {{.*}}, ptr @s,
+// CHECK-NEXT: ret void
+// CHECK-NEXT: }
+// CHECK-LOAD: define internal {{.*}}void @{{[^(]+}}(ptr noalias noundef %0, ptr noalias noundef %1)
+// CHECK-LOAD: call void @__captured_stmt(
+// CHECK-LOAD: define internal {{.*}}void @__captured_stmt(
+// CHECK-LOAD: store i32 {{.*}}, ptr @s,
+// CHECK-LOAD-NEXT: ret void
+// CHECK-LOAD-NEXT: }
+
 // CHECK-LABEL: @main
 // CHECK-LOAD-LABEL: @main
 int main(void) {

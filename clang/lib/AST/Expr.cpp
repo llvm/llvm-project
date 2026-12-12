@@ -927,7 +927,7 @@ std::string PredefinedExpr::ComputeName(PredefinedIdentKind IK,
         const Decl *D = Decl::castFromDeclContext(DC);
         return ComputeName(IK, D);
       }
-    llvm_unreachable("CapturedDecl not inside a function or method");
+    return ComputeName(IK, CD->getASTContext().getTranslationUnitDecl());
   }
   if (const ObjCMethodDecl *MD = dyn_cast<ObjCMethodDecl>(CurrentDecl)) {
     SmallString<256> Name;

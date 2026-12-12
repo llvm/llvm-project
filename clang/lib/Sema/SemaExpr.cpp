@@ -20077,13 +20077,19 @@ static bool isVariableAlreadyCapturedInScopeInfo(CapturingScopeInfo *CSI,
 
 // Only block literals, captured statements, and lambda expressions can
 // capture; other scopes don't work.
-static DeclContext *getParentOfCapturingContextOrNull(DeclContext *DC,
-                                                      ValueDecl *Var,
-                                                      SourceLocation Loc,
-                                                      const bool Diagnose,
-                                                      Sema &S) {
-  if (isa<BlockDecl>(DC) || isa<CapturedDecl>(DC) || isLambdaCallOperator(DC))
-    return getLambdaAwareParentOfDeclContext(DC);
+static DeclContext *
+getParentOfCapturingContextOrNull(DeclContext *DC, ValueDecl *Var,
+                                  DeclContext *VarDC, SourceLocation Loc,
+                                  const bool Diagnose, Sema &S) {
+  if (isa<BlockDecl>(DC) || isa<CapturedDecl>(DC) || isLambdaCallOperator(DC)) {
+    DeclContext *ParentDC = getLambdaAwareParentOfDeclContext(DC);
+    if (isa<CapturedDecl>(DC)) {
+      while (ParentDC && !ParentDC->Equals(VarDC) &&
+             (ParentDC->isRequiresExprBody() || ParentDC->isExpansionStmt()))
+        ParentDC = ParentDC->getParent();
+    }
+    return ParentDC;
+  }
 
   VarDecl *Underlying = Var->getPotentiallyDecomposedVarDecl();
   if (Underlying) {
@@ -20553,7 +20559,8 @@ bool Sema::tryCaptureVariable(
   DeclContext *DC = CurContext;
 
   // Skip past RequiresExprBodys because they don't constitute function scopes.
-  while (DC->isRequiresExprBody() || DC->isExpansionStmt())
+  while ((DC->isRequiresExprBody() || DC->isExpansionStmt()) &&
+         !DC->Equals(VarDC))
     DC = DC->getParent();
 
   // tryCaptureVariable is called every time a DeclRef is formed,
@@ -20566,7 +20573,8 @@ bool Sema::tryCaptureVariable(
   // Exception: Function parameters are not tied to the function's DeclContext
   // until we enter the function definition. Capturing them anyway would result
   // in an out-of-bounds error while traversing DC and its parents.
-  if (isa<ParmVarDecl>(Var) && !VarDC->isFunctionOrMethod())
+  if (isa<ParmVarDecl>(Var) && !VarDC->isFunctionOrMethod() &&
+      !(VarDC->isRequiresExprBody() && isa<CapturedDecl>(DC)))
     return true;
 
   const auto *VD = dyn_cast<VarDecl>(Var);
@@ -20596,6 +20604,8 @@ bool Sema::tryCaptureVariable(
            "FunctionScopes.");
     while (FSIndex != MaxFunctionScopesIndex) {
       DC = getLambdaAwareParentOfDeclContext(DC);
+      while (DC && (DC->isRequiresExprBody() || DC->isExpansionStmt()))
+        DC = DC->getParent();
       --FSIndex;
     }
   }
@@ -20651,7 +20661,7 @@ bool Sema::tryCaptureVariable(
     DeclContext *ParentDC =
         !IsInScopeDeclarationContext
             ? DC->getParent()
-            : getParentOfCapturingContextOrNull(DC, Var, ExprLoc,
+            : getParentOfCapturingContextOrNull(DC, Var, VarDC, ExprLoc,
                                                 BuildAndDiagnose, *this);
     // We need to check for the parent *first* because, if we *have*
     // private-captured a global variable, we need to recursively capture it in
