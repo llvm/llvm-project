@@ -70,24 +70,19 @@ private:
   }
 
   /// Maintains internal nodes in the tree.
-  SpecificBumpPtrAllocator<SuffixTreeInternalNode> InternalNodeAllocator;
-  /// Maintains leaf nodes in the tree.
-  SpecificBumpPtrAllocator<SuffixTreeLeafNode> LeafNodeAllocator;
+  SpecificBumpPtrAllocator<SuffixTreeNode> InternalNodeAllocator;
 
   /// The root of the suffix tree.
   ///
   /// The root represents the empty string. It is maintained by the
   /// \p NodeAllocator like every other node in the tree.
-  SuffixTreeInternalNode *Root = nullptr;
-
-  /// The end index of each leaf in the tree.
-  unsigned LeafEndIdx = SuffixTreeNode::EmptyIdx;
+  SuffixTreeNode *Root = nullptr;
 
   /// Helper struct which keeps track of the next insertion point in
   /// Ukkonen's algorithm.
   struct ActiveState {
     /// The next node to insert at.
-    SuffixTreeInternalNode *Node = nullptr;
+    SuffixTreeNode *Node = nullptr;
 
     /// The index of the first character in the substring currently being added.
     unsigned Idx = SuffixTreeNode::EmptyIdx;
@@ -100,15 +95,12 @@ private:
   /// construction algorithm.
   ActiveState Active;
 
-  /// Allocate a leaf node and add it to the tree.
+  /// Add a leaf node to the tree.
   ///
   /// \param Parent The parent of this node.
-  /// \param StartIdx The start index of this node's associated string.
+  /// \param StartIdx The start index of the leaf's incoming edge.
   /// \param Edge The label on the edge leaving \p Parent to this node.
-  ///
-  /// \returns A pointer to the allocated leaf node.
-  SuffixTreeNode *insertLeaf(SuffixTreeInternalNode &Parent, unsigned StartIdx,
-                             unsigned Edge);
+  void insertLeaf(SuffixTreeNode &Parent, unsigned StartIdx, unsigned Edge);
 
   /// Allocate an internal node and add it to the tree.
   ///
@@ -118,14 +110,13 @@ private:
   /// \param Edge The label on the edge leaving \p Parent to this node.
   ///
   /// \returns A pointer to the allocated internal node.
-  SuffixTreeInternalNode *insertInternalNode(SuffixTreeInternalNode *Parent,
-                                             unsigned StartIdx, unsigned EndIdx,
-                                             unsigned Edge);
+  SuffixTreeNode *insertInternalNode(SuffixTreeNode *Parent, unsigned StartIdx,
+                                     unsigned EndIdx, unsigned Edge);
 
   /// Allocate the root node and add it to the tree.
   ///
   /// \returns A pointer to the root.
-  SuffixTreeInternalNode *insertRoot();
+  SuffixTreeNode *insertRoot();
 
   /// Construct the suffix tree for the prefix of the input ending at
   /// \p EndIdx.
@@ -143,17 +134,11 @@ private:
   /// this step.
   unsigned extend(unsigned EndIdx, unsigned SuffixesToAdd);
 
-  /// This vector contains all leaf nodes of this suffix tree. These leaf nodes
-  /// are identified using post-order depth-first traversal, so that the order
-  /// of these leaf nodes in the vector matches the order of the leaves in the
-  /// tree from left to right if one were to draw the tree on paper.
-  std::vector<SuffixTreeLeafNode *> LeafNodes;
+  /// Only leaf suffix indices are needed, so store them directly.
+  /// The leaves of each subtree occupy a contiguous range in this vector.
+  std::vector<unsigned> LeafNodes;
 
-  /// Perform a post-order depth-first traversal of the tree and perform two
-  /// tasks during the traversal. The first is to populate LeafNodes, adding
-  /// nodes in order of the traversal. The second is to keep track of the leaf
-  /// descendants of every internal node by assigning values to LeftLeafIndex
-  /// and RightLefIndex fields of SuffixTreeNode for all internal nodes.
+  /// Populate LeafNodes and record the leaf ranges for internal nodes.
   void setLeafNodes();
 
 public:
@@ -178,10 +163,10 @@ public:
     RepeatedSubstring RS;
 
     /// The nodes left to visit.
-    SmallVector<SuffixTreeInternalNode *> InternalNodesToVisit;
+    SmallVector<SuffixTreeNode *> InternalNodesToVisit;
 
-    /// Vector of leaf nodes of the suffix tree.
-    const std::vector<SuffixTreeLeafNode *> &LeafNodes;
+    /// Suffix indices of the leaves in the tree.
+    const std::vector<unsigned> &LeafNodes;
 
     /// Whether to consider leaf descendants or only leaf children.
     bool OutlinerLeafDescendants = !LeafNodes.empty();
@@ -211,9 +196,8 @@ public:
       return !(*this == Other);
     }
 
-    RepeatedSubstringIterator(
-        SuffixTreeInternalNode *N,
-        const std::vector<SuffixTreeLeafNode *> &LeafNodes = {})
+    RepeatedSubstringIterator(SuffixTreeNode *N,
+                              const std::vector<unsigned> &LeafNodes = {})
         : N(N), LeafNodes(LeafNodes) {
       // Do we have a non-null node?
       if (!N)
