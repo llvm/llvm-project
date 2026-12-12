@@ -981,27 +981,12 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
   // caller's stack is passed only when the struct size is smaller than (and
   // equal to) 8 bytes. If not, no address will be passed into callee and
   // callee return the result directly through R0/R1.
-  auto NextSingleReg = [] (const TargetRegisterClass &RC, unsigned Reg) {
-    switch (RC.getID()) {
-    case Hexagon::IntRegsRegClassID:
-      return Reg - Hexagon::R0 + 1;
-    case Hexagon::DoubleRegsRegClassID:
-      return (Reg - Hexagon::D0 + 1) * 2;
-    case Hexagon::HvxVRRegClassID:
-      return Reg - Hexagon::V0 + 1;
-    case Hexagon::HvxWRRegClassID:
-      return (Reg - Hexagon::W0 + 1) * 2;
-    case Hexagon::HlxLRRegClassID:
-      return Reg - Hexagon::L0 + 1;
-    case Hexagon::HlxLLRRegClassID:
-      return (Reg - Hexagon::LL0 + 1) * 2;
-    }
-    llvm_unreachable("Unexpected register class");
-  };
-
+  static const MCPhysReg ArgRegs[] = {Hexagon::R0, Hexagon::R1, Hexagon::R2,
+                                      Hexagon::R3, Hexagon::R4, Hexagon::R5};
   auto &HFL = const_cast<HexagonFrameLowering&>(*Subtarget.getFrameLowering());
   auto &HMFI = *MF.getInfo<HexagonMachineFunctionInfo>();
-  HFL.FirstVarArgSavedReg = 0;
+  // Registers reserved by CC_SkipOdd are not free for variadic arguments.
+  HFL.FirstVarArgSavedReg = CCInfo.getFirstUnallocated(ArgRegs);
   HMFI.setFirstNamedArgFrameIndex(-int(MFI.getNumFixedObjects()));
 
   for (unsigned i = 0, e = ArgLocs.size(); i != e; ++i) {
@@ -1047,7 +1032,6 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
       }
       InVals.push_back(Copy);
       MRI.addLiveIn(VA.getLocReg(), VReg);
-      HFL.FirstVarArgSavedReg = NextSingleReg(*RC, VA.getLocReg());
     } else {
       assert(VA.isMemLoc() && "Argument should be passed in memory");
 
@@ -1105,7 +1089,7 @@ SDValue HexagonTargetLowering::LowerFormalArguments(
     if (RegSaveAreaSizePlusPadding > 0) {
       // The offset to saved register area should be 8 byte aligned.
       int RegAreaStart = HEXAGON_LRFP_SIZE + CCInfo.getStackSize();
-      if (!(RegAreaStart % 8))
+      if (RegAreaStart % 8)
         RegAreaStart = (RegAreaStart + 7) & -8;
 
       int RegSaveAreaFrameIndex =
