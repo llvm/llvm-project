@@ -48,16 +48,17 @@ static constexpr llvm::StringLiteral kPrefetchDistanceAttr =
 
 /// Reads and removes the `xegpu.prefetch_distance` attribute of `op`.
 /// Returns `fallback` if the attribute is absent, and emits an error if it is
-/// not an i64.
+/// not a non-negative i64.
 static FailureOr<int64_t> consumePrefetchDistance(Operation *op,
                                                   int64_t fallback = 0) {
   Attribute attr = op->getAttr(kPrefetchDistanceAttr);
   if (!attr)
     return fallback;
   auto distance = dyn_cast<IntegerAttr>(attr);
-  if (!distance || !distance.getType().isSignlessInteger(64))
+  if (!distance || !distance.getType().isSignlessInteger(64) ||
+      distance.getInt() < 0)
     return op->emitError() << "expected " << kPrefetchDistanceAttr
-                           << " to be an i64";
+                           << " to be a non-negative i64";
   op->removeAttr(kPrefetchDistanceAttr);
   return distance.getInt();
 }
@@ -181,6 +182,11 @@ static bool analyzeLoad(scf::ForOp forOp, xegpu::LoadNdOp load,
   collectIVs(load.getOffsets());
   for (Operation *op : slice)
     collectIVs(op->getOperands());
+  // A tile that does not move with the loop is in cache after the first load.
+  if (ivs.empty()) {
+    LLVM_DEBUG(DBGS() << "skip, offsets are loop invariant: " << load << "\n");
+    return false;
+  }
 
   cand.load = load;
   cand.desc = desc;
@@ -359,6 +365,16 @@ struct XeGPUInsertPrefetchPass final
     for (scf::ForOp forOp : loops)
       if (failed(insertPrefetches(forOp, dom)))
         return signalPassFailure();
+    // Distances on loads outside the direct body of an scf.for, e.g. inside an
+    // scf.if, are not consumed above.
+    getOperation()->walk([](xegpu::LoadNdOp load) {
+      if (!load->hasAttr(kPrefetchDistanceAttr))
+        return;
+      load->emitWarning() << kPrefetchDistanceAttr
+                          << " is ignored: the load is not directly in the "
+                             "body of an scf.for";
+      load->removeAttr(kPrefetchDistanceAttr);
+    });
   }
 };
 } // namespace

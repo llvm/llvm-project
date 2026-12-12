@@ -186,6 +186,27 @@ gpu.module @test {
 
 // -----
 
+// Offsets that do not depend on an induction variable read the same tile every
+// iteration, which is in cache after the first load.
+// CHECK-LABEL: gpu.func @negative_loop_invariant_offset
+// CHECK-NOT:     xegpu.prefetch_nd
+gpu.module @test {
+  gpu.func @negative_loop_invariant_offset(%src: memref<256x1024xf16>, %m: index, %n: index) kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
+    %c0 = arith.constant 0 : index
+    %c32 = arith.constant 32 : index
+    %c1024 = arith.constant 1024 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
+    scf.for %k = %c0 to %c1024 step %c32 {
+      %v = xegpu.load_nd %desc[0, 0] : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+      %w = xegpu.load_nd %desc[%m, %n] : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+      "test.use"(%v, %w) : (vector<32x32xf16>, vector<32x32xf16>) -> ()
+    } {xegpu.prefetch_distance = 1 : i64}
+    gpu.return
+  }
+}
+
+// -----
+
 // No 2D block prefetch covers the tile: 8-bit prefetches need 32-byte wide
 // blocks, and this tile is 16 bytes wide. Rank-one tiles are also unsupported.
 // CHECK-LABEL: gpu.func @negative_tile_too_narrow
@@ -227,14 +248,15 @@ gpu.module @test {
 
 // -----
 
-// A prefetch distance that is not an i64 is an error, on a load or on a loop.
+// A prefetch distance that is not a non-negative i64 is an error, on a load
+// or on a loop.
 gpu.module @test {
   gpu.func @invalid_load_distance(%src: memref<256x1024xf16>, %ub: index) kernel {
     %c0 = arith.constant 0 : index
     %c32 = arith.constant 32 : index
     %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
     scf.for %k = %c0 to %ub step %c32 {
-      // expected-error @below {{expected xegpu.prefetch_distance to be an i64}}
+      // expected-error @below {{expected xegpu.prefetch_distance to be a non-negative i64}}
       %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch_distance = "off"} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
     } {xegpu.prefetch_distance = 1 : i64}
     gpu.return
@@ -244,8 +266,47 @@ gpu.module @test {
 // -----
 
 func.func @invalid_loop_distance(%lb: index, %ub: index, %step: index) {
-  // expected-error @below {{expected xegpu.prefetch_distance to be an i64}}
+  // expected-error @below {{expected xegpu.prefetch_distance to be a non-negative i64}}
   scf.for %iv = %lb to %ub step %step {
   } {xegpu.prefetch_distance = 1 : ui64}
   return
+}
+
+// -----
+
+gpu.module @test {
+  gpu.func @negative_load_distance(%src: memref<256x1024xf16>, %ub: index) kernel {
+    %c0 = arith.constant 0 : index
+    %c32 = arith.constant 32 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
+    scf.for %k = %c0 to %ub step %c32 {
+      // expected-error @below {{expected xegpu.prefetch_distance to be a non-negative i64}}
+      %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch_distance = -1 : i64} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+    }
+    gpu.return
+  }
+}
+
+// -----
+
+// A distance on a load that is not directly in the loop body is ignored with a
+// warning, and the attribute is removed.
+// CHECK-LABEL: gpu.func @load_not_in_loop_body
+// CHECK-NOT:     xegpu.prefetch_nd
+// CHECK-NOT:     xegpu.prefetch_distance
+gpu.module @test {
+  gpu.func @load_not_in_loop_body(%src: memref<256x1024xf16>, %cond: i1) kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
+    %c0 = arith.constant 0 : index
+    %c32 = arith.constant 32 : index
+    %c1024 = arith.constant 1024 : index
+    %desc = xegpu.create_nd_tdesc %src : memref<256x1024xf16> -> !xegpu.tensor_desc<32x32xf16>
+    scf.for %k = %c0 to %c1024 step %c32 {
+      scf.if %cond {
+        // expected-warning @below {{xegpu.prefetch_distance is ignored: the load is not directly in the body of an scf.for}}
+        %v = xegpu.load_nd %desc[0, %k] {xegpu.prefetch_distance = 1 : i64} : !xegpu.tensor_desc<32x32xf16> -> vector<32x32xf16>
+        "test.use"(%v) : (vector<32x32xf16>) -> ()
+      }
+    }
+    gpu.return
+  }
 }
