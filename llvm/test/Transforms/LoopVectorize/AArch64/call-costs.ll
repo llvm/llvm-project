@@ -121,12 +121,12 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; VPLAN-NEXT:    [[TMP5:%.*]] = fcmp ugt <2 x double> [[REVERSE]], zeroinitializer
 ; VPLAN-NEXT:    [[TMP6:%.*]] = or <2 x i1> [[TMP4]], [[TMP5]]
 ; VPLAN-NEXT:    [[TMP7:%.*]] = xor <2 x i1> [[TMP6]], splat (i1 true)
+; VPLAN-NEXT:    [[TMP10:%.*]] = call <2 x double> @llvm.sqrt.v2f64(<2 x double> [[REVERSE]])
 ; VPLAN-NEXT:    [[TMP8:%.*]] = extractelement <2 x i1> [[TMP7]], i64 0
 ; VPLAN-NEXT:    br i1 [[TMP8]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; VPLAN:       [[PRED_STORE_IF]]:
 ; VPLAN-NEXT:    [[TMP9:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP1]]
-; VPLAN-NEXT:    [[TMP10:%.*]] = extractelement <2 x double> [[REVERSE]], i64 0
-; VPLAN-NEXT:    [[TMP11:%.*]] = call double @llvm.sqrt.f64(double [[TMP10]])
+; VPLAN-NEXT:    [[TMP11:%.*]] = extractelement <2 x double> [[TMP10]], i64 0
 ; VPLAN-NEXT:    store double [[TMP11]], ptr [[TMP9]], align 8
 ; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; VPLAN:       [[PRED_STORE_CONTINUE]]:
@@ -136,8 +136,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; VPLAN-NEXT:    [[TMP13:%.*]] = add i64 [[TMP0]], -1
 ; VPLAN-NEXT:    [[TMP14:%.*]] = add i64 [[TMP13]], -1
 ; VPLAN-NEXT:    [[TMP15:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP14]]
-; VPLAN-NEXT:    [[TMP16:%.*]] = extractelement <2 x double> [[REVERSE]], i64 1
-; VPLAN-NEXT:    [[TMP17:%.*]] = call double @llvm.sqrt.f64(double [[TMP16]])
+; VPLAN-NEXT:    [[TMP17:%.*]] = extractelement <2 x double> [[TMP10]], i64 1
 ; VPLAN-NEXT:    store double [[TMP17]], ptr [[TMP15]], align 8
 ; VPLAN-NEXT:    br label %[[PRED_STORE_CONTINUE2]]
 ; VPLAN:       [[PRED_STORE_CONTINUE2]]:
@@ -174,12 +173,13 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT-NEXT:    [[TMP10:%.*]] = or <2 x i1> [[TMP6]], [[TMP8]]
 ; DEFAULT-NEXT:    [[TMP11:%.*]] = xor <2 x i1> [[TMP9]], splat (i1 true)
 ; DEFAULT-NEXT:    [[TMP12:%.*]] = xor <2 x i1> [[TMP10]], splat (i1 true)
+; DEFAULT-NEXT:    [[TMP15:%.*]] = call <2 x double> @llvm.sqrt.v2f64(<2 x double> [[REVERSE]])
+; DEFAULT-NEXT:    [[TMP21:%.*]] = call <2 x double> @llvm.sqrt.v2f64(<2 x double> [[REVERSE2]])
 ; DEFAULT-NEXT:    [[TMP13:%.*]] = extractelement <2 x i1> [[TMP11]], i64 0
 ; DEFAULT-NEXT:    br i1 [[TMP13]], label %[[PRED_STORE_IF:.*]], label %[[PRED_STORE_CONTINUE:.*]]
 ; DEFAULT:       [[PRED_STORE_IF]]:
 ; DEFAULT-NEXT:    [[TMP14:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP1]]
-; DEFAULT-NEXT:    [[TMP15:%.*]] = extractelement <2 x double> [[REVERSE]], i64 0
-; DEFAULT-NEXT:    [[TMP16:%.*]] = call double @llvm.sqrt.f64(double [[TMP15]])
+; DEFAULT-NEXT:    [[TMP16:%.*]] = extractelement <2 x double> [[TMP15]], i64 0
 ; DEFAULT-NEXT:    store double [[TMP16]], ptr [[TMP14]], align 8
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE]]:
@@ -189,8 +189,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT-NEXT:    [[TMP18:%.*]] = add i64 [[TMP0]], -1
 ; DEFAULT-NEXT:    [[TMP19:%.*]] = add i64 [[TMP18]], -1
 ; DEFAULT-NEXT:    [[TMP20:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP19]]
-; DEFAULT-NEXT:    [[TMP21:%.*]] = extractelement <2 x double> [[REVERSE]], i64 1
-; DEFAULT-NEXT:    [[TMP22:%.*]] = call double @llvm.sqrt.f64(double [[TMP21]])
+; DEFAULT-NEXT:    [[TMP22:%.*]] = extractelement <2 x double> [[TMP15]], i64 1
 ; DEFAULT-NEXT:    store double [[TMP22]], ptr [[TMP20]], align 8
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE4]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE4]]:
@@ -200,8 +199,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT-NEXT:    [[TMP24:%.*]] = add i64 [[TMP0]], -2
 ; DEFAULT-NEXT:    [[TMP25:%.*]] = add i64 [[TMP24]], -1
 ; DEFAULT-NEXT:    [[TMP26:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP25]]
-; DEFAULT-NEXT:    [[TMP27:%.*]] = extractelement <2 x double> [[REVERSE2]], i64 0
-; DEFAULT-NEXT:    [[TMP28:%.*]] = call double @llvm.sqrt.f64(double [[TMP27]])
+; DEFAULT-NEXT:    [[TMP28:%.*]] = extractelement <2 x double> [[TMP21]], i64 0
 ; DEFAULT-NEXT:    store double [[TMP28]], ptr [[TMP26]], align 8
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE6]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE6]]:
@@ -211,8 +209,7 @@ define void @call_scalarized(ptr noalias %src, ptr noalias %dst) {
 ; DEFAULT-NEXT:    [[TMP30:%.*]] = add i64 [[TMP0]], -3
 ; DEFAULT-NEXT:    [[TMP31:%.*]] = add i64 [[TMP30]], -1
 ; DEFAULT-NEXT:    [[TMP32:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP31]]
-; DEFAULT-NEXT:    [[TMP33:%.*]] = extractelement <2 x double> [[REVERSE2]], i64 1
-; DEFAULT-NEXT:    [[TMP34:%.*]] = call double @llvm.sqrt.f64(double [[TMP33]])
+; DEFAULT-NEXT:    [[TMP34:%.*]] = extractelement <2 x double> [[TMP21]], i64 1
 ; DEFAULT-NEXT:    store double [[TMP34]], ptr [[TMP32]], align 8
 ; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE8]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE8]]:

@@ -256,10 +256,8 @@ define void @test_blend_feeding_replicated_store_2(ptr noalias %src, ptr %dst, i
 ;
 ; DEFAULT-LABEL: define void @test_blend_feeding_replicated_store_2(
 ; DEFAULT-SAME: ptr noalias [[SRC:%.*]], ptr [[DST:%.*]], i1 [[C_0:%.*]]) {
-; DEFAULT-NEXT:  [[ITER_CHECK:.*]]:
-; DEFAULT-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH:.*]], label %[[VECTOR_MAIN_LOOP_ITER_CHECK:.*]]
-; DEFAULT:       [[VECTOR_MAIN_LOOP_ITER_CHECK]]:
-; DEFAULT-NEXT:    br i1 false, label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH:.*]]
+; DEFAULT-NEXT:  [[VECTOR_MAIN_LOOP_ITER_CHECK:.*:]]
+; DEFAULT-NEXT:    br label %[[VECTOR_PH:.*]]
 ; DEFAULT:       [[VECTOR_PH]]:
 ; DEFAULT-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <16 x i1> poison, i1 [[C_0]], i64 0
 ; DEFAULT-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <16 x i1> [[BROADCAST_SPLATINSERT]], <16 x i1> poison, <16 x i32> zeroinitializer
@@ -419,71 +417,13 @@ define void @test_blend_feeding_replicated_store_2(ptr noalias %src, ptr %dst, i
 ; DEFAULT:       [[PRED_STORE_CONTINUE30]]:
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i32 [[INDEX]], 16
 ; DEFAULT-NEXT:    [[TMP69:%.*]] = icmp eq i32 [[INDEX_NEXT]], 96
-; DEFAULT-NEXT:    br i1 [[TMP69]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
-; DEFAULT:       [[MIDDLE_BLOCK]]:
-; DEFAULT-NEXT:    br i1 false, label %[[EXIT:.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
-; DEFAULT:       [[VEC_EPILOG_ITER_CHECK]]:
-; DEFAULT-NEXT:    br i1 false, label %[[VEC_EPILOG_SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF5:![0-9]+]]
-; DEFAULT:       [[VEC_EPILOG_PH]]:
-; DEFAULT-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i32 [ 96, %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_MAIN_LOOP_ITER_CHECK]] ]
-; DEFAULT-NEXT:    [[BROADCAST_SPLATINSERT31:%.*]] = insertelement <4 x i1> poison, i1 [[C_0]], i64 0
-; DEFAULT-NEXT:    [[BROADCAST_SPLAT32:%.*]] = shufflevector <4 x i1> [[BROADCAST_SPLATINSERT31]], <4 x i1> poison, <4 x i32> zeroinitializer
-; DEFAULT-NEXT:    [[TMP70:%.*]] = xor <4 x i1> [[BROADCAST_SPLAT32]], splat (i1 true)
-; DEFAULT-NEXT:    br label %[[VEC_EPILOG_VECTOR_BODY:.*]]
-; DEFAULT:       [[VEC_EPILOG_VECTOR_BODY]]:
-; DEFAULT-NEXT:    [[INDEX33:%.*]] = phi i32 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT44:%.*]], %[[PRED_STORE_CONTINUE43:.*]] ]
-; DEFAULT-NEXT:    [[TMP71:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[INDEX33]]
-; DEFAULT-NEXT:    [[WIDE_LOAD34:%.*]] = load <4 x i8>, ptr [[TMP71]], align 1
-; DEFAULT-NEXT:    [[TMP72:%.*]] = icmp eq <4 x i8> [[WIDE_LOAD34]], zeroinitializer
-; DEFAULT-NEXT:    [[TMP73:%.*]] = xor <4 x i1> [[TMP72]], splat (i1 true)
-; DEFAULT-NEXT:    [[TMP74:%.*]] = select <4 x i1> [[TMP73]], <4 x i1> [[TMP70]], <4 x i1> zeroinitializer
-; DEFAULT-NEXT:    [[TMP75:%.*]] = or <4 x i1> [[TMP74]], [[TMP72]]
-; DEFAULT-NEXT:    [[PREDPHI35:%.*]] = select <4 x i1> [[TMP72]], <4 x i8> splat (i8 1), <4 x i8> zeroinitializer
-; DEFAULT-NEXT:    [[TMP76:%.*]] = extractelement <4 x i1> [[TMP75]], i64 0
-; DEFAULT-NEXT:    br i1 [[TMP76]], label %[[PRED_STORE_IF36:.*]], label %[[PRED_STORE_CONTINUE37:.*]]
-; DEFAULT:       [[PRED_STORE_IF36]]:
-; DEFAULT-NEXT:    [[TMP77:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[INDEX33]]
-; DEFAULT-NEXT:    [[TMP78:%.*]] = extractelement <4 x i8> [[PREDPHI35]], i64 0
-; DEFAULT-NEXT:    store i8 [[TMP78]], ptr [[TMP77]], align 1
-; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE37]]
-; DEFAULT:       [[PRED_STORE_CONTINUE37]]:
-; DEFAULT-NEXT:    [[TMP79:%.*]] = extractelement <4 x i1> [[TMP75]], i64 1
-; DEFAULT-NEXT:    br i1 [[TMP79]], label %[[PRED_STORE_IF38:.*]], label %[[PRED_STORE_CONTINUE39:.*]]
-; DEFAULT:       [[PRED_STORE_IF38]]:
-; DEFAULT-NEXT:    [[TMP80:%.*]] = add i32 [[INDEX33]], 1
-; DEFAULT-NEXT:    [[TMP81:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP80]]
-; DEFAULT-NEXT:    [[TMP82:%.*]] = extractelement <4 x i8> [[PREDPHI35]], i64 1
-; DEFAULT-NEXT:    store i8 [[TMP82]], ptr [[TMP81]], align 1
-; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE39]]
-; DEFAULT:       [[PRED_STORE_CONTINUE39]]:
-; DEFAULT-NEXT:    [[TMP83:%.*]] = extractelement <4 x i1> [[TMP75]], i64 2
-; DEFAULT-NEXT:    br i1 [[TMP83]], label %[[PRED_STORE_IF40:.*]], label %[[PRED_STORE_CONTINUE41:.*]]
-; DEFAULT:       [[PRED_STORE_IF40]]:
-; DEFAULT-NEXT:    [[TMP84:%.*]] = add i32 [[INDEX33]], 2
-; DEFAULT-NEXT:    [[TMP85:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP84]]
-; DEFAULT-NEXT:    [[TMP86:%.*]] = extractelement <4 x i8> [[PREDPHI35]], i64 2
-; DEFAULT-NEXT:    store i8 [[TMP86]], ptr [[TMP85]], align 1
-; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE41]]
-; DEFAULT:       [[PRED_STORE_CONTINUE41]]:
-; DEFAULT-NEXT:    [[TMP87:%.*]] = extractelement <4 x i1> [[TMP75]], i64 3
-; DEFAULT-NEXT:    br i1 [[TMP87]], label %[[PRED_STORE_IF42:.*]], label %[[PRED_STORE_CONTINUE43]]
+; DEFAULT-NEXT:    br i1 [[TMP69]], label %[[PRED_STORE_IF42:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP4:![0-9]+]]
 ; DEFAULT:       [[PRED_STORE_IF42]]:
-; DEFAULT-NEXT:    [[TMP88:%.*]] = add i32 [[INDEX33]], 3
-; DEFAULT-NEXT:    [[TMP89:%.*]] = getelementptr inbounds i8, ptr [[DST]], i32 [[TMP88]]
-; DEFAULT-NEXT:    [[TMP90:%.*]] = extractelement <4 x i8> [[PREDPHI35]], i64 3
-; DEFAULT-NEXT:    store i8 [[TMP90]], ptr [[TMP89]], align 1
-; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE43]]
+; DEFAULT-NEXT:    br label %[[PRED_STORE_CONTINUE43:.*]]
 ; DEFAULT:       [[PRED_STORE_CONTINUE43]]:
-; DEFAULT-NEXT:    [[INDEX_NEXT44]] = add nuw i32 [[INDEX33]], 4
-; DEFAULT-NEXT:    [[TMP91:%.*]] = icmp eq i32 [[INDEX_NEXT44]], 100
-; DEFAULT-NEXT:    br i1 [[TMP91]], label %[[VEC_EPILOG_MIDDLE_BLOCK:.*]], label %[[VEC_EPILOG_VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
-; DEFAULT:       [[VEC_EPILOG_MIDDLE_BLOCK]]:
-; DEFAULT-NEXT:    br i1 true, label %[[EXIT]], label %[[VEC_EPILOG_SCALAR_PH]]
-; DEFAULT:       [[VEC_EPILOG_SCALAR_PH]]:
-; DEFAULT-NEXT:    [[BC_RESUME_VAL:%.*]] = phi i32 [ 100, %[[VEC_EPILOG_MIDDLE_BLOCK]] ], [ 96, %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[ITER_CHECK]] ]
 ; DEFAULT-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; DEFAULT:       [[LOOP_HEADER]]:
-; DEFAULT-NEXT:    [[IV:%.*]] = phi i32 [ [[BC_RESUME_VAL]], %[[VEC_EPILOG_SCALAR_PH]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; DEFAULT-NEXT:    [[IV:%.*]] = phi i32 [ 96, %[[PRED_STORE_CONTINUE43]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
 ; DEFAULT-NEXT:    [[GEP_SRC:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i32 [[IV]]
 ; DEFAULT-NEXT:    [[L:%.*]] = load i8, ptr [[GEP_SRC]], align 1
 ; DEFAULT-NEXT:    [[C_1:%.*]] = icmp eq i8 [[L]], 0
@@ -498,7 +438,7 @@ define void @test_blend_feeding_replicated_store_2(ptr noalias %src, ptr %dst, i
 ; DEFAULT:       [[LOOP_LATCH]]:
 ; DEFAULT-NEXT:    [[IV_NEXT]] = add i32 [[IV]], 1
 ; DEFAULT-NEXT:    [[EC:%.*]] = icmp eq i32 [[IV_NEXT]], 100
-; DEFAULT-NEXT:    br i1 [[EC]], label %[[EXIT]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP7:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[EC]], label %[[EXIT:.*]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP5:![0-9]+]]
 ; DEFAULT:       [[EXIT]]:
 ; DEFAULT-NEXT:    ret void
 ;
@@ -682,7 +622,7 @@ define void @only_first_lane_used(i1 %c, ptr noalias %p1, ptr noalias %p2, ptr n
 ; DEFAULT-NEXT:    store <4 x double> [[TMP4]], ptr [[TMP3]], align 8
 ; DEFAULT-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; DEFAULT-NEXT:    [[TMP5:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1024
-; DEFAULT-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP8:![0-9]+]]
+; DEFAULT-NEXT:    br i1 [[TMP5]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
 ; DEFAULT:       [[MIDDLE_BLOCK]]:
 ; DEFAULT-NEXT:    br label %[[EXIT:.*]]
 ; DEFAULT:       [[EXIT]]:

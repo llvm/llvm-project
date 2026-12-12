@@ -7,18 +7,14 @@
 define void @predicated_udiv_p25(ptr %a, i32 %n) {
 ; VPLAN-LABEL: 'predicated_udiv_p25'
 ; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6:%[0-9]+]]>
-; VPLAN:  Cost of 2.5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 4611686018427387903 (25%))
 ; VPLAN:  Cost of 0.5 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6]]>
-; VPLAN:  Cost of 2.5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 4611686018427387903 (25%))
 ; VPLAN:  Cost of 0.5 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ;
 ; DEFAULT-LABEL: 'predicated_udiv_p25'
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6:%[0-9]+]]>
-; DEFAULT:  Cost of 2.5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 4611686018427387903 (25%))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6]]>
-; DEFAULT:  Cost of 2.5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 4611686018427387903 (25%))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ;
 entry:
@@ -50,18 +46,14 @@ exit:
 define void @predicated_udiv_p12(ptr %a, i32 %n) {
 ; VPLAN-LABEL: 'predicated_udiv_p12'
 ; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6:%[0-9]+]]>
-; VPLAN:  Cost of 1.25 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 2305843009213693951 (12.5%))
 ; VPLAN:  Cost of 0.25 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6]]>
-; VPLAN:  Cost of 1.25 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 2305843009213693951 (12.5%))
 ; VPLAN:  Cost of 0.25 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ;
 ; DEFAULT-LABEL: 'predicated_udiv_p12'
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6:%[0-9]+]]>
-; DEFAULT:  Cost of 1.25 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 2305843009213693951 (12.5%))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6]]>
-; DEFAULT:  Cost of 1.25 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 2305843009213693951 (12.5%))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ;
 entry:
@@ -95,18 +87,14 @@ exit:
 define void @predicated_udiv_no_profile(ptr %a, i32 %n) {
 ; VPLAN-LABEL: 'predicated_udiv_no_profile'
 ; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6:%[0-9]+]]>
-; VPLAN:  Cost of 5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
 ; VPLAN:  Cost of 1 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6]]>
-; VPLAN:  Cost of 5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
 ; VPLAN:  Cost of 1 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ;
 ; DEFAULT-LABEL: 'predicated_udiv_no_profile'
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6:%[0-9]+]]>
-; DEFAULT:  Cost of 5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep>.1 = getelementptr inbounds ir<%a>, vp<[[VP6]]>
-; DEFAULT:  Cost of 5 for VF 2: REPLICATE ir<%d> = udiv ir<%val>, ir<7> (!vplan.execution.frequency 11529215046068469759 (62.5%, estimated))
 ; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%d>, ir<%gep>.1
 ;
 entry:
@@ -183,20 +171,16 @@ exit:
 
 define void @sunk_recipe_uses_region_probability(ptr noalias %a, ptr noalias %b, i32 %n, i32 %x) {
 ; VPLAN-LABEL: 'sunk_recipe_uses_region_probability'
-; VPLAN:  Cost of 2.5 for VF 2: REPLICATE ir<%rem> = srem ir<%val>, ir<%x>
-; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP6:%[0-9]+]]>
-; VPLAN:  Cost of 0.5 for VF 2: REPLICATE store ir<%rem>, ir<%gep.b>
-; VPLAN:  Cost of 2.5 for VF 2: REPLICATE ir<%rem> = srem ir<%val>, ir<%x>
-; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP6]]>
-; VPLAN:  Cost of 0.5 for VF 2: REPLICATE store ir<%rem>, ir<%gep.b>
+; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP7:%[0-9]+]]>
+; VPLAN:  Cost of 0.5 for VF 2: REPLICATE store vp<[[VP6:%[0-9]+]]>, ir<%gep.b>
+; VPLAN:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP7]]>
+; VPLAN:  Cost of 0.5 for VF 2: REPLICATE store vp<[[VP6]]>, ir<%gep.b>
 ;
 ; DEFAULT-LABEL: 'sunk_recipe_uses_region_probability'
-; DEFAULT:  Cost of 2.5 for VF 2: REPLICATE ir<%rem> = srem ir<%val>, ir<%x>
-; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP6:%[0-9]+]]>
-; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%rem>, ir<%gep.b>
-; DEFAULT:  Cost of 2.5 for VF 2: REPLICATE ir<%rem> = srem ir<%val>, ir<%x>
-; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP6]]>
-; DEFAULT:  Cost of 0 for VF 2: REPLICATE store ir<%rem>, ir<%gep.b>
+; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP7:%[0-9]+]]>
+; DEFAULT:  Cost of 0 for VF 2: REPLICATE store vp<[[VP6:%[0-9]+]]>, ir<%gep.b>
+; DEFAULT:  Cost of 0 for VF 2: REPLICATE ir<%gep.b> = getelementptr inbounds ir<%b>, vp<[[VP7]]>
+; DEFAULT:  Cost of 0 for VF 2: REPLICATE store vp<[[VP6]]>, ir<%gep.b>
 ;
 entry:
   br label %loop

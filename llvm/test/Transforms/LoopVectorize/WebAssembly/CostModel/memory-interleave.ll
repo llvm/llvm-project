@@ -536,22 +536,24 @@ define hidden void @four_shorts_interleave_op(ptr noalias nocapture noundef writ
 define hidden void @five_shorts(ptr noalias nocapture noundef writeonly %0, ptr nocapture noundef readonly %1, ptr nocapture noundef readonly %2, i32 noundef %3) {
 ; CHECK-LABEL: 'five_shorts'
 ; CHECK:  LV: Scalar loop costs: 24.
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%10> = load ir<%9>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%12> = load ir<%11>
+; CHECK:  Cost of 31 for VF 2: INTERLEAVE-GROUP with factor 5, ir<%9>
+; CHECK:    ir<%10> = load from index 0
+; CHECK:    ir<%16> = load from index 1
+; CHECK:    ir<%22> = load from index 2
+; CHECK:    ir<%28> = load from index 3
+; CHECK:    ir<%34> = load from index 4
+; CHECK:  Cost of 31 for VF 2: INTERLEAVE-GROUP with factor 5, ir<%11>
+; CHECK:    ir<%12> = load from index 0
+; CHECK:    ir<%18> = load from index 1
+; CHECK:    ir<%24> = load from index 2
+; CHECK:    ir<%30> = load from index 3
+; CHECK:    ir<%36> = load from index 4
 ; CHECK:  Cost of 6 for VF 2: REPLICATE store ir<%13>, ir<%14>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%16> = load ir<%15>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%18> = load ir<%17>
 ; CHECK:  Cost of 6 for VF 2: REPLICATE store ir<%19>, ir<%20>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%22> = load ir<%21>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%24> = load ir<%23>
 ; CHECK:  Cost of 6 for VF 2: REPLICATE store ir<%25>, ir<%26>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%28> = load ir<%27>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%30> = load ir<%29>
 ; CHECK:  Cost of 6 for VF 2: REPLICATE store ir<%31>, ir<%32>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%34> = load ir<%33>
-; CHECK:  Cost of 6 for VF 2: REPLICATE ir<%36> = load ir<%35>
 ; CHECK:  Cost of 6 for VF 2: REPLICATE store ir<%37>, ir<%38>
-; CHECK:  Cost for VF 2: 99 (Estimated cost per lane: 49.5)
+; CHECK:  Cost for VF 2: 101 (Estimated cost per lane: 50.5)
 ; CHECK:  Cost of 42 for VF 4: INTERLEAVE-GROUP with factor 5, ir<%9>
 ; CHECK:    ir<%10> = load from index 0
 ; CHECK:    ir<%16> = load from index 1
