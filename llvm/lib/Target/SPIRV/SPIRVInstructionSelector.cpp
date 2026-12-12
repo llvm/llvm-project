@@ -1103,9 +1103,20 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
     return selectPhi(ResVReg, I);
 
   case TargetOpcode::G_FPTOSI:
-    return selectUnOp(ResVReg, ResType, I, SPIRV::OpConvertFToS);
-  case TargetOpcode::G_FPTOUI:
-    return selectUnOp(ResVReg, ResType, I, SPIRV::OpConvertFToU);
+  case TargetOpcode::G_FPTOUI: {
+    if (!selectUnOp(ResVReg, ResType, I,
+                    Opcode == TargetOpcode::G_FPTOSI ? SPIRV::OpConvertFToS
+                                                     : SPIRV::OpConvertFToU))
+      return false;
+    // An out-of-range G_FPTOSI/G_FPTOUI is poison, but an out-of-range
+    // OpConvertFToS/OpConvertFToU is undefined behavior. SaturatedConversion
+    // defines the result for every input, which refines poison. It needs the
+    // Kernel capability.
+    if (STI.isKernel())
+      buildOpDecorate(ResVReg, I, TII, SPIRV::Decoration::SaturatedConversion,
+                      {});
+    return true;
+  }
 
   case TargetOpcode::G_FPTOSI_SAT:
     return selectUnOp(ResVReg, ResType, I, SPIRV::OpConvertFToS);
@@ -1141,6 +1152,10 @@ bool SPIRVInstructionSelector::spvSelect(Register ResVReg,
                    .addUse(GR.getSPIRVTypeID(ResType))
                    .addUse(regForLround);
     MIB.constrainAllUses(TII, TRI, RBI);
+    // A result that does not fit is a non-deterministic value; see G_FPTOSI.
+    if (STI.isKernel())
+      buildOpDecorate(ResVReg, I, TII, SPIRV::Decoration::SaturatedConversion,
+                      {});
     return true;
   }
   case TargetOpcode::G_STRICT_FMA:
