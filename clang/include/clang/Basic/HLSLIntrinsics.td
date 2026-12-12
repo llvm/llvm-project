@@ -111,6 +111,25 @@ class VaryingShape<HLSLType ty> : HLSLArgType, HLSLReturnType {
   HLSLType ElementType = ty;
 }
 
+// An out parameter whose type is the given argument type. For example,
+// OutParam<Varying> declares an out parameter of the varying type. Only valid
+// in argument positions.
+class OutParam<HLSLArgType ty> : HLSLArgType {
+  HLSLArgType Type = ty;
+}
+
+// An argument that is not used to deduce the length of long vectors. The length
+// is deduced from the other arguments, which must match their parameter types
+// exactly. This argument is then converted to its parameter type with that
+// length filled in, so its element type can differ. For example, with a length
+// of 8 deduced from the other arguments, a vector<int, 8> argument can be passed
+// for a vector<float, 8> parameter. It has no effect on overloads without a
+// template parameter for the length. Only valid in argument positions, and at
+// least one argument must be deduced.
+class NonDeduced<HLSLArgType ty> : HLSLArgType {
+  HLSLArgType Type = ty;
+}
+
 // A concrete vector type (e.g., VectorType<UIntTy, 4> -> uint4).
 // As an argument: the arg is always this vector type.
 // As a return type: always returns this vector type, ignoring argument shape.
@@ -1047,6 +1066,29 @@ If \a the return value is greater than or equal to 0 and less than 1.
 }];
   let VaryingTypes = [HalfTy, FloatTy];
   let VaryingLongVector = 1;
+}
+
+// Returns the mantissa of x and writes the exponent to exp.
+def hlsl_frexp : HLSLBuiltin<"frexp"> {
+  let Doc = [{
+\fn T frexp(T X, out T Exp)
+\brief Returns the absolute value of the mantissa and the exponent of the
+specified floating-point value.
+\param X The specified floating-point value.
+\param Exp The returned exponent of \a X.
+
+The returned mantissa is always positive, with a value in [0.5, 1), such that
+abs(X) = mantissa * 2^Exp. If X is 0, both the mantissa and the exponent are 0.
+}];
+  let DetailFunc = "frexp_impl";
+  let ParamNames = ["X", "Exp"];
+  let Args = [Varying, OutParam<NonDeduced<Varying>>];
+  let ReturnType = Varying;
+  let VaryingTypes = [FloatTy];
+  let VaryingScalar = 1;
+  let VaryingVecSizes = [2, 3, 4];
+  let VaryingLongVector = 1;
+  let VaryingMatDims = AllMatDims;
 }
 
 // Computes the sum of the absolute values of the partial derivatives.
