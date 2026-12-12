@@ -1,4 +1,5 @@
 ; RUN: mlir-translate -import-llvm -emit-expensive-warnings -split-input-file %s --verify-diagnostics | FileCheck %s
+; RUN: mlir-translate -import-llvm -mlir-to-llvmir -split-input-file %s | FileCheck %s --check-prefix=ROUNDTRIP
 
 ; CHECK: llvm.func internal @func_internal
 define internal void @func_internal() {
@@ -423,6 +424,30 @@ declare void @func_attr_denormal_fp_math_f32_preserve_sign() denormal_fpenv(floa
 ; CHECK-LABEL: @func_attr_mixed_denormal_modes
 ; CHECK: attributes {denormal_fpenv = #llvm.denormal_fpenv<default_output_mode = dynamic, default_input_mode = preservesign, float_output_mode = preservesign, float_input_mode = dynamic>}
 declare void @func_attr_mixed_denormal_modes() denormal_fpenv(dynamic|preservesign, float: preservesign|dynamic)
+
+; // -----
+
+; CHECK-LABEL: @func_attr_denormal_fp_math_f16_preserve_sign
+; CHECK-SAME: attributes {denormal_fpenv = #llvm.denormal_fpenv<default_output_mode = ieee, default_input_mode = ieee, float_output_mode = ieee, float_input_mode = ieee, half_output_mode = preservesign, half_input_mode = preservesign>}
+; ROUNDTRIP: declare void @func_attr_denormal_fp_math_f16_preserve_sign() #[[HALF:[0-9]+]]
+; ROUNDTRIP: attributes #[[HALF]] = { denormal_fpenv(half: preservesign) }
+declare void @func_attr_denormal_fp_math_f16_preserve_sign() denormal_fpenv(half: preservesign)
+
+; // -----
+
+; CHECK-LABEL: @func_attr_denormal_fp_math_f16_ieee_override
+; CHECK-SAME: attributes {denormal_fpenv = #llvm.denormal_fpenv<default_output_mode = preservesign, default_input_mode = preservesign, float_output_mode = preservesign, float_input_mode = preservesign, half_output_mode = ieee, half_input_mode = ieee>}
+; ROUNDTRIP: declare void @func_attr_denormal_fp_math_f16_ieee_override() #[[HALF_IEEE:[0-9]+]]
+; ROUNDTRIP: attributes #[[HALF_IEEE]] = { denormal_fpenv(preservesign, half: ieee) }
+declare void @func_attr_denormal_fp_math_f16_ieee_override() denormal_fpenv(preservesign, half: ieee)
+
+; // -----
+
+; CHECK-LABEL: @func_attr_three_denormal_modes
+; CHECK-SAME: attributes {denormal_fpenv = #llvm.denormal_fpenv<default_output_mode = dynamic, default_input_mode = positivezero, float_output_mode = preservesign, float_input_mode = dynamic, half_output_mode = ieee, half_input_mode = preservesign>}
+; ROUNDTRIP: declare void @func_attr_three_denormal_modes() #[[MIXED:[0-9]+]]
+; ROUNDTRIP: attributes #[[MIXED]] = { denormal_fpenv(dynamic|positivezero, half: ieee|preservesign, float: preservesign|dynamic) }
+declare void @func_attr_three_denormal_modes() denormal_fpenv(dynamic|positivezero, half: ieee|preservesign, float: preservesign|dynamic)
 
 ; // -----
 

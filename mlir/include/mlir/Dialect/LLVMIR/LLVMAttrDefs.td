@@ -1108,7 +1108,12 @@ def LLVM_DenormalFPEnvAttr : LLVM_Attr<"DenormalFPEnv", "denormal_fpenv"> {
   let parameters = (ins "DenormalModeKind":$default_output_mode,
                         "DenormalModeKind":$default_input_mode,
                         "DenormalModeKind":$float_output_mode,
-                        "DenormalModeKind":$float_input_mode);
+                        "DenormalModeKind":$float_input_mode,
+                        // Invalid half components inherit the default mode.
+                        DefaultValuedParameter<"DenormalModeKind",
+                            "DenormalModeKind::Invalid">:$half_output_mode,
+                        DefaultValuedParameter<"DenormalModeKind",
+                            "DenormalModeKind::Invalid">:$half_input_mode);
   let assemblyFormat = "`<` struct(params) `>`";
 }
 
