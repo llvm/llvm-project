@@ -626,40 +626,6 @@ define i32 @and_icmp_ne_non_zero(i64 %x, i64 %y) {
   ret i32 %6
 }
 
-; (czero_eqz y, c) -> y if c is known to be non-zero
-define i32 @select_cond_known_nonzero(i32 %x, i32 %y) {
-; RV32ZICOND-LABEL: select_cond_known_nonzero:
-; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    mv a0, a1
-; RV32ZICOND-NEXT:    ret
-;
-; RV64ZICOND-LABEL: select_cond_known_nonzero:
-; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    mv a0, a1
-; RV64ZICOND-NEXT:    ret
-  %or = or i32 %x, 1
-  %c = icmp ne i32 %or, 0
-  %res = select i1 %c, i32 %y, i32 0
-  ret i32 %res
-}
-
-; (czero_nez y, c) -> 0 if c is known to be non-zero
-define i32 @select_inv_cond_known_nonzero(i32 %x, i32 %y) {
-; RV32ZICOND-LABEL: select_inv_cond_known_nonzero:
-; RV32ZICOND:       # %bb.0:
-; RV32ZICOND-NEXT:    li a0, 0
-; RV32ZICOND-NEXT:    ret
-;
-; RV64ZICOND-LABEL: select_inv_cond_known_nonzero:
-; RV64ZICOND:       # %bb.0:
-; RV64ZICOND-NEXT:    li a0, 0
-; RV64ZICOND-NEXT:    ret
-  %or = or i32 %x, 1
-  %c = icmp eq i32 %or, 0
-  %res = select i1 %c, i32 %y, i32 0
-  ret i32 %res
-}
-
 ; (czero_eqz x, 0) -> 0. The expansion of clmul selects on every bit of %m, and
 ; only two of them can be set.
 define i32 @clmul_known_zero_bits(i32 %a, i32 %b) {
@@ -684,5 +650,31 @@ define i32 @clmul_known_zero_bits(i32 %a, i32 %b) {
 ; RV64ZICOND-NEXT:    ret
   %m = and i32 %b, 3
   %res = call i32 @llvm.clmul.i32(i32 %a, i32 %m)
+  ret i32 %res
+}
+
+; (czero_eqz x, 1) -> x. Bit 0 of %n is always set, so the expansion of clmul
+; selects on a constant for it.
+define i32 @clmul_known_one_bit(i32 %a, i32 %b) {
+; RV32ZICOND-LABEL: clmul_known_one_bit:
+; RV32ZICOND:       # %bb.0:
+; RV32ZICOND-NEXT:    andi a1, a1, 2
+; RV32ZICOND-NEXT:    addi a1, a1, 1
+; RV32ZICOND-NEXT:    slli a2, a0, 1
+; RV32ZICOND-NEXT:    andi a1, a1, 2
+; RV32ZICOND-NEXT:    czero.eqz a1, a2, a1
+; RV32ZICOND-NEXT:    xor a0, a0, a1
+; RV32ZICOND-NEXT:    ret
+;
+; RV64ZICOND-LABEL: clmul_known_one_bit:
+; RV64ZICOND:       # %bb.0:
+; RV64ZICOND-NEXT:    andi a1, a1, 2
+; RV64ZICOND-NEXT:    slliw a2, a0, 1
+; RV64ZICOND-NEXT:    czero.eqz a1, a2, a1
+; RV64ZICOND-NEXT:    xor a0, a0, a1
+; RV64ZICOND-NEXT:    ret
+  %m = and i32 %b, 2
+  %n = or i32 %m, 1
+  %res = call i32 @llvm.clmul.i32(i32 %a, i32 %n)
   ret i32 %res
 }
