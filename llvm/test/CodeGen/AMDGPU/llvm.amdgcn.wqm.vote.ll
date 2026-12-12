@@ -104,6 +104,7 @@ define amdgpu_ps float @kill(i32 %v0, i32 %v1) #1 {
 ; GFX8-NEXT:    exp null, off, off, off, off done vm
 ; GFX8-NEXT:    s_endpgm
 ; GFX8-NEXT:  .LBB3_3:
+; GFX8-NEXT:    ; return to shader part epilog
 ;
 ; GFX10-LABEL: kill:
 ; GFX10:       ; %bb.0: ; %main_body
@@ -122,6 +123,7 @@ define amdgpu_ps float @kill(i32 %v0, i32 %v1) #1 {
 ; GFX10-NEXT:    exp null, off, off, off, off done vm
 ; GFX10-NEXT:    s_endpgm
 ; GFX10-NEXT:  .LBB3_3:
+; GFX10-NEXT:    ; return to shader part epilog
 ;
 ; GFX11-LABEL: kill:
 ; GFX11:       ; %bb.0: ; %main_body
@@ -141,6 +143,7 @@ define amdgpu_ps float @kill(i32 %v0, i32 %v1) #1 {
 ; GFX11-NEXT:    exp mrt0, off, off, off, off done
 ; GFX11-NEXT:    s_endpgm
 ; GFX11-NEXT:  .LBB3_3:
+; GFX11-NEXT:    ; return to shader part epilog
 main_body:
   %c = icmp eq i32 %v0, %v1
   %w = call i1 @llvm.amdgcn.wqm.vote(i1 %c)

@@ -333,6 +333,7 @@ define amdgpu_ps i64 @s_urem_i64(i64 inreg %num, i64 inreg %den) {
 ; CHECK-NEXT:    s_mov_b32 s1, s0
 ; CHECK-NEXT:    s_branch .LBB1_3
 ; CHECK-NEXT:  .LBB1_3:
+; CHECK-NEXT:    ; return to shader part epilog
   %result = urem i64 %num, %den
   %cast = bitcast i64 %result to <2 x i32>
   %elt.0 = extractelement <2 x i32> %cast, i32 0

@@ -633,6 +633,7 @@ define amdgpu_ps i32 @si_pc_add_rel_offset_must_not_optimize() {
 ; CHECK-NEXT:    s_mov_b32 s0, 0
 ; CHECK-NEXT:    s_branch .LBB41_3
 ; CHECK-NEXT:  .LBB41_3:
+; CHECK-NEXT:    ; return to shader part epilog
   %cmp = icmp ne ptr addrspace(4) @1, null
   br i1 %cmp, label %endif, label %if
 

@@ -26,6 +26,7 @@ define amdgpu_ps float @else1(i32 %z, float %v) #0 {
 ; SI-NEXT:    s_or_b32 exec_lo, exec_lo, s0
 ; SI-NEXT:    s_branch .LBB0_5
 ; SI-NEXT:  .LBB0_5:
+; SI-NEXT:    ; return to shader part epilog
 main_body:
   %cc = icmp sgt i32 %z, 5
   br i1 %cc, label %if, label %else

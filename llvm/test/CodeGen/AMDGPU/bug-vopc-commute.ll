@@ -27,6 +27,7 @@ define amdgpu_vs float @main(i32 %v) {
 ; GFX6-NEXT:    s_branch .LBB0_7
 ; GFX6-NEXT:  .LBB0_6: ; %IF63
 ; GFX6-NEXT:  .LBB0_7:
+; GFX6-NEXT:    ; return to shader part epilog
 ;
 ; GFX8-LABEL: main:
 ; GFX8:       ; %bb.0: ; %main_body
@@ -49,6 +50,7 @@ define amdgpu_vs float @main(i32 %v) {
 ; GFX8-NEXT:    s_branch .LBB0_7
 ; GFX8-NEXT:  .LBB0_6: ; %IF63
 ; GFX8-NEXT:  .LBB0_7:
+; GFX8-NEXT:    ; return to shader part epilog
 main_body:
   %d1 = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) poison, i32 960, i32 0), !invariant.load !{}
   %d2 = call float @llvm.amdgcn.ptr.s.buffer.load.f32(ptr addrspace(8) poison, i32 976, i32 0), !invariant.load !{}
