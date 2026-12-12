@@ -8343,6 +8343,191 @@ void callWithLock(int n, Owner *arg, Mutex *(*fn)()) {
   with_lock(n, arg, fn); // expected-warning {{calling function 'with_lock' requires holding mutex 'g->gmu' exclusively}}
 }
 
+// In a template, an attribute on a function pointer may name the pointee's
+// parameters as well, also through nested declarators, on a parameter of
+// function type, and on a local variable. In each of these, the pointee's
+// parameter 'g' is at the same position as a parameter of the enclosing
+// function, which it must not be taken for.
+template <typename T>
+void callPointee(int n, void (*cb)(int, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu),
+                 void (*(*nested)(int, T *g))(int) EXCLUSIVE_LOCKS_REQUIRED(g->gmu),
+                 void fn(int, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu), T *arg) {
+  void (*local)(int, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu) = cb;
+  cb(n, arg);     // expected-warning {{calling function 'cb' requires holding mutex 'arg->gmu' exclusively}}
+  nested(n, arg); // expected-warning {{calling function 'nested' requires holding mutex 'arg->gmu' exclusively}}
+  fn(n, arg);     // expected-warning {{calling function 'fn' requires holding mutex 'arg->gmu' exclusively}}
+  local(n, arg);  // expected-warning {{calling function 'local' requires holding mutex 'arg->gmu' exclusively}}
+  arg->gmu.Lock();
+  cb(n, arg);
+  nested(n, arg);
+  fn(n, arg);
+  local(n, arg);
+  arg->gmu.Unlock();
+}
+template void callPointee<Owner>(int, void (*)(int, Owner *), void (*(*)(int, Owner *))(int), void (int, Owner *), Owner *); // expected-note {{in instantiation of function template specialization 'FunctionPointers::callPointee<FunctionPointers::Owner>' requested here}}
+
+template <typename T, typename... Ts>
+struct PointeeMembers {
+  void (*cb)(int, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu);
+  static void (*scb)(Ts *..., T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu);
+
+  void call(int n, T *arg, Ts *...ts) {
+    cb(n, arg);      // expected-warning {{calling function 'cb' requires holding mutex 'arg->gmu' exclusively}}
+    // FIXME: Reported twice, as for any attribute that the definition below
+    // inherits.
+    scb(ts..., arg); // expected-warning 2 {{calling function 'scb' requires holding mutex 'arg->gmu' exclusively}}
+  }
+};
+// The definition inherits the attribute, which names the declaration's 'g': by
+// position, whatever the definition names its parameters.
+template <typename T, typename... Ts>
+void (*PointeeMembers<T, Ts...>::scb)(Ts *...g, T *h) = nullptr;
+template struct PointeeMembers<Owner, int, long>; // expected-note {{in instantiation of member function 'FunctionPointers::PointeeMembers<FunctionPointers::Owner, int, long>::call' requested here}}
+
+// A definition whose type a typedef provides has no parameters of its own. The
+// declaration's are mapped instead, without diagnosing its type again.
+struct DeprecatedOwner : Owner {
+  typedef int Old __attribute__((deprecated)); // expected-note 2 {{has been explicitly marked deprecated here}}
+};
+template <typename T>
+struct PointeeTypedef {
+  typedef void (*Fn)(typename T::Old, T *); // expected-warning {{'Old' is deprecated}}
+  static void (*fn)(typename T::Old, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu); // expected-warning {{'Old' is deprecated}}
+
+  void call(T *arg) {
+    // FIXME: Reported twice, as above.
+    fn(0, arg); // expected-warning 2 {{calling function 'fn' requires holding mutex 'arg->gmu' exclusively}}
+  }
+};
+template <typename T>
+typename PointeeTypedef<T>::Fn PointeeTypedef<T>::fn = nullptr;
+template struct PointeeTypedef<DeprecatedOwner>; // expected-note {{in instantiation of template class 'FunctionPointers::PointeeTypedef<FunctionPointers::DeprecatedOwner>' requested here}} \
+                                                 // expected-note {{in instantiation of member function 'FunctionPointers::PointeeTypedef<FunctionPointers::DeprecatedOwner>::call' requested here}}
+
+// After a parameter pack, which expands to any number of parameters, also if an
+// outer instantiation has expanded it already.
+template <typename... Ts>
+struct PointeePack {
+  template <typename U>
+  static void call(void (*cb)(Ts *..., U *g, Owner *h) EXCLUSIVE_LOCKS_REQUIRED(g->gmu, h->gmu),
+                   U *arg, Owner *owner, Ts *...ts) {
+    cb(ts..., arg, owner); // expected-warning {{calling function 'cb' requires holding mutex 'arg->gmu' exclusively}} \
+                           // expected-warning {{calling function 'cb' requires holding mutex 'owner->gmu' exclusively}}
+  }
+};
+template void PointeePack<int, long>::call<Owner>(void (*)(int *, long *, Owner *, Owner *), Owner *, Owner *, int *, long *); // expected-note {{in instantiation of function template specialization 'FunctionPointers::PointeePack<int, long>::call<FunctionPointers::Owner>' requested here}}
+
+// On a declarator that is itself a pack expansion, which expands to any number
+// of prototypes, each with a parameter of its own.
+template <typename... Ts>
+void callPointeeExpansion(void (*...cbs)(Ts *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu), Ts *...args) {
+  using Expand = int[];
+  (void)Expand{(cbs(args), 0)...}; // expected-warning 2 {{calling function 'cbs' requires holding mutex 'args->gmu' exclusively}}
+}
+template void callPointeeExpansion<Owner, Owner>(void (*)(Owner *), void (*)(Owner *), Owner *, Owner *); // expected-note {{in instantiation of function template specialization 'FunctionPointers::callPointeeExpansion<FunctionPointers::Owner, FunctionPointers::Owner>' requested here}}
+
+// The types of local extern declarations need only be the same once they are
+// instantiated, so their parameters may be at other positions until then.
+extern void (*extern_cb)(Owner *a, Owner *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu);
+template <typename T, typename... Ts>
+void callPointeeLocalExterns(T *arg, Owner *owner, Ts *...ts) {
+  extern void (*extern_pack)(Ts *..., T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu);
+  extern_pack(ts..., arg); // expected-warning {{calling function 'extern_pack' requires holding mutex 'arg->gmu' exclusively}}
+  {
+    // FIXME: Reported twice, as above.
+    extern void (*extern_pack)(int *, long *, Owner *h);
+    extern_pack(nullptr, nullptr, owner); // expected-warning 2 {{calling function 'extern_pack' requires holding mutex 'owner->gmu' exclusively}}
+    extern void (*extern_cb)(T *b, T *);
+    extern_cb(owner, arg); // expected-warning 2 {{calling function 'extern_cb' requires holding mutex 'arg->gmu' exclusively}}
+  }
+  [](T *arg) {
+    // In a lambda's body, the parameters of a declaration in it stay mapped.
+    extern void (*extern_lambda)(int, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu);
+    extern void (*extern_lambda)(int, Owner *);
+    extern_lambda(0, arg); // expected-warning 2 {{calling function 'extern_lambda' requires holding mutex 'arg->gmu' exclusively}}
+    // The attribute can name none of them here, as they are of the prototype
+    // that the function returns.
+    extern void (*(*extern_none)())(T *) EXCLUSIVE_LOCKS_REQUIRED(mu);
+    extern void (*(*extern_none)())(Owner *);
+    // Those of a declaration outside of the lambda do not stay mapped.
+    extern void (*extern_pack)(int *, long *, Owner *);
+  }(arg);
+  // With an attribute that rewrites its type, the typedef provides a prototype
+  // whose parameters have no declarations.
+  typedef void Fn(T *);
+  extern void (*extern_typedef)(T *g) __attribute__((noreturn)) EXCLUSIVE_LOCKS_REQUIRED(g->gmu);
+  extern __attribute__((noreturn)) Fn *extern_typedef;
+  extern_typedef(arg); // expected-warning 2 {{calling function 'extern_typedef' requires holding mutex 'arg->gmu' exclusively}}
+}
+template void callPointeeLocalExterns<Owner, int, long>(Owner *, Owner *, int *, long *); // expected-note {{in instantiation of function template specialization 'FunctionPointers::callPointeeLocalExterns<FunctionPointers::Owner, int, long>' requested here}}
+
+// The parameters are mapped only for the attributes, which must not affect the
+// rest of the declaration: the initializer may name a label before the label is
+// declared, and the member of a local anonymous union is found again.
+template <typename T>
+void callPointeeLocals(T *arg) {
+  union {
+    void (*u)(T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu);
+    void *label_addr;
+  };
+  void (*local)(T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu) = reinterpret_cast<void (*)(T *)>(&&label);
+  label_addr = reinterpret_cast<void *>(local);
+  goto *label_addr;
+label:
+  u(arg);     // expected-warning {{calling function 'u' requires holding mutex 'arg->gmu' exclusively}}
+  local(arg); // expected-warning {{calling function 'local' requires holding mutex 'arg->gmu' exclusively}}
+}
+template void callPointeeLocals<Owner>(Owner *); // expected-note {{in instantiation of function template specialization 'FunctionPointers::callPointeeLocals<FunctionPointers::Owner>' requested here}}
+
+// A prototype elsewhere in the type or the initializer is not the declarator's,
+// and a pack expansion may instantiate its parameters any number of times.
+template <typename... As> constexpr int count(As...) { return sizeof...(As); }
+
+template <typename T, typename... Ts>
+void callPrototypePacks(void (*cb)(T *g, int (*)[1 + count(static_cast<void (*)(Ts *g)>(nullptr)...)]) EXCLUSIVE_LOCKS_REQUIRED(g->gmu),
+                        T *arg) {
+  void (*local)(T *g, int) EXCLUSIVE_LOCKS_REQUIRED(g->gmu) =
+      count(static_cast<void (*)(Ts *g)>(nullptr)...) ? nullptr : nullptr;
+  cb(arg, nullptr); // expected-warning {{calling function 'cb' requires holding mutex 'arg->gmu' exclusively}}
+  local(arg, 0);    // expected-warning {{calling function 'local' requires holding mutex 'arg->gmu' exclusively}}
+}
+template void callPrototypePacks<Owner, int, long>(void (*)(Owner *, int (*)[3]), Owner *); // expected-note {{in instantiation of function template specialization 'FunctionPointers::callPrototypePacks<FunctionPointers::Owner, int, long>' requested here}}
+
+#if defined(__x86_64__)
+// A type attribute that changes the type has the prototype substituted twice,
+// once for the type as written and once for the type it is equivalent to.
+template <typename T>
+void callPointeeTypeAttr(void (__attribute__((ms_abi)) *cb)(T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu), T *arg) {
+  cb(arg); // expected-warning {{calling function 'cb' requires holding mutex 'arg->gmu' exclusively}}
+}
+template void callPointeeTypeAttr<Owner>(void (__attribute__((ms_abi)) *)(Owner *), Owner *); // expected-note {{in instantiation of function template specialization 'FunctionPointers::callPointeeTypeAttr<FunctionPointers::Owner>' requested here}}
+#endif
+
+#ifdef __cpp_variable_templates
+template <typename T>
+void (*pointee_var)(int, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu) = nullptr;
+
+void callPointeeVar(int n, Owner *arg) {
+  pointee_var<Owner>(n, arg); // expected-warning {{calling function 'pointee_var<FunctionPointers::Owner>' requires holding mutex 'arg->gmu' exclusively}}
+}
+#endif
+
+#ifdef __cpp_inline_variables
+// A partial specialization of a member variable template is instantiated with
+// its class.
+template <typename T>
+struct PointeePartial {
+  template <typename U>
+  static inline void (*cb)(U, T *g) = nullptr;
+  template <typename U>
+  static inline void (*cb<U *>)(U *, T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu) = nullptr;
+};
+
+void callPointeePartial(int *p, Owner *arg) {
+  PointeePartial<Owner>::cb<int *>(p, arg); // expected-warning {{calling function 'cb<int *>' requires holding mutex 'arg->gmu' exclusively}}
+}
+#endif
+
 // Function references name a function to call just like function pointers do.
 void lock_impl(void) EXCLUSIVE_LOCK_FUNCTION(mu);
 void unlock_impl(void) UNLOCK_FUNCTION(mu);
@@ -8541,9 +8726,16 @@ template <typename T> struct CallbackOwnerLaterT {
       EXCLUSIVE_LOCKS_REQUIRED(mu) {
     cb(n);
   }
+  // Along with a parameter of the pointee and a later parameter.
+  void runPointee(void (*cb)(T *g) EXCLUSIVE_LOCKS_REQUIRED(g->gmu, later->gmu, mu),
+                  T *arg, T *later) {
+    cb(arg); // expected-warning {{calling function 'cb' requires holding mutex 'arg->gmu' exclusively}} \
+             // expected-warning {{calling function 'cb' requires holding mutex 'later->gmu' exclusively}} \
+             // expected-warning {{calling function 'cb' requires holding mutex 'mu' exclusively}}
+  }
   Mutex mu;
 };
-template struct CallbackOwnerLaterT<int>;
+template struct CallbackOwnerLaterT<Owner>; // expected-note {{in instantiation of member function 'FunctionPointers::CallbackOwnerLaterT<FunctionPointers::Owner>::runPointee' requested here}}
 
 // A later parameter shadows a global too.
 Mutex shadowedMu;
@@ -8562,6 +8754,9 @@ struct CallbackOwnerExplicit {
   void run(void (*cb)(T) EXCLUSIVE_LOCKS_REQUIRED(mu), T n) {
     cb(n); // expected-warning 2 {{calling function 'cb' requires holding mutex 'mu' exclusively}}
   }
+  // Substitution fails once the attribute of 'cb' has been deferred.
+  template <typename T>
+  void run(void (*cb)(T) EXCLUSIVE_LOCKS_REQUIRED(mu), typename T::None n);
 };
 void callExplicitFree(CallbackOwnerExplicit &o, void (*cb)(int)) {
   o.run<int>(cb, 0); // expected-note {{in instantiation of function template specialization 'FunctionPointers::CallbackOwnerExplicit::run<int>' requested here}}

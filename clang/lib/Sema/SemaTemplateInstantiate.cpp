@@ -1347,6 +1347,9 @@ namespace {
     Sema::LateInstantiatedAttrVec *FunctionParmAttrs = nullptr;
     LocalInstantiationScope *FunctionParmAttrScope = nullptr;
 
+    // If set, records how the parameters of its prototype are instantiated.
+    PrototypeParamMap *ProtoParams = nullptr;
+
     bool instantiateMissingDeclsToScopeForConcepts(Decl *D);
 
   public:
@@ -1370,6 +1373,8 @@ namespace {
       FunctionParmAttrs = Attrs;
       FunctionParmAttrScope = SemaRef.CurrentInstantiationScope;
     }
+
+    void setPrototypeParamMap(PrototypeParamMap *Map) { ProtoParams = Map; }
 
     void setEvaluateConstraints(bool B) {
       EvaluateConstraints = B;
@@ -2536,8 +2541,11 @@ QualType TemplateInstantiator::TransformFunctionProtoType(TypeLocBuilder &TLB,
   if (!Current || !Current->isLambdaOrBlock())
     Scope.emplace(SemaRef, /*CombineWithOuterScope=*/true);
 
-  return inherited::TransformFunctionProtoType(
+  QualType Result = inherited::TransformFunctionProtoType(
       TLB, TL, ThisContext, ThisTypeQuals, TransformExceptionSpec);
+  if (ProtoParams && !Result.isNull())
+    ProtoParams->noteSubstituted(TL, *SemaRef.CurrentInstantiationScope);
+  return Result;
 }
 
 ParmVarDecl *TemplateInstantiator::TransformFunctionTypeParam(
@@ -2579,25 +2587,25 @@ bool TemplateInstantiator::TransformFunctionTypeParams(
   bool Failed = inherited::TransformFunctionTypeParams(
       Loc, Params, ParamTypes, ParamInfos, PTypes, PVars, PInfos,
       LastParamTransformed);
-  // The attributes were deferred in this scope itself, so there is nothing to
-  // free on failure.
-  assert(
-      llvm::all_of(LateAttrs, [&](const Sema::LateInstantiatedAttribute &LA) {
-        return LA.Scope == Scope;
-      }));
-  if (Failed)
+  if (Failed) {
+    for (const Sema::LateInstantiatedAttribute &LA : LateAttrs)
+      LocalInstantiationScope::deleteScopes(LA.Scope, Scope);
     return true;
+  }
   // The parser parses the late-parsed attributes of a function's parameters in
   // the function's scope, once it is declared; see
   // Parser::ParseFunctionDeclarator. Defer them likewise, if asked to.
   const auto *It = llvm::find_if(Params, [](ParmVarDecl *P) { return P; });
   if (FunctionParmAttrs && It != Params.end() &&
       (*It)->getDeclContext() == FunctionOfParmAttrs) {
-    // The prototype's scope ends with its substitution, so keep a copy.
-    for (const Sema::LateInstantiatedAttribute &LA : LateAttrs)
+    // The prototype's scope ends with its substitution, so keep a copy, along
+    // with any scope of the attribute's own that extends it.
+    for (const Sema::LateInstantiatedAttribute &LA : LateAttrs) {
       FunctionParmAttrs->push_back(Sema::LateInstantiatedAttribute(
           LA.TmplAttr, LA.Scope->cloneScopes(FunctionParmAttrScope),
           LA.NewDecl));
+      LocalInstantiationScope::deleteScopes(LA.Scope, Scope);
+    }
     return false;
   }
   SemaRef.InstantiateLateAttrs(TemplateArgs, LateAttrs, Scope);
@@ -2991,19 +2999,22 @@ TemplateInstantiator::TransformNestedRequirement(
 TypeSourceInfo *Sema::SubstType(TypeSourceInfo *T,
                                 const MultiLevelTemplateArgumentList &Args,
                                 SourceLocation Loc, DeclarationName Entity,
-                                bool AllowDeducedTST) {
+                                bool AllowDeducedTST,
+                                PrototypeParamMap *ProtoParams) {
   if (!T->getType()->isInstantiationDependentType() &&
       !T->getType()->isVariablyModifiedType())
     return T;
 
   TemplateInstantiator Instantiator(*this, Args, Loc, Entity);
+  Instantiator.setPrototypeParamMap(ProtoParams);
   return AllowDeducedTST ? Instantiator.TransformTypeWithDeducedTST(T)
                          : Instantiator.TransformType(T);
 }
 
 TypeSourceInfo *Sema::SubstType(TypeLoc TL,
                                 const MultiLevelTemplateArgumentList &Args,
-                                SourceLocation Loc, DeclarationName Entity) {
+                                SourceLocation Loc, DeclarationName Entity,
+                                PrototypeParamMap *ProtoParams) {
   if (TL.getType().isNull())
     return nullptr;
 
@@ -3017,6 +3028,7 @@ TypeSourceInfo *Sema::SubstType(TypeLoc TL,
   }
 
   TemplateInstantiator Instantiator(*this, Args, Loc, Entity);
+  Instantiator.setPrototypeParamMap(ProtoParams);
   TypeLocBuilder TLB;
   TLB.reserve(TL.getFullDataSize());
   QualType Result = Instantiator.TransformType(TLB, TL);
@@ -3071,13 +3083,14 @@ TypeSourceInfo *Sema::SubstFunctionDeclType(
     TypeSourceInfo *T, const MultiLevelTemplateArgumentList &Args,
     SourceLocation Loc, DeclarationName Entity, CXXRecordDecl *ThisContext,
     Qualifiers ThisTypeQuals, bool EvaluateConstraints, const FunctionDecl *Fn,
-    LateInstantiatedAttrVec *ParamAttrs) {
+    LateInstantiatedAttrVec *ParamAttrs, PrototypeParamMap *ProtoParams) {
   if (!NeedsInstantiationAsFunctionType(T))
     return T;
 
   TemplateInstantiator Instantiator(*this, Args, Loc, Entity);
   Instantiator.setEvaluateConstraints(EvaluateConstraints);
   Instantiator.deferFunctionParmAttrs(Fn, ParamAttrs);
+  Instantiator.setPrototypeParamMap(ProtoParams);
 
   TypeLocBuilder TLB;
 
@@ -3268,14 +3281,16 @@ ParmVarDecl *Sema::SubstParmVarDecl(
     bool EvaluateConstraint, LateInstantiatedAttrVec *LateAttrs) {
   TypeSourceInfo *OldTSI = OldParm->getTypeSourceInfo();
   TypeSourceInfo *NewTSI = nullptr;
+  PrototypeParamMap ProtoParams(OldParm);
 
   TypeLoc OldTL = OldTSI->getTypeLoc();
   if (PackExpansionTypeLoc ExpansionTL = OldTL.getAs<PackExpansionTypeLoc>()) {
 
     // We have a function parameter pack. Substitute into the pattern of the
     // expansion.
-    NewTSI = SubstType(ExpansionTL.getPatternLoc(), TemplateArgs,
-                       OldParm->getLocation(), OldParm->getDeclName());
+    NewTSI =
+        SubstType(ExpansionTL.getPatternLoc(), TemplateArgs,
+                  OldParm->getLocation(), OldParm->getDeclName(), &ProtoParams);
     if (!NewTSI)
       return nullptr;
 
@@ -3297,7 +3312,8 @@ ParmVarDecl *Sema::SubstParmVarDecl(
     }
   } else {
     NewTSI = SubstType(OldTSI, TemplateArgs, OldParm->getLocation(),
-                       OldParm->getDeclName());
+                       OldParm->getDeclName(), /*AllowDeducedTST=*/false,
+                       &ProtoParams);
   }
 
   if (!NewTSI)
@@ -3381,7 +3397,7 @@ ParmVarDecl *Sema::SubstParmVarDecl(
                         OldParm->getFunctionScopeIndex() + indexAdjustment);
 
   InstantiateAttrs(TemplateArgs, OldParm, NewParm, LateAttrs,
-                   CurrentInstantiationScope);
+                   CurrentInstantiationScope, &ProtoParams);
 
   NewParm->deduceParmAddressSpace(Context);
 

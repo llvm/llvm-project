@@ -16,6 +16,7 @@
 #include "clang/AST/DeclVisitor.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
+#include "clang/AST/TypeLoc.h"
 #include "clang/Basic/LLVM.h"
 #include "clang/Sema/Sema.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -582,6 +583,50 @@ enum class TemplateSubstitutionKind : char {
 
     /// Determine whether this scope is for instantiating a lambda or block.
     bool isLambdaOrBlock() const { return InstantiatingLambdaOrBlock; }
+  };
+
+  /// Maps the parameters of the prototype in a declarator's type to their
+  /// instantiations, since the scope that maps them exists only while the
+  /// prototype is substituted. They may be needed later: in the declaration of
+  /// a function, and in the attributes of any declarator, such as 'h' in
+  /// 'void (*cb)(T *h) REQUIRES(h->mu)'.
+  class PrototypeParamMap {
+    FunctionProtoTypeLoc Proto;
+
+    /// A record of how a parameter is mapped: to one declaration, or to an
+    /// argument pack, which may be of one declaration as well.
+    struct MappedParam {
+      bool IsArgumentPack = false;
+      SmallVector<Decl *, 1> Decls;
+    };
+
+    /// How each parameter is mapped, once the prototype is substituted.
+    SmallVector<MappedParam, 4> Params;
+
+  public:
+    /// Create an empty map for the attributes of \p Tmpl, to be filled by the
+    /// substitution of its type (see Sema::SubstType).
+    explicit PrototypeParamMap(const DeclaratorDecl *Tmpl);
+
+    /// Create an empty map for \p Proto, to be filled by its substitution.
+    explicit PrototypeParamMap(FunctionProtoTypeLoc Proto) : Proto(Proto) {}
+
+    /// The prototype whose parameters are mapped. Null if there is none.
+    FunctionProtoTypeLoc getPrototype() const { return Proto; }
+
+    /// Whether the prototype has been substituted, or has no parameters to map.
+    bool isSubstituted() const { return Params.size() == Proto.getNumParams(); }
+
+    /// Note that \p TL has been substituted, with its parameters mapped in
+    /// \p Scope. Does nothing unless it is the prototype.
+    void noteSubstituted(FunctionProtoTypeLoc TL,
+                         LocalInstantiationScope &Scope);
+
+    /// Map \p Old in \p Scope, the parameters of the prototype or of that of
+    /// another declaration of the same type. If the prototype has not been
+    /// substituted, it is its own instantiation.
+    void mapParams(ArrayRef<ParmVarDecl *> Old,
+                   LocalInstantiationScope &Scope) const;
   };
 
   class TemplateDeclInstantiator

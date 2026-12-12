@@ -923,11 +923,177 @@ static void instantiateDependentOpenACCRoutineDeclAttr(
     Sema &S, const MultiLevelTemplateArgumentList &TemplateArgs,
     const OpenACCRoutineDeclAttr *OldAttr, const Decl *Old, Decl *New);
 
+/// The prototype whose parameters an attribute on a declarator of type \p TSI
+/// may name, such as 'h' in 'void (*cb)(T *h) REQUIRES(h->mu)'. Null if there
+/// is none, or if it was written elsewhere, as in a typedef.
+static FunctionProtoTypeLoc getPrototypeInScope(const TypeSourceInfo *TSI) {
+  if (TSI)
+    for (TypeLoc TL = TSI->getTypeLoc(); TL; TL = TL.getNextTypeLoc())
+      if (auto Proto = TL.getAs<FunctionProtoTypeLoc>())
+        // The parameters of a typedef have no ParmVarDecl if an attribute such
+        // as noreturn rewrites its type (see the FIXME in SubstFunctionType).
+        return llvm::is_contained(Proto.getParams(), nullptr)
+                   ? FunctionProtoTypeLoc()
+                   : Proto;
+  return {};
+}
+
+/// Whether an attribute of \p Tmpl may name a parameter of the prototype in
+/// the type of its declarator. Only a late-parsed attribute is parsed with
+/// those parameters in scope (see Parser::ParseLexedAttribute). A function's
+/// own are mapped with it.
+static bool mayNamePrototypeParams(const Decl *Tmpl) {
+  return isa<DeclaratorDecl>(Tmpl) && !isa<FunctionDecl>(Tmpl) &&
+         llvm::any_of(Tmpl->attrs(),
+                      [](const Attr *A) { return A->isLateParsed(); });
+}
+
+PrototypeParamMap::PrototypeParamMap(const DeclaratorDecl *Tmpl) {
+  if (mayNamePrototypeParams(Tmpl))
+    Proto = getPrototypeInScope(Tmpl->getTypeSourceInfo());
+}
+
+void PrototypeParamMap::noteSubstituted(FunctionProtoTypeLoc TL,
+                                        LocalInstantiationScope &Scope) {
+  if (!Proto || TL.getOpaqueData() != Proto.getOpaqueData())
+    return;
+  // An AttributedType, as for ms_abi, has the same prototype substituted again
+  // for its equivalent type. Its parameters are not those of the declarator.
+  if (isSubstituted())
+    return;
+  for (const ParmVarDecl *P : TL.getParams()) {
+    MappedParam &Mapped = Params.emplace_back();
+    auto *Inst = P ? Scope.getInstantiationOfIfExists(P) : nullptr;
+    if (!Inst)
+      continue;
+    if (auto *D = dyn_cast<Decl *>(*Inst)) {
+      Mapped.Decls.push_back(D);
+    } else {
+      Mapped.IsArgumentPack = true;
+      llvm::append_range(
+          Mapped.Decls,
+          *cast<LocalInstantiationScope::DeclArgumentPack *>(*Inst));
+    }
+  }
+}
+
+void PrototypeParamMap::mapParams(ArrayRef<ParmVarDecl *> Old,
+                                  LocalInstantiationScope &Scope) const {
+  if (!isSubstituted()) {
+    for (auto [OldParm, Parm] : llvm::zip_equal(Old, Proto.getParams()))
+      if (OldParm != Parm && !Scope.getInstantiationOfIfExists(OldParm))
+        Scope.InstantiatedLocal(OldParm, Parm);
+    return;
+  }
+  // In a lambda's body, the parameters remain mapped from the substitution.
+  for (auto [OldParm, Mapped] : llvm::zip_equal(Old, Params)) {
+    if (Scope.getInstantiationOfIfExists(OldParm))
+      continue;
+    if (!Mapped.IsArgumentPack) {
+      Scope.InstantiatedLocal(OldParm, Mapped.Decls.front());
+      continue;
+    }
+    Scope.MakeInstantiatedLocalArgPack(OldParm);
+    for (Decl *D : Mapped.Decls)
+      Scope.InstantiatedLocalPackArg(OldParm, cast<VarDecl>(D));
+  }
+}
+
+/// The late-parsed attributes of a declaration that may name a parameter that
+/// could not be mapped, because of an error that has been diagnosed.
+enum class UnmappedAttrs { None, Inherited, All };
+
+/// Map in \p Scope the parameters that the attributes of \p Tmpl may name to
+/// those of \p New, as \p ProtoParams recorded when the type was substituted.
+static UnmappedAttrs
+mapPrototypeParams(Sema &S, const MultiLevelTemplateArgumentList &TemplateArgs,
+                   const Decl *Tmpl, const Decl *New,
+                   const PrototypeParamMap *ProtoParams,
+                   LocalInstantiationScope &Scope) {
+  const auto *TmplDD = cast<DeclaratorDecl>(Tmpl);
+  // An invalid declarator may have lost its prototype, or the parameters of it,
+  // and an invalid instantiation may not have the type that was substituted.
+  auto IsInvalid = [](const Decl *D, const TypeSourceInfo *TSI) {
+    return D->isInvalidDecl() || (TSI && TSI->getType()->containsErrors());
+  };
+  TypeSourceInfo *TmplTSI = TmplDD->getTypeSourceInfo();
+  if (New->isInvalidDecl() || IsInvalid(Tmpl, TmplTSI))
+    return UnmappedAttrs::All;
+
+  assert((ProtoParams || !getPrototypeInScope(TmplTSI)) &&
+         "type substituted without recording the parameters of its prototype");
+  FunctionProtoTypeLoc Pattern;
+  if (ProtoParams && (Pattern = ProtoParams->getPrototype())) {
+    assert((ProtoParams->isSubstituted() ||
+            !TmplTSI->getType()->isInstantiationDependentType()) &&
+           "valid declaration whose type was not substituted");
+    ProtoParams->mapParams(Pattern.getParams(), Scope);
+  }
+  if (llvm::none_of(Tmpl->attrs(), [](const Attr *A) {
+        return A->isLateParsed() && A->isInherited();
+      }))
+    return UnmappedAttrs::None;
+
+  // An inherited attribute names the parameters of the redeclaration it was
+  // written on.
+  for (const Decl *R = Tmpl->getPreviousDecl(); R; R = R->getPreviousDecl()) {
+    const auto *RD = cast<DeclaratorDecl>(R);
+    TypeSourceInfo *TSI = RD->getTypeSourceInfo();
+    FunctionProtoTypeLoc Old = getPrototypeInScope(TSI);
+    if (!Old || llvm::none_of(R->attrs(), [](const Attr *A) {
+          return A->isLateParsed() && !A->isInherited();
+        }))
+      continue;
+    if (IsInvalid(R, TSI))
+      return UnmappedAttrs::Inherited;
+    // If that has the same type, its parameters map by position.
+    if (Pattern && S.Context.hasSameType(TSI->getType(), TmplTSI->getType())) {
+      ProtoParams->mapParams(Old.getParams(), Scope);
+      continue;
+    }
+    if (!TSI->getType()->isInstantiationDependentType())
+      continue;
+    // Do not substitute the type if there are no parameters to map, or if they
+    // remain mapped from when the redeclaration was itself instantiated, as in
+    // a lambda's body. All are mapped together, so check only the first.
+    if (!Old.getNumParams() ||
+        Scope.getInstantiationOfIfExists(Old.getParam(0)))
+      continue;
+    // Otherwise, the prototype of Tmpl was written elsewhere, as in a typedef,
+    // and has no parameters to map to, or a local extern declaration has a type
+    // that need only be the same once it is instantiated. Instantiate the
+    // parameters of the redeclaration. Its type was diagnosed when it was
+    // itself instantiated, so do not repeat that.
+    Sema::SFINAETrap Trap(S);
+    PrototypeParamMap RedeclParams(RD);
+    if (!S.SubstType(TSI, TemplateArgs, R->getLocation(), RD->getDeclName(),
+                     /*AllowDeducedTST=*/false, &RedeclParams) ||
+        Trap.hasErrorOccurred() || !RedeclParams.isSubstituted())
+      return UnmappedAttrs::Inherited;
+    RedeclParams.mapParams(Old.getParams(), Scope);
+  }
+  return UnmappedAttrs::None;
+}
+
 void Sema::InstantiateAttrs(const MultiLevelTemplateArgumentList &TemplateArgs,
                             const Decl *Tmpl, Decl *New,
                             LateInstantiatedAttrVec *LateAttrs,
-                            LocalInstantiationScope *OuterMostScope) {
+                            LocalInstantiationScope *OuterMostScope,
+                            const PrototypeParamMap *ProtoParams) {
+  std::optional<LocalInstantiationScope> ProtoScope;
+  UnmappedAttrs Unmapped = UnmappedAttrs::None;
+  if (mayNamePrototypeParams(Tmpl)) {
+    ProtoScope.emplace(*this, /*CombineWithOuterScope=*/true);
+    Unmapped = mapPrototypeParams(*this, TemplateArgs, Tmpl, New, ProtoParams,
+                                  *ProtoScope);
+  }
+
   for (const auto *TmplAttr : Tmpl->attrs()) {
+    if (TmplAttr->isLateParsed() &&
+        (Unmapped == UnmappedAttrs::All ||
+         (Unmapped == UnmappedAttrs::Inherited && TmplAttr->isInherited())))
+      continue;
+
     if (!isRelevantAttr(*this, New, TmplAttr))
       continue;
 
@@ -1815,9 +1981,10 @@ Decl *TemplateDeclInstantiator::VisitVarDecl(VarDecl *D,
                                              ArrayRef<BindingDecl*> *Bindings) {
 
   // Do substitution on the type of the declaration
+  PrototypeParamMap ProtoParams(D);
   TypeSourceInfo *TSI = SemaRef.SubstType(
       D->getTypeSourceInfo(), TemplateArgs, D->getTypeSpecStartLoc(),
-      D->getDeclName(), /*AllowDeducedTST*/ true);
+      D->getDeclName(), /*AllowDeducedTST*/ true, &ProtoParams);
   bool Invalid = false;
   if (!TSI) {
     if (!InstantiatingVarTemplate)
@@ -1848,6 +2015,9 @@ Decl *TemplateDeclInstantiator::VisitVarDecl(VarDecl *D,
                           D->getLocation(), D->getIdentifier(), TSI->getType(),
                           TSI, D->getStorageClass());
 
+  if (Invalid)
+    Var->setInvalidDecl();
+
   // In ARC, infer 'retaining' for variables of retainable type.
   if (SemaRef.getLangOpts().ObjCAutoRefCount &&
       SemaRef.ObjC().inferObjCARCLifetime(Var))
@@ -1861,7 +2031,8 @@ Decl *TemplateDeclInstantiator::VisitVarDecl(VarDecl *D,
     return nullptr;
 
   SemaRef.BuildVariableInstantiation(Var, D, TemplateArgs, LateAttrs, Owner,
-                                     StartingScope, InstantiatingVarTemplate);
+                                     StartingScope, InstantiatingVarTemplate,
+                                     /*PrevVTSD=*/nullptr, &ProtoParams);
   if (D->isNRVOVariable() && !Var->isInvalidDecl()) {
     QualType RT;
     if (auto *F = dyn_cast<FunctionDecl>(DC))
@@ -1899,9 +2070,6 @@ Decl *TemplateDeclInstantiator::VisitVarDecl(VarDecl *D,
   if (SemaRef.getLangOpts().OpenACC)
     SemaRef.OpenACC().ActOnVariableDeclarator(Var);
 
-  if (Invalid)
-    Var->setInvalidDecl();
-
   return Var;
 }
 
@@ -1915,11 +2083,13 @@ Decl *TemplateDeclInstantiator::VisitAccessSpecDecl(AccessSpecDecl *D) {
 
 Decl *TemplateDeclInstantiator::VisitFieldDecl(FieldDecl *D) {
   bool Invalid = false;
+  PrototypeParamMap ProtoParams(D);
   TypeSourceInfo *TSI = D->getTypeSourceInfo();
   if (TSI->getType()->isInstantiationDependentType() ||
       TSI->getType()->isVariablyModifiedType()) {
-    TSI = SemaRef.SubstType(TSI, TemplateArgs, D->getLocation(),
-                            D->getDeclName());
+    TSI =
+        SemaRef.SubstType(TSI, TemplateArgs, D->getLocation(), D->getDeclName(),
+                          /*AllowDeducedTST=*/false, &ProtoParams);
     if (!TSI) {
       TSI = D->getTypeSourceInfo();
       Invalid = true;
@@ -1964,13 +2134,14 @@ Decl *TemplateDeclInstantiator::VisitFieldDecl(FieldDecl *D) {
     return nullptr;
   }
 
-  SemaRef.InstantiateAttrs(TemplateArgs, D, Field, LateAttrs, StartingScope);
+  if (Invalid)
+    Field->setInvalidDecl();
+
+  SemaRef.InstantiateAttrs(TemplateArgs, D, Field, LateAttrs, StartingScope,
+                           &ProtoParams);
 
   if (Field->hasAttrs())
     SemaRef.CheckAlignasUnderalignment(Field);
-
-  if (Invalid)
-    Field->setInvalidDecl();
 
   if (!Field->getDeclName() || Field->isPlaceholderVar(SemaRef.getLangOpts())) {
     // Keep track of where this decl came from.
@@ -4997,9 +5168,11 @@ TemplateDeclInstantiator::VisitVarTemplateSpecializationDecl(
     VarTemplateSpecializationDecl *PrevDecl) {
 
   // Do substitution on the type of the declaration
+  PrototypeParamMap ProtoParams(D);
   TypeSourceInfo *TSI =
       SemaRef.SubstType(D->getTypeSourceInfo(), TemplateArgs,
-                        D->getTypeSpecStartLoc(), D->getDeclName());
+                        D->getTypeSpecStartLoc(), D->getDeclName(),
+                        /*AllowDeducedTST=*/false, &ProtoParams);
   if (!TSI)
     return nullptr;
 
@@ -5027,7 +5200,8 @@ TemplateDeclInstantiator::VisitVarTemplateSpecializationDecl(
     return nullptr;
 
   SemaRef.BuildVariableInstantiation(Var, D, TemplateArgs, LateAttrs, Owner,
-                                     StartingScope, false, PrevDecl);
+                                     StartingScope, false, PrevDecl,
+                                     &ProtoParams);
 
   return Var;
 }
@@ -5428,9 +5602,11 @@ TemplateDeclInstantiator::InstantiateVarTemplatePartialSpecialization(
                                              InstParams, InsertToken);
 
   // Do substitution on the type of the declaration
+  PrototypeParamMap ProtoParams(PartialSpec);
   TypeSourceInfo *TSI = SemaRef.SubstType(
       PartialSpec->getTypeSourceInfo(), TemplateArgs,
-      PartialSpec->getTypeSpecStartLoc(), PartialSpec->getDeclName());
+      PartialSpec->getTypeSpecStartLoc(), PartialSpec->getDeclName(),
+      /*AllowDeducedTST=*/false, &ProtoParams);
   if (!TSI)
     return nullptr;
 
@@ -5487,7 +5663,9 @@ TemplateDeclInstantiator::InstantiateVarTemplatePartialSpecialization(
   VarTemplate->AddPartialSpecialization(InstPartialSpec, /*InsertToken=*/{});
 
   SemaRef.BuildVariableInstantiation(InstPartialSpec, PartialSpec, TemplateArgs,
-                                     LateAttrs, Owner, StartingScope);
+                                     LateAttrs, Owner, StartingScope,
+                                     /*InstantiatingVarTemplate=*/false,
+                                     /*PrevVTSD=*/nullptr, &ProtoParams);
 
   return InstPartialSpec;
 }
@@ -5525,48 +5703,31 @@ TypeSourceInfo *TemplateDeclInstantiator::SubstFunctionType(
     ThisTypeQuals = Method->getFunctionObjectParameterType().getQualifiers();
   }
 
+  auto OldProtoLoc =
+      OldTInfo->getTypeLoc().IgnoreParens().getAs<FunctionProtoTypeLoc>();
+  PrototypeParamMap ProtoParams(OldProtoLoc);
   TypeSourceInfo *NewTInfo = SemaRef.SubstFunctionDeclType(
       OldTInfo, TemplateArgs, D->getTypeSpecStartLoc(), D->getDeclName(),
-      ThisContext, ThisTypeQuals, EvaluateConstraints, D, &ParamAttrs.Attrs);
+      ThisContext, ThisTypeQuals, EvaluateConstraints, D, &ParamAttrs.Attrs,
+      &ProtoParams);
   if (!NewTInfo)
     return nullptr;
 
-  TypeLoc OldTL = OldTInfo->getTypeLoc().IgnoreParens();
-  if (FunctionProtoTypeLoc OldProtoLoc = OldTL.getAs<FunctionProtoTypeLoc>()) {
+  if (OldProtoLoc) {
     if (NewTInfo != OldTInfo) {
       // Get parameters from the new type info.
       TypeLoc NewTL = NewTInfo->getTypeLoc().IgnoreParens();
       FunctionProtoTypeLoc NewProtoLoc = NewTL.castAs<FunctionProtoTypeLoc>();
-      unsigned NewIdx = 0;
-      for (unsigned OldIdx = 0, NumOldParams = OldProtoLoc.getNumParams();
-           OldIdx != NumOldParams; ++OldIdx) {
-        ParmVarDecl *OldParam = OldProtoLoc.getParam(OldIdx);
-        if (!OldParam)
-          return nullptr;
-
-        LocalInstantiationScope *Scope = SemaRef.CurrentInstantiationScope;
-
-        UnsignedOrNone NumArgumentsInExpansion = std::nullopt;
-        if (OldParam->isParameterPack())
-          NumArgumentsInExpansion =
-              SemaRef.getNumArgumentsInExpansion(OldParam->getType(),
-                                                 TemplateArgs);
-        if (!NumArgumentsInExpansion) {
-          // Simple case: normal parameter, or a parameter pack that's
-          // instantiated to a (still-dependent) parameter pack.
-          ParmVarDecl *NewParam = NewProtoLoc.getParam(NewIdx++);
-          Params.push_back(NewParam);
-          Scope->InstantiatedLocal(OldParam, NewParam);
-        } else {
-          // Parameter pack expansion: make the instantiation an argument pack.
-          Scope->MakeInstantiatedLocalArgPack(OldParam);
-          for (unsigned I = 0; I != *NumArgumentsInExpansion; ++I) {
-            ParmVarDecl *NewParam = NewProtoLoc.getParam(NewIdx++);
-            Params.push_back(NewParam);
-            Scope->InstantiatedLocalPackArg(OldParam, NewParam);
-          }
-        }
-      }
+      if (llvm::is_contained(OldProtoLoc.getParams(), nullptr))
+        return nullptr;
+      LocalInstantiationScope &Scope = *SemaRef.CurrentInstantiationScope;
+      assert(llvm::none_of(OldProtoLoc.getParams(),
+                           [&](const ParmVarDecl *P) {
+                             return Scope.getInstantiationOfIfExists(P);
+                           }) &&
+             "function's parameters are already mapped");
+      ProtoParams.mapParams(OldProtoLoc.getParams(), Scope);
+      llvm::append_range(Params, NewProtoLoc.getParams());
     } else {
       // The function type itself was not dependent and therefore no
       // substitution occurred. However, we still need to instantiate
@@ -6520,9 +6681,9 @@ void Sema::BuildVariableInstantiation(
     VarDecl *NewVar, VarDecl *OldVar,
     const MultiLevelTemplateArgumentList &TemplateArgs,
     LateInstantiatedAttrVec *LateAttrs, DeclContext *Owner,
-    LocalInstantiationScope *StartingScope,
-    bool InstantiatingVarTemplate,
-    VarTemplateSpecializationDecl *PrevDeclForVarTemplateSpecialization) {
+    LocalInstantiationScope *StartingScope, bool InstantiatingVarTemplate,
+    VarTemplateSpecializationDecl *PrevDeclForVarTemplateSpecialization,
+    const PrototypeParamMap *ProtoParams) {
   // Instantiating a partial specialization to produce a partial
   // specialization.
   bool InstantiatingVarTemplatePartialSpec =
@@ -6562,7 +6723,8 @@ void Sema::BuildVariableInstantiation(
     NewVar->setReferenced(OldVar->isReferenced());
   }
 
-  InstantiateAttrs(TemplateArgs, OldVar, NewVar, LateAttrs, StartingScope);
+  InstantiateAttrs(TemplateArgs, OldVar, NewVar, LateAttrs, StartingScope,
+                   ProtoParams);
 
   LookupResult Previous(
       *this, NewVar->getDeclName(), NewVar->getLocation(),
@@ -7333,10 +7495,17 @@ NamedDecl *Sema::FindInstantiatedDecl(SourceLocation Loc, NamedDecl *D,
   // it gets here, always has a FunctionOrMethod as its ParentDC??
   // For now:
   //  - as long as we have a ParmVarDecl whose parent is non-dependent and
-  //    whose type is not instantiation dependent, do nothing to the decl
+  //    whose type is not instantiation dependent, do nothing to the decl,
+  //    unless it is a parameter of no function and its prototype is mapped,
+  //    such as y above. A function's own parameter may be mapped as well, to a
+  //    copy for a constraint (see instantiateMissingDeclsToScopeForConcepts);
+  //    an evaluated reference must not be given that copy, since the copy is
+  //    not a parameter of the function it would be evaluated in.
   //  - otherwise find its instantiated decl.
   if (isa<ParmVarDecl>(D) && !ParentDependsOnArgs &&
-      !cast<ParmVarDecl>(D)->getType()->isInstantiationDependentType())
+      !cast<ParmVarDecl>(D)->getType()->isInstantiationDependentType() &&
+      !(ParentDC->isTranslationUnit() && CurrentInstantiationScope &&
+        CurrentInstantiationScope->getInstantiationOfIfExists(D)))
     return D;
   if (isa<ParmVarDecl>(D) || isa<NonTypeTemplateParmDecl>(D) ||
       isa<TemplateTypeParmDecl>(D) || isa<TemplateTemplateParmDecl>(D) ||
