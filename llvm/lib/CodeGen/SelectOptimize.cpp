@@ -1187,6 +1187,17 @@ static bool isSafeToSinkLoad(Instruction *LoadI, Instruction *SI) {
   return true;
 }
 
+static bool isSinkableInst(Instruction &I) {
+  // Only these instructions are hoistable/sinkable.
+  return (isa<LoadInst>(I) || isa<StoreInst>(I) || isa<CallInst>(I) ||
+          isa<FenceInst>(I) || isa<CastInst>(I) || isa<UnaryOperator>(I) ||
+          isa<BinaryOperator>(I) || isa<GetElementPtrInst>(I) ||
+          isa<CmpInst>(I) || isa<InsertElementInst>(I) ||
+          isa<ExtractElementInst>(I) || isa<ShuffleVectorInst>(I) ||
+          isa<ExtractValueInst>(I) || isa<InsertValueInst>(I) ||
+          isa<FreezeInst>(I));
+}
+
 // For a given source instruction, collect its backwards dependence slice
 // consisting of instructions exclusively computed for the purpose of producing
 // the operands of the source instruction. As an approximation
@@ -1214,8 +1225,7 @@ void SelectOptimizeImpl::getExclBackwardsSlice(Instruction *I,
     // Cannot soundly sink instructions with side-effects.
     // Terminator or phi instructions cannot be sunk.
     // Avoid sinking other select instructions (should be handled separetely).
-    if (ForSinking && (II->isTerminator() || II->mayHaveSideEffects() ||
-                       isa<SelectInst>(II) || isa<PHINode>(II)))
+    if (ForSinking && (!isSinkableInst(*II) || II->mayHaveSideEffects()))
       continue;
 
     // Select-like members of the group are replaced separately, and their
