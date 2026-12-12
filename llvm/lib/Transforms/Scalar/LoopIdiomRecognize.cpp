@@ -871,7 +871,8 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
     // Check if the load stride matches the store stride. The strides can have
     // different types when the pointers have different index widths, so
     // compare the values.
-    if (StoreStrideValue->getSExtValue() != LoadStrideValue->getSExtValue())
+    if (!APInt::isSameValue(*StoreStrideValue, *LoadStrideValue,
+                            /*SignedCompare=*/true))
       return false;
 
     SizeEv = SE->getConstant(Dest->getType(), SizeInBytes);
