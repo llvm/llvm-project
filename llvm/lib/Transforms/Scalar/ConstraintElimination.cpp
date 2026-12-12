@@ -250,13 +250,18 @@ struct StackEntry {
   unsigned NumIn;
   unsigned NumOut;
   bool IsSigned = false;
+  /// Set if the row comes from a decomposition that cancels a variable that
+  /// may be undef; it must not justify no-wrap flags.
+  bool DropFlagsMaybeUndef = false;
   /// Variables that can be removed from the system once the stack entry gets
   /// removed.
   SmallVector<Value *, 2> ValuesToRelease;
 
   StackEntry(unsigned NumIn, unsigned NumOut, bool IsSigned,
-             SmallVector<Value *, 2> ValuesToRelease)
+             SmallVector<Value *, 2> ValuesToRelease,
+             bool DropFlagsMaybeUndef = false)
       : NumIn(NumIn), NumOut(NumOut), IsSigned(IsSigned),
+        DropFlagsMaybeUndef(DropFlagsMaybeUndef),
         ValuesToRelease(std::move(ValuesToRelease)) {}
 };
 
@@ -267,6 +272,10 @@ struct ConstraintTy {
   unsigned NumVars = 0;
 
   bool IsSigned = false;
+
+  /// Set if a decomposition of the constraint cancels a variable that may be
+  /// undef; the constraint must not justify no-wrap flags.
+  bool DropFlagsMaybeUndef = false;
 
   ConstraintTy() = default;
 
@@ -306,6 +315,11 @@ struct DecompEntry {
 struct Decomposition {
   int64_t Offset = 0;
   SmallVector<DecompEntry, 3> Vars;
+  /// Set if combining decompositions cancelled a variable that may be undef.
+  /// Each use of such a variable may observe a different value, so for example
+  /// X - X need not be 0. Facts and compares can still use the decomposition,
+  /// but it must not justify poison-generating flags.
+  bool DropFlagsMaybeUndef = false;
 
   Decomposition(int64_t Offset) : Offset(Offset) {}
   Decomposition(Value *V) { Vars.emplace_back(1, V); }
@@ -323,6 +337,8 @@ struct Decomposition {
   [[nodiscard]] bool add(const Decomposition &Other) {
     if (add(Other.Offset))
       return true;
+    DropFlagsMaybeUndef |=
+        Other.DropFlagsMaybeUndef || cancelsMaybeUndef(Other);
     append_range(Vars, Other.Vars);
     return false;
   }
@@ -333,9 +349,17 @@ struct Decomposition {
     Decomposition Tmp = Other;
     if (Tmp.mul(-1))
       return true;
-    if (add(Tmp.Offset))
-      return true;
-    append_range(Vars, Tmp.Vars);
+    return add(Tmp);
+  }
+
+  /// Returns true if adding \p Other cancels a variable that may be undef.
+  bool cancelsMaybeUndef(const Decomposition &Other) const {
+    for (const DecompEntry &E : Vars)
+      for (const DecompEntry &OE : Other.Vars)
+        if (E.Variable == OE.Variable &&
+            (E.Coefficient > 0) != (OE.Coefficient > 0) &&
+            !isGuaranteedNotToBeUndef(E.Variable))
+          return true;
     return false;
   }
 
@@ -378,6 +402,11 @@ private:
 
   /// Current nesting depth of doesHold.
   unsigned DoesHoldDepth = 0;
+  /// See noteMaybeUndefCancel.
+  bool UsedMaybeUndefCancel = false;
+  /// Number of rows in the systems from facts whose decomposition cancels a
+  /// variable that may be undef.
+  unsigned NumFactsCancellingMaybeUndef = 0;
 
 public:
   DenseMap<DecomposeKey, Decomposition> &getDecomposeCache() {
@@ -425,6 +454,30 @@ public:
   }
 
   bool doesHold(CmpInst::Predicate Pred, Value *A, Value *B);
+
+  /// Records that the current query used a decomposition or compare that
+  /// cancels a variable that may be undef.
+  void noteMaybeUndefCancel() { UsedMaybeUndefCancel = true; }
+
+  void addFactCancellingMaybeUndef() { ++NumFactsCancellingMaybeUndef; }
+  void removeFactCancellingMaybeUndef() {
+    assert(NumFactsCancellingMaybeUndef && "no such fact in scope");
+    --NumFactsCancellingMaybeUndef;
+  }
+
+  /// Returns the result of \p Prove and sets \p UsedCancel if the proof may
+  /// rely on a variable that may be undef being cancelled: through a
+  /// decomposition or compare that cancels it, or a fact in scope built from
+  /// such a decomposition. Such a proof must not justify poison.
+  bool proveTrackingMaybeUndefCancel(function_ref<bool()> Prove,
+                                     bool &UsedCancel) {
+    bool Outer = UsedMaybeUndefCancel;
+    UsedMaybeUndefCancel = false;
+    bool Res = Prove();
+    UsedCancel = UsedMaybeUndefCancel || NumFactsCancellingMaybeUndef != 0;
+    UsedMaybeUndefCancel |= Outer;
+    return Res;
+  }
 
   /// Returns the result of \p Solve. If it does not return a value, retries
   /// after adding A == decompose(A) and B == decompose(B) to the system of \p
@@ -647,13 +700,15 @@ static bool isKnownNoWrap(Instruction::BinaryOps Opcode, Value *Op0, Value *Op1,
       return Info.doesHold(CmpInst::ICMP_UGE, Op0, Op1);
 
     if (auto Op1Sign = Info.getKnownSign(Op1, /*StrictlyNegative=*/false)) {
-      // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
-      if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
-        return true;
-
       // A signed sub of operands with the same sign cannot wrap. Only Op0 must
       // be strictly negative, as 0 - INT_MIN wraps but INT_MIN - 0 does not.
+      // Try this first, as it does not compare Op0 with Op1, which cancels the
+      // variables they share.
       if (Info.getKnownSign(Op0, /*StrictlyNegative=*/true) == Op1Sign)
+        return true;
+
+      // Op0 - Op1 does not wrap signed if 0 <=s Op1 <=s Op0.
+      if (!*Op1Sign && Info.doesHold(CmpInst::ICMP_SGE, Op0, Op1))
         return true;
     }
   }
@@ -1087,8 +1142,15 @@ ConstraintInfo::getConstraint(CmpInst::Predicate Pred, Value *Op0, Value *Op1,
   unsigned NumV2I = Value2Index.size();
   NewVariables.truncate(R.back().Id > NumV2I ? R.back().Id - NumV2I : 0);
 
-  return ConstraintTy(std::move(R), Value2Index.size() + NewVariables.size(),
-                      IsSigned, IsEq, IsNe);
+  ConstraintTy C(std::move(R), Value2Index.size() + NewVariables.size(),
+                 IsSigned, IsEq, IsNe);
+  C.DropFlagsMaybeUndef = ADec.DropFlagsMaybeUndef || BDec.DropFlagsMaybeUndef;
+  // The row is A - B, so comparing A with B also cancels the variables they
+  // share with the same sign. That relates two uses of each such variable.
+  Decomposition NegB = BDec;
+  if (C.DropFlagsMaybeUndef || NegB.mul(-1) || ADec.cancelsMaybeUndef(NegB))
+    noteMaybeUndefCancel();
+  return C;
 }
 
 ConstraintTy ConstraintInfo::getConstraintForSolving(CmpInst::Predicate Pred,
@@ -1776,13 +1838,21 @@ static bool canStrengthenFlags(Instruction *I) {
 static bool tryToStrengthenFlags(Instruction *I, ConstraintInfo &Info) {
   assert(canStrengthenFlags(I) && "not a candidate for flag strengthening");
 
+  // A flag is poison if it does not hold, so it must not rely on a cancelled
+  // variable that may be undef.
+  auto IsKnownNoWrap = [&](bool Signed) {
+    bool UsedCancel;
+    return Info.proveTrackingMaybeUndefCancel(
+               [&] { return isKnownNoWrap(I, Info, Signed); }, UsedCancel) &&
+           !UsedCancel;
+  };
   bool Changed = false;
-  if (!I->hasNoSignedWrap() && isKnownNoWrap(I, Info, /*Signed=*/true)) {
+  if (!I->hasNoSignedWrap() && IsKnownNoWrap(/*Signed=*/true)) {
     LLVM_DEBUG(dbgs() << "Adding nsw to " << *I << "\n");
     I->setHasNoSignedWrap();
     Changed = true;
   }
-  if (!I->hasNoUnsignedWrap() && isKnownNoWrap(I, Info, /*Signed=*/false)) {
+  if (!I->hasNoUnsignedWrap() && IsKnownNoWrap(/*Signed=*/false)) {
     LLVM_DEBUG(dbgs() << "Adding nuw to " << *I << "\n");
     I->setHasNoUnsignedWrap();
     Changed = true;
@@ -2182,9 +2252,11 @@ static RowTy getDecompositionLinkRow(Value *V, const ConstraintTy &C,
     return {};
 
   SmallVector<Value *> NewVariables;
+  Decomposition VDec = decompose(V, Info, C.IsSigned, DL);
+  if (VDec.DropFlagsMaybeUndef)
+    Info.noteMaybeUndefCancel();
   RowTy Row =
-      getRowForLessEqual(Decomposition(V), decompose(V, Info, C.IsSigned, DL),
-                         Value2Index, NewVariables);
+      getRowForLessEqual(Decomposition(V), VDec, Value2Index, NewVariables);
   return NewVariables.empty() ? Row : RowTy();
 }
 
@@ -2454,12 +2526,25 @@ static bool checkAndReplaceUSubSat(SaturatingInst *USub, ConstraintInfo &Info,
   // usub.sat(A, B) is A - B exactly when A >=u B.
   Value *A = USub->getLHS();
   Value *B = USub->getRHS();
-  if (!checkCondition(CmpInst::ICMP_UGE, A, B, USub, Info).value_or(false))
+  // If the proof relies on a cancelled variable that may be undef, A - B may
+  // wrap, so neither the sub nuw nor a plain sub is a valid replacement.
+  bool UsedCancel;
+  if (!Info.proveTrackingMaybeUndefCancel(
+          [&] {
+            return checkCondition(CmpInst::ICMP_UGE, A, B, USub, Info)
+                .value_or(false);
+          },
+          UsedCancel) ||
+      UsedCancel)
     return false;
+  bool IsNonNegative =
+      Info.proveTrackingMaybeUndefCancel(
+          [&] { return Info.isKnownNonNegative(A); }, UsedCancel) &&
+      !UsedCancel;
 
   IRBuilder<> Builder(USub);
   Value *Sub = Builder.CreateSub(A, B, "", /*HasNUW=*/true,
-                                 /*HasNSW=*/Info.isKnownNonNegative(A));
+                                 /*HasNSW=*/IsNonNegative);
   USub->replaceAllUsesWith(Sub);
   Sub->takeName(USub);
   ToRemove.push_back(USub);
@@ -2473,6 +2558,8 @@ removeEntryFromStack(const StackEntry &E, ConstraintInfo &Info,
                      SmallVectorImpl<StackEntry> &DFSInStack) {
   Info.getDecomposeCache().clear();
   Info.popLastConstraint(E.IsSigned);
+  if (E.DropFlagsMaybeUndef)
+    Info.removeFactCancellingMaybeUndef();
   // Remove variables in the system that went out of scope.
   auto &Mapping = Info.getValue2Index(E.IsSigned);
   for (Value *V : E.ValuesToRelease)
@@ -2650,8 +2737,10 @@ void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
     dbgs() << "\n";
   });
 
-  DFSInStack.emplace_back(NumIn, NumOut, R.IsSigned,
-                          std::move(ValuesToRelease));
+  DFSInStack.emplace_back(NumIn, NumOut, R.IsSigned, std::move(ValuesToRelease),
+                          R.DropFlagsMaybeUndef);
+  if (R.DropFlagsMaybeUndef)
+    addFactCancellingMaybeUndef();
 
   if (!R.IsSigned) {
     for (Value *V : NewVariables) {
@@ -2671,13 +2760,16 @@ void ConstraintInfo::addFactImpl(CmpInst::Predicate Pred, Value *A, Value *B,
     CSToUse.addRow(R.Coefficients, R.NumVars);
 
     DFSInStack.emplace_back(NumIn, NumOut, R.IsSigned,
-                            SmallVector<Value *, 2>());
+                            SmallVector<Value *, 2>(), R.DropFlagsMaybeUndef);
+    if (R.DropFlagsMaybeUndef)
+      addFactCancellingMaybeUndef();
   }
 }
 
 /// Replace the uses of \p II, which is known not to overflow, by the
-/// corresponding plain binary operation and a false overflow flag.
-static bool replaceOverflowUses(WithOverflowInst *II,
+/// corresponding plain binary operation and a false overflow flag. The binary
+/// operation gets the matching no-wrap flag if \p AddNoWrapFlag is set.
+static bool replaceOverflowUses(WithOverflowInst *II, bool AddNoWrapFlag,
                                 SmallVectorImpl<Instruction *> &ToRemove) {
   bool Changed = false;
   IRBuilder<> Builder(II->getIterator());
@@ -2686,10 +2778,10 @@ static bool replaceOverflowUses(WithOverflowInst *II,
   for (Instruction *I : make_early_inc_range(II->users())) {
     if (match(I, m_ExtractValue<0>(m_Value()))) {
       if (!Res)
-        Res = Builder.CreateNoWrapBinOp(II->getBinaryOp(), II->getLHS(),
-                                        II->getRHS(),
-                                        /*IsNUW=*/!II->isSigned(),
-                                        /*IsNSW=*/II->isSigned());
+        Res = Builder.CreateNoWrapBinOp(
+            II->getBinaryOp(), II->getLHS(), II->getRHS(),
+            /*IsNUW=*/AddNoWrapFlag && !II->isSigned(),
+            /*IsNSW=*/AddNoWrapFlag && II->isSigned());
       I->replaceAllUsesWith(Res);
       Changed = true;
     } else if (match(I, m_ExtractValue<1>(m_Value()))) {
@@ -2717,9 +2809,13 @@ static bool replaceOverflowUses(WithOverflowInst *II,
 static bool
 tryToSimplifyOverflowMath(WithOverflowInst *II, ConstraintInfo &Info,
                           SmallVectorImpl<Instruction *> &ToRemove) {
-  if (!isKnownNoWrap(II, Info, II->isSigned()))
+  // The overflow bit and the result are still replaced if the proof relies on
+  // a cancelled variable that may be undef, but the no-wrap flag is not added.
+  bool UsedCancel;
+  if (!Info.proveTrackingMaybeUndefCancel(
+          [&] { return isKnownNoWrap(II, Info, II->isSigned()); }, UsedCancel))
     return false;
-  return replaceOverflowUses(II, ToRemove);
+  return replaceOverflowUses(II, /*AddNoWrapFlag=*/!UsedCancel, ToRemove);
 }
 
 static bool eliminateConstraints(Function &F, DominatorTree &DT, LoopInfo &LI,
