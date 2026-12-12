@@ -4419,16 +4419,21 @@ InstructionCost VPReplicateRecipe::computeCost(ElementCount VF,
 
     SmallVector<const VPValue *> OpsToScalarize;
     Type *ResultTy = Type::getVoidTy(PtrTy->getContext());
-    // Set ResultTy and OpsToScalarize, if scalarization is needed. Currently we
-    // don't assign scalarization overhead in general, if the target prefers
-    // vectorized addressing or the loaded value is used as part of an address
-    // of another load or store.
+    // Set ResultTy and OpsToScalarize if scalarization is needed. Do not
+    // assign overhead when the loaded value is used as part of another
+    // load/store address.
     if (!UsedByLoadStoreAddress) {
       bool EfficientVectorLoadStore =
           Ctx.TTI.supportsEfficientVectorElementLoadStore();
-      if (!(IsLoad && !PreferVectorizedAddressing) &&
-          !(!IsLoad && EfficientVectorLoadStore))
-        append_range(OpsToScalarize, operands());
+      if (IsLoad) {
+        if (PreferVectorizedAddressing)
+          append_range(OpsToScalarize, operands());
+      } else if (!EfficientVectorLoadStore) {
+        // Targets that keep addresses scalar only need to extract the value.
+        OpsToScalarize.push_back(getOperand(0));
+        if (PreferVectorizedAddressing)
+          OpsToScalarize.push_back(PtrOp);
+      }
 
       if (!EfficientVectorLoadStore)
         ResultTy = this->getScalarType();

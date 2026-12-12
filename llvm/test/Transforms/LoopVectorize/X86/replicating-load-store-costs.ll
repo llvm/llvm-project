@@ -343,11 +343,125 @@ define void @test_store_loaded_value(ptr noalias %src, ptr noalias %dst, i32 %n)
 ; I64-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[N_EXT]], 4
 ; I64-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[SCALAR_PH:.*]], label %[[VECTOR_PH:.*]]
 ; I64:       [[VECTOR_PH]]:
+; I64-NEXT:    [[MIN_ITERS_CHECK1:%.*]] = icmp ult i64 [[N_EXT]], 16
+; I64-NEXT:    br i1 [[MIN_ITERS_CHECK1]], label %[[VEC_EPILOG_PH:.*]], label %[[VECTOR_PH1:.*]]
+; I64:       [[VECTOR_PH1]]:
+; I64-NEXT:    [[TMP81:%.*]] = and i64 [[N_EXT]], 15
+; I64-NEXT:    [[N_VEC1:%.*]] = sub i64 [[N_EXT]], [[TMP81]]
+; I64-NEXT:    br label %[[VECTOR_BODY1:.*]]
+; I64:       [[VECTOR_BODY1]]:
+; I64-NEXT:    [[INDEX1:%.*]] = phi i64 [ 0, %[[VECTOR_PH1]] ], [ [[INDEX_NEXT1:%.*]], %[[VECTOR_BODY1]] ]
+; I64-NEXT:    [[TMP82:%.*]] = add i64 [[INDEX1]], 1
+; I64-NEXT:    [[TMP83:%.*]] = add i64 [[INDEX1]], 2
+; I64-NEXT:    [[TMP84:%.*]] = add i64 [[INDEX1]], 3
+; I64-NEXT:    [[TMP85:%.*]] = add i64 [[INDEX1]], 4
+; I64-NEXT:    [[TMP86:%.*]] = add i64 [[INDEX1]], 5
+; I64-NEXT:    [[TMP87:%.*]] = add i64 [[INDEX1]], 6
+; I64-NEXT:    [[TMP88:%.*]] = add i64 [[INDEX1]], 7
+; I64-NEXT:    [[TMP89:%.*]] = add i64 [[INDEX1]], 8
+; I64-NEXT:    [[TMP90:%.*]] = add i64 [[INDEX1]], 9
+; I64-NEXT:    [[TMP91:%.*]] = add i64 [[INDEX1]], 10
+; I64-NEXT:    [[TMP92:%.*]] = add i64 [[INDEX1]], 11
+; I64-NEXT:    [[TMP93:%.*]] = add i64 [[INDEX1]], 12
+; I64-NEXT:    [[TMP94:%.*]] = add i64 [[INDEX1]], 13
+; I64-NEXT:    [[TMP95:%.*]] = add i64 [[INDEX1]], 14
+; I64-NEXT:    [[TMP96:%.*]] = add i64 [[INDEX1]], 15
+; I64-NEXT:    [[TMP97:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[INDEX1]]
+; I64-NEXT:    [[TMP98:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP82]]
+; I64-NEXT:    [[TMP99:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP83]]
+; I64-NEXT:    [[TMP100:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP84]]
+; I64-NEXT:    [[TMP20:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP85]]
+; I64-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP86]]
+; I64-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP87]]
+; I64-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP88]]
+; I64-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP89]]
+; I64-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP90]]
+; I64-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP91]]
+; I64-NEXT:    [[TMP27:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP92]]
+; I64-NEXT:    [[TMP28:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP93]]
+; I64-NEXT:    [[TMP29:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP94]]
+; I64-NEXT:    [[TMP30:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP95]]
+; I64-NEXT:    [[TMP31:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP96]]
+; I64-NEXT:    [[TMP32:%.*]] = load double, ptr [[TMP97]], align 8
+; I64-NEXT:    [[TMP33:%.*]] = load double, ptr [[TMP98]], align 8
+; I64-NEXT:    [[TMP34:%.*]] = load double, ptr [[TMP99]], align 8
+; I64-NEXT:    [[TMP35:%.*]] = load double, ptr [[TMP100]], align 8
+; I64-NEXT:    [[TMP36:%.*]] = load double, ptr [[TMP20]], align 8
+; I64-NEXT:    [[TMP37:%.*]] = load double, ptr [[TMP21]], align 8
+; I64-NEXT:    [[TMP38:%.*]] = load double, ptr [[TMP22]], align 8
+; I64-NEXT:    [[TMP39:%.*]] = load double, ptr [[TMP23]], align 8
+; I64-NEXT:    [[TMP40:%.*]] = load double, ptr [[TMP24]], align 8
+; I64-NEXT:    [[TMP41:%.*]] = load double, ptr [[TMP25]], align 8
+; I64-NEXT:    [[TMP42:%.*]] = load double, ptr [[TMP26]], align 8
+; I64-NEXT:    [[TMP43:%.*]] = load double, ptr [[TMP27]], align 8
+; I64-NEXT:    [[TMP44:%.*]] = load double, ptr [[TMP28]], align 8
+; I64-NEXT:    [[TMP45:%.*]] = load double, ptr [[TMP29]], align 8
+; I64-NEXT:    [[TMP46:%.*]] = load double, ptr [[TMP30]], align 8
+; I64-NEXT:    [[TMP47:%.*]] = load double, ptr [[TMP31]], align 8
+; I64-NEXT:    [[TMP48:%.*]] = shl i64 [[INDEX1]], 1
+; I64-NEXT:    [[TMP49:%.*]] = shl i64 [[TMP82]], 1
+; I64-NEXT:    [[TMP50:%.*]] = shl i64 [[TMP83]], 1
+; I64-NEXT:    [[TMP51:%.*]] = shl i64 [[TMP84]], 1
+; I64-NEXT:    [[TMP52:%.*]] = shl i64 [[TMP85]], 1
+; I64-NEXT:    [[TMP53:%.*]] = shl i64 [[TMP86]], 1
+; I64-NEXT:    [[TMP54:%.*]] = shl i64 [[TMP87]], 1
+; I64-NEXT:    [[TMP55:%.*]] = shl i64 [[TMP88]], 1
+; I64-NEXT:    [[TMP56:%.*]] = shl i64 [[TMP89]], 1
+; I64-NEXT:    [[TMP57:%.*]] = shl i64 [[TMP90]], 1
+; I64-NEXT:    [[TMP58:%.*]] = shl i64 [[TMP91]], 1
+; I64-NEXT:    [[TMP59:%.*]] = shl i64 [[TMP92]], 1
+; I64-NEXT:    [[TMP60:%.*]] = shl i64 [[TMP93]], 1
+; I64-NEXT:    [[TMP61:%.*]] = shl i64 [[TMP94]], 1
+; I64-NEXT:    [[TMP62:%.*]] = shl i64 [[TMP95]], 1
+; I64-NEXT:    [[TMP63:%.*]] = shl i64 [[TMP96]], 1
+; I64-NEXT:    [[TMP64:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP48]]
+; I64-NEXT:    [[TMP65:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP49]]
+; I64-NEXT:    [[TMP66:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP50]]
+; I64-NEXT:    [[TMP67:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP51]]
+; I64-NEXT:    [[TMP68:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP52]]
+; I64-NEXT:    [[TMP69:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP53]]
+; I64-NEXT:    [[TMP70:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP54]]
+; I64-NEXT:    [[TMP71:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP55]]
+; I64-NEXT:    [[TMP72:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP56]]
+; I64-NEXT:    [[TMP73:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP57]]
+; I64-NEXT:    [[TMP74:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP58]]
+; I64-NEXT:    [[TMP75:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP59]]
+; I64-NEXT:    [[TMP76:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP60]]
+; I64-NEXT:    [[TMP77:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP61]]
+; I64-NEXT:    [[TMP78:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP62]]
+; I64-NEXT:    [[TMP79:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP63]]
+; I64-NEXT:    store double [[TMP32]], ptr [[TMP64]], align 8
+; I64-NEXT:    store double [[TMP33]], ptr [[TMP65]], align 8
+; I64-NEXT:    store double [[TMP34]], ptr [[TMP66]], align 8
+; I64-NEXT:    store double [[TMP35]], ptr [[TMP67]], align 8
+; I64-NEXT:    store double [[TMP36]], ptr [[TMP68]], align 8
+; I64-NEXT:    store double [[TMP37]], ptr [[TMP69]], align 8
+; I64-NEXT:    store double [[TMP38]], ptr [[TMP70]], align 8
+; I64-NEXT:    store double [[TMP39]], ptr [[TMP71]], align 8
+; I64-NEXT:    store double [[TMP40]], ptr [[TMP72]], align 8
+; I64-NEXT:    store double [[TMP41]], ptr [[TMP73]], align 8
+; I64-NEXT:    store double [[TMP42]], ptr [[TMP74]], align 8
+; I64-NEXT:    store double [[TMP43]], ptr [[TMP75]], align 8
+; I64-NEXT:    store double [[TMP44]], ptr [[TMP76]], align 8
+; I64-NEXT:    store double [[TMP45]], ptr [[TMP77]], align 8
+; I64-NEXT:    store double [[TMP46]], ptr [[TMP78]], align 8
+; I64-NEXT:    store double [[TMP47]], ptr [[TMP79]], align 8
+; I64-NEXT:    [[INDEX_NEXT1]] = add nuw i64 [[INDEX1]], 16
+; I64-NEXT:    [[TMP80:%.*]] = icmp eq i64 [[INDEX_NEXT1]], [[N_VEC1]]
+; I64-NEXT:    br i1 [[TMP80]], label %[[MIDDLE_BLOCK1:.*]], label %[[VECTOR_BODY1]], !llvm.loop [[LOOP6:![0-9]+]]
+; I64:       [[MIDDLE_BLOCK1]]:
+; I64-NEXT:    [[CMP_N1:%.*]] = icmp eq i64 [[N_EXT]], [[N_VEC1]]
+; I64-NEXT:    br i1 [[CMP_N1]], [[EXIT_LOOPEXIT:label %.*]], label %[[VEC_EPILOG_ITER_CHECK:.*]]
+; I64:       [[VEC_EPILOG_ITER_CHECK]]:
+; I64-NEXT:    [[MIN_EPILOG_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP81]], 4
+; I64-NEXT:    br i1 [[MIN_EPILOG_ITERS_CHECK]], label %[[SCALAR_PH]], label %[[VEC_EPILOG_PH]], !prof [[PROF3]]
+; I64:       [[VEC_EPILOG_PH]]:
+; I64-NEXT:    [[VEC_EPILOG_RESUME_VAL:%.*]] = phi i64 [ [[N_VEC1]], %[[VEC_EPILOG_ITER_CHECK]] ], [ 0, %[[VECTOR_PH]] ]
 ; I64-NEXT:    [[N_MOD_VF:%.*]] = and i64 [[N_EXT]], 3
 ; I64-NEXT:    [[N_VEC:%.*]] = sub i64 [[N_EXT]], [[N_MOD_VF]]
 ; I64-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; I64:       [[VECTOR_BODY]]:
-; I64-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; I64-NEXT:    [[INDEX:%.*]] = phi i64 [ [[VEC_EPILOG_RESUME_VAL]], %[[VEC_EPILOG_PH]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY]] ]
 ; I64-NEXT:    [[TMP0:%.*]] = add i64 [[INDEX]], 1
 ; I64-NEXT:    [[TMP1:%.*]] = add i64 [[INDEX]], 2
 ; I64-NEXT:    [[TMP2:%.*]] = add i64 [[INDEX]], 3
@@ -373,10 +487,10 @@ define void @test_store_loaded_value(ptr noalias %src, ptr noalias %dst, i32 %n)
 ; I64-NEXT:    store double [[TMP10]], ptr [[TMP18]], align 8
 ; I64-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; I64-NEXT:    [[TMP19:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; I64-NEXT:    br i1 [[TMP19]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP6:![0-9]+]]
+; I64-NEXT:    br i1 [[TMP19]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP7:![0-9]+]]
 ; I64:       [[MIDDLE_BLOCK]]:
 ; I64-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[N_EXT]], [[N_VEC]]
-; I64-NEXT:    br i1 [[CMP_N]], [[EXIT_LOOPEXIT:label %.*]], label %[[SCALAR_PH]]
+; I64-NEXT:    br i1 [[CMP_N]], [[EXIT_LOOPEXIT]], label %[[SCALAR_PH]]
 ; I64:       [[SCALAR_PH]]:
 ;
 ; I32-LABEL: define void @test_store_loaded_value(
@@ -475,7 +589,7 @@ define double @test_load_used_by_other_load_scev(ptr %ptr.a, ptr %ptr.b, ptr %pt
 ; I64-NEXT:    [[INDEX:%.*]] = phi i64 [ 0, %[[VECTOR_BODY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY1]] ]
 ; I64-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 2
 ; I64-NEXT:    [[TMP3:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
-; I64-NEXT:    br i1 [[TMP3]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY1]], !llvm.loop [[LOOP8:![0-9]+]]
+; I64-NEXT:    br i1 [[TMP3]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY1]], !llvm.loop [[LOOP9:![0-9]+]]
 ; I64:       [[MIDDLE_BLOCK]]:
 ; I64-NEXT:    [[VECTOR_RECUR_EXTRACT:%.*]] = extractelement <2 x double> [[TMP2]], i64 1
 ; I64-NEXT:    br label %[[SCALAR_PH:.*]]
@@ -675,31 +789,125 @@ exit:
 define void @loaded_address_used_by_load_through_blend(i64 %start, ptr noalias %src, ptr noalias %src.2, ptr noalias %dst) #0 {
 ; I64-LABEL: define void @loaded_address_used_by_load_through_blend(
 ; I64-SAME: i64 [[START:%.*]], ptr noalias [[SRC:%.*]], ptr noalias [[SRC_2:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
-; I64-NEXT:  [[ENTRY:.*]]:
+; I64-NEXT:  [[ENTRY:.*:]]
+; I64-NEXT:    [[TMP0:%.*]] = call i64 @llvm.smin.i64(i64 [[START]], i64 100)
+; I64-NEXT:    [[TMP1:%.*]] = add i64 [[START]], 1
+; I64-NEXT:    [[TMP2:%.*]] = sub i64 [[TMP1]], [[TMP0]]
+; I64-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[TMP2]], 8
+; I64-NEXT:    br i1 [[MIN_ITERS_CHECK]], label %[[EXIT:.*]], label %[[VECTOR_PH:.*]]
+; I64:       [[VECTOR_PH]]:
+; I64-NEXT:    [[TMP3:%.*]] = and i64 [[TMP2]], 7
+; I64-NEXT:    [[N_VEC:%.*]] = sub i64 [[TMP2]], [[TMP3]]
+; I64-NEXT:    [[TMP4:%.*]] = sub i64 [[START]], [[N_VEC]]
+; I64-NEXT:    [[BROADCAST_SPLATINSERT:%.*]] = insertelement <8 x ptr> poison, ptr [[SRC_2]], i64 0
+; I64-NEXT:    [[BROADCAST_SPLAT:%.*]] = shufflevector <8 x ptr> [[BROADCAST_SPLATINSERT]], <8 x ptr> poison, <8 x i32> zeroinitializer
 ; I64-NEXT:    br label %[[LOOP_HEADER:.*]]
 ; I64:       [[LOOP_HEADER]]:
-; I64-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
-; I64-NEXT:    [[IV_2:%.*]] = phi i64 [ [[START]], %[[ENTRY]] ], [ [[IV_2_NEXT:%.*]], %[[LOOP_LATCH]] ]
+; I64-NEXT:    [[IV:%.*]] = phi i64 [ 0, %[[VECTOR_PH]] ], [ [[INDEX_NEXT:%.*]], %[[LOOP_HEADER]] ]
 ; I64-NEXT:    [[IV_1:%.*]] = add i64 [[IV]], 1
-; I64-NEXT:    [[GEP_SRC:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[IV_1]]
+; I64-NEXT:    [[TMP6:%.*]] = add i64 [[IV]], 2
+; I64-NEXT:    [[TMP7:%.*]] = add i64 [[IV]], 3
+; I64-NEXT:    [[TMP8:%.*]] = add i64 [[IV]], 4
+; I64-NEXT:    [[TMP9:%.*]] = add i64 [[IV]], 5
+; I64-NEXT:    [[TMP10:%.*]] = add i64 [[IV]], 6
+; I64-NEXT:    [[TMP11:%.*]] = add i64 [[IV]], 7
+; I64-NEXT:    [[TMP12:%.*]] = add i64 [[IV]], 1
+; I64-NEXT:    [[TMP13:%.*]] = add i64 [[IV_1]], 1
+; I64-NEXT:    [[TMP14:%.*]] = add i64 [[TMP6]], 1
+; I64-NEXT:    [[TMP15:%.*]] = add i64 [[TMP7]], 1
+; I64-NEXT:    [[TMP16:%.*]] = add i64 [[TMP8]], 1
+; I64-NEXT:    [[TMP17:%.*]] = add i64 [[TMP9]], 1
+; I64-NEXT:    [[TMP18:%.*]] = add i64 [[TMP10]], 1
+; I64-NEXT:    [[TMP19:%.*]] = add i64 [[TMP11]], 1
+; I64-NEXT:    [[GEP_SRC:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP12]]
+; I64-NEXT:    [[TMP21:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP13]]
+; I64-NEXT:    [[TMP22:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP14]]
+; I64-NEXT:    [[TMP23:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP15]]
+; I64-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP16]]
+; I64-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP17]]
+; I64-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP18]]
+; I64-NEXT:    [[TMP27:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP19]]
 ; I64-NEXT:    [[L_SRC:%.*]] = load float, ptr [[GEP_SRC]], align 4
-; I64-NEXT:    [[C:%.*]] = fcmp oeq float [[L_SRC]], 0.000000e+00
-; I64-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[LOOP_LATCH]]
-; I64:       [[THEN]]:
-; I64-NEXT:    [[IV_MUL:%.*]] = mul i64 [[IV_1]], [[START]]
+; I64-NEXT:    [[TMP29:%.*]] = load float, ptr [[TMP21]], align 4
+; I64-NEXT:    [[TMP30:%.*]] = load float, ptr [[TMP22]], align 4
+; I64-NEXT:    [[TMP31:%.*]] = load float, ptr [[TMP23]], align 4
+; I64-NEXT:    [[TMP32:%.*]] = load float, ptr [[TMP24]], align 4
+; I64-NEXT:    [[TMP33:%.*]] = load float, ptr [[TMP25]], align 4
+; I64-NEXT:    [[TMP34:%.*]] = load float, ptr [[TMP26]], align 4
+; I64-NEXT:    [[TMP35:%.*]] = load float, ptr [[TMP27]], align 4
+; I64-NEXT:    [[TMP36:%.*]] = insertelement <8 x float> poison, float [[L_SRC]], i64 0
+; I64-NEXT:    [[TMP37:%.*]] = insertelement <8 x float> [[TMP36]], float [[TMP29]], i64 1
+; I64-NEXT:    [[TMP38:%.*]] = insertelement <8 x float> [[TMP37]], float [[TMP30]], i64 2
+; I64-NEXT:    [[TMP39:%.*]] = insertelement <8 x float> [[TMP38]], float [[TMP31]], i64 3
+; I64-NEXT:    [[TMP40:%.*]] = insertelement <8 x float> [[TMP39]], float [[TMP32]], i64 4
+; I64-NEXT:    [[TMP41:%.*]] = insertelement <8 x float> [[TMP40]], float [[TMP33]], i64 5
+; I64-NEXT:    [[TMP42:%.*]] = insertelement <8 x float> [[TMP41]], float [[TMP34]], i64 6
+; I64-NEXT:    [[TMP43:%.*]] = insertelement <8 x float> [[TMP42]], float [[TMP35]], i64 7
+; I64-NEXT:    [[TMP44:%.*]] = fcmp oeq <8 x float> [[TMP43]], zeroinitializer
+; I64-NEXT:    [[IV_MUL:%.*]] = mul i64 [[TMP12]], [[START]]
+; I64-NEXT:    [[TMP46:%.*]] = mul i64 [[TMP13]], [[START]]
+; I64-NEXT:    [[TMP47:%.*]] = mul i64 [[TMP14]], [[START]]
+; I64-NEXT:    [[TMP48:%.*]] = mul i64 [[TMP15]], [[START]]
+; I64-NEXT:    [[TMP49:%.*]] = mul i64 [[TMP16]], [[START]]
+; I64-NEXT:    [[TMP50:%.*]] = mul i64 [[TMP17]], [[START]]
+; I64-NEXT:    [[TMP51:%.*]] = mul i64 [[TMP18]], [[START]]
+; I64-NEXT:    [[TMP52:%.*]] = mul i64 [[TMP19]], [[START]]
 ; I64-NEXT:    [[GEP_SRC_2:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[IV_MUL]]
-; I64-NEXT:    br label %[[LOOP_LATCH]]
-; I64:       [[LOOP_LATCH]]:
-; I64-NEXT:    [[MERGE_GEP:%.*]] = phi ptr [ [[GEP_SRC_2]], %[[THEN]] ], [ [[SRC_2]], %[[LOOP_HEADER]] ]
+; I64-NEXT:    [[TMP54:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[TMP46]]
+; I64-NEXT:    [[TMP55:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[TMP47]]
+; I64-NEXT:    [[TMP56:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[TMP48]]
+; I64-NEXT:    [[TMP57:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[TMP49]]
+; I64-NEXT:    [[TMP58:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[TMP50]]
+; I64-NEXT:    [[TMP59:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[TMP51]]
+; I64-NEXT:    [[TMP60:%.*]] = getelementptr i8, ptr [[SRC_2]], i64 [[TMP52]]
+; I64-NEXT:    [[TMP61:%.*]] = insertelement <8 x ptr> poison, ptr [[GEP_SRC_2]], i64 0
+; I64-NEXT:    [[TMP62:%.*]] = insertelement <8 x ptr> [[TMP61]], ptr [[TMP54]], i64 1
+; I64-NEXT:    [[TMP63:%.*]] = insertelement <8 x ptr> [[TMP62]], ptr [[TMP55]], i64 2
+; I64-NEXT:    [[TMP64:%.*]] = insertelement <8 x ptr> [[TMP63]], ptr [[TMP56]], i64 3
+; I64-NEXT:    [[TMP65:%.*]] = insertelement <8 x ptr> [[TMP64]], ptr [[TMP57]], i64 4
+; I64-NEXT:    [[TMP66:%.*]] = insertelement <8 x ptr> [[TMP65]], ptr [[TMP58]], i64 5
+; I64-NEXT:    [[TMP67:%.*]] = insertelement <8 x ptr> [[TMP66]], ptr [[TMP59]], i64 6
+; I64-NEXT:    [[TMP68:%.*]] = insertelement <8 x ptr> [[TMP67]], ptr [[TMP60]], i64 7
+; I64-NEXT:    [[PREDPHI:%.*]] = select <8 x i1> [[TMP44]], <8 x ptr> [[TMP68]], <8 x ptr> [[BROADCAST_SPLAT]]
+; I64-NEXT:    [[MERGE_GEP:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 0
 ; I64-NEXT:    [[L_2:%.*]] = load float, ptr [[MERGE_GEP]], align 4
+; I64-NEXT:    [[TMP71:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 1
+; I64-NEXT:    [[TMP72:%.*]] = load float, ptr [[TMP71]], align 4
+; I64-NEXT:    [[TMP73:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 2
+; I64-NEXT:    [[TMP74:%.*]] = load float, ptr [[TMP73]], align 4
+; I64-NEXT:    [[TMP75:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 3
+; I64-NEXT:    [[TMP76:%.*]] = load float, ptr [[TMP75]], align 4
+; I64-NEXT:    [[TMP77:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 4
+; I64-NEXT:    [[TMP78:%.*]] = load float, ptr [[TMP77]], align 4
+; I64-NEXT:    [[TMP79:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 5
+; I64-NEXT:    [[TMP80:%.*]] = load float, ptr [[TMP79]], align 4
+; I64-NEXT:    [[TMP81:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 6
+; I64-NEXT:    [[TMP82:%.*]] = load float, ptr [[TMP81]], align 4
+; I64-NEXT:    [[TMP83:%.*]] = extractelement <8 x ptr> [[PREDPHI]], i64 7
+; I64-NEXT:    [[TMP84:%.*]] = load float, ptr [[TMP83]], align 4
 ; I64-NEXT:    [[GEP_DST:%.*]] = getelementptr i8, ptr [[DST]], i64 [[IV]]
+; I64-NEXT:    [[TMP86:%.*]] = getelementptr i8, ptr [[DST]], i64 [[IV_1]]
+; I64-NEXT:    [[TMP87:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP6]]
+; I64-NEXT:    [[TMP88:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP7]]
+; I64-NEXT:    [[TMP89:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP8]]
+; I64-NEXT:    [[TMP90:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP9]]
+; I64-NEXT:    [[TMP91:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP10]]
+; I64-NEXT:    [[TMP92:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP11]]
 ; I64-NEXT:    store float [[L_2]], ptr [[GEP_DST]], align 4
-; I64-NEXT:    [[IV_NEXT]] = add i64 [[IV]], 1
-; I64-NEXT:    [[IV_2_NEXT]] = add i64 [[IV_2]], -1
-; I64-NEXT:    [[EC:%.*]] = icmp sgt i64 [[IV_2]], 100
-; I64-NEXT:    br i1 [[EC]], label %[[LOOP_HEADER]], label %[[EXIT:.*]]
+; I64-NEXT:    store float [[TMP72]], ptr [[TMP86]], align 4
+; I64-NEXT:    store float [[TMP74]], ptr [[TMP87]], align 4
+; I64-NEXT:    store float [[TMP76]], ptr [[TMP88]], align 4
+; I64-NEXT:    store float [[TMP78]], ptr [[TMP89]], align 4
+; I64-NEXT:    store float [[TMP80]], ptr [[TMP90]], align 4
+; I64-NEXT:    store float [[TMP82]], ptr [[TMP91]], align 4
+; I64-NEXT:    store float [[TMP84]], ptr [[TMP92]], align 4
+; I64-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[IV]], 8
+; I64-NEXT:    [[TMP93:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
+; I64-NEXT:    br i1 [[TMP93]], label %[[MIDDLE_BLOCK:.*]], label %[[LOOP_HEADER]], !llvm.loop [[LOOP11:![0-9]+]]
+; I64:       [[MIDDLE_BLOCK]]:
+; I64-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[TMP2]], [[N_VEC]]
+; I64-NEXT:    br i1 [[CMP_N]], [[EXIT1:label %.*]], label %[[EXIT]]
 ; I64:       [[EXIT]]:
-; I64-NEXT:    ret void
 ;
 ; I32-LABEL: define void @loaded_address_used_by_load_through_blend(
 ; I32-SAME: i64 [[START:%.*]], ptr noalias [[SRC:%.*]], ptr noalias [[SRC_2:%.*]], ptr noalias [[DST:%.*]]) #[[ATTR0]] {
@@ -857,32 +1065,68 @@ exit:
 define void @address_use_in_different_block(ptr noalias %dst, ptr %src.0, ptr %src.1, i32 %x) #0 {
 ; I64-LABEL: define void @address_use_in_different_block(
 ; I64-SAME: ptr noalias [[DST:%.*]], ptr [[SRC_0:%.*]], ptr [[SRC_1:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
-; I64-NEXT:  [[ENTRY:.*]]:
+; I64-NEXT:  [[ENTRY:.*:]]
 ; I64-NEXT:    [[X_POS:%.*]] = call i32 @llvm.smax.i32(i32 [[X]], i32 0)
 ; I64-NEXT:    [[OFFSET:%.*]] = zext i32 [[X_POS]] to i64
 ; I64-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; I64:       [[VECTOR_BODY]]:
-; I64-NEXT:    [[TMP2:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[IV_NEXT:%.*]], %[[LOOP_LATCH:.*]] ]
+; I64-NEXT:    br label %[[VECTOR_BODY1:.*]]
+; I64:       [[VECTOR_BODY1]]:
+; I64-NEXT:    [[TMP2:%.*]] = phi i64 [ 0, %[[VECTOR_BODY]] ], [ [[INDEX_NEXT:%.*]], %[[VECTOR_BODY1]] ]
+; I64-NEXT:    [[TMP0:%.*]] = add i64 [[TMP2]], 1
+; I64-NEXT:    [[TMP1:%.*]] = add i64 [[TMP2]], 2
+; I64-NEXT:    [[TMP3:%.*]] = add i64 [[TMP2]], 3
 ; I64-NEXT:    [[TMP14:%.*]] = mul i64 [[TMP2]], [[OFFSET]]
+; I64-NEXT:    [[TMP4:%.*]] = mul i64 [[TMP0]], [[OFFSET]]
+; I64-NEXT:    [[TMP5:%.*]] = mul i64 [[TMP1]], [[OFFSET]]
+; I64-NEXT:    [[TMP6:%.*]] = mul i64 [[TMP3]], [[OFFSET]]
 ; I64-NEXT:    [[TMP22:%.*]] = getelementptr i32, ptr [[SRC_0]], i64 [[TMP14]]
+; I64-NEXT:    [[TMP8:%.*]] = getelementptr i32, ptr [[SRC_0]], i64 [[TMP4]]
+; I64-NEXT:    [[TMP9:%.*]] = getelementptr i32, ptr [[SRC_0]], i64 [[TMP5]]
+; I64-NEXT:    [[TMP10:%.*]] = getelementptr i32, ptr [[SRC_0]], i64 [[TMP6]]
 ; I64-NEXT:    [[TMP30:%.*]] = load i32, ptr [[TMP22]], align 4
-; I64-NEXT:    [[C:%.*]] = icmp sgt i32 [[X]], 0
-; I64-NEXT:    br i1 [[C]], label %[[LOOP_LATCH]], label %[[THEN:.*]]
-; I64:       [[THEN]]:
-; I64-NEXT:    br label %[[LOOP_LATCH]]
-; I64:       [[LOOP_LATCH]]:
+; I64-NEXT:    [[TMP12:%.*]] = load i32, ptr [[TMP8]], align 4
+; I64-NEXT:    [[TMP13:%.*]] = load i32, ptr [[TMP9]], align 4
+; I64-NEXT:    [[TMP15:%.*]] = load i32, ptr [[TMP10]], align 4
 ; I64-NEXT:    [[TMP38:%.*]] = sext i32 [[TMP30]] to i64
+; I64-NEXT:    [[TMP16:%.*]] = sext i32 [[TMP12]] to i64
+; I64-NEXT:    [[TMP17:%.*]] = sext i32 [[TMP13]] to i64
+; I64-NEXT:    [[TMP18:%.*]] = sext i32 [[TMP15]] to i64
 ; I64-NEXT:    [[TMP46:%.*]] = getelementptr double, ptr [[SRC_1]], i64 [[TMP38]]
+; I64-NEXT:    [[TMP20:%.*]] = getelementptr double, ptr [[SRC_1]], i64 [[TMP16]]
+; I64-NEXT:    [[TMP21:%.*]] = getelementptr double, ptr [[SRC_1]], i64 [[TMP17]]
+; I64-NEXT:    [[TMP23:%.*]] = getelementptr double, ptr [[SRC_1]], i64 [[TMP18]]
 ; I64-NEXT:    [[TMP54:%.*]] = getelementptr i8, ptr [[TMP46]], i64 -8
+; I64-NEXT:    [[TMP24:%.*]] = getelementptr i8, ptr [[TMP20]], i64 -8
+; I64-NEXT:    [[TMP25:%.*]] = getelementptr i8, ptr [[TMP21]], i64 -8
+; I64-NEXT:    [[TMP26:%.*]] = getelementptr i8, ptr [[TMP23]], i64 -8
 ; I64-NEXT:    [[TMP68:%.*]] = load double, ptr [[TMP54]], align 8
-; I64-NEXT:    [[TMP82:%.*]] = fsub double 0.000000e+00, [[TMP68]]
+; I64-NEXT:    [[TMP28:%.*]] = load double, ptr [[TMP24]], align 8
+; I64-NEXT:    [[TMP29:%.*]] = load double, ptr [[TMP25]], align 8
+; I64-NEXT:    [[TMP36:%.*]] = load double, ptr [[TMP26]], align 8
+; I64-NEXT:    [[TMP31:%.*]] = insertelement <4 x double> poison, double [[TMP68]], i64 0
+; I64-NEXT:    [[TMP32:%.*]] = insertelement <4 x double> [[TMP31]], double [[TMP28]], i64 1
+; I64-NEXT:    [[TMP33:%.*]] = insertelement <4 x double> [[TMP32]], double [[TMP29]], i64 2
+; I64-NEXT:    [[TMP34:%.*]] = insertelement <4 x double> [[TMP33]], double [[TMP36]], i64 3
+; I64-NEXT:    [[TMP35:%.*]] = fsub <4 x double> zeroinitializer, [[TMP34]]
 ; I64-NEXT:    [[TMP90:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP14]]
+; I64-NEXT:    [[TMP37:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP4]]
+; I64-NEXT:    [[TMP40:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP5]]
+; I64-NEXT:    [[TMP39:%.*]] = getelementptr double, ptr [[DST]], i64 [[TMP6]]
+; I64-NEXT:    [[TMP82:%.*]] = extractelement <4 x double> [[TMP35]], i64 0
 ; I64-NEXT:    store double [[TMP82]], ptr [[TMP90]], align 8
-; I64-NEXT:    [[IV_NEXT]] = add i64 [[TMP2]], 1
-; I64-NEXT:    [[EC:%.*]] = icmp eq i64 [[TMP2]], 100
-; I64-NEXT:    br i1 [[EC]], label %[[SCALAR_PH:.*]], label %[[VECTOR_BODY]]
+; I64-NEXT:    [[TMP41:%.*]] = extractelement <4 x double> [[TMP35]], i64 1
+; I64-NEXT:    store double [[TMP41]], ptr [[TMP37]], align 8
+; I64-NEXT:    [[TMP42:%.*]] = extractelement <4 x double> [[TMP35]], i64 2
+; I64-NEXT:    store double [[TMP42]], ptr [[TMP40]], align 8
+; I64-NEXT:    [[TMP43:%.*]] = extractelement <4 x double> [[TMP35]], i64 3
+; I64-NEXT:    store double [[TMP43]], ptr [[TMP39]], align 8
+; I64-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[TMP2]], 4
+; I64-NEXT:    [[TMP44:%.*]] = icmp eq i64 [[INDEX_NEXT]], 100
+; I64-NEXT:    br i1 [[TMP44]], label %[[SCALAR_PH:.*]], label %[[VECTOR_BODY1]], !llvm.loop [[LOOP13:![0-9]+]]
 ; I64:       [[SCALAR_PH]]:
-; I64-NEXT:    ret void
+; I64-NEXT:    br label %[[SCALAR_PH1:.*]]
+; I64:       [[SCALAR_PH1]]:
 ;
 ; I32-LABEL: define void @address_use_in_different_block(
 ; I32-SAME: ptr noalias [[DST:%.*]], ptr [[SRC_0:%.*]], ptr [[SRC_1:%.*]], i32 [[X:%.*]]) #[[ATTR0]] {
@@ -1107,7 +1351,7 @@ define void @replicated_load_wide_store_derived_iv_and(ptr noalias %src, ptr %ds
 ; I64-NEXT:    store <4 x float> [[TMP62]], ptr [[TMP64]], align 4
 ; I64-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 8
 ; I64-NEXT:    [[TMP65:%.*]] = icmp eq i64 [[INDEX_NEXT]], 128
-; I64-NEXT:    br i1 [[TMP65]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP10:![0-9]+]]
+; I64-NEXT:    br i1 [[TMP65]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP15:![0-9]+]]
 ; I64:       [[MIDDLE_BLOCK]]:
 ; I64-NEXT:    br label %[[SCALAR_PH]]
 ; I64:       [[SCALAR_PH]]:
@@ -1236,7 +1480,7 @@ define void @invariant_pred_store_sunk_out_of_loop(ptr noalias %dst, ptr noalias
 ; I64-NEXT:    [[TMP5]] = add <2 x i64> [[TMP3]], splat (i64 1)
 ; I64-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[IV]], 4
 ; I64-NEXT:    [[TMP6:%.*]] = icmp eq i64 [[INDEX_NEXT]], 1000
-; I64-NEXT:    br i1 [[TMP6]], label %[[IF_THEN:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP12:![0-9]+]]
+; I64-NEXT:    br i1 [[TMP6]], label %[[IF_THEN:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP17:![0-9]+]]
 ; I64:       [[IF_THEN]]:
 ; I64-NEXT:    [[BIN_RDX:%.*]] = add <2 x i64> [[TMP5]], [[TMP4]]
 ; I64-NEXT:    [[SUM_1:%.*]] = call i64 @llvm.vector.reduce.add.v2i64(<2 x i64> [[BIN_RDX]])

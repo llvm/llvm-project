@@ -20,11 +20,13 @@ define void @test(i64 %R, i64 %C, ptr %Ax) {
 ; CHECK:       [[OUTER_HEADER_PREHEADER]]:
 ; CHECK-NEXT:    [[SMAX:%.*]] = tail call i64 @llvm.smax.i64(i64 [[R]], i64 1)
 ; CHECK-NEXT:    [[TMP0:%.*]] = add nsw i64 [[C]], -1
-; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[C]], 4
+; CHECK-NEXT:    [[MIN_ITERS_CHECK:%.*]] = icmp ult i64 [[C]], 11
 ; CHECK-NEXT:    [[MUL_RESULT:%.*]] = shl i64 [[TMP0]], 4
 ; CHECK-NEXT:    [[MUL_OVERFLOW:%.*]] = icmp ugt i64 [[TMP0]], 1152921504606846975
-; CHECK-NEXT:    [[N_VEC:%.*]] = and i64 [[C]], 2305843009213693948
-; CHECK-NEXT:    [[CMP_N:%.*]] = icmp eq i64 [[C]], [[N_VEC]]
+; CHECK-NEXT:    [[TMP13:%.*]] = and i64 [[C]], 3
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i64 [[TMP13]], 0
+; CHECK-NEXT:    [[TMP15:%.*]] = select i1 [[TMP2]], i64 4, i64 [[TMP13]]
+; CHECK-NEXT:    [[N_VEC:%.*]] = sub nsw i64 [[C]], [[TMP15]]
 ; CHECK-NEXT:    br label %[[OUTER_HEADER:.*]]
 ; CHECK:       [[OUTER_HEADER]]:
 ; CHECK-NEXT:    [[OUTER_IV:%.*]] = phi i64 [ [[OUTER_IV_NEXT:%.*]], %[[INNER_HEADER_OUTER_LATCH_CRIT_EDGE:.*]] ], [ 0, %[[OUTER_HEADER_PREHEADER]] ]
@@ -44,24 +46,22 @@ define void @test(i64 %R, i64 %C, ptr %Ax) {
 ; CHECK-NEXT:    [[TMP10:%.*]] = getelementptr [16 x i8], ptr [[ROW]], i64 [[INDEX]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP10]], i64 48
 ; CHECK-NEXT:    [[TMP12:%.*]] = getelementptr nusw nuw i8, ptr [[TMP5]], i64 8
-; CHECK-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP6]], i64 24
 ; CHECK-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP8]], i64 40
-; CHECK-NEXT:    [[TMP15:%.*]] = getelementptr i8, ptr [[TMP10]], i64 56
-; CHECK-NEXT:    [[TMP16:%.*]] = load double, ptr [[TMP12]], align 8
-; CHECK-NEXT:    [[TMP17:%.*]] = load double, ptr [[TMP13]], align 8
-; CHECK-NEXT:    [[TMP18:%.*]] = load double, ptr [[TMP14]], align 8
-; CHECK-NEXT:    [[TMP19:%.*]] = load double, ptr [[TMP15]], align 8
+; CHECK-NEXT:    [[WIDE_VEC:%.*]] = load <4 x double>, ptr [[TMP12]], align 8
+; CHECK-NEXT:    [[WIDE_VEC4:%.*]] = load <4 x double>, ptr [[TMP14]], align 8
+; CHECK-NEXT:    [[TMP16:%.*]] = extractelement <4 x double> [[WIDE_VEC]], i64 0
 ; CHECK-NEXT:    store double [[TMP16]], ptr [[TMP5]], align 8
+; CHECK-NEXT:    [[TMP17:%.*]] = extractelement <4 x double> [[WIDE_VEC]], i64 2
 ; CHECK-NEXT:    store double [[TMP17]], ptr [[TMP7]], align 8
+; CHECK-NEXT:    [[TMP18:%.*]] = extractelement <4 x double> [[WIDE_VEC4]], i64 0
 ; CHECK-NEXT:    store double [[TMP18]], ptr [[TMP9]], align 8
+; CHECK-NEXT:    [[TMP19:%.*]] = extractelement <4 x double> [[WIDE_VEC4]], i64 2
 ; CHECK-NEXT:    store double [[TMP19]], ptr [[TMP11]], align 8
 ; CHECK-NEXT:    [[INDEX_NEXT]] = add nuw i64 [[INDEX]], 4
 ; CHECK-NEXT:    [[TMP20:%.*]] = icmp eq i64 [[INDEX_NEXT]], [[N_VEC]]
-; CHECK-NEXT:    br i1 [[TMP20]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
-; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    br i1 [[CMP_N]], label %[[INNER_HEADER_OUTER_LATCH_CRIT_EDGE]], label %[[INNER_LATCH_PREHEADER]]
+; CHECK-NEXT:    br i1 [[TMP20]], label %[[INNER_LATCH_PREHEADER]], label %[[VECTOR_BODY]], !llvm.loop [[LOOP0:![0-9]+]]
 ; CHECK:       [[INNER_LATCH_PREHEADER]]:
-; CHECK-NEXT:    [[INNER_IV2_PH:%.*]] = phi i64 [ [[N_VEC]], %[[MIDDLE_BLOCK]] ], [ 0, %[[OUTER_HEADER]] ]
+; CHECK-NEXT:    [[INNER_IV2_PH:%.*]] = phi i64 [ 0, %[[OUTER_HEADER]] ], [ [[N_VEC]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    br label %[[INNER_LATCH:.*]]
 ; CHECK:       [[INNER_LATCH]]:
 ; CHECK-NEXT:    [[INNER_IV2:%.*]] = phi i64 [ [[INNER_IV_NEXT:%.*]], %[[INNER_LATCH]] ], [ [[INNER_IV2_PH]], %[[INNER_LATCH_PREHEADER]] ]
