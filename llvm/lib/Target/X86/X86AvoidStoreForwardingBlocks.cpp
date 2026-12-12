@@ -44,6 +44,7 @@
 #include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachineOperand.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
+#include "llvm/CodeGen/PseudoSourceValue.h"
 #include "llvm/CodeGen/RegisterClassInfo.h"
 #include "llvm/IR/DebugLoc.h"
 #include "llvm/IR/Function.h"
@@ -470,6 +471,15 @@ void X86AvoidSFBImpl::buildCopies(int Size, MachineInstr *LoadInst,
 
 bool X86AvoidSFBImpl::alias(const MachineMemOperand &Op1,
                             const MachineMemOperand &Op2) const {
+  // On X86, stack pointer relative PSVs describe outgoing call argument
+  // slots. A local frame object is disjoint from these slots. Do not extend
+  // this to fixed (incoming) stack objects, which can be reused by tail calls.
+  const auto *Src =
+      dyn_cast_or_null<FixedStackPseudoSourceValue>(Op1.getPseudoValue());
+  const PseudoSourceValue *Dst = Op2.getPseudoValue();
+  if (Src && Dst && Dst->isStack() && Src->getFrameIndex() >= 0)
+    return false;
+
   if (!Op1.getValue() || !Op2.getValue())
     return true;
 
