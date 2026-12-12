@@ -7545,86 +7545,185 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   std::pair<InstructionCost, MVT> LT = getTypeLegalizationCost(SrcTy);
 
   // If we have a Mask, and the LT is being legalized somehow, split the Mask
-  // into smaller vectors and sum the cost of each shuffle.
-  if (!Mask.empty() && isa<FixedVectorType>(SrcTy) && LT.second.isVector() &&
-      LT.second.getScalarSizeInBits() * Mask.size() > 128 &&
+  // into smaller vectors and sum the cost of each shuffle. Also handle the
+  // narrowing shuffles, whose result fits into a single 128-bit register.
+  if (!Index && !SubTp && !Mask.empty() && LT.second.isFixedLengthVector() &&
+      isa<FixedVectorType>(SrcTy) &&
       SrcTy->getScalarSizeInBits() == LT.second.getScalarSizeInBits() &&
-      Mask.size() > LT.second.getVectorNumElements() && !Index && !SubTp) {
+      ((Mask.size() > LT.second.getVectorNumElements() &&
+        LT.second.getScalarSizeInBits() * Mask.size() > 128) ||
+       (LT.first > 1 && LT.second.is128BitVector() &&
+        Mask.size() <= LT.second.getVectorNumElements()))) {
+    unsigned SrcNumElts = cast<FixedVectorType>(SrcTy)->getNumElements();
+    unsigned LTNumElts = LT.second.getVectorNumElements();
+    bool IsNarrowing = Mask.size() <= LTNumElts;
     // Check for LD3/LD4 instructions, which are represented in llvm IR as
     // deinterleaving-shuffle(load). The shuffle cost could potentially be free,
     // but we model it with a cost of LT.first so that LD3/LD4 have a higher
     // cost than just the load.
-    if (Args.size() >= 1 && isa<LoadInst>(Args[0]) &&
-        (ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 3) ||
-         ShuffleVectorInst::isDeInterleaveMaskOfFactor(Mask, 4)))
-      return std::max<InstructionCost>(1, LT.first / 4);
+    const auto *Load =
+        Args.empty() ? nullptr : dyn_cast_if_present<LoadInst>(Args[0]);
+    if (Load && Load->isSimple() && Load->getType() == SrcTy) {
+      ArrayRef<int> DeInterleaveMask = Mask;
+      VectorType *DeInterleaveTy = DstTy;
+      // Recover the unpadded mask if it was padded with poison.
+      if (const auto *SVI = dyn_cast_or_null<ShuffleVectorInst>(CtxI)) {
+        ArrayRef<int> OrigMask = SVI->getShuffleMask();
+        if (OrigMask.size() < Mask.size() &&
+            OrigMask.size() <= SrcNumElts / 3 &&
+            SVI->getOperand(0)->getType() == SrcTy &&
+            Mask.take_front(OrigMask.size()) == OrigMask &&
+            all_of(Mask.drop_front(OrigMask.size()),
+                   [](int M) { return M < 0; })) {
+          DeInterleaveMask = OrigMask;
+          DeInterleaveTy = SVI->getType();
+        }
+      }
+      auto IsDeInterleave = [&](unsigned Factor) {
+        if (DeInterleaveMask.size() > SrcNumElts / Factor ||
+            !ShuffleVectorInst::isDeInterleaveMaskOfFactor(DeInterleaveMask,
+                                                           Factor))
+          return false;
+        if (!CtxI && Load->hasOneUse())
+          return true;
+        return all_of(Load->users(), [&](const User *U) {
+          const auto *Shuffle = dyn_cast<ShuffleVectorInst>(U);
+          return Shuffle && Shuffle->getType() == DeInterleaveTy &&
+                 Shuffle->getOperand(0) == Load &&
+                 isa<UndefValue>(Shuffle->getOperand(1)) &&
+                 ShuffleVectorInst::isDeInterleaveMaskOfFactor(
+                     Shuffle->getShuffleMask(), Factor);
+        });
+      };
+      bool UseScalable;
+      if (DeInterleaveMask.size() <= SrcNumElts / 3 &&
+          TLI->isLegalInterleavedAccessType(DeInterleaveTy, DL, UseScalable) &&
+          (IsDeInterleave(3) || IsDeInterleave(4)) &&
+          count_if(DeInterleaveMask, [](int M) { return M >= 0; }) > 1)
+        return std::max<InstructionCost>(1, LT.first / 4);
+    }
 
     // Check for ST3/ST4 instructions, which are represented in llvm IR as
     // store(interleaving-shuffle). The shuffle cost could potentially be free,
     // but we model it with a cost of LT.first so that ST3/ST4 have a higher
     // cost than just the store.
-    if (CtxI && CtxI->hasOneUse() && isa<StoreInst>(*CtxI->user_begin()) &&
-        (ShuffleVectorInst::isInterleaveMask(
-             Mask, 4, SrcTy->getElementCount().getKnownMinValue() * 2) ||
-         ShuffleVectorInst::isInterleaveMask(
-             Mask, 3, SrcTy->getElementCount().getKnownMinValue() * 2)))
+    if (!IsNarrowing && CtxI && CtxI->hasOneUse() &&
+        isa<StoreInst>(*CtxI->user_begin()) &&
+        (ShuffleVectorInst::isInterleaveMask(Mask, 4, SrcNumElts * 2) ||
+         ShuffleVectorInst::isInterleaveMask(Mask, 3, SrcNumElts * 2)))
       return LT.first;
 
-    unsigned LTNumElts = LT.second.getVectorNumElements();
+    // The registers of the second operand follow the registers of the first
+    // one, the last register of each operand may be partially used.
+    unsigned NumSrcVecs = divideCeil(SrcNumElts, LTNumElts);
     VectorType *NTp = VectorType::get(SrcTy->getScalarType(),
                                       LT.second.getVectorElementCount());
     InstructionCost Cost;
     SmallDenseSet<ArrayRef<int>> SeenMasks;
-    SmallVector<int> NMask;
-    NMask.reserve(LTNumElts);
-    while (!Mask.empty()) {
-      ArrayRef<int> SubMask = Mask.take_front(LTNumElts);
-      Mask = Mask.drop_front(SubMask.size());
+    struct RegisterMask {
+      unsigned Source;
+      SmallVector<int, 16> Mask;
+      RegisterMask(unsigned Source, unsigned NumElts)
+          : Source(Source), Mask(NumElts, PoisonMaskElem) {}
+    };
+    SmallVector<RegisterMask, 4> RegMasks;
+    ArrayRef<int> RemMask = Mask;
+    bool Handled = true;
+    while (!RemMask.empty()) {
+      ArrayRef<int> Chunk = RemMask.take_front(LTNumElts);
+      RemMask = RemMask.drop_front(Chunk.size());
       // Compare original lane indices so every source register is represented.
       // A short final chunk is implicitly padded with poison.
-      while (!SubMask.empty() && SubMask.back() == PoisonMaskElem)
-        SubMask = SubMask.drop_back();
-      if (SubMask.empty() || !SeenMasks.insert(SubMask).second)
+      ArrayRef<int> Key = Chunk;
+      while (!Key.empty() && Key.back() < 0)
+        Key = Key.drop_back();
+      if (Key.empty() || (!IsNarrowing && !SeenMasks.insert(Key).second))
         continue;
 
-      NMask.assign(SubMask.begin(), SubMask.end());
-      unsigned Source1 = -1U, Source2 = -1U;
-      unsigned NumSources = 0;
-      for (int &MaskElt : NMask) {
+      RegMasks.clear();
+      for (auto [DstLane, MaskElt] : enumerate(Key)) {
         if (MaskElt < 0)
           continue;
-
-        // Calculate which source from the input this comes from and whether it
-        // is new to us.
-        unsigned Source = MaskElt / LTNumElts;
-        if (NumSources == 0) {
-          Source1 = Source;
-          NumSources = 1;
-        } else if (NumSources == 1 && Source != Source1) {
-          Source2 = Source;
-          NumSources = 2;
-        } else if (Source != Source1 && Source != Source2) {
-          NumSources = 3;
-          break;
+        unsigned Elt = MaskElt % SrcNumElts;
+        unsigned Source = MaskElt / SrcNumElts * NumSrcVecs + Elt / LTNumElts;
+        unsigned SrcLane = Elt % LTNumElts;
+        auto *It = find_if(RegMasks, [Source](const RegisterMask &RM) {
+          return RM.Source == Source;
+        });
+        if (It == RegMasks.end()) {
+          // Narrowing shuffles only map to a single register shuffle when
+          // reading at most 2 source registers; fall back otherwise.
+          if (IsNarrowing && RegMasks.size() == 2) {
+            Handled = false;
+            break;
+          }
+          It = &RegMasks.emplace_back(Source, LTNumElts);
         }
-
-        MaskElt %= LTNumElts;
-        if (Source == Source2)
-          MaskElt += LTNumElts;
+        It->Mask[DstLane] = SrcLane;
       }
-      // If the sub-mask has at most 2 input sub-vectors then re-cost it using
-      // getShuffleCost. If not then cost it using the worst case as the number
-      // of element moves into a new vector.
-      if (NumSources > 2) {
-        Cost += LTNumElts;
+      if (!Handled)
+        break;
+
+      if (RegMasks.size() == 1) {
+        // Cost low/high half extracts before padding hides the extract.
+        unsigned NumElts = Chunk.size();
+        if (NumElts * 2 == LTNumElts) {
+          ArrayRef<int> SubMask =
+              ArrayRef(RegMasks[0].Mask).take_front(NumElts);
+          int SubIdx;
+          if (ShuffleVectorInst::isExtractSubvectorMask(SubMask, LTNumElts,
+                                                        SubIdx) &&
+              (SubIdx == 0 || SubIdx == static_cast<int>(NumElts))) {
+            auto *SubVecTy =
+                FixedVectorType::get(SrcTy->getScalarType(), NumElts);
+            Cost +=
+                getShuffleCost(TTI::SK_ExtractSubvector, SubVecTy, NTp,
+                               CostKind, SubMask, SubIdx, SubVecTy, Args, CtxI);
+            continue;
+          }
+        }
+        Cost += getShuffleCost(TTI::SK_PermuteSingleSrc, NTp, NTp, CostKind,
+                               RegMasks[0].Mask, 0, nullptr, Args, CtxI);
         continue;
       }
-      NMask.resize(LTNumElts, PoisonMaskElem);
-      Cost += getShuffleCost(NumSources <= 1 ? TTI::SK_PermuteSingleSrc
-                                             : TTI::SK_PermuteTwoSrc,
-                             NTp, NTp, CostKind, NMask, 0, nullptr, Args, CtxI);
+
+      // Combine source register masks pairwise, matching type legalization.
+      if (RegMasks.size() > 2)
+        llvm::sort(RegMasks,
+                   [](const RegisterMask &LHS, const RegisterMask &RHS) {
+                     return LHS.Source < RHS.Source;
+                   });
+      while (RegMasks.size() > 1) {
+        unsigned WriteIdx = 0;
+        for (unsigned I = 0, E = RegMasks.size(); I < E; I += 2) {
+          if (I + 1 == E) {
+            RegMasks[WriteIdx++] = std::move(RegMasks[I]);
+            continue;
+          }
+          SmallVectorImpl<int> &LHS = RegMasks[I].Mask;
+          ArrayRef<int> RHS = RegMasks[I + 1].Mask;
+          for (auto [L, R] : zip_equal(LHS, RHS)) {
+            if (R != PoisonMaskElem) {
+              assert(L == PoisonMaskElem && "Overlapping source lanes");
+              L = R + static_cast<int>(LTNumElts);
+            }
+          }
+          Cost += getShuffleCost(TTI::SK_PermuteTwoSrc, NTp, NTp, CostKind, LHS,
+                                 0, nullptr, Args, CtxI);
+          if (E > 2) {
+            for (auto [Lane, L] : enumerate(LHS))
+              if (L != PoisonMaskElem)
+                L = Lane;
+          }
+          if (WriteIdx != I)
+            RegMasks[WriteIdx] = std::move(RegMasks[I]);
+          ++WriteIdx;
+        }
+        RegMasks.truncate(WriteIdx);
+      }
     }
-    return Cost;
+    if (Handled)
+      return Cost;
   }
 
   Kind = improveShuffleKindFromMask(Kind, Mask, SrcTy, Index, SubTp);
@@ -7648,7 +7747,9 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   }
   // FIXME: This was added to keep the costs equal when adding DstTys. Update
   // the code to handle length-changing shuffles.
+  bool IsSameWidthInsert = false;
   if (Kind == TTI::SK_InsertSubvector) {
+    IsSameWidthInsert = SrcTy == DstTy;
     LT = getTypeLegalizationCost(DstTy);
     SrcTy = DstTy;
   }
@@ -7740,6 +7841,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
   if (Kind == TTI::SK_Broadcast || Kind == TTI::SK_Transpose ||
       Kind == TTI::SK_Select || Kind == TTI::SK_PermuteSingleSrc ||
       Kind == TTI::SK_Reverse || Kind == TTI::SK_Splice) {
+    // clang-format off
     static const CostTblEntry ShuffleTbl[] = {
         // Broadcast shuffle kinds can be performed with 'dup'.
         {TTI::SK_Broadcast, MVT::v8i8, 1},
@@ -7773,7 +7875,6 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         {TTI::SK_Transpose, MVT::v4f32, 1},
         {TTI::SK_Transpose, MVT::v2f64, 1},
         // Select shuffle kinds.
-        // TODO: handle vXi8/vXi16.
         {TTI::SK_Select, MVT::v2i32, 1}, // mov.
         {TTI::SK_Select, MVT::v4i32, 2}, // rev+trn (or similar).
         {TTI::SK_Select, MVT::v2i64, 1}, // mov.
@@ -7862,6 +7963,7 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
         {TTI::SK_Reverse, MVT::nxv4i1, 1},
         {TTI::SK_Reverse, MVT::nxv2i1, 1},
     };
+    // clang-format on
     if (const auto *Entry = CostTableLookup(ShuffleTbl, Kind, LT.second))
       return LT.first * Entry->Cost;
   }
@@ -7905,6 +8007,57 @@ InstructionCost AArch64TTIImpl::getShuffleCost(
       return getShuffleCost(Kind, WideTy, WideTy, CostKind, WideMask, Index,
                             SubTp, Args, CtxI);
     }
+  }
+
+  if ((Kind == TTI::SK_Select || Kind == TTI::SK_PermuteTwoSrc ||
+       IsSameWidthInsert) &&
+      ST->isNeonAvailable()) {
+    if (!Mask.empty() && LT.first == 1 && SrcVTy &&
+        SrcVTy->getNumElements() == Mask.size() &&
+        (LT.second.is64BitVector() || LT.second.is128BitVector()) &&
+        LT.second.getVectorNumElements() == Mask.size()) {
+      bool UnusedDstIsLeft;
+      int UnusedDstLane;
+      if (isINSMask(Mask, static_cast<int>(Mask.size()), UnusedDstIsLeft,
+                    UnusedDstLane))
+        return 1;
+      if (ST->isLittleEndian() && Mask.size() >= 4) {
+        unsigned ScalarBits = LT.second.getScalarSizeInBits();
+        SmallVector<int, 8> WideEltMask;
+        if (ScalarBits >= 8 && widenShuffleMaskElts(Mask, WideEltMask)) {
+          auto *WideEltTy = FixedVectorType::get(
+              Type::getIntNTy(SrcTy->getContext(), ScalarBits * 2),
+              Mask.size() / 2);
+          return getShuffleCost(TTI::SK_PermuteTwoSrc, WideEltTy, WideEltTy,
+                                CostKind, WideEltMask, 0, nullptr);
+        }
+      }
+      // Repeating 64-bit halves in a 128-bit select use movi + bif instead of
+      // a constant-pool load.
+      if (Kind == TTI::SK_Select && LT.second.is128BitVector()) {
+        int NumElts = static_cast<int>(Mask.size());
+        unsigned Half = Mask.size() / 2;
+        if (all_of(seq(Half), [&](unsigned Lane) {
+              return (Mask[Lane] >= NumElts) == (Mask[Lane + Half] >= NumElts);
+            }))
+          return 2;
+      }
+    }
+    static const CostTblEntry NeonShuffleTbl[] = {
+        {TTI::SK_Select, MVT::v8i8, 2},          // movi + bif
+        {TTI::SK_Select, MVT::v8i16, 8},         // constpool + load + bif
+        {TTI::SK_Select, MVT::v8f16, 8},         // constpool + load + bif
+        {TTI::SK_Select, MVT::v8bf16, 8},        // constpool + load + bif
+        {TTI::SK_Select, MVT::v16i8, 8},         // constpool + load + bif
+        {TTI::SK_PermuteTwoSrc, MVT::v8i8, 9},   // mov + constpool + load + tbl
+        {TTI::SK_PermuteTwoSrc, MVT::v8i16, 8},  // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v8f16, 8},  // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v8bf16, 8}, // constpool + load + tbl2
+        {TTI::SK_PermuteTwoSrc, MVT::v16i8, 8},  // constpool + load + tbl2
+    };
+    if (!IsSameWidthInsert)
+      if (const auto *Entry = CostTableLookup(NeonShuffleTbl, Kind, LT.second))
+        return LT.first * Entry->Cost;
   }
 
   // Restore optimal kind.
