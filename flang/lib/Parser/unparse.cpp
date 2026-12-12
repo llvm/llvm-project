@@ -983,12 +983,16 @@ public:
                 Put('('), Walk(y), Put(')');
               },
               [&](const std::list<BoundsSpec> &y) { Walk("(", y, ", ", ")"); },
+              [&](const BoundsBoundsSpec &y) { Put('('), Walk(y), Put(')'); },
           },
           std::get<PointerAssignmentStmt::Bounds>(x.t).u);
       Put(" => "), Walk(std::get<Expr>(x.t));
     }
   }
   void Post(const BoundsSpec &) { // R1035
+    Put(':');
+  }
+  void Post(const BoundsBoundsSpec &) { // F2023 R1034
     Put(':');
   }
   void Unparse(const BoundsRemapping &x) { // R1036

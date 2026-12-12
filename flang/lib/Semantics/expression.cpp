@@ -4295,6 +4295,33 @@ const Assignment *ExpressionAnalyzer::Analyze(const parser::AssignmentStmt &x) {
   return common::GetPtrFromOptional(x.typedAssignment->v);
 }
 
+// F2023 R1034: the parenthesized lower bounds of a data pointer assignment
+// are either a bounds-spec-list of scalar lower bounds, or a single
+// "lower-bounds-expr :" whose lower bounds are the elements of a rank-1
+// integer array.  The two can't be told apart without knowing the rank of the
+// bound, so the parser always produces a bounds-spec-list.  When that list
+// has a single bounds-spec with an array-valued bound, rewrite it here into a
+// BoundsBoundsSpec.  This can't be left to RewriteParseTree(), which runs
+// before expressions are analyzed, and it must be done before the bound is
+// analyzed as a scalar-int-expr, which would reject the array.
+static void RewriteBoundsSpecListToBoundsBoundsSpec(
+    ExpressionAnalyzer &analyzer,
+    const parser::PointerAssignmentStmt::Bounds &x) {
+  const auto *boundsSpecs{std::get_if<std::list<parser::BoundsSpec>>(&x.u)};
+  if (boundsSpecs && boundsSpecs->size() == 1) {
+    // Analyze the bare expression to get its rank; the result is cached in
+    // the parse tree, and its type is checked when the bounds are analyzed.
+    auto lower{analyzer.Analyze(
+        parser::UnwrapRef<parser::Expr>(boundsSpecs->front()))};
+    if (lower && lower->Rank() > 0) {
+      auto &mutableX{const_cast<parser::PointerAssignmentStmt::Bounds &>(x)};
+      parser::IntExpr lowerBounds{std::move(
+          std::get<std::list<parser::BoundsSpec>>(mutableX.u).front().v.thing)};
+      mutableX.u = parser::BoundsBoundsSpec{std::move(lowerBounds)};
+    }
+  }
+}
+
 const Assignment *ExpressionAnalyzer::Analyze(
     const parser::PointerAssignmentStmt &x) {
   if (!x.typedAssignment) {
@@ -4309,6 +4336,8 @@ const Assignment *ExpressionAnalyzer::Analyze(
           new GenericAssignmentWrapper{}, GenericAssignmentWrapper::Deleter);
     } else {
       Assignment assignment{std::move(*lhs), std::move(*rhs)};
+      RewriteBoundsSpecListToBoundsBoundsSpec(
+          *this, std::get<parser::PointerAssignmentStmt::Bounds>(x.t));
       common::visit(
           common::visitors{
               [&](const std::list<parser::BoundsRemapping> &list) {
@@ -4331,6 +4360,16 @@ const Assignment *ExpressionAnalyzer::Analyze(
                   }
                 }
                 assignment.u = std::move(bounds);
+              },
+              [&](const parser::BoundsBoundsSpec &boundsSpec) {
+                // Check the type of the lower bounds; the other semantic
+                // checks of this form are not yet implemented.
+                Analyze(boundsSpec.v);
+                SayAt(boundsSpec,
+                    "rank-1 integer array lower bounds in pointer assignment"_todo_en_US);
+                // Record that there are no bounds, so that the remaining
+                // checks of the pointer assignment can still run.
+                assignment.u = Assignment::BoundsSpec{};
               },
           },
           std::get<parser::PointerAssignmentStmt::Bounds>(x.t).u);
