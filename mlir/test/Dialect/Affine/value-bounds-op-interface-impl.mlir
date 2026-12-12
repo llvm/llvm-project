@@ -382,3 +382,36 @@ func.func @affine_min_scf_for_minui_remainder(%n: index) -> index {
   }
   return %ret : index
 }
+
+// -----
+
+// Combining all six cycle bounds yields 6 * t <= 120 (exclusive UB = 21).
+// Fourier-Motzkin projection hits its constraint explosion limit before
+// eliminating all five variables, so Simplex recovers the tight constant bound.
+
+// CHECK-LABEL: func @affine_min_fm_explosion_simplex_constant_bound(
+//       CHECK:   %[[C21:.*]] = arith.constant 21 : index
+//       CHECK:   return %[[C21]]
+func.func @affine_min_fm_explosion_simplex_constant_bound(
+    %a: index, %b: index, %c: index, %d: index, %e: index) -> index {
+  %t0 = affine.min affine_map<(d0, d1, d2, d3, d4) -> (
+      d0 + 20,
+      d1 - d0 + 20,
+      d2 - d1 + 20,
+      d3 - d2 + 20,
+      d4 - d3 + 20,
+      -d4 + 20,
+      d0 - d2 + 1000, -d0 + d2 + 1000,
+      d1 - d3 + 1000, -d1 + d3 + 1000,
+      d2 - d4 + 1000, -d2 + d4 + 1000,
+      d3 - d0 + 1000, -d3 + d0 + 1000,
+      d4 - d1 + 1000, -d4 + d1 + 1000,
+      2 * d0 - d1 - d2 + 1000, -2 * d0 + d1 + d2 + 1000,
+      2 * d1 - d2 - d3 + 1000, -2 * d1 + d2 + d3 + 1000,
+      2 * d2 - d3 - d4 + 1000, -2 * d2 + d3 + d4 + 1000,
+      2 * d3 - d4 - d0 + 1000, -2 * d3 + d4 + d0 + 1000,
+      2 * d4 - d0 - d1 + 1000, -2 * d4 + d0 + d1 + 1000
+    )>(%a, %b, %c, %d, %e)
+  %ub = "test.reify_bound"(%t0) {type = "UB", constant} : (index) -> (index)
+  return %ub : index
+}

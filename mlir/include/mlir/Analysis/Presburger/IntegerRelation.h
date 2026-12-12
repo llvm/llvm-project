@@ -416,6 +416,11 @@ public:
   /// checking for invalid constraints. Returns true if the GCD test fails for
   /// any equality, or if any invalid constraints are discovered on any row.
   /// Returns false otherwise.
+  ///
+  /// This check is incomplete: false means that the system may or may not be
+  /// empty, both because Fourier-Motzkin elimination is not integer exact and
+  /// because it gives up when the number of constraints grows too large. Use
+  /// isIntegerEmpty for an exact check.
   bool isEmpty() const;
 
   /// Performs GCD checks and invalid constraint checks.
@@ -522,8 +527,13 @@ public:
   /// Projects out (aka eliminates) `num` variables starting at position
   /// `pos`. The resulting constraint system is the shadow along the dimensions
   /// that still exist. This method may not always be integer exact.
-  // TODO: deal with integer exactness when necessary - can return a value to
-  // mark exactness for example.
+  ///
+  /// Fourier-Motzkin elimination has doubly exponential worst-case growth in
+  /// the number of eliminated variables and can blow up even on systems
+  /// constructed from a handful of floordiv/mod expressions. If the number of
+  /// constraints reaches a fixed multiple of the number of variables, the
+  /// remaining variables to be eliminated become local variables instead,
+  /// representing the integer projection exactly.
   void projectOut(unsigned pos, unsigned num);
   inline void projectOut(unsigned pos) { return projectOut(pos, 1); }
 
@@ -846,9 +856,9 @@ public:
   // no equality holds for the relation.
   //
   // If there are no variables, it always returns true.
-  // If there is at least one variable and the relation is empty, it returns
-  // false.
-  bool isFullDim();
+  // If there is at least one variable and the relation is rationally empty, it
+  // returns false.
+  bool isFullDim() const;
 
   void print(raw_ostream &os) const;
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

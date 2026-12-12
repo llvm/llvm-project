@@ -685,20 +685,19 @@ bool IntegerRelation::isEmpty() const {
   for (unsigned i = 0, e = tmpCst.getNumVars(); i < e; i++) {
     tmpCst.fourierMotzkinEliminate(
         getBestVarToEliminate(tmpCst, 0, tmpCst.getNumVars()));
-    // Check for a constraint explosion. This rarely happens in practice, but
-    // this check exists as a safeguard against improperly constructed
-    // constraint systems or artificially created arbitrarily complex systems
-    // that aren't the intended use case for IntegerRelation. This is
-    // needed since FM has a worst case exponential complexity in theory.
-    if (tmpCst.getNumConstraints() >= kExplosionFactor * getNumVars()) {
-      LDBG() << "FM constraint explosion detected";
-      return false;
-    }
-
     // FM wouldn't have modified the equalities in any way. So no need to again
     // run GCD test. Check for trivial invalid constraints.
     if (tmpCst.hasInvalidConstraint())
       return true;
+
+    // Safeguard against constraint explosion. Fourier-Motzkin elimination has
+    // doubly exponential worst-case growth in the number of eliminated
+    // variables and can blow up even on valid systems built from a handful of
+    // floordiv/mod expressions.
+    if (tmpCst.getNumConstraints() >= kExplosionFactor * getNumVars()) {
+      LDBG() << "FM constraint explosion detected";
+      return false;
+    }
   }
   return false;
 }
@@ -1835,24 +1834,51 @@ IntegerRelation::computeConstantLowerOrUpperBound(unsigned pos) {
   return minOrMaxConst;
 }
 
+/// Return the tighter of two optional bounds of the given type.
+static std::optional<DynamicAPInt>
+getTighterBound(BoundType type, std::optional<DynamicAPInt> a,
+                std::optional<DynamicAPInt> b) {
+  if (!a)
+    return b;
+  if (!b)
+    return a;
+  return type == BoundType::LB ? std::max(*a, *b) : std::min(*a, *b);
+}
+
 std::optional<DynamicAPInt>
 IntegerRelation::getConstantBound(BoundType type, unsigned pos) const {
-  if (type == BoundType::LB)
-    return IntegerRelation(*this)
-        .computeConstantLowerOrUpperBound</*isLower=*/true>(pos);
-  if (type == BoundType::UB)
-    return IntegerRelation(*this)
-        .computeConstantLowerOrUpperBound</*isLower=*/false>(pos);
+  if (type == BoundType::EQ) {
+    std::optional<DynamicAPInt> lb = getConstantBound(BoundType::LB, pos);
+    std::optional<DynamicAPInt> ub = getConstantBound(BoundType::UB, pos);
+    return (lb && ub && *lb == *ub) ? std::optional<DynamicAPInt>(*ub)
+                                    : std::nullopt;
+  }
 
-  assert(type == BoundType::EQ && "expected EQ");
-  std::optional<DynamicAPInt> lb =
-      IntegerRelation(*this).computeConstantLowerOrUpperBound</*isLower=*/true>(
-          pos);
-  std::optional<DynamicAPInt> ub =
-      IntegerRelation(*this)
-          .computeConstantLowerOrUpperBound</*isLower=*/false>(pos);
-  return (lb && ub && *lb == *ub) ? std::optional<DynamicAPInt>(*ub)
-                                  : std::nullopt;
+  // Fourier-Motzkin elimination tightens constraints by their GCDs at each
+  // step and can produce a tighter bound than the rational relaxation, so
+  // prefer it when it eliminates every other variable. If projection stops
+  // early due to constraint explosion and leaves variables as locals, also
+  // compute the rounded rational optimum via Simplex and take the tighter
+  // bound.
+  bool isLower = type == BoundType::LB;
+  IntegerRelation copy(*this);
+  std::optional<DynamicAPInt> fmBound =
+      isLower ? copy.computeConstantLowerOrUpperBound</*isLower=*/true>(pos)
+              : copy.computeConstantLowerOrUpperBound</*isLower=*/false>(pos);
+  if (copy.getNumVars() == 1)
+    return fmBound;
+
+  Simplex simplex(*this);
+  if (simplex.isEmpty())
+    return fmBound;
+  SmallVector<DynamicAPInt, 8> coeffs(getNumCols(), DynamicAPInt(0));
+  coeffs[pos] = 1;
+  MaybeOptimum<Fraction> optimum = simplex.computeOptimum(
+      isLower ? Simplex::Direction::Down : Simplex::Direction::Up, coeffs);
+  std::optional<DynamicAPInt> lpBound;
+  if (optimum.isBounded())
+    lpBound = isLower ? ceil(*optimum) : floor(*optimum);
+  return getTighterBound(type, fmBound, lpBound);
 }
 
 // A simple (naive and conservative) check for hyper-rectangularity.
@@ -2158,24 +2184,48 @@ void IntegerRelation::projectOut(unsigned pos, unsigned num) {
   assert((getNumCols() < 2 || pos <= getNumCols() - 2) && "invalid position");
   assert(pos + num < getNumCols() && "invalid range");
 
-  // Eliminate as many variables as possible using Gaussian elimination.
+  // Eliminate as many variables as possible using Gaussian elimination. The
+  // variables that remain to be eliminated stay contiguous at `pos`.
   unsigned currentPos = pos;
   unsigned numToEliminate = num;
   unsigned numGaussianEliminated = 0;
 
-  while (currentPos < getNumVars()) {
+  while (numToEliminate > 0 && currentPos < getNumVars()) {
     unsigned curNumEliminated =
         gaussianEliminateVars(currentPos, currentPos + numToEliminate);
-    ++currentPos;
-    numToEliminate -= curNumEliminated + 1;
     numGaussianEliminated += curNumEliminated;
+    numToEliminate -= curNumEliminated;
+    if (numToEliminate == 0)
+      break;
+    // Move past the variable at `currentPos`.
+    ++currentPos;
+    --numToEliminate;
   }
 
-  // Eliminate the remaining using Fourier-Motzkin.
-  for (unsigned i = 0; i < num - numGaussianEliminated; i++) {
-    unsigned numToEliminate = num - numGaussianEliminated - i;
+  // Eliminate the remaining using Fourier-Motzkin, unless the number of
+  // constraints explodes, in which case the remaining variables become locals.
+  unsigned numRemaining = num - numGaussianEliminated;
+  for (; numRemaining > 0; --numRemaining) {
+    if (getNumConstraints() >= kExplosionFactor * getNumVars()) {
+      LDBG() << "FM constraint explosion detected; keeping " << numRemaining
+             << " variables as locals";
+      break;
+    }
     fourierMotzkinEliminate(
-        getBestVarToEliminate(*this, pos, pos + numToEliminate));
+        getBestVarToEliminate(*this, pos, pos + numRemaining));
+  }
+  // The remaining variables are at [pos, pos + numRemaining). Converting one
+  // to a local moves it to the end, after which the next one is at the same
+  // position.
+  unsigned varPos = pos;
+  for (unsigned i = 0; i < numRemaining; ++i) {
+    VarKind kind = getVarKindAt(varPos);
+    if (kind == VarKind::Local) {
+      ++varPos;
+      continue;
+    }
+    unsigned kindPos = varPos - getVarKindOffset(kind);
+    convertToLocal(kind, kindPos, kindPos + 1);
   }
 
   // Fast/trivial simplifications.
@@ -2587,26 +2637,27 @@ void IntegerRelation::removeTrivialEqualities() {
       removeEquality(i);
 }
 
-bool IntegerRelation::isFullDim() {
+bool IntegerRelation::isFullDim() const {
   if (getNumVars() == 0)
     return true;
-  if (isEmpty())
-    return false;
 
+  IntegerRelation copy = *this;
   // If there is a non-trivial equality, the space cannot be full-dimensional.
-  removeTrivialEqualities();
-  if (getNumEqualities() > 0)
+  copy.removeTrivialEqualities();
+  if (copy.getNumEqualities() > 0)
     return false;
 
-  // The polytope is full-dimensional iff it is not flat along every
-  // inequality directions that involve at least one variable.
+  // The polytope is full-dimensional iff it is not empty and not flat along
+  // every inequality direction that involves at least one variable.
   //
   // To check this, we first remove inequalities involving no variables,
   // which is done in the following function.
-  removeTrivialRedundancy();
-  Simplex simplex(*this);
-  return llvm::none_of(llvm::seq<int>(getNumInequalities()), [&](int i) {
-    return simplex.isFlatAlong(getInequality(i));
+  copy.removeTrivialRedundancy();
+  Simplex simplex(copy);
+  if (simplex.isEmpty())
+    return false;
+  return llvm::none_of(llvm::seq<int>(copy.getNumInequalities()), [&](int i) {
+    return simplex.isFlatAlong(copy.getInequality(i));
   });
 }
 
