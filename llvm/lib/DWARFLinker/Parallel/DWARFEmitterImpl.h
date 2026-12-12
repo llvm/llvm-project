@@ -33,14 +33,10 @@ namespace llvm {
 ///   InitializeAllTargets();
 ///   InitializeAllAsmPrinters();
 
-template <typename DataT> class AccelTable;
 class MCCodeEmitter;
 
 namespace dwarf_linker {
 namespace parallel {
-
-using DebugNamesUnitsOffsets = std::vector<std::variant<MCSymbol *, uint64_t>>;
-using CompUnitIDToIdx = DenseMap<unsigned, unsigned>;
 
 /// This class emits DWARF data to the output stream. It emits already
 /// generated section data and specific data, which could not be generated
@@ -72,23 +68,6 @@ public:
 
   /// Returns size of generated .debug_info section.
   uint64_t getDebugInfoSectionSize() const { return DebugInfoSectionSize; }
-
-  /// Emits .debug_names section according to the specified \p Table.
-  void emitDebugNames(DWARF5AccelTable &Table,
-                      DebugNamesUnitsOffsets &CUOffsets,
-                      CompUnitIDToIdx &UnitIDToIdxMap);
-
-  /// Emits .apple_names section according to the specified \p Table.
-  void emitAppleNames(AccelTable<AppleAccelTableStaticOffsetData> &Table);
-
-  /// Emits .apple_namespaces section according to the specified \p Table.
-  void emitAppleNamespaces(AccelTable<AppleAccelTableStaticOffsetData> &Table);
-
-  /// Emits .apple_objc section according to the specified \p Table.
-  void emitAppleObjc(AccelTable<AppleAccelTableStaticOffsetData> &Table);
-
-  /// Emits .apple_types section according to the specified \p Table.
-  void emitAppleTypes(AccelTable<AppleAccelTableStaticTypeData> &Table);
 
 private:
   /// \defgroup MCObjects MC layer objects constructed by the streamer
