@@ -89,16 +89,16 @@ def ext_ctrl_z_eof_microsoft : Extension<
   InGroup<MicrosoftEndOfFile>;
 
 def ext_token_used : Extension<"extension used">,
-  InGroup<DiagGroup<"language-extension-token">>;
+  InGroup<DiagGroup<"language-extension-token">>, SuppressInSystemMacro;
 
 def warn_cxx11_keyword : Warning<"'%0' is a keyword in C++11">,
-  InGroup<CXX11Compat>, DefaultIgnore;
+  InGroup<CXX11Compat>, DefaultIgnore, SuppressInSystemMacro;
 def warn_cxx20_keyword : Warning<"'%0' is a keyword in C++20">,
-  InGroup<CXX20Compat>, DefaultIgnore;
+  InGroup<CXX20Compat>, DefaultIgnore, SuppressInSystemMacro;
 def warn_c99_keyword : Warning<"'%0' is a keyword in C99">,
-  InGroup<C99Compat>, DefaultIgnore;
+  InGroup<C99Compat>, DefaultIgnore, SuppressInSystemMacro;
 def warn_c23_keyword : Warning<"'%0' is a keyword in C23">,
-  InGroup<C23Compat>, DefaultIgnore;
+  InGroup<C23Compat>, DefaultIgnore, SuppressInSystemMacro;
 
 def ext_unterminated_char_or_string : ExtWarn<
   "missing terminating %select{'|'\"'}0 character">, InGroup<InvalidPPToken>;
@@ -458,7 +458,7 @@ def warn_pp_objc_macro_redef_ignored : Warning<
   InGroup<DiagGroup<"objc-macro-redefinition">>;
 def warn_pp_identifier_is_cpp_keyword : Warning<
   "identifier %0 conflicts with a C++ keyword">,
-  InGroup<CppKeywordInC>, DefaultIgnore;
+  InGroup<CppKeywordInC>, DefaultIgnore, SuppressInSystemMacro;
 
 def pp_invalid_string_literal : Warning<
   "invalid string literal, ignoring final '\\'">;

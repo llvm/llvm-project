@@ -2410,6 +2410,10 @@ public:
   IdentifierInfo *LookUpIdentifierInfo(Token &Identifier) const;
 
 private:
+  /// Diagnose keyword compatibility and use of extension tokens.
+  void diagnoseIdentifierPortability(const Token &Identifier,
+                                     IdentifierInfo &II);
+
   llvm::DenseMap<IdentifierInfo*,unsigned> PoisonReasons;
 
 public:
