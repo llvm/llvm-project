@@ -31,12 +31,8 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/Support/Debug.h"
 
-namespace mlir {
-namespace xegpu {
 #define GEN_PASS_DEF_XEGPUINSERTPREFETCH
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h.inc"
-} // namespace xegpu
-} // namespace mlir
 
 #define DEBUG_TYPE "xegpu-insert-prefetch"
 #define DBGS() (llvm::dbgs() << "[" DEBUG_TYPE "]: ")

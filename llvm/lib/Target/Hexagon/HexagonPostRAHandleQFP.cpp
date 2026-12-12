@@ -75,7 +75,6 @@
 #include "llvm/CodeGen/TargetInstrInfo.h"
 #include "llvm/CodeGen/TargetRegisterInfo.h"
 #include "llvm/InitializePasses.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/Target/TargetMachine.h"
@@ -86,17 +85,6 @@
 
 using namespace llvm;
 using namespace rdf;
-
-extern cl::opt<QFloatMode> QFloatModeValue;
-
-cl::opt<bool> DisablePostRAHandleQFloat(
-    "disable-handle-qfp", cl::init(false),
-    cl::desc("Disable handling of Qfloat spills/refills after register "
-             "allocation."));
-
-static cl::opt<bool> EnablePostRAXqfCompliance(
-    "enable-postra-xqf-check", cl::init(false),
-    cl::desc("Enable ABI compliance for xqf operands post regalloc."));
 
 namespace llvm {
 FunctionPass *createHexagonPostRAHandleQFP();
@@ -1720,14 +1708,13 @@ bool HexagonPostRAHandleQFP::HandleSpills() {
 }
 
 bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
-
-  if (DisablePostRAHandleQFloat)
-    return false;
+  auto &_HST = MF.getSubtarget<HexagonSubtarget>();
+  const HexagonOptions &CLOpts = _HST.getCLOpts();
 
   LLVM_DEBUG(
       dbgs() << "\n=== Entering Hexagon Fixup QF spills and refills pass ===\n"
              << "Mode: ";
-      switch (QFloatModeValue) {
+      switch (CLOpts.qfloat_mode) {
         case QFloatMode::StrictIEEE:
           dbgs() << "Strict IEEE";
           break;
@@ -1744,7 +1731,6 @@ bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
       dbgs() << "\n";);
   bool Changed = false;
 
-  auto &_HST = MF.getSubtarget<HexagonSubtarget>();
   if (!_HST.useHVXOps())
     return false;
 
@@ -1752,7 +1738,7 @@ bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
 
   // If the mode is legacy, the function may not contain qf instructions
   // check if this pass is required to run for legacy mode.
-  if (QFloatModeValue == QFloatMode::Legacy)
+  if (CLOpts.qfloat_mode == QFloatMode::Legacy)
     if (!HII->hasQFPInstrs(MF))
       return false;
 
@@ -1853,7 +1839,7 @@ bool HexagonPostRAHandleQFP::runOnMachineFunction(MachineFunction &MF) {
   IgnoreInsertConvList.clear();
 
   // Option if enabled, checks for qf use-def mismatches
-  if (EnablePostRAXqfCompliance) {
+  if (CLOpts.postra_xqf_check) {
     dbgs() << "\nChecking for ABI compliance for XQF post register \
 allocation for function: "
            << MF.getName() << "\n";

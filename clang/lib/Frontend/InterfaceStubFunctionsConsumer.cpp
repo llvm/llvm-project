@@ -21,7 +21,6 @@ class InterfaceStubFunctionsConsumer : public ASTConsumer {
   CompilerInstance &Instance;
   StringRef InFile;
   StringRef Format;
-  std::set<std::string> ParsedTemplates;
 
   enum RootDeclOrigin { TopLevel = 0, FromTU = 1, IsLate = 2 };
   struct MangledSymbol {
@@ -291,7 +290,7 @@ public:
                              const ASTContext &context, StringRef Format,
                              raw_ostream &OS) -> void {
       OS << "--- !" << Format << "\n";
-      OS << "IfsVersion: 3.0\n";
+      OS << "IfsVersion: 3.1\n";
       OS << "Target: " << T.str() << "\n";
       OS << "Symbols:\n";
       for (const auto &E : Symbols) {

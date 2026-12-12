@@ -61,7 +61,7 @@ define amdgpu_kernel void  @foo(i1 %cmp1) {
 ; GFX906-NEXT:  ; %bb.2:
 ; GFX906-NEXT:    s_cmp_lg_u32 s5, 0
 ; GFX906-NEXT:    s_mov_b64 exec, s[2:3]
-; GFX906-NEXT:    s_cselect_b32 s5, 0x3ff00000, 0
+; GFX906-NEXT:    s_cselect_b32 s5, 0x3ff00000, 2.0
 ; GFX906-NEXT:    v_cvt_f32_f64_e32 v0, s[4:5]
 ; GFX906-NEXT:    s_mov_b32 s5, s4
 ; GFX906-NEXT:    s_mov_b32 s6, s4
@@ -74,7 +74,8 @@ entry:
   %wbr_1 = load <4 x i32>, ptr addrspace(5) zeroinitializer, align 16
   %call1 = tail call float @llvm.amdgcn.raw.buffer.load.f32(<4 x i32> %wbr_1, i32 0, i32 0, i32 0)
   %0 = fpext float %call1 to double
-  %sel1 = select i1 %cmp1, double 1.000000e+00, double 0.000000e+00
+  ; A zero false value would turn this select into a mask that does not read SCC.
+  %sel1 = select i1 %cmp1, double 1.000000e+00, double 2.000000e+00
   %sel2 = select i1 %cmp1, double %0, double 0.000000e+00
   %mul = fmul double %sel2, 0.000000e+00
   %fptruncate = fptrunc double %sel1 to float

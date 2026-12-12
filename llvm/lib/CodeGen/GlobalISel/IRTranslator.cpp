@@ -1818,7 +1818,9 @@ bool IRTranslatorImpl::lowerJumpTableWorkItem(
     }
   }
 
-  if (FallthroughUnreachable)
+  // If the default clause is unreachable, the range check can be skipped,
+  // unless branch target enforcement needs it.
+  if (FallthroughUnreachable && !keepJumpTableRangeCheck(CurMF->getFunction()))
     JTH->FallthroughUnreachable = true;
 
   if (!JTH->FallthroughUnreachable)
@@ -3671,6 +3673,8 @@ bool IRTranslatorImpl::translateCall(const User &U,
   if (!F || ID == Intrinsic::not_intrinsic) {
     if (translateCallBase(CI, MIRBuilder)) {
       diagnoseDontCall(CI);
+      reportTailCallLowering(*ORE, "gisel-ir-translator", CI, MF->getTarget(),
+                             HasTailCall);
       return true;
     }
     return false;

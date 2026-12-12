@@ -178,9 +178,8 @@ static void setAMDGPUAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
     return;
 
   // Lowering keeps this only on a flat pointer.
-  mlir::UnitAttr unit = cgf.getBuilder().getUnitAttr();
   if (isAMDGCN && expr->threadPrivateMemoryAtomicsAreUndefined())
-    op->setAttr(cir::CIRDialect::getAMDGPUNoPrivateAddrSpaceAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoPrivateAddrSpace);
 
   // Only a read-modify-write instruction carries these; a plain load, store or
   // cmpxchg does not.
@@ -189,16 +188,16 @@ static void setAMDGPUAtomicMetadata(CIRGenFunction &cgf, mlir::Operation *op,
 
   clang::AtomicOptions atomicOpts = cgf.cgm.getAtomicOpts();
   if (!atomicOpts.getOption(clang::AtomicOptionKind::FineGrainedMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoFineGrainedMemoryAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoFineGrainedMemory);
   if (!atomicOpts.getOption(clang::AtomicOptionKind::RemoteMemory))
-    op->setAttr(cir::CIRDialect::getAMDGPUNoRemoteMemoryAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUNoRemoteMemory);
   // Denormal flushing only matters for a float add.
   auto fetchOp = mlir::dyn_cast<cir::AtomicFetchOp>(op);
   if (fetchOp &&
       atomicOpts.getOption(clang::AtomicOptionKind::IgnoreDenormalMode) &&
       fetchOp.getBinop() == cir::AtomicFetchKind::Add &&
       mlir::isa<cir::SingleType>(fetchOp.getVal().getType()))
-    op->setAttr(cir::CIRDialect::getAMDGPUIgnoreDenormalModeAttrName(), unit);
+    cir::setUnitAttr(op, cir::UnitAttrKind::AMDGPUIgnoreDenormalMode);
 }
 
 // This function emits any expression (scalar, complex, or aggregate)
@@ -383,8 +382,7 @@ mlir::Value AtomicInfo::emitAtomicLoadOp(cir::MemOrder order, bool isVolatile,
   cir::LoadOp op =
       cgf.getBuilder().createLoad(loc, addr, /*isVolatile=*/isVolatile);
   op.setMemOrder(order);
-
-  assert(!cir::MissingFeatures::opTBAA());
+  cgf.decorateOperationWithTBAA(op, lvalue.getTBAAInfo());
   return op;
 }
 
@@ -1794,8 +1792,7 @@ void CIRGenFunction::emitAtomicStore(RValue rvalue, LValue dest,
     // Other decoration.
     if (isVolatile)
       store.setIsVolatile(true);
-
-    assert(!cir::MissingFeatures::opLoadStoreTbaa());
+    decorateOperationWithTBAA(store, dest.getTBAAInfo());
     return;
   }
 

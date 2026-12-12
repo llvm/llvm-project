@@ -123,6 +123,32 @@ end
 ! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[4]) uniq_name("_QFcommon_block_partnerEpartner") fortran_attrs<target>
 ! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_partnerEunrelated") :
 
+subroutine common_block_in_host()
+  integer :: a(10)
+  common /blk/ a
+  call inner()
+contains
+  subroutine inner()
+    integer :: first(4), second(6), unrelated, pointee
+    ! With default underscoring, /blk/ and /inner_blk/ both lower to blk_.
+    common /inner_blk/ first, second
+    bind(c, name="blk_") :: /inner_blk/
+    common /other/ unrelated
+    integer(8) :: ptr
+    pointer(ptr, pointee)
+    ptr = loc(a(5))
+    pointee = 1
+    unrelated = second(1)
+  end subroutine
+end
+
+! CHECK-LABEL: func.func @_QPcommon_block_in_host()
+! CHECK: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_in_hostEa") fortran_attrs<target, internal_assoc>
+! CHECK-LABEL: func.func private @_QFcommon_block_in_hostPinner(
+! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_in_hostFinnerEfirst") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[16]) uniq_name("_QFcommon_block_in_hostFinnerEsecond") fortran_attrs<target>
+! CHECK-DAG: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcommon_block_in_hostFinnerEunrelated") :
+
 subroutine equivalence_into_common_block()
   real :: pointee, member(10), partner(10), associated(5)
   common /extended/ member, partner
@@ -245,3 +271,30 @@ end
 ! CHECK: hlfir.declare %{{.*}} uniq_name("_QMtarget_moduleEglobal_target") fortran_attrs<target>
 ! CHECK-LABEL: func.func private @_QFinternal_procedure_uses_host_pointeePcopy_from_pointee(
 ! CHECK: hlfir.declare %{{.*}} uniq_name("_QMtarget_moduleEglobal_target") fortran_attrs<target>
+
+! The caller evaluates the dummy extent from the imported interface.
+module call_iface
+  interface
+    subroutine consume(x) bind(c)
+      integer :: extent
+      common /blk/ extent
+      character(*) :: x(extent)
+    end subroutine
+  end interface
+end module
+subroutine caller(chars, k)
+  use call_iface, only: consume
+  character(*) :: chars(16)
+  integer :: a, k, pointee
+  common /blk/ a
+  integer(8) :: ptr
+  pointer(ptr, pointee)
+  ptr = loc(a)
+  pointee = k
+  call consume(chars)
+end subroutine
+
+! CHECK-LABEL: func.func @_QPcaller(
+! CHECK: hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QFcallerEa") fortran_attrs<target>
+! CHECK: %[[EXTENT:.*]]:2 = hlfir.declare %{{.*}} storage(%{{.*}}[0]) uniq_name("_QMcall_ifaceFconsumeEextent") fortran_attrs<target>
+! CHECK: fir.load %[[EXTENT]]#0

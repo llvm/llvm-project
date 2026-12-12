@@ -16,8 +16,8 @@ char FortranFunction::ID;
 
 FortranType::~FortranType() = default;
 
-static ConstString
-CreateFuncSignature(ConstString func_name,
+static std::string
+CreateFuncSignature(llvm::StringRef func_name,
                     const llvm::SmallVectorImpl<CompilerType> &param_types,
                     const llvm::SmallVectorImpl<llvm::StringRef> &param_names,
                     CompilerType return_type) {
@@ -25,30 +25,29 @@ CreateFuncSignature(ConstString func_name,
   llvm::raw_string_ostream ss(buf);
 
   if (return_type.IsValid())
-    ss << return_type.GetTypeName().AsCString("") << " ";
+    ss << return_type.GetTypeName() << " ";
 
-  ss << func_name.AsCString("<unnamed function>") << "(";
+  ss << (func_name.empty() ? "<unnamed function>" : func_name) << "(";
 
   for (size_t i = 0; i < param_types.size(); i++) {
     if (i)
       ss << ", ";
-    ss << param_types[i].GetTypeName().AsCString("") << " ";
+    ss << param_types[i].GetTypeName() << " ";
     ss << param_names[i];
   }
   ss << ")";
-  ss.flush();
-  return ConstString(buf);
+  return buf;
 }
 
 FortranFunction::FortranFunction(
-    ConstString func_name,
+    std::string func_name,
     const llvm::SmallVectorImpl<CompilerType> &param_types,
     const llvm::SmallVectorImpl<llvm::StringRef> &param_names,
     CompilerType return_type)
-    : FortranType(FortranType::KIND_FUNCTION, 0, func_name),
+    : FortranType(FortranType::KIND_FUNCTION, 0, std::move(func_name)),
       m_param_types(param_types.begin(), param_types.end()),
       m_return_type(return_type),
-      m_func_signature(CreateFuncSignature(func_name, param_types, param_names,
+      m_func_signature(CreateFuncSignature(GetName(), param_types, param_names,
                                            return_type)) {}
 
 FortranFunction *FortranFunction::GetFunctionType(void *type) {

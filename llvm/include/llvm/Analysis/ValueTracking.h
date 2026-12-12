@@ -23,6 +23,7 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/UndefPoison.h"
 #include <cassert>
 #include <cstdint>
 #include <optional>
@@ -222,21 +223,14 @@ LLVM_ABI bool MaskedValueIsZero(const Value *V, const APInt &Mask,
 /// equal to each other, so we return 3. For vectors, return the number of
 /// sign bits for the vector element with the mininum number of known sign
 /// bits.
-LLVM_ABI unsigned ComputeNumSignBits(const Value *Op, const DataLayout &DL,
-                                     AssumptionCache *AC = nullptr,
-                                     const Instruction *CtxI = nullptr,
-                                     const DominatorTree *DT = nullptr,
-                                     bool UseInstrInfo = true,
+LLVM_ABI unsigned computeNumSignBits(const Value *Op, const SimplifyQuery &Q,
                                      unsigned Depth = 0);
 
 /// Get the upper bound on bit size for this Value \p Op as a signed integer.
 /// i.e.  x == sext(trunc(x to MaxSignificantBits) to bitwidth(x)).
 /// Similar to the APInt::getSignificantBits function.
 LLVM_ABI unsigned ComputeMaxSignificantBits(const Value *Op,
-                                            const DataLayout &DL,
-                                            AssumptionCache *AC = nullptr,
-                                            const Instruction *CtxI = nullptr,
-                                            const DominatorTree *DT = nullptr,
+                                            const SimplifyQuery &SQ,
                                             unsigned Depth = 0);
 
 /// Map a call instruction to an intrinsic ID.  Libcalls which have equivalent
@@ -826,6 +820,13 @@ isGuaranteedNotToBeUndefOrPoison(const Value *V, AssumptionCache *AC = nullptr,
                                  const Instruction *CtxI = nullptr,
                                  const DominatorTree *DT = nullptr,
                                  unsigned Depth = 0);
+
+/// Variant of isGuaranteedNotToBeUndefOrPoison that only checks the undef
+/// and/or poison states selected by \p Kind.
+LLVM_ABI bool isGuaranteedNotToBeUndefOrPoison(
+    const Value *V, UndefPoisonKind Kind, AssumptionCache *AC = nullptr,
+    const Instruction *CtxI = nullptr, const DominatorTree *DT = nullptr,
+    unsigned Depth = 0);
 
 /// Returns true if V cannot be poison, but may be undef.
 LLVM_ABI bool isGuaranteedNotToBePoison(const Value *V,

@@ -75,14 +75,11 @@ void CIRGenFunction::emitSYCLKernelCaller(
 }
 
 static void setSYCLKernelAttributes(CIRGenFunction &cgf, cir::FuncOp fn) {
-  mlir::MLIRContext *ctx = &cgf.getMLIRContext();
   // SYCL 2020 device language restrictions require forward progress and
   // disallow recursion.
-  fn->setAttr(cir::CIRDialect::getNoRecurseAttrName(),
-              mlir::UnitAttr::get(ctx));
+  cir::setUnitAttr(fn, cir::UnitAttrKind::NoRecurse);
   if (cgf.checkIfFunctionMustProgress())
-    fn->setAttr(cir::CIRDialect::getMustProgressAttrName(),
-                mlir::UnitAttr::get(ctx));
+    cir::setUnitAttr(fn, cir::UnitAttrKind::MustProgress);
 }
 
 void CIRGenModule::addSYCLModuleIdAttr(cir::FuncOp fn) {

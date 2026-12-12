@@ -295,12 +295,15 @@ updateDeclaredInputTypeWithVolatility(mlir::Type inputType, mlir::Value memref,
   return std::make_pair(inputType, memref);
 }
 
-void hlfir::DeclareOp::build(
-    mlir::OpBuilder &builder, mlir::OperationState &result, mlir::Value memref,
-    llvm::StringRef uniq_name, mlir::Value shape, mlir::ValueRange typeparams,
-    mlir::Value dummy_scope, mlir::Value storage, std::uint64_t storage_offset,
-    fir::FortranVariableFlagsAttr fortran_attrs,
-    cuf::DataAttributeAttr data_attr, unsigned dummy_arg_no) {
+void hlfir::DeclareOp::build(mlir::OpBuilder &builder,
+                             mlir::OperationState &result, mlir::Value memref,
+                             llvm::StringRef uniq_name, mlir::Value shape,
+                             mlir::ValueRange typeparams,
+                             mlir::Value dummy_scope, mlir::Value storage,
+                             std::uint64_t storage_offset,
+                             fir::FortranVariableFlagsAttr fortran_attrs,
+                             cuf::DataAttributeAttr data_attr,
+                             unsigned dummy_arg_no, mlir::Value scope) {
   auto nameAttr = builder.getStringAttr(uniq_name);
   mlir::Type inputType = memref.getType();
   bool hasExplicitLbs = hasExplicitLowerBounds(shape);
@@ -316,7 +319,8 @@ void hlfir::DeclareOp::build(
     argNoAttr = builder.getUI32IntegerAttr(dummy_arg_no);
   build(builder, result, {hlfirVariableType, firVarType}, memref, shape,
         typeparams, dummy_scope, storage, storage_offset, nameAttr,
-        fortran_attrs, data_attr, /*skip_rebox=*/mlir::UnitAttr{}, argNoAttr);
+        fortran_attrs, data_attr, /*skip_rebox=*/mlir::UnitAttr{}, argNoAttr,
+        scope);
 }
 
 llvm::LogicalResult hlfir::DeclareOp::verify() {
@@ -1833,6 +1837,64 @@ void hlfir::ReshapeOp::getEffects(
 }
 
 //===----------------------------------------------------------------------===//
+// TransferOp
+//===----------------------------------------------------------------------===//
+
+llvm::LogicalResult hlfir::TransferOp::verify() {
+  mlir::Type resultType = getResult().getType();
+  mlir::Type sourceType = getSource().getType();
+  mlir::Type moldType = getMold().getType();
+  if (hlfir::isBoxAddressType(sourceType) || hlfir::isBoxAddressType(moldType))
+    return emitOpError("SOURCE and MOLD must not be descriptor addresses");
+  // i1 values have no Fortran storage: logicals must be given their kind.
+  if (sourceType.isInteger(1) || moldType.isInteger(1))
+    return emitOpError("SOURCE and MOLD must not be i1 values");
+  if (hlfir::isPolymorphicType(moldType) !=
+      hlfir::isPolymorphicType(resultType))
+    return emitOpError(
+        "the result must be polymorphic if and only if MOLD is polymorphic");
+  if (auto match = areMatchingTypes(
+          *this, hlfir::getFortranElementType(resultType),
+          hlfir::getFortranElementType(moldType),
+          /*allowCharacterLenMismatch=*/!useStrictIntrinsicVerifier);
+      match.failed())
+    return emitOpError("MOLD and the result must have the same element type");
+
+  bool isScalarResult =
+      !getSize() && !mlir::isa<fir::SequenceType>(
+                        hlfir::getFortranElementOrSequenceType(moldType));
+  auto resultExprType = mlir::dyn_cast<hlfir::ExprType>(resultType);
+  if (isScalarResult) {
+    if (resultExprType && resultExprType.isArray())
+      return emitOpError(
+          "result must be a scalar when MOLD is a scalar and SIZE is absent");
+  } else if (!resultExprType || resultExprType.getRank() != 1) {
+    return emitOpError(
+        "result must be an array of rank 1 when MOLD is an array or SIZE is "
+        "present");
+  }
+  return mlir::success();
+}
+
+void hlfir::TransferOp::getEffects(
+    llvm::SmallVectorImpl<
+        mlir::SideEffects::EffectInstance<mlir::MemoryEffects::Effect>>
+        &effects) {
+  if (mlir::isa<hlfir::ExprType>(getResult().getType()))
+    effects.emplace_back(mlir::MemoryEffects::Allocate::get(),
+                         getOperation()->getOpResult(0),
+                         mlir::SideEffects::DefaultResource::get());
+  for (mlir::OpOperand &operand : getOperation()->getOpOperands())
+    fir::addVolatileMemoryEffects({operand.get().getType()}, effects);
+  // MOLD data is never read: only its type and type parameters matter.
+  mlir::OpOperand &source = getSourceMutable();
+  if (fir::isa_ref_type(source.get().getType()) ||
+      fir::isa_box_type(source.get().getType()))
+    effects.emplace_back(mlir::MemoryEffects::Read::get(), &source,
+                         mlir::SideEffects::DefaultResource::get());
+}
+
+//===----------------------------------------------------------------------===//
 // AssociateOp
 //===----------------------------------------------------------------------===//
 
@@ -2158,6 +2220,11 @@ mlir::OpFoldResult hlfir::ShapeOfOp::fold(FoldAdaptor adaptor) {
         mlir::cast<hlfir::ElementalOp>(getExpr().getDefiningOp());
     return elementalOp.getShape();
   }
+  if (auto evalInMem = getExpr().getDefiningOp<hlfir::EvaluateInMemoryOp>())
+    // hlfir.shape_of is only valid for arrays, and the shape operand of an
+    // hlfir.eval_in_mem is absent only for scalars, so it is always present
+    // here.
+    return evalInMem.getShape();
   return {};
 }
 

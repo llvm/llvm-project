@@ -82,7 +82,9 @@ public:
     cap = 0;
   }
 
-  [[nodiscard]] LIBC_INLINE cpp::span<char> span() const { return {ptr, cap}; }
+  [[nodiscard]] LIBC_INLINE cpp::span<char> span() const LIBC_LIFETIMEBOUND {
+    return {ptr, cap};
+  }
   [[nodiscard]] LIBC_INLINE size_t capacity() const { return cap; }
 };
 
@@ -90,7 +92,7 @@ static_assert(cpp::is_trivially_destructible<DynamicBuffer>::value,
               "DynamicBuffer must be trivially destructible");
 
 // RAII wrapper around DynamicBuffer for stack-local buffers.
-class ScopedDynamicBuffer : public DynamicBuffer {
+class LIBC_GSL_OWNER ScopedDynamicBuffer : public DynamicBuffer {
 public:
   using DynamicBuffer::DynamicBuffer;
 

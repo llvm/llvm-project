@@ -322,21 +322,21 @@ define float @from_f6e3m2fn_neg() {
 define float @from_f6e3m2fn_dynamic(i6 %x) {
 ; CHECK-LABEL: from_f6e3m2fn_dynamic:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl %edi, %edx
-; CHECK-NEXT:    andl $3, %edx
-; CHECK-NEXT:    movl %edx, %ecx
-; CHECK-NEXT:    shll $21, %ecx
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-32, %eax
-; CHECK-NEXT:    shll $26, %eax
+; CHECK-NEXT:    andl $3, %eax
+; CHECK-NEXT:    movl %eax, %ecx
+; CHECK-NEXT:    shll $21, %ecx
+; CHECK-NEXT:    movl %edi, %edx
+; CHECK-NEXT:    andl $-32, %edx
+; CHECK-NEXT:    shll $26, %edx
 ; CHECK-NEXT:    shrl $2, %edi
 ; CHECK-NEXT:    andl $7, %edi
 ; CHECK-NEXT:    movl %edi, %esi
 ; CHECK-NEXT:    shll $23, %esi
-; CHECK-NEXT:    orl %eax, %esi
+; CHECK-NEXT:    orl %edx, %esi
 ; CHECK-NEXT:    leal 1040187392(%rcx,%rsi), %esi
-; CHECK-NEXT:    bsrl %edx, %r8d
-; CHECK-NEXT:    movl %edx, %r9d
+; CHECK-NEXT:    bsrl %eax, %r8d
+; CHECK-NEXT:    movl %eax, %r9d
 ; CHECK-NEXT:    btcl %r8d, %r9d
 ; CHECK-NEXT:    xorl $31, %r8d
 ; CHECK-NEXT:    leal -8(%r8), %ecx
@@ -345,17 +345,17 @@ define float @from_f6e3m2fn_dynamic(i6 %x) {
 ; CHECK-NEXT:    movl $154, %ecx
 ; CHECK-NEXT:    subl %r8d, %ecx
 ; CHECK-NEXT:    shll $23, %ecx
-; CHECK-NEXT:    orl %eax, %ecx
+; CHECK-NEXT:    orl %edx, %ecx
 ; CHECK-NEXT:    orl %r9d, %ecx
-; CHECK-NEXT:    testl %edx, %edx
-; CHECK-NEXT:    sete %dl
+; CHECK-NEXT:    testl %eax, %eax
+; CHECK-NEXT:    sete %al
 ; CHECK-NEXT:    setne %r8b
 ; CHECK-NEXT:    testl %edi, %edi
 ; CHECK-NEXT:    sete %dil
 ; CHECK-NEXT:    testb %r8b, %dil
 ; CHECK-NEXT:    cmovel %esi, %ecx
-; CHECK-NEXT:    testb %dl, %dil
-; CHECK-NEXT:    cmovnel %eax, %ecx
+; CHECK-NEXT:    testb %al, %dil
+; CHECK-NEXT:    cmovnel %edx, %ecx
 ; CHECK-NEXT:    movd %ecx, %xmm0
 ; CHECK-NEXT:    retq
   %r = call float @llvm.convert.from.arbitrary.fp.f32.i6(i6 %x, metadata !"Float6E3M2FN")
@@ -410,21 +410,21 @@ define float @from_f6e2m3fn_zero() {
 define float @from_f6e2m3fn_dynamic(i6 %x) {
 ; CHECK-LABEL: from_f6e2m3fn_dynamic:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl %edi, %edx
-; CHECK-NEXT:    andl $7, %edx
-; CHECK-NEXT:    movl %edx, %ecx
-; CHECK-NEXT:    shll $20, %ecx
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-32, %eax
-; CHECK-NEXT:    shll $26, %eax
+; CHECK-NEXT:    andl $7, %eax
+; CHECK-NEXT:    movl %eax, %ecx
+; CHECK-NEXT:    shll $20, %ecx
+; CHECK-NEXT:    movl %edi, %edx
+; CHECK-NEXT:    andl $-32, %edx
+; CHECK-NEXT:    shll $26, %edx
 ; CHECK-NEXT:    shrl $3, %edi
 ; CHECK-NEXT:    andl $3, %edi
 ; CHECK-NEXT:    movl %edi, %esi
 ; CHECK-NEXT:    shll $23, %esi
-; CHECK-NEXT:    orl %eax, %esi
+; CHECK-NEXT:    orl %edx, %esi
 ; CHECK-NEXT:    leal 1056964608(%rcx,%rsi), %esi
-; CHECK-NEXT:    bsrl %edx, %r8d
-; CHECK-NEXT:    movl %edx, %r9d
+; CHECK-NEXT:    bsrl %eax, %r8d
+; CHECK-NEXT:    movl %eax, %r9d
 ; CHECK-NEXT:    btcl %r8d, %r9d
 ; CHECK-NEXT:    xorl $31, %r8d
 ; CHECK-NEXT:    leal -8(%r8), %ecx
@@ -433,17 +433,17 @@ define float @from_f6e2m3fn_dynamic(i6 %x) {
 ; CHECK-NEXT:    movl $155, %ecx
 ; CHECK-NEXT:    subl %r8d, %ecx
 ; CHECK-NEXT:    shll $23, %ecx
-; CHECK-NEXT:    orl %eax, %ecx
+; CHECK-NEXT:    orl %edx, %ecx
 ; CHECK-NEXT:    orl %r9d, %ecx
-; CHECK-NEXT:    testl %edx, %edx
-; CHECK-NEXT:    sete %dl
+; CHECK-NEXT:    testl %eax, %eax
+; CHECK-NEXT:    sete %al
 ; CHECK-NEXT:    setne %r8b
 ; CHECK-NEXT:    testl %edi, %edi
 ; CHECK-NEXT:    sete %dil
 ; CHECK-NEXT:    testb %r8b, %dil
 ; CHECK-NEXT:    cmovel %esi, %ecx
-; CHECK-NEXT:    testb %dl, %dil
-; CHECK-NEXT:    cmovnel %eax, %ecx
+; CHECK-NEXT:    testb %al, %dil
+; CHECK-NEXT:    cmovnel %edx, %ecx
 ; CHECK-NEXT:    movd %ecx, %xmm0
 ; CHECK-NEXT:    retq
   %r = call float @llvm.convert.from.arbitrary.fp.f32.i6(i6 %x, metadata !"Float6E2M3FN")
@@ -488,21 +488,21 @@ define float @from_f4e2m1fn_max() {
 define float @from_f4e2m1fn_dynamic(i4 %x) {
 ; CHECK-LABEL: from_f4e2m1fn_dynamic:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movl %edi, %edx
-; CHECK-NEXT:    andl $1, %edx
-; CHECK-NEXT:    movl %edx, %ecx
-; CHECK-NEXT:    shll $22, %ecx
 ; CHECK-NEXT:    movl %edi, %eax
-; CHECK-NEXT:    andl $-8, %eax
-; CHECK-NEXT:    shll $28, %eax
+; CHECK-NEXT:    andl $1, %eax
+; CHECK-NEXT:    movl %eax, %ecx
+; CHECK-NEXT:    shll $22, %ecx
+; CHECK-NEXT:    movl %edi, %edx
+; CHECK-NEXT:    andl $-8, %edx
+; CHECK-NEXT:    shll $28, %edx
 ; CHECK-NEXT:    shrl %edi
 ; CHECK-NEXT:    andl $3, %edi
 ; CHECK-NEXT:    movl %edi, %esi
 ; CHECK-NEXT:    shll $23, %esi
-; CHECK-NEXT:    orl %eax, %esi
+; CHECK-NEXT:    orl %edx, %esi
 ; CHECK-NEXT:    leal 1056964608(%rcx,%rsi), %esi
-; CHECK-NEXT:    bsrl %edx, %r8d
-; CHECK-NEXT:    movl %edx, %r9d
+; CHECK-NEXT:    bsrl %eax, %r8d
+; CHECK-NEXT:    movl %eax, %r9d
 ; CHECK-NEXT:    btcl %r8d, %r9d
 ; CHECK-NEXT:    xorl $31, %r8d
 ; CHECK-NEXT:    leal -8(%r8), %ecx
@@ -511,17 +511,17 @@ define float @from_f4e2m1fn_dynamic(i4 %x) {
 ; CHECK-NEXT:    movl $157, %ecx
 ; CHECK-NEXT:    subl %r8d, %ecx
 ; CHECK-NEXT:    shll $23, %ecx
-; CHECK-NEXT:    orl %eax, %ecx
+; CHECK-NEXT:    orl %edx, %ecx
 ; CHECK-NEXT:    orl %r9d, %ecx
-; CHECK-NEXT:    testl %edx, %edx
-; CHECK-NEXT:    sete %dl
+; CHECK-NEXT:    testl %eax, %eax
+; CHECK-NEXT:    sete %al
 ; CHECK-NEXT:    setne %r8b
 ; CHECK-NEXT:    testl %edi, %edi
 ; CHECK-NEXT:    sete %dil
 ; CHECK-NEXT:    testb %r8b, %dil
 ; CHECK-NEXT:    cmovel %esi, %ecx
-; CHECK-NEXT:    testb %dl, %dil
-; CHECK-NEXT:    cmovnel %eax, %ecx
+; CHECK-NEXT:    testb %al, %dil
+; CHECK-NEXT:    cmovnel %edx, %ecx
 ; CHECK-NEXT:    movd %ecx, %xmm0
 ; CHECK-NEXT:    retq
   %r = call float @llvm.convert.from.arbitrary.fp.f32.i4(i4 %x, metadata !"Float4E2M1FN")
@@ -572,77 +572,64 @@ define bfloat @from_f8e5m2_to_bf16() {
 define <4 x float> @fp4_to_f32_vec(<4 x i4> %x) {
 ; CHECK-LABEL: fp4_to_f32_vec:
 ; CHECK:       # %bb.0:
-; CHECK-NEXT:    movdqa %xmm0, %xmm1
-; CHECK-NEXT:    movdqa {{.*#+}} xmm2 = [1,1,1,1]
-; CHECK-NEXT:    pand %xmm2, %xmm0
-; CHECK-NEXT:    pcmpeqd %xmm3, %xmm3
-; CHECK-NEXT:    pxor %xmm0, %xmm3
-; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [32767,32767,32767,32767,32767,32767,32767,32767]
-; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4
-; CHECK-NEXT:    psubb %xmm4, %xmm3
-; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51]
-; CHECK-NEXT:    movdqa %xmm3, %xmm5
-; CHECK-NEXT:    pand %xmm4, %xmm5
-; CHECK-NEXT:    psrlw $2, %xmm3
-; CHECK-NEXT:    pand %xmm4, %xmm3
-; CHECK-NEXT:    paddb %xmm5, %xmm3
-; CHECK-NEXT:    movdqa %xmm3, %xmm5
-; CHECK-NEXT:    psrlw $4, %xmm5
-; CHECK-NEXT:    paddb %xmm3, %xmm5
-; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm5
-; CHECK-NEXT:    pxor %xmm3, %xmm3
-; CHECK-NEXT:    movdqa %xmm5, %xmm4
-; CHECK-NEXT:    punpckhdq {{.*#+}} xmm4 = xmm4[2],xmm3[2],xmm4[3],xmm3[3]
-; CHECK-NEXT:    psadbw %xmm3, %xmm4
-; CHECK-NEXT:    punpckldq {{.*#+}} xmm5 = xmm5[0],xmm3[0],xmm5[1],xmm3[1]
-; CHECK-NEXT:    psadbw %xmm3, %xmm5
-; CHECK-NEXT:    packuswb %xmm4, %xmm5
-; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [31,31,31,31]
-; CHECK-NEXT:    psubd %xmm5, %xmm4
+; CHECK-NEXT:    movaps %xmm0, %xmm1
+; CHECK-NEXT:    movaps {{.*#+}} xmm2 = [1,1,1,1]
+; CHECK-NEXT:    andps %xmm2, %xmm0
+; CHECK-NEXT:    cvtdq2ps %xmm0, %xmm3
+; CHECK-NEXT:    psrld $23, %xmm3
+; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [158,158,158,158]
+; CHECK-NEXT:    movdqa %xmm4, %xmm5
+; CHECK-NEXT:    psubd %xmm3, %xmm5
+; CHECK-NEXT:    pcmpgtd %xmm3, %xmm4
+; CHECK-NEXT:    pand %xmm5, %xmm4
+; CHECK-NEXT:    pminsw {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4
+; CHECK-NEXT:    movdqa {{.*#+}} xmm3 = [31,31,31,31]
+; CHECK-NEXT:    psubd %xmm4, %xmm3
+; CHECK-NEXT:    pslld $23, %xmm3
+; CHECK-NEXT:    movdqa {{.*#+}} xmm5 = [1065353216,1065353216,1065353216,1065353216]
+; CHECK-NEXT:    paddd %xmm5, %xmm3
+; CHECK-NEXT:    cvttps2dq %xmm3, %xmm6
+; CHECK-NEXT:    xorps %xmm0, %xmm6
+; CHECK-NEXT:    movdqa {{.*#+}} xmm3 = [157,157,157,157]
+; CHECK-NEXT:    psubd %xmm4, %xmm3
+; CHECK-NEXT:    psubd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm4 # [8,8,8,8]
 ; CHECK-NEXT:    pslld $23, %xmm4
-; CHECK-NEXT:    movdqa {{.*#+}} xmm6 = [1065353216,1065353216,1065353216,1065353216]
-; CHECK-NEXT:    paddd %xmm6, %xmm4
-; CHECK-NEXT:    cvttps2dq %xmm4, %xmm7
-; CHECK-NEXT:    pxor %xmm0, %xmm7
-; CHECK-NEXT:    movdqa {{.*#+}} xmm4 = [157,157,157,157]
-; CHECK-NEXT:    psubd %xmm5, %xmm4
-; CHECK-NEXT:    psubd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm5 # [8,8,8,8]
-; CHECK-NEXT:    pslld $23, %xmm5
-; CHECK-NEXT:    paddd %xmm6, %xmm5
-; CHECK-NEXT:    cvttps2dq %xmm5, %xmm5
-; CHECK-NEXT:    pshufd {{.*#+}} xmm6 = xmm7[1,1,3,3]
-; CHECK-NEXT:    pmuludq %xmm5, %xmm7
-; CHECK-NEXT:    pshufd {{.*#+}} xmm7 = xmm7[0,2,2,3]
-; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[1,1,3,3]
-; CHECK-NEXT:    pmuludq %xmm6, %xmm5
-; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm5[0,2,2,3]
-; CHECK-NEXT:    punpckldq {{.*#+}} xmm7 = xmm7[0],xmm5[0],xmm7[1],xmm5[1]
-; CHECK-NEXT:    pslld $23, %xmm4
-; CHECK-NEXT:    movdqa %xmm1, %xmm5
-; CHECK-NEXT:    psrld $3, %xmm5
-; CHECK-NEXT:    pslld $31, %xmm5
-; CHECK-NEXT:    por %xmm5, %xmm4
-; CHECK-NEXT:    por %xmm7, %xmm4
+; CHECK-NEXT:    paddd %xmm5, %xmm4
+; CHECK-NEXT:    cvttps2dq %xmm4, %xmm4
+; CHECK-NEXT:    pshufd {{.*#+}} xmm5 = xmm6[1,1,3,3]
+; CHECK-NEXT:    pmuludq %xmm4, %xmm6
+; CHECK-NEXT:    pshufd {{.*#+}} xmm6 = xmm6[0,2,2,3]
+; CHECK-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[1,1,3,3]
+; CHECK-NEXT:    pmuludq %xmm5, %xmm4
+; CHECK-NEXT:    pshufd {{.*#+}} xmm4 = xmm4[0,2,2,3]
+; CHECK-NEXT:    punpckldq {{.*#+}} xmm6 = xmm6[0],xmm4[0],xmm6[1],xmm4[1]
+; CHECK-NEXT:    pslld $23, %xmm3
+; CHECK-NEXT:    movaps %xmm1, %xmm4
+; CHECK-NEXT:    psrld $3, %xmm4
+; CHECK-NEXT:    pslld $31, %xmm4
+; CHECK-NEXT:    por %xmm4, %xmm3
+; CHECK-NEXT:    por %xmm6, %xmm3
 ; CHECK-NEXT:    pcmpeqd %xmm0, %xmm2
 ; CHECK-NEXT:    psrld $1, %xmm1
 ; CHECK-NEXT:    pand {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1
+; CHECK-NEXT:    pxor %xmm5, %xmm5
 ; CHECK-NEXT:    movdqa %xmm1, %xmm6
-; CHECK-NEXT:    pcmpeqd %xmm3, %xmm6
+; CHECK-NEXT:    pcmpeqd %xmm5, %xmm6
 ; CHECK-NEXT:    pand %xmm6, %xmm2
-; CHECK-NEXT:    pand %xmm2, %xmm4
+; CHECK-NEXT:    pand %xmm2, %xmm3
 ; CHECK-NEXT:    paddd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm1 # [126,126,126,126]
 ; CHECK-NEXT:    pslld $23, %xmm1
 ; CHECK-NEXT:    movdqa %xmm0, %xmm7
 ; CHECK-NEXT:    pslld $22, %xmm7
-; CHECK-NEXT:    por %xmm5, %xmm7
+; CHECK-NEXT:    por %xmm4, %xmm7
 ; CHECK-NEXT:    por %xmm1, %xmm7
 ; CHECK-NEXT:    pandn %xmm7, %xmm2
-; CHECK-NEXT:    por %xmm4, %xmm2
-; CHECK-NEXT:    pcmpeqd %xmm3, %xmm0
+; CHECK-NEXT:    por %xmm3, %xmm2
+; CHECK-NEXT:    pcmpeqd %xmm5, %xmm0
 ; CHECK-NEXT:    pand %xmm6, %xmm0
-; CHECK-NEXT:    pand %xmm0, %xmm5
+; CHECK-NEXT:    pand %xmm0, %xmm4
 ; CHECK-NEXT:    pandn %xmm2, %xmm0
-; CHECK-NEXT:    por %xmm5, %xmm0
+; CHECK-NEXT:    por %xmm4, %xmm0
 ; CHECK-NEXT:    retq
   %r = call <4 x float> @llvm.convert.from.arbitrary.fp.v4f32.v4i4(<4 x i4> %x, metadata !"Float4E2M1FN")
   ret <4 x float> %r
@@ -772,23 +759,23 @@ define <2 x bfloat> @from_f8e5m2_v2bf16(<2 x i8> %x) {
 ; CHECK-NEXT:    .cfi_def_cfa_offset 16
 ; CHECK-NEXT:    .cfi_offset %rbx, -16
 ; CHECK-NEXT:    movd %xmm0, %edx
-; CHECK-NEXT:    movl %edx, %r8d
-; CHECK-NEXT:    shrl $8, %r8d
-; CHECK-NEXT:    andl $3, %r8d
-; CHECK-NEXT:    movl %r8d, %ecx
+; CHECK-NEXT:    movl %edx, %edi
+; CHECK-NEXT:    shrl $8, %edi
+; CHECK-NEXT:    andl $3, %edi
+; CHECK-NEXT:    movl %edi, %ecx
 ; CHECK-NEXT:    shll $21, %ecx
 ; CHECK-NEXT:    movl %edx, %eax
 ; CHECK-NEXT:    shll $16, %eax
 ; CHECK-NEXT:    andl $-2147483648, %eax # imm = 0x80000000
-; CHECK-NEXT:    movl %edx, %edi
-; CHECK-NEXT:    shrl $10, %edi
-; CHECK-NEXT:    andl $31, %edi
-; CHECK-NEXT:    movl %edi, %esi
+; CHECK-NEXT:    movl %edx, %r8d
+; CHECK-NEXT:    shrl $10, %r8d
+; CHECK-NEXT:    andl $31, %r8d
+; CHECK-NEXT:    movl %r8d, %esi
 ; CHECK-NEXT:    shll $23, %esi
 ; CHECK-NEXT:    orl %eax, %esi
 ; CHECK-NEXT:    leal 939524096(%rcx,%rsi), %r9d
-; CHECK-NEXT:    bsrl %r8d, %r10d
-; CHECK-NEXT:    movl %r8d, %r11d
+; CHECK-NEXT:    bsrl %edi, %r10d
+; CHECK-NEXT:    movl %edi, %r11d
 ; CHECK-NEXT:    btcl %r10d, %r11d
 ; CHECK-NEXT:    xorl $31, %r10d
 ; CHECK-NEXT:    leal -8(%r10), %ecx
@@ -800,21 +787,21 @@ define <2 x bfloat> @from_f8e5m2_v2bf16(<2 x i8> %x) {
 ; CHECK-NEXT:    shll $23, %ecx
 ; CHECK-NEXT:    orl %eax, %ecx
 ; CHECK-NEXT:    orl %r11d, %ecx
-; CHECK-NEXT:    testl %r8d, %r8d
-; CHECK-NEXT:    sete %r8b
-; CHECK-NEXT:    setne %r10b
 ; CHECK-NEXT:    testl %edi, %edi
+; CHECK-NEXT:    sete %dil
+; CHECK-NEXT:    setne %r10b
+; CHECK-NEXT:    testl %r8d, %r8d
 ; CHECK-NEXT:    sete %r11b
 ; CHECK-NEXT:    testb %r10b, %r11b
 ; CHECK-NEXT:    cmovel %r9d, %ecx
-; CHECK-NEXT:    testb %r8b, %r11b
+; CHECK-NEXT:    testb %dil, %r11b
 ; CHECK-NEXT:    cmovnel %eax, %ecx
 ; CHECK-NEXT:    orl $2139095040, %eax # imm = 0x7F800000
-; CHECK-NEXT:    cmpl $31, %edi
-; CHECK-NEXT:    sete %dil
-; CHECK-NEXT:    testb %r8b, %dil
+; CHECK-NEXT:    cmpl $31, %r8d
+; CHECK-NEXT:    sete %r8b
+; CHECK-NEXT:    testb %dil, %r8b
 ; CHECK-NEXT:    cmovel %ecx, %eax
-; CHECK-NEXT:    testb %r10b, %dil
+; CHECK-NEXT:    testb %r10b, %r8b
 ; CHECK-NEXT:    movl $2143289344, %edi # imm = 0x7FC00000
 ; CHECK-NEXT:    cmovnel %edi, %eax
 ; CHECK-NEXT:    btl $16, %eax

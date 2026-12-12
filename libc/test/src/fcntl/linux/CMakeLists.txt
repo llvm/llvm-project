@@ -13,3 +13,24 @@ add_libc_test(
     libc.src.sys.stat.fstat
     libc.src.__support.libc_errno
 )
+
+add_libc_test(
+  tee_test
+  SUITE
+    libc-fcntl-tests
+  SRCS
+    tee_test.cpp
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.hdr.fcntl_macros
+    libc.hdr.types.size_t
+    libc.hdr.types.ssize_t
+    libc.src.__support.CPP.scope
+    libc.src.fcntl.tee
+    libc.src.unistd.close
+    libc.src.unistd.pipe
+    libc.src.unistd.read
+    libc.src.unistd.write
+    libc.test.UnitTest.ErrnoCheckingTest
+    libc.test.UnitTest.MemoryMatcher
+)

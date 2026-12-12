@@ -69,10 +69,11 @@ getBackendActionFromOutputType(CIRGenAction::OutputType Action) {
 static std::unique_ptr<llvm::Module> lowerFromCIRToLLVMIR(
     mlir::ModuleOp MLIRModule, llvm::LLVMContext &LLVMCtx, bool EnableOpenMP,
     llvm::StringRef mlirSaveTempsOutFile = {},
-    llvm::vfs::FileSystem *fs = nullptr, bool enableOptimizations = false) {
-  return direct::lowerDirectlyFromCIRToLLVMIR(MLIRModule, LLVMCtx, EnableOpenMP,
-                                              mlirSaveTempsOutFile, fs,
-                                              enableOptimizations);
+    llvm::vfs::FileSystem *fs = nullptr, bool enableOptimizations = false,
+    bool disableVerification = false) {
+  return direct::lowerDirectlyFromCIRToLLVMIR(
+      MLIRModule, LLVMCtx, EnableOpenMP, mlirSaveTempsOutFile, fs,
+      enableOptimizations, disableVerification);
 }
 
 // Print \p MLIRModule the way -emit-cir does, so that CIR emitted from source
@@ -197,7 +198,8 @@ static void emitCIRModuleOutput(
     std::unique_ptr<llvm::Module> LLVMModule =
         lowerFromCIRToLLVMIR(MlirModule, LLVMCtx, EnableOpenMP,
                              mlirSaveTempsOutFile, &CI.getVirtualFileSystem(),
-                             /*enableOptimizations=*/CGO.OptimizationLevel > 0);
+                             /*enableOptimizations=*/CGO.OptimizationLevel > 0,
+                             /*disableVerification=*/!CGO.VerifyModule);
     if (!LLVMModule) {
       // Lowering errors are already routed through the MLIR diagnostic
       // handler. Only emit the generic error if nothing was reported.

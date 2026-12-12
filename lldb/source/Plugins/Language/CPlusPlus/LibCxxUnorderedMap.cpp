@@ -90,7 +90,7 @@ llvm::Expected<uint32_t> lldb_private::formatters::
   return m_num_elements;
 }
 
-static bool isUnorderedMap(ConstString type_name) {
+static bool isUnorderedMap(llvm::StringRef type_name) {
   return isStdTemplate(type_name, "unordered_map") ||
          isStdTemplate(type_name, "unordered_multimap");
 }
@@ -209,7 +209,7 @@ lldb::ValueObjectSP lldb_private::formatters::
   const bool thread_and_frame_only_if_stopped = true;
   ExecutionContext exe_ctx =
       val_hash->GetExecutionContextRef().Lock(thread_and_frame_only_if_stopped);
-  return CreateChildValueObjectFromData(stream.GetString(), data, exe_ctx,
+  return CreateChildValueObjectFromData(stream.GetString().str(), data, exe_ctx,
                                         m_element_type);
 }
 

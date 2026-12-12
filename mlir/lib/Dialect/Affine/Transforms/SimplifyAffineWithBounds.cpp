@@ -314,12 +314,8 @@ void affine::populateSimplifyAffineWithBoundsPatterns(
 // Pass definition
 //===----------------------------------------------------------------------===//
 
-namespace mlir {
-namespace affine {
 #define GEN_PASS_DEF_SIMPLIFYAFFINEWITHBOUNDS
 #include "mlir/Dialect/Affine/Transforms/Passes.h.inc"
-} // namespace affine
-} // namespace mlir
 
 namespace {
 struct SimplifyAffineWithBoundsPass

@@ -1054,6 +1054,7 @@ class VPseudoNullaryPseudoM<string BaseInst> :
   let mayLoad = 0;
   let mayStore = 0;
   let hasSideEffects = 0;
+  let isReMaterializable = 1;
   let HasVLOp = 1;
   let HasSEWOp = 1;
   let BaseInstr = !cast<Instruction>(BaseInst);

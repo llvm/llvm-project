@@ -83,3 +83,45 @@ gpu.func @broadcast_to_column_per_lane_group() {
   gpu.return
 }
 }
+
+// -----
+// Lane `l` owns row `l / 2` in the input but `l % 4` in the target, so the
+// lane_layout shrink lowering (gpu.shuffle) must not be used.
+gpu.module @xevm_module {
+// CHECK-LABEL: gpu.func @shrink_lane_layout_from_slice
+// CHECK-NOT:     gpu.shuffle
+// CHECK:         xegpu.store_matrix
+// CHECK:         xegpu.load_matrix
+gpu.func @shrink_lane_layout_from_slice() kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
+  %src = "test.some_op"() : () -> vector<8x4xf32>
+  %cvt = xegpu.convert_layout %src
+    <{
+      input_layout = #xegpu.slice<#xegpu.layout<lane_layout = [8, 2, 1], lane_data = [1, 1, 1]>, dims = [1]>,
+      target_layout = #xegpu.layout<lane_layout = [4, 1], lane_data = [1, 1]>
+    }> : vector<8x4xf32>
+  "test.consume"(%cvt) : (vector<8x4xf32>) -> ()
+  gpu.return
+}
+}
+
+// -----
+// Both layouts have effective lane_layout [1, 8], but lane `l` owns columns
+// `l / 2` and `l / 2 + 8` in the input, while the repack lowering
+// (xegpu.lane_shuffle) assumes it owns columns `l % 8` and `l % 8 + 8`, so it
+// must not be used.
+gpu.module @xevm_module {
+// CHECK-LABEL: gpu.func @repack_lane_data_from_slice
+// CHECK-NOT:     xegpu.lane_shuffle
+// CHECK:         xegpu.store_matrix
+// CHECK:         xegpu.load_matrix
+gpu.func @repack_lane_data_from_slice() kernel attributes {known_block_size = array<i32: 16, 1, 1>} {
+  %src = "test.some_op"() : () -> vector<1x16xf32>
+  %cvt = xegpu.convert_layout %src
+    <{
+      input_layout = #xegpu.slice<#xegpu.layout<lane_layout = [1, 8, 2], lane_data = [1, 1, 1]>, dims = [2]>,
+      target_layout = #xegpu.layout<lane_layout = [1, 8], lane_data = [1, 2]>
+    }> : vector<1x16xf32>
+  "test.consume"(%cvt) : (vector<1x16xf32>) -> ()
+  gpu.return
+}
+}

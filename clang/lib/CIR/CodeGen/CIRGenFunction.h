@@ -309,8 +309,8 @@ public:
   /// Whether loads and stores in this function get TBAA access tags.
   bool emitTBAATags = true;
 
-  /// Attaches the TBAA access tag of \p tbaaInfo to the load or store \p op,
-  /// unless this function does not emit TBAA access tags.
+  /// Attaches the TBAA access tag of \p tbaaInfo to \p op, unless this
+  /// function does not emit TBAA access tags.
   template <typename OpTy>
   void decorateOperationWithTBAA(OpTy op, TBAAAccessInfo tbaaInfo) {
     if (emitTBAATags)
@@ -687,7 +687,7 @@ public:
     return clang::CodeGenUtils::checkIfLoopMustProgress(
         getLangOpts(), cgm.getCodeGenOpts(), getContext(),
         controllingExpression, hasEmptyBody, [this] {
-          curFn->removeAttr(cir::CIRDialect::getMustProgressAttrName());
+          cir::removeUnitAttr(curFn, cir::UnitAttrKind::MustProgress);
         });
   }
 
@@ -950,6 +950,18 @@ public:
     return needsEHCleanup(kind) ? NormalAndEHCleanup : NormalCleanup;
   }
 
+  /// Returns whether EH cleanups should be emitted at the current point.
+  bool shouldEmitEHCleanup() const {
+    return getLangOpts().Exceptions && !ehStack.inTerminateScope();
+  }
+
+  /// Returns the CIR cleanup kind for a normal cleanup that also runs on EH
+  /// paths when EH cleanups are emitted.
+  cir::CleanupKind getNormalAndEHCleanupKind() const {
+    return shouldEmitEHCleanup() ? cir::CleanupKind::All
+                                 : cir::CleanupKind::Normal;
+  }
+
   void pushStackRestore(CleanupKind kind, Address spMem);
 
   /// Set the address of a local variable.
@@ -973,6 +985,7 @@ public:
   // localDeclMap. This is used in cases where things are being inserted into
   // the variable list but don't follow normal lookup/search rules, like in
   // OpenACC recipe generation.
+  // A nullptr VarDecl signals that the object is dead and should not revert.
   class DeclMapRevertingRAII {
     CIRGenFunction &cgf;
     const VarDecl *vd;
@@ -990,7 +1003,18 @@ public:
         shouldDelete = true;
     }
 
+    // Define move constructor that invalidates the original object.
+    DeclMapRevertingRAII(DeclMapRevertingRAII &&other) noexcept
+        : cgf(other.cgf), vd(std::exchange(other.vd, nullptr)),
+          shouldDelete(other.shouldDelete), oldAddr(other.oldAddr) {}
+
+    // Copy constructor is deleted to avoid accidentally creating multiple
+    // instances of this RAII object for the same variable.
+    DeclMapRevertingRAII(const DeclMapRevertingRAII &) = delete;
+
     ~DeclMapRevertingRAII() {
+      if (!vd)
+        return;
       if (shouldDelete)
         cgf.localDeclMap.erase(vd);
       else
@@ -1855,6 +1879,9 @@ public:
   bool getAArch64SVEProcessedOperands(unsigned builtinID, const CallExpr *expr,
                                       SmallVectorImpl<mlir::Value> &ops,
                                       clang::SVETypeFlags typeFlags);
+  mlir::Value emitSVEMaskedLoad(const CallExpr *expr, mlir::Type returnTy,
+                                SmallVectorImpl<mlir::Value> &ops,
+                                unsigned intrinsicID, bool isZExtReturn);
   mlir::Value emitSVEPredicateCast(mlir::Value pred, unsigned minNumElts,
                                    mlir::Location loc);
   std::optional<mlir::Value>
@@ -1889,8 +1916,8 @@ private:
 
 public:
   Address emitAddrOfFieldStorage(Address base, const FieldDecl *field,
-                                 llvm::StringRef fieldName,
-                                 unsigned fieldIndex);
+                                 llvm::StringRef fieldName, unsigned fieldIndex,
+                                 bool isInBounds = true);
 
   mlir::Value emitAlloca(llvm::StringRef name, mlir::Type ty,
                          mlir::Location loc, clang::CharUnits alignment,
@@ -1950,6 +1977,7 @@ public:
 
   LValue emitExtVectorElementExpr(const ExtVectorElementExpr *e);
 
+  mlir::Value emitMatrixIndexExpr(const Expr *e);
   LValue emitMatrixSubscriptExpr(const MatrixSubscriptExpr *e);
 
   Address emitArrayToPointerDecay(const Expr *e,
@@ -2525,7 +2553,11 @@ public:
   /// FIXME: document this function better.
   LValue emitLValue(const clang::Expr *e);
   LValue emitLValueForBitField(LValue base, const FieldDecl *field);
-  LValue emitLValueForField(LValue base, const clang::FieldDecl *field);
+  LValue emitLValueForField(LValue base, const clang::FieldDecl *field,
+                            bool isInBounds = true);
+
+  /// Check whether the underlying base pointer of \p e is a constant null.
+  bool isUnderlyingBasePointerConstantNull(const clang::Expr *e);
 
   /// Annotate the address of `field`; accesses must use the result.
   Address emitFieldAnnotations(const clang::FieldDecl *field, Address addr);
@@ -2576,6 +2608,13 @@ public:
   LValue emitOpaqueValueLValue(const OpaqueValueExpr *e);
 
   LValue emitConditionalOperatorLValue(const AbstractConditionalOperator *expr);
+
+  /// Return the no-wrap flags for offsetting \p ptr by an index, as classic
+  /// codegen sets on its inbounds GEPs: none when pointer overflow is defined,
+  /// otherwise inbounds unless \p ptr may come from an OpenMP section map, plus
+  /// nuw unless \p signedIndices or \p isSubtraction.
+  cir::PtrOffsetFlags getPtrOffsetFlags(mlir::Value ptr, bool signedIndices,
+                                        bool isSubtraction = false);
 
   /// Emits `pointer +/- index` for the pointer arithmetic expression \p expr.
   mlir::Value emitPointerArithmetic(const BinaryOperator *expr,
@@ -2788,11 +2827,8 @@ public:
       // active to close it. When nothing is deferred into it the cleanup
       // region stays trivial and canonicalization inlines the scope away.
       if (cgf.currentFullExprCleanupScope && !cgf.isInConditionalBranch()) {
-        cir::CleanupKind cleanupKind = cgf.getLangOpts().Exceptions
-                                           ? cir::CleanupKind::All
-                                           : cir::CleanupKind::Normal;
         cir::CleanupScopeOp scope = cir::CleanupScopeOp::create(
-            cgf.builder, loc, cleanupKind,
+            cgf.builder, loc, cgf.getNormalAndEHCleanupKind(),
             /*bodyBuilder=*/[](mlir::OpBuilder &, mlir::Location) {},
             /*cleanupBuilder=*/[](mlir::OpBuilder &, mlir::Location) {});
         cgf.conditionalCleanupScopes.push_back(
@@ -3235,12 +3271,25 @@ public:
   // construct variable reference.
   OpenACCDataOperandInfo getOpenACCDataOperandInfo(const Expr *e);
   // Helper function to emit the integer expressions as required by an OpenACC
-  // clause/construct.
+  // clause/construct. Produces a signed/unsigned MLIR integer to match the
+  // expression's type.
   mlir::Value emitOpenACCIntExpr(const Expr *intExpr);
+  // Helper function to emit the integer expressions as required by an OpenACC
+  // clause/construct. Produces a signless MLIR integer.
+  mlir::Value emitOpenACCSignlessIntExpr(const Expr *intExpr);
+  // Shared implementation of the two above: emits the integer expression and
+  // casts it to an MLIR integer of the same width with the given signedness.
+  mlir::Value emitOpenACCIntExprWithSemantics(
+      const Expr *intExpr, mlir::IntegerType::SignednessSemantics semantics);
   // Helper function to emit an integer constant as an mlir int type, used for
   // constants in OpenACC constructs/clauses.
   mlir::Value createOpenACCConstantInt(mlir::Location loc, unsigned width,
                                        int64_t value);
+
+  /// The number of scalar elements in `elementTy`, as a 64-bit signless
+  /// integer. It is the stride of an `acc.bounds` for a dimension whose
+  /// elements have this type.
+  mlir::Value emitOpenACCElementCount(mlir::Location loc, QualType elementTy);
 
   mlir::LogicalResult
   emitOpenACCComputeConstruct(const OpenACCComputeConstruct &s);

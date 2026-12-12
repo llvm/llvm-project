@@ -35,7 +35,7 @@ namespace cpp {
 //   the & operator,
 // - No implicit type conversion (e.g. Span<B>, initialized with As where A
 //   inherits from B).
-template <typename T> class span {
+template <typename T> class LIBC_GSL_POINTER span {
   template <typename U>
   LIBC_INLINE_VAR static constexpr bool is_const_view_v =
       !cpp::is_const_v<U> && cpp::is_const_v<T> &&
@@ -88,7 +88,7 @@ public:
   LIBC_INLINE constexpr span(const span &) = default;
   LIBC_INLINE constexpr span &operator=(const span &) = default;
 
-  LIBC_INLINE constexpr span(pointer first, size_type count)
+  LIBC_INLINE constexpr span(pointer first LIBC_LIFETIMEBOUND, size_type count)
       : span_data(first), span_size(count) {}
 
   template <typename End,
@@ -96,21 +96,22 @@ public:
                                  cpp::is_same_v<End, value_type *> ||
                                  cpp::is_null_pointer_v<End>,
                              bool> = true>
-  LIBC_INLINE constexpr span(pointer first, End end)
+  LIBC_INLINE constexpr span(pointer first LIBC_LIFETIMEBOUND, End end)
       : span_data(first), span_size(distance_to_end(first, end)) {}
 
   template <typename U, size_t N,
             cpp::enable_if_t<is_compatible_v<U>, bool> = true>
-  LIBC_INLINE constexpr span(U (&arr)[N]) : span_data(arr), span_size(N) {}
+  LIBC_INLINE constexpr span(U (&arr LIBC_LIFETIMEBOUND)[N])
+      : span_data(arr), span_size(N) {}
 
   template <typename U, size_t N,
             cpp::enable_if_t<is_compatible_v<U>, bool> = true>
-  LIBC_INLINE constexpr span(array<U, N> &arr)
+  LIBC_INLINE constexpr span(array<U, N> &arr LIBC_LIFETIMEBOUND)
       : span_data(arr.data()), span_size(arr.size()) {}
 
   template <typename U, size_t N,
             cpp::enable_if_t<is_compatible_v<const U>, bool> = true>
-  LIBC_INLINE constexpr span(const array<U, N> &arr)
+  LIBC_INLINE constexpr span(const array<U, N> &arr LIBC_LIFETIMEBOUND)
       : span_data(arr.data()), span_size(arr.size()) {}
 
   template <typename U, cpp::enable_if_t<is_compatible_v<U>, bool> = true>
@@ -220,13 +221,14 @@ template <typename T> span(T *, size_t) -> span<T>;
 
 template <typename T> span(T *, T *) -> span<T>;
 
-template <typename T> LIBC_INLINE span<const byte> as_bytes(span<T> s) {
+template <typename T>
+LIBC_INLINE span<const byte> as_bytes(span<T> s LIBC_LIFETIMEBOUND) {
   return span<const byte>(reinterpret_cast<const byte *>(s.data()),
                           s.size_bytes());
 }
 
 template <typename T, cpp::enable_if_t<!cpp::is_const_v<T>, bool> = true>
-LIBC_INLINE span<byte> as_writable_bytes(span<T> s) {
+LIBC_INLINE span<byte> as_writable_bytes(span<T> s LIBC_LIFETIMEBOUND) {
   return span<byte>(reinterpret_cast<byte *>(s.data()), s.size_bytes());
 }
 
