@@ -2486,6 +2486,7 @@ static void CallUserSignalHandler(ThreadState *thr, bool sync, bool acquire,
   int ignore_reads_and_writes = thr->ignore_reads_and_writes;
   int ignore_interceptors = thr->ignore_interceptors;
   int ignore_sync = thr->ignore_sync;
+  bool in_ignored_lib = thr->in_ignored_lib;
   // For symbolizer we only process SIGSEGVs synchronously
   // (bug in symbolizer or in tsan). But we want to reset
   // in_symbolizer to fail gracefully. Symbolizer and user code
@@ -2499,6 +2500,7 @@ static void CallUserSignalHandler(ThreadState *thr, bool sync, bool acquire,
     thr->ignore_interceptors = 0;
     thr->ignore_sync = 0;
     thr->in_symbolizer = 0;
+    thr->in_ignored_lib = false;
   }
   // Ensure that the handler does not spoil errno.
   const int saved_errno = errno;
@@ -2522,6 +2524,7 @@ static void CallUserSignalHandler(ThreadState *thr, bool sync, bool acquire,
     thr->ignore_interceptors = ignore_interceptors;
     thr->ignore_sync = ignore_sync;
     thr->in_symbolizer = in_symbolizer;
+    thr->in_ignored_lib = in_ignored_lib;
   }
   // We do not detect errno spoiling for SIGTERM,
   // because some SIGTERM handlers do spoil errno but reraise SIGTERM,
