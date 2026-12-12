@@ -21,6 +21,7 @@
 
 namespace llvm {
 
+class MachineFunction;
 class MachineInstr;
 class SIInstrInfo;
 class MCRegisterClass;
@@ -62,9 +63,17 @@ struct VOPDMatchInfo {
 /// Check whether FirstMI and SecondMI can be
 /// combined into a VOPD instruction.  Returns the match info (X/Y assignment
 /// and encoding variant) on success, or std::nullopt if they cannot be paired.
+/// \p NumVGPRs is the number of VGPRs the function reports, which the wave
+/// running it owns at least. Only the VOPD3 OPY source hazard reads it.
 std::optional<VOPDMatchInfo> tryMatchVOPDPair(const SIInstrInfo &TII,
                                               MachineInstr &FirstMI,
-                                              MachineInstr &SecondMI);
+                                              MachineInstr &SecondMI,
+                                              unsigned NumVGPRs);
+
+/// \returns the VGPR count tryMatchVOPDPair needs for \p MF, or 0 on subtargets
+/// without the VOPD3 OPY source hazard. With that hazard it may walk the whole
+/// function, so compute it once per function.
+unsigned getNumVGPRsForVOPDPairing(const MachineFunction &MF);
 
 std::unique_ptr<ScheduleDAGMutation> createVOPDPairingMutation();
 

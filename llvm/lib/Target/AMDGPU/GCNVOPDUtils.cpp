@@ -125,14 +125,14 @@ static bool canMapVOP3PToVOPD(const SIInstrInfo &TII, const MachineInstr &MI,
 // back the wrong value if it is the last VGPR the wave owns.
 // A wave always owns a whole number of VGPR allocation granules, so only a
 // register just below a granule boundary can be the last one. The wave also
-// owns at least as many VGPRs as this function uses, so a source which has a
-// register above it in use here cannot be the last one either.
+// owns at least the NumVGPRs VGPRs this function reports, so a source with a
+// reported VGPR above it cannot be the last one either.
 // The number of VGPRs the wave is actually given is not available until the
-// assembler has seen the whole module, but that can only come out above this
-// function's own usage, so this is conservatively correct.
+// assembler has seen the whole module, but it can only be at least this
+// function's own count, so this is conservatively correct.
 static bool isVOPD3F64OPYSrcHazard(const SIInstrInfo &TII,
                                    const MachineInstr &MIX,
-                                   const MachineInstr &MIY) {
+                                   const MachineInstr &MIY, unsigned NumVGPRs) {
   const MachineFunction &MF = *MIX.getMF();
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   if (!ST.hasVOPD3F64OPYSrcHazard())
@@ -146,8 +146,6 @@ static bool isVOPD3F64OPYSrcHazard(const SIInstrInfo &TII,
     return false;
 
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
-  unsigned NumVGPRs = TRI->getNumUsedPhysRegs(
-      MF.getRegInfo(), AMDGPU::VGPR_32RegClass, /*IncludeCalls=*/false);
   for (AMDGPU::OpName Name :
        {AMDGPU::OpName::src0, AMDGPU::OpName::src1, AMDGPU::OpName::src2}) {
     const MachineOperand *Src = TII.getNamedOperand(MIY, Name);
@@ -186,8 +184,6 @@ static bool checkVOPDRegConstraints(
   const GCNSubtarget &ST = MF->getSubtarget<GCNSubtarget>();
 
   if (IsVOPD3 && !ST.hasVOPD3())
-    return false;
-  if (IsVOPD3 && isVOPD3F64OPYSrcHazard(TII, MIX, MIY))
     return false;
   // Components which only map once src0 and src1 are commuted. The checks
   // below look at their operands as they will be after the commute.
@@ -387,7 +383,7 @@ static bool checkVOPDRegConstraints(
 static std::optional<VOPDMatchInfo>
 tryMatchVOPDPairVariant(const SIInstrInfo &TII, unsigned EncodingFamily,
                         MachineInstr &FirstMI, MachineInstr &SecondMI,
-                        bool IsVOPD3) {
+                        bool IsVOPD3, unsigned NumVGPRs) {
   unsigned Opc = FirstMI.getOpcode();
   unsigned Opc2 = SecondMI.getOpcode();
   AMDGPU::CanBeVOPD FirstCanBeVOPD =
@@ -411,15 +407,22 @@ tryMatchVOPDPairVariant(const SIInstrInfo &TII, unsigned EncodingFamily,
   SmallVector<VOPDLiteralFixup, 2> Fixups;
   bool CommuteXY[2] = {false, false};
 
+  auto CanPair = [&](const MachineInstr &MIX, const MachineInstr &MIY) {
+    if (IsVOPD3 && isVOPD3F64OPYSrcHazard(TII, MIX, MIY, NumVGPRs))
+      return false;
+    return checkVOPDRegConstraints(TII, MIX, MIY, IsVOPD3, AllowSameVGPR,
+                                   Fixups, CommuteXY);
+  };
+
   if (FirstCanBeVOPD.X && SecondCanBeVOPD.Y) {
-    if (checkVOPDRegConstraints(TII, FirstMI, SecondMI, IsVOPD3, AllowSameVGPR,
-                                Fixups, CommuteXY))
+    if (CanPair(FirstMI, SecondMI)) {
       return VOPDMatchInfo{
           {&FirstMI, &SecondMI},
           0,
           IsVOPD3,
           std::move(Fixups),
           {CommuteXY[AMDGPU::VOPD::X], CommuteXY[AMDGPU::VOPD::Y]}};
+    }
   }
 
   if (FirstCanBeVOPD.Y && SecondCanBeVOPD.X) {
@@ -429,14 +432,14 @@ tryMatchVOPDPairVariant(const SIInstrInfo &TII, unsigned EncodingFamily,
     AllowSameVGPR &= !IsAntiDep;
     if (IsAntiDep && !TII.isVOPDAntidependencyAllowed(SecondMI))
       return std::nullopt;
-    if (checkVOPDRegConstraints(TII, SecondMI, FirstMI, IsVOPD3, AllowSameVGPR,
-                                Fixups, CommuteXY))
+    if (CanPair(SecondMI, FirstMI)) {
       return VOPDMatchInfo{
           {&FirstMI, &SecondMI},
           1,
           IsVOPD3,
           std::move(Fixups),
           {CommuteXY[AMDGPU::VOPD::Y], CommuteXY[AMDGPU::VOPD::X]}};
+    }
   }
 
   return std::nullopt;
@@ -444,28 +447,34 @@ tryMatchVOPDPairVariant(const SIInstrInfo &TII, unsigned EncodingFamily,
 
 std::optional<VOPDMatchInfo> llvm::tryMatchVOPDPair(const SIInstrInfo &TII,
                                                     MachineInstr &FirstMI,
-                                                    MachineInstr &SecondMI) {
+                                                    MachineInstr &SecondMI,
+                                                    unsigned NumVGPRs) {
   const GCNSubtarget &ST = TII.getSubtarget();
   unsigned EncodingFamily = AMDGPU::getVOPDEncodingFamily(ST);
-  if (auto Match = tryMatchVOPDPairVariant(TII, EncodingFamily, FirstMI,
-                                           SecondMI, /*IsVOPD3=*/false))
+  if (std::optional<VOPDMatchInfo> Match = tryMatchVOPDPairVariant(
+          TII, EncodingFamily, FirstMI, SecondMI, /*IsVOPD3=*/false, NumVGPRs))
     return Match;
   if (ST.hasVOPD3())
     return tryMatchVOPDPairVariant(TII, EncodingFamily, FirstMI, SecondMI,
-                                   /*IsVOPD3=*/true);
+                                   /*IsVOPD3=*/true, NumVGPRs);
   return std::nullopt;
+}
+
+unsigned llvm::getNumVGPRsForVOPDPairing(const MachineFunction &MF) {
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+  return ST.hasVOPD3F64OPYSrcHazard()
+             ? ST.getRegisterInfo()->getNumReportedVGPRs(MF)
+             : 0;
 }
 
 /// Check if the instr pair, FirstMI and SecondMI, should be scheduled
 /// together. Given SecondMI, when FirstMI is unspecified, then check if
 /// SecondMI may be part of a fused pair at all.
-static bool shouldScheduleVOPDAdjacent(const TargetInstrInfo &TII,
-                                       const TargetSubtargetInfo &TSI,
+static bool shouldScheduleVOPDAdjacent(const SIInstrInfo &TII,
                                        const MachineInstr *FirstMI,
                                        const MachineInstr &SecondMI,
-                                       const SDep *) {
-  const SIInstrInfo &STII = static_cast<const SIInstrInfo &>(TII);
-  const GCNSubtarget &ST = STII.getSubtarget();
+                                       unsigned NumVGPRs) {
+  const GCNSubtarget &ST = TII.getSubtarget();
 
   // One instruction case: just check whether SecondMI is eligible at all.
   if (!FirstMI) {
@@ -490,8 +499,8 @@ static bool shouldScheduleVOPDAdjacent(const TargetInstrInfo &TII,
   }() && "Expected FirstMI to precede SecondMI");
 #endif
 
-  return tryMatchVOPDPair(STII, *const_cast<MachineInstr *>(FirstMI),
-                          const_cast<MachineInstr &>(SecondMI))
+  return tryMatchVOPDPair(TII, *const_cast<MachineInstr *>(FirstMI),
+                          const_cast<MachineInstr &>(SecondMI), NumVGPRs)
       .has_value();
 }
 
@@ -591,19 +600,19 @@ namespace {
 /// be turned into VOPD instructions
 /// Greedily pairs instruction candidates. O(n^2) algorithm.
 struct VOPDPairingMutation : ScheduleDAGMutation {
-  MacroFusionPredTy shouldScheduleAdjacent; // NOLINT: function pointer
-
-  VOPDPairingMutation(
-      MacroFusionPredTy shouldScheduleAdjacent) // NOLINT: function pointer
-      : shouldScheduleAdjacent(shouldScheduleAdjacent) {}
+  /// The VGPR count tryMatchVOPDPair needs, computed on the first region.
+  /// Scheduling does not rename registers, so it holds for the whole function.
+  std::optional<unsigned> NumVGPRs;
 
   void apply(ScheduleDAGInstrs *DAG) override {
-    const TargetInstrInfo &TII = *DAG->TII;
     const GCNSubtarget &ST = DAG->MF.getSubtarget<GCNSubtarget>();
+    const SIInstrInfo &TII = *ST.getInstrInfo();
     if (!AMDGPU::hasVOPD(ST) || !ST.isWave32()) {
       LLVM_DEBUG(dbgs() << "Target does not support VOPDPairingMutation\n");
       return;
     }
+    if (!NumVGPRs)
+      NumVGPRs = getNumVGPRsForVOPDPairing(DAG->MF);
 
     BitVector VOPDCapable(static_cast<unsigned>(DAG->SUnits.size()));
     unsigned IIdx = 0;
@@ -611,7 +620,7 @@ struct VOPDPairingMutation : ScheduleDAGMutation {
     for (auto ISUI = DAG->SUnits.begin(), E = DAG->SUnits.end(); ISUI != E;
          ++ISUI, ++IIdx) {
       const MachineInstr *IMI = ISUI->getInstr();
-      if (shouldScheduleAdjacent(TII, ST, nullptr, *IMI, nullptr) &&
+      if (shouldScheduleVOPDAdjacent(TII, nullptr, *IMI, *NumVGPRs) &&
           hasLessThanNumFused(*ISUI, 2))
         VOPDCapable[IIdx] = true;
     }
@@ -642,7 +651,7 @@ struct VOPDPairingMutation : ScheduleDAGMutation {
           continue;
         const MachineInstr *JMI = JSUI->getInstr();
         if (!hasLessThanNumFused(*JSUI, 2) ||
-            !shouldScheduleAdjacent(TII, ST, IMI, *JMI, nullptr))
+            !shouldScheduleVOPDAdjacent(TII, IMI, *JMI, *NumVGPRs))
           continue;
 
         if (loadsMayOverlap(*ISUI, ILoadSuccs, *JSUI, LoadPredsComputed,
@@ -662,5 +671,5 @@ struct VOPDPairingMutation : ScheduleDAGMutation {
 } // namespace
 
 std::unique_ptr<ScheduleDAGMutation> llvm::createVOPDPairingMutation() {
-  return std::make_unique<VOPDPairingMutation>(shouldScheduleVOPDAdjacent);
+  return std::make_unique<VOPDPairingMutation>();
 }
