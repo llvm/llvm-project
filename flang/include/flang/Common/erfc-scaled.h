@@ -144,7 +144,9 @@ using F128Ty = Fortran::runtime::CppTypeFor<TypeCategory::Real, 16>;
 
 static inline F128Ty expf128(F128Ty x) { return std::expl(x); }
 static inline F128Ty erfcf128(F128Ty x) { return std::erfcl(x); }
-static inline F128Ty fmaf128(F128Ty x, F128Ty y, F128Ty z) { return std::fmal(x, y, z); }
+static inline F128Ty fmaf128(F128Ty x, F128Ty y, F128Ty z) {
+  return std::fmal(x, y, z);
+}
 #endif
 
 // Where the two branches meet.

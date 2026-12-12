@@ -20,7 +20,7 @@ CppTypeFor<TypeCategory::Real, 16> RTDEF(ErfcF128)(
 
 CppTypeFor<TypeCategory::Real, 16> RTDEF(ErfcScaledF128)(
     CppTypeFor<TypeCategory::Real, 16> x) {
-    return common::ErfcScaled(x);
+  return common::ErfcScaled(x);
 }
 #endif
 
