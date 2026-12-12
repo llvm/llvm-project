@@ -1193,6 +1193,14 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// device does not support direct writes.
   virtual uint64_t getMaxDirectWriteSize() const { return 0; }
 
+  /// Say when a transfer issued on a queue accesses its host memory: when the
+  /// transfer runs, in the order of the queue, or possibly as early as when it
+  /// is issued.  A device that stages transfers as they are issued, for some
+  /// host memory at least, cannot promise the former for that memory.
+  virtual ol_queued_copy_host_access_t getQueuedCopyHostAccess() const {
+    return OL_QUEUED_COPY_HOST_ACCESS_UNSPECIFIED;
+  }
+
   /// Get the RPC server running on this device.
   RPCServerTy *getRPCServer() const { return RPCServer; }
 

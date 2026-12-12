@@ -653,6 +653,10 @@ Error olGetDeviceInfoImplDetail(ol_device_handle_t Device,
   case OL_DEVICE_INFO_MAX_DIRECT_WRITE_SIZE:
     return Info.write<uint64_t>(Device->Device->getMaxDirectWriteSize());
 
+  case OL_DEVICE_INFO_QUEUED_COPY_HOST_ACCESS:
+    return Info.write<ol_queued_copy_host_access_t>(
+        Device->Device->getQueuedCopyHostAccess());
+
   default:
     break;
   }
