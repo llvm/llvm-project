@@ -126,6 +126,7 @@ struct Shape {
     Function *Alloc;
     Function *Dealloc;
     bool IsFrameInlineInStorage;
+    ConstantInt *TypeId;
   };
 
   struct AsyncLoweringStorage {
