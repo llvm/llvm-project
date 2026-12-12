@@ -139,3 +139,294 @@ define i64 @different_cast_operands(i32 %x, i32 %y) {
   %r = select i1 %c, i64 %s, i64 %z
   ret i64 %r
 }
+
+define i64 @slt_positive_const(i32 %x) {
+; CHECK-LABEL: define i64 @slt_positive_const(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp slt i32 %x, 42
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %s, i64 %z
+  ret i64 %r
+}
+
+define i64 @slt_one(i32 %x) {
+; CHECK-LABEL: define i64 @slt_one(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp slt i32 %x, 1
+  %s = sext i32 %x to i64
+  %z = zext nneg i32 %x to i64
+  %r = select i1 %c, i64 %s, i64 %z
+  ret i64 %r
+}
+
+define i64 @slt_int_max(i32 %x) {
+; CHECK-LABEL: define i64 @slt_int_max(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp slt i32 %x, 2147483647
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %s, i64 %z
+  ret i64 %r
+}
+
+define i64 @sgt_positive_const_commuted(i32 %x) {
+; CHECK-LABEL: define i64 @sgt_positive_const_commuted(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp sgt i32 %x, 5
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define i64 @ult_commuted(i32 %x) {
+; CHECK-LABEL: define i64 @ult_commuted(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp ult i32 %x, 100
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define i64 @ult_signmask_commuted(i32 %x) {
+; CHECK-LABEL: define i64 @ult_signmask_commuted(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp ult i32 %x, -2147483648
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define i64 @ugt_nonneg_const(i32 %x) {
+; CHECK-LABEL: define i64 @ugt_nonneg_const(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp ugt i32 %x, 100
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %s, i64 %z
+  ret i64 %r
+}
+
+define i64 @eq_nonneg_const_commuted(i32 %x) {
+; CHECK-LABEL: define i64 @eq_nonneg_const_commuted(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    ret i64 [[S]]
+;
+  %c = icmp eq i32 %x, 7
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define <2 x i64> @vector_splat_slt(<2 x i32> %x) {
+; CHECK-LABEL: define <2 x i64> @vector_splat_slt(
+; CHECK-SAME: <2 x i32> [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    ret <2 x i64> [[S]]
+;
+  %c = icmp slt <2 x i32> %x, splat (i32 7)
+  %s = sext <2 x i32> %x to <2 x i64>
+  %z = zext <2 x i32> %x to <2 x i64>
+  %r = select <2 x i1> %c, <2 x i64> %s, <2 x i64> %z
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vector_splat_sgt_commuted(<2 x i32> %x) {
+; CHECK-LABEL: define <2 x i64> @vector_splat_sgt_commuted(
+; CHECK-SAME: <2 x i32> [[X:%.*]]) {
+; CHECK-NEXT:    [[S:%.*]] = sext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    ret <2 x i64> [[S]]
+;
+  %c = icmp sgt <2 x i32> %x, splat (i32 3)
+  %s = sext <2 x i32> %x to <2 x i64>
+  %z = zext <2 x i32> %x to <2 x i64>
+  %r = select <2 x i1> %c, <2 x i64> %z, <2 x i64> %s
+  ret <2 x i64> %r
+}
+
+; Negative tests
+
+define i64 @slt_negative_const(i32 %x) {
+; CHECK-LABEL: define i64 @slt_negative_const(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], -5
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i64 [[S]], i64 [[Z]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %c = icmp slt i32 %x, -5
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %s, i64 %z
+  ret i64 %r
+}
+
+define i64 @sgt_minus_two_commuted(i32 %x) {
+; CHECK-LABEL: define i64 @sgt_minus_two_commuted(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt i32 [[X]], -2
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i64 [[Z]], i64 [[S]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %c = icmp sgt i32 %x, -2
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define i64 @ult_above_signmask_commuted(i32 %x) {
+; CHECK-LABEL: define i64 @ult_above_signmask_commuted(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp ult i32 [[X]], -100
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i64 [[Z]], i64 [[S]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %c = icmp ult i32 %x, -100
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define i64 @ugt_negative_const(i32 %x) {
+; CHECK-LABEL: define i64 @ugt_negative_const(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp ugt i32 [[X]], -100
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i64 [[S]], i64 [[Z]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %c = icmp ugt i32 %x, -100
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %s, i64 %z
+  ret i64 %r
+}
+
+define i64 @slt_positive_const_wrong_arms(i32 %x) {
+; CHECK-LABEL: define i64 @slt_positive_const_wrong_arms(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp slt i32 [[X]], 42
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i64 [[Z]], i64 [[S]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %c = icmp slt i32 %x, 42
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define i64 @sgt_positive_const_wrong_arms(i32 %x) {
+; CHECK-LABEL: define i64 @sgt_positive_const_wrong_arms(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp sgt i32 [[X]], 5
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[Z:%.*]] = zext i32 [[X]] to i64
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i64 [[S]], i64 [[Z]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %c = icmp sgt i32 %x, 5
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %s, i64 %z
+  ret i64 %r
+}
+
+define <2 x i64> @vector_poison_elt(<2 x i32> %x) {
+; CHECK-LABEL: define <2 x i64> @vector_poison_elt(
+; CHECK-SAME: <2 x i32> [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp slt <2 x i32> [[X]], <i32 7, i32 poison>
+; CHECK-NEXT:    [[S:%.*]] = sext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    [[Z:%.*]] = zext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i64> [[S]], <2 x i64> [[Z]]
+; CHECK-NEXT:    ret <2 x i64> [[R]]
+;
+  %c = icmp slt <2 x i32> %x, <i32 7, i32 poison>
+  %s = sext <2 x i32> %x to <2 x i64>
+  %z = zext <2 x i32> %x to <2 x i64>
+  %r = select <2 x i1> %c, <2 x i64> %s, <2 x i64> %z
+  ret <2 x i64> %r
+}
+
+define <2 x i64> @vector_non_splat(<2 x i32> %x) {
+; CHECK-LABEL: define <2 x i64> @vector_non_splat(
+; CHECK-SAME: <2 x i32> [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp slt <2 x i32> [[X]], <i32 7, i32 -1>
+; CHECK-NEXT:    [[S:%.*]] = sext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    [[Z:%.*]] = zext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i64> [[S]], <2 x i64> [[Z]]
+; CHECK-NEXT:    ret <2 x i64> [[R]]
+;
+  %c = icmp slt <2 x i32> %x, <i32 7, i32 -1>
+  %s = sext <2 x i32> %x to <2 x i64>
+  %z = zext <2 x i32> %x to <2 x i64>
+  %r = select <2 x i1> %c, <2 x i64> %s, <2 x i64> %z
+  ret <2 x i64> %r
+}
+
+define i64 @eq_negative_const_commuted(i32 %x) {
+; CHECK-LABEL: define i64 @eq_negative_const_commuted(
+; CHECK-SAME: i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp eq i32 [[X]], -1
+; CHECK-NEXT:    [[S:%.*]] = sext i32 [[X]] to i64
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], i64 4294967295, i64 [[S]]
+; CHECK-NEXT:    ret i64 [[R]]
+;
+  %c = icmp eq i32 %x, -1
+  %s = sext i32 %x to i64
+  %z = zext i32 %x to i64
+  %r = select i1 %c, i64 %z, i64 %s
+  ret i64 %r
+}
+
+define <2 x i64> @vector_undef_elt(<2 x i32> %x) {
+; CHECK-LABEL: define <2 x i64> @vector_undef_elt(
+; CHECK-SAME: <2 x i32> [[X:%.*]]) {
+; CHECK-NEXT:    [[C:%.*]] = icmp slt <2 x i32> [[X]], <i32 7, i32 undef>
+; CHECK-NEXT:    [[S:%.*]] = sext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    [[Z:%.*]] = zext <2 x i32> [[X]] to <2 x i64>
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[C]], <2 x i64> [[S]], <2 x i64> [[Z]]
+; CHECK-NEXT:    ret <2 x i64> [[R]]
+;
+  %c = icmp slt <2 x i32> %x, <i32 7, i32 undef>
+  %s = sext <2 x i32> %x to <2 x i64>
+  %z = zext <2 x i32> %x to <2 x i64>
+  %r = select <2 x i1> %c, <2 x i64> %s, <2 x i64> %z
+  ret <2 x i64> %r
+}
