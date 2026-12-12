@@ -28,6 +28,7 @@
 #include "llvm/Analysis/AliasSetTracker.h"
 #include "llvm/Analysis/AssumeBundleQueries.h"
 #include "llvm/Analysis/AssumptionCache.h"
+#include "llvm/Analysis/Loads.h"
 #include "llvm/Analysis/LoopAnalysisManager.h"
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/LoopIterator.h"
@@ -3979,66 +3980,50 @@ bool LoopAccessInfo::isInvariant(Value *V) const {
   return SE->isLoopInvariant(S, TheLoop);
 }
 
-/// If \p Ptr is a GEP, which has a loop-variant operand, return that operand.
-/// Otherwise, return \p Ptr.
-static Value *getLoopVariantGEPOperand(Value *Ptr, ScalarEvolution *SE,
-                                       Loop *Lp) {
-  auto *GEP = dyn_cast<GetElementPtrInst>(Ptr);
-  if (!GEP)
-    return Ptr;
+/// Return a stride to speculate to unit, for both consecutive and
+/// non-consecutive memory accesses of type \p AccessTy.
+static const SCEV *getStrideToSpeculate(Value *Ptr, ScalarEvolution *SE,
+                                        Loop *Lp, Type *AccessTy) {
+  assert(Ptr->getType()->isPointerTy() && "Pointer type expected");
 
-  Value *V = Ptr;
-  for (const Use &U : GEP->operands()) {
-    if (!SE->isLoopInvariant(SE->getSCEV(U), Lp)) {
-      if (V == Ptr)
-        V = U;
-      else
-        // There must be exactly one loop-variant operand.
-        return Ptr;
-    }
-  }
-  return V;
-}
-
-/// Get the stride of a pointer access in a loop. Looks for symbolic
-/// strides "a[i*stride]". Returns the symbolic stride, or null otherwise.
-static const SCEV *getStrideFromPointer(Value *Ptr, ScalarEvolution *SE, Loop *Lp) {
-  auto *PtrTy = dyn_cast<PointerType>(Ptr->getType());
-  if (!PtrTy)
+  const DataLayout &DL = SE->getDataLayout();
+  TypeSize AllocSz = DL.getTypeAllocSize(AccessTy);
+  if (AllocSz.isScalable() || AllocSz.isZero())
     return nullptr;
 
-  // Try to remove a gep instruction to make the pointer (actually index at this
-  // point) easier analyzable. If OrigPtr is equal to Ptr we are analyzing the
-  // pointer, otherwise, we are analyzing the index.
-  Value *OrigPtr = Ptr;
+  // Get the stride of the GEP, stripping any scaling factors and casts. In
+  // particular, abort when the base pointer is loop-variant.
+  LinearExpression GEPExpr = llvm::decomposeLinearExpression(DL, Ptr);
+  if (!Lp->isLoopInvariant(GEPExpr.BasePtr) || !GEPExpr.Index)
+    return nullptr;
+  const SCEV *V = SE->getSCEV(GEPExpr.Index);
+  match(V, m_scev_IntegralCastOrSelf(m_SCEV(V)));
+  unsigned BW = V->getType()->getIntegerBitWidth();
+  APInt GEPStride = (GEPExpr.Scale * GEPExpr.Offset).sextOrTrunc(BW);
 
-  Ptr = getLoopVariantGEPOperand(Ptr, SE, Lp);
-  const SCEV *V = SE->getSCEV(Ptr);
-
-  if (Ptr != OrigPtr)
-    // Strip off casts.
-    while (auto *C = dyn_cast<SCEVIntegralCastExpr>(V))
-      V = C->getOperand();
-
+  // The stride to speculate must be an AddRec's step.
   if (!match(V, m_scev_AffineAddRec(m_SCEV(), m_SCEV(V), m_SpecificLoop(Lp))))
     return nullptr;
 
-  // Note that the restriction after this loop invariant check are only
-  // profitability restrictions.
+  // It doesn't make sense to speculate a stride that is non-invariant.
   if (!SE->isLoopInvariant(V, Lp))
     return nullptr;
 
-  // Look for the loop invariant symbolic value.
-  if (isa<SCEVUnknown>(V))
-    return V;
+  // Strip off any scale of the AddRec step and check it.
+  const APInt *StepScale;
+  APInt One(BW, 1);
+  if (!match(V, m_scev_Mul(m_scev_APInt(StepScale), m_SCEV(V))))
+    StepScale = &One;
 
-  // Look through multiplies that scale a stride by a constant.
-  match(V, m_scev_Mul(m_SCEVConstant(), m_SCEV(V)));
-  if (auto *C = dyn_cast<SCEVIntegralCastExpr>(V))
-    if (isa<SCEVUnknown>(C->getOperand()))
-      return V;
+  // Do not speculate when the access is fundamentally impossible to handle as
+  // a consecutive or non-consecutive access.
+  bool Overflow;
+  APInt Multiple = StepScale->smul_ov(GEPStride, Overflow);
+  if (Overflow || Multiple.urem(AllocSz) != 0)
+    return nullptr;
 
-  return nullptr;
+  // Let the caller handle the integral cast.
+  return match(V, m_scev_IntegralCastOrSelf(m_SCEVUnknown())) ? V : nullptr;
 }
 
 void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
@@ -4046,13 +4031,14 @@ void LoopAccessInfo::collectStridedAccess(Value *MemAccess) {
   if (!Ptr)
     return;
 
-  // Note: getStrideFromPointer is a *profitability* heuristic.  We
+  // Note: getStrideToSpeculate is a *profitability* heuristic.  We
   // could broaden the scope of values returned here - to anything
   // which happens to be loop invariant and contributes to the
   // computation of an interesting IV - but we chose not to as we
   // don't have a cost model here, and broadening the scope exposes
   // far too many unprofitable cases.
-  const SCEV *StrideExpr = getStrideFromPointer(Ptr, PSE->getSE(), TheLoop);
+  const SCEV *StrideExpr = getStrideToSpeculate(Ptr, PSE->getSE(), TheLoop,
+                                                getLoadStoreType(MemAccess));
   if (!StrideExpr)
     return;
 
