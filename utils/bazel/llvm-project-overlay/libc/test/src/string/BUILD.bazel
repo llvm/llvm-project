@@ -131,6 +131,8 @@ libc_test(
     name = "strstr_test",
     srcs = ["strstr_test.cpp"],
     deps = [
+        "//libc/hdr/types:size_t",
+        "//libc/include:llvm_libc_types_size_t",
         "//libc/src/string:strstr",
     ],
 )
@@ -165,6 +167,8 @@ libc_test(
     name = "strcasestr_test",
     srcs = ["strcasestr_test.cpp"],
     deps = [
+        "//libc/hdr/types:size_t",
+        "//libc/include:llvm_libc_types_size_t",
         "//libc/src/string:strcasestr",
     ],
 )

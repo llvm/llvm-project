@@ -11,6 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "hdr/types/size_t.h"
 #include "src/string/strstr.h"
 #include "test/UnitTest/Test.h"
 
@@ -144,4 +145,68 @@ TEST(LlvmLibcStrStrTest, HighBitCharacters) {
   constexpr char needle[] = "\x80\xff\x81";
   EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(haystack, needle)),
             haystack + 3);
+}
+
+TEST(LlvmLibcStrStrTest, LazyChunkBoundariesAndRepetitiveInputs) {
+  // Exercise NullTerminatedHaystack across initial (256), growth (1024), and
+  // steady-state (2048) chunk boundaries as well as linear-time repetition.
+  constexpr size_t HAYSTACK_LEN = 4096;
+  static char haystack[HAYSTACK_LEN + 1];
+  for (size_t i = 0; i < HAYSTACK_LEN; ++i)
+    haystack[i] = 'a';
+  haystack[HAYSTACK_LEN] = '\0';
+
+  constexpr char needle[] = "aaaaab";
+  EXPECT_EQ(LIBC_NAMESPACE::strstr(haystack, needle), nullptr);
+
+  constexpr size_t OFFSETS[] = {0, 250, 256, 1020, 1024, 2048, 3500, 4090};
+  for (size_t off : OFFSETS) {
+    haystack[off + 5] = 'b';
+    EXPECT_EQ(LIBC_NAMESPACE::strstr(haystack, needle), haystack + off);
+    haystack[off + 5] = 'a';
+  }
+
+  // Left-half mismatch step and periodic/non-periodic transitions starting at
+  // haystack[0] == needle[0].
+  {
+    constexpr char h1[] = "abbaabaa";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h1, "aabaa")),
+              h1 + 3);
+    EXPECT_EQ(LIBC_NAMESPACE::strstr("aaaaaa", "abaaa"), nullptr);
+    constexpr char h2[] = "bbaaaa";
+    EXPECT_EQ(static_cast<const char *>(LIBC_NAMESPACE::strstr(h2, "baaaa")),
+              h2 + 1);
+  }
+
+  // NUL-boundary decoys that catch reading past '\0' even without sanitizers.
+  {
+    constexpr char d5[] = {'x', 'a', 'b', 'c', 'd', '\0',
+                           'a', 'b', 'c', 'd', 'e', '\0'};
+    EXPECT_EQ(LIBC_NAMESPACE::strstr(d5, "abcde"), nullptr);
+    constexpr char d6[] = {'a', 'b', 'c', 'd', 'x', '\0',
+                           'a', 'b', 'c', 'd', 'e', '\0'};
+    EXPECT_EQ(LIBC_NAMESPACE::strstr(d6, "abcde"), nullptr);
+  }
+
+  // Needle longer than INITIAL_CHUNK_SIZE (256) so `need > base_chunk` runs.
+  {
+    constexpr size_t LONG_N = 300;
+    static char long_needle[LONG_N + 1];
+    static char long_haystack[2 * LONG_N + 1];
+    long_needle[0] = 'b';
+    for (size_t i = 1; i < LONG_N; ++i)
+      long_needle[i] = 'a';
+    long_needle[LONG_N] = '\0';
+
+    long_haystack[0] = 'b';
+    for (size_t i = 1; i < LONG_N; ++i)
+      long_haystack[i] = 'a';
+    long_haystack[271] = 'c';
+    for (size_t i = 0; i < LONG_N; ++i)
+      long_haystack[LONG_N + i] = long_needle[i];
+    long_haystack[2 * LONG_N] = '\0';
+
+    EXPECT_EQ(LIBC_NAMESPACE::strstr(long_haystack, long_needle),
+              long_haystack + LONG_N);
+  }
 }

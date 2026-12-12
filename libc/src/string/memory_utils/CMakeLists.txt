@@ -113,6 +113,7 @@ add_header_library(
     libc.src.__support.CPP.span
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
+    libc.src.string.string_utils
 )
 
 add_header_library(
@@ -121,6 +122,9 @@ add_header_library(
     inline_strstr.h
   DEPENDS
     .inline_memmem
+    libc.hdr.types.size_t
+    libc.src.__support.CPP.algorithm
+    libc.src.__support.CPP.span
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
     libc.src.string.string_utils
