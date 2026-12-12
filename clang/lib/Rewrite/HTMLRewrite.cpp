@@ -655,7 +655,7 @@ static void HighlightMacrosImpl(
 
   // Enter the tokens we just lexed.  This will cause them to be macro expanded
   // but won't enter sub-files (because we removed #'s).
-  TmpPP.EnterTokenStream(TokenStream, false, /*IsReinject=*/false);
+  TmpPP.EnterTokenStream(TokenStream, TokenStreamMode::AllowMacroExpansion);
 
   TokenConcatenation ConcatInfo(TmpPP);
 

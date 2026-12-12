@@ -36,8 +36,8 @@ void calling_consteval_methods() {
 // OGCG: %[[B_ADDR:.*]] = alloca i32, align 4
 // OGCG: %[[C_ADDR:.*]] = alloca { i32, i32 }, align 4
 // OGCG: store i32 1, ptr %[[B_ADDR]], align 4
-// OGCG: %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[C_ADDR]], i32 0, i32 0
-// OGCG: %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[C_ADDR]], i32 0, i32 1
+// OGCG: %[[C_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 0
+// OGCG: %[[C_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[C_ADDR]], i64 4
 // OGCG: store i32 1, ptr %[[C_REAL_PTR]], align 4
 // OGCG: store i32 2, ptr %[[C_IMAG_PTR]], align 4
 

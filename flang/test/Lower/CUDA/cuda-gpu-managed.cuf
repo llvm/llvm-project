@@ -124,6 +124,159 @@ end subroutine
 ! CHECK: cuf.allocate {{.*}} data_attr(device) pointer
 
 ! -----------------------------------------------------------------------------
+! Test 5d: An implicitly managed pointer can be associated with host memory, so
+! an assignment through it is done by host code.
+! -----------------------------------------------------------------------------
+subroutine test_fill_array_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  p => t
+  p = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_array_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_copy_host_to_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer :: u(4)
+  u = 1
+  p => t
+  p = u
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_host_to_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %{{.*}} to %{{.*}} : !fir.ref<!fir.array<4xi32>>, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_copy_pointer_to_host()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer :: u(4)
+  t = 1
+  p => t
+  u = p
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_pointer_to_host()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %{{.*}} to %{{.*}} : !fir.box<!fir.ptr<!fir.array<?xi32>>>, !fir.ref<!fir.array<4xi32>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_copy_pointer_to_pointer()
+  integer, target :: t(4), v(4)
+  integer, pointer :: p(:), q(:)
+  v = 1
+  p => t
+  q => v
+  p = q
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_pointer_to_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %{{.*}} to %{{.*}} : !fir.box<!fir.ptr<!fir.array<?xi32>>>, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_fill_scalar_pointer()
+  integer, target :: t
+  integer, pointer :: s
+  s => t
+  s = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_scalar_pointer()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.ptr<i32>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_fill_pointer_component()
+  type :: holder
+    integer, pointer :: p(:)
+  end type
+  type(holder) :: x
+  integer, target :: t(4)
+  x%p => t
+  x%p = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_pointer_component()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+subroutine test_fill_through_associate()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  p => t
+  associate (y => p)
+    y = -1
+  end associate
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_through_associate()
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %c-1{{.*}} to %{{.*}} : i32, !fir.box<!fir.array<?xi32>>
+! CHECK-NOT: cuf.data_transfer
+
+! -----------------------------------------------------------------------------
+! Test 5e: A transfer between device data and an implicitly managed pointer
+! copies to or from the host.
+! -----------------------------------------------------------------------------
+subroutine test_copy_device_to_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer, device :: d(4)
+  p => t
+  p = d
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_device_to_pointer()
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) {{.*}}: !fir.ref<!fir.array<4xi32>>, !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>
+
+subroutine test_copy_pointer_to_device()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer, device :: d(4)
+  t = 1
+  p => t
+  d = p
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_copy_pointer_to_device()
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(host_device) {{.*}}: !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>, !fir.ref<!fir.array<4xi32>>
+
+subroutine test_assign_device_expr_to_pointer()
+  integer, target :: t(4)
+  integer, pointer :: p(:)
+  integer, device :: d(4)
+  p => t
+  p = d + 1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_assign_device_expr_to_pointer()
+! CHECK: cuf.data_transfer %{{.*}} to %{{.*}} transfer_kind(device_host) : !fir.ref<!fir.array<4xi32>>, !fir.heap<!fir.array<4xi32>>
+! CHECK: %[[EXPR:.*]] = hlfir.elemental
+! CHECK-NOT: cuf.data_transfer
+! CHECK: hlfir.assign %[[EXPR]] to %{{.*}} : !hlfir.expr<4xi32>, !fir.box<!fir.ptr<!fir.array<?xi32>>>
+! CHECK-NOT: cuf.data_transfer
+
+! -----------------------------------------------------------------------------
+! Test 5f: An explicitly managed pointer still gets a data transfer
+! -----------------------------------------------------------------------------
+subroutine test_fill_explicit_managed_pointer()
+  integer, pointer, managed :: m(:)
+  allocate(m(4))
+  m = -1
+end subroutine
+
+! CHECK-LABEL: func.func @_QPtest_fill_explicit_managed_pointer()
+! CHECK: cuf.data_transfer %c-1{{.*}} to %{{.*}} transfer_kind(host_device) {{.*}}: i32, !fir.ref<!fir.box<!fir.ptr<!fir.array<?xi32>>>>
+
+! -----------------------------------------------------------------------------
 ! Test 6: Multiple allocatables - mix of implicit and explicit
 ! -----------------------------------------------------------------------------
 subroutine test_mixed_allocatables()

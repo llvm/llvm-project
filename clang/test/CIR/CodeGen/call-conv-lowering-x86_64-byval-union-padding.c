@@ -156,7 +156,7 @@ unsigned readTail(union UT x) { return x.v.w; }
 // LLVM-CIR:     call void @llvm.memcpy.p0.p0.i64(ptr align 8 %[[X]], ptr align 8 %[[ARG]], i64 24, i1 false)
 // The reference reads the incoming slot in place and needs no copy.
 // OGCG-NOT:     memcpy
-// OGCG:         %[[W:.+]] = getelementptr inbounds nuw %struct.V, ptr %[[ARG]], i32 0, i32 3
+// OGCG:         %[[W:.+]] = getelementptr inbounds nuw i8, ptr %[[ARG]], i64 20
 // OGCG-NEXT:    %{{.+}} = load i32, ptr %[[W]], align 4
 
 unsigned callReadTail(void) {

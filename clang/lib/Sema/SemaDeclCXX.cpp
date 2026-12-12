@@ -82,6 +82,7 @@ public:
   bool VisitExpr(const Expr *Node);
   bool VisitDeclRefExpr(const DeclRefExpr *DRE);
   bool VisitCXXThisExpr(const CXXThisExpr *ThisE);
+  bool VisitTemplateParameters(ArrayRef<NamedDecl *> Parameters);
   bool VisitLambdaExpr(const LambdaExpr *Lambda);
   bool VisitPseudoObjectExpr(const PseudoObjectExpr *POE);
   bool VisitCoawaitExpr(const CoawaitExpr *E);
@@ -165,13 +166,33 @@ bool CheckDefaultArgumentVisitor::VisitPseudoObjectExpr(
   return Invalid;
 }
 
+bool CheckDefaultArgumentVisitor::VisitTemplateParameters(
+    ArrayRef<NamedDecl *> Parameters) {
+  bool Invalid = false;
+  for (NamedDecl *P : Parameters) {
+    if (const auto *NTTP = dyn_cast<NonTypeTemplateParmDecl>(P)) {
+      if (NTTP->hasDefaultArgument()) {
+        const TemplateArgument &Arg = NTTP->getDefaultArgument().getArgument();
+        if (Arg.getKind() == TemplateArgument::Expression)
+          Invalid |= Visit(Arg.getAsExpr());
+      }
+    } else if (const auto *TTP = dyn_cast<TemplateTemplateParmDecl>(P)) {
+      Invalid |=
+          VisitTemplateParameters(TTP->getTemplateParameters()->asArray());
+    }
+  }
+  return Invalid;
+}
+
 bool CheckDefaultArgumentVisitor::VisitLambdaExpr(const LambdaExpr *Lambda) {
+  bool Invalid =
+      VisitTemplateParameters(Lambda->getExplicitTemplateParameters());
+
   // [expr.prim.lambda.capture]p9
   // a lambda-expression appearing in a default argument cannot implicitly or
   // explicitly capture any local entity. Such a lambda-expression can still
   // have an init-capture if any full-expression in its initializer satisfies
   // the constraints of an expression appearing in a default argument.
-  bool Invalid = false;
   for (const LambdaCapture &LC : Lambda->captures()) {
     if (!Lambda->isInitCapture(&LC))
       return S.Diag(LC.getLocation(), diag::err_lambda_capture_default_arg);
@@ -2668,7 +2689,9 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       ShouldVisitLambdaBody = false;
     }
 
-    void Diag(const Expr *E, const FunctionDecl *Fn, bool IsCall) {
+    enum Reason { AddressOf, NonConstantCall };
+
+    void Diag(const Expr *E, const FunctionDecl *Fn, Reason R) {
       SourceLocation Loc = E->getBeginLoc();
       SourceRange Range = E->getSourceRange();
       if (CurrentConstructor && CurrentInit) {
@@ -2680,31 +2703,26 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
       FieldDecl* InitializedField = CurrentInit ? CurrentInit->getAnyMember() : nullptr;
 
       SemaRef.Diag(Loc, diag::note_immediate_function_reason)
-          << ImmediateFn << Fn << Fn->isConsteval() << IsCall
+          << ImmediateFn << Fn << Fn->isConsteval() << R
           << isa<CXXConstructorDecl>(Fn) << ImmediateFnIsConstructor
           << (InitializedField != nullptr)
-          << (CurrentInit && !CurrentInit->isWritten())
-          << InitializedField << Range;
+          << (CurrentInit && !CurrentInit->isWritten()) << InitializedField
+          << Range;
     }
     bool TraverseCallExpr(CallExpr *E) override {
       if (const auto *DR =
               dyn_cast<DeclRefExpr>(E->getCallee()->IgnoreImplicit());
           DR && DR->isImmediateEscalating()) {
-        Diag(E, E->getDirectCallee(), /*IsCall=*/true);
+        Diag(E, E->getDirectCallee(), NonConstantCall);
         return false;
       }
-
-      for (Expr *A : E->arguments())
-        if (!TraverseStmt(A))
-          return false;
-
-      return true;
+      return DynamicRecursiveASTVisitor::TraverseCallExpr(E);
     }
 
     bool VisitDeclRefExpr(DeclRefExpr *E) override {
       if (const auto *ReferencedFn = dyn_cast<FunctionDecl>(E->getDecl());
           ReferencedFn && E->isImmediateEscalating()) {
-        Diag(E, ReferencedFn, /*IsCall=*/false);
+        Diag(E, ReferencedFn, AddressOf);
         return false;
       }
 
@@ -2714,7 +2732,7 @@ void Sema::DiagnoseImmediateEscalatingReason(FunctionDecl *FD) {
     bool VisitCXXConstructExpr(CXXConstructExpr *E) override {
       CXXConstructorDecl *D = E->getConstructor();
       if (E->isImmediateEscalating()) {
-        Diag(E, D, /*IsCall=*/true);
+        Diag(E, D, NonConstantCall);
         return false;
       }
       return true;
@@ -4159,7 +4177,7 @@ namespace {
     llvm::SmallPtrSet<ValueDecl*, 4> UninitializedFields;
 
     // At the beginning, all fields are uninitialized.
-    for (auto *I : RD->decls()) {
+    for (auto *I : RD->direct_or_indirect_fields()) {
       if (auto *FD = dyn_cast<FieldDecl>(I)) {
         UninitializedFields.insert(FD);
       } else if (auto *IFD = dyn_cast<IndirectFieldDecl>(I)) {
@@ -5633,7 +5651,7 @@ bool Sema::SetCtorInitializers(CXXConstructorDecl *Constructor, bool AnyErrors,
   }
 
   // Fields.
-  for (auto *Mem : ClassDecl->decls()) {
+  for (auto *Mem : ClassDecl->direct_or_indirect_fields()) {
     if (auto *F = dyn_cast<FieldDecl>(Mem)) {
       // C++ [class.bit]p2:
       //   A declaration for a bit-field that omits the identifier declares an
@@ -11390,7 +11408,8 @@ void Sema::ActOnFinishCXXMemberSpecification(
   AdjustDeclIfTemplate(TagDecl);
 
   for (const ParsedAttr &AL : AttrList) {
-    if (AL.getKind() != ParsedAttr::AT_Visibility)
+    if (AL.getKind() != ParsedAttr::AT_Visibility &&
+        AL.getKind() != ParsedAttr::AT_StructuralType)
       continue;
     AL.setInvalid();
     Diag(AL.getLoc(), diag::warn_attribute_after_definition_ignored) << AL;
@@ -16928,6 +16947,10 @@ void Sema::DefineImplicitLambdaToFunctionPointerConversion(
   }
 
   // Construct the body of the conversion function { return __invoke; }.
+  EnterExpressionEvaluationContext BodyContext(
+      *this, ExpressionEvaluationContext::ImmediateFunctionContext, nullptr,
+      ExpressionEvaluationContextRecord::EK_Other,
+      /*ShouldEnter=*/Conv->isImmediateFunction());
   Expr *FunctionRef = BuildDeclRefExpr(Invoker, Invoker->getType(), VK_LValue,
                                        Conv->getLocation());
   assert(FunctionRef && "Can't refer to __invoke function?");

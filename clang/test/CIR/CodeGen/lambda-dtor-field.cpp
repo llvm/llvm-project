@@ -31,14 +31,14 @@ void capture_one(S s) {
 // LLVM-LABEL: define dso_local void @_Z11capture_one1S(
 // LLVM-SAME:    ptr nofreeobj noundef align 4 dereferenceable(4) %[[S_ARG:[^,)]+]])
 // LLVM:   %[[LAM1:.*]] = alloca %[[LAM_TY_1:[^,]*]]
-// LLVM:   %[[F1:.*]] = getelementptr inbounds nuw %[[LAM_TY_1]], ptr %[[LAM1]], i32 0, i32 0
+// LLVM:   %[[F1:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM1]], i64 0
 // LLVM:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[F1]], ptr {{.*}} %[[S_ARG]])
 // LLVM:   call void @"_ZZ11capture_one1SEN3$_0D1Ev"(ptr {{.*}} %[[LAM1]])
 // LLVM:   ret void
 
 // OGCG-LABEL: define dso_local void @_Z11capture_one1S(ptr nofreeobj noundef align 4 dereferenceable(4) %{{[^,)]+}})
 // OGCG:   %[[LAM1:.*]] = alloca %[[LAM_TY_1:.*]], align 4
-// OGCG:   %[[FIELD1:.*]] = getelementptr inbounds nuw %[[LAM_TY_1]], ptr %[[LAM1]], i32 0, i32 0
+// OGCG:   %[[FIELD1:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM1]], i64 0
 // OGCG:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FIELD1]], ptr {{.*}} %s)
 // OGCG:   call void @"_ZZ11capture_one1SEN3$_0D1Ev"(ptr {{.*}} %[[LAM1]])
 // OGCG:   ret void
@@ -69,9 +69,9 @@ void capture_two(S a, S b) {
 // LLVM-LABEL: define dso_local void @_Z11capture_two1SS_(
 // LLVM-SAME:    ptr nofreeobj noundef align 4 dereferenceable(4) %[[A_ARG:[^,)]+]], ptr nofreeobj noundef align 4 dereferenceable(4) %[[B_ARG:[^,)]+]]) #{{.*}} personality ptr @__gxx_personality_v0 {
 // LLVM:   %[[LAM2:.*]] = alloca %[[LAM_TY_2:[^,]*]]
-// LLVM:   %[[FA:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[LAM2]], i32 0, i32 0
+// LLVM:   %[[FA:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM2]], i64 0
 // LLVM:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FA]], ptr {{.*}} %[[A_ARG]])
-// LLVM:   %[[FB:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[LAM2]], i32 0, i32 1
+// LLVM:   %[[FB:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM2]], i64 4
 // LLVM:   invoke void @_ZN1SC1ERKS_(ptr {{.*}} %[[FB]], ptr {{.*}} %[[B_ARG]])
 // LLVM:           to label %{{.*}} unwind label %{{.*}}
 // LLVM:   call void @"_ZZ11capture_two1SS_EN3$_0D1Ev"(ptr {{.*}} %[[LAM2]])
@@ -79,9 +79,9 @@ void capture_two(S a, S b) {
 
 // OGCG-LABEL: define dso_local void @_Z11capture_two1SS_(ptr {{.*}} noundef {{.*}}%a, ptr {{.*}} noundef {{.*}}%b){{.*}}personality ptr @__gxx_personality_v0
 // OGCG:   %[[LAM2:.*]] = alloca %[[LAM_TY_2:.*]], align 4
-// OGCG:   %[[FA:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[LAM2]], i32 0, i32 0
+// OGCG:   %[[FA:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM2]], i64 0
 // OGCG:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FA]], ptr {{.*}} %a)
-// OGCG:   %[[FB:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[LAM2]], i32 0, i32 1
+// OGCG:   %[[FB:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM2]], i64 4
 // OGCG:   invoke void @_ZN1SC1ERKS_(ptr {{.*}} %[[FB]], ptr {{.*}} %b)
 // OGCG:           to label %{{.*}} unwind label %{{.*}}
 // OGCG:   call void @"_ZZ11capture_two1SS_EN3$_0D1Ev"(ptr {{.*}} %[[LAM2]])
@@ -109,20 +109,20 @@ void capture_mixed(int n, S s) {
 // LLVM-SAME:    i32 {{[^,)]*}} %{{[^,)]+}}, ptr nofreeobj noundef align 4 dereferenceable(4) %[[S_ARG2:[^,)]+]])
 // LLVM:   %[[N_ALLOCA:.*]] = alloca i32
 // LLVM:   %[[LAM3:.*]] = alloca %[[LAM_TY_3:[^,]*]]
-// LLVM:   %[[FN:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[LAM3]], i32 0, i32 0
+// LLVM:   %[[FN:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM3]], i64 0
 // LLVM:   %[[NVAL:.*]] = load i32, ptr %[[N_ALLOCA]]
 // LLVM:   store i32 %[[NVAL]], ptr %[[FN]]
-// LLVM:   %[[FS:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[LAM3]], i32 0, i32 1
+// LLVM:   %[[FS:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM3]], i64 4
 // LLVM:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FS]], ptr {{.*}} %[[S_ARG2]])
 // LLVM:   call void @"_ZZ13capture_mixedi1SEN3$_0D1Ev"(ptr {{.*}} %[[LAM3]])
 // LLVM:   ret void
 
 // OGCG-LABEL: define dso_local void @_Z13capture_mixedi1S(i32{{.*}} %{{[^,)]+}}, ptr{{.*}} align 4 {{.*}}%{{[^,)]+}})
 // OGCG:   %[[LAM3:.*]] = alloca %[[LAM_TY_3:.*]], align 4
-// OGCG:   %[[FN:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[LAM3]], i32 0, i32 0
+// OGCG:   %[[FN:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM3]], i64 0
 // OGCG:   %[[NVAL:.*]] = load i32, ptr %n.addr
 // OGCG:   store i32 %[[NVAL]], ptr %[[FN]]
-// OGCG:   %[[FS:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[LAM3]], i32 0, i32 1
+// OGCG:   %[[FS:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM3]], i64 4
 // OGCG:   call void @_ZN1SC1ERKS_(ptr {{.*}} %[[FS]], ptr {{.*}} %s)
 // OGCG:   call void @"_ZZ13capture_mixedi1SEN3$_0D1Ev"(ptr {{.*}} %[[LAM3]])
 // OGCG:   ret void
@@ -155,7 +155,7 @@ void capture_local() {
 // LLVM:   %[[S_LOCAL:.*]] = alloca %struct.S
 // LLVM:   %[[LAM4:.*]] = alloca %[[LAM_TY_4:[^,]*]]
 // LLVM:   call void @_ZN1SC1Ev(ptr {{.*}} %[[S_LOCAL]])
-// LLVM:   %[[FL:.*]] = getelementptr inbounds nuw %[[LAM_TY_4]], ptr %[[LAM4]], i32 0, i32 0
+// LLVM:   %[[FL:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM4]], i64 0
 // LLVM:   invoke void @_ZN1SC1ERKS_(ptr {{.*}} %[[FL]], ptr {{.*}} %[[S_LOCAL]])
 // LLVM:           to label %{{.*}} unwind label %{{.*}}
 // LLVM:   call void @"_ZZ13capture_localvEN3$_0D1Ev"(ptr {{.*}} %[[LAM4]])
@@ -166,7 +166,7 @@ void capture_local() {
 // OGCG:   %[[S_LOCAL:.*]] = alloca %struct.S
 // OGCG:   %[[LAM4:.*]] = alloca %[[LAM_TY_4:.*]], align 4
 // OGCG:   call void @_ZN1SC1Ev(ptr {{.*}} %[[S_LOCAL]])
-// OGCG:   %[[FL:.*]] = getelementptr inbounds nuw %[[LAM_TY_4]], ptr %[[LAM4]], i32 0, i32 0
+// OGCG:   %[[FL:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM4]], i64 0
 // OGCG:   invoke void @_ZN1SC1ERKS_(ptr {{.*}} %[[FL]], ptr {{.*}} %[[S_LOCAL]])
 // OGCG:           to label %{{.*}} unwind label %{{.*}}
 // OGCG:   call void @"_ZZ13capture_localvEN3$_0D1Ev"(ptr {{.*}} %[[LAM4]])
@@ -218,10 +218,10 @@ void stmt_expr_return(bool cond) {
 // LLVM-LABEL: define dso_local void @_Z16stmt_expr_returnb(i1 noundef %{{[^,)]+}}) {{.*}} personality ptr @__gxx_personality_v0 {
 // LLVM:   %[[LAM5:.*]] = alloca %[[LAM_TY_5:[^,]*]]
 // LLVM:   %[[ACTIVE_ALLOCA:.*]] = alloca i8
-// LLVM:   %[[FA5:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[LAM5]], i32 0, i32 0
+// LLVM:   %[[FA5:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM5]], i64 0
 // LLVM:   call void @_ZN1SC1Ei(ptr {{.*}} %[[FA5]], i32 {{.*}} 0)
 // LLVM:   store i8 1, ptr %[[ACTIVE_ALLOCA]]
-// LLVM:   %[[FB5:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[LAM5]], i32 0, i32 1
+// LLVM:   %[[FB5:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM5]], i64 4
 // LLVM:   br i1 %{{.*}},
 // The early return path — the active flag is still true, so the cleanup fires.
 // LLVM:   invoke void @_ZN1SC1Ei(ptr {{.*}} %[[FB5]],
@@ -236,43 +236,43 @@ void stmt_expr_return(bool cond) {
 
 // LLVM-LABEL: define internal void @"_ZZ11capture_one1SEN3$_0D2Ev"(
 // LLVM:   %[[THIS1:.*]] = load ptr, ptr
-// LLVM:   %[[FIELD1:.*]] = getelementptr inbounds nuw %[[LAM_TY_1]], ptr %[[THIS1]], i32 0, i32 0
+// LLVM:   %[[FIELD1:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS1]], i64 0
 // LLVM:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FIELD1]])
 // LLVM:   ret void
 
 // LLVM-LABEL: define internal void @"_ZZ11capture_two1SS_EN3$_0D2Ev"(
 // LLVM:   %[[THIS2:.*]] = load ptr, ptr
-// LLVM:   %[[FB_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[THIS2]], i32 0, i32 1
+// LLVM:   %[[FB_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS2]], i64 4
 // LLVM:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FB_D]])
-// LLVM:   %[[FA_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[THIS2]], i32 0, i32 0
+// LLVM:   %[[FA_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS2]], i64 0
 // LLVM:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA_D]])
 // LLVM:   ret void
 
 // LLVM-LABEL: define internal void @"_ZZ13capture_mixedi1SEN3$_0D2Ev"(
 // LLVM:   %[[THIS3:.*]] = load ptr, ptr
-// LLVM:   %[[FS_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[THIS3]], i32 0, i32 1
+// LLVM:   %[[FS_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS3]], i64 4
 // LLVM:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FS_D]])
 // LLVM:   ret void
 
 // LLVM-LABEL: define internal void @"_ZZ13capture_localvEN3$_0D2Ev"(
 // LLVM:   %[[THIS4:.*]] = load ptr, ptr
-// LLVM:   %[[FL_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_4]], ptr %[[THIS4]], i32 0, i32 0
+// LLVM:   %[[FL_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS4]], i64 0
 // LLVM:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FL_D]])
 // LLVM:   ret void
 
 // LLVM-LABEL: define internal void @"_ZZ16stmt_expr_returnbEN3$_0D2Ev"(
 // LLVM:   %[[THIS5:.*]] = load ptr, ptr
-// LLVM:   %[[FB5_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[THIS5]], i32 0, i32 1
+// LLVM:   %[[FB5_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS5]], i64 4
 // LLVM:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FB5_D]])
-// LLVM:   %[[FA5_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[THIS5]], i32 0, i32 0
+// LLVM:   %[[FA5_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS5]], i64 0
 // LLVM:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA5_D]])
 // LLVM:   ret void
 
 // OGCG-LABEL: define dso_local void @_Z16stmt_expr_returnb(i1 noundef %cond){{.*}} personality ptr @__gxx_personality_v0
 // OGCG:   %[[LAM5:.*]] = alloca %[[LAM_TY_5:.*]], align 4
-// OGCG:   %[[FA5:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[LAM5]], i32 0, i32 0
+// OGCG:   %[[FA5:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM5]], i64 0
 // OGCG:   call void @_ZN1SC1Ei(ptr {{.*}} %[[FA5]], i32 {{.*}} 0)
-// OGCG:   %[[FB5:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[LAM5]], i32 0, i32 1
+// OGCG:   %[[FB5:.*]] = getelementptr inbounds nuw i8, ptr %[[LAM5]], i64 4
 // OGCG:   br i1 %{{.*}},
 // The early return path correctly destroys capture 'a' in classic codegen.
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA5]])
@@ -285,34 +285,34 @@ void stmt_expr_return(bool cond) {
 
 // OGCG-LABEL: define internal void @"_ZZ11capture_one1SEN3$_0D2Ev"(
 // OGCG:   %[[THIS1:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FIELD1_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_1]], ptr %[[THIS1]], i32 0, i32 0
+// OGCG:   %[[FIELD1_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS1]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FIELD1_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ11capture_two1SS_EN3$_0D2Ev"(
 // OGCG:   %[[THIS2:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FB_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[THIS2]], i32 0, i32 1
+// OGCG:   %[[FB_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS2]], i64 4
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FB_D]])
-// OGCG:   %[[FA_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_2]], ptr %[[THIS2]], i32 0, i32 0
+// OGCG:   %[[FA_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS2]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ13capture_mixedi1SEN3$_0D2Ev"(
 // OGCG:   %[[THIS3:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FS_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_3]], ptr %[[THIS3]], i32 0, i32 1
+// OGCG:   %[[FS_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS3]], i64 4
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FS_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ13capture_localvEN3$_0D2Ev"(
 // OGCG:   %[[THIS4:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FL_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_4]], ptr %[[THIS4]], i32 0, i32 0
+// OGCG:   %[[FL_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS4]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FL_D]])
 // OGCG:   ret void
 
 // OGCG-LABEL: define internal void @"_ZZ16stmt_expr_returnbEN3$_0D2Ev"(
 // OGCG:   %[[THIS5:.*]] = load ptr, ptr %this.addr
-// OGCG:   %[[FB5_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[THIS5]], i32 0, i32 1
+// OGCG:   %[[FB5_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS5]], i64 4
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FB5_D]])
-// OGCG:   %[[FA5_D:.*]] = getelementptr inbounds nuw %[[LAM_TY_5]], ptr %[[THIS5]], i32 0, i32 0
+// OGCG:   %[[FA5_D:.*]] = getelementptr inbounds nuw i8, ptr %[[THIS5]], i64 0
 // OGCG:   call void @_ZN1SD1Ev(ptr {{.*}} %[[FA5_D]])
 // OGCG:   ret void

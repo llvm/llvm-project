@@ -215,6 +215,31 @@ class DummyScriptedFrame(ScriptedFrame):
         return DummyScriptedFrame.__module__ + "." + DummyScriptedFrame.__name__
 
 
+class NoCFAScriptedProcess(DummyScriptedProcess):
+    def __init__(self, exe_ctx: lldb.SBExecutionContext, args: lldb.SBStructuredData):
+        super().__init__(exe_ctx, args)
+        self.threads[0] = NoCFAScriptedThread(self, args)
+
+    def get_scripted_thread_plugin(self):
+        return NoCFAScriptedThread.__module__ + "." + NoCFAScriptedThread.__name__
+
+
+class NoCFAScriptedThread(DummyScriptedThread):
+    def __init__(self, process, args):
+        super().__init__(process, args)
+        self.frames = [
+            NoCFAScriptedFrame(self, args, idx, name)
+            for idx, name in enumerate(["foo", "bar", "baz"])
+        ]
+
+
+class NoCFAScriptedFrame(DummyScriptedFrame):
+    """PC-less frame that also has no CFA."""
+
+    def get_cfa(self):
+        return lldb.LLDB_INVALID_ADDRESS
+
+
 def __lldb_init_module(debugger, dict):
     # This is used when loading the script in an interactive debug session to
     # automatically, register the stop-hook and launch the scripted process.

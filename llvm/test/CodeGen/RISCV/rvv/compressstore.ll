@@ -314,23 +314,23 @@ define void @test_compresstore_v256i8(ptr %p, <256 x i1> %mask, <256 x i8> %data
 ; RV32-NEXT:    li a2, 128
 ; RV32-NEXT:    vsetvli zero, a2, e8, m8, ta, ma
 ; RV32-NEXT:    vmv1r.v v7, v8
-; RV32-NEXT:    vle8.v v24, (a1)
-; RV32-NEXT:    vcompress.vm v8, v16, v0
-; RV32-NEXT:    vcompress.vm v16, v24, v7
+; RV32-NEXT:    vle8.v v8, (a1)
+; RV32-NEXT:    vcompress.vm v24, v16, v0
+; RV32-NEXT:    vcompress.vm v16, v8, v7
 ; RV32-NEXT:    vsetivli zero, 1, e64, m1, ta, ma
-; RV32-NEXT:    vslidedown.vi v24, v0, 1
+; RV32-NEXT:    vslidedown.vi v8, v0, 1
 ; RV32-NEXT:    li a1, 32
-; RV32-NEXT:    vsrl.vx v25, v24, a1
-; RV32-NEXT:    vmv.x.s a3, v25
-; RV32-NEXT:    vsrl.vx v25, v0, a1
+; RV32-NEXT:    vsrl.vx v9, v8, a1
+; RV32-NEXT:    vmv.x.s a3, v9
+; RV32-NEXT:    vsrl.vx v9, v0, a1
 ; RV32-NEXT:    vsetvli zero, a2, e8, m8, ta, ma
 ; RV32-NEXT:    vcpop.m a1, v0
 ; RV32-NEXT:    vsetvli zero, a2, e64, m1, ta, ma
-; RV32-NEXT:    vmv.x.s a4, v25
+; RV32-NEXT:    vmv.x.s a4, v9
 ; RV32-NEXT:    vsetvli zero, a1, e8, m8, ta, ma
-; RV32-NEXT:    vse8.v v8, (a0)
+; RV32-NEXT:    vse8.v v24, (a0)
 ; RV32-NEXT:    vsetvli zero, a1, e64, m1, ta, ma
-; RV32-NEXT:    vmv.x.s a1, v24
+; RV32-NEXT:    vmv.x.s a1, v8
 ; RV32-NEXT:    vmv.x.s a5, v0
 ; RV32-NEXT:    vsetvli zero, a2, e8, m8, ta, ma
 ; RV32-NEXT:    vcpop.m a2, v7

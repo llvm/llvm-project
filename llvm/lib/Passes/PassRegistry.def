@@ -450,7 +450,6 @@ FUNCTION_PASS("expand-memcmp", ExpandMemCmpPass())
 FUNCTION_PASS("expand-reductions", ExpandReductionsPass())
 FUNCTION_PASS("extra-vector-passes",
               ExtraFunctionPassManager<ShouldRunExtraVectorPasses>())
-FUNCTION_PASS("fix-irreducible", FixIrreduciblePass())
 FUNCTION_PASS("flatten-cfg", FlattenCFGPass())
 FUNCTION_PASS("float2int", Float2IntPass())
 FUNCTION_PASS("free-machine-function", FreeMachineFunctionPass())
@@ -565,7 +564,6 @@ FUNCTION_PASS("trigger-crash-function", TriggerCrashFunctionPass())
 FUNCTION_PASS("trigger-verifier-error", TriggerVerifierErrorPass())
 FUNCTION_PASS("tsan", ThreadSanitizerPass())
 FUNCTION_PASS("typepromotion", TypePromotionPass(*TM))
-FUNCTION_PASS("unify-loop-exits", UnifyLoopExitsPass())
 FUNCTION_PASS("unreachableblockelim", UnreachableBlockElimPass())
 FUNCTION_PASS("verify", VerifierPass())
 FUNCTION_PASS("verify<cycles>", CycleInfoVerifierPass())
@@ -606,6 +604,10 @@ FUNCTION_PASS_WITH_PARAMS(
     "ee-instrument", "EntryExitInstrumenterPass",
     [](bool PostInlining) { return EntryExitInstrumenterPass(PostInlining); },
     parseEntryExitInstrumenterPassOptions, "post-inline")
+FUNCTION_PASS_WITH_PARAMS(
+    "fix-irreducible", "FixIrreduciblePass",
+    [](bool SwitchGuards) { return FixIrreduciblePass(SwitchGuards); },
+    parseFixIrreduciblePassOptions, "switch-guards")
 FUNCTION_PASS_WITH_PARAMS(
     "func-properties-stats", "FunctionPropertiesStatisticsPass",
     [](bool IsPreOptimizations) {
@@ -649,7 +651,7 @@ FUNCTION_PASS_WITH_PARAMS(
     parseLoopUnrollOptions,
     "O0;O1;O2;O3;full-unroll-max=N;no-partial;partial;no-peeling;peeling;"
     "no-profile-peeling;profile-peeling;no-runtime;runtime;no-upperbound;"
-    "upperbound;prepare-for-lto")
+    "upperbound;prepare-for-lto;only-when-forced;forget-scev")
 FUNCTION_PASS_WITH_PARAMS(
     "loop-vectorize", "LoopVectorizePass",
     [](LoopVectorizeOptions Opts) { return LoopVectorizePass(Opts); },
@@ -738,6 +740,10 @@ FUNCTION_PASS_WITH_PARAMS(
     },
     parseStructurizeCFGPassOptions, "skip-uniform-regions")
 FUNCTION_PASS_WITH_PARAMS(
+    "unify-loop-exits", "UnifyLoopExitsPass",
+    [](bool SwitchGuards) { return UnifyLoopExitsPass(SwitchGuards); },
+    parseUnifyLoopExitsPassOptions, "switch-guards")
+FUNCTION_PASS_WITH_PARAMS(
     "bounds-checking", "BoundsCheckingPass",
     [](BoundsCheckingPass::Options Options) {
       return BoundsCheckingPass(Options);
@@ -797,7 +803,6 @@ LOOP_PASS("loop-predication", LoopPredicationPass())
 LOOP_PASS("loop-reduce", LoopStrengthReducePass())
 LOOP_PASS("loop-term-fold", LoopTermFoldPass())
 LOOP_PASS("loop-simplifycfg", LoopSimplifyCFGPass())
-LOOP_PASS("loop-unroll-full", LoopFullUnrollPass())
 LOOP_PASS("loop-versioning-licm", LoopVersioningLICMPass())
 LOOP_PASS("no-op-loop", NoOpLoopPass())
 LOOP_PASS("print", PrintLoopPass(errs()))
@@ -833,6 +838,10 @@ LOOP_PASS_WITH_PARAMS(
       return SimpleLoopUnswitchPass(Params.first, Params.second);
     },
     parseLoopUnswitchOptions, "nontrivial;no-nontrivial;trivial;no-trivial")
+LOOP_PASS_WITH_PARAMS("loop-unroll-full", "LoopFullUnrollPass",
+    [](LoopFullUnrollOptions Opts) { return LoopFullUnrollPass(Opts); },
+    parseLoopFullUnrollOptions,
+    "O0;O1;O2;O3;only-when-forced;forget-scev;prepare-for-lto")
 #undef LOOP_PASS_WITH_PARAMS
 
 #ifdef MODULE_CALLBACK

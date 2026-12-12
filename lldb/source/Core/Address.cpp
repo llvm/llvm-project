@@ -301,12 +301,20 @@ addr_t Address::GetFileAddress() const {
 }
 
 addr_t Address::GetLoadAddress(Target *target) const {
+  const ProcessAddress process_addr = GetProcessAddress(target);
+  if (!process_addr.IsInDefaultAddressSpace())
+    return LLDB_INVALID_ADDRESS;
+  return process_addr.GetValue();
+}
+
+ProcessAddress Address::GetProcessAddress(Target *target) const {
   SectionSP section_sp(GetSection());
   if (section_sp) {
     if (target) {
-      addr_t sect_load_addr = section_sp->GetLoadBaseAddress(target);
+      ProcessAddress sect_load_addr =
+          section_sp->GetLoadBaseProcessAddress(target);
 
-      if (sect_load_addr != LLDB_INVALID_ADDRESS) {
+      if (sect_load_addr.GetValue() != LLDB_INVALID_ADDRESS) {
         // We have a valid file range, so we can return the file based address
         // by adding the file base address to our offset
         return sect_load_addr + m_offset;

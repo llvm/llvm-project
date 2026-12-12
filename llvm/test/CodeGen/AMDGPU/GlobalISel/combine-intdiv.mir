@@ -530,3 +530,100 @@ body: |
     $vgpr0 = COPY %lo
     $vgpr1 = COPY %hi
 ...
+
+---
+name: sdiv_by_const_s64
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1
+
+    ; CHECK-LABEL: name: sdiv_by_const_s64
+    ; CHECK: liveins: $vgpr0_vgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x:_(s64) = COPY $vgpr0_vgpr1
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(s64) = G_CONSTANT i64 7829862132632526361
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(s32) = G_CONSTANT i32 19
+    ; CHECK-NEXT: [[SMULH:%[0-9]+]]:_(s64) = G_SMULH %x, [[C]]
+    ; CHECK-NEXT: [[ASHR:%[0-9]+]]:_(s64) = G_ASHR [[SMULH]], [[C1]](s32)
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(s32) = G_CONSTANT i32 63
+    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(s64) = G_LSHR [[ASHR]], [[C2]](s32)
+    ; CHECK-NEXT: [[ADD:%[0-9]+]]:_(s64) = G_ADD [[ASHR]], [[LSHR]]
+    ; CHECK-NEXT: $vgpr0_vgpr1 = COPY [[ADD]](s64)
+    %x:_(s64) = COPY $vgpr0_vgpr1
+    %c:_(s64) = G_CONSTANT i64 1235195
+    %r:_(s64) = G_SDIV %x, %c
+    $vgpr0_vgpr1 = COPY %r
+...
+
+---
+name: sdiv_by_const_s48
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1
+
+    ; CHECK-LABEL: name: sdiv_by_const_s48
+    ; CHECK: liveins: $vgpr0_vgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x64:_(s64) = COPY $vgpr0_vgpr1
+    ; CHECK-NEXT: %x:_(s48) = G_TRUNC %x64(s64)
+    ; CHECK-NEXT: %c:_(s48) = G_CONSTANT i48 1235195
+    ; CHECK-NEXT: %r:_(s48) = G_SDIV %x, %c
+    ; CHECK-NEXT: %r64:_(s64) = G_ANYEXT %r(s48)
+    ; CHECK-NEXT: $vgpr0_vgpr1 = COPY %r64(s64)
+    %x64:_(s64) = COPY $vgpr0_vgpr1
+    %x:_(s48) = G_TRUNC %x64
+    %c:_(s48) = G_CONSTANT i48 1235195
+    %r:_(s48) = G_SDIV %x, %c
+    %r64:_(s64) = G_ANYEXT %r
+    $vgpr0_vgpr1 = COPY %r64
+...
+
+---
+name: srem_by_const_s64
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1
+
+    ; CHECK-LABEL: name: srem_by_const_s64
+    ; CHECK: liveins: $vgpr0_vgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x:_(s64) = COPY $vgpr0_vgpr1
+    ; CHECK-NEXT: [[C:%[0-9]+]]:_(s64) = G_CONSTANT i64 7829862132632526361
+    ; CHECK-NEXT: [[C1:%[0-9]+]]:_(s32) = G_CONSTANT i32 19
+    ; CHECK-NEXT: [[SMULH:%[0-9]+]]:_(s64) = G_SMULH %x, [[C]]
+    ; CHECK-NEXT: [[ASHR:%[0-9]+]]:_(s64) = G_ASHR [[SMULH]], [[C1]](s32)
+    ; CHECK-NEXT: [[C2:%[0-9]+]]:_(s32) = G_CONSTANT i32 63
+    ; CHECK-NEXT: [[LSHR:%[0-9]+]]:_(s64) = G_LSHR [[ASHR]], [[C2]](s32)
+    ; CHECK-NEXT: [[ADD:%[0-9]+]]:_(s64) = G_ADD [[ASHR]], [[LSHR]]
+    ; CHECK-NEXT: [[C3:%[0-9]+]]:_(s64) = G_CONSTANT i64 -1235195
+    ; CHECK-NEXT: [[MUL:%[0-9]+]]:_(s64) = G_MUL [[ADD]], [[C3]]
+    ; CHECK-NEXT: [[ADD1:%[0-9]+]]:_(s64) = G_ADD %x, [[MUL]]
+    ; CHECK-NEXT: $vgpr0_vgpr1 = COPY [[ADD1]](s64)
+    %x:_(s64) = COPY $vgpr0_vgpr1
+    %c:_(s64) = G_CONSTANT i64 1235195
+    %r:_(s64) = G_SREM %x, %c
+    $vgpr0_vgpr1 = COPY %r
+...
+
+---
+name: srem_by_const_s48
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1
+
+    ; CHECK-LABEL: name: srem_by_const_s48
+    ; CHECK: liveins: $vgpr0_vgpr1
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: %x64:_(s64) = COPY $vgpr0_vgpr1
+    ; CHECK-NEXT: %x:_(s48) = G_TRUNC %x64(s64)
+    ; CHECK-NEXT: %c:_(s48) = G_CONSTANT i48 1235195
+    ; CHECK-NEXT: %r:_(s48) = G_SREM %x, %c
+    ; CHECK-NEXT: %r64:_(s64) = G_ANYEXT %r(s48)
+    ; CHECK-NEXT: $vgpr0_vgpr1 = COPY %r64(s64)
+    %x64:_(s64) = COPY $vgpr0_vgpr1
+    %x:_(s48) = G_TRUNC %x64
+    %c:_(s48) = G_CONSTANT i48 1235195
+    %r:_(s48) = G_SREM %x, %c
+    %r64:_(s64) = G_ANYEXT %r
+    $vgpr0_vgpr1 = COPY %r64
+...

@@ -1,6 +1,3 @@
-get_property(dialect_libs GLOBAL PROPERTY MLIR_DIALECT_LIBS)
-get_property(extension_libs GLOBAL PROPERTY MLIR_EXTENSION_LIBS)
-
 add_flang_library(flangFrontend
   CompilerInstance.cpp
   CompilerInvocation.cpp
@@ -20,14 +17,6 @@ add_flang_library(flangFrontend
   [["flang/Parser/dump-parse-tree.h"]]
   [["flang/Lower/PFTBuilder.h"]]
   [["flang/Lower/Bridge.h"]]
-
-  DEPENDS
-  CUFDialect
-  FIRDialect
-  FIROptCodeGenPassIncGen
-  FIROptTransformsPassIncGen
-  HLFIRDialect
-  MIFDialect
 
   LINK_LIBS
   CUFDialect
@@ -57,9 +46,13 @@ add_flang_library(flangFrontend
   Plugins
   Analysis
   BitReader
+  BitWriter
   Extensions
   IRPrinter
   IRReader
+  IPO
+  Linker
+  MC
   Option
   Support
   Target
@@ -68,19 +61,12 @@ add_flang_library(flangFrontend
   FrontendOpenACC
   FrontendOpenMP
 
-  MLIR_DEPS
-  MLIRIR
-  ${dialect_libs}
-  ${extension_libs}
-
   MLIR_LIBS
   MLIRTransforms
   MLIRBuiltinToLLVMIRTranslation
   MLIRLLVMToLLVMIRTranslation
   MLIRSCFToControlFlow
   MLIRTargetLLVMIRImport
-  ${dialect_libs}
-  ${extension_libs}
 
   CLANG_LIBS
   clangBasic

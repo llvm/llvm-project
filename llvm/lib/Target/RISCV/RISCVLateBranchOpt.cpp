@@ -6,18 +6,22 @@
 //
 //===----------------------------------------------------------------------===//
 ///
-/// This file provides RISC-V specific target optimizations, currently it's
-/// limited to convert conditional branches into unconditional branches when
-/// the condition can be statically evaluated.
+/// This pass folds conditional branches with known outcomes into unconditional
+/// branches or fallthroughs. When optimizing for size, it can also replace a
+/// small constant load before BEQ or BNE with an ADDI that subtracts the
+/// constant in place, allowing the branch to use C.BEQZ or C.BNEZ.
 ///
 //===----------------------------------------------------------------------===//
 
 #include "RISCV.h"
 #include "RISCVInstrInfo.h"
 #include "RISCVSubtarget.h"
+#include "llvm/CodeGen/LivePhysRegs.h"
 #include "llvm/CodeGen/MachineFunctionAnalysisManager.h"
+#include "llvm/CodeGen/MachineInstrBuilder.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/IR/Analysis.h"
+#include "llvm/Support/MathExtras.h"
 
 using namespace llvm;
 
@@ -44,8 +48,77 @@ char RISCVLateBranchOptLegacy::ID = 0;
 INITIALIZE_PASS(RISCVLateBranchOptLegacy, "riscv-late-branch-opt",
                 RISCV_LATE_BRANCH_OPT_NAME, false, false)
 
+static bool foldSmallImmBranch(MachineBasicBlock &MBB,
+                               const RISCVInstrInfo &TII) {
+  auto Br = MBB.getFirstTerminator();
+  if (Br == MBB.begin() || Br == MBB.end() || Br->getNumImplicitOperands() != 0)
+    return false;
+
+  // Look past debug instructions and probes for a preceding LI (ADDI from x0).
+  auto LI = prev_nodbg(Br, MBB.begin());
+  if (!RISCVInstrInfo::isNonZeroLoadImmediate(*LI) ||
+      LI->getNumImplicitOperands() != 0)
+    return false;
+
+  // Imm must fit C.LI and -Imm must fit C.ADDI. This keeps the sequence
+  // size-neutral when the branch target is out of compressed range.
+  int64_t Imm = LI->getOperand(2).getImm();
+  if (!isInt<6>(Imm) || !isInt<6>(-Imm))
+    return false;
+
+  // Either branch operand can hold Imm. The other must be in x8-x15 for
+  // C.BEQZ or C.BNEZ.
+  Register ImmReg = LI->getOperand(0).getReg();
+  unsigned ImmIdx = Br->getOperand(0).getReg() == ImmReg ? 0 : 1;
+  const MachineOperand &SrcOp = Br->getOperand(1 - ImmIdx);
+  Register Src = SrcOp.getReg();
+  if (Br->getOperand(ImmIdx).getReg() != ImmReg || Src == ImmReg ||
+      !RISCV::GPRCRegClass.contains(Src) || !ImmReg.isPhysical())
+    return false;
+
+  // Both registers must be available after the comparison. Account for
+  // successor live-ins and uses by any following terminator.
+  const MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
+  const TargetRegisterInfo &TRI = *MRI.getTargetRegisterInfo();
+  LivePhysRegs Live(TRI);
+  Live.addLiveOuts(MBB);
+  for (const MachineInstr &MI : make_range(MBB.rbegin(), Br.getReverse()))
+    Live.stepBackward(MI);
+  if (!Live.available(MRI, Src) || !Live.available(MRI, ImmReg))
+    return false;
+
+  // Salvage debug uses of ImmReg between its definition and the branch.
+  for (MachineInstr &MI : make_range(std::next(LI), Br)) {
+    if (!MI.isDebugInstr() || MI.isDebugEntryValue())
+      continue;
+    for (MachineOperand &MO : MI.operands()) {
+      if (!MO.isReg() || !TRI.regsOverlap(MO.getReg(), ImmReg))
+        continue;
+      // Only a direct use of the whole register denotes Imm itself.
+      if (MO.getReg() == ImmReg && MI.isDebugValue() &&
+          !MI.isIndirectDebugValue())
+        MO.ChangeToImmediate(Imm);
+      else
+        MO.setReg(0);
+    }
+  }
+
+  // Subtract Imm in place at the branch so earlier debug uses still see Src.
+  BuildMI(MBB, Br, Br->getDebugLoc(), TII.get(RISCV::ADDI), Src)
+      .add(SrcOp)
+      .addImm(-Imm);
+
+  // Compare the difference with zero and drop the original LI.
+  Br->getOperand(0).ChangeToRegister(Src, /*isDef=*/false, /*isImp=*/false,
+                                     /*isKill=*/true);
+  Br->getOperand(1).ChangeToRegister(RISCV::X0, /*isDef=*/false);
+  LI->eraseFromParent();
+  return true;
+}
+
 static bool runLateBranchOptOnMBB(MachineBasicBlock &MBB,
-                                  const RISCVInstrInfo *RII) {
+                                  const RISCVInstrInfo *RII,
+                                  bool CompressBranches) {
   MachineBasicBlock *TBB, *FBB;
   SmallVector<MachineOperand, 4> Cond;
   if (RII->analyzeBranch(MBB, TBB, FBB, Cond, /*AllowModify=*/false))
@@ -54,7 +127,8 @@ static bool runLateBranchOptOnMBB(MachineBasicBlock &MBB,
   if (!TBB || Cond.size() != 3)
     return false;
 
-  RISCVCC::CondCode CC = RISCVInstrInfo::getCondFromBranchOpc(Cond[0].getImm());
+  unsigned Opc = Cond[0].getImm();
+  RISCVCC::CondCode CC = RISCVInstrInfo::getCondFromBranchOpc(Opc);
   assert(CC != RISCVCC::COND_INVALID);
 
   MachineRegisterInfo &MRI = MBB.getParent()->getRegInfo();
@@ -64,7 +138,8 @@ static bool runLateBranchOptOnMBB(MachineBasicBlock &MBB,
   int64_t C0, C1;
   if (!RISCVInstrInfo::isFromLoadImm(MRI, Cond[1], C0) ||
       !RISCVInstrInfo::isFromLoadImm(MRI, Cond[2], C1))
-    return false;
+    return CompressBranches && (Opc == RISCV::BEQ || Opc == RISCV::BNE) &&
+           foldSmallImmBranch(MBB, *RII);
 
   MachineBasicBlock *Folded =
       RISCVInstrInfo::evaluateCondBranch(CC, C0, C1) ? TBB : FBB;
@@ -97,9 +172,11 @@ static bool runLateBranchOptOnMF(MachineFunction &Fn) {
   auto &ST = Fn.getSubtarget<RISCVSubtarget>();
   const RISCVInstrInfo *RII = ST.getInstrInfo();
 
+  bool CompressBranches = Fn.getFunction().hasOptSize() && ST.hasStdExtZca() &&
+                          Fn.getRegInfo().tracksLiveness();
   bool Changed = false;
   for (MachineBasicBlock &MBB : Fn)
-    Changed |= runLateBranchOptOnMBB(MBB, RII);
+    Changed |= runLateBranchOptOnMBB(MBB, RII, CompressBranches);
   return Changed;
 }
 

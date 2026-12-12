@@ -314,6 +314,8 @@ private:
   std::map<COFFSectionKey, MCSectionCOFF *> COFFUniquingMap;
   StringMap<MCSectionELF *, BumpPtrAllocator &> ELFUniquingMap;
   std::map<std::string, MCSectionGOFF *> GOFFUniquingMap;
+  /// Maps the upper-cased HLASM name to its first-seen spelling.
+  StringMap<StringRef> HLASMNameMap;
   std::map<WasmSectionKey, MCSectionWasm *> WasmUniquingMap;
   std::map<XCOFFSectionKey, MCSectionXCOFF *> XCOFFUniquingMap;
   StringMap<MCSectionDXContainer *> DXCUniquingMap;
@@ -484,6 +486,11 @@ public:
   /// Variant of getOrCreateSymbol that handles backslash-escaped symbols.
   /// For example, parse "a\"b\\" as a"\.
   LLVM_ABI MCSymbol *parseSymbol(const Twine &Name);
+
+  /// HLASM names are case-insensitive. Returns the spelling of the first
+  /// occurrence of \p Name (compared case-insensitively), so that all uses of
+  /// a name map to the same MCSymbol while the original case is preserved.
+  LLVM_ABI StringRef getCanonicalHLASMName(StringRef Name);
 
   /// Gets a symbol that will be defined to the final stack offset of a local
   /// variable after codegen.

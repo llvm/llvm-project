@@ -328,14 +328,6 @@ private:
     NonLocalPointerInfo() = default;
   };
 
-  /// Cache storing single nonlocal def for the instruction.
-  /// It is set when nonlocal def would be found in function returning only
-  /// local dependencies.
-  DenseMap<AssertingVH<const Value>, NonLocalDepResult> NonLocalDefsCache;
-  using ReverseNonLocalDefsCacheTy =
-    DenseMap<Instruction *, SmallPtrSet<const Value*, 4>>;
-  ReverseNonLocalDefsCacheTy ReverseNonLocalDefsCache;
-
   /// This map stores the cached results of doing a pointer lookup at the
   /// bottom of a block.
   ///
@@ -376,6 +368,9 @@ private:
   /// avoid clearing the vector for each query.
   SmallVector<std::pair<Value *, unsigned>, 0> NonLocalPointerDepVisited;
   unsigned NonLocalPointerDepEpoch = 0;
+
+  /// Maps a visited block to the select dependency found for it, if anything.
+  SmallDenseMap<const BasicBlock *, SelectAddr, 4> NonLocalPointerDepSelects;
 
   /// Current AA implementation, just a cache.
   AAResults &AA;
@@ -510,6 +505,7 @@ private:
   MemDepResult getCallDependencyFrom(CallBase *Call, bool isReadOnlyCall,
                                      BasicBlock::iterator ScanIt,
                                      BasicBlock *BB);
+  Instruction *getInvariantGroupDependencyInst(LoadInst *LI);
   void setNonLocalPointerDepVisited(BasicBlock *BB, Value *V);
   bool isNonLocalPointerDepVisited(BasicBlock *BB) const;
   Value *lookupNonLocalPointerDepVisited(BasicBlock *BB) const;

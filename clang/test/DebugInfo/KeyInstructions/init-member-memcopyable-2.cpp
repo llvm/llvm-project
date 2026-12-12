@@ -24,9 +24,9 @@ struct g {
 // CHECK-NEXT: %this1 = load ptr, ptr %this.addr, align 8
 // CHECK-NEXT: %1 = load ptr, ptr %.addr, align 8
 // CHECK-NEXT: %call = call {{.*}}ptr @_ZN1eaSERKS_(ptr {{.*}}%this1, ptr {{.*}}%1)
-// CHECK-NEXT: %h = getelementptr inbounds nuw %struct.g, ptr %this1, i32 0, i32 1
+// CHECK-NEXT: %h = getelementptr inbounds nuw i8, ptr %this1, i64 4
 // CHECK-NEXT: %2 = load ptr, ptr %.addr, align 8
-// CHECK-NEXT: %h2 = getelementptr inbounds nuw %struct.g, ptr %2, i32 0, i32 1
+// CHECK-NEXT: %h2 = getelementptr inbounds nuw i8, ptr %2, i64 4
 // CHECK-NEXT: call void @llvm.memcpy{{.*}}(ptr align 4 %h, ptr align 4 %h2, i64 8, i1 false), !dbg [[S1_G1R1:!.*]]
 // CHECK-NEXT: ret ptr %this1, !dbg
 
@@ -40,9 +40,9 @@ struct g {
 // CHECK-NEXT: %this1 = load ptr, ptr %this.addr, align 8
 // CHECK-NEXT: %1 = load ptr, ptr %.addr, align 8
 // CHECK-NEXT: call void @_ZN1eC1ERS_
-// CHECK-NEXT: %h = getelementptr inbounds nuw %struct.g, ptr %this1, i32 0, i32 1
+// CHECK-NEXT: %h = getelementptr inbounds nuw i8, ptr %this1, i64 4
 // CHECK-NEXT: %2 = load ptr, ptr %.addr, align 8
-// CHECK-NEXT: %h2 = getelementptr inbounds nuw %struct.g, ptr %2, i32 0, i32 1
+// CHECK-NEXT: %h2 = getelementptr inbounds nuw i8, ptr %2, i64 4
 // CHECK-NEXT: call void @llvm.memcpy{{.*}}(ptr align 4 %h, ptr align 4 %h2, i64 8, i1 false), !dbg [[S2_G1R1:!.*]]
 // CHECK-NEXT: ret void, !dbg
 

@@ -11,8 +11,6 @@
 
 #include "lldb/API/SBDefines.h"
 
-class SBBreakpointNameImpl;
-
 namespace lldb {
 
 class LLDB_API SBBreakpointName {

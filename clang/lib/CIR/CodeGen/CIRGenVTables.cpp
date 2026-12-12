@@ -51,19 +51,17 @@ static void setThunkProperties(CIRGenModule &cgm, const ThunkInfo &thunk,
     thunkFn.setSelfComdat();
 }
 
-mlir::Type CIRGenModule::getVTableComponentType() {
-  mlir::Type ptrTy = builder.getUInt8PtrTy();
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
-  return ptrTy;
+cir::VTableEntryType CIRGenModule::getVTableComponentType() {
+  return cir::VTableEntryType::get(&getMLIRContext());
 }
 
-mlir::Type CIRGenVTables::getVTableComponentType() {
+cir::VTableEntryType CIRGenVTables::getVTableComponentType() {
   return cgm.getVTableComponentType();
 }
 
 cir::RecordType CIRGenVTables::getVTableType(const VTableLayout &layout) {
   SmallVector<mlir::Type, 4> tys;
-  mlir::Type componentType = getVTableComponentType();
+  cir::VTableEntryType componentType = getVTableComponentType();
   for (unsigned i = 0, e = layout.getNumVTables(); i != e; ++i)
     tys.push_back(cir::ArrayType::get(componentType, layout.getVTableSize(i)));
 
@@ -142,30 +140,38 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
   const VTableComponent &component = layout.vtable_components()[componentIndex];
 
   CIRGenBuilderTy &builder = cgm.getBuilder();
-
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+  mlir::MLIRContext *mlirContext = &cgm.getMLIRContext();
+  cir::VTableEntryType entryType = cgm.getVTableComponentType();
 
   switch (component.getKind()) {
   case VTableComponent::CK_UnusedFunctionPointer:
-    return builder.getConstNullPtrAttr(builder.getUInt8PtrTy());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
 
   case VTableComponent::CK_VCallOffset:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getVCallOffset().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getVCallOffset().getQuantity());
 
   case VTableComponent::CK_VBaseOffset:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getVBaseOffset().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getVBaseOffset().getQuantity());
 
   case VTableComponent::CK_OffsetToTop:
-    return builder.getConstPtrAttr(builder.getUInt8PtrTy(),
-                                   component.getOffsetToTop().getQuantity());
+    return cir::VTableOffsetAttr::get(mlirContext, entryType,
+                                      component.getOffsetToTop().getQuantity());
 
   case VTableComponent::CK_RTTI:
-    assert((mlir::isa<cir::GlobalViewAttr>(rtti) ||
-            mlir::isa<cir::ConstPtrAttr>(rtti)) &&
-           "expected GlobalViewAttr or ConstPtrAttr");
-    return rtti;
+    // getAddrOfRTTIDescriptor describes the RTTI as a pointer, as the other
+    // users of it need, but an entry of a vtable has its own type: the entry
+    // refers to the same symbol under that type.
+    if (auto view = mlir::dyn_cast<cir::GlobalViewAttr>(rtti)) {
+      assert(!view.getIndices() && "expected no indirection");
+      return cir::GlobalViewAttr::get(entryType, view.getSymbol());
+    }
+    // When RTTI is disabled, getAddrOfRTTIDescriptor returns a null pointer
+    // instead of a descriptor, and the entry is zero.
+    assert(mlir::cast<cir::ConstPtrAttr>(rtti).isNullValue() &&
+           "expected GlobalViewAttr or null ConstPtrAttr");
+    return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
 
   case VTableComponent::CK_FunctionPointer:
   case VTableComponent::CK_CompleteDtorPointer:
@@ -192,14 +198,12 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
       if (!canEmitMethod) {
         if (isThunk)
           nextVTableThunkIndex++;
-        return builder.getConstNullPtrAttr(builder.getUInt8PtrTy());
+        return cir::VTableOffsetAttr::get(mlirContext, entryType, 0);
       }
       // Method is acceptable, continue processing as usual.
     }
 
     auto getSpecialVirtFn = [&](StringRef name) -> cir::FuncOp {
-      assert(!cir::MissingFeatures::vtableRelativeLayout());
-
       if (cgm.getLangOpts().OpenMP && cgm.getLangOpts().OpenMPIsTargetDevice &&
           cgm.getTriple().isNVPTX())
         cgm.errorNYI(gd.getDecl()->getSourceRange(),
@@ -253,8 +257,7 @@ mlir::Attribute CIRGenVTables::getVTableComponent(
     }
 
     return cir::GlobalViewAttr::get(
-        builder.getUInt8PtrTy(),
-        mlir::FlatSymbolRefAttr::get(fnPtr.getSymNameAttr()));
+        entryType, mlir::FlatSymbolRefAttr::get(fnPtr.getSymNameAttr()));
   }
   }
 
@@ -265,7 +268,7 @@ void CIRGenVTables::createVTableInitializer(cir::GlobalOp &vtableOp,
                                             const clang::VTableLayout &layout,
                                             mlir::Attribute rtti,
                                             bool vtableHasLocalLinkage) {
-  mlir::Type componentType = getVTableComponentType();
+  cir::VTableEntryType componentType = getVTableComponentType();
 
   const llvm::SmallVectorImpl<unsigned> &addressPoints =
       layout.getAddressPointIndices();
@@ -308,6 +311,15 @@ void CIRGenVTables::createVTableInitializer(cir::GlobalOp &vtableOp,
   cgm.setInitializer(vtableOp, vtableAttr);
 }
 
+void CIRGenVTables::removeHwasanMetadata(cir::GlobalOp gv) const {
+  if (cgm.getLangOpts().Sanitize.has(SanitizerKind::HWAddress)) {
+    cir::SanitizerMetadataAttr meta = gv.getSanitizerMetadataAttr();
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        &cgm.getMLIRContext(), meta && meta.getNoAddress(),
+        /*no_hw_address=*/true));
+  }
+}
+
 cir::GlobalOp CIRGenVTables::generateConstructionVTable(
     const CXXRecordDecl *rd, const BaseSubobject &base, bool baseIsVirtual,
     cir::GlobalLinkageKind linkage, VTableAddressPointsMapTy &addressPoints) {
@@ -326,9 +338,8 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cast<ItaniumMangleContext>(cgm.getCXXABI().getMangleContext())
       .mangleCXXCtorVTable(rd, base.getBaseOffset().getQuantity(),
                            base.getBase(), out);
-  SmallString<256> name(outName);
 
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+  SmallString<256> name(outName);
 
   cir::RecordType vtType = getVTableType(*vtLayout);
 
@@ -340,12 +351,7 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   if (linkage == cir::GlobalLinkageKind::AvailableExternallyLinkage)
     linkage = cir::GlobalLinkageKind::InternalLinkage;
 
-  // The entries of a relative vtable are 32 bits, whatever the type of the
-  // pointers that stand for them in the vtable's type, so this is not the ABI
-  // alignment of that type.
-  llvm::Align align = cgm.getLangOpts().RelativeCXXABIVTables
-                          ? llvm::Align(4)
-                          : cgm.getDataLayout().getABITypeAlign(vtType);
+  llvm::Align align = cgm.getDataLayout().getABITypeAlign(vtType);
   mlir::Location loc = cgm.getLoc(rd->getSourceRange());
 
   // Create the variable that will hold the construction vtable.
@@ -374,7 +380,9 @@ cir::GlobalOp CIRGenVTables::generateConstructionVTable(
   cgm.setGVProperties(vtable, rd);
 
   cgm.emitVTableTypeMetadata(rd, vtable, *vtLayout);
-  assert(!cir::MissingFeatures::vtableRelativeLayout());
+
+  if (cir::usesRelativeVTables(cgm.getModule()))
+    removeHwasanMetadata(vtable);
 
   return vtable;
 }
@@ -799,14 +807,15 @@ void CIRGenFunction::emitCallAndReturnForThunk(cir::FuncOp callee,
   // Now emit our call.
   CIRGenCallee cirCallee = CIRGenCallee::forDirect(callee, curGD);
   mlir::Location loc = builder.getUnknownLoc();
-  RValue rv = emitCall(*curFnInfo, cirCallee, slot, callArgs,
-                       /*callOrTryCall=*/nullptr, /*isMustTail=*/false, fnLoc);
+  cir::CIRCallOpInterface callOrTryCall;
+  RValue rv = emitCall(*curFnInfo, cirCallee, slot, callArgs, &callOrTryCall,
+                       /*isMustTail=*/false, fnLoc);
 
   // Consider return adjustment if we have ThunkInfo.
   if (thunk && !thunk->Return.isEmpty())
     rv = performReturnAdjustment(*this, resultType, rv, *thunk);
-  else
-    assert(!cir::MissingFeatures::opCallThunkTailHint());
+  else if (auto call = dyn_cast<cir::CallOp>(callOrTryCall.getOperation()))
+    call.setTailCallKind(cir::TailCallKind::Tail);
 
   // Emit return.  For aggregate returns the call has already written the
   // result through the slot bound to returnValue above; emit the
@@ -851,8 +860,7 @@ void CIRGenFunction::emitMustTailThunk(GlobalDecl gd,
   cir::CallOp call =
       builder.createCallOp(loc, callee, args, /*attrs=*/{}, /*argAttrs=*/{},
                            /*resAttrs=*/{}, curFnInfo->getCallingConvention());
-  call->setAttr(cir::CIRDialect::getMustTailAttrName(),
-                mlir::UnitAttr::get(builder.getContext()));
+  call.setTailCallKind(cir::TailCallKind::MustTail);
 
   if (isa<cir::VoidType>(retTy))
     cir::ReturnOp::create(builder, loc);

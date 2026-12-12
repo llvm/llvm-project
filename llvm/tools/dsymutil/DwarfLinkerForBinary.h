@@ -182,7 +182,11 @@ private:
                                        SrcFileName);
                   continue;
                 }
-                const auto *DebugMapEntry = DMO.lookupSymbol(Reloc.SymbolName);
+                // The binary address in the relocation map is the symbol's
+                // address in the library, which is its object address here.
+                // Use it to tell apart symbols with the same name.
+                const auto *DebugMapEntry = DMO.lookupSymbol(
+                    Reloc.SymbolName, Reloc.SymbolMapping.BinaryAddress);
                 if (!DebugMapEntry)
                   continue;
                 std::optional<uint64_t> ObjAddress;

@@ -159,6 +159,8 @@ function(mlgo_lower_models models mlir_opt mlir_translate target_type
 
   if (mlgo_gen_targets)
     add_custom_target(mlgo_models_gen_${target_type} DEPENDS ${mlgo_gen_targets})
+    set_property(TARGET mlgo_models_gen_${target_type}
+      PROPERTY LLVM_GENERATED_HEADER_TARGET FALSE)
     set(${out_var} ${${out_var}} mlgo_models_gen_${target_type} PARENT_SCOPE)
   endif()
 endfunction()

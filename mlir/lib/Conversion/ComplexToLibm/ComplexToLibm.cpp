@@ -13,10 +13,8 @@
 #include "mlir/IR/PatternMatch.h"
 #include <optional>
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTCOMPLEXTOLIBM
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 

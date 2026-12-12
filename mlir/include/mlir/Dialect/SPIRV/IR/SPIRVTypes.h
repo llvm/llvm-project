@@ -78,10 +78,13 @@ public:
   std::optional<int64_t> getSizeInBytes();
 };
 
-// SPIR-V scalar type: bool type, integer type, floating point type.
+// SPIR-V scalar type: bool, integer, floating-point, or MXINT8.
 class ScalarType : public SPIRVType {
 public:
   using SPIRVType::SPIRVType;
+
+  /// Returns the bit width of the scalar type.
+  unsigned getBitWidth() const;
 
   static bool classof(Type type);
 

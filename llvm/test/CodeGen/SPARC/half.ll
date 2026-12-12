@@ -365,15 +365,15 @@ define <4 x double> @test_extend64_vec4(ptr %p) nounwind {
 ; SPARC32-NEXT:    st %f0, [%fp+-8] ! 4-byte Folded Spill
 ; SPARC32-NEXT:    call __extendhfsf2
 ; SPARC32-NEXT:    lduh [%i0+2], %o0
-; SPARC32-NEXT:    st %f0, [%fp+-16] ! 4-byte Folded Spill
+; SPARC32-NEXT:    st %f0, [%fp+-24] ! 4-byte Folded Spill
 ; SPARC32-NEXT:    call __extendhfsf2
 ; SPARC32-NEXT:    lduh [%i0], %o0
 ; SPARC32-NEXT:    lduh [%i0+6], %o0
 ; SPARC32-NEXT:    fstod %f0, %f0
-; SPARC32-NEXT:    std %f0, [%fp+-24] ! 8-byte Folded Spill
-; SPARC32-NEXT:    ld [%fp+-16], %f0 ! 4-byte Folded Reload
-; SPARC32-NEXT:    fstod %f0, %f0
 ; SPARC32-NEXT:    std %f0, [%fp+-16] ! 8-byte Folded Spill
+; SPARC32-NEXT:    ld [%fp+-24], %f0 ! 4-byte Folded Reload
+; SPARC32-NEXT:    fstod %f0, %f0
+; SPARC32-NEXT:    std %f0, [%fp+-24] ! 8-byte Folded Spill
 ; SPARC32-NEXT:    ld [%fp+-8], %f0 ! 4-byte Folded Reload
 ; SPARC32-NEXT:    fstod %f0, %f0
 ; SPARC32-NEXT:    call __extendhfsf2
@@ -382,9 +382,9 @@ define <4 x double> @test_extend64_vec4(ptr %p) nounwind {
 ; SPARC32-NEXT:    std %f0, [%i1+24]
 ; SPARC32-NEXT:    ldd [%fp+-8], %f0 ! 8-byte Folded Reload
 ; SPARC32-NEXT:    std %f0, [%i1+16]
-; SPARC32-NEXT:    ldd [%fp+-16], %f0 ! 8-byte Folded Reload
-; SPARC32-NEXT:    std %f0, [%i1+8]
 ; SPARC32-NEXT:    ldd [%fp+-24], %f0 ! 8-byte Folded Reload
+; SPARC32-NEXT:    std %f0, [%i1+8]
+; SPARC32-NEXT:    ldd [%fp+-16], %f0 ! 8-byte Folded Reload
 ; SPARC32-NEXT:    std %f0, [%i1]
 ; SPARC32-NEXT:    jmp %i7+12
 ; SPARC32-NEXT:    restore %g0, %i1, %o0
@@ -599,13 +599,12 @@ define half @PR40273(half) nounwind {
 ; V8-NEXT:    ld [%i0+%lo(.LCPI20_0)], %f1
 ; V8-NEXT:    fcmps %f0, %f1
 ; V8-NEXT:    nop
-; V8-NEXT:    fbne .LBB20_2
-; V8-NEXT:    nop
+; V8-NEXT:    fbne,a .LBB20_2
+; V8-NEXT:    sethi 15, %i0
 ; V8-NEXT:  ! %bb.1:
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore %g0, %g0, %o0
 ; V8-NEXT:  .LBB20_2:
-; V8-NEXT:    sethi 15, %i0
 ; V8-NEXT:    ret
 ; V8-NEXT:    restore
 ;

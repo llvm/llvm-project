@@ -32,12 +32,8 @@
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/FormatVariadic.h"
 
-namespace mlir {
-namespace tosa {
 #define GEN_PASS_DEF_TOSAVALIDATION
 #include "mlir/Dialect/Tosa/Transforms/Passes.h.inc"
-} // namespace tosa
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::tosa;

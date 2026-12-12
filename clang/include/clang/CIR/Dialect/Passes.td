@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def CIRCanonicalize : Pass<"cir-canonicalize"> {
+class CIRPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir";
+}
+
+def CIRCanonicalize : CIRPass<"cir-canonicalize"> {
   let summary = "Performs CIR canonicalization";
   let description = [{
     Perform canonicalizations on CIR and removes some redundant operations.
@@ -29,7 +34,7 @@ def CIRCanonicalize : Pass<"cir-canonicalize"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIRFoldEmptyBranches : Pass<"cir-fold-empty-branches"> {
+def CIRFoldEmptyBranches : CIRPass<"cir-fold-empty-branches"> {
   let summary = "Removes blocks that contain only an unconditional branch";
   let description = [{
     Removes every non-entry block that has no arguments, contains only a
@@ -46,7 +51,7 @@ def CIRFoldEmptyBranches : Pass<"cir-fold-empty-branches"> {
 }
 
 def CIRForwardReturnSlot
-    : Pass<"cir-forward-return-slot", "cir::FuncOp"> {
+    : CIRPass<"cir-forward-return-slot", "cir::FuncOp"> {
   let summary = "Return the value stored to the return slot directly";
   let description = [{
     In a function with a single `cir.return` of a value loaded from its
@@ -61,7 +66,7 @@ def CIRForwardReturnSlot
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIRSimplify : Pass<"cir-simplify"> {
+def CIRSimplify : CIRPass<"cir-simplify"> {
   let summary = "Performs CIR simplification and code optimization";
   let description = [{
     The pass performs semantics-preserving code simplifications and optimizations
@@ -80,7 +85,7 @@ def CIRSimplify : Pass<"cir-simplify"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def HoistAllocas : Pass<"cir-hoist-allocas"> {
+def HoistAllocas : CIRPass<"cir-hoist-allocas"> {
   let summary = "Hoist allocas to the entry of the function";
   let description = [{
     This pass hoist all non-dynamic allocas to the entry of the function.
@@ -90,7 +95,7 @@ def HoistAllocas : Pass<"cir-hoist-allocas"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIRFlattenCFG : Pass<"cir-flatten-cfg"> {
+def CIRFlattenCFG : CIRPass<"cir-flatten-cfg"> {
   let summary = "Produces flatten CFG";
   let description = [{
     This pass transforms CIR by inlining all the nested regions. Thus,
@@ -104,7 +109,7 @@ def CIRFlattenCFG : Pass<"cir-flatten-cfg"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def GotoSolver : Pass<"cir-goto-solver", "mlir::ModuleOp"> {
+def GotoSolver : CIRPass<"cir-goto-solver", "mlir::ModuleOp"> {
   let summary = "Replaces goto operations with branches";
   let description = [{
     This pass transforms CIR and replaces goto-s with branch
@@ -114,7 +119,7 @@ def GotoSolver : Pass<"cir-goto-solver", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CXXABILowering : Pass<"cir-cxxabi-lowering", "mlir::ModuleOp"> {
+def CXXABILowering : CIRPass<"cir-cxxabi-lowering", "mlir::ModuleOp"> {
   let summary = "Lower CIR according to C++ ABI requirements";
   let description = [{
     This pass lowers CIR operations and types that represent high-level C/C++
@@ -128,7 +133,7 @@ def CXXABILowering : Pass<"cir-cxxabi-lowering", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def TargetLowering : Pass<"cir-target-lowering", "mlir::ModuleOp"> {
+def TargetLowering : CIRPass<"cir-target-lowering", "mlir::ModuleOp"> {
   let summary = "Lower CIR to a target-specific form";
   let description = [{
     This pass lowers CIR operations from a target-agnostic form to a
@@ -182,7 +187,7 @@ def TargetLowering : Pass<"cir-target-lowering", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CIREHABILowering : Pass<"cir-eh-abi-lowering", "mlir::ModuleOp"> {
+def CIREHABILowering : CIRPass<"cir-eh-abi-lowering", "mlir::ModuleOp"> {
   let summary = "Lower flattened CIR EH operations to target-specific ABI form";
   let description = [{
     This pass lowers the ABI-agnostic exception handling operations produced by
@@ -205,7 +210,7 @@ def CIREHABILowering : Pass<"cir-eh-abi-lowering", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def LoweringPrepare : Pass<"cir-lowering-prepare", "mlir::ModuleOp"> {
+def LoweringPrepare : CIRPass<"cir-lowering-prepare", "mlir::ModuleOp"> {
   let summary = "Lower to more fine-grained CIR operations before lowering to "
     "other dialects";
   let description = [{
@@ -216,7 +221,7 @@ def LoweringPrepare : Pass<"cir-lowering-prepare", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def IdiomRecognizer : Pass<"cir-idiom-recognizer", "mlir::ModuleOp"> {
+def IdiomRecognizer : CIRPass<"cir-idiom-recognizer", "mlir::ModuleOp"> {
   let summary = "Raise calls to C/C++ libraries to CIR operations";
   let description = [{
     This pass recognizes idiomatic C++ usage and captures information about C++
@@ -227,7 +232,7 @@ def IdiomRecognizer : Pass<"cir-idiom-recognizer", "mlir::ModuleOp"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def LibOpt : Pass<"cir-lib-opt"> {
+def LibOpt : CIRPass<"cir-lib-opt"> {
   let summary = "Optimize C/C++ library calls";
   let description = [{
     This pass applies transformations on C/C++ standard library idioms,
@@ -239,7 +244,7 @@ def LibOpt : Pass<"cir-lib-opt"> {
   let dependentDialects = ["cir::CIRDialect"];
 }
 
-def CallConvLowering : Pass<"cir-call-conv-lowering", "mlir::ModuleOp"> {
+def CallConvLowering : CIRPass<"cir-call-conv-lowering", "mlir::ModuleOp"> {
   let summary = "Lower CIR function signatures and call sites to match target ABI";
   let description = [{
     This pass rewrites `cir.func` signatures and `cir.call` sites to match the

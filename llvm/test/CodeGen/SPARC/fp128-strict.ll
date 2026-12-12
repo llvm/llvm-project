@@ -574,22 +574,24 @@ define i32 @fptoui_f128_i32(fp128 %a) nounwind strictfp {
 ; HARD32-NEXT:  ! %bb.1:
 ; HARD32-NEXT:    mov %o0, %o1
 ; HARD32-NEXT:    cmp %o1, 0
-; HARD32-NEXT:    bne .LBB10_3
-; HARD32-NEXT:    nop
-; HARD32-NEXT:    ba .LBB10_4
-; HARD32-NEXT:    nop
+; HARD32-NEXT:    bne,a .LBB10_7
+; HARD32-NEXT:    sethi %hi(.LCPI10_1), %o2
+; HARD32-NEXT:    ba .LBB10_8
+; HARD32-NEXT:    fsubq %f0, %f4, %f0
 ; HARD32-NEXT:  .LBB10_2:
 ; HARD32-NEXT:    mov 1, %o1
 ; HARD32-NEXT:    cmp %o1, 0
-; HARD32-NEXT:    be .LBB10_4
-; HARD32-NEXT:    nop
-; HARD32-NEXT:  .LBB10_3:
+; HARD32-NEXT:    be,a .LBB10_8
+; HARD32-NEXT:    fsubq %f0, %f4, %f0
+; HARD32-NEXT:  ! %bb.3:
 ; HARD32-NEXT:    sethi %hi(.LCPI10_1), %o2
+; HARD32-NEXT:  .LBB10_7:
 ; HARD32-NEXT:    ldd [%o2+%lo(.LCPI10_1)], %f4
 ; HARD32-NEXT:    add %o2, %lo(.LCPI10_1), %o2
 ; HARD32-NEXT:    ldd [%o2+8], %f6
-; HARD32-NEXT:  .LBB10_4:
+; HARD32-NEXT:  ! %bb.4:
 ; HARD32-NEXT:    fsubq %f0, %f4, %f0
+; HARD32-NEXT:  .LBB10_8:
 ; HARD32-NEXT:    fqtoi %f0, %f0
 ; HARD32-NEXT:    cmp %o1, 0
 ; HARD32-NEXT:    bne .LBB10_6

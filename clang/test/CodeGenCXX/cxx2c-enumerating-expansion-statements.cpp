@@ -220,7 +220,7 @@ int references_enumerating() {
 // CHECK: expand.next2:
 // CHECK-NEXT:   call void @_ZN1SC1Ei(ptr {{.*}} %x3, i32 {{.*}} 45)
 // CHECK-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %agg.tmp, ptr align 4 %x3, i64 4, i1 false)
-// CHECK-NEXT:   %coerce.dive = getelementptr inbounds nuw %struct.S, ptr %agg.tmp, i32 0, i32 0
+// CHECK-NEXT:   %coerce.dive = getelementptr inbounds nuw i8, ptr %agg.tmp, i64 0
 // CHECK-NEXT:   %2 = load i32, ptr %coerce.dive, align 4
 // CHECK-NEXT:   call void @_Z1g1S(i32 %2)
 // CHECK-NEXT:   br label %expand.end
@@ -362,19 +362,19 @@ int references_enumerating() {
 // CHECK-NEXT:   br label %expand.end27
 // CHECK: expand.end27:
 // CHECK-NEXT:   call void @_ZN1SC1Ei(ptr {{.*}} %x28, i32 {{.*}} 16)
-// CHECK-NEXT:   %x29 = getelementptr inbounds nuw %struct.S, ptr %x28, i32 0, i32 0
+// CHECK-NEXT:   %x29 = getelementptr inbounds nuw i8, ptr %x28, i64 0
 // CHECK-NEXT:   %7 = load i32, ptr %x29, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %7)
 // CHECK-NEXT:   br label %expand.next30
 // CHECK: expand.next30:
 // CHECK-NEXT:   call void @_ZN1SC1Ei(ptr {{.*}} %x31, i32 {{.*}} 17)
-// CHECK-NEXT:   %x32 = getelementptr inbounds nuw %struct.S, ptr %x31, i32 0, i32 0
+// CHECK-NEXT:   %x32 = getelementptr inbounds nuw i8, ptr %x31, i64 0
 // CHECK-NEXT:   %8 = load i32, ptr %x32, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %8)
 // CHECK-NEXT:   br label %expand.next33
 // CHECK: expand.next33:
 // CHECK-NEXT:   call void @_ZN1SC1Ei(ptr {{.*}} %x34, i32 {{.*}} 18)
-// CHECK-NEXT:   %x35 = getelementptr inbounds nuw %struct.S, ptr %x34, i32 0, i32 0
+// CHECK-NEXT:   %x35 = getelementptr inbounds nuw i8, ptr %x34, i64 0
 // CHECK-NEXT:   %9 = load i32, ptr %x35, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %9)
 // CHECK-NEXT:   br label %expand.end36
@@ -1097,50 +1097,50 @@ int references_enumerating() {
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %34)
 // CHECK-NEXT:   br label %expand.end41
 // CHECK: expand.end41:
-// CHECK-NEXT:   %a = getelementptr inbounds nuw %struct.X, ptr %x42, i32 0, i32 0
+// CHECK-NEXT:   %a = getelementptr inbounds nuw i8, ptr %x42, i64 0
 // CHECK-NEXT:   %35 = load i32, ptr %ts.addr, align 4
 // CHECK-NEXT:   store i32 %35, ptr %a, align 4
-// CHECK-NEXT:   %b = getelementptr inbounds nuw %struct.X, ptr %x42, i32 0, i32 1
+// CHECK-NEXT:   %b = getelementptr inbounds nuw i8, ptr %x42, i64 4
 // CHECK-NEXT:   %36 = load i32, ptr %ts.addr2, align 4
 // CHECK-NEXT:   store i32 %36, ptr %b, align 4
-// CHECK-NEXT:   %c = getelementptr inbounds nuw %struct.X, ptr %x42, i32 0, i32 2
+// CHECK-NEXT:   %c = getelementptr inbounds nuw i8, ptr %x42, i64 8
 // CHECK-NEXT:   %37 = load i32, ptr %ts.addr4, align 4
 // CHECK-NEXT:   store i32 %37, ptr %c, align 4
-// CHECK-NEXT:   %a43 = getelementptr inbounds nuw %struct.X, ptr %x42, i32 0, i32 0
+// CHECK-NEXT:   %a43 = getelementptr inbounds nuw i8, ptr %x42, i64 0
 // CHECK-NEXT:   %38 = load i32, ptr %a43, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %38)
 // CHECK-NEXT:   br label %expand.next44
 // CHECK: expand.next44:
-// CHECK-NEXT:   %a46 = getelementptr inbounds nuw %struct.X, ptr %x45, i32 0, i32 0
+// CHECK-NEXT:   %a46 = getelementptr inbounds nuw i8, ptr %x45, i64 0
 // CHECK-NEXT:   %39 = load i32, ptr %ts.addr, align 4
 // CHECK-NEXT:   store i32 %39, ptr %a46, align 4
-// CHECK-NEXT:   %b47 = getelementptr inbounds nuw %struct.X, ptr %x45, i32 0, i32 1
+// CHECK-NEXT:   %b47 = getelementptr inbounds nuw i8, ptr %x45, i64 4
 // CHECK-NEXT:   %40 = load i32, ptr %ts.addr2, align 4
 // CHECK-NEXT:   store i32 %40, ptr %b47, align 4
-// CHECK-NEXT:   %c48 = getelementptr inbounds nuw %struct.X, ptr %x45, i32 0, i32 2
+// CHECK-NEXT:   %c48 = getelementptr inbounds nuw i8, ptr %x45, i64 8
 // CHECK-NEXT:   %41 = load i32, ptr %ts.addr4, align 4
 // CHECK-NEXT:   store i32 %41, ptr %c48, align 4
-// CHECK-NEXT:   %a49 = getelementptr inbounds nuw %struct.X, ptr %x45, i32 0, i32 0
+// CHECK-NEXT:   %a49 = getelementptr inbounds nuw i8, ptr %x45, i64 0
 // CHECK-NEXT:   %42 = load i32, ptr %a49, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %42)
 // CHECK-NEXT:   br label %expand.next50
 // CHECK: expand.next50:
 // CHECK-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x51, ptr align 4 @__const._Z2t3IJiiiEEvDpT_.x, i64 12, i1 false)
-// CHECK-NEXT:   %a52 = getelementptr inbounds nuw %struct.X, ptr %x51, i32 0, i32 0
+// CHECK-NEXT:   %a52 = getelementptr inbounds nuw i8, ptr %x51, i64 0
 // CHECK-NEXT:   %43 = load i32, ptr %a52, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %43)
 // CHECK-NEXT:   br label %expand.end53
 // CHECK: expand.end53:
-// CHECK-NEXT:   %a55 = getelementptr inbounds nuw %struct.X, ptr %x54, i32 0, i32 0
+// CHECK-NEXT:   %a55 = getelementptr inbounds nuw i8, ptr %x54, i64 0
 // CHECK-NEXT:   %44 = load i32, ptr %ts.addr, align 4
 // CHECK-NEXT:   store i32 %44, ptr %a55, align 4
-// CHECK-NEXT:   %b56 = getelementptr inbounds nuw %struct.X, ptr %x54, i32 0, i32 1
+// CHECK-NEXT:   %b56 = getelementptr inbounds nuw i8, ptr %x54, i64 4
 // CHECK-NEXT:   %45 = load i32, ptr %ts.addr2, align 4
 // CHECK-NEXT:   store i32 %45, ptr %b56, align 4
-// CHECK-NEXT:   %c57 = getelementptr inbounds nuw %struct.X, ptr %x54, i32 0, i32 2
+// CHECK-NEXT:   %c57 = getelementptr inbounds nuw i8, ptr %x54, i64 8
 // CHECK-NEXT:   %46 = load i32, ptr %ts.addr4, align 4
 // CHECK-NEXT:   store i32 %46, ptr %c57, align 4
-// CHECK-NEXT:   %a58 = getelementptr inbounds nuw %struct.X, ptr %x54, i32 0, i32 0
+// CHECK-NEXT:   %a58 = getelementptr inbounds nuw i8, ptr %x54, i64 0
 // CHECK-NEXT:   %47 = load i32, ptr %a58, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %47)
 // CHECK-NEXT:   br label %expand.end59
@@ -1349,13 +1349,13 @@ int references_enumerating() {
 // CHECK-NEXT:   br label %expand.end
 // CHECK: expand.end:
 // CHECK-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x11, ptr align 4 @__const._ZN2s2IJLi1ELi2ELi3EEE2tfIJLi4ELi5ELi6EEEEvv.x, i64 12, i1 false)
-// CHECK-NEXT:   %a = getelementptr inbounds nuw %struct.X, ptr %x11, i32 0, i32 0
+// CHECK-NEXT:   %a = getelementptr inbounds nuw i8, ptr %x11, i64 0
 // CHECK-NEXT:   %6 = load i32, ptr %a, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %6)
 // CHECK-NEXT:   br label %expand.next12
 // CHECK: expand.next12:
 // CHECK-NEXT:   call void @llvm.memcpy.p0.p0.i64(ptr align 4 %x13, ptr align 4 @__const._ZN2s2IJLi1ELi2ELi3EEE2tfIJLi4ELi5ELi6EEEEvv.x.6, i64 12, i1 false)
-// CHECK-NEXT:   %a14 = getelementptr inbounds nuw %struct.X, ptr %x13, i32 0, i32 0
+// CHECK-NEXT:   %a14 = getelementptr inbounds nuw i8, ptr %x13, i64 0
 // CHECK-NEXT:   %7 = load i32, ptr %a14, align 4
 // CHECK-NEXT:   call void @_Z1gi(i32 {{.*}} %7)
 // CHECK-NEXT:   br label %expand.end15

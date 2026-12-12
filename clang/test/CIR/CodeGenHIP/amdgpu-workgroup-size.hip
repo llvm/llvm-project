@@ -7,10 +7,10 @@
 // RUN:   | FileCheck --check-prefix=COV4 %s
 // RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fclangir -fcuda-is-device \
 // RUN:   -mcode-object-version=5 -fno-offload-uniform-block -emit-llvm %s -o - \
-// RUN:   | FileCheck --check-prefix=COV5 %s
+// RUN:   | FileCheck --check-prefixes=COV5,COV5-LLVMCIR %s
 // RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fcuda-is-device \
 // RUN:   -mcode-object-version=5 -fno-offload-uniform-block -emit-llvm %s -o - \
-// RUN:   | FileCheck --check-prefix=COV5 %s
+// RUN:   | FileCheck --check-prefixes=COV5,COV5-OGCG %s
 // RUN: %clang_cc1 -triple amdgpu-amd-amdhsa -x hip -fclangir -fcuda-is-device \
 // RUN:   -mcode-object-version=none -emit-llvm %s -o - \
 // RUN:   | FileCheck --check-prefix=NONE %s
@@ -42,7 +42,9 @@
 // COV5: [[ID:%.*]] = call i32 @llvm.amdgcn.workgroup.id.y()
 // COV5: [[FULL:%.*]] = icmp ult i32 [[ID]], [[BC]]
 // COV5: [[OFF:%.*]] = select i1 [[FULL]], i{{32|64}} 14, i{{32|64}} 20
-// COV5: [[SGEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[IP]], i{{32|64}} [[OFF]]
+// COV5-LLVMCIR: [[SGEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[IP]], i64 [[OFF]]
+// COV5-OGCG: [[OFF_EXT:%.*]] = sext i32 [[OFF]] to i64
+// COV5-OGCG: [[SGEP:%.*]] = getelementptr{{.*}} i8, ptr addrspace(4) [[IP]], i64 [[OFF_EXT]]
 // COV5: [[SZ:%.*]] = load i16, ptr addrspace(4) [[SGEP]], align 2
 // COV5: zext i16 [[SZ]] to i32
 

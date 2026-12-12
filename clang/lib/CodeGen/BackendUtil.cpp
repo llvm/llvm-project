@@ -144,8 +144,6 @@ class EmitAssemblyHelper {
   llvm::Module *TheModule;
   IntrusiveRefCntPtr<llvm::vfs::FileSystem> VFS;
 
-  std::unique_ptr<raw_pwrite_stream> OS;
-
   Triple TargetTriple;
 
   TargetIRAnalysis getTargetIRAnalysis() const {

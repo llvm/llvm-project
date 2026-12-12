@@ -1470,7 +1470,9 @@ def QuadOp : DXILOp<123, quadOp> {
   let overloads = [
     Overloads<DXIL1_0, [HalfTy, FloatTy, DoubleTy, Int16Ty, Int32Ty, Int64Ty]>
   ];
-  let stages = [Stages<DXIL1_0, [all_stages]>];
+  let stages = [
+    Stages<DXIL1_0, [library, compute, amplification, mesh, pixel, node]>
+  ];
   let attributes = [Attributes<DXIL1_0, []>];
 }
 

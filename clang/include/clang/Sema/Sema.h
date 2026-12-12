@@ -1118,9 +1118,6 @@ public:
   sema::LambdaScopeInfo *
   getCurLambda(bool IgnoreNonLambdaCapturingScope = false);
 
-  /// Retrieve the current generic lambda info, if any.
-  sema::LambdaScopeInfo *getCurGenericLambda();
-
   /// Retrieve the current captured region, if any.
   sema::CapturedRegionScopeInfo *getCurCapturedRegion();
 
@@ -1333,6 +1330,7 @@ public:
 
   OpenCLOptions OpenCLFeatures;
   FPOptions CurFPFeatures;
+  FPOptions DefaultFPFeatures;
 
   const LangOptions &LangOpts;
   Preprocessor &PP;
@@ -3675,10 +3673,6 @@ public:
 public:
   IdentifierResolver IdResolver;
 
-  /// The index of the first InventedParameterInfo that refers to the current
-  /// context.
-  unsigned InventedParameterInfosStart = 0;
-
   /// A RAII object to temporarily push a declaration context.
   class ContextRAII {
   private:
@@ -3687,22 +3681,19 @@ public:
     ProcessingContextState SavedContextState;
     QualType SavedCXXThisTypeOverride;
     unsigned SavedFunctionScopesStart;
-    unsigned SavedInventedParameterInfosStart;
 
   public:
     ContextRAII(Sema &S, DeclContext *ContextToPush, bool NewThisContext = true)
         : S(S), SavedContext(S.CurContext),
           SavedContextState(S.DelayedDiagnostics.pushUndelayed()),
           SavedCXXThisTypeOverride(S.CXXThisTypeOverride),
-          SavedFunctionScopesStart(S.FunctionScopesStart),
-          SavedInventedParameterInfosStart(S.InventedParameterInfosStart) {
+          SavedFunctionScopesStart(S.FunctionScopesStart) {
       assert(ContextToPush && "pushing null context");
       S.CurContext = ContextToPush;
       if (NewThisContext)
         S.CXXThisTypeOverride = QualType();
       // Any saved FunctionScopes do not refer to this context.
       S.FunctionScopesStart = S.FunctionScopes.size();
-      S.InventedParameterInfosStart = S.InventedParameterInfos.size();
     }
 
     void pop() {
@@ -3712,7 +3703,6 @@ public:
       S.DelayedDiagnostics.popUndelayed(SavedContextState);
       S.CXXThisTypeOverride = SavedCXXThisTypeOverride;
       S.FunctionScopesStart = SavedFunctionScopesStart;
-      S.InventedParameterInfosStart = SavedInventedParameterInfosStart;
       SavedContext = nullptr;
     }
 
@@ -6882,7 +6872,6 @@ public:
                                     SourceLocation OldLoc,
                                     const FunctionProtoType *New,
                                     SourceLocation NewLoc);
-  bool handlerCanCatch(QualType HandlerType, QualType ExceptionType);
 
   /// CheckExceptionSpecSubset - Check whether the second function type's
   /// exception specification is a subset (or equivalent) of the first function
@@ -7037,7 +7026,7 @@ public:
 
     /// Set of DeclRefExprs referencing a consteval function when used in a
     /// context not already known to be immediately invoked.
-    llvm::SmallPtrSet<DeclRefExpr *, 4> ReferenceToConsteval;
+    llvm::SmallPtrSet<Expr *, 4> ReferenceToConsteval;
 
     /// P2718R0 - Lifetime extension in range-based for loops.
     /// MaterializeTemporaryExprs in for-range-init expressions which need to
@@ -7264,6 +7253,10 @@ public:
   void CheckUnusedVolatileAssignment(Expr *E);
 
   ExprResult ActOnConstantExpression(ExprResult Res);
+
+  /// Finish an array bound: apply the lvalue conversion and wrap any cleanups
+  /// it queued in an ExprWithCleanups while its evaluation context is open.
+  ExprResult ActOnArrayBound(ExprResult Bound);
 
   // Functions for marking a declaration referenced.  These functions also
   // contain the relevant logic for marking if a reference to a function or
@@ -10538,26 +10531,8 @@ public:
       CXXCastPath &BasePath, SourceLocation CheckLoc, SourceRange OpRange,
       bool IgnoreBaseAccess, MemberPointerConversionDirection Direction);
 
-  /// IsQualificationConversion - Determines whether the conversion from
-  /// an rvalue of type FromType to ToType is a qualification conversion
-  /// (C++ 4.4).
-  ///
-  /// \param ObjCLifetimeConversion Output parameter that will be set to
-  /// indicate when the qualification conversion involves a change in the
-  /// Objective-C object lifetime.
-  bool IsQualificationConversion(QualType FromType, QualType ToType,
-                                 bool CStyle, bool &ObjCLifetimeConversion);
-
-  /// Determine whether the conversion from FromType to ToType is a valid
-  /// conversion of ExtInfo/ExtProtoInfo on the nested function type.
-  /// More precisely, this method checks whether FromType can be transformed
-  /// into an exact match for ToType, by transforming its extended function
-  /// type information in legal manner (e.g. by strictly stripping "noreturn"
-  /// or "noexcept", or by stripping "noescape" for arguments).
-  bool IsFunctionConversion(QualType FromType, QualType ToType) const;
-
-  /// Same as `IsFunctionConversion`, but if this would return true, it sets
-  /// `ResultTy` to `ToType`.
+  /// Same as `ASTContext::isFunctionConversion()`, but if this would return
+  /// true, it sets `ResultTy` to `ToType`.
   bool TryFunctionConversion(QualType FromType, QualType ToType,
                              QualType &ResultTy) const;
 
@@ -11691,10 +11666,15 @@ public:
     FpPragmaStack.CurrentValue = FPO.getChangesFrom(FPOptions(LangOpts));
   }
 
-  ArrayRef<InventedTemplateParameterInfo> getInventedParameterInfos() const {
-    return llvm::ArrayRef(InventedParameterInfos.begin() +
-                              InventedParameterInfosStart,
-                          InventedParameterInfos.end());
+  /// Returns the floating-point options in effect at the start of the
+  /// translation unit, before any pragma is applied.
+  FPOptions getDefaultFPOptions() const { return DefaultFPFeatures; }
+
+  /// Set the floating-point state to \p FPO applied to the options in effect
+  /// at the start of the translation unit.
+  void setFPOptionsFromOverrides(FPOptionsOverride FPO) {
+    CurFPFeatures = FPO.applyOverrides(DefaultFPFeatures);
+    FpPragmaStack.CurrentValue = FPO;
   }
 
   ArrayRef<sema::FunctionScopeInfo *> getFunctionScopes() const {
@@ -15222,6 +15202,12 @@ public:
 
   ///@}
 
+public:
+  ExprResult ActOnCXXReflectExpr(SourceLocation OpLoc, TypeSourceInfo *TSI);
+
+  ExprResult BuildCXXReflectExpr(SourceLocation OperatorLoc,
+                                 TypeSourceInfo *TSI);
+
   //
   //
   // -------------------------------------------------------------------------
@@ -15231,13 +15217,6 @@ public:
   /// \name Constraints and Concepts
   /// Implementations are in SemaConcept.cpp
   ///@{
-
-public:
-  ExprResult ActOnCXXReflectExpr(SourceLocation OpLoc, TypeSourceInfo *TSI);
-
-  ExprResult BuildCXXReflectExpr(SourceLocation OperatorLoc,
-                                 TypeSourceInfo *TSI);
-
 public:
   void PushSatisfactionStackEntry(const NamedDecl *D,
                                   const llvm::FoldingSetNodeID &ID) {
@@ -15384,7 +15363,7 @@ public:
   void DiagnoseUnsatisfiedRequiresExpr(const RequiresExpr *RequiresExpr,
                                        bool First = true);
 
-  const NormalizedConstraint *getNormalizedAssociatedConstraints(
+  NormalizedConstraint *getNormalizedAssociatedConstraints(
       ConstrainedDeclOrNestedRequirement Entity,
       ArrayRef<AssociatedConstraint> AssociatedConstraints);
 
@@ -15451,24 +15430,6 @@ private:
 
   // The current stack of constraint satisfactions, so we can exit-early.
   llvm::SmallVector<SatisfactionStackEntryTy, 10> SatisfactionStack;
-
-  /// Used by SetupConstraintCheckingTemplateArgumentsAndScope to set up the
-  /// LocalInstantiationScope of the current non-lambda function. For lambdas,
-  /// use LambdaScopeForCallOperatorInstantiationRAII.
-  bool
-  SetupConstraintScope(FunctionDecl *FD,
-                       std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-                       const MultiLevelTemplateArgumentList &MLTAL,
-                       LocalInstantiationScope &Scope);
-
-  /// Used during constraint checking, sets up the constraint template argument
-  /// lists, and calls SetupConstraintScope to set up the
-  /// LocalInstantiationScope to have the proper set of ParVarDecls configured.
-  std::optional<MultiLevelTemplateArgumentList>
-  SetupConstraintCheckingTemplateArgumentsAndScope(
-      FunctionDecl *FD, std::optional<ArrayRef<TemplateArgument>> TemplateArgs,
-      LocalInstantiationScope &Scope);
-
   ///@}
 
   //

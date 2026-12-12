@@ -621,6 +621,11 @@ TEST(ArchSpecTest, OperatorBool) {
   EXPECT_TRUE(ArchSpec("x86_64-pc-linux"));
 }
 
+TEST(ArchSpecTest, SPARCByteOrder) {
+  EXPECT_EQ(ArchSpec("sparc-unknown-linux").GetByteOrder(), eByteOrderBig);
+  EXPECT_EQ(ArchSpec("sparcv9-unknown-openbsd").GetByteOrder(), eByteOrderBig);
+}
+
 TEST(ArchSpecTest, TripleComponentsWereSpecified) {
   {
     ArchSpec A("");

@@ -652,6 +652,10 @@ def lto_CGO: JJ<"lto-CGO">, MetaVarName<"<cgopt-level>">,
   HelpText<"Codegen optimization level for LTO">;
 def lto_partitions: JJ<"lto-partitions=">,
   HelpText<"Number of LTO codegen partitions">;
+defm lto_partitions_use_thinlto_cache: BB<"lto-partitions-use-thinlto-cache",
+  "Cache regular LTO codegen partitions in the ThinLTO cache (--thinlto-cache-dir). "
+  "Only effective with --lto-partitions greater than 1",
+  "Do not cache regular LTO codegen partitions (default)">;
 def lto_cs_profile_generate: FF<"lto-cs-profile-generate">,
   HelpText<"Perform context sensitive PGO instrumentation">;
 def lto_cs_profile_file: JJ<"lto-cs-profile-file=">,

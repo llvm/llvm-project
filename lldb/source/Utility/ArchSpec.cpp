@@ -209,9 +209,9 @@ static constexpr const CoreDefinition g_core_definitions[] = {
     {eByteOrderBig, 8, 2, 6, llvm::Triple::systemz,
      ArchSpec::eCore_s390x_generic, "s390x"},
 
-    {eByteOrderLittle, 4, 4, 4, llvm::Triple::sparc,
-     ArchSpec::eCore_sparc_generic, "sparc"},
-    {eByteOrderLittle, 8, 4, 4, llvm::Triple::sparcv9,
+    {eByteOrderBig, 4, 4, 4, llvm::Triple::sparc, ArchSpec::eCore_sparc_generic,
+     "sparc"},
+    {eByteOrderBig, 8, 4, 4, llvm::Triple::sparcv9,
      ArchSpec::eCore_sparc9_generic, "sparcv9"},
 
     {eByteOrderLittle, 4, 1, 15, llvm::Triple::x86, ArchSpec::eCore_x86_32_i386,

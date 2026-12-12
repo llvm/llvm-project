@@ -85,6 +85,7 @@ public:
     sparcv9,     // Sparcv9: Sparcv9
     sparcel,     // Sparc: (endianness = little). NB: 'Sparcle' is a CPU variant
     systemz,     // SystemZ: s390x
+    systemz32,   // SystemZ32: s390
     // OpenASIP (http://openasip.org) / big endian 32b targets: tce
     tce,
     // OpenASIP (http://openasip.org) / little endian 32b targets: tcele
@@ -300,7 +301,8 @@ public:
     OpenEmbedded,
     Intel,
     Meta,
-    LastVendorType = Meta
+    Nintendo,
+    LastVendorType = Nintendo
   };
   enum OSType {
     UnknownOS,
@@ -354,7 +356,8 @@ public:
     Firmware,
     QURT,
     H2,
-    LastOSType = H2
+    NintendoOS,
+    LastOSType = NintendoOS
   };
   enum EnvironmentType {
     UnknownEnvironment,
@@ -758,6 +761,8 @@ public:
   bool isOSSolaris() const { return getOS() == Triple::Solaris; }
 
   bool isOSIAMCU() const { return getOS() == Triple::ELFIAMCU; }
+
+  bool isNintendoOS() const { return getOS() == Triple::NintendoOS; }
 
   bool isOSUnknown() const { return getOS() == Triple::UnknownOS; }
 

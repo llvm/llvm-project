@@ -20,3 +20,8 @@ int callerFn() { return calleeFn(); }
 // RUN:   --plugin-opt=opt-remarks-format=yaml \
 // RUN:   --plugin-opt=opt-remarks-filter=nonexistent-pass-xyz
 // RUN: count 0 < %t.nomatch.yaml
+//
+// Check the remark options accepted after -mllvm and --plugin-opt=.
+//
+// RUN: clang-nvlink-wrapper --dry-run %t-remarks.o -arch sm_52 -o a.out -mllvm -pass-remarks-output -mllvm %t.mllvm.yaml --plugin-opt=--pass-remarks-filter=inline
+// RUN: FileCheck %s --check-prefix=REMARKS < %t.mllvm.yaml

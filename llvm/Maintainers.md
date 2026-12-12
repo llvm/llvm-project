@@ -123,6 +123,11 @@ madhura@nvidia.com (email), [madhur13490](https://github.com/madhur13490) (GitHu
 Ryotaro Kasuga \
 kasuga.ryotaro@fujitsu.com, krkr9893@gmail.com (email), [kasuga-fj](https://github.com/kasuga-fj) (GitHub)
 
+#### LoopBoundSplit
+
+Michael Kruse \
+llvm-project@meinersbur.de (email), [Meinersbur](https://github.com/Meinersbur) (GitHub)
+
 #### SandboxVectorizer
 
 Vasileios Porpodas \

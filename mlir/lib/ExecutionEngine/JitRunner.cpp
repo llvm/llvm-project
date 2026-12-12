@@ -181,14 +181,10 @@ static std::optional<unsigned> getCommandLineOptLevel(Options &options) {
 }
 
 // JIT-compile the given module and run "entryPoint" with "args" as arguments.
-static Error
-compileAndExecute(Options &options, Operation *module, StringRef entryPoint,
-                  CompileAndExecuteConfig config, void **args,
-                  std::unique_ptr<llvm::TargetMachine> tm = nullptr) {
-  std::optional<llvm::CodeGenOptLevel> jitCodeGenOptLevel;
-  if (auto clOptLevel = getCommandLineOptLevel(options))
-    jitCodeGenOptLevel = static_cast<llvm::CodeGenOptLevel>(*clOptLevel);
-
+static Error compileAndExecute(Options &options, Operation *module,
+                               StringRef entryPoint,
+                               CompileAndExecuteConfig config, void **args,
+                               std::unique_ptr<llvm::TargetMachine> tm) {
   SmallVector<StringRef, 4> sharedLibs(options.clSharedLibs.begin(),
                                        options.clSharedLibs.end());
 
@@ -197,7 +193,6 @@ compileAndExecute(Options &options, Operation *module, StringRef entryPoint,
   engineOptions.llvmModuleBuilder = config.llvmModuleBuilder;
   if (config.transformer)
     engineOptions.transformer = config.transformer;
-  engineOptions.jitCodeGenOptLevel = jitCodeGenOptLevel;
   engineOptions.sharedLibPaths = sharedLibs;
   engineOptions.enableObjectDump = true;
   auto expectedEngine =
@@ -333,8 +328,6 @@ int mlir::JitRunnerMain(int argc, char **argv, const DialectRegistry &registry,
   }
 
   std::optional<unsigned> optLevel = getCommandLineOptLevel(options);
-  SmallVector<std::reference_wrapper<llvm::cl::opt<bool>>, 4> optFlags{
-      options.optO0, options.optO1, options.optO2, options.optO3};
 
   MLIRContext context(registry);
 
@@ -367,6 +360,10 @@ int mlir::JitRunnerMain(int argc, char **argv, const DialectRegistry &registry,
   if (!options.mArch.empty()) {
     tmBuilderOrError->getTargetTriple().setArchName(options.mArch);
   }
+
+  if (optLevel)
+    tmBuilderOrError->setCodeGenOptLevel(
+        static_cast<llvm::CodeGenOptLevel>(*optLevel));
 
   // Build TargetMachine
   tmBuilderOrError->getOptions().MCOptions.LibraryOptions = &libraryOptions;

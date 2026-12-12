@@ -405,6 +405,13 @@ void populateFlattenVectorTransferPatterns(
 void populateBubbleVectorBitCastOpPatterns(RewritePatternSet &patterns,
                                            PatternBenefit benefit = 1);
 
+/// Patterns that remove masks from arithmetic/compute Vector Ops (e.g.
+/// vector.contract). To be used when targeting ISAs for which the
+/// corresponding operations (e.g. FMLA) are mask-free and instead the memory
+/// operations (read/write) are masked.
+void populateVectorRemoveMaskFromComputeOpsPatterns(RewritePatternSet &patterns,
+                                                    PatternBenefit benefit = 1);
+
 /// These patterns materialize masks for various vector ops such as transfers.
 void populateVectorMaskMaterializationPatterns(RewritePatternSet &patterns,
                                                bool force32BitVectorIndices,

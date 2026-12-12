@@ -17,7 +17,7 @@ define noundef half @dot_half2(<2 x half> noundef %a, <2 x half> noundef %b) {
 entry:
 ; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec2_float_16]]
 ; CHECK: %[[#arg1:]] = OpFunctionParameter %[[#vec2_float_16]]
-; CHECK: OpDot %[[#float_16]] %[[#arg0:]] %[[#arg1:]]
+; CHECK: OpDot %[[#float_16]] %[[#arg0]] %[[#arg1]]
   %dx.dot = call half @llvm.spv.fdot.v2f16(<2 x half> %a, <2 x half> %b)
   ret half %dx.dot
 }
@@ -26,7 +26,7 @@ define noundef half @dot_half3(<3 x half> noundef %a, <3 x half> noundef %b) {
 entry:
 ; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec3_float_16]]
 ; CHECK: %[[#arg1:]] = OpFunctionParameter %[[#vec3_float_16]]
-; CHECK: OpDot %[[#float_16]] %[[#arg0:]] %[[#arg1:]]
+; CHECK: OpDot %[[#float_16]] %[[#arg0]] %[[#arg1]]
   %dx.dot = call half @llvm.spv.fdot.v3f16(<3 x half> %a, <3 x half> %b)
   ret half %dx.dot
 }
@@ -35,7 +35,7 @@ define noundef half @dot_half4(<4 x half> noundef %a, <4 x half> noundef %b) {
 entry:
 ; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec4_float_16]]
 ; CHECK: %[[#arg1:]] = OpFunctionParameter %[[#vec4_float_16]]
-; CHECK: OpDot %[[#float_16]] %[[#arg0:]] %[[#arg1:]]
+; CHECK: OpDot %[[#float_16]] %[[#arg0]] %[[#arg1]]
   %dx.dot = call half @llvm.spv.fdot.v4f16(<4 x half> %a, <4 x half> %b)
   ret half %dx.dot
 }
@@ -44,7 +44,7 @@ define noundef float @dot_float2(<2 x float> noundef %a, <2 x float> noundef %b)
 entry:
 ; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec2_float_32]]
 ; CHECK: %[[#arg1:]] = OpFunctionParameter %[[#vec2_float_32]]
-; CHECK: OpDot %[[#float_32]] %[[#arg0:]] %[[#arg1:]]
+; CHECK: OpDot %[[#float_32]] %[[#arg0]] %[[#arg1]]
   %dx.dot = call float @llvm.spv.fdot.v2f32(<2 x float> %a, <2 x float> %b)
   ret float %dx.dot
 }
@@ -53,7 +53,7 @@ define noundef float @dot_float3(<3 x float> noundef %a, <3 x float> noundef %b)
 entry:
 ; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec3_float_32]]
 ; CHECK: %[[#arg1:]] = OpFunctionParameter %[[#vec3_float_32]]
-; CHECK: OpDot %[[#float_32]] %[[#arg0:]] %[[#arg1:]]
+; CHECK: OpDot %[[#float_32]] %[[#arg0]] %[[#arg1]]
   %dx.dot = call float @llvm.spv.fdot.v3f32(<3 x float> %a, <3 x float> %b)
   ret float %dx.dot
 }
@@ -62,7 +62,7 @@ define noundef float @dot_float4(<4 x float> noundef %a, <4 x float> noundef %b)
 entry:
 ; CHECK: %[[#arg0:]] = OpFunctionParameter %[[#vec4_float_32]]
 ; CHECK: %[[#arg1:]] = OpFunctionParameter %[[#vec4_float_32]]
-; CHECK: OpDot %[[#float_32]] %[[#arg0:]] %[[#arg1:]]
+; CHECK: OpDot %[[#float_32]] %[[#arg0]] %[[#arg1]]
   %dx.dot = call float @llvm.spv.fdot.v4f32(<4 x float> %a, <4 x float> %b)
   ret float %dx.dot
 }

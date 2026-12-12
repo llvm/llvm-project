@@ -224,8 +224,9 @@ static bool emitInterfaceDefs(const RecordKeeper &records, raw_ostream &os) {
 
 static void emitConceptDecl(const Availability &availability, raw_ostream &os) {
   os << "  class Concept {\n"
+     << "  protected:\n"
+     << "    ~Concept() = default;\n"
      << "  public:\n"
-     << "    virtual ~Concept() = default;\n"
      << "    virtual " << availability.getQueryFnRetType() << " "
      << availability.getQueryFnName()
      << "(const Concept *impl, Operation *tblgen_opaque_op) const = 0;\n"
@@ -235,7 +236,10 @@ static void emitConceptDecl(const Availability &availability, raw_ostream &os) {
 static void emitModelDecl(const Availability &availability, raw_ostream &os) {
   for (const char *modelClass : {"Model", "FallbackModel"}) {
     os << "  template<typename ConcreteOp>\n";
-    os << "  class " << modelClass << " : public Concept {\n"
+    os << "  class " << modelClass;
+    if (StringRef(modelClass) == "Model")
+      os << " final";
+    os << " : public Concept {\n"
        << "  public:\n"
        << "    using Interface = " << availability.getInterfaceClassName()
        << ";\n"

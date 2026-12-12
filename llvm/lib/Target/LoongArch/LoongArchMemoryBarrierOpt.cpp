@@ -33,21 +33,6 @@ using namespace llvm;
 #define LOONGARCH_MEMORY_BARRIER_OPT_NAME                                      \
   "LoongArch Memory Barrier Optimisation pass"
 
-static cl::opt<bool> RequireNoPathBypass(
-    "loongarch-require-no-path-bypass",
-    cl::desc("Optimize only when no paths bypass either memory barrier"),
-    cl::init(true), cl::Hidden);
-
-static cl::opt<bool> MergeAMOWithMB(
-    "loongarch-merge-amo-with-dbar",
-    cl::desc("Merge AMOs with DBARs into AMO_DB during optimization"),
-    cl::init(true), cl::Hidden);
-
-static cl::opt<bool> ReplaceEliminatedMBToNop(
-    "loongarch-replace-eliminated-dbar-to-nop",
-    cl::desc("Replace eliminated DBARs with NOPs to preserve code layout"),
-    cl::init(false), cl::Hidden);
-
 namespace {
 
 #define AMO_CASES                                                              \
@@ -103,10 +88,11 @@ static bool isSC(const MachineInstr &MI) {
   }
 }
 
-static std::optional<unsigned> isAM(const MachineInstr &MI) {
+static std::optional<unsigned> isAM(const LoongArchOptions &CLOpts,
+                                    const MachineInstr &MI) {
 #define CASE(Name, Suffix)                                                     \
   case LoongArch::Name##_##Suffix:                                             \
-    if (!MergeAMOWithMB)                                                       \
+    if (!CLOpts.merge_amo_with_dbar)                                           \
       return std::nullopt;                                                     \
     [[fallthrough]];                                                           \
   case LoongArch::Name##__DB_##Suffix:                                         \
@@ -146,7 +132,7 @@ struct BarrierHint {
 };
 
 struct InstBarrier {
-  InstBarrier(MachineInstr &MI)
+  InstBarrier(const LoongArchOptions &CLOpts, MachineInstr &MI)
       : MI(&MI), Pre(0), Post(0), OpcAMDB(0), IsMB(false), IsAM(false) {
     if (isMB(MI)) {
       unsigned Hint = MI.getOperand(0).getImm();
@@ -162,7 +148,7 @@ struct InstBarrier {
       IsAM = true;
       Pre = BarrierHint(0b11111);
       Post = BarrierHint(0b10000);
-    } else if (auto R = isAM(MI)) {
+    } else if (auto R = isAM(CLOpts, MI)) {
       IsAM = true;
       OpcAMDB = *R;
       Pre = Post = BarrierHint(0b10000);
@@ -311,7 +297,8 @@ static void replaceAM(InstBarrier &I, MachineFunction &MF) {
   }
 }
 
-static bool eliminateRedundantBarrier(InstBarrier &IA, InstBarrier &IB,
+static bool eliminateRedundantBarrier(const LoongArchOptions &CLOpts,
+                                      InstBarrier &IA, InstBarrier &IB,
                                       MachineFunction &MF,
                                       const MachineDominatorTree *MDT,
                                       const MachinePostDominatorTree *MPDT) {
@@ -328,7 +315,7 @@ static bool eliminateRedundantBarrier(InstBarrier &IA, InstBarrier &IB,
     return false;
 
   auto eraseOrReplaceWithNop = [&](MachineInstr *MI) {
-    if (ReplaceEliminatedMBToNop) {
+    if (CLOpts.replace_eliminated_dbar_to_nop) {
       auto &ST = MF.getSubtarget<LoongArchSubtarget>();
       BuildMI(*MI->getParent(), MI->getIterator(), MI->getDebugLoc(),
               ST.getInstrInfo()->get(LoongArch::ANDI), LoongArch::R0)
@@ -345,7 +332,7 @@ static bool eliminateRedundantBarrier(InstBarrier &IA, InstBarrier &IB,
   // DBAR x + LL     -> LL
   if ((Mask & CandidateA) && IA.IsMB) {
     if (!IB.Pre.subsumes(IA.Post)) {
-      if (!IB.IsMB || (RequireNoPathBypass && !(Mask & CandidateB)))
+      if (!IB.IsMB || (CLOpts.require_no_path_bypass && !(Mask & CandidateB)))
         return false;
       updateMB(IB, IB.Pre.merge(IA.Post));
     }
@@ -362,7 +349,7 @@ static bool eliminateRedundantBarrier(InstBarrier &IA, InstBarrier &IB,
   // SC     + DBAR x -> SC
   if ((Mask & CandidateB) && IB.IsMB) {
     if (!IA.Post.subsumes(IB.Pre)) {
-      if (!IA.IsMB || (RequireNoPathBypass && !(Mask & CandidateA)))
+      if (!IA.IsMB || (CLOpts.require_no_path_bypass && !(Mask & CandidateA)))
         return false;
       updateMB(IA, IA.Post.merge(IB.Pre));
     }
@@ -378,12 +365,14 @@ static bool eliminateRedundantBarrier(InstBarrier &IA, InstBarrier &IB,
 static bool runMemoryBarrierOpt(MachineFunction &MF,
                                 const MachineDominatorTree *MDT,
                                 const MachinePostDominatorTree *MPDT) {
+  const LoongArchOptions &CLOpts =
+      MF.getSubtarget<LoongArchSubtarget>().getCLOpts();
   SmallVector<InstBarrier, 32> Sites;
   bool Changed = false;
 
   for (MachineBasicBlock &MBB : MF)
     for (MachineInstr &MI : MBB) {
-      InstBarrier IB(MI);
+      InstBarrier IB(CLOpts, MI);
       if (IB.IsMB || IB.IsAM)
         Sites.push_back(IB);
     }
@@ -392,8 +381,8 @@ static bool runMemoryBarrierOpt(MachineFunction &MF,
     for (size_t b = a + 1; b < Sites.size(); ++b) {
       InstBarrier &IA = Sites[a];
       InstBarrier &IB = Sites[b];
-      Changed |= eliminateRedundantBarrier(IA, IB, MF, MDT, MPDT);
-      Changed |= eliminateRedundantBarrier(IB, IA, MF, MDT, MPDT);
+      Changed |= eliminateRedundantBarrier(CLOpts, IA, IB, MF, MDT, MPDT);
+      Changed |= eliminateRedundantBarrier(CLOpts, IB, IA, MF, MDT, MPDT);
     }
   }
 

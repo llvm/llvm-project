@@ -53,14 +53,14 @@ int call_small(Pair2 p, Pair16 q) { return vf(p, q); }
 
 // LLVM-LABEL: define dso_local i32 @call_small(
 // LLVM-SAME:    i64 %[[P:[0-9a-zA-Z._]+]], i64 %[[Q0:[0-9a-zA-Z._]+]], i64 %[[Q1:[0-9a-zA-Z._]+]])
-// LLVM:         %[[S0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[SLOT:[0-9a-zA-Z._]+]], i32 0, i32 0
+// LLVM:         %[[S0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[SLOT:[0-9a-zA-Z._]+]], i64 0
 // LLVM:         store i64 %[[Q0]], ptr %[[S0]], align 8
-// LLVM:         %[[S1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[SLOT]], i32 0, i32 1
+// LLVM:         %[[S1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[SLOT]], i64 8
 // LLVM:         store i64 %[[Q1]], ptr %[[S1]], align 8
 // LLVM:         %[[PV:[0-9a-zA-Z._]+]] = load i64, ptr %{{[0-9a-zA-Z._]+}}, align
-// LLVM:         %[[L0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[REC:[0-9a-zA-Z._]+]], i32 0, i32 0
+// LLVM:         %[[L0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[REC:[0-9a-zA-Z._]+]], i64 0
 // LLVM:         %[[A0:[0-9a-zA-Z._]+]] = load i64, ptr %[[L0]], align 8
-// LLVM:         %[[L1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[REC]], i32 0, i32 1
+// LLVM:         %[[L1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[REC]], i64 8
 // LLVM:         %[[A1:[0-9a-zA-Z._]+]] = load i64, ptr %[[L1]], align 8
 // LLVM:         call i32 (i64, ...) @vf(i64 %[[PV]], i64 %[[A0]], i64 %[[A1]])
 
@@ -158,10 +158,10 @@ int call_wide(Pair2 p, Wide w) { return vf(p, w); }
 // LLVM-CIR-NEXT:  %[[PV:[0-9a-zA-Z._]+]] = load i64, ptr %{{[0-9a-zA-Z._]+}}, align 4
 // LLVM-CIR-NEXT:  %[[WV:[0-9a-zA-Z._]+]] = load i128, ptr %[[WSLOT]], align 16
 
-// LLVM-OGCG:      %[[DIVE:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw %struct.Wide, ptr %[[WSLOT:[0-9a-zA-Z._]+]], i32 0, i32 0
+// LLVM-OGCG:      %[[DIVE:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[WSLOT:[0-9a-zA-Z._]+]], i64 0
 // LLVM-OGCG-NEXT: store i128 %[[W]], ptr %[[DIVE]], align 16
 // LLVM-OGCG:      %[[PV:[0-9a-zA-Z._]+]] = load i64, ptr %{{[0-9a-zA-Z._]+}}, align 4
-// LLVM-OGCG-NEXT: %[[DIVE1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw %struct.Wide, ptr %[[WSLOT]], i32 0, i32 0
+// LLVM-OGCG-NEXT: %[[DIVE1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[WSLOT]], i64 0
 // LLVM-OGCG-NEXT: %[[WV:[0-9a-zA-Z._]+]] = load i128, ptr %[[DIVE1]], align 16
 
 // LLVM-NEXT:      %{{[0-9a-zA-Z._]+}} = call i32 (i64, ...) @vf(i64 %[[PV]], i128 %[[WV]])
@@ -247,9 +247,9 @@ int ell_bitint96(Pair2 p, _BitInt(96) b) { return vf(p, b); }
 
 // LLVM-LABEL: define dso_local i32 @ell_bitint96(
 // LLVM-SAME:    i64 %[[P:[0-9a-zA-Z._]+]], i64 noundef %[[B0:[0-9a-zA-Z._]+]], i64 noundef %[[B1:[0-9a-zA-Z._]+]])
-// LLVM:         %[[S0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[SLOT:[0-9a-zA-Z._]+]], i32 0, i32 0
+// LLVM:         %[[S0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[SLOT:[0-9a-zA-Z._]+]], i64 0
 // LLVM:         store i64 %[[B0]], ptr %[[S0]], align 8
-// LLVM:         %[[S1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[SLOT]], i32 0, i32 1
+// LLVM:         %[[S1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[SLOT]], i64 8
 // LLVM:         store i64 %[[B1]], ptr %[[S1]], align 8
 // LLVM:         %[[TR:[0-9a-zA-Z._]+]] = trunc i128 %{{[0-9a-zA-Z._]+}} to i96
 // LLVM:         %[[EXT:[0-9a-zA-Z._]+]] = sext i96 %[[TR]] to i128
@@ -259,9 +259,9 @@ int ell_bitint96(Pair2 p, _BitInt(96) b) { return vf(p, b); }
 // LLVM:         %[[PV:[0-9a-zA-Z._]+]] = load i64, ptr %{{[0-9a-zA-Z._]+}}, align
 // LLVM:         %[[EXT2:[0-9a-zA-Z._]+]] = sext i96 %[[TR2]] to i128
 // LLVM:         store i128 %[[EXT2]], ptr %[[COERCE:[0-9a-zA-Z._]+]], align 8
-// LLVM:         %[[C0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[COERCE]], i32 0, i32 0
+// LLVM:         %[[C0:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[COERCE]], i64 0
 // LLVM:         %[[A0:[0-9a-zA-Z._]+]] = load i64, ptr %[[C0]], align 8
-// LLVM:         %[[C1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw { i64, i64 }, ptr %[[COERCE]], i32 0, i32 1
+// LLVM:         %[[C1:[0-9a-zA-Z._]+]] = getelementptr inbounds nuw i8, ptr %[[COERCE]], i64 8
 // LLVM:         %[[A1:[0-9a-zA-Z._]+]] = load i64, ptr %[[C1]], align 8
 // LLVM:         call i32 (i64, ...) @vf(i64 %[[PV]], i64 noundef %[[A0]], i64 noundef %[[A1]])
 

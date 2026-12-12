@@ -3546,65 +3546,65 @@ define void @fcvtzu_v16bf16_v16i16(ptr %a, ptr %b) {
 ; CHECK-NEXT:    .cfi_def_cfa_offset 32
 ; CHECK-NEXT:    ldr h0, [sp, #30]
 ; CHECK-NEXT:    ldr h1, [sp, #28]
-; CHECK-NEXT:    ldr h4, [sp, #22]
 ; CHECK-NEXT:    ldr h3, [sp, #24]
 ; CHECK-NEXT:    ldr h2, [sp, #26]
-; CHECK-NEXT:    ldr h5, [sp, #20]
+; CHECK-NEXT:    ldr h4, [sp, #20]
+; CHECK-NEXT:    ldr h5, [sp, #18]
 ; CHECK-NEXT:    fmov w8, s0
 ; CHECK-NEXT:    fmov w9, s1
-; CHECK-NEXT:    ldr h6, [sp, #18]
 ; CHECK-NEXT:    fmov w11, s3
+; CHECK-NEXT:    ldr h0, [sp, #22]
 ; CHECK-NEXT:    fmov w10, s2
-; CHECK-NEXT:    ldr h16, [sp, #14]
-; CHECK-NEXT:    ldr h7, [sp, #16]
-; CHECK-NEXT:    ldr h17, [sp, #10]
+; CHECK-NEXT:    ldr h7, [sp, #14]
+; CHECK-NEXT:    ldr h6, [sp, #16]
 ; CHECK-NEXT:    ldr h18, [sp, #8]
+; CHECK-NEXT:    ldr h21, [sp]
 ; CHECK-NEXT:    lsl w8, w8, #16
 ; CHECK-NEXT:    lsl w9, w9, #16
-; CHECK-NEXT:    ldr h21, [sp]
 ; CHECK-NEXT:    lsl w11, w11, #16
 ; CHECK-NEXT:    lsl w10, w10, #16
-; CHECK-NEXT:    fmov s0, w8
-; CHECK-NEXT:    fmov w8, s4
-; CHECK-NEXT:    fmov s1, w9
-; CHECK-NEXT:    fmov w9, s5
-; CHECK-NEXT:    fmov s2, w11
-; CHECK-NEXT:    fmov s4, w10
-; CHECK-NEXT:    fmov w10, s16
+; CHECK-NEXT:    fmov s1, w8
+; CHECK-NEXT:    fmov w8, s0
+; CHECK-NEXT:    fmov s0, w9
+; CHECK-NEXT:    fmov w9, s4
+; CHECK-NEXT:    fmov s3, w11
+; CHECK-NEXT:    fmov s2, w10
+; CHECK-NEXT:    fmov w10, s7
 ; CHECK-NEXT:    lsl w8, w8, #16
-; CHECK-NEXT:    fcvtzu z0.s, p0/m, z0.s
 ; CHECK-NEXT:    fcvtzu z1.s, p0/m, z1.s
+; CHECK-NEXT:    fcvtzu z0.s, p0/m, z0.s
 ; CHECK-NEXT:    lsl w9, w9, #16
-; CHECK-NEXT:    fcvtzu z4.s, p0/m, z4.s
 ; CHECK-NEXT:    fcvtzu z2.s, p0/m, z2.s
-; CHECK-NEXT:    fmov s3, w8
-; CHECK-NEXT:    fmov w8, s6
-; CHECK-NEXT:    ldr h6, [sp, #12]
-; CHECK-NEXT:    fmov s5, w9
-; CHECK-NEXT:    fmov w9, s7
-; CHECK-NEXT:    lsl w10, w10, #16
-; CHECK-NEXT:    fmov w11, s6
-; CHECK-NEXT:    zip1 z0.h, z1.h, z0.h
-; CHECK-NEXT:    lsl w8, w8, #16
-; CHECK-NEXT:    fmov s16, w10
 ; CHECK-NEXT:    fcvtzu z3.s, p0/m, z3.s
+; CHECK-NEXT:    fmov s4, w8
+; CHECK-NEXT:    fmov w8, s5
+; CHECK-NEXT:    ldr h5, [sp, #12]
+; CHECK-NEXT:    fmov s16, w9
+; CHECK-NEXT:    fmov w9, s6
+; CHECK-NEXT:    ldr h6, [sp, #10]
+; CHECK-NEXT:    fmov w11, s5
+; CHECK-NEXT:    lsl w10, w10, #16
+; CHECK-NEXT:    zip1 z0.h, z0.h, z1.h
+; CHECK-NEXT:    lsl w8, w8, #16
+; CHECK-NEXT:    fcvtzu z4.s, p0/m, z4.s
+; CHECK-NEXT:    zip1 z2.h, z3.h, z2.h
 ; CHECK-NEXT:    lsl w9, w9, #16
-; CHECK-NEXT:    fcvtzu z5.s, p0/m, z5.s
-; CHECK-NEXT:    zip1 z2.h, z2.h, z4.h
-; CHECK-NEXT:    fmov s6, w8
+; CHECK-NEXT:    fmov s17, w10
+; CHECK-NEXT:    fcvtzu z16.s, p0/m, z16.s
+; CHECK-NEXT:    fmov s5, w8
 ; CHECK-NEXT:    lsl w8, w11, #16
 ; CHECK-NEXT:    fmov s7, w9
 ; CHECK-NEXT:    fmov w9, s18
 ; CHECK-NEXT:    ldr h18, [sp, #4]
 ; CHECK-NEXT:    fmov s19, w8
-; CHECK-NEXT:    fmov w8, s17
-; CHECK-NEXT:    ldr h17, [sp, #6]
-; CHECK-NEXT:    fcvtzu z16.s, p0/m, z16.s
-; CHECK-NEXT:    fcvtzu z6.s, p0/m, z6.s
-; CHECK-NEXT:    zip1 z3.h, z5.h, z3.h
-; CHECK-NEXT:    fmov w10, s17
+; CHECK-NEXT:    fmov w8, s6
+; CHECK-NEXT:    ldr h6, [sp, #6]
+; CHECK-NEXT:    fcvtzu z17.s, p0/m, z17.s
+; CHECK-NEXT:    fcvtzu z5.s, p0/m, z5.s
+; CHECK-NEXT:    zip1 z3.h, z16.h, z4.h
+; CHECK-NEXT:    fmov w10, s6
 ; CHECK-NEXT:    lsl w9, w9, #16
-; CHECK-NEXT:    ldr h17, [sp, #2]
+; CHECK-NEXT:    ldr h6, [sp, #2]
 ; CHECK-NEXT:    lsl w8, w8, #16
 ; CHECK-NEXT:    fcvtzu z19.s, p0/m, z19.s
 ; CHECK-NEXT:    fcvtzu z7.s, p0/m, z7.s
@@ -3613,30 +3613,30 @@ define void @fcvtzu_v16bf16_v16i16(ptr %a, ptr %b) {
 ; CHECK-NEXT:    lsl w8, w10, #16
 ; CHECK-NEXT:    fmov w10, s18
 ; CHECK-NEXT:    fmov s18, w9
-; CHECK-NEXT:    zip1 z1.h, z19.h, z16.h
-; CHECK-NEXT:    zip1 z4.h, z7.h, z6.h
+; CHECK-NEXT:    zip1 z1.h, z19.h, z17.h
+; CHECK-NEXT:    zip1 z4.h, z7.h, z5.h
 ; CHECK-NEXT:    lsl w9, w10, #16
-; CHECK-NEXT:    fmov w10, s17
-; CHECK-NEXT:    fmov s17, w8
+; CHECK-NEXT:    fmov w10, s6
+; CHECK-NEXT:    fmov s6, w8
 ; CHECK-NEXT:    fcvtzu z20.s, p0/m, z20.s
 ; CHECK-NEXT:    fcvtzu z18.s, p0/m, z18.s
 ; CHECK-NEXT:    fmov s22, w9
 ; CHECK-NEXT:    zip1 z2.s, z4.s, z3.s
 ; CHECK-NEXT:    lsl w8, w10, #16
-; CHECK-NEXT:    fcvtzu z17.s, p0/m, z17.s
+; CHECK-NEXT:    fcvtzu z6.s, p0/m, z6.s
 ; CHECK-NEXT:    fmov s23, w8
 ; CHECK-NEXT:    fmov w8, s21
 ; CHECK-NEXT:    fcvtzu z22.s, p0/m, z22.s
-; CHECK-NEXT:    zip1 z16.h, z18.h, z20.h
+; CHECK-NEXT:    zip1 z17.h, z18.h, z20.h
 ; CHECK-NEXT:    zip1 z0.d, z2.d, z0.d
 ; CHECK-NEXT:    lsl w8, w8, #16
 ; CHECK-NEXT:    fcvtzu z23.s, p0/m, z23.s
-; CHECK-NEXT:    zip1 z17.h, z22.h, z17.h
-; CHECK-NEXT:    zip1 z1.s, z16.s, z1.s
+; CHECK-NEXT:    zip1 z6.h, z22.h, z6.h
+; CHECK-NEXT:    zip1 z1.s, z17.s, z1.s
 ; CHECK-NEXT:    fmov s21, w8
 ; CHECK-NEXT:    fcvtzu z21.s, p0/m, z21.s
 ; CHECK-NEXT:    zip1 z18.h, z21.h, z23.h
-; CHECK-NEXT:    zip1 z5.s, z18.s, z17.s
+; CHECK-NEXT:    zip1 z5.s, z18.s, z6.s
 ; CHECK-NEXT:    zip1 z1.d, z5.d, z1.d
 ; CHECK-NEXT:    stp q1, q0, [x1]
 ; CHECK-NEXT:    add sp, sp, #32
@@ -4329,99 +4329,99 @@ define void @fcvtzu_v16bf16_v16i64(ptr %a, ptr %b) {
 ; CHECK-NEXT:    ldp d1, d0, [sp]
 ; CHECK-NEXT:    stp d0, d1, [sp, #32]
 ; CHECK-NEXT:    ldp d1, d0, [sp, #16]
-; CHECK-NEXT:    ldr h7, [sp, #42]
-; CHECK-NEXT:    ldr h6, [sp, #46]
+; CHECK-NEXT:    ldr h2, [sp, #46]
 ; CHECK-NEXT:    ldr h3, [sp, #44]
 ; CHECK-NEXT:    ldr h4, [sp, #34]
-; CHECK-NEXT:    ldr h5, [sp, #40]
-; CHECK-NEXT:    ldr h2, [sp, #38]
-; CHECK-NEXT:    fmov w9, s7
-; CHECK-NEXT:    fmov w10, s6
+; CHECK-NEXT:    ldr h5, [sp, #32]
+; CHECK-NEXT:    ldr h6, [sp, #38]
+; CHECK-NEXT:    ldr h7, [sp, #36]
 ; CHECK-NEXT:    stp d0, d1, [sp, #48]
+; CHECK-NEXT:    ldr h0, [sp, #42]
+; CHECK-NEXT:    fmov w10, s2
 ; CHECK-NEXT:    ldr h16, [sp, #58]
 ; CHECK-NEXT:    ldr h17, [sp, #56]
 ; CHECK-NEXT:    fmov w11, s3
+; CHECK-NEXT:    fmov w8, s0
 ; CHECK-NEXT:    fmov w12, s4
 ; CHECK-NEXT:    ldr h18, [sp, #62]
-; CHECK-NEXT:    ldr h19, [sp, #60]
-; CHECK-NEXT:    lsl w9, w9, #16
 ; CHECK-NEXT:    lsl w10, w10, #16
-; CHECK-NEXT:    ldr h7, [sp, #50]
-; CHECK-NEXT:    ldr h6, [sp, #54]
+; CHECK-NEXT:    ldr h19, [sp, #60]
+; CHECK-NEXT:    ldr h0, [sp, #50]
 ; CHECK-NEXT:    lsl w11, w11, #16
-; CHECK-NEXT:    ldr h0, [sp, #32]
-; CHECK-NEXT:    fmov s4, w9
-; CHECK-NEXT:    fmov w9, s16
+; CHECK-NEXT:    ldr h2, [sp, #54]
+; CHECK-NEXT:    ldr h1, [sp, #40]
+; CHECK-NEXT:    lsl w8, w8, #16
+; CHECK-NEXT:    lsl w12, w12, #16
+; CHECK-NEXT:    ldr h3, [sp, #52]
+; CHECK-NEXT:    fmov w9, s1
+; CHECK-NEXT:    ldr h1, [sp, #48]
+; CHECK-NEXT:    fmov s4, w8
+; CHECK-NEXT:    fmov w8, s16
 ; CHECK-NEXT:    fmov s16, w10
 ; CHECK-NEXT:    fmov w10, s17
-; CHECK-NEXT:    lsl w12, w12, #16
 ; CHECK-NEXT:    fmov s17, w11
 ; CHECK-NEXT:    fmov w11, s18
-; CHECK-NEXT:    fmov w8, s5
-; CHECK-NEXT:    ldr h5, [sp, #48]
-; CHECK-NEXT:    lsl w9, w9, #16
 ; CHECK-NEXT:    fmov s18, w12
 ; CHECK-NEXT:    fmov w12, s19
-; CHECK-NEXT:    lsl w10, w10, #16
-; CHECK-NEXT:    ldr h3, [sp, #52]
-; CHECK-NEXT:    ldr h1, [sp, #36]
-; CHECK-NEXT:    fmov s19, w9
-; CHECK-NEXT:    fmov w9, s7
-; CHECK-NEXT:    lsl w11, w11, #16
-; CHECK-NEXT:    fmov s7, w10
-; CHECK-NEXT:    fmov w10, s6
-; CHECK-NEXT:    lsl w12, w12, #16
-; CHECK-NEXT:    fmov s6, w11
-; CHECK-NEXT:    fmov w11, s0
 ; CHECK-NEXT:    lsl w8, w8, #16
-; CHECK-NEXT:    lsl w9, w9, #16
-; CHECK-NEXT:    fmov s0, w12
-; CHECK-NEXT:    fmov w12, s2
-; CHECK-NEXT:    lsl w10, w10, #16
-; CHECK-NEXT:    fcvtzu z19.d, p0/m, z19.s
-; CHECK-NEXT:    fcvtzu z7.d, p0/m, z7.s
-; CHECK-NEXT:    fmov s2, w9
-; CHECK-NEXT:    fmov w9, s3
-; CHECK-NEXT:    fcvtzu z6.d, p0/m, z6.s
-; CHECK-NEXT:    fmov s3, w10
-; CHECK-NEXT:    fmov w10, s5
-; CHECK-NEXT:    fcvtzu z0.d, p0/m, z0.s
-; CHECK-NEXT:    fcvtzu z18.d, p0/m, z18.s
 ; CHECK-NEXT:    fcvtzu z16.d, p0/m, z16.s
+; CHECK-NEXT:    fcvtzu z4.d, p0/m, z4.s
+; CHECK-NEXT:    lsl w10, w10, #16
+; CHECK-NEXT:    lsl w11, w11, #16
 ; CHECK-NEXT:    fcvtzu z17.d, p0/m, z17.s
-; CHECK-NEXT:    lsl w9, w9, #16
+; CHECK-NEXT:    fmov s19, w8
+; CHECK-NEXT:    fmov w8, s0
+; CHECK-NEXT:    lsl w12, w12, #16
+; CHECK-NEXT:    fmov s0, w10
+; CHECK-NEXT:    fmov w10, s2
+; CHECK-NEXT:    fmov s2, w11
+; CHECK-NEXT:    fmov w11, s5
+; CHECK-NEXT:    fmov s5, w12
+; CHECK-NEXT:    fmov w12, s6
+; CHECK-NEXT:    lsl w8, w8, #16
+; CHECK-NEXT:    fcvtzu z19.d, p0/m, z19.s
+; CHECK-NEXT:    fcvtzu z18.d, p0/m, z18.s
+; CHECK-NEXT:    lsl w10, w10, #16
+; CHECK-NEXT:    fcvtzu z0.d, p0/m, z0.s
 ; CHECK-NEXT:    fcvtzu z2.d, p0/m, z2.s
-; CHECK-NEXT:    zip1 z7.d, z7.d, z19.d
+; CHECK-NEXT:    fmov s6, w8
+; CHECK-NEXT:    fmov w8, s3
+; CHECK-NEXT:    fcvtzu z5.d, p0/m, z5.s
+; CHECK-NEXT:    fmov s3, w10
+; CHECK-NEXT:    fmov w10, s1
+; CHECK-NEXT:    lsl w8, w8, #16
+; CHECK-NEXT:    fcvtzu z6.d, p0/m, z6.s
+; CHECK-NEXT:    zip1 z0.d, z0.d, z19.d
 ; CHECK-NEXT:    lsl w10, w10, #16
 ; CHECK-NEXT:    fcvtzu z3.d, p0/m, z3.s
-; CHECK-NEXT:    fcvtzu z4.d, p0/m, z4.s
-; CHECK-NEXT:    fmov s5, w9
-; CHECK-NEXT:    fmov w9, s1
-; CHECK-NEXT:    zip1 z0.d, z0.d, z6.d
-; CHECK-NEXT:    fmov s1, w10
+; CHECK-NEXT:    zip1 z2.d, z5.d, z2.d
+; CHECK-NEXT:    fmov s1, w8
+; CHECK-NEXT:    fmov w8, s7
+; CHECK-NEXT:    fmov s7, w10
 ; CHECK-NEXT:    lsl w10, w11, #16
 ; CHECK-NEXT:    lsl w11, w12, #16
-; CHECK-NEXT:    fcvtzu z5.d, p0/m, z5.s
-; CHECK-NEXT:    lsl w9, w9, #16
-; CHECK-NEXT:    fmov s19, w10
+; CHECK-NEXT:    stp q0, q2, [x1, #64]
+; CHECK-NEXT:    zip1 z2.d, z17.d, z16.d
 ; CHECK-NEXT:    fcvtzu z1.d, p0/m, z1.s
-; CHECK-NEXT:    fmov s6, w11
-; CHECK-NEXT:    stp q7, q0, [x1, #64]
-; CHECK-NEXT:    zip1 z0.d, z17.d, z16.d
+; CHECK-NEXT:    lsl w8, w8, #16
+; CHECK-NEXT:    fmov s19, w10
+; CHECK-NEXT:    fcvtzu z7.d, p0/m, z7.s
+; CHECK-NEXT:    fmov s5, w11
 ; CHECK-NEXT:    fcvtzu z19.d, p0/m, z19.s
-; CHECK-NEXT:    zip1 z3.d, z5.d, z3.d
-; CHECK-NEXT:    fmov s5, w9
-; CHECK-NEXT:    fcvtzu z6.d, p0/m, z6.s
-; CHECK-NEXT:    zip1 z1.d, z1.d, z2.d
-; CHECK-NEXT:    fmov s2, w8
+; CHECK-NEXT:    zip1 z1.d, z1.d, z3.d
+; CHECK-NEXT:    fmov s3, w8
+; CHECK-NEXT:    lsl w8, w9, #16
+; CHECK-NEXT:    zip1 z6.d, z7.d, z6.d
 ; CHECK-NEXT:    fcvtzu z5.d, p0/m, z5.s
-; CHECK-NEXT:    fcvtzu z2.d, p0/m, z2.s
-; CHECK-NEXT:    stp q1, q3, [x1, #96]
-; CHECK-NEXT:    zip1 z1.d, z19.d, z18.d
-; CHECK-NEXT:    zip1 z3.d, z5.d, z6.d
-; CHECK-NEXT:    zip1 z2.d, z2.d, z4.d
-; CHECK-NEXT:    stp q1, q3, [x1, #32]
-; CHECK-NEXT:    stp q2, q0, [x1]
+; CHECK-NEXT:    fmov s7, w8
+; CHECK-NEXT:    fcvtzu z3.d, p0/m, z3.s
+; CHECK-NEXT:    stp q6, q1, [x1, #96]
+; CHECK-NEXT:    fcvtzu z7.d, p0/m, z7.s
+; CHECK-NEXT:    zip1 z1.d, z3.d, z5.d
+; CHECK-NEXT:    zip1 z3.d, z19.d, z18.d
+; CHECK-NEXT:    zip1 z0.d, z7.d, z4.d
+; CHECK-NEXT:    stp q3, q1, [x1, #32]
+; CHECK-NEXT:    stp q0, q2, [x1]
 ; CHECK-NEXT:    add sp, sp, #64
 ; CHECK-NEXT:    ret
 ;

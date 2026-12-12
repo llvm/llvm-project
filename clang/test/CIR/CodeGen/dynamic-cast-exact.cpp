@@ -50,7 +50,7 @@ Derived *ptr_cast(Base1 *ptr) {
 // LLVM-NEXT:   br i1 %[[SRC_IS_NULL]], label %[[LABEL_END:.*]], label %[[LABEL_NOTNULL:.*]]
 //      LLVM: [[LABEL_NOTNULL]]:
 // LLVM-NEXT:   %[[VPTR:.*]] = load ptr, ptr %[[SRC]], align 8
-// LLVM-NEXT:   %[[SUCCESS:.*]] = icmp eq ptr %[[VPTR]], getelementptr inbounds nuw (i8, ptr @_ZTV7Derived, i64 16)
+// LLVM-NEXT:   %[[SUCCESS:.*]] = icmp eq ptr %[[VPTR]], getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16)
 // LLVM-NEXT:   %[[EXACT_RESULT:.*]] = select i1 %[[SUCCESS]], ptr %[[SRC]], ptr null
 // LLVM-NEXT:   br label %[[LABEL_END]]
 //      LLVM: [[LABEL_END]]:
@@ -92,7 +92,7 @@ Derived &ref_cast(Base1 &ref) {
 
 //      LLVM: define{{.*}} ptr @_Z8ref_castR5Base1(ptr{{.*}} %[[SRC:.*]])
 // LLVM-NEXT:   %[[VPTR:.*]] = load ptr, ptr %[[SRC]], align 8
-// LLVM-NEXT:   %[[OK:.*]] = icmp eq ptr %[[VPTR]], getelementptr inbounds nuw (i8, ptr @_ZTV7Derived, i64 16)
+// LLVM-NEXT:   %[[OK:.*]] = icmp eq ptr %[[VPTR]], getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV7Derived, i64 16)
 // LLVM-NEXT:   br i1 %[[OK]], label %[[LABEL_OK:.*]], label %[[LABEL_FAIL:.*]]
 //      LLVM: [[LABEL_FAIL]]:
 // LLVM-NEXT:   tail call void @__cxa_bad_cast()
@@ -151,7 +151,7 @@ B *offset_cast(A *a) {
 // LLVM-NEXT:   br i1 %[[SRC_IS_NULL]], label %[[LABEL_END:.*]], label %[[LABEL_NOTNULL:.*]]
 //      LLVM: [[LABEL_NOTNULL]]:
 // LLVM-NEXT:   %[[VTABLE:.*]] = load ptr, ptr %[[SRC]]
-// LLVM-NEXT:   %[[VTABLE_CHECK:.*]] = icmp eq ptr %[[VTABLE]], getelementptr inbounds nuw (i8, ptr @_ZTV1B, i64 48)
+// LLVM-NEXT:   %[[VTABLE_CHECK:.*]] = icmp eq ptr %[[VTABLE]], getelementptr inbounds nuw inrange(-16, 16) (i8, ptr @_ZTV1B, i64 48)
 // LLVM-NEXT:   %[[SRC_OFFSET:.*]] = getelementptr inbounds i8, ptr %[[SRC]], i64 -8
 // LLVM-NEXT:   %[[EXACT_RESULT:.*]] = select i1 %[[VTABLE_CHECK]], ptr %[[SRC_OFFSET]], ptr null
 // LLVM-NEXT:   br label %[[LABEL_END]]

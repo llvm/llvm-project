@@ -248,7 +248,8 @@ def fir_LenType : FIR_Type<"Len", "len"> {
   }];
 }
 
-def fir_LogicalType : FIR_Type<"Logical", "logical"> {
+def fir_LogicalType : FIR_Type<"Logical", "logical",
+    [MemRefElementTypeInterface]> {
   let summary = "FIR logical type";
 
   let description = [{

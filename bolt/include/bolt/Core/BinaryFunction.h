@@ -55,6 +55,7 @@
 #include <iterator>
 #include <limits>
 #include <optional>
+#include <stack>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -158,6 +159,24 @@ public:
   void setInitialRAState(bool State) { InitialRAState = State; }
   bool getInitialRAState() { return InitialRAState; }
 
+  /// std::stack<bool> allocates heap memory even when it's empty, because it
+  /// uses std::deque as the underlying container type by default. To avoid
+  /// that, we use SmallVector instead as the underlying container.
+  using RAStateStackType = std::stack<bool, SmallVector<bool, 8>>;
+
+  void pushInitialRAStateStack() { InitialRAStateStack.push(InitialRAState); }
+
+  void popInitialRAStateStack() {
+    assert(!InitialRAStateStack.empty() &&
+           "trying to pop empty RA state stack");
+    InitialRAState = InitialRAStateStack.top();
+    InitialRAStateStack.pop();
+  }
+
+  const RAStateStackType &getInitialRAStateStack() {
+    return InitialRAStateStack;
+  }
+
   /// Struct for tracking exception handling ranges.
   struct CallSite {
     const MCSymbol *Start;
@@ -235,6 +254,7 @@ private:
   /// .cfi-negate-ra-state rewriting passes on a function or not.
   bool HadNegateRAState{false};
   bool InitialRAState{false};
+  RAStateStackType InitialRAStateStack;
 
   /// A list of symbols associated with the function entry point.
   ///
@@ -533,6 +553,9 @@ private:
 
   /// Map labels to corresponding basic blocks.
   DenseMap<const MCSymbol *, BinaryBasicBlock *> LabelToBB;
+
+  /// Unconditional branches created by createUncondBranch(), by target.
+  DenseMap<const MCSymbol *, MCInst> UncondBranches;
 
   using BranchListType = SmallVector<std::pair<uint32_t, uint32_t>, 0>;
   BranchListType TakenBranches;   /// All local taken branches.
@@ -839,6 +862,7 @@ private:
     clearList(LSDATypeAddressTable);
 
     clearList(LabelToBB);
+    clearList(UncondBranches);
 
     if (!isMultiEntry())
       clearList(Labels);
@@ -1628,6 +1652,17 @@ public:
     return BB;
   }
 
+  /// Return an unconditional branch to \p Target. Reuses a previously created
+  /// branch to avoid locking the shared MCContext.
+  MCInst createUncondBranch(const MCSymbol *Target) {
+    auto [It, Inserted] = UncondBranches.try_emplace(Target);
+    if (Inserted) {
+      std::unique_lock<llvm::sys::RWMutex> Lock(BC.CtxMutex);
+      BC.MIB->createUncondBranch(It->second, Target, BC.Ctx.get());
+    }
+    return It->second;
+  }
+
   /// Create a new basic block with an optional \p Label and add it to the list
   /// of basic blocks of this function.
   BinaryBasicBlock *addBasicBlock(MCSymbol *Label = nullptr) {
@@ -1783,83 +1818,68 @@ public:
 
   void setHasInferredProfile(bool Inferred) { HasInferredProfile = Inferred; }
 
-  /// Find corrected offset the same way addCFIInstruction does it to skip NOPs.
-  std::optional<uint64_t> getCorrectedCFIOffset(uint64_t Offset) {
+  InstrMapType::iterator getCFIInstructionInsertionPoint(uint64_t Offset) {
     assert(!Instructions.empty());
     auto I = Instructions.lower_bound(Offset);
+    // Offset can point to the end of the function if there are trailing CFIs
+    // after the last instruction. These don't affect unwinding, but compilers
+    // can still generate them sometimes.
     if (Offset == getSize()) {
       assert(I == Instructions.end() && "unexpected iterator value");
-      // Sometimes compiler issues restore_state after all instructions
-      // in the function (even after nop).
-      --I;
-      Offset = I->first;
+    } else {
+      assert(I != Instructions.end() && I->first == Offset &&
+             "CFI pointing to unknown instruction");
     }
-    assert(I->first == Offset && "CFI pointing to unknown instruction");
-    if (I == Instructions.begin())
-      return {};
-
-    --I;
-    while (I != Instructions.begin() && BC.MIB->isNoop(I->second)) {
-      Offset = I->first;
-      --I;
-    }
-    return Offset;
-  }
-
-  void setInstModifiesRAState(uint8_t CFIOpcode, uint64_t Offset) {
-    std::optional<uint64_t> CorrectedOffset = getCorrectedCFIOffset(Offset);
-    if (CorrectedOffset) {
-      auto I = Instructions.lower_bound(*CorrectedOffset);
-      I--;
-
-      switch (CFIOpcode) {
-      case dwarf::DW_CFA_AARCH64_negate_ra_state:
-        BC.MIB->setNegateRAState(I->second);
-        break;
-      case dwarf::DW_CFA_remember_state:
-        BC.MIB->setRememberState(I->second);
-        break;
-      case dwarf::DW_CFA_restore_state:
-        BC.MIB->setRestoreState(I->second);
-        break;
-      default:
-        assert(0 && "CFI Opcode not covered by function");
-      }
-    }
-  }
-
-  void addCFIInstruction(uint64_t Offset, MCCFIInstruction &&Inst) {
-    assert(!Instructions.empty());
 
     // Fix CFI instructions skipping NOPs. We need to fix this because changing
-    // CFI state after a NOP, besides being wrong and inaccurate,  makes it
+    // CFI state after a NOP, besides being wrong and inaccurate, makes it
     // harder for us to recover this information, since we can create empty BBs
     // with NOPs and then reorder it away.
     // We fix this by moving the CFI instruction just before any NOPs.
-    auto I = Instructions.lower_bound(Offset);
-    if (Offset == getSize()) {
-      assert(I == Instructions.end() && "unexpected iterator value");
-      // Sometimes compiler issues restore_state after all instructions
-      // in the function (even after nop).
+    while (I != Instructions.begin() && BC.MIB->isNoop(std::prev(I)->second))
       --I;
-      Offset = I->first;
+    return I;
+  }
+
+  bool setInstModifiesRAState(uint8_t CFIOpcode, uint64_t Offset) {
+    auto I = getCFIInstructionInsertionPoint(Offset);
+    // We can't annotate any instructions if there isn't a non-NOP instruction
+    // before Offset.
+    if (I == Instructions.begin())
+      return false;
+    --I;
+
+    switch (CFIOpcode) {
+    case dwarf::DW_CFA_AARCH64_negate_ra_state:
+      BC.MIB->setNegateRAState(I->second);
+      break;
+    case dwarf::DW_CFA_remember_state:
+      BC.MIB->setRememberState(I->second);
+      break;
+    case dwarf::DW_CFA_restore_state:
+      BC.MIB->setRestoreState(I->second);
+      break;
+    default:
+      assert(0 && "CFI Opcode not covered by function");
     }
-    assert(I->first == Offset && "CFI pointing to unknown instruction");
+    return true;
+  }
+
+  void addCFIInstruction(uint64_t Offset, MCCFIInstruction &&Inst) {
+    auto I = getCFIInstructionInsertionPoint(Offset);
+
     // When dealing with RememberState, we place this CFI in FrameInstructions.
     // We want to ensure RememberState and RestoreState CFIs are in the same
     // list in order to properly populate the StateStack.
     if (I == Instructions.begin() &&
-        Inst.getOperation() != MCCFIInstruction::OpRememberState) {
+        Inst.getOperation() != MCCFIInstruction::OpRememberState &&
+        FrameInstructions.empty()) {
       CIEFrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
       return;
     }
 
-    --I;
-    while (I != Instructions.begin() && BC.MIB->isNoop(I->second)) {
-      Offset = I->first;
-      --I;
-    }
-    OffsetToCFI.emplace(Offset, FrameInstructions.size());
+    uint64_t InsertOffset = I == Instructions.end() ? getSize() : I->first;
+    OffsetToCFI.emplace(InsertOffset, FrameInstructions.size());
     FrameInstructions.emplace_back(std::forward<MCCFIInstruction>(Inst));
   }
 

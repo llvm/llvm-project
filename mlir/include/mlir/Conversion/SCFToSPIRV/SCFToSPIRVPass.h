@@ -17,13 +17,14 @@
 
 namespace mlir {
 class ModuleOp;
+} // namespace mlir
 
 #define GEN_PASS_DECL_SCFTOSPIRV
 #include "mlir/Conversion/Passes.h.inc"
 
+namespace mlir {
 /// Creates a pass to convert SCF ops into SPIR-V ops.
 std::unique_ptr<OperationPass<>> createConvertSCFToSPIRVPass();
-
 } // namespace mlir
 
 #endif // MLIR_CONVERSION_SCFTOSPIRV_SCFTOSPIRVPASS_H

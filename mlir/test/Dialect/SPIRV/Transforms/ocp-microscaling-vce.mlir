@@ -57,6 +57,22 @@ spirv.module Logical GLSL450 attributes {
 
 // -----
 
+// CHECK: requires #spirv.vce<v1.0, [{{.*}}Float6EXT{{.*}}Float4EXT{{.*}}Float8UnsignedE8M0EXT{{.*}}MXInt8EXT{{.*}}BitcastExtractEXT{{.*}}], [{{.*}}SPV_EXT_float8{{.*}}SPV_EXT_ocp_microscaling_types{{.*}}]>
+spirv.module Logical GLSL450 attributes {
+  spirv.target_env = #spirv.target_env<
+    #spirv.vce<v1.0, [Shader, Float4EXT, Float6EXT, Float8UnsignedE8M0EXT, MXInt8EXT, BitcastExtractEXT],
+                [SPV_EXT_float8, SPV_EXT_ocp_microscaling_types]>,
+    #spirv.resource_limits<>>
+} {
+  spirv.func @types(%base: i32, %offset: i32, %f6: f6E2M3FN,
+                    %scale: f8E8M0FNU, %mx: mxi8) -> f4E2M1FN "None" {
+    %result = spirv.BitcastExtractEXT %base, %offset : i32, i32 to f4E2M1FN
+    spirv.ReturnValue %result : f4E2M1FN
+  }
+}
+
+// -----
+
 // BitcastExtractEXT requires SPV_EXT_float8 even when no float8 type is used.
 // CHECK: requires #spirv.vce<v1.0, [{{[^]]*}}BitcastExtractEXT{{[^]]*}}], [SPV_EXT_ocp_microscaling_types, SPV_EXT_float8]>
 spirv.module Logical GLSL450 attributes {

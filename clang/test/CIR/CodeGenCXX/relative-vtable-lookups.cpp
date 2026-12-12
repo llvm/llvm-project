@@ -65,9 +65,11 @@ const std::type_info &get_typeid(A &r) { return typeid(r); }
 // CIR-BEFORE-LABEL: cir.func {{.*}} @_Z10get_typeidR1A
 // CIR-BEFORE:         cir.vtable.get_type_info %{{.*}} : !cir.vptr -> !cir.ptr<!rec_std3A3Atype_info>
 // CIR-AFTER-LABEL: cir.func {{.*}} @_Z10get_typeidR1A
-// CIR-AFTER:         cir.vtable.get_entry %{{.*}}[-1] : !cir.vptr -> !cir.ptr<!rec_std3A3Atype_info>
+// CIR-AFTER:         %[[PROXY:.*]] = cir.vtable.get_entry %{{.*}}[-1] : !cir.vptr -> !cir.ptr<!cir.ptr<!rec_std3A3Atype_info>>
+// CIR-AFTER:         cir.load align(8) %[[PROXY]] : !cir.ptr<!cir.ptr<!rec_std3A3Atype_info>>, !cir.ptr<!rec_std3A3Atype_info>
 // LLVM-LABEL: define {{.*}} @_Z10get_typeidR1A
-// LLVM:         call ptr @llvm.load.relative.i32(ptr %{{.*}}, i32 -4)
+// LLVM:         %[[PROXY:.*]] = call ptr @llvm.load.relative.i32(ptr %{{.*}}, i32 -4)
+// LLVM:         load ptr, ptr %[[PROXY]], align 8
 
 // The offset of a virtual base is a plain 32-bit integer, not a relative
 // reference. Classic codegen indexes with the 32-bit offset, while CIR extends

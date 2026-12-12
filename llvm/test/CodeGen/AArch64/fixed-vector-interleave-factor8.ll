@@ -4,31 +4,551 @@
 
 ; Interleave tests
 
+define void @interleave_f8_v64_i8_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, ptr noalias align 8 %plane6, ptr noalias align 8 %plane7, i64 %n) #0 {
+; NEON-LABEL: interleave_f8_v64_i8_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x9, .LCPI0_0
+; NEON-NEXT:    ldp x8, x10, [sp]
+; NEON-NEXT:    ldr q0, [x9, :lo12:.LCPI0_0]
+; NEON-NEXT:    adrp x9, .LCPI0_1
+; NEON-NEXT:    adrp x11, .LCPI0_2
+; NEON-NEXT:    adrp x12, .LCPI0_3
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI0_1]
+; NEON-NEXT:    ldr q2, [x11, :lo12:.LCPI0_2]
+; NEON-NEXT:    ldr q3, [x12, :lo12:.LCPI0_3]
+; NEON-NEXT:    and x9, x10, #0xfffffffffffffff8
+; NEON-NEXT:  .LBB0_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldr d4, [x1], #8
+; NEON-NEXT:    subs x9, x9, #8
+; NEON-NEXT:    ldr d5, [x3], #8
+; NEON-NEXT:    ldr d6, [x5], #8
+; NEON-NEXT:    ldr d16, [x8], #8
+; NEON-NEXT:    ldr d7, [x7], #8
+; NEON-NEXT:    mov v7.d[1], v16.d[0]
+; NEON-NEXT:    ldr d16, [x6], #8
+; NEON-NEXT:    mov v6.d[1], v16.d[0]
+; NEON-NEXT:    ldr d16, [x4], #8
+; NEON-NEXT:    mov v5.d[1], v16.d[0]
+; NEON-NEXT:    ldr d16, [x2], #8
+; NEON-NEXT:    mov v4.d[1], v16.d[0]
+; NEON-NEXT:    tbl v16.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v3.16b
+; NEON-NEXT:    tbl v17.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v2.16b
+; NEON-NEXT:    tbl v18.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v1.16b
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v0.16b
+; NEON-NEXT:    stp q17, q16, [x0, #32]
+; NEON-NEXT:    stp q4, q18, [x0], #64
+; NEON-NEXT:    b.ne .LBB0_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: interleave_f8_v64_i8_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    str d14, [sp, #-64]! // 8-byte Folded Spill
+; SVE-NEXT:    stp d13, d12, [sp, #16] // 16-byte Folded Spill
+; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
+; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
+; SVE-NEXT:    .cfi_def_cfa_offset 64
+; SVE-NEXT:    .cfi_offset b8, -8
+; SVE-NEXT:    .cfi_offset b9, -16
+; SVE-NEXT:    .cfi_offset b10, -24
+; SVE-NEXT:    .cfi_offset b11, -32
+; SVE-NEXT:    .cfi_offset b12, -40
+; SVE-NEXT:    .cfi_offset b13, -48
+; SVE-NEXT:    .cfi_offset b14, -64
+; SVE-NEXT:    ldp x8, x9, [sp, #64]
+; SVE-NEXT:    ptrue p0.b, vl8
+; SVE-NEXT:    and x9, x9, #0xfffffffffffffff8
+; SVE-NEXT:  .LBB0_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldr d0, [x4]
+; SVE-NEXT:    ldr d2, [x8]
+; SVE-NEXT:    subs x9, x9, #8
+; SVE-NEXT:    ldr d3, [x2]
+; SVE-NEXT:    ldr d4, [x6]
+; SVE-NEXT:    add x8, x8, #8
+; SVE-NEXT:    mov z1.b, z2.b[7]
+; SVE-NEXT:    mov z5.b, z0.b[7]
+; SVE-NEXT:    mov z6.b, z2.b[6]
+; SVE-NEXT:    mov z7.b, z0.b[6]
+; SVE-NEXT:    mov z16.b, z2.b[5]
+; SVE-NEXT:    mov z17.b, z0.b[5]
+; SVE-NEXT:    mov z18.b, z2.b[4]
+; SVE-NEXT:    mov z19.b, z0.b[4]
+; SVE-NEXT:    mov z20.b, z4.b[5]
+; SVE-NEXT:    zip1 z1.b, z5.b, z1.b
+; SVE-NEXT:    mov z21.b, z3.b[5]
+; SVE-NEXT:    mov z22.b, z4.b[4]
+; SVE-NEXT:    zip1 z5.b, z7.b, z6.b
+; SVE-NEXT:    zip1 z6.b, z17.b, z16.b
+; SVE-NEXT:    add x6, x6, #8
+; SVE-NEXT:    zip1 z7.b, z19.b, z18.b
+; SVE-NEXT:    mov z16.b, z4.b[7]
+; SVE-NEXT:    add x4, x4, #8
+; SVE-NEXT:    mov z17.b, z3.b[7]
+; SVE-NEXT:    mov z18.b, z4.b[6]
+; SVE-NEXT:    add x2, x2, #8
+; SVE-NEXT:    mov z19.b, z3.b[6]
+; SVE-NEXT:    mov z23.b, z3.b[4]
+; SVE-NEXT:    zip1 z1.h, z5.h, z1.h
+; SVE-NEXT:    zip1 z5.h, z7.h, z6.h
+; SVE-NEXT:    ldr d6, [x1]
+; SVE-NEXT:    ldr d7, [x7]
+; SVE-NEXT:    zip1 z24.b, z17.b, z16.b
+; SVE-NEXT:    ldr d16, [x3]
+; SVE-NEXT:    ldr d17, [x5]
+; SVE-NEXT:    zip1 z18.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z19.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z20.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z1.s, z5.s, z1.s
+; SVE-NEXT:    mov z21.b, z7.b[6]
+; SVE-NEXT:    add x7, x7, #8
+; SVE-NEXT:    mov z22.b, z16.b[6]
+; SVE-NEXT:    mov z23.b, z7.b[5]
+; SVE-NEXT:    add x5, x5, #8
+; SVE-NEXT:    zip1 z5.h, z18.h, z24.h
+; SVE-NEXT:    zip1 z18.h, z20.h, z19.h
+; SVE-NEXT:    add x3, x3, #8
+; SVE-NEXT:    mov z19.b, z7.b[7]
+; SVE-NEXT:    mov z20.b, z16.b[7]
+; SVE-NEXT:    add x1, x1, #8
+; SVE-NEXT:    mov z24.b, z16.b[5]
+; SVE-NEXT:    mov z25.b, z7.b[4]
+; SVE-NEXT:    mov z26.b, z16.b[4]
+; SVE-NEXT:    mov z27.b, z17.b[7]
+; SVE-NEXT:    mov z28.b, z6.b[7]
+; SVE-NEXT:    mov z29.b, z17.b[6]
+; SVE-NEXT:    mov z30.b, z6.b[6]
+; SVE-NEXT:    mov z31.b, z17.b[5]
+; SVE-NEXT:    mov z8.b, z6.b[5]
+; SVE-NEXT:    mov z9.b, z17.b[4]
+; SVE-NEXT:    mov z10.b, z6.b[4]
+; SVE-NEXT:    zip1 z5.s, z18.s, z5.s
+; SVE-NEXT:    zip1 z18.b, z20.b, z19.b
+; SVE-NEXT:    zip1 z19.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z20.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z21.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z22.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z23.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z24.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z25.b, z10.b, z9.b
+; SVE-NEXT:    mov z26.b, z1.b[7]
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    mov z27.b, z5.b[7]
+; SVE-NEXT:    mov z28.b, z1.b[4]
+; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z21.h, z23.h, z22.h
+; SVE-NEXT:    mov z20.b, z1.b[6]
+; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
+; SVE-NEXT:    mov z23.b, z5.b[6]
+; SVE-NEXT:    mov z24.b, z1.b[5]
+; SVE-NEXT:    mov z25.b, z5.b[5]
+; SVE-NEXT:    mov z29.b, z5.b[4]
+; SVE-NEXT:    zip1 z3.b, z3.b, z4.b
+; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z7.b, z16.b, z7.b
+; SVE-NEXT:    zip1 z6.b, z6.b, z17.b
+; SVE-NEXT:    zip1 z19.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z21.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z20.b, z23.b, z20.b
+; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z23.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z28.b, z0.b, z2.b
+; SVE-NEXT:    mov z24.b, z18.b[7]
+; SVE-NEXT:    mov z26.b, z18.b[6]
+; SVE-NEXT:    mov z16.b, z3.b[7]
+; SVE-NEXT:    mov z25.b, z19.b[7]
+; SVE-NEXT:    mov z27.b, z19.b[6]
+; SVE-NEXT:    zip1 z20.h, z20.h, z21.h
+; SVE-NEXT:    zip1 z21.h, z23.h, z22.h
+; SVE-NEXT:    mov z17.b, z28.b[6]
+; SVE-NEXT:    mov z29.b, z6.b[7]
+; SVE-NEXT:    mov z30.b, z7.b[6]
+; SVE-NEXT:    mov z31.b, z6.b[6]
+; SVE-NEXT:    mov z8.b, z7.b[5]
+; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z23.b, z27.b, z26.b
+; SVE-NEXT:    mov z24.b, z18.b[5]
+; SVE-NEXT:    mov z25.b, z19.b[5]
+; SVE-NEXT:    mov z26.b, z18.b[4]
+; SVE-NEXT:    mov z27.b, z19.b[4]
+; SVE-NEXT:    zip1 z0.s, z21.s, z20.s
+; SVE-NEXT:    mov z21.b, z28.b[7]
+; SVE-NEXT:    mov z9.b, z6.b[5]
+; SVE-NEXT:    zip1 z2.h, z23.h, z22.h
+; SVE-NEXT:    mov z22.b, z3.b[6]
+; SVE-NEXT:    mov z23.b, z28.b[5]
+; SVE-NEXT:    zip1 z4.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z20.b, z27.b, z26.b
+; SVE-NEXT:    mov z24.b, z3.b[5]
+; SVE-NEXT:    mov z25.b, z28.b[4]
+; SVE-NEXT:    mov z26.b, z3.b[4]
+; SVE-NEXT:    mov z27.b, z7.b[7]
+; SVE-NEXT:    mov z10.b, z7.b[4]
+; SVE-NEXT:    mov z11.b, z6.b[4]
+; SVE-NEXT:    zip1 z16.b, z16.b, z21.b
+; SVE-NEXT:    zip1 z4.h, z20.h, z4.h
+; SVE-NEXT:    zip1 z17.b, z22.b, z17.b
+; SVE-NEXT:    zip1 z20.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z21.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z22.b, z29.b, z27.b
+; SVE-NEXT:    zip1 z23.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z24.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z25.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z1.b, z5.b, z1.b
+; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    mov z4.b, z0.b[7]
+; SVE-NEXT:    zip1 z17.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z20.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z5.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z21.h, z25.h, z24.h
+; SVE-NEXT:    mov z18.b, z0.b[6]
+; SVE-NEXT:    mov z23.b, z0.b[5]
+; SVE-NEXT:    mov z22.b, z2.b[7]
+; SVE-NEXT:    mov z19.b, z2.b[6]
+; SVE-NEXT:    mov z24.b, z2.b[5]
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z3.b, z3.b, z28.b
+; SVE-NEXT:    zip1 z6.b, z6.b, z7.b
+; SVE-NEXT:    zip1 z17.s, z21.s, z20.s
+; SVE-NEXT:    mov z20.b, z1.b[7]
+; SVE-NEXT:    mov z21.b, z5.b[7]
+; SVE-NEXT:    zip1 z4.b, z22.b, z4.b
+; SVE-NEXT:    zip1 z18.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
+; SVE-NEXT:    mov z22.b, z16.b[7]
+; SVE-NEXT:    mov z29.b, z3.b[7]
+; SVE-NEXT:    mov z30.b, z6.b[7]
+; SVE-NEXT:    mov z23.b, z17.b[7]
+; SVE-NEXT:    mov z31.b, z3.b[6]
+; SVE-NEXT:    mov z8.b, z6.b[6]
+; SVE-NEXT:    mov z9.b, z3.b[5]
+; SVE-NEXT:    mov z10.b, z6.b[5]
+; SVE-NEXT:    mov z12.b, z3.b[4]
+; SVE-NEXT:    mov z13.b, z6.b[4]
+; SVE-NEXT:    zip1 z20.b, z21.b, z20.b
+; SVE-NEXT:    mov z21.b, z1.b[6]
+; SVE-NEXT:    mov z24.b, z5.b[6]
+; SVE-NEXT:    mov z25.b, z1.b[5]
+; SVE-NEXT:    mov z7.b, z5.b[5]
+; SVE-NEXT:    mov z26.b, z1.b[4]
+; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
+; SVE-NEXT:    mov z23.b, z16.b[6]
+; SVE-NEXT:    mov z27.b, z17.b[6]
+; SVE-NEXT:    mov z28.b, z16.b[5]
+; SVE-NEXT:    mov z11.b, z17.b[5]
+; SVE-NEXT:    mov z14.b, z16.b[4]
+; SVE-NEXT:    zip1 z29.b, z30.b, z29.b
+; SVE-NEXT:    mov z30.b, z17.b[4]
+; SVE-NEXT:    zip1 z31.b, z8.b, z31.b
+; SVE-NEXT:    mov z8.b, z5.b[4]
+; SVE-NEXT:    zip1 z9.b, z10.b, z9.b
+; SVE-NEXT:    mov z10.b, z0.b[4]
+; SVE-NEXT:    zip1 z12.b, z13.b, z12.b
+; SVE-NEXT:    mov z13.b, z2.b[4]
+; SVE-NEXT:    zip1 z23.b, z27.b, z23.b
+; SVE-NEXT:    zip1 z27.b, z11.b, z28.b
+; SVE-NEXT:    zip1 z28.b, z30.b, z14.b
+; SVE-NEXT:    zip1 z21.b, z24.b, z21.b
+; SVE-NEXT:    zip1 z7.b, z7.b, z25.b
+; SVE-NEXT:    zip1 z24.b, z8.b, z26.b
+; SVE-NEXT:    zip1 z25.b, z13.b, z10.b
+; SVE-NEXT:    zip1 z26.h, z31.h, z29.h
+; SVE-NEXT:    zip1 z29.h, z12.h, z9.h
+; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z23.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z4.h, z18.h, z4.h
+; SVE-NEXT:    zip1 z18.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z7.h, z24.h, z7.h
+; SVE-NEXT:    zip1 z3.b, z6.b, z3.b
+; SVE-NEXT:    zip1 z19.h, z25.h, z19.h
+; SVE-NEXT:    zip1 z20.s, z29.s, z26.s
+; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z6.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z1.b, z5.b, z1.b
+; SVE-NEXT:    zip1 z0.b, z2.b, z0.b
+; SVE-NEXT:    zip1 z7.s, z7.s, z18.s
+; SVE-NEXT:    zip1 z4.s, z19.s, z4.s
+; SVE-NEXT:    splice z3.b, p0, z3.b, z20.b
+; SVE-NEXT:    splice z16.b, p0, z16.b, z6.b
+; SVE-NEXT:    splice z1.b, p0, z1.b, z7.b
+; SVE-NEXT:    splice z0.b, p0, z0.b, z4.b
+; SVE-NEXT:    stp q3, q16, [x0]
+; SVE-NEXT:    stp q1, q0, [x0, #32]
+; SVE-NEXT:    add x0, x0, #64
+; SVE-NEXT:    b.ne .LBB0_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
+; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
+; SVE-NEXT:    ldp d13, d12, [sp, #16] // 16-byte Folded Reload
+; SVE-NEXT:    ldr d14, [sp], #64 // 8-byte Folded Reload
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 7
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = shl nuw i64 %index, 3
+  %2 = getelementptr inbounds i8, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i8, ptr %plane0, i64 %index
+  %wide.load = load <8 x i8>, ptr %3, align 8
+  %4 = getelementptr inbounds i8, ptr %plane1, i64 %index
+  %wide.load1 = load <8 x i8>, ptr %4, align 8
+  %5 = getelementptr inbounds i8, ptr %plane2, i64 %index
+  %wide.load2 = load <8 x i8>, ptr %5, align 8
+  %6 = getelementptr inbounds i8, ptr %plane3, i64 %index
+  %wide.load3 = load <8 x i8>, ptr %6, align 8
+  %7 = getelementptr inbounds i8, ptr %plane4, i64 %index
+  %wide.load4 = load <8 x i8>, ptr %7, align 8
+  %8 = getelementptr inbounds i8, ptr %plane5, i64 %index
+  %wide.load5 = load <8 x i8>, ptr %8, align 8
+  %9 = getelementptr inbounds i8, ptr %plane6, i64 %index
+  %wide.load6 = load <8 x i8>, ptr %9, align 8
+  %10 = getelementptr inbounds i8, ptr %plane7, i64 %index
+  %wide.load7 = load <8 x i8>, ptr %10, align 8
+  %interleaved.vec = call <64 x i8> @llvm.vector.interleave8.v64i8(<8 x i8> %wide.load, <8 x i8> %wide.load1, <8 x i8> %wide.load2, <8 x i8> %wide.load3, <8 x i8> %wide.load4, <8 x i8> %wide.load5, <8 x i8> %wide.load6, <8 x i8> %wide.load7)
+  store <64 x i8> %interleaved.vec, ptr %2, align 8
+  %index.next = add nuw i64 %index, 8
+  %11 = icmp eq i64 %index.next, %n.vec
+  br i1 %11, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
+define void @interleave_f8_v64_i16_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, ptr noalias align 8 %plane6, ptr noalias align 8 %plane7, i64 %n) #0 {
+; NEON-LABEL: interleave_f8_v64_i16_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x9, .LCPI1_0
+; NEON-NEXT:    ldp x8, x10, [sp]
+; NEON-NEXT:    ldr q0, [x9, :lo12:.LCPI1_0]
+; NEON-NEXT:    adrp x9, .LCPI1_1
+; NEON-NEXT:    adrp x11, .LCPI1_2
+; NEON-NEXT:    adrp x12, .LCPI1_3
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI1_1]
+; NEON-NEXT:    ldr q2, [x11, :lo12:.LCPI1_2]
+; NEON-NEXT:    ldr q3, [x12, :lo12:.LCPI1_3]
+; NEON-NEXT:    and x9, x10, #0xfffffffffffffffc
+; NEON-NEXT:  .LBB1_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldr d4, [x1], #8
+; NEON-NEXT:    subs x9, x9, #4
+; NEON-NEXT:    ldr d5, [x3], #8
+; NEON-NEXT:    ldr d6, [x5], #8
+; NEON-NEXT:    ldr d16, [x8], #8
+; NEON-NEXT:    ldr d7, [x7], #8
+; NEON-NEXT:    mov v7.d[1], v16.d[0]
+; NEON-NEXT:    ldr d16, [x6], #8
+; NEON-NEXT:    mov v6.d[1], v16.d[0]
+; NEON-NEXT:    ldr d16, [x4], #8
+; NEON-NEXT:    mov v5.d[1], v16.d[0]
+; NEON-NEXT:    ldr d16, [x2], #8
+; NEON-NEXT:    mov v4.d[1], v16.d[0]
+; NEON-NEXT:    tbl v16.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v3.16b
+; NEON-NEXT:    tbl v17.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v2.16b
+; NEON-NEXT:    tbl v18.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v1.16b
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v0.16b
+; NEON-NEXT:    stp q17, q16, [x0, #32]
+; NEON-NEXT:    stp q4, q18, [x0], #64
+; NEON-NEXT:    b.ne .LBB1_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: interleave_f8_v64_i16_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    ldp x8, x9, [sp]
+; SVE-NEXT:    ptrue p0.h, vl4
+; SVE-NEXT:    and x9, x9, #0xfffffffffffffffc
+; SVE-NEXT:  .LBB1_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldr d0, [x4]
+; SVE-NEXT:    ldr d1, [x8]
+; SVE-NEXT:    subs x9, x9, #4
+; SVE-NEXT:    ldr d2, [x6]
+; SVE-NEXT:    ldr d5, [x2]
+; SVE-NEXT:    add x8, x8, #8
+; SVE-NEXT:    ldr d18, [x3]
+; SVE-NEXT:    ldr d19, [x7]
+; SVE-NEXT:    mov z3.h, z1.h[3]
+; SVE-NEXT:    ldr d22, [x5], #8
+; SVE-NEXT:    mov z4.h, z0.h[3]
+; SVE-NEXT:    ldr d25, [x1], #8
+; SVE-NEXT:    mov z6.h, z1.h[2]
+; SVE-NEXT:    mov z7.h, z0.h[2]
+; SVE-NEXT:    mov z16.h, z2.h[3]
+; SVE-NEXT:    mov z17.h, z5.h[3]
+; SVE-NEXT:    mov z20.h, z2.h[2]
+; SVE-NEXT:    mov z21.h, z5.h[2]
+; SVE-NEXT:    mov z23.h, z19.h[3]
+; SVE-NEXT:    mov z24.h, z18.h[3]
+; SVE-NEXT:    mov z26.h, z19.h[2]
+; SVE-NEXT:    mov z27.h, z18.h[2]
+; SVE-NEXT:    mov z28.h, z22.h[3]
+; SVE-NEXT:    mov z29.h, z25.h[3]
+; SVE-NEXT:    mov z30.h, z22.h[2]
+; SVE-NEXT:    mov z31.h, z25.h[2]
+; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
+; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z7.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z16.h, z24.h, z23.h
+; SVE-NEXT:    zip1 z17.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z20.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
+; SVE-NEXT:    zip1 z21.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
+; SVE-NEXT:    add x7, x7, #8
+; SVE-NEXT:    zip1 z4.s, z7.s, z6.s
+; SVE-NEXT:    zip1 z1.h, z5.h, z2.h
+; SVE-NEXT:    add x6, x6, #8
+; SVE-NEXT:    zip1 z6.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z5.h, z18.h, z19.h
+; SVE-NEXT:    add x4, x4, #8
+; SVE-NEXT:    zip1 z7.s, z21.s, z20.s
+; SVE-NEXT:    mov z16.h, z3.h[3]
+; SVE-NEXT:    add x3, x3, #8
+; SVE-NEXT:    mov z17.h, z4.h[3]
+; SVE-NEXT:    mov z20.h, z3.h[2]
+; SVE-NEXT:    add x2, x2, #8
+; SVE-NEXT:    mov z21.h, z4.h[2]
+; SVE-NEXT:    mov z23.h, z6.h[3]
+; SVE-NEXT:    mov z26.h, z6.h[2]
+; SVE-NEXT:    mov z24.h, z7.h[3]
+; SVE-NEXT:    mov z27.h, z7.h[2]
+; SVE-NEXT:    zip1 z18.h, z25.h, z22.h
+; SVE-NEXT:    zip1 z2.h, z17.h, z16.h
+; SVE-NEXT:    mov z22.h, z0.h[2]
+; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
+; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
+; SVE-NEXT:    mov z20.h, z0.h[3]
+; SVE-NEXT:    mov z21.h, z1.h[3]
+; SVE-NEXT:    zip1 z17.h, z24.h, z23.h
+; SVE-NEXT:    zip1 z19.h, z27.h, z26.h
+; SVE-NEXT:    mov z23.h, z1.h[2]
+; SVE-NEXT:    mov z24.h, z5.h[3]
+; SVE-NEXT:    mov z25.h, z18.h[3]
+; SVE-NEXT:    mov z26.h, z5.h[2]
+; SVE-NEXT:    mov z27.h, z18.h[2]
+; SVE-NEXT:    zip1 z2.s, z16.s, z2.s
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    zip1 z16.s, z19.s, z17.s
+; SVE-NEXT:    zip1 z17.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z20.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z1.h, z18.h, z5.h
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    zip1 z21.h, z27.h, z26.h
+; SVE-NEXT:    mov z7.h, z0.h[3]
+; SVE-NEXT:    mov z23.h, z0.h[2]
+; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
+; SVE-NEXT:    mov z22.h, z2.h[3]
+; SVE-NEXT:    mov z5.h, z16.h[3]
+; SVE-NEXT:    mov z24.h, z1.h[2]
+; SVE-NEXT:    mov z18.h, z2.h[2]
+; SVE-NEXT:    mov z19.h, z16.h[2]
+; SVE-NEXT:    zip1 z4.s, z21.s, z20.s
+; SVE-NEXT:    mov z20.h, z1.h[3]
+; SVE-NEXT:    mov z28.h, z3.h[3]
+; SVE-NEXT:    mov z21.h, z17.h[3]
+; SVE-NEXT:    mov z26.h, z17.h[2]
+; SVE-NEXT:    mov z29.h, z6.h[3]
+; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
+; SVE-NEXT:    mov z24.h, z6.h[2]
+; SVE-NEXT:    zip1 z5.h, z5.h, z22.h
+; SVE-NEXT:    mov z25.h, z4.h[3]
+; SVE-NEXT:    mov z27.h, z4.h[2]
+; SVE-NEXT:    zip1 z7.h, z20.h, z7.h
+; SVE-NEXT:    mov z20.h, z3.h[2]
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z19.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z17.h
+; SVE-NEXT:    zip1 z2.h, z16.h, z2.h
+; SVE-NEXT:    zip1 z21.h, z25.h, z21.h
+; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z7.s, z23.s, z7.s
+; SVE-NEXT:    zip1 z20.h, z24.h, z20.h
+; SVE-NEXT:    zip1 z5.s, z18.s, z5.s
+; SVE-NEXT:    zip1 z3.h, z6.h, z3.h
+; SVE-NEXT:    zip1 z1.s, z25.s, z21.s
+; SVE-NEXT:    splice z0.h, p0, z0.h, z7.h
+; SVE-NEXT:    zip1 z16.s, z20.s, z19.s
+; SVE-NEXT:    splice z2.h, p0, z2.h, z5.h
+; SVE-NEXT:    splice z4.h, p0, z4.h, z1.h
+; SVE-NEXT:    splice z3.h, p0, z3.h, z16.h
+; SVE-NEXT:    stp q0, q4, [x0]
+; SVE-NEXT:    stp q3, q2, [x0, #32]
+; SVE-NEXT:    add x0, x0, #64
+; SVE-NEXT:    b.ne .LBB1_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 3
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = shl nuw i64 %index, 3
+  %2 = getelementptr inbounds i16, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i16, ptr %plane0, i64 %index
+  %wide.load = load <4 x i16>, ptr %3, align 8
+  %4 = getelementptr inbounds i16, ptr %plane1, i64 %index
+  %wide.load1 = load <4 x i16>, ptr %4, align 8
+  %5 = getelementptr inbounds i16, ptr %plane2, i64 %index
+  %wide.load2 = load <4 x i16>, ptr %5, align 8
+  %6 = getelementptr inbounds i16, ptr %plane3, i64 %index
+  %wide.load3 = load <4 x i16>, ptr %6, align 8
+  %7 = getelementptr inbounds i16, ptr %plane4, i64 %index
+  %wide.load4 = load <4 x i16>, ptr %7, align 8
+  %8 = getelementptr inbounds i16, ptr %plane5, i64 %index
+  %wide.load5 = load <4 x i16>, ptr %8, align 8
+  %9 = getelementptr inbounds i16, ptr %plane6, i64 %index
+  %wide.load6 = load <4 x i16>, ptr %9, align 8
+  %10 = getelementptr inbounds i16, ptr %plane7, i64 %index
+  %wide.load7 = load <4 x i16>, ptr %10, align 8
+  %interleaved.vec = call <32 x i16> @llvm.vector.interleave8.v32i16(<4 x i16> %wide.load, <4 x i16> %wide.load1, <4 x i16> %wide.load2, <4 x i16> %wide.load3, <4 x i16> %wide.load4, <4 x i16> %wide.load5, <4 x i16> %wide.load6, <4 x i16> %wide.load7)
+  store <32 x i16> %interleaved.vec, ptr %2, align 8
+  %index.next = add nuw i64 %index, 4
+  %11 = icmp eq i64 %index.next, %n.vec
+  br i1 %11, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
 define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2, <8 x i8> %v3, <8 x i8> %v4, <8 x i8> %v5, <8 x i8> %v6, <8 x i8> %v7, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_i8:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    zip2 v16.8b, v3.8b, v7.8b
-; NEON-NEXT:    zip2 v17.8b, v1.8b, v5.8b
-; NEON-NEXT:    zip2 v18.8b, v2.8b, v6.8b
-; NEON-NEXT:    zip2 v19.8b, v0.8b, v4.8b
-; NEON-NEXT:    zip1 v3.8b, v3.8b, v7.8b
-; NEON-NEXT:    zip1 v1.8b, v1.8b, v5.8b
-; NEON-NEXT:    zip1 v2.8b, v2.8b, v6.8b
-; NEON-NEXT:    zip1 v0.8b, v0.8b, v4.8b
-; NEON-NEXT:    zip2 v4.8b, v17.8b, v16.8b
-; NEON-NEXT:    zip1 v6.8b, v17.8b, v16.8b
-; NEON-NEXT:    zip2 v5.8b, v19.8b, v18.8b
-; NEON-NEXT:    zip1 v7.8b, v19.8b, v18.8b
-; NEON-NEXT:    zip2 v16.8b, v1.8b, v3.8b
-; NEON-NEXT:    zip2 v17.8b, v0.8b, v2.8b
-; NEON-NEXT:    zip1 v1.8b, v1.8b, v3.8b
-; NEON-NEXT:    zip1 v0.8b, v0.8b, v2.8b
-; NEON-NEXT:    zip1 v2.16b, v5.16b, v4.16b
-; NEON-NEXT:    zip1 v3.16b, v7.16b, v6.16b
-; NEON-NEXT:    zip1 v4.16b, v17.16b, v16.16b
-; NEON-NEXT:    zip1 v0.16b, v0.16b, v1.16b
-; NEON-NEXT:    stp q3, q2, [x0, #32]
-; NEON-NEXT:    stp q0, q4, [x0]
+; NEON-NEXT:    fmov d19, d6
+; NEON-NEXT:    // kill: def $d7 killed $d7 def $q7
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    adrp x8, .LCPI2_3
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI2_3]
+; NEON-NEXT:    adrp x8, .LCPI2_2
+; NEON-NEXT:    mov v19.d[1], v7.d[0]
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI2_2]
+; NEON-NEXT:    adrp x8, .LCPI2_1
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI2_1]
+; NEON-NEXT:    adrp x8, .LCPI2_0
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI2_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    stp q1, q0, [x0, #32]
+; NEON-NEXT:    stp q3, q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_i8:
@@ -100,7 +620,7 @@ define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2
 ; SVE-NEXT:    mov z10.b, z0.b[4]
 ; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
 ; SVE-NEXT:    zip1 z7.b, z3.b, z7.b
-; SVE-NEXT:    zip1 z1.b, z1.b, z5.b
+; SVE-NEXT:    zip1 z5.b, z1.b, z5.b
 ; SVE-NEXT:    zip1 z18.b, z20.b, z19.b
 ; SVE-NEXT:    zip1 z19.b, z22.b, z21.b
 ; SVE-NEXT:    zip1 z20.b, z24.b, z23.b
@@ -110,30 +630,39 @@ define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2
 ; SVE-NEXT:    zip1 z24.b, z8.b, z31.b
 ; SVE-NEXT:    zip1 z25.b, z10.b, z9.b
 ; SVE-NEXT:    mov z26.b, z16.b[7]
-; SVE-NEXT:    mov z27.b, z17.b[7]
 ; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    mov z27.b, z17.b[7]
 ; SVE-NEXT:    mov z28.b, z16.b[4]
 ; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
-; SVE-NEXT:    mov z20.b, z16.b[6]
 ; SVE-NEXT:    zip1 z21.h, z23.h, z22.h
+; SVE-NEXT:    mov z20.b, z16.b[6]
 ; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
 ; SVE-NEXT:    mov z23.b, z17.b[6]
 ; SVE-NEXT:    mov z24.b, z16.b[5]
 ; SVE-NEXT:    mov z25.b, z17.b[5]
 ; SVE-NEXT:    mov z29.b, z17.b[4]
-; SVE-NEXT:    ptrue p0.b, vl8
+; SVE-NEXT:    zip1 z6.b, z2.b, z6.b
 ; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z4.b, z0.b, z4.b
+; SVE-NEXT:    mov z0.b, z5.b[7]
 ; SVE-NEXT:    zip1 z19.s, z22.s, z21.s
 ; SVE-NEXT:    zip1 z21.b, z27.b, z26.b
 ; SVE-NEXT:    zip1 z20.b, z23.b, z20.b
 ; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
 ; SVE-NEXT:    zip1 z23.b, z29.b, z28.b
+; SVE-NEXT:    mov z2.b, z7.b[6]
 ; SVE-NEXT:    mov z24.b, z18.b[7]
 ; SVE-NEXT:    mov z26.b, z18.b[6]
+; SVE-NEXT:    mov z28.b, z6.b[7]
 ; SVE-NEXT:    mov z25.b, z19.b[7]
 ; SVE-NEXT:    mov z27.b, z19.b[6]
 ; SVE-NEXT:    zip1 z20.h, z20.h, z21.h
 ; SVE-NEXT:    zip1 z21.h, z23.h, z22.h
+; SVE-NEXT:    mov z29.b, z4.b[7]
+; SVE-NEXT:    mov z30.b, z6.b[6]
+; SVE-NEXT:    mov z31.b, z4.b[6]
+; SVE-NEXT:    mov z8.b, z6.b[5]
+; SVE-NEXT:    mov z9.b, z4.b[5]
 ; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
 ; SVE-NEXT:    zip1 z23.b, z27.b, z26.b
 ; SVE-NEXT:    mov z24.b, z18.b[5]
@@ -141,120 +670,111 @@ define void @interleave_intrinsic_64_i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2
 ; SVE-NEXT:    mov z26.b, z18.b[4]
 ; SVE-NEXT:    mov z27.b, z19.b[4]
 ; SVE-NEXT:    zip1 z3.s, z21.s, z20.s
-; SVE-NEXT:    zip1 z20.b, z2.b, z6.b
-; SVE-NEXT:    zip1 z21.b, z0.b, z4.b
-; SVE-NEXT:    zip1 z5.h, z23.h, z22.h
-; SVE-NEXT:    mov z0.b, z1.b[7]
-; SVE-NEXT:    mov z2.b, z7.b[6]
+; SVE-NEXT:    mov z10.b, z6.b[4]
+; SVE-NEXT:    mov z11.b, z4.b[4]
+; SVE-NEXT:    zip1 z1.h, z23.h, z22.h
+; SVE-NEXT:    mov z22.b, z7.b[7]
+; SVE-NEXT:    mov z23.b, z5.b[6]
+; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z21.b, z27.b, z26.b
+; SVE-NEXT:    mov z24.b, z7.b[5]
+; SVE-NEXT:    mov z25.b, z5.b[5]
+; SVE-NEXT:    mov z26.b, z7.b[4]
+; SVE-NEXT:    mov z27.b, z5.b[4]
+; SVE-NEXT:    zip1 z2.b, z23.b, z2.b
+; SVE-NEXT:    zip1 z5.b, z5.b, z7.b
+; SVE-NEXT:    zip1 z4.b, z4.b, z6.b
+; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z21.b, z0.b, z22.b
+; SVE-NEXT:    ptrue p0.b, vl8
 ; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
 ; SVE-NEXT:    zip1 z23.b, z27.b, z26.b
-; SVE-NEXT:    mov z24.b, z7.b[7]
-; SVE-NEXT:    mov z4.b, z1.b[6]
-; SVE-NEXT:    mov z6.b, z7.b[5]
-; SVE-NEXT:    mov z25.b, z1.b[5]
-; SVE-NEXT:    mov z26.b, z7.b[4]
-; SVE-NEXT:    mov z27.b, z1.b[4]
-; SVE-NEXT:    mov z28.b, z20.b[7]
-; SVE-NEXT:    mov z29.b, z21.b[7]
-; SVE-NEXT:    mov z30.b, z20.b[6]
-; SVE-NEXT:    mov z31.b, z21.b[6]
-; SVE-NEXT:    mov z8.b, z20.b[5]
-; SVE-NEXT:    mov z9.b, z21.b[5]
-; SVE-NEXT:    mov z10.b, z20.b[4]
-; SVE-NEXT:    mov z11.b, z21.b[4]
-; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z23.b, z0.b, z24.b
-; SVE-NEXT:    zip1 z2.b, z4.b, z2.b
-; SVE-NEXT:    zip1 z4.b, z25.b, z6.b
-; SVE-NEXT:    zip1 z6.b, z27.b, z26.b
 ; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
 ; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
 ; SVE-NEXT:    zip1 z26.b, z9.b, z8.b
 ; SVE-NEXT:    zip1 z27.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z0.s, z22.s, z5.s
-; SVE-NEXT:    mov z22.b, z3.b[7]
-; SVE-NEXT:    zip1 z5.h, z2.h, z23.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z4.h
-; SVE-NEXT:    zip1 z2.b, z17.b, z16.b
-; SVE-NEXT:    zip1 z23.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z4.b, z19.b, z18.b
-; SVE-NEXT:    zip1 z1.b, z1.b, z7.b
-; SVE-NEXT:    zip1 z24.h, z27.h, z26.h
-; SVE-NEXT:    mov z25.b, z0.b[7]
-; SVE-NEXT:    zip1 z7.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z0.s, z20.s, z1.s
+; SVE-NEXT:    zip1 z21.h, z2.h, z21.h
+; SVE-NEXT:    zip1 z1.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z2.b, z19.b, z18.b
 ; SVE-NEXT:    mov z16.b, z3.b[6]
-; SVE-NEXT:    mov z18.b, z0.b[6]
-; SVE-NEXT:    mov z19.b, z3.b[5]
-; SVE-NEXT:    mov z26.b, z0.b[5]
-; SVE-NEXT:    mov z29.b, z1.b[7]
-; SVE-NEXT:    zip1 z6.s, z24.s, z23.s
-; SVE-NEXT:    mov z23.b, z2.b[7]
-; SVE-NEXT:    mov z24.b, z4.b[7]
-; SVE-NEXT:    zip1 z17.b, z25.b, z22.b
-; SVE-NEXT:    mov z22.b, z5.b[7]
-; SVE-NEXT:    mov z30.b, z7.b[7]
-; SVE-NEXT:    mov z31.b, z1.b[6]
-; SVE-NEXT:    mov z8.b, z7.b[6]
-; SVE-NEXT:    mov z9.b, z1.b[5]
-; SVE-NEXT:    mov z25.b, z6.b[7]
-; SVE-NEXT:    mov z10.b, z7.b[5]
-; SVE-NEXT:    mov z12.b, z1.b[4]
-; SVE-NEXT:    mov z13.b, z7.b[4]
-; SVE-NEXT:    zip1 z18.b, z18.b, z16.b
-; SVE-NEXT:    zip1 z16.b, z26.b, z19.b
-; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
-; SVE-NEXT:    mov z23.b, z2.b[6]
-; SVE-NEXT:    mov z24.b, z4.b[6]
-; SVE-NEXT:    mov z26.b, z2.b[5]
-; SVE-NEXT:    mov z20.b, z4.b[5]
-; SVE-NEXT:    mov z21.b, z2.b[4]
-; SVE-NEXT:    zip1 z22.b, z25.b, z22.b
-; SVE-NEXT:    mov z25.b, z5.b[6]
-; SVE-NEXT:    mov z27.b, z6.b[6]
-; SVE-NEXT:    mov z28.b, z5.b[5]
-; SVE-NEXT:    mov z11.b, z6.b[5]
-; SVE-NEXT:    mov z14.b, z5.b[4]
+; SVE-NEXT:    zip1 z23.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z24.h, z27.h, z26.h
+; SVE-NEXT:    mov z18.b, z3.b[5]
+; SVE-NEXT:    mov z17.b, z0.b[6]
+; SVE-NEXT:    mov z19.b, z0.b[5]
+; SVE-NEXT:    mov z20.b, z3.b[7]
+; SVE-NEXT:    zip1 z21.s, z22.s, z21.s
+; SVE-NEXT:    mov z25.b, z0.b[7]
+; SVE-NEXT:    mov z29.b, z5.b[7]
+; SVE-NEXT:    zip1 z22.s, z24.s, z23.s
+; SVE-NEXT:    mov z23.b, z1.b[7]
+; SVE-NEXT:    mov z24.b, z2.b[7]
+; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z17.b, z19.b, z18.b
+; SVE-NEXT:    mov z30.b, z4.b[7]
+; SVE-NEXT:    mov z18.b, z21.b[7]
+; SVE-NEXT:    mov z31.b, z5.b[6]
+; SVE-NEXT:    mov z8.b, z4.b[6]
+; SVE-NEXT:    mov z19.b, z22.b[7]
+; SVE-NEXT:    mov z9.b, z5.b[5]
+; SVE-NEXT:    mov z10.b, z4.b[5]
+; SVE-NEXT:    mov z12.b, z5.b[4]
+; SVE-NEXT:    mov z13.b, z4.b[4]
+; SVE-NEXT:    zip1 z20.b, z25.b, z20.b
+; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
+; SVE-NEXT:    mov z24.b, z1.b[6]
+; SVE-NEXT:    mov z25.b, z2.b[6]
+; SVE-NEXT:    mov z26.b, z1.b[5]
+; SVE-NEXT:    mov z6.b, z2.b[5]
+; SVE-NEXT:    mov z7.b, z1.b[4]
+; SVE-NEXT:    zip1 z18.b, z19.b, z18.b
+; SVE-NEXT:    mov z19.b, z21.b[6]
+; SVE-NEXT:    mov z27.b, z22.b[6]
+; SVE-NEXT:    mov z28.b, z21.b[5]
+; SVE-NEXT:    mov z11.b, z22.b[5]
+; SVE-NEXT:    mov z14.b, z21.b[4]
 ; SVE-NEXT:    zip1 z29.b, z30.b, z29.b
-; SVE-NEXT:    mov z30.b, z6.b[4]
+; SVE-NEXT:    mov z30.b, z22.b[4]
 ; SVE-NEXT:    zip1 z31.b, z8.b, z31.b
-; SVE-NEXT:    mov z8.b, z4.b[4]
+; SVE-NEXT:    mov z8.b, z2.b[4]
 ; SVE-NEXT:    zip1 z9.b, z10.b, z9.b
 ; SVE-NEXT:    mov z10.b, z3.b[4]
 ; SVE-NEXT:    zip1 z12.b, z13.b, z12.b
 ; SVE-NEXT:    mov z13.b, z0.b[4]
-; SVE-NEXT:    zip1 z25.b, z27.b, z25.b
+; SVE-NEXT:    zip1 z19.b, z27.b, z19.b
 ; SVE-NEXT:    zip1 z27.b, z11.b, z28.b
 ; SVE-NEXT:    zip1 z28.b, z30.b, z14.b
-; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z20.b, z20.b, z26.b
-; SVE-NEXT:    zip1 z21.b, z8.b, z21.b
+; SVE-NEXT:    zip1 z24.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z6.b, z6.b, z26.b
+; SVE-NEXT:    zip1 z7.b, z8.b, z7.b
 ; SVE-NEXT:    zip1 z26.h, z31.h, z29.h
-; SVE-NEXT:    zip1 z24.b, z13.b, z10.b
+; SVE-NEXT:    zip1 z25.b, z13.b, z10.b
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z29.h, z12.h, z9.h
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldp d13, d12, [sp, #16] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z22.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z25.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z18.h, z23.h, z19.h
-; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z16.h, z24.h, z16.h
-; SVE-NEXT:    zip1 z20.s, z29.s, z26.s
-; SVE-NEXT:    zip1 z1.b, z7.b, z1.b
-; SVE-NEXT:    zip1 z5.b, z6.b, z5.b
-; SVE-NEXT:    zip1 z2.b, z4.b, z2.b
-; SVE-NEXT:    zip1 z7.s, z25.s, z22.s
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z19.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z20.h
+; SVE-NEXT:    zip1 z20.h, z24.h, z23.h
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    zip1 z7.h, z25.h, z17.h
+; SVE-NEXT:    zip1 z17.s, z29.s, z26.s
+; SVE-NEXT:    zip1 z4.b, z4.b, z5.b
+; SVE-NEXT:    zip1 z1.b, z2.b, z1.b
 ; SVE-NEXT:    zip1 z0.b, z0.b, z3.b
-; SVE-NEXT:    zip1 z6.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z4.s, z16.s, z17.s
-; SVE-NEXT:    splice z1.b, p0, z1.b, z20.b
-; SVE-NEXT:    splice z5.b, p0, z5.b, z7.b
-; SVE-NEXT:    splice z2.b, p0, z2.b, z6.b
-; SVE-NEXT:    splice z0.b, p0, z0.b, z4.b
-; SVE-NEXT:    stp q1, q5, [x0]
-; SVE-NEXT:    stp q2, q0, [x0, #32]
+; SVE-NEXT:    zip1 z5.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z18.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z6.s, z6.s, z20.s
+; SVE-NEXT:    zip1 z2.s, z7.s, z16.s
+; SVE-NEXT:    splice z4.b, p0, z4.b, z17.b
+; SVE-NEXT:    splice z18.b, p0, z18.b, z5.b
+; SVE-NEXT:    splice z1.b, p0, z1.b, z6.b
+; SVE-NEXT:    splice z0.b, p0, z0.b, z2.b
+; SVE-NEXT:    stp q4, q18, [x0]
+; SVE-NEXT:    stp q1, q0, [x0, #32]
 ; SVE-NEXT:    ldr d14, [sp], #64 // 8-byte Folded Reload
 ; SVE-NEXT:    ret
   %wide = call <64 x i8> @llvm.vector.interleave8.v64i8(<8 x i8> %v0, <8 x i8> %v1, <8 x i8> %v2, <8 x i8> %v3, <8 x i8> %v4, <8 x i8> %v5, <8 x i8> %v6, <8 x i8> %v7)
@@ -295,63 +815,63 @@ define void @interleave_intrinsic_128_i8(<16 x i8> %v0, <16 x i8> %v1, <16 x i8>
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    mov z28.d, z5.d
-; SVE-NEXT:    mov z5.d, z3.d
+; SVE-NEXT:    mov z13.d, z6.d
+; SVE-NEXT:    mov z6.d, z3.d
 ; SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
 ; SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
 ; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; SVE-NEXT:    str z2, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z28.d, z5.d
 ; SVE-NEXT:    mov z16.b, z7.b[15]
-; SVE-NEXT:    mov z18.b, z7.b[14]
 ; SVE-NEXT:    str z4, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z18.b, z7.b[14]
 ; SVE-NEXT:    mov z20.b, z7.b[13]
-; SVE-NEXT:    mov z22.b, z7.b[12]
 ; SVE-NEXT:    str z0, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.b, z5.b[15]
-; SVE-NEXT:    mov z19.b, z5.b[14]
+; SVE-NEXT:    mov z17.b, z6.b[15]
+; SVE-NEXT:    mov z19.b, z6.b[14]
+; SVE-NEXT:    str z13, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z21.b, z6.b[13]
+; SVE-NEXT:    mov z22.b, z7.b[12]
 ; SVE-NEXT:    str z28, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z21.b, z5.b[13]
-; SVE-NEXT:    mov z23.b, z5.b[12]
+; SVE-NEXT:    mov z23.b, z6.b[12]
 ; SVE-NEXT:    mov z24.b, z7.b[11]
-; SVE-NEXT:    mov z25.b, z5.b[11]
+; SVE-NEXT:    mov z25.b, z6.b[11]
 ; SVE-NEXT:    mov z26.b, z7.b[10]
-; SVE-NEXT:    mov z27.b, z5.b[10]
-; SVE-NEXT:    mov z13.d, z6.d
-; SVE-NEXT:    mov z6.d, z1.d
+; SVE-NEXT:    mov z27.b, z6.b[10]
+; SVE-NEXT:    mov z5.d, z1.d
 ; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
 ; SVE-NEXT:    zip1 z17.b, z19.b, z18.b
 ; SVE-NEXT:    zip1 z18.b, z21.b, z20.b
 ; SVE-NEXT:    zip1 z19.b, z23.b, z22.b
 ; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z21.b, z27.b, z26.b
 ; SVE-NEXT:    mov z22.b, z7.b[9]
-; SVE-NEXT:    str z13, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z23.b, z5.b[9]
+; SVE-NEXT:    zip1 z21.b, z27.b, z26.b
+; SVE-NEXT:    mov z23.b, z6.b[9]
 ; SVE-NEXT:    mov z24.b, z7.b[8]
-; SVE-NEXT:    mov z25.b, z5.b[8]
+; SVE-NEXT:    mov z25.b, z6.b[8]
 ; SVE-NEXT:    mov z1.d, z28.d
 ; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
 ; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z21.h, z20.h
-; SVE-NEXT:    mov z21.b, z28.b[15]
-; SVE-NEXT:    zip1 z19.b, z23.b, z22.b
-; SVE-NEXT:    mov z22.b, z6.b[15]
-; SVE-NEXT:    mov z23.b, z28.b[14]
-; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
-; SVE-NEXT:    mov z24.b, z6.b[14]
-; SVE-NEXT:    mov z25.b, z28.b[13]
-; SVE-NEXT:    mov z26.b, z6.b[13]
+; SVE-NEXT:    mov z26.b, z5.b[13]
 ; SVE-NEXT:    mov z27.b, z28.b[12]
-; SVE-NEXT:    mov z28.b, z6.b[12]
+; SVE-NEXT:    zip1 z18.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z19.b, z23.b, z22.b
+; SVE-NEXT:    mov z21.b, z28.b[15]
+; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
+; SVE-NEXT:    mov z22.b, z5.b[15]
+; SVE-NEXT:    mov z23.b, z28.b[14]
+; SVE-NEXT:    mov z24.b, z5.b[14]
+; SVE-NEXT:    mov z25.b, z28.b[13]
+; SVE-NEXT:    mov z28.b, z5.b[12]
 ; SVE-NEXT:    mov z29.b, z1.b[11]
-; SVE-NEXT:    mov z30.b, z6.b[11]
+; SVE-NEXT:    mov z30.b, z5.b[11]
 ; SVE-NEXT:    mov z31.b, z1.b[10]
-; SVE-NEXT:    mov z8.b, z6.b[10]
+; SVE-NEXT:    mov z8.b, z5.b[10]
 ; SVE-NEXT:    mov z9.b, z1.b[9]
-; SVE-NEXT:    mov z10.b, z6.b[9]
+; SVE-NEXT:    mov z10.b, z5.b[9]
 ; SVE-NEXT:    mov z11.b, z1.b[8]
-; SVE-NEXT:    mov z12.b, z6.b[8]
+; SVE-NEXT:    mov z12.b, z5.b[8]
 ; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
 ; SVE-NEXT:    zip1 z20.b, z22.b, z21.b
 ; SVE-NEXT:    zip1 z21.b, z24.b, z23.b
@@ -489,90 +1009,84 @@ define void @interleave_intrinsic_128_i8(<16 x i8> %v0, <16 x i8> %v1, <16 x i8>
 ; SVE-NEXT:    zip1 z23.h, z30.h, z29.h
 ; SVE-NEXT:    zip1 z4.h, z4.h, z8.h
 ; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    zip1 z7.b, z5.b, z7.b
-; SVE-NEXT:    ldr z5, [sp, #6, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z7.b, z6.b, z7.b
+; SVE-NEXT:    ldr z6, [sp, #9, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
 ; SVE-NEXT:    zip1 z2.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z16.b, z19.b, z18.b
 ; SVE-NEXT:    zip1 z3.s, z23.s, z22.s
 ; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    mov z4.b, z7.b[15]
-; SVE-NEXT:    zip1 z16.d, z2.d, z1.d
-; SVE-NEXT:    zip1 z17.d, z0.d, z3.d
-; SVE-NEXT:    ldr z0, [sp, #9, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z16, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z23.b, z16.b[15]
-; SVE-NEXT:    mov z25.b, z16.b[14]
-; SVE-NEXT:    mov z27.b, z16.b[13]
-; SVE-NEXT:    mov z29.b, z16.b[12]
-; SVE-NEXT:    mov z15.b, z16.b[11]
-; SVE-NEXT:    str z17, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z24.b, z17.b[15]
-; SVE-NEXT:    mov z26.b, z17.b[14]
-; SVE-NEXT:    mov z28.b, z17.b[13]
-; SVE-NEXT:    mov z30.b, z17.b[12]
-; SVE-NEXT:    zip1 z22.b, z6.b, z0.b
-; SVE-NEXT:    zip1 z0.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z1.b, z26.b, z25.b
-; SVE-NEXT:    mov z23.b, z7.b[14]
-; SVE-NEXT:    zip1 z2.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z3.b, z30.b, z29.b
-; SVE-NEXT:    mov z24.b, z22.b[14]
-; SVE-NEXT:    mov z6.b, z22.b[15]
-; SVE-NEXT:    mov z26.b, z7.b[13]
-; SVE-NEXT:    mov z27.b, z22.b[13]
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    zip1 z1.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z22.b, z5.b, z6.b
+; SVE-NEXT:    mov z19.b, z7.b[11]
+; SVE-NEXT:    zip1 z15.d, z2.d, z1.d
 ; SVE-NEXT:    mov z28.b, z7.b[9]
-; SVE-NEXT:    zip1 z25.b, z24.b, z23.b
-; SVE-NEXT:    mov z29.b, z22.b[9]
 ; SVE-NEXT:    mov z30.b, z7.b[8]
-; SVE-NEXT:    zip1 z18.b, z6.b, z4.b
-; SVE-NEXT:    zip1 z19.b, z27.b, z26.b
-; SVE-NEXT:    mov z4.b, z7.b[11]
+; SVE-NEXT:    zip1 z17.d, z0.d, z3.d
+; SVE-NEXT:    mov z6.b, z22.b[15]
+; SVE-NEXT:    mov z26.b, z22.b[13]
+; SVE-NEXT:    str z15, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z0.b, z15.b[15]
+; SVE-NEXT:    mov z2.b, z15.b[14]
+; SVE-NEXT:    mov z4.b, z15.b[13]
+; SVE-NEXT:    mov z24.b, z15.b[12]
+; SVE-NEXT:    mov z18.b, z22.b[12]
+; SVE-NEXT:    str z17, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z1.b, z17.b[15]
+; SVE-NEXT:    mov z3.b, z17.b[14]
+; SVE-NEXT:    mov z23.b, z17.b[13]
+; SVE-NEXT:    mov z25.b, z17.b[12]
+; SVE-NEXT:    mov z27.b, z22.b[10]
+; SVE-NEXT:    mov z29.b, z22.b[9]
+; SVE-NEXT:    mov z31.b, z22.b[8]
+; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
+; SVE-NEXT:    zip1 z1.b, z3.b, z2.b
+; SVE-NEXT:    zip1 z2.b, z23.b, z4.b
+; SVE-NEXT:    zip1 z3.b, z25.b, z24.b
+; SVE-NEXT:    mov z23.b, z7.b[14]
+; SVE-NEXT:    mov z24.b, z22.b[14]
+; SVE-NEXT:    mov z4.b, z7.b[15]
+; SVE-NEXT:    mov z25.b, z7.b[13]
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    ldr z1, [sp, #7, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    str z0, [sp, #9, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.h, z3.h, z2.h
-; SVE-NEXT:    ldr z3, [sp, #7, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z2.b, z22.b[12]
-; SVE-NEXT:    mov z6.b, z22.b[11]
-; SVE-NEXT:    mov z26.b, z7.b[10]
-; SVE-NEXT:    mov z27.b, z22.b[10]
-; SVE-NEXT:    mov z31.b, z22.b[8]
-; SVE-NEXT:    zip1 z18.h, z25.h, z18.h
+; SVE-NEXT:    ldr z3, [sp, #6, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.b, z24.b, z23.b
 ; SVE-NEXT:    str z0, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z23.b, z5.b, z3.b
-; SVE-NEXT:    ldr z3, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z5, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z0.b, z7.b[12]
-; SVE-NEXT:    zip1 z4.b, z6.b, z4.b
-; SVE-NEXT:    zip1 z6.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z26.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z27.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z23.b, z3.b, z1.b
+; SVE-NEXT:    ldr z1, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z3, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.b, z6.b, z4.b
+; SVE-NEXT:    zip1 z4.b, z26.b, z25.b
+; SVE-NEXT:    mov z6.b, z7.b[12]
+; SVE-NEXT:    mov z25.b, z22.b[11]
+; SVE-NEXT:    mov z26.b, z7.b[10]
 ; SVE-NEXT:    mov z8.b, z23.b[15]
 ; SVE-NEXT:    mov z10.b, z23.b[14]
-; SVE-NEXT:    mov z30.b, z23.b[12]
-; SVE-NEXT:    zip1 z24.b, z5.b, z3.b
-; SVE-NEXT:    zip1 z0.b, z2.b, z0.b
-; SVE-NEXT:    mov z2.b, z23.b[13]
-; SVE-NEXT:    mov z25.b, z17.b[9]
-; SVE-NEXT:    zip1 z4.h, z6.h, z4.h
-; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z3.b, z21.b, z20.b
-; SVE-NEXT:    mov z20.b, z1.b[15]
 ; SVE-NEXT:    zip1 z7.b, z22.b, z7.b
+; SVE-NEXT:    zip1 z24.b, z3.b, z1.b
+; SVE-NEXT:    mov z1.d, z15.d
+; SVE-NEXT:    mov z15.b, z15.b[11]
+; SVE-NEXT:    zip1 z6.b, z18.b, z6.b
+; SVE-NEXT:    mov z18.b, z23.b[13]
+; SVE-NEXT:    zip1 z19.b, z25.b, z19.b
+; SVE-NEXT:    zip1 z25.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z26.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z27.b, z31.b, z30.b
 ; SVE-NEXT:    mov z9.b, z24.b[15]
 ; SVE-NEXT:    mov z11.b, z24.b[14]
 ; SVE-NEXT:    mov z12.b, z24.b[13]
+; SVE-NEXT:    mov z30.b, z23.b[12]
 ; SVE-NEXT:    mov z31.b, z24.b[12]
 ; SVE-NEXT:    mov z13.b, z24.b[9]
 ; SVE-NEXT:    mov z14.b, z24.b[8]
-; SVE-NEXT:    zip1 z19.h, z0.h, z19.h
-; SVE-NEXT:    zip1 z4.s, z26.s, z4.s
-; SVE-NEXT:    mov z26.b, z1.b[14]
+; SVE-NEXT:    zip1 z4.h, z6.h, z4.h
+; SVE-NEXT:    zip1 z19.h, z25.h, z19.h
 ; SVE-NEXT:    zip1 z28.b, z9.b, z8.b
 ; SVE-NEXT:    mov z8.b, z23.b[11]
 ; SVE-NEXT:    mov z9.b, z24.b[11]
 ; SVE-NEXT:    zip1 z29.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z2.b, z12.b, z2.b
+; SVE-NEXT:    zip1 z18.b, z12.b, z18.b
 ; SVE-NEXT:    mov z10.b, z23.b[10]
 ; SVE-NEXT:    mov z11.b, z24.b[10]
 ; SVE-NEXT:    mov z12.b, z23.b[9]
@@ -580,149 +1094,155 @@ define void @interleave_intrinsic_128_i8(<16 x i8> %v0, <16 x i8> %v1, <16 x i8>
 ; SVE-NEXT:    mov z31.b, z23.b[8]
 ; SVE-NEXT:    zip1 z8.b, z9.b, z8.b
 ; SVE-NEXT:    mov z9.b, z17.b[11]
-; SVE-NEXT:    zip1 z27.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
+; SVE-NEXT:    mov z29.b, z16.b[12]
 ; SVE-NEXT:    zip1 z10.b, z11.b, z10.b
-; SVE-NEXT:    mov z11.b, z16.b[10]
+; SVE-NEXT:    mov z11.b, z1.b[10]
 ; SVE-NEXT:    zip1 z12.b, z13.b, z12.b
 ; SVE-NEXT:    mov z13.b, z17.b[10]
 ; SVE-NEXT:    zip1 z31.b, z14.b, z31.b
+; SVE-NEXT:    mov z14.b, z1.b[9]
+; SVE-NEXT:    zip1 z1.h, z2.h, z0.h
 ; SVE-NEXT:    zip1 z0.b, z9.b, z15.b
-; SVE-NEXT:    mov z14.b, z16.b[9]
-; SVE-NEXT:    zip1 z28.h, z30.h, z2.h
-; SVE-NEXT:    zip1 z18.d, z4.d, z18.d
-; SVE-NEXT:    zip1 z29.h, z10.h, z8.h
-; SVE-NEXT:    mov z8.b, z3.b[12]
-; SVE-NEXT:    mov z4.b, z1.b[11]
-; SVE-NEXT:    str z0, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z30.h, z31.h, z12.h
-; SVE-NEXT:    zip1 z0.b, z13.b, z11.b
-; SVE-NEXT:    zip1 z19.s, z28.s, z27.s
-; SVE-NEXT:    mov z27.b, z3.b[14]
-; SVE-NEXT:    mov z28.b, z1.b[13]
-; SVE-NEXT:    mov z9.b, z3.b[11]
-; SVE-NEXT:    mov z10.b, z1.b[10]
-; SVE-NEXT:    mov z11.b, z3.b[10]
-; SVE-NEXT:    str z0, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z25.b, z14.b
-; SVE-NEXT:    zip1 z21.s, z30.s, z29.s
-; SVE-NEXT:    mov z25.b, z3.b[15]
-; SVE-NEXT:    mov z29.b, z3.b[13]
-; SVE-NEXT:    mov z30.b, z1.b[12]
-; SVE-NEXT:    mov z12.b, z1.b[9]
-; SVE-NEXT:    mov z13.b, z3.b[9]
-; SVE-NEXT:    mov z14.b, z18.b[15]
-; SVE-NEXT:    str z0, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z19.d, z21.d, z19.d
-; SVE-NEXT:    mov z24.b, z18.b[12]
-; SVE-NEXT:    zip1 z0.b, z25.b, z20.b
-; SVE-NEXT:    mov z20.b, z18.b[14]
-; SVE-NEXT:    mov z16.b, z22.b[14]
+; SVE-NEXT:    mov z2.b, z17.b[9]
+; SVE-NEXT:    zip1 z18.h, z30.h, z18.h
+; SVE-NEXT:    zip1 z27.h, z10.h, z8.h
+; SVE-NEXT:    mov z9.b, z16.b[10]
+; SVE-NEXT:    zip1 z28.h, z31.h, z12.h
+; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
 ; SVE-NEXT:    mov z6.b, z7.b[13]
-; SVE-NEXT:    mov z5.b, z22.b[13]
-; SVE-NEXT:    mov z2.b, z22.b[12]
-; SVE-NEXT:    mov z15.b, z19.b[15]
-; SVE-NEXT:    mov z31.d, z1.d
-; SVE-NEXT:    mov z23.b, z19.b[13]
-; SVE-NEXT:    str z0, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z26.b, z8.b, z30.b
-; SVE-NEXT:    zip1 z27.b, z9.b, z4.b
-; SVE-NEXT:    mov z8.b, z19.b[14]
+; SVE-NEXT:    str z0, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z13.b, z11.b
+; SVE-NEXT:    zip1 z2.b, z2.b, z14.b
+; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
+; SVE-NEXT:    zip1 z4.s, z25.s, z19.s
+; SVE-NEXT:    zip1 z19.s, z18.s, z26.s
+; SVE-NEXT:    mov z25.b, z16.b[14]
+; SVE-NEXT:    mov z11.b, z16.b[9]
+; SVE-NEXT:    mov z5.b, z23.b[13]
+; SVE-NEXT:    str z0, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z20.s, z28.s, z27.s
+; SVE-NEXT:    str z2, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.b, z16.b[15]
+; SVE-NEXT:    mov z27.b, z16.b[13]
+; SVE-NEXT:    zip1 z18.d, z4.d, z1.d
+; SVE-NEXT:    mov z1.b, z16.b[11]
+; SVE-NEXT:    mov z14.b, z7.b[14]
+; SVE-NEXT:    mov z21.b, z0.b[15]
+; SVE-NEXT:    mov z26.b, z0.b[14]
+; SVE-NEXT:    mov z28.b, z0.b[13]
+; SVE-NEXT:    zip1 z19.d, z20.d, z19.d
+; SVE-NEXT:    mov z8.b, z0.b[12]
+; SVE-NEXT:    mov z4.b, z0.b[11]
+; SVE-NEXT:    mov z10.b, z0.b[10]
+; SVE-NEXT:    mov z12.b, z0.b[9]
+; SVE-NEXT:    mov z20.b, z18.b[14]
+; SVE-NEXT:    zip1 z2.b, z21.b, z2.b
+; SVE-NEXT:    zip1 z3.b, z26.b, z25.b
+; SVE-NEXT:    mov z22.b, z18.b[13]
+; SVE-NEXT:    mov z13.b, z19.b[15]
+; SVE-NEXT:    zip1 z30.b, z8.b, z29.b
+; SVE-NEXT:    zip1 z31.b, z4.b, z1.b
+; SVE-NEXT:    zip1 z29.b, z12.b, z11.b
+; SVE-NEXT:    mov z17.b, z19.b[14]
+; SVE-NEXT:    mov z24.b, z19.b[13]
+; SVE-NEXT:    str z2, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.b, z18.b[15]
+; SVE-NEXT:    mov z8.b, z18.b[12]
+; SVE-NEXT:    str z3, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z28.b, z10.b, z9.b
+; SVE-NEXT:    mov z9.b, z19.b[12]
+; SVE-NEXT:    mov z10.b, z18.b[11]
+; SVE-NEXT:    mov z11.b, z19.b[11]
+; SVE-NEXT:    zip1 z27.b, z13.b, z2.b
+; SVE-NEXT:    mov z12.b, z7.b[15]
+; SVE-NEXT:    mov z13.b, z23.b[15]
+; SVE-NEXT:    str z3, [sp] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z4.b, z7.b[12]
-; SVE-NEXT:    zip1 z30.b, z15.b, z14.b
-; SVE-NEXT:    mov z15.b, z7.b[14]
-; SVE-NEXT:    mov z9.b, z18.b[13]
-; SVE-NEXT:    str z0, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z28.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z29.b, z13.b, z12.b
-; SVE-NEXT:    mov z10.b, z19.b[12]
-; SVE-NEXT:    mov z11.b, z18.b[11]
-; SVE-NEXT:    mov z12.b, z19.b[11]
-; SVE-NEXT:    mov z13.b, z7.b[15]
-; SVE-NEXT:    mov z14.b, z22.b[15]
-; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.b, z7.b[11]
-; SVE-NEXT:    mov z0.b, z22.b[11]
-; SVE-NEXT:    zip1 z25.b, z8.b, z20.b
-; SVE-NEXT:    zip1 z24.b, z10.b, z24.b
-; SVE-NEXT:    zip1 z20.b, z16.b, z15.b
-; SVE-NEXT:    zip1 z8.b, z12.b, z11.b
+; SVE-NEXT:    mov z3.b, z23.b[12]
+; SVE-NEXT:    mov z15.b, z23.b[14]
+; SVE-NEXT:    mov z2.b, z7.b[11]
+; SVE-NEXT:    mov z1.b, z23.b[11]
+; SVE-NEXT:    zip1 z26.b, z17.b, z20.b
+; SVE-NEXT:    zip1 z25.b, z24.b, z22.b
+; SVE-NEXT:    zip1 z22.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z24.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z8.b, z13.b, z12.b
 ; SVE-NEXT:    zip1 z21.b, z5.b, z6.b
-; SVE-NEXT:    zip1 z16.b, z2.b, z4.b
+; SVE-NEXT:    zip1 z17.b, z3.b, z4.b
 ; SVE-NEXT:    mov z5.b, z7.b[10]
-; SVE-NEXT:    mov z4.b, z22.b[10]
+; SVE-NEXT:    mov z4.b, z23.b[10]
 ; SVE-NEXT:    mov z6.b, z7.b[9]
-; SVE-NEXT:    mov z10.b, z22.b[9]
+; SVE-NEXT:    mov z10.b, z23.b[9]
 ; SVE-NEXT:    mov z11.b, z7.b[8]
-; SVE-NEXT:    mov z12.b, z22.b[8]
-; SVE-NEXT:    zip1 z23.b, z23.b, z9.b
-; SVE-NEXT:    zip1 z9.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z17.b, z0.b, z1.b
+; SVE-NEXT:    mov z12.b, z23.b[8]
+; SVE-NEXT:    zip1 z9.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z20.b, z1.b, z2.b
 ; SVE-NEXT:    mov z15.b, z18.b[9]
-; SVE-NEXT:    mov z2.b, z19.b[9]
-; SVE-NEXT:    mov z1.b, z18.b[8]
-; SVE-NEXT:    mov z0.b, z19.b[8]
+; SVE-NEXT:    mov z3.b, z19.b[9]
+; SVE-NEXT:    mov z2.b, z18.b[8]
+; SVE-NEXT:    mov z1.b, z19.b[8]
 ; SVE-NEXT:    zip1 z4.b, z4.b, z5.b
 ; SVE-NEXT:    zip1 z5.b, z10.b, z6.b
 ; SVE-NEXT:    zip1 z6.b, z12.b, z11.b
-; SVE-NEXT:    mov z11.b, z31.b[8]
-; SVE-NEXT:    mov z12.b, z3.b[8]
-; SVE-NEXT:    zip1 z2.b, z2.b, z15.b
-; SVE-NEXT:    zip1 z16.h, z16.h, z21.h
+; SVE-NEXT:    zip1 z17.h, z17.h, z21.h
 ; SVE-NEXT:    mov z13.b, z18.b[10]
-; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    zip1 z1.h, z20.h, z9.h
-; SVE-NEXT:    ldr z9, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.h, z4.h, z17.h
-; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
-; SVE-NEXT:    zip1 z6.b, z12.b, z11.b
-; SVE-NEXT:    ldr z11, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.b, z3.b, z15.b
 ; SVE-NEXT:    mov z14.b, z19.b[10]
-; SVE-NEXT:    zip1 z21.h, z25.h, z30.h
-; SVE-NEXT:    mov z17.b, z9.b[8]
-; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    zip1 z1.s, z16.s, z1.s
-; SVE-NEXT:    ldr z16, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z5.s, z4.s
-; SVE-NEXT:    ldr z5, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z20.b, z11.b[8]
+; SVE-NEXT:    zip1 z26.h, z26.h, z27.h
+; SVE-NEXT:    zip1 z1.b, z1.b, z2.b
+; SVE-NEXT:    zip1 z2.h, z9.h, z8.h
+; SVE-NEXT:    ldr z8, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z9, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z4.h, z20.h
+; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
+; SVE-NEXT:    zip1 z22.h, z22.h, z25.h
 ; SVE-NEXT:    zip1 z10.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z7.b, z22.b, z7.b
-; SVE-NEXT:    zip1 z6.h, z6.h, z29.h
-; SVE-NEXT:    zip1 z3.b, z3.b, z31.b
-; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
-; SVE-NEXT:    ldr z2, [sp, #7, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.b, z20.b, z17.b
-; SVE-NEXT:    zip1 z20.s, z23.s, z21.s
-; SVE-NEXT:    ldr z21, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z24.h, z10.h, z8.h
-; SVE-NEXT:    zip1 z5.h, z16.h, z5.h
-; SVE-NEXT:    ldr z16, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    stp q7, q1, [x0]
-; SVE-NEXT:    ldr z1, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z11.b, z16.b[8]
+; SVE-NEXT:    mov z20.b, z8.b[8]
+; SVE-NEXT:    zip1 z1.h, z1.h, z3.h
+; SVE-NEXT:    zip1 z2.s, z17.s, z2.s
+; SVE-NEXT:    ldr z17, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z21.b, z9.b[8]
+; SVE-NEXT:    zip1 z3.s, z5.s, z4.s
+; SVE-NEXT:    ldr z5, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z12.b, z0.b[8]
+; SVE-NEXT:    zip1 z24.h, z10.h, z24.h
+; SVE-NEXT:    zip1 z7.b, z23.b, z7.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z16.b
+; SVE-NEXT:    zip1 z4.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z21.s, z22.s, z26.s
+; SVE-NEXT:    ldr z22, [sp, #6, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.d, z3.d, z2.d
+; SVE-NEXT:    ldr z3, [sp, #7, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z5.h, z17.h, z5.h
+; SVE-NEXT:    ldr z17, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z20.h, z28.h, z31.h
+; SVE-NEXT:    zip1 z1.s, z1.s, z24.s
+; SVE-NEXT:    stp q7, q2, [x0]
+; SVE-NEXT:    ldr z2, [sp, #9, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr z7, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.h, z21.h, z2.h
-; SVE-NEXT:    ldr z21, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z17.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z16.h, z26.h, z16.h
-; SVE-NEXT:    zip1 z0.s, z0.s, z24.s
-; SVE-NEXT:    zip1 z1.s, z7.s, z1.s
-; SVE-NEXT:    zip1 z4.h, z4.h, z21.h
-; SVE-NEXT:    zip1 z6.s, z6.s, z17.s
-; SVE-NEXT:    zip1 z5.s, z16.s, z5.s
-; SVE-NEXT:    zip1 z16.b, z19.b, z18.b
-; SVE-NEXT:    zip1 z0.d, z0.d, z20.d
-; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
-; SVE-NEXT:    stp q16, q0, [x0, #32]
+; SVE-NEXT:    zip1 z3.h, z22.h, z3.h
+; SVE-NEXT:    ldr z22, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.h, z30.h, z17.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z29.h
+; SVE-NEXT:    zip1 z1.d, z1.d, z21.d
+; SVE-NEXT:    zip1 z2.s, z7.s, z2.s
+; SVE-NEXT:    zip1 z4.h, z4.h, z22.h
+; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
+; SVE-NEXT:    zip1 z17.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z6.s, z6.s, z20.s
+; SVE-NEXT:    stp q17, q1, [x0, #32]
+; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z1.b, z9.b, z8.b
 ; SVE-NEXT:    zip1 z4.d, z6.d, z5.d
-; SVE-NEXT:    zip1 z0.b, z11.b, z9.b
-; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
-; SVE-NEXT:    stp q3, q4, [x0, #64]
-; SVE-NEXT:    stp q0, q1, [x0, #96]
+; SVE-NEXT:    zip1 z2.d, z3.d, z2.d
+; SVE-NEXT:    stp q0, q4, [x0, #64]
+; SVE-NEXT:    stp q1, q2, [x0, #96]
 ; SVE-NEXT:    addvl sp, sp, #10
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
@@ -795,356 +1315,355 @@ define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, <32 x i8>
 ; SVE-NEXT:    str z1, [sp, #41, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z16.d, z6.d
 ; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    mov z20.b, z6.b[15]
+; SVE-NEXT:    mov z27.b, z6.b[15]
+; SVE-NEXT:    mov z8.d, z5.d
+; SVE-NEXT:    ldr q25, [x8, #176]
 ; SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
-; SVE-NEXT:    str z5, [sp, #40, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr q23, [x8, #176]
+; SVE-NEXT:    mov z26.b, z6.b[14]
 ; SVE-NEXT:    addvl x8, sp, #31
-; SVE-NEXT:    mov z28.d, z3.d
-; SVE-NEXT:    mov z19.b, z16.b[13]
+; SVE-NEXT:    mov z20.b, z16.b[13]
 ; SVE-NEXT:    mov z18.b, z16.b[12]
-; SVE-NEXT:    mov z22.b, z16.b[11]
-; SVE-NEXT:    mov z1.b, z23.b[15]
-; SVE-NEXT:    mov z17.b, z23.b[12]
-; SVE-NEXT:    mov z25.b, z16.b[10]
-; SVE-NEXT:    mov z26.d, z23.d
-; SVE-NEXT:    mov z30.b, z16.b[9]
-; SVE-NEXT:    mov z27.d, z16.d
-; SVE-NEXT:    str z16, [sp, #37, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.b, z23.b[14]
-; SVE-NEXT:    mov z6.b, z6.b[14]
-; SVE-NEXT:    zip1 z16.b, z20.b, z1.b
+; SVE-NEXT:    mov z21.b, z16.b[11]
+; SVE-NEXT:    mov z1.b, z25.b[15]
+; SVE-NEXT:    mov z5.b, z25.b[14]
+; SVE-NEXT:    mov z6.b, z25.b[13]
+; SVE-NEXT:    mov z17.b, z25.b[12]
+; SVE-NEXT:    mov z19.b, z25.b[11]
+; SVE-NEXT:    str z25, [sp, #40, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z22.b, z25.b[10]
+; SVE-NEXT:    mov z23.b, z16.b[10]
+; SVE-NEXT:    str z16, [sp, #39, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z24.b, z25.b[9]
+; SVE-NEXT:    mov z28.d, z25.d
+; SVE-NEXT:    addvl x8, x8, #11
+; SVE-NEXT:    mov z25.b, z16.b[9]
+; SVE-NEXT:    mov z29.d, z16.d
+; SVE-NEXT:    ldr q11, [x8, #112]
+; SVE-NEXT:    zip1 z16.b, z27.b, z1.b
 ; SVE-NEXT:    mov z1.d, z2.d
-; SVE-NEXT:    str z23, [sp, #38, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z5.b, z23.b[13]
-; SVE-NEXT:    mov z21.b, z23.b[11]
-; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    mov z24.b, z23.b[10]
-; SVE-NEXT:    mov z29.b, z23.b[9]
-; SVE-NEXT:    ldr q20, [x8, #112]
-; SVE-NEXT:    zip1 z23.b, z18.b, z17.b
-; SVE-NEXT:    mov z18.b, z26.b[8]
-; SVE-NEXT:    str z1, [sp, #35, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z26.d, z1.d
-; SVE-NEXT:    zip1 z6.b, z6.b, z3.b
-; SVE-NEXT:    str z20, [sp, #36, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.b, z19.b, z5.b
-; SVE-NEXT:    zip1 z5.b, z22.b, z21.b
 ; SVE-NEXT:    addvl x8, sp, #31
-; SVE-NEXT:    zip1 z19.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z17.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z9.b, z18.b, z17.b
+; SVE-NEXT:    mov z18.b, z28.b[8]
 ; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    mov z21.b, z27.b[8]
-; SVE-NEXT:    mov z22.b, z20.b[15]
+; SVE-NEXT:    zip1 z5.b, z26.b, z5.b
+; SVE-NEXT:    zip1 z27.b, z20.b, z6.b
 ; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    str z4, [sp, #32, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z24.b, z2.b[15]
-; SVE-NEXT:    mov z25.b, z20.b[14]
-; SVE-NEXT:    str z0, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z29.b, z2.b[14]
-; SVE-NEXT:    mov z30.b, z20.b[13]
+; SVE-NEXT:    str z4, [sp, #35, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z28.d, z1.d
+; SVE-NEXT:    zip1 z6.b, z21.b, z19.b
+; SVE-NEXT:    str z1, [sp, #37, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z17.b, z25.b, z24.b
+; SVE-NEXT:    str z0, [sp, #32, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z19.b, z29.b[8]
+; SVE-NEXT:    mov z22.b, z2.b[15]
+; SVE-NEXT:    str z11, [sp, #38, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z24.b, z2.b[14]
+; SVE-NEXT:    mov z26.b, z2.b[13]
 ; SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
-; SVE-NEXT:    str z7, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z31.b, z2.b[13]
-; SVE-NEXT:    mov z8.b, z20.b[12]
-; SVE-NEXT:    str z28, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z9.b, z2.b[12]
-; SVE-NEXT:    mov z10.b, z20.b[11]
-; SVE-NEXT:    mov z11.b, z2.b[11]
-; SVE-NEXT:    mov z12.b, z20.b[10]
-; SVE-NEXT:    mov z13.b, z2.b[10]
-; SVE-NEXT:    mov z15.b, z20.b[9]
+; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
+; SVE-NEXT:    str z7, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.b, z2.b[12]
+; SVE-NEXT:    mov z10.b, z2.b[11]
+; SVE-NEXT:    str z3, [sp, #15, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z14.b, z2.b[10]
+; SVE-NEXT:    mov z15.b, z11.b[9]
+; SVE-NEXT:    str z8, [sp, #5, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z2.b, z2.b[9]
-; SVE-NEXT:    mov z1.b, z20.b[8]
-; SVE-NEXT:    mov z20.b, z26.b[8]
-; SVE-NEXT:    zip1 z18.b, z21.b, z18.b
-; SVE-NEXT:    zip1 z21.b, z24.b, z22.b
-; SVE-NEXT:    zip1 z22.b, z29.b, z25.b
-; SVE-NEXT:    zip1 z19.h, z19.h, z5.h
-; SVE-NEXT:    zip1 z24.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z25.b, z9.b, z8.b
+; SVE-NEXT:    mov z1.b, z11.b[8]
+; SVE-NEXT:    mov z28.b, z28.b[8]
+; SVE-NEXT:    mov z21.b, z11.b[15]
+; SVE-NEXT:    mov z23.b, z11.b[14]
+; SVE-NEXT:    mov z25.b, z11.b[13]
+; SVE-NEXT:    mov z29.b, z11.b[12]
+; SVE-NEXT:    mov z31.b, z11.b[11]
+; SVE-NEXT:    mov z12.b, z11.b[10]
+; SVE-NEXT:    zip1 z18.b, z19.b, z18.b
 ; SVE-NEXT:    zip1 z2.b, z2.b, z15.b
-; SVE-NEXT:    zip1 z20.b, z20.b, z1.b
-; SVE-NEXT:    zip1 z29.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z28.b, z28.b, z1.b
+; SVE-NEXT:    zip1 z19.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z21.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z22.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z23.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z24.b, z10.b, z31.b
+; SVE-NEXT:    zip1 z25.b, z14.b, z12.b
+; SVE-NEXT:    zip1 z1.h, z5.h, z16.h
 ; SVE-NEXT:    zip1 z5.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z30.b, z13.b, z12.b
-; SVE-NEXT:    zip1 z1.h, z6.h, z16.h
-; SVE-NEXT:    zip1 z6.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z3.h, z23.h, z3.h
-; SVE-NEXT:    zip1 z17.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z18.h, z20.h, z2.h
-; SVE-NEXT:    ldr q20, [x8, #80]
+; SVE-NEXT:    zip1 z18.h, z28.h, z2.h
+; SVE-NEXT:    ldr q28, [x8, #80]
 ; SVE-NEXT:    addvl x8, sp, #31
+; SVE-NEXT:    zip1 z26.h, z9.h, z27.h
 ; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    zip1 z16.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z2.s, z5.s, z19.s
-; SVE-NEXT:    ldr q21, [x8, #144]
+; SVE-NEXT:    zip1 z20.h, z20.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z21.h, z19.h
+; SVE-NEXT:    ldr q29, [x8, #144]
 ; SVE-NEXT:    addvl x8, sp, #31
-; SVE-NEXT:    str z20, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    str z28, [sp, #33, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
-; SVE-NEXT:    zip1 z3.s, z17.s, z6.s
-; SVE-NEXT:    mov z23.d, z21.d
-; SVE-NEXT:    zip1 z18.s, z18.s, z16.s
-; SVE-NEXT:    mov z19.b, z21.b[15]
+; SVE-NEXT:    zip1 z17.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z16.h, z25.h, z24.h
+; SVE-NEXT:    str z29, [sp, #36, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.s, z26.s, z1.s
+; SVE-NEXT:    zip1 z2.s, z5.s, z20.s
+; SVE-NEXT:    mov z27.b, z29.b[15]
 ; SVE-NEXT:    mov z5.b, z4.b[15]
-; SVE-NEXT:    mov z6.b, z21.b[14]
-; SVE-NEXT:    mov z17.b, z4.b[14]
-; SVE-NEXT:    mov z16.b, z21.b[13]
-; SVE-NEXT:    mov z21.b, z4.b[13]
-; SVE-NEXT:    mov z24.b, z4.b[12]
-; SVE-NEXT:    str z23, [sp, #33, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z22.b, z23.b[12]
-; SVE-NEXT:    mov z25.b, z23.b[11]
-; SVE-NEXT:    mov z29.b, z4.b[11]
-; SVE-NEXT:    mov z31.b, z23.b[10]
-; SVE-NEXT:    mov z9.b, z4.b[10]
-; SVE-NEXT:    mov z26.d, z4.d
-; SVE-NEXT:    zip1 z27.d, z2.d, z1.d
-; SVE-NEXT:    zip1 z14.d, z18.d, z3.d
-; SVE-NEXT:    zip1 z19.b, z5.b, z19.b
-; SVE-NEXT:    zip1 z1.b, z17.b, z6.b
-; SVE-NEXT:    zip1 z2.b, z21.b, z16.b
-; SVE-NEXT:    zip1 z3.b, z24.b, z22.b
-; SVE-NEXT:    zip1 z4.b, z29.b, z25.b
-; SVE-NEXT:    zip1 z5.b, z9.b, z31.b
-; SVE-NEXT:    str z27, [sp, #39, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z16.b, z23.b[8]
-; SVE-NEXT:    mov z21.b, z26.b[8]
-; SVE-NEXT:    mov z18.d, z0.d
-; SVE-NEXT:    mov z6.b, z23.b[9]
-; SVE-NEXT:    mov z17.b, z26.b[9]
-; SVE-NEXT:    mov z22.b, z20.b[15]
-; SVE-NEXT:    mov z24.b, z0.b[15]
-; SVE-NEXT:    mov z25.b, z20.b[14]
-; SVE-NEXT:    mov z29.b, z0.b[14]
-; SVE-NEXT:    mov z31.b, z20.b[13]
-; SVE-NEXT:    mov z9.b, z0.b[13]
-; SVE-NEXT:    zip1 z0.h, z1.h, z19.h
-; SVE-NEXT:    zip1 z1.h, z3.h, z2.h
-; SVE-NEXT:    zip1 z2.h, z5.h, z4.h
-; SVE-NEXT:    zip1 z4.b, z21.b, z16.b
-; SVE-NEXT:    mov z16.b, z20.b[12]
-; SVE-NEXT:    mov z21.b, z18.b[12]
-; SVE-NEXT:    zip1 z3.b, z17.b, z6.b
-; SVE-NEXT:    zip1 z5.b, z24.b, z22.b
-; SVE-NEXT:    zip1 z6.b, z29.b, z25.b
-; SVE-NEXT:    zip1 z17.b, z9.b, z31.b
-; SVE-NEXT:    mov z22.b, z20.b[11]
-; SVE-NEXT:    mov z24.b, z18.b[11]
-; SVE-NEXT:    mov z25.b, z20.b[10]
-; SVE-NEXT:    mov z29.b, z18.b[10]
-; SVE-NEXT:    mov z31.b, z20.b[9]
-; SVE-NEXT:    mov z9.b, z18.b[9]
-; SVE-NEXT:    mov z10.b, z20.b[8]
-; SVE-NEXT:    mov z11.b, z18.b[8]
-; SVE-NEXT:    ldr q18, [x8, #192]
-; SVE-NEXT:    addvl x8, sp, #31
-; SVE-NEXT:    zip1 z16.b, z21.b, z16.b
-; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    mov z21.b, z27.b[15]
-; SVE-NEXT:    zip1 z22.b, z24.b, z22.b
-; SVE-NEXT:    str z18, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z24.b, z14.b[15]
-; SVE-NEXT:    zip1 z25.b, z29.b, z25.b
-; SVE-NEXT:    mov z29.b, z27.b[14]
-; SVE-NEXT:    zip1 z31.b, z9.b, z31.b
-; SVE-NEXT:    mov z9.b, z14.b[14]
-; SVE-NEXT:    zip1 z10.b, z11.b, z10.b
-; SVE-NEXT:    mov z11.b, z27.b[13]
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    mov z4.b, z14.b[13]
-; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
-; SVE-NEXT:    mov z6.b, z27.b[12]
-; SVE-NEXT:    zip1 z17.h, z16.h, z17.h
-; SVE-NEXT:    mov z16.b, z14.b[12]
-; SVE-NEXT:    zip1 z25.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z31.h, z10.h, z31.h
-; SVE-NEXT:    zip1 z21.b, z24.b, z21.b
-; SVE-NEXT:    zip1 z24.b, z9.b, z29.b
-; SVE-NEXT:    ldr q29, [x8, #128]
-; SVE-NEXT:    addvl x8, sp, #31
-; SVE-NEXT:    zip1 z9.b, z4.b, z11.b
-; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
-; SVE-NEXT:    str z29, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.b, z16.b, z6.b
-; SVE-NEXT:    zip1 z3.s, z17.s, z5.s
-; SVE-NEXT:    zip1 z6.s, z31.s, z25.s
-; SVE-NEXT:    mov z10.b, z14.b[8]
-; SVE-NEXT:    mov z4.b, z27.b[11]
-; SVE-NEXT:    zip1 z8.d, z1.d, z0.d
-; SVE-NEXT:    mov z16.b, z14.b[11]
-; SVE-NEXT:    zip1 z30.h, z24.h, z21.h
-; SVE-NEXT:    zip1 z0.h, z2.h, z9.h
-; SVE-NEXT:    mov z21.b, z27.b[10]
-; SVE-NEXT:    mov z24.b, z14.b[10]
-; SVE-NEXT:    zip1 z31.d, z6.d, z3.d
-; SVE-NEXT:    mov z3.b, z14.b[9]
-; SVE-NEXT:    mov z6.b, z27.b[8]
-; SVE-NEXT:    zip1 z1.b, z16.b, z4.b
-; SVE-NEXT:    mov z25.b, z8.b[14]
-; SVE-NEXT:    mov z16.b, z18.b[14]
-; SVE-NEXT:    str z0, [sp, #34, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z27.b[9]
-; SVE-NEXT:    mov z11.b, z18.b[12]
-; SVE-NEXT:    mov z9.b, z31.b[14]
-; SVE-NEXT:    mov z12.b, z7.b[12]
-; SVE-NEXT:    mov z13.b, z18.b[10]
-; SVE-NEXT:    str z1, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z24.b, z21.b
-; SVE-NEXT:    mov z15.b, z7.b[10]
-; SVE-NEXT:    zip1 z0.b, z3.b, z0.b
-; SVE-NEXT:    mov z21.b, z8.b[15]
-; SVE-NEXT:    mov z24.b, z31.b[15]
-; SVE-NEXT:    zip1 z26.b, z9.b, z25.b
-; SVE-NEXT:    mov z25.b, z18.b[13]
-; SVE-NEXT:    mov z9.b, z7.b[13]
-; SVE-NEXT:    str z1, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z11.b, z12.b, z11.b
-; SVE-NEXT:    mov z12.b, z31.b[13]
-; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z10.b, z6.b
-; SVE-NEXT:    mov z6.b, z7.b[15]
-; SVE-NEXT:    mov z10.b, z7.b[14]
-; SVE-NEXT:    zip1 z25.b, z9.b, z25.b
-; SVE-NEXT:    mov z9.b, z8.b[13]
-; SVE-NEXT:    mov z4.b, z8.b[12]
-; SVE-NEXT:    mov z2.b, z31.b[12]
-; SVE-NEXT:    zip1 z13.b, z15.b, z13.b
-; SVE-NEXT:    str z0, [sp, #26, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z18.b[15]
-; SVE-NEXT:    mov z3.b, z7.b[9]
-; SVE-NEXT:    mov z1.b, z18.b[8]
-; SVE-NEXT:    zip1 z27.b, z24.b, z21.b
-; SVE-NEXT:    zip1 z12.b, z12.b, z9.b
-; SVE-NEXT:    zip1 z9.b, z2.b, z4.b
-; SVE-NEXT:    zip1 z22.h, z11.h, z25.h
-; SVE-NEXT:    mov z19.b, z29.b[15]
-; SVE-NEXT:    zip1 z5.b, z6.b, z0.b
-; SVE-NEXT:    zip1 z6.b, z10.b, z16.b
-; SVE-NEXT:    mov z16.b, z18.b[11]
-; SVE-NEXT:    mov z10.b, z7.b[11]
-; SVE-NEXT:    mov z0.b, z7.b[8]
-; SVE-NEXT:    mov z17.b, z29.b[14]
-; SVE-NEXT:    mov z25.b, z28.b[14]
-; SVE-NEXT:    mov z11.b, z28.b[13]
-; SVE-NEXT:    mov z7.b, z29.b[11]
-; SVE-NEXT:    zip1 z24.h, z6.h, z5.h
-; SVE-NEXT:    mov z6.b, z28.b[11]
-; SVE-NEXT:    mov z5.b, z29.b[10]
-; SVE-NEXT:    zip1 z10.b, z10.b, z16.b
-; SVE-NEXT:    mov z16.b, z18.b[9]
-; SVE-NEXT:    zip1 z20.b, z0.b, z1.b
+; SVE-NEXT:    mov z19.b, z4.b[14]
+; SVE-NEXT:    zip1 z20.s, z17.s, z6.s
+; SVE-NEXT:    zip1 z21.s, z18.s, z16.s
+; SVE-NEXT:    mov z6.b, z29.b[14]
+; SVE-NEXT:    mov z16.b, z29.b[13]
+; SVE-NEXT:    mov z17.b, z4.b[13]
+; SVE-NEXT:    mov z18.b, z29.b[12]
+; SVE-NEXT:    mov z22.b, z4.b[12]
+; SVE-NEXT:    mov z23.b, z29.b[11]
+; SVE-NEXT:    mov z24.b, z4.b[11]
+; SVE-NEXT:    mov z25.b, z29.b[10]
+; SVE-NEXT:    mov z26.b, z4.b[10]
+; SVE-NEXT:    mov z30.d, z4.d
+; SVE-NEXT:    zip1 z31.d, z2.d, z1.d
+; SVE-NEXT:    zip1 z13.d, z21.d, z20.d
+; SVE-NEXT:    zip1 z27.b, z5.b, z27.b
+; SVE-NEXT:    zip1 z1.b, z19.b, z6.b
+; SVE-NEXT:    zip1 z2.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z20.b, z22.b, z18.b
+; SVE-NEXT:    zip1 z4.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z5.b, z26.b, z25.b
+; SVE-NEXT:    mov z6.b, z29.b[9]
+; SVE-NEXT:    str z31, [sp, #25, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z19.b, z30.b[9]
+; SVE-NEXT:    mov z16.b, z29.b[8]
+; SVE-NEXT:    mov z17.b, z30.b[8]
 ; SVE-NEXT:    mov z18.b, z28.b[15]
-; SVE-NEXT:    mov z4.b, z28.b[10]
-; SVE-NEXT:    mov z2.b, z28.b[9]
-; SVE-NEXT:    mov z1.b, z29.b[8]
-; SVE-NEXT:    mov z0.b, z28.b[8]
-; SVE-NEXT:    zip1 z17.b, z25.b, z17.b
-; SVE-NEXT:    zip1 z23.h, z13.h, z10.h
-; SVE-NEXT:    zip1 z21.b, z3.b, z16.b
-; SVE-NEXT:    mov z10.b, z29.b[13]
-; SVE-NEXT:    mov z13.b, z29.b[12]
+; SVE-NEXT:    mov z21.d, z0.d
+; SVE-NEXT:    mov z22.b, z0.b[15]
+; SVE-NEXT:    mov z23.b, z28.b[14]
+; SVE-NEXT:    mov z24.b, z0.b[14]
+; SVE-NEXT:    mov z25.b, z28.b[13]
+; SVE-NEXT:    mov z26.b, z0.b[13]
+; SVE-NEXT:    zip1 z0.h, z1.h, z27.h
+; SVE-NEXT:    zip1 z1.h, z20.h, z2.h
+; SVE-NEXT:    zip1 z2.h, z5.h, z4.h
+; SVE-NEXT:    zip1 z20.b, z19.b, z6.b
+; SVE-NEXT:    zip1 z4.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z5.b, z22.b, z18.b
+; SVE-NEXT:    zip1 z6.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z19.b, z26.b, z25.b
 ; SVE-NEXT:    mov z16.b, z28.b[12]
-; SVE-NEXT:    mov z3.b, z29.b[9]
-; SVE-NEXT:    zip1 z18.b, z18.b, z19.b
+; SVE-NEXT:    mov z17.b, z21.b[12]
+; SVE-NEXT:    mov z18.b, z28.b[11]
+; SVE-NEXT:    mov z22.b, z21.b[11]
+; SVE-NEXT:    mov z23.b, z28.b[10]
+; SVE-NEXT:    mov z24.b, z21.b[10]
+; SVE-NEXT:    mov z25.b, z28.b[9]
+; SVE-NEXT:    mov z26.b, z21.b[9]
+; SVE-NEXT:    mov z29.b, z28.b[8]
+; SVE-NEXT:    mov z10.b, z21.b[8]
+; SVE-NEXT:    ldr q21, [x8, #192]
+; SVE-NEXT:    addvl x8, sp, #31
+; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z18.b, z22.b, z18.b
+; SVE-NEXT:    str z21, [sp, #23, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    addvl x8, x8, #11
+; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z24.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z26.b, z10.b, z29.b
+; SVE-NEXT:    zip1 z20.h, z4.h, z20.h
+; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
+; SVE-NEXT:    zip1 z19.h, z16.h, z19.h
+; SVE-NEXT:    mov z27.d, z31.d
+; SVE-NEXT:    zip1 z18.h, z22.h, z18.h
+; SVE-NEXT:    mov z17.b, z31.b[15]
+; SVE-NEXT:    mov z12.b, z13.b[15]
+; SVE-NEXT:    zip1 z24.h, z26.h, z24.h
+; SVE-NEXT:    mov z23.b, z31.b[14]
+; SVE-NEXT:    mov z25.b, z13.b[14]
+; SVE-NEXT:    mov z6.b, z31.b[12]
+; SVE-NEXT:    mov z16.b, z13.b[12]
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z2.s, z20.s, z2.s
+; SVE-NEXT:    zip1 z5.s, z19.s, z5.s
+; SVE-NEXT:    mov z29.b, z31.b[13]
+; SVE-NEXT:    zip1 z1.s, z24.s, z18.s
+; SVE-NEXT:    zip1 z17.b, z12.b, z17.b
+; SVE-NEXT:    zip1 z23.b, z25.b, z23.b
+; SVE-NEXT:    zip1 z6.b, z16.b, z6.b
+; SVE-NEXT:    mov z16.b, z31.b[11]
+; SVE-NEXT:    mov z18.b, z31.b[10]
+; SVE-NEXT:    zip1 z31.d, z2.d, z0.d
+; SVE-NEXT:    mov z0.b, z27.b[9]
+; SVE-NEXT:    mov z24.b, z13.b[10]
+; SVE-NEXT:    zip1 z30.d, z1.d, z5.d
+; SVE-NEXT:    mov z5.b, z13.b[9]
+; SVE-NEXT:    zip1 z22.h, z23.h, z17.h
+; SVE-NEXT:    mov z17.b, z13.b[11]
+; SVE-NEXT:    mov z25.b, z27.b[8]
+; SVE-NEXT:    mov z26.b, z13.b[8]
+; SVE-NEXT:    mov z4.b, z13.b[13]
+; SVE-NEXT:    zip1 z1.b, z24.b, z18.b
+; SVE-NEXT:    mov z24.b, z31.b[14]
+; SVE-NEXT:    zip1 z0.b, z5.b, z0.b
+; SVE-NEXT:    mov z18.b, z30.b[15]
+; SVE-NEXT:    mov z5.b, z7.b[15]
+; SVE-NEXT:    zip1 z11.b, z17.b, z16.b
+; SVE-NEXT:    mov z16.b, z31.b[15]
+; SVE-NEXT:    mov z10.b, z21.b[12]
+; SVE-NEXT:    str z1, [sp, #34, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.b, z4.b, z29.b
+; SVE-NEXT:    mov z29.b, z30.b[14]
+; SVE-NEXT:    str z0, [sp, #31, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z26.b, z25.b
+; SVE-NEXT:    mov z25.b, z21.b[14]
+; SVE-NEXT:    mov z26.b, z7.b[14]
+; SVE-NEXT:    zip1 z1.b, z18.b, z16.b
+; SVE-NEXT:    mov z16.b, z21.b[13]
+; SVE-NEXT:    zip1 z9.h, z6.h, z4.h
+; SVE-NEXT:    mov z12.b, z7.b[12]
+; SVE-NEXT:    mov z14.b, z21.b[10]
+; SVE-NEXT:    str z0, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z0.b, z21.b[15]
+; SVE-NEXT:    mov z15.b, z7.b[10]
+; SVE-NEXT:    str z1, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.b, z29.b, z24.b
+; SVE-NEXT:    mov z29.b, z7.b[13]
+; SVE-NEXT:    mov z6.b, z31.b[12]
+; SVE-NEXT:    mov z2.b, z21.b[8]
+; SVE-NEXT:    zip1 z4.b, z5.b, z0.b
+; SVE-NEXT:    zip1 z5.b, z26.b, z25.b
+; SVE-NEXT:    mov z25.b, z21.b[11]
+; SVE-NEXT:    str z1, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.b, z7.b[11]
+; SVE-NEXT:    mov z0.b, z30.b[12]
+; SVE-NEXT:    zip1 z16.b, z29.b, z16.b
+; SVE-NEXT:    zip1 z29.b, z12.b, z10.b
+; SVE-NEXT:    mov z1.b, z7.b[8]
+; SVE-NEXT:    zip1 z27.h, z5.h, z4.h
+; SVE-NEXT:    mov z4.b, z3.b[10]
+; SVE-NEXT:    mov z10.b, z31.b[13]
+; SVE-NEXT:    zip1 z25.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z26.b, z15.b, z14.b
+; SVE-NEXT:    mov z14.b, z21.b[9]
+; SVE-NEXT:    mov z15.b, z7.b[9]
+; SVE-NEXT:    mov z21.d, z3.d
+; SVE-NEXT:    zip1 z28.b, z0.b, z6.b
+; SVE-NEXT:    ldr q0, [x8, #128]
+; SVE-NEXT:    addvl x8, sp, #31
+; SVE-NEXT:    zip1 z24.h, z29.h, z16.h
+; SVE-NEXT:    addvl x8, x8, #11
+; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z19.b, z1.b, z2.b
+; SVE-NEXT:    str z0, [sp, #16, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.b, z15.b, z14.b
+; SVE-NEXT:    mov z18.b, z0.b[15]
+; SVE-NEXT:    mov z25.b, z3.b[15]
+; SVE-NEXT:    mov z26.b, z0.b[14]
+; SVE-NEXT:    mov z29.b, z3.b[14]
+; SVE-NEXT:    mov z14.b, z0.b[13]
+; SVE-NEXT:    mov z15.b, z3.b[13]
+; SVE-NEXT:    mov z17.b, z0.b[12]
+; SVE-NEXT:    mov z16.b, z3.b[12]
+; SVE-NEXT:    mov z7.b, z0.b[11]
+; SVE-NEXT:    mov z6.b, z3.b[11]
+; SVE-NEXT:    mov z5.b, z0.b[10]
+; SVE-NEXT:    mov z3.b, z0.b[9]
+; SVE-NEXT:    mov z2.b, z21.b[9]
+; SVE-NEXT:    mov z1.b, z0.b[8]
+; SVE-NEXT:    mov z0.b, z21.b[8]
+; SVE-NEXT:    zip1 z19.h, z19.h, z20.h
+; SVE-NEXT:    zip1 z18.b, z25.b, z18.b
+; SVE-NEXT:    zip1 z20.b, z29.b, z26.b
+; SVE-NEXT:    zip1 z25.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z16.b, z16.b, z17.b
 ; SVE-NEXT:    zip1 z6.b, z6.b, z7.b
 ; SVE-NEXT:    zip1 z4.b, z4.b, z5.b
-; SVE-NEXT:    zip1 z19.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    zip1 z20.h, z20.h, z21.h
-; SVE-NEXT:    zip1 z16.b, z16.b, z13.b
 ; SVE-NEXT:    zip1 z2.b, z2.b, z3.b
-; SVE-NEXT:    mov z1.b, z8.b[11]
-; SVE-NEXT:    zip1 z17.h, z17.h, z18.h
+; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
+; SVE-NEXT:    mov z1.b, z31.b[11]
+; SVE-NEXT:    mov z3.b, z30.b[11]
+; SVE-NEXT:    mov z17.b, z31.b[9]
+; SVE-NEXT:    mov z26.b, z30.b[9]
+; SVE-NEXT:    zip1 z18.h, z20.h, z18.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z25.h
 ; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
-; SVE-NEXT:    mov z3.b, z31.b[11]
-; SVE-NEXT:    mov z5.b, z8.b[10]
-; SVE-NEXT:    mov z7.b, z31.b[10]
-; SVE-NEXT:    mov z21.b, z8.b[9]
-; SVE-NEXT:    zip1 z16.h, z16.h, z19.h
-; SVE-NEXT:    ldr z19, [sp, #30, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    mov z25.b, z31.b[9]
-; SVE-NEXT:    mov z18.b, z8.b[8]
-; SVE-NEXT:    mov z10.b, z31.b[8]
+; SVE-NEXT:    mov z12.b, z30.b[13]
+; SVE-NEXT:    mov z5.b, z31.b[10]
+; SVE-NEXT:    mov z7.b, z30.b[10]
 ; SVE-NEXT:    zip1 z1.b, z3.b, z1.b
-; SVE-NEXT:    zip1 z2.b, z7.b, z5.b
-; SVE-NEXT:    zip1 z6.s, z22.s, z24.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z17.s
-; SVE-NEXT:    ldr z17, [sp, #26, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.b, z26.b, z17.b
+; SVE-NEXT:    ldr z17, [sp, #34, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.s, z16.s, z18.s
+; SVE-NEXT:    ldr z18, [sp, #30, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    ldr z4, [sp, #29, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.b, z25.b, z21.b
-; SVE-NEXT:    zip1 z5.b, z10.b, z18.b
-; SVE-NEXT:    ldr z18, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z7.s, z20.s, z23.s
-; SVE-NEXT:    zip1 z20.h, z2.h, z1.h
-; SVE-NEXT:    ldr z2, [sp, #40, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr q1, [x8, #160]
+; SVE-NEXT:    ldr z4, [sp, #31, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z12.b, z12.b, z10.b
+; SVE-NEXT:    mov z20.b, z31.b[8]
+; SVE-NEXT:    mov z29.b, z30.b[8]
+; SVE-NEXT:    zip1 z2.b, z7.b, z5.b
+; SVE-NEXT:    zip1 z7.s, z19.s, z23.s
+; SVE-NEXT:    ldr z19, [sp, #28, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.h, z17.h, z11.h
+; SVE-NEXT:    ldr q11, [x8, #160]
 ; SVE-NEXT:    addvl x8, sp, #31
+; SVE-NEXT:    zip1 z4.h, z18.h, z4.h
+; SVE-NEXT:    ldr z18, [sp, #29, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    addvl x8, x8, #11
-; SVE-NEXT:    zip1 z21.d, z0.d, z16.d
-; SVE-NEXT:    ldr z0, [sp, #34, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z14.d, z0.d, z16.d
+; SVE-NEXT:    zip1 z0.s, z9.s, z22.s
+; SVE-NEXT:    zip1 z5.b, z29.b, z20.b
+; SVE-NEXT:    zip1 z6.s, z24.s, z27.s
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    mov z15.b, z11.b[9]
+; SVE-NEXT:    mov z16.b, z11.b[13]
 ; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z4.h, z17.h, z4.h
-; SVE-NEXT:    zip1 z17.h, z26.h, z27.h
-; SVE-NEXT:    zip1 z19.h, z9.h, z12.h
-; SVE-NEXT:    zip1 z22.h, z5.h, z3.h
-; SVE-NEXT:    zip1 z0.s, z0.s, z30.s
-; SVE-NEXT:    zip1 z24.d, z7.d, z6.d
-; SVE-NEXT:    mov z23.b, z2.b[12]
-; SVE-NEXT:    mov z26.b, z1.b[11]
-; SVE-NEXT:    mov z27.b, z2.b[11]
-; SVE-NEXT:    mov z6.b, z1.b[15]
-; SVE-NEXT:    mov z16.b, z2.b[15]
-; SVE-NEXT:    mov z9.b, z1.b[10]
-; SVE-NEXT:    mov z10.b, z2.b[10]
+; SVE-NEXT:    zip1 z19.h, z28.h, z12.h
+; SVE-NEXT:    mov z20.b, z11.b[12]
 ; SVE-NEXT:    str z0, [sp, #34, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.s, z4.s, z18.s
-; SVE-NEXT:    mov z4.b, z21.b[15]
-; SVE-NEXT:    mov z18.b, z2.b[14]
-; SVE-NEXT:    mov z11.b, z1.b[9]
-; SVE-NEXT:    mov z12.b, z2.b[9]
-; SVE-NEXT:    zip1 z30.b, z16.b, z6.b
+; SVE-NEXT:    zip1 z0.s, z4.s, z17.s
+; SVE-NEXT:    zip1 z5.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z29.d, z7.d, z6.d
+; SVE-NEXT:    mov z4.b, z11.b[15]
+; SVE-NEXT:    mov z6.b, z11.b[14]
+; SVE-NEXT:    mov z7.b, z8.b[14]
+; SVE-NEXT:    mov z23.b, z8.b[12]
+; SVE-NEXT:    mov z26.b, z11.b[11]
 ; SVE-NEXT:    str z0, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.s, z19.s, z17.s
-; SVE-NEXT:    mov z17.b, z1.b[14]
-; SVE-NEXT:    mov z19.b, z1.b[13]
+; SVE-NEXT:    zip1 z0.s, z19.s, z18.s
+; SVE-NEXT:    mov z19.b, z8.b[13]
+; SVE-NEXT:    mov z25.b, z29.b[15]
+; SVE-NEXT:    mov z27.b, z8.b[11]
+; SVE-NEXT:    mov z28.b, z11.b[10]
+; SVE-NEXT:    mov z12.b, z8.b[10]
+; SVE-NEXT:    mov z2.d, z8.d
 ; SVE-NEXT:    str z0, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.s, z22.s, z20.s
-; SVE-NEXT:    mov z22.b, z1.b[12]
-; SVE-NEXT:    mov z20.b, z2.b[13]
-; SVE-NEXT:    zip1 z29.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z18.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z0.s, z5.s, z1.s
+; SVE-NEXT:    mov z1.b, z14.b[15]
+; SVE-NEXT:    mov z5.b, z8.b[15]
+; SVE-NEXT:    zip1 z9.b, z19.b, z16.b
+; SVE-NEXT:    zip1 z24.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z22.b, z12.b, z28.b
 ; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z24.b[15]
-; SVE-NEXT:    zip1 z25.b, z23.b, z22.b
-; SVE-NEXT:    mov z22.b, z1.b[8]
-; SVE-NEXT:    zip1 z28.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z19.b, z10.b, z9.b
-; SVE-NEXT:    zip1 z20.b, z12.b, z11.b
+; SVE-NEXT:    mov z0.b, z8.b[9]
+; SVE-NEXT:    zip1 z1.b, z1.b, z25.b
+; SVE-NEXT:    zip1 z10.b, z5.b, z4.b
+; SVE-NEXT:    zip1 z8.b, z7.b, z6.b
+; SVE-NEXT:    zip1 z25.b, z23.b, z20.b
+; SVE-NEXT:    mov z20.b, z11.b[8]
 ; SVE-NEXT:    mov z23.b, z2.b[8]
-; SVE-NEXT:    zip1 z15.b, z4.b, z0.b
-; SVE-NEXT:    ldr q0, [x8, #96]
-; SVE-NEXT:    str z0, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    mov z26.b, z0.b[15]
+; SVE-NEXT:    str z1, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr q1, [x8, #96]
+; SVE-NEXT:    zip1 z21.b, z0.b, z15.b
 ; SVE-NEXT:    ldr z0, [sp, #41, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
-; SVE-NEXT:    mov z9.b, z1.b[14]
-; SVE-NEXT:    mov z11.b, z1.b[13]
-; SVE-NEXT:    mov z13.b, z1.b[12]
-; SVE-NEXT:    mov z27.b, z0.b[15]
-; SVE-NEXT:    mov z10.b, z0.b[14]
-; SVE-NEXT:    mov z12.b, z0.b[13]
-; SVE-NEXT:    mov z16.b, z0.b[12]
+; SVE-NEXT:    str z1, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.b, z1.b[15]
+; SVE-NEXT:    mov z28.b, z1.b[14]
+; SVE-NEXT:    mov z15.b, z1.b[13]
+; SVE-NEXT:    mov z19.b, z1.b[12]
 ; SVE-NEXT:    mov z17.b, z1.b[11]
+; SVE-NEXT:    mov z27.b, z0.b[15]
+; SVE-NEXT:    mov z12.b, z0.b[14]
+; SVE-NEXT:    mov z18.b, z0.b[13]
+; SVE-NEXT:    mov z16.b, z0.b[12]
 ; SVE-NEXT:    mov z6.b, z0.b[11]
 ; SVE-NEXT:    mov z7.b, z1.b[10]
 ; SVE-NEXT:    mov z4.b, z0.b[10]
@@ -1152,589 +1671,593 @@ define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, <32 x i8>
 ; SVE-NEXT:    mov z2.b, z0.b[9]
 ; SVE-NEXT:    mov z3.b, z1.b[8]
 ; SVE-NEXT:    mov z1.b, z0.b[8]
+; SVE-NEXT:    zip1 z20.b, z23.b, z20.b
 ; SVE-NEXT:    zip1 z23.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z26.b, z10.b, z9.b
-; SVE-NEXT:    zip1 z27.b, z12.b, z11.b
-; SVE-NEXT:    zip1 z16.b, z16.b, z13.b
+; SVE-NEXT:    zip1 z26.b, z12.b, z28.b
+; SVE-NEXT:    zip1 z18.b, z18.b, z15.b
+; SVE-NEXT:    zip1 z16.b, z16.b, z19.b
 ; SVE-NEXT:    zip1 z6.b, z6.b, z17.b
 ; SVE-NEXT:    zip1 z4.b, z4.b, z7.b
 ; SVE-NEXT:    zip1 z2.b, z2.b, z5.b
 ; SVE-NEXT:    zip1 z0.b, z1.b, z3.b
-; SVE-NEXT:    zip1 z1.h, z29.h, z30.h
-; SVE-NEXT:    zip1 z3.h, z25.h, z28.h
-; SVE-NEXT:    zip1 z5.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z7.h, z22.h, z20.h
+; SVE-NEXT:    zip1 z1.h, z8.h, z10.h
+; SVE-NEXT:    zip1 z3.h, z25.h, z9.h
+; SVE-NEXT:    zip1 z5.h, z22.h, z24.h
+; SVE-NEXT:    zip1 z7.h, z20.h, z21.h
 ; SVE-NEXT:    zip1 z17.h, z26.h, z23.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z27.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z18.h
 ; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
 ; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    mov z2.b, z24.b[14]
-; SVE-NEXT:    mov z6.b, z21.b[14]
-; SVE-NEXT:    mov z18.b, z24.b[13]
-; SVE-NEXT:    mov z19.b, z21.b[13]
+; SVE-NEXT:    mov z2.b, z29.b[14]
+; SVE-NEXT:    mov z6.b, z14.b[14]
+; SVE-NEXT:    mov z18.b, z29.b[13]
+; SVE-NEXT:    mov z19.b, z14.b[13]
+; SVE-NEXT:    mov z20.b, z29.b[12]
+; SVE-NEXT:    mov z21.b, z14.b[12]
+; SVE-NEXT:    mov z22.b, z29.b[11]
+; SVE-NEXT:    mov z23.b, z14.b[11]
+; SVE-NEXT:    mov z24.b, z29.b[10]
+; SVE-NEXT:    mov z25.b, z14.b[10]
+; SVE-NEXT:    zip1 z2.b, z6.b, z2.b
 ; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
 ; SVE-NEXT:    zip1 z3.s, z7.s, z5.s
-; SVE-NEXT:    mov z20.b, z24.b[12]
-; SVE-NEXT:    mov z22.b, z21.b[12]
-; SVE-NEXT:    zip1 z2.b, z6.b, z2.b
-; SVE-NEXT:    zip1 z6.s, z16.s, z17.s
-; SVE-NEXT:    ldr z17, [sp, #34, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    mov z23.b, z24.b[11]
-; SVE-NEXT:    mov z25.b, z21.b[11]
-; SVE-NEXT:    mov z26.b, z24.b[10]
-; SVE-NEXT:    mov z27.b, z21.b[10]
 ; SVE-NEXT:    zip1 z5.b, z19.b, z18.b
-; SVE-NEXT:    ldr z18, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z11.d, z3.d, z1.d
-; SVE-NEXT:    mov z1.b, z24.b[9]
-; SVE-NEXT:    mov z3.b, z21.b[9]
-; SVE-NEXT:    zip1 z12.d, z0.d, z6.d
-; SVE-NEXT:    mov z0.b, z24.b[8]
-; SVE-NEXT:    mov z6.b, z21.b[8]
-; SVE-NEXT:    zip1 z4.b, z22.b, z20.b
-; SVE-NEXT:    zip1 z7.b, z25.b, z23.b
-; SVE-NEXT:    zip1 z16.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z9.d, z18.d, z17.d
-; SVE-NEXT:    ldr z17, [sp, #30, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z18, [sp, #29, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.b, z3.b, z1.b
-; SVE-NEXT:    mov z3.b, z11.b[15]
+; SVE-NEXT:    ldr z18, [sp, #34, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z19, [sp, #31, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z16.s, z17.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
+; SVE-NEXT:    zip1 z4.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z7.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z16.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z12.d, z3.d, z1.d
+; SVE-NEXT:    mov z3.b, z29.b[9]
+; SVE-NEXT:    zip1 z23.d, z19.d, z18.d
+; SVE-NEXT:    ldr z18, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z19, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.d, z0.d, z6.d
+; SVE-NEXT:    mov z0.b, z29.b[8]
+; SVE-NEXT:    mov z6.b, z14.b[8]
+; SVE-NEXT:    mov z17.b, z14.b[9]
+; SVE-NEXT:    zip1 z4.h, z4.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z16.h, z7.h
+; SVE-NEXT:    str z23, [sp, #31, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z26.d, z19.d, z18.d
+; SVE-NEXT:    ldr z18, [sp, #28, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.b, z6.b, z0.b
 ; SVE-NEXT:    mov z6.b, z12.b[15]
-; SVE-NEXT:    zip1 z4.h, z4.h, z5.h
-; SVE-NEXT:    str z9, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.h, z16.h, z7.h
-; SVE-NEXT:    mov z7.b, z11.b[14]
-; SVE-NEXT:    zip1 z10.d, z18.d, z17.d
-; SVE-NEXT:    mov z16.b, z12.b[14]
-; SVE-NEXT:    mov z17.b, z11.b[13]
-; SVE-NEXT:    mov z18.b, z12.b[13]
-; SVE-NEXT:    mov z19.b, z11.b[12]
-; SVE-NEXT:    mov z20.b, z12.b[12]
-; SVE-NEXT:    mov z22.b, z11.b[11]
-; SVE-NEXT:    mov z23.b, z12.b[11]
-; SVE-NEXT:    mov z25.b, z11.b[10]
-; SVE-NEXT:    str z10, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z26.b, z12.b[10]
-; SVE-NEXT:    mov z27.b, z11.b[9]
-; SVE-NEXT:    mov z28.b, z12.b[9]
-; SVE-NEXT:    zip1 z3.b, z6.b, z3.b
-; SVE-NEXT:    mov z6.b, z11.b[8]
-; SVE-NEXT:    mov z29.b, z12.b[8]
-; SVE-NEXT:    zip1 z7.b, z16.b, z7.b
-; SVE-NEXT:    zip1 z16.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z17.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z18.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z19.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z20.b, z28.b, z27.b
-; SVE-NEXT:    mov z22.b, z9.b[15]
-; SVE-NEXT:    mov z23.b, z10.b[15]
-; SVE-NEXT:    zip1 z6.b, z29.b, z6.b
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.b, z9.b[14]
-; SVE-NEXT:    mov z25.b, z10.b[14]
-; SVE-NEXT:    zip1 z2.h, z2.h, z15.h
-; SVE-NEXT:    zip1 z3.h, z7.h, z3.h
-; SVE-NEXT:    zip1 z7.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z16.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z20.h
-; SVE-NEXT:    zip1 z0.s, z0.s, z5.s
-; SVE-NEXT:    mov z5.b, z10.b[13]
-; SVE-NEXT:    zip1 z1.b, z25.b, z1.b
-; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
-; SVE-NEXT:    mov z4.b, z9.b[13]
-; SVE-NEXT:    zip1 z3.s, z7.s, z3.s
-; SVE-NEXT:    mov z7.b, z9.b[12]
-; SVE-NEXT:    zip1 z6.s, z6.s, z17.s
-; SVE-NEXT:    mov z17.b, z10.b[12]
-; SVE-NEXT:    zip1 z1.h, z1.h, z16.h
-; SVE-NEXT:    zip1 z22.d, z0.d, z2.d
-; SVE-NEXT:    mov z2.b, z9.b[11]
-; SVE-NEXT:    zip1 z0.b, z17.b, z7.b
-; SVE-NEXT:    zip1 z20.d, z6.d, z3.d
-; SVE-NEXT:    mov z3.b, z10.b[11]
-; SVE-NEXT:    str z1, [sp, #34, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z5.b, z4.b
-; SVE-NEXT:    mov z4.b, z9.b[10]
-; SVE-NEXT:    str z22, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z5.b, z10.b[10]
-; SVE-NEXT:    mov z6.b, z9.b[9]
-; SVE-NEXT:    str z20, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z7.b, z10.b[9]
-; SVE-NEXT:    mov z16.b, z22.b[15]
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    mov z17.b, z20.b[15]
-; SVE-NEXT:    mov z18.b, z22.b[14]
-; SVE-NEXT:    mov z19.b, z20.b[14]
-; SVE-NEXT:    mov z1.b, z10.b[8]
-; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z3.b, z2.b
-; SVE-NEXT:    zip1 z2.b, z17.b, z16.b
-; SVE-NEXT:    zip1 z3.b, z19.b, z18.b
-; SVE-NEXT:    mov z16.b, z20.b[10]
-; SVE-NEXT:    mov z17.b, z20.b[9]
-; SVE-NEXT:    mov z18.b, z20.b[8]
-; SVE-NEXT:    str z0, [sp, #26, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z5.b, z4.b
-; SVE-NEXT:    ldr z4, [sp, #39, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z5.b, z20.b[13]
-; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
-; SVE-NEXT:    mov z3.b, z20.b[11]
-; SVE-NEXT:    str z0, [sp, #25, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z7.b, z6.b
-; SVE-NEXT:    zip1 z19.b, z14.b, z4.b
-; SVE-NEXT:    str z2, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z4.b, z22.b[13]
-; SVE-NEXT:    zip1 z7.b, z31.b, z8.b
-; SVE-NEXT:    mov z2.b, z22.b[11]
-; SVE-NEXT:    str z0, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z9.b[8]
-; SVE-NEXT:    str z19, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.b, z5.b, z4.b
-; SVE-NEXT:    mov z5.b, z7.b[15]
-; SVE-NEXT:    str z7, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.b, z3.b, z2.b
-; SVE-NEXT:    mov z3.b, z7.b[13]
-; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z1.b, z20.b[12]
-; SVE-NEXT:    mov z6.b, z7.b[12]
-; SVE-NEXT:    str z4, [sp, #19, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z4.b, z19.b[15]
-; SVE-NEXT:    str z2, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.b, z19.b[13]
-; SVE-NEXT:    str z0, [sp, #23, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z22.b[12]
-; SVE-NEXT:    zip1 z4.b, z5.b, z4.b
-; SVE-NEXT:    mov z5.b, z19.b[12]
-; SVE-NEXT:    zip1 z2.b, z3.b, z2.b
-; SVE-NEXT:    mov z3.b, z22.b[9]
-; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z1.b, z7.b[14]
-; SVE-NEXT:    zip1 z5.b, z6.b, z5.b
-; SVE-NEXT:    mov z6.b, z22.b[8]
+; SVE-NEXT:    mov z7.b, z1.b[15]
 ; SVE-NEXT:    zip1 z3.b, z17.b, z3.b
-; SVE-NEXT:    mov z17.b, z7.b[10]
-; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z19.b[14]
-; SVE-NEXT:    zip1 z6.b, z18.b, z6.b
-; SVE-NEXT:    str z3, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.b, z19.b[10]
-; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z1.b, z22.b[10]
-; SVE-NEXT:    zip1 z22.b, z21.b, z24.b
-; SVE-NEXT:    str z6, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    str z22, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z16.b, z1.b
-; SVE-NEXT:    zip1 z0.h, z0.h, z4.h
-; SVE-NEXT:    mov z16.b, z7.b[11]
-; SVE-NEXT:    mov z4.b, z22.b[15]
-; SVE-NEXT:    mov z18.b, z22.b[14]
-; SVE-NEXT:    mov z20.b, z22.b[13]
-; SVE-NEXT:    mov z23.b, z22.b[12]
-; SVE-NEXT:    mov z25.b, z22.b[11]
-; SVE-NEXT:    str z1, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.b, z19.b[11]
-; SVE-NEXT:    mov z27.b, z22.b[10]
-; SVE-NEXT:    str z0, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z5.h, z2.h
-; SVE-NEXT:    mov z2.b, z19.b[8]
-; SVE-NEXT:    str z0, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z16.b, z1.b
-; SVE-NEXT:    ldr z1, [sp, #37, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z16.b, z12.b, z11.b
-; SVE-NEXT:    str z0, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z17.b, z3.b
-; SVE-NEXT:    mov z3.b, z7.b[8]
-; SVE-NEXT:    str z16, [sp, #39, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.b, z16.b[15]
-; SVE-NEXT:    mov z21.b, z16.b[13]
-; SVE-NEXT:    mov z24.b, z16.b[12]
-; SVE-NEXT:    mov z26.b, z16.b[11]
-; SVE-NEXT:    mov z28.b, z16.b[10]
-; SVE-NEXT:    str z0, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z0, [sp, #38, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.b, z17.b, z4.b
-; SVE-NEXT:    zip1 z4.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z17.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z31.b, z1.b, z0.b
-; SVE-NEXT:    ldr z0, [sp, #36, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z1, [sp, #35, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.b, z1.b, z0.b
-; SVE-NEXT:    mov z0.b, z19.b[9]
-; SVE-NEXT:    mov z1.b, z7.b[9]
-; SVE-NEXT:    ldr z7, [sp, #27, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z19.b, z16.b[14]
-; SVE-NEXT:    mov z23.b, z31.b[13]
-; SVE-NEXT:    mov z25.b, z31.b[12]
-; SVE-NEXT:    mov z15.b, z31.b[8]
-; SVE-NEXT:    mov z30.b, z31.b[15]
-; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z24.b, z6.b[13]
-; SVE-NEXT:    mov z26.b, z6.b[12]
-; SVE-NEXT:    zip1 z1.b, z19.b, z18.b
-; SVE-NEXT:    zip1 z19.b, z28.b, z27.b
-; SVE-NEXT:    mov z27.b, z31.b[11]
-; SVE-NEXT:    mov z28.b, z6.b[11]
-; SVE-NEXT:    mov z10.b, z6.b[15]
-; SVE-NEXT:    mov z11.b, z31.b[9]
-; SVE-NEXT:    str z0, [sp, #38, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z3.b, z2.b
-; SVE-NEXT:    ldr z2, [sp, #32, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.b, z21.b, z20.b
-; SVE-NEXT:    mov z21.b, z6.b[14]
-; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z24.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z25.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z20.b, z10.b, z30.b
-; SVE-NEXT:    str z0, [sp, #37, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z0, [sp, #33, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z30.b, z31.b[10]
-; SVE-NEXT:    mov z10.b, z6.b[10]
-; SVE-NEXT:    mov z14.b, z6.b[9]
-; SVE-NEXT:    zip1 z29.b, z2.b, z0.b
-; SVE-NEXT:    mov z2.b, z31.b[14]
-; SVE-NEXT:    mov z0.b, z6.b[8]
-; SVE-NEXT:    zip1 z26.b, z10.b, z30.b
-; SVE-NEXT:    zip1 z27.b, z14.b, z11.b
-; SVE-NEXT:    zip1 z6.b, z6.b, z31.b
-; SVE-NEXT:    zip1 z21.b, z21.b, z2.b
-; SVE-NEXT:    ldr z2, [sp, #28, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z28.b, z0.b, z15.b
-; SVE-NEXT:    zip1 z0.h, z1.h, z5.h
-; SVE-NEXT:    mov z11.b, z29.b[14]
-; SVE-NEXT:    mov z5.b, z29.b[12]
-; SVE-NEXT:    mov z30.b, z29.b[15]
-; SVE-NEXT:    zip1 z18.b, z7.b, z2.b
-; SVE-NEXT:    ldr z2, [sp, #21, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z7, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z0, [sp, #36, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z4.h, z3.h
-; SVE-NEXT:    mov z3.b, z29.b[13]
-; SVE-NEXT:    zip1 z1.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z21.h, z24.h, z23.h
-; SVE-NEXT:    mov z24.b, z29.b[11]
-; SVE-NEXT:    mov z14.b, z18.b[14]
-; SVE-NEXT:    mov z4.b, z18.b[13]
-; SVE-NEXT:    mov z20.b, z18.b[12]
-; SVE-NEXT:    str z0, [sp, #35, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z17.h, z28.h, z27.h
-; SVE-NEXT:    mov z27.b, z18.b[10]
-; SVE-NEXT:    mov z10.b, z18.b[15]
-; SVE-NEXT:    mov z28.b, z29.b[9]
-; SVE-NEXT:    zip1 z23.b, z14.b, z11.b
+; SVE-NEXT:    mov z16.b, z12.b[14]
+; SVE-NEXT:    mov z17.b, z1.b[14]
+; SVE-NEXT:    str z26, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z2.h, z18.h
+; SVE-NEXT:    mov z18.b, z12.b[13]
+; SVE-NEXT:    mov z19.b, z1.b[13]
+; SVE-NEXT:    mov z20.b, z12.b[12]
+; SVE-NEXT:    mov z21.b, z1.b[12]
+; SVE-NEXT:    mov z22.b, z12.b[11]
+; SVE-NEXT:    mov z24.b, z1.b[11]
+; SVE-NEXT:    mov z25.b, z12.b[10]
+; SVE-NEXT:    mov z27.b, z1.b[10]
+; SVE-NEXT:    mov z28.b, z12.b[9]
+; SVE-NEXT:    mov z8.b, z1.b[9]
+; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
+; SVE-NEXT:    mov z7.b, z12.b[8]
+; SVE-NEXT:    mov z9.b, z1.b[8]
+; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z17.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z18.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z22.b
+; SVE-NEXT:    zip1 z20.b, z27.b, z25.b
+; SVE-NEXT:    zip1 z21.b, z8.b, z28.b
+; SVE-NEXT:    zip1 z7.b, z9.b, z7.b
+; SVE-NEXT:    mov z22.b, z23.b[15]
+; SVE-NEXT:    mov z24.b, z26.b[15]
+; SVE-NEXT:    zip1 z0.h, z0.h, z3.h
+; SVE-NEXT:    mov z3.b, z23.b[14]
+; SVE-NEXT:    mov z25.b, z26.b[14]
+; SVE-NEXT:    zip1 z6.h, z16.h, z6.h
+; SVE-NEXT:    zip1 z16.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z18.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z17.b, z24.b, z22.b
+; SVE-NEXT:    zip1 z7.h, z7.h, z21.h
+; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
+; SVE-NEXT:    zip1 z3.b, z25.b, z3.b
+; SVE-NEXT:    zip1 z0.s, z0.s, z5.s
+; SVE-NEXT:    mov z5.b, z23.b[13]
+; SVE-NEXT:    zip1 z4.s, z16.s, z6.s
+; SVE-NEXT:    mov z6.b, z26.b[13]
+; SVE-NEXT:    mov z16.b, z23.b[12]
+; SVE-NEXT:    zip1 z7.s, z7.s, z18.s
+; SVE-NEXT:    mov z18.b, z26.b[12]
+; SVE-NEXT:    zip1 z24.b, z1.b, z12.b
+; SVE-NEXT:    ldr z1, [sp, #39, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.h, z3.h, z17.h
+; SVE-NEXT:    zip1 z20.d, z0.d, z2.d
+; SVE-NEXT:    mov z2.b, z23.b[11]
+; SVE-NEXT:    str z24, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z18.b, z16.b
+; SVE-NEXT:    zip1 z22.d, z7.d, z4.d
+; SVE-NEXT:    str z3, [sp, #34, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.b, z6.b, z5.b
+; SVE-NEXT:    mov z4.b, z26.b[11]
+; SVE-NEXT:    str z20, [sp, #20, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z5.b, z23.b[10]
+; SVE-NEXT:    mov z6.b, z26.b[10]
+; SVE-NEXT:    str z22, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.b, z23.b[9]
+; SVE-NEXT:    mov z16.b, z26.b[9]
+; SVE-NEXT:    zip1 z0.h, z0.h, z3.h
+; SVE-NEXT:    mov z17.b, z20.b[15]
+; SVE-NEXT:    mov z18.b, z22.b[15]
+; SVE-NEXT:    mov z19.b, z20.b[14]
+; SVE-NEXT:    mov z21.b, z22.b[14]
+; SVE-NEXT:    mov z27.b, z24.b[13]
+; SVE-NEXT:    mov z9.b, z24.b[10]
+; SVE-NEXT:    mov z25.d, z24.d
+; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z4.b, z2.b
+; SVE-NEXT:    mov z2.b, z26.b[8]
+; SVE-NEXT:    zip1 z3.b, z18.b, z17.b
+; SVE-NEXT:    zip1 z4.b, z21.b, z19.b
+; SVE-NEXT:    zip1 z21.b, z30.b, z31.b
+; SVE-NEXT:    mov z17.b, z22.b[9]
+; SVE-NEXT:    mov z19.b, z22.b[8]
+; SVE-NEXT:    mov z31.b, z24.b[11]
+; SVE-NEXT:    str z0, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z6.b, z5.b
+; SVE-NEXT:    ldr z5, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z21, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z6.b, z22.b[13]
+; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
+; SVE-NEXT:    mov z4.b, z22.b[11]
+; SVE-NEXT:    str z0, [sp, #27, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z16.b, z7.b
+; SVE-NEXT:    zip1 z18.b, z13.b, z5.b
+; SVE-NEXT:    str z3, [sp, #24, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z5.b, z20.b[13]
+; SVE-NEXT:    mov z3.b, z20.b[11]
+; SVE-NEXT:    mov z7.b, z21.b[12]
+; SVE-NEXT:    mov z16.b, z22.b[10]
+; SVE-NEXT:    str z0, [sp, #26, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z0.b, z23.b[8]
+; SVE-NEXT:    str z18, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.b, z6.b, z5.b
+; SVE-NEXT:    mov z6.b, z21.b[15]
 ; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
-; SVE-NEXT:    mov z4.b, z22.b[9]
-; SVE-NEXT:    str z0, [sp, #33, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z26.h, z25.h
-; SVE-NEXT:    mov z25.b, z18.b[11]
-; SVE-NEXT:    mov z26.b, z29.b[10]
-; SVE-NEXT:    mov z14.b, z16.b[9]
-; SVE-NEXT:    zip1 z5.b, z20.b, z5.b
-; SVE-NEXT:    zip1 z19.b, z10.b, z30.b
-; SVE-NEXT:    mov z30.b, z18.b[9]
-; SVE-NEXT:    mov z10.b, z29.b[8]
-; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
-; SVE-NEXT:    mov z11.b, z18.b[8]
-; SVE-NEXT:    zip1 z0.s, z17.s, z0.s
-; SVE-NEXT:    zip1 z24.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z26.b, z7.b, z2.b
-; SVE-NEXT:    zip1 z2.b, z14.b, z4.b
-; SVE-NEXT:    ldr z4, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z25.b, z30.b, z28.b
-; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
-; SVE-NEXT:    zip1 z27.b, z11.b, z10.b
-; SVE-NEXT:    str z2, [sp, #32, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.s, z21.s, z1.s
-; SVE-NEXT:    ldr z1, [sp, #9, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.h, z24.h, z20.h
-; SVE-NEXT:    mov z24.b, z26.b[13]
-; SVE-NEXT:    mov z21.b, z26.b[14]
-; SVE-NEXT:    zip1 z17.h, z27.h, z25.h
-; SVE-NEXT:    mov z27.b, z26.b[12]
-; SVE-NEXT:    mov z30.b, z26.b[11]
-; SVE-NEXT:    zip1 z10.b, z4.b, z1.b
-; SVE-NEXT:    zip1 z1.h, z23.h, z19.h
-; SVE-NEXT:    mov z19.b, z26.b[15]
-; SVE-NEXT:    zip1 z13.d, z0.d, z2.d
-; SVE-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z17.s, z5.s
-; SVE-NEXT:    mov z20.b, z10.b[15]
-; SVE-NEXT:    mov z25.b, z10.b[13]
-; SVE-NEXT:    zip1 z14.s, z3.s, z1.s
-; SVE-NEXT:    mov z1.b, z26.b[10]
-; SVE-NEXT:    mov z3.b, z10.b[10]
-; SVE-NEXT:    mov z23.b, z10.b[14]
-; SVE-NEXT:    mov z28.b, z10.b[12]
-; SVE-NEXT:    mov z11.b, z10.b[11]
-; SVE-NEXT:    zip1 z17.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z25.b, z3.b, z1.b
-; SVE-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z3, [sp, #40, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.b, z23.b, z21.b
-; SVE-NEXT:    zip1 z21.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z24.b, z11.b, z30.b
-; SVE-NEXT:    mov z27.b, z26.b[9]
-; SVE-NEXT:    mov z28.b, z10.b[9]
-; SVE-NEXT:    mov z30.b, z26.b[8]
-; SVE-NEXT:    zip1 z16.b, z3.b, z1.b
-; SVE-NEXT:    ldr z1, [sp, #41, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z11.b, z10.b[8]
-; SVE-NEXT:    zip1 z23.d, z4.d, z14.d
-; SVE-NEXT:    zip1 z12.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z9.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z17.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z19.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z26.b, z10.b, z26.b
-; SVE-NEXT:    zip1 z7.b, z1.b, z0.b
-; SVE-NEXT:    zip1 z20.b, z11.b, z30.b
-; SVE-NEXT:    mov z21.b, z16.b[15]
-; SVE-NEXT:    mov z25.b, z16.b[14]
-; SVE-NEXT:    mov z28.b, z16.b[13]
-; SVE-NEXT:    mov z5.b, z16.b[10]
-; SVE-NEXT:    mov z3.b, z16.b[9]
-; SVE-NEXT:    mov z1.b, z16.b[8]
-; SVE-NEXT:    mov z8.b, z16.b[12]
-; SVE-NEXT:    mov z24.b, z7.b[15]
-; SVE-NEXT:    mov z27.b, z7.b[14]
-; SVE-NEXT:    mov z30.b, z7.b[13]
-; SVE-NEXT:    mov z4.b, z7.b[10]
-; SVE-NEXT:    mov z2.b, z7.b[9]
-; SVE-NEXT:    mov z0.b, z7.b[8]
-; SVE-NEXT:    mov z11.b, z7.b[12]
-; SVE-NEXT:    mov z14.b, z16.b[11]
-; SVE-NEXT:    mov z15.b, z7.b[11]
-; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z20.b, z24.b, z21.b
-; SVE-NEXT:    zip1 z21.b, z27.b, z25.b
-; SVE-NEXT:    zip1 z24.b, z30.b, z28.b
+; SVE-NEXT:    mov z4.b, z21.b[13]
+; SVE-NEXT:    zip1 z0.b, z2.b, z0.b
+; SVE-NEXT:    mov z2.b, z22.b[12]
+; SVE-NEXT:    str z5, [sp, #21, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z5.b, z18.b[15]
+; SVE-NEXT:    str z3, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.b, z18.b[13]
+; SVE-NEXT:    str z0, [sp, #25, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z0.b, z20.b[12]
+; SVE-NEXT:    zip1 z5.b, z6.b, z5.b
+; SVE-NEXT:    mov z6.b, z18.b[12]
+; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
+; SVE-NEXT:    mov z4.b, z20.b[9]
+; SVE-NEXT:    zip1 z0.b, z2.b, z0.b
+; SVE-NEXT:    mov z2.b, z21.b[14]
+; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
+; SVE-NEXT:    mov z7.b, z20.b[8]
+; SVE-NEXT:    zip1 z4.b, z17.b, z4.b
+; SVE-NEXT:    mov z17.b, z21.b[10]
+; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z0.b, z18.b[14]
+; SVE-NEXT:    zip1 z7.b, z19.b, z7.b
+; SVE-NEXT:    str z4, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.b, z18.b[10]
+; SVE-NEXT:    zip1 z0.b, z2.b, z0.b
+; SVE-NEXT:    mov z2.b, z20.b[10]
+; SVE-NEXT:    str z7, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z16.b, z2.b
+; SVE-NEXT:    zip1 z0.h, z0.h, z5.h
+; SVE-NEXT:    ldr z5, [sp, #32, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z16.b, z21.b[11]
+; SVE-NEXT:    str z2, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.b, z18.b[11]
+; SVE-NEXT:    str z0, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.h, z6.h, z3.h
+; SVE-NEXT:    mov z3.b, z18.b[8]
+; SVE-NEXT:    str z0, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z16.b, z2.b
+; SVE-NEXT:    zip1 z2.b, z14.b, z29.b
+; SVE-NEXT:    mov z29.b, z24.b[12]
+; SVE-NEXT:    str z0, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z17.b, z4.b
+; SVE-NEXT:    mov z4.b, z21.b[8]
+; SVE-NEXT:    mov z16.b, z2.b[15]
+; SVE-NEXT:    mov z17.b, z24.b[15]
+; SVE-NEXT:    mov z19.b, z2.b[14]
+; SVE-NEXT:    mov z22.b, z2.b[13]
+; SVE-NEXT:    mov z28.b, z2.b[12]
+; SVE-NEXT:    mov z30.b, z2.b[11]
+; SVE-NEXT:    str z0, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z0, [sp, #40, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z8.b, z2.b[10]
+; SVE-NEXT:    zip1 z7.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z16.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z23.b, z1.b, z0.b
+; SVE-NEXT:    ldr z0, [sp, #38, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z1, [sp, #37, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z20.b, z1.b, z0.b
+; SVE-NEXT:    mov z0.b, z18.b[9]
+; SVE-NEXT:    mov z1.b, z21.b[9]
+; SVE-NEXT:    mov z21.b, z24.b[14]
+; SVE-NEXT:    mov z18.d, z2.d
+; SVE-NEXT:    ldr z2, [sp, #33, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z30.b, z23.b[12]
+; SVE-NEXT:    mov z8.b, z23.b[11]
+; SVE-NEXT:    mov z12.b, z23.b[15]
+; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
+; SVE-NEXT:    ldr z1, [sp, #35, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z31.b, z20.b[12]
+; SVE-NEXT:    str z18, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z6.b, z21.b, z19.b
+; SVE-NEXT:    mov z19.b, z23.b[14]
+; SVE-NEXT:    mov z9.b, z20.b[11]
+; SVE-NEXT:    mov z13.b, z20.b[15]
+; SVE-NEXT:    mov z14.b, z23.b[9]
+; SVE-NEXT:    str z0, [sp, #40, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z4.b, z3.b
+; SVE-NEXT:    zip1 z3.b, z27.b, z22.b
+; SVE-NEXT:    mov z27.b, z20.b[14]
+; SVE-NEXT:    zip1 z4.b, z29.b, z28.b
+; SVE-NEXT:    mov z28.b, z23.b[13]
+; SVE-NEXT:    mov z29.b, z20.b[13]
+; SVE-NEXT:    mov z15.b, z20.b[9]
+; SVE-NEXT:    zip1 z22.b, z13.b, z12.b
+; SVE-NEXT:    str z0, [sp, #39, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z0, [sp, #36, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z12.b, z23.b[10]
+; SVE-NEXT:    zip1 z27.b, z27.b, z19.b
+; SVE-NEXT:    zip1 z19.b, z5.b, z2.b
+; SVE-NEXT:    zip1 z2.h, z6.h, z7.h
+; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z29.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z21.b, z1.b, z0.b
+; SVE-NEXT:    mov z1.b, z23.b[8]
+; SVE-NEXT:    mov z0.b, z20.b[8]
+; SVE-NEXT:    str z2, [sp, #38, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z9.b, z19.b[15]
+; SVE-NEXT:    zip1 z2.h, z4.h, z3.h
+; SVE-NEXT:    mov z13.b, z20.b[10]
+; SVE-NEXT:    zip1 z8.b, z15.b, z14.b
+; SVE-NEXT:    mov z14.b, z18.b[9]
+; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
+; SVE-NEXT:    mov z1.b, z21.b[15]
+; SVE-NEXT:    mov z15.b, z24.b[9]
+; SVE-NEXT:    str z2, [sp, #37, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z17.h, z16.h
+; SVE-NEXT:    mov z17.b, z19.b[13]
+; SVE-NEXT:    zip1 z31.b, z13.b, z12.b
+; SVE-NEXT:    mov z12.b, z21.b[14]
+; SVE-NEXT:    mov z13.b, z19.b[14]
+; SVE-NEXT:    zip1 z7.b, z9.b, z1.b
+; SVE-NEXT:    mov z1.b, z21.b[13]
+; SVE-NEXT:    zip1 z3.h, z27.h, z22.h
+; SVE-NEXT:    str z2, [sp, #36, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z2, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z6.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z8.h
+; SVE-NEXT:    zip1 z16.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z17.b, z17.b, z1.b
+; SVE-NEXT:    ldr z1, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z22.b, z21.b[12]
+; SVE-NEXT:    mov z27.b, z19.b[12]
+; SVE-NEXT:    mov z28.b, z21.b[11]
+; SVE-NEXT:    mov z29.b, z19.b[11]
+; SVE-NEXT:    mov z30.b, z21.b[10]
+; SVE-NEXT:    mov z31.b, z19.b[10]
+; SVE-NEXT:    mov z8.b, z21.b[9]
+; SVE-NEXT:    zip1 z1.b, z2.b, z1.b
+; SVE-NEXT:    zip1 z2.b, z15.b, z14.b
+; SVE-NEXT:    mov z9.b, z19.b[9]
+; SVE-NEXT:    mov z12.b, z21.b[8]
+; SVE-NEXT:    mov z13.b, z19.b[8]
+; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
+; SVE-NEXT:    ldr z4, [sp, #15, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z22.b, z27.b, z22.b
+; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
+; SVE-NEXT:    str z2, [sp, #35, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z2, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z29.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z31.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z0.s, z0.s, z6.s
+; SVE-NEXT:    zip1 z6.h, z22.h, z17.h
+; SVE-NEXT:    mov z17.b, z1.b[15]
+; SVE-NEXT:    mov z8.b, z1.b[12]
+; SVE-NEXT:    zip1 z27.b, z4.b, z2.b
+; SVE-NEXT:    ldr z2, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z16.h, z31.h, z30.h
+; SVE-NEXT:    mov z28.b, z1.b[14]
+; SVE-NEXT:    mov z30.b, z1.b[13]
+; SVE-NEXT:    mov z12.b, z1.b[11]
+; SVE-NEXT:    zip1 z24.d, z0.d, z3.d
+; SVE-NEXT:    ldr z0, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z22.b, z27.b[15]
+; SVE-NEXT:    mov z29.b, z27.b[14]
+; SVE-NEXT:    mov z9.b, z27.b[12]
+; SVE-NEXT:    mov z31.b, z27.b[13]
+; SVE-NEXT:    mov z13.b, z27.b[11]
+; SVE-NEXT:    zip1 z6.s, z6.s, z4.s
+; SVE-NEXT:    mov z4.b, z1.b[10]
+; SVE-NEXT:    mov z14.b, z27.b[10]
+; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
+; SVE-NEXT:    zip1 z16.b, z22.b, z17.b
+; SVE-NEXT:    zip1 z17.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z29.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z8.b, z2.b, z11.b
+; SVE-NEXT:    ldr z2, [sp, #41, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z28.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z31.b, z14.b, z4.b
+; SVE-NEXT:    mov z9.b, z1.b[9]
+; SVE-NEXT:    mov z11.b, z27.b[9]
+; SVE-NEXT:    mov z12.b, z1.b[8]
+; SVE-NEXT:    mov z13.b, z27.b[8]
+; SVE-NEXT:    zip1 z0.b, z2.b, z0.b
+; SVE-NEXT:    zip1 z2.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z22.d, z7.d, z6.d
+; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z15.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z16.b, z11.b, z9.b
+; SVE-NEXT:    mov z28.b, z8.b[15]
+; SVE-NEXT:    mov z30.b, z8.b[14]
+; SVE-NEXT:    str z2, [sp, #41, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.b, z13.b, z12.b
+; SVE-NEXT:    mov z29.b, z0.b[15]
+; SVE-NEXT:    mov z31.b, z0.b[14]
+; SVE-NEXT:    mov z9.b, z8.b[13]
+; SVE-NEXT:    mov z10.b, z0.b[13]
+; SVE-NEXT:    mov z11.b, z8.b[12]
+; SVE-NEXT:    mov z12.b, z0.b[12]
+; SVE-NEXT:    mov z13.b, z8.b[11]
+; SVE-NEXT:    mov z14.b, z0.b[11]
+; SVE-NEXT:    mov z7.b, z8.b[10]
+; SVE-NEXT:    mov z6.b, z0.b[10]
+; SVE-NEXT:    mov z5.b, z8.b[9]
+; SVE-NEXT:    mov z4.b, z0.b[9]
+; SVE-NEXT:    mov z3.b, z8.b[8]
+; SVE-NEXT:    mov z2.b, z0.b[8]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z28.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z29.b, z10.b, z9.b
+; SVE-NEXT:    zip1 z30.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z31.b, z14.b, z13.b
+; SVE-NEXT:    zip1 z6.b, z6.b, z7.b
 ; SVE-NEXT:    zip1 z4.b, z4.b, z5.b
 ; SVE-NEXT:    zip1 z2.b, z2.b, z3.b
-; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    mov z1.b, z13.b[15]
-; SVE-NEXT:    mov z3.b, z23.b[15]
-; SVE-NEXT:    mov z5.b, z13.b[14]
-; SVE-NEXT:    mov z28.b, z23.b[14]
-; SVE-NEXT:    zip1 z25.b, z11.b, z8.b
-; SVE-NEXT:    zip1 z27.b, z15.b, z14.b
-; SVE-NEXT:    mov z30.b, z13.b[13]
-; SVE-NEXT:    mov z8.b, z23.b[13]
-; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
-; SVE-NEXT:    mov z21.b, z13.b[12]
-; SVE-NEXT:    mov z11.b, z23.b[12]
-; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    zip1 z1.b, z3.b, z1.b
-; SVE-NEXT:    zip1 z2.b, z28.b, z5.b
-; SVE-NEXT:    zip1 z24.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z4.h, z4.h, z27.h
-; SVE-NEXT:    zip1 z3.b, z8.b, z30.b
-; SVE-NEXT:    zip1 z5.b, z11.b, z21.b
-; SVE-NEXT:    zip1 z21.s, z9.s, z12.s
-; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    mov z25.b, z13.b[11]
-; SVE-NEXT:    mov z28.b, z23.b[11]
-; SVE-NEXT:    zip1 z19.s, z24.s, z20.s
-; SVE-NEXT:    ldr z20, [sp, #39, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    mov z8.b, z13.b[10]
-; SVE-NEXT:    mov z9.b, z23.b[10]
-; SVE-NEXT:    mov z12.b, z13.b[9]
-; SVE-NEXT:    str z1, [sp, #40, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z5.h, z3.h
-; SVE-NEXT:    mov z15.b, z23.b[9]
-; SVE-NEXT:    mov z30.b, z13.b[8]
-; SVE-NEXT:    mov z14.b, z23.b[8]
-; SVE-NEXT:    zip1 z27.d, z17.d, z21.d
-; SVE-NEXT:    mov z4.b, z22.b[8]
-; SVE-NEXT:    mov z20.b, z20.b[8]
-; SVE-NEXT:    zip1 z3.b, z18.b, z29.b
-; SVE-NEXT:    str z1, [sp, #28, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z28.b, z25.b
-; SVE-NEXT:    zip1 z28.d, z0.d, z19.d
-; SVE-NEXT:    zip1 z0.b, z9.b, z8.b
-; SVE-NEXT:    mov z2.b, z27.b[14]
-; SVE-NEXT:    mov z18.b, z27.b[13]
-; SVE-NEXT:    zip1 z4.b, z20.b, z4.b
-; SVE-NEXT:    mov z29.b, z27.b[12]
-; SVE-NEXT:    mov z31.b, z27.b[11]
-; SVE-NEXT:    str z1, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.b, z28.b[15]
+; SVE-NEXT:    mov z3.b, z24.b[15]
+; SVE-NEXT:    mov z5.b, z22.b[15]
+; SVE-NEXT:    mov z7.b, z24.b[14]
+; SVE-NEXT:    mov z9.b, z22.b[14]
+; SVE-NEXT:    mov z10.b, z24.b[13]
+; SVE-NEXT:    mov z11.b, z22.b[13]
+; SVE-NEXT:    zip1 z17.h, z28.h, z17.h
+; SVE-NEXT:    mov z28.b, z24.b[12]
+; SVE-NEXT:    mov z12.b, z22.b[12]
+; SVE-NEXT:    zip1 z29.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z31.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z4.h
+; SVE-NEXT:    zip1 z3.b, z5.b, z3.b
+; SVE-NEXT:    zip1 z4.b, z9.b, z7.b
+; SVE-NEXT:    zip1 z5.b, z11.b, z10.b
+; SVE-NEXT:    mov z31.b, z24.b[10]
+; SVE-NEXT:    mov z10.b, z22.b[10]
+; SVE-NEXT:    zip1 z7.b, z12.b, z28.b
+; SVE-NEXT:    ldr z28, [sp, #41, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.s, z29.s, z17.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z6.s
+; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
+; SVE-NEXT:    zip1 z16.s, z16.s, z15.s
+; SVE-NEXT:    mov z6.b, z18.b[8]
+; SVE-NEXT:    mov z29.b, z24.b[11]
+; SVE-NEXT:    mov z30.b, z22.b[11]
+; SVE-NEXT:    zip1 z26.s, z26.s, z28.s
+; SVE-NEXT:    mov z28.b, z25.b[8]
+; SVE-NEXT:    mov z15.b, z24.b[9]
+; SVE-NEXT:    str z3, [sp, #33, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z14.b, z22.b[9]
+; SVE-NEXT:    zip1 z3.h, z7.h, z5.h
+; SVE-NEXT:    zip1 z9.d, z2.d, z17.d
+; SVE-NEXT:    zip1 z2.b, z10.b, z31.b
+; SVE-NEXT:    mov z13.b, z24.b[8]
+; SVE-NEXT:    mov z12.b, z22.b[8]
+; SVE-NEXT:    zip1 z6.b, z28.b, z6.b
+; SVE-NEXT:    zip1 z28.d, z16.d, z26.d
+; SVE-NEXT:    str z3, [sp, #32, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z5.b, z19.b, z21.b
+; SVE-NEXT:    str z2, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z14.b, z15.b
+; SVE-NEXT:    mov z16.b, z9.b[15]
+; SVE-NEXT:    str z6, [sp, #41, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z17.b, z28.b[14]
-; SVE-NEXT:    str z0, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z15.b, z12.b
-; SVE-NEXT:    mov z19.b, z28.b[13]
-; SVE-NEXT:    str z4, [sp, #41, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z12.b, z28.b[11]
-; SVE-NEXT:    mov z10.b, z6.b[12]
-; SVE-NEXT:    zip1 z2.b, z17.b, z2.b
-; SVE-NEXT:    mov z15.b, z3.b[10]
-; SVE-NEXT:    mov z17.b, z26.b[11]
-; SVE-NEXT:    str z0, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z14.b, z30.b
-; SVE-NEXT:    mov z30.b, z28.b[12]
-; SVE-NEXT:    zip1 z4.b, z19.b, z18.b
-; SVE-NEXT:    mov z14.b, z3.b[15]
-; SVE-NEXT:    zip1 z11.b, z12.b, z31.b
-; SVE-NEXT:    str z2, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.b, z6.b[15]
-; SVE-NEXT:    mov z31.b, z3.b[13]
-; SVE-NEXT:    str z0, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z27.b[15]
-; SVE-NEXT:    mov z12.b, z3.b[12]
-; SVE-NEXT:    str z4, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.b, z30.b, z29.b
-; SVE-NEXT:    mov z29.b, z3.b[14]
-; SVE-NEXT:    zip1 z8.b, z14.b, z2.b
-; SVE-NEXT:    mov z30.b, z6.b[13]
-; SVE-NEXT:    mov z14.b, z6.b[10]
-; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z1.b, z28.b[10]
-; SVE-NEXT:    mov z2.b, z26.b[14]
-; SVE-NEXT:    str z4, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z30.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z31.b, z12.b, z10.b
-; SVE-NEXT:    mov z10.b, z26.b[15]
-; SVE-NEXT:    str z0, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z27.b[10]
-; SVE-NEXT:    zip1 z24.b, z15.b, z14.b
-; SVE-NEXT:    mov z14.b, z26.b[13]
-; SVE-NEXT:    zip1 z9.b, z1.b, z0.b
-; SVE-NEXT:    mov z0.b, z6.b[14]
-; SVE-NEXT:    zip1 z29.b, z29.b, z0.b
-; SVE-NEXT:    zip1 z0.b, z7.b, z16.b
-; SVE-NEXT:    mov z7.b, z6.b[11]
-; SVE-NEXT:    mov z16.b, z3.b[11]
-; SVE-NEXT:    mov z12.b, z0.b[15]
-; SVE-NEXT:    mov z1.b, z0.b[14]
+; SVE-NEXT:    mov z26.b, z9.b[13]
+; SVE-NEXT:    str z3, [sp, #23, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.b, z28.b[15]
+; SVE-NEXT:    mov z21.b, z9.b[10]
+; SVE-NEXT:    str z2, [sp, #16, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z12.b, z13.b
+; SVE-NEXT:    mov z12.b, z28.b[12]
+; SVE-NEXT:    mov z13.b, z9.b[12]
+; SVE-NEXT:    mov z14.b, z28.b[11]
+; SVE-NEXT:    mov z15.b, z9.b[11]
+; SVE-NEXT:    zip1 z3.b, z16.b, z3.b
+; SVE-NEXT:    mov z30.b, z5.b[15]
+; SVE-NEXT:    zip1 z1.b, z27.b, z1.b
+; SVE-NEXT:    str z2, [sp, #15, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z20.b, z23.b
+; SVE-NEXT:    mov z20.b, z9.b[14]
+; SVE-NEXT:    mov z23.b, z28.b[13]
+; SVE-NEXT:    zip1 z11.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z8.b
+; SVE-NEXT:    str z3, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.b, z28.b[10]
+; SVE-NEXT:    mov z8.b, z5.b[11]
+; SVE-NEXT:    zip1 z4.b, z20.b, z17.b
+; SVE-NEXT:    mov z27.b, z2.b[13]
+; SVE-NEXT:    mov z14.b, z2.b[10]
+; SVE-NEXT:    zip1 z6.b, z26.b, z23.b
+; SVE-NEXT:    mov z26.b, z5.b[14]
+; SVE-NEXT:    mov z15.b, z5.b[10]
+; SVE-NEXT:    zip1 z10.b, z21.b, z3.b
+; SVE-NEXT:    mov z21.b, z2.b[14]
+; SVE-NEXT:    mov z7.b, z1.b[14]
+; SVE-NEXT:    str z4, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.b, z2.b[15]
+; SVE-NEXT:    mov z3.b, z0.b[14]
+; SVE-NEXT:    str z6, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z6.b, z13.b, z12.b
+; SVE-NEXT:    mov z12.b, z2.b[12]
+; SVE-NEXT:    mov z13.b, z5.b[12]
+; SVE-NEXT:    zip1 z29.b, z26.b, z21.b
+; SVE-NEXT:    mov z26.b, z2.b[11]
+; SVE-NEXT:    zip1 z31.b, z30.b, z4.b
+; SVE-NEXT:    mov z30.b, z5.b[13]
+; SVE-NEXT:    mov z4.b, z0.b[12]
+; SVE-NEXT:    str z6, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    mov z6.b, z1.b[12]
+; SVE-NEXT:    zip1 z25.b, z3.b, z7.b
+; SVE-NEXT:    zip1 z26.b, z8.b, z26.b
+; SVE-NEXT:    zip1 z8.b, z15.b, z14.b
+; SVE-NEXT:    mov z14.b, z1.b[13]
+; SVE-NEXT:    zip1 z27.b, z30.b, z27.b
+; SVE-NEXT:    zip1 z30.b, z13.b, z12.b
+; SVE-NEXT:    mov z12.b, z1.b[15]
+; SVE-NEXT:    mov z13.b, z0.b[15]
 ; SVE-NEXT:    mov z15.b, z0.b[13]
-; SVE-NEXT:    zip1 z25.b, z16.b, z7.b
-; SVE-NEXT:    mov z16.b, z26.b[12]
-; SVE-NEXT:    mov z5.b, z0.b[12]
-; SVE-NEXT:    mov z7.b, z26.b[10]
-; SVE-NEXT:    mov z4.b, z0.b[10]
-; SVE-NEXT:    zip1 z10.b, z12.b, z10.b
-; SVE-NEXT:    zip1 z22.b, z1.b, z2.b
-; SVE-NEXT:    mov z12.b, z0.b[11]
+; SVE-NEXT:    mov z16.b, z1.b[11]
+; SVE-NEXT:    mov z7.b, z1.b[10]
+; SVE-NEXT:    mov z3.b, z0.b[10]
+; SVE-NEXT:    zip1 z23.b, z4.b, z6.b
+; SVE-NEXT:    mov z17.b, z1.b[9]
+; SVE-NEXT:    mov z6.b, z1.b[8]
+; SVE-NEXT:    mov z4.b, z0.b[8]
+; SVE-NEXT:    zip1 z12.b, z13.b, z12.b
+; SVE-NEXT:    mov z13.b, z0.b[11]
 ; SVE-NEXT:    zip1 z14.b, z15.b, z14.b
-; SVE-NEXT:    zip1 z21.b, z5.b, z16.b
-; SVE-NEXT:    mov z16.b, z26.b[9]
 ; SVE-NEXT:    mov z15.b, z0.b[9]
-; SVE-NEXT:    mov z5.b, z26.b[8]
-; SVE-NEXT:    mov z1.b, z0.b[8]
-; SVE-NEXT:    zip1 z20.b, z12.b, z17.b
-; SVE-NEXT:    zip1 z19.b, z4.b, z7.b
-; SVE-NEXT:    mov z7.b, z6.b[9]
-; SVE-NEXT:    mov z12.b, z3.b[9]
-; SVE-NEXT:    mov z4.b, z6.b[8]
-; SVE-NEXT:    mov z2.b, z3.b[8]
-; SVE-NEXT:    zip1 z18.b, z15.b, z16.b
-; SVE-NEXT:    zip1 z16.b, z1.b, z5.b
-; SVE-NEXT:    mov z17.b, z27.b[9]
-; SVE-NEXT:    mov z15.b, z28.b[9]
-; SVE-NEXT:    mov z5.b, z27.b[8]
-; SVE-NEXT:    mov z1.b, z28.b[8]
-; SVE-NEXT:    zip1 z7.b, z12.b, z7.b
-; SVE-NEXT:    zip1 z2.b, z2.b, z4.b
-; SVE-NEXT:    zip1 z4.h, z22.h, z10.h
-; SVE-NEXT:    ldr z22, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z21.h, z21.h, z14.h
-; SVE-NEXT:    zip1 z19.h, z19.h, z20.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z18.h
-; SVE-NEXT:    zip1 z17.b, z15.b, z17.b
-; SVE-NEXT:    zip1 z1.b, z1.b, z5.b
-; SVE-NEXT:    zip1 z2.h, z2.h, z7.h
-; SVE-NEXT:    ldr z7, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.h, z29.h, z8.h
-; SVE-NEXT:    zip1 z4.s, z21.s, z4.s
-; SVE-NEXT:    ldr z21, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z18.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z16.s, z16.s, z19.s
-; SVE-NEXT:    ldr z19, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.h, z1.h, z17.h
-; SVE-NEXT:    ldr z17, [sp, #27, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z7.h, z22.h, z7.h
-; SVE-NEXT:    zip1 z20.h, z24.h, z25.h
-; SVE-NEXT:    zip1 z5.s, z18.s, z5.s
-; SVE-NEXT:    ldr z18, [sp, #21, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.b, z0.b, z26.b
-; SVE-NEXT:    zip1 z19.h, z21.h, z19.h
-; SVE-NEXT:    zip1 z21.h, z9.h, z11.h
-; SVE-NEXT:    zip1 z4.d, z16.d, z4.d
-; SVE-NEXT:    ldr z16, [sp, #28, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z2.s, z20.s
-; SVE-NEXT:    ldr z20, [sp, #9, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
-; SVE-NEXT:    ldr z18, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.b, z3.b, z6.b
-; SVE-NEXT:    ldr z6, [sp, #40, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q0, q4, [x0, #128]
-; SVE-NEXT:    zip1 z7.s, z19.s, z7.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z21.s
-; SVE-NEXT:    zip1 z4.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z2.d, z2.d, z5.d
-; SVE-NEXT:    ldr z5, [sp, #32, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z18.h, z20.h, z18.h
-; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
-; SVE-NEXT:    ldr z16, [sp, #41, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q3, q2, [x0]
+; SVE-NEXT:    zip1 z20.b, z3.b, z7.b
+; SVE-NEXT:    mov z7.b, z2.b[8]
+; SVE-NEXT:    mov z3.b, z5.b[8]
+; SVE-NEXT:    mov z18.b, z28.b[9]
+; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
+; SVE-NEXT:    ldr z1, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z21.b, z13.b, z16.b
+; SVE-NEXT:    mov z16.b, z2.b[9]
+; SVE-NEXT:    mov z13.b, z5.b[9]
+; SVE-NEXT:    zip1 z19.b, z15.b, z17.b
+; SVE-NEXT:    zip1 z17.b, z4.b, z6.b
+; SVE-NEXT:    mov z15.b, z9.b[9]
+; SVE-NEXT:    mov z6.b, z28.b[8]
+; SVE-NEXT:    mov z4.b, z9.b[8]
+; SVE-NEXT:    zip1 z3.b, z3.b, z7.b
+; SVE-NEXT:    zip1 z7.h, z25.h, z12.h
+; SVE-NEXT:    ldr z25, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.b, z13.b, z16.b
+; SVE-NEXT:    zip1 z23.h, z23.h, z14.h
+; SVE-NEXT:    zip1 z20.h, z20.h, z21.h
+; SVE-NEXT:    zip1 z17.h, z17.h, z19.h
+; SVE-NEXT:    zip1 z18.b, z15.b, z18.b
+; SVE-NEXT:    zip1 z4.b, z4.b, z6.b
+; SVE-NEXT:    zip1 z6.h, z29.h, z31.h
+; SVE-NEXT:    zip1 z19.h, z30.h, z27.h
+; SVE-NEXT:    zip1 z21.h, z8.h, z26.h
+; SVE-NEXT:    zip1 z3.h, z3.h, z16.h
+; SVE-NEXT:    ldr z16, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z7.s, z23.s, z7.s
+; SVE-NEXT:    ldr z23, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.s, z17.s, z20.s
+; SVE-NEXT:    ldr z20, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z4.h, z18.h
+; SVE-NEXT:    ldr z18, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z19.s, z6.s
+; SVE-NEXT:    ldr z19, [sp, #15, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.h, z25.h, z16.h
+; SVE-NEXT:    zip1 z3.s, z3.s, z21.s
+; SVE-NEXT:    zip1 z20.h, z23.h, z20.h
+; SVE-NEXT:    zip1 z23.h, z10.h, z11.h
+; SVE-NEXT:    zip1 z7.d, z17.d, z7.d
+; SVE-NEXT:    ldr z17, [sp, #32, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.h, z18.h, z1.h
+; SVE-NEXT:    ldr z18, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.b, z5.b, z2.b
+; SVE-NEXT:    ldr z5, [sp, #33, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z3.d, z6.d
+; SVE-NEXT:    stp q0, q7, [x0, #128]
+; SVE-NEXT:    ldr z6, [sp, #35, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z7, [sp, #41, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z16.s, z20.s, z16.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z23.s
+; SVE-NEXT:    stp q2, q3, [x0]
 ; SVE-NEXT:    ldr z2, [sp, #7, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr z3, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z1.d, z7.d
-; SVE-NEXT:    ldr z7, [sp, #38, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z18.s, z17.s
+; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
 ; SVE-NEXT:    ldr z17, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.h, z16.h, z5.h
-; SVE-NEXT:    ldr z16, [sp, #37, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    ldr z7, [sp, #40, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z18.s, z1.s
+; SVE-NEXT:    zip1 z1.b, z9.b, z28.b
+; SVE-NEXT:    zip1 z4.d, z4.d, z16.d
+; SVE-NEXT:    ldr z16, [sp, #39, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
-; SVE-NEXT:    zip1 z3.b, z23.b, z13.b
-; SVE-NEXT:    stp q4, q1, [x0, #160]
-; SVE-NEXT:    ldr z1, [sp, #36, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z4, [sp, #35, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z6.d
-; SVE-NEXT:    ldr z6, [sp, #18, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.b, z22.b, z24.b
+; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
+; SVE-NEXT:    ldr z5, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q1, q4, [x0, #160]
+; SVE-NEXT:    ldr z1, [sp, #38, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z4, [sp, #37, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
 ; SVE-NEXT:    ldr z16, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
-; SVE-NEXT:    ldr z4, [sp, #33, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    stp q3, q0, [x0, #32]
 ; SVE-NEXT:    ldr z0, [sp, #13, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr z3, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
+; SVE-NEXT:    ldr z4, [sp, #36, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z2.s, z7.s, z2.s
-; SVE-NEXT:    ldr z7, [sp, #25, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
-; SVE-NEXT:    ldr z5, [sp, #19, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z7, [sp, #27, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.h, z3.h, z0.h
-; SVE-NEXT:    ldr z3, [sp, #39, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z3, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z6.s, z4.s
+; SVE-NEXT:    ldr z6, [sp, #18, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
-; SVE-NEXT:    ldr z6, [sp, #15, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z6, [sp, #17, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z1.d, z4.d, z1.d
-; SVE-NEXT:    ldr z4, [sp, #26, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z4, [sp, #28, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.h, z16.h, z6.h
-; SVE-NEXT:    ldr z16, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z16, [sp, #2, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z4.h, z7.h, z4.h
-; SVE-NEXT:    ldr z7, [sp, #24, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.b, z3.b, z16.b
+; SVE-NEXT:    ldr z7, [sp, #26, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.b, z16.b, z3.b
 ; SVE-NEXT:    ldr z16, [sp, #12, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.s, z0.s, z6.s
-; SVE-NEXT:    ldr z6, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z6, [sp, #9, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    stp q3, q1, [x0, #192]
 ; SVE-NEXT:    ldr z3, [sp, #29, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    ldr z17, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #25, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z1.d, z2.d, z16.d
 ; SVE-NEXT:    ldr z2, [sp, #34, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z7.h, z17.h, z7.h
-; SVE-NEXT:    ldr z17, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #24, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
 ; SVE-NEXT:    zip1 z5.s, z5.s, z17.s
-; SVE-NEXT:    ldr z17, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #8, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z3.s, z7.s, z4.s
-; SVE-NEXT:    ldr z4, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z7, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z4, [sp, #20, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z7, [sp, #19, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.b, z17.b, z6.b
 ; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
 ; SVE-NEXT:    ldr z5, [sp, #30, mul vl] // 16-byte Folded Reload
@@ -1761,28 +2284,32 @@ define void @interleave_intrinsic_256_i8(<32 x i8> %v0, <32 x i8> %v1, <32 x i8>
 define void @interleave_intrinsic_64_i16(<4 x i16> %v0, <4 x i16> %v1, <4 x i16> %v2, <4 x i16> %v3, <4 x i16> %v4, <4 x i16> %v5, <4 x i16> %v6, <4 x i16> %v7, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_i16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    zip2 v16.4h, v3.4h, v7.4h
-; NEON-NEXT:    zip2 v17.4h, v1.4h, v5.4h
-; NEON-NEXT:    zip2 v18.4h, v2.4h, v6.4h
-; NEON-NEXT:    zip2 v19.4h, v0.4h, v4.4h
-; NEON-NEXT:    zip1 v3.4h, v3.4h, v7.4h
-; NEON-NEXT:    zip1 v1.4h, v1.4h, v5.4h
-; NEON-NEXT:    zip1 v2.4h, v2.4h, v6.4h
-; NEON-NEXT:    zip1 v0.4h, v0.4h, v4.4h
-; NEON-NEXT:    zip2 v4.4h, v17.4h, v16.4h
-; NEON-NEXT:    zip1 v6.4h, v17.4h, v16.4h
-; NEON-NEXT:    zip2 v5.4h, v19.4h, v18.4h
-; NEON-NEXT:    zip1 v7.4h, v19.4h, v18.4h
-; NEON-NEXT:    zip2 v16.4h, v1.4h, v3.4h
-; NEON-NEXT:    zip2 v17.4h, v0.4h, v2.4h
-; NEON-NEXT:    zip1 v1.4h, v1.4h, v3.4h
-; NEON-NEXT:    zip1 v0.4h, v0.4h, v2.4h
-; NEON-NEXT:    zip1 v2.8h, v5.8h, v4.8h
-; NEON-NEXT:    zip1 v3.8h, v7.8h, v6.8h
-; NEON-NEXT:    zip1 v4.8h, v17.8h, v16.8h
-; NEON-NEXT:    zip1 v0.8h, v0.8h, v1.8h
-; NEON-NEXT:    stp q3, q2, [x0, #32]
-; NEON-NEXT:    stp q0, q4, [x0]
+; NEON-NEXT:    fmov d19, d6
+; NEON-NEXT:    // kill: def $d7 killed $d7 def $q7
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    adrp x8, .LCPI5_3
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI5_3]
+; NEON-NEXT:    adrp x8, .LCPI5_2
+; NEON-NEXT:    mov v19.d[1], v7.d[0]
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI5_2]
+; NEON-NEXT:    adrp x8, .LCPI5_1
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI5_1]
+; NEON-NEXT:    adrp x8, .LCPI5_0
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI5_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    stp q1, q0, [x0, #32]
+; NEON-NEXT:    stp q3, q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_i16:
@@ -1822,22 +2349,22 @@ define void @interleave_intrinsic_64_i16(<4 x i16> %v0, <4 x i16> %v1, <4 x i16>
 ; SVE-NEXT:    zip1 z23.h, z31.h, z30.h
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
 ; SVE-NEXT:    zip1 z1.h, z1.h, z5.h
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z17.s, z19.s, z18.s
 ; SVE-NEXT:    zip1 z2.h, z2.h, z6.h
 ; SVE-NEXT:    zip1 z0.h, z0.h, z4.h
-; SVE-NEXT:    zip1 z17.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
 ; SVE-NEXT:    ptrue p0.h, vl4
 ; SVE-NEXT:    zip1 z19.s, z23.s, z22.s
 ; SVE-NEXT:    mov z20.h, z16.h[3]
 ; SVE-NEXT:    mov z22.h, z16.h[2]
-; SVE-NEXT:    mov z21.h, z18.h[3]
-; SVE-NEXT:    mov z23.h, z18.h[2]
-; SVE-NEXT:    zip1 z16.h, z18.h, z16.h
-; SVE-NEXT:    mov z24.h, z17.h[3]
-; SVE-NEXT:    mov z26.h, z17.h[2]
+; SVE-NEXT:    mov z21.h, z17.h[3]
+; SVE-NEXT:    mov z23.h, z17.h[2]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    mov z24.h, z18.h[3]
+; SVE-NEXT:    mov z26.h, z18.h[2]
 ; SVE-NEXT:    mov z25.h, z19.h[3]
 ; SVE-NEXT:    mov z27.h, z19.h[2]
-; SVE-NEXT:    zip1 z17.h, z19.h, z17.h
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
 ; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
 ; SVE-NEXT:    zip1 z6.h, z23.h, z22.h
 ; SVE-NEXT:    mov z20.h, z3.h[3]
@@ -1865,31 +2392,31 @@ define void @interleave_intrinsic_64_i16(<4 x i16> %v0, <4 x i16> %v1, <4 x i16>
 ; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
 ; SVE-NEXT:    mov z24.h, z0.h[2]
 ; SVE-NEXT:    mov z2.h, z4.h[3]
-; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z17.s, z21.s, z20.s
 ; SVE-NEXT:    mov z20.h, z0.h[3]
 ; SVE-NEXT:    mov z3.h, z5.h[2]
 ; SVE-NEXT:    mov z7.h, z4.h[2]
-; SVE-NEXT:    mov z29.h, z17.h[3]
+; SVE-NEXT:    mov z29.h, z18.h[3]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
 ; SVE-NEXT:    mov z21.h, z6.h[3]
 ; SVE-NEXT:    mov z26.h, z6.h[2]
 ; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    mov z25.h, z18.h[3]
-; SVE-NEXT:    mov z27.h, z18.h[2]
+; SVE-NEXT:    mov z25.h, z17.h[3]
+; SVE-NEXT:    mov z27.h, z17.h[2]
 ; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
 ; SVE-NEXT:    mov z20.h, z16.h[2]
-; SVE-NEXT:    mov z24.h, z17.h[2]
+; SVE-NEXT:    mov z24.h, z18.h[2]
 ; SVE-NEXT:    zip1 z2.h, z2.h, z22.h
 ; SVE-NEXT:    zip1 z3.h, z7.h, z3.h
 ; SVE-NEXT:    zip1 z7.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z6.h, z18.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z17.h, z6.h
 ; SVE-NEXT:    zip1 z21.h, z25.h, z21.h
 ; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
 ; SVE-NEXT:    zip1 z19.s, z23.s, z19.s
 ; SVE-NEXT:    zip1 z20.h, z24.h, z20.h
 ; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
 ; SVE-NEXT:    zip1 z3.h, z4.h, z5.h
-; SVE-NEXT:    zip1 z5.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z5.h, z18.h, z16.h
 ; SVE-NEXT:    zip1 z1.s, z25.s, z21.s
 ; SVE-NEXT:    splice z0.h, p0, z0.h, z19.h
 ; SVE-NEXT:    zip1 z4.s, z20.s, z7.s
@@ -1994,9 +2521,10 @@ define void @interleave_intrinsic_128_i16(<8 x i16> %v0, <8 x i16> %v1, <8 x i16
 ; SVE-NEXT:    zip1 z17.d, z19.d, z18.d
 ; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
 ; SVE-NEXT:    zip1 z21.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z3.h, z7.h
 ; SVE-NEXT:    zip1 z19.s, z25.s, z24.s
 ; SVE-NEXT:    zip1 z5.h, z1.h, z5.h
+; SVE-NEXT:    zip1 z6.h, z2.h, z6.h
 ; SVE-NEXT:    zip1 z22.s, z27.s, z26.s
 ; SVE-NEXT:    mov z23.h, z16.h[7]
 ; SVE-NEXT:    mov z24.h, z16.h[5]
@@ -2008,105 +2536,104 @@ define void @interleave_intrinsic_128_i16(<8 x i16> %v0, <8 x i16> %v1, <8 x i16
 ; SVE-NEXT:    mov z27.h, z17.h[4]
 ; SVE-NEXT:    zip1 z19.d, z22.d, z19.d
 ; SVE-NEXT:    mov z22.h, z17.h[6]
+; SVE-NEXT:    zip1 z4.h, z0.h, z4.h
 ; SVE-NEXT:    mov z28.h, z18.h[7]
 ; SVE-NEXT:    mov z30.h, z18.h[6]
 ; SVE-NEXT:    zip1 z20.h, z20.h, z23.h
 ; SVE-NEXT:    zip1 z23.h, z27.h, z26.h
 ; SVE-NEXT:    mov z26.h, z18.h[5]
+; SVE-NEXT:    mov z0.h, z5.h[7]
 ; SVE-NEXT:    mov z29.h, z19.h[7]
 ; SVE-NEXT:    mov z31.h, z19.h[6]
 ; SVE-NEXT:    zip1 z21.h, z22.h, z21.h
 ; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
 ; SVE-NEXT:    mov z27.h, z19.h[5]
+; SVE-NEXT:    mov z2.h, z7.h[6]
+; SVE-NEXT:    mov z8.h, z4.h[6]
+; SVE-NEXT:    mov z9.h, z6.h[5]
+; SVE-NEXT:    mov z10.h, z4.h[5]
 ; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
 ; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
 ; SVE-NEXT:    mov z28.h, z18.h[4]
 ; SVE-NEXT:    mov z29.h, z19.h[4]
-; SVE-NEXT:    zip1 z7.s, z21.s, z20.s
-; SVE-NEXT:    zip1 z20.h, z2.h, z6.h
-; SVE-NEXT:    zip1 z21.h, z0.h, z4.h
-; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z23.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z1.s, z25.s, z24.s
-; SVE-NEXT:    mov z25.h, z3.h[7]
-; SVE-NEXT:    mov z0.h, z5.h[7]
-; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
-; SVE-NEXT:    mov z2.h, z3.h[6]
-; SVE-NEXT:    mov z4.h, z5.h[6]
-; SVE-NEXT:    mov z6.h, z3.h[5]
+; SVE-NEXT:    zip1 z3.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z20.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z21.h, z27.h, z26.h
+; SVE-NEXT:    mov z23.h, z7.h[7]
 ; SVE-NEXT:    mov z26.h, z5.h[5]
-; SVE-NEXT:    mov z27.h, z3.h[4]
+; SVE-NEXT:    zip1 z1.s, z25.s, z24.s
+; SVE-NEXT:    mov z24.h, z5.h[6]
+; SVE-NEXT:    mov z25.h, z7.h[5]
+; SVE-NEXT:    zip1 z22.h, z29.h, z28.h
+; SVE-NEXT:    mov z27.h, z7.h[4]
 ; SVE-NEXT:    mov z28.h, z5.h[4]
-; SVE-NEXT:    mov z29.h, z20.h[7]
-; SVE-NEXT:    mov z30.h, z21.h[7]
-; SVE-NEXT:    mov z31.h, z20.h[6]
-; SVE-NEXT:    mov z8.h, z21.h[6]
-; SVE-NEXT:    mov z9.h, z20.h[5]
-; SVE-NEXT:    mov z10.h, z21.h[5]
-; SVE-NEXT:    mov z11.h, z20.h[4]
-; SVE-NEXT:    mov z12.h, z21.h[4]
-; SVE-NEXT:    zip1 z23.s, z24.s, z23.s
-; SVE-NEXT:    zip1 z24.h, z0.h, z25.h
-; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
-; SVE-NEXT:    zip1 z4.h, z26.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z28.h, z27.h
+; SVE-NEXT:    mov z29.h, z6.h[7]
+; SVE-NEXT:    mov z30.h, z4.h[7]
+; SVE-NEXT:    mov z31.h, z6.h[6]
+; SVE-NEXT:    mov z11.h, z6.h[4]
+; SVE-NEXT:    mov z12.h, z4.h[4]
+; SVE-NEXT:    zip1 z2.h, z24.h, z2.h
+; SVE-NEXT:    zip1 z21.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z22.h, z0.h, z23.h
+; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z24.h, z28.h, z27.h
 ; SVE-NEXT:    zip1 z25.h, z30.h, z29.h
 ; SVE-NEXT:    zip1 z26.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z27.h, z10.h, z9.h
 ; SVE-NEXT:    zip1 z28.h, z12.h, z11.h
+; SVE-NEXT:    zip1 z0.d, z20.d, z3.d
 ; SVE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z22.d, z7.d
-; SVE-NEXT:    zip1 z1.d, z23.d, z1.d
-; SVE-NEXT:    zip1 z7.s, z2.s, z24.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z4.s
+; SVE-NEXT:    zip1 z1.d, z21.d, z1.d
+; SVE-NEXT:    zip1 z20.s, z2.s, z22.s
+; SVE-NEXT:    zip1 z21.s, z24.s, z23.s
 ; SVE-NEXT:    zip1 z22.s, z26.s, z25.s
 ; SVE-NEXT:    zip1 z23.s, z28.s, z27.s
-; SVE-NEXT:    zip1 z2.h, z17.h, z16.h
 ; SVE-NEXT:    mov z24.h, z0.h[7]
-; SVE-NEXT:    zip1 z4.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
-; SVE-NEXT:    mov z17.h, z1.h[7]
-; SVE-NEXT:    zip1 z6.d, z6.d, z7.d
-; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z16.d, z23.d, z22.d
-; SVE-NEXT:    mov z18.h, z0.h[6]
-; SVE-NEXT:    mov z19.h, z1.h[6]
-; SVE-NEXT:    mov z22.h, z2.h[7]
-; SVE-NEXT:    mov z23.h, z4.h[7]
-; SVE-NEXT:    mov z26.h, z3.h[6]
-; SVE-NEXT:    zip1 z7.h, z17.h, z24.h
-; SVE-NEXT:    mov z24.h, z6.h[7]
-; SVE-NEXT:    mov z27.h, z5.h[6]
-; SVE-NEXT:    mov z25.h, z16.h[7]
-; SVE-NEXT:    mov z28.h, z3.h[5]
-; SVE-NEXT:    mov z29.h, z5.h[5]
-; SVE-NEXT:    mov z31.h, z3.h[4]
-; SVE-NEXT:    mov z8.h, z5.h[4]
-; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z19.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z2.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z3.h, z19.h, z18.h
+; SVE-NEXT:    mov z16.h, z1.h[7]
+; SVE-NEXT:    zip1 z5.h, z5.h, z7.h
+; SVE-NEXT:    zip1 z17.d, z21.d, z20.d
+; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
+; SVE-NEXT:    mov z19.h, z0.h[6]
+; SVE-NEXT:    zip1 z18.d, z23.d, z22.d
+; SVE-NEXT:    mov z21.h, z2.h[7]
+; SVE-NEXT:    mov z20.h, z1.h[6]
+; SVE-NEXT:    mov z22.h, z3.h[7]
+; SVE-NEXT:    zip1 z16.h, z16.h, z24.h
+; SVE-NEXT:    mov z26.h, z5.h[6]
+; SVE-NEXT:    mov z23.h, z17.h[7]
+; SVE-NEXT:    mov z25.h, z4.h[7]
+; SVE-NEXT:    mov z27.h, z4.h[6]
+; SVE-NEXT:    mov z24.h, z18.h[7]
+; SVE-NEXT:    mov z28.h, z5.h[5]
+; SVE-NEXT:    mov z29.h, z4.h[5]
+; SVE-NEXT:    zip1 z7.h, z22.h, z21.h
+; SVE-NEXT:    mov z31.h, z5.h[4]
+; SVE-NEXT:    mov z8.h, z4.h[4]
+; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
 ; SVE-NEXT:    mov z20.h, z2.h[6]
-; SVE-NEXT:    mov z22.h, z6.h[6]
-; SVE-NEXT:    zip1 z21.h, z25.h, z24.h
-; SVE-NEXT:    mov z24.h, z3.h[7]
-; SVE-NEXT:    mov z25.h, z5.h[7]
-; SVE-NEXT:    mov z23.h, z16.h[6]
-; SVE-NEXT:    mov z30.h, z6.h[5]
-; SVE-NEXT:    mov z9.h, z16.h[5]
+; SVE-NEXT:    mov z22.h, z17.h[6]
+; SVE-NEXT:    zip1 z21.h, z24.h, z23.h
+; SVE-NEXT:    mov z24.h, z5.h[7]
+; SVE-NEXT:    mov z23.h, z18.h[6]
+; SVE-NEXT:    mov z30.h, z17.h[5]
+; SVE-NEXT:    mov z9.h, z18.h[5]
 ; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
-; SVE-NEXT:    mov z27.h, z16.h[4]
+; SVE-NEXT:    mov z27.h, z18.h[4]
 ; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
+; SVE-NEXT:    mov z29.h, z3.h[6]
 ; SVE-NEXT:    zip1 z24.h, z25.h, z24.h
-; SVE-NEXT:    mov z25.h, z6.h[4]
-; SVE-NEXT:    mov z29.h, z4.h[6]
+; SVE-NEXT:    mov z25.h, z17.h[4]
 ; SVE-NEXT:    zip1 z31.h, z8.h, z31.h
-; SVE-NEXT:    mov z18.h, z0.h[5]
+; SVE-NEXT:    mov z6.h, z0.h[5]
 ; SVE-NEXT:    mov z8.h, z2.h[5]
 ; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
-; SVE-NEXT:    mov z23.h, z4.h[5]
+; SVE-NEXT:    mov z23.h, z3.h[5]
 ; SVE-NEXT:    zip1 z30.h, z9.h, z30.h
 ; SVE-NEXT:    mov z9.h, z2.h[4]
 ; SVE-NEXT:    zip1 z25.h, z27.h, z25.h
-; SVE-NEXT:    mov z27.h, z4.h[4]
+; SVE-NEXT:    mov z27.h, z3.h[4]
 ; SVE-NEXT:    zip1 z24.s, z26.s, z24.s
 ; SVE-NEXT:    mov z26.h, z1.h[5]
 ; SVE-NEXT:    zip1 z28.s, z31.s, z28.s
@@ -2115,26 +2642,26 @@ define void @interleave_intrinsic_128_i16(<8 x i16> %v0, <8 x i16> %v1, <8 x i16
 ; SVE-NEXT:    mov z29.h, z1.h[4]
 ; SVE-NEXT:    zip1 z23.h, z23.h, z8.h
 ; SVE-NEXT:    zip1 z27.h, z27.h, z9.h
-; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
 ; SVE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z4.h, z5.h
 ; SVE-NEXT:    zip1 z5.s, z22.s, z21.s
 ; SVE-NEXT:    zip1 z21.s, z25.s, z30.s
 ; SVE-NEXT:    zip1 z22.d, z28.d, z24.d
-; SVE-NEXT:    zip1 z18.h, z26.h, z18.h
+; SVE-NEXT:    zip1 z6.h, z26.h, z6.h
 ; SVE-NEXT:    zip1 z24.h, z29.h, z31.h
-; SVE-NEXT:    zip1 z19.s, z20.s, z19.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
 ; SVE-NEXT:    zip1 z20.s, z27.s, z23.s
-; SVE-NEXT:    zip1 z6.h, z16.h, z6.h
-; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    stp q3, q22, [x0]
-; SVE-NEXT:    zip1 z3.d, z21.d, z5.d
-; SVE-NEXT:    zip1 z5.s, z17.s, z7.s
-; SVE-NEXT:    zip1 z7.s, z24.s, z18.s
-; SVE-NEXT:    zip1 z4.d, z20.d, z19.d
-; SVE-NEXT:    stp q6, q3, [x0, #32]
-; SVE-NEXT:    stp q2, q4, [x0, #64]
-; SVE-NEXT:    zip1 z1.d, z7.d, z5.d
+; SVE-NEXT:    stp q4, q22, [x0]
+; SVE-NEXT:    zip1 z4.d, z21.d, z5.d
+; SVE-NEXT:    zip1 z5.s, z19.s, z16.s
+; SVE-NEXT:    zip1 z6.s, z24.s, z6.s
+; SVE-NEXT:    zip1 z3.d, z20.d, z7.d
+; SVE-NEXT:    stp q17, q4, [x0, #32]
+; SVE-NEXT:    stp q2, q3, [x0, #64]
+; SVE-NEXT:    zip1 z1.d, z6.d, z5.d
 ; SVE-NEXT:    stp q0, q1, [x0, #96]
 ; SVE-NEXT:    ldr d12, [sp], #48 // 8-byte Folded Reload
 ; SVE-NEXT:    ret
@@ -2185,8 +2712,8 @@ define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, <16 x 
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-19
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x98, 0x01, 0x1e, 0x22 // sp + 80 + 152 * VG
+; SVE-NEXT:    addvl sp, sp, #-15
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xf8, 0x00, 0x1e, 0x22 // sp + 80 + 120 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -2196,481 +2723,479 @@ define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, <16 x 
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    addvl x8, sp, #19
+; SVE-NEXT:    addvl x8, sp, #15
 ; SVE-NEXT:    // kill: def $q6 killed $q6 def $z6
-; SVE-NEXT:    mov z18.d, z7.d
-; SVE-NEXT:    mov z7.d, z1.d
-; SVE-NEXT:    ldr q22, [x8, #176]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    str z6, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr q24, [x8, #112]
-; SVE-NEXT:    mov z1.h, z6.h[7]
-; SVE-NEXT:    mov z17.h, z6.h[6]
-; SVE-NEXT:    str z22, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.h, z22.h[7]
-; SVE-NEXT:    mov z16.h, z22.h[6]
-; SVE-NEXT:    mov z20.h, z22.h[5]
-; SVE-NEXT:    mov z21.h, z6.h[5]
-; SVE-NEXT:    mov z22.h, z22.h[4]
-; SVE-NEXT:    mov z23.h, z6.h[4]
-; SVE-NEXT:    mov z6.d, z24.d
+; SVE-NEXT:    mov z17.h, z6.h[7]
+; SVE-NEXT:    mov z21.h, z6.h[6]
+; SVE-NEXT:    ldr q18, [x8, #176]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    mov z23.h, z6.h[5]
+; SVE-NEXT:    ldr q19, [x8, #112]
+; SVE-NEXT:    mov z25.h, z6.h[4]
 ; SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-NEXT:    str z2, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z25.h, z2.h[7]
-; SVE-NEXT:    mov z27.h, z2.h[6]
-; SVE-NEXT:    mov z29.h, z2.h[5]
-; SVE-NEXT:    mov z31.h, z2.h[4]
-; SVE-NEXT:    zip1 z2.h, z1.h, z19.h
-; SVE-NEXT:    str z24, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z28.h, z6.h[5]
-; SVE-NEXT:    mov z30.h, z6.h[4]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z1.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
+; SVE-NEXT:    mov z27.h, z2.h[7]
+; SVE-NEXT:    mov z16.h, z18.h[7]
+; SVE-NEXT:    mov z20.h, z18.h[6]
+; SVE-NEXT:    mov z22.h, z18.h[5]
+; SVE-NEXT:    mov z24.h, z18.h[4]
+; SVE-NEXT:    mov z26.h, z19.h[7]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    mov z28.h, z19.h[6]
+; SVE-NEXT:    mov z29.h, z2.h[6]
+; SVE-NEXT:    str z2, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.h, z19.h[5]
+; SVE-NEXT:    mov z31.h, z2.h[5]
 ; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    str z0, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z17.h, z23.h, z22.h
-; SVE-NEXT:    mov z24.h, z24.h[7]
+; SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
+; SVE-NEXT:    str z0, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z8.h, z19.h[4]
+; SVE-NEXT:    mov z9.h, z2.h[4]
+; SVE-NEXT:    ldr q2, [x8, #144]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.h, z21.h, z20.h
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z20.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z21.h, z25.h, z24.h
 ; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
-; SVE-NEXT:    str z4, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z26.h, z6.h[6]
-; SVE-NEXT:    zip1 z22.h, z29.h, z28.h
-; SVE-NEXT:    ldr q6, [x8, #144]
-; SVE-NEXT:    zip1 z23.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z2.s, z1.s, z2.s
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z1.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z20.h, z25.h, z24.h
-; SVE-NEXT:    ldr q19, [x8, #80]
-; SVE-NEXT:    zip1 z21.h, z27.h, z26.h
-; SVE-NEXT:    mov z25.h, z6.h[5]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z17.s, z23.s, z22.s
-; SVE-NEXT:    mov z26.h, z4.h[5]
-; SVE-NEXT:    str z6, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z23.d, z1.d, z2.d
-; SVE-NEXT:    mov z2.h, z6.h[7]
-; SVE-NEXT:    str z3, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.h, z4.h[7]
-; SVE-NEXT:    zip1 z16.s, z21.s, z20.s
-; SVE-NEXT:    str z18, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z21.h, z4.h[6]
-; SVE-NEXT:    mov z27.h, z6.h[4]
-; SVE-NEXT:    str z19, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z28.h, z4.h[4]
-; SVE-NEXT:    mov z29.h, z19.h[7]
-; SVE-NEXT:    str z5, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z1.h, z2.h
-; SVE-NEXT:    mov z1.h, z6.h[6]
-; SVE-NEXT:    str z7, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z30.h, z0.h[7]
-; SVE-NEXT:    mov z31.h, z19.h[6]
-; SVE-NEXT:    mov z8.h, z0.h[6]
-; SVE-NEXT:    mov z9.h, z19.h[5]
-; SVE-NEXT:    mov z10.h, z0.h[5]
-; SVE-NEXT:    mov z11.h, z19.h[4]
-; SVE-NEXT:    mov z12.h, z0.h[4]
-; SVE-NEXT:    zip1 z1.h, z21.h, z1.h
-; SVE-NEXT:    zip1 z21.h, z26.h, z25.h
-; SVE-NEXT:    zip1 z25.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z26.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z27.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z28.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z24.d, z17.d, z16.d
-; SVE-NEXT:    mov z30.h, z23.h[5]
-; SVE-NEXT:    zip1 z29.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z0.s, z1.s, z2.s
-; SVE-NEXT:    ldr q2, [x8, #192]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z1.s, z25.s, z21.s
-; SVE-NEXT:    zip1 z25.s, z27.s, z26.s
-; SVE-NEXT:    str z2, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z31.h, z24.h[5]
-; SVE-NEXT:    mov z8.h, z23.h[4]
-; SVE-NEXT:    zip1 z26.s, z29.s, z28.s
-; SVE-NEXT:    mov z9.h, z24.h[4]
-; SVE-NEXT:    mov z16.h, z23.h[7]
-; SVE-NEXT:    mov z17.h, z24.h[7]
-; SVE-NEXT:    mov z13.h, z23.h[6]
-; SVE-NEXT:    mov z14.h, z24.h[6]
-; SVE-NEXT:    zip1 z28.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z27.d, z1.d, z0.d
-; SVE-NEXT:    mov z0.h, z2.h[7]
-; SVE-NEXT:    zip1 z29.d, z26.d, z25.d
-; SVE-NEXT:    mov z25.h, z2.h[6]
-; SVE-NEXT:    mov z26.h, z18.h[6]
-; SVE-NEXT:    zip1 z30.h, z9.h, z8.h
-; SVE-NEXT:    mov z1.h, z18.h[7]
-; SVE-NEXT:    mov z31.h, z2.h[5]
-; SVE-NEXT:    mov z8.h, z18.h[5]
-; SVE-NEXT:    mov z9.h, z2.h[4]
-; SVE-NEXT:    mov z10.h, z18.h[4]
+; SVE-NEXT:    str z2, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
+; SVE-NEXT:    str z4, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z24.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z25.h, z9.h, z8.h
+; SVE-NEXT:    str z3, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z17.s, z21.s, z20.s
+; SVE-NEXT:    str z6, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
+; SVE-NEXT:    mov z27.h, z2.h[5]
+; SVE-NEXT:    str z19, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z23.s, z25.s, z24.s
+; SVE-NEXT:    mov z25.h, z4.h[6]
+; SVE-NEXT:    str z7, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z21.d, z17.d, z16.d
+; SVE-NEXT:    mov z16.h, z2.h[7]
+; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-NEXT:    str z18, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.h, z4.h[7]
+; SVE-NEXT:    mov z28.h, z4.h[5]
+; SVE-NEXT:    str z5, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.d, z23.d, z22.d
+; SVE-NEXT:    ldr q23, [x8, #80]
+; SVE-NEXT:    mov z29.h, z2.h[4]
+; SVE-NEXT:    mov z30.h, z4.h[4]
+; SVE-NEXT:    mov z8.h, z0.h[7]
+; SVE-NEXT:    addvl x8, sp, #15
 ; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z17.h, z14.h, z13.h
-; SVE-NEXT:    zip1 z14.h, z26.h, z25.h
-; SVE-NEXT:    ldr q25, [x8, #160]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    mov z11.h, z27.h[7]
-; SVE-NEXT:    ldr q26, [x8, #128]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    mov z12.h, z29.h[7]
-; SVE-NEXT:    mov z13.h, z27.h[6]
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    mov z1.h, z29.h[6]
-; SVE-NEXT:    zip1 z15.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z9.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z21.s, z30.s, z28.s
-; SVE-NEXT:    mov z28.h, z26.h[6]
-; SVE-NEXT:    mov z10.h, z3.h[6]
-; SVE-NEXT:    zip1 z22.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z30.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z31.h, z1.h, z13.h
-; SVE-NEXT:    zip1 z8.s, z14.s, z0.s
-; SVE-NEXT:    zip1 z9.s, z9.s, z15.s
-; SVE-NEXT:    mov z6.h, z26.h[7]
-; SVE-NEXT:    mov z16.h, z3.h[7]
-; SVE-NEXT:    mov z11.h, z26.h[5]
-; SVE-NEXT:    mov z12.h, z3.h[5]
-; SVE-NEXT:    mov z13.h, z26.h[4]
-; SVE-NEXT:    mov z14.h, z3.h[4]
-; SVE-NEXT:    mov z15.h, z25.h[7]
-; SVE-NEXT:    mov z4.h, z5.h[7]
-; SVE-NEXT:    mov z3.h, z25.h[6]
-; SVE-NEXT:    mov z2.h, z5.h[6]
-; SVE-NEXT:    mov z1.h, z25.h[5]
-; SVE-NEXT:    mov z0.h, z5.h[5]
-; SVE-NEXT:    zip1 z18.h, z10.h, z28.h
-; SVE-NEXT:    ldr q28, [x8, #96]
-; SVE-NEXT:    zip1 z20.h, z16.h, z6.h
-; SVE-NEXT:    zip1 z10.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z11.h, z14.h, z13.h
-; SVE-NEXT:    zip1 z19.h, z4.h, z15.h
-; SVE-NEXT:    zip1 z17.h, z2.h, z3.h
-; SVE-NEXT:    mov z12.h, z28.h[7]
-; SVE-NEXT:    zip1 z16.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.h, z25.h[4]
-; SVE-NEXT:    mov z0.h, z5.h[4]
-; SVE-NEXT:    mov z13.h, z7.h[7]
-; SVE-NEXT:    mov z14.h, z28.h[6]
-; SVE-NEXT:    mov z15.h, z7.h[6]
-; SVE-NEXT:    mov z6.h, z28.h[5]
-; SVE-NEXT:    mov z4.h, z7.h[5]
-; SVE-NEXT:    mov z3.h, z28.h[4]
-; SVE-NEXT:    mov z2.h, z7.h[4]
-; SVE-NEXT:    zip1 z7.h, z0.h, z1.h
-; SVE-NEXT:    mov z5.h, z27.h[5]
-; SVE-NEXT:    mov z0.h, z29.h[5]
-; SVE-NEXT:    zip1 z12.h, z13.h, z12.h
-; SVE-NEXT:    zip1 z14.h, z15.h, z14.h
-; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
-; SVE-NEXT:    mov z13.h, z27.h[4]
-; SVE-NEXT:    mov z1.h, z29.h[4]
-; SVE-NEXT:    zip1 z2.h, z2.h, z3.h
-; SVE-NEXT:    zip1 z3.s, z18.s, z20.s
-; SVE-NEXT:    zip1 z6.s, z17.s, z19.s
-; SVE-NEXT:    zip1 z0.h, z0.h, z5.h
-; SVE-NEXT:    zip1 z5.s, z11.s, z10.s
-; SVE-NEXT:    zip1 z7.s, z7.s, z16.s
-; SVE-NEXT:    zip1 z17.s, z14.s, z12.s
-; SVE-NEXT:    zip1 z1.h, z1.h, z13.h
-; SVE-NEXT:    zip1 z10.d, z9.d, z8.d
-; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
-; SVE-NEXT:    zip1 z16.d, z21.d, z22.d
-; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z11.d, z5.d, z3.d
-; SVE-NEXT:    zip1 z3.s, z31.s, z30.s
-; SVE-NEXT:    zip1 z30.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    mov z1.h, z10.h[7]
-; SVE-NEXT:    mov z4.h, z10.h[6]
-; SVE-NEXT:    str z16, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z9.d, z2.d, z17.d
-; SVE-NEXT:    mov z17.h, z10.h[4]
-; SVE-NEXT:    str z23, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.h, z11.h[7]
-; SVE-NEXT:    mov z5.h, z11.h[6]
-; SVE-NEXT:    mov z18.h, z11.h[4]
-; SVE-NEXT:    mov z31.h, z30.h[5]
-; SVE-NEXT:    mov z12.h, z30.h[4]
-; SVE-NEXT:    mov z8.h, z9.h[5]
-; SVE-NEXT:    mov z13.h, z9.h[4]
-; SVE-NEXT:    mov z6.h, z10.h[5]
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    zip1 z2.h, z5.h, z4.h
-; SVE-NEXT:    mov z7.h, z11.h[5]
-; SVE-NEXT:    zip1 z5.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z17.d, z0.d, z3.d
-; SVE-NEXT:    mov z19.h, z30.h[7]
-; SVE-NEXT:    zip1 z0.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z3.h, z13.h, z12.h
-; SVE-NEXT:    mov z20.h, z9.h[7]
-; SVE-NEXT:    zip1 z12.s, z2.s, z1.s
-; SVE-NEXT:    ldr z2, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z21.h, z30.h[6]
-; SVE-NEXT:    str z17, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z22.h, z9.h[6]
-; SVE-NEXT:    mov z1.h, z16.h[7]
-; SVE-NEXT:    zip1 z15.s, z3.s, z0.s
-; SVE-NEXT:    ldr z3, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z0.h, z17.h[7]
-; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z24.h, z29.h, z27.h
-; SVE-NEXT:    zip1 z7.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z27.h, z9.h, z30.h
-; SVE-NEXT:    zip1 z18.h, z11.h, z10.h
-; SVE-NEXT:    zip1 z31.h, z3.h, z2.h
-; SVE-NEXT:    ldr z2, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z3, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z13.s, z5.s, z4.s
-; SVE-NEXT:    mov z30.h, z23.h[7]
-; SVE-NEXT:    str z18, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z14.s, z7.s, z6.s
-; SVE-NEXT:    mov z6.h, z16.h[6]
-; SVE-NEXT:    zip1 z8.h, z3.h, z2.h
-; SVE-NEXT:    mov z3.h, z31.h[6]
-; SVE-NEXT:    mov z5.h, z31.h[5]
-; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.h, z31.h[7]
-; SVE-NEXT:    zip1 z19.d, z13.d, z12.d
-; SVE-NEXT:    zip1 z2.d, z15.d, z14.d
-; SVE-NEXT:    mov z11.h, z24.h[7]
-; SVE-NEXT:    mov z13.h, z18.h[7]
-; SVE-NEXT:    mov z1.h, z8.h[7]
-; SVE-NEXT:    mov z4.h, z8.h[6]
-; SVE-NEXT:    mov z7.h, z8.h[5]
-; SVE-NEXT:    str z19, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.h, z8.h[4]
-; SVE-NEXT:    mov z22.h, z19.h[7]
-; SVE-NEXT:    str z2, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z29.h, z2.h[6]
-; SVE-NEXT:    mov z14.h, z27.h[7]
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    mov z4.h, z17.h[6]
-; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
-; SVE-NEXT:    mov z7.h, z2.h[7]
-; SVE-NEXT:    ldr z2, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z1.h, z31.h[4]
-; SVE-NEXT:    mov z15.h, z18.h[6]
-; SVE-NEXT:    mov z12.h, z24.h[6]
-; SVE-NEXT:    zip1 z3.s, z3.s, z0.s
-; SVE-NEXT:    ldr z0, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
-; SVE-NEXT:    zip1 z31.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z1.h, z20.h, z1.h
-; SVE-NEXT:    mov z20.h, z19.h[6]
-; SVE-NEXT:    str z4, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z9.h, z2.h, z0.h
-; SVE-NEXT:    ldr z0, [sp, #12, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z2, [sp, #11, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.h, z7.h, z22.h
-; SVE-NEXT:    mov z21.h, z9.h[7]
-; SVE-NEXT:    mov z17.h, z9.h[5]
-; SVE-NEXT:    mov z6.h, z9.h[4]
-; SVE-NEXT:    str z4, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z10.h, z2.h, z0.h
-; SVE-NEXT:    zip1 z2.s, z1.s, z5.s
-; SVE-NEXT:    mov z0.h, z27.h[6]
-; SVE-NEXT:    zip1 z4.h, z29.h, z20.h
-; SVE-NEXT:    mov z5.h, z23.h[6]
-; SVE-NEXT:    mov z19.h, z9.h[6]
-; SVE-NEXT:    mov z1.h, z10.h[7]
-; SVE-NEXT:    mov z16.h, z10.h[5]
-; SVE-NEXT:    mov z18.h, z10.h[6]
-; SVE-NEXT:    str z4, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z11.h, z30.h
-; SVE-NEXT:    zip1 z11.h, z14.h, z13.h
-; SVE-NEXT:    zip1 z13.h, z0.h, z15.h
-; SVE-NEXT:    ldr z0, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z30.d, z2.d, z3.d
-; SVE-NEXT:    zip1 z15.h, z1.h, z21.h
-; SVE-NEXT:    ldr z1, [sp, #9, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z21.h, z10.h[4]
-; SVE-NEXT:    str z4, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z12.h, z5.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z17.h
-; SVE-NEXT:    zip1 z18.h, z18.h, z19.h
-; SVE-NEXT:    zip1 z8.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z20.h, z1.h, z0.h
-; SVE-NEXT:    ldr z0, [sp, #7, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.h, z21.h, z6.h
-; SVE-NEXT:    str z4, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z18.s, z18.s, z15.s
-; SVE-NEXT:    mov z9.h, z8.h[7]
-; SVE-NEXT:    zip1 z26.h, z0.h, z26.h
-; SVE-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z5.h, z20.h[6]
-; SVE-NEXT:    mov z3.h, z20.h[5]
-; SVE-NEXT:    zip1 z6.s, z6.s, z16.s
-; SVE-NEXT:    mov z16.h, z24.h[5]
-; SVE-NEXT:    zip1 z12.h, z0.h, z25.h
-; SVE-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z25.h, z20.h[7]
-; SVE-NEXT:    mov z4.h, z26.h[7]
-; SVE-NEXT:    mov z2.h, z26.h[6]
-; SVE-NEXT:    mov z1.h, z26.h[5]
-; SVE-NEXT:    zip1 z14.h, z0.h, z28.h
-; SVE-NEXT:    mov z28.h, z20.h[4]
-; SVE-NEXT:    mov z0.h, z26.h[4]
-; SVE-NEXT:    zip1 z7.h, z4.h, z25.h
-; SVE-NEXT:    zip1 z2.h, z2.h, z5.h
-; SVE-NEXT:    zip1 z4.h, z1.h, z3.h
-; SVE-NEXT:    mov z3.h, z12.h[7]
-; SVE-NEXT:    mov z21.h, z12.h[5]
-; SVE-NEXT:    mov z17.h, z12.h[6]
-; SVE-NEXT:    zip1 z1.h, z0.h, z28.h
-; SVE-NEXT:    mov z5.h, z14.h[7]
-; SVE-NEXT:    mov z25.h, z14.h[5]
-; SVE-NEXT:    mov z28.h, z12.h[4]
-; SVE-NEXT:    mov z0.h, z14.h[4]
-; SVE-NEXT:    mov z19.h, z14.h[6]
-; SVE-NEXT:    zip1 z2.s, z2.s, z7.s
-; SVE-NEXT:    mov z7.h, z23.h[5]
-; SVE-NEXT:    zip1 z4.s, z1.s, z4.s
-; SVE-NEXT:    zip1 z1.h, z5.h, z3.h
-; SVE-NEXT:    zip1 z5.h, z25.h, z21.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z28.h
-; SVE-NEXT:    zip1 z3.h, z19.h, z17.h
-; SVE-NEXT:    mov z17.h, z23.h[4]
-; SVE-NEXT:    mov z19.h, z24.h[4]
-; SVE-NEXT:    mov z23.d, z24.d
-; SVE-NEXT:    ldr z24, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    mov z25.h, z27.h[5]
-; SVE-NEXT:    zip1 z28.d, z6.d, z18.d
-; SVE-NEXT:    zip1 z0.s, z0.s, z5.s
-; SVE-NEXT:    zip1 z5.h, z16.h, z7.h
-; SVE-NEXT:    zip1 z15.s, z3.s, z1.s
-; SVE-NEXT:    mov z21.h, z24.h[5]
-; SVE-NEXT:    mov z1.h, z24.h[4]
-; SVE-NEXT:    mov z3.h, z27.h[4]
-; SVE-NEXT:    mov z7.h, z30.h[7]
-; SVE-NEXT:    str z5, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z29.h, z25.h, z21.h
-; SVE-NEXT:    zip1 z25.h, z3.h, z1.h
-; SVE-NEXT:    mov z1.h, z28.h[7]
-; SVE-NEXT:    mov z3.h, z28.h[6]
-; SVE-NEXT:    str z5, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.s, z13.s, z11.s
-; SVE-NEXT:    zip1 z11.d, z4.d, z2.d
-; SVE-NEXT:    zip1 z13.d, z0.d, z15.d
-; SVE-NEXT:    mov z15.h, z31.h[7]
-; SVE-NEXT:    mov z2.h, z31.h[6]
-; SVE-NEXT:    mov z0.h, z8.h[6]
-; SVE-NEXT:    zip1 z22.h, z1.h, z7.h
-; SVE-NEXT:    zip1 z7.h, z26.h, z20.h
-; SVE-NEXT:    str z5, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z5.h, z30.h[6]
-; SVE-NEXT:    mov z4.h, z11.h[7]
-; SVE-NEXT:    mov z6.h, z13.h[7]
-; SVE-NEXT:    mov z17.h, z11.h[6]
-; SVE-NEXT:    mov z18.h, z13.h[6]
-; SVE-NEXT:    mov z19.h, z11.h[5]
-; SVE-NEXT:    mov z10.h, z13.h[5]
-; SVE-NEXT:    zip1 z20.h, z14.h, z12.h
-; SVE-NEXT:    zip1 z21.h, z3.h, z5.h
-; SVE-NEXT:    mov z3.h, z7.h[7]
-; SVE-NEXT:    mov z12.h, z31.h[5]
-; SVE-NEXT:    zip1 z16.h, z6.h, z4.h
-; SVE-NEXT:    zip1 z5.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z17.h, z9.h, z15.h
-; SVE-NEXT:    zip1 z6.h, z10.h, z19.h
-; SVE-NEXT:    zip1 z4.h, z0.h, z2.h
-; SVE-NEXT:    mov z18.h, z20.h[7]
-; SVE-NEXT:    mov z19.h, z7.h[6]
-; SVE-NEXT:    mov z26.h, z20.h[6]
+; SVE-NEXT:    mov z17.h, z2.h[6]
+; SVE-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z31.h, z23.h[7]
+; SVE-NEXT:    mov z9.h, z23.h[6]
+; SVE-NEXT:    mov z10.h, z0.h[6]
+; SVE-NEXT:    mov z11.h, z23.h[5]
+; SVE-NEXT:    mov z12.h, z0.h[5]
+; SVE-NEXT:    mov z13.h, z23.h[4]
+; SVE-NEXT:    mov z14.h, z0.h[4]
+; SVE-NEXT:    mov z24.h, z21.h[7]
+; SVE-NEXT:    mov z26.h, z22.h[7]
+; SVE-NEXT:    mov z15.h, z21.h[6]
+; SVE-NEXT:    zip1 z17.h, z25.h, z17.h
+; SVE-NEXT:    mov z25.h, z22.h[6]
+; SVE-NEXT:    zip1 z27.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z28.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z29.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z30.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z31.h, z12.h, z11.h
+; SVE-NEXT:    ldr q11, [x8, #192]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z8.h, z14.h, z13.h
+; SVE-NEXT:    mov z9.h, z21.h[5]
+; SVE-NEXT:    mov z10.h, z22.h[5]
+; SVE-NEXT:    mov z12.h, z21.h[4]
+; SVE-NEXT:    mov z13.h, z22.h[4]
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z17.s, z28.s, z27.s
+; SVE-NEXT:    zip1 z27.s, z30.s, z29.s
+; SVE-NEXT:    zip1 z28.s, z8.s, z31.s
+; SVE-NEXT:    zip1 z29.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z25.h, z25.h, z15.h
+; SVE-NEXT:    zip1 z30.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z31.h, z13.h, z12.h
+; SVE-NEXT:    mov z26.h, z11.h[6]
+; SVE-NEXT:    zip1 z24.d, z17.d, z16.d
+; SVE-NEXT:    mov z16.h, z11.h[7]
+; SVE-NEXT:    mov z17.h, z7.h[7]
+; SVE-NEXT:    zip1 z27.d, z28.d, z27.d
+; SVE-NEXT:    mov z28.h, z7.h[6]
+; SVE-NEXT:    mov z8.h, z11.h[5]
 ; SVE-NEXT:    mov z9.h, z7.h[5]
-; SVE-NEXT:    mov z10.h, z20.h[5]
-; SVE-NEXT:    mov z14.h, z7.h[4]
-; SVE-NEXT:    mov z15.h, z20.h[4]
-; SVE-NEXT:    mov z2.h, z8.h[5]
-; SVE-NEXT:    mov z1.h, z31.h[4]
-; SVE-NEXT:    mov z0.h, z8.h[4]
-; SVE-NEXT:    zip1 z3.h, z18.h, z3.h
-; SVE-NEXT:    zip1 z18.h, z26.h, z19.h
-; SVE-NEXT:    zip1 z4.s, z4.s, z17.s
-; SVE-NEXT:    zip1 z19.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z26.h, z15.h, z14.h
-; SVE-NEXT:    mov z9.h, z11.h[4]
-; SVE-NEXT:    mov z10.h, z13.h[4]
-; SVE-NEXT:    zip1 z2.h, z2.h, z12.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.h, z30.h[5]
-; SVE-NEXT:    mov z12.h, z28.h[5]
-; SVE-NEXT:    mov z14.h, z30.h[4]
-; SVE-NEXT:    mov z15.h, z28.h[4]
-; SVE-NEXT:    zip1 z3.s, z18.s, z3.s
-; SVE-NEXT:    zip1 z18.s, z26.s, z19.s
-; SVE-NEXT:    ldr z19, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z10.h, z11.h[4]
+; SVE-NEXT:    mov z12.h, z7.h[4]
+; SVE-NEXT:    zip1 z0.s, z25.s, z29.s
+; SVE-NEXT:    mov z13.h, z24.h[7]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    mov z14.h, z27.h[7]
+; SVE-NEXT:    zip1 z28.h, z28.h, z26.h
+; SVE-NEXT:    ldr q26, [x8, #160]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z8.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z9.h, z12.h, z10.h
+; SVE-NEXT:    str z0, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr q12, [x8, #128]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z0.s, z31.s, z30.s
+; SVE-NEXT:    mov z15.h, z24.h[6]
+; SVE-NEXT:    mov z17.h, z27.h[6]
+; SVE-NEXT:    zip1 z31.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z25.s, z28.s, z16.s
+; SVE-NEXT:    zip1 z28.s, z9.s, z8.s
+; SVE-NEXT:    mov z8.h, z3.h[7]
+; SVE-NEXT:    mov z10.h, z3.h[6]
+; SVE-NEXT:    mov z14.h, z3.h[5]
+; SVE-NEXT:    str z0, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z16.h, z3.h[4]
+; SVE-NEXT:    mov z4.h, z26.h[7]
+; SVE-NEXT:    mov z3.h, z5.h[7]
+; SVE-NEXT:    mov z2.h, z26.h[5]
+; SVE-NEXT:    mov z0.h, z5.h[5]
+; SVE-NEXT:    mov z29.h, z12.h[7]
+; SVE-NEXT:    zip1 z30.h, z17.h, z15.h
+; SVE-NEXT:    mov z9.h, z12.h[6]
+; SVE-NEXT:    mov z13.h, z12.h[5]
+; SVE-NEXT:    mov z15.h, z12.h[4]
+; SVE-NEXT:    mov z6.h, z26.h[6]
+; SVE-NEXT:    mov z7.h, z5.h[6]
+; SVE-NEXT:    zip1 z20.h, z3.h, z4.h
+; SVE-NEXT:    zip1 z19.h, z0.h, z2.h
+; SVE-NEXT:    mov z0.h, z26.h[4]
+; SVE-NEXT:    mov z4.h, z5.h[4]
+; SVE-NEXT:    zip1 z8.h, z8.h, z29.h
+; SVE-NEXT:    ldr q29, [x8, #96]
 ; SVE-NEXT:    zip1 z9.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
-; SVE-NEXT:    zip1 z2.h, z20.h, z7.h
-; SVE-NEXT:    ldr z20, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.h, z12.h, z1.h
-; SVE-NEXT:    zip1 z7.h, z15.h, z14.h
-; SVE-NEXT:    zip1 z5.s, z5.s, z16.s
-; SVE-NEXT:    zip1 z3.d, z18.d, z3.d
-; SVE-NEXT:    ldr z18, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.s, z9.s, z6.s
-; SVE-NEXT:    zip1 z16.s, z21.s, z22.s
-; SVE-NEXT:    ldr z21, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z22, [sp, #11, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z4.d
-; SVE-NEXT:    stp q2, q3, [x0, #128]
-; SVE-NEXT:    zip1 z1.s, z7.s, z1.s
-; SVE-NEXT:    zip1 z2.h, z13.h, z11.h
-; SVE-NEXT:    zip1 z4.d, z6.d, z5.d
-; SVE-NEXT:    zip1 z5.h, z28.h, z30.h
-; SVE-NEXT:    zip1 z17.h, z8.h, z31.h
-; SVE-NEXT:    mov z6.h, z21.h[5]
-; SVE-NEXT:    zip1 z7.s, z25.s, z29.s
-; SVE-NEXT:    mov z3.h, z18.h[5]
-; SVE-NEXT:    zip1 z1.d, z1.d, z16.d
-; SVE-NEXT:    mov z16.h, z19.h[5]
-; SVE-NEXT:    stp q17, q0, [x0]
-; SVE-NEXT:    ldr z17, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z0.h, z20.h[5]
-; SVE-NEXT:    stp q2, q4, [x0, #160]
-; SVE-NEXT:    mov z2.h, z20.h[4]
-; SVE-NEXT:    mov z4.h, z18.h[4]
-; SVE-NEXT:    stp q5, q1, [x0, #32]
-; SVE-NEXT:    mov z5.h, z21.h[4]
-; SVE-NEXT:    zip1 z3.h, z16.h, z3.h
-; SVE-NEXT:    ldr z16, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
-; SVE-NEXT:    mov z6.h, z19.h[4]
-; SVE-NEXT:    zip1 z1.h, z5.h, z2.h
-; SVE-NEXT:    ldr z5, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.h, z27.h, z24.h
-; SVE-NEXT:    zip1 z4.h, z6.h, z4.h
-; SVE-NEXT:    ldr z6, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
-; SVE-NEXT:    ldr z17, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z10.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z17.h, z16.h, z15.h
+; SVE-NEXT:    zip1 z18.h, z7.h, z6.h
+; SVE-NEXT:    mov z13.h, z1.h[7]
+; SVE-NEXT:    mov z6.h, z29.h[7]
+; SVE-NEXT:    mov z14.h, z29.h[6]
+; SVE-NEXT:    mov z15.h, z1.h[6]
+; SVE-NEXT:    mov z7.h, z29.h[5]
+; SVE-NEXT:    mov z3.h, z1.h[5]
+; SVE-NEXT:    mov z5.h, z29.h[4]
+; SVE-NEXT:    mov z2.h, z1.h[4]
+; SVE-NEXT:    zip1 z16.h, z4.h, z0.h
+; SVE-NEXT:    mov z4.h, z24.h[5]
+; SVE-NEXT:    mov z0.h, z27.h[5]
+; SVE-NEXT:    zip1 z6.h, z13.h, z6.h
+; SVE-NEXT:    zip1 z14.h, z15.h, z14.h
+; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
+; SVE-NEXT:    mov z13.h, z24.h[4]
+; SVE-NEXT:    mov z1.h, z27.h[4]
+; SVE-NEXT:    zip1 z2.h, z2.h, z5.h
+; SVE-NEXT:    zip1 z5.s, z17.s, z10.s
+; SVE-NEXT:    zip1 z17.s, z18.s, z20.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z4.h
+; SVE-NEXT:    zip1 z4.s, z9.s, z8.s
+; SVE-NEXT:    zip1 z18.s, z16.s, z19.s
+; SVE-NEXT:    zip1 z6.s, z14.s, z6.s
+; SVE-NEXT:    zip1 z1.h, z1.h, z13.h
+; SVE-NEXT:    zip1 z7.d, z28.d, z25.d
+; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
+; SVE-NEXT:    zip1 z3.d, z5.d, z4.d
+; SVE-NEXT:    ldr z4, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z5, [sp, #6, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z1.h, z7.h[7]
+; SVE-NEXT:    mov z20.h, z7.h[4]
+; SVE-NEXT:    zip1 z25.d, z2.d, z6.d
+; SVE-NEXT:    mov z6.h, z7.h[6]
+; SVE-NEXT:    zip1 z16.d, z5.d, z4.d
+; SVE-NEXT:    zip1 z5.d, z18.d, z17.d
+; SVE-NEXT:    zip1 z4.s, z30.s, z31.s
+; SVE-NEXT:    mov z2.h, z3.h[7]
+; SVE-NEXT:    mov z17.h, z3.h[6]
+; SVE-NEXT:    mov z18.h, z7.h[5]
+; SVE-NEXT:    mov z19.h, z3.h[5]
+; SVE-NEXT:    mov z28.h, z3.h[4]
+; SVE-NEXT:    mov z31.h, z25.h[7]
+; SVE-NEXT:    str z16, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.h, z5.h[7]
+; SVE-NEXT:    mov z8.h, z5.h[6]
+; SVE-NEXT:    mov z9.h, z25.h[6]
+; SVE-NEXT:    mov z10.h, z5.h[5]
+; SVE-NEXT:    mov z13.h, z25.h[5]
+; SVE-NEXT:    mov z14.h, z5.h[4]
+; SVE-NEXT:    mov z15.h, z25.h[4]
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z2.h, z17.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z18.h, z28.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z20.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z28.d, z0.d, z4.d
+; SVE-NEXT:    zip1 z0.h, z13.h, z10.h
+; SVE-NEXT:    zip1 z4.h, z15.h, z14.h
+; SVE-NEXT:    mov z17.d, z16.d
+; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
+; SVE-NEXT:    zip1 z2.s, z18.s, z6.s
+; SVE-NEXT:    mov z6.h, z16.h[7]
+; SVE-NEXT:    ldr z16, [sp, #14, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z28, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z18.s, z20.s, z19.s
+; SVE-NEXT:    ldr z19, [sp, #13, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
+; SVE-NEXT:    mov z4.h, z28.h[7]
+; SVE-NEXT:    zip1 z20.h, z27.h, z24.h
+; SVE-NEXT:    zip1 z24.h, z25.h, z5.h
+; SVE-NEXT:    zip1 z31.h, z19.h, z16.h
+; SVE-NEXT:    ldr z16, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z19, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
+; SVE-NEXT:    zip1 z6.d, z2.d, z1.d
+; SVE-NEXT:    zip1 z2.d, z0.d, z18.d
+; SVE-NEXT:    mov z14.h, z20.h[6]
+; SVE-NEXT:    zip1 z8.h, z19.h, z16.h
+; SVE-NEXT:    zip1 z19.h, z22.h, z21.h
+; SVE-NEXT:    mov z0.h, z31.h[7]
+; SVE-NEXT:    str z4, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.h, z31.h[6]
+; SVE-NEXT:    zip1 z22.h, z3.h, z7.h
+; SVE-NEXT:    str z2, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.h, z31.h[5]
+; SVE-NEXT:    mov z16.h, z17.h[6]
+; SVE-NEXT:    str z6, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z1.h, z8.h[7]
+; SVE-NEXT:    mov z21.h, z8.h[6]
+; SVE-NEXT:    str z19, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.h, z8.h[5]
+; SVE-NEXT:    mov z27.h, z8.h[4]
+; SVE-NEXT:    mov z5.d, z6.d
+; SVE-NEXT:    mov z6.h, z6.h[7]
+; SVE-NEXT:    mov z13.h, z19.h[7]
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z1.h, z31.h[4]
+; SVE-NEXT:    zip1 z4.h, z21.h, z4.h
+; SVE-NEXT:    zip1 z3.h, z7.h, z3.h
+; SVE-NEXT:    mov z7.h, z2.h[7]
+; SVE-NEXT:    mov z21.h, z28.h[6]
+; SVE-NEXT:    mov z28.h, z22.h[6]
+; SVE-NEXT:    mov z25.h, z5.h[6]
+; SVE-NEXT:    mov z15.h, z22.h[7]
+; SVE-NEXT:    zip1 z1.h, z27.h, z1.h
+; SVE-NEXT:    zip1 z30.s, z4.s, z0.s
+; SVE-NEXT:    ldr z0, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z27.h, z2.h[6]
+; SVE-NEXT:    ldr z2, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.h, z21.h, z16.h
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    mov z4.h, z19.h[6]
+; SVE-NEXT:    zip1 z5.s, z1.s, z3.s
+; SVE-NEXT:    mov z3.h, z24.h[7]
+; SVE-NEXT:    str z16, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z9.h, z2.h, z0.h
+; SVE-NEXT:    ldr z0, [sp, #7, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z6, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z6.h, z27.h, z25.h
+; SVE-NEXT:    zip1 z4.h, z14.h, z4.h
+; SVE-NEXT:    zip1 z30.d, z5.d, z30.d
+; SVE-NEXT:    zip1 z10.h, z0.h, z23.h
+; SVE-NEXT:    mov z0.h, z24.h[6]
+; SVE-NEXT:    mov z23.h, z20.h[7]
+; SVE-NEXT:    str z6, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.h, z9.h[7]
+; SVE-NEXT:    mov z5.h, z9.h[5]
+; SVE-NEXT:    str z4, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z16.h, z9.h[4]
+; SVE-NEXT:    zip1 z21.h, z0.h, z28.h
+; SVE-NEXT:    ldr z0, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z1.h, z10.h[7]
+; SVE-NEXT:    zip1 z6.h, z23.h, z13.h
+; SVE-NEXT:    zip1 z23.h, z3.h, z15.h
+; SVE-NEXT:    mov z4.h, z10.h[6]
+; SVE-NEXT:    mov z7.h, z10.h[5]
+; SVE-NEXT:    mov z25.h, z10.h[4]
+; SVE-NEXT:    zip1 z11.h, z0.h, z11.h
+; SVE-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z18.h, z1.h, z2.h
+; SVE-NEXT:    str z6, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z6.h, z9.h[6]
+; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
+; SVE-NEXT:    zip1 z28.h, z0.h, z12.h
+; SVE-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z14.h, z11.h[6]
+; SVE-NEXT:    mov z3.h, z11.h[5]
+; SVE-NEXT:    zip1 z17.h, z4.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z25.h, z16.h
+; SVE-NEXT:    zip1 z12.h, z0.h, z26.h
+; SVE-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z26.h, z11.h[7]
+; SVE-NEXT:    mov z13.h, z28.h[7]
+; SVE-NEXT:    mov z15.h, z28.h[6]
+; SVE-NEXT:    mov z2.h, z28.h[5]
+; SVE-NEXT:    mov z1.h, z28.h[4]
+; SVE-NEXT:    zip1 z17.s, z17.s, z18.s
+; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z29.h
+; SVE-NEXT:    mov z29.h, z11.h[4]
+; SVE-NEXT:    mov z18.h, z20.h[5]
+; SVE-NEXT:    zip1 z7.h, z13.h, z26.h
+; SVE-NEXT:    zip1 z16.h, z15.h, z14.h
+; SVE-NEXT:    zip1 z4.h, z2.h, z3.h
+; SVE-NEXT:    mov z3.h, z12.h[7]
+; SVE-NEXT:    mov z26.h, z12.h[6]
+; SVE-NEXT:    mov z13.h, z12.h[5]
+; SVE-NEXT:    zip1 z2.h, z1.h, z29.h
+; SVE-NEXT:    mov z25.h, z0.h[7]
+; SVE-NEXT:    mov z29.h, z0.h[6]
+; SVE-NEXT:    mov z14.h, z0.h[5]
+; SVE-NEXT:    mov z15.h, z12.h[4]
+; SVE-NEXT:    mov z1.h, z0.h[4]
+; SVE-NEXT:    zip1 z6.s, z16.s, z7.s
+; SVE-NEXT:    mov z16.h, z19.h[5]
+; SVE-NEXT:    zip1 z0.h, z0.h, z12.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
+; SVE-NEXT:    zip1 z3.h, z25.h, z3.h
+; SVE-NEXT:    zip1 z4.h, z29.h, z26.h
+; SVE-NEXT:    zip1 z7.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z15.h
+; SVE-NEXT:    mov z25.h, z19.h[4]
+; SVE-NEXT:    mov z26.h, z20.h[4]
+; SVE-NEXT:    mov z29.h, z22.h[5]
+; SVE-NEXT:    mov z13.h, z24.h[5]
+; SVE-NEXT:    zip1 z4.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z3.h, z18.h, z16.h
+; SVE-NEXT:    mov z15.h, z22.h[4]
+; SVE-NEXT:    zip1 z14.s, z1.s, z7.s
+; SVE-NEXT:    mov z1.h, z24.h[4]
+; SVE-NEXT:    zip1 z27.h, z13.h, z29.h
+; SVE-NEXT:    zip1 z29.d, z2.d, z6.d
+; SVE-NEXT:    zip1 z2.h, z8.h, z31.h
+; SVE-NEXT:    str z3, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z26.d, z5.d, z17.d
+; SVE-NEXT:    zip1 z13.d, z14.d, z4.d
+; SVE-NEXT:    mov z5.h, z30.h[7]
+; SVE-NEXT:    zip1 z6.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z25.h, z1.h, z15.h
+; SVE-NEXT:    mov z17.h, z30.h[6]
+; SVE-NEXT:    mov z31.h, z29.h[6]
+; SVE-NEXT:    str z3, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.h, z26.h[7]
+; SVE-NEXT:    zip1 z3.s, z21.s, z23.s
+; SVE-NEXT:    mov z18.h, z26.h[6]
+; SVE-NEXT:    mov z21.h, z29.h[7]
+; SVE-NEXT:    mov z23.h, z13.h[7]
+; SVE-NEXT:    mov z8.h, z13.h[6]
+; SVE-NEXT:    mov z9.h, z29.h[5]
+; SVE-NEXT:    mov z10.h, z13.h[5]
+; SVE-NEXT:    str z3, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z14.h, z2.h[7]
+; SVE-NEXT:    mov z15.h, z6.h[7]
+; SVE-NEXT:    zip1 z19.h, z4.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z28.h, z11.h
+; SVE-NEXT:    mov z3.h, z2.h[6]
+; SVE-NEXT:    mov z1.h, z6.h[6]
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z18.h, z23.h, z21.h
+; SVE-NEXT:    zip1 z21.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z23.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z28.h, z15.h, z14.h
+; SVE-NEXT:    mov z7.h, z5.h[7]
+; SVE-NEXT:    mov z31.h, z0.h[7]
+; SVE-NEXT:    mov z8.h, z5.h[6]
+; SVE-NEXT:    mov z9.h, z0.h[6]
+; SVE-NEXT:    mov z10.h, z5.h[5]
+; SVE-NEXT:    mov z11.h, z0.h[5]
+; SVE-NEXT:    mov z14.h, z5.h[4]
+; SVE-NEXT:    mov z15.h, z0.h[4]
+; SVE-NEXT:    zip1 z16.h, z1.h, z3.h
+; SVE-NEXT:    mov z12.h, z2.h[5]
+; SVE-NEXT:    mov z4.h, z6.h[5]
+; SVE-NEXT:    mov z3.h, z2.h[4]
+; SVE-NEXT:    mov z1.h, z6.h[4]
+; SVE-NEXT:    zip1 z7.h, z31.h, z7.h
+; SVE-NEXT:    zip1 z31.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z8.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z9.h, z15.h, z14.h
+; SVE-NEXT:    mov z10.h, z29.h[4]
+; SVE-NEXT:    mov z11.h, z13.h[4]
+; SVE-NEXT:    zip1 z4.h, z4.h, z12.h
+; SVE-NEXT:    mov z12.h, z26.h[5]
+; SVE-NEXT:    zip1 z1.h, z1.h, z3.h
+; SVE-NEXT:    mov z3.h, z30.h[5]
+; SVE-NEXT:    mov z14.h, z30.h[4]
+; SVE-NEXT:    mov z15.h, z26.h[4]
+; SVE-NEXT:    zip1 z7.s, z31.s, z7.s
+; SVE-NEXT:    zip1 z31.s, z9.s, z8.s
+; SVE-NEXT:    zip1 z10.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z16.s, z16.s, z28.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z5.h
+; SVE-NEXT:    zip1 z1.s, z1.s, z4.s
+; SVE-NEXT:    zip1 z3.h, z12.h, z3.h
+; SVE-NEXT:    zip1 z2.h, z6.h, z2.h
+; SVE-NEXT:    zip1 z4.h, z15.h, z14.h
+; SVE-NEXT:    zip1 z7.d, z31.d, z7.d
+; SVE-NEXT:    zip1 z5.s, z21.s, z18.s
+; SVE-NEXT:    ldr z21, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z18, [sp, #6, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z10.s, z23.s
+; SVE-NEXT:    ldr z23, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.s, z17.s, z19.s
+; SVE-NEXT:    ldr z19, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q0, q7, [x0, #128]
+; SVE-NEXT:    zip1 z1.d, z1.d, z16.d
+; SVE-NEXT:    zip1 z0.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z3.h, z13.h, z29.h
+; SVE-NEXT:    zip1 z4.h, z26.h, z30.h
+; SVE-NEXT:    zip1 z7.s, z25.s, z27.s
+; SVE-NEXT:    mov z16.h, z19.h[5]
+; SVE-NEXT:    stp q2, q1, [x0]
+; SVE-NEXT:    zip1 z2.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z17.d
+; SVE-NEXT:    ldr z17, [sp, #7, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z1.h, z21.h[5]
+; SVE-NEXT:    mov z6.h, z23.h[5]
+; SVE-NEXT:    mov z5.h, z18.h[5]
+; SVE-NEXT:    stp q4, q0, [x0, #32]
+; SVE-NEXT:    mov z4.h, z23.h[4]
+; SVE-NEXT:    stp q3, q2, [x0, #160]
+; SVE-NEXT:    mov z3.h, z21.h[4]
+; SVE-NEXT:    mov z2.h, z18.h[4]
+; SVE-NEXT:    zip1 z1.h, z6.h, z1.h
+; SVE-NEXT:    mov z6.h, z19.h[4]
+; SVE-NEXT:    zip1 z5.h, z16.h, z5.h
+; SVE-NEXT:    ldr z16, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.h, z4.h, z3.h
+; SVE-NEXT:    ldr z4, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.h, z24.h, z22.h
+; SVE-NEXT:    ldr z22, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.h, z6.h, z2.h
+; SVE-NEXT:    ldr z6, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
+; SVE-NEXT:    ldr z17, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
+; SVE-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
-; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
-; SVE-NEXT:    zip1 z4.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z5.s
+; SVE-NEXT:    zip1 z5.h, z23.h, z21.h
 ; SVE-NEXT:    zip1 z17.s, z22.s, z17.s
-; SVE-NEXT:    ldr z22, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.h, z23.h, z1.h
+; SVE-NEXT:    ldr z22, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.h, z20.h, z1.h
 ; SVE-NEXT:    zip1 z0.d, z0.d, z6.d
 ; SVE-NEXT:    zip1 z7.d, z7.d, z22.d
-; SVE-NEXT:    stp q4, q0, [x0, #224]
-; SVE-NEXT:    stp q2, q7, [x0, #192]
-; SVE-NEXT:    ldr z7, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.d, z17.d, z5.d
-; SVE-NEXT:    ldr z5, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q1, q2, [x0, #64]
+; SVE-NEXT:    stp q5, q0, [x0, #224]
+; SVE-NEXT:    stp q3, q7, [x0, #192]
+; SVE-NEXT:    ldr z7, [sp, #13, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z17.d, z4.d
+; SVE-NEXT:    ldr z4, [sp, #14, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q1, q3, [x0, #64]
 ; SVE-NEXT:    zip1 z1.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
-; SVE-NEXT:    zip1 z2.d, z3.d, z5.d
+; SVE-NEXT:    zip1 z4.s, z7.s, z4.s
+; SVE-NEXT:    zip1 z2.d, z2.d, z4.d
 ; SVE-NEXT:    stp q1, q2, [x0, #96]
-; SVE-NEXT:    addvl sp, sp, #19
+; SVE-NEXT:    addvl sp, sp, #15
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -2685,28 +3210,32 @@ define void @interleave_intrinsic_256_i16(<16 x i16> %v0, <16 x i16> %v1, <16 x 
 define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, <4 x half> %v2, <4 x half> %v3, <4 x half> %v4, <4 x half> %v5, <4 x half> %v6, <4 x half> %v7, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_f16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    zip2 v16.4h, v3.4h, v7.4h
-; NEON-NEXT:    zip2 v17.4h, v1.4h, v5.4h
-; NEON-NEXT:    zip2 v18.4h, v2.4h, v6.4h
-; NEON-NEXT:    zip2 v19.4h, v0.4h, v4.4h
-; NEON-NEXT:    zip1 v3.4h, v3.4h, v7.4h
-; NEON-NEXT:    zip1 v1.4h, v1.4h, v5.4h
-; NEON-NEXT:    zip1 v2.4h, v2.4h, v6.4h
-; NEON-NEXT:    zip1 v0.4h, v0.4h, v4.4h
-; NEON-NEXT:    zip2 v4.4h, v17.4h, v16.4h
-; NEON-NEXT:    zip1 v6.4h, v17.4h, v16.4h
-; NEON-NEXT:    zip2 v5.4h, v19.4h, v18.4h
-; NEON-NEXT:    zip1 v7.4h, v19.4h, v18.4h
-; NEON-NEXT:    zip2 v16.4h, v1.4h, v3.4h
-; NEON-NEXT:    zip2 v17.4h, v0.4h, v2.4h
-; NEON-NEXT:    zip1 v1.4h, v1.4h, v3.4h
-; NEON-NEXT:    zip1 v0.4h, v0.4h, v2.4h
-; NEON-NEXT:    zip1 v2.8h, v5.8h, v4.8h
-; NEON-NEXT:    zip1 v3.8h, v7.8h, v6.8h
-; NEON-NEXT:    zip1 v4.8h, v17.8h, v16.8h
-; NEON-NEXT:    zip1 v0.8h, v0.8h, v1.8h
-; NEON-NEXT:    stp q3, q2, [x0, #32]
-; NEON-NEXT:    stp q0, q4, [x0]
+; NEON-NEXT:    fmov d19, d6
+; NEON-NEXT:    // kill: def $d7 killed $d7 def $q7
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    adrp x8, .LCPI8_3
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI8_3]
+; NEON-NEXT:    adrp x8, .LCPI8_2
+; NEON-NEXT:    mov v19.d[1], v7.d[0]
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI8_2]
+; NEON-NEXT:    adrp x8, .LCPI8_1
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI8_1]
+; NEON-NEXT:    adrp x8, .LCPI8_0
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI8_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    stp q1, q0, [x0, #32]
+; NEON-NEXT:    stp q3, q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_f16:
@@ -2737,91 +3266,91 @@ define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, <4 x ha
 ; SVE-NEXT:    mov z31.h, z0.h[2]
 ; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
 ; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z20.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z21.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z22.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z18.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z20.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z21.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z22.h, z29.h, z28.h
 ; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
-; SVE-NEXT:    zip1 z24.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z18.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z5.h, z1.h, z5.h
-; SVE-NEXT:    zip1 z19.s, z20.s, z19.s
+; SVE-NEXT:    zip1 z23.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z1.h, z1.h, z5.h
+; SVE-NEXT:    zip1 z17.s, z19.s, z18.s
 ; SVE-NEXT:    zip1 z2.h, z2.h, z6.h
-; SVE-NEXT:    zip1 z4.h, z0.h, z4.h
-; SVE-NEXT:    zip1 z16.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z4.h
+; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
 ; SVE-NEXT:    ptrue p0.h, vl4
-; SVE-NEXT:    zip1 z17.s, z24.s, z23.s
-; SVE-NEXT:    mov z26.h, z18.h[3]
-; SVE-NEXT:    mov z20.h, z18.h[2]
-; SVE-NEXT:    mov z27.h, z19.h[3]
-; SVE-NEXT:    mov z21.h, z19.h[2]
-; SVE-NEXT:    mov z28.h, z4.h[2]
-; SVE-NEXT:    mov z22.h, z16.h[3]
-; SVE-NEXT:    mov z23.h, z16.h[2]
-; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
-; SVE-NEXT:    mov z24.h, z17.h[3]
-; SVE-NEXT:    mov z25.h, z17.h[2]
+; SVE-NEXT:    zip1 z19.s, z23.s, z22.s
+; SVE-NEXT:    mov z20.h, z16.h[3]
+; SVE-NEXT:    mov z22.h, z16.h[2]
+; SVE-NEXT:    mov z21.h, z17.h[3]
+; SVE-NEXT:    mov z23.h, z17.h[2]
 ; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z1.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z6.h, z21.h, z20.h
-; SVE-NEXT:    mov z21.h, z3.h[3]
-; SVE-NEXT:    mov z26.h, z4.h[3]
-; SVE-NEXT:    mov z27.h, z2.h[2]
-; SVE-NEXT:    zip1 z7.h, z24.h, z22.h
-; SVE-NEXT:    zip1 z20.h, z25.h, z23.h
-; SVE-NEXT:    mov z22.h, z5.h[3]
-; SVE-NEXT:    mov z23.h, z3.h[2]
-; SVE-NEXT:    mov z24.h, z5.h[2]
-; SVE-NEXT:    mov z25.h, z2.h[3]
-; SVE-NEXT:    zip1 z0.s, z6.s, z1.s
-; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
-; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
-; SVE-NEXT:    zip1 z1.s, z20.s, z7.s
-; SVE-NEXT:    zip1 z6.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z20.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z7.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z19.h, z26.h, z25.h
-; SVE-NEXT:    mov z28.h, z18.h[2]
-; SVE-NEXT:    mov z21.h, z2.h[3]
-; SVE-NEXT:    mov z23.h, z3.h[2]
-; SVE-NEXT:    mov z24.h, z2.h[2]
-; SVE-NEXT:    mov z4.h, z0.h[3]
-; SVE-NEXT:    mov z29.h, z16.h[2]
-; SVE-NEXT:    zip1 z2.h, z2.h, z3.h
-; SVE-NEXT:    zip1 z5.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z17.s, z20.s, z19.s
+; SVE-NEXT:    mov z24.h, z18.h[3]
+; SVE-NEXT:    mov z26.h, z18.h[2]
+; SVE-NEXT:    mov z25.h, z19.h[3]
+; SVE-NEXT:    mov z27.h, z19.h[2]
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z6.h, z23.h, z22.h
 ; SVE-NEXT:    mov z20.h, z3.h[3]
-; SVE-NEXT:    mov z6.h, z1.h[3]
-; SVE-NEXT:    mov z7.h, z18.h[3]
-; SVE-NEXT:    mov z19.h, z16.h[3]
+; SVE-NEXT:    mov z21.h, z1.h[3]
+; SVE-NEXT:    mov z22.h, z3.h[2]
+; SVE-NEXT:    mov z23.h, z1.h[2]
+; SVE-NEXT:    zip1 z7.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z4.h, z27.h, z26.h
+; SVE-NEXT:    mov z24.h, z2.h[3]
+; SVE-NEXT:    mov z25.h, z0.h[3]
+; SVE-NEXT:    mov z26.h, z2.h[2]
+; SVE-NEXT:    mov z27.h, z0.h[2]
+; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z6.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z3.h
+; SVE-NEXT:    zip1 z4.s, z4.s, z7.s
+; SVE-NEXT:    zip1 z7.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
+; SVE-NEXT:    zip1 z17.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z20.h, z27.h, z26.h
+; SVE-NEXT:    mov z19.h, z18.h[3]
+; SVE-NEXT:    mov z23.h, z1.h[2]
+; SVE-NEXT:    mov z2.h, z5.h[3]
+; SVE-NEXT:    mov z28.h, z16.h[2]
+; SVE-NEXT:    zip1 z3.s, z7.s, z6.s
+; SVE-NEXT:    mov z21.h, z0.h[3]
+; SVE-NEXT:    mov z24.h, z0.h[2]
+; SVE-NEXT:    zip1 z17.s, z20.s, z17.s
+; SVE-NEXT:    mov z20.h, z1.h[3]
+; SVE-NEXT:    mov z6.h, z4.h[3]
+; SVE-NEXT:    mov z7.h, z16.h[3]
+; SVE-NEXT:    mov z29.h, z18.h[2]
+; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
+; SVE-NEXT:    mov z22.h, z3.h[3]
+; SVE-NEXT:    mov z26.h, z3.h[2]
 ; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    mov z24.h, z1.h[2]
-; SVE-NEXT:    mov z22.h, z5.h[3]
 ; SVE-NEXT:    mov z25.h, z17.h[3]
-; SVE-NEXT:    mov z26.h, z5.h[2]
 ; SVE-NEXT:    mov z27.h, z17.h[2]
 ; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
-; SVE-NEXT:    mov z21.h, z0.h[2]
-; SVE-NEXT:    zip1 z4.h, z6.h, z4.h
+; SVE-NEXT:    mov z21.h, z5.h[2]
+; SVE-NEXT:    mov z24.h, z4.h[2]
+; SVE-NEXT:    zip1 z2.h, z6.h, z2.h
 ; SVE-NEXT:    zip1 z6.h, z19.h, z7.h
 ; SVE-NEXT:    zip1 z7.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z3.h, z17.h, z3.h
 ; SVE-NEXT:    zip1 z22.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z5.h, z17.h, z5.h
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
 ; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z19.h, z24.h, z21.h
 ; SVE-NEXT:    zip1 z20.s, z23.s, z20.s
+; SVE-NEXT:    zip1 z19.h, z24.h, z21.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z5.h
 ; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z7.h, z16.h, z18.h
-; SVE-NEXT:    zip1 z3.s, z25.s, z22.s
-; SVE-NEXT:    zip1 z4.s, z19.s, z4.s
-; SVE-NEXT:    splice z2.h, p0, z2.h, z20.h
+; SVE-NEXT:    zip1 z7.h, z18.h, z16.h
+; SVE-NEXT:    zip1 z1.s, z25.s, z22.s
+; SVE-NEXT:    splice z0.h, p0, z0.h, z20.h
+; SVE-NEXT:    zip1 z2.s, z19.s, z2.s
 ; SVE-NEXT:    splice z7.h, p0, z7.h, z6.h
-; SVE-NEXT:    splice z5.h, p0, z5.h, z3.h
-; SVE-NEXT:    splice z0.h, p0, z0.h, z4.h
-; SVE-NEXT:    stp q2, q5, [x0]
-; SVE-NEXT:    stp q7, q0, [x0, #32]
+; SVE-NEXT:    splice z3.h, p0, z3.h, z1.h
+; SVE-NEXT:    splice z4.h, p0, z4.h, z2.h
+; SVE-NEXT:    stp q0, q3, [x0]
+; SVE-NEXT:    stp q7, q4, [x0, #32]
 ; SVE-NEXT:    ret
   %wide = call <32 x half> @llvm.vector.interleave8.v32f16(<4 x half> %v0, <4 x half> %v1, <4 x half> %v2, <4 x half> %v3, <4 x half> %v4, <4 x half> %v5, <4 x half> %v6, <4 x half> %v7)
   store <32 x half> %wide, ptr %dst, align 8
@@ -2831,28 +3360,32 @@ define void @interleave_intrinsic_64_f16(<4 x half> %v0, <4 x half> %v1, <4 x ha
 define void @interleave_intrinsic_64_bf16(<4 x bfloat> %v0, <4 x bfloat> %v1, <4 x bfloat> %v2, <4 x bfloat> %v3, <4 x bfloat> %v4, <4 x bfloat> %v5, <4 x bfloat> %v6, <4 x bfloat> %v7, ptr %dst) {
 ; NEON-LABEL: interleave_intrinsic_64_bf16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    zip2 v16.4h, v3.4h, v7.4h
-; NEON-NEXT:    zip2 v17.4h, v1.4h, v5.4h
-; NEON-NEXT:    zip2 v18.4h, v2.4h, v6.4h
-; NEON-NEXT:    zip2 v19.4h, v0.4h, v4.4h
-; NEON-NEXT:    zip1 v3.4h, v3.4h, v7.4h
-; NEON-NEXT:    zip1 v1.4h, v1.4h, v5.4h
-; NEON-NEXT:    zip1 v2.4h, v2.4h, v6.4h
-; NEON-NEXT:    zip1 v0.4h, v0.4h, v4.4h
-; NEON-NEXT:    zip2 v4.4h, v17.4h, v16.4h
-; NEON-NEXT:    zip1 v6.4h, v17.4h, v16.4h
-; NEON-NEXT:    zip2 v5.4h, v19.4h, v18.4h
-; NEON-NEXT:    zip1 v7.4h, v19.4h, v18.4h
-; NEON-NEXT:    zip2 v16.4h, v1.4h, v3.4h
-; NEON-NEXT:    zip2 v17.4h, v0.4h, v2.4h
-; NEON-NEXT:    zip1 v1.4h, v1.4h, v3.4h
-; NEON-NEXT:    zip1 v0.4h, v0.4h, v2.4h
-; NEON-NEXT:    zip1 v2.8h, v5.8h, v4.8h
-; NEON-NEXT:    zip1 v3.8h, v7.8h, v6.8h
-; NEON-NEXT:    zip1 v4.8h, v17.8h, v16.8h
-; NEON-NEXT:    zip1 v0.8h, v0.8h, v1.8h
-; NEON-NEXT:    stp q3, q2, [x0, #32]
-; NEON-NEXT:    stp q0, q4, [x0]
+; NEON-NEXT:    fmov d19, d6
+; NEON-NEXT:    // kill: def $d7 killed $d7 def $q7
+; NEON-NEXT:    // kill: def $d5 killed $d5 def $q5
+; NEON-NEXT:    adrp x8, .LCPI9_3
+; NEON-NEXT:    // kill: def $d3 killed $d3 def $q3
+; NEON-NEXT:    // kill: def $d1 killed $d1 def $q1
+; NEON-NEXT:    fmov d18, d4
+; NEON-NEXT:    fmov d17, d2
+; NEON-NEXT:    fmov d16, d0
+; NEON-NEXT:    ldr q0, [x8, :lo12:.LCPI9_3]
+; NEON-NEXT:    adrp x8, .LCPI9_2
+; NEON-NEXT:    mov v19.d[1], v7.d[0]
+; NEON-NEXT:    mov v18.d[1], v5.d[0]
+; NEON-NEXT:    mov v17.d[1], v3.d[0]
+; NEON-NEXT:    mov v16.d[1], v1.d[0]
+; NEON-NEXT:    ldr q1, [x8, :lo12:.LCPI9_2]
+; NEON-NEXT:    adrp x8, .LCPI9_1
+; NEON-NEXT:    ldr q2, [x8, :lo12:.LCPI9_1]
+; NEON-NEXT:    adrp x8, .LCPI9_0
+; NEON-NEXT:    ldr q3, [x8, :lo12:.LCPI9_0]
+; NEON-NEXT:    tbl v0.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v0.16b
+; NEON-NEXT:    tbl v1.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v1.16b
+; NEON-NEXT:    tbl v2.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v2.16b
+; NEON-NEXT:    tbl v3.16b, { v16.16b, v17.16b, v18.16b, v19.16b }, v3.16b
+; NEON-NEXT:    stp q1, q0, [x0, #32]
+; NEON-NEXT:    stp q3, q2, [x0]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: interleave_intrinsic_64_bf16:
@@ -3163,10 +3696,10 @@ define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, <8 x h
 ; SVE-NEXT:    mov z25.h, z1.h[4]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
 ; SVE-NEXT:    mov z26.h, z2.h[5]
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z17.s, z19.s, z18.s
 ; SVE-NEXT:    zip1 z19.h, z23.h, z22.h
 ; SVE-NEXT:    mov z22.h, z2.h[7]
-; SVE-NEXT:    zip1 z17.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
 ; SVE-NEXT:    mov z21.h, z6.h[7]
 ; SVE-NEXT:    mov z23.h, z6.h[6]
 ; SVE-NEXT:    zip1 z20.h, z25.h, z24.h
@@ -3191,123 +3724,123 @@ define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, <8 x h
 ; SVE-NEXT:    zip1 z25.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z26.h, z10.h, z9.h
 ; SVE-NEXT:    zip1 z27.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z16.d, z18.d, z16.d
-; SVE-NEXT:    zip1 z17.d, z19.d, z17.d
-; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
-; SVE-NEXT:    zip1 z20.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
+; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
+; SVE-NEXT:    zip1 z17.d, z19.d, z18.d
+; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z21.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z7.h, z3.h, z7.h
 ; SVE-NEXT:    zip1 z19.s, z25.s, z24.s
 ; SVE-NEXT:    zip1 z5.h, z1.h, z5.h
-; SVE-NEXT:    zip1 z21.s, z27.s, z26.s
-; SVE-NEXT:    mov z22.h, z16.h[7]
-; SVE-NEXT:    mov z23.h, z16.h[6]
-; SVE-NEXT:    zip1 z18.d, z20.d, z18.d
+; SVE-NEXT:    zip1 z6.h, z2.h, z6.h
+; SVE-NEXT:    zip1 z22.s, z27.s, z26.s
+; SVE-NEXT:    mov z23.h, z16.h[7]
+; SVE-NEXT:    mov z24.h, z16.h[5]
+; SVE-NEXT:    zip1 z18.d, z21.d, z20.d
 ; SVE-NEXT:    mov z20.h, z17.h[7]
-; SVE-NEXT:    mov z24.h, z17.h[6]
-; SVE-NEXT:    mov z25.h, z16.h[5]
-; SVE-NEXT:    mov z26.h, z17.h[5]
-; SVE-NEXT:    mov z27.h, z16.h[4]
-; SVE-NEXT:    zip1 z19.d, z21.d, z19.d
-; SVE-NEXT:    mov z28.h, z17.h[4]
-; SVE-NEXT:    mov z29.h, z18.h[7]
-; SVE-NEXT:    mov z31.h, z18.h[6]
-; SVE-NEXT:    zip1 z21.h, z20.h, z22.h
-; SVE-NEXT:    zip1 z22.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
-; SVE-NEXT:    mov z26.h, z18.h[5]
-; SVE-NEXT:    mov z30.h, z19.h[7]
-; SVE-NEXT:    mov z8.h, z19.h[6]
-; SVE-NEXT:    zip1 z25.h, z28.h, z27.h
-; SVE-NEXT:    mov z27.h, z19.h[5]
-; SVE-NEXT:    mov z28.h, z18.h[4]
-; SVE-NEXT:    zip1 z7.s, z22.s, z21.s
-; SVE-NEXT:    zip1 z21.h, z0.h, z4.h
-; SVE-NEXT:    mov z0.h, z5.h[7]
-; SVE-NEXT:    zip1 z20.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z24.h, z8.h, z31.h
-; SVE-NEXT:    mov z29.h, z19.h[4]
-; SVE-NEXT:    zip1 z22.s, z25.s, z23.s
+; SVE-NEXT:    mov z21.h, z16.h[6]
+; SVE-NEXT:    mov z25.h, z17.h[5]
+; SVE-NEXT:    mov z26.h, z16.h[4]
+; SVE-NEXT:    mov z27.h, z17.h[4]
+; SVE-NEXT:    zip1 z19.d, z22.d, z19.d
+; SVE-NEXT:    mov z22.h, z17.h[6]
+; SVE-NEXT:    zip1 z4.h, z0.h, z4.h
+; SVE-NEXT:    mov z28.h, z18.h[7]
+; SVE-NEXT:    mov z30.h, z18.h[6]
+; SVE-NEXT:    zip1 z20.h, z20.h, z23.h
 ; SVE-NEXT:    zip1 z23.h, z27.h, z26.h
-; SVE-NEXT:    mov z25.h, z3.h[7]
-; SVE-NEXT:    mov z4.h, z5.h[6]
-; SVE-NEXT:    mov z26.h, z5.h[5]
-; SVE-NEXT:    mov z27.h, z3.h[4]
-; SVE-NEXT:    zip1 z1.s, z24.s, z20.s
-; SVE-NEXT:    zip1 z20.h, z2.h, z6.h
+; SVE-NEXT:    mov z26.h, z18.h[5]
+; SVE-NEXT:    mov z0.h, z5.h[7]
+; SVE-NEXT:    mov z29.h, z19.h[7]
+; SVE-NEXT:    mov z31.h, z19.h[6]
+; SVE-NEXT:    zip1 z21.h, z22.h, z21.h
+; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
+; SVE-NEXT:    mov z27.h, z19.h[5]
+; SVE-NEXT:    mov z2.h, z7.h[6]
+; SVE-NEXT:    mov z8.h, z4.h[6]
+; SVE-NEXT:    mov z9.h, z6.h[5]
+; SVE-NEXT:    mov z10.h, z4.h[5]
 ; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
-; SVE-NEXT:    mov z2.h, z3.h[6]
-; SVE-NEXT:    mov z6.h, z3.h[5]
+; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
+; SVE-NEXT:    mov z28.h, z18.h[4]
+; SVE-NEXT:    mov z29.h, z19.h[4]
+; SVE-NEXT:    zip1 z3.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z20.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z21.h, z27.h, z26.h
+; SVE-NEXT:    mov z23.h, z7.h[7]
+; SVE-NEXT:    mov z26.h, z5.h[5]
+; SVE-NEXT:    zip1 z1.s, z25.s, z24.s
+; SVE-NEXT:    mov z24.h, z5.h[6]
+; SVE-NEXT:    mov z25.h, z7.h[5]
+; SVE-NEXT:    zip1 z22.h, z29.h, z28.h
+; SVE-NEXT:    mov z27.h, z7.h[4]
 ; SVE-NEXT:    mov z28.h, z5.h[4]
-; SVE-NEXT:    mov z30.h, z21.h[7]
-; SVE-NEXT:    mov z8.h, z21.h[6]
-; SVE-NEXT:    mov z10.h, z21.h[5]
-; SVE-NEXT:    mov z29.h, z20.h[7]
-; SVE-NEXT:    mov z31.h, z20.h[6]
-; SVE-NEXT:    mov z9.h, z20.h[5]
-; SVE-NEXT:    mov z11.h, z20.h[4]
-; SVE-NEXT:    mov z12.h, z21.h[4]
-; SVE-NEXT:    zip1 z23.s, z24.s, z23.s
-; SVE-NEXT:    zip1 z24.h, z0.h, z25.h
-; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
-; SVE-NEXT:    zip1 z4.h, z26.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z28.h, z27.h
+; SVE-NEXT:    mov z29.h, z6.h[7]
+; SVE-NEXT:    mov z30.h, z4.h[7]
+; SVE-NEXT:    mov z31.h, z6.h[6]
+; SVE-NEXT:    mov z11.h, z6.h[4]
+; SVE-NEXT:    mov z12.h, z4.h[4]
+; SVE-NEXT:    zip1 z2.h, z24.h, z2.h
+; SVE-NEXT:    zip1 z21.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z22.h, z0.h, z23.h
+; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z24.h, z28.h, z27.h
 ; SVE-NEXT:    zip1 z25.h, z30.h, z29.h
 ; SVE-NEXT:    zip1 z26.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z27.h, z10.h, z9.h
 ; SVE-NEXT:    zip1 z28.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z0.d, z22.d, z7.d
+; SVE-NEXT:    zip1 z0.d, z20.d, z3.d
 ; SVE-NEXT:    ldp d11, d10, [sp, #16] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z23.d, z1.d
-; SVE-NEXT:    zip1 z7.s, z2.s, z24.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z4.s
+; SVE-NEXT:    zip1 z1.d, z21.d, z1.d
+; SVE-NEXT:    zip1 z20.s, z2.s, z22.s
+; SVE-NEXT:    zip1 z21.s, z24.s, z23.s
 ; SVE-NEXT:    zip1 z22.s, z26.s, z25.s
 ; SVE-NEXT:    zip1 z23.s, z28.s, z27.s
 ; SVE-NEXT:    mov z24.h, z0.h[7]
 ; SVE-NEXT:    zip1 z2.h, z17.h, z16.h
-; SVE-NEXT:    mov z17.h, z1.h[7]
-; SVE-NEXT:    zip1 z4.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
-; SVE-NEXT:    zip1 z6.d, z6.d, z7.d
-; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
-; SVE-NEXT:    mov z18.h, z0.h[6]
-; SVE-NEXT:    zip1 z16.d, z23.d, z22.d
-; SVE-NEXT:    mov z19.h, z1.h[6]
-; SVE-NEXT:    mov z22.h, z2.h[7]
-; SVE-NEXT:    zip1 z7.h, z17.h, z24.h
-; SVE-NEXT:    mov z23.h, z4.h[7]
-; SVE-NEXT:    mov z26.h, z3.h[6]
-; SVE-NEXT:    mov z24.h, z6.h[7]
-; SVE-NEXT:    mov z27.h, z5.h[6]
-; SVE-NEXT:    mov z28.h, z3.h[5]
-; SVE-NEXT:    mov z25.h, z16.h[7]
-; SVE-NEXT:    mov z29.h, z5.h[5]
-; SVE-NEXT:    mov z31.h, z3.h[4]
-; SVE-NEXT:    mov z8.h, z5.h[4]
-; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z19.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z3.h, z19.h, z18.h
+; SVE-NEXT:    mov z16.h, z1.h[7]
+; SVE-NEXT:    zip1 z5.h, z5.h, z7.h
+; SVE-NEXT:    zip1 z17.d, z21.d, z20.d
+; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
+; SVE-NEXT:    mov z19.h, z0.h[6]
+; SVE-NEXT:    zip1 z18.d, z23.d, z22.d
+; SVE-NEXT:    mov z21.h, z2.h[7]
+; SVE-NEXT:    mov z20.h, z1.h[6]
+; SVE-NEXT:    mov z22.h, z3.h[7]
+; SVE-NEXT:    zip1 z16.h, z16.h, z24.h
+; SVE-NEXT:    mov z26.h, z5.h[6]
+; SVE-NEXT:    mov z23.h, z17.h[7]
+; SVE-NEXT:    mov z25.h, z4.h[7]
+; SVE-NEXT:    mov z27.h, z4.h[6]
+; SVE-NEXT:    mov z24.h, z18.h[7]
+; SVE-NEXT:    mov z28.h, z5.h[5]
+; SVE-NEXT:    mov z29.h, z4.h[5]
+; SVE-NEXT:    zip1 z7.h, z22.h, z21.h
+; SVE-NEXT:    mov z31.h, z5.h[4]
+; SVE-NEXT:    mov z8.h, z4.h[4]
+; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
 ; SVE-NEXT:    mov z20.h, z2.h[6]
-; SVE-NEXT:    mov z22.h, z6.h[6]
-; SVE-NEXT:    mov z23.h, z16.h[6]
-; SVE-NEXT:    zip1 z21.h, z25.h, z24.h
-; SVE-NEXT:    mov z24.h, z3.h[7]
-; SVE-NEXT:    mov z25.h, z5.h[7]
-; SVE-NEXT:    mov z30.h, z6.h[5]
-; SVE-NEXT:    mov z9.h, z16.h[5]
+; SVE-NEXT:    mov z22.h, z17.h[6]
+; SVE-NEXT:    zip1 z21.h, z24.h, z23.h
+; SVE-NEXT:    mov z24.h, z5.h[7]
+; SVE-NEXT:    mov z23.h, z18.h[6]
+; SVE-NEXT:    mov z30.h, z17.h[5]
+; SVE-NEXT:    mov z9.h, z18.h[5]
 ; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
-; SVE-NEXT:    mov z27.h, z16.h[4]
+; SVE-NEXT:    mov z27.h, z18.h[4]
 ; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
-; SVE-NEXT:    mov z29.h, z4.h[6]
+; SVE-NEXT:    mov z29.h, z3.h[6]
 ; SVE-NEXT:    zip1 z24.h, z25.h, z24.h
-; SVE-NEXT:    mov z25.h, z6.h[4]
+; SVE-NEXT:    mov z25.h, z17.h[4]
 ; SVE-NEXT:    zip1 z31.h, z8.h, z31.h
-; SVE-NEXT:    mov z18.h, z0.h[5]
+; SVE-NEXT:    mov z6.h, z0.h[5]
 ; SVE-NEXT:    mov z8.h, z2.h[5]
 ; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
-; SVE-NEXT:    mov z23.h, z4.h[5]
+; SVE-NEXT:    mov z23.h, z3.h[5]
 ; SVE-NEXT:    zip1 z30.h, z9.h, z30.h
 ; SVE-NEXT:    mov z9.h, z2.h[4]
 ; SVE-NEXT:    zip1 z25.h, z27.h, z25.h
-; SVE-NEXT:    mov z27.h, z4.h[4]
+; SVE-NEXT:    mov z27.h, z3.h[4]
 ; SVE-NEXT:    zip1 z24.s, z26.s, z24.s
 ; SVE-NEXT:    mov z26.h, z1.h[5]
 ; SVE-NEXT:    zip1 z28.s, z31.s, z28.s
@@ -3317,25 +3850,25 @@ define void @interleave_intrinsic_128_f16(<8 x half> %v0, <8 x half> %v1, <8 x h
 ; SVE-NEXT:    zip1 z23.h, z23.h, z8.h
 ; SVE-NEXT:    zip1 z27.h, z27.h, z9.h
 ; SVE-NEXT:    ldp d9, d8, [sp, #32] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z5.h
 ; SVE-NEXT:    zip1 z5.s, z22.s, z21.s
 ; SVE-NEXT:    zip1 z21.s, z25.s, z30.s
 ; SVE-NEXT:    zip1 z22.d, z28.d, z24.d
-; SVE-NEXT:    zip1 z18.h, z26.h, z18.h
+; SVE-NEXT:    zip1 z6.h, z26.h, z6.h
 ; SVE-NEXT:    zip1 z24.h, z29.h, z31.h
-; SVE-NEXT:    zip1 z19.s, z20.s, z19.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
 ; SVE-NEXT:    zip1 z20.s, z27.s, z23.s
-; SVE-NEXT:    zip1 z6.h, z16.h, z6.h
-; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    stp q3, q22, [x0]
-; SVE-NEXT:    zip1 z3.d, z21.d, z5.d
-; SVE-NEXT:    zip1 z5.s, z17.s, z7.s
-; SVE-NEXT:    zip1 z7.s, z24.s, z18.s
-; SVE-NEXT:    zip1 z4.d, z20.d, z19.d
-; SVE-NEXT:    stp q6, q3, [x0, #32]
-; SVE-NEXT:    stp q2, q4, [x0, #64]
-; SVE-NEXT:    zip1 z1.d, z7.d, z5.d
+; SVE-NEXT:    stp q4, q22, [x0]
+; SVE-NEXT:    zip1 z4.d, z21.d, z5.d
+; SVE-NEXT:    zip1 z5.s, z19.s, z16.s
+; SVE-NEXT:    zip1 z6.s, z24.s, z6.s
+; SVE-NEXT:    zip1 z3.d, z20.d, z7.d
+; SVE-NEXT:    stp q17, q4, [x0, #32]
+; SVE-NEXT:    stp q2, q3, [x0, #64]
+; SVE-NEXT:    zip1 z1.d, z6.d, z5.d
 ; SVE-NEXT:    stp q0, q1, [x0, #96]
 ; SVE-NEXT:    ldr d12, [sp], #48 // 8-byte Folded Reload
 ; SVE-NEXT:    ret
@@ -3836,8 +4369,8 @@ define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, <16 
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-19
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x98, 0x01, 0x1e, 0x22 // sp + 80 + 152 * VG
+; SVE-NEXT:    addvl sp, sp, #-15
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xf8, 0x00, 0x1e, 0x22 // sp + 80 + 120 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -3847,482 +4380,479 @@ define void @interleave_intrinsic_256_f16(<16 x half> %v0, <16 x half> %v1, <16 
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    addvl x8, sp, #19
+; SVE-NEXT:    addvl x8, sp, #15
 ; SVE-NEXT:    // kill: def $q6 killed $q6 def $z6
-; SVE-NEXT:    str z6, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.h, z6.h[7]
-; SVE-NEXT:    ldr q22, [x8, #176]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    mov z18.h, z6.h[6]
-; SVE-NEXT:    ldr q24, [x8, #112]
-; SVE-NEXT:    mov z21.h, z6.h[5]
-; SVE-NEXT:    mov z23.h, z6.h[4]
-; SVE-NEXT:    str z22, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z22.h[7]
-; SVE-NEXT:    mov z16.h, z22.h[6]
-; SVE-NEXT:    mov z20.h, z22.h[5]
-; SVE-NEXT:    mov z22.h, z22.h[4]
-; SVE-NEXT:    mov z6.d, z24.d
+; SVE-NEXT:    mov z17.h, z6.h[7]
+; SVE-NEXT:    mov z21.h, z6.h[6]
+; SVE-NEXT:    ldr q18, [x8, #176]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    mov z23.h, z6.h[5]
+; SVE-NEXT:    ldr q19, [x8, #112]
+; SVE-NEXT:    mov z25.h, z6.h[4]
 ; SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-NEXT:    str z2, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z25.h, z2.h[7]
-; SVE-NEXT:    mov z27.h, z2.h[6]
-; SVE-NEXT:    mov z29.h, z2.h[5]
-; SVE-NEXT:    mov z31.h, z2.h[4]
-; SVE-NEXT:    zip1 z2.h, z18.h, z16.h
-; SVE-NEXT:    mov z26.h, z6.h[6]
-; SVE-NEXT:    mov z28.h, z6.h[5]
-; SVE-NEXT:    str z24, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z30.h, z6.h[4]
-; SVE-NEXT:    zip1 z6.h, z19.h, z17.h
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z18.h, z23.h, z22.h
-; SVE-NEXT:    ldr q19, [x8, #144]
-; SVE-NEXT:    mov z24.h, z24.h[7]
-; SVE-NEXT:    zip1 z22.h, z29.h, z28.h
+; SVE-NEXT:    mov z27.h, z2.h[7]
+; SVE-NEXT:    mov z16.h, z18.h[7]
+; SVE-NEXT:    mov z20.h, z18.h[6]
+; SVE-NEXT:    mov z22.h, z18.h[5]
+; SVE-NEXT:    mov z24.h, z18.h[4]
+; SVE-NEXT:    mov z26.h, z19.h[7]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    mov z28.h, z19.h[6]
+; SVE-NEXT:    mov z29.h, z2.h[6]
+; SVE-NEXT:    str z2, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.h, z19.h[5]
+; SVE-NEXT:    mov z31.h, z2.h[5]
 ; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z23.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z6.s, z2.s, z6.s
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    str z4, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.s, z18.s, z16.s
-; SVE-NEXT:    zip1 z21.h, z27.h, z26.h
 ; SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
-; SVE-NEXT:    str z0, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z20.h, z25.h, z24.h
-; SVE-NEXT:    mov z17.h, z19.h[7]
-; SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
+; SVE-NEXT:    str z0, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z8.h, z19.h[4]
+; SVE-NEXT:    mov z9.h, z2.h[4]
+; SVE-NEXT:    ldr q2, [x8, #144]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.h, z21.h, z20.h
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z20.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z21.h, z25.h, z24.h
 ; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
-; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z18.s, z23.s, z22.s
-; SVE-NEXT:    mov z25.h, z19.h[5]
-; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
-; SVE-NEXT:    str z19, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z23.d, z2.d, z6.d
-; SVE-NEXT:    mov z6.d, z4.d
-; SVE-NEXT:    str z7, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.h, z4.h[7]
-; SVE-NEXT:    zip1 z16.s, z21.s, z20.s
-; SVE-NEXT:    ldr q20, [x8, #80]
-; SVE-NEXT:    mov z27.h, z19.h[4]
-; SVE-NEXT:    mov z30.h, z0.h[7]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    mov z22.h, z6.h[6]
-; SVE-NEXT:    mov z26.h, z6.h[5]
-; SVE-NEXT:    str z20, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z2.h, z17.h
-; SVE-NEXT:    mov z2.h, z19.h[6]
-; SVE-NEXT:    str z1, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z28.h, z6.h[4]
-; SVE-NEXT:    mov z29.h, z20.h[7]
-; SVE-NEXT:    mov z31.h, z20.h[6]
-; SVE-NEXT:    mov z8.h, z0.h[6]
-; SVE-NEXT:    mov z9.h, z20.h[5]
-; SVE-NEXT:    mov z10.h, z0.h[5]
-; SVE-NEXT:    mov z11.h, z20.h[4]
-; SVE-NEXT:    mov z12.h, z0.h[4]
-; SVE-NEXT:    zip1 z24.d, z18.d, z16.d
-; SVE-NEXT:    zip1 z2.h, z22.h, z2.h
-; SVE-NEXT:    zip1 z22.h, z26.h, z25.h
-; SVE-NEXT:    zip1 z25.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z26.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z27.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z28.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z29.h, z12.h, z11.h
-; SVE-NEXT:    mov z16.h, z23.h[7]
-; SVE-NEXT:    mov z18.h, z24.h[7]
-; SVE-NEXT:    mov z30.h, z23.h[5]
-; SVE-NEXT:    mov z31.h, z24.h[5]
-; SVE-NEXT:    zip1 z10.s, z2.s, z4.s
-; SVE-NEXT:    ldr q4, [x8, #192]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z25.s, z25.s, z22.s
-; SVE-NEXT:    zip1 z26.s, z27.s, z26.s
-; SVE-NEXT:    zip1 z28.s, z29.s, z28.s
-; SVE-NEXT:    mov z8.h, z23.h[4]
+; SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
+; SVE-NEXT:    str z2, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
 ; SVE-NEXT:    str z4, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z9.h, z24.h[4]
-; SVE-NEXT:    mov z13.h, z23.h[6]
-; SVE-NEXT:    mov z14.h, z24.h[6]
-; SVE-NEXT:    zip1 z0.h, z18.h, z16.h
-; SVE-NEXT:    zip1 z18.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z27.d, z25.d, z10.d
-; SVE-NEXT:    zip1 z28.d, z28.d, z26.d
-; SVE-NEXT:    mov z16.h, z4.h[7]
-; SVE-NEXT:    mov z25.h, z7.h[7]
-; SVE-NEXT:    mov z26.h, z4.h[6]
-; SVE-NEXT:    mov z30.h, z7.h[6]
-; SVE-NEXT:    zip1 z29.h, z9.h, z8.h
-; SVE-NEXT:    mov z31.h, z4.h[5]
-; SVE-NEXT:    mov z8.h, z7.h[5]
-; SVE-NEXT:    mov z9.h, z4.h[4]
-; SVE-NEXT:    mov z10.h, z7.h[4]
-; SVE-NEXT:    zip1 z2.h, z14.h, z13.h
-; SVE-NEXT:    zip1 z14.h, z25.h, z16.h
-; SVE-NEXT:    ldr q25, [x8, #160]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    zip1 z16.h, z30.h, z26.h
-; SVE-NEXT:    ldr q26, [x8, #128]
-; SVE-NEXT:    addvl x8, sp, #19
-; SVE-NEXT:    mov z11.h, z27.h[7]
-; SVE-NEXT:    mov z12.h, z28.h[7]
-; SVE-NEXT:    mov z13.h, z27.h[6]
-; SVE-NEXT:    mov z15.h, z28.h[6]
-; SVE-NEXT:    zip1 z30.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z9.h, z10.h, z9.h
-; SVE-NEXT:    mov z6.d, z5.d
-; SVE-NEXT:    zip1 z20.s, z29.s, z18.s
-; SVE-NEXT:    zip1 z8.s, z16.s, z14.s
-; SVE-NEXT:    mov z16.h, z26.h[7]
-; SVE-NEXT:    mov z29.h, z3.h[7]
-; SVE-NEXT:    zip1 z22.s, z2.s, z0.s
-; SVE-NEXT:    zip1 z21.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z31.h, z15.h, z13.h
-; SVE-NEXT:    zip1 z9.s, z9.s, z30.s
-; SVE-NEXT:    str z6, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z30.h, z26.h[6]
+; SVE-NEXT:    zip1 z24.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z25.h, z9.h, z8.h
+; SVE-NEXT:    str z3, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z17.s, z21.s, z20.s
+; SVE-NEXT:    str z6, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
+; SVE-NEXT:    mov z27.h, z2.h[5]
+; SVE-NEXT:    str z19, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z23.s, z25.s, z24.s
+; SVE-NEXT:    mov z25.h, z4.h[6]
+; SVE-NEXT:    str z7, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z21.d, z17.d, z16.d
+; SVE-NEXT:    mov z16.h, z2.h[7]
+; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-NEXT:    str z18, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.h, z4.h[7]
+; SVE-NEXT:    mov z28.h, z4.h[5]
+; SVE-NEXT:    str z5, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.d, z23.d, z22.d
+; SVE-NEXT:    ldr q23, [x8, #80]
+; SVE-NEXT:    mov z29.h, z2.h[4]
+; SVE-NEXT:    mov z30.h, z4.h[4]
+; SVE-NEXT:    mov z8.h, z0.h[7]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    mov z17.h, z2.h[6]
+; SVE-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z31.h, z23.h[7]
+; SVE-NEXT:    mov z9.h, z23.h[6]
+; SVE-NEXT:    mov z10.h, z0.h[6]
+; SVE-NEXT:    mov z11.h, z23.h[5]
+; SVE-NEXT:    mov z12.h, z0.h[5]
+; SVE-NEXT:    mov z13.h, z23.h[4]
+; SVE-NEXT:    mov z14.h, z0.h[4]
+; SVE-NEXT:    mov z24.h, z21.h[7]
+; SVE-NEXT:    mov z26.h, z22.h[7]
+; SVE-NEXT:    mov z15.h, z21.h[6]
+; SVE-NEXT:    zip1 z17.h, z25.h, z17.h
+; SVE-NEXT:    mov z25.h, z22.h[6]
+; SVE-NEXT:    zip1 z27.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z28.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z29.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z30.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z31.h, z12.h, z11.h
+; SVE-NEXT:    ldr q11, [x8, #192]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z8.h, z14.h, z13.h
+; SVE-NEXT:    mov z9.h, z21.h[5]
+; SVE-NEXT:    mov z10.h, z22.h[5]
+; SVE-NEXT:    mov z12.h, z21.h[4]
+; SVE-NEXT:    mov z13.h, z22.h[4]
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z17.s, z28.s, z27.s
+; SVE-NEXT:    zip1 z27.s, z30.s, z29.s
+; SVE-NEXT:    zip1 z28.s, z8.s, z31.s
+; SVE-NEXT:    zip1 z29.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z25.h, z25.h, z15.h
+; SVE-NEXT:    zip1 z30.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z31.h, z13.h, z12.h
+; SVE-NEXT:    mov z26.h, z11.h[6]
+; SVE-NEXT:    zip1 z24.d, z17.d, z16.d
+; SVE-NEXT:    mov z16.h, z11.h[7]
+; SVE-NEXT:    mov z17.h, z7.h[7]
+; SVE-NEXT:    zip1 z27.d, z28.d, z27.d
+; SVE-NEXT:    mov z28.h, z7.h[6]
+; SVE-NEXT:    mov z8.h, z11.h[5]
+; SVE-NEXT:    mov z9.h, z7.h[5]
+; SVE-NEXT:    mov z10.h, z11.h[4]
+; SVE-NEXT:    mov z12.h, z7.h[4]
+; SVE-NEXT:    zip1 z0.s, z25.s, z29.s
+; SVE-NEXT:    mov z13.h, z24.h[7]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    mov z14.h, z27.h[7]
+; SVE-NEXT:    zip1 z28.h, z28.h, z26.h
+; SVE-NEXT:    ldr q26, [x8, #160]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z8.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z9.h, z12.h, z10.h
+; SVE-NEXT:    str z0, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr q12, [x8, #128]
+; SVE-NEXT:    addvl x8, sp, #15
+; SVE-NEXT:    zip1 z0.s, z31.s, z30.s
+; SVE-NEXT:    mov z15.h, z24.h[6]
+; SVE-NEXT:    mov z17.h, z27.h[6]
+; SVE-NEXT:    zip1 z31.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z25.s, z28.s, z16.s
+; SVE-NEXT:    zip1 z28.s, z9.s, z8.s
+; SVE-NEXT:    mov z8.h, z3.h[7]
 ; SVE-NEXT:    mov z10.h, z3.h[6]
-; SVE-NEXT:    mov z11.h, z26.h[5]
-; SVE-NEXT:    mov z12.h, z3.h[5]
-; SVE-NEXT:    mov z13.h, z26.h[4]
-; SVE-NEXT:    mov z14.h, z3.h[4]
-; SVE-NEXT:    mov z15.h, z25.h[7]
-; SVE-NEXT:    mov z4.h, z5.h[7]
-; SVE-NEXT:    mov z3.h, z25.h[6]
-; SVE-NEXT:    mov z2.h, z5.h[6]
-; SVE-NEXT:    mov z5.h, z25.h[5]
-; SVE-NEXT:    mov z0.h, z6.h[5]
-; SVE-NEXT:    zip1 z18.h, z29.h, z16.h
+; SVE-NEXT:    mov z14.h, z3.h[5]
+; SVE-NEXT:    str z0, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z16.h, z3.h[4]
+; SVE-NEXT:    mov z4.h, z26.h[7]
+; SVE-NEXT:    mov z3.h, z5.h[7]
+; SVE-NEXT:    mov z2.h, z26.h[5]
+; SVE-NEXT:    mov z0.h, z5.h[5]
+; SVE-NEXT:    mov z29.h, z12.h[7]
+; SVE-NEXT:    zip1 z30.h, z17.h, z15.h
+; SVE-NEXT:    mov z9.h, z12.h[6]
+; SVE-NEXT:    mov z13.h, z12.h[5]
+; SVE-NEXT:    mov z15.h, z12.h[4]
+; SVE-NEXT:    mov z6.h, z26.h[6]
+; SVE-NEXT:    mov z7.h, z5.h[6]
+; SVE-NEXT:    zip1 z20.h, z3.h, z4.h
+; SVE-NEXT:    zip1 z19.h, z0.h, z2.h
+; SVE-NEXT:    mov z0.h, z26.h[4]
+; SVE-NEXT:    mov z4.h, z5.h[4]
+; SVE-NEXT:    zip1 z8.h, z8.h, z29.h
 ; SVE-NEXT:    ldr q29, [x8, #96]
-; SVE-NEXT:    zip1 z30.h, z10.h, z30.h
-; SVE-NEXT:    zip1 z10.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z11.h, z14.h, z13.h
-; SVE-NEXT:    zip1 z19.h, z4.h, z15.h
-; SVE-NEXT:    zip1 z17.h, z2.h, z3.h
-; SVE-NEXT:    mov z12.h, z29.h[7]
-; SVE-NEXT:    zip1 z16.h, z0.h, z5.h
-; SVE-NEXT:    mov z5.h, z25.h[4]
-; SVE-NEXT:    mov z0.h, z6.h[4]
+; SVE-NEXT:    zip1 z9.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z10.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z17.h, z16.h, z15.h
+; SVE-NEXT:    zip1 z18.h, z7.h, z6.h
 ; SVE-NEXT:    mov z13.h, z1.h[7]
+; SVE-NEXT:    mov z6.h, z29.h[7]
 ; SVE-NEXT:    mov z14.h, z29.h[6]
 ; SVE-NEXT:    mov z15.h, z1.h[6]
-; SVE-NEXT:    mov z6.h, z29.h[5]
-; SVE-NEXT:    mov z4.h, z1.h[5]
-; SVE-NEXT:    mov z3.h, z29.h[4]
+; SVE-NEXT:    mov z7.h, z29.h[5]
+; SVE-NEXT:    mov z3.h, z1.h[5]
+; SVE-NEXT:    mov z5.h, z29.h[4]
 ; SVE-NEXT:    mov z2.h, z1.h[4]
-; SVE-NEXT:    zip1 z7.h, z0.h, z5.h
-; SVE-NEXT:    mov z5.h, z27.h[5]
-; SVE-NEXT:    mov z0.h, z28.h[5]
-; SVE-NEXT:    zip1 z12.h, z13.h, z12.h
+; SVE-NEXT:    zip1 z16.h, z4.h, z0.h
+; SVE-NEXT:    mov z4.h, z24.h[5]
+; SVE-NEXT:    mov z0.h, z27.h[5]
+; SVE-NEXT:    zip1 z6.h, z13.h, z6.h
 ; SVE-NEXT:    zip1 z14.h, z15.h, z14.h
-; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
-; SVE-NEXT:    mov z13.h, z27.h[4]
-; SVE-NEXT:    mov z1.h, z28.h[4]
-; SVE-NEXT:    zip1 z2.h, z2.h, z3.h
-; SVE-NEXT:    zip1 z3.s, z30.s, z18.s
-; SVE-NEXT:    zip1 z6.s, z17.s, z19.s
-; SVE-NEXT:    zip1 z0.h, z0.h, z5.h
-; SVE-NEXT:    zip1 z5.s, z11.s, z10.s
-; SVE-NEXT:    zip1 z7.s, z7.s, z16.s
-; SVE-NEXT:    zip1 z17.s, z14.s, z12.s
+; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
+; SVE-NEXT:    mov z13.h, z24.h[4]
+; SVE-NEXT:    mov z1.h, z27.h[4]
+; SVE-NEXT:    zip1 z2.h, z2.h, z5.h
+; SVE-NEXT:    zip1 z5.s, z17.s, z10.s
+; SVE-NEXT:    zip1 z17.s, z18.s, z20.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z4.h
+; SVE-NEXT:    zip1 z4.s, z9.s, z8.s
+; SVE-NEXT:    zip1 z18.s, z16.s, z19.s
+; SVE-NEXT:    zip1 z6.s, z14.s, z6.s
 ; SVE-NEXT:    zip1 z1.h, z1.h, z13.h
-; SVE-NEXT:    zip1 z10.d, z9.d, z8.d
-; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
-; SVE-NEXT:    zip1 z16.d, z20.d, z22.d
-; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z11.d, z5.d, z3.d
-; SVE-NEXT:    zip1 z30.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z3.s, z31.s, z21.s
+; SVE-NEXT:    zip1 z7.d, z28.d, z25.d
+; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
+; SVE-NEXT:    zip1 z3.d, z5.d, z4.d
+; SVE-NEXT:    ldr z4, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z5, [sp, #6, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    mov z1.h, z10.h[7]
-; SVE-NEXT:    mov z4.h, z10.h[6]
-; SVE-NEXT:    str z16, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z9.d, z2.d, z17.d
-; SVE-NEXT:    mov z17.h, z10.h[4]
-; SVE-NEXT:    str z23, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.h, z11.h[7]
-; SVE-NEXT:    mov z5.h, z11.h[6]
-; SVE-NEXT:    mov z18.h, z11.h[4]
-; SVE-NEXT:    mov z31.h, z30.h[5]
-; SVE-NEXT:    mov z12.h, z30.h[4]
-; SVE-NEXT:    mov z8.h, z9.h[5]
-; SVE-NEXT:    mov z13.h, z9.h[4]
-; SVE-NEXT:    mov z6.h, z10.h[5]
+; SVE-NEXT:    mov z1.h, z7.h[7]
+; SVE-NEXT:    mov z20.h, z7.h[4]
+; SVE-NEXT:    zip1 z25.d, z2.d, z6.d
+; SVE-NEXT:    mov z6.h, z7.h[6]
+; SVE-NEXT:    zip1 z16.d, z5.d, z4.d
+; SVE-NEXT:    zip1 z5.d, z18.d, z17.d
+; SVE-NEXT:    zip1 z4.s, z30.s, z31.s
+; SVE-NEXT:    mov z2.h, z3.h[7]
+; SVE-NEXT:    mov z17.h, z3.h[6]
+; SVE-NEXT:    mov z18.h, z7.h[5]
+; SVE-NEXT:    mov z19.h, z3.h[5]
+; SVE-NEXT:    mov z28.h, z3.h[4]
+; SVE-NEXT:    mov z31.h, z25.h[7]
+; SVE-NEXT:    str z16, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.h, z5.h[7]
+; SVE-NEXT:    mov z8.h, z5.h[6]
+; SVE-NEXT:    mov z9.h, z25.h[6]
+; SVE-NEXT:    mov z10.h, z5.h[5]
+; SVE-NEXT:    mov z13.h, z25.h[5]
+; SVE-NEXT:    mov z14.h, z5.h[4]
+; SVE-NEXT:    mov z15.h, z25.h[4]
 ; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    zip1 z2.h, z5.h, z4.h
-; SVE-NEXT:    mov z7.h, z11.h[5]
-; SVE-NEXT:    zip1 z5.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z17.d, z0.d, z3.d
-; SVE-NEXT:    mov z19.h, z30.h[7]
-; SVE-NEXT:    zip1 z0.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z3.h, z13.h, z12.h
-; SVE-NEXT:    mov z20.h, z9.h[7]
-; SVE-NEXT:    zip1 z12.s, z2.s, z1.s
-; SVE-NEXT:    ldr z2, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z21.h, z30.h[6]
-; SVE-NEXT:    str z17, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z22.h, z9.h[6]
-; SVE-NEXT:    mov z1.h, z16.h[7]
-; SVE-NEXT:    zip1 z15.s, z3.s, z0.s
-; SVE-NEXT:    ldr z3, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z0.h, z17.h[7]
-; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z24.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z7.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z27.h, z9.h, z30.h
-; SVE-NEXT:    zip1 z18.h, z11.h, z10.h
-; SVE-NEXT:    zip1 z31.h, z3.h, z2.h
-; SVE-NEXT:    ldr z2, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z3, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z24, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z13.s, z5.s, z4.s
-; SVE-NEXT:    str z18, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z14.s, z7.s, z6.s
-; SVE-NEXT:    mov z21.h, z16.h[6]
-; SVE-NEXT:    zip1 z8.h, z3.h, z2.h
-; SVE-NEXT:    mov z3.h, z31.h[6]
-; SVE-NEXT:    mov z5.h, z31.h[5]
-; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.h, z31.h[7]
-; SVE-NEXT:    zip1 z19.d, z13.d, z12.d
-; SVE-NEXT:    zip1 z2.d, z15.d, z14.d
-; SVE-NEXT:    mov z6.h, z17.h[6]
-; SVE-NEXT:    mov z12.h, z24.h[6]
-; SVE-NEXT:    mov z1.h, z8.h[7]
-; SVE-NEXT:    mov z4.h, z8.h[6]
-; SVE-NEXT:    mov z7.h, z8.h[5]
-; SVE-NEXT:    str z19, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.h, z8.h[4]
-; SVE-NEXT:    mov z22.h, z19.h[7]
-; SVE-NEXT:    str z2, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z28.h, z2.h[6]
-; SVE-NEXT:    mov z13.h, z18.h[7]
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
-; SVE-NEXT:    mov z7.h, z2.h[7]
-; SVE-NEXT:    ldr z2, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z1.h, z31.h[4]
-; SVE-NEXT:    mov z14.h, z27.h[7]
-; SVE-NEXT:    mov z15.h, z18.h[6]
-; SVE-NEXT:    zip1 z6.h, z6.h, z21.h
-; SVE-NEXT:    zip1 z4.s, z3.s, z0.s
-; SVE-NEXT:    ldr z0, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z30.h, z23.h[7]
-; SVE-NEXT:    zip1 z1.h, z20.h, z1.h
-; SVE-NEXT:    mov z20.h, z19.h[6]
-; SVE-NEXT:    mov z11.h, z24.h[7]
-; SVE-NEXT:    str z6, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.h, z7.h, z22.h
-; SVE-NEXT:    zip1 z31.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z9.h, z2.h, z0.h
-; SVE-NEXT:    ldr z0, [sp, #12, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z2, [sp, #11, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z1.s, z5.s
-; SVE-NEXT:    mov z5.h, z23.h[6]
-; SVE-NEXT:    str z6, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.h, z28.h, z20.h
-; SVE-NEXT:    zip1 z10.h, z2.h, z0.h
-; SVE-NEXT:    mov z0.h, z27.h[6]
-; SVE-NEXT:    mov z2.h, z9.h[7]
-; SVE-NEXT:    zip1 z5.h, z12.h, z5.h
-; SVE-NEXT:    zip1 z12.h, z14.h, z13.h
-; SVE-NEXT:    mov z19.h, z9.h[6]
-; SVE-NEXT:    str z6, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.h, z11.h, z30.h
-; SVE-NEXT:    zip1 z30.d, z3.d, z4.d
-; SVE-NEXT:    mov z1.h, z10.h[7]
-; SVE-NEXT:    zip1 z13.h, z0.h, z15.h
-; SVE-NEXT:    ldr z0, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z5, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z18.h, z10.h[6]
-; SVE-NEXT:    mov z17.h, z9.h[5]
-; SVE-NEXT:    str z6, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z7.h, z10.h[5]
-; SVE-NEXT:    mov z4.h, z9.h[4]
-; SVE-NEXT:    zip1 z15.h, z1.h, z2.h
-; SVE-NEXT:    ldr z1, [sp, #9, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z5.h, z10.h[4]
-; SVE-NEXT:    zip1 z18.h, z18.h, z19.h
-; SVE-NEXT:    zip1 z28.s, z13.s, z12.s
-; SVE-NEXT:    zip1 z8.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z16.h, z7.h, z17.h
-; SVE-NEXT:    zip1 z20.h, z1.h, z0.h
-; SVE-NEXT:    ldr z0, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z7.h, z5.h, z4.h
-; SVE-NEXT:    zip1 z18.s, z18.s, z15.s
-; SVE-NEXT:    mov z9.h, z8.h[7]
-; SVE-NEXT:    zip1 z22.h, z0.h, z26.h
-; SVE-NEXT:    ldr z0, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z6.h, z20.h[7]
-; SVE-NEXT:    mov z26.h, z20.h[6]
-; SVE-NEXT:    mov z3.h, z20.h[5]
-; SVE-NEXT:    zip1 z7.s, z7.s, z16.s
-; SVE-NEXT:    mov z16.h, z24.h[5]
-; SVE-NEXT:    zip1 z11.h, z0.h, z25.h
-; SVE-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z25.h, z22.h[7]
-; SVE-NEXT:    mov z2.h, z22.h[6]
-; SVE-NEXT:    mov z1.h, z22.h[5]
-; SVE-NEXT:    zip1 z14.h, z0.h, z29.h
-; SVE-NEXT:    mov z29.h, z20.h[4]
-; SVE-NEXT:    mov z0.h, z22.h[4]
-; SVE-NEXT:    zip1 z5.h, z25.h, z6.h
-; SVE-NEXT:    zip1 z2.h, z2.h, z26.h
-; SVE-NEXT:    zip1 z4.h, z1.h, z3.h
-; SVE-NEXT:    mov z3.h, z11.h[7]
-; SVE-NEXT:    mov z17.h, z11.h[6]
-; SVE-NEXT:    mov z25.h, z11.h[5]
-; SVE-NEXT:    zip1 z1.h, z0.h, z29.h
-; SVE-NEXT:    mov z6.h, z14.h[7]
-; SVE-NEXT:    mov z19.h, z14.h[6]
-; SVE-NEXT:    mov z26.h, z14.h[5]
-; SVE-NEXT:    mov z29.h, z11.h[4]
-; SVE-NEXT:    mov z0.h, z14.h[4]
-; SVE-NEXT:    zip1 z2.s, z2.s, z5.s
-; SVE-NEXT:    zip1 z4.s, z1.s, z4.s
-; SVE-NEXT:    zip1 z1.h, z6.h, z3.h
-; SVE-NEXT:    zip1 z3.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z5.h, z26.h, z25.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z29.h
-; SVE-NEXT:    mov z6.h, z23.h[5]
-; SVE-NEXT:    mov z19.h, z24.h[4]
-; SVE-NEXT:    ldr z24, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    mov z17.h, z23.h[4]
-; SVE-NEXT:    zip1 z15.s, z3.s, z1.s
-; SVE-NEXT:    mov z26.h, z27.h[5]
-; SVE-NEXT:    mov z3.h, z27.h[4]
-; SVE-NEXT:    zip1 z0.s, z0.s, z5.s
-; SVE-NEXT:    zip1 z5.h, z16.h, z6.h
-; SVE-NEXT:    zip1 z29.d, z7.d, z18.d
-; SVE-NEXT:    mov z25.h, z24.h[5]
-; SVE-NEXT:    mov z1.h, z24.h[4]
-; SVE-NEXT:    zip1 z12.d, z4.d, z2.d
-; SVE-NEXT:    mov z6.h, z30.h[7]
-; SVE-NEXT:    mov z2.h, z31.h[6]
-; SVE-NEXT:    str z5, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z13.d, z0.d, z15.d
-; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
-; SVE-NEXT:    zip1 z26.h, z3.h, z1.h
-; SVE-NEXT:    mov z1.h, z29.h[7]
-; SVE-NEXT:    mov z3.h, z29.h[6]
-; SVE-NEXT:    mov z4.h, z12.h[7]
-; SVE-NEXT:    mov z17.h, z12.h[6]
-; SVE-NEXT:    str z5, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z5.h, z30.h[6]
-; SVE-NEXT:    mov z7.h, z13.h[7]
-; SVE-NEXT:    mov z18.h, z13.h[6]
-; SVE-NEXT:    mov z19.h, z12.h[5]
-; SVE-NEXT:    mov z10.h, z13.h[5]
-; SVE-NEXT:    mov z15.h, z31.h[7]
-; SVE-NEXT:    mov z0.h, z8.h[6]
-; SVE-NEXT:    zip1 z23.h, z1.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z22.h, z20.h
-; SVE-NEXT:    zip1 z20.h, z14.h, z11.h
-; SVE-NEXT:    zip1 z21.h, z3.h, z5.h
-; SVE-NEXT:    zip1 z16.h, z7.h, z4.h
-; SVE-NEXT:    zip1 z5.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z7.h, z10.h, z19.h
-; SVE-NEXT:    zip1 z17.h, z9.h, z15.h
-; SVE-NEXT:    zip1 z4.h, z0.h, z2.h
-; SVE-NEXT:    mov z11.h, z31.h[5]
-; SVE-NEXT:    mov z3.h, z6.h[7]
-; SVE-NEXT:    mov z18.h, z20.h[7]
-; SVE-NEXT:    mov z19.h, z6.h[6]
-; SVE-NEXT:    mov z22.h, z20.h[6]
-; SVE-NEXT:    mov z9.h, z6.h[5]
-; SVE-NEXT:    mov z10.h, z20.h[5]
-; SVE-NEXT:    mov z14.h, z6.h[4]
-; SVE-NEXT:    mov z15.h, z20.h[4]
-; SVE-NEXT:    mov z2.h, z8.h[5]
-; SVE-NEXT:    mov z1.h, z31.h[4]
-; SVE-NEXT:    mov z0.h, z8.h[4]
-; SVE-NEXT:    zip1 z3.h, z18.h, z3.h
-; SVE-NEXT:    zip1 z18.h, z22.h, z19.h
-; SVE-NEXT:    zip1 z19.h, z10.h, z9.h
-; SVE-NEXT:    mov z9.h, z12.h[4]
-; SVE-NEXT:    zip1 z22.h, z15.h, z14.h
-; SVE-NEXT:    mov z10.h, z13.h[4]
-; SVE-NEXT:    zip1 z2.h, z2.h, z11.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.h, z30.h[5]
-; SVE-NEXT:    mov z11.h, z29.h[5]
-; SVE-NEXT:    mov z14.h, z30.h[4]
-; SVE-NEXT:    mov z15.h, z29.h[4]
-; SVE-NEXT:    zip1 z3.s, z18.s, z3.s
-; SVE-NEXT:    zip1 z9.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z18.s, z22.s, z19.s
-; SVE-NEXT:    ldr z19, [sp, #7, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z22, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
-; SVE-NEXT:    zip1 z2.h, z20.h, z6.h
-; SVE-NEXT:    ldr z20, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.h, z11.h, z1.h
-; SVE-NEXT:    zip1 z6.h, z15.h, z14.h
-; SVE-NEXT:    zip1 z4.s, z4.s, z17.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z16.s
-; SVE-NEXT:    zip1 z7.s, z9.s, z7.s
-; SVE-NEXT:    zip1 z3.d, z18.d, z3.d
-; SVE-NEXT:    ldr z18, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z16.s, z21.s, z23.s
-; SVE-NEXT:    ldr z21, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z6.s, z1.s
-; SVE-NEXT:    zip1 z17.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z0.d, z0.d, z4.d
-; SVE-NEXT:    zip1 z4.d, z7.d, z5.d
-; SVE-NEXT:    zip1 z5.h, z29.h, z30.h
-; SVE-NEXT:    stp q2, q3, [x0, #128]
-; SVE-NEXT:    zip1 z2.h, z13.h, z12.h
-; SVE-NEXT:    mov z3.h, z18.h[5]
-; SVE-NEXT:    zip1 z1.d, z1.d, z16.d
-; SVE-NEXT:    mov z6.h, z21.h[5]
-; SVE-NEXT:    zip1 z7.s, z26.s, z25.s
-; SVE-NEXT:    stp q17, q0, [x0]
-; SVE-NEXT:    ldr z17, [sp, #12, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z0.h, z20.h[5]
-; SVE-NEXT:    stp q2, q4, [x0, #160]
-; SVE-NEXT:    mov z2.h, z20.h[4]
-; SVE-NEXT:    mov z16.h, z19.h[5]
-; SVE-NEXT:    stp q5, q1, [x0, #32]
-; SVE-NEXT:    mov z5.h, z21.h[4]
-; SVE-NEXT:    mov z4.h, z18.h[4]
-; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
-; SVE-NEXT:    mov z6.h, z19.h[4]
-; SVE-NEXT:    zip1 z7.d, z7.d, z28.d
-; SVE-NEXT:    zip1 z3.h, z16.h, z3.h
+; SVE-NEXT:    zip1 z2.h, z17.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z18.h, z28.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z20.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z28.d, z0.d, z4.d
+; SVE-NEXT:    zip1 z0.h, z13.h, z10.h
+; SVE-NEXT:    zip1 z4.h, z15.h, z14.h
+; SVE-NEXT:    mov z17.d, z16.d
+; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
+; SVE-NEXT:    zip1 z2.s, z18.s, z6.s
+; SVE-NEXT:    mov z6.h, z16.h[7]
 ; SVE-NEXT:    ldr z16, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.h, z5.h, z2.h
-; SVE-NEXT:    ldr z5, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.h, z27.h, z24.h
-; SVE-NEXT:    zip1 z4.h, z6.h, z4.h
-; SVE-NEXT:    ldr z6, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q2, q7, [x0, #192]
-; SVE-NEXT:    ldr z7, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
-; SVE-NEXT:    ldr z17, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z28, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z18.s, z20.s, z19.s
+; SVE-NEXT:    ldr z19, [sp, #13, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
+; SVE-NEXT:    mov z4.h, z28.h[7]
+; SVE-NEXT:    zip1 z20.h, z27.h, z24.h
+; SVE-NEXT:    zip1 z24.h, z25.h, z5.h
+; SVE-NEXT:    zip1 z31.h, z19.h, z16.h
+; SVE-NEXT:    ldr z16, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z19, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
+; SVE-NEXT:    zip1 z6.d, z2.d, z1.d
+; SVE-NEXT:    zip1 z2.d, z0.d, z18.d
+; SVE-NEXT:    mov z14.h, z20.h[6]
+; SVE-NEXT:    zip1 z8.h, z19.h, z16.h
+; SVE-NEXT:    zip1 z19.h, z22.h, z21.h
+; SVE-NEXT:    mov z0.h, z31.h[7]
+; SVE-NEXT:    str z4, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.h, z31.h[6]
+; SVE-NEXT:    zip1 z22.h, z3.h, z7.h
+; SVE-NEXT:    str z2, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.h, z31.h[5]
+; SVE-NEXT:    mov z16.h, z17.h[6]
+; SVE-NEXT:    str z6, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z1.h, z8.h[7]
+; SVE-NEXT:    mov z21.h, z8.h[6]
+; SVE-NEXT:    str z19, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.h, z8.h[5]
+; SVE-NEXT:    mov z27.h, z8.h[4]
+; SVE-NEXT:    mov z5.d, z6.d
+; SVE-NEXT:    mov z6.h, z6.h[7]
+; SVE-NEXT:    mov z13.h, z19.h[7]
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z1.h, z31.h[4]
+; SVE-NEXT:    zip1 z4.h, z21.h, z4.h
+; SVE-NEXT:    zip1 z3.h, z7.h, z3.h
+; SVE-NEXT:    mov z7.h, z2.h[7]
+; SVE-NEXT:    mov z21.h, z28.h[6]
+; SVE-NEXT:    mov z28.h, z22.h[6]
+; SVE-NEXT:    mov z25.h, z5.h[6]
+; SVE-NEXT:    mov z15.h, z22.h[7]
+; SVE-NEXT:    zip1 z1.h, z27.h, z1.h
+; SVE-NEXT:    zip1 z30.s, z4.s, z0.s
+; SVE-NEXT:    ldr z0, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z27.h, z2.h[6]
+; SVE-NEXT:    ldr z2, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.h, z21.h, z16.h
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    mov z4.h, z19.h[6]
+; SVE-NEXT:    zip1 z5.s, z1.s, z3.s
+; SVE-NEXT:    mov z3.h, z24.h[7]
+; SVE-NEXT:    str z16, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z9.h, z2.h, z0.h
+; SVE-NEXT:    ldr z0, [sp, #7, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z6, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z6.h, z27.h, z25.h
+; SVE-NEXT:    zip1 z4.h, z14.h, z4.h
+; SVE-NEXT:    zip1 z30.d, z5.d, z30.d
+; SVE-NEXT:    zip1 z10.h, z0.h, z23.h
+; SVE-NEXT:    mov z0.h, z24.h[6]
+; SVE-NEXT:    mov z23.h, z20.h[7]
+; SVE-NEXT:    str z6, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.h, z9.h[7]
+; SVE-NEXT:    mov z5.h, z9.h[5]
+; SVE-NEXT:    str z4, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z16.h, z9.h[4]
+; SVE-NEXT:    zip1 z21.h, z0.h, z28.h
+; SVE-NEXT:    ldr z0, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z1.h, z10.h[7]
+; SVE-NEXT:    zip1 z6.h, z23.h, z13.h
+; SVE-NEXT:    zip1 z23.h, z3.h, z15.h
+; SVE-NEXT:    mov z4.h, z10.h[6]
+; SVE-NEXT:    mov z7.h, z10.h[5]
+; SVE-NEXT:    mov z25.h, z10.h[4]
+; SVE-NEXT:    zip1 z11.h, z0.h, z11.h
+; SVE-NEXT:    ldr z0, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z18.h, z1.h, z2.h
+; SVE-NEXT:    str z6, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z6.h, z9.h[6]
+; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
+; SVE-NEXT:    zip1 z28.h, z0.h, z12.h
+; SVE-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z14.h, z11.h[6]
+; SVE-NEXT:    mov z3.h, z11.h[5]
+; SVE-NEXT:    zip1 z17.h, z4.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z25.h, z16.h
+; SVE-NEXT:    zip1 z12.h, z0.h, z26.h
+; SVE-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z26.h, z11.h[7]
+; SVE-NEXT:    mov z13.h, z28.h[7]
+; SVE-NEXT:    mov z15.h, z28.h[6]
+; SVE-NEXT:    mov z2.h, z28.h[5]
+; SVE-NEXT:    mov z1.h, z28.h[4]
+; SVE-NEXT:    zip1 z17.s, z17.s, z18.s
+; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z29.h
+; SVE-NEXT:    mov z29.h, z11.h[4]
+; SVE-NEXT:    mov z18.h, z20.h[5]
+; SVE-NEXT:    zip1 z7.h, z13.h, z26.h
+; SVE-NEXT:    zip1 z16.h, z15.h, z14.h
+; SVE-NEXT:    zip1 z4.h, z2.h, z3.h
+; SVE-NEXT:    mov z3.h, z12.h[7]
+; SVE-NEXT:    mov z26.h, z12.h[6]
+; SVE-NEXT:    mov z13.h, z12.h[5]
+; SVE-NEXT:    zip1 z2.h, z1.h, z29.h
+; SVE-NEXT:    mov z25.h, z0.h[7]
+; SVE-NEXT:    mov z29.h, z0.h[6]
+; SVE-NEXT:    mov z14.h, z0.h[5]
+; SVE-NEXT:    mov z15.h, z12.h[4]
+; SVE-NEXT:    mov z1.h, z0.h[4]
+; SVE-NEXT:    zip1 z6.s, z16.s, z7.s
+; SVE-NEXT:    mov z16.h, z19.h[5]
+; SVE-NEXT:    zip1 z0.h, z0.h, z12.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
+; SVE-NEXT:    zip1 z3.h, z25.h, z3.h
+; SVE-NEXT:    zip1 z4.h, z29.h, z26.h
+; SVE-NEXT:    zip1 z7.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z15.h
+; SVE-NEXT:    mov z25.h, z19.h[4]
+; SVE-NEXT:    mov z26.h, z20.h[4]
+; SVE-NEXT:    mov z29.h, z22.h[5]
+; SVE-NEXT:    mov z13.h, z24.h[5]
+; SVE-NEXT:    zip1 z4.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z3.h, z18.h, z16.h
+; SVE-NEXT:    mov z15.h, z22.h[4]
+; SVE-NEXT:    zip1 z14.s, z1.s, z7.s
+; SVE-NEXT:    mov z1.h, z24.h[4]
+; SVE-NEXT:    zip1 z27.h, z13.h, z29.h
+; SVE-NEXT:    zip1 z29.d, z2.d, z6.d
+; SVE-NEXT:    zip1 z2.h, z8.h, z31.h
+; SVE-NEXT:    str z3, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z26.d, z5.d, z17.d
+; SVE-NEXT:    zip1 z13.d, z14.d, z4.d
+; SVE-NEXT:    mov z5.h, z30.h[7]
+; SVE-NEXT:    zip1 z6.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z25.h, z1.h, z15.h
+; SVE-NEXT:    mov z17.h, z30.h[6]
+; SVE-NEXT:    mov z31.h, z29.h[6]
+; SVE-NEXT:    str z3, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.h, z26.h[7]
+; SVE-NEXT:    zip1 z3.s, z21.s, z23.s
+; SVE-NEXT:    mov z18.h, z26.h[6]
+; SVE-NEXT:    mov z21.h, z29.h[7]
+; SVE-NEXT:    mov z23.h, z13.h[7]
+; SVE-NEXT:    mov z8.h, z13.h[6]
+; SVE-NEXT:    mov z9.h, z29.h[5]
+; SVE-NEXT:    mov z10.h, z13.h[5]
+; SVE-NEXT:    str z3, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z14.h, z2.h[7]
+; SVE-NEXT:    mov z15.h, z6.h[7]
+; SVE-NEXT:    zip1 z19.h, z4.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z28.h, z11.h
+; SVE-NEXT:    mov z3.h, z2.h[6]
+; SVE-NEXT:    mov z1.h, z6.h[6]
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z18.h, z23.h, z21.h
+; SVE-NEXT:    zip1 z21.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z23.h, z10.h, z9.h
+; SVE-NEXT:    zip1 z28.h, z15.h, z14.h
+; SVE-NEXT:    mov z7.h, z5.h[7]
+; SVE-NEXT:    mov z31.h, z0.h[7]
+; SVE-NEXT:    mov z8.h, z5.h[6]
+; SVE-NEXT:    mov z9.h, z0.h[6]
+; SVE-NEXT:    mov z10.h, z5.h[5]
+; SVE-NEXT:    mov z11.h, z0.h[5]
+; SVE-NEXT:    mov z14.h, z5.h[4]
+; SVE-NEXT:    mov z15.h, z0.h[4]
+; SVE-NEXT:    zip1 z16.h, z1.h, z3.h
+; SVE-NEXT:    mov z12.h, z2.h[5]
+; SVE-NEXT:    mov z4.h, z6.h[5]
+; SVE-NEXT:    mov z3.h, z2.h[4]
+; SVE-NEXT:    mov z1.h, z6.h[4]
+; SVE-NEXT:    zip1 z7.h, z31.h, z7.h
+; SVE-NEXT:    zip1 z31.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z8.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z9.h, z15.h, z14.h
+; SVE-NEXT:    mov z10.h, z29.h[4]
+; SVE-NEXT:    mov z11.h, z13.h[4]
+; SVE-NEXT:    zip1 z4.h, z4.h, z12.h
+; SVE-NEXT:    mov z12.h, z26.h[5]
+; SVE-NEXT:    zip1 z1.h, z1.h, z3.h
+; SVE-NEXT:    mov z3.h, z30.h[5]
+; SVE-NEXT:    mov z14.h, z30.h[4]
+; SVE-NEXT:    mov z15.h, z26.h[4]
+; SVE-NEXT:    zip1 z7.s, z31.s, z7.s
+; SVE-NEXT:    zip1 z31.s, z9.s, z8.s
+; SVE-NEXT:    zip1 z10.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z16.s, z16.s, z28.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z5.h
+; SVE-NEXT:    zip1 z1.s, z1.s, z4.s
+; SVE-NEXT:    zip1 z3.h, z12.h, z3.h
+; SVE-NEXT:    zip1 z2.h, z6.h, z2.h
+; SVE-NEXT:    zip1 z4.h, z15.h, z14.h
+; SVE-NEXT:    zip1 z7.d, z31.d, z7.d
+; SVE-NEXT:    zip1 z5.s, z21.s, z18.s
+; SVE-NEXT:    ldr z21, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z18, [sp, #6, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z10.s, z23.s
+; SVE-NEXT:    ldr z23, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.s, z17.s, z19.s
+; SVE-NEXT:    ldr z19, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q0, q7, [x0, #128]
+; SVE-NEXT:    zip1 z1.d, z1.d, z16.d
+; SVE-NEXT:    zip1 z0.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z3.h, z13.h, z29.h
+; SVE-NEXT:    zip1 z4.h, z26.h, z30.h
+; SVE-NEXT:    zip1 z7.s, z25.s, z27.s
+; SVE-NEXT:    mov z16.h, z19.h[5]
+; SVE-NEXT:    stp q2, q1, [x0]
+; SVE-NEXT:    zip1 z2.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z17.d
+; SVE-NEXT:    ldr z17, [sp, #7, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z1.h, z21.h[5]
+; SVE-NEXT:    mov z6.h, z23.h[5]
+; SVE-NEXT:    mov z5.h, z18.h[5]
+; SVE-NEXT:    stp q4, q0, [x0, #32]
+; SVE-NEXT:    mov z4.h, z23.h[4]
+; SVE-NEXT:    stp q3, q2, [x0, #160]
+; SVE-NEXT:    mov z3.h, z21.h[4]
+; SVE-NEXT:    mov z2.h, z18.h[4]
+; SVE-NEXT:    zip1 z1.h, z6.h, z1.h
+; SVE-NEXT:    mov z6.h, z19.h[4]
+; SVE-NEXT:    zip1 z5.h, z16.h, z5.h
+; SVE-NEXT:    ldr z16, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.h, z4.h, z3.h
+; SVE-NEXT:    ldr z4, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.h, z24.h, z22.h
+; SVE-NEXT:    ldr z22, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.h, z6.h, z2.h
+; SVE-NEXT:    ldr z6, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
+; SVE-NEXT:    ldr z17, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
+; SVE-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
-; SVE-NEXT:    ldr z16, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
-; SVE-NEXT:    zip1 z4.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z5.s
+; SVE-NEXT:    zip1 z5.h, z23.h, z21.h
 ; SVE-NEXT:    zip1 z17.s, z22.s, z17.s
-; SVE-NEXT:    zip1 z1.h, z16.h, z1.h
+; SVE-NEXT:    ldr z22, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.h, z20.h, z1.h
 ; SVE-NEXT:    zip1 z0.d, z0.d, z6.d
-; SVE-NEXT:    zip1 z2.d, z17.d, z5.d
-; SVE-NEXT:    ldr z5, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q4, q0, [x0, #224]
-; SVE-NEXT:    stp q1, q2, [x0, #64]
-; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
+; SVE-NEXT:    zip1 z7.d, z7.d, z22.d
+; SVE-NEXT:    stp q5, q0, [x0, #224]
+; SVE-NEXT:    stp q3, q7, [x0, #192]
+; SVE-NEXT:    ldr z7, [sp, #13, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z17.d, z4.d
+; SVE-NEXT:    ldr z4, [sp, #14, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q1, q3, [x0, #64]
 ; SVE-NEXT:    zip1 z1.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z2.d, z3.d, z5.d
+; SVE-NEXT:    zip1 z4.s, z7.s, z4.s
+; SVE-NEXT:    zip1 z2.d, z2.d, z4.d
 ; SVE-NEXT:    stp q1, q2, [x0, #96]
-; SVE-NEXT:    addvl sp, sp, #19
+; SVE-NEXT:    addvl sp, sp, #15
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -5323,95 +5853,95 @@ define void @interleave_intrinsic_128_i32(<4 x i32> %v0, <4 x i32> %v1, <4 x i32
 ; SVE-NEXT:    mov z21.s, z1.s[3]
 ; SVE-NEXT:    mov z22.s, z5.s[2]
 ; SVE-NEXT:    mov z23.s, z1.s[2]
-; SVE-NEXT:    mov z24.s, z2.s[2]
+; SVE-NEXT:    mov z24.s, z4.s[3]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    mov z25.s, z4.s[3]
-; SVE-NEXT:    mov z26.s, z0.s[3]
+; SVE-NEXT:    mov z25.s, z0.s[3]
+; SVE-NEXT:    mov z26.s, z4.s[2]
 ; SVE-NEXT:    zip1 z17.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z19.s, z21.s, z20.s
-; SVE-NEXT:    mov z21.s, z6.s[3]
-; SVE-NEXT:    zip1 z20.s, z23.s, z22.s
-; SVE-NEXT:    mov z22.s, z2.s[3]
-; SVE-NEXT:    mov z23.s, z6.s[2]
-; SVE-NEXT:    mov z27.s, z4.s[2]
-; SVE-NEXT:    mov z28.s, z0.s[2]
+; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
+; SVE-NEXT:    mov z20.s, z6.s[3]
+; SVE-NEXT:    zip1 z19.s, z23.s, z22.s
+; SVE-NEXT:    mov z21.s, z2.s[3]
+; SVE-NEXT:    mov z22.s, z6.s[2]
+; SVE-NEXT:    mov z23.s, z2.s[2]
+; SVE-NEXT:    mov z27.s, z0.s[2]
 ; SVE-NEXT:    zip1 z3.s, z3.s, z7.s
-; SVE-NEXT:    zip1 z18.d, z17.d, z16.d
+; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
 ; SVE-NEXT:    zip1 z1.s, z1.s, z5.s
 ; SVE-NEXT:    zip1 z2.s, z2.s, z6.s
-; SVE-NEXT:    zip1 z16.s, z22.s, z21.s
-; SVE-NEXT:    zip1 z17.s, z24.s, z23.s
-; SVE-NEXT:    zip1 z19.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z20.s, z26.s, z25.s
-; SVE-NEXT:    zip1 z21.s, z28.s, z27.s
+; SVE-NEXT:    zip1 z17.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z18.d, z19.d, z18.d
+; SVE-NEXT:    zip1 z19.s, z25.s, z24.s
+; SVE-NEXT:    zip1 z20.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z21.s, z27.s, z26.s
 ; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    mov z22.s, z18.s[3]
 ; SVE-NEXT:    mov z24.s, z3.s[3]
 ; SVE-NEXT:    mov z25.s, z1.s[3]
-; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
-; SVE-NEXT:    mov z23.s, z19.s[3]
-; SVE-NEXT:    mov z5.s, z19.s[2]
-; SVE-NEXT:    zip1 z17.d, z21.d, z20.d
-; SVE-NEXT:    mov z20.s, z18.s[2]
 ; SVE-NEXT:    mov z26.s, z3.s[2]
+; SVE-NEXT:    mov z22.s, z18.s[3]
+; SVE-NEXT:    mov z5.s, z18.s[2]
 ; SVE-NEXT:    mov z27.s, z1.s[2]
+; SVE-NEXT:    zip1 z17.d, z20.d, z17.d
+; SVE-NEXT:    zip1 z19.d, z21.d, z19.d
+; SVE-NEXT:    mov z20.s, z16.s[3]
+; SVE-NEXT:    mov z21.s, z16.s[2]
 ; SVE-NEXT:    mov z28.s, z2.s[3]
 ; SVE-NEXT:    mov z29.s, z0.s[3]
-; SVE-NEXT:    mov z7.s, z16.s[3]
-; SVE-NEXT:    mov z21.s, z16.s[2]
 ; SVE-NEXT:    mov z30.s, z2.s[2]
-; SVE-NEXT:    mov z6.s, z17.s[3]
-; SVE-NEXT:    mov z4.s, z17.s[2]
 ; SVE-NEXT:    mov z31.s, z0.s[2]
-; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z20.s
-; SVE-NEXT:    zip1 z20.s, z27.s, z26.s
 ; SVE-NEXT:    zip1 z1.s, z1.s, z3.s
+; SVE-NEXT:    mov z7.s, z17.s[3]
+; SVE-NEXT:    mov z6.s, z19.s[3]
+; SVE-NEXT:    mov z23.s, z17.s[2]
+; SVE-NEXT:    mov z4.s, z19.s[2]
+; SVE-NEXT:    zip1 z20.s, z22.s, z20.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z21.s
+; SVE-NEXT:    zip1 z21.s, z27.s, z26.s
+; SVE-NEXT:    zip1 z22.s, z29.s, z28.s
 ; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
 ; SVE-NEXT:    zip1 z6.s, z6.s, z7.s
-; SVE-NEXT:    zip1 z4.s, z4.s, z21.s
 ; SVE-NEXT:    zip1 z7.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z21.s, z29.s, z28.s
+; SVE-NEXT:    zip1 z16.s, z18.s, z16.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z23.s
 ; SVE-NEXT:    zip1 z23.s, z31.s, z30.s
-; SVE-NEXT:    zip1 z5.d, z5.d, z22.d
-; SVE-NEXT:    mov z22.s, z1.s[2]
-; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z2.d, z4.d, z6.d
-; SVE-NEXT:    zip1 z3.d, z20.d, z7.d
-; SVE-NEXT:    mov z7.s, z1.s[3]
-; SVE-NEXT:    zip1 z4.d, z23.d, z21.d
+; SVE-NEXT:    zip1 z5.d, z5.d, z20.d
 ; SVE-NEXT:    mov z20.s, z0.s[3]
+; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
+; SVE-NEXT:    zip1 z3.d, z21.d, z7.d
+; SVE-NEXT:    mov z7.s, z1.s[3]
+; SVE-NEXT:    zip1 z2.d, z4.d, z6.d
+; SVE-NEXT:    zip1 z4.d, z23.d, z22.d
+; SVE-NEXT:    mov z22.s, z1.s[2]
 ; SVE-NEXT:    mov z23.s, z0.s[2]
 ; SVE-NEXT:    mov z6.s, z5.s[3]
 ; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
-; SVE-NEXT:    mov z21.s, z2.s[3]
-; SVE-NEXT:    mov z19.s, z3.s[3]
+; SVE-NEXT:    mov z18.s, z3.s[3]
 ; SVE-NEXT:    mov z25.s, z3.s[2]
+; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
+; SVE-NEXT:    mov z21.s, z2.s[3]
 ; SVE-NEXT:    mov z24.s, z4.s[3]
 ; SVE-NEXT:    mov z26.s, z4.s[2]
-; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
 ; SVE-NEXT:    mov z20.s, z5.s[2]
 ; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
 ; SVE-NEXT:    mov z23.s, z2.s[2]
-; SVE-NEXT:    zip1 z6.s, z21.s, z6.s
-; SVE-NEXT:    mov z21.s, z16.s[3]
 ; SVE-NEXT:    zip1 z2.s, z2.s, z5.s
-; SVE-NEXT:    zip1 z17.s, z24.s, z19.s
+; SVE-NEXT:    zip1 z6.s, z21.s, z6.s
+; SVE-NEXT:    zip1 z18.s, z24.s, z18.s
 ; SVE-NEXT:    zip1 z19.s, z26.s, z25.s
 ; SVE-NEXT:    zip1 z1.s, z23.s, z20.s
-; SVE-NEXT:    mov z20.s, z18.s[3]
+; SVE-NEXT:    mov z20.s, z16.s[3]
 ; SVE-NEXT:    zip1 z7.d, z22.d, z7.d
-; SVE-NEXT:    mov z22.s, z18.s[2]
-; SVE-NEXT:    mov z23.s, z16.s[2]
-; SVE-NEXT:    zip1 z17.d, z19.d, z17.d
+; SVE-NEXT:    mov z21.s, z17.s[3]
+; SVE-NEXT:    mov z22.s, z16.s[2]
+; SVE-NEXT:    mov z23.s, z17.s[2]
+; SVE-NEXT:    zip1 z18.d, z19.d, z18.d
 ; SVE-NEXT:    stp q0, q7, [x0]
 ; SVE-NEXT:    zip1 z0.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z1.d, z1.d, z6.d
 ; SVE-NEXT:    zip1 z3.s, z21.s, z20.s
 ; SVE-NEXT:    zip1 z4.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z1.d, z1.d, z6.d
-; SVE-NEXT:    stp q0, q17, [x0, #32]
-; SVE-NEXT:    zip1 z0.s, z16.s, z18.s
+; SVE-NEXT:    stp q0, q18, [x0, #32]
+; SVE-NEXT:    zip1 z0.s, z17.s, z16.s
 ; SVE-NEXT:    stp q2, q1, [x0, #96]
 ; SVE-NEXT:    zip1 z3.d, z4.d, z3.d
 ; SVE-NEXT:    stp q0, q3, [x0, #64]
@@ -5463,8 +5993,8 @@ define void @interleave_intrinsic_256_i32(<8 x i32> %v0, <8 x i32> %v1, <8 x i32
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-8
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xc0, 0x00, 0x1e, 0x22 // sp + 80 + 64 * VG
+; SVE-NEXT:    addvl sp, sp, #-9
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xc8, 0x00, 0x1e, 0x22 // sp + 80 + 72 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -5475,249 +6005,250 @@ define void @interleave_intrinsic_256_i32(<8 x i32> %v0, <8 x i32> %v1, <8 x i32
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
 ; SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
-; SVE-NEXT:    addvl x8, sp, #8
-; SVE-NEXT:    str z5, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z30.d, z7.d
+; SVE-NEXT:    addvl x8, sp, #9
+; SVE-NEXT:    str z5, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z28.d, z7.d
 ; SVE-NEXT:    mov z5.d, z2.d
-; SVE-NEXT:    ldr q28, [x8, #176]
-; SVE-NEXT:    addvl x8, sp, #8
-; SVE-NEXT:    ldr q26, [x8, #112]
+; SVE-NEXT:    ldr q26, [x8, #176]
+; SVE-NEXT:    addvl x8, sp, #9
+; SVE-NEXT:    ldr q25, [x8, #112]
 ; SVE-NEXT:    // kill: def $q6 killed $q6 def $z6
+; SVE-NEXT:    mov z7.d, z4.d
 ; SVE-NEXT:    mov z17.s, z6.s[3]
+; SVE-NEXT:    mov z16.s, z26.s[3]
+; SVE-NEXT:    mov z18.s, z26.s[2]
 ; SVE-NEXT:    mov z19.s, z6.s[2]
-; SVE-NEXT:    mov z16.s, z28.s[3]
-; SVE-NEXT:    mov z18.s, z28.s[2]
-; SVE-NEXT:    addvl x8, sp, #8
-; SVE-NEXT:    mov z20.s, z26.s[3]
+; SVE-NEXT:    mov z20.s, z25.s[3]
 ; SVE-NEXT:    mov z21.s, z5.s[3]
-; SVE-NEXT:    mov z22.s, z26.s[2]
+; SVE-NEXT:    mov z22.s, z25.s[2]
 ; SVE-NEXT:    mov z23.s, z5.s[2]
+; SVE-NEXT:    addvl x8, sp, #9
+; SVE-NEXT:    mov z2.d, z28.d
 ; SVE-NEXT:    ldr q29, [x8, #144]
-; SVE-NEXT:    addvl x8, sp, #8
-; SVE-NEXT:    ldr q24, [x8, #160]
-; SVE-NEXT:    addvl x8, sp, #8
-; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
-; SVE-NEXT:    mov z7.d, z0.d
+; SVE-NEXT:    addvl x8, sp, #9
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    ldr q24, [x8, #160]
+; SVE-NEXT:    addvl x8, sp, #9
 ; SVE-NEXT:    zip1 z17.s, z19.s, z18.s
 ; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
 ; SVE-NEXT:    zip1 z19.s, z23.s, z22.s
 ; SVE-NEXT:    mov z20.s, z29.s[3]
-; SVE-NEXT:    mov z21.s, z4.s[3]
+; SVE-NEXT:    mov z21.s, z7.s[3]
 ; SVE-NEXT:    mov z22.s, z29.s[2]
-; SVE-NEXT:    mov z23.s, z4.s[2]
-; SVE-NEXT:    ldr q25, [x8, #128]
-; SVE-NEXT:    addvl x8, sp, #8
-; SVE-NEXT:    mov z0.d, z30.d
+; SVE-NEXT:    mov z23.s, z7.s[2]
+; SVE-NEXT:    ldr q27, [x8, #128]
+; SVE-NEXT:    addvl x8, sp, #9
 ; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
-; SVE-NEXT:    ldr q27, [x8, #192]
-; SVE-NEXT:    addvl x8, sp, #8
+; SVE-NEXT:    ldr q30, [x8, #192]
+; SVE-NEXT:    addvl x8, sp, #9
 ; SVE-NEXT:    zip1 z17.d, z19.d, z18.d
 ; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
 ; SVE-NEXT:    zip1 z19.s, z23.s, z22.s
-; SVE-NEXT:    str z30, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.s, z27.s[3]
-; SVE-NEXT:    mov z21.s, z30.s[3]
-; SVE-NEXT:    mov z22.s, z27.s[2]
-; SVE-NEXT:    ldr q30, [x8, #96]
-; SVE-NEXT:    addvl x8, sp, #8
-; SVE-NEXT:    mov z23.s, z0.s[2]
-; SVE-NEXT:    mov z8.s, z25.s[3]
+; SVE-NEXT:    str z28, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z20.s, z30.s[3]
+; SVE-NEXT:    mov z21.s, z28.s[3]
+; SVE-NEXT:    mov z22.s, z30.s[2]
+; SVE-NEXT:    ldr q28, [x8, #96]
+; SVE-NEXT:    addvl x8, sp, #9
+; SVE-NEXT:    mov z23.s, z2.s[2]
+; SVE-NEXT:    mov z8.s, z27.s[3]
 ; SVE-NEXT:    mov z9.s, z3.s[3]
-; SVE-NEXT:    mov z11.s, z25.s[2]
+; SVE-NEXT:    mov z11.s, z27.s[2]
 ; SVE-NEXT:    mov z12.s, z3.s[2]
 ; SVE-NEXT:    ldr q31, [x8, #80]
-; SVE-NEXT:    mov z13.s, z7.s[3]
-; SVE-NEXT:    mov z15.s, z7.s[2]
+; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
+; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    mov z13.s, z0.s[3]
+; SVE-NEXT:    mov z15.s, z0.s[2]
 ; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
-; SVE-NEXT:    zip1 z21.s, z23.s, z22.s
 ; SVE-NEXT:    mov z10.s, z31.s[3]
 ; SVE-NEXT:    mov z14.s, z31.s[2]
-; SVE-NEXT:    ldr z0, [sp, #7, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z21.s, z23.s, z22.s
 ; SVE-NEXT:    zip1 z22.s, z9.s, z8.s
 ; SVE-NEXT:    zip1 z23.s, z12.s, z11.s
+; SVE-NEXT:    ldr z0, [sp, #8, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
-; SVE-NEXT:    str z3, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    str z3, [sp, #3, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z8.s, z24.s[3]
 ; SVE-NEXT:    mov z11.s, z24.s[2]
-; SVE-NEXT:    str z4, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.s, z28.s[3]
+; SVE-NEXT:    mov z2.s, z1.s[3]
+; SVE-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z9.s, z0.s[3]
 ; SVE-NEXT:    mov z12.s, z0.s[2]
-; SVE-NEXT:    str z1, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.s, z30.s[2]
+; SVE-NEXT:    str z16, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.s, z28.s[2]
 ; SVE-NEXT:    mov z0.s, z1.s[2]
-; SVE-NEXT:    str z16, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    str z17, [sp, #6, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z10.s, z13.s, z10.s
 ; SVE-NEXT:    zip1 z20.d, z21.d, z20.d
-; SVE-NEXT:    str z17, [sp, #5, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z21.d, z23.d, z22.d
 ; SVE-NEXT:    zip1 z22.s, z15.s, z14.s
-; SVE-NEXT:    mov z4.s, z30.s[3]
-; SVE-NEXT:    mov z2.s, z1.s[3]
 ; SVE-NEXT:    zip1 z23.s, z9.s, z8.s
 ; SVE-NEXT:    zip1 z9.s, z12.s, z11.s
-; SVE-NEXT:    str z20, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
 ; SVE-NEXT:    zip1 z0.s, z0.s, z3.s
 ; SVE-NEXT:    zip1 z18.d, z19.d, z18.d
 ; SVE-NEXT:    mov z1.s, z20.s[3]
 ; SVE-NEXT:    mov z3.s, z21.s[3]
+; SVE-NEXT:    mov z11.s, z21.s[2]
 ; SVE-NEXT:    zip1 z19.d, z22.d, z10.d
 ; SVE-NEXT:    mov z10.s, z20.s[2]
-; SVE-NEXT:    mov z11.s, z21.s[2]
-; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
 ; SVE-NEXT:    zip1 z22.d, z9.d, z23.d
-; SVE-NEXT:    zip1 z28.s, z6.s, z28.s
-; SVE-NEXT:    ldr z6, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
-; SVE-NEXT:    mov z8.s, z16.s[3]
-; SVE-NEXT:    mov z12.s, z17.s[3]
-; SVE-NEXT:    zip1 z11.s, z11.s, z10.s
+; SVE-NEXT:    str z18, [sp, #5, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z23.d, z0.d, z2.d
 ; SVE-NEXT:    mov z0.s, z16.s[2]
 ; SVE-NEXT:    mov z2.s, z17.s[2]
+; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
+; SVE-NEXT:    mov z8.s, z16.s[3]
+; SVE-NEXT:    zip1 z9.s, z11.s, z10.s
+; SVE-NEXT:    mov z12.s, z17.s[3]
+; SVE-NEXT:    zip1 z4.s, z5.s, z25.s
+; SVE-NEXT:    mov z25.s, z23.s[2]
 ; SVE-NEXT:    mov z3.s, z18.s[3]
 ; SVE-NEXT:    mov z10.s, z19.s[3]
-; SVE-NEXT:    mov z13.s, z22.s[3]
-; SVE-NEXT:    zip1 z26.s, z5.s, z26.s
-; SVE-NEXT:    zip1 z31.s, z7.s, z31.s
-; SVE-NEXT:    zip1 z20.d, z11.d, z1.d
-; SVE-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z14.s, z23.s[3]
-; SVE-NEXT:    zip1 z9.s, z2.s, z0.s
-; SVE-NEXT:    mov z2.s, z23.s[2]
-; SVE-NEXT:    zip1 z27.s, z6.s, z27.s
-; SVE-NEXT:    ldr z6, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z8.s, z12.s, z8.s
-; SVE-NEXT:    zip1 z10.s, z10.s, z3.s
-; SVE-NEXT:    zip1 z29.s, z1.s, z29.s
-; SVE-NEXT:    mov z1.s, z22.s[2]
-; SVE-NEXT:    zip1 z0.s, z14.s, z13.s
-; SVE-NEXT:    mov z3.s, z28.s[3]
-; SVE-NEXT:    mov z4.s, z26.s[3]
-; SVE-NEXT:    mov z5.s, z28.s[2]
-; SVE-NEXT:    mov z7.s, z26.s[2]
-; SVE-NEXT:    mov z13.s, z31.s[3]
-; SVE-NEXT:    zip1 z25.s, z6.s, z25.s
-; SVE-NEXT:    zip1 z2.s, z2.s, z1.s
-; SVE-NEXT:    ldr z1, [sp, #7, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z12.s, z29.s[3]
-; SVE-NEXT:    mov z14.s, z29.s[2]
-; SVE-NEXT:    mov z15.s, z31.s[2]
-; SVE-NEXT:    zip1 z16.s, z4.s, z3.s
-; SVE-NEXT:    zip1 z6.s, z7.s, z5.s
-; SVE-NEXT:    mov z7.s, z27.s[3]
-; SVE-NEXT:    zip1 z11.s, z1.s, z24.s
+; SVE-NEXT:    zip1 z17.s, z2.s, z0.s
+; SVE-NEXT:    ldr z2, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z11.s, z22.s[3]
+; SVE-NEXT:    zip1 z16.d, z9.d, z1.d
 ; SVE-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z13.s, z12.s
-; SVE-NEXT:    zip1 z5.s, z15.s, z14.s
-; SVE-NEXT:    mov z24.s, z25.s[3]
-; SVE-NEXT:    mov z12.s, z27.s[2]
-; SVE-NEXT:    mov z13.s, z25.s[2]
-; SVE-NEXT:    zip1 z17.d, z2.d, z0.d
+; SVE-NEXT:    mov z13.s, z23.s[3]
+; SVE-NEXT:    zip1 z26.s, z6.s, z26.s
+; SVE-NEXT:    zip1 z0.s, z10.s, z3.s
+; SVE-NEXT:    zip1 z7.s, z7.s, z29.s
+; SVE-NEXT:    zip1 z30.s, z2.s, z30.s
+; SVE-NEXT:    ldr z2, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z8.s, z12.s, z8.s
+; SVE-NEXT:    zip1 z5.s, z1.s, z31.s
+; SVE-NEXT:    mov z1.s, z22.s[2]
+; SVE-NEXT:    mov z31.s, z4.s[3]
+; SVE-NEXT:    str z0, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.s, z13.s, z11.s
+; SVE-NEXT:    mov z29.s, z26.s[3]
+; SVE-NEXT:    zip1 z27.s, z2.s, z27.s
+; SVE-NEXT:    mov z9.s, z26.s[2]
+; SVE-NEXT:    mov z10.s, z4.s[2]
+; SVE-NEXT:    zip1 z2.s, z25.s, z1.s
+; SVE-NEXT:    ldr z1, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z11.s, z7.s[3]
+; SVE-NEXT:    mov z12.s, z5.s[3]
+; SVE-NEXT:    mov z13.s, z7.s[2]
+; SVE-NEXT:    mov z14.s, z5.s[2]
+; SVE-NEXT:    zip1 z25.s, z31.s, z29.s
+; SVE-NEXT:    zip1 z29.s, z10.s, z9.s
+; SVE-NEXT:    mov z10.s, z30.s[3]
+; SVE-NEXT:    zip1 z24.s, z1.s, z24.s
+; SVE-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.d, z2.d, z0.d
+; SVE-NEXT:    zip1 z31.s, z12.s, z11.s
+; SVE-NEXT:    zip1 z9.s, z14.s, z13.s
+; SVE-NEXT:    mov z11.s, z27.s[3]
+; SVE-NEXT:    mov z12.s, z30.s[2]
+; SVE-NEXT:    mov z13.s, z27.s[2]
+; SVE-NEXT:    zip1 z25.d, z29.d, z25.d
+; SVE-NEXT:    zip1 z28.s, z1.s, z28.s
+; SVE-NEXT:    mov z14.s, z24.s[3]
+; SVE-NEXT:    mov z3.s, z24.s[2]
+; SVE-NEXT:    zip1 z29.d, z9.d, z31.d
+; SVE-NEXT:    zip1 z31.s, z11.s, z10.s
 ; SVE-NEXT:    mov z2.s, z18.s[2]
-; SVE-NEXT:    zip1 z30.s, z1.s, z30.s
-; SVE-NEXT:    mov z14.s, z11.s[3]
-; SVE-NEXT:    mov z3.s, z11.s[2]
+; SVE-NEXT:    zip1 z9.s, z13.s, z12.s
 ; SVE-NEXT:    mov z0.s, z19.s[2]
-; SVE-NEXT:    zip1 z6.d, z6.d, z16.d
-; SVE-NEXT:    zip1 z5.d, z5.d, z4.d
-; SVE-NEXT:    zip1 z4.s, z24.s, z7.s
-; SVE-NEXT:    zip1 z7.s, z13.s, z12.s
-; SVE-NEXT:    mov z12.s, z20.s[3]
-; SVE-NEXT:    mov z15.s, z30.s[3]
-; SVE-NEXT:    mov z1.s, z30.s[2]
-; SVE-NEXT:    mov z13.s, z17.s[3]
+; SVE-NEXT:    mov z11.s, z16.s[3]
+; SVE-NEXT:    mov z15.s, z28.s[3]
+; SVE-NEXT:    mov z1.s, z28.s[2]
+; SVE-NEXT:    mov z12.s, z6.s[3]
+; SVE-NEXT:    zip1 z4.s, z4.s, z26.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z7.s
+; SVE-NEXT:    zip1 z7.s, z27.s, z30.s
+; SVE-NEXT:    zip1 z31.d, z9.d, z31.d
 ; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
-; SVE-NEXT:    zip1 z19.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z7.d, z7.d, z4.d
-; SVE-NEXT:    zip1 z16.s, z15.s, z14.s
+; SVE-NEXT:    ldr z2, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z10.s, z15.s, z14.s
 ; SVE-NEXT:    zip1 z3.s, z1.s, z3.s
-; SVE-NEXT:    zip1 z1.d, z9.d, z8.d
-; SVE-NEXT:    mov z8.s, z6.s[3]
-; SVE-NEXT:    mov z9.s, z5.s[3]
-; SVE-NEXT:    zip1 z2.d, z0.d, z10.d
-; SVE-NEXT:    zip1 z0.s, z26.s, z28.s
-; SVE-NEXT:    zip1 z4.s, z13.s, z12.s
-; SVE-NEXT:    mov z13.d, z20.d
-; SVE-NEXT:    zip1 z24.d, z3.d, z16.d
-; SVE-NEXT:    zip1 z16.s, z25.s, z27.s
-; SVE-NEXT:    zip1 z25.s, z30.s, z11.s
-; SVE-NEXT:    mov z27.s, z7.s[3]
-; SVE-NEXT:    zip1 z3.s, z31.s, z29.s
-; SVE-NEXT:    zip1 z26.s, z9.s, z8.s
-; SVE-NEXT:    mov z29.s, z7.s[2]
-; SVE-NEXT:    mov z31.s, z0.s[3]
-; SVE-NEXT:    mov z18.s, z19.s[3]
-; SVE-NEXT:    mov z28.s, z24.s[3]
-; SVE-NEXT:    mov z30.s, z24.s[2]
-; SVE-NEXT:    mov z9.s, z16.s[3]
-; SVE-NEXT:    mov z10.s, z25.s[3]
-; SVE-NEXT:    mov z11.s, z25.s[2]
-; SVE-NEXT:    mov z8.s, z3.s[3]
-; SVE-NEXT:    mov z12.s, z3.s[2]
-; SVE-NEXT:    zip1 z7.s, z24.s, z7.s
-; SVE-NEXT:    ldr z24, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z27.s, z28.s, z27.s
-; SVE-NEXT:    mov z28.s, z16.s[2]
-; SVE-NEXT:    zip1 z29.s, z30.s, z29.s
-; SVE-NEXT:    mov z30.s, z0.s[2]
-; SVE-NEXT:    zip1 z9.s, z10.s, z9.s
-; SVE-NEXT:    zip1 z31.s, z8.s, z31.s
-; SVE-NEXT:    zip1 z16.s, z25.s, z16.s
-; SVE-NEXT:    mov z10.s, z6.s[2]
-; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
-; SVE-NEXT:    zip1 z28.s, z11.s, z28.s
-; SVE-NEXT:    mov z11.s, z5.s[2]
-; SVE-NEXT:    zip1 z5.s, z5.s, z6.s
-; SVE-NEXT:    zip1 z30.s, z12.s, z30.s
+; SVE-NEXT:    zip1 z1.d, z17.d, z8.d
+; SVE-NEXT:    mov z17.s, z25.s[3]
+; SVE-NEXT:    mov z8.s, z29.s[3]
+; SVE-NEXT:    zip1 z18.s, z28.s, z24.s
+; SVE-NEXT:    mov z24.s, z31.s[3]
+; SVE-NEXT:    mov z27.s, z31.s[2]
+; SVE-NEXT:    zip1 z2.d, z0.d, z2.d
+; SVE-NEXT:    zip1 z3.d, z3.d, z10.d
+; SVE-NEXT:    zip1 z0.s, z12.s, z11.s
+; SVE-NEXT:    mov z30.s, z4.s[3]
+; SVE-NEXT:    zip1 z17.s, z8.s, z17.s
+; SVE-NEXT:    mov z8.s, z5.s[3]
+; SVE-NEXT:    mov z9.s, z7.s[3]
+; SVE-NEXT:    mov z10.s, z18.s[3]
+; SVE-NEXT:    mov z11.s, z18.s[2]
+; SVE-NEXT:    mov z12.s, z5.s[2]
+; SVE-NEXT:    mov z26.s, z3.s[3]
+; SVE-NEXT:    mov z28.s, z3.s[2]
+; SVE-NEXT:    zip1 z3.s, z3.s, z31.s
+; SVE-NEXT:    zip1 z30.s, z8.s, z30.s
 ; SVE-NEXT:    mov z8.s, z1.s[3]
-; SVE-NEXT:    mov z12.s, z2.s[3]
-; SVE-NEXT:    mov z25.s, z1.s[2]
-; SVE-NEXT:    mov z3.s, z2.s[2]
+; SVE-NEXT:    zip1 z9.s, z10.s, z9.s
+; SVE-NEXT:    mov z10.s, z25.s[2]
+; SVE-NEXT:    zip1 z24.s, z26.s, z24.s
+; SVE-NEXT:    mov z26.s, z7.s[2]
+; SVE-NEXT:    zip1 z27.s, z28.s, z27.s
+; SVE-NEXT:    mov z28.s, z4.s[2]
+; SVE-NEXT:    zip1 z7.s, z18.s, z7.s
+; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
+; SVE-NEXT:    mov z18.s, z1.s[2]
+; SVE-NEXT:    mov z5.s, z2.s[2]
 ; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
-; SVE-NEXT:    zip1 z28.d, z28.d, z9.d
+; SVE-NEXT:    zip1 z26.s, z11.s, z26.s
+; SVE-NEXT:    mov z11.s, z29.s[2]
+; SVE-NEXT:    zip1 z28.s, z12.s, z28.s
+; SVE-NEXT:    mov z12.s, z2.s[3]
+; SVE-NEXT:    zip1 z5.s, z5.s, z18.s
+; SVE-NEXT:    zip1 z26.d, z26.d, z9.d
 ; SVE-NEXT:    zip1 z10.s, z11.s, z10.s
-; SVE-NEXT:    mov z11.s, z20.s[2]
-; SVE-NEXT:    zip1 z30.d, z30.d, z31.d
-; SVE-NEXT:    mov z9.s, z17.s[2]
-; SVE-NEXT:    zip1 z20.d, z29.d, z27.d
-; SVE-NEXT:    zip1 z17.s, z17.s, z13.s
-; SVE-NEXT:    zip1 z3.s, z3.s, z25.s
-; SVE-NEXT:    stp q16, q28, [x0, #128]
-; SVE-NEXT:    ldr z16, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q0, q30, [x0]
-; SVE-NEXT:    zip1 z0.s, z23.s, z22.s
+; SVE-NEXT:    mov z11.s, z16.s[2]
+; SVE-NEXT:    zip1 z28.d, z28.d, z30.d
+; SVE-NEXT:    mov z9.s, z6.s[2]
+; SVE-NEXT:    zip1 z6.s, z6.s, z16.s
+; SVE-NEXT:    stp q7, q26, [x0, #128]
+; SVE-NEXT:    ldr z26, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z7.s, z21.s, z20.s
+; SVE-NEXT:    stp q4, q28, [x0]
+; SVE-NEXT:    zip1 z20.d, z27.d, z24.d
+; SVE-NEXT:    zip1 z4.s, z23.s, z22.s
+; SVE-NEXT:    ldr z22, [sp, #7, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr z23, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q7, q20, [x0, #160]
-; SVE-NEXT:    zip1 z22.d, z10.d, z26.d
-; SVE-NEXT:    zip1 z16.s, z21.s, z16.s
 ; SVE-NEXT:    zip1 z21.s, z9.s, z11.s
-; SVE-NEXT:    zip1 z23.s, z24.s, z23.s
-; SVE-NEXT:    mov z20.s, z0.s[3]
-; SVE-NEXT:    mov z24.s, z0.s[2]
-; SVE-NEXT:    stp q5, q22, [x0, #32]
-; SVE-NEXT:    zip1 z22.s, z12.s, z8.s
-; SVE-NEXT:    mov z6.s, z16.s[3]
-; SVE-NEXT:    mov z7.s, z16.s[2]
-; SVE-NEXT:    zip1 z4.d, z21.d, z4.d
-; SVE-NEXT:    mov z5.s, z23.s[3]
-; SVE-NEXT:    mov z21.s, z19.s[2]
-; SVE-NEXT:    zip1 z0.s, z0.s, z16.s
-; SVE-NEXT:    zip1 z3.d, z3.d, z22.d
-; SVE-NEXT:    stp q17, q4, [x0, #224]
-; SVE-NEXT:    zip1 z6.s, z20.s, z6.s
-; SVE-NEXT:    zip1 z7.s, z24.s, z7.s
-; SVE-NEXT:    mov z20.s, z23.s[2]
-; SVE-NEXT:    zip1 z5.s, z18.s, z5.s
+; SVE-NEXT:    zip1 z17.d, z10.d, z17.d
+; SVE-NEXT:    zip1 z19.s, z19.s, z26.s
+; SVE-NEXT:    stp q3, q20, [x0, #160]
+; SVE-NEXT:    mov z20.s, z7.s[3]
+; SVE-NEXT:    mov z24.s, z4.s[3]
+; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z23.s, z29.s, z25.s
+; SVE-NEXT:    mov z3.s, z7.s[2]
+; SVE-NEXT:    mov z25.s, z4.s[2]
+; SVE-NEXT:    zip1 z0.d, z21.d, z0.d
+; SVE-NEXT:    mov z16.s, z19.s[3]
+; SVE-NEXT:    zip1 z20.s, z24.s, z20.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z7.s
+; SVE-NEXT:    stp q23, q17, [x0, #32]
+; SVE-NEXT:    zip1 z17.s, z12.s, z8.s
+; SVE-NEXT:    mov z18.s, z22.s[3]
+; SVE-NEXT:    stp q6, q0, [x0, #224]
+; SVE-NEXT:    zip1 z3.s, z25.s, z3.s
+; SVE-NEXT:    mov z21.s, z22.s[2]
+; SVE-NEXT:    mov z23.s, z19.s[2]
+; SVE-NEXT:    zip1 z0.d, z3.d, z20.d
+; SVE-NEXT:    zip1 z3.d, z5.d, z17.d
+; SVE-NEXT:    zip1 z5.s, z16.s, z18.s
+; SVE-NEXT:    zip1 z6.s, z23.s, z21.s
 ; SVE-NEXT:    stp q1, q3, [x0, #96]
-; SVE-NEXT:    zip1 z4.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z6.s, z21.s, z20.s
-; SVE-NEXT:    stp q0, q4, [x0, #192]
-; SVE-NEXT:    zip1 z0.s, z19.s, z23.s
+; SVE-NEXT:    stp q4, q0, [x0, #192]
+; SVE-NEXT:    zip1 z0.s, z19.s, z22.s
 ; SVE-NEXT:    zip1 z2.d, z6.d, z5.d
 ; SVE-NEXT:    stp q0, q2, [x0, #64]
-; SVE-NEXT:    addvl sp, sp, #8
+; SVE-NEXT:    addvl sp, sp, #9
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -5811,94 +6342,94 @@ define void @interleave_intrinsic_128_f32(<4 x float> %v0, <4 x float> %v1, <4 x
 ; SVE-NEXT:    mov z20.s, z5.s[3]
 ; SVE-NEXT:    mov z21.s, z1.s[2]
 ; SVE-NEXT:    mov z22.s, z6.s[3]
-; SVE-NEXT:    mov z23.s, z2.s[2]
-; SVE-NEXT:    mov z24.s, z4.s[3]
+; SVE-NEXT:    mov z23.s, z4.s[3]
+; SVE-NEXT:    mov z24.s, z0.s[3]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
 ; SVE-NEXT:    mov z17.s, z1.s[3]
-; SVE-NEXT:    mov z25.s, z0.s[3]
+; SVE-NEXT:    mov z25.s, z4.s[2]
 ; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
 ; SVE-NEXT:    mov z19.s, z5.s[2]
-; SVE-NEXT:    mov z26.s, z4.s[2]
-; SVE-NEXT:    mov z27.s, z0.s[2]
+; SVE-NEXT:    mov z26.s, z0.s[2]
 ; SVE-NEXT:    zip1 z3.s, z3.s, z7.s
 ; SVE-NEXT:    zip1 z1.s, z1.s, z5.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
 ; SVE-NEXT:    zip1 z17.s, z17.s, z20.s
 ; SVE-NEXT:    mov z20.s, z2.s[3]
-; SVE-NEXT:    zip1 z2.s, z2.s, z6.s
 ; SVE-NEXT:    zip1 z19.s, z21.s, z19.s
-; SVE-NEXT:    mov z21.s, z6.s[2]
 ; SVE-NEXT:    zip1 z16.d, z18.d, z16.d
-; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    zip1 z20.s, z20.s, z22.s
+; SVE-NEXT:    mov z18.s, z6.s[2]
+; SVE-NEXT:    mov z21.s, z2.s[2]
+; SVE-NEXT:    zip1 z2.s, z2.s, z6.s
 ; SVE-NEXT:    zip1 z17.d, z19.d, z17.d
-; SVE-NEXT:    zip1 z22.s, z23.s, z21.s
-; SVE-NEXT:    zip1 z19.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z21.s, z27.s, z26.s
-; SVE-NEXT:    mov z18.s, z16.s[3]
+; SVE-NEXT:    zip1 z19.s, z20.s, z22.s
+; SVE-NEXT:    zip1 z20.s, z24.s, z23.s
+; SVE-NEXT:    zip1 z18.s, z21.s, z18.s
+; SVE-NEXT:    zip1 z21.s, z26.s, z25.s
+; SVE-NEXT:    mov z27.s, z16.s[3]
 ; SVE-NEXT:    mov z7.s, z16.s[2]
-; SVE-NEXT:    mov z23.s, z1.s[2]
-; SVE-NEXT:    mov z24.s, z2.s[3]
-; SVE-NEXT:    mov z25.s, z0.s[3]
+; SVE-NEXT:    mov z22.s, z1.s[2]
+; SVE-NEXT:    mov z23.s, z2.s[3]
 ; SVE-NEXT:    mov z5.s, z17.s[3]
 ; SVE-NEXT:    mov z6.s, z17.s[2]
-; SVE-NEXT:    zip1 z20.d, z22.d, z20.d
-; SVE-NEXT:    zip1 z4.d, z21.d, z19.d
+; SVE-NEXT:    mov z24.s, z0.s[3]
+; SVE-NEXT:    zip1 z18.d, z18.d, z19.d
+; SVE-NEXT:    zip1 z4.d, z21.d, z20.d
 ; SVE-NEXT:    mov z19.s, z3.s[3]
-; SVE-NEXT:    mov z21.s, z1.s[3]
-; SVE-NEXT:    mov z22.s, z3.s[2]
-; SVE-NEXT:    mov z26.s, z2.s[2]
-; SVE-NEXT:    mov z27.s, z0.s[2]
-; SVE-NEXT:    zip1 z5.s, z5.s, z18.s
+; SVE-NEXT:    mov z20.s, z1.s[3]
+; SVE-NEXT:    mov z21.s, z3.s[2]
+; SVE-NEXT:    mov z25.s, z2.s[2]
+; SVE-NEXT:    mov z26.s, z0.s[2]
+; SVE-NEXT:    zip1 z5.s, z5.s, z27.s
 ; SVE-NEXT:    zip1 z6.s, z6.s, z7.s
 ; SVE-NEXT:    zip1 z1.s, z1.s, z3.s
-; SVE-NEXT:    zip1 z7.s, z21.s, z19.s
-; SVE-NEXT:    mov z19.s, z20.s[3]
-; SVE-NEXT:    zip1 z21.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z18.s, z23.s, z22.s
-; SVE-NEXT:    mov z22.s, z4.s[3]
-; SVE-NEXT:    zip1 z23.s, z27.s, z26.s
-; SVE-NEXT:    mov z24.s, z20.s[2]
 ; SVE-NEXT:    mov z3.s, z4.s[2]
 ; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z19.s
+; SVE-NEXT:    zip1 z19.s, z22.s, z21.s
+; SVE-NEXT:    mov z20.s, z18.s[3]
+; SVE-NEXT:    zip1 z21.s, z24.s, z23.s
+; SVE-NEXT:    mov z22.s, z4.s[3]
+; SVE-NEXT:    zip1 z23.s, z26.s, z25.s
+; SVE-NEXT:    mov z24.s, z18.s[2]
 ; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z6.d, z19.d, z7.d
 ; SVE-NEXT:    mov z17.s, z1.s[3]
-; SVE-NEXT:    zip1 z2.s, z22.s, z19.s
-; SVE-NEXT:    zip1 z6.d, z18.d, z7.d
+; SVE-NEXT:    mov z19.s, z0.s[3]
+; SVE-NEXT:    zip1 z2.s, z22.s, z20.s
 ; SVE-NEXT:    zip1 z7.d, z23.d, z21.d
+; SVE-NEXT:    mov z20.s, z1.s[2]
 ; SVE-NEXT:    zip1 z3.s, z3.s, z24.s
-; SVE-NEXT:    mov z18.s, z0.s[3]
-; SVE-NEXT:    mov z19.s, z1.s[2]
 ; SVE-NEXT:    mov z21.s, z0.s[2]
-; SVE-NEXT:    zip1 z4.s, z4.s, z20.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z18.s
+; SVE-NEXT:    mov z18.s, z6.s[3]
+; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
 ; SVE-NEXT:    mov z23.s, z5.s[3]
-; SVE-NEXT:    mov z20.s, z6.s[3]
 ; SVE-NEXT:    mov z22.s, z7.s[3]
 ; SVE-NEXT:    mov z24.s, z7.s[2]
+; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
 ; SVE-NEXT:    zip1 z2.d, z3.d, z2.d
 ; SVE-NEXT:    mov z3.s, z6.s[2]
-; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z18.s, z21.s, z19.s
-; SVE-NEXT:    mov z19.s, z16.s[3]
+; SVE-NEXT:    zip1 z19.s, z21.s, z20.s
+; SVE-NEXT:    mov z20.s, z16.s[3]
 ; SVE-NEXT:    mov z21.s, z4.s[3]
-; SVE-NEXT:    zip1 z20.s, z22.s, z20.s
-; SVE-NEXT:    mov z22.s, z16.s[2]
-; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
 ; SVE-NEXT:    mov z1.s, z4.s[2]
+; SVE-NEXT:    zip1 z18.s, z22.s, z18.s
+; SVE-NEXT:    mov z22.s, z16.s[2]
+; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
 ; SVE-NEXT:    zip1 z3.s, z24.s, z3.s
 ; SVE-NEXT:    mov z24.s, z2.s[3]
-; SVE-NEXT:    zip1 z17.d, z18.d, z17.d
-; SVE-NEXT:    mov z18.s, z5.s[2]
-; SVE-NEXT:    zip1 z19.s, z21.s, z19.s
+; SVE-NEXT:    zip1 z17.d, z19.d, z17.d
+; SVE-NEXT:    mov z19.s, z5.s[2]
+; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
 ; SVE-NEXT:    mov z21.s, z2.s[2]
-; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z4.s, z4.s, z16.s
 ; SVE-NEXT:    zip1 z1.s, z1.s, z22.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z16.s
 ; SVE-NEXT:    stp q0, q17, [x0]
-; SVE-NEXT:    zip1 z0.d, z3.d, z20.d
+; SVE-NEXT:    zip1 z0.d, z3.d, z18.d
 ; SVE-NEXT:    zip1 z3.s, z24.s, z23.s
-; SVE-NEXT:    zip1 z7.s, z21.s, z18.s
-; SVE-NEXT:    zip1 z1.d, z1.d, z19.d
+; SVE-NEXT:    zip1 z7.s, z21.s, z19.s
+; SVE-NEXT:    zip1 z1.d, z1.d, z20.d
 ; SVE-NEXT:    stp q6, q0, [x0, #32]
 ; SVE-NEXT:    zip1 z0.s, z2.s, z5.s
 ; SVE-NEXT:    zip1 z2.d, z7.d, z3.d
@@ -5952,8 +6483,8 @@ define void @interleave_intrinsic_256_f32(<8 x float> %v0, <8 x float> %v1, <8 x
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-7
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0a, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x38, 0x1e, 0x22 // sp + 80 + 56 * VG
+; SVE-NEXT:    addvl sp, sp, #-5
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0a, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x28, 0x1e, 0x22 // sp + 80 + 40 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -5963,248 +6494,242 @@ define void @interleave_intrinsic_256_f32(<8 x float> %v0, <8 x float> %v1, <8 x
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    addvl x8, sp, #7
+; SVE-NEXT:    addvl x8, sp, #5
 ; SVE-NEXT:    mov z13.d, z5.d
 ; SVE-NEXT:    mov z5.d, z2.d
-; SVE-NEXT:    ldr q26, [x8, #176]
-; SVE-NEXT:    addvl x8, sp, #7
+; SVE-NEXT:    ldr q27, [x8, #176]
+; SVE-NEXT:    addvl x8, sp, #5
 ; SVE-NEXT:    // kill: def $q6 killed $q6 def $z6
 ; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
-; SVE-NEXT:    mov z19.s, z6.s[3]
-; SVE-NEXT:    ldr q22, [x8, #112]
-; SVE-NEXT:    addvl x8, sp, #7
-; SVE-NEXT:    mov z21.s, z6.s[2]
-; SVE-NEXT:    ldr q17, [x8, #144]
-; SVE-NEXT:    addvl x8, sp, #7
-; SVE-NEXT:    mov z18.s, z26.s[3]
-; SVE-NEXT:    mov z20.s, z26.s[2]
-; SVE-NEXT:    mov z23.s, z22.s[3]
-; SVE-NEXT:    mov z24.s, z5.s[3]
-; SVE-NEXT:    ldr q16, [x8, #80]
-; SVE-NEXT:    mov z28.s, z17.s[3]
+; SVE-NEXT:    mov z17.s, z6.s[3]
+; SVE-NEXT:    ldr q26, [x8, #112]
+; SVE-NEXT:    addvl x8, sp, #5
+; SVE-NEXT:    mov z19.s, z6.s[2]
+; SVE-NEXT:    ldr q25, [x8, #144]
+; SVE-NEXT:    addvl x8, sp, #5
+; SVE-NEXT:    mov z16.s, z27.s[3]
+; SVE-NEXT:    mov z18.s, z27.s[2]
+; SVE-NEXT:    mov z20.s, z26.s[3]
+; SVE-NEXT:    mov z21.s, z5.s[3]
+; SVE-NEXT:    ldr q2, [x8, #80]
+; SVE-NEXT:    mov z28.s, z25.s[3]
 ; SVE-NEXT:    mov z29.s, z4.s[3]
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
-; SVE-NEXT:    mov z25.s, z22.s[2]
-; SVE-NEXT:    mov z27.s, z5.s[2]
-; SVE-NEXT:    mov z30.s, z17.s[2]
+; SVE-NEXT:    mov z22.s, z26.s[2]
+; SVE-NEXT:    mov z24.s, z5.s[2]
+; SVE-NEXT:    mov z30.s, z25.s[2]
 ; SVE-NEXT:    mov z31.s, z4.s[2]
-; SVE-NEXT:    mov z8.s, z16.s[3]
+; SVE-NEXT:    mov z8.s, z2.s[3]
 ; SVE-NEXT:    mov z9.s, z0.s[3]
-; SVE-NEXT:    mov z10.s, z16.s[2]
+; SVE-NEXT:    mov z10.s, z2.s[2]
 ; SVE-NEXT:    mov z11.s, z0.s[2]
-; SVE-NEXT:    addvl x8, sp, #7
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z19.s, z21.s, z20.s
-; SVE-NEXT:    str z0, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z20.s, z24.s, z23.s
-; SVE-NEXT:    zip1 z24.s, z29.s, z28.s
+; SVE-NEXT:    addvl x8, sp, #5
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z17.s, z19.s, z18.s
+; SVE-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z18.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z20.s, z29.s, z28.s
 ; SVE-NEXT:    ldr q28, [x8, #96]
-; SVE-NEXT:    addvl x8, sp, #7
-; SVE-NEXT:    zip1 z23.s, z27.s, z25.s
-; SVE-NEXT:    zip1 z25.s, z31.s, z30.s
+; SVE-NEXT:    addvl x8, sp, #5
+; SVE-NEXT:    mov z23.d, z7.d
+; SVE-NEXT:    mov z7.d, z3.d
 ; SVE-NEXT:    ldr q29, [x8, #160]
-; SVE-NEXT:    addvl x8, sp, #7
-; SVE-NEXT:    zip1 z27.s, z9.s, z8.s
-; SVE-NEXT:    zip1 z9.s, z11.s, z10.s
+; SVE-NEXT:    addvl x8, sp, #5
+; SVE-NEXT:    zip1 z19.s, z24.s, z22.s
+; SVE-NEXT:    zip1 z21.s, z31.s, z30.s
+; SVE-NEXT:    zip1 z22.s, z9.s, z8.s
+; SVE-NEXT:    zip1 z24.s, z11.s, z10.s
 ; SVE-NEXT:    ldr q30, [x8, #128]
-; SVE-NEXT:    addvl x8, sp, #7
+; SVE-NEXT:    addvl x8, sp, #5
 ; SVE-NEXT:    mov z0.d, z13.d
 ; SVE-NEXT:    ldr q31, [x8, #192]
-; SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
-; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
-; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
-; SVE-NEXT:    zip1 z21.d, z19.d, z18.d
-; SVE-NEXT:    zip1 z23.d, z23.d, z20.d
-; SVE-NEXT:    zip1 z8.d, z25.d, z24.d
-; SVE-NEXT:    mov z19.s, z7.s[3]
-; SVE-NEXT:    zip1 z9.d, z9.d, z27.d
-; SVE-NEXT:    mov z18.s, z31.s[3]
-; SVE-NEXT:    mov z20.s, z31.s[2]
-; SVE-NEXT:    mov z24.s, z7.s[2]
-; SVE-NEXT:    mov z25.s, z30.s[3]
+; SVE-NEXT:    zip1 z8.d, z17.d, z16.d
+; SVE-NEXT:    zip1 z19.d, z19.d, z18.d
+; SVE-NEXT:    zip1 z9.d, z21.d, z20.d
+; SVE-NEXT:    zip1 z10.d, z24.d, z22.d
+; SVE-NEXT:    mov z17.s, z23.s[3]
+; SVE-NEXT:    mov z16.s, z31.s[3]
+; SVE-NEXT:    mov z18.s, z31.s[2]
 ; SVE-NEXT:    str z13, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z27.s, z3.s[3]
-; SVE-NEXT:    mov z10.s, z30.s[2]
+; SVE-NEXT:    mov z20.s, z23.s[2]
+; SVE-NEXT:    mov z21.s, z30.s[3]
+; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
+; SVE-NEXT:    str z2, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z22.s, z7.s[3]
+; SVE-NEXT:    mov z24.s, z30.s[2]
 ; SVE-NEXT:    str z1, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z11.s, z3.s[2]
+; SVE-NEXT:    mov z11.s, z7.s[2]
 ; SVE-NEXT:    mov z12.s, z29.s[3]
-; SVE-NEXT:    str z3, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    str z4, [sp, #2, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z13.s, z13.s[3]
 ; SVE-NEXT:    mov z14.s, z29.s[2]
-; SVE-NEXT:    str z4, [sp, #6, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z15.s, z0.s[2]
-; SVE-NEXT:    mov z0.d, z1.d
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z20.s, z24.s, z20.s
-; SVE-NEXT:    zip1 z25.s, z27.s, z25.s
-; SVE-NEXT:    zip1 z27.s, z11.s, z10.s
-; SVE-NEXT:    zip1 z10.s, z13.s, z12.s
-; SVE-NEXT:    mov z12.s, z28.s[3]
-; SVE-NEXT:    mov z19.s, z21.s[3]
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z18.s, z20.s, z18.s
+; SVE-NEXT:    zip1 z21.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z22.s, z11.s, z24.s
+; SVE-NEXT:    mov z17.s, z8.s[3]
+; SVE-NEXT:    mov z20.s, z19.s[3]
+; SVE-NEXT:    zip1 z24.s, z13.s, z12.s
 ; SVE-NEXT:    zip1 z11.s, z15.s, z14.s
-; SVE-NEXT:    mov z15.s, z1.s[3]
-; SVE-NEXT:    mov z1.s, z28.s[2]
-; SVE-NEXT:    mov z0.s, z0.s[2]
-; SVE-NEXT:    zip1 z13.d, z20.d, z18.d
-; SVE-NEXT:    zip1 z14.d, z27.d, z25.d
-; SVE-NEXT:    mov z24.s, z23.s[3]
-; SVE-NEXT:    mov z18.s, z21.s[2]
-; SVE-NEXT:    mov z20.s, z23.s[2]
-; SVE-NEXT:    zip1 z27.s, z15.s, z12.s
-; SVE-NEXT:    zip1 z11.d, z11.d, z10.d
-; SVE-NEXT:    mov z25.s, z8.s[3]
-; SVE-NEXT:    zip1 z3.s, z0.s, z1.s
-; SVE-NEXT:    mov z10.s, z9.s[3]
-; SVE-NEXT:    mov z4.s, z8.s[2]
-; SVE-NEXT:    mov z15.s, z9.s[2]
-; SVE-NEXT:    mov z12.s, z13.s[3]
-; SVE-NEXT:    mov z1.s, z14.s[3]
-; SVE-NEXT:    mov z2.s, z13.s[2]
-; SVE-NEXT:    mov z0.s, z14.s[2]
-; SVE-NEXT:    zip1 z19.s, z24.s, z19.s
-; SVE-NEXT:    zip1 z27.d, z3.d, z27.d
-; SVE-NEXT:    zip1 z3.s, z20.s, z18.s
-; SVE-NEXT:    ldr z18, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z20.s, z10.s, z25.s
-; SVE-NEXT:    zip1 z4.s, z15.s, z4.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z12.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
-; SVE-NEXT:    mov z2.s, z11.s[3]
-; SVE-NEXT:    mov z25.s, z11.s[2]
-; SVE-NEXT:    mov z24.s, z27.s[3]
-; SVE-NEXT:    mov z10.s, z27.s[2]
-; SVE-NEXT:    zip1 z3.d, z3.d, z19.d
-; SVE-NEXT:    zip1 z12.d, z4.d, z20.d
-; SVE-NEXT:    zip1 z22.s, z5.s, z22.s
-; SVE-NEXT:    zip1 z7.s, z7.s, z31.s
-; SVE-NEXT:    zip1 z20.d, z0.d, z1.d
-; SVE-NEXT:    zip1 z15.s, z18.s, z16.s
-; SVE-NEXT:    zip1 z0.s, z24.s, z2.s
-; SVE-NEXT:    zip1 z1.s, z10.s, z25.s
-; SVE-NEXT:    mov z2.s, z3.s[3]
-; SVE-NEXT:    zip1 z10.s, z6.s, z26.s
-; SVE-NEXT:    zip1 z25.s, z23.s, z21.s
-; SVE-NEXT:    mov z21.d, z3.d
-; SVE-NEXT:    zip1 z6.s, z9.s, z8.s
-; SVE-NEXT:    zip1 z3.s, z27.s, z11.s
-; SVE-NEXT:    mov z5.s, z22.s[3]
-; SVE-NEXT:    str z2, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z24.d, z1.d, z0.d
-; SVE-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z2.s, z12.s[3]
-; SVE-NEXT:    mov z4.s, z10.s[3]
-; SVE-NEXT:    mov z31.s, z7.s[2]
-; SVE-NEXT:    mov z27.s, z10.s[2]
-; SVE-NEXT:    mov z16.s, z22.s[2]
-; SVE-NEXT:    mov z26.s, z25.s[3]
-; SVE-NEXT:    zip1 z30.s, z0.s, z30.s
-; SVE-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z19.s, z6.s[3]
-; SVE-NEXT:    str z2, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.s, z14.s, z13.s
-; SVE-NEXT:    mov z23.s, z20.s[3]
-; SVE-NEXT:    zip1 z27.s, z16.s, z27.s
-; SVE-NEXT:    zip1 z29.s, z0.s, z29.s
-; SVE-NEXT:    ldr z0, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    mov z1.s, z30.s[3]
-; SVE-NEXT:    mov z8.s, z30.s[2]
-; SVE-NEXT:    mov z18.s, z2.s[3]
-; SVE-NEXT:    zip1 z28.s, z0.s, z28.s
-; SVE-NEXT:    ldr z0, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z9.s, z29.s[3]
-; SVE-NEXT:    mov z13.s, z29.s[2]
-; SVE-NEXT:    zip1 z31.s, z8.s, z31.s
-; SVE-NEXT:    zip1 z8.s, z5.s, z4.s
-; SVE-NEXT:    mov z4.s, z15.s[2]
-; SVE-NEXT:    zip1 z17.s, z0.s, z17.s
-; SVE-NEXT:    mov z0.s, z7.s[3]
-; SVE-NEXT:    mov z11.s, z28.s[3]
-; SVE-NEXT:    mov z14.s, z28.s[2]
-; SVE-NEXT:    zip1 z7.s, z30.s, z7.s
-; SVE-NEXT:    zip1 z28.s, z28.s, z29.s
-; SVE-NEXT:    zip1 z27.d, z27.d, z8.d
-; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    zip1 z9.s, z11.s, z9.s
-; SVE-NEXT:    mov z1.s, z17.s[2]
-; SVE-NEXT:    zip1 z11.s, z14.s, z13.s
-; SVE-NEXT:    mov z13.s, z17.s[3]
-; SVE-NEXT:    mov z14.s, z15.s[3]
-; SVE-NEXT:    zip1 z17.s, z15.s, z17.s
-; SVE-NEXT:    mov z8.s, z28.s[3]
-; SVE-NEXT:    zip1 z5.d, z31.d, z0.d
-; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
-; SVE-NEXT:    zip1 z4.s, z22.s, z10.s
-; SVE-NEXT:    zip1 z16.d, z11.d, z9.d
-; SVE-NEXT:    zip1 z30.s, z14.s, z13.s
-; SVE-NEXT:    mov z9.s, z7.s[2]
-; SVE-NEXT:    mov z10.s, z28.s[2]
-; SVE-NEXT:    mov z11.s, z17.s[3]
-; SVE-NEXT:    mov z31.s, z7.s[3]
-; SVE-NEXT:    mov z22.s, z5.s[3]
-; SVE-NEXT:    mov z13.s, z17.s[2]
-; SVE-NEXT:    mov z0.s, z3.s[3]
-; SVE-NEXT:    mov z29.s, z16.s[3]
-; SVE-NEXT:    zip1 z1.d, z1.d, z30.d
-; SVE-NEXT:    mov z30.s, z4.s[3]
-; SVE-NEXT:    zip1 z9.s, z10.s, z9.s
-; SVE-NEXT:    mov z10.s, z5.s[2]
-; SVE-NEXT:    zip1 z31.s, z8.s, z31.s
-; SVE-NEXT:    mov z8.s, z27.s[3]
-; SVE-NEXT:    zip1 z7.s, z28.s, z7.s
-; SVE-NEXT:    mov z28.s, z27.s[2]
-; SVE-NEXT:    zip1 z22.s, z29.s, z22.s
-; SVE-NEXT:    mov z29.s, z4.s[2]
-; SVE-NEXT:    zip1 z30.s, z11.s, z30.s
-; SVE-NEXT:    mov z11.s, z16.s[2]
-; SVE-NEXT:    zip1 z31.d, z9.d, z31.d
-; SVE-NEXT:    mov z9.s, z1.s[2]
-; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
-; SVE-NEXT:    zip1 z5.s, z16.s, z5.s
-; SVE-NEXT:    mov z16.s, z3.s[2]
-; SVE-NEXT:    zip1 z29.s, z13.s, z29.s
+; SVE-NEXT:    mov z12.s, z28.s[3]
 ; SVE-NEXT:    mov z13.s, z1.s[3]
-; SVE-NEXT:    zip1 z1.s, z1.s, z27.s
-; SVE-NEXT:    stp q7, q31, [x0, #128]
-; SVE-NEXT:    zip1 z10.s, z11.s, z10.s
-; SVE-NEXT:    mov z11.s, z2.s[2]
-; SVE-NEXT:    zip1 z7.s, z9.s, z28.s
-; SVE-NEXT:    mov z27.s, z6.s[2]
-; SVE-NEXT:    zip1 z0.s, z0.s, z18.s
-; SVE-NEXT:    zip1 z29.d, z29.d, z30.d
-; SVE-NEXT:    zip1 z17.s, z13.s, z8.s
+; SVE-NEXT:    mov z14.s, z28.s[2]
+; SVE-NEXT:    mov z15.s, z1.s[2]
+; SVE-NEXT:    zip1 z16.d, z18.d, z16.d
+; SVE-NEXT:    zip1 z21.d, z22.d, z21.d
+; SVE-NEXT:    mov z18.s, z8.s[2]
+; SVE-NEXT:    mov z22.s, z19.s[2]
+; SVE-NEXT:    zip1 z24.d, z11.d, z24.d
+; SVE-NEXT:    mov z11.s, z9.s[3]
+; SVE-NEXT:    zip1 z12.s, z13.s, z12.s
+; SVE-NEXT:    zip1 z14.s, z15.s, z14.s
+; SVE-NEXT:    mov z13.s, z10.s[3]
+; SVE-NEXT:    mov z3.s, z16.s[3]
+; SVE-NEXT:    mov z2.s, z21.s[3]
+; SVE-NEXT:    mov z1.s, z16.s[2]
+; SVE-NEXT:    mov z0.s, z21.s[2]
+; SVE-NEXT:    zip1 z17.s, z20.s, z17.s
+; SVE-NEXT:    zip1 z18.s, z22.s, z18.s
+; SVE-NEXT:    zip1 z14.d, z14.d, z12.d
+; SVE-NEXT:    mov z22.s, z24.s[2]
+; SVE-NEXT:    zip1 z20.s, z13.s, z11.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
+; SVE-NEXT:    mov z15.s, z9.s[2]
+; SVE-NEXT:    mov z4.s, z10.s[2]
+; SVE-NEXT:    zip1 z0.s, z0.s, z1.s
+; SVE-NEXT:    mov z1.s, z24.s[3]
+; SVE-NEXT:    zip1 z11.d, z18.d, z17.d
+; SVE-NEXT:    mov z3.s, z14.s[3]
+; SVE-NEXT:    mov z12.s, z14.s[2]
+; SVE-NEXT:    zip1 z7.s, z7.s, z30.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z15.s
+; SVE-NEXT:    ldr z15, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z18.d, z0.d, z2.d
+; SVE-NEXT:    zip1 z2.s, z21.s, z16.s
+; SVE-NEXT:    zip1 z0.s, z3.s, z1.s
+; SVE-NEXT:    zip1 z1.s, z12.s, z22.s
+; SVE-NEXT:    zip1 z22.s, z19.s, z8.s
+; SVE-NEXT:    zip1 z17.d, z4.d, z20.d
+; SVE-NEXT:    zip1 z4.s, z5.s, z26.s
+; SVE-NEXT:    zip1 z5.s, z23.s, z31.s
+; SVE-NEXT:    zip1 z3.s, z14.s, z24.s
+; SVE-NEXT:    ldr z14, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z30.s, z7.s[2]
+; SVE-NEXT:    zip1 z8.d, z1.d, z0.d
+; SVE-NEXT:    ldr z0, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.s, z6.s, z27.s
+; SVE-NEXT:    zip1 z6.s, z10.s, z9.s
+; SVE-NEXT:    mov z23.s, z4.s[3]
+; SVE-NEXT:    mov z27.s, z22.s[3]
+; SVE-NEXT:    zip1 z14.s, z15.s, z14.s
+; SVE-NEXT:    mov z15.s, z4.s[2]
+; SVE-NEXT:    mov z19.s, z11.s[3]
+; SVE-NEXT:    zip1 z21.s, z0.s, z29.s
+; SVE-NEXT:    ldr z0, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    mov z16.s, z1.s[3]
+; SVE-NEXT:    mov z24.s, z1.s[2]
+; SVE-NEXT:    mov z29.s, z5.s[2]
+; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
+; SVE-NEXT:    mov z20.s, z17.s[3]
+; SVE-NEXT:    mov z12.s, z18.s[3]
+; SVE-NEXT:    zip1 z26.s, z0.s, z28.s
+; SVE-NEXT:    ldr z0, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z28.s, z7.s[3]
+; SVE-NEXT:    mov z31.s, z21.s[3]
+; SVE-NEXT:    mov z10.s, z21.s[2]
+; SVE-NEXT:    zip1 z29.s, z30.s, z29.s
+; SVE-NEXT:    zip1 z16.s, z23.s, z16.s
+; SVE-NEXT:    zip1 z24.s, z15.s, z24.s
+; SVE-NEXT:    mov z15.s, z14.s[2]
+; SVE-NEXT:    zip1 z25.s, z0.s, z25.s
+; SVE-NEXT:    mov z0.s, z5.s[3]
+; SVE-NEXT:    mov z9.s, z26.s[3]
+; SVE-NEXT:    mov z13.s, z26.s[2]
+; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
+; SVE-NEXT:    zip1 z21.s, z26.s, z21.s
+; SVE-NEXT:    zip1 z7.d, z24.d, z16.d
+; SVE-NEXT:    mov z30.s, z2.s[3]
+; SVE-NEXT:    zip1 z28.s, z28.s, z0.s
+; SVE-NEXT:    zip1 z23.s, z9.s, z31.s
+; SVE-NEXT:    mov z9.s, z25.s[3]
+; SVE-NEXT:    zip1 z31.s, z13.s, z10.s
+; SVE-NEXT:    mov z10.s, z14.s[3]
+; SVE-NEXT:    mov z13.s, z25.s[2]
+; SVE-NEXT:    zip1 z4.s, z14.s, z25.s
+; SVE-NEXT:    mov z0.s, z6.s[3]
+; SVE-NEXT:    zip1 z28.d, z29.d, z28.d
+; SVE-NEXT:    mov z29.s, z3.s[3]
+; SVE-NEXT:    zip1 z23.d, z31.d, z23.d
+; SVE-NEXT:    zip1 z16.s, z10.s, z9.s
+; SVE-NEXT:    zip1 z24.s, z15.s, z13.s
+; SVE-NEXT:    mov z31.s, z5.s[3]
+; SVE-NEXT:    mov z9.s, z21.s[3]
+; SVE-NEXT:    mov z10.s, z5.s[2]
+; SVE-NEXT:    mov z25.s, z28.s[3]
+; SVE-NEXT:    mov z13.s, z21.s[2]
+; SVE-NEXT:    mov z14.s, z4.s[3]
+; SVE-NEXT:    mov z26.s, z23.s[3]
+; SVE-NEXT:    zip1 z16.d, z24.d, z16.d
+; SVE-NEXT:    mov z24.s, z1.s[3]
+; SVE-NEXT:    mov z15.s, z4.s[2]
+; SVE-NEXT:    zip1 z31.s, z9.s, z31.s
+; SVE-NEXT:    mov z9.s, z7.s[3]
+; SVE-NEXT:    zip1 z10.s, z13.s, z10.s
+; SVE-NEXT:    mov z13.s, z28.s[2]
+; SVE-NEXT:    zip1 z5.s, z21.s, z5.s
+; SVE-NEXT:    zip1 z25.s, z26.s, z25.s
+; SVE-NEXT:    mov z26.s, z1.s[2]
+; SVE-NEXT:    zip1 z24.s, z14.s, z24.s
+; SVE-NEXT:    mov z14.s, z23.s[2]
+; SVE-NEXT:    mov z21.s, z7.s[2]
+; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
+; SVE-NEXT:    zip1 z31.d, z10.d, z31.d
+; SVE-NEXT:    mov z10.s, z16.s[2]
+; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
+; SVE-NEXT:    zip1 z26.s, z15.s, z26.s
+; SVE-NEXT:    mov z15.s, z16.s[3]
+; SVE-NEXT:    mov z16.s, z6.s[2]
+; SVE-NEXT:    zip1 z13.s, z14.s, z13.s
+; SVE-NEXT:    mov z14.s, z2.s[2]
 ; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
-; SVE-NEXT:    zip1 z22.d, z10.d, z22.d
-; SVE-NEXT:    zip1 z3.s, z19.s, z26.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z25.s
-; SVE-NEXT:    stp q4, q29, [x0]
-; SVE-NEXT:    mov z4.s, z25.s[2]
-; SVE-NEXT:    zip1 z7.d, z7.d, z17.d
-; SVE-NEXT:    stp q5, q22, [x0, #160]
-; SVE-NEXT:    zip1 z5.s, z16.s, z11.s
-; SVE-NEXT:    mov z16.s, z24.s[3]
-; SVE-NEXT:    mov z17.s, z20.s[2]
-; SVE-NEXT:    stp q1, q7, [x0, #32]
-; SVE-NEXT:    zip1 z4.s, z27.s, z4.s
-; SVE-NEXT:    mov z1.s, z24.s[2]
-; SVE-NEXT:    zip1 z0.d, z5.d, z0.d
-; SVE-NEXT:    mov z5.s, z21.s[2]
-; SVE-NEXT:    mov z7.s, z12.s[2]
-; SVE-NEXT:    zip1 z16.s, z16.s, z23.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z17.s
-; SVE-NEXT:    stp q2, q0, [x0, #192]
-; SVE-NEXT:    ldr z2, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z4.d, z3.d
-; SVE-NEXT:    ldr z3, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z24.s, z20.s
-; SVE-NEXT:    zip1 z1.d, z1.d, z16.d
+; SVE-NEXT:    stp q5, q31, [x0, #128]
+; SVE-NEXT:    zip1 z5.s, z10.s, z21.s
+; SVE-NEXT:    zip1 z21.s, z23.s, z28.s
+; SVE-NEXT:    zip1 z4.s, z15.s, z9.s
+; SVE-NEXT:    zip1 z24.d, z26.d, z24.d
+; SVE-NEXT:    mov z23.s, z3.s[2]
+; SVE-NEXT:    zip1 z25.d, z13.d, z25.d
+; SVE-NEXT:    zip1 z0.s, z0.s, z27.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z22.s
+; SVE-NEXT:    stp q1, q24, [x0]
+; SVE-NEXT:    mov z1.s, z22.s[2]
+; SVE-NEXT:    zip1 z4.d, z5.d, z4.d
+; SVE-NEXT:    stp q21, q25, [x0, #160]
+; SVE-NEXT:    zip1 z5.s, z29.s, z30.s
+; SVE-NEXT:    zip1 z21.s, z23.s, z14.s
+; SVE-NEXT:    mov z23.s, z8.s[3]
+; SVE-NEXT:    mov z24.s, z18.s[2]
+; SVE-NEXT:    stp q7, q4, [x0, #32]
+; SVE-NEXT:    mov z4.s, z8.s[2]
+; SVE-NEXT:    zip1 z1.s, z16.s, z1.s
+; SVE-NEXT:    zip1 z3.d, z21.d, z5.d
+; SVE-NEXT:    mov z5.s, z11.s[2]
+; SVE-NEXT:    mov z7.s, z17.s[2]
+; SVE-NEXT:    zip1 z16.s, z23.s, z12.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z24.s
+; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z1.s, z20.s, z19.s
+; SVE-NEXT:    stp q2, q3, [x0, #192]
+; SVE-NEXT:    zip1 z2.s, z7.s, z5.s
+; SVE-NEXT:    zip1 z3.s, z8.s, z18.s
 ; SVE-NEXT:    stp q6, q0, [x0, #64]
-; SVE-NEXT:    zip1 z0.s, z12.s, z21.s
-; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
-; SVE-NEXT:    zip1 z3.s, z7.s, z5.s
-; SVE-NEXT:    stp q4, q1, [x0, #224]
-; SVE-NEXT:    zip1 z2.d, z3.d, z2.d
-; SVE-NEXT:    stp q0, q2, [x0, #96]
-; SVE-NEXT:    addvl sp, sp, #7
+; SVE-NEXT:    zip1 z4.d, z4.d, z16.d
+; SVE-NEXT:    zip1 z0.s, z17.s, z11.s
+; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
+; SVE-NEXT:    stp q3, q4, [x0, #224]
+; SVE-NEXT:    stp q0, q1, [x0, #96]
+; SVE-NEXT:    addvl sp, sp, #5
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -6296,39 +6821,39 @@ define void @interleave_intrinsic_256_i64(<4 x i64> %v0, <4 x i64> %v1, <4 x i64
 ;
 ; SVE-LABEL: interleave_intrinsic_256_i64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q16, q17, [sp, #96]
+; SVE-NEXT:    ldp q20, q16, [sp, #96]
 ; SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
 ; SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
 ; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    trn2 z26.d, z5.d, z7.d
-; SVE-NEXT:    ldp q21, q18, [sp, #64]
+; SVE-NEXT:    ldp q21, q17, [sp, #64]
 ; SVE-NEXT:    trn2 z27.d, z1.d, z3.d
-; SVE-NEXT:    ldp q23, q19, [sp, #32]
+; SVE-NEXT:    ldp q23, q18, [sp, #32]
 ; SVE-NEXT:    zip1 z5.d, z5.d, z7.d
-; SVE-NEXT:    ldp q24, q20, [sp]
+; SVE-NEXT:    ldp q24, q19, [sp]
 ; SVE-NEXT:    zip1 z1.d, z1.d, z3.d
-; SVE-NEXT:    trn2 z3.d, z21.d, z16.d
+; SVE-NEXT:    trn2 z3.d, z21.d, z20.d
 ; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; SVE-NEXT:    // kill: def $q6 killed $q6 def $z6
 ; SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-NEXT:    trn2 z22.d, z18.d, z17.d
-; SVE-NEXT:    zip1 z17.d, z18.d, z17.d
+; SVE-NEXT:    trn2 z22.d, z17.d, z16.d
+; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
 ; SVE-NEXT:    stp q27, q26, [x0, #192]
 ; SVE-NEXT:    trn2 z7.d, z24.d, z23.d
-; SVE-NEXT:    trn2 z25.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z18.d, z20.d, z19.d
+; SVE-NEXT:    trn2 z25.d, z19.d, z18.d
+; SVE-NEXT:    zip1 z17.d, z19.d, z18.d
 ; SVE-NEXT:    stp q1, q5, [x0, #128]
 ; SVE-NEXT:    trn2 z5.d, z4.d, z6.d
 ; SVE-NEXT:    trn2 z1.d, z0.d, z2.d
 ; SVE-NEXT:    zip1 z4.d, z4.d, z6.d
 ; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
 ; SVE-NEXT:    stp q7, q3, [x0, #96]
-; SVE-NEXT:    zip1 z3.d, z21.d, z16.d
+; SVE-NEXT:    zip1 z3.d, z21.d, z20.d
 ; SVE-NEXT:    zip1 z7.d, z24.d, z23.d
 ; SVE-NEXT:    stp q1, q5, [x0, #64]
-; SVE-NEXT:    stp q18, q17, [x0, #160]
+; SVE-NEXT:    stp q17, q16, [x0, #160]
 ; SVE-NEXT:    stp q7, q3, [x0, #32]
 ; SVE-NEXT:    stp q25, q22, [x0, #224]
 ; SVE-NEXT:    stp q0, q4, [x0]
@@ -6418,39 +6943,39 @@ define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, <4
 ;
 ; SVE-LABEL: interleave_intrinsic_256_f64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q16, q17, [sp, #96]
+; SVE-NEXT:    ldp q20, q16, [sp, #96]
 ; SVE-NEXT:    // kill: def $q7 killed $q7 def $z7
 ; SVE-NEXT:    // kill: def $q5 killed $q5 def $z5
 ; SVE-NEXT:    // kill: def $q3 killed $q3 def $z3
 ; SVE-NEXT:    // kill: def $q1 killed $q1 def $z1
 ; SVE-NEXT:    trn2 z26.d, z5.d, z7.d
-; SVE-NEXT:    ldp q21, q18, [sp, #64]
+; SVE-NEXT:    ldp q21, q17, [sp, #64]
 ; SVE-NEXT:    trn2 z27.d, z1.d, z3.d
-; SVE-NEXT:    ldp q23, q19, [sp, #32]
+; SVE-NEXT:    ldp q23, q18, [sp, #32]
 ; SVE-NEXT:    zip1 z5.d, z5.d, z7.d
-; SVE-NEXT:    ldp q24, q20, [sp]
+; SVE-NEXT:    ldp q24, q19, [sp]
 ; SVE-NEXT:    zip1 z1.d, z1.d, z3.d
-; SVE-NEXT:    trn2 z3.d, z21.d, z16.d
+; SVE-NEXT:    trn2 z3.d, z21.d, z20.d
 ; SVE-NEXT:    // kill: def $q4 killed $q4 def $z4
 ; SVE-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; SVE-NEXT:    // kill: def $q6 killed $q6 def $z6
 ; SVE-NEXT:    // kill: def $q2 killed $q2 def $z2
-; SVE-NEXT:    trn2 z22.d, z18.d, z17.d
-; SVE-NEXT:    zip1 z17.d, z18.d, z17.d
+; SVE-NEXT:    trn2 z22.d, z17.d, z16.d
+; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
 ; SVE-NEXT:    stp q27, q26, [x0, #192]
 ; SVE-NEXT:    trn2 z7.d, z24.d, z23.d
-; SVE-NEXT:    trn2 z25.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z18.d, z20.d, z19.d
+; SVE-NEXT:    trn2 z25.d, z19.d, z18.d
+; SVE-NEXT:    zip1 z17.d, z19.d, z18.d
 ; SVE-NEXT:    stp q1, q5, [x0, #128]
 ; SVE-NEXT:    trn2 z5.d, z4.d, z6.d
 ; SVE-NEXT:    trn2 z1.d, z0.d, z2.d
 ; SVE-NEXT:    zip1 z4.d, z4.d, z6.d
 ; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
 ; SVE-NEXT:    stp q7, q3, [x0, #96]
-; SVE-NEXT:    zip1 z3.d, z21.d, z16.d
+; SVE-NEXT:    zip1 z3.d, z21.d, z20.d
 ; SVE-NEXT:    zip1 z7.d, z24.d, z23.d
 ; SVE-NEXT:    stp q1, q5, [x0, #64]
-; SVE-NEXT:    stp q18, q17, [x0, #160]
+; SVE-NEXT:    stp q17, q16, [x0, #160]
 ; SVE-NEXT:    stp q7, q3, [x0, #32]
 ; SVE-NEXT:    stp q25, q22, [x0, #224]
 ; SVE-NEXT:    stp q0, q4, [x0]
@@ -6462,42 +6987,742 @@ define void @interleave_intrinsic_256_f64(<4 x double> %v0, <4 x double> %v1, <4
 
 ; Deinterleave tests
 
+define void @deinterleave_f8_v64_i8_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, ptr noalias align 8 %plane6, ptr noalias align 8 %plane7, i64 %n) #0 {
+; NEON-LABEL: deinterleave_f8_v64_i8_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x9, .LCPI24_0
+; NEON-NEXT:    ldp x8, x10, [sp]
+; NEON-NEXT:    ldr q0, [x9, :lo12:.LCPI24_0]
+; NEON-NEXT:    adrp x9, .LCPI24_1
+; NEON-NEXT:    adrp x11, .LCPI24_2
+; NEON-NEXT:    adrp x12, .LCPI24_3
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI24_1]
+; NEON-NEXT:    ldr q2, [x11, :lo12:.LCPI24_2]
+; NEON-NEXT:    ldr q3, [x12, :lo12:.LCPI24_3]
+; NEON-NEXT:    and x9, x10, #0xfffffffffffffff8
+; NEON-NEXT:  .LBB24_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldp q6, q7, [x0, #32]
+; NEON-NEXT:    subs x9, x9, #8
+; NEON-NEXT:    ldp q4, q5, [x0], #64
+; NEON-NEXT:    tbl v16.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v3.16b
+; NEON-NEXT:    tbl v17.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v2.16b
+; NEON-NEXT:    tbl v18.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v1.16b
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v0.16b
+; NEON-NEXT:    mov d5, v16.d[1]
+; NEON-NEXT:    str d16, [x1], #8
+; NEON-NEXT:    mov d6, v17.d[1]
+; NEON-NEXT:    mov d7, v18.d[1]
+; NEON-NEXT:    mov d16, v4.d[1]
+; NEON-NEXT:    str d17, [x3], #8
+; NEON-NEXT:    str d18, [x5], #8
+; NEON-NEXT:    str d4, [x7], #8
+; NEON-NEXT:    str d5, [x2], #8
+; NEON-NEXT:    str d6, [x4], #8
+; NEON-NEXT:    str d7, [x6], #8
+; NEON-NEXT:    str d16, [x8], #8
+; NEON-NEXT:    b.ne .LBB24_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: deinterleave_f8_v64_i8_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    stp d15, d14, [sp, #-64]! // 16-byte Folded Spill
+; SVE-NEXT:    stp d13, d12, [sp, #16] // 16-byte Folded Spill
+; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
+; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
+; SVE-NEXT:    .cfi_def_cfa_offset 64
+; SVE-NEXT:    .cfi_offset b8, -8
+; SVE-NEXT:    .cfi_offset b9, -16
+; SVE-NEXT:    .cfi_offset b10, -24
+; SVE-NEXT:    .cfi_offset b11, -32
+; SVE-NEXT:    .cfi_offset b12, -40
+; SVE-NEXT:    .cfi_offset b13, -48
+; SVE-NEXT:    .cfi_offset b14, -56
+; SVE-NEXT:    .cfi_offset b15, -64
+; SVE-NEXT:    ldp x8, x9, [sp, #64]
+; SVE-NEXT:    and x9, x9, #0xfffffffffffffff8
+; SVE-NEXT:  .LBB24_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldp q1, q17, [x0, #32]
+; SVE-NEXT:    subs x9, x9, #8
+; SVE-NEXT:    movprfx z19, z17
+; SVE-NEXT:    ext z19.b, z19.b, z17.b, #8
+; SVE-NEXT:    mov z0.b, z17.b[7]
+; SVE-NEXT:    mov z3.b, z17.b[5]
+; SVE-NEXT:    mov z4.b, z17.b[3]
+; SVE-NEXT:    mov z5.b, z17.b[1]
+; SVE-NEXT:    movprfx z2, z1
+; SVE-NEXT:    ext z2.b, z2.b, z1.b, #8
+; SVE-NEXT:    mov z6.b, z1.b[7]
+; SVE-NEXT:    mov z7.b, z1.b[5]
+; SVE-NEXT:    mov z22.b, z1.b[3]
+; SVE-NEXT:    mov z16.b, z19.b[7]
+; SVE-NEXT:    mov z18.b, z19.b[5]
+; SVE-NEXT:    mov z20.b, z19.b[3]
+; SVE-NEXT:    mov z21.b, z19.b[1]
+; SVE-NEXT:    zip1 z0.b, z3.b, z0.b
+; SVE-NEXT:    mov z3.b, z1.b[1]
+; SVE-NEXT:    mov z23.b, z2.b[7]
+; SVE-NEXT:    mov z24.b, z2.b[5]
+; SVE-NEXT:    mov z25.b, z2.b[3]
+; SVE-NEXT:    mov z26.b, z2.b[1]
+; SVE-NEXT:    zip1 z4.b, z5.b, z4.b
+; SVE-NEXT:    zip1 z5.b, z18.b, z16.b
+; SVE-NEXT:    zip1 z16.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
+; SVE-NEXT:    zip1 z3.b, z3.b, z22.b
+; SVE-NEXT:    zip1 z7.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z18.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z0.h, z4.h, z0.h
+; SVE-NEXT:    zip1 z4.h, z16.h, z5.h
+; SVE-NEXT:    zip1 z3.h, z3.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z18.h, z7.h
+; SVE-NEXT:    zip1 z5.s, z0.s, z4.s
+; SVE-NEXT:    zip1 z4.s, z3.s, z6.s
+; SVE-NEXT:    mov z0.b, z5.b[7]
+; SVE-NEXT:    mov z3.b, z5.b[5]
+; SVE-NEXT:    mov z6.b, z5.b[3]
+; SVE-NEXT:    mov z7.b, z5.b[1]
+; SVE-NEXT:    mov z18.b, z4.b[7]
+; SVE-NEXT:    mov z21.b, z4.b[5]
+; SVE-NEXT:    mov z22.b, z4.b[3]
+; SVE-NEXT:    zip1 z0.b, z3.b, z0.b
+; SVE-NEXT:    ldp q3, q20, [x0]
+; SVE-NEXT:    mov z23.b, z4.b[1]
+; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
+; SVE-NEXT:    add x0, x0, #64
+; SVE-NEXT:    zip1 z21.b, z21.b, z18.b
+; SVE-NEXT:    movprfx z16, z20
+; SVE-NEXT:    ext z16.b, z16.b, z20.b, #8
+; SVE-NEXT:    movprfx z18, z3
+; SVE-NEXT:    ext z18.b, z18.b, z3.b, #8
+; SVE-NEXT:    mov z7.b, z20.b[7]
+; SVE-NEXT:    mov z24.b, z20.b[5]
+; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
+; SVE-NEXT:    mov z6.b, z20.b[3]
+; SVE-NEXT:    mov z23.b, z20.b[1]
+; SVE-NEXT:    mov z29.b, z3.b[7]
+; SVE-NEXT:    mov z25.b, z16.b[7]
+; SVE-NEXT:    mov z26.b, z16.b[5]
+; SVE-NEXT:    mov z27.b, z16.b[3]
+; SVE-NEXT:    mov z28.b, z16.b[1]
+; SVE-NEXT:    mov z30.b, z3.b[5]
+; SVE-NEXT:    mov z31.b, z3.b[3]
+; SVE-NEXT:    mov z8.b, z3.b[1]
+; SVE-NEXT:    mov z9.b, z18.b[7]
+; SVE-NEXT:    mov z10.b, z18.b[5]
+; SVE-NEXT:    mov z11.b, z18.b[3]
+; SVE-NEXT:    mov z12.b, z18.b[1]
+; SVE-NEXT:    zip1 z21.h, z22.h, z21.h
+; SVE-NEXT:    zip1 z7.b, z24.b, z7.b
+; SVE-NEXT:    zip1 z6.b, z23.b, z6.b
+; SVE-NEXT:    zip1 z22.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z23.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z24.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z25.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z26.b, z10.b, z9.b
+; SVE-NEXT:    zip1 z27.b, z12.b, z11.b
+; SVE-NEXT:    mov z9.b, z2.b[4]
+; SVE-NEXT:    zip1 z6.h, z6.h, z7.h
+; SVE-NEXT:    mov z10.b, z2.b[2]
+; SVE-NEXT:    zip1 z0.s, z21.s, z0.s
+; SVE-NEXT:    zip1 z7.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
+; SVE-NEXT:    mov z24.b, z17.b[2]
+; SVE-NEXT:    zip1 z23.h, z27.h, z26.h
+; SVE-NEXT:    mov z25.b, z19.b[6]
+; SVE-NEXT:    mov z26.b, z19.b[4]
+; SVE-NEXT:    mov z27.b, z19.b[2]
+; SVE-NEXT:    mov z21.b, z0.b[7]
+; SVE-NEXT:    zip1 z7.s, z6.s, z7.s
+; SVE-NEXT:    zip1 z6.s, z22.s, z23.s
+; SVE-NEXT:    mov z22.b, z17.b[6]
+; SVE-NEXT:    mov z23.b, z17.b[4]
+; SVE-NEXT:    zip1 z17.b, z17.b, z24.b
+; SVE-NEXT:    zip1 z19.b, z19.b, z27.b
+; SVE-NEXT:    mov z24.b, z1.b[6]
+; SVE-NEXT:    mov z27.b, z2.b[6]
+; SVE-NEXT:    mov z30.b, z7.b[3]
+; SVE-NEXT:    mov z31.b, z7.b[1]
+; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z23.b, z26.b, z25.b
+; SVE-NEXT:    mov z25.b, z1.b[4]
+; SVE-NEXT:    mov z26.b, z1.b[2]
+; SVE-NEXT:    zip1 z2.b, z2.b, z10.b
+; SVE-NEXT:    mov z28.b, z7.b[7]
+; SVE-NEXT:    mov z29.b, z7.b[5]
+; SVE-NEXT:    mov z8.b, z6.b[7]
+; SVE-NEXT:    mov z11.b, z6.b[5]
+; SVE-NEXT:    zip1 z17.h, z17.h, z22.h
+; SVE-NEXT:    zip1 z19.h, z19.h, z23.h
+; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z1.b, z1.b, z26.b
+; SVE-NEXT:    zip1 z23.b, z9.b, z27.b
+; SVE-NEXT:    zip1 z26.b, z31.b, z30.b
+; SVE-NEXT:    mov z30.b, z20.b[2]
+; SVE-NEXT:    mov z12.b, z6.b[3]
+; SVE-NEXT:    mov z13.b, z6.b[1]
+; SVE-NEXT:    zip1 z17.s, z17.s, z19.s
+; SVE-NEXT:    zip1 z25.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z27.b, z11.b, z8.b
+; SVE-NEXT:    zip1 z1.h, z1.h, z22.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z23.h
+; SVE-NEXT:    mov z22.b, z20.b[6]
+; SVE-NEXT:    mov z23.b, z20.b[4]
+; SVE-NEXT:    zip1 z28.b, z13.b, z12.b
+; SVE-NEXT:    mov z9.b, z3.b[4]
+; SVE-NEXT:    mov z10.b, z3.b[2]
+; SVE-NEXT:    mov z11.b, z18.b[6]
+; SVE-NEXT:    mov z12.b, z18.b[4]
+; SVE-NEXT:    zip1 z19.s, z1.s, z2.s
+; SVE-NEXT:    zip1 z2.b, z20.b, z30.b
+; SVE-NEXT:    mov z20.b, z16.b[6]
+; SVE-NEXT:    zip1 z1.b, z23.b, z22.b
+; SVE-NEXT:    mov z22.b, z16.b[4]
+; SVE-NEXT:    mov z23.b, z16.b[2]
+; SVE-NEXT:    mov z30.b, z3.b[6]
+; SVE-NEXT:    mov z13.b, z18.b[2]
+; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z26.h, z28.h, z27.h
+; SVE-NEXT:    mov z27.b, z17.b[7]
+; SVE-NEXT:    mov z28.b, z17.b[5]
+; SVE-NEXT:    zip1 z20.b, z22.b, z20.b
+; SVE-NEXT:    zip1 z16.b, z16.b, z23.b
+; SVE-NEXT:    mov z31.b, z17.b[3]
+; SVE-NEXT:    mov z8.b, z17.b[1]
+; SVE-NEXT:    mov z14.b, z19.b[7]
+; SVE-NEXT:    mov z22.b, z19.b[5]
+; SVE-NEXT:    mov z23.b, z19.b[3]
+; SVE-NEXT:    zip1 z30.b, z9.b, z30.b
+; SVE-NEXT:    zip1 z9.b, z3.b, z10.b
+; SVE-NEXT:    zip1 z10.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z18.b, z18.b, z13.b
+; SVE-NEXT:    mov z11.b, z19.b[1]
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z2.h, z16.h, z20.h
+; SVE-NEXT:    mov z24.b, z0.b[5]
+; SVE-NEXT:    mov z29.b, z0.b[3]
+; SVE-NEXT:    mov z16.b, z0.b[1]
+; SVE-NEXT:    zip1 z3.s, z26.s, z25.s
+; SVE-NEXT:    zip1 z25.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z26.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z20.h, z9.h, z30.h
+; SVE-NEXT:    zip1 z27.h, z18.h, z10.h
+; SVE-NEXT:    zip1 z22.b, z22.b, z14.b
+; SVE-NEXT:    zip1 z23.b, z11.b, z23.b
+; SVE-NEXT:    zip1 z18.s, z1.s, z2.s
+; SVE-NEXT:    zip1 z1.b, z24.b, z21.b
+; SVE-NEXT:    zip1 z2.b, z16.b, z29.b
+; SVE-NEXT:    zip1 z16.h, z26.h, z25.h
+; SVE-NEXT:    mov z31.b, z5.b[6]
+; SVE-NEXT:    mov z8.b, z5.b[4]
+; SVE-NEXT:    zip1 z20.s, z20.s, z27.s
+; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
+; SVE-NEXT:    mov z9.b, z5.b[2]
+; SVE-NEXT:    mov z23.b, z18.b[7]
+; SVE-NEXT:    mov z24.b, z18.b[5]
+; SVE-NEXT:    mov z25.b, z18.b[3]
+; SVE-NEXT:    mov z26.b, z18.b[1]
+; SVE-NEXT:    mov z10.b, z4.b[6]
+; SVE-NEXT:    mov z11.b, z4.b[4]
+; SVE-NEXT:    mov z27.b, z20.b[7]
+; SVE-NEXT:    mov z28.b, z20.b[5]
+; SVE-NEXT:    mov z29.b, z20.b[3]
+; SVE-NEXT:    mov z30.b, z20.b[1]
+; SVE-NEXT:    zip1 z16.s, z22.s, z16.s
+; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
+; SVE-NEXT:    mov z23.b, z4.b[2]
+; SVE-NEXT:    zip1 z24.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z5.b, z5.b, z9.b
+; SVE-NEXT:    zip1 z25.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z27.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z28.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z26.b, z30.b, z29.b
+; SVE-NEXT:    mov z29.b, z7.b[4]
+; SVE-NEXT:    mov z9.b, z17.b[4]
+; SVE-NEXT:    zip1 z4.b, z4.b, z23.b
+; SVE-NEXT:    mov z23.b, z7.b[6]
+; SVE-NEXT:    zip1 z22.h, z24.h, z22.h
+; SVE-NEXT:    mov z10.b, z17.b[2]
+; SVE-NEXT:    mov z11.b, z19.b[6]
+; SVE-NEXT:    mov z12.b, z19.b[4]
+; SVE-NEXT:    zip1 z24.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z25.h, z5.h, z27.h
+; SVE-NEXT:    mov z5.b, z6.b[6]
+; SVE-NEXT:    zip1 z26.h, z4.h, z28.h
+; SVE-NEXT:    zip1 z23.b, z29.b, z23.b
+; SVE-NEXT:    mov z4.b, z7.b[2]
+; SVE-NEXT:    mov z27.b, z6.b[4]
+; SVE-NEXT:    mov z28.b, z6.b[2]
+; SVE-NEXT:    mov z29.b, z17.b[6]
+; SVE-NEXT:    mov z13.b, z19.b[2]
+; SVE-NEXT:    mov z21.b, z3.b[7]
+; SVE-NEXT:    mov z30.b, z3.b[5]
+; SVE-NEXT:    mov z14.b, z16.b[3]
+; SVE-NEXT:    zip1 z15.b, z7.b, z4.b
+; SVE-NEXT:    mov z7.b, z16.b[1]
+; SVE-NEXT:    zip1 z27.b, z27.b, z5.b
+; SVE-NEXT:    zip1 z28.b, z6.b, z28.b
+; SVE-NEXT:    zip1 z29.b, z9.b, z29.b
+; SVE-NEXT:    zip1 z17.b, z17.b, z10.b
+; SVE-NEXT:    zip1 z9.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z19.b, z19.b, z13.b
+; SVE-NEXT:    mov z31.b, z16.b[7]
+; SVE-NEXT:    mov z8.b, z16.b[5]
+; SVE-NEXT:    zip1 z4.b, z30.b, z21.b
+; SVE-NEXT:    zip1 z6.b, z7.b, z14.b
+; SVE-NEXT:    zip1 z7.s, z24.s, z22.s
+; SVE-NEXT:    zip1 z24.s, z26.s, z25.s
+; SVE-NEXT:    zip1 z21.h, z15.h, z23.h
+; SVE-NEXT:    zip1 z22.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z17.h, z17.h, z29.h
+; SVE-NEXT:    zip1 z23.h, z19.h, z9.h
+; SVE-NEXT:    mov z25.b, z18.b[6]
+; SVE-NEXT:    mov z26.b, z18.b[4]
+; SVE-NEXT:    mov z27.b, z18.b[2]
+; SVE-NEXT:    mov z28.b, z20.b[6]
+; SVE-NEXT:    mov z29.b, z20.b[4]
+; SVE-NEXT:    mov z30.b, z20.b[2]
+; SVE-NEXT:    zip1 z5.b, z8.b, z31.b
+; SVE-NEXT:    mov z31.b, z7.b[7]
+; SVE-NEXT:    mov z8.b, z7.b[5]
+; SVE-NEXT:    zip1 z19.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z23.s, z23.s, z17.s
+; SVE-NEXT:    zip1 z17.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z18.b, z18.b, z27.b
+; SVE-NEXT:    zip1 z21.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z20.b, z20.b, z30.b
+; SVE-NEXT:    mov z9.b, z24.b[7]
+; SVE-NEXT:    mov z22.b, z24.b[5]
+; SVE-NEXT:    mov z25.b, z24.b[3]
+; SVE-NEXT:    mov z26.b, z24.b[1]
+; SVE-NEXT:    mov z27.b, z19.b[7]
+; SVE-NEXT:    mov z28.b, z19.b[5]
+; SVE-NEXT:    mov z29.b, z23.b[7]
+; SVE-NEXT:    mov z30.b, z23.b[5]
+; SVE-NEXT:    zip1 z10.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z11.h, z20.h, z21.h
+; SVE-NEXT:    zip1 z17.b, z8.b, z31.b
+; SVE-NEXT:    mov z31.b, z24.b[6]
+; SVE-NEXT:    mov z8.b, z24.b[4]
+; SVE-NEXT:    zip1 z18.b, z22.b, z9.b
+; SVE-NEXT:    zip1 z20.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z21.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z22.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z26.s, z11.s, z10.s
+; SVE-NEXT:    mov z28.b, z23.b[6]
+; SVE-NEXT:    mov z29.b, z23.b[4]
+; SVE-NEXT:    zip1 z27.b, z8.b, z31.b
+; SVE-NEXT:    mov z30.b, z24.b[2]
+; SVE-NEXT:    mov z31.b, z19.b[6]
+; SVE-NEXT:    mov z8.b, z23.b[2]
+; SVE-NEXT:    mov z12.b, z19.b[4]
+; SVE-NEXT:    mov z13.b, z19.b[2]
+; SVE-NEXT:    mov z25.b, z23.b[3]
+; SVE-NEXT:    mov z9.b, z26.b[6]
+; SVE-NEXT:    mov z10.b, z26.b[4]
+; SVE-NEXT:    mov z11.b, z26.b[2]
+; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
+; SVE-NEXT:    mov z29.b, z23.b[1]
+; SVE-NEXT:    zip1 z23.b, z23.b, z8.b
+; SVE-NEXT:    zip1 z24.b, z24.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z12.b, z31.b
+; SVE-NEXT:    zip1 z31.b, z19.b, z13.b
+; SVE-NEXT:    zip1 z9.b, z10.b, z9.b
+; SVE-NEXT:    mov z12.b, z0.b[6]
+; SVE-NEXT:    zip1 z11.b, z26.b, z11.b
+; SVE-NEXT:    zip1 z25.b, z29.b, z25.b
+; SVE-NEXT:    mov z29.b, z16.b[6]
+; SVE-NEXT:    zip1 z23.h, z23.h, z28.h
+; SVE-NEXT:    mov z28.b, z0.b[2]
+; SVE-NEXT:    zip1 z24.h, z24.h, z27.h
+; SVE-NEXT:    zip1 z30.h, z31.h, z30.h
+; SVE-NEXT:    mov z31.b, z16.b[4]
+; SVE-NEXT:    mov z13.b, z0.b[4]
+; SVE-NEXT:    zip1 z9.h, z11.h, z9.h
+; SVE-NEXT:    mov z8.b, z26.b[7]
+; SVE-NEXT:    mov z10.b, z26.b[5]
+; SVE-NEXT:    zip1 z0.b, z0.b, z28.b
+; SVE-NEXT:    mov z11.b, z3.b[6]
+; SVE-NEXT:    mov z27.b, z3.b[4]
+; SVE-NEXT:    zip1 z24.s, z30.s, z24.s
+; SVE-NEXT:    zip1 z28.b, z31.b, z29.b
+; SVE-NEXT:    mov z29.b, z16.b[2]
+; SVE-NEXT:    zip1 z23.s, z9.s, z23.s
+; SVE-NEXT:    mov z30.b, z7.b[6]
+; SVE-NEXT:    mov z31.b, z7.b[4]
+; SVE-NEXT:    mov z9.b, z7.b[2]
+; SVE-NEXT:    zip1 z8.b, z10.b, z8.b
+; SVE-NEXT:    zip1 z10.b, z13.b, z12.b
+; SVE-NEXT:    str d24, [x2], #8
+; SVE-NEXT:    mov z24.b, z3.b[2]
+; SVE-NEXT:    str d23, [x1], #8
+; SVE-NEXT:    zip1 z16.b, z16.b, z29.b
+; SVE-NEXT:    mov z29.b, z26.b[3]
+; SVE-NEXT:    mov z26.b, z26.b[1]
+; SVE-NEXT:    zip1 z27.b, z27.b, z11.b
+; SVE-NEXT:    mov z23.b, z19.b[3]
+; SVE-NEXT:    mov z19.b, z19.b[1]
+; SVE-NEXT:    zip1 z30.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z31.b, z7.b, z9.b
+; SVE-NEXT:    mov z9.b, z7.b[3]
+; SVE-NEXT:    mov z7.b, z7.b[1]
+; SVE-NEXT:    zip1 z24.b, z3.b, z24.b
+; SVE-NEXT:    zip1 z26.b, z26.b, z29.b
+; SVE-NEXT:    mov z29.b, z3.b[3]
+; SVE-NEXT:    mov z3.b, z3.b[1]
+; SVE-NEXT:    zip1 z19.b, z19.b, z23.b
+; SVE-NEXT:    zip1 z0.h, z0.h, z10.h
+; SVE-NEXT:    zip1 z7.b, z7.b, z9.b
+; SVE-NEXT:    zip1 z16.h, z16.h, z28.h
+; SVE-NEXT:    zip1 z23.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z24.h, z24.h, z27.h
+; SVE-NEXT:    zip1 z22.h, z25.h, z22.h
+; SVE-NEXT:    zip1 z25.h, z26.h, z8.h
+; SVE-NEXT:    zip1 z3.b, z3.b, z29.b
+; SVE-NEXT:    zip1 z18.h, z20.h, z18.h
+; SVE-NEXT:    zip1 z19.h, z19.h, z21.h
+; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
+; SVE-NEXT:    zip1 z6.h, z7.h, z17.h
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z0.s, z24.s, z0.s
+; SVE-NEXT:    zip1 z16.s, z23.s, z16.s
+; SVE-NEXT:    zip1 z2.h, z3.h, z4.h
+; SVE-NEXT:    zip1 z3.s, z25.s, z22.s
+; SVE-NEXT:    zip1 z4.s, z19.s, z18.s
+; SVE-NEXT:    str d0, [x4], #8
+; SVE-NEXT:    zip1 z0.s, z6.s, z5.s
+; SVE-NEXT:    str d16, [x3], #8
+; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
+; SVE-NEXT:    str d3, [x5], #8
+; SVE-NEXT:    str d4, [x6], #8
+; SVE-NEXT:    str d0, [x7], #8
+; SVE-NEXT:    str d1, [x8], #8
+; SVE-NEXT:    b.ne .LBB24_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
+; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
+; SVE-NEXT:    ldp d13, d12, [sp, #16] // 16-byte Folded Reload
+; SVE-NEXT:    ldp d15, d14, [sp], #64 // 16-byte Folded Reload
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 7
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = shl nuw i64 %index, 3
+  %2 = getelementptr inbounds i8, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i8, ptr %plane0, i64 %index
+  %wide.vec = load <64 x i8>, ptr %2, align 8
+  %parts.lv = call { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } @llvm.vector.deinterleave8.v64i8(<64 x i8> %wide.vec)
+  %strided.vec = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 0
+  %strided.vec1 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 1
+  %strided.vec2 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 2
+  %strided.vec3 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 3
+  %strided.vec4 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 4
+  %strided.vec5 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 5
+  %strided.vec6 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 6
+  %strided.vec7 = extractvalue { <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8>, <8 x i8> } %parts.lv, 7
+  store <8 x i8> %strided.vec, ptr %3, align 8
+  %4 = getelementptr inbounds i8, ptr %plane1, i64 %index
+  store <8 x i8> %strided.vec1, ptr %4, align 8
+  %5 = getelementptr inbounds i8, ptr %plane2, i64 %index
+  store <8 x i8> %strided.vec2, ptr %5, align 8
+  %6 = getelementptr inbounds i8, ptr %plane3, i64 %index
+  store <8 x i8> %strided.vec3, ptr %6, align 8
+  %7 = getelementptr inbounds i8, ptr %plane4, i64 %index
+  store <8 x i8> %strided.vec4, ptr %7, align 8
+  %8 = getelementptr inbounds i8, ptr %plane5, i64 %index
+  store <8 x i8> %strided.vec5, ptr %8, align 8
+  %9 = getelementptr inbounds i8, ptr %plane6, i64 %index
+  store <8 x i8> %strided.vec6, ptr %9, align 8
+  %10 = getelementptr inbounds i8, ptr %plane7, i64 %index
+  store <8 x i8> %strided.vec7, ptr %10, align 8
+  %index.next = add nuw i64 %index, 8
+  %11 = icmp eq i64 %index.next, %n.vec
+  br i1 %11, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
+define void @deinterleave_f8_v64_i16_intrinsic(ptr noalias align 8 %packed, ptr noalias align 8 %plane0, ptr noalias align 8 %plane1, ptr noalias align 8 %plane2, ptr noalias align 8 %plane3, ptr noalias align 8 %plane4, ptr noalias align 8 %plane5, ptr noalias align 8 %plane6, ptr noalias align 8 %plane7, i64 %n) #0 {
+; NEON-LABEL: deinterleave_f8_v64_i16_intrinsic:
+; NEON:       // %bb.0: // %vector.ph
+; NEON-NEXT:    adrp x9, .LCPI25_0
+; NEON-NEXT:    ldp x8, x10, [sp]
+; NEON-NEXT:    ldr q0, [x9, :lo12:.LCPI25_0]
+; NEON-NEXT:    adrp x9, .LCPI25_1
+; NEON-NEXT:    adrp x11, .LCPI25_2
+; NEON-NEXT:    adrp x12, .LCPI25_3
+; NEON-NEXT:    ldr q1, [x9, :lo12:.LCPI25_1]
+; NEON-NEXT:    ldr q2, [x11, :lo12:.LCPI25_2]
+; NEON-NEXT:    ldr q3, [x12, :lo12:.LCPI25_3]
+; NEON-NEXT:    and x9, x10, #0xfffffffffffffffc
+; NEON-NEXT:  .LBB25_1: // %vector.body
+; NEON-NEXT:    // =>This Inner Loop Header: Depth=1
+; NEON-NEXT:    ldp q6, q7, [x0, #32]
+; NEON-NEXT:    subs x9, x9, #4
+; NEON-NEXT:    ldp q4, q5, [x0], #64
+; NEON-NEXT:    tbl v16.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v3.16b
+; NEON-NEXT:    tbl v17.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v2.16b
+; NEON-NEXT:    tbl v18.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v1.16b
+; NEON-NEXT:    tbl v4.16b, { v4.16b, v5.16b, v6.16b, v7.16b }, v0.16b
+; NEON-NEXT:    mov d5, v16.d[1]
+; NEON-NEXT:    str d16, [x1], #8
+; NEON-NEXT:    mov d6, v17.d[1]
+; NEON-NEXT:    mov d7, v18.d[1]
+; NEON-NEXT:    mov d16, v4.d[1]
+; NEON-NEXT:    str d17, [x3], #8
+; NEON-NEXT:    str d18, [x5], #8
+; NEON-NEXT:    str d4, [x7], #8
+; NEON-NEXT:    str d5, [x2], #8
+; NEON-NEXT:    str d6, [x4], #8
+; NEON-NEXT:    str d7, [x6], #8
+; NEON-NEXT:    str d16, [x8], #8
+; NEON-NEXT:    b.ne .LBB25_1
+; NEON-NEXT:  // %bb.2: // %exit
+; NEON-NEXT:    ret
+;
+; SVE-LABEL: deinterleave_f8_v64_i16_intrinsic:
+; SVE:       // %bb.0: // %vector.ph
+; SVE-NEXT:    ldp x8, x9, [sp]
+; SVE-NEXT:    and x9, x9, #0xfffffffffffffffc
+; SVE-NEXT:  .LBB25_1: // %vector.body
+; SVE-NEXT:    // =>This Inner Loop Header: Depth=1
+; SVE-NEXT:    ldp q1, q0, [x0, #32]
+; SVE-NEXT:    subs x9, x9, #4
+; SVE-NEXT:    ldp q21, q16, [x0]
+; SVE-NEXT:    add x0, x0, #64
+; SVE-NEXT:    movprfx z2, z0
+; SVE-NEXT:    ext z2.b, z2.b, z0.b, #8
+; SVE-NEXT:    movprfx z3, z1
+; SVE-NEXT:    ext z3.b, z3.b, z1.b, #8
+; SVE-NEXT:    mov z4.h, z0.h[3]
+; SVE-NEXT:    mov z5.h, z0.h[1]
+; SVE-NEXT:    mov z6.h, z1.h[3]
+; SVE-NEXT:    mov z7.h, z1.h[1]
+; SVE-NEXT:    mov z22.h, z16.h[3]
+; SVE-NEXT:    mov z23.h, z16.h[1]
+; SVE-NEXT:    movprfx z24, z16
+; SVE-NEXT:    ext z24.b, z24.b, z16.b, #8
+; SVE-NEXT:    mov z17.h, z2.h[3]
+; SVE-NEXT:    mov z18.h, z2.h[1]
+; SVE-NEXT:    mov z19.h, z3.h[3]
+; SVE-NEXT:    mov z20.h, z3.h[1]
+; SVE-NEXT:    zip1 z4.h, z5.h, z4.h
+; SVE-NEXT:    zip1 z5.h, z7.h, z6.h
+; SVE-NEXT:    mov z26.h, z1.h[2]
+; SVE-NEXT:    mov z27.h, z3.h[2]
+; SVE-NEXT:    mov z28.h, z21.h[2]
+; SVE-NEXT:    zip1 z6.h, z18.h, z17.h
+; SVE-NEXT:    movprfx z17, z21
+; SVE-NEXT:    ext z17.b, z17.b, z21.b, #8
+; SVE-NEXT:    mov z18.h, z0.h[2]
+; SVE-NEXT:    zip1 z7.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z23.h, z22.h
+; SVE-NEXT:    mov z22.h, z2.h[2]
+; SVE-NEXT:    mov z20.h, z24.h[3]
+; SVE-NEXT:    mov z23.h, z21.h[1]
+; SVE-NEXT:    zip1 z1.h, z1.h, z26.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z18.h
+; SVE-NEXT:    mov z18.h, z16.h[2]
+; SVE-NEXT:    mov z29.h, z17.h[2]
+; SVE-NEXT:    zip1 z2.h, z2.h, z22.h
+; SVE-NEXT:    mov z22.h, z24.h[2]
+; SVE-NEXT:    zip1 z4.s, z4.s, z6.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z7.s
+; SVE-NEXT:    mov z6.h, z24.h[1]
+; SVE-NEXT:    mov z7.h, z21.h[3]
+; SVE-NEXT:    mov z25.h, z17.h[3]
+; SVE-NEXT:    mov z26.h, z17.h[1]
+; SVE-NEXT:    zip1 z3.h, z3.h, z27.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z18.h
+; SVE-NEXT:    zip1 z22.h, z24.h, z22.h
+; SVE-NEXT:    zip1 z21.h, z21.h, z28.h
+; SVE-NEXT:    zip1 z17.h, z17.h, z29.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z20.h
+; SVE-NEXT:    zip1 z7.h, z23.h, z7.h
+; SVE-NEXT:    zip1 z20.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z3.s
+; SVE-NEXT:    zip1 z2.s, z16.s, z22.s
+; SVE-NEXT:    mov z16.h, z5.h[3]
+; SVE-NEXT:    mov z27.h, z4.h[3]
+; SVE-NEXT:    zip1 z3.s, z21.s, z17.s
+; SVE-NEXT:    zip1 z6.s, z19.s, z6.s
+; SVE-NEXT:    mov z17.h, z5.h[1]
+; SVE-NEXT:    zip1 z7.s, z7.s, z20.s
+; SVE-NEXT:    mov z19.h, z4.h[2]
+; SVE-NEXT:    mov z20.h, z0.h[2]
+; SVE-NEXT:    mov z21.h, z1.h[2]
+; SVE-NEXT:    mov z22.h, z2.h[2]
+; SVE-NEXT:    mov z18.h, z4.h[1]
+; SVE-NEXT:    mov z23.h, z3.h[2]
+; SVE-NEXT:    mov z24.h, z5.h[2]
+; SVE-NEXT:    mov z25.h, z6.h[2]
+; SVE-NEXT:    mov z26.h, z7.h[2]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z19.h
+; SVE-NEXT:    zip1 z17.h, z0.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z1.h, z21.h
+; SVE-NEXT:    zip1 z20.h, z2.h, z22.h
+; SVE-NEXT:    zip1 z21.h, z3.h, z23.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z24.h
+; SVE-NEXT:    zip1 z22.h, z6.h, z25.h
+; SVE-NEXT:    zip1 z23.h, z7.h, z26.h
+; SVE-NEXT:    mov z25.h, z0.h[3]
+; SVE-NEXT:    mov z0.h, z0.h[1]
+; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
+; SVE-NEXT:    mov z26.h, z1.h[3]
+; SVE-NEXT:    mov z1.h, z1.h[1]
+; SVE-NEXT:    zip1 z19.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
+; SVE-NEXT:    zip1 z18.h, z18.h, z27.h
+; SVE-NEXT:    zip1 z5.s, z23.s, z22.s
+; SVE-NEXT:    mov z24.h, z6.h[3]
+; SVE-NEXT:    mov z6.h, z6.h[1]
+; SVE-NEXT:    mov z21.h, z17.h[2]
+; SVE-NEXT:    mov z20.h, z7.h[3]
+; SVE-NEXT:    mov z7.h, z7.h[1]
+; SVE-NEXT:    mov z22.h, z19.h[2]
+; SVE-NEXT:    zip1 z0.h, z0.h, z25.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z26.h
+; SVE-NEXT:    mov z26.h, z2.h[3]
+; SVE-NEXT:    mov z2.h, z2.h[1]
+; SVE-NEXT:    mov z27.h, z3.h[3]
+; SVE-NEXT:    mov z3.h, z3.h[1]
+; SVE-NEXT:    zip1 z21.h, z17.h, z21.h
+; SVE-NEXT:    mov z23.h, z4.h[2]
+; SVE-NEXT:    zip1 z22.h, z19.h, z22.h
+; SVE-NEXT:    mov z25.h, z5.h[2]
+; SVE-NEXT:    zip1 z16.s, z16.s, z18.s
+; SVE-NEXT:    zip1 z6.h, z6.h, z24.h
+; SVE-NEXT:    zip1 z7.h, z7.h, z20.h
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z1.h, z2.h, z26.h
+; SVE-NEXT:    zip1 z2.h, z3.h, z27.h
+; SVE-NEXT:    zip1 z18.h, z4.h, z23.h
+; SVE-NEXT:    zip1 z3.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z23.h, z5.h, z25.h
+; SVE-NEXT:    mov z22.h, z16.h[2]
+; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
+; SVE-NEXT:    mov z20.h, z16.h[3]
+; SVE-NEXT:    mov z21.h, z16.h[1]
+; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
+; SVE-NEXT:    mov z2.h, z17.h[3]
+; SVE-NEXT:    mov z7.h, z0.h[3]
+; SVE-NEXT:    str d3, [x1], #8
+; SVE-NEXT:    mov z3.h, z17.h[1]
+; SVE-NEXT:    zip1 z18.s, z23.s, z18.s
+; SVE-NEXT:    mov z23.h, z0.h[2]
+; SVE-NEXT:    zip1 z16.h, z16.h, z22.h
+; SVE-NEXT:    mov z24.h, z1.h[2]
+; SVE-NEXT:    mov z22.h, z19.h[3]
+; SVE-NEXT:    mov z19.h, z19.h[1]
+; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
+; SVE-NEXT:    mov z3.h, z6.h[2]
+; SVE-NEXT:    mov z17.h, z0.h[1]
+; SVE-NEXT:    str d18, [x2], #8
+; SVE-NEXT:    mov z18.h, z4.h[3]
+; SVE-NEXT:    mov z4.h, z4.h[1]
+; SVE-NEXT:    mov z25.h, z5.h[3]
+; SVE-NEXT:    mov z5.h, z5.h[1]
+; SVE-NEXT:    zip1 z0.h, z0.h, z23.h
+; SVE-NEXT:    zip1 z23.h, z1.h, z24.h
+; SVE-NEXT:    mov z24.h, z1.h[3]
+; SVE-NEXT:    mov z1.h, z1.h[1]
+; SVE-NEXT:    zip1 z3.h, z6.h, z3.h
+; SVE-NEXT:    zip1 z19.h, z19.h, z22.h
+; SVE-NEXT:    mov z22.h, z6.h[3]
+; SVE-NEXT:    mov z6.h, z6.h[1]
+; SVE-NEXT:    zip1 z4.h, z4.h, z18.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z25.h
+; SVE-NEXT:    zip1 z0.s, z23.s, z0.s
+; SVE-NEXT:    zip1 z7.h, z17.h, z7.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z24.h
+; SVE-NEXT:    zip1 z3.s, z3.s, z16.s
+; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z22.h
+; SVE-NEXT:    zip1 z2.s, z19.s, z2.s
+; SVE-NEXT:    str d0, [x3], #8
+; SVE-NEXT:    zip1 z0.s, z5.s, z4.s
+; SVE-NEXT:    str d3, [x4], #8
+; SVE-NEXT:    zip1 z1.s, z1.s, z7.s
+; SVE-NEXT:    str d2, [x5], #8
+; SVE-NEXT:    zip1 z2.s, z6.s, z16.s
+; SVE-NEXT:    str d0, [x6], #8
+; SVE-NEXT:    str d1, [x7], #8
+; SVE-NEXT:    str d2, [x8], #8
+; SVE-NEXT:    b.ne .LBB25_1
+; SVE-NEXT:  // %bb.2: // %exit
+; SVE-NEXT:    ret
+vector.ph:
+  %0 = and i64 %n, 3
+  %n.vec = sub i64 %n, %0
+  br label %vector.body
+
+vector.body:
+  %index = phi i64 [ 0, %vector.ph ], [ %index.next, %vector.body ]
+  %1 = shl nuw i64 %index, 3
+  %2 = getelementptr inbounds i16, ptr %packed, i64 %1
+  %3 = getelementptr inbounds i16, ptr %plane0, i64 %index
+  %wide.vec = load <32 x i16>, ptr %2, align 8
+  %parts.lv = call { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } @llvm.vector.deinterleave8.v32i16(<32 x i16> %wide.vec)
+  %strided.vec = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 0
+  %strided.vec1 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 1
+  %strided.vec2 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 2
+  %strided.vec3 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 3
+  %strided.vec4 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 4
+  %strided.vec5 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 5
+  %strided.vec6 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 6
+  %strided.vec7 = extractvalue { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } %parts.lv, 7
+  store <4 x i16> %strided.vec, ptr %3, align 8
+  %4 = getelementptr inbounds i16, ptr %plane1, i64 %index
+  store <4 x i16> %strided.vec1, ptr %4, align 8
+  %5 = getelementptr inbounds i16, ptr %plane2, i64 %index
+  store <4 x i16> %strided.vec2, ptr %5, align 8
+  %6 = getelementptr inbounds i16, ptr %plane3, i64 %index
+  store <4 x i16> %strided.vec3, ptr %6, align 8
+  %7 = getelementptr inbounds i16, ptr %plane4, i64 %index
+  store <4 x i16> %strided.vec4, ptr %7, align 8
+  %8 = getelementptr inbounds i16, ptr %plane5, i64 %index
+  store <4 x i16> %strided.vec5, ptr %8, align 8
+  %9 = getelementptr inbounds i16, ptr %plane6, i64 %index
+  store <4 x i16> %strided.vec6, ptr %9, align 8
+  %10 = getelementptr inbounds i16, ptr %plane7, i64 %index
+  store <4 x i16> %strided.vec7, ptr %10, align 8
+  %index.next = add nuw i64 %index, 4
+  %11 = icmp eq i64 %index.next, %n.vec
+  br i1 %11, label %exit, label %vector.body
+
+exit:
+  ret void
+}
+
 define void @deinterleave_intrinsic_64_i8(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_i8:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ldp q1, q0, [x0, #32]
-; NEON-NEXT:    ldp q2, q3, [x0]
-; NEON-NEXT:    uzp2 v4.16b, v0.16b, v0.16b
-; NEON-NEXT:    uzp2 v5.16b, v1.16b, v0.16b
-; NEON-NEXT:    uzp1 v6.16b, v1.16b, v0.16b
-; NEON-NEXT:    uzp1 v7.16b, v2.16b, v3.16b
-; NEON-NEXT:    uzp2 v16.16b, v3.16b, v0.16b
-; NEON-NEXT:    uzp2 v17.16b, v2.16b, v0.16b
-; NEON-NEXT:    xtn v0.8b, v0.8h
-; NEON-NEXT:    xtn v1.8b, v1.8h
-; NEON-NEXT:    xtn v3.8b, v3.8h
-; NEON-NEXT:    xtn v2.8b, v2.8h
-; NEON-NEXT:    uzp1 v19.8b, v5.8b, v4.8b
-; NEON-NEXT:    uzp1 v18.16b, v7.16b, v6.16b
-; NEON-NEXT:    uzp1 v20.8b, v17.8b, v16.8b
-; NEON-NEXT:    uzp2 v0.8b, v1.8b, v0.8b
-; NEON-NEXT:    uzp2 v1.8b, v2.8b, v3.8b
-; NEON-NEXT:    uzp2 v2.8b, v5.8b, v4.8b
-; NEON-NEXT:    uzp2 v3.8b, v17.8b, v16.8b
-; NEON-NEXT:    xtn v4.8b, v6.8h
-; NEON-NEXT:    xtn v5.8b, v7.8h
-; NEON-NEXT:    xtn v6.8b, v18.8h
-; NEON-NEXT:    uzp1 v7.8b, v20.8b, v19.8b
-; NEON-NEXT:    uzp1 v16.8b, v1.8b, v0.8b
-; NEON-NEXT:    uzp1 v17.8b, v3.8b, v2.8b
-; NEON-NEXT:    uzp2 v0.8b, v1.8b, v0.8b
-; NEON-NEXT:    uzp2 v4.8b, v5.8b, v4.8b
-; NEON-NEXT:    uzp2 v5.8b, v20.8b, v19.8b
-; NEON-NEXT:    uzp2 v1.8b, v3.8b, v2.8b
-; NEON-NEXT:    stp d6, d7, [x1]
-; NEON-NEXT:    stp d16, d17, [x1, #16]
-; NEON-NEXT:    stp d4, d5, [x1, #32]
-; NEON-NEXT:    stp d0, d1, [x1, #48]
+; NEON-NEXT:    adrp x8, .LCPI26_3
+; NEON-NEXT:    ldp q2, q3, [x0, #32]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI26_3]
+; NEON-NEXT:    adrp x8, .LCPI26_2
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI26_2]
+; NEON-NEXT:    adrp x8, .LCPI26_1
+; NEON-NEXT:    ldp q0, q1, [x0]
+; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI26_1]
+; NEON-NEXT:    adrp x8, .LCPI26_0
+; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI26_0]
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v4.16b
+; NEON-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
+; NEON-NEXT:    stp q4, q5, [x1]
+; NEON-NEXT:    stp q6, q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_i8:
@@ -6518,362 +7743,359 @@ define void @deinterleave_intrinsic_64_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q4, q0, [x0, #32]
-; SVE-NEXT:    movprfx z5, z0
-; SVE-NEXT:    ext z5.b, z5.b, z0.b, #8
-; SVE-NEXT:    mov z1.b, z0.b[7]
-; SVE-NEXT:    mov z2.b, z0.b[5]
-; SVE-NEXT:    mov z3.b, z0.b[3]
-; SVE-NEXT:    mov z6.b, z0.b[1]
-; SVE-NEXT:    movprfx z18, z4
-; SVE-NEXT:    ext z18.b, z18.b, z4.b, #8
-; SVE-NEXT:    mov z7.b, z4.b[7]
-; SVE-NEXT:    mov z21.b, z4.b[5]
-; SVE-NEXT:    mov z22.b, z4.b[3]
-; SVE-NEXT:    mov z16.b, z5.b[7]
-; SVE-NEXT:    mov z17.b, z5.b[5]
-; SVE-NEXT:    mov z19.b, z5.b[3]
-; SVE-NEXT:    mov z20.b, z5.b[1]
-; SVE-NEXT:    mov z23.b, z4.b[1]
-; SVE-NEXT:    zip1 z1.b, z2.b, z1.b
-; SVE-NEXT:    zip1 z3.b, z6.b, z3.b
-; SVE-NEXT:    mov z6.b, z18.b[7]
-; SVE-NEXT:    mov z24.b, z18.b[5]
-; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
-; SVE-NEXT:    ldr q2, [x0, #16]
-; SVE-NEXT:    zip1 z7.b, z21.b, z7.b
-; SVE-NEXT:    zip1 z17.b, z20.b, z19.b
-; SVE-NEXT:    mov z19.b, z18.b[3]
-; SVE-NEXT:    mov z20.b, z18.b[1]
+; SVE-NEXT:    ldp q2, q18, [x0, #32]
+; SVE-NEXT:    movprfx z6, z18
+; SVE-NEXT:    ext z6.b, z6.b, z18.b, #8
+; SVE-NEXT:    mov z0.b, z18.b[7]
+; SVE-NEXT:    mov z1.b, z18.b[5]
+; SVE-NEXT:    mov z3.b, z18.b[3]
+; SVE-NEXT:    mov z4.b, z18.b[1]
+; SVE-NEXT:    movprfx z19, z2
+; SVE-NEXT:    ext z19.b, z19.b, z2.b, #8
+; SVE-NEXT:    mov z5.b, z2.b[7]
+; SVE-NEXT:    mov z21.b, z2.b[5]
+; SVE-NEXT:    mov z22.b, z2.b[3]
+; SVE-NEXT:    mov z7.b, z6.b[7]
+; SVE-NEXT:    mov z16.b, z6.b[5]
+; SVE-NEXT:    mov z17.b, z6.b[3]
+; SVE-NEXT:    mov z20.b, z6.b[1]
+; SVE-NEXT:    mov z23.b, z2.b[1]
+; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
+; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
+; SVE-NEXT:    mov z4.b, z19.b[7]
+; SVE-NEXT:    mov z24.b, z19.b[5]
+; SVE-NEXT:    zip1 z7.b, z16.b, z7.b
+; SVE-NEXT:    ldr q1, [x0, #16]
+; SVE-NEXT:    zip1 z5.b, z21.b, z5.b
+; SVE-NEXT:    zip1 z16.b, z20.b, z17.b
+; SVE-NEXT:    mov z17.b, z19.b[3]
+; SVE-NEXT:    mov z20.b, z19.b[1]
 ; SVE-NEXT:    zip1 z21.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z1.h, z3.h, z1.h
-; SVE-NEXT:    mov z22.b, z2.b[5]
+; SVE-NEXT:    zip1 z0.h, z3.h, z0.h
+; SVE-NEXT:    mov z22.b, z1.b[5]
 ; SVE-NEXT:    ldr q3, [x0]
-; SVE-NEXT:    mov z10.b, z4.b[6]
-; SVE-NEXT:    mov z11.b, z4.b[4]
-; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z17.b, z24.b, z6.b
-; SVE-NEXT:    movprfx z6, z2
-; SVE-NEXT:    ext z6.b, z6.b, z2.b, #8
-; SVE-NEXT:    zip1 z19.b, z20.b, z19.b
-; SVE-NEXT:    mov z20.b, z2.b[7]
-; SVE-NEXT:    zip1 z7.h, z21.h, z7.h
-; SVE-NEXT:    movprfx z21, z3
-; SVE-NEXT:    ext z21.b, z21.b, z3.b, #8
+; SVE-NEXT:    mov z10.b, z2.b[6]
+; SVE-NEXT:    mov z11.b, z2.b[4]
+; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z16.b, z24.b, z4.b
+; SVE-NEXT:    movprfx z4, z1
+; SVE-NEXT:    ext z4.b, z4.b, z1.b, #8
+; SVE-NEXT:    zip1 z17.b, z20.b, z17.b
+; SVE-NEXT:    mov z20.b, z1.b[7]
 ; SVE-NEXT:    mov z26.b, z3.b[7]
 ; SVE-NEXT:    mov z27.b, z3.b[5]
-; SVE-NEXT:    zip1 z1.s, z1.s, z16.s
-; SVE-NEXT:    mov z23.b, z6.b[5]
-; SVE-NEXT:    mov z24.b, z6.b[3]
-; SVE-NEXT:    zip1 z16.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z19.b, z22.b, z20.b
-; SVE-NEXT:    mov z17.b, z2.b[3]
-; SVE-NEXT:    mov z20.b, z2.b[1]
-; SVE-NEXT:    mov z22.b, z6.b[7]
-; SVE-NEXT:    mov z25.b, z6.b[1]
 ; SVE-NEXT:    mov z28.b, z3.b[3]
 ; SVE-NEXT:    mov z29.b, z3.b[1]
-; SVE-NEXT:    mov z30.b, z21.b[7]
-; SVE-NEXT:    mov z31.b, z21.b[5]
-; SVE-NEXT:    mov z8.b, z21.b[3]
-; SVE-NEXT:    mov z9.b, z21.b[1]
-; SVE-NEXT:    zip1 z20.b, z20.b, z17.b
-; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z23.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z17.s, z7.s, z16.s
-; SVE-NEXT:    zip1 z7.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z16.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z0.s, z0.s, z7.s
+; SVE-NEXT:    zip1 z7.h, z21.h, z5.h
+; SVE-NEXT:    movprfx z5, z3
+; SVE-NEXT:    ext z5.b, z5.b, z3.b, #8
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.b, z22.b, z20.b
+; SVE-NEXT:    mov z20.b, z1.b[3]
+; SVE-NEXT:    mov z21.b, z1.b[1]
+; SVE-NEXT:    mov z22.b, z4.b[7]
+; SVE-NEXT:    mov z23.b, z4.b[5]
+; SVE-NEXT:    mov z24.b, z4.b[3]
+; SVE-NEXT:    mov z25.b, z4.b[1]
+; SVE-NEXT:    mov z30.b, z5.b[7]
+; SVE-NEXT:    mov z31.b, z5.b[5]
+; SVE-NEXT:    mov z8.b, z5.b[3]
+; SVE-NEXT:    mov z9.b, z5.b[1]
+; SVE-NEXT:    zip1 z20.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z21.b, z23.b, z22.b
+; SVE-NEXT:    mov z23.b, z0.b[7]
+; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z7.s, z7.s, z16.s
+; SVE-NEXT:    zip1 z16.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
+; SVE-NEXT:    mov z27.b, z0.b[5]
 ; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z17.h, z20.h, z17.h
 ; SVE-NEXT:    zip1 z26.b, z9.b, z8.b
-; SVE-NEXT:    mov z24.b, z1.b[7]
-; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z20.h, z23.h, z22.h
-; SVE-NEXT:    mov z22.b, z1.b[3]
-; SVE-NEXT:    mov z23.b, z1.b[1]
-; SVE-NEXT:    zip1 z16.h, z16.h, z7.h
-; SVE-NEXT:    mov z27.b, z1.b[5]
-; SVE-NEXT:    mov z28.b, z17.b[7]
-; SVE-NEXT:    mov z29.b, z17.b[5]
-; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
-; SVE-NEXT:    zip1 z7.s, z19.s, z20.s
-; SVE-NEXT:    mov z26.b, z17.b[3]
-; SVE-NEXT:    mov z30.b, z17.b[1]
-; SVE-NEXT:    zip1 z20.b, z23.b, z22.b
-; SVE-NEXT:    mov z22.b, z0.b[6]
-; SVE-NEXT:    mov z23.b, z0.b[4]
-; SVE-NEXT:    mov z31.b, z5.b[6]
-; SVE-NEXT:    mov z8.b, z5.b[4]
-; SVE-NEXT:    mov z9.b, z5.b[2]
-; SVE-NEXT:    mov z12.b, z4.b[2]
-; SVE-NEXT:    mov z13.b, z18.b[6]
-; SVE-NEXT:    mov z14.b, z18.b[4]
-; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
-; SVE-NEXT:    mov z23.b, z0.b[2]
-; SVE-NEXT:    mov z15.b, z18.b[2]
-; SVE-NEXT:    zip1 z19.b, z27.b, z24.b
-; SVE-NEXT:    zip1 z16.s, z16.s, z25.s
-; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z25.b, z30.b, z26.b
-; SVE-NEXT:    zip1 z5.b, z5.b, z9.b
-; SVE-NEXT:    zip1 z9.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z0.b, z0.b, z23.b
-; SVE-NEXT:    zip1 z23.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z4.b, z4.b, z12.b
-; SVE-NEXT:    zip1 z10.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z18.b, z18.b, z15.b
-; SVE-NEXT:    mov z26.b, z7.b[7]
-; SVE-NEXT:    mov z27.b, z7.b[5]
-; SVE-NEXT:    mov z28.b, z7.b[3]
-; SVE-NEXT:    mov z29.b, z7.b[1]
-; SVE-NEXT:    mov z30.b, z16.b[7]
-; SVE-NEXT:    mov z31.b, z16.b[5]
-; SVE-NEXT:    mov z8.b, z16.b[3]
-; SVE-NEXT:    mov z11.b, z16.b[1]
-; SVE-NEXT:    zip1 z0.h, z0.h, z22.h
-; SVE-NEXT:    zip1 z5.h, z5.h, z23.h
-; SVE-NEXT:    zip1 z20.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z4.h, z4.h, z9.h
-; SVE-NEXT:    zip1 z18.h, z18.h, z10.h
-; SVE-NEXT:    zip1 z23.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z26.b, z11.b, z8.b
-; SVE-NEXT:    zip1 z19.s, z0.s, z5.s
-; SVE-NEXT:    zip1 z0.s, z22.s, z20.s
-; SVE-NEXT:    mov z28.b, z2.b[6]
-; SVE-NEXT:    mov z29.b, z2.b[4]
-; SVE-NEXT:    zip1 z20.s, z4.s, z18.s
-; SVE-NEXT:    mov z30.b, z2.b[2]
 ; SVE-NEXT:    mov z31.b, z6.b[6]
+; SVE-NEXT:    zip1 z20.h, z22.h, z21.h
+; SVE-NEXT:    mov z21.b, z0.b[3]
+; SVE-NEXT:    mov z22.b, z0.b[1]
+; SVE-NEXT:    zip1 z24.h, z24.h, z16.h
+; SVE-NEXT:    mov z28.b, z7.b[7]
+; SVE-NEXT:    mov z29.b, z7.b[5]
+; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
+; SVE-NEXT:    mov z26.b, z7.b[3]
+; SVE-NEXT:    mov z30.b, z7.b[1]
+; SVE-NEXT:    zip1 z16.s, z17.s, z20.s
+; SVE-NEXT:    zip1 z20.b, z27.b, z23.b
+; SVE-NEXT:    zip1 z21.b, z22.b, z21.b
+; SVE-NEXT:    mov z22.b, z18.b[6]
+; SVE-NEXT:    mov z23.b, z18.b[4]
 ; SVE-NEXT:    mov z8.b, z6.b[4]
 ; SVE-NEXT:    mov z9.b, z6.b[2]
+; SVE-NEXT:    mov z12.b, z2.b[2]
+; SVE-NEXT:    mov z13.b, z19.b[6]
+; SVE-NEXT:    mov z14.b, z19.b[4]
+; SVE-NEXT:    mov z15.b, z19.b[2]
+; SVE-NEXT:    zip1 z17.s, z24.s, z25.s
+; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
+; SVE-NEXT:    mov z23.b, z18.b[2]
+; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z25.b, z30.b, z26.b
+; SVE-NEXT:    zip1 z6.b, z6.b, z9.b
+; SVE-NEXT:    zip1 z9.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z2.b, z2.b, z12.b
+; SVE-NEXT:    zip1 z10.b, z14.b, z13.b
+; SVE-NEXT:    zip1 z19.b, z19.b, z15.b
+; SVE-NEXT:    zip1 z18.b, z18.b, z23.b
+; SVE-NEXT:    zip1 z23.b, z8.b, z31.b
+; SVE-NEXT:    mov z26.b, z16.b[7]
+; SVE-NEXT:    mov z27.b, z16.b[5]
+; SVE-NEXT:    mov z28.b, z16.b[3]
+; SVE-NEXT:    mov z29.b, z16.b[1]
+; SVE-NEXT:    mov z30.b, z17.b[7]
+; SVE-NEXT:    mov z31.b, z17.b[5]
+; SVE-NEXT:    mov z8.b, z17.b[3]
+; SVE-NEXT:    mov z11.b, z17.b[1]
+; SVE-NEXT:    zip1 z18.h, z18.h, z22.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z23.h
+; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z21.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z24.h, z2.h, z9.h
+; SVE-NEXT:    zip1 z19.h, z19.h, z10.h
+; SVE-NEXT:    zip1 z22.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z23.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z26.b, z11.b, z8.b
+; SVE-NEXT:    zip1 z18.s, z18.s, z6.s
+; SVE-NEXT:    mov z28.b, z1.b[6]
+; SVE-NEXT:    mov z29.b, z1.b[4]
+; SVE-NEXT:    mov z30.b, z1.b[2]
+; SVE-NEXT:    zip1 z19.s, z24.s, z19.s
+; SVE-NEXT:    mov z31.b, z4.b[6]
+; SVE-NEXT:    mov z8.b, z4.b[4]
+; SVE-NEXT:    mov z9.b, z4.b[2]
 ; SVE-NEXT:    mov z10.b, z3.b[6]
 ; SVE-NEXT:    mov z11.b, z3.b[4]
 ; SVE-NEXT:    mov z12.b, z3.b[2]
-; SVE-NEXT:    mov z13.b, z21.b[6]
-; SVE-NEXT:    mov z14.b, z21.b[4]
-; SVE-NEXT:    mov z15.b, z21.b[2]
-; SVE-NEXT:    zip1 z4.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z5.h, z26.h, z25.h
-; SVE-NEXT:    mov z18.b, z19.b[7]
-; SVE-NEXT:    mov z22.b, z19.b[5]
-; SVE-NEXT:    mov z23.b, z19.b[3]
-; SVE-NEXT:    mov z24.b, z19.b[1]
-; SVE-NEXT:    mov z25.b, z20.b[7]
-; SVE-NEXT:    mov z26.b, z20.b[5]
-; SVE-NEXT:    mov z27.b, z20.b[3]
+; SVE-NEXT:    mov z13.b, z5.b[6]
+; SVE-NEXT:    mov z14.b, z5.b[4]
+; SVE-NEXT:    mov z15.b, z5.b[2]
+; SVE-NEXT:    zip1 z2.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z6.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z20.h, z26.h, z25.h
+; SVE-NEXT:    mov z21.b, z18.b[7]
+; SVE-NEXT:    mov z22.b, z18.b[5]
+; SVE-NEXT:    mov z23.b, z18.b[3]
+; SVE-NEXT:    mov z24.b, z18.b[1]
+; SVE-NEXT:    mov z25.b, z19.b[7]
+; SVE-NEXT:    mov z26.b, z19.b[5]
+; SVE-NEXT:    mov z27.b, z19.b[3]
 ; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
-; SVE-NEXT:    mov z29.b, z20.b[1]
-; SVE-NEXT:    zip1 z2.b, z2.b, z30.b
+; SVE-NEXT:    mov z29.b, z19.b[1]
+; SVE-NEXT:    zip1 z1.b, z1.b, z30.b
 ; SVE-NEXT:    zip1 z30.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z6.b, z6.b, z9.b
+; SVE-NEXT:    zip1 z4.b, z4.b, z9.b
 ; SVE-NEXT:    zip1 z31.b, z11.b, z10.b
 ; SVE-NEXT:    zip1 z3.b, z3.b, z12.b
 ; SVE-NEXT:    zip1 z8.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z21.b, z21.b, z15.b
-; SVE-NEXT:    zip1 z18.b, z22.b, z18.b
+; SVE-NEXT:    zip1 z5.b, z5.b, z15.b
+; SVE-NEXT:    zip1 z21.b, z22.b, z21.b
 ; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
 ; SVE-NEXT:    zip1 z23.b, z26.b, z25.b
 ; SVE-NEXT:    zip1 z24.b, z29.b, z27.b
-; SVE-NEXT:    zip1 z25.h, z2.h, z28.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z30.h
-; SVE-NEXT:    zip1 z27.s, z5.s, z4.s
+; SVE-NEXT:    zip1 z25.h, z1.h, z28.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z30.h
 ; SVE-NEXT:    zip1 z3.h, z3.h, z31.h
-; SVE-NEXT:    zip1 z4.h, z21.h, z8.h
-; SVE-NEXT:    mov z5.b, z0.b[7]
-; SVE-NEXT:    mov z21.b, z0.b[5]
-; SVE-NEXT:    mov z26.b, z0.b[3]
-; SVE-NEXT:    zip1 z18.h, z22.h, z18.h
-; SVE-NEXT:    zip1 z24.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z22.s, z25.s, z6.s
-; SVE-NEXT:    mov z6.b, z0.b[1]
-; SVE-NEXT:    mov z2.d, z0.d
-; SVE-NEXT:    mov z0.d, z27.d
-; SVE-NEXT:    zip1 z23.s, z3.s, z4.s
-; SVE-NEXT:    mov z25.b, z27.b[7]
-; SVE-NEXT:    mov z27.b, z27.b[5]
-; SVE-NEXT:    mov z13.b, z16.b[4]
-; SVE-NEXT:    zip1 z18.s, z24.s, z18.s
-; SVE-NEXT:    mov z24.b, z22.b[7]
-; SVE-NEXT:    mov z30.b, z22.b[5]
-; SVE-NEXT:    mov z28.b, z0.b[3]
-; SVE-NEXT:    mov z29.b, z0.b[1]
-; SVE-NEXT:    mov z3.d, z0.d
-; SVE-NEXT:    mov z31.b, z22.b[3]
-; SVE-NEXT:    mov z8.b, z22.b[1]
-; SVE-NEXT:    mov z9.b, z23.b[7]
-; SVE-NEXT:    mov z10.b, z23.b[5]
-; SVE-NEXT:    mov z11.b, z23.b[3]
-; SVE-NEXT:    mov z12.b, z23.b[1]
-; SVE-NEXT:    zip1 z0.b, z21.b, z5.b
-; SVE-NEXT:    zip1 z5.b, z27.b, z25.b
-; SVE-NEXT:    zip1 z24.b, z30.b, z24.b
-; SVE-NEXT:    zip1 z25.b, z8.b, z31.b
-; SVE-NEXT:    mov z30.b, z1.b[2]
-; SVE-NEXT:    mov z31.b, z17.b[6]
-; SVE-NEXT:    zip1 z27.b, z12.b, z11.b
-; SVE-NEXT:    mov z8.b, z17.b[4]
-; SVE-NEXT:    mov z21.b, z18.b[7]
-; SVE-NEXT:    str z0, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z6.b, z26.b
-; SVE-NEXT:    zip1 z6.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z26.b, z10.b, z9.b
-; SVE-NEXT:    mov z28.b, z1.b[6]
-; SVE-NEXT:    mov z29.b, z1.b[4]
-; SVE-NEXT:    mov z9.b, z17.b[2]
-; SVE-NEXT:    mov z10.b, z18.b[5]
-; SVE-NEXT:    zip1 z24.h, z25.h, z24.h
-; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z14.b, z16.b[2]
-; SVE-NEXT:    mov z11.b, z18.b[3]
+; SVE-NEXT:    zip1 z5.h, z5.h, z8.h
+; SVE-NEXT:    zip1 z1.s, z20.s, z6.s
+; SVE-NEXT:    mov z6.b, z2.b[7]
+; SVE-NEXT:    mov z26.b, z2.b[5]
+; SVE-NEXT:    zip1 z20.h, z22.h, z21.h
+; SVE-NEXT:    zip1 z21.h, z24.h, z23.h
+; SVE-NEXT:    zip1 z22.s, z25.s, z4.s
+; SVE-NEXT:    mov z27.b, z2.b[3]
+; SVE-NEXT:    mov z4.b, z2.b[1]
+; SVE-NEXT:    zip1 z23.s, z3.s, z5.s
+; SVE-NEXT:    mov z25.b, z1.b[3]
+; SVE-NEXT:    mov z28.b, z1.b[1]
+; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z3.b, z26.b, z6.b
+; SVE-NEXT:    mov z24.b, z1.b[7]
+; SVE-NEXT:    mov z21.b, z22.b[7]
+; SVE-NEXT:    mov z29.b, z22.b[5]
+; SVE-NEXT:    mov z30.b, z22.b[3]
+; SVE-NEXT:    mov z31.b, z22.b[1]
+; SVE-NEXT:    mov z8.b, z23.b[7]
+; SVE-NEXT:    mov z9.b, z23.b[5]
+; SVE-NEXT:    str z3, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z10.b, z23.b[3]
+; SVE-NEXT:    mov z11.b, z23.b[1]
+; SVE-NEXT:    mov z5.b, z1.b[5]
+; SVE-NEXT:    zip1 z3.b, z4.b, z27.b
+; SVE-NEXT:    zip1 z6.b, z28.b, z25.b
+; SVE-NEXT:    zip1 z21.b, z29.b, z21.b
+; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z26.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z27.b, z11.b, z10.b
+; SVE-NEXT:    mov z28.b, z0.b[6]
+; SVE-NEXT:    mov z29.b, z0.b[4]
+; SVE-NEXT:    str z3, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.b, z0.b[2]
+; SVE-NEXT:    mov z31.b, z7.b[6]
+; SVE-NEXT:    mov z8.b, z7.b[4]
+; SVE-NEXT:    mov z9.b, z7.b[2]
+; SVE-NEXT:    zip1 z5.b, z5.b, z24.b
+; SVE-NEXT:    mov z24.b, z20.b[7]
+; SVE-NEXT:    mov z10.b, z20.b[5]
+; SVE-NEXT:    zip1 z21.h, z25.h, z21.h
 ; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
 ; SVE-NEXT:    zip1 z26.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z27.b, z1.b, z30.b
+; SVE-NEXT:    zip1 z27.b, z0.b, z30.b
 ; SVE-NEXT:    zip1 z28.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z29.b, z17.b, z9.b
-; SVE-NEXT:    mov z30.b, z7.b[6]
-; SVE-NEXT:    mov z31.b, z7.b[4]
-; SVE-NEXT:    mov z8.b, z7.b[2]
-; SVE-NEXT:    mov z9.b, z16.b[6]
-; SVE-NEXT:    mov z12.b, z18.b[1]
-; SVE-NEXT:    zip1 z4.b, z10.b, z21.b
-; SVE-NEXT:    zip1 z21.s, z25.s, z24.s
+; SVE-NEXT:    zip1 z29.b, z7.b, z9.b
+; SVE-NEXT:    mov z30.b, z16.b[6]
+; SVE-NEXT:    mov z31.b, z16.b[4]
+; SVE-NEXT:    mov z8.b, z16.b[2]
+; SVE-NEXT:    mov z9.b, z17.b[6]
+; SVE-NEXT:    mov z13.b, z17.b[4]
+; SVE-NEXT:    mov z14.b, z17.b[2]
+; SVE-NEXT:    mov z11.b, z20.b[3]
+; SVE-NEXT:    mov z12.b, z20.b[1]
+; SVE-NEXT:    zip1 z4.b, z10.b, z24.b
+; SVE-NEXT:    zip1 z21.s, z25.s, z21.s
 ; SVE-NEXT:    zip1 z24.h, z27.h, z26.h
 ; SVE-NEXT:    zip1 z25.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z16.b, z16.b, z14.b
 ; SVE-NEXT:    zip1 z26.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z7.b, z7.b, z8.b
+; SVE-NEXT:    zip1 z16.b, z16.b, z8.b
 ; SVE-NEXT:    zip1 z27.b, z13.b, z9.b
-; SVE-NEXT:    mov z28.b, z19.b[6]
-; SVE-NEXT:    mov z29.b, z19.b[4]
-; SVE-NEXT:    mov z30.b, z19.b[2]
-; SVE-NEXT:    mov z31.b, z20.b[6]
-; SVE-NEXT:    mov z8.b, z20.b[4]
-; SVE-NEXT:    mov z9.b, z20.b[2]
-; SVE-NEXT:    zip1 z17.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z17.b, z17.b, z14.b
+; SVE-NEXT:    mov z28.b, z18.b[6]
+; SVE-NEXT:    mov z29.b, z18.b[4]
+; SVE-NEXT:    mov z30.b, z18.b[2]
+; SVE-NEXT:    mov z31.b, z19.b[6]
+; SVE-NEXT:    mov z8.b, z19.b[4]
+; SVE-NEXT:    mov z9.b, z19.b[2]
+; SVE-NEXT:    zip1 z7.b, z12.b, z11.b
 ; SVE-NEXT:    mov z10.b, z21.b[7]
 ; SVE-NEXT:    mov z11.b, z21.b[5]
 ; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z25.h, z7.h, z26.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z27.h
+; SVE-NEXT:    zip1 z25.h, z16.h, z26.h
+; SVE-NEXT:    zip1 z17.h, z17.h, z27.h
 ; SVE-NEXT:    zip1 z26.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z19.b, z19.b, z30.b
-; SVE-NEXT:    zip1 z27.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z20.b, z20.b, z9.b
-; SVE-NEXT:    zip1 z7.b, z11.b, z10.b
-; SVE-NEXT:    mov z28.b, z21.b[3]
-; SVE-NEXT:    mov z29.b, z21.b[1]
-; SVE-NEXT:    zip1 z16.s, z16.s, z25.s
-; SVE-NEXT:    mov z9.b, z22.b[2]
-; SVE-NEXT:    zip1 z25.h, z19.h, z26.h
-; SVE-NEXT:    mov z26.b, z22.b[6]
+; SVE-NEXT:    zip1 z27.b, z18.b, z30.b
+; SVE-NEXT:    zip1 z28.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z19.b, z19.b, z9.b
+; SVE-NEXT:    zip1 z16.b, z11.b, z10.b
+; SVE-NEXT:    mov z29.b, z21.b[3]
+; SVE-NEXT:    mov z30.b, z21.b[1]
+; SVE-NEXT:    zip1 z18.s, z17.s, z25.s
 ; SVE-NEXT:    mov z10.b, z23.b[6]
-; SVE-NEXT:    zip1 z20.h, z20.h, z27.h
+; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
+; SVE-NEXT:    mov z26.b, z22.b[6]
 ; SVE-NEXT:    mov z27.b, z22.b[4]
+; SVE-NEXT:    zip1 z19.h, z19.h, z28.h
+; SVE-NEXT:    mov z28.b, z22.b[2]
 ; SVE-NEXT:    mov z11.b, z23.b[4]
 ; SVE-NEXT:    mov z12.b, z23.b[2]
-; SVE-NEXT:    zip1 z19.b, z29.b, z28.b
-; SVE-NEXT:    mov z30.b, z24.b[7]
-; SVE-NEXT:    mov z31.b, z24.b[5]
-; SVE-NEXT:    mov z8.b, z24.b[3]
+; SVE-NEXT:    mov z31.b, z24.b[7]
+; SVE-NEXT:    mov z8.b, z24.b[5]
+; SVE-NEXT:    mov z9.b, z24.b[3]
 ; SVE-NEXT:    mov z13.b, z24.b[1]
+; SVE-NEXT:    zip1 z17.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z25.s, z19.s, z25.s
 ; SVE-NEXT:    zip1 z26.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z27.b, z22.b, z9.b
+; SVE-NEXT:    zip1 z27.b, z22.b, z28.b
 ; SVE-NEXT:    zip1 z28.b, z11.b, z10.b
 ; SVE-NEXT:    zip1 z29.b, z23.b, z12.b
-; SVE-NEXT:    mov z14.b, z16.b[7]
-; SVE-NEXT:    mov z15.b, z16.b[5]
-; SVE-NEXT:    zip1 z25.s, z20.s, z25.s
-; SVE-NEXT:    zip1 z20.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z22.b, z13.b, z8.b
-; SVE-NEXT:    zip1 z27.h, z27.h, z26.h
-; SVE-NEXT:    mov z10.b, z2.b[4]
-; SVE-NEXT:    mov z11.b, z2.b[2]
-; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z23.b, z15.b, z14.b
-; SVE-NEXT:    mov z29.b, z2.b[6]
+; SVE-NEXT:    mov z14.b, z18.b[7]
+; SVE-NEXT:    mov z15.b, z18.b[5]
+; SVE-NEXT:    zip1 z19.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z22.b, z13.b, z9.b
 ; SVE-NEXT:    mov z30.b, z25.b[7]
 ; SVE-NEXT:    mov z31.b, z25.b[5]
 ; SVE-NEXT:    mov z8.b, z25.b[3]
 ; SVE-NEXT:    mov z9.b, z25.b[1]
-; SVE-NEXT:    mov z12.b, z18.b[6]
-; SVE-NEXT:    mov z13.b, z18.b[4]
-; SVE-NEXT:    mov z14.b, z18.b[2]
-; SVE-NEXT:    mov z15.b, z24.b[6]
-; SVE-NEXT:    mov z26.b, z24.b[4]
+; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z27.h, z29.h, z28.h
+; SVE-NEXT:    mov z28.b, z2.b[6]
+; SVE-NEXT:    mov z29.b, z2.b[4]
+; SVE-NEXT:    mov z10.b, z2.b[2]
+; SVE-NEXT:    mov z11.b, z20.b[6]
+; SVE-NEXT:    mov z12.b, z20.b[4]
 ; SVE-NEXT:    mov z0.b, z24.b[2]
-; SVE-NEXT:    zip1 z27.s, z28.s, z27.s
+; SVE-NEXT:    zip1 z23.b, z15.b, z14.b
+; SVE-NEXT:    mov z14.b, z24.b[6]
+; SVE-NEXT:    mov z15.b, z24.b[4]
 ; SVE-NEXT:    zip1 z30.b, z31.b, z30.b
 ; SVE-NEXT:    zip1 z31.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z28.b, z10.b, z29.b
-; SVE-NEXT:    zip1 z29.b, z2.b, z11.b
-; SVE-NEXT:    zip1 z8.b, z13.b, z12.b
-; SVE-NEXT:    zip1 z18.b, z18.b, z14.b
-; SVE-NEXT:    zip1 z26.b, z26.b, z15.b
+; SVE-NEXT:    zip1 z26.s, z27.s, z26.s
+; SVE-NEXT:    zip1 z27.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z3.b, z2.b, z10.b
+; SVE-NEXT:    zip1 z28.b, z12.b, z11.b
 ; SVE-NEXT:    zip1 z2.b, z24.b, z0.b
-; SVE-NEXT:    mov z24.b, z16.b[6]
-; SVE-NEXT:    mov z9.b, z16.b[4]
-; SVE-NEXT:    mov z10.b, z16.b[2]
-; SVE-NEXT:    mov z11.b, z25.b[6]
-; SVE-NEXT:    mov z12.b, z25.b[4]
-; SVE-NEXT:    mov z13.b, z25.b[2]
-; SVE-NEXT:    mov z14.b, z27.b[6]
-; SVE-NEXT:    mov z15.b, z27.b[4]
-; SVE-NEXT:    mov z1.b, z27.b[2]
-; SVE-NEXT:    zip1 z24.b, z9.b, z24.b
-; SVE-NEXT:    mov z9.b, z21.b[6]
+; SVE-NEXT:    mov z24.b, z18.b[6]
+; SVE-NEXT:    mov z8.b, z18.b[4]
+; SVE-NEXT:    mov z10.b, z25.b[6]
+; SVE-NEXT:    mov z11.b, z25.b[4]
+; SVE-NEXT:    mov z12.b, z25.b[2]
+; SVE-NEXT:    mov z13.b, z20.b[2]
+; SVE-NEXT:    zip1 z29.b, z15.b, z14.b
+; SVE-NEXT:    mov z9.b, z18.b[2]
+; SVE-NEXT:    zip1 z24.b, z8.b, z24.b
+; SVE-NEXT:    mov z8.b, z21.b[6]
 ; SVE-NEXT:    mov z0.b, z21.b[4]
-; SVE-NEXT:    zip1 z11.b, z12.b, z11.b
-; SVE-NEXT:    zip1 z10.b, z16.b, z10.b
-; SVE-NEXT:    zip1 z25.b, z25.b, z13.b
-; SVE-NEXT:    zip1 z12.b, z15.b, z14.b
-; SVE-NEXT:    zip1 z2.h, z2.h, z26.h
-; SVE-NEXT:    zip1 z1.b, z27.b, z1.b
-; SVE-NEXT:    mov z26.b, z3.b[4]
-; SVE-NEXT:    mov z13.b, z27.b[7]
-; SVE-NEXT:    zip1 z0.b, z0.b, z9.b
-; SVE-NEXT:    mov z9.b, z3.b[6]
-; SVE-NEXT:    zip1 z24.h, z10.h, z24.h
-; SVE-NEXT:    mov z10.b, z21.b[2]
-; SVE-NEXT:    zip1 z25.h, z25.h, z11.h
-; SVE-NEXT:    mov z11.b, z3.b[2]
-; SVE-NEXT:    zip1 z1.h, z1.h, z12.h
-; SVE-NEXT:    mov z12.b, z27.b[5]
-; SVE-NEXT:    mov z14.b, z27.b[3]
-; SVE-NEXT:    mov z27.b, z27.b[1]
-; SVE-NEXT:    zip1 z26.b, z26.b, z9.b
+; SVE-NEXT:    zip1 z10.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z25.b, z25.b, z12.b
+; SVE-NEXT:    mov z14.b, z26.b[4]
+; SVE-NEXT:    zip1 z20.b, z20.b, z13.b
+; SVE-NEXT:    mov z13.b, z26.b[6]
+; SVE-NEXT:    mov z15.b, z26.b[2]
+; SVE-NEXT:    zip1 z9.b, z18.b, z9.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z8.b
+; SVE-NEXT:    mov z8.b, z1.b[6]
+; SVE-NEXT:    zip1 z2.h, z2.h, z29.h
+; SVE-NEXT:    mov z29.b, z1.b[4]
+; SVE-NEXT:    zip1 z25.h, z25.h, z10.h
+; SVE-NEXT:    mov z10.b, z1.b[2]
+; SVE-NEXT:    zip1 z11.b, z14.b, z13.b
+; SVE-NEXT:    zip1 z13.b, z26.b, z15.b
+; SVE-NEXT:    zip1 z24.h, z9.h, z24.h
+; SVE-NEXT:    mov z9.b, z21.b[2]
+; SVE-NEXT:    mov z12.b, z26.b[7]
+; SVE-NEXT:    zip1 z29.b, z29.b, z8.b
+; SVE-NEXT:    mov z14.b, z26.b[3]
+; SVE-NEXT:    zip1 z3.h, z3.h, z27.h
+; SVE-NEXT:    zip1 z1.b, z1.b, z10.b
+; SVE-NEXT:    zip1 z11.h, z13.h, z11.h
+; SVE-NEXT:    mov z13.b, z26.b[5]
+; SVE-NEXT:    mov z26.b, z26.b[1]
+; SVE-NEXT:    zip1 z21.b, z21.b, z9.b
+; SVE-NEXT:    mov z9.b, z18.b[3]
+; SVE-NEXT:    mov z18.b, z18.b[1]
 ; SVE-NEXT:    zip1 z2.s, z24.s, z2.s
-; SVE-NEXT:    zip1 z21.b, z21.b, z10.b
-; SVE-NEXT:    mov z10.b, z16.b[3]
-; SVE-NEXT:    mov z16.b, z16.b[1]
-; SVE-NEXT:    zip1 z9.b, z3.b, z11.b
-; SVE-NEXT:    zip1 z1.s, z1.s, z25.s
-; SVE-NEXT:    zip1 z25.b, z12.b, z13.b
-; SVE-NEXT:    zip1 z27.b, z27.b, z14.b
-; SVE-NEXT:    zip1 z18.h, z18.h, z8.h
-; SVE-NEXT:    zip1 z3.h, z17.h, z4.h
-; SVE-NEXT:    ldr z4, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z17, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z16.b, z16.b, z10.b
-; SVE-NEXT:    stp d1, d2, [x1]
+; SVE-NEXT:    zip1 z20.h, z20.h, z28.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z29.h
+; SVE-NEXT:    zip1 z25.s, z11.s, z25.s
+; SVE-NEXT:    zip1 z8.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z26.b, z26.b, z14.b
 ; SVE-NEXT:    zip1 z0.h, z21.h, z0.h
-; SVE-NEXT:    zip1 z21.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z1.h, z9.h, z26.h
-; SVE-NEXT:    zip1 z24.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z2.h, z27.h, z25.h
-; SVE-NEXT:    zip1 z20.h, z22.h, z20.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z23.h
-; SVE-NEXT:    zip1 z7.h, z19.h, z7.h
-; SVE-NEXT:    zip1 z0.s, z0.s, z18.s
-; SVE-NEXT:    zip1 z4.h, z17.h, z4.h
+; SVE-NEXT:    zip1 z4.h, z7.h, z4.h
+; SVE-NEXT:    zip1 z18.b, z18.b, z9.b
+; SVE-NEXT:    zip1 z7.h, z17.h, z16.h
+; SVE-NEXT:    ldr z16, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    stp d25, d2, [x1]
+; SVE-NEXT:    zip1 z1.s, z1.s, z3.s
+; SVE-NEXT:    ldr z3, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z21.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z2.h, z26.h, z8.h
+; SVE-NEXT:    zip1 z19.h, z22.h, z19.h
+; SVE-NEXT:    zip1 z18.h, z18.h, z23.h
+; SVE-NEXT:    zip1 z0.s, z0.s, z20.s
 ; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
-; SVE-NEXT:    zip1 z1.s, z1.s, z21.s
-; SVE-NEXT:    zip1 z2.s, z2.s, z24.s
-; SVE-NEXT:    zip1 z6.s, z16.s, z20.s
+; SVE-NEXT:    zip1 z3.h, z16.h, z3.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z21.s
 ; SVE-NEXT:    stp d0, d1, [x1, #16]
-; SVE-NEXT:    zip1 z0.s, z7.s, z3.s
-; SVE-NEXT:    zip1 z1.s, z5.s, z4.s
+; SVE-NEXT:    zip1 z6.s, z18.s, z19.s
+; SVE-NEXT:    zip1 z0.s, z7.s, z4.s
+; SVE-NEXT:    zip1 z1.s, z5.s, z3.s
 ; SVE-NEXT:    stp d2, d6, [x1, #32]
 ; SVE-NEXT:    stp d0, d1, [x1, #48]
 ; SVE-NEXT:    addvl sp, sp, #2
@@ -6948,145 +8170,145 @@ define void @deinterleave_intrinsic_128_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q14, q19, [x0, #96]
-; SVE-NEXT:    mov z1.b, z19.b[15]
-; SVE-NEXT:    mov z2.b, z19.b[13]
-; SVE-NEXT:    mov z3.b, z19.b[11]
-; SVE-NEXT:    mov z4.b, z19.b[9]
-; SVE-NEXT:    mov z5.b, z19.b[7]
-; SVE-NEXT:    mov z6.b, z19.b[5]
-; SVE-NEXT:    mov z7.b, z19.b[3]
-; SVE-NEXT:    mov z16.b, z19.b[1]
-; SVE-NEXT:    mov z17.b, z14.b[15]
-; SVE-NEXT:    mov z18.b, z14.b[13]
-; SVE-NEXT:    mov z20.b, z14.b[11]
-; SVE-NEXT:    mov z21.b, z14.b[9]
+; SVE-NEXT:    ldp q0, q18, [x0, #96]
+; SVE-NEXT:    mov z1.b, z18.b[15]
+; SVE-NEXT:    mov z2.b, z18.b[13]
+; SVE-NEXT:    mov z3.b, z18.b[11]
+; SVE-NEXT:    mov z4.b, z18.b[9]
+; SVE-NEXT:    mov z5.b, z18.b[7]
+; SVE-NEXT:    mov z6.b, z18.b[5]
+; SVE-NEXT:    mov z7.b, z18.b[3]
+; SVE-NEXT:    mov z16.b, z18.b[1]
+; SVE-NEXT:    mov z17.b, z0.b[15]
+; SVE-NEXT:    mov z19.b, z0.b[13]
+; SVE-NEXT:    mov z20.b, z0.b[11]
+; SVE-NEXT:    mov z21.b, z0.b[9]
 ; SVE-NEXT:    zip1 z1.b, z2.b, z1.b
 ; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
 ; SVE-NEXT:    zip1 z4.b, z6.b, z5.b
 ; SVE-NEXT:    zip1 z5.b, z16.b, z7.b
-; SVE-NEXT:    ldp q0, q16, [x0, #64]
-; SVE-NEXT:    zip1 z6.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z7.b, z21.b, z20.b
-; SVE-NEXT:    mov z17.b, z14.b[7]
-; SVE-NEXT:    mov z18.b, z14.b[5]
-; SVE-NEXT:    mov z20.b, z14.b[3]
-; SVE-NEXT:    mov z21.b, z14.b[1]
+; SVE-NEXT:    ldp q2, q6, [x0, #64]
+; SVE-NEXT:    zip1 z7.b, z19.b, z17.b
+; SVE-NEXT:    zip1 z16.b, z21.b, z20.b
+; SVE-NEXT:    mov z17.b, z0.b[7]
+; SVE-NEXT:    mov z19.b, z0.b[5]
+; SVE-NEXT:    mov z20.b, z0.b[3]
+; SVE-NEXT:    mov z21.b, z0.b[1]
 ; SVE-NEXT:    zip1 z1.h, z3.h, z1.h
 ; SVE-NEXT:    zip1 z3.h, z5.h, z4.h
-; SVE-NEXT:    str z0, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
-; SVE-NEXT:    mov z7.b, z16.b[15]
-; SVE-NEXT:    mov z22.b, z16.b[5]
-; SVE-NEXT:    zip1 z5.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z6.b, z21.b, z20.b
-; SVE-NEXT:    mov z17.b, z16.b[13]
-; SVE-NEXT:    mov z18.b, z16.b[11]
-; SVE-NEXT:    mov z20.b, z16.b[9]
-; SVE-NEXT:    mov z21.b, z16.b[7]
-; SVE-NEXT:    mov z23.b, z16.b[3]
-; SVE-NEXT:    mov z24.b, z16.b[1]
-; SVE-NEXT:    mov z25.b, z0.b[15]
-; SVE-NEXT:    mov z26.b, z0.b[13]
-; SVE-NEXT:    mov z27.b, z0.b[11]
-; SVE-NEXT:    mov z28.b, z0.b[9]
-; SVE-NEXT:    mov z29.b, z0.b[7]
-; SVE-NEXT:    mov z30.b, z0.b[5]
-; SVE-NEXT:    mov z31.b, z0.b[3]
-; SVE-NEXT:    mov z8.b, z0.b[1]
-; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
-; SVE-NEXT:    zip1 z6.b, z17.b, z7.b
-; SVE-NEXT:    zip1 z7.b, z20.b, z18.b
+; SVE-NEXT:    mov z22.b, z6.b[5]
+; SVE-NEXT:    zip1 z4.h, z16.h, z7.h
+; SVE-NEXT:    mov z16.b, z6.b[15]
+; SVE-NEXT:    mov z23.b, z6.b[3]
+; SVE-NEXT:    zip1 z5.b, z19.b, z17.b
+; SVE-NEXT:    zip1 z7.b, z21.b, z20.b
+; SVE-NEXT:    mov z17.b, z6.b[13]
+; SVE-NEXT:    mov z19.b, z6.b[11]
+; SVE-NEXT:    mov z20.b, z6.b[9]
+; SVE-NEXT:    mov z21.b, z6.b[7]
+; SVE-NEXT:    mov z24.b, z6.b[1]
+; SVE-NEXT:    mov z25.b, z2.b[15]
+; SVE-NEXT:    mov z26.b, z2.b[13]
+; SVE-NEXT:    mov z27.b, z2.b[11]
+; SVE-NEXT:    mov z28.b, z2.b[9]
+; SVE-NEXT:    mov z29.b, z2.b[7]
+; SVE-NEXT:    mov z30.b, z2.b[5]
+; SVE-NEXT:    mov z31.b, z2.b[3]
+; SVE-NEXT:    mov z8.b, z2.b[1]
+; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
+; SVE-NEXT:    zip1 z7.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z16.b, z20.b, z19.b
 ; SVE-NEXT:    zip1 z17.b, z22.b, z21.b
-; SVE-NEXT:    zip1 z18.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
 ; SVE-NEXT:    zip1 z20.b, z26.b, z25.b
 ; SVE-NEXT:    zip1 z21.b, z28.b, z27.b
 ; SVE-NEXT:    zip1 z22.b, z30.b, z29.b
 ; SVE-NEXT:    zip1 z23.b, z8.b, z31.b
 ; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
 ; SVE-NEXT:    zip1 z3.s, z5.s, z4.s
-; SVE-NEXT:    zip1 z5.h, z7.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z7.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z4.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z19.h, z17.h
+; SVE-NEXT:    mov z14.b, z0.b[10]
+; SVE-NEXT:    mov z15.b, z0.b[8]
+; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
 ; SVE-NEXT:    zip1 z17.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z0.d, z3.d, z1.d
-; SVE-NEXT:    zip1 z1.s, z6.s, z5.s
-; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.s, z17.s, z7.s
-; SVE-NEXT:    mov z6.b, z0.b[15]
-; SVE-NEXT:    mov z7.b, z0.b[13]
-; SVE-NEXT:    mov z17.b, z0.b[9]
-; SVE-NEXT:    mov z18.b, z0.b[7]
-; SVE-NEXT:    mov z20.b, z0.b[5]
-; SVE-NEXT:    mov z22.b, z0.b[3]
-; SVE-NEXT:    mov z23.b, z0.b[1]
-; SVE-NEXT:    zip1 z2.d, z3.d, z1.d
-; SVE-NEXT:    mov z1.b, z0.b[11]
-; SVE-NEXT:    ldp q0, q21, [x0, #32]
-; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
-; SVE-NEXT:    zip1 z7.b, z20.b, z18.b
-; SVE-NEXT:    str z2, [sp, #19, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z24.b, z2.b[15]
-; SVE-NEXT:    mov z25.b, z2.b[13]
-; SVE-NEXT:    str z0, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z26.b, z2.b[11]
-; SVE-NEXT:    mov z27.b, z2.b[9]
-; SVE-NEXT:    mov z28.b, z2.b[7]
-; SVE-NEXT:    mov z29.b, z2.b[5]
-; SVE-NEXT:    mov z30.b, z2.b[3]
-; SVE-NEXT:    mov z31.b, z2.b[1]
+; SVE-NEXT:    zip1 z5.d, z3.d, z1.d
+; SVE-NEXT:    zip1 z1.s, z7.s, z4.s
+; SVE-NEXT:    zip1 z3.s, z17.s, z16.s
+; SVE-NEXT:    str z5, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.b, z5.b[15]
+; SVE-NEXT:    mov z16.b, z5.b[13]
+; SVE-NEXT:    mov z17.b, z5.b[9]
+; SVE-NEXT:    mov z19.b, z5.b[7]
+; SVE-NEXT:    mov z20.b, z5.b[5]
+; SVE-NEXT:    zip1 z3.d, z3.d, z1.d
+; SVE-NEXT:    mov z1.b, z5.b[11]
+; SVE-NEXT:    mov z22.b, z5.b[3]
+; SVE-NEXT:    mov z23.b, z5.b[1]
+; SVE-NEXT:    zip1 z7.b, z16.b, z7.b
+; SVE-NEXT:    zip1 z16.b, z20.b, z19.b
+; SVE-NEXT:    str z3, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z24.b, z3.b[15]
+; SVE-NEXT:    mov z25.b, z3.b[13]
+; SVE-NEXT:    mov z26.b, z3.b[11]
+; SVE-NEXT:    mov z27.b, z3.b[9]
+; SVE-NEXT:    mov z28.b, z3.b[7]
+; SVE-NEXT:    mov z29.b, z3.b[5]
+; SVE-NEXT:    mov z30.b, z3.b[3]
+; SVE-NEXT:    mov z31.b, z3.b[1]
+; SVE-NEXT:    ldp q3, q21, [x0, #32]
 ; SVE-NEXT:    zip1 z1.b, z17.b, z1.b
 ; SVE-NEXT:    zip1 z17.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z18.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z19.b, z25.b, z24.b
 ; SVE-NEXT:    zip1 z20.b, z27.b, z26.b
-; SVE-NEXT:    mov z24.b, z21.b[15]
 ; SVE-NEXT:    zip1 z22.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z23.b, z31.b, z30.b
+; SVE-NEXT:    mov z24.b, z21.b[15]
 ; SVE-NEXT:    mov z25.b, z21.b[13]
 ; SVE-NEXT:    mov z26.b, z21.b[11]
-; SVE-NEXT:    zip1 z23.b, z31.b, z30.b
 ; SVE-NEXT:    mov z27.b, z21.b[9]
 ; SVE-NEXT:    mov z28.b, z21.b[7]
 ; SVE-NEXT:    mov z29.b, z21.b[5]
-; SVE-NEXT:    zip1 z1.h, z1.h, z6.h
-; SVE-NEXT:    mov z6.b, z21.b[3]
+; SVE-NEXT:    zip1 z1.h, z1.h, z7.h
+; SVE-NEXT:    mov z7.b, z21.b[3]
 ; SVE-NEXT:    mov z30.b, z21.b[1]
-; SVE-NEXT:    zip1 z7.h, z17.h, z7.h
-; SVE-NEXT:    zip1 z17.h, z20.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z23.h, z22.h
 ; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
 ; SVE-NEXT:    zip1 z22.b, z27.b, z26.b
 ; SVE-NEXT:    zip1 z23.b, z29.b, z28.b
-; SVE-NEXT:    mov z24.b, z0.b[15]
-; SVE-NEXT:    mov z25.b, z0.b[13]
-; SVE-NEXT:    zip1 z6.b, z30.b, z6.b
-; SVE-NEXT:    mov z26.b, z0.b[11]
-; SVE-NEXT:    mov z27.b, z0.b[9]
-; SVE-NEXT:    mov z28.b, z0.b[7]
-; SVE-NEXT:    mov z29.b, z0.b[5]
-; SVE-NEXT:    mov z30.b, z0.b[3]
-; SVE-NEXT:    mov z31.b, z0.b[1]
-; SVE-NEXT:    zip1 z1.s, z7.s, z1.s
-; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
-; SVE-NEXT:    ldp q7, q18, [x0]
-; SVE-NEXT:    zip1 z20.h, z22.h, z20.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z23.h
+; SVE-NEXT:    zip1 z7.b, z30.b, z7.b
+; SVE-NEXT:    mov z24.b, z3.b[15]
+; SVE-NEXT:    mov z25.b, z3.b[13]
+; SVE-NEXT:    mov z26.b, z3.b[11]
+; SVE-NEXT:    mov z27.b, z3.b[9]
+; SVE-NEXT:    mov z28.b, z3.b[7]
+; SVE-NEXT:    mov z29.b, z3.b[5]
+; SVE-NEXT:    mov z30.b, z3.b[3]
+; SVE-NEXT:    mov z31.b, z3.b[1]
+; SVE-NEXT:    zip1 z1.s, z16.s, z1.s
+; SVE-NEXT:    zip1 z16.s, z19.s, z17.s
+; SVE-NEXT:    zip1 z17.h, z22.h, z20.h
+; SVE-NEXT:    zip1 z20.h, z7.h, z23.h
+; SVE-NEXT:    ldp q7, q19, [x0]
 ; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
 ; SVE-NEXT:    zip1 z23.b, z27.b, z26.b
 ; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
 ; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z0.d, z17.d, z1.d
-; SVE-NEXT:    mov z26.b, z18.b[7]
-; SVE-NEXT:    mov z27.b, z18.b[5]
-; SVE-NEXT:    mov z28.b, z18.b[3]
-; SVE-NEXT:    zip1 z6.s, z6.s, z20.s
+; SVE-NEXT:    zip1 z4.d, z16.d, z1.d
+; SVE-NEXT:    zip1 z16.s, z20.s, z17.s
+; SVE-NEXT:    mov z26.b, z19.b[7]
+; SVE-NEXT:    mov z27.b, z19.b[5]
 ; SVE-NEXT:    zip1 z17.h, z23.h, z22.h
-; SVE-NEXT:    mov z22.b, z18.b[15]
-; SVE-NEXT:    str z0, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z22.b, z19.b[15]
+; SVE-NEXT:    mov z23.b, z19.b[13]
+; SVE-NEXT:    str z4, [sp, #22, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z20.h, z25.h, z24.h
-; SVE-NEXT:    mov z23.b, z18.b[13]
-; SVE-NEXT:    mov z24.b, z18.b[11]
-; SVE-NEXT:    mov z25.b, z18.b[9]
-; SVE-NEXT:    mov z29.b, z18.b[1]
+; SVE-NEXT:    mov z24.b, z19.b[11]
+; SVE-NEXT:    mov z25.b, z19.b[9]
+; SVE-NEXT:    mov z28.b, z19.b[3]
+; SVE-NEXT:    mov z29.b, z19.b[1]
 ; SVE-NEXT:    mov z30.b, z7.b[15]
 ; SVE-NEXT:    mov z31.b, z7.b[13]
 ; SVE-NEXT:    mov z8.b, z7.b[11]
@@ -7104,643 +8326,642 @@ define void @deinterleave_intrinsic_128_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z26.b, z9.b, z8.b
 ; SVE-NEXT:    zip1 z27.b, z11.b, z10.b
 ; SVE-NEXT:    zip1 z28.b, z13.b, z12.b
-; SVE-NEXT:    zip1 z1.d, z17.d, z6.d
+; SVE-NEXT:    zip1 z29.d, z17.d, z16.d
+; SVE-NEXT:    mov z17.b, z4.b[15]
+; SVE-NEXT:    mov z1.b, z4.b[13]
 ; SVE-NEXT:    zip1 z20.h, z22.h, z20.h
-; SVE-NEXT:    mov z17.b, z0.b[15]
-; SVE-NEXT:    mov z29.b, z0.b[13]
 ; SVE-NEXT:    zip1 z22.h, z24.h, z23.h
 ; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
-; SVE-NEXT:    mov z25.b, z0.b[11]
-; SVE-NEXT:    str z1, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z25.b, z4.b[11]
 ; SVE-NEXT:    zip1 z24.h, z28.h, z27.h
-; SVE-NEXT:    mov z26.b, z0.b[9]
-; SVE-NEXT:    mov z27.b, z1.b[15]
-; SVE-NEXT:    mov z28.b, z1.b[13]
-; SVE-NEXT:    mov z30.b, z1.b[11]
-; SVE-NEXT:    mov z31.b, z1.b[9]
-; SVE-NEXT:    mov z8.b, z1.b[7]
-; SVE-NEXT:    zip1 z9.s, z22.s, z20.s
-; SVE-NEXT:    zip1 z10.s, z24.s, z23.s
-; SVE-NEXT:    mov z11.b, z1.b[5]
-; SVE-NEXT:    mov z12.b, z1.b[3]
-; SVE-NEXT:    mov z13.b, z1.b[1]
-; SVE-NEXT:    zip1 z20.b, z29.b, z17.b
-; SVE-NEXT:    zip1 z22.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z23.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z24.b, z31.b, z30.b
-; SVE-NEXT:    mov z27.b, z19.b[14]
-; SVE-NEXT:    zip1 z17.d, z10.d, z9.d
-; SVE-NEXT:    zip1 z25.b, z11.b, z8.b
-; SVE-NEXT:    mov z28.b, z19.b[12]
-; SVE-NEXT:    mov z29.b, z19.b[10]
-; SVE-NEXT:    mov z30.b, z19.b[8]
-; SVE-NEXT:    mov z8.b, z19.b[6]
-; SVE-NEXT:    mov z9.b, z19.b[4]
-; SVE-NEXT:    mov z1.d, z14.d
-; SVE-NEXT:    zip1 z26.b, z13.b, z12.b
-; SVE-NEXT:    zip1 z27.b, z28.b, z27.b
-; SVE-NEXT:    mov z31.b, z17.b[15]
-; SVE-NEXT:    mov z10.b, z17.b[13]
-; SVE-NEXT:    zip1 z28.b, z30.b, z29.b
-; SVE-NEXT:    mov z30.b, z19.b[2]
-; SVE-NEXT:    mov z11.b, z17.b[11]
-; SVE-NEXT:    zip1 z29.b, z9.b, z8.b
-; SVE-NEXT:    mov z8.b, z14.b[14]
-; SVE-NEXT:    mov z9.b, z14.b[12]
-; SVE-NEXT:    mov z14.b, z14.b[10]
-; SVE-NEXT:    mov z15.b, z1.b[8]
-; SVE-NEXT:    mov z6.b, z1.b[6]
-; SVE-NEXT:    mov z4.b, z1.b[4]
-; SVE-NEXT:    mov z0.b, z1.b[2]
-; SVE-NEXT:    mov z12.b, z17.b[9]
-; SVE-NEXT:    mov z3.b, z17.b[3]
-; SVE-NEXT:    mov z2.b, z17.b[1]
-; SVE-NEXT:    zip1 z19.b, z19.b, z30.b
+; SVE-NEXT:    mov z26.b, z4.b[9]
+; SVE-NEXT:    mov z27.b, z29.b[15]
+; SVE-NEXT:    zip1 z1.b, z1.b, z17.b
+; SVE-NEXT:    mov z28.b, z29.b[13]
+; SVE-NEXT:    mov z30.b, z29.b[11]
+; SVE-NEXT:    mov z31.b, z29.b[9]
+; SVE-NEXT:    mov z8.b, z29.b[7]
+; SVE-NEXT:    zip1 z20.s, z22.s, z20.s
+; SVE-NEXT:    zip1 z22.s, z24.s, z23.s
+; SVE-NEXT:    mov z23.b, z29.b[5]
+; SVE-NEXT:    mov z24.b, z29.b[3]
+; SVE-NEXT:    str z1, [sp, #21, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z9.b, z29.b[1]
+; SVE-NEXT:    zip1 z1.b, z26.b, z25.b
+; SVE-NEXT:    mov z4.b, z0.b[2]
+; SVE-NEXT:    zip1 z25.d, z22.d, z20.d
+; SVE-NEXT:    zip1 z26.b, z23.b, z8.b
+; SVE-NEXT:    mov z23.b, z18.b[14]
+; SVE-NEXT:    str z1, [sp, #20, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z27.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z22.b, z9.b, z24.b
+; SVE-NEXT:    mov z24.b, z18.b[12]
+; SVE-NEXT:    mov z28.b, z18.b[10]
+; SVE-NEXT:    mov z30.b, z18.b[8]
+; SVE-NEXT:    mov z8.b, z18.b[6]
+; SVE-NEXT:    mov z9.b, z18.b[4]
+; SVE-NEXT:    str z1, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.b, z25.b[3]
+; SVE-NEXT:    mov z5.b, z25.b[1]
+; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
+; SVE-NEXT:    mov z20.b, z0.b[6]
+; SVE-NEXT:    mov z1.b, z0.b[4]
+; SVE-NEXT:    zip1 z24.b, z30.b, z28.b
+; SVE-NEXT:    mov z30.b, z18.b[2]
+; SVE-NEXT:    zip1 z28.b, z9.b, z8.b
+; SVE-NEXT:    mov z8.b, z0.b[14]
+; SVE-NEXT:    mov z9.b, z0.b[12]
+; SVE-NEXT:    zip1 z5.b, z5.b, z17.b
+; SVE-NEXT:    mov z31.b, z25.b[15]
+; SVE-NEXT:    mov z10.b, z25.b[13]
+; SVE-NEXT:    mov z11.b, z25.b[11]
+; SVE-NEXT:    zip1 z18.b, z18.b, z30.b
+; SVE-NEXT:    zip1 z17.h, z24.h, z23.h
+; SVE-NEXT:    ldr z24, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z12.b, z25.b[9]
+; SVE-NEXT:    mov z13.b, z25.b[7]
+; SVE-NEXT:    mov z16.b, z25.b[5]
 ; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
 ; SVE-NEXT:    zip1 z8.b, z15.b, z14.b
-; SVE-NEXT:    mov z13.b, z17.b[7]
-; SVE-NEXT:    zip1 z4.b, z4.b, z6.b
-; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z5.b, z17.b[5]
+; SVE-NEXT:    zip1 z1.b, z1.b, z20.b
+; SVE-NEXT:    zip1 z18.h, z18.h, z28.h
+; SVE-NEXT:    ldr z28, [sp, #20, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.b, z0.b, z4.b
 ; SVE-NEXT:    zip1 z31.b, z10.b, z31.b
-; SVE-NEXT:    zip1 z6.b, z12.b, z11.b
-; SVE-NEXT:    ldr z12, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z11, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.b, z2.b, z3.b
-; SVE-NEXT:    zip1 z3.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z19.h, z19.h, z29.h
-; SVE-NEXT:    zip1 z27.h, z8.h, z30.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z4.h
-; SVE-NEXT:    mov z4.b, z16.b[14]
-; SVE-NEXT:    mov z28.b, z16.b[12]
-; SVE-NEXT:    zip1 z20.h, z22.h, z20.h
-; SVE-NEXT:    zip1 z9.b, z5.b, z13.b
-; SVE-NEXT:    zip1 z22.h, z26.h, z25.h
-; SVE-NEXT:    zip1 z5.h, z6.h, z31.h
-; SVE-NEXT:    zip1 z2.s, z19.s, z3.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z27.s
-; SVE-NEXT:    mov z19.b, z16.b[8]
-; SVE-NEXT:    str z20, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z20.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z3.b, z28.b, z4.b
-; SVE-NEXT:    mov z4.b, z16.b[10]
-; SVE-NEXT:    mov z23.b, z16.b[6]
-; SVE-NEXT:    mov z24.b, z16.b[4]
-; SVE-NEXT:    mov z25.b, z16.b[2]
-; SVE-NEXT:    mov z26.b, z12.b[14]
-; SVE-NEXT:    mov z27.b, z12.b[12]
-; SVE-NEXT:    mov z28.b, z12.b[10]
-; SVE-NEXT:    mov z29.b, z12.b[8]
-; SVE-NEXT:    mov z30.b, z12.b[6]
-; SVE-NEXT:    mov z31.b, z12.b[4]
-; SVE-NEXT:    mov z8.b, z12.b[2]
-; SVE-NEXT:    zip1 z1.h, z1.h, z9.h
-; SVE-NEXT:    zip1 z4.b, z19.b, z4.b
-; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z16.b, z16.b, z25.b
-; SVE-NEXT:    zip1 z24.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z25.b, z29.b, z28.b
-; SVE-NEXT:    mov z9.b, z11.b[7]
+; SVE-NEXT:    zip1 z4.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z16.b, z16.b, z13.b
+; SVE-NEXT:    ldr z13, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z20.h, z8.h, z30.h
+; SVE-NEXT:    mov z23.b, z6.b[12]
+; SVE-NEXT:    zip1 z24.h, z28.h, z24.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
+; SVE-NEXT:    mov z1.b, z6.b[14]
+; SVE-NEXT:    zip1 z22.h, z22.h, z26.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z31.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z16.h
+; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
+; SVE-NEXT:    mov z17.b, z6.b[10]
+; SVE-NEXT:    mov z18.b, z6.b[8]
+; SVE-NEXT:    str z24, [sp, #21, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z24, [sp, #17, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z0.s, z20.s
+; SVE-NEXT:    zip1 z1.b, z23.b, z1.b
+; SVE-NEXT:    mov z20.b, z6.b[6]
+; SVE-NEXT:    mov z23.b, z6.b[4]
+; SVE-NEXT:    mov z26.b, z6.b[2]
+; SVE-NEXT:    mov z28.b, z2.b[12]
+; SVE-NEXT:    mov z30.b, z2.b[10]
+; SVE-NEXT:    zip1 z24.h, z27.h, z24.h
+; SVE-NEXT:    mov z27.b, z2.b[14]
+; SVE-NEXT:    mov z31.b, z2.b[8]
+; SVE-NEXT:    mov z8.b, z2.b[6]
+; SVE-NEXT:    mov z9.b, z2.b[4]
+; SVE-NEXT:    mov z10.b, z2.b[2]
+; SVE-NEXT:    zip1 z17.b, z18.b, z17.b
+; SVE-NEXT:    zip1 z20.b, z23.b, z20.b
+; SVE-NEXT:    zip1 z6.b, z6.b, z26.b
+; SVE-NEXT:    zip1 z23.b, z28.b, z27.b
 ; SVE-NEXT:    zip1 z26.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z27.b, z12.b, z8.b
-; SVE-NEXT:    mov z10.b, z11.b[5]
-; SVE-NEXT:    zip1 z19.d, z0.d, z2.d
-; SVE-NEXT:    zip1 z1.s, z1.s, z5.s
-; SVE-NEXT:    zip1 z2.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z3.h, z16.h, z23.h
-; SVE-NEXT:    zip1 z4.h, z25.h, z24.h
-; SVE-NEXT:    mov z28.b, z11.b[3]
-; SVE-NEXT:    zip1 z5.h, z27.h, z26.h
-; SVE-NEXT:    mov z29.b, z11.b[1]
-; SVE-NEXT:    zip1 z0.s, z22.s, z20.s
-; SVE-NEXT:    mov z20.b, z19.b[15]
-; SVE-NEXT:    mov z23.b, z19.b[13]
-; SVE-NEXT:    mov z24.b, z19.b[11]
-; SVE-NEXT:    mov z25.b, z19.b[9]
-; SVE-NEXT:    mov z26.b, z19.b[7]
-; SVE-NEXT:    mov z27.b, z19.b[5]
-; SVE-NEXT:    zip1 z6.b, z10.b, z9.b
-; SVE-NEXT:    zip1 z3.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z18.d, z0.d, z16.d
+; SVE-NEXT:    zip1 z27.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z2.b, z2.b, z10.b
 ; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
-; SVE-NEXT:    zip1 z2.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z23.b, z23.b, z20.b
-; SVE-NEXT:    mov z5.b, z21.b[10]
-; SVE-NEXT:    zip1 z25.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z24.b, z27.b, z26.b
-; SVE-NEXT:    mov z27.b, z21.b[8]
-; SVE-NEXT:    str z6, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z6, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z20.d, z4.d, z3.d
-; SVE-NEXT:    str z2, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.b, z21.b[14]
-; SVE-NEXT:    mov z4.b, z21.b[12]
+; SVE-NEXT:    zip1 z1.h, z17.h, z1.h
+; SVE-NEXT:    zip1 z5.h, z6.h, z20.h
+; SVE-NEXT:    mov z28.b, z13.b[3]
+; SVE-NEXT:    zip1 z16.h, z26.h, z23.h
+; SVE-NEXT:    mov z30.b, z13.b[1]
+; SVE-NEXT:    zip1 z0.s, z22.s, z24.s
+; SVE-NEXT:    zip1 z2.h, z2.h, z27.h
+; SVE-NEXT:    mov z17.b, z18.b[15]
+; SVE-NEXT:    mov z20.b, z18.b[13]
+; SVE-NEXT:    mov z24.b, z18.b[11]
+; SVE-NEXT:    mov z26.b, z18.b[9]
+; SVE-NEXT:    mov z27.b, z18.b[7]
+; SVE-NEXT:    mov z31.b, z18.b[5]
+; SVE-NEXT:    zip1 z1.s, z5.s, z1.s
+; SVE-NEXT:    mov z11.b, z13.b[7]
+; SVE-NEXT:    zip1 z5.s, z2.s, z16.s
+; SVE-NEXT:    zip1 z2.b, z30.b, z28.b
+; SVE-NEXT:    zip1 z23.b, z20.b, z17.b
+; SVE-NEXT:    zip1 z22.b, z26.b, z24.b
+; SVE-NEXT:    mov z17.b, z21.b[10]
 ; SVE-NEXT:    mov z28.b, z21.b[6]
-; SVE-NEXT:    mov z29.b, z21.b[4]
-; SVE-NEXT:    mov z30.b, z21.b[2]
-; SVE-NEXT:    zip1 z16.d, z1.d, z0.d
-; SVE-NEXT:    mov z0.b, z19.b[3]
-; SVE-NEXT:    mov z1.b, z19.b[1]
-; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
-; SVE-NEXT:    zip1 z4.b, z27.b, z5.b
-; SVE-NEXT:    mov z27.b, z6.b[14]
-; SVE-NEXT:    zip1 z5.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z21.b, z21.b, z30.b
-; SVE-NEXT:    mov z28.b, z6.b[12]
-; SVE-NEXT:    str z16, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z29.b, z6.b[10]
-; SVE-NEXT:    mov z30.b, z6.b[8]
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    mov z4.b, z20.b[3]
-; SVE-NEXT:    mov z11.b, z20.b[1]
-; SVE-NEXT:    zip1 z5.h, z21.h, z5.h
-; SVE-NEXT:    zip1 z12.b, z28.b, z27.b
-; SVE-NEXT:    mov z13.b, z6.b[6]
-; SVE-NEXT:    zip1 z30.b, z30.b, z29.b
-; SVE-NEXT:    mov z14.b, z6.b[4]
-; SVE-NEXT:    mov z15.b, z6.b[2]
-; SVE-NEXT:    zip1 z26.b, z1.b, z0.b
-; SVE-NEXT:    mov z0.b, z20.b[15]
-; SVE-NEXT:    mov z1.b, z20.b[13]
-; SVE-NEXT:    mov z31.b, z20.b[11]
-; SVE-NEXT:    mov z8.b, z20.b[9]
-; SVE-NEXT:    mov z9.b, z20.b[7]
-; SVE-NEXT:    mov z10.b, z20.b[5]
-; SVE-NEXT:    zip1 z28.b, z11.b, z4.b
-; SVE-NEXT:    zip1 z29.s, z5.s, z3.s
-; SVE-NEXT:    zip1 z2.h, z30.h, z12.h
-; SVE-NEXT:    zip1 z3.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z4.b, z6.b, z15.b
-; SVE-NEXT:    mov z5.b, z18.b[14]
-; SVE-NEXT:    mov z30.b, z18.b[12]
-; SVE-NEXT:    zip1 z22.b, z1.b, z0.b
-; SVE-NEXT:    zip1 z21.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z27.b, z10.b, z9.b
-; SVE-NEXT:    mov z31.b, z18.b[10]
-; SVE-NEXT:    mov z8.b, z18.b[8]
-; SVE-NEXT:    mov z9.b, z18.b[6]
-; SVE-NEXT:    mov z10.b, z18.b[4]
-; SVE-NEXT:    mov z11.b, z18.b[2]
+; SVE-NEXT:    zip1 z24.b, z31.b, z27.b
+; SVE-NEXT:    mov z27.b, z21.b[8]
+; SVE-NEXT:    mov z30.b, z21.b[4]
+; SVE-NEXT:    str z2, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.d, z5.d, z1.d
+; SVE-NEXT:    mov z1.b, z21.b[14]
+; SVE-NEXT:    mov z5.b, z21.b[12]
+; SVE-NEXT:    mov z31.b, z21.b[2]
+; SVE-NEXT:    mov z12.b, z13.b[5]
+; SVE-NEXT:    zip1 z2.d, z4.d, z0.d
+; SVE-NEXT:    mov z4.b, z18.b[3]
+; SVE-NEXT:    mov z16.b, z18.b[1]
+; SVE-NEXT:    mov z8.b, z20.b[11]
+; SVE-NEXT:    mov z9.b, z20.b[9]
+; SVE-NEXT:    mov z10.b, z20.b[7]
+; SVE-NEXT:    zip1 z1.b, z5.b, z1.b
+; SVE-NEXT:    zip1 z5.b, z27.b, z17.b
+; SVE-NEXT:    zip1 z17.b, z30.b, z28.b
+; SVE-NEXT:    str z2, [sp, #15, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z21.b, z21.b, z31.b
+; SVE-NEXT:    mov z27.b, z3.b[14]
+; SVE-NEXT:    mov z28.b, z3.b[12]
+; SVE-NEXT:    mov z30.b, z3.b[10]
+; SVE-NEXT:    mov z31.b, z3.b[8]
+; SVE-NEXT:    zip1 z6.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z26.b, z16.b, z4.b
+; SVE-NEXT:    mov z4.b, z20.b[15]
+; SVE-NEXT:    mov z16.b, z20.b[13]
+; SVE-NEXT:    zip1 z1.h, z5.h, z1.h
+; SVE-NEXT:    mov z5.b, z20.b[3]
+; SVE-NEXT:    zip1 z17.h, z21.h, z17.h
+; SVE-NEXT:    mov z21.b, z20.b[1]
+; SVE-NEXT:    zip1 z27.b, z28.b, z27.b
+; SVE-NEXT:    str z6, [sp, #20, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z28.b, z31.b, z30.b
+; SVE-NEXT:    mov z30.b, z3.b[6]
+; SVE-NEXT:    mov z31.b, z3.b[4]
+; SVE-NEXT:    mov z12.b, z3.b[2]
+; SVE-NEXT:    mov z11.b, z20.b[5]
+; SVE-NEXT:    zip1 z6.b, z16.b, z4.b
+; SVE-NEXT:    zip1 z5.b, z21.b, z5.b
+; SVE-NEXT:    zip1 z4.s, z17.s, z1.s
+; SVE-NEXT:    zip1 z17.h, z28.h, z27.h
+; SVE-NEXT:    mov z27.b, z19.b[14]
+; SVE-NEXT:    mov z28.b, z19.b[12]
+; SVE-NEXT:    zip1 z21.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z3.b, z3.b, z12.b
+; SVE-NEXT:    zip1 z16.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z8.b, z11.b, z10.b
+; SVE-NEXT:    mov z30.b, z19.b[10]
+; SVE-NEXT:    mov z31.b, z19.b[8]
+; SVE-NEXT:    mov z9.b, z19.b[6]
+; SVE-NEXT:    mov z10.b, z19.b[4]
+; SVE-NEXT:    mov z11.b, z19.b[2]
 ; SVE-NEXT:    mov z12.b, z7.b[14]
 ; SVE-NEXT:    mov z13.b, z7.b[12]
 ; SVE-NEXT:    mov z14.b, z7.b[10]
 ; SVE-NEXT:    mov z15.b, z7.b[8]
 ; SVE-NEXT:    mov z1.b, z7.b[6]
 ; SVE-NEXT:    mov z0.b, z7.b[4]
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z4.b, z30.b, z5.b
-; SVE-NEXT:    mov z5.b, z7.b[2]
-; SVE-NEXT:    zip1 z30.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z31.b, z10.b, z9.b
-; SVE-NEXT:    zip1 z18.b, z18.b, z11.b
-; SVE-NEXT:    zip1 z8.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z3.h, z3.h, z21.h
+; SVE-NEXT:    zip1 z21.b, z28.b, z27.b
+; SVE-NEXT:    mov z27.b, z7.b[2]
+; SVE-NEXT:    zip1 z28.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z10.b, z9.b
+; SVE-NEXT:    zip1 z19.b, z19.b, z11.b
+; SVE-NEXT:    zip1 z31.b, z13.b, z12.b
 ; SVE-NEXT:    zip1 z9.b, z15.b, z14.b
 ; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z7.b, z7.b, z27.b
+; SVE-NEXT:    zip1 z3.s, z3.s, z17.s
+; SVE-NEXT:    mov z1.b, z2.b[15]
+; SVE-NEXT:    zip1 z28.h, z28.h, z21.h
+; SVE-NEXT:    zip1 z19.h, z19.h, z30.h
+; SVE-NEXT:    mov z27.b, z2.b[13]
+; SVE-NEXT:    zip1 z31.h, z9.h, z31.h
+; SVE-NEXT:    mov z17.b, z2.b[11]
+; SVE-NEXT:    mov z10.b, z2.b[9]
+; SVE-NEXT:    zip1 z0.h, z7.h, z0.h
+; SVE-NEXT:    mov z30.b, z2.b[7]
+; SVE-NEXT:    mov z9.b, z2.b[5]
+; SVE-NEXT:    mov z7.b, z2.b[3]
+; SVE-NEXT:    zip1 z22.h, z22.h, z23.h
+; SVE-NEXT:    mov z23.b, z2.b[1]
+; SVE-NEXT:    ldr z2, [sp, #20, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z24.h, z26.h, z24.h
-; SVE-NEXT:    zip1 z5.b, z7.b, z5.b
-; SVE-NEXT:    zip1 z4.h, z30.h, z4.h
-; SVE-NEXT:    zip1 z26.h, z21.h, z22.h
-; SVE-NEXT:    zip1 z18.h, z18.h, z31.h
-; SVE-NEXT:    zip1 z8.h, z9.h, z8.h
-; SVE-NEXT:    mov z1.b, z16.b[15]
-; SVE-NEXT:    zip1 z21.d, z2.d, z29.d
-; SVE-NEXT:    mov z7.b, z16.b[13]
-; SVE-NEXT:    mov z3.b, z16.b[11]
-; SVE-NEXT:    zip1 z0.h, z5.h, z0.h
-; SVE-NEXT:    ldr z5, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z30.b, z16.b[9]
-; SVE-NEXT:    zip1 z2.s, z18.s, z4.s
-; SVE-NEXT:    mov z10.b, z16.b[3]
-; SVE-NEXT:    zip1 z23.h, z25.h, z23.h
-; SVE-NEXT:    mov z25.b, z16.b[1]
-; SVE-NEXT:    zip1 z27.h, z28.h, z27.h
-; SVE-NEXT:    mov z28.b, z21.b[3]
-; SVE-NEXT:    zip1 z4.s, z0.s, z8.s
-; SVE-NEXT:    ldr z0, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z29.b, z21.b[1]
-; SVE-NEXT:    mov z31.b, z16.b[7]
-; SVE-NEXT:    mov z9.b, z16.b[5]
-; SVE-NEXT:    ldr z16, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z22.b, z25.b, z10.b
-; SVE-NEXT:    mov z25.b, z21.b[9]
-; SVE-NEXT:    mov z14.b, z17.b[2]
-; SVE-NEXT:    zip1 z0.h, z5.h, z0.h
-; SVE-NEXT:    zip1 z5.b, z30.b, z3.b
-; SVE-NEXT:    zip1 z3.s, z24.s, z23.s
-; SVE-NEXT:    mov z24.b, z21.b[15]
-; SVE-NEXT:    zip1 z23.d, z4.d, z2.d
-; SVE-NEXT:    mov z2.b, z21.b[13]
-; SVE-NEXT:    mov z4.b, z21.b[11]
-; SVE-NEXT:    str z0, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z7.b, z1.b
-; SVE-NEXT:    zip1 z7.s, z27.s, z26.s
-; SVE-NEXT:    mov z26.b, z21.b[7]
-; SVE-NEXT:    mov z27.b, z21.b[5]
-; SVE-NEXT:    zip1 z2.b, z2.b, z24.b
-; SVE-NEXT:    zip1 z1.b, z9.b, z31.b
-; SVE-NEXT:    mov z30.b, z23.b[15]
-; SVE-NEXT:    mov z31.b, z23.b[13]
-; SVE-NEXT:    zip1 z18.d, z7.d, z3.d
-; SVE-NEXT:    zip1 z3.b, z25.b, z4.b
-; SVE-NEXT:    zip1 z7.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z4.b, z27.b, z26.b
-; SVE-NEXT:    mov z8.b, z23.b[11]
-; SVE-NEXT:    mov z9.b, z23.b[9]
-; SVE-NEXT:    mov z10.b, z23.b[7]
-; SVE-NEXT:    mov z11.b, z23.b[5]
-; SVE-NEXT:    mov z12.b, z23.b[3]
-; SVE-NEXT:    mov z13.b, z23.b[1]
-; SVE-NEXT:    zip1 z3.h, z3.h, z2.h
+; SVE-NEXT:    zip1 z6.h, z16.h, z6.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z8.h
+; SVE-NEXT:    zip1 z21.d, z3.d, z4.d
+; SVE-NEXT:    ldr z4, [sp, #17, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.s, z19.s, z28.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z31.s
+; SVE-NEXT:    zip1 z1.b, z27.b, z1.b
+; SVE-NEXT:    zip1 z7.b, z23.b, z7.b
+; SVE-NEXT:    zip1 z16.b, z9.b, z30.b
+; SVE-NEXT:    mov z14.b, z25.b[2]
+; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
+; SVE-NEXT:    zip1 z4.b, z10.b, z17.b
+; SVE-NEXT:    zip1 z17.s, z24.s, z22.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z6.s
+; SVE-NEXT:    mov z6.b, z21.b[15]
+; SVE-NEXT:    zip1 z22.d, z0.d, z3.d
+; SVE-NEXT:    mov z0.b, z21.b[13]
+; SVE-NEXT:    mov z3.b, z21.b[11]
+; SVE-NEXT:    mov z23.b, z21.b[9]
+; SVE-NEXT:    str z2, [sp, #20, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    ldr z2, [sp, #19, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.h, z7.h, z4.h
-; SVE-NEXT:    ldr z7, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.h, z5.h, z0.h
-; SVE-NEXT:    zip1 z24.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z25.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z26.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z27.b, z13.b, z12.b
-; SVE-NEXT:    mov z28.b, z18.b[15]
-; SVE-NEXT:    mov z29.b, z18.b[13]
-; SVE-NEXT:    str z0, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z30.b, z18.b[11]
-; SVE-NEXT:    mov z31.b, z18.b[9]
-; SVE-NEXT:    zip1 z0.h, z22.h, z1.h
-; SVE-NEXT:    zip1 z4.s, z4.s, z3.s
-; SVE-NEXT:    mov z3.b, z7.b[6]
-; SVE-NEXT:    mov z5.b, z7.b[4]
-; SVE-NEXT:    zip1 z24.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
-; SVE-NEXT:    mov z26.b, z7.b[14]
-; SVE-NEXT:    mov z27.b, z7.b[12]
-; SVE-NEXT:    mov z8.b, z7.b[10]
-; SVE-NEXT:    str z0, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z9.b, z7.b[8]
-; SVE-NEXT:    zip1 z0.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z1.b, z31.b, z30.b
-; SVE-NEXT:    mov z28.b, z2.b[14]
-; SVE-NEXT:    mov z29.b, z2.b[12]
+; SVE-NEXT:    mov z24.b, z21.b[7]
+; SVE-NEXT:    mov z26.b, z21.b[5]
+; SVE-NEXT:    mov z27.b, z21.b[3]
+; SVE-NEXT:    mov z28.b, z21.b[1]
+; SVE-NEXT:    mov z30.b, z22.b[15]
+; SVE-NEXT:    mov z31.b, z22.b[13]
+; SVE-NEXT:    mov z8.b, z22.b[11]
+; SVE-NEXT:    mov z9.b, z22.b[9]
+; SVE-NEXT:    mov z10.b, z22.b[7]
+; SVE-NEXT:    mov z11.b, z22.b[5]
+; SVE-NEXT:    mov z12.b, z22.b[3]
+; SVE-NEXT:    mov z13.b, z22.b[1]
+; SVE-NEXT:    zip1 z19.d, z5.d, z17.d
+; SVE-NEXT:    zip1 z0.b, z0.b, z6.b
+; SVE-NEXT:    zip1 z3.b, z23.b, z3.b
+; SVE-NEXT:    zip1 z5.b, z26.b, z24.b
+; SVE-NEXT:    zip1 z6.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z17.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z23.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z24.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z26.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z1.h, z4.h, z1.h
+; SVE-NEXT:    zip1 z0.h, z3.h, z0.h
+; SVE-NEXT:    mov z27.b, z19.b[15]
+; SVE-NEXT:    mov z28.b, z19.b[13]
+; SVE-NEXT:    zip1 z3.h, z6.h, z5.h
+; SVE-NEXT:    ldr z6, [sp, #18, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.h, z23.h, z17.h
+; SVE-NEXT:    str z1, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.h, z26.h, z24.h
+; SVE-NEXT:    mov z30.b, z19.b[11]
+; SVE-NEXT:    mov z31.b, z19.b[9]
+; SVE-NEXT:    zip1 z1.h, z7.h, z16.h
+; SVE-NEXT:    mov z9.b, z2.b[4]
+; SVE-NEXT:    mov z23.b, z6.b[14]
+; SVE-NEXT:    mov z24.b, z6.b[12]
+; SVE-NEXT:    mov z26.b, z6.b[10]
+; SVE-NEXT:    mov z8.b, z6.b[8]
+; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
+; SVE-NEXT:    zip1 z3.s, z17.s, z5.s
+; SVE-NEXT:    str z1, [sp, #16, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z5.b, z6.b[6]
+; SVE-NEXT:    zip1 z1.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z17.b, z24.b, z23.b
+; SVE-NEXT:    mov z24.b, z6.b[4]
+; SVE-NEXT:    zip1 z4.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z23.b, z8.b, z26.b
+; SVE-NEXT:    mov z26.b, z6.b[2]
+; SVE-NEXT:    mov z27.b, z2.b[14]
+; SVE-NEXT:    mov z28.b, z2.b[12]
 ; SVE-NEXT:    mov z30.b, z2.b[10]
 ; SVE-NEXT:    mov z31.b, z2.b[8]
-; SVE-NEXT:    zip1 z11.b, z5.b, z3.b
-; SVE-NEXT:    mov z3.b, z2.b[2]
-; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z25.b, z27.b, z26.b
-; SVE-NEXT:    zip1 z26.b, z9.b, z8.b
-; SVE-NEXT:    mov z27.b, z7.b[2]
 ; SVE-NEXT:    mov z8.b, z2.b[6]
-; SVE-NEXT:    mov z9.b, z2.b[4]
-; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z29.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z31.b, z2.b, z3.b
-; SVE-NEXT:    ldr z2, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z22.b, z18.b[7]
-; SVE-NEXT:    mov z10.b, z18.b[5]
-; SVE-NEXT:    zip1 z27.b, z7.b, z27.b
-; SVE-NEXT:    mov z12.b, z18.b[3]
-; SVE-NEXT:    mov z13.b, z18.b[1]
-; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    mov z8.b, z2.b[14]
-; SVE-NEXT:    mov z9.b, z2.b[12]
-; SVE-NEXT:    zip1 z7.d, z24.d, z4.d
-; SVE-NEXT:    zip1 z1.h, z26.h, z25.h
-; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
-; SVE-NEXT:    mov z28.b, z2.b[8]
-; SVE-NEXT:    str z0, [sp, #19, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z10.b, z22.b
-; SVE-NEXT:    zip1 z3.b, z13.b, z12.b
-; SVE-NEXT:    zip1 z22.h, z27.h, z11.h
-; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z26.b, z9.b, z8.b
-; SVE-NEXT:    mov z27.b, z2.b[10]
-; SVE-NEXT:    mov z29.b, z2.b[6]
-; SVE-NEXT:    mov z30.b, z2.b[4]
-; SVE-NEXT:    mov z31.b, z2.b[2]
-; SVE-NEXT:    mov z8.b, z17.b[14]
-; SVE-NEXT:    mov z9.b, z17.b[12]
-; SVE-NEXT:    mov z10.b, z17.b[10]
-; SVE-NEXT:    mov z11.b, z17.b[8]
-; SVE-NEXT:    mov z12.b, z17.b[6]
-; SVE-NEXT:    mov z13.b, z17.b[4]
+; SVE-NEXT:    zip1 z24.b, z24.b, z5.b
+; SVE-NEXT:    mov z5.b, z2.b[2]
+; SVE-NEXT:    mov z16.b, z19.b[7]
+; SVE-NEXT:    mov z10.b, z19.b[5]
+; SVE-NEXT:    zip1 z26.b, z6.b, z26.b
+; SVE-NEXT:    mov z11.b, z19.b[3]
+; SVE-NEXT:    mov z12.b, z19.b[1]
 ; SVE-NEXT:    zip1 z27.b, z28.b, z27.b
-; SVE-NEXT:    mov z28.b, z7.b[15]
-; SVE-NEXT:    mov z15.b, z7.b[13]
-; SVE-NEXT:    zip1 z29.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z6.b, z2.b, z31.b
+; SVE-NEXT:    zip1 z28.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z31.b, z2.b, z5.b
+; SVE-NEXT:    mov z8.b, z29.b[14]
+; SVE-NEXT:    mov z9.b, z29.b[12]
+; SVE-NEXT:    zip1 z1.h, z4.h, z1.h
+; SVE-NEXT:    zip1 z5.d, z3.d, z0.d
+; SVE-NEXT:    zip1 z0.h, z23.h, z17.h
+; SVE-NEXT:    zip1 z3.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z17.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z23.h, z31.h, z30.h
+; SVE-NEXT:    mov z26.b, z29.b[10]
+; SVE-NEXT:    str z1, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.b, z10.b, z16.b
+; SVE-NEXT:    zip1 z16.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z24.b, z9.b, z8.b
+; SVE-NEXT:    mov z27.b, z29.b[8]
+; SVE-NEXT:    mov z28.b, z29.b[6]
+; SVE-NEXT:    mov z30.b, z29.b[4]
+; SVE-NEXT:    mov z31.b, z29.b[2]
+; SVE-NEXT:    mov z8.b, z25.b[14]
+; SVE-NEXT:    mov z9.b, z25.b[12]
+; SVE-NEXT:    mov z10.b, z25.b[10]
+; SVE-NEXT:    mov z11.b, z25.b[8]
+; SVE-NEXT:    mov z12.b, z25.b[6]
+; SVE-NEXT:    mov z13.b, z25.b[4]
+; SVE-NEXT:    zip1 z26.b, z27.b, z26.b
+; SVE-NEXT:    mov z27.b, z5.b[15]
+; SVE-NEXT:    mov z15.b, z5.b[13]
+; SVE-NEXT:    zip1 z28.b, z30.b, z28.b
+; SVE-NEXT:    zip1 z29.b, z29.b, z31.b
 ; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
 ; SVE-NEXT:    zip1 z31.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z17.b, z17.b, z14.b
 ; SVE-NEXT:    zip1 z8.b, z13.b, z12.b
-; SVE-NEXT:    mov z9.b, z7.b[11]
-; SVE-NEXT:    mov z10.b, z7.b[9]
-; SVE-NEXT:    zip1 z28.b, z15.b, z28.b
-; SVE-NEXT:    zip1 z1.s, z22.s, z1.s
-; SVE-NEXT:    zip1 z22.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z24.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z29.h
-; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z17.h, z17.h, z8.h
-; SVE-NEXT:    zip1 z26.b, z10.b, z9.b
-; SVE-NEXT:    zip1 z0.h, z3.h, z0.h
-; SVE-NEXT:    mov z27.b, z7.b[7]
-; SVE-NEXT:    mov z29.b, z7.b[5]
-; SVE-NEXT:    mov z30.b, z7.b[3]
-; SVE-NEXT:    mov z31.b, z7.b[1]
-; SVE-NEXT:    zip1 z22.d, z22.d, z1.d
-; SVE-NEXT:    zip1 z1.s, z6.s, z24.s
-; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z24.s, z17.s, z25.s
-; SVE-NEXT:    mov z25.b, z19.b[14]
-; SVE-NEXT:    mov z8.b, z19.b[12]
-; SVE-NEXT:    zip1 z0.h, z26.h, z28.h
-; SVE-NEXT:    mov z9.b, z19.b[10]
-; SVE-NEXT:    mov z10.b, z19.b[8]
-; SVE-NEXT:    zip1 z3.b, z31.b, z30.b
-; SVE-NEXT:    mov z28.b, z19.b[6]
-; SVE-NEXT:    zip1 z24.d, z24.d, z1.d
-; SVE-NEXT:    mov z30.b, z19.b[2]
+; SVE-NEXT:    zip1 z25.b, z25.b, z14.b
+; SVE-NEXT:    mov z9.b, z5.b[11]
+; SVE-NEXT:    mov z10.b, z5.b[9]
+; SVE-NEXT:    zip1 z27.b, z15.b, z27.b
+; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
+; SVE-NEXT:    zip1 z3.s, z23.s, z17.s
+; SVE-NEXT:    zip1 z17.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z26.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z25.h, z25.h, z8.h
+; SVE-NEXT:    zip1 z1.h, z16.h, z1.h
+; SVE-NEXT:    ldr z16, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z28.b, z10.b, z9.b
+; SVE-NEXT:    mov z29.b, z5.b[7]
+; SVE-NEXT:    mov z30.b, z5.b[5]
+; SVE-NEXT:    mov z31.b, z5.b[3]
+; SVE-NEXT:    mov z8.b, z5.b[1]
+; SVE-NEXT:    str z1, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z24.d, z3.d, z0.d
+; SVE-NEXT:    zip1 z0.s, z23.s, z17.s
+; SVE-NEXT:    ldr z17, [sp, #15, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.s, z25.s, z26.s
+; SVE-NEXT:    mov z25.b, z18.b[14]
+; SVE-NEXT:    mov z26.b, z18.b[12]
+; SVE-NEXT:    zip1 z1.h, z28.h, z27.h
+; SVE-NEXT:    mov z9.b, z18.b[10]
+; SVE-NEXT:    mov z10.b, z18.b[8]
+; SVE-NEXT:    zip1 z27.b, z8.b, z31.b
 ; SVE-NEXT:    mov z31.b, z20.b[14]
-; SVE-NEXT:    str z0, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z29.b, z27.b
-; SVE-NEXT:    zip1 z1.b, z8.b, z25.b
-; SVE-NEXT:    mov z29.b, z19.b[4]
+; SVE-NEXT:    zip1 z23.d, z3.d, z0.d
 ; SVE-NEXT:    mov z8.b, z20.b[12]
-; SVE-NEXT:    mov z26.b, z22.b[15]
-; SVE-NEXT:    mov z27.b, z22.b[13]
-; SVE-NEXT:    zip1 z25.b, z10.b, z9.b
+; SVE-NEXT:    mov z28.b, z24.b[15]
+; SVE-NEXT:    str z1, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z0.b, z26.b, z25.b
+; SVE-NEXT:    mov z25.b, z18.b[6]
+; SVE-NEXT:    mov z26.b, z18.b[4]
+; SVE-NEXT:    mov z30.b, z18.b[2]
+; SVE-NEXT:    mov z29.b, z24.b[13]
+; SVE-NEXT:    zip1 z3.b, z10.b, z9.b
 ; SVE-NEXT:    mov z9.b, z20.b[10]
 ; SVE-NEXT:    mov z10.b, z20.b[8]
 ; SVE-NEXT:    mov z11.b, z20.b[6]
 ; SVE-NEXT:    mov z12.b, z20.b[4]
-; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z19.b, z19.b, z30.b
-; SVE-NEXT:    mov z29.b, z20.b[2]
-; SVE-NEXT:    mov z30.b, z22.b[11]
+; SVE-NEXT:    zip1 z25.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z18.b, z18.b, z30.b
+; SVE-NEXT:    mov z26.b, z20.b[2]
+; SVE-NEXT:    mov z30.b, z24.b[11]
 ; SVE-NEXT:    zip1 z31.b, z8.b, z31.b
-; SVE-NEXT:    mov z8.b, z22.b[9]
+; SVE-NEXT:    mov z8.b, z24.b[9]
 ; SVE-NEXT:    zip1 z9.b, z10.b, z9.b
 ; SVE-NEXT:    zip1 z11.b, z12.b, z11.b
 ; SVE-NEXT:    zip1 z0.h, z3.h, z0.h
-; SVE-NEXT:    zip1 z20.b, z20.b, z29.b
-; SVE-NEXT:    zip1 z5.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z20.b, z20.b, z26.b
+; SVE-NEXT:    zip1 z25.h, z18.h, z25.h
+; SVE-NEXT:    zip1 z1.h, z27.h, z1.h
+; SVE-NEXT:    zip1 z4.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z28.b, z8.b, z30.b
 ; SVE-NEXT:    mov z27.b, z21.b[10]
-; SVE-NEXT:    zip1 z3.b, z8.b, z30.b
 ; SVE-NEXT:    mov z30.b, z21.b[8]
-; SVE-NEXT:    mov z10.b, z22.b[7]
-; SVE-NEXT:    str z0, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z12.b, z22.b[5]
-; SVE-NEXT:    mov z29.b, z22.b[3]
-; SVE-NEXT:    zip1 z1.h, z25.h, z1.h
-; SVE-NEXT:    mov z25.b, z22.b[1]
-; SVE-NEXT:    zip1 z28.h, z19.h, z28.h
-; SVE-NEXT:    mov z13.b, z24.b[15]
+; SVE-NEXT:    mov z10.b, z24.b[7]
+; SVE-NEXT:    mov z12.b, z24.b[5]
+; SVE-NEXT:    str z1, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.b, z24.b[3]
+; SVE-NEXT:    mov z3.b, z24.b[1]
+; SVE-NEXT:    mov z13.b, z23.b[15]
 ; SVE-NEXT:    zip1 z31.h, z9.h, z31.h
-; SVE-NEXT:    mov z9.b, z24.b[13]
+; SVE-NEXT:    mov z9.b, z23.b[13]
 ; SVE-NEXT:    zip1 z20.h, z20.h, z11.h
 ; SVE-NEXT:    mov z11.b, z21.b[14]
 ; SVE-NEXT:    mov z14.b, z21.b[12]
+; SVE-NEXT:    zip1 z2.s, z25.s, z0.s
 ; SVE-NEXT:    zip1 z30.b, z30.b, z27.b
-; SVE-NEXT:    mov z27.b, z24.b[11]
-; SVE-NEXT:    mov z0.b, z24.b[9]
-; SVE-NEXT:    zip1 z26.b, z12.b, z10.b
-; SVE-NEXT:    zip1 z25.b, z25.b, z29.b
-; SVE-NEXT:    zip1 z29.b, z9.b, z13.b
-; SVE-NEXT:    zip1 z2.s, z28.s, z1.s
+; SVE-NEXT:    mov z27.b, z23.b[11]
+; SVE-NEXT:    mov z0.b, z23.b[9]
+; SVE-NEXT:    zip1 z29.b, z12.b, z10.b
+; SVE-NEXT:    zip1 z3.b, z3.b, z26.b
+; SVE-NEXT:    zip1 z26.b, z9.b, z13.b
 ; SVE-NEXT:    zip1 z20.s, z20.s, z31.s
-; SVE-NEXT:    zip1 z28.b, z14.b, z11.b
+; SVE-NEXT:    zip1 z25.b, z14.b, z11.b
 ; SVE-NEXT:    mov z31.b, z21.b[6]
 ; SVE-NEXT:    mov z8.b, z21.b[4]
 ; SVE-NEXT:    mov z9.b, z21.b[2]
-; SVE-NEXT:    mov z10.b, z23.b[14]
-; SVE-NEXT:    mov z11.b, z23.b[12]
-; SVE-NEXT:    mov z12.b, z23.b[10]
-; SVE-NEXT:    mov z13.b, z23.b[8]
-; SVE-NEXT:    mov z14.b, z23.b[6]
-; SVE-NEXT:    mov z15.b, z23.b[4]
-; SVE-NEXT:    mov z1.b, z23.b[2]
+; SVE-NEXT:    mov z10.b, z22.b[14]
+; SVE-NEXT:    mov z11.b, z22.b[12]
+; SVE-NEXT:    mov z12.b, z22.b[10]
+; SVE-NEXT:    mov z13.b, z22.b[8]
+; SVE-NEXT:    mov z14.b, z22.b[6]
+; SVE-NEXT:    mov z15.b, z22.b[4]
+; SVE-NEXT:    mov z1.b, z22.b[2]
 ; SVE-NEXT:    zip1 z0.b, z0.b, z27.b
 ; SVE-NEXT:    zip1 z31.b, z8.b, z31.b
 ; SVE-NEXT:    zip1 z21.b, z21.b, z9.b
 ; SVE-NEXT:    zip1 z8.b, z11.b, z10.b
-; SVE-NEXT:    mov z11.b, z24.b[7]
+; SVE-NEXT:    mov z11.b, z23.b[7]
 ; SVE-NEXT:    zip1 z9.b, z13.b, z12.b
 ; SVE-NEXT:    zip1 z10.b, z15.b, z14.b
 ; SVE-NEXT:    zip1 z27.d, z20.d, z2.d
-; SVE-NEXT:    zip1 z1.b, z23.b, z1.b
-; SVE-NEXT:    mov z2.b, z24.b[5]
-; SVE-NEXT:    zip1 z0.h, z0.h, z29.h
-; SVE-NEXT:    zip1 z28.h, z30.h, z28.h
-; SVE-NEXT:    zip1 z30.h, z21.h, z31.h
-; SVE-NEXT:    zip1 z3.h, z3.h, z5.h
-; SVE-NEXT:    zip1 z31.h, z9.h, z8.h
-; SVE-NEXT:    mov z12.b, z24.b[3]
-; SVE-NEXT:    mov z8.b, z24.b[1]
+; SVE-NEXT:    zip1 z1.b, z22.b, z1.b
+; SVE-NEXT:    mov z2.b, z23.b[5]
+; SVE-NEXT:    zip1 z0.h, z0.h, z26.h
+; SVE-NEXT:    zip1 z30.h, z30.h, z25.h
+; SVE-NEXT:    zip1 z31.h, z21.h, z31.h
+; SVE-NEXT:    mov z12.b, z23.b[3]
+; SVE-NEXT:    zip1 z8.h, z9.h, z8.h
+; SVE-NEXT:    mov z9.b, z23.b[1]
+; SVE-NEXT:    zip1 z4.h, z28.h, z4.h
 ; SVE-NEXT:    str z0, [sp, #10, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z1.h, z1.h, z10.h
 ; SVE-NEXT:    zip1 z0.b, z2.b, z11.b
-; SVE-NEXT:    str z3, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.h, z25.h, z26.h
-; SVE-NEXT:    mov z9.b, z27.b[15]
-; SVE-NEXT:    mov z10.b, z27.b[13]
-; SVE-NEXT:    zip1 z2.b, z8.b, z12.b
-; SVE-NEXT:    mov z5.b, z27.b[9]
+; SVE-NEXT:    zip1 z3.h, z3.h, z29.h
+; SVE-NEXT:    mov z10.b, z27.b[15]
+; SVE-NEXT:    mov z13.b, z27.b[13]
+; SVE-NEXT:    str z4, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z9.b, z12.b
+; SVE-NEXT:    mov z4.b, z27.b[9]
 ; SVE-NEXT:    str z0, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.s, z30.s, z28.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z31.s
+; SVE-NEXT:    zip1 z0.s, z31.s, z30.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z8.s
 ; SVE-NEXT:    str z3, [sp, #11, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z3.b, z27.b[11]
-; SVE-NEXT:    mov z29.b, z27.b[7]
+; SVE-NEXT:    mov z28.b, z27.b[7]
 ; SVE-NEXT:    str z2, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z30.b, z27.b[5]
-; SVE-NEXT:    zip1 z6.b, z10.b, z9.b
-; SVE-NEXT:    zip1 z28.d, z1.d, z0.d
-; SVE-NEXT:    mov z31.b, z27.b[3]
-; SVE-NEXT:    mov z8.b, z27.b[1]
+; SVE-NEXT:    mov z29.b, z27.b[5]
+; SVE-NEXT:    zip1 z7.b, z13.b, z10.b
+; SVE-NEXT:    zip1 z8.d, z1.d, z0.d
+; SVE-NEXT:    mov z30.b, z27.b[3]
+; SVE-NEXT:    mov z31.b, z27.b[1]
 ; SVE-NEXT:    mov z9.b, z16.b[10]
 ; SVE-NEXT:    mov z10.b, z16.b[8]
-; SVE-NEXT:    zip1 z3.b, z5.b, z3.b
-; SVE-NEXT:    zip1 z5.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
+; SVE-NEXT:    zip1 z4.b, z29.b, z28.b
 ; SVE-NEXT:    mov z11.b, z16.b[6]
 ; SVE-NEXT:    mov z12.b, z16.b[4]
-; SVE-NEXT:    mov z30.b, z28.b[15]
-; SVE-NEXT:    mov z2.b, z28.b[13]
-; SVE-NEXT:    zip1 z29.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z31.b, z10.b, z9.b
-; SVE-NEXT:    mov z9.b, z28.b[11]
-; SVE-NEXT:    mov z10.b, z28.b[9]
+; SVE-NEXT:    mov z29.b, z8.b[15]
+; SVE-NEXT:    mov z2.b, z8.b[13]
+; SVE-NEXT:    zip1 z28.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z30.b, z10.b, z9.b
+; SVE-NEXT:    mov z9.b, z8.b[11]
+; SVE-NEXT:    mov z10.b, z8.b[9]
 ; SVE-NEXT:    zip1 z12.b, z12.b, z11.b
-; SVE-NEXT:    mov z11.b, z28.b[7]
-; SVE-NEXT:    mov z13.b, z28.b[5]
-; SVE-NEXT:    zip1 z2.b, z2.b, z30.b
+; SVE-NEXT:    mov z11.b, z8.b[7]
+; SVE-NEXT:    mov z13.b, z8.b[5]
+; SVE-NEXT:    zip1 z2.b, z2.b, z29.b
 ; SVE-NEXT:    mov z0.b, z16.b[14]
 ; SVE-NEXT:    mov z1.b, z16.b[12]
-; SVE-NEXT:    mov z8.b, z16.b[2]
-; SVE-NEXT:    mov z14.b, z28.b[3]
-; SVE-NEXT:    mov z15.b, z28.b[1]
-; SVE-NEXT:    zip1 z3.h, z3.h, z6.h
-; SVE-NEXT:    mov z6.b, z18.b[6]
+; SVE-NEXT:    mov z14.b, z8.b[3]
+; SVE-NEXT:    mov z15.b, z8.b[1]
+; SVE-NEXT:    mov z31.b, z16.b[2]
+; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
+; SVE-NEXT:    mov z18.b, z17.b[8]
+; SVE-NEXT:    mov z20.b, z17.b[6]
 ; SVE-NEXT:    str z2, [sp, #4, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z2.b, z10.b, z9.b
-; SVE-NEXT:    zip1 z4.b, z1.b, z0.b
-; SVE-NEXT:    zip1 z8.b, z16.b, z8.b
-; SVE-NEXT:    ldr z16, [sp, #15, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.b, z1.b, z0.b
+; SVE-NEXT:    zip1 z31.b, z16.b, z31.b
+; SVE-NEXT:    mov z1.b, z17.b[14]
+; SVE-NEXT:    mov z0.b, z17.b[12]
 ; SVE-NEXT:    str z3, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.h, z29.h, z5.h
-; SVE-NEXT:    mov z5.b, z18.b[4]
+; SVE-NEXT:    zip1 z3.h, z28.h, z4.h
+; SVE-NEXT:    mov z16.b, z17.b[4]
 ; SVE-NEXT:    str z2, [sp, #3, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z2.b, z13.b, z11.b
-; SVE-NEXT:    mov z1.b, z16.b[14]
-; SVE-NEXT:    mov z0.b, z16.b[12]
-; SVE-NEXT:    mov z13.b, z16.b[10]
+; SVE-NEXT:    mov z13.b, z17.b[10]
+; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
+; SVE-NEXT:    mov z28.d, z17.d
+; SVE-NEXT:    mov z17.b, z19.b[14]
 ; SVE-NEXT:    str z3, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.b, z16.b[8]
-; SVE-NEXT:    mov z19.b, z16.b[6]
+; SVE-NEXT:    mov z7.b, z19.b[6]
+; SVE-NEXT:    mov z3.b, z19.b[4]
 ; SVE-NEXT:    str z2, [sp, #2, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z2.b, z15.b, z14.b
-; SVE-NEXT:    mov z17.b, z16.b[4]
-; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    mov z15.b, z18.b[10]
-; SVE-NEXT:    mov z14.b, z18.b[8]
-; SVE-NEXT:    mov z3.b, z22.b[14]
-; SVE-NEXT:    mov z1.b, z22.b[10]
-; SVE-NEXT:    zip1 z13.b, z20.b, z13.b
-; SVE-NEXT:    str z2, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z31.h, z4.h
-; SVE-NEXT:    mov z31.d, z16.d
+; SVE-NEXT:    mov z15.b, z19.b[10]
 ; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z16.b, z18.b[14]
-; SVE-NEXT:    mov z0.b, z22.b[8]
-; SVE-NEXT:    mov z4.b, z18.b[2]
+; SVE-NEXT:    mov z14.b, z19.b[8]
+; SVE-NEXT:    mov z4.b, z19.b[2]
+; SVE-NEXT:    mov z1.b, z24.b[10]
+; SVE-NEXT:    mov z0.b, z24.b[8]
+; SVE-NEXT:    zip1 z13.b, z18.b, z13.b
+; SVE-NEXT:    str z2, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z30.h, z6.h
+; SVE-NEXT:    mov z6.b, z24.b[14]
 ; SVE-NEXT:    zip1 z9.b, z14.b, z15.b
-; SVE-NEXT:    zip1 z15.b, z5.b, z6.b
+; SVE-NEXT:    zip1 z15.b, z3.b, z7.b
+; SVE-NEXT:    zip1 z10.b, z19.b, z4.b
+; SVE-NEXT:    mov z7.b, z24.b[2]
+; SVE-NEXT:    mov z18.b, z5.b[14]
+; SVE-NEXT:    mov z14.b, z23.b[10]
 ; SVE-NEXT:    str z2, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z8.h, z12.h
-; SVE-NEXT:    mov z8.b, z18.b[12]
-; SVE-NEXT:    zip1 z12.b, z17.b, z19.b
+; SVE-NEXT:    zip1 z2.h, z31.h, z12.h
+; SVE-NEXT:    mov z31.b, z19.b[12]
+; SVE-NEXT:    zip1 z12.b, z16.b, z20.b
 ; SVE-NEXT:    zip1 z19.b, z0.b, z1.b
-; SVE-NEXT:    mov z17.b, z22.b[6]
-; SVE-NEXT:    mov z5.b, z22.b[4]
-; SVE-NEXT:    mov z6.b, z22.b[2]
-; SVE-NEXT:    mov z20.b, z24.b[14]
-; SVE-NEXT:    str z2, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.b, z22.b[12]
-; SVE-NEXT:    zip1 z10.b, z8.b, z16.b
-; SVE-NEXT:    mov z8.b, z24.b[12]
-; SVE-NEXT:    zip1 z11.b, z18.b, z4.b
-; SVE-NEXT:    mov z18.b, z7.b[14]
-; SVE-NEXT:    mov z16.b, z7.b[12]
-; SVE-NEXT:    mov z14.b, z24.b[10]
-; SVE-NEXT:    mov z4.b, z24.b[8]
-; SVE-NEXT:    zip1 z21.b, z2.b, z3.b
+; SVE-NEXT:    mov z20.b, z23.b[14]
+; SVE-NEXT:    mov z16.b, z5.b[12]
+; SVE-NEXT:    mov z4.b, z23.b[8]
 ; SVE-NEXT:    mov z3.b, z27.b[14]
-; SVE-NEXT:    mov z2.b, z27.b[12]
+; SVE-NEXT:    str z2, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.b, z24.b[12]
+; SVE-NEXT:    zip1 z11.b, z31.b, z17.b
+; SVE-NEXT:    mov z17.b, z24.b[6]
+; SVE-NEXT:    mov z31.b, z23.b[12]
 ; SVE-NEXT:    mov z1.b, z27.b[10]
 ; SVE-NEXT:    mov z0.b, z27.b[8]
-; SVE-NEXT:    zip1 z26.b, z5.b, z17.b
-; SVE-NEXT:    zip1 z25.b, z22.b, z6.b
-; SVE-NEXT:    zip1 z23.b, z8.b, z20.b
-; SVE-NEXT:    mov z6.b, z24.b[6]
-; SVE-NEXT:    zip1 z29.h, z19.h, z21.h
-; SVE-NEXT:    mov z5.b, z24.b[4]
+; SVE-NEXT:    zip1 z25.b, z24.b, z7.b
+; SVE-NEXT:    mov z7.b, z23.b[6]
+; SVE-NEXT:    zip1 z21.b, z2.b, z6.b
+; SVE-NEXT:    mov z6.b, z24.b[4]
+; SVE-NEXT:    mov z2.b, z27.b[12]
+; SVE-NEXT:    zip1 z22.b, z31.b, z20.b
 ; SVE-NEXT:    mov z20.b, z27.b[6]
-; SVE-NEXT:    mov z21.b, z27.b[4]
-; SVE-NEXT:    mov z22.b, z27.b[2]
+; SVE-NEXT:    mov z24.b, z27.b[2]
 ; SVE-NEXT:    zip1 z30.b, z16.b, z18.b
 ; SVE-NEXT:    zip1 z18.b, z4.b, z14.b
-; SVE-NEXT:    zip1 z17.b, z2.b, z3.b
 ; SVE-NEXT:    zip1 z16.b, z0.b, z1.b
-; SVE-NEXT:    mov z19.b, z24.b[2]
-; SVE-NEXT:    mov z8.b, z28.b[14]
-; SVE-NEXT:    mov z14.b, z28.b[12]
-; SVE-NEXT:    mov z4.b, z28.b[10]
-; SVE-NEXT:    mov z3.b, z28.b[8]
-; SVE-NEXT:    mov z2.b, z28.b[6]
-; SVE-NEXT:    mov z1.b, z28.b[4]
-; SVE-NEXT:    mov z0.b, z28.b[2]
-; SVE-NEXT:    zip1 z5.b, z5.b, z6.b
-; SVE-NEXT:    zip1 z6.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z20.b, z27.b, z22.b
-; SVE-NEXT:    zip1 z19.b, z24.b, z19.b
+; SVE-NEXT:    zip1 z29.h, z19.h, z21.h
+; SVE-NEXT:    zip1 z26.b, z6.b, z17.b
+; SVE-NEXT:    mov z6.b, z23.b[4]
+; SVE-NEXT:    mov z21.b, z27.b[4]
+; SVE-NEXT:    zip1 z17.b, z2.b, z3.b
+; SVE-NEXT:    mov z19.b, z23.b[2]
+; SVE-NEXT:    mov z31.b, z8.b[14]
+; SVE-NEXT:    mov z14.b, z8.b[12]
+; SVE-NEXT:    mov z4.b, z8.b[10]
+; SVE-NEXT:    mov z2.b, z8.b[8]
+; SVE-NEXT:    mov z3.b, z8.b[6]
+; SVE-NEXT:    mov z0.b, z8.b[4]
+; SVE-NEXT:    mov z1.b, z8.b[2]
+; SVE-NEXT:    zip1 z6.b, z6.b, z7.b
+; SVE-NEXT:    zip1 z7.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z20.b, z27.b, z24.b
+; SVE-NEXT:    zip1 z19.b, z23.b, z19.b
 ; SVE-NEXT:    zip1 z16.h, z16.h, z17.h
-; SVE-NEXT:    zip1 z17.b, z14.b, z8.b
-; SVE-NEXT:    zip1 z3.b, z3.b, z4.b
-; SVE-NEXT:    zip1 z1.b, z1.b, z2.b
-; SVE-NEXT:    zip1 z0.b, z28.b, z0.b
-; SVE-NEXT:    mov z4.b, z7.b[10]
-; SVE-NEXT:    zip1 z2.h, z20.h, z6.h
-; SVE-NEXT:    mov z6.b, z7.b[8]
-; SVE-NEXT:    mov z20.b, z7.b[6]
-; SVE-NEXT:    mov z21.b, z7.b[4]
-; SVE-NEXT:    mov z22.b, z7.b[2]
-; SVE-NEXT:    zip1 z3.h, z3.h, z17.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.b, z31.b[2]
+; SVE-NEXT:    zip1 z17.b, z14.b, z31.b
+; SVE-NEXT:    zip1 z2.b, z2.b, z4.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z3.b
+; SVE-NEXT:    zip1 z1.b, z8.b, z1.b
+; SVE-NEXT:    mov z4.b, z5.b[10]
+; SVE-NEXT:    mov z21.b, z5.b[4]
+; SVE-NEXT:    zip1 z3.h, z20.h, z7.h
+; SVE-NEXT:    mov z7.b, z5.b[8]
+; SVE-NEXT:    mov z20.b, z5.b[6]
+; SVE-NEXT:    mov z23.b, z5.b[2]
+; SVE-NEXT:    zip1 z2.h, z2.h, z17.h
 ; SVE-NEXT:    zip1 z17.h, z25.h, z26.h
-; SVE-NEXT:    zip1 z18.h, z18.h, z23.h
-; SVE-NEXT:    zip1 z5.h, z19.h, z5.h
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z1.b, z28.b[2]
+; SVE-NEXT:    zip1 z18.h, z18.h, z22.h
+; SVE-NEXT:    zip1 z6.h, z19.h, z6.h
 ; SVE-NEXT:    ldr z19, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.b, z6.b, z4.b
-; SVE-NEXT:    zip1 z6.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z7.b, z7.b, z22.b
-; SVE-NEXT:    zip1 z1.b, z31.b, z1.b
-; SVE-NEXT:    zip1 z2.s, z2.s, z16.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z3.s
+; SVE-NEXT:    zip1 z4.b, z7.b, z4.b
+; SVE-NEXT:    zip1 z7.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z5.b, z5.b, z23.b
+; SVE-NEXT:    zip1 z3.s, z3.s, z16.s
+; SVE-NEXT:    zip1 z1.b, z28.b, z1.b
+; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
 ; SVE-NEXT:    zip1 z16.s, z17.s, z29.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z18.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z18.s
 ; SVE-NEXT:    ldr z18, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    zip1 z2.h, z9.h, z11.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z7.h
 ; SVE-NEXT:    ldr z7, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.h, z9.h, z10.h
+; SVE-NEXT:    zip1 z17.h, z10.h, z15.h
 ; SVE-NEXT:    zip1 z1.h, z1.h, z12.h
-; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
-; SVE-NEXT:    ldr z2, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.d, z5.d, z16.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z3.d
+; SVE-NEXT:    ldr z3, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.d, z6.d, z16.d
 ; SVE-NEXT:    ldr z16, [sp, #9, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z17.h, z11.h, z15.h
-; SVE-NEXT:    zip1 z7.h, z13.h, z7.h
 ; SVE-NEXT:    zip1 z4.h, z4.h, z30.h
-; SVE-NEXT:    zip1 z2.h, z18.h, z2.h
-; SVE-NEXT:    ldr z18, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q0, q5, [x1]
-; SVE-NEXT:    ldr z5, [sp, #12, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z17.s, z3.s
+; SVE-NEXT:    zip1 z7.h, z13.h, z7.h
+; SVE-NEXT:    zip1 z2.s, z17.s, z2.s
 ; SVE-NEXT:    ldr z17, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.h, z18.h, z3.h
+; SVE-NEXT:    ldr z18, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q0, q6, [x1]
+; SVE-NEXT:    ldr z6, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
+; SVE-NEXT:    ldr z5, [sp, #6, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.s, z1.s, z7.s
 ; SVE-NEXT:    ldr z1, [sp, #22, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr z7, [sp, #7, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
 ; SVE-NEXT:    ldr z19, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z6.s, z4.s
-; SVE-NEXT:    ldr z6, [sp, #6, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.d, z4.d, z2.d
+; SVE-NEXT:    ldr z4, [sp, #19, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
+; SVE-NEXT:    ldr z17, [sp, #13, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z1.s, z7.s, z1.s
 ; SVE-NEXT:    ldr z7, [sp, #11, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z16.h, z19.h, z16.h
-; SVE-NEXT:    zip1 z3.d, z4.d, z3.d
-; SVE-NEXT:    ldr z4, [sp, #19, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.s, z17.s, z6.s
-; SVE-NEXT:    ldr z17, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z18.s, z2.s
+; SVE-NEXT:    zip1 z3.s, z18.s, z3.s
 ; SVE-NEXT:    ldr z18, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
+; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
+; SVE-NEXT:    ldr z5, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
 ; SVE-NEXT:    ldr z7, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z6.d
-; SVE-NEXT:    ldr z6, [sp, #21, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
+; SVE-NEXT:    zip1 z1.d, z3.d, z1.d
+; SVE-NEXT:    stp q2, q0, [x1, #32]
 ; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
 ; SVE-NEXT:    ldr z16, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q3, q0, [x1, #32]
 ; SVE-NEXT:    zip1 z4.s, z16.s, z4.s
 ; SVE-NEXT:    ldr z16, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.d, z7.d, z5.d
-; SVE-NEXT:    stp q1, q2, [x1, #64]
+; SVE-NEXT:    zip1 z3.d, z7.d, z6.d
+; SVE-NEXT:    stp q1, q3, [x1, #64]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
 ; SVE-NEXT:    ldr z17, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.s, z17.s, z6.s
+; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
 ; SVE-NEXT:    ldr z17, [sp, #17, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.d, z16.d, z4.d
 ; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z3.d, z17.d, z6.d
-; SVE-NEXT:    stp q0, q3, [x1, #96]
+; SVE-NEXT:    zip1 z2.d, z17.d, z5.d
+; SVE-NEXT:    stp q0, q2, [x1, #96]
 ; SVE-NEXT:    addvl sp, sp, #23
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
@@ -7819,8 +9040,8 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
 ; SVE-NEXT:    addvl sp, sp, #-32
-; SVE-NEXT:    addvl sp, sp, #-24
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xc0, 0x03, 0x1e, 0x22 // sp + 80 + 448 * VG
+; SVE-NEXT:    addvl sp, sp, #-22
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xb0, 0x03, 0x1e, 0x22 // sp + 80 + 432 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -7830,131 +9051,130 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q18, q26, [x0, #224]
-; SVE-NEXT:    mov z0.b, z26.b[15]
-; SVE-NEXT:    mov z1.b, z26.b[13]
-; SVE-NEXT:    mov z2.b, z26.b[11]
-; SVE-NEXT:    mov z3.b, z26.b[9]
-; SVE-NEXT:    mov z4.b, z26.b[7]
-; SVE-NEXT:    mov z5.b, z26.b[5]
-; SVE-NEXT:    mov z6.b, z26.b[3]
-; SVE-NEXT:    mov z7.b, z26.b[1]
-; SVE-NEXT:    mov z16.b, z18.b[15]
-; SVE-NEXT:    mov z17.b, z18.b[13]
+; SVE-NEXT:    ldp q3, q20, [x0, #224]
+; SVE-NEXT:    mov z0.b, z20.b[15]
+; SVE-NEXT:    mov z1.b, z20.b[13]
+; SVE-NEXT:    mov z2.b, z20.b[11]
+; SVE-NEXT:    mov z4.b, z20.b[9]
+; SVE-NEXT:    mov z5.b, z20.b[7]
+; SVE-NEXT:    mov z6.b, z20.b[5]
+; SVE-NEXT:    mov z7.b, z20.b[3]
+; SVE-NEXT:    mov z16.b, z20.b[1]
+; SVE-NEXT:    mov z17.b, z3.b[15]
+; SVE-NEXT:    mov z18.b, z3.b[13]
 ; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z19.b, z18.b[3]
-; SVE-NEXT:    zip1 z1.b, z3.b, z2.b
-; SVE-NEXT:    zip1 z2.b, z5.b, z4.b
-; SVE-NEXT:    mov z4.b, z18.b[11]
-; SVE-NEXT:    zip1 z3.b, z7.b, z6.b
-; SVE-NEXT:    mov z5.b, z18.b[9]
-; SVE-NEXT:    mov z6.b, z18.b[7]
-; SVE-NEXT:    mov z7.b, z18.b[5]
-; SVE-NEXT:    mov z20.b, z18.b[1]
-; SVE-NEXT:    str z18, [sp, #53, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z19.b, z3.b[3]
+; SVE-NEXT:    zip1 z1.b, z4.b, z2.b
+; SVE-NEXT:    zip1 z2.b, z6.b, z5.b
+; SVE-NEXT:    mov z5.b, z3.b[11]
+; SVE-NEXT:    zip1 z4.b, z16.b, z7.b
+; SVE-NEXT:    mov z6.b, z3.b[9]
+; SVE-NEXT:    mov z7.b, z3.b[7]
+; SVE-NEXT:    mov z16.b, z3.b[5]
+; SVE-NEXT:    mov z21.b, z3.b[1]
+; SVE-NEXT:    str z3, [sp, #50, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    zip1 z1.h, z3.h, z2.h
-; SVE-NEXT:    zip1 z2.b, z17.b, z16.b
-; SVE-NEXT:    zip1 z3.b, z5.b, z4.b
-; SVE-NEXT:    zip1 z4.b, z7.b, z6.b
-; SVE-NEXT:    ldp q17, q6, [x0, #192]
-; SVE-NEXT:    zip1 z5.b, z20.b, z19.b
+; SVE-NEXT:    zip1 z1.h, z4.h, z2.h
+; SVE-NEXT:    zip1 z2.b, z18.b, z17.b
+; SVE-NEXT:    zip1 z4.b, z6.b, z5.b
+; SVE-NEXT:    zip1 z5.b, z16.b, z7.b
+; SVE-NEXT:    zip1 z16.b, z21.b, z19.b
+; SVE-NEXT:    ldp q6, q3, [x0, #192]
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    zip1 z1.h, z3.h, z2.h
-; SVE-NEXT:    mov z7.d, z6.d
-; SVE-NEXT:    str z6, [sp, #50, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.b, z6.b[15]
-; SVE-NEXT:    zip1 z2.h, z5.h, z4.h
-; SVE-NEXT:    mov z4.b, z6.b[13]
-; SVE-NEXT:    mov z5.b, z6.b[11]
-; SVE-NEXT:    mov z6.b, z6.b[9]
-; SVE-NEXT:    mov z22.b, z17.b[15]
-; SVE-NEXT:    mov z23.b, z17.b[13]
-; SVE-NEXT:    mov z16.b, z7.b[7]
-; SVE-NEXT:    mov z19.b, z7.b[5]
-; SVE-NEXT:    str z17, [sp, #51, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.b, z7.b[3]
-; SVE-NEXT:    mov z21.b, z7.b[1]
-; SVE-NEXT:    mov z24.b, z17.b[11]
-; SVE-NEXT:    mov z25.b, z17.b[9]
-; SVE-NEXT:    mov z27.b, z17.b[7]
-; SVE-NEXT:    mov z28.b, z17.b[5]
-; SVE-NEXT:    mov z29.b, z17.b[3]
-; SVE-NEXT:    mov z30.b, z17.b[1]
-; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
-; SVE-NEXT:    zip1 z2.b, z4.b, z3.b
-; SVE-NEXT:    zip1 z3.b, z6.b, z5.b
-; SVE-NEXT:    zip1 z4.b, z19.b, z16.b
-; SVE-NEXT:    zip1 z5.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z6.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z16.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z19.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z20.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z7.d, z1.d, z0.d
-; SVE-NEXT:    zip1 z0.h, z3.h, z2.h
-; SVE-NEXT:    zip1 z1.h, z5.h, z4.h
-; SVE-NEXT:    zip1 z2.h, z16.h, z6.h
-; SVE-NEXT:    ldp q17, q16, [x0, #160]
-; SVE-NEXT:    str z7, [sp, #43, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.h, z20.h, z19.h
-; SVE-NEXT:    mov z4.b, z7.b[15]
-; SVE-NEXT:    mov z5.b, z7.b[9]
-; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    mov z20.b, z7.b[1]
-; SVE-NEXT:    str z16, [sp, #47, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z25.b, z16.b[15]
-; SVE-NEXT:    mov z27.b, z16.b[13]
-; SVE-NEXT:    str z17, [sp, #46, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
-; SVE-NEXT:    mov z2.b, z7.b[13]
-; SVE-NEXT:    mov z3.b, z7.b[11]
-; SVE-NEXT:    mov z28.b, z16.b[11]
-; SVE-NEXT:    mov z29.b, z16.b[9]
-; SVE-NEXT:    mov z30.b, z16.b[7]
-; SVE-NEXT:    mov z31.b, z16.b[5]
-; SVE-NEXT:    mov z8.b, z16.b[3]
-; SVE-NEXT:    zip1 z6.d, z1.d, z0.d
-; SVE-NEXT:    zip1 z0.b, z2.b, z4.b
-; SVE-NEXT:    mov z4.b, z7.b[3]
-; SVE-NEXT:    mov z9.b, z16.b[1]
-; SVE-NEXT:    mov z10.b, z17.b[15]
-; SVE-NEXT:    mov z11.b, z17.b[13]
-; SVE-NEXT:    mov z12.b, z17.b[11]
-; SVE-NEXT:    mov z13.b, z17.b[9]
-; SVE-NEXT:    zip1 z1.b, z5.b, z3.b
-; SVE-NEXT:    str z6, [sp, #42, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.h, z4.h, z2.h
+; SVE-NEXT:    zip1 z2.h, z16.h, z5.h
+; SVE-NEXT:    mov z4.b, z3.b[15]
+; SVE-NEXT:    mov z5.b, z3.b[13]
+; SVE-NEXT:    mov z16.b, z3.b[11]
+; SVE-NEXT:    mov z17.b, z3.b[9]
+; SVE-NEXT:    mov z18.b, z3.b[7]
+; SVE-NEXT:    mov z19.b, z3.b[5]
+; SVE-NEXT:    mov z21.b, z3.b[3]
+; SVE-NEXT:    mov z22.b, z3.b[1]
 ; SVE-NEXT:    mov z23.b, z6.b[15]
 ; SVE-NEXT:    mov z24.b, z6.b[13]
-; SVE-NEXT:    mov z2.b, z7.b[7]
-; SVE-NEXT:    mov z3.b, z7.b[5]
-; SVE-NEXT:    zip1 z21.b, z20.b, z4.b
-; SVE-NEXT:    ldp q7, q5, [x0, #128]
-; SVE-NEXT:    mov z4.b, z6.b[11]
+; SVE-NEXT:    mov z25.b, z6.b[11]
+; SVE-NEXT:    str z3, [sp, #47, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.b, z6.b[9]
+; SVE-NEXT:    mov z27.b, z6.b[7]
+; SVE-NEXT:    str z6, [sp, #48, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z28.b, z6.b[5]
+; SVE-NEXT:    mov z29.b, z6.b[3]
+; SVE-NEXT:    mov z30.b, z6.b[1]
+; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
+; SVE-NEXT:    zip1 z2.b, z5.b, z4.b
+; SVE-NEXT:    zip1 z4.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z5.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z16.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z17.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z18.b, z26.b, z25.b
+; SVE-NEXT:    ldp q7, q25, [x0, #160]
+; SVE-NEXT:    zip1 z19.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z22.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z3.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z0.h, z4.h, z2.h
+; SVE-NEXT:    zip1 z1.h, z16.h, z5.h
+; SVE-NEXT:    str z7, [sp, #44, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z18.h, z17.h
+; SVE-NEXT:    mov z26.b, z25.b[15]
+; SVE-NEXT:    str z3, [sp, #41, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.h, z22.h, z19.h
+; SVE-NEXT:    mov z5.b, z3.b[15]
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    mov z16.b, z3.b[9]
+; SVE-NEXT:    mov z18.b, z3.b[3]
+; SVE-NEXT:    mov z19.b, z3.b[1]
+; SVE-NEXT:    mov z27.b, z25.b[13]
+; SVE-NEXT:    mov z28.b, z25.b[11]
+; SVE-NEXT:    zip1 z1.s, z4.s, z2.s
+; SVE-NEXT:    mov z2.b, z3.b[13]
+; SVE-NEXT:    mov z4.b, z3.b[11]
+; SVE-NEXT:    mov z29.b, z25.b[9]
+; SVE-NEXT:    mov z30.b, z25.b[7]
+; SVE-NEXT:    mov z31.b, z25.b[5]
+; SVE-NEXT:    mov z8.b, z25.b[3]
+; SVE-NEXT:    mov z9.b, z25.b[1]
+; SVE-NEXT:    mov z10.b, z7.b[15]
+; SVE-NEXT:    zip1 z6.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z0.b, z2.b, z5.b
+; SVE-NEXT:    zip1 z1.b, z16.b, z4.b
+; SVE-NEXT:    mov z2.b, z3.b[7]
+; SVE-NEXT:    mov z4.b, z3.b[5]
+; SVE-NEXT:    mov z11.b, z7.b[13]
+; SVE-NEXT:    ldp q3, q5, [x0, #128]
+; SVE-NEXT:    mov z12.b, z7.b[11]
+; SVE-NEXT:    str z6, [sp, #40, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z23.b, z6.b[15]
+; SVE-NEXT:    mov z24.b, z6.b[13]
+; SVE-NEXT:    mov z13.b, z7.b[9]
+; SVE-NEXT:    zip1 z16.h, z1.h, z0.h
+; SVE-NEXT:    zip1 z21.b, z19.b, z18.b
+; SVE-NEXT:    str z5, [sp, #45, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z18.b, z6.b[11]
+; SVE-NEXT:    mov z19.b, z6.b[9]
+; SVE-NEXT:    str z3, [sp, #46, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
-; SVE-NEXT:    mov z20.b, z6.b[9]
 ; SVE-NEXT:    mov z23.b, z6.b[7]
 ; SVE-NEXT:    mov z24.b, z6.b[5]
 ; SVE-NEXT:    mov z14.b, z6.b[3]
 ; SVE-NEXT:    mov z15.b, z6.b[1]
-; SVE-NEXT:    str z5, [sp, #48, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z25.b, z27.b, z25.b
+; SVE-NEXT:    zip1 z26.b, z27.b, z26.b
 ; SVE-NEXT:    zip1 z27.b, z29.b, z28.b
-; SVE-NEXT:    str z7, [sp, #49, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z28.b, z31.b, z30.b
 ; SVE-NEXT:    zip1 z29.b, z9.b, z8.b
 ; SVE-NEXT:    zip1 z30.b, z11.b, z10.b
 ; SVE-NEXT:    zip1 z31.b, z13.b, z12.b
-; SVE-NEXT:    mov z8.b, z17.b[7]
-; SVE-NEXT:    mov z9.b, z17.b[5]
-; SVE-NEXT:    mov z10.b, z17.b[3]
-; SVE-NEXT:    mov z11.b, z17.b[1]
-; SVE-NEXT:    zip1 z18.h, z1.h, z0.h
-; SVE-NEXT:    zip1 z19.b, z3.b, z2.b
-; SVE-NEXT:    zip1 z6.b, z20.b, z4.b
-; SVE-NEXT:    zip1 z20.b, z24.b, z23.b
+; SVE-NEXT:    mov z8.b, z7.b[7]
+; SVE-NEXT:    mov z9.b, z7.b[5]
+; SVE-NEXT:    mov z10.b, z7.b[3]
+; SVE-NEXT:    mov z11.b, z7.b[1]
+; SVE-NEXT:    mov z0.d, z3.d
+; SVE-NEXT:    zip1 z17.b, z4.b, z2.b
+; SVE-NEXT:    zip1 z18.b, z19.b, z18.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
 ; SVE-NEXT:    zip1 z23.b, z15.b, z14.b
-; SVE-NEXT:    zip1 z24.h, z27.h, z25.h
-; SVE-NEXT:    zip1 z25.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z24.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
 ; SVE-NEXT:    zip1 z27.h, z31.h, z30.h
 ; SVE-NEXT:    zip1 z28.b, z9.b, z8.b
 ; SVE-NEXT:    zip1 z29.b, z11.b, z10.b
@@ -7966,14 +9186,14 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z11.b, z5.b[5]
 ; SVE-NEXT:    mov z12.b, z5.b[3]
 ; SVE-NEXT:    mov z13.b, z5.b[1]
-; SVE-NEXT:    mov z14.b, z7.b[15]
-; SVE-NEXT:    mov z15.b, z7.b[13]
-; SVE-NEXT:    mov z5.b, z7.b[11]
-; SVE-NEXT:    mov z4.b, z7.b[9]
-; SVE-NEXT:    mov z3.b, z7.b[7]
-; SVE-NEXT:    mov z2.b, z7.b[5]
-; SVE-NEXT:    mov z1.b, z7.b[3]
-; SVE-NEXT:    mov z0.b, z7.b[1]
+; SVE-NEXT:    mov z14.b, z3.b[15]
+; SVE-NEXT:    mov z15.b, z3.b[13]
+; SVE-NEXT:    mov z5.b, z3.b[11]
+; SVE-NEXT:    mov z4.b, z3.b[9]
+; SVE-NEXT:    mov z3.b, z3.b[7]
+; SVE-NEXT:    mov z2.b, z0.b[5]
+; SVE-NEXT:    mov z1.b, z0.b[3]
+; SVE-NEXT:    mov z0.b, z0.b[1]
 ; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
 ; SVE-NEXT:    zip1 z29.b, z31.b, z30.b
 ; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
@@ -7983,1512 +9203,1514 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z4.b, z4.b, z5.b
 ; SVE-NEXT:    zip1 z2.b, z2.b, z3.b
 ; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    zip1 z3.h, z6.h, z22.h
-; SVE-NEXT:    zip1 z5.h, z23.h, z20.h
-; SVE-NEXT:    zip1 z6.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z23.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z25.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z3.h, z18.h, z22.h
+; SVE-NEXT:    zip1 z5.h, z23.h, z19.h
+; SVE-NEXT:    zip1 z22.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z23.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z1.h, z21.h, z17.h
+; SVE-NEXT:    zip1 z18.s, z26.s, z24.s
+; SVE-NEXT:    ldp q17, q31, [x0, #96]
 ; SVE-NEXT:    zip1 z4.h, z4.h, z9.h
-; SVE-NEXT:    zip1 z1.h, z21.h, z19.h
-; SVE-NEXT:    ldp q19, q16, [x0, #96]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    zip1 z20.s, z28.s, z27.s
+; SVE-NEXT:    zip1 z19.s, z28.s, z27.s
 ; SVE-NEXT:    zip1 z2.s, z5.s, z3.s
-; SVE-NEXT:    zip1 z3.s, z25.s, z23.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z18.s
-; SVE-NEXT:    str z16, [sp, #35, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z16.s
+; SVE-NEXT:    str z17, [sp, #36, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z10.b, z31.b[13]
+; SVE-NEXT:    mov z11.b, z17.b[13]
 ; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    mov z21.d, z16.d
-; SVE-NEXT:    str z19, [sp, #36, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z7.d, z20.d, z6.d
-; SVE-NEXT:    mov z11.b, z19.b[13]
-; SVE-NEXT:    zip1 z17.d, z2.d, z1.d
-; SVE-NEXT:    mov z12.b, z19.b[11]
-; SVE-NEXT:    mov z13.b, z19.b[9]
-; SVE-NEXT:    zip1 z18.d, z0.d, z3.d
-; SVE-NEXT:    mov z0.b, z21.b[11]
-; SVE-NEXT:    mov z14.b, z19.b[7]
-; SVE-NEXT:    str z7, [sp, #41, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.b, z7.b[15]
-; SVE-NEXT:    mov z2.b, z7.b[13]
-; SVE-NEXT:    str z17, [sp, #52, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z5.b, z7.b[7]
-; SVE-NEXT:    mov z6.b, z7.b[5]
-; SVE-NEXT:    str z18, [sp, #40, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.b, z7.b[3]
-; SVE-NEXT:    mov z25.b, z7.b[1]
-; SVE-NEXT:    mov z27.b, z18.b[15]
-; SVE-NEXT:    mov z28.b, z18.b[13]
-; SVE-NEXT:    mov z29.b, z18.b[11]
-; SVE-NEXT:    mov z30.b, z18.b[9]
-; SVE-NEXT:    mov z31.b, z18.b[7]
-; SVE-NEXT:    mov z10.b, z18.b[5]
-; SVE-NEXT:    mov z3.b, z7.b[11]
-; SVE-NEXT:    mov z4.b, z7.b[9]
-; SVE-NEXT:    zip1 z23.b, z2.b, z1.b
+; SVE-NEXT:    zip1 z16.d, z19.d, z18.d
+; SVE-NEXT:    mov z12.b, z17.b[11]
+; SVE-NEXT:    zip1 z6.d, z2.d, z1.d
+; SVE-NEXT:    mov z13.b, z17.b[9]
+; SVE-NEXT:    mov z14.b, z17.b[7]
+; SVE-NEXT:    mov z15.b, z17.b[5]
+; SVE-NEXT:    str z16, [sp, #39, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z7.d, z0.d, z3.d
 ; SVE-NEXT:    mov z1.b, z16.b[15]
 ; SVE-NEXT:    mov z2.b, z16.b[13]
-; SVE-NEXT:    zip1 z16.b, z6.b, z5.b
-; SVE-NEXT:    zip1 z5.b, z25.b, z20.b
-; SVE-NEXT:    zip1 z6.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z20.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z25.b, z10.b, z31.b
-; SVE-NEXT:    mov z27.b, z21.b[9]
-; SVE-NEXT:    mov z28.b, z21.b[7]
-; SVE-NEXT:    mov z29.b, z21.b[5]
-; SVE-NEXT:    mov z30.b, z21.b[3]
-; SVE-NEXT:    mov z31.b, z21.b[1]
-; SVE-NEXT:    zip1 z7.b, z4.b, z3.b
-; SVE-NEXT:    zip1 z4.b, z2.b, z1.b
-; SVE-NEXT:    mov z10.b, z19.b[15]
-; SVE-NEXT:    mov z2.b, z19.b[3]
-; SVE-NEXT:    mov z1.b, z19.b[1]
-; SVE-NEXT:    zip1 z3.b, z27.b, z0.b
-; SVE-NEXT:    mov z27.b, z18.b[3]
-; SVE-NEXT:    mov z0.b, z18.b[1]
+; SVE-NEXT:    mov z4.b, z16.b[7]
+; SVE-NEXT:    mov z5.b, z16.b[5]
+; SVE-NEXT:    mov z0.b, z16.b[11]
+; SVE-NEXT:    mov z3.b, z16.b[9]
+; SVE-NEXT:    mov z18.b, z16.b[3]
+; SVE-NEXT:    str z7, [sp, #38, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.b, z7.b[15]
+; SVE-NEXT:    mov z27.b, z7.b[13]
+; SVE-NEXT:    mov z22.b, z16.b[1]
+; SVE-NEXT:    mov z28.b, z7.b[11]
+; SVE-NEXT:    mov z29.b, z7.b[9]
+; SVE-NEXT:    mov z8.b, z7.b[7]
+; SVE-NEXT:    mov z9.b, z7.b[5]
+; SVE-NEXT:    zip1 z24.b, z2.b, z1.b
+; SVE-NEXT:    mov z2.b, z31.b[15]
+; SVE-NEXT:    zip1 z23.b, z5.b, z4.b
+; SVE-NEXT:    zip1 z5.b, z27.b, z26.b
+; SVE-NEXT:    mov z26.b, z31.b[11]
+; SVE-NEXT:    mov z27.b, z31.b[9]
+; SVE-NEXT:    zip1 z19.b, z3.b, z0.b
+; SVE-NEXT:    zip1 z4.b, z22.b, z18.b
+; SVE-NEXT:    zip1 z18.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z22.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z3.b, z10.b, z2.b
+; SVE-NEXT:    mov z28.b, z31.b[7]
+; SVE-NEXT:    mov z29.b, z31.b[5]
+; SVE-NEXT:    mov z8.b, z31.b[3]
+; SVE-NEXT:    mov z9.b, z31.b[1]
+; SVE-NEXT:    mov z10.b, z17.b[15]
+; SVE-NEXT:    mov z2.b, z17.b[3]
+; SVE-NEXT:    mov z1.b, z17.b[1]
+; SVE-NEXT:    zip1 z26.b, z27.b, z26.b
+; SVE-NEXT:    mov z27.b, z7.b[3]
+; SVE-NEXT:    mov z0.b, z7.b[1]
 ; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z29.b, z31.b, z30.b
-; SVE-NEXT:    mov z15.b, z19.b[5]
-; SVE-NEXT:    zip1 z30.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z31.b, z13.b, z12.b
-; SVE-NEXT:    ldp q9, q12, [x0, #64]
+; SVE-NEXT:    zip1 z29.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z8.b, z11.b, z10.b
+; SVE-NEXT:    zip1 z9.b, z13.b, z12.b
+; SVE-NEXT:    ldp q12, q10, [x0, #64]
+; SVE-NEXT:    zip1 z11.b, z15.b, z14.b
 ; SVE-NEXT:    zip1 z1.b, z1.b, z2.b
 ; SVE-NEXT:    zip1 z0.b, z0.b, z27.b
-; SVE-NEXT:    zip1 z2.h, z3.h, z4.h
-; SVE-NEXT:    mov z4.b, z17.b[15]
-; SVE-NEXT:    zip1 z3.h, z29.h, z28.h
-; SVE-NEXT:    mov z27.b, z17.b[13]
-; SVE-NEXT:    zip1 z10.b, z15.b, z14.b
-; SVE-NEXT:    zip1 z28.h, z31.h, z30.h
-; SVE-NEXT:    mov z29.b, z17.b[11]
-; SVE-NEXT:    mov z30.b, z17.b[9]
-; SVE-NEXT:    zip1 z7.h, z7.h, z23.h
-; SVE-NEXT:    mov z23.b, z17.b[7]
-; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
-; SVE-NEXT:    zip1 z3.b, z27.b, z4.b
-; SVE-NEXT:    zip1 z5.h, z5.h, z16.h
-; SVE-NEXT:    zip1 z1.h, z1.h, z10.h
-; SVE-NEXT:    mov z16.b, z17.b[5]
-; SVE-NEXT:    zip1 z6.h, z20.h, z6.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z25.h
-; SVE-NEXT:    mov z20.b, z12.b[15]
-; SVE-NEXT:    mov z31.b, z12.b[13]
-; SVE-NEXT:    str z3, [sp, #55, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z5.s, z5.s, z7.s
+; SVE-NEXT:    zip1 z2.h, z26.h, z3.h
+; SVE-NEXT:    mov z3.b, z6.b[15]
+; SVE-NEXT:    mov z27.b, z6.b[13]
+; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z28.h, z9.h, z8.h
+; SVE-NEXT:    mov z29.b, z6.b[11]
+; SVE-NEXT:    mov z8.b, z6.b[9]
+; SVE-NEXT:    zip1 z1.h, z1.h, z11.h
+; SVE-NEXT:    zip1 z19.h, z19.h, z24.h
+; SVE-NEXT:    mov z24.b, z6.b[7]
+; SVE-NEXT:    zip1 z3.b, z27.b, z3.b
+; SVE-NEXT:    ldr q27, [x0, #48]
+; SVE-NEXT:    zip1 z4.h, z4.h, z23.h
+; SVE-NEXT:    mov z23.b, z6.b[5]
+; SVE-NEXT:    zip1 z2.s, z26.s, z2.s
+; SVE-NEXT:    ldr q26, [x0, #32]
 ; SVE-NEXT:    zip1 z1.s, z1.s, z28.s
-; SVE-NEXT:    mov z7.b, z12.b[7]
-; SVE-NEXT:    mov z29.b, z9.b[15]
-; SVE-NEXT:    mov z30.b, z9.b[13]
-; SVE-NEXT:    mov z10.b, z9.b[9]
-; SVE-NEXT:    mov z11.b, z9.b[7]
-; SVE-NEXT:    str z3, [sp, #54, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.b, z16.b, z23.b
-; SVE-NEXT:    mov z16.b, z12.b[5]
-; SVE-NEXT:    zip1 z18.d, z1.d, z2.d
-; SVE-NEXT:    mov z2.b, z12.b[11]
-; SVE-NEXT:    zip1 z1.b, z31.b, z20.b
-; SVE-NEXT:    mov z20.b, z12.b[3]
-; SVE-NEXT:    mov z23.b, z12.b[1]
-; SVE-NEXT:    mov z31.b, z9.b[11]
-; SVE-NEXT:    str z3, [sp, #45, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.s, z0.s, z6.s
-; SVE-NEXT:    mov z6.b, z12.b[9]
-; SVE-NEXT:    str z18, [sp, #34, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z17.b[1]
-; SVE-NEXT:    mov z13.b, z9.b[5]
-; SVE-NEXT:    mov z14.b, z9.b[3]
-; SVE-NEXT:    mov z15.b, z9.b[1]
-; SVE-NEXT:    zip1 z7.b, z16.b, z7.b
-; SVE-NEXT:    zip1 z2.b, z6.b, z2.b
-; SVE-NEXT:    mov z6.b, z17.b[3]
-; SVE-NEXT:    zip1 z16.b, z23.b, z20.b
-; SVE-NEXT:    zip1 z23.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z29.b, z10.b, z31.b
-; SVE-NEXT:    ldr q31, [x0, #32]
-; SVE-NEXT:    zip1 z30.b, z13.b, z11.b
-; SVE-NEXT:    ldr q11, [x0, #48]
-; SVE-NEXT:    zip1 z10.b, z15.b, z14.b
-; SVE-NEXT:    zip1 z0.b, z0.b, z6.b
-; SVE-NEXT:    zip1 z25.d, z3.d, z5.d
-; SVE-NEXT:    mov z3.b, z18.b[13]
-; SVE-NEXT:    zip1 z5.h, z29.h, z23.h
-; SVE-NEXT:    mov z23.b, z11.b[11]
-; SVE-NEXT:    mov z29.b, z11.b[9]
-; SVE-NEXT:    zip1 z6.h, z10.h, z30.h
-; SVE-NEXT:    mov z30.b, z11.b[7]
-; SVE-NEXT:    mov z10.b, z11.b[5]
-; SVE-NEXT:    str z0, [sp, #39, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.d, z6.d
+; SVE-NEXT:    zip1 z5.h, z18.h, z5.h
+; SVE-NEXT:    str z3, [sp, #52, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.b, z8.b, z29.b
+; SVE-NEXT:    zip1 z0.h, z0.h, z22.h
+; SVE-NEXT:    zip1 z6.s, z4.s, z19.s
+; SVE-NEXT:    mov z4.b, z10.b[9]
+; SVE-NEXT:    mov z18.b, z10.b[15]
+; SVE-NEXT:    str z7, [sp, #49, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z16.d, z1.d, z2.d
+; SVE-NEXT:    mov z2.b, z10.b[11]
+; SVE-NEXT:    str z3, [sp, #51, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.b, z23.b, z24.b
+; SVE-NEXT:    mov z22.b, z10.b[13]
+; SVE-NEXT:    mov z19.b, z10.b[3]
+; SVE-NEXT:    mov z23.b, z12.b[15]
+; SVE-NEXT:    mov z24.b, z12.b[13]
+; SVE-NEXT:    str z16, [sp, #32, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z4.b, z2.b
+; SVE-NEXT:    mov z4.b, z7.b[3]
+; SVE-NEXT:    str z3, [sp, #43, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.s, z0.s, z5.s
+; SVE-NEXT:    mov z0.b, z7.b[1]
+; SVE-NEXT:    zip1 z1.b, z22.b, z18.b
+; SVE-NEXT:    mov z5.b, z10.b[7]
+; SVE-NEXT:    mov z18.b, z10.b[5]
+; SVE-NEXT:    mov z22.b, z10.b[1]
+; SVE-NEXT:    mov z29.b, z12.b[11]
+; SVE-NEXT:    mov z8.b, z12.b[9]
+; SVE-NEXT:    mov z11.b, z12.b[7]
+; SVE-NEXT:    mov z13.b, z12.b[5]
+; SVE-NEXT:    mov z14.b, z12.b[3]
+; SVE-NEXT:    mov z15.b, z12.b[1]
+; SVE-NEXT:    zip1 z0.b, z0.b, z4.b
+; SVE-NEXT:    zip1 z5.b, z18.b, z5.b
+; SVE-NEXT:    zip1 z19.b, z22.b, z19.b
+; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z23.b, z8.b, z29.b
+; SVE-NEXT:    zip1 z24.b, z13.b, z11.b
+; SVE-NEXT:    mov z8.b, z27.b[5]
+; SVE-NEXT:    mov z13.b, z27.b[3]
+; SVE-NEXT:    str z0, [sp, #42, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z29.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z0.d, z3.d, z6.d
+; SVE-NEXT:    mov z3.b, z16.b[13]
+; SVE-NEXT:    mov z14.b, z27.b[1]
+; SVE-NEXT:    mov z15.b, z26.b[9]
+; SVE-NEXT:    str z0, [sp, #53, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.h, z2.h, z1.h
-; SVE-NEXT:    mov z1.b, z18.b[15]
-; SVE-NEXT:    str z25, [sp, #44, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z16.h, z7.h
-; SVE-NEXT:    mov z7.b, z11.b[15]
-; SVE-NEXT:    mov z16.b, z11.b[13]
-; SVE-NEXT:    mov z13.b, z11.b[1]
-; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
-; SVE-NEXT:    zip1 z17.b, z3.b, z1.b
-; SVE-NEXT:    mov z3.b, z11.b[3]
-; SVE-NEXT:    mov z14.b, z31.b[9]
-; SVE-NEXT:    zip1 z4.s, z2.s, z0.s
-; SVE-NEXT:    mov z15.b, z31.b[7]
-; SVE-NEXT:    mov z2.b, z31.b[5]
-; SVE-NEXT:    zip1 z6.b, z16.b, z7.b
-; SVE-NEXT:    zip1 z7.b, z29.b, z23.b
-; SVE-NEXT:    zip1 z16.b, z10.b, z30.b
-; SVE-NEXT:    zip1 z3.b, z13.b, z3.b
-; SVE-NEXT:    mov z30.b, z31.b[15]
-; SVE-NEXT:    mov z10.b, z31.b[13]
-; SVE-NEXT:    mov z13.b, z31.b[11]
-; SVE-NEXT:    mov z1.b, z31.b[3]
-; SVE-NEXT:    mov z0.b, z31.b[1]
-; SVE-NEXT:    mov z23.b, z18.b[11]
-; SVE-NEXT:    mov z29.b, z18.b[9]
-; SVE-NEXT:    zip1 z21.d, z5.d, z4.d
-; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
-; SVE-NEXT:    zip1 z3.h, z3.h, z16.h
-; SVE-NEXT:    zip1 z5.b, z10.b, z30.b
-; SVE-NEXT:    zip1 z6.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z2.b, z2.b, z15.b
-; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    str z21, [sp, #32, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z16.b, z18.b[3]
-; SVE-NEXT:    mov z30.b, z18.b[1]
-; SVE-NEXT:    zip1 z23.b, z29.b, z23.b
-; SVE-NEXT:    mov z1.b, z18.b[7]
-; SVE-NEXT:    mov z7.b, z18.b[5]
-; SVE-NEXT:    mov z13.b, z21.b[15]
-; SVE-NEXT:    mov z14.b, z21.b[13]
-; SVE-NEXT:    mov z15.b, z21.b[11]
-; SVE-NEXT:    mov z10.b, z21.b[9]
+; SVE-NEXT:    mov z1.b, z16.b[15]
+; SVE-NEXT:    zip1 z2.h, z19.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z6.h, z29.h, z24.h
+; SVE-NEXT:    mov z23.b, z27.b[11]
+; SVE-NEXT:    mov z24.b, z27.b[9]
+; SVE-NEXT:    mov z19.b, z27.b[15]
+; SVE-NEXT:    mov z22.b, z27.b[13]
+; SVE-NEXT:    mov z29.b, z27.b[7]
+; SVE-NEXT:    zip1 z4.b, z3.b, z1.b
+; SVE-NEXT:    zip1 z3.s, z2.s, z0.s
+; SVE-NEXT:    zip1 z2.s, z6.s, z5.s
+; SVE-NEXT:    mov z1.b, z26.b[5]
+; SVE-NEXT:    zip1 z6.b, z24.b, z23.b
+; SVE-NEXT:    mov z23.b, z16.b[11]
+; SVE-NEXT:    mov z24.b, z16.b[9]
+; SVE-NEXT:    zip1 z5.b, z22.b, z19.b
+; SVE-NEXT:    zip1 z19.b, z8.b, z29.b
+; SVE-NEXT:    zip1 z22.b, z14.b, z13.b
+; SVE-NEXT:    mov z8.b, z26.b[15]
+; SVE-NEXT:    mov z13.b, z26.b[13]
+; SVE-NEXT:    mov z14.b, z26.b[11]
+; SVE-NEXT:    mov z29.b, z26.b[7]
+; SVE-NEXT:    zip1 z24.b, z24.b, z23.b
+; SVE-NEXT:    mov z0.b, z26.b[3]
+; SVE-NEXT:    mov z23.b, z26.b[1]
+; SVE-NEXT:    zip1 z28.d, z2.d, z3.d
 ; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    zip1 z22.b, z30.b, z16.b
-; SVE-NEXT:    ldp q30, q8, [x0]
-; SVE-NEXT:    zip1 z29.h, z23.h, z17.h
-; SVE-NEXT:    zip1 z28.b, z7.b, z1.b
-; SVE-NEXT:    zip1 z27.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z23.b, z10.b, z15.b
-; SVE-NEXT:    zip1 z24.s, z3.s, z4.s
-; SVE-NEXT:    zip1 z13.s, z0.s, z5.s
-; SVE-NEXT:    mov z20.b, z8.b[15]
-; SVE-NEXT:    mov z19.b, z8.b[13]
-; SVE-NEXT:    mov z18.b, z8.b[11]
-; SVE-NEXT:    mov z17.b, z8.b[9]
-; SVE-NEXT:    mov z10.b, z8.b[7]
-; SVE-NEXT:    mov z14.b, z8.b[5]
-; SVE-NEXT:    mov z15.b, z8.b[3]
-; SVE-NEXT:    mov z16.b, z8.b[1]
-; SVE-NEXT:    mov z7.b, z30.b[15]
-; SVE-NEXT:    mov z6.b, z30.b[13]
-; SVE-NEXT:    mov z5.b, z30.b[11]
-; SVE-NEXT:    mov z4.b, z30.b[9]
-; SVE-NEXT:    mov z3.b, z30.b[7]
-; SVE-NEXT:    mov z2.b, z30.b[5]
-; SVE-NEXT:    mov z1.b, z30.b[3]
-; SVE-NEXT:    mov z0.b, z30.b[1]
-; SVE-NEXT:    zip1 z19.b, z19.b, z20.b
-; SVE-NEXT:    zip1 z17.b, z17.b, z18.b
-; SVE-NEXT:    zip1 z18.b, z14.b, z10.b
-; SVE-NEXT:    zip1 z16.b, z16.b, z15.b
+; SVE-NEXT:    zip1 z6.h, z22.h, z19.h
+; SVE-NEXT:    zip1 z3.b, z13.b, z8.b
+; SVE-NEXT:    zip1 z19.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z2.b, z1.b, z29.b
+; SVE-NEXT:    zip1 z4.h, z24.h, z4.h
+; SVE-NEXT:    mov z22.b, z16.b[7]
+; SVE-NEXT:    str z28, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.b, z23.b, z0.b
+; SVE-NEXT:    mov z15.b, z28.b[11]
+; SVE-NEXT:    mov z0.b, z28.b[9]
+; SVE-NEXT:    zip1 z3.h, z19.h, z3.h
+; SVE-NEXT:    zip1 z11.s, z6.s, z5.s
+; SVE-NEXT:    str z4, [sp, #37, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z23.b, z16.b[5]
+; SVE-NEXT:    mov z29.b, z16.b[3]
+; SVE-NEXT:    zip1 z1.h, z1.h, z2.h
+; SVE-NEXT:    mov z8.b, z16.b[1]
+; SVE-NEXT:    mov z13.b, z28.b[15]
+; SVE-NEXT:    zip1 z24.b, z0.b, z15.b
+; SVE-NEXT:    ldp q0, q21, [x0]
+; SVE-NEXT:    mov z14.b, z28.b[13]
+; SVE-NEXT:    zip1 z30.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z9.s, z1.s, z3.s
+; SVE-NEXT:    zip1 z22.b, z8.b, z29.b
+; SVE-NEXT:    str z0, [sp, #35, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.b, z0.b[15]
+; SVE-NEXT:    mov z6.b, z0.b[13]
+; SVE-NEXT:    mov z5.b, z0.b[11]
+; SVE-NEXT:    mov z4.b, z0.b[9]
+; SVE-NEXT:    mov z3.b, z0.b[7]
+; SVE-NEXT:    mov z2.b, z0.b[5]
+; SVE-NEXT:    mov z1.b, z0.b[3]
+; SVE-NEXT:    mov z0.b, z0.b[1]
 ; SVE-NEXT:    zip1 z6.b, z6.b, z7.b
+; SVE-NEXT:    mov z7.b, z28.b[1]
+; SVE-NEXT:    zip1 z23.b, z14.b, z13.b
 ; SVE-NEXT:    zip1 z4.b, z4.b, z5.b
+; SVE-NEXT:    mov z5.b, z28.b[3]
+; SVE-NEXT:    mov z18.b, z21.b[15]
 ; SVE-NEXT:    zip1 z2.b, z2.b, z3.b
-; SVE-NEXT:    mov z3.b, z21.b[5]
 ; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    mov z1.b, z21.b[7]
-; SVE-NEXT:    mov z5.b, z21.b[3]
-; SVE-NEXT:    mov z7.b, z21.b[1]
-; SVE-NEXT:    zip1 z17.h, z17.h, z19.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z18.h
+; SVE-NEXT:    mov z1.b, z28.b[7]
+; SVE-NEXT:    mov z3.b, z28.b[5]
+; SVE-NEXT:    mov z17.b, z21.b[13]
+; SVE-NEXT:    mov z29.b, z21.b[11]
+; SVE-NEXT:    mov z8.b, z21.b[9]
+; SVE-NEXT:    mov z13.b, z21.b[7]
+; SVE-NEXT:    mov z14.b, z21.b[5]
+; SVE-NEXT:    mov z15.b, z21.b[3]
+; SVE-NEXT:    mov z16.b, z21.b[1]
 ; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
-; SVE-NEXT:    zip1 z21.d, z13.d, z24.d
-; SVE-NEXT:    mov z6.b, z25.b[13]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
 ; SVE-NEXT:    zip1 z1.b, z3.b, z1.b
-; SVE-NEXT:    zip1 z20.h, z22.h, z28.h
 ; SVE-NEXT:    zip1 z2.b, z7.b, z5.b
-; SVE-NEXT:    zip1 z3.s, z16.s, z17.s
-; SVE-NEXT:    mov z7.b, z25.b[11]
-; SVE-NEXT:    str z21, [sp, #33, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z16.b, z25.b[9]
-; SVE-NEXT:    mov z5.b, z25.b[15]
+; SVE-NEXT:    zip1 z17.b, z17.b, z18.b
+; SVE-NEXT:    zip1 z18.b, z8.b, z29.b
+; SVE-NEXT:    zip1 z29.b, z14.b, z13.b
+; SVE-NEXT:    zip1 z16.b, z16.b, z15.b
+; SVE-NEXT:    zip1 z22.h, z22.h, z30.h
+; SVE-NEXT:    ldr z30, [sp, #50, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z4.s, z0.s, z4.s
-; SVE-NEXT:    ldr z0, [sp, #55, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z18.h, z23.h, z27.h
-; SVE-NEXT:    zip1 z17.h, z2.h, z1.h
-; SVE-NEXT:    ldr z1, [sp, #54, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z19.b, z21.b[15]
-; SVE-NEXT:    mov z22.b, z21.b[13]
-; SVE-NEXT:    zip1 z24.b, z6.b, z5.b
-; SVE-NEXT:    mov z5.b, z21.b[7]
-; SVE-NEXT:    mov z6.b, z21.b[5]
-; SVE-NEXT:    zip1 z2.s, z20.s, z29.s
-; SVE-NEXT:    mov z23.b, z26.b[12]
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    ldr z1, [sp, #39, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z13.s, z17.s, z18.s
-; SVE-NEXT:    zip1 z10.b, z22.b, z19.b
-; SVE-NEXT:    mov z22.b, z26.b[14]
-; SVE-NEXT:    mov z27.b, z26.b[10]
-; SVE-NEXT:    mov z28.b, z26.b[8]
-; SVE-NEXT:    mov z29.b, z26.b[6]
-; SVE-NEXT:    mov z14.b, z26.b[4]
-; SVE-NEXT:    str z0, [sp, #55, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z0, [sp, #45, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    str z0, [sp, #54, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z16.b, z7.b
-; SVE-NEXT:    mov z7.b, z21.b[3]
-; SVE-NEXT:    mov z16.b, z21.b[1]
-; SVE-NEXT:    str z0, [sp, #45, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.d, z4.d, z3.d
-; SVE-NEXT:    mov z3.b, z21.b[11]
-; SVE-NEXT:    mov z4.b, z21.b[9]
-; SVE-NEXT:    ldr z21, [sp, #53, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z0, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.b, z0.b[15]
-; SVE-NEXT:    mov z18.b, z0.b[13]
-; SVE-NEXT:    mov z19.b, z0.b[11]
-; SVE-NEXT:    mov z20.b, z0.b[9]
-; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
-; SVE-NEXT:    zip1 z4.b, z6.b, z5.b
-; SVE-NEXT:    mov z5.b, z26.b[2]
-; SVE-NEXT:    zip1 z6.b, z16.b, z7.b
-; SVE-NEXT:    zip1 z7.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z17.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z18.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z16.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z19.b, z14.b, z29.b
-; SVE-NEXT:    mov z20.b, z0.b[7]
-; SVE-NEXT:    zip1 z5.b, z26.b, z5.b
-; SVE-NEXT:    mov z22.b, z0.b[5]
-; SVE-NEXT:    mov z23.b, z0.b[3]
-; SVE-NEXT:    mov z26.b, z0.b[1]
-; SVE-NEXT:    mov z27.b, z21.b[14]
-; SVE-NEXT:    mov z28.b, z21.b[12]
-; SVE-NEXT:    mov z29.b, z21.b[10]
-; SVE-NEXT:    mov z14.b, z21.b[8]
-; SVE-NEXT:    mov z15.b, z21.b[6]
-; SVE-NEXT:    mov z1.b, z21.b[4]
-; SVE-NEXT:    mov z0.b, z21.b[2]
-; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z5.h, z5.h, z19.h
-; SVE-NEXT:    zip1 z18.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z20.b, z22.b, z20.b
-; SVE-NEXT:    zip1 z19.b, z14.b, z29.b
-; SVE-NEXT:    zip1 z22.b, z26.b, z23.b
-; SVE-NEXT:    zip1 z26.d, z13.d, z2.d
-; SVE-NEXT:    zip1 z1.b, z1.b, z15.b
-; SVE-NEXT:    zip1 z0.b, z21.b, z0.b
-; SVE-NEXT:    ldr z21, [sp, #50, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.h, z3.h, z10.h
-; SVE-NEXT:    ldr z10, [sp, #49, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.h, z6.h, z4.h
-; SVE-NEXT:    str z26, [sp, #39, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z16.h, z7.h
-; SVE-NEXT:    zip1 z7.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.b, z25.b[7]
-; SVE-NEXT:    mov z16.b, z25.b[5]
-; SVE-NEXT:    zip1 z5.s, z5.s, z17.s
-; SVE-NEXT:    mov z17.b, z25.b[3]
-; SVE-NEXT:    mov z18.b, z25.b[1]
-; SVE-NEXT:    zip1 z6.h, z22.h, z20.h
-; SVE-NEXT:    mov z19.b, z26.b[15]
-; SVE-NEXT:    mov z20.b, z26.b[13]
-; SVE-NEXT:    zip1 z7.s, z0.s, z7.s
-; SVE-NEXT:    ldr z0, [sp, #45, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z22.b, z26.b[11]
-; SVE-NEXT:    mov z23.b, z26.b[9]
-; SVE-NEXT:    mov z28.b, z21.b[14]
-; SVE-NEXT:    mov z29.b, z21.b[12]
-; SVE-NEXT:    zip1 z14.s, z6.s, z4.s
-; SVE-NEXT:    mov z4.b, z21.b[6]
-; SVE-NEXT:    mov z6.b, z21.b[2]
-; SVE-NEXT:    zip1 z0.h, z0.h, z24.h
-; SVE-NEXT:    ldr z24, [sp, #47, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z13.b, z29.b, z28.b
-; SVE-NEXT:    str z0, [sp, #53, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z16.b, z1.b
+; SVE-NEXT:    ldr z0, [sp, #52, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.h, z2.h, z1.h
 ; SVE-NEXT:    ldr z1, [sp, #51, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z0, [sp, #45, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z18.b, z17.b
-; SVE-NEXT:    mov z16.b, z1.b[12]
-; SVE-NEXT:    mov z17.b, z1.b[10]
-; SVE-NEXT:    mov z18.b, z1.b[8]
-; SVE-NEXT:    str z0, [sp, #38, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z20.b, z19.b
-; SVE-NEXT:    mov z19.b, z1.b[6]
-; SVE-NEXT:    mov z20.b, z1.b[4]
-; SVE-NEXT:    str z0, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z23.b, z22.b
-; SVE-NEXT:    mov z22.b, z1.b[2]
-; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.s, z3.s, z2.s
-; SVE-NEXT:    mov z2.b, z21.b[10]
-; SVE-NEXT:    mov z3.b, z21.b[8]
-; SVE-NEXT:    str z0, [sp, #37, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.d, z7.d, z5.d
-; SVE-NEXT:    mov z5.b, z21.b[4]
-; SVE-NEXT:    mov z7.b, z1.b[14]
-; SVE-NEXT:    zip1 z2.b, z3.b, z2.b
-; SVE-NEXT:    str z0, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.b, z0.b[15]
-; SVE-NEXT:    mov z23.b, z0.b[13]
-; SVE-NEXT:    zip1 z4.b, z5.b, z4.b
-; SVE-NEXT:    zip1 z5.b, z21.b, z6.b
-; SVE-NEXT:    ldr z21, [sp, #46, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.b, z16.b, z7.b
-; SVE-NEXT:    zip1 z16.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z17.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z18.b, z1.b, z22.b
-; SVE-NEXT:    zip1 z7.b, z23.b, z3.b
-; SVE-NEXT:    mov z3.b, z24.b[14]
-; SVE-NEXT:    mov z19.b, z24.b[12]
-; SVE-NEXT:    mov z20.b, z24.b[10]
-; SVE-NEXT:    mov z22.b, z24.b[8]
-; SVE-NEXT:    zip1 z4.h, z5.h, z4.h
-; SVE-NEXT:    zip1 z5.h, z16.h, z6.h
-; SVE-NEXT:    mov z16.b, z24.b[6]
-; SVE-NEXT:    zip1 z6.h, z18.h, z17.h
-; SVE-NEXT:    mov z17.b, z24.b[4]
-; SVE-NEXT:    mov z23.b, z21.b[10]
-; SVE-NEXT:    zip1 z3.b, z19.b, z3.b
-; SVE-NEXT:    zip1 z18.b, z22.b, z20.b
-; SVE-NEXT:    mov z19.b, z24.b[2]
-; SVE-NEXT:    mov z20.b, z21.b[14]
-; SVE-NEXT:    mov z22.b, z21.b[12]
-; SVE-NEXT:    mov z28.b, z21.b[8]
-; SVE-NEXT:    zip1 z2.h, z2.h, z13.h
-; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    mov z17.b, z0.b[11]
-; SVE-NEXT:    mov z29.b, z0.b[9]
-; SVE-NEXT:    mov z13.b, z21.b[6]
-; SVE-NEXT:    mov z15.b, z21.b[4]
-; SVE-NEXT:    mov z0.b, z21.b[2]
-; SVE-NEXT:    zip1 z19.b, z24.b, z19.b
-; SVE-NEXT:    zip1 z20.b, z22.b, z20.b
-; SVE-NEXT:    zip1 z22.b, z28.b, z23.b
-; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
-; SVE-NEXT:    zip1 z4.s, z6.s, z5.s
-; SVE-NEXT:    zip1 z3.h, z18.h, z3.h
-; SVE-NEXT:    mov z18.b, z1.b[7]
-; SVE-NEXT:    zip1 z5.b, z15.b, z13.b
-; SVE-NEXT:    zip1 z0.b, z21.b, z0.b
-; SVE-NEXT:    zip1 z6.h, z19.h, z16.h
-; SVE-NEXT:    zip1 z16.h, z22.h, z20.h
-; SVE-NEXT:    mov z19.b, z1.b[5]
-; SVE-NEXT:    mov z20.b, z1.b[3]
-; SVE-NEXT:    mov z22.b, z1.b[1]
-; SVE-NEXT:    ldr z1, [sp, #48, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z17.b, z29.b, z17.b
-; SVE-NEXT:    zip1 z0.h, z0.h, z5.h
-; SVE-NEXT:    zip1 z15.d, z4.d, z2.d
-; SVE-NEXT:    zip1 z25.s, z6.s, z3.s
-; SVE-NEXT:    mov z28.b, z10.b[8]
-; SVE-NEXT:    mov z29.b, z10.b[6]
-; SVE-NEXT:    mov z13.b, z10.b[4]
-; SVE-NEXT:    mov z5.b, z1.b[14]
-; SVE-NEXT:    mov z23.b, z1.b[12]
-; SVE-NEXT:    mov z2.b, z1.b[10]
-; SVE-NEXT:    mov z4.b, z1.b[8]
-; SVE-NEXT:    zip1 z27.h, z17.h, z7.h
-; SVE-NEXT:    zip1 z17.b, z19.b, z18.b
-; SVE-NEXT:    zip1 z18.b, z22.b, z20.b
-; SVE-NEXT:    zip1 z24.s, z0.s, z16.s
-; SVE-NEXT:    mov z6.b, z1.b[6]
-; SVE-NEXT:    zip1 z21.b, z23.b, z5.b
-; SVE-NEXT:    mov z16.b, z1.b[4]
-; SVE-NEXT:    mov z19.b, z1.b[2]
-; SVE-NEXT:    zip1 z7.b, z4.b, z2.b
-; SVE-NEXT:    mov z4.d, z1.d
-; SVE-NEXT:    mov z20.b, z10.b[14]
-; SVE-NEXT:    mov z22.b, z10.b[12]
-; SVE-NEXT:    mov z23.b, z10.b[10]
-; SVE-NEXT:    mov z0.b, z10.b[2]
-; SVE-NEXT:    mov z5.b, z15.b[15]
-; SVE-NEXT:    mov z3.b, z15.b[13]
-; SVE-NEXT:    mov z2.b, z15.b[11]
-; SVE-NEXT:    mov z1.b, z15.b[9]
-; SVE-NEXT:    zip1 z6.b, z16.b, z6.b
-; SVE-NEXT:    zip1 z16.b, z4.b, z19.b
-; SVE-NEXT:    zip1 z19.b, z22.b, z20.b
-; SVE-NEXT:    zip1 z20.b, z28.b, z23.b
-; SVE-NEXT:    zip1 z22.b, z13.b, z29.b
-; SVE-NEXT:    zip1 z0.b, z10.b, z0.b
-; SVE-NEXT:    zip1 z3.b, z3.b, z5.b
 ; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z1.b, z1.b, z2.b
-; SVE-NEXT:    zip1 z2.h, z7.h, z21.h
-; SVE-NEXT:    zip1 z4.h, z16.h, z6.h
-; SVE-NEXT:    zip1 z5.h, z20.h, z19.h
-; SVE-NEXT:    mov z6.b, z26.b[7]
-; SVE-NEXT:    mov z7.b, z26.b[5]
-; SVE-NEXT:    zip1 z0.h, z0.h, z22.h
-; SVE-NEXT:    mov z16.b, z26.b[3]
-; SVE-NEXT:    mov z18.b, z26.b[1]
-; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
-; SVE-NEXT:    zip1 z13.d, z24.d, z25.d
-; SVE-NEXT:    mov z4.b, z15.b[7]
-; SVE-NEXT:    zip1 z26.b, z7.b, z6.b
-; SVE-NEXT:    ldr z6, [sp, #37, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z19.b, z15.b[5]
-; SVE-NEXT:    zip1 z0.s, z0.s, z5.s
-; SVE-NEXT:    mov z5.b, z15.b[3]
-; SVE-NEXT:    mov z20.b, z15.b[1]
-; SVE-NEXT:    zip1 z7.b, z18.b, z16.b
-; SVE-NEXT:    zip1 z16.s, z17.s, z27.s
-; SVE-NEXT:    mov z17.b, z13.b[9]
-; SVE-NEXT:    zip1 z10.d, z14.d, z6.d
-; SVE-NEXT:    zip1 z6.h, z1.h, z3.h
-; SVE-NEXT:    zip1 z3.b, z19.b, z4.b
-; SVE-NEXT:    zip1 z14.d, z0.d, z2.d
-; SVE-NEXT:    zip1 z4.b, z20.b, z5.b
-; SVE-NEXT:    mov z1.b, z13.b[15]
-; SVE-NEXT:    mov z2.b, z13.b[13]
-; SVE-NEXT:    mov z5.b, z13.b[11]
-; SVE-NEXT:    mov z18.b, z13.b[7]
-; SVE-NEXT:    str z10, [sp, #37, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.b, z13.b[5]
-; SVE-NEXT:    mov z20.b, z13.b[3]
-; SVE-NEXT:    mov z21.b, z13.b[1]
-; SVE-NEXT:    mov z22.b, z14.b[15]
-; SVE-NEXT:    mov z23.b, z14.b[13]
-; SVE-NEXT:    mov z24.b, z14.b[11]
-; SVE-NEXT:    mov z25.b, z14.b[9]
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z1.b, z2.b, z1.b
-; SVE-NEXT:    zip1 z2.b, z17.b, z5.b
-; SVE-NEXT:    zip1 z4.b, z19.b, z18.b
-; SVE-NEXT:    zip1 z5.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z17.b, z23.b, z22.b
-; SVE-NEXT:    mov z28.b, z14.b[7]
-; SVE-NEXT:    zip1 z18.b, z25.b, z24.b
-; SVE-NEXT:    mov z29.b, z14.b[5]
-; SVE-NEXT:    mov z0.b, z14.b[3]
-; SVE-NEXT:    mov z27.b, z14.b[1]
-; SVE-NEXT:    zip1 z3.s, z3.s, z6.s
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    zip1 z4.h, z5.h, z4.h
-; SVE-NEXT:    mov z2.b, z10.b[15]
-; SVE-NEXT:    mov z6.b, z10.b[13]
-; SVE-NEXT:    zip1 z5.h, z18.h, z17.h
-; SVE-NEXT:    ldr z17, [sp, #45, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z18, [sp, #38, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z0.b, z27.b, z0.b
-; SVE-NEXT:    ldr z27, [sp, #35, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z20.b, z10.b[11]
-; SVE-NEXT:    mov z21.b, z10.b[9]
-; SVE-NEXT:    zip1 z7.h, z7.h, z26.h
-; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
-; SVE-NEXT:    ldr z18, [sp, #29, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.b, z6.b, z2.b
-; SVE-NEXT:    zip1 z0.h, z0.h, z19.h
-; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
-; SVE-NEXT:    mov z4.b, z10.b[5]
-; SVE-NEXT:    str z7, [sp, #49, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.b, z21.b, z20.b
-; SVE-NEXT:    mov z7.b, z10.b[1]
-; SVE-NEXT:    str z17, [sp, #51, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z17, [sp, #30, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z25.b, z27.b[14]
-; SVE-NEXT:    zip1 z0.s, z0.s, z5.s
-; SVE-NEXT:    mov z5.b, z10.b[3]
-; SVE-NEXT:    mov z26.b, z27.b[12]
-; SVE-NEXT:    zip1 z2.h, z6.h, z2.h
-; SVE-NEXT:    mov z28.b, z27.b[10]
-; SVE-NEXT:    mov z29.b, z27.b[8]
-; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z18.d, z3.d, z16.d
-; SVE-NEXT:    mov z3.b, z10.b[7]
-; SVE-NEXT:    str z2, [sp, #48, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    str z17, [sp, #50, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z16.b, z18.b[15]
-; SVE-NEXT:    mov z17.b, z18.b[13]
-; SVE-NEXT:    str z18, [sp, #38, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.b, z18.b[11]
-; SVE-NEXT:    mov z20.b, z18.b[9]
-; SVE-NEXT:    mov z21.b, z18.b[7]
-; SVE-NEXT:    mov z22.b, z18.b[5]
-; SVE-NEXT:    mov z23.b, z18.b[3]
-; SVE-NEXT:    mov z24.b, z18.b[1]
-; SVE-NEXT:    zip1 z18.d, z0.d, z1.d
-; SVE-NEXT:    zip1 z0.b, z17.b, z16.b
-; SVE-NEXT:    zip1 z1.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
-; SVE-NEXT:    zip1 z4.b, z7.b, z5.b
-; SVE-NEXT:    zip1 z5.b, z22.b, z21.b
-; SVE-NEXT:    zip1 z17.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z19.b, z29.b, z28.b
-; SVE-NEXT:    str z18, [sp, #28, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z7.b, z24.b, z23.b
-; SVE-NEXT:    mov z16.b, z18.b[15]
+; SVE-NEXT:    zip1 z18.h, z24.h, z23.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z29.h
+; SVE-NEXT:    zip1 z24.d, z9.d, z11.d
+; SVE-NEXT:    mov z29.b, z20.b[14]
+; SVE-NEXT:    mov z11.b, z20.b[12]
+; SVE-NEXT:    mov z13.b, z20.b[10]
+; SVE-NEXT:    mov z14.b, z20.b[8]
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    mov z20.b, z18.b[13]
-; SVE-NEXT:    mov z21.b, z18.b[11]
-; SVE-NEXT:    mov z22.b, z18.b[9]
-; SVE-NEXT:    zip1 z2.h, z4.h, z3.h
-; SVE-NEXT:    mov z23.b, z27.b[6]
-; SVE-NEXT:    mov z24.b, z27.b[4]
-; SVE-NEXT:    zip1 z1.h, z19.h, z17.h
-; SVE-NEXT:    mov z25.b, z12.b[6]
-; SVE-NEXT:    str z0, [sp, #46, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z7.h, z5.h
-; SVE-NEXT:    ldr z5, [sp, #36, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z2, [sp, #47, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.b, z27.b[2]
-; SVE-NEXT:    mov z26.b, z12.b[4]
-; SVE-NEXT:    zip1 z7.b, z24.b, z23.b
-; SVE-NEXT:    mov z23.b, z12.b[10]
-; SVE-NEXT:    mov z24.b, z12.b[8]
-; SVE-NEXT:    str z0, [sp, #45, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z20.b, z16.b
-; SVE-NEXT:    mov z3.b, z5.b[12]
-; SVE-NEXT:    mov z4.b, z5.b[10]
-; SVE-NEXT:    mov z6.b, z5.b[8]
-; SVE-NEXT:    mov z17.b, z5.b[6]
-; SVE-NEXT:    mov z19.b, z5.b[4]
-; SVE-NEXT:    mov z20.b, z5.b[2]
-; SVE-NEXT:    mov z28.b, z12.b[2]
-; SVE-NEXT:    str z0, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z22.b, z21.b
-; SVE-NEXT:    mov z21.b, z12.b[14]
-; SVE-NEXT:    mov z22.b, z12.b[12]
+; SVE-NEXT:    ldr z1, [sp, #42, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z15.b, z20.b[6]
+; SVE-NEXT:    str z24, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.s, z16.s, z17.s
+; SVE-NEXT:    ldr z16, [sp, #53, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z17.b, z24.b[15]
+; SVE-NEXT:    mov z23.b, z24.b[13]
+; SVE-NEXT:    str z0, [sp, #52, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z0, [sp, #43, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z5.b, z16.b[15]
+; SVE-NEXT:    mov z6.b, z16.b[13]
+; SVE-NEXT:    mov z7.b, z16.b[11]
+; SVE-NEXT:    mov z16.b, z16.b[9]
+; SVE-NEXT:    zip1 z8.b, z23.b, z17.b
+; SVE-NEXT:    mov z17.b, z24.b[3]
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    zip1 z1.d, z4.d, z3.d
+; SVE-NEXT:    mov z4.b, z24.b[11]
+; SVE-NEXT:    zip1 z19.b, z6.b, z5.b
+; SVE-NEXT:    mov z6.b, z24.b[9]
+; SVE-NEXT:    zip1 z5.s, z2.s, z18.s
+; SVE-NEXT:    mov z18.b, z24.b[1]
+; SVE-NEXT:    mov z2.b, z30.b[6]
+; SVE-NEXT:    str z0, [sp, #51, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z16.b, z7.b
+; SVE-NEXT:    mov z7.b, z24.b[7]
+; SVE-NEXT:    str z1, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z16.b, z24.b[5]
+; SVE-NEXT:    mov z23.b, z1.b[13]
+; SVE-NEXT:    mov z24.b, z1.b[11]
+; SVE-NEXT:    mov z28.b, z1.b[9]
 ; SVE-NEXT:    zip1 z4.b, z6.b, z4.b
-; SVE-NEXT:    mov z29.b, z9.b[4]
-; SVE-NEXT:    zip1 z6.b, z19.b, z17.b
-; SVE-NEXT:    zip1 z17.b, z5.b, z20.b
-; SVE-NEXT:    zip1 z20.b, z24.b, z23.b
-; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z27.b, z2.b
-; SVE-NEXT:    mov z2.b, z5.b[14]
-; SVE-NEXT:    zip1 z19.b, z22.b, z21.b
-; SVE-NEXT:    zip1 z21.b, z26.b, z25.b
-; SVE-NEXT:    mov z23.b, z9.b[14]
-; SVE-NEXT:    mov z24.b, z9.b[12]
-; SVE-NEXT:    mov z25.b, z9.b[10]
-; SVE-NEXT:    mov z26.b, z9.b[8]
-; SVE-NEXT:    zip1 z3.b, z3.b, z2.b
-; SVE-NEXT:    zip1 z22.b, z12.b, z28.b
-; SVE-NEXT:    mov z28.b, z9.b[6]
-; SVE-NEXT:    mov z12.b, z9.b[2]
-; SVE-NEXT:    zip1 z2.h, z0.h, z7.h
-; SVE-NEXT:    zip1 z6.h, z17.h, z6.h
-; SVE-NEXT:    zip1 z17.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z7.h, z20.h, z19.h
-; SVE-NEXT:    mov z25.b, z11.b[6]
-; SVE-NEXT:    zip1 z0.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z3.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z4.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z19.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z20.b, z9.b, z12.b
-; SVE-NEXT:    mov z21.b, z11.b[14]
-; SVE-NEXT:    mov z22.b, z11.b[12]
-; SVE-NEXT:    mov z23.b, z11.b[10]
-; SVE-NEXT:    mov z24.b, z11.b[8]
-; SVE-NEXT:    mov z26.b, z11.b[4]
-; SVE-NEXT:    mov z28.b, z11.b[2]
-; SVE-NEXT:    mov z29.b, z31.b[14]
-; SVE-NEXT:    mov z9.b, z31.b[12]
-; SVE-NEXT:    zip1 z17.h, z17.h, z3.h
-; SVE-NEXT:    mov z3.b, z31.b[10]
-; SVE-NEXT:    mov z12.b, z31.b[8]
-; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z20.b, z22.b, z21.b
-; SVE-NEXT:    zip1 z21.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z22.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z23.b, z11.b, z28.b
-; SVE-NEXT:    zip1 z24.b, z9.b, z29.b
-; SVE-NEXT:    mov z26.b, z31.b[6]
-; SVE-NEXT:    mov z28.b, z31.b[4]
-; SVE-NEXT:    zip1 z25.b, z12.b, z3.b
-; SVE-NEXT:    mov z29.b, z31.b[2]
-; SVE-NEXT:    zip1 z3.s, z2.s, z1.s
-; SVE-NEXT:    zip1 z1.s, z6.s, z0.s
-; SVE-NEXT:    zip1 z5.s, z4.s, z7.s
-; SVE-NEXT:    zip1 z2.s, z19.s, z17.s
-; SVE-NEXT:    zip1 z4.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z6.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z7.b, z28.b, z26.b
-; SVE-NEXT:    zip1 z9.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z17.b, z31.b, z29.b
-; SVE-NEXT:    mov z19.b, z8.b[14]
-; SVE-NEXT:    mov z20.b, z8.b[12]
-; SVE-NEXT:    mov z21.b, z8.b[10]
-; SVE-NEXT:    mov z22.b, z8.b[8]
-; SVE-NEXT:    mov z23.b, z8.b[6]
-; SVE-NEXT:    mov z24.b, z8.b[4]
-; SVE-NEXT:    mov z25.b, z8.b[2]
-; SVE-NEXT:    mov z26.b, z30.b[14]
+; SVE-NEXT:    str z0, [sp, #43, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z0, [sp, #37, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.b, z16.b, z7.b
+; SVE-NEXT:    mov z7.b, z20.b[2]
+; SVE-NEXT:    zip1 z16.b, z18.b, z17.b
+; SVE-NEXT:    zip1 z18.b, z28.b, z24.b
+; SVE-NEXT:    mov z24.b, z1.b[5]
+; SVE-NEXT:    mov z28.b, z1.b[3]
+; SVE-NEXT:    zip1 z9.s, z22.s, z0.s
+; SVE-NEXT:    mov z22.b, z1.b[15]
+; SVE-NEXT:    mov z0.b, z20.b[4]
+; SVE-NEXT:    zip1 z7.b, z20.b, z7.b
+; SVE-NEXT:    mov z20.b, z1.b[7]
+; SVE-NEXT:    zip1 z4.h, z4.h, z8.h
+; SVE-NEXT:    zip1 z17.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z22.b, z11.b, z29.b
+; SVE-NEXT:    zip1 z23.b, z14.b, z13.b
+; SVE-NEXT:    zip1 z3.b, z0.b, z15.b
+; SVE-NEXT:    mov z29.b, z1.b[1]
+; SVE-NEXT:    mov z11.b, z30.b[14]
+; SVE-NEXT:    mov z13.b, z30.b[12]
+; SVE-NEXT:    mov z14.b, z30.b[10]
+; SVE-NEXT:    mov z15.b, z30.b[8]
+; SVE-NEXT:    mov z0.b, z30.b[4]
+; SVE-NEXT:    mov z1.b, z30.b[2]
+; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z3.h, z7.h, z3.h
+; SVE-NEXT:    zip1 z28.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z24.b, z24.b, z20.b
+; SVE-NEXT:    zip1 z7.b, z13.b, z11.b
+; SVE-NEXT:    zip1 z23.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z11.d, z5.d, z9.d
+; SVE-NEXT:    zip1 z0.b, z0.b, z2.b
+; SVE-NEXT:    zip1 z1.b, z30.b, z1.b
+; SVE-NEXT:    ldr z30, [sp, #45, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.h, z16.h, z6.h
+; SVE-NEXT:    zip1 z6.h, z18.h, z17.h
+; SVE-NEXT:    ldr z18, [sp, #53, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z11, [sp, #37, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z23.h, z7.h
+; SVE-NEXT:    zip1 z3.s, z3.s, z22.s
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z22.b, z11.b[15]
+; SVE-NEXT:    mov z23.b, z11.b[13]
+; SVE-NEXT:    mov z1.b, z18.b[7]
+; SVE-NEXT:    mov z7.b, z18.b[5]
+; SVE-NEXT:    mov z17.b, z18.b[3]
+; SVE-NEXT:    mov z18.b, z18.b[1]
+; SVE-NEXT:    zip1 z16.h, z28.h, z24.h
+; SVE-NEXT:    mov z24.b, z11.b[11]
+; SVE-NEXT:    zip1 z29.s, z0.s, z2.s
+; SVE-NEXT:    ldr z0, [sp, #43, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z2, [sp, #47, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z28.b, z11.b[9]
+; SVE-NEXT:    zip1 z14.s, z16.s, z6.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z19.h
+; SVE-NEXT:    mov z8.b, z2.b[14]
+; SVE-NEXT:    mov z9.b, z2.b[12]
+; SVE-NEXT:    mov z6.b, z2.b[6]
+; SVE-NEXT:    mov z16.b, z2.b[2]
+; SVE-NEXT:    str z0, [sp, #50, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z7.b, z1.b
+; SVE-NEXT:    zip1 z1.d, z29.d, z3.d
+; SVE-NEXT:    zip1 z3.b, z9.b, z8.b
+; SVE-NEXT:    mov z7.b, z2.b[4]
+; SVE-NEXT:    str z0, [sp, #43, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z18.b, z17.b
+; SVE-NEXT:    mov z8.b, z1.b[13]
+; SVE-NEXT:    str z1, [sp, #25, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
+; SVE-NEXT:    zip1 z7.b, z2.b, z16.b
+; SVE-NEXT:    mov z9.b, z1.b[9]
+; SVE-NEXT:    str z0, [sp, #42, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    str z0, [sp, #34, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z28.b, z24.b
+; SVE-NEXT:    str z0, [sp, #31, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.s, z5.s, z4.s
+; SVE-NEXT:    mov z4.b, z2.b[10]
+; SVE-NEXT:    mov z5.b, z2.b[8]
+; SVE-NEXT:    ldr z2, [sp, #44, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z0, [sp, #33, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z0, [sp, #48, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.b, z5.b, z4.b
+; SVE-NEXT:    mov z5.b, z1.b[15]
+; SVE-NEXT:    mov z13.b, z2.b[6]
+; SVE-NEXT:    mov z15.b, z2.b[4]
+; SVE-NEXT:    mov z17.b, z0.b[14]
+; SVE-NEXT:    mov z18.b, z0.b[12]
+; SVE-NEXT:    mov z22.b, z0.b[10]
+; SVE-NEXT:    mov z23.b, z0.b[8]
+; SVE-NEXT:    mov z24.b, z0.b[6]
+; SVE-NEXT:    mov z28.b, z0.b[4]
+; SVE-NEXT:    mov z29.b, z0.b[2]
+; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
+; SVE-NEXT:    mov z4.b, z25.b[10]
+; SVE-NEXT:    zip1 z16.b, z18.b, z17.b
+; SVE-NEXT:    zip1 z5.b, z8.b, z5.b
+; SVE-NEXT:    mov z8.b, z2.b[8]
+; SVE-NEXT:    zip1 z17.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z18.b, z28.b, z24.b
+; SVE-NEXT:    mov z23.b, z25.b[14]
+; SVE-NEXT:    zip1 z22.b, z0.b, z29.b
+; SVE-NEXT:    mov z24.b, z25.b[12]
+; SVE-NEXT:    mov z28.b, z25.b[8]
+; SVE-NEXT:    mov z29.b, z2.b[10]
+; SVE-NEXT:    mov z0.b, z2.b[2]
+; SVE-NEXT:    zip1 z3.s, z6.s, z3.s
+; SVE-NEXT:    zip1 z7.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z16.h, z22.h, z18.h
+; SVE-NEXT:    zip1 z17.b, z24.b, z23.b
+; SVE-NEXT:    mov z18.b, z25.b[6]
+; SVE-NEXT:    mov z22.b, z25.b[4]
+; SVE-NEXT:    zip1 z4.b, z28.b, z4.b
+; SVE-NEXT:    mov z23.b, z25.b[2]
+; SVE-NEXT:    mov z24.b, z2.b[14]
+; SVE-NEXT:    mov z28.b, z2.b[12]
+; SVE-NEXT:    zip1 z0.b, z2.b, z0.b
+; SVE-NEXT:    zip1 z6.s, z16.s, z7.s
+; SVE-NEXT:    zip1 z7.b, z15.b, z13.b
+; SVE-NEXT:    zip1 z18.b, z22.b, z18.b
+; SVE-NEXT:    mov z22.b, z1.b[11]
+; SVE-NEXT:    zip1 z23.b, z25.b, z23.b
+; SVE-NEXT:    zip1 z24.b, z28.b, z24.b
+; SVE-NEXT:    zip1 z25.b, z8.b, z29.b
+; SVE-NEXT:    zip1 z4.h, z4.h, z17.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z7.h
+; SVE-NEXT:    mov z7.b, z30.b[14]
 ; SVE-NEXT:    mov z28.b, z30.b[12]
-; SVE-NEXT:    mov z29.b, z30.b[10]
-; SVE-NEXT:    mov z31.b, z30.b[8]
-; SVE-NEXT:    mov z11.b, z30.b[6]
-; SVE-NEXT:    mov z12.b, z30.b[4]
-; SVE-NEXT:    mov z0.b, z30.b[2]
-; SVE-NEXT:    zip1 z19.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z20.b, z22.b, z21.b
-; SVE-NEXT:    zip1 z21.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z22.b, z8.b, z25.b
-; SVE-NEXT:    zip1 z23.b, z28.b, z26.b
-; SVE-NEXT:    zip1 z24.b, z31.b, z29.b
-; SVE-NEXT:    zip1 z25.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z22.b, z9.b, z22.b
+; SVE-NEXT:    zip1 z16.h, z23.h, z18.h
+; SVE-NEXT:    mov z18.b, z1.b[7]
+; SVE-NEXT:    zip1 z17.h, z25.h, z24.h
+; SVE-NEXT:    mov z23.b, z1.b[5]
+; SVE-NEXT:    mov z24.b, z1.b[3]
+; SVE-NEXT:    mov z25.b, z1.b[1]
+; SVE-NEXT:    zip1 z15.d, z6.d, z3.d
+; SVE-NEXT:    mov z3.b, z30.b[10]
+; SVE-NEXT:    zip1 z20.h, z22.h, z5.h
+; SVE-NEXT:    mov z6.b, z30.b[8]
+; SVE-NEXT:    zip1 z19.s, z16.s, z4.s
+; SVE-NEXT:    zip1 z5.s, z0.s, z17.s
+; SVE-NEXT:    ldr z0, [sp, #46, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z18.b, z23.b, z18.b
+; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z7.b, z28.b, z7.b
+; SVE-NEXT:    mov z16.b, z30.b[6]
+; SVE-NEXT:    mov z17.b, z30.b[4]
+; SVE-NEXT:    mov z23.b, z30.b[2]
+; SVE-NEXT:    zip1 z4.b, z6.b, z3.b
+; SVE-NEXT:    mov z24.b, z0.b[14]
+; SVE-NEXT:    mov z25.b, z0.b[12]
+; SVE-NEXT:    mov z28.b, z0.b[10]
+; SVE-NEXT:    mov z29.b, z0.b[8]
+; SVE-NEXT:    mov z8.b, z0.b[6]
+; SVE-NEXT:    mov z9.b, z0.b[4]
+; SVE-NEXT:    mov z13.b, z0.b[2]
+; SVE-NEXT:    mov z6.b, z15.b[15]
+; SVE-NEXT:    mov z2.b, z15.b[13]
+; SVE-NEXT:    mov z3.b, z15.b[11]
+; SVE-NEXT:    mov z1.b, z15.b[9]
+; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z17.b, z30.b, z23.b
+; SVE-NEXT:    zip1 z23.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z25.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z28.b, z0.b, z13.b
+; SVE-NEXT:    zip1 z2.b, z2.b, z6.b
+; SVE-NEXT:    zip1 z0.b, z1.b, z3.b
+; SVE-NEXT:    zip1 z13.d, z5.d, z19.d
+; SVE-NEXT:    zip1 z1.h, z4.h, z7.h
+; SVE-NEXT:    zip1 z3.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z4.h, z24.h, z23.h
+; SVE-NEXT:    mov z6.b, z11.b[7]
+; SVE-NEXT:    zip1 z5.h, z28.h, z25.h
+; SVE-NEXT:    mov z7.b, z11.b[5]
+; SVE-NEXT:    zip1 z18.h, z22.h, z18.h
+; SVE-NEXT:    mov z16.b, z11.b[3]
+; SVE-NEXT:    mov z17.b, z11.b[1]
+; SVE-NEXT:    mov z22.b, z15.b[5]
+; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
+; SVE-NEXT:    mov z3.b, z15.b[7]
+; SVE-NEXT:    mov z23.b, z15.b[1]
+; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
+; SVE-NEXT:    zip1 z19.b, z7.b, z6.b
+; SVE-NEXT:    ldr z6, [sp, #33, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z5.b, z15.b[3]
+; SVE-NEXT:    zip1 z25.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z30.s, z18.s, z20.s
+; SVE-NEXT:    zip1 z16.h, z0.h, z2.h
+; SVE-NEXT:    zip1 z7.b, z22.b, z3.b
+; SVE-NEXT:    mov z3.b, z13.b[15]
+; SVE-NEXT:    zip1 z11.d, z14.d, z6.d
+; SVE-NEXT:    zip1 z14.d, z4.d, z1.d
+; SVE-NEXT:    mov z4.b, z13.b[13]
+; SVE-NEXT:    zip1 z6.b, z23.b, z5.b
+; SVE-NEXT:    mov z5.b, z13.b[11]
+; SVE-NEXT:    mov z17.b, z13.b[9]
+; SVE-NEXT:    mov z18.b, z13.b[7]
+; SVE-NEXT:    mov z20.b, z13.b[5]
+; SVE-NEXT:    mov z22.b, z13.b[3]
+; SVE-NEXT:    str z11, [sp, #33, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z23.b, z13.b[1]
+; SVE-NEXT:    mov z24.b, z14.b[15]
+; SVE-NEXT:    mov z28.b, z14.b[13]
+; SVE-NEXT:    mov z29.b, z14.b[11]
+; SVE-NEXT:    mov z8.b, z14.b[9]
+; SVE-NEXT:    mov z9.b, z14.b[7]
+; SVE-NEXT:    mov z2.b, z14.b[5]
+; SVE-NEXT:    mov z1.b, z14.b[3]
+; SVE-NEXT:    mov z0.b, z14.b[1]
+; SVE-NEXT:    zip1 z6.h, z6.h, z7.h
+; SVE-NEXT:    zip1 z3.b, z4.b, z3.b
+; SVE-NEXT:    zip1 z4.b, z17.b, z5.b
+; SVE-NEXT:    zip1 z5.b, z20.b, z18.b
+; SVE-NEXT:    zip1 z7.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z17.b, z28.b, z24.b
+; SVE-NEXT:    zip1 z18.b, z8.b, z29.b
+; SVE-NEXT:    zip1 z2.b, z2.b, z9.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
+; SVE-NEXT:    zip1 z1.s, z6.s, z16.s
+; SVE-NEXT:    mov z6.b, z11.b[13]
+; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
+; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
+; SVE-NEXT:    mov z4.b, z11.b[15]
+; SVE-NEXT:    zip1 z7.h, z18.h, z17.h
+; SVE-NEXT:    ldr z17, [sp, #42, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z16.b, z11.b[11]
+; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
+; SVE-NEXT:    ldr z2, [sp, #43, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z20.b, z11.b[9]
+; SVE-NEXT:    zip1 z1.d, z1.d, z30.d
+; SVE-NEXT:    zip1 z18.s, z5.s, z3.s
+; SVE-NEXT:    zip1 z28.b, z6.b, z4.b
+; SVE-NEXT:    mov z3.b, z11.b[7]
+; SVE-NEXT:    mov z5.b, z11.b[5]
+; SVE-NEXT:    mov z6.b, z11.b[3]
+; SVE-NEXT:    zip1 z2.h, z17.h, z2.h
+; SVE-NEXT:    ldr z17, [sp, #31, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.b, z20.b, z16.b
+; SVE-NEXT:    mov z16.b, z1.b[15]
+; SVE-NEXT:    mov z20.b, z1.b[11]
+; SVE-NEXT:    mov z22.b, z1.b[9]
+; SVE-NEXT:    mov z23.b, z1.b[7]
+; SVE-NEXT:    mov z24.b, z1.b[5]
+; SVE-NEXT:    mov z29.b, z1.b[1]
+; SVE-NEXT:    str z2, [sp, #48, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z2, [sp, #34, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.b, z5.b, z3.b
+; SVE-NEXT:    str z1, [sp, #34, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z8.b, z31.b[14]
+; SVE-NEXT:    mov z9.b, z31.b[12]
+; SVE-NEXT:    zip1 z4.h, z4.h, z28.h
+; SVE-NEXT:    mov z28.b, z10.b[8]
+; SVE-NEXT:    mov z30.b, z12.b[6]
+; SVE-NEXT:    zip1 z2.h, z17.h, z2.h
+; SVE-NEXT:    mov z17.b, z1.b[13]
+; SVE-NEXT:    str z4, [sp, #45, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.b, z31.b[2]
+; SVE-NEXT:    str z2, [sp, #47, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z25.h, z19.h
+; SVE-NEXT:    mov z25.b, z1.b[3]
+; SVE-NEXT:    mov z1.b, z31.b[10]
+; SVE-NEXT:    str z2, [sp, #46, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.s, z0.s, z7.s
+; SVE-NEXT:    mov z7.b, z11.b[1]
+; SVE-NEXT:    mov z0.b, z31.b[8]
+; SVE-NEXT:    zip1 z18.d, z2.d, z18.d
+; SVE-NEXT:    zip1 z5.b, z7.b, z6.b
+; SVE-NEXT:    zip1 z2.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z6.b, z22.b, z20.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
+; SVE-NEXT:    zip1 z7.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z16.b, z29.b, z25.b
+; SVE-NEXT:    zip1 z17.b, z9.b, z8.b
+; SVE-NEXT:    mov z24.b, z31.b[6]
+; SVE-NEXT:    str z18, [sp, #26, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z1.b, z18.b[15]
+; SVE-NEXT:    mov z20.b, z18.b[13]
+; SVE-NEXT:    mov z22.b, z18.b[11]
+; SVE-NEXT:    mov z23.b, z18.b[9]
+; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z2.h, z6.h, z2.h
+; SVE-NEXT:    mov z25.b, z31.b[4]
+; SVE-NEXT:    zip1 z0.h, z0.h, z17.h
+; SVE-NEXT:    zip1 z1.b, z20.b, z1.b
+; SVE-NEXT:    mov z29.b, z10.b[6]
+; SVE-NEXT:    mov z8.b, z10.b[2]
+; SVE-NEXT:    str z3, [sp, #44, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z3, [sp, #36, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z9.b, z26.b[12]
+; SVE-NEXT:    str z2, [sp, #43, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z16.h, z7.h
+; SVE-NEXT:    str z1, [sp, #31, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.b, z23.b, z22.b
+; SVE-NEXT:    mov z23.b, z10.b[14]
+; SVE-NEXT:    mov z6.b, z3.b[12]
+; SVE-NEXT:    mov z7.b, z3.b[10]
+; SVE-NEXT:    mov z16.b, z3.b[8]
+; SVE-NEXT:    str z2, [sp, #42, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z31.b, z4.b
+; SVE-NEXT:    mov z4.b, z3.b[14]
+; SVE-NEXT:    str z1, [sp, #27, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.b, z25.b, z24.b
+; SVE-NEXT:    mov z17.b, z3.b[6]
+; SVE-NEXT:    mov z20.b, z3.b[4]
+; SVE-NEXT:    mov z22.b, z3.b[2]
+; SVE-NEXT:    mov z24.b, z10.b[12]
+; SVE-NEXT:    mov z25.b, z10.b[10]
+; SVE-NEXT:    mov z31.b, z10.b[4]
+; SVE-NEXT:    zip1 z4.b, z6.b, z4.b
+; SVE-NEXT:    zip1 z6.b, z16.b, z7.b
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z7.b, z20.b, z17.b
+; SVE-NEXT:    zip1 z16.b, z3.b, z22.b
+; SVE-NEXT:    zip1 z17.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z20.b, z28.b, z25.b
+; SVE-NEXT:    zip1 z22.b, z31.b, z29.b
+; SVE-NEXT:    zip1 z23.b, z10.b, z8.b
+; SVE-NEXT:    mov z24.b, z12.b[14]
+; SVE-NEXT:    mov z25.b, z12.b[12]
+; SVE-NEXT:    mov z28.b, z12.b[10]
+; SVE-NEXT:    mov z29.b, z12.b[8]
+; SVE-NEXT:    mov z31.b, z12.b[4]
+; SVE-NEXT:    mov z8.b, z12.b[2]
+; SVE-NEXT:    zip1 z2.h, z6.h, z4.h
+; SVE-NEXT:    zip1 z4.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z6.h, z20.h, z17.h
+; SVE-NEXT:    zip1 z7.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z16.b, z25.b, z24.b
+; SVE-NEXT:    mov z23.b, z27.b[14]
+; SVE-NEXT:    zip1 z17.b, z29.b, z28.b
+; SVE-NEXT:    zip1 z20.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z22.b, z12.b, z8.b
+; SVE-NEXT:    mov z24.b, z27.b[12]
+; SVE-NEXT:    mov z25.b, z27.b[10]
+; SVE-NEXT:    mov z28.b, z27.b[8]
+; SVE-NEXT:    mov z29.b, z27.b[6]
+; SVE-NEXT:    mov z30.b, z27.b[4]
+; SVE-NEXT:    mov z31.b, z27.b[2]
+; SVE-NEXT:    mov z8.b, z26.b[14]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    mov z17.b, z26.b[10]
+; SVE-NEXT:    mov z10.b, z26.b[8]
+; SVE-NEXT:    zip1 z20.h, z22.h, z20.h
+; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z23.b, z28.b, z25.b
+; SVE-NEXT:    zip1 z24.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z25.b, z27.b, z31.b
+; SVE-NEXT:    mov z28.b, z26.b[6]
+; SVE-NEXT:    mov z29.b, z26.b[4]
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z1.s, z4.s, z2.s
+; SVE-NEXT:    ldr z4, [sp, #35, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z27.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z17.b, z10.b, z17.b
+; SVE-NEXT:    mov z2.b, z26.b[2]
+; SVE-NEXT:    zip1 z3.s, z7.s, z6.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z16.s
+; SVE-NEXT:    zip1 z16.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z20.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z6.b, z29.b, z28.b
+; SVE-NEXT:    mov z22.b, z21.b[14]
+; SVE-NEXT:    mov z23.b, z21.b[12]
+; SVE-NEXT:    mov z24.b, z21.b[10]
+; SVE-NEXT:    mov z25.b, z21.b[8]
+; SVE-NEXT:    mov z28.b, z21.b[2]
+; SVE-NEXT:    mov z29.b, z4.b[14]
+; SVE-NEXT:    mov z30.b, z4.b[12]
+; SVE-NEXT:    zip1 z17.h, z17.h, z27.h
+; SVE-NEXT:    zip1 z2.b, z26.b, z2.b
+; SVE-NEXT:    mov z26.b, z21.b[6]
+; SVE-NEXT:    mov z27.b, z21.b[4]
+; SVE-NEXT:    mov z31.b, z4.b[10]
+; SVE-NEXT:    mov z8.b, z4.b[8]
+; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z23.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z21.b, z21.b, z28.b
+; SVE-NEXT:    zip1 z25.b, z30.b, z29.b
 ; SVE-NEXT:    mov z28.b, z18.b[7]
-; SVE-NEXT:    zip1 z26.b, z30.b, z0.b
 ; SVE-NEXT:    mov z29.b, z18.b[5]
-; SVE-NEXT:    zip1 z17.h, z17.h, z7.h
+; SVE-NEXT:    mov z9.b, z4.b[6]
+; SVE-NEXT:    mov z10.b, z4.b[4]
+; SVE-NEXT:    mov z12.b, z4.b[2]
+; SVE-NEXT:    zip1 z24.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z26.b, z8.b, z31.b
 ; SVE-NEXT:    mov z30.b, z18.b[3]
 ; SVE-NEXT:    mov z31.b, z18.b[1]
-; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z20.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z16.d, z1.d, z3.d
-; SVE-NEXT:    zip1 z21.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z22.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z8.h, z2.h, z6.h
+; SVE-NEXT:    zip1 z6.d, z1.d, z0.d
 ; SVE-NEXT:    zip1 z0.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z18.d, z2.d, z5.d
-; SVE-NEXT:    zip1 z2.s, z6.s, z4.s
-; SVE-NEXT:    zip1 z4.s, z17.s, z9.s
-; SVE-NEXT:    zip1 z5.s, z20.s, z19.s
-; SVE-NEXT:    mov z17.b, z16.b[15]
-; SVE-NEXT:    mov z19.b, z16.b[13]
+; SVE-NEXT:    zip1 z27.b, z10.b, z9.b
+; SVE-NEXT:    zip1 z19.b, z4.b, z12.b
+; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z21.h, z21.h, z24.h
+; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z7.d, z7.d, z3.d
 ; SVE-NEXT:    str z0, [sp, #35, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z6.s, z22.s, z21.s
-; SVE-NEXT:    mov z20.b, z16.b[11]
-; SVE-NEXT:    mov z21.b, z16.b[9]
-; SVE-NEXT:    mov z22.b, z16.b[7]
-; SVE-NEXT:    mov z23.b, z16.b[5]
-; SVE-NEXT:    mov z24.b, z16.b[3]
-; SVE-NEXT:    mov z25.b, z16.b[1]
-; SVE-NEXT:    str z0, [sp, #26, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.s, z8.s, z17.s
+; SVE-NEXT:    zip1 z19.h, z19.h, z27.h
+; SVE-NEXT:    mov z24.b, z6.b[5]
+; SVE-NEXT:    mov z25.b, z6.b[3]
+; SVE-NEXT:    mov z26.b, z6.b[1]
+; SVE-NEXT:    mov z27.b, z7.b[15]
+; SVE-NEXT:    mov z28.b, z7.b[13]
+; SVE-NEXT:    str z0, [sp, #24, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.s, z20.s, z16.s
+; SVE-NEXT:    zip1 z16.s, z21.s, z22.s
+; SVE-NEXT:    zip1 z17.s, z19.s, z23.s
+; SVE-NEXT:    mov z19.b, z6.b[15]
+; SVE-NEXT:    mov z20.b, z6.b[13]
+; SVE-NEXT:    mov z21.b, z6.b[11]
+; SVE-NEXT:    mov z22.b, z6.b[9]
+; SVE-NEXT:    mov z23.b, z6.b[7]
+; SVE-NEXT:    mov z29.b, z7.b[11]
+; SVE-NEXT:    mov z30.b, z7.b[9]
+; SVE-NEXT:    zip1 z18.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z11.b, z20.b, z19.b
+; SVE-NEXT:    zip1 z17.d, z17.d, z16.d
+; SVE-NEXT:    mov z16.b, z7.b[3]
+; SVE-NEXT:    zip1 z20.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
+; SVE-NEXT:    zip1 z21.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z22.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z23.b, z30.b, z29.b
+; SVE-NEXT:    mov z25.b, z7.b[1]
 ; SVE-NEXT:    mov z26.b, z18.b[15]
-; SVE-NEXT:    mov z28.b, z18.b[13]
-; SVE-NEXT:    mov z29.b, z18.b[11]
-; SVE-NEXT:    mov z30.b, z18.b[9]
-; SVE-NEXT:    zip1 z27.d, z4.d, z2.d
-; SVE-NEXT:    mov z31.b, z18.b[7]
-; SVE-NEXT:    mov z8.b, z18.b[5]
-; SVE-NEXT:    zip1 z17.b, z19.b, z17.b
-; SVE-NEXT:    zip1 z19.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z7.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z20.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z21.b, z28.b, z26.b
-; SVE-NEXT:    zip1 z22.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z10.d, z6.d, z5.d
-; SVE-NEXT:    mov z6.b, z18.b[3]
-; SVE-NEXT:    mov z24.b, z18.b[1]
-; SVE-NEXT:    mov z25.b, z27.b[15]
-; SVE-NEXT:    mov z26.b, z27.b[13]
-; SVE-NEXT:    mov z28.b, z27.b[11]
-; SVE-NEXT:    mov z29.b, z27.b[9]
-; SVE-NEXT:    zip1 z23.b, z8.b, z31.b
-; SVE-NEXT:    mov z3.b, z10.b[7]
-; SVE-NEXT:    mov z2.b, z10.b[5]
-; SVE-NEXT:    zip1 z6.b, z24.b, z6.b
-; SVE-NEXT:    mov z30.b, z27.b[7]
-; SVE-NEXT:    mov z31.b, z27.b[5]
-; SVE-NEXT:    zip1 z24.b, z26.b, z25.b
-; SVE-NEXT:    zip1 z25.b, z29.b, z28.b
-; SVE-NEXT:    mov z8.b, z27.b[3]
-; SVE-NEXT:    mov z9.b, z27.b[1]
+; SVE-NEXT:    mov z27.b, z18.b[13]
+; SVE-NEXT:    mov z28.b, z18.b[11]
+; SVE-NEXT:    mov z29.b, z18.b[9]
+; SVE-NEXT:    mov z3.b, z17.b[7]
+; SVE-NEXT:    mov z2.b, z17.b[5]
+; SVE-NEXT:    zip1 z16.b, z25.b, z16.b
+; SVE-NEXT:    mov z31.b, z7.b[7]
+; SVE-NEXT:    mov z8.b, z7.b[5]
+; SVE-NEXT:    zip1 z25.b, z27.b, z26.b
+; SVE-NEXT:    mov z10.b, z17.b[15]
+; SVE-NEXT:    mov z12.b, z17.b[13]
+; SVE-NEXT:    zip1 z26.b, z29.b, z28.b
+; SVE-NEXT:    mov z5.b, z17.b[11]
+; SVE-NEXT:    mov z4.b, z17.b[9]
+; SVE-NEXT:    mov z1.b, z17.b[3]
+; SVE-NEXT:    mov z0.b, z17.b[1]
 ; SVE-NEXT:    zip1 z2.b, z2.b, z3.b
-; SVE-NEXT:    zip1 z3.h, z20.h, z7.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z23.h
-; SVE-NEXT:    ldr z23, [sp, #30, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z11.b, z10.b[15]
-; SVE-NEXT:    zip1 z7.h, z25.h, z24.h
-; SVE-NEXT:    ldr z24, [sp, #29, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z12.b, z10.b[13]
-; SVE-NEXT:    mov z5.b, z10.b[11]
-; SVE-NEXT:    mov z4.b, z10.b[9]
-; SVE-NEXT:    mov z1.b, z10.b[3]
-; SVE-NEXT:    mov z0.b, z10.b[1]
-; SVE-NEXT:    zip1 z26.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z28.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    ldr z24, [sp, #26, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z29.b, z12.b, z11.b
+; SVE-NEXT:    zip1 z3.h, z21.h, z19.h
+; SVE-NEXT:    zip1 z24.b, z8.b, z31.b
+; SVE-NEXT:    mov z30.b, z18.b[7]
+; SVE-NEXT:    zip1 z19.h, z26.h, z25.h
+; SVE-NEXT:    ldr z25, [sp, #31, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z26, [sp, #27, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z31.b, z18.b[5]
+; SVE-NEXT:    mov z8.b, z18.b[3]
+; SVE-NEXT:    mov z9.b, z18.b[1]
+; SVE-NEXT:    zip1 z29.b, z12.b, z10.b
 ; SVE-NEXT:    zip1 z4.b, z4.b, z5.b
-; SVE-NEXT:    zip1 z5.h, z22.h, z21.h
 ; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    zip1 z1.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z17.h, z28.h, z26.h
-; SVE-NEXT:    ldr z26, [sp, #43, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z23, [sp, #36, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z23, [sp, #35, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.h, z4.h, z29.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
-; SVE-NEXT:    zip1 z3.s, z6.s, z5.s
-; SVE-NEXT:    mov z2.b, z26.b[14]
-; SVE-NEXT:    mov z19.b, z26.b[12]
-; SVE-NEXT:    mov z20.b, z26.b[10]
-; SVE-NEXT:    mov z21.b, z26.b[8]
-; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    zip1 z5.s, z17.s, z7.s
-; SVE-NEXT:    ldr z17, [sp, #42, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    mov z6.b, z26.b[6]
-; SVE-NEXT:    zip1 z2.b, z19.b, z2.b
-; SVE-NEXT:    mov z7.b, z26.b[4]
-; SVE-NEXT:    mov z19.b, z26.b[2]
-; SVE-NEXT:    str z23, [sp, #35, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z29.d, z3.d, z1.d
-; SVE-NEXT:    mov z20.b, z17.b[14]
-; SVE-NEXT:    mov z21.b, z17.b[12]
-; SVE-NEXT:    mov z22.b, z17.b[10]
-; SVE-NEXT:    mov z23.b, z17.b[8]
-; SVE-NEXT:    mov z24.b, z17.b[6]
-; SVE-NEXT:    mov z25.b, z17.b[4]
-; SVE-NEXT:    str z29, [sp, #26, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z28.b, z17.b[2]
-; SVE-NEXT:    zip1 z8.d, z0.d, z5.d
-; SVE-NEXT:    zip1 z0.h, z4.h, z2.h
-; SVE-NEXT:    zip1 z1.b, z7.b, z6.b
-; SVE-NEXT:    zip1 z2.b, z26.b, z19.b
-; SVE-NEXT:    ldr z26, [sp, #32, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z4.b, z23.b, z22.b
-; SVE-NEXT:    str z8, [sp, #25, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z6.b, z17.b, z28.b
-; SVE-NEXT:    ldr z17, [sp, #41, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z7.b, z29.b[15]
-; SVE-NEXT:    mov z19.b, z29.b[13]
-; SVE-NEXT:    mov z20.b, z29.b[11]
-; SVE-NEXT:    mov z21.b, z29.b[9]
-; SVE-NEXT:    mov z22.b, z29.b[7]
-; SVE-NEXT:    mov z23.b, z29.b[5]
-; SVE-NEXT:    mov z24.b, z29.b[3]
-; SVE-NEXT:    mov z25.b, z29.b[1]
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    zip1 z2.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z3.h, z6.h, z5.h
-; SVE-NEXT:    zip1 z4.b, z19.b, z7.b
-; SVE-NEXT:    zip1 z5.b, z21.b, z20.b
-; SVE-NEXT:    mov z28.b, z8.b[15]
-; SVE-NEXT:    mov z29.b, z8.b[13]
-; SVE-NEXT:    mov z30.b, z8.b[11]
-; SVE-NEXT:    mov z31.b, z8.b[9]
-; SVE-NEXT:    zip1 z6.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z7.b, z25.b, z24.b
-; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    zip1 z4.h, z5.h, z4.h
-; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
-; SVE-NEXT:    mov z25.b, z17.b[2]
-; SVE-NEXT:    zip1 z19.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z20.b, z31.b, z30.b
-; SVE-NEXT:    mov z2.b, z17.b[14]
-; SVE-NEXT:    mov z3.b, z17.b[12]
-; SVE-NEXT:    mov z21.b, z17.b[10]
-; SVE-NEXT:    mov z22.b, z17.b[8]
-; SVE-NEXT:    str z4, [sp, #43, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
-; SVE-NEXT:    zip1 z11.d, z1.d, z0.d
-; SVE-NEXT:    mov z0.b, z8.b[7]
-; SVE-NEXT:    mov z23.b, z17.b[6]
-; SVE-NEXT:    mov z24.b, z17.b[4]
-; SVE-NEXT:    zip1 z5.b, z17.b, z25.b
-; SVE-NEXT:    ldr z17, [sp, #40, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z6.b, z8.b[3]
-; SVE-NEXT:    str z4, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z20.h, z19.h
-; SVE-NEXT:    ldr z20, [sp, #34, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z11, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z7.b, z8.b[1]
-; SVE-NEXT:    zip1 z1.b, z3.b, z2.b
-; SVE-NEXT:    zip1 z2.b, z22.b, z21.b
-; SVE-NEXT:    zip1 z3.b, z24.b, z23.b
-; SVE-NEXT:    mov z19.b, z11.b[15]
-; SVE-NEXT:    str z4, [sp, #42, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z4.b, z8.b[5]
-; SVE-NEXT:    mov z21.b, z11.b[13]
-; SVE-NEXT:    mov z22.b, z17.b[14]
-; SVE-NEXT:    mov z23.b, z17.b[12]
-; SVE-NEXT:    mov z24.b, z17.b[10]
-; SVE-NEXT:    mov z25.b, z17.b[8]
-; SVE-NEXT:    mov z28.b, z17.b[6]
-; SVE-NEXT:    mov z29.b, z17.b[4]
-; SVE-NEXT:    zip1 z0.b, z4.b, z0.b
-; SVE-NEXT:    zip1 z4.h, z2.h, z1.h
-; SVE-NEXT:    zip1 z5.h, z5.h, z3.h
-; SVE-NEXT:    zip1 z1.b, z23.b, z22.b
-; SVE-NEXT:    mov z22.b, z20.b[8]
-; SVE-NEXT:    mov z23.b, z20.b[6]
-; SVE-NEXT:    zip1 z2.b, z25.b, z24.b
-; SVE-NEXT:    mov z24.b, z20.b[4]
-; SVE-NEXT:    mov z25.b, z20.b[2]
-; SVE-NEXT:    str z0, [sp, #41, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z7.b, z6.b
-; SVE-NEXT:    mov z6.b, z17.b[2]
-; SVE-NEXT:    mov z7.b, z20.b[14]
-; SVE-NEXT:    zip1 z3.b, z29.b, z28.b
-; SVE-NEXT:    mov z28.b, z26.b[14]
-; SVE-NEXT:    mov z29.b, z26.b[12]
-; SVE-NEXT:    mov z30.b, z26.b[10]
-; SVE-NEXT:    mov z31.b, z26.b[8]
-; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z21.b, z19.b
-; SVE-NEXT:    mov z19.b, z20.b[12]
-; SVE-NEXT:    mov z21.b, z20.b[10]
-; SVE-NEXT:    zip1 z6.b, z17.b, z6.b
-; SVE-NEXT:    mov z8.b, z26.b[6]
-; SVE-NEXT:    mov z9.b, z26.b[4]
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    mov z2.b, z11.b[7]
-; SVE-NEXT:    zip1 z7.b, z19.b, z7.b
-; SVE-NEXT:    mov z19.b, z26.b[2]
-; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
-; SVE-NEXT:    ldr z5, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z21.b, z22.b, z21.b
-; SVE-NEXT:    zip1 z22.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z23.b, z20.b, z25.b
-; SVE-NEXT:    ldr z20, [sp, #33, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.h, z6.h, z3.h
-; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
+; SVE-NEXT:    ldr z26, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.h, z20.h, z11.h
+; SVE-NEXT:    zip1 z27.b, z31.b, z30.b
 ; SVE-NEXT:    zip1 z28.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z6.h, z21.h, z7.h
-; SVE-NEXT:    zip1 z29.b, z26.b, z19.b
-; SVE-NEXT:    mov z19.b, z11.b[11]
-; SVE-NEXT:    zip1 z7.h, z23.h, z22.h
-; SVE-NEXT:    mov z30.b, z11.b[9]
-; SVE-NEXT:    mov z31.b, z11.b[5]
+; SVE-NEXT:    zip1 z5.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z24.h
+; SVE-NEXT:    ldr z24, [sp, #41, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z4.h, z29.h
+; SVE-NEXT:    str z25, [sp, #36, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z25, [sp, #35, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
+; SVE-NEXT:    zip1 z20.h, z28.h, z27.h
 ; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
-; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
-; SVE-NEXT:    mov z24.b, z20.b[12]
-; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
-; SVE-NEXT:    mov z29.b, z5.b[8]
-; SVE-NEXT:    mov z8.b, z5.b[2]
-; SVE-NEXT:    zip1 z3.s, z7.s, z6.s
-; SVE-NEXT:    mov z6.b, z20.b[10]
-; SVE-NEXT:    mov z7.b, z20.b[8]
-; SVE-NEXT:    zip1 z19.b, z30.b, z19.b
-; SVE-NEXT:    zip1 z21.b, z31.b, z2.b
-; SVE-NEXT:    mov z2.b, z20.b[14]
-; SVE-NEXT:    mov z30.b, z5.b[6]
-; SVE-NEXT:    mov z31.b, z5.b[4]
-; SVE-NEXT:    zip1 z17.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z6.b, z7.b, z6.b
-; SVE-NEXT:    mov z7.b, z5.b[10]
-; SVE-NEXT:    mov z22.b, z20.b[6]
-; SVE-NEXT:    zip1 z2.b, z24.b, z2.b
-; SVE-NEXT:    mov z23.b, z20.b[4]
-; SVE-NEXT:    mov z24.b, z20.b[2]
-; SVE-NEXT:    mov z25.b, z5.b[14]
-; SVE-NEXT:    mov z28.b, z5.b[12]
-; SVE-NEXT:    zip1 z0.h, z19.h, z0.h
-; SVE-NEXT:    zip1 z7.b, z29.b, z7.b
-; SVE-NEXT:    zip1 z29.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z30.b, z5.b, z8.b
-; SVE-NEXT:    ldr z5, [sp, #27, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z2.b, z24.b[14]
+; SVE-NEXT:    mov z21.b, z24.b[12]
+; SVE-NEXT:    mov z22.b, z24.b[10]
+; SVE-NEXT:    mov z23.b, z24.b[8]
+; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z3.s, z16.s, z5.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
+; SVE-NEXT:    ldr z4, [sp, #40, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.s, z20.s, z19.s
+; SVE-NEXT:    zip1 z2.b, z21.b, z2.b
+; SVE-NEXT:    mov z20.b, z24.b[6]
+; SVE-NEXT:    mov z21.b, z24.b[4]
+; SVE-NEXT:    str z25, [sp, #35, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z19.b, z23.b, z22.b
+; SVE-NEXT:    mov z22.b, z24.b[2]
+; SVE-NEXT:    mov z16.d, z24.d
+; SVE-NEXT:    mov z23.b, z4.b[14]
+; SVE-NEXT:    mov z24.b, z4.b[12]
+; SVE-NEXT:    mov z25.b, z4.b[10]
+; SVE-NEXT:    mov z26.b, z4.b[8]
+; SVE-NEXT:    mov z27.b, z4.b[6]
+; SVE-NEXT:    mov z28.b, z4.b[4]
+; SVE-NEXT:    mov z29.b, z4.b[2]
+; SVE-NEXT:    zip1 z30.d, z3.d, z1.d
+; SVE-NEXT:    zip1 z9.d, z0.d, z5.d
+; SVE-NEXT:    zip1 z0.h, z19.h, z2.h
+; SVE-NEXT:    zip1 z1.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z2.b, z16.b, z22.b
+; SVE-NEXT:    ldr z16, [sp, #32, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.b, z24.b, z23.b
+; SVE-NEXT:    str z30, [sp, #24, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z19.b, z28.b, z27.b
+; SVE-NEXT:    str z9, [sp, #23, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.b, z4.b, z29.b
+; SVE-NEXT:    ldr z4, [sp, #39, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z21.b, z30.b[15]
+; SVE-NEXT:    mov z22.b, z30.b[13]
+; SVE-NEXT:    mov z23.b, z30.b[11]
+; SVE-NEXT:    mov z24.b, z30.b[9]
+; SVE-NEXT:    mov z25.b, z30.b[7]
+; SVE-NEXT:    mov z26.b, z30.b[5]
+; SVE-NEXT:    mov z27.b, z30.b[3]
+; SVE-NEXT:    mov z28.b, z30.b[1]
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z2.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z3.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z5.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z19.b, z24.b, z23.b
+; SVE-NEXT:    mov z29.b, z9.b[15]
+; SVE-NEXT:    mov z30.b, z9.b[13]
+; SVE-NEXT:    mov z31.b, z9.b[11]
+; SVE-NEXT:    mov z8.b, z9.b[9]
+; SVE-NEXT:    zip1 z20.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z21.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z5.h, z19.h, z5.h
+; SVE-NEXT:    ldr z19, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z22.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z23.b, z8.b, z31.b
+; SVE-NEXT:    mov z2.b, z4.b[14]
+; SVE-NEXT:    mov z3.b, z4.b[12]
+; SVE-NEXT:    zip1 z11.d, z1.d, z0.d
+; SVE-NEXT:    mov z0.b, z9.b[7]
+; SVE-NEXT:    mov z24.b, z4.b[10]
+; SVE-NEXT:    str z5, [sp, #41, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
+; SVE-NEXT:    mov z20.b, z9.b[5]
+; SVE-NEXT:    mov z25.b, z4.b[8]
+; SVE-NEXT:    mov z28.b, z4.b[2]
+; SVE-NEXT:    mov z21.b, z9.b[3]
+; SVE-NEXT:    str z11, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.b, z4.b[6]
+; SVE-NEXT:    mov z27.b, z4.b[4]
+; SVE-NEXT:    str z5, [sp, #31, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.h, z23.h, z22.h
+; SVE-NEXT:    mov z22.b, z9.b[1]
+; SVE-NEXT:    zip1 z0.b, z20.b, z0.b
+; SVE-NEXT:    zip1 z1.b, z3.b, z2.b
+; SVE-NEXT:    zip1 z2.b, z25.b, z24.b
+; SVE-NEXT:    mov z23.b, z11.b[15]
+; SVE-NEXT:    mov z24.b, z11.b[13]
+; SVE-NEXT:    zip1 z3.b, z27.b, z26.b
+; SVE-NEXT:    str z5, [sp, #40, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.b, z4.b, z28.b
+; SVE-NEXT:    ldr z4, [sp, #38, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z0, [sp, #39, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z22.b, z21.b
+; SVE-NEXT:    mov z22.b, z16.b[14]
+; SVE-NEXT:    zip1 z2.h, z2.h, z1.h
+; SVE-NEXT:    mov z30.b, z19.b[12]
+; SVE-NEXT:    mov z31.b, z19.b[10]
+; SVE-NEXT:    mov z25.b, z4.b[14]
+; SVE-NEXT:    mov z26.b, z4.b[12]
+; SVE-NEXT:    mov z27.b, z4.b[10]
+; SVE-NEXT:    str z0, [sp, #27, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z28.b, z4.b[8]
+; SVE-NEXT:    mov z20.b, z4.b[6]
+; SVE-NEXT:    mov z29.b, z4.b[4]
+; SVE-NEXT:    zip1 z0.b, z24.b, z23.b
+; SVE-NEXT:    mov z23.b, z16.b[12]
+; SVE-NEXT:    zip1 z5.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z1.b, z26.b, z25.b
+; SVE-NEXT:    mov z21.b, z4.b[2]
+; SVE-NEXT:    zip1 z3.b, z28.b, z27.b
+; SVE-NEXT:    mov z24.b, z16.b[10]
+; SVE-NEXT:    mov z25.b, z16.b[8]
+; SVE-NEXT:    zip1 z20.b, z29.b, z20.b
+; SVE-NEXT:    mov z26.b, z16.b[6]
+; SVE-NEXT:    mov z27.b, z16.b[4]
+; SVE-NEXT:    mov z28.b, z16.b[2]
+; SVE-NEXT:    mov z29.b, z19.b[14]
+; SVE-NEXT:    mov z8.b, z19.b[8]
+; SVE-NEXT:    mov z9.b, z19.b[6]
+; SVE-NEXT:    mov z10.b, z19.b[4]
 ; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
-; SVE-NEXT:    zip1 z23.b, z20.b, z24.b
-; SVE-NEXT:    str z0, [sp, #40, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z24.b, z28.b, z25.b
-; SVE-NEXT:    mov z25.b, z11.b[3]
-; SVE-NEXT:    mov z28.b, z11.b[1]
-; SVE-NEXT:    zip1 z20.d, z1.d, z4.d
-; SVE-NEXT:    zip1 z4.d, z17.d, z3.d
-; SVE-NEXT:    mov z31.b, z5.b[14]
-; SVE-NEXT:    mov z8.b, z5.b[12]
-; SVE-NEXT:    mov z9.b, z5.b[10]
-; SVE-NEXT:    mov z11.b, z5.b[8]
-; SVE-NEXT:    zip1 z1.h, z6.h, z2.h
-; SVE-NEXT:    zip1 z2.h, z23.h, z22.h
-; SVE-NEXT:    str z4, [sp, #23, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z25.b, z28.b, z25.b
-; SVE-NEXT:    zip1 z3.h, z7.h, z24.h
-; SVE-NEXT:    str z20, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z7.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z22.b, z11.b, z9.b
-; SVE-NEXT:    mov z23.b, z5.b[6]
-; SVE-NEXT:    mov z24.b, z5.b[4]
-; SVE-NEXT:    mov z28.b, z5.b[2]
-; SVE-NEXT:    mov z29.b, z15.b[14]
+; SVE-NEXT:    mov z23.b, z19.b[2]
+; SVE-NEXT:    zip1 z21.b, z4.b, z21.b
+; SVE-NEXT:    ldr z4, [sp, #28, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z24.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z25.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z26.b, z16.b, z28.b
+; SVE-NEXT:    ldr z16, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z27.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z28.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z29.b, z10.b, z9.b
+; SVE-NEXT:    zip1 z23.b, z19.b, z23.b
+; SVE-NEXT:    zip1 z8.h, z3.h, z1.h
+; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z21.h, z24.h, z22.h
+; SVE-NEXT:    zip1 z22.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z24.h, z28.h, z27.h
+; SVE-NEXT:    mov z30.b, z11.b[11]
+; SVE-NEXT:    mov z31.b, z11.b[9]
+; SVE-NEXT:    zip1 z23.h, z23.h, z29.h
+; SVE-NEXT:    mov z1.b, z11.b[7]
+; SVE-NEXT:    mov z9.b, z11.b[5]
+; SVE-NEXT:    mov z25.b, z16.b[14]
+; SVE-NEXT:    mov z26.b, z16.b[12]
+; SVE-NEXT:    zip1 z2.s, z5.s, z2.s
+; SVE-NEXT:    zip1 z5.s, z20.s, z8.s
+; SVE-NEXT:    zip1 z20.s, z22.s, z21.s
+; SVE-NEXT:    mov z22.b, z16.b[10]
+; SVE-NEXT:    zip1 z21.s, z23.s, z24.s
+; SVE-NEXT:    mov z23.b, z16.b[8]
+; SVE-NEXT:    zip1 z3.b, z31.b, z30.b
+; SVE-NEXT:    zip1 z1.b, z9.b, z1.b
+; SVE-NEXT:    zip1 z24.b, z26.b, z25.b
+; SVE-NEXT:    mov z25.b, z16.b[6]
+; SVE-NEXT:    mov z26.b, z16.b[4]
+; SVE-NEXT:    mov z27.b, z16.b[2]
+; SVE-NEXT:    mov z28.b, z4.b[14]
+; SVE-NEXT:    mov z29.b, z4.b[12]
+; SVE-NEXT:    zip1 z22.b, z23.b, z22.b
+; SVE-NEXT:    mov z23.b, z4.b[10]
+; SVE-NEXT:    mov z30.b, z4.b[8]
+; SVE-NEXT:    mov z31.b, z4.b[6]
+; SVE-NEXT:    mov z8.b, z4.b[4]
+; SVE-NEXT:    mov z9.b, z4.b[2]
+; SVE-NEXT:    zip1 z25.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z26.b, z16.b, z27.b
+; SVE-NEXT:    zip1 z27.b, z29.b, z28.b
+; SVE-NEXT:    mov z29.b, z11.b[1]
+; SVE-NEXT:    zip1 z19.d, z5.d, z2.d
+; SVE-NEXT:    zip1 z28.b, z30.b, z23.b
+; SVE-NEXT:    zip1 z30.b, z8.b, z31.b
+; SVE-NEXT:    mov z23.b, z11.b[3]
+; SVE-NEXT:    zip1 z31.b, z4.b, z9.b
+; SVE-NEXT:    ldr z4, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.d, z21.d, z20.d
+; SVE-NEXT:    str z19, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z22.h, z24.h
+; SVE-NEXT:    zip1 z5.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z20.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z29.b, z29.b, z23.b
+; SVE-NEXT:    mov z28.b, z15.b[14]
+; SVE-NEXT:    str z16, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z8.b, z4.b[14]
+; SVE-NEXT:    mov z9.b, z4.b[12]
+; SVE-NEXT:    mov z11.b, z4.b[10]
+; SVE-NEXT:    mov z12.b, z4.b[8]
+; SVE-NEXT:    zip1 z21.h, z31.h, z30.h
+; SVE-NEXT:    mov z25.b, z4.b[6]
+; SVE-NEXT:    mov z26.b, z4.b[4]
+; SVE-NEXT:    mov z27.b, z4.b[2]
+; SVE-NEXT:    zip1 z22.b, z9.b, z8.b
 ; SVE-NEXT:    mov z30.b, z15.b[12]
 ; SVE-NEXT:    mov z31.b, z15.b[10]
+; SVE-NEXT:    zip1 z24.b, z12.b, z11.b
 ; SVE-NEXT:    mov z8.b, z15.b[8]
 ; SVE-NEXT:    mov z9.b, z15.b[6]
 ; SVE-NEXT:    mov z11.b, z15.b[4]
-; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
-; SVE-NEXT:    zip1 z2.s, z6.s, z3.s
-; SVE-NEXT:    mov z3.b, z15.b[2]
-; SVE-NEXT:    zip1 z6.h, z22.h, z7.h
-; SVE-NEXT:    zip1 z7.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z22.b, z5.b, z28.b
-; SVE-NEXT:    zip1 z23.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z24.b, z8.b, z31.b
-; SVE-NEXT:    mov z29.b, z20.b[15]
-; SVE-NEXT:    mov z30.b, z20.b[13]
-; SVE-NEXT:    mov z31.b, z20.b[11]
-; SVE-NEXT:    mov z8.b, z20.b[9]
-; SVE-NEXT:    zip1 z0.h, z25.h, z21.h
-; SVE-NEXT:    zip1 z28.b, z11.b, z9.b
-; SVE-NEXT:    zip1 z3.b, z15.b, z3.b
-; SVE-NEXT:    zip1 z7.h, z22.h, z7.h
-; SVE-NEXT:    zip1 z22.h, z24.h, z23.h
-; SVE-NEXT:    mov z9.b, z4.b[15]
-; SVE-NEXT:    mov z11.b, z4.b[13]
-; SVE-NEXT:    mov z12.b, z4.b[11]
-; SVE-NEXT:    str z0, [sp, #34, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z19.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z23.h, z3.h, z28.h
-; SVE-NEXT:    zip1 z3.d, z2.d, z1.d
-; SVE-NEXT:    zip1 z1.s, z7.s, z6.s
-; SVE-NEXT:    mov z6.b, z20.b[7]
-; SVE-NEXT:    mov z7.b, z20.b[5]
-; SVE-NEXT:    mov z15.b, z4.b[9]
-; SVE-NEXT:    zip1 z0.h, z19.h, z0.h
-; SVE-NEXT:    zip1 z21.b, z11.b, z9.b
-; SVE-NEXT:    mov z25.b, z4.b[7]
-; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.s, z23.s, z22.s
-; SVE-NEXT:    mov z22.b, z20.b[3]
-; SVE-NEXT:    mov z23.b, z20.b[1]
-; SVE-NEXT:    zip1 z24.b, z15.b, z12.b
-; SVE-NEXT:    mov z28.b, z4.b[5]
-; SVE-NEXT:    str z0, [sp, #33, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z7.b, z6.b
-; SVE-NEXT:    mov z29.b, z4.b[3]
-; SVE-NEXT:    mov z30.b, z4.b[1]
-; SVE-NEXT:    zip1 z4.d, z2.d, z1.d
-; SVE-NEXT:    mov z31.b, z3.b[15]
-; SVE-NEXT:    mov z8.b, z3.b[13]
-; SVE-NEXT:    mov z9.b, z3.b[11]
-; SVE-NEXT:    mov z11.b, z3.b[9]
-; SVE-NEXT:    str z0, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.b, z23.b, z22.b
-; SVE-NEXT:    mov z2.b, z13.b[14]
-; SVE-NEXT:    str z4, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.b, z4.b[13]
-; SVE-NEXT:    mov z6.b, z13.b[12]
-; SVE-NEXT:    zip1 z5.b, z28.b, z25.b
-; SVE-NEXT:    zip1 z26.b, z30.b, z29.b
-; SVE-NEXT:    zip1 z22.b, z8.b, z31.b
-; SVE-NEXT:    str z0, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z24.h, z21.h
-; SVE-NEXT:    zip1 z23.b, z11.b, z9.b
-; SVE-NEXT:    mov z7.b, z13.b[10]
-; SVE-NEXT:    mov z25.b, z13.b[8]
-; SVE-NEXT:    mov z28.b, z13.b[6]
-; SVE-NEXT:    mov z29.b, z13.b[4]
+; SVE-NEXT:    zip1 z2.s, z5.s, z2.s
+; SVE-NEXT:    zip1 z5.s, z21.s, z20.s
+; SVE-NEXT:    mov z20.b, z15.b[2]
+; SVE-NEXT:    zip1 z0.h, z3.h, z0.h
+; SVE-NEXT:    mov z12.b, z16.b[11]
+; SVE-NEXT:    zip1 z21.h, z24.h, z22.h
+; SVE-NEXT:    zip1 z22.b, z26.b, z25.b
+; SVE-NEXT:    zip1 z24.b, z4.b, z27.b
+; SVE-NEXT:    zip1 z25.b, z30.b, z28.b
+; SVE-NEXT:    zip1 z26.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z27.b, z11.b, z9.b
+; SVE-NEXT:    str z0, [sp, #38, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.b, z15.b, z20.b
+; SVE-NEXT:    mov z28.b, z19.b[15]
+; SVE-NEXT:    mov z30.b, z19.b[13]
+; SVE-NEXT:    mov z31.b, z19.b[11]
+; SVE-NEXT:    mov z8.b, z19.b[9]
+; SVE-NEXT:    zip1 z0.h, z29.h, z1.h
+; SVE-NEXT:    mov z9.b, z16.b[15]
+; SVE-NEXT:    mov z11.b, z16.b[13]
+; SVE-NEXT:    zip1 z22.h, z24.h, z22.h
+; SVE-NEXT:    zip1 z24.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z20.h, z20.h, z27.h
+; SVE-NEXT:    zip1 z1.b, z8.b, z31.b
+; SVE-NEXT:    mov z15.b, z16.b[9]
+; SVE-NEXT:    mov z27.b, z16.b[5]
+; SVE-NEXT:    str z0, [sp, #32, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z30.b, z28.b
+; SVE-NEXT:    zip1 z25.b, z11.b, z9.b
+; SVE-NEXT:    zip1 z11.d, z5.d, z2.d
+; SVE-NEXT:    zip1 z3.s, z20.s, z24.s
+; SVE-NEXT:    mov z5.b, z19.b[7]
+; SVE-NEXT:    mov z20.b, z19.b[5]
+; SVE-NEXT:    zip1 z2.s, z22.s, z21.s
+; SVE-NEXT:    mov z21.b, z19.b[3]
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z22.b, z19.b[1]
+; SVE-NEXT:    zip1 z26.b, z15.b, z12.b
+; SVE-NEXT:    mov z24.b, z16.b[7]
+; SVE-NEXT:    mov z28.b, z16.b[3]
+; SVE-NEXT:    mov z29.b, z16.b[1]
+; SVE-NEXT:    zip1 z10.d, z3.d, z2.d
+; SVE-NEXT:    mov z30.b, z11.b[15]
+; SVE-NEXT:    mov z31.b, z11.b[13]
+; SVE-NEXT:    str z0, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z20.b, z5.b
+; SVE-NEXT:    mov z8.b, z11.b[11]
+; SVE-NEXT:    mov z9.b, z11.b[9]
+; SVE-NEXT:    zip1 z19.b, z27.b, z24.b
+; SVE-NEXT:    zip1 z23.b, z29.b, z28.b
+; SVE-NEXT:    mov z1.b, z10.b[15]
+; SVE-NEXT:    mov z2.b, z10.b[13]
+; SVE-NEXT:    zip1 z24.b, z31.b, z30.b
+; SVE-NEXT:    str z0, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.b, z22.b, z21.b
+; SVE-NEXT:    mov z5.b, z13.b[14]
+; SVE-NEXT:    mov z20.b, z13.b[12]
+; SVE-NEXT:    mov z21.b, z13.b[10]
+; SVE-NEXT:    mov z27.b, z13.b[6]
+; SVE-NEXT:    mov z28.b, z13.b[4]
 ; SVE-NEXT:    mov z30.b, z13.b[2]
 ; SVE-NEXT:    mov z31.b, z14.b[14]
-; SVE-NEXT:    str z0, [sp, #32, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z4.b[15]
+; SVE-NEXT:    str z0, [sp, #25, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z26.b, z9.b, z8.b
+; SVE-NEXT:    mov z25.b, z13.b[8]
 ; SVE-NEXT:    mov z8.b, z14.b[12]
 ; SVE-NEXT:    mov z9.b, z14.b[10]
-; SVE-NEXT:    mov z11.b, z14.b[8]
-; SVE-NEXT:    mov z12.b, z14.b[6]
-; SVE-NEXT:    mov z24.b, z14.b[4]
-; SVE-NEXT:    zip1 z21.b, z1.b, z0.b
-; SVE-NEXT:    zip1 z1.b, z6.b, z2.b
+; SVE-NEXT:    mov z12.b, z14.b[8]
+; SVE-NEXT:    mov z15.b, z14.b[6]
+; SVE-NEXT:    zip1 z29.b, z2.b, z1.b
+; SVE-NEXT:    str z0, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z0.b, z14.b[4]
 ; SVE-NEXT:    mov z2.b, z14.b[2]
-; SVE-NEXT:    zip1 z6.b, z25.b, z7.b
-; SVE-NEXT:    zip1 z7.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z28.b, z13.b, z30.b
-; SVE-NEXT:    zip1 z29.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z30.b, z11.b, z9.b
-; SVE-NEXT:    zip1 z24.b, z24.b, z12.b
+; SVE-NEXT:    zip1 z1.b, z20.b, z5.b
+; SVE-NEXT:    zip1 z5.b, z25.b, z21.b
+; SVE-NEXT:    zip1 z20.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z21.b, z13.b, z30.b
+; SVE-NEXT:    zip1 z25.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z27.b, z12.b, z9.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z15.b
 ; SVE-NEXT:    zip1 z2.b, z14.b, z2.b
-; SVE-NEXT:    mov z25.b, z4.b[11]
-; SVE-NEXT:    mov z31.b, z4.b[9]
-; SVE-NEXT:    mov z8.b, z16.b[14]
-; SVE-NEXT:    mov z9.b, z16.b[12]
-; SVE-NEXT:    mov z11.b, z16.b[10]
-; SVE-NEXT:    mov z12.b, z16.b[8]
-; SVE-NEXT:    mov z13.b, z16.b[6]
-; SVE-NEXT:    mov z14.b, z16.b[4]
-; SVE-NEXT:    zip1 z25.b, z31.b, z25.b
-; SVE-NEXT:    zip1 z19.h, z6.h, z1.h
-; SVE-NEXT:    zip1 z17.h, z28.h, z7.h
-; SVE-NEXT:    zip1 z7.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z6.h, z2.h, z24.h
-; SVE-NEXT:    zip1 z24.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z28.b, z12.b, z11.b
-; SVE-NEXT:    mov z30.b, z16.b[2]
-; SVE-NEXT:    mov z31.b, z18.b[14]
-; SVE-NEXT:    mov z8.b, z18.b[12]
-; SVE-NEXT:    mov z9.b, z18.b[10]
-; SVE-NEXT:    mov z11.b, z18.b[8]
-; SVE-NEXT:    zip1 z29.b, z14.b, z13.b
-; SVE-NEXT:    mov z12.b, z18.b[6]
-; SVE-NEXT:    mov z13.b, z18.b[4]
-; SVE-NEXT:    zip1 z16.b, z16.b, z30.b
-; SVE-NEXT:    mov z30.b, z4.b[7]
-; SVE-NEXT:    mov z14.b, z18.b[2]
-; SVE-NEXT:    mov z2.b, z4.b[5]
-; SVE-NEXT:    mov z1.b, z4.b[3]
-; SVE-NEXT:    mov z0.b, z4.b[1]
-; SVE-NEXT:    ldr z4, [sp, #37, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z31.b, z8.b, z31.b
-; SVE-NEXT:    zip1 z8.b, z11.b, z9.b
-; SVE-NEXT:    zip1 z9.b, z13.b, z12.b
-; SVE-NEXT:    zip1 z18.b, z18.b, z14.b
-; SVE-NEXT:    mov z11.b, z27.b[14]
-; SVE-NEXT:    mov z12.b, z27.b[12]
-; SVE-NEXT:    zip1 z30.b, z2.b, z30.b
-; SVE-NEXT:    zip1 z20.b, z0.b, z1.b
-; SVE-NEXT:    zip1 z1.s, z17.s, z19.s
-; SVE-NEXT:    zip1 z2.s, z6.s, z7.s
-; SVE-NEXT:    zip1 z6.h, z28.h, z24.h
-; SVE-NEXT:    zip1 z7.h, z16.h, z29.h
-; SVE-NEXT:    zip1 z16.h, z8.h, z31.h
-; SVE-NEXT:    mov z19.b, z27.b[10]
-; SVE-NEXT:    mov z24.b, z27.b[8]
-; SVE-NEXT:    mov z28.b, z27.b[6]
-; SVE-NEXT:    mov z29.b, z27.b[4]
-; SVE-NEXT:    mov z31.b, z27.b[2]
-; SVE-NEXT:    mov z13.b, z10.b[6]
-; SVE-NEXT:    mov z14.b, z10.b[4]
-; SVE-NEXT:    mov z0.b, z10.b[2]
-; SVE-NEXT:    zip1 z17.h, z18.h, z9.h
-; SVE-NEXT:    zip1 z18.b, z12.b, z11.b
-; SVE-NEXT:    mov z8.b, z10.b[14]
-; SVE-NEXT:    mov z9.b, z10.b[12]
-; SVE-NEXT:    mov z11.b, z10.b[10]
-; SVE-NEXT:    mov z12.b, z10.b[8]
-; SVE-NEXT:    zip1 z19.b, z24.b, z19.b
-; SVE-NEXT:    zip1 z24.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z27.b, z27.b, z31.b
-; SVE-NEXT:    zip1 z15.d, z2.d, z1.d
-; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z7.b, z14.b, z13.b
-; SVE-NEXT:    zip1 z0.b, z10.b, z0.b
+; SVE-NEXT:    mov z28.b, z10.b[11]
+; SVE-NEXT:    mov z30.b, z10.b[9]
+; SVE-NEXT:    mov z31.b, z6.b[14]
+; SVE-NEXT:    mov z8.b, z6.b[12]
+; SVE-NEXT:    mov z9.b, z6.b[10]
+; SVE-NEXT:    mov z12.b, z6.b[8]
+; SVE-NEXT:    mov z13.b, z6.b[6]
+; SVE-NEXT:    mov z14.b, z6.b[4]
+; SVE-NEXT:    zip1 z16.h, z5.h, z1.h
+; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z30.b, z30.b, z28.b
+; SVE-NEXT:    zip1 z20.h, z27.h, z25.h
+; SVE-NEXT:    zip1 z4.h, z2.h, z0.h
+; SVE-NEXT:    zip1 z2.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z21.b, z12.b, z9.b
+; SVE-NEXT:    mov z27.b, z6.b[2]
+; SVE-NEXT:    zip1 z25.b, z14.b, z13.b
+; SVE-NEXT:    mov z28.b, z7.b[14]
+; SVE-NEXT:    mov z31.b, z7.b[12]
+; SVE-NEXT:    mov z8.b, z7.b[10]
+; SVE-NEXT:    mov z9.b, z7.b[8]
+; SVE-NEXT:    mov z12.b, z7.b[6]
+; SVE-NEXT:    mov z13.b, z7.b[4]
+; SVE-NEXT:    mov z14.b, z7.b[2]
+; SVE-NEXT:    zip1 z6.b, z6.b, z27.b
+; SVE-NEXT:    mov z27.b, z10.b[7]
+; SVE-NEXT:    mov z15.b, z10.b[5]
+; SVE-NEXT:    mov z1.b, z10.b[3]
+; SVE-NEXT:    mov z0.b, z10.b[1]
+; SVE-NEXT:    zip1 z28.b, z31.b, z28.b
+; SVE-NEXT:    zip1 z31.b, z9.b, z8.b
+; SVE-NEXT:    zip1 z8.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z7.b, z7.b, z14.b
+; SVE-NEXT:    mov z9.b, z18.b[14]
+; SVE-NEXT:    mov z12.b, z18.b[12]
+; SVE-NEXT:    zip1 z27.b, z15.b, z27.b
+; SVE-NEXT:    zip1 z4.s, z4.s, z20.s
+; SVE-NEXT:    zip1 z22.b, z0.b, z1.b
+; SVE-NEXT:    zip1 z1.s, z5.s, z16.s
+; SVE-NEXT:    zip1 z5.h, z21.h, z2.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z25.h
+; SVE-NEXT:    zip1 z16.h, z31.h, z28.h
+; SVE-NEXT:    zip1 z7.h, z7.h, z8.h
+; SVE-NEXT:    zip1 z20.b, z12.b, z9.b
+; SVE-NEXT:    mov z25.b, z18.b[6]
+; SVE-NEXT:    mov z28.b, z18.b[4]
+; SVE-NEXT:    mov z31.b, z18.b[2]
+; SVE-NEXT:    mov z8.b, z17.b[14]
+; SVE-NEXT:    mov z9.b, z17.b[12]
+; SVE-NEXT:    mov z12.b, z17.b[10]
+; SVE-NEXT:    mov z13.b, z17.b[8]
+; SVE-NEXT:    mov z14.b, z17.b[6]
+; SVE-NEXT:    mov z15.b, z17.b[4]
+; SVE-NEXT:    mov z0.b, z17.b[2]
+; SVE-NEXT:    mov z2.b, z18.b[10]
+; SVE-NEXT:    mov z21.b, z18.b[8]
+; SVE-NEXT:    zip1 z25.b, z28.b, z25.b
+; SVE-NEXT:    zip1 z18.b, z18.b, z31.b
+; SVE-NEXT:    zip1 z3.d, z4.d, z1.d
 ; SVE-NEXT:    zip1 z1.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z28.b, z12.b, z11.b
-; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z27.h, z24.h
-; SVE-NEXT:    mov z27.b, z15.b[9]
-; SVE-NEXT:    mov z24.b, z15.b[13]
-; SVE-NEXT:    zip1 z0.h, z0.h, z7.h
-; SVE-NEXT:    mov z7.b, z15.b[11]
-; SVE-NEXT:    zip1 z2.h, z26.h, z5.h
-; SVE-NEXT:    ldr z5, [sp, #28, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.h, z28.h, z1.h
-; SVE-NEXT:    mov z1.b, z15.b[15]
-; SVE-NEXT:    zip1 z26.d, z16.d, z6.d
-; SVE-NEXT:    mov z16.b, z3.b[7]
-; SVE-NEXT:    zip1 z21.h, z25.h, z21.h
+; SVE-NEXT:    zip1 z4.b, z13.b, z12.b
+; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z6.b, z15.b, z14.b
+; SVE-NEXT:    zip1 z0.b, z17.b, z0.b
+; SVE-NEXT:    zip1 z21.b, z21.b, z2.b
+; SVE-NEXT:    zip1 z7.s, z7.s, z16.s
+; SVE-NEXT:    zip1 z17.h, z18.h, z25.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z1.h
+; SVE-NEXT:    mov z1.b, z3.b[15]
+; SVE-NEXT:    mov z18.b, z3.b[13]
+; SVE-NEXT:    zip1 z0.h, z0.h, z6.h
+; SVE-NEXT:    zip1 z2.h, z23.h, z19.h
+; SVE-NEXT:    ldr z23, [sp, #33, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z19, [sp, #53, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
+; SVE-NEXT:    mov z6.b, z3.b[11]
+; SVE-NEXT:    mov z20.b, z3.b[9]
+; SVE-NEXT:    zip1 z18.b, z18.b, z1.b
+; SVE-NEXT:    zip1 z1.d, z7.d, z5.d
 ; SVE-NEXT:    str z2, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.b, z27.b, z7.b
-; SVE-NEXT:    zip1 z7.s, z18.s, z17.s
-; SVE-NEXT:    mov z17.b, z3.b[5]
-; SVE-NEXT:    zip1 z2.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z22.b, z24.b, z1.b
-; SVE-NEXT:    zip1 z0.s, z0.s, z19.s
-; SVE-NEXT:    mov z18.b, z3.b[3]
-; SVE-NEXT:    mov z19.b, z3.b[1]
-; SVE-NEXT:    ldr z3, [sp, #39, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z20.h, z20.h, z30.h
-; SVE-NEXT:    mov z23.b, z26.b[15]
+; SVE-NEXT:    zip1 z2.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
+; SVE-NEXT:    mov z4.b, z11.b[7]
+; SVE-NEXT:    mov z7.b, z11.b[5]
+; SVE-NEXT:    zip1 z21.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z5.b, z20.b, z6.b
+; SVE-NEXT:    zip1 z6.s, z17.s, z16.s
+; SVE-NEXT:    mov z16.b, z11.b[3]
 ; SVE-NEXT:    str z2, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z17.b, z16.b
-; SVE-NEXT:    mov z24.b, z26.b[13]
-; SVE-NEXT:    mov z25.b, z26.b[11]
-; SVE-NEXT:    mov z27.b, z26.b[9]
-; SVE-NEXT:    mov z28.b, z26.b[7]
-; SVE-NEXT:    mov z29.b, z26.b[5]
-; SVE-NEXT:    mov z30.b, z26.b[3]
-; SVE-NEXT:    mov z31.b, z26.b[1]
-; SVE-NEXT:    str z1, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z19.b, z18.b
-; SVE-NEXT:    zip1 z7.d, z0.d, z7.d
-; SVE-NEXT:    zip1 z16.b, z24.b, z23.b
-; SVE-NEXT:    zip1 z0.b, z27.b, z25.b
-; SVE-NEXT:    mov z19.b, z15.b[5]
-; SVE-NEXT:    zip1 z17.b, z29.b, z28.b
-; SVE-NEXT:    zip1 z18.b, z31.b, z30.b
-; SVE-NEXT:    mov z8.b, z3.b[10]
-; SVE-NEXT:    str z1, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.s, z20.s, z21.s
-; SVE-NEXT:    mov z20.b, z15.b[3]
-; SVE-NEXT:    mov z21.b, z15.b[1]
-; SVE-NEXT:    mov z23.b, z7.b[15]
-; SVE-NEXT:    mov z24.b, z7.b[13]
-; SVE-NEXT:    mov z25.b, z7.b[11]
-; SVE-NEXT:    mov z27.b, z7.b[9]
-; SVE-NEXT:    mov z9.b, z3.b[8]
-; SVE-NEXT:    str z1, [sp, #19, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z6.h, z22.h
-; SVE-NEXT:    mov z6.b, z15.b[7]
-; SVE-NEXT:    zip1 z22.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
-; SVE-NEXT:    mov z17.b, z7.b[7]
-; SVE-NEXT:    zip1 z24.b, z27.b, z25.b
-; SVE-NEXT:    mov z18.b, z7.b[5]
-; SVE-NEXT:    mov z25.b, z7.b[1]
-; SVE-NEXT:    str z1, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z1, [sp, #52, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.b, z19.b, z6.b
-; SVE-NEXT:    zip1 z19.b, z21.b, z20.b
-; SVE-NEXT:    zip1 z21.h, z0.h, z16.h
-; SVE-NEXT:    mov z20.b, z7.b[3]
-; SVE-NEXT:    zip1 z17.b, z18.b, z17.b
-; SVE-NEXT:    mov z10.b, z3.b[6]
-; SVE-NEXT:    mov z11.b, z3.b[4]
-; SVE-NEXT:    mov z28.b, z1.b[14]
-; SVE-NEXT:    mov z29.b, z1.b[12]
-; SVE-NEXT:    mov z30.b, z1.b[10]
-; SVE-NEXT:    mov z31.b, z1.b[8]
-; SVE-NEXT:    mov z27.b, z1.b[6]
-; SVE-NEXT:    zip1 z18.b, z25.b, z20.b
-; SVE-NEXT:    mov z20.b, z3.b[2]
-; SVE-NEXT:    mov z13.b, z4.b[14]
-; SVE-NEXT:    mov z14.b, z4.b[12]
-; SVE-NEXT:    zip1 z0.b, z29.b, z28.b
-; SVE-NEXT:    mov z29.b, z1.b[2]
-; SVE-NEXT:    mov z28.b, z1.b[4]
-; SVE-NEXT:    zip1 z16.b, z31.b, z30.b
-; SVE-NEXT:    mov z30.b, z3.b[14]
-; SVE-NEXT:    mov z31.b, z3.b[12]
-; SVE-NEXT:    zip1 z20.b, z3.b, z20.b
-; SVE-NEXT:    ldr z3, [sp, #44, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z25.b, z1.b, z29.b
-; SVE-NEXT:    mov z1.b, z4.b[10]
-; SVE-NEXT:    zip1 z29.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z2.h, z16.h, z0.h
-; SVE-NEXT:    mov z0.b, z4.b[8]
-; SVE-NEXT:    zip1 z16.b, z28.b, z27.b
-; SVE-NEXT:    zip1 z27.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z28.b, z9.b, z8.b
-; SVE-NEXT:    mov z30.b, z3.b[14]
-; SVE-NEXT:    mov z31.b, z3.b[12]
-; SVE-NEXT:    mov z8.b, z3.b[10]
-; SVE-NEXT:    mov z9.b, z3.b[8]
-; SVE-NEXT:    zip1 z0.b, z0.b, z1.b
-; SVE-NEXT:    zip1 z1.h, z19.h, z6.h
-; SVE-NEXT:    zip1 z16.h, z25.h, z16.h
-; SVE-NEXT:    mov z10.b, z3.b[6]
-; SVE-NEXT:    mov z11.b, z3.b[4]
-; SVE-NEXT:    mov z12.b, z3.b[2]
-; SVE-NEXT:    zip1 z25.b, z31.b, z30.b
-; SVE-NEXT:    zip1 z30.b, z9.b, z8.b
-; SVE-NEXT:    zip1 z27.h, z28.h, z27.h
-; SVE-NEXT:    str z1, [sp, #39, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.s, z22.s, z21.s
-; SVE-NEXT:    zip1 z20.h, z20.h, z29.h
-; SVE-NEXT:    zip1 z31.b, z11.b, z10.b
-; SVE-NEXT:    zip1 z8.b, z3.b, z12.b
-; SVE-NEXT:    ldr z3, [sp, #38, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z28.b, z14.b, z13.b
-; SVE-NEXT:    mov z6.b, z4.b[2]
-; SVE-NEXT:    mov z22.b, z5.b[14]
-; SVE-NEXT:    str z1, [sp, #52, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z24.h, z23.h
-; SVE-NEXT:    mov z23.b, z5.b[12]
-; SVE-NEXT:    mov z19.b, z3.b[6]
-; SVE-NEXT:    mov z21.b, z3.b[2]
-; SVE-NEXT:    mov z24.b, z5.b[8]
-; SVE-NEXT:    zip1 z0.h, z0.h, z28.h
-; SVE-NEXT:    zip1 z6.b, z4.b, z6.b
-; SVE-NEXT:    str z1, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z18.h, z17.h
-; SVE-NEXT:    mov z17.b, z3.b[10]
-; SVE-NEXT:    mov z18.b, z3.b[8]
-; SVE-NEXT:    str z0, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z4.b[6]
-; SVE-NEXT:    str z1, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.s, z16.s, z2.s
-; SVE-NEXT:    mov z2.b, z3.b[14]
-; SVE-NEXT:    mov z16.b, z3.b[12]
-; SVE-NEXT:    str z1, [sp, #44, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z30.h, z25.h
-; SVE-NEXT:    zip1 z2.b, z16.b, z2.b
-; SVE-NEXT:    zip1 z16.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z18.b, z3.b, z21.b
-; SVE-NEXT:    mov z21.b, z5.b[4]
-; SVE-NEXT:    str z1, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z8.h, z31.h
-; SVE-NEXT:    ldr z31, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z1, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.s, z20.s, z27.s
-; SVE-NEXT:    mov z20.b, z3.b[4]
-; SVE-NEXT:    ldr z3, [sp, #26, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z1, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.b, z4.b[4]
-; SVE-NEXT:    ldr z4, [sp, #25, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z17.b, z20.b, z19.b
-; SVE-NEXT:    zip1 z19.b, z23.b, z22.b
-; SVE-NEXT:    mov z20.b, z5.b[6]
-; SVE-NEXT:    mov z27.b, z3.b[6]
-; SVE-NEXT:    mov z28.b, z3.b[4]
-; SVE-NEXT:    mov z22.b, z3.b[14]
-; SVE-NEXT:    zip1 z0.b, z1.b, z0.b
-; SVE-NEXT:    mov z1.b, z5.b[10]
-; SVE-NEXT:    mov z23.b, z3.b[12]
-; SVE-NEXT:    mov z25.b, z3.b[8]
-; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
-; SVE-NEXT:    zip1 z1.b, z24.b, z1.b
-; SVE-NEXT:    mov z24.b, z3.b[10]
-; SVE-NEXT:    str z0, [sp, #38, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z16.h, z2.h
-; SVE-NEXT:    zip1 z2.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z1.h, z1.h, z19.h
-; SVE-NEXT:    mov z17.b, z4.b[14]
-; SVE-NEXT:    mov z18.b, z4.b[12]
-; SVE-NEXT:    mov z19.b, z4.b[10]
-; SVE-NEXT:    zip1 z6.b, z25.b, z24.b
-; SVE-NEXT:    mov z16.b, z5.b[2]
-; SVE-NEXT:    str z0, [sp, #37, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.b, z3.b[2]
-; SVE-NEXT:    str z2, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.b, z28.b, z27.b
-; SVE-NEXT:    ldr z28, [sp, #23, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z1, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z21.b, z20.b
-; SVE-NEXT:    mov z20.b, z4.b[8]
-; SVE-NEXT:    zip1 z0.b, z3.b, z0.b
-; SVE-NEXT:    ldr z3, [sp, #24, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z27.b, z18.b, z17.b
-; SVE-NEXT:    zip1 z5.b, z5.b, z16.b
-; SVE-NEXT:    str z1, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.b, z23.b, z22.b
-; SVE-NEXT:    mov z21.b, z3.b[14]
-; SVE-NEXT:    mov z22.b, z3.b[12]
-; SVE-NEXT:    mov z23.b, z3.b[10]
-; SVE-NEXT:    str z5, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z5, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z24.b, z3.b[8]
-; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
-; SVE-NEXT:    zip1 z2.b, z20.b, z19.b
-; SVE-NEXT:    mov z25.b, z3.b[6]
-; SVE-NEXT:    zip1 z16.b, z22.b, z21.b
-; SVE-NEXT:    mov z22.b, z4.b[6]
-; SVE-NEXT:    mov z21.b, z4.b[2]
-; SVE-NEXT:    zip1 z23.b, z24.b, z23.b
-; SVE-NEXT:    mov z24.b, z4.b[4]
-; SVE-NEXT:    mov z29.b, z3.b[4]
-; SVE-NEXT:    str z0, [sp, #26, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.b, z11.b[1]
+; SVE-NEXT:    zip1 z22.h, z22.h, z27.h
+; SVE-NEXT:    zip1 z2.b, z7.b, z4.b
+; SVE-NEXT:    mov z20.b, z1.b[15]
+; SVE-NEXT:    mov z24.b, z1.b[13]
+; SVE-NEXT:    mov z25.b, z1.b[11]
+; SVE-NEXT:    mov z26.b, z1.b[9]
+; SVE-NEXT:    mov z27.b, z1.b[7]
+; SVE-NEXT:    mov z28.b, z1.b[5]
+; SVE-NEXT:    mov z29.b, z1.b[3]
+; SVE-NEXT:    mov z30.b, z1.b[1]
+; SVE-NEXT:    str z2, [sp, #16, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.b, z17.b, z16.b
+; SVE-NEXT:    zip1 z0.d, z0.d, z6.d
+; SVE-NEXT:    mov z16.b, z3.b[7]
+; SVE-NEXT:    mov z17.b, z3.b[5]
+; SVE-NEXT:    zip1 z4.b, z24.b, z20.b
+; SVE-NEXT:    zip1 z6.b, z28.b, z27.b
+; SVE-NEXT:    zip1 z7.b, z30.b, z29.b
+; SVE-NEXT:    mov z20.b, z3.b[1]
+; SVE-NEXT:    str z2, [sp, #15, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.s, z22.s, z21.s
+; SVE-NEXT:    mov z21.b, z0.b[15]
+; SVE-NEXT:    mov z22.b, z0.b[13]
+; SVE-NEXT:    mov z24.b, z0.b[11]
+; SVE-NEXT:    zip1 z16.b, z17.b, z16.b
+; SVE-NEXT:    mov z13.b, z19.b[2]
+; SVE-NEXT:    mov z14.b, z23.b[14]
+; SVE-NEXT:    mov z15.b, z23.b[12]
+; SVE-NEXT:    str z2, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z5.h, z18.h
+; SVE-NEXT:    zip1 z5.b, z26.b, z25.b
+; SVE-NEXT:    str z16, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z25.b, z0.b[9]
+; SVE-NEXT:    mov z18.b, z3.b[3]
+; SVE-NEXT:    str z2, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z2, [sp, #49, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.h, z5.h, z4.h
+; SVE-NEXT:    ldr z4, [sp, #37, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.h, z7.h, z6.h
+; SVE-NEXT:    zip1 z6.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z7.b, z25.b, z24.b
+; SVE-NEXT:    mov z21.b, z0.b[7]
+; SVE-NEXT:    mov z22.b, z0.b[5]
+; SVE-NEXT:    mov z28.b, z2.b[10]
+; SVE-NEXT:    mov z29.b, z2.b[8]
+; SVE-NEXT:    mov z24.b, z0.b[3]
+; SVE-NEXT:    mov z25.b, z0.b[1]
+; SVE-NEXT:    mov z26.b, z2.b[14]
+; SVE-NEXT:    mov z27.b, z2.b[12]
+; SVE-NEXT:    zip1 z17.b, z20.b, z18.b
+; SVE-NEXT:    zip1 z21.b, z22.b, z21.b
+; SVE-NEXT:    mov z30.b, z4.b[12]
+; SVE-NEXT:    zip1 z20.b, z29.b, z28.b
+; SVE-NEXT:    mov z28.b, z2.b[2]
+; SVE-NEXT:    mov z29.b, z4.b[14]
+; SVE-NEXT:    zip1 z22.b, z25.b, z24.b
+; SVE-NEXT:    mov z24.b, z4.b[2]
+; SVE-NEXT:    zip1 z18.b, z27.b, z26.b
+; SVE-NEXT:    mov z26.b, z2.b[6]
+; SVE-NEXT:    mov z27.b, z2.b[4]
+; SVE-NEXT:    mov z31.b, z4.b[10]
+; SVE-NEXT:    mov z8.b, z4.b[8]
+; SVE-NEXT:    mov z9.b, z4.b[6]
+; SVE-NEXT:    mov z12.b, z4.b[4]
+; SVE-NEXT:    zip1 z25.b, z2.b, z28.b
+; SVE-NEXT:    zip1 z24.b, z4.b, z24.b
+; SVE-NEXT:    mov z4.b, z23.b[10]
+; SVE-NEXT:    mov z2.b, z23.b[8]
+; SVE-NEXT:    zip1 z18.h, z20.h, z18.h
+; SVE-NEXT:    zip1 z20.b, z27.b, z26.b
+; SVE-NEXT:    zip1 z26.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z27.b, z8.b, z31.b
+; SVE-NEXT:    mov z29.b, z19.b[14]
+; SVE-NEXT:    mov z30.b, z19.b[12]
+; SVE-NEXT:    mov z31.b, z19.b[10]
+; SVE-NEXT:    mov z8.b, z19.b[8]
+; SVE-NEXT:    zip1 z2.b, z2.b, z4.b
+; SVE-NEXT:    ldr z4, [sp, #13, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z20.h, z25.h, z20.h
+; SVE-NEXT:    zip1 z28.b, z12.b, z9.b
+; SVE-NEXT:    mov z9.b, z19.b[6]
+; SVE-NEXT:    mov z12.b, z19.b[4]
+; SVE-NEXT:    zip1 z25.b, z30.b, z29.b
+; SVE-NEXT:    zip1 z29.b, z8.b, z31.b
+; SVE-NEXT:    zip1 z31.b, z19.b, z13.b
+; SVE-NEXT:    ldr z19, [sp, #34, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z17.h, z4.h
+; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z30.b, z12.b, z9.b
+; SVE-NEXT:    zip1 z24.h, z24.h, z28.h
+; SVE-NEXT:    zip1 z27.b, z15.b, z14.b
+; SVE-NEXT:    str z4, [sp, #37, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.s, z5.s, z16.s
+; SVE-NEXT:    mov z16.b, z19.b[12]
 ; SVE-NEXT:    zip1 z2.h, z2.h, z27.h
-; SVE-NEXT:    zip1 z1.h, z6.h, z1.h
-; SVE-NEXT:    mov z6.b, z3.b[2]
-; SVE-NEXT:    mov z17.b, z5.b[8]
-; SVE-NEXT:    mov z19.b, z28.b[14]
-; SVE-NEXT:    zip1 z18.b, z29.b, z25.b
-; SVE-NEXT:    mov z29.b, z5.b[14]
-; SVE-NEXT:    mov z25.b, z5.b[10]
-; SVE-NEXT:    str z2, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.b, z24.b, z22.b
-; SVE-NEXT:    mov z20.b, z28.b[12]
-; SVE-NEXT:    str z1, [sp, #28, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.b, z3.b, z6.b
-; SVE-NEXT:    mov z3.b, z5.b[12]
-; SVE-NEXT:    mov z1.b, z28.b[10]
-; SVE-NEXT:    mov z0.b, z28.b[8]
-; SVE-NEXT:    str z2, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.b, z4.b, z21.b
-; SVE-NEXT:    mov z21.b, z31.b[4]
-; SVE-NEXT:    zip1 z22.b, z3.b, z29.b
-; SVE-NEXT:    mov z3.b, z5.b[6]
-; SVE-NEXT:    mov z29.b, z28.b[4]
-; SVE-NEXT:    zip1 z4.b, z0.b, z1.b
-; SVE-NEXT:    mov z1.b, z31.b[8]
-; SVE-NEXT:    mov z0.b, z31.b[6]
-; SVE-NEXT:    str z2, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z23.h, z16.h
-; SVE-NEXT:    zip1 z23.b, z20.b, z19.b
-; SVE-NEXT:    mov z16.b, z5.b[4]
-; SVE-NEXT:    mov z20.b, z28.b[2]
-; SVE-NEXT:    mov z19.b, z31.b[14]
-; SVE-NEXT:    zip1 z8.b, z21.b, z0.b
-; SVE-NEXT:    mov z0.b, z26.b[4]
-; SVE-NEXT:    str z2, [sp, #25, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z6.h, z18.h
-; SVE-NEXT:    zip1 z18.b, z17.b, z25.b
-; SVE-NEXT:    mov z17.b, z5.b[2]
-; SVE-NEXT:    mov z25.b, z28.b[6]
-; SVE-NEXT:    mov z6.b, z31.b[10]
-; SVE-NEXT:    zip1 z14.b, z16.b, z3.b
-; SVE-NEXT:    zip1 z3.h, z4.h, z23.h
-; SVE-NEXT:    zip1 z11.b, z28.b, z20.b
-; SVE-NEXT:    str z2, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.b, z31.b[12]
-; SVE-NEXT:    zip1 z18.h, z18.h, z22.h
-; SVE-NEXT:    ldr z22, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z13.b, z5.b, z17.b
-; SVE-NEXT:    zip1 z12.b, z29.b, z25.b
-; SVE-NEXT:    str z3, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z9.b, z1.b, z6.b
-; SVE-NEXT:    mov z16.b, z15.b[14]
+; SVE-NEXT:    mov z17.b, z19.b[10]
+; SVE-NEXT:    mov z5.b, z23.b[2]
+; SVE-NEXT:    str z4, [sp, #53, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
+; SVE-NEXT:    ldr z6, [sp, #26, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z2, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.b, z23.b[6]
+; SVE-NEXT:    mov z7.b, z19.b[14]
+; SVE-NEXT:    str z4, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.h, z22.h, z21.h
+; SVE-NEXT:    mov z21.b, z19.b[4]
+; SVE-NEXT:    mov z22.b, z19.b[2]
+; SVE-NEXT:    zip1 z7.b, z16.b, z7.b
+; SVE-NEXT:    str z4, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.s, z20.s, z18.s
+; SVE-NEXT:    mov z18.b, z19.b[8]
+; SVE-NEXT:    mov z20.b, z19.b[6]
+; SVE-NEXT:    str z4, [sp, #49, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.h, z29.h, z25.h
+; SVE-NEXT:    mov z25.b, z6.b[12]
+; SVE-NEXT:    zip1 z16.b, z18.b, z17.b
+; SVE-NEXT:    zip1 z17.b, z21.b, z20.b
+; SVE-NEXT:    zip1 z18.b, z19.b, z22.b
+; SVE-NEXT:    ldr z19, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z29.b, z23.b, z5.b
+; SVE-NEXT:    mov z21.b, z6.b[6]
+; SVE-NEXT:    str z4, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.h, z31.h, z30.h
+; SVE-NEXT:    ldr z30, [sp, #18, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    mov z22.b, z6.b[4]
+; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
+; SVE-NEXT:    mov z27.b, z19.b[14]
+; SVE-NEXT:    mov z5.b, z19.b[10]
+; SVE-NEXT:    mov z20.b, z19.b[8]
+; SVE-NEXT:    str z4, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z4.s, z24.s, z26.s
+; SVE-NEXT:    mov z24.b, z6.b[14]
+; SVE-NEXT:    str z17, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.b, z6.b[8]
+; SVE-NEXT:    mov z16.d, z19.d
+; SVE-NEXT:    str z7, [sp, #33, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.b, z19.b[2]
+; SVE-NEXT:    str z4, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.b, z23.b[4]
+; SVE-NEXT:    zip1 z24.b, z25.b, z24.b
+; SVE-NEXT:    mov z23.d, z6.d
+; SVE-NEXT:    zip1 z28.b, z4.b, z2.b
+; SVE-NEXT:    mov z4.b, z6.b[10]
+; SVE-NEXT:    mov z6.b, z19.b[12]
+; SVE-NEXT:    mov z2.b, z19.b[4]
+; SVE-NEXT:    zip1 z26.b, z26.b, z4.b
+; SVE-NEXT:    zip1 z25.h, z29.h, z28.h
+; SVE-NEXT:    ldr z28, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z29, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z4.b, z19.b[6]
+; SVE-NEXT:    zip1 z19.b, z20.b, z5.b
+; SVE-NEXT:    str z25, [sp, #34, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z24.b, z6.b, z27.b
+; SVE-NEXT:    mov z25.b, z23.b[2]
+; SVE-NEXT:    mov z18.b, z28.b[10]
+; SVE-NEXT:    mov z20.b, z28.b[8]
+; SVE-NEXT:    zip1 z27.b, z2.b, z4.b
+; SVE-NEXT:    mov z5.b, z29.b[12]
+; SVE-NEXT:    mov z6.b, z29.b[10]
+; SVE-NEXT:    str z17, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z21.b, z16.b, z7.b
+; SVE-NEXT:    mov z16.b, z28.b[14]
+; SVE-NEXT:    zip1 z23.b, z23.b, z25.b
+; SVE-NEXT:    zip1 z19.h, z19.h, z24.h
+; SVE-NEXT:    mov z22.b, z29.b[14]
+; SVE-NEXT:    mov z2.b, z29.b[8]
+; SVE-NEXT:    mov z4.b, z29.b[6]
+; SVE-NEXT:    str z17, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.b, z28.b[12]
+; SVE-NEXT:    mov z7.b, z29.b[4]
+; SVE-NEXT:    str z23, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z23.b, z20.b, z18.b
+; SVE-NEXT:    mov z18.b, z28.b[4]
+; SVE-NEXT:    str z19, [sp, #26, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z19.b, z29.b[2]
+; SVE-NEXT:    zip1 z21.h, z21.h, z27.h
+; SVE-NEXT:    zip1 z26.b, z17.b, z16.b
+; SVE-NEXT:    mov z17.b, z28.b[6]
+; SVE-NEXT:    zip1 z27.b, z5.b, z22.b
+; SVE-NEXT:    zip1 z24.b, z2.b, z6.b
+; SVE-NEXT:    zip1 z25.b, z7.b, z4.b
+; SVE-NEXT:    mov z22.b, z30.b[12]
+; SVE-NEXT:    str z21, [sp, #24, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.b, z29.b, z19.b
+; SVE-NEXT:    ldr z29, [sp, #19, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z19.b, z28.b[2]
+; SVE-NEXT:    zip1 z17.b, z18.b, z17.b
+; SVE-NEXT:    mov z21.b, z30.b[14]
+; SVE-NEXT:    mov z16.b, z30.b[10]
+; SVE-NEXT:    mov z7.b, z30.b[8]
+; SVE-NEXT:    zip1 z23.h, z23.h, z26.h
+; SVE-NEXT:    mov z6.b, z29.b[14]
+; SVE-NEXT:    mov z5.b, z29.b[12]
+; SVE-NEXT:    mov z4.b, z29.b[10]
+; SVE-NEXT:    str z17, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.b, z28.b, z19.b
+; SVE-NEXT:    mov z2.b, z29.b[8]
+; SVE-NEXT:    str z23, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z18.b, z7.b, z16.b
+; SVE-NEXT:    mov z7.b, z30.b[4]
+; SVE-NEXT:    mov z16.b, z30.b[2]
+; SVE-NEXT:    mov z23.b, z29.b[2]
+; SVE-NEXT:    str z17, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.h, z24.h, z27.h
+; SVE-NEXT:    zip1 z24.b, z5.b, z6.b
+; SVE-NEXT:    zip1 z19.b, z2.b, z4.b
+; SVE-NEXT:    mov z27.b, z11.b[12]
+; SVE-NEXT:    mov z6.b, z11.b[10]
+; SVE-NEXT:    mov z5.b, z11.b[8]
+; SVE-NEXT:    mov z4.b, z11.b[6]
+; SVE-NEXT:    mov z2.b, z11.b[4]
+; SVE-NEXT:    str z17, [sp, #23, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.h, z20.h, z25.h
+; SVE-NEXT:    zip1 z20.b, z22.b, z21.b
+; SVE-NEXT:    mov z21.b, z29.b[6]
+; SVE-NEXT:    mov z22.b, z29.b[4]
+; SVE-NEXT:    mov z25.b, z11.b[14]
+; SVE-NEXT:    zip1 z14.b, z30.b, z16.b
+; SVE-NEXT:    zip1 z9.b, z29.b, z23.b
+; SVE-NEXT:    zip1 z31.b, z5.b, z6.b
+; SVE-NEXT:    str z17, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.b, z30.b[6]
+; SVE-NEXT:    zip1 z18.h, z18.h, z20.h
+; SVE-NEXT:    zip1 z13.b, z22.b, z21.b
+; SVE-NEXT:    zip1 z12.b, z27.b, z25.b
+; SVE-NEXT:    zip1 z8.b, z2.b, z4.b
+; SVE-NEXT:    mov z20.b, z10.b[14]
+; SVE-NEXT:    mov z22.b, z10.b[10]
+; SVE-NEXT:    mov z23.b, z10.b[8]
 ; SVE-NEXT:    str z18, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z10.b, z2.b, z19.b
-; SVE-NEXT:    mov z6.b, z15.b[12]
-; SVE-NEXT:    mov z19.b, z22.b[14]
-; SVE-NEXT:    mov z18.b, z22.b[12]
-; SVE-NEXT:    mov z17.b, z22.b[10]
-; SVE-NEXT:    mov z20.b, z22.b[8]
-; SVE-NEXT:    mov z21.b, z22.b[6]
-; SVE-NEXT:    mov z25.b, z22.b[4]
-; SVE-NEXT:    mov z29.b, z22.b[2]
-; SVE-NEXT:    mov z5.b, z26.b[14]
-; SVE-NEXT:    mov z4.b, z26.b[12]
-; SVE-NEXT:    mov z3.b, z26.b[10]
-; SVE-NEXT:    mov z2.b, z26.b[8]
-; SVE-NEXT:    mov z1.b, z26.b[6]
-; SVE-NEXT:    zip1 z24.b, z18.b, z19.b
-; SVE-NEXT:    zip1 z23.b, z20.b, z17.b
-; SVE-NEXT:    zip1 z30.b, z25.b, z21.b
-; SVE-NEXT:    zip1 z28.b, z22.b, z29.b
-; SVE-NEXT:    zip1 z27.b, z6.b, z16.b
-; SVE-NEXT:    zip1 z22.b, z4.b, z5.b
-; SVE-NEXT:    zip1 z20.b, z2.b, z3.b
-; SVE-NEXT:    zip1 z19.b, z0.b, z1.b
-; SVE-NEXT:    mov z18.b, z15.b[10]
-; SVE-NEXT:    mov z17.b, z15.b[8]
-; SVE-NEXT:    mov z6.b, z26.b[2]
-; SVE-NEXT:    mov z16.b, z7.b[14]
-; SVE-NEXT:    mov z21.b, z7.b[12]
-; SVE-NEXT:    mov z25.b, z7.b[10]
-; SVE-NEXT:    mov z29.b, z7.b[8]
-; SVE-NEXT:    mov z5.b, z7.b[6]
-; SVE-NEXT:    mov z3.b, z7.b[4]
-; SVE-NEXT:    mov z0.b, z7.b[2]
-; SVE-NEXT:    mov z4.b, z15.b[6]
-; SVE-NEXT:    mov z1.b, z15.b[4]
-; SVE-NEXT:    mov z2.b, z15.b[2]
-; SVE-NEXT:    zip1 z6.b, z26.b, z6.b
-; SVE-NEXT:    zip1 z16.b, z21.b, z16.b
-; SVE-NEXT:    mov z21.b, z31.b[2]
-; SVE-NEXT:    zip1 z25.b, z29.b, z25.b
-; SVE-NEXT:    zip1 z3.b, z3.b, z5.b
-; SVE-NEXT:    zip1 z0.b, z7.b, z0.b
-; SVE-NEXT:    zip1 z5.b, z17.b, z18.b
-; SVE-NEXT:    zip1 z1.b, z1.b, z4.b
-; SVE-NEXT:    zip1 z2.b, z15.b, z2.b
-; SVE-NEXT:    zip1 z4.b, z31.b, z21.b
-; SVE-NEXT:    zip1 z7.h, z23.h, z24.h
+; SVE-NEXT:    zip1 z15.b, z7.b, z17.b
+; SVE-NEXT:    zip1 z7.h, z19.h, z24.h
+; SVE-NEXT:    mov z19.b, z10.b[12]
+; SVE-NEXT:    mov z24.b, z10.b[6]
+; SVE-NEXT:    mov z25.b, z10.b[4]
+; SVE-NEXT:    mov z27.b, z10.b[2]
+; SVE-NEXT:    mov z18.b, z3.b[14]
+; SVE-NEXT:    mov z17.b, z3.b[12]
+; SVE-NEXT:    str z7, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z16.b, z1.b[14]
+; SVE-NEXT:    mov z7.b, z1.b[12]
+; SVE-NEXT:    mov z6.b, z1.b[10]
+; SVE-NEXT:    mov z5.b, z1.b[8]
+; SVE-NEXT:    mov z4.b, z1.b[6]
+; SVE-NEXT:    mov z2.b, z1.b[4]
+; SVE-NEXT:    zip1 z26.b, z19.b, z20.b
+; SVE-NEXT:    zip1 z23.b, z23.b, z22.b
+; SVE-NEXT:    zip1 z30.b, z25.b, z24.b
+; SVE-NEXT:    zip1 z29.b, z10.b, z27.b
+; SVE-NEXT:    zip1 z28.b, z17.b, z18.b
+; SVE-NEXT:    zip1 z22.b, z7.b, z16.b
+; SVE-NEXT:    zip1 z20.b, z5.b, z6.b
+; SVE-NEXT:    mov z19.b, z3.b[10]
+; SVE-NEXT:    zip1 z21.b, z2.b, z4.b
+; SVE-NEXT:    mov z17.b, z3.b[8]
+; SVE-NEXT:    mov z16.b, z1.b[2]
+; SVE-NEXT:    mov z18.b, z0.b[14]
+; SVE-NEXT:    mov z24.b, z0.b[12]
+; SVE-NEXT:    mov z25.b, z0.b[10]
+; SVE-NEXT:    mov z27.b, z0.b[8]
+; SVE-NEXT:    mov z10.b, z0.b[6]
+; SVE-NEXT:    mov z2.b, z0.b[4]
+; SVE-NEXT:    mov z4.b, z0.b[2]
+; SVE-NEXT:    mov z7.b, z3.b[6]
+; SVE-NEXT:    mov z5.b, z3.b[4]
+; SVE-NEXT:    mov z6.b, z3.b[2]
+; SVE-NEXT:    zip1 z1.b, z1.b, z16.b
+; SVE-NEXT:    zip1 z16.b, z24.b, z18.b
+; SVE-NEXT:    mov z18.b, z11.b[2]
+; SVE-NEXT:    zip1 z24.b, z27.b, z25.b
+; SVE-NEXT:    zip1 z2.b, z2.b, z10.b
+; SVE-NEXT:    zip1 z0.b, z0.b, z4.b
+; SVE-NEXT:    zip1 z4.b, z17.b, z19.b
+; SVE-NEXT:    zip1 z5.b, z5.b, z7.b
+; SVE-NEXT:    zip1 z3.b, z3.b, z6.b
+; SVE-NEXT:    zip1 z7.h, z23.h, z26.h
 ; SVE-NEXT:    zip1 z17.h, z20.h, z22.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z19.h
-; SVE-NEXT:    zip1 z16.h, z25.h, z16.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z3.h
-; SVE-NEXT:    zip1 z3.h, z28.h, z30.h
-; SVE-NEXT:    zip1 z5.h, z5.h, z27.h
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    zip1 z18.h, z9.h, z10.h
-; SVE-NEXT:    zip1 z4.h, z4.h, z8.h
-; SVE-NEXT:    zip1 z2.h, z11.h, z12.h
-; SVE-NEXT:    zip1 z6.s, z6.s, z17.s
+; SVE-NEXT:    zip1 z6.b, z11.b, z18.b
+; SVE-NEXT:    zip1 z1.h, z1.h, z21.h
+; SVE-NEXT:    zip1 z16.h, z24.h, z16.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
+; SVE-NEXT:    zip1 z2.h, z29.h, z30.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z28.h
+; SVE-NEXT:    zip1 z3.h, z3.h, z5.h
+; SVE-NEXT:    zip1 z18.h, z31.h, z12.h
+; SVE-NEXT:    zip1 z5.h, z9.h, z13.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z8.h
+; SVE-NEXT:    zip1 z1.s, z1.s, z17.s
 ; SVE-NEXT:    ldr z17, [sp, #1, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.s, z0.s, z16.s
 ; SVE-NEXT:    ldr z16, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z3.s, z7.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z7.s
 ; SVE-NEXT:    ldr z7, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z1.s, z5.s
-; SVE-NEXT:    ldr z5, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z4.s, z18.s
-; SVE-NEXT:    ldr z18, [sp, #26, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z6.d
-; SVE-NEXT:    ldr z6, [sp, #28, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.s, z3.s, z4.s
+; SVE-NEXT:    ldr z4, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z6.s, z18.s
+; SVE-NEXT:    ldr z18, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z19.h, z14.h, z15.h
+; SVE-NEXT:    zip1 z0.d, z0.d, z1.d
+; SVE-NEXT:    ldr z1, [sp, #26, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
 ; SVE-NEXT:    ldr z17, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.h, z13.h, z14.h
-; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
-; SVE-NEXT:    ldr z7, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z1.d, z3.d
-; SVE-NEXT:    ldr z3, [sp, #37, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.s, z18.s, z6.s
-; SVE-NEXT:    ldr z18, [sp, #24, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q0, q1, [x1]
-; SVE-NEXT:    zip1 z2.s, z2.s, z7.s
-; SVE-NEXT:    ldr z7, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z7.h, z4.h
+; SVE-NEXT:    ldr z7, [sp, #18, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.d, z3.d, z2.d
+; SVE-NEXT:    ldr z3, [sp, #33, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.s, z18.s, z1.s
+; SVE-NEXT:    ldr z18, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.s, z5.s, z7.s
+; SVE-NEXT:    ldr z7, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q0, q2, [x1]
+; SVE-NEXT:    ldr z2, [sp, #13, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z16.s, z16.s, z18.s
 ; SVE-NEXT:    ldr z18, [sp, #7, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z7.s, z17.s, z7.s
 ; SVE-NEXT:    ldr z17, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.d, z4.d, z2.d
-; SVE-NEXT:    ldr z4, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
+; SVE-NEXT:    ldr z6, [sp, #8, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z3.s, z18.s, z3.s
 ; SVE-NEXT:    ldr z18, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z16.d, z6.d
-; SVE-NEXT:    ldr z6, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z16, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.d, z16.d, z1.d
+; SVE-NEXT:    ldr z16, [sp, #11, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z18.s
-; SVE-NEXT:    ldr z18, [sp, #38, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
-; SVE-NEXT:    ldr z16, [sp, #35, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z4.s, z18.s
+; SVE-NEXT:    ldr z18, [sp, #34, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.d, z17.d, z7.d
-; SVE-NEXT:    ldr z7, [sp, #11, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z17, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z18.s, z4.s
-; SVE-NEXT:    ldr z18, [sp, #51, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q2, q0, [x1, #32]
-; SVE-NEXT:    ldr z0, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.d, z5.d, z3.d
-; SVE-NEXT:    ldr z3, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z5, [sp, #39, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z7, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.s, z16.s, z2.s
+; SVE-NEXT:    ldr z16, [sp, #35, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z18.s, z6.s
+; SVE-NEXT:    ldr z18, [sp, #48, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z4.d, z3.d
+; SVE-NEXT:    stp q5, q0, [x1, #32]
+; SVE-NEXT:    ldr z4, [sp, #14, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z5, [sp, #37, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z0, [sp, #12, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z7.s, z17.s, z7.s
-; SVE-NEXT:    ldr z17, [sp, #47, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q1, q2, [x1, #64]
-; SVE-NEXT:    ldr z1, [sp, #44, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z2, [sp, #52, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z5.s, z3.s
-; SVE-NEXT:    ldr z5, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z4.d, z0.d
-; SVE-NEXT:    ldr z4, [sp, #18, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #44, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q1, q3, [x1, #64]
+; SVE-NEXT:    ldr z1, [sp, #49, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z3, [sp, #53, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
+; SVE-NEXT:    ldr z5, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.d, z6.d, z0.d
+; SVE-NEXT:    ldr z6, [sp, #15, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z1.d, z7.d, z1.d
-; SVE-NEXT:    ldr z7, [sp, #27, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.d, z6.d, z2.d
-; SVE-NEXT:    ldr z6, [sp, #41, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.h, z5.h, z4.h
-; SVE-NEXT:    ldr z5, [sp, #31, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z7, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.d, z2.d, z3.d
+; SVE-NEXT:    ldr z3, [sp, #39, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
+; SVE-NEXT:    ldr z6, [sp, #28, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    stp q0, q1, [x1, #96]
-; SVE-NEXT:    ldr z0, [sp, #19, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z0, [sp, #17, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr z1, [sp, #21, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
-; SVE-NEXT:    ldr z7, [sp, #29, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z3.d, z0.d
-; SVE-NEXT:    ldr z3, [sp, #32, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z4.s, z1.s
-; SVE-NEXT:    ldr z4, [sp, #40, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    ldr z7, [sp, #27, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.d, z4.d, z0.d
+; SVE-NEXT:    ldr z4, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.s, z5.s, z1.s
+; SVE-NEXT:    ldr z5, [sp, #38, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.h, z7.h, z3.h
 ; SVE-NEXT:    ldr z7, [sp, #20, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    stp q2, q0, [x1, #128]
-; SVE-NEXT:    ldr z2, [sp, #33, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z0, [sp, #42, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z7.s, z3.s
-; SVE-NEXT:    ldr z7, [sp, #34, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z5.s, z2.s
-; SVE-NEXT:    ldr z5, [sp, #43, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z6.s, z0.s
-; SVE-NEXT:    ldr z6, [sp, #46, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z2, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z0, [sp, #40, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z4.s, z7.s, z4.s
-; SVE-NEXT:    ldr z7, [sp, #30, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z1.d, z3.d
-; SVE-NEXT:    ldr z3, [sp, #50, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z7, [sp, #32, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.s, z6.s, z2.s
+; SVE-NEXT:    ldr z6, [sp, #41, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
+; SVE-NEXT:    ldr z3, [sp, #43, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
-; SVE-NEXT:    ldr z7, [sp, #45, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.d, z2.d, z4.d
-; SVE-NEXT:    ldr z4, [sp, #55, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q1, q2, [x1, #160]
+; SVE-NEXT:    ldr z7, [sp, #31, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.d, z1.d, z4.d
+; SVE-NEXT:    ldr z4, [sp, #47, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
+; SVE-NEXT:    ldr z7, [sp, #42, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.d, z2.d, z5.d
+; SVE-NEXT:    ldr z5, [sp, #52, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q1, q2, [x1, #160]
+; SVE-NEXT:    zip1 z3.s, z7.s, z3.s
 ; SVE-NEXT:    ldr z7, [sp, #36, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z6.d
 ; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
-; SVE-NEXT:    ldr z16, [sp, #49, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z16.s, z3.s
-; SVE-NEXT:    ldr z16, [sp, #48, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.d, z7.d, z6.d
-; SVE-NEXT:    stp q0, q5, [x1, #192]
+; SVE-NEXT:    ldr z16, [sp, #46, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z16.s, z4.s
+; SVE-NEXT:    ldr z16, [sp, #45, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z7.d, z3.d
+; SVE-NEXT:    stp q0, q3, [x1, #192]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    ldr z17, [sp, #54, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
-; SVE-NEXT:    ldr z17, [sp, #53, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z16.d, z3.d
+; SVE-NEXT:    ldr z17, [sp, #51, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.s, z17.s, z5.s
+; SVE-NEXT:    ldr z17, [sp, #50, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.d, z16.d, z4.d
 ; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z2.d, z17.d, z4.d
+; SVE-NEXT:    zip1 z2.d, z17.d, z5.d
 ; SVE-NEXT:    stp q1, q2, [x1, #224]
 ; SVE-NEXT:    addvl sp, sp, #31
-; SVE-NEXT:    addvl sp, sp, #25
+; SVE-NEXT:    addvl sp, sp, #23
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -9526,201 +10748,184 @@ define void @deinterleave_intrinsic_256_i8(ptr %src, ptr %dst) {
 define void @deinterleave_intrinsic_64_i16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_i16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ldp q1, q0, [x0, #32]
-; NEON-NEXT:    ldp q2, q3, [x0]
-; NEON-NEXT:    uzp2 v4.8h, v0.8h, v0.8h
-; NEON-NEXT:    uzp2 v5.8h, v1.8h, v0.8h
-; NEON-NEXT:    uzp1 v6.8h, v1.8h, v0.8h
-; NEON-NEXT:    uzp1 v7.8h, v2.8h, v3.8h
-; NEON-NEXT:    uzp2 v16.8h, v3.8h, v0.8h
-; NEON-NEXT:    uzp2 v17.8h, v2.8h, v0.8h
-; NEON-NEXT:    xtn v0.4h, v0.4s
-; NEON-NEXT:    xtn v1.4h, v1.4s
-; NEON-NEXT:    xtn v3.4h, v3.4s
-; NEON-NEXT:    xtn v2.4h, v2.4s
-; NEON-NEXT:    uzp1 v19.4h, v5.4h, v4.4h
-; NEON-NEXT:    uzp1 v18.8h, v7.8h, v6.8h
-; NEON-NEXT:    uzp1 v20.4h, v17.4h, v16.4h
-; NEON-NEXT:    uzp2 v0.4h, v1.4h, v0.4h
-; NEON-NEXT:    uzp2 v1.4h, v2.4h, v3.4h
-; NEON-NEXT:    uzp2 v2.4h, v5.4h, v4.4h
-; NEON-NEXT:    uzp2 v3.4h, v17.4h, v16.4h
-; NEON-NEXT:    xtn v4.4h, v6.4s
-; NEON-NEXT:    xtn v5.4h, v7.4s
-; NEON-NEXT:    xtn v6.4h, v18.4s
-; NEON-NEXT:    uzp1 v7.4h, v20.4h, v19.4h
-; NEON-NEXT:    uzp1 v16.4h, v1.4h, v0.4h
-; NEON-NEXT:    uzp1 v17.4h, v3.4h, v2.4h
-; NEON-NEXT:    uzp2 v0.4h, v1.4h, v0.4h
-; NEON-NEXT:    uzp2 v4.4h, v5.4h, v4.4h
-; NEON-NEXT:    uzp2 v5.4h, v20.4h, v19.4h
-; NEON-NEXT:    uzp2 v1.4h, v3.4h, v2.4h
-; NEON-NEXT:    stp d6, d7, [x1]
-; NEON-NEXT:    stp d16, d17, [x1, #16]
-; NEON-NEXT:    stp d4, d5, [x1, #32]
-; NEON-NEXT:    stp d0, d1, [x1, #48]
+; NEON-NEXT:    adrp x8, .LCPI29_3
+; NEON-NEXT:    ldp q2, q3, [x0, #32]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI29_3]
+; NEON-NEXT:    adrp x8, .LCPI29_2
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI29_2]
+; NEON-NEXT:    adrp x8, .LCPI29_1
+; NEON-NEXT:    ldp q0, q1, [x0]
+; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI29_1]
+; NEON-NEXT:    adrp x8, .LCPI29_0
+; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI29_0]
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v4.16b
+; NEON-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
+; NEON-NEXT:    stp q4, q5, [x1]
+; NEON-NEXT:    stp q6, q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_i16:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q3, q4, [x0, #32]
-; SVE-NEXT:    ldp q0, q1, [x0]
-; SVE-NEXT:    movprfx z6, z4
-; SVE-NEXT:    ext z6.b, z6.b, z4.b, #8
-; SVE-NEXT:    movprfx z16, z3
-; SVE-NEXT:    ext z16.b, z16.b, z3.b, #8
-; SVE-NEXT:    mov z2.h, z4.h[3]
-; SVE-NEXT:    mov z5.h, z4.h[1]
-; SVE-NEXT:    mov z18.h, z3.h[3]
-; SVE-NEXT:    mov z19.h, z3.h[1]
-; SVE-NEXT:    mov z22.h, z1.h[3]
-; SVE-NEXT:    mov z23.h, z1.h[1]
-; SVE-NEXT:    mov z24.h, z0.h[3]
-; SVE-NEXT:    mov z7.h, z6.h[3]
-; SVE-NEXT:    mov z17.h, z6.h[1]
-; SVE-NEXT:    mov z20.h, z16.h[3]
-; SVE-NEXT:    mov z21.h, z16.h[1]
-; SVE-NEXT:    zip1 z2.h, z5.h, z2.h
-; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
-; SVE-NEXT:    mov z25.h, z0.h[1]
-; SVE-NEXT:    mov z27.h, z6.h[2]
-; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z5.h, z17.h, z7.h
-; SVE-NEXT:    movprfx z17, z0
-; SVE-NEXT:    ext z17.b, z17.b, z0.b, #8
-; SVE-NEXT:    movprfx z7, z1
-; SVE-NEXT:    ext z7.b, z7.b, z1.b, #8
-; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
-; SVE-NEXT:    mov z20.h, z4.h[2]
-; SVE-NEXT:    mov z21.h, z3.h[2]
-; SVE-NEXT:    zip1 z6.h, z6.h, z27.h
-; SVE-NEXT:    zip1 z2.s, z2.s, z5.s
-; SVE-NEXT:    mov z30.h, z17.h[1]
-; SVE-NEXT:    mov z23.h, z7.h[3]
-; SVE-NEXT:    zip1 z5.s, z18.s, z19.s
-; SVE-NEXT:    mov z18.h, z17.h[3]
-; SVE-NEXT:    mov z19.h, z16.h[2]
-; SVE-NEXT:    mov z26.h, z7.h[1]
-; SVE-NEXT:    zip1 z4.h, z4.h, z20.h
-; SVE-NEXT:    zip1 z21.h, z3.h, z21.h
-; SVE-NEXT:    mov z28.h, z2.h[3]
-; SVE-NEXT:    mov z29.h, z2.h[1]
-; SVE-NEXT:    zip1 z16.h, z16.h, z19.h
-; SVE-NEXT:    zip1 z19.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z18.h, z30.h, z18.h
-; SVE-NEXT:    mov z20.h, z5.h[3]
-; SVE-NEXT:    mov z27.h, z5.h[1]
-; SVE-NEXT:    zip1 z23.h, z26.h, z23.h
-; SVE-NEXT:    zip1 z4.s, z4.s, z6.s
-; SVE-NEXT:    mov z25.h, z17.h[2]
-; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z6.s, z21.s, z16.s
-; SVE-NEXT:    mov z21.h, z1.h[2]
-; SVE-NEXT:    zip1 z16.s, z19.s, z18.s
-; SVE-NEXT:    mov z18.h, z7.h[2]
-; SVE-NEXT:    mov z19.h, z0.h[2]
-; SVE-NEXT:    zip1 z20.h, z27.h, z20.h
-; SVE-NEXT:    zip1 z3.s, z22.s, z23.s
-; SVE-NEXT:    mov z22.h, z4.h[3]
-; SVE-NEXT:    mov z23.h, z4.h[1]
-; SVE-NEXT:    mov z26.h, z6.h[3]
-; SVE-NEXT:    zip1 z1.h, z1.h, z21.h
-; SVE-NEXT:    mov z21.h, z6.h[1]
-; SVE-NEXT:    zip1 z7.h, z7.h, z18.h
-; SVE-NEXT:    zip1 z19.h, z0.h, z19.h
-; SVE-NEXT:    zip1 z17.h, z17.h, z25.h
-; SVE-NEXT:    mov z25.h, z16.h[3]
-; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
-; SVE-NEXT:    mov z23.h, z16.h[1]
-; SVE-NEXT:    zip1 z21.h, z21.h, z26.h
-; SVE-NEXT:    zip1 z0.s, z20.s, z24.s
-; SVE-NEXT:    mov z20.h, z2.h[2]
-; SVE-NEXT:    zip1 z7.s, z1.s, z7.s
-; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
-; SVE-NEXT:    mov z19.h, z5.h[2]
-; SVE-NEXT:    mov z18.h, z3.h[3]
-; SVE-NEXT:    mov z27.h, z3.h[1]
-; SVE-NEXT:    zip1 z23.h, z23.h, z25.h
-; SVE-NEXT:    zip1 z1.s, z21.s, z22.s
-; SVE-NEXT:    mov z21.h, z4.h[2]
-; SVE-NEXT:    zip1 z20.h, z2.h, z20.h
-; SVE-NEXT:    mov z2.h, z6.h[2]
-; SVE-NEXT:    zip1 z19.h, z5.h, z19.h
-; SVE-NEXT:    mov z5.h, z7.h[2]
-; SVE-NEXT:    mov z24.h, z17.h[2]
-; SVE-NEXT:    mov z25.h, z3.h[2]
-; SVE-NEXT:    mov z26.h, z16.h[2]
-; SVE-NEXT:    zip1 z18.h, z27.h, z18.h
-; SVE-NEXT:    mov z22.h, z7.h[3]
-; SVE-NEXT:    zip1 z21.h, z4.h, z21.h
-; SVE-NEXT:    mov z27.h, z7.h[1]
-; SVE-NEXT:    zip1 z6.h, z6.h, z2.h
-; SVE-NEXT:    mov z28.h, z17.h[3]
-; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
-; SVE-NEXT:    mov z7.h, z17.h[1]
-; SVE-NEXT:    zip1 z17.h, z17.h, z24.h
-; SVE-NEXT:    zip1 z24.h, z3.h, z25.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z26.h
-; SVE-NEXT:    zip1 z4.s, z23.s, z18.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z21.s
-; SVE-NEXT:    zip1 z18.h, z27.h, z22.h
-; SVE-NEXT:    zip1 z19.s, z19.s, z20.s
-; SVE-NEXT:    zip1 z7.h, z7.h, z28.h
-; SVE-NEXT:    zip1 z17.s, z17.s, z5.s
-; SVE-NEXT:    mov z2.h, z0.h[3]
-; SVE-NEXT:    zip1 z16.s, z16.s, z24.s
-; SVE-NEXT:    mov z3.h, z0.h[1]
-; SVE-NEXT:    mov z5.h, z1.h[3]
-; SVE-NEXT:    mov z20.h, z6.h[3]
-; SVE-NEXT:    mov z21.h, z6.h[1]
-; SVE-NEXT:    mov z22.h, z6.h[2]
-; SVE-NEXT:    zip1 z7.s, z7.s, z18.s
-; SVE-NEXT:    mov z18.h, z17.h[3]
-; SVE-NEXT:    mov z23.h, z17.h[2]
+; SVE-NEXT:    ldp q1, q0, [x0, #32]
+; SVE-NEXT:    ldp q17, q18, [x0]
+; SVE-NEXT:    movprfx z2, z0
+; SVE-NEXT:    ext z2.b, z2.b, z0.b, #8
+; SVE-NEXT:    movprfx z4, z1
+; SVE-NEXT:    ext z4.b, z4.b, z1.b, #8
+; SVE-NEXT:    mov z3.h, z0.h[3]
+; SVE-NEXT:    mov z5.h, z0.h[1]
+; SVE-NEXT:    mov z16.h, z1.h[3]
+; SVE-NEXT:    mov z19.h, z1.h[1]
+; SVE-NEXT:    mov z22.h, z18.h[3]
+; SVE-NEXT:    mov z23.h, z17.h[3]
 ; SVE-NEXT:    mov z24.h, z17.h[1]
-; SVE-NEXT:    mov z25.h, z19.h[2]
-; SVE-NEXT:    mov z26.h, z16.h[2]
-; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
+; SVE-NEXT:    mov z6.h, z2.h[3]
+; SVE-NEXT:    mov z7.h, z2.h[1]
+; SVE-NEXT:    mov z20.h, z4.h[3]
+; SVE-NEXT:    mov z21.h, z4.h[1]
+; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z16.h, z19.h, z16.h
+; SVE-NEXT:    mov z26.h, z2.h[2]
+; SVE-NEXT:    mov z27.h, z4.h[2]
+; SVE-NEXT:    zip1 z5.h, z7.h, z6.h
+; SVE-NEXT:    mov z6.h, z18.h[1]
+; SVE-NEXT:    movprfx z7, z18
+; SVE-NEXT:    ext z7.b, z7.b, z18.b, #8
+; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
+; SVE-NEXT:    movprfx z20, z17
+; SVE-NEXT:    ext z20.b, z20.b, z17.b, #8
 ; SVE-NEXT:    mov z21.h, z0.h[2]
+; SVE-NEXT:    zip1 z2.h, z2.h, z26.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z27.h
+; SVE-NEXT:    zip1 z3.s, z3.s, z5.s
+; SVE-NEXT:    mov z5.h, z1.h[2]
 ; SVE-NEXT:    zip1 z6.h, z6.h, z22.h
-; SVE-NEXT:    zip1 z17.h, z17.h, z23.h
-; SVE-NEXT:    mov z23.h, z1.h[2]
-; SVE-NEXT:    mov z22.h, z1.h[1]
-; SVE-NEXT:    zip1 z18.h, z24.h, z18.h
-; SVE-NEXT:    zip1 z24.h, z19.h, z25.h
-; SVE-NEXT:    zip1 z25.h, z16.h, z26.h
+; SVE-NEXT:    mov z22.h, z7.h[3]
+; SVE-NEXT:    mov z25.h, z7.h[1]
+; SVE-NEXT:    zip1 z16.s, z16.s, z19.s
+; SVE-NEXT:    mov z19.h, z20.h[3]
+; SVE-NEXT:    mov z30.h, z20.h[1]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z21.h
-; SVE-NEXT:    mov z21.h, z7.h[2]
-; SVE-NEXT:    mov z26.h, z7.h[3]
-; SVE-NEXT:    zip1 z1.h, z1.h, z23.h
-; SVE-NEXT:    mov z23.h, z4.h[2]
-; SVE-NEXT:    zip1 z6.s, z17.s, z6.s
-; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
-; SVE-NEXT:    mov z17.h, z19.h[3]
-; SVE-NEXT:    mov z19.h, z19.h[1]
-; SVE-NEXT:    mov z25.h, z16.h[3]
-; SVE-NEXT:    mov z16.h, z16.h[1]
-; SVE-NEXT:    zip1 z21.h, z7.h, z21.h
-; SVE-NEXT:    mov z7.h, z7.h[1]
-; SVE-NEXT:    zip1 z23.h, z4.h, z23.h
-; SVE-NEXT:    zip1 z5.h, z22.h, z5.h
-; SVE-NEXT:    stp d6, d24, [x1]
+; SVE-NEXT:    zip1 z1.h, z1.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z24.h, z23.h
+; SVE-NEXT:    mov z28.h, z3.h[3]
+; SVE-NEXT:    zip1 z22.h, z25.h, z22.h
+; SVE-NEXT:    mov z21.h, z16.h[3]
+; SVE-NEXT:    mov z26.h, z16.h[1]
+; SVE-NEXT:    zip1 z19.h, z30.h, z19.h
+; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
+; SVE-NEXT:    mov z25.h, z20.h[2]
+; SVE-NEXT:    zip1 z1.s, z1.s, z4.s
+; SVE-NEXT:    mov z4.h, z18.h[2]
+; SVE-NEXT:    mov z29.h, z3.h[1]
+; SVE-NEXT:    zip1 z2.s, z6.s, z22.s
+; SVE-NEXT:    mov z6.h, z7.h[2]
+; SVE-NEXT:    zip1 z21.h, z26.h, z21.h
+; SVE-NEXT:    zip1 z5.s, z5.s, z19.s
+; SVE-NEXT:    mov z19.h, z17.h[2]
+; SVE-NEXT:    mov z22.h, z0.h[3]
+; SVE-NEXT:    mov z24.h, z0.h[1]
+; SVE-NEXT:    mov z26.h, z1.h[3]
+; SVE-NEXT:    zip1 z4.h, z18.h, z4.h
+; SVE-NEXT:    mov z18.h, z1.h[1]
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    mov z7.h, z2.h[3]
+; SVE-NEXT:    zip1 z17.h, z17.h, z19.h
+; SVE-NEXT:    mov z19.h, z2.h[1]
+; SVE-NEXT:    zip1 z20.h, z20.h, z25.h
+; SVE-NEXT:    mov z25.h, z5.h[3]
+; SVE-NEXT:    zip1 z22.h, z24.h, z22.h
+; SVE-NEXT:    mov z24.h, z5.h[1]
+; SVE-NEXT:    zip1 z18.h, z18.h, z26.h
+; SVE-NEXT:    zip1 z4.s, z4.s, z6.s
+; SVE-NEXT:    mov z6.h, z3.h[2]
+; SVE-NEXT:    zip1 z7.h, z19.h, z7.h
+; SVE-NEXT:    zip1 z17.s, z17.s, z20.s
+; SVE-NEXT:    mov z19.h, z16.h[2]
+; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z20.h, z24.h, z25.h
+; SVE-NEXT:    mov z25.h, z2.h[2]
+; SVE-NEXT:    zip1 z18.s, z18.s, z22.s
+; SVE-NEXT:    mov z22.h, z0.h[2]
+; SVE-NEXT:    zip1 z3.h, z3.h, z6.h
+; SVE-NEXT:    mov z6.h, z1.h[2]
+; SVE-NEXT:    zip1 z16.h, z16.h, z19.h
+; SVE-NEXT:    mov z19.h, z4.h[2]
+; SVE-NEXT:    mov z24.h, z17.h[2]
+; SVE-NEXT:    mov z26.h, z5.h[2]
+; SVE-NEXT:    zip1 z21.s, z21.s, z23.s
+; SVE-NEXT:    mov z23.h, z4.h[3]
+; SVE-NEXT:    zip1 z0.h, z0.h, z22.h
+; SVE-NEXT:    mov z22.h, z4.h[1]
+; SVE-NEXT:    zip1 z1.h, z1.h, z6.h
+; SVE-NEXT:    mov z6.h, z17.h[3]
+; SVE-NEXT:    zip1 z4.h, z4.h, z19.h
+; SVE-NEXT:    mov z19.h, z17.h[1]
+; SVE-NEXT:    zip1 z17.h, z17.h, z24.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z25.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z26.h
+; SVE-NEXT:    zip1 z3.s, z16.s, z3.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z1.h, z22.h, z23.h
+; SVE-NEXT:    mov z24.h, z21.h[3]
+; SVE-NEXT:    zip1 z6.h, z19.h, z6.h
+; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
+; SVE-NEXT:    mov z25.h, z21.h[1]
+; SVE-NEXT:    zip1 z2.s, z5.s, z2.s
+; SVE-NEXT:    mov z23.h, z3.h[2]
+; SVE-NEXT:    mov z17.h, z18.h[3]
+; SVE-NEXT:    mov z5.h, z0.h[3]
+; SVE-NEXT:    mov z16.h, z0.h[1]
+; SVE-NEXT:    mov z19.h, z0.h[2]
+; SVE-NEXT:    zip1 z1.s, z6.s, z1.s
 ; SVE-NEXT:    mov z6.h, z4.h[3]
-; SVE-NEXT:    mov z4.h, z4.h[1]
+; SVE-NEXT:    mov z20.h, z4.h[2]
+; SVE-NEXT:    mov z22.h, z4.h[1]
+; SVE-NEXT:    mov z26.h, z2.h[2]
+; SVE-NEXT:    zip1 z5.h, z16.h, z5.h
+; SVE-NEXT:    mov z16.h, z21.h[2]
+; SVE-NEXT:    zip1 z0.h, z0.h, z19.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z20.h
+; SVE-NEXT:    mov z20.h, z18.h[2]
+; SVE-NEXT:    mov z19.h, z18.h[1]
+; SVE-NEXT:    zip1 z6.h, z22.h, z6.h
+; SVE-NEXT:    zip1 z22.h, z3.h, z23.h
+; SVE-NEXT:    zip1 z23.h, z2.h, z26.h
+; SVE-NEXT:    zip1 z16.h, z21.h, z16.h
+; SVE-NEXT:    mov z21.h, z1.h[2]
+; SVE-NEXT:    mov z26.h, z1.h[3]
+; SVE-NEXT:    zip1 z18.h, z18.h, z20.h
+; SVE-NEXT:    mov z20.h, z7.h[2]
+; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
+; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
+; SVE-NEXT:    mov z4.h, z3.h[3]
+; SVE-NEXT:    mov z3.h, z3.h[1]
+; SVE-NEXT:    mov z23.h, z2.h[3]
+; SVE-NEXT:    mov z2.h, z2.h[1]
+; SVE-NEXT:    zip1 z21.h, z1.h, z21.h
+; SVE-NEXT:    mov z1.h, z1.h[1]
+; SVE-NEXT:    zip1 z20.h, z7.h, z20.h
 ; SVE-NEXT:    zip1 z17.h, z19.h, z17.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z25.h
-; SVE-NEXT:    zip1 z1.s, z21.s, z1.s
-; SVE-NEXT:    zip1 z7.h, z7.h, z26.h
-; SVE-NEXT:    zip1 z0.s, z23.s, z0.s
-; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
-; SVE-NEXT:    zip1 z3.h, z4.h, z6.h
-; SVE-NEXT:    zip1 z4.s, z18.s, z20.s
-; SVE-NEXT:    zip1 z6.s, z16.s, z17.s
-; SVE-NEXT:    stp d1, d0, [x1, #16]
-; SVE-NEXT:    zip1 z0.s, z7.s, z5.s
-; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
-; SVE-NEXT:    stp d4, d6, [x1, #32]
-; SVE-NEXT:    stp d0, d1, [x1, #48]
+; SVE-NEXT:    stp d0, d22, [x1]
+; SVE-NEXT:    mov z0.h, z7.h[3]
+; SVE-NEXT:    mov z7.h, z7.h[1]
+; SVE-NEXT:    zip1 z3.h, z3.h, z4.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z23.h
+; SVE-NEXT:    zip1 z4.s, z21.s, z18.s
+; SVE-NEXT:    zip1 z1.h, z1.h, z26.h
+; SVE-NEXT:    zip1 z18.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z16.s, z20.s, z16.s
+; SVE-NEXT:    zip1 z0.h, z7.h, z0.h
+; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
+; SVE-NEXT:    stp d4, d16, [x1, #16]
+; SVE-NEXT:    zip1 z1.s, z1.s, z17.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z18.s
+; SVE-NEXT:    stp d5, d2, [x1, #32]
+; SVE-NEXT:    stp d1, d0, [x1, #48]
 ; SVE-NEXT:    ret
   %wide = load <32 x i16>, ptr %src, align 8
   %parts = call { <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16>, <4 x i16> } @llvm.vector.deinterleave8.v32i16(<32 x i16> %wide)
@@ -9787,19 +10992,19 @@ define void @deinterleave_intrinsic_128_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q0, q6, [x0, #96]
+; SVE-NEXT:    ldp q2, q6, [x0, #96]
 ; SVE-NEXT:    ldp q18, q19, [x0, #64]
-; SVE-NEXT:    mov z1.h, z6.h[7]
-; SVE-NEXT:    mov z2.h, z6.h[5]
+; SVE-NEXT:    mov z0.h, z6.h[7]
+; SVE-NEXT:    mov z1.h, z6.h[5]
 ; SVE-NEXT:    mov z3.h, z6.h[3]
 ; SVE-NEXT:    mov z4.h, z6.h[1]
-; SVE-NEXT:    mov z5.h, z0.h[7]
-; SVE-NEXT:    mov z7.h, z0.h[5]
-; SVE-NEXT:    mov z16.h, z0.h[3]
-; SVE-NEXT:    mov z17.h, z0.h[1]
+; SVE-NEXT:    mov z5.h, z2.h[7]
+; SVE-NEXT:    mov z7.h, z2.h[5]
+; SVE-NEXT:    mov z16.h, z2.h[3]
+; SVE-NEXT:    mov z17.h, z2.h[1]
 ; SVE-NEXT:    mov z20.h, z19.h[7]
 ; SVE-NEXT:    mov z21.h, z19.h[5]
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
 ; SVE-NEXT:    mov z22.h, z18.h[5]
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
 ; SVE-NEXT:    zip1 z4.h, z7.h, z5.h
@@ -9809,8 +11014,8 @@ define void @deinterleave_intrinsic_128_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z17.h, z18.h[7]
 ; SVE-NEXT:    mov z23.h, z18.h[3]
 ; SVE-NEXT:    mov z24.h, z18.h[1]
-; SVE-NEXT:    ldr q2, [x0, #48]
-; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
+; SVE-NEXT:    ldr q1, [x0, #48]
+; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
 ; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
 ; SVE-NEXT:    ldr q3, [x0]
 ; SVE-NEXT:    zip1 z25.s, z5.s, z4.s
@@ -9818,96 +11023,95 @@ define void @deinterleave_intrinsic_128_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z16.h, z22.h, z17.h
 ; SVE-NEXT:    zip1 z17.h, z24.h, z23.h
 ; SVE-NEXT:    ldp q4, q5, [x0, #16]
-; SVE-NEXT:    mov z21.h, z2.h[7]
-; SVE-NEXT:    mov z22.h, z2.h[5]
+; SVE-NEXT:    mov z21.h, z1.h[7]
+; SVE-NEXT:    mov z22.h, z1.h[5]
 ; SVE-NEXT:    mov z30.h, z3.h[7]
-; SVE-NEXT:    zip1 z1.d, z25.d, z1.d
+; SVE-NEXT:    zip1 z0.d, z25.d, z0.d
 ; SVE-NEXT:    zip1 z7.s, z7.s, z20.s
-; SVE-NEXT:    mov z31.h, z3.h[5]
+; SVE-NEXT:    mov z20.h, z1.h[3]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    mov z17.h, z2.h[3]
 ; SVE-NEXT:    mov z23.h, z5.h[5]
-; SVE-NEXT:    zip1 z20.h, z22.h, z21.h
-; SVE-NEXT:    mov z21.h, z2.h[1]
-; SVE-NEXT:    mov z22.h, z5.h[7]
 ; SVE-NEXT:    mov z24.h, z5.h[3]
+; SVE-NEXT:    zip1 z17.h, z22.h, z21.h
+; SVE-NEXT:    mov z21.h, z1.h[1]
+; SVE-NEXT:    mov z22.h, z5.h[7]
 ; SVE-NEXT:    mov z25.h, z5.h[1]
 ; SVE-NEXT:    mov z26.h, z4.h[7]
 ; SVE-NEXT:    mov z27.h, z4.h[5]
 ; SVE-NEXT:    mov z28.h, z4.h[3]
 ; SVE-NEXT:    mov z29.h, z4.h[1]
-; SVE-NEXT:    zip1 z21.h, z21.h, z17.h
-; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
-; SVE-NEXT:    mov z8.h, z3.h[3]
-; SVE-NEXT:    zip1 z23.h, z25.h, z24.h
-; SVE-NEXT:    mov z9.h, z3.h[1]
-; SVE-NEXT:    zip1 z17.d, z16.d, z7.d
-; SVE-NEXT:    zip1 z7.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z16.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
-; SVE-NEXT:    mov z24.h, z1.h[7]
-; SVE-NEXT:    mov z27.h, z1.h[5]
-; SVE-NEXT:    zip1 z21.s, z23.s, z22.s
-; SVE-NEXT:    mov z22.h, z1.h[3]
-; SVE-NEXT:    mov z23.h, z1.h[1]
-; SVE-NEXT:    zip1 z26.h, z9.h, z8.h
-; SVE-NEXT:    zip1 z16.s, z16.s, z7.s
-; SVE-NEXT:    mov z28.h, z17.h[7]
-; SVE-NEXT:    mov z29.h, z17.h[5]
-; SVE-NEXT:    mov z30.h, z17.h[1]
-; SVE-NEXT:    mov z31.h, z0.h[6]
-; SVE-NEXT:    zip1 z7.d, z21.d, z20.d
+; SVE-NEXT:    mov z31.h, z3.h[5]
+; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
 ; SVE-NEXT:    zip1 z21.h, z23.h, z22.h
+; SVE-NEXT:    mov z8.h, z3.h[3]
+; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
+; SVE-NEXT:    mov z9.h, z3.h[1]
+; SVE-NEXT:    mov z23.h, z0.h[7]
+; SVE-NEXT:    zip1 z7.d, z16.d, z7.d
+; SVE-NEXT:    zip1 z16.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
+; SVE-NEXT:    mov z27.h, z0.h[5]
+; SVE-NEXT:    zip1 z17.s, z20.s, z17.s
+; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z20.s, z22.s, z21.s
+; SVE-NEXT:    mov z21.h, z0.h[3]
+; SVE-NEXT:    mov z22.h, z0.h[1]
+; SVE-NEXT:    zip1 z26.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z24.s, z24.s, z16.s
+; SVE-NEXT:    mov z28.h, z7.h[7]
+; SVE-NEXT:    mov z29.h, z7.h[5]
+; SVE-NEXT:    mov z30.h, z7.h[1]
+; SVE-NEXT:    mov z31.h, z2.h[6]
+; SVE-NEXT:    zip1 z16.d, z20.d, z17.d
+; SVE-NEXT:    zip1 z20.h, z27.h, z23.h
+; SVE-NEXT:    zip1 z21.h, z22.h, z21.h
 ; SVE-NEXT:    mov z22.h, z6.h[6]
 ; SVE-NEXT:    mov z23.h, z6.h[4]
 ; SVE-NEXT:    zip1 z25.s, z26.s, z25.s
-; SVE-NEXT:    mov z26.h, z17.h[3]
-; SVE-NEXT:    mov z8.h, z0.h[4]
-; SVE-NEXT:    mov z9.h, z0.h[2]
+; SVE-NEXT:    mov z26.h, z7.h[3]
+; SVE-NEXT:    mov z8.h, z2.h[4]
+; SVE-NEXT:    mov z9.h, z2.h[2]
 ; SVE-NEXT:    mov z10.h, z19.h[6]
 ; SVE-NEXT:    mov z11.h, z19.h[4]
 ; SVE-NEXT:    mov z12.h, z19.h[2]
-; SVE-NEXT:    mov z13.h, z18.h[6]
 ; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
 ; SVE-NEXT:    mov z23.h, z6.h[2]
+; SVE-NEXT:    mov z13.h, z18.h[6]
 ; SVE-NEXT:    mov z14.h, z18.h[4]
 ; SVE-NEXT:    mov z15.h, z18.h[2]
-; SVE-NEXT:    zip1 z20.h, z27.h, z24.h
-; SVE-NEXT:    zip1 z16.d, z25.d, z16.d
+; SVE-NEXT:    zip1 z17.d, z25.d, z24.d
 ; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
 ; SVE-NEXT:    zip1 z25.h, z30.h, z26.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z9.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z9.h
 ; SVE-NEXT:    zip1 z6.h, z6.h, z23.h
 ; SVE-NEXT:    zip1 z23.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z9.h, z11.h, z10.h
 ; SVE-NEXT:    zip1 z19.h, z19.h, z12.h
 ; SVE-NEXT:    zip1 z10.h, z14.h, z13.h
 ; SVE-NEXT:    zip1 z18.h, z18.h, z15.h
-; SVE-NEXT:    mov z26.h, z7.h[7]
-; SVE-NEXT:    mov z27.h, z7.h[5]
-; SVE-NEXT:    mov z28.h, z7.h[3]
-; SVE-NEXT:    mov z29.h, z7.h[1]
-; SVE-NEXT:    mov z30.h, z16.h[7]
-; SVE-NEXT:    mov z31.h, z16.h[5]
-; SVE-NEXT:    mov z8.h, z16.h[3]
-; SVE-NEXT:    mov z11.h, z16.h[1]
+; SVE-NEXT:    mov z26.h, z16.h[7]
+; SVE-NEXT:    mov z27.h, z16.h[5]
+; SVE-NEXT:    mov z28.h, z16.h[3]
+; SVE-NEXT:    mov z29.h, z16.h[1]
+; SVE-NEXT:    mov z30.h, z17.h[7]
+; SVE-NEXT:    mov z31.h, z17.h[5]
+; SVE-NEXT:    mov z8.h, z17.h[3]
+; SVE-NEXT:    mov z11.h, z17.h[1]
 ; SVE-NEXT:    zip1 z6.s, z6.s, z22.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z23.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z23.s
 ; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
 ; SVE-NEXT:    zip1 z21.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z24.s, z19.s, z9.s
-; SVE-NEXT:    zip1 z18.s, z18.s, z10.s
+; SVE-NEXT:    zip1 z19.s, z19.s, z9.s
+; SVE-NEXT:    zip1 z24.s, z18.s, z10.s
 ; SVE-NEXT:    zip1 z22.h, z27.h, z26.h
 ; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
 ; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
 ; SVE-NEXT:    zip1 z26.h, z11.h, z8.h
-; SVE-NEXT:    zip1 z19.d, z0.d, z6.d
-; SVE-NEXT:    zip1 z0.d, z21.d, z20.d
-; SVE-NEXT:    mov z28.h, z2.h[6]
-; SVE-NEXT:    zip1 z20.d, z18.d, z24.d
-; SVE-NEXT:    mov z29.h, z2.h[4]
-; SVE-NEXT:    mov z30.h, z2.h[2]
+; SVE-NEXT:    zip1 z18.d, z2.d, z6.d
+; SVE-NEXT:    mov z28.h, z1.h[6]
+; SVE-NEXT:    mov z29.h, z1.h[4]
+; SVE-NEXT:    zip1 z19.d, z24.d, z19.d
+; SVE-NEXT:    mov z30.h, z1.h[2]
 ; SVE-NEXT:    mov z31.h, z5.h[6]
 ; SVE-NEXT:    mov z8.h, z5.h[4]
 ; SVE-NEXT:    mov z9.h, z5.h[2]
@@ -9917,18 +11121,19 @@ define void @deinterleave_intrinsic_128_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z13.h, z3.h[6]
 ; SVE-NEXT:    mov z14.h, z3.h[4]
 ; SVE-NEXT:    mov z15.h, z3.h[2]
+; SVE-NEXT:    zip1 z2.d, z21.d, z20.d
 ; SVE-NEXT:    zip1 z6.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z18.s, z26.s, z25.s
-; SVE-NEXT:    mov z21.h, z19.h[7]
-; SVE-NEXT:    mov z22.h, z19.h[5]
-; SVE-NEXT:    mov z23.h, z19.h[3]
-; SVE-NEXT:    mov z24.h, z19.h[1]
-; SVE-NEXT:    mov z25.h, z20.h[7]
-; SVE-NEXT:    mov z26.h, z20.h[5]
-; SVE-NEXT:    mov z27.h, z20.h[3]
+; SVE-NEXT:    zip1 z20.s, z26.s, z25.s
+; SVE-NEXT:    mov z21.h, z18.h[7]
+; SVE-NEXT:    mov z22.h, z18.h[5]
+; SVE-NEXT:    mov z23.h, z18.h[3]
+; SVE-NEXT:    mov z24.h, z18.h[1]
+; SVE-NEXT:    mov z25.h, z19.h[7]
+; SVE-NEXT:    mov z26.h, z19.h[5]
+; SVE-NEXT:    mov z27.h, z19.h[3]
 ; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
-; SVE-NEXT:    mov z29.h, z20.h[1]
-; SVE-NEXT:    zip1 z2.h, z2.h, z30.h
+; SVE-NEXT:    mov z29.h, z19.h[1]
+; SVE-NEXT:    zip1 z1.h, z1.h, z30.h
 ; SVE-NEXT:    zip1 z30.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z5.h, z5.h, z9.h
 ; SVE-NEXT:    zip1 z31.h, z11.h, z10.h
@@ -9939,28 +11144,25 @@ define void @deinterleave_intrinsic_128_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z22.h, z24.h, z23.h
 ; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
 ; SVE-NEXT:    zip1 z24.h, z29.h, z27.h
-; SVE-NEXT:    zip1 z25.s, z2.s, z28.s
+; SVE-NEXT:    zip1 z25.s, z1.s, z28.s
 ; SVE-NEXT:    zip1 z5.s, z5.s, z30.s
-; SVE-NEXT:    zip1 z28.d, z18.d, z6.d
 ; SVE-NEXT:    zip1 z4.s, z4.s, z31.s
 ; SVE-NEXT:    zip1 z3.s, z3.s, z8.s
-; SVE-NEXT:    mov z6.h, z0.h[7]
-; SVE-NEXT:    mov z26.h, z0.h[5]
-; SVE-NEXT:    mov z27.h, z0.h[3]
-; SVE-NEXT:    zip1 z18.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z1.d, z20.d, z6.d
+; SVE-NEXT:    mov z6.h, z2.h[7]
+; SVE-NEXT:    mov z26.h, z2.h[5]
+; SVE-NEXT:    zip1 z20.s, z22.s, z21.s
 ; SVE-NEXT:    zip1 z21.s, z24.s, z23.s
 ; SVE-NEXT:    zip1 z22.d, z5.d, z25.d
-; SVE-NEXT:    mov z5.h, z0.h[1]
-; SVE-NEXT:    mov z2.d, z0.d
-; SVE-NEXT:    mov z0.d, z28.d
+; SVE-NEXT:    mov z27.h, z2.h[3]
 ; SVE-NEXT:    zip1 z23.d, z3.d, z4.d
-; SVE-NEXT:    mov z24.h, z28.h[7]
-; SVE-NEXT:    mov z25.h, z28.h[5]
-; SVE-NEXT:    mov z28.h, z28.h[3]
-; SVE-NEXT:    zip1 z18.d, z21.d, z18.d
+; SVE-NEXT:    mov z5.h, z2.h[1]
+; SVE-NEXT:    mov z24.h, z1.h[7]
+; SVE-NEXT:    mov z25.h, z1.h[5]
+; SVE-NEXT:    mov z28.h, z1.h[3]
+; SVE-NEXT:    mov z29.h, z1.h[1]
+; SVE-NEXT:    zip1 z20.d, z21.d, z20.d
 ; SVE-NEXT:    mov z21.h, z22.h[7]
-; SVE-NEXT:    mov z29.h, z0.h[1]
-; SVE-NEXT:    mov z3.d, z0.d
 ; SVE-NEXT:    mov z30.h, z22.h[5]
 ; SVE-NEXT:    mov z31.h, z22.h[3]
 ; SVE-NEXT:    mov z8.h, z22.h[1]
@@ -9968,175 +11170,175 @@ define void @deinterleave_intrinsic_128_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z10.h, z23.h[5]
 ; SVE-NEXT:    mov z11.h, z23.h[3]
 ; SVE-NEXT:    mov z12.h, z23.h[1]
-; SVE-NEXT:    zip1 z0.h, z26.h, z6.h
+; SVE-NEXT:    zip1 z3.h, z26.h, z6.h
 ; SVE-NEXT:    zip1 z6.h, z29.h, z28.h
 ; SVE-NEXT:    zip1 z21.h, z30.h, z21.h
-; SVE-NEXT:    mov z28.h, z1.h[6]
-; SVE-NEXT:    mov z29.h, z1.h[4]
-; SVE-NEXT:    mov z30.h, z1.h[2]
+; SVE-NEXT:    mov z28.h, z0.h[6]
+; SVE-NEXT:    mov z29.h, z0.h[4]
+; SVE-NEXT:    mov z30.h, z0.h[2]
 ; SVE-NEXT:    zip1 z26.h, z10.h, z9.h
-; SVE-NEXT:    mov z9.h, z17.h[2]
-; SVE-NEXT:    mov z10.h, z18.h[5]
-; SVE-NEXT:    str z0, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z5.h, z27.h
+; SVE-NEXT:    mov z9.h, z7.h[2]
+; SVE-NEXT:    mov z10.h, z20.h[5]
+; SVE-NEXT:    str z3, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.h, z5.h, z27.h
 ; SVE-NEXT:    zip1 z5.h, z25.h, z24.h
 ; SVE-NEXT:    zip1 z25.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z27.h, z12.h, z11.h
-; SVE-NEXT:    mov z31.h, z17.h[6]
-; SVE-NEXT:    mov z8.h, z17.h[4]
-; SVE-NEXT:    mov z24.h, z18.h[7]
-; SVE-NEXT:    mov z13.h, z16.h[4]
-; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z14.h, z16.h[2]
-; SVE-NEXT:    mov z11.h, z18.h[3]
+; SVE-NEXT:    mov z31.h, z7.h[6]
+; SVE-NEXT:    mov z8.h, z7.h[4]
+; SVE-NEXT:    mov z24.h, z20.h[7]
+; SVE-NEXT:    mov z13.h, z17.h[4]
+; SVE-NEXT:    str z3, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    mov z14.h, z17.h[2]
+; SVE-NEXT:    mov z11.h, z20.h[3]
 ; SVE-NEXT:    zip1 z21.s, z25.s, z21.s
 ; SVE-NEXT:    zip1 z25.s, z27.s, z26.s
 ; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z27.h, z1.h, z30.h
+; SVE-NEXT:    zip1 z27.h, z0.h, z30.h
 ; SVE-NEXT:    zip1 z28.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z29.h, z17.h, z9.h
-; SVE-NEXT:    mov z30.h, z7.h[6]
-; SVE-NEXT:    mov z31.h, z7.h[4]
-; SVE-NEXT:    mov z8.h, z7.h[2]
-; SVE-NEXT:    mov z9.h, z16.h[6]
-; SVE-NEXT:    mov z12.h, z18.h[1]
+; SVE-NEXT:    zip1 z29.h, z7.h, z9.h
+; SVE-NEXT:    mov z30.h, z16.h[6]
+; SVE-NEXT:    mov z31.h, z16.h[4]
+; SVE-NEXT:    mov z8.h, z16.h[2]
+; SVE-NEXT:    mov z9.h, z17.h[6]
+; SVE-NEXT:    mov z12.h, z20.h[1]
 ; SVE-NEXT:    zip1 z4.h, z10.h, z24.h
 ; SVE-NEXT:    zip1 z21.d, z25.d, z21.d
 ; SVE-NEXT:    zip1 z24.s, z27.s, z26.s
 ; SVE-NEXT:    zip1 z25.s, z29.s, z28.s
 ; SVE-NEXT:    zip1 z26.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z7.h, z7.h, z8.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z14.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z8.h
+; SVE-NEXT:    zip1 z17.h, z17.h, z14.h
 ; SVE-NEXT:    zip1 z27.h, z13.h, z9.h
-; SVE-NEXT:    mov z28.h, z19.h[6]
-; SVE-NEXT:    mov z29.h, z19.h[4]
-; SVE-NEXT:    mov z30.h, z19.h[2]
-; SVE-NEXT:    mov z31.h, z20.h[6]
-; SVE-NEXT:    mov z8.h, z20.h[4]
-; SVE-NEXT:    mov z9.h, z20.h[2]
-; SVE-NEXT:    zip1 z17.h, z12.h, z11.h
+; SVE-NEXT:    mov z28.h, z18.h[6]
+; SVE-NEXT:    mov z29.h, z18.h[4]
+; SVE-NEXT:    mov z30.h, z18.h[2]
+; SVE-NEXT:    mov z31.h, z19.h[6]
+; SVE-NEXT:    mov z8.h, z19.h[4]
+; SVE-NEXT:    mov z9.h, z19.h[2]
+; SVE-NEXT:    zip1 z7.h, z12.h, z11.h
 ; SVE-NEXT:    mov z10.h, z21.h[7]
 ; SVE-NEXT:    mov z11.h, z21.h[5]
 ; SVE-NEXT:    zip1 z24.d, z25.d, z24.d
-; SVE-NEXT:    zip1 z25.s, z7.s, z26.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z27.s
+; SVE-NEXT:    zip1 z25.s, z16.s, z26.s
+; SVE-NEXT:    zip1 z17.s, z17.s, z27.s
 ; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z19.h, z19.h, z30.h
-; SVE-NEXT:    zip1 z27.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z20.h, z20.h, z9.h
-; SVE-NEXT:    mov z28.h, z21.h[3]
-; SVE-NEXT:    zip1 z7.h, z11.h, z10.h
-; SVE-NEXT:    mov z29.h, z21.h[1]
-; SVE-NEXT:    mov z9.h, z22.h[2]
-; SVE-NEXT:    zip1 z16.d, z16.d, z25.d
-; SVE-NEXT:    zip1 z25.s, z19.s, z26.s
-; SVE-NEXT:    mov z26.h, z22.h[6]
-; SVE-NEXT:    zip1 z20.s, z20.s, z27.s
-; SVE-NEXT:    mov z27.h, z22.h[4]
+; SVE-NEXT:    zip1 z27.h, z18.h, z30.h
+; SVE-NEXT:    zip1 z28.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z19.h, z19.h, z9.h
+; SVE-NEXT:    mov z29.h, z21.h[3]
+; SVE-NEXT:    zip1 z16.h, z11.h, z10.h
+; SVE-NEXT:    mov z30.h, z21.h[1]
 ; SVE-NEXT:    mov z10.h, z23.h[6]
+; SVE-NEXT:    zip1 z18.d, z17.d, z25.d
+; SVE-NEXT:    zip1 z25.s, z27.s, z26.s
+; SVE-NEXT:    mov z26.h, z22.h[6]
+; SVE-NEXT:    zip1 z19.s, z19.s, z28.s
+; SVE-NEXT:    mov z27.h, z22.h[4]
+; SVE-NEXT:    mov z28.h, z22.h[2]
 ; SVE-NEXT:    mov z11.h, z23.h[4]
 ; SVE-NEXT:    mov z12.h, z23.h[2]
-; SVE-NEXT:    zip1 z19.h, z29.h, z28.h
-; SVE-NEXT:    mov z30.h, z24.h[7]
-; SVE-NEXT:    mov z31.h, z24.h[5]
-; SVE-NEXT:    mov z8.h, z24.h[3]
-; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z27.h, z22.h, z9.h
+; SVE-NEXT:    mov z31.h, z24.h[7]
+; SVE-NEXT:    mov z8.h, z24.h[5]
+; SVE-NEXT:    mov z9.h, z24.h[3]
 ; SVE-NEXT:    mov z13.h, z24.h[1]
+; SVE-NEXT:    zip1 z17.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z25.d, z19.d, z25.d
+; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z27.h, z22.h, z28.h
 ; SVE-NEXT:    zip1 z28.h, z11.h, z10.h
 ; SVE-NEXT:    zip1 z29.h, z23.h, z12.h
-; SVE-NEXT:    mov z14.h, z16.h[7]
-; SVE-NEXT:    mov z15.h, z16.h[5]
-; SVE-NEXT:    zip1 z25.d, z20.d, z25.d
-; SVE-NEXT:    zip1 z20.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z27.s, z27.s, z26.s
-; SVE-NEXT:    zip1 z22.h, z13.h, z8.h
-; SVE-NEXT:    mov z10.h, z2.h[4]
-; SVE-NEXT:    zip1 z28.s, z29.s, z28.s
-; SVE-NEXT:    mov z29.h, z2.h[6]
-; SVE-NEXT:    mov z11.h, z2.h[2]
-; SVE-NEXT:    zip1 z23.h, z15.h, z14.h
+; SVE-NEXT:    mov z14.h, z18.h[7]
+; SVE-NEXT:    mov z15.h, z18.h[5]
+; SVE-NEXT:    zip1 z19.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z22.h, z13.h, z9.h
 ; SVE-NEXT:    mov z30.h, z25.h[7]
 ; SVE-NEXT:    mov z31.h, z25.h[5]
 ; SVE-NEXT:    mov z8.h, z25.h[3]
 ; SVE-NEXT:    mov z9.h, z25.h[1]
-; SVE-NEXT:    mov z12.h, z18.h[6]
-; SVE-NEXT:    mov z13.h, z18.h[4]
-; SVE-NEXT:    mov z14.h, z18.h[2]
-; SVE-NEXT:    mov z15.h, z24.h[6]
-; SVE-NEXT:    mov z26.h, z24.h[4]
+; SVE-NEXT:    zip1 z26.s, z27.s, z26.s
+; SVE-NEXT:    zip1 z27.s, z29.s, z28.s
+; SVE-NEXT:    mov z28.h, z2.h[6]
+; SVE-NEXT:    mov z29.h, z2.h[4]
+; SVE-NEXT:    mov z10.h, z2.h[2]
+; SVE-NEXT:    mov z11.h, z20.h[6]
+; SVE-NEXT:    mov z12.h, z20.h[4]
 ; SVE-NEXT:    mov z0.h, z24.h[2]
-; SVE-NEXT:    zip1 z27.d, z28.d, z27.d
+; SVE-NEXT:    zip1 z23.h, z15.h, z14.h
+; SVE-NEXT:    mov z14.h, z24.h[6]
+; SVE-NEXT:    mov z15.h, z24.h[4]
 ; SVE-NEXT:    zip1 z30.h, z31.h, z30.h
 ; SVE-NEXT:    zip1 z31.h, z9.h, z8.h
-; SVE-NEXT:    zip1 z28.h, z10.h, z29.h
-; SVE-NEXT:    zip1 z29.h, z2.h, z11.h
-; SVE-NEXT:    zip1 z8.h, z13.h, z12.h
-; SVE-NEXT:    zip1 z18.h, z18.h, z14.h
-; SVE-NEXT:    zip1 z26.h, z26.h, z15.h
+; SVE-NEXT:    zip1 z26.d, z27.d, z26.d
+; SVE-NEXT:    zip1 z27.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z3.h, z2.h, z10.h
+; SVE-NEXT:    zip1 z28.h, z12.h, z11.h
 ; SVE-NEXT:    zip1 z2.h, z24.h, z0.h
-; SVE-NEXT:    mov z24.h, z16.h[6]
-; SVE-NEXT:    mov z9.h, z16.h[4]
-; SVE-NEXT:    mov z10.h, z16.h[2]
-; SVE-NEXT:    mov z11.h, z25.h[6]
-; SVE-NEXT:    mov z12.h, z25.h[4]
-; SVE-NEXT:    mov z13.h, z25.h[2]
-; SVE-NEXT:    mov z14.h, z27.h[6]
-; SVE-NEXT:    mov z15.h, z27.h[4]
-; SVE-NEXT:    mov z1.h, z27.h[2]
+; SVE-NEXT:    mov z24.h, z18.h[6]
+; SVE-NEXT:    mov z8.h, z18.h[4]
+; SVE-NEXT:    mov z10.h, z25.h[6]
+; SVE-NEXT:    mov z11.h, z25.h[4]
+; SVE-NEXT:    mov z12.h, z25.h[2]
+; SVE-NEXT:    mov z13.h, z20.h[2]
+; SVE-NEXT:    zip1 z29.h, z15.h, z14.h
+; SVE-NEXT:    mov z9.h, z18.h[2]
 ; SVE-NEXT:    mov z0.h, z21.h[4]
-; SVE-NEXT:    zip1 z24.h, z9.h, z24.h
-; SVE-NEXT:    mov z9.h, z21.h[6]
-; SVE-NEXT:    zip1 z10.h, z16.h, z10.h
-; SVE-NEXT:    zip1 z11.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z25.h, z25.h, z13.h
-; SVE-NEXT:    zip1 z2.s, z2.s, z26.s
-; SVE-NEXT:    zip1 z12.h, z15.h, z14.h
-; SVE-NEXT:    zip1 z1.h, z27.h, z1.h
-; SVE-NEXT:    mov z26.h, z3.h[4]
-; SVE-NEXT:    zip1 z0.h, z0.h, z9.h
-; SVE-NEXT:    mov z9.h, z3.h[6]
-; SVE-NEXT:    zip1 z24.s, z10.s, z24.s
-; SVE-NEXT:    mov z10.h, z21.h[2]
-; SVE-NEXT:    zip1 z25.s, z25.s, z11.s
-; SVE-NEXT:    mov z11.h, z3.h[2]
-; SVE-NEXT:    zip1 z1.s, z1.s, z12.s
-; SVE-NEXT:    mov z13.h, z27.h[7]
-; SVE-NEXT:    mov z12.h, z27.h[5]
-; SVE-NEXT:    mov z14.h, z27.h[3]
-; SVE-NEXT:    mov z27.h, z27.h[1]
-; SVE-NEXT:    zip1 z26.h, z26.h, z9.h
-; SVE-NEXT:    zip1 z21.h, z21.h, z10.h
-; SVE-NEXT:    mov z10.h, z16.h[3]
-; SVE-NEXT:    mov z16.h, z16.h[1]
-; SVE-NEXT:    zip1 z9.h, z3.h, z11.h
-; SVE-NEXT:    zip1 z1.d, z1.d, z25.d
+; SVE-NEXT:    mov z14.h, z26.h[4]
+; SVE-NEXT:    zip1 z24.h, z8.h, z24.h
+; SVE-NEXT:    mov z8.h, z21.h[6]
+; SVE-NEXT:    zip1 z10.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z25.h, z25.h, z12.h
+; SVE-NEXT:    zip1 z20.h, z20.h, z13.h
+; SVE-NEXT:    mov z13.h, z26.h[6]
+; SVE-NEXT:    mov z15.h, z26.h[2]
+; SVE-NEXT:    zip1 z9.h, z18.h, z9.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z29.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z8.h
+; SVE-NEXT:    mov z8.h, z1.h[6]
+; SVE-NEXT:    mov z29.h, z1.h[4]
+; SVE-NEXT:    zip1 z25.s, z25.s, z10.s
+; SVE-NEXT:    mov z10.h, z1.h[2]
+; SVE-NEXT:    zip1 z11.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z13.h, z26.h, z15.h
+; SVE-NEXT:    zip1 z24.s, z9.s, z24.s
+; SVE-NEXT:    mov z9.h, z21.h[2]
+; SVE-NEXT:    zip1 z29.h, z29.h, z8.h
+; SVE-NEXT:    mov z12.h, z26.h[7]
+; SVE-NEXT:    mov z14.h, z26.h[3]
+; SVE-NEXT:    zip1 z1.h, z1.h, z10.h
+; SVE-NEXT:    zip1 z3.s, z3.s, z27.s
+; SVE-NEXT:    zip1 z20.s, z20.s, z28.s
+; SVE-NEXT:    zip1 z11.s, z13.s, z11.s
+; SVE-NEXT:    mov z13.h, z26.h[5]
+; SVE-NEXT:    mov z26.h, z26.h[1]
+; SVE-NEXT:    zip1 z21.h, z21.h, z9.h
+; SVE-NEXT:    mov z9.h, z18.h[3]
+; SVE-NEXT:    mov z18.h, z18.h[1]
+; SVE-NEXT:    zip1 z1.s, z1.s, z29.s
 ; SVE-NEXT:    zip1 z2.d, z24.d, z2.d
-; SVE-NEXT:    zip1 z25.h, z12.h, z13.h
-; SVE-NEXT:    zip1 z27.h, z27.h, z14.h
-; SVE-NEXT:    zip1 z18.s, z18.s, z8.s
-; SVE-NEXT:    zip1 z16.h, z16.h, z10.h
+; SVE-NEXT:    zip1 z4.s, z7.s, z4.s
+; SVE-NEXT:    zip1 z25.d, z11.d, z25.d
+; SVE-NEXT:    zip1 z8.h, z13.h, z12.h
+; SVE-NEXT:    zip1 z26.h, z26.h, z14.h
+; SVE-NEXT:    zip1 z18.h, z18.h, z9.h
 ; SVE-NEXT:    zip1 z0.s, z21.s, z0.s
-; SVE-NEXT:    zip1 z21.s, z29.s, z28.s
-; SVE-NEXT:    stp q1, q2, [x1]
-; SVE-NEXT:    zip1 z1.s, z9.s, z26.s
-; SVE-NEXT:    zip1 z3.s, z17.s, z4.s
-; SVE-NEXT:    ldr z4, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z17, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z24.s, z31.s, z30.s
-; SVE-NEXT:    zip1 z2.s, z27.s, z25.s
-; SVE-NEXT:    zip1 z20.s, z22.s, z20.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z23.s
-; SVE-NEXT:    zip1 z0.d, z0.d, z18.d
-; SVE-NEXT:    zip1 z7.s, z19.s, z7.s
-; SVE-NEXT:    zip1 z1.d, z1.d, z21.d
-; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
+; SVE-NEXT:    zip1 z7.s, z17.s, z16.s
+; SVE-NEXT:    ldr z16, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.d, z1.d, z3.d
+; SVE-NEXT:    ldr z3, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q25, q2, [x1]
+; SVE-NEXT:    zip1 z21.s, z31.s, z30.s
+; SVE-NEXT:    zip1 z2.s, z26.s, z8.s
+; SVE-NEXT:    zip1 z19.s, z22.s, z19.s
+; SVE-NEXT:    zip1 z18.s, z18.s, z23.s
+; SVE-NEXT:    zip1 z0.d, z0.d, z20.d
+; SVE-NEXT:    zip1 z3.s, z16.s, z3.s
 ; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
-; SVE-NEXT:    zip1 z2.d, z2.d, z24.d
-; SVE-NEXT:    zip1 z6.d, z16.d, z20.d
+; SVE-NEXT:    zip1 z2.d, z2.d, z21.d
 ; SVE-NEXT:    stp q0, q1, [x1, #32]
-; SVE-NEXT:    zip1 z0.d, z7.d, z3.d
-; SVE-NEXT:    zip1 z1.d, z5.d, z4.d
+; SVE-NEXT:    zip1 z6.d, z18.d, z19.d
+; SVE-NEXT:    zip1 z0.d, z7.d, z4.d
+; SVE-NEXT:    zip1 z1.d, z5.d, z3.d
 ; SVE-NEXT:    stp q2, q6, [x1, #64]
 ; SVE-NEXT:    stp q0, q1, [x1, #96]
 ; SVE-NEXT:    addvl sp, sp, #2
@@ -10216,8 +11418,8 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-32
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x80, 0x02, 0x1e, 0x22 // sp + 80 + 256 * VG
+; SVE-NEXT:    addvl sp, sp, #-31
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xf8, 0x01, 0x1e, 0x22 // sp + 80 + 248 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -10227,800 +11429,792 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q5, q3, [x0, #224]
-; SVE-NEXT:    ldp q22, q8, [x0, #192]
-; SVE-NEXT:    str z3, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.h, z3.h[7]
-; SVE-NEXT:    mov z1.h, z3.h[5]
-; SVE-NEXT:    mov z2.h, z3.h[3]
-; SVE-NEXT:    mov z3.h, z3.h[1]
-; SVE-NEXT:    mov z4.h, z5.h[7]
-; SVE-NEXT:    mov z6.h, z5.h[5]
-; SVE-NEXT:    mov z7.h, z5.h[3]
-; SVE-NEXT:    mov z16.h, z5.h[1]
-; SVE-NEXT:    str z5, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z8.h[7]
-; SVE-NEXT:    mov z18.h, z8.h[5]
+; SVE-NEXT:    ldp q25, q21, [x0, #224]
+; SVE-NEXT:    ldp q23, q31, [x0, #192]
+; SVE-NEXT:    mov z0.h, z21.h[7]
+; SVE-NEXT:    mov z1.h, z21.h[5]
+; SVE-NEXT:    mov z2.h, z21.h[3]
+; SVE-NEXT:    mov z3.h, z21.h[1]
+; SVE-NEXT:    mov z4.h, z25.h[7]
+; SVE-NEXT:    mov z6.h, z25.h[5]
+; SVE-NEXT:    mov z7.h, z25.h[3]
+; SVE-NEXT:    mov z16.h, z25.h[1]
+; SVE-NEXT:    mov z17.h, z31.h[7]
+; SVE-NEXT:    mov z18.h, z31.h[5]
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z19.h, z23.h[5]
 ; SVE-NEXT:    zip1 z1.h, z3.h, z2.h
-; SVE-NEXT:    mov z19.h, z22.h[5]
 ; SVE-NEXT:    zip1 z2.h, z6.h, z4.h
+; SVE-NEXT:    mov z4.h, z31.h[3]
 ; SVE-NEXT:    zip1 z3.h, z16.h, z7.h
-; SVE-NEXT:    mov z4.h, z8.h[3]
-; SVE-NEXT:    mov z6.h, z8.h[1]
-; SVE-NEXT:    mov z16.h, z22.h[7]
-; SVE-NEXT:    mov z21.h, z22.h[3]
-; SVE-NEXT:    mov z23.h, z22.h[1]
-; SVE-NEXT:    ldp q25, q5, [x0, #160]
+; SVE-NEXT:    mov z6.h, z31.h[1]
+; SVE-NEXT:    mov z7.h, z23.h[7]
+; SVE-NEXT:    mov z20.h, z23.h[3]
+; SVE-NEXT:    mov z22.h, z23.h[1]
+; SVE-NEXT:    ldp q16, q24, [x0, #160]
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
 ; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
 ; SVE-NEXT:    zip1 z2.h, z18.h, z17.h
 ; SVE-NEXT:    zip1 z3.h, z6.h, z4.h
-; SVE-NEXT:    zip1 z4.h, z19.h, z16.h
-; SVE-NEXT:    zip1 z18.h, z23.h, z21.h
-; SVE-NEXT:    mov z16.d, z5.d
-; SVE-NEXT:    mov z19.h, z5.h[7]
-; SVE-NEXT:    mov z21.h, z5.h[5]
+; SVE-NEXT:    zip1 z4.h, z19.h, z7.h
+; SVE-NEXT:    zip1 z18.h, z22.h, z20.h
+; SVE-NEXT:    mov z19.h, z24.h[7]
+; SVE-NEXT:    mov z20.h, z24.h[5]
+; SVE-NEXT:    str z24, [sp, #29, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    ldp q6, q7, [x0, #128]
-; SVE-NEXT:    str z5, [sp, #25, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z5.d, z1.d, z0.d
 ; SVE-NEXT:    zip1 z0.s, z3.s, z2.s
 ; SVE-NEXT:    zip1 z1.s, z18.s, z4.s
-; SVE-NEXT:    mov z3.h, z16.h[3]
-; SVE-NEXT:    mov z4.h, z16.h[1]
-; SVE-NEXT:    zip1 z2.h, z21.h, z19.h
-; SVE-NEXT:    mov z18.h, z25.h[7]
-; SVE-NEXT:    str z6, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.h, z25.h[5]
-; SVE-NEXT:    mov z21.h, z25.h[3]
-; SVE-NEXT:    str z7, [sp, #26, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z23.h, z25.h[1]
+; SVE-NEXT:    mov z3.h, z24.h[3]
+; SVE-NEXT:    zip1 z2.h, z20.h, z19.h
+; SVE-NEXT:    mov z4.h, z24.h[1]
+; SVE-NEXT:    str z16, [sp, #23, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z18.h, z16.h[7]
+; SVE-NEXT:    mov z19.h, z16.h[5]
+; SVE-NEXT:    str z6, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z20.h, z16.h[3]
+; SVE-NEXT:    mov z22.h, z16.h[1]
+; SVE-NEXT:    str z5, [sp, #17, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z24.h, z7.h[7]
-; SVE-NEXT:    str z5, [sp, #19, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z26.h, z7.h[5]
+; SVE-NEXT:    str z7, [sp, #24, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z27.h, z7.h[3]
 ; SVE-NEXT:    mov z28.h, z7.h[1]
 ; SVE-NEXT:    mov z29.h, z6.h[7]
 ; SVE-NEXT:    mov z30.h, z6.h[5]
-; SVE-NEXT:    mov z31.h, z6.h[3]
+; SVE-NEXT:    mov z8.h, z6.h[3]
 ; SVE-NEXT:    mov z9.h, z6.h[1]
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
 ; SVE-NEXT:    zip1 z4.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z23.h, z21.h
-; SVE-NEXT:    ldr q21, [x0]
+; SVE-NEXT:    zip1 z18.h, z22.h, z20.h
 ; SVE-NEXT:    zip1 z6.d, z1.d, z0.d
 ; SVE-NEXT:    zip1 z0.h, z26.h, z24.h
 ; SVE-NEXT:    zip1 z1.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z23.h, z30.h, z29.h
-; SVE-NEXT:    ldp q28, q30, [x0, #96]
-; SVE-NEXT:    zip1 z24.h, z9.h, z31.h
-; SVE-NEXT:    str z6, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldp q27, q28, [x0, #96]
+; SVE-NEXT:    zip1 z22.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z24.h, z9.h, z8.h
 ; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
 ; SVE-NEXT:    zip1 z3.s, z18.s, z4.s
+; SVE-NEXT:    str z6, [sp, #16, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
 ; SVE-NEXT:    mov z19.h, z5.h[7]
 ; SVE-NEXT:    mov z26.h, z5.h[5]
-; SVE-NEXT:    zip1 z1.s, z24.s, z23.s
 ; SVE-NEXT:    mov z4.h, z5.h[3]
-; SVE-NEXT:    mov z27.h, z5.h[1]
-; SVE-NEXT:    mov z29.h, z6.h[7]
-; SVE-NEXT:    mov z31.h, z6.h[5]
-; SVE-NEXT:    mov z23.h, z6.h[3]
+; SVE-NEXT:    mov z29.h, z5.h[1]
+; SVE-NEXT:    zip1 z1.s, z24.s, z22.s
+; SVE-NEXT:    mov z30.h, z6.h[7]
+; SVE-NEXT:    mov z8.h, z6.h[5]
+; SVE-NEXT:    mov z22.h, z6.h[3]
 ; SVE-NEXT:    mov z24.h, z6.h[1]
-; SVE-NEXT:    zip1 z7.d, z3.d, z2.d
-; SVE-NEXT:    zip1 z6.h, z26.h, z19.h
+; SVE-NEXT:    zip1 z5.d, z3.d, z2.d
+; SVE-NEXT:    zip1 z7.h, z26.h, z19.h
+; SVE-NEXT:    zip1 z6.h, z29.h, z4.h
+; SVE-NEXT:    mov z10.h, z28.h[7]
 ; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
-; SVE-NEXT:    zip1 z5.h, z27.h, z4.h
-; SVE-NEXT:    mov z10.h, z30.h[7]
-; SVE-NEXT:    zip1 z3.h, z31.h, z29.h
-; SVE-NEXT:    mov z11.h, z30.h[5]
-; SVE-NEXT:    mov z12.h, z30.h[3]
-; SVE-NEXT:    str z7, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z24.h, z23.h
-; SVE-NEXT:    mov z4.h, z7.h[7]
-; SVE-NEXT:    str z0, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z23.h, z7.h[5]
-; SVE-NEXT:    mov z24.h, z7.h[3]
-; SVE-NEXT:    mov z26.h, z7.h[1]
-; SVE-NEXT:    mov z27.h, z0.h[7]
-; SVE-NEXT:    mov z29.h, z0.h[5]
-; SVE-NEXT:    mov z31.h, z0.h[3]
+; SVE-NEXT:    zip1 z3.h, z8.h, z30.h
+; SVE-NEXT:    mov z11.h, z28.h[5]
+; SVE-NEXT:    str z5, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z24.h, z22.h
+; SVE-NEXT:    mov z4.h, z5.h[7]
+; SVE-NEXT:    mov z22.h, z5.h[5]
+; SVE-NEXT:    mov z24.h, z5.h[3]
+; SVE-NEXT:    mov z26.h, z5.h[1]
+; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z29.h, z0.h[7]
+; SVE-NEXT:    mov z30.h, z0.h[5]
+; SVE-NEXT:    mov z8.h, z0.h[3]
 ; SVE-NEXT:    mov z9.h, z0.h[1]
-; SVE-NEXT:    mov z13.h, z30.h[1]
-; SVE-NEXT:    mov z14.h, z28.h[7]
-; SVE-NEXT:    mov z15.h, z28.h[5]
-; SVE-NEXT:    mov z1.h, z28.h[3]
-; SVE-NEXT:    mov z0.h, z28.h[1]
-; SVE-NEXT:    zip1 z4.h, z23.h, z4.h
-; SVE-NEXT:    zip1 z23.h, z26.h, z24.h
-; SVE-NEXT:    zip1 z24.h, z29.h, z27.h
-; SVE-NEXT:    zip1 z26.h, z9.h, z31.h
-; SVE-NEXT:    zip1 z27.h, z11.h, z10.h
-; SVE-NEXT:    zip1 z29.h, z13.h, z12.h
+; SVE-NEXT:    mov z12.h, z28.h[3]
+; SVE-NEXT:    mov z13.h, z28.h[1]
+; SVE-NEXT:    mov z14.h, z27.h[7]
+; SVE-NEXT:    mov z15.h, z27.h[5]
+; SVE-NEXT:    mov z1.h, z27.h[3]
+; SVE-NEXT:    mov z0.h, z27.h[1]
+; SVE-NEXT:    zip1 z4.h, z22.h, z4.h
+; SVE-NEXT:    zip1 z22.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z24.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z26.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z29.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z30.h, z13.h, z12.h
 ; SVE-NEXT:    ldr q13, [x0, #16]
-; SVE-NEXT:    zip1 z31.h, z15.h, z14.h
-; SVE-NEXT:    ldp q14, q11, [x0, #64]
+; SVE-NEXT:    zip1 z8.h, z15.h, z14.h
+; SVE-NEXT:    ldp q14, q9, [x0, #64]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z1.s, z5.s, z6.s
+; SVE-NEXT:    zip1 z1.s, z6.s, z7.s
 ; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
-; SVE-NEXT:    zip1 z3.s, z23.s, z4.s
+; SVE-NEXT:    zip1 z3.s, z22.s, z4.s
 ; SVE-NEXT:    zip1 z4.s, z26.s, z24.s
-; SVE-NEXT:    zip1 z5.s, z29.s, z27.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z31.s
-; SVE-NEXT:    ldp q29, q31, [x0, #32]
-; SVE-NEXT:    mov z6.h, z11.h[7]
-; SVE-NEXT:    mov z24.h, z11.h[5]
-; SVE-NEXT:    zip1 z16.d, z2.d, z1.d
-; SVE-NEXT:    zip1 z23.d, z4.d, z3.d
-; SVE-NEXT:    mov z1.h, z11.h[3]
-; SVE-NEXT:    mov z2.h, z11.h[1]
-; SVE-NEXT:    zip1 z18.d, z0.d, z5.d
+; SVE-NEXT:    zip1 z6.s, z30.s, z29.s
+; SVE-NEXT:    mov z7.h, z9.h[7]
+; SVE-NEXT:    mov z24.h, z9.h[5]
+; SVE-NEXT:    zip1 z0.s, z0.s, z8.s
+; SVE-NEXT:    ldp q29, q8, [x0, #32]
+; SVE-NEXT:    zip1 z5.d, z2.d, z1.d
+; SVE-NEXT:    zip1 z22.d, z4.d, z3.d
+; SVE-NEXT:    mov z1.h, z9.h[3]
+; SVE-NEXT:    mov z2.h, z9.h[1]
 ; SVE-NEXT:    mov z3.h, z14.h[7]
 ; SVE-NEXT:    mov z4.h, z14.h[5]
-; SVE-NEXT:    str z16, [sp, #23, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z24.h, z6.h
-; SVE-NEXT:    mov z5.h, z14.h[3]
-; SVE-NEXT:    str z23, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z6.h, z14.h[1]
+; SVE-NEXT:    zip1 z16.d, z0.d, z6.d
+; SVE-NEXT:    zip1 z0.h, z24.h, z7.h
+; SVE-NEXT:    mov z6.h, z14.h[3]
+; SVE-NEXT:    str z5, [sp, #21, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z7.h, z14.h[1]
+; SVE-NEXT:    mov z24.h, z8.h[7]
+; SVE-NEXT:    str z22, [sp, #20, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    str z18, [sp, #13, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    mov z24.h, z31.h[7]
-; SVE-NEXT:    mov z26.h, z31.h[5]
-; SVE-NEXT:    mov z27.h, z31.h[3]
-; SVE-NEXT:    mov z9.h, z31.h[1]
-; SVE-NEXT:    zip1 z4.h, z6.h, z5.h
-; SVE-NEXT:    mov z10.h, z29.h[7]
+; SVE-NEXT:    str z16, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.h, z8.h[5]
+; SVE-NEXT:    mov z30.h, z8.h[3]
+; SVE-NEXT:    zip1 z4.h, z7.h, z6.h
+; SVE-NEXT:    mov z10.h, z8.h[1]
+; SVE-NEXT:    mov z11.h, z29.h[7]
 ; SVE-NEXT:    mov z12.h, z29.h[5]
-; SVE-NEXT:    zip1 z7.s, z1.s, z0.s
-; SVE-NEXT:    mov z1.h, z16.h[3]
 ; SVE-NEXT:    mov z2.h, z29.h[3]
-; SVE-NEXT:    zip1 z5.h, z26.h, z24.h
-; SVE-NEXT:    zip1 z6.h, z9.h, z27.h
-; SVE-NEXT:    mov z9.h, z23.h[7]
-; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
-; SVE-NEXT:    mov z4.h, z16.h[1]
-; SVE-NEXT:    zip1 z24.h, z12.h, z10.h
-; SVE-NEXT:    mov z10.h, z23.h[5]
 ; SVE-NEXT:    mov z15.h, z29.h[1]
-; SVE-NEXT:    mov z26.h, z16.h[7]
-; SVE-NEXT:    mov z27.h, z16.h[5]
-; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
-; SVE-NEXT:    mov z6.h, z13.h[7]
-; SVE-NEXT:    zip1 z1.h, z4.h, z1.h
-; SVE-NEXT:    mov z12.h, z13.h[5]
-; SVE-NEXT:    mov z0.h, z13.h[1]
-; SVE-NEXT:    zip1 z2.h, z15.h, z2.h
-; SVE-NEXT:    mov z15.h, z13.h[3]
-; SVE-NEXT:    zip1 z16.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z26.d, z3.d, z7.d
-; SVE-NEXT:    str z1, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z20.h, z12.h, z6.h
-; SVE-NEXT:    zip1 z2.s, z2.s, z24.s
-; SVE-NEXT:    zip1 z19.h, z0.h, z15.h
-; SVE-NEXT:    mov z9.h, z21.h[7]
-; SVE-NEXT:    str z16, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z7.h, z26.h[7]
-; SVE-NEXT:    mov z27.h, z26.h[5]
-; SVE-NEXT:    str z1, [sp, #28, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.d, z18.d
-; SVE-NEXT:    mov z18.h, z18.h[7]
-; SVE-NEXT:    zip1 z24.d, z2.d, z5.d
-; SVE-NEXT:    mov z10.h, z21.h[5]
-; SVE-NEXT:    mov z12.h, z21.h[3]
-; SVE-NEXT:    mov z15.h, z21.h[1]
-; SVE-NEXT:    mov z5.h, z26.h[3]
-; SVE-NEXT:    mov z4.h, z26.h[1]
-; SVE-NEXT:    mov z6.h, z1.h[5]
-; SVE-NEXT:    mov z17.h, z1.h[3]
-; SVE-NEXT:    mov z16.h, z1.h[1]
-; SVE-NEXT:    str z24, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.h, z24.h[7]
-; SVE-NEXT:    mov z2.h, z24.h[5]
-; SVE-NEXT:    zip1 z12.h, z15.h, z12.h
-; SVE-NEXT:    zip1 z7.h, z27.h, z7.h
-; SVE-NEXT:    ldr z27, [sp, #27, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.h, z6.h, z18.h
-; SVE-NEXT:    mov z1.h, z24.h[3]
-; SVE-NEXT:    mov z0.h, z24.h[1]
-; SVE-NEXT:    zip1 z18.h, z2.h, z3.h
-; SVE-NEXT:    zip1 z24.s, z19.s, z20.s
-; SVE-NEXT:    mov z19.h, z8.h[6]
-; SVE-NEXT:    str z7, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.h, z8.h[4]
-; SVE-NEXT:    str z6, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z9.h, z4.h, z5.h
-; SVE-NEXT:    ldr z4, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z10.h, z16.h, z17.h
-; SVE-NEXT:    mov z16.h, z27.h[4]
-; SVE-NEXT:    mov z17.h, z27.h[2]
-; SVE-NEXT:    zip1 z15.h, z0.h, z1.h
-; SVE-NEXT:    mov z1.h, z22.h[6]
-; SVE-NEXT:    zip1 z7.s, z12.s, z6.s
-; SVE-NEXT:    mov z6.h, z27.h[6]
-; SVE-NEXT:    mov z0.h, z22.h[4]
-; SVE-NEXT:    mov z2.h, z4.h[6]
-; SVE-NEXT:    mov z3.h, z4.h[4]
-; SVE-NEXT:    mov z5.h, z4.h[2]
-; SVE-NEXT:    mov z12.h, z8.h[2]
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z24.d, z7.d, z24.d
-; SVE-NEXT:    ldr z7, [sp, #25, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
-; SVE-NEXT:    mov z3.h, z22.h[2]
-; SVE-NEXT:    zip1 z4.h, z4.h, z5.h
-; SVE-NEXT:    zip1 z5.h, z16.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z27.h, z17.h
-; SVE-NEXT:    zip1 z16.h, z20.h, z19.h
-; SVE-NEXT:    str z24, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z17.h, z8.h, z12.h
-; SVE-NEXT:    mov z19.h, z24.h[5]
-; SVE-NEXT:    zip1 z1.h, z22.h, z3.h
-; SVE-NEXT:    mov z22.h, z23.h[1]
-; SVE-NEXT:    mov z3.h, z24.h[7]
-; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
-; SVE-NEXT:    mov z6.h, z23.h[3]
-; SVE-NEXT:    ldr z23, [sp, #26, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
-; SVE-NEXT:    mov z4.h, z24.h[3]
-; SVE-NEXT:    mov z20.h, z24.h[1]
-; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    zip1 z3.h, z19.h, z3.h
-; SVE-NEXT:    zip1 z6.h, z22.h, z6.h
-; SVE-NEXT:    mov z17.h, z7.h[4]
-; SVE-NEXT:    zip1 z1.h, z20.h, z4.h
-; SVE-NEXT:    mov z4.h, z7.h[6]
-; SVE-NEXT:    zip1 z12.d, z5.d, z2.d
-; SVE-NEXT:    mov z2.h, z7.h[2]
-; SVE-NEXT:    mov z5.d, z7.d
-; SVE-NEXT:    str z6, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z6, [sp, #24, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z1.s, z3.s
-; SVE-NEXT:    zip1 z3.h, z17.h, z4.h
-; SVE-NEXT:    mov z4.h, z12.h[7]
-; SVE-NEXT:    zip1 z2.h, z5.h, z2.h
-; SVE-NEXT:    mov z17.h, z12.h[3]
-; SVE-NEXT:    mov z5.h, z25.h[4]
-; SVE-NEXT:    zip1 z22.s, z10.s, z6.s
-; SVE-NEXT:    ldr z6, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z10.d, z0.d, z16.d
-; SVE-NEXT:    mov z16.h, z12.h[5]
-; SVE-NEXT:    zip1 z0.s, z15.s, z18.s
-; SVE-NEXT:    mov z18.h, z12.h[1]
-; SVE-NEXT:    mov z15.h, z25.h[6]
-; SVE-NEXT:    zip1 z3.s, z2.s, z3.s
-; SVE-NEXT:    zip1 z7.s, z9.s, z6.s
+; SVE-NEXT:    mov z1.h, z5.h[3]
+; SVE-NEXT:    zip1 z6.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
+; SVE-NEXT:    mov z4.h, z5.h[1]
+; SVE-NEXT:    zip1 z7.h, z10.h, z30.h
+; SVE-NEXT:    zip1 z24.h, z12.h, z11.h
+; SVE-NEXT:    zip1 z2.h, z15.h, z2.h
+; SVE-NEXT:    mov z10.h, z22.h[7]
+; SVE-NEXT:    mov z11.h, z22.h[5]
+; SVE-NEXT:    mov z26.h, z5.h[7]
+; SVE-NEXT:    mov z30.h, z5.h[5]
+; SVE-NEXT:    zip1 z1.h, z4.h, z1.h
+; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
+; SVE-NEXT:    mov z7.h, z13.h[7]
+; SVE-NEXT:    zip1 z2.s, z2.s, z24.s
+; SVE-NEXT:    mov z12.h, z13.h[5]
+; SVE-NEXT:    mov z24.h, z13.h[3]
+; SVE-NEXT:    mov z15.h, z13.h[1]
+; SVE-NEXT:    zip1 z3.d, z3.d, z0.d
+; SVE-NEXT:    mov z0.d, z16.d
+; SVE-NEXT:    str z1, [sp, #27, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z5.h, z30.h, z26.h
+; SVE-NEXT:    ldr q26, [x0]
+; SVE-NEXT:    zip1 z20.h, z12.h, z7.h
+; SVE-NEXT:    mov z18.h, z16.h[7]
+; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z19.h, z15.h, z24.h
+; SVE-NEXT:    mov z16.h, z16.h[5]
+; SVE-NEXT:    str z1, [sp, #26, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.d, z2.d, z6.d
+; SVE-NEXT:    mov z17.h, z0.h[3]
+; SVE-NEXT:    str z5, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z24.h, z0.h[1]
+; SVE-NEXT:    mov z0.d, z3.d
+; SVE-NEXT:    mov z30.h, z3.h[7]
+; SVE-NEXT:    mov z10.h, z3.h[5]
+; SVE-NEXT:    mov z11.h, z26.h[7]
+; SVE-NEXT:    str z1, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z12.h, z26.h[5]
+; SVE-NEXT:    mov z15.h, z26.h[3]
+; SVE-NEXT:    mov z3.h, z26.h[1]
+; SVE-NEXT:    mov z7.h, z0.h[3]
+; SVE-NEXT:    mov z5.h, z0.h[1]
+; SVE-NEXT:    mov z6.h, z1.h[7]
+; SVE-NEXT:    mov z4.h, z1.h[5]
+; SVE-NEXT:    zip1 z0.h, z16.h, z18.h
+; SVE-NEXT:    ldr z18, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.h, z12.h, z11.h
+; SVE-NEXT:    mov z2.h, z1.h[3]
+; SVE-NEXT:    zip1 z3.h, z3.h, z15.h
+; SVE-NEXT:    mov z1.h, z1.h[1]
+; SVE-NEXT:    zip1 z17.h, z24.h, z17.h
+; SVE-NEXT:    str z0, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z24.h, z10.h, z30.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z4.h, z6.h
+; SVE-NEXT:    zip1 z30.s, z19.s, z20.s
+; SVE-NEXT:    mov z4.h, z21.h[6]
+; SVE-NEXT:    zip1 z3.s, z3.s, z16.s
+; SVE-NEXT:    mov z6.h, z21.h[4]
+; SVE-NEXT:    mov z16.h, z21.h[2]
+; SVE-NEXT:    mov z19.h, z25.h[6]
+; SVE-NEXT:    mov z20.h, z25.h[4]
+; SVE-NEXT:    mov z10.h, z25.h[2]
+; SVE-NEXT:    zip1 z1.h, z1.h, z2.h
+; SVE-NEXT:    mov z11.h, z31.h[6]
+; SVE-NEXT:    mov z12.h, z31.h[4]
+; SVE-NEXT:    mov z15.h, z31.h[2]
+; SVE-NEXT:    mov z0.h, z23.h[6]
+; SVE-NEXT:    mov z2.h, z23.h[4]
+; SVE-NEXT:    zip1 z30.d, z3.d, z30.d
+; SVE-NEXT:    zip1 z3.h, z6.h, z4.h
+; SVE-NEXT:    mov z4.h, z23.h[2]
+; SVE-NEXT:    zip1 z6.h, z21.h, z16.h
+; SVE-NEXT:    zip1 z16.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z25.h, z10.h
+; SVE-NEXT:    zip1 z20.h, z12.h, z11.h
+; SVE-NEXT:    zip1 z21.h, z31.h, z15.h
+; SVE-NEXT:    zip1 z0.h, z2.h, z0.h
+; SVE-NEXT:    zip1 z2.h, z23.h, z4.h
+; SVE-NEXT:    mov z4.h, z30.h[7]
+; SVE-NEXT:    mov z23.h, z30.h[5]
+; SVE-NEXT:    zip1 z3.s, z6.s, z3.s
+; SVE-NEXT:    zip1 z16.s, z19.s, z16.s
+; SVE-NEXT:    mov z6.h, z30.h[3]
+; SVE-NEXT:    mov z25.h, z30.h[1]
+; SVE-NEXT:    mov z19.h, z22.h[3]
+; SVE-NEXT:    mov z31.h, z22.h[1]
+; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z0.s, z2.s, z0.s
+; SVE-NEXT:    zip1 z4.h, z23.h, z4.h
+; SVE-NEXT:    zip1 z11.d, z16.d, z3.d
+; SVE-NEXT:    ldr z16, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z3.h, z18.h[2]
+; SVE-NEXT:    zip1 z2.h, z25.h, z6.h
+; SVE-NEXT:    mov z6.h, z18.h[6]
+; SVE-NEXT:    mov z21.h, z18.h[4]
+; SVE-NEXT:    zip1 z19.h, z31.h, z19.h
+; SVE-NEXT:    zip1 z5.s, z5.s, z24.s
+; SVE-NEXT:    zip1 z10.d, z0.d, z20.d
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z3.h, z18.h, z3.h
+; SVE-NEXT:    ldr z18, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z1.s, z7.s
+; SVE-NEXT:    zip1 z1.s, z2.s, z4.s
+; SVE-NEXT:    zip1 z2.h, z21.h, z6.h
+; SVE-NEXT:    str z19, [sp, #25, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z4.h, z11.h[7]
+; SVE-NEXT:    mov z6.h, z11.h[5]
 ; SVE-NEXT:    mov z19.h, z10.h[7]
 ; SVE-NEXT:    mov z20.h, z10.h[5]
-; SVE-NEXT:    mov z8.h, z10.h[3]
-; SVE-NEXT:    mov z9.h, z10.h[1]
-; SVE-NEXT:    mov z6.h, z25.h[2]
-; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
-; SVE-NEXT:    zip1 z1.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z2.h, z5.h, z15.h
-; SVE-NEXT:    zip1 z22.d, z7.d, z22.d
-; SVE-NEXT:    zip1 z7.h, z16.h, z4.h
+; SVE-NEXT:    mov z15.h, z18.h[2]
+; SVE-NEXT:    zip1 z21.d, z5.d, z16.d
+; SVE-NEXT:    mov z7.h, z11.h[3]
+; SVE-NEXT:    mov z17.h, z11.h[1]
+; SVE-NEXT:    mov z24.h, z10.h[3]
+; SVE-NEXT:    mov z25.h, z10.h[1]
+; SVE-NEXT:    mov z31.h, z18.h[6]
+; SVE-NEXT:    mov z12.h, z18.h[4]
+; SVE-NEXT:    zip1 z22.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z0.h, z6.h, z4.h
+; SVE-NEXT:    str z21, [sp, #14, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    zip1 z4.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z16.h, z9.h, z8.h
-; SVE-NEXT:    zip1 z5.h, z25.h, z6.h
-; SVE-NEXT:    mov z6.h, z23.h[6]
-; SVE-NEXT:    str z0, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z23.h[4]
-; SVE-NEXT:    mov z18.h, z23.h[2]
-; SVE-NEXT:    str z22, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.h, z22.h[7]
-; SVE-NEXT:    mov z20.h, z22.h[5]
-; SVE-NEXT:    mov z25.h, z22.h[3]
-; SVE-NEXT:    mov z8.h, z22.h[1]
-; SVE-NEXT:    mov z9.h, z0.h[7]
-; SVE-NEXT:    mov z15.h, z0.h[5]
-; SVE-NEXT:    zip1 z6.h, z17.h, z6.h
-; SVE-NEXT:    zip1 z17.h, z23.h, z18.h
-; SVE-NEXT:    ldr z23, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.h, z18.h, z15.h
+; SVE-NEXT:    ldr z18, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z19.h, z21.h[7]
+; SVE-NEXT:    mov z20.h, z21.h[5]
+; SVE-NEXT:    str z22, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.h, z17.h, z7.h
+; SVE-NEXT:    zip1 z5.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z3.h, z12.h, z31.h
+; SVE-NEXT:    mov z24.h, z21.h[3]
+; SVE-NEXT:    mov z7.h, z18.h[6]
+; SVE-NEXT:    mov z16.h, z18.h[4]
+; SVE-NEXT:    mov z17.h, z18.h[2]
+; SVE-NEXT:    mov z25.h, z21.h[1]
 ; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z5.s, z5.s, z2.s
-; SVE-NEXT:    zip1 z22.s, z1.s, z7.s
-; SVE-NEXT:    zip1 z4.s, z16.s, z4.s
-; SVE-NEXT:    mov z7.h, z30.h[2]
-; SVE-NEXT:    mov z16.h, z28.h[6]
-; SVE-NEXT:    mov z20.h, z11.h[4]
-; SVE-NEXT:    str z19, [sp, #26, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z19.h, z8.h, z25.h
-; SVE-NEXT:    mov z18.h, z23.h[6]
-; SVE-NEXT:    mov z2.h, z23.h[4]
-; SVE-NEXT:    mov z0.h, z23.h[2]
-; SVE-NEXT:    mov z25.h, z11.h[2]
-; SVE-NEXT:    mov z8.h, z14.h[6]
-; SVE-NEXT:    str z19, [sp, #25, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z19.h, z15.h, z9.h
-; SVE-NEXT:    zip1 z9.d, z5.d, z3.d
-; SVE-NEXT:    zip1 z3.s, z17.s, z6.s
-; SVE-NEXT:    zip1 z2.h, z2.h, z18.h
-; SVE-NEXT:    zip1 z1.h, z23.h, z0.h
-; SVE-NEXT:    mov z5.h, z30.h[6]
-; SVE-NEXT:    mov z6.h, z30.h[4]
-; SVE-NEXT:    mov z17.h, z28.h[4]
+; SVE-NEXT:    mov z31.h, z22.h[7]
+; SVE-NEXT:    mov z12.h, z22.h[5]
+; SVE-NEXT:    zip1 z3.s, z6.s, z3.s
+; SVE-NEXT:    zip1 z21.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z6.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z18.h, z17.h
+; SVE-NEXT:    ldr z18, [sp, #30, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    str z19, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z18.h, z28.h[2]
-; SVE-NEXT:    mov z19.h, z11.h[6]
+; SVE-NEXT:    zip1 z19.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z1.s, z5.s, z4.s
+; SVE-NEXT:    mov z5.h, z28.h[6]
+; SVE-NEXT:    mov z20.h, z9.h[6]
+; SVE-NEXT:    mov z24.h, z9.h[4]
+; SVE-NEXT:    mov z16.h, z18.h[6]
+; SVE-NEXT:    mov z17.h, z18.h[4]
+; SVE-NEXT:    mov z15.h, z18.h[2]
+; SVE-NEXT:    str z19, [sp, #23, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z19.h, z12.h, z31.h
+; SVE-NEXT:    zip1 z12.d, z3.d, z2.d
+; SVE-NEXT:    zip1 z2.s, z7.s, z6.s
+; SVE-NEXT:    mov z6.h, z28.h[4]
+; SVE-NEXT:    mov z7.h, z28.h[2]
+; SVE-NEXT:    zip1 z3.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z4.h, z18.h, z15.h
+; SVE-NEXT:    mov z16.h, z27.h[6]
+; SVE-NEXT:    str z19, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.h, z27.h[4]
+; SVE-NEXT:    mov z19.h, z27.h[2]
+; SVE-NEXT:    mov z25.h, z9.h[2]
+; SVE-NEXT:    mov z31.h, z14.h[6]
 ; SVE-NEXT:    mov z15.h, z14.h[4]
 ; SVE-NEXT:    mov z0.h, z14.h[2]
-; SVE-NEXT:    zip1 z1.s, z1.s, z2.s
-; SVE-NEXT:    zip1 z2.h, z6.h, z5.h
-; SVE-NEXT:    zip1 z5.h, z30.h, z7.h
-; SVE-NEXT:    zip1 z6.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z7.h, z28.h, z18.h
-; SVE-NEXT:    zip1 z16.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z17.h, z11.h, z25.h
-; SVE-NEXT:    zip1 z18.h, z15.h, z8.h
+; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
+; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
+; SVE-NEXT:    zip1 z6.h, z28.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z16.h, z27.h, z19.h
+; SVE-NEXT:    zip1 z17.h, z24.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z9.h, z25.h
+; SVE-NEXT:    zip1 z20.h, z15.h, z31.h
 ; SVE-NEXT:    zip1 z0.h, z14.h, z0.h
-; SVE-NEXT:    mov z19.h, z31.h[6]
-; SVE-NEXT:    mov z20.h, z31.h[4]
-; SVE-NEXT:    mov z25.h, z31.h[2]
-; SVE-NEXT:    zip1 z14.d, z4.d, z22.d
-; SVE-NEXT:    zip1 z15.d, z1.d, z3.d
-; SVE-NEXT:    zip1 z1.s, z5.s, z2.s
-; SVE-NEXT:    zip1 z2.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z3.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z18.s
-; SVE-NEXT:    mov z7.h, z29.h[6]
-; SVE-NEXT:    str z14, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z5.h, z31.h, z25.h
-; SVE-NEXT:    mov z16.h, z29.h[4]
-; SVE-NEXT:    mov z17.h, z29.h[2]
-; SVE-NEXT:    mov z18.h, z13.h[6]
-; SVE-NEXT:    mov z19.h, z13.h[4]
-; SVE-NEXT:    mov z20.h, z13.h[2]
-; SVE-NEXT:    mov z22.h, z21.h[6]
-; SVE-NEXT:    mov z25.h, z21.h[4]
-; SVE-NEXT:    mov z28.h, z21.h[2]
-; SVE-NEXT:    mov z6.h, z9.h[7]
-; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
-; SVE-NEXT:    zip1 z16.h, z29.h, z17.h
-; SVE-NEXT:    mov z31.h, z9.h[5]
-; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z13.h, z20.h
-; SVE-NEXT:    mov z8.h, z9.h[3]
-; SVE-NEXT:    zip1 z19.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z20.h, z21.h, z28.h
-; SVE-NEXT:    mov z11.h, z9.h[1]
-; SVE-NEXT:    zip1 z27.d, z2.d, z1.d
-; SVE-NEXT:    ldr z2, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z30.d, z0.d, z3.d
-; SVE-NEXT:    zip1 z0.s, z5.s, z4.s
-; SVE-NEXT:    zip1 z1.s, z16.s, z7.s
-; SVE-NEXT:    zip1 z4.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z5.s, z20.s, z19.s
-; SVE-NEXT:    zip1 z6.h, z31.h, z6.h
-; SVE-NEXT:    zip1 z21.h, z11.h, z8.h
-; SVE-NEXT:    mov z7.h, z15.h[7]
-; SVE-NEXT:    mov z16.h, z15.h[5]
-; SVE-NEXT:    mov z17.h, z15.h[3]
-; SVE-NEXT:    mov z18.h, z15.h[1]
-; SVE-NEXT:    mov z19.h, z27.h[7]
-; SVE-NEXT:    mov z20.h, z27.h[5]
-; SVE-NEXT:    mov z22.h, z27.h[3]
-; SVE-NEXT:    mov z25.h, z27.h[1]
-; SVE-NEXT:    mov z28.h, z30.h[7]
-; SVE-NEXT:    mov z29.h, z30.h[5]
-; SVE-NEXT:    zip1 z23.d, z1.d, z0.d
-; SVE-NEXT:    ldr z0, [sp, #19, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z1, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z31.h, z30.h[3]
-; SVE-NEXT:    mov z8.h, z30.h[1]
-; SVE-NEXT:    zip1 z24.d, z5.d, z4.d
-; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
-; SVE-NEXT:    zip1 z16.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z4.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z5.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z17.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z18.h, z8.h, z31.h
-; SVE-NEXT:    mov z19.h, z23.h[7]
-; SVE-NEXT:    mov z20.h, z23.h[5]
-; SVE-NEXT:    mov z22.h, z23.h[3]
-; SVE-NEXT:    mov z25.h, z23.h[1]
-; SVE-NEXT:    mov z31.h, z24.h[3]
-; SVE-NEXT:    mov z8.h, z24.h[1]
-; SVE-NEXT:    mov z28.h, z24.h[7]
-; SVE-NEXT:    mov z29.h, z24.h[5]
-; SVE-NEXT:    zip1 z6.s, z21.s, z6.s
-; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z4.s
-; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z17.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z18.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z20.h, z8.h, z31.h
-; SVE-NEXT:    mov z4.h, z2.h[3]
-; SVE-NEXT:    mov z25.h, z0.h[2]
-; SVE-NEXT:    mov z8.h, z2.h[1]
-; SVE-NEXT:    ldr z2, [sp, #21, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.h, z29.h, z28.h
-; SVE-NEXT:    mov z21.h, z0.h[6]
-; SVE-NEXT:    mov z22.h, z0.h[4]
-; SVE-NEXT:    mov z28.h, z1.h[6]
-; SVE-NEXT:    mov z29.h, z1.h[4]
-; SVE-NEXT:    mov z31.h, z1.h[2]
-; SVE-NEXT:    mov z11.h, z14.h[7]
-; SVE-NEXT:    mov z13.h, z14.h[5]
-; SVE-NEXT:    zip1 z25.h, z0.h, z25.h
-; SVE-NEXT:    zip1 z0.h, z8.h, z4.h
-; SVE-NEXT:    zip1 z8.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z21.h, z22.h, z21.h
-; SVE-NEXT:    mov z22.h, z14.h[3]
-; SVE-NEXT:    mov z14.h, z14.h[1]
-; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z29.h, z1.h, z31.h
-; SVE-NEXT:    str z0, [sp, #19, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z1, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.h, z13.h, z11.h
-; SVE-NEXT:    zip1 z31.s, z18.s, z17.s
-; SVE-NEXT:    mov z17.h, z8.h[7]
-; SVE-NEXT:    mov z18.h, z8.h[5]
-; SVE-NEXT:    zip1 z6.s, z20.s, z19.s
-; SVE-NEXT:    mov z19.h, z8.h[3]
-; SVE-NEXT:    mov z20.h, z8.h[1]
-; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z14.h, z22.h
-; SVE-NEXT:    zip1 z14.d, z16.d, z5.d
-; SVE-NEXT:    zip1 z3.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z7.s, z25.s, z21.s
-; SVE-NEXT:    zip1 z16.s, z29.s, z28.s
-; SVE-NEXT:    mov z25.h, z1.h[6]
-; SVE-NEXT:    mov z28.h, z1.h[4]
-; SVE-NEXT:    mov z29.h, z1.h[2]
-; SVE-NEXT:    str z0, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z21.h, z14.h[7]
-; SVE-NEXT:    mov z22.h, z14.h[5]
-; SVE-NEXT:    str z3, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z5.h, z2.h[2]
-; SVE-NEXT:    zip1 z3.h, z20.h, z19.h
-; SVE-NEXT:    mov z11.h, z2.h[6]
-; SVE-NEXT:    mov z0.h, z2.h[4]
-; SVE-NEXT:    zip1 z4.d, z6.d, z31.d
-; SVE-NEXT:    zip1 z13.d, z16.d, z7.d
-; SVE-NEXT:    zip1 z6.h, z28.h, z25.h
-; SVE-NEXT:    zip1 z7.h, z1.h, z29.h
-; SVE-NEXT:    str z3, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z16.h, z2.h, z5.h
-; SVE-NEXT:    ldr z2, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z4, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z28.h, z14.h[3]
-; SVE-NEXT:    mov z29.h, z14.h[1]
-; SVE-NEXT:    zip1 z1.h, z0.h, z11.h
-; SVE-NEXT:    mov z11.h, z4.h[7]
-; SVE-NEXT:    str z3, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.h, z4.h[5]
-; SVE-NEXT:    ldr z4, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z0.h, z2.h[2]
-; SVE-NEXT:    mov z20.h, z13.h[7]
-; SVE-NEXT:    mov z21.h, z13.h[5]
-; SVE-NEXT:    zip1 z3.h, z29.h, z28.h
-; SVE-NEXT:    mov z22.h, z2.h[6]
-; SVE-NEXT:    mov z25.h, z2.h[4]
-; SVE-NEXT:    mov z5.h, z26.h[6]
-; SVE-NEXT:    mov z17.h, z26.h[4]
-; SVE-NEXT:    mov z18.h, z26.h[2]
-; SVE-NEXT:    zip1 z0.h, z2.h, z0.h
-; SVE-NEXT:    ldr z2, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z7.s, z7.s, z6.s
-; SVE-NEXT:    str z3, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.h, z19.h, z11.h
-; SVE-NEXT:    zip1 z6.s, z16.s, z1.s
-; SVE-NEXT:    zip1 z1.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z5.h, z17.h, z5.h
-; SVE-NEXT:    zip1 z16.h, z26.h, z18.h
-; SVE-NEXT:    mov z17.h, z2.h[6]
-; SVE-NEXT:    mov z18.h, z2.h[4]
-; SVE-NEXT:    mov z19.h, z2.h[2]
-; SVE-NEXT:    str z3, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z3.h, z21.h, z20.h
-; SVE-NEXT:    mov z20.h, z12.h[6]
-; SVE-NEXT:    mov z21.h, z12.h[4]
-; SVE-NEXT:    mov z22.h, z12.h[2]
-; SVE-NEXT:    zip1 z26.s, z0.s, z1.s
-; SVE-NEXT:    mov z1.h, z10.h[6]
-; SVE-NEXT:    mov z25.h, z10.h[4]
-; SVE-NEXT:    zip1 z5.s, z16.s, z5.s
-; SVE-NEXT:    str z3, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z16.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z17.h, z2.h, z19.h
-; SVE-NEXT:    zip1 z18.h, z21.h, z20.h
-; SVE-NEXT:    mov z20.h, z10.h[2]
-; SVE-NEXT:    zip1 z19.h, z12.h, z22.h
-; SVE-NEXT:    zip1 z3.h, z25.h, z1.h
-; SVE-NEXT:    mov z1.h, z4.h[2]
-; SVE-NEXT:    mov z0.h, z9.h[4]
-; SVE-NEXT:    zip1 z29.s, z17.s, z16.s
-; SVE-NEXT:    mov z16.h, z15.h[6]
-; SVE-NEXT:    mov z17.h, z15.h[4]
-; SVE-NEXT:    zip1 z20.h, z10.h, z20.h
-; SVE-NEXT:    mov z10.h, z9.h[6]
-; SVE-NEXT:    mov z21.h, z13.h[3]
-; SVE-NEXT:    mov z22.h, z13.h[1]
-; SVE-NEXT:    mov z12.h, z4.h[6]
-; SVE-NEXT:    mov z2.h, z4.h[4]
-; SVE-NEXT:    zip1 z31.d, z6.d, z7.d
-; SVE-NEXT:    zip1 z26.d, z5.d, z26.d
-; SVE-NEXT:    zip1 z5.h, z4.h, z1.h
-; SVE-NEXT:    zip1 z6.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z3.s, z20.s, z3.s
-; SVE-NEXT:    zip1 z28.h, z0.h, z10.h
-; SVE-NEXT:    mov z7.h, z9.h[2]
-; SVE-NEXT:    mov z18.h, z15.h[2]
-; SVE-NEXT:    mov z1.h, z23.h[6]
-; SVE-NEXT:    mov z0.h, z23.h[4]
+; SVE-NEXT:    mov z24.h, z8.h[6]
+; SVE-NEXT:    mov z25.h, z8.h[4]
+; SVE-NEXT:    mov z27.h, z8.h[2]
+; SVE-NEXT:    zip1 z1.d, z1.d, z21.d
+; SVE-NEXT:    zip1 z28.d, z3.d, z2.d
+; SVE-NEXT:    zip1 z2.s, z16.s, z7.s
+; SVE-NEXT:    zip1 z3.s, z19.s, z17.s
+; SVE-NEXT:    mov z16.h, z29.h[6]
+; SVE-NEXT:    zip1 z0.s, z0.s, z20.s
+; SVE-NEXT:    mov z17.h, z29.h[4]
+; SVE-NEXT:    mov z19.h, z29.h[2]
+; SVE-NEXT:    str z1, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z5.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z6.h, z8.h, z27.h
+; SVE-NEXT:    mov z20.h, z13.h[6]
+; SVE-NEXT:    mov z21.h, z13.h[4]
+; SVE-NEXT:    mov z24.h, z13.h[2]
+; SVE-NEXT:    mov z25.h, z26.h[6]
+; SVE-NEXT:    mov z27.h, z26.h[4]
+; SVE-NEXT:    mov z31.h, z26.h[2]
 ; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
-; SVE-NEXT:    mov z17.h, z23.h[2]
-; SVE-NEXT:    zip1 z21.h, z22.h, z21.h
-; SVE-NEXT:    zip1 z25.h, z2.h, z12.h
-; SVE-NEXT:    mov z19.h, z27.h[6]
-; SVE-NEXT:    mov z20.h, z27.h[4]
-; SVE-NEXT:    mov z22.h, z27.h[2]
-; SVE-NEXT:    mov z10.h, z30.h[6]
-; SVE-NEXT:    mov z12.h, z30.h[4]
-; SVE-NEXT:    mov z2.h, z30.h[2]
-; SVE-NEXT:    zip1 z7.h, z9.h, z7.h
-; SVE-NEXT:    str z21, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z18.h, z15.h, z18.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z1.h, z23.h, z17.h
-; SVE-NEXT:    mov z17.h, z24.h[6]
-; SVE-NEXT:    mov z23.h, z24.h[4]
-; SVE-NEXT:    zip1 z9.d, z3.d, z6.d
-; SVE-NEXT:    mov z3.h, z24.h[2]
-; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z20.h, z27.h, z22.h
-; SVE-NEXT:    zip1 z22.h, z12.h, z10.h
-; SVE-NEXT:    zip1 z2.h, z30.h, z2.h
-; SVE-NEXT:    zip1 z5.s, z5.s, z25.s
-; SVE-NEXT:    zip1 z6.s, z7.s, z28.s
-; SVE-NEXT:    zip1 z7.s, z18.s, z16.s
-; SVE-NEXT:    zip1 z12.s, z1.s, z0.s
-; SVE-NEXT:    zip1 z0.h, z23.h, z17.h
-; SVE-NEXT:    zip1 z3.h, z24.h, z3.h
-; SVE-NEXT:    mov z17.h, z31.h[7]
-; SVE-NEXT:    mov z18.h, z31.h[5]
-; SVE-NEXT:    zip1 z16.s, z20.s, z19.s
-; SVE-NEXT:    zip1 z2.s, z2.s, z22.s
-; SVE-NEXT:    mov z19.h, z26.h[7]
-; SVE-NEXT:    mov z20.h, z26.h[5]
-; SVE-NEXT:    zip1 z30.s, z3.s, z0.s
-; SVE-NEXT:    zip1 z23.d, z5.d, z29.d
-; SVE-NEXT:    mov z27.h, z9.h[7]
-; SVE-NEXT:    zip1 z1.h, z18.h, z17.h
-; SVE-NEXT:    mov z28.h, z9.h[5]
-; SVE-NEXT:    mov z0.h, z9.h[3]
-; SVE-NEXT:    mov z10.h, z9.h[1]
-; SVE-NEXT:    zip1 z15.d, z7.d, z6.d
-; SVE-NEXT:    mov z22.h, z26.h[3]
-; SVE-NEXT:    zip1 z21.d, z30.d, z12.d
-; SVE-NEXT:    mov z7.h, z23.h[5]
-; SVE-NEXT:    mov z25.h, z26.h[1]
-; SVE-NEXT:    str z1, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z19.d, z2.d, z16.d
-; SVE-NEXT:    mov z2.h, z23.h[7]
-; SVE-NEXT:    zip1 z5.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z6.h, z10.h, z0.h
-; SVE-NEXT:    mov z16.h, z15.h[7]
-; SVE-NEXT:    mov z17.h, z15.h[5]
-; SVE-NEXT:    mov z18.h, z15.h[3]
-; SVE-NEXT:    str z1, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.h, z29.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
+; SVE-NEXT:    mov z7.h, z12.h[7]
+; SVE-NEXT:    mov z8.h, z12.h[5]
+; SVE-NEXT:    zip1 z20.h, z13.h, z24.h
+; SVE-NEXT:    zip1 z21.h, z27.h, z25.h
+; SVE-NEXT:    mov z9.h, z12.h[3]
+; SVE-NEXT:    zip1 z18.h, z26.h, z31.h
+; SVE-NEXT:    ldr z26, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z14.h, z12.h[1]
+; SVE-NEXT:    zip1 z22.d, z2.d, z1.d
+; SVE-NEXT:    ldr z2, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z23.d, z0.d, z3.d
+; SVE-NEXT:    zip1 z0.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z1.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z5.s, z20.s, z19.s
+; SVE-NEXT:    zip1 z6.s, z18.s, z21.s
+; SVE-NEXT:    zip1 z7.h, z8.h, z7.h
+; SVE-NEXT:    zip1 z24.h, z14.h, z9.h
+; SVE-NEXT:    mov z16.h, z28.h[7]
+; SVE-NEXT:    mov z17.h, z28.h[5]
+; SVE-NEXT:    mov z18.h, z28.h[3]
+; SVE-NEXT:    mov z19.h, z28.h[1]
+; SVE-NEXT:    mov z20.h, z22.h[7]
+; SVE-NEXT:    mov z21.h, z22.h[5]
+; SVE-NEXT:    mov z25.h, z22.h[3]
+; SVE-NEXT:    mov z27.h, z22.h[1]
+; SVE-NEXT:    mov z29.h, z23.h[7]
+; SVE-NEXT:    mov z31.h, z23.h[5]
+; SVE-NEXT:    zip1 z3.d, z1.d, z0.d
+; SVE-NEXT:    ldr z0, [sp, #17, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z1, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z8.h, z23.h[3]
+; SVE-NEXT:    mov z9.h, z23.h[1]
+; SVE-NEXT:    zip1 z4.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z6.h, z27.h, z25.h
+; SVE-NEXT:    zip1 z18.h, z31.h, z29.h
+; SVE-NEXT:    zip1 z19.h, z9.h, z8.h
+; SVE-NEXT:    mov z20.h, z3.h[7]
+; SVE-NEXT:    mov z21.h, z3.h[5]
+; SVE-NEXT:    mov z25.h, z3.h[3]
+; SVE-NEXT:    mov z27.h, z3.h[1]
+; SVE-NEXT:    mov z8.h, z4.h[3]
+; SVE-NEXT:    mov z9.h, z4.h[1]
+; SVE-NEXT:    mov z29.h, z4.h[7]
+; SVE-NEXT:    mov z31.h, z4.h[5]
+; SVE-NEXT:    zip1 z15.s, z24.s, z7.s
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z6.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z17.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z18.h, z27.h, z25.h
+; SVE-NEXT:    zip1 z20.h, z9.h, z8.h
+; SVE-NEXT:    mov z21.h, z2.h[3]
+; SVE-NEXT:    mov z27.h, z0.h[2]
+; SVE-NEXT:    mov z9.h, z2.h[1]
+; SVE-NEXT:    ldr z2, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z19.h, z31.h, z29.h
+; SVE-NEXT:    mov z24.h, z0.h[6]
+; SVE-NEXT:    mov z25.h, z0.h[4]
+; SVE-NEXT:    mov z29.h, z1.h[6]
+; SVE-NEXT:    mov z31.h, z1.h[4]
+; SVE-NEXT:    mov z8.h, z1.h[2]
+; SVE-NEXT:    zip1 z27.h, z0.h, z27.h
+; SVE-NEXT:    mov z13.h, z2.h[7]
+; SVE-NEXT:    mov z14.h, z2.h[5]
+; SVE-NEXT:    zip1 z0.h, z9.h, z21.h
+; SVE-NEXT:    zip1 z15.d, z16.d, z15.d
+; SVE-NEXT:    zip1 z24.h, z25.h, z24.h
+; SVE-NEXT:    mov z25.h, z2.h[3]
+; SVE-NEXT:    mov z7.h, z2.h[1]
+; SVE-NEXT:    ldr z2, [sp, #19, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z29.h, z31.h, z29.h
+; SVE-NEXT:    str z0, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z31.h, z1.h, z8.h
+; SVE-NEXT:    zip1 z0.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z8.s, z18.s, z17.s
+; SVE-NEXT:    mov z17.h, z15.h[7]
+; SVE-NEXT:    mov z18.h, z15.h[5]
+; SVE-NEXT:    zip1 z13.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z6.s, z20.s, z19.s
+; SVE-NEXT:    mov z19.h, z15.h[3]
+; SVE-NEXT:    str z0, [sp, #16, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.h, z7.h, z25.h
+; SVE-NEXT:    ldr z25, [sp, #18, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    mov z20.h, z15.h[1]
-; SVE-NEXT:    mov z30.h, z21.h[7]
-; SVE-NEXT:    mov z12.h, z21.h[5]
-; SVE-NEXT:    zip1 z0.h, z7.h, z2.h
-; SVE-NEXT:    mov z2.h, z21.h[3]
-; SVE-NEXT:    mov z7.h, z21.h[1]
-; SVE-NEXT:    zip1 z1.h, z25.h, z22.h
-; SVE-NEXT:    mov z22.h, z19.h[7]
-; SVE-NEXT:    mov z25.h, z19.h[5]
-; SVE-NEXT:    mov z28.h, z19.h[3]
-; SVE-NEXT:    mov z29.h, z19.h[1]
-; SVE-NEXT:    str z0, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.s, z6.s, z5.s
-; SVE-NEXT:    zip1 z5.h, z17.h, z16.h
-; SVE-NEXT:    str z1, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z1, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.h, z20.h, z18.h
-; SVE-NEXT:    ldr z18, [sp, #23, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z20.h, z12.h, z30.h
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z14.s, z27.s, z24.s
+; SVE-NEXT:    ldr z27, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.s, z31.s, z29.s
+; SVE-NEXT:    mov z21.h, z13.h[7]
+; SVE-NEXT:    str z0, [sp, #15, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z24.h, z13.h[5]
+; SVE-NEXT:    mov z9.h, z2.h[6]
+; SVE-NEXT:    str z17, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z29.h, z2.h[4]
+; SVE-NEXT:    mov z5.h, z2.h[2]
+; SVE-NEXT:    mov z1.h, z25.h[2]
+; SVE-NEXT:    zip1 z17.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z8.d, z6.d, z8.d
+; SVE-NEXT:    mov z7.h, z25.h[6]
+; SVE-NEXT:    mov z0.h, z25.h[4]
+; SVE-NEXT:    zip1 z6.h, z24.h, z21.h
+; SVE-NEXT:    zip1 z14.d, z16.d, z14.d
+; SVE-NEXT:    zip1 z20.h, z29.h, z9.h
+; SVE-NEXT:    zip1 z18.h, z2.h, z5.h
+; SVE-NEXT:    str z17, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.h, z25.h, z1.h
+; SVE-NEXT:    mov z25.h, z13.h[3]
+; SVE-NEXT:    str z6, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z9.h, z13.h[1]
+; SVE-NEXT:    mov z17.h, z8.h[7]
+; SVE-NEXT:    mov z19.h, z8.h[5]
+; SVE-NEXT:    mov z1.h, z27.h[2]
+; SVE-NEXT:    zip1 z6.h, z0.h, z7.h
+; SVE-NEXT:    mov z21.h, z14.h[7]
+; SVE-NEXT:    mov z24.h, z14.h[5]
+; SVE-NEXT:    mov z29.h, z27.h[6]
+; SVE-NEXT:    mov z0.h, z27.h[4]
+; SVE-NEXT:    mov z2.h, z26.h[6]
+; SVE-NEXT:    mov z7.h, z26.h[4]
+; SVE-NEXT:    mov z16.h, z26.h[2]
+; SVE-NEXT:    zip1 z25.h, z9.h, z25.h
+; SVE-NEXT:    zip1 z17.h, z19.h, z17.h
+; SVE-NEXT:    zip1 z1.h, z27.h, z1.h
+; SVE-NEXT:    ldr z27, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z19.s, z5.s, z6.s
+; SVE-NEXT:    zip1 z0.h, z0.h, z29.h
 ; SVE-NEXT:    zip1 z2.h, z7.h, z2.h
-; SVE-NEXT:    str z0, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z16.h, z25.h, z22.h
-; SVE-NEXT:    zip1 z17.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z0.s, z6.s, z5.s
-; SVE-NEXT:    mov z5.h, z1.h[6]
-; SVE-NEXT:    mov z6.h, z1.h[4]
-; SVE-NEXT:    mov z7.h, z18.h[6]
-; SVE-NEXT:    mov z22.h, z18.h[4]
-; SVE-NEXT:    zip1 z2.s, z2.s, z20.s
-; SVE-NEXT:    zip1 z3.s, z17.s, z16.s
-; SVE-NEXT:    ldr z17, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z25.h, z1.h[2]
-; SVE-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z0, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z16.h, z6.h, z5.h
-; SVE-NEXT:    str z2, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z22.h, z7.h
-; SVE-NEXT:    mov z30.h, z18.h[2]
-; SVE-NEXT:    str z3, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z3, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.h, z1.h, z25.h
-; SVE-NEXT:    mov z28.h, z0.h[6]
-; SVE-NEXT:    mov z29.h, z0.h[4]
-; SVE-NEXT:    str z2, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.h, z0.h[2]
-; SVE-NEXT:    zip1 z18.h, z18.h, z30.h
-; SVE-NEXT:    mov z7.h, z3.h[6]
-; SVE-NEXT:    mov z20.h, z3.h[4]
-; SVE-NEXT:    mov z22.h, z3.h[2]
-; SVE-NEXT:    mov z1.d, z3.d
-; SVE-NEXT:    mov z3.h, z17.h[6]
-; SVE-NEXT:    zip1 z25.h, z29.h, z28.h
-; SVE-NEXT:    str z18, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.h, z0.h, z2.h
-; SVE-NEXT:    mov z2.h, z17.h[4]
-; SVE-NEXT:    mov z28.h, z8.h[6]
-; SVE-NEXT:    mov z29.h, z8.h[4]
-; SVE-NEXT:    zip1 z7.h, z20.h, z7.h
-; SVE-NEXT:    mov z20.h, z8.h[2]
-; SVE-NEXT:    zip1 z22.h, z1.h, z22.h
-; SVE-NEXT:    mov z1.h, z14.h[6]
-; SVE-NEXT:    zip1 z2.h, z2.h, z3.h
-; SVE-NEXT:    mov z0.h, z14.h[4]
-; SVE-NEXT:    mov z30.h, z14.h[2]
-; SVE-NEXT:    zip1 z29.h, z29.h, z28.h
-; SVE-NEXT:    mov z28.h, z17.h[2]
-; SVE-NEXT:    zip1 z12.s, z5.s, z25.s
-; SVE-NEXT:    zip1 z4.h, z8.h, z20.h
-; SVE-NEXT:    ldr z20, [sp, #7, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z10.s, z22.s, z7.s
-; SVE-NEXT:    str z2, [sp, #23, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.s, z6.s, z16.s
-; SVE-NEXT:    mov z6.h, z13.h[6]
-; SVE-NEXT:    mov z7.h, z13.h[4]
-; SVE-NEXT:    zip1 z11.h, z17.h, z28.h
-; SVE-NEXT:    mov z22.h, z13.h[2]
-; SVE-NEXT:    zip1 z8.s, z4.s, z29.s
-; SVE-NEXT:    mov z17.h, z20.h[6]
-; SVE-NEXT:    mov z16.h, z20.h[4]
-; SVE-NEXT:    str z2, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z25.h, z31.h[6]
-; SVE-NEXT:    mov z29.h, z31.h[4]
-; SVE-NEXT:    mov z4.h, z26.h[2]
-; SVE-NEXT:    zip1 z27.h, z7.h, z6.h
-; SVE-NEXT:    mov z7.h, z19.h[2]
-; SVE-NEXT:    zip1 z28.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z14.h, z14.h, z30.h
-; SVE-NEXT:    mov z30.h, z26.h[6]
-; SVE-NEXT:    mov z5.h, z26.h[4]
-; SVE-NEXT:    mov z3.h, z9.h[6]
-; SVE-NEXT:    mov z2.h, z9.h[4]
-; SVE-NEXT:    mov z1.h, z19.h[6]
-; SVE-NEXT:    mov z0.h, z19.h[4]
-; SVE-NEXT:    zip1 z24.h, z16.h, z17.h
-; SVE-NEXT:    zip1 z18.h, z13.h, z22.h
-; SVE-NEXT:    zip1 z22.h, z29.h, z25.h
-; SVE-NEXT:    zip1 z16.h, z26.h, z4.h
-; SVE-NEXT:    zip1 z4.h, z19.h, z7.h
-; SVE-NEXT:    mov z19.h, z21.h[6]
-; SVE-NEXT:    mov z25.h, z21.h[4]
-; SVE-NEXT:    mov z26.h, z21.h[2]
-; SVE-NEXT:    zip1 z17.h, z5.h, z30.h
-; SVE-NEXT:    zip1 z6.h, z2.h, z3.h
-; SVE-NEXT:    zip1 z5.h, z0.h, z1.h
-; SVE-NEXT:    mov z3.h, z20.h[2]
-; SVE-NEXT:    mov z7.h, z9.h[2]
-; SVE-NEXT:    mov z29.h, z15.h[6]
-; SVE-NEXT:    mov z30.h, z15.h[4]
-; SVE-NEXT:    mov z13.h, z15.h[2]
-; SVE-NEXT:    mov z1.h, z23.h[6]
-; SVE-NEXT:    mov z0.h, z23.h[4]
-; SVE-NEXT:    zip1 z19.h, z25.h, z19.h
-; SVE-NEXT:    zip1 z21.h, z21.h, z26.h
-; SVE-NEXT:    mov z2.h, z23.h[2]
-; SVE-NEXT:    mov z25.h, z31.h[2]
-; SVE-NEXT:    zip1 z7.h, z9.h, z7.h
-; SVE-NEXT:    zip1 z26.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z29.h, z15.h, z13.h
+; SVE-NEXT:    mov z29.h, z30.h[4]
+; SVE-NEXT:    str z25, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z25.s, z18.s, z20.s
+; SVE-NEXT:    zip1 z6.h, z26.h, z16.h
+; SVE-NEXT:    str z17, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.h, z24.h, z21.h
+; SVE-NEXT:    mov z7.h, z27.h[6]
+; SVE-NEXT:    mov z16.h, z27.h[4]
+; SVE-NEXT:    mov z18.h, z27.h[2]
+; SVE-NEXT:    mov z20.h, z11.h[6]
+; SVE-NEXT:    mov z21.h, z11.h[4]
+; SVE-NEXT:    mov z24.h, z11.h[2]
+; SVE-NEXT:    mov z26.h, z10.h[4]
+; SVE-NEXT:    str z17, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.s, z1.s, z0.s
+; SVE-NEXT:    mov z1.h, z10.h[6]
+; SVE-NEXT:    zip1 z5.s, z6.s, z2.s
+; SVE-NEXT:    zip1 z6.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z27.h, z18.h
+; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z18.h, z11.h, z24.h
+; SVE-NEXT:    mov z20.h, z10.h[2]
+; SVE-NEXT:    mov z21.h, z14.h[3]
+; SVE-NEXT:    mov z24.h, z14.h[1]
+; SVE-NEXT:    zip1 z2.h, z26.h, z1.h
+; SVE-NEXT:    mov z0.h, z30.h[2]
+; SVE-NEXT:    mov z1.h, z12.h[6]
+; SVE-NEXT:    mov z26.h, z12.h[4]
+; SVE-NEXT:    zip1 z10.h, z10.h, z20.h
+; SVE-NEXT:    zip1 z27.s, z7.s, z6.s
+; SVE-NEXT:    zip1 z7.s, z18.s, z16.s
+; SVE-NEXT:    zip1 z20.h, z24.h, z21.h
+; SVE-NEXT:    zip1 z24.d, z19.d, z25.d
+; SVE-NEXT:    zip1 z19.d, z5.d, z17.d
+; SVE-NEXT:    mov z17.h, z28.h[6]
+; SVE-NEXT:    mov z18.h, z28.h[4]
+; SVE-NEXT:    mov z11.h, z30.h[6]
+; SVE-NEXT:    zip1 z5.h, z30.h, z0.h
+; SVE-NEXT:    zip1 z2.s, z10.s, z2.s
+; SVE-NEXT:    zip1 z6.h, z26.h, z1.h
+; SVE-NEXT:    str z20, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z25.h, z22.h[6]
+; SVE-NEXT:    mov z26.h, z22.h[4]
+; SVE-NEXT:    mov z30.h, z23.h[6]
+; SVE-NEXT:    mov z10.h, z23.h[4]
+; SVE-NEXT:    mov z1.h, z3.h[6]
+; SVE-NEXT:    mov z0.h, z3.h[4]
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    mov z18.h, z3.h[2]
+; SVE-NEXT:    zip1 z20.h, z29.h, z11.h
+; SVE-NEXT:    mov z16.h, z12.h[2]
+; SVE-NEXT:    mov z21.h, z28.h[2]
+; SVE-NEXT:    mov z29.h, z22.h[2]
+; SVE-NEXT:    mov z11.h, z23.h[2]
+; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z26.h, z10.h, z30.h
 ; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z1.h, z20.h, z3.h
-; SVE-NEXT:    zip1 z3.s, z4.s, z5.s
-; SVE-NEXT:    zip1 z4.s, z21.s, z19.s
-; SVE-NEXT:    zip1 z2.h, z23.h, z2.h
-; SVE-NEXT:    zip1 z5.h, z31.h, z25.h
-; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z7.s, z29.s, z26.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z17.s
-; SVE-NEXT:    ldr z17, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.s, z14.s, z28.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z24.s
-; SVE-NEXT:    zip1 z3.d, z4.d, z3.d
-; SVE-NEXT:    ldr z4, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z2.s, z0.s
-; SVE-NEXT:    zip1 z2.s, z18.s, z27.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z22.s
-; SVE-NEXT:    zip1 z6.d, z7.d, z6.d
-; SVE-NEXT:    ldr z7, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z18.d, z8.d, z10.d
-; SVE-NEXT:    zip1 z1.d, z1.d, z19.d
-; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
-; SVE-NEXT:    ldr z17, [sp, #23, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z16.d
-; SVE-NEXT:    stp q3, q6, [x1]
-; SVE-NEXT:    zip1 z2.d, z5.d, z2.d
-; SVE-NEXT:    mov z3.h, z23.h[3]
-; SVE-NEXT:    stp q1, q18, [x1, #64]
-; SVE-NEXT:    ldr z18, [sp, #27, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z5.h, z23.h[1]
-; SVE-NEXT:    zip1 z17.s, z11.s, z17.s
-; SVE-NEXT:    mov z6.h, z31.h[1]
-; SVE-NEXT:    zip1 z7.d, z12.d, z7.d
-; SVE-NEXT:    stp q0, q2, [x1, #32]
-; SVE-NEXT:    mov z0.h, z31.h[3]
-; SVE-NEXT:    mov z2.h, z20.h[3]
-; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z1.h, z3.h, z18.h
+; SVE-NEXT:    mov z3.h, z4.h[6]
+; SVE-NEXT:    mov z18.h, z4.h[4]
+; SVE-NEXT:    zip1 z30.d, z2.d, z7.d
+; SVE-NEXT:    mov z2.h, z4.h[2]
+; SVE-NEXT:    zip1 z16.h, z12.h, z16.h
+; SVE-NEXT:    zip1 z21.h, z28.h, z21.h
+; SVE-NEXT:    zip1 z22.h, z22.h, z29.h
+; SVE-NEXT:    zip1 z23.h, z23.h, z11.h
+; SVE-NEXT:    zip1 z1.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z0.h, z18.h, z3.h
+; SVE-NEXT:    mov z3.h, z24.h[7]
+; SVE-NEXT:    mov z7.h, z19.h[7]
+; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
+; SVE-NEXT:    mov z4.h, z24.h[5]
+; SVE-NEXT:    mov z18.h, z19.h[5]
+; SVE-NEXT:    zip1 z5.s, z5.s, z20.s
+; SVE-NEXT:    zip1 z10.s, z16.s, z6.s
+; SVE-NEXT:    zip1 z6.s, z21.s, z17.s
+; SVE-NEXT:    zip1 z20.s, z22.s, z25.s
+; SVE-NEXT:    zip1 z21.s, z23.s, z26.s
+; SVE-NEXT:    mov z22.h, z19.h[3]
+; SVE-NEXT:    mov z23.h, z19.h[1]
+; SVE-NEXT:    zip1 z28.s, z2.s, z0.s
+; SVE-NEXT:    zip1 z2.h, z4.h, z3.h
+; SVE-NEXT:    zip1 z3.h, z18.h, z7.h
+; SVE-NEXT:    ldr z7, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z0.h, z30.h[3]
+; SVE-NEXT:    mov z29.h, z30.h[1]
+; SVE-NEXT:    zip1 z17.d, z5.d, z27.d
+; SVE-NEXT:    mov z25.h, z30.h[7]
+; SVE-NEXT:    str z2, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.h, z30.h[5]
+; SVE-NEXT:    zip1 z2.d, z6.d, z10.d
+; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z6, [sp, #20, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z5.h, z29.h, z0.h
+; SVE-NEXT:    zip1 z0.d, z21.d, z20.d
+; SVE-NEXT:    mov z18.h, z17.h[5]
+; SVE-NEXT:    zip1 z4.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z1.d, z28.d, z1.d
+; SVE-NEXT:    mov z20.h, z2.h[7]
+; SVE-NEXT:    str z3, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.h, z17.h[7]
+; SVE-NEXT:    mov z21.h, z2.h[5]
+; SVE-NEXT:    mov z22.h, z2.h[3]
+; SVE-NEXT:    mov z23.h, z2.h[1]
+; SVE-NEXT:    mov z25.h, z0.h[7]
+; SVE-NEXT:    mov z26.h, z0.h[5]
+; SVE-NEXT:    mov z27.h, z0.h[3]
+; SVE-NEXT:    mov z28.h, z0.h[1]
+; SVE-NEXT:    zip1 z3.h, z18.h, z3.h
+; SVE-NEXT:    mov z29.h, z1.h[7]
+; SVE-NEXT:    mov z11.h, z1.h[5]
+; SVE-NEXT:    mov z18.h, z1.h[3]
+; SVE-NEXT:    mov z12.h, z1.h[1]
+; SVE-NEXT:    mov z16.h, z30.h[6]
+; SVE-NEXT:    str z3, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.s, z5.s, z4.s
+; SVE-NEXT:    zip1 z4.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z5.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z20.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z21.h, z28.h, z27.h
+; SVE-NEXT:    zip1 z22.h, z11.h, z29.h
+; SVE-NEXT:    zip1 z18.h, z12.h, z18.h
+; SVE-NEXT:    mov z23.h, z7.h[6]
+; SVE-NEXT:    str z3, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z25.h, z7.h[4]
+; SVE-NEXT:    zip1 z3.s, z5.s, z4.s
+; SVE-NEXT:    ldr z4, [sp, #14, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.s, z21.s, z20.s
+; SVE-NEXT:    str z5, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.s, z18.s, z22.s
+; SVE-NEXT:    mov z26.h, z4.h[6]
+; SVE-NEXT:    str z3, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z3, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z27.h, z4.h[4]
+; SVE-NEXT:    mov z28.h, z4.h[2]
+; SVE-NEXT:    str z5, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z5.h, z25.h, z23.h
+; SVE-NEXT:    mov z18.h, z3.h[2]
+; SVE-NEXT:    mov z29.h, z3.h[6]
+; SVE-NEXT:    mov z12.h, z3.h[4]
+; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z26.h, z4.h, z28.h
+; SVE-NEXT:    mov z4.h, z6.h[6]
+; SVE-NEXT:    str z5, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z5, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z28.h, z15.h[6]
+; SVE-NEXT:    zip1 z18.h, z3.h, z18.h
+; SVE-NEXT:    mov z3.h, z6.h[4]
+; SVE-NEXT:    zip1 z27.h, z12.h, z29.h
+; SVE-NEXT:    mov z29.h, z15.h[4]
+; SVE-NEXT:    mov z12.h, z7.h[2]
+; SVE-NEXT:    mov z21.h, z5.h[6]
+; SVE-NEXT:    mov z22.h, z5.h[4]
+; SVE-NEXT:    mov z23.h, z5.h[2]
+; SVE-NEXT:    zip1 z3.h, z3.h, z4.h
+; SVE-NEXT:    zip1 z11.s, z18.s, z27.s
+; SVE-NEXT:    mov z27.h, z14.h[4]
+; SVE-NEXT:    zip1 z29.h, z29.h, z28.h
+; SVE-NEXT:    mov z28.h, z6.h[2]
+; SVE-NEXT:    zip1 z7.h, z7.h, z12.h
+; SVE-NEXT:    zip1 z22.h, z22.h, z21.h
+; SVE-NEXT:    mov z21.h, z15.h[2]
+; SVE-NEXT:    zip1 z5.h, z5.h, z23.h
+; SVE-NEXT:    str z3, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z23.h, z13.h[4]
+; SVE-NEXT:    zip1 z3.s, z26.s, z25.s
+; SVE-NEXT:    str z7, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z25.h, z8.h[4]
+; SVE-NEXT:    mov z26.h, z14.h[6]
+; SVE-NEXT:    zip1 z15.h, z15.h, z21.h
+; SVE-NEXT:    mov z21.h, z13.h[6]
+; SVE-NEXT:    mov z4.h, z13.h[2]
+; SVE-NEXT:    str z3, [sp, #21, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z10.h, z6.h, z28.h
+; SVE-NEXT:    mov z18.h, z19.h[6]
+; SVE-NEXT:    mov z6.h, z19.h[4]
+; SVE-NEXT:    mov z7.h, z19.h[2]
+; SVE-NEXT:    zip1 z12.s, z5.s, z22.s
+; SVE-NEXT:    zip1 z31.h, z23.h, z21.h
+; SVE-NEXT:    mov z23.h, z8.h[6]
+; SVE-NEXT:    zip1 z9.s, z15.s, z29.s
+; SVE-NEXT:    zip1 z28.h, z13.h, z4.h
+; SVE-NEXT:    mov z29.h, z14.h[2]
+; SVE-NEXT:    mov z13.h, z24.h[6]
+; SVE-NEXT:    mov z15.h, z24.h[4]
+; SVE-NEXT:    mov z5.h, z30.h[4]
+; SVE-NEXT:    mov z4.h, z0.h[6]
+; SVE-NEXT:    zip1 z23.h, z25.h, z23.h
+; SVE-NEXT:    zip1 z25.h, z27.h, z26.h
+; SVE-NEXT:    mov z26.h, z0.h[2]
+; SVE-NEXT:    mov z3.h, z0.h[4]
+; SVE-NEXT:    zip1 z22.h, z6.h, z18.h
+; SVE-NEXT:    zip1 z21.h, z19.h, z7.h
+; SVE-NEXT:    mov z18.h, z1.h[6]
+; SVE-NEXT:    mov z19.h, z1.h[4]
+; SVE-NEXT:    zip1 z27.h, z14.h, z29.h
+; SVE-NEXT:    zip1 z6.h, z0.h, z26.h
+; SVE-NEXT:    mov z26.h, z1.h[2]
+; SVE-NEXT:    zip1 z29.h, z15.h, z13.h
+; SVE-NEXT:    zip1 z20.h, z5.h, z16.h
+; SVE-NEXT:    zip1 z7.h, z3.h, z4.h
+; SVE-NEXT:    mov z5.h, z8.h[2]
+; SVE-NEXT:    mov z16.h, z30.h[2]
+; SVE-NEXT:    mov z13.h, z2.h[6]
+; SVE-NEXT:    mov z14.h, z2.h[4]
+; SVE-NEXT:    mov z15.h, z2.h[2]
+; SVE-NEXT:    mov z3.h, z17.h[6]
+; SVE-NEXT:    mov z0.h, z17.h[4]
+; SVE-NEXT:    zip1 z18.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z26.h
+; SVE-NEXT:    mov z4.h, z17.h[2]
+; SVE-NEXT:    mov z19.h, z24.h[2]
+; SVE-NEXT:    zip1 z16.h, z30.h, z16.h
+; SVE-NEXT:    zip1 z26.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z15.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z3.h
+; SVE-NEXT:    zip1 z3.h, z8.h, z5.h
+; SVE-NEXT:    zip1 z5.s, z6.s, z7.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z18.s
+; SVE-NEXT:    zip1 z4.h, z17.h, z4.h
+; SVE-NEXT:    zip1 z6.h, z24.h, z19.h
+; SVE-NEXT:    ldr z19, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.s, z16.s, z20.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z26.s
+; SVE-NEXT:    zip1 z7.s, z28.s, z31.s
+; SVE-NEXT:    zip1 z3.s, z3.s, z23.s
+; SVE-NEXT:    zip1 z1.d, z1.d, z5.d
+; SVE-NEXT:    ldr z5, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z18.s, z21.s, z22.s
+; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
+; SVE-NEXT:    zip1 z4.s, z27.s, z25.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z29.s
+; SVE-NEXT:    zip1 z2.d, z2.d, z16.d
+; SVE-NEXT:    ldr z16, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z20.d, z9.d, z12.d
+; SVE-NEXT:    zip1 z5.s, z19.s, z5.s
+; SVE-NEXT:    ldr z19, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z3.d, z7.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z18.d
+; SVE-NEXT:    ldr z18, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.d, z6.d, z4.d
+; SVE-NEXT:    stp q1, q2, [x1]
+; SVE-NEXT:    mov z1.h, z17.h[3]
+; SVE-NEXT:    mov z2.h, z17.h[1]
+; SVE-NEXT:    stp q3, q20, [x1, #64]
+; SVE-NEXT:    ldr z3, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #17, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q0, q4, [x1, #32]
+; SVE-NEXT:    zip1 z19.s, z10.s, z19.s
+; SVE-NEXT:    mov z0.h, z24.h[3]
+; SVE-NEXT:    mov z6.h, z24.h[1]
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z16.d, z11.d, z16.d
+; SVE-NEXT:    mov z4.h, z8.h[3]
+; SVE-NEXT:    mov z7.h, z8.h[1]
+; SVE-NEXT:    zip1 z2.d, z19.d, z5.d
 ; SVE-NEXT:    ldr z5, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z16.h, z20.h[1]
-; SVE-NEXT:    zip1 z1.d, z17.d, z4.d
-; SVE-NEXT:    ldr z4, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z17, [sp, #19, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
 ; SVE-NEXT:    ldr z6, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.h, z16.h, z2.h
-; SVE-NEXT:    ldr z16, [sp, #12, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q7, q1, [x1, #96]
+; SVE-NEXT:    zip1 z4.h, z7.h, z4.h
 ; SVE-NEXT:    ldr z7, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z1, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.d, z5.d, z4.d
+; SVE-NEXT:    stp q16, q2, [x1, #96]
+; SVE-NEXT:    ldr z2, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z16, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z5.d, z3.d
 ; SVE-NEXT:    ldr z5, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
-; SVE-NEXT:    ldr z3, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.s, z1.s, z2.s
+; SVE-NEXT:    ldr z2, [sp, #7, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
-; SVE-NEXT:    ldr z6, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q4, q5, [x1, #128]
-; SVE-NEXT:    ldr z4, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z5, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z6, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q3, q5, [x1, #128]
+; SVE-NEXT:    ldr z3, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z5, [sp, #19, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
-; SVE-NEXT:    ldr z7, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z0.s, z4.s
-; SVE-NEXT:    ldr z4, [sp, #11, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z2.s, z5.s
-; SVE-NEXT:    ldr z5, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z7.s, z3.s
-; SVE-NEXT:    ldr z7, [sp, #20, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z7, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z0.s, z3.s
+; SVE-NEXT:    ldr z3, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z4.s, z5.s
+; SVE-NEXT:    ldr z5, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.s, z7.s, z2.s
+; SVE-NEXT:    ldr z7, [sp, #18, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z1.d, z1.d, z6.d
-; SVE-NEXT:    ldr z6, [sp, #26, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.s, z7.s, z4.s
-; SVE-NEXT:    ldr z7, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z3.d
-; SVE-NEXT:    ldr z3, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z6, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.s, z7.s, z3.s
+; SVE-NEXT:    ldr z7, [sp, #15, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
+; SVE-NEXT:    ldr z2, [sp, #28, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    stp q1, q0, [x1, #160]
 ; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
-; SVE-NEXT:    ldr z7, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.d, z2.d, z4.d
+; SVE-NEXT:    ldr z7, [sp, #13, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z4.d, z3.d
 ; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
-; SVE-NEXT:    ldr z16, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z16, [sp, #23, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
-; SVE-NEXT:    ldr z16, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z16, [sp, #22, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z4.d, z7.d, z5.d
-; SVE-NEXT:    stp q2, q4, [x1, #192]
+; SVE-NEXT:    stp q3, q4, [x1, #192]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    ldr z17, [sp, #29, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z17.s, z3.s
-; SVE-NEXT:    ldr z17, [sp, #28, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #27, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.s, z17.s, z2.s
+; SVE-NEXT:    ldr z17, [sp, #26, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.d, z16.d, z6.d
 ; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z1.d, z17.d, z3.d
+; SVE-NEXT:    zip1 z1.d, z17.d, z2.d
 ; SVE-NEXT:    stp q0, q1, [x1, #224]
 ; SVE-NEXT:    addvl sp, sp, #31
-; SVE-NEXT:    addvl sp, sp, #1
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -11058,198 +12252,184 @@ define void @deinterleave_intrinsic_256_i16(ptr %src, ptr %dst) {
 define void @deinterleave_intrinsic_64_f16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_f16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ldp q1, q0, [x0, #32]
-; NEON-NEXT:    ldp q2, q3, [x0]
-; NEON-NEXT:    uzp2 v4.8h, v0.8h, v0.8h
-; NEON-NEXT:    uzp1 v0.8h, v0.8h, v0.8h
-; NEON-NEXT:    uzp1 v5.8h, v1.8h, v0.8h
-; NEON-NEXT:    uzp1 v6.8h, v3.8h, v0.8h
-; NEON-NEXT:    uzp1 v7.8h, v2.8h, v0.8h
-; NEON-NEXT:    uzp2 v1.8h, v1.8h, v0.8h
-; NEON-NEXT:    uzp2 v3.8h, v3.8h, v0.8h
-; NEON-NEXT:    uzp2 v2.8h, v2.8h, v0.8h
-; NEON-NEXT:    uzp1 v16.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp1 v17.4h, v7.4h, v6.4h
-; NEON-NEXT:    uzp2 v0.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp1 v18.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp1 v19.4h, v2.4h, v3.4h
-; NEON-NEXT:    uzp2 v5.4h, v7.4h, v6.4h
-; NEON-NEXT:    uzp2 v1.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp2 v2.4h, v2.4h, v3.4h
-; NEON-NEXT:    uzp1 v3.4h, v17.4h, v16.4h
-; NEON-NEXT:    uzp2 v16.4h, v17.4h, v16.4h
-; NEON-NEXT:    uzp1 v4.4h, v19.4h, v18.4h
-; NEON-NEXT:    uzp1 v6.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp2 v0.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp1 v7.4h, v2.4h, v1.4h
-; NEON-NEXT:    uzp2 v1.4h, v2.4h, v1.4h
-; NEON-NEXT:    stp d3, d4, [x1]
-; NEON-NEXT:    uzp2 v3.4h, v19.4h, v18.4h
-; NEON-NEXT:    stp d6, d7, [x1, #16]
-; NEON-NEXT:    stp d16, d3, [x1, #32]
-; NEON-NEXT:    stp d0, d1, [x1, #48]
+; NEON-NEXT:    adrp x8, .LCPI32_3
+; NEON-NEXT:    ldp q2, q3, [x0, #32]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI32_3]
+; NEON-NEXT:    adrp x8, .LCPI32_2
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI32_2]
+; NEON-NEXT:    adrp x8, .LCPI32_1
+; NEON-NEXT:    ldp q0, q1, [x0]
+; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI32_1]
+; NEON-NEXT:    adrp x8, .LCPI32_0
+; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI32_0]
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v4.16b
+; NEON-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
+; NEON-NEXT:    stp q4, q5, [x1]
+; NEON-NEXT:    stp q6, q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_f16:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q3, q4, [x0, #32]
-; SVE-NEXT:    ldp q0, q1, [x0]
-; SVE-NEXT:    movprfx z6, z4
-; SVE-NEXT:    ext z6.b, z6.b, z4.b, #8
-; SVE-NEXT:    movprfx z16, z3
-; SVE-NEXT:    ext z16.b, z16.b, z3.b, #8
-; SVE-NEXT:    mov z2.h, z4.h[3]
-; SVE-NEXT:    mov z5.h, z4.h[1]
-; SVE-NEXT:    mov z19.h, z3.h[3]
-; SVE-NEXT:    mov z20.h, z3.h[1]
-; SVE-NEXT:    mov z23.h, z1.h[3]
-; SVE-NEXT:    mov z24.h, z1.h[1]
-; SVE-NEXT:    mov z18.h, z0.h[3]
-; SVE-NEXT:    mov z7.h, z6.h[3]
-; SVE-NEXT:    mov z17.h, z6.h[1]
-; SVE-NEXT:    mov z21.h, z16.h[3]
-; SVE-NEXT:    mov z22.h, z16.h[1]
-; SVE-NEXT:    zip1 z2.h, z5.h, z2.h
-; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    mov z25.h, z0.h[1]
-; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    mov z27.h, z6.h[2]
-; SVE-NEXT:    zip1 z5.h, z17.h, z7.h
-; SVE-NEXT:    movprfx z7, z1
-; SVE-NEXT:    ext z7.b, z7.b, z1.b, #8
-; SVE-NEXT:    movprfx z17, z0
-; SVE-NEXT:    ext z17.b, z17.b, z0.b, #8
-; SVE-NEXT:    zip1 z20.h, z22.h, z21.h
-; SVE-NEXT:    mov z21.h, z4.h[2]
-; SVE-NEXT:    mov z22.h, z3.h[2]
-; SVE-NEXT:    zip1 z6.h, z6.h, z27.h
-; SVE-NEXT:    zip1 z18.h, z25.h, z18.h
-; SVE-NEXT:    zip1 z2.s, z2.s, z5.s
-; SVE-NEXT:    mov z24.h, z7.h[3]
-; SVE-NEXT:    mov z26.h, z7.h[1]
-; SVE-NEXT:    zip1 z5.s, z19.s, z20.s
-; SVE-NEXT:    mov z19.h, z17.h[3]
-; SVE-NEXT:    mov z20.h, z16.h[2]
-; SVE-NEXT:    mov z30.h, z17.h[1]
-; SVE-NEXT:    zip1 z4.h, z4.h, z21.h
-; SVE-NEXT:    zip1 z22.h, z3.h, z22.h
-; SVE-NEXT:    zip1 z24.h, z26.h, z24.h
-; SVE-NEXT:    mov z28.h, z2.h[3]
-; SVE-NEXT:    mov z29.h, z2.h[1]
-; SVE-NEXT:    zip1 z16.h, z16.h, z20.h
-; SVE-NEXT:    mov z21.h, z5.h[3]
-; SVE-NEXT:    mov z27.h, z5.h[1]
-; SVE-NEXT:    zip1 z19.h, z30.h, z19.h
-; SVE-NEXT:    zip1 z4.s, z4.s, z6.s
-; SVE-NEXT:    mov z25.h, z17.h[2]
-; SVE-NEXT:    zip1 z3.s, z23.s, z24.s
-; SVE-NEXT:    zip1 z20.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z6.s, z22.s, z16.s
-; SVE-NEXT:    mov z22.h, z1.h[2]
-; SVE-NEXT:    zip1 z21.h, z27.h, z21.h
-; SVE-NEXT:    zip1 z16.s, z18.s, z19.s
-; SVE-NEXT:    mov z18.h, z7.h[2]
-; SVE-NEXT:    mov z19.h, z0.h[2]
-; SVE-NEXT:    mov z23.h, z4.h[3]
-; SVE-NEXT:    mov z24.h, z4.h[1]
-; SVE-NEXT:    mov z27.h, z3.h[1]
-; SVE-NEXT:    mov z26.h, z6.h[3]
-; SVE-NEXT:    zip1 z1.h, z1.h, z22.h
-; SVE-NEXT:    mov z22.h, z6.h[1]
-; SVE-NEXT:    zip1 z7.h, z7.h, z18.h
-; SVE-NEXT:    mov z18.h, z3.h[3]
-; SVE-NEXT:    zip1 z19.h, z0.h, z19.h
-; SVE-NEXT:    zip1 z25.h, z17.h, z25.h
-; SVE-NEXT:    mov z28.h, z16.h[3]
-; SVE-NEXT:    zip1 z23.h, z24.h, z23.h
-; SVE-NEXT:    mov z24.h, z16.h[1]
-; SVE-NEXT:    zip1 z22.h, z22.h, z26.h
-; SVE-NEXT:    zip1 z0.s, z21.s, z20.s
-; SVE-NEXT:    zip1 z7.s, z1.s, z7.s
-; SVE-NEXT:    mov z20.h, z2.h[2]
-; SVE-NEXT:    zip1 z17.h, z27.h, z18.h
-; SVE-NEXT:    zip1 z18.s, z19.s, z25.s
-; SVE-NEXT:    mov z19.h, z5.h[2]
-; SVE-NEXT:    mov z25.h, z3.h[2]
-; SVE-NEXT:    zip1 z21.h, z24.h, z28.h
-; SVE-NEXT:    zip1 z1.s, z22.s, z23.s
-; SVE-NEXT:    mov z22.h, z4.h[2]
-; SVE-NEXT:    zip1 z20.h, z2.h, z20.h
-; SVE-NEXT:    mov z2.h, z6.h[2]
-; SVE-NEXT:    mov z26.h, z16.h[2]
-; SVE-NEXT:    zip1 z19.h, z5.h, z19.h
-; SVE-NEXT:    mov z5.h, z7.h[2]
-; SVE-NEXT:    mov z24.h, z18.h[2]
-; SVE-NEXT:    mov z23.h, z7.h[3]
-; SVE-NEXT:    zip1 z22.h, z4.h, z22.h
-; SVE-NEXT:    mov z27.h, z7.h[1]
-; SVE-NEXT:    zip1 z6.h, z6.h, z2.h
-; SVE-NEXT:    mov z28.h, z18.h[3]
-; SVE-NEXT:    zip1 z16.h, z16.h, z26.h
-; SVE-NEXT:    zip1 z5.h, z7.h, z5.h
-; SVE-NEXT:    mov z7.h, z18.h[1]
-; SVE-NEXT:    zip1 z18.h, z18.h, z24.h
-; SVE-NEXT:    zip1 z24.h, z3.h, z25.h
-; SVE-NEXT:    zip1 z4.s, z21.s, z17.s
-; SVE-NEXT:    zip1 z21.h, z27.h, z23.h
-; SVE-NEXT:    zip1 z17.s, z6.s, z22.s
-; SVE-NEXT:    mov z2.h, z0.h[3]
-; SVE-NEXT:    mov z3.h, z0.h[1]
-; SVE-NEXT:    zip1 z22.h, z7.h, z28.h
-; SVE-NEXT:    zip1 z18.s, z18.s, z5.s
-; SVE-NEXT:    zip1 z7.s, z19.s, z20.s
-; SVE-NEXT:    zip1 z6.s, z16.s, z24.s
-; SVE-NEXT:    mov z5.h, z1.h[3]
-; SVE-NEXT:    mov z16.h, z17.h[3]
-; SVE-NEXT:    mov z19.h, z17.h[1]
-; SVE-NEXT:    mov z20.h, z17.h[2]
-; SVE-NEXT:    zip1 z21.s, z22.s, z21.s
+; SVE-NEXT:    ldp q1, q0, [x0, #32]
+; SVE-NEXT:    ldp q17, q18, [x0]
+; SVE-NEXT:    movprfx z2, z0
+; SVE-NEXT:    ext z2.b, z2.b, z0.b, #8
+; SVE-NEXT:    movprfx z4, z1
+; SVE-NEXT:    ext z4.b, z4.b, z1.b, #8
+; SVE-NEXT:    mov z3.h, z0.h[3]
+; SVE-NEXT:    mov z5.h, z0.h[1]
+; SVE-NEXT:    mov z16.h, z1.h[3]
+; SVE-NEXT:    mov z19.h, z1.h[1]
 ; SVE-NEXT:    mov z22.h, z18.h[3]
-; SVE-NEXT:    mov z23.h, z18.h[2]
-; SVE-NEXT:    mov z24.h, z18.h[1]
-; SVE-NEXT:    mov z25.h, z7.h[2]
-; SVE-NEXT:    mov z26.h, z6.h[2]
+; SVE-NEXT:    mov z23.h, z17.h[3]
+; SVE-NEXT:    mov z24.h, z17.h[1]
+; SVE-NEXT:    mov z6.h, z2.h[3]
+; SVE-NEXT:    mov z7.h, z2.h[1]
+; SVE-NEXT:    mov z20.h, z4.h[3]
+; SVE-NEXT:    mov z21.h, z4.h[1]
+; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
 ; SVE-NEXT:    zip1 z16.h, z19.h, z16.h
-; SVE-NEXT:    mov z19.h, z0.h[2]
-; SVE-NEXT:    zip1 z17.h, z17.h, z20.h
-; SVE-NEXT:    zip1 z18.h, z18.h, z23.h
-; SVE-NEXT:    mov z23.h, z1.h[2]
-; SVE-NEXT:    mov z20.h, z1.h[1]
+; SVE-NEXT:    mov z26.h, z2.h[2]
+; SVE-NEXT:    mov z27.h, z4.h[2]
+; SVE-NEXT:    zip1 z5.h, z7.h, z6.h
+; SVE-NEXT:    mov z6.h, z18.h[1]
+; SVE-NEXT:    movprfx z7, z18
+; SVE-NEXT:    ext z7.b, z7.b, z18.b, #8
+; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
+; SVE-NEXT:    movprfx z20, z17
+; SVE-NEXT:    ext z20.b, z20.b, z17.b, #8
+; SVE-NEXT:    mov z21.h, z0.h[2]
+; SVE-NEXT:    zip1 z2.h, z2.h, z26.h
+; SVE-NEXT:    zip1 z4.h, z4.h, z27.h
+; SVE-NEXT:    zip1 z3.s, z3.s, z5.s
+; SVE-NEXT:    mov z5.h, z1.h[2]
+; SVE-NEXT:    zip1 z6.h, z6.h, z22.h
+; SVE-NEXT:    mov z22.h, z7.h[3]
+; SVE-NEXT:    mov z25.h, z7.h[1]
+; SVE-NEXT:    zip1 z16.s, z16.s, z19.s
+; SVE-NEXT:    mov z19.h, z20.h[3]
+; SVE-NEXT:    mov z30.h, z20.h[1]
+; SVE-NEXT:    zip1 z0.h, z0.h, z21.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z24.h, z23.h
+; SVE-NEXT:    mov z28.h, z3.h[3]
+; SVE-NEXT:    zip1 z22.h, z25.h, z22.h
+; SVE-NEXT:    mov z21.h, z16.h[3]
+; SVE-NEXT:    mov z26.h, z16.h[1]
+; SVE-NEXT:    zip1 z19.h, z30.h, z19.h
+; SVE-NEXT:    zip1 z0.s, z0.s, z2.s
+; SVE-NEXT:    mov z25.h, z20.h[2]
+; SVE-NEXT:    zip1 z1.s, z1.s, z4.s
+; SVE-NEXT:    mov z4.h, z18.h[2]
+; SVE-NEXT:    mov z29.h, z3.h[1]
+; SVE-NEXT:    zip1 z2.s, z6.s, z22.s
+; SVE-NEXT:    mov z6.h, z7.h[2]
+; SVE-NEXT:    zip1 z21.h, z26.h, z21.h
+; SVE-NEXT:    zip1 z5.s, z5.s, z19.s
+; SVE-NEXT:    mov z19.h, z17.h[2]
+; SVE-NEXT:    mov z22.h, z0.h[3]
+; SVE-NEXT:    mov z24.h, z0.h[1]
+; SVE-NEXT:    mov z26.h, z1.h[3]
+; SVE-NEXT:    zip1 z4.h, z18.h, z4.h
+; SVE-NEXT:    mov z18.h, z1.h[1]
+; SVE-NEXT:    zip1 z6.h, z7.h, z6.h
+; SVE-NEXT:    mov z7.h, z2.h[3]
+; SVE-NEXT:    zip1 z17.h, z17.h, z19.h
+; SVE-NEXT:    mov z19.h, z2.h[1]
+; SVE-NEXT:    zip1 z20.h, z20.h, z25.h
+; SVE-NEXT:    mov z25.h, z5.h[3]
 ; SVE-NEXT:    zip1 z22.h, z24.h, z22.h
-; SVE-NEXT:    zip1 z24.h, z7.h, z25.h
-; SVE-NEXT:    zip1 z25.h, z6.h, z26.h
+; SVE-NEXT:    mov z24.h, z5.h[1]
+; SVE-NEXT:    zip1 z18.h, z18.h, z26.h
+; SVE-NEXT:    zip1 z4.s, z4.s, z6.s
+; SVE-NEXT:    mov z6.h, z3.h[2]
+; SVE-NEXT:    zip1 z7.h, z19.h, z7.h
+; SVE-NEXT:    zip1 z17.s, z17.s, z20.s
+; SVE-NEXT:    mov z19.h, z16.h[2]
+; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z20.h, z24.h, z25.h
+; SVE-NEXT:    mov z25.h, z2.h[2]
+; SVE-NEXT:    zip1 z18.s, z18.s, z22.s
+; SVE-NEXT:    mov z22.h, z0.h[2]
+; SVE-NEXT:    zip1 z3.h, z3.h, z6.h
+; SVE-NEXT:    mov z6.h, z1.h[2]
+; SVE-NEXT:    zip1 z16.h, z16.h, z19.h
+; SVE-NEXT:    mov z19.h, z4.h[2]
+; SVE-NEXT:    mov z24.h, z17.h[2]
+; SVE-NEXT:    mov z26.h, z5.h[2]
+; SVE-NEXT:    zip1 z21.s, z21.s, z23.s
+; SVE-NEXT:    mov z23.h, z4.h[3]
+; SVE-NEXT:    zip1 z0.h, z0.h, z22.h
+; SVE-NEXT:    mov z22.h, z4.h[1]
+; SVE-NEXT:    zip1 z1.h, z1.h, z6.h
+; SVE-NEXT:    mov z6.h, z17.h[3]
+; SVE-NEXT:    zip1 z4.h, z4.h, z19.h
+; SVE-NEXT:    mov z19.h, z17.h[1]
+; SVE-NEXT:    zip1 z17.h, z17.h, z24.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z25.h
+; SVE-NEXT:    zip1 z5.h, z5.h, z26.h
+; SVE-NEXT:    zip1 z3.s, z16.s, z3.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z1.h, z22.h, z23.h
+; SVE-NEXT:    mov z24.h, z21.h[3]
+; SVE-NEXT:    zip1 z6.h, z19.h, z6.h
+; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
+; SVE-NEXT:    mov z25.h, z21.h[1]
+; SVE-NEXT:    zip1 z2.s, z5.s, z2.s
+; SVE-NEXT:    mov z23.h, z3.h[2]
+; SVE-NEXT:    mov z17.h, z18.h[3]
+; SVE-NEXT:    mov z5.h, z0.h[3]
+; SVE-NEXT:    mov z16.h, z0.h[1]
+; SVE-NEXT:    mov z19.h, z0.h[2]
+; SVE-NEXT:    zip1 z1.s, z6.s, z1.s
+; SVE-NEXT:    mov z6.h, z4.h[3]
+; SVE-NEXT:    mov z20.h, z4.h[2]
+; SVE-NEXT:    mov z22.h, z4.h[1]
+; SVE-NEXT:    mov z26.h, z2.h[2]
+; SVE-NEXT:    zip1 z5.h, z16.h, z5.h
+; SVE-NEXT:    mov z16.h, z21.h[2]
 ; SVE-NEXT:    zip1 z0.h, z0.h, z19.h
-; SVE-NEXT:    mov z19.h, z21.h[2]
-; SVE-NEXT:    mov z26.h, z21.h[3]
-; SVE-NEXT:    zip1 z1.h, z1.h, z23.h
-; SVE-NEXT:    mov z23.h, z4.h[2]
-; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
-; SVE-NEXT:    mov z18.h, z7.h[3]
+; SVE-NEXT:    zip1 z4.h, z4.h, z20.h
+; SVE-NEXT:    mov z20.h, z18.h[2]
+; SVE-NEXT:    mov z19.h, z18.h[1]
+; SVE-NEXT:    zip1 z6.h, z22.h, z6.h
+; SVE-NEXT:    zip1 z22.h, z3.h, z23.h
+; SVE-NEXT:    zip1 z23.h, z2.h, z26.h
+; SVE-NEXT:    zip1 z16.h, z21.h, z16.h
+; SVE-NEXT:    mov z21.h, z1.h[2]
+; SVE-NEXT:    mov z26.h, z1.h[3]
+; SVE-NEXT:    zip1 z18.h, z18.h, z20.h
+; SVE-NEXT:    mov z20.h, z7.h[2]
+; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
+; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
+; SVE-NEXT:    mov z4.h, z3.h[3]
+; SVE-NEXT:    mov z3.h, z3.h[1]
+; SVE-NEXT:    mov z23.h, z2.h[3]
+; SVE-NEXT:    mov z2.h, z2.h[1]
+; SVE-NEXT:    zip1 z21.h, z1.h, z21.h
+; SVE-NEXT:    mov z1.h, z1.h[1]
+; SVE-NEXT:    zip1 z20.h, z7.h, z20.h
+; SVE-NEXT:    zip1 z17.h, z19.h, z17.h
+; SVE-NEXT:    stp d0, d22, [x1]
+; SVE-NEXT:    mov z0.h, z7.h[3]
 ; SVE-NEXT:    mov z7.h, z7.h[1]
-; SVE-NEXT:    mov z25.h, z6.h[3]
-; SVE-NEXT:    mov z6.h, z6.h[1]
-; SVE-NEXT:    zip1 z19.h, z21.h, z19.h
-; SVE-NEXT:    mov z21.h, z21.h[1]
-; SVE-NEXT:    zip1 z23.h, z4.h, z23.h
-; SVE-NEXT:    zip1 z5.h, z20.h, z5.h
-; SVE-NEXT:    stp d17, d24, [x1]
-; SVE-NEXT:    mov z17.h, z4.h[3]
-; SVE-NEXT:    mov z4.h, z4.h[1]
-; SVE-NEXT:    zip1 z7.h, z7.h, z18.h
-; SVE-NEXT:    zip1 z6.h, z6.h, z25.h
-; SVE-NEXT:    zip1 z1.s, z19.s, z1.s
-; SVE-NEXT:    zip1 z18.h, z21.h, z26.h
-; SVE-NEXT:    zip1 z0.s, z23.s, z0.s
-; SVE-NEXT:    zip1 z2.h, z3.h, z2.h
-; SVE-NEXT:    zip1 z3.h, z4.h, z17.h
-; SVE-NEXT:    zip1 z4.s, z22.s, z16.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z7.s
-; SVE-NEXT:    stp d1, d0, [x1, #16]
-; SVE-NEXT:    zip1 z0.s, z18.s, z5.s
-; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
-; SVE-NEXT:    stp d4, d6, [x1, #32]
-; SVE-NEXT:    stp d0, d1, [x1, #48]
+; SVE-NEXT:    zip1 z3.h, z3.h, z4.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z23.h
+; SVE-NEXT:    zip1 z4.s, z21.s, z18.s
+; SVE-NEXT:    zip1 z1.h, z1.h, z26.h
+; SVE-NEXT:    zip1 z18.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z16.s, z20.s, z16.s
+; SVE-NEXT:    zip1 z0.h, z7.h, z0.h
+; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
+; SVE-NEXT:    stp d4, d16, [x1, #16]
+; SVE-NEXT:    zip1 z1.s, z1.s, z17.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z18.s
+; SVE-NEXT:    stp d5, d2, [x1, #32]
+; SVE-NEXT:    stp d1, d0, [x1, #48]
 ; SVE-NEXT:    ret
   %wide = load <32 x half>, ptr %src, align 8
   %parts = call { <4 x half>, <4 x half>, <4 x half>, <4 x half>, <4 x half>, <4 x half>, <4 x half>, <4 x half> } @llvm.vector.deinterleave8.v32f16(<32 x half> %wide)
@@ -11282,36 +12462,22 @@ define void @deinterleave_intrinsic_64_f16(ptr %src, ptr %dst) {
 define void @deinterleave_intrinsic_64_bf16(ptr %src, ptr %dst) {
 ; NEON-LABEL: deinterleave_intrinsic_64_bf16:
 ; NEON:       // %bb.0:
-; NEON-NEXT:    ldp q1, q0, [x0, #32]
-; NEON-NEXT:    ldp q2, q3, [x0]
-; NEON-NEXT:    uzp2 v4.8h, v0.8h, v0.8h
-; NEON-NEXT:    uzp1 v0.8h, v0.8h, v0.8h
-; NEON-NEXT:    uzp1 v5.8h, v1.8h, v0.8h
-; NEON-NEXT:    uzp1 v6.8h, v3.8h, v0.8h
-; NEON-NEXT:    uzp1 v7.8h, v2.8h, v0.8h
-; NEON-NEXT:    uzp2 v1.8h, v1.8h, v0.8h
-; NEON-NEXT:    uzp2 v3.8h, v3.8h, v0.8h
-; NEON-NEXT:    uzp2 v2.8h, v2.8h, v0.8h
-; NEON-NEXT:    uzp1 v16.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp1 v17.4h, v7.4h, v6.4h
-; NEON-NEXT:    uzp2 v0.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp1 v18.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp1 v19.4h, v2.4h, v3.4h
-; NEON-NEXT:    uzp2 v5.4h, v7.4h, v6.4h
-; NEON-NEXT:    uzp2 v1.4h, v1.4h, v4.4h
-; NEON-NEXT:    uzp2 v2.4h, v2.4h, v3.4h
-; NEON-NEXT:    uzp1 v3.4h, v17.4h, v16.4h
-; NEON-NEXT:    uzp2 v16.4h, v17.4h, v16.4h
-; NEON-NEXT:    uzp1 v4.4h, v19.4h, v18.4h
-; NEON-NEXT:    uzp1 v6.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp2 v0.4h, v5.4h, v0.4h
-; NEON-NEXT:    uzp1 v7.4h, v2.4h, v1.4h
-; NEON-NEXT:    uzp2 v1.4h, v2.4h, v1.4h
-; NEON-NEXT:    stp d3, d4, [x1]
-; NEON-NEXT:    uzp2 v3.4h, v19.4h, v18.4h
-; NEON-NEXT:    stp d6, d7, [x1, #16]
-; NEON-NEXT:    stp d16, d3, [x1, #32]
-; NEON-NEXT:    stp d0, d1, [x1, #48]
+; NEON-NEXT:    adrp x8, .LCPI33_3
+; NEON-NEXT:    ldp q2, q3, [x0, #32]
+; NEON-NEXT:    ldr q4, [x8, :lo12:.LCPI33_3]
+; NEON-NEXT:    adrp x8, .LCPI33_2
+; NEON-NEXT:    ldr q5, [x8, :lo12:.LCPI33_2]
+; NEON-NEXT:    adrp x8, .LCPI33_1
+; NEON-NEXT:    ldp q0, q1, [x0]
+; NEON-NEXT:    ldr q6, [x8, :lo12:.LCPI33_1]
+; NEON-NEXT:    adrp x8, .LCPI33_0
+; NEON-NEXT:    ldr q7, [x8, :lo12:.LCPI33_0]
+; NEON-NEXT:    tbl v4.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v4.16b
+; NEON-NEXT:    tbl v5.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v5.16b
+; NEON-NEXT:    tbl v6.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v6.16b
+; NEON-NEXT:    tbl v0.16b, { v0.16b, v1.16b, v2.16b, v3.16b }, v7.16b
+; NEON-NEXT:    stp q4, q5, [x1]
+; NEON-NEXT:    stp q6, q0, [x1, #32]
 ; NEON-NEXT:    ret
 ;
 ; SVE-LABEL: deinterleave_intrinsic_64_bf16:
@@ -11626,19 +12792,19 @@ define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q0, q6, [x0, #96]
+; SVE-NEXT:    ldp q2, q6, [x0, #96]
 ; SVE-NEXT:    ldp q18, q19, [x0, #64]
-; SVE-NEXT:    mov z1.h, z6.h[7]
-; SVE-NEXT:    mov z2.h, z6.h[5]
+; SVE-NEXT:    mov z0.h, z6.h[7]
+; SVE-NEXT:    mov z1.h, z6.h[5]
 ; SVE-NEXT:    mov z3.h, z6.h[3]
 ; SVE-NEXT:    mov z4.h, z6.h[1]
-; SVE-NEXT:    mov z5.h, z0.h[7]
-; SVE-NEXT:    mov z7.h, z0.h[5]
-; SVE-NEXT:    mov z16.h, z0.h[3]
-; SVE-NEXT:    mov z17.h, z0.h[1]
+; SVE-NEXT:    mov z5.h, z2.h[7]
+; SVE-NEXT:    mov z7.h, z2.h[5]
+; SVE-NEXT:    mov z16.h, z2.h[3]
+; SVE-NEXT:    mov z17.h, z2.h[1]
 ; SVE-NEXT:    mov z20.h, z19.h[7]
 ; SVE-NEXT:    mov z21.h, z19.h[5]
-; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
 ; SVE-NEXT:    mov z22.h, z18.h[5]
 ; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
 ; SVE-NEXT:    zip1 z4.h, z7.h, z5.h
@@ -11648,8 +12814,8 @@ define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z17.h, z18.h[7]
 ; SVE-NEXT:    mov z23.h, z18.h[3]
 ; SVE-NEXT:    mov z24.h, z18.h[1]
-; SVE-NEXT:    ldr q2, [x0, #48]
-; SVE-NEXT:    zip1 z1.s, z3.s, z1.s
+; SVE-NEXT:    ldr q1, [x0, #48]
+; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
 ; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
 ; SVE-NEXT:    ldr q3, [x0]
 ; SVE-NEXT:    zip1 z25.s, z5.s, z4.s
@@ -11657,95 +12823,95 @@ define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z16.h, z22.h, z17.h
 ; SVE-NEXT:    zip1 z17.h, z24.h, z23.h
 ; SVE-NEXT:    ldp q5, q4, [x0, #16]
-; SVE-NEXT:    mov z21.h, z2.h[7]
-; SVE-NEXT:    mov z22.h, z2.h[5]
+; SVE-NEXT:    mov z21.h, z1.h[7]
+; SVE-NEXT:    mov z22.h, z1.h[5]
 ; SVE-NEXT:    mov z30.h, z3.h[7]
-; SVE-NEXT:    zip1 z1.d, z25.d, z1.d
+; SVE-NEXT:    zip1 z0.d, z25.d, z0.d
 ; SVE-NEXT:    zip1 z7.s, z7.s, z20.s
-; SVE-NEXT:    mov z31.h, z3.h[5]
+; SVE-NEXT:    mov z20.h, z1.h[3]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    mov z17.h, z2.h[3]
 ; SVE-NEXT:    mov z23.h, z4.h[5]
-; SVE-NEXT:    zip1 z20.h, z22.h, z21.h
-; SVE-NEXT:    mov z21.h, z2.h[1]
-; SVE-NEXT:    mov z22.h, z4.h[7]
 ; SVE-NEXT:    mov z24.h, z4.h[3]
+; SVE-NEXT:    zip1 z17.h, z22.h, z21.h
+; SVE-NEXT:    mov z21.h, z1.h[1]
+; SVE-NEXT:    mov z22.h, z4.h[7]
 ; SVE-NEXT:    mov z25.h, z4.h[1]
 ; SVE-NEXT:    mov z26.h, z5.h[7]
 ; SVE-NEXT:    mov z27.h, z5.h[5]
-; SVE-NEXT:    mov z8.h, z3.h[3]
-; SVE-NEXT:    mov z9.h, z3.h[1]
 ; SVE-NEXT:    mov z28.h, z5.h[3]
 ; SVE-NEXT:    mov z29.h, z5.h[1]
-; SVE-NEXT:    zip1 z21.h, z21.h, z17.h
-; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z23.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z17.d, z16.d, z7.d
-; SVE-NEXT:    zip1 z7.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z26.h, z9.h, z8.h
-; SVE-NEXT:    zip1 z16.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
-; SVE-NEXT:    mov z31.h, z6.h[6]
-; SVE-NEXT:    zip1 z21.s, z23.s, z22.s
-; SVE-NEXT:    mov z22.h, z1.h[3]
-; SVE-NEXT:    mov z23.h, z1.h[1]
-; SVE-NEXT:    mov z28.h, z17.h[7]
-; SVE-NEXT:    mov z29.h, z17.h[5]
-; SVE-NEXT:    zip1 z25.s, z26.s, z25.s
-; SVE-NEXT:    mov z26.h, z17.h[3]
-; SVE-NEXT:    mov z30.h, z17.h[1]
-; SVE-NEXT:    mov z8.h, z6.h[4]
-; SVE-NEXT:    zip1 z16.s, z16.s, z7.s
-; SVE-NEXT:    zip1 z7.d, z21.d, z20.d
+; SVE-NEXT:    mov z31.h, z3.h[5]
+; SVE-NEXT:    zip1 z20.h, z21.h, z20.h
 ; SVE-NEXT:    zip1 z21.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z22.h, z29.h, z28.h
-; SVE-NEXT:    mov z9.h, z0.h[2]
+; SVE-NEXT:    mov z8.h, z3.h[3]
+; SVE-NEXT:    zip1 z22.h, z25.h, z24.h
+; SVE-NEXT:    mov z9.h, z3.h[1]
+; SVE-NEXT:    mov z23.h, z0.h[7]
+; SVE-NEXT:    zip1 z7.d, z16.d, z7.d
+; SVE-NEXT:    zip1 z16.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
+; SVE-NEXT:    mov z27.h, z0.h[5]
+; SVE-NEXT:    zip1 z17.s, z20.s, z17.s
+; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z20.s, z22.s, z21.s
+; SVE-NEXT:    mov z21.h, z0.h[3]
+; SVE-NEXT:    mov z22.h, z0.h[1]
+; SVE-NEXT:    zip1 z26.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z24.s, z24.s, z16.s
+; SVE-NEXT:    mov z28.h, z7.h[7]
+; SVE-NEXT:    mov z29.h, z7.h[5]
+; SVE-NEXT:    mov z30.h, z7.h[1]
+; SVE-NEXT:    mov z31.h, z2.h[6]
+; SVE-NEXT:    zip1 z16.d, z20.d, z17.d
+; SVE-NEXT:    zip1 z20.h, z27.h, z23.h
+; SVE-NEXT:    zip1 z21.h, z22.h, z21.h
+; SVE-NEXT:    mov z22.h, z6.h[6]
+; SVE-NEXT:    mov z23.h, z6.h[4]
+; SVE-NEXT:    zip1 z25.s, z26.s, z25.s
+; SVE-NEXT:    mov z26.h, z7.h[3]
+; SVE-NEXT:    mov z8.h, z2.h[4]
+; SVE-NEXT:    mov z9.h, z2.h[2]
 ; SVE-NEXT:    mov z10.h, z19.h[6]
-; SVE-NEXT:    zip1 z23.h, z30.h, z26.h
-; SVE-NEXT:    zip1 z29.h, z8.h, z31.h
-; SVE-NEXT:    mov z30.h, z6.h[2]
-; SVE-NEXT:    mov z31.h, z0.h[6]
-; SVE-NEXT:    mov z8.h, z0.h[4]
 ; SVE-NEXT:    mov z11.h, z19.h[4]
 ; SVE-NEXT:    mov z12.h, z19.h[2]
+; SVE-NEXT:    zip1 z22.h, z23.h, z22.h
+; SVE-NEXT:    mov z23.h, z6.h[2]
 ; SVE-NEXT:    mov z13.h, z18.h[6]
 ; SVE-NEXT:    mov z14.h, z18.h[4]
 ; SVE-NEXT:    mov z15.h, z18.h[2]
-; SVE-NEXT:    mov z24.h, z1.h[7]
-; SVE-NEXT:    mov z27.h, z1.h[5]
-; SVE-NEXT:    zip1 z16.d, z25.d, z16.d
-; SVE-NEXT:    zip1 z6.h, z6.h, z30.h
-; SVE-NEXT:    zip1 z30.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z9.h
+; SVE-NEXT:    zip1 z17.d, z25.d, z24.d
+; SVE-NEXT:    zip1 z24.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z25.h, z30.h, z26.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z9.h
+; SVE-NEXT:    zip1 z6.h, z6.h, z23.h
+; SVE-NEXT:    zip1 z23.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z9.h, z11.h, z10.h
 ; SVE-NEXT:    zip1 z19.h, z19.h, z12.h
 ; SVE-NEXT:    zip1 z10.h, z14.h, z13.h
 ; SVE-NEXT:    zip1 z18.h, z18.h, z15.h
-; SVE-NEXT:    zip1 z20.h, z27.h, z24.h
-; SVE-NEXT:    mov z24.h, z7.h[7]
-; SVE-NEXT:    mov z26.h, z7.h[5]
-; SVE-NEXT:    mov z27.h, z7.h[3]
-; SVE-NEXT:    mov z28.h, z7.h[1]
-; SVE-NEXT:    mov z25.h, z16.h[7]
-; SVE-NEXT:    mov z31.h, z16.h[5]
-; SVE-NEXT:    mov z8.h, z16.h[3]
-; SVE-NEXT:    mov z11.h, z16.h[1]
-; SVE-NEXT:    zip1 z6.s, z6.s, z29.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z30.s
+; SVE-NEXT:    mov z26.h, z16.h[7]
+; SVE-NEXT:    mov z27.h, z16.h[5]
+; SVE-NEXT:    mov z28.h, z16.h[3]
+; SVE-NEXT:    mov z29.h, z16.h[1]
+; SVE-NEXT:    mov z30.h, z17.h[7]
+; SVE-NEXT:    mov z31.h, z17.h[5]
+; SVE-NEXT:    mov z8.h, z17.h[3]
+; SVE-NEXT:    mov z11.h, z17.h[1]
+; SVE-NEXT:    zip1 z6.s, z6.s, z22.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z23.s
+; SVE-NEXT:    zip1 z20.s, z21.s, z20.s
+; SVE-NEXT:    zip1 z21.s, z25.s, z24.s
 ; SVE-NEXT:    zip1 z19.s, z19.s, z9.s
-; SVE-NEXT:    zip1 z18.s, z18.s, z10.s
-; SVE-NEXT:    zip1 z21.s, z21.s, z20.s
-; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
-; SVE-NEXT:    zip1 z23.h, z26.h, z24.h
-; SVE-NEXT:    zip1 z24.h, z28.h, z27.h
-; SVE-NEXT:    zip1 z25.h, z31.h, z25.h
+; SVE-NEXT:    zip1 z24.s, z18.s, z10.s
+; SVE-NEXT:    zip1 z22.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
+; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
 ; SVE-NEXT:    zip1 z26.h, z11.h, z8.h
-; SVE-NEXT:    zip1 z20.d, z0.d, z6.d
-; SVE-NEXT:    zip1 z19.d, z18.d, z19.d
-; SVE-NEXT:    mov z28.h, z2.h[6]
-; SVE-NEXT:    mov z29.h, z2.h[4]
-; SVE-NEXT:    mov z30.h, z2.h[2]
+; SVE-NEXT:    zip1 z18.d, z2.d, z6.d
+; SVE-NEXT:    mov z28.h, z1.h[6]
+; SVE-NEXT:    mov z29.h, z1.h[4]
+; SVE-NEXT:    zip1 z19.d, z24.d, z19.d
+; SVE-NEXT:    mov z30.h, z1.h[2]
 ; SVE-NEXT:    mov z31.h, z4.h[6]
 ; SVE-NEXT:    mov z8.h, z4.h[4]
 ; SVE-NEXT:    mov z9.h, z4.h[2]
@@ -11755,19 +12921,19 @@ define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    mov z13.h, z3.h[6]
 ; SVE-NEXT:    mov z14.h, z3.h[4]
 ; SVE-NEXT:    mov z15.h, z3.h[2]
-; SVE-NEXT:    zip1 z0.d, z22.d, z21.d
-; SVE-NEXT:    zip1 z6.s, z24.s, z23.s
-; SVE-NEXT:    zip1 z18.s, z26.s, z25.s
-; SVE-NEXT:    mov z21.h, z20.h[7]
-; SVE-NEXT:    mov z22.h, z20.h[5]
-; SVE-NEXT:    mov z23.h, z20.h[3]
-; SVE-NEXT:    mov z24.h, z20.h[1]
+; SVE-NEXT:    zip1 z2.d, z21.d, z20.d
+; SVE-NEXT:    zip1 z6.s, z23.s, z22.s
+; SVE-NEXT:    zip1 z20.s, z26.s, z25.s
+; SVE-NEXT:    mov z21.h, z18.h[7]
+; SVE-NEXT:    mov z22.h, z18.h[5]
+; SVE-NEXT:    mov z23.h, z18.h[3]
+; SVE-NEXT:    mov z24.h, z18.h[1]
 ; SVE-NEXT:    mov z25.h, z19.h[7]
 ; SVE-NEXT:    mov z26.h, z19.h[5]
 ; SVE-NEXT:    mov z27.h, z19.h[3]
 ; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
 ; SVE-NEXT:    mov z29.h, z19.h[1]
-; SVE-NEXT:    zip1 z2.h, z2.h, z30.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z30.h
 ; SVE-NEXT:    zip1 z30.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z4.h, z4.h, z9.h
 ; SVE-NEXT:    zip1 z31.h, z11.h, z10.h
@@ -11778,204 +12944,201 @@ define void @deinterleave_intrinsic_128_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    zip1 z22.h, z24.h, z23.h
 ; SVE-NEXT:    zip1 z23.h, z26.h, z25.h
 ; SVE-NEXT:    zip1 z24.h, z29.h, z27.h
-; SVE-NEXT:    zip1 z25.s, z2.s, z28.s
+; SVE-NEXT:    zip1 z25.s, z1.s, z28.s
 ; SVE-NEXT:    zip1 z4.s, z4.s, z30.s
-; SVE-NEXT:    zip1 z28.d, z18.d, z6.d
 ; SVE-NEXT:    zip1 z5.s, z5.s, z31.s
 ; SVE-NEXT:    zip1 z3.s, z3.s, z8.s
-; SVE-NEXT:    mov z6.h, z0.h[7]
-; SVE-NEXT:    mov z26.h, z0.h[5]
-; SVE-NEXT:    mov z27.h, z0.h[3]
-; SVE-NEXT:    zip1 z18.s, z22.s, z21.s
+; SVE-NEXT:    zip1 z1.d, z20.d, z6.d
+; SVE-NEXT:    mov z6.h, z2.h[7]
+; SVE-NEXT:    mov z26.h, z2.h[5]
+; SVE-NEXT:    zip1 z20.s, z22.s, z21.s
 ; SVE-NEXT:    zip1 z21.s, z24.s, z23.s
 ; SVE-NEXT:    zip1 z22.d, z4.d, z25.d
-; SVE-NEXT:    mov z4.h, z0.h[1]
-; SVE-NEXT:    mov z2.d, z0.d
-; SVE-NEXT:    mov z0.d, z28.d
+; SVE-NEXT:    mov z27.h, z2.h[3]
 ; SVE-NEXT:    zip1 z23.d, z3.d, z5.d
-; SVE-NEXT:    mov z24.h, z28.h[7]
-; SVE-NEXT:    mov z5.h, z28.h[5]
-; SVE-NEXT:    mov z25.h, z28.h[3]
-; SVE-NEXT:    mov z28.h, z28.h[1]
-; SVE-NEXT:    mov z29.h, z22.h[7]
-; SVE-NEXT:    mov z3.d, z0.d
-; SVE-NEXT:    mov z30.h, z22.h[5]
-; SVE-NEXT:    mov z31.h, z22.h[3]
-; SVE-NEXT:    mov z8.h, z22.h[1]
-; SVE-NEXT:    mov z9.h, z23.h[7]
-; SVE-NEXT:    mov z10.h, z23.h[5]
-; SVE-NEXT:    mov z11.h, z23.h[3]
-; SVE-NEXT:    mov z12.h, z23.h[1]
-; SVE-NEXT:    zip1 z0.h, z26.h, z6.h
-; SVE-NEXT:    zip1 z18.d, z21.d, z18.d
-; SVE-NEXT:    zip1 z5.h, z5.h, z24.h
+; SVE-NEXT:    mov z4.h, z2.h[1]
+; SVE-NEXT:    mov z25.h, z1.h[3]
+; SVE-NEXT:    mov z28.h, z1.h[1]
+; SVE-NEXT:    zip1 z3.h, z26.h, z6.h
+; SVE-NEXT:    mov z24.h, z1.h[7]
+; SVE-NEXT:    zip1 z20.d, z21.d, z20.d
+; SVE-NEXT:    mov z21.h, z22.h[7]
+; SVE-NEXT:    mov z29.h, z22.h[5]
+; SVE-NEXT:    mov z30.h, z22.h[3]
+; SVE-NEXT:    mov z31.h, z22.h[1]
+; SVE-NEXT:    mov z8.h, z23.h[7]
+; SVE-NEXT:    str z3, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z9.h, z23.h[5]
+; SVE-NEXT:    mov z10.h, z23.h[3]
+; SVE-NEXT:    mov z11.h, z23.h[1]
+; SVE-NEXT:    mov z5.h, z1.h[5]
+; SVE-NEXT:    zip1 z3.h, z4.h, z27.h
 ; SVE-NEXT:    zip1 z6.h, z28.h, z25.h
-; SVE-NEXT:    zip1 z24.h, z30.h, z29.h
-; SVE-NEXT:    zip1 z25.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z26.h, z10.h, z9.h
-; SVE-NEXT:    str z0, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z4.h, z27.h
-; SVE-NEXT:    zip1 z27.h, z12.h, z11.h
-; SVE-NEXT:    mov z28.h, z1.h[6]
-; SVE-NEXT:    mov z29.h, z1.h[4]
-; SVE-NEXT:    mov z30.h, z1.h[2]
-; SVE-NEXT:    mov z31.h, z17.h[6]
-; SVE-NEXT:    mov z8.h, z17.h[4]
-; SVE-NEXT:    mov z9.h, z17.h[2]
-; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z21.h, z18.h[7]
-; SVE-NEXT:    mov z10.h, z18.h[5]
-; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
+; SVE-NEXT:    zip1 z21.h, z29.h, z21.h
+; SVE-NEXT:    zip1 z25.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z26.h, z9.h, z8.h
+; SVE-NEXT:    mov z28.h, z0.h[6]
+; SVE-NEXT:    mov z29.h, z0.h[4]
+; SVE-NEXT:    str z3, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z27.h, z11.h, z10.h
+; SVE-NEXT:    mov z30.h, z0.h[2]
+; SVE-NEXT:    mov z31.h, z7.h[6]
+; SVE-NEXT:    mov z8.h, z7.h[4]
+; SVE-NEXT:    mov z9.h, z7.h[2]
+; SVE-NEXT:    zip1 z5.h, z5.h, z24.h
+; SVE-NEXT:    mov z24.h, z20.h[7]
+; SVE-NEXT:    mov z10.h, z20.h[5]
+; SVE-NEXT:    zip1 z21.s, z25.s, z21.s
 ; SVE-NEXT:    zip1 z25.s, z27.s, z26.s
 ; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z27.h, z1.h, z30.h
+; SVE-NEXT:    zip1 z27.h, z0.h, z30.h
 ; SVE-NEXT:    zip1 z28.h, z8.h, z31.h
-; SVE-NEXT:    zip1 z29.h, z17.h, z9.h
-; SVE-NEXT:    mov z30.h, z7.h[6]
-; SVE-NEXT:    mov z31.h, z7.h[4]
-; SVE-NEXT:    mov z8.h, z7.h[2]
-; SVE-NEXT:    mov z9.h, z16.h[6]
-; SVE-NEXT:    mov z13.h, z16.h[4]
-; SVE-NEXT:    mov z14.h, z16.h[2]
-; SVE-NEXT:    mov z11.h, z18.h[3]
-; SVE-NEXT:    mov z12.h, z18.h[1]
-; SVE-NEXT:    zip1 z4.h, z10.h, z21.h
-; SVE-NEXT:    zip1 z21.d, z25.d, z24.d
+; SVE-NEXT:    zip1 z29.h, z7.h, z9.h
+; SVE-NEXT:    mov z30.h, z16.h[6]
+; SVE-NEXT:    mov z31.h, z16.h[4]
+; SVE-NEXT:    mov z8.h, z16.h[2]
+; SVE-NEXT:    mov z9.h, z17.h[6]
+; SVE-NEXT:    mov z13.h, z17.h[4]
+; SVE-NEXT:    mov z14.h, z17.h[2]
+; SVE-NEXT:    mov z11.h, z20.h[3]
+; SVE-NEXT:    mov z12.h, z20.h[1]
+; SVE-NEXT:    zip1 z4.h, z10.h, z24.h
+; SVE-NEXT:    zip1 z21.d, z25.d, z21.d
 ; SVE-NEXT:    zip1 z24.s, z27.s, z26.s
 ; SVE-NEXT:    zip1 z25.s, z29.s, z28.s
 ; SVE-NEXT:    zip1 z26.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z7.h, z7.h, z8.h
+; SVE-NEXT:    zip1 z16.h, z16.h, z8.h
 ; SVE-NEXT:    zip1 z27.h, z13.h, z9.h
-; SVE-NEXT:    zip1 z16.h, z16.h, z14.h
-; SVE-NEXT:    mov z28.h, z20.h[6]
-; SVE-NEXT:    mov z29.h, z20.h[4]
-; SVE-NEXT:    mov z30.h, z20.h[2]
+; SVE-NEXT:    zip1 z17.h, z17.h, z14.h
+; SVE-NEXT:    mov z28.h, z18.h[6]
+; SVE-NEXT:    mov z29.h, z18.h[4]
+; SVE-NEXT:    mov z30.h, z18.h[2]
 ; SVE-NEXT:    mov z31.h, z19.h[6]
 ; SVE-NEXT:    mov z8.h, z19.h[4]
 ; SVE-NEXT:    mov z9.h, z19.h[2]
-; SVE-NEXT:    zip1 z17.h, z12.h, z11.h
+; SVE-NEXT:    zip1 z7.h, z12.h, z11.h
 ; SVE-NEXT:    mov z10.h, z21.h[7]
 ; SVE-NEXT:    mov z11.h, z21.h[5]
 ; SVE-NEXT:    zip1 z24.d, z25.d, z24.d
-; SVE-NEXT:    zip1 z25.s, z7.s, z26.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z27.s
+; SVE-NEXT:    zip1 z25.s, z16.s, z26.s
+; SVE-NEXT:    zip1 z17.s, z17.s, z27.s
 ; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z20.h, z20.h, z30.h
-; SVE-NEXT:    zip1 z27.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z27.h, z18.h, z30.h
+; SVE-NEXT:    zip1 z28.h, z8.h, z31.h
 ; SVE-NEXT:    zip1 z19.h, z19.h, z9.h
-; SVE-NEXT:    mov z9.h, z22.h[2]
-; SVE-NEXT:    zip1 z7.h, z11.h, z10.h
+; SVE-NEXT:    mov z29.h, z21.h[3]
+; SVE-NEXT:    zip1 z16.h, z11.h, z10.h
+; SVE-NEXT:    mov z30.h, z21.h[1]
 ; SVE-NEXT:    mov z10.h, z23.h[6]
-; SVE-NEXT:    mov z11.h, z23.h[4]
-; SVE-NEXT:    zip1 z16.d, z16.d, z25.d
-; SVE-NEXT:    zip1 z20.s, z20.s, z26.s
+; SVE-NEXT:    zip1 z18.d, z17.d, z25.d
+; SVE-NEXT:    zip1 z25.s, z27.s, z26.s
 ; SVE-NEXT:    mov z26.h, z22.h[6]
-; SVE-NEXT:    zip1 z25.s, z19.s, z27.s
+; SVE-NEXT:    zip1 z19.s, z19.s, z28.s
 ; SVE-NEXT:    mov z27.h, z22.h[4]
+; SVE-NEXT:    mov z28.h, z22.h[2]
+; SVE-NEXT:    mov z11.h, z23.h[4]
 ; SVE-NEXT:    mov z12.h, z23.h[2]
-; SVE-NEXT:    mov z30.h, z24.h[7]
-; SVE-NEXT:    mov z31.h, z24.h[5]
-; SVE-NEXT:    zip1 z9.h, z22.h, z9.h
-; SVE-NEXT:    zip1 z11.h, z11.h, z10.h
-; SVE-NEXT:    mov z28.h, z21.h[3]
-; SVE-NEXT:    mov z29.h, z21.h[1]
-; SVE-NEXT:    zip1 z25.d, z25.d, z20.d
-; SVE-NEXT:    zip1 z20.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z12.h, z23.h, z12.h
-; SVE-NEXT:    mov z8.h, z24.h[3]
+; SVE-NEXT:    mov z31.h, z24.h[7]
+; SVE-NEXT:    mov z8.h, z24.h[5]
+; SVE-NEXT:    mov z9.h, z24.h[3]
 ; SVE-NEXT:    mov z13.h, z24.h[1]
-; SVE-NEXT:    mov z14.h, z16.h[7]
-; SVE-NEXT:    mov z15.h, z16.h[5]
-; SVE-NEXT:    zip1 z10.h, z31.h, z30.h
-; SVE-NEXT:    zip1 z19.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z30.s, z9.s, z20.s
-; SVE-NEXT:    zip1 z31.s, z12.s, z11.s
-; SVE-NEXT:    mov z26.h, z25.h[7]
-; SVE-NEXT:    zip1 z22.h, z13.h, z8.h
-; SVE-NEXT:    mov z27.h, z25.h[5]
-; SVE-NEXT:    mov z28.h, z25.h[3]
+; SVE-NEXT:    zip1 z17.h, z30.h, z29.h
+; SVE-NEXT:    zip1 z25.d, z19.d, z25.d
+; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z27.h, z22.h, z28.h
+; SVE-NEXT:    zip1 z28.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z29.h, z23.h, z12.h
+; SVE-NEXT:    mov z14.h, z18.h[7]
+; SVE-NEXT:    mov z15.h, z18.h[5]
+; SVE-NEXT:    zip1 z19.h, z8.h, z31.h
+; SVE-NEXT:    zip1 z22.h, z13.h, z9.h
+; SVE-NEXT:    mov z30.h, z25.h[7]
+; SVE-NEXT:    mov z31.h, z25.h[5]
+; SVE-NEXT:    mov z8.h, z25.h[3]
+; SVE-NEXT:    mov z9.h, z25.h[1]
+; SVE-NEXT:    zip1 z26.s, z27.s, z26.s
+; SVE-NEXT:    zip1 z27.s, z29.s, z28.s
+; SVE-NEXT:    mov z28.h, z2.h[6]
+; SVE-NEXT:    mov z29.h, z2.h[4]
+; SVE-NEXT:    mov z10.h, z2.h[2]
+; SVE-NEXT:    mov z11.h, z20.h[6]
+; SVE-NEXT:    mov z12.h, z20.h[4]
+; SVE-NEXT:    mov z0.h, z24.h[2]
 ; SVE-NEXT:    zip1 z23.h, z15.h, z14.h
-; SVE-NEXT:    mov z29.h, z25.h[1]
-; SVE-NEXT:    mov z20.h, z2.h[6]
-; SVE-NEXT:    mov z8.h, z2.h[4]
-; SVE-NEXT:    mov z9.h, z2.h[2]
-; SVE-NEXT:    mov z11.h, z18.h[6]
-; SVE-NEXT:    mov z12.h, z18.h[4]
-; SVE-NEXT:    mov z13.h, z18.h[2]
 ; SVE-NEXT:    mov z14.h, z24.h[6]
 ; SVE-NEXT:    mov z15.h, z24.h[4]
-; SVE-NEXT:    mov z0.h, z24.h[2]
-; SVE-NEXT:    zip1 z30.d, z31.d, z30.d
-; SVE-NEXT:    zip1 z26.h, z27.h, z26.h
+; SVE-NEXT:    zip1 z30.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z31.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z26.d, z27.d, z26.d
 ; SVE-NEXT:    zip1 z27.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z28.h, z8.h, z20.h
-; SVE-NEXT:    zip1 z20.h, z2.h, z9.h
-; SVE-NEXT:    zip1 z29.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z18.h, z18.h, z13.h
-; SVE-NEXT:    zip1 z31.h, z15.h, z14.h
+; SVE-NEXT:    zip1 z3.h, z2.h, z10.h
+; SVE-NEXT:    zip1 z28.h, z12.h, z11.h
 ; SVE-NEXT:    zip1 z2.h, z24.h, z0.h
-; SVE-NEXT:    mov z24.h, z16.h[6]
-; SVE-NEXT:    mov z8.h, z16.h[4]
-; SVE-NEXT:    mov z9.h, z16.h[2]
-; SVE-NEXT:    mov z11.h, z25.h[6]
-; SVE-NEXT:    mov z12.h, z25.h[4]
-; SVE-NEXT:    mov z13.h, z25.h[2]
-; SVE-NEXT:    mov z14.h, z30.h[6]
-; SVE-NEXT:    mov z15.h, z30.h[4]
-; SVE-NEXT:    mov z1.h, z30.h[2]
+; SVE-NEXT:    mov z24.h, z18.h[6]
+; SVE-NEXT:    mov z8.h, z18.h[4]
+; SVE-NEXT:    mov z10.h, z25.h[6]
+; SVE-NEXT:    mov z11.h, z25.h[4]
+; SVE-NEXT:    mov z12.h, z25.h[2]
+; SVE-NEXT:    mov z13.h, z20.h[2]
+; SVE-NEXT:    zip1 z29.h, z15.h, z14.h
+; SVE-NEXT:    mov z9.h, z18.h[2]
 ; SVE-NEXT:    mov z0.h, z21.h[4]
+; SVE-NEXT:    mov z14.h, z26.h[4]
 ; SVE-NEXT:    zip1 z24.h, z8.h, z24.h
 ; SVE-NEXT:    mov z8.h, z21.h[6]
-; SVE-NEXT:    zip1 z9.h, z16.h, z9.h
-; SVE-NEXT:    zip1 z11.h, z12.h, z11.h
-; SVE-NEXT:    zip1 z25.h, z25.h, z13.h
-; SVE-NEXT:    zip1 z2.s, z2.s, z31.s
-; SVE-NEXT:    zip1 z12.h, z15.h, z14.h
-; SVE-NEXT:    zip1 z1.h, z30.h, z1.h
-; SVE-NEXT:    mov z31.h, z3.h[4]
+; SVE-NEXT:    zip1 z10.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z25.h, z25.h, z12.h
+; SVE-NEXT:    zip1 z20.h, z20.h, z13.h
+; SVE-NEXT:    mov z13.h, z26.h[6]
+; SVE-NEXT:    mov z15.h, z26.h[2]
+; SVE-NEXT:    zip1 z9.h, z18.h, z9.h
+; SVE-NEXT:    zip1 z2.s, z2.s, z29.s
 ; SVE-NEXT:    zip1 z0.h, z0.h, z8.h
-; SVE-NEXT:    mov z8.h, z3.h[6]
+; SVE-NEXT:    mov z8.h, z1.h[6]
+; SVE-NEXT:    mov z29.h, z1.h[4]
+; SVE-NEXT:    zip1 z25.s, z25.s, z10.s
+; SVE-NEXT:    mov z10.h, z1.h[2]
+; SVE-NEXT:    zip1 z11.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z13.h, z26.h, z15.h
 ; SVE-NEXT:    zip1 z24.s, z9.s, z24.s
 ; SVE-NEXT:    mov z9.h, z21.h[2]
-; SVE-NEXT:    zip1 z25.s, z25.s, z11.s
-; SVE-NEXT:    mov z11.h, z3.h[2]
-; SVE-NEXT:    zip1 z1.s, z1.s, z12.s
-; SVE-NEXT:    mov z13.h, z30.h[7]
-; SVE-NEXT:    mov z12.h, z30.h[5]
-; SVE-NEXT:    mov z14.h, z30.h[3]
-; SVE-NEXT:    mov z30.h, z30.h[1]
-; SVE-NEXT:    zip1 z31.h, z31.h, z8.h
-; SVE-NEXT:    zip1 z21.h, z21.h, z9.h
-; SVE-NEXT:    mov z9.h, z16.h[3]
-; SVE-NEXT:    mov z16.h, z16.h[1]
-; SVE-NEXT:    zip1 z8.h, z3.h, z11.h
-; SVE-NEXT:    zip1 z1.d, z1.d, z25.d
-; SVE-NEXT:    zip1 z2.d, z24.d, z2.d
-; SVE-NEXT:    zip1 z25.h, z12.h, z13.h
-; SVE-NEXT:    zip1 z30.h, z30.h, z14.h
-; SVE-NEXT:    zip1 z18.s, z18.s, z29.s
-; SVE-NEXT:    zip1 z16.h, z16.h, z9.h
-; SVE-NEXT:    zip1 z0.s, z21.s, z0.s
+; SVE-NEXT:    zip1 z29.h, z29.h, z8.h
+; SVE-NEXT:    mov z12.h, z26.h[7]
+; SVE-NEXT:    mov z14.h, z26.h[3]
+; SVE-NEXT:    zip1 z1.h, z1.h, z10.h
+; SVE-NEXT:    zip1 z3.s, z3.s, z27.s
 ; SVE-NEXT:    zip1 z20.s, z20.s, z28.s
-; SVE-NEXT:    stp q1, q2, [x1]
-; SVE-NEXT:    zip1 z1.s, z8.s, z31.s
-; SVE-NEXT:    zip1 z3.s, z17.s, z4.s
-; SVE-NEXT:    ldr z4, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z17, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z21.s, z27.s, z26.s
-; SVE-NEXT:    zip1 z2.s, z30.s, z25.s
-; SVE-NEXT:    zip1 z22.s, z22.s, z10.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z23.s
-; SVE-NEXT:    zip1 z0.d, z0.d, z18.d
-; SVE-NEXT:    zip1 z7.s, z19.s, z7.s
-; SVE-NEXT:    zip1 z1.d, z1.d, z20.d
-; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
+; SVE-NEXT:    zip1 z11.s, z13.s, z11.s
+; SVE-NEXT:    mov z13.h, z26.h[5]
+; SVE-NEXT:    mov z26.h, z26.h[1]
+; SVE-NEXT:    zip1 z21.h, z21.h, z9.h
+; SVE-NEXT:    mov z9.h, z18.h[3]
+; SVE-NEXT:    mov z18.h, z18.h[1]
+; SVE-NEXT:    zip1 z1.s, z1.s, z29.s
+; SVE-NEXT:    zip1 z2.d, z24.d, z2.d
+; SVE-NEXT:    zip1 z4.s, z7.s, z4.s
+; SVE-NEXT:    zip1 z25.d, z11.d, z25.d
+; SVE-NEXT:    zip1 z8.h, z13.h, z12.h
+; SVE-NEXT:    zip1 z26.h, z26.h, z14.h
+; SVE-NEXT:    zip1 z18.h, z18.h, z9.h
+; SVE-NEXT:    zip1 z0.s, z21.s, z0.s
+; SVE-NEXT:    zip1 z7.s, z17.s, z16.s
+; SVE-NEXT:    ldr z16, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.d, z1.d, z3.d
+; SVE-NEXT:    ldr z3, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q25, q2, [x1]
+; SVE-NEXT:    zip1 z21.s, z31.s, z30.s
+; SVE-NEXT:    zip1 z2.s, z26.s, z8.s
+; SVE-NEXT:    zip1 z19.s, z22.s, z19.s
+; SVE-NEXT:    zip1 z18.s, z18.s, z23.s
+; SVE-NEXT:    zip1 z0.d, z0.d, z20.d
+; SVE-NEXT:    zip1 z3.s, z16.s, z3.s
 ; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
 ; SVE-NEXT:    zip1 z2.d, z2.d, z21.d
-; SVE-NEXT:    zip1 z6.d, z16.d, z22.d
 ; SVE-NEXT:    stp q0, q1, [x1, #32]
-; SVE-NEXT:    zip1 z0.d, z7.d, z3.d
-; SVE-NEXT:    zip1 z1.d, z5.d, z4.d
+; SVE-NEXT:    zip1 z6.d, z18.d, z19.d
+; SVE-NEXT:    zip1 z0.d, z7.d, z4.d
+; SVE-NEXT:    zip1 z1.d, z5.d, z3.d
 ; SVE-NEXT:    stp q2, q6, [x1, #64]
 ; SVE-NEXT:    stp q0, q1, [x1, #96]
 ; SVE-NEXT:    addvl sp, sp, #2
@@ -12535,9 +13698,8 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-32
-; SVE-NEXT:    addvl sp, sp, #-1
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x88, 0x02, 0x1e, 0x22 // sp + 80 + 264 * VG
+; SVE-NEXT:    addvl sp, sp, #-31
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0b, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0xf8, 0x01, 0x1e, 0x22 // sp + 80 + 248 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -12547,801 +13709,792 @@ define void @deinterleave_intrinsic_256_f16(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q5, q3, [x0, #224]
-; SVE-NEXT:    ldp q30, q22, [x0, #192]
-; SVE-NEXT:    str z3, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z0.h, z3.h[7]
-; SVE-NEXT:    mov z1.h, z3.h[5]
-; SVE-NEXT:    mov z2.h, z3.h[3]
-; SVE-NEXT:    mov z3.h, z3.h[1]
-; SVE-NEXT:    mov z4.h, z5.h[7]
-; SVE-NEXT:    mov z6.h, z5.h[5]
-; SVE-NEXT:    mov z16.h, z5.h[3]
-; SVE-NEXT:    mov z17.h, z5.h[1]
-; SVE-NEXT:    str z5, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z18.h, z22.h[7]
-; SVE-NEXT:    mov z19.h, z22.h[5]
+; SVE-NEXT:    ldp q25, q21, [x0, #224]
+; SVE-NEXT:    ldp q23, q29, [x0, #192]
+; SVE-NEXT:    mov z0.h, z21.h[7]
+; SVE-NEXT:    mov z1.h, z21.h[5]
+; SVE-NEXT:    mov z2.h, z21.h[3]
+; SVE-NEXT:    mov z3.h, z21.h[1]
+; SVE-NEXT:    mov z5.h, z25.h[7]
+; SVE-NEXT:    mov z6.h, z25.h[5]
+; SVE-NEXT:    mov z7.h, z25.h[3]
+; SVE-NEXT:    mov z16.h, z25.h[1]
+; SVE-NEXT:    mov z17.h, z29.h[7]
+; SVE-NEXT:    mov z18.h, z29.h[5]
 ; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z19.h, z23.h[5]
 ; SVE-NEXT:    zip1 z1.h, z3.h, z2.h
-; SVE-NEXT:    mov z21.h, z30.h[5]
-; SVE-NEXT:    zip1 z2.h, z6.h, z4.h
-; SVE-NEXT:    zip1 z3.h, z17.h, z16.h
-; SVE-NEXT:    mov z4.h, z22.h[3]
-; SVE-NEXT:    mov z6.h, z22.h[1]
-; SVE-NEXT:    mov z17.h, z30.h[7]
-; SVE-NEXT:    mov z23.h, z30.h[3]
-; SVE-NEXT:    mov z24.h, z30.h[1]
-; SVE-NEXT:    ldp q8, q5, [x0, #160]
+; SVE-NEXT:    zip1 z2.h, z6.h, z5.h
+; SVE-NEXT:    mov z5.h, z29.h[3]
+; SVE-NEXT:    zip1 z3.h, z16.h, z7.h
+; SVE-NEXT:    mov z6.h, z29.h[1]
+; SVE-NEXT:    mov z7.h, z23.h[7]
+; SVE-NEXT:    mov z20.h, z23.h[3]
+; SVE-NEXT:    mov z22.h, z23.h[1]
+; SVE-NEXT:    ldp q16, q24, [x0, #160]
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
 ; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
-; SVE-NEXT:    zip1 z2.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z3.h, z6.h, z4.h
-; SVE-NEXT:    zip1 z4.h, z21.h, z17.h
-; SVE-NEXT:    zip1 z18.h, z24.h, z23.h
-; SVE-NEXT:    mov z16.d, z5.d
-; SVE-NEXT:    mov z19.h, z5.h[7]
-; SVE-NEXT:    mov z21.h, z5.h[5]
+; SVE-NEXT:    zip1 z2.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z3.h, z6.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z19.h, z7.h
+; SVE-NEXT:    zip1 z18.h, z22.h, z20.h
+; SVE-NEXT:    mov z19.h, z24.h[7]
+; SVE-NEXT:    mov z20.h, z24.h[5]
+; SVE-NEXT:    str z24, [sp, #29, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    ldp q6, q7, [x0, #128]
-; SVE-NEXT:    str z5, [sp, #25, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z4.d, z1.d, z0.d
 ; SVE-NEXT:    zip1 z0.s, z3.s, z2.s
-; SVE-NEXT:    zip1 z1.s, z18.s, z4.s
-; SVE-NEXT:    mov z3.h, z16.h[3]
-; SVE-NEXT:    mov z4.h, z16.h[1]
-; SVE-NEXT:    zip1 z2.h, z21.h, z19.h
-; SVE-NEXT:    mov z18.h, z8.h[7]
-; SVE-NEXT:    str z6, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z19.h, z8.h[5]
-; SVE-NEXT:    mov z21.h, z8.h[3]
-; SVE-NEXT:    str z7, [sp, #26, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z23.h, z8.h[1]
-; SVE-NEXT:    mov z24.h, z7.h[7]
-; SVE-NEXT:    str z5, [sp, #19, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z25.h, z7.h[5]
-; SVE-NEXT:    mov z26.h, z7.h[3]
-; SVE-NEXT:    mov z27.h, z7.h[1]
-; SVE-NEXT:    mov z28.h, z6.h[7]
-; SVE-NEXT:    mov z29.h, z6.h[5]
-; SVE-NEXT:    mov z31.h, z6.h[3]
-; SVE-NEXT:    mov z9.h, z6.h[1]
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z4.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z23.h, z21.h
-; SVE-NEXT:    ldr q21, [x0]
-; SVE-NEXT:    zip1 z6.d, z1.d, z0.d
-; SVE-NEXT:    zip1 z0.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z1.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z23.h, z29.h, z28.h
-; SVE-NEXT:    ldp q28, q29, [x0, #96]
-; SVE-NEXT:    zip1 z24.h, z9.h, z31.h
-; SVE-NEXT:    str z6, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
-; SVE-NEXT:    zip1 z3.s, z18.s, z4.s
-; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    mov z19.h, z5.h[7]
-; SVE-NEXT:    mov z25.h, z5.h[5]
-; SVE-NEXT:    zip1 z1.s, z24.s, z23.s
-; SVE-NEXT:    mov z4.h, z5.h[3]
-; SVE-NEXT:    mov z26.h, z5.h[1]
-; SVE-NEXT:    mov z27.h, z6.h[7]
-; SVE-NEXT:    mov z31.h, z6.h[5]
-; SVE-NEXT:    mov z23.h, z6.h[3]
-; SVE-NEXT:    mov z24.h, z6.h[1]
-; SVE-NEXT:    zip1 z7.d, z3.d, z2.d
-; SVE-NEXT:    zip1 z6.h, z25.h, z19.h
-; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
-; SVE-NEXT:    zip1 z5.h, z26.h, z4.h
-; SVE-NEXT:    mov z10.h, z29.h[7]
-; SVE-NEXT:    zip1 z3.h, z31.h, z27.h
-; SVE-NEXT:    mov z11.h, z29.h[5]
-; SVE-NEXT:    mov z12.h, z29.h[3]
-; SVE-NEXT:    str z7, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z24.h, z23.h
-; SVE-NEXT:    mov z4.h, z7.h[7]
-; SVE-NEXT:    str z0, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z23.h, z7.h[5]
-; SVE-NEXT:    mov z24.h, z7.h[3]
-; SVE-NEXT:    mov z25.h, z7.h[1]
-; SVE-NEXT:    mov z26.h, z0.h[7]
-; SVE-NEXT:    mov z27.h, z0.h[5]
-; SVE-NEXT:    mov z31.h, z0.h[3]
-; SVE-NEXT:    mov z9.h, z0.h[1]
-; SVE-NEXT:    mov z13.h, z29.h[1]
-; SVE-NEXT:    mov z14.h, z28.h[7]
-; SVE-NEXT:    mov z15.h, z28.h[5]
-; SVE-NEXT:    mov z1.h, z28.h[3]
-; SVE-NEXT:    mov z0.h, z28.h[1]
-; SVE-NEXT:    zip1 z4.h, z23.h, z4.h
-; SVE-NEXT:    zip1 z23.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z24.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z25.h, z9.h, z31.h
-; SVE-NEXT:    zip1 z26.h, z11.h, z10.h
-; SVE-NEXT:    zip1 z27.h, z13.h, z12.h
-; SVE-NEXT:    ldr q13, [x0, #16]
-; SVE-NEXT:    zip1 z31.h, z15.h, z14.h
-; SVE-NEXT:    ldp q14, q12, [x0, #64]
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z1.s, z5.s, z6.s
-; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
-; SVE-NEXT:    zip1 z3.s, z23.s, z4.s
-; SVE-NEXT:    zip1 z4.s, z25.s, z24.s
-; SVE-NEXT:    zip1 z5.s, z27.s, z26.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z31.s
-; SVE-NEXT:    ldp q26, q31, [x0, #32]
-; SVE-NEXT:    mov z6.h, z12.h[7]
-; SVE-NEXT:    mov z24.h, z12.h[5]
-; SVE-NEXT:    zip1 z16.d, z2.d, z1.d
-; SVE-NEXT:    zip1 z17.d, z4.d, z3.d
-; SVE-NEXT:    mov z1.h, z12.h[3]
-; SVE-NEXT:    mov z2.h, z12.h[1]
-; SVE-NEXT:    zip1 z18.d, z0.d, z5.d
-; SVE-NEXT:    mov z3.h, z14.h[7]
-; SVE-NEXT:    mov z4.h, z14.h[5]
+; SVE-NEXT:    zip1 z1.s, z18.s, z5.s
+; SVE-NEXT:    mov z3.h, z24.h[3]
+; SVE-NEXT:    zip1 z2.h, z20.h, z19.h
+; SVE-NEXT:    mov z5.h, z24.h[1]
 ; SVE-NEXT:    str z16, [sp, #23, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z24.h, z6.h
-; SVE-NEXT:    mov z5.h, z14.h[3]
-; SVE-NEXT:    str z17, [sp, #32, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z6.h, z14.h[1]
-; SVE-NEXT:    mov z24.h, z31.h[7]
-; SVE-NEXT:    str z18, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z25.h, z31.h[5]
-; SVE-NEXT:    mov z27.h, z31.h[3]
-; SVE-NEXT:    mov z9.h, z31.h[1]
-; SVE-NEXT:    mov z10.h, z26.h[7]
-; SVE-NEXT:    mov z11.h, z26.h[5]
+; SVE-NEXT:    mov z18.h, z16.h[7]
+; SVE-NEXT:    mov z19.h, z16.h[5]
+; SVE-NEXT:    str z6, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z20.h, z16.h[3]
+; SVE-NEXT:    mov z22.h, z16.h[1]
+; SVE-NEXT:    str z4, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z24.h, z7.h[7]
+; SVE-NEXT:    mov z26.h, z7.h[5]
+; SVE-NEXT:    str z7, [sp, #24, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z27.h, z7.h[3]
+; SVE-NEXT:    mov z28.h, z7.h[1]
+; SVE-NEXT:    mov z30.h, z6.h[7]
+; SVE-NEXT:    mov z31.h, z6.h[5]
+; SVE-NEXT:    mov z8.h, z6.h[3]
+; SVE-NEXT:    mov z9.h, z6.h[1]
+; SVE-NEXT:    zip1 z3.h, z5.h, z3.h
+; SVE-NEXT:    zip1 z5.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z18.h, z22.h, z20.h
+; SVE-NEXT:    zip1 z6.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z0.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z1.h, z28.h, z27.h
+; SVE-NEXT:    ldp q27, q28, [x0, #96]
+; SVE-NEXT:    zip1 z22.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z24.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z3.s, z18.s, z5.s
+; SVE-NEXT:    str z6, [sp, #16, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    mov z19.h, z4.h[7]
+; SVE-NEXT:    mov z26.h, z4.h[5]
+; SVE-NEXT:    mov z5.h, z4.h[3]
+; SVE-NEXT:    mov z30.h, z4.h[1]
+; SVE-NEXT:    zip1 z1.s, z24.s, z22.s
+; SVE-NEXT:    mov z31.h, z6.h[7]
+; SVE-NEXT:    mov z8.h, z6.h[5]
+; SVE-NEXT:    mov z22.h, z6.h[3]
+; SVE-NEXT:    mov z24.h, z6.h[1]
+; SVE-NEXT:    zip1 z4.d, z3.d, z2.d
+; SVE-NEXT:    zip1 z7.h, z26.h, z19.h
+; SVE-NEXT:    zip1 z6.h, z30.h, z5.h
+; SVE-NEXT:    mov z10.h, z28.h[7]
+; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z3.h, z8.h, z31.h
+; SVE-NEXT:    mov z11.h, z28.h[5]
+; SVE-NEXT:    str z4, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z24.h, z22.h
+; SVE-NEXT:    mov z5.h, z4.h[7]
+; SVE-NEXT:    mov z22.h, z4.h[5]
+; SVE-NEXT:    mov z24.h, z4.h[3]
+; SVE-NEXT:    mov z26.h, z4.h[1]
+; SVE-NEXT:    str z0, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.h, z0.h[7]
+; SVE-NEXT:    mov z31.h, z0.h[5]
+; SVE-NEXT:    mov z8.h, z0.h[3]
+; SVE-NEXT:    mov z9.h, z0.h[1]
+; SVE-NEXT:    mov z12.h, z28.h[3]
+; SVE-NEXT:    mov z13.h, z28.h[1]
+; SVE-NEXT:    mov z14.h, z27.h[7]
+; SVE-NEXT:    mov z15.h, z27.h[5]
+; SVE-NEXT:    mov z1.h, z27.h[3]
+; SVE-NEXT:    mov z0.h, z27.h[1]
+; SVE-NEXT:    zip1 z5.h, z22.h, z5.h
+; SVE-NEXT:    zip1 z22.h, z26.h, z24.h
+; SVE-NEXT:    zip1 z24.h, z31.h, z30.h
+; SVE-NEXT:    zip1 z26.h, z9.h, z8.h
+; SVE-NEXT:    zip1 z30.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z31.h, z13.h, z12.h
+; SVE-NEXT:    ldr q13, [x0, #16]
+; SVE-NEXT:    zip1 z8.h, z15.h, z14.h
+; SVE-NEXT:    ldp q14, q9, [x0, #64]
+; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
+; SVE-NEXT:    zip1 z1.s, z6.s, z7.s
+; SVE-NEXT:    zip1 z2.s, z2.s, z3.s
+; SVE-NEXT:    zip1 z3.s, z22.s, z5.s
+; SVE-NEXT:    zip1 z6.s, z26.s, z24.s
+; SVE-NEXT:    zip1 z7.s, z31.s, z30.s
+; SVE-NEXT:    mov z24.h, z9.h[7]
+; SVE-NEXT:    mov z26.h, z9.h[5]
+; SVE-NEXT:    zip1 z0.s, z0.s, z8.s
+; SVE-NEXT:    ldp q31, q8, [x0, #32]
+; SVE-NEXT:    zip1 z16.d, z2.d, z1.d
+; SVE-NEXT:    mov z1.h, z9.h[3]
+; SVE-NEXT:    mov z2.h, z9.h[1]
+; SVE-NEXT:    zip1 z22.d, z6.d, z3.d
+; SVE-NEXT:    zip1 z4.h, z26.h, z24.h
+; SVE-NEXT:    mov z3.h, z14.h[7]
+; SVE-NEXT:    zip1 z17.d, z0.d, z7.d
+; SVE-NEXT:    mov z6.h, z14.h[5]
+; SVE-NEXT:    mov z7.h, z14.h[3]
+; SVE-NEXT:    str z16, [sp, #21, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z24.h, z14.h[1]
+; SVE-NEXT:    mov z26.h, z8.h[7]
+; SVE-NEXT:    str z22, [sp, #20, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z30.h, z8.h[5]
 ; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
-; SVE-NEXT:    mov z2.h, z26.h[3]
-; SVE-NEXT:    mov z15.h, z26.h[1]
-; SVE-NEXT:    zip1 z3.h, z4.h, z3.h
-; SVE-NEXT:    zip1 z4.h, z6.h, z5.h
-; SVE-NEXT:    zip1 z5.h, z25.h, z24.h
-; SVE-NEXT:    zip1 z6.h, z9.h, z27.h
+; SVE-NEXT:    str z17, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z2.h, z31.h[3]
+; SVE-NEXT:    mov z0.h, z31.h[1]
+; SVE-NEXT:    zip1 z3.h, z6.h, z3.h
+; SVE-NEXT:    zip1 z6.h, z24.h, z7.h
+; SVE-NEXT:    mov z10.h, z8.h[3]
+; SVE-NEXT:    zip1 z7.h, z30.h, z26.h
+; SVE-NEXT:    mov z30.h, z16.h[7]
+; SVE-NEXT:    mov z11.h, z8.h[1]
+; SVE-NEXT:    zip1 z0.h, z0.h, z2.h
+; SVE-NEXT:    mov z2.h, z16.h[5]
+; SVE-NEXT:    mov z12.h, z31.h[7]
+; SVE-NEXT:    mov z15.h, z31.h[5]
+; SVE-NEXT:    zip1 z5.s, z1.s, z4.s
+; SVE-NEXT:    mov z4.h, z16.h[3]
+; SVE-NEXT:    zip1 z3.s, z6.s, z3.s
+; SVE-NEXT:    mov z6.h, z16.h[1]
 ; SVE-NEXT:    zip1 z24.h, z11.h, z10.h
-; SVE-NEXT:    mov z9.h, z17.h[7]
-; SVE-NEXT:    zip1 z2.h, z15.h, z2.h
-; SVE-NEXT:    zip1 z7.s, z1.s, z0.s
-; SVE-NEXT:    mov z1.h, z16.h[3]
-; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
-; SVE-NEXT:    mov z4.h, z16.h[1]
-; SVE-NEXT:    mov z10.h, z17.h[5]
-; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
-; SVE-NEXT:    mov z25.h, z16.h[7]
-; SVE-NEXT:    mov z27.h, z16.h[5]
-; SVE-NEXT:    zip1 z2.s, z2.s, z24.s
-; SVE-NEXT:    mov z6.h, z13.h[7]
-; SVE-NEXT:    mov z11.h, z13.h[5]
-; SVE-NEXT:    zip1 z1.h, z4.h, z1.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z30.h
+; SVE-NEXT:    mov z10.h, z22.h[7]
+; SVE-NEXT:    mov z11.h, z22.h[5]
+; SVE-NEXT:    zip1 z26.h, z15.h, z12.h
+; SVE-NEXT:    mov z12.h, z13.h[7]
 ; SVE-NEXT:    mov z15.h, z13.h[3]
-; SVE-NEXT:    mov z0.h, z13.h[1]
-; SVE-NEXT:    zip1 z16.h, z27.h, z25.h
-; SVE-NEXT:    zip1 z25.d, z3.d, z7.d
-; SVE-NEXT:    mov z19.h, z18.h[7]
-; SVE-NEXT:    zip1 z23.d, z2.d, z5.d
-; SVE-NEXT:    zip1 z20.h, z11.h, z6.h
-; SVE-NEXT:    mov z11.h, z21.h[3]
-; SVE-NEXT:    str z1, [sp, #29, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z17.h, z0.h, z15.h
-; SVE-NEXT:    str z16, [sp, #30, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z9.h, z21.h[7]
-; SVE-NEXT:    mov z10.h, z21.h[5]
-; SVE-NEXT:    str z23, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z3.h, z23.h[7]
-; SVE-NEXT:    mov z2.h, z23.h[5]
-; SVE-NEXT:    str z1, [sp, #28, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.d, z18.d
-; SVE-NEXT:    mov z18.h, z18.h[5]
-; SVE-NEXT:    mov z15.h, z21.h[1]
-; SVE-NEXT:    mov z5.h, z25.h[3]
-; SVE-NEXT:    mov z4.h, z25.h[1]
-; SVE-NEXT:    mov z0.h, z23.h[1]
-; SVE-NEXT:    mov z7.h, z25.h[7]
-; SVE-NEXT:    mov z27.h, z25.h[5]
-; SVE-NEXT:    mov z16.h, z1.h[3]
-; SVE-NEXT:    mov z6.h, z1.h[1]
-; SVE-NEXT:    mov z1.h, z23.h[3]
-; SVE-NEXT:    zip1 z24.h, z18.h, z19.h
-; SVE-NEXT:    zip1 z19.h, z2.h, z3.h
-; SVE-NEXT:    ldr z2, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z10.h, z10.h, z9.h
-; SVE-NEXT:    zip1 z11.h, z15.h, z11.h
-; SVE-NEXT:    zip1 z9.h, z4.h, z5.h
-; SVE-NEXT:    ldr z5, [sp, #27, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.h, z6.h, z16.h
-; SVE-NEXT:    zip1 z15.h, z0.h, z1.h
-; SVE-NEXT:    mov z4.h, z2.h[6]
-; SVE-NEXT:    mov z1.h, z2.h[4]
-; SVE-NEXT:    zip1 z23.h, z27.h, z7.h
-; SVE-NEXT:    mov z18.h, z2.h[2]
-; SVE-NEXT:    zip1 z27.s, z17.s, z20.s
-; SVE-NEXT:    zip1 z10.s, z11.s, z10.s
-; SVE-NEXT:    str z6, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z7.h, z5.h[6]
-; SVE-NEXT:    mov z3.h, z5.h[4]
-; SVE-NEXT:    mov z6.h, z5.h[2]
-; SVE-NEXT:    zip1 z1.h, z1.h, z4.h
-; SVE-NEXT:    mov z4.h, z30.h[2]
-; SVE-NEXT:    mov z16.h, z22.h[6]
-; SVE-NEXT:    mov z17.h, z22.h[4]
-; SVE-NEXT:    mov z20.h, z22.h[2]
-; SVE-NEXT:    mov z11.h, z30.h[6]
-; SVE-NEXT:    mov z0.h, z30.h[4]
-; SVE-NEXT:    zip1 z2.h, z2.h, z18.h
-; SVE-NEXT:    zip1 z3.h, z3.h, z7.h
-; SVE-NEXT:    ldr z7, [sp, #25, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.h, z5.h, z6.h
-; SVE-NEXT:    zip1 z4.h, z30.h, z4.h
-; SVE-NEXT:    ldr z30, [sp, #32, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z27.d, z10.d, z27.d
-; SVE-NEXT:    zip1 z6.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z16.h, z22.h, z20.h
-; SVE-NEXT:    zip1 z0.h, z0.h, z11.h
-; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
-; SVE-NEXT:    zip1 z3.s, z5.s, z3.s
-; SVE-NEXT:    mov z5.h, z30.h[3]
-; SVE-NEXT:    mov z30.h, z30.h[1]
-; SVE-NEXT:    mov z2.h, z27.h[3]
-; SVE-NEXT:    mov z22.h, z27.h[1]
-; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
-; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
-; SVE-NEXT:    zip1 z11.d, z3.d, z1.d
-; SVE-NEXT:    ldr z3, [sp, #24, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z17.h, z27.h[7]
-; SVE-NEXT:    zip1 z5.h, z30.h, z5.h
-; SVE-NEXT:    mov z20.h, z27.h[5]
-; SVE-NEXT:    mov z4.h, z7.h[6]
-; SVE-NEXT:    zip1 z2.h, z22.h, z2.h
-; SVE-NEXT:    zip1 z10.d, z0.d, z6.d
-; SVE-NEXT:    mov z16.h, z7.h[4]
-; SVE-NEXT:    zip1 z22.s, z3.s, z24.s
-; SVE-NEXT:    mov z1.h, z7.h[2]
-; SVE-NEXT:    zip1 z0.s, z15.s, z19.s
-; SVE-NEXT:    str z5, [sp, #27, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z5.s, z9.s, z23.s
-; SVE-NEXT:    zip1 z17.h, z20.h, z17.h
-; SVE-NEXT:    mov z18.h, z10.h[7]
+; SVE-NEXT:    zip1 z7.s, z24.s, z7.s
+; SVE-NEXT:    mov z24.h, z13.h[5]
+; SVE-NEXT:    mov z1.h, z13.h[1]
+; SVE-NEXT:    str z2, [sp, #28, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z6.h, z4.h
+; SVE-NEXT:    zip1 z3.d, z3.d, z5.d
+; SVE-NEXT:    zip1 z0.s, z0.s, z26.s
+; SVE-NEXT:    ldr q26, [x0]
+; SVE-NEXT:    zip1 z20.h, z24.h, z12.h
+; SVE-NEXT:    zip1 z19.h, z1.h, z15.h
+; SVE-NEXT:    str z2, [sp, #27, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.h, z11.h, z10.h
+; SVE-NEXT:    mov z10.h, z26.h[7]
+; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z11.h, z26.h[5]
+; SVE-NEXT:    mov z12.h, z26.h[3]
+; SVE-NEXT:    mov z15.h, z26.h[1]
+; SVE-NEXT:    mov z24.h, z3.h[7]
+; SVE-NEXT:    mov z30.h, z3.h[5]
+; SVE-NEXT:    str z2, [sp, #26, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.d, z0.d, z7.d
+; SVE-NEXT:    mov z0.d, z17.d
+; SVE-NEXT:    mov z17.h, z17.h[7]
+; SVE-NEXT:    mov z6.h, z3.h[3]
+; SVE-NEXT:    mov z4.h, z3.h[1]
+; SVE-NEXT:    mov z7.h, z0.h[5]
+; SVE-NEXT:    mov z18.h, z0.h[3]
+; SVE-NEXT:    mov z16.h, z0.h[1]
+; SVE-NEXT:    mov z0.d, z2.d
+; SVE-NEXT:    mov z5.h, z2.h[7]
+; SVE-NEXT:    mov z2.h, z2.h[5]
+; SVE-NEXT:    zip1 z4.h, z4.h, z6.h
+; SVE-NEXT:    str z0, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z3.h, z0.h[3]
+; SVE-NEXT:    mov z1.h, z0.h[1]
+; SVE-NEXT:    zip1 z0.h, z7.h, z17.h
+; SVE-NEXT:    zip1 z17.h, z11.h, z10.h
+; SVE-NEXT:    zip1 z10.h, z15.h, z12.h
+; SVE-NEXT:    zip1 z7.h, z16.h, z18.h
+; SVE-NEXT:    ldr z18, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.h, z30.h, z24.h
+; SVE-NEXT:    zip1 z6.h, z2.h, z5.h
+; SVE-NEXT:    zip1 z2.h, z1.h, z3.h
+; SVE-NEXT:    zip1 z30.s, z19.s, z20.s
+; SVE-NEXT:    str z0, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.s, z10.s, z17.s
+; SVE-NEXT:    mov z5.h, z21.h[6]
+; SVE-NEXT:    mov z17.h, z21.h[4]
+; SVE-NEXT:    mov z19.h, z21.h[2]
+; SVE-NEXT:    mov z20.h, z25.h[6]
+; SVE-NEXT:    mov z24.h, z25.h[4]
+; SVE-NEXT:    mov z10.h, z25.h[2]
+; SVE-NEXT:    mov z11.h, z29.h[6]
+; SVE-NEXT:    mov z12.h, z29.h[4]
+; SVE-NEXT:    mov z15.h, z29.h[2]
+; SVE-NEXT:    mov z0.h, z23.h[6]
+; SVE-NEXT:    mov z1.h, z23.h[4]
+; SVE-NEXT:    zip1 z30.d, z3.d, z30.d
+; SVE-NEXT:    zip1 z3.h, z17.h, z5.h
+; SVE-NEXT:    mov z5.h, z23.h[2]
+; SVE-NEXT:    zip1 z17.h, z21.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z24.h, z20.h
+; SVE-NEXT:    zip1 z20.h, z25.h, z10.h
+; SVE-NEXT:    zip1 z21.h, z12.h, z11.h
+; SVE-NEXT:    zip1 z24.h, z29.h, z15.h
+; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
+; SVE-NEXT:    mov z25.h, z30.h[1]
+; SVE-NEXT:    mov z29.h, z22.h[1]
+; SVE-NEXT:    zip1 z1.h, z23.h, z5.h
+; SVE-NEXT:    zip1 z3.s, z17.s, z3.s
+; SVE-NEXT:    mov z5.h, z30.h[7]
+; SVE-NEXT:    zip1 z19.s, z20.s, z19.s
+; SVE-NEXT:    mov z23.h, z30.h[5]
+; SVE-NEXT:    mov z17.h, z30.h[3]
+; SVE-NEXT:    mov z20.h, z22.h[3]
+; SVE-NEXT:    zip1 z21.s, z24.s, z21.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z16.s
+; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z11.d, z19.d, z3.d
+; SVE-NEXT:    ldr z19, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z3.h, z18.h[2]
+; SVE-NEXT:    zip1 z5.h, z23.h, z5.h
+; SVE-NEXT:    zip1 z1.h, z25.h, z17.h
+; SVE-NEXT:    mov z17.h, z18.h[6]
+; SVE-NEXT:    mov z23.h, z18.h[4]
+; SVE-NEXT:    zip1 z20.h, z29.h, z20.h
+; SVE-NEXT:    zip1 z10.d, z0.d, z21.d
+; SVE-NEXT:    zip1 z7.s, z7.s, z19.s
+; SVE-NEXT:    zip1 z3.h, z18.h, z3.h
+; SVE-NEXT:    ldr z18, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z2.s, z6.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z5.s
+; SVE-NEXT:    mov z5.h, z11.h[7]
+; SVE-NEXT:    str z20, [sp, #25, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z6.h, z11.h[5]
+; SVE-NEXT:    mov z19.h, z10.h[7]
 ; SVE-NEXT:    mov z20.h, z10.h[5]
-; SVE-NEXT:    zip1 z4.h, z16.h, z4.h
-; SVE-NEXT:    zip1 z1.h, z7.h, z1.h
-; SVE-NEXT:    mov z6.h, z11.h[7]
-; SVE-NEXT:    mov z7.h, z11.h[5]
-; SVE-NEXT:    zip1 z22.d, z5.d, z22.d
-; SVE-NEXT:    zip1 z2.s, z2.s, z17.s
-; SVE-NEXT:    mov z23.h, z10.h[3]
-; SVE-NEXT:    mov z30.h, z10.h[1]
-; SVE-NEXT:    mov z9.h, z8.h[6]
-; SVE-NEXT:    mov z15.h, z8.h[4]
-; SVE-NEXT:    zip1 z5.h, z20.h, z18.h
+; SVE-NEXT:    mov z15.h, z18.h[2]
+; SVE-NEXT:    zip1 z21.d, z4.d, z7.d
+; SVE-NEXT:    zip1 z2.h, z23.h, z17.h
 ; SVE-NEXT:    mov z16.h, z11.h[3]
 ; SVE-NEXT:    mov z17.h, z11.h[1]
-; SVE-NEXT:    str z22, [sp, #18, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z18.h, z22.h[7]
-; SVE-NEXT:    mov z20.h, z22.h[5]
-; SVE-NEXT:    mov z3.h, z8.h[2]
-; SVE-NEXT:    zip1 z19.d, z2.d, z0.d
-; SVE-NEXT:    zip1 z0.h, z7.h, z6.h
-; SVE-NEXT:    zip1 z6.h, z30.h, z23.h
-; SVE-NEXT:    zip1 z1.s, z1.s, z4.s
-; SVE-NEXT:    zip1 z4.h, z15.h, z9.h
-; SVE-NEXT:    ldr z15, [sp, #26, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z23.h, z22.h[3]
-; SVE-NEXT:    mov z30.h, z22.h[1]
-; SVE-NEXT:    ldr z22, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z19, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z18.h, z20.h, z18.h
-; SVE-NEXT:    zip1 z2.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z3.h, z8.h, z3.h
-; SVE-NEXT:    mov z8.h, z19.h[7]
-; SVE-NEXT:    mov z7.h, z15.h[6]
-; SVE-NEXT:    mov z16.h, z15.h[4]
-; SVE-NEXT:    mov z17.h, z15.h[2]
-; SVE-NEXT:    str z18, [sp, #26, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z9.h, z19.h[5]
-; SVE-NEXT:    zip1 z18.h, z30.h, z23.h
-; SVE-NEXT:    zip1 z3.s, z3.s, z4.s
-; SVE-NEXT:    zip1 z19.s, z2.s, z0.s
-; SVE-NEXT:    zip1 z2.s, z6.s, z5.s
-; SVE-NEXT:    zip1 z4.h, z16.h, z7.h
-; SVE-NEXT:    zip1 z7.h, z15.h, z17.h
-; SVE-NEXT:    mov z16.h, z22.h[6]
-; SVE-NEXT:    str z18, [sp, #25, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z22.h[4]
-; SVE-NEXT:    mov z15.h, z22.h[2]
-; SVE-NEXT:    zip1 z18.h, z9.h, z8.h
-; SVE-NEXT:    zip1 z24.d, z3.d, z1.d
-; SVE-NEXT:    mov z1.h, z29.h[6]
-; SVE-NEXT:    zip1 z3.s, z7.s, z4.s
-; SVE-NEXT:    mov z6.h, z29.h[4]
-; SVE-NEXT:    mov z7.h, z29.h[2]
-; SVE-NEXT:    zip1 z4.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z5.h, z22.h, z15.h
-; SVE-NEXT:    mov z16.h, z28.h[6]
-; SVE-NEXT:    str z18, [sp, #24, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z28.h[4]
-; SVE-NEXT:    mov z18.h, z28.h[2]
-; SVE-NEXT:    str z24, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.h, z12.h[6]
-; SVE-NEXT:    mov z23.h, z12.h[4]
-; SVE-NEXT:    mov z30.h, z12.h[2]
-; SVE-NEXT:    mov z8.h, z14.h[6]
+; SVE-NEXT:    mov z24.h, z10.h[3]
+; SVE-NEXT:    mov z25.h, z10.h[1]
+; SVE-NEXT:    mov z29.h, z18.h[6]
+; SVE-NEXT:    str z21, [sp, #14, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z12.h, z18.h[4]
+; SVE-NEXT:    zip1 z22.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z0.h, z6.h, z5.h
+; SVE-NEXT:    zip1 z4.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z6.h, z18.h, z15.h
+; SVE-NEXT:    ldr z18, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z19.h, z21.h[7]
+; SVE-NEXT:    mov z20.h, z21.h[5]
+; SVE-NEXT:    str z22, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z5.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z2.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z3.h, z12.h, z29.h
+; SVE-NEXT:    mov z24.h, z21.h[3]
+; SVE-NEXT:    mov z7.h, z18.h[6]
+; SVE-NEXT:    mov z16.h, z18.h[4]
+; SVE-NEXT:    mov z17.h, z18.h[2]
+; SVE-NEXT:    mov z25.h, z21.h[1]
+; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
+; SVE-NEXT:    mov z29.h, z22.h[7]
+; SVE-NEXT:    mov z12.h, z22.h[5]
+; SVE-NEXT:    zip1 z3.s, z6.s, z3.s
+; SVE-NEXT:    zip1 z21.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z6.h, z16.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z18.h, z17.h
+; SVE-NEXT:    ldr z18, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z19, [sp, #24, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z19.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z1.s, z5.s, z4.s
+; SVE-NEXT:    mov z5.h, z28.h[6]
+; SVE-NEXT:    mov z20.h, z9.h[6]
+; SVE-NEXT:    mov z24.h, z9.h[4]
+; SVE-NEXT:    mov z16.h, z18.h[6]
+; SVE-NEXT:    mov z17.h, z18.h[4]
+; SVE-NEXT:    mov z15.h, z18.h[2]
+; SVE-NEXT:    str z19, [sp, #23, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z19.h, z12.h, z29.h
+; SVE-NEXT:    zip1 z12.d, z3.d, z2.d
+; SVE-NEXT:    zip1 z2.s, z7.s, z6.s
+; SVE-NEXT:    mov z6.h, z28.h[4]
+; SVE-NEXT:    mov z7.h, z28.h[2]
+; SVE-NEXT:    zip1 z3.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z4.h, z18.h, z15.h
+; SVE-NEXT:    mov z16.h, z27.h[6]
+; SVE-NEXT:    str z19, [sp, #22, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z17.h, z27.h[4]
+; SVE-NEXT:    mov z19.h, z27.h[2]
+; SVE-NEXT:    mov z25.h, z9.h[2]
+; SVE-NEXT:    mov z29.h, z14.h[6]
 ; SVE-NEXT:    mov z15.h, z14.h[4]
 ; SVE-NEXT:    mov z0.h, z14.h[2]
-; SVE-NEXT:    zip1 z4.s, z5.s, z4.s
-; SVE-NEXT:    zip1 z1.h, z6.h, z1.h
-; SVE-NEXT:    zip1 z5.h, z29.h, z7.h
-; SVE-NEXT:    zip1 z6.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z7.h, z28.h, z18.h
-; SVE-NEXT:    zip1 z16.h, z23.h, z20.h
-; SVE-NEXT:    zip1 z17.h, z12.h, z30.h
-; SVE-NEXT:    ldr z30, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z18.h, z15.h, z8.h
-; SVE-NEXT:    zip1 z0.h, z14.h, z0.h
-; SVE-NEXT:    mov z20.h, z31.h[6]
-; SVE-NEXT:    mov z23.h, z31.h[4]
-; SVE-NEXT:    mov z28.h, z31.h[2]
-; SVE-NEXT:    zip1 z14.d, z2.d, z19.d
-; SVE-NEXT:    zip1 z9.d, z4.d, z3.d
-; SVE-NEXT:    zip1 z1.s, z5.s, z1.s
-; SVE-NEXT:    zip1 z2.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z3.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z0.s, z0.s, z18.s
-; SVE-NEXT:    mov z7.h, z26.h[6]
-; SVE-NEXT:    str z14, [sp, #10, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z4.h, z23.h, z20.h
-; SVE-NEXT:    zip1 z5.h, z31.h, z28.h
-; SVE-NEXT:    mov z16.h, z26.h[4]
-; SVE-NEXT:    mov z17.h, z26.h[2]
-; SVE-NEXT:    mov z18.h, z13.h[6]
-; SVE-NEXT:    mov z19.h, z13.h[4]
-; SVE-NEXT:    mov z20.h, z13.h[2]
-; SVE-NEXT:    mov z23.h, z21.h[6]
-; SVE-NEXT:    mov z28.h, z21.h[4]
-; SVE-NEXT:    mov z29.h, z21.h[2]
-; SVE-NEXT:    mov z6.h, z24.h[7]
-; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
-; SVE-NEXT:    zip1 z16.h, z26.h, z17.h
-; SVE-NEXT:    mov z31.h, z24.h[5]
-; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z13.h, z20.h
-; SVE-NEXT:    mov z8.h, z24.h[3]
-; SVE-NEXT:    zip1 z19.h, z28.h, z23.h
-; SVE-NEXT:    zip1 z20.h, z21.h, z29.h
-; SVE-NEXT:    mov z12.h, z24.h[1]
-; SVE-NEXT:    zip1 z2.d, z2.d, z1.d
-; SVE-NEXT:    ldr z1, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z22.d, z0.d, z3.d
-; SVE-NEXT:    zip1 z0.s, z5.s, z4.s
-; SVE-NEXT:    zip1 z3.s, z16.s, z7.s
-; SVE-NEXT:    zip1 z4.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z5.s, z20.s, z19.s
-; SVE-NEXT:    zip1 z6.h, z31.h, z6.h
-; SVE-NEXT:    zip1 z21.h, z12.h, z8.h
-; SVE-NEXT:    mov z7.h, z9.h[7]
-; SVE-NEXT:    mov z16.h, z9.h[5]
-; SVE-NEXT:    mov z17.h, z9.h[3]
-; SVE-NEXT:    mov z18.h, z9.h[1]
-; SVE-NEXT:    mov z19.h, z2.h[7]
-; SVE-NEXT:    mov z20.h, z2.h[5]
-; SVE-NEXT:    mov z23.h, z2.h[3]
-; SVE-NEXT:    mov z26.h, z2.h[1]
-; SVE-NEXT:    mov z28.h, z22.h[7]
-; SVE-NEXT:    mov z29.h, z22.h[5]
-; SVE-NEXT:    zip1 z3.d, z3.d, z0.d
-; SVE-NEXT:    ldr z0, [sp, #19, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z31.h, z22.h[3]
-; SVE-NEXT:    mov z8.h, z22.h[1]
-; SVE-NEXT:    zip1 z15.d, z5.d, z4.d
-; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
-; SVE-NEXT:    zip1 z16.h, z18.h, z17.h
-; SVE-NEXT:    zip1 z4.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z5.h, z26.h, z23.h
-; SVE-NEXT:    zip1 z17.h, z29.h, z28.h
-; SVE-NEXT:    mov z19.h, z3.h[7]
-; SVE-NEXT:    zip1 z18.h, z8.h, z31.h
-; SVE-NEXT:    mov z20.h, z3.h[5]
-; SVE-NEXT:    mov z23.h, z3.h[3]
-; SVE-NEXT:    mov z26.h, z3.h[1]
-; SVE-NEXT:    mov z31.h, z15.h[3]
-; SVE-NEXT:    mov z8.h, z15.h[1]
-; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z4.s
-; SVE-NEXT:    mov z4.h, z1.h[3]
-; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z17.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z6.s, z21.s, z6.s
-; SVE-NEXT:    zip1 z18.h, z26.h, z23.h
-; SVE-NEXT:    zip1 z20.h, z8.h, z31.h
-; SVE-NEXT:    mov z26.h, z0.h[2]
-; SVE-NEXT:    mov z8.h, z1.h[1]
-; SVE-NEXT:    mov z21.h, z0.h[6]
-; SVE-NEXT:    mov z23.h, z0.h[4]
-; SVE-NEXT:    mov z12.h, z14.h[7]
-; SVE-NEXT:    mov z13.h, z14.h[5]
-; SVE-NEXT:    mov z28.h, z15.h[7]
-; SVE-NEXT:    zip1 z26.h, z0.h, z26.h
-; SVE-NEXT:    mov z29.h, z15.h[5]
-; SVE-NEXT:    mov z31.h, z30.h[2]
-; SVE-NEXT:    zip1 z0.h, z8.h, z4.h
-; SVE-NEXT:    ldr z4, [sp, #21, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z21.h, z23.h, z21.h
-; SVE-NEXT:    mov z23.h, z14.h[3]
-; SVE-NEXT:    mov z1.h, z14.h[1]
-; SVE-NEXT:    zip1 z14.d, z16.d, z5.d
-; SVE-NEXT:    zip1 z19.h, z29.h, z28.h
-; SVE-NEXT:    mov z28.h, z30.h[6]
-; SVE-NEXT:    mov z29.h, z30.h[4]
-; SVE-NEXT:    str z0, [sp, #20, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.h, z13.h, z12.h
-; SVE-NEXT:    zip1 z13.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z5.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z7.s, z26.s, z21.s
-; SVE-NEXT:    mov z21.h, z14.h[7]
-; SVE-NEXT:    zip1 z28.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z29.h, z30.h, z31.h
-; SVE-NEXT:    ldr z30, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z0, [sp, #19, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z13.h[7]
-; SVE-NEXT:    mov z18.h, z13.h[5]
-; SVE-NEXT:    zip1 z0.h, z1.h, z23.h
-; SVE-NEXT:    zip1 z6.s, z20.s, z19.s
-; SVE-NEXT:    mov z19.h, z13.h[3]
-; SVE-NEXT:    mov z20.h, z13.h[1]
-; SVE-NEXT:    mov z23.h, z14.h[5]
-; SVE-NEXT:    zip1 z16.s, z29.s, z28.s
-; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
-; SVE-NEXT:    mov z29.h, z4.h[2]
-; SVE-NEXT:    mov z26.h, z4.h[6]
-; SVE-NEXT:    str z0, [sp, #17, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z18.d, z6.d, z5.d
-; SVE-NEXT:    mov z28.h, z4.h[4]
-; SVE-NEXT:    zip1 z1.h, z23.h, z21.h
-; SVE-NEXT:    zip1 z24.d, z16.d, z7.d
-; SVE-NEXT:    mov z16.h, z14.h[3]
-; SVE-NEXT:    str z17, [sp, #15, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z17.h, z20.h, z19.h
-; SVE-NEXT:    mov z31.h, z30.h[6]
-; SVE-NEXT:    str z18, [sp, #9, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z12.h, z30.h[4]
-; SVE-NEXT:    mov z0.h, z30.h[2]
-; SVE-NEXT:    str z1, [sp, #13, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z1.d, z18.d
-; SVE-NEXT:    mov z18.h, z18.h[7]
-; SVE-NEXT:    str z17, [sp, #14, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z17.h, z14.h[1]
-; SVE-NEXT:    mov z20.h, z24.h[7]
-; SVE-NEXT:    str z24, [sp, #6, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z21.h, z24.h[5]
-; SVE-NEXT:    zip1 z6.h, z4.h, z29.h
-; SVE-NEXT:    ldr z4, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z19.h, z1.h[5]
-; SVE-NEXT:    zip1 z5.h, z28.h, z26.h
-; SVE-NEXT:    zip1 z1.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z7.h, z12.h, z31.h
-; SVE-NEXT:    zip1 z0.h, z30.h, z0.h
-; SVE-NEXT:    mov z29.h, z25.h[6]
-; SVE-NEXT:    mov z31.h, z25.h[4]
-; SVE-NEXT:    mov z12.h, z25.h[2]
-; SVE-NEXT:    mov z23.h, z4.h[6]
-; SVE-NEXT:    mov z26.h, z4.h[4]
-; SVE-NEXT:    mov z28.h, z4.h[2]
-; SVE-NEXT:    str z1, [sp, #21, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
-; SVE-NEXT:    zip1 z6.s, z0.s, z7.s
-; SVE-NEXT:    zip1 z16.h, z31.h, z29.h
-; SVE-NEXT:    zip1 z17.h, z25.h, z12.h
-; SVE-NEXT:    zip1 z0.h, z26.h, z23.h
-; SVE-NEXT:    zip1 z7.h, z4.h, z28.h
-; SVE-NEXT:    mov z23.h, z11.h[4]
-; SVE-NEXT:    str z1, [sp, #22, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.h, z21.h, z20.h
-; SVE-NEXT:    mov z21.h, z11.h[6]
-; SVE-NEXT:    mov z25.h, z11.h[2]
-; SVE-NEXT:    mov z26.h, z10.h[4]
-; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    zip1 z0.s, z7.s, z0.s
-; SVE-NEXT:    mov z7.h, z10.h[6]
-; SVE-NEXT:    mov z28.h, z27.h[4]
-; SVE-NEXT:    str z1, [sp, #12, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z1, [sp, #11, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z29.h, z27.h[2]
-; SVE-NEXT:    zip1 z8.d, z6.d, z5.d
-; SVE-NEXT:    zip1 z30.d, z16.d, z0.d
-; SVE-NEXT:    mov z18.h, z1.h[6]
-; SVE-NEXT:    mov z19.h, z1.h[4]
-; SVE-NEXT:    mov z20.h, z1.h[2]
-; SVE-NEXT:    zip1 z16.h, z27.h, z29.h
-; SVE-NEXT:    mov z29.h, z22.h[4]
-; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z1.h, z20.h
-; SVE-NEXT:    ldr z1, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.h, z23.h, z21.h
-; SVE-NEXT:    zip1 z20.h, z11.h, z25.h
-; SVE-NEXT:    ldr z25, [sp, #32, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z21.h, z10.h[2]
-; SVE-NEXT:    zip1 z23.h, z26.h, z7.h
-; SVE-NEXT:    mov z7.h, z24.h[3]
-; SVE-NEXT:    mov z24.h, z24.h[1]
-; SVE-NEXT:    mov z26.h, z27.h[6]
-; SVE-NEXT:    zip1 z5.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z17.s, z20.s, z19.s
-; SVE-NEXT:    mov z19.h, z9.h[6]
-; SVE-NEXT:    mov z20.h, z9.h[4]
-; SVE-NEXT:    zip1 z21.h, z10.h, z21.h
-; SVE-NEXT:    mov z31.h, z1.h[6]
-; SVE-NEXT:    mov z10.h, z1.h[4]
-; SVE-NEXT:    zip1 z4.h, z24.h, z7.h
-; SVE-NEXT:    zip1 z7.h, z28.h, z26.h
-; SVE-NEXT:    mov z0.h, z1.h[2]
-; SVE-NEXT:    mov z26.h, z2.h[4]
-; SVE-NEXT:    mov z28.h, z22.h[6]
-; SVE-NEXT:    zip1 z19.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z18.s, z21.s, z23.s
-; SVE-NEXT:    mov z21.h, z9.h[2]
-; SVE-NEXT:    mov z23.h, z2.h[6]
-; SVE-NEXT:    str z4, [sp, #16, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.h, z3.h[2]
-; SVE-NEXT:    zip1 z6.h, z10.h, z31.h
-; SVE-NEXT:    mov z27.h, z2.h[2]
-; SVE-NEXT:    mov z31.h, z22.h[2]
-; SVE-NEXT:    zip1 z0.h, z1.h, z0.h
-; SVE-NEXT:    zip1 z21.h, z9.h, z21.h
-; SVE-NEXT:    zip1 z23.h, z26.h, z23.h
-; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z1.h, z3.h, z20.h
-; SVE-NEXT:    mov z20.h, z15.h[6]
-; SVE-NEXT:    mov z28.h, z15.h[4]
-; SVE-NEXT:    mov z10.h, z3.h[6]
-; SVE-NEXT:    mov z11.h, z3.h[4]
-; SVE-NEXT:    zip1 z2.h, z2.h, z27.h
-; SVE-NEXT:    zip1 z22.h, z22.h, z31.h
-; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
-; SVE-NEXT:    zip1 z9.d, z18.d, z17.d
-; SVE-NEXT:    mov z16.h, z15.h[2]
-; SVE-NEXT:    zip1 z0.s, z0.s, z6.s
-; SVE-NEXT:    zip1 z6.s, z21.s, z19.s
-; SVE-NEXT:    zip1 z18.h, z28.h, z20.h
-; SVE-NEXT:    mov z20.h, z30.h[7]
-; SVE-NEXT:    mov z21.h, z30.h[5]
-; SVE-NEXT:    zip1 z27.h, z11.h, z10.h
-; SVE-NEXT:    zip1 z2.s, z2.s, z23.s
-; SVE-NEXT:    zip1 z17.s, z22.s, z26.s
-; SVE-NEXT:    zip1 z3.h, z15.h, z16.h
-; SVE-NEXT:    mov z22.h, z30.h[3]
-; SVE-NEXT:    mov z23.h, z30.h[1]
-; SVE-NEXT:    zip1 z31.d, z7.d, z5.d
-; SVE-NEXT:    zip1 z15.d, z6.d, z0.d
-; SVE-NEXT:    zip1 z0.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z1.s, z1.s, z27.s
-; SVE-NEXT:    mov z16.h, z8.h[7]
-; SVE-NEXT:    mov z19.h, z8.h[5]
-; SVE-NEXT:    mov z26.h, z9.h[7]
-; SVE-NEXT:    mov z27.h, z9.h[5]
-; SVE-NEXT:    zip1 z18.s, z3.s, z18.s
-; SVE-NEXT:    str z0, [sp, #8, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z28.h, z9.h[3]
-; SVE-NEXT:    mov z29.h, z9.h[1]
-; SVE-NEXT:    zip1 z0.h, z23.h, z22.h
-; SVE-NEXT:    zip1 z4.d, z17.d, z2.d
-; SVE-NEXT:    mov z2.h, z31.h[7]
-; SVE-NEXT:    mov z7.h, z31.h[5]
-; SVE-NEXT:    zip1 z3.h, z19.h, z16.h
-; SVE-NEXT:    zip1 z5.h, z27.h, z26.h
-; SVE-NEXT:    zip1 z6.h, z29.h, z28.h
-; SVE-NEXT:    zip1 z24.d, z18.d, z1.d
-; SVE-NEXT:    ldr z1, [sp, #18, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z0, [sp, #7, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z16.h, z15.h[7]
-; SVE-NEXT:    mov z17.h, z15.h[5]
-; SVE-NEXT:    str z3, [sp, #11, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z18.h, z15.h[3]
-; SVE-NEXT:    mov z19.h, z15.h[1]
-; SVE-NEXT:    zip1 z0.h, z7.h, z2.h
-; SVE-NEXT:    mov z26.h, z24.h[7]
-; SVE-NEXT:    mov z27.h, z24.h[5]
-; SVE-NEXT:    mov z2.h, z24.h[3]
-; SVE-NEXT:    mov z7.h, z24.h[1]
-; SVE-NEXT:    mov z20.h, z4.h[7]
-; SVE-NEXT:    mov z21.h, z4.h[5]
-; SVE-NEXT:    mov z22.h, z4.h[3]
-; SVE-NEXT:    mov z23.h, z4.h[1]
-; SVE-NEXT:    str z0, [sp, #5, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z0.s, z6.s, z5.s
-; SVE-NEXT:    zip1 z5.h, z17.h, z16.h
-; SVE-NEXT:    zip1 z6.h, z19.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z27.h, z26.h
-; SVE-NEXT:    ldr z26, [sp, #23, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.h, z7.h, z2.h
-; SVE-NEXT:    zip1 z16.h, z21.h, z20.h
-; SVE-NEXT:    zip1 z17.h, z23.h, z22.h
-; SVE-NEXT:    str z0, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.h, z1.h[2]
-; SVE-NEXT:    mov z23.h, z25.h[4]
-; SVE-NEXT:    zip1 z0.s, z6.s, z5.s
-; SVE-NEXT:    mov z7.h, z26.h[6]
-; SVE-NEXT:    mov z19.h, z26.h[4]
-; SVE-NEXT:    zip1 z2.s, z2.s, z18.s
-; SVE-NEXT:    mov z5.h, z1.h[6]
-; SVE-NEXT:    mov z6.h, z1.h[4]
-; SVE-NEXT:    zip1 z3.s, z17.s, z16.s
-; SVE-NEXT:    str z0, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z0, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    str z2, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z2.h, z19.h, z7.h
+; SVE-NEXT:    zip1 z3.s, z4.s, z3.s
 ; SVE-NEXT:    zip1 z5.h, z6.h, z5.h
-; SVE-NEXT:    str z3, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    ldr z3, [sp, #10, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.h, z1.h, z20.h
-; SVE-NEXT:    mov z21.h, z0.h[6]
-; SVE-NEXT:    mov z22.h, z0.h[4]
-; SVE-NEXT:    mov z19.h, z13.h[6]
-; SVE-NEXT:    str z2, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z2.h, z0.h[2]
-; SVE-NEXT:    mov z20.h, z13.h[4]
-; SVE-NEXT:    mov z7.h, z3.h[6]
-; SVE-NEXT:    mov z16.h, z3.h[4]
-; SVE-NEXT:    mov z18.h, z3.h[2]
-; SVE-NEXT:    zip1 z17.h, z22.h, z21.h
-; SVE-NEXT:    mov z21.h, z26.h[2]
-; SVE-NEXT:    mov z1.d, z3.d
-; SVE-NEXT:    zip1 z3.h, z0.h, z2.h
-; SVE-NEXT:    mov z22.h, z25.h[6]
-; SVE-NEXT:    zip1 z2.h, z20.h, z19.h
-; SVE-NEXT:    zip1 z7.h, z16.h, z7.h
-; SVE-NEXT:    mov z16.h, z13.h[2]
-; SVE-NEXT:    mov z19.h, z25.h[2]
-; SVE-NEXT:    zip1 z20.h, z26.h, z21.h
-; SVE-NEXT:    ldr z26, [sp, #9, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z18.h, z1.h, z18.h
-; SVE-NEXT:    zip1 z11.s, z3.s, z17.s
-; SVE-NEXT:    mov z1.h, z14.h[6]
-; SVE-NEXT:    mov z0.h, z14.h[4]
-; SVE-NEXT:    zip1 z16.h, z13.h, z16.h
-; SVE-NEXT:    zip1 z13.h, z25.h, z19.h
+; SVE-NEXT:    zip1 z6.h, z28.h, z7.h
+; SVE-NEXT:    zip1 z7.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z16.h, z27.h, z19.h
+; SVE-NEXT:    zip1 z17.h, z24.h, z20.h
+; SVE-NEXT:    zip1 z19.h, z9.h, z25.h
+; SVE-NEXT:    zip1 z20.h, z15.h, z29.h
+; SVE-NEXT:    zip1 z0.h, z14.h, z0.h
+; SVE-NEXT:    mov z24.h, z8.h[6]
+; SVE-NEXT:    mov z25.h, z8.h[4]
+; SVE-NEXT:    mov z27.h, z8.h[2]
+; SVE-NEXT:    zip1 z1.d, z1.d, z21.d
+; SVE-NEXT:    zip1 z29.d, z3.d, z2.d
+; SVE-NEXT:    zip1 z2.s, z16.s, z7.s
+; SVE-NEXT:    zip1 z3.s, z19.s, z17.s
+; SVE-NEXT:    mov z16.h, z31.h[6]
+; SVE-NEXT:    zip1 z0.s, z0.s, z20.s
+; SVE-NEXT:    mov z17.h, z31.h[4]
+; SVE-NEXT:    mov z19.h, z31.h[2]
+; SVE-NEXT:    str z1, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z1.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z5.h, z25.h, z24.h
+; SVE-NEXT:    zip1 z6.h, z8.h, z27.h
+; SVE-NEXT:    mov z20.h, z13.h[6]
+; SVE-NEXT:    mov z21.h, z13.h[4]
+; SVE-NEXT:    mov z24.h, z13.h[2]
+; SVE-NEXT:    mov z25.h, z26.h[6]
+; SVE-NEXT:    mov z27.h, z26.h[4]
+; SVE-NEXT:    mov z28.h, z26.h[2]
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.h, z31.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z21.h, z20.h
+; SVE-NEXT:    mov z7.h, z12.h[7]
+; SVE-NEXT:    mov z8.h, z12.h[5]
+; SVE-NEXT:    zip1 z20.h, z13.h, z24.h
+; SVE-NEXT:    zip1 z21.h, z27.h, z25.h
+; SVE-NEXT:    mov z9.h, z12.h[3]
+; SVE-NEXT:    zip1 z18.h, z26.h, z28.h
+; SVE-NEXT:    ldr z26, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z14.h, z12.h[1]
+; SVE-NEXT:    zip1 z22.d, z2.d, z1.d
+; SVE-NEXT:    ldr z2, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z23.d, z0.d, z3.d
+; SVE-NEXT:    zip1 z0.s, z6.s, z5.s
+; SVE-NEXT:    zip1 z1.s, z17.s, z16.s
+; SVE-NEXT:    zip1 z5.s, z20.s, z19.s
+; SVE-NEXT:    zip1 z6.s, z18.s, z21.s
+; SVE-NEXT:    zip1 z7.h, z8.h, z7.h
+; SVE-NEXT:    zip1 z24.h, z14.h, z9.h
+; SVE-NEXT:    mov z16.h, z29.h[7]
+; SVE-NEXT:    mov z17.h, z29.h[5]
+; SVE-NEXT:    mov z18.h, z29.h[3]
+; SVE-NEXT:    mov z19.h, z29.h[1]
+; SVE-NEXT:    mov z20.h, z22.h[7]
+; SVE-NEXT:    mov z21.h, z22.h[5]
+; SVE-NEXT:    mov z25.h, z22.h[3]
+; SVE-NEXT:    mov z27.h, z22.h[1]
+; SVE-NEXT:    mov z28.h, z23.h[7]
+; SVE-NEXT:    mov z31.h, z23.h[5]
+; SVE-NEXT:    zip1 z3.d, z1.d, z0.d
+; SVE-NEXT:    ldr z0, [sp, #17, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z1, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z8.h, z23.h[3]
+; SVE-NEXT:    mov z9.h, z23.h[1]
+; SVE-NEXT:    zip1 z4.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z16.h, z17.h, z16.h
+; SVE-NEXT:    zip1 z17.h, z19.h, z18.h
+; SVE-NEXT:    zip1 z5.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z6.h, z27.h, z25.h
+; SVE-NEXT:    zip1 z18.h, z31.h, z28.h
+; SVE-NEXT:    zip1 z19.h, z9.h, z8.h
+; SVE-NEXT:    mov z20.h, z3.h[7]
+; SVE-NEXT:    mov z21.h, z3.h[5]
+; SVE-NEXT:    mov z25.h, z3.h[3]
+; SVE-NEXT:    mov z27.h, z3.h[1]
+; SVE-NEXT:    mov z8.h, z4.h[3]
+; SVE-NEXT:    mov z9.h, z4.h[1]
+; SVE-NEXT:    mov z28.h, z4.h[7]
+; SVE-NEXT:    mov z31.h, z4.h[5]
+; SVE-NEXT:    zip1 z15.s, z24.s, z7.s
+; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
 ; SVE-NEXT:    zip1 z5.s, z6.s, z5.s
-; SVE-NEXT:    str z20, [sp, #31, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z20.h, z23.h, z22.h
-; SVE-NEXT:    ldr z23, [sp, #6, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z12.s, z18.s, z7.s
-; SVE-NEXT:    mov z22.h, z26.h[6]
-; SVE-NEXT:    mov z21.h, z26.h[4]
-; SVE-NEXT:    str z5, [sp, #32, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z10.s, z16.s, z2.s
-; SVE-NEXT:    mov z16.h, z8.h[6]
-; SVE-NEXT:    str z20, [sp, #23, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z20.h, z14.h[2]
-; SVE-NEXT:    mov z19.h, z23.h[6]
-; SVE-NEXT:    mov z17.h, z23.h[4]
-; SVE-NEXT:    mov z7.h, z8.h[4]
-; SVE-NEXT:    mov z6.h, z30.h[4]
-; SVE-NEXT:    zip1 z29.h, z0.h, z1.h
-; SVE-NEXT:    mov z18.h, z23.h[2]
-; SVE-NEXT:    mov z5.h, z30.h[2]
-; SVE-NEXT:    zip1 z14.h, z14.h, z20.h
-; SVE-NEXT:    mov z20.h, z30.h[6]
-; SVE-NEXT:    mov z3.h, z9.h[6]
-; SVE-NEXT:    zip1 z28.h, z17.h, z19.h
-; SVE-NEXT:    mov z19.h, z4.h[2]
-; SVE-NEXT:    mov z2.h, z9.h[4]
-; SVE-NEXT:    mov z1.h, z4.h[6]
-; SVE-NEXT:    mov z0.h, z4.h[4]
-; SVE-NEXT:    zip1 z27.h, z21.h, z22.h
-; SVE-NEXT:    zip1 z25.h, z7.h, z16.h
-; SVE-NEXT:    zip1 z21.h, z6.h, z20.h
-; SVE-NEXT:    mov z16.h, z24.h[6]
-; SVE-NEXT:    zip1 z6.h, z4.h, z19.h
-; SVE-NEXT:    mov z19.h, z24.h[4]
-; SVE-NEXT:    mov z20.h, z24.h[2]
-; SVE-NEXT:    zip1 z23.h, z23.h, z18.h
-; SVE-NEXT:    zip1 z18.h, z30.h, z5.h
-; SVE-NEXT:    zip1 z17.h, z2.h, z3.h
-; SVE-NEXT:    zip1 z7.h, z0.h, z1.h
-; SVE-NEXT:    mov z5.h, z26.h[2]
-; SVE-NEXT:    mov z4.h, z9.h[2]
-; SVE-NEXT:    mov z22.h, z15.h[6]
-; SVE-NEXT:    mov z30.h, z15.h[4]
-; SVE-NEXT:    mov z2.h, z15.h[2]
-; SVE-NEXT:    mov z1.h, z31.h[6]
-; SVE-NEXT:    mov z0.h, z31.h[4]
-; SVE-NEXT:    zip1 z16.h, z19.h, z16.h
-; SVE-NEXT:    zip1 z19.h, z24.h, z20.h
-; SVE-NEXT:    zip1 z4.h, z9.h, z4.h
-; SVE-NEXT:    mov z3.h, z31.h[2]
-; SVE-NEXT:    zip1 z22.h, z30.h, z22.h
-; SVE-NEXT:    zip1 z2.h, z15.h, z2.h
-; SVE-NEXT:    mov z20.h, z8.h[2]
-; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
-; SVE-NEXT:    zip1 z1.h, z26.h, z5.h
-; SVE-NEXT:    zip1 z5.s, z6.s, z7.s
-; SVE-NEXT:    zip1 z6.s, z19.s, z16.s
-; SVE-NEXT:    zip1 z4.s, z4.s, z17.s
-; SVE-NEXT:    zip1 z17.s, z18.s, z21.s
-; SVE-NEXT:    ldr z18, [sp, #31, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z2.s, z22.s
-; SVE-NEXT:    zip1 z3.h, z31.h, z3.h
-; SVE-NEXT:    zip1 z7.h, z8.h, z20.h
-; SVE-NEXT:    zip1 z16.s, z14.s, z29.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z27.s
-; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
-; SVE-NEXT:    ldr z6, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z19.d, z10.d, z12.d
-; SVE-NEXT:    zip1 z2.d, z2.d, z4.d
-; SVE-NEXT:    ldr z4, [sp, #32, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
-; SVE-NEXT:    zip1 z3.s, z23.s, z28.s
-; SVE-NEXT:    zip1 z7.s, z7.s, z25.s
-; SVE-NEXT:    zip1 z1.d, z1.d, z16.d
-; SVE-NEXT:    zip1 z6.s, z18.s, z6.s
-; SVE-NEXT:    ldr z18, [sp, #23, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z16.h, z26.h[1]
-; SVE-NEXT:    stp q5, q2, [x1]
-; SVE-NEXT:    mov z2.h, z31.h[3]
-; SVE-NEXT:    mov z5.h, z31.h[1]
-; SVE-NEXT:    stp q1, q19, [x1, #64]
-; SVE-NEXT:    zip1 z4.d, z11.d, z4.d
-; SVE-NEXT:    zip1 z0.d, z0.d, z17.d
-; SVE-NEXT:    ldr z17, [sp, #20, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z18.s, z13.s, z18.s
-; SVE-NEXT:    zip1 z3.d, z7.d, z3.d
-; SVE-NEXT:    zip1 z2.h, z5.h, z2.h
-; SVE-NEXT:    ldr z5, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z7.h, z8.h[1]
-; SVE-NEXT:    stp q0, q3, [x1, #32]
-; SVE-NEXT:    zip1 z1.d, z18.d, z6.d
-; SVE-NEXT:    ldr z6, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z18, [sp, #27, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z0.h, z8.h[3]
-; SVE-NEXT:    mov z3.h, z26.h[3]
-; SVE-NEXT:    stp q4, q1, [x1, #96]
-; SVE-NEXT:    ldr z4, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z1, [sp, #5, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
-; SVE-NEXT:    ldr z6, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.h, z7.h, z0.h
-; SVE-NEXT:    ldr z7, [sp, #7, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.h, z16.h, z3.h
-; SVE-NEXT:    ldr z16, [sp, #14, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
-; SVE-NEXT:    ldr z2, [sp, #12, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.d, z6.d, z4.d
-; SVE-NEXT:    ldr z6, [sp, #8, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q5, q4, [x1, #128]
-; SVE-NEXT:    ldr z5, [sp, #11, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    ldr z4, [sp, #22, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
-; SVE-NEXT:    ldr z7, [sp, #16, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.s, z0.s, z5.s
-; SVE-NEXT:    ldr z5, [sp, #13, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.s, z3.s, z4.s
-; SVE-NEXT:    ldr z4, [sp, #19, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z2.s, z7.s, z2.s
-; SVE-NEXT:    ldr z7, [sp, #21, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z1.d, z1.d, z6.d
-; SVE-NEXT:    ldr z6, [sp, #26, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
-; SVE-NEXT:    ldr z7, [sp, #17, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
+; SVE-NEXT:    zip1 z6.s, z19.s, z18.s
+; SVE-NEXT:    zip1 z17.h, z21.h, z20.h
+; SVE-NEXT:    zip1 z18.h, z27.h, z25.h
+; SVE-NEXT:    zip1 z20.h, z9.h, z8.h
+; SVE-NEXT:    mov z21.h, z2.h[3]
+; SVE-NEXT:    mov z27.h, z0.h[2]
+; SVE-NEXT:    mov z9.h, z2.h[1]
 ; SVE-NEXT:    ldr z2, [sp, #30, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    stp q1, q0, [x1, #160]
-; SVE-NEXT:    zip1 z4.s, z7.s, z4.s
-; SVE-NEXT:    ldr z7, [sp, #15, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z3.d, z3.d, z5.d
-; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
-; SVE-NEXT:    ldr z16, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z19.h, z31.h, z28.h
+; SVE-NEXT:    mov z24.h, z0.h[6]
+; SVE-NEXT:    mov z25.h, z0.h[4]
+; SVE-NEXT:    mov z28.h, z1.h[6]
+; SVE-NEXT:    mov z31.h, z1.h[4]
+; SVE-NEXT:    mov z8.h, z1.h[2]
+; SVE-NEXT:    zip1 z27.h, z0.h, z27.h
+; SVE-NEXT:    mov z13.h, z2.h[7]
+; SVE-NEXT:    mov z14.h, z2.h[5]
+; SVE-NEXT:    zip1 z0.h, z9.h, z21.h
+; SVE-NEXT:    zip1 z15.d, z16.d, z15.d
+; SVE-NEXT:    zip1 z24.h, z25.h, z24.h
+; SVE-NEXT:    mov z25.h, z2.h[3]
+; SVE-NEXT:    mov z7.h, z2.h[1]
+; SVE-NEXT:    ldr z2, [sp, #18, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z28.h, z31.h, z28.h
+; SVE-NEXT:    str z0, [sp, #17, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z31.h, z1.h, z8.h
+; SVE-NEXT:    ldr z1, [sp, #19, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z8.s, z18.s, z17.s
+; SVE-NEXT:    mov z17.h, z15.h[7]
+; SVE-NEXT:    mov z18.h, z15.h[5]
+; SVE-NEXT:    zip1 z13.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z6.s, z20.s, z19.s
+; SVE-NEXT:    mov z19.h, z15.h[3]
+; SVE-NEXT:    mov z20.h, z15.h[1]
+; SVE-NEXT:    mov z9.h, z1.h[4]
+; SVE-NEXT:    str z0, [sp, #16, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z0.h, z7.h, z25.h
+; SVE-NEXT:    mov z25.h, z1.h[6]
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    zip1 z14.s, z27.s, z24.s
+; SVE-NEXT:    ldr z27, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z16.s, z31.s, z28.s
+; SVE-NEXT:    mov z21.h, z13.h[7]
+; SVE-NEXT:    mov z24.h, z13.h[5]
+; SVE-NEXT:    str z0, [sp, #15, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z8.d, z6.d, z8.d
+; SVE-NEXT:    mov z28.h, z1.h[2]
+; SVE-NEXT:    str z17, [sp, #13, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z17.h, z20.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z9.h, z25.h
+; SVE-NEXT:    mov z20.h, z13.h[3]
+; SVE-NEXT:    mov z25.h, z13.h[1]
+; SVE-NEXT:    mov z5.h, z2.h[6]
+; SVE-NEXT:    mov z7.h, z2.h[4]
+; SVE-NEXT:    mov z0.h, z2.h[2]
+; SVE-NEXT:    zip1 z6.h, z24.h, z21.h
+; SVE-NEXT:    str z17, [sp, #12, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z14.d, z16.d, z14.d
+; SVE-NEXT:    mov z9.h, z8.h[7]
+; SVE-NEXT:    mov z21.h, z8.h[5]
+; SVE-NEXT:    zip1 z20.h, z25.h, z20.h
+; SVE-NEXT:    zip1 z16.h, z1.h, z28.h
+; SVE-NEXT:    str z6, [sp, #11, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z6.h, z7.h, z5.h
+; SVE-NEXT:    zip1 z5.h, z2.h, z0.h
+; SVE-NEXT:    mov z24.h, z14.h[7]
+; SVE-NEXT:    mov z28.h, z14.h[5]
+; SVE-NEXT:    mov z0.h, z27.h[2]
+; SVE-NEXT:    str z20, [sp, #18, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.h, z21.h, z9.h
+; SVE-NEXT:    mov z2.h, z27.h[6]
+; SVE-NEXT:    mov z7.h, z27.h[4]
+; SVE-NEXT:    mov z1.h, z26.h[6]
+; SVE-NEXT:    mov z17.h, z26.h[4]
+; SVE-NEXT:    mov z18.h, z26.h[2]
+; SVE-NEXT:    zip1 z0.h, z27.h, z0.h
+; SVE-NEXT:    ldr z27, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    str z20, [sp, #19, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.h, z28.h, z24.h
+; SVE-NEXT:    zip1 z25.s, z16.s, z19.s
+; SVE-NEXT:    zip1 z2.h, z7.h, z2.h
+; SVE-NEXT:    zip1 z1.h, z17.h, z1.h
+; SVE-NEXT:    mov z19.h, z11.h[6]
+; SVE-NEXT:    mov z7.h, z27.h[6]
+; SVE-NEXT:    mov z17.h, z27.h[4]
+; SVE-NEXT:    mov z21.h, z11.h[4]
+; SVE-NEXT:    str z20, [sp, #7, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z20.s, z5.s, z6.s
+; SVE-NEXT:    zip1 z6.h, z26.h, z18.h
+; SVE-NEXT:    mov z18.h, z27.h[2]
+; SVE-NEXT:    mov z24.h, z11.h[2]
+; SVE-NEXT:    zip1 z16.s, z0.s, z2.s
+; SVE-NEXT:    mov z2.h, z10.h[6]
+; SVE-NEXT:    mov z26.h, z10.h[4]
+; SVE-NEXT:    mov z0.h, z30.h[2]
+; SVE-NEXT:    zip1 z5.s, z6.s, z1.s
+; SVE-NEXT:    zip1 z6.h, z17.h, z7.h
+; SVE-NEXT:    zip1 z17.h, z21.h, z19.h
+; SVE-NEXT:    zip1 z7.h, z27.h, z18.h
+; SVE-NEXT:    zip1 z18.h, z11.h, z24.h
+; SVE-NEXT:    mov z19.h, z10.h[2]
+; SVE-NEXT:    zip1 z2.h, z26.h, z2.h
+; SVE-NEXT:    mov z21.h, z14.h[3]
+; SVE-NEXT:    mov z24.h, z14.h[1]
+; SVE-NEXT:    mov z1.h, z12.h[6]
+; SVE-NEXT:    mov z26.h, z12.h[4]
+; SVE-NEXT:    mov z11.h, z30.h[6]
+; SVE-NEXT:    zip1 z10.h, z10.h, z19.h
+; SVE-NEXT:    zip1 z27.s, z7.s, z6.s
+; SVE-NEXT:    zip1 z7.s, z18.s, z17.s
+; SVE-NEXT:    mov z17.h, z29.h[6]
+; SVE-NEXT:    mov z18.h, z29.h[4]
+; SVE-NEXT:    mov z28.h, z30.h[4]
+; SVE-NEXT:    zip1 z19.h, z24.h, z21.h
+; SVE-NEXT:    zip1 z24.d, z20.d, z25.d
+; SVE-NEXT:    zip1 z20.d, z5.d, z16.d
+; SVE-NEXT:    zip1 z5.h, z30.h, z0.h
+; SVE-NEXT:    zip1 z2.s, z10.s, z2.s
+; SVE-NEXT:    zip1 z6.h, z26.h, z1.h
+; SVE-NEXT:    mov z16.h, z12.h[2]
+; SVE-NEXT:    mov z21.h, z29.h[2]
+; SVE-NEXT:    mov z25.h, z22.h[6]
+; SVE-NEXT:    str z19, [sp, #10, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z26.h, z22.h[4]
+; SVE-NEXT:    mov z30.h, z23.h[6]
+; SVE-NEXT:    mov z10.h, z23.h[4]
+; SVE-NEXT:    mov z1.h, z3.h[6]
+; SVE-NEXT:    mov z0.h, z3.h[4]
+; SVE-NEXT:    zip1 z17.h, z18.h, z17.h
+; SVE-NEXT:    mov z18.h, z3.h[2]
+; SVE-NEXT:    zip1 z19.h, z28.h, z11.h
+; SVE-NEXT:    mov z28.h, z22.h[2]
+; SVE-NEXT:    mov z11.h, z23.h[2]
+; SVE-NEXT:    zip1 z16.h, z12.h, z16.h
+; SVE-NEXT:    zip1 z21.h, z29.h, z21.h
+; SVE-NEXT:    zip1 z25.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z26.h, z10.h, z30.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z1.h
+; SVE-NEXT:    zip1 z1.h, z3.h, z18.h
+; SVE-NEXT:    mov z3.h, z4.h[6]
+; SVE-NEXT:    mov z18.h, z4.h[4]
+; SVE-NEXT:    zip1 z10.d, z2.d, z7.d
+; SVE-NEXT:    mov z2.h, z4.h[2]
+; SVE-NEXT:    zip1 z22.h, z22.h, z28.h
+; SVE-NEXT:    zip1 z23.h, z23.h, z11.h
+; SVE-NEXT:    zip1 z5.s, z5.s, z19.s
 ; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
-; SVE-NEXT:    ldr z16, [sp, #24, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z4.d, z7.d, z4.d
+; SVE-NEXT:    zip1 z7.s, z21.s, z17.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z0.s
+; SVE-NEXT:    zip1 z0.h, z18.h, z3.h
+; SVE-NEXT:    zip1 z2.h, z4.h, z2.h
+; SVE-NEXT:    mov z3.h, z24.h[7]
+; SVE-NEXT:    mov z4.h, z24.h[5]
+; SVE-NEXT:    mov z16.h, z20.h[7]
+; SVE-NEXT:    mov z17.h, z20.h[5]
+; SVE-NEXT:    zip1 z19.s, z22.s, z25.s
+; SVE-NEXT:    zip1 z21.s, z23.s, z26.s
+; SVE-NEXT:    mov z22.h, z20.h[3]
+; SVE-NEXT:    mov z23.h, z20.h[1]
+; SVE-NEXT:    zip1 z28.s, z2.s, z0.s
+; SVE-NEXT:    zip1 z18.d, z5.d, z27.d
+; SVE-NEXT:    zip1 z2.h, z4.h, z3.h
+; SVE-NEXT:    zip1 z3.h, z17.h, z16.h
+; SVE-NEXT:    ldr z16, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z25.h, z10.h[7]
+; SVE-NEXT:    mov z26.h, z10.h[5]
+; SVE-NEXT:    mov z0.h, z10.h[3]
+; SVE-NEXT:    mov z29.h, z10.h[1]
+; SVE-NEXT:    zip1 z1.d, z28.d, z1.d
+; SVE-NEXT:    mov z17.h, z20.h[6]
+; SVE-NEXT:    str z2, [sp, #9, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z2.d, z7.d, z6.d
+; SVE-NEXT:    mov z6.h, z18.h[7]
+; SVE-NEXT:    str z3, [sp, #8, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.h, z23.h, z22.h
+; SVE-NEXT:    mov z7.h, z18.h[5]
+; SVE-NEXT:    zip1 z4.h, z26.h, z25.h
+; SVE-NEXT:    zip1 z5.h, z29.h, z0.h
+; SVE-NEXT:    zip1 z0.d, z21.d, z19.d
+; SVE-NEXT:    mov z22.h, z2.h[3]
+; SVE-NEXT:    mov z23.h, z2.h[1]
+; SVE-NEXT:    mov z29.h, z1.h[7]
+; SVE-NEXT:    str z3, [sp, #6, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z11.h, z1.h[5]
+; SVE-NEXT:    zip1 z3.h, z7.h, z6.h
+; SVE-NEXT:    mov z6.h, z1.h[3]
+; SVE-NEXT:    mov z12.h, z1.h[1]
+; SVE-NEXT:    mov z19.h, z2.h[7]
+; SVE-NEXT:    mov z21.h, z2.h[5]
+; SVE-NEXT:    mov z25.h, z0.h[7]
+; SVE-NEXT:    mov z26.h, z0.h[5]
+; SVE-NEXT:    str z3, [sp, #5, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.s, z5.s, z4.s
+; SVE-NEXT:    zip1 z5.h, z23.h, z22.h
+; SVE-NEXT:    zip1 z22.h, z11.h, z29.h
+; SVE-NEXT:    zip1 z6.h, z12.h, z6.h
+; SVE-NEXT:    mov z23.h, z16.h[6]
+; SVE-NEXT:    zip1 z4.h, z21.h, z19.h
+; SVE-NEXT:    zip1 z19.h, z26.h, z25.h
+; SVE-NEXT:    mov z25.h, z16.h[4]
+; SVE-NEXT:    str z3, [sp, #4, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z27.h, z0.h[3]
+; SVE-NEXT:    mov z28.h, z0.h[1]
+; SVE-NEXT:    zip1 z6.s, z6.s, z22.s
+; SVE-NEXT:    zip1 z3.s, z5.s, z4.s
+; SVE-NEXT:    ldr z4, [sp, #14, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z21.h, z28.h, z27.h
+; SVE-NEXT:    str z6, [sp, #1, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z6.h, z25.h, z23.h
+; SVE-NEXT:    str z3, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z3, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z5.h, z4.h[6]
+; SVE-NEXT:    mov z26.h, z4.h[4]
+; SVE-NEXT:    mov z27.h, z4.h[2]
+; SVE-NEXT:    zip1 z7.s, z21.s, z19.s
+; SVE-NEXT:    str z6, [sp] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z6, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z28.h, z3.h[6]
+; SVE-NEXT:    mov z29.h, z3.h[4]
+; SVE-NEXT:    mov z19.h, z3.h[2]
+; SVE-NEXT:    str z7, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    ldr z7, [sp, #20, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z23.h, z26.h, z5.h
+; SVE-NEXT:    mov z21.h, z6.h[6]
+; SVE-NEXT:    mov z22.h, z6.h[4]
+; SVE-NEXT:    zip1 z25.h, z4.h, z27.h
+; SVE-NEXT:    zip1 z26.h, z29.h, z28.h
+; SVE-NEXT:    mov z27.h, z15.h[6]
+; SVE-NEXT:    mov z28.h, z15.h[4]
+; SVE-NEXT:    mov z5.h, z6.h[2]
+; SVE-NEXT:    zip1 z19.h, z3.h, z19.h
+; SVE-NEXT:    mov z4.h, z7.h[6]
+; SVE-NEXT:    zip1 z22.h, z22.h, z21.h
+; SVE-NEXT:    mov z21.h, z15.h[2]
+; SVE-NEXT:    mov z3.h, z7.h[4]
+; SVE-NEXT:    zip1 z28.h, z28.h, z27.h
+; SVE-NEXT:    mov z29.h, z16.h[2]
+; SVE-NEXT:    mov z27.h, z7.h[2]
+; SVE-NEXT:    zip1 z6.h, z6.h, z5.h
+; SVE-NEXT:    mov z5.h, z13.h[4]
+; SVE-NEXT:    zip1 z9.s, z19.s, z26.s
+; SVE-NEXT:    zip1 z15.h, z15.h, z21.h
+; SVE-NEXT:    mov z21.h, z13.h[6]
+; SVE-NEXT:    zip1 z3.h, z3.h, z4.h
+; SVE-NEXT:    mov z26.h, z14.h[6]
+; SVE-NEXT:    zip1 z16.h, z16.h, z29.h
+; SVE-NEXT:    mov z4.h, z13.h[2]
+; SVE-NEXT:    zip1 z12.h, z7.h, z27.h
+; SVE-NEXT:    zip1 z11.s, z6.s, z22.s
+; SVE-NEXT:    mov z6.h, z20.h[4]
+; SVE-NEXT:    str z3, [sp, #29, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z31.s, z15.s, z28.s
+; SVE-NEXT:    mov z28.h, z14.h[4]
+; SVE-NEXT:    str z16, [sp, #30, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z3.s, z25.s, z23.s
+; SVE-NEXT:    zip1 z30.h, z5.h, z21.h
+; SVE-NEXT:    mov z21.h, z8.h[6]
+; SVE-NEXT:    mov z25.h, z8.h[4]
+; SVE-NEXT:    mov z7.h, z20.h[2]
+; SVE-NEXT:    zip1 z27.h, z28.h, z26.h
+; SVE-NEXT:    mov z26.h, z0.h[2]
+; SVE-NEXT:    zip1 z29.h, z13.h, z4.h
+; SVE-NEXT:    str z3, [sp, #21, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z13.h, z14.h[2]
+; SVE-NEXT:    mov z15.h, z24.h[6]
+; SVE-NEXT:    mov z19.h, z24.h[4]
+; SVE-NEXT:    mov z16.h, z10.h[6]
+; SVE-NEXT:    mov z5.h, z10.h[4]
+; SVE-NEXT:    mov z4.h, z0.h[6]
+; SVE-NEXT:    mov z3.h, z0.h[4]
+; SVE-NEXT:    zip1 z23.h, z25.h, z21.h
+; SVE-NEXT:    zip1 z22.h, z6.h, z17.h
+; SVE-NEXT:    zip1 z21.h, z20.h, z7.h
+; SVE-NEXT:    zip1 z6.h, z0.h, z26.h
+; SVE-NEXT:    mov z17.h, z1.h[6]
+; SVE-NEXT:    mov z20.h, z1.h[4]
+; SVE-NEXT:    mov z26.h, z1.h[2]
+; SVE-NEXT:    zip1 z28.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z25.h, z19.h, z15.h
+; SVE-NEXT:    zip1 z19.h, z5.h, z16.h
+; SVE-NEXT:    zip1 z7.h, z3.h, z4.h
+; SVE-NEXT:    mov z5.h, z8.h[2]
+; SVE-NEXT:    mov z16.h, z10.h[2]
+; SVE-NEXT:    mov z13.h, z2.h[6]
+; SVE-NEXT:    mov z14.h, z2.h[4]
+; SVE-NEXT:    mov z15.h, z2.h[2]
+; SVE-NEXT:    mov z3.h, z18.h[6]
+; SVE-NEXT:    mov z0.h, z18.h[4]
+; SVE-NEXT:    zip1 z17.h, z20.h, z17.h
+; SVE-NEXT:    zip1 z1.h, z1.h, z26.h
+; SVE-NEXT:    mov z4.h, z18.h[2]
+; SVE-NEXT:    mov z20.h, z24.h[2]
+; SVE-NEXT:    zip1 z16.h, z10.h, z16.h
+; SVE-NEXT:    zip1 z26.h, z14.h, z13.h
+; SVE-NEXT:    zip1 z2.h, z2.h, z15.h
+; SVE-NEXT:    zip1 z0.h, z0.h, z3.h
+; SVE-NEXT:    zip1 z3.h, z8.h, z5.h
+; SVE-NEXT:    zip1 z5.s, z6.s, z7.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z17.s
+; SVE-NEXT:    zip1 z4.h, z18.h, z4.h
+; SVE-NEXT:    zip1 z6.h, z24.h, z20.h
+; SVE-NEXT:    zip1 z16.s, z16.s, z19.s
+; SVE-NEXT:    ldr z19, [sp, #30, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.s, z2.s, z26.s
+; SVE-NEXT:    zip1 z7.s, z29.s, z30.s
+; SVE-NEXT:    zip1 z3.s, z3.s, z23.s
+; SVE-NEXT:    zip1 z17.s, z21.s, z22.s
+; SVE-NEXT:    zip1 z1.d, z1.d, z5.d
+; SVE-NEXT:    ldr z5, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
+; SVE-NEXT:    zip1 z4.s, z28.s, z27.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z25.s
+; SVE-NEXT:    zip1 z2.d, z2.d, z16.d
+; SVE-NEXT:    ldr z16, [sp, #21, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z20.d, z31.d, z11.d
+; SVE-NEXT:    zip1 z3.d, z3.d, z7.d
+; SVE-NEXT:    zip1 z5.s, z19.s, z5.s
+; SVE-NEXT:    ldr z19, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.d, z0.d, z17.d
+; SVE-NEXT:    stp q1, q2, [x1]
+; SVE-NEXT:    ldr z17, [sp, #17, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.d, z6.d, z4.d
+; SVE-NEXT:    stp q3, q20, [x1, #64]
+; SVE-NEXT:    ldr z3, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z1.h, z18.h[3]
+; SVE-NEXT:    zip1 z19.s, z12.s, z19.s
+; SVE-NEXT:    mov z2.h, z18.h[1]
+; SVE-NEXT:    ldr z18, [sp, #25, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q0, q4, [x1, #32]
+; SVE-NEXT:    mov z0.h, z24.h[3]
+; SVE-NEXT:    mov z6.h, z24.h[1]
+; SVE-NEXT:    zip1 z16.d, z9.d, z16.d
+; SVE-NEXT:    mov z4.h, z8.h[3]
+; SVE-NEXT:    mov z7.h, z8.h[1]
+; SVE-NEXT:    zip1 z1.h, z2.h, z1.h
+; SVE-NEXT:    zip1 z2.d, z19.d, z5.d
+; SVE-NEXT:    ldr z5, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.h, z6.h, z0.h
+; SVE-NEXT:    ldr z6, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.h, z7.h, z4.h
+; SVE-NEXT:    ldr z7, [sp, #6, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q16, q2, [x1, #96]
+; SVE-NEXT:    ldr z2, [sp, #5, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z16, [sp, #12, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z5.d, z3.d
+; SVE-NEXT:    ldr z5, [sp, #4, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.s, z1.s, z2.s
+; SVE-NEXT:    ldr z2, [sp, #7, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
+; SVE-NEXT:    ldr z6, [sp, #8, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q3, q5, [x1, #128]
+; SVE-NEXT:    ldr z3, [sp, #9, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z5, [sp, #19, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
+; SVE-NEXT:    ldr z7, [sp, #10, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.s, z0.s, z3.s
+; SVE-NEXT:    ldr z3, [sp, #11, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.s, z4.s, z5.s
+; SVE-NEXT:    ldr z5, [sp, #16, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z2.s, z7.s, z2.s
+; SVE-NEXT:    ldr z7, [sp, #18, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z1.d, z1.d, z6.d
+; SVE-NEXT:    ldr z6, [sp, #24, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.s, z7.s, z3.s
+; SVE-NEXT:    ldr z7, [sp, #15, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z0.d, z0.d, z2.d
+; SVE-NEXT:    ldr z2, [sp, #28, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    stp q1, q0, [x1, #160]
+; SVE-NEXT:    zip1 z5.s, z7.s, z5.s
+; SVE-NEXT:    ldr z7, [sp, #13, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z3.d, z4.d, z3.d
+; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
+; SVE-NEXT:    ldr z16, [sp, #23, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z6.s, z16.s, z6.s
+; SVE-NEXT:    ldr z16, [sp, #22, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z4.d, z7.d, z5.d
 ; SVE-NEXT:    stp q3, q4, [x1, #192]
 ; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    ldr z17, [sp, #29, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #27, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z2.s, z17.s, z2.s
-; SVE-NEXT:    ldr z17, [sp, #28, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    ldr z17, [sp, #26, mul vl] // 16-byte Folded Reload
 ; SVE-NEXT:    zip1 z0.d, z16.d, z6.d
 ; SVE-NEXT:    zip1 z17.s, z18.s, z17.s
 ; SVE-NEXT:    zip1 z1.d, z17.d, z2.d
 ; SVE-NEXT:    stp q0, q1, [x1, #224]
 ; SVE-NEXT:    addvl sp, sp, #31
-; SVE-NEXT:    addvl sp, sp, #2
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -14404,158 +15557,158 @@ define void @deinterleave_intrinsic_128_i32(ptr %src, ptr %dst) {
 ;
 ; SVE-LABEL: deinterleave_intrinsic_128_i32:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q6, q17, [x0, #96]
-; SVE-NEXT:    ldp q4, q7, [x0, #64]
-; SVE-NEXT:    ldp q1, q2, [x0, #32]
-; SVE-NEXT:    mov z0.s, z17.s[3]
-; SVE-NEXT:    mov z3.s, z17.s[1]
-; SVE-NEXT:    mov z5.s, z6.s[3]
-; SVE-NEXT:    mov z16.s, z6.s[1]
-; SVE-NEXT:    mov z18.s, z7.s[3]
-; SVE-NEXT:    mov z19.s, z7.s[1]
-; SVE-NEXT:    mov z20.s, z4.s[3]
-; SVE-NEXT:    mov z21.s, z4.s[1]
-; SVE-NEXT:    mov z22.s, z2.s[3]
-; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
-; SVE-NEXT:    mov z23.s, z2.s[1]
-; SVE-NEXT:    mov z24.s, z1.s[3]
-; SVE-NEXT:    zip1 z3.s, z16.s, z5.s
-; SVE-NEXT:    ldp q5, q16, [x0]
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
+; SVE-NEXT:    ldp q1, q0, [x0, #96]
+; SVE-NEXT:    ldp q3, q4, [x0, #64]
+; SVE-NEXT:    ldp q17, q18, [x0, #32]
+; SVE-NEXT:    mov z2.s, z0.s[3]
+; SVE-NEXT:    mov z5.s, z0.s[1]
+; SVE-NEXT:    mov z6.s, z1.s[3]
+; SVE-NEXT:    mov z7.s, z1.s[1]
+; SVE-NEXT:    mov z16.s, z4.s[3]
+; SVE-NEXT:    mov z19.s, z4.s[1]
+; SVE-NEXT:    mov z20.s, z3.s[3]
+; SVE-NEXT:    mov z21.s, z3.s[1]
+; SVE-NEXT:    mov z22.s, z18.s[3]
+; SVE-NEXT:    zip1 z2.s, z5.s, z2.s
+; SVE-NEXT:    mov z24.s, z17.s[3]
+; SVE-NEXT:    mov z25.s, z0.s[2]
+; SVE-NEXT:    zip1 z5.s, z7.s, z6.s
+; SVE-NEXT:    zip1 z16.s, z19.s, z16.s
+; SVE-NEXT:    mov z6.s, z18.s[1]
 ; SVE-NEXT:    zip1 z19.s, z21.s, z20.s
-; SVE-NEXT:    mov z20.s, z1.s[1]
-; SVE-NEXT:    mov z26.s, z17.s[2]
-; SVE-NEXT:    mov z27.s, z6.s[2]
-; SVE-NEXT:    mov z28.s, z7.s[2]
-; SVE-NEXT:    mov z21.s, z16.s[3]
-; SVE-NEXT:    mov z25.s, z16.s[1]
-; SVE-NEXT:    zip1 z22.s, z23.s, z22.s
-; SVE-NEXT:    mov z23.s, z4.s[2]
-; SVE-NEXT:    mov z29.s, z5.s[3]
-; SVE-NEXT:    mov z30.s, z5.s[1]
-; SVE-NEXT:    zip1 z0.d, z3.d, z0.d
-; SVE-NEXT:    zip1 z3.d, z19.d, z18.d
-; SVE-NEXT:    zip1 z17.s, z17.s, z26.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z27.s
-; SVE-NEXT:    zip1 z20.s, z20.s, z24.s
-; SVE-NEXT:    zip1 z7.s, z7.s, z28.s
-; SVE-NEXT:    zip1 z23.s, z4.s, z23.s
-; SVE-NEXT:    zip1 z21.s, z25.s, z21.s
-; SVE-NEXT:    zip1 z24.s, z30.s, z29.s
-; SVE-NEXT:    mov z18.s, z0.s[3]
-; SVE-NEXT:    mov z19.s, z0.s[1]
-; SVE-NEXT:    mov z26.s, z3.s[3]
-; SVE-NEXT:    mov z27.s, z3.s[1]
-; SVE-NEXT:    zip1 z6.d, z6.d, z17.d
-; SVE-NEXT:    zip1 z4.d, z20.d, z22.d
-; SVE-NEXT:    zip1 z7.d, z23.d, z7.d
-; SVE-NEXT:    mov z20.s, z2.s[2]
-; SVE-NEXT:    zip1 z17.d, z24.d, z21.d
-; SVE-NEXT:    mov z21.s, z1.s[2]
-; SVE-NEXT:    mov z22.s, z16.s[2]
-; SVE-NEXT:    mov z25.s, z5.s[2]
-; SVE-NEXT:    zip1 z18.s, z19.s, z18.s
-; SVE-NEXT:    zip1 z19.s, z27.s, z26.s
-; SVE-NEXT:    mov z23.s, z6.s[3]
-; SVE-NEXT:    mov z24.s, z6.s[1]
-; SVE-NEXT:    mov z26.s, z7.s[3]
-; SVE-NEXT:    zip1 z2.s, z2.s, z20.s
-; SVE-NEXT:    mov z20.s, z7.s[1]
-; SVE-NEXT:    zip1 z21.s, z1.s, z21.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z22.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z25.s
-; SVE-NEXT:    mov z27.s, z4.s[3]
-; SVE-NEXT:    mov z22.s, z4.s[1]
-; SVE-NEXT:    mov z25.s, z17.s[3]
-; SVE-NEXT:    zip1 z23.s, z24.s, z23.s
-; SVE-NEXT:    mov z24.s, z17.s[1]
-; SVE-NEXT:    zip1 z20.s, z20.s, z26.s
-; SVE-NEXT:    zip1 z1.d, z19.d, z18.d
-; SVE-NEXT:    zip1 z18.d, z21.d, z2.d
-; SVE-NEXT:    mov z19.s, z0.s[2]
-; SVE-NEXT:    zip1 z5.d, z5.d, z16.d
-; SVE-NEXT:    mov z16.s, z3.s[2]
-; SVE-NEXT:    zip1 z21.s, z22.s, z27.s
-; SVE-NEXT:    zip1 z22.s, z24.s, z25.s
-; SVE-NEXT:    mov z25.s, z4.s[2]
-; SVE-NEXT:    zip1 z2.d, z20.d, z23.d
-; SVE-NEXT:    mov z20.s, z6.s[2]
-; SVE-NEXT:    mov z26.s, z17.s[2]
-; SVE-NEXT:    zip1 z19.s, z0.s, z19.s
-; SVE-NEXT:    mov z0.s, z7.s[2]
-; SVE-NEXT:    zip1 z16.s, z3.s, z16.s
-; SVE-NEXT:    mov z3.s, z18.s[2]
-; SVE-NEXT:    mov z24.s, z5.s[2]
-; SVE-NEXT:    mov z23.s, z18.s[3]
-; SVE-NEXT:    zip1 z6.s, z6.s, z20.s
-; SVE-NEXT:    mov z20.s, z18.s[1]
-; SVE-NEXT:    mov z27.s, z5.s[3]
-; SVE-NEXT:    zip1 z7.s, z7.s, z0.s
-; SVE-NEXT:    mov z28.s, z5.s[1]
-; SVE-NEXT:    zip1 z17.s, z17.s, z26.s
-; SVE-NEXT:    zip1 z18.s, z18.s, z3.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z24.s
-; SVE-NEXT:    zip1 z24.s, z4.s, z25.s
-; SVE-NEXT:    zip1 z16.d, z16.d, z19.d
-; SVE-NEXT:    zip1 z4.d, z22.d, z21.d
-; SVE-NEXT:    mov z0.s, z1.s[3]
-; SVE-NEXT:    zip1 z6.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z7.s, z20.s, z23.s
-; SVE-NEXT:    zip1 z20.s, z28.s, z27.s
-; SVE-NEXT:    zip1 z18.d, z5.d, z18.d
-; SVE-NEXT:    zip1 z17.d, z17.d, z24.d
-; SVE-NEXT:    mov z3.s, z1.s[1]
-; SVE-NEXT:    mov z25.s, z16.s[2]
-; SVE-NEXT:    mov z5.s, z2.s[3]
-; SVE-NEXT:    mov z19.s, z6.s[3]
-; SVE-NEXT:    mov z21.s, z6.s[1]
-; SVE-NEXT:    mov z22.s, z6.s[2]
-; SVE-NEXT:    zip1 z7.d, z20.d, z7.d
-; SVE-NEXT:    mov z20.s, z18.s[3]
-; SVE-NEXT:    mov z23.s, z18.s[2]
-; SVE-NEXT:    mov z24.s, z18.s[1]
-; SVE-NEXT:    mov z26.s, z17.s[2]
-; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
-; SVE-NEXT:    zip1 z19.s, z21.s, z19.s
-; SVE-NEXT:    mov z21.s, z1.s[2]
+; SVE-NEXT:    ldp q7, q23, [x0]
+; SVE-NEXT:    mov z20.s, z17.s[1]
+; SVE-NEXT:    mov z26.s, z1.s[2]
+; SVE-NEXT:    mov z27.s, z4.s[2]
+; SVE-NEXT:    zip1 z2.d, z5.d, z2.d
+; SVE-NEXT:    mov z28.s, z3.s[2]
 ; SVE-NEXT:    zip1 z6.s, z6.s, z22.s
-; SVE-NEXT:    zip1 z18.s, z18.s, z23.s
-; SVE-NEXT:    mov z23.s, z2.s[2]
+; SVE-NEXT:    zip1 z16.d, z19.d, z16.d
+; SVE-NEXT:    mov z21.s, z23.s[3]
+; SVE-NEXT:    mov z5.s, z23.s[1]
+; SVE-NEXT:    mov z29.s, z7.s[3]
+; SVE-NEXT:    mov z30.s, z7.s[1]
+; SVE-NEXT:    zip1 z0.s, z0.s, z25.s
+; SVE-NEXT:    mov z19.s, z2.s[3]
 ; SVE-NEXT:    mov z22.s, z2.s[1]
-; SVE-NEXT:    zip1 z20.s, z24.s, z20.s
-; SVE-NEXT:    zip1 z24.s, z16.s, z25.s
-; SVE-NEXT:    zip1 z25.s, z17.s, z26.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z21.s
-; SVE-NEXT:    mov z21.s, z7.s[2]
-; SVE-NEXT:    mov z26.s, z7.s[3]
-; SVE-NEXT:    zip1 z2.s, z2.s, z23.s
-; SVE-NEXT:    mov z23.s, z4.s[2]
-; SVE-NEXT:    zip1 z6.d, z18.d, z6.d
-; SVE-NEXT:    zip1 z24.d, z25.d, z24.d
-; SVE-NEXT:    mov z18.s, z16.s[3]
-; SVE-NEXT:    mov z16.s, z16.s[1]
-; SVE-NEXT:    mov z25.s, z17.s[3]
-; SVE-NEXT:    mov z17.s, z17.s[1]
-; SVE-NEXT:    zip1 z21.s, z7.s, z21.s
-; SVE-NEXT:    mov z7.s, z7.s[1]
-; SVE-NEXT:    zip1 z23.s, z4.s, z23.s
-; SVE-NEXT:    zip1 z5.s, z22.s, z5.s
-; SVE-NEXT:    stp q6, q24, [x1]
-; SVE-NEXT:    mov z6.s, z4.s[3]
-; SVE-NEXT:    mov z4.s, z4.s[1]
-; SVE-NEXT:    zip1 z16.s, z16.s, z18.s
-; SVE-NEXT:    zip1 z17.s, z17.s, z25.s
-; SVE-NEXT:    zip1 z2.d, z21.d, z2.d
-; SVE-NEXT:    zip1 z7.s, z7.s, z26.s
-; SVE-NEXT:    zip1 z1.d, z23.d, z1.d
-; SVE-NEXT:    zip1 z3.s, z4.s, z6.s
-; SVE-NEXT:    zip1 z4.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z6.d, z17.d, z16.d
-; SVE-NEXT:    stp q2, q1, [x1, #32]
-; SVE-NEXT:    zip1 z1.d, z7.d, z5.d
+; SVE-NEXT:    zip1 z1.s, z1.s, z26.s
+; SVE-NEXT:    mov z25.s, z16.s[3]
+; SVE-NEXT:    mov z26.s, z16.s[1]
+; SVE-NEXT:    zip1 z20.s, z20.s, z24.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z27.s
+; SVE-NEXT:    zip1 z3.s, z3.s, z28.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z21.s
+; SVE-NEXT:    zip1 z21.s, z30.s, z29.s
+; SVE-NEXT:    zip1 z19.s, z22.s, z19.s
+; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z22.s, z26.s, z25.s
+; SVE-NEXT:    zip1 z1.d, z20.d, z6.d
+; SVE-NEXT:    mov z6.s, z17.s[2]
+; SVE-NEXT:    zip1 z3.d, z3.d, z4.d
+; SVE-NEXT:    mov z4.s, z18.s[2]
+; SVE-NEXT:    mov z20.s, z23.s[2]
+; SVE-NEXT:    mov z25.s, z7.s[2]
+; SVE-NEXT:    zip1 z5.d, z21.d, z5.d
+; SVE-NEXT:    mov z21.s, z0.s[3]
+; SVE-NEXT:    mov z24.s, z0.s[1]
+; SVE-NEXT:    zip1 z6.s, z17.s, z6.s
+; SVE-NEXT:    mov z17.s, z1.s[3]
+; SVE-NEXT:    mov z26.s, z3.s[3]
+; SVE-NEXT:    zip1 z4.s, z18.s, z4.s
+; SVE-NEXT:    mov z18.s, z3.s[1]
+; SVE-NEXT:    zip1 z20.s, z23.s, z20.s
+; SVE-NEXT:    zip1 z7.s, z7.s, z25.s
+; SVE-NEXT:    mov z25.s, z5.s[3]
+; SVE-NEXT:    zip1 z21.s, z24.s, z21.s
+; SVE-NEXT:    mov z24.s, z5.s[1]
+; SVE-NEXT:    mov z23.s, z1.s[1]
+; SVE-NEXT:    zip1 z18.s, z18.s, z26.s
+; SVE-NEXT:    zip1 z4.d, z6.d, z4.d
+; SVE-NEXT:    mov z6.s, z2.s[2]
+; SVE-NEXT:    zip1 z7.d, z7.d, z20.d
+; SVE-NEXT:    mov z20.s, z16.s[2]
+; SVE-NEXT:    zip1 z19.d, z22.d, z19.d
+; SVE-NEXT:    zip1 z22.s, z24.s, z25.s
+; SVE-NEXT:    mov z25.s, z1.s[2]
+; SVE-NEXT:    mov z26.s, z5.s[2]
+; SVE-NEXT:    zip1 z18.d, z18.d, z21.d
+; SVE-NEXT:    mov z21.s, z0.s[2]
+; SVE-NEXT:    zip1 z2.s, z2.s, z6.s
+; SVE-NEXT:    mov z6.s, z3.s[2]
+; SVE-NEXT:    zip1 z16.s, z16.s, z20.s
+; SVE-NEXT:    mov z20.s, z4.s[2]
+; SVE-NEXT:    mov z24.s, z7.s[2]
+; SVE-NEXT:    zip1 z17.s, z23.s, z17.s
+; SVE-NEXT:    mov z23.s, z4.s[3]
+; SVE-NEXT:    zip1 z0.s, z0.s, z21.s
+; SVE-NEXT:    mov z21.s, z4.s[1]
+; SVE-NEXT:    zip1 z1.s, z1.s, z25.s
+; SVE-NEXT:    zip1 z3.s, z3.s, z6.s
+; SVE-NEXT:    mov z6.s, z7.s[3]
+; SVE-NEXT:    zip1 z4.s, z4.s, z20.s
+; SVE-NEXT:    mov z20.s, z7.s[1]
+; SVE-NEXT:    zip1 z7.s, z7.s, z24.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z26.s
+; SVE-NEXT:    zip1 z2.d, z16.d, z2.d
+; SVE-NEXT:    zip1 z17.d, z22.d, z17.d
+; SVE-NEXT:    mov z24.s, z19.s[3]
 ; SVE-NEXT:    zip1 z0.d, z3.d, z0.d
-; SVE-NEXT:    stp q4, q6, [x1, #64]
-; SVE-NEXT:    stp q1, q0, [x1, #96]
+; SVE-NEXT:    zip1 z3.s, z21.s, z23.s
+; SVE-NEXT:    mov z25.s, z19.s[1]
+; SVE-NEXT:    zip1 z6.s, z20.s, z6.s
+; SVE-NEXT:    zip1 z4.d, z7.d, z4.d
+; SVE-NEXT:    zip1 z1.d, z5.d, z1.d
+; SVE-NEXT:    mov z23.s, z2.s[2]
+; SVE-NEXT:    mov z7.s, z18.s[3]
+; SVE-NEXT:    mov z5.s, z0.s[3]
+; SVE-NEXT:    mov z16.s, z0.s[1]
+; SVE-NEXT:    mov z20.s, z0.s[2]
+; SVE-NEXT:    zip1 z3.d, z6.d, z3.d
+; SVE-NEXT:    mov z6.s, z4.s[3]
+; SVE-NEXT:    mov z21.s, z4.s[2]
+; SVE-NEXT:    mov z22.s, z4.s[1]
+; SVE-NEXT:    mov z26.s, z1.s[2]
+; SVE-NEXT:    zip1 z5.s, z16.s, z5.s
+; SVE-NEXT:    mov z16.s, z19.s[2]
+; SVE-NEXT:    zip1 z0.s, z0.s, z20.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z21.s
+; SVE-NEXT:    mov z21.s, z18.s[2]
+; SVE-NEXT:    mov z20.s, z18.s[1]
+; SVE-NEXT:    zip1 z6.s, z22.s, z6.s
+; SVE-NEXT:    zip1 z22.s, z2.s, z23.s
+; SVE-NEXT:    zip1 z23.s, z1.s, z26.s
+; SVE-NEXT:    zip1 z16.s, z19.s, z16.s
+; SVE-NEXT:    mov z19.s, z3.s[2]
+; SVE-NEXT:    mov z26.s, z3.s[3]
+; SVE-NEXT:    zip1 z18.s, z18.s, z21.s
+; SVE-NEXT:    mov z21.s, z17.s[2]
+; SVE-NEXT:    zip1 z0.d, z4.d, z0.d
+; SVE-NEXT:    zip1 z22.d, z23.d, z22.d
+; SVE-NEXT:    mov z4.s, z2.s[3]
+; SVE-NEXT:    mov z2.s, z2.s[1]
+; SVE-NEXT:    mov z23.s, z1.s[3]
+; SVE-NEXT:    mov z1.s, z1.s[1]
+; SVE-NEXT:    zip1 z19.s, z3.s, z19.s
+; SVE-NEXT:    mov z3.s, z3.s[1]
+; SVE-NEXT:    zip1 z21.s, z17.s, z21.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
+; SVE-NEXT:    stp q0, q22, [x1]
+; SVE-NEXT:    mov z0.s, z17.s[3]
+; SVE-NEXT:    mov z17.s, z17.s[1]
+; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z23.s
+; SVE-NEXT:    zip1 z4.d, z19.d, z18.d
+; SVE-NEXT:    zip1 z3.s, z3.s, z26.s
+; SVE-NEXT:    zip1 z18.s, z25.s, z24.s
+; SVE-NEXT:    zip1 z16.d, z21.d, z16.d
+; SVE-NEXT:    zip1 z0.s, z17.s, z0.s
+; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z1.d, z1.d, z2.d
+; SVE-NEXT:    stp q4, q16, [x1, #32]
+; SVE-NEXT:    zip1 z2.d, z3.d, z7.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z18.d
+; SVE-NEXT:    stp q5, q1, [x1, #64]
+; SVE-NEXT:    stp q2, q0, [x1, #96]
 ; SVE-NEXT:    ret
   %wide = load <32 x i32>, ptr %src, align 16
   %parts = call { <4 x i32>, <4 x i32>, <4 x i32>, <4 x i32>, <4 x i32>, <4 x i32>, <4 x i32>, <4 x i32> } @llvm.vector.deinterleave8.v32i32(<32 x i32> %wide)
@@ -14627,8 +15780,8 @@ define void @deinterleave_intrinsic_256_i32(ptr %src, ptr %dst) {
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-5
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0a, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x28, 0x1e, 0x22 // sp + 80 + 40 * VG
+; SVE-NEXT:    addvl sp, sp, #-4
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0a, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x20, 0x1e, 0x22 // sp + 80 + 32 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -14638,323 +15791,319 @@ define void @deinterleave_intrinsic_256_i32(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q5, q27, [x0, #224]
-; SVE-NEXT:    ldp q3, q25, [x0, #192]
-; SVE-NEXT:    ldp q21, q24, [x0, #160]
-; SVE-NEXT:    mov z0.s, z27.s[3]
-; SVE-NEXT:    mov z1.s, z27.s[1]
-; SVE-NEXT:    mov z2.s, z5.s[3]
-; SVE-NEXT:    mov z4.s, z5.s[1]
-; SVE-NEXT:    mov z6.s, z25.s[3]
-; SVE-NEXT:    mov z7.s, z25.s[1]
-; SVE-NEXT:    mov z16.s, z3.s[3]
-; SVE-NEXT:    mov z17.s, z3.s[1]
+; SVE-NEXT:    ldp q6, q26, [x0, #224]
+; SVE-NEXT:    ldp q4, q22, [x0, #192]
+; SVE-NEXT:    ldp q21, q23, [x0, #160]
+; SVE-NEXT:    mov z0.s, z26.s[3]
+; SVE-NEXT:    mov z1.s, z26.s[1]
+; SVE-NEXT:    mov z2.s, z6.s[3]
+; SVE-NEXT:    mov z3.s, z6.s[1]
+; SVE-NEXT:    mov z5.s, z22.s[3]
+; SVE-NEXT:    mov z7.s, z22.s[1]
+; SVE-NEXT:    mov z16.s, z4.s[3]
+; SVE-NEXT:    mov z17.s, z4.s[1]
+; SVE-NEXT:    mov z18.s, z21.s[1]
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    ldp q22, q23, [x0, #128]
-; SVE-NEXT:    zip1 z1.s, z4.s, z2.s
-; SVE-NEXT:    zip1 z2.s, z7.s, z6.s
-; SVE-NEXT:    mov z6.s, z24.s[3]
-; SVE-NEXT:    zip1 z4.s, z17.s, z16.s
-; SVE-NEXT:    mov z7.s, z24.s[1]
-; SVE-NEXT:    mov z16.s, z21.s[3]
-; SVE-NEXT:    mov z17.s, z21.s[1]
-; SVE-NEXT:    mov z8.s, z22.s[3]
-; SVE-NEXT:    mov z9.s, z22.s[1]
+; SVE-NEXT:    ldp q24, q25, [x0, #128]
+; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z3.s, z7.s, z5.s
+; SVE-NEXT:    mov z7.s, z23.s[3]
+; SVE-NEXT:    zip1 z5.s, z17.s, z16.s
+; SVE-NEXT:    mov z16.s, z23.s[1]
+; SVE-NEXT:    mov z17.s, z21.s[3]
+; SVE-NEXT:    mov z31.s, z24.s[3]
+; SVE-NEXT:    mov z9.s, z24.s[1]
 ; SVE-NEXT:    zip1 z1.d, z1.d, z0.d
-; SVE-NEXT:    mov z0.s, z23.s[3]
-; SVE-NEXT:    zip1 z2.d, z4.d, z2.d
-; SVE-NEXT:    mov z4.s, z23.s[1]
-; SVE-NEXT:    zip1 z7.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z16.s, z17.s, z16.s
-; SVE-NEXT:    ldp q26, q30, [x0, #96]
+; SVE-NEXT:    mov z0.s, z25.s[3]
+; SVE-NEXT:    zip1 z2.d, z5.d, z3.d
+; SVE-NEXT:    mov z5.s, z25.s[1]
+; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
+; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
+; SVE-NEXT:    ldp q27, q30, [x0, #96]
 ; SVE-NEXT:    mov z17.s, z1.s[3]
 ; SVE-NEXT:    mov z18.s, z1.s[1]
-; SVE-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    str z1, [sp, #1, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z19.s, z2.s[3]
 ; SVE-NEXT:    mov z28.s, z2.s[1]
-; SVE-NEXT:    zip1 z10.s, z4.s, z0.s
-; SVE-NEXT:    ldp q29, q31, [x0, #64]
-; SVE-NEXT:    zip1 z4.d, z16.d, z7.d
+; SVE-NEXT:    zip1 z10.s, z5.s, z0.s
+; SVE-NEXT:    ldp q29, q8, [x0, #64]
+; SVE-NEXT:    zip1 z5.d, z16.d, z7.d
 ; SVE-NEXT:    zip1 z0.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z16.s, z9.s, z8.s
+; SVE-NEXT:    zip1 z16.s, z9.s, z31.s
 ; SVE-NEXT:    mov z17.s, z30.s[3]
 ; SVE-NEXT:    zip1 z7.s, z28.s, z19.s
 ; SVE-NEXT:    mov z18.s, z30.s[1]
-; SVE-NEXT:    mov z19.s, z26.s[3]
-; SVE-NEXT:    mov z9.s, z26.s[1]
-; SVE-NEXT:    mov z11.s, z31.s[3]
-; SVE-NEXT:    str z2, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    mov z12.s, z31.s[1]
+; SVE-NEXT:    mov z19.s, z27.s[3]
+; SVE-NEXT:    mov z9.s, z27.s[1]
+; SVE-NEXT:    mov z11.s, z8.s[3]
+; SVE-NEXT:    str z2, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z12.s, z8.s[1]
 ; SVE-NEXT:    mov z13.s, z29.s[3]
 ; SVE-NEXT:    mov z14.s, z29.s[1]
-; SVE-NEXT:    ldp q28, q8, [x0, #32]
+; SVE-NEXT:    ldp q28, q31, [x0, #32]
 ; SVE-NEXT:    zip1 z0.d, z7.d, z0.d
-; SVE-NEXT:    ldp q6, q20, [x0]
+; SVE-NEXT:    ldp q3, q20, [x0]
 ; SVE-NEXT:    zip1 z7.d, z16.d, z10.d
 ; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
 ; SVE-NEXT:    zip1 z17.s, z9.s, z19.s
-; SVE-NEXT:    zip1 z19.s, z12.s, z11.s
-; SVE-NEXT:    zip1 z9.s, z14.s, z13.s
-; SVE-NEXT:    mov z10.s, z8.s[3]
+; SVE-NEXT:    zip1 z18.s, z12.s, z11.s
+; SVE-NEXT:    zip1 z19.s, z14.s, z13.s
+; SVE-NEXT:    mov z9.s, z31.s[3]
 ; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z11.s, z8.s[1]
-; SVE-NEXT:    mov z15.s, z4.s[3]
-; SVE-NEXT:    mov z12.s, z28.s[3]
-; SVE-NEXT:    mov z13.s, z28.s[1]
-; SVE-NEXT:    zip1 z18.d, z17.d, z16.d
-; SVE-NEXT:    mov z16.s, z20.s[3]
-; SVE-NEXT:    mov z17.s, z20.s[1]
-; SVE-NEXT:    zip1 z19.d, z9.d, z19.d
-; SVE-NEXT:    mov z9.s, z6.s[3]
-; SVE-NEXT:    mov z14.s, z6.s[1]
-; SVE-NEXT:    zip1 z10.s, z11.s, z10.s
-; SVE-NEXT:    mov z11.s, z4.s[1]
-; SVE-NEXT:    zip1 z12.s, z13.s, z12.s
-; SVE-NEXT:    mov z13.s, z7.s[3]
-; SVE-NEXT:    mov z0.s, z18.s[1]
-; SVE-NEXT:    zip1 z17.s, z17.s, z16.s
-; SVE-NEXT:    mov z16.s, z7.s[1]
-; SVE-NEXT:    mov z1.s, z19.s[1]
-; SVE-NEXT:    zip1 z9.s, z14.s, z9.s
-; SVE-NEXT:    mov z14.s, z18.s[3]
-; SVE-NEXT:    zip1 z11.s, z11.s, z15.s
-; SVE-NEXT:    mov z15.s, z19.s[3]
-; SVE-NEXT:    zip1 z13.s, z16.s, z13.s
-; SVE-NEXT:    zip1 z16.d, z12.d, z10.d
-; SVE-NEXT:    mov z10.s, z27.s[2]
-; SVE-NEXT:    zip1 z2.s, z0.s, z14.s
-; SVE-NEXT:    zip1 z17.d, z9.d, z17.d
-; SVE-NEXT:    mov z9.s, z5.s[2]
-; SVE-NEXT:    zip1 z1.s, z1.s, z15.s
-; SVE-NEXT:    mov z12.s, z25.s[2]
-; SVE-NEXT:    mov z14.s, z3.s[2]
-; SVE-NEXT:    zip1 z27.s, z27.s, z10.s
-; SVE-NEXT:    mov z10.s, z16.s[3]
-; SVE-NEXT:    mov z15.s, z16.s[1]
-; SVE-NEXT:    zip1 z9.s, z5.s, z9.s
-; SVE-NEXT:    mov z5.s, z17.s[3]
+; SVE-NEXT:    mov z10.s, z31.s[1]
+; SVE-NEXT:    mov z15.s, z5.s[3]
+; SVE-NEXT:    mov z11.s, z28.s[3]
+; SVE-NEXT:    mov z12.s, z28.s[1]
+; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
+; SVE-NEXT:    mov z13.s, z20.s[3]
+; SVE-NEXT:    mov z14.s, z20.s[1]
+; SVE-NEXT:    zip1 z17.d, z19.d, z18.d
+; SVE-NEXT:    mov z18.s, z3.s[3]
+; SVE-NEXT:    mov z19.s, z3.s[1]
+; SVE-NEXT:    zip1 z9.s, z10.s, z9.s
+; SVE-NEXT:    mov z10.s, z5.s[1]
+; SVE-NEXT:    zip1 z11.s, z12.s, z11.s
+; SVE-NEXT:    mov z1.s, z16.s[3]
+; SVE-NEXT:    mov z12.s, z7.s[3]
+; SVE-NEXT:    zip1 z13.s, z14.s, z13.s
 ; SVE-NEXT:    mov z0.s, z17.s[1]
-; SVE-NEXT:    zip1 z1.d, z1.d, z2.d
-; SVE-NEXT:    zip1 z11.d, z13.d, z11.d
-; SVE-NEXT:    zip1 z12.s, z25.s, z12.s
-; SVE-NEXT:    zip1 z13.s, z3.s, z14.s
-; SVE-NEXT:    mov z2.s, z24.s[2]
-; SVE-NEXT:    zip1 z25.d, z9.d, z27.d
-; SVE-NEXT:    mov z9.s, z22.s[2]
-; SVE-NEXT:    str z1, [sp, #1, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.s, z15.s, z10.s
-; SVE-NEXT:    zip1 z10.s, z0.s, z5.s
-; SVE-NEXT:    mov z0.s, z21.s[2]
-; SVE-NEXT:    zip1 z27.d, z13.d, z12.d
-; SVE-NEXT:    mov z5.s, z23.s[2]
-; SVE-NEXT:    zip1 z2.s, z24.s, z2.s
-; SVE-NEXT:    mov z24.s, z30.s[2]
+; SVE-NEXT:    mov z14.s, z7.s[1]
+; SVE-NEXT:    zip1 z19.s, z19.s, z18.s
+; SVE-NEXT:    mov z18.s, z16.s[1]
+; SVE-NEXT:    zip1 z15.s, z10.s, z15.s
+; SVE-NEXT:    mov z10.s, z17.s[3]
+; SVE-NEXT:    zip1 z11.d, z11.d, z9.d
+; SVE-NEXT:    mov z9.s, z26.s[2]
+; SVE-NEXT:    zip1 z12.s, z14.s, z12.s
+; SVE-NEXT:    zip1 z2.s, z18.s, z1.s
+; SVE-NEXT:    zip1 z19.d, z19.d, z13.d
+; SVE-NEXT:    mov z18.s, z6.s[2]
+; SVE-NEXT:    zip1 z1.s, z0.s, z10.s
+; SVE-NEXT:    mov z10.s, z22.s[2]
+; SVE-NEXT:    mov z13.s, z4.s[2]
+; SVE-NEXT:    zip1 z26.s, z26.s, z9.s
+; SVE-NEXT:    mov z9.s, z11.s[3]
+; SVE-NEXT:    mov z14.s, z11.s[1]
+; SVE-NEXT:    zip1 z18.s, z6.s, z18.s
+; SVE-NEXT:    mov z6.s, z19.s[3]
+; SVE-NEXT:    mov z0.s, z19.s[1]
+; SVE-NEXT:    zip1 z22.s, z22.s, z10.s
+; SVE-NEXT:    zip1 z10.s, z4.s, z13.s
+; SVE-NEXT:    zip1 z4.d, z1.d, z2.d
+; SVE-NEXT:    zip1 z2.s, z14.s, z9.s
+; SVE-NEXT:    mov z1.s, z23.s[2]
 ; SVE-NEXT:    mov z13.s, z29.s[2]
-; SVE-NEXT:    mov z12.s, z26.s[2]
-; SVE-NEXT:    zip1 z22.s, z22.s, z9.s
-; SVE-NEXT:    mov z9.s, z25.s[1]
-; SVE-NEXT:    zip1 z0.s, z21.s, z0.s
-; SVE-NEXT:    mov z21.s, z31.s[2]
-; SVE-NEXT:    zip1 z5.s, z23.s, z5.s
-; SVE-NEXT:    zip1 z30.s, z30.s, z24.s
+; SVE-NEXT:    zip1 z0.s, z0.s, z6.s
+; SVE-NEXT:    zip1 z26.d, z18.d, z26.d
+; SVE-NEXT:    mov z6.s, z21.s[2]
+; SVE-NEXT:    zip1 z9.d, z10.d, z22.d
+; SVE-NEXT:    mov z18.s, z25.s[2]
+; SVE-NEXT:    mov z22.s, z24.s[2]
+; SVE-NEXT:    zip1 z1.s, z23.s, z1.s
+; SVE-NEXT:    mov z23.s, z30.s[2]
+; SVE-NEXT:    mov z10.s, z27.s[2]
+; SVE-NEXT:    zip1 z6.s, z21.s, z6.s
+; SVE-NEXT:    mov z21.s, z8.s[2]
 ; SVE-NEXT:    zip1 z29.s, z29.s, z13.s
-; SVE-NEXT:    mov z23.s, z25.s[3]
-; SVE-NEXT:    zip1 z12.s, z26.s, z12.s
-; SVE-NEXT:    mov z14.s, z27.s[3]
-; SVE-NEXT:    zip1 z21.s, z31.s, z21.s
-; SVE-NEXT:    zip1 z24.d, z0.d, z2.d
-; SVE-NEXT:    mov z0.s, z8.s[2]
-; SVE-NEXT:    mov z2.s, z28.s[2]
-; SVE-NEXT:    zip1 z26.d, z22.d, z5.d
-; SVE-NEXT:    mov z5.s, z20.s[2]
-; SVE-NEXT:    mov z31.s, z27.s[1]
-; SVE-NEXT:    zip1 z30.d, z12.d, z30.d
-; SVE-NEXT:    zip1 z9.s, z9.s, z23.s
+; SVE-NEXT:    zip1 z18.s, z25.s, z18.s
+; SVE-NEXT:    zip1 z22.s, z24.s, z22.s
+; SVE-NEXT:    mov z24.s, z26.s[3]
+; SVE-NEXT:    zip1 z23.s, z30.s, z23.s
+; SVE-NEXT:    mov z25.s, z26.s[1]
+; SVE-NEXT:    zip1 z27.s, z27.s, z10.s
+; SVE-NEXT:    zip1 z21.s, z8.s, z21.s
+; SVE-NEXT:    zip1 z6.d, z6.d, z1.d
+; SVE-NEXT:    mov z1.s, z31.s[2]
+; SVE-NEXT:    zip1 z18.d, z22.d, z18.d
+; SVE-NEXT:    mov z22.s, z28.s[2]
+; SVE-NEXT:    mov z30.s, z9.s[3]
+; SVE-NEXT:    mov z8.s, z9.s[1]
+; SVE-NEXT:    mov z10.s, z20.s[2]
+; SVE-NEXT:    zip1 z27.d, z27.d, z23.d
 ; SVE-NEXT:    zip1 z29.d, z29.d, z21.d
-; SVE-NEXT:    mov z21.s, z6.s[2]
-; SVE-NEXT:    zip1 z0.s, z8.s, z0.s
-; SVE-NEXT:    zip1 z2.s, z28.s, z2.s
-; SVE-NEXT:    mov z22.s, z24.s[3]
-; SVE-NEXT:    mov z8.s, z24.s[1]
-; SVE-NEXT:    zip1 z5.s, z20.s, z5.s
-; SVE-NEXT:    mov z12.s, z26.s[3]
-; SVE-NEXT:    mov z20.s, z26.s[1]
-; SVE-NEXT:    zip1 z21.s, z6.s, z21.s
-; SVE-NEXT:    mov z13.s, z30.s[3]
-; SVE-NEXT:    mov z15.s, z30.s[1]
-; SVE-NEXT:    zip1 z3.d, z2.d, z0.d
-; SVE-NEXT:    ldr z0, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    mov z6.s, z29.s[3]
-; SVE-NEXT:    mov z28.s, z29.s[1]
-; SVE-NEXT:    zip1 z23.s, z31.s, z14.s
-; SVE-NEXT:    zip1 z2.s, z8.s, z22.s
-; SVE-NEXT:    zip1 z31.d, z21.d, z5.d
-; SVE-NEXT:    zip1 z5.s, z20.s, z12.s
-; SVE-NEXT:    zip1 z20.s, z15.s, z13.s
-; SVE-NEXT:    ldr z13, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    mov z22.s, z0.s[3]
-; SVE-NEXT:    mov z8.s, z3.s[1]
-; SVE-NEXT:    zip1 z28.s, z28.s, z6.s
-; SVE-NEXT:    zip1 z6.d, z10.d, z1.d
-; SVE-NEXT:    ldr z10, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z21.d, z5.d, z2.d
-; SVE-NEXT:    mov z5.s, z4.s[2]
-; SVE-NEXT:    mov z1.s, z3.s[3]
-; SVE-NEXT:    str z22, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z22.d, z23.d, z9.d
-; SVE-NEXT:    mov z23.s, z31.s[3]
-; SVE-NEXT:    mov z9.s, z31.s[1]
+; SVE-NEXT:    mov z21.s, z3.s[2]
+; SVE-NEXT:    zip1 z1.s, z31.s, z1.s
+; SVE-NEXT:    zip1 z22.s, z28.s, z22.s
+; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
+; SVE-NEXT:    zip1 z12.d, z12.d, z15.d
+; SVE-NEXT:    zip1 z20.s, z20.s, z10.s
+; SVE-NEXT:    zip1 z25.s, z8.s, z30.s
+; SVE-NEXT:    mov z23.s, z6.s[3]
+; SVE-NEXT:    zip1 z3.s, z3.s, z21.s
+; SVE-NEXT:    mov z31.s, z6.s[1]
+; SVE-NEXT:    mov z28.s, z18.s[3]
+; SVE-NEXT:    zip1 z30.d, z22.d, z1.d
+; SVE-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    mov z10.s, z18.s[1]
+; SVE-NEXT:    mov z21.s, z27.s[3]
+; SVE-NEXT:    mov z13.s, z27.s[1]
+; SVE-NEXT:    mov z14.s, z29.s[3]
+; SVE-NEXT:    mov z15.s, z29.s[1]
+; SVE-NEXT:    zip1 z8.d, z3.d, z20.d
+; SVE-NEXT:    zip1 z31.s, z31.s, z23.s
+; SVE-NEXT:    mov z22.s, z1.s[3]
+; SVE-NEXT:    zip1 z3.s, z10.s, z28.s
+; SVE-NEXT:    ldr z10, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z20.s, z13.s, z21.s
+; SVE-NEXT:    mov z13.s, z16.s[2]
+; SVE-NEXT:    zip1 z23.d, z0.d, z2.d
+; SVE-NEXT:    zip1 z28.s, z15.s, z14.s
+; SVE-NEXT:    ldr z14, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z0.s, z30.s[3]
+; SVE-NEXT:    str z22, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.d, z25.d, z24.d
+; SVE-NEXT:    mov z24.s, z8.s[3]
+; SVE-NEXT:    mov z25.s, z8.s[1]
+; SVE-NEXT:    zip1 z21.d, z3.d, z31.d
+; SVE-NEXT:    mov z3.s, z10.s[2]
 ; SVE-NEXT:    zip1 z20.d, z28.d, z20.d
-; SVE-NEXT:    mov z2.s, z10.s[2]
-; SVE-NEXT:    mov z28.s, z27.s[2]
-; SVE-NEXT:    zip1 z5.s, z4.s, z5.s
-; SVE-NEXT:    mov z4.s, z19.s[2]
-; SVE-NEXT:    mov z12.s, z18.s[2]
-; SVE-NEXT:    zip1 z8.s, z8.s, z1.s
-; SVE-NEXT:    mov z1.s, z13.s[2]
-; SVE-NEXT:    zip1 z9.s, z9.s, z23.s
-; SVE-NEXT:    mov z23.s, z25.s[2]
-; SVE-NEXT:    zip1 z10.s, z10.s, z2.s
-; SVE-NEXT:    mov z2.s, z7.s[2]
-; SVE-NEXT:    zip1 z19.s, z19.s, z4.s
-; SVE-NEXT:    mov z4.s, z26.s[2]
-; SVE-NEXT:    zip1 z18.s, z18.s, z12.s
-; SVE-NEXT:    mov z12.s, z3.s[2]
-; SVE-NEXT:    mov z15.s, z31.s[2]
-; SVE-NEXT:    zip1 z23.s, z25.s, z23.s
-; SVE-NEXT:    zip1 z25.s, z27.s, z28.s
-; SVE-NEXT:    mov z28.s, z16.s[2]
-; SVE-NEXT:    zip1 z27.s, z7.s, z2.s
-; SVE-NEXT:    mov z2.s, z24.s[2]
-; SVE-NEXT:    mov z7.s, z30.s[2]
-; SVE-NEXT:    zip1 z26.s, z26.s, z4.s
-; SVE-NEXT:    mov z4.s, z17.s[2]
-; SVE-NEXT:    zip1 z13.s, z13.s, z1.s
-; SVE-NEXT:    zip1 z25.d, z25.d, z23.d
-; SVE-NEXT:    mov z23.s, z29.s[2]
-; SVE-NEXT:    mov z14.s, z0.s[1]
-; SVE-NEXT:    zip1 z24.s, z24.s, z2.s
-; SVE-NEXT:    zip1 z30.s, z30.s, z7.s
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    zip1 z16.s, z16.s, z28.s
-; SVE-NEXT:    zip1 z0.s, z3.s, z12.s
-; SVE-NEXT:    zip1 z28.s, z31.s, z15.s
-; SVE-NEXT:    zip1 z29.s, z29.s, z23.s
-; SVE-NEXT:    zip1 z4.s, z17.s, z4.s
-; SVE-NEXT:    mov z12.s, z25.s[3]
-; SVE-NEXT:    mov z15.s, z25.s[1]
-; SVE-NEXT:    zip1 z31.d, z26.d, z24.d
-; SVE-NEXT:    zip1 z7.d, z9.d, z8.d
-; SVE-NEXT:    zip1 z17.d, z27.d, z5.d
-; SVE-NEXT:    zip1 z19.d, z19.d, z18.d
+; SVE-NEXT:    mov z28.s, z5.s[2]
+; SVE-NEXT:    mov z31.s, z9.s[2]
+; SVE-NEXT:    mov z2.s, z30.s[1]
+; SVE-NEXT:    zip1 z16.s, z16.s, z13.s
+; SVE-NEXT:    mov z13.s, z30.s[2]
+; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
+; SVE-NEXT:    mov z25.s, z26.s[2]
+; SVE-NEXT:    zip1 z10.s, z10.s, z3.s
+; SVE-NEXT:    mov z3.s, z7.s[2]
+; SVE-NEXT:    zip1 z28.s, z5.s, z28.s
+; SVE-NEXT:    mov z5.s, z17.s[2]
+; SVE-NEXT:    mov z15.s, z8.s[2]
+; SVE-NEXT:    zip1 z0.s, z2.s, z0.s
+; SVE-NEXT:    zip1 z30.s, z30.s, z13.s
+; SVE-NEXT:    zip1 z25.s, z26.s, z25.s
+; SVE-NEXT:    zip1 z26.s, z9.s, z31.s
+; SVE-NEXT:    mov z2.s, z14.s[2]
+; SVE-NEXT:    zip1 z31.s, z7.s, z3.s
+; SVE-NEXT:    mov z3.s, z6.s[2]
+; SVE-NEXT:    zip1 z9.s, z17.s, z5.s
+; SVE-NEXT:    mov z5.s, z18.s[2]
+; SVE-NEXT:    mov z7.s, z27.s[2]
+; SVE-NEXT:    mov z17.s, z11.s[2]
+; SVE-NEXT:    zip1 z26.d, z26.d, z25.d
+; SVE-NEXT:    mov z25.s, z29.s[2]
+; SVE-NEXT:    zip1 z8.s, z8.s, z15.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z3.s
+; SVE-NEXT:    mov z3.s, z19.s[2]
+; SVE-NEXT:    zip1 z14.s, z14.s, z2.s
+; SVE-NEXT:    zip1 z18.s, z18.s, z5.s
+; SVE-NEXT:    zip1 z5.s, z27.s, z7.s
+; SVE-NEXT:    zip1 z11.s, z11.s, z17.s
+; SVE-NEXT:    zip1 z25.s, z29.s, z25.s
+; SVE-NEXT:    zip1 z7.d, z24.d, z0.d
+; SVE-NEXT:    mov z13.s, z26.s[3]
+; SVE-NEXT:    zip1 z3.s, z19.s, z3.s
+; SVE-NEXT:    mov z15.s, z26.s[1]
+; SVE-NEXT:    zip1 z17.d, z31.d, z28.d
+; SVE-NEXT:    zip1 z0.d, z18.d, z6.d
+; SVE-NEXT:    zip1 z6.d, z8.d, z30.d
+; SVE-NEXT:    zip1 z24.d, z14.d, z10.d
+; SVE-NEXT:    zip1 z5.d, z25.d, z5.d
+; SVE-NEXT:    zip1 z19.d, z9.d, z16.d
 ; SVE-NEXT:    mov z9.s, z1.s[2]
-; SVE-NEXT:    zip1 z29.d, z29.d, z30.d
-; SVE-NEXT:    zip1 z30.d, z28.d, z0.d
-; SVE-NEXT:    zip1 z18.d, z4.d, z16.d
-; SVE-NEXT:    zip1 z16.s, z15.s, z12.s
-; SVE-NEXT:    mov z0.s, z31.s[3]
-; SVE-NEXT:    mov z4.s, z31.s[1]
-; SVE-NEXT:    mov z15.d, z1.d
-; SVE-NEXT:    ldr z1, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z24.d, z13.d, z10.d
-; SVE-NEXT:    mov z5.s, z29.s[3]
-; SVE-NEXT:    mov z27.s, z29.s[1]
-; SVE-NEXT:    mov z28.s, z30.s[3]
-; SVE-NEXT:    mov z8.s, z30.s[1]
-; SVE-NEXT:    mov z12.s, z6.s[2]
-; SVE-NEXT:    zip1 z26.s, z4.s, z0.s
-; SVE-NEXT:    mov z10.s, z1.s[2]
-; SVE-NEXT:    mov z4.s, z20.s[2]
-; SVE-NEXT:    mov z13.s, z7.s[2]
-; SVE-NEXT:    zip1 z27.s, z27.s, z5.s
-; SVE-NEXT:    mov z5.s, z11.s[2]
-; SVE-NEXT:    mov z2.s, z11.s[3]
-; SVE-NEXT:    mov z23.s, z11.s[1]
-; SVE-NEXT:    zip1 z28.s, z8.s, z28.s
-; SVE-NEXT:    zip1 z0.s, z15.s, z9.s
-; SVE-NEXT:    zip1 z8.s, z1.s, z10.s
-; SVE-NEXT:    zip1 z9.s, z6.s, z12.s
-; SVE-NEXT:    zip1 z4.s, z20.s, z4.s
-; SVE-NEXT:    zip1 z10.s, z7.s, z13.s
-; SVE-NEXT:    mov z12.s, z24.s[2]
-; SVE-NEXT:    zip1 z5.s, z11.s, z5.s
-; SVE-NEXT:    mov z11.s, z17.s[2]
-; SVE-NEXT:    mov z13.s, z25.s[2]
-; SVE-NEXT:    mov z15.s, z29.s[2]
-; SVE-NEXT:    zip1 z8.d, z9.d, z8.d
-; SVE-NEXT:    mov z9.s, z31.s[2]
-; SVE-NEXT:    mov z3.s, z1.s[1]
-; SVE-NEXT:    zip1 z4.d, z10.d, z4.d
-; SVE-NEXT:    zip1 z10.s, z24.s, z12.s
-; SVE-NEXT:    mov z12.s, z30.s[2]
-; SVE-NEXT:    zip1 z11.s, z17.s, z11.s
-; SVE-NEXT:    zip1 z25.s, z25.s, z13.s
-; SVE-NEXT:    mov z13.s, z19.s[2]
-; SVE-NEXT:    zip1 z31.s, z31.s, z9.s
-; SVE-NEXT:    mov z9.s, z18.s[2]
-; SVE-NEXT:    zip1 z29.s, z29.s, z15.s
-; SVE-NEXT:    zip1 z30.s, z30.s, z12.s
-; SVE-NEXT:    mov z12.s, z22.s[2]
-; SVE-NEXT:    zip1 z0.d, z5.d, z0.d
-; SVE-NEXT:    zip1 z10.d, z11.d, z10.d
-; SVE-NEXT:    mov z11.s, z21.s[2]
-; SVE-NEXT:    zip1 z13.s, z19.s, z13.s
-; SVE-NEXT:    zip1 z9.s, z18.s, z9.s
-; SVE-NEXT:    zip1 z25.d, z31.d, z25.d
-; SVE-NEXT:    mov z5.s, z17.s[1]
-; SVE-NEXT:    stp q8, q0, [x1, #96]
-; SVE-NEXT:    zip1 z12.s, z22.s, z12.s
-; SVE-NEXT:    zip1 z29.d, z30.d, z29.d
-; SVE-NEXT:    zip1 z11.s, z21.s, z11.s
-; SVE-NEXT:    mov z15.s, z1.s[3]
-; SVE-NEXT:    ldr z1, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z9.d, z9.d, z13.d
+; SVE-NEXT:    zip1 z18.d, z3.d, z11.d
+; SVE-NEXT:    zip1 z16.s, z15.s, z13.s
+; SVE-NEXT:    mov z10.s, z4.s[2]
+; SVE-NEXT:    mov z3.s, z0.s[3]
+; SVE-NEXT:    mov z25.s, z0.s[1]
 ; SVE-NEXT:    mov z31.s, z6.s[3]
-; SVE-NEXT:    mov z6.s, z6.s[1]
-; SVE-NEXT:    stp q29, q25, [x1]
-; SVE-NEXT:    mov z30.s, z22.s[3]
+; SVE-NEXT:    mov z28.s, z5.s[3]
+; SVE-NEXT:    mov z30.s, z5.s[1]
+; SVE-NEXT:    mov z8.s, z6.s[1]
+; SVE-NEXT:    mov z11.s, z23.s[2]
+; SVE-NEXT:    mov z13.s, z7.s[2]
+; SVE-NEXT:    mov z27.s, z12.s[3]
+; SVE-NEXT:    zip1 z25.s, z25.s, z3.s
+; SVE-NEXT:    mov z3.s, z20.s[2]
+; SVE-NEXT:    mov z29.s, z12.s[1]
+; SVE-NEXT:    zip1 z28.s, z30.s, z28.s
+; SVE-NEXT:    zip1 z30.s, z8.s, z31.s
+; SVE-NEXT:    mov z31.s, z12.s[2]
+; SVE-NEXT:    zip1 z8.s, z1.s, z9.s
+; SVE-NEXT:    zip1 z9.s, z4.s, z10.s
+; SVE-NEXT:    zip1 z10.s, z23.s, z11.s
+; SVE-NEXT:    zip1 z3.s, z20.s, z3.s
+; SVE-NEXT:    zip1 z11.s, z7.s, z13.s
+; SVE-NEXT:    mov z13.s, z24.s[2]
+; SVE-NEXT:    zip1 z31.s, z12.s, z31.s
+; SVE-NEXT:    mov z12.s, z17.s[2]
+; SVE-NEXT:    mov z14.s, z26.s[2]
+; SVE-NEXT:    zip1 z9.d, z10.d, z9.d
+; SVE-NEXT:    mov z10.s, z0.s[2]
+; SVE-NEXT:    mov z15.s, z5.s[2]
+; SVE-NEXT:    zip1 z3.d, z11.d, z3.d
+; SVE-NEXT:    zip1 z11.s, z24.s, z13.s
+; SVE-NEXT:    mov z13.s, z6.s[2]
+; SVE-NEXT:    zip1 z12.s, z17.s, z12.s
+; SVE-NEXT:    zip1 z26.s, z26.s, z14.s
+; SVE-NEXT:    mov z14.s, z19.s[2]
+; SVE-NEXT:    zip1 z0.s, z0.s, z10.s
+; SVE-NEXT:    mov z10.s, z18.s[2]
+; SVE-NEXT:    zip1 z5.s, z5.s, z15.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z13.s
+; SVE-NEXT:    mov z13.s, z22.s[2]
+; SVE-NEXT:    mov z2.s, z1.s[1]
+; SVE-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z11.d, z12.d, z11.d
+; SVE-NEXT:    mov z12.s, z21.s[2]
+; SVE-NEXT:    zip1 z14.s, z19.s, z14.s
+; SVE-NEXT:    zip1 z10.s, z18.s, z10.s
+; SVE-NEXT:    zip1 z0.d, z0.d, z26.d
+; SVE-NEXT:    zip1 z13.s, z22.s, z13.s
+; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
+; SVE-NEXT:    mov z15.s, z4.s[3]
+; SVE-NEXT:    zip1 z12.s, z21.s, z12.s
+; SVE-NEXT:    mov z4.s, z4.s[1]
+; SVE-NEXT:    mov z26.s, z23.s[3]
+; SVE-NEXT:    zip1 z10.d, z10.d, z14.d
+; SVE-NEXT:    mov z23.s, z23.s[1]
+; SVE-NEXT:    mov z6.s, z22.s[3]
+; SVE-NEXT:    stp q5, q0, [x1]
 ; SVE-NEXT:    mov z22.s, z22.s[1]
-; SVE-NEXT:    zip1 z11.d, z11.d, z12.d
-; SVE-NEXT:    mov z12.s, z17.s[3]
-; SVE-NEXT:    mov z13.s, z21.s[3]
-; SVE-NEXT:    stp q9, q10, [x1, #32]
-; SVE-NEXT:    mov z9.s, z24.s[3]
+; SVE-NEXT:    mov z14.s, z21.s[3]
+; SVE-NEXT:    zip1 z12.d, z12.d, z13.d
+; SVE-NEXT:    mov z13.s, z17.s[3]
+; SVE-NEXT:    mov z17.s, z17.s[1]
+; SVE-NEXT:    stp q10, q11, [x1, #32]
+; SVE-NEXT:    mov z10.s, z24.s[3]
 ; SVE-NEXT:    mov z24.s, z24.s[1]
-; SVE-NEXT:    mov z10.s, z19.s[3]
+; SVE-NEXT:    mov z11.s, z19.s[3]
 ; SVE-NEXT:    mov z19.s, z19.s[1]
 ; SVE-NEXT:    mov z21.s, z21.s[1]
-; SVE-NEXT:    stp q4, q11, [x1, #64]
-; SVE-NEXT:    mov z4.s, z18.s[3]
+; SVE-NEXT:    stp q3, q12, [x1, #64]
+; SVE-NEXT:    mov z3.s, z18.s[3]
 ; SVE-NEXT:    mov z18.s, z18.s[1]
-; SVE-NEXT:    mov z29.s, z20.s[3]
+; SVE-NEXT:    mov z5.s, z20.s[3]
 ; SVE-NEXT:    mov z20.s, z20.s[1]
-; SVE-NEXT:    mov z25.s, z7.s[3]
-; SVE-NEXT:    zip1 z17.d, z28.d, z27.d
+; SVE-NEXT:    mov z0.s, z7.s[3]
+; SVE-NEXT:    zip1 z28.d, z30.d, z28.d
 ; SVE-NEXT:    mov z7.s, z7.s[1]
-; SVE-NEXT:    zip1 z16.d, z26.d, z16.d
-; SVE-NEXT:    zip1 z19.s, z19.s, z10.s
-; SVE-NEXT:    zip1 z0.s, z18.s, z4.s
-; SVE-NEXT:    zip1 z4.s, z24.s, z9.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z12.s
-; SVE-NEXT:    zip1 z18.s, z21.s, z13.s
-; SVE-NEXT:    zip1 z3.s, z3.s, z15.s
-; SVE-NEXT:    stp q17, q16, [x1, #128]
-; SVE-NEXT:    zip1 z17.s, z20.s, z29.s
-; SVE-NEXT:    zip1 z7.s, z7.s, z25.s
-; SVE-NEXT:    zip1 z16.s, z22.s, z30.s
-; SVE-NEXT:    zip1 z0.d, z0.d, z19.d
-; SVE-NEXT:    zip1 z6.s, z6.s, z31.s
-; SVE-NEXT:    zip1 z4.d, z5.d, z4.d
-; SVE-NEXT:    zip1 z1.s, z14.s, z1.s
-; SVE-NEXT:    zip1 z2.s, z23.s, z2.s
-; SVE-NEXT:    zip1 z5.d, z7.d, z17.d
-; SVE-NEXT:    zip1 z7.d, z18.d, z16.d
-; SVE-NEXT:    stp q0, q4, [x1, #160]
-; SVE-NEXT:    zip1 z0.d, z6.d, z3.d
+; SVE-NEXT:    zip1 z16.d, z25.d, z16.d
+; SVE-NEXT:    zip1 z19.s, z19.s, z11.s
+; SVE-NEXT:    zip1 z3.s, z18.s, z3.s
+; SVE-NEXT:    zip1 z18.s, z24.s, z10.s
+; SVE-NEXT:    zip1 z17.s, z17.s, z13.s
+; SVE-NEXT:    zip1 z5.s, z20.s, z5.s
+; SVE-NEXT:    zip1 z6.s, z22.s, z6.s
+; SVE-NEXT:    stp q28, q16, [x1, #128]
+; SVE-NEXT:    zip1 z0.s, z7.s, z0.s
+; SVE-NEXT:    zip1 z7.s, z21.s, z14.s
+; SVE-NEXT:    zip1 z3.d, z3.d, z19.d
+; SVE-NEXT:    zip1 z4.s, z4.s, z15.s
+; SVE-NEXT:    zip1 z16.s, z23.s, z26.s
+; SVE-NEXT:    zip1 z17.d, z17.d, z18.d
+; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
+; SVE-NEXT:    zip1 z2.s, z29.s, z27.s
+; SVE-NEXT:    zip1 z31.d, z31.d, z8.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
+; SVE-NEXT:    zip1 z5.d, z7.d, z6.d
+; SVE-NEXT:    stp q3, q17, [x1, #160]
+; SVE-NEXT:    zip1 z3.d, z16.d, z4.d
 ; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
-; SVE-NEXT:    stp q5, q7, [x1, #192]
-; SVE-NEXT:    stp q0, q1, [x1, #224]
-; SVE-NEXT:    addvl sp, sp, #5
+; SVE-NEXT:    stp q9, q31, [x1, #96]
+; SVE-NEXT:    stp q0, q5, [x1, #192]
+; SVE-NEXT:    stp q3, q1, [x1, #224]
+; SVE-NEXT:    addvl sp, sp, #4
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -15088,158 +16237,158 @@ define void @deinterleave_intrinsic_128_f32(ptr %src, ptr %dst) {
 ;
 ; SVE-LABEL: deinterleave_intrinsic_128_f32:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q6, q7, [x0, #96]
-; SVE-NEXT:    ldp q3, q17, [x0, #64]
-; SVE-NEXT:    ldp q1, q2, [x0, #32]
-; SVE-NEXT:    mov z0.s, z7.s[3]
-; SVE-NEXT:    mov z4.s, z7.s[1]
-; SVE-NEXT:    mov z5.s, z6.s[3]
-; SVE-NEXT:    mov z16.s, z6.s[1]
-; SVE-NEXT:    mov z19.s, z17.s[3]
-; SVE-NEXT:    mov z20.s, z17.s[1]
-; SVE-NEXT:    mov z21.s, z3.s[3]
-; SVE-NEXT:    mov z22.s, z3.s[1]
-; SVE-NEXT:    mov z23.s, z2.s[3]
-; SVE-NEXT:    zip1 z0.s, z4.s, z0.s
-; SVE-NEXT:    mov z24.s, z2.s[1]
-; SVE-NEXT:    mov z18.s, z1.s[3]
-; SVE-NEXT:    zip1 z4.s, z16.s, z5.s
-; SVE-NEXT:    ldp q5, q16, [x0]
-; SVE-NEXT:    zip1 z19.s, z20.s, z19.s
-; SVE-NEXT:    zip1 z20.s, z22.s, z21.s
-; SVE-NEXT:    mov z21.s, z1.s[1]
-; SVE-NEXT:    mov z26.s, z7.s[2]
-; SVE-NEXT:    mov z27.s, z6.s[2]
-; SVE-NEXT:    mov z28.s, z17.s[2]
-; SVE-NEXT:    mov z22.s, z16.s[3]
-; SVE-NEXT:    mov z25.s, z16.s[1]
-; SVE-NEXT:    zip1 z23.s, z24.s, z23.s
-; SVE-NEXT:    mov z24.s, z3.s[2]
-; SVE-NEXT:    mov z29.s, z5.s[3]
-; SVE-NEXT:    mov z30.s, z5.s[1]
-; SVE-NEXT:    zip1 z0.d, z4.d, z0.d
-; SVE-NEXT:    zip1 z4.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z7.s, z7.s, z26.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z27.s
-; SVE-NEXT:    zip1 z18.s, z21.s, z18.s
-; SVE-NEXT:    zip1 z17.s, z17.s, z28.s
-; SVE-NEXT:    zip1 z21.s, z3.s, z24.s
-; SVE-NEXT:    zip1 z22.s, z25.s, z22.s
-; SVE-NEXT:    zip1 z24.s, z30.s, z29.s
-; SVE-NEXT:    mov z19.s, z0.s[3]
-; SVE-NEXT:    mov z20.s, z0.s[1]
-; SVE-NEXT:    mov z26.s, z4.s[3]
-; SVE-NEXT:    mov z27.s, z4.s[1]
-; SVE-NEXT:    zip1 z6.d, z6.d, z7.d
-; SVE-NEXT:    zip1 z3.d, z18.d, z23.d
-; SVE-NEXT:    zip1 z7.d, z21.d, z17.d
-; SVE-NEXT:    mov z18.s, z2.s[2]
-; SVE-NEXT:    zip1 z17.d, z24.d, z22.d
-; SVE-NEXT:    mov z21.s, z1.s[2]
-; SVE-NEXT:    mov z22.s, z16.s[2]
-; SVE-NEXT:    mov z25.s, z5.s[2]
-; SVE-NEXT:    zip1 z19.s, z20.s, z19.s
-; SVE-NEXT:    zip1 z20.s, z27.s, z26.s
-; SVE-NEXT:    mov z23.s, z6.s[3]
-; SVE-NEXT:    mov z24.s, z6.s[1]
-; SVE-NEXT:    mov z26.s, z7.s[3]
-; SVE-NEXT:    zip1 z2.s, z2.s, z18.s
-; SVE-NEXT:    mov z18.s, z7.s[1]
-; SVE-NEXT:    zip1 z21.s, z1.s, z21.s
-; SVE-NEXT:    zip1 z22.s, z16.s, z22.s
-; SVE-NEXT:    zip1 z25.s, z5.s, z25.s
-; SVE-NEXT:    mov z28.s, z17.s[3]
-; SVE-NEXT:    zip1 z1.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z23.s, z24.s, z23.s
-; SVE-NEXT:    mov z24.s, z17.s[1]
-; SVE-NEXT:    mov z19.s, z0.s[2]
-; SVE-NEXT:    zip1 z18.s, z18.s, z26.s
-; SVE-NEXT:    zip1 z5.d, z21.d, z2.d
-; SVE-NEXT:    mov z21.s, z4.s[2]
-; SVE-NEXT:    zip1 z20.d, z25.d, z22.d
-; SVE-NEXT:    mov z27.s, z3.s[3]
-; SVE-NEXT:    mov z16.s, z3.s[1]
-; SVE-NEXT:    zip1 z22.s, z24.s, z28.s
-; SVE-NEXT:    zip1 z19.s, z0.s, z19.s
-; SVE-NEXT:    mov z0.s, z7.s[2]
-; SVE-NEXT:    zip1 z2.d, z18.d, z23.d
-; SVE-NEXT:    mov z18.s, z6.s[2]
-; SVE-NEXT:    zip1 z21.s, z4.s, z21.s
-; SVE-NEXT:    mov z4.s, z5.s[2]
-; SVE-NEXT:    mov z24.s, z20.s[2]
-; SVE-NEXT:    mov z25.s, z3.s[2]
-; SVE-NEXT:    mov z26.s, z17.s[2]
-; SVE-NEXT:    zip1 z16.s, z16.s, z27.s
-; SVE-NEXT:    mov z23.s, z5.s[3]
-; SVE-NEXT:    zip1 z6.s, z6.s, z18.s
-; SVE-NEXT:    mov z18.s, z5.s[1]
-; SVE-NEXT:    zip1 z7.s, z7.s, z0.s
-; SVE-NEXT:    mov z27.s, z20.s[3]
-; SVE-NEXT:    zip1 z5.s, z5.s, z4.s
-; SVE-NEXT:    mov z28.s, z20.s[1]
-; SVE-NEXT:    zip1 z20.s, z20.s, z24.s
-; SVE-NEXT:    zip1 z24.s, z3.s, z25.s
-; SVE-NEXT:    zip1 z17.s, z17.s, z26.s
-; SVE-NEXT:    zip1 z4.d, z22.d, z16.d
-; SVE-NEXT:    zip1 z16.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z18.s, z18.s, z23.s
-; SVE-NEXT:    zip1 z22.s, z28.s, z27.s
-; SVE-NEXT:    zip1 z7.d, z21.d, z19.d
-; SVE-NEXT:    mov z0.s, z1.s[3]
-; SVE-NEXT:    zip1 z20.d, z20.d, z5.d
-; SVE-NEXT:    zip1 z6.d, z17.d, z24.d
-; SVE-NEXT:    mov z3.s, z1.s[1]
-; SVE-NEXT:    mov z17.s, z16.s[3]
-; SVE-NEXT:    mov z19.s, z16.s[1]
-; SVE-NEXT:    mov z21.s, z16.s[2]
-; SVE-NEXT:    zip1 z18.d, z22.d, z18.d
-; SVE-NEXT:    mov z25.s, z7.s[2]
-; SVE-NEXT:    mov z5.s, z2.s[3]
-; SVE-NEXT:    mov z22.s, z20.s[3]
-; SVE-NEXT:    mov z23.s, z20.s[2]
-; SVE-NEXT:    mov z24.s, z20.s[1]
-; SVE-NEXT:    mov z26.s, z6.s[2]
-; SVE-NEXT:    zip1 z17.s, z19.s, z17.s
-; SVE-NEXT:    mov z19.s, z1.s[2]
-; SVE-NEXT:    zip1 z16.s, z16.s, z21.s
-; SVE-NEXT:    mov z21.s, z2.s[1]
-; SVE-NEXT:    zip1 z0.s, z3.s, z0.s
-; SVE-NEXT:    zip1 z20.s, z20.s, z23.s
-; SVE-NEXT:    mov z23.s, z2.s[2]
-; SVE-NEXT:    zip1 z22.s, z24.s, z22.s
-; SVE-NEXT:    zip1 z24.s, z7.s, z25.s
-; SVE-NEXT:    zip1 z25.s, z6.s, z26.s
-; SVE-NEXT:    zip1 z1.s, z1.s, z19.s
-; SVE-NEXT:    mov z19.s, z18.s[2]
-; SVE-NEXT:    mov z26.s, z18.s[3]
-; SVE-NEXT:    zip1 z5.s, z21.s, z5.s
-; SVE-NEXT:    zip1 z2.s, z2.s, z23.s
-; SVE-NEXT:    mov z23.s, z4.s[2]
-; SVE-NEXT:    zip1 z16.d, z20.d, z16.d
-; SVE-NEXT:    zip1 z24.d, z25.d, z24.d
-; SVE-NEXT:    mov z20.s, z7.s[3]
-; SVE-NEXT:    mov z7.s, z7.s[1]
-; SVE-NEXT:    mov z25.s, z6.s[3]
-; SVE-NEXT:    mov z6.s, z6.s[1]
-; SVE-NEXT:    zip1 z19.s, z18.s, z19.s
-; SVE-NEXT:    mov z18.s, z18.s[1]
-; SVE-NEXT:    zip1 z23.s, z4.s, z23.s
-; SVE-NEXT:    stp q16, q24, [x1]
+; SVE-NEXT:    ldp q1, q0, [x0, #96]
+; SVE-NEXT:    ldp q3, q4, [x0, #64]
+; SVE-NEXT:    ldp q17, q18, [x0, #32]
+; SVE-NEXT:    mov z2.s, z0.s[3]
+; SVE-NEXT:    mov z5.s, z0.s[1]
+; SVE-NEXT:    mov z6.s, z1.s[3]
+; SVE-NEXT:    mov z7.s, z1.s[1]
 ; SVE-NEXT:    mov z16.s, z4.s[3]
-; SVE-NEXT:    mov z4.s, z4.s[1]
-; SVE-NEXT:    zip1 z7.s, z7.s, z20.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z25.s
-; SVE-NEXT:    zip1 z2.d, z19.d, z2.d
+; SVE-NEXT:    mov z19.s, z4.s[1]
+; SVE-NEXT:    mov z20.s, z3.s[3]
+; SVE-NEXT:    mov z21.s, z3.s[1]
+; SVE-NEXT:    mov z22.s, z18.s[3]
+; SVE-NEXT:    zip1 z2.s, z5.s, z2.s
+; SVE-NEXT:    mov z24.s, z17.s[3]
+; SVE-NEXT:    mov z25.s, z0.s[2]
+; SVE-NEXT:    zip1 z5.s, z7.s, z6.s
+; SVE-NEXT:    zip1 z16.s, z19.s, z16.s
+; SVE-NEXT:    mov z6.s, z18.s[1]
+; SVE-NEXT:    zip1 z19.s, z21.s, z20.s
+; SVE-NEXT:    ldp q7, q23, [x0]
+; SVE-NEXT:    mov z20.s, z17.s[1]
+; SVE-NEXT:    mov z26.s, z1.s[2]
+; SVE-NEXT:    mov z27.s, z4.s[2]
+; SVE-NEXT:    zip1 z2.d, z5.d, z2.d
+; SVE-NEXT:    mov z28.s, z3.s[2]
+; SVE-NEXT:    zip1 z6.s, z6.s, z22.s
+; SVE-NEXT:    zip1 z16.d, z19.d, z16.d
+; SVE-NEXT:    mov z21.s, z23.s[3]
+; SVE-NEXT:    mov z5.s, z23.s[1]
+; SVE-NEXT:    mov z29.s, z7.s[3]
+; SVE-NEXT:    mov z30.s, z7.s[1]
+; SVE-NEXT:    zip1 z0.s, z0.s, z25.s
+; SVE-NEXT:    mov z19.s, z2.s[3]
+; SVE-NEXT:    mov z22.s, z2.s[1]
+; SVE-NEXT:    zip1 z1.s, z1.s, z26.s
+; SVE-NEXT:    mov z25.s, z16.s[3]
+; SVE-NEXT:    mov z26.s, z16.s[1]
+; SVE-NEXT:    zip1 z20.s, z20.s, z24.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z27.s
+; SVE-NEXT:    zip1 z3.s, z3.s, z28.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z21.s
+; SVE-NEXT:    zip1 z21.s, z30.s, z29.s
+; SVE-NEXT:    zip1 z19.s, z22.s, z19.s
+; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z22.s, z26.s, z25.s
+; SVE-NEXT:    zip1 z1.d, z20.d, z6.d
+; SVE-NEXT:    mov z6.s, z17.s[2]
+; SVE-NEXT:    zip1 z3.d, z3.d, z4.d
+; SVE-NEXT:    mov z4.s, z18.s[2]
+; SVE-NEXT:    mov z20.s, z23.s[2]
+; SVE-NEXT:    mov z25.s, z7.s[2]
+; SVE-NEXT:    zip1 z5.d, z21.d, z5.d
+; SVE-NEXT:    mov z21.s, z0.s[3]
+; SVE-NEXT:    mov z24.s, z0.s[1]
+; SVE-NEXT:    zip1 z6.s, z17.s, z6.s
+; SVE-NEXT:    mov z17.s, z1.s[3]
+; SVE-NEXT:    mov z26.s, z3.s[3]
+; SVE-NEXT:    zip1 z4.s, z18.s, z4.s
+; SVE-NEXT:    mov z18.s, z3.s[1]
+; SVE-NEXT:    zip1 z20.s, z23.s, z20.s
+; SVE-NEXT:    zip1 z7.s, z7.s, z25.s
+; SVE-NEXT:    mov z25.s, z5.s[3]
+; SVE-NEXT:    zip1 z21.s, z24.s, z21.s
+; SVE-NEXT:    mov z24.s, z5.s[1]
+; SVE-NEXT:    mov z23.s, z1.s[1]
 ; SVE-NEXT:    zip1 z18.s, z18.s, z26.s
-; SVE-NEXT:    zip1 z1.d, z23.d, z1.d
-; SVE-NEXT:    zip1 z3.s, z4.s, z16.s
-; SVE-NEXT:    zip1 z4.d, z22.d, z17.d
-; SVE-NEXT:    zip1 z6.d, z6.d, z7.d
-; SVE-NEXT:    stp q2, q1, [x1, #32]
-; SVE-NEXT:    zip1 z1.d, z18.d, z5.d
+; SVE-NEXT:    zip1 z4.d, z6.d, z4.d
+; SVE-NEXT:    mov z6.s, z2.s[2]
+; SVE-NEXT:    zip1 z7.d, z7.d, z20.d
+; SVE-NEXT:    mov z20.s, z16.s[2]
+; SVE-NEXT:    zip1 z19.d, z22.d, z19.d
+; SVE-NEXT:    zip1 z22.s, z24.s, z25.s
+; SVE-NEXT:    mov z25.s, z1.s[2]
+; SVE-NEXT:    mov z26.s, z5.s[2]
+; SVE-NEXT:    zip1 z18.d, z18.d, z21.d
+; SVE-NEXT:    mov z21.s, z0.s[2]
+; SVE-NEXT:    zip1 z2.s, z2.s, z6.s
+; SVE-NEXT:    mov z6.s, z3.s[2]
+; SVE-NEXT:    zip1 z16.s, z16.s, z20.s
+; SVE-NEXT:    mov z20.s, z4.s[2]
+; SVE-NEXT:    mov z24.s, z7.s[2]
+; SVE-NEXT:    zip1 z17.s, z23.s, z17.s
+; SVE-NEXT:    mov z23.s, z4.s[3]
+; SVE-NEXT:    zip1 z0.s, z0.s, z21.s
+; SVE-NEXT:    mov z21.s, z4.s[1]
+; SVE-NEXT:    zip1 z1.s, z1.s, z25.s
+; SVE-NEXT:    zip1 z3.s, z3.s, z6.s
+; SVE-NEXT:    mov z6.s, z7.s[3]
+; SVE-NEXT:    zip1 z4.s, z4.s, z20.s
+; SVE-NEXT:    mov z20.s, z7.s[1]
+; SVE-NEXT:    zip1 z7.s, z7.s, z24.s
+; SVE-NEXT:    zip1 z5.s, z5.s, z26.s
+; SVE-NEXT:    zip1 z2.d, z16.d, z2.d
+; SVE-NEXT:    zip1 z17.d, z22.d, z17.d
+; SVE-NEXT:    mov z24.s, z19.s[3]
 ; SVE-NEXT:    zip1 z0.d, z3.d, z0.d
-; SVE-NEXT:    stp q4, q6, [x1, #64]
-; SVE-NEXT:    stp q1, q0, [x1, #96]
+; SVE-NEXT:    zip1 z3.s, z21.s, z23.s
+; SVE-NEXT:    mov z25.s, z19.s[1]
+; SVE-NEXT:    zip1 z6.s, z20.s, z6.s
+; SVE-NEXT:    zip1 z4.d, z7.d, z4.d
+; SVE-NEXT:    zip1 z1.d, z5.d, z1.d
+; SVE-NEXT:    mov z23.s, z2.s[2]
+; SVE-NEXT:    mov z7.s, z18.s[3]
+; SVE-NEXT:    mov z5.s, z0.s[3]
+; SVE-NEXT:    mov z16.s, z0.s[1]
+; SVE-NEXT:    mov z20.s, z0.s[2]
+; SVE-NEXT:    zip1 z3.d, z6.d, z3.d
+; SVE-NEXT:    mov z6.s, z4.s[3]
+; SVE-NEXT:    mov z21.s, z4.s[2]
+; SVE-NEXT:    mov z22.s, z4.s[1]
+; SVE-NEXT:    mov z26.s, z1.s[2]
+; SVE-NEXT:    zip1 z5.s, z16.s, z5.s
+; SVE-NEXT:    mov z16.s, z19.s[2]
+; SVE-NEXT:    zip1 z0.s, z0.s, z20.s
+; SVE-NEXT:    zip1 z4.s, z4.s, z21.s
+; SVE-NEXT:    mov z21.s, z18.s[2]
+; SVE-NEXT:    mov z20.s, z18.s[1]
+; SVE-NEXT:    zip1 z6.s, z22.s, z6.s
+; SVE-NEXT:    zip1 z22.s, z2.s, z23.s
+; SVE-NEXT:    zip1 z23.s, z1.s, z26.s
+; SVE-NEXT:    zip1 z16.s, z19.s, z16.s
+; SVE-NEXT:    mov z19.s, z3.s[2]
+; SVE-NEXT:    mov z26.s, z3.s[3]
+; SVE-NEXT:    zip1 z18.s, z18.s, z21.s
+; SVE-NEXT:    mov z21.s, z17.s[2]
+; SVE-NEXT:    zip1 z0.d, z4.d, z0.d
+; SVE-NEXT:    zip1 z22.d, z23.d, z22.d
+; SVE-NEXT:    mov z4.s, z2.s[3]
+; SVE-NEXT:    mov z2.s, z2.s[1]
+; SVE-NEXT:    mov z23.s, z1.s[3]
+; SVE-NEXT:    mov z1.s, z1.s[1]
+; SVE-NEXT:    zip1 z19.s, z3.s, z19.s
+; SVE-NEXT:    mov z3.s, z3.s[1]
+; SVE-NEXT:    zip1 z21.s, z17.s, z21.s
+; SVE-NEXT:    zip1 z7.s, z20.s, z7.s
+; SVE-NEXT:    stp q0, q22, [x1]
+; SVE-NEXT:    mov z0.s, z17.s[3]
+; SVE-NEXT:    mov z17.s, z17.s[1]
+; SVE-NEXT:    zip1 z2.s, z2.s, z4.s
+; SVE-NEXT:    zip1 z1.s, z1.s, z23.s
+; SVE-NEXT:    zip1 z4.d, z19.d, z18.d
+; SVE-NEXT:    zip1 z3.s, z3.s, z26.s
+; SVE-NEXT:    zip1 z18.s, z25.s, z24.s
+; SVE-NEXT:    zip1 z16.d, z21.d, z16.d
+; SVE-NEXT:    zip1 z0.s, z17.s, z0.s
+; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
+; SVE-NEXT:    zip1 z1.d, z1.d, z2.d
+; SVE-NEXT:    stp q4, q16, [x1, #32]
+; SVE-NEXT:    zip1 z2.d, z3.d, z7.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z18.d
+; SVE-NEXT:    stp q5, q1, [x1, #64]
+; SVE-NEXT:    stp q2, q0, [x1, #96]
 ; SVE-NEXT:    ret
   %wide = load <32 x float>, ptr %src, align 16
   %parts = call { <4 x float>, <4 x float>, <4 x float>, <4 x float>, <4 x float>, <4 x float>, <4 x float>, <4 x float> } @llvm.vector.deinterleave8.v32f32(<32 x float> %wide)
@@ -15311,8 +16460,8 @@ define void @deinterleave_intrinsic_256_f32(ptr %src, ptr %dst) {
 ; SVE-NEXT:    stp d11, d10, [sp, #32] // 16-byte Folded Spill
 ; SVE-NEXT:    stp d9, d8, [sp, #48] // 16-byte Folded Spill
 ; SVE-NEXT:    str x29, [sp, #64] // 8-byte Spill
-; SVE-NEXT:    addvl sp, sp, #-5
-; SVE-NEXT:    .cfi_escape 0x0f, 0x0a, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x28, 0x1e, 0x22 // sp + 80 + 40 * VG
+; SVE-NEXT:    addvl sp, sp, #-4
+; SVE-NEXT:    .cfi_escape 0x0f, 0x0a, 0x8f, 0xd0, 0x00, 0x92, 0x2e, 0x00, 0x11, 0x20, 0x1e, 0x22 // sp + 80 + 32 * VG
 ; SVE-NEXT:    .cfi_offset w29, -16
 ; SVE-NEXT:    .cfi_offset b8, -24
 ; SVE-NEXT:    .cfi_offset b9, -32
@@ -15322,323 +16471,319 @@ define void @deinterleave_intrinsic_256_f32(ptr %src, ptr %dst) {
 ; SVE-NEXT:    .cfi_offset b13, -64
 ; SVE-NEXT:    .cfi_offset b14, -72
 ; SVE-NEXT:    .cfi_offset b15, -80
-; SVE-NEXT:    ldp q5, q31, [x0, #224]
-; SVE-NEXT:    ldp q3, q26, [x0, #192]
-; SVE-NEXT:    ldp q21, q24, [x0, #160]
-; SVE-NEXT:    mov z0.s, z31.s[3]
-; SVE-NEXT:    mov z1.s, z31.s[1]
-; SVE-NEXT:    mov z2.s, z5.s[3]
-; SVE-NEXT:    mov z4.s, z5.s[1]
-; SVE-NEXT:    mov z6.s, z26.s[3]
-; SVE-NEXT:    mov z7.s, z26.s[1]
-; SVE-NEXT:    mov z16.s, z3.s[3]
-; SVE-NEXT:    mov z17.s, z3.s[1]
+; SVE-NEXT:    ldp q6, q26, [x0, #224]
+; SVE-NEXT:    ldp q22, q4, [x0, #192]
+; SVE-NEXT:    ldp q21, q23, [x0, #160]
+; SVE-NEXT:    mov z0.s, z26.s[3]
+; SVE-NEXT:    mov z1.s, z26.s[1]
+; SVE-NEXT:    mov z2.s, z6.s[3]
+; SVE-NEXT:    mov z3.s, z6.s[1]
+; SVE-NEXT:    mov z5.s, z4.s[3]
+; SVE-NEXT:    mov z7.s, z4.s[1]
+; SVE-NEXT:    mov z16.s, z22.s[3]
+; SVE-NEXT:    mov z17.s, z22.s[1]
+; SVE-NEXT:    mov z18.s, z21.s[1]
 ; SVE-NEXT:    zip1 z0.s, z1.s, z0.s
-; SVE-NEXT:    ldp q23, q22, [x0, #128]
-; SVE-NEXT:    zip1 z1.s, z4.s, z2.s
-; SVE-NEXT:    zip1 z2.s, z7.s, z6.s
-; SVE-NEXT:    mov z6.s, z24.s[3]
-; SVE-NEXT:    zip1 z4.s, z17.s, z16.s
-; SVE-NEXT:    mov z7.s, z24.s[1]
-; SVE-NEXT:    mov z16.s, z21.s[3]
-; SVE-NEXT:    mov z17.s, z21.s[1]
-; SVE-NEXT:    mov z29.s, z23.s[3]
-; SVE-NEXT:    mov z8.s, z23.s[1]
+; SVE-NEXT:    ldp q25, q24, [x0, #128]
+; SVE-NEXT:    zip1 z1.s, z3.s, z2.s
+; SVE-NEXT:    zip1 z3.s, z7.s, z5.s
+; SVE-NEXT:    mov z7.s, z23.s[3]
+; SVE-NEXT:    zip1 z5.s, z17.s, z16.s
+; SVE-NEXT:    mov z16.s, z23.s[1]
+; SVE-NEXT:    mov z17.s, z21.s[3]
+; SVE-NEXT:    mov z31.s, z25.s[3]
+; SVE-NEXT:    mov z9.s, z25.s[1]
 ; SVE-NEXT:    zip1 z1.d, z1.d, z0.d
-; SVE-NEXT:    mov z0.s, z22.s[3]
-; SVE-NEXT:    zip1 z2.d, z4.d, z2.d
-; SVE-NEXT:    mov z4.s, z22.s[1]
-; SVE-NEXT:    zip1 z6.s, z7.s, z6.s
-; SVE-NEXT:    zip1 z7.s, z17.s, z16.s
-; SVE-NEXT:    ldp q25, q28, [x0, #96]
+; SVE-NEXT:    mov z0.s, z24.s[3]
+; SVE-NEXT:    zip1 z2.d, z5.d, z3.d
+; SVE-NEXT:    mov z5.s, z24.s[1]
+; SVE-NEXT:    zip1 z7.s, z16.s, z7.s
+; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
+; SVE-NEXT:    ldp q27, q29, [x0, #96]
 ; SVE-NEXT:    mov z17.s, z1.s[3]
 ; SVE-NEXT:    mov z18.s, z1.s[1]
 ; SVE-NEXT:    str z1, [sp, #1, mul vl] // 16-byte Folded Spill
 ; SVE-NEXT:    mov z19.s, z2.s[3]
-; SVE-NEXT:    mov z27.s, z2.s[1]
-; SVE-NEXT:    zip1 z9.s, z4.s, z0.s
-; SVE-NEXT:    zip1 z4.d, z7.d, z6.d
-; SVE-NEXT:    zip1 z7.s, z8.s, z29.s
-; SVE-NEXT:    mov z10.s, z25.s[1]
+; SVE-NEXT:    mov z28.s, z2.s[1]
+; SVE-NEXT:    zip1 z10.s, z5.s, z0.s
+; SVE-NEXT:    ldp q30, q8, [x0, #64]
+; SVE-NEXT:    zip1 z5.d, z16.d, z7.d
 ; SVE-NEXT:    zip1 z0.s, z18.s, z17.s
-; SVE-NEXT:    mov z17.s, z28.s[3]
-; SVE-NEXT:    str z2, [sp, #3, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z6.s, z27.s, z19.s
-; SVE-NEXT:    ldp q27, q30, [x0, #64]
-; SVE-NEXT:    mov z18.s, z28.s[1]
-; SVE-NEXT:    mov z19.s, z25.s[3]
-; SVE-NEXT:    mov z15.s, z4.s[3]
-; SVE-NEXT:    ldp q29, q8, [x0, #32]
-; SVE-NEXT:    mov z11.s, z30.s[3]
-; SVE-NEXT:    mov z12.s, z30.s[1]
-; SVE-NEXT:    mov z13.s, z27.s[3]
-; SVE-NEXT:    mov z14.s, z27.s[1]
-; SVE-NEXT:    ldp q16, q20, [x0]
-; SVE-NEXT:    zip1 z0.d, z6.d, z0.d
-; SVE-NEXT:    zip1 z6.d, z7.d, z9.d
-; SVE-NEXT:    zip1 z7.s, z18.s, z17.s
-; SVE-NEXT:    zip1 z17.s, z10.s, z19.s
-; SVE-NEXT:    zip1 z19.s, z12.s, z11.s
-; SVE-NEXT:    mov z10.s, z8.s[3]
-; SVE-NEXT:    zip1 z9.s, z14.s, z13.s
-; SVE-NEXT:    mov z11.s, z8.s[1]
-; SVE-NEXT:    mov z12.s, z29.s[3]
-; SVE-NEXT:    mov z13.s, z29.s[1]
+; SVE-NEXT:    zip1 z16.s, z9.s, z31.s
+; SVE-NEXT:    mov z17.s, z29.s[3]
+; SVE-NEXT:    zip1 z7.s, z28.s, z19.s
+; SVE-NEXT:    mov z18.s, z29.s[1]
+; SVE-NEXT:    mov z19.s, z27.s[3]
+; SVE-NEXT:    mov z9.s, z27.s[1]
+; SVE-NEXT:    mov z11.s, z8.s[3]
+; SVE-NEXT:    str z2, [sp, #2, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    mov z12.s, z8.s[1]
+; SVE-NEXT:    mov z13.s, z30.s[3]
+; SVE-NEXT:    mov z14.s, z30.s[1]
+; SVE-NEXT:    ldp q28, q31, [x0, #32]
+; SVE-NEXT:    zip1 z0.d, z7.d, z0.d
+; SVE-NEXT:    ldp q3, q20, [x0]
+; SVE-NEXT:    zip1 z7.d, z16.d, z10.d
+; SVE-NEXT:    zip1 z16.s, z18.s, z17.s
+; SVE-NEXT:    zip1 z17.s, z9.s, z19.s
+; SVE-NEXT:    zip1 z18.s, z12.s, z11.s
+; SVE-NEXT:    zip1 z19.s, z14.s, z13.s
+; SVE-NEXT:    mov z9.s, z31.s[3]
 ; SVE-NEXT:    str z0, [sp] // 16-byte Folded Spill
-; SVE-NEXT:    mov z14.s, z16.s[1]
-; SVE-NEXT:    zip1 z18.d, z17.d, z7.d
-; SVE-NEXT:    mov z7.s, z20.s[3]
-; SVE-NEXT:    mov z17.s, z20.s[1]
-; SVE-NEXT:    zip1 z19.d, z9.d, z19.d
-; SVE-NEXT:    mov z9.s, z16.s[3]
-; SVE-NEXT:    zip1 z10.s, z11.s, z10.s
-; SVE-NEXT:    mov z11.s, z4.s[1]
-; SVE-NEXT:    zip1 z12.s, z13.s, z12.s
-; SVE-NEXT:    mov z13.s, z6.s[3]
-; SVE-NEXT:    zip1 z17.s, z17.s, z7.s
-; SVE-NEXT:    mov z7.s, z6.s[1]
-; SVE-NEXT:    mov z0.s, z18.s[1]
-; SVE-NEXT:    zip1 z9.s, z14.s, z9.s
-; SVE-NEXT:    mov z14.s, z18.s[3]
-; SVE-NEXT:    mov z1.s, z19.s[1]
-; SVE-NEXT:    zip1 z11.s, z11.s, z15.s
-; SVE-NEXT:    mov z15.s, z19.s[3]
-; SVE-NEXT:    zip1 z13.s, z7.s, z13.s
-; SVE-NEXT:    zip1 z7.d, z12.d, z10.d
-; SVE-NEXT:    mov z10.s, z31.s[2]
-; SVE-NEXT:    zip1 z2.s, z0.s, z14.s
-; SVE-NEXT:    zip1 z17.d, z9.d, z17.d
-; SVE-NEXT:    mov z9.s, z5.s[2]
-; SVE-NEXT:    zip1 z1.s, z1.s, z15.s
-; SVE-NEXT:    mov z12.s, z26.s[2]
-; SVE-NEXT:    mov z14.s, z3.s[2]
-; SVE-NEXT:    zip1 z31.s, z31.s, z10.s
-; SVE-NEXT:    mov z10.s, z7.s[3]
-; SVE-NEXT:    mov z15.s, z7.s[1]
-; SVE-NEXT:    zip1 z9.s, z5.s, z9.s
-; SVE-NEXT:    mov z5.s, z17.s[3]
-; SVE-NEXT:    mov z0.s, z17.s[1]
-; SVE-NEXT:    zip1 z1.d, z1.d, z2.d
-; SVE-NEXT:    zip1 z13.d, z13.d, z11.d
-; SVE-NEXT:    zip1 z11.s, z26.s, z12.s
-; SVE-NEXT:    zip1 z12.s, z3.s, z14.s
-; SVE-NEXT:    mov z2.s, z24.s[2]
-; SVE-NEXT:    zip1 z26.d, z9.d, z31.d
-; SVE-NEXT:    mov z9.s, z23.s[2]
-; SVE-NEXT:    str z1, [sp, #2, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z1.s, z15.s, z10.s
-; SVE-NEXT:    zip1 z10.s, z0.s, z5.s
-; SVE-NEXT:    mov z0.s, z21.s[2]
-; SVE-NEXT:    zip1 z31.d, z12.d, z11.d
-; SVE-NEXT:    mov z5.s, z22.s[2]
-; SVE-NEXT:    zip1 z2.s, z24.s, z2.s
-; SVE-NEXT:    mov z24.s, z28.s[2]
-; SVE-NEXT:    mov z11.s, z25.s[2]
-; SVE-NEXT:    mov z12.s, z27.s[2]
-; SVE-NEXT:    zip1 z0.s, z21.s, z0.s
-; SVE-NEXT:    mov z21.s, z30.s[2]
-; SVE-NEXT:    zip1 z5.s, z22.s, z5.s
-; SVE-NEXT:    zip1 z22.s, z23.s, z9.s
-; SVE-NEXT:    zip1 z28.s, z28.s, z24.s
-; SVE-NEXT:    zip1 z11.s, z25.s, z11.s
-; SVE-NEXT:    zip1 z27.s, z27.s, z12.s
-; SVE-NEXT:    mov z23.s, z26.s[3]
-; SVE-NEXT:    mov z9.s, z26.s[1]
-; SVE-NEXT:    zip1 z21.s, z30.s, z21.s
-; SVE-NEXT:    zip1 z24.d, z0.d, z2.d
-; SVE-NEXT:    mov z0.s, z8.s[2]
-; SVE-NEXT:    mov z2.s, z29.s[2]
-; SVE-NEXT:    zip1 z25.d, z22.d, z5.d
-; SVE-NEXT:    mov z5.s, z20.s[2]
-; SVE-NEXT:    zip1 z28.d, z11.d, z28.d
-; SVE-NEXT:    mov z14.s, z31.s[3]
-; SVE-NEXT:    mov z30.s, z31.s[1]
-; SVE-NEXT:    zip1 z27.d, z27.d, z21.d
-; SVE-NEXT:    mov z21.s, z16.s[2]
-; SVE-NEXT:    zip1 z0.s, z8.s, z0.s
-; SVE-NEXT:    zip1 z2.s, z29.s, z2.s
-; SVE-NEXT:    mov z22.s, z24.s[3]
-; SVE-NEXT:    mov z8.s, z24.s[1]
-; SVE-NEXT:    mov z11.s, z25.s[3]
-; SVE-NEXT:    zip1 z5.s, z20.s, z5.s
-; SVE-NEXT:    mov z20.s, z25.s[1]
-; SVE-NEXT:    zip1 z21.s, z16.s, z21.s
-; SVE-NEXT:    mov z12.s, z28.s[3]
-; SVE-NEXT:    mov z15.s, z28.s[1]
-; SVE-NEXT:    mov z16.s, z27.s[3]
-; SVE-NEXT:    mov z29.s, z27.s[1]
-; SVE-NEXT:    zip1 z3.d, z2.d, z0.d
-; SVE-NEXT:    ldr z0, [sp] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z9.s, z9.s, z23.s
-; SVE-NEXT:    zip1 z23.s, z30.s, z14.s
-; SVE-NEXT:    zip1 z2.s, z8.s, z22.s
-; SVE-NEXT:    zip1 z30.d, z21.d, z5.d
-; SVE-NEXT:    zip1 z5.s, z20.s, z11.s
-; SVE-NEXT:    zip1 z20.s, z15.s, z12.s
-; SVE-NEXT:    ldr z12, [sp, #3, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z29.s, z29.s, z16.s
-; SVE-NEXT:    zip1 z16.d, z10.d, z1.d
-; SVE-NEXT:    mov z1.s, z3.s[3]
-; SVE-NEXT:    mov z8.s, z3.s[1]
-; SVE-NEXT:    mov z22.s, z0.s[3]
-; SVE-NEXT:    zip1 z21.d, z23.d, z9.d
-; SVE-NEXT:    mov z23.s, z30.s[3]
-; SVE-NEXT:    mov z9.s, z30.s[1]
-; SVE-NEXT:    zip1 z20.d, z29.d, z20.d
-; SVE-NEXT:    ldr z29, [sp, #1, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z8.s, z8.s, z1.s
-; SVE-NEXT:    mov z11.s, z12.s[2]
-; SVE-NEXT:    mov z1.s, z4.s[2]
-; SVE-NEXT:    str z22, [sp, #4, mul vl] // 16-byte Folded Spill
-; SVE-NEXT:    zip1 z22.d, z5.d, z2.d
-; SVE-NEXT:    mov z2.s, z26.s[2]
-; SVE-NEXT:    mov z10.s, z29.s[2]
-; SVE-NEXT:    zip1 z9.s, z9.s, z23.s
-; SVE-NEXT:    mov z5.s, z31.s[2]
-; SVE-NEXT:    mov z23.s, z6.s[2]
+; SVE-NEXT:    mov z10.s, z31.s[1]
+; SVE-NEXT:    mov z15.s, z5.s[3]
+; SVE-NEXT:    mov z11.s, z28.s[3]
+; SVE-NEXT:    mov z12.s, z28.s[1]
+; SVE-NEXT:    zip1 z16.d, z17.d, z16.d
+; SVE-NEXT:    mov z13.s, z20.s[3]
+; SVE-NEXT:    mov z14.s, z20.s[1]
+; SVE-NEXT:    zip1 z17.d, z19.d, z18.d
+; SVE-NEXT:    mov z18.s, z3.s[3]
+; SVE-NEXT:    mov z19.s, z3.s[1]
+; SVE-NEXT:    zip1 z9.s, z10.s, z9.s
+; SVE-NEXT:    mov z10.s, z5.s[1]
 ; SVE-NEXT:    zip1 z11.s, z12.s, z11.s
-; SVE-NEXT:    zip1 z12.s, z4.s, z1.s
-; SVE-NEXT:    mov z4.s, z19.s[2]
-; SVE-NEXT:    zip1 z2.s, z26.s, z2.s
-; SVE-NEXT:    mov z14.s, z0.s[1]
-; SVE-NEXT:    zip1 z10.s, z29.s, z10.s
-; SVE-NEXT:    mov z29.s, z18.s[2]
-; SVE-NEXT:    zip1 z5.s, z31.s, z5.s
-; SVE-NEXT:    zip1 z26.s, z6.s, z23.s
-; SVE-NEXT:    mov z6.s, z24.s[2]
-; SVE-NEXT:    mov z1.d, z0.d
-; SVE-NEXT:    zip1 z23.s, z19.s, z4.s
-; SVE-NEXT:    mov z4.s, z25.s[2]
-; SVE-NEXT:    mov z31.s, z7.s[2]
-; SVE-NEXT:    zip1 z18.s, z18.s, z29.s
-; SVE-NEXT:    mov z29.s, z28.s[2]
-; SVE-NEXT:    zip1 z19.d, z5.d, z2.d
-; SVE-NEXT:    mov z5.s, z27.s[2]
-; SVE-NEXT:    zip1 z24.s, z24.s, z6.s
-; SVE-NEXT:    mov z6.s, z3.s[2]
-; SVE-NEXT:    mov z15.s, z30.s[2]
-; SVE-NEXT:    zip1 z25.s, z25.s, z4.s
-; SVE-NEXT:    mov z0.s, z17.s[2]
-; SVE-NEXT:    zip1 z28.s, z28.s, z29.s
-; SVE-NEXT:    zip1 z7.s, z7.s, z31.s
-; SVE-NEXT:    mov z31.s, z19.s[1]
-; SVE-NEXT:    zip1 z5.s, z27.s, z5.s
-; SVE-NEXT:    zip1 z3.s, z3.s, z6.s
-; SVE-NEXT:    zip1 z6.d, z9.d, z8.d
-; SVE-NEXT:    zip1 z27.s, z30.s, z15.s
-; SVE-NEXT:    zip1 z0.s, z17.s, z0.s
-; SVE-NEXT:    zip1 z29.d, z25.d, z24.d
-; SVE-NEXT:    mov z30.s, z19.s[3]
-; SVE-NEXT:    zip1 z24.d, z23.d, z18.d
-; SVE-NEXT:    mov z15.d, z1.d
-; SVE-NEXT:    zip1 z28.d, z5.d, z28.d
-; SVE-NEXT:    mov z9.s, z1.s[2]
-; SVE-NEXT:    ldr z1, [sp, #2, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z27.d, z27.d, z3.d
-; SVE-NEXT:    zip1 z18.d, z0.d, z7.d
-; SVE-NEXT:    mov z0.s, z29.s[3]
-; SVE-NEXT:    mov z3.s, z29.s[1]
-; SVE-NEXT:    zip1 z25.d, z11.d, z10.d
-; SVE-NEXT:    zip1 z17.d, z26.d, z12.d
-; SVE-NEXT:    zip1 z7.s, z31.s, z30.s
-; SVE-NEXT:    mov z5.s, z28.s[3]
-; SVE-NEXT:    mov z23.s, z28.s[1]
-; SVE-NEXT:    mov z31.s, z27.s[3]
-; SVE-NEXT:    mov z8.s, z27.s[1]
-; SVE-NEXT:    mov z10.s, z1.s[2]
-; SVE-NEXT:    mov z11.s, z16.s[2]
-; SVE-NEXT:    zip1 z26.s, z3.s, z0.s
-; SVE-NEXT:    mov z3.s, z20.s[2]
-; SVE-NEXT:    mov z12.s, z6.s[2]
-; SVE-NEXT:    zip1 z30.s, z23.s, z5.s
-; SVE-NEXT:    zip1 z0.s, z15.s, z9.s
-; SVE-NEXT:    zip1 z31.s, z8.s, z31.s
-; SVE-NEXT:    zip1 z23.s, z1.s, z10.s
-; SVE-NEXT:    mov z10.s, z25.s[2]
-; SVE-NEXT:    zip1 z8.s, z16.s, z11.s
-; SVE-NEXT:    zip1 z3.s, z20.s, z3.s
-; SVE-NEXT:    mov z11.s, z17.s[2]
-; SVE-NEXT:    zip1 z9.s, z6.s, z12.s
-; SVE-NEXT:    mov z12.s, z19.s[2]
-; SVE-NEXT:    mov z5.s, z13.s[2]
-; SVE-NEXT:    mov z2.s, z13.s[3]
-; SVE-NEXT:    mov z4.s, z13.s[1]
-; SVE-NEXT:    mov z15.s, z1.s[1]
-; SVE-NEXT:    zip1 z8.d, z8.d, z23.d
+; SVE-NEXT:    mov z1.s, z16.s[3]
+; SVE-NEXT:    mov z12.s, z7.s[3]
+; SVE-NEXT:    zip1 z13.s, z14.s, z13.s
+; SVE-NEXT:    mov z0.s, z17.s[1]
+; SVE-NEXT:    mov z14.s, z7.s[1]
+; SVE-NEXT:    zip1 z19.s, z19.s, z18.s
+; SVE-NEXT:    mov z18.s, z16.s[1]
+; SVE-NEXT:    zip1 z15.s, z10.s, z15.s
+; SVE-NEXT:    mov z10.s, z17.s[3]
+; SVE-NEXT:    zip1 z11.d, z11.d, z9.d
+; SVE-NEXT:    mov z9.s, z26.s[2]
+; SVE-NEXT:    zip1 z12.s, z14.s, z12.s
+; SVE-NEXT:    zip1 z2.s, z18.s, z1.s
+; SVE-NEXT:    zip1 z19.d, z19.d, z13.d
+; SVE-NEXT:    mov z18.s, z6.s[2]
+; SVE-NEXT:    zip1 z1.s, z0.s, z10.s
+; SVE-NEXT:    mov z10.s, z4.s[2]
+; SVE-NEXT:    mov z13.s, z22.s[2]
+; SVE-NEXT:    zip1 z26.s, z26.s, z9.s
+; SVE-NEXT:    mov z9.s, z11.s[3]
+; SVE-NEXT:    mov z14.s, z11.s[1]
+; SVE-NEXT:    zip1 z18.s, z6.s, z18.s
+; SVE-NEXT:    mov z6.s, z19.s[3]
+; SVE-NEXT:    mov z0.s, z19.s[1]
+; SVE-NEXT:    zip1 z10.s, z4.s, z10.s
+; SVE-NEXT:    zip1 z22.s, z22.s, z13.s
+; SVE-NEXT:    zip1 z4.d, z1.d, z2.d
+; SVE-NEXT:    zip1 z2.s, z14.s, z9.s
+; SVE-NEXT:    mov z1.s, z23.s[2]
+; SVE-NEXT:    mov z13.s, z30.s[2]
+; SVE-NEXT:    zip1 z0.s, z0.s, z6.s
+; SVE-NEXT:    zip1 z26.d, z18.d, z26.d
+; SVE-NEXT:    mov z6.s, z21.s[2]
+; SVE-NEXT:    zip1 z9.d, z22.d, z10.d
+; SVE-NEXT:    mov z18.s, z24.s[2]
+; SVE-NEXT:    mov z22.s, z25.s[2]
+; SVE-NEXT:    zip1 z1.s, z23.s, z1.s
 ; SVE-NEXT:    mov z23.s, z29.s[2]
-; SVE-NEXT:    zip1 z11.s, z17.s, z11.s
-; SVE-NEXT:    zip1 z3.d, z9.d, z3.d
-; SVE-NEXT:    zip1 z9.s, z25.s, z10.s
 ; SVE-NEXT:    mov z10.s, z27.s[2]
-; SVE-NEXT:    zip1 z19.s, z19.s, z12.s
-; SVE-NEXT:    mov z12.s, z24.s[2]
-; SVE-NEXT:    zip1 z5.s, z13.s, z5.s
+; SVE-NEXT:    zip1 z6.s, z21.s, z6.s
+; SVE-NEXT:    mov z21.s, z8.s[2]
+; SVE-NEXT:    zip1 z30.s, z30.s, z13.s
+; SVE-NEXT:    zip1 z18.s, z24.s, z18.s
+; SVE-NEXT:    zip1 z22.s, z25.s, z22.s
+; SVE-NEXT:    mov z24.s, z26.s[3]
 ; SVE-NEXT:    zip1 z23.s, z29.s, z23.s
-; SVE-NEXT:    mov z29.s, z18.s[2]
-; SVE-NEXT:    mov z13.s, z28.s[2]
+; SVE-NEXT:    mov z25.s, z26.s[1]
 ; SVE-NEXT:    zip1 z27.s, z27.s, z10.s
-; SVE-NEXT:    mov z10.s, z21.s[2]
-; SVE-NEXT:    zip1 z9.d, z11.d, z9.d
-; SVE-NEXT:    mov z11.s, z22.s[2]
-; SVE-NEXT:    zip1 z12.s, z24.s, z12.s
-; SVE-NEXT:    zip1 z0.d, z5.d, z0.d
-; SVE-NEXT:    zip1 z29.s, z18.s, z29.s
-; SVE-NEXT:    zip1 z28.s, z28.s, z13.s
-; SVE-NEXT:    zip1 z19.d, z23.d, z19.d
-; SVE-NEXT:    zip1 z10.s, z21.s, z10.s
-; SVE-NEXT:    mov z5.s, z17.s[1]
-; SVE-NEXT:    mov z13.s, z1.s[3]
-; SVE-NEXT:    stp q8, q0, [x1, #96]
-; SVE-NEXT:    ldr z1, [sp, #4, mul vl] // 16-byte Folded Reload
-; SVE-NEXT:    zip1 z11.s, z22.s, z11.s
-; SVE-NEXT:    zip1 z29.d, z29.d, z12.d
-; SVE-NEXT:    zip1 z27.d, z27.d, z28.d
-; SVE-NEXT:    mov z23.s, z16.s[3]
-; SVE-NEXT:    mov z16.s, z16.s[1]
-; SVE-NEXT:    mov z28.s, z21.s[3]
-; SVE-NEXT:    mov z21.s, z21.s[1]
-; SVE-NEXT:    zip1 z10.d, z11.d, z10.d
-; SVE-NEXT:    mov z11.s, z17.s[3]
-; SVE-NEXT:    mov z12.s, z22.s[3]
-; SVE-NEXT:    stp q27, q19, [x1]
+; SVE-NEXT:    zip1 z21.s, z8.s, z21.s
+; SVE-NEXT:    zip1 z6.d, z6.d, z1.d
+; SVE-NEXT:    mov z1.s, z31.s[2]
+; SVE-NEXT:    zip1 z18.d, z22.d, z18.d
+; SVE-NEXT:    mov z22.s, z28.s[2]
+; SVE-NEXT:    mov z29.s, z9.s[3]
+; SVE-NEXT:    mov z8.s, z9.s[1]
+; SVE-NEXT:    mov z10.s, z20.s[2]
+; SVE-NEXT:    zip1 z27.d, z27.d, z23.d
+; SVE-NEXT:    zip1 z30.d, z30.d, z21.d
+; SVE-NEXT:    mov z21.s, z3.s[2]
+; SVE-NEXT:    zip1 z1.s, z31.s, z1.s
+; SVE-NEXT:    zip1 z22.s, z28.s, z22.s
+; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
+; SVE-NEXT:    zip1 z12.d, z12.d, z15.d
+; SVE-NEXT:    zip1 z20.s, z20.s, z10.s
+; SVE-NEXT:    zip1 z25.s, z8.s, z29.s
+; SVE-NEXT:    mov z23.s, z6.s[3]
+; SVE-NEXT:    zip1 z3.s, z3.s, z21.s
+; SVE-NEXT:    mov z31.s, z6.s[1]
+; SVE-NEXT:    mov z28.s, z18.s[3]
+; SVE-NEXT:    zip1 z29.d, z22.d, z1.d
+; SVE-NEXT:    ldr z1, [sp] // 16-byte Folded Reload
+; SVE-NEXT:    mov z10.s, z18.s[1]
+; SVE-NEXT:    mov z21.s, z27.s[3]
+; SVE-NEXT:    mov z13.s, z27.s[1]
+; SVE-NEXT:    mov z14.s, z30.s[3]
+; SVE-NEXT:    mov z15.s, z30.s[1]
+; SVE-NEXT:    zip1 z8.d, z3.d, z20.d
+; SVE-NEXT:    zip1 z31.s, z31.s, z23.s
+; SVE-NEXT:    mov z22.s, z1.s[3]
+; SVE-NEXT:    zip1 z3.s, z10.s, z28.s
+; SVE-NEXT:    ldr z10, [sp, #1, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z20.s, z13.s, z21.s
+; SVE-NEXT:    mov z13.s, z16.s[2]
+; SVE-NEXT:    zip1 z23.d, z0.d, z2.d
+; SVE-NEXT:    zip1 z28.s, z15.s, z14.s
+; SVE-NEXT:    ldr z14, [sp, #2, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    mov z0.s, z29.s[3]
+; SVE-NEXT:    str z22, [sp, #3, mul vl] // 16-byte Folded Spill
+; SVE-NEXT:    zip1 z22.d, z25.d, z24.d
+; SVE-NEXT:    mov z24.s, z8.s[3]
+; SVE-NEXT:    mov z25.s, z8.s[1]
+; SVE-NEXT:    zip1 z21.d, z3.d, z31.d
+; SVE-NEXT:    mov z3.s, z10.s[2]
+; SVE-NEXT:    zip1 z20.d, z28.d, z20.d
+; SVE-NEXT:    mov z28.s, z5.s[2]
+; SVE-NEXT:    mov z31.s, z9.s[2]
+; SVE-NEXT:    mov z2.s, z29.s[1]
+; SVE-NEXT:    zip1 z16.s, z16.s, z13.s
+; SVE-NEXT:    mov z13.s, z29.s[2]
+; SVE-NEXT:    zip1 z24.s, z25.s, z24.s
+; SVE-NEXT:    mov z25.s, z26.s[2]
+; SVE-NEXT:    zip1 z10.s, z10.s, z3.s
+; SVE-NEXT:    mov z3.s, z7.s[2]
+; SVE-NEXT:    zip1 z28.s, z5.s, z28.s
+; SVE-NEXT:    mov z5.s, z17.s[2]
+; SVE-NEXT:    mov z15.s, z8.s[2]
+; SVE-NEXT:    zip1 z0.s, z2.s, z0.s
+; SVE-NEXT:    zip1 z29.s, z29.s, z13.s
+; SVE-NEXT:    zip1 z25.s, z26.s, z25.s
+; SVE-NEXT:    zip1 z26.s, z9.s, z31.s
+; SVE-NEXT:    mov z2.s, z14.s[2]
+; SVE-NEXT:    zip1 z31.s, z7.s, z3.s
+; SVE-NEXT:    mov z3.s, z6.s[2]
+; SVE-NEXT:    zip1 z9.s, z17.s, z5.s
+; SVE-NEXT:    mov z5.s, z18.s[2]
+; SVE-NEXT:    mov z7.s, z27.s[2]
+; SVE-NEXT:    mov z17.s, z11.s[2]
+; SVE-NEXT:    zip1 z26.d, z26.d, z25.d
+; SVE-NEXT:    mov z25.s, z30.s[2]
+; SVE-NEXT:    zip1 z8.s, z8.s, z15.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z3.s
+; SVE-NEXT:    mov z3.s, z19.s[2]
+; SVE-NEXT:    zip1 z14.s, z14.s, z2.s
+; SVE-NEXT:    zip1 z18.s, z18.s, z5.s
+; SVE-NEXT:    zip1 z5.s, z27.s, z7.s
+; SVE-NEXT:    zip1 z11.s, z11.s, z17.s
+; SVE-NEXT:    zip1 z25.s, z30.s, z25.s
+; SVE-NEXT:    zip1 z7.d, z24.d, z0.d
+; SVE-NEXT:    mov z13.s, z26.s[3]
+; SVE-NEXT:    zip1 z3.s, z19.s, z3.s
+; SVE-NEXT:    mov z15.s, z26.s[1]
+; SVE-NEXT:    zip1 z17.d, z31.d, z28.d
+; SVE-NEXT:    zip1 z0.d, z18.d, z6.d
+; SVE-NEXT:    zip1 z6.d, z8.d, z29.d
+; SVE-NEXT:    zip1 z19.d, z9.d, z16.d
+; SVE-NEXT:    zip1 z5.d, z25.d, z5.d
+; SVE-NEXT:    zip1 z25.d, z14.d, z10.d
+; SVE-NEXT:    mov z9.s, z1.s[2]
+; SVE-NEXT:    zip1 z18.d, z3.d, z11.d
+; SVE-NEXT:    zip1 z16.s, z15.s, z13.s
+; SVE-NEXT:    mov z10.s, z4.s[2]
+; SVE-NEXT:    mov z3.s, z0.s[3]
+; SVE-NEXT:    mov z24.s, z0.s[1]
+; SVE-NEXT:    mov z31.s, z6.s[3]
+; SVE-NEXT:    mov z28.s, z5.s[3]
+; SVE-NEXT:    mov z29.s, z5.s[1]
+; SVE-NEXT:    mov z8.s, z6.s[1]
+; SVE-NEXT:    mov z11.s, z23.s[2]
+; SVE-NEXT:    mov z13.s, z7.s[2]
+; SVE-NEXT:    mov z27.s, z12.s[3]
+; SVE-NEXT:    zip1 z24.s, z24.s, z3.s
+; SVE-NEXT:    mov z3.s, z20.s[2]
+; SVE-NEXT:    mov z30.s, z12.s[1]
+; SVE-NEXT:    zip1 z28.s, z29.s, z28.s
+; SVE-NEXT:    zip1 z29.s, z8.s, z31.s
+; SVE-NEXT:    mov z31.s, z12.s[2]
+; SVE-NEXT:    zip1 z8.s, z1.s, z9.s
+; SVE-NEXT:    zip1 z9.s, z4.s, z10.s
+; SVE-NEXT:    zip1 z10.s, z23.s, z11.s
+; SVE-NEXT:    zip1 z3.s, z20.s, z3.s
+; SVE-NEXT:    zip1 z11.s, z7.s, z13.s
+; SVE-NEXT:    mov z13.s, z25.s[2]
+; SVE-NEXT:    zip1 z31.s, z12.s, z31.s
+; SVE-NEXT:    mov z12.s, z17.s[2]
+; SVE-NEXT:    mov z14.s, z26.s[2]
+; SVE-NEXT:    zip1 z9.d, z10.d, z9.d
+; SVE-NEXT:    mov z10.s, z0.s[2]
+; SVE-NEXT:    mov z15.s, z5.s[2]
+; SVE-NEXT:    zip1 z3.d, z11.d, z3.d
+; SVE-NEXT:    zip1 z11.s, z25.s, z13.s
+; SVE-NEXT:    mov z13.s, z6.s[2]
+; SVE-NEXT:    zip1 z12.s, z17.s, z12.s
+; SVE-NEXT:    zip1 z26.s, z26.s, z14.s
+; SVE-NEXT:    mov z14.s, z19.s[2]
+; SVE-NEXT:    zip1 z0.s, z0.s, z10.s
+; SVE-NEXT:    mov z10.s, z18.s[2]
+; SVE-NEXT:    zip1 z5.s, z5.s, z15.s
+; SVE-NEXT:    zip1 z6.s, z6.s, z13.s
+; SVE-NEXT:    mov z13.s, z22.s[2]
+; SVE-NEXT:    mov z2.s, z1.s[1]
+; SVE-NEXT:    ldr z1, [sp, #3, mul vl] // 16-byte Folded Reload
+; SVE-NEXT:    zip1 z11.d, z12.d, z11.d
+; SVE-NEXT:    mov z12.s, z21.s[2]
+; SVE-NEXT:    zip1 z14.s, z19.s, z14.s
+; SVE-NEXT:    zip1 z10.s, z18.s, z10.s
+; SVE-NEXT:    zip1 z0.d, z0.d, z26.d
+; SVE-NEXT:    zip1 z13.s, z22.s, z13.s
+; SVE-NEXT:    zip1 z5.d, z6.d, z5.d
+; SVE-NEXT:    mov z15.s, z4.s[3]
+; SVE-NEXT:    zip1 z12.s, z21.s, z12.s
+; SVE-NEXT:    mov z4.s, z4.s[1]
+; SVE-NEXT:    mov z26.s, z23.s[3]
+; SVE-NEXT:    zip1 z10.d, z10.d, z14.d
+; SVE-NEXT:    mov z23.s, z23.s[1]
+; SVE-NEXT:    mov z6.s, z22.s[3]
+; SVE-NEXT:    stp q5, q0, [x1]
 ; SVE-NEXT:    mov z22.s, z22.s[1]
-; SVE-NEXT:    mov z27.s, z20.s[3]
-; SVE-NEXT:    stp q29, q9, [x1, #32]
-; SVE-NEXT:    mov z29.s, z25.s[3]
+; SVE-NEXT:    mov z14.s, z21.s[3]
+; SVE-NEXT:    zip1 z12.d, z12.d, z13.d
+; SVE-NEXT:    mov z13.s, z17.s[3]
+; SVE-NEXT:    mov z17.s, z17.s[1]
+; SVE-NEXT:    stp q10, q11, [x1, #32]
+; SVE-NEXT:    mov z10.s, z25.s[3]
 ; SVE-NEXT:    mov z25.s, z25.s[1]
-; SVE-NEXT:    stp q3, q10, [x1, #64]
-; SVE-NEXT:    mov z9.s, z24.s[3]
-; SVE-NEXT:    mov z24.s, z24.s[1]
+; SVE-NEXT:    mov z11.s, z19.s[3]
+; SVE-NEXT:    mov z19.s, z19.s[1]
+; SVE-NEXT:    mov z21.s, z21.s[1]
+; SVE-NEXT:    stp q3, q12, [x1, #64]
 ; SVE-NEXT:    mov z3.s, z18.s[3]
 ; SVE-NEXT:    mov z18.s, z18.s[1]
+; SVE-NEXT:    mov z5.s, z20.s[3]
 ; SVE-NEXT:    mov z20.s, z20.s[1]
-; SVE-NEXT:    mov z19.s, z6.s[3]
-; SVE-NEXT:    zip1 z17.d, z31.d, z30.d
-; SVE-NEXT:    mov z6.s, z6.s[1]
-; SVE-NEXT:    zip1 z7.d, z26.d, z7.d
-; SVE-NEXT:    zip1 z24.s, z24.s, z9.s
-; SVE-NEXT:    zip1 z5.s, z5.s, z11.s
-; SVE-NEXT:    zip1 z0.s, z18.s, z3.s
-; SVE-NEXT:    zip1 z3.s, z25.s, z29.s
-; SVE-NEXT:    zip1 z18.s, z22.s, z12.s
-; SVE-NEXT:    zip1 z6.s, z6.s, z19.s
-; SVE-NEXT:    zip1 z19.s, z15.s, z13.s
-; SVE-NEXT:    zip1 z16.s, z16.s, z23.s
-; SVE-NEXT:    stp q17, q7, [x1, #128]
-; SVE-NEXT:    zip1 z17.s, z20.s, z27.s
-; SVE-NEXT:    zip1 z7.s, z21.s, z28.s
-; SVE-NEXT:    zip1 z0.d, z0.d, z24.d
-; SVE-NEXT:    zip1 z3.d, z5.d, z3.d
-; SVE-NEXT:    zip1 z1.s, z14.s, z1.s
-; SVE-NEXT:    zip1 z2.s, z4.s, z2.s
-; SVE-NEXT:    zip1 z4.d, z6.d, z17.d
-; SVE-NEXT:    zip1 z5.d, z18.d, z7.d
-; SVE-NEXT:    stp q0, q3, [x1, #160]
-; SVE-NEXT:    zip1 z0.d, z16.d, z19.d
+; SVE-NEXT:    mov z0.s, z7.s[3]
+; SVE-NEXT:    zip1 z28.d, z29.d, z28.d
+; SVE-NEXT:    mov z7.s, z7.s[1]
+; SVE-NEXT:    zip1 z16.d, z24.d, z16.d
+; SVE-NEXT:    zip1 z19.s, z19.s, z11.s
+; SVE-NEXT:    zip1 z3.s, z18.s, z3.s
+; SVE-NEXT:    zip1 z18.s, z25.s, z10.s
+; SVE-NEXT:    zip1 z17.s, z17.s, z13.s
+; SVE-NEXT:    zip1 z5.s, z20.s, z5.s
+; SVE-NEXT:    zip1 z6.s, z22.s, z6.s
+; SVE-NEXT:    stp q28, q16, [x1, #128]
+; SVE-NEXT:    zip1 z0.s, z7.s, z0.s
+; SVE-NEXT:    zip1 z7.s, z21.s, z14.s
+; SVE-NEXT:    zip1 z3.d, z3.d, z19.d
+; SVE-NEXT:    zip1 z4.s, z4.s, z15.s
+; SVE-NEXT:    zip1 z16.s, z23.s, z26.s
+; SVE-NEXT:    zip1 z17.d, z17.d, z18.d
+; SVE-NEXT:    zip1 z1.s, z2.s, z1.s
+; SVE-NEXT:    zip1 z2.s, z30.s, z27.s
+; SVE-NEXT:    zip1 z31.d, z31.d, z8.d
+; SVE-NEXT:    zip1 z0.d, z0.d, z5.d
+; SVE-NEXT:    zip1 z5.d, z7.d, z6.d
+; SVE-NEXT:    stp q3, q17, [x1, #160]
+; SVE-NEXT:    zip1 z3.d, z16.d, z4.d
 ; SVE-NEXT:    zip1 z1.d, z2.d, z1.d
-; SVE-NEXT:    stp q4, q5, [x1, #192]
-; SVE-NEXT:    stp q0, q1, [x1, #224]
-; SVE-NEXT:    addvl sp, sp, #5
+; SVE-NEXT:    stp q9, q31, [x1, #96]
+; SVE-NEXT:    stp q0, q5, [x1, #192]
+; SVE-NEXT:    stp q3, q1, [x1, #224]
+; SVE-NEXT:    addvl sp, sp, #4
 ; SVE-NEXT:    ldp d9, d8, [sp, #48] // 16-byte Folded Reload
 ; SVE-NEXT:    ldr x29, [sp, #64] // 8-byte Reload
 ; SVE-NEXT:    ldp d11, d10, [sp, #32] // 16-byte Folded Reload
@@ -15780,38 +16925,38 @@ define void @deinterleave_intrinsic_256_i64(ptr %src, ptr %dst) {
 ;
 ; SVE-LABEL: deinterleave_intrinsic_256_i64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q4, q2, [x0, #192]
-; SVE-NEXT:    ldp q5, q3, [x0, #128]
-; SVE-NEXT:    ldp q6, q0, [x0, #64]
-; SVE-NEXT:    ldp q7, q1, [x0]
-; SVE-NEXT:    trn2 z16.d, z5.d, z4.d
-; SVE-NEXT:    zip1 z4.d, z5.d, z4.d
+; SVE-NEXT:    ldp q0, q6, [x0, #192]
+; SVE-NEXT:    ldp q1, q7, [x0, #128]
+; SVE-NEXT:    ldp q2, q3, [x0, #64]
+; SVE-NEXT:    ldp q4, q5, [x0]
+; SVE-NEXT:    trn2 z16.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
 ; SVE-NEXT:    ldp q18, q19, [x0, #96]
-; SVE-NEXT:    zip1 z17.d, z7.d, z6.d
-; SVE-NEXT:    ldp q5, q20, [x0, #32]
-; SVE-NEXT:    trn2 z6.d, z7.d, z6.d
-; SVE-NEXT:    ldp q7, q21, [x0, #224]
+; SVE-NEXT:    zip1 z17.d, z4.d, z2.d
+; SVE-NEXT:    trn2 z2.d, z4.d, z2.d
+; SVE-NEXT:    ldp q1, q20, [x0, #32]
+; SVE-NEXT:    ldp q4, q21, [x0, #224]
 ; SVE-NEXT:    ldp q22, q23, [x0, #160]
-; SVE-NEXT:    stp q17, q4, [x1]
-; SVE-NEXT:    zip1 z17.d, z1.d, z0.d
-; SVE-NEXT:    trn2 z0.d, z1.d, z0.d
-; SVE-NEXT:    trn2 z1.d, z3.d, z2.d
-; SVE-NEXT:    zip1 z4.d, z3.d, z2.d
-; SVE-NEXT:    zip1 z2.d, z5.d, z18.d
-; SVE-NEXT:    zip1 z3.d, z22.d, z7.d
-; SVE-NEXT:    stp q6, q16, [x1, #32]
-; SVE-NEXT:    stp q17, q4, [x1, #64]
-; SVE-NEXT:    stp q0, q1, [x1, #96]
-; SVE-NEXT:    trn2 z0.d, z5.d, z18.d
-; SVE-NEXT:    trn2 z1.d, z22.d, z7.d
-; SVE-NEXT:    stp q2, q3, [x1, #128]
-; SVE-NEXT:    zip1 z2.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z3.d, z23.d, z21.d
-; SVE-NEXT:    stp q0, q1, [x1, #160]
-; SVE-NEXT:    trn2 z0.d, z20.d, z19.d
-; SVE-NEXT:    trn2 z1.d, z23.d, z21.d
-; SVE-NEXT:    stp q2, q3, [x1, #192]
-; SVE-NEXT:    stp q0, q1, [x1, #224]
+; SVE-NEXT:    stp q17, q0, [x1]
+; SVE-NEXT:    zip1 z17.d, z5.d, z3.d
+; SVE-NEXT:    zip1 z0.d, z7.d, z6.d
+; SVE-NEXT:    stp q2, q16, [x1, #32]
+; SVE-NEXT:    trn2 z2.d, z5.d, z3.d
+; SVE-NEXT:    trn2 z3.d, z7.d, z6.d
+; SVE-NEXT:    zip1 z5.d, z1.d, z18.d
+; SVE-NEXT:    trn2 z1.d, z1.d, z18.d
+; SVE-NEXT:    stp q17, q0, [x1, #64]
+; SVE-NEXT:    zip1 z0.d, z22.d, z4.d
+; SVE-NEXT:    stp q2, q3, [x1, #96]
+; SVE-NEXT:    trn2 z2.d, z22.d, z4.d
+; SVE-NEXT:    zip1 z3.d, z20.d, z19.d
+; SVE-NEXT:    stp q5, q0, [x1, #128]
+; SVE-NEXT:    zip1 z0.d, z23.d, z21.d
+; SVE-NEXT:    stp q1, q2, [x1, #160]
+; SVE-NEXT:    trn2 z1.d, z20.d, z19.d
+; SVE-NEXT:    trn2 z2.d, z23.d, z21.d
+; SVE-NEXT:    stp q3, q0, [x1, #192]
+; SVE-NEXT:    stp q1, q2, [x1, #224]
 ; SVE-NEXT:    ret
   %wide = load <32 x i64>, ptr %src, align 32
   %parts = call { <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64>, <4 x i64> } @llvm.vector.deinterleave8.v32i64(<32 x i64> %wide)
@@ -15948,38 +17093,38 @@ define void @deinterleave_intrinsic_256_f64(ptr %src, ptr %dst) {
 ;
 ; SVE-LABEL: deinterleave_intrinsic_256_f64:
 ; SVE:       // %bb.0:
-; SVE-NEXT:    ldp q4, q2, [x0, #192]
-; SVE-NEXT:    ldp q5, q3, [x0, #128]
-; SVE-NEXT:    ldp q6, q0, [x0, #64]
-; SVE-NEXT:    ldp q7, q1, [x0]
-; SVE-NEXT:    trn2 z16.d, z5.d, z4.d
-; SVE-NEXT:    zip1 z4.d, z5.d, z4.d
+; SVE-NEXT:    ldp q0, q6, [x0, #192]
+; SVE-NEXT:    ldp q1, q7, [x0, #128]
+; SVE-NEXT:    ldp q2, q3, [x0, #64]
+; SVE-NEXT:    ldp q4, q5, [x0]
+; SVE-NEXT:    trn2 z16.d, z1.d, z0.d
+; SVE-NEXT:    zip1 z0.d, z1.d, z0.d
 ; SVE-NEXT:    ldp q18, q19, [x0, #96]
-; SVE-NEXT:    zip1 z17.d, z7.d, z6.d
-; SVE-NEXT:    ldp q5, q20, [x0, #32]
-; SVE-NEXT:    trn2 z6.d, z7.d, z6.d
-; SVE-NEXT:    ldp q7, q21, [x0, #224]
+; SVE-NEXT:    zip1 z17.d, z4.d, z2.d
+; SVE-NEXT:    trn2 z2.d, z4.d, z2.d
+; SVE-NEXT:    ldp q1, q20, [x0, #32]
+; SVE-NEXT:    ldp q4, q21, [x0, #224]
 ; SVE-NEXT:    ldp q22, q23, [x0, #160]
-; SVE-NEXT:    stp q17, q4, [x1]
-; SVE-NEXT:    zip1 z17.d, z1.d, z0.d
-; SVE-NEXT:    trn2 z0.d, z1.d, z0.d
-; SVE-NEXT:    trn2 z1.d, z3.d, z2.d
-; SVE-NEXT:    zip1 z4.d, z3.d, z2.d
-; SVE-NEXT:    zip1 z2.d, z5.d, z18.d
-; SVE-NEXT:    zip1 z3.d, z22.d, z7.d
-; SVE-NEXT:    stp q6, q16, [x1, #32]
-; SVE-NEXT:    stp q17, q4, [x1, #64]
-; SVE-NEXT:    stp q0, q1, [x1, #96]
-; SVE-NEXT:    trn2 z0.d, z5.d, z18.d
-; SVE-NEXT:    trn2 z1.d, z22.d, z7.d
-; SVE-NEXT:    stp q2, q3, [x1, #128]
-; SVE-NEXT:    zip1 z2.d, z20.d, z19.d
-; SVE-NEXT:    zip1 z3.d, z23.d, z21.d
-; SVE-NEXT:    stp q0, q1, [x1, #160]
-; SVE-NEXT:    trn2 z0.d, z20.d, z19.d
-; SVE-NEXT:    trn2 z1.d, z23.d, z21.d
-; SVE-NEXT:    stp q2, q3, [x1, #192]
-; SVE-NEXT:    stp q0, q1, [x1, #224]
+; SVE-NEXT:    stp q17, q0, [x1]
+; SVE-NEXT:    zip1 z17.d, z5.d, z3.d
+; SVE-NEXT:    zip1 z0.d, z7.d, z6.d
+; SVE-NEXT:    stp q2, q16, [x1, #32]
+; SVE-NEXT:    trn2 z2.d, z5.d, z3.d
+; SVE-NEXT:    trn2 z3.d, z7.d, z6.d
+; SVE-NEXT:    zip1 z5.d, z1.d, z18.d
+; SVE-NEXT:    trn2 z1.d, z1.d, z18.d
+; SVE-NEXT:    stp q17, q0, [x1, #64]
+; SVE-NEXT:    zip1 z0.d, z22.d, z4.d
+; SVE-NEXT:    stp q2, q3, [x1, #96]
+; SVE-NEXT:    trn2 z2.d, z22.d, z4.d
+; SVE-NEXT:    zip1 z3.d, z20.d, z19.d
+; SVE-NEXT:    stp q5, q0, [x1, #128]
+; SVE-NEXT:    zip1 z0.d, z23.d, z21.d
+; SVE-NEXT:    stp q1, q2, [x1, #160]
+; SVE-NEXT:    trn2 z1.d, z20.d, z19.d
+; SVE-NEXT:    trn2 z2.d, z23.d, z21.d
+; SVE-NEXT:    stp q3, q0, [x1, #192]
+; SVE-NEXT:    stp q1, q2, [x1, #224]
 ; SVE-NEXT:    ret
   %wide = load <32 x double>, ptr %src, align 32
   %parts = call { <4 x double>, <4 x double>, <4 x double>, <4 x double>, <4 x double>, <4 x double>, <4 x double>, <4 x double> } @llvm.vector.deinterleave8.v32f64(<32 x double> %wide)

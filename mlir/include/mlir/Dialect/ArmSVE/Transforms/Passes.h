@@ -12,16 +12,16 @@
 #include "mlir/Conversion/LLVMCommon/TypeConverter.h"
 #include "mlir/Pass/Pass.h"
 
-namespace mlir::arm_sve {
-
 #define GEN_PASS_DECL
 #include "mlir/Dialect/ArmSVE/Transforms/Passes.h.inc"
 
+namespace mlir::arm_sve {
 /// Pass to legalize Arm SVE vector storage.
 std::unique_ptr<Pass> createLegalizeVectorStoragePass();
 
 /// Collect a set of patterns to legalize Arm SVE vector storage.
 void populateLegalizeVectorStoragePatterns(RewritePatternSet &patterns);
+} // namespace mlir::arm_sve
 
 //===----------------------------------------------------------------------===//
 // Registration
@@ -30,7 +30,5 @@ void populateLegalizeVectorStoragePatterns(RewritePatternSet &patterns);
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "mlir/Dialect/ArmSVE/Transforms/Passes.h.inc"
-
-} // namespace mlir::arm_sve
 
 #endif // MLIR_DIALECT_ARMSVE_TRANSFORMS_PASSES_H

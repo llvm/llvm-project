@@ -67,7 +67,8 @@ InstrumentationRuntimeMainThreadChecker::GetPatternForRuntimeLibrary() {
 
 bool InstrumentationRuntimeMainThreadChecker::CheckIfRuntimeIsValid(
     const lldb::ModuleSP module_sp) {
-  static ConstString test_sym("__main_thread_checker_on_report");
+  static constexpr llvm::StringLiteral test_sym(
+      "__main_thread_checker_on_report");
   const Symbol *symbol =
       module_sp->FindFirstSymbolWithNameAndType(test_sym, lldb::eSymbolTypeAny);
   return symbol != nullptr;
@@ -194,7 +195,8 @@ void InstrumentationRuntimeMainThreadChecker::Activate() {
 
   ModuleSP runtime_module_sp = GetRuntimeModuleSP();
 
-  ConstString symbol_name("__main_thread_checker_on_report");
+  static constexpr llvm::StringLiteral symbol_name(
+      "__main_thread_checker_on_report");
   const Symbol *symbol = runtime_module_sp->FindFirstSymbolWithNameAndType(
       symbol_name, eSymbolTypeCode);
 

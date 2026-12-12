@@ -50,13 +50,13 @@ define void @leaf_large_frame() nounwind uwtable {
 ; V9:         .cfi_startproc
 ; V9-NEXT:  ! %bb.0:
 ; V9-NEXT:    sethi 16, %g1
-; V9-NEXT:    xor %g1, -128, %g1
+; V9-NEXT:    xor %g1, -144, %g1
 ; V9-NEXT:    add %sp, %g1, %sp
-; V9-NEXT:    .cfi_def_cfa_offset 18559
+; V9-NEXT:    .cfi_def_cfa_offset 18575
 ; V9-NEXT:    mov 1, %o0
-; V9-NEXT:    st %o0, [%sp+2175]
+; V9-NEXT:    st %o0, [%sp+2191]
 ; V9-NEXT:    sethi 16, %g1
-; V9-NEXT:    or %g1, 128, %g1
+; V9-NEXT:    or %g1, 144, %g1
 ; V9-NEXT:    retl
 ; V9-NEXT:    add %sp, %g1, %sp
   %a = alloca [4096 x i32]

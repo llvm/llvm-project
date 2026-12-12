@@ -197,6 +197,7 @@ TEST(ProtocolTypesTest, FunctionBreakpoint) {
   function_breakpoint.name = "myFunction";
   function_breakpoint.condition = "x == 0";
   function_breakpoint.hitCondition = "3";
+  function_breakpoint.modules = {String("a.out"), String("libother")};
 
   llvm::Expected<FunctionBreakpoint> deserialized_function_breakpoint =
       roundtripJSON(function_breakpoint);
@@ -207,6 +208,47 @@ TEST(ProtocolTypesTest, FunctionBreakpoint) {
             deserialized_function_breakpoint->condition);
   EXPECT_EQ(function_breakpoint.hitCondition,
             deserialized_function_breakpoint->hitCondition);
+  ASSERT_EQ(deserialized_function_breakpoint->modules.size(), 2u);
+  EXPECT_EQ(Value(function_breakpoint.modules),
+            Value(deserialized_function_breakpoint->modules));
+}
+
+TEST(ProtocolTypesTest, FunctionBreakpointModules) {
+  // No modules.
+  Expected<FunctionBreakpoint> no_modules =
+      parse<FunctionBreakpoint>(R"({"name": "main"})");
+  ASSERT_THAT_EXPECTED(no_modules, Succeeded());
+  EXPECT_TRUE(no_modules->modules.empty());
+  EXPECT_FALSE(toJSON(*no_modules).getAsObject()->get("$__lldb_modules"));
+
+  // An empty list is the same as an absent one.
+  Expected<FunctionBreakpoint> empty_modules =
+      parse<FunctionBreakpoint>(R"({"name": "main", "$__lldb_modules": []})");
+  ASSERT_THAT_EXPECTED(empty_modules, Succeeded());
+  EXPECT_TRUE(empty_modules->modules.empty());
+  EXPECT_FALSE(toJSON(*empty_modules).getAsObject()->get("$__lldb_modules"));
+
+  // The order is kept.
+  Expected<FunctionBreakpoint> with_modules = parse<FunctionBreakpoint>(
+      R"({"name": "main", "$__lldb_modules": ["a.out", "libother"]})");
+  ASSERT_THAT_EXPECTED(with_modules, Succeeded());
+  EXPECT_EQ(with_modules->modules.size(), 2u);
+  const Value expected_modules = json::Array{"a.out", "libother"};
+  EXPECT_EQ(*toJSON(*with_modules).getAsObject()->get("$__lldb_modules"),
+            expected_modules);
+
+  // The list is not nullable, like `hitCondition`, and its entries are
+  // strings.
+  for (StringRef modules : {"null", R"("a.out")", "{}", "[null]", "[1]",
+                            "[true]", "[[]]", R"([{"name": "a.out"}])"}) {
+    EXPECT_THAT_EXPECTED(
+        parse<FunctionBreakpoint>(
+            llvm::formatv(R"({{"name": "main", "$__lldb_modules": {0}})",
+                          modules)
+                .str()),
+        Failed())
+        << modules;
+  }
 }
 
 TEST(ProtocolTypesTest, FunctionBreakpointOptionalHitCondition) {
@@ -1381,13 +1423,4 @@ TEST(ProtocolTypesTest, StackFrame) {
 
   ASSERT_THAT_EXPECTED(expected_frame, llvm::Succeeded());
   EXPECT_EQ(PrettyPrint(*expected_frame), PrettyPrint(frame));
-}
-
-TEST(ProtocolTypesTest, DAPSession) {
-  const DAPSession session{/*targetId=*/1000, /*debuggerId=*/300};
-
-  auto expected = parse<DAPSession>(R"({"targetId": 1000, "debuggerId": 300})");
-  ASSERT_THAT_EXPECTED(expected, llvm::Succeeded());
-  EXPECT_EQ(expected->debuggerId, session.debuggerId);
-  EXPECT_EQ(expected->targetId, session.targetId);
 }

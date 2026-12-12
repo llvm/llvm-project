@@ -146,6 +146,7 @@ end:
 define <8 x i32> @usdot_in_loop_nonzero_acc(ptr %p1, ptr %p2, <8 x i32> %init){
 ; CHECK-LABEL: usdot_in_loop_nonzero_acc:
 ; CHECK:       # %bb.0: # %entry
+; CHECK-NEXT:    xvori.b $xr1, $xr0, 0
 ; CHECK-NEXT:    move $a2, $zero
 ; CHECK-NEXT:    ori $a3, $zero, 16
 ; CHECK-NEXT:    .p2align 4, , 16
@@ -153,17 +154,16 @@ define <8 x i32> @usdot_in_loop_nonzero_acc(ptr %p1, ptr %p2, <8 x i32> %init){
 ; CHECK-NEXT:    # =>This Inner Loop Header: Depth=1
 ; CHECK-NEXT:    xvldx $xr2, $a0, $a2
 ; CHECK-NEXT:    xvldx $xr3, $a1, $a2
-; CHECK-NEXT:    xvori.b $xr1, $xr0, 0
-; CHECK-NEXT:    xvmulwod.h.bu.b $xr0, $xr3, $xr2
-; CHECK-NEXT:    xvhaddw.w.h $xr0, $xr0, $xr0
+; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
+; CHECK-NEXT:    xvmulwod.h.bu.b $xr1, $xr3, $xr2
+; CHECK-NEXT:    xvhaddw.w.h $xr1, $xr1, $xr1
 ; CHECK-NEXT:    xvmulwev.h.bu.b $xr2, $xr3, $xr2
 ; CHECK-NEXT:    xvhaddw.w.h $xr2, $xr2, $xr2
-; CHECK-NEXT:    xvadd.w $xr0, $xr2, $xr0
+; CHECK-NEXT:    xvadd.w $xr1, $xr2, $xr1
 ; CHECK-NEXT:    addi.d $a2, $a2, 16
-; CHECK-NEXT:    xvadd.w $xr0, $xr0, $xr1
+; CHECK-NEXT:    xvadd.w $xr1, $xr1, $xr0
 ; CHECK-NEXT:    bne $a2, $a3, .LBB5_1
 ; CHECK-NEXT:  # %bb.2: # %end
-; CHECK-NEXT:    xvori.b $xr0, $xr1, 0
 ; CHECK-NEXT:    ret
 entry:
   br label %vector.body

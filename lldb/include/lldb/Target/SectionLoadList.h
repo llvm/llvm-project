@@ -12,10 +12,12 @@
 
 #include <map>
 #include <mutex>
+#include <utility>
 
-#include "llvm/ADT/DenseMap.h"
 #include "lldb/Core/Section.h"
+#include "lldb/Utility/ProcessAddress.h"
 #include "lldb/lldb-public.h"
+#include "llvm/ADT/DenseMap.h"
 
 namespace lldb_private {
 
@@ -38,20 +40,24 @@ public:
 
   void Clear();
 
-  lldb::addr_t GetSectionLoadAddress(const lldb::SectionSP &section_sp) const;
+  /// The address \a section_sp was loaded at, or LLDB_INVALID_ADDRESS in the
+  /// default address space if it is not loaded. It never has a thread.
+  ProcessAddress GetSectionLoadAddress(const lldb::SectionSP &section_sp) const;
 
-  bool ResolveLoadAddress(lldb::addr_t load_addr, Address &so_addr,
+  /// Sections are looked up by address space and address. The thread of
+  /// \a load_addr plays no part.
+  bool ResolveLoadAddress(const ProcessAddress &load_addr, Address &so_addr,
                           bool allow_section_end = false) const;
 
   bool SetSectionLoadAddress(const lldb::SectionSP &section_sp,
-                             lldb::addr_t load_addr,
+                             const ProcessAddress &load_addr,
                              bool warn_multiple = false);
 
   // The old load address should be specified when unloading to ensure we get
   // the correct instance of the section as a shared library could be loaded at
   // more than one location.
   bool SetSectionUnloaded(const lldb::SectionSP &section_sp,
-                          lldb::addr_t load_addr);
+                          const ProcessAddress &load_addr);
 
   // Unload all instances of a section. This function can be used on systems
   // that don't support multiple copies of the same shared library to be loaded
@@ -61,8 +67,12 @@ public:
   void Dump(Stream &s, Target *target);
 
 protected:
-  typedef std::map<lldb::addr_t, lldb::SectionSP> addr_to_sect_collection;
-  typedef llvm::DenseMap<const Section *, lldb::addr_t> sect_to_addr_collection;
+  /// Where a section is loaded, as ProcessAddress::GetSpaceAndValue returns
+  /// it. A section is loaded for every thread, so the thread of a
+  /// ProcessAddress is not kept.
+  typedef std::pair<lldb::addr_space_t, lldb::addr_t> LoadAddress;
+  typedef std::map<LoadAddress, lldb::SectionSP> addr_to_sect_collection;
+  typedef llvm::DenseMap<const Section *, LoadAddress> sect_to_addr_collection;
   addr_to_sect_collection m_addr_to_sect;
   sect_to_addr_collection m_sect_to_addr;
   mutable std::recursive_mutex m_mutex;

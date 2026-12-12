@@ -52,13 +52,6 @@ bool hasVolatileName(const BinaryFunction &BF) {
   return false;
 }
 
-/// Return standard escaped name of the function possibly renamed by BOLT.
-std::string normalizeName(StringRef NameRef) {
-  // Strip "PG." prefix used for globalized locals.
-  NameRef = NameRef.starts_with("PG.") ? NameRef.substr(2) : NameRef;
-  return getEscapedName(NameRef);
-}
-
 } // anonymous namespace
 
 raw_ostream &operator<<(raw_ostream &OS, const Location &Loc) {
@@ -1288,7 +1281,7 @@ fetchMapEntry(MapTy &Map, const std::vector<MCSymbol *> &Symbols) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (const MCSymbol *Symbol : llvm::reverse(Symbols)) {
-    auto I = Map.find(normalizeName(Symbol->getName()));
+    auto I = Map.find(getEscapedName(Symbol->getName()));
     if (I != Map.end())
       return &I->second;
   }
@@ -1301,7 +1294,7 @@ fetchMapEntry(MapTy &Map, const std::vector<StringRef> &FuncNames) {
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef Name : llvm::reverse(FuncNames)) {
-    auto I = Map.find(normalizeName(Name));
+    auto I = Map.find(getEscapedName(Name));
     if (I != Map.end())
       return &I->second;
   }
@@ -1318,7 +1311,7 @@ fetchMapEntriesRegex(MapTy &Map,
   // Do a reverse order iteration since the name in profile has a higher chance
   // of matching a name at the end of the list.
   for (StringRef FuncName : llvm::reverse(FuncNames)) {
-    std::string Name = normalizeName(FuncName);
+    std::string Name = getEscapedName(FuncName);
     const std::optional<StringRef> LTOCommonName = getLTOCommonName(Name);
     if (LTOCommonName) {
       auto I = LTOCommonNameMap.find(*LTOCommonName);

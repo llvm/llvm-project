@@ -39,10 +39,8 @@
 
 using namespace mlir;
 
-namespace mlir {
 #define GEN_PASS_DEF_CONVERTGPUOPSTOLLVMSPVOPS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 //===----------------------------------------------------------------------===//
 // Helper Functions

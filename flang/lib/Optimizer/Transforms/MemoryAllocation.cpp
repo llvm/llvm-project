@@ -17,10 +17,8 @@
 #include "mlir/Transforms/DialectConversion.h"
 #include "llvm/Support/CommandLine.h"
 
-namespace fir {
 #define GEN_PASS_DEF_MEMORYALLOCATIONOPT
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "flang-memory-allocation-opt"
 

@@ -120,9 +120,9 @@
 using namespace llvm;
 
 // This must be consistent with ShadowWidthBits.
-static const Align ShadowTLSAlignment = Align(2);
+static constexpr Align ShadowTLSAlignment = Align::fromLog2(1);
 
-static const Align MinOriginAlignment = Align(4);
+static constexpr Align MinOriginAlignment = Align::fromLog2(2);
 
 // The size of TLS variables. These constants must be kept in sync with the ones
 // in dfsan.cpp.
@@ -1676,7 +1676,8 @@ bool DataFlowSanitizer::runImpl(
 
     // DFSanVisitor may create new basic blocks, which confuses df_iterator.
     // Build a copy of the list before iterating over it.
-    SmallVector<BasicBlock *, 4> BBList(depth_first(&F->getEntryBlock()));
+    SmallVector<BasicBlock *, 4> BBList(from_range,
+                                        depth_first(&F->getEntryBlock()));
 
     for (BasicBlock *BB : BBList) {
       Instruction *Inst = &BB->front();

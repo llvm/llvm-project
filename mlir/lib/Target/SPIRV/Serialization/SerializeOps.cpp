@@ -109,12 +109,9 @@ LogicalResult Serializer::processConstantCompositeReplicateOp(
 LogicalResult Serializer::processSpecConstantOp(spirv::SpecConstantOp op) {
   if (auto resultID = prepareConstantScalar(op.getLoc(), op.getDefaultValue(),
                                             /*isSpec=*/true)) {
-    // Emit the OpDecorate instruction for SpecId.
-    if (auto specID = op->getDiscardableAttrOfType<IntegerAttr>("spec_id")) {
-      auto val = static_cast<uint32_t>(specID.getInt());
-      if (failed(emitDecoration(resultID, spirv::Decoration::SpecId, {val})))
+    for (NamedAttribute attr : op->getDiscardableAttrs())
+      if (failed(processDecoration(op.getLoc(), resultID, attr)))
         return failure();
-    }
 
     specConstIDMap[op.getSymName()] = resultID;
     return processName(resultID, op.getSymName());

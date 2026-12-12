@@ -234,8 +234,8 @@ Symbols:
 
   DWARFCallFrameInfo cfi(*module_sp->GetObjectFile(), section_sp, type);
 
-  const Symbol *sym = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString(symbol), eSymbolTypeAny);
+  const Symbol *sym =
+      module_sp->FindFirstSymbolWithNameAndType(symbol, eSymbolTypeAny);
   ASSERT_NE(nullptr, sym);
 
   std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
@@ -366,8 +366,8 @@ Symbols:
 
   DWARFCallFrameInfo cfi(*module_sp->GetObjectFile(), section_sp, type);
 
-  const Symbol *sym = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString(symbol), eSymbolTypeAny);
+  const Symbol *sym =
+      module_sp->FindFirstSymbolWithNameAndType(symbol, eSymbolTypeAny);
   ASSERT_NE(nullptr, sym);
 
   std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
@@ -435,8 +435,8 @@ Symbols:
 
   // This should trigger our assertion or return nullptr because the FDE is
   // invalid
-  const Symbol *sym = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("test_invalid"), eSymbolTypeAny);
+  const Symbol *sym =
+      module_sp->FindFirstSymbolWithNameAndType("test_invalid", eSymbolTypeAny);
   ASSERT_NE(nullptr, sym);
 
   std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
@@ -494,7 +494,7 @@ Symbols:
                          DWARFCallFrameInfo::DWARF);
 
   const Symbol *sym = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("test_invalid64"), eSymbolTypeAny);
+      "test_invalid64", eSymbolTypeAny);
   ASSERT_NE(nullptr, sym);
 
   std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
@@ -549,7 +549,7 @@ Symbols:
                          DWARFCallFrameInfo::EH);
 
   const Symbol *sym = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("simple_function"), eSymbolTypeAny);
+      "simple_function", eSymbolTypeAny);
   ASSERT_NE(nullptr, sym);
 
   std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
@@ -603,7 +603,7 @@ Symbols:
                          DWARFCallFrameInfo::DWARF);
 
   const Symbol *sym = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("simple_function"), eSymbolTypeAny);
+      "simple_function", eSymbolTypeAny);
   ASSERT_NE(nullptr, sym);
 
   std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());
@@ -657,7 +657,7 @@ Symbols:
                          DWARFCallFrameInfo::DWARF);
 
   const Symbol *sym = module_sp->FindFirstSymbolWithNameAndType(
-      ConstString("simple_function"), eSymbolTypeAny);
+      "simple_function", eSymbolTypeAny);
   ASSERT_NE(nullptr, sym);
 
   std::unique_ptr<UnwindPlan> plan_up = cfi.GetUnwindPlan(sym->GetAddress());

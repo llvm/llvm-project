@@ -9,10 +9,13 @@
 #include "mlir/IR/OperationSupport.h"
 #include "TestOpsPatterns.h"
 #include "mlir/IR/Builders.h"
+#include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/BuiltinTypes.h"
+#include "mlir/IR/OwningOpRef.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/Repeated.h"
 #include "llvm/Support/FormatVariadic.h"
+#include "llvm/Support/raw_ostream.h"
 #include "gtest/gtest.h"
 
 using namespace mlir;
@@ -600,4 +603,23 @@ TEST(RepeatedRangeTest, TypeRangeFromRepeatedValueViaValueRange) {
   useOp->destroy();
 }
 
+TEST(OperationPrintTest, NullOperand) {
+  // Regression test for https://github.com/llvm/llvm-project/issues/182747.
+  // Verify that printing (including alias collection) does not crash when an
+  // operation has a null operand.
+  MLIRContext context;
+  Builder builder(&context);
+  OwningOpRef<ModuleOp> module = ModuleOp::create(UnknownLoc::get(&context));
+  Operation *defOp = createOp(&context, /*operands=*/{}, builder.getI1Type());
+  Operation *op = createOp(&context, defOp->getResult(0));
+  module->getBody()->push_back(op);
+  defOp->dropAllUses();
+  defOp->destroy();
+
+  std::string output;
+  llvm::raw_string_ostream os(output);
+  module->print(os);
+  EXPECT_NE(output.find("\"foo.bar\"(<<NULL VALUE>>)"), std::string::npos);
+  EXPECT_NE(output.find("<<NULL TYPE>>"), std::string::npos);
+}
 } // namespace

@@ -4,6 +4,9 @@
 ; RUN: llc -mcpu=pwr8 -mtriple=powerpc64le-unknown-unknown -verify-machineinstrs \
 ; RUN:   -ppc-vsr-nums-as-vr -ppc-asm-full-reg-names < %s | FileCheck %s \
 ; RUN:   -check-prefix=CHECK-P8
+; RUN: llc -mcpu=ppc64 -mtriple=powerpc64-unknown-unknown -verify-machineinstrs \
+; RUN:   -ppc-vsr-nums-as-vr -ppc-asm-full-reg-names < %s | FileCheck %s \
+; RUN:   -check-prefix=CHECK-PPC64
 
 define void @qp_trunc(ptr nocapture readonly %a, ptr nocapture %res) {
 ; CHECK-LABEL: qp_trunc:
@@ -34,6 +37,29 @@ define void @qp_trunc(ptr nocapture readonly %a, ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qp_trunc:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    ld r5, 0(r3)
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    ld r4, 8(r3)
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    bl truncf128
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    std r4, 8(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = tail call fp128 @llvm.trunc.f128(fp128 %0)
@@ -71,6 +97,29 @@ define void @qp_rint(ptr nocapture readonly %a, ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qp_rint:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    ld r5, 0(r3)
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    ld r4, 8(r3)
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    bl rintf128
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    std r4, 8(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = tail call fp128 @llvm.rint.f128(fp128 %0)
@@ -108,6 +157,29 @@ define void @qp_nearbyint(ptr nocapture readonly %a, ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qp_nearbyint:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    ld r5, 0(r3)
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    ld r4, 8(r3)
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    bl nearbyintf128
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    std r4, 8(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = tail call fp128 @llvm.nearbyint.f128(fp128 %0)
@@ -145,6 +217,29 @@ define void @qp_round(ptr nocapture readonly %a, ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qp_round:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    ld r5, 0(r3)
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    ld r4, 8(r3)
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    bl roundf128
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    std r4, 8(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = tail call fp128 @llvm.round.f128(fp128 %0)
@@ -182,6 +277,29 @@ define void @qp_floor(ptr nocapture readonly %a, ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qp_floor:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    ld r5, 0(r3)
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    ld r4, 8(r3)
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    bl floorf128
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    std r4, 8(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = tail call fp128 @llvm.floor.f128(fp128 %0)
@@ -219,6 +337,29 @@ define void @qp_ceil(ptr nocapture readonly %a, ptr nocapture %res) {
 ; CHECK-P8-NEXT:    ld r30, -16(r1) # 8-byte Folded Reload
 ; CHECK-P8-NEXT:    mtlr r0
 ; CHECK-P8-NEXT:    blr
+;
+; CHECK-PPC64-LABEL: qp_ceil:
+; CHECK-PPC64:       # %bb.0: # %entry
+; CHECK-PPC64-NEXT:    mflr r0
+; CHECK-PPC64-NEXT:    stdu r1, -128(r1)
+; CHECK-PPC64-NEXT:    std r0, 144(r1)
+; CHECK-PPC64-NEXT:    .cfi_def_cfa_offset 128
+; CHECK-PPC64-NEXT:    .cfi_offset lr, 16
+; CHECK-PPC64-NEXT:    .cfi_offset r30, -16
+; CHECK-PPC64-NEXT:    ld r5, 0(r3)
+; CHECK-PPC64-NEXT:    std r30, 112(r1) # 8-byte Folded Spill
+; CHECK-PPC64-NEXT:    mr r30, r4
+; CHECK-PPC64-NEXT:    ld r4, 8(r3)
+; CHECK-PPC64-NEXT:    mr r3, r5
+; CHECK-PPC64-NEXT:    bl ceilf128
+; CHECK-PPC64-NEXT:    nop
+; CHECK-PPC64-NEXT:    std r3, 0(r30)
+; CHECK-PPC64-NEXT:    std r4, 8(r30)
+; CHECK-PPC64-NEXT:    ld r30, 112(r1) # 8-byte Folded Reload
+; CHECK-PPC64-NEXT:    addi r1, r1, 128
+; CHECK-PPC64-NEXT:    ld r0, 16(r1)
+; CHECK-PPC64-NEXT:    mtlr r0
+; CHECK-PPC64-NEXT:    blr
 entry:
   %0 = load fp128, ptr %a, align 16
   %1 = tail call fp128 @llvm.ceil.f128(fp128 %0)

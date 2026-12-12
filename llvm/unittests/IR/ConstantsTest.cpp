@@ -520,6 +520,28 @@ TEST(ConstantsTest, BuildConstantDataVectors) {
   }
 }
 
+TEST(ConstantsTest, ConstantDataFPElementAsInteger) {
+  LLVMContext Context;
+
+  for (Type *T : {Type::getHalfTy(Context), Type::getBFloatTy(Context),
+                  Type::getFloatTy(Context), Type::getDoubleTy(Context)}) {
+    Constant *Vals[] = {
+        ConstantFP::get(T, 1.5),
+        ConstantFP::getNaN(T, /*Negative=*/true, /*Payload=*/1)};
+    for (Constant *C : {ConstantVector::get(Vals),
+                        ConstantArray::get(ArrayType::get(T, 2), Vals)}) {
+      auto *CDS = cast<ConstantDataSequential>(C);
+      for (unsigned I = 0; I != 2; ++I) {
+        APInt Bits = cast<ConstantFP>(Vals[I])->getValueAPF().bitcastToAPInt();
+        EXPECT_EQ(CDS->getElementAsAPInt(I), Bits)
+            << " T = " << getNameOfType(C->getType());
+        EXPECT_EQ(CDS->getElementAsInteger(I), Bits.getZExtValue())
+            << " T = " << getNameOfType(C->getType());
+      }
+    }
+  }
+}
+
 TEST(ConstantsTest, BitcastToGEP) {
   LLVMContext Context;
   std::unique_ptr<Module> M(new Module("MyModule", Context));

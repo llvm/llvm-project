@@ -1390,6 +1390,104 @@ entry:
   ret i1 %4
 }
 
+define i1 @slt_2x64(i64 %x0, i64 %x1, i64 %y0, i64 %y1) nounwind {
+; X64-LABEL: slt_2x64:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpq %rdx, %rdi
+; X64-NEXT:    sbbq %rcx, %rsi
+; X64-NEXT:    setl %al
+; X64-NEXT:    retq
+;
+; X86-LABEL: slt_2x64:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebx
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    movl 40(%esp), %eax
+; X86-NEXT:    movl 44(%esp), %ecx
+; X86-NEXT:    movl 24(%esp), %edx
+; X86-NEXT:    movl 28(%esp), %esi
+; X86-NEXT:    movl 16(%esp), %edi
+; X86-NEXT:    movl 20(%esp), %ebx
+; X86-NEXT:    cmpl 32(%esp), %edi
+; X86-NEXT:    sbbl 36(%esp), %ebx
+; X86-NEXT:    setb %bl
+; X86-NEXT:    cmpl %eax, %edx
+; X86-NEXT:    movl %esi, %edi
+; X86-NEXT:    sbbl %ecx, %edi
+; X86-NEXT:    setl %bh
+; X86-NEXT:    xorl %ecx, %esi
+; X86-NEXT:    xorl %eax, %edx
+; X86-NEXT:    orl %esi, %edx
+; X86-NEXT:    sete %al
+; X86-NEXT:    andb %bl, %al
+; X86-NEXT:    orb %bh, %al
+; X86-NEXT:    popl %esi
+; X86-NEXT:    popl %edi
+; X86-NEXT:    popl %ebx
+; X86-NEXT:    retl
+  %b0 = icmp ult i64 %x0, %y0
+  %b1 = icmp slt i64 %x1, %y1
+  %e1 = icmp eq i64 %x1, %y1
+  %bp = and i1 %b0, %e1
+  %br = or i1 %b1, %bp
+  ret i1 %br
+}
+
+; Return the high-word comparison separately to keep it live.
+define { i1, i1 } @slt_2x64_multiuse(i64 %xlo, i64 %xhi, i64 %ylo, i64 %yhi) nounwind {
+; X64-LABEL: slt_2x64_multiuse:
+; X64:       # %bb.0:
+; X64-NEXT:    cmpq %rcx, %rsi
+; X64-NEXT:    setl %cl
+; X64-NEXT:    sete %sil
+; X64-NEXT:    cmpq %rdx, %rdi
+; X64-NEXT:    setb %al
+; X64-NEXT:    andb %sil, %al
+; X64-NEXT:    orb %cl, %al
+; X64-NEXT:    movl %ecx, %edx
+; X64-NEXT:    retq
+;
+; X86-LABEL: slt_2x64_multiuse:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebp
+; X86-NEXT:    pushl %ebx
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    movl 20(%esp), %eax
+; X86-NEXT:    movl 24(%esp), %ecx
+; X86-NEXT:    movl 44(%esp), %esi
+; X86-NEXT:    movl 48(%esp), %edi
+; X86-NEXT:    movl 28(%esp), %ebx
+; X86-NEXT:    movl 32(%esp), %ebp
+; X86-NEXT:    cmpl %esi, %ebx
+; X86-NEXT:    movl %ebp, %edx
+; X86-NEXT:    sbbl %edi, %edx
+; X86-NEXT:    setl %dl
+; X86-NEXT:    xorl %edi, %ebp
+; X86-NEXT:    xorl %esi, %ebx
+; X86-NEXT:    orl %ebp, %ebx
+; X86-NEXT:    sete %dh
+; X86-NEXT:    cmpl 36(%esp), %eax
+; X86-NEXT:    sbbl 40(%esp), %ecx
+; X86-NEXT:    setb %al
+; X86-NEXT:    andb %dh, %al
+; X86-NEXT:    orb %dl, %al
+; X86-NEXT:    popl %esi
+; X86-NEXT:    popl %edi
+; X86-NEXT:    popl %ebx
+; X86-NEXT:    popl %ebp
+; X86-NEXT:    retl
+  %hi_lt = icmp slt i64 %xhi, %yhi
+  %hi_eq = icmp eq i64 %xhi, %yhi
+  %lo_lt = icmp ult i64 %xlo, %ylo
+  %tie = and i1 %hi_eq, %lo_lt
+  %lt = or i1 %hi_lt, %tie
+  %result0 = insertvalue { i1, i1 } poison, i1 %lt, 0
+  %result1 = insertvalue { i1, i1 } %result0, i1 %hi_lt, 1
+  ret { i1, i1 } %result1
+}
+
 ; unsigned less than of 2x64 and i64 integers
 ; The IR comes from C source that uses __builtin_subcl but also the naive version (x0 < y) & (x1 == 0).
 ; https://godbolt.org/z/W1qqvqGbr
@@ -1697,4 +1795,67 @@ define i8 @subcarry_carry_in_known_bool(i64 %a, i64 %b, i8 %c) nounwind {
   %and = and i8 %eqz, %cin
   %or = or i8 %ultz, %and
   ret i8 %or
+}
+
+; The nnan equality comparison lowers to SETEQ, so these floating-point
+; comparisons can match the subtract-with-borrow pattern.
+; PR249846
+define i1 @no_subcarry_soft_float(float %a, float %b, i1 %carry) nounwind "use-soft-float"="true" {
+; X64-LABEL: no_subcarry_soft_float:
+; X64:       # %bb.0:
+; X64-NEXT:    pushq %rbp
+; X64-NEXT:    pushq %r15
+; X64-NEXT:    pushq %r14
+; X64-NEXT:    pushq %rbx
+; X64-NEXT:    pushq %rax
+; X64-NEXT:    movl %edx, %ebx
+; X64-NEXT:    movl %esi, %ebp
+; X64-NEXT:    movl %edi, %r14d
+; X64-NEXT:    callq __gesf2@PLT
+; X64-NEXT:    testl %eax, %eax
+; X64-NEXT:    sets %r15b
+; X64-NEXT:    movl %r14d, %edi
+; X64-NEXT:    movl %ebp, %esi
+; X64-NEXT:    callq __eqsf2@PLT
+; X64-NEXT:    testl %eax, %eax
+; X64-NEXT:    sete %al
+; X64-NEXT:    andb %bl, %al
+; X64-NEXT:    orb %r15b, %al
+; X64-NEXT:    addq $8, %rsp
+; X64-NEXT:    popq %rbx
+; X64-NEXT:    popq %r14
+; X64-NEXT:    popq %r15
+; X64-NEXT:    popq %rbp
+; X64-NEXT:    retq
+;
+; X86-LABEL: no_subcarry_soft_float:
+; X86:       # %bb.0:
+; X86-NEXT:    pushl %ebx
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    movl 16(%esp), %esi
+; X86-NEXT:    movl 20(%esp), %edi
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    calll __gesf2
+; X86-NEXT:    addl $8, %esp
+; X86-NEXT:    testl %eax, %eax
+; X86-NEXT:    sets %bl
+; X86-NEXT:    pushl %edi
+; X86-NEXT:    pushl %esi
+; X86-NEXT:    calll __eqsf2
+; X86-NEXT:    addl $8, %esp
+; X86-NEXT:    testl %eax, %eax
+; X86-NEXT:    sete %al
+; X86-NEXT:    andb 24(%esp), %al
+; X86-NEXT:    orb %bl, %al
+; X86-NEXT:    popl %esi
+; X86-NEXT:    popl %edi
+; X86-NEXT:    popl %ebx
+; X86-NEXT:    retl
+  %ult = fcmp ult float %a, %b
+  %eq = fcmp nnan oeq float %a, %b
+  %tie = and i1 %eq, %carry
+  %res = or i1 %ult, %tie
+  ret i1 %res
 }

@@ -463,8 +463,8 @@ LangAS SPIRVTargetCodeGenInfo::getSRetAddrSpace(const CXXRecordDecl *RD) const {
 
 void SPIRVTargetCodeGenInfo::setCUDAKernelCallingConvention(
     const FunctionType *&FT) const {
-  // Convert HIP kernels to SPIR-V kernels.
-  if (getABIInfo().getContext().getLangOpts().HIP) {
+  // Convert CUDA and HIP kernels to SPIR-V kernels (HIP implies CUDA).
+  if (getABIInfo().getContext().getLangOpts().CUDA) {
     FT = getABIInfo().getContext().adjustFunctionType(
         FT, FT->getExtInfo().withCallingConv(CC_DeviceKernel));
     return;
@@ -538,15 +538,7 @@ void SPIRVTargetCodeGenInfo::setTargetAttributes(
   if (!FD->hasAttr<CUDAGlobalAttr>())
     return;
 
-  unsigned N = M.getLangOpts().GPUMaxThreadsPerBlock;
-  if (auto FlatWGS = FD->getAttr<AMDGPUFlatWorkGroupSizeAttr>()) {
-    N = FlatWGS->getMax()->EvaluateKnownConstInt(M.getContext()).getExtValue();
-  } else if (auto LB = FD->getAttr<CUDALaunchBoundsAttr>()) {
-    if (uint64_t MaxThreads = LB->getMaxThreads()
-                                  ->EvaluateKnownConstInt(M.getContext())
-                                  .getExtValue())
-      N = MaxThreads;
-  }
+  unsigned N = CodeGenUtils::getAMDGCNSPIRVMaxWorkGroupSize(FD);
 
   // We encode the maximum flat WG size in the first component of the 3D
   // max_work_group_size attribute, which will get reverse translated into the

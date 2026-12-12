@@ -11,7 +11,12 @@
 
 include "mlir/Pass/PassBase.td"
 
-def DuplicateFunctionEliminationPass : Pass<"duplicate-function-elimination",
+class FuncPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::func";
+}
+
+def DuplicateFunctionEliminationPass : FuncPass<"duplicate-function-elimination",
     "ModuleOp"> {
   let summary = "Deduplicate functions";
   let description = [{

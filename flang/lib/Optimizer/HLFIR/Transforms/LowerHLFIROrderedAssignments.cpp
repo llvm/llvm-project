@@ -34,10 +34,8 @@
 #include "llvm/Support/Debug.h"
 #include <unordered_set>
 
-namespace hlfir {
 #define GEN_PASS_DEF_LOWERHLFIRORDEREDASSIGNMENTS
 #include "flang/Optimizer/HLFIR/Passes.h.inc"
-} // namespace hlfir
 
 #define DEBUG_TYPE "flang-ordered-assignment"
 

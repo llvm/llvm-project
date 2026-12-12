@@ -663,3 +663,23 @@ body:             |
     PseudoRET implicit $v8m8
 
 ...
+---
+name:            splatvector_nxv2f64
+legalized:       false
+tracksRegLiveness: true
+body:             |
+  bb.1:
+    liveins: $f10_d
+    ; CHECK-LABEL: name: splatvector_nxv2f64
+    ; CHECK: liveins: $f10_d
+    ; CHECK-NEXT: {{  $}}
+    ; CHECK-NEXT: [[COPY:%[0-9]+]]:_(f64) = COPY $f10_d
+    ; CHECK-NEXT: [[SPLAT_VECTOR:%[0-9]+]]:_(<vscale x 2 x f64>) = G_SPLAT_VECTOR [[COPY]](f64)
+    ; CHECK-NEXT: $v8m2 = COPY [[SPLAT_VECTOR]](<vscale x 2 x f64>)
+    ; CHECK-NEXT: PseudoRET implicit $v8m2
+    %0:_(f64) = COPY $f10_d
+    %1:_(<vscale x 2 x f64>) = G_SPLAT_VECTOR %0(f64)
+    $v8m2 = COPY %1(<vscale x 2 x f64>)
+    PseudoRET implicit $v8m2
+
+...

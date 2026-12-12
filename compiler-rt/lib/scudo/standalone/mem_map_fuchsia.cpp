@@ -251,6 +251,15 @@ bool ReservedMemoryFuchsia::createImpl(UNUSED uptr Addr, uptr Size,
   return true;
 }
 
+// Not supported by default
+bool ReservedMemoryFuchsia::createAlignedImpl(UNUSED uptr Addr,
+                                              UNUSED uptr Size,
+                                              UNUSED uptr Alignment,
+                                              UNUSED const char *Name,
+                                              UNUSED uptr Flags) {
+  return false;
+}
+
 void ReservedMemoryFuchsia::releaseImpl() {
   zx_status_t Status = _zx_vmar_unmap(_zx_vmar_root_self(), Base, Capacity);
   CHECK_EQ(Status, ZX_OK);

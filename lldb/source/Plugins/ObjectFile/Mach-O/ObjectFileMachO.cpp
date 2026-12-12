@@ -4318,8 +4318,8 @@ lldb_private::Address ObjectFileMachO::GetEntryPointAddress() {
       if (module_sp) {
         SymbolContextList contexts;
         SymbolContext context;
-        module_sp->FindSymbolsWithNameAndType(ConstString("start"),
-                                              eSymbolTypeCode, contexts);
+        module_sp->FindSymbolsWithNameAndType("start", eSymbolTypeCode,
+                                              contexts);
         if (contexts.GetSize()) {
           if (contexts.GetContextAtIndex(0, context))
             m_entry_point_address = context.symbol->GetAddress();

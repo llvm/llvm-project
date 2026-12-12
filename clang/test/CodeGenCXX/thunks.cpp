@@ -40,7 +40,7 @@ struct C : A, B {
 //
 // WIN64-LABEL: define dso_local void @"?f@C@Test1@@UEAAXXZ"(
 // WIN64-LABEL: define linkonce_odr dso_local void @"?f@C@Test1@@W7EAAXXZ"(
-// WIN64: getelementptr i8, ptr {{.*}}, i32 -8
+// WIN64: getelementptr i8, ptr {{.*}}, i64 -8
 // WIN64: ret void
 void C::f() { }
 
@@ -334,7 +334,7 @@ namespace Test11 {
   //
   // Match the vbtable return adjustment.
   // WIN64: load ptr, ptr %{{[^,]*}}, align 8
-  // WIN64: getelementptr inbounds i32, ptr %{{[^,]*}}, i32 1
+  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i64 4
   // WIN64: load i32, ptr %{{[^,]*}}, align 4
 }
 
@@ -377,11 +377,11 @@ namespace Test12 {
   // This thunk needs return adjustment, clone.
   // WIN64-LABEL: define weak_odr dso_local {{.*}} @"?f@C@Test12@@W7EAAPEAUB@2@HZZ"(
   // WIN64: call noundef ptr @"?makeC@Test12@@YAPEAUC@1@XZ"()
-  // WIN64: getelementptr inbounds i8, ptr %{{.*}}, i32 8
+  // WIN64: getelementptr inbounds i8, ptr %{{.*}}, i64 8
   //
   // Musttail call back to the A implementation after this adjustment from B to A.
   // WIN64-LABEL: define linkonce_odr dso_local noundef ptr @"?f@C@Test12@@W7EAAPEAU12@HZZ"(
-  // WIN64: getelementptr i8, ptr %{{[^,]*}}, i32 -8
+  // WIN64: getelementptr i8, ptr %{{[^,]*}}, i64 -8
   // WIN64: musttail call {{.*}} @"?f@C@Test12@@UEAAPEAU12@HZZ"(
   C c;
 }
@@ -419,9 +419,9 @@ namespace Test13 {
   // WIN64: call {{.*}} @"?foo1@D@Test13@@UEAAAEAU12@XZ"(ptr {{.*}})
   //    Virtual + nonvirtual return adjustment.
   // WIN64: load ptr, ptr %{{[^,]*}}, align 8
-  // WIN64: getelementptr inbounds i32, ptr %{{[^,]*}}, i32 1
+  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i64 4
   // WIN64: load i32, ptr %{{[^,]*}}, align 4
-  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i32 %{{[^,]*}}
+  // WIN64: getelementptr inbounds i8, ptr %{{[^,]*}}, i64 %{{[^,]*}}
 }
 
 namespace Test14 {

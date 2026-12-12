@@ -77,47 +77,47 @@ define void @fcvt_v16bf16_v16f32(ptr %a, ptr %b) {
 ; VBITS_GE_256-NEXT:    ldr h2, [x0, #10]
 ; VBITS_GE_256-NEXT:    ldr h3, [x0, #8]
 ; VBITS_GE_256-NEXT:    mov x8, #8 // =0x8
-; VBITS_GE_256-NEXT:    shll v4.4s, v0.4h, #16
-; VBITS_GE_256-NEXT:    shll v1.4s, v1.4h, #16
+; VBITS_GE_256-NEXT:    shll v0.4s, v0.4h, #16
+; VBITS_GE_256-NEXT:    shll v5.4s, v1.4h, #16
 ; VBITS_GE_256-NEXT:    ldr h6, [x0, #28]
-; VBITS_GE_256-NEXT:    shll v5.4s, v2.4h, #16
+; VBITS_GE_256-NEXT:    shll v1.4s, v2.4h, #16
 ; VBITS_GE_256-NEXT:    shll v3.4s, v3.4h, #16
 ; VBITS_GE_256-NEXT:    ldr h7, [x0, #12]
 ; VBITS_GE_256-NEXT:    ldr h16, [x0, #2]
-; VBITS_GE_256-NEXT:    mov v1.s[1], v4.s[0]
-; VBITS_GE_256-NEXT:    shll v4.4s, v6.4h, #16
+; VBITS_GE_256-NEXT:    mov v5.s[1], v0.s[0]
+; VBITS_GE_256-NEXT:    shll v0.4s, v6.4h, #16
 ; VBITS_GE_256-NEXT:    ldr h6, [x0, #30]
-; VBITS_GE_256-NEXT:    mov v3.s[1], v5.s[0]
-; VBITS_GE_256-NEXT:    shll v5.4s, v7.4h, #16
+; VBITS_GE_256-NEXT:    mov v3.s[1], v1.s[0]
+; VBITS_GE_256-NEXT:    shll v1.4s, v7.4h, #16
 ; VBITS_GE_256-NEXT:    ldr h7, [x0, #14]
-; VBITS_GE_256-NEXT:    mov v1.s[2], v4.s[0]
-; VBITS_GE_256-NEXT:    shll v4.4s, v6.4h, #16
+; VBITS_GE_256-NEXT:    mov v5.s[2], v0.s[0]
+; VBITS_GE_256-NEXT:    shll v0.4s, v6.4h, #16
 ; VBITS_GE_256-NEXT:    ldr h6, [x0, #18]
-; VBITS_GE_256-NEXT:    mov v3.s[2], v5.s[0]
-; VBITS_GE_256-NEXT:    shll v5.4s, v7.4h, #16
+; VBITS_GE_256-NEXT:    mov v3.s[2], v1.s[0]
+; VBITS_GE_256-NEXT:    shll v1.4s, v7.4h, #16
 ; VBITS_GE_256-NEXT:    ldr h7, [x0, #16]
-; VBITS_GE_256-NEXT:    mov v1.s[3], v4.s[0]
-; VBITS_GE_256-NEXT:    ldr h4, [x0]
-; VBITS_GE_256-NEXT:    mov v3.s[3], v5.s[0]
-; VBITS_GE_256-NEXT:    shll v0.4s, v7.4h, #16
-; VBITS_GE_256-NEXT:    shll v5.4s, v6.4h, #16
+; VBITS_GE_256-NEXT:    mov v5.s[3], v0.s[0]
+; VBITS_GE_256-NEXT:    ldr h0, [x0]
+; VBITS_GE_256-NEXT:    mov v3.s[3], v1.s[0]
+; VBITS_GE_256-NEXT:    shll v4.4s, v7.4h, #16
+; VBITS_GE_256-NEXT:    shll v1.4s, v6.4h, #16
 ; VBITS_GE_256-NEXT:    shll v6.4s, v16.4h, #16
-; VBITS_GE_256-NEXT:    shll v2.4s, v4.4h, #16
-; VBITS_GE_256-NEXT:    ldr h4, [x0, #20]
-; VBITS_GE_256-NEXT:    mov v0.s[1], v5.s[0]
-; VBITS_GE_256-NEXT:    ldr h5, [x0, #4]
-; VBITS_GE_256-NEXT:    shll v4.4s, v4.4h, #16
+; VBITS_GE_256-NEXT:    shll v2.4s, v0.4h, #16
+; VBITS_GE_256-NEXT:    ldr h0, [x0, #20]
+; VBITS_GE_256-NEXT:    mov v4.s[1], v1.s[0]
+; VBITS_GE_256-NEXT:    ldr h1, [x0, #4]
+; VBITS_GE_256-NEXT:    shll v0.4s, v0.4h, #16
 ; VBITS_GE_256-NEXT:    mov v2.s[1], v6.s[0]
 ; VBITS_GE_256-NEXT:    ldr h6, [x0, #22]
-; VBITS_GE_256-NEXT:    shll v5.4s, v5.4h, #16
-; VBITS_GE_256-NEXT:    mov v0.s[2], v4.s[0]
-; VBITS_GE_256-NEXT:    ldr h4, [x0, #6]
-; VBITS_GE_256-NEXT:    mov v2.s[2], v5.s[0]
-; VBITS_GE_256-NEXT:    shll v5.4s, v6.4h, #16
-; VBITS_GE_256-NEXT:    shll v4.4s, v4.4h, #16
-; VBITS_GE_256-NEXT:    mov v0.s[3], v5.s[0]
-; VBITS_GE_256-NEXT:    mov v2.s[3], v4.s[0]
-; VBITS_GE_256-NEXT:    splice z0.s, p0, { z0.s, z1.s }
+; VBITS_GE_256-NEXT:    shll v1.4s, v1.4h, #16
+; VBITS_GE_256-NEXT:    mov v4.s[2], v0.s[0]
+; VBITS_GE_256-NEXT:    ldr h0, [x0, #6]
+; VBITS_GE_256-NEXT:    mov v2.s[2], v1.s[0]
+; VBITS_GE_256-NEXT:    shll v1.4s, v6.4h, #16
+; VBITS_GE_256-NEXT:    shll v0.4s, v0.4h, #16
+; VBITS_GE_256-NEXT:    mov v4.s[3], v1.s[0]
+; VBITS_GE_256-NEXT:    mov v2.s[3], v0.s[0]
+; VBITS_GE_256-NEXT:    splice z0.s, p0, { z4.s, z5.s }
 ; VBITS_GE_256-NEXT:    splice z1.s, p0, { z2.s, z3.s }
 ; VBITS_GE_256-NEXT:    ptrue p0.s, vl8
 ; VBITS_GE_256-NEXT:    st1w { z0.s }, p0, [x1, x8, lsl #2]
@@ -129,52 +129,52 @@ define void @fcvt_v16bf16_v16f32(ptr %a, ptr %b) {
 ; VBITS_GE_512-NEXT:    ldr h0, [x0, #26]
 ; VBITS_GE_512-NEXT:    ldr h1, [x0, #24]
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl4
-; VBITS_GE_512-NEXT:    ldr h4, [x0, #10]
-; VBITS_GE_512-NEXT:    ldr h5, [x0, #8]
+; VBITS_GE_512-NEXT:    ldr h2, [x0, #10]
+; VBITS_GE_512-NEXT:    ldr h3, [x0, #8]
+; VBITS_GE_512-NEXT:    ldr h6, [x0, #28]
+; VBITS_GE_512-NEXT:    shll v0.4s, v0.4h, #16
+; VBITS_GE_512-NEXT:    shll v5.4s, v1.4h, #16
 ; VBITS_GE_512-NEXT:    ldr h7, [x0, #16]
-; VBITS_GE_512-NEXT:    shll v6.4s, v0.4h, #16
-; VBITS_GE_512-NEXT:    shll v3.4s, v1.4h, #16
+; VBITS_GE_512-NEXT:    shll v1.4s, v2.4h, #16
+; VBITS_GE_512-NEXT:    shll v3.4s, v3.4h, #16
+; VBITS_GE_512-NEXT:    shll v6.4s, v6.4h, #16
 ; VBITS_GE_512-NEXT:    ldr h16, [x0]
-; VBITS_GE_512-NEXT:    shll v4.4s, v4.4h, #16
-; VBITS_GE_512-NEXT:    shll v1.4s, v5.4h, #16
-; VBITS_GE_512-NEXT:    ldr h5, [x0, #28]
-; VBITS_GE_512-NEXT:    mov v3.s[1], v6.s[0]
-; VBITS_GE_512-NEXT:    ldr h6, [x0, #12]
-; VBITS_GE_512-NEXT:    shll v5.4s, v5.4h, #16
-; VBITS_GE_512-NEXT:    mov v1.s[1], v4.s[0]
-; VBITS_GE_512-NEXT:    shll v4.4s, v6.4h, #16
-; VBITS_GE_512-NEXT:    ldr h6, [x0, #30]
-; VBITS_GE_512-NEXT:    mov v3.s[2], v5.s[0]
-; VBITS_GE_512-NEXT:    ldr h5, [x0, #14]
-; VBITS_GE_512-NEXT:    shll v6.4s, v6.4h, #16
-; VBITS_GE_512-NEXT:    mov v1.s[2], v4.s[0]
-; VBITS_GE_512-NEXT:    shll v4.4s, v5.4h, #16
-; VBITS_GE_512-NEXT:    ldr h5, [x0, #18]
-; VBITS_GE_512-NEXT:    mov v3.s[3], v6.s[0]
-; VBITS_GE_512-NEXT:    ldr h6, [x0, #2]
-; VBITS_GE_512-NEXT:    shll v2.4s, v7.4h, #16
-; VBITS_GE_512-NEXT:    mov v1.s[3], v4.s[0]
-; VBITS_GE_512-NEXT:    shll v4.4s, v5.4h, #16
-; VBITS_GE_512-NEXT:    shll v5.4s, v6.4h, #16
-; VBITS_GE_512-NEXT:    shll v0.4s, v16.4h, #16
+; VBITS_GE_512-NEXT:    mov v5.s[1], v0.s[0]
+; VBITS_GE_512-NEXT:    ldr h0, [x0, #12]
+; VBITS_GE_512-NEXT:    mov v3.s[1], v1.s[0]
+; VBITS_GE_512-NEXT:    ldr h1, [x0, #30]
+; VBITS_GE_512-NEXT:    shll v0.4s, v0.4h, #16
+; VBITS_GE_512-NEXT:    shll v1.4s, v1.4h, #16
+; VBITS_GE_512-NEXT:    mov v5.s[2], v6.s[0]
+; VBITS_GE_512-NEXT:    ldr h6, [x0, #14]
+; VBITS_GE_512-NEXT:    mov v3.s[2], v0.s[0]
+; VBITS_GE_512-NEXT:    shll v0.4s, v6.4h, #16
+; VBITS_GE_512-NEXT:    ldr h6, [x0, #18]
+; VBITS_GE_512-NEXT:    mov v5.s[3], v1.s[0]
+; VBITS_GE_512-NEXT:    ldr h1, [x0, #2]
+; VBITS_GE_512-NEXT:    shll v4.4s, v7.4h, #16
+; VBITS_GE_512-NEXT:    mov v3.s[3], v0.s[0]
+; VBITS_GE_512-NEXT:    shll v0.4s, v6.4h, #16
+; VBITS_GE_512-NEXT:    shll v1.4s, v1.4h, #16
+; VBITS_GE_512-NEXT:    shll v2.4s, v16.4h, #16
 ; VBITS_GE_512-NEXT:    ldr h6, [x0, #20]
-; VBITS_GE_512-NEXT:    mov v2.s[1], v4.s[0]
-; VBITS_GE_512-NEXT:    ldr h4, [x0, #4]
+; VBITS_GE_512-NEXT:    mov v4.s[1], v0.s[0]
+; VBITS_GE_512-NEXT:    ldr h0, [x0, #4]
 ; VBITS_GE_512-NEXT:    shll v6.4s, v6.4h, #16
-; VBITS_GE_512-NEXT:    mov v0.s[1], v5.s[0]
-; VBITS_GE_512-NEXT:    ldr h5, [x0, #22]
-; VBITS_GE_512-NEXT:    shll v4.4s, v4.4h, #16
-; VBITS_GE_512-NEXT:    mov v2.s[2], v6.s[0]
+; VBITS_GE_512-NEXT:    mov v2.s[1], v1.s[0]
+; VBITS_GE_512-NEXT:    ldr h1, [x0, #22]
+; VBITS_GE_512-NEXT:    shll v0.4s, v0.4h, #16
+; VBITS_GE_512-NEXT:    mov v4.s[2], v6.s[0]
 ; VBITS_GE_512-NEXT:    ldr h6, [x0, #6]
-; VBITS_GE_512-NEXT:    mov v0.s[2], v4.s[0]
-; VBITS_GE_512-NEXT:    shll v4.4s, v5.4h, #16
-; VBITS_GE_512-NEXT:    shll v5.4s, v6.4h, #16
-; VBITS_GE_512-NEXT:    mov v2.s[3], v4.s[0]
-; VBITS_GE_512-NEXT:    mov v0.s[3], v5.s[0]
-; VBITS_GE_512-NEXT:    splice z3.s, p0, { z2.s, z3.s }
-; VBITS_GE_512-NEXT:    splice z2.s, p0, { z0.s, z1.s }
-; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_512-NEXT:    mov v2.s[2], v0.s[0]
+; VBITS_GE_512-NEXT:    shll v0.4s, v1.4h, #16
+; VBITS_GE_512-NEXT:    shll v1.4s, v6.4h, #16
+; VBITS_GE_512-NEXT:    mov v4.s[3], v0.s[0]
+; VBITS_GE_512-NEXT:    mov v2.s[3], v1.s[0]
+; VBITS_GE_512-NEXT:    splice z1.s, p0, { z4.s, z5.s }
 ; VBITS_GE_512-NEXT:    splice z0.s, p0, { z2.s, z3.s }
+; VBITS_GE_512-NEXT:    ptrue p0.s, vl8
+; VBITS_GE_512-NEXT:    splice z0.s, p0, { z0.s, z1.s }
 ; VBITS_GE_512-NEXT:    ptrue p0.s, vl16
 ; VBITS_GE_512-NEXT:    st1w { z0.s }, p0, [x1]
 ; VBITS_GE_512-NEXT:    ret
@@ -211,25 +211,25 @@ define void @fcvt_v32bf16_v32f32(ptr %a, ptr %b) vscale_range(8,0) {
 ; CHECK-NEXT:    ldr h5, [x0, #24]
 ; CHECK-NEXT:    shll v7.4s, v2.4h, #16
 ; CHECK-NEXT:    shll v3.4s, v3.4h, #16
-; CHECK-NEXT:    ldr h17, [x0, #60]
+; CHECK-NEXT:    ldr h16, [x0, #60]
 ; CHECK-NEXT:    ldr h18, [x0, #44]
 ; CHECK-NEXT:    shll v19.4s, v4.4h, #16
 ; CHECK-NEXT:    shll v5.4s, v5.4h, #16
 ; CHECK-NEXT:    mov v1.s[1], v6.s[0]
 ; CHECK-NEXT:    ldr h6, [x0, #28]
-; CHECK-NEXT:    shll v17.4s, v17.4h, #16
+; CHECK-NEXT:    shll v16.4s, v16.4h, #16
 ; CHECK-NEXT:    mov v3.s[1], v7.s[0]
 ; CHECK-NEXT:    ldr h7, [x0, #10]
 ; CHECK-NEXT:    ldr h20, [x0, #8]
 ; CHECK-NEXT:    shll v18.4s, v18.4h, #16
-; CHECK-NEXT:    ldr h16, [x0, #62]
+; CHECK-NEXT:    ldr h17, [x0, #62]
 ; CHECK-NEXT:    shll v22.4s, v6.4h, #16
 ; CHECK-NEXT:    mov v5.s[1], v19.s[0]
 ; CHECK-NEXT:    shll v19.4s, v7.4h, #16
 ; CHECK-NEXT:    shll v7.4s, v20.4h, #16
-; CHECK-NEXT:    mov v1.s[2], v17.s[0]
+; CHECK-NEXT:    mov v1.s[2], v16.s[0]
 ; CHECK-NEXT:    ldr h21, [x0, #46]
-; CHECK-NEXT:    shll v16.4s, v16.4h, #16
+; CHECK-NEXT:    shll v16.4s, v17.4h, #16
 ; CHECK-NEXT:    mov v3.s[2], v18.s[0]
 ; CHECK-NEXT:    ldr h18, [x0, #12]
 ; CHECK-NEXT:    ldr h17, [x0, #50]
@@ -313,137 +313,137 @@ define void @fcvt_v64bf16_v64f32(ptr %a, ptr %b) vscale_range(16,0) {
 ; CHECK-NEXT:    ldr h0, [x0, #122]
 ; CHECK-NEXT:    ldr h1, [x0, #120]
 ; CHECK-NEXT:    ptrue p0.s, vl4
-; CHECK-NEXT:    ldr h3, [x0, #124]
-; CHECK-NEXT:    ldr h2, [x0, #106]
+; CHECK-NEXT:    ldr h2, [x0, #124]
+; CHECK-NEXT:    ldr h4, [x0, #106]
 ; CHECK-NEXT:    ptrue p1.s, vl8
-; CHECK-NEXT:    shll v4.4s, v0.4h, #16
+; CHECK-NEXT:    shll v3.4s, v0.4h, #16
 ; CHECK-NEXT:    shll v1.4s, v1.4h, #16
 ; CHECK-NEXT:    ldr h5, [x0, #104]
-; CHECK-NEXT:    ldr h21, [x0, #88]
-; CHECK-NEXT:    shll v25.4s, v3.4h, #16
-; CHECK-NEXT:    shll v26.4s, v2.4h, #16
-; CHECK-NEXT:    shll v3.4s, v5.4h, #16
-; CHECK-NEXT:    ldr h23, [x0, #108]
+; CHECK-NEXT:    ldr h24, [x0, #90]
+; CHECK-NEXT:    ldr h25, [x0, #88]
+; CHECK-NEXT:    shll v21.4s, v2.4h, #16
+; CHECK-NEXT:    shll v26.4s, v4.4h, #16
+; CHECK-NEXT:    ldr h17, [x0, #116]
 ; CHECK-NEXT:    ldr h27, [x0, #92]
-; CHECK-NEXT:    mov v1.s[1], v4.s[0]
-; CHECK-NEXT:    ldr h4, [x0, #90]
-; CHECK-NEXT:    ldr h7, [x0, #126]
-; CHECK-NEXT:    shll v30.4s, v23.4h, #16
-; CHECK-NEXT:    shll v27.4s, v27.4h, #16
-; CHECK-NEXT:    ldr h6, [x0, #116]
-; CHECK-NEXT:    shll v28.4s, v4.4h, #16
-; CHECK-NEXT:    shll v5.4s, v21.4h, #16
-; CHECK-NEXT:    mov v3.s[1], v26.s[0]
-; CHECK-NEXT:    shll v29.4s, v7.4h, #16
-; CHECK-NEXT:    ldr h7, [x0, #74]
-; CHECK-NEXT:    ldr h24, [x0, #110]
-; CHECK-NEXT:    mov v1.s[2], v25.s[0]
-; CHECK-NEXT:    ldr h22, [x0, #94]
-; CHECK-NEXT:    ldr h17, [x0, #112]
-; CHECK-NEXT:    mov v5.s[1], v28.s[0]
-; CHECK-NEXT:    ldr h28, [x0, #72]
-; CHECK-NEXT:    ldr h16, [x0, #98]
-; CHECK-NEXT:    shll v23.4s, v6.4h, #16
-; CHECK-NEXT:    shll v26.4s, v7.4h, #16
-; CHECK-NEXT:    mov v3.s[2], v30.s[0]
-; CHECK-NEXT:    shll v7.4s, v28.4h, #16
-; CHECK-NEXT:    ldr h20, [x0, #114]
+; CHECK-NEXT:    mov v1.s[1], v3.s[0]
+; CHECK-NEXT:    shll v3.4s, v5.4h, #16
 ; CHECK-NEXT:    shll v24.4s, v24.4h, #16
-; CHECK-NEXT:    mov v1.s[3], v29.s[0]
-; CHECK-NEXT:    shll v22.4s, v22.4h, #16
-; CHECK-NEXT:    ldr h28, [x0, #76]
-; CHECK-NEXT:    mov v5.s[2], v27.s[0]
-; CHECK-NEXT:    shll v0.4s, v17.4h, #16
-; CHECK-NEXT:    ldr h17, [x0, #58]
-; CHECK-NEXT:    shll v27.4s, v16.4h, #16
-; CHECK-NEXT:    ldr h16, [x0, #56]
-; CHECK-NEXT:    ldr h19, [x0, #96]
+; CHECK-NEXT:    shll v5.4s, v25.4h, #16
+; CHECK-NEXT:    ldr h6, [x0, #126]
+; CHECK-NEXT:    ldr h7, [x0, #114]
+; CHECK-NEXT:    ldr h19, [x0, #108]
+; CHECK-NEXT:    ldr h25, [x0, #94]
+; CHECK-NEXT:    ldr h20, [x0, #110]
+; CHECK-NEXT:    mov v3.s[1], v26.s[0]
+; CHECK-NEXT:    shll v28.4s, v6.4h, #16
+; CHECK-NEXT:    shll v29.4s, v7.4h, #16
+; CHECK-NEXT:    mov v5.s[1], v24.s[0]
+; CHECK-NEXT:    mov v1.s[2], v21.s[0]
+; CHECK-NEXT:    shll v21.4s, v17.4h, #16
+; CHECK-NEXT:    shll v17.4s, v27.4h, #16
+; CHECK-NEXT:    ldr h6, [x0, #74]
+; CHECK-NEXT:    shll v19.4s, v19.4h, #16
+; CHECK-NEXT:    ldr h7, [x0, #72]
+; CHECK-NEXT:    shll v25.4s, v25.4h, #16
+; CHECK-NEXT:    ldr h16, [x0, #112]
+; CHECK-NEXT:    shll v26.4s, v6.4h, #16
 ; CHECK-NEXT:    shll v20.4s, v20.4h, #16
-; CHECK-NEXT:    ldr h21, [x0, #82]
-; CHECK-NEXT:    ldr h25, [x0, #80]
+; CHECK-NEXT:    ldr h30, [x0, #82]
+; CHECK-NEXT:    shll v7.4s, v7.4h, #16
+; CHECK-NEXT:    mov v5.s[2], v17.s[0]
+; CHECK-NEXT:    mov v3.s[2], v19.s[0]
+; CHECK-NEXT:    ldr h19, [x0, #76]
+; CHECK-NEXT:    ldr h24, [x0, #80]
+; CHECK-NEXT:    mov v1.s[3], v28.s[0]
+; CHECK-NEXT:    ldr h23, [x0, #96]
+; CHECK-NEXT:    shll v0.4s, v16.4h, #16
+; CHECK-NEXT:    ldr h16, [x0, #58]
 ; CHECK-NEXT:    mov v7.s[1], v26.s[0]
-; CHECK-NEXT:    shll v28.4s, v28.4h, #16
-; CHECK-NEXT:    shll v26.4s, v17.4h, #16
-; CHECK-NEXT:    mov v3.s[3], v24.s[0]
-; CHECK-NEXT:    shll v17.4s, v16.4h, #16
-; CHECK-NEXT:    mov v5.s[3], v22.s[0]
-; CHECK-NEXT:    shll v2.4s, v19.4h, #16
-; CHECK-NEXT:    shll v19.4s, v21.4h, #16
-; CHECK-NEXT:    shll v4.4s, v25.4h, #16
-; CHECK-NEXT:    mov v0.s[1], v20.s[0]
-; CHECK-NEXT:    ldr h20, [x0, #78]
-; CHECK-NEXT:    ldr h21, [x0, #60]
-; CHECK-NEXT:    mov v7.s[2], v28.s[0]
-; CHECK-NEXT:    mov v17.s[1], v26.s[0]
-; CHECK-NEXT:    ldr h22, [x0, #100]
-; CHECK-NEXT:    shll v20.4s, v20.4h, #16
-; CHECK-NEXT:    shll v21.4s, v21.4h, #16
-; CHECK-NEXT:    mov v4.s[1], v19.s[0]
-; CHECK-NEXT:    ldr h19, [x0, #84]
-; CHECK-NEXT:    mov v2.s[1], v27.s[0]
+; CHECK-NEXT:    ldr h17, [x0, #56]
+; CHECK-NEXT:    shll v19.4s, v19.4h, #16
+; CHECK-NEXT:    mov v5.s[3], v25.s[0]
+; CHECK-NEXT:    ldr h22, [x0, #98]
+; CHECK-NEXT:    mov v3.s[3], v20.s[0]
+; CHECK-NEXT:    shll v20.4s, v30.4h, #16
+; CHECK-NEXT:    shll v4.4s, v24.4h, #16
+; CHECK-NEXT:    shll v26.4s, v16.4h, #16
+; CHECK-NEXT:    shll v17.4s, v17.4h, #16
+; CHECK-NEXT:    shll v2.4s, v23.4h, #16
+; CHECK-NEXT:    ldr h23, [x0, #78]
 ; CHECK-NEXT:    shll v22.4s, v22.4h, #16
+; CHECK-NEXT:    mov v7.s[2], v19.s[0]
+; CHECK-NEXT:    ldr h24, [x0, #60]
+; CHECK-NEXT:    ldr h25, [x0, #100]
+; CHECK-NEXT:    shll v19.4s, v23.4h, #16
+; CHECK-NEXT:    mov v4.s[1], v20.s[0]
+; CHECK-NEXT:    ldr h20, [x0, #84]
+; CHECK-NEXT:    mov v17.s[1], v26.s[0]
+; CHECK-NEXT:    ldr h18, [x0, #118]
+; CHECK-NEXT:    mov v2.s[1], v22.s[0]
+; CHECK-NEXT:    shll v22.4s, v24.4h, #16
+; CHECK-NEXT:    shll v23.4s, v25.4h, #16
 ; CHECK-NEXT:    ldr h24, [x0, #66]
 ; CHECK-NEXT:    ldr h25, [x0, #64]
+; CHECK-NEXT:    shll v20.4s, v20.4h, #16
+; CHECK-NEXT:    mov v0.s[1], v29.s[0]
+; CHECK-NEXT:    mov v7.s[3], v19.s[0]
 ; CHECK-NEXT:    ldr h26, [x0, #62]
-; CHECK-NEXT:    shll v19.4s, v19.4h, #16
-; CHECK-NEXT:    mov v7.s[3], v20.s[0]
-; CHECK-NEXT:    mov v17.s[2], v21.s[0]
-; CHECK-NEXT:    shll v20.4s, v24.4h, #16
+; CHECK-NEXT:    shll v19.4s, v24.4h, #16
 ; CHECK-NEXT:    shll v6.4s, v25.4h, #16
-; CHECK-NEXT:    shll v21.4s, v26.4h, #16
-; CHECK-NEXT:    mov v2.s[2], v22.s[0]
-; CHECK-NEXT:    ldr h22, [x0, #40]
-; CHECK-NEXT:    mov v0.s[2], v23.s[0]
-; CHECK-NEXT:    mov v4.s[2], v19.s[0]
-; CHECK-NEXT:    ldr h19, [x0, #42]
-; CHECK-NEXT:    ldr h24, [x0, #44]
-; CHECK-NEXT:    mov v6.s[1], v20.s[0]
-; CHECK-NEXT:    mov v17.s[3], v21.s[0]
+; CHECK-NEXT:    mov v17.s[2], v22.s[0]
+; CHECK-NEXT:    shll v22.4s, v18.4h, #16
+; CHECK-NEXT:    mov v4.s[2], v20.s[0]
+; CHECK-NEXT:    ldr h18, [x0, #42]
+; CHECK-NEXT:    ldr h20, [x0, #40]
+; CHECK-NEXT:    shll v24.4s, v26.4h, #16
+; CHECK-NEXT:    mov v2.s[2], v23.s[0]
+; CHECK-NEXT:    mov v0.s[2], v21.s[0]
+; CHECK-NEXT:    mov v6.s[1], v19.s[0]
 ; CHECK-NEXT:    ldr h21, [x0, #26]
-; CHECK-NEXT:    shll v23.4s, v19.4h, #16
-; CHECK-NEXT:    shll v20.4s, v22.4h, #16
-; CHECK-NEXT:    ldr h22, [x0, #24]
+; CHECK-NEXT:    shll v23.4s, v18.4h, #16
+; CHECK-NEXT:    shll v19.4s, v20.4h, #16
+; CHECK-NEXT:    ldr h20, [x0, #24]
+; CHECK-NEXT:    mov v17.s[3], v24.s[0]
+; CHECK-NEXT:    ldr h24, [x0, #44]
 ; CHECK-NEXT:    shll v26.4s, v21.4h, #16
+; CHECK-NEXT:    shll v21.4s, v20.4h, #16
 ; CHECK-NEXT:    ldr h27, [x0, #10]
 ; CHECK-NEXT:    ldr h28, [x0, #8]
-; CHECK-NEXT:    shll v22.4s, v22.4h, #16
+; CHECK-NEXT:    mov v19.s[1], v23.s[0]
 ; CHECK-NEXT:    ldr h29, [x0, #48]
 ; CHECK-NEXT:    shll v30.4s, v24.4h, #16
-; CHECK-NEXT:    mov v20.s[1], v23.s[0]
 ; CHECK-NEXT:    ldr h31, [x0, #28]
 ; CHECK-NEXT:    shll v27.4s, v27.4h, #16
 ; CHECK-NEXT:    shll v24.4s, v28.4h, #16
+; CHECK-NEXT:    mov v21.s[1], v26.s[0]
 ; CHECK-NEXT:    shll v16.4s, v29.4h, #16
-; CHECK-NEXT:    ldr h29, [x0, #12]
-; CHECK-NEXT:    mov v22.s[1], v26.s[0]
 ; CHECK-NEXT:    ldr h26, [x0, #46]
 ; CHECK-NEXT:    shll v28.4s, v31.4h, #16
+; CHECK-NEXT:    ldr h29, [x0, #12]
 ; CHECK-NEXT:    ldr h25, [x0, #50]
-; CHECK-NEXT:    shll v29.4s, v29.4h, #16
-; CHECK-NEXT:    ldr h18, [x0, #118]
-; CHECK-NEXT:    mov v20.s[2], v30.s[0]
+; CHECK-NEXT:    mov v19.s[2], v30.s[0]
 ; CHECK-NEXT:    mov v24.s[1], v27.s[0]
 ; CHECK-NEXT:    shll v26.4s, v26.4h, #16
 ; CHECK-NEXT:    ldr h27, [x0, #30]
+; CHECK-NEXT:    shll v29.4s, v29.4h, #16
 ; CHECK-NEXT:    shll v25.4s, v25.4h, #16
-; CHECK-NEXT:    ldr h31, [x0, #102]
-; CHECK-NEXT:    mov v22.s[2], v28.s[0]
+; CHECK-NEXT:    mov v21.s[2], v28.s[0]
 ; CHECK-NEXT:    ldr h28, [x0, #14]
-; CHECK-NEXT:    ldr h30, [x0, #86]
+; CHECK-NEXT:    ldr h31, [x0, #102]
 ; CHECK-NEXT:    shll v27.4s, v27.4h, #16
-; CHECK-NEXT:    shll v18.4s, v18.4h, #16
-; CHECK-NEXT:    shll v31.4s, v31.4h, #16
-; CHECK-NEXT:    mov v20.s[3], v26.s[0]
+; CHECK-NEXT:    ldr h30, [x0, #86]
+; CHECK-NEXT:    mov v0.s[3], v22.s[0]
+; CHECK-NEXT:    mov v19.s[3], v26.s[0]
 ; CHECK-NEXT:    ldr h26, [x0, #32]
 ; CHECK-NEXT:    mov v24.s[2], v29.s[0]
 ; CHECK-NEXT:    ldr h29, [x0, #16]
 ; CHECK-NEXT:    shll v28.4s, v28.4h, #16
 ; CHECK-NEXT:    mov v16.s[1], v25.s[0]
 ; CHECK-NEXT:    ldr h25, [x0, #34]
-; CHECK-NEXT:    shll v19.4s, v26.4h, #16
-; CHECK-NEXT:    mov v22.s[3], v27.s[0]
+; CHECK-NEXT:    shll v18.4s, v26.4h, #16
+; CHECK-NEXT:    mov v21.s[3], v27.s[0]
 ; CHECK-NEXT:    ldr h26, [x0, #18]
-; CHECK-NEXT:    shll v21.4s, v29.4h, #16
+; CHECK-NEXT:    shll v20.4s, v29.4h, #16
 ; CHECK-NEXT:    ldr h27, [x0, #2]
 ; CHECK-NEXT:    ldr h29, [x0]
 ; CHECK-NEXT:    shll v25.4s, v25.4h, #16
@@ -453,11 +453,11 @@ define void @fcvt_v64bf16_v64f32(ptr %a, ptr %b) vscale_range(16,0) {
 ; CHECK-NEXT:    ldr h28, [x0, #68]
 ; CHECK-NEXT:    shll v23.4s, v29.4h, #16
 ; CHECK-NEXT:    ldr h29, [x0, #52]
-; CHECK-NEXT:    shll v30.4s, v30.4h, #16
-; CHECK-NEXT:    mov v19.s[1], v25.s[0]
+; CHECK-NEXT:    shll v31.4s, v31.4h, #16
+; CHECK-NEXT:    mov v18.s[1], v25.s[0]
 ; CHECK-NEXT:    ldr h25, [x0, #36]
 ; CHECK-NEXT:    shll v28.4s, v28.4h, #16
-; CHECK-NEXT:    mov v21.s[1], v26.s[0]
+; CHECK-NEXT:    mov v20.s[1], v26.s[0]
 ; CHECK-NEXT:    ldr h26, [x0, #20]
 ; CHECK-NEXT:    shll v29.4s, v29.4h, #16
 ; CHECK-NEXT:    mov v23.s[1], v27.s[0]
@@ -469,35 +469,35 @@ define void @fcvt_v64bf16_v64f32(ptr %a, ptr %b) vscale_range(16,0) {
 ; CHECK-NEXT:    shll v27.4s, v27.4h, #16
 ; CHECK-NEXT:    mov v16.s[2], v29.s[0]
 ; CHECK-NEXT:    ldr h29, [x0, #54]
-; CHECK-NEXT:    mov v19.s[2], v25.s[0]
+; CHECK-NEXT:    mov v18.s[2], v25.s[0]
 ; CHECK-NEXT:    ldr h25, [x0, #38]
-; CHECK-NEXT:    shll v28.4s, v28.4h, #16
-; CHECK-NEXT:    mov v21.s[2], v26.s[0]
+; CHECK-NEXT:    shll v30.4s, v30.4h, #16
+; CHECK-NEXT:    mov v20.s[2], v26.s[0]
 ; CHECK-NEXT:    ldr h26, [x0, #22]
 ; CHECK-NEXT:    shll v29.4s, v29.4h, #16
 ; CHECK-NEXT:    mov v23.s[2], v27.s[0]
 ; CHECK-NEXT:    ldr h27, [x0, #6]
+; CHECK-NEXT:    shll v28.4s, v28.4h, #16
 ; CHECK-NEXT:    shll v25.4s, v25.4h, #16
 ; CHECK-NEXT:    shll v26.4s, v26.4h, #16
-; CHECK-NEXT:    mov v0.s[3], v18.s[0]
 ; CHECK-NEXT:    mov v2.s[3], v31.s[0]
-; CHECK-NEXT:    shll v18.4s, v27.4h, #16
+; CHECK-NEXT:    shll v22.4s, v27.4h, #16
 ; CHECK-NEXT:    mov v4.s[3], v30.s[0]
 ; CHECK-NEXT:    mov v16.s[3], v29.s[0]
 ; CHECK-NEXT:    mov v6.s[3], v28.s[0]
-; CHECK-NEXT:    mov v19.s[3], v25.s[0]
-; CHECK-NEXT:    mov v21.s[3], v26.s[0]
-; CHECK-NEXT:    mov v23.s[3], v18.s[0]
 ; CHECK-NEXT:    splice z1.s, p0, { z0.s, z1.s }
+; CHECK-NEXT:    mov v18.s[3], v25.s[0]
+; CHECK-NEXT:    mov v20.s[3], v26.s[0]
+; CHECK-NEXT:    mov v23.s[3], v22.s[0]
 ; CHECK-NEXT:    splice z0.s, p0, { z2.s, z3.s }
 ; CHECK-NEXT:    splice z3.s, p0, { z4.s, z5.s }
 ; CHECK-NEXT:    splice z5.s, p0, { z16.s, z17.s }
 ; CHECK-NEXT:    splice z2.s, p0, { z6.s, z7.s }
-; CHECK-NEXT:    splice z4.s, p0, { z19.s, z20.s }
-; CHECK-NEXT:    splice z7.s, p0, { z21.s, z22.s }
+; CHECK-NEXT:    splice z4.s, p0, { z18.s, z19.s }
+; CHECK-NEXT:    splice z7.s, p0, { z20.s, z21.s }
 ; CHECK-NEXT:    splice z6.s, p0, { z23.s, z24.s }
-; CHECK-NEXT:    ptrue p0.s, vl16
 ; CHECK-NEXT:    splice z1.s, p1, { z0.s, z1.s }
+; CHECK-NEXT:    ptrue p0.s, vl16
 ; CHECK-NEXT:    splice z0.s, p1, { z2.s, z3.s }
 ; CHECK-NEXT:    splice z3.s, p1, { z4.s, z5.s }
 ; CHECK-NEXT:    splice z2.s, p1, { z6.s, z7.s }
@@ -671,67 +671,67 @@ define void @fcvt_v8bf16_v8f64(ptr %a, ptr %b) {
 define void @fcvt_v16bf16_v16f64(ptr %a, ptr %b) vscale_range(8,0) {
 ; CHECK-LABEL: fcvt_v16bf16_v16f64:
 ; CHECK:       // %bb.0:
-; CHECK-NEXT:    ldr h4, [x0, #30]
-; CHECK-NEXT:    ldr h5, [x0, #28]
+; CHECK-NEXT:    ldr h0, [x0, #30]
+; CHECK-NEXT:    ldr h1, [x0, #28]
 ; CHECK-NEXT:    ptrue p0.d, vl2
-; CHECK-NEXT:    ldr h6, [x0, #22]
-; CHECK-NEXT:    ldr h7, [x0, #20]
+; CHECK-NEXT:    ldr h4, [x0, #22]
+; CHECK-NEXT:    ldr h5, [x0, #20]
 ; CHECK-NEXT:    ldr h16, [x0, #14]
+; CHECK-NEXT:    shll v0.4s, v0.4h, #16
+; CHECK-NEXT:    shll v1.4s, v1.4h, #16
+; CHECK-NEXT:    ldr h17, [x0, #12]
 ; CHECK-NEXT:    shll v4.4s, v4.4h, #16
 ; CHECK-NEXT:    shll v5.4s, v5.4h, #16
-; CHECK-NEXT:    ldr h17, [x0, #12]
-; CHECK-NEXT:    shll v6.4s, v6.4h, #16
-; CHECK-NEXT:    shll v7.4s, v7.4h, #16
 ; CHECK-NEXT:    shll v16.4s, v16.4h, #16
-; CHECK-NEXT:    ldr h1, [x0, #24]
-; CHECK-NEXT:    ldr h20, [x0, #6]
+; CHECK-NEXT:    ldr h3, [x0, #24]
 ; CHECK-NEXT:    shll v17.4s, v17.4h, #16
-; CHECK-NEXT:    fcvt d19, s4
-; CHECK-NEXT:    fcvt d5, s5
 ; CHECK-NEXT:    ldr h21, [x0, #4]
+; CHECK-NEXT:    fcvt d0, s0
+; CHECK-NEXT:    fcvt d20, s1
+; CHECK-NEXT:    ldr h1, [x0, #6]
+; CHECK-NEXT:    shll v3.4s, v3.4h, #16
+; CHECK-NEXT:    fcvt d4, s4
+; CHECK-NEXT:    fcvt d23, s5
 ; CHECK-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-NEXT:    fcvt d6, s6
-; CHECK-NEXT:    shll v20.4s, v20.4h, #16
-; CHECK-NEXT:    fcvt d23, s7
-; CHECK-NEXT:    fcvt d7, s16
+; CHECK-NEXT:    fcvt d5, s16
 ; CHECK-NEXT:    shll v16.4s, v21.4h, #16
 ; CHECK-NEXT:    ldr h2, [x0, #26]
 ; CHECK-NEXT:    fcvt d25, s17
-; CHECK-NEXT:    ldr h0, [x0, #18]
-; CHECK-NEXT:    ldr h3, [x0, #16]
+; CHECK-NEXT:    ldr h6, [x0, #18]
+; CHECK-NEXT:    ldr h7, [x0, #16]
 ; CHECK-NEXT:    ldr h18, [x0, #8]
-; CHECK-NEXT:    mov v5.d[1], v19.d[0]
-; CHECK-NEXT:    ldr h17, [x0, #10]
+; CHECK-NEXT:    mov v20.d[1], v0.d[0]
+; CHECK-NEXT:    ldr h0, [x0, #10]
 ; CHECK-NEXT:    shll v2.4s, v2.4h, #16
-; CHECK-NEXT:    fcvt d4, s1
-; CHECK-NEXT:    fcvt d1, s20
-; CHECK-NEXT:    fcvt d20, s16
-; CHECK-NEXT:    ldr h16, [x0, #2]
-; CHECK-NEXT:    ldr h21, [x0]
-; CHECK-NEXT:    shll v3.4s, v3.4h, #16
-; CHECK-NEXT:    shll v18.4s, v18.4h, #16
-; CHECK-NEXT:    mov v23.d[1], v6.d[0]
+; CHECK-NEXT:    fcvt d19, s3
+; CHECK-NEXT:    fcvt d1, s1
+; CHECK-NEXT:    fcvt d27, s16
+; CHECK-NEXT:    ldr h3, [x0, #2]
+; CHECK-NEXT:    ldr h16, [x0]
+; CHECK-NEXT:    shll v7.4s, v7.4h, #16
+; CHECK-NEXT:    shll v17.4s, v18.4h, #16
+; CHECK-NEXT:    mov v23.d[1], v4.d[0]
+; CHECK-NEXT:    shll v4.4s, v6.4h, #16
 ; CHECK-NEXT:    shll v0.4s, v0.4h, #16
-; CHECK-NEXT:    shll v6.4s, v17.4h, #16
-; CHECK-NEXT:    mov v25.d[1], v7.d[0]
-; CHECK-NEXT:    shll v7.4s, v16.4h, #16
-; CHECK-NEXT:    shll v16.4s, v21.4h, #16
+; CHECK-NEXT:    mov v25.d[1], v5.d[0]
+; CHECK-NEXT:    shll v3.4s, v3.4h, #16
+; CHECK-NEXT:    shll v5.4s, v16.4h, #16
 ; CHECK-NEXT:    fcvt d2, s2
-; CHECK-NEXT:    fcvt d22, s3
-; CHECK-NEXT:    fcvt d24, s18
-; CHECK-NEXT:    mov v20.d[1], v1.d[0]
+; CHECK-NEXT:    fcvt d22, s7
+; CHECK-NEXT:    fcvt d24, s17
+; CHECK-NEXT:    mov v27.d[1], v1.d[0]
+; CHECK-NEXT:    fcvt d1, s4
 ; CHECK-NEXT:    fcvt d0, s0
-; CHECK-NEXT:    fcvt d1, s6
-; CHECK-NEXT:    fcvt d19, s16
-; CHECK-NEXT:    fcvt d3, s7
-; CHECK-NEXT:    mov v4.d[1], v2.d[0]
-; CHECK-NEXT:    mov v22.d[1], v0.d[0]
-; CHECK-NEXT:    mov v24.d[1], v1.d[0]
-; CHECK-NEXT:    mov v19.d[1], v3.d[0]
-; CHECK-NEXT:    splice z1.d, p0, { z4.d, z5.d }
+; CHECK-NEXT:    fcvt d26, s5
+; CHECK-NEXT:    fcvt d3, s3
+; CHECK-NEXT:    mov v19.d[1], v2.d[0]
+; CHECK-NEXT:    mov v22.d[1], v1.d[0]
+; CHECK-NEXT:    mov v24.d[1], v0.d[0]
+; CHECK-NEXT:    mov v26.d[1], v3.d[0]
+; CHECK-NEXT:    splice z1.d, p0, { z19.d, z20.d }
 ; CHECK-NEXT:    splice z0.d, p0, { z22.d, z23.d }
 ; CHECK-NEXT:    splice z3.d, p0, { z24.d, z25.d }
-; CHECK-NEXT:    splice z2.d, p0, { z19.d, z20.d }
+; CHECK-NEXT:    splice z2.d, p0, { z26.d, z27.d }
 ; CHECK-NEXT:    ptrue p0.d, vl4
 ; CHECK-NEXT:    splice z1.d, p0, { z0.d, z1.d }
 ; CHECK-NEXT:    splice z0.d, p0, { z2.d, z3.d }
@@ -760,120 +760,120 @@ define void @fcvt_v32bf16_v32f64(ptr %a, ptr %b) vscale_range(16,0) {
 ; CHECK-NEXT:    ptrue p1.d, vl4
 ; CHECK-NEXT:    shll v0.4s, v0.4h, #16
 ; CHECK-NEXT:    shll v1.4s, v1.4h, #16
-; CHECK-NEXT:    ldr h6, [x0, #46]
+; CHECK-NEXT:    ldr h16, [x0, #44]
+; CHECK-NEXT:    ldr h6, [x0, #48]
+; CHECK-NEXT:    ldr h7, [x0, #46]
 ; CHECK-NEXT:    shll v2.4s, v2.4h, #16
 ; CHECK-NEXT:    shll v3.4s, v3.4h, #16
-; CHECK-NEXT:    ldr h16, [x0, #44]
-; CHECK-NEXT:    ldr h7, [x0, #48]
 ; CHECK-NEXT:    ldr h17, [x0, #38]
-; CHECK-NEXT:    ldr h19, [x0, #36]
-; CHECK-NEXT:    fcvt d21, s0
+; CHECK-NEXT:    ldr h18, [x0, #36]
+; CHECK-NEXT:    fcvt d19, s0
 ; CHECK-NEXT:    fcvt d1, s1
-; CHECK-NEXT:    shll v20.4s, v6.4h, #16
-; CHECK-NEXT:    shll v16.4s, v16.4h, #16
+; CHECK-NEXT:    shll v20.4s, v16.4h, #16
 ; CHECK-NEXT:    ldr h4, [x0, #58]
 ; CHECK-NEXT:    ldr h5, [x0, #56]
-; CHECK-NEXT:    fcvt d22, s2
+; CHECK-NEXT:    shll v7.4s, v7.4h, #16
+; CHECK-NEXT:    shll v24.4s, v6.4h, #16
+; CHECK-NEXT:    shll v6.4s, v17.4h, #16
+; CHECK-NEXT:    shll v17.4s, v18.4h, #16
+; CHECK-NEXT:    fcvt d21, s2
 ; CHECK-NEXT:    fcvt d3, s3
-; CHECK-NEXT:    shll v24.4s, v7.4h, #16
-; CHECK-NEXT:    shll v7.4s, v17.4h, #16
-; CHECK-NEXT:    shll v17.4s, v19.4h, #16
-; CHECK-NEXT:    fcvt d19, s20
-; CHECK-NEXT:    mov v1.d[1], v21.d[0]
-; CHECK-NEXT:    ldr h20, [x0, #30]
-; CHECK-NEXT:    ldr h21, [x0, #28]
-; CHECK-NEXT:    shll v6.4s, v4.4h, #16
+; CHECK-NEXT:    shll v16.4s, v4.4h, #16
 ; CHECK-NEXT:    shll v23.4s, v5.4h, #16
-; CHECK-NEXT:    fcvt d5, s16
-; CHECK-NEXT:    fcvt d25, s7
-; CHECK-NEXT:    fcvt d17, s17
-; CHECK-NEXT:    shll v27.4s, v20.4h, #16
-; CHECK-NEXT:    shll v28.4s, v21.4h, #16
-; CHECK-NEXT:    ldr h18, [x0, #50]
-; CHECK-NEXT:    mov v3.d[1], v22.d[0]
-; CHECK-NEXT:    ldr h22, [x0, #40]
-; CHECK-NEXT:    ldr h26, [x0, #32]
+; CHECK-NEXT:    fcvt d5, s20
+; CHECK-NEXT:    mov v1.d[1], v19.d[0]
+; CHECK-NEXT:    ldr h19, [x0, #30]
+; CHECK-NEXT:    ldr h20, [x0, #28]
+; CHECK-NEXT:    fcvt d18, s7
+; CHECK-NEXT:    fcvt d25, s6
+; CHECK-NEXT:    fcvt d7, s17
+; CHECK-NEXT:    ldr h17, [x0, #32]
+; CHECK-NEXT:    shll v19.4s, v19.4h, #16
+; CHECK-NEXT:    shll v20.4s, v20.4h, #16
+; CHECK-NEXT:    mov v3.d[1], v21.d[0]
+; CHECK-NEXT:    ldr h21, [x0, #40]
 ; CHECK-NEXT:    fcvt d0, s23
-; CHECK-NEXT:    shll v7.4s, v18.4h, #16
-; CHECK-NEXT:    mov v5.d[1], v19.d[0]
-; CHECK-NEXT:    fcvt d21, s27
-; CHECK-NEXT:    shll v22.4s, v22.4h, #16
-; CHECK-NEXT:    shll v23.4s, v26.4h, #16
-; CHECK-NEXT:    fcvt d19, s28
-; CHECK-NEXT:    fcvt d2, s24
-; CHECK-NEXT:    mov v17.d[1], v25.d[0]
-; CHECK-NEXT:    ldr h24, [x0, #22]
+; CHECK-NEXT:    shll v23.4s, v17.4h, #16
+; CHECK-NEXT:    mov v5.d[1], v18.d[0]
+; CHECK-NEXT:    ldr h26, [x0, #6]
+; CHECK-NEXT:    ldr h27, [x0, #4]
+; CHECK-NEXT:    shll v21.4s, v21.4h, #16
+; CHECK-NEXT:    fcvt d19, s19
+; CHECK-NEXT:    fcvt d18, s20
+; CHECK-NEXT:    mov v7.d[1], v25.d[0]
 ; CHECK-NEXT:    ldr h25, [x0, #20]
-; CHECK-NEXT:    ldr h27, [x0, #6]
-; CHECK-NEXT:    ldr h28, [x0, #4]
-; CHECK-NEXT:    fcvt d4, s22
-; CHECK-NEXT:    fcvt d16, s23
-; CHECK-NEXT:    ldr h22, [x0, #14]
-; CHECK-NEXT:    shll v23.4s, v24.4h, #16
-; CHECK-NEXT:    shll v24.4s, v25.4h, #16
-; CHECK-NEXT:    ldr h25, [x0, #12]
-; CHECK-NEXT:    mov v19.d[1], v21.d[0]
-; CHECK-NEXT:    ldr h21, [x0, #24]
-; CHECK-NEXT:    shll v26.4s, v22.4h, #16
-; CHECK-NEXT:    shll v25.4s, v25.4h, #16
+; CHECK-NEXT:    ldr h20, [x0, #22]
+; CHECK-NEXT:    fcvt d6, s23
+; CHECK-NEXT:    shll v26.4s, v26.4h, #16
 ; CHECK-NEXT:    shll v27.4s, v27.4h, #16
-; CHECK-NEXT:    shll v28.4s, v28.4h, #16
-; CHECK-NEXT:    shll v29.4s, v21.4h, #16
-; CHECK-NEXT:    fcvt d23, s23
-; CHECK-NEXT:    fcvt d22, s24
-; CHECK-NEXT:    ldr h24, [x0, #16]
-; CHECK-NEXT:    fcvt d26, s26
-; CHECK-NEXT:    ldr h20, [x0, #42]
+; CHECK-NEXT:    shll v23.4s, v25.4h, #16
+; CHECK-NEXT:    ldr h25, [x0, #12]
+; CHECK-NEXT:    fcvt d4, s21
+; CHECK-NEXT:    ldr h21, [x0, #14]
+; CHECK-NEXT:    shll v20.4s, v20.4h, #16
+; CHECK-NEXT:    mov v18.d[1], v19.d[0]
+; CHECK-NEXT:    ldr h19, [x0, #24]
+; CHECK-NEXT:    shll v25.4s, v25.4h, #16
+; CHECK-NEXT:    ldr h22, [x0, #50]
+; CHECK-NEXT:    shll v21.4s, v21.4h, #16
+; CHECK-NEXT:    fcvt d29, s23
+; CHECK-NEXT:    ldr h23, [x0, #16]
+; CHECK-NEXT:    shll v19.4s, v19.4h, #16
+; CHECK-NEXT:    fcvt d20, s20
+; CHECK-NEXT:    fcvt d2, s24
 ; CHECK-NEXT:    fcvt d31, s25
 ; CHECK-NEXT:    ldr h25, [x0, #8]
-; CHECK-NEXT:    fcvt d27, s27
-; CHECK-NEXT:    fcvt d18, s29
-; CHECK-NEXT:    shll v24.4s, v24.4h, #16
-; CHECK-NEXT:    fcvt d29, s28
-; CHECK-NEXT:    shll v25.4s, v25.4h, #16
+; CHECK-NEXT:    ldr h24, [x0, #42]
+; CHECK-NEXT:    fcvt d21, s21
 ; CHECK-NEXT:    ldr h8, [x0, #26]
-; CHECK-NEXT:    mov v22.d[1], v23.d[0]
-; CHECK-NEXT:    ldr h23, [x0, #34]
-; CHECK-NEXT:    shll v20.4s, v20.4h, #16
-; CHECK-NEXT:    fcvt d6, s6
-; CHECK-NEXT:    mov v31.d[1], v26.d[0]
-; CHECK-NEXT:    ldr h26, [x0, #18]
-; CHECK-NEXT:    fcvt d21, s24
-; CHECK-NEXT:    ldr h24, [x0, #10]
-; CHECK-NEXT:    shll v8.4s, v8.4h, #16
-; CHECK-NEXT:    fcvt d30, s25
-; CHECK-NEXT:    mov v29.d[1], v27.d[0]
-; CHECK-NEXT:    ldr h25, [x0, #2]
-; CHECK-NEXT:    ldr h27, [x0]
-; CHECK-NEXT:    shll v23.4s, v23.4h, #16
-; CHECK-NEXT:    shll v26.4s, v26.4h, #16
+; CHECK-NEXT:    shll v22.4s, v22.4h, #16
+; CHECK-NEXT:    fcvt d17, s19
+; CHECK-NEXT:    shll v19.4s, v23.4h, #16
+; CHECK-NEXT:    shll v23.4s, v25.4h, #16
+; CHECK-NEXT:    fcvt d25, s26
+; CHECK-NEXT:    fcvt d27, s27
+; CHECK-NEXT:    mov v29.d[1], v20.d[0]
+; CHECK-NEXT:    ldr h20, [x0, #34]
 ; CHECK-NEXT:    shll v24.4s, v24.4h, #16
+; CHECK-NEXT:    shll v8.4s, v8.4h, #16
+; CHECK-NEXT:    mov v31.d[1], v21.d[0]
+; CHECK-NEXT:    ldr h21, [x0, #18]
+; CHECK-NEXT:    fcvt d28, s19
+; CHECK-NEXT:    ldr h19, [x0, #10]
+; CHECK-NEXT:    fcvt d30, s23
+; CHECK-NEXT:    ldr h23, [x0, #2]
+; CHECK-NEXT:    mov v27.d[1], v25.d[0]
+; CHECK-NEXT:    ldr h25, [x0]
+; CHECK-NEXT:    shll v20.4s, v20.4h, #16
+; CHECK-NEXT:    shll v21.4s, v21.4h, #16
+; CHECK-NEXT:    shll v19.4s, v19.4h, #16
+; CHECK-NEXT:    fcvt d16, s16
+; CHECK-NEXT:    shll v23.4s, v23.4h, #16
 ; CHECK-NEXT:    shll v25.4s, v25.4h, #16
-; CHECK-NEXT:    shll v27.4s, v27.4h, #16
-; CHECK-NEXT:    fcvt d7, s7
-; CHECK-NEXT:    fcvt d20, s20
-; CHECK-NEXT:    fcvt d8, s8
-; CHECK-NEXT:    mov v0.d[1], v6.d[0]
-; CHECK-NEXT:    fcvt d23, s23
-; CHECK-NEXT:    fcvt d26, s26
+; CHECK-NEXT:    fcvt d22, s22
 ; CHECK-NEXT:    fcvt d24, s24
-; CHECK-NEXT:    fcvt d28, s27
-; CHECK-NEXT:    fcvt d25, s25
-; CHECK-NEXT:    mov v2.d[1], v7.d[0]
-; CHECK-NEXT:    mov v4.d[1], v20.d[0]
-; CHECK-NEXT:    mov v18.d[1], v8.d[0]
+; CHECK-NEXT:    fcvt d8, s8
+; CHECK-NEXT:    fcvt d20, s20
+; CHECK-NEXT:    fcvt d21, s21
+; CHECK-NEXT:    fcvt d19, s19
+; CHECK-NEXT:    fcvt d26, s25
+; CHECK-NEXT:    fcvt d23, s23
+; CHECK-NEXT:    mov v0.d[1], v16.d[0]
+; CHECK-NEXT:    mov v2.d[1], v22.d[0]
+; CHECK-NEXT:    mov v4.d[1], v24.d[0]
+; CHECK-NEXT:    mov v17.d[1], v8.d[0]
+; CHECK-NEXT:    mov v6.d[1], v20.d[0]
+; CHECK-NEXT:    mov v28.d[1], v21.d[0]
+; CHECK-NEXT:    mov v30.d[1], v19.d[0]
+; CHECK-NEXT:    mov v26.d[1], v23.d[0]
 ; CHECK-NEXT:    splice z1.d, p0, { z0.d, z1.d }
-; CHECK-NEXT:    mov v16.d[1], v23.d[0]
-; CHECK-NEXT:    mov v21.d[1], v26.d[0]
-; CHECK-NEXT:    mov v30.d[1], v24.d[0]
-; CHECK-NEXT:    mov v28.d[1], v25.d[0]
 ; CHECK-NEXT:    splice z0.d, p0, { z2.d, z3.d }
 ; CHECK-NEXT:    splice z3.d, p0, { z4.d, z5.d }
-; CHECK-NEXT:    splice z5.d, p0, { z18.d, z19.d }
-; CHECK-NEXT:    splice z2.d, p0, { z16.d, z17.d }
-; CHECK-NEXT:    splice z4.d, p0, { z21.d, z22.d }
+; CHECK-NEXT:    splice z5.d, p0, { z17.d, z18.d }
+; CHECK-NEXT:    splice z2.d, p0, { z6.d, z7.d }
+; CHECK-NEXT:    splice z4.d, p0, { z28.d, z29.d }
 ; CHECK-NEXT:    splice z7.d, p0, { z30.d, z31.d }
-; CHECK-NEXT:    splice z6.d, p0, { z28.d, z29.d }
+; CHECK-NEXT:    splice z6.d, p0, { z26.d, z27.d }
 ; CHECK-NEXT:    ptrue p0.d, vl8
 ; CHECK-NEXT:    splice z1.d, p1, { z0.d, z1.d }
 ; CHECK-NEXT:    splice z0.d, p1, { z2.d, z3.d }

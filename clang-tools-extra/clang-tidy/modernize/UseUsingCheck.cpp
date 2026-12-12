@@ -174,21 +174,43 @@ getFunctionPointerTypeText(SourceRange TypeRange, SourceLocation NameLoc,
   return *LeftText + *RightText;
 }
 
-static RangeTextInfo getLeadingTextInfo(bool IsFirstTypedefInGroup,
-                                        SourceRange ReplaceRange,
-                                        SourceRange TypeRange,
-                                        const SourceManager &SM,
-                                        const LangOptions &LO) {
+static std::string getLeadingText(bool IsFirstTypedefInGroup,
+                                  SourceRange ReplaceRange,
+                                  SourceRange TypeRange,
+                                  const SourceManager &SM,
+                                  const LangOptions &LO) {
   if (!IsFirstTypedefInGroup)
     return {};
 
-  const SourceLocation TypedefEnd =
-      Lexer::getLocForEndOfToken(ReplaceRange.getBegin(), 0, SM, LO);
-  RangeTextInfo Info =
-      getRangeTextInfo(TypedefEnd, TypeRange.getBegin(), SM, LO);
-  if (!Info.Tokens.HasComment)
-    Info.Text.clear();
-  return Info;
+  // The type's source range excludes leading qualifiers, because
+  // QualifiedTypeLoc has no source range.
+  // Keep everything before the type except the `typedef` keyword, which may
+  // also come after a qualifier, as in `const typedef int T;`.
+  const SourceLocation Begin = ReplaceRange.getBegin();
+  if (Begin.isMacroID() || TypeRange.getBegin().isMacroID())
+    return {};
+  const auto Range = CharSourceRange::getCharRange(Begin, TypeRange.getBegin());
+  std::optional<std::string> MaybeText = getSourceText(Range, SM, LO);
+  if (!MaybeText)
+    return {};
+  std::vector<Token> Tokens = lexer::getRawTokens(Range, SM, LO);
+  const auto Typedef = llvm::find_if(Tokens, [](const Token &Tok) {
+    return Tok.is(tok::raw_identifier) && Tok.getRawIdentifier() == "typedef";
+  });
+  if (Typedef == Tokens.end())
+    return {};
+
+  const unsigned TypedefBegin =
+      SM.getFileOffset(Typedef->getLocation()) - SM.getFileOffset(Begin);
+  StringRef Text = MaybeText.value();
+  if (TypedefBegin + Typedef->getLength() > Text.size())
+    return {};
+  StringRef Before = Text.take_front(TypedefBegin).rtrim();
+  StringRef After = Text.drop_front(TypedefBegin + Typedef->getLength());
+  std::string Result = (Before + After).str();
+  if (findFirstNonWhitespace(Result) == StringRef::npos)
+    return {};
+  return Result;
 }
 
 static RangeTextInfo
@@ -431,8 +453,8 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
       Type = FirstTypedefName;
   }
 
-  const RangeTextInfo LeadingTextInfo = getLeadingTextInfo(
-      IsFirstTypedefInGroup, ReplaceRange, TypeRange, SM, LO);
+  const std::string LeadingText =
+      getLeadingText(IsFirstTypedefInGroup, ReplaceRange, TypeRange, SM, LO);
   RangeTextInfo SuffixTextInfo =
       getSuffixTextInfo(FunctionPointerCase, IsFirstTypedefInGroup,
                         PrevReplacementEnd, TypeRange, NameLoc, SM, LO);
@@ -470,8 +492,7 @@ void UseUsingCheck::check(const MatchFinder::MatchResult &Result) {
     Type = *TagType;
   }
 
-  std::string TypeExpr =
-      LeadingTextInfo.Text + Type + QualifierText + SuffixText;
+  std::string TypeExpr = LeadingText + Type + QualifierText + SuffixText;
   TypeExpr = StringRef(TypeExpr).rtrim(" \t").str();
   StringRef Assign = " = ";
   if (!TypeExpr.empty() &&

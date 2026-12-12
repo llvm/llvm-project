@@ -203,15 +203,18 @@ StringRef Hexagon_MC::selectHexagonCPU(StringRef CPU) {
 
 unsigned llvm::HexagonGetLastSlot() { return HexagonItinerariesV5FU::SLOT3; }
 
+namespace {
+enum {
+  CVI_NONE = 0,
+  CVI_XLANE = 1 << 0,
+  CVI_SHIFT = 1 << 1,
+  CVI_MPY0 = 1 << 2,
+  CVI_MPY1 = 1 << 3,
+  CVI_ZW = 1 << 4
+};
+} // namespace
+
 unsigned llvm::HexagonConvertUnits(unsigned ItinUnits, unsigned *Lanes) {
-  enum {
-    CVI_NONE = 0,
-    CVI_XLANE = 1 << 0,
-    CVI_SHIFT = 1 << 1,
-    CVI_MPY0 = 1 << 2,
-    CVI_MPY1 = 1 << 3,
-    CVI_ZW = 1 << 4
-  };
 
   if (ItinUnits == HexagonItinerariesV62FU::CVI_ALL ||
       ItinUnits == HexagonItinerariesV62FU::CVI_ALL_NOMEM)
@@ -244,6 +247,22 @@ unsigned llvm::HexagonConvertUnits(unsigned ItinUnits, unsigned *Lanes) {
   return (*Lanes = 0, CVI_NONE);
 }
 
+StringRef llvm::HexagonHVXUnitName(unsigned UnitMask) {
+  switch (UnitMask) {
+  case CVI_XLANE:
+    return "xlane";
+  case CVI_SHIFT:
+    return "shift";
+  case CVI_MPY0:
+    return "mpy0";
+  case CVI_MPY1:
+    return "mpy1";
+  case CVI_ZW:
+    return "zw";
+  default:
+    llvm_unreachable("Unknown HVX resource unit");
+  }
+}
 
 namespace llvm {
 namespace HexagonFUnits {

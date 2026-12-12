@@ -92,7 +92,7 @@ bool ClangREPL::PrintOneVariable(Debugger &debugger,
   // an automatically created expression result. These variables are already
   // printed by the REPL so this is done to prevent printing the variable twice.
   if (var) {
-    if (m_implicit_expr_result_regex.Execute(var->GetName().GetStringRef()))
+    if (m_implicit_expr_result_regex.Execute(var->GetName()))
       return true;
   }
 

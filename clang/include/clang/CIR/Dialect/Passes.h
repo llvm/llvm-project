@@ -53,10 +53,10 @@ void populateCIRPreLoweringPasses(mlir::OpPassManager &pm);
 
 void registerCIRDialectTranslation(mlir::MLIRContext &context);
 
+} // namespace mlir
+
 /// Generate the code for registering passes.
 #define GEN_PASS_REGISTRATION
 #include "clang/CIR/Dialect/Passes.h.inc"
-
-} // namespace mlir
 
 #endif // CLANG_CIR_DIALECT_PASSES_H

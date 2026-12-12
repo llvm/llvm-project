@@ -293,5 +293,9 @@ bool PointsToAnalysis::visit(mlir::Operation *op) {
           return false;
         return escapeOperands();
       })
+      // Lifetime markers only say when the storage of an object is live, and
+      // give its address to no code.
+      .Case<cir::LifetimeStartOp, cir::LifetimeEndOp>(
+          [&](auto) { return false; })
       .Default([&](mlir::Operation *) { return escapeOperands(); });
 }

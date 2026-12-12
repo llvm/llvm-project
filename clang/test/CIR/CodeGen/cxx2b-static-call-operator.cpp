@@ -316,7 +316,7 @@ int call_through_dynamic_cast(Poly &p) {
 }
 
 // CIR-LABEL: cir.func{{.*}} @_Z25call_through_dynamic_castR4Poly(
-// CIR:         %[[DC:.+]] = cir.call @__dynamic_cast(%{{.+}}, %{{.+}}, %{{.+}}, %{{.+}}) : (!cir.ptr<!void>, !cir.ptr<!u8i>, !cir.ptr<!u8i>, !s64i) -> !cir.ptr<!void>
+// CIR:         %[[DC:.+]] = cir.call @__dynamic_cast(%{{.+}}, %{{.+}}, %{{.+}}, %{{.+}}) nounwind : (!cir.ptr<!void>, !cir.ptr<!u8i>, !cir.ptr<!u8i>, !s64i) -> !cir.ptr<!void>
 // CIR:         cir.call @__cxa_bad_cast()
 // CIR:         cir.cast bitcast %[[DC]] : !cir.ptr<!void> -> !cir.ptr<!rec_PolyDerived>
 // CIR-NEXT:    %[[ARG:.+]] = cir.const #cir.int<1013> : !s32i

@@ -6,17 +6,26 @@
 //
 //===----------------------------------------------------------------------===//
 
-
 #ifndef MLIR_DIALECT_SHARD_TRANSFORMS_PASSES_TD
 #define MLIR_DIALECT_SHARD_TRANSFORMS_PASSES_TD
 
 include "mlir/Pass/PassBase.td"
 
+class ShardPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::shard";
+}
+
+class ShardInterfacePass<string passArg, string interface>
+    : InterfacePass<passArg, interface> {
+  let cppNamespace = "::mlir::shard";
+}
+
 //===----------------------------------------------------------------------===//
 // ShardingPropagation
 //===----------------------------------------------------------------------===//
 
-def ShardingPropagation : InterfacePass<"sharding-propagation", "mlir::FunctionOpInterface"> {
+def ShardingPropagation : ShardInterfacePass<"sharding-propagation", "mlir::FunctionOpInterface"> {
   let summary = "sharding propagation";
   let description = [{
     Propagates sharding information throughout the graph. After this pass, each
@@ -41,7 +50,7 @@ def ShardingPropagation : InterfacePass<"sharding-propagation", "mlir::FunctionO
   ];
 }
 
-def ShardSimplify : Pass<"shard-simplify"> {
+def ShardSimplify : ShardPass<"shard-simplify"> {
   let summary = "Shard simplify patterns.";
   let description = [{
     Applies simplification patterns on the Shard dialect operations.
@@ -55,7 +64,7 @@ def ShardSimplify : Pass<"shard-simplify"> {
   let dependentDialects = ["arith::ArithDialect"];
 }
 
-def Partition : InterfacePass<"shard-partition", "mlir::FunctionOpInterface"> {
+def Partition : ShardInterfacePass<"shard-partition", "mlir::FunctionOpInterface"> {
   let summary = "Partition a function into SPMD form.";
   let description = [{
     This pass fits in right after a pass that annotates the function with

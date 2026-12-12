@@ -18,10 +18,8 @@
 #include "llvm/ADT/Twine.h"
 #include <string>
 
-namespace fir {
 #define GEN_PASS_DEF_FUNCTIONATTR
 #include "flang/Optimizer/Transforms/Passes.h.inc"
-} // namespace fir
 
 #define DEBUG_TYPE "func-attr"
 

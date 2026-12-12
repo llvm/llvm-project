@@ -230,7 +230,7 @@ define void @fma_v16f16(ptr %a, ptr %b, ptr %c) {
 ; NONEON-NOSVE-NEXT:    .cfi_offset b15, -64
 ; NONEON-NOSVE-NEXT:    ldp q0, q1, [x1]
 ; NONEON-NOSVE-NEXT:    ldp q3, q2, [x0]
-; NONEON-NOSVE-NEXT:    ldp q18, q19, [x2]
+; NONEON-NOSVE-NEXT:    ldp q28, q29, [x2]
 ; NONEON-NOSVE-NEXT:    stp q3, q0, [sp, #16]
 ; NONEON-NOSVE-NEXT:    stp q2, q1, [sp, #64]
 ; NONEON-NOSVE-NEXT:    ldr h2, [sp, #34]
@@ -241,169 +241,169 @@ define void @fma_v16f16(ptr %a, ptr %b, ptr %c) {
 ; NONEON-NOSVE-NEXT:    ldr h5, [sp, #20]
 ; NONEON-NOSVE-NEXT:    ldr h6, [sp, #38]
 ; NONEON-NOSVE-NEXT:    ldr h7, [sp, #22]
-; NONEON-NOSVE-NEXT:    fcvt s20, h0
-; NONEON-NOSVE-NEXT:    fcvt s21, h1
+; NONEON-NOSVE-NEXT:    fcvt s18, h0
+; NONEON-NOSVE-NEXT:    fcvt s19, h1
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #32]
 ; NONEON-NOSVE-NEXT:    ldr h1, [sp, #16]
 ; NONEON-NOSVE-NEXT:    ldr h16, [sp, #40]
 ; NONEON-NOSVE-NEXT:    ldr h17, [sp, #24]
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #14] // 2-byte Spill
-; NONEON-NOSVE-NEXT:    ldr h22, [sp, #44]
+; NONEON-NOSVE-NEXT:    ldr h20, [sp, #44]
 ; NONEON-NOSVE-NEXT:    fcvt s6, h6
-; NONEON-NOSVE-NEXT:    ldr h23, [sp, #28]
-; NONEON-NOSVE-NEXT:    ldr h24, [sp, #46]
+; NONEON-NOSVE-NEXT:    ldr h21, [sp, #28]
+; NONEON-NOSVE-NEXT:    ldr h22, [sp, #46]
 ; NONEON-NOSVE-NEXT:    fcvt s16, h16
-; NONEON-NOSVE-NEXT:    fmul s30, s21, s20
-; NONEON-NOSVE-NEXT:    ldr h20, [sp, #42]
-; NONEON-NOSVE-NEXT:    ldr h21, [sp, #26]
-; NONEON-NOSVE-NEXT:    ldr h25, [sp, #30]
-; NONEON-NOSVE-NEXT:    ldr h26, [sp, #80]
-; NONEON-NOSVE-NEXT:    fcvt s17, h17
-; NONEON-NOSVE-NEXT:    ldr h27, [sp, #64]
-; NONEON-NOSVE-NEXT:    ldr h28, [sp, #82]
-; NONEON-NOSVE-NEXT:    fcvt s7, h7
-; NONEON-NOSVE-NEXT:    ldr h29, [sp, #66]
+; NONEON-NOSVE-NEXT:    fmul s30, s19, s18
+; NONEON-NOSVE-NEXT:    ldr h18, [sp, #42]
+; NONEON-NOSVE-NEXT:    ldr h19, [sp, #26]
+; NONEON-NOSVE-NEXT:    ldr h23, [sp, #30]
+; NONEON-NOSVE-NEXT:    ldr h24, [sp, #80]
+; NONEON-NOSVE-NEXT:    fcvt s22, h22
+; NONEON-NOSVE-NEXT:    ldr h25, [sp, #64]
+; NONEON-NOSVE-NEXT:    ldr h26, [sp, #82]
+; NONEON-NOSVE-NEXT:    fcvt s20, h20
+; NONEON-NOSVE-NEXT:    ldr h27, [sp, #66]
 ; NONEON-NOSVE-NEXT:    ldr h31, [sp, #84]
-; NONEON-NOSVE-NEXT:    fcvt s4, h4
+; NONEON-NOSVE-NEXT:    fcvt s24, h24
 ; NONEON-NOSVE-NEXT:    ldr h8, [sp, #68]
 ; NONEON-NOSVE-NEXT:    ldr h9, [sp, #86]
-; NONEON-NOSVE-NEXT:    fcvt s5, h5
+; NONEON-NOSVE-NEXT:    fcvt s26, h26
 ; NONEON-NOSVE-NEXT:    ldr h10, [sp, #70]
 ; NONEON-NOSVE-NEXT:    ldr h11, [sp, #88]
-; NONEON-NOSVE-NEXT:    fmul s16, s17, s16
+; NONEON-NOSVE-NEXT:    fcvt s27, h27
 ; NONEON-NOSVE-NEXT:    ldr h12, [sp, #72]
 ; NONEON-NOSVE-NEXT:    ldr h13, [sp, #90]
-; NONEON-NOSVE-NEXT:    fmul s6, s7, s6
+; NONEON-NOSVE-NEXT:    fcvt s25, h25
 ; NONEON-NOSVE-NEXT:    ldr h14, [sp, #74]
 ; NONEON-NOSVE-NEXT:    ldr h15, [sp, #92]
-; NONEON-NOSVE-NEXT:    fcvt s2, h2
+; NONEON-NOSVE-NEXT:    fcvt s23, h23
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #76]
-; NONEON-NOSVE-NEXT:    str q19, [sp, #96]
-; NONEON-NOSVE-NEXT:    fcvt h19, s30
-; NONEON-NOSVE-NEXT:    str q18, [sp, #48]
-; NONEON-NOSVE-NEXT:    ldr h18, [sp, #110]
+; NONEON-NOSVE-NEXT:    str q29, [sp, #96]
+; NONEON-NOSVE-NEXT:    fcvt h29, s30
+; NONEON-NOSVE-NEXT:    str q28, [sp, #48]
+; NONEON-NOSVE-NEXT:    ldr h28, [sp, #110]
 ; NONEON-NOSVE-NEXT:    fcvt s30, h15
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fcvt h16, s16
-; NONEON-NOSVE-NEXT:    fcvt h6, s6
+; NONEON-NOSVE-NEXT:    fmul s26, s27, s26
+; NONEON-NOSVE-NEXT:    fmul s24, s25, s24
+; NONEON-NOSVE-NEXT:    fcvt s28, h28
+; NONEON-NOSVE-NEXT:    fmul s22, s23, s22
+; NONEON-NOSVE-NEXT:    fcvt s21, h21
+; NONEON-NOSVE-NEXT:    fcvt s29, h29
 ; NONEON-NOSVE-NEXT:    fcvt s18, h18
-; NONEON-NOSVE-NEXT:    fmul s4, s5, s4
-; NONEON-NOSVE-NEXT:    fcvt s3, h3
 ; NONEON-NOSVE-NEXT:    fcvt s19, h19
-; NONEON-NOSVE-NEXT:    fcvt s1, h1
+; NONEON-NOSVE-NEXT:    fcvt s17, h17
+; NONEON-NOSVE-NEXT:    fcvt s7, h7
+; NONEON-NOSVE-NEXT:    fcvt s4, h4
 ; NONEON-NOSVE-NEXT:    fmul s0, s0, s30
 ; NONEON-NOSVE-NEXT:    fcvt s30, h14
+; NONEON-NOSVE-NEXT:    fcvt h26, s26
+; NONEON-NOSVE-NEXT:    fcvt h24, s24
+; NONEON-NOSVE-NEXT:    fcvt h22, s22
+; NONEON-NOSVE-NEXT:    fmul s20, s21, s20
+; NONEON-NOSVE-NEXT:    fadd s28, s29, s28
+; NONEON-NOSVE-NEXT:    fcvt s29, h13
+; NONEON-NOSVE-NEXT:    fmul s18, s19, s18
+; NONEON-NOSVE-NEXT:    fmul s16, s17, s16
+; NONEON-NOSVE-NEXT:    fmul s6, s7, s6
+; NONEON-NOSVE-NEXT:    fcvt s5, h5
+; NONEON-NOSVE-NEXT:    fcvt h0, s0
+; NONEON-NOSVE-NEXT:    fcvt s26, h26
+; NONEON-NOSVE-NEXT:    fcvt s2, h2
+; NONEON-NOSVE-NEXT:    fcvt s24, h24
+; NONEON-NOSVE-NEXT:    fcvt s22, h22
+; NONEON-NOSVE-NEXT:    fcvt h20, s20
+; NONEON-NOSVE-NEXT:    fcvt h28, s28
+; NONEON-NOSVE-NEXT:    fcvt h18, s18
+; NONEON-NOSVE-NEXT:    fcvt s3, h3
+; NONEON-NOSVE-NEXT:    fcvt h16, s16
+; NONEON-NOSVE-NEXT:    fcvt h6, s6
+; NONEON-NOSVE-NEXT:    fmul s4, s5, s4
+; NONEON-NOSVE-NEXT:    fcvt s0, h0
+; NONEON-NOSVE-NEXT:    fcvt s1, h1
+; NONEON-NOSVE-NEXT:    fcvt s20, h20
+; NONEON-NOSVE-NEXT:    ldp d15, d14, [sp, #144] // 16-byte Folded Reload
+; NONEON-NOSVE-NEXT:    str h28, [sp, #142]
+; NONEON-NOSVE-NEXT:    ldr h28, [sp, #108]
+; NONEON-NOSVE-NEXT:    fcvt s18, h18
 ; NONEON-NOSVE-NEXT:    fcvt s16, h16
 ; NONEON-NOSVE-NEXT:    fcvt s6, h6
 ; NONEON-NOSVE-NEXT:    fcvt h4, s4
+; NONEON-NOSVE-NEXT:    fcvt s28, h28
 ; NONEON-NOSVE-NEXT:    fmul s2, s3, s2
-; NONEON-NOSVE-NEXT:    fadd s18, s19, s18
-; NONEON-NOSVE-NEXT:    fcvt s19, h13
 ; NONEON-NOSVE-NEXT:    ldr h3, [sp, #14] // 2-byte Reload
-; NONEON-NOSVE-NEXT:    ldp d15, d14, [sp, #144] // 16-byte Folded Reload
-; NONEON-NOSVE-NEXT:    fcvt h0, s0
 ; NONEON-NOSVE-NEXT:    fcvt s3, h3
 ; NONEON-NOSVE-NEXT:    fcvt s4, h4
-; NONEON-NOSVE-NEXT:    fcvt h2, s2
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
-; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fmul s1, s1, s3
-; NONEON-NOSVE-NEXT:    fcvt s2, h2
-; NONEON-NOSVE-NEXT:    str h18, [sp, #142]
-; NONEON-NOSVE-NEXT:    ldr h18, [sp, #108]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
-; NONEON-NOSVE-NEXT:    fcvt h1, s1
-; NONEON-NOSVE-NEXT:    fadd s0, s0, s18
-; NONEON-NOSVE-NEXT:    fmul s18, s30, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h11
+; NONEON-NOSVE-NEXT:    fadd s0, s0, s28
+; NONEON-NOSVE-NEXT:    fmul s28, s30, s29
+; NONEON-NOSVE-NEXT:    fcvt s29, h11
 ; NONEON-NOSVE-NEXT:    fcvt s30, h12
-; NONEON-NOSVE-NEXT:    fcvt s1, h1
+; NONEON-NOSVE-NEXT:    fcvt h2, s2
+; NONEON-NOSVE-NEXT:    fmul s1, s1, s3
 ; NONEON-NOSVE-NEXT:    ldp d13, d12, [sp, #160] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
+; NONEON-NOSVE-NEXT:    fcvt h28, s28
+; NONEON-NOSVE-NEXT:    fcvt s2, h2
+; NONEON-NOSVE-NEXT:    fcvt h1, s1
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #140]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #106]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
+; NONEON-NOSVE-NEXT:    fcvt s28, h28
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s30, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h9
+; NONEON-NOSVE-NEXT:    fcvt s1, h1
+; NONEON-NOSVE-NEXT:    fadd s0, s28, s0
+; NONEON-NOSVE-NEXT:    fmul s28, s30, s29
+; NONEON-NOSVE-NEXT:    fcvt s29, h9
 ; NONEON-NOSVE-NEXT:    fcvt s30, h10
 ; NONEON-NOSVE-NEXT:    ldp d11, d10, [sp, #176] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
+; NONEON-NOSVE-NEXT:    fcvt h28, s28
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #138]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #104]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
+; NONEON-NOSVE-NEXT:    fcvt s28, h28
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s30, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h31
+; NONEON-NOSVE-NEXT:    fadd s0, s28, s0
+; NONEON-NOSVE-NEXT:    fmul s28, s30, s29
+; NONEON-NOSVE-NEXT:    fcvt s29, h31
 ; NONEON-NOSVE-NEXT:    fcvt s30, h8
 ; NONEON-NOSVE-NEXT:    ldp d9, d8, [sp, #192] // 16-byte Folded Reload
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
+; NONEON-NOSVE-NEXT:    fcvt h28, s28
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #136]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #102]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
+; NONEON-NOSVE-NEXT:    fcvt s28, h28
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s30, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h28
-; NONEON-NOSVE-NEXT:    fcvt s28, h29
+; NONEON-NOSVE-NEXT:    fadd s0, s28, s0
+; NONEON-NOSVE-NEXT:    fmul s28, s30, s29
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
+; NONEON-NOSVE-NEXT:    fcvt h28, s28
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #134]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #100]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
+; NONEON-NOSVE-NEXT:    fcvt s28, h28
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s28, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h26
-; NONEON-NOSVE-NEXT:    fcvt s26, h27
+; NONEON-NOSVE-NEXT:    fadd s0, s28, s0
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #132]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #98]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s26, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h24
-; NONEON-NOSVE-NEXT:    fcvt s24, h25
+; NONEON-NOSVE-NEXT:    fadd s0, s26, s0
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #130]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #96]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s24, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h22
-; NONEON-NOSVE-NEXT:    fcvt s22, h23
+; NONEON-NOSVE-NEXT:    fadd s0, s24, s0
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #128]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #62]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s22, s19
-; NONEON-NOSVE-NEXT:    fcvt s19, h20
-; NONEON-NOSVE-NEXT:    fcvt s20, h21
+; NONEON-NOSVE-NEXT:    fadd s0, s22, s0
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #126]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #60]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
-; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
-; NONEON-NOSVE-NEXT:    fmul s18, s20, s19
+; NONEON-NOSVE-NEXT:    fadd s0, s20, s0
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0
-; NONEON-NOSVE-NEXT:    fcvt h18, s18
 ; NONEON-NOSVE-NEXT:    str h0, [sp, #124]
 ; NONEON-NOSVE-NEXT:    ldr h0, [sp, #58]
-; NONEON-NOSVE-NEXT:    fcvt s18, h18
 ; NONEON-NOSVE-NEXT:    fcvt s0, h0
 ; NONEON-NOSVE-NEXT:    fadd s0, s18, s0
 ; NONEON-NOSVE-NEXT:    fcvt h0, s0

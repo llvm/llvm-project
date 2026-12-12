@@ -129,6 +129,12 @@ typedef __char32_t char32_t;
 #    define _LIBCPP_HAS_BLOCKS_RUNTIME 0
 #  endif
 
+#  if _LIBCPP_HAS_THREADS && __has_feature(cxx_thread_local) && _LIBCPP_HAS_EXPERIMENTAL_RCU
+#    define _LIBCPP_HAS_RCU 1
+#  else
+#    define _LIBCPP_HAS_RCU 0
+#  endif
+
 #  if !defined(__SIZEOF_INT128__) || defined(_MSC_VER)
 #    define _LIBCPP_HAS_INT128 0
 #  else

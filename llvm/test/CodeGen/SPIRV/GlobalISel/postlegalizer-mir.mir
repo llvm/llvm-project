@@ -11,6 +11,10 @@
   define <2 x i32> @g(<2 x i32> %a, <2 x i32> %b) {
     ret <2 x i32> zeroinitializer
   }
+
+  define void @h() {
+    ret void
+  }
 ...
 ---
 name:            f
@@ -84,4 +88,24 @@ body:             |
     %6:_(<2 x i32>) = G_ADD %0, %1
     %7:viid(<2 x i32>) = G_SUB %6, %1
     OpReturnValue %7(<2 x i32>)
+...
+---
+# The push constant block offsets match neither layout.
+name:            h
+legalized:       true
+body:             |
+  bb.1:
+    ; CHECK-LABEL: name: h
+    ; CHECK: [[OpTypeInt:%[0-9]+]]:type(s64) = OpTypeInt 32, 0
+    ; CHECK-NEXT: [[OpTypeStruct:%[0-9]+]]:type(s64) = OpTypeStruct [[OpTypeInt]](s64)
+    ; CHECK-NEXT: [[OpTypePointer:%[0-9]+]]:type(s64) = OpTypePointer 9, [[OpTypeStruct]](s64)
+    ; CHECK-NEXT: OpDecorate [[OpTypeStruct]](s64), 2
+    ; CHECK-NEXT: OpMemberDecorate [[OpTypeStruct]](s64), 0, 35, 4
+    ; CHECK-NEXT: OpReturn
+    %0:type(s64) = OpTypeInt 32, 0
+    %1:type(s64) = OpTypeStruct %0(s64)
+    %2:type(s64) = OpTypePointer 9, %1(s64)
+    OpDecorate %1(s64), 2
+    OpMemberDecorate %1(s64), 0, 35, 4
+    OpReturn
 ...

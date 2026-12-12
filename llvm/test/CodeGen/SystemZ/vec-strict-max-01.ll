@@ -21,7 +21,7 @@ declare fp128 @llvm.experimental.constrained.maximum.f128(fp128, fp128, metadata
 ; Test the f64 maxnum intrinsic.
 define double @f1(double %dummy, double %val1, double %val2) #0 {
 ; CHECK-LABEL: f1:
-; CHECK: wfmaxdb %f0, %f2, %f4, 4
+; CHECK: wfmaxdb %f0, %f2, %f4, 0
 ; CHECK: br %r14
   %ret = call double @llvm.experimental.constrained.maxnum.f64(
                         double %val1, double %val2,
@@ -33,7 +33,7 @@ define double @f1(double %dummy, double %val1, double %val2) #0 {
 define <2 x double> @f2(<2 x double> %dummy, <2 x double> %val1,
                         <2 x double> %val2) #0 {
 ; CHECK-LABEL: f2:
-; CHECK: vfmaxdb %v24, %v26, %v28, 4
+; CHECK: vfmaxdb %v24, %v26, %v28, 0
 ; CHECK: br %r14
   %ret = call <2 x double> @llvm.experimental.constrained.maxnum.v2f64(
                         <2 x double> %val1, <2 x double> %val2,
@@ -46,7 +46,7 @@ define half @f3_half(half %dummy, half %val1, half %val2) #0 {
 ; CHECK-LABEL: f3_half:
 ; CHECK: brasl %r14, __extendhfsf2@PLT
 ; CHECK: brasl %r14, __extendhfsf2@PLT
-; CHECK: wfmaxsb %f0, %f0, %f9, 4
+; CHECK: wfmaxsb %f0, %f0, %f9, 0
 ; CHECK: brasl %r14, __truncsfhf2@PLT
 ; CHECK: br %r14
   %ret = call half @llvm.experimental.constrained.maxnum.f16(
@@ -58,7 +58,7 @@ define half @f3_half(half %dummy, half %val1, half %val2) #0 {
 ; Test the f32 maxnum intrinsic.
 define float @f3(float %dummy, float %val1, float %val2) #0 {
 ; CHECK-LABEL: f3:
-; CHECK: wfmaxsb %f0, %f2, %f4, 4
+; CHECK: wfmaxsb %f0, %f2, %f4, 0
 ; CHECK: br %r14
   %ret = call float @llvm.experimental.constrained.maxnum.f32(
                         float %val1, float %val2,
@@ -70,7 +70,7 @@ define float @f3(float %dummy, float %val1, float %val2) #0 {
 define <4 x float> @f4(<4 x float> %dummy, <4 x float> %val1,
                        <4 x float> %val2) #0 {
 ; CHECK-LABEL: f4:
-; CHECK: vfmaxsb %v24, %v26, %v28, 4
+; CHECK: vfmaxsb %v24, %v26, %v28, 0
 ; CHECK: br %r14
   %ret = call <4 x float> @llvm.experimental.constrained.maxnum.v4f32(
                         <4 x float> %val1, <4 x float> %val2,
@@ -83,7 +83,7 @@ define void @f5(ptr %ptr1, ptr %ptr2, ptr %dst) #0 {
 ; CHECK-LABEL: f5:
 ; CHECK-DAG: vl [[REG1:%v[0-9]+]], 0(%r2)
 ; CHECK-DAG: vl [[REG2:%v[0-9]+]], 0(%r3)
-; CHECK: wfmaxxb [[RES:%v[0-9]+]], [[REG1]], [[REG2]], 4
+; CHECK: wfmaxxb [[RES:%v[0-9]+]], [[REG1]], [[REG2]], 0
 ; CHECK: vst [[RES]], 0(%r4)
 ; CHECK: br %r14
   %val1 = load fp128, ptr %ptr1
