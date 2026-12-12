@@ -874,6 +874,7 @@ alias(
         "modfl",
         "modff128",
         "modff16",
+        "modff80",
         "nan",
         "nanbf16",
         "nanf",

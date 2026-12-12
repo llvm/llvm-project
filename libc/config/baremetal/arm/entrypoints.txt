@@ -583,6 +583,7 @@ set(TARGET_LIBM_ENTRYPOINTS
     libc.src.math.modf
     libc.src.math.modff
     libc.src.math.modff128
+    libc.src.math.modff80
     libc.src.math.modfl
     libc.src.math.nan
     libc.src.math.nanf
