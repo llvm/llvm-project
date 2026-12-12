@@ -183,3 +183,103 @@ define <4 x i32> @splat_poison_idx(i32 noundef %x) {
   %splat.fr = freeze <4 x i32> %splat
   ret <4 x i32> %splat.fr
 }
+
+define i8 @assume_noundef(i8 %x) {
+; CHECK-LABEL: @assume_noundef(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "noundef"(i8 [[X:%.*]]) ]
+; CHECK-NEXT:    ret i8 [[X]]
+;
+  call void @llvm.assume(i1 true) [ "noundef"(i8 %x) ]
+  %x.fr = freeze i8 %x
+  ret i8 %x.fr
+}
+
+define ptr @assume_dereferenceable(ptr %p) {
+; CHECK-LABEL: @assume_dereferenceable(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P:%.*]], i64 4) ]
+; CHECK-NEXT:    ret ptr [[P]]
+;
+  call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %p, i64 4) ]
+  %p.fr = freeze ptr %p
+  ret ptr %p.fr
+}
+
+define ptr @assume_dereferenceable_zero(ptr %p) {
+; CHECK-LABEL: @assume_dereferenceable_zero(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P:%.*]], i64 0) ]
+; CHECK-NEXT:    ret ptr [[P]]
+;
+  call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %p, i64 0) ]
+  %p.fr = freeze ptr %p
+  ret ptr %p.fr
+}
+
+define ptr @assume_dereferenceable_or_null(ptr %p) {
+; CHECK-LABEL: @assume_dereferenceable_or_null(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable_or_null"(ptr [[P:%.*]], i64 4) ]
+; CHECK-NEXT:    ret ptr [[P]]
+;
+  call void @llvm.assume(i1 true) [ "dereferenceable_or_null"(ptr %p, i64 4) ]
+  %p.fr = freeze ptr %p
+  ret ptr %p.fr
+}
+
+declare void @may_not_return()
+
+define ptr @assume_dereferenceable_after_call(ptr %p) {
+; CHECK-LABEL: @assume_dereferenceable_after_call(
+; CHECK-NEXT:    [[P_FR:%.*]] = freeze ptr [[P:%.*]]
+; CHECK-NEXT:    call void @may_not_return()
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P]], i64 4) ]
+; CHECK-NEXT:    ret ptr [[P_FR]]
+;
+  %p.fr = freeze ptr %p
+  call void @may_not_return()
+  call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %p, i64 4) ]
+  ret ptr %p.fr
+}
+
+define ptr @assume_dereferenceable_not_dominating(ptr %p, i1 %c) {
+; CHECK-LABEL: @assume_dereferenceable_not_dominating(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[THEN:%.*]], label [[EXIT:%.*]]
+; CHECK:       then:
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "dereferenceable"(ptr [[P:%.*]], i64 4) ]
+; CHECK-NEXT:    br label [[EXIT]]
+; CHECK:       exit:
+; CHECK-NEXT:    [[P_FR:%.*]] = freeze ptr [[P]]
+; CHECK-NEXT:    ret ptr [[P_FR]]
+;
+entry:
+  br i1 %c, label %then, label %exit
+
+then:
+  call void @llvm.assume(i1 true) [ "dereferenceable"(ptr %p, i64 4) ]
+  br label %exit
+
+exit:
+  %p.fr = freeze ptr %p
+  ret ptr %p.fr
+}
+
+define ptr @assume_align(ptr %p) {
+; CHECK-LABEL: @assume_align(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "align"(ptr [[P:%.*]], i64 8) ]
+; CHECK-NEXT:    [[P_FR:%.*]] = freeze ptr [[P]]
+; CHECK-NEXT:    ret ptr [[P_FR]]
+;
+  call void @llvm.assume(i1 true) [ "align"(ptr %p, i64 8) ]
+  %p.fr = freeze ptr %p
+  ret ptr %p.fr
+}
+
+define ptr @assume_nonnull(ptr %p) {
+; CHECK-LABEL: @assume_nonnull(
+; CHECK-NEXT:    call void @llvm.assume(i1 true) [ "nonnull"(ptr [[P:%.*]]) ]
+; CHECK-NEXT:    [[P_FR:%.*]] = freeze ptr [[P]]
+; CHECK-NEXT:    ret ptr [[P_FR]]
+;
+  call void @llvm.assume(i1 true) [ "nonnull"(ptr %p) ]
+  %p.fr = freeze ptr %p
+  ret ptr %p.fr
+}

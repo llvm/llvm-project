@@ -6754,7 +6754,11 @@ static bool isGuaranteedNotToBeUndefOrPoison(
       Dominator = Dominator->getIDom();
     }
 
-  if (AC && getKnowledgeValidInContext(V, {Attribute::NoUndef}, *AC, CtxI, DT))
+  if (AC && getKnowledgeValidInContext(V,
+                                       {Attribute::NoUndef,
+                                        Attribute::Dereferenceable,
+                                        Attribute::DereferenceableOrNull},
+                                       *AC, CtxI, DT))
     return true;
 
   return false;
