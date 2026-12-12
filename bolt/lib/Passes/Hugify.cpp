@@ -44,6 +44,12 @@ Error HugePage::runOnFunctions(BinaryContext &BC) {
   const MCSymbol *StartSym = Start->getSymbol();
   InstructionListType Insts =
       BC.MIB->createSymbolTrampoline(StartSym, BC.Ctx.get());
+  if (BC.usesBTI()) {
+    // The runtime library jumps to the trampoline with an indirect branch.
+    MCInst LandingPad;
+    BC.MIB->createBTI(LandingPad, BTIKind::C);
+    Insts.insert(Insts.begin(), LandingPad);
+  }
   createSimpleFunction("__bolt_hugify_start_program", Insts);
   if (BC.usesBTI())
     BC.MIB->applyBTIFixupToSymbol(BC, StartSym, *(Insts.end() - 1));
