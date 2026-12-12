@@ -1016,11 +1016,10 @@ LogicalResult tosa::ArgMaxOp::verify() { return argMaxMinVerify(*this); }
 
 LogicalResult tosa::ArgMinOp::verify() { return argMaxMinVerify(*this); }
 
-static LogicalResult verifyPoolingOpImpl(Operation *op,
-                                         ArrayRef<int64_t> kernel,
-                                         ArrayRef<int64_t> strides,
-                                         ArrayRef<int64_t> padding, Value input,
-                                         Value output) {
+LogicalResult tosa::verifyPoolingOpImpl(Operation *op, ArrayRef<int64_t> kernel,
+                                        ArrayRef<int64_t> strides,
+                                        ArrayRef<int64_t> padding, Value input,
+                                        Value output) {
   if (failed(verifySameElementTypes(op, input.getType(), output.getType())))
     return failure();
 
@@ -1117,7 +1116,7 @@ static LogicalResult verifyPoolingOp(T op) {
 }
 
 template <typename T>
-static LogicalResult verifyAvgPoolCommonTypeAndZpChecks(T op) {
+static LogicalResult verifyAvgPoolCommonTypeChecks(T op) {
   const Type inputETy = getStorageElementTypeOrSelf(op.getInput().getType());
   const Type resultETy = getStorageElementTypeOrSelf(op.getOutput().getType());
   const Type inputZpETy =
@@ -1148,62 +1147,32 @@ static LogicalResult verifyAvgPoolCommonTypeAndZpChecks(T op) {
                           "element type, got ")
            << resultETy << " and " << outputZpETy;
 
-  FailureOr<int64_t> maybeIZp = op.getInputZeroPoint();
-  if (succeeded(maybeIZp) && op.verifyInputZeroPoint(*maybeIZp).failed())
-    return failure();
-
-  FailureOr<int64_t> maybeOZp = op.getOutputZeroPoint();
-  if (succeeded(maybeOZp) && op.verifyOutputZeroPoint(*maybeOZp).failed())
-    return failure();
-
   return success();
-}
-
-namespace {
-struct AdaptivePoolingConstShapeValues {
-  llvm::SmallVector<int64_t> kernel;
-  llvm::SmallVector<int64_t> stride;
-  llvm::SmallVector<int64_t> pad;
-};
-} // namespace
-
-template <typename T>
-static constexpr bool IsSupportedAdaptivePoolConstShapeVerifyOp =
-    std::is_same_v<T, tosa::AvgPool2dAdaptiveOp> ||
-    std::is_same_v<T, tosa::MaxPool2dAdaptiveOp>;
-
-template <typename T,
-          typename std::enable_if<IsSupportedAdaptivePoolConstShapeVerifyOp<T>,
-                                  int>::type = 0>
-static void extractAdaptivePoolingConstShapeOperands(
-    T op, AdaptivePoolingConstShapeValues &values) {
-  tosa::getConstShapeValues(op.getKernel().getDefiningOp(), values.kernel);
-  tosa::getConstShapeValues(op.getStride().getDefiningOp(), values.stride);
-  tosa::getConstShapeValues(op.getPad().getDefiningOp(), values.pad);
 }
 
 LogicalResult tosa::AvgPool2dOp::verify() {
   if (failed(verifyPoolingOp(*this)))
     return failure();
-  if (failed(verifyAvgPoolCommonTypeAndZpChecks(*this)))
+  if (failed(verifyAvgPoolCommonTypeChecks(*this)))
     return failure();
+
+  FailureOr<int64_t> maybeIZp = getInputZeroPoint();
+  if (succeeded(maybeIZp) && verifyInputZeroPoint(*maybeIZp).failed())
+    return failure();
+
+  FailureOr<int64_t> maybeOZp = getOutputZeroPoint();
+  if (succeeded(maybeOZp) && verifyOutputZeroPoint(*maybeOZp).failed())
+    return failure();
+
   return success();
 }
 
 LogicalResult tosa::AvgPool2dAdaptiveOp::verify() {
-  AdaptivePoolingConstShapeValues values;
-  extractAdaptivePoolingConstShapeOperands(*this, values);
-
-  // If pad/stride/kernel are not constant, this is okay, we just can't check
-  // their values. extractAdaptivePoolingConstShapeOperands will return an empty
-  // list for each non CTC input. verifyPoolingOpImpl will need to handle values
-  // not being present, and return success if they cannot be checked.
-
-  if (failed(verifyPoolingOpImpl(getOperation(), values.kernel, values.stride,
-                                 values.pad, getInput(), getOutput())))
+  if (failed(verifySameElementTypes(getOperation(), getInput().getType(),
+                                    getOutput().getType())))
     return failure();
 
-  if (failed(verifyAvgPoolCommonTypeAndZpChecks(*this)))
+  if (failed(verifyAvgPoolCommonTypeChecks(*this)))
     return failure();
 
   return success();
@@ -3989,6 +3958,17 @@ static LogicalResult poolingInferReturnTypes(
     return success();
   }
 
+  // Invalid kernel/stride/pad values are reported by tosa-validate; bail out
+  // here to avoid dividing by zero or producing non-positive dimensions.
+  if (kernel.size() != 2 || stride.size() != 2 || pad.size() != 4 ||
+      llvm::any_of(kernel, [](int64_t k) { return k < 1; }) ||
+      llvm::any_of(stride, [](int64_t s) { return s < 1; }) ||
+      llvm::any_of(pad, [](int64_t p) { return p < 0; }) ||
+      pad[0] >= kernel[0] || pad[1] >= kernel[0] || pad[2] >= kernel[1] ||
+      pad[3] >= kernel[1]) {
+    return failure();
+  }
+
   // Batch and number of channels are identical for pooling layer.
   outputShape[0] = inputShape.getDimSize(0);
   outputShape[3] = inputShape.getDimSize(3);
@@ -3998,12 +3978,18 @@ static LogicalResult poolingInferReturnTypes(
 
   if (ShapedType::isStatic(height)) {
     int64_t padded = height + pad[0] + pad[1] - kernel[0];
-    outputShape[1] = padded / stride[0] + 1;
+    std::optional<int64_t> outHeightMinusOne = idivCheck(padded, stride[0]);
+    if (!outHeightMinusOne || *outHeightMinusOne < 0)
+      return failure();
+    outputShape[1] = *outHeightMinusOne + 1;
   }
 
   if (ShapedType::isStatic(width)) {
     int64_t padded = width + pad[2] + pad[3] - kernel[1];
-    outputShape[2] = padded / stride[1] + 1;
+    std::optional<int64_t> outWidthMinusOne = idivCheck(padded, stride[1]);
+    if (!outWidthMinusOne || *outWidthMinusOne < 0)
+      return failure();
+    outputShape[2] = *outWidthMinusOne + 1;
   }
 
   inferredReturnShapes.push_back(ShapedTypeComponents(outputShape));
@@ -4526,13 +4512,6 @@ LogicalResult MaxPool2dOp::verify() {
 LogicalResult MaxPool2dAdaptiveOp::verify() {
   if (failed(verifySameElementTypes(*this, /* intype = */ getInput().getType(),
                                     /* outType = */ getOutput().getType())))
-    return failure();
-
-  AdaptivePoolingConstShapeValues values;
-  extractAdaptivePoolingConstShapeOperands(*this, values);
-
-  if (failed(verifyPoolingOpImpl(getOperation(), values.kernel, values.stride,
-                                 values.pad, getInput(), getOutput())))
     return failure();
 
   return success();
