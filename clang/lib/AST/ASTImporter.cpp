@@ -7106,6 +7106,9 @@ ExpectedStmt ASTNodeImporter::VisitGCCAsmStmt(GCCAsmStmt *S) {
       return OutputOrErr.takeError();
   }
 
+  for (unsigned I = 0, E = S->getNumLabels(); I != E; I++)
+    Names.push_back(Importer.Import(S->getLabelIdentifier(I)));
+
   for (unsigned I = 0, E = S->getNumInputs(); I != E; I++) {
     if (auto InputOrErr = import(S->getInputConstraintExpr(I)))
       Constraints.push_back(*InputOrErr);
