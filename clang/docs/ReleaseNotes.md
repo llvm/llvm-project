@@ -1683,6 +1683,7 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
   - C2-Pro (`c2-pro`).
   - C2-Ultra (`c2-ultra`).
+  - Cortex-M42 (`cortex-m42`), with the same compiler configuration as STAR-MC3.
 
 - Assembler/disassembler support has been added for Armv9.8-A (2026)
   architecture extensions.
