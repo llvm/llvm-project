@@ -98,8 +98,6 @@ defm : BoolField<"x86-lvi-load-dot-verify", "false",
 defm : BoolField<"x86-lvi-load-no-cbranch", "false",
   "Don't treat conditional branches as disclosure gadgets. "
   "This may improve performance, at the cost of security">;
-defm : ValueField<"x86-lvi-load-opt-plugin", "StringRef", "",
-  "Specify a plugin to optimize LFENCE insertion">;
 
 // X86LowerAMXIntrinsics.cpp
 defm : BoolField<"enable-x86-scalar-amx", "false",
