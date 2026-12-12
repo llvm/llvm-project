@@ -531,7 +531,33 @@ trap:
 define void @ssub_poison_operands_eq_fact(i32 %y) {
 ; CHECK-LABEL: @ssub_poison_operands_eq_fact(
 ; CHECK-NEXT:  entry:
-; CHECK-NEXT:    [[LIM_S:%.*]] = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 poison, i32 poison)
+; CHECK-NEXT:    br i1 false, label [[EXIT:%.*]], label [[NEXT:%.*]]
+; CHECK:       next:
+; CHECK-NEXT:    [[LIM_ZERO:%.*]] = icmp eq i32 poison, 0
+; CHECK-NEXT:    call void @use(i1 [[LIM_ZERO]])
+; CHECK-NEXT:    ret void
+; CHECK:       exit:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %lim.s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 poison, i32 poison)
+  %lim.ov = extractvalue { i32, i1 } %lim.s, 1
+  br i1 %lim.ov, label %exit, label %next
+
+next:
+  %lim = extractvalue { i32, i1 } %lim.s, 0
+  %lim.zero = icmp eq i32 %lim, 0
+  call void @use(i1 %lim.zero)
+  ret void
+
+exit:
+  ret void
+}
+
+define void @ssub_poison_one_operand_eq_fact(i32 %y) {
+; CHECK-LABEL: @ssub_poison_one_operand_eq_fact(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[LIM_S:%.*]] = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 [[Y:%.*]], i32 poison)
 ; CHECK-NEXT:    [[LIM_OV:%.*]] = extractvalue { i32, i1 } [[LIM_S]], 1
 ; CHECK-NEXT:    br i1 [[LIM_OV]], label [[EXIT:%.*]], label [[NEXT:%.*]]
 ; CHECK:       next:
@@ -543,7 +569,7 @@ define void @ssub_poison_operands_eq_fact(i32 %y) {
 ; CHECK-NEXT:    ret void
 ;
 entry:
-  %lim.s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 poison, i32 poison)
+  %lim.s = call { i32, i1 } @llvm.ssub.with.overflow.i32(i32 %y, i32 poison)
   %lim.ov = extractvalue { i32, i1 } %lim.s, 1
   br i1 %lim.ov, label %exit, label %next
 
@@ -608,6 +634,106 @@ exit:
 }
 
 declare void @use_res32({ i32, i1 })
+
+define i1 @ssub_difference_of_difference_nsw(i8 noundef %start, i8 noundef %end) {
+; CHECK-LABEL: @ssub_difference_of_difference_nsw(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END:%.*]], [[START:%.*]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %d = sub nsw i8 %end, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %end, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
+
+define i1 @ssub_difference_of_difference_assume(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_difference_of_difference_assume(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[NONNEG:%.*]] = icmp sge i8 [[START:%.*]], 0
+; CHECK-NEXT:    call void @llvm.assume(i1 [[NONNEG]])
+; CHECK-NEXT:    [[ORDERED:%.*]] = icmp sge i8 [[END:%.*]], [[START]]
+; CHECK-NEXT:    call void @llvm.assume(i1 [[ORDERED]])
+; CHECK-NEXT:    [[D:%.*]] = sub nuw nsw i8 [[END]], [[START]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %nonneg = icmp sge i8 %start, 0
+  call void @llvm.assume(i1 %nonneg)
+  %ordered = icmp sge i8 %end, %start
+  call void @llvm.assume(i1 %ordered)
+  %d = sub i8 %end, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %end, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
+
+define i1 @ssub_double_start(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_double_start(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END:%.*]], [[START:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[START]], i8 [[D]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[R]], 1
+; CHECK-NEXT:    ret i1 [[OV]]
+;
+entry:
+  %d = sub nsw i8 %end, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %start, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
+
+define i1 @ssub_difference_unordered(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_difference_unordered(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[D:%.*]] = sub i8 [[END:%.*]], [[START:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[END]], i8 [[D]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[R]], 1
+; CHECK-NEXT:    ret i1 [[OV]]
+;
+entry:
+  %d = sub i8 %end, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %end, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
+
+define i1 @ssub_smax_negated_with_lower_bound(i8 noundef %start, i8 noundef %end) {
+; CHECK-LABEL: @ssub_smax_negated_with_lower_bound(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[LO:%.*]] = icmp sge i8 [[END:%.*]], -100
+; CHECK-NEXT:    call void @llvm.assume(i1 [[LO]])
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END]], [[START:%.*]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smax.i8(i8 [[D]], i8 5)
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %lo = icmp sge i8 %end, -100
+  call void @llvm.assume(i1 %lo)
+  %d = sub nsw i8 %end, %start
+  %m = call i8 @llvm.smax.i8(i8 %d, i8 5)
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %end, i8 %m)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
+
+define i1 @ssub_smax_negated_no_lower_bound(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_smax_negated_no_lower_bound(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END:%.*]], [[START:%.*]]
+; CHECK-NEXT:    [[M:%.*]] = call i8 @llvm.smax.i8(i8 [[D]], i8 5)
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[END]], i8 [[M]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[R]], 1
+; CHECK-NEXT:    ret i1 [[OV]]
+;
+entry:
+  %d = sub nsw i8 %end, %start
+  %m = call i8 @llvm.smax.i8(i8 %d, i8 5)
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %end, i8 %m)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
 
 define i1 @ssub_both_non_negative(i64 %n, i64 %i) {
 ; CHECK-LABEL: @ssub_both_non_negative(
@@ -726,4 +852,53 @@ define i1 @ssub_negative_minus_negative_constant(i64 %x) {
   %op = call { i64, i1 } @llvm.ssub.with.overflow.i64(i64 %a, i64 -5)
   %ovf = extractvalue { i64, i1 } %op, 1
   ret i1 %ovf
+}
+
+define i8 @low_bit() {
+; CHECK-LABEL: @low_bit(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[V:%.*]] = and i8 undef, -128
+; CHECK-NEXT:    [[PAIR:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[V]], i8 [[V]])
+; CHECK-NEXT:    [[TMP0:%.*]] = extractvalue { i8, i1 } [[PAIR]], 0
+; CHECK-NEXT:    [[STABLE:%.*]] = freeze i8 [[TMP0]]
+; CHECK-NEXT:    [[LOW:%.*]] = and i8 [[STABLE]], 1
+; CHECK-NEXT:    ret i8 [[LOW]]
+;
+entry:
+  %v = and i8 undef, -128
+  %pair = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %v, i8 %v)
+  %r = extractvalue { i8, i1 } %pair, 0
+  %stable = freeze i8 %r
+  %low = and i8 %stable, 1
+  ret i8 %low
+}
+
+define i1 @ssub_difference_of_difference_nsw_maybe_undef(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_difference_of_difference_nsw_maybe_undef(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[END:%.*]], [[START:%.*]]
+; CHECK-NEXT:    [[R:%.*]] = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 [[END]], i8 [[D]])
+; CHECK-NEXT:    [[OV:%.*]] = extractvalue { i8, i1 } [[R]], 1
+; CHECK-NEXT:    ret i1 [[OV]]
+;
+entry:
+  %d = sub nsw i8 %end, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %end, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
+}
+
+define i1 @ssub_difference_of_difference_nsw_frozen_end(i8 %start, i8 %end) {
+; CHECK-LABEL: @ssub_difference_of_difference_nsw_frozen_end(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[E:%.*]] = freeze i8 [[END:%.*]]
+; CHECK-NEXT:    [[D:%.*]] = sub nsw i8 [[E]], [[START:%.*]]
+; CHECK-NEXT:    ret i1 false
+;
+entry:
+  %e = freeze i8 %end
+  %d = sub nsw i8 %e, %start
+  %r = call { i8, i1 } @llvm.ssub.with.overflow.i8(i8 %e, i8 %d)
+  %ov = extractvalue { i8, i1 } %r, 1
+  ret i1 %ov
 }
