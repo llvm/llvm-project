@@ -1,9 +1,9 @@
 ! This test is eventually meant to test several contexts where a 
 ! rank1BoundElement node is used. That is currently limited to
-! ExplicitShapeBoundsSpec, but will later include every other context
-! where one can use rank-1 integer array bounds instead of past syntax.
-! This includes assumed shape bounds, pointer assignment with bounds remapping,
-! and allocate statements.
+! ExplicitShapeBoundsSpec and AssumedShapeBoundsSpec, but will later include
+! every other context where one can use rank-1 integer array bounds instead of
+! past syntax. This includes pointer assignment with bounds remapping and
+! allocate statements.
 
 ! RUN: %flang_fc1 -fdebug-dump-symbols %s 2>&1 | FileCheck %s --check-prefix=SYMBOLS
 ! RUN: %flang_fc1 -fdebug-unparse-with-symbols %s 2>&1 | FileCheck %s --check-prefix=UNPARSE
@@ -54,6 +54,33 @@ subroutine s3(x)
   b = 0.0
 end subroutine
 
+! Assumed-shape lower bounds: the rank-1 integer array gives one lower bound
+! per dimension, each a scalar RankOneBoundElement; the upper bounds stay
+! assumed (colon).
+subroutine s4(lbs, a)
+  integer, intent(in) :: lbs(3)
+  !SYMBOLS: a {{.*}}: ObjectEntity dummy type: REAL(4) shape: %ROBE(__builtin_int(lbs,kind=8),dim=1):,%ROBE(__builtin_int(lbs,kind=8),dim=2):,%ROBE(__builtin_int(lbs,kind=8),dim=3):
+  real :: a(lbs:)
+  a = 0.0
+end subroutine
+
+! A constant lower-bounds array is folded into ordinary per-dimension constant
+! lower bounds when the entity is declared, exactly as if a(2:,3:) had been
+! written.
+subroutine s5(a)
+  !SYMBOLS: a {{.*}}: ObjectEntity dummy type: REAL(4) shape: 2_8:,3_8:
+  real :: a([2, 3]:)
+  a = 0.0
+end subroutine
+
+subroutine s6(z)
+  ! A zero-size lower-bounds array overrides the DIMENSION attribute and
+  ! declares a scalar (size=4, no shape).
+  !SYMBOLS: z size=4 {{.*}}: ObjectEntity dummy type: INTEGER(4){{$}}
+  integer, dimension(5) :: z([integer ::]:)
+  z = 0
+end
+
 ! -fdebug-unparse-with-symbols intentionally reproduces the original bound syntax 
 ! rather than the synthesized rank1BoundElement node; this confirms the construct 
 ! still round-trips through that action with its symbol annotations.
@@ -61,3 +88,9 @@ end subroutine
 !UNPARSE: integer, intent(in) :: n(3)
 !UNPARSE: !DEF: /s/a ObjectEntity REAL(4)
 !UNPARSE: real a(n)
+!UNPARSE: subroutine s4 (lbs, a)
+!UNPARSE: real a(lbs:)
+!UNPARSE: subroutine s5 (a)
+!UNPARSE: real a([2, 3]:)
+!UNPARSE: subroutine s6 (z)
+!UNPARSE: integer, dimension(5) :: z([integer::]:)
