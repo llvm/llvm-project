@@ -40,6 +40,9 @@ llvm_tablegen(R600GenSubtargetInfo.inc -gen-subtarget)
 set(LLVM_TARGET_DEFINITIONS AMDGPUOptions.td)
 llvm_tablegen(AMDGPUOptions.inc -gen-opt-parser-defs)
 
+set(LLVM_TARGET_DEFINITIONS MCTargetDesc/AMDGPUMCOptions.td)
+llvm_tablegen(AMDGPUMCOptions.inc -gen-opt-parser-defs)
+
 add_public_tablegen_target(AMDGPUCommonTableGen)
 
 add_llvm_target(AMDGPUCodeGen

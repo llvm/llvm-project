@@ -11,6 +11,7 @@
 #include "MCTargetDesc/AMDGPUMCAsmInfo.h"
 #include "MCTargetDesc/AMDGPUMCExpr.h"
 #include "MCTargetDesc/AMDGPUMCKernelDescriptor.h"
+#include "MCTargetDesc/AMDGPUMCOptions.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "MCTargetDesc/AMDGPUTargetStreamer.h"
 #include "SIDefines.h"
@@ -21,6 +22,7 @@
 #include "Utils/AMDKernelCodeTUtils.h"
 #include "llvm/ADT/APFloat.h"
 #include "llvm/ADT/SmallBitVector.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/CodeGenTypes/MachineValueType.h"
@@ -35,6 +37,7 @@
 #include "llvm/MC/MCParser/MCTargetAsmParser.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSymbol.h"
+#include "llvm/MC/MCTargetOptions.h"
 #include "llvm/MC/TargetRegistry.h"
 #include "llvm/Support/AMDGPUMetadata.h"
 #include "llvm/Support/AMDGPUObjLinkingInfo.h"
@@ -44,6 +47,7 @@
 #include "llvm/Support/MathExtras.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
 #include <optional>
+#include <utility>
 
 using namespace llvm;
 using namespace llvm::AMDGPU;
@@ -1134,6 +1138,13 @@ class AMDGPUAsmParser : public MCTargetAsmParser {
   const unsigned HwMode;
   const AMDGPU::GPUKind Gfx;
   const AMDGPU::IsaVersion ISA;
+  const AMDGPUMCOptions &CLOpts;
+
+  SmallVector<SMLoc, 4> PendingAsyncBarrierArrivals;
+  bool AsyncBarrierExecCleared = false;
+
+  void checkAsyncBarrierReplay(const MCInst &Inst);
+  void warnPendingAsyncBarrierArrivals();
 
   /// @name Auto-generated Match Functions
   /// {
@@ -1258,7 +1269,9 @@ public:
       : MCTargetAsmParser(STI, MII), Parser(_Parser),
         HwMode(STI.getHwMode(MCSubtargetInfo::HwMode_RegInfo)),
         Gfx(AMDGPU::parseArchAMDGCN(STI.getCPU())),
-        ISA(AMDGPU::getIsaVersion(STI.getCPU())) {
+        ISA(AMDGPU::getIsaVersion(STI.getCPU())),
+        CLOpts(cl::LibraryOptionsContext::get<AMDGPUMCOptions>(
+            Parser.getContext().getTargetOptions().LibraryOptions)) {
     MCAsmParserExtension::Initialize(Parser);
 
     setAvailableFeatures(ComputeAvailableFeatures(getFeatureBits()));
@@ -5849,6 +5862,65 @@ static bool isInvalidVOPDY(const OperandVector &Operands,
   return false;
 }
 
+void AMDGPUAsmParser::warnPendingAsyncBarrierArrivals() {
+  for (SMLoc Loc : PendingAsyncBarrierArrivals) {
+    Warning(Loc, "no recognized replay workaround after "
+                 "'ds_atomic_async_barrier_arrive_b64' on this GPU");
+  }
+  PendingAsyncBarrierArrivals.clear();
+  AsyncBarrierExecCleared = false;
+}
+
+void AMDGPUAsmParser::checkAsyncBarrierReplay(const MCInst &Inst) {
+  const unsigned Opcode = Inst.getOpcode();
+  if (Opcode == AMDGPU::DS_ATOMIC_ASYNC_BARRIER_ARRIVE_B64_gfx12) {
+    if (CLOpts.asm_warn_async_barrier_replay &&
+        getSTI().hasFeature(AMDGPU::FeatureAsyncBarrierArriveReplayBug) &&
+        getTargetStreamer().getTargetID()->getXnackSetting() !=
+            AMDGPU::TargetIDSetting::Off) {
+      PendingAsyncBarrierArrivals.push_back(Inst.getLoc());
+      AsyncBarrierExecCleared = false;
+    }
+    return;
+  }
+  if (PendingAsyncBarrierArrivals.empty())
+    return;
+
+  const bool ExecCleared = std::exchange(AsyncBarrierExecCleared, false);
+  switch (Opcode) {
+  // These instructions change control flow but their MC descriptors do not
+  // carry branch, return, or trap flags.
+  case AMDGPU::S_RFE_B64_gfx1250:
+  case AMDGPU::S_TRAP_gfx12:
+    warnPendingAsyncBarrierArrivals();
+    return;
+  case AMDGPU::S_MOV_B32_gfx12: {
+    const MCOperand &Dst = Inst.getOperand(0);
+    const MCOperand &Src = Inst.getOperand(1);
+    AsyncBarrierExecCleared = Dst.isReg() &&
+                              mc2PseudoReg(Dst.getReg()) == AMDGPU::EXEC_LO &&
+                              Src.isImm() && Src.getImm() == 0;
+    return;
+  }
+  case AMDGPU::S_SET_VGPR_MSB_gfx12:
+    // Changing the VGPR bank preserves EXEC during a handwritten replay.
+    AsyncBarrierExecCleared = ExecCleared;
+    return;
+  case AMDGPU::GLOBAL_LOAD_ASYNC_TO_LDS_B8_gfx1250:
+    // Recognize only the compiler's EXEC-zero B8 dummy form.
+    if (ExecCleared)
+      PendingAsyncBarrierArrivals.clear();
+    return;
+  }
+
+  const MCInstrDesc &Desc = MII.get(Opcode);
+  // Check only a straight-line sequence. Labels and control-flow changes end
+  // recognition rather than allowing a load on another path to hide a warning.
+  if (Desc.isBranch() || Desc.isCall() || Desc.isTerminator() ||
+      (SIInstrFlags::isVMEM(Desc) && !SIInstrFlags::usesASYNC_CNT(Desc)))
+    warnPendingAsyncBarrierArrivals();
+}
+
 bool AMDGPUAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
                                               OperandVector &Operands,
                                               MCStreamer &Out,
@@ -5888,6 +5960,7 @@ bool AMDGPUAsmParser::matchAndEmitInstruction(SMLoc IDLoc, unsigned &Opcode,
       return true;
     }
     emitTargetDirective();
+    checkAsyncBarrierReplay(Inst);
     Out.emitInstruction(Inst, getSTI());
     // Record for kernel prologue checking.
     OpcodeStream.push_back(Inst.getOpcode());
@@ -7032,6 +7105,7 @@ bool AMDGPUAsmParser::ParseDirectiveAMDGPUInfo() {
 }
 
 void AMDGPUAsmParser::doBeforeLabelEmit(MCSymbol *Symbol, SMLoc IDLoc) {
+  warnPendingAsyncBarrierArrivals();
   // Record every parsed label in the timeline so that, at end of file, the
   // instructions following a kernel's label can be located regardless of
   // whether the .amdhsa_kernel directive came before or after the label.
@@ -7062,6 +7136,7 @@ void AMDGPUAsmParser::checkKernelPrologues() {
 }
 
 void AMDGPUAsmParser::onEndOfFile() {
+  warnPendingAsyncBarrierArrivals();
   emitTargetDirective();
   checkKernelPrologues();
   if (InfoData)
@@ -7070,6 +7145,11 @@ void AMDGPUAsmParser::onEndOfFile() {
 
 bool AMDGPUAsmParser::ParseDirective(AsmToken DirectiveID) {
   StringRef IDVal = DirectiveID.getString();
+
+  // Debug locations do not interrupt the instruction sequence. Other
+  // directives may change sections or emit bytes outside this parser.
+  if (IDVal != ".loc" && IDVal != ".file")
+    warnPendingAsyncBarrierArrivals();
 
   if (isHsaAbi(getSTI())) {
     if (IDVal == ".amdhsa_kernel")
