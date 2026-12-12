@@ -38,9 +38,9 @@
 #include "test_macros.h"
 #include "type_algorithms.h"
 
-template <class UnderlyingType, class Iter1>
+template <class UnderlyingType>
 struct Test {
-  template <class Iter2>
+  template <class Iter1, class Iter2>
   TEST_CONSTEXPR_CXX20 void operator()() {
     UnderlyingType a[]  = {0, 1, 2, 3, 4, 5};
     const unsigned s    = sizeof(a) / sizeof(a[0]);
@@ -90,14 +90,6 @@ struct TestNarrowingEqualTo {
 #if TEST_STD_VER >= 14
     assert(std::equal(a, a + 5, b, b + 5, std::equal_to<char>()));
 #endif
-  }
-};
-
-template <class UnderlyingType, class TypeList>
-struct TestIter2 {
-  template <class Iter1>
-  TEST_CONSTEXPR_CXX20 void operator()() {
-    types::for_each(TypeList(), Test<UnderlyingType, Iter1>());
   }
 };
 
@@ -153,18 +145,15 @@ TEST_CONSTEXPR_CXX20 void test_vector_bool() {
 }
 
 TEST_CONSTEXPR_CXX20 bool test() {
-  types::for_each(types::cpp17_input_iterator_list<int*>(), TestIter2<int, types::cpp17_input_iterator_list<int*> >());
-  types::for_each(
-      types::cpp17_input_iterator_list<char*>(), TestIter2<char, types::cpp17_input_iterator_list<char*> >());
-  types::for_each(types::cpp17_input_iterator_list<AddressCompare*>(),
-                  TestIter2<AddressCompare, types::cpp17_input_iterator_list<AddressCompare*> >());
+  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<int*>(), Test<int>());
+  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<char*>(), Test<char>());
+  types::for_each_in_cartesian_square(types::cpp17_input_iterator_list<AddressCompare*>(), Test<AddressCompare>());
 
   types::for_each(types::integral_types(), TestNarrowingEqualTo());
 
 #if TEST_STD_VER >= 20
-  types::for_each(
-      types::cpp17_input_iterator_list<trivially_equality_comparable*>{},
-      TestIter2<trivially_equality_comparable, types::cpp17_input_iterator_list<trivially_equality_comparable*>>{});
+  types::for_each_in_cartesian_square(
+      types::cpp17_input_iterator_list<trivially_equality_comparable*>(), Test<trivially_equality_comparable>());
 #endif
 
   { // Test vector<bool>::iterator optimization
@@ -268,19 +257,11 @@ struct Base {};
 struct Derived : virtual Base {};
 
 struct TestTypes {
-  template <class T>
-  struct Test {
-    template <class U>
-    void operator()() {
-      T a[] = {1, 2, 3, 4, 5, 6};
-      U b[] = {1, 2, 3, 4, 5, 6};
-      assert(std::equal(a, a + 6, b));
-    }
-  };
-
-  template <class T>
+  template <class T, class U>
   void operator()() {
-    types::for_each(types::integer_types(), Test<T>());
+    T a[] = {1, 2, 3, 4, 5, 6};
+    U b[] = {1, 2, 3, 4, 5, 6};
+    assert(std::equal(a, a + 6, b));
   }
 };
 
@@ -290,11 +271,9 @@ int main(int, char**) {
   static_assert(test());
 #endif
 
-  types::for_each(types::integer_types(), TestTypes());
-  types::for_each(types::as_pointers<types::cv_qualified_versions<int> >(),
-                  TestIter2<int, types::as_pointers<types::cv_qualified_versions<int> > >());
-  types::for_each(types::as_pointers<types::cv_qualified_versions<char> >(),
-                  TestIter2<char, types::as_pointers<types::cv_qualified_versions<char> > >());
+  types::for_each_in_cartesian_square(types::integer_types(), TestTypes());
+  types::for_each_in_cartesian_square(types::as_pointers<types::cv_qualified_versions<int> >(), Test<int>());
+  types::for_each_in_cartesian_square(types::as_pointers<types::cv_qualified_versions<char> >(), Test<char>());
 
   {
     Derived d;
