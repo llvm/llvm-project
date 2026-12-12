@@ -1209,3 +1209,32 @@ next:
   %val4 = atomicrmw add ptr addrspace(1) %gep4, i32 4 seq_cst
   ret void
 }
+
+; A prefetch between two atomics is a VMEM access like a load, so the second
+; atomic keeps its xcnt wait.
+define void @atomic_prefetch_atomic(ptr addrspace(1) %p, ptr addrspace(1) %q, i32 %v) {
+; GFX1250-LABEL: atomic_prefetch_atomic:
+; GFX1250:       ; %bb.0:
+; GFX1250-NEXT:    s_wait_loadcnt_dscnt 0x0
+; GFX1250-NEXT:    s_wait_kmcnt 0x0
+; GFX1250-NEXT:    scratch_store_b32 off, v3, s32 nv ; 4-byte Folded Spill
+; GFX1250-NEXT:    v_mov_b32_e32 v5, v1
+; GFX1250-NEXT:    scratch_load_b32 v1, off, s32 nv ; 4-byte Folded Reload
+; GFX1250-NEXT:    ; kill: def $vgpr2 killed $vgpr2 def $vgpr2_vgpr3 killed $exec
+; GFX1250-NEXT:    s_wait_loadcnt 0x0
+; GFX1250-NEXT:    s_wait_xcnt 0x1
+; GFX1250-NEXT:    v_mov_b32_e32 v3, v1
+; GFX1250-NEXT:    ; kill: def $vgpr0 killed $vgpr0 def $vgpr0_vgpr1 killed $exec
+; GFX1250-NEXT:    v_mov_b32_e32 v1, v5
+; GFX1250-NEXT:    v_mov_b64_e32 v[6:7], v[0:1]
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    global_atomic_add_u32 v[6:7], v4, off scope:SCOPE_DEV
+; GFX1250-NEXT:    global_prefetch_b8 v[2:3], off scope:SCOPE_SE
+; GFX1250-NEXT:    s_wait_xcnt 0x0
+; GFX1250-NEXT:    global_atomic_add_u32 v[0:1], v4, off scope:SCOPE_DEV
+; GFX1250-NEXT:    s_set_pc_i64 s[30:31]
+  %a = atomicrmw add ptr addrspace(1) %p, i32 %v syncscope("agent") monotonic
+  call void @llvm.prefetch.p1(ptr addrspace(1) %q, i32 0, i32 3, i32 1)
+  %b = atomicrmw add ptr addrspace(1) %p, i32 %v syncscope("agent") monotonic
+  ret void
+}

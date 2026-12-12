@@ -362,6 +362,9 @@ def : GINodeEquiv<G_AMDGPU_S_BUFFER_LOAD_UBYTE, SIsbuffer_load_ubyte>;
 def : GINodeEquiv<G_AMDGPU_S_BUFFER_LOAD_SSHORT, SIsbuffer_load_short>;
 def : GINodeEquiv<G_AMDGPU_S_BUFFER_LOAD_USHORT, SIsbuffer_load_ushort>;
 def : GINodeEquiv<G_AMDGPU_S_BUFFER_PREFETCH, SIsbuffer_prefetch>;
+def : GINodeEquiv<G_PREFETCH, AMDGPUprefetch>;
+def : GINodeEquiv<G_AMDGPU_FLAT_PREFETCH, SIflat_prefetch>;
+def : GINodeEquiv<G_AMDGPU_S_PREFETCH, SIs_prefetch>;
 
 def : GINodeEquiv<G_AMDGPU_LOAD_D16_LO, SIload_d16_lo>;
 def : GINodeEquiv<G_AMDGPU_LOAD_D16_LO_U8, SIload_d16_lo_u8>;

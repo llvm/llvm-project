@@ -253,3 +253,42 @@ entry:
   call void @llvm.amdgcn.sched.group.barrier(i32 512, i32 1, i32 0)
   ret void
 }
+
+; A prefetch only reads memory, so it does not fill a VMEM write group: the
+; store does.
+define void @test_sched_group_barrier_prefetch_vmem_write(ptr addrspace(1) noalias %in, ptr addrspace(1) noalias %next, ptr addrspace(1) noalias %out) {
+; COEXEC-LABEL: test_sched_group_barrier_prefetch_vmem_write:
+; COEXEC:       ; %bb.0:
+; COEXEC-NEXT:    s_wait_loadcnt_dscnt 0x0
+; COEXEC-NEXT:    s_wait_kmcnt 0x0
+; COEXEC-NEXT:    s_mov_b32 s0, 0x3ff
+; COEXEC-NEXT:    s_delay_alu instid0(SALU_CYCLE_1) | instskip(NEXT) | instid1(VALU_DEP_1)
+; COEXEC-NEXT:    v_dual_mov_b32 v7, 0 :: v_dual_bitop2_b32 v6, s0, v31 bitop3:0x40
+; COEXEC-NEXT:    v_lshlrev_b32_e32 v6, 2, v6
+; COEXEC-NEXT:    s_delay_alu instid0(VALU_DEP_1)
+; COEXEC-NEXT:    v_add_nc_u64_e32 v[0:1], v[0:1], v[6:7]
+; COEXEC-NEXT:    v_add_nc_u64_e32 v[2:3], v[2:3], v[6:7]
+; COEXEC-NEXT:    v_add_nc_u64_e32 v[4:5], v[4:5], v[6:7]
+; COEXEC-NEXT:    global_load_b32 v0, v[0:1], off
+; COEXEC-NEXT:    ; sched_group_barrier mask(0x00000020) size(1) SyncID(0)
+; COEXEC-NEXT:    ; sched_group_barrier mask(0x00000002) size(1) SyncID(0)
+; COEXEC-NEXT:    global_prefetch_b8 v[2:3], off scope:SCOPE_SE
+; COEXEC-NEXT:    s_wait_loadcnt 0x0
+; COEXEC-NEXT:    v_add_f32_e32 v6, v0, v0
+; COEXEC-NEXT:    global_store_b32 v[4:5], v6, off
+; COEXEC-NEXT:    ; sched_group_barrier mask(0x00000040) size(1) SyncID(0)
+; COEXEC-NEXT:    s_set_pc_i64 s[30:31]
+  %tid = call i32 @llvm.amdgcn.workitem.id.x()
+  %p = getelementptr inbounds float, ptr addrspace(1) %in, i32 %tid
+  %v = load float, ptr addrspace(1) %p
+  %pn = getelementptr inbounds float, ptr addrspace(1) %next, i32 %tid
+  call void @llvm.prefetch.p1(ptr addrspace(1) %pn, i32 0, i32 3, i32 1)
+  %a = fadd float %v, %v
+  %o = getelementptr inbounds float, ptr addrspace(1) %out, i32 %tid
+  store float %a, ptr addrspace(1) %o
+  ; 1 VMEM read, 1 VALU, 1 VMEM write
+  call void @llvm.amdgcn.sched.group.barrier(i32 32, i32 1, i32 0)
+  call void @llvm.amdgcn.sched.group.barrier(i32 2, i32 1, i32 0)
+  call void @llvm.amdgcn.sched.group.barrier(i32 64, i32 1, i32 0)
+  ret void
+}

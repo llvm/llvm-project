@@ -157,6 +157,56 @@ entry:
   ret void
 }
 
+; The prefetch does not hide the load before it from the fence.
+define void @load_prefetch_fence(ptr addrspace(1) %p, ptr addrspace(1) %q, ptr addrspace(1) %out, i32 %a, i32 %b) {
+; CHECK-LABEL: load_prefetch_fence:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    global_load_b32 v0, v[0:1], off
+; CHECK-NEXT:    global_prefetch_b8 v[2:3], off scope:SCOPE_SE
+; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_mad_u32 v6, v6, v7, v0
+; CHECK-NEXT:    s_wait_storecnt 0x0
+; CHECK-NEXT:    global_inv scope:SCOPE_SE
+; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    global_store_b32 v[4:5], v6, off
+; CHECK-NEXT:    s_set_pc_i64 s[30:31]
+  %v = load i32, ptr addrspace(1) %p
+  call void @llvm.prefetch.p1(ptr addrspace(1) %q, i32 0, i32 3, i32 1)
+  %m = mul i32 %a, %b
+  fence syncscope("agent") acquire
+  %n = add i32 %m, %v
+  store i32 %n, ptr addrspace(1) %out
+  ret void
+}
+
+; A fence does not wait for a prefetch, so the prefetch adds no latency to it.
+define void @constant_load_prefetch_fence(ptr addrspace(1) inreg %q, ptr addrspace(1) inreg %out, ptr addrspace(4) inreg %p, i32 inreg %b) {
+; CHECK-LABEL: constant_load_prefetch_fence:
+; CHECK:       ; %bb.0:
+; CHECK-NEXT:    s_wait_loadcnt_dscnt 0x0
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v0, 0
+; CHECK-NEXT:    s_load_b32 s4, s[16:17], 0x0 nv
+; CHECK-NEXT:    global_prefetch_b8 v0, s[0:1] scope:SCOPE_SE
+; CHECK-NEXT:    s_wait_kmcnt 0x0
+; CHECK-NEXT:    s_wait_xcnt 0x0
+; CHECK-NEXT:    s_mul_i32 s0, s4, s18
+; CHECK-NEXT:    s_wait_storecnt 0x0
+; CHECK-NEXT:    global_inv scope:SCOPE_SE
+; CHECK-NEXT:    s_wait_loadcnt 0x0
+; CHECK-NEXT:    v_mov_b32_e32 v1, s0
+; CHECK-NEXT:    global_store_b32 v0, v1, s[2:3]
+; CHECK-NEXT:    s_set_pc_i64 s[30:31]
+  %a = load i32, ptr addrspace(4) %p
+  %m = mul i32 %a, %b
+  call void @llvm.prefetch.p1(ptr addrspace(1) %q, i32 0, i32 3, i32 1)
+  fence syncscope("agent") acquire
+  store i32 %m, ptr addrspace(1) %out
+  ret void
+}
+
 declare void @llvm.amdgcn.s.barrier()
 declare void @llvm.amdgcn.tensor.load.to.lds(<4 x i32>, <8 x i32>, <4 x i32>, <4 x i32>, <8 x i32>, i32)
 
