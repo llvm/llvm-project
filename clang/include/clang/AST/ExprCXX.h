@@ -6063,6 +6063,15 @@ public:
     return T->getStmtClass() == CXXExpansionSelectExprClass;
   }
 };
+
+/// [Safe C++] If \p E is a tuple expression, `(a, b)`, `(a, )` or `(,)`, the
+/// init list of its elements as written; otherwise null. Sema represents a
+/// tuple expression as the list-initialization of its tuple type,
+/// `(A, B){a, b}` (a CXXFunctionalCastExpr, or a CXXUnresolvedConstructExpr
+/// while an element is dependent), whose type and braces are both located at
+/// the '(', which no written expression can be.
+const InitListExpr *getSafeCxxTupleExprElements(const Expr *E);
+
 } // namespace clang
 
 #endif // LLVM_CLANG_AST_EXPRCXX_H

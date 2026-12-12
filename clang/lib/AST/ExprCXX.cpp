@@ -2342,3 +2342,29 @@ CXXExpansionSelectExpr::CXXExpansionSelectExpr(const ASTContext &C,
   SubExprs[RANGE] = Range;
   SubExprs[INDEX] = Idx;
 }
+
+const InitListExpr *clang::getSafeCxxTupleExprElements(const Expr *E) {
+  const TypeSourceInfo *TSI = nullptr;
+  const Expr *Init = nullptr;
+  if (const auto *FC = dyn_cast<CXXFunctionalCastExpr>(E)) {
+    TSI = FC->getTypeInfoAsWritten();
+    Init = FC->getSubExpr()->IgnoreImplicit();
+  } else if (const auto *UC = dyn_cast<CXXUnresolvedConstructExpr>(E)) {
+    if (!UC->isListInitialization() || UC->getNumArgs() != 1)
+      return nullptr;
+    TSI = UC->getTypeSourceInfo();
+    Init = UC->getArg(0);
+  }
+  const auto *IL = dyn_cast_or_null<InitListExpr>(Init);
+  if (!TSI || !IL)
+    return nullptr;
+  const auto *TST =
+      dyn_cast<TemplateSpecializationType>(TSI->getType().getTypePtr());
+  if (!TST || !isSafeCxxTupleTemplate(TST->getTemplateName().getAsTemplateDecl()))
+    return nullptr;
+  if (const InitListExpr *Syntactic = IL->getSyntacticForm())
+    IL = Syntactic;
+  if (IL->getLBraceLoc() != TSI->getTypeLoc().getBeginLoc())
+    return nullptr;
+  return IL;
+}

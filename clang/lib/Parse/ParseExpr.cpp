@@ -635,6 +635,61 @@ bool Parser::isSafeCxxRelocationKeyword() {
   return startsSafeCxxKeywordOperand(Next) || Next.is(tok::star);
 }
 
+ExprResult Parser::ParseSafeCxxTupleElementAccess(ExprResult LHS,
+                                                  tok::TokenKind OpKind,
+                                                  SourceLocation OpLoc) {
+  assert(Tok.is(tok::numeric_constant) && "expected the element index");
+  SmallString<16> Buffer;
+  StringRef Spelling = PP.getSpelling(Tok, Buffer);
+  SourceLocation NumLoc = Tok.getLocation();
+  ConsumeToken();
+
+  // The parts of '.0.1' (joined to the base) or '0.1' (after '.' or '->').
+  size_t Pos = 0;
+  if (OpKind == tok::unknown) {
+    OpKind = tok::period;
+    OpLoc = NumLoc;
+    Pos = 1;
+  }
+  while (true) {
+    size_t End = Spelling.find('.', Pos);
+    StringRef Part = Spelling.slice(Pos, End);
+    SourceLocation PartLoc = PP.AdvanceToTokenCharacter(NumLoc, Pos);
+    bool IsIndex = !Part.empty() && llvm::all_of(Part, isDigit);
+    bool IsName = !Part.empty() && isAsciiIdentifierStart(Part[0]) &&
+                  llvm::all_of(Part, [](char C) {
+                    return isAsciiIdentifierContinue(C);
+                  });
+    if (!IsIndex && !IsName) {
+      Diag(PartLoc, diag::err_expected_unqualified_id)
+          << getLangOpts().CPlusPlus;
+      return ExprError();
+    }
+    if (LHS.isInvalid())
+      return LHS;
+
+    // An element is the tuple's field named by its index.
+    ParsedType ObjectType;
+    bool MayBePseudoDestructor = false;
+    LHS = Actions.ActOnStartCXXMemberReference(getCurScope(), LHS.get(), OpLoc,
+                                               OpKind, ObjectType,
+                                               MayBePseudoDestructor);
+    if (LHS.isInvalid())
+      return LHS;
+    CXXScopeSpec SS;
+    UnqualifiedId Name;
+    Name.setIdentifier(&PP.getIdentifierTable().get(Part), PartLoc);
+    LHS = Actions.ActOnMemberAccessExpr(getCurScope(), LHS.get(), OpLoc,
+                                        OpKind, SS, SourceLocation(), Name,
+                                        /*ObjCImpDecl=*/nullptr);
+    if (LHS.isInvalid() || End == StringRef::npos)
+      return LHS;
+    OpKind = tok::period;
+    OpLoc = PP.AdvanceToTokenCharacter(NumLoc, End);
+    Pos = End + 1;
+  }
+}
+
 bool Parser::isSafeCxxMutKeyword() {
   if (!isSafeCxxKeyword(Tok, Ident_mut))
     return false;
@@ -2174,12 +2229,31 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
 
       break;
     }
+    case tok::numeric_constant: {
+      // Safe C++ tuple element access, 't.0' or 't.0.1': the lexer joins the
+      // '.' to the number. Elsewhere a number ends the postfix-expression.
+      SmallString<16> Buffer;
+      bool Invalid = false;
+      StringRef Spelling = PP.getSpelling(Tok, Buffer, &Invalid);
+      if (Invalid || !isSafeCxxBorrowCaret(Tok.getLocation()) ||
+          Spelling.size() < 2 || Spelling[0] != '.' || !isDigit(Spelling[1]))
+        return LHS;
+      LHS = ParseSafeCxxTupleElementAccess(LHS, tok::unknown, SourceLocation());
+      break;
+    }
     case tok::arrow:
     case tok::period: {
       // postfix-expression: p-e '->' template[opt] id-expression
       // postfix-expression: p-e '.' template[opt] id-expression
       tok::TokenKind OpKind = Tok.getKind();
       SourceLocation OpLoc = ConsumeToken();  // Eat the "." or "->" token.
+
+      // Safe C++ tuple element access, 't. 0' or 'p->0'.
+      if (Tok.is(tok::numeric_constant) &&
+          isSafeCxxBorrowCaret(Tok.getLocation())) {
+        LHS = ParseSafeCxxTupleElementAccess(LHS, OpKind, OpLoc);
+        break;
+      }
 
       CXXScopeSpec SS;
       ParsedType ObjectType;
@@ -3189,6 +3263,61 @@ Parser::ParseParenExpression(ParenParseOption &ExprType, bool StopIfCastExpr,
           Result.get(), OpenLoc, RParenLoc, OMPDimensions, OMPBracketsRanges);
     }
     return Result;
+  } else if (isSafeCxxBorrowCaret(OpenLoc)) {
+    // Safe C++: a parenthesized comma list is a tuple expression, '(a, b)',
+    // '(a, )' or '(,)', not the comma operator.
+    InMessageExpressionRAIIObject InMessage(*this, false);
+    ExprVector Elements;
+    bool IsTuple = false;
+    bool Invalid = false;
+    auto ParseElement = [&]() {
+      ExprResult E = ParseAssignmentExpression(
+          Elements.empty() ? TypoCorrectionTypeBehavior::AllowBoth
+                           : TypoCorrectionTypeBehavior::AllowNonTypes);
+      // 'args...' expands a pack into elements.
+      if (Tok.is(tok::ellipsis) &&
+          NextToken().isOneOf(tok::comma, tok::r_paren)) {
+        SourceLocation EllipsisLoc = ConsumeToken();
+        if (E.isUsable())
+          E = Actions.ActOnPackExpansion(E.get(), EllipsisLoc);
+      }
+      if (E.isUsable())
+        Elements.push_back(E.get());
+      else
+        Invalid = true;
+      return E;
+    };
+
+    if (Tok.is(tok::comma) && NextToken().is(tok::r_paren)) {
+      ConsumeToken(); // '(,)'
+      IsTuple = true;
+    } else {
+      Result = ParseElement();
+      if (ExprType >= ParenParseOption::FoldExpr &&
+          isFoldOperator(Tok.getKind()) && NextToken().is(tok::ellipsis)) {
+        ExprType = ParenParseOption::FoldExpr;
+        return ParseFoldExpression(Result, T);
+      }
+      while (Tok.is(tok::comma)) {
+        IsTuple = true;
+        ConsumeToken();
+        if (Tok.is(tok::r_paren))
+          break; // a trailing comma, as in '(a, )'
+        ParseElement();
+      }
+    }
+    ExprType = ParenParseOption::SimpleExpr;
+
+    if (Invalid)
+      Result = ExprError();
+    else if (Tok.isNot(tok::r_paren))
+      ; // The ')' is diagnosed below.
+    else if (IsTuple)
+      Result = Actions.ActOnSafeCxxTupleExpr(OpenLoc, Elements,
+                                             Tok.getLocation());
+    else
+      Result =
+          Actions.ActOnParenExpr(OpenLoc, Tok.getLocation(), Result.get());
   } else {
     InMessageExpressionRAIIObject InMessage(*this, false);
 

@@ -2934,6 +2934,59 @@ TypeResult Sema::ActOnSafeCxxTupleType(SourceLocation LParenLoc,
   return CreateParsedType(Tuple, TLB.getTypeSourceInfo(Context, Tuple));
 }
 
+ExprResult Sema::ActOnSafeCxxTupleExpr(SourceLocation LParenLoc,
+                                       MultiExprArg Elements,
+                                       SourceLocation RParenLoc) {
+  // An element's type is the type it would have as a by-value 'auto'
+  // variable: references, cv-qualifiers, arrays and functions decay.
+  auto Decay = [&](QualType T, SourceLocation Loc) {
+    if (T->isDependentType())
+      return BuildUnaryTransformType(T, UnaryTransformType::Decay, Loc);
+    return BuiltinDecay(T, Loc);
+  };
+
+  TemplateArgumentListInfo Args(LParenLoc, RParenLoc);
+  for (Expr *&E : Elements) {
+    if (E->hasPlaceholderType()) {
+      ExprResult R = CheckPlaceholderExpr(E);
+      if (R.isInvalid())
+        return ExprError();
+      E = R.get();
+    }
+    QualType T;
+    if (auto *PE = dyn_cast<PackExpansionExpr>(E))
+      T = Context.getPackExpansionType(
+          Decay(PE->getPattern()->getType(), E->getBeginLoc()),
+          PE->getNumExpansions());
+    else
+      T = Decay(E->getType(), E->getBeginLoc());
+    if (T.isNull())
+      return ExprError();
+    Args.addArgument(TemplateArgumentLoc(
+        TemplateArgument(T), Context.getTrivialTypeSourceInfo(T, E->getBeginLoc())));
+  }
+
+  QualType Tuple = CheckTemplateIdType(
+      ElaboratedTypeKeyword::None, TemplateName(getSafeCxxTupleTemplate()),
+      LParenLoc, Args, /*Scope=*/nullptr, /*ForNestedNameSpecifier=*/false);
+  if (Tuple.isNull())
+    return ExprError();
+  TypeLocBuilder TLB;
+  TLB.push<TemplateSpecializationTypeLoc>(Tuple).set(
+      SourceLocation(), NestedNameSpecifierLoc(), SourceLocation(), LParenLoc,
+      Args);
+  TypeSourceInfo *TSI = TLB.getTypeSourceInfo(Context, Tuple);
+
+  // The braces of the init list are the parentheses, which marks this as a
+  // tuple expression (getSafeCxxTupleExprElements).
+  ExprResult Init = ActOnInitList(LParenLoc, Elements, RParenLoc);
+  if (Init.isInvalid())
+    return ExprError();
+  Expr *InitExpr = Init.get();
+  return BuildCXXTypeConstructExpr(TSI, LParenLoc, InitExpr, RParenLoc,
+                                   /*ListInitialization=*/true);
+}
+
 void Sema::BuildSafeCxxTupleFields(ClassTemplateSpecializationDecl *Tuple,
                                    SourceLocation PointOfInstantiation,
                                    SmallVectorImpl<Decl *> &Fields) {

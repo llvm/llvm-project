@@ -17047,6 +17047,19 @@ template<typename Derived>
 ExprResult
 TreeTransform<Derived>::TransformCXXUnresolvedConstructExpr(
                                                   CXXUnresolvedConstructExpr *E) {
+  // [Safe C++] A tuple expression's element types come from its elements,
+  // so it is rebuilt from them rather than from its type.
+  if (const InitListExpr *Tuple = getSafeCxxTupleExprElements(E)) {
+    bool ArgumentChanged = false;
+    SmallVector<Expr *, 8> Elements;
+    if (getDerived().TransformExprs(Tuple->getInits(), Tuple->getNumInits(),
+                                    /*IsCall=*/true, Elements,
+                                    &ArgumentChanged))
+      return ExprError();
+    return getSema().ActOnSafeCxxTupleExpr(Tuple->getLBraceLoc(), Elements,
+                                           Tuple->getRBraceLoc());
+  }
+
   TypeSourceInfo *T =
       getDerived().TransformTypeWithDeducedTST(E->getTypeSourceInfo());
   if (!T)

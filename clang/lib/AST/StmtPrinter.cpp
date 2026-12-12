@@ -131,6 +131,7 @@ namespace {
     void PrintFPPragmas(CompoundStmt *S);
     void PrintOpenACCClauseList(OpenACCConstructStmt *S);
     void PrintOpenACCConstruct(OpenACCConstructStmt *S);
+    void PrintSafeCxxTupleExpr(const InitListExpr *Elements);
 
     void PrintExpr(Expr *E) {
       if (E)
@@ -2439,7 +2440,24 @@ void StmtPrinter::VisitCXXDefaultInitExpr(CXXDefaultInitExpr *Node) {
   // Nothing to print: we picked up the default initializer.
 }
 
+void StmtPrinter::PrintSafeCxxTupleExpr(const InitListExpr *Elements) {
+  unsigned N = Elements->getNumInits();
+  if (N == 0) {
+    OS << "(,)";
+    return;
+  }
+  OS << '(';
+  for (unsigned I = 0; I != N; ++I) {
+    if (I)
+      OS << ", ";
+    PrintExpr(const_cast<Expr *>(Elements->getInit(I)));
+  }
+  OS << (N == 1 ? ", )" : ")");
+}
+
 void StmtPrinter::VisitCXXFunctionalCastExpr(CXXFunctionalCastExpr *Node) {
+  if (const InitListExpr *Tuple = getSafeCxxTupleExprElements(Node))
+    return PrintSafeCxxTupleExpr(Tuple);
   auto TargetType = Node->getType();
   auto *Auto = TargetType->getContainedDeducedType();
   bool Bare = Auto && Auto->isDeduced();
@@ -2723,6 +2741,8 @@ void StmtPrinter::VisitExprWithCleanups(ExprWithCleanups *E) {
 
 void StmtPrinter::VisitCXXUnresolvedConstructExpr(
     CXXUnresolvedConstructExpr *Node) {
+  if (const InitListExpr *Tuple = getSafeCxxTupleExprElements(Node))
+    return PrintSafeCxxTupleExpr(Tuple);
   Node->getTypeAsWritten().print(OS, Policy);
   if (!Node->isListInitialization())
     OS << '(';

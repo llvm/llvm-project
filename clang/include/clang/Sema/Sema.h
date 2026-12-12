@@ -9008,6 +9008,15 @@ public:
                                SourceLocation PointOfInstantiation,
                                SmallVectorImpl<Decl *> &Fields);
 
+  /// Safe C++: the tuple expression `(a, b)` (or `(a, )`, `(,)`): the
+  /// list-initialization of the tuple type whose elements are the decayed
+  /// types of \p Elements, which may be pack expansions. While an element is
+  /// type-dependent the element type is `__decay(T)`; TreeTransform rebuilds
+  /// the expression from its instantiated elements.
+  ExprResult ActOnSafeCxxTupleExpr(SourceLocation LParenLoc,
+                                   MultiExprArg Elements,
+                                   SourceLocation RParenLoc);
+
 private:
   ClassTemplateDecl *SafeCxxTupleTemplate = nullptr;
 

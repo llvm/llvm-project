@@ -2982,6 +2982,15 @@ private:
   /// Tentatively: whether the tokens from the current '(' form a tuple type.
   bool isSafeCxxTupleTypeAhead();
 
+  /// Parse Safe C++ tuple element access from the current numeric constant:
+  /// 't.0.1' (which the lexer reads as 't' and '.0.1', so \p OpKind is
+  /// tok::unknown) or the number after a '.' or '->' already handled at
+  /// \p OpLoc ('t. 0', 'p->0'). Each '.'-separated part is an element index
+  /// or, as in 't.0.first', a member name. Returns the member access.
+  ExprResult ParseSafeCxxTupleElementAccess(ExprResult LHS,
+                                            tok::TokenKind OpKind,
+                                            SourceLocation OpLoc);
+
   /// Parse a Safe C++ match expression:
   ///   match-expression:
   ///     'match' '(' expression ')' ( '->' type-id )[opt]
