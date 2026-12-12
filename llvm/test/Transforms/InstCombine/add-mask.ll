@@ -93,3 +93,143 @@ define i32 @add_mask_ashr27_i32(i32 %x) {
   %r = add i32 %m, %a
   ret i32 %r
 }
+
+; The negation leaves the two copies of the sign bit in different shifts.
+define i32 @sub_mask_sign_neg(i32 %x) {
+; CHECK-LABEL: @sub_mask_sign_neg(
+; CHECK-NEXT:    [[ISNEG:%.*]] = icmp slt i32 [[X:%.*]], 0
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[ISNEG]], i32 7, i32 0
+; CHECK-NEXT:    ret i32 [[R]]
+;
+  %a = ashr i32 %x, 31
+  %m = and i32 %a, 8
+  %neg = sub i32 0, %a
+  %r = sub i32 %m, %neg
+  ret i32 %r
+}
+
+define i8 @add_mask_lshr_sign(i8 %x) {
+; CHECK-LABEL: @add_mask_lshr_sign(
+; CHECK-NEXT:    [[ISNEG:%.*]] = icmp slt i8 [[X:%.*]], 0
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[ISNEG]], i8 3, i8 0
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %a = ashr i8 %x, 7
+  %s = lshr i8 %x, 5
+  %m = and i8 %s, 4
+  %r = add i8 %m, %a
+  ret i8 %r
+}
+
+define <2 x i8> @add_mask_lshr_sign_commute(<2 x i8> %x) {
+; CHECK-LABEL: @add_mask_lshr_sign_commute(
+; CHECK-NEXT:    [[ISNEG:%.*]] = icmp slt <2 x i8> [[X:%.*]], zeroinitializer
+; CHECK-NEXT:    [[R:%.*]] = select <2 x i1> [[ISNEG]], <2 x i8> splat (i8 3), <2 x i8> zeroinitializer
+; CHECK-NEXT:    ret <2 x i8> [[R]]
+;
+  %a = ashr <2 x i8> %x, splat (i8 7)
+  %s = lshr <2 x i8> %x, splat (i8 5)
+  %m = and <2 x i8> %s, splat (i8 4)
+  %r = add <2 x i8> %a, %m
+  ret <2 x i8> %r
+}
+
+define i8 @add_mask_sign_unshifted(i8 %x) {
+; CHECK-LABEL: @add_mask_sign_unshifted(
+; CHECK-NEXT:    [[ISNEG:%.*]] = icmp slt i8 [[X:%.*]], 0
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[ISNEG]], i8 127, i8 0
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %a = ashr i8 %x, 7
+  %m = and i8 %x, -128
+  %r = add i8 %m, %a
+  ret i8 %r
+}
+
+define i8 @add_mask_lshr_sign_wrong_input(i8 %x, i8 %y) {
+; CHECK-LABEL: @add_mask_lshr_sign_wrong_input(
+; CHECK-NEXT:    [[A:%.*]] = ashr i8 [[X:%.*]], 7
+; CHECK-NEXT:    [[S:%.*]] = lshr i8 [[Y:%.*]], 5
+; CHECK-NEXT:    [[M:%.*]] = and i8 [[S]], 4
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[M]], [[A]]
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %a = ashr i8 %x, 7
+  %s = lshr i8 %y, 5
+  %m = and i8 %s, 4
+  %r = add i8 %m, %a
+  ret i8 %r
+}
+
+define i8 @add_mask_lshr_sign_wrong_ashr(i8 %x) {
+; CHECK-LABEL: @add_mask_lshr_sign_wrong_ashr(
+; CHECK-NEXT:    [[A:%.*]] = ashr i8 [[X:%.*]], 6
+; CHECK-NEXT:    [[S:%.*]] = lshr i8 [[X]], 5
+; CHECK-NEXT:    [[M:%.*]] = and i8 [[S]], 4
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[M]], [[A]]
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %a = ashr i8 %x, 6
+  %s = lshr i8 %x, 5
+  %m = and i8 %s, 4
+  %r = add i8 %m, %a
+  ret i8 %r
+}
+
+define i8 @add_mask_lshr_sign_wrong_lshr(i8 %x) {
+; CHECK-LABEL: @add_mask_lshr_sign_wrong_lshr(
+; CHECK-NEXT:    [[A:%.*]] = ashr i8 [[X:%.*]], 7
+; CHECK-NEXT:    [[S:%.*]] = lshr i8 [[X]], 4
+; CHECK-NEXT:    [[M:%.*]] = and i8 [[S]], 4
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[M]], [[A]]
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %a = ashr i8 %x, 7
+  %s = lshr i8 %x, 4
+  %m = and i8 %s, 4
+  %r = add i8 %m, %a
+  ret i8 %r
+}
+
+define i8 @add_mask_lshr_sign_non_pow2(i8 %x) {
+; CHECK-LABEL: @add_mask_lshr_sign_non_pow2(
+; CHECK-NEXT:    [[A:%.*]] = ashr i8 [[X:%.*]], 7
+; CHECK-NEXT:    [[S:%.*]] = lshr i8 [[X]], 5
+; CHECK-NEXT:    [[M:%.*]] = and i8 [[S]], 5
+; CHECK-NEXT:    [[R:%.*]] = add nsw i8 [[M]], [[A]]
+; CHECK-NEXT:    ret i8 [[R]]
+;
+  %a = ashr i8 %x, 7
+  %s = lshr i8 %x, 5
+  %m = and i8 %s, 5
+  %r = add i8 %m, %a
+  ret i8 %r
+}
+
+; Keep the add available for cancellation with either operand.
+define i8 @add_mask_lshr_sign_multi_use_mask(i8 %x) {
+; CHECK-LABEL: @add_mask_lshr_sign_multi_use_mask(
+; CHECK-NEXT:    [[A:%.*]] = ashr i8 [[X:%.*]], 7
+; CHECK-NEXT:    ret i8 [[A]]
+;
+  %a = ashr i8 %x, 7
+  %s = lshr i8 %x, 5
+  %m = and i8 %s, 4
+  %r = add i8 %m, %a
+  %u = sub i8 %r, %m
+  ret i8 %u
+}
+
+define i8 @add_mask_lshr_sign_multi_use_ashr(i8 %x) {
+; CHECK-LABEL: @add_mask_lshr_sign_multi_use_ashr(
+; CHECK-NEXT:    [[S:%.*]] = lshr i8 [[X:%.*]], 6
+; CHECK-NEXT:    [[M:%.*]] = and i8 [[S]], 2
+; CHECK-NEXT:    ret i8 [[M]]
+;
+  %a = ashr i8 %x, 7
+  %s = lshr i8 %x, 6
+  %m = and i8 %s, 2
+  %r = add i8 %m, %a
+  %u = sub i8 %r, %a
+  ret i8 %u
+}
