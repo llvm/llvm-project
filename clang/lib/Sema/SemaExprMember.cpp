@@ -291,6 +291,19 @@ bool Sema::isPotentialImplicitMemberAccess(const CXXScopeSpec &SS,
     return false;
   else if (R.empty() || !R.begin()->isCXXClassMember())
     return false;
+  // Safe C++: `impl<X, I>::f(x)` calls the impl's explicit-object method f
+  // (or I's default f, found in I<X>) with x as its object argument, like a
+  // non-member function.
+  else if (const auto *NC = dyn_cast_if_present<ClassTemplateSpecializationDecl>(
+               R.getNamingClass());
+           NC &&
+           (isSafeCxxImplRecord(NC) ||
+            isSafeCxxInterface(NC->getSpecializedTemplate())) &&
+           llvm::all_of(R, [](NamedDecl *D) {
+             const FunctionDecl *FD = D->getUnderlyingDecl()->getAsFunction();
+             return FD && FD->hasCXXExplicitFunctionObjectParameter();
+           }))
+    return false;
   else if (!IsAddressOfOperand)
     return true;
   else if (!SS.isEmpty())
@@ -720,6 +733,28 @@ ExprResult Sema::BuildMemberReferenceExpr(
     // as '->' does.
     if (!IsArrow && Base->getType()->isBorrowType())
       IsArrow = true;
+
+    // Safe C++: `x.I::f` names a member of the impl of interface I for x's
+    // type, which is not a base of that type.
+    if (SS.isSet() && !SS.isInvalid() && !Base->isTypeDependent())
+      if (CXXRecordDecl *Impl = getSafeCxxImplQualifier(SS))
+        return BuildSafeCxxImplMemberReference(Base, OpLoc, IsArrow, SS,
+                                               TemplateKWLoc, Impl, NameInfo,
+                                               TemplateArgs, S);
+
+    // Safe C++: `self.g()` in an interface's method calls the interface's g;
+    // for a self type that is not a class, before member lookup rejects it.
+    if (!SS.isSet() && !Base->isTypeDependent()) {
+      QualType ObjectType =
+          IsArrow ? Base->getType()->getPointeeType() : Base->getType();
+      if (!ObjectType.isNull() && !ObjectType->isRecordType()) {
+        ExprResult SelfResult = BuildSafeCxxSelfInterfaceMemberReference(
+            Base, OpLoc, IsArrow, TemplateKWLoc, NameInfo, TemplateArgs, S);
+        if (SelfResult.isInvalid() || SelfResult.get())
+          return SelfResult;
+      }
+    }
+
     ExprResult BaseResult = Base;
     ExprResult Result =
         LookupMemberExpr(*this, R, BaseResult, IsArrow, OpLoc, SS,
@@ -735,6 +770,14 @@ ExprResult Sema::BuildMemberReferenceExpr(
 
     if (Result.get())
       return Result;
+
+    // Safe C++: and for a class self type, when the class has no such member.
+    if (R.empty() && !SS.isSet()) {
+      ExprResult SelfResult = BuildSafeCxxSelfInterfaceMemberReference(
+          Base, OpLoc, IsArrow, TemplateKWLoc, NameInfo, TemplateArgs, S);
+      if (SelfResult.isInvalid() || SelfResult.get())
+        return SelfResult;
+    }
 
     // LookupMemberExpr can modify Base, and thus change BaseType
     BaseType = Base->getType();

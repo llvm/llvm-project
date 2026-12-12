@@ -7692,7 +7692,16 @@ void Sema::AddOverloadCandidate(
          "Use AddTemplateOverloadCandidate for function templates");
 
   if (CXXMethodDecl *Method = dyn_cast<CXXMethodDecl>(Function)) {
-    if (!isa<CXXConstructorDecl>(Method)) {
+    // Safe C++: in `impl<X, I>::f(x)`, the explicit-object method f of an
+    // impl (or I's default f) takes x as its first argument, like a
+    // non-member function.
+    const auto *Parent =
+        dyn_cast<ClassTemplateSpecializationDecl>(Method->getParent());
+    bool SafeCxxImplMethod =
+        Method->isExplicitObjectMemberFunction() && Parent &&
+        (isSafeCxxImplRecord(Parent) ||
+         isSafeCxxInterface(Parent->getSpecializedTemplate()));
+    if (!isa<CXXConstructorDecl>(Method) && !SafeCxxImplMethod) {
       // If we get here, it's because we're calling a member function
       // that is named without a member access expression (e.g.,
       // "this->f") that was either written explicitly or created

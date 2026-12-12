@@ -2531,6 +2531,10 @@ bool Sema::LookupQualifiedName(LookupResult &R, DeclContext *LookupCtx,
     return false;
   }
 
+  // Safe C++: an impl has no bases; its interface supplies default methods.
+  if (isSafeCxxImplRecord(LookupRec))
+    return LookupSafeCxxInterfaceDefault(R, LookupRec);
+
   // Perform lookup into our base classes.
 
   DeclarationName Name = R.getLookupName();

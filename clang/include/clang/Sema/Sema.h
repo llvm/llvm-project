@@ -9156,6 +9156,45 @@ public:
   /// an impl, and the class itself otherwise.
   QualType getSafeCxxSelfType(CXXRecordDecl *RD);
 
+  /// Safe C++: the nested-name-specifier `I::` in the member access `x.I::f`
+  /// or `p->I::f`, where I is an interface: extends \p SS with `impl<X, I>`,
+  /// X being \p ObjectType without cv-qualifiers. Returns false, leaving
+  /// \p SS alone, if the name is not an interface.
+  bool BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,
+                                      SourceLocation NameLoc,
+                                      SourceLocation CCLoc,
+                                      QualType ObjectType, CXXScopeSpec &SS);
+
+  /// Safe C++: if \p D is an impl `impl<X, I>` that is not defined, diagnoses
+  /// that X does not implement I and returns true.
+  bool RequireSafeCxxImplDefined(SourceLocation Loc, const Decl *D,
+                                 SourceRange Range);
+
+  /// Safe C++: the impl named by the non-dependent nested-name-specifier
+  /// \p SS, or null.
+  CXXRecordDecl *getSafeCxxImplQualifier(const CXXScopeSpec &SS);
+
+  /// Safe C++: the member access `x.impl<X, I>::name` (written `x.I::name`)
+  /// to a member of the impl \p Impl, or a default method of I.
+  ExprResult BuildSafeCxxImplMemberReference(
+      Expr *Base, SourceLocation OpLoc, bool IsArrow, CXXScopeSpec &SS,
+      SourceLocation TemplateKWLoc, CXXRecordDecl *Impl,
+      const DeclarationNameInfo &NameInfo,
+      const TemplateArgumentListInfo *TemplateArgs, const Scope *S);
+
+  /// Safe C++: in a method of an interface instantiated for X, the member
+  /// access `self.name` that finds no member of X names the method of the
+  /// impl of the interface for X. Returns an empty result if that doesn't
+  /// apply.
+  ExprResult BuildSafeCxxSelfInterfaceMemberReference(
+      Expr *Base, SourceLocation OpLoc, bool IsArrow,
+      SourceLocation TemplateKWLoc, const DeclarationNameInfo &NameInfo,
+      const TemplateArgumentListInfo *TemplateArgs, const Scope *S);
+
+  /// Safe C++: qualified lookup into the complete impl \p Impl that found no
+  /// member: finds the default methods of its interface of that name.
+  bool LookupSafeCxxInterfaceDefault(LookupResult &R, CXXRecordDecl *Impl);
+
 private:
   ClassTemplateDecl *SafeCxxTupleTemplate = nullptr;
   ClassTemplateDecl *SafeCxxArrayTemplate = nullptr;

@@ -1362,8 +1362,10 @@ ExprResult Sema::ActOnNameClassifiedAsOverloadSet(Scope *S, Expr *E) {
     for (auto I = ULE->decls_begin(), E = ULE->decls_end(); I != E; ++I)
       Result.addDecl(*I, I.getAccess());
     Result.resolveKind();
-    return BuildPossibleImplicitMemberExpr(SS, SourceLocation(), Result,
-                                           nullptr, S);
+    if (isPotentialImplicitMemberAccess(SS, Result,
+                                        /*IsAddressOfOperand=*/false))
+      return BuildPossibleImplicitMemberExpr(SS, SourceLocation(), Result,
+                                             nullptr, S);
   }
 
   // Otherwise, this is already in the form we needed, and no further checks

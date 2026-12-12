@@ -325,7 +325,8 @@ public:
   }
 
   void VisitCallExpr(const CallExpr *CE) {
-    if (!isSafeCallee(CE)) {
+    // A call recovered from an error has already been diagnosed.
+    if (!CE->containsErrors() && !isSafeCallee(CE)) {
       if (const FunctionDecl *FD = CE->getDirectCallee())
         found(CE, UnsafeOpKind::Call, FD);
       else
@@ -3769,17 +3770,65 @@ static bool isSafeCxxSameSignature(ASTContext &Context, const CXXMethodDecl *M,
   return true;
 }
 
-void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
-  if (Impl->isInvalidDecl())
-    return;
-  const TemplateArgumentList &Args = Impl->getTemplateArgs();
+/// The interface I of the impl \p Impl, a specialization `impl<X, I>`, and
+/// in \p Self its implementing type X; null if \p Impl is not one.
+static ClassTemplateDecl *getSafeCxxImplInterface(const CXXRecordDecl *Impl,
+                                                  QualType &Self) {
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(Impl);
+  if (!Spec || !isSafeCxxImplRecord(Spec))
+    return nullptr;
+  const TemplateArgumentList &Args = Spec->getTemplateArgs();
   if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
       Args[1].getKind() != TemplateArgument::Template)
-    return;
-  QualType Self = Args[0].getAsType();
+    return nullptr;
   auto *Interface = dyn_cast_or_null<ClassTemplateDecl>(
       Args[1].getAsTemplate().getAsTemplateDecl());
   if (!Interface || !isSafeCxxInterface(Interface))
+    return nullptr;
+  Self = Args[0].getAsType();
+  return Interface;
+}
+
+/// The type `I<Self>`, the interface \p Interface instantiated for the
+/// implementing type \p Self, or null on error.
+static QualType buildSafeCxxInterfaceType(Sema &S, ClassTemplateDecl *Interface,
+                                          QualType Self, SourceLocation Loc) {
+  TemplateArgumentListInfo Args(Loc, Loc);
+  Args.addArgument(TemplateArgumentLoc(
+      TemplateArgument(Self), S.Context.getTrivialTypeSourceInfo(Self, Loc)));
+  return S.CheckTemplateIdType(ElaboratedTypeKeyword::None,
+                               TemplateName(Interface), Loc, Args,
+                               /*Scope=*/nullptr,
+                               /*ForNestedNameSpecifier=*/false);
+}
+
+/// The declaration in the interface of the member \p IM of an interface
+/// instantiated for some type.
+static const FunctionDecl *getSafeCxxInterfacePattern(const FunctionDecl *IM) {
+  if (const FunctionDecl *Pattern = IM->getTemplateInstantiationPattern())
+    return Pattern;
+  if (const FunctionTemplateDecl *FTD = IM->getDescribedFunctionTemplate())
+    if (const FunctionTemplateDecl *From =
+            FTD->getInstantiatedFromMemberTemplate())
+      return From->getTemplatedDecl();
+  return IM;
+}
+
+/// Whether the member \p IM of an interface instantiated for some type is a
+/// default method: the interface defines it.
+static bool isSafeCxxInterfaceDefault(const FunctionDecl *IM) {
+  const FunctionDecl *Pattern = getSafeCxxInterfacePattern(IM);
+  return Pattern->isDefined() || Pattern->hasSkippedBody() ||
+         Pattern->isLateTemplateParsed() ||
+         Pattern->doesThisDeclarationHaveABody();
+}
+
+void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
+  if (Impl->isInvalidDecl())
+    return;
+  QualType Self;
+  ClassTemplateDecl *Interface = getSafeCxxImplInterface(Impl, Self);
+  if (!Interface)
     return;
   CXXRecordDecl *Pattern = Interface->getTemplatedDecl()->getDefinition();
   // An impl instantiated from a template impl is diagnosed at the template,
@@ -3828,12 +3877,8 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
   if (Missing)
     return;
 
-  TemplateArgumentListInfo InterfaceArgs(Loc, Loc);
-  InterfaceArgs.addArgument(TemplateArgumentLoc(
-      TemplateArgument(Self), Context.getTrivialTypeSourceInfo(Self, Loc)));
-  QualType InterfaceType = CheckTemplateIdType(
-      ElaboratedTypeKeyword::None, TemplateName(Interface), Loc, InterfaceArgs,
-      /*Scope=*/nullptr, /*ForNestedNameSpecifier=*/false);
+  QualType InterfaceType =
+      buildSafeCxxInterfaceType(*this, Interface, Self, Loc);
   if (InterfaceType.isNull() ||
       RequireCompleteType(Loc, InterfaceType, diag::err_incomplete_type))
     return;
@@ -3852,9 +3897,7 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
         Match = M;
         break;
       }
-    const FunctionDecl *IMPattern = IM->getTemplateInstantiationPattern();
-    if (!IMPattern)
-      IMPattern = IM;
+    const FunctionDecl *IMPattern = getSafeCxxInterfacePattern(IM);
     if (Match) {
       Implementing.insert(Match);
       if (!Match->hasAttr<OverrideAttr>()) {
@@ -3867,9 +3910,7 @@ void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
       continue;
     }
     // A method the interface defines is a default for impls that don't.
-    if (IMPattern->isDefined() || IMPattern->hasSkippedBody() ||
-        IMPattern->isLateTemplateParsed() ||
-        IMPattern->doesThisDeclarationHaveABody())
+    if (isSafeCxxInterfaceDefault(IM))
       continue;
     Diag(Loc, diag::err_safecxx_impl_missing_method)
         << InterfaceMember(IM) << Impl;
@@ -3906,4 +3947,191 @@ ExprResult Sema::ActOnSafeCxxImplExpr(SourceLocation Loc, ParsedType Impl,
   if (!TSI)
     TSI = Context.getTrivialTypeSourceInfo(T, Loc);
   return BuildTypeTrait(UTT_IsSafeCxxImpl, Loc, {TSI}, EndLoc);
+}
+
+/// Makes \p SS the nested-name-specifier `ImplType::`.
+static void makeSafeCxxImplQualifier(Sema &S, CXXScopeSpec &SS,
+                                     QualType ImplType, SourceLocation NameLoc,
+                                     SourceLocation CCLoc) {
+  SS.Make(S.Context,
+          S.Context.getTrivialTypeSourceInfo(ImplType, NameLoc)->getTypeLoc(),
+          CCLoc);
+}
+
+bool Sema::BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,
+                                          SourceLocation NameLoc,
+                                          SourceLocation CCLoc,
+                                          QualType ObjectType,
+                                          CXXScopeSpec &SS) {
+  // The interface is found by ordinary lookup where the member access is
+  // written; at instantiation the qualifier is already the impl.
+  if (!S || !isSafeCxxSafetyOn(NameLoc))
+    return false;
+  // '.' on a borrow accesses the borrowed object.
+  if (ObjectType->isBorrowType())
+    ObjectType = ObjectType->getPointeeType();
+
+  // A member of the object's class with that name hides the interface.
+  if (auto *RD = ObjectType->getAsCXXRecordDecl();
+      RD && RD->hasDefinition() && !RD->isDependentContext()) {
+    LookupResult Member(*this, Name, NameLoc, LookupNestedNameSpecifierName);
+    Member.suppressDiagnostics();
+    LookupQualifiedName(Member, RD);
+    if (!Member.empty())
+      return false;
+  }
+
+  LookupResult R(*this, Name, NameLoc, LookupOrdinaryName);
+  R.suppressDiagnostics();
+  LookupName(R, S);
+  auto *Interface = R.getAsSingle<ClassTemplateDecl>();
+  if (!Interface || !isSafeCxxInterface(Interface))
+    return false;
+
+  QualType ImplType = buildSafeCxxImplType(
+      *this, ObjectType.getUnqualifiedType(), Interface, NameLoc);
+  if (ImplType.isNull())
+    return false;
+  SS.clear();
+  makeSafeCxxImplQualifier(*this, SS, ImplType, NameLoc, CCLoc);
+  return true;
+}
+
+bool Sema::RequireSafeCxxImplDefined(SourceLocation Loc, const Decl *D,
+                                     SourceRange Range) {
+  const auto *Impl = dyn_cast_or_null<CXXRecordDecl>(D);
+  QualType Self;
+  ClassTemplateDecl *Interface =
+      Impl ? getSafeCxxImplInterface(Impl, Self) : nullptr;
+  if (!Interface || Impl->isDependentContext() ||
+      isSafeCxxImplDefined(Loc, Context.getCanonicalTagType(Impl)))
+    return false;
+  Diag(Loc, diag::err_safecxx_not_implemented) << Self << Interface << Range;
+  return true;
+}
+
+CXXRecordDecl *Sema::getSafeCxxImplQualifier(const CXXScopeSpec &SS) {
+  if (!SS.isSet() || SS.isInvalid() || isDependentScopeSpecifier(SS))
+    return nullptr;
+  auto *RD = dyn_cast_or_null<CXXRecordDecl>(computeDeclContext(SS));
+  return RD && isSafeCxxImplRecord(RD) ? RD : nullptr;
+}
+
+ExprResult Sema::BuildSafeCxxImplMemberReference(
+    Expr *Base, SourceLocation OpLoc, bool IsArrow, CXXScopeSpec &SS,
+    SourceLocation TemplateKWLoc, CXXRecordDecl *Impl,
+    const DeclarationNameInfo &NameInfo,
+    const TemplateArgumentListInfo *TemplateArgs, const Scope *S) {
+  QualType BaseType = Base->getType();
+  if (IsArrow) {
+    if (!BaseType->isPointerType() && !BaseType->isBorrowType()) {
+      Diag(OpLoc, diag::err_typecheck_member_reference_arrow)
+          << BaseType << Base->getSourceRange();
+      return ExprError();
+    }
+    // The base of an arrow is the pointer's value.
+    ExprResult Converted = DefaultFunctionArrayLvalueConversion(Base);
+    if (Converted.isInvalid())
+      return ExprError();
+    Base = Converted.get();
+  }
+
+  if (RequireSafeCxxImplDefined(NameInfo.getLoc(), Impl, SS.getRange()))
+    return ExprError();
+
+  LookupResult R(*this, NameInfo, LookupMemberName);
+  LookupQualifiedName(R, Impl);
+  if (R.isAmbiguous())
+    return ExprError();
+  if (R.empty()) {
+    Diag(NameInfo.getLoc(), diag::err_no_member)
+        << NameInfo.getName() << Impl << SS.getRange();
+    return ExprError();
+  }
+  return BuildMemberReferenceExpr(Base, BaseType, OpLoc, IsArrow, SS,
+                                  TemplateKWLoc,
+                                  /*FirstQualifierInScope=*/nullptr, R,
+                                  TemplateArgs, S,
+                                  /*SuppressQualifierCheck=*/true);
+}
+
+ExprResult Sema::BuildSafeCxxSelfInterfaceMemberReference(
+    Expr *Base, SourceLocation OpLoc, bool IsArrow,
+    SourceLocation TemplateKWLoc, const DeclarationNameInfo &NameInfo,
+    const TemplateArgumentListInfo *TemplateArgs, const Scope *S) {
+  // Only in a method of an interface instantiated for X, on an object of
+  // type X.
+  auto *Method =
+      dyn_cast_or_null<CXXMethodDecl>(getCurFunctionDecl(/*AllowLambda=*/true));
+  auto *Spec = Method ? dyn_cast<ClassTemplateSpecializationDecl>(
+                            Method->getParent())
+                      : nullptr;
+  if (!Spec || !isSafeCxxInterface(Spec->getSpecializedTemplate()))
+    return ExprEmpty();
+  const TemplateArgumentList &Args = Spec->getTemplateArgs();
+  if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Type)
+    return ExprEmpty();
+  QualType Self = Args[0].getAsType();
+  QualType ObjectType = Base->getType();
+  if (IsArrow)
+    ObjectType = ObjectType->getPointeeType();
+  if (ObjectType.isNull() || !Context.hasSameUnqualifiedType(ObjectType, Self))
+    return ExprEmpty();
+
+  SourceLocation Loc = NameInfo.getLoc();
+  QualType ImplType = buildSafeCxxImplType(*this, Self,
+                                           Spec->getSpecializedTemplate(), Loc);
+  if (ImplType.isNull() || !isSafeCxxImplDefined(Loc, ImplType))
+    return ExprEmpty();
+  auto *Impl = ImplType->getAsCXXRecordDecl();
+  LookupResult R(*this, NameInfo, LookupMemberName);
+  LookupQualifiedName(R, Impl);
+  if (R.empty() || R.isAmbiguous())
+    return ExprEmpty();
+  CXXScopeSpec SS;
+  makeSafeCxxImplQualifier(*this, SS, ImplType, Loc, Loc);
+  if (IsArrow) {
+    ExprResult Converted = DefaultFunctionArrayLvalueConversion(Base);
+    if (Converted.isInvalid())
+      return ExprError();
+    Base = Converted.get();
+  }
+  return BuildMemberReferenceExpr(Base, Base->getType(), OpLoc, IsArrow, SS,
+                                  TemplateKWLoc,
+                                  /*FirstQualifierInScope=*/nullptr, R,
+                                  TemplateArgs, S,
+                                  /*SuppressQualifierCheck=*/true);
+}
+
+bool Sema::LookupSafeCxxInterfaceDefault(LookupResult &R,
+                                         CXXRecordDecl *Impl) {
+  QualType Self;
+  ClassTemplateDecl *Interface = getSafeCxxImplInterface(Impl, Self);
+  if (!Interface || Impl->isDependentContext() ||
+      !Impl->isCompleteDefinition() || Impl->isBeingDefined())
+    return false;
+  // Only methods have defaults; an associated type the impl lacks is not
+  // looked for in the interface, whose alias names the impl's.
+  if (R.getLookupKind() != LookupOrdinaryName &&
+      R.getLookupKind() != LookupMemberName)
+    return false;
+
+  SourceLocation Loc = R.getNameLoc();
+  QualType InterfaceType =
+      buildSafeCxxInterfaceType(*this, Interface, Self, Loc);
+  if (InterfaceType.isNull() || !isCompleteType(Loc, InterfaceType))
+    return false;
+  auto *InterfaceRD = InterfaceType->getAsCXXRecordDecl();
+  for (NamedDecl *ND : InterfaceRD->lookup(R.getLookupName())) {
+    if (!ND->isInIdentifierNamespace(R.getIdentifierNamespace()))
+      continue;
+    if (const FunctionDecl *FD = ND->getAsFunction();
+        FD && isa<CXXMethodDecl>(FD) && isSafeCxxInterfaceDefault(FD))
+      R.addDecl(ND);
+  }
+  if (R.empty())
+    return false;
+  R.resolveKind();
+  R.setNamingClass(InterfaceRD);
+  return true;
 }

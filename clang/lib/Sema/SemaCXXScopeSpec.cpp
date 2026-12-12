@@ -193,6 +193,12 @@ bool Sema::RequireCompleteDeclContext(CXXScopeSpec &SS,
   SourceLocation loc = SS.getLastQualifierNameLoc();
   if (loc.isInvalid()) loc = SS.getRange().getBegin();
 
+  // Safe C++: the impl `impl<X, I>` must be defined.
+  if (RequireSafeCxxImplDefined(loc, tag, SS.getRange())) {
+    SS.SetInvalid(SS.getRange());
+    return true;
+  }
+
   // The type must be complete.
   if (RequireCompleteType(loc, Context.getCanonicalTagType(tag),
                           diag::err_incomplete_nested_name_spec,
@@ -457,6 +463,13 @@ bool Sema::BuildCXXNestedNameSpecifier(Scope *S, NestedNameSpecInfo &IdInfo,
                      OnlyNamespace ? LookupNamespaceName
                                    : LookupNestedNameSpecifierName);
   QualType ObjectType = GetTypeFromParser(IdInfo.ObjectType);
+
+  // Safe C++: in `x.I::f`, the interface I names the impl of I for x's type.
+  if (!ObjectType.isNull() && !ErrorRecoveryLookup &&
+      BuildSafeCxxInterfaceQualifier(S, IdInfo.Identifier,
+                                     IdInfo.IdentifierLoc, IdInfo.CCLoc,
+                                     ObjectType, SS))
+    return false;
 
   // Determine where to perform name lookup
   DeclContext *LookupCtx = nullptr;

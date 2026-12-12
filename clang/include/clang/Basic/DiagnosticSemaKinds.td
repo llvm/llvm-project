@@ -4328,6 +4328,8 @@ def err_safecxx_impl_overrides_nothing : Error<
   "%1">;
 def note_safecxx_interface_declared_here : Note<"interface %0 declared here">;
 def note_safecxx_interface_member_here : Note<"'%0' declared here">;
+def err_safecxx_not_implemented : Error<
+  "%0 does not implement interface %1">;
 def note_safecxx_rel_move : Note<
   "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
   "and destroys the original">;
