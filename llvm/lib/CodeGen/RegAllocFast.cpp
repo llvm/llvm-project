@@ -252,10 +252,6 @@ private:
     /// operand or a block live-out. Cannot be spilled.
     regPreAssigned,
 
-    /// Scratch marker: reloadAtBegin() stamps MBB.liveins() over the finished
-    /// map, and a virtual register left in a live-in register is not reloaded.
-    regLiveIn,
-
     /// Any other value is a virtual register number (>= VirtualRegFlag);
     /// LiveVirtRegs holds the inverse mapping.
   };
@@ -746,15 +742,16 @@ MachineBasicBlock::iterator RegAllocFastImpl::getMBBBeginInsertionPoint(
   return I;
 }
 
-/// Reload all currently assigned virtual registers.
+/// Reload all currently assigned virtual registers, including one in a
+/// register that's live into the block. Nothing in the block reads such a
+/// live-in, or the read would have displaced the virtual register, so the
+/// live-in's value is dead. ISel makes each register output of an asm goto
+/// live into its indirect targets, even one that doesn't use the output, and
+/// machine DCE leaves a landing pad's exception pointer live in after
+/// deleting the only COPY out of it.
 void RegAllocFastImpl::reloadAtBegin(MachineBasicBlock &MBB) {
   if (LiveVirtRegs.empty())
     return;
-
-  // Mark live-in registers so the loop below skips reloads into them. The
-  // virtual register mappings this overwrites are not needed anymore.
-  for (MachineBasicBlock::RegisterMaskPair P : MBB.liveins())
-    setPhysRegState(P.PhysReg, regLiveIn);
 
   SmallSet<Register, 2> PrologLiveIns;
 
@@ -765,10 +762,6 @@ void RegAllocFastImpl::reloadAtBegin(MachineBasicBlock &MBB) {
   for (const LiveReg &LR : LiveVirtRegs) {
     MCRegister PhysReg = LR.PhysReg;
     if (!PhysReg || LR.Error)
-      continue;
-
-    MCRegUnit FirstUnit = *TRI->regunits(PhysReg).begin();
-    if (getRegUnitState(FirstUnit) == regLiveIn)
       continue;
 
     assert(&MBB != &MBB.getParent()->front() &&
@@ -1505,8 +1498,6 @@ void RegAllocFastImpl::dumpState() const {
     case regPreAssigned:
       dbgs() << " " << printRegUnit(Unit, TRI) << "[P]";
       break;
-    case regLiveIn:
-      llvm_unreachable("Should not have regLiveIn in map");
     default: {
       dbgs() << ' ' << printRegUnit(Unit, TRI) << '=' << printReg(VirtReg);
       LiveRegMap::const_iterator I = findLiveVirtReg(VirtReg);
