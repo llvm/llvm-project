@@ -179,18 +179,17 @@ Expected<Header> Header::readFromBuffer(const unsigned char *Curr) {
   if (H.Magic != IndexedCGData::Magic)
     return make_error<CGDataError>(cgdata_error::bad_magic);
   H.Version = endian::readNext<uint32_t, endianness::little, unaligned>(Curr);
-  if (H.Version > IndexedCGData::CGDataVersion::CurrentVersion)
+  if (H.Version != IndexedCGData::CGDataVersion::CurrentVersion)
     return make_error<CGDataError>(cgdata_error::unsupported_version);
   H.DataKind = endian::readNext<uint32_t, endianness::little, unaligned>(Curr);
 
-  static_assert(IndexedCGData::CGDataVersion::CurrentVersion == Version4,
+  static_assert(IndexedCGData::CGDataVersion::CurrentVersion == Version5,
                 "Please update the offset computation below if a new field has "
                 "been added to the header.");
   H.OutlinedHashTreeOffset =
       endian::readNext<uint64_t, endianness::little, unaligned>(Curr);
-  if (H.Version >= 2)
-    H.StableFunctionMapOffset =
-        endian::readNext<uint64_t, endianness::little, unaligned>(Curr);
+  H.StableFunctionMapOffset =
+      endian::readNext<uint64_t, endianness::little, unaligned>(Curr);
 
   return H;
 }
