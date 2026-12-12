@@ -57,3 +57,16 @@ define <16 x i8> @shrink_xor_constant2_splat(<16 x i8> %x) {
   ret <16 x i8> %and
 }
 
+define <4 x i32> @andnp_lhs_allones(<8 x i16> %a, <8 x i16> %b, <8 x i16> %c) {
+; ALL-LABEL: andnp_lhs_allones:
+; ALL:       # %bb.0:
+; ALL-NEXT:    pmaddwd %xmm2, %xmm0
+; ALL-NEXT:    pxor %xmm1, %xmm1
+; ALL-NEXT:    punpckhqdq {{.*#+}} xmm1 = xmm1[1],xmm0[1]
+; ALL-NEXT:    movdqa %xmm1, %xmm0
+; ALL-NEXT:    retq
+  %shuf = shufflevector <8 x i16> %a, <8 x i16> %b, <8 x i32> <i32 0, i32 9, i32 2, i32 11, i32 4, i32 5, i32 6, i32 7>
+  %m = call <4 x i32> @llvm.x86.sse2.pmadd.wd(<8 x i16> %shuf, <8 x i16> %c)
+  %res = shufflevector <4 x i32> %m, <4 x i32> zeroinitializer, <4 x i32> <i32 4, i32 5, i32 2, i32 3>
+  ret <4 x i32> %res
+}

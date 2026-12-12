@@ -45614,6 +45614,46 @@ bool X86TargetLowering::SimplifyDemandedVectorEltsForTargetNode(
                                    Depth + 1))
       return true;
 
+    // SimplifyDemandedVectorElts does not decode constant-pool loads or track
+    // all-ones elements, so inspect constant operands directly without
+    // narrowing DemandedElts.
+    unsigned EltSizeInBits = VT.getScalarSizeInBits();
+    APInt LHSAllOnes = APInt::getZero(NumElts);
+    auto CollectConstElts = [&](SDValue Src, APInt &SrcUndef, APInt &SrcZero,
+                                APInt *SrcAllOnes) {
+      APInt CstUndef;
+      SmallVector<APInt> CstBits;
+      if (!getTargetConstantBitsFromNode(Src, EltSizeInBits, CstUndef, CstBits))
+        return;
+      for (int I = 0; I != NumElts; ++I) {
+        if (!DemandedElts[I])
+          continue;
+        if (CstUndef[I]) {
+          if (!SrcZero[I])
+            SrcUndef.setBit(I);
+        } else if (CstBits[I].isZero()) {
+          SrcZero.setBit(I);
+          SrcUndef.clearBit(I);
+        } else if (SrcAllOnes && CstBits[I].isAllOnes()) {
+          SrcAllOnes->setBit(I);
+        }
+      }
+    };
+    CollectConstElts(LHS, LHSUndef, LHSZero, &LHSAllOnes);
+    CollectConstElts(RHS, RHSUndef, RHSZero, nullptr);
+
+    // Fold ANDNP(x, 0), ANDNP(-1, x), ANDNP(x, undef/poison), and
+    // ANDNP(undef/poison, x) -> 0 across all demanded elements.
+    if (DemandedElts.isSubsetOf(RHSZero | LHSAllOnes | LHSUndef | RHSUndef))
+      return TLO.CombineTo(Op, TLO.DAG.getConstant(0, SDLoc(Op), VT));
+
+    // fold ANDNP(0, x) -> x
+    if (DemandedElts.isSubsetOf(LHSZero))
+      return TLO.CombineTo(Op, RHS);
+
+    KnownZero = (RHSZero | LHSAllOnes) & DemandedElts;
+    KnownUndef = (LHSUndef & RHSUndef) & DemandedElts & ~KnownZero;
+
     if (!DemandedElts.isAllOnes()) {
       SDValue NewLHS = SimplifyMultipleUseDemandedVectorElts(
           LHS, DemandedElts, TLO.DAG, Depth + 1);

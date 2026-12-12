@@ -63,3 +63,53 @@ define <16 x i16> @demanded_low_pmulhrsw512_256(<32 x i16> %x0, <32 x i16> %x1, 
   %ext = shufflevector <32 x i16> %res, <32 x i16> poison, <16 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10, i32 11, i32 12, i32 13, i32 14, i32 15>
   ret <16 x i16> %ext
 }
+
+define <2 x i64> @andnp_propagate_knownzero(<16 x i8> %a, <2 x i64> %b, <2 x i64> %s) {
+; CHECK-LABEL: andnp_propagate_knownzero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    retq
+  %cmp = icmp ne <16 x i8> %a, zeroinitializer
+  %sext = sext <16 x i1> %cmp to <16 x i8>
+  %bc1 = bitcast <16 x i8> %sext to <4 x i32>
+  %mask = and <4 x i32> %bc1, <i32 255, i32 0, i32 0, i32 0>
+  %bc2 = bitcast <4 x i32> %mask to <2 x i64>
+  %sh = call <2 x i64> @llvm.x86.avx2.psrlv.q(<2 x i64> %bc2, <2 x i64> %s)
+  %b_lo = insertelement <2 x i64> %b, i64 0, i32 0
+  %and = and <2 x i64> %sh, %b_lo
+  %res = shufflevector <2 x i64> %and, <2 x i64> poison, <2 x i32> <i32 1, i32 0>
+  ret <2 x i64> %res
+}
+
+define <2 x i64> @andnp_lhs_zero(i64 %x, <2 x i64> %b, <2 x i64> %s) {
+; CHECK-LABEL: andnp_lhs_zero:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vmovq %rdi, %xmm2
+; CHECK-NEXT:    vpsrlvq %xmm1, %xmm2, %xmm1
+; CHECK-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; CHECK-NEXT:    vpaddq %xmm1, %xmm0, %xmm0
+; CHECK-NEXT:    retq
+  %v0 = insertelement <2 x i64> zeroinitializer, i64 %x, i32 0
+  %lhs = call <2 x i64> @llvm.x86.avx2.psrlv.q(<2 x i64> %v0, <2 x i64> %s)
+  %not = xor <2 x i64> %lhs, <i64 -1, i64 -1>
+  %and = and <2 x i64> %not, %b
+  %shuf = shufflevector <2 x i64> %and, <2 x i64> %b, <2 x i32> <i32 1, i32 3>
+  %res = add <2 x i64> %shuf, %lhs
+  ret <2 x i64> %res
+}
+
+define <2 x i64> @andnp_rhs_poison(<16 x i8> %a, <2 x i64> %s) {
+; CHECK-LABEL: andnp_rhs_poison:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vxorps %xmm0, %xmm0, %xmm0
+; CHECK-NEXT:    vblendps {{.*#+}} xmm0 = xmm0[0,1],xmm1[2,3]
+; CHECK-NEXT:    retq
+  %cmp = icmp ne <16 x i8> %a, zeroinitializer
+  %sext = sext <16 x i1> %cmp to <16 x i8>
+  %bc1 = bitcast <16 x i8> %sext to <4 x i32>
+  %mask = and <4 x i32> %bc1, <i32 255, i32 0, i32 poison, i32 poison>
+  %bc2 = bitcast <4 x i32> %mask to <2 x i64>
+  %sh = call <2 x i64> @llvm.x86.avx2.psrlv.q(<2 x i64> %bc2, <2 x i64> %s)
+  %res = shufflevector <2 x i64> %sh, <2 x i64> %s, <2 x i32> <i32 1, i32 3>
+  ret <2 x i64> %res
+}
