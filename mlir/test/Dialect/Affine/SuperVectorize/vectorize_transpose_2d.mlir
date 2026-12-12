@@ -3,6 +3,8 @@
 // Permutation maps used in vectorization.
 // CHECK-DAG: #[[map_proj_d0d1d2_d2d1:map[0-9]*]] = affine_map<(d0, d1, d2) -> (d2, d1)>
 // CHECK-DAG: #[[$map_proj_d0d1_d1d0:map[0-9]*]] = affine_map<(d0, d1) -> (d1, d0)>
+// CHECK-DAG: #[[$map_left_100:map[0-9]*]] = affine_map<(d0) -> (-d0 + 100)>
+// CHECK-DAG: #[[$map_left_500:map[0-9]*]] = affine_map<(d0) -> (-d0 + 500)>
 
 func.func @vec2d(%A : memref<?x?x?xf32>) {
   %c0 = arith.constant 0 : index
@@ -84,6 +86,27 @@ func.func @vec2d_imperfectly_nested(%A : memref<?x?x?xf32>) {
 func.func @transposed_store(%A: memref<512x128xf32>, %f: f32) {
   affine.for %i = 0 to 128 {
     affine.for %j = 0 to 512 {
+      affine.store %f, %A[%j, %i] : memref<512x128xf32>
+    }
+  }
+  return
+}
+
+// Both loops end in a partial iteration. The mask of what is left of the loops
+// has its dims in the order of the memref dims, like the memref mask.
+
+// CHECK-LABEL: func @transposed_store_partial_last_iteration
+// CHECK:         affine.for %[[I:.*]] = 0 to 100 step 32
+// CHECK:           %[[ILEFT:.*]] = affine.apply #[[$map_left_100]](%[[I]])
+// CHECK:           affine.for %[[J:.*]] = 0 to 500 step 256
+// CHECK:             %[[JLEFT:.*]] = affine.apply #[[$map_left_500]](%[[J]])
+// CHECK:             %[[LMASK:.*]] = vector.create_mask %[[JLEFT]], %[[ILEFT]] : vector<256x32xi1>
+// CHECK:             %[[MMASK:.*]] = vector.create_mask %{{.*}}, %{{.*}} : vector<256x32xi1>
+// CHECK:             %[[MASK:.*]] = arith.andi %[[MMASK]], %[[LMASK]] : vector<256x32xi1>
+// CHECK:             vector.mask %[[MASK]] { vector.transfer_write %{{.*}}, %{{.*}}[%[[J]], %[[I]]] {{.*}}permutation_map = #[[$map_proj_d0d1_d1d0]]{{.*}} : vector<32x256xf32>
+func.func @transposed_store_partial_last_iteration(%A: memref<512x128xf32>, %f: f32) {
+  affine.for %i = 0 to 100 {
+    affine.for %j = 0 to 500 {
       affine.store %f, %A[%j, %i] : memref<512x128xf32>
     }
   }
