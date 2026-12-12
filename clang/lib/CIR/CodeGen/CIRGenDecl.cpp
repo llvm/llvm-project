@@ -27,6 +27,8 @@
 #include "clang/CIR/Dialect/IR/CIRAttrs.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/MissingFeatures.h"
+#include "llvm/ADT/APFloat.h"
+#include "llvm/ADT/APInt.h"
 #include "llvm/Support/SaveAndRestore.h"
 
 using namespace clang;
@@ -193,6 +195,7 @@ CIRGenFunction::emitAutoVarAlloca(const VarDecl &d,
       // classic's per-decl bypass analysis, drop markers for the whole
       // function if any such statement is present.
       assert(!cir::MissingFeatures::lifetimeMarkersBypass());
+      assert(!cir::MissingFeatures::autoVarInitBypass());
       if (shouldEmitLifetimeMarkersForAutoVar() && haveInsertPoint()) {
         emission.useLifetimeMarkers = emitLifetimeStartOp(
             loc, address.getUnderlyingAllocaOp().getResult());
@@ -297,7 +300,370 @@ static void emitStoresForConstant(CIRGenModule &cgm, const VarDecl &d,
   // optimization tiers (shouldCreateMemCpyFromGlobal, shouldUseBZeroPlusStores,
   // shouldUseMemSetToInitialize, shouldSplitConstantStore) by transforming
   // into cir.global + cir.get_global + cir.copy when appropriate.
-  builder.createStore(loc, builder.getConstant(loc, constant), addr);
+  builder.createStore(loc, builder.getConstant(loc, constant), addr,
+                      isVolatile);
+}
+
+static bool isAccessedBy(const VarDecl &var, const Stmt *s) {
+  if (const Expr *e = dyn_cast<Expr>(s)) {
+    s = e = e->IgnoreParenCasts();
+
+    if (const DeclRefExpr *ref = dyn_cast<DeclRefExpr>(e))
+      return ref->getDecl() == &var;
+    if (const BlockExpr *be = dyn_cast<BlockExpr>(e)) {
+      for (const auto &i : be->getBlockDecl()->captures())
+        if (i.getVariable() == &var)
+          return true;
+    }
+  }
+
+  for (const Stmt *subStmt : s->children())
+    if (subStmt && isAccessedBy(var, subStmt))
+      return true;
+
+  return false;
+}
+
+static mlir::TypedAttr getPatternScalarAttr(CIRGenBuilderTy &builder,
+                                            const CIRGenModule &cgm,
+                                            mlir::Type ty) {
+  uint8_t bytePattern = cgm.getPatternInitByte();
+  uint64_t intValue =
+      (bytePattern == 0xFF) ? 0xFFFFFFFFFFFFFFFFULL : 0xAAAAAAAAAAAAAAAAULL;
+
+  if (auto intTy = mlir::dyn_cast<cir::IntType>(ty)) {
+    unsigned bitWidth = intTy.getWidth();
+    llvm::APInt val =
+        bitWidth <= 64
+            ? llvm::APInt(bitWidth, intValue, /*isSigned=*/false,
+                          /*ImplicitTrunc=*/true)
+            : llvm::APInt::getSplat(bitWidth, llvm::APInt(64, intValue));
+    return cir::IntAttr::get(intTy, val);
+  }
+  if (auto ptrTy = mlir::dyn_cast<cir::PointerType>(ty))
+    return builder.getConstPtrAttr(ptrTy, static_cast<int64_t>(intValue));
+  if (auto fpTy = mlir::dyn_cast<cir::FPTypeInterface>(ty)) {
+    unsigned bitWidth =
+        llvm::APFloat::semanticsSizeInBits(fpTy.getFloatSemantics());
+    llvm::APInt payload(64, 0xFFFFFFFFFFFFFFFFULL);
+    if (bitWidth >= 64)
+      payload = llvm::APInt::getSplat(bitWidth, payload);
+    llvm::APFloat qnan = llvm::APFloat::getQNaN(fpTy.getFloatSemantics(),
+                                                /*Negative=*/true, &payload);
+    return cir::FPAttr::get(fpTy, qnan);
+  }
+  if (auto complexTy = mlir::dyn_cast<cir::ComplexType>(ty)) {
+    mlir::TypedAttr eltAttr =
+        getPatternScalarAttr(builder, cgm, complexTy.getElementType());
+    if (!eltAttr)
+      return nullptr;
+    return cir::ConstComplexAttr::get(builder.getContext(), complexTy, eltAttr,
+                                      eltAttr);
+  }
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty)) {
+    if (vecTy.getSize().isScalable())
+      return nullptr;
+    mlir::TypedAttr eltAttr =
+        getPatternScalarAttr(builder, cgm, vecTy.getElementType());
+    if (!eltAttr)
+      return nullptr;
+    llvm::SmallVector<mlir::Attribute, 16> elts(vecTy.getSize().getFixedValue(),
+                                                eltAttr);
+    return cir::ConstVectorAttr::get(vecTy, builder.getArrayAttr(elts));
+  }
+  return nullptr;
+}
+
+static bool typeContainsFP(mlir::Type ty) {
+  if (mlir::isa<cir::FPTypeInterface>(ty) ||
+      cir::isAnyOpaqueFloatingPointType(ty))
+    return true;
+  if (auto complexTy = mlir::dyn_cast<cir::ComplexType>(ty))
+    return typeContainsFP(complexTy.getElementType());
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
+    return typeContainsFP(vecTy.getElementType());
+  if (auto arrTy = mlir::dyn_cast<cir::ArrayType>(ty))
+    return typeContainsFP(arrTy.getElementType());
+  if (auto recordTy = mlir::dyn_cast<cir::RecordType>(ty)) {
+    return llvm::any_of(recordTy.getMembers(), [](mlir::Type memberTy) {
+      return cir::memberOwnsBytes(memberTy) && typeContainsFP(memberTy);
+    });
+  }
+  return false;
+}
+
+static bool isAllFFBytesFPType(mlir::Type ty) {
+  if (mlir::isa<cir::SingleType, cir::DoubleType, cir::FP16Type, cir::BF16Type,
+                cir::FP128Type>(ty))
+    return true;
+  if (auto complexTy = mlir::dyn_cast<cir::ComplexType>(ty))
+    return isAllFFBytesFPType(complexTy.getElementType());
+  if (auto vecTy = mlir::dyn_cast<cir::VectorType>(ty))
+    return isAllFFBytesFPType(vecTy.getElementType());
+  if (auto arrTy = mlir::dyn_cast<cir::ArrayType>(ty))
+    return isAllFFBytesFPType(arrTy.getElementType());
+  return false;
+}
+
+static bool hasUndefOrPoison(mlir::Attribute attr) {
+  if (mlir::isa<cir::UndefAttr, cir::PoisonAttr>(attr))
+    return true;
+  if (auto arr = mlir::dyn_cast<cir::ConstArrayAttr>(attr)) {
+    if (auto arrayAttr = mlir::dyn_cast<mlir::ArrayAttr>(arr.getElts()))
+      return llvm::any_of(arrayAttr, hasUndefOrPoison);
+  } else if (auto rec = mlir::dyn_cast<cir::ConstRecordAttr>(attr)) {
+    return llvm::any_of(rec.getMembers(), hasUndefOrPoison);
+  } else if (auto vec = mlir::dyn_cast<cir::ConstVectorAttr>(attr)) {
+    return llvm::any_of(vec.getElts(), hasUndefOrPoison);
+  } else if (auto cplx = mlir::dyn_cast<cir::ConstComplexAttr>(attr)) {
+    return hasUndefOrPoison(cplx.getReal()) || hasUndefOrPoison(cplx.getImag());
+  }
+  return false;
+}
+
+static mlir::Attribute replaceUndefInConstant(CIRGenBuilderTy &builder,
+                                              const CIRGenModule &cgm,
+                                              bool isPattern,
+                                              mlir::Attribute attr) {
+  if (!hasUndefOrPoison(attr))
+    return attr;
+  if (mlir::isa<cir::UndefAttr, cir::PoisonAttr>(attr)) {
+    mlir::Type ty = mlir::cast<mlir::TypedAttr>(attr).getType();
+    if (isPattern)
+      if (mlir::TypedAttr pat = getPatternScalarAttr(builder, cgm, ty))
+        return pat;
+    return builder.getZeroInitAttr(ty);
+  }
+  if (auto arr = mlir::dyn_cast<cir::ConstArrayAttr>(attr)) {
+    if (auto arrayAttr = mlir::dyn_cast<mlir::ArrayAttr>(arr.getElts())) {
+      llvm::SmallVector<mlir::Attribute> elts;
+      elts.reserve(arrayAttr.size());
+      for (mlir::Attribute elt : arrayAttr)
+        elts.push_back(replaceUndefInConstant(builder, cgm, isPattern, elt));
+      return cir::ConstArrayAttr::get(mlir::cast<cir::ArrayType>(arr.getType()),
+                                      builder.getArrayAttr(elts));
+    }
+  } else if (auto rec = mlir::dyn_cast<cir::ConstRecordAttr>(attr)) {
+    llvm::SmallVector<mlir::Attribute> members;
+    members.reserve(rec.getMembers().size());
+    for (mlir::Attribute m : rec.getMembers())
+      members.push_back(replaceUndefInConstant(builder, cgm, isPattern, m));
+    return cir::ConstRecordAttr::get(mlir::cast<cir::RecordType>(rec.getType()),
+                                     builder.getArrayAttr(members));
+  } else if (auto vec = mlir::dyn_cast<cir::ConstVectorAttr>(attr)) {
+    llvm::SmallVector<mlir::Attribute> elts;
+    elts.reserve(vec.getElts().size());
+    for (mlir::Attribute elt : vec.getElts())
+      elts.push_back(replaceUndefInConstant(builder, cgm, isPattern, elt));
+    return cir::ConstVectorAttr::get(mlir::cast<cir::VectorType>(vec.getType()),
+                                     builder.getArrayAttr(elts));
+  } else if (auto cplx = mlir::dyn_cast<cir::ConstComplexAttr>(attr)) {
+    auto real = mlir::cast<mlir::TypedAttr>(
+        replaceUndefInConstant(builder, cgm, isPattern, cplx.getReal()));
+    auto imag = mlir::cast<mlir::TypedAttr>(
+        replaceUndefInConstant(builder, cgm, isPattern, cplx.getImag()));
+    return cir::ConstComplexAttr::get(builder.getContext(), cplx.getType(),
+                                      real, imag);
+  }
+  return attr;
+}
+
+static void emitPatternFPFields(CIRGenFunction &cgf, mlir::Location loc,
+                                Address addr, mlir::Type ty, bool isVolatile);
+
+static void emitPatternArrayLoop(CIRGenFunction &cgf, mlir::Location loc,
+                                 mlir::Value begin, mlir::Value end,
+                                 mlir::Type eltTy, CharUnits startAlign,
+                                 CharUnits eltSize, bool isVolatile) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  mlir::Type ptrTy = begin.getType();
+  Address curAddr = cgf.createTempAlloca(
+      ptrTy, cgf.getPointerAlign(), loc, "autoinit.cur",
+      /*arraySize=*/nullptr, /*alloca=*/nullptr,
+      builder.getBestAllocaInsertPoint(cgf.getCurFunctionEntryBlock()));
+  builder.createStore(loc, begin, curAddr);
+
+  CharUnits eltAlign = startAlign.alignmentOfArrayElement(eltSize);
+  builder.createWhile(
+      loc,
+      /*condBuilder=*/
+      [&](mlir::OpBuilder &b, mlir::Location condLoc) {
+        mlir::Value cur = builder.createLoad(condLoc, curAddr);
+        mlir::Value cmp =
+            builder.createCompare(condLoc, cir::CmpOpKind::ne, cur, end);
+        builder.createCondition(cmp);
+      },
+      /*bodyBuilder=*/
+      [&](mlir::OpBuilder &b, mlir::Location bodyLoc) {
+        mlir::Value cur = builder.createLoad(bodyLoc, curAddr);
+        emitPatternFPFields(cgf, bodyLoc, Address(cur, eltTy, eltAlign), eltTy,
+                            isVolatile);
+        mlir::Value one = builder.getConstInt(
+            bodyLoc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), 1);
+        mlir::Value next = cir::PtrStrideOp::create(b, bodyLoc, ptrTy, cur, one,
+                                                    /*in_bounds=*/true);
+        builder.createStore(bodyLoc, next, curAddr);
+        builder.createYield(bodyLoc);
+      });
+}
+
+static void emitPatternFPFields(CIRGenFunction &cgf, mlir::Location loc,
+                                Address addr, mlir::Type ty, bool isVolatile) {
+  CIRGenBuilderTy &builder = cgf.getBuilder();
+  if (mlir::isa<cir::FPTypeInterface, cir::ComplexType, cir::VectorType>(ty)) {
+    if (mlir::TypedAttr attr = getPatternScalarAttr(builder, cgf.cgm, ty))
+      builder.createStore(loc, builder.getConstant(loc, attr), addr,
+                          isVolatile);
+    return;
+  }
+  if (auto recordTy = mlir::dyn_cast<cir::RecordType>(ty)) {
+    const cir::CIRDataLayout &layout = cgf.cgm.getDataLayout();
+    for (auto [idx, memberTy] : llvm::enumerate(recordTy.getMembers())) {
+      if (!cir::memberOwnsBytes(memberTy) || !typeContainsFP(memberTy))
+        continue;
+      Address memberAddr = builder.createGetMember(loc, addr, "", idx, layout);
+      emitPatternFPFields(cgf, loc, memberAddr, memberTy, isVolatile);
+    }
+    return;
+  }
+  if (auto arrTy = mlir::dyn_cast<cir::ArrayType>(ty)) {
+    if (!arrTy.getSize() || !typeContainsFP(arrTy.getElementType()))
+      return;
+    mlir::Type eltTy = arrTy.getElementType();
+    mlir::Type ptrTy = builder.getPointerTo(eltTy, addr.getAddressSpace());
+    mlir::Value begin = builder.createBitcast(addr.getPointer(), ptrTy);
+    mlir::Value count = builder.getConstInt(
+        loc, mlir::cast<cir::IntType>(cgf.ptrDiffTy), arrTy.getSize());
+    mlir::Value end = cir::PtrStrideOp::create(builder, loc, ptrTy, begin,
+                                               count, /*in_bounds=*/true);
+    CharUnits eltSize = CharUnits::fromQuantity(
+        cgf.cgm.getDataLayout().getTypeAllocSize(eltTy).getFixedValue());
+    emitPatternArrayLoop(cgf, loc, begin, end, eltTy, addr.getAlignment(),
+                         eltSize, isVolatile);
+  }
+}
+
+LangOptions::TrivialAutoVarInitKind
+CIRGenFunction::getAutoVarInitKind(QualType ty, const VarDecl &d) {
+  auto hasNoTrivialAutoVarInitAttr = [](const Decl *decl) {
+    return decl && decl->hasAttr<NoTrivialAutoVarInitAttr>();
+  };
+  if (d.isConstexpr() || d.getAttr<UninitializedAttr>() ||
+      hasNoTrivialAutoVarInitAttr(ty->getAsTagDecl()) ||
+      hasNoTrivialAutoVarInitAttr(curFuncDecl))
+    return LangOptions::TrivialAutoVarInitKind::Uninitialized;
+  return getContext().getLangOpts().getTrivialAutoVarInit();
+}
+
+void CIRGenFunction::emitZeroOrPatternForAutoVarInit(QualType type,
+                                                     const VarDecl &d,
+                                                     Address addr) {
+  auto trivialAutoVarInit = getAutoVarInitKind(type, d);
+  if (trivialAutoVarInit == LangOptions::TrivialAutoVarInitKind::Uninitialized)
+    return;
+
+  auto maxSize = getContext().getLangOpts().TrivialAutoVarInitMaxSize;
+  CharUnits size = getContext().getTypeSizeInChars(type);
+  bool isVolatile = type.isVolatileQualified();
+  mlir::Location loc = d.getSourceRange().isValid() ? getLoc(d.getSourceRange())
+                                                    : builder.getUnknownLoc();
+
+  if (!size.isZero()) {
+    mlir::Type elTy = addr.getElementType();
+    uint64_t allocSize =
+        cgm.getDataLayout().getTypeAllocSize(elTy).getFixedValue();
+    if (!allocSize)
+      return;
+    if (cgm.stopAutoInit())
+      return;
+    if (maxSize > 0 && allocSize > maxSize)
+      return;
+
+    if (trivialAutoVarInit == LangOptions::TrivialAutoVarInitKind::Zero) {
+      if (!mlir::isa<cir::RecordType, cir::ArrayType, cir::ComplexType>(elTy) &&
+          !cir::isAnyOpaqueFloatingPointType(elTy) &&
+          !mlir::isa<cir::MatrixType>(elTy)) {
+        mlir::TypedAttr zeroAttr = builder.getZeroInitAttr(elTy);
+        builder.createStore(loc, builder.getConstant(loc, zeroAttr), addr,
+                            isVolatile);
+        return;
+      }
+      Address voidPtr = addr.withElementType(builder, cgm.voidTy);
+      builder.createMemSet(loc, voidPtr,
+                           builder.getConstInt(loc, cgm.uInt8Ty, 0),
+                           builder.getConstInt(loc, sizeTy, allocSize));
+      return;
+    }
+
+    // Pattern initialization.
+    uint8_t bytePattern = cgm.getPatternInitByte();
+    if (mlir::isa<cir::BoolType>(elTy)) {
+      Address u8Addr = addr.withElementType(builder, cgm.uInt8Ty);
+      builder.createStore(loc,
+                          builder.getConstInt(loc, cgm.uInt8Ty, bytePattern),
+                          u8Addr, isVolatile);
+      return;
+    }
+    if (!mlir::isa<cir::RecordType, cir::ArrayType, cir::ComplexType>(elTy) &&
+        !cir::isAnyOpaqueFloatingPointType(elTy) &&
+        !mlir::isa<cir::MatrixType>(elTy)) {
+      if (mlir::TypedAttr patAttr = getPatternScalarAttr(builder, cgm, elTy)) {
+        builder.createStore(loc, builder.getConstant(loc, patAttr), addr,
+                            isVolatile);
+        return;
+      }
+    }
+
+    uint8_t memsetByte = isAllFFBytesFPType(elTy) ? 0xFF : bytePattern;
+    Address voidPtr = addr.withElementType(builder, cgm.voidTy);
+    builder.createMemSet(loc, voidPtr,
+                         builder.getConstInt(loc, cgm.uInt8Ty, memsetByte),
+                         builder.getConstInt(loc, sizeTy, allocSize));
+    if (typeContainsFP(elTy) && !isAllFFBytesFPType(elTy))
+      emitPatternFPFields(*this, loc, addr, elTy, isVolatile);
+    return;
+  }
+
+  // VLAs look zero-sized to getTypeSizeInChars.
+  const auto *vlaType = getContext().getAsVariableArrayType(type);
+  if (!vlaType)
+    return;
+  if (cgm.stopAutoInit())
+    return;
+
+  VlaSizePair vlaSize = getVLASize(vlaType);
+  mlir::Value numElts = vlaSize.numElts;
+  CharUnits eltSize = getContext().getTypeSizeInChars(vlaSize.type);
+  mlir::Value totalBytes = numElts;
+  if (!eltSize.isOne())
+    totalBytes = builder.createNUWAMul(
+        loc, numElts,
+        builder.getConstInt(loc, numElts.getType(), eltSize.getQuantity()));
+
+  Address voidPtr = addr.withElementType(builder, cgm.voidTy);
+  if (trivialAutoVarInit == LangOptions::TrivialAutoVarInitKind::Zero) {
+    builder.createMemSet(loc, voidPtr, builder.getConstInt(loc, cgm.uInt8Ty, 0),
+                         totalBytes);
+    return;
+  }
+
+  mlir::Type eltCIRTy = convertTypeForMem(vlaSize.type);
+  uint8_t bytePattern = cgm.getPatternInitByte();
+  uint8_t memsetByte = isAllFFBytesFPType(eltCIRTy) ? 0xFF : bytePattern;
+  builder.createMemSet(loc, voidPtr,
+                       builder.getConstInt(loc, cgm.uInt8Ty, memsetByte),
+                       totalBytes);
+  if (typeContainsFP(eltCIRTy) && !isAllFFBytesFPType(eltCIRTy)) {
+    mlir::Type ptrTy = builder.getPointerTo(eltCIRTy, addr.getAddressSpace());
+    mlir::Value begin = builder.createBitcast(addr.getPointer(), ptrTy);
+    mlir::Value count = numElts;
+    if (count.getType() != ptrDiffTy)
+      count = builder.createIntCast(count, ptrDiffTy);
+    mlir::Value end = cir::PtrStrideOp::create(builder, loc, ptrTy, begin,
+                                               count, /*in_bounds=*/true);
+    emitPatternArrayLoop(*this, loc, begin, end, eltCIRTy, addr.getAlignment(),
+                         eltSize, isVolatile);
+  }
 }
 
 void CIRGenFunction::emitAutoVarInit(
@@ -334,18 +700,14 @@ void CIRGenFunction::emitAutoVarInit(
 
   // Note: constexpr already initializes everything correctly.
   LangOptions::TrivialAutoVarInitKind trivialAutoVarInit =
-      (d.isConstexpr()
-           ? LangOptions::TrivialAutoVarInitKind::Uninitialized
-           : (d.getAttr<UninitializedAttr>()
-                  ? LangOptions::TrivialAutoVarInitKind::Uninitialized
-                  : getContext().getLangOpts().getTrivialAutoVarInit()));
+      getAutoVarInitKind(type, d);
 
   auto initializeWhatIsTechnicallyUninitialized = [&](Address addr) {
     if (trivialAutoVarInit ==
         LangOptions::TrivialAutoVarInitKind::Uninitialized)
       return;
 
-    cgm.errorNYI(d.getSourceRange(), "emitAutoVarInit: trivial initialization");
+    emitZeroOrPatternForAutoVarInit(type, d, addr);
   };
 
   if (isTrivialInitializer(init)) {
@@ -365,8 +727,9 @@ void CIRGenFunction::emitAutoVarInit(
     if (constant && !mlir::isa<cir::ZeroAttr>(constant) &&
         (trivialAutoVarInit !=
          LangOptions::TrivialAutoVarInitKind::Uninitialized)) {
-      cgm.errorNYI(d.getSourceRange(), "emitAutoVarInit: constant aggregate");
-      return;
+      bool isPattern =
+          trivialAutoVarInit == LangOptions::TrivialAutoVarInitKind::Pattern;
+      constant = replaceUndefInConstant(builder, cgm, isPattern, constant);
     }
   }
 
@@ -375,7 +738,11 @@ void CIRGenFunction::emitAutoVarInit(
   // CXX temporary object creation, we ensure the ctor call is used deferring
   // its removal/optimization to the CIR lowering.
   if (!constant || isa<CXXTemporaryObjectExpr>(init)) {
-    initializeWhatIsTechnicallyUninitialized(addr);
+    if (trivialAutoVarInit !=
+            LangOptions::TrivialAutoVarInitKind::Uninitialized &&
+        (!type->isScalarType() || emission.isEscapingByRef ||
+         isAccessedBy(d, init)))
+      initializeWhatIsTechnicallyUninitialized(addr);
     LValue lv = makeAddrLValue(addr, type, AlignmentSource::Decl);
     emitExprAsInit(init, &d, lv);
 
@@ -405,6 +772,28 @@ void CIRGenFunction::emitAutoVarInit(
     // lv.setNonGC(true);
     return emitStoreThroughLValue(
         RValue::get(builder.getConstant(initLoc, typedConstant)), lv);
+  }
+
+  // If the destination is not directly an alloca (e.g. NRVO return slot),
+  // LoweringPrepare does not convert the aggregate store into a global memcpy,
+  // and ConstRecordAttr lowers starting from undef. Zero-initialize the
+  // storage first when auto-var-init is enabled so padding cannot stay undef.
+  if (trivialAutoVarInit !=
+          LangOptions::TrivialAutoVarInitKind::Uninitialized &&
+      !addr.getUnderlyingAllocaOp() &&
+      mlir::isa<cir::RecordType, cir::ArrayType>(typedConstant.getType())) {
+    mlir::Location loc = d.getSourceRange().isValid()
+                             ? getLoc(d.getSourceRange())
+                             : builder.getUnknownLoc();
+    uint64_t allocSize = cgm.getDataLayout()
+                             .getTypeAllocSize(typedConstant.getType())
+                             .getFixedValue();
+    if (allocSize) {
+      Address voidPtr = addr.withElementType(builder, cgm.voidTy);
+      builder.createMemSet(loc, voidPtr,
+                           builder.getConstInt(loc, cgm.uInt8Ty, 0),
+                           builder.getConstInt(loc, sizeTy, allocSize));
+    }
   }
 
   emitStoresForConstant(cgm, d, addr, type.isVolatileQualified(), builder,
