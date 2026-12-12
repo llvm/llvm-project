@@ -95,6 +95,7 @@ add_llvm_component_library(LLVMCodeGen
   HardwareLoops.cpp
   IfConversion.cpp
   ImplicitNullChecks.cpp
+  IntrinsicsVerifier.cpp
   IndirectBrExpandPass.cpp
   InitUndef.cpp
   InlineAsmPrepare.cpp

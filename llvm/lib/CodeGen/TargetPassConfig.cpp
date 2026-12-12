@@ -690,8 +690,11 @@ void TargetPassConfig::addMachinePostPasses(const std::string &Banner) {
 void TargetPassConfig::addIRPasses() {
   // Before running any passes, run the verifier to determine if the input
   // coming from the front-end and/or optimizer is valid.
-  if (!DisableVerify)
+  if (!DisableVerify) {
     addPass(createVerifierPass());
+    if (EnableGuardedIntrinsicVerification)
+      addPass(createIntrinsicsVerifierPass(*TM));
+  }
 
   if (getOptLevel() != CodeGenOptLevel::None) {
     // Basic AliasAnalysis support.
@@ -841,8 +844,11 @@ void TargetPassConfig::addISelPrepare() {
 
   // All passes which modify the LLVM IR are now complete; run the verifier
   // to ensure that the IR is valid.
-  if (!DisableVerify)
+  if (!DisableVerify) {
     addPass(createVerifierPass());
+    if (EnableGuardedIntrinsicVerification)
+      addPass(createIntrinsicsVerifierPass(*TM));
+  }
 }
 
 bool TargetPassConfig::addCoreISelPasses() {

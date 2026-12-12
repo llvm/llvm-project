@@ -83,6 +83,8 @@ public:
       : BaseT(TM, F.getDataLayout()), ST(TM->getSubtargetImpl(F)),
         TLI(ST->getTargetLowering()) {}
 
+  const GuardedIntrinsicInfo *getIntrinsicInfo() const override;
+
   bool areInlineCompatible(const Function *Caller,
                            const Function *Callee) const override;
 
