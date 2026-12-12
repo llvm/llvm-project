@@ -241,7 +241,9 @@ def DistributeLayoutAttr: AttrInterface<"DistributeLayoutAttr"> {
                     (ins "SmallVector<int64_t>": $dimGroup)>,
     InterfaceMethod<[{Derive a new layout by collapsing dimensions.
                       `dimGroup` specifies a group of adjacent dimensions that are collapsed into
-                       a single dimension in the derived layout.}],
+                       a single dimension in the derived layout. At each level, the group's
+                       distributed dims must be walked contiguously from the innermost to the
+                       outermost. Returns null otherwise.}],
                     "xegpu::DistributeLayoutAttr",
                     "collapseDims",
                     (ins "SmallVector<int64_t>": $dimGroup)>,

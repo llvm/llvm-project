@@ -528,6 +528,23 @@ void LayoutPropagation::visitVectorBroadCastOp(vector::BroadcastOp broadcast,
   operands[0] = srcLayoutAttr;
 }
 
+/// Returns `layout` without an explicit order, so that it walks dims from the
+/// innermost.
+static xegpu::DistributeLayoutAttr
+withDefaultOrder(xegpu::DistributeLayoutAttr layout) {
+  if (auto slice = dyn_cast<xegpu::SliceAttr>(layout))
+    return xegpu::SliceAttr::get(slice.getContext(),
+                                 withDefaultOrder(slice.getParent()),
+                                 slice.getDims());
+  auto plain = cast<xegpu::LayoutAttr>(layout);
+  if (!plain.getOrder())
+    return layout;
+  return xegpu::LayoutAttr::get(plain.getContext(), plain.getSgLayout(),
+                                plain.getSgData(), plain.getInstData(),
+                                plain.getLaneLayout(), plain.getLaneData(),
+                                /*order=*/nullptr);
+}
+
 void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
                                          LayoutsMutRef operands,
                                          LayoutsMutRef results) {
@@ -538,31 +555,47 @@ void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
   ArrayRef<int64_t> resShape = shapeCast.getResultVectorType().getShape();
   ArrayRef<int64_t> srcShape = shapeCast.getSourceVectorType().getShape();
 
-  auto requiredResLayoutAttr = xegpu::setupShapeCastResultLayout(
-      layoutKind, shapeCast.getSourceVectorType(),
-      shapeCast.getResultVectorType(), resultLayoutAttr);
-  // The consumer layout cannot be expressed on the source: no lane_data makes
-  // each lane's data a contiguous run of the collapsed source dim. shape_cast
-  // is not an anchor op, so warn and leave the value un-laid-out instead of
-  // propagating a layout that would move data between lanes.
-  if (!requiredResLayoutAttr) {
-    markWarning(shapeCast, "Failed to infer source layout for shape_cast; the "
-                           "result layout required by its consumers cannot be "
-                           "collapsed onto the source shape.");
-    return;
-  }
-  results[0] = requiredResLayoutAttr;
-
-  xegpu::DistributeLayoutAttr srcLayoutAttr = xegpu::inferShapeCastSourceLayout(
-      requiredResLayoutAttr, resShape, srcShape);
-  // shape_cast is not an anchor op: another consumer of the source value may
-  // still supply a valid layout, so warn instead of stopping the propagation.
+  // Derives the result layout for `consumerLayout` and the source layout it
+  // implies. Either is null on failure.
+  auto deriveLayouts = [&](xegpu::DistributeLayoutAttr consumerLayout)
+      -> std::pair<xegpu::DistributeLayoutAttr, xegpu::DistributeLayoutAttr> {
+    auto resLayout = xegpu::setupShapeCastResultLayout(
+        layoutKind, shapeCast.getSourceVectorType(),
+        shapeCast.getResultVectorType(), consumerLayout);
+    if (!resLayout)
+      return {nullptr, nullptr};
+    return {resLayout,
+            xegpu::inferShapeCastSourceLayout(resLayout, resShape, srcShape)};
+  };
+  auto [requiredResLayoutAttr, srcLayoutAttr] = deriveLayouts(resultLayoutAttr);
+  // The consumer's order can keep a split group from collapsing onto the
+  // source. Retry with the default order, which walks the group from the
+  // innermost like the row-major source dim; conflict resolution then
+  // converts the result to the consumer's layout.
   if (!srcLayoutAttr) {
-    markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
-                           "unsupported shape-cast pattern.");
+    xegpu::DistributeLayoutAttr defaultOrderLayout =
+        withDefaultOrder(resultLayoutAttr);
+    if (defaultOrderLayout != resultLayoutAttr)
+      std::tie(requiredResLayoutAttr, srcLayoutAttr) =
+          deriveLayouts(defaultOrderLayout);
+  }
+  // shape_cast is not an anchor op: another consumer of the source value may
+  // still supply a valid layout, so warn and leave the value un-laid-out
+  // instead of stopping the propagation.
+  if (!srcLayoutAttr) {
+    if (!requiredResLayoutAttr)
+      // Even with the default order, the consumer layout's data, subgroups or
+      // lanes do not tile the collapsed source dim contiguously.
+      markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
+                             "the result layout required by its consumers "
+                             "cannot be collapsed onto the source shape.");
+    else
+      markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
+                             "unsupported shape-cast pattern.");
     return;
   }
 
+  results[0] = requiredResLayoutAttr;
   operands[0] = srcLayoutAttr;
 }
 
