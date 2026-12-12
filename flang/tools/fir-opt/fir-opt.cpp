@@ -26,6 +26,7 @@ namespace test {
 void registerTestFIRAliasAnalysisPass();
 void registerTestFIROpenACCInterfacesPass();
 void registerTestFIROpenACCSupportPass();
+void registerTestDoConcurrentForwardingPass();
 } // namespace test
 } // namespace fir
 
@@ -44,6 +45,7 @@ int main(int argc, char **argv) {
   fir::test::registerTestFIRAliasAnalysisPass();
   fir::test::registerTestFIROpenACCInterfacesPass();
   fir::test::registerTestFIROpenACCSupportPass();
+  fir::test::registerTestDoConcurrentForwardingPass();
   mlir::registerSideEffectTestPasses();
   mlir::test::registerTestOpenACC();
 #endif
