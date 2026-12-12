@@ -13,8 +13,9 @@
 #include <__algorithm/comp_ref_type.h>
 #include <__algorithm/iter_swap.h>
 #include <__algorithm/iterator_operations.h>
+#include <__algorithm/make_heap.h>
 #include <__algorithm/min_element.h>
-#include <__algorithm/partial_sort.h>
+#include <__algorithm/sort_heap.h>
 #include <__algorithm/unwrap_iter.h>
 #include <__assert>
 #include <__bit/bit_log2.h>
@@ -762,7 +763,8 @@ void __introsort(_RandomAccessIterator __first,
     }
     if (__depth == 0) {
       // Fallback to heap sort as Introsort suggests.
-      std::__partial_sort<_AlgPolicy, _Compare>(__first, __last, __last, __comp);
+      std::__make_heap<_AlgPolicy>(__first, __last, __comp);
+      std::__sort_heap<_AlgPolicy>(__first, __last, __comp);
       return;
     }
     --__depth;
@@ -931,8 +933,10 @@ __sort_impl(_RandomAccessIterator __first, _RandomAccessIterator __last, _Comp& 
   std::__debug_randomize_range<_AlgPolicy>(__first, __last);
 
   if (__libcpp_is_constant_evaluated()) {
-    std::__partial_sort<_AlgPolicy>(
-        std::__unwrap_iter(__first), std::__unwrap_iter(__last), std::__unwrap_iter(__last), __comp);
+    auto __u_first = std::__unwrap_iter(__first);
+    auto __u_last  = std::__unwrap_iter(__last);
+    std::__make_heap<_AlgPolicy>(__u_first, __u_last, static_cast<__comp_ref_type<_Comp> >(__comp));
+    std::__sort_heap<_AlgPolicy>(__u_first, __u_last, static_cast<__comp_ref_type<_Comp> >(__comp));
   } else {
     std::__sort_dispatch<_AlgPolicy>(std::__unwrap_iter(__first), std::__unwrap_iter(__last), __comp);
   }
