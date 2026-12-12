@@ -16,6 +16,9 @@
 using olMemcpy3DTest = OffloadQueueTest;
 OFFLOAD_TESTS_INSTANTIATE_HOST_DEVICE_FIXTURE(olMemcpy3DTest);
 
+using olMemcpy3DMultiDeviceTest = OffloadDeviceTest;
+OFFLOAD_TESTS_INSTANTIATE_MULTI_DEVICE_FIXTURE(olMemcpy3DMultiDeviceTest);
+
 namespace {
 ol_result_t copy3D(ol_queue_handle_t Queue, void *DstPtr,
                    ol_device_handle_t DstDevice, ol_dimensions_t DstOffset,
@@ -306,35 +309,26 @@ TEST_P(olMemcpy3DTest, SuccessMixedSliceUsageIgnoresUnusedSlicePitch) {
   ASSERT_SUCCESS(olMemFree(Context, Alloc));
 }
 
-TEST_P(olMemcpy3DTest, InvalidQueueWrongDevice) {
-  if (Device == Host)
-    GTEST_SKIP() << "Needs two devices of the same platform";
-  ol_device_handle_t Other = nullptr;
-  for (const auto &D : TestEnvironment::getDevices())
-    if (D.Handle != Device && D.Handle != Host) {
-      Other = D.Handle;
-      break;
-    }
-  if (!Other)
-    GTEST_SKIP() << "Needs a second device";
-
-  ol_context_handle_t Ctx;
-  ol_device_handle_t Both[] = {Device, Other};
-  ASSERT_SUCCESS(olCreateContext(2, Both, &Ctx));
-  void *Alloc;
-  ASSERT_SUCCESS(olMemAlloc(Ctx, Device, OL_ALLOC_TYPE_DEVICE, Total, &Alloc));
-  ol_queue_handle_t OtherQueue;
-  ASSERT_SUCCESS(olCreateQueue(Ctx, Other, &OtherQueue));
-
+TEST_P(olMemcpy3DMultiDeviceTest, InvalidQueueWrongDevice) {
   std::vector<uint8_t> Buf(Total);
   ol_dimensions_t Zero = {0, 0, 0};
-  ASSERT_ERROR(OL_ERRC_INVALID_QUEUE,
-               copy3D(OtherQueue, Alloc, Device, Zero, Pitch, SlicePitch,
-                      Buf.data(), Host, Zero, Pitch, SlicePitch,
-                      {Pitch, Rows, Slices}));
-  ASSERT_SUCCESS(olDestroyQueue(OtherQueue));
-  ASSERT_SUCCESS(olMemFree(Ctx, Alloc));
-  ASSERT_SUCCESS(olDestroyContext(Ctx));
+
+  for (const auto &[Dst, Other] : allDistinctPairs(Devices)) {
+    SCOPED_TRACE("Copy on device " + Dst.str() + ", queue of device " +
+                 Other.str());
+    void *Alloc;
+    ASSERT_SUCCESS(
+        olMemAlloc(Context, Dst.Handle, OL_ALLOC_TYPE_DEVICE, Total, &Alloc));
+    ol_queue_handle_t OtherQueue;
+    ASSERT_SUCCESS(olCreateQueue(Context, Other.Handle, &OtherQueue));
+
+    ASSERT_ERROR(OL_ERRC_INVALID_QUEUE,
+                 copy3D(OtherQueue, Alloc, Dst.Handle, Zero, Pitch, SlicePitch,
+                        Buf.data(), Host, Zero, Pitch, SlicePitch,
+                        {Pitch, Rows, Slices}));
+    ASSERT_SUCCESS(olDestroyQueue(OtherQueue));
+    ASSERT_SUCCESS(olMemFree(Context, Alloc));
+  }
 }
 
 TEST_P(olMemcpy3DTest, SuccessDtoDNoQueue) {
@@ -355,54 +349,48 @@ TEST_P(olMemcpy3DTest, SuccessDtoDNoQueue) {
   ASSERT_SUCCESS(olMemFree(Context, B));
 }
 
-// Device to device across two different devices, directly or through the
-// host staging fallback. Copies a sub-region and checks nothing else changes.
-TEST_P(olMemcpy3DTest, DtoDTwoDevices) {
-  if (Device == Host)
-    GTEST_SKIP() << "Needs two devices of the same platform";
-  ol_device_handle_t Other = nullptr;
-  for (const auto &D : TestEnvironment::getDevices())
-    if (D.Handle != Device && D.Handle != Host) {
-      Other = D.Handle;
-      break;
-    }
-  if (!Other)
-    GTEST_SKIP() << "Needs a second device";
-
-  ol_context_handle_t Ctx;
-  ol_device_handle_t Both[] = {Device, Other};
-  ASSERT_SUCCESS(olCreateContext(2, Both, &Ctx));
+// Device to device across two different devices of one context, directly or
+// through the host staging fallback. Copies a sub-region and checks nothing
+// else changes.
+TEST_P(olMemcpy3DMultiDeviceTest, SuccessDtoDSync) {
   std::vector<uint8_t> Input(Total);
   std::iota(Input.begin(), Input.end(), 0);
   std::vector<uint8_t> Zeros(Total, 0);
-  std::vector<uint8_t> Output(Total, 0);
-  void *A, *B;
-  ASSERT_SUCCESS(olMemAlloc(Ctx, Device, OL_ALLOC_TYPE_DEVICE, Total, &A));
-  ASSERT_SUCCESS(olMemAlloc(Ctx, Other, OL_ALLOC_TYPE_DEVICE, Total, &B));
-  ASSERT_SUCCESS(olMemcpy(nullptr, A, Device, Input.data(), Host, Total));
-  ASSERT_SUCCESS(olMemcpy(nullptr, B, Other, Zeros.data(), Host, Total));
-
   ol_dimensions_t SrcOff = {4, 2, 1};
   ol_dimensions_t DstOff = {1, 1, 0};
   ol_dimensions_t Extent = {10, 3, 2};
-  ASSERT_SUCCESS(copy3D(nullptr, B, Other, DstOff, Pitch, SlicePitch, A, Device,
-                        SrcOff, Pitch, SlicePitch, Extent));
-  ASSERT_SUCCESS(olMemcpy(nullptr, Output.data(), Host, B, Other, Total));
-  for (size_t Z = 0; Z < Slices; ++Z)
-    for (size_t Y = 0; Y < Rows; ++Y)
-      for (size_t X = 0; X < Pitch; ++X) {
-        bool In = X >= DstOff.x && X < DstOff.x + Extent.x && Y >= DstOff.y &&
-                  Y < DstOff.y + Extent.y && Z >= DstOff.z &&
-                  Z < DstOff.z + Extent.z;
-        uint8_t Expected = In ? Input[(Z - DstOff.z + SrcOff.z) * SlicePitch +
-                                      (Y - DstOff.y + SrcOff.y) * Pitch +
-                                      (X - DstOff.x) + SrcOff.x]
-                              : 0;
-        ASSERT_EQ(Output[Z * SlicePitch + Y * Pitch + X], Expected);
-      }
-  ASSERT_SUCCESS(olMemFree(Ctx, A));
-  ASSERT_SUCCESS(olMemFree(Ctx, B));
-  ASSERT_SUCCESS(olDestroyContext(Ctx));
+
+  for (const auto &[Src, Dst] : allDistinctPairs(Devices)) {
+    SCOPED_TRACE("Device " + Src.str() + " -> Device " + Dst.str());
+    std::vector<uint8_t> Output(Total, 0);
+
+    void *A, *B;
+    ASSERT_SUCCESS(
+        olMemAlloc(Context, Src.Handle, OL_ALLOC_TYPE_DEVICE, Total, &A));
+    ASSERT_SUCCESS(
+        olMemAlloc(Context, Dst.Handle, OL_ALLOC_TYPE_DEVICE, Total, &B));
+    ASSERT_SUCCESS(olMemcpy(nullptr, A, Src.Handle, Input.data(), Host, Total));
+    ASSERT_SUCCESS(olMemcpy(nullptr, B, Dst.Handle, Zeros.data(), Host, Total));
+
+    ASSERT_SUCCESS(copy3D(nullptr, B, Dst.Handle, DstOff, Pitch, SlicePitch, A,
+                          Src.Handle, SrcOff, Pitch, SlicePitch, Extent));
+    ASSERT_SUCCESS(
+        olMemcpy(nullptr, Output.data(), Host, B, Dst.Handle, Total));
+    for (size_t Z = 0; Z < Slices; ++Z)
+      for (size_t Y = 0; Y < Rows; ++Y)
+        for (size_t X = 0; X < Pitch; ++X) {
+          bool In = X >= DstOff.x && X < DstOff.x + Extent.x && Y >= DstOff.y &&
+                    Y < DstOff.y + Extent.y && Z >= DstOff.z &&
+                    Z < DstOff.z + Extent.z;
+          uint8_t Expected = In ? Input[(Z - DstOff.z + SrcOff.z) * SlicePitch +
+                                        (Y - DstOff.y + SrcOff.y) * Pitch +
+                                        (X - DstOff.x) + SrcOff.x]
+                                : 0;
+          ASSERT_EQ(Output[Z * SlicePitch + Y * Pitch + X], Expected);
+        }
+    ASSERT_SUCCESS(olMemFree(Context, A));
+    ASSERT_SUCCESS(olMemFree(Context, B));
+  }
 }
 
 TEST_P(olMemcpy3DTest, InvalidNullPointers) {
