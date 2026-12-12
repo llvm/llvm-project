@@ -1,0 +1,31 @@
+# Hash-locked tooling for llvm/utils/release/build-ir2vec-wheels.sh (per-Python module build tools).
+# Regenerate with: pip-compile --generate-hashes --strip-extras --allow-unsafe ir2vec-wheel-target-requirements.in
+# (run under CPython 3.12). Kept separate from Bindings/requirements.txt, which pins
+# the ml-compiler-opt buildbot environment.
+build==1.6.1 \
+    --hash=sha256:51cc11666391ab6f092070437ac747002ff46f3e4113a3622177ee6b488bfc53 \
+    --hash=sha256:ecd351a4be9d35a9eaaba244a7687143c9c7d4aea6ac964e7e7ddab20cbcf4e7
+    # via -r ir2vec-wheel-target-requirements.in
+nanobind==2.15.0 \
+    --hash=sha256:3eace37a3b8cdadd531fcc6145263985b29821467161d34ff722b0644cf445b5 \
+    --hash=sha256:91dae9305c6242cf63ab11a5c41594e234e7a22fd9fcc2c5c4ba80724abc1787
+    # via -r ir2vec-wheel-target-requirements.in
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2 \
+    --hash=sha256:c4b671c41ddb9bf26e543c37723610d28fb6bf7affc4da17cf048d419d2c062a
+    # via
+    #   build
+    #   wheel
+pyproject-hooks==1.3.3 \
+    --hash=sha256:5fc53fdac9f7bd63fbcdc868fb5f90b4784d78a53a3d3388cd738b807441a20b \
+    --hash=sha256:defda19b854fa0d3bd4f76ea4ddcba8abd7dcfcdd585a6690ade050744fc5f43
+    # via build
+wheel==0.48.0 \
+    --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab \
+    --hash=sha256:94800765601e9171bf5d58d066e640662842bcedcbab982b2c90787a2c987322
+    # via -r ir2vec-wheel-target-requirements.in
+
+setuptools==84.2.1 \
+    --hash=sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
+    # via -r ir2vec-wheel-target-requirements.in
