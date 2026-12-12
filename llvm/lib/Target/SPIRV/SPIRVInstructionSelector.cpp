@@ -365,6 +365,8 @@ private:
                         MachineInstr &I) const;
   bool selectInsertElt(Register ResVReg, SPIRVTypeInst ResType,
                        MachineInstr &I) const;
+  Register clampVectorIndex(Register VecReg, Register IdxReg,
+                            MachineInstr &I) const;
   bool selectGEP(Register ResVReg, SPIRVTypeInst ResType,
                  MachineInstr &I) const;
 
@@ -5086,18 +5088,46 @@ bool SPIRVInstructionSelector::selectExtractVal(Register ResVReg,
   return true;
 }
 
+// An out-of-range index is poison in LLVM IR, but undefined behavior for
+// OpVectorExtractDynamic and OpVectorInsertDynamic, so clamp it to the last
+// component. A poison index is undefined behavior too, so freeze it first when
+// SPV_KHR_poison_freeze is available.
+Register SPIRVInstructionSelector::clampVectorIndex(Register VecReg,
+                                                    Register IdxReg,
+                                                    MachineInstr &I) const {
+  SPIRVTypeInst IdxType = GR.getSPIRVTypeForVReg(IdxReg);
+  if (STI.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
+    Register FrozenReg = MRI->createVirtualRegister(GR.getRegClass(IdxType));
+    selectOpWithSrcs(FrozenReg, IdxType, I, {IdxReg}, SPIRV::OpFreezeKHR);
+    IdxReg = FrozenReg;
+  }
+  unsigned NumElts =
+      GR.getScalarOrVectorComponentCount(GR.getSPIRVTypeForVReg(VecReg));
+  Register MaxIdxReg = GR.getOrCreateConstInt(NumElts - 1, I, IdxType, TII);
+  Register ClampedReg = MRI->createVirtualRegister(GR.getRegClass(IdxType));
+  if (!selectExtInst(ClampedReg, IdxType, I, CL::u_min, GL::UMin,
+                     /*setMIFlags=*/false, /*useMISrc=*/false,
+                     {IdxReg, MaxIdxReg}))
+    return Register();
+  return ClampedReg;
+}
+
 bool SPIRVInstructionSelector::selectInsertElt(Register ResVReg,
                                                SPIRVTypeInst ResType,
                                                MachineInstr &I) const {
   if (getImm(I.getOperand(4), MRI))
     return selectInsertVal(ResVReg, ResType, I);
+  Register IdxReg =
+      clampVectorIndex(I.getOperand(2).getReg(), I.getOperand(4).getReg(), I);
+  if (!IdxReg.isValid())
+    return false;
   MachineBasicBlock &BB = *I.getParent();
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpVectorInsertDynamic))
       .addDef(ResVReg)
       .addUse(GR.getSPIRVTypeID(ResType))
       .addUse(I.getOperand(2).getReg())
       .addUse(I.getOperand(3).getReg())
-      .addUse(I.getOperand(4).getReg())
+      .addUse(IdxReg)
       .constrainAllUses(TII, TRI, RBI);
   return true;
 }
@@ -5107,12 +5137,16 @@ bool SPIRVInstructionSelector::selectExtractElt(Register ResVReg,
                                                 MachineInstr &I) const {
   if (getImm(I.getOperand(3), MRI))
     return selectExtractVal(ResVReg, ResType, I);
+  Register IdxReg =
+      clampVectorIndex(I.getOperand(2).getReg(), I.getOperand(3).getReg(), I);
+  if (!IdxReg.isValid())
+    return false;
   MachineBasicBlock &BB = *I.getParent();
   BuildMI(BB, I, I.getDebugLoc(), TII.get(SPIRV::OpVectorExtractDynamic))
       .addDef(ResVReg)
       .addUse(GR.getSPIRVTypeID(ResType))
       .addUse(I.getOperand(2).getReg())
-      .addUse(I.getOperand(3).getReg())
+      .addUse(IdxReg)
       .constrainAllUses(TII, TRI, RBI);
   return true;
 }

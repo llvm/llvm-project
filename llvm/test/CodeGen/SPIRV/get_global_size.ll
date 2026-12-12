@@ -17,7 +17,8 @@
 
 ; CHECK: %[[#load_param_x:]] = OpLoad %[[#int32]] %[[#]]
 ; CHECK: %[[#load_gs2:]] = OpLoad %[[#vec3]] %[[#global_size_var]] Aligned 1
-; CHECK: %[[#dyn_extract:]] = OpVectorExtractDynamic %[[#int64]] %[[#load_gs2]] %[[#load_param_x]]
+; CHECK: %[[#idx:]] = OpExtInst %[[#int32]] %[[#]] u_min %[[#load_param_x]] %[[#]]
+; CHECK: %[[#dyn_extract:]] = OpVectorExtractDynamic %[[#int64]] %[[#load_gs2]] %[[#idx]]
 ; CHECK: %[[#cmp:]] = OpULessThan %[[#]] %[[#load_param_x]] %[[#]]
 ; CHECK: %[[#select2:]] = OpSelect %[[#int64]] %[[#cmp]] %[[#dyn_extract]] %[[#]]
 ; CHECK: %[[#bitcast2:]] = OpBitcast %[[#]] %[[#]]

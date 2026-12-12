@@ -95,7 +95,8 @@ define i1 @v16f32_lane100(<16 x float> %v) {
 ; CHECK:     %[[#DYN_IDX:]] = OpFunctionParameter %[[#I32]]
 ; CHECK:     OpLabel
 ; CHECK:     %[[#DYN_VEC:]] = OpCompositeInsert %[[#BVEC16]] %{{.*}} %{{.*}} 15
-; CHECK-NEXT:%[[#DYN_E:]] = OpVectorExtractDynamic %[[#BOOL]] %[[#DYN_VEC]] %[[#DYN_IDX]]
+; CHECK-NEXT:%[[#DYN_I:]] = OpExtInst %[[#I32]] %[[#]] u_min %[[#DYN_IDX]] %[[#]]
+; CHECK-NEXT:%[[#DYN_E:]] = OpVectorExtractDynamic %[[#BOOL]] %[[#DYN_VEC]] %[[#DYN_I]]
 ; CHECK-NEXT:%[[#DYN_E9:]] = OpCompositeExtract %[[#I8]] %[[#DYN_ARG]] 1
 ; CHECK-NEXT:%[[#DYN_A9:]] = OpBitwiseAnd %[[#I8]] %[[#DYN_E9]] %[[#TWO8]]
 ; CHECK-NEXT:%[[#DYN_C9:]] = OpINotEqual %[[#BOOL]] %[[#DYN_A9]] %[[#ZERO8]]

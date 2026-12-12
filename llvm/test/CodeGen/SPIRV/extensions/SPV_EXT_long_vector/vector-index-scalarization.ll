@@ -8,6 +8,7 @@
 ; CHECK-DAG: %[[#int:]] = OpTypeInt 32 0
 ; CHECK-DAG: %[[#long:]] = OpTypeInt 64 0
 ; CHECK-DAG: %[[#seventeen:]] = OpConstant %[[#int]] 17
+; CHECK-DAG: %[[#sixteen:]] = OpConstant %[[#long]] 16
 ; CHECK-DAG: %[[#vec17:]] = OpTypeVectorIdEXT %[[#int]] %[[#seventeen]]
 ; CHECK-DAG: %[[#ptr_vec17:]] = OpTypePointer Function %[[#vec17]]
 ; CHECK-DAG: %[[#undef:]] = OpUndef %[[#vec17]]
@@ -40,11 +41,13 @@ define void @test_full() {
   %idx2_64 = zext i32 %idx2 to i64
 
   ; Insertelement with dynamic index spills to stack.
-  ; CHECK: %[[#inserted:]] = OpVectorInsertDynamic %[[#vec17]] %[[#loaded]] %[[#val_val]] %[[#idx64]]
+  ; CHECK: %[[#c1:]] = OpExtInst %[[#long]] %[[#]] u_min %[[#idx64]] %[[#sixteen]]
+  ; CHECK: %[[#inserted:]] = OpVectorInsertDynamic %[[#vec17]] %[[#loaded]] %[[#val_val]] %[[#c1]]
   %inserted = insertelement <17 x i32> %loaded, i32 %val, i64 %idx64
 
   ; Extractelement with dynamic index spills to stack.
-  ; CHECK: %[[#extracted:]] = OpVectorExtractDynamic %[[#int]] %[[#inserted]] %[[#idx2_64]]
+  ; CHECK: %[[#c2:]] = OpExtInst %[[#long]] %[[#]] u_min %[[#idx2_64]] %[[#sixteen]]
+  ; CHECK: %[[#extracted:]] = OpVectorExtractDynamic %[[#int]] %[[#inserted]] %[[#c2]]
   %extracted = extractelement <17 x i32> %inserted, i64 %idx2_64
 
   ; CHECK: OpStore %[[#out]] %[[#extracted]]
@@ -58,7 +61,8 @@ define void @test_undef() {
   ; CHECK-DAG:  %[[#idx_val:]] = OpLoad %[[#int]] %[[#idx]]
   ; CHECK-DAG:  %[[#val_val:]] = OpLoad %[[#int]] %[[#val]]
   ; CHECK:      %[[#idx64:]] = OpUConvert %[[#long]] %[[#idx_val]]
-  ; CHECK:      %[[#inserted1:]] = OpVectorInsertDynamic %[[#vec17]] %[[#undef]] %[[#val_val]] %[[#idx64]]
+  ; CHECK:      %[[#c:]] = OpExtInst %[[#long]] %[[#]] u_min %[[#idx64]] %[[#sixteen]]
+  ; CHECK:      %[[#inserted1:]] = OpVectorInsertDynamic %[[#vec17]] %[[#undef]] %[[#val_val]] %[[#c]]
   ; CHECK:      %[[#extracted1:]] = OpCompositeExtract %[[#int]] %[[#inserted1]]
   ; CHECK:      OpStore %[[#out]] %[[#extracted1]]
   %idx = load i32, ptr addrspace(1) @idx
@@ -76,7 +80,8 @@ define void @test_zero() {
   ; CHECK-DAG:  %[[#idx_val:]] = OpLoad %[[#int]] %[[#idx]]
   ; CHECK-DAG:  %[[#val_val:]] = OpLoad %[[#int]] %[[#val]]
   ; CHECK:      %[[#idx64:]] = OpUConvert %[[#long]] %[[#idx_val]]
-  ; CHECK:      %[[#inserted2:]] = OpVectorInsertDynamic %[[#vec17]] %[[#null]] %[[#val_val]] %[[#idx64]]
+  ; CHECK:      %[[#c:]] = OpExtInst %[[#long]] %[[#]] u_min %[[#idx64]] %[[#sixteen]]
+  ; CHECK:      %[[#inserted2:]] = OpVectorInsertDynamic %[[#vec17]] %[[#null]] %[[#val_val]] %[[#c]]
   ; CHECK:      %[[#extracted2:]] = OpCompositeExtract %[[#int]] %[[#inserted2]]
   ; CHECK:      OpStore %[[#out]] %[[#extracted2]]
   %idx = load i32, ptr addrspace(1) @idx
