@@ -158,8 +158,8 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// stores candidates.
     SmallPtrSet<SDNode *, 4> ChainsWithoutMergeableStores;
 
-    /// Values rebuilt by visitFREEZE that may outlive the depth limit of
-    /// the bounded undef/poison query.
+    /// Remember nodes rebuilt by visitFREEZE so we can recheck them
+    /// before pushing freeze through the same subgraph again.
     SmallPtrSet<SDNode *, 8> FreezeCandidates;
 
     /// When an instruction is simplified, add all users of the instruction to
@@ -19015,7 +19015,7 @@ bool DAGCombiner::isDefinedFreezeOperand(SDValue V) {
     return false;
 
   // Operands and flags can change without a DAG update notification. Follow
-  // the current operands and recheck each shared node once in this query.
+  // the current operands and expand each shared node at most once per query.
   SmallVector<SDValue, 16> Pending{V};
   SmallPtrSet<SDNode *, 16> Seen;
   while (!Pending.empty()) {
