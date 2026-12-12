@@ -183,6 +183,7 @@ else()
   # are needed to enable time profiling support in the OpenMP runtime.
   if(NOT LIBOMP_FORTRAN_MODULES_ONLY)
     add_subdirectory(runtime)
+    add_subdirectory(device/unittests)
   endif()	
 
   set(ENABLE_OMPT_TOOLS ON)
