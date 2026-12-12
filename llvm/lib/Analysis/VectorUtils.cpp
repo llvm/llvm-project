@@ -945,6 +945,13 @@ llvm::computeMinimumValueSizes(ArrayRef<BasicBlock *> Blocks, DemandedBits &DB,
       return MapVector<Instruction *, uint64_t>();
 
     uint64_t V = DB.getDemandedBits(I).getZExtValue();
+    // Values without demanded bits terminate a chain unsuccessfully, since
+    // narrowing them or their operands can introduce poison or UB.
+    if (V == 0) {
+      DBits[Leader] |= ~0ULL;
+      continue;
+    }
+
     DBits[Leader] |= V;
     DBits[I] = V;
 
