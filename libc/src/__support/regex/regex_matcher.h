@@ -46,6 +46,11 @@ LIBC_INLINE bool nullable(ExprId id, uint8_t anchor_ctx, const ExprPool &pool) {
 ErrorOr<ExprId> derivative(ExprId id, char c, ExprPool &pool,
                            uint8_t ctx_before = 0);
 
+/// Returns an expression that matches the reverse of every string id matches,
+/// with ANCHOR_BOL and ANCHOR_EOL swapped.  The new nodes are interned in
+/// pool.
+ErrorOr<ExprId> reverse_expr(ExprId id, ExprPool &pool);
+
 /// Evaluates whether pattern matches any substring of input using lazy
 /// Brzozowski derivatives.
 MatchResult match(ExprPool &pool, const ExprId pattern, cpp::string_view input,
