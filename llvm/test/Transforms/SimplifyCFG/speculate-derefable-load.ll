@@ -285,6 +285,74 @@ exit:
   ret i64 %res
 }
 
+define i32 @select_cond_no_hoist(i1 %b, i1 %c, ptr align 4 dereferenceable(4) %x, ptr align 4 dereferenceable(4) %y) {
+; CHECK-LABEL: define i32 @select_cond_no_hoist(
+; CHECK-SAME: i1 [[B:%.*]], i1 [[C:%.*]], ptr align 4 dereferenceable(4) [[X:%.*]], ptr align 4 dereferenceable(4) [[Y:%.*]]) {
+; CHECK-NEXT:  [[IF:.*:]]
+; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[X]], ptr [[Y]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[B]], i32 [[V]], i32 0
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  br i1 %b, label %if, label %exit
+
+if:
+  %p = select i1 %c, ptr %x, ptr %y
+  %v = load i32, ptr %p, align 4
+  br label %exit
+
+exit:
+  %res = phi i32 [ %v, %if ], [ 0, %entry ]
+  ret i32 %res
+}
+
+define i32 @select_cond_trunc_nuw_no_hoist(i1 %b, i32 noundef %a, ptr align 4 dereferenceable(4) %x, ptr align 4 dereferenceable(4) %y) {
+; CHECK-LABEL: define i32 @select_cond_trunc_nuw_no_hoist(
+; CHECK-SAME: i1 [[B:%.*]], i32 noundef [[A:%.*]], ptr align 4 dereferenceable(4) [[X:%.*]], ptr align 4 dereferenceable(4) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[C:%.*]] = trunc nuw i32 [[A]] to i1
+; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[X]], ptr [[Y]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[B]], i32 [[V]], i32 0
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  %c = trunc nuw i32 %a to i1
+  br i1 %b, label %if, label %exit
+
+if:
+  %p = select i1 %c, ptr %x, ptr %y
+  %v = load i32, ptr %p, align 4
+  br label %exit
+
+exit:
+  %res = phi i32 [ %v, %if ], [ 0, %entry ]
+  ret i32 %res
+}
+
+define i32 @select_cond_noundef_hoist(i1 %b, i1 noundef %c, ptr align 4 dereferenceable(4) %x, ptr align 4 dereferenceable(4) %y) {
+; CHECK-LABEL: define i32 @select_cond_noundef_hoist(
+; CHECK-SAME: i1 [[B:%.*]], i1 noundef [[C:%.*]], ptr align 4 dereferenceable(4) [[X:%.*]], ptr align 4 dereferenceable(4) [[Y:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[X]], ptr [[Y]]
+; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
+; CHECK-NEXT:    [[RES:%.*]] = select i1 [[B]], i32 [[V]], i32 0
+; CHECK-NEXT:    ret i32 [[RES]]
+;
+entry:
+  br i1 %b, label %if, label %exit
+
+if:
+  %p = select i1 %c, ptr %x, ptr %y
+  %v = load i32, ptr %p, align 4
+  br label %exit
+
+exit:
+  %res = phi i32 [ %v, %if ], [ 0, %entry ]
+  ret i32 %res
+}
+
 !0 = !{i64 8}
 ;.
 ; CHECK: [[META0]] = !{i64 8}
