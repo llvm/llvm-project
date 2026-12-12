@@ -183,6 +183,12 @@ features cannot lower the translation-unit ABI level;
   for homogeneous aggregate classification.
   `-fclang-abi-compat=23` restores the previous behavior. (#GH218799)
 
+- On 32-bit PowerPC SVR4 targets, `_Complex` arguments and return values are
+  now passed by value like how GCC passes them, instead of through a pointer to
+  a copy. This fixes calls between clang- and GCC-compiled code, such as calls
+  to `csqrtf` in libm.
+  `-fclang-abi-compat=23` restores the previous behavior. (#GH56023)
+
 - On Windows targets using the Microsoft record layout, `#pragma pack` no longer
   reduces the alignment of fields of vector type (e.g. `__m128`) or of x87
   80-bit `long double` (with `-mlong-double-80`), including when such fields
