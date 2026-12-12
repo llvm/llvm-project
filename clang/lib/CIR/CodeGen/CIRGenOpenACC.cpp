@@ -171,6 +171,17 @@ CIRGenFunction::getOpenACCDataOperandInfo(const Expr *e) {
     addBoundType(curVarExpr);
   }
 
+  QualType varTy = curVarExpr->getType().getNonReferenceType();
+  if (bounds.empty() && getContext().getAsVariableArrayType(varTy)) {
+    VlaSizePair vla = getVLASize(varTy);
+    mlir::Value zero = createOpenACCConstantInt(exprLoc, 64, 0);
+    mlir::Value extent = builder.createBuiltinIntCast(
+        exprLoc, vla.numElts, mlir::IntegerType::get(&getMLIRContext(), 64));
+    bounds.push_back(createBound(*this, this->builder, exprLoc, zero,
+                                 /*upperBound=*/{}, extent, vla.type));
+    boundTypes.push_back(vla.type);
+  }
+
   if (const auto *memExpr = dyn_cast<MemberExpr>(curVarExpr))
     return {exprLoc,
             emitMemberExpr(memExpr).getPointer(),
