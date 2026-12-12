@@ -1144,7 +1144,7 @@ static Value *createBoundedMemSetSplat(IRBuilderBase &B, Value *SetValue,
                                        uint64_t Size) {
   if (Size == 1)
     return SetValue;
-  if (Size <= 8) {
+  if (SetValue->getType()->isIntegerTy(8) && Size <= 8) {
     Type *IntTy = B.getIntNTy(Size * 8);
     return B.CreateMul(
         B.CreateZExt(SetValue, IntTy, "setvalue.zext"),
@@ -1590,24 +1590,35 @@ getBoundedMemSetBranchWeights(uint64_t Size,
   return BranchWeights;
 }
 
-void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
-                               uint64_t MaxLen, const KnownBits &LenKnown) {
+// Shared by memset and memset.pattern. The length counts elements of the set
+// value's type, so bytes for a memset (whose value is an i8) and copies of the
+// pattern for a memset.pattern.
+static void expandBoundedMemSetImpl(MemSetBase<MemIntrinsic> *MemSet,
+                                    uint64_t MinLen, uint64_t MaxLen,
+                                    const KnownBits &LenKnown) {
   assert(MinLen <= MaxLen && "Invalid length bounds");
   assert(!MemSet->isVolatile() && "Cannot split a volatile memset");
 
   // Known bits make the length a multiple of MinStoreSize, so no smaller store
-  // is needed, and a length below it can only be zero.
+  // is needed.
   uint64_t MinStoreSize = uint64_t(1)
                           << std::min(LenKnown.countMinTrailingZeros(), 63u);
-  if (MaxLen < MinStoreSize)
-    return;
+  assert(MaxLen >= MinStoreSize && "Length is known to be zero");
 
   Value *Dst = MemSet->getRawDest();
   Value *Len = MemSet->getLength();
   Value *SetValue = MemSet->getValue();
   Type *LenTy = Len->getType();
+  Type *SetTy = SetValue->getType();
+  const DataLayout &DL = MemSet->getDataLayout();
+  assert((SetTy->isIntOrPtrTy() || SetTy->isFloatingPointTy()) &&
+         DL.typeSizeEqualsStoreSize(SetTy) &&
+         "Value must be splattable into a vector with the same layout");
+  uint64_t SetSize = DL.getTypeStoreSize(SetTy).getFixedValue();
   Align DstAlign = MemSet->getDestAlign().valueOrOne();
-  Align TailAlign = commonAlignment(DstAlign, MinStoreSize);
+  Align TailAlign = commonAlignment(DstAlign, MinStoreSize * SetSize);
+  StringRef Prefix =
+      isa<MemSetPatternInst>(MemSet) ? "memset_pattern" : "memset";
 
   // Branch to the largest power-of-two Size not exceeding Len. A length in
   // [Size, 2 * Size] is covered by a store of Size bytes at the start and one
@@ -1651,6 +1662,10 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
   //   memset_store1:                 ; length 1
   //     store i8 0, ptr %dst
   //     br label %memset_done
+  //
+  // A memset.pattern is expanded the same way, but its length counts copies of
+  // the pattern instead of bytes, and a store of Size copies stores the pattern
+  // splatted into a vector, e.g. store <4 x i32> splat (i32 7).
   uint64_t TopSize = llvm::bit_floor(MaxLen);
   Instruction *InsertBefore = MemSet;
   SmallVector<InstrProfValueData> MemSetPrefixSum =
@@ -1670,10 +1685,10 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
         Instruction *ElseTerm;
         SplitBlockAndInsertIfThenElse(Cond, InsertBefore, &StoreBefore,
                                       &ElseTerm, BranchWeights);
-        ElseTerm->getParent()->setName("memset_lt" + Twine(Size));
+        ElseTerm->getParent()->setName(Prefix + "_lt" + Twine(Size));
         InsertBefore = ElseTerm;
       }
-      StoreBefore->getParent()->setName("memset_store" + Twine(Size));
+      StoreBefore->getParent()->setName(Prefix + "_store" + Twine(Size));
     }
 
     // Do the Size-sized store
@@ -1686,7 +1701,7 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
     if (MaxLenForSize > Size) {
       Value *TailOff =
           B.CreateSub(Len, ConstantInt::get(LenTy, Size), "tail.off");
-      Value *TailPtr = B.CreateInBoundsGEP(B.getInt8Ty(), Dst, TailOff, "tail");
+      Value *TailPtr = B.CreateInBoundsGEP(SetTy, Dst, TailOff, "tail");
       B.CreateAlignedStore(Val, TailPtr, TailAlign);
     }
 
@@ -1694,7 +1709,18 @@ void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
       break;
   }
 
-  MemSet->getParent()->setName("memset_done");
+  MemSet->getParent()->setName(Prefix + "_done");
+}
+
+void llvm::expandBoundedMemSet(MemSetInst *MemSet, uint64_t MinLen,
+                               uint64_t MaxLen, const KnownBits &LenKnown) {
+  expandBoundedMemSetImpl(MemSet, MinLen, MaxLen, LenKnown);
+}
+
+void llvm::expandBoundedMemSetPattern(MemSetPatternInst *MemSet,
+                                      uint64_t MinCount, uint64_t MaxCount,
+                                      const KnownBits &CountKnown) {
+  expandBoundedMemSetImpl(MemSet, MinCount, MaxCount, CountKnown);
 }
 
 void llvm::expandMemSetPatternAsLoop(MemSetPatternInst *Memset,
