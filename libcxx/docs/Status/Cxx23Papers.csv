@@ -48,7 +48,7 @@
 "[P2387R3](https://wg21.link/P2387R3)","Pipe support for user-defined range adaptors","2022-02 (Virtual)","{{Complete}}","19","[#105183](https://github.com/llvm/llvm-project/issues/105183)",""
 "[P2440R1](https://wg21.link/P2440R1)","`ranges::iota`, `ranges::shift_left` and `ranges::shift_right`","2022-02 (Virtual)","{{Complete}}","23","[#105184](https://github.com/llvm/llvm-project/issues/105184)",""
 "[P2441R2](https://wg21.link/P2441R2)","`views::join_with`","2022-02 (Virtual)","{{Complete}}","21","[#105185](https://github.com/llvm/llvm-project/issues/105185)",""
-"[P2442R1](https://wg21.link/P2442R1)","Windowing range adaptors: `views::chunk` and `views::slide`","2022-02 (Virtual)","","","[#105187](https://github.com/llvm/llvm-project/issues/105187)",""
+"[P2442R1](https://wg21.link/P2442R1)","Windowing range adaptors: `views::chunk` and `views::slide`","2022-02 (Virtual)","{{Partial}}","","[#105187](https://github.com/llvm/llvm-project/issues/105187)","Only `views::chunk` is implemented."
 "[P2443R1](https://wg21.link/P2443R1)","`views::chunk_by`","2022-02 (Virtual)","{{Complete}}","18","[#105188](https://github.com/llvm/llvm-project/issues/105188)",""
 "","","","","","",""
 "[P0009R18](https://wg21.link/P0009R18)","mdspan: A Non-Owning Multidimensional Array Reference","2022-07 (Virtual)","{{Complete}}","18","[#105189](https://github.com/llvm/llvm-project/issues/105189)",""
