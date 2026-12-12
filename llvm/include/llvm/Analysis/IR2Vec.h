@@ -36,7 +36,9 @@
 #define LLVM_ANALYSIS_IR2VEC_H
 
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/IR/Function.h"
 #include "llvm/IR/Instructions.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Type.h"
 #include "llvm/Support/Compiler.h"
@@ -252,7 +254,10 @@ class Vocabulary {
   // +----------------+------------------------------------------------------+
   // | Opcodes        | [0 .. (MaxOpcodes-1)]                                |
   // | Canonical Types| [MaxOpcodes .. (MaxOpcodes+MaxCanonicalTypeIDs-1)]   |
-  // | Operands       | [(MaxOpcodes+MaxCanonicalTypeIDs) .. NumCanEntries]  |
+  // | Operands       | [(MaxOpcodes+MaxCanonicalTypeIDs) .. NumCanEntries-1]|
+  // | Pointer types  | [NumCanEntries .. (NumCanEntries+MaxAddrSpace-1)]    |
+  // | Pointer ops    | [.. (NumCanEntries+2*MaxAddrSpace-1)]                |
+  // | Intrinsics     | [(NumCanEntries+2*MaxAddrSpace) .. (NumEntities-1)]  |
   // +----------------+------------------------------------------------------+
   // Note: MaxOpcodes is the number of unique opcodes supported by LLVM IR.
   //       MaxCanonicalTypeIDs is the number of canonicalized type IDs.
@@ -272,6 +277,13 @@ class Vocabulary {
 
   // Use section-based storage for better organization and efficiency
   VocabStorage Storage;
+
+  using IntrinsicVocab = DenseMap<Intrinsic::ID, Embedding>;
+  IntrinsicVocab IntrinsicEmbeddings;
+
+  // Keyed by entity index.
+  using AddrSpaceVocab = DenseMap<unsigned, Embedding>;
+  AddrSpaceVocab AddrSpaceEmbeddings;
 
   static constexpr unsigned NumICmpPredicates =
       static_cast<unsigned>(CmpInst::LAST_ICMP_PREDICATE) -
@@ -323,9 +335,16 @@ public:
   // empty slots.
   static constexpr unsigned MaxPredicateKinds =
       NumICmpPredicates + NumFCmpPredicates;
+  static constexpr unsigned MaxIntrinsics = Intrinsic::num_intrinsics - 1;
+  // Pointers in address spaces 1 to MaxAddrSpace get their own type and
+  // operand entities. Other pointers use PointerTy and Pointer.
+  static constexpr unsigned MaxAddrSpace = 15;
 
   Vocabulary() = default;
-  Vocabulary(VocabStorage &&Storage) : Storage(std::move(Storage)) {}
+  Vocabulary(VocabStorage &&Storage, IntrinsicVocab Intrinsics = {},
+             AddrSpaceVocab AddrSpaces = {})
+      : Storage(std::move(Storage)), IntrinsicEmbeddings(std::move(Intrinsics)),
+        AddrSpaceEmbeddings(std::move(AddrSpaces)) {}
 
   Vocabulary(const Vocabulary &) = delete;
   Vocabulary &operator=(const Vocabulary &) = delete;
@@ -358,6 +377,8 @@ public:
   /// predicates)
   static constexpr size_t getCanonicalSize() { return NumCanonicalEntries; }
 
+  static constexpr size_t getNumEntities() { return NumEntities; }
+
   /// Function to get vocabulary key for a given Opcode
   LLVM_ABI static StringRef getVocabKeyForOpcode(unsigned Opcode);
 
@@ -389,7 +410,17 @@ public:
     return MaxOpcodes + static_cast<unsigned>(getCanonicalTypeID(TypeID));
   }
 
+  static unsigned getIndex(const Type &T) {
+    if (unsigned AS = getAddrSpace(T))
+      return PointerTypeBaseOffset + AS - 1;
+    return getIndex(T.getTypeID());
+  }
+
   static unsigned getIndex(const Value &Op) {
+    if (Intrinsic::ID IID = getIntrinsicID(Op))
+      return IntrinsicBaseOffset + IID - 1;
+    if (unsigned AS = getPointerOperandAddrSpace(Op))
+      return PointerOperandBaseOffset + AS - 1;
     unsigned Index = static_cast<unsigned>(getOperandKind(&Op));
     assert(Index < MaxOperandKinds && "Invalid OperandKind");
     return OperandBaseOffset + Index;
@@ -410,7 +441,22 @@ public:
     return Storage[static_cast<unsigned>(Section::CanonicalTypes)][LocalIndex];
   }
 
+  const ir2vec::Embedding &operator[](const Type &T) const {
+    if (unsigned AS = getAddrSpace(T))
+      if (const Embedding *Emb =
+              getAddrSpaceEmbedding(PointerTypeBaseOffset + AS - 1))
+        return *Emb;
+    return (*this)[T.getTypeID()];
+  }
+
   const ir2vec::Embedding &operator[](const Value &Arg) const {
+    if (Intrinsic::ID IID = getIntrinsicID(Arg))
+      if (const Embedding *Emb = getIntrinsicEmbedding(IID))
+        return *Emb;
+    if (unsigned AS = getPointerOperandAddrSpace(Arg))
+      if (const Embedding *Emb =
+              getAddrSpaceEmbedding(PointerOperandBaseOffset + AS - 1))
+        return *Emb;
     unsigned LocalIndex = static_cast<unsigned>(getOperandKind(&Arg));
     assert(LocalIndex < MaxOperandKinds && "Invalid OperandKind");
     return Storage[static_cast<unsigned>(Section::Operands)][LocalIndex];
@@ -419,6 +465,17 @@ public:
   const ir2vec::Embedding &operator[](CmpInst::Predicate P) const {
     unsigned LocalIndex = getPredicateLocalIndex(P);
     return Storage[static_cast<unsigned>(Section::Predicates)][LocalIndex];
+  }
+
+  const ir2vec::Embedding *getIntrinsicEmbedding(Intrinsic::ID IID) const {
+    auto It = IntrinsicEmbeddings.find(IID);
+    return It == IntrinsicEmbeddings.end() ? nullptr : &It->second;
+  }
+
+  /// \p Index is the entity index of a pointer type or operand entity.
+  const ir2vec::Embedding *getAddrSpaceEmbedding(unsigned Index) const {
+    auto It = AddrSpaceEmbeddings.find(Index);
+    return It == AddrSpaceEmbeddings.end() ? nullptr : &It->second;
   }
 
   /// Const Iterator type aliases
@@ -458,6 +515,29 @@ private:
       MaxOpcodes + MaxCanonicalTypeIDs;
   constexpr static unsigned PredicateBaseOffset =
       OperandBaseOffset + MaxOperandKinds;
+  constexpr static unsigned PointerTypeBaseOffset = NumCanonicalEntries;
+  constexpr static unsigned PointerOperandBaseOffset =
+      PointerTypeBaseOffset + MaxAddrSpace;
+  constexpr static unsigned IntrinsicBaseOffset =
+      PointerOperandBaseOffset + MaxAddrSpace;
+  constexpr static unsigned NumEntities = IntrinsicBaseOffset + MaxIntrinsics;
+
+  /// Returns the address space of \p T if it has its own entities, else 0.
+  static unsigned getAddrSpace(const Type &T) {
+    const auto *PT = dyn_cast<PointerType>(&T);
+    unsigned AS = PT ? PT->getAddressSpace() : 0;
+    return AS <= MaxAddrSpace ? AS : 0;
+  }
+
+  static unsigned getPointerOperandAddrSpace(const Value &Op) {
+    unsigned AS = getAddrSpace(*Op.getType());
+    return AS && getOperandKind(&Op) == OperandKind::PointerID ? AS : 0;
+  }
+
+  static Intrinsic::ID getIntrinsicID(const Value &Op) {
+    const auto *F = dyn_cast<Function>(&Op);
+    return F ? F->getIntrinsicID() : Intrinsic::not_intrinsic;
+  }
 
   /// Functions for predicate index calculations
   LLVM_ABI static unsigned getPredicateLocalIndex(CmpInst::Predicate P);
@@ -545,6 +625,11 @@ private:
   static VocabStorage buildVocabStorage(const VocabMap &OpcVocab,
                                         const VocabMap &TypeVocab,
                                         const VocabMap &ArgVocab);
+
+  static IntrinsicVocab buildIntrinsicVocab(const VocabMap &ArgVocab);
+
+  static AddrSpaceVocab buildAddrSpaceVocab(const VocabMap &TypeVocab,
+                                            const VocabMap &ArgVocab);
 };
 
 /// Embedder provides the interface to generate embeddings (vector

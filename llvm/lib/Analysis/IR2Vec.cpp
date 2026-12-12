@@ -175,8 +175,7 @@ Embedding SymbolicEmbedder::computeEmbeddings(const Instruction &I) const {
       continue;
     ArgEmb += Vocab[*Op];
   }
-  auto InstVector =
-      Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
+  auto InstVector = Vocab[I.getOpcode()] + Vocab[*I.getType()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
     InstVector += Vocab[IC->getPredicate()];
   return InstVector;
@@ -225,8 +224,7 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
   }
   // Create the instruction vector by combining opcode, type, and arguments
   // embeddings
-  auto InstVector =
-      Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
+  auto InstVector = Vocab[I.getOpcode()] + Vocab[*I.getType()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
     InstVector += Vocab[IC->getPredicate()];
   InstVecMap[&I] = InstVector;
@@ -396,7 +394,23 @@ StringRef Vocabulary::getVocabKeyForPredicate(CmpInst::Predicate Pred) {
 }
 
 StringRef Vocabulary::getStringKey(unsigned Pos) {
-  assert(Pos < NumCanonicalEntries && "Position out of bounds in vocabulary");
+  assert(Pos < NumEntities && "Position out of bounds in vocabulary");
+  if (Pos >= IntrinsicBaseOffset)
+    return Intrinsic::getBaseName(Pos - IntrinsicBaseOffset + 1);
+  if (Pos >= PointerTypeBaseOffset) {
+    static const auto Keys = [] {
+      StringRef TypeKey =
+          getVocabKeyForCanonicalTypeID(CanonicalTypeID::PointerTy);
+      StringRef OperandKey = getVocabKeyForOperandKind(OperandKind::PointerID);
+      std::array<std::string, 2 * MaxAddrSpace> K;
+      for (unsigned AS : seq_inclusive(1u, MaxAddrSpace)) {
+        K[AS - 1] = (TypeKey + "_AS" + Twine(AS)).str();
+        K[MaxAddrSpace + AS - 1] = (OperandKey + "_AS" + Twine(AS)).str();
+      }
+      return K;
+    }();
+    return Keys[Pos - PointerTypeBaseOffset];
+  }
   // Opcode
   if (Pos < MaxOpcodes)
     return getVocabKeyForOpcode(Pos + 1);
@@ -593,6 +607,37 @@ VocabStorage Vocabulary::buildVocabStorage(const VocabMap &OpcVocab,
   return VocabStorage(std::move(Sections));
 }
 
+Vocabulary::IntrinsicVocab
+Vocabulary::buildIntrinsicVocab(const VocabMap &ArgVocab) {
+  IntrinsicVocab Result;
+  for (const auto &[Key, Emb] : ArgVocab) {
+    StringRef Name = Key;
+    if (!Name.starts_with("llvm."))
+      continue;
+    Intrinsic::ID IID = Intrinsic::lookupIntrinsicID(Name);
+    if (IID != Intrinsic::not_intrinsic && Intrinsic::getBaseName(IID) == Name)
+      Result.try_emplace(IID, Emb);
+    else
+      LLVM_DEBUG(errs() << Key
+                        << " is not an intrinsic base name, ignoring it\n");
+  }
+  return Result;
+}
+
+Vocabulary::AddrSpaceVocab
+Vocabulary::buildAddrSpaceVocab(const VocabMap &TypeVocab,
+                                const VocabMap &ArgVocab) {
+  AddrSpaceVocab Result;
+  for (unsigned Index : seq(PointerTypeBaseOffset, IntrinsicBaseOffset)) {
+    const VocabMap &Vocab =
+        Index < PointerOperandBaseOffset ? TypeVocab : ArgVocab;
+    auto It = Vocab.find(getStringKey(Index).str());
+    if (It != Vocab.end())
+      Result.try_emplace(Index, It->second);
+  }
+  return Result;
+}
+
 // ==----------------------------------------------------------------------===//
 // Vocabulary
 //===----------------------------------------------------------------------===//
@@ -615,7 +660,9 @@ Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
   scaleVocabSection(ArgVocab, ArgWeight);
 
   // Generate the numeric lookup vocabulary
-  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab));
+  return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab),
+                    buildIntrinsicVocab(ArgVocab),
+                    buildAddrSpaceVocab(TypeVocab, ArgVocab));
 }
 
 Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
@@ -706,5 +753,17 @@ PreservedAnalyses IR2VecVocabPrinterPass::run(Module &M,
     OS << "Key: " << IR2VecVocabulary.getStringKey(Pos++) << ": ";
     Entry.print(OS);
   }
+  // Pointer type and operand entities follow the canonical entries.
+  unsigned Begin = Vocabulary::getCanonicalSize();
+  for (unsigned Index : seq(Begin, Begin + 2 * Vocabulary::MaxAddrSpace))
+    if (const Embedding *Emb = IR2VecVocabulary.getAddrSpaceEmbedding(Index)) {
+      OS << "Key: " << Vocabulary::getStringKey(Index) << ": ";
+      Emb->print(OS);
+    }
+  for (Intrinsic::ID IID : seq(1u, unsigned(Intrinsic::num_intrinsics)))
+    if (const Embedding *Emb = IR2VecVocabulary.getIntrinsicEmbedding(IID)) {
+      OS << "Key: " << Intrinsic::getBaseName(IID) << ": ";
+      Emb->print(OS);
+    }
   return PreservedAnalyses::all();
 }
