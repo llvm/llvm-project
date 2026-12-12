@@ -47039,6 +47039,7 @@ bool X86TargetLowering::isGuaranteedNotToBeUndefOrPoisonForTargetNode(
     return true;
   case X86ISD::PCMPEQ:
   case X86ISD::PCMPGT:
+  case X86ISD::PMULDQ:
   case X86ISD::VPMADD52L:
   case X86ISD::VPMADD52H:
   case X86ISD::VSHLI:
@@ -47238,6 +47239,7 @@ bool X86TargetLowering::canCreateUndefOrPoisonForTargetNode(
   case X86ISD::PEXTRW:
     return false;
   // SSE vector multiplies are either inbounds or saturate.
+  case X86ISD::PMULDQ:
   case X86ISD::PMULUDQ:
   case X86ISD::VPMADDUBSW:
   case X86ISD::VPMADDWD:
