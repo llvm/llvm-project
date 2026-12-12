@@ -48,3 +48,26 @@ end subroutine
 ! CHECK:             }
 ! CHECK:           }
 ! CHECK-NOT:       fir.call @_QPihoist_me
+
+! The STAT= write of NEXT must only happen for the active FORALL iterations:
+! the index-independent scalar evaluation must not be hoisted outside of the
+! loop and mask.
+subroutine do_not_hoist_stat(c, st, r, m)
+  enumeration type :: color
+    enumerator :: red, green, blue
+  end enumeration type
+  type(color) :: c
+  integer :: st, r(3), i
+  logical :: m(3)
+  forall (i = 1:3, m(i))
+    r(i) = int(next(c, stat=st))
+  end forall
+end subroutine
+! CHECK-LABEL:   func.func @_QPdo_not_hoist_stat(
+! CHECK:           %[[ST:.*]]:2 = hlfir.declare {{.*}}"_QFdo_not_hoist_statEst"
+! CHECK-NOT:       hlfir.assign {{.*}} to %[[ST]]#0
+! CHECK:           fir.do_loop {{.*}} {
+! CHECK:             fir.if {{.*}} {
+! CHECK:               hlfir.assign {{.*}} to %[[ST]]#0 : i32, !fir.ref<i32>
+! CHECK:             }
+! CHECK:           }

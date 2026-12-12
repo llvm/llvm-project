@@ -3323,6 +3323,25 @@ genIsPresentIfArgMaybeAbsent(mlir::Location loc, hlfir::Entity actual,
       .getResult();
 }
 
+/// Is the current insertion point in a mask or a bound of an ordered
+/// assignment tree node (nested FORALL, FORALL mask, WHERE or ELSEWHERE) that
+/// is inside an hlfir.forall? The bounds of the outermost FORALL are evaluated
+/// before the hlfir.forall, and are not considered here.
+static bool isInsideForallControlOrMask(fir::FirOpBuilder &builder) {
+  for (mlir::Region *region = builder.getInsertionBlock()->getParent(); region;
+       region = region->getParentRegion()) {
+    mlir::Operation *parent = region->getParentOp();
+    if (mlir::isa<hlfir::RegionAssignOp>(parent))
+      return false;
+    if (auto node =
+            mlir::dyn_cast<hlfir::OrderedAssignmentTreeOpInterface>(parent))
+      return region != node.getSubTreeRegion() &&
+             (mlir::isa<hlfir::ForallOp>(parent) ||
+              parent->getParentOfType<hlfir::ForallOp>());
+  }
+  return false;
+}
+
 // Lower NEXT/PREVIOUS of an enumeration type (F2023 16.9.151 and 16.9.164).
 static std::optional<hlfir::EntityWithAttributes> genEnumerationNextOrPrevious(
     const Fortran::evaluate::SpecificIntrinsic &intrinsic,
@@ -3330,13 +3349,12 @@ static std::optional<hlfir::EntityWithAttributes> genEnumerationNextOrPrevious(
   mlir::Location loc = callContext.loc;
   fir::FirOpBuilder &builder = callContext.getBuilder();
   const auto &args = callContext.procRef.arguments();
-  if (args.size() > 1 && args[1]) {
-    // FORALL scheduling ignores the STAT= write (see issue for #229873).
-    mlir::Operation *parent = builder.getInsertionBlock()->getParentOp();
-    if (mlir::isa<hlfir::ForallOp>(parent) ||
-        parent->getParentOfType<hlfir::ForallOp>())
-      TODO(loc, "NEXT/PREVIOUS with STAT= inside FORALL");
-  }
+  // FORALL scheduling handles the STAT= write in the assignment evaluations,
+  // but a write in a mask or a nested bound is not compared with the
+  // enclosing masks and bounds, and a mask of a FORALL without body is not
+  // evaluated.
+  if (args.size() > 1 && args[1] && isInsideForallControlOrMask(builder))
+    TODO(loc, "NEXT/PREVIOUS with STAT= in a mask or bound inside FORALL");
   const Fortran::lower::SomeExpr *argExpr =
       !args.empty() && args[0] ? args[0]->UnwrapExpr() : nullptr;
   assert(argExpr && "NEXT/PREVIOUS requires argument A");
