@@ -87,6 +87,7 @@ public:
   bool isTargetCanonicalConstantNode(SDValue Op) const override;
 
   bool isShuffleMaskLegal(ArrayRef<int> Mask, EVT VT) const override;
+  bool isTypeDesirableForOp(unsigned Opc, EVT VT) const override;
   LegalizeTypeAction getPreferredVectorAction(MVT VT) const override;
   LegalizeAction getCustomOperationAction(SDNode &Op) const override;
 
