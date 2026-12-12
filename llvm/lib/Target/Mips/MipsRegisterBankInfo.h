@@ -130,19 +130,19 @@ private:
     void addDefUses(Register Reg, const MachineRegisterInfo &MRI);
     void addUseDef(Register Reg, const MachineRegisterInfo &MRI);
 
-    /// Skip copy instructions until we get to a non-copy instruction or to a
-    /// copy with phys register as def. Used during search for DefUses.
+    /// Skip copies and optimization hints when searching for DefUses. Stop at
+    /// a physical register definition or when the result lacks a unique use.
     /// MI :  %5 = COPY %4
     ///       %6 = COPY %5
     ///       $v0 = COPY %6 <- we want this one.
-    MachineInstr *skipCopiesOutgoing(MachineInstr *MI) const;
+    MachineInstr *skipCopiesAndHintsOutgoing(MachineInstr *MI) const;
 
-    /// Skip copy instructions until we get to a non-copy instruction or to a
-    /// copy with phys register as use. Used during search for UseDefs.
+    /// Skip copies and optimization hints when searching for UseDefs. Stop at
+    /// a physical register use.
     ///       %1 = COPY $a1 <- we want this one.
     ///       %2 = COPY %1
     /// MI =  %3 = COPY %2
-    MachineInstr *skipCopiesIncoming(MachineInstr *MI) const;
+    MachineInstr *skipCopiesAndHintsIncoming(MachineInstr *MI) const;
 
   public:
     AmbiguousRegDefUseContainer(const MachineInstr *MI);
