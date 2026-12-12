@@ -599,6 +599,8 @@ defm : BoolField<"sample-profile-merge-inlinee", "true",
   "Merge past inlinee's profile to outline version if sample profile loader decided not to inline a call site. It will only be enabled when top-down order of profile loading is enabled">;
 defm : BoolField<"sample-profile-preserve-deferred-inlines", "true",
   "In ThinLTO pre-link, add import hints for in-module targets of deferred indirect calls so they can be imported with the caller">;
+defm : BoolField<"sample-profile-preserve-orphaned-inlines", "true",
+  "In ThinLTO post-link, recover profile roots for functions whose standalone definitions were removed by pre-link inlining">;
 defm : OptionalBoolField<"sample-profile-prioritized-inline",
   "Use call site prioritized inlining for sample profile loader. Currently only CSSPGO is supported">;
 defm : OptionalBoolField<"sample-profile-recursive-inline",

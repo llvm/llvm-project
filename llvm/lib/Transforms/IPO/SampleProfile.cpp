@@ -108,6 +108,8 @@ STATISTIC(NumMismatchedProfile,
 STATISTIC(NumMatchedProfile, "Number of functions with CFG matched profile");
 STATISTIC(NumDuplicatedInlinesite,
           "Number of inlined callsites with a partial distribution factor");
+STATISTIC(NumOrphanedRootsLoaded,
+          "Number of orphaned root profiles loaded on demand");
 
 STATISTIC(NumCSInlinedHitMinLimit,
           "Number of functions with FDO inline stopped due to min size limit");
@@ -171,25 +173,23 @@ public:
     SetGUIDToFuncNameMapForAll(nullptr);
   }
 
+  static void setMapForTree(FunctionSamples &Root,
+                            DenseMap<uint64_t, StringRef> *Map) {
+    SmallVector<FunctionSamples *, 8> Worklist{&Root};
+    while (!Worklist.empty()) {
+      FunctionSamples *FS = Worklist.pop_back_val();
+      FS->GUIDToFuncNameMap = Map;
+      for (auto &[Loc, Callees] :
+           const_cast<CallsiteSampleMap &>(FS->getCallsiteSamples()))
+        for (auto &[Name, Callee] : Callees)
+          Worklist.push_back(&Callee);
+    }
+  }
+
 private:
   void SetGUIDToFuncNameMapForAll(DenseMap<uint64_t, StringRef> *Map) {
-    std::queue<FunctionSamples *> FSToUpdate;
-    for (auto &IFS : CurrentReader.getProfiles()) {
-      FSToUpdate.push(&IFS.second);
-    }
-
-    while (!FSToUpdate.empty()) {
-      FunctionSamples *FS = FSToUpdate.front();
-      FSToUpdate.pop();
-      FS->GUIDToFuncNameMap = Map;
-      for (const auto &ICS : FS->getCallsiteSamples()) {
-        const FunctionSamplesMap &FSMap = ICS.second;
-        for (const auto &IFS : FSMap) {
-          FunctionSamples &FS = const_cast<FunctionSamples &>(IFS.second);
-          FSToUpdate.push(&FS);
-        }
-      }
-    }
+    for (auto &Entry : CurrentReader.getProfiles())
+      setMapForTree(Entry.second, Map);
   }
 
   SampleProfileReader &CurrentReader;
@@ -298,6 +298,16 @@ protected:
   findFunctionSamples(const Instruction &I) const override;
   std::vector<const FunctionSamples *>
   findIndirectCallFunctionSamples(const Instruction &I, uint64_t &Sum) const;
+  const FunctionSamples *findOrphanedRoot(const FunctionSamples &CallerFS,
+                                          const LineLocation &Loc,
+                                          StringRef Name) const;
+  /// Load missing roots referenced by IR inline frames before annotation.
+  /// Prefer nested profiles and batch reads by inline depth.
+  std::error_code readInlineFunctionProfiles(const Module &M);
+  // Present only when annotation owns incremental reads. Remember negative
+  // lookups too: different inline sites can refer to the same absent root.
+  mutable std::optional<DenseSet<StringRef>> AttemptedInlineRoots;
+  mutable std::error_code InlineRootReadError;
   void findExternalInlineCandidate(CallBase *CB, const FunctionSamples *Samples,
                                    DenseSet<GlobalValue::GUID> &InlinedGUIDs,
                                    uint64_t Threshold);
@@ -589,13 +599,77 @@ SampleProfileLoader::findFunctionSamples(const Instruction &Inst) const {
 
   auto it = DILocation2SampleMap.try_emplace(DIL,nullptr);
   if (it.second) {
-    if (FunctionSamples::ProfileIsCS)
+    if (FunctionSamples::ProfileIsCS) {
       it.first->second = ContextTracker->getContextSamplesFor(DIL);
-    else
+    } else if (!Opts.sample_profile_preserve_orphaned_inlines ||
+               LTOPhase != ThinOrFullLTOPhase::ThinLTOPostLink) {
       it.first->second = Samples->findFunctionSamples(
           DIL, Reader->getRemapper(), &FuncNameToProfNameMap);
+    } else {
+      auto Frames = FunctionSamples::getInlineFrames(DIL);
+      const FunctionSamples *FS = Samples;
+      while (FS && !Frames.empty()) {
+        FS = FS->findLastViableFunctionSamples(Frames, Reader->getRemapper(),
+                                               &FuncNameToProfNameMap);
+        if (Frames.empty())
+          break;
+        FunctionSamples::InlineCallSite Missing(*Frames.pop_back_val());
+        FS = findOrphanedRoot(*FS, Missing.Location, Missing.CalleeName);
+      }
+      it.first->second = FS;
+    }
   }
   return it.first->second;
+}
+
+/// Recover the top-level profile of \p Name for a missing inline context at
+/// \p Loc of \p CallerFS. Pre-link may have inlined and deleted a function
+/// whose profile the pre-inliner kept top-level. Require no definition in this
+/// module and check the call-site count before reusing the root. Retrieving
+/// a root does not by itself justify reusing its sample counts.
+const FunctionSamples *
+SampleProfileLoader::findOrphanedRoot(const FunctionSamples &CallerFS,
+                                      const LineLocation &Loc,
+                                      StringRef Name) const {
+  StringRef Canonical = FunctionSamples::getCanonicalFnName(Name);
+  const Function *Def = SymbolMap.lookup(FunctionId(Canonical));
+  if (Def && !Def->isDeclarationForLinker())
+    return nullptr;
+  auto Targets = CallerFS.findCallTargetMapAt(Loc);
+  if (!Targets || InlineRootReadError)
+    return nullptr;
+  FunctionSamples *Root = Reader->getSamplesFor(Canonical);
+  if (!Root && AttemptedInlineRoots &&
+      Targets->find(getRepInFormat(Canonical)) != Targets->end() &&
+      AttemptedInlineRoots->insert(Canonical).second) {
+    if (std::error_code EC = Reader->read({Canonical})) {
+      InlineRootReadError = EC;
+      return nullptr;
+    }
+    Root = Reader->getSamplesFor(Canonical);
+    if (Root) {
+      if (Reader->useMD5())
+        GUIDToFuncNameMapper::setMapForTree(*Root, CallerFS.GUIDToFuncNameMap);
+      ++NumOrphanedRootsLoaded;
+      LLVM_DEBUG(dbgs() << "Loaded inline frame root: " << Canonical << "\n");
+    }
+  }
+  // A zero head count cannot establish that this inline site owns the root.
+  if (!Root || !Root->getHeadSamples())
+    return nullptr;
+  // Require this call site to account for all entries of the function, so
+  // that inlined copies at other call sites do not reuse the same samples.
+  auto Target = Targets->find(Root->getFunction());
+  if (Target == Targets->end() || Target->second < Root->getHeadSamples())
+    return nullptr;
+  // Import does not copy llvm.pseudo_probe_desc, so an imported inline frame
+  // may have no descriptor in this module. Check its hash when one is present.
+  if (FunctionSamples::ProfileIsProbeBased) {
+    const PseudoProbeDescriptor *Desc = ProbeManager->getDesc(Root->getGUID());
+    if (Desc && ProbeManager->profileIsHashMismatched(*Desc, *Root))
+      return nullptr;
+  }
+  return Root;
 }
 
 /// Return the target GUIDs marked as already promoted in the value profile.
@@ -2012,10 +2086,100 @@ void SampleProfileLoader::removePseudoProbeInstsDiscriminator(Module &M) {
   }
 }
 
+std::error_code
+SampleProfileLoader::readInlineFunctionProfiles(const Module &M) {
+  struct Frame {
+    const FunctionSamples *Samples;
+    const DILocation *Location;
+    unsigned Parent, Depth;
+  };
+  SmallVector<Frame> Frames;
+  SmallVector<SmallVector<unsigned>> Levels(1);
+  using FrameKey = std::pair<const DILocation *, const DISubprogram *>;
+  for (const Function &F : M) {
+    if (F.isDeclaration() || !F.hasFnAttribute("use-sample-profile"))
+      continue;
+    unsigned Root = Frames.size();
+    Frames.push_back({Reader->getSamplesFor(F), nullptr, Root, 0});
+    DenseMap<FrameKey, unsigned> Seen;
+    for (const Instruction &I : instructions(F)) {
+      const DILocation *DIL = I.getDebugLoc();
+      if (!DIL || !DIL->getInlinedAt())
+        continue;
+      // Only probe presence matters here; avoid decoding its unused fields.
+      if (Reader->profileIsProbeBased() && !isa<PseudoProbeInst>(I) &&
+          (!isa<CallBase>(I) || isa<IntrinsicInst>(I) ||
+           !DILocation::isPseudoProbeDiscriminator(DIL->getDiscriminator())))
+        continue;
+      SmallVector<const DILocation *, 4> Path;
+      unsigned Parent = Root;
+      for (; DIL->getInlinedAt(); DIL = DIL->getInlinedAt()) {
+        FrameKey Key = {DIL->getInlinedAt(), DIL->getScope()->getSubprogram()};
+        auto It = Seen.find(Key);
+        if (It != Seen.end()) {
+          Parent = It->second;
+          break;
+        }
+        Path.push_back(DIL);
+      }
+      for (const DILocation *DIL : reverse(Path)) {
+        unsigned ID = Frames.size();
+        unsigned Depth = Frames[Parent].Depth + 1;
+        Frames.push_back({nullptr, DIL, Parent, Depth});
+        Seen.try_emplace(
+            FrameKey{DIL->getInlinedAt(), DIL->getScope()->getSubprogram()},
+            ID);
+        if (Levels.size() <= Depth)
+          Levels.resize(Depth + 1);
+        Levels[Depth].push_back(ID);
+        Parent = ID;
+      }
+    }
+  }
+
+  DenseSet<StringRef> Requested;
+  for (const auto &Level : Levels) {
+    DenseSet<StringRef> Names;
+    SmallVector<std::pair<StringRef, Frame *>> Missing;
+    for (unsigned ID : Level) {
+      Frame &F = Frames[ID];
+      FunctionSamples::InlineCallSite Site(*F.Location);
+      const FunctionSamples *Parent = Frames[F.Parent].Samples;
+      if (Parent)
+        F.Samples = Site.findNestedSamples(*Parent, Reader->getRemapper(),
+                                           &FuncNameToProfNameMap);
+      if (F.Samples)
+        continue;
+      StringRef Name = FunctionSamples::getCanonicalFnName(Site.CalleeName);
+      // A known caller without this target cannot use its root for annotation.
+      // An unknown caller must not hide deeper frames: it may itself be inlined
+      // later, acquiring a nested profile in its new caller.
+      if (Parent) {
+        auto Targets = Parent->findCallTargetMapAt(Site.Location);
+        if (!Targets || Targets->find(getRepInFormat(Name)) == Targets->end())
+          continue;
+      }
+      F.Samples = Reader->getSamplesFor(Name);
+      if (!F.Samples) {
+        Missing.emplace_back(Name, &F);
+        if (Requested.insert(Name).second)
+          Names.insert(Name);
+      }
+    }
+    if (std::error_code EC = Reader->read(Names))
+      return EC;
+    for (const auto &[Name, F] : Missing)
+      F->Samples = Reader->getSamplesFor(Name);
+    LLVM_DEBUG(for (StringRef Name : Names) {
+      if (Reader->getSamplesFor(Name))
+        dbgs() << "Loaded inline frame root: " << Name << "\n";
+    });
+  }
+  return sampleprof_error::success;
+}
+
 bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
                                       ProfileSummaryInfo *_PSI) {
-  GUIDToFuncNameMapper Mapper(M, *Reader, GUIDToFuncNameMap);
-
   PSI = _PSI;
   if (M.getProfileSummary(/* IsCS */ false) == nullptr) {
     M.setProfileSummary(Reader->getSummary().getMD(M.getContext()),
@@ -2060,6 +2224,31 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
     }
   }
 
+  // Matching and profile-based function ordering consume candidate roots
+  // before annotation. Keep remapped reads batched too: the reader scans the
+  // function offset list for each request when a remapper is active.
+  if (Opts.sample_profile_preserve_orphaned_inlines &&
+      LTOPhase == ThinOrFullLTOPhase::ThinLTOPostLink &&
+      Reader->getFormat() == SPF_Ext_Binary && !Reader->profileIsCS()) {
+    if (MatchingManager ||
+        (Opts.sample_profile_top_down_load && Opts.use_profiled_call_graph) ||
+        Reader->getRemapper()) {
+      size_t Before = Reader->getProfiles().size();
+      if (std::error_code EC = readInlineFunctionProfiles(M)) {
+        M.getContext().diagnose(DiagnosticInfoSampleProfile(
+            Filename, "profile reading failed: " + EC.message()));
+        return false;
+      }
+      NumOrphanedRootsLoaded += Reader->getProfiles().size() - Before;
+    } else {
+      AttemptedInlineRoots.emplace();
+    }
+  }
+
+  // Initialize MD5 name lookup for the profiles already in memory. A root
+  // first read during annotation inherits the same map, including its inlinees.
+  GUIDToFuncNameMapper Mapper(M, *Reader, GUIDToFuncNameMap);
+
   // Record MemProf clones in module order, keyed by their canonical (or
   // remapped) profile name so buildFunctionOrder schedules them with their
   // profiled call graph node even if the original function was renamed
@@ -2096,6 +2285,12 @@ bool SampleProfileLoader::runOnModule(Module &M, ModuleAnalysisManager &AM,
     assert(!F->isDeclaration());
     clearFunctionData();
     retval |= runOnFunction(*F, AM);
+    if (InlineRootReadError) {
+      M.getContext().diagnose(DiagnosticInfoSampleProfile(
+          Filename,
+          "profile reading failed: " + InlineRootReadError.message()));
+      return false;
+    }
   }
 
   // Account for cold calls not inlined....
