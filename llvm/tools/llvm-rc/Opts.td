@@ -45,6 +45,10 @@ def no_preprocess : F<"no-preprocess", "Don't try to preprocess the input file."
 def show_includes : F<"showIncludes", "Print cl.exe-style include information "
                                       "to stderr.">;
 
+def dep_file : JS<"MF", "Write a Make-style header dependency file (as with "
+                       "clang's -MF). The rule target is the resource output "
+                       "(/FO). Requires preprocessing.">;
+
 // Print (but do not run) the commands to run for preprocessing
 def _HASH_HASH_HASH : F_nodoc<"###">;
 

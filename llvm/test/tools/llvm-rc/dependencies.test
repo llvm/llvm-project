@@ -1,0 +1,7 @@
+; Check that /MF makes llvm-rc ask the preprocessor for a Make-style dependency
+; file, with the rule target set to the resource output (/FO) rather than the
+; temporary preprocessed file.
+
+; RUN: llvm-rc -### /FOtest.res /MFtest.d -- %p/Inputs/empty.rc | FileCheck %s
+
+; CHECK: {{^}} "clang" "--driver-mode=gcc" "-target" "{{.*}}-pc-windows-msvc-coff" "-E" "-xc" "-DRC_INVOKED" "-MD" "-MF" "test.d" "-MT" "test.res" "{{.*}}empty.rc" "-o" "{{.*}}preproc-{{.*}}.rc"{{$}}
