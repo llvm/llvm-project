@@ -5959,13 +5959,13 @@ Error OpenMPIRBuilder::emitScanBasedDirectiveIR(
 void OpenMPIRBuilder::createScanBBs(ScanInfo *ScanRedInfo) {
   Function *Fun = Builder.GetInsertBlock()->getParent();
   ScanRedInfo->OMPScanDispatch =
-      BasicBlock::Create(Fun->getContext(), "omp.inscan.dispatch");
+      BasicBlock::Create(Fun->getContext(), "omp.inscan.dispatch", Fun);
   ScanRedInfo->OMPAfterScanBlock =
-      BasicBlock::Create(Fun->getContext(), "omp.after.scan.bb");
+      BasicBlock::Create(Fun->getContext(), "omp.after.scan.bb", Fun);
   ScanRedInfo->OMPBeforeScanBlock =
-      BasicBlock::Create(Fun->getContext(), "omp.before.scan.bb");
+      BasicBlock::Create(Fun->getContext(), "omp.before.scan.bb", Fun);
   ScanRedInfo->OMPScanLoopExit =
-      BasicBlock::Create(Fun->getContext(), "omp.scan.loop.exit");
+      BasicBlock::Create(Fun->getContext(), "omp.scan.loop.exit", Fun);
 }
 CanonicalLoopInfo *OpenMPIRBuilder::createLoopSkeleton(
     DebugLoc DL, Value *TripCount, Function *F, BasicBlock *PreInsertBefore,
@@ -6124,19 +6124,7 @@ OpenMPIRBuilder::createCanonicalScanLoops(
     Builder.CreateBr(ContinueBlock);
     Builder.SetInsertPoint(
         ScanRedInfo->OMPBeforeScanBlock->getFirstInsertionPt());
-    Error Err = BodyGenCB(Builder.saveIP(), IV);
-    if (ScanRedInfo->OMPScanDispatch &&
-        !ScanRedInfo->OMPScanDispatch->getParent()) {
-      Terminator->setSuccessor(0, ContinueBlock);
-      delete ScanRedInfo->OMPScanDispatch;
-      ScanRedInfo->OMPScanDispatch = nullptr;
-    }
-    if (ScanRedInfo->OMPAfterScanBlock &&
-        !ScanRedInfo->OMPAfterScanBlock->getParent()) {
-      delete ScanRedInfo->OMPAfterScanBlock;
-      ScanRedInfo->OMPAfterScanBlock = nullptr;
-    }
-    return Err;
+    return BodyGenCB(Builder.saveIP(), IV);
   };
 
   const auto &&InputLoopGen = [&]() -> Error {
@@ -11586,10 +11574,13 @@ void OpenMPIRBuilder::emitBlock(BasicBlock *BB, Function *CurFn,
 
   // Place the block after the current block, if possible, or else at
   // the end of the function.
-  if (CurBB && CurBB->getParent())
-    CurFn->insert(std::next(CurBB->getIterator()), BB);
+  auto InsertPos = (CurBB && CurBB->getParent())
+                       ? std::next(CurBB->getIterator())
+                       : CurFn->end();
+  if (BB->getParent())
+    CurFn->splice(InsertPos, BB->getParent(), BB->getIterator());
   else
-    CurFn->insert(CurFn->end(), BB);
+    CurFn->insert(InsertPos, BB);
   Builder.SetInsertPoint(BB);
 }
 

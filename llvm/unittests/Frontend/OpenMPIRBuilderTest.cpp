@@ -5804,8 +5804,8 @@ TEST_F(OpenMPIRBuilderTest, ScanReductionBodyGenError) {
                                           Step, false, false, Builder.saveIP(),
                                           "scan", ScanRedInfo);
   EXPECT_THAT_EXPECTED(Loops, Failed());
-  EXPECT_EQ(ScanRedInfo->OMPScanDispatch, nullptr);
-  EXPECT_EQ(ScanRedInfo->OMPAfterScanBlock, nullptr);
+  EXPECT_EQ(ScanRedInfo->OMPScanDispatch->getParent(), F);
+  EXPECT_EQ(ScanRedInfo->OMPAfterScanBlock->getParent(), F);
   for (BasicBlock &B : *F)
     if (B.hasTerminator())
       for (BasicBlock *Succ : successors(&B))
