@@ -335,6 +335,35 @@ module attributes {transform.with_named_sequence} {
 
 // -----
 
+// Each source dimension fits in int64, but the flattened extent does not.
+
+func.func @gather_from_overflowing_source(
+    %src: tensor<3037000500x3037000500xf32>, %out: tensor<2xf32>) -> tensor<2xf32> {
+  %c0 = arith.constant 0 : index
+  // expected-error @+1 {{Attempted to vectorize, but failed}}
+  %result = linalg.generic {
+    indexing_maps = [affine_map<(i) -> (i)>],
+    iterator_types = ["parallel"]
+  } outs(%out : tensor<2xf32>) {
+  ^bb0(%unused: f32):
+    %i = linalg.index 0 : index
+    %value = tensor.extract %src[%i, %c0] : tensor<3037000500x3037000500xf32>
+    linalg.yield %value : f32
+  } -> tensor<2xf32>
+  return %result : tensor<2xf32>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %target = transform.structured.match ops{["linalg.generic"]} in %root
+      : (!transform.any_op) -> !transform.any_op
+    transform.structured.vectorize %target vectorize_nd_extract : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
 // Padding with non-zero low pad values is not supported, unless the corresponding
 // result dim is 1. Here `%l0` being a non-zero low pad applied to a
 // non-unit result dimension makes this case unsupported.
