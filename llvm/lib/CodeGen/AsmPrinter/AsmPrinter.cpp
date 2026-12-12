@@ -3850,6 +3850,21 @@ void AsmPrinter::emitXXStructorList(const DataLayout &DL, const Constant *List,
         continue;
 
       KeySym = getSymbol(GV);
+
+      // On ELF the constructor/destructor slot must be emitted in the same
+      // COMDAT group as the function it calls. ComdatKey is normally that
+      // function, but LTO can rename an internal function (for example
+      // asan.module_ctor.2) while keeping its COMDAT group name
+      // (asan.module_ctor). Using the renamed symbol as the group key would
+      // place the .init_array/.fini_array slot in a different group than the
+      // function's .text. The linker may then discard the .text group while
+      // keeping the orphaned slot, which fails with "defined in discarded
+      // section". Derive the group from the function's COMDAT instead.
+      if (TM.getTargetTriple().isOSBinFormatELF()) {
+        const auto *GO = dyn_cast<GlobalObject>(S.Func->stripPointerCasts());
+        if (const Comdat *C = GO ? GO->getComdat() : nullptr)
+          KeySym = OutContext.getOrCreateSymbol(C->getName());
+      }
     }
 
     MCSection *OutputSection =
