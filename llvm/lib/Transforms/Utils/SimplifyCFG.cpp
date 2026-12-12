@@ -7016,7 +7016,7 @@ SwitchReplacement::SwitchReplacement(
   if (DL.hasRestrictedMemoryLocations(ValueType)) {
     Type *SrcTy = nullptr;
     for (Constant *C : TableContents) {
-      if (isa<UndefValue>(C))
+      if (isa<PoisonValue>(C))
         continue;
       auto *CE = dyn_cast<ConstantExpr>(C);
       if (!CE || CE->getOpcode() != Instruction::AddrSpaceCast ||
@@ -7030,14 +7030,9 @@ SwitchReplacement::SwitchReplacement(
       Kind = InvalidKind;
       return;
     }
-    for (Constant *&C : TableContents) {
-      if (isa<PoisonValue>(C))
-        C = PoisonValue::get(SrcTy);
-      else if (isa<UndefValue>(C))
-        C = UndefValue::get(SrcTy);
-      else
-        C = cast<ConstantExpr>(C)->getOperand(0);
-    }
+    for (Constant *&C : TableContents)
+      C = isa<PoisonValue>(C) ? PoisonValue::get(SrcTy)
+                              : cast<ConstantExpr>(C)->getOperand(0);
   }
 
   // The remaining representation needs a global initializer.
