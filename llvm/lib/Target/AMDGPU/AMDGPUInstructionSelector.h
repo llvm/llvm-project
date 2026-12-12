@@ -246,13 +246,17 @@ private:
   bool selectScaleOffset(MachineOperand &Root, Register &Offset, bool IsSigned,
                          bool IsSMEM = false) const;
   bool selectSmrdOffset(MachineOperand &Root, Register &Base, Register *SOffset,
-                        int64_t *Offset, bool *ScaleOffset) const;
+                        int64_t *Offset, bool *ScaleOffset,
+                        bool RequireDwordAlignment) const;
+  template <bool RequireDwordAlignment>
   InstructionSelector::ComplexRendererFns
   selectSmrdImm(MachineOperand &Root) const;
   InstructionSelector::ComplexRendererFns
   selectSmrdImm32(MachineOperand &Root) const;
+  template <bool RequireDwordAlignment>
   InstructionSelector::ComplexRendererFns
   selectSmrdSgpr(MachineOperand &Root) const;
+  template <bool RequireDwordAlignment>
   InstructionSelector::ComplexRendererFns
   selectSmrdSgprImm(MachineOperand &Root) const;
 

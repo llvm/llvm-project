@@ -22,6 +22,7 @@
 #include "SIMachineFunctionInfo.h"
 #include "llvm/Analysis/UniformityAnalysis.h"
 #include "llvm/CodeGen/FunctionLoweringInfo.h"
+#include "llvm/CodeGen/SDPatternMatch.h"
 #include "llvm/CodeGen/SelectionDAG.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
 #include "llvm/CodeGen/SelectionDAGNodes.h"
@@ -2575,7 +2576,7 @@ bool AMDGPUDAGToDAGISel::SelectScaleOffset(SDNode *N, SDValue &Offset,
 // offsets available on CI.
 bool AMDGPUDAGToDAGISel::SelectSMRDOffset(SDNode *N, SDValue ByteOffsetNode,
                                           SDValue *SOffset, SDValue *Offset,
-                                          bool Imm32Only, bool IsBuffer,
+                                          bool Imm32Only, SMRDKind Kind,
                                           bool HasSOffset, int64_t ImmOffset,
                                           bool *ScaleOffset) const {
   assert((!SOffset || !Offset) &&
@@ -2588,25 +2589,25 @@ bool AMDGPUDAGToDAGISel::SelectSMRDOffset(SDNode *N, SDValue ByteOffsetNode,
                                      true /* IsSMEM */);
   }
 
+  bool IsBuffer = Kind == SMRDKind::Buffer;
   ConstantSDNode *C = dyn_cast<ConstantSDNode>(ByteOffsetNode);
   if (!C) {
     if (!SOffset)
       return false;
 
-    if (ByteOffsetNode.getValueType().isScalarInteger() &&
-        ByteOffsetNode.getValueType().getSizeInBits() == 32) {
-      *SOffset = ByteOffsetNode;
-      return isSOffsetLegalWithImmOffset(SOffset, Imm32Only, IsBuffer,
-                                         ImmOffset);
-    }
-    if (ByteOffsetNode.getOpcode() == ISD::ZERO_EXTEND) {
-      if (ByteOffsetNode.getOperand(0).getValueType().getSizeInBits() == 32) {
-        *SOffset = ByteOffsetNode.getOperand(0);
-        return isSOffsetLegalWithImmOffset(SOffset, Imm32Only, IsBuffer,
-                                           ImmOffset);
-      }
-    }
-    return false;
+    using namespace SDPatternMatch;
+    SDValue SOff;
+    if (!sd_match(ByteOffsetNode,
+                  m_ZExtOrSelf(m_SpecificVT(MVT::i32, m_Value(SOff)))))
+      return false;
+
+    // A scaled offset is already a multiple of the access size.
+    if (Kind == SMRDKind::NonBufferDword && !(ScaleOffset && *ScaleOffset) &&
+        CurDAG->computeKnownBits(SOff).countMinTrailingZeros() < 2)
+      return false;
+
+    *SOffset = SOff;
+    return isSOffsetLegalWithImmOffset(SOffset, Imm32Only, IsBuffer, ImmOffset);
   }
 
   SDLoc SL(ByteOffsetNode);
@@ -2614,6 +2615,8 @@ bool AMDGPUDAGToDAGISel::SelectSMRDOffset(SDNode *N, SDValue ByteOffsetNode,
   // GFX9 and GFX10 have signed byte immediate offsets. The immediate
   // offset for S_BUFFER instructions is unsigned.
   int64_t ByteOffset = IsBuffer ? C->getZExtValue() : C->getSExtValue();
+  if (Kind == SMRDKind::NonBufferDword && !isAligned(Align(4), ByteOffset))
+    return false;
   std::optional<int64_t> EncodedOffset = AMDGPU::getSMRDEncodedOffset(
       *Subtarget, ByteOffset, IsBuffer, HasSOffset);
   if (EncodedOffset && Offset && !Imm32Only) {
@@ -2675,21 +2678,21 @@ SDValue AMDGPUDAGToDAGISel::Expand32BitAddress(SDValue Addr) const {
 bool AMDGPUDAGToDAGISel::SelectSMRDBaseOffset(SDNode *N, SDValue Addr,
                                               SDValue &SBase, SDValue *SOffset,
                                               SDValue *Offset, bool Imm32Only,
-                                              bool IsBuffer, bool HasSOffset,
+                                              SMRDKind Kind, bool HasSOffset,
                                               int64_t ImmOffset,
                                               bool *ScaleOffset) const {
   if (SOffset && Offset) {
-    assert(!Imm32Only && !IsBuffer);
+    assert(!Imm32Only && Kind != SMRDKind::Buffer);
     SDValue B;
 
-    if (!SelectSMRDBaseOffset(N, Addr, B, nullptr, Offset, false, false, true))
+    if (!SelectSMRDBaseOffset(N, Addr, B, nullptr, Offset, false, Kind, true))
       return false;
 
     int64_t ImmOff = 0;
     if (ConstantSDNode *C = dyn_cast<ConstantSDNode>(*Offset))
       ImmOff = C->getSExtValue();
 
-    return SelectSMRDBaseOffset(N, B, SBase, SOffset, nullptr, false, false,
+    return SelectSMRDBaseOffset(N, B, SBase, SOffset, nullptr, false, Kind,
                                 true, ImmOff, ScaleOffset);
   }
 
@@ -2710,12 +2713,12 @@ bool AMDGPUDAGToDAGISel::SelectSMRDBaseOffset(SDNode *N, SDValue Addr,
   if (!N0 || !N1)
     return false;
 
-  if (SelectSMRDOffset(N, N1, SOffset, Offset, Imm32Only, IsBuffer, HasSOffset,
+  if (SelectSMRDOffset(N, N1, SOffset, Offset, Imm32Only, Kind, HasSOffset,
                        ImmOffset, ScaleOffset)) {
     SBase = N0;
     return true;
   }
-  if (SelectSMRDOffset(N, N0, SOffset, Offset, Imm32Only, IsBuffer, HasSOffset,
+  if (SelectSMRDOffset(N, N0, SOffset, Offset, Imm32Only, Kind, HasSOffset,
                        ImmOffset, ScaleOffset)) {
     SBase = N1;
     return true;
@@ -2725,9 +2728,10 @@ bool AMDGPUDAGToDAGISel::SelectSMRDBaseOffset(SDNode *N, SDValue Addr,
 
 bool AMDGPUDAGToDAGISel::SelectSMRD(SDNode *N, SDValue Addr, SDValue &SBase,
                                     SDValue *SOffset, SDValue *Offset,
-                                    bool Imm32Only, bool *ScaleOffset) const {
-  if (SelectSMRDBaseOffset(N, Addr, SBase, SOffset, Offset, Imm32Only,
-                           /* IsBuffer */ false, /* HasSOffset */ false,
+                                    SMRDKind Kind, bool Imm32Only,
+                                    bool *ScaleOffset) const {
+  if (SelectSMRDBaseOffset(N, Addr, SBase, SOffset, Offset, Imm32Only, Kind,
+                           /* HasSOffset */ false,
                            /* ImmOffset */ 0, ScaleOffset)) {
     SBase = Expand32BitAddress(SBase);
     return true;
@@ -2742,37 +2746,19 @@ bool AMDGPUDAGToDAGISel::SelectSMRD(SDNode *N, SDValue Addr, SDValue &SBase,
   return false;
 }
 
-bool AMDGPUDAGToDAGISel::SelectSMRDImm(SDValue Addr, SDValue &SBase,
-                                       SDValue &Offset) const {
-  return SelectSMRD(/* N */ nullptr, Addr, SBase, /* SOffset */ nullptr,
-                    &Offset);
-}
-
 bool AMDGPUDAGToDAGISel::SelectSMRDImm32(SDValue Addr, SDValue &SBase,
                                          SDValue &Offset) const {
   assert(Subtarget->getGeneration() == AMDGPUSubtarget::SEA_ISLANDS);
   return SelectSMRD(/* N */ nullptr, Addr, SBase, /* SOffset */ nullptr,
-                    &Offset, /* Imm32Only */ true);
+                    &Offset, SMRDKind::NonBufferDword, /*Imm32Only=*/true);
 }
 
-bool AMDGPUDAGToDAGISel::SelectSMRDSgpr(SDNode *N, SDValue Addr, SDValue &SBase,
-                                        SDValue &SOffset, SDValue &CPol) const {
+bool AMDGPUDAGToDAGISel::SelectSMRDSgpr(SMRDKind Kind, SDNode *N, SDValue Addr,
+                                        SDValue &SBase, SDValue &SOffset,
+                                        SDValue *Offset, SDValue &CPol) const {
   bool ScaleOffset;
-  if (!SelectSMRD(N, Addr, SBase, &SOffset, /* Offset */ nullptr,
-                  /* Imm32Only */ false, &ScaleOffset))
-    return false;
-
-  CPol = CurDAG->getTargetConstant(ScaleOffset ? AMDGPU::CPol::SCAL : 0,
-                                   SDLoc(N), MVT::i32);
-  return true;
-}
-
-bool AMDGPUDAGToDAGISel::SelectSMRDSgprImm(SDNode *N, SDValue Addr,
-                                           SDValue &SBase, SDValue &SOffset,
-                                           SDValue &Offset,
-                                           SDValue &CPol) const {
-  bool ScaleOffset;
-  if (!SelectSMRD(N, Addr, SBase, &SOffset, &Offset, false, &ScaleOffset))
+  if (!SelectSMRD(N, Addr, SBase, &SOffset, Offset, Kind, /*Imm32Only=*/false,
+                  &ScaleOffset))
     return false;
 
   CPol = CurDAG->getTargetConstant(ScaleOffset ? AMDGPU::CPol::SCAL : 0,
@@ -2782,14 +2768,14 @@ bool AMDGPUDAGToDAGISel::SelectSMRDSgprImm(SDNode *N, SDValue Addr,
 
 bool AMDGPUDAGToDAGISel::SelectSMRDBufferImm(SDValue N, SDValue &Offset) const {
   return SelectSMRDOffset(/* N */ nullptr, N, /* SOffset */ nullptr, &Offset,
-                          /* Imm32Only */ false, /* IsBuffer */ true);
+                          /* Imm32Only */ false, SMRDKind::Buffer);
 }
 
 bool AMDGPUDAGToDAGISel::SelectSMRDBufferImm32(SDValue N,
                                                SDValue &Offset) const {
   assert(Subtarget->getGeneration() == AMDGPUSubtarget::SEA_ISLANDS);
   return SelectSMRDOffset(/* N */ nullptr, N, /* SOffset */ nullptr, &Offset,
-                          /* Imm32Only */ true, /* IsBuffer */ true);
+                          /* Imm32Only */ true, SMRDKind::Buffer);
 }
 
 bool AMDGPUDAGToDAGISel::SelectSMRDBufferSgprImm(SDValue N, SDValue &SOffset,
@@ -2799,7 +2785,7 @@ bool AMDGPUDAGToDAGISel::SelectSMRDBufferSgprImm(SDValue N, SDValue &SOffset,
   return N.getValueType() == MVT::i32 &&
          SelectSMRDBaseOffset(/* N */ nullptr, N, /* SBase */ SOffset,
                               /* SOffset*/ nullptr, &Offset,
-                              /* Imm32Only */ false, /* IsBuffer */ true);
+                              /* Imm32Only */ false, SMRDKind::Buffer);
 }
 
 bool AMDGPUDAGToDAGISel::SelectMOVRELOffset(SDValue Index,
