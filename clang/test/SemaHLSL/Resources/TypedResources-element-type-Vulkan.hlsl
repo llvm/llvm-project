@@ -1,11 +1,13 @@
-// RUN: %clang_cc1 -triple spirv-unknown-vulkan-compute -x hlsl -fsyntax-only \
+// RUN: %clang_cc1 -triple spirv-unknown-vulkan-compute -x hlsl -std=hlsl202x -fsyntax-only \
 // RUN:   -finclude-default-header -fnative-half-type -fnative-int16-type \
 // RUN:   -verify=common,vk,vk16 %s
-// RUN: %clang_cc1 -triple spirv-unknown-vulkan-compute -x hlsl -fsyntax-only \
+// RUN: %clang_cc1 -triple spirv-unknown-vulkan-compute -x hlsl -std=hlsl202x -fsyntax-only \
 // RUN:   -finclude-default-header -verify=common,vk %s
-// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-compute -x hlsl -fsyntax-only \
+// RUN: %clang_cc1 -triple dxil-pc-shadermodel6.2-compute -x hlsl -std=hlsl202x -fsyntax-only \
 // RUN:   -finclude-default-header -fnative-half-type -fnative-int16-type \
 // RUN:   -verify=common,dxil %s
+
+using namespace hlsl;
 
 // Textures and typed buffers require a 32-bit float or a 32-bit or 64-bit
 // integer element type on Vulkan. DXIL accepts the other element types. Without
