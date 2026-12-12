@@ -20,9 +20,28 @@ using namespace lld;
 using namespace lld::elf;
 
 namespace {
+// On SPARC64, a PLT entry branches to .PLT1 with a ba,a that reaches 1 MiB, so
+// only .PLT0 to .PLT32767 can have that form. As in GNU ld, the entries from
+// .PLT32768 on are grouped into blocks of 160: the code of each entry, 6
+// instructions, followed by a pointer for each entry. The dynamic linkers rely
+// on this layout to find the index of an entry during lazy binding.
+class SPARCV9PltSection final : public PltSection {
+public:
+  SPARCV9PltSection(Ctx &ctx) : PltSection(ctx) {}
+  void finalizeContents() override;
+  uint64_t getEntryOffset(uint32_t idx) const override;
+  bool isLarge(uint32_t idx) const;
+  uint64_t getPointerOffset(uint32_t idx) const;
+
+  static constexpr uint32_t largeThreshold = 32768;
+  static constexpr uint32_t entriesPerBlock = 160;
+  static constexpr uint32_t largeCodeSize = 24;
+};
+
 class SPARCV9 final : public TargetInfo {
 public:
   SPARCV9(Ctx &);
+  void initTargetSpecificSections() override;
   RelExpr getRelExpr(RelType type, const Symbol &s,
                      const uint8_t *loc) const override;
   RelType getDynRel(RelType type) const override;
@@ -56,6 +75,10 @@ SPARCV9::SPARCV9(Ctx &ctx) : TargetInfo(ctx) {
   defaultCommonPageSize = 8192;
   defaultMaxPageSize = 0x100000;
   defaultImageBase = 0x100000;
+}
+
+void SPARCV9::initTargetSpecificSections() {
+  ctx.in.plt = std::make_unique<SPARCV9PltSection>(ctx);
 }
 
 // Only needed to support relocations used by relocateNonAlloc and
@@ -419,8 +442,66 @@ void SPARCV9::writeGotHeader(uint8_t *buf) const {
   write64be(buf, ctx.in.dynamic->getVA());
 }
 
-void SPARCV9::writePlt(uint8_t *buf, const Symbol & /*sym*/,
+bool SPARCV9PltSection::isLarge(uint32_t idx) const {
+  return headerSize / ctx.target->pltEntrySize + idx >= largeThreshold;
+}
+
+uint64_t SPARCV9PltSection::getEntryOffset(uint32_t idx) const {
+  uint64_t i = headerSize / ctx.target->pltEntrySize + idx;
+  if (i < largeThreshold)
+    return i * ctx.target->pltEntrySize;
+  i -= largeThreshold;
+  return largeThreshold * ctx.target->pltEntrySize +
+         i / entriesPerBlock * entriesPerBlock * ctx.target->pltEntrySize +
+         i % entriesPerBlock * largeCodeSize;
+}
+
+// The pointers of a block follow the code of all of its entries. The last block
+// may have fewer than 160 entries.
+uint64_t SPARCV9PltSection::getPointerOffset(uint32_t idx) const {
+  uint64_t first = largeThreshold - headerSize / ctx.target->pltEntrySize;
+  uint64_t i = idx - first;
+  uint64_t block = i / entriesPerBlock;
+  uint64_t inBlock = std::min<uint64_t>(
+      entriesPerBlock, entries.size() - first - block * entriesPerBlock);
+  return largeThreshold * ctx.target->pltEntrySize +
+         block * entriesPerBlock * ctx.target->pltEntrySize +
+         inBlock * largeCodeSize +
+         i % entriesPerBlock * (ctx.target->pltEntrySize - largeCodeSize);
+}
+
+void SPARCV9PltSection::finalizeContents() {
+  // The R_SPARC_JMP_SLOT relocation of a large entry applies to its pointer,
+  // and its addend tells the dynamic linker where the entry is.
+  for (DynamicReloc &rel : ctx.in.relaPlt->relocs) {
+    if (rel.inputSec != this || rel.type != ctx.target->pltRel)
+      continue;
+    uint32_t idx = rel.sym->getPltIdx(ctx);
+    if (isLarge(idx))
+      rel =
+          DynamicReloc(rel.type, this, getPointerOffset(idx),
+                       rel.needsDynSymIndex(), *rel.sym, 0, RE_SPARC_LARGE_PLT);
+  }
+}
+
+void SPARCV9::writePlt(uint8_t *buf, const Symbol &sym,
                        uint64_t pltEntryAddr) const {
+  auto &plt = static_cast<const SPARCV9PltSection &>(*ctx.in.plt);
+  uint32_t idx = sym.getPltIdx(ctx);
+  if (plt.isLarge(idx)) {
+    // The entry loads its pointer, relative to the call, and jumps to it.
+    uint64_t ptr = plt.getPointerOffset(idx) - plt.getEntryOffset(idx);
+    write32be(buf, 0x8a10000f);                  // mov  %o7, %g5
+    write32be(buf + 4, 0x40000002);              // call .+8
+    write32be(buf + 8, 0x01000000);              // nop
+    write32be(buf + 12, 0xc25be000 | (ptr - 4)); // ldx  [%o7 + P], %g1
+    write32be(buf + 16, 0x83c3c001);             // jmpl %o7 + %g1, %g1
+    write32be(buf + 20, 0x9e100005);             // mov  %g5, %o7
+    // Until the dynamic linker binds the entry, the pointer leads to .PLT0.
+    write64be(buf + ptr, -(plt.getEntryOffset(idx) + 4));
+    return;
+  }
+
   const uint8_t pltData[] = {
       0x03, 0x00, 0x00, 0x00, // sethi   (. - .PLT0), %g1
       0x30, 0x68, 0x00, 0x00, // ba,a    %xcc, .PLT1
