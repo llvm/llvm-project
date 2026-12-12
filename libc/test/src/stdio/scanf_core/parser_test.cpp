@@ -215,6 +215,103 @@ TEST(LlvmLibcScanfParserTest, EvalOneArgWithAllOptions) {
   ASSERT_SFORMAT_EQ(expected, format_arr[0]);
 }
 
+TEST(LlvmLibcScanfParserTest, EvalAllocateFlag) {
+  using LIBC_NAMESPACE::scanf_core::FormatFlags;
+  using LIBC_NAMESPACE::scanf_core::FormatSection;
+
+  {
+    FormatSection format_arr[10];
+    const char *str = "%ms";
+    char *arg1 = nullptr;
+    evaluate(format_arr, str, &arg1);
+
+    FormatSection expected;
+    expected.has_conv = true;
+    expected.raw_string = str;
+    expected.flags = FormatFlags::ALLOCATE;
+    expected.output_ptr = &arg1;
+    expected.conv_name = 's';
+    ASSERT_SFORMAT_EQ(expected, format_arr[0]);
+  }
+
+  {
+    FormatSection format_arr[10];
+    const char *str = "%10mc";
+    char *arg1 = nullptr;
+    evaluate(format_arr, str, &arg1);
+
+    FormatSection expected;
+    expected.has_conv = true;
+    expected.raw_string = str;
+    expected.flags = FormatFlags::ALLOCATE;
+    expected.max_width = 10;
+    expected.output_ptr = &arg1;
+    expected.conv_name = 'c';
+    ASSERT_SFORMAT_EQ(expected, format_arr[0]);
+  }
+
+  {
+    FormatSection format_arr[10];
+    const char *str = "%m[a-c]";
+    char *arg1 = nullptr;
+    evaluate(format_arr, str, &arg1);
+
+    FormatSection expected;
+    expected.has_conv = true;
+    expected.raw_string = str;
+    expected.flags = FormatFlags::ALLOCATE;
+    expected.output_ptr = &arg1;
+    expected.conv_name = '[';
+    expected.scan_set.set_range('a', 'c');
+    ASSERT_SFORMAT_EQ(expected, format_arr[0]);
+  }
+
+  {
+    FormatSection format_arr[10];
+    const char *str = "%*12ms";
+    char *arg1 = nullptr;
+    evaluate(format_arr, str, &arg1);
+
+    FormatSection expected;
+    expected.has_conv = true;
+    expected.raw_string = str;
+    expected.flags =
+        static_cast<FormatFlags>(FormatFlags::NO_WRITE | FormatFlags::ALLOCATE);
+    expected.max_width = 12;
+    expected.conv_name = 's';
+    ASSERT_SFORMAT_EQ(expected, format_arr[0]);
+    ASSERT_EQ(expected.output_ptr, format_arr[0].output_ptr);
+  }
+
+  {
+    FormatSection format_arr[10];
+    const char *str = "%mls";
+    char *arg1 = nullptr;
+    evaluate(format_arr, str, &arg1);
+
+    FormatSection expected;
+    expected.has_conv = true;
+    expected.raw_string = str;
+    expected.flags = FormatFlags::ALLOCATE;
+    expected.length_modifier = LIBC_NAMESPACE::scanf_core::LengthModifier::l;
+    expected.output_ptr = &arg1;
+    expected.conv_name = 's';
+    ASSERT_SFORMAT_EQ(expected, format_arr[0]);
+  }
+
+  {
+    FormatSection format_arr[10];
+    const char *str = "%m";
+    char *arg1 = nullptr;
+    evaluate(format_arr, str, &arg1);
+
+    FormatSection expected;
+    expected.has_conv = false;
+    expected.raw_string = str;
+    ASSERT_SFORMAT_EQ(expected, format_arr[0]);
+  }
+}
+
 TEST(LlvmLibcScanfParserTest, EvalSimpleBracketArg) {
   LIBC_NAMESPACE::scanf_core::FormatSection format_arr[10];
   const char *str = "%[abc]";
@@ -804,6 +901,32 @@ TEST(LlvmLibcScanfParserTest, IndexModeComplexParsing) {
   expected10.scan_set = scan_set;
 
   EXPECT_SFORMAT_EQ(expected10, format_arr[10]);
+}
+
+TEST(LlvmLibcScanfParserTest, IndexModeAllocateFlag) {
+  LIBC_NAMESPACE::scanf_core::FormatSection format_arr[10];
+  const char *str = "%2$10ms%1$m[0-9]";
+  char *arg1 = nullptr;
+  char *arg2 = nullptr;
+  evaluate(format_arr, str, &arg1, &arg2);
+
+  LIBC_NAMESPACE::scanf_core::FormatSection expected0;
+  expected0.has_conv = true;
+  expected0.raw_string = {str, 7};
+  expected0.flags = LIBC_NAMESPACE::scanf_core::FormatFlags::ALLOCATE;
+  expected0.max_width = 10;
+  expected0.output_ptr = &arg2;
+  expected0.conv_name = 's';
+  EXPECT_SFORMAT_EQ(expected0, format_arr[0]);
+
+  LIBC_NAMESPACE::scanf_core::FormatSection expected1;
+  expected1.has_conv = true;
+  expected1.raw_string = {str + 7, 9};
+  expected1.flags = LIBC_NAMESPACE::scanf_core::FormatFlags::ALLOCATE;
+  expected1.output_ptr = &arg1;
+  expected1.conv_name = '[';
+  expected1.scan_set.set_range('0', '9');
+  EXPECT_SFORMAT_EQ(expected1, format_arr[1]);
 }
 
 #endif // LIBC_COPT_SCANF_DISABLE_INDEX_MODE
