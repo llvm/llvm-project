@@ -248,6 +248,20 @@ ConstantFPRange::makeSatisfyingFCmpRegion(FCmpInst::Predicate Pred,
                        Pred);
   case FCmpInst::FCMP_ONE:
   case FCmpInst::FCMP_UNE:
+    if (const APFloat *SingleElement =
+            Other.getSingleElement(/*ExcludesNaN=*/true)) {
+      const fltSemantics &Sem = SingleElement->getSemantics();
+      if (SingleElement->isPosInfinity())
+        return setNaNField(
+            getNonNaN(APFloat::getInf(Sem, /*Negative=*/true),
+                      APFloat::getLargest(Sem, /*Negative=*/false)),
+            Pred);
+      if (SingleElement->isNegInfinity())
+        return setNaNField(
+            getNonNaN(APFloat::getLargest(Sem, /*Negative=*/true),
+                      APFloat::getInf(Sem, /*Negative=*/false)),
+            Pred);
+    }
     return getEmpty(Other.getSemantics());
   case FCmpInst::FCMP_OLT:
   case FCmpInst::FCMP_OLE:
@@ -269,8 +283,13 @@ ConstantFPRange::makeSatisfyingFCmpRegion(FCmpInst::Predicate Pred,
 std::optional<ConstantFPRange>
 ConstantFPRange::makeExactFCmpRegion(FCmpInst::Predicate Pred,
                                      const APFloat &Other) {
+  // Only an infinity leaves a contiguous region: not equal to +inf is
+  // [-inf, largest], and not equal to -inf is [-largest, +inf].
+  // ppc_fp128's largest is conservative, so the region would not be exact.
   if ((Pred == FCmpInst::FCMP_UNE || Pred == FCmpInst::FCMP_ONE) &&
-      !Other.isNaN())
+      !Other.isNaN() &&
+      (!Other.isInfinity() ||
+       &Other.getSemantics() == &APFloat::PPCDoubleDouble()))
     return std::nullopt;
   return makeSatisfyingFCmpRegion(Pred, ConstantFPRange(Other));
 }
