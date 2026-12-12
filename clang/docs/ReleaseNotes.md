@@ -1228,6 +1228,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   `interrupt` attribute whose first parameter uses a typedef for a pointer
   type. (#GH204756)
 
+- Fixed miscompilations of `swiftcall` functions with a `swift_indirect_result`
+  parameter. Clang gave the result the parameter's pointer type as its
+  in-memory type, so stores to a result larger than a pointer could be
+  deleted, and loads through a `void *` result could be executed even when
+  the code guarded them. (#GH249128, #GH249134)
+
 #### Bug Fixes to C++ Support
 - Clang now recovers from invalid single pointer declarators in structured
   bindings (such as ``auto *[x, y] = s;``) by removing the pointer declarator.
