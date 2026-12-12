@@ -1526,6 +1526,13 @@ void CodeGenFunction::GenerateCode(GlobalDecl GD, llvm::Function *Fn,
       Clone->setAttributes(Fn->getAttributes());
       Clone->addFnAttr(llvm::Attribute::AlwaysInline);
     }
+
+    if (!FD->hasAttr<OptimizeNoneAttr>()) {
+      llvm::AttrBuilder SizeAttrs(getLLVMContext());
+      CGM.addOptimizeForSizeAttrs(SizeAttrs);
+      Clone->addFnAttrs(SizeAttrs);
+    }
+
     Fn->setLinkage(llvm::GlobalValue::ExternalLinkage);
     Fn = Clone;
   } else {

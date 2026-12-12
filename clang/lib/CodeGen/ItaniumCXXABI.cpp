@@ -3320,6 +3320,8 @@ void ItaniumCXXABI::EmitThreadLocalInitFuncs(
       CGM.SetLLVMFunctionAttributes(GlobalDecl(), FI,
                                     cast<llvm::Function>(Func),
                                     /*IsThunk=*/false);
+      CGM.SetLLVMFunctionAttributesForDefinition(GlobalDecl(), Func);
+
       // Create a function body that just returns
       llvm::BasicBlock *Entry = llvm::BasicBlock::Create(Context, "", Func);
       CGBuilderTy Builder(CGM, Entry);
