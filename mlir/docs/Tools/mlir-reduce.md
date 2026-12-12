@@ -54,10 +54,13 @@ func.func @func2(%arg0: i1) -> f32 {
 
 You need to provide a command to `mlir-reduce` which identifies cases you're
 interested in. For each intermediate output generated during reduction,
-`mlir-reduce` will run the command over the it, the script should returns 1 for
-interesting case, 0 otherwise. For the IR above, a sample script might simply
-look for the presence of the `arith.fptosi` operation. A more realistic script
-would check for the presence of a particular kind of error message in stderr.
+`mlir-reduce` will run the command on it, with path of file as last
+argument. The command must exit with a non-zero code (e.g. 1) for interesting
+case, and 0 otherwise. Note that this is the opposite of `llvm-reduce` and
+C-reduce, where exit code 0 means interesting. For the IR above, a sample
+script might simply look for the presence of the `arith.select` operation. A
+more realistic script would check for the presence of a particular kind of
+error message in stderr.
 
 ```shell
 #!/bin/bash
