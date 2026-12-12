@@ -572,9 +572,11 @@ static void emitOptionParser(const RecordKeeper &Records, raw_ostream &OS) {
   OS << "static llvm::opt::OptTable::Tables optionTables() {\n";
   // An OptionsStruct's .cpp has no using-directive for llvm::opt.
   if (!Structs.empty())
-    OS << "  using llvm::opt::DefaultVis, llvm::opt::HelpHidden,\n"
-          "      llvm::opt::RenderAsInput, llvm::opt::RenderJoined,\n"
-          "      llvm::opt::RenderSeparate;\n";
+    OS << "  using llvm::opt::DefaultVis;\n"
+          "  using llvm::opt::HelpHidden;\n"
+          "  using llvm::opt::RenderAsInput;\n"
+          "  using llvm::opt::RenderJoined;\n"
+          "  using llvm::opt::RenderSeparate;\n";
   Table.EmitStringTableDef(OS, "OptionStrTable");
   OS << "\n";
 
