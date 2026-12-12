@@ -224,11 +224,15 @@ def PrivateClauseOp
 def ParallelOp : OpenMP_Op<"parallel", traits = [
     AttrSizedOperandSegments, AutomaticAllocationScope, HasParallelRegion,
     DeclareOpInterfaceMethods<ComposableOpInterface>,
+    DeclareOpInterfaceMethods<MemoryEffectsOpInterface>,
     DeclareOpInterfaceMethods<OutlineableOpenMPOpInterface>,
     RecursiveMemoryEffects
   ], clauses = [
     OpenMP_AllocateClause, OpenMP_IfClause, OpenMP_NumThreadsClause,
-    OpenMP_PrivateClause, OpenMP_ProcBindClause, OpenMP_ReductionClause
+    OpenMP_PrivateClauseSkip<boundedRecipeEffects = true>,
+    OpenMP_ProcBindClause,
+    OpenMP_ReductionClauseSkip<boundedRecipeEffects = true>
+
   ], singleRegion = true> {
   let summary = "parallel construct";
   let description = [{
@@ -248,7 +252,7 @@ def ParallelOp : OpenMP_Op<"parallel", traits = [
   let assemblyFormat = clausesAssemblyFormat # [{
     custom<PrivateReductionRegion>($region, $private_vars, type($private_vars),
         $private_syms, $private_needs_barrier, $reduction_mods, $reduction_vars,
-        type($reduction_vars), $reduction_byref, $reduction_syms) attr-dict
+        type($reduction_vars), $reduction_byref, $reduction_syms) prop-dict attr-dict
   }];
 
   let hasVerifier = 1;

@@ -58,7 +58,7 @@ subroutine distribute_parallel_do_temp_cleanup(n)
   ! CHECK:      omp.distribute dist_schedule_static dist_schedule_chunk_size({{.*}}) {
   ! CHECK-NOT:  hlfir.destroy
   ! CHECK:      omp.terminator
-  ! CHECK-NEXT: } {omp.composite}
+  ! CHECK-NEXT: } {{<.*>}} {omp.composite}
   ! CHECK:      hlfir.destroy %[[NT_TMP]] :
   ! CHECK:      hlfir.destroy %[[DIST_TMP]] :
   ! CHECK-NEXT: omp.terminator

@@ -555,4 +555,82 @@ contains
       !$omp end task
     !$omp end taskgroup
   end subroutine
+
+  ! Intrinsic types obey the terms of both bounded memory effects contracts.
+  ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_intrinsic_clauses(
+  ! CHECK: omp.parallel{{.*}} {
+  ! CHECK: } <private_assume_bounded_recipe_effects, reduction_assume_bounded_recipe_effects>
+  ! CHECK: return
+  subroutine parallel_intrinsic_clauses(x,y,p,f)
+    integer :: x, p(4), f
+    real :: y
+    !$omp parallel reduction(+:x,y) private(p) firstprivate(f)
+      p = f
+      x = x + 4
+      y = y + 1.0
+    !$omp end parallel
+  end subroutine
+
+  ! Derived variables may violate the terms of the bounded memory effects
+  ! contract.
+  ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_derived_private(
+  ! CHECK: omp.parallel{{.*}} {
+  ! CHECK: } <reduction_assume_bounded_recipe_effects>
+  ! CHECK: return
+  subroutine parallel_derived_private(a,x,p)
+    type(record) :: a
+    integer :: x, p
+    !$omp parallel private(a,p) reduction(+:x)
+      x = x + 1
+    !$omp end parallel
+  end subroutine
+
+  ! Pointer variables violate the terms of the bounded memory effect contract.
+  ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_pointer_reduction(
+  ! CHECK: omp.parallel{{.*}} {
+  ! CHECK: } <private_assume_bounded_recipe_effects>
+  ! CHECK: return
+  subroutine parallel_pointer_reduction(a,x,p)
+    real, pointer :: a
+    integer :: x, p
+    !$omp parallel reduction(+:a,x) private(p)
+      p = 1
+      a = a + p
+      x = x + p
+    !$omp end parallel
+  end subroutine
+
+  ! Arrays may access pointees, excluding them from the assumption of bounded
+  ! memory effects.
+  ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_descriptor_reduction(
+  ! CHECK: omp.parallel{{.*}} {
+  ! CHECK: } <private_assume_bounded_recipe_effects>
+  ! CHECK: return
+  subroutine parallel_descriptor_reduction(a,x,p)
+    real :: a(:)
+    integer :: x, p
+    !$omp parallel reduction(+:a,x) private(p)
+      p = 1
+      a = a + p
+      x = x + p
+    !$omp end parallel
+  end subroutine
+
+  ! Composite lowering privatises the induction variable on omp.parallel;
+  ! the reduction belongs to the nested worksharing loop.
+  ! CHECK-LABEL: func.func @_QMrecipe_memory_effectsPparallel_distribute_reduction(
+  ! CHECK: omp.parallel{{.*}} {
+  ! CHECK: } <private_assume_bounded_recipe_effects>
+  ! CHECK: return
+  subroutine parallel_distribute_reduction(x)
+    integer :: x, i
+    !$omp teams
+    !$omp distribute parallel do reduction(+:x)
+      do i = 1, 10
+        x = x + i
+      end do
+    !$omp end distribute parallel do
+    !$omp end teams
+  end subroutine
+
 end module
