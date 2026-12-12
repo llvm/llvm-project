@@ -41,6 +41,10 @@
 #define LIBC_TARGET_CPU_HAS_MOPS
 #endif
 
+#if defined(__ARM_FEATURE_UNALIGNED)
+#define LIBC_TARGET_CPU_HAS_ARM_UNALIGNED
+#endif
+
 #if defined(__SSE2__) || defined(_M_X64) ||                                    \
     (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
 #define LIBC_TARGET_CPU_HAS_SSE2
