@@ -94,6 +94,9 @@
 # CHECK: Type: R_SPARC_WDISP10 (88)
 # CHECK: Type: R_SPARC_JMP_IREL (248)
 # CHECK: Type: R_SPARC_IRELATIVE (249)
+# CHECK: Type: R_SPARC_GNU_VTINHERIT (250)
+# CHECK: Type: R_SPARC_GNU_VTENTRY (251)
+# CHECK: Type: R_SPARC_REV32 (252)
 
 --- !ELF
 FileHeader:
@@ -195,3 +198,6 @@ Sections:
       - Type: R_SPARC_WDISP10
       - Type: R_SPARC_JMP_IREL
       - Type: R_SPARC_IRELATIVE
+      - Type: R_SPARC_GNU_VTINHERIT
+      - Type: R_SPARC_GNU_VTENTRY
+      - Type: R_SPARC_REV32
