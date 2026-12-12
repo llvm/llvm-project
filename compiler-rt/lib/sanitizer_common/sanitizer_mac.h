@@ -76,8 +76,6 @@ MacosVersion GetMacosAlignedVersion();
 DarwinKernelVersion GetDarwinKernelVersion();
 void GetAppRanges(InternalMmapVector<ReservedRange>& ranges);
 
-extern bool debug_region_activated;
-ALWAYS_INLINE static bool DebugMemoryActive() { return debug_region_activated; }
 bool ActivateDebugMemory();
 uptr FindAvailableMemoryRange(uptr size, uptr alignment, uptr left_padding,
                               uptr* largest_gap_found, uptr* max_occupied_addr,
