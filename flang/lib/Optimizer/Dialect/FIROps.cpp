@@ -6607,17 +6607,15 @@ mlir::LogicalResult SimplifyIsContiguousBoxOp::matchAndRewrite(
   if (boxType.isAssumedRank() || fir::isBoxNone(boxType))
     return mlir::failure();
 
-  if (fir::getBoxRank(boxType) == 0) {
-    // Scalars are always contiguous.
+  // Scalars and arrays boxed without a slice are contiguous.
+  auto embox = op.getBox().getDefiningOp<fir::EmboxOp>();
+  if (fir::getBoxRank(boxType) == 0 || (embox && !embox.getSlice())) {
     mlir::Type i1Type = rewriter.getI1Type();
     rewriter.replaceOpWithNewOp<mlir::arith::ConstantOp>(
         op, i1Type, rewriter.getIntegerAttr(i1Type, 1));
     return mlir::success();
   }
 
-  // TODO: support more patterns, e.g. a result of fir.embox without
-  // the slice is contiguous. We can add fir::isSimplyContiguous(box)
-  // that walks def-use to figure it out.
   return mlir::failure();
 }
 
