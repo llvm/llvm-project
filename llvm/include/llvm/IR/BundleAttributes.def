@@ -6,18 +6,18 @@
 //
 //===----------------------------------------------------------------------===//
 
-ATTR(Align, align)
-ATTR(Cold, cold)
-ATTR(Dereferenceable, dereferenceable)
-ATTR(DereferenceableOrNull, dereferenceable_or_null)
-ATTR(Ignore, ignore)
-ATTR(NonNull, nonnull)
+ATTR(Align, align, BAProperty::SingleValue)
+ATTR(Cold, cold, BAProperty::None)
+ATTR(Dereferenceable, dereferenceable, BAProperty::SingleValue)
+ATTR(DereferenceableOrNull, dereferenceable_or_null, BAProperty::SingleValue)
+ATTR(Ignore, ignore, BAProperty::None)
+ATTR(NonNull, nonnull, BAProperty::SingleValue)
 
 // FIXME: Is this actually useful?
 // It's currently exclusively emitted through tests.
-ATTR(NoUndef, noundef)
+ATTR(NoUndef, noundef, BAProperty::SingleValue)
 
-ATTR(Range, range)
-ATTR(SeparateStorage, separate_storage)
+ATTR(Range, range, BAProperty::SingleValue)
+ATTR(SeparateStorage, separate_storage, BAProperty::None)
 
 #undef ATTR
