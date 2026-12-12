@@ -13,6 +13,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/ASTMutationListener.h"
+#include "clang/AST/Attr.h"
 #include "clang/AST/DeclCXX.h"
 #include "clang/AST/DeclarationName.h"
 #include "clang/AST/Expr.h"
@@ -1039,6 +1040,21 @@ bool clang::isSafeCxxArrayRecord(const Decl *D) {
   return Spec && isSafeCxxArrayTemplate(Spec->getSpecializedTemplate());
 }
 
+bool clang::isSafeCxxImplTemplate(const TemplateDecl *TD) {
+  return isSafeCxxImplicitTemplate(TD, SafeCxxImplTemplateName);
+}
+
+bool clang::isSafeCxxImplRecord(const Decl *D) {
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(D);
+  return Spec && isSafeCxxImplTemplate(Spec->getSpecializedTemplate());
+}
+
+bool clang::isSafeCxxInterface(const Decl *D) {
+  if (const auto *TD = dyn_cast_or_null<ClassTemplateDecl>(D))
+    D = TD->getTemplatedDecl();
+  return D && isa<CXXRecordDecl>(D) && D->hasAttr<SafeCxxInterfaceAttr>();
+}
+
 void ClassTemplateSpecializationDecl::getNameForDiagnostic(
     raw_ostream &OS, const PrintingPolicy &Policy, bool Qualified) const {
   if (isSafeCxxTupleRecord(this)) {
@@ -1049,7 +1065,10 @@ void ClassTemplateSpecializationDecl::getNameForDiagnostic(
     printSafeCxxArrayArguments(OS, getTemplateArgs().asArray(), Policy);
     return;
   }
-  NamedDecl::getNameForDiagnostic(OS, Policy, Qualified);
+  if (isSafeCxxImplRecord(this))
+    OS << "impl";
+  else
+    NamedDecl::getNameForDiagnostic(OS, Policy, Qualified);
 
   const auto *PS = dyn_cast<ClassTemplatePartialSpecializationDecl>(this);
   if (const ASTTemplateArgumentListInfo *ArgsAsWritten =

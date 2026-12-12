@@ -612,6 +612,11 @@ void DeclPrinter::VisitTypedefDecl(TypedefDecl *D) {
 }
 
 void DeclPrinter::VisitTypeAliasDecl(TypeAliasDecl *D) {
+  // Safe C++: an interface's associated type.
+  if (D->hasAttr<SafeCxxAssociatedTypeAttr>()) {
+    Out << "typename " << *D;
+    return;
+  }
   Out << "using " << *D;
   if (std::optional<std::string> Attrs = prettyPrintAttributes(D))
     Out << ' ' << *Attrs;
@@ -1198,13 +1203,32 @@ void DeclPrinter::VisitCXXRecordDecl(CXXRecordDecl *D) {
   if (!Policy.SuppressSpecifiers && D->isModulePrivate())
     Out << "__module_private__ ";
 
-  Out << D->getKindName() << ' ';
+  // Safe C++: 'impl X : I' names the specialization impl<X, I>.
+  if (auto *S = dyn_cast<ClassTemplateSpecializationDecl>(D);
+      S && isSafeCxxImplRecord(S)) {
+    Out << "impl ";
+    const ASTTemplateArgumentListInfo *TArgAsWritten =
+        S->getTemplateArgsAsWritten();
+    if (TArgAsWritten && TArgAsWritten->NumTemplateArgs == 2) {
+      TArgAsWritten->arguments()[0].getArgument().print(Policy, Out,
+                                                         /*IncludeType=*/false);
+      Out << " : ";
+      TArgAsWritten->arguments()[1].getArgument().print(Policy, Out,
+                                                         /*IncludeType=*/false);
+    } else if (S->getTemplateArgs().size() == 2) {
+      S->getTemplateArgs()[0].print(Policy, Out, /*IncludeType=*/false);
+      Out << " : ";
+      S->getTemplateArgs()[1].print(Policy, Out, /*IncludeType=*/false);
+    }
+  } else {
+    Out << (isSafeCxxInterface(D) ? "interface" : D->getKindName()) << ' ';
+  }
 
   if (std::optional<std::string> Attrs =
           prettyPrintAttributes(D, AttrPosAsWritten::Left))
     Out << *Attrs << ' ';
 
-  if (D->getIdentifier()) {
+  if (D->getIdentifier() && !isSafeCxxImplRecord(D)) {
     D->getQualifier().print(Out, Policy);
     Out << *D;
 
@@ -1450,6 +1474,11 @@ void DeclPrinter::VisitFunctionTemplateDecl(FunctionTemplateDecl *D) {
 }
 
 void DeclPrinter::VisitClassTemplateDecl(ClassTemplateDecl *D) {
+  // Safe C++: an interface's template parameter 'self_type' is implicit.
+  if (isSafeCxxInterface(D)) {
+    Visit(D->getTemplatedDecl());
+    return;
+  }
   VisitRedeclarableTemplateDecl(D);
 
   if (PrintInstantiation) {
@@ -1508,7 +1537,9 @@ void DeclPrinter::VisitExplicitInstantiationDecl(ExplicitInstantiationDecl *D) {
 
 void DeclPrinter::VisitClassTemplateSpecializationDecl(
                                            ClassTemplateSpecializationDecl *D) {
-  Out << "template<> ";
+  // Safe C++: an impl without a template header.
+  if (!isSafeCxxImplRecord(D))
+    Out << "template<> ";
   VisitCXXRecordDecl(D);
 }
 

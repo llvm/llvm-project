@@ -282,6 +282,11 @@ bool Parser::ParseOptionalCXXScopeSpecifier(
       ObjectType = nullptr;
     }
 
+    // Safe C++: the template-id impl<T, I> can begin a nested-name-specifier.
+    if (!HasScopeSpecifier && !ObjectType && Tok.is(tok::identifier) &&
+        TryAnnotateSafeCxxImplTemplateId())
+      continue;
+
     // nested-name-specifier:
     //   nested-name-specifier 'template'[opt] simple-template-id '::'
 

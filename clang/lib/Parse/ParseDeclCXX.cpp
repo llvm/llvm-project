@@ -2770,6 +2770,19 @@ Parser::DeclGroupPtrTy Parser::ParseCXXClassMemberDeclaration(
     return nullptr;
   }
 
+  // Safe C++: an interface's associated type, 'typename' identifier ';'.
+  if (Tok.is(tok::kw_typename) && NextToken().is(tok::identifier) &&
+      GetLookAheadToken(2).is(tok::semi) &&
+      isSafeCxxInterface(dyn_cast<Decl>(Actions.CurContext))) {
+    SourceLocation TypenameLoc = ConsumeToken();
+    IdentifierInfo *Name = Tok.getIdentifierInfo();
+    SourceLocation NameLoc = ConsumeToken();
+    ConsumeToken();
+    Decl *Alias = Actions.ActOnSafeCxxAssociatedType(getCurScope(), AS,
+                                                     TypenameLoc, Name, NameLoc);
+    return Actions.ConvertDeclToDeclGroup(Alias);
+  }
+
   // Turn on colon protection early, while parsing declspec, although there is
   // nothing to protect there. It prevents from false errors if error recovery
   // incorrectly determines where the declspec ends, as in the example:
@@ -5244,4 +5257,172 @@ void Parser::ParseSafeCxxChoiceAlternatives(Decl *ChoiceDecl) {
   }
 
   Actions.ActOnSafeCxxChoiceAlternativesEnd(ChoiceDecl);
+}
+
+bool Parser::isSafeCxxInterfaceDeclStart() {
+  return isSafeCxxKeyword(Tok, Ident_interface) &&
+         NextToken().is(tok::identifier) &&
+         GetLookAheadToken(2).isOneOf(tok::l_brace, tok::colon) &&
+         Actions.isSafeCxxContextualKeyword(getCurScope(), Ident_interface,
+                                            Tok.getLocation());
+}
+
+bool Parser::isSafeCxxImplDeclStart() {
+  return isSafeCxxKeyword(Tok, Ident_impl) &&
+         !NextToken().isOneOf(tok::less, tok::coloncolon, tok::semi,
+                              tok::equal, tok::l_paren, tok::comma,
+                              tok::r_paren, tok::period, tok::arrow) &&
+         Actions.isSafeCxxContextualKeyword(getCurScope(), Ident_impl,
+                                            Tok.getLocation());
+}
+
+bool Parser::isSafeCxxImplTemplateStart() {
+  return isSafeCxxKeyword(Tok, Ident_impl) && NextToken().is(tok::less) &&
+         Actions.isSafeCxxContextualKeyword(getCurScope(), Ident_impl,
+                                            Tok.getLocation());
+}
+
+bool Parser::TryAnnotateSafeCxxImplTemplateId() {
+  if (!isSafeCxxImplTemplateStart())
+    return false;
+  UnqualifiedId Name;
+  Name.setIdentifier(Tok.getIdentifierInfo(), Tok.getLocation());
+  ConsumeToken();
+  CXXScopeSpec SS;
+  TemplateTy Template =
+      TemplateTy::make(TemplateName(Actions.getSafeCxxImplTemplate()));
+  // On an unrecoverable error the tokens are left as they are.
+  AnnotateTemplateIdToken(Template, TNK_Type_template, SS,
+                          /*TemplateKWLoc=*/SourceLocation(), Name,
+                          /*AllowTypeAnnotation=*/false);
+  return true;
+}
+
+void Parser::ParseSafeCxxInterfaceSpecifier(DeclSpec &DS,
+                                            ParsedTemplateInfo &TemplateInfo,
+                                            AccessSpecifier AS,
+                                            DeclSpecContext DSC,
+                                            ParsedAttributes &Attributes) {
+  SourceLocation InterfaceLoc = ConsumeToken();
+  if (TemplateInfo.Kind != ParsedTemplateKind::NonTemplate) {
+    Diag(InterfaceLoc, diag::err_safecxx_interface_template);
+    DS.SetTypeSpecError();
+    SkipUntil(tok::semi, StopBeforeMatch);
+    return;
+  }
+
+  // interface I { ... } is the class template
+  // template <class self_type> struct I { ... }.
+  TemplateParameterDepthRAII CurTemplateDepthTracker(TemplateParameterDepth);
+  ParseScope TemplateParmScope(this, Scope::TemplateParamScope);
+  NamedDecl *SelfParam = Actions.ActOnSafeCxxInterfaceSelfParameter(
+      getCurScope(), InterfaceLoc, CurTemplateDepthTracker.getDepth());
+  TemplateParameterLists ParamLists;
+  ParamLists.push_back(Actions.ActOnTemplateParameterList(
+      CurTemplateDepthTracker.getDepth(), /*ExportLoc=*/SourceLocation(),
+      InterfaceLoc, InterfaceLoc, SelfParam, InterfaceLoc,
+      /*RequiresClause=*/nullptr));
+  ++CurTemplateDepthTracker;
+  ParsedTemplateInfo InterfaceInfo(&ParamLists, /*isSpecialization=*/false);
+
+  Actions.SafeCxxDeclaringInterface = true;
+  ParseClassSpecifier(tok::kw_struct, InterfaceLoc, DS, InterfaceInfo, AS,
+                      /*EnteringContext=*/true, DSC, Attributes);
+  Actions.SafeCxxDeclaringInterface = false;
+}
+
+void Parser::ParseSafeCxxImplSpecifier(DeclSpec &DS,
+                                       ParsedTemplateInfo &TemplateInfo,
+                                       AccessSpecifier AS,
+                                       DeclSpecContext DSC,
+                                       ParsedAttributes &Attributes) {
+  SourceLocation ImplLoc = ConsumeToken();
+  auto Fail = [&] {
+    DS.SetTypeSpecError();
+    if (Tok.is(tok::l_brace)) {
+      ConsumeBrace();
+      SkipUntil(tok::r_brace);
+    } else {
+      SkipUntil(tok::semi, StopBeforeMatch);
+    }
+  };
+
+  SourceLocation SelfLoc = Tok.getLocation();
+  TypeResult Self;
+  {
+    // In 'impl X : I', the ':' ends the type.
+    ColonProtectionRAIIObject X(*this);
+    Self = ParseTypeName();
+  }
+  if (Self.isInvalid()) {
+    Fail();
+    return;
+  }
+  if (!TryConsumeToken(tok::colon)) {
+    Diag(Tok, diag::err_expected) << tok::colon;
+    Fail();
+    return;
+  }
+  CXXScopeSpec SS;
+  if (ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,
+                                     /*ObjectHasErrors=*/false,
+                                     /*EnteringContext=*/false)) {
+    Fail();
+    return;
+  }
+  if (Tok.isNot(tok::identifier)) {
+    Diag(Tok, diag::err_expected) << tok::identifier;
+    Fail();
+    return;
+  }
+  IdentifierInfo *Name = Tok.getIdentifierInfo();
+  SourceLocation NameLoc = ConsumeToken();
+  TemplateName Interface =
+      Actions.ActOnSafeCxxImplInterfaceName(getCurScope(), SS, Name, NameLoc);
+  if (Interface.isNull()) {
+    Fail();
+    return;
+  }
+  if (Tok.isNot(tok::l_brace)) {
+    Diag(Tok, diag::err_expected) << tok::l_brace;
+    Fail();
+    return;
+  }
+
+  // The class is the specialization impl<X, I>, named by a template-id put
+  // in front of the '{'.
+  ClassTemplateDecl *ImplTemplate = Actions.getSafeCxxImplTemplate();
+  ParsedTemplateArgument Args[] = {
+      ParsedTemplateArgument(ParsedTemplateArgument::Type,
+                             Self.get().getAsOpaquePtr(), SelfLoc),
+      ParsedTemplateArgument(/*TemplateKwLoc=*/SourceLocation(), SS,
+                             TemplateTy::make(Interface), NameLoc)};
+  TemplateIdAnnotation *TemplateId = TemplateIdAnnotation::Create(
+      /*TemplateKWLoc=*/SourceLocation(), ImplLoc,
+      ImplTemplate->getIdentifier(), OO_None,
+      TemplateTy::make(TemplateName(ImplTemplate)), TNK_Type_template,
+      SelfLoc, NameLoc, Args, /*ArgsInvalid=*/false, TemplateIds);
+  Token Annot;
+  Annot.startToken();
+  Annot.setKind(tok::annot_template_id);
+  Annot.setLocation(ImplLoc);
+  Annot.setAnnotationEndLoc(NameLoc);
+  Annot.setAnnotationValue(TemplateId);
+  UnconsumeToken(Annot);
+
+  // Without a template header, the impl is an explicit specialization.
+  if (TemplateInfo.Kind == ParsedTemplateKind::NonTemplate) {
+    ParseScope TemplateParmScope(this, Scope::TemplateParamScope);
+    TemplateParameterLists ParamLists;
+    ParamLists.push_back(Actions.ActOnTemplateParameterList(
+        TemplateParameterDepth, /*ExportLoc=*/SourceLocation(), ImplLoc,
+        ImplLoc, {}, ImplLoc, /*RequiresClause=*/nullptr));
+    ParsedTemplateInfo ExplicitInfo(&ParamLists, /*isSpecialization=*/true,
+                                    /*lastParameterListWasEmpty=*/true);
+    ParseClassSpecifier(tok::kw_struct, ImplLoc, DS, ExplicitInfo, AS,
+                        /*EnteringContext=*/true, DSC, Attributes);
+    return;
+  }
+  ParseClassSpecifier(tok::kw_struct, ImplLoc, DS, TemplateInfo, AS,
+                      /*EnteringContext=*/true, DSC, Attributes);
 }

@@ -423,6 +423,12 @@ def CanPassInRegs : UnaryTrait {
   let Spelling = "__can_pass_in_regs";
 }
 
+// Safe C++ `impl<T, I>` as a bool: whether the impl class `impl<T, I>`, the
+// operand, is defined.
+def IsSafeCxxImpl : UnaryTrait {
+  let Spelling = "__is_safecxx_impl";
+}
+
 def ReferenceBindsToTemporary : BinaryTrait {
   let Spelling = "__reference_binds_to_temporary";
 }

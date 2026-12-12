@@ -968,6 +968,24 @@ def SafeCxxSpecialDefinition : InheritableAttr {
   let Documentation = [InternalOnly];
 }
 
+// [Safe C++] The pattern of the implicit class template that an 'interface'
+// declares (and so each of its specializations).
+def SafeCxxInterface : InheritableAttr {
+  // This attribute has no spellings as it is only ever created implicitly.
+  let Spellings = [];
+  let SemaHandler = 0;
+  let Documentation = [InternalOnly];
+}
+
+// [Safe C++] The alias that an interface's associated type declaration
+// 'typename name;' declares.
+def SafeCxxAssociatedType : InheritableAttr {
+  // This attribute has no spellings as it is only ever created implicitly.
+  let Spellings = [];
+  let SemaHandler = 0;
+  let Documentation = [InternalOnly];
+}
+
 def AlignNatural : InheritableAttr {
   // This attribute has no spellings as it is only ever created implicitly.
   let Spellings = [];

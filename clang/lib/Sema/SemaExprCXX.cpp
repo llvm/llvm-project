@@ -1260,7 +1260,7 @@ QualType Sema::getSafeCxxSelfClassType() {
   auto *RD = dyn_cast<CXXRecordDecl>(CurContext);
   if (!RD)
     return QualType();
-  return Context.getCanonicalTagType(RD);
+  return getSafeCxxSelfType(RD);
 }
 
 Sema::CXXThisScopeRAII::CXXThisScopeRAII(Sema &S,

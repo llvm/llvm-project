@@ -1114,6 +1114,30 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
       AllowSuffix = false;
       break;
     }
+    // Safe C++: 'impl' '<' type-id ',' interface-name '>' is a bool, unless
+    // it begins a nested-name-specifier.
+    if (isSafeCxxImplTemplateStart()) {
+      SourceLocation ImplLoc = Tok.getLocation();
+      TryAnnotateSafeCxxImplTemplateId();
+      if (Tok.isNot(tok::annot_template_id))
+        return ExprError();
+      if (NextToken().is(tok::coloncolon)) {
+        if (TryAnnotateTypeOrScopeToken())
+          return ExprError();
+        return ParseCastExpression(ParseKind, isAddressOfOperand,
+                                   CorrectionBehavior, isVectorLiteral,
+                                   NotPrimaryExpression);
+      }
+      CXXScopeSpec SS;
+      AnnotateTemplateIdTokenAsType(SS, ImplicitTypenameContext::No);
+      SourceLocation EndLoc = Tok.getAnnotationEndLoc();
+      TypeResult Impl = getTypeAnnotation(Tok);
+      ConsumeAnnotationToken();
+      if (Impl.isInvalid())
+        return ExprError();
+      Res = Actions.ActOnSafeCxxImplExpr(ImplLoc, Impl.get(), EndLoc);
+      break;
+    }
   ParseIdentifier: {    // primary-expression: identifier
                         // unqualified-id: identifier
                         // constant: enumeration-constant

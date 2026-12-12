@@ -3554,3 +3554,356 @@ Expr *Sema::BuildSafeCxxArrayElements(Expr *E) {
       getSafeCxxFieldType(Context, T, Field),
       E->isLValue() ? VK_LValue : VK_XValue, OK_Ordinary);
 }
+
+//===----------------------------------------------------------------------===//
+// Interfaces and impls
+//===----------------------------------------------------------------------===//
+
+ClassTemplateDecl *Sema::getSafeCxxImplTemplate() {
+  if (SafeCxxImplTemplate)
+    return SafeCxxImplTemplate;
+
+  TranslationUnitDecl *TU = Context.getTranslationUnitDecl();
+  IdentifierInfo *II = &Context.Idents.get(SafeCxxImplTemplateName);
+  for (NamedDecl *D : TU->lookup(II))
+    if (auto *TD = dyn_cast<ClassTemplateDecl>(D); isSafeCxxImplTemplate(TD))
+      return SafeCxxImplTemplate = TD;
+
+  // template <class Self, template <class> class Interface>
+  // struct __safecxx_impl;
+  auto *SelfParam = TemplateTypeParmDecl::Create(
+      Context, TU, SourceLocation(), SourceLocation(), /*D=*/0, /*P=*/0,
+      &Context.Idents.get("Self"), /*Typename=*/false,
+      /*ParameterPack=*/false);
+  SelfParam->setImplicit();
+  auto *InnerParam = TemplateTypeParmDecl::Create(
+      Context, TU, SourceLocation(), SourceLocation(), /*D=*/1, /*P=*/0,
+      /*Id=*/nullptr, /*Typename=*/false, /*ParameterPack=*/false);
+  InnerParam->setImplicit();
+  NamedDecl *InnerParamDecls[] = {InnerParam};
+  auto *InnerParams = TemplateParameterList::Create(
+      Context, SourceLocation(), SourceLocation(), InnerParamDecls,
+      SourceLocation(), /*RequiresClause=*/nullptr);
+  auto *InterfaceParam = TemplateTemplateParmDecl::Create(
+      Context, TU, SourceLocation(), /*D=*/0, /*P=*/1,
+      /*ParameterPack=*/false, &Context.Idents.get("Interface"),
+      TNK_Type_template, /*Typename=*/false, InnerParams);
+  InterfaceParam->setImplicit();
+  // Its context becomes the pattern record, where a declaration needs an
+  // access specifier.
+  InterfaceParam->setAccess(AS_public);
+  NamedDecl *ParamDecls[] = {SelfParam, InterfaceParam};
+  auto *Params = TemplateParameterList::Create(
+      Context, SourceLocation(), SourceLocation(), ParamDecls,
+      SourceLocation(), /*RequiresClause=*/nullptr);
+  auto *Pattern = CXXRecordDecl::Create(Context, TagTypeKind::Struct, TU,
+                                        SourceLocation(), SourceLocation(), II);
+  Pattern->setImplicit();
+  auto *TD = ClassTemplateDecl::Create(Context, TU, SourceLocation(),
+                                       DeclarationName(II), Params, Pattern);
+  TD->setImplicit();
+  Pattern->setDescribedClassTemplate(TD);
+  TU->addDecl(TD);
+  return SafeCxxImplTemplate = TD;
+}
+
+/// The type `impl<Self, Interface>`, or null on error.
+static QualType buildSafeCxxImplType(Sema &S, QualType Self,
+                                     TemplateDecl *Interface,
+                                     SourceLocation Loc) {
+  ASTContext &Context = S.Context;
+  TemplateArgumentListInfo Args(Loc, Loc);
+  Args.addArgument(TemplateArgumentLoc(
+      TemplateArgument(Self), Context.getTrivialTypeSourceInfo(Self, Loc)));
+  Args.addArgument(TemplateArgumentLoc(
+      Context, TemplateArgument(TemplateName(Interface)),
+      /*TemplateKWLoc=*/SourceLocation(), NestedNameSpecifierLoc(), Loc));
+  return S.CheckTemplateIdType(ElaboratedTypeKeyword::None,
+                               TemplateName(S.getSafeCxxImplTemplate()), Loc,
+                               Args, /*Scope=*/nullptr,
+                               /*ForNestedNameSpecifier=*/false);
+}
+
+QualType Sema::getSafeCxxSelfType(CXXRecordDecl *RD) {
+  if (isSafeCxxInterface(RD))
+    if (ClassTemplateDecl *TD = RD->getDescribedClassTemplate()) {
+      auto *Param =
+          cast<TemplateTypeParmDecl>(TD->getTemplateParameters()->getParam(0));
+      return Context.getTemplateTypeParmType(Param->getDepth(),
+                                             Param->getIndex(),
+                                             /*ParameterPack=*/false, Param);
+    }
+  if (isSafeCxxImplRecord(RD)) {
+    if (auto *PS = dyn_cast<ClassTemplatePartialSpecializationDecl>(RD)) {
+      if (const ASTTemplateArgumentListInfo *Written =
+              PS->getTemplateArgsAsWritten();
+          Written && Written->NumTemplateArgs == 2)
+        return Written->arguments()[0].getArgument().getAsType();
+    } else {
+      const TemplateArgumentList &Args =
+          cast<ClassTemplateSpecializationDecl>(RD)->getTemplateArgs();
+      if (Args.size() == 2 && Args[0].getKind() == TemplateArgument::Type)
+        return Args[0].getAsType();
+    }
+  }
+  return Context.getCanonicalTagType(RD);
+}
+
+NamedDecl *Sema::ActOnSafeCxxInterfaceSelfParameter(Scope *S,
+                                                    SourceLocation Loc,
+                                                    unsigned Depth) {
+  NamedDecl *Param = ActOnTypeParameter(
+      S, /*Typename=*/false, /*EllipsisLoc=*/SourceLocation(), Loc,
+      &Context.Idents.get("self_type"), Loc, Depth, /*Position=*/0,
+      /*EqualLoc=*/SourceLocation(), /*DefaultArg=*/nullptr,
+      /*HasTypeConstraint=*/false);
+  // Not marked implicit: an implicit type parameter is an invented one, which
+  // prints as 'auto'.
+  return Param;
+}
+
+Decl *Sema::ActOnSafeCxxAssociatedType(Scope *S, AccessSpecifier AS,
+                                       SourceLocation TypenameLoc,
+                                       IdentifierInfo *Name,
+                                       SourceLocation NameLoc) {
+  auto *RD = dyn_cast<CXXRecordDecl>(CurContext);
+  ClassTemplateDecl *Interface =
+      RD ? RD->getDescribedClassTemplate() : nullptr;
+  if (!Interface || !isSafeCxxInterface(RD))
+    return nullptr;
+
+  // using Name = typename impl<self_type, I>::Name;
+  QualType Impl = buildSafeCxxImplType(*this, getSafeCxxSelfType(RD),
+                                       Interface, NameLoc);
+  if (Impl.isNull())
+    return nullptr;
+  QualType T = Context.getDependentNameType(
+      ElaboratedTypeKeyword::Typename, NestedNameSpecifier(Impl.getTypePtr()),
+      Name);
+  auto *Alias = TypeAliasDecl::Create(Context, CurContext, TypenameLoc,
+                                      NameLoc, Name,
+                                      Context.getTrivialTypeSourceInfo(T,
+                                                                       NameLoc));
+  Alias->setAccess(AS);
+  Alias->addAttr(SafeCxxAssociatedTypeAttr::CreateImplicit(Context, NameLoc));
+
+  LookupResult Previous(*this, Name, NameLoc, LookupOrdinaryName,
+                        forRedeclarationInCurContext());
+  LookupName(Previous, S);
+  FilterLookupForScope(Previous, CurContext, S, /*ConsiderLinkage=*/false,
+                       /*AllowInlineNamespace=*/false);
+  if (!Previous.empty()) {
+    NamedDecl *Old = Previous.getRepresentativeDecl();
+    Diag(NameLoc, diag::err_redefinition) << Name;
+    Diag(Old->getLocation(), diag::note_previous_definition);
+    Alias->setInvalidDecl();
+  }
+  PushOnScopeChains(Alias, S);
+  return Alias;
+}
+
+TemplateName Sema::ActOnSafeCxxImplInterfaceName(Scope *S, CXXScopeSpec &SS,
+                                                 IdentifierInfo *Name,
+                                                 SourceLocation NameLoc) {
+  LookupResult R(*this, Name, NameLoc, LookupOrdinaryName);
+  LookupParsedName(R, S, &SS, /*ObjectType=*/QualType());
+  if (R.isAmbiguous())
+    return TemplateName();
+  if (R.empty()) {
+    Diag(NameLoc, diag::err_undeclared_var_use) << Name;
+    return TemplateName();
+  }
+  auto *TD = R.getAsSingle<ClassTemplateDecl>();
+  if (!TD || !isSafeCxxInterface(TD)) {
+    Diag(NameLoc, diag::err_safecxx_impl_not_interface) << Name;
+    return TemplateName();
+  }
+  return TemplateName(TD);
+}
+
+bool Sema::isSafeCxxContextualKeyword(Scope *S, IdentifierInfo *II,
+                                      SourceLocation Loc) {
+  if (!isSafeCxxSafetyOn(Loc))
+    return false;
+  LookupResult R(*this, II, Loc, LookupOrdinaryName);
+  R.suppressDiagnostics();
+  LookupName(R, S);
+  return R.empty();
+}
+
+void Sema::CheckSafeCxxInterfaceMembers(CXXRecordDecl *RD) {
+  if (RD->getNumBases())
+    Diag(RD->bases_begin()->getBeginLoc(), diag::err_safecxx_interface_base);
+  for (Decl *D : RD->decls()) {
+    if (D->isImplicit() || isa<AccessSpecDecl, StaticAssertDecl>(D))
+      continue;
+    if (isa<TypedefNameDecl>(D))
+      continue;
+    if (FunctionDecl *FD = D->getAsFunction();
+        FD && isa<CXXMethodDecl>(FD) &&
+        !isa<CXXConstructorDecl, CXXDestructorDecl, CXXConversionDecl>(FD))
+      continue;
+    Diag(D->getLocation(), diag::err_safecxx_interface_member);
+    D->setInvalidDecl();
+  }
+}
+
+/// Whether the impl method \p M has the signature of the interface method
+/// \p IM: the same parameter and return types. Exception specifications may
+/// differ (an impl method may be noexcept).
+static bool isSafeCxxSameSignature(ASTContext &Context, const CXXMethodDecl *M,
+                                   const CXXMethodDecl *IM) {
+  const auto *A = M->getType()->getAs<FunctionProtoType>();
+  const auto *B = IM->getType()->getAs<FunctionProtoType>();
+  if (!A || !B || A->getNumParams() != B->getNumParams() ||
+      A->isVariadic() != B->isVariadic() ||
+      M->isExplicitObjectMemberFunction() !=
+          IM->isExplicitObjectMemberFunction() ||
+      M->isStatic() != IM->isStatic())
+    return false;
+  if (!Context.hasSameType(A->getReturnType(), B->getReturnType()))
+    return false;
+  for (unsigned I = 0, N = A->getNumParams(); I != N; ++I)
+    if (!Context.hasSameType(A->getParamType(I), B->getParamType(I)))
+      return false;
+  return true;
+}
+
+void Sema::CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl) {
+  if (Impl->isInvalidDecl())
+    return;
+  const TemplateArgumentList &Args = Impl->getTemplateArgs();
+  if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
+      Args[1].getKind() != TemplateArgument::Template)
+    return;
+  QualType Self = Args[0].getAsType();
+  auto *Interface = dyn_cast_or_null<ClassTemplateDecl>(
+      Args[1].getAsTemplate().getAsTemplateDecl());
+  if (!Interface || !isSafeCxxInterface(Interface))
+    return;
+  CXXRecordDecl *Pattern = Interface->getTemplatedDecl()->getDefinition();
+  // An impl instantiated from a template impl is diagnosed at the template,
+  // under the instantiation's context notes.
+  SourceLocation Loc = Impl->getLocation();
+  if (Loc.isInvalid())
+    if (auto *Partial = dyn_cast<ClassTemplatePartialSpecializationDecl *>(
+            Impl->getSpecializedTemplateOrPartial()))
+      Loc = Partial->getLocation();
+  if (Loc.isInvalid())
+    Loc = Impl->getPointOfInstantiation();
+  if (!Pattern) {
+    Diag(Loc, diag::err_incomplete_type)
+        << Context.getCanonicalTagType(Interface->getTemplatedDecl());
+    return;
+  }
+
+  // Members are named 'I::name' and 'impl<X, I>::name' in diagnostics.
+  auto InterfaceMember = [&](const NamedDecl *M) {
+    return (Interface->getName() + "::" + M->getName()).str();
+  };
+  std::string ImplName;
+  {
+    llvm::raw_string_ostream OS(ImplName);
+    Impl->getNameForDiagnostic(OS, getPrintingPolicy(), /*Qualified=*/false);
+  }
+  auto ImplMember = [&](const NamedDecl *M) {
+    return ImplName + "::" + M->getNameAsString();
+  };
+
+  // Each associated type must be declared before the interface's member
+  // declarations, which name them, can be instantiated for Self.
+  bool Missing = false;
+  for (Decl *D : Pattern->decls()) {
+    auto *Alias = dyn_cast<TypedefNameDecl>(D);
+    if (!Alias || !Alias->hasAttr<SafeCxxAssociatedTypeAttr>())
+      continue;
+    if (llvm::any_of(Impl->lookup(Alias->getDeclName()),
+                     [](NamedDecl *ND) { return isa<TypeDecl>(ND); }))
+      continue;
+    Diag(Loc, diag::err_safecxx_impl_missing_associated_type) << InterfaceMember(Alias) << Impl;
+    Diag(Alias->getLocation(), diag::note_safecxx_interface_member_here)
+        << InterfaceMember(Alias);
+    Missing = true;
+  }
+  if (Missing)
+    return;
+
+  TemplateArgumentListInfo InterfaceArgs(Loc, Loc);
+  InterfaceArgs.addArgument(TemplateArgumentLoc(
+      TemplateArgument(Self), Context.getTrivialTypeSourceInfo(Self, Loc)));
+  QualType InterfaceType = CheckTemplateIdType(
+      ElaboratedTypeKeyword::None, TemplateName(Interface), Loc, InterfaceArgs,
+      /*Scope=*/nullptr, /*ForNestedNameSpecifier=*/false);
+  if (InterfaceType.isNull() ||
+      RequireCompleteType(Loc, InterfaceType, diag::err_incomplete_type))
+    return;
+  auto *InterfaceRD = InterfaceType->getAsCXXRecordDecl();
+
+  llvm::SmallPtrSet<const CXXMethodDecl *, 8> Implementing;
+  for (Decl *D : InterfaceRD->decls()) {
+    auto *IM = dyn_cast<CXXMethodDecl>(D);
+    if (!IM || IM->isImplicit() || isa<CXXConstructorDecl>(IM) ||
+        isa<CXXDestructorDecl>(IM))
+      continue;
+    CXXMethodDecl *Match = nullptr;
+    for (NamedDecl *ND : Impl->lookup(IM->getDeclName()))
+      if (auto *M = dyn_cast<CXXMethodDecl>(ND);
+          M && isSafeCxxSameSignature(Context, M, IM)) {
+        Match = M;
+        break;
+      }
+    const FunctionDecl *IMPattern = IM->getTemplateInstantiationPattern();
+    if (!IMPattern)
+      IMPattern = IM;
+    if (Match) {
+      Implementing.insert(Match);
+      if (!Match->hasAttr<OverrideAttr>()) {
+        Diag(Match->getLocation(), diag::err_safecxx_impl_missing_override)
+            << ImplMember(Match) << InterfaceMember(IM);
+        Diag(IMPattern->getLocation(),
+             diag::note_safecxx_interface_member_here)
+            << InterfaceMember(IM);
+      }
+      continue;
+    }
+    // A method the interface defines is a default for impls that don't.
+    if (IMPattern->isDefined() || IMPattern->hasSkippedBody() ||
+        IMPattern->isLateTemplateParsed() ||
+        IMPattern->doesThisDeclarationHaveABody())
+      continue;
+    Diag(Loc, diag::err_safecxx_impl_missing_method)
+        << InterfaceMember(IM) << Impl;
+    Diag(IMPattern->getLocation(), diag::note_safecxx_interface_member_here)
+        << InterfaceMember(IM);
+  }
+
+  for (Decl *D : Impl->decls()) {
+    auto *M = dyn_cast<CXXMethodDecl>(D);
+    if (!M || !M->hasAttr<OverrideAttr>() || Implementing.count(M))
+      continue;
+    Diag(M->getLocation(), diag::err_safecxx_impl_overrides_nothing)
+        << ImplMember(M) << Interface;
+    Diag(Interface->getLocation(), diag::note_safecxx_interface_declared_here)
+        << Interface;
+  }
+}
+
+bool Sema::isSafeCxxImplDefined(SourceLocation Loc, QualType T) {
+  const auto *RD = T->getAsCXXRecordDecl();
+  if (!RD || !isSafeCxxImplRecord(RD))
+    return false;
+  // Instantiates a partial specialization that matches, without diagnosing
+  // the primary template's missing definition.
+  return isCompleteType(Loc, T) && !RD->isInvalidDecl();
+}
+
+ExprResult Sema::ActOnSafeCxxImplExpr(SourceLocation Loc, ParsedType Impl,
+                                      SourceLocation EndLoc) {
+  TypeSourceInfo *TSI = nullptr;
+  QualType T = GetTypeFromParser(Impl, &TSI);
+  if (T.isNull())
+    return ExprError();
+  if (!TSI)
+    TSI = Context.getTrivialTypeSourceInfo(T, Loc);
+  return BuildTypeTrait(UTT_IsSafeCxxImpl, Loc, {TSI}, EndLoc);
+}

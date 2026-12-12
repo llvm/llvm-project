@@ -1847,7 +1847,9 @@ void TypePrinter::printTemplateId(const TemplateSpecializationType *T,
     return;
   }
   // FIXME: Null TD never exercised in test suite.
-  if (FullyQualify && TD) {
+  if (isSafeCxxImplTemplate(TD)) {
+    OS << "impl";
+  } else if (FullyQualify && TD) {
     if (!Policy.SuppressScope)
       TD->printNestedNameSpecifier(OS, Policy);
 

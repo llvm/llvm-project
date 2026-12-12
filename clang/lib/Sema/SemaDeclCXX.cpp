@@ -3321,6 +3321,11 @@ void Sema::CheckOverrideControl(NamedDecl *D) {
 
   CXXMethodDecl *MD = dyn_cast<CXXMethodDecl>(D);
 
+  // Safe C++: 'override' in an impl marks a method that implements one of
+  // the interface's; CheckSafeCxxImpl checks it.
+  if (MD && isSafeCxxImplRecord(MD->getParent()))
+    return;
+
   // We can't check dependent instance methods.
   if (MD && MD->isInstance() &&
       (MD->getParent()->hasAnyDependentBases() ||
@@ -7184,6 +7189,11 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
   CheckSafeCxxSpecialMembers(Record);
   if (Record->isChoice())
     CheckSafeCxxChoiceMembers(Record);
+  if (isSafeCxxInterface(Record) && Record->getDescribedClassTemplate())
+    CheckSafeCxxInterfaceMembers(Record);
+  if (auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(Record);
+      Spec && isSafeCxxImplRecord(Spec) && !Spec->isDependentContext())
+    CheckSafeCxxImpl(Spec);
 
   if (Record->isAbstract() && !Record->isInvalidDecl()) {
     AbstractUsageInfo Info(*this, Record);

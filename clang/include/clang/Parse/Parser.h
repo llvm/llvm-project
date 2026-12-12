@@ -2973,6 +2973,52 @@ private:
   /// Otherwise `match` is an ordinary identifier.
   bool isSafeCxxMatchKeyword();
 
+  /// Safe C++ contextual keywords for interfaces. Each is a keyword only
+  /// where safety is on, in the shape that begins its construct, and when
+  /// the name doesn't refer to a declaration.
+  IdentifierInfo *Ident_interface = nullptr;
+  IdentifierInfo *Ident_impl = nullptr;
+
+  /// Whether the tokens from the current one begin an interface definition,
+  /// 'interface' identifier '{' (or ':', to diagnose base classes).
+  bool isSafeCxxInterfaceDeclStart();
+
+  /// Whether the current token is the `impl` that begins an impl
+  /// declaration, 'impl' type-id ':' interface-name '{'.
+  bool isSafeCxxImplDeclStart();
+
+  /// Whether the current token is the `impl` of the template-id
+  /// `impl<T, I>`.
+  bool isSafeCxxImplTemplateStart();
+
+  /// Parse an interface definition, as a class template whose one parameter,
+  /// `self_type`, is implicit:
+  ///   interface-definition:
+  ///     'interface' identifier '{' interface-member* '}'
+  ///   interface-member:
+  ///     'typename' identifier ';'
+  ///     member-declaration
+  void ParseSafeCxxInterfaceSpecifier(DeclSpec &DS,
+                                      ParsedTemplateInfo &TemplateInfo,
+                                      AccessSpecifier AS, DeclSpecContext DSC,
+                                      ParsedAttributes &Attributes);
+
+  /// Parse an impl, the explicit specialization (or, after a template
+  /// header, the partial specialization) `impl<T, I>` of the implicit impl
+  /// template:
+  ///   impl-declaration:
+  ///     'impl' type-id ':' nested-name-specifier[opt] identifier
+  ///         '{' member-specification[opt] '}'
+  void ParseSafeCxxImplSpecifier(DeclSpec &DS,
+                                 ParsedTemplateInfo &TemplateInfo,
+                                 AccessSpecifier AS, DeclSpecContext DSC,
+                                 ParsedAttributes &Attributes);
+
+  /// If the current token begins the template-id `impl<T, I>`, replace its
+  /// tokens with an annot_template_id naming the implicit impl template and
+  /// return true.
+  bool TryAnnotateSafeCxxImplTemplateId();
+
   /// If the current '(' begins a Safe C++ tuple type where safety is on,
   ///   tuple-type:
   ///     '(' ')'

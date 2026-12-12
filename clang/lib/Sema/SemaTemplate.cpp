@@ -8688,6 +8688,12 @@ static bool CheckTemplateSpecializationScope(Sema &S,
       Specialized->getDeclContext()->getRedeclContext();
   DeclContext *DC = S.CurContext->getRedeclContext();
 
+  // Safe C++: an impl, a specialization of the implicit impl template, may
+  // be declared in any namespace.
+  if (auto *TD = dyn_cast<TemplateDecl>(Specialized);
+      TD && isSafeCxxImplTemplate(TD) && DC->isFileContext())
+    return false;
+
   // Make sure that this redeclaration (or definition) occurs in the same
   // scope or an enclosing namespace.
   if (!(DC->isFileContext() ? DC->Encloses(SpecializedContext)

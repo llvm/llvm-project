@@ -9092,9 +9092,74 @@ public:
   /// implicit member access naming its builtin array; otherwise null.
   Expr *BuildSafeCxxArrayElements(Expr *E);
 
+  /// Safe C++: the implicit class template
+  /// `template<class Self, template<class> class Interface> struct
+  /// __safecxx_impl`, declared but never defined, whose explicit and partial
+  /// specializations are the impls; created or found like the tuple
+  /// template.
+  ClassTemplateDecl *getSafeCxxImplTemplate();
+
+  /// Safe C++: the implicit template parameter `self_type` of the interface
+  /// whose declaration starts at \p Loc, at template depth \p Depth: the type
+  /// of an interface method's `self`, standing for the implementing type.
+  NamedDecl *ActOnSafeCxxInterfaceSelfParameter(Scope *S, SourceLocation Loc,
+                                                unsigned Depth);
+
+  /// Safe C++: set by the parser while it parses the head of an
+  /// `interface` declaration, so that ActOnTag marks the class it declares.
+  bool SafeCxxDeclaringInterface = false;
+
+  /// Safe C++: the associated type declaration `typename Name;` in the
+  /// interface being defined: an alias of `typename impl<self_type,
+  /// I>::Name`, which each impl defines.
+  Decl *ActOnSafeCxxAssociatedType(Scope *S, AccessSpecifier AS,
+                                   SourceLocation TypenameLoc,
+                                   IdentifierInfo *Name,
+                                   SourceLocation NameLoc);
+
+  /// Safe C++: the interface named by \p SS and \p Name in
+  /// `impl X : I`; diagnoses and returns null if it is not an interface.
+  TemplateName ActOnSafeCxxImplInterfaceName(Scope *S, CXXScopeSpec &SS,
+                                             IdentifierInfo *Name,
+                                             SourceLocation NameLoc);
+
+  /// Safe C++: whether the contextual keyword \p II at \p Loc (`impl` or
+  /// `interface`) can be a keyword there: safety is on and an ordinary
+  /// lookup of the name from \p S finds nothing.
+  bool isSafeCxxContextualKeyword(Scope *S, IdentifierInfo *II,
+                                  SourceLocation Loc);
+
+  /// Safe C++: checks the impl \p Impl, a non-dependent specialization of the
+  /// impl template that has just been defined or instantiated, against its
+  /// interface: every associated type is declared, every interface method
+  /// without a default is implemented, and the methods that implement one are
+  /// exactly those marked `override`.
+  void CheckSafeCxxImpl(ClassTemplateSpecializationDecl *Impl);
+
+  /// Safe C++: diagnoses the members of the interface pattern \p RD that an
+  /// interface cannot have: base classes, data members, and declarations
+  /// other than associated types and member functions.
+  void CheckSafeCxxInterfaceMembers(CXXRecordDecl *RD);
+
+  /// Safe C++: whether the impl type \p T, a specialization `impl<X, I>`, is
+  /// defined: explicitly, or by a partial specialization that can be
+  /// instantiated for it.
+  bool isSafeCxxImplDefined(SourceLocation Loc, QualType T);
+
+  /// Safe C++: `impl<X, I>` in an expression, the bool constant that says
+  /// whether X implements I; \p Impl is the parsed type `impl<X, I>`.
+  ExprResult ActOnSafeCxxImplExpr(SourceLocation Loc, ParsedType Impl,
+                                  SourceLocation EndLoc);
+
+  /// Safe C++: the type of `self` in a member function of the class being
+  /// defined, \p RD: `self_type` in an interface, the implementing type in
+  /// an impl, and the class itself otherwise.
+  QualType getSafeCxxSelfType(CXXRecordDecl *RD);
+
 private:
   ClassTemplateDecl *SafeCxxTupleTemplate = nullptr;
   ClassTemplateDecl *SafeCxxArrayTemplate = nullptr;
+  ClassTemplateDecl *SafeCxxImplTemplate = nullptr;
 
 public:
 

@@ -18376,6 +18376,13 @@ Sema::ActOnTag(Scope *S, unsigned TagSpec, TagUseKind TUK, SourceLocation KWLoc,
             AS, ModulePrivateLoc,
             /*FriendLoc*/ SourceLocation(), TemplateParameterLists.size() - 1,
             TemplateParameterLists.data(), isMemberSpecialization, SkipBody);
+        // Only the class an 'interface' head declares is the interface, not
+        // class templates declared in its body.
+        if (std::exchange(SafeCxxDeclaringInterface, false) &&
+            Result.isUsable())
+          if (auto *TD = dyn_cast<ClassTemplateDecl>(Result.get()))
+            TD->getTemplatedDecl()->addAttr(
+                SafeCxxInterfaceAttr::CreateImplicit(Context, KWLoc));
         return Result.get();
       } else {
         // The "template<>" header is extraneous.

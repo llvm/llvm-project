@@ -3712,6 +3712,26 @@ bool isSafeCxxArrayTemplate(const TemplateDecl *TD);
 /// Whether \p D is a specialization of the Safe C++ array template.
 bool isSafeCxxArrayRecord(const Decl *D);
 
+/// The name of the implicit class template behind Safe C++ impls.
+inline constexpr llvm::StringLiteral SafeCxxImplTemplateName =
+    "__safecxx_impl";
+
+/// Whether \p TD is the implicit class template
+/// `template<class Self, template<class> class Interface> struct
+/// __safecxx_impl`, printed `impl`. It has no definition: `impl X : I { ... }`
+/// declares an explicit specialization `impl<X, I>` and
+/// `template<class T> impl Box<T> : I { ... }` a partial specialization.
+bool isSafeCxxImplTemplate(const TemplateDecl *TD);
+
+/// Whether \p D is a specialization or partial specialization of the Safe C++
+/// impl template.
+bool isSafeCxxImplRecord(const Decl *D);
+
+/// Whether \p D is a Safe C++ interface: the implicit class template
+/// `template<class self_type> I` that `interface I { ... }` declares, its
+/// pattern, or one of its specializations.
+bool isSafeCxxInterface(const Decl *D);
+
 } // namespace clang
 
 #endif // LLVM_CLANG_AST_DECLTEMPLATE_H

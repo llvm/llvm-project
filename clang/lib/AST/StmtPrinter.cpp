@@ -2842,6 +2842,11 @@ void StmtPrinter::VisitUnresolvedMemberExpr(UnresolvedMemberExpr *Node) {
 }
 
 void StmtPrinter::VisitTypeTraitExpr(TypeTraitExpr *E) {
+  // Safe C++: 'impl<X, I>' as a bool is written as the type itself.
+  if (E->getTrait() == UTT_IsSafeCxxImpl && E->getNumArgs() == 1) {
+    E->getArg(0)->getType().print(OS, Policy);
+    return;
+  }
   OS << getTraitSpelling(E->getTrait()) << "(";
   for (unsigned I = 0, N = E->getNumArgs(); I != N; ++I) {
     if (I > 0)

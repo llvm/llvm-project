@@ -3830,6 +3830,33 @@ void Parser::ParseDeclarationSpecifiers(
       if (DS.hasTypeSpecifier())
         goto DoneWithDeclSpec;
 
+      // Safe C++: 'interface I { ... }' and 'impl X : I { ... }'.
+      if (Tok.is(tok::identifier) &&
+          DS.getParsedSpecifiers() == DeclSpec::PQ_None) {
+        if (isSafeCxxInterfaceDeclStart() || isSafeCxxImplDeclStart()) {
+          bool IsInterface = Tok.getIdentifierInfo() == Ident_interface;
+          ParsedAttributes Attributes(AttrFactory);
+          if (IsInterface)
+            ParseSafeCxxInterfaceSpecifier(DS, TemplateInfo, AS, DSContext,
+                                           Attributes);
+          else
+            ParseSafeCxxImplSpecifier(DS, TemplateInfo, AS, DSContext,
+                                      Attributes);
+          if (!Attributes.empty()) {
+            AttrsLastTime = true;
+            attrs.takeAllAppendingFrom(Attributes);
+          }
+          continue;
+        }
+      }
+      // Safe C++: the type impl<T, I>, possibly naming a member of it.
+      if (Tok.is(tok::identifier) && TryAnnotateSafeCxxImplTemplateId()) {
+        if (Tok.is(tok::annot_template_id) &&
+            TryAnnotateTypeOrScopeToken(AllowImplicitTypename))
+          goto DoneWithDeclSpec;
+        continue;
+      }
+
       // If the token is an identifier named "__declspec" and Microsoft
       // extensions are not enabled, it is likely that there will be cascading
       // parse errors if this really is a __declspec attribute. Attempt to

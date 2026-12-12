@@ -4310,6 +4310,24 @@ def err_safecxx_slice_pointer_cast : Error<
 def err_safecxx_unsafe_subscript_tag : Error<
   "unsafe subscript of class type %0 requires 'std2::no_runtime_check' to be "
   "defined">;
+def err_safecxx_impl_not_interface : Error<"%0 is not an interface">;
+def err_safecxx_interface_template : Error<
+  "interface templates are not supported yet">;
+def err_safecxx_interface_member : Error<
+  "an interface can only declare associated types and member functions">;
+def err_safecxx_interface_base : Error<
+  "an interface cannot have base classes">;
+def err_safecxx_impl_missing_associated_type : Error<
+  "%1 does not declare associated type '%0'">;
+def err_safecxx_impl_missing_method : Error<
+  "%1 does not implement '%0'">;
+def err_safecxx_impl_missing_override : Error<
+  "'%0' implements '%1' and must be marked 'override'">;
+def err_safecxx_impl_overrides_nothing : Error<
+  "'%0' is marked 'override' but does not implement a method of interface "
+  "%1">;
+def note_safecxx_interface_declared_here : Note<"interface %0 declared here">;
+def note_safecxx_interface_member_here : Note<"'%0' declared here">;
 def note_safecxx_rel_move : Note<
   "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
   "and destroys the original">;
