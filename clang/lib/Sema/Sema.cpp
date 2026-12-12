@@ -2022,8 +2022,12 @@ public:
   }
 
   void visitUsedDecl(SourceLocation Loc, Decl *D) {
-    if (isa<VarDecl>(D))
+    if (auto *VD = dyn_cast<VarDecl>(D)) {
+      // Functions that a constant variable refers to can be called through
+      // its value.
+      visitFunctionsInVar(VD, Loc);
       return;
+    }
     if (auto *FD = dyn_cast<FunctionDecl>(D))
       checkFunc(Loc, FD);
     else
@@ -2055,6 +2059,69 @@ public:
     }
   }
 
+  // Constant variables whose values are being visited, to stop cycles.
+  llvm::SmallPtrSet<const VarDecl *, 4> ConstantVarsInPath;
+
+  // Visit the functions that the value of a constant variable refers to.
+  void visitFunctionsInVar(const VarDecl *VD, SourceLocation Loc) {
+    const VarDecl *InitDecl = VD->getInitializingDeclaration();
+    if (!InitDecl || !InitDecl->isUsableInConstantExpressions(S.Context) ||
+        !ConstantVarsInPath.insert(InitDecl).second)
+      return;
+    if (const APValue *Value = InitDecl->evaluateValue())
+      visitFunctionsInValue(*Value, Loc);
+    ConstantVarsInPath.erase(InitDecl);
+  }
+
+  // A value computed at compile time can still refer to functions that are
+  // called at run time, for example through a function pointer.
+  void visitFunctionsInValue(const APValue &V, SourceLocation Loc) {
+    switch (V.getKind()) {
+    case APValue::LValue:
+      if (const auto *VD = V.getLValueBase().dyn_cast<const ValueDecl *>()) {
+        if (const auto *FD = dyn_cast<FunctionDecl>(VD))
+          asImpl().visitUsedDecl(Loc, const_cast<FunctionDecl *>(FD));
+        else if (const auto *Var = dyn_cast<VarDecl>(VD))
+          visitFunctionsInVar(Var, Loc);
+      }
+      break;
+    case APValue::MemberPointer:
+      if (const auto *FD =
+              dyn_cast_or_null<FunctionDecl>(V.getMemberPointerDecl()))
+        asImpl().visitUsedDecl(Loc, const_cast<FunctionDecl *>(FD));
+      break;
+    case APValue::Struct:
+      for (unsigned I = 0, N = V.getStructNumBases(); I != N; ++I)
+        visitFunctionsInValue(V.getStructBase(I), Loc);
+      for (unsigned I = 0, N = V.getStructNumFields(); I != N; ++I)
+        visitFunctionsInValue(V.getStructField(I), Loc);
+      break;
+    case APValue::Union:
+      visitFunctionsInValue(V.getUnionValue(), Loc);
+      break;
+    case APValue::Array:
+      for (unsigned I = 0, N = V.getArrayInitializedElts(); I != N; ++I)
+        visitFunctionsInValue(V.getArrayInitializedElt(I), Loc);
+      if (V.hasArrayFiller())
+        visitFunctionsInValue(V.getArrayFiller(), Loc);
+      break;
+    default:
+      break;
+    }
+  }
+
+  // Skip constant expressions evaluated at compile time, except for the
+  // functions their values refer to.
+  void VisitConstantExpr(ConstantExpr *E) {
+    if (E->getResultStorageKind() != ConstantResultStorageKind::None ||
+        E->isImmediateInvocation()) {
+      if (E->hasAPValueResult())
+        visitFunctionsInValue(E->getAPValueResult(), E->getBeginLoc());
+      return;
+    }
+    Inherited::VisitConstantExpr(E);
+  }
+
   void VisitDeclStmt(DeclStmt *DS) {
     // Visit dtors called by variables that need destruction
     for (auto *D : DS->decls())
@@ -2069,7 +2136,22 @@ public:
               asImpl().visitUsedDecl(Dtor->getLocation(), Dtor);
         }
 
-    Inherited::VisitDeclStmt(DS);
+    // Skip initializers evaluated at compile time. The functions their values
+    // refer to are visited where the variable is used. Other children, such as
+    // array bounds, are still visited.
+    llvm::SmallPtrSet<const Stmt *, 4> SkippedInits;
+    for (auto *D : DS->decls())
+      if (auto *VD = dyn_cast<VarDecl>(D);
+          VD && VD->isUsableInConstantExpressions(S.Context))
+        if (Expr *Init = VD->getInit())
+          SkippedInits.insert(Init);
+    if (SkippedInits.empty()) {
+      Inherited::VisitDeclStmt(DS);
+      return;
+    }
+    for (Stmt *Child : DS->children())
+      if (Child && !SkippedInits.contains(Child))
+        this->Visit(Child);
   }
   void checkVar(VarDecl *VD) {
     assert(VD->isFileVarDecl() &&
@@ -2286,6 +2368,10 @@ Sema::SemaDiagnosticBuilder::~SemaDiagnosticBuilder() {
 Sema::SemaDiagnosticBuilder
 Sema::targetDiag(SourceLocation Loc, unsigned DiagID, const FunctionDecl *FD) {
   FD = FD ? FD : getCurFunctionDecl();
+  // Code that is never emitted is not diagnosed for the device.
+  if (LangOpts.isTargetDevice() && isNonEmittedContext())
+    return SemaDiagnosticBuilder(SemaDiagnosticBuilder::K_Nop, Loc, DiagID, FD,
+                                 *this);
   // OpenMPSimd is set only for -fopenmp-simd without -fopenmp. It has no device
   // compilation and ignores 'declare target', so there is nothing to defer for.
   if (LangOpts.OpenMP && !LangOpts.OpenMPSimd)
@@ -2301,6 +2387,20 @@ Sema::targetDiag(SourceLocation Loc, unsigned DiagID, const FunctionDecl *FD) {
 
   return SemaDiagnosticBuilder(SemaDiagnosticBuilder::K_Immediate, Loc, DiagID,
                                FD, *this);
+}
+
+bool Sema::isConstantInitializerContext() const {
+  const ExpressionEvaluationContextRecord &Ctx = currentEvaluationContext();
+  if (Ctx.ExprContext != ExpressionEvaluationContextRecord::EK_VariableInit)
+    return false;
+  const auto *VD = dyn_cast_or_null<VarDecl>(Ctx.ManglingContextDecl);
+  return VD && (VD->isConstexpr() || VD->hasAttr<ConstInitAttr>());
+}
+
+bool Sema::isNonEmittedContext() const {
+  const ExpressionEvaluationContextRecord &Ctx = currentEvaluationContext();
+  return Ctx.isUnevaluated() || isConstantEvaluatedContext() ||
+         Ctx.isDiscardedStatementContext() || isConstantInitializerContext();
 }
 
 void Sema::checkTypeSupport(QualType Ty, SourceLocation Loc, ValueDecl *D) {

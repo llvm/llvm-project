@@ -2770,6 +2770,14 @@ public:
            isConstantEvaluatedOverride;
   }
 
+  /// Determines whether this is the initializer of a constexpr or constinit
+  /// variable.
+  bool isConstantInitializerContext() const;
+
+  /// Determines whether code in the current context is never emitted because
+  /// it is unevaluated, constant-evaluated, or discarded.
+  bool isNonEmittedContext() const;
+
   SourceLocation getLocationOfStringLiteralByte(const StringLiteral *SL,
                                                 unsigned ByteNo) const;
 
