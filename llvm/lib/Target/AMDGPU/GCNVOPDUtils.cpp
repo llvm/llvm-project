@@ -145,8 +145,6 @@ static bool isVOPD3F64OPYSrcHazard(const SIInstrInfo &TII,
   if (TII.getOpSize(MIX, VDstIdx) != 8)
     return false;
 
-  unsigned Granule =
-      AMDGPU::getVGPRAllocGranule(ST.getTargetID().getGPUKind(), ST.isWave32());
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
   unsigned NumVGPRs = TRI->getNumUsedPhysRegs(
       MF.getRegInfo(), AMDGPU::VGPR_32RegClass, /*IncludeCalls=*/false);
@@ -157,8 +155,7 @@ static bool isVOPD3F64OPYSrcHazard(const SIInstrInfo &TII,
     if (!Src || !Src->isReg() ||
         !AMDGPU::VGPR_32RegClass.contains(Src->getReg()))
       continue;
-    unsigned Idx = TRI->getHWRegIndex(Src->getReg());
-    if ((Idx + 1) % Granule == 0 && Idx + 1 >= NumVGPRs)
+    if (TRI->mayBeLastAllocatedVGPR(Src->getReg(), NumVGPRs))
       return true;
   }
   return false;
