@@ -671,9 +671,9 @@ VPBlockUtils::cloneFrom(VPBlockBase *Entry) {
 #if !defined(NDEBUG)
   // Verify that the order of predecessors and successors matches in the cloned
   // version.
-  for (const auto &[OldBB, NewBB] :
-       zip(vp_depth_first_shallow(Entry),
-           vp_depth_first_shallow(Old2NewVPBlocks[Entry]))) {
+  auto OldIter = vp_depth_first_shallow(Entry);
+  auto NewIter = vp_depth_first_shallow(Old2NewVPBlocks[Entry]);
+  for (const auto &[OldBB, NewBB] : zip(OldIter, NewIter)) {
     for (const auto &[OldPred, NewPred] :
          zip(OldBB->getPredecessors(), NewBB->getPredecessors()))
       assert(NewPred == Old2NewVPBlocks[OldPred] && "Different predecessors");
@@ -1075,6 +1075,20 @@ bool VPlan::isOuterLoop() const {
   return any_of(VPBlockUtils::blocksOnly<const VPRegionBlock>(
                     vp_depth_first_shallow(LoopRegion->getEntry())),
                 [](const VPRegionBlock *R) { return !R->isReplicator(); });
+}
+
+ElementCount VPlan::getEffectiveVF(ElementCount VF) const {
+  assert(hasVF(VF) && "VF not in plan");
+  assert(!UF.isMaterialized() && "must be called before unrolling");
+  VPInstruction *CanIVInc =
+      vputils::findCanonicalIVIncrement(const_cast<VPlan &>(*this));
+  assert(CanIVInc && "expected a canonical IV increment");
+  VPValue *Step = CanIVInc->getOperand(1);
+  // Transformations may reduce the number of iterations processed by the loop
+  // region to a single or vscale iterations, independent of VF.
+  if (Step == &UF || match(Step, m_c_Mul(m_VScale(), m_Specific(&UF))))
+    return ElementCount::get(1, VF.isScalable());
+  return VF;
 }
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)

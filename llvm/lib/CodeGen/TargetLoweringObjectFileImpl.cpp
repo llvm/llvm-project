@@ -2976,7 +2976,8 @@ MCSection *TargetLoweringObjectFileGOFF::SelectSectionForGlobal(
   if (Kind.isBSS() || Kind.isData() || Kind.isReadOnlyWithRel() ||
       (Kind.isReadOnly() && !GO->hasLocalLinkage())) {
     GOFF::ESDBindingScope PRBindingScope =
-        GO->hasExternalLinkage()
+        (GO->hasExternalLinkage() || GO->hasWeakLinkage() ||
+         GO->hasLinkOnceLinkage())
             ? (GO->hasDefaultVisibility() ? GOFF::ESD_BSC_ImportExport
                                           : GOFF::ESD_BSC_Library)
             : GOFF::ESD_BSC_Section;

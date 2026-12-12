@@ -35,6 +35,7 @@ add_libc_test(
   SRCS
     memmem_test.cpp
   DEPENDS
+    libc.hdr.types.size_t
     libc.src.string.memmem
 )
 

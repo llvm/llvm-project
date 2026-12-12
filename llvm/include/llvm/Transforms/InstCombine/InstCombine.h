@@ -48,7 +48,6 @@ struct InstCombineOptions {
 
 class InstCombinePass : public OptionalPassInfoMixin<InstCombinePass> {
 private:
-  InstructionWorklist Worklist;
   InstCombineOptions Options;
   static char ID;
 
@@ -66,8 +65,6 @@ public:
 /// This is a basic whole-function wrapper around the instcombine utility. It
 /// will try to combine all instructions in the function.
 class LLVM_ABI InstructionCombiningPass : public FunctionPass {
-  InstructionWorklist Worklist;
-
 public:
   static char ID; // Pass identification, replacement for typeid
 

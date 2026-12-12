@@ -343,7 +343,9 @@ without using static initializers, do this manually:
 - Export an `int __llvm_profile_runtime` symbol from each instrumented shared
   library and executable. When the linker finds a definition of this symbol, it
   knows to skip loading the object which contains the profiling runtime's
-  static initializer.
+  static initializer. If adding such exports is difficult in your build system,
+  an alternative is to compile all instrumented code with
+  `-mllvm -instrprof-runtime-hook=false`.
 - Include `<profile/instr_prof_interface.h>` to declare the profiling runtime
   APIs. (If including compiler interface headers is challenging in your build
   environment, all of the functions below can instead be forward-declared
