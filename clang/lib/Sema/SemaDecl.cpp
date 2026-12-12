@@ -14808,6 +14808,26 @@ void Sema::ActOnUninitializedDecl(Decl *RealDecl) {
       }
     }
 
+    // Provide a specific diagnostic for uninitialized variable definitions
+    // with incomplete array type, unless it is a global unbounded HLSL resource
+    // array.
+    if (!Var->isInvalidDecl() && Type->isIncompleteArrayType() &&
+        getLangOpts().HLSL &&
+        !(Var->getDeclContext()->isFileContext() &&
+          Type->isHLSLResourceRecordArray())) {
+      if (Var->isConstexpr())
+        Diag(Var->getLocation(), diag::err_constexpr_var_requires_const_init)
+            << Var;
+      else if (Var->isStaticDataMember())
+        Diag(Var->getLocation(), diag::err_hlsl_incomplete_array)
+            << /*struct/class member*/ 0;
+      else
+        Diag(Var->getLocation(),
+             diag::err_typecheck_incomplete_array_needs_initializer);
+      Var->setInvalidDecl();
+      return;
+    }
+
     // HLSL variable with the `vk::constant_id` attribute must be initialized.
     if (!Var->isInvalidDecl() && Var->hasAttr<HLSLVkConstantIdAttr>()) {
       Diag(Var->getLocation(), diag::err_specialization_const);
@@ -14927,7 +14947,7 @@ void Sema::ActOnUninitializedDecl(Decl *RealDecl) {
     // with incomplete array type, unless it is a global unbounded HLSL resource
     // array.
     if (Type->isIncompleteArrayType() &&
-        !(getLangOpts().HLSL && Var->hasGlobalStorage() &&
+        !(getLangOpts().HLSL && Var->getDeclContext()->isFileContext() &&
           Type->isHLSLResourceRecordArray())) {
       if (Var->isConstexpr())
         Diag(Var->getLocation(), diag::err_constexpr_var_requires_const_init)
@@ -16055,18 +16075,11 @@ Decl *Sema::ActOnParamDeclarator(Scope *S, Declarator &D,
     }
   }
 
-  // Incomplete resource arrays are not allowed as function parameters in HLSL
+  // Incomplete arrays are not allowed as function parameters in HLSL
   if (getLangOpts().HLSL && parmDeclType->isIncompleteArrayType()) {
-    QualType EltTy = Context.getBaseElementType(parmDeclType);
-    // `isCompleteType` forces completion of the element type so the resource
-    // check is valid.
-    if (!EltTy->isDependentType() &&
-        isCompleteType(D.getIdentifierLoc(), EltTy) &&
-        parmDeclType->isHLSLResourceRecordArray()) {
-      Diag(D.getIdentifierLoc(),
-           diag::err_hlsl_incomplete_resource_array_in_function_param);
-      D.setInvalidType(true);
-    }
+    Diag(D.getIdentifierLoc(), diag::err_hlsl_incomplete_array)
+        << /* function parameter */ 1;
+    D.setInvalidType(true);
   }
 
   // Temporarily put parameter variables in the translation unit, not
@@ -20331,6 +20344,14 @@ void Sema::ActOnFields(Scope *S, SourceLocation RecLoc, Decl *EnclosingDecl,
     } else if (FDTy->isIncompleteArrayType() &&
                (Record || isa<ObjCContainerDecl>(EnclosingDecl))) {
       if (Record) {
+        // HLSL doesn't allow incomplete array type
+        if (getLangOpts().HLSL) {
+          Diag(FD->getLocation(), diag::err_hlsl_incomplete_array)
+              << /* struct/class member*/ 0;
+          FD->setInvalidDecl();
+          EnclosingDecl->setInvalidDecl();
+          continue;
+        }
         // Flexible array member.
         // Microsoft and g++ is more permissive regarding flexible array.
         // It will accept flexible array in union and also

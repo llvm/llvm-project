@@ -4,6 +4,7 @@
 // Baseline: struct with direct incomplete array
 //===----------------------------------------------------------------------===//
 struct S {
+// expected-error@+1{{struct/class member requires an array type with an explicit size}}
   int a[];
 };
 
@@ -33,6 +34,7 @@ export void fn_multi_arrays() {
 // Struct containing multidimensional incomplete arrays
 //===----------------------------------------------------------------------===//
 struct S2 {
+// expected-error@+1{{struct/class member requires an array type with an explicit size}}
   int m[][4];
 };
 
@@ -45,6 +47,7 @@ export void fn_struct_multi() {
 // Nested structs with incomplete arrays
 //===----------------------------------------------------------------------===//
 struct Inner {
+// expected-error@+1{{struct/class member requires an array type with an explicit size}}
   int x[];
 };
 
@@ -61,16 +64,16 @@ export void fn_nested_struct() {
 // Base-class inheritance containing incomplete arrays
 //===----------------------------------------------------------------------===//
 struct Base {
+// expected-error@+1{{struct/class member requires an array type with an explicit size}}
   int b[];
 };
 
-// expected-error@+1{{base class 'Base' has a flexible array member}}
 struct Derived : Base {
   int d;
 };
 
 export void fn_derived() {
-  // expected-error@+1{{too few initializers in list for type 'Derived' (expected 1 but found 0)}}
+  // expected-error@+1{{too few initializers in list for type 'Derived' (expected 2 but found 0)}}
   Derived d = {};
 }
 
@@ -78,10 +81,10 @@ export void fn_derived() {
 // Deep inheritance chain with incomplete array in base
 //===----------------------------------------------------------------------===//
 struct Base2 {
+// expected-error@+1{{struct/class member requires an array type with an explicit size}}
   int x[];
 };
 
-// expected-error@+1{{base class 'Base2' has a flexible array member}}
 struct Mid : Base2 {
   int y;
 };
@@ -91,6 +94,6 @@ struct Final : Mid {
 };
 
 export void fn_deep_inheritance() {
-  // expected-error@+1{{too few initializers in list for type 'Final' (expected 2 but found 0)}}
+  // expected-error@+1{{too few initializers in list for type 'Final' (expected 3 but found 0)}}
   Final f = {};
 }
