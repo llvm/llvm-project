@@ -552,3 +552,62 @@ TEST(MatrixTest, eliminateColumnUsingRow) {
   neg.eliminateColumnUsingRow(0, getDynamicAPIntVec({-1, 1}), 0);
   checkMatEqual(neg, makeIntMatrix(1, 2, {{0, 1}}));
 }
+
+TEST(MatrixTest, rowReduce) {
+  // Forward column order with a linearly dependent row and GCD normalization.
+  {
+    IntMatrix mat = makeIntMatrix(3, 3, {{2, 4, 2}, {1, 3, 5}, {3, 7, 7}});
+    SmallVector<unsigned, 8> pivotCols = mat.rowReduce({0, 1});
+    EXPECT_THAT(pivotCols, testing::ElementsAre(0u, 1u));
+    checkMatEqual(mat,
+                  makeIntMatrix(3, 3, {{1, 0, -7}, {0, -1, -4}, {0, 0, 0}}));
+  }
+
+  // Reverse column order pivots on later columns first.
+  {
+    IntMatrix mat = makeIntMatrix(2, 3, {{1, 1, 3}, {2, 1, 5}});
+    SmallVector<unsigned, 8> pivotCols = mat.rowReduce({1, 0});
+    EXPECT_THAT(pivotCols, testing::ElementsAre(1u, 0u));
+    checkMatEqual(mat, makeIntMatrix(2, 3, {{0, 1, 1}, {1, 0, 2}}));
+  }
+
+  // Two-phase reduction: eliminate an uninvolved column (col 2), drop its
+  // pivot row, then reduce on the remaining variable columns (cols 1, 0).
+  {
+    IntMatrix mat =
+        makeIntMatrix(3, 4, {{-1, 0, 1, 0}, {0, -1, 1, 0}, {-2, 1, 0, 1}});
+    SmallVector<unsigned, 8> uninvolvedPivots = mat.rowReduce({2});
+    EXPECT_THAT(uninvolvedPivots, testing::ElementsAre(2u));
+    mat.removeRows(0, uninvolvedPivots.size());
+    SmallVector<unsigned, 8> involvedPivots = mat.rowReduce({1, 0});
+    EXPECT_THAT(involvedPivots, testing::ElementsAre(1u, 0u));
+    checkMatEqual(mat, makeIntMatrix(2, 4, {{0, -1, 0, 1}, {-1, 0, 0, 1}}));
+  }
+
+  // Inconsistent system leaves a trailing row with zero variable columns and
+  // a non-zero trailing column, preferring the smallest-magnitude pivot row.
+  {
+    IntMatrix mat = makeIntMatrix(2, 3, {{2, 4, 6}, {1, 2, 5}});
+    SmallVector<unsigned, 8> pivotCols = mat.rowReduce({0, 1});
+    EXPECT_THAT(pivotCols, testing::ElementsAre(0u));
+    checkMatEqual(mat, makeIntMatrix(2, 3, {{1, 2, 5}, {0, 0, -1}}));
+  }
+
+  // Prefers the row with smallest non-zero absolute value in the pivot column.
+  {
+    IntMatrix mat = makeIntMatrix(2, 3, {{6, 1, 5}, {2, 1, 3}});
+    SmallVector<unsigned, 8> pivotCols = mat.rowReduce({0});
+    EXPECT_THAT(pivotCols, testing::ElementsAre(0u));
+    checkMatEqual(mat, makeIntMatrix(2, 3, {{2, 1, 3}, {0, -1, -2}}));
+  }
+
+  // Empty matrix and empty column list.
+  {
+    IntMatrix empty(0, 3);
+    EXPECT_TRUE(empty.rowReduce({0, 1}).empty());
+
+    IntMatrix mat = makeIntMatrix(1, 2, {{2, 4}});
+    EXPECT_TRUE(mat.rowReduce({}).empty());
+    checkMatEqual(mat, makeIntMatrix(1, 2, {{2, 4}}));
+  }
+}

@@ -308,6 +308,19 @@ public:
   void eliminateColumnUsingRow(unsigned col, ArrayRef<DynamicAPInt> pivot,
                                unsigned targetRow);
 
+  /// Perform Gauss-Jordan row reduction in place with respect to the columns
+  /// in `cols`, processed in order. For each column in `cols`, if there is an
+  /// unpivoted row with a non-zero entry in that column, it is swapped into the
+  /// next pivot row position, normalized by GCD, and used to eliminate that
+  /// column from every other row in the matrix (normalizing each modified row
+  /// by GCD).
+  ///
+  /// Returns the pivot columns corresponding to rows `[0, result.size())`.
+  /// Afterwards, each pivot row `i` has a non-zero entry at `result[i]`, every
+  /// other row has zero at `result[i]`, and every remaining row
+  /// `[result.size(), getNumRows())` has zero in every column of `cols`.
+  SmallVector<unsigned, 8> rowReduce(ArrayRef<unsigned> cols);
+
   // Compute the determinant of the matrix (cubic time).
   // Stores the integer inverse of the matrix in the pointer
   // passed (if any). The pointer is unchanged if the inverse
