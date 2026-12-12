@@ -40,6 +40,9 @@
 #ifndef MODULES_KEYWORD
 #define MODULES_KEYWORD(X) KEYWORD(X,KEYMODULES)
 #endif
+#ifndef CONSTEXPR_BUILTIN_KEYWORD
+#define CONSTEXPR_BUILTIN_KEYWORD(X,Y) KEYWORD(X,Y)
+#endif
 #ifndef TYPE_TRAIT
 #define TYPE_TRAIT(N,I,K) KEYWORD(I,K)
 #endif
@@ -460,15 +463,18 @@ KEYWORD(_Decimal64                  , KEYALL)
 KEYWORD(_Decimal128                 , KEYALL)
 KEYWORD(__null                      , KEYCXX)
 KEYWORD(__attribute                 , KEYALL)
-KEYWORD(__builtin_choose_expr       , KEYALL)
-KEYWORD(__builtin_offsetof          , KEYALL)
-KEYWORD(__builtin_FILE              , KEYALL)
-KEYWORD(__builtin_FILE_NAME         , KEYALL)
-KEYWORD(__builtin_FUNCTION          , KEYALL)
-KEYWORD(__builtin_FUNCSIG           , KEYMS)
-KEYWORD(__builtin_LINE              , KEYALL)
-KEYWORD(__builtin_COLUMN            , KEYALL)
-KEYWORD(__builtin_source_location   , KEYCXX)
+// Builtins implemented as keywords that can be used in constant expressions.
+// __has_constexpr_builtin will use this macro to check these keywords are
+// constexpr builtins.
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_choose_expr    , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_offsetof       , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_FILE           , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_FILE_NAME      , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_FUNCTION       , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_FUNCSIG        , KEYMS)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_LINE           , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_COLUMN         , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_source_location, KEYCXX)
 
 KEYWORD(__builtin_va_arg            , KEYALL)
 KEYWORD(__extension__               , KEYALL)
@@ -681,9 +687,9 @@ ALIAS("_pascal"      , __pascal   , KEYBORLAND)
 KEYWORD(__builtin_convertvector          , KEYALL)
 ALIAS("__char16_t"   , char16_t          , KEYCXX)
 ALIAS("__char32_t"   , char32_t          , KEYCXX)
-KEYWORD(__builtin_bit_cast               , KEYALL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_bit_cast, KEYALL)
 KEYWORD(__builtin_available              , KEYALL)
-KEYWORD(__builtin_sycl_unique_stable_name, KEYSYCL)
+CONSTEXPR_BUILTIN_KEYWORD(__builtin_sycl_unique_stable_name, KEYSYCL)
 
 // Keywords defined by Attr.td.
 // The "EMPTY ## X" is used to prevent early macro-expansion of the keyword.
@@ -937,6 +943,7 @@ ANNOTATION(embed)
 #undef TYPE_TRAIT_2
 #undef TYPE_TRAIT_1
 #undef TYPE_TRAIT
+#undef CONSTEXPR_BUILTIN_KEYWORD
 #undef MODULES_KEYWORD
 #undef CXX20_KEYWORD
 #undef CXX11_KEYWORD
