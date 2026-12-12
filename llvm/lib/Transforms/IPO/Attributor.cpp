@@ -1444,6 +1444,18 @@ bool Attributor::getAssumedSimplifiedValues(
     const IRPosition &InitialIRP, const AbstractAttribute *AA,
     SmallVectorImpl<AA::ValueAndContext> &Values, AA::ValueScope S,
     bool &UsedAssumedInformation, bool RecurseForSelectAndPHI) {
+  // Without simplification callbacks and AAPotentialValues, nothing can
+  // simplify the position, so only PHIs and selects need to be looked through.
+  if (SimplificationCallbacks.empty() && !isAllowed<AAPotentialValues>()) {
+    if (InitialIRP.getPositionKind() == IRPosition::IRP_RETURNED)
+      return false;
+    Value &V = InitialIRP.getAssociatedValue();
+    if (!RecurseForSelectAndPHI || !isa<PHINode, SelectInst>(V)) {
+      Values.push_back({V, InitialIRP.getCtxI()});
+      return true;
+    }
+  }
+
   SmallPtrSet<Value *, 8> Seen;
   SmallVector<IRPosition, 8> Worklist;
   Worklist.push_back(InitialIRP);
