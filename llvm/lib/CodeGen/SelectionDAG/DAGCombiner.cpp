@@ -158,6 +158,10 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     /// stores candidates.
     SmallPtrSet<SDNode *, 4> ChainsWithoutMergeableStores;
 
+    /// Remember nodes rebuilt by visitFREEZE so we can recheck them
+    /// before pushing freeze through the same subgraph again.
+    SmallPtrSet<SDNode *, 8> FreezeCandidates;
+
     /// When an instruction is simplified, add all users of the instruction to
     /// the work lists because they might get more simplified now.
     void AddUsersToWorklist(SDNode *N) {
@@ -246,6 +250,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
 
     /// Remove all instances of N from the worklist.
     void removeFromWorklist(SDNode *N) {
+      FreezeCandidates.erase(N);
       PruningList.remove(N);
       StoreRootCountMap.erase(N);
 
@@ -453,6 +458,7 @@ static const MDNode *getCommonMemCacheHint(const RangeT &Nodes) {
     SDValue visitTRUNCATE_USAT_U(SDNode *N);
     SDValue visitBITCAST(SDNode *N);
     SDValue visitFREEZE(SDNode *N);
+    bool isDefinedFreezeOperand(SDValue V);
     SDValue visitBUILD_PAIR(SDNode *N);
     SDValue visitFADD(SDNode *N);
     SDValue visitSTRICT_FADD(SDNode *N);
@@ -19004,10 +19010,94 @@ SDValue DAGCombiner::visitBUILD_PAIR(SDNode *N) {
   return CombineConsecutiveLoads(N, VT);
 }
 
+static bool isDefinedFreezeLeaf(SDValue V) {
+  if (V.getResNo() != 0 || V->hasPoisonGeneratingFlags())
+    return false;
+  switch (V.getOpcode()) {
+  case ISD::FREEZE:
+  case ISD::CopyFromReg:
+  case ISD::CONDCODE:
+  case ISD::VALUETYPE:
+  case ISD::FrameIndex:
+  case ISD::TargetFrameIndex:
+    return true;
+  default:
+    return isIntOrFPConstant(V);
+  }
+}
+
+// Return true if defined operands guarantee a fully defined result.
+static bool canProveFreezeOperand(SDValue V, SelectionDAG &DAG) {
+  if (V->getNumValues() != 1 || V->hasPoisonGeneratingFlags())
+    return false;
+  switch (V.getOpcode()) {
+  case ISD::ADD:
+  case ISD::SUB:
+  case ISD::MUL:
+  case ISD::AND:
+  case ISD::OR:
+  case ISD::XOR:
+  case ISD::SELECT:
+  case ISD::VSELECT:
+  case ISD::ZERO_EXTEND:
+  case ISD::SIGN_EXTEND:
+  case ISD::SIGN_EXTEND_INREG:
+  case ISD::TRUNCATE:
+  case ISD::BITCAST:
+  case ISD::BSWAP:
+  case ISD::CTPOP:
+  case ISD::BITREVERSE:
+  case ISD::ABS:
+  case ISD::SMIN:
+  case ISD::SMAX:
+  case ISD::UMIN:
+  case ISD::UMAX:
+  case ISD::FMUL:
+    return true;
+  case ISD::SETCC:
+    // A wide boolean may only have a defined low bit.
+    if (V.getScalarValueSizeInBits() != 1 &&
+        DAG.getTargetLoweringInfo().getBooleanContents(
+            V.getOperand(0).getValueType()) ==
+            TargetLowering::UndefinedBooleanContent)
+      return false;
+    [[fallthrough]];
+  case ISD::SELECT_CC:
+    return V.getOperand(0).getValueType().isInteger();
+  default:
+    return V.isTargetOpcode() &&
+           !DAG.canCreateUndefOrPoison(V, UndefPoisonKind::UndefOrPoison,
+                                       /*ConsiderFlags=*/true);
+  }
+}
+
+bool DAGCombiner::isDefinedFreezeOperand(SDValue V) {
+  if (DAG.isGuaranteedNotToBeUndefOrPoison(V, UndefPoisonKind::UndefOrPoison))
+    return true;
+  if (!FreezeCandidates.contains(V.getNode()))
+    return false;
+
+  // Operands and flags can change without a DAG update notification. Follow
+  // the current operands and expand each shared node at most once per query.
+  SmallVector<SDValue, 16> Pending{V};
+  SmallPtrSet<SDNode *, 16> Seen;
+  while (!Pending.empty()) {
+    SDValue Op = Pending.pop_back_val();
+    if (isDefinedFreezeLeaf(Op) || !Seen.insert(Op.getNode()).second)
+      continue;
+    if (!canProveFreezeOperand(Op, DAG)) {
+      FreezeCandidates.erase(V.getNode());
+      return false;
+    }
+    append_range(Pending, Op->ops());
+  }
+  return true;
+}
+
 SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   SDValue N0 = N->getOperand(0);
 
-  if (DAG.isGuaranteedNotToBeUndefOrPoison(N0, UndefPoisonKind::UndefOrPoison))
+  if (isDefinedFreezeOperand(N0))
     return N0;
 
   // If we have frozen and unfrozen users of N0, update so everything uses N.
@@ -19081,8 +19171,7 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   SmallSet<SDValue, 8> MaybePoisonOperands;
   SmallVector<unsigned, 8> MaybePoisonOperandNumbers;
   for (auto [OpNo, Op] : enumerate(N0->ops())) {
-    if (DAG.isGuaranteedNotToBeUndefOrPoison(Op,
-                                             UndefPoisonKind::UndefOrPoison))
+    if (isDefinedFreezeOperand(Op))
       continue;
     bool HadMaybePoisonOperands = !MaybePoisonOperands.empty();
     bool IsNewMaybePoisonOperand = MaybePoisonOperands.insert(Op).second;
@@ -19150,9 +19239,12 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   SDLoc DL(N0);
 
   // Special case handling for ShuffleVectorSDNode nodes.
-  if (auto *SVN = dyn_cast<ShuffleVectorSDNode>(N0))
-    return DAG.getVectorShuffle(N0.getValueType(), DL, Ops[0], Ops[1],
-                                SVN->getMask());
+  if (auto *SVN = dyn_cast<ShuffleVectorSDNode>(N0)) {
+    SDValue Result = DAG.getVectorShuffle(N0.getValueType(), DL, Ops[0], Ops[1],
+                                          SVN->getMask());
+    FreezeCandidates.insert(Result.getNode());
+    return Result;
+  }
 
   // NOTE: this strips poison generating flags.
   // Folding freeze(op(x, ...)) -> op(freeze(x), ...) does not require nnan,
@@ -19165,7 +19257,10 @@ SDValue DAGCombiner::visitFREEZE(SDNode *N) {
   SafeFlags.setAllowReassociation(SrcFlags.hasAllowReassociation());
   SafeFlags.setApproximateFuncs(SrcFlags.hasApproximateFuncs());
   SafeFlags.setAllowReciprocal(SrcFlags.hasAllowReciprocal());
-  return DAG.getNode(N0.getOpcode(), DL, N0->getVTList(), Ops, SafeFlags);
+  SDValue Result =
+      DAG.getNode(N0.getOpcode(), DL, N0->getVTList(), Ops, SafeFlags);
+  FreezeCandidates.insert(Result.getNode());
+  return Result;
 }
 
 // Returns true if floating point contraction is allowed on the FMUL-SDValue
