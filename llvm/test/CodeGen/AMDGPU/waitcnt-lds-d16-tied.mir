@@ -1,0 +1,261 @@
+# RUN: llc -mtriple=amdgpu11.00 -verify-machineinstrs -run-pass=si-insert-waitcnts %s -o - | FileCheck %s --check-prefixes=GCN,GFX11
+# RUN: llc -mtriple=amdgpu12.01 -verify-machineinstrs -run-pass=si-insert-waitcnts %s -o - | FileCheck %s --check-prefixes=GCN,GFX12
+# RUN: llc -mtriple=amdgpu12.01 -mattr=-real-true16 -verify-machineinstrs -run-pass=si-insert-waitcnts %s -o - | FileCheck %s --check-prefixes=GCN,GFX12
+
+# These instructions preserve the other half without reading it at issue.
+# The whole-register consumer needs the later half. Reusing the loaded
+# register as an address and reloading the same half still require a wait.
+
+# GCN-LABEL: name: low_high
+# GCN: DS_READ_U16_D16 $vgpr2
+# GCN-NEXT: $vgpr0 = DS_READ_U16_D16_HI $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr1 = V_MOV_B32_e32 $vgpr0
+---
+name: low_high
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2
+    $vgpr0 = DS_READ_U16_D16 $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0 = DS_READ_U16_D16_HI $vgpr2, 32, 0, $vgpr0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: high_low
+# GCN: DS_READ_I8_D16_HI $vgpr2
+# GCN-NEXT: $vgpr0 = DS_READ_U8_D16 $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr1 = V_MOV_B32_e32 $vgpr0
+---
+name: high_low
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2
+    $vgpr0 = DS_READ_I8_D16_HI $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0 = DS_READ_U8_D16 $vgpr2, 32, 0, $vgpr0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: same_half
+# GCN: DS_READ_U16_D16 $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr0 = DS_READ_U16_D16 $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr1 = V_MOV_B32_e32 $vgpr0
+---
+name: same_half
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2
+    $vgpr0 = DS_READ_U16_D16 $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0 = DS_READ_U16_D16 $vgpr2, 32, 0, $vgpr0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: address
+# GCN: DS_READ_U8_D16_HI $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr0 = DS_READ_I8_D16 $vgpr0
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr1 = V_MOV_B32_e32 $vgpr0
+---
+name: address
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2
+    $vgpr0 = DS_READ_U8_D16_HI $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0 = DS_READ_I8_D16 $vgpr0, 32, 0, $vgpr0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# A GLOBAL write to the other half can clobber the entire register.
+# GCN-LABEL: name: ds_then_global
+# GCN: DS_READ_U16_D16 $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr0_hi16 = GLOBAL_LOAD_SHORT_D16_t16
+---
+name: ds_then_global
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2, $vgpr4_vgpr5
+    $vgpr0 = DS_READ_U16_D16 $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0_hi16 = GLOBAL_LOAD_SHORT_D16_t16 $vgpr4_vgpr5, 0, 0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# A FLAT write to the other half can clobber the entire register.
+# GCN-LABEL: name: ds_then_flat
+# GCN: DS_READ_U16_D16 $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: $vgpr0_hi16 = FLAT_LOAD_SHORT_D16_t16
+---
+name: ds_then_flat
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2, $vgpr4_vgpr5
+    $vgpr0 = DS_READ_U16_D16 $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0_hi16 = FLAT_LOAD_SHORT_D16_t16 $vgpr4_vgpr5, 0, 0, implicit $exec, implicit $flat_scr :: (load (s16))
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: store_hi
+# GCN: DS_READ_I8_D16_HI $vgpr2
+# GCN-NEXT: $vgpr0 = DS_READ_U8_D16 $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_1
+# GFX12-NEXT: S_WAIT_DSCNT 1
+# GCN-NEXT: DS_WRITE_B16_t16 $vgpr2, $vgpr0_hi16
+---
+name: store_hi
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2
+    $vgpr0 = DS_READ_I8_D16_HI $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0 = DS_READ_U8_D16 $vgpr2, 32, 0, $vgpr0, implicit $exec
+    DS_WRITE_B16_t16 $vgpr2, $vgpr0_hi16, 96, 0, implicit $exec
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: store_lo
+# GCN: DS_READ_I8_D16_HI $vgpr2
+# GCN-NEXT: $vgpr0 = DS_READ_U8_D16 $vgpr2
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_DSCNT 0
+# GCN-NEXT: DS_WRITE_B16_t16 $vgpr2, $vgpr0_lo16
+---
+name: store_lo
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2
+    $vgpr0 = DS_READ_I8_D16_HI $vgpr2, 0, 0, undef $vgpr0, implicit $exec
+    $vgpr0 = DS_READ_U8_D16 $vgpr2, 32, 0, $vgpr0, implicit $exec
+    DS_WRITE_B16_t16 $vgpr2, $vgpr0_lo16, 96, 0, implicit $exec
+    S_ENDPGM 0
+...
+
+# The tied DS spelling must keep a VM wait for the other half.
+# GCN-LABEL: name: global_then_ds
+# GCN: GLOBAL_LOAD_SHORT_D16_t16
+# GFX11-NEXT: S_WAITCNT .Vmcnt_0
+# GFX12-NEXT: S_WAIT_LOADCNT 0
+# GCN-NEXT: $vgpr0 = DS_READ_U16_D16
+---
+name: global_then_ds
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2, $vgpr4_vgpr5
+    $vgpr0_hi16 = GLOBAL_LOAD_SHORT_D16_t16 $vgpr4_vgpr5, 0, 0, implicit $exec
+    $vgpr0 = DS_READ_U16_D16 $vgpr2, 0, 0, $vgpr0, implicit $exec
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# Two FLAT loads known to access LDS stay in one ordering group.
+# GCN-LABEL: name: local_flat
+# GCN: $vgpr0_hi16 = FLAT_LOAD_SHORT_D16_t16
+# GCN-NEXT: $vgpr0_lo16 = FLAT_LOAD_SHORT_D16_t16
+---
+name: local_flat
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $vgpr2_vgpr3, $vgpr4_vgpr5
+    $vgpr0_hi16 = FLAT_LOAD_SHORT_D16_t16 $vgpr4_vgpr5, 0, 0, implicit $exec, implicit $flat_scr :: (load (s16), addrspace 3)
+    $vgpr0_lo16 = FLAT_LOAD_SHORT_D16_t16 $vgpr2_vgpr3, 0, 0, implicit $exec, implicit $flat_scr :: (load (s16), addrspace 3)
+    $vgpr1 = V_MOV_B32_e32 $vgpr0, implicit $exec
+    S_ENDPGM 0
+...
+
+# This cross-half dependency comes from outside the loop.
+# GCN-LABEL: name: loop
+# GCN: DS_READ_U16_D16_HI
+# GFX12: S_WAIT_DSCNT 0
+# GFX12-NEXT: S_BRANCH
+# GFX12: bb.1:
+# GFX12-NOT: S_WAIT
+# GFX12: V_ADD_NC_U16
+---
+name: loop
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $vgpr1, $vgpr2, $sgpr0
+    $vgpr1 = DS_READ_U16_D16_HI $vgpr2, 0, 0, $vgpr1, implicit $exec
+    S_BRANCH %bb.1
+  bb.1:
+    successors: %bb.1, %bb.2
+    liveins: $vgpr1, $sgpr0
+    $vgpr1_lo16 = V_ADD_NC_U16_t16_e64 0, $vgpr1_lo16, 0, $sgpr0, 0, 0, implicit $exec
+    $sgpr0 = S_ADD_I32 $sgpr0, -1, implicit-def $scc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.1, implicit $scc
+  bb.2:
+    liveins: $vgpr1
+    $vgpr0 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0
+...
+
+# This cross-half dependency comes from outside the loop.
+# GCN-LABEL: name: write_only
+# GCN: DS_READ_U16_D16_HI
+# GFX12: S_WAIT_DSCNT 0
+# GFX12-NEXT: S_BRANCH
+# GFX12: bb.1:
+# GFX12-NOT: S_WAIT
+# GFX12: V_ADD_NC_U16
+---
+name: write_only
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    successors: %bb.1
+    liveins: $vgpr1, $vgpr2, $sgpr0
+    $vgpr1 = DS_READ_U16_D16_HI $vgpr2, 0, 0, $vgpr1, implicit $exec
+    S_BRANCH %bb.1
+  bb.1:
+    successors: %bb.1, %bb.2
+    liveins: $vgpr1, $vgpr2, $sgpr0
+    $vgpr1_lo16 = V_ADD_NC_U16_t16_e64 0, $vgpr2_lo16, 0, $sgpr0, 0, 0, implicit $exec
+    $sgpr0 = S_ADD_I32 $sgpr0, -1, implicit-def $scc
+    S_CMP_LG_U32 $sgpr0, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.1, implicit $scc
+  bb.2:
+    liveins: $vgpr1
+    $vgpr0 = V_MOV_B32_e32 $vgpr1, implicit $exec
+    S_ENDPGM 0
+...

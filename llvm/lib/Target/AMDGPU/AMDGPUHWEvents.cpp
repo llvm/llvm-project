@@ -178,15 +178,23 @@ static HWEvents getEventsForImpl(const MachineInstr &Inst,
   }
 
   if (SIInstrInfo::isSBarrierSCCWrite(Inst.getOpcode())) {
+    // Signaling the null barrier does not start a pending SCC write.
+    if (ST.hasGFX1250Insts() && ST.getGeneration() < AMDGPUSubtarget::GFX13 &&
+        Inst.getOpcode() == AMDGPU::S_BARRIER_SIGNAL_ISFIRST_IMM &&
+        Inst.getOperand(0).getImm() == 0)
+      return HWEvents::NONE;
     return HWEvents::SCC_WRITE;
   }
 
   switch (Inst.getOpcode()) {
   case AMDGPU::S_SENDMSG:
-  case AMDGPU::S_SENDMSG_RTN_B32:
-  case AMDGPU::S_SENDMSG_RTN_B64:
   case AMDGPU::S_SENDMSGHALT:
     return HWEvents::SQ_MESSAGE;
+  case AMDGPU::S_SENDMSG_RTN_B32:
+  case AMDGPU::S_SENDMSG_RTN_B64:
+    // Replies are ordered with each other, but can complete out of
+    // order with respect to messages that do not return data.
+    return HWEvents::SQ_MESSAGE_RTN;
   case AMDGPU::S_MEMTIME:
   case AMDGPU::S_MEMREALTIME:
   case AMDGPU::S_GET_BARRIER_STATE_M0:
