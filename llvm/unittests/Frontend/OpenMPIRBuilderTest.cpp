@@ -6884,6 +6884,121 @@ TEST_F(OpenMPIRBuilderTest, TargetRegion) {
   EXPECT_FALSE(verifyModule(*M, &errs()));
 }
 
+struct TargetThreadDimensionsCase {
+  SmallVector<int32_t, 3> TeamsThreadLimit;
+  SmallVector<int32_t, 3> TargetThreadLimit;
+  SmallVector<int32_t, 3> RequestedThreads;
+  std::array<uint32_t, 3> ExpectedThreads;
+};
+
+class OpenMPIRBuilderThreadDimensionsTest
+    : public OpenMPIRBuilderTest,
+      public testing::WithParamInterface<TargetThreadDimensionsCase> {};
+
+TEST_P(OpenMPIRBuilderThreadDimensionsTest, TargetRegionNumThreads) {
+  using InsertPointTy = OpenMPIRBuilder::InsertPointTy;
+  OpenMPIRBuilder OMPBuilder(*M);
+  OMPBuilder.initialize();
+  OMPBuilder.setConfig(
+      OpenMPIRBuilderConfig(false, false, false, false, false, false, false));
+  F->setName("func");
+  IRBuilder<> Builder(BB);
+
+  auto BodyGenCB = [&](InsertPointTy, InsertPointTy CodeGenIP,
+                       ArrayRef<BasicBlock *>) -> InsertPointTy {
+    Builder.restoreIP(CodeGenIP);
+    return Builder.saveIP();
+  };
+  SmallVector<Value *> Inputs;
+  OpenMPIRBuilder::MapInfosTy CombinedInfos;
+  auto GenMapInfoCB = [&](InsertPointTy) -> OpenMPIRBuilder::MapInfosTy & {
+    return CombinedInfos;
+  };
+
+  OpenMPIRBuilder::TargetKernelDefaultAttrs DefaultAttrs = {
+      /*ExecFlags=*/omp::OMPTgtExecModeFlags::OMP_TGT_EXEC_MODE_SPMD,
+      /*MaxTeams=*/{-1}, /*MinTeams=*/{0}, /*MaxThreads=*/{0},
+      /*MinThreads=*/{0}};
+  OpenMPIRBuilder::TargetKernelRuntimeAttrs RuntimeAttrs;
+  auto SetValues = [&](SmallVectorImpl<Value *> &Output,
+                       ArrayRef<int32_t> Values) {
+    Output.clear();
+    for (int32_t Value : Values)
+      Output.push_back(Builder.getInt32(Value));
+  };
+  SetValues(RuntimeAttrs.TeamsThreadLimit, GetParam().TeamsThreadLimit);
+  SetValues(RuntimeAttrs.TargetThreadLimit, GetParam().TargetThreadLimit);
+  if (!GetParam().RequestedThreads.empty())
+    SetValues(RuntimeAttrs.MaxThreads, GetParam().RequestedThreads);
+  RuntimeAttrs.DeviceID = Builder.getInt64(llvm::omp::OMP_DEVICEID_UNDEF);
+  OpenMPIRBuilder::TargetDataInfo Info(
+      /*RequiresDevicePointerInfo=*/false,
+      /*SeparateBeginEndCalls=*/true);
+  TargetRegionEntryInfo EntryInfo("func", 42, 4711, 17);
+  OpenMPIRBuilder::LocationDescription Loc({Builder.saveIP(), DL});
+
+  ASSERT_EXPECTED_INIT(InsertPointTy, AfterIP,
+                       OMPBuilder.createTarget(
+                           Loc, /*IsOffloadEntry=*/true, Builder.saveIP(),
+                           Builder.saveIP(), {}, Info, EntryInfo, DefaultAttrs,
+                           RuntimeAttrs, /*IfCond=*/nullptr, Inputs,
+                           GenMapInfoCB, BodyGenCB, /*ArgAccessorFuncCB=*/{},
+                           /*CustomMapperCB=*/{}, {}));
+  Builder.restoreIP(AfterIP);
+  OMPBuilder.finalize();
+  Builder.CreateRetVoid();
+
+  CallInst *LaunchCall = nullptr;
+  for (Instruction &I : instructions(*F)) {
+    auto *Call = dyn_cast<CallInst>(&I);
+    if (Call && Call->getCalledFunction() &&
+        Call->getCalledFunction()->getName() == "__tgt_target_kernel") {
+      LaunchCall = Call;
+      break;
+    }
+  }
+  ASSERT_NE(LaunchCall, nullptr);
+  auto *KernelArgs = dyn_cast<AllocaInst>(
+      LaunchCall->getArgOperand(LaunchCall->arg_size() - 1));
+  ASSERT_NE(KernelArgs, nullptr);
+
+  StoreInst *NumThreadsStore = nullptr;
+  for (User *U : KernelArgs->users()) {
+    auto *GEP = dyn_cast<GetElementPtrInst>(U);
+    if (!GEP || GEP->getNumIndices() != 2)
+      continue;
+    auto *Field = dyn_cast<ConstantInt>(GEP->getOperand(2));
+    if (Field && Field->getZExtValue() == 11) {
+      NumThreadsStore = dyn_cast<StoreInst>(GEP->getUniqueUndroppableUser());
+      break;
+    }
+  }
+  ASSERT_NE(NumThreadsStore, nullptr);
+  auto *NumThreads =
+      dyn_cast<ConstantDataSequential>(NumThreadsStore->getValueOperand());
+  ASSERT_NE(NumThreads, nullptr);
+  ASSERT_EQ(NumThreads->getNumElements(), 3U);
+  for (unsigned I = 0; I < 3; ++I)
+    EXPECT_EQ(NumThreads->getElementAsInteger(I),
+              GetParam().ExpectedThreads[I]);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    ThreadDimensions, OpenMPIRBuilderThreadDimensionsTest,
+    testing::Values(
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{20, 18, 10},
+                                   /*ExpectedThreads=*/{20, 12, 8}},
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{20, 18},
+                                   /*ExpectedThreads=*/{20, 12, 0}},
+        TargetThreadDimensionsCase{/*TeamsThreadLimit=*/{30, 12, 50},
+                                   /*TargetThreadLimit=*/{24, 40, 8},
+                                   /*RequestedThreads=*/{},
+                                   /*ExpectedThreads=*/{24, 12, 8}}));
+
 TEST_F(OpenMPIRBuilderTest, TargetRegionDevice) {
   OpenMPIRBuilder OMPBuilder(*M);
   OMPBuilder.setConfig(
