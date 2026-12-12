@@ -803,6 +803,9 @@ struct Ctx : CommonLinkerContext {
   bool dynDbgRelocatable = false;
   // True if the link contains dynamic debugging.
   bool hasDynDbg = false;
+  // With --gc-sections, the indices of the sections of each embedded object
+  // that the outer link found live. These are the inner link's GC roots.
+  SmallVector<SmallVector<uint32_t, 0>, 0> dynDbgLiveSections;
   // Pointer to the output of the embedded unoptimized dynamic debugging
   // relocatable link.
   std::unique_ptr<llvm::FileOutputBuffer> dynDbgOutput;

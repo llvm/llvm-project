@@ -1949,7 +1949,8 @@ template <class ELFT> void Writer<ELFT>::finalizeSections() {
       InputSection *unknownSec = make<InputSection>(
           ctx.internalFile, dynDbgSecName, 0, 0, 0, 0, ArrayRef<uint8_t>());
       for (Symbol *sym : ctx.symtab->getSymbols()) {
-        if (!sym->isDynDbgRef)
+        // With --gc-sections, skip symbols not referenced by live inner code.
+        if (!sym->isDynDbgRef || (ctx.arg.gcSections && !sym->hasFlag(USED)))
           continue;
 
         if (sym->isUndefined()) {

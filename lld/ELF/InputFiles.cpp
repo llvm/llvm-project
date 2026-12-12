@@ -1380,12 +1380,67 @@ template <class ELFT> void ObjFile<ELFT>::initDynDbgSymbols() {
         Msg(ctx) << this << ": dynamic debugging reference to " << name;
     }
   }
+
+  if (ctx.arg.gcSections)
+    dynDbgObj = std::move(efb);
+}
+
+// For --gc-sections, make the sections of the embedded object nodes of the
+// outer GC graph. Inner relocations reach outer symbols through the undefined
+// symbols set up by initDynDbgSymbols, and the section defining X depends on
+// the inner section defining __dyndbg.X.
+template <class ELFT> void ObjFile<ELFT>::initDynDbgSections() {
+  auto &dbgObj = cast<ObjFile<ELFT>>(*dynDbgObj);
+  size_t dbgNumSections = dbgObj.template getELFShdrs<ELFT>().size();
+  dbgObj.sections.resize(dbgNumSections);
+  dbgObj.initializeSections(dbgObj.getObj());
+
+  // Non-SHF_ALLOC and SHF_MERGE sections have no references that matter to GC.
+  for (InputSectionBase *&sec : dbgObj.sections) {
+    if (!sec)
+      continue;
+    if (sec == ctx.discardedSec || isa<MergeInputSection>(sec) ||
+        !(sec->flags & SHF_ALLOC))
+      sec = nullptr;
+    else
+      sec->markDead();
+  }
+  dbgObj.symbols = std::make_unique<Symbol *[]>(dbgObj.numSymbols);
+  dbgObj.initLocalSymbols();
+
+  constexpr StringRef dbgPrefix("__dyndbg.");
+  ArrayRef<Elf_Sym> eSyms = dbgObj.template getELFSyms<ELFT>();
+  for (size_t i = dbgObj.firstGlobal, end = eSyms.size(); i != end; ++i) {
+    const Elf_Sym &eSym = eSyms[i];
+    StringRef name = CHECK2(eSym.getName(dbgObj.stringTable), this);
+    if (eSym.st_shndx == SHN_UNDEF) {
+      dbgObj.symbols[i] = ctx.symtab->find(name);
+      continue;
+    }
+    uint32_t secIdx = dbgObj.getSectionIndex(eSym);
+    InputSectionBase *sec =
+        secIdx < dbgNumSections ? dbgObj.sections[secIdx] : nullptr;
+    dbgObj.symbols[i] = makeThreadLocal<Defined>(
+        &dbgObj, name, eSym.getBinding(), eSym.st_other, eSym.getType(),
+        eSym.st_value, eSym.st_size, sec);
+
+    auto *isec = dyn_cast_or_null<InputSection>(sec);
+    if (!isec || !name.consume_front(dbgPrefix))
+      continue;
+    auto *d = dyn_cast_or_null<Defined>(ctx.symtab->find(name));
+    if (d && d->file == this)
+      if (auto *outer = cast_or_null<InputSectionBase>(d->section))
+        outer->dependentSections.push_back(isec);
+  }
 }
 
 template <class ELFT> void ObjFile<ELFT>::initSectionsAndLocalSyms() {
   if (!justSymbols)
     initializeSections(getObj());
+  initLocalSymbols();
+}
 
+template <class ELFT> void ObjFile<ELFT>::initLocalSymbols() {
   if (!firstGlobal)
     return;
   SymbolUnion *locals = makeThreadLocalN<SymbolUnion>(firstGlobal);
@@ -1497,6 +1552,9 @@ template <class ELFT> void ObjFile<ELFT>::postParse() {
     std::lock_guard<std::mutex> lock(mu);
     ctx.duplicates.push_back({&sym, this, sec, eSym.st_value});
   }
+
+  if (dynDbgObj)
+    initDynDbgSections();
 }
 
 SharedFile::SharedFile(Ctx &ctx, MemoryBufferRef m, StringRef defaultSoName)
