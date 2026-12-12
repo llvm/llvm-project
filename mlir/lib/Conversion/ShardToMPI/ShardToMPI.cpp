@@ -802,8 +802,7 @@ struct ConvertAllGatherOp : public CommOpPattern<AllGatherOp> {
             "Result and input shapes must match along non-gather axes.");
     if (inputDimOnAxis == 0)
       return op.emitError("Input size along the gather axis must be non-zero.");
-    if (inputDimOnAxis == 1) {
-      assert(outputDimOnAxis == inputDimOnAxis);
+    if (inputDimOnAxis == 1 && outputDimOnAxis == 1) {
       rewriter.replaceOp(op, adaptor.getInput());
       return success();
     }
