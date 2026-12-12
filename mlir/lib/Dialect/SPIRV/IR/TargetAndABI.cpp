@@ -169,6 +169,8 @@ spirv::getDefaultResourceLimits(MLIRContext *context) {
       /*cooperative_matrix_properties_nv=*/ArrayAttr{});
 }
 
+StringRef spirv::getBuiltInAttrName() { return "spirv.built_in"; }
+
 StringRef spirv::getLoopControlAttrName() { return "spirv.loop_control"; }
 
 StringRef spirv::getSelectionControlAttrName() {

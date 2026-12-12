@@ -332,3 +332,14 @@ func.func @vce() attributes {
 func.func @selection_control_wrong_attr() attributes {
   spirv.selection_control = 64
 } { return }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.built_in
+//===----------------------------------------------------------------------===//
+
+// expected-error@+1 {{'spirv.built_in' must be a spirv::BuiltInAttr}}
+func.func @built_in_wrong_attr() attributes {
+  spirv.built_in = "GlobalInvocationId"
+} { return }

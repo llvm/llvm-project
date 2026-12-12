@@ -16,6 +16,7 @@
 #include "mlir/Dialect/LLVMIR/LLVMDialect.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVEnums.h"
 #include "mlir/Dialect/SPIRV/IR/SPIRVOps.h"
+#include "mlir/Dialect/SPIRV/IR/TargetAndABI.h"
 #include "mlir/Dialect/SPIRV/Utils/LayoutUtils.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/PatternMatch.h"
@@ -1267,6 +1268,13 @@ public:
     if (!dstType)
       return rewriter.notifyMatchFailure(op, "type conversion failed");
 
+    std::optional<spirv::BuiltIn> builtIn;
+    if (StringAttr builtInName = op.getBuiltInAttr()) {
+      builtIn = spirv::symbolizeBuiltIn(builtInName);
+      if (!builtIn)
+        return rewriter.notifyMatchFailure(op, "unknown BuiltIn");
+    }
+
     // Input, Output and Private have one copy per invocation but lower to a
     // single global.
     // This is okay because multiple invocations are not supported yet.
@@ -1307,6 +1315,10 @@ public:
     // Attach location attribute if applicable
     if (locationAttr)
       newGlobalOp->setDiscardableAttr(locationAttrName, locationAttr);
+    if (builtIn)
+      newGlobalOp->setDiscardableAttr(
+          spirv::getBuiltInAttrName(),
+          spirv::BuiltInAttr::get(rewriter.getContext(), *builtIn));
 
     return success();
   }
