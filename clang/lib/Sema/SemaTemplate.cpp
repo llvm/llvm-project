@@ -8167,6 +8167,11 @@ static Expr *BuildExpressionFromIntegralTemplateArgumentValue(
 /// entity with the given source-location of the reflection operator.
 static ExprResult BuildExpressionFromReflection(Sema &S, const APValue &RV,
                                                 SourceLocation CaretCaretLoc) {
+  if (RV.getReflectionOperandKind() == ReflectionKind::Null)
+    return new (S.Context) CXXScalarValueInitExpr(
+        S.Context.MetaInfoTy,
+        S.Context.getTrivialTypeSourceInfo(S.Context.MetaInfoTy, CaretCaretLoc),
+        CaretCaretLoc);
   // TODO(Reflection): Add support for NamespaceReference, TemplateReference,
   // and DeclRefExpr.
   return S.BuildCXXReflectExpr(

@@ -93,6 +93,9 @@ consteval void test()
     static_assert(f6<^^float>() != ^^int);
     static_assert(f6<^^int>() == f5<^^int>());
 
+    static_assert(f1<v>() == v);
+    static_assert(f3<info{}>() == v);
+
     static_assert(sizeof(info) == sizeof(void*));
     static_assert(alignof(info) == sizeof(void*));
     static_assert(sizeof(decltype(^^int)) == sizeof(decltype(^^float)));
