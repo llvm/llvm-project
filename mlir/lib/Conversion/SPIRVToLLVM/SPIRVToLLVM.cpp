@@ -2681,6 +2681,50 @@ public:
   }
 };
 
+/// Converts `spirv.CL.fract` to `minimum(x - floor(x), C)`, where C is the
+/// largest value below 1.0, and stores `floor(x)` to `ptr`. OpenCL C requires
+/// NaN propagation and a zero with the sign of x for +-0 and +-inf.
+class CLFractPattern : public SPIRVToLLVMConversion<spirv::CLFractOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::CLFractOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::CLFractOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    Type srcType = op.getType();
+    Type dstType = getTypeConverter()->convertType(srcType);
+    if (!dstType)
+      return rewriter.notifyMatchFailure(op, "type conversion failed");
+
+    Location loc = op.getLoc();
+    Value x = adaptor.getX();
+    Value floor = LLVM::FFloorOp::create(rewriter, loc, dstType, x);
+    LLVM::StoreOp::create(rewriter, loc, floor, adaptor.getPtr());
+
+    auto floatType = cast<FloatType>(getElementTypeOrSelf(srcType));
+    APFloat maxFract = APFloat::getOne(floatType.getFloatSemantics());
+    maxFract.next(/*nextDown=*/true);
+    Value sub = LLVM::FSubOp::create(rewriter, loc, dstType, x, floor);
+    Value fract = LLVM::MinimumOp::create(
+        rewriter, loc, dstType, sub,
+        createFPConstant(loc, srcType, dstType, rewriter,
+                         maxFract.convertToDouble()));
+
+    Value zero = createFPConstant(loc, srcType, dstType, rewriter, 0.0);
+    Value signedZero =
+        LLVM::CopySignOp::create(rewriter, loc, dstType, zero, x);
+    Type i1Type = rewriter.getI1Type();
+    auto vecSrcType = dyn_cast<VectorType>(srcType);
+    Type cmpType =
+        vecSrcType ? VectorType::get(vecSrcType.getShape(), i1Type) : i1Type;
+    Value isZeroOrInf = LLVM::IsFPClass::create(rewriter, loc, cmpType, x,
+                                                llvm::fcZero | llvm::fcInf);
+    rewriter.replaceOpWithNewOp<LLVM::SelectOp>(op, dstType, isZeroOrInf,
+                                                signedZero, fract);
+    return success();
+  }
+};
+
 /// Converts `spirv.CL.sincos` to `llvm.intr.sincos`, storing the cosine to
 /// `cosval` and returning the sine.
 class CLSincosPattern : public SPIRVToLLVMConversion<spirv::CLSincosOp> {
@@ -3277,7 +3321,7 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
            ClampPattern<spirv::CLUClampOp, LLVM::UMinOp, LLVM::UMaxOp>,
            CountZerosPattern<spirv::CLClzOp, LLVM::CountLeadingZerosOp>,
            CountZerosPattern<spirv::CLCtzOp, LLVM::CountTrailingZerosOp>,
-           CLPrintfPattern>(ctx, typeConverter);
+           CLFractPattern, CLPrintfPattern>(ctx, typeConverter);
 
   // Logical ops
   patterns
