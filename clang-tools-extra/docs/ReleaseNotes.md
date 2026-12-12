@@ -378,6 +378,12 @@ infrastructure are described first, followed by tool-specific sections.
   is `0` or `NULL` used as a null pointer, which an `emplace`-like method would
   forward as an integer.
 
+- Improved {doc}`modernize-use-emplace
+  <clang-tidy/checks/modernize/use-emplace>` check by adding the
+  {option}`PushLikeFunctions` option to support containers whose insertion
+  and emplacement methods have other names, such as `append` and
+  `emplaceBack`.
+
 - Improved {doc}`modernize-use-equals-default
   <clang-tidy/checks/modernize/use-equals-default>` check:
 
