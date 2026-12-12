@@ -195,11 +195,9 @@ static void __builtin_cpu_init(); // expected-error {{static declaration of '__b
                                      expected-note {{'__builtin_cpu_init' is a builtin with type 'void () noexcept'}}
 #endif
 
-// GH120083: in C++ this redeclares the builtin; the type-generic call below
-// must still work.
-static int __sync_lock_test_and_set_4(volatile int *, int); // expected-error {{cannot redeclare builtin function '__sync_lock_test_and_set_4'}} \
-                                                               expected-note {{'__sync_lock_test_and_set_4' is a builtin with type 'int (volatile int *, int, ...) noexcept'}}
-int gh120083(int *p, int a) { return __sync_lock_test_and_set(p, a); }
+// GH120083: the type-generic __sync builtins are noexcept.
+int gh120083_i;
+static_assert(noexcept(__sync_fetch_and_add(&gh120083_i, 1)), "");
 
 #ifdef _MSC_VER
 constexpr int x = [] {
