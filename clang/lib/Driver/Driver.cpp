@@ -95,6 +95,7 @@
 #include "llvm/Support/ExitCodes.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FileUtilities.h"
+#include "llvm/Support/Format.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/JSON.h"
@@ -1654,6 +1655,9 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
 
   // Ignore -pipe.
   Args.ClaimAllArgs(options::OPT_pipe);
+
+  // -time is handled in BuildJobs.
+  Args.ClaimAllArgs(options::OPT_time);
 
   // Extract -ccc args.
   //
@@ -4822,9 +4826,11 @@ void Driver::BuildJobs(Compilation &C) const {
                        /*TargetDeviceOffloadKind*/ Action::OFK_None);
   }
 
+  bool PrintTime = C.getArgs().hasArg(options::OPT_time);
+
   // If we have more than one job, then disable integrated-cc1 for now. Do this
-  // also when we need to report process execution statistics.
-  if (C.getJobs().size() > 1 || CCPrintProcessStats)
+  // also when we need to report process execution statistics, including -time.
+  if (C.getJobs().size() > 1 || CCPrintProcessStats || PrintTime)
     for (auto &J : C.getJobs())
       J.InProcess = false;
 
@@ -4832,11 +4838,24 @@ void Driver::BuildJobs(Compilation &C) const {
   if (C.getActiveOffloadKinds() != Action::OFK_None)
     claimAndDiagnoseOffloadJobs(*this, C.getArgs());
 
-  if (CCPrintProcessStats) {
+  if (CCPrintProcessStats || PrintTime) {
     C.setPostCallback([=](const Command &Cmd, int Res) {
       std::optional<llvm::sys::ProcessStatistics> ProcStat =
           Cmd.getProcessStatistics();
       if (!ProcStat)
+        return;
+
+      if (PrintTime) {
+        using Seconds = std::chrono::duration<double>;
+        double UserTime = Seconds(ProcStat->UserTime).count();
+        double SystemTime =
+            Seconds(ProcStat->TotalTime - ProcStat->UserTime).count();
+        llvm::errs() << "# " << llvm::sys::path::filename(Cmd.getExecutable())
+                     << " " << llvm::format("%0.2f", UserTime) << " "
+                     << llvm::format("%0.2f", SystemTime) << "\n";
+      }
+
+      if (!CCPrintProcessStats)
         return;
 
       const char *LinkingOutput = nullptr;
