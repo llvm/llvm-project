@@ -1,0 +1,84 @@
+# RUN: llc -mtriple=aarch64 -run-pass=greedy -stress-regalloc=4 -verify-regalloc -o - %s | FileCheck %s
+# RUN: llc -mtriple=aarch64 -passes=greedy -stress-regalloc=4 -verify-regalloc -o - %s | FileCheck %s
+#
+# Regression test for non-deterministic codegen in HoistSpillHelper caused by
+# iterating pointer-keyed sets/maps (e.g. SmallPtrSet<MachineInstr *, 16>).
+# %1, %2 and %4 are siblings of %0 spilled to the same stack slot, with the
+# spill in bb.0 dominating the redundant spills in bb.3 (loop, non-kill use of
+# %3) and bb.4 (kill use of %3). Depending on the order bb.3 and bb.4 are
+# passed to LiveRangeEdit::eliminateDeadDefs, %3's dead def in bb.1 is either
+# eliminated or left behind under -DLLVM_ENABLE_REVERSE_ITERATION=ON or ASLR.
+
+# CHECK-LABEL: name: hoist_spill_determinism
+# CHECK:       bb.0:
+# CHECK:         STRXui $x0, %stack.0, 0
+# CHECK:       bb.1:
+# CHECK-NOT:     ADDXrr
+# CHECK:         KILL $x0, $x1
+# CHECK:       bb.2:
+# CHECK:       bb.3:
+# CHECK-NOT:     STRXui
+# CHECK:         LDRXui %stack.0, 0
+# CHECK:       bb.4:
+# CHECK-NOT:     STRXui
+# CHECK:         LDRXui %stack.0, 0
+
+---
+name: hoist_spill_determinism
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: gpr64common }
+  - { id: 1, class: gpr64common, split-from: '%0' }
+  - { id: 2, class: gpr64common, split-from: '%0' }
+  - { id: 4, class: gpr64common, split-from: '%0' }
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $x0, $x1, $w2
+    %0:gpr64common = COPY $x0
+    %4:gpr64common = COPY %0
+    %3:gpr64common = ADDXrr $x0, $x1
+    $x10 = COPY %3
+    %5:gpr64common = IMPLICIT_DEF
+    %6:gpr64common = IMPLICIT_DEF
+    %7:gpr64common = IMPLICIT_DEF
+    KILL %5, %6, %7
+    $x13 = COPY %4
+    CBNZW $w2, %bb.2
+
+  bb.1:
+    successors: %bb.2
+    liveins: $x0, $x1, $w2
+    %3:gpr64common = ADDXrr $x0, $x1
+
+  bb.2:
+    successors: %bb.3, %bb.4
+    liveins: $w2
+    CBNZW $w2, %bb.4
+
+  bb.3:
+    successors: %bb.3, %bb.5
+    liveins: $w2
+    %2:gpr64common = ADDXrr %3, $xzr
+    %8:gpr64common = IMPLICIT_DEF
+    %9:gpr64common = IMPLICIT_DEF
+    %10:gpr64common = IMPLICIT_DEF
+    KILL %8, %9, %10
+    $x12 = COPY %2
+    CBNZW $w2, %bb.3
+    B %bb.5
+
+  bb.4:
+    successors: %bb.5
+    %1:gpr64common = ADDXrr %3, $xzr
+    %11:gpr64common = IMPLICIT_DEF
+    %12:gpr64common = IMPLICIT_DEF
+    %13:gpr64common = IMPLICIT_DEF
+    %14:gpr64common = IMPLICIT_DEF
+    KILL %11, %12, %13, %14
+    $x11 = COPY %1
+
+  bb.5:
+    $x0 = COPY %0
+    RET_ReallyLR implicit $x0
+...

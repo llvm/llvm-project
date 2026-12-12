@@ -102,7 +102,7 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
   // have the same stackslot and have equal values defined by Original VNI.
   // These spills are mergeable and are hoist candidates.
   using MergeableSpillsMap =
-      MapVector<std::pair<int, VNInfo *>, SmallPtrSet<MachineInstr *, 16>>;
+      MapVector<std::pair<int, VNInfo *>, SmallSetVector<MachineInstr *, 16>>;
   MergeableSpillsMap MergeableSpills;
 
   // Original values whose saves may have become dead by restore forwarding.
@@ -117,21 +117,22 @@ class HoistSpillHelper : private LiveRangeEdit::Delegate {
                      MachineBasicBlock &BB, Register &LiveReg);
 
   void rmRedundantSpills(
-      SmallPtrSet<MachineInstr *, 16> &Spills,
+      SmallSetVector<MachineInstr *, 16> &Spills,
       SmallVectorImpl<MachineInstr *> &SpillsToRm,
       DenseMap<MachineDomTreeNode *, MachineInstr *> &SpillBBToSpill);
 
   void getVisitOrders(
-      MachineBasicBlock *Root, SmallPtrSet<MachineInstr *, 16> &Spills,
+      MachineBasicBlock *Root, ArrayRef<MachineInstr *> Spills,
       SmallVectorImpl<MachineDomTreeNode *> &Orders,
       SmallVectorImpl<MachineInstr *> &SpillsToRm,
       DenseMap<MachineDomTreeNode *, Register> &SpillsToKeep,
       DenseMap<MachineDomTreeNode *, MachineInstr *> &SpillBBToSpill);
 
-  void runHoistSpills(LiveInterval &OrigLI, VNInfo &OrigVNI,
-                      SmallPtrSet<MachineInstr *, 16> &Spills,
-                      SmallVectorImpl<MachineInstr *> &SpillsToRm,
-                      DenseMap<MachineBasicBlock *, Register> &SpillsToIns);
+  void runHoistSpills(
+      LiveInterval &OrigLI, VNInfo &OrigVNI,
+      SmallSetVector<MachineInstr *, 16> &Spills,
+      SmallVectorImpl<MachineInstr *> &SpillsToRm,
+      SmallVectorImpl<std::pair<MachineBasicBlock *, Register>> &SpillsToIns);
 
   bool isFullSlotStore(const MachineInstr &MI, int FI) const;
   SmallPtrSet<VNInfo *, 8> collectUsedSpillValues() const;
@@ -1701,7 +1702,7 @@ bool HoistSpillHelper::rmFromMergeableSpills(MachineInstr &Spill,
   SlotIndex Idx = LIS.getInstructionIndex(Spill);
   VNInfo *OrigVNI = It->second->getVNInfoAt(Idx.getRegSlot());
   std::pair<int, VNInfo *> MIdx = std::make_pair(StackSlot, OrigVNI);
-  return MergeableSpills[MIdx].erase(&Spill);
+  return MergeableSpills[MIdx].remove(&Spill);
 }
 
 /// Record that the save \p Spill may be dead because a restore of the value it
@@ -1862,7 +1863,7 @@ bool HoistSpillHelper::isSpillCandBB(LiveInterval &OrigLI, VNInfo &OrigVNI,
 /// Remove redundant spills in the same BB. Save those redundant spills in
 /// SpillsToRm, and save the spill to keep and its BB in SpillBBToSpill map.
 void HoistSpillHelper::rmRedundantSpills(
-    SmallPtrSet<MachineInstr *, 16> &Spills,
+    SmallSetVector<MachineInstr *, 16> &Spills,
     SmallVectorImpl<MachineInstr *> &SpillsToRm,
     DenseMap<MachineDomTreeNode *, MachineInstr *> &SpillBBToSpill) {
   // For each spill saw, check SpillBBToSpill[] and see if its BB already has
@@ -1883,8 +1884,11 @@ void HoistSpillHelper::rmRedundantSpills(
       SpillBBToSpill[MDT.getNode(Block)] = CurrentSpill;
     }
   }
-  for (auto *const SpillToRm : SpillsToRm)
-    Spills.erase(SpillToRm);
+  if (!SpillsToRm.empty()) {
+    SmallPtrSet<MachineInstr *, 16> Removed(SpillsToRm.begin(),
+                                            SpillsToRm.end());
+    Spills.remove_if([&](MachineInstr *MI) { return Removed.contains(MI); });
+  }
 }
 
 /// Starting from \p Root find a top-down traversal order of the dominator
@@ -1894,7 +1898,7 @@ void HoistSpillHelper::rmRedundantSpills(
 /// maps a basic block to the first store occurring in the basic block.
 /// \post SpillsToRm.union(Spills\@post) == Spills\@pre
 void HoistSpillHelper::getVisitOrders(
-    MachineBasicBlock *Root, SmallPtrSet<MachineInstr *, 16> &Spills,
+    MachineBasicBlock *Root, ArrayRef<MachineInstr *> Spills,
     SmallVectorImpl<MachineDomTreeNode *> &Orders,
     SmallVectorImpl<MachineInstr *> &SpillsToRm,
     DenseMap<MachineDomTreeNode *, Register> &SpillsToKeep,
@@ -1979,9 +1983,9 @@ void HoistSpillHelper::getVisitOrders(
 /// \p SpillsToIns.
 void HoistSpillHelper::runHoistSpills(
     LiveInterval &OrigLI, VNInfo &OrigVNI,
-    SmallPtrSet<MachineInstr *, 16> &Spills,
+    SmallSetVector<MachineInstr *, 16> &Spills,
     SmallVectorImpl<MachineInstr *> &SpillsToRm,
-    DenseMap<MachineBasicBlock *, Register> &SpillsToIns) {
+    SmallVectorImpl<std::pair<MachineBasicBlock *, Register>> &SpillsToIns) {
   // Visit order of dominator tree nodes.
   SmallVector<MachineDomTreeNode *, 32> Orders;
   // SpillsToKeep contains all the nodes where spills are to be inserted
@@ -1996,7 +2000,7 @@ void HoistSpillHelper::runHoistSpills(
   rmRedundantSpills(Spills, SpillsToRm, SpillBBToSpill);
 
   MachineBasicBlock *Root = LIS.getMBBFromIndex(OrigVNI.def);
-  getVisitOrders(Root, Spills, Orders, SpillsToRm, SpillsToKeep,
+  getVisitOrders(Root, Spills.getArrayRef(), Orders, SpillsToRm, SpillsToKeep,
                  SpillBBToSpill);
 
   // SpillsInSubTreeMap keeps the map from a dom tree node to a pair of
@@ -2004,7 +2008,7 @@ void HoistSpillHelper::runHoistSpills(
   // The nodes set are the locations where spills are to be inserted
   // in the subtree of current node.
   using NodesCostPair =
-      std::pair<SmallPtrSet<MachineDomTreeNode *, 16>, BlockFrequency>;
+      std::pair<SmallSetVector<MachineDomTreeNode *, 16>, BlockFrequency>;
   DenseMap<MachineDomTreeNode *, NodesCostPair> SpillsInSubTreeMap;
 
   // Iterate Orders set in reverse order, which will be a bottom-up order
@@ -2089,10 +2093,10 @@ void HoistSpillHelper::runHoistSpills(
     }
   }
   // For spills in SpillsToKeep with LiveReg set (i.e., not original spill),
-  // save them to SpillsToIns.
-  for (const auto &Ent : SpillsToKeep) {
-    if (Ent.second)
-      SpillsToIns[Ent.first->getBlock()] = Ent.second;
+  // save them to SpillsToIns in deterministic dominator-tree order.
+  for (MachineDomTreeNode *Node : Orders) {
+    if (Register LiveReg = SpillsToKeep.lookup(Node))
+      SpillsToIns.emplace_back(Node->getBlock(), LiveReg);
   }
 }
 
@@ -2134,7 +2138,7 @@ void HoistSpillHelper::hoistAllSpills() {
     int Slot = Ent.first.first;
     LiveInterval &OrigLI = *StackSlotToOrigLI[Slot];
     VNInfo *OrigVNI = Ent.first.second;
-    SmallPtrSet<MachineInstr *, 16> &EqValSpills = Ent.second;
+    SmallSetVector<MachineInstr *, 16> &EqValSpills = Ent.second;
     if (Ent.second.empty())
       continue;
 
@@ -2149,7 +2153,7 @@ void HoistSpillHelper::hoistAllSpills() {
     // SpillsToRm is the spill set to be removed from EqValSpills.
     SmallVector<MachineInstr *, 16> SpillsToRm;
     // SpillsToIns is the spill set to be newly inserted after hoisting.
-    DenseMap<MachineBasicBlock *, Register> SpillsToIns;
+    SmallVector<std::pair<MachineBasicBlock *, Register>, 8> SpillsToIns;
 
     if (DeadSpillCandidates.contains(OrigVNI) &&
         !UsedValues.contains(OrigVNI)) {
