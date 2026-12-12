@@ -157,7 +157,8 @@ bool ABIInfo::isHomogeneousAggregate(QualType Ty, const Type *&Base,
       Base = TyPtr;
       // If it's a non-power-of-2 vector, its size is already a power-of-2,
       // so make sure to widen it explicitly.
-      if (const VectorType *VT = Base->getAs<VectorType>()) {
+      if (const VectorType *VT = Base->getAs<VectorType>();
+          VT && !VT->isPackedBitIntVectorType()) {
         QualType EltTy = VT->getElementType();
         unsigned NumElements =
             getContext().getTypeSize(VT) / getContext().getTypeSize(EltTy);

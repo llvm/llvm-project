@@ -78,9 +78,15 @@ void test_invalid_pointee(v8b mask, v8i idx, int **ptr, void *vp) {
   __builtin_masked_gather(mask, idx, vp); // expected-error {{invalid vector element type 'void'}}
 }
 
-void test_bitint_pointee(v8b mask, _BitInt(32) *valid, _BitInt(3) *invalid) {
+typedef _Bool vhugeb __attribute__((ext_vector_type(4194304)));
+typedef unsigned _BitInt(4) u4;
+
+void test_bitint_pointee(v8b mask, vhugeb huge_mask, _BitInt(32) *valid,
+                         _BitInt(3) *packed, u4 *u4p) {
   (void)__builtin_masked_load(mask, valid);
-  (void)__builtin_masked_load(mask, invalid); // expected-error {{'_BitInt' vector element width must be a power of 2}}
+  (void)__builtin_masked_load(mask, packed);
+  (void)__builtin_masked_load(huge_mask, u4p); // expected-error {{vector size too large}}
+  (void)__builtin_masked_gather(huge_mask, (int __attribute__((ext_vector_type(4194304)))){0}, u4p); // expected-error {{vector size too large}}
 }
 
 void readonly(v8b mask, v8i v, const int *ptr, const int *s) {

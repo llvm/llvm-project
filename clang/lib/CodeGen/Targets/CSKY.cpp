@@ -92,8 +92,12 @@ ABIArgInfo CSKYABIInfo::classifyArgumentType(QualType Ty, int &ArgGPRsLeft,
     return ABIArgInfo::getIgnore();
 
   if (!Ty->isUnionType())
-    if (const Type *SeltTy = isSingleElementRecord(Ty, getContext()))
-      return ABIArgInfo::getDirect(CGT.ConvertType(QualType(SeltTy, 0)));
+    if (const Type *SeltTy = isSingleElementRecord(Ty, getContext())) {
+      QualType SeltQT(SeltTy, 0);
+      return ABIArgInfo::getDirect(SeltTy->isPackedBitIntVectorType()
+                                       ? CGT.ConvertTypeForMem(SeltQT)
+                                       : CGT.ConvertType(SeltQT));
+    }
 
   uint64_t Size = getContext().getTypeSize(Ty);
   // Pass floating point values via FPRs if possible.

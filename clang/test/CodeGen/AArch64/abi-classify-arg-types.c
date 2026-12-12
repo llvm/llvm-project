@@ -325,21 +325,23 @@ typedef char v9i8 __attribute__((vector_size(9)));
 void arg_v9i8(v9i8 v) {}
 // CHECK: define{{.*}} void @arg_v9i8(<4 x i32> %{{.*}})
 
-// A _BitInt occupies a whole number of bytes, so a sub-byte element counts as
-// 8 bits towards the size of the vector. That makes 8 x _BitInt(2) a legal
-// 64-bit vector rather than an illegal 16-bit one.
+// Sub-byte _BitInt vectors are bit-packed and treated as illegal vectors on
+// AArch64, so 4 x _BitInt(2) (8 bits), 8 x _BitInt(2) (16 bits), and
+// 16 x _BitInt(4) (64 bits) are coerced to integer / 2 x i32 types.
 
 typedef _BitInt(2) b2v4 __attribute__((ext_vector_type(4)));
 void arg_b2v4(b2v4 v) {}
-// CHECK: define{{.*}} void @arg_b2v4(i32 %{{.*}})
+// NOANDROID: define{{.*}} void @arg_b2v4(i32 %{{.*}})
+// ANDROID: define{{.*}} void @arg_b2v4(i16 %{{.*}})
 
 typedef _BitInt(2) b2v8 __attribute__((ext_vector_type(8)));
 void arg_b2v8(b2v8 v) {}
-// CHECK: define{{.*}} void @arg_b2v8(<8 x i2> noundef %{{.*}})
+// NOANDROID: define{{.*}} void @arg_b2v8(i32 %{{.*}})
+// ANDROID: define{{.*}} void @arg_b2v8(i16 noundef %{{.*}})
 
 typedef _BitInt(4) b4v16 __attribute__((ext_vector_type(16)));
 void arg_b4v16(b4v16 v) {}
-// CHECK: define{{.*}} void @arg_b4v16(<16 x i4> noundef %{{.*}})
+// CHECK: define{{.*}} void @arg_b4v16(<2 x i32> noundef %{{.*}})
 
 typedef _BitInt(32) b32v2 __attribute__((ext_vector_type(2)));
 void arg_b32v2(b32v2 v) {}

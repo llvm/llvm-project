@@ -107,11 +107,11 @@ struct SBI3 sbi3(struct SBI3 s) { return s; }
 // NOAVX512: define{{.*}} void @sbi3(ptr dead_on_unwind noalias writable sret(%struct.SBI3) align 64 %{{.*}}, ptr noundef byval(%struct.SBI3) align 64 %{{.*}})
 // AVX512: define{{.*}} <8 x i64> @sbi3(<8 x i64> %{{.*}})
 
-// Each two-element vector of 4-bit _BitInt takes 2 bytes, so the fifth reaches
-// the second eightbyte.
+// Each two-element vector of 4-bit _BitInt takes 1 byte, so five elements fit
+// in 5 bytes.
 struct AB { bi4x2 a[5]; };
 struct AB ab(struct AB s) { return s; }
-// CHECK: define{{.*}} { i64, i16 } @ab(i64 %{{.*}}, i16 %{{.*}})
+// CHECK: define{{.*}} i40 @ab(i40 %{{.*}})
 
 // Padding past the vector keeps these from being passed as the vector alone.
 union __attribute__((aligned(32))) UA32 { ld1 v; };
@@ -139,15 +139,15 @@ b17 vb17(b17 v) { return v; }
 void stkb(long a, long b, long c, long d, long e, long f, b4 v) {}
 // CHECK: define{{.*}} void @stkb(i64 noundef %{{.*}}, i64 noundef %{{.*}}, i64 noundef %{{.*}}, i64 noundef %{{.*}}, i64 noundef %{{.*}}, i64 noundef %{{.*}}, i8 noundef %{{.*}})
 
-// Each 4-bit _BitInt element takes a byte.
+// Two 4-bit _BitInt elements are bit-packed into one byte.
 bi4x2 vbi4x2(bi4x2 v) { return v; }
-// CHECK: define{{.*}} i16 @vbi4x2(i16 %{{.*}})
+// CHECK: define{{.*}} i8 @vbi4x2(i8 noundef %{{.*}})
 
-// Sixteen 4-bit _BitInt elements take 16 bytes, so once the SSE registers run
-// out the vector is still passed directly.
+// Sixteen 4-bit _BitInt elements are bit-packed into 8 bytes (an illegal
+// vector type), so once the SSE registers run out it is passed byval.
 void exhaust(double a, double b, double c, double d, double e, double f,
              double g, double h, bi4x16 v) {}
-// CHECK: define{{.*}} void @exhaust(double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, <16 x i4> noundef %{{.*}})
+// CHECK: define{{.*}} void @exhaust(double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, double noundef %{{.*}}, ptr noundef byval(i64) align 8 %{{.*}})
 
 // Once the SSE registers run out, a vector of _BitInt(128) is still passed
 // directly, while a vector of __int128 is passed in memory.

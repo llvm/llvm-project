@@ -6156,8 +6156,16 @@ static Value *createCastsForTypeOfSameSize(CGBuilderTy &Builder,
 }
 
 Value *ScalarExprEmitter::VisitAsTypeExpr(AsTypeExpr *E) {
-  Value *Src  = CGF.EmitScalarExpr(E->getSrcExpr());
-  llvm::Type *DstTy = ConvertType(E->getType());
+  QualType SrcQT = E->getSrcExpr()->getType();
+  QualType DstQT = E->getType();
+  Value *Src = CGF.EmitScalarExpr(E->getSrcExpr());
+  if (SrcQT->isPackedBitIntVectorType())
+    Src = CGF.EmitToMemory(Src, SrcQT);
+
+  bool DstIsPackedBitInt = DstQT->isPackedBitIntVectorType();
+  llvm::Type *DstTy = DstIsPackedBitInt
+                          ? CGF.CGM.getTypes().convertTypeForLoadStore(DstQT)
+                          : ConvertType(DstQT);
 
   llvm::Type *SrcTy = Src->getType();
   unsigned NumElementsSrc =
@@ -6170,36 +6178,34 @@ Value *ScalarExprEmitter::VisitAsTypeExpr(AsTypeExpr *E) {
           : 0;
 
   // Use bit vector expansion for ext_vector_type boolean vectors.
-  if (E->getType()->isExtVectorBoolType())
+  if (DstQT->isExtVectorBoolType())
     return CGF.emitBoolVecConversion(Src, NumElementsDst, "astype");
 
+  Value *Result;
   // Going from vec3 to non-vec3 is a special case and requires a shuffle
   // vector to get a vec4, then a bitcast if the target type is different.
   if (NumElementsSrc == 3 && NumElementsDst != 3) {
     Src = ConvertVec3AndVec4(Builder, CGF, Src, 4);
-    Src = createCastsForTypeOfSameSize(Builder, CGF.CGM.getDataLayout(), Src,
-                                       DstTy);
-
-    Src->setName("astype");
-    return Src;
-  }
-
-  // Going from non-vec3 to vec3 is a special case and requires a bitcast
-  // to vec4 if the original type is not vec4, then a shuffle vector to
-  // get a vec3.
-  if (NumElementsSrc != 3 && NumElementsDst == 3) {
+    Result = createCastsForTypeOfSameSize(Builder, CGF.CGM.getDataLayout(), Src,
+                                          DstTy);
+    Result->setName("astype");
+  } else if (NumElementsSrc != 3 && NumElementsDst == 3) {
+    // Going from non-vec3 to vec3 is a special case and requires a bitcast
+    // to vec4 if the original type is not vec4, then a shuffle vector to
+    // get a vec3.
     auto *Vec4Ty = llvm::FixedVectorType::get(
         cast<llvm::VectorType>(DstTy)->getElementType(), 4);
     Src = createCastsForTypeOfSameSize(Builder, CGF.CGM.getDataLayout(), Src,
                                        Vec4Ty);
 
-    Src = ConvertVec3AndVec4(Builder, CGF, Src, 3);
-    Src->setName("astype");
-    return Src;
+    Result = ConvertVec3AndVec4(Builder, CGF, Src, 3);
+    Result->setName("astype");
+  } else {
+    Result = createCastsForTypeOfSameSize(Builder, CGF.CGM.getDataLayout(), Src,
+                                          DstTy, "astype");
   }
 
-  return createCastsForTypeOfSameSize(Builder, CGF.CGM.getDataLayout(),
-                                      Src, DstTy, "astype");
+  return DstIsPackedBitInt ? CGF.EmitFromMemory(Result, DstQT) : Result;
 }
 
 Value *ScalarExprEmitter::VisitAtomicExpr(AtomicExpr *E) {

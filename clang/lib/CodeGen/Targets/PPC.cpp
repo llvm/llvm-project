@@ -828,7 +828,8 @@ PPC64_SVR4_ABIInfo::getSingleElementFPOrVectorType(QualType Ty) const {
   if (!EltType)
     return nullptr;
   const BuiltinType *BT = EltType->getAs<BuiltinType>();
-  if ((EltType->isVectorType() && getContext().getTypeSize(EltType) == 128) ||
+  if ((EltType->isVectorType() && !EltType->isPackedBitIntVectorType() &&
+       getContext().getTypeSize(EltType) == 128) ||
       (BT && BT->isFloatingPoint()))
     return EltType;
   return nullptr;
@@ -850,6 +851,8 @@ bool PPC64_SVR4_ABIInfo::isHomogeneousAggregateBaseType(QualType Ty) const {
     }
   }
   if (const VectorType *VT = Ty->getAs<VectorType>()) {
+    if (VT->isPackedBitIntVectorType())
+      return false;
     if (getContext().getTypeSize(VT) == 128)
       return true;
   }

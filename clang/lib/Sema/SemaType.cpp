@@ -2429,15 +2429,18 @@ QualType Sema::BuildArrayType(QualType T, ArraySizeModifier ASM,
   return T;
 }
 
-static bool CheckBitIntElementType(Sema &S, SourceLocation AttrLoc,
-                                   const BitIntType *BIT,
-                                   bool ForMatrixType = false) {
-  // Only support _BitInt elements with byte-sized power of 2 NumBits.
+bool Sema::isPackedBitIntVectorTooLarge(QualType EltTy, uint64_t NumElts) {
+  const auto *BIT = EltTy->getAs<BitIntType>();
+  if (!BIT)
+    return false;
   unsigned NumBits = BIT->getNumBits();
-  if (!llvm::isPowerOf2_32(NumBits))
-    return S.Diag(AttrLoc, diag::err_attribute_invalid_bitint_vector_type)
-           << ForMatrixType;
-  return false;
+  if (llvm::isPowerOf2_32(NumBits) && NumBits >= 8)
+    return false;
+  if (NumElts > llvm::IntegerType::MAX_INT_BITS / NumBits)
+    return true;
+  uint64_t PaddedBits = llvm::bit_ceil(
+      std::max<uint64_t>(8, llvm::alignTo(NumElts * NumBits, 8)));
+  return PaddedBits > llvm::IntegerType::MAX_INT_BITS;
 }
 
 // A bool vector is stored as an integer with one bit per element and can be
@@ -2458,10 +2461,6 @@ QualType Sema::BuildVectorType(QualType CurType, Expr *SizeExpr,
     Diag(AttrLoc, diag::err_attribute_invalid_vector_type) << CurType;
     return QualType();
   }
-
-  if (const auto *BIT = CurType->getAs<BitIntType>();
-      BIT && CheckBitIntElementType(*this, AttrLoc, BIT))
-    return QualType();
 
   if (SizeExpr->isTypeDependent() || SizeExpr->isValueDependent())
     return Context.getDependentVectorType(CurType, SizeExpr, AttrLoc,
@@ -2492,7 +2491,9 @@ QualType Sema::BuildVectorType(QualType CurType, Expr *SizeExpr,
     return QualType();
   }
   uint64_t VectorSizeBits = VecSize->getZExtValue() * 8;
-  unsigned TypeSize = static_cast<unsigned>(Context.getTypeSize(CurType));
+  unsigned TypeSize = CurType->isBitIntType()
+                          ? CurType->castAs<BitIntType>()->getNumBits()
+                          : static_cast<unsigned>(Context.getTypeSize(CurType));
 
   if (VectorSizeBits == 0) {
     Diag(AttrLoc, diag::err_attribute_zero_size)
@@ -2506,14 +2507,15 @@ QualType Sema::BuildVectorType(QualType CurType, Expr *SizeExpr,
     return QualType();
   }
 
-  if (VectorSizeBits / TypeSize > MaxVectorElements) {
+  uint64_t NumElements = VectorSizeBits / TypeSize;
+  if (NumElements > MaxVectorElements ||
+      isPackedBitIntVectorTooLarge(CurType, NumElements)) {
     Diag(AttrLoc, diag::err_attribute_size_too_large)
         << SizeExpr->getSourceRange() << "vector";
     return QualType();
   }
 
-  return Context.getVectorType(CurType, VectorSizeBits / TypeSize,
-                               VectorKind::Generic);
+  return Context.getVectorType(CurType, NumElements, VectorKind::Generic);
 }
 
 QualType Sema::BuildExtVectorType(QualType T, Expr *SizeExpr,
@@ -2534,10 +2536,6 @@ QualType Sema::BuildExtVectorType(QualType T, Expr *SizeExpr,
     Diag(AttrLoc, diag::err_attribute_invalid_vector_type) << T;
     return QualType();
   }
-
-  if (const auto *BIT = T->getAs<BitIntType>();
-      BIT && CheckBitIntElementType(*this, AttrLoc, BIT))
-    return QualType();
 
   if (!SizeExpr->isTypeDependent() && !SizeExpr->isValueDependent()) {
     std::optional<llvm::APSInt> VecSize =
@@ -2570,7 +2568,8 @@ QualType Sema::BuildExtVectorType(QualType T, Expr *SizeExpr,
     }
 
     if (!T->isDependentType() &&
-        VectorSize * Context.getTypeSize(T) > MaxVectorSizeInBits) {
+        (VectorSize * Context.getTypeSize(T) > MaxVectorSizeInBits ||
+         isPackedBitIntVectorTooLarge(T, VectorSize))) {
       Diag(AttrLoc, diag::err_attribute_size_too_large)
           << SizeExpr->getSourceRange() << "vector";
       return QualType();
@@ -2595,9 +2594,11 @@ QualType Sema::BuildMatrixType(QualType ElementTy, Expr *NumRows, Expr *NumCols,
   }
 
   if (const auto *BIT = ElementTy->getAs<BitIntType>();
-      BIT &&
-      CheckBitIntElementType(*this, AttrLoc, BIT, /*ForMatrixType=*/true))
+      BIT && !llvm::isPowerOf2_32(BIT->getNumBits())) {
+    Diag(AttrLoc, diag::err_attribute_invalid_bitint_vector_type)
+        << /*ForMatrixType=*/true;
     return QualType();
+  }
 
   if (NumRows->isTypeDependent() || NumCols->isTypeDependent() ||
       NumRows->isValueDependent() || NumCols->isValueDependent())

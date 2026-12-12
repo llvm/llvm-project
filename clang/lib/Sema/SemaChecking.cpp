@@ -2919,12 +2919,6 @@ static bool CheckMaskedBuiltinArgs(Sema &S, Expr *MaskArg, Expr *PtrArg,
     return S.Diag(PtrArg->getExprLoc(), diag::err_attribute_invalid_vector_type)
            << PointeeTy;
 
-  if (const auto *BIT = PointeeTy->getAs<BitIntType>();
-      BIT && !llvm::isPowerOf2_32(BIT->getNumBits()))
-    return S.Diag(PtrArg->getExprLoc(),
-                  diag::err_attribute_invalid_bitint_vector_type)
-           << /* vector */ false;
-
   return false;
 }
 
@@ -2965,6 +2959,12 @@ static ExprResult BuiltinMaskedLoad(Sema &S, CallExpr *TheCall) {
   QualType PtrTy = PtrArg->getType();
   QualType PointeeTy = PtrTy->getPointeeType();
   const VectorType *MaskVecTy = MaskTy->getAs<VectorType>();
+
+  if (Sema::isPackedBitIntVectorTooLarge(PointeeTy.getUnqualifiedType(),
+                                         MaskVecTy->getNumElements()))
+    return ExprError(
+        S.Diag(TheCall->getBeginLoc(), diag::err_attribute_size_too_large)
+        << TheCall->getSourceRange() << "vector");
 
   QualType RetTy = S.Context.getExtVectorType(PointeeTy.getUnqualifiedType(),
                                               MaskVecTy->getNumElements());
@@ -3063,6 +3063,12 @@ static ExprResult BuiltinMaskedGather(Sema &S, CallExpr *TheCall) {
         << S.getASTContext().BuiltinInfo.getQuotedName(
                TheCall->getBuiltinCallee())
         << MaskTy << IdxTy);
+
+  if (Sema::isPackedBitIntVectorTooLarge(PointeeTy.getUnqualifiedType(),
+                                         MaskVecTy->getNumElements()))
+    return ExprError(
+        S.Diag(TheCall->getBeginLoc(), diag::err_attribute_size_too_large)
+        << TheCall->getSourceRange() << "vector");
 
   QualType RetTy = S.Context.getExtVectorType(PointeeTy.getUnqualifiedType(),
                                               MaskVecTy->getNumElements());
@@ -6915,6 +6921,10 @@ ExprResult Sema::BuiltinShuffleVector(CallExpr *TheCall) {
                                       TheCall->getArg(1)->getEndLoc()));
     } else if (NumElements != NumResElements) {
       QualType EltType = LHSType->castAs<VectorType>()->getElementType();
+      if (isPackedBitIntVectorTooLarge(EltType, NumResElements))
+        return ExprError(
+            Diag(TheCall->getBeginLoc(), diag::err_attribute_size_too_large)
+            << TheCall->getSourceRange() << "vector");
       ResType = ResType->isExtVectorType()
                     ? Context.getExtVectorType(EltType, NumResElements)
                     : Context.getVectorType(EltType, NumResElements,

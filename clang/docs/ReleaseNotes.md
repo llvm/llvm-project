@@ -243,6 +243,12 @@ features cannot lower the translation-unit ABI level;
   `-Xclang -faddress-space-map-mangling=yes` in the device compilation keeps
   the old names.
 
+- Sub-byte `_BitInt(N)` vectors (`N < 8`) are now stored bit-packed in
+  memory (matching their LLVM IR vector representation without per-element
+  byte padding) and follow the corresponding integer/coerced ABI rules on
+  x86-64, Windows x64, and AArch64. Previously, AST layout treated elements
+  as byte-padded while LLVM bit-packed `<K x iN>` vectors. (#GH248402)
+
 ### AST Dumping Potentially Breaking Changes
 
 - The AST printer (`-ast-print`) now prints a floating-point literal as the
@@ -465,6 +471,12 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   incremental scan so that the modules depending on it are rebuilt. Changes can
   be detected by watching the directories or by comparing their modification
   times.
+
+- `vector_size` and `ext_vector_type` vectors now support arbitrary `_BitInt(N)`
+  element widths rather than restricting `N` to powers of 2. Non-power-of-2 and
+  sub-byte `_BitInt(N)` vectors are stored bit-packed without per-element byte
+  padding. Matrix types continue to require power-of-2 `_BitInt` element
+  widths.
 
 ### New Compiler Flags
 

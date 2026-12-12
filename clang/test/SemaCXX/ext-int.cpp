@@ -106,14 +106,13 @@ void Templates() {
 #endif
 }
 
-// Reject vector types:
-// expected-error@+1{{'_BitInt' vector element width must be a power of 2}}
+// Bit-packed non-power-of-2 _BitInt vector types:
+// expected-error@+1{{vector size not an integral multiple of component size}}
 typedef _BitInt(5) __attribute__((vector_size(16))) VecTy3;
-// expected-error@+1{{'_BitInt' vector element width must be a power of 2}}
+typedef _BitInt(5) __attribute__((vector_size(5))) ValidVecTy3;
 typedef _BitInt(5) __attribute__((ext_vector_type(32))) OtherVecTy3;
-// expected-error@+1{{'_BitInt' vector element width must be a power of 2}}
+// expected-error@+1{{vector size not an integral multiple of component size}}
 typedef _BitInt(37) __attribute__((vector_size(16))) VecTy4;
-// expected-error@+1{{'_BitInt' vector element width must be a power of 2}}
 typedef _BitInt(37) __attribute__((ext_vector_type(32))) OtherVecTy4;
 
 // expected-error@+1{{'_Complex _BitInt' is invalid}}
