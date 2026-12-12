@@ -353,6 +353,8 @@ def SDT_AArch64IntExtend : SDTypeProfile<1, 4, [
   SDTCVecEltisVT<1,i1>, SDTCisSameAs<0,2>, SDTCisVTSmallerThanOp<3, 2>, SDTCisSameAs<0,4>
 ]>;
 
+def AArch64addpt : SDNode<"AArch64ISD::ADDPT", SDTIntBinOp>;
+
 // Predicated operations with the result of inactive lanes provided by the last operand.
 def AArch64clz_mt    : SDNode<"AArch64ISD::CTLZ_MERGE_PASSTHRU", SDT_AArch64Arith>;
 def AArch64cnt_mt    : SDNode<"AArch64ISD::CTPOP_MERGE_PASSTHRU", SDT_AArch64Arith>;
@@ -5513,6 +5515,31 @@ let Predicates = [HasNonStreamingSVE2_or_SME2, HasLUT] in {
 //===----------------------------------------------------------------------===//
 // Checked Pointer Arithmetic (FEAT_CPA)
 //===----------------------------------------------------------------------===//
+// Checked multiply-add can change the pointer on signed multiplication overflow.
+// Require NSW to fold only products that cannot overflow on defined inputs.
+def AArch64mul_p_nsw_oneuse
+    : PatFrag<(ops node:$pred, node:$lhs, node:$rhs),
+              (AArch64mul_p_oneuse node:$pred, node:$lhs, node:$rhs), [{
+  return N->getFlags().hasNoSignedWrap();
+}]>;
+
+// Use MLAPT by default. Prefer MADPT when a user needs both the base and the
+// updated pointer, and the first multiplicand has a single use.
+def AArch64addpt_mad
+    : PatFrag<(ops node:$base, node:$lhs, node:$rhs),
+              (AArch64addpt node:$base,
+                (AArch64mul_p_nsw_oneuse (SVEAllActive), node:$lhs, node:$rhs)), [{
+  if (!Operands[1].hasOneUse()) // FirstMultiplicand
+    return false;
+
+  SDValue Base = Operands[0];
+  return llvm::any_of(N->users(), [Base](const SDNode *User) {
+    return Base.isOperandOf(User);
+  });
+}]> {
+  let PredicateCodeUsesOperands = 1;
+}
+
 let Predicates = [HasSVE, HasCPA] in {
   // Add/subtract (vectors, unpredicated)
   def ADD_ZZZ_CPA : sve_int_bin_cons_arit_0<0b11, 0b010, "addpt", ZPR64>;
@@ -5524,11 +5551,24 @@ let Predicates = [HasSVE, HasCPA] in {
     def SUB_ZPmZ_CPA : sve_int_bin_pred_arit_log<0b11, 0b00, 0b101, "subpt", ZPR64>;
   }
 
+  def : Pat<(nxv2i64 (AArch64addpt ZPR64:$base, ZPR64:$offset)),
+            (ADD_ZZZ_CPA ZPR64:$base, ZPR64:$offset)>;
+  def : Pat<(nxv2i64 (AArch64addpt ZPR64:$base, (AArch64neg ZPR64:$offset))),
+            (SUB_ZZZ_CPA ZPR64:$base, ZPR64:$offset)>;
+
   // Multiply-add vectors, writing multiplicand
   def MAD_CPA : sve_int_mad_cpa<"madpt">;
 
   // Multiply-add vectors, writing addend
   def MLA_CPA : sve_int_mla_cpa<"mlapt">;
+
+  def : Pat<(nxv2i64 (AArch64addpt_mad ZPR64:$base, ZPR64:$lhs, ZPR64:$rhs)),
+            (MAD_CPA ZPR64:$lhs, ZPR64:$rhs, ZPR64:$base)>;
+
+  def : Pat<(nxv2i64 (AArch64addpt ZPR64:$base,
+                       (AArch64mul_p_nsw_oneuse (SVEAllActive),
+                                                ZPR64:$lhs, ZPR64:$rhs))),
+            (MLA_CPA ZPR64:$base, ZPR64:$lhs, ZPR64:$rhs)>;
 }
 
 //===----------------------------------------------------------------------===//

@@ -130,8 +130,7 @@ defm : BoolField<"aarch64-sve-vls-bfloat-support", "false",
 // already set.
 defm : BoolField<"aarch64-use-conditional-fpmr-write", "false",
   "Only write FPMR when the requested value differs from the current value">;
-// TODO: This option should be removed once we switch to always using PTRADD in
-// the SelectionDAG.
+// TODO: This option should be removed when codegen is enabled for CPA with only +cpa
 defm : BoolField<"aarch64-use-featcpa-codegen", "false",
   "Generate ISD::PTRADD nodes for pointer arithmetic in SelectionDAG for FEAT_CPA">;
 
