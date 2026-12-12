@@ -70,7 +70,17 @@ RISCVTTIImpl::getRISCVInstructionCost(ArrayRef<unsigned> OpCodes, MVT VT,
       unsigned VL = VT.getVectorMinNumElements();
       if (!VT.isFixedLengthVector())
         VL *= *getVScaleForTuning();
-      Cost += Log2_32_Ceil(VL);
+      // Model a lane-based vector microarchitecture where pairwise reductions
+      // produce one datapath's worth of results per execution step. Each tree
+      // level halves the active data, so levels wider than the datapath take
+      // multiple steps, while narrower levels cost at least one. LMULCost
+      // accounts for LMUL and DLEN.
+      unsigned NumLevels = Log2_32_Ceil(VL);
+      InstructionCost LevelCost = LMULCost;
+      for (unsigned Level = 0; Level < NumLevels; ++Level) {
+        LevelCost = std::max<InstructionCost>(LevelCost / 2, 1);
+        Cost += LevelCost;
+      }
       break;
     }
     case RISCV::VFREDOSUM_VS: {
