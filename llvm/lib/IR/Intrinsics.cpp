@@ -368,6 +368,10 @@ DecodeIITType(unsigned &NextElt, ArrayRef<unsigned char> Infos,
     OutputTable.push_back(IITDescriptor::getVector(4096, IsScalableVector()));
     DecodeIITType(NextElt, Infos, OutputTable);
     return;
+  case IIT_V8192:
+    OutputTable.push_back(IITDescriptor::getVector(8192, IsScalableVector()));
+    DecodeIITType(NextElt, Infos, OutputTable);
+    return;
   case IIT_EXTERNREF:
     OutputTable.push_back(IITDescriptor::get(IITDescriptor::WasmExternref, 0));
     return;
