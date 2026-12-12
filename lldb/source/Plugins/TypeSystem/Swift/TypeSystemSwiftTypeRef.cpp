@@ -1147,7 +1147,7 @@ IsClangImportedType(NodePointer node,
   }
 }
 
-std::pair<swift::Demangle::NodePointer, CompilerType>
+TypeSystemSwiftTypeRef::ResolvedTypeAlias
 TypeSystemSwiftTypeRef::ResolveTypeAlias(swift::Demangle::Demangler &dem,
                                          swift::Demangle::NodePointer node,
                                          swift::Mangle::ManglingFlavor flavor,
@@ -1277,7 +1277,7 @@ TypeSystemSwiftTypeRef::ResolveTypeAlias(swift::Demangle::Demangler &dem,
     if (!clang_type)
       LLDB_LOGF(GetLog(LLDBLog::Types), "Could not find a clang type for %s.",
                 mangled.AsCString(""));
-    return {{}, clang_type};
+    return {{}, clang_type, TypePayloadSwift(type->GetPayload()).IsCFType()};
   }
   NodePointer n = GetDemangledType(dem, desugared_name.GetStringRef());
   if (!n) {
@@ -1785,18 +1785,18 @@ swift::Demangle::NodePointer TypeSystemSwiftTypeRef::Canonicalize(
     }
     // Safeguard against cyclic aliases.
     for (unsigned alias_depth = 0; alias_depth < 64; ++alias_depth) {
-      auto node_clangtype = ResolveTypeAlias(dem, node, flavor);
-      if (CompilerType clang_type = node_clangtype.second) {
+      auto resolved = ResolveTypeAlias(dem, node, flavor);
+      if (CompilerType clang_type = resolved.clang_type) {
         if (auto result = GetClangTypeNode(clang_type, dem, flavor))
           return result;
         // Failed to convert that clang type into a demangle node.
         return node;
       }
-      if (!node_clangtype.first)
+      if (!resolved.swift_type)
         return node;
-      if (node_clangtype.first == node)
+      if (resolved.swift_type == node)
         return node;
-      node = node_clangtype.first;
+      node = resolved.swift_type;
       if (node->getKind() != Node::Kind::BoundGenericTypeAlias &&
           node->getKind() != Node::Kind::TypeAlias)
         // Resolve any type aliases in the resolved type.
@@ -2046,6 +2046,25 @@ bool TypeSystemSwiftTypeRef::IsForeignReferenceType(
   if (node->getKind() != Node::Kind::Structure || !::IsImportedType(node))
     return false;
   return IsForeignReferenceType(GetMangledTypeName(type));
+}
+
+bool TypeSystemSwiftTypeRef::IsCFType(opaque_compiler_type_t type) {
+  using namespace swift::Demangle;
+  Demangler dem;
+  const char *mangled_name = AsMangledName(type);
+  NodePointer node = GetDemangledType(dem, mangled_name);
+  auto flavor = SwiftLanguageRuntime::GetManglingFlavor(mangled_name);
+  // CF types are mangled as type aliases, which may be the target of
+  // further aliases. Safeguard against cyclic aliases.
+  for (unsigned alias_depth = 0; alias_depth < 64; ++alias_depth) {
+    if (!node || node->getKind() != Node::Kind::TypeAlias)
+      return false;
+    auto resolved = ResolveTypeAlias(dem, node, flavor);
+    if (resolved.is_cf_type)
+      return true;
+    node = resolved.swift_type;
+  }
+  return false;
 }
 
 swift::Demangle::NodePointer TypeSystemSwiftTypeRef::GetSwiftified(
@@ -2517,17 +2536,17 @@ uint32_t TypeSystemSwiftTypeRef::CollectTypeInfo(
     case Node::Kind::TypeAlias: {
       // Bug-for-bug compatibility.
       // swift_flags |= eTypeIsTypedef;
-      auto node_clangtype = ResolveTypeAlias(dem, node, flavor);
-      if (CompilerType clang_type = node_clangtype.second) {
+      auto resolved = ResolveTypeAlias(dem, node, flavor);
+      if (CompilerType clang_type = resolved.clang_type) {
         collect_clang_type(clang_type);
         return swift_flags;
       }
-      if (!node_clangtype.first) {
+      if (!resolved.swift_type) {
         // If this is a typealias defined in the expression evaluator,
         // then we don't have debug info to resolve it from.
         unresolved_typealias = true;
       }
-      swift_flags |= CollectTypeInfo(dem, node_clangtype.first, flavor,
+      swift_flags |= CollectTypeInfo(dem, resolved.swift_type, flavor,
                                      unresolved_typealias);
       return swift_flags;
     }
@@ -4300,7 +4319,7 @@ bool TypeSystemSwiftTypeRef::IsPossibleDynamicType(opaque_compiler_type_t type,
 
       if (node->getKind() == Node::Kind::TypeAlias) {
         auto resolved = ResolveTypeAlias(dem, node, flavor);
-        if (auto *n = std::get<swift::Demangle::NodePointer>(resolved))
+        if (auto *n = resolved.swift_type)
           node = n;
       }
 
@@ -5603,10 +5622,10 @@ TypeSystemSwiftTypeRef::GetAsClangTypeOrNull(lldb::opaque_compiler_type_t type,
       node->getNumChildren() == 2 && node->getChild(0)->hasText() &&
       node->getChild(0)->getText() == swift::MANGLING_MODULE_OBJC &&
       node->getChild(1)->hasText()) {
-    auto node_clangtype = ResolveTypeAlias(dem, node, flavor,
-                                           /*prefer_clang_types*/ true);
-    if (node_clangtype.second)
-      return node_clangtype.second;
+    auto resolved = ResolveTypeAlias(dem, node, flavor,
+                                     /*prefer_clang_types*/ true);
+    if (resolved.clang_type)
+      return resolved.clang_type;
   }
   CompilerType clang_type;
   bool imported = IsImportedType(type, &clang_type);
@@ -6244,7 +6263,7 @@ bool TypeSystemSwiftTypeRef::DumpTypeValue(
       // In some instances, a swift `structure` wraps an objc enum. The enum
       // case needs to be handled, but structs are no-ops.
       auto resolved = ResolveTypeAlias(dem, node, flavor, true);
-      auto resolved_type = std::get<CompilerType>(resolved);
+      auto resolved_type = resolved.clang_type;
       if (!resolved_type)
         return false;
 
@@ -6611,13 +6630,12 @@ TypeSystemSwiftTypeRef::GetTypedefedType(opaque_compiler_type_t type) {
       return {};
     auto flavor = SwiftLanguageRuntime::GetManglingFlavor(mangled_name);
 
-    auto pair = ResolveTypeAlias(dem, node, flavor);
+    auto alias = ResolveTypeAlias(dem, node, flavor);
     NodePointer type_node = dem.createNode(Node::Kind::Type);
-    if (NodePointer resolved = std::get<swift::Demangle::NodePointer>(pair)) {
+    if (NodePointer resolved = alias.swift_type) {
       type_node->addChild(resolved, dem);
     } else {
-      NodePointer clang_node =
-          GetClangTypeNode(std::get<CompilerType>(pair), dem, flavor);
+      NodePointer clang_node = GetClangTypeNode(alias.clang_type, dem, flavor);
       if (!clang_node)
         return {};
       type_node->addChild(clang_node, dem);

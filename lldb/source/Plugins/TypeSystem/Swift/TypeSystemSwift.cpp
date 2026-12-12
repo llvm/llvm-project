@@ -189,6 +189,12 @@ bool TypeSystemSwift::IsForeignReferenceType(CompilerType type) {
   return false;
 }
 
+bool TypeSystemSwift::IsCFType(CompilerType type) {
+  if (auto ts = type.GetTypeSystem().dyn_cast_or_null<TypeSystemSwift>())
+    return ts->IsCFType(type.GetOpaqueQualType());
+  return false;
+}
+
 /// Determine whether this CU was compiled with C++ interop enabled.
 bool TypeSystemSwift::ShouldEnableCXXInterop(CompileUnit *cu) {
   return CheckFlagInCU(cu, "-enable-experimental-cxx-interop");
