@@ -52,3 +52,23 @@ spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
     spirv.Return
   }
 }
+
+// -----
+
+spirv.module Logical GLSL450 requires #spirv.vce<v1.0, [Shader, Linkage], []> {
+  // CHECK-LABEL: @variable_init_undef_constituents
+  spirv.func @variable_init_undef_constituents() -> vector<2xi32> "None" {
+    // CHECK-DAG: %[[ONE:.*]] = spirv.Constant 1 : i32
+    // CHECK-DAG: %[[UNDEF:.*]] = spirv.Undef : i32
+    // CHECK: %[[VEC:.*]] = spirv.CompositeConstruct %[[ONE]], %[[UNDEF]] {relaxed_precision} : (i32, i32) -> vector<2xi32>
+    // CHECK: %[[ARR:.*]] = spirv.CompositeConstruct %[[VEC]], %[[VEC]] : (vector<2xi32>, vector<2xi32>) -> !spirv.array<2 x vector<2xi32>>
+    // CHECK: spirv.Variable init(%[[ARR]]) : !spirv.ptr<!spirv.array<2 x vector<2xi32>>, Function>
+    // CHECK: spirv.ReturnValue %[[VEC]] : vector<2xi32>
+    %0 = spirv.Constant 1 : i32
+    %1 = spirv.Undef : i32
+    %2 = spirv.CompositeConstruct %0, %1 {relaxed_precision} : (i32, i32) -> vector<2xi32>
+    %3 = spirv.CompositeConstruct %2, %2 : (vector<2xi32>, vector<2xi32>) -> !spirv.array<2 x vector<2xi32>>
+    %4 = spirv.Variable init(%3) : !spirv.ptr<!spirv.array<2 x vector<2xi32>>, Function>
+    spirv.ReturnValue %2 : vector<2xi32>
+  }
+}

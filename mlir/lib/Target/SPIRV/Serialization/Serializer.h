@@ -493,6 +493,11 @@ private:
   /// Map from a replicated composite constant's value and type to their <id>s.
   DenseMap<std::pair<Attribute, Type>, uint32_t> constCompositeReplicateIDMap;
 
+  /// Map from OpConstantComposite operands, with a zero result <id>, and
+  /// decoration attributes to their <id>s.
+  DenseMap<std::pair<SmallVector<uint32_t, 8>, DictionaryAttr>, uint32_t>
+      constCompositeIDMap;
+
   /// Map from specialization constant names to their <id>s.
   llvm::StringMap<uint32_t> specConstIDMap;
 

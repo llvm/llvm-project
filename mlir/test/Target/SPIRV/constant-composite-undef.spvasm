@@ -21,12 +21,22 @@
 ; CHECK:         %[[B:.+]] = spirv.CompositeConstruct
 ; CHECK-NEXT:    spirv.Store "Function" %[[P]], %[[B]]
 
+; CHECK-LABEL: spirv.func @variable_initializer
+; CHECK-DAG:     %[[ONE:.+]] = spirv.Constant 1 : i32
+; CHECK-DAG:     %[[TWO:.+]] = spirv.Constant 2 : i32
+; CHECK-DAG:     %[[UNDEF:.+]] = spirv.Undef : i32
+; CHECK-DAG:     %[[VEC:.+]] = spirv.CompositeConstruct %[[ONE]], %[[UNDEF]] : (i32, i32) -> vector<2xi32>
+; CHECK-DAG:     %[[ARR:.+]] = spirv.CompositeConstruct %[[UNDEF]], %[[TWO]] : (i32, i32) -> !spirv.array<2 x i32>
+; CHECK:         %[[STRUCT:.+]] = spirv.CompositeConstruct %[[VEC]], %[[ARR]]
+; CHECK-NEXT:    spirv.Variable init(%[[STRUCT]]) : !spirv.ptr<!spirv.struct<(vector<2xi32>, !spirv.array<2 x i32>)>, Function>
+
                OpCapability Addresses
                OpCapability Kernel
                OpCapability Linkage
                OpMemoryModel Physical64 OpenCL
                OpName %undef_constituents "undef_constituents"
                OpName %phi_constituents "phi_constituents"
+               OpName %variable_initializer "variable_initializer"
        %void = OpTypeVoid
        %uint = OpTypeInt 32 0
      %v2uint = OpTypeVector %uint 2
@@ -38,6 +48,7 @@
  %ptr_v2uint = OpTypePointer Function %v2uint
        %fnty = OpTypeFunction %void %ptr_struct %ptr_v2uint
      %fnty_v = OpTypeFunction %void %ptr_v2uint
+  %fnty_void = OpTypeFunction %void
       %undef = OpUndef %uint
         %vec = OpConstantComposite %v2uint %uint_1 %undef
         %arr = OpConstantComposite %arr_uint %undef %uint_2
@@ -58,5 +69,10 @@
         %phi = OpPhi %v2uint %vec %entry2
                OpStore %p %phi
                OpStore %p %vec
+               OpReturn
+               OpFunctionEnd
+%variable_initializer = OpFunction %void None %fnty_void
+     %entry3 = OpLabel
+        %var = OpVariable %ptr_struct Function %nested
                OpReturn
                OpFunctionEnd

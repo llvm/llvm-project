@@ -18,6 +18,7 @@
 #include "mlir/Dialect/SPIRV/IR/SPIRVTypes.h"
 #include "mlir/IR/Diagnostics.h"
 
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/Casting.h"
 
@@ -689,6 +690,32 @@ void VariableOp::print(OpAsmPrinter &printer) {
   printer << " : " << getType();
 }
 
+// spirv.Constant cannot hold undef, so an OpConstantComposite with OpUndef
+// constituents is a spirv.CompositeConstruct with one constituent per element.
+static bool isConstantComposite(Operation *op) {
+  SmallVector<Operation *> worklist = {op};
+  SmallPtrSet<Operation *, 8> visited;
+  while (!worklist.empty()) {
+    auto construct =
+        dyn_cast_if_present<CompositeConstructOp>(worklist.pop_back_val());
+    if (!construct)
+      return false;
+    if (!visited.insert(construct).second)
+      continue;
+    // Constituents may not be verified yet.
+    auto type = dyn_cast<CompositeType>(construct.getType());
+    if (!isa_and_present<VectorType, ArrayType, StructType>(type) ||
+        construct.getConstituents().size() != type.getNumElements())
+      return false;
+    for (Value constituent : construct.getConstituents()) {
+      Operation *def = constituent.getDefiningOp();
+      if (!isa_and_present<ConstantOp, UndefOp>(def))
+        worklist.push_back(def);
+    }
+  }
+  return true;
+}
+
 LogicalResult VariableOp::verify() {
   // SPIR-V spec: "Storage Class is the Storage Class of the memory holding the
   // object. It cannot be Generic. It must be the same as the Storage Class
@@ -708,9 +735,10 @@ LogicalResult VariableOp::verify() {
     // SPIR-V spec: "Initializer must be an <id> from a constant instruction or
     // a global (module scope) OpVariable instruction".
     auto *initOp = getOperand(0).getDefiningOp();
-    if (!initOp || !isa<spirv::ConstantOp,    // for normal constant
-                        spirv::ReferenceOfOp, // for spec constant
-                        spirv::AddressOfOp>(initOp))
+    if (!initOp || !(isa<spirv::ConstantOp,    // for normal constant
+                         spirv::ReferenceOfOp, // for spec constant
+                         spirv::AddressOfOp>(initOp) ||
+                     isConstantComposite(initOp)))
       return emitOpError("initializer must be the result of a "
                          "constant or spirv.GlobalVariable op");
   }

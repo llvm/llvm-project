@@ -551,3 +551,35 @@ TEST_F(SerializationTest, LongCompositeDoesNotDuplicateDeclaredCapability) {
   EXPECT_EQ(countOpcode(binary, spirv::Opcode::OpCapability), 1u);
   EXPECT_EQ(countOpcode(binary, spirv::Opcode::OpExtension), 1u);
 }
+
+TEST_F(SerializationTest, VariableInitializerConstantCompositeIsDeduplicated) {
+  OpBuilder builder(moduleOp->getRegion());
+  Location loc = UnknownLoc::get(&context);
+  Type i32Type = builder.getIntegerType(32);
+  Type vecType = VectorType::get({2}, i32Type);
+  Type ptrType =
+      spirv::PointerType::get(vecType, spirv::StorageClass::Function);
+  for (StringRef name : {"f0", "f1", "decorated0", "decorated1"}) {
+    auto funcOp = spirv::FuncOp::create(builder, loc, name,
+                                        builder.getFunctionType({}, {}),
+                                        spirv::FunctionControl::None);
+    OpBuilder body = OpBuilder::atBlockBegin(funcOp.addEntryBlock());
+    Value one = spirv::ConstantOp::create(body, loc, i32Type,
+                                          body.getI32IntegerAttr(1));
+    Value undef = spirv::UndefOp::create(body, loc, i32Type);
+    auto vec = spirv::CompositeConstructOp::create(body, loc, vecType,
+                                                   ValueRange{one, undef});
+    if (name.starts_with("decorated"))
+      vec->setAttr(
+          spirv::getDecorationString(spirv::Decoration::RelaxedPrecision),
+          body.getUnitAttr());
+    spirv::VariableOp::create(body, loc, ptrType, spirv::StorageClass::Function,
+                              vec);
+    spirv::ReturnOp::create(body, loc);
+  }
+
+  ASSERT_TRUE(succeeded(spirv::serialize(moduleOp.get(), binary)));
+  EXPECT_EQ(countOpcode(binary, spirv::Opcode::OpConstantComposite), 2u);
+  EXPECT_EQ(countOpcode(binary, spirv::Opcode::OpCompositeConstruct), 0u);
+  EXPECT_EQ(countOpcode(binary, spirv::Opcode::OpDecorate), 1u);
+}
