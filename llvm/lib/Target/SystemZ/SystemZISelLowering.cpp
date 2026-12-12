@@ -3343,9 +3343,9 @@ static void adjustForStackGuardCompare(SelectionDAG &DAG, const SDLoc &DL,
   // ICmpType must be Unsigned or Any.
   if (C.ICmpType == SystemZICMP::SignedOnly)
     return;
-  // Op0 must be FrameIndex Load.
-  if (!(ISD::isNormalLoad(C.Op0.getNode()) &&
-        dyn_cast<FrameIndexSDNode>(C.Op0.getOperand(1))))
+  // Op0 must be a load (usually from a stack slot, but e.g. with
+  // -fsanitize=safe-stack from a slot in the unsafe stack).
+  if (!ISD::isNormalLoad(C.Op0.getNode()))
     return;
   // Op1 must be LOAD_STACK_GUARD.
   if (!C.Op1.isMachineOpcode() ||
@@ -8422,10 +8422,11 @@ SDValue SystemZTargetLowering::combineSTORE(
   // combine STORE (LOAD_STACK_GUARD) into MOV_STACKGUARD_DAG
   if (Op1->isMachineOpcode() &&
       (Op1->getMachineOpcode() == SystemZ::LOAD_STACK_GUARD)) {
-    // Obtain the frame index the store was targeting.
-    int FI = cast<FrameIndexSDNode>(SN->getOperand(2))->getIndex();
-    // Prepare operands of the MOV_STACKGUARD ISD Node - Chain and FrameIndex.
-    SDValue Ops[] = {SN->getChain(), DAG.getTargetFrameIndex(FI, MVT::i64)};
+    // Prepare operands of the MOV_STACKGUARD ISD Node - Chain and the address
+    // the store was targeting.  This is usually a stack slot, but can be any
+    // other address, e.g. when -fsanitize=safe-stack stores the guard into
+    // the unsafe stack.
+    SDValue Ops[] = {SN->getChain(), SN->getBasePtr()};
     return DAG.getNode(SystemZISD::MOV_STACKGUARD, SDLoc(SN), MVT::Other, Ops);
   }
 
@@ -11391,9 +11392,12 @@ MachineBasicBlock *SystemZTargetLowering::emitStackGuardPseudo(
   const SystemZInstrInfo *TII = Subtarget.getInstrInfo();
   DebugLoc DL = MI.getDebugLoc();
   Register AddrReg = MRI->createVirtualRegister(&SystemZ::ADDR64BitRegClass);
+  // The address of the guard slot is either a frame index (the usual case)
+  // or a register (e.g. with -fsanitize=safe-stack, where the guard lives
+  // in the unsafe stack), so copy the operands as they are.
   BuildMI(*MBB, MI, DL, TII->get(PseudoOp), AddrReg)
-      .addFrameIndex(MI.getOperand(0).getIndex())
-      .addImm(MI.getOperand(1).getImm());
+      .add(MI.getOperand(0))
+      .add(MI.getOperand(1));
   MI.eraseFromParent();
   return MBB;
 }

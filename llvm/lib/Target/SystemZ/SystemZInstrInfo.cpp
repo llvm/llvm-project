@@ -1832,11 +1832,34 @@ void SystemZInstrInfo::expandStackGuardPseudo(MachineInstr &MI,
                        "\".");
   }
 
+  // The move or compare instructions used for the mem-to-mem case below
+  // (MVC and CLC) can only address their destination with an unsigned 12-bit
+  // displacement.  If the guard slot is not addressable that way (e.g. with
+  // -fsanitize=safe-stack, which stores the guard at a negative offset from
+  // the unsafe stack pointer), load the value of the guard into a scratch
+  // register and use register-based instructions instead.
+  int64_t Disp = MI.getOperand(2).getImm();
+  if (!isUInt<12>(Disp)) {
+    // Load the value of the stack guard into the scratch register.
+    BuildMI(MBB, MI, DL, get(SystemZ::LG), AddrReg)
+        .addReg(AddrReg)
+        .addImm(Offset)
+        .addReg(0);
+    unsigned Op = (Opcode == SystemZ::MVC) ? SystemZ::STG : SystemZ::CLG;
+    BuildMI(MBB, MI, DL, get(Op))
+        .addReg(AddrReg)
+        .addReg(MI.getOperand(1).getReg())
+        .addImm(Disp)
+        .addReg(0);
+    MI.removeFromParent();
+    return;
+  }
+
   // Construct the appropriate move or compare instruction using the
   // scratch register.
   BuildMI(*(MI.getParent()), MI, MI.getDebugLoc(), get(Opcode))
       .addReg(MI.getOperand(1).getReg())
-      .addImm(MI.getOperand(2).getImm())
+      .addImm(Disp)
       .addImm(8)
       .addReg(AddrReg)
       .addImm(Offset);
