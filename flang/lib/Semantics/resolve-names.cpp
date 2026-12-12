@@ -4064,14 +4064,9 @@ void ModuleVisitor::AddUseForPublicSymbols(
     SourceName location, const std::set<SourceName> &useNames) {
   for (const auto &[name, symbol] : *useModuleScope_) {
     // Default USE imports public names, excluding intrinsic-only and most
-    // miscellaneous details. Allow OpenMP mapper identifiers represented
-    // as MapperDetails, and also legacy MiscDetails::ConstructName.
+    // miscellaneous details. Allow OpenMP mapper identifiers (represented
+    // as MapperDetails).
     bool isMapper{symbol->has<MapperDetails>()};
-    if (!isMapper) {
-      if (const auto *misc{symbol->detailsIf<MiscDetails>()}) {
-        isMapper = misc->kind() == MiscDetails::Kind::ConstructName;
-      }
-    }
     if (symbol->attrs().test(Attr::PUBLIC) && !IsUseRenamed(symbol->name()) &&
         (!symbol->implicitAttrs().test(Attr::INTRINSIC) ||
             symbol->has<UseDetails>()) &&
