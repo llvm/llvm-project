@@ -3,6 +3,7 @@ add_llvm_component_library(LLVMGlobalISel
   GISelValueTracking.cpp
   CSEMIRBuilder.cpp
   CallLowering.cpp
+  DebugInfoSalvage.cpp
   GlobalISel.cpp
   Combiner.cpp
   CombinerHelper.cpp
