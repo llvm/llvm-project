@@ -23,6 +23,7 @@
 !u8i = !cir.int<u, 8>
 !void = !cir.void
 !rec_E = !cir.struct<"E" {pad !u8i}>
+!rec_Tmp = !cir.struct<"Tmp" {pad !u8i}>
 !rec_anon_struct = !cir.struct<{data !cir.ptr<!u8i>, data !cir.ptr<!u8i>}>
 
 module attributes {cir.triple = "x86_64-unknown-linux-gnu"} {
@@ -39,8 +40,17 @@ cir.global constant linkonce_odr @_ZTI1E
         #cir.global_view<@_ZTS1E> : !cir.ptr<!u8i>}>
     : !rec_anon_struct
 
+cir.global "private" external @_ZTIi : !cir.ptr<!u8i>
+
 cir.func private @_Z8mayThrowv()
+cir.func private @_Z4condv() -> !cir.bool
+cir.func private @_Z2f1v() -> !s32i
+cir.func private @_Z2f2v() -> !s32i
+cir.func private @_ZN3TmpC1Ev(!cir.ptr<!rec_Tmp>)
+cir.func private @_ZN3TmpD1Ev(!cir.ptr<!rec_Tmp>) attributes {nothrow}
 cir.func private @_ZN1EC1ERKS_(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>)
+cir.func private @_ZN1EC1ERKS_i(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !s32i)
+cir.func private @_ZN1EC1ERKS_RK3Tmp(!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !cir.ptr<!rec_Tmp>)
 cir.func private @_ZN1ED1Ev(!cir.ptr<!rec_E>) attributes {nothrow}
 
 //===----------------------------------------------------------------------===//
@@ -206,8 +216,205 @@ cir.func linkonce_odr hidden @__clang_cir_catch_copy__ZTS1E_unused(
   cir.return
 }
 
-// All three catch-copy thunks above (basic, shared, unused) are unreferenced
-// after inlining and must be erased by the lowering pass.
+//===----------------------------------------------------------------------===//
+// Case 4: multi-block thunk with branching and block arguments.
+//===----------------------------------------------------------------------===//
+
+cir.func linkonce_odr hidden @__clang_cir_catch_copy__ZTS1E_branch(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  %0 = cir.call @_Z4condv() : () -> !cir.bool
+  cir.brcond %0 ^bb1, ^bb2
+^bb1:
+  %1 = cir.call @_Z2f1v() : () -> !s32i
+  cir.br ^bb3(%1 : !s32i)
+^bb2:
+  %2 = cir.call @_Z2f2v() : () -> !s32i
+  cir.br ^bb3(%2 : !s32i)
+^bb3(%3: !s32i):
+  cir.call @_ZN1EC1ERKS_i(%arg0, %arg1, %3)
+      : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !s32i) -> ()
+  cir.return
+}
+
+cir.func @test_multi_block_branch() {
+  %0 = cir.alloca "e" align(1) : !cir.ptr<!rec_E>
+  cir.try_call @_Z8mayThrowv() ^bb1, ^bb2 : () -> ()
+^bb1:
+  cir.br ^bb7
+^bb2:
+  %1 = cir.eh.initiate : !cir.eh_token
+  cir.br ^bb3(%1 : !cir.eh_token)
+^bb3(%eh_token: !cir.eh_token):
+  cir.eh.dispatch %eh_token : !cir.eh_token [
+    catch(#cir.global_view<@_ZTI1E> : !cir.ptr<!u8i>) : ^bb4,
+    unwind : ^bb6
+  ]
+^bb4(%eh_token.1: !cir.eh_token):
+  cir.construct_catch_param non_trivial_copy %eh_token.1 to %0
+      using @__clang_cir_catch_copy__ZTS1E_branch : !cir.ptr<!rec_E>
+  %ct, %exn = cir.begin_catch %eh_token.1
+      : !cir.eh_token -> (!cir.catch_token, !cir.ptr<!void>)
+  cir.call @_ZN1ED1Ev(%0) nothrow : (!cir.ptr<!rec_E>) -> ()
+  cir.end_catch %ct : !cir.catch_token
+  cir.br ^bb7
+^bb6(%eh_token.2: !cir.eh_token):
+  cir.resume %eh_token.2 : !cir.eh_token
+^bb7:
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_multi_block_branch()
+// CHECK-SAME:    personality(@__gxx_personality_v0)
+// CHECK:         cir.call @__cxa_get_exception_ptr
+// CHECK:         %[[COND:.*]] = cir.try_call @_Z4condv() ^{{bb[0-9]+}}, ^[[BTERM:bb[0-9]+]] : () -> !cir.bool
+// CHECK:         cir.brcond %[[COND]] ^[[BTRUE:bb[0-9]+]], ^[[BFALSE:bb[0-9]+]]
+// CHECK:       ^[[BTRUE]]:
+// CHECK:         %[[V1:.*]] = cir.try_call @_Z2f1v() ^{{bb[0-9]+}}, ^[[BTERM]] : () -> !s32i
+// CHECK:         cir.br ^[[BMERGE:bb[0-9]+]](%[[V1]] : !s32i)
+// CHECK:       ^[[BFALSE]]:
+// CHECK:         %[[V2:.*]] = cir.try_call @_Z2f2v() ^{{bb[0-9]+}}, ^[[BTERM]] : () -> !s32i
+// CHECK:         cir.br ^[[BMERGE]](%[[V2]] : !s32i)
+// CHECK:       ^[[BMERGE]](%[[VAL:.*]]: !s32i):
+// CHECK:         cir.try_call @_ZN1EC1ERKS_i(%{{.*}}, %{{.*}}, %[[VAL]]) ^{{bb[0-9]+}}, ^[[BTERM]]
+// CHECK:         cir.call @__cxa_begin_catch
+// CHECK:         cir.call @_ZN1ED1Ev
+// CHECK:         cir.call @__cxa_end_catch()
+// CHECK:       ^[[BTERM]]:
+// CHECK:         cir.eh.inflight_exception catch_all
+// CHECK:         cir.call @__clang_call_terminate(%{{.*}}){{.*}}noreturn
+// CHECK:         cir.unreachable
+
+//===----------------------------------------------------------------------===//
+// Case 5: multi-block thunk with a static alloca and an internal EH cleanup.
+//===----------------------------------------------------------------------===//
+
+cir.func linkonce_odr hidden @__clang_cir_catch_copy__ZTS1E_cleanup(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  %0 = cir.alloca "ref.tmp0" align(1) : !cir.ptr<!rec_Tmp>
+  cir.call @_ZN3TmpC1Ev(%0) : (!cir.ptr<!rec_Tmp>) -> ()
+  cir.try_call @_ZN1EC1ERKS_RK3Tmp(%arg0, %arg1, %0) ^bb1, ^bb2
+      : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>, !cir.ptr<!rec_Tmp>) -> ()
+^bb1:
+  cir.call @_ZN3TmpD1Ev(%0) nothrow : (!cir.ptr<!rec_Tmp>) -> ()
+  cir.return
+^bb2:
+  %1 = cir.eh.initiate cleanup : !cir.eh_token
+  cir.br ^bb3(%1 : !cir.eh_token)
+^bb3(%2: !cir.eh_token):
+  %3 = cir.begin_cleanup %2 : !cir.eh_token -> !cir.cleanup_token
+  cir.call @_ZN3TmpD1Ev(%0) nothrow : (!cir.ptr<!rec_Tmp>) -> ()
+  cir.end_cleanup %3 : !cir.cleanup_token
+  cir.resume %2 : !cir.eh_token
+}
+
+cir.func @test_multi_block_cleanup() {
+  %0 = cir.alloca "e" align(1) : !cir.ptr<!rec_E>
+  cir.try_call @_Z8mayThrowv() ^bb1, ^bb2 : () -> ()
+^bb1:
+  cir.br ^bb7
+^bb2:
+  %1 = cir.eh.initiate : !cir.eh_token
+  cir.br ^bb3(%1 : !cir.eh_token)
+^bb3(%eh_token: !cir.eh_token):
+  cir.eh.dispatch %eh_token : !cir.eh_token [
+    catch(#cir.global_view<@_ZTI1E> : !cir.ptr<!u8i>) : ^bb4,
+    unwind : ^bb6
+  ]
+^bb4(%eh_token.1: !cir.eh_token):
+  cir.construct_catch_param non_trivial_copy %eh_token.1 to %0
+      using @__clang_cir_catch_copy__ZTS1E_cleanup : !cir.ptr<!rec_E>
+  %ct, %exn = cir.begin_catch %eh_token.1
+      : !cir.eh_token -> (!cir.catch_token, !cir.ptr<!void>)
+  cir.call @_ZN1ED1Ev(%0) nothrow : (!cir.ptr<!rec_E>) -> ()
+  cir.end_catch %ct : !cir.catch_token
+  cir.br ^bb7
+^bb6(%eh_token.2: !cir.eh_token):
+  cir.resume %eh_token.2 : !cir.eh_token
+^bb7:
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_multi_block_cleanup()
+// CHECK-SAME:    personality(@__gxx_personality_v0)
+// CHECK-NEXT:    %[[E:.*]] = cir.alloca "e" align(1) : !cir.ptr<!rec_E>
+// CHECK-NEXT:    %[[TMP:.*]] = cir.alloca "ref.tmp0" align(1) : !cir.ptr<!rec_Tmp>
+// CHECK:         cir.call @__cxa_get_exception_ptr
+// CHECK:         cir.try_call @_ZN3TmpC1Ev(%[[TMP]]) ^{{bb[0-9]+}}, ^[[CTERM:bb[0-9]+]]
+// CHECK:         cir.try_call @_ZN1EC1ERKS_RK3Tmp(%[[E]], %{{.*}}, %[[TMP]]) ^[[CNORM:bb[0-9]+]], ^[[CLPAD:bb[0-9]+]]
+// CHECK:       ^[[CNORM]]:
+// CHECK:         cir.call @_ZN3TmpD1Ev(%[[TMP]]) nothrow
+// CHECK:         cir.call @__cxa_begin_catch
+// CHECK:         cir.call @_ZN1ED1Ev(%[[E]]) nothrow
+// CHECK:         cir.call @__cxa_end_catch()
+// CHECK:       ^[[CLPAD]]:
+// CHECK:         cir.eh.inflight_exception cleanup catch_all
+// CHECK:         cir.call @_ZN3TmpD1Ev(%[[TMP]]) nothrow
+// CHECK:         cir.call @__clang_call_terminate(%{{.*}}){{.*}}noreturn
+// CHECK:         cir.unreachable
+// CHECK:       ^[[CTERM]]:
+// CHECK:         cir.eh.inflight_exception catch_all
+// CHECK:         cir.call @__clang_call_terminate(%{{.*}}){{.*}}noreturn
+// CHECK:         cir.unreachable
+
+//===----------------------------------------------------------------------===//
+// Case 6: multi-block thunk containing a cir.throw.
+//===----------------------------------------------------------------------===//
+
+cir.func linkonce_odr hidden @__clang_cir_catch_copy__ZTS1E_throw(
+    %arg0: !cir.ptr<!rec_E>, %arg1: !cir.ptr<!rec_E>)
+    attributes {cir.eh.catch_copy_thunk} {
+  %0 = cir.alloc.exception 4 -> !cir.ptr<!s32i>
+  %1 = cir.const #cir.int<1> : !s32i
+  cir.store align(16) %1, %0 : !s32i, !cir.ptr<!s32i>
+  cir.throw %0 : !cir.ptr<!s32i>, @_ZTIi
+  cir.unreachable
+^bb1:
+  cir.call @_ZN1EC1ERKS_(%arg0, %arg1)
+      : (!cir.ptr<!rec_E>, !cir.ptr<!rec_E>) -> ()
+  cir.return
+}
+
+cir.func @test_multi_block_throw() {
+  %0 = cir.alloca "e" align(1) : !cir.ptr<!rec_E>
+  cir.try_call @_Z8mayThrowv() ^bb1, ^bb2 : () -> ()
+^bb1:
+  cir.br ^bb7
+^bb2:
+  %1 = cir.eh.initiate : !cir.eh_token
+  cir.br ^bb3(%1 : !cir.eh_token)
+^bb3(%eh_token: !cir.eh_token):
+  cir.eh.dispatch %eh_token : !cir.eh_token [
+    catch(#cir.global_view<@_ZTI1E> : !cir.ptr<!u8i>) : ^bb4,
+    unwind : ^bb6
+  ]
+^bb4(%eh_token.1: !cir.eh_token):
+  cir.construct_catch_param non_trivial_copy %eh_token.1 to %0
+      using @__clang_cir_catch_copy__ZTS1E_throw : !cir.ptr<!rec_E>
+  %ct, %exn = cir.begin_catch %eh_token.1
+      : !cir.eh_token -> (!cir.catch_token, !cir.ptr<!void>)
+  cir.call @_ZN1ED1Ev(%0) nothrow : (!cir.ptr<!rec_E>) -> ()
+  cir.end_catch %ct : !cir.catch_token
+  cir.br ^bb7
+^bb6(%eh_token.2: !cir.eh_token):
+  cir.resume %eh_token.2 : !cir.eh_token
+^bb7:
+  cir.return
+}
+
+// CHECK-LABEL: cir.func @test_multi_block_throw()
+// CHECK-SAME:    personality(@__gxx_personality_v0)
+// CHECK:         cir.call @__cxa_get_exception_ptr
+// CHECK:         cir.alloc.exception 4
+// CHECK:         cir.try_call @__cxa_throw(%{{.*}}, %{{.*}}, %{{.*}}) ^{{bb[0-9]+}}, ^[[TTERM:bb[0-9]+]]
+// CHECK:       ^[[TTERM]]:
+// CHECK:         cir.eh.inflight_exception catch_all
+// CHECK:         cir.call @__clang_call_terminate(%{{.*}}){{.*}}noreturn
+// CHECK:         cir.unreachable
+
+// All catch-copy thunks above are unreferenced after inlining and must be
+// erased by the lowering pass.
 // CHECK-NOT: cir.eh.catch_copy_thunk
 // CHECK-NOT: @__clang_cir_catch_copy__ZTS1E
 
