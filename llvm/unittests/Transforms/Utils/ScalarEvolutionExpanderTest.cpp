@@ -12,12 +12,14 @@
 #include "llvm/Analysis/LoopInfo.h"
 #include "llvm/Analysis/ScalarEvolutionExpressions.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
+#include "llvm/Analysis/TargetTransformInfo.h"
 #include "llvm/AsmParser/Parser.h"
 #include "llvm/IR/Constants.h"
 #include "llvm/IR/Dominators.h"
 #include "llvm/IR/GlobalVariable.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/InstIterator.h"
+#include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/LLVMContext.h"
 #include "llvm/IR/Module.h"
 #include "llvm/IR/PatternMatch.h"
@@ -1033,6 +1035,67 @@ TEST_F(ScalarEvolutionExpanderTest, InsertBinopReuseShlWithMatchingFlags) {
   EXPECT_TRUE(match(ShlInst, m_Shl(m_Specific(Arg), m_SpecificInt(2))));
   EXPECT_TRUE(ShlInst->hasNoUnsignedWrap());
   EXPECT_TRUE(ShlInst->hasNoSignedWrap());
+}
+
+// SafeDivisorMode expands a division by a divisor that may be zero as
+// udiv %n, umax(%divisor, 1). isHighCostExpansion() has to charge that umax, or
+// a consumer that budgets the expansion sees a division cheaper than the one
+// that will be inserted.
+TEST_F(ScalarEvolutionExpanderTest, CostOfSafeDivisorClamp) {
+  LLVMContext C;
+  SMDiagnostic Err;
+  std::unique_ptr<Module> M =
+      parseAssemblyString("define void @f(i32 %n, i32 %divisor) {\n"
+                          "entry:\n"
+                          "  br label %loop\n"
+                          "loop:\n"
+                          "  %i = phi i32 [ 0, %entry ], [ %next, %loop ]\n"
+                          "  %next = add i32 %i, 1\n"
+                          "  %cond = icmp ult i32 %next, 100\n"
+                          "  br i1 %cond, label %loop, label %exit\n"
+                          "exit:\n"
+                          "  ret void\n"
+                          "}\n",
+                          Err, C);
+  ASSERT_TRUE(M) << "Could not parse module?";
+  Function *F = M->getFunction("f");
+  ASSERT_NE(F, nullptr);
+
+  ScalarEvolution SE = buildSE(*F);
+
+  auto *I32 = Type::getInt32Ty(C);
+  const SCEV *N = SE.getSCEV(F->getArg(0));
+  const SCEV *Divisor = SE.getSCEV(F->getArg(1));
+  // Not known non-zero, so the clamp is emitted.
+  const SCEV *Clamped = SE.getUDivExpr(N, Divisor);
+  // Known non-zero, so it is not.
+  const SCEV *Unclamped = SE.getUDivExpr(N, SE.getConstant(I32, 3));
+
+  BasicBlock &LoopBB = *F->getEntryBlock().getTerminator()->getSuccessor(0);
+  Loop *L = LI->getLoopFor(&LoopBB);
+  ASSERT_NE(L, nullptr);
+  Instruction *At = LoopBB.getTerminator();
+
+  TargetTransformInfo TTI(M->getDataLayout());
+  SCEVExpander Expander(SE, "cost");
+
+  // The smallest budget at which the expansion stops being high-cost is its
+  // cost in TCC_Basic units.
+  auto ExpansionCost = [&](const SCEV *S) {
+    for (unsigned Budget = 1; Budget < 64; ++Budget)
+      if (!Expander.isHighCostExpansion({S}, L, Budget, &TTI, At))
+        return Budget;
+    return 0u;
+  };
+
+  InstructionCost ClampCost = TTI.getIntrinsicInstrCost(
+      IntrinsicCostAttributes(Intrinsic::umax, I32, {I32, I32}),
+      TargetTransformInfo::TCK_RecipThroughput);
+  ASSERT_TRUE(ClampCost.isValid());
+
+  EXPECT_GT(ExpansionCost(Unclamped), 0u);
+  EXPECT_EQ(ExpansionCost(Clamped),
+            ExpansionCost(Unclamped) + ClampCost.getValue());
 }
 
 } // end namespace llvm
