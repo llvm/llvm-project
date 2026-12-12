@@ -1279,8 +1279,9 @@ int CONSTRUCTOR_ATTRIBUTE __cpu_indicator_init(void) {
   unsigned Vendor;
   unsigned Model, Family;
   unsigned Features[(CPU_FEATURE_MAX + 31) / 32] = {0};
-  _Static_assert(sizeof(Features) / sizeof(Features[0]) == 4, "");
-  _Static_assert(sizeof(__cpu_features2) / sizeof(__cpu_features2[0]) == 3, "");
+  _Static_assert(sizeof(__cpu_features2) / sizeof(__cpu_features2[0]) ==
+                     sizeof(Features) / sizeof(Features[0]) - 1,
+                 "__cpu_features2 must hold Features[1..]");
 
   // This function needs to run just once.
   if (__cpu_model.__cpu_vendor)
@@ -1298,9 +1299,8 @@ int CONSTRUCTOR_ATTRIBUTE __cpu_indicator_init(void) {
   getAvailableFeatures(ECX, EDX, MaxLeaf, &Features[0]);
 
   __cpu_model.__cpu_features[0] = Features[0];
-  __cpu_features2[0] = Features[1];
-  __cpu_features2[1] = Features[2];
-  __cpu_features2[2] = Features[3];
+  for (unsigned I = 1; I != sizeof(Features) / sizeof(Features[0]); ++I)
+    __cpu_features2[I - 1] = Features[I];
 
   if (Vendor == SIG_INTEL) {
     // Get CPU type.
