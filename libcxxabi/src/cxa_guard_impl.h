@@ -47,6 +47,9 @@
 #include "__cxxabi_config.h"
 #include "include/atomic_support.h" // from libc++
 #if defined(__has_include)
+#  if __has_include(<linux/futex.h>)
+#    include <linux/futex.h>
+#  endif
 #  if __has_include(<sys/futex.h>)
 #    include <sys/futex.h>
 #  endif
@@ -416,25 +419,27 @@ private:
 
 #if defined(__OpenBSD__)
 void PlatformFutexWait(int* addr, int expect) {
-  constexpr int WAIT = 0;
-  futex(reinterpret_cast<volatile uint32_t*>(addr), WAIT, expect, NULL, NULL);
+  futex(reinterpret_cast<volatile uint32_t*>(addr), FUTEX_WAIT_PRIVATE, expect, nullptr, nullptr);
   __tsan_acquire(addr);
 }
 void PlatformFutexWake(int* addr) {
-  constexpr int WAKE = 1;
   __tsan_release(addr);
-  futex(reinterpret_cast<volatile uint32_t*>(addr), WAKE, INT_MAX, NULL, NULL);
+  futex(reinterpret_cast<volatile uint32_t*>(addr), FUTEX_WAKE_PRIVATE, INT_MAX, nullptr, nullptr);
 }
-#elif defined(SYS_futex)
+#elif defined(__linux__) && (defined(SYS_futex) || defined(SYS_futex_time64))
+// On 32-bit architectures with 64-bit time_t, SYS_futex is replaced by SYS_futex_time64.
+#  if defined(SYS_futex)
+constexpr long FUTEX_SYSCALL = SYS_futex;
+#  else
+constexpr long FUTEX_SYSCALL = SYS_futex_time64;
+#  endif
 void PlatformFutexWait(int* addr, int expect) {
-  constexpr int WAIT = 0;
-  syscall(SYS_futex, addr, WAIT, expect, 0);
+  syscall(FUTEX_SYSCALL, addr, FUTEX_WAIT_PRIVATE, expect, nullptr);
   __tsan_acquire(addr);
 }
 void PlatformFutexWake(int* addr) {
-  constexpr int WAKE = 1;
   __tsan_release(addr);
-  syscall(SYS_futex, addr, WAKE, INT_MAX);
+  syscall(FUTEX_SYSCALL, addr, FUTEX_WAKE_PRIVATE, INT_MAX);
 }
 #else
 constexpr void (*PlatformFutexWait)(int*, int) = nullptr;
