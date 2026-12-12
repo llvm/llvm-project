@@ -2237,6 +2237,8 @@ StringMap<bool> sys::getHostCPUFeatures() {
   bool HasAMXSave = HasXSave && ((EAX & AMXBits) == AMXBits);
   // APX requires additional context to be saved by the OS.
   bool HasAPXSave = HasXSave && ((EAX >> 19) & 1);
+  // ACE requires additional context to be saved by the OS.
+  bool HasACESave = HasAMXSave && ((EAX >> 20) & 1);
 
   Features["avx"]   = HasAVXSave;
   Features["fma"]   = ((ECX >> 12) & 1) && HasAVXSave;
@@ -2360,6 +2362,7 @@ StringMap<bool> sys::getHostCPUFeatures() {
   Features["prefetchi"] |= HasLeaf7Subleaf1 && ((EDX >> 14) & 1);
   Features["usermsr"]  = HasLeaf7Subleaf1 && ((EDX >> 15) & 1);
   bool HasAVX10 = HasLeaf7Subleaf1 && ((EDX >> 19) & 1);
+  bool HasACE = HasLeaf7Subleaf1 && ((ECX >> 11) & 1) && HasACESave;
   bool HasAPXF = HasLeaf7Subleaf1 && ((EDX >> 21) & 1) && HasAPXSave;
   Features["egpr"] = HasAPXF;
   // TODO: We may need to check OS or MSVC version once unwinder opcodes
@@ -2407,6 +2410,14 @@ StringMap<bool> sys::getHostCPUFeatures() {
       HasLeaf24 && EAX >= 1 &&
       !getX86CpuIDAndInfoEx(0x24, 0x1, &EAX, &EBX, &ECX, &EDX);
   Features["avx10v2aux"] = HasAVX10 && HasLeaf24Subleaf1 && ((ECX >> 3) & 1);
+
+  bool HasLeaf1DSubleaf2 =
+      HasACE && MaxLevel >= 0x1d &&
+      !getX86CpuIDAndInfoEx(0x1d, 0x2, &EAX, &EBX, &ECX, &EDX);
+  int ACEVer = HasLeaf1DSubleaf2 ? (EAX & 0xff) : 0;
+  // ACE v1: AVX10.2, AVX10_V2_AUX, AMX-TILE, AVX-512 state and ACE_VSN >= 1.
+  Features["acev1"] = ACEVer >= 1 && HasAVX512Save && Features["avx10.2"] &&
+                      Features["avx10v2aux"] && Features["amx-tile"];
 
   return Features;
 }
