@@ -696,9 +696,9 @@ Loop::LocRange Loop::getLocRange() const {
     for (auto *L :
          make_isa_range<DILocation>(llvm::drop_begin(LoopID->operands()))) {
       if (!Start)
-        Start = DebugLoc(L);
+        Start = DebugLoc::getFromMDNode(L);
       else
-        return LocRange(Start, DebugLoc(L));
+        return LocRange(Start, DebugLoc::getFromMDNode(L));
     }
 
     if (Start)

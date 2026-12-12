@@ -435,14 +435,14 @@ bool LLParser::validateEndOfModule(bool UpgradeDebugInfo) {
   // Set debug locations.
   for (auto [Loc, DR, MD] : PendingDbgRecords) {
     if (auto *DI = dyn_cast<DILocation>(MD))
-      DR->setDebugLoc(DebugLoc(DI));
+      DR->setDebugLoc(DebugLoc::getFromMDNode(DI));
     else
       return error(Loc, "invalid debug location");
   }
   PendingDbgRecords.clear();
   for (auto [Loc, I, MD] : PendingDbgInsts) {
     if (auto *DI = dyn_cast<DILocation>(MD))
-      I->setDebugLoc(DebugLoc(DI));
+      I->setDebugLoc(DebugLoc::getFromMDNode(DI));
     else
       return error(Loc, "invalid !dbg metadata");
   }
