@@ -193,6 +193,10 @@ static cl::opt<unsigned> MaxSwitchCasesPerResult(
     "max-switch-cases-per-result", cl::Hidden, cl::init(16),
     cl::desc("Limit cases to analyze when converting a switch to select"));
 
+static cl::opt<unsigned> MaxSwitchUSubSatNewCases(
+    "max-switch-usub-sat-new-cases", cl::Hidden, cl::init(8),
+    cl::desc("Limit cases to add when folding a usub.sat into a switch"));
+
 static cl::opt<unsigned> MaxLoopHeaderThreadingSearchBlocks(
     "simplifycfg-max-loop-header-threading-search", cl::Hidden, cl::init(1024),
     cl::desc("Limit number of blocks searched to prove that threading through "
@@ -7902,12 +7906,12 @@ static bool simplifySwitchOnUSubSat(SwitchInst *SI) {
   // then the default is used. But if there is, we add C new cases. Generating
   // too many cases is not profitable and can grow jump tables.
   //
-  // A maximum of 8 additional cases seems to catch the vast majority of
-  // real-world cases with little downside.
+  // The default maximum of 8 additional cases seems to catch the vast majority
+  // of real-world cases with little downside.
   auto *Ty = cast<IntegerType>(X->getType());
   auto ZeroCase = SI->findCaseValue(ConstantInt::get(Ty, 0));
   BasicBlock *ZeroDest = ZeroCase->getCaseSuccessor();
-  if (ZeroDest != SI->getDefaultDest() && C->ugt(8))
+  if (ZeroDest != SI->getDefaultDest() && C->ugt(MaxSwitchUSubSatNewCases))
     return false;
 
   // Bail if any of the additions would overflow. The result of usub.sat(X, C)
