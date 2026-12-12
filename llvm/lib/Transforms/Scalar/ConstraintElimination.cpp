@@ -351,6 +351,24 @@ struct Decomposition {
   }
 };
 
+constexpr unsigned SumChainDepthLimit = 8;
+
+/// A flag-less add/sub chain as a constant offset plus (value, coefficient)
+/// terms sorted by value. The chain's width is part of the identity: the same
+/// algebraic sum wraps differently at different widths, and an all-constant
+/// chain of one width can hold different bits than its equal-offset spelling
+/// at another.
+struct SumIdentity {
+  int64_t Offset = 0;
+  SmallVector<std::pair<Value *, int64_t>, 4> Terms;
+  unsigned BitWidth = 0;
+
+  bool operator==(const SumIdentity &Other) const {
+    return Offset == Other.Offset && Terms == Other.Terms &&
+           BitWidth == Other.BitWidth;
+  }
+};
+
 /// Wrapper encapsulating separate constraint systems and corresponding value
 /// mappings for both unsigned and signed information. Facts are added to and
 /// conditions are checked against the corresponding system depending on the
@@ -376,6 +394,10 @@ private:
   /// cleared when the system changes.
   DenseMap<DecomposeKey, Decomposition> DecomposeCache;
 
+  /// The flattenSum result of each value looked up so far.
+  // Never cleared: a stale entry still describes an equal value.
+  DenseMap<Value *, std::optional<SumIdentity>> SumIdCache;
+
   /// Current nesting depth of doesHold.
   unsigned DoesHoldDepth = 0;
 
@@ -389,6 +411,11 @@ public:
   static DecomposeKey getDecomposeKey(Value *V, bool IsSigned, unsigned Depth) {
     return {{V, IsSigned}, Depth};
   }
+
+  /// \returns the earliest variable of the system for \p Signed that holds the
+  /// same bits as the flag-less add/sub chain \p V, or \p V if it is itself a
+  /// variable or none does.
+  Value *getSameSumVariable(Value *V, bool Signed);
 
   ConstraintInfo(const DataLayout &DL, ArrayRef<Value *> FunctionArgs)
       : UnsignedCS(FunctionArgs), SignedCS(FunctionArgs), DL(DL) {
@@ -504,6 +531,83 @@ struct OffsetResult {
   }
 };
 } // namespace
+
+/// \returns true if \p V is an add or sub without nuw or nsw.
+static bool isFlaglessAddSub(const Value *V) {
+  const auto *BO = dyn_cast<BinaryOperator>(V);
+  return BO &&
+         (BO->getOpcode() == Instruction::Add ||
+          BO->getOpcode() == Instruction::Sub) &&
+         !BO->hasNoUnsignedWrap() && !BO->hasNoSignedWrap();
+}
+
+/// Negates \p S in place.
+///
+/// \returns false if a coefficient overflows.
+static bool negateSum(SumIdentity &S) {
+  if (SubOverflow(int64_t(0), S.Offset, S.Offset))
+    return false;
+  for (auto &Term : S.Terms) {
+    if (MulOverflow(Term.second, int64_t(-1), Term.second))
+      return false;
+  }
+  return true;
+}
+
+/// Adds \p RHS, negated if \p Negate, to \p LHS.
+///
+/// \returns false if a coefficient overflows or a term cancels.
+static bool addSums(SumIdentity &LHS, SumIdentity RHS, bool Negate) {
+  if (Negate && !negateSum(RHS))
+    return false;
+  if (AddOverflow(LHS.Offset, RHS.Offset, LHS.Offset))
+    return false;
+
+  append_range(LHS.Terms, RHS.Terms);
+  sort(LHS.Terms, less_first());
+  unsigned WriteIdx = 0;
+  for (auto &Term : LHS.Terms) {
+    if (WriteIdx > 0 && LHS.Terms[WriteIdx - 1].first == Term.first) {
+      if (AddOverflow(LHS.Terms[WriteIdx - 1].second, Term.second,
+                      LHS.Terms[WriteIdx - 1].second))
+        return false;
+      continue;
+    }
+    LHS.Terms[WriteIdx++] = Term;
+  }
+  LHS.Terms.truncate(WriteIdx);
+  // Conservatively reject a cancelled term: erasing it would let this chain
+  // unify with a shorter spelling. That is sound — the term's reads agree,
+  // since every term passed the undef guard — but not needed here.
+  return none_of(LHS.Terms, [](const auto &T) { return T.second == 0; });
+}
+
+/// \returns the SumIdentity of the flag-less add/sub chain rooted at \p V, or
+/// std::nullopt if \p V is not such a chain.
+static std::optional<SumIdentity> flattenSum(Value *V, unsigned Depth = 0) {
+  Type *Ty = V->getType();
+  if (Depth > SumChainDepthLimit || !Ty->isIntegerTy() ||
+      Ty->getIntegerBitWidth() > 64)
+    return std::nullopt;
+  unsigned BitWidth = Ty->getIntegerBitWidth();
+  if (auto *CI = dyn_cast<ConstantInt>(V))
+    return SumIdentity{CI->getSExtValue(), {}, BitWidth};
+
+  // A flagged operation is poison where its flag-less spelling is not.
+  if (!isFlaglessAddSub(V)) {
+    // Two reads of an undef value can differ.
+    if (!isGuaranteedNotToBeUndef(V))
+      return std::nullopt;
+    return SumIdentity{0, {{V, 1}}, BitWidth};
+  }
+
+  auto *BO = cast<BinaryOperator>(V);
+  auto LHS = flattenSum(BO->getOperand(0), Depth + 1);
+  auto RHS = flattenSum(BO->getOperand(1), Depth + 1);
+  if (!LHS || !RHS || !addSums(*LHS, *RHS, BO->getOpcode() == Instruction::Sub))
+    return std::nullopt;
+  return LHS;
+}
 
 // Try to collect variable and constant offsets for \p GEP, partly traversing
 // nested GEPs. Returns an OffsetResult with nullptr as BasePtr of collecting
@@ -903,7 +1007,7 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
       if (auto Decomp =
               MergeResults(Instruction::Add, Op0, CI, /*IsSignedB=*/true))
         return *Decomp;
-    return V;
+    return Info.getSameSumVariable(V, IsSigned);
   }
 
   // `xor %x, -1` is equivalent to `sub nsw -1, %x`.
@@ -921,7 +1025,7 @@ static Decomposition decomposeImpl(Value *V, ConstraintInfo &Info,
       if (!ResA.sub(ResB))
         return ResA;
     }
-    return V;
+    return Info.getSameSumVariable(V, IsSigned);
   }
 
   if (match(V, m_Mul(m_Value(Op0), m_ConstantInt(CI)))) {
@@ -1257,6 +1361,35 @@ std::optional<bool> ConstraintInfo::getKnownSign(Value *V,
   if (doesHold(NegativePred, V, Zero))
     return true;
   return std::nullopt;
+}
+
+Value *ConstraintInfo::getSameSumVariable(Value *V, bool Signed) {
+  auto &Value2Index = getValue2Index(Signed);
+  if (!isFlaglessAddSub(V) || Value2Index.contains(V))
+    return V;
+
+  auto GetIdentity = [&](Value *Chain) -> const std::optional<SumIdentity> & {
+    auto &Id = SumIdCache.try_emplace(Chain).first->second;
+    if (!Id)
+      Id = flattenSum(Chain);
+    return Id;
+  };
+  // GetIdentity inserts into SumIdCache, and an insertion may relocate the
+  // map; keep a copy of V's identity rather than a reference into it.
+  const std::optional<SumIdentity> Id = GetIdentity(V);
+  if (!Id)
+    return V;
+
+  Value *Same = V;
+  unsigned SameIdx = 0;
+  for (auto [Candidate, Idx] : Value2Index) {
+    if (isFlaglessAddSub(Candidate) && (Same == V || Idx < SameIdx) &&
+        GetIdentity(Candidate) == Id) {
+      Same = Candidate;
+      SameIdx = Idx;
+    }
+  }
+  return Same;
 }
 
 void ConstraintInfo::transferToOtherSystem(
