@@ -720,6 +720,14 @@ Value *SCEVExpander::visitUDivExpr(SCEVUseT<const SCEVUDivExpr *> S) {
                      /*IsSafeToHoist*/ SE.isKnownNonZero(S->getRHS()));
 }
 
+/// Whether expandDivisor emits an umax for \p Divisor (it may be zero, or a
+/// frozen poison may be). Shared with the cost model so the two cannot drift.
+static bool needsDivisorClamp(ScalarEvolution &SE, const SCEV *Divisor) {
+  const SCEV *D = Divisor->getCanonical();
+  return !SE.isKnownNonZero(D) ||
+         !ScalarEvolution::isGuaranteedNotToBePoison(D);
+}
+
 Value *SCEVExpander::expandDivisor(const SCEV *Divisor) {
   // Use flags may not hold where the divisor is expanded, so drop them.
   Divisor = Divisor->getCanonical();
@@ -727,15 +735,12 @@ Value *SCEVExpander::expandDivisor(const SCEV *Divisor) {
   if (!SafeDivisorMode)
     return V;
 
-  bool GuaranteedNotPoison =
-      ScalarEvolution::isGuaranteedNotToBePoison(Divisor);
-  if (!GuaranteedNotPoison)
+  if (!ScalarEvolution::isGuaranteedNotToBePoison(Divisor))
     V = Builder.CreateFreeze(V);
 
-  // We need an umax if either Divisor is not known to be non-zero, or if it is
-  // not guaranteed to be non-poison. In the latter case, the frozen poison may
-  // be 0.
-  if (!SE.isKnownNonZero(Divisor) || !GuaranteedNotPoison)
+  // The frozen poison may be 0, hence the same clamp condition as the unfrozen
+  // case.
+  if (needsDivisorClamp(SE, Divisor))
     V = Builder.CreateIntrinsic(V->getType(), Intrinsic::umax,
                                 {V, ConstantInt::get(V->getType(), 1)});
   return V;
@@ -1979,10 +1984,11 @@ bool SCEVExpander::hasRelatedExistingExpansion(const SCEV *S,
   return FindValueInExprValueMap(S, At, DropPoisonGeneratingInsts) != nullptr;
 }
 
-template<typename T> static InstructionCost costAndCollectOperands(
-  const SCEVOperand &WorkItem, const TargetTransformInfo &TTI,
-  TargetTransformInfo::TargetCostKind CostKind,
-  SmallVectorImpl<SCEVOperand> &Worklist) {
+template <typename T>
+InstructionCost SCEVExpander::costAndCollectOperands(
+    const SCEVOperand &WorkItem, const TargetTransformInfo &TTI,
+    TargetTransformInfo::TargetCostKind CostKind,
+    SmallVectorImpl<SCEVOperand> &Worklist) const {
 
   const T *S = cast<T>(WorkItem.S);
   InstructionCost Cost = 0;
@@ -2044,11 +2050,21 @@ template<typename T> static InstructionCost costAndCollectOperands(
     Cost = CastCost(Instruction::SExt);
     break;
   case scUDivExpr: {
-    unsigned Opcode = Instruction::UDiv;
-    if (auto *SC = dyn_cast<SCEVConstant>(S->getOperand(1)))
-      if (SC->getAPInt().isPowerOf2())
-        Opcode = Instruction::LShr;
-    Cost = ArithCost(Opcode, 1);
+    const SCEV *Divisor = S->getOperand(1);
+    // visitUDivExpr turns a power-of-two divisor into a shift, so it never
+    // reaches expandDivisor and no clamp is emitted for it.
+    if (auto *SC = dyn_cast<SCEVConstant>(Divisor);
+        SC && SC->getAPInt().isPowerOf2()) {
+      Cost = ArithCost(Instruction::LShr, 1);
+      break;
+    }
+    Cost = ArithCost(Instruction::UDiv, 1);
+    // expandDivisor may also add an umax clamp (a freeze costs nothing). No
+    // SafeDivisorMode test: expandMinMaxExpr raises that flag per operand.
+    Type *Ty = S->getType();
+    if (needsDivisorClamp(SE, Divisor))
+      Cost += TTI.getIntrinsicInstrCost(
+          IntrinsicCostAttributes(Intrinsic::umax, Ty, {Ty, Ty}), CostKind);
     break;
   }
   case scAddExpr:
@@ -2210,8 +2226,8 @@ bool SCEVExpander::isHighCostExpansionHelper(
   case scAddRecExpr: {
     assert(cast<SCEVAddRecExpr>(S)->getNumOperands() >= 2 &&
            "Polynomial should be at least linear");
-    Cost += costAndCollectOperands<SCEVAddRecExpr>(
-        WorkItem, TTI, CostKind, Worklist);
+    Cost += costAndCollectOperands<SCEVAddRecExpr>(WorkItem, TTI, CostKind,
+                                                   Worklist);
     return Cost > Budget;
   }
   }

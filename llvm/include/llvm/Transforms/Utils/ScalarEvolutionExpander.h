@@ -470,6 +470,16 @@ public:
 private:
   LLVMContext &getContext() const { return SE.getContext(); }
 
+  /// Cost the instructions needed to expand \p WorkItem and collect the
+  /// operands to cost next. A member so that it can reach the same state the
+  /// expansion uses, rather than threading it through every call site.
+  template <typename T>
+  InstructionCost
+  costAndCollectOperands(const SCEVOperand &WorkItem,
+                         const TargetTransformInfo &TTI,
+                         TargetTransformInfo::TargetCostKind CostKind,
+                         SmallVectorImpl<SCEVOperand> &Worklist) const;
+
   /// Recursive helper function for isHighCostExpansion.
   LLVM_ABI bool
   isHighCostExpansionHelper(const SCEVOperand &WorkItem, Loop *L,
