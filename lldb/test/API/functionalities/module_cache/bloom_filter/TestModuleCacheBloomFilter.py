@@ -9,6 +9,7 @@ from lldbsuite.test.decorators import *
 from lldbsuite.test.lldbtest import *
 from lldbsuite.test import lldbutil
 import os
+import re
 import shutil
 import struct
 import time
@@ -631,6 +632,54 @@ class ModuleCacheBloomFilterTestcase(TestBase):
             os.stat(bloom_filter_path).st_atime, old_atime + 24 * 60 * 60
         )
         self.assertLess(os.stat(symtab_path).st_atime, old_atime + 60 * 60)
+
+    def get_a_out_symtab_flags(self):
+        """The flags that 'image list --symtab-state-flags' shows for a.out."""
+        result = lldb.SBCommandReturnObject()
+        self.ci.HandleCommand("image list --symtab-state-flags --fullpath", result)
+        self.assertTrue(result.Succeeded(), result.GetError())
+        for line in result.GetOutput().splitlines():
+            if "a.out" in line:
+                return re.match(r"\[\s*\d+\]\s+(\S+)", line).group(1)
+        self.fail("a.out isn't in the image list")
+
+    @no_debug_info_test
+    @skipIfWindows
+    def test_symtab_state_has_cached_bloom_filter(self):
+        """The symbol table's state flags, and image list --symtab-state-flags,
+        say when a Bloom filter is in the index cache."""
+        flag = lldb.eSymtabStateHasCachedBloomFilter
+        module = self.create_module()
+        # The symbols are parsed and the name indexes are built, which saves the
+        # filter.
+        self.assertGreater(module.GetNumSymbols(), 0)
+        self.assertEqual(len(self.get_cache_files("bloomfilter")), 1)
+        self.assertNotEqual(module.GetSymtabState() & flag, 0)
+        self.assertTrue(set("FWB") <= set(self.get_a_out_symtab_flags()))
+
+        # The next session loads the filter and defers loading the symbols.
+        module = None
+        self.delete_target()
+        module = self.create_module()
+        self.assertGreater(module.GetNumSymbols(), 0)
+        self.assertFalse(self.is_a_out_symtab_loaded())
+        self.assertNotEqual(module.GetSymtabState() & flag, 0)
+        self.assertEqual(self.get_a_out_symtab_flags(), "B")
+        # Loading the symbols doesn't take the filter out of the cache.
+        self.assertGreater(module.FindSymbols("main").GetSize(), 0)
+        self.assertTrue(self.is_a_out_symtab_loaded())
+        self.assertEqual(len(self.get_cache_files("bloomfilter")), 1)
+        self.assertNotEqual(module.GetSymtabState() & flag, 0)
+        self.assertTrue(set("CB") <= set(self.get_a_out_symtab_flags()))
+
+        # With Bloom filters off, there is none to report.
+        module = None
+        self.delete_target()
+        self.runCmd("settings set symbols.lldb-index-cache.type.bloom-filter false")
+        module = self.create_module()
+        self.assertGreater(module.FindSymbols("main").GetSize(), 0)
+        self.assertEqual(module.GetSymtabState() & flag, 0)
+        self.assertNotIn("B", self.get_a_out_symtab_flags())
 
     @no_debug_info_test
     @skipIfWindows
