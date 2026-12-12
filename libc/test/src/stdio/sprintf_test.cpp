@@ -4181,5 +4181,10 @@ TEST(LlvmLibcSprintfTest, WideCharStringConversion) {
   written = LIBC_NAMESPACE::sprintf(buff, "%6.3ls", nullptr);
   EXPECT_EQ(written, 6);
   ASSERT_STREQ_LEN(written, buff, "   (nu");
+
+  const wchar_t badstr[] = {L'A', static_cast<wchar_t>(0x12ffff), L'\0'};
+  written = LIBC_NAMESPACE::sprintf(buff, "%ls", badstr);
+  EXPECT_EQ(written, -1);
+  ASSERT_ERRNO_EQ(EILSEQ);
 }
 #endif // !LIBC_COPT_PRINTF_DISABLE_WIDE && !LIBC_TARGET_ARCH_IS_GPU
