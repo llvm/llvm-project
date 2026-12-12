@@ -365,8 +365,20 @@ void BPFCheckAndAdjustIRLegacy::getAnalysisUsage(AnalysisUsage &AU) const {
   AU.addRequired<LoopInfoWrapperPass>();
 }
 
+// For a CO-RE access, replace the placeholder index of GEP with a load of
+// the relocation global, as BPFAbstractMemberAccessPass makes it, so that
+// instruction selection turns it into a relocated immediate offset.
+static void restoreCoreOffset(CallInst *Call, GetElementPtrInst *GEP) {
+  GlobalVariable *GV = BPFPreserveStaticOffsetPass::getCoreReloc(Call);
+  if (!GV)
+    return;
+  auto *Off = new LoadInst(GV->getValueType(), GV, "", Call->getIterator());
+  GEP->setOperand(1, Off);
+}
+
 static void unrollGEPLoad(CallInst *Call) {
   auto [GEP, Load] = BPFPreserveStaticOffsetPass::reconstructLoad(Call);
+  restoreCoreOffset(Call, GEP);
   GEP->insertBefore(Call->getIterator());
   Load->insertBefore(Call->getIterator());
   Call->replaceAllUsesWith(Load);
@@ -375,6 +387,7 @@ static void unrollGEPLoad(CallInst *Call) {
 
 static void unrollGEPStore(CallInst *Call) {
   auto [GEP, Store] = BPFPreserveStaticOffsetPass::reconstructStore(Call);
+  restoreCoreOffset(Call, GEP);
   GEP->insertBefore(Call->getIterator());
   Store->insertBefore(Call->getIterator());
   Call->eraseFromParent();

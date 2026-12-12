@@ -81,6 +81,28 @@
 //   for (int i = 0; i < 4; ++i)
 //     foo(ctx->x[i]);
 //
+// When the marked type is also accessed with CO-RE relocations
+// (preserve_access_index), BPFAbstractMemberAccessPass runs first and turns
+// each access into:
+//
+//   %off = load i64, ptr @"llvm.<type>:<kind>:<offset>$<access>"
+//   %gep = getelementptr i8, ptr %base, i64 %off
+//   %p   = call ptr @llvm.bpf.passthrough(i32 <seq>, ptr %gep)
+//   %val = load %p
+//
+// Such a chain is folded into
+//
+//   %val = call @llvm.bpf.getelementptr.and.load(ptr %base, ...,
+//                                                i8, i64 <seq>)
+//              [ "bpf.core"(ptr @"llvm.<type>...") ]
+//
+// where the unique <seq> immediate keeps the access from being merged with
+// others, and the "bpf.core" operand bundle names the relocation global.
+// BPFCheckAndAdjustIR lowers it back to (load (getelementptr i8 %base,
+// (load @global))), which instruction selection turns into a single load
+// with a relocated immediate offset, so the access both keeps its CO-RE
+// relocation and is made with a static offset from %base.
+//
 // The early BPFPreserveStaticOffsetPass run is necessary to allow
 // additional GVN / CSE opportunities after functions inlining.
 // The relative order of optimization applied to function:
@@ -142,6 +164,18 @@ static CallInst *isGEPAndLoad(Value *I) {
   return nullptr;
 }
 
+static bool isPassThroughCall(Value *I) {
+  return isIntrinsicCall(I, Intrinsic::bpf_passthrough);
+}
+
+// The relocation global of a CO-RE access folded into
+// llvm.bpf.getelementptr.and.load/store, if any.
+GlobalVariable *BPFPreserveStaticOffsetPass::getCoreReloc(CallInst *Call) {
+  if (auto Bundle = Call->getOperandBundle(CoreBundleTag))
+    return dyn_cast<GlobalVariable>(Bundle->Inputs[0]);
+  return nullptr;
+}
+
 static CallInst *isGEPAndStore(Value *I) {
   if (isIntrinsicCall(I, Intrinsic::bpf_getelementptr_and_store))
     return cast<CallInst>(I);
@@ -159,10 +193,11 @@ static DebugLoc mergeDebugLocs(SmallVector<T *> &Insns) {
 static CallInst *makeIntrinsicCall(Module *M,
                                    Intrinsic::BPFIntrinsics Intrinsic,
                                    ArrayRef<Type *> Types,
-                                   ArrayRef<Value *> Args) {
+                                   ArrayRef<Value *> Args,
+                                   ArrayRef<OperandBundleDef> Bundles) {
 
   Function *Fn = Intrinsic::getOrInsertDeclaration(M, Intrinsic, Types);
-  return CallInst::Create(Fn, Args);
+  return CallInst::Create(Fn, Args, Bundles);
 }
 
 static void setParamElementType(CallInst *Call, unsigned ArgNo, Type *Type) {
@@ -188,6 +223,8 @@ static void setParamWriteOnly(CallInst *Call, unsigned ArgNo) {
 namespace {
 struct GEPChainInfo {
   bool InBounds;
+  // Relocation global of a CO-RE access, see foldGEPChainAsCoreAccess()
+  GlobalVariable *CoreReloc;
   Type *SourceElementType;
   SmallVector<Value *> Indices;
   SmallVector<GetElementPtrInst *> Members;
@@ -196,6 +233,7 @@ struct GEPChainInfo {
 
   void reset() {
     InBounds = true;
+    CoreReloc = nullptr;
     SourceElementType = nullptr;
     Indices.clear();
     Members.clear();
@@ -219,12 +257,20 @@ static void fillCommonArgs(LLVMContext &C, SmallVector<Value *> &Args,
   Args.append(GEP.Indices.begin(), GEP.Indices.end());
 }
 
+static SmallVector<OperandBundleDef, 1> makeBundles(GEPChainInfo &GEP) {
+  SmallVector<OperandBundleDef, 1> Bundles;
+  if (GEP.CoreReloc)
+    Bundles.emplace_back(BPFPreserveStaticOffsetPass::CoreBundleTag.str(),
+                         ArrayRef<Value *>(GEP.CoreReloc));
+  return Bundles;
+}
+
 static Instruction *makeGEPAndLoad(Module *M, GEPChainInfo &GEP,
                                    LoadInst *Load) {
   SmallVector<Value *> Args;
   fillCommonArgs(M->getContext(), Args, GEP, Load);
   CallInst *Call = makeIntrinsicCall(M, Intrinsic::bpf_getelementptr_and_load,
-                                     {Load->getType()}, Args);
+                                     {Load->getType()}, Args, makeBundles(GEP));
   setParamElementType(Call, 0, GEP.SourceElementType);
   Call->applyMergedLocation(mergeDebugLocs(GEP.Members), Load->getDebugLoc());
   Call->setName((*GEP.Members.rbegin())->getName());
@@ -244,9 +290,9 @@ static Instruction *makeGEPAndStore(Module *M, GEPChainInfo &GEP,
   SmallVector<Value *> Args;
   Args.push_back(Store->getValueOperand());
   fillCommonArgs(M->getContext(), Args, GEP, Store);
-  CallInst *Call =
-      makeIntrinsicCall(M, Intrinsic::bpf_getelementptr_and_store,
-                        {Store->getValueOperand()->getType()}, Args);
+  CallInst *Call = makeIntrinsicCall(M, Intrinsic::bpf_getelementptr_and_store,
+                                     {Store->getValueOperand()->getType()},
+                                     Args, makeBundles(GEP));
   setParamElementType(Call, 1, GEP.SourceElementType);
   if (Store->getValueOperand()->getType()->isPointerTy())
     setParamReadNone(Call, 0);
@@ -274,8 +320,9 @@ static unsigned getOperandAsUnsigned(CallInst *Call, unsigned ArgNo) {
 
 static GetElementPtrInst *reconstructGEP(CallInst *Call, int Delta) {
   SmallVector<Value *> Indices;
-  Indices.append(Call->data_operands_begin() + 6 + Delta,
-                 Call->data_operands_end());
+  // Arguments only: a CO-RE access has its relocation global in an operand
+  // bundle, which data operands include.
+  Indices.append(Call->arg_begin() + 6 + Delta, Call->arg_end());
   Type *GEPPointeeType = Call->getParamElementType(Delta);
   auto *GEP =
       GetElementPtrInst::Create(GEPPointeeType, Call->getOperand(Delta),
@@ -389,6 +436,38 @@ static bool foldGEPChainAsU8Access(SmallVector<GetElementPtrInst *> &GEPs,
   return true;
 }
 
+// Given a GEP chain made by BPFAbstractMemberAccessPass for a CO-RE
+// access, i.e. a single
+//   getelementptr i8, ptr %p, i64 (load i64, ptr @<relocation global>)
+// collect information necessary to replace it with a GEP of form:
+//   getelementptr i8, ptr %p, i64 <seq>
+// along with the relocation global, see the comment at the top of the file.
+static bool foldGEPChainAsCoreAccess(SmallVector<GetElementPtrInst *> &GEPs,
+                                     GEPChainInfo &Info) {
+  if (GEPs.size() != 1)
+    return false;
+
+  GetElementPtrInst *GEP = GEPs[0];
+  if (!GEP->getSourceElementType()->isIntegerTy(8) || GEP->getNumIndices() != 1)
+    return false;
+  auto *Off = dyn_cast<LoadInst>(*GEP->idx_begin());
+  if (!Off)
+    return false;
+  auto *GV = dyn_cast<GlobalVariable>(Off->getPointerOperand());
+  if (!GV || !GV->hasAttribute(BPFCoreSharedInfo::AmaAttr))
+    return false;
+
+  LLVMContext &C = GEP->getContext();
+  Info.InBounds = GEP->isInBounds();
+  Info.SourceElementType = Type::getInt8Ty(C);
+  Info.Indices.push_back(
+      ConstantInt::get(Type::getInt64Ty(C), BPFCoreSharedInfo::SeqNum++));
+  Info.Members.push_back(GEP);
+  Info.CoreReloc = GV;
+
+  return true;
+}
+
 static void reportNonStaticGEPChain(Instruction *Insn) {
   Insn->getContext().diagnose(DiagnosticInfoUnsupported(
       *Insn->getFunction(),
@@ -410,7 +489,8 @@ static bool tryToReplaceWithGEPBuiltin(Instruction *LoadOrStoreTemplate,
                                        SmallVector<GetElementPtrInst *> &GEPs,
                                        Instruction *InsnToReplace) {
   GEPChainInfo GEPChain;
-  if (!foldGEPChainAsStructAccess(GEPs, GEPChain) &&
+  if (!foldGEPChainAsCoreAccess(GEPs, GEPChain) &&
+      !foldGEPChainAsStructAccess(GEPs, GEPChain) &&
       !foldGEPChainAsU8Access(GEPs, GEPChain)) {
     return false;
   }
@@ -459,7 +539,7 @@ static void rewriteUses(Instruction *Insn,
                         bool &StillUsed) {
   for (Instruction *U : Insn->users()) {
     if (isPointerOperand(Insn, U) || isPreserveStaticOffsetCall(U) ||
-        isInlineableCall(U))
+        isPassThroughCall(U) || isInlineableCall(U))
       rewriteAccessChain(U, GEPs, Visited, AllowPatial, StillUsed);
     else
       LLVM_DEBUG({
@@ -517,6 +597,13 @@ static void rewriteAccessChain(Instruction *Insn,
   };
   if (isa<LoadInst>(Insn) || isa<StoreInst>(Insn)) {
     TryToReplace(Insn);
+  } else if (auto *Call = dyn_cast<CallInst>(Insn);
+             Call && (isGEPAndLoad(Call) || isGEPAndStore(Call)) &&
+             BPFPreserveStaticOffsetPass::getCoreReloc(Call)) {
+    // Already a CO-RE access with a static offset, other GEPs can't be
+    // folded into it.
+    if (!GEPs.empty())
+      StillUsed = true;
   } else if (isGEPAndLoad(Insn)) {
     auto [GEP, Load] =
         BPFPreserveStaticOffsetPass::reconstructLoad(cast<CallInst>(Insn));
@@ -541,6 +628,10 @@ static void rewriteAccessChain(Instruction *Insn,
     MarkAndTraverseUses();
     GEPs.pop_back();
   } else if (isPreserveStaticOffsetCall(Insn)) {
+    MarkAndTraverseUses();
+  } else if (isPassThroughCall(Insn)) {
+    // The llvm.bpf.passthrough calls that BPFAbstractMemberAccessPass
+    // wraps CO-RE accesses with are folded along with them.
     MarkAndTraverseUses();
   } else if (isInlineableCall(Insn)) {
     // Preserve preserve.static.offset call for parameters of

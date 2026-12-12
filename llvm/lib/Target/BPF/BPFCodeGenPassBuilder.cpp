@@ -144,8 +144,10 @@ void BPFTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
   PB.registerPipelineStartEPCallback(
       [=](ModulePassManager &MPM, OptimizationLevel) {
         FunctionPassManager FPM;
-        FPM.addPass(BPFPreserveStaticOffsetPass(true));
+        // CO-RE accesses to types marked with preserve_static_offset are
+        // relocated first, then made with static offsets.
         FPM.addPass(BPFAbstractMemberAccessPass(this));
+        FPM.addPass(BPFPreserveStaticOffsetPass(true));
         FPM.addPass(BPFPreserveDITypePass());
         FPM.addPass(BPFIRPeepholePass());
         MPM.addPass(createModuleToFunctionPassAdaptor(std::move(FPM)));
