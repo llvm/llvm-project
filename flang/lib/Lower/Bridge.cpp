@@ -551,38 +551,119 @@ private:
 
 using IncrementLoopNestInfo = llvm::SmallVector<IncrementLoopInfo, 8>;
 
+static void collectInternalProcedureSymbols(
+    const Fortran::lower::pft::FunctionLikeUnit &host,
+    llvm::SmallPtrSetImpl<const Fortran::semantics::Symbol *> &symbols) {
+  for (const Fortran::lower::pft::ContainedUnit &unit : host.containedUnitList)
+    if (const auto *internal =
+            std::get_if<Fortran::lower::pft::FunctionLikeUnit>(&unit)) {
+      for (const auto &[symbol, evaluation] : internal->entryPointList)
+        if (symbol)
+          symbols.insert(&symbol->GetUltimate());
+      collectInternalProcedureSymbols(*internal, symbols);
+    }
+}
+
 /// Expression visitor that collects the symbols whose address is taken by a
-/// LOC or %LOC reference.
+/// LOC or %LOC reference, and records local dummy argument bindings.
 struct LocArgumentSymbols
     : public Fortran::evaluate::SetTraverse<
           LocArgumentSymbols, Fortran::semantics::UnorderedSymbolSet> {
   using Base =
       Fortran::evaluate::SetTraverse<LocArgumentSymbols,
                                      Fortran::semantics::UnorderedSymbolSet>;
+  using DummyActuals =
+      llvm::DenseMap<const Fortran::semantics::Symbol *,
+                     llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 2>>;
   LocArgumentSymbols() : Base{*this} {}
   using Base::operator();
 
+  static const Fortran::semantics::Symbol *
+  getArgumentSymbol(const Fortran::evaluate::ActualArgument &arg) {
+    if (const Fortran::lower::SomeExpr *expr = arg.UnwrapExpr())
+      return Fortran::evaluate::GetFirstSymbol(*expr);
+    return arg.GetAssumedTypeDummy();
+  }
+
+  static bool
+  passesByValueOrCopy(const Fortran::semantics::Symbol &dummy,
+                      const Fortran::evaluate::ActualArgument &actual,
+                      bool isElemental) {
+    // A VALUE dummy has its own storage.
+    if (dummy.attrs().test(Fortran::semantics::Attr::VALUE))
+      return true;
+    // %VAL passes the actual's contents instead of its address.
+    if (actual.isPercentVal())
+      return true;
+    // Non-elemental calls copy vector-subscripted sections. For elemental
+    // calls, ConvertCall.cpp passes the addresses of the original elements.
+    return !isElemental && Fortran::evaluate::HasVectorSubscript(actual);
+  }
+
+  const Fortran::semantics::SubprogramDetails *
+  recordCall(const Fortran::evaluate::ProcedureRef &call) {
+    const Fortran::evaluate::SymbolRef *callee = call.proc().UnwrapSymbolRef();
+    if (!callee)
+      return nullptr;
+    const Fortran::semantics::Symbol &symbol = (*callee)->GetUltimate();
+    const auto *details =
+        symbol.detailsIf<Fortran::semantics::SubprogramDetails>();
+    if (!details ||
+        (!details->stmtFunction() && !internalProcedures.contains(&symbol)))
+      return nullptr;
+    const bool isElemental = call.IsElemental();
+    // Semantics has put the effective arguments in dummy argument order.
+    for (auto [dummy, actual] :
+         llvm::zip(details->dummyArgs(), call.arguments())) {
+      if (!dummy || !actual ||
+          passesByValueOrCopy(*dummy, *actual, isElemental))
+        continue;
+      if (const Fortran::semantics::Symbol *base = getArgumentSymbol(*actual))
+        dummyActuals[&dummy->GetUltimate()].insert(&base->GetUltimate());
+    }
+    return details;
+  }
+
+  // Match the FunctionRef overload in Traverse with a non-const overload so
+  // it does not compete with the ProcedureRef overload below.
+  template <typename T>
   Fortran::semantics::UnorderedSymbolSet
-  operator()(const Fortran::evaluate::ProcedureRef &call) const {
+  operator()(const Fortran::evaluate::FunctionRef<T> &call) {
+    return (*this)(static_cast<const Fortran::evaluate::ProcedureRef &>(call));
+  }
+
+  Fortran::semantics::UnorderedSymbolSet
+  operator()(const Fortran::evaluate::ProcedureRef &call) {
     Fortran::semantics::UnorderedSymbolSet symbols = Base::operator()(call);
+    if (const Fortran::semantics::SubprogramDetails *details = recordCall(call);
+        details && details->stmtFunction() &&
+        seenStatementFunctions.insert(details).second)
+      symbols = Combine(std::move(symbols), (*this)(*details->stmtFunction()));
     const Fortran::evaluate::SpecificIntrinsic *intrinsic =
         call.proc().GetSpecificIntrinsic();
     if (!intrinsic || intrinsic->name != "loc" ||
         call.arguments().size() != 1 || !call.arguments()[0])
       return symbols;
-    const Fortran::evaluate::ActualArgument &arg = *call.arguments()[0];
-    const Fortran::semantics::Symbol *symbol = arg.GetAssumedTypeDummy();
-    if (const Fortran::lower::SomeExpr *expr = arg.UnwrapExpr())
-      symbol = Fortran::evaluate::GetFirstSymbol(*expr);
-    if (symbol)
+    if (const Fortran::semantics::Symbol *symbol =
+            getArgumentSymbol(*call.arguments()[0]))
       symbols.insert(*symbol);
     return symbols;
   }
+
+  llvm::SmallPtrSet<const Fortran::semantics::Symbol *, 4> internalProcedures;
+  llvm::SmallPtrSet<const Fortran::semantics::SubprogramDetails *, 4>
+      seenStatementFunctions;
+  DummyActuals dummyActuals;
 };
 
 /// Parse tree visitor that collects the symbols whose address is taken by a
 /// LOC or %LOC reference.
 struct LocArgumentVisitor {
+  explicit LocArgumentVisitor(
+      const Fortran::lower::pft::FunctionLikeUnit &host) {
+    collectInternalProcedureSymbols(host, expressions.internalProcedures);
+  }
+
   template <typename A>
   bool Pre(const A &) {
     return true;
@@ -597,13 +678,20 @@ struct LocArgumentVisitor {
         Fortran::semantics::GetExpr(nullptr, expr);
     if (!typedExpr)
       return true;
-    for (const Fortran::semantics::Symbol &symbol :
-         LocArgumentSymbols{}(*typedExpr))
+    for (const Fortran::semantics::Symbol &symbol : expressions(*typedExpr))
       symbols.push_back(&symbol);
     // The typed expression already covers the operands.
     return false;
   }
 
+  bool Pre(const Fortran::parser::CallStmt &stmt) {
+    if (stmt.typedCall)
+      expressions.recordCall(*stmt.typedCall);
+    // Visit argument expressions, which can contain LOC or function calls.
+    return true;
+  }
+
+  LocArgumentSymbols expressions;
   llvm::SmallVector<const Fortran::semantics::Symbol *> symbols;
 };
 } // namespace
@@ -7478,8 +7566,8 @@ private:
   /// If \p host or one of its internal procedures uses a Cray pointer, collect
   /// the entities that the Cray pointer may visibly be associated with: the
   /// arguments of LOC and %LOC references anywhere in \p host and its internal
-  /// procedures, and the entities that share storage with them through
-  /// EQUIVALENCE or COMMON.
+  /// procedures, actual arguments reached through local dummies, and the
+  /// entities that share storage with them through EQUIVALENCE or COMMON.
   void collectVisibleCrayPointerTargets(
       const Fortran::lower::pft::FunctionLikeUnit &host) {
     // Do not walk the symbols of every procedure nest in programs without
@@ -7500,7 +7588,7 @@ private:
         });
     if (!usesCrayPointer)
       return;
-    LocArgumentVisitor visitor;
+    LocArgumentVisitor visitor{host};
     host.visit([&](const auto &functionParserNode) {
       Fortran::parser::Walk(functionParserNode, visitor);
     });
@@ -7513,6 +7601,12 @@ private:
           worklist.pop_back_val()->GetUltimate();
       if (!visibleCrayPointerTargets.insert(&symbol).second)
         continue;
+      // An address taken through a local dummy can reach any actual bound
+      // to that dummy by a call in this procedure nest.
+      LocArgumentSymbols::DummyActuals::iterator actuals =
+          visitor.expressions.dummyActuals.find(&symbol);
+      if (actuals != visitor.expressions.dummyActuals.end())
+        llvm::append_range(worklist, actuals->second);
       worklist.push_back(&Fortran::semantics::GetAssociationRoot(symbol));
       // A symbol can be in several equivalence sets, for instance an array in
       // `equivalence (a(1), b), (a(2), c)`.
