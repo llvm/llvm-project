@@ -276,6 +276,15 @@ public:
 
   void init(s32 ReleaseToOsInterval) NO_THREAD_SAFETY_ANALYSIS {
     DCHECK_EQ(LRUEntries.size(), 0U);
+
+    LRUEntries.clear();
+    LRUEntries.init(Entries, sizeof(Entries));
+    OldestPresentEntry = nullptr;
+
+    AvailEntries.clear();
+    AvailEntries.init(Entries, sizeof(Entries));
+    InitializedEntries = 0;
+
     setOption(Option::MaxCacheEntriesCount,
               static_cast<sptr>(Config::getDefaultMaxEntriesCount()));
     setOption(Option::MaxCacheEntrySize,
@@ -286,15 +295,6 @@ public:
     if (Config::getDefaultReleaseToOsIntervalMs() != INT32_MIN)
       ReleaseToOsInterval = Config::getDefaultReleaseToOsIntervalMs();
     setOption(Option::ReleaseInterval, static_cast<sptr>(ReleaseToOsInterval));
-
-    LRUEntries.clear();
-    LRUEntries.init(Entries, sizeof(Entries));
-    OldestPresentEntry = nullptr;
-
-    AvailEntries.clear();
-    AvailEntries.init(Entries, sizeof(Entries));
-    for (u32 I = 0; I < Config::getEntriesArraySize(); I++)
-      AvailEntries.push_back(&Entries[I]);
   }
 
   void store(const Options &Options, uptr CommitBase, uptr CommitSize,
@@ -536,9 +536,12 @@ public:
     if (O == Option::MaxCacheEntriesCount) {
       if (Value < 0)
         return false;
-      atomic_store_relaxed(
-          &MaxEntriesCount,
-          Min<u32>(static_cast<u32>(Value), Config::getEntriesArraySize()));
+      const u32 NewMax = static_cast<u32>(
+          Min<uptr>(static_cast<uptr>(Value), Config::getEntriesArraySize()));
+      ScopedLock L(Mutex);
+      for (; InitializedEntries < NewMax; ++InitializedEntries)
+        AvailEntries.push_back(&Entries[InitializedEntries]);
+      atomic_store_relaxed(&MaxEntriesCount, NewMax);
       return true;
     }
     if (O == Option::MaxCacheEntrySize) {
@@ -607,6 +610,11 @@ public:
   uptr getCurrentResidentBytesTestOnly() {
     ScopedLock L(Mutex);
     return CurrentResidentBytes;
+  }
+
+  u32 getInitializedEntriesCountTestOnly() {
+    ScopedLock L(Mutex);
+    return InitializedEntries;
   }
 
   void unmapTestOnly() { empty(); }
@@ -718,6 +726,7 @@ private:
   HybridMutex Mutex;
   u32 QuarantinePos GUARDED_BY(Mutex) = 0;
   atomic_u32 MaxEntriesCount = {};
+  u32 InitializedEntries GUARDED_BY(Mutex) = 0;
   atomic_uptr MaxEntrySize = {};
   atomic_uptr MaxCacheResidentBytes = {};
   atomic_s32 ReleaseToOsIntervalMs = {};

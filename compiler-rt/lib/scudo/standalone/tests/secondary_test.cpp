@@ -953,3 +953,61 @@ TEST(ScudoSecondaryTest, AllocatorCacheReleaseOlderThanSetsZero) {
   EXPECT_TRUE(Entry.isValid());
   EXPECT_TRUE(Entry.isZero());
 }
+
+TEST(ScudoSecondaryTest, AllocatorCacheLazyInitEntries) {
+  CacheInfoType<TestCacheConfig> Info;
+  using CacheConfig = CacheInfoType<TestCacheConfig>::CacheConfig;
+
+  constexpr scudo::u32 DefaultMax = CacheConfig::getDefaultMaxEntriesCount();
+  constexpr scudo::u32 ArraySize = CacheConfig::getEntriesArraySize();
+  static_assert(DefaultMax < ArraySize, "");
+
+  // Only DefaultMaxEntriesCount entries should be initialized after init().
+  EXPECT_EQ(Info.Cache->getInitializedEntriesCountTestOnly(), DefaultMax);
+
+  // Store some entries and shrink MaxCacheEntriesCount; initialized count must
+  // remain unchanged.
+  constexpr scudo::uptr InitialStored = 32U;
+  Info.fillCacheWithSameSizeBlocks(InitialStored, PageSize);
+  EXPECT_TRUE(Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount, 16U));
+  EXPECT_EQ(Info.Cache->getInitializedEntriesCountTestOnly(), DefaultMax);
+
+  // Grow above DefaultMax, then shrink and regrow; initialized count must grow
+  // monotonically without duplicating entries.
+  constexpr scudo::u32 MidMax = DefaultMax + (ArraySize - DefaultMax) / 2;
+  EXPECT_TRUE(
+      Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount, MidMax));
+  EXPECT_EQ(Info.Cache->getInitializedEntriesCountTestOnly(), MidMax);
+  EXPECT_TRUE(Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount, 48U));
+  EXPECT_EQ(Info.Cache->getInitializedEntriesCountTestOnly(), MidMax);
+  EXPECT_TRUE(
+      Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount, MidMax));
+  EXPECT_EQ(Info.Cache->getInitializedEntriesCountTestOnly(), MidMax);
+
+  // Drain currently cached entries, grow past ArraySize (clamped), and verify
+  // all ArraySize slots can be filled and retrieved in LIFO order.
+  for (scudo::uptr I = 0; I < InitialStored; I++) {
+    scudo::uptr EntryHeaderPos;
+    scudo::CachedBlock Entry =
+        Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
+    EXPECT_TRUE(Entry.isValid());
+  }
+
+  EXPECT_TRUE(
+      Info.Cache->setOption(scudo::Option::MaxCacheEntriesCount, 4096U));
+  EXPECT_EQ(Info.Cache->getInitializedEntriesCountTestOnly(), ArraySize);
+
+  const scudo::uptr BaseOffset = Info.MemMaps.size();
+  for (scudo::uptr I = 0; I < ArraySize; I++) {
+    Info.MemMaps.emplace_back(Info.allocate(PageSize));
+    Info.storeMemMap(Info.MemMaps.back());
+  }
+  for (scudo::uptr I = ArraySize; I > 0; I--) {
+    scudo::uptr EntryHeaderPos;
+    scudo::CachedBlock Entry =
+        Info.Cache->retrieve(0, PageSize, PageSize, 0, EntryHeaderPos);
+    EXPECT_TRUE(Entry.isValid());
+    EXPECT_EQ(Entry.MemMap.getBase(),
+              Info.MemMaps[BaseOffset + I - 1].getBase());
+  }
+}
