@@ -1620,8 +1620,8 @@ Error RewriteInstance::discoverRtInitAddress() {
   if (opts::RuntimeLibInitHook == opts::RLIH_ENTRY_POINT)
     return Error::success();
 
-  // Use DT_INIT if it's available.
-  if (BC->InitAddress && opts::RuntimeLibInitHook <= opts::RLIH_INIT) {
+  // Prefer DT_INIT unless the user explicitly selected init_array.
+  if (BC->InitAddress && opts::RuntimeLibInitHook == opts::RLIH_INIT) {
     BC->StartFunctionAddress = BC->InitAddress;
     return Error::success();
   }
@@ -1742,7 +1742,7 @@ Error RewriteInstance::updateRtInitReloc() {
     return Error::success();
 
   // Updating DT_INIT is handled by patchELFDynamic.
-  if (BC->InitAddress && opts::RuntimeLibInitHook <= opts::RLIH_INIT)
+  if (BC->InitAddress && opts::RuntimeLibInitHook == opts::RLIH_INIT)
     return Error::success();
 
   const RuntimeLibrary *RT = BC->getRuntimeLibrary();
@@ -1752,7 +1752,7 @@ Error RewriteInstance::updateRtInitReloc() {
   if (!BC->InitArrayAddress)
     return Error::success();
 
-  if (!BC->InitArrayAddress || !BC->InitArraySize)
+  if (!BC->InitArraySize)
     return createStringError(std::errc::not_supported,
                              "inconsistent .init_array state");
 
@@ -2770,12 +2770,10 @@ void RewriteInstance::adjustCommandLineOptions() {
     exit(1);
   }
 
-  // The dynamic loader does not call the ELF entry point of a shared library.
-  // A position-independent input with PT_DYNAMIC but neither PT_INTERP nor
-  // DF_1_PIE is therefore hooked through DT_INIT or .init_array. For --hugify,
-  // an explicitly selected entry_point is kept if the entry point is not zero
-  // (such a file may be an executable that is run directly), and an executable
-  // with a fixed load address keeps its entry point.
+  // The dynamic loader does not call a shared library's ELF entry point.
+  // For --hugify, default to DT_INIT or .init_array on non-static ET_DYN
+  // inputs without PT_INTERP. This includes PIEs with DT_NEEDED. Honor an
+  // explicit entry_point request if the entry point is nonzero.
   const bool UseDefaultDsoHook =
       !BC->HasFixedLoadAddress &&
       (!opts::RuntimeLibInitHook.getNumOccurrences() ||

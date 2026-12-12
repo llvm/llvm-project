@@ -101,9 +101,9 @@ private:
   /// section allocations if found.
   void discoverBOLTReserved();
 
-  /// Check whether we should use DT_INIT or DT_INIT_ARRAY for instrumentation.
-  /// DT_INIT is preferred; DT_INIT_ARRAY is only used when no DT_INIT entry was
-  /// found.
+  /// Find the function that the runtime library will call at startup.
+  /// Use the ELF entry point, DT_INIT or the first DT_INIT_ARRAY entry
+  /// according to the selected hook.
   Error discoverRtInitAddress();
 
   /// Check whether we should use DT_FINI or DT_FINI_ARRAY for instrumentation.
@@ -111,8 +111,8 @@ private:
   /// found.
   Error discoverRtFiniAddress();
 
-  /// If DT_INIT_ARRAY is used for instrumentation, update the relocation of its
-  /// first entry to point to the instrumentation library's init address.
+  /// If the runtime library hooks DT_INIT_ARRAY, redirect the first entry
+  /// to the runtime library's init address.
   Error updateRtInitReloc();
 
   /// If DT_FINI_ARRAY is used for instrumentation, update the relocation of its
