@@ -7189,24 +7189,70 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
   // want to propagate this information down (e.g. to local static
   // declarations).
   auto *Fn = cast<llvm::Function>(GV);
-  setFunctionLinkage(GD, Fn);
+  if (D->isInlineBuiltinDeclaration()) {
+    // When generating code for a builtin with an inline declaration, use a
+    // mangled name to hold the actual body, while keeping an external
+    // definition in case the function pointer is referenced somewhere.
+    std::string FDInlineName = (Fn->getName() + ".inline").str();
+    llvm::Function *Clone = getModule().getFunction(FDInlineName);
+    if (!Clone) {
+      Clone = llvm::Function::Create(
+          Fn->getFunctionType(), llvm::GlobalValue::InternalLinkage,
+          Fn->getAddressSpace(), FDInlineName, &getModule());
+      Clone->setCallingConv(Fn->getCallingConv());
+      Clone->setAttributes(Fn->getAttributes());
+      Clone->addFnAttr(llvm::Attribute::AlwaysInline);
+    }
+    if (!Clone->isDeclaration())
+      return;
+    // The clone is not the symbol of the declaration, so it must not get the
+    // symbol properties of the declaration. From here on, `Fn != GV` identifies
+    // the clone.
+    Fn = Clone;
+  } else {
+    // Detect the unusual situation where an inline version is shadowed by a
+    // non-inline version. In that case we should pick the external one
+    // everywhere. That's GCC behavior too. Unfortunately, I cannot find a way
+    // to detect that situation before we reach codegen, so do some late
+    // replacement.
+    for (const FunctionDecl *PD = D->getPreviousDecl(); PD;
+         PD = PD->getPreviousDecl()) {
+      if (LLVM_UNLIKELY(PD->isInlineBuiltinDeclaration())) {
+        std::string FDInlineName = (Fn->getName() + ".inline").str();
+        if (llvm::Function *Clone = getModule().getFunction(FDInlineName)) {
+          Clone->replaceAllUsesWith(Fn);
+          Clone->eraseFromParent();
+        }
+        break;
+      }
+    }
+    setFunctionLinkage(GD, Fn);
 
-  if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
-    Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
+    if (getTriple().isOSAIX() && D->isTargetClonesMultiVersion())
+      Fn->setLinkage(llvm::GlobalValue::InternalLinkage);
 
-  // FIXME: this is redundant with part of setFunctionDefinitionAttributes
-  setGVProperties(Fn, GD);
+    // FIXME: this is redundant with part of setFunctionDefinitionAttributes
+    setGVProperties(Fn, GD);
 
-  MaybeHandleStaticInExternC(D, Fn);
+    MaybeHandleStaticInExternC(D, Fn);
 
-  maybeSetTrivialComdat(*D, *Fn);
+    maybeSetTrivialComdat(*D, *Fn);
+  }
 
   if (!tryEmitCUDADeviceInvalidFunctionBody(GD, Fn))
     CodeGenFunction(*this).GenerateCode(GD, Fn, FI);
 
-  setNonAliasAttributes(GD, Fn);
+  if (Fn != GV)
+    setSectionAndTargetAttributes(GD, Fn);
+  else
+    setNonAliasAttributes(GD, Fn);
 
   SetLLVMFunctionAttributesForDefinition(GD, Fn);
+
+  // The clone is created as `alwaysinline`, but the definition can require
+  // `noinline`, e.g. when it is `naked`.
+  if (Fn != GV && Fn->hasFnAttribute(llvm::Attribute::NoInline))
+    Fn->removeFnAttr(llvm::Attribute::AlwaysInline);
 
   // EGPR (R16-R31) requires V3 unwind info on Windows x64 because V1/V2 cannot
   // encode extended register numbers. Check per-function so that `target`
@@ -7233,10 +7279,12 @@ void CodeGenModule::EmitGlobalFunctionDefinition(GlobalDecl GD,
     return Attr->DefaultPriority;
   };
 
-  if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
-    AddGlobalCtor(Fn, GetPriority(CA));
-  if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
-    AddGlobalDtor(Fn, GetPriority(DA), true);
+  if (Fn == GV) {
+    if (const ConstructorAttr *CA = D->getAttr<ConstructorAttr>())
+      AddGlobalCtor(Fn, GetPriority(CA));
+    if (const DestructorAttr *DA = D->getAttr<DestructorAttr>())
+      AddGlobalDtor(Fn, GetPriority(DA), true);
+  }
   if (getLangOpts().OpenMP && D->hasAttr<OMPDeclareTargetDeclAttr>())
     getOpenMPRuntime().emitDeclareTargetFunction(D, GV);
 }
