@@ -100,9 +100,9 @@ struct M68kISelAddressMode {
     return BaseType == Base::RegBase && BaseReg.getNode() != nullptr;
   }
 
-  bool hasIndexReg() const {
-    return BaseType == Base::RegBase && IndexReg.getNode() != nullptr;
-  }
+  // The index register can be set with either kind of base, including a frame
+  // index.
+  bool hasIndexReg() const { return IndexReg.getNode() != nullptr; }
 
   /// True if address mode type supports displacement
   bool isDispAddrType() const {
@@ -502,6 +502,18 @@ bool M68kDAGToDAGISel::matchAddressBase(SDValue N, M68kISelAddressMode &AM) {
   if (AM.hasBase()) {
     // If so, check to see if the scale index register is set.
     if (!AM.hasIndexReg()) {
+      // A frame index can't be the base of an indexed mode: the frame offset
+      // would have to fit the 8-bit displacement. When a register is added
+      // to it, use the frame object's address as an ordinary base register
+      // instead. A constant only gets here when it didn't fit this mode's
+      // displacement, and it keeps the frame index base, so the indexed
+      // modes reject the address. If it fits 16 bits, AddrType::ARID takes
+      // it as its displacement. If not, matchADD never lets it get this far.
+      if (AM.hasFrameIndex() && !isa<ConstantSDNode>(N)) {
+        AM.BaseType = M68kISelAddressMode::Base::RegBase;
+        AM.BaseReg = CurDAG->getFrameIndex(
+            AM.BaseFrameIndex, TLI->getPointerTy(CurDAG->getDataLayout()));
+      }
       AM.IndexReg = N;
       AM.Scale = 1;
       return true;
@@ -621,6 +633,17 @@ bool M68kDAGToDAGISel::matchAddress(SDValue N, M68kISelAddressMode &AM) {
 
 bool M68kDAGToDAGISel::matchADD(SDValue &N, M68kISelAddressMode &AM,
                                 unsigned Depth) {
+  // A frame index plus a constant that doesn't fit a 16-bit displacement has
+  // no addressing mode: the constant can't be the displacement, and with a
+  // frame index base it can't be the index either. Fail, so that the caller
+  // takes the whole node as a base register: the address is computed (LEA of
+  // the frame object, then an add of the constant) and accessed as (An).
+  for (unsigned I = 0; I != 2; ++I)
+    if (isa<FrameIndexSDNode>(N.getOperand(I)))
+      if (auto *C = dyn_cast<ConstantSDNode>(N.getOperand(1 - I)))
+        if (!isInt<16>(AM.Disp + C->getSExtValue()))
+          return false;
+
   // Add an artificial use to this node so that we can keep track of
   // it if it gets CSE'd with a different node.
   HandleSDNode Handle(N);
@@ -823,15 +846,15 @@ bool M68kDAGToDAGISel::SelectARID(SDNode *Parent, SDValue N, SDValue &Disp,
     return false;
   }
 
+  if (AM.hasIndexReg()) {
+    LLVM_DEBUG(dbgs() << "REJECT: Cannot match Index\n");
+    return false;
+  }
+
   // If this is a frame index, grab it
   if (getFrameIndexAddress(AM, SDLoc(N), Disp, Base)) {
     LLVM_DEBUG(dbgs() << "SUCCESS matched FI\n");
     return true;
-  }
-
-  if (AM.hasIndexReg()) {
-    LLVM_DEBUG(dbgs() << "REJECT: Cannot match Index\n");
-    return false;
   }
 
   if (!AM.hasBaseReg()) {
@@ -912,7 +935,12 @@ bool M68kDAGToDAGISel::SelectARII(SDNode *Parent, SDValue N, SDValue &Disp,
     return false;
   }
 
-  if (!isAddressBase(AM.BaseReg) && isAddressBase(AM.IndexReg)) {
+  // A frame index that ended up as the index (reg + FI) becomes an address
+  // register when it's materialized, so make it the base. Only a bare frame
+  // index counts: an ADD containing one is usually a data register already.
+  if (!isAddressBase(AM.BaseReg) &&
+      (isAddressBase(AM.IndexReg) ||
+       AM.IndexReg.getOpcode() == ISD::FrameIndex)) {
     Base = AM.IndexReg;
     Index = AM.BaseReg;
   } else {
