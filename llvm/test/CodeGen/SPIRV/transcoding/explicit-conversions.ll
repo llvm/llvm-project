@@ -4,6 +4,9 @@
 ;; The folded same-type conversions below must not leave a decoration behind.
 ; CHECK-SPIRV-COUNT-3: OpDecorate {{.*}} FPRoundingMode
 ; CHECK-SPIRV-NOT: FPRoundingMode
+; CHECK-SPIRV: OpDecorate %[[#Rte:]] FPRoundingMode RTE
+; CHECK-SPIRV-NEXT: OpDecorate %[[#Sat:]] SaturatedConversion
+; CHECK-SPIRV-NOT: FPRoundingMode
 
 ; CHECK-SPIRV: OpSatConvertSToU
 
@@ -214,3 +217,26 @@ entry:
 }
 
 declare spir_func i8 @_Z17convert_uchar_satc(i8 noundef) local_unnamed_addr
+
+;; Decorations on a conversion outside the entry block must follow its def.
+; CHECK-SPIRV: OpFunction {{.*}} ; -- Begin function testNonEntryBlock
+; CHECK-SPIRV: OpBranchConditional
+; CHECK-SPIRV: %[[#Rte]] = OpConvertFToS
+; CHECK-SPIRV: %[[#Sat]] = OpConvertFToS
+
+define dso_local spir_kernel void @testNonEntryBlock(ptr addrspace(1) %a, ptr addrspace(1) %res, i1 %c) {
+entry:
+  br i1 %c, label %bb, label %exit
+bb:
+  %0 = load float, ptr addrspace(1) %a, align 4
+  %rte = call spir_func i32 @_Z15convert_int_rtef(float %0)
+  store i32 %rte, ptr addrspace(1) %res, align 4
+  %sat = call spir_func i32 @_Z15convert_int_satf(float %0)
+  store i32 %sat, ptr addrspace(1) %res, align 4
+  br label %exit
+exit:
+  ret void
+}
+
+declare spir_func i32 @_Z15convert_int_satf(float)
+declare spir_func i32 @_Z15convert_int_rtef(float)
