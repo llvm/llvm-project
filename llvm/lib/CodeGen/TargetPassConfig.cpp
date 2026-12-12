@@ -334,6 +334,7 @@ CGPassBuilderOption llvm::getCGPassBuilderOption(const TargetMachine &TM) {
   Opt.MISchedPostRA = Opts.misched_postra;
   Opt.DisableLSR = Opts.disable_lsr;
   Opt.DisableConstantHoisting = Opts.disable_constant_hoisting;
+  Opt.DisablePostRAScheduler = Opts.disable_post_ra;
   Opt.DisableCGP = Opts.disable_cgp;
   Opt.DisablePartialLibcallInlining = Opts.disable_partial_libcall_inlining;
   Opt.DisableSelectOptimize = Opts.disable_select_optimize;
@@ -566,6 +567,11 @@ bool TargetPassConfig::isPassSubstitutedOrOverridden(AnalysisID ID) const {
   IdentifyingPassPtr FinalPtr = overridePass(Opts, ID, TargetID);
   return !FinalPtr.isValid() || FinalPtr.isInstance() ||
       FinalPtr.getID() != ID;
+}
+
+bool TargetPassConfig::isStandardPassEnabled(AnalysisID StandardID) const {
+  return overridePass(Opts, StandardID, getPassSubstitution(StandardID))
+      .isValid();
 }
 
 /// Add a pass to the PassManager if that pass is supposed to be run.  If the

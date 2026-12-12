@@ -30,7 +30,11 @@ namespace llvm {
 
 namespace AMDGPU {
 StringRef getSchedStrategy(const AMDGPUOptions &CLOpts, const Function &F);
-}
+
+/// Returns whether the post-RA machine scheduler, assuming it is part of the
+/// pass pipeline, can re-schedule instructions in \p MF.
+bool isPostRASchedulingEnabled(const MachineFunction &MF);
+} // namespace AMDGPU
 
 class AMDGPUTargetMachine : public CodeGenTargetMachineImpl {
 protected:

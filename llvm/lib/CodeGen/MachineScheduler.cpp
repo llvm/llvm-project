@@ -212,6 +212,15 @@ bool llvm::shouldViewMISchedDAGs(const MachineFunction &MF) {
   return false;
 #endif
 }
+bool llvm::isPostMachineSchedulerEnabled(const MachineFunction &MF) {
+  if (auto Enable = toOptional(getCodeGenOptions(MF).enable_post_misched))
+    return *Enable;
+  if (!MF.getSubtarget().enablePostRAMachineScheduler()) {
+    LLVM_DEBUG(dbgs() << "Subtarget disables post-MI-sched.\n");
+    return false;
+  }
+  return true;
+}
 
 // DAG subtrees must have at least this many nodes.
 static const unsigned MinSubtreeSize = 8;
@@ -790,16 +799,9 @@ SSAMachineSchedulerPass::run(MachineFunction &MF,
 }
 
 bool PostMachineSchedulerLegacy::runOnMachineFunction(MachineFunction &MF) {
-  if (skipFunction(MF.getFunction()))
+  if (skipFunction(MF.getFunction()) || !isPostMachineSchedulerEnabled(MF))
     return false;
 
-  if (auto Enable = toOptional(getCodeGenOptions(MF).enable_post_misched)) {
-    if (!*Enable)
-      return false;
-  } else if (!MF.getSubtarget().enablePostRAMachineScheduler()) {
-    LLVM_DEBUG(dbgs() << "Subtarget disables post-MI-sched.\n");
-    return false;
-  }
   LLVM_DEBUG(dbgs() << "Before post-MI-sched:\n"; MF.print(dbgs()));
   auto &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   auto &TM = getAnalysis<TargetPassConfig>().getTM<TargetMachine>();
@@ -812,13 +814,8 @@ bool PostMachineSchedulerLegacy::runOnMachineFunction(MachineFunction &MF) {
 PreservedAnalyses
 PostMachineSchedulerPass::run(MachineFunction &MF,
                               MachineFunctionAnalysisManager &MFAM) {
-  if (auto Enable = toOptional(getCodeGenOptions(MF).enable_post_misched)) {
-    if (!*Enable)
-      return PreservedAnalyses::all();
-  } else if (!MF.getSubtarget().enablePostRAMachineScheduler()) {
-    LLVM_DEBUG(dbgs() << "Subtarget disables post-MI-sched.\n");
+  if (!isPostMachineSchedulerEnabled(MF))
     return PreservedAnalyses::all();
-  }
   LLVM_DEBUG(dbgs() << "Before post-MI-sched:\n"; MF.print(dbgs()));
   auto &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
   auto &FAM = MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)

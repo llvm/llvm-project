@@ -29,6 +29,7 @@
 #include "AMDGPULowerVGPREncoding.h"
 #include "AMDGPUMacroFusion.h"
 #include "AMDGPUNextUseAnalysis.h"
+#include "AMDGPUOptimizeVGPREncoding.h"
 #include "AMDGPUPerfHintAnalysis.h"
 #include "AMDGPUPreloadKernArgProlog.h"
 #include "AMDGPUPrepareAGPRAlloc.h"
@@ -476,6 +477,13 @@ static bool useNoopPostScheduler(const AMDGPUOptions &CLOpts,
   return AMDGPU::getSchedStrategy(CLOpts, F) == "coexec";
 }
 
+bool llvm::AMDGPU::isPostRASchedulingEnabled(const MachineFunction &MF) {
+  const Function &F = MF.getFunction();
+  if (F.hasOptNone() || !isPostMachineSchedulerEnabled(MF))
+    return false;
+  return !useNoopPostScheduler(MF.getSubtarget<GCNSubtarget>().getCLOpts(), F);
+}
+
 extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
   // Register the target
   RegisterTargetMachine<R600TargetMachine> X(getTheR600Target());
@@ -509,6 +517,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeAMDGPUTarget() {
   initializeSIPeepholeSDWALegacyPass(*PR);
   initializeSIShrinkInstructionsLegacyPass(*PR);
   initializeSIOptimizeExecMaskingPreRALegacyPass(*PR);
+  initializeAMDGPUOptimizeVGPREncodingLegacyPass(*PR);
   initializeSIOptimizeVGPRLiveRangeLegacyPass(*PR);
   initializeAMDGPUNextUseAnalysisLegacyPassPass(*PR);
   initializeAMDGPUNextUseAnalysisPrinterLegacyPassPass(*PR);
@@ -1705,6 +1714,10 @@ bool GCNPassConfig::addPreRewrite() {
     addPass(&GCNNSAReassignID);
 
   addPass(&AMDGPURewriteAGPRCopyMFMALegacyID);
+  bool PostRASchedEnabled = getOptLevel() != CodeGenOptLevel::None &&
+                            !TM->targetSchedulesPostRAScheduling() &&
+                            isStandardPassEnabled(&PostRASchedulerID);
+  addPass(createAMDGPUOptimizeVGPREncodingLegacyPass(PostRASchedEnabled));
   return true;
 }
 
@@ -2420,6 +2433,11 @@ void AMDGPUCodeGenPassBuilder::addPreRewrite(PassManagerWrapper &PMW) {
   }
 
   addMachineFunctionPass(AMDGPURewriteAGPRCopyMFMAPass(), PMW);
+  bool PostRASchedEnabled = getOptLevel() != CodeGenOptLevel::None &&
+                            !TM.targetSchedulesPostRAScheduling() &&
+                            !Opt.DisablePostRAScheduler;
+  addMachineFunctionPass(AMDGPUOptimizeVGPREncodingPass(PostRASchedEnabled),
+                         PMW);
 }
 
 void AMDGPUCodeGenPassBuilder::addMachineSSAOptimization(
