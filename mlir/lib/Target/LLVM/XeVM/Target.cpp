@@ -530,15 +530,21 @@ void SPIRVSerializer::init() {
 // https://github.com/intel/intel-graphics-compiler/blob/master/
 //   documentation/igc/supported-spirv-extensions.md
 // for details.
-static const std::vector<std::string> getDefaultSPIRVExtensions() {
-  return {
+static std::vector<std::string> getDefaultSPIRVExtensions(StringRef chip) {
+  std::vector<std::string> extensions = {
       "SPV_KHR_bfloat16",
       "SPV_EXT_relaxed_printf_string_address_space",
       "SPV_INTEL_cache_controls",
       "SPV_INTEL_variable_length_array",
       "SPV_EXT_bfloat16_arithmetic",
       "SPV_INTEL_subgroups",
+      "SPV_EXT_shader_atomic_float_add",
+      "SPV_EXT_shader_atomic_float_min_max",
   };
+  // 16-bit floating-point atomic add is supported on Xe3P (CRI) only.
+  if (chip.equals_insensitive("cri"))
+    extensions.push_back("SPV_EXT_shader_atomic_float16_add");
+  return extensions;
 }
 
 namespace llvm {
@@ -584,7 +590,8 @@ SPIRVSerializer::moduleToObject(llvm::Module &llvmModule) {
   // Translate the LLVM module to SPIR-V binary using LLVM's SPIR-V Backend API.
   bool success =
       SPIRVTranslateModule(&llvmModule, serializedSPIRVBinary, ErrMsg,
-                           getDefaultSPIRVExtensions(), Opts);
+                           getDefaultSPIRVExtensions(getTarget().getChip()),
+                           Opts);
 
   if (!success)
     return getGPUModuleOp().emitError()
