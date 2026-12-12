@@ -43,6 +43,9 @@
 'backend:SystemZ':
   - '\[SystemZ\]'
 
+'backend:VE':
+  - '\[VE\]'
+
 'backend:WebAssembly':
   - '/((?<!\[lld\]))\[WebAssembly\]/i'
 
