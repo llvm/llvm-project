@@ -670,6 +670,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed spurious `-Wimplicit-void-ptr-cast` warnings in C for parenthesized
   null pointer macros such as `(NULL)`. (#GH171874)
 
+- `-Winline-namespace-reopened-noninline` now also diagnoses a non-inline
+  unnamed namespace declared inside an inline namespace whose enclosing
+  namespace already has an inline unnamed namespace. (#GH236734)
+
 - `-Wfortify-source` now diagnoses when `strlcat`, `__builtin_strlcat`, `strlcpy`, or
   `__builtin_strlcpy` is called with a size argument larger than the destination buffer.
 

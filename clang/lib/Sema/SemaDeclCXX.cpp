@@ -12617,18 +12617,43 @@ Decl *Sema::ActOnStartNamespaceDef(Scope *NamespcScope,
   } else {
     // Anonymous namespaces.
 
+    auto GetAnonymousNamespace = [](DeclContext *DC) -> NamespaceDecl * {
+      if (auto *TU = dyn_cast<TranslationUnitDecl>(DC))
+        return TU->getAnonymousNamespace();
+      return cast<NamespaceDecl>(DC)->getAnonymousNamespace();
+    };
+
     // Determine whether the parent already has an anonymous namespace.
     DeclContext *Parent = CurContext->getRedeclContext();
-    if (TranslationUnitDecl *TU = dyn_cast<TranslationUnitDecl>(Parent)) {
-      PrevNS = TU->getAnonymousNamespace();
-    } else {
-      NamespaceDecl *ND = cast<NamespaceDecl>(Parent);
-      PrevNS = ND->getAnonymousNamespace();
-    }
+    PrevNS = GetAnonymousNamespace(Parent);
 
-    if (PrevNS && IsInline != PrevNS->isInline())
+    if (PrevNS && IsInline != PrevNS->isInline()) {
       DiagnoseNamespaceInlineMismatch(*this, NamespaceLoc, NamespaceLoc, II,
                                       &IsInline, PrevNS);
+    } else if (!PrevNS && !IsInline) {
+      // C++ [namespace.def.general]:
+      //   Members of an inline namespace can be used in most respects as
+      //   though they were members of the enclosing namespace.
+      //
+      // A non-inline anonymous namespace declared inside an inline namespace
+      // therefore effectively reopens an inline anonymous namespace of the
+      // enclosing namespace set as non-inline. Diagnose it the same way as a
+      // direct reopening, but keep it a distinct namespace.
+      for (DeclContext *DC = Parent;;) {
+        auto *ND = dyn_cast<NamespaceDecl>(DC);
+        if (!ND || !ND->isInline())
+          break;
+        DC = ND->getParent()->getRedeclContext();
+        NamespaceDecl *Enclosing = GetAnonymousNamespace(DC);
+        if (Enclosing && Enclosing->isInline()) {
+          Diag(NamespaceLoc, diag::warn_inline_namespace_reopened_noninline)
+              << FixItHint::CreateInsertion(NamespaceLoc, "inline ");
+          Diag(Enclosing->getFirstDecl()->getLocation(),
+               diag::note_previous_definition);
+          break;
+        }
+      }
+    }
   }
 
   // Namespace lookup can find a namespace in an inline namespace. An extension
