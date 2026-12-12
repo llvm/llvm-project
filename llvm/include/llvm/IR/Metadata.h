@@ -774,18 +774,22 @@ public:
 /// memory access used by the alias-analysis infrastructure.
 struct AAMDNodes {
   explicit AAMDNodes() = default;
-  explicit AAMDNodes(MDNode *T, MDNode *TS, MDNode *S, MDNode *N, MDNode *NAS)
-      : TBAA(T), TBAAStruct(TS), Scope(S), NoAlias(N), NoAliasAddrSpace(NAS) {}
+  explicit AAMDNodes(MDNode *T, MDNode *TS, MDNode *S, MDNode *N, MDNode *NAS,
+                     MDNode *ETT = nullptr)
+      : TBAA(T), TBAAStruct(TS), Scope(S), NoAlias(N), NoAliasAddrSpace(NAS),
+        EnzymeTrueType(ETT) {}
 
   bool operator==(const AAMDNodes &A) const {
     return TBAA == A.TBAA && TBAAStruct == A.TBAAStruct && Scope == A.Scope &&
-           NoAlias == A.NoAlias && NoAliasAddrSpace == A.NoAliasAddrSpace;
+           NoAlias == A.NoAlias && NoAliasAddrSpace == A.NoAliasAddrSpace &&
+           EnzymeTrueType == A.EnzymeTrueType;
   }
 
   bool operator!=(const AAMDNodes &A) const { return !(*this == A); }
 
   explicit operator bool() const {
-    return TBAA || TBAAStruct || Scope || NoAlias || NoAliasAddrSpace;
+    return TBAA || TBAAStruct || Scope || NoAlias || NoAliasAddrSpace ||
+           EnzymeTrueType;
   }
 
   /// The tag for type-based alias analysis.
@@ -803,6 +807,17 @@ struct AAMDNodes {
   /// The tag specifying the noalias address spaces.
   MDNode *NoAliasAddrSpace = nullptr;
 
+  /// The tag specifying Enzyme byte-level type annotations (!enzyme_truetype).
+  MDNode *EnzymeTrueType = nullptr;
+
+  /// A byte-range slice with an associated !enzyme_truetype annotation, used
+  /// when combining spatially adjacent or overlapping memory accesses.
+  struct EnzymeTrueTypeRange {
+    uint64_t Offset;
+    uint64_t Size;
+    MDNode *TrueType;
+  };
+
   // Shift tbaa Metadata node to start Offset bytes later. An offset of
   // std::nullopt denotes an unknown offset. Returns nullptr if the tag does
   // not describe the shifted access.
@@ -812,6 +827,12 @@ struct AAMDNodes {
   // std::nullopt denotes an unknown offset, for which nullptr is returned.
   LLVM_ABI static MDNode *shiftTBAAStruct(MDNode *M,
                                           std::optional<uint64_t> Offset);
+
+  // Shift enzyme_truetype Metadata node to start Offset bytes later. An offset
+  // of std::nullopt denotes an unknown offset, for which only a uniform
+  // single-type annotation is preserved.
+  LLVM_ABI static MDNode *shiftEnzymeTrueType(MDNode *M,
+                                              std::optional<uint64_t> Offset);
 
   // Extend tbaa Metadata node to apply to a series of bytes of length Len.
   // A size of std::nullopt denotes an unknown size.
@@ -826,6 +847,37 @@ struct AAMDNodes {
   extendToTBAAStruct(MDNode *TBAAStruct, std::optional<uint64_t> Len,
                      std::optional<uint64_t> PrevLen = std::nullopt);
 
+  // Resize enzyme_truetype Metadata node, which applies to an access of
+  // PrevLen bytes, to apply to a series of bytes of length Len. A size of
+  // std::nullopt denotes an unknown size. Returns nullptr if the node cannot
+  // describe the resized access.
+  LLVM_ABI static MDNode *
+  extendToEnzymeTrueType(MDNode *EnzymeTrueType, std::optional<uint64_t> Len,
+                         std::optional<uint64_t> PrevLen = std::nullopt);
+
+  // Repeat an enzyme_truetype Metadata node describing an element of
+  // ElementSize bytes over a contiguous range of NumBytes bytes.
+  LLVM_ABI static MDNode *
+  repeatEnzymeTrueType(MDNode *EnzymeTrueType,
+                       std::optional<uint64_t> ElementSize,
+                       std::optional<uint64_t> NumBytes);
+
+  // Conservatively merge two enzyme_truetype Metadata nodes for control-flow
+  // or multi-access merging: both inputs must be present and agree.
+  LLVM_ABI static MDNode *mergeEnzymeTrueType(MDNode *A, MDNode *B);
+
+  // Combine two enzyme_truetype Metadata nodes describing the same transferred
+  // bytes (e.g. a load feeding a store, or chained memcpys): if only one is
+  // present it is kept; if both are present they must agree.
+  LLVM_ABI static MDNode *combineEnzymeTrueType(MDNode *A, MDNode *B);
+
+  // Combine enzyme_truetype Metadata nodes from a set of accesses covering
+  // [0, TotalSize). Every byte in [0, TotalSize) must be covered by at least
+  // one annotated access and overlapping accesses must agree.
+  LLVM_ABI static MDNode *
+  concatEnzymeTrueType(ArrayRef<EnzymeTrueTypeRange> Ranges,
+                       uint64_t TotalSize);
+
   /// Given two sets of AAMDNodes that apply to the same pointer,
   /// give the best AAMDNodes that are compatible with both (i.e. a set of
   /// nodes whose allowable aliasing conclusions are a subset of those
@@ -839,6 +891,8 @@ struct AAMDNodes {
     Result.NoAlias = Other.NoAlias == NoAlias ? NoAlias : nullptr;
     Result.NoAliasAddrSpace =
         Other.NoAliasAddrSpace == NoAliasAddrSpace ? NoAliasAddrSpace : nullptr;
+    Result.EnzymeTrueType =
+        Other.EnzymeTrueType == EnzymeTrueType ? EnzymeTrueType : nullptr;
     return Result;
   }
 
@@ -853,6 +907,8 @@ struct AAMDNodes {
     Result.Scope = Scope;
     Result.NoAlias = NoAlias;
     Result.NoAliasAddrSpace = NoAliasAddrSpace;
+    Result.EnzymeTrueType =
+        EnzymeTrueType ? shiftEnzymeTrueType(EnzymeTrueType, Offset) : nullptr;
     return Result;
   }
 
@@ -863,8 +919,9 @@ struct AAMDNodes {
   /// Create a new AAMDNode that describes this AAMDNode after extending it to
   /// apply to a series of bytes of length Len. A size of std::nullopt denotes
   /// an unknown size. \p PrevLen is the size of the access this AAMDNode
-  /// previously described, if known; it lets !tbaa.struct be kept when the
-  /// access does not grow, even if it ends in padding.
+  /// previously described, if known; it lets !tbaa.struct and !enzyme_truetype
+  /// be kept when the access does not grow, even if it ends in padding or has
+  /// multiple typed regions.
   AAMDNodes extendTo(std::optional<uint64_t> Len,
                      std::optional<uint64_t> PrevLen = std::nullopt) const {
     AAMDNodes Result;
@@ -874,14 +931,17 @@ struct AAMDNodes {
     Result.Scope = Scope;
     Result.NoAlias = NoAlias;
     Result.NoAliasAddrSpace = NoAliasAddrSpace;
+    Result.EnzymeTrueType =
+        EnzymeTrueType ? extendToEnzymeTrueType(EnzymeTrueType, Len, PrevLen)
+                       : nullptr;
     return Result;
   }
 
   /// Like extendTo(std::optional<uint64_t>, std::optional<uint64_t>), using
   /// the values of \p Size and \p PrevSize if they are constant integers and
   /// unknown sizes otherwise. A null \p PrevSize denotes an unknown size. If
-  /// \p Size and \p PrevSize are the same value, !tbaa.struct is kept even if
-  /// that value is not a constant.
+  /// \p Size and \p PrevSize are the same value, !tbaa.struct and
+  /// !enzyme_truetype are kept even if that value is not a constant.
   LLVM_ABI AAMDNodes extendTo(Value *Size, Value *PrevSize = nullptr) const;
 
   /// Given two sets of AAMDNodes applying to potentially different locations,
@@ -911,7 +971,8 @@ template <> struct DenseMapInfo<AAMDNodes> {
            DenseMapInfo<MDNode *>::getHashValue(Val.TBAAStruct) ^
            DenseMapInfo<MDNode *>::getHashValue(Val.Scope) ^
            DenseMapInfo<MDNode *>::getHashValue(Val.NoAlias) ^
-           DenseMapInfo<MDNode *>::getHashValue(Val.NoAliasAddrSpace);
+           DenseMapInfo<MDNode *>::getHashValue(Val.NoAliasAddrSpace) ^
+           DenseMapInfo<MDNode *>::getHashValue(Val.EnzymeTrueType);
   }
 
   static bool isEqual(const AAMDNodes &LHS, const AAMDNodes &RHS) {

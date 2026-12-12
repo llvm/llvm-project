@@ -119,6 +119,10 @@ public:
   /// custom metadata IDs registered in this LLVMContext.
   LLVM_ABI void getMDKindNames(SmallVectorImpl<StringRef> &Result) const;
 
+  /// Return the metadata kind ID for "enzyme_truetype" if it has been
+  /// registered in this LLVMContext, or 0 otherwise.
+  LLVM_ABI unsigned getEnzymeTrueTypeMDKind() const;
+
   /// getOperandBundleTags - Populate client supplied SmallVector with the
   /// bundle tags registered in this LLVMContext.  The bundle tags are ordered
   /// by increasing bundle IDs.
