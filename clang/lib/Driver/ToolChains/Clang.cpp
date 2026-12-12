@@ -3921,7 +3921,8 @@ static void RenderSCPOptions(const ToolChain &TC, const ArgList &Args,
 
   if (!EffectiveTriple.isX86() && !EffectiveTriple.isSystemZ() &&
       !EffectiveTriple.isPPC64() && !EffectiveTriple.isAArch64() &&
-      !EffectiveTriple.isRISCV() && !EffectiveTriple.isLoongArch())
+      !EffectiveTriple.isRISCV() && !EffectiveTriple.isLoongArch() &&
+      EffectiveTriple.getArch() != llvm::Triple::hexagon)
     return;
 
   if (Args.hasFlag(options::OPT_fstack_clash_protection,
