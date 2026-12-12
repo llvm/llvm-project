@@ -1681,10 +1681,15 @@ static bool invalidateRegisterPairing(bool SpillExtendedVolatile,
     return invalidateWindowsRegisterPairing(SpillExtendedVolatile, PairOffset,
                                             Reg1, Reg2, NeedsWinCFI, TRI);
 
-  // If we need to store the frame record, don't pair any register
-  // with LR other than FP.
+  // If we need to store the frame record, don't pair any register with LR
+  // other than FP, and don't pair FP with anything other than LR. The second
+  // half matters when the LR/FP pair itself cannot be formed -- a callee-save
+  // area larger than 63 * 8 bytes puts the pair's STP/LDP offset out of range,
+  // which preserve_all reaches -- because FP is then the first register of the
+  // next group and would otherwise be paired with the register after it,
+  // splitting the frame record apart.
   if (NeedsFrameRecord)
-    return Reg2 == AArch64::LR;
+    return Reg2 == AArch64::LR || Reg1 == AArch64::FP;
 
   return false;
 }
