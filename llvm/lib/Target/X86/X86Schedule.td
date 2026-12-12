@@ -41,11 +41,11 @@ multiclass X86WriteRes<SchedWrite SchedRW,
 // Most instructions can fold loads, so almost every SchedWrite comes in two
 // variants: With and without a folded load.
 // An X86FoldableSchedWrite holds a reference to the corresponding SchedWrite
-// with a folded load.
+// with a folded memory operand.
 class X86FoldableSchedWrite : SchedWrite {
-  // The SchedWrite to use when a load is folded into the instruction.
+  // The SchedWrite to use when memory is folded into the instruction.
   SchedWrite Folded;
-  // The SchedRead to tag register operands than don't need to be ready
+  // The SchedRead to tag register operands that don't need to be ready
   // until the folded load has completed.
   SchedRead ReadAfterFold;
 }
@@ -59,6 +59,22 @@ multiclass X86SchedWritePair<SchedRead ReadAfter = ReadAfterLd> {
     let Folded = !cast<SchedWrite>(NAME#"Ld");
     let ReadAfterFold = ReadAfter;
   }
+}
+
+// Multiclass for register operations with a folded store variant.
+multiclass X86SchedWriteStorePair {
+  def St : SchedWrite;
+  def NAME : X86FoldableSchedWrite {
+    let Folded = !cast<SchedWrite>(NAME#"St");
+    let ReadAfterFold = ReadDefault;
+  }
+}
+
+// Keep both forms of a scheduling pair mapped to an existing pair.
+multiclass X86SchedWritePairAlias<X86FoldableSchedWrite Pair,
+                                  X86FoldableSchedWrite Existing> {
+  def : SchedAlias<Pair, Existing>;
+  def : SchedAlias<Pair.Folded, Existing.Folded>;
 }
 
 // Helpers to mark SchedWrites as unsupported.
@@ -502,11 +518,10 @@ defm WriteFVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // Fp 256-bit wid
 defm WriteShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vector shuffles.
 defm WriteVPMOV256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width packed vector width-changing move.
 defm WriteVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width vector variable shuffles.
-// AVX-512 compressed stores and expanding loads have different scheduling
-// characteristics from register shuffles. Keep the old default for models
-// without explicit instruction-specific overrides.
-def WriteCompressStore : SchedWrite;
-def WriteExpandLoad : SchedWrite;
+// AVX-512 vector operations with expanding loads or folded stores.
+defm WriteVecExpand : X86SchedWritePair<ReadAfterVecYLd>;
+defm WriteVecCompress : X86SchedWriteStorePair;
+defm WriteVecTruncate : X86SchedWriteStorePair;
 
 defm WriteVarVecShift  : X86SchedWritePair<ReadAfterVecXLd>; // Variable vector shifts.
 defm WriteVarVecShiftY : X86SchedWritePair<ReadAfterVecYLd>; // Variable vector shifts (YMM).
@@ -693,8 +708,8 @@ def SchedWriteVecExtend
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteVPMOV256, WriteVPMOV256>;
 def SchedWriteVecTruncate
- : X86SchedWriteWidths<WriteVPMOV256, WriteVPMOV256,
-                       WriteVPMOV256, WriteVPMOV256>;
+ : X86SchedWriteWidths<WriteVecTruncate, WriteVecTruncate,
+                       WriteVecTruncate, WriteVecTruncate>;
 def SchedWriteShuffle
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteShuffleY, WriteShuffleZ>;

@@ -1197,8 +1197,9 @@ defm : X86WriteResPairUnsupported<WriteVecTestZ>;
 defm : PdWriteResXMMPair<WriteShuffle256,    [PdFPU01, PdFPMAL]>;
 defm : PdWriteResXMMPair<WriteVPMOV256,      [PdFPU01, PdFPMAL]>;
 defm : PdWriteResXMMPair<WriteVarShuffle256, [PdFPU01, PdFPMAL]>;
-def : SchedAlias<WriteCompressStore, WriteVarShuffle256Ld>;
-def : SchedAlias<WriteExpandLoad, WriteVarShuffle256Ld>;
+defm : X86SchedWritePairAlias<WriteVecExpand, WriteVarShuffle256>;
+defm : X86SchedWritePairAlias<WriteVecCompress, WriteVarShuffle256>;
+defm : X86SchedWritePairAlias<WriteVecTruncate, WriteVPMOV256>;
 
 defm : PdWriteResXMMPair<WriteVarVecShift,   [PdFPU1, PdFPXBR], 3>;
 defm : X86WriteResPairUnsupported<WriteVarVecShiftY>;

@@ -10654,14 +10654,14 @@ multiclass compress_by_vec_width_common<bits<8> opc, X86VectorVTInfo _,
               (ins _.MemOp:$dst, _.RC:$src),
               OpcodeStr # "\t{$src, $dst|$dst, $src}",
               []>, EVEX_CD8<_.EltSize, CD8VT1>,
-              Sched<[WriteCompressStore]>;
+              Sched<[sched.Folded]>;
 
   def mrk : AVX5128I<opc, MRMDestMem, (outs),
               (ins _.MemOp:$dst, _.KRCWM:$mask, _.RC:$src),
               OpcodeStr # "\t{$src, $dst {${mask}}|$dst {${mask}}, $src}",
               []>,
               EVEX_K, EVEX_CD8<_.EltSize, CD8VT1>,
-              Sched<[WriteCompressStore]>;
+              Sched<[sched.Folded]>;
 }
 
 multiclass compress_by_vec_width_lowering<X86VectorVTInfo _, string Name> {
@@ -10702,14 +10702,13 @@ multiclass compress_by_elt_width<bits<8> opc, string OpcodeStr,
   }
 }
 
-// FIXME: Is there a better scheduler class for VPCOMPRESS?
-defm VPCOMPRESSD : compress_by_elt_width <0x8B, "vpcompressd", WriteVarShuffle256,
+defm VPCOMPRESSD : compress_by_elt_width <0x8B, "vpcompressd", WriteVecCompress,
                                           avx512vl_i32_info>, EVEX;
-defm VPCOMPRESSQ : compress_by_elt_width <0x8B, "vpcompressq", WriteVarShuffle256,
+defm VPCOMPRESSQ : compress_by_elt_width <0x8B, "vpcompressq", WriteVecCompress,
                                           avx512vl_i64_info>, EVEX, REX_W;
-defm VCOMPRESSPS : compress_by_elt_width <0x8A, "vcompressps", WriteVarShuffle256,
+defm VCOMPRESSPS : compress_by_elt_width <0x8A, "vcompressps", WriteVecCompress,
                                           avx512vl_f32_info>, EVEX;
-defm VCOMPRESSPD : compress_by_elt_width <0x8A, "vcompresspd", WriteVarShuffle256,
+defm VCOMPRESSPD : compress_by_elt_width <0x8A, "vcompresspd", WriteVecCompress,
                                           avx512vl_f64_info>, EVEX, REX_W;
 
 // expand
@@ -10725,7 +10724,7 @@ multiclass expand_by_vec_width<bits<8> opc, X86VectorVTInfo _,
               (ins _.MemOp:$src1), OpcodeStr, "$src1", "$src1",
               (null_frag)>,
             AVX5128IBase, EVEX_CD8<_.EltSize, CD8VT1>,
-            Sched<[WriteExpandLoad, sched.ReadAfterFold]>;
+            Sched<[sched.Folded, sched.ReadAfterFold]>;
 }
 
 multiclass expand_by_vec_width_lowering<X86VectorVTInfo _, string Name> {
@@ -10768,13 +10767,13 @@ multiclass expand_by_elt_width<bits<8> opc, string OpcodeStr,
 }
 
 // FIXME: Is there a better scheduler class for VPEXPAND?
-defm VPEXPANDD : expand_by_elt_width <0x89, "vpexpandd", WriteVarShuffle256,
+defm VPEXPANDD : expand_by_elt_width <0x89, "vpexpandd", WriteVecExpand,
                                       avx512vl_i32_info>, EVEX;
-defm VPEXPANDQ : expand_by_elt_width <0x89, "vpexpandq", WriteVarShuffle256,
+defm VPEXPANDQ : expand_by_elt_width <0x89, "vpexpandq", WriteVecExpand,
                                       avx512vl_i64_info>, EVEX, REX_W;
-defm VEXPANDPS : expand_by_elt_width <0x88, "vexpandps", WriteVarShuffle256,
+defm VEXPANDPS : expand_by_elt_width <0x88, "vexpandps", WriteVecExpand,
                                       avx512vl_f32_info>, EVEX;
-defm VEXPANDPD : expand_by_elt_width <0x88, "vexpandpd", WriteVarShuffle256,
+defm VEXPANDPD : expand_by_elt_width <0x88, "vexpandpd", WriteVecExpand,
                                       avx512vl_f64_info>, EVEX, REX_W;
 
 //handle instruction  reg_vec1 = op(reg_vec,imm)
@@ -12551,9 +12550,9 @@ defm VPSHLD  : VBMI2_shift_imm<0x70, 0x71, "vpshld", X86VShld, SchedWriteVecIMul
 defm VPSHRD  : VBMI2_shift_imm<0x72, 0x73, "vpshrd", X86VShrd, SchedWriteVecIMul>;
 
 // Compress
-defm VPCOMPRESSB : compress_by_elt_width<0x63, "vpcompressb", WriteVarShuffle256,
+defm VPCOMPRESSB : compress_by_elt_width<0x63, "vpcompressb", WriteVecCompress,
                                          avx512vl_i8_info, HasVBMI2>, EVEX;
-defm VPCOMPRESSW : compress_by_elt_width <0x63, "vpcompressw", WriteVarShuffle256,
+defm VPCOMPRESSW : compress_by_elt_width <0x63, "vpcompressw", WriteVecCompress,
                                           avx512vl_i16_info, HasVBMI2>, EVEX, REX_W;
 
 let Predicates = [HasVBMI2] in {
@@ -12569,9 +12568,9 @@ let Predicates = [HasVBMI2, HasVLX] in {
 }
 
 // Expand
-defm VPEXPANDB : expand_by_elt_width <0x62, "vpexpandb", WriteVarShuffle256,
+defm VPEXPANDB : expand_by_elt_width <0x62, "vpexpandb", WriteVecExpand,
                                       avx512vl_i8_info, HasVBMI2>, EVEX;
-defm VPEXPANDW : expand_by_elt_width <0x62, "vpexpandw", WriteVarShuffle256,
+defm VPEXPANDW : expand_by_elt_width <0x62, "vpexpandw", WriteVecExpand,
                                       avx512vl_i16_info, HasVBMI2>, EVEX, REX_W;
 
 

@@ -1436,8 +1436,9 @@ def : InstRW<[Zn4WriteVPERMYm], (instrs VPERMQYmi, VPERMDYrm)>;
 
 defm : Zn4WriteResYMMPair<WriteVPMOV256, [Zn4FPVShuf01], 4, [3], 2, /*LoadUOps=*/-1>; // 256-bit width packed vector width-changing move.
 defm : Zn4WriteResYMMPair<WriteVarShuffle256, [Zn4FPVShuf01], 1, [1], 2>; // 256-bit width vector variable shuffles.
-def : SchedAlias<WriteCompressStore, WriteVarShuffle256Ld>;
-def : SchedAlias<WriteExpandLoad, WriteVarShuffle256Ld>;
+defm : X86SchedWritePairAlias<WriteVecExpand, WriteVarShuffle256>;
+defm : X86SchedWritePairAlias<WriteVecCompress, WriteVarShuffle256>;
+defm : X86SchedWritePairAlias<WriteVecTruncate, WriteVPMOV256>;
 
 defm : Zn4WriteResXMMPair<WriteVarVecShift, [Zn4FPVShift01], 1, [1], 1>; // Variable vector shifts.
 defm : Zn4WriteResYMMPair<WriteVarVecShiftY, [Zn4FPVShift01], 1, [1], 1>; // Variable vector shifts (YMM).
