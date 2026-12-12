@@ -26682,6 +26682,16 @@ SDValue RISCVTargetLowering::PerformDAGCombine(SDNode *N,
     if (Opc == RISCVISD::CZERO_EQZ && Val == Cond)
       return Val;
 
+    // czero_eqz x, 0 -> 0
+    // czero_nez x, 0 -> x
+    // czero_eqz x, C -> x if C is a non-zero constant.
+    // czero_nez x, C -> 0 if C is a non-zero constant.
+    if (auto *CondC = dyn_cast<ConstantSDNode>(Cond)) {
+      if (CondC->isZero() == (Opc == RISCVISD::CZERO_EQZ))
+        return DAG.getConstant(0, DL, VT);
+      return Val;
+    }
+
     unsigned InvOpc =
         Opc == RISCVISD::CZERO_EQZ ? RISCVISD::CZERO_NEZ : RISCVISD::CZERO_EQZ;
 
