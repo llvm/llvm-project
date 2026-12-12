@@ -30,7 +30,7 @@ using BBInfoVector = SmallVectorImpl<BasicBlockInfo>;
 ///
 /// @param Alignment alignment
 /// @param KnownBits Number of known low offset bits.
-inline unsigned UnknownPadding(Align Alignment, unsigned KnownBits) {
+inline uint64_t UnknownPadding(Align Alignment, unsigned KnownBits) {
   if (KnownBits < Log2(Alignment))
     return Alignment.value() - (1ull << KnownBits);
   return 0;
@@ -48,14 +48,14 @@ struct BasicBlockInfo {
   ///
   /// Because worst case padding is used, the computed offset of an aligned
   /// block may not actually be aligned.
-  unsigned Offset = 0;
+  uint64_t Offset = 0;
 
   /// Size - Size of the basic block in bytes.  If the block contains
   /// inline assembly, this is a worst case estimate.
   ///
   /// The size does not include any alignment padding whether from the
   /// beginning of the block, or from an aligned jump table at the end.
-  unsigned Size = 0;
+  uint64_t Size = 0;
 
   /// KnownBits - The number of low bits in Offset that are known to be
   /// exact.  The remaining bits of Offset are an upper bound.
@@ -79,7 +79,7 @@ struct BasicBlockInfo {
     unsigned Bits = Unalign ? Unalign : KnownBits;
     // If the block size isn't a multiple of the known bits, assume the
     // worst case padding.
-    if (Size & ((1u << Bits) - 1))
+    if (Size & ((uint64_t(1) << Bits) - 1))
       Bits = llvm::countr_zero(Size);
     return Bits;
   }
@@ -87,8 +87,8 @@ struct BasicBlockInfo {
   /// Compute the offset immediately following this block.  If Align is
   /// specified, return the offset the successor block will get if it has
   /// this alignment.
-  unsigned postOffset(Align Alignment = Align(1)) const {
-    unsigned PO = Offset + Size;
+  uint64_t postOffset(Align Alignment = Align(1)) const {
+    uint64_t PO = Offset + Size;
     const Align PA = std::max(PostAlign, Alignment);
     if (PA == Align(1))
       return PO;
@@ -129,9 +129,9 @@ public:
 
   void computeBlockSize(MachineBasicBlock *MBB);
 
-  unsigned getOffsetOf(MachineInstr *MI) const;
+  uint64_t getOffsetOf(MachineInstr *MI) const;
 
-  unsigned getOffsetOf(MachineBasicBlock *MBB) const {
+  uint64_t getOffsetOf(MachineBasicBlock *MBB) const {
     return BBInfo[MBB->getNumber()].Offset;
   }
 
