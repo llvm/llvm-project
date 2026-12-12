@@ -2249,6 +2249,13 @@ private:
   const SCEV *computeExitCountExhaustively(const Loop *L, Value *Cond,
                                            bool ExitWhen);
 
+  /// \p AR is an affine AddRec with constant start and step of a loop that
+  /// strictly contains \p L. Return the unsigned maximum of \p AR over the
+  /// iterations of its loop in which \p L can be entered, if the guards on
+  /// the entry of \p L exclude some first or last iterations of that loop.
+  std::optional<APInt>
+  getOuterAddRecUnsignedMaxAtLoopEntry(const SCEVAddRecExpr *AR, const Loop *L);
+
   /// Return the number of times an exit condition comparing the specified
   /// value to zero will execute.  If not computable, return CouldNotCompute.
   /// If AllowPredicates is set, this call will try to use a minimal set of

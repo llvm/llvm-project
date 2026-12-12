@@ -444,6 +444,8 @@ defm : ValueField<"scalar-evolution-max-iterations", "unsigned", "100",
   "Maximum number of iterations SCEV will symbolically execute a constant derived loop">;
 defm : ValueField<"scalar-evolution-max-loop-guard-collection-depth", "unsigned", "1",
   "Maximum depth for recursive loop guard collection">;
+defm : ValueField<"scalar-evolution-max-outer-iterations-to-exclude", "unsigned", "4",
+  "Maximum number of first or last outer-loop iterations to exclude through the guards of an inner loop when bounding an outer-loop AddRec">;
 defm : ValueField<"scalar-evolution-max-scev-operations-implication-depth", "unsigned", "2",
   "Maximum depth of recursive SCEV operations implication analysis">;
 defm : ValueField<"scalar-evolution-max-value-compare-depth", "unsigned", "2",
