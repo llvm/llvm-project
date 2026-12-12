@@ -7430,14 +7430,17 @@ void SelectionDAGBuilder::visitIntrinsicCall(const CallInst &I,
   }
   case Intrinsic::fmuladd: {
     EVT VT = TLI.getValueType(DAG.getDataLayout(), I.getType());
+    EVT SplitVT = VT;
+    while (TLI.getTypeAction(*DAG.getContext(), SplitVT) ==
+           TargetLowering::TypeSplitVector)
+      SplitVT = TLI.getTypeToTransformTo(*DAG.getContext(), SplitVT);
     if (TLI.isFMAFasterThanFMulAndFAdd(DAG.getMachineFunction(), VT)) {
       setValue(&I, DAG.getNode(ISD::FMA, sdl,
                                getValue(I.getArgOperand(0)).getValueType(),
                                getValue(I.getArgOperand(0)),
                                getValue(I.getArgOperand(1)),
                                getValue(I.getArgOperand(2)), Flags));
-    } else if (TLI.isOperationLegalOrCustom(ISD::FMULADD, VT)) {
-      // TODO: Support splitting the vector.
+    } else if (TLI.isOperationLegalOrCustom(ISD::FMULADD, SplitVT)) {
       setValue(&I, DAG.getNode(ISD::FMULADD, sdl,
                                getValue(I.getArgOperand(0)).getValueType(),
                                getValue(I.getArgOperand(0)),
