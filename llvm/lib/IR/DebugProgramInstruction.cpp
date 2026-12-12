@@ -648,7 +648,6 @@ void DbgMarker::removeMarker() {
   Instruction *Owner = MarkedInstr;
   if (StoredDbgRecords.empty()) {
     eraseFromParent();
-    Owner->DebugMarker = nullptr;
     return;
   }
 
@@ -666,17 +665,17 @@ void DbgMarker::removeMarker() {
     BasicBlock::iterator NextIt = std::next(Owner->getIterator());
     if (NextIt == getParent()->end()) {
       getParent()->setTrailingDbgRecords(this);
+      Owner->clearDbgMarker();
       MarkedInstr = nullptr;
     } else {
-      NextIt->DebugMarker = this;
+      NextIt->takeDbgMarker(*Owner);
       MarkedInstr = &*NextIt;
     }
   }
-  Owner->DebugMarker = nullptr;
 }
 
 void DbgMarker::removeFromParent() {
-  MarkedInstr->DebugMarker = nullptr;
+  MarkedInstr->clearDbgMarker();
   MarkedInstr = nullptr;
 }
 
