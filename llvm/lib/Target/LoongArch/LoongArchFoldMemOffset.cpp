@@ -210,7 +210,8 @@ bool LoongArchFoldMemOffsetImpl::foldOffset(
         const int64_t LocalOffset = User.getOperand(2).getImm();
         assert(isInt<12>(LocalOffset));
         const int64_t CombinedOffset =
-            static_cast<int64_t>(LocalOffset) + static_cast<int64_t>(I->second);
+            static_cast<int64_t>(static_cast<uint64_t>(LocalOffset) +
+                                 static_cast<uint64_t>(I->second));
         if (!isInt<12>(CombinedOffset))
           return false;
 
