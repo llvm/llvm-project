@@ -9945,7 +9945,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_RCU && _LIBCPP_AVAILABILITY_HAS_RCU)
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++26"
 #    endif
@@ -9954,7 +9954,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_RCU && _LIBCPP_AVAILABILITY_HAS_RCU)' is not met!"
 #    endif
 #  endif
 
@@ -12784,7 +12784,7 @@
 #    error "__cpp_lib_raw_memory_algorithms should have the value 202411L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU
+#  if !defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_RCU && _LIBCPP_AVAILABILITY_HAS_RCU)
 #    ifndef __cpp_lib_rcu
 #      error "__cpp_lib_rcu should be defined in c++29"
 #    endif
@@ -12793,7 +12793,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_rcu
-#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || _LIBCPP_HAS_RCU' is not met!"
+#      error "__cpp_lib_rcu should not be defined when the requirement '!defined(_LIBCPP_VERSION) || (_LIBCPP_HAS_RCU && _LIBCPP_AVAILABILITY_HAS_RCU)' is not met!"
 #    endif
 #  endif
 
