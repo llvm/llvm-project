@@ -65,6 +65,7 @@ set(TARGET_PUBLIC_HEADERS
     libc.include.sys_klog
     libc.include.sys_mman
     libc.include.sys_mount
+    libc.include.sys_msg
     libc.include.sys_param
     libc.include.sys_personality
     libc.include.sys_poll
