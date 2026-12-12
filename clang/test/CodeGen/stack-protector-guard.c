@@ -38,6 +38,9 @@
 // RUN: %clang_cc1 -mstack-protector-guard=tls -triple ppc32-unknown-elf \
 // RUN:   -mstack-protector-guard-offset=16 -mstack-protector-guard-reg=r2 \
 // RUN:   -emit-llvm %s -o - | FileCheck %s --check-prefix=POWERPC32
+// RUN: %clang_cc1 -mstack-protector-guard=tls -triple hexagon-unknown-elf \
+// RUN:   -mstack-protector-guard-offset=24 \
+// RUN:   -emit-llvm %s -o - | FileCheck %s --check-prefix=HEXAGON
 void foo(int*);
 void bar(int x) {
   int baz[x];
@@ -76,3 +79,7 @@ void bar(int x) {
 // POWERPC32: [[ATTR1]] = !{i32 1, !"stack-protector-guard", !"tls"}
 // POWERPC32: [[ATTR2]] = !{i32 1, !"stack-protector-guard-reg", !"r2"}
 // POWERPC32: [[ATTR3]] = !{i32 1, !"stack-protector-guard-offset", i32 16}
+
+// HEXAGON: !llvm.module.flags = !{{{.*}}[[ATTR1:![0-9]+]], [[ATTR2:![0-9]+]]}
+// HEXAGON: [[ATTR1]] = !{i32 1, !"stack-protector-guard", !"tls"}
+// HEXAGON: [[ATTR2]] = !{i32 1, !"stack-protector-guard-offset", i32 24}
