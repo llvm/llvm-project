@@ -47,6 +47,26 @@ inline const bool __is_signed_integer_v =
     is_integral<_Tp>::value && is_signed<_Tp>::value && !__is_character_v<_Tp> && !is_same<_Tp, bool>::value &&
     __is_unqualified_v<_Tp>;
 
+// The five standard signed integer types ([basic.fundamental]).
+template <class _Tp>
+inline const bool __is_standard_signed_integer_v =
+    is_same<_Tp, signed char>::value || is_same<_Tp, short>::value || is_same<_Tp, int>::value ||
+    is_same<_Tp, long>::value || is_same<_Tp, long long>::value;
+
+template <class _Tp>
+inline const bool __is_extended_signed_integer_v = __is_signed_integer_v<_Tp> && !__is_standard_signed_integer_v<_Tp>;
+
+// Bit-precise integer types ([basic.fundamental]) are _BitInt(N), i.e. extended types other than fixed-width ones.
+// Guard on the type's existence, not _LIBCPP_HAS_INT128: clang-cl has __int128 with that macro 0.
+#if defined(__SIZEOF_INT128__)
+template <class _Tp>
+inline const bool __is_bit_precise_signed_integer_v =
+    __is_extended_signed_integer_v<_Tp> && !is_same<_Tp, __int128>::value;
+#else
+template <class _Tp>
+inline const bool __is_bit_precise_signed_integer_v = __is_extended_signed_integer_v<_Tp>;
+#endif
+
 template <class _Tp>
 inline const bool __is_unsigned_integer_v =
     is_integral<_Tp>::value && is_unsigned<_Tp>::value && !__is_character_v<_Tp> && !is_same<_Tp, bool>::value &&
