@@ -15511,7 +15511,9 @@ void SelectionDAG::createOperands(SDNode *Node, ArrayRef<SDValue> Vals) {
 
 SDValue SelectionDAG::getTokenFactor(const SDLoc &DL,
                                      SmallVectorImpl<SDValue> &Vals) {
-  size_t Limit = SDNode::getMaxNumOperands();
+  // Larger TokenFactors are legal, but SUnit::addPred scans the predecessor
+  // list for every operand, so keep the old 64k-1 limit.
+  constexpr size_t Limit = 65535;
   while (Vals.size() > Limit) {
     unsigned SliceIdx = Vals.size() - Limit;
     auto ExtractedTFs = ArrayRef<SDValue>(Vals).slice(SliceIdx, Limit);

@@ -578,6 +578,10 @@ Makes programs 10x faster by doing Special New Thing.
   tests which wish to opt out of liveness tracking should set
   `tracksRegLiveness: false` explicitly.
 * Fixed a crash
+  ([#214666](https://github.com/llvm/llvm-project/issues/214666),
+  [#7622](https://github.com/llvm/llvm-project/issues/7622)) in SelectionDAG
+  when a node needed more than 65535 operands or results.
+* Fixed a crash
   ([#214750](https://github.com/llvm/llvm-project/issues/214750)) when
   compiling a function containing a static alloca of `(size_t)-1` bytes, whose
   size collided with the sentinel value MachineFrameInfo used to mark dead
