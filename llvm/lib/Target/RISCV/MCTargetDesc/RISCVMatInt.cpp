@@ -598,7 +598,28 @@ InstSeq generateTwoRegInstSeq(int64_t Val, const MCSubtargetInfo &STI,
     return RISCVMatInt::generateInstSeq(LoVal, STI);
   }
 
-  return RISCVMatInt::InstSeq();
+  // Look for a value that is a repeating pattern, Val == X | (X << S), where X
+  // is a positive value that fits in S bits and S < 32. This handles cases
+  // where the low 32 bits contain a partial repetition, e.g. 0x2040810204081.
+  // Val has twice as many set bits as X. The lowest half of the set bits belong
+  // to X and the next one is the lowest set bit of the upper copy, which
+  // determines S.
+  uint64_t UVal = Val;
+  unsigned PopCnt = llvm::popcount(UVal);
+  if (PopCnt % 2 != 0)
+    return RISCVMatInt::InstSeq();
+
+  uint64_t Upper = UVal;
+  for (unsigned I = 0; I != PopCnt / 2; ++I)
+    Upper &= Upper - 1;
+  unsigned S = llvm::countr_zero(Upper) - llvm::countr_zero(UVal);
+  if (S >= 32 || (UVal >> S) != (UVal & maskTrailingOnes<uint64_t>(S)))
+    return RISCVMatInt::InstSeq();
+
+  ShiftAmt = S;
+  AddOpc = RISCV::ADD;
+  return RISCVMatInt::generateInstSeq(UVal & maskTrailingOnes<uint64_t>(S),
+                                      STI);
 }
 
 int getIntMatCost(const APInt &Val, unsigned Size, const MCSubtargetInfo &STI,

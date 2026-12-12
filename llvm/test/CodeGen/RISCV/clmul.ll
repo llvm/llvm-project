@@ -2502,73 +2502,73 @@ define i48 @clmul_i48(i48 %a, i48 %b) nounwind {
 ;
 ; RV64IM-LABEL: clmul_i48:
 ; RV64IM:       # %bb.0:
-; RV64IM-NEXT:    addi sp, sp, -64
-; RV64IM-NEXT:    sd s0, 56(sp) # 8-byte Folded Spill
-; RV64IM-NEXT:    sd s1, 48(sp) # 8-byte Folded Spill
-; RV64IM-NEXT:    sd s2, 40(sp) # 8-byte Folded Spill
-; RV64IM-NEXT:    sd s3, 32(sp) # 8-byte Folded Spill
-; RV64IM-NEXT:    sd s4, 24(sp) # 8-byte Folded Spill
-; RV64IM-NEXT:    sd s5, 16(sp) # 8-byte Folded Spill
-; RV64IM-NEXT:    sd s6, 8(sp) # 8-byte Folded Spill
-; RV64IM-NEXT:    lui a2, %hi(.LCPI4_0)
-; RV64IM-NEXT:    lui a3, %hi(.LCPI4_1)
-; RV64IM-NEXT:    ld a2, %lo(.LCPI4_0)(a2)
-; RV64IM-NEXT:    ld a3, %lo(.LCPI4_1)(a3)
-; RV64IM-NEXT:    lui a4, %hi(.LCPI4_2)
-; RV64IM-NEXT:    lui a5, %hi(.LCPI4_3)
-; RV64IM-NEXT:    ld a4, %lo(.LCPI4_2)(a4)
-; RV64IM-NEXT:    ld a5, %lo(.LCPI4_3)(a5)
-; RV64IM-NEXT:    and a6, a1, a2
-; RV64IM-NEXT:    and a7, a0, a3
-; RV64IM-NEXT:    and t0, a1, a3
-; RV64IM-NEXT:    and t1, a0, a2
-; RV64IM-NEXT:    mul t2, a7, a6
-; RV64IM-NEXT:    mul t3, t1, t0
-; RV64IM-NEXT:    and t4, a1, a4
-; RV64IM-NEXT:    and t5, a0, a5
-; RV64IM-NEXT:    and a1, a1, a5
-; RV64IM-NEXT:    and a0, a0, a4
-; RV64IM-NEXT:    mul t6, t5, t4
-; RV64IM-NEXT:    mul s0, a0, a1
-; RV64IM-NEXT:    mul s1, a7, t4
-; RV64IM-NEXT:    mul s2, t1, a6
-; RV64IM-NEXT:    mul s3, t5, a1
-; RV64IM-NEXT:    mul s4, a0, t0
-; RV64IM-NEXT:    mul s5, a7, t0
-; RV64IM-NEXT:    mul s6, t1, a1
-; RV64IM-NEXT:    mul a1, a7, a1
-; RV64IM-NEXT:    mul a7, t5, a6
-; RV64IM-NEXT:    mul t1, t1, t4
-; RV64IM-NEXT:    mul t4, a0, t4
-; RV64IM-NEXT:    mul t0, t5, t0
-; RV64IM-NEXT:    mul a0, a0, a6
-; RV64IM-NEXT:    xor a6, t3, t2
-; RV64IM-NEXT:    xor t2, t6, s0
-; RV64IM-NEXT:    xor t3, s2, s1
-; RV64IM-NEXT:    xor t5, s3, s4
-; RV64IM-NEXT:    xor a6, a6, t2
-; RV64IM-NEXT:    xor t2, t3, t5
-; RV64IM-NEXT:    and a3, a6, a3
-; RV64IM-NEXT:    and a2, t2, a2
-; RV64IM-NEXT:    xor a6, s6, s5
-; RV64IM-NEXT:    xor a7, a7, t4
-; RV64IM-NEXT:    xor a1, t1, a1
-; RV64IM-NEXT:    xor a0, t0, a0
-; RV64IM-NEXT:    xor a6, a6, a7
-; RV64IM-NEXT:    xor a0, a1, a0
-; RV64IM-NEXT:    and a1, a6, a5
-; RV64IM-NEXT:    and a0, a0, a4
+; RV64IM-NEXT:    addi sp, sp, -32
+; RV64IM-NEXT:    sd s0, 24(sp) # 8-byte Folded Spill
+; RV64IM-NEXT:    sd s1, 16(sp) # 8-byte Folded Spill
+; RV64IM-NEXT:    sd s2, 8(sp) # 8-byte Folded Spill
+; RV64IM-NEXT:    sd s3, 0(sp) # 8-byte Folded Spill
+; RV64IM-NEXT:    lui a2, 273
+; RV64IM-NEXT:    lui a3, 546
+; RV64IM-NEXT:    addi a2, a2, 273
+; RV64IM-NEXT:    addi a3, a3, 546
+; RV64IM-NEXT:    slli a4, a2, 24
+; RV64IM-NEXT:    slli a5, a3, 24
+; RV64IM-NEXT:    add a2, a2, a4
+; RV64IM-NEXT:    add a3, a3, a5
+; RV64IM-NEXT:    and a4, a1, a2
+; RV64IM-NEXT:    and a5, a0, a3
+; RV64IM-NEXT:    mul a6, a5, a4
+; RV64IM-NEXT:    and a7, a1, a3
+; RV64IM-NEXT:    and t0, a0, a2
+; RV64IM-NEXT:    lui t1, 1092
+; RV64IM-NEXT:    mul t2, t0, a7
+; RV64IM-NEXT:    addi t1, t1, 1092
+; RV64IM-NEXT:    lui t3, %hi(.LCPI4_0)
+; RV64IM-NEXT:    slli t4, t1, 24
+; RV64IM-NEXT:    ld t3, %lo(.LCPI4_0)(t3)
+; RV64IM-NEXT:    add t1, t1, t4
+; RV64IM-NEXT:    and t4, a0, t1
+; RV64IM-NEXT:    and t5, a1, t1
+; RV64IM-NEXT:    mul t6, t0, a4
+; RV64IM-NEXT:    mul s0, t4, t5
+; RV64IM-NEXT:    xor a6, t2, a6
+; RV64IM-NEXT:    and a1, a1, t3
+; RV64IM-NEXT:    mul t2, t4, a1
+; RV64IM-NEXT:    and a0, a0, t3
+; RV64IM-NEXT:    mul s1, a0, t5
+; RV64IM-NEXT:    mul s2, a5, a1
+; RV64IM-NEXT:    xor t6, t6, s0
+; RV64IM-NEXT:    mul s0, a0, a7
+; RV64IM-NEXT:    mul s3, a5, a7
+; RV64IM-NEXT:    mul a5, a5, t5
+; RV64IM-NEXT:    mul t5, t0, t5
+; RV64IM-NEXT:    mul a7, t4, a7
+; RV64IM-NEXT:    mul t4, t4, a4
+; RV64IM-NEXT:    mul t0, t0, a1
+; RV64IM-NEXT:    mul a1, a0, a1
+; RV64IM-NEXT:    mul a0, a0, a4
+; RV64IM-NEXT:    xor a4, a6, t2
+; RV64IM-NEXT:    xor a6, t6, s2
+; RV64IM-NEXT:    xor a4, a4, s1
+; RV64IM-NEXT:    xor a6, a6, s0
+; RV64IM-NEXT:    and a3, a4, a3
+; RV64IM-NEXT:    and a2, a6, a2
+; RV64IM-NEXT:    xor a4, t5, s3
+; RV64IM-NEXT:    xor a5, a5, a7
+; RV64IM-NEXT:    xor a4, a4, t4
+; RV64IM-NEXT:    xor a5, t0, a5
+; RV64IM-NEXT:    xor a1, a4, a1
+; RV64IM-NEXT:    xor a0, a5, a0
+; RV64IM-NEXT:    and a1, a1, t1
+; RV64IM-NEXT:    and a0, a0, t3
 ; RV64IM-NEXT:    or a2, a2, a3
 ; RV64IM-NEXT:    or a0, a1, a0
 ; RV64IM-NEXT:    or a0, a2, a0
-; RV64IM-NEXT:    ld s0, 56(sp) # 8-byte Folded Reload
-; RV64IM-NEXT:    ld s1, 48(sp) # 8-byte Folded Reload
-; RV64IM-NEXT:    ld s2, 40(sp) # 8-byte Folded Reload
-; RV64IM-NEXT:    ld s3, 32(sp) # 8-byte Folded Reload
-; RV64IM-NEXT:    ld s4, 24(sp) # 8-byte Folded Reload
-; RV64IM-NEXT:    ld s5, 16(sp) # 8-byte Folded Reload
-; RV64IM-NEXT:    ld s6, 8(sp) # 8-byte Folded Reload
-; RV64IM-NEXT:    addi sp, sp, 64
+; RV64IM-NEXT:    ld s0, 24(sp) # 8-byte Folded Reload
+; RV64IM-NEXT:    ld s1, 16(sp) # 8-byte Folded Reload
+; RV64IM-NEXT:    ld s2, 8(sp) # 8-byte Folded Reload
+; RV64IM-NEXT:    ld s3, 0(sp) # 8-byte Folded Reload
+; RV64IM-NEXT:    addi sp, sp, 32
 ; RV64IM-NEXT:    ret
 ;
 ; RV32IMZBS-LABEL: clmul_i48:
@@ -3038,73 +3038,73 @@ define i48 @clmul_i48(i48 %a, i48 %b) nounwind {
 ;
 ; RV64IMZBS-LABEL: clmul_i48:
 ; RV64IMZBS:       # %bb.0:
-; RV64IMZBS-NEXT:    addi sp, sp, -64
-; RV64IMZBS-NEXT:    sd s0, 56(sp) # 8-byte Folded Spill
-; RV64IMZBS-NEXT:    sd s1, 48(sp) # 8-byte Folded Spill
-; RV64IMZBS-NEXT:    sd s2, 40(sp) # 8-byte Folded Spill
-; RV64IMZBS-NEXT:    sd s3, 32(sp) # 8-byte Folded Spill
-; RV64IMZBS-NEXT:    sd s4, 24(sp) # 8-byte Folded Spill
-; RV64IMZBS-NEXT:    sd s5, 16(sp) # 8-byte Folded Spill
-; RV64IMZBS-NEXT:    sd s6, 8(sp) # 8-byte Folded Spill
-; RV64IMZBS-NEXT:    lui a2, %hi(.LCPI4_0)
-; RV64IMZBS-NEXT:    lui a3, %hi(.LCPI4_1)
-; RV64IMZBS-NEXT:    ld a2, %lo(.LCPI4_0)(a2)
-; RV64IMZBS-NEXT:    ld a3, %lo(.LCPI4_1)(a3)
-; RV64IMZBS-NEXT:    lui a4, %hi(.LCPI4_2)
-; RV64IMZBS-NEXT:    lui a5, %hi(.LCPI4_3)
-; RV64IMZBS-NEXT:    ld a4, %lo(.LCPI4_2)(a4)
-; RV64IMZBS-NEXT:    ld a5, %lo(.LCPI4_3)(a5)
-; RV64IMZBS-NEXT:    and a6, a1, a2
-; RV64IMZBS-NEXT:    and a7, a0, a3
-; RV64IMZBS-NEXT:    and t0, a1, a3
-; RV64IMZBS-NEXT:    and t1, a0, a2
-; RV64IMZBS-NEXT:    mul t2, a7, a6
-; RV64IMZBS-NEXT:    mul t3, t1, t0
-; RV64IMZBS-NEXT:    and t4, a1, a4
-; RV64IMZBS-NEXT:    and t5, a0, a5
-; RV64IMZBS-NEXT:    and a1, a1, a5
-; RV64IMZBS-NEXT:    and a0, a0, a4
-; RV64IMZBS-NEXT:    mul t6, t5, t4
-; RV64IMZBS-NEXT:    mul s0, a0, a1
-; RV64IMZBS-NEXT:    mul s1, a7, t4
-; RV64IMZBS-NEXT:    mul s2, t1, a6
-; RV64IMZBS-NEXT:    mul s3, t5, a1
-; RV64IMZBS-NEXT:    mul s4, a0, t0
-; RV64IMZBS-NEXT:    mul s5, a7, t0
-; RV64IMZBS-NEXT:    mul s6, t1, a1
-; RV64IMZBS-NEXT:    mul a1, a7, a1
-; RV64IMZBS-NEXT:    mul a7, t5, a6
-; RV64IMZBS-NEXT:    mul t1, t1, t4
-; RV64IMZBS-NEXT:    mul t4, a0, t4
-; RV64IMZBS-NEXT:    mul t0, t5, t0
-; RV64IMZBS-NEXT:    mul a0, a0, a6
-; RV64IMZBS-NEXT:    xor a6, t3, t2
-; RV64IMZBS-NEXT:    xor t2, t6, s0
-; RV64IMZBS-NEXT:    xor t3, s2, s1
-; RV64IMZBS-NEXT:    xor t5, s3, s4
-; RV64IMZBS-NEXT:    xor a6, a6, t2
-; RV64IMZBS-NEXT:    xor t2, t3, t5
-; RV64IMZBS-NEXT:    and a3, a6, a3
-; RV64IMZBS-NEXT:    and a2, t2, a2
-; RV64IMZBS-NEXT:    xor a6, s6, s5
-; RV64IMZBS-NEXT:    xor a7, a7, t4
-; RV64IMZBS-NEXT:    xor a1, t1, a1
-; RV64IMZBS-NEXT:    xor a0, t0, a0
-; RV64IMZBS-NEXT:    xor a6, a6, a7
-; RV64IMZBS-NEXT:    xor a0, a1, a0
-; RV64IMZBS-NEXT:    and a1, a6, a5
-; RV64IMZBS-NEXT:    and a0, a0, a4
+; RV64IMZBS-NEXT:    addi sp, sp, -32
+; RV64IMZBS-NEXT:    sd s0, 24(sp) # 8-byte Folded Spill
+; RV64IMZBS-NEXT:    sd s1, 16(sp) # 8-byte Folded Spill
+; RV64IMZBS-NEXT:    sd s2, 8(sp) # 8-byte Folded Spill
+; RV64IMZBS-NEXT:    sd s3, 0(sp) # 8-byte Folded Spill
+; RV64IMZBS-NEXT:    lui a2, 273
+; RV64IMZBS-NEXT:    lui a3, 546
+; RV64IMZBS-NEXT:    addi a2, a2, 273
+; RV64IMZBS-NEXT:    addi a3, a3, 546
+; RV64IMZBS-NEXT:    slli a4, a2, 24
+; RV64IMZBS-NEXT:    slli a5, a3, 24
+; RV64IMZBS-NEXT:    add a2, a2, a4
+; RV64IMZBS-NEXT:    add a3, a3, a5
+; RV64IMZBS-NEXT:    and a4, a1, a2
+; RV64IMZBS-NEXT:    and a5, a0, a3
+; RV64IMZBS-NEXT:    mul a6, a5, a4
+; RV64IMZBS-NEXT:    and a7, a1, a3
+; RV64IMZBS-NEXT:    and t0, a0, a2
+; RV64IMZBS-NEXT:    lui t1, 1092
+; RV64IMZBS-NEXT:    mul t2, t0, a7
+; RV64IMZBS-NEXT:    addi t1, t1, 1092
+; RV64IMZBS-NEXT:    lui t3, %hi(.LCPI4_0)
+; RV64IMZBS-NEXT:    slli t4, t1, 24
+; RV64IMZBS-NEXT:    ld t3, %lo(.LCPI4_0)(t3)
+; RV64IMZBS-NEXT:    add t1, t1, t4
+; RV64IMZBS-NEXT:    and t4, a0, t1
+; RV64IMZBS-NEXT:    and t5, a1, t1
+; RV64IMZBS-NEXT:    mul t6, t0, a4
+; RV64IMZBS-NEXT:    mul s0, t4, t5
+; RV64IMZBS-NEXT:    xor a6, t2, a6
+; RV64IMZBS-NEXT:    and a1, a1, t3
+; RV64IMZBS-NEXT:    mul t2, t4, a1
+; RV64IMZBS-NEXT:    and a0, a0, t3
+; RV64IMZBS-NEXT:    mul s1, a0, t5
+; RV64IMZBS-NEXT:    mul s2, a5, a1
+; RV64IMZBS-NEXT:    xor t6, t6, s0
+; RV64IMZBS-NEXT:    mul s0, a0, a7
+; RV64IMZBS-NEXT:    mul s3, a5, a7
+; RV64IMZBS-NEXT:    mul a5, a5, t5
+; RV64IMZBS-NEXT:    mul t5, t0, t5
+; RV64IMZBS-NEXT:    mul a7, t4, a7
+; RV64IMZBS-NEXT:    mul t4, t4, a4
+; RV64IMZBS-NEXT:    mul t0, t0, a1
+; RV64IMZBS-NEXT:    mul a1, a0, a1
+; RV64IMZBS-NEXT:    mul a0, a0, a4
+; RV64IMZBS-NEXT:    xor a4, a6, t2
+; RV64IMZBS-NEXT:    xor a6, t6, s2
+; RV64IMZBS-NEXT:    xor a4, a4, s1
+; RV64IMZBS-NEXT:    xor a6, a6, s0
+; RV64IMZBS-NEXT:    and a3, a4, a3
+; RV64IMZBS-NEXT:    and a2, a6, a2
+; RV64IMZBS-NEXT:    xor a4, t5, s3
+; RV64IMZBS-NEXT:    xor a5, a5, a7
+; RV64IMZBS-NEXT:    xor a4, a4, t4
+; RV64IMZBS-NEXT:    xor a5, t0, a5
+; RV64IMZBS-NEXT:    xor a1, a4, a1
+; RV64IMZBS-NEXT:    xor a0, a5, a0
+; RV64IMZBS-NEXT:    and a1, a1, t1
+; RV64IMZBS-NEXT:    and a0, a0, t3
 ; RV64IMZBS-NEXT:    or a2, a2, a3
 ; RV64IMZBS-NEXT:    or a0, a1, a0
 ; RV64IMZBS-NEXT:    or a0, a2, a0
-; RV64IMZBS-NEXT:    ld s0, 56(sp) # 8-byte Folded Reload
-; RV64IMZBS-NEXT:    ld s1, 48(sp) # 8-byte Folded Reload
-; RV64IMZBS-NEXT:    ld s2, 40(sp) # 8-byte Folded Reload
-; RV64IMZBS-NEXT:    ld s3, 32(sp) # 8-byte Folded Reload
-; RV64IMZBS-NEXT:    ld s4, 24(sp) # 8-byte Folded Reload
-; RV64IMZBS-NEXT:    ld s5, 16(sp) # 8-byte Folded Reload
-; RV64IMZBS-NEXT:    ld s6, 8(sp) # 8-byte Folded Reload
-; RV64IMZBS-NEXT:    addi sp, sp, 64
+; RV64IMZBS-NEXT:    ld s0, 24(sp) # 8-byte Folded Reload
+; RV64IMZBS-NEXT:    ld s1, 16(sp) # 8-byte Folded Reload
+; RV64IMZBS-NEXT:    ld s2, 8(sp) # 8-byte Folded Reload
+; RV64IMZBS-NEXT:    ld s3, 0(sp) # 8-byte Folded Reload
+; RV64IMZBS-NEXT:    addi sp, sp, 32
 ; RV64IMZBS-NEXT:    ret
 ;
 ; RV32IMZBC-LABEL: clmul_i48:

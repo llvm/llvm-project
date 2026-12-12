@@ -5387,3 +5387,76 @@ define i64 @lui_rori_8() {
 ; RV64-REMAT-NEXT:    ret
   ret i64 u0xfffc00008007ffff
 }
+
+define i64 @imm64_repeat_7bit() nounwind {
+; RV32I-LABEL: imm64_repeat_7bit:
+; RV32I:       # %bb.0:
+; RV32I-NEXT:    lui a0, 66052
+; RV32I-NEXT:    lui a1, 32
+; RV32I-NEXT:    addi a0, a0, 129
+; RV32I-NEXT:    addi a1, a1, 1032
+; RV32I-NEXT:    ret
+;
+; RV32IXQCILI-LABEL: imm64_repeat_7bit:
+; RV32IXQCILI:       # %bb.0:
+; RV32IXQCILI-NEXT:    qc.e.li a0, 270549121
+; RV32IXQCILI-NEXT:    qc.li a1, 132104
+; RV32IXQCILI-NEXT:    ret
+;
+; RV64I-LABEL: imm64_repeat_7bit:
+; RV64I:       # %bb.0:
+; RV64I-NEXT:    lui a0, 516
+; RV64I-NEXT:    addi a0, a0, 129
+; RV64I-NEXT:    slli a1, a0, 28
+; RV64I-NEXT:    add a0, a0, a1
+; RV64I-NEXT:    ret
+;
+; RV64IZBA-LABEL: imm64_repeat_7bit:
+; RV64IZBA:       # %bb.0:
+; RV64IZBA-NEXT:    lui a0, 516
+; RV64IZBA-NEXT:    addi a0, a0, 129
+; RV64IZBA-NEXT:    slli a1, a0, 28
+; RV64IZBA-NEXT:    add a0, a0, a1
+; RV64IZBA-NEXT:    ret
+;
+; RV64IZBB-LABEL: imm64_repeat_7bit:
+; RV64IZBB:       # %bb.0:
+; RV64IZBB-NEXT:    lui a0, 516
+; RV64IZBB-NEXT:    addi a0, a0, 129
+; RV64IZBB-NEXT:    slli a1, a0, 28
+; RV64IZBB-NEXT:    add a0, a0, a1
+; RV64IZBB-NEXT:    ret
+;
+; RV64IZBS-LABEL: imm64_repeat_7bit:
+; RV64IZBS:       # %bb.0:
+; RV64IZBS-NEXT:    lui a0, 516
+; RV64IZBS-NEXT:    addi a0, a0, 129
+; RV64IZBS-NEXT:    slli a1, a0, 28
+; RV64IZBS-NEXT:    add a0, a0, a1
+; RV64IZBS-NEXT:    ret
+;
+; RV64IXTHEADBB-LABEL: imm64_repeat_7bit:
+; RV64IXTHEADBB:       # %bb.0:
+; RV64IXTHEADBB-NEXT:    lui a0, 516
+; RV64IXTHEADBB-NEXT:    addi a0, a0, 129
+; RV64IXTHEADBB-NEXT:    slli a1, a0, 28
+; RV64IXTHEADBB-NEXT:    add a0, a0, a1
+; RV64IXTHEADBB-NEXT:    ret
+;
+; RV32-REMAT-LABEL: imm64_repeat_7bit:
+; RV32-REMAT:       # %bb.0:
+; RV32-REMAT-NEXT:    lui a0, 66052
+; RV32-REMAT-NEXT:    addi a0, a0, 129
+; RV32-REMAT-NEXT:    lui a1, 32
+; RV32-REMAT-NEXT:    addi a1, a1, 1032
+; RV32-REMAT-NEXT:    ret
+;
+; RV64-REMAT-LABEL: imm64_repeat_7bit:
+; RV64-REMAT:       # %bb.0:
+; RV64-REMAT-NEXT:    lui a0, 516
+; RV64-REMAT-NEXT:    addi a0, a0, 129
+; RV64-REMAT-NEXT:    slli a1, a0, 28
+; RV64-REMAT-NEXT:    add a0, a0, a1
+; RV64-REMAT-NEXT:    ret
+  ret i64 567382630219905 ; 0x2040810204081
+}
