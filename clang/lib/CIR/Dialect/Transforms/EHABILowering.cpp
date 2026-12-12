@@ -72,8 +72,7 @@ static cir::FuncOp getOrCreateRuntimeFuncDecl(mlir::ModuleOp mod,
   auto funcOp = cir::FuncOp::create(builder, loc, name, funcTy);
   funcOp.setLinkage(cir::GlobalLinkageKind::ExternalLinkage);
   funcOp.setPrivate();
-  funcOp->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
-                  builder.getUnitAttr());
+  cir::setUnitAttr(funcOp, cir::UnitAttrKind::RuntimeFunc);
   // This pass runs after CallConvLowering and builds the declaration in its
   // target ABI form already.
   funcOp.setRequiresCallConvLowering(false);
@@ -271,19 +270,16 @@ void ItaniumEHLowering::ensureClangCallTerminate(mlir::Location loc) {
   auto terminateFuncDecl = getOrCreateRuntimeFuncDecl(
       mod, loc, "_ZSt9terminatev",
       cir::FuncType::get({}, voidType, /*isVarArg=*/false));
-  terminateFuncDecl->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                             builder.getUnitAttr());
+  cir::setUnitAttr(terminateFuncDecl, cir::UnitAttrKind::NoReturn);
   auto terminateCall = cir::CallOp::create(
       builder, loc, mlir::FlatSymbolRefAttr::get(terminateFuncDecl), voidType,
       mlir::ValueRange{});
   terminateCall.setNothrowAttr(builder.getUnitAttr());
-  terminateCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                         builder.getUnitAttr());
+  cir::setUnitAttr(terminateCall, cir::UnitAttrKind::NoReturn);
 
   cir::UnreachableOp::create(builder, loc);
 
-  funcOp->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                  builder.getUnitAttr());
+  cir::setUnitAttr(funcOp, cir::UnitAttrKind::NoReturn);
   clangCallTerminateFunc = funcOp;
 }
 
@@ -340,8 +336,7 @@ mlir::Block *ItaniumEHLowering::buildTerminateBlock(cir::FuncOp funcOp,
       builder, loc, mlir::FlatSymbolRefAttr::get(clangCallTerminateFunc),
       voidType, mlir::ValueRange{inflight.getExceptionPtr()});
   terminateCall.setNothrowAttr(builder.getUnitAttr());
-  terminateCall->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                         builder.getUnitAttr());
+  cir::setUnitAttr(terminateCall, cir::UnitAttrKind::NoReturn);
   cir::UnreachableOp::create(builder, loc);
   return terminateBlock;
 }
@@ -686,8 +681,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
             mlir::FlatSymbolRefAttr::get(clangCallTerminateFunc), voidType,
             mlir::ValueRange{exnPtr});
         call.setNothrowAttr(builder.getUnitAttr());
-        call->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                      builder.getUnitAttr());
+        cir::setUnitAttr(call, cir::UnitAttrKind::NoReturn);
         cir::UnreachableOp::create(builder, op.getLoc());
         op.erase();
       } else if (auto op = mlir::dyn_cast<cir::EhUnexpectedOp>(user)) {
@@ -698,8 +692,7 @@ mlir::LogicalResult ItaniumEHLowering::lowerEhInitiate(
             builder, op.getLoc(),
             mlir::FlatSymbolRefAttr::get(cxaCallUnexpectedFunc), voidType,
             mlir::ValueRange{exnPtr});
-        call->setAttr(cir::CIRDialect::getNoReturnAttrName(),
-                      builder.getUnitAttr());
+        cir::setUnitAttr(call, cir::UnitAttrKind::NoReturn);
         cir::UnreachableOp::create(builder, op.getLoc());
         op.erase();
       } else if (auto op = mlir::dyn_cast<cir::ResumeOp>(user)) {
@@ -846,7 +839,7 @@ ItaniumEHLowering::resolveCatchCopyThunk(cir::ConstructCatchParamOp op) {
   cir::FuncOp thunk = mod.lookupSymbol<cir::FuncOp>(thunkRef);
   if (!thunk)
     return op.emitError("could not resolve catch-copy thunk symbol");
-  assert(thunk->hasAttr(cir::CIRDialect::getCatchCopyThunkAttrName()) &&
+  assert(cir::hasUnitAttr(thunk, cir::UnitAttrKind::CatchCopyThunk) &&
          "verifier should have rejected non-thunk catch-copy reference");
   if (thunk.isDeclaration())
     return op.emitError("catch-copy thunk has no body to inline");
@@ -1144,10 +1137,8 @@ struct CIREHABILoweringPass
 /// for every `cir.construct_catch_param` op, but those uses should all have
 /// been replaced during the lowering.
 static void eraseCatchCopyThunks(mlir::ModuleOp mod) {
-  llvm::StringRef catchHelperAttr =
-      cir::CIRDialect::getCatchCopyThunkAttrName();
   for (cir::FuncOp f : llvm::make_early_inc_range(mod.getOps<cir::FuncOp>())) {
-    if (!f->hasAttr(catchHelperAttr))
+    if (!cir::hasUnitAttr(f, cir::UnitAttrKind::CatchCopyThunk))
       continue;
     // This is an expensive check, so we need to rely on the implementation
     // to have done the right thing.

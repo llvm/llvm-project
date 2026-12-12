@@ -1381,6 +1381,10 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed merging of lambdas across modules in the case where neither lambda is
   imported from an AST file. (#GH214560)
 
+- Fixed a bug where qualifiers (such as `volatile`) were dropped during
+  derived-to-base conversions for pointer (`->`) and qualified (`Base::`)
+  member accesses. (#GH245523)
+
 - Fixed a crash when a non-type template parameter of reference type is bound
   to a subobject and is used in a context that requires an implicit conversion.
   (#GH215900)
@@ -1481,6 +1485,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed an issue where Clang would allow invoking consteval functions outside
   of a manifestly constant evaluated context. (#GH183415, #GH169139)
 
+- The conversion functions of a lambda whose call operator is an immediate
+  function are now immediate functions, as proposed by CWG2656. (#GH235353)
+
 - A pack-index-specifier (`T...[N]`) is now treated as a non-deduced context,
   per C++26 [temp.deduct.type]. This fixes a crash when matching an explicit
   instantiation, explicit specialization, or call against a function template
@@ -1498,6 +1505,8 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 
 - Fixed a bug where Clang could ignore lambda constraints in return-type
   requirements.
+  
+- Fixed a crash with generic lambdas in default arguments of functions with `auto` parameters. (#GH48768)
 
 - Fixed a crash when the operand of `__builtin_addressof` is an overload set.
   A function template specialization such as `f<int>` is now resolved like the
@@ -2137,6 +2146,12 @@ The `alpha.cplusplus.UseAfterLifetimeEnd` checker was renamed to `alpha.core.Use
   `-Xarch_igca_40r --no-offload-embed-virtual-arch`; it then applies to all
   Intel GPUs of that IGCA target. Don't use `--no-offload-embed-virtual-arch`
   if the program sets specialization constants to non-default values.
+- SYCL now supports non-relocatable device code with `-fno-gpu-rdc`. The device
+  code of each translation unit is finalized at compile time and embedded into
+  the host object file, so no device code linking is done when the object file is
+  linked. Device code can only call functions defined in the
+  same translation unit in this mode. Only a single SYCL offload target is
+  supported currently.
 
 #### Improvements
 

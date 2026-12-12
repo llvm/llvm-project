@@ -20008,7 +20008,7 @@ bool RecordExprEvaluator::VisitTypeTraitExpr(const TypeTraitExpr *E) {
   if (!CheckLiteralType(Info, E))
     return false;
 
-  assert(E->isStoredAsComparisonResult() &&
+  assert(E->isStoredAsStrongOrdering() &&
          "expected a strong_ordering type trait with a stored value");
 
   ComparisonCategoryResult CCR = static_cast<ComparisonCategoryResult>(

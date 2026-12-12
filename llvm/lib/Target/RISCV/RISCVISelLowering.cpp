@@ -343,7 +343,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
 
   if (Subtarget.hasStdExtZbb() || Subtarget.hasStdExtZbkb()) {
     if (Subtarget.is64Bit())
-      setOperationAction({ISD::ROTL, ISD::ROTR}, MVT::i32, Custom);
+      setOperationAction({ISD::ROTL, ISD::ROTR}, {MVT::i16, MVT::i32}, Custom);
   } else if (Subtarget.hasVendorXTHeadBb()) {
     if (Subtarget.is64Bit())
       setOperationAction({ISD::ROTL, ISD::ROTR}, MVT::i32, Custom);
@@ -18026,11 +18026,30 @@ void RISCVTargetLowering::ReplaceNodeResults(SDNode *N,
   }
   case ISD::ROTL:
   case ISD::ROTR:
-    assert(N->getValueType(0) == MVT::i32 && Subtarget.is64Bit() &&
-           "Unexpected custom legalisation");
+    assert((N->getValueType(0) == MVT::i32 || N->getValueType(0) == MVT::i16) &&
+           Subtarget.is64Bit() && "Unexpected custom legalisation");
     assert((Subtarget.hasStdExtZbb() || Subtarget.hasStdExtZbkb() ||
             Subtarget.hasVendorXTHeadBb()) &&
            "Unexpected custom legalization");
+    if (N->getValueType(0) == MVT::i16) {
+      // Only handle variable rotate amounts. Duplicate the 16-bit value into
+      // the low 32 bits and use ROLW/RORW. The rotate amount is taken modulo
+      // 32, but since the value repeats every 16 bits that is equivalent to
+      // modulo 16. The low 16 bits of the result are the rotated value.
+      if (isa<ConstantSDNode>(N->getOperand(1)))
+        return;
+      SDValue Src =
+          DAG.getNode(ISD::ZERO_EXTEND, DL, MVT::i64, N->getOperand(0));
+      SDValue Amt =
+          DAG.getNode(ISD::ANY_EXTEND, DL, MVT::i64, N->getOperand(1));
+      SDValue Hi = DAG.getNode(ISD::SHL, DL, MVT::i64, Src,
+                               DAG.getConstant(16, DL, MVT::i64));
+      SDValue Dup = DAG.getNode(ISD::OR, DL, MVT::i64, Src, Hi);
+      SDValue Res =
+          DAG.getNode(getRISCVWOpcode(N->getOpcode()), DL, MVT::i64, Dup, Amt);
+      Results.push_back(DAG.getNode(ISD::TRUNCATE, DL, MVT::i16, Res));
+      break;
+    }
     if (!isa<ConstantSDNode>(N->getOperand(1)) &&
         !(Subtarget.hasStdExtZbb() || Subtarget.hasStdExtZbkb()))
       return;

@@ -14,10 +14,13 @@
 #include "mlir/IR/OwningOpRef.h"
 #include "mlir/Parser/Parser.h"
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/ExprCXX.h"
 #include "clang/Basic/DiagnosticCodeGen.h"
 #include "clang/Basic/DiagnosticFrontend.h"
+#include "clang/Basic/DiagnosticSema.h"
 #include "clang/CIR/CIRGenerator.h"
 #include "clang/CIR/CIRToCIRPasses.h"
+#include "clang/CIR/Dialect/Analysis/CIRFunctionExitAnalysis.h"
 #include "clang/CIR/Dialect/IR/CIRDialect.h"
 #include "clang/CIR/InitAllDialects.h"
 #include "clang/CIR/LowerToLLVM.h"
@@ -25,6 +28,8 @@
 #include "clang/CodeGen/ModuleLinker.h"
 #include "clang/CodeGenUtils/BackendDiagnosticHandler.h"
 #include "clang/Frontend/CompilerInstance.h"
+#include "clang/Sema/Sema.h"
+#include "clang/Sema/SemaConsumer.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
@@ -37,6 +42,7 @@
 #include "llvm/Support/LibraryOptionsContext.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/TimeProfiler.h"
 #include "llvm/Support/raw_ostream.h"
 
 using namespace cir;
@@ -251,9 +257,87 @@ static void emitCIRModuleOutput(
   }
 }
 
-class CIRGenConsumer : public clang::ASTConsumer {
+/// Whether the last statement of `fd` calls a function Sema inferred to always
+/// throw, which Sema exempts from -Wreturn-type. Like Sema, this does not look
+/// into coroutine bodies.
+// TODO: CIRGen does not carry InferredNoReturnAttr yet, so this reads the AST.
+// Once a FuncOp attribute records it, check the call on CIR in the analysis
+// and remove this helper.
+static bool endsInThrowingCall(const FunctionDecl *fd) {
+  const auto *cs = dyn_cast<CompoundStmt>(fd->getBody());
+  if (!cs || cs->body_empty())
+    return false;
+  const Stmt *last = cs->body_back();
+  if (const auto *ewc = dyn_cast<ExprWithCleanups>(last))
+    last = ewc->getSubExpr();
+  const auto *call = dyn_cast<CallExpr>(last);
+  const FunctionDecl *callee = call ? call->getDirectCallee() : nullptr;
+  return callee && callee->hasAttr<InferredNoReturnAttr>();
+}
 
-  virtual void anchor();
+/// The diag::FalloffFunctionKind of `func`.
+static unsigned getFalloffKind(cir::FuncOp func) {
+  if (func.getLambda())
+    return diag::FalloffFunctionKind::Lambda;
+  if (func.getCoroutineKind())
+    return diag::FalloffFunctionKind::Coroutine;
+  return diag::FalloffFunctionKind::Function;
+}
+
+/// Issue -Wreturn-type from ClangIR's function exit analysis.
+static void issueReturnTypeWarnings(CompilerInstance &ci, CIRGenerator &gen) {
+  llvm::TimeTraceScope scope("ClangIR return-type warnings");
+  DiagnosticsEngine &diags = ci.getDiagnostics();
+  const LangOptions &langOpts = ci.getLangOpts();
+  auto getDiagID = [&](cir::FuncOp func, const FunctionDecl *fd) -> unsigned {
+    if (!func.getLambda() && !langOpts.CPlusPlus && !langOpts.C99 &&
+        fd->isMain())
+      return diag::ext_main_no_return;
+    return diag::warn_falloff_nonvoid;
+  };
+
+  // Like Sema, analyze only the functions that can get the warning. A
+  // constructor or destructor may have several CIR functions, so only the
+  // first one is analyzed.
+  mlir::ModuleOp module = gen.getModule();
+  llvm::SmallVector<cir::FuncOp> funcs;
+  llvm::SmallVector<const FunctionDecl *> decls;
+  llvm::SmallPtrSet<const FunctionDecl *, 8> seen;
+  for (cir::FuncOp func : module.getOps<cir::FuncOp>()) {
+    if (func.getBody().empty() || !mustReturnValue(func))
+      continue;
+    const auto *fd = dyn_cast_or_null<FunctionDecl>(
+        gen.getDeclForMangledName(func.getSymName()));
+    if (!fd || diags.isIgnored(getDiagID(func, fd), fd->getLocation()) ||
+        endsInThrowingCall(fd) || !seen.insert(fd).second)
+      continue;
+    funcs.push_back(func);
+    decls.push_back(fd);
+  }
+
+  llvm::SmallVector<FunctionExitResult> results =
+      analyzeFunctionExits(module, funcs);
+  for (auto [fd, result] : llvm::zip_equal(decls, results)) {
+    if (!result.mayReachEndWithoutValue())
+      continue;
+    diags.Report(fd->getBody()->getEndLoc(), getDiagID(result.func, fd))
+        << getFalloffKind(result.func)
+        << (result.kind == FunctionExitKind::MayReachEnd);
+
+    // The CFG check runs while the function is instantiated, so its
+    // diagnostic carries this note.
+    if (fd->isTemplateInstantiation())
+      diags.Report(fd->getPointOfInstantiation(),
+                   fd->getPrimaryTemplate()
+                       ? diag::note_function_template_spec_here
+                       : diag::note_template_member_function_here)
+          << fd;
+  }
+}
+
+class CIRGenConsumer : public clang::SemaConsumer {
+
+  void anchor() override;
 
   CIRGenAction::OutputType Action;
 
@@ -276,6 +360,9 @@ class CIRGenConsumer : public clang::ASTConsumer {
   // IR and while running emitBackendOutput) into clang diagnostics; shared
   // with classic CodeGen's BackendConsumer.
   BackendDiagnosticConsumer DiagConsumer;
+
+  // The analysis-based warnings Sema left to this consumer.
+  ClangIRAnalysisWarningSet IssuedAnalysisWarnings;
 
 public:
   CIRGenConsumer(CIRGenAction::OutputType Action, CompilerInstance &CI,
@@ -300,6 +387,12 @@ public:
     // CIR-to-CIR passes, and CIR-to-LLVM lowering.
     MLIRDiagHandler.emplace(&Gen->getMLIRContext(), CI.getDiagnostics(),
                             CI.getSourceManager(), CI.getFileManager());
+  }
+
+  void InitializeSema(Sema &S) override {
+    // Sema leaves these warnings to this consumer.
+    S.AnalysisWarnings.setIssuedByClangIR(FEOptions.ClangIRAnalysisWarnings);
+    IssuedAnalysisWarnings = FEOptions.ClangIRAnalysisWarnings;
   }
 
   bool HandleTopLevelDecl(DeclGroupRef D) override {
@@ -334,6 +427,15 @@ public:
             "CIR codegen: module verification error before running CIR passes");
         return;
       }
+    }
+
+    // The analysis needs CIRGen output, before passes rewrite it. Like a Sema
+    // error, a warning promoted to an error stops compilation here.
+    if (IssuedAnalysisWarnings.contains(ClangIRAnalysisWarning::ReturnType) &&
+        !CI.getDiagnostics().hasErrorOccurred()) {
+      issueReturnTypeWarnings(CI, *Gen);
+      if (CI.getDiagnostics().hasErrorOccurred())
+        return;
     }
 
     mlir::ModuleOp MlirModule = Gen->getModule();

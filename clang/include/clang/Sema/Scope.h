@@ -271,6 +271,8 @@ public:
 
   void setFlags(unsigned F) { setFlags(getParent(), F); }
 
+  void EnterTemplateParameterScope();
+
   /// Get the labels that precede this scope.
   llvm::ArrayRef<LabelDecl *> getPrecedingLabels() const {
     return PrecedingLabels;
