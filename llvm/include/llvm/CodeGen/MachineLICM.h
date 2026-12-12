@@ -27,8 +27,9 @@ class MachineLICMPass : public MachineLICMBasePass<MachineLICMPass, false> {};
 
 } // namespace llvm
 
-extern template class llvm::MachineLICMBasePass<llvm::EarlyMachineLICMPass,
-                                                true>;
-extern template class llvm::MachineLICMBasePass<llvm::MachineLICMPass, false>;
+extern template class LLVM_TEMPLATE_ABI
+    llvm::MachineLICMBasePass<llvm::EarlyMachineLICMPass, true>;
+extern template class LLVM_TEMPLATE_ABI
+    llvm::MachineLICMBasePass<llvm::MachineLICMPass, false>;
 
 #endif // LLVM_CODEGEN_MACHINELICM_H

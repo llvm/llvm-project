@@ -2539,11 +2539,11 @@ void StandardInstrumentations::registerCallbacks(
 template class ChangeReporter<std::string>;
 template class TextChangeReporter<std::string>;
 
-template class BlockDataT<EmptyData>;
-template class FuncDataT<EmptyData>;
-template class IRDataT<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE BlockDataT<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE FuncDataT<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE IRDataT<EmptyData>;
 template class ChangeReporter<IRDataT<EmptyData>>;
 template class TextChangeReporter<IRDataT<EmptyData>>;
-template class IRComparer<EmptyData>;
+template class LLVM_EXPORT_TEMPLATE IRComparer<EmptyData>;
 
 } // namespace llvm
