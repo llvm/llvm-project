@@ -2327,6 +2327,21 @@ def: Pat<(i32 (trunc (ctlz (not I64:$Rss)))), (S2_cl1p I64:$Rss)>;
 def: Pat<(i32 (cttz (not I32:$Rs))),           (S2_ct1 I32:$Rs)>;
 def: Pat<(i32 (trunc (cttz (not I64:$Rss)))), (S2_ct1p I64:$Rss)>;
 
+// 1 << cttz(~x) is the lowest clear bit of x. InstCombine canonicalizes it to
+// (x + 1) & ~x, which has no direct instruction and needs a register holding
+// -1. Select it as lsl(#1, ct1(x)) instead. For x == -1 all forms give 0:
+// ct1 returns 32 and a 32-bit lsl by 32 yields 0 (checked on hexagon-sim).
+//
+// Only do this when the add and the not have no other users; otherwise the
+// add stays live and the result is larger than the original sequence.
+def: Pat<(i32 (and (Su<Add> I32:$Rs, 1), (Su<not> I32:$Rs))),
+         (S4_lsli 1, (S2_ct1 I32:$Rs))>;
+
+// The same value written as y & -y with y = ~x (isolate the lowest set bit
+// of ~x).
+def: Pat<(i32 (and (not I32:$Rs), (Su<ineg> (not I32:$Rs)))),
+         (S4_lsli 1, (S2_ct1 I32:$Rs))>;
+
 // Define leading/trailing patterns that require zero-extensions to 64 bits.
 def: Pat<(i64 (ctlz I64:$Rss)),               (ToZext64 (S2_cl0p I64:$Rss))>;
 def: Pat<(i64 (cttz I64:$Rss)),               (ToZext64 (S2_ct0p I64:$Rss))>;
