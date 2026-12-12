@@ -320,6 +320,11 @@ TYPE_PARSER(sourced(
     construct<OpenACCCacheConstruct>(sourced(construct<Verbatim>("CACHE"_tok)),
         parenthesized(Parser<AccObjectListWithModifier>{}))))
 
+// TR26-1, s2.11 Prefetch directive
+TYPE_PARSER(sourced(construct<OpenACCPrefetchConstruct>(
+    sourced(construct<Verbatim>("PREFETCH"_tok)),
+    parenthesized(Parser<AccObjectList>{}))))
+
 // 2.11 Combined constructs
 TYPE_PARSER(sourced(construct<AccBeginCombinedDirective>(
     Parser<AccCombinedDirective>{}, Parser<AccClauseList>{})))
@@ -436,6 +441,7 @@ TYPE_CONTEXT_PARSER("OpenACC construct"_en_US,
                 construct<OpenACCConstruct>(
                     Parser<OpenACCStandaloneConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCCacheConstruct>{}),
+                construct<OpenACCConstruct>(Parser<OpenACCPrefetchConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCWaitConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCAtomicConstruct>{}),
                 construct<OpenACCConstruct>(Parser<OpenACCEndConstruct>{}))))

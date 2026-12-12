@@ -1127,6 +1127,8 @@ void AccStructureChecker::Leave(const parser::OpenACCCacheConstruct &x) {
   dirContext_.pop_back();
 }
 
+// TODO: Add semantic checks for the prefetch directive.
+
 // Clause checkers
 CHECK_SIMPLE_CLAUSE(Auto, ACCC_auto)
 CHECK_SIMPLE_CLAUSE(Attach, ACCC_attach)
