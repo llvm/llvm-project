@@ -36,7 +36,7 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 _LIBCPP_BEGIN_EXPLICIT_ABI_ANNOTATIONS
 
-class _LIBCPP_EXPORTED_FROM_ABI messages_base {
+class messages_base {
 public:
   typedef intptr_t catalog;
 
