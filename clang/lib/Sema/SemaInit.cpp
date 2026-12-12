@@ -31,6 +31,7 @@
 #include "clang/Sema/SemaBPF.h"
 #include "clang/Sema/SemaHLSL.h"
 #include "clang/Sema/SemaObjC.h"
+#include "clang/Sema/SemaPseudoObject.h"
 #include "llvm/ADT/APInt.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/PointerIntPair.h"
@@ -4060,6 +4061,7 @@ bool InitializationSequence::isAmbiguous() const {
   case FK_ReferenceAddrspaceMismatchTemporary:
   case FK_ReferenceInitDropsQualifiers:
   case FK_ReferenceInitFailed:
+  case FK_WasmGlobalReferenceBinding:
   case FK_ConversionFailed:
   case FK_ConversionFromPropertyFailed:
   case FK_TooManyInitsForScalar:
@@ -5557,6 +5559,13 @@ static void TryReferenceInitializationCore(Sema &S,
   Sema::ReferenceConversions RefConv;
   Sema::ReferenceCompareResult RefRelationship =
       S.CompareReferenceRelationship(DeclLoc, cv1T1, cv2T2, &RefConv);
+
+  if (isLValueRef && !T1Quals.hasConst() &&
+      RefRelationship >= Sema::Ref_Related &&
+      S.PseudoObject().isDirectWasmGlobalAccess(Initializer)) {
+    Sequence.SetFailed(InitializationSequence::FK_WasmGlobalReferenceBinding);
+    return;
+  }
 
   // C++0x [dcl.init.ref]p5:
   //   A reference to type "cv1 T1" is initialized by an expression of type
@@ -9318,6 +9327,11 @@ bool InitializationSequence::Diagnose(Sema &S,
     break;
   }
 
+  case FK_WasmGlobalReferenceBinding:
+    S.Diag(Kind.getLocation(), diag::err_wasm_global_reference_binding)
+        << Args[0]->getSourceRange();
+    break;
+
   case FK_ReferenceInitFailed:
     S.Diag(Kind.getLocation(), diag::err_reference_bind_failed)
       << DestType.getNonReferenceType()
@@ -9690,6 +9704,10 @@ void InitializationSequence::dump(raw_ostream &OS) const {
 
     case FK_ReferenceAddrspaceMismatchTemporary:
       OS << "reference with mismatching address space bound to temporary";
+      break;
+
+    case FK_WasmGlobalReferenceBinding:
+      OS << "reference bound to WebAssembly global";
       break;
 
     case FK_ReferenceInitFailed:

@@ -6160,6 +6160,11 @@ CodeGenModule::CreateRuntimeFunction(llvm::FunctionType *FTy, StringRef Name,
   return {FTy, C};
 }
 
+LangAS CodeGenModule::GetGlobalVarPointerAddressSpace(const VarDecl &D) {
+  return D.hasAttr<WebAssemblyGlobalAttr>() ? GetGlobalVarAddressSpace(&D)
+                                            : D.getType().getAddressSpace();
+}
+
 /// GetOrCreateLLVMGlobal - If the specified mangled name is not in the module,
 /// create and return an llvm GlobalVariable with the specified type and address
 /// space. If there is something in the module with the specified name, return
@@ -6358,7 +6363,7 @@ CodeGenModule::GetOrCreateLLVMGlobal(StringRef MangledName, llvm::Type *Ty,
     SanitizerMD->reportGlobal(GV, *D);
 
   LangAS ExpectedAS =
-      D ? D->getType().getAddressSpace()
+      D ? GetGlobalVarPointerAddressSpace(*D)
         : (LangOpts.OpenCL ? LangAS::opencl_global : LangAS::Default);
   assert(getContext().getTargetAddressSpace(ExpectedAS) == TargetAS);
   if (DAddrSpace != ExpectedAS && (!D || D->getTLSKind() == VarDecl::TLS_None))
@@ -6450,8 +6455,8 @@ llvm::Constant *CodeGenModule::GetAddrOfGlobalVar(const VarDecl *D,
     Ty = getTypes().ConvertTypeForMem(ASTTy);
 
   StringRef MangledName = getMangledName(D);
-  return GetOrCreateLLVMGlobal(MangledName, Ty, ASTTy.getAddressSpace(), D,
-                               IsForDefinition);
+  LangAS AddrSpace = GetGlobalVarPointerAddressSpace(*D);
+  return GetOrCreateLLVMGlobal(MangledName, Ty, AddrSpace, D, IsForDefinition);
 }
 
 /// CreateRuntimeVariable - Create a new runtime global variable with the

@@ -13,6 +13,7 @@
 #include "clang/Sema/SemaWasm.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/Decl.h"
+#include "clang/AST/Expr.h"
 #include "clang/AST/Type.h"
 #include "clang/Basic/AddressSpaces.h"
 #include "clang/Basic/DiagnosticSema.h"
@@ -454,6 +455,59 @@ void SemaWasm::handleWebAssemblyExportNameAttr(Decl *D, const ParsedAttr &AL) {
 
   D->addAttr(::new (Context) WebAssemblyExportNameAttr(Context, AL, Str));
   D->addAttr(UsedAttr::CreateImplicit(Context));
+}
+
+void SemaWasm::handleWebAssemblyGlobalAttr(Decl *D, const ParsedAttr &AL) {
+  ASTContext &Context = getASTContext();
+  auto *VD = cast<VarDecl>(D);
+  if (VD->hasAttr<WebAssemblyGlobalAttr>())
+    return;
+
+  VD->addAttr(::new (Context) WebAssemblyGlobalAttr(Context, AL));
+  if (checkWebAssemblyGlobal(VD))
+    VD->setInvalidDecl();
+}
+
+bool SemaWasm::checkWebAssemblyGlobal(VarDecl *VD) {
+  QualType Type = VD->getType();
+  const auto *Attr = VD->getAttr<WebAssemblyGlobalAttr>();
+  SourceLocation Loc =
+      Attr->isInherited() ? VD->getLocation() : Attr->getLocation();
+  if (Type.getAddressSpace() != LangAS::Default)
+    return Diag(Loc, diag::err_wasm_global_with_address_space);
+  if (VD->getTLSKind() != VarDecl::TLS_None)
+    return Diag(Loc, diag::err_wasm_global_thread_local);
+
+  if (Type->isDependentType() || Type->isUndeducedType())
+    return false;
+
+  if (Type.isWebAssemblyReferenceType())
+    return Diag(Loc, diag::err_wasm_global_unsupported_type) << Type;
+  if (!Type->isScalarType())
+    return Diag(Loc, diag::err_wasm_global_non_scalar);
+  if (Type->isAnyComplexType() || Type->isMemberPointerType() ||
+      getASTContext().getTypeSize(Type) > 64 ||
+      (Type->isRealFloatingType() && getASTContext().getTypeSize(Type) < 32))
+    return Diag(Loc, diag::err_wasm_global_unsupported_type) << Type;
+  return false;
+}
+
+bool SemaWasm::checkWebAssemblyGlobalInitializer(VarDecl *VD) {
+  Expr *Init = VD->getInit();
+  if (!Init || Init->isValueDependent() || VD->getType()->isDependentType())
+    return false;
+
+  const APValue *Value = VD->evaluateValue();
+  if (!Value)
+    return false;
+
+  if ((Value->isInt() && Value->getInt().isZero()) ||
+      (Value->isFloat() && Value->getFloat().isPosZero()) ||
+      (Value->isLValue() && Value->isNullPointer()))
+    return false;
+
+  return Diag(Init->getExprLoc(), diag::err_wasm_global_nonzero_initializer)
+         << Init->getSourceRange();
 }
 
 } // namespace clang

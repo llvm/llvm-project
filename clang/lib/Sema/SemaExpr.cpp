@@ -2554,6 +2554,11 @@ Sema::BuildDeclRefExpr(ValueDecl *D, QualType Ty, ExprValueKind VK,
     if (const auto *BE = BD->getBinding())
       E->setObjectKind(BE->getObjectKind());
 
+  if (const auto *VD = dyn_cast<VarDecl>(E->getDecl()))
+    if (VD->hasAttr<WebAssemblyGlobalAttr>() &&
+        !E->getType()->isDependentType() && !E->getType()->isUndeducedType())
+      E->setType(Context.PseudoObjectTy);
+
   return E;
 }
 
@@ -15529,6 +15534,12 @@ QualType Sema::CheckAddressOfOperand(ExprResult &OrigOp, SourceLocation OpLoc) {
 
   if (OrigOp.get()->isTypeDependent())
     return Context.DependentTy;
+
+  if (PseudoObject().isDirectWasmGlobalAccess(OrigOp.get())) {
+    Diag(OpLoc, diag::err_wasm_global_address_taken)
+        << OrigOp.get()->getSourceRange();
+    return QualType();
+  }
 
   assert(!OrigOp.get()->hasPlaceholderType());
 

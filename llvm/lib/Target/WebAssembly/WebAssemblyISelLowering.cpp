@@ -90,6 +90,17 @@ WebAssemblyTargetLowering::WebAssemblyTargetLowering(
     setOperationAction(ISD::LOAD, T, Custom);
     setOperationAction(ISD::STORE, T, Custom);
   }
+  // Extending loads and truncating stores have separate legalization actions.
+  // The custom action hooks keep linear-memory accesses legal.
+  for (auto T : {MVT::i32, MVT::i64}) {
+    for (auto MemT : {MVT::i8, MVT::i16, MVT::i32}) {
+      if (T == MemT)
+        continue;
+      setLoadExtAction({ISD::EXTLOAD, ISD::ZEXTLOAD, ISD::SEXTLOAD}, T, MemT,
+                       Custom);
+      setTruncStoreAction(T, MemT, Custom);
+    }
+  }
   if (Subtarget->hasSIMD128()) {
     for (auto T : {MVT::v16i8, MVT::v8i16, MVT::v4i32, MVT::v4f32, MVT::v2i64,
                    MVT::v2f64}) {
@@ -1037,6 +1048,20 @@ bool WebAssemblyTargetLowering::allowsMisalignedMemoryAccesses(
   return true;
 }
 
+TargetLowering::LegalizeAction WebAssemblyTargetLowering::getCustomLoadAction(
+    EVT /*ValVT*/, EVT /*MemVT*/, Align /*Alignment*/, unsigned AddrSpace,
+    unsigned /*ExtType*/, bool /*Atomic*/) const {
+  return WebAssembly::isWasmVarAddressSpace(AddrSpace) ? Custom : Legal;
+}
+
+TargetLowering::LegalizeAction
+WebAssemblyTargetLowering::getCustomTruncStoreAction(EVT /*ValVT*/,
+                                                     EVT /*MemVT*/,
+                                                     Align /*Alignment*/,
+                                                     unsigned AddrSpace) const {
+  return WebAssembly::isWasmVarAddressSpace(AddrSpace) ? Custom : Legal;
+}
+
 bool WebAssemblyTargetLowering::isIntDivCheap(EVT VT,
                                               AttributeList Attr) const {
   // The current thinking is that wasm engines will perform this optimization,
@@ -1887,8 +1912,16 @@ SDValue WebAssemblyTargetLowering::LowerStore(SDValue Op,
       report_fatal_error("unexpected offset when storing to webassembly global",
                          false);
 
+    SDValue GlobalValue = Value;
+    EVT MemVT = SN->getMemoryVT();
+    if (MemVT.isInteger() && SN->isTruncatingStore()) {
+      MVT NativeVT = getRegisterType(*DAG.getContext(), MemVT);
+      GlobalValue = DAG.getZExtOrTrunc(GlobalValue, DL, NativeVT);
+      GlobalValue = DAG.getZeroExtendInReg(GlobalValue, DL, MemVT);
+    }
+
     SDVTList Tys = DAG.getVTList(MVT::Other);
-    SDValue Ops[] = {SN->getChain(), Value, Base};
+    SDValue Ops[] = {SN->getChain(), GlobalValue, Base};
     return DAG.getMemIntrinsicNode(WebAssemblyISD::GLOBAL_SET, DL, Tys, Ops,
                                    SN->getMemoryVT(), SN->getMemOperand());
   }
@@ -1919,34 +1952,51 @@ SDValue WebAssemblyTargetLowering::LowerLoad(SDValue Op,
   const SDValue &Base = LN->getBasePtr();
   const SDValue &Offset = LN->getOffset();
 
+  EVT MemVT = LN->getMemoryVT();
+  EVT NativeVT = LN->getValueType(0);
+  if (MemVT.isInteger())
+    NativeVT = getRegisterType(*DAG.getContext(), MemVT);
+
+  SDValue Result;
   if (IsWebAssemblyGlobal(Base)) {
     if (!Offset->isUndef())
       report_fatal_error(
           "unexpected offset when loading from webassembly global", false);
 
-    SDVTList Tys = DAG.getVTList(LN->getValueType(0), MVT::Other);
+    SDVTList Tys = DAG.getVTList(NativeVT, MVT::Other);
     SDValue Ops[] = {LN->getChain(), Base};
-    return DAG.getMemIntrinsicNode(WebAssemblyISD::GLOBAL_GET, DL, Tys, Ops,
-                                   LN->getMemoryVT(), LN->getMemOperand());
-  }
-
-  if (std::optional<unsigned> Local = IsWebAssemblyLocal(Base, DAG)) {
+    Result = DAG.getMemIntrinsicNode(WebAssemblyISD::GLOBAL_GET, DL, Tys, Ops,
+                                     MemVT, LN->getMemOperand());
+  } else if (std::optional<unsigned> Local = IsWebAssemblyLocal(Base, DAG)) {
     if (!Offset->isUndef())
       report_fatal_error(
           "unexpected offset when loading from webassembly local", false);
 
     SDValue Idx = DAG.getTargetConstant(*Local, Base, MVT::i32);
-    EVT LocalVT = LN->getValueType(0);
-    return DAG.getNode(WebAssemblyISD::LOCAL_GET, DL, {LocalVT, MVT::Other},
-                       {LN->getChain(), Idx});
+    Result = DAG.getNode(WebAssemblyISD::LOCAL_GET, DL, {NativeVT, MVT::Other},
+                         {LN->getChain(), Idx});
+  } else {
+    if (WebAssembly::isWasmVarAddressSpace(LN->getAddressSpace()))
+      report_fatal_error(
+          "Encountered an unlowerable load from the wasm_var address space",
+          false);
+    return Op;
   }
 
-  if (WebAssembly::isWasmVarAddressSpace(LN->getAddressSpace()))
-    report_fatal_error(
-        "Encountered an unlowerable load from the wasm_var address space",
-        false);
+  if (!MemVT.isInteger() || LN->getExtensionType() == ISD::NON_EXTLOAD)
+    return Result;
 
-  return Op;
+  SDValue Value = Result;
+  if (LN->getExtensionType() == ISD::SEXTLOAD) {
+    Value = DAG.getNode(ISD::SIGN_EXTEND_INREG, DL, NativeVT, Value,
+                        DAG.getValueType(MemVT));
+    Value = DAG.getSExtOrTrunc(Value, DL, LN->getValueType(0));
+  } else {
+    if (LN->getExtensionType() == ISD::ZEXTLOAD)
+      Value = DAG.getZeroExtendInReg(Value, DL, MemVT);
+    Value = DAG.getZExtOrTrunc(Value, DL, LN->getValueType(0));
+  }
+  return DAG.getMergeValues({Value, Result.getValue(1)}, DL);
 }
 
 SDValue WebAssemblyTargetLowering::LowerMUL_LOHI(SDValue Op,
@@ -2156,9 +2206,9 @@ SDValue WebAssemblyTargetLowering::LowerGlobalAddress(SDValue Op,
 
   unsigned OperandFlags = 0;
   const GlobalValue *GV = GA->getGlobal();
-  // Since WebAssembly tables cannot yet be shared across modules, we don't
-  // need special treatment for tables in PIC mode.
-  if (isPositionIndependent() &&
+  // Native globals and tables use indices, not linear-memory addresses, so
+  // they do not need address relocation in PIC mode.
+  if (isPositionIndependent() && !IsWebAssemblyGlobal(Op) &&
       !WebAssembly::isWebAssemblyTableType(GV->getValueType())) {
     if (getTargetMachine().shouldAssumeDSOLocal(GV)) {
       MachineFunction &MF = DAG.getMachineFunction();

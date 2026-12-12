@@ -4811,6 +4811,17 @@ void Sema::MergeVarDecl(VarDecl *New, LookupResult &Previous) {
 
   mergeDeclAttributes(New, Old);
 
+  if (const auto *Attr = New->getAttr<WebAssemblyGlobalAttr>()) {
+    if (!Old->hasAttr<WebAssemblyGlobalAttr>()) {
+      Diag(New->getLocation(), diag::err_attribute_missing_on_first_decl)
+          << Attr;
+      Diag(Old->getLocation(), diag::note_previous_declaration);
+      return New->setInvalidDecl();
+    }
+    if (Wasm().checkWebAssemblyGlobal(New))
+      return New->setInvalidDecl();
+  }
+
   // Warn if an already-defined variable is made a weak_import in a subsequent
   // declaration
   if (New->hasAttr<WeakImportAttr>())
@@ -9064,6 +9075,13 @@ void Sema::CheckVariableDeclarationType(VarDecl *NewVD) {
   // Defer checking an 'auto' type until its initializer is attached.
   if (T->isUndeducedType())
     return;
+
+  if (NewVD->hasAttr<WebAssemblyGlobalAttr>()) {
+    if (Wasm().checkWebAssemblyGlobal(NewVD)) {
+      NewVD->setInvalidDecl();
+      return;
+    }
+  }
 
   if (NewVD->hasAttrs())
     CheckAlignasUnderalignment(NewVD);
@@ -15435,6 +15453,12 @@ void Sema::CheckCompleteVariableDeclaration(VarDecl *var) {
               << Init->getSourceRange();
       }
     }
+  }
+
+  if (var->hasAttr<WebAssemblyGlobalAttr>() &&
+      Wasm().checkWebAssemblyGlobalInitializer(var)) {
+    var->setInvalidDecl();
+    return;
   }
 
   // Apply section attributes and pragmas to global variables.
