@@ -242,60 +242,60 @@
 
 #define _mm512_ipcvtts_ps_epi8(A)                                              \
   ((__m512i)__builtin_ia32_vcvttps2ibs512_mask(                                \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1, \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1,  \
       _MM_FROUND_CUR_DIRECTION))
 
 #define _mm512_mask_ipcvtts_ps_epi8(W, U, A)                                   \
-  ((__m512i)__builtin_ia32_vcvttps2ibs512_mask((__v16sf)(__m512h)(A),          \
+  ((__m512i)__builtin_ia32_vcvttps2ibs512_mask((__v16sf)(__m512)(A),           \
                                                (__v16su)(W), (__mmask16)(U),   \
                                                _MM_FROUND_CUR_DIRECTION))
 
 #define _mm512_maskz_ipcvtts_ps_epi8(U, A)                                     \
   ((__m512i)__builtin_ia32_vcvttps2ibs512_mask(                                \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),  \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),   \
       _MM_FROUND_CUR_DIRECTION))
 
 #define _mm512_ipcvtts_roundps_epi8(A, S)                                      \
   ((__m512i)__builtin_ia32_vcvttps2ibs512_mask(                                \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1, \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1,  \
       S))
 
 #define _mm512_mask_ipcvtts_roundps_epi8(W, U, A, S)                           \
   ((__m512i)__builtin_ia32_vcvttps2ibs512_mask(                                \
-      (__v16sf)(__m512h)(A), (__v16su)(W), (__mmask16)(U), S))
+      (__v16sf)(__m512)(A), (__v16su)(W), (__mmask16)(U), S))
 
 #define _mm512_maskz_ipcvtts_roundps_epi8(U, A, S)                             \
   ((__m512i)__builtin_ia32_vcvttps2ibs512_mask(                                \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),  \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),   \
       S))
 
 #define _mm512_ipcvtts_ps_epu8(A)                                              \
   ((__m512i)__builtin_ia32_vcvttps2iubs512_mask(                               \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1, \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1,  \
       _MM_FROUND_CUR_DIRECTION))
 
 #define _mm512_mask_ipcvtts_ps_epu8(W, U, A)                                   \
-  ((__m512i)__builtin_ia32_vcvttps2iubs512_mask((__v16sf)(__m512h)(A),         \
+  ((__m512i)__builtin_ia32_vcvttps2iubs512_mask((__v16sf)(__m512)(A),          \
                                                 (__v16su)(W), (__mmask16)(U),  \
                                                 _MM_FROUND_CUR_DIRECTION))
 
 #define _mm512_maskz_ipcvtts_ps_epu8(U, A)                                     \
   ((__m512i)__builtin_ia32_vcvttps2iubs512_mask(                               \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),  \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),   \
       _MM_FROUND_CUR_DIRECTION))
 
 #define _mm512_ipcvtts_roundps_epu8(A, S)                                      \
   ((__m512i)__builtin_ia32_vcvttps2iubs512_mask(                               \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1, \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16) - 1,  \
       S))
 
 #define _mm512_mask_ipcvtts_roundps_epu8(W, U, A, S)                           \
   ((__m512i)__builtin_ia32_vcvttps2iubs512_mask(                               \
-      (__v16sf)(__m512h)(A), (__v16su)(W), (__mmask16)(U), S))
+      (__v16sf)(__m512)(A), (__v16su)(W), (__mmask16)(U), S))
 
 #define _mm512_maskz_ipcvtts_roundps_epu8(U, A, S)                             \
   ((__m512i)__builtin_ia32_vcvttps2iubs512_mask(                               \
-      (__v16sf)(__m512h)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),  \
+      (__v16sf)(__m512)(A), (__v16su)_mm512_setzero_si512(), (__mmask16)(U),   \
       S))
 
 #endif // __AVX10_2_512SATCVTINTRIN_H
