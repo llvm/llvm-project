@@ -5228,12 +5228,11 @@ LegalizerHelper::lower(MachineInstr &MI, unsigned TypeIdx, LLT LowerHintTy) {
 
 Align LegalizerHelper::getStackTemporaryAlignment(LLT Ty,
                                                   Align MinAlign) const {
-  // FIXME: We're missing a way to go back from LLT to llvm::Type to query the
-  // datalayout for the preferred alignment. Also there should be a target hook
-  // for this to allow targets to reduce the alignment and ignore the
-  // datalayout. e.g. AMDGPU should always use a 4-byte alignment, regardless of
-  // the type.
-  return std::max(Align(PowerOf2Ceil(Ty.getSizeInBytes())), MinAlign);
+  const DataLayout &DL = MIRBuilder.getDataLayout();
+  LLVMContext &Ctx = MIRBuilder.getMF().getFunction().getContext();
+
+  Align TyAlign = TLI.getStackTemporaryAlignment(getTypeForLLT(Ty, Ctx), DL);
+  return std::max(TyAlign, MinAlign);
 }
 
 MachineInstrBuilder
@@ -9861,7 +9860,7 @@ LegalizerHelper::lowerExtractInsertVectorElt(MachineInstr &MI) {
     EltAlign = commonAlignment(VecAlign, Offset);
   } else {
     // We lose information with a variable offset.
-    EltAlign = getStackTemporaryAlignment(EltTy);
+    EltAlign = commonAlignment(VecAlign, EltBytes);
     PtrInfo = MachinePointerInfo(MRI.getType(EltPtr).getAddressSpace());
   }
 
@@ -9939,7 +9938,7 @@ LegalizerHelper::lowerVECTOR_COMPRESS(llvm::MachineInstr &MI) {
 
   LLT IdxTy = LLT::integer(32);
   LLT ValTy = VecTy.getElementType();
-  Align ValAlign = getStackTemporaryAlignment(ValTy);
+  Align ValAlign = commonAlignment(VecAlign, ValTy.getSizeInBytes());
 
   auto OutPos = MIRBuilder.buildConstant(IdxTy, 0);
 

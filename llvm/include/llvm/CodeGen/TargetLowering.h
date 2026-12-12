@@ -1978,6 +1978,12 @@ public:
     return DL.getABITypeAlign(ArgTy);
   }
 
+  /// Return the alignment of a stack temporary of type \p Ty.
+  virtual Align getStackTemporaryAlignment(Type *Ty,
+                                           const DataLayout &DL) const {
+    return DL.getPrefTypeAlign(Ty);
+  }
+
   /// If true, then instruction selection should seek to shrink the FP constant
   /// of the specified type to a smaller type in order to save space and / or
   /// reduce runtime.

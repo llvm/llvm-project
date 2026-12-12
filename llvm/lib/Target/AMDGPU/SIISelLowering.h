@@ -424,6 +424,10 @@ public:
                           MachineMemOperand::Flags Flags,
                           unsigned *IsFast) const override;
 
+  Align getStackTemporaryAlignment(Type *, const DataLayout &) const override {
+    return Align(4);
+  }
+
   EVT getOptimalMemOpType(LLVMContext &Context, const MemOp &Op,
                           const AttributeList &FuncAttributes) const override;
 
