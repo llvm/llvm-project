@@ -25,8 +25,21 @@ class Function;
 
 /// Merge identical functions.
 class MergeFunctionsPass : public OptionalPassInfoMixin<MergeFunctionsPass> {
+  bool CompareNoMergeDebugLocs;
+
 public:
+  /// If \p CompareNoMergeDebugLocs is set, functions containing `nomerge`
+  /// calls are merged when those calls' debug locations match, which lets debug
+  /// info affect code generation. Otherwise they are never merged. The static
+  /// entry points below take this only from
+  /// -mergefunc-compare-nomerge-debug-locs.
+  explicit MergeFunctionsPass(bool CompareNoMergeDebugLocs = false)
+      : CompareNoMergeDebugLocs(CompareNoMergeDebugLocs) {}
+
   LLVM_ABI PreservedAnalyses run(Module &M, ModuleAnalysisManager &AM);
+  LLVM_ABI void
+  printPipeline(raw_ostream &OS,
+                function_ref<StringRef(StringRef)> MapClassName2PassName);
 
   LLVM_ABI static bool runOnModule(Module &M, ModuleAnalysisManager &AM);
   LLVM_ABI static DenseMap<Function *, Function *>
