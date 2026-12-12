@@ -1316,8 +1316,10 @@ class GeneralizerInfo:
         regexp_prefix,
         regexp_suffix,
         no_meta_details=False,
+        func_keyword="define",
     ):
         self._version = version
+        self._func_keyword = func_keyword
         self._mode = mode
         self._nameless_values = nameless_values
 
@@ -1358,6 +1360,9 @@ class GeneralizerInfo:
 
     def get_version(self):
         return self._version
+
+    def get_func_keyword(self):
+        return self._func_keyword
 
     def is_ir(self):
         return self._mode == GeneralizerInfo.MODE_IR
@@ -2464,9 +2469,9 @@ def add_ir_checks(
     assert ginfo.is_ir()
     # Label format is based on IR string.
     if function_sig and ginfo.get_version() > 1:
-        function_def_regex = "define %s"
+        function_def_regex = ginfo.get_func_keyword() + " %s"
     elif function_sig:
-        function_def_regex = "define {{[^@]+}}%s"
+        function_def_regex = ginfo.get_func_keyword() + " {{[^@]+}}%s"
     else:
         function_def_regex = "%s"
     check_label_format = "{} %s-LABEL: {}@%s%s%s".format(
