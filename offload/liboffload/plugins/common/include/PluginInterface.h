@@ -11,6 +11,7 @@
 #ifndef OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 #define OFFLOAD_PLUGIN_COMMON_PLUGININTERFACE_H
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include <list>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <variant>
 #include <vector>
@@ -35,6 +37,7 @@
 #include "OffloadError.h"
 #include "RPC.h"
 
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Frontend/OpenMP/OMPConstants.h"
 #include "llvm/Frontend/OpenMP/OMPGridValues.h"
@@ -469,6 +472,27 @@ struct AllocationTraceInfoTy {
   std::mutex Lock;
 };
 
+/// Identity of a plugin context in the allocation traces of its plugin, which
+/// are keyed by address and context. It is deliberately leaked, like the
+/// traces, so that traces of a destroyed context can still be reported; the
+/// context only marks it dead when it is destroyed.
+struct ContextTraceInfoTy {
+  ContextTraceInfoTy(PluginContextTy *Context,
+                     llvm::ArrayRef<GenericDeviceTy *> Devices)
+      : Context(Context), Devices(Devices.begin(), Devices.end()) {}
+
+  /// The context. Only valid while it is alive.
+  PluginContextTy *Context;
+
+  /// The devices of the context, which are the devices that may access its
+  /// allocations. Unlike the context, this stays valid after the context is
+  /// destroyed: devices are never removed from their plugin.
+  const llvm::SmallPtrSet<GenericDeviceTy *, 4> Devices;
+
+  /// Whether the context is still alive.
+  std::atomic_bool Alive{true};
+};
+
 /// Information about an allocation, when it has been allocated, and when/if it
 /// has been deallocated, for error reporting purposes.
 struct KernelTraceInfoTy {
@@ -749,8 +773,7 @@ private:
 /// A plugin-side context grouping a set of devices.
 struct PluginContextTy {
   PluginContextTy(GenericPluginTy &Plugin,
-                  llvm::ArrayRef<GenericDeviceTy *> Devices)
-      : Plugin(Plugin), Devices(Devices.begin(), Devices.end()) {}
+                  llvm::ArrayRef<GenericDeviceTy *> Devices);
 
   PluginContextTy(const PluginContextTy &) = delete;
   PluginContextTy &operator=(const PluginContextTy &) = delete;
@@ -835,6 +858,10 @@ private:
 
   /// The live allocations of this context.
   AllocationRegistryTy AllocsRegistry;
+
+  /// The identity of this context in the allocation traces of its plugin.
+  /// If allocation tracing is disabled, this is always null.
+  ContextTraceInfoTy *TraceInfo = nullptr;
 };
 
 /// Class implementing common functionalities of offload devices. Each plugin
@@ -956,16 +983,6 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// Deallocate data from the device or involving the device.
   Error dataDelete(void *TgtPtr, ol_alloc_type_t Kind,
                    GenericProfilerTy *ProfilerPtr = nullptr);
-
-  /// Record the allocation of \p Size bytes of \p Kind memory at \p DevicePtr
-  /// with the stack it was made from. Does nothing if allocation traces are not
-  /// tracked.
-  void recordAllocation(void *DevicePtr, int64_t Size, ol_alloc_type_t Kind);
-
-  /// Record the deallocation of \p Kind memory at \p DevicePtr, and report it
-  /// if the allocation it refers to was never made, is already deallocated, or
-  /// was of another kind. Does nothing if allocation traces are not tracked.
-  void recordDeallocation(void *DevicePtr, ol_alloc_type_t Kind);
 
   /// Pin or register host memory to optimize transfers and return the device
   /// accessible pointer that devices should use for memory transfers involving
@@ -1257,46 +1274,6 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// Reference to the underlying plugin that created this device.
   GenericPluginTy &Plugin;
 
-  /// Map to record when allocations have been performed, and when they have
-  /// been deallocated, both for error reporting purposes.
-  ProtectedObj<DenseMap<void *, AllocationTraceInfoTy *>> AllocationTraces;
-
-  /// Return the allocation trace info for a device pointer, that is the
-  /// allocation into which this device pointer points to (or pointed into).
-  AllocationTraceInfoTy *getAllocationTraceInfoForAddr(void *DevicePtr) {
-    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-    for (auto &It : *AllocationTraceMap) {
-      if (It.first <= DevicePtr &&
-          utils::advancePtr(It.first, It.second->Size) > DevicePtr)
-        return It.second;
-    }
-    return nullptr;
-  }
-
-  /// Return the allocation trace info for a device pointer, that is the
-  /// allocation into which this device pointer points to (or pointed into).
-  AllocationTraceInfoTy *
-  getClosestAllocationTraceInfoForAddr(void *DevicePtr, uintptr_t &Distance) {
-    Distance = 0;
-    if (auto *ATI = getAllocationTraceInfoForAddr(DevicePtr)) {
-      return ATI;
-    }
-
-    AllocationTraceInfoTy *ATI = nullptr;
-    uintptr_t DevicePtrI = uintptr_t(DevicePtr);
-    auto AllocationTraceMap = AllocationTraces.getExclusiveAccessor();
-    for (auto &It : *AllocationTraceMap) {
-      uintptr_t Begin = uintptr_t(It.second->DevicePtr);
-      uintptr_t End = Begin + It.second->Size - 1;
-      uintptr_t ItDistance = std::min(Begin - DevicePtrI, DevicePtrI - End);
-      if (ATI && ItDistance > Distance)
-        continue;
-      ATI = It.second;
-      Distance = ItDistance;
-    }
-    return ATI;
-  }
-
   /// Map to record kernel have been launchedl, for error reporting purposes.
   ProtectedObj<KernelTraceInfoRecordTy> KernelLaunchTraces;
 
@@ -1304,11 +1281,6 @@ struct GenericDeviceTy : public DeviceAllocatorTy {
   /// tracked.
   UInt32Envar OMPX_TrackNumKernelLaunches =
       UInt32Envar("OFFLOAD_TRACK_NUM_KERNEL_LAUNCH_TRACES", 0);
-
-  /// Environment variable to determine if stack traces for allocations and
-  /// deallocations are tracked.
-  BoolEnvar OMPX_TrackAllocationTraces =
-      BoolEnvar("OFFLOAD_TRACK_ALLOCATION_TRACES", false);
 
   /// Environment flag that forces every device operation to be synchronized,
   /// draining the queue after each operation. Debugging escape hatch.
@@ -1534,6 +1506,38 @@ struct GenericPluginTy {
   virtual Expected<std::unique_ptr<PluginContextTy>>
   createPluginContext(llvm::ArrayRef<GenericDeviceTy *> Devices) = 0;
 
+  /// Record the allocation of \p Size bytes of \p Kind memory at \p Ptr in
+  /// \p Context with the stack it was made from. Only valid when allocation
+  /// traces are tracked.
+  void recordAllocation(void *Ptr, int64_t Size, ol_alloc_type_t Kind,
+                        ContextTraceInfoTy &Context);
+
+  /// Record the deallocation of the memory at \p Ptr in \p Context, and report
+  /// it if the allocation it refers to was never made in \p Context, is
+  /// already deallocated, or is not of \p ExpectedKind when given. Only valid
+  /// when allocation traces are tracked.
+  void recordDeallocation(void *Ptr,
+                          std::optional<ol_alloc_type_t> ExpectedKind,
+                          ContextTraceInfoTy &Context);
+
+  /// Record that the context identified by \p Context is being destroyed. Its
+  /// allocation traces are kept. Only valid when allocation traces are
+  /// tracked.
+  void recordContextDestruction(ContextTraceInfoTy &Context);
+
+  /// Return the allocation trace of the allocation \p DevicePtr points into,
+  /// or of the one closest to it, among the allocations \p Device may access,
+  /// and set \p Distance to how far \p DevicePtr is from it. Returns null when
+  /// no allocation trace was recorded.
+  AllocationTraceInfoTy *
+  getClosestAllocationTraceInfoForAddr(GenericDeviceTy &Device, void *DevicePtr,
+                                       uintptr_t &Distance);
+
+  /// Environment variable to determine if stack traces for allocations and
+  /// deallocations are tracked.
+  BoolEnvar OMPX_TrackAllocationTraces =
+      BoolEnvar("OFFLOAD_TRACK_ALLOCATION_TRACES", false);
+
 protected:
   /// Indicate whether a device id is valid.
   bool isValidDeviceId(int32_t DeviceId) const {
@@ -1579,6 +1583,20 @@ private:
 
   /// The interface between the plugin and the GPU for host services.
   RPCServerTy *RPCServer;
+
+  /// Return the allocation trace of the allocation \p DevicePtr points (or
+  /// pointed) into, among the allocations \p Device may access, if any.
+  AllocationTraceInfoTy *getAllocationTraceInfoForAddr(GenericDeviceTy &Device,
+                                                       void *DevicePtr);
+
+  /// Map to record when allocations have been performed, and when they have
+  /// been deallocated, both for error reporting purposes. Allocations are
+  /// keyed by address and context, as contexts are isolated from each other.
+  /// The trace infos are deliberately leaked, so that error reports can refer
+  /// to them at any time.
+  ProtectedObj<DenseMap<std::pair<void *, ContextTraceInfoTy *>,
+                        AllocationTraceInfoTy *>>
+      AllocationTraces;
 };
 
 /// Auxiliary interface class for GenericDeviceResourceManagerTy. This class
