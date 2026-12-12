@@ -4382,11 +4382,14 @@ bool LLParser::parseValID(ValID &ID, PerFunctionState *PFS, Type *ExpectedTy) {
     // ValID ::= '<' ConstVector '>'         --> Vector.
     // ValID ::= '<' '{' ConstVector '}' '>' --> Packed Struct.
     Lex.Lex();
+
     bool isPackedStruct = EatIfPresent(lltok::lbrace);
 
     SmallVector<Constant*, 16> Elts;
     LocTy FirstEltLoc = Lex.getLoc();
-    if (parseGlobalValueVector(Elts) ||
+    // '<...>' Vector elements get extra checks, in this specific case we don't
+    // need to check Packed structs
+    if (parseGlobalValueVector(Elts, /*IsConstantVector=*/!isPackedStruct) ||
         (isPackedStruct &&
          parseToken(lltok::rbrace, "expected end of packed struct")) ||
         parseToken(lltok::greater, "expected end of constant"))
@@ -5029,7 +5032,10 @@ bool LLParser::parseOptionalComdat(StringRef GlobalName, Comdat *&C) {
 /// parseGlobalValueVector
 ///   ::= /*empty*/
 ///   ::= TypeAndValue (',' TypeAndValue)*
-bool LLParser::parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts) {
+/// \p Enable extra checks specifically for constant-vector type if it's a
+/// constant-vector
+bool LLParser::parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts,
+                                      bool IsConstantVector) {
   // Empty list.
   if (Lex.getKind() == lltok::rbrace ||
       Lex.getKind() == lltok::rsquare ||
@@ -5038,13 +5044,38 @@ bool LLParser::parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts) {
     return false;
 
   do {
-    // Let the caller deal with inrange.
     if (Lex.getKind() == lltok::kw_inrange)
       return false;
 
     Constant *C;
-    if (parseGlobalTypeAndValue(C))
-      return true;
+    if (IsConstantVector) {
+      switch (Lex.getKind()) {
+      case lltok::APSInt:
+      case lltok::APFloat:
+      case lltok::FloatLiteral:
+      case lltok::FloatHexLiteral:
+        return error(Lex.getLoc(),
+                     "constant vector elements must begin with a type");
+      default:
+        break;
+      }
+
+      Type *Ty = nullptr;
+      LocTy TyLoc = Lex.getLoc();
+      if (parseType(Ty))
+        return true;
+
+      if (Ty->isVectorTy())
+        return error(TyLoc,
+                     "unexpected vector type; constant vector elements should "
+                     "not repeat the type");
+
+      if (parseGlobalValue(Ty, C))
+        return true;
+    } else {
+      if (parseGlobalTypeAndValue(C))
+        return true;
+    }
     Elts.push_back(C);
   } while (EatIfPresent(lltok::comma));
 
