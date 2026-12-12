@@ -479,10 +479,9 @@ public:
     if (srcType->isRealFloatingType())
       return emitFloatToBoolConversion(src, loc);
 
-    if (llvm::isa<MemberPointerType>(srcType)) {
-      cgf.getCIRGenModule().errorNYI(loc, "member pointer to bool conversion");
-      return builder.getFalse(loc);
-    }
+    if (llvm::isa<MemberPointerType>(srcType))
+      return builder.createCast(loc, cir::CastKind::member_ptr_to_bool, src,
+                                builder.getBoolTy());
 
     if (srcType->isIntegerType())
       return emitIntToBoolConversion(src, loc);
