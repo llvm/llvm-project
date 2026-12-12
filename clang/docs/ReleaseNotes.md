@@ -1242,6 +1242,11 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   misparsed as function declarations in direct-initialization contexts under
   `-fms-extensions` or in HLSL mode.
 
+- Fixed a bug where a lambda in the `noexcept` specifier of an abbreviated
+  function template was not marked dependent when it captured a dependent
+  entity, which could crash the static analyzer when computing the closure's
+  layout. (#GH232874, #GH233102)
+
 - Fixed a crash on partial variable template specializations when part of which are
   imported from modules. (#GH244974)
 

@@ -1150,21 +1150,16 @@ void Sema::ActOnLambdaExpressionAfterIntroducer(LambdaIntroducer &Intro,
 
   // Determine if we're within a context where we know that the lambda will
   // be dependent, because there are template parameters in scope.
-  //
-  // FIXME: A lambda in the noexcept specifier of an abbreviated function
-  // template (e.g. `auto&&`) is not marked dependent when it captures
-  // a dependent entity. See:
-  // * clang/unittests/AST/LambdaDependencyTest.cpp
-  // * https://github.com/llvm/llvm-project/issues/232874
-  // * https://github.com/llvm/llvm-project/issues/233102
-  // A temporary guard in PaddingChecker::shouldSkipDecl skips fields of
-  // dependent type as a workaround; remove it together with this FIXME
-  // once the bug is fixed.
   CXXRecordDecl::LambdaDependencyKind LambdaDependencyKind =
       CXXRecordDecl::LDK_Unknown;
   if (CurScope->getTemplateParamParent() != nullptr) {
     LambdaDependencyKind = CXXRecordDecl::LDK_AlwaysDependent;
   } else if (Scope *ParentScope = CurScope->getParent()) {
+    // A lambda can appear in the declarator of a function template (e.g. in a
+    // requires expression or a noexcept specifier) before the enclosing
+    // function template has been created, so its DeclContext is the enclosing
+    // non-dependent context.
+    //
     // Given a lambda defined inside a requires expression,
     //
     // struct S {
@@ -1180,11 +1175,22 @@ void Sema::ActOnLambdaExpressionAfterIntroducer(LambdaIntroducer &Intro,
            LookupScope->getEntity()->isRequiresExprBody())
       LookupScope = LookupScope->getParent();
 
-    if (LookupScope != ParentScope &&
-        LookupScope->isFunctionDeclarationScope() &&
-        llvm::any_of(LookupScope->decls(), [](Decl *D) {
-          return isa<ParmVarDecl>(D) &&
-                 cast<ParmVarDecl>(D)->getType()->isTemplateTypeParmType();
+    if (LookupScope->isFunctionDeclarationScope() &&
+        llvm::any_of(LookupScope->decls(), [&](Decl *D) {
+          if (!isa<ParmVarDecl>(D))
+            return false;
+          QualType T = cast<ParmVarDecl>(D)->getType();
+          // Inside a requires-expression body the parameters have already been
+          // converted to template parameters; in other declarator positions
+          // (e.g. a noexcept specifier of an abbreviated function template)
+          // they are still dependent. A lambda scope is itself a function
+          // declaration scope, so skip it: a lambda inside a generic lambda's
+          // parameter default argument must not become dependent just because
+          // the parameter is.
+          return LookupScope != ParentScope
+                     ? T->isTemplateTypeParmType()
+                     : (!(LookupScope->getFlags() & Scope::LambdaScope) &&
+                        T->isDependentType());
         }))
       LambdaDependencyKind = CXXRecordDecl::LDK_AlwaysDependent;
   }
