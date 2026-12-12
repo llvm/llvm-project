@@ -20,8 +20,6 @@ define void @stack_args_1() "frame-pointer"="all" {
 ; WINDOWED-NEXT:    entry a1, 48
 ; WINDOWED-NEXT:    or a7, a1, a1
 ; WINDOWED-NEXT:    .cfi_def_cfa a7, 48
-; WINDOWED-NEXT:    addi a8, a1, -16
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    movi a8, 6
 ; WINDOWED-NEXT:    s32i a8, a1, 0
 ; WINDOWED-NEXT:    movi a10, 0
@@ -32,24 +30,20 @@ define void @stack_args_1() "frame-pointer"="all" {
 ; WINDOWED-NEXT:    movi a15, 5
 ; WINDOWED-NEXT:    l32r a8, .LCPI0_0
 ; WINDOWED-NEXT:    callx8 a8
-; WINDOWED-NEXT:    addi a8, a1, 16
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    retw
 ;
 ; CALL0-LABEL: stack_args_1:
 ; CALL0:         .cfi_startproc
 ; CALL0-NEXT:  # %bb.0:
-; CALL0-NEXT:    addi a8, a1, -16
+; CALL0-NEXT:    addi a8, a1, -32
 ; CALL0-NEXT:    or a1, a8, a8
-; CALL0-NEXT:    .cfi_def_cfa_offset 16
-; CALL0-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a15, a1, 8 # 4-byte Folded Spill
+; CALL0-NEXT:    .cfi_def_cfa_offset 32
+; CALL0-NEXT:    s32i a0, a1, 28 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a15, a1, 24 # 4-byte Folded Spill
 ; CALL0-NEXT:    .cfi_offset a0, -4
 ; CALL0-NEXT:    .cfi_offset a15, -8
 ; CALL0-NEXT:    or a15, a1, a1
 ; CALL0-NEXT:    .cfi_def_cfa_register a15
-; CALL0-NEXT:    addi a8, a1, -16
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    movi a8, 6
 ; CALL0-NEXT:    s32i a8, a1, 0
 ; CALL0-NEXT:    movi a2, 0
@@ -60,12 +54,10 @@ define void @stack_args_1() "frame-pointer"="all" {
 ; CALL0-NEXT:    movi a7, 5
 ; CALL0-NEXT:    l32r a8, .LCPI0_0
 ; CALL0-NEXT:    callx0 a8
-; CALL0-NEXT:    addi a8, a1, 16
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    or a1, a15, a15
-; CALL0-NEXT:    l32i a15, a1, 8 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
-; CALL0-NEXT:    addi a8, a1, 16
+; CALL0-NEXT:    l32i a15, a1, 24 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a0, a1, 28 # 4-byte Folded Reload
+; CALL0-NEXT:    addi a8, a1, 32
 ; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    ret
   call void @callee7(i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6)
@@ -79,8 +71,6 @@ define void @stack_args_3() "frame-pointer"="all" {
 ; WINDOWED-NEXT:    entry a1, 48
 ; WINDOWED-NEXT:    or a7, a1, a1
 ; WINDOWED-NEXT:    .cfi_def_cfa a7, 48
-; WINDOWED-NEXT:    addi a8, a1, -16
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    movi a8, 8
 ; WINDOWED-NEXT:    s32i a8, a1, 8
 ; WINDOWED-NEXT:    movi a8, 7
@@ -95,24 +85,20 @@ define void @stack_args_3() "frame-pointer"="all" {
 ; WINDOWED-NEXT:    movi a15, 5
 ; WINDOWED-NEXT:    l32r a8, .LCPI1_0
 ; WINDOWED-NEXT:    callx8 a8
-; WINDOWED-NEXT:    addi a8, a1, 16
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    retw
 ;
 ; CALL0-LABEL: stack_args_3:
 ; CALL0:         .cfi_startproc
 ; CALL0-NEXT:  # %bb.0:
-; CALL0-NEXT:    addi a8, a1, -16
+; CALL0-NEXT:    addi a8, a1, -32
 ; CALL0-NEXT:    or a1, a8, a8
-; CALL0-NEXT:    .cfi_def_cfa_offset 16
-; CALL0-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a15, a1, 8 # 4-byte Folded Spill
+; CALL0-NEXT:    .cfi_def_cfa_offset 32
+; CALL0-NEXT:    s32i a0, a1, 28 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a15, a1, 24 # 4-byte Folded Spill
 ; CALL0-NEXT:    .cfi_offset a0, -4
 ; CALL0-NEXT:    .cfi_offset a15, -8
 ; CALL0-NEXT:    or a15, a1, a1
 ; CALL0-NEXT:    .cfi_def_cfa_register a15
-; CALL0-NEXT:    addi a8, a1, -16
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    movi a8, 8
 ; CALL0-NEXT:    s32i a8, a1, 8
 ; CALL0-NEXT:    movi a8, 7
@@ -127,12 +113,10 @@ define void @stack_args_3() "frame-pointer"="all" {
 ; CALL0-NEXT:    movi a7, 5
 ; CALL0-NEXT:    l32r a8, .LCPI1_0
 ; CALL0-NEXT:    callx0 a8
-; CALL0-NEXT:    addi a8, a1, 16
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    or a1, a15, a15
-; CALL0-NEXT:    l32i a15, a1, 8 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
-; CALL0-NEXT:    addi a8, a1, 16
+; CALL0-NEXT:    l32i a15, a1, 24 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a0, a1, 28 # 4-byte Folded Reload
+; CALL0-NEXT:    addi a8, a1, 32
 ; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    ret
   call void @callee9(i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8)
@@ -146,8 +130,6 @@ define void @stack_args_4() "frame-pointer"="all" {
 ; WINDOWED-NEXT:    entry a1, 48
 ; WINDOWED-NEXT:    or a7, a1, a1
 ; WINDOWED-NEXT:    .cfi_def_cfa a7, 48
-; WINDOWED-NEXT:    addi a8, a1, -16
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    movi a8, 9
 ; WINDOWED-NEXT:    s32i a8, a1, 12
 ; WINDOWED-NEXT:    movi a8, 8
@@ -164,24 +146,20 @@ define void @stack_args_4() "frame-pointer"="all" {
 ; WINDOWED-NEXT:    movi a15, 5
 ; WINDOWED-NEXT:    l32r a8, .LCPI2_0
 ; WINDOWED-NEXT:    callx8 a8
-; WINDOWED-NEXT:    addi a8, a1, 16
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    retw
 ;
 ; CALL0-LABEL: stack_args_4:
 ; CALL0:         .cfi_startproc
 ; CALL0-NEXT:  # %bb.0:
-; CALL0-NEXT:    addi a8, a1, -16
+; CALL0-NEXT:    addi a8, a1, -32
 ; CALL0-NEXT:    or a1, a8, a8
-; CALL0-NEXT:    .cfi_def_cfa_offset 16
-; CALL0-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a15, a1, 8 # 4-byte Folded Spill
+; CALL0-NEXT:    .cfi_def_cfa_offset 32
+; CALL0-NEXT:    s32i a0, a1, 28 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a15, a1, 24 # 4-byte Folded Spill
 ; CALL0-NEXT:    .cfi_offset a0, -4
 ; CALL0-NEXT:    .cfi_offset a15, -8
 ; CALL0-NEXT:    or a15, a1, a1
 ; CALL0-NEXT:    .cfi_def_cfa_register a15
-; CALL0-NEXT:    addi a8, a1, -16
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    movi a8, 9
 ; CALL0-NEXT:    s32i a8, a1, 12
 ; CALL0-NEXT:    movi a8, 8
@@ -198,12 +176,10 @@ define void @stack_args_4() "frame-pointer"="all" {
 ; CALL0-NEXT:    movi a7, 5
 ; CALL0-NEXT:    l32r a8, .LCPI2_0
 ; CALL0-NEXT:    callx0 a8
-; CALL0-NEXT:    addi a8, a1, 16
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    or a1, a15, a15
-; CALL0-NEXT:    l32i a15, a1, 8 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
-; CALL0-NEXT:    addi a8, a1, 16
+; CALL0-NEXT:    l32i a15, a1, 24 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a0, a1, 28 # 4-byte Folded Reload
+; CALL0-NEXT:    addi a8, a1, 32
 ; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    ret
   call void @callee10(i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9)
@@ -214,11 +190,9 @@ define void @stack_args_5() "frame-pointer"="all" {
 ; WINDOWED-LABEL: stack_args_5:
 ; WINDOWED:         .cfi_startproc
 ; WINDOWED-NEXT:  # %bb.0:
-; WINDOWED-NEXT:    entry a1, 48
+; WINDOWED-NEXT:    entry a1, 64
 ; WINDOWED-NEXT:    or a7, a1, a1
-; WINDOWED-NEXT:    .cfi_def_cfa a7, 48
-; WINDOWED-NEXT:    addi a8, a1, -32
-; WINDOWED-NEXT:    movsp a1, a8
+; WINDOWED-NEXT:    .cfi_def_cfa a7, 64
 ; WINDOWED-NEXT:    movi a8, 10
 ; WINDOWED-NEXT:    s32i a8, a1, 16
 ; WINDOWED-NEXT:    movi a8, 9
@@ -237,24 +211,20 @@ define void @stack_args_5() "frame-pointer"="all" {
 ; WINDOWED-NEXT:    movi a15, 5
 ; WINDOWED-NEXT:    l32r a8, .LCPI3_0
 ; WINDOWED-NEXT:    callx8 a8
-; WINDOWED-NEXT:    addi a8, a1, 32
-; WINDOWED-NEXT:    movsp a1, a8
 ; WINDOWED-NEXT:    retw
 ;
 ; CALL0-LABEL: stack_args_5:
 ; CALL0:         .cfi_startproc
 ; CALL0-NEXT:  # %bb.0:
-; CALL0-NEXT:    addi a8, a1, -16
+; CALL0-NEXT:    addi a8, a1, -48
 ; CALL0-NEXT:    or a1, a8, a8
-; CALL0-NEXT:    .cfi_def_cfa_offset 16
-; CALL0-NEXT:    s32i a0, a1, 12 # 4-byte Folded Spill
-; CALL0-NEXT:    s32i a15, a1, 8 # 4-byte Folded Spill
+; CALL0-NEXT:    .cfi_def_cfa_offset 48
+; CALL0-NEXT:    s32i a0, a1, 44 # 4-byte Folded Spill
+; CALL0-NEXT:    s32i a15, a1, 40 # 4-byte Folded Spill
 ; CALL0-NEXT:    .cfi_offset a0, -4
 ; CALL0-NEXT:    .cfi_offset a15, -8
 ; CALL0-NEXT:    or a15, a1, a1
 ; CALL0-NEXT:    .cfi_def_cfa_register a15
-; CALL0-NEXT:    addi a8, a1, -32
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    movi a8, 10
 ; CALL0-NEXT:    s32i a8, a1, 16
 ; CALL0-NEXT:    movi a8, 9
@@ -273,12 +243,10 @@ define void @stack_args_5() "frame-pointer"="all" {
 ; CALL0-NEXT:    movi a7, 5
 ; CALL0-NEXT:    l32r a8, .LCPI3_0
 ; CALL0-NEXT:    callx0 a8
-; CALL0-NEXT:    addi a8, a1, 32
-; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    or a1, a15, a15
-; CALL0-NEXT:    l32i a15, a1, 8 # 4-byte Folded Reload
-; CALL0-NEXT:    l32i a0, a1, 12 # 4-byte Folded Reload
-; CALL0-NEXT:    addi a8, a1, 16
+; CALL0-NEXT:    l32i a15, a1, 40 # 4-byte Folded Reload
+; CALL0-NEXT:    l32i a0, a1, 44 # 4-byte Folded Reload
+; CALL0-NEXT:    addi a8, a1, 48
 ; CALL0-NEXT:    or a1, a8, a8
 ; CALL0-NEXT:    ret
   call void @callee11(i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7, i32 8, i32 9, i32 10)
