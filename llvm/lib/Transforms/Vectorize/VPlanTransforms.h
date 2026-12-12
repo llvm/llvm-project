@@ -516,6 +516,15 @@ struct VPlanTransforms {
       bool RequiresScalarEpilogue, VPValue *Step,
       std::optional<uint64_t> MaxRuntimeStep = std::nullopt);
 
+  /// Freeze the trip count of \p Plan in the entry block and replace all its
+  /// users with the frozen value, unless the trip count is known to be neither
+  /// undef nor poison. This is needed for loops with uncountable early exits,
+  /// where the trip count is derived from the countable exit only. It may be
+  /// poison if the original loop always leaves via an uncountable exit before
+  /// evaluating the countable exit condition; branching on such a trip count
+  /// (e.g. in the minimum iteration check) would introduce UB.
+  static void freezeTripCount(VPlan &Plan);
+
   /// Add explicit Unpack recipes to extract scalars from vectors as needed.
   static void materializeUnpacks(VPlan &Plan);
 

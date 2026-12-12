@@ -26,6 +26,7 @@
 #include "llvm/Analysis/IVDescriptors.h"
 #include "llvm/Analysis/LoopAccessAnalysis.h"
 #include "llvm/Analysis/ScalarEvolutionPatternMatch.h"
+#include "llvm/Analysis/ValueTracking.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/MDBuilder.h"
 #include "llvm/IR/Metadata.h"
@@ -944,6 +945,29 @@ void VPlanTransforms::materializeVectorTripCount(
   VPValue *Res =
       Builder.createSub(TC, R, DebugLoc::getCompilerGenerated(), "n.vec");
   VectorTC.replaceAllUsesWith(Res);
+}
+
+void VPlanTransforms::freezeTripCount(VPlan &Plan) {
+  VPValue *TC = Plan.getTripCount();
+  if (TC->user_empty())
+    return;
+  if (isa<VPIRValue>(TC) &&
+      isGuaranteedNotToBeUndefOrPoison(TC->getLiveInIRValue()))
+    return;
+
+  // Insert the freeze after the trip count's definition, or after the wrapped
+  // IR instructions of the entry block if the trip count is a live-in.
+  VPBasicBlock *Entry = Plan.getEntry();
+  VPBasicBlock::iterator InsertPt = Entry->getFirstNonPhi();
+  if (VPRecipeBase *TCDef = TC->getDefiningRecipe()) {
+    assert(TCDef->getParent() == Entry &&
+           "trip count must be defined in the entry block");
+    InsertPt = std::next(TCDef->getIterator());
+  }
+  while (InsertPt != Entry->end() && isa<VPIRInstruction>(*InsertPt))
+    ++InsertPt;
+  VPInstruction *Freeze = VPBuilder(InsertPt).createFreeze(TC);
+  TC->replaceUsesWithIf(Freeze, [Freeze](VPUser *U) { return U != Freeze; });
 }
 
 void VPlanTransforms::materializeFactors(VPlan &Plan, VPBasicBlock *VectorPH,
