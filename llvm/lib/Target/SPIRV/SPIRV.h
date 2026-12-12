@@ -181,14 +181,6 @@ public:
 
 FunctionPass *createSPIRVPostLegalizerLegacyPass();
 
-/// Rewrites MIR into the form SPIRVModuleAnalysis expects.
-class SPIRVPrepareModuleAnalysisPass
-    : public RequiredPassInfoMixin<SPIRVPrepareModuleAnalysisPass> {
-public:
-  PreservedAnalyses run(MachineFunction &MF,
-                        MachineFunctionAnalysisManager &MFAM);
-};
-
 FunctionPass *createSPIRVPrepareModuleAnalysisLegacyPass();
 
 class SPIRVEmitIntrinsicsPass

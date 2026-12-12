@@ -3205,7 +3205,8 @@ static bool isFastMathModeAvailable(const SPIRVSubtarget &ST) {
 
 static bool handleMIFlagDecoration(
     MachineInstr &I, const SPIRVSubtarget &ST, const SPIRVInstrInfo &TII,
-    SPIRV::RequirementHandler &Reqs, const SPIRVGlobalRegistry *GR,
+    const SPIRV::PrepareModuleAnalysisCache &Cache,
+    const SPIRVGlobalRegistry *GR,
     SPIRV::FPFastMathDefaultInfoVector &FPFastMathDefaultInfoVec) {
   bool Changed = false;
   // Insert after I so that the decorated register is defined before its use.
@@ -3224,17 +3225,9 @@ static bool handleMIFlagDecoration(
   // PoisonFreezeKHR, which declares ArithmeticPoisonKHR on every entry point.
   if (TII.canUseIntegerWrapDecoration(I) &&
       ST.canUseExtension(SPIRV::Extension::SPV_KHR_poison_freeze)) {
-    if (I.getFlag(MachineInstr::MIFlag::NoSWrap) &&
-        getSymbolicOperandRequirements(
-            SPIRV::OperandCategory::DecorationOperand,
-            SPIRV::Decoration::NoSignedWrap, ST, Reqs)
-            .IsSatisfiable)
+    if (I.getFlag(MachineInstr::MIFlag::NoSWrap) && Cache.CanUseNoSignedWrap)
       Decorate(SPIRV::Decoration::NoSignedWrap, {});
-    if (I.getFlag(MachineInstr::MIFlag::NoUWrap) &&
-        getSymbolicOperandRequirements(
-            SPIRV::OperandCategory::DecorationOperand,
-            SPIRV::Decoration::NoUnsignedWrap, ST, Reqs)
-            .IsSatisfiable)
+    if (I.getFlag(MachineInstr::MIFlag::NoUWrap) && Cache.CanUseNoUnsignedWrap)
       Decorate(SPIRV::Decoration::NoUnsignedWrap, {});
   }
   // In Kernel environments, FPFastMathMode on OpExtInst is valid per core
@@ -3338,7 +3331,7 @@ static SPIRV::FPFastMathDefaultInfo &getFPFastMathDefaultInfo(
 static void collectFPFastMathDefaults(
     const Module &M,
     SPIRV::FPFastMathDefaultInfoMapTy &FPFastMathDefaultInfoMap,
-    const SPIRVSubtarget &ST, const Function *OnlyF = nullptr) {
+    const SPIRVSubtarget &ST) {
   if (!ST.canUseExtension(SPIRV::Extension::SPV_KHR_float_controls2))
     return;
 
@@ -3357,8 +3350,6 @@ static void collectFPFastMathDefaults(
     assert(MDN->getNumOperands() >= 2 && "Expected at least 2 operands");
     const Function *F = cast<Function>(
         cast<ConstantAsMetadata>(MDN->getOperand(0))->getValue());
-    if (OnlyF && F != OnlyF)
-      continue;
     const auto EM =
         cast<ConstantInt>(
             cast<ConstantAsMetadata>(MDN->getOperand(1))->getValue())
@@ -3480,31 +3471,52 @@ SPIRVModuleAnalysis::run(Module &M, ModuleAnalysisManager &MAM) {
   return MAI;
 }
 
-static bool prepareModuleAnalysis(MachineFunction &MF) {
+static bool prepareModuleAnalysis(MachineFunction &MF,
+                                  SPIRV::PrepareModuleAnalysisCache &Cache) {
   const auto &ST = MF.getSubtarget<SPIRVSubtarget>();
   SPIRVGlobalRegistry *GR = ST.getSPIRVGlobalRegistry();
   const SPIRVInstrInfo &TII = *ST.getInstrInfo();
-  SPIRV::RequirementHandler Reqs;
-  Reqs.initAvailableCapabilities(ST);
-  SPIRV::FPFastMathDefaultInfoMapTy FPFastMathDefaultInfoMap;
   const Function &F = MF.getFunction();
-  collectFPFastMathDefaults(*F.getParent(), FPFastMathDefaultInfoMap, ST, &F);
+  const Module &M = *F.getParent();
+  if (Cache.CachedModule != &M) {
+    SPIRV::RequirementHandler Reqs;
+    Reqs.initAvailableCapabilities(ST);
+    auto IsSatisfiable = [&](SPIRV::Decoration::Decoration Dec) {
+      return getSymbolicOperandRequirements(
+                 SPIRV::OperandCategory::DecorationOperand, Dec, ST, Reqs)
+          .IsSatisfiable;
+    };
+    Cache.CachedModule = &M;
+    Cache.CanUseNoSignedWrap = IsSatisfiable(SPIRV::Decoration::NoSignedWrap);
+    Cache.CanUseNoUnsignedWrap =
+        IsSatisfiable(SPIRV::Decoration::NoUnsignedWrap);
+    Cache.FPFastMathDefaultInfoMap.clear();
+    collectFPFastMathDefaults(M, Cache.FPFastMathDefaultInfoMap, ST);
+  }
+  SPIRV::FPFastMathDefaultInfoVector FPFastMathDefaultInfoVec =
+      Cache.FPFastMathDefaultInfoMap.lookup(&F);
   // Add decorations related to MI flags.
   bool Changed = false;
   for (auto &MBB : MF)
     for (auto &MI : make_early_inc_range(MBB))
-      Changed |= handleMIFlagDecoration(MI, ST, TII, Reqs, GR,
-                                        FPFastMathDefaultInfoMap[&F]);
+      Changed |= handleMIFlagDecoration(MI, ST, TII, Cache, GR,
+                                        FPFastMathDefaultInfoVec);
   return Changed;
 }
 
 namespace {
 class SPIRVPrepareModuleAnalysisLegacy : public MachineFunctionPass {
+  SPIRV::PrepareModuleAnalysisCache Cache;
+
 public:
   static char ID;
   SPIRVPrepareModuleAnalysisLegacy() : MachineFunctionPass(ID) {}
   bool runOnMachineFunction(MachineFunction &MF) override {
-    return prepareModuleAnalysis(MF);
+    return prepareModuleAnalysis(MF, Cache);
+  }
+  bool doFinalization(Module &) override {
+    Cache = {};
+    return false;
   }
 };
 } // namespace
@@ -3522,6 +3534,7 @@ FunctionPass *llvm::createSPIRVPrepareModuleAnalysisLegacyPass() {
 PreservedAnalyses
 SPIRVPrepareModuleAnalysisPass::run(MachineFunction &MF,
                                     MachineFunctionAnalysisManager &MFAM) {
-  return prepareModuleAnalysis(MF) ? getMachineFunctionPassPreservedAnalyses()
-                                   : PreservedAnalyses::all();
+  return prepareModuleAnalysis(MF, Cache)
+             ? getMachineFunctionPassPreservedAnalyses()
+             : PreservedAnalyses::all();
 }
