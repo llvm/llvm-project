@@ -72,7 +72,6 @@ const double CAX = ca.cpow(1.0, 1);
 const __device__ double CAY = ca.cpow(2.0, 2);
 
 namespace ns1 {
-  // host-note@+3 {{'value_func' declared here}}
   // expected-note@+2 9{{'value_func' declared here}}
   // expected-note@+1 {{candidate function not viable: call to __device__ function from __host__ function}}
 __device__ constexpr inline int value_func() {
@@ -89,11 +88,10 @@ namespace ns2 {
   constexpr static unsigned var0 = value_func();
   // expected-error@-1 {{no matching function for call to 'value_func'}}
 
-  // diagnosed via SemaCUDA::checkAllowedInitializer
+  // Constant-evaluated constexpr initializers do not emit a runtime global
+  // initializer and are allowed on both host and device.
   constexpr static unsigned var1 = ns1::value_func();
-  // host-error@-1 {{reference to __device__ function 'value_func' in global initializer}}
 
-  // FIXME: Inconsistency with var1 - non constexpr cases are diagnosed for both host and device.
   static int var2 = 1 + ns1::value_func();
   // expected-error@-1 {{reference to __device__ function 'value_func' in global initializer}}
   static int var3 {ns1::value_func()};
@@ -135,4 +133,38 @@ namespace ns2 {
   unsigned twotimes1 = ns1::value_func() + ns1::value_func();
   // expected-error@-1 {{reference to __device__ function 'value_func' in global initializer}}
 
+}
+
+namespace device_static_constexpr {
+struct Policy {
+  int x;
+};
+
+__device__ constexpr Policy get_policy() { return Policy{42}; }
+__device__ int non_constexpr_device_fn() { return 1; }
+
+__global__ void k(int *out) {
+  static constexpr Policy p = get_policy();
+  *out = p.x;
+}
+
+__device__ int d_fn() {
+  static constexpr Policy p = get_policy();
+  return p.x;
+}
+
+__device__ void d_dynamic_static_local() {
+  static int dyn = non_constexpr_device_fn();
+  // expected-error@-1 {{dynamic initialization is not supported for __device__, __constant__, __shared__, and __managed__ variables}}
+  (void)dyn;
+}
+
+struct Collective {
+  __device__ static constexpr int get_load_pipe_increment(int) { return 4; }
+};
+
+struct Kernel {
+  static constexpr int NumEpilogueSubTiles =
+      Collective::get_load_pipe_increment(1);
+};
 }
