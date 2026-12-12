@@ -1375,9 +1375,11 @@ void MachineMemOperand::print(raw_ostream &OS, ModuleSlotTracker &MST,
        << "unknown-address";
   }
   MachineOperand::printOperandOffset(OS, getOffset());
+  // The parser takes the alignment from the size if we don't print it, and
+  // uses 1 for a zero-size access.
   if (!getSize().hasValue() ||
-      (!getSize().isZero() &&
-       getAlign() != getSize().getValue().getKnownMinValue()))
+      getAlign() !=
+          std::max<uint64_t>(getSize().getValue().getKnownMinValue(), 1))
     OS << ", align " << getAlign().value();
   if (getAlign() != getBaseAlign())
     OS << ", basealign " << getBaseAlign().value();
