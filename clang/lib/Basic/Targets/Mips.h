@@ -336,10 +336,6 @@ public:
         IsMips16 = true;
       else if (Feature == "+micromips")
         IsMicromips = true;
-      else if (Feature == "+mips32r6" || Feature == "+mips64r6")
-        HasUnalignedAccess = true;
-      // We cannot be sure that the order of strict-align vs mips32r6.
-      // Thus we need an extra variable here.
       else if (Feature == "+strict-align")
         StrictAlign = true;
       else if (Feature == "+dsp")
@@ -385,8 +381,7 @@ public:
     if (FPMode == FPXX && !OddSpregGiven)
       NoOddSpreg = true;
 
-    if (StrictAlign)
-      HasUnalignedAccess = false;
+    HasUnalignedAccess = ISARev >= 6 && !StrictAlign;
 
     if (HasMSA && !FpGiven) {
       FPMode = FP64;
