@@ -791,6 +791,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI8) {
     KnownBits Result = KnownBits::sdiv(Num, Denom);
 
     KnownBits Answer(8);
+    Answer.Zero = APInt(8, 0b00101001);
     Answer.One.setHighBits(1);
 
     EXPECT_EQ(Result, Answer);
@@ -805,6 +806,7 @@ TEST(KnownBitsTest, NonZeroDenomSDivI8) {
     KnownBits Result = KnownBits::sdiv(Num, Denom);
 
     KnownBits Answer(8);
+    Answer.Zero = APInt(8, 0b00011000);
     Answer.One.setHighBits(1);
 
     EXPECT_EQ(Result, Answer);
