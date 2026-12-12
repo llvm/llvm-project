@@ -1108,6 +1108,8 @@ SITargetLowering::SITargetLowering(const TargetMachine &TM,
   if (Subtarget->hasBF16ConversionInsts()) {
     setOperationAction({ISD::FP_ROUND, ISD::STRICT_FP_ROUND},
                        {MVT::bf16, MVT::v2bf16}, Custom);
+    setOperationAction(ISD::FP_ROUND, {MVT::v4bf16, MVT::v8bf16, MVT::v16bf16},
+                       Custom);
     setOperationAction(ISD::BUILD_VECTOR, MVT::v2bf16, Legal);
   }
 
@@ -8916,6 +8918,9 @@ SDValue SITargetLowering::lowerFP_ROUND(SDValue Op, SelectionDAG &DAG) const {
       return SDValue();
     return SrcVT == MVT::v2f32 ? Op : splitFP_ROUNDVectorOp(Op, DAG);
   }
+
+  if (DstVT.isVectorOf(MVT::bf16) && DstVT.getVectorNumElements() > 2)
+    return splitFP_ROUNDVectorOp(Op, DAG);
 
   if (SrcVT.getScalarType() != MVT::f64)
     return Op;
