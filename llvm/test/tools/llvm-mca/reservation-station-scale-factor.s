@@ -143,7 +143,8 @@ add x2, x0, x1
 # BUFFER-ZERO-NEXT: [ 8]  - 0x00000000000040 - A53UnitFPRestricted (BufferSize=0)
 # BUFFER-ZERO-NEXT: [ 9]  - 0x00000000000080 - A53UnitLdSt (BufferSize=0)
 # BUFFER-ZERO-NEXT: [10]  - 0x00000000000100 - A53UnitMAC (BufferSize=0)
-# BUFFER-ZERO-NEXT: [ 6]  - 0x00000000000218 - A53UnitFPALU (BufferSize=1)
+# BUFFER-ZERO-NEXT: [11]  - 0x00000000000200 - A53UnitShV (BufferSize=0)
+# BUFFER-ZERO-NEXT: [ 6]  - 0x00000000000418 - A53UnitFPALU (BufferSize=1)
 # BUFFER-ZERO:      [0] Code Region - foo
 
 # BUFFER-ONE-COUNT-1: Processor resources:

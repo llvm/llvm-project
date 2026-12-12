@@ -95,8 +95,16 @@ def A53WriteISReg : SchedWriteVariant<[
   SchedVar<NoSchedPred, [WriteI]>]>;
 def : SchedAlias<WriteISReg, A53WriteISReg>;
 def : WriteRes<WriteIEReg, [A53UnitALU]> { let Latency = 3; }
-def : WriteRes<WriteIS, [A53UnitALU]> { let Latency = 2; }
+// Bitfield moves and shifts by an immediate (UBFM/SBFM/BFM), EXTR and the
+// bit reversals produce their result like the other ALU operations, but read
+// their sources one cycle earlier, like a shifted operand (see the InstRWs
+// that give them A53ReadShifted).
+def : WriteRes<WriteIS, [A53UnitALU]> { let Latency = 3; }
 def : WriteRes<WriteExtr, [A53UnitALU]> { let Latency = 3; }
+// Shifts by a register (LSLV/LSRV/ASRV/RORV) take one cycle, but only one of
+// them issues per cycle.
+def A53UnitShV : ProcResource<1> { let BufferSize = 0; }
+def A53WriteIShV : SchedWriteRes<[A53UnitALU, A53UnitShV]> { let Latency = 3; }
 
 // MAC
 def : WriteRes<WriteIM32, [A53UnitMAC]> { let Latency = 4; }
@@ -585,17 +593,17 @@ def A53ReadFPMA
                         -2, -2, -2, -2, -2, -2, -2, -2]>;
 
 // A load result reaches FMOV in one cycle, INS and DUP in three.
-defvar A53R2FWrites = [WriteIS, WriteLD, WriteLDIdx, A53WriteLDN,
-                       A53WriteLDHiX, A53WriteLDHiW, WriteImm, WriteI,
-                       WriteAdr, A53WriteAdr2, A53WriteAdr3, A53WriteAdr4,
+defvar A53R2FWrites = [WriteLD, WriteLDIdx, A53WriteLDN, A53WriteLDHiX,
+                       A53WriteLDHiW, WriteImm, WriteI, WriteAdr,
+                       A53WriteAdr2, A53WriteAdr3, A53WriteAdr4,
                        A53WriteAdr5, A53WriteAdr6, A53WriteAdr7,
                        A53WriteAdr8, A53WriteAdr9, A53WriteAdr10,
                        A53WriteAdr11, A53WriteISRegSh, WriteIEReg, WriteID32,
                        WriteID64, WriteIM32, WriteIM64, A53WriteF2R,
-                       A53WriteIMulX, A53WriteIMulH];
-def A53ReadR2F  : SchedReadAdvance<3, A53R2FWrites, [0, -1, -1, -1, -1, -1]>;
-// The nominal latency of WriteIS is already its latency to INS and DUP.
-def A53ReadIns  : SchedReadAdvance<1, A53R2FWrites, [-1, -1, -1, -1, -1, -1]>;
+                       WriteExtr, A53WriteIShV, A53WriteIMulX, A53WriteIMulH,
+                       WriteIS];
+def A53ReadR2F  : SchedReadAdvance<3, A53R2FWrites, [-1, -1, -1, -1, -1]>;
+def A53ReadIns  : SchedReadAdvance<1, A53R2FWrites, [-1, -1, -1, -1, -1]>;
 
 //===----------------------------------------------------------------------===//
 // Subtarget-specific SchedRead types.
@@ -613,9 +621,10 @@ def A53ReadAdr : SchedReadAdvance<1, [WriteImm, WriteI, WriteAdr, A53WriteF2R,
                                       A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                       A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
                                       A53WriteAdr10, A53WriteAdr11, A53WriteAdrPreP,
+                                      WriteIS, WriteExtr, A53WriteIShV,
                                       A53WriteISRegSh, WriteIEReg, A53WriteLDN,
                                       A53WriteLDHiW],
-                                     [0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, -2, -2]>;
+                                     [0, 0, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1, 0, -1, -1, -2, -2]>;
 def : SchedAlias<ReadAdrBase, A53ReadAdr>;
 
 // Stored data is read late: no integer result delays the store that writes it
@@ -626,7 +635,8 @@ defvar A53IntWrites = [WriteImm, WriteI, WriteAdr, A53WriteISRegSh, WriteIEReg,
                        A53WriteAdr10, A53WriteAdr11, A53WriteLDHiX,
                        WriteIS, WriteExtr, WriteLD, WriteLDIdx, WriteLDHi, A53WriteLDHiW,
                        A53WriteLDN, WriteIM32, WriteIM64, A53WriteIMulX,
-                       A53WriteIMulH, WriteID32, WriteID64, A53WriteF2R];
+                       A53WriteIMulH, WriteID32, WriteID64, A53WriteF2R,
+                       A53WriteIShV];
 def A53ReadSTData : SchedReadAdvance<3, A53IntWrites>;
 def : SchedAlias<ReadST, A53ReadSTData>;
 
@@ -642,6 +652,7 @@ def : ReadAdvance<ReadI, 2, [WriteImm,WriteI,WriteAdr,
                              A53WriteISRegSh, WriteIEReg,WriteIS,
                              WriteID32,WriteID64,
                              WriteIM32,WriteIM64,A53WriteF2R,
+                             WriteExtr, A53WriteIShV,
                              A53WriteIMulX, A53WriteIMulH]>;
 def A53ReadShifted : SchedReadAdvance<1, [WriteImm,WriteI,WriteAdr,
                                           A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
@@ -650,10 +661,11 @@ def A53ReadShifted : SchedReadAdvance<1, [WriteImm,WriteI,WriteAdr,
                                           A53WriteISRegSh, WriteIEReg,WriteIS,
                                           WriteID32,WriteID64,
                                           WriteIM32,WriteIM64,A53WriteF2R,
+                                          WriteExtr, A53WriteIShV,
                                           A53WriteIMulX, A53WriteIMulH,
                                           WriteLD, WriteLDIdx, A53WriteLDN,
                                           A53WriteLDHiW],
-                                         [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,-1,-1,-1]>;
+                                         [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,-1,-1,-1]>;
 def A53ReadNotShifted : SchedReadAdvance<2, [WriteImm,WriteI,WriteAdr,
                                              A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
                                              A53WriteAdr6, A53WriteAdr7, A53WriteAdr8, A53WriteAdr9,
@@ -661,6 +673,7 @@ def A53ReadNotShifted : SchedReadAdvance<2, [WriteImm,WriteI,WriteAdr,
                                              A53WriteISRegSh, WriteIEReg,WriteIS,
                                              WriteID32,WriteID64,
                                              WriteIM32,WriteIM64,A53WriteF2R,
+                                             WriteExtr, A53WriteIShV,
                                              A53WriteIMulX, A53WriteIMulH]>;
 def A53ReadISReg : SchedReadVariant<[
 	SchedVar<RegShiftedPred, [A53ReadShifted]>,
@@ -681,6 +694,7 @@ def : ReadAdvance<ReadIM, 1, [WriteImm,WriteI,WriteAdr,
                               A53WriteISRegSh, WriteIEReg,WriteIS,
                               WriteID32,WriteID64,
                               WriteIM32,WriteIM64,A53WriteF2R,
+                              WriteExtr, A53WriteIShV,
                               A53WriteIMulX, A53WriteIMulH]>;
 def : ReadAdvance<ReadIMA, 2, [WriteImm,WriteI,WriteAdr,
                                A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
@@ -689,6 +703,7 @@ def : ReadAdvance<ReadIMA, 2, [WriteImm,WriteI,WriteAdr,
                                A53WriteISRegSh, WriteIEReg,WriteIS,
                                WriteID32,WriteID64,
                                WriteIM32,WriteIM64,A53WriteF2R,
+                               WriteExtr, A53WriteIShV,
                               A53WriteIMulX, A53WriteIMulH]>;
 
 // Div
@@ -699,6 +714,7 @@ def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,WriteAdr,
                               A53WriteISRegSh, WriteIEReg,WriteIS,
                               WriteID32,WriteID64,
                               WriteIM32,WriteIM64,A53WriteF2R,
+                              WriteExtr, A53WriteIShV,
                               A53WriteIMulX, A53WriteIMulH]>;
 
 //===----------------------------------------------------------------------===//
@@ -709,6 +725,15 @@ def : ReadAdvance<ReadID, 1, [WriteImm,WriteI,WriteAdr,
 //---
 def : InstRW<[WriteI], (instrs COPY)>;
 
+// Shifts by a register read their sources like an ALU operation; bitfield
+// moves, EXTR and the bit reversals read theirs one cycle earlier (BFM's
+// first source is the destination it inserts into).
+def : InstRW<[A53WriteIShV, ReadI, ReadI], (instregex "^(LSLV|LSRV|ASRV|RORV)(W|X)r$")>;
+def : InstRW<[WriteIS, A53ReadShifted], (instregex "^(UBFM|SBFM)(W|X)ri$")>;
+def : InstRW<[WriteIS, A53ReadShifted, A53ReadShifted], (instregex "^BFM(W|X)ri$")>;
+def : InstRW<[WriteExtr, A53ReadShifted, A53ReadShifted], (instregex "^EXTR(W|X)rri$")>;
+def : InstRW<[WriteIS, A53ReadShifted], (instregex "^(REV|REV16|REV32|RBIT)(W|X)r$")>;
+
 // The accumulator of MADD/MSUB X is read one cycle early, not two.
 def A53ReadIMAX : SchedReadAdvance<1, [WriteImm, WriteI, WriteAdr, A53WriteISRegSh, WriteIEReg,
                                        A53WriteAdr2, A53WriteAdr3, A53WriteAdr4, A53WriteAdr5,
@@ -716,6 +741,7 @@ def A53ReadIMAX : SchedReadAdvance<1, [WriteImm, WriteI, WriteAdr, A53WriteISReg
                                        A53WriteAdr10, A53WriteAdr11,
                                        WriteIS, WriteID32, WriteID64,
                                        WriteIM32, WriteIM64, A53WriteF2R,
+                                       WriteExtr, A53WriteIShV,
                                        A53WriteIMulX, A53WriteIMulH]>;
 def : InstRW<[A53WriteIMulX, ReadIM, ReadIM, A53ReadIMAX],
       (instregex "^M(ADD|SUB)Xrrr$")>;
