@@ -2039,6 +2039,31 @@ static Value *foldCmpIntrinsicOfExtended(IntrinsicInst *II,
   return Builder.CreateIntrinsic(II->getType(), NewIID, {X, Y});
 }
 
+/// Return true if \p II is a min/max intrinsic with a phi operand that has
+/// \p II as an incoming value, i.e. \p II and the phi form a min/max
+/// recurrence.
+static bool isMinMaxRecurrence(IntrinsicInst *II) {
+  switch (II->getIntrinsicID()) {
+  case Intrinsic::smin:
+  case Intrinsic::smax:
+  case Intrinsic::umin:
+  case Intrinsic::umax:
+  case Intrinsic::minnum:
+  case Intrinsic::maxnum:
+  case Intrinsic::minimum:
+  case Intrinsic::maximum:
+  case Intrinsic::minimumnum:
+  case Intrinsic::maximumnum:
+    break;
+  default:
+    return false;
+  }
+  return any_of(II->args(), [II](Value *Op) {
+    auto *PN = dyn_cast<PHINode>(Op);
+    return PN && is_contained(PN->incoming_values(), II);
+  });
+}
+
 /// CallInst simplification. This mostly only handles folding of intrinsic
 /// instructions. For normal calls, it allows visitCallBase to do the heavy
 /// lifting.
@@ -4750,7 +4775,10 @@ Instruction *InstCombinerImpl::visitCallInst(CallInst &CI) {
   //    - a phi.
   //    - a select with a scalar condition.
   //    - a select with a vector condition and II is not a cross lane operation.
-  if (isSafeToSpeculativelyExecuteWithVariableReplaced(&CI)) {
+  // Don't fold min/max recurrences, as that breaks the pattern recognized as a
+  // min/max reduction.
+  if (isSafeToSpeculativelyExecuteWithVariableReplaced(&CI) &&
+      !isMinMaxRecurrence(II)) {
     for (Value *Op : II->args()) {
       if (auto *Sel = dyn_cast<SelectInst>(Op)) {
         bool IsVectorCond = Sel->getCondition()->getType()->isVectorTy();
