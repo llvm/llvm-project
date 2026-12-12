@@ -506,6 +506,22 @@ Makes programs 10x faster by doing Special New Thing.
   an unknown call in the loop), that may have extremely high overhead, but
   typical block-copy loops will not be impacted.
 
+* Vectorization of strict (in-order) floating-point reductions is now enabled
+  by default on AVX2 subtargets with the new `fast-ordered-reductions` tuning.
+  The tuning is set for the generic and `x86-64-v3`/`x86-64-v4` tunings (so
+  `-mavx2` and `-march=x86-64-v3` builds are enabled), Haswell and later Intel
+  P-cores, the hybrid client parts from Alder Lake on, and Zen 2 and later.
+  Previously this required `-mllvm -force-ordered-reductions`;
+  `-mllvm -force-ordered-reductions=false` restores the old behavior, and the
+  tuning can be turned off for a single CPU with
+  `-Xclang -target-feature -Xclang -fast-ordered-reductions`. An ordered `fadd`
+  or `fmuladd` reduction in the vector loop is costed by the latency of its
+  chain of dependent scalar additions, so such loops are vectorized only when
+  the rest of the loop body benefits enough. A vectorized `fmuladd` reduction
+  computes a vector `fmul` followed by ordered scalar additions, so on FMA
+  hardware its results can differ from the fused scalar loop, and can depend on
+  the trip count because the scalar remainder iterations are still fused.
+
 ### Changes to the OCaml bindings
 
 * The minimum supported OCaml version is now 4.08.0.

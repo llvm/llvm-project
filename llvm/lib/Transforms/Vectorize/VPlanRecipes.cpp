@@ -3820,8 +3820,20 @@ InstructionCost VPReductionRecipe::computeCost(ElementCount VF,
 
   // Note that TTI should model the cost of moving result to the scalar register
   // and the BinOp cost in the getArithmeticReductionCost().
-  return Ctx.TTI.getArithmeticReductionCost(Opcode, VectorTy, OptionalFMF,
-                                            Ctx.CostKind);
+  InstructionCost Cost = Ctx.TTI.getArithmeticReductionCost(
+      Opcode, VectorTy, OptionalFMF, Ctx.CostKind);
+  // An ordered reduction is a chain of dependent scalar operations on the
+  // loop-carried path. The scalar loop is still costed by throughput, so this
+  // biases against vectorizing strict reductions rather than modelling the
+  // critical path exactly.
+  if (isOrdered() && Ctx.CostKind == TTI::TCK_RecipThroughput &&
+      Ctx.TTI.preferLatencyCostForOrderedReductions()) {
+    InstructionCost LatencyCost = Ctx.TTI.getArithmeticReductionCost(
+        Opcode, VectorTy, OptionalFMF, TTI::TCK_Latency);
+    if (LatencyCost.isValid())
+      Cost = std::max(Cost, LatencyCost);
+  }
+  return Cost;
 }
 
 VPExpressionRecipe::VPExpressionRecipe(
