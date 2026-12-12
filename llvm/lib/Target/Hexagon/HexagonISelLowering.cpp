@@ -3789,6 +3789,9 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
       // vraddh/vradduh: full v4i16 reduce-add, one scalar-SIMD instruction.
       if (SDValue V = matchScalarVReduceAddHalf(N, DCI.DAG))
         return V;
+      // vrsadub: reduce-add of an unsigned byte absolute difference.
+      if (SDValue V = matchScalarVReduceSAD(N, DCI.DAG))
+        return V;
       // splitVecReduceAdd detects an extending-multiply feeding the reduction
       // and rewrites it to an HVX partial-reduce MLA; it is add-specific.
       if (SDValue V = splitVecReduceAdd(N, DCI.DAG))
@@ -4256,6 +4259,52 @@ HexagonTargetLowering::matchScalarVReduceAddHalf(SDNode *N,
   unsigned Opc =
       (Ext == ISD::SIGN_EXTEND) ? Hexagon::M2_vraddh : Hexagon::M2_vradduh;
   return SDValue(DAG.getMachineNode(Opc, DL, MVT::i32, A, B), 0);
+}
+
+// Match VECREDUCE_ADD of an unsigned byte absolute-difference and select the
+// reduce sum-of-absolute-differences instruction:
+//
+//   i32 <- reduce.add(abs(sub(zext v8i8 A, zext v8i8 B)))    -> vrsadub + add
+//
+// A widening unsigned absolute difference is abs(sub(zext A, zext B)), and this
+// pre-legalize combine matches that shape directly.  (The generic combiner can
+// later canonicalize a narrow abs(sub(...)) into zext(abdu(A, B)), but that
+// runs after this combine and does not re-trigger it, so the abs/sub form is
+// what actually reaches here.)
+//
+// vrsadub is a register-pair producer: the low word is the sum of the four
+// low-byte absolute differences and the high word the sum of the high four,
+// so the full eight-way SAD is the instruction plus one add of the two words.
+// Each word is at most 4*255 and the final add at most 8*255, so nothing
+// overflows i32.  vrsadub is unsigned only (|a-b| taken over the unsigned
+// byte values); a *signed* byte SAD extends with sext / forms abds, which is
+// intentionally not matched here.
+SDValue HexagonTargetLowering::matchScalarVReduceSAD(SDNode *N,
+                                                     SelectionDAG &DAG) const {
+  if (N->getValueType(0) != MVT::i32)
+    return SDValue();
+
+  // abs(sub(zext v8i8 A, zext v8i8 B))
+  SDValue Op = N->getOperand(0);
+  if (Op.getOpcode() != ISD::ABS || Op.getValueType() != MVT::v8i32)
+    return SDValue();
+  SDValue Sub = Op.getOperand(0);
+  if (Sub.getOpcode() != ISD::SUB)
+    return SDValue();
+  SDValue E0 = Sub.getOperand(0), E1 = Sub.getOperand(1);
+  if (E0.getOpcode() != ISD::ZERO_EXTEND || E1.getOpcode() != ISD::ZERO_EXTEND)
+    return SDValue();
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  if (A.getValueType() != MVT::v8i8 || B.getValueType() != MVT::v8i8)
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Pair =
+      SDValue(DAG.getMachineNode(Hexagon::A2_vrsadub, DL, MVT::i64, A, B), 0);
+  SDValue Lo = DAG.getTargetExtractSubreg(Hexagon::isub_lo, DL, MVT::i32, Pair);
+  SDValue Hi = DAG.getTargetExtractSubreg(Hexagon::isub_hi, DL, MVT::i32, Pair);
+  return DAG.getNode(ISD::ADD, DL, MVT::i32, Lo, Hi);
 }
 
 bool HexagonTargetLowering::allowsMemoryAccess(
