@@ -964,53 +964,29 @@ Constant *llvm::ConstantFoldLoadFromUniformValue(Constant *C, Type *Ty,
 
 namespace {
 
-/// One of Op0/Op1 is a constant expression.
-/// Attempt to symbolically evaluate the result of a binary operator merging
-/// these together.  If target data info is available, it is provided as DL,
-/// otherwise DL is null.
+/// Symbolically evaluate the result of a binary operator merging these
+/// together, when one of \p Op0 and \p Op1 is a ConstantExpression.
 Constant *SymbolicallyEvaluateBinop(unsigned Opc, Constant *Op0, Constant *Op1,
                                     const DataLayout &DL) {
-  // SROA
-
-  // Fold (and 0xffffffff00000000, (shl x, 32)) -> shl.
-  // Fold (lshr (or X, Y), 32) -> (lshr [X/Y], 32) if one doesn't contribute
-  // bits.
-
-  if (Opc == Instruction::And) {
-    KnownBits Known0 = computeKnownBits(Op0, DL);
-    KnownBits Known1 = computeKnownBits(Op1, DL);
-    if ((Known1.One | Known0.Zero).isAllOnes()) {
-      // All the bits of Op0 that the 'and' could be masking are already zero.
-      return Op0;
-    }
-    if ((Known0.One | Known1.Zero).isAllOnes()) {
-      // All the bits of Op1 that the 'and' could be masking are already zero.
-      return Op1;
-    }
-
-    Known0 &= Known1;
-    if (Known0.isConstant())
-      return ConstantInt::get(Op0->getType(), Known0.getConstant());
-  }
+  if (Opc != Instruction::Sub)
+    return nullptr;
 
   // If the constant expr is something like &A[123] - &A[4].f, fold this into a
   // constant.  This happens frequently when iterating over a global array.
-  if (Opc == Instruction::Sub) {
-    GlobalValue *GV1, *GV2;
-    APInt Offs1, Offs2;
+  GlobalValue *GV1, *GV2;
+  APInt Offs1, Offs2;
 
-    if (IsConstantOffsetFromGlobal(Op0, GV1, Offs1, DL))
-      if (IsConstantOffsetFromGlobal(Op1, GV2, Offs2, DL) && GV1 == GV2) {
-        unsigned OpSize = DL.getTypeSizeInBits(Op0->getType());
+  if (IsConstantOffsetFromGlobal(Op0, GV1, Offs1, DL)) {
+    if (IsConstantOffsetFromGlobal(Op1, GV2, Offs2, DL) && GV1 == GV2) {
+      unsigned OpSize = DL.getTypeSizeInBits(Op0->getType());
 
-        // (&GV+C1) - (&GV+C2) -> C1-C2, pointer arithmetic cannot overflow.
-        // PtrToInt may change the bitwidth so we have convert to the right size
-        // first.
-        return ConstantInt::get(Op0->getType(), Offs1.zextOrTrunc(OpSize) -
-                                                Offs2.zextOrTrunc(OpSize));
-      }
+      // (&GV+C1) - (&GV+C2) -> C1-C2, pointer arithmetic cannot overflow.
+      // PtrToInt may change the bitwidth so we have convert to the right size
+      // first.
+      return ConstantInt::get(Op0->getType(), Offs1.zextOrTrunc(OpSize) -
+                                                  Offs2.zextOrTrunc(OpSize));
+    }
   }
-
   return nullptr;
 }
 
