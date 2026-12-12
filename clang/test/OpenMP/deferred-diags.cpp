@@ -46,3 +46,10 @@ struct b {
   a *c;
 };
 } // namespace TestDeleteIncompleteClassDefinition
+
+namespace GH237495 {
+  struct S {
+    S() {}
+    int &foo = S().bar; // expected-error {{no member named 'bar'}}
+  };
+}
