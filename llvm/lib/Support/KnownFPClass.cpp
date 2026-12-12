@@ -1102,11 +1102,11 @@ KnownFPClass KnownFPClass::fmuladd(const KnownFPClass &KnownLHS,
                                    const KnownFPClass &KnownAddend,
                                    DenormalMode Mode) {
   // fmuladd can lower to either fma(x, y, z) or fadd(fmul(x, y), z). Compute
-  // the intersection of both possibilities.
+  // the union of both possibilities.
   KnownFPClass FMA = fma(KnownLHS, KnownRHS, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(fmul(KnownLHS, KnownRHS, Mode), KnownAddend,
                              RoundingMode::NearestTiesToEven, Mode);
-  return FMA.intersectWith(MulAdd);
+  return FMA | MulAdd;
 }
 
 KnownFPClass KnownFPClass::fma_square(const KnownFPClass &KnownSquared_,
@@ -1135,7 +1135,7 @@ KnownFPClass KnownFPClass::fmuladd_square(const KnownFPClass &KnownSquared,
   KnownFPClass FMA = fma_square(KnownSquared, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(square(KnownSquared, Mode), KnownAddend,
                              RoundingMode::NearestTiesToEven, Mode);
-  return FMA.intersectWith(MulAdd);
+  return FMA | MulAdd;
 }
 
 KnownFPClass KnownFPClass::exp(const KnownFPClass &KnownSrc) {
