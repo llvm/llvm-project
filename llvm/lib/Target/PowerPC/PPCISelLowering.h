@@ -784,6 +784,7 @@ namespace llvm {
     SDValue LowerVP_STORE(SDValue Op, SelectionDAG &DAG) const;
 
     SDValue LowerPartialReduce(SDValue Op, SelectionDAG &DAG) const;
+    SDValue LowerPartialReduce64(SDValue Op, SelectionDAG &DAG) const;
 
     SDValue LowerVectorLoad(SDValue Op, SelectionDAG &DAG) const;
     SDValue LowerVectorStore(SDValue Op, SelectionDAG &DAG) const;

@@ -1338,6 +1338,8 @@ PPCTargetLowering::PPCTargetLowering(const PPCTargetMachine &TM,
     }
 
     setOperationAction(ISD::PARTIAL_REDUCE_UMLA, MVT::v16i32, Custom);
+    setOperationAction(ISD::PARTIAL_REDUCE_UMLA, MVT::v16i64, Custom);
+    setOperationAction(ISD::PARTIAL_REDUCE_UMLA, MVT::v8i64, Custom);
     setPartialReduceMLAAction(ISD::PARTIAL_REDUCE_UMLA, MVT::v4i32, MVT::v8i16,
                               Legal);
     setPartialReduceMLAAction(ISD::PARTIAL_REDUCE_SMLA, MVT::v4i32, MVT::v8i16,
@@ -11958,6 +11960,109 @@ SDValue PPCTargetLowering::LowerVP_STORE(SDValue Op, SelectionDAG &DAG) const {
   return VPS;
 }
 
+SDValue PPCTargetLowering::LowerPartialReduce64(SDValue Op,
+                                                SelectionDAG &DAG) const {
+
+  auto getSmallerVT = [](SDValue &ExtOp) {
+    unsigned Opc = ExtOp.getOpcode();
+    EVT BadVT = MVT::Other;
+    if (Opc != ISD::SIGN_EXTEND && Opc != ISD::ZERO_EXTEND)
+      return BadVT;
+    EVT ExtVT = ExtOp.getOperand(0).getValueType();
+    if (ExtVT != MVT::v8i16 && ExtVT != MVT::v16i8)
+      return BadVT;
+    if (Opc == ISD::ZERO_EXTEND || ExtVT == MVT::v8i16)
+      return ExtVT;
+    // Signed char, needs custom expansion
+    return EVT(MVT::v16i32);
+  };
+
+  auto getReducOp = [](unsigned ExtOpc1, unsigned ExtOpc2) {
+    if (ExtOpc1 == ISD::SIGN_EXTEND) {
+      if (ExtOpc2 == ISD::SIGN_EXTEND)
+        return ISD::PARTIAL_REDUCE_SMLA;
+      else
+        return ISD::PARTIAL_REDUCE_SUMLA;
+    } else { // ISD::ZERO_EXTEND
+      return ISD::PARTIAL_REDUCE_UMLA;
+    }
+  };
+
+  SDValue Acc = Op.getOperand(0);
+  SDValue Op1 = Op.getOperand(1);
+  EVT Op1VT = Op1.getValueType();
+  SDLoc dl(Op);
+
+  SDValue Left;
+  SDValue Right;
+  SDValue Sum32;
+  unsigned Op1Opc = Op1.getOpcode();
+  unsigned ReducOp = 0;
+
+  auto getSum32 = [&]() {
+    SDValue ZeroAcc = DAG.getConstant(0, dl, MVT::v4i32);
+    SDValue Sum32 = DAG.getNode(ReducOp, dl, MVT::v4i32, ZeroAcc, Left, Right);
+    return Sum32;
+  };
+
+  auto getSum64 = [&]() {
+    SDValue SumLo = BuildIntrinsicOp(Intrinsic::ppc_altivec_vupklsw, Sum32, DAG,
+                                     dl, MVT::v2i64);
+    SDValue SumHi = BuildIntrinsicOp(Intrinsic::ppc_altivec_vupkhsw, Sum32, DAG,
+                                     dl, MVT::v2i64);
+    SDValue Temp = DAG.getNode(ISD::ADD, dl, MVT::v2i64, Acc, SumLo);
+    return DAG.getNode(ISD::ADD, dl, MVT::v2i64, Temp, SumHi);
+  };
+
+  if (Op1VT != MVT::v16i64 && Op1VT != MVT::v8i64)
+    return SDValue();
+  if (!llvm::isOneOrOneSplat(Op.getOperand(2)))
+    return SDValue();
+
+  if (Op1Opc == ISD::SIGN_EXTEND || Op1Opc == ISD::ZERO_EXTEND) {
+    EVT SmallerVT = getSmallerVT(Op1);
+    if (SmallerVT == MVT::Other)
+      return SDValue();
+    Left = DAG.getNode(Op1.getOpcode(), dl, SmallerVT, Op1.getOperand(0));
+    Right = DAG.getConstant(1, dl, Left.getValueType());
+    ReducOp = SmallerVT == MVT::v16i32 ? ISD::PARTIAL_REDUCE_UMLA
+                                       : getReducOp(Op1Opc, Op1Opc);
+    Sum32 = getSum32();
+    return getSum64();
+  }
+
+  if (Op1Opc != ISD::MUL)
+    return SDValue();
+
+  SDValue Ext0 = Op1.getOperand(0);
+  SDValue Ext1 = Op1.getOperand(1);
+  unsigned ExtOpc0 = Ext0.getOpcode();
+  unsigned ExtOpc1 = Ext1.getOpcode();
+  if (ExtOpc0 == ISD::ZERO_EXTEND && ExtOpc1 != ISD::ZERO_EXTEND)
+    return SDValue();
+  EVT NewVT0 = getSmallerVT(Ext0);
+  if (NewVT0 == MVT::Other)
+    return SDValue();
+  ReducOp = getReducOp(ExtOpc0, ExtOpc1);
+  if (NewVT0 == MVT::v16i32 && ReducOp == ISD::PARTIAL_REDUCE_SMLA) {
+    // We need to custom lower signed char
+    ReducOp = ISD::PARTIAL_REDUCE_UMLA;
+    SDValue NewExt0 =
+        DAG.getNode(Ext0.getOpcode(), dl, NewVT0, Ext0.getOperand(0));
+    SDValue NewExt1 =
+        DAG.getNode(Ext1.getOpcode(), dl, NewVT0, Ext1.getOperand(0));
+    Left = DAG.getNode(ISD::MUL, dl, NewVT0, NewExt0, NewExt1);
+    Right = DAG.getConstant(1, dl, Left.getValueType());
+    Sum32 = getSum32();
+    return getSum64();
+  }
+
+  Left = Ext0.getOperand(0);
+  Right = Ext1.getOperand(0);
+  Sum32 = getSum32();
+  return getSum64();
+}
+
 SDValue PPCTargetLowering::LowerPartialReduce(SDValue Op,
                                               SelectionDAG &DAG) const {
   SDValue Acc = Op.getOperand(0);
@@ -11967,7 +12072,10 @@ SDValue PPCTargetLowering::LowerPartialReduce(SDValue Op,
   assert(Op.getOpcode() == ISD::PARTIAL_REDUCE_UMLA &&
          "Unexpected partial reduction");
 
-  if (Acc.getValueType() != MVT::v4i32)
+  EVT AccVT = Acc.getValueType();
+  if (AccVT == MVT::v2i64)
+    return LowerPartialReduce64(Op, DAG);
+  if (AccVT != MVT::v4i32)
     return SDValue();
 
   if (Op1.getValueType() != MVT::v16i32 || !llvm::isOneOrOneSplat(Op2))
