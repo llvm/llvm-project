@@ -431,6 +431,9 @@ defm : BoolField<"mergefunc-preserve-debug-info", "false",
   "Preserve debug info in thunk when mergefunc transformations are made">;
 defm : BoolField<"mergefunc-use-aliases", "false",
   "Allow mergefunc to create aliases">;
+// Off by default because it lets debug info affect code generation.
+defm : BoolField<"mergefunc-compare-nomerge-debug-locs", "false",
+  "Merge functions with nomerge calls if the calls' debug locations match">;
 let Condition = AssertsOnly in
 defm : ValueField<"mergefunc-verify", "unsigned", "0",
   "How many functions in a module could be used for MergeFunctions to pass a basic correctness check. '0' disables this check. Works only with '-debug' key">;

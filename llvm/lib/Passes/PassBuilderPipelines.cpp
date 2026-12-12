@@ -1619,7 +1619,7 @@ PassBuilder::buildModuleOptimizationPipeline(OptimizationLevel Level,
   // Merge functions if requested. It has a better chance to merge functions
   // after ConstantMerge folded jump tables.
   if (*PTO.MergeFunctions)
-    MPM.addPass(MergeFunctionsPass());
+    MPM.addPass(MergeFunctionsPass(PTO.MergeFunctionsCompareNoMergeDebugLocs));
 
   if (PTO.CallGraphProfile && !isLTOPreLink(LTOPhase))
     MPM.addPass(CGProfilePass(isLTOPostLink(LTOPhase)));
@@ -2298,7 +2298,7 @@ PassBuilder::buildLTODefaultPipeline(OptimizationLevel Level,
   MPM.addPass(GlobalDCEPass(/*InLTOPostLink=*/true));
 
   if (*PTO.MergeFunctions)
-    MPM.addPass(MergeFunctionsPass());
+    MPM.addPass(MergeFunctionsPass(PTO.MergeFunctionsCompareNoMergeDebugLocs));
 
   MPM.addPass(RelLookupTableConverterPass());
 
@@ -2378,7 +2378,7 @@ PassBuilder::buildO0DefaultPipeline(OptimizationLevel Level,
       /*InsertLifetimeIntrinsics=*/false));
 
   if (*PTO.MergeFunctions)
-    MPM.addPass(MergeFunctionsPass());
+    MPM.addPass(MergeFunctionsPass(PTO.MergeFunctionsCompareNoMergeDebugLocs));
 
   if (Opts.enable_matrix)
     MPM.addPass(

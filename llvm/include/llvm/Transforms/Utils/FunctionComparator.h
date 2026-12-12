@@ -32,6 +32,8 @@ class AttributeList;
 class APInt;
 class BasicBlock;
 class Constant;
+class DIFile;
+class DILocation;
 class Function;
 class GlobalValue;
 class InlineAsm;
@@ -93,9 +95,13 @@ public:
 /// side of claiming that two functions are different).
 class FunctionComparator {
 public:
+  /// If \p CompareNoMergeDebugLocs is set, `nomerge` calls are only equal if
+  /// their debug locations are, which lets debug info affect the result.
   FunctionComparator(const Function *F1, const Function *F2,
-                     GlobalNumberState* GN)
-      : FnL(F1), FnR(F2), GlobalNumbers(GN) {}
+                     GlobalNumberState *GN,
+                     bool CompareNoMergeDebugLocs = false)
+      : FnL(F1), FnR(F2), GlobalNumbers(GN),
+        CompareNoMergeDebugLocs(CompareNoMergeDebugLocs) {}
 
   /// Test whether the two functions have equivalent behaviour.
   LLVM_ABI int compare();
@@ -337,6 +343,8 @@ private:
   int cmpMetadata(const Metadata *L, const Metadata *R) const;
   int cmpInstMetadata(Instruction const *L, Instruction const *R) const;
   int cmpOperandBundlesSchema(const CallBase &LCS, const CallBase &RCS) const;
+  int cmpDIFiles(const DIFile *L, const DIFile *R) const;
+  int cmpDILocations(const DILocation *L, const DILocation *R) const;
 
   /// Compare two GEPs for equivalent pointer arithmetic.
   /// Parts to be compared for each comparison stage,
@@ -389,6 +397,8 @@ private:
 
   // The global state we will use
   GlobalNumberState* GlobalNumbers;
+
+  bool CompareNoMergeDebugLocs;
 };
 
 } // end namespace llvm
