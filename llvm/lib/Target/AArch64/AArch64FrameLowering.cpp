@@ -705,8 +705,23 @@ MachineBasicBlock::iterator AArch64FrameLowering::eliminateCallFramePseudoInstr(
   } else if (CalleePopAmount != 0) {
     // If the calling convention demands that the callee pops arguments from the
     // stack, we want to add it back if we have a reserved call frame.
+    //
+    // Add it back straight after the call, not where the frame destroy
+    // pseudo sits: between the two, SP is higher by the popped amount, and
+    // the register allocator may already have put a spill or reload there
+    // whose frame index will be resolved against the reserved SP.
     assert(CalleePopAmount < 0xffffff && "call frame too large");
-    emitFrameOffset(MBB, I, DL, AArch64::SP, AArch64::SP,
+    MachineBasicBlock::iterator InsertPt = I;
+    for (MachineBasicBlock::iterator It = I; It != MBB.begin();) {
+      --It;
+      if (It->isCall()) {
+        InsertPt = std::next(It);
+        break;
+      }
+      if (It->getOpcode() == TII->getCallFrameSetupOpcode())
+        break;
+    }
+    emitFrameOffset(MBB, InsertPt, DL, AArch64::SP, AArch64::SP,
                     StackOffset::getFixed(-(int64_t)CalleePopAmount), TII);
   }
   return MBB.erase(I);
