@@ -461,6 +461,20 @@ RISCVInstructionSelector::selectRVVSimm5(MachineOperand &Root,
   return {{[=](MachineInstrBuilder &MIB) { MIB.addImm(ImmVal); }}};
 }
 
+// Return the scalar splatted by Reg, or an invalid register. This is the
+// source of a G_SPLAT_VECTOR, or of a G_VMV_V_X_VL with an undef passthru. As
+// in findVSplat in SelectionDAG, the VL operand is not checked.
+static Register findVSplatScalar(Register Reg, const MachineRegisterInfo &MRI) {
+  Register ScalarReg;
+  if (mi_match(Reg, MRI, m_GSplatVector(m_Reg(ScalarReg))))
+    return ScalarReg;
+  const MachineInstr *MI = MRI.getVRegDef(Reg);
+  if (MI && MI->getOpcode() == RISCV::G_VMV_V_X_VL &&
+      mi_match(MI->getOperand(1).getReg(), MRI, m_GImplicitDef()))
+    return MI->getOperand(2).getReg();
+  return Register();
+}
+
 InstructionSelector::ComplexRendererFns
 RISCVInstructionSelector::selectVSplatImmHelper(
     MachineOperand &Root, function_ref<bool(int64_t)> ValidateImm,
@@ -469,9 +483,10 @@ RISCVInstructionSelector::selectVSplatImmHelper(
     return std::nullopt;
 
   // Instructions are selected bottom-up, so a splat used by the instruction
-  // being selected is still a G_SPLAT_VECTOR.
+  // being selected is still a G_SPLAT_VECTOR or G_VMV_V_X_VL.
+  Register ScalarReg = findVSplatScalar(Root.getReg(), *MRI);
   int64_t CstVal;
-  if (!mi_match(Root.getReg(), *MRI, m_GSplatVector(m_ICst(CstVal))))
+  if (!ScalarReg || !mi_match(ScalarReg, *MRI, m_ICst(CstVal)))
     return std::nullopt;
 
   // The scalar is truncated to the element width, so sign-extend from there.
@@ -531,8 +546,8 @@ RISCVInstructionSelector::selectVSplat(MachineOperand &Root) const {
   if (!Root.isReg())
     return std::nullopt;
 
-  Register ScalarReg;
-  if (!mi_match(Root.getReg(), *MRI, m_GSplatVector(m_Reg(ScalarReg))))
+  Register ScalarReg = findVSplatScalar(Root.getReg(), *MRI);
+  if (!ScalarReg)
     return std::nullopt;
 
   // Only integer splats. FP splats are matched by the .vf patterns.
