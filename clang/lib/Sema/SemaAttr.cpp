@@ -320,119 +320,223 @@ void Sema::inferLifetimeBoundAttribute(FunctionDecl *FD) {
   }
 }
 
+namespace {
+
+enum class TargetKind { Subscript, Method };
+
+struct ParamRange {
+  unsigned Start = 0;
+  /// std::nullopt means open-ended (`Start..end`).
+  std::optional<unsigned> Count;
+};
+
+constexpr ParamRange arg(unsigned I) { return {I, 1}; }
+constexpr ParamRange argsFrom(unsigned I) { return {I, std::nullopt}; }
+
+enum class GuardKind {
+  Any,
+  /// Parameter 0 is passed by value, used for `try_emplace` where hinted
+  /// `(const_iterator hint, key, Args&&...)` and unhinted `(key, Args&&...)`
+  /// are variadic overloads with overlapping arities on the same container.
+  /// Assumes `key_type` is never passed by value in position 0.
+  LeadingByVal,
+};
+
+struct RuleGuard {
+  GuardKind Kind = GuardKind::Any;
+  StringRef RequiredMember;
+  std::optional<unsigned> Arity;
+};
+
+constexpr RuleGuard anyArgs(StringRef ReqMember = {},
+                            std::optional<unsigned> Arity = std::nullopt) {
+  return {GuardKind::Any, ReqMember, Arity};
+}
+constexpr RuleGuard leadingByVal(StringRef ReqMember = {}) {
+  return {GuardKind::LeadingByVal, ReqMember, std::nullopt};
+}
+
+struct TypeSlot {
+  StringRef MemberName;
+};
+
+constexpr TypeSlot memberType(StringRef Name) { return {Name}; }
+
+enum class ActionKind {
+  None,
+  /// Directly annotate borrowing reference params against a single stored type.
+  Capture,
+};
+
+struct ParamAction {
+  ActionKind Kind = ActionKind::None;
+  ParamRange Params;
+  TypeSlot Slot;
+};
+
+constexpr ParamAction capture(ParamRange P, TypeSlot S) {
+  return {ActionKind::Capture, P, S};
+}
+
+struct StdCaptureRule {
+  TargetKind Target;
+  StringRef MethodName;
+  RuleGuard Guard;
+  /// Up to two parameter-range actions applied in order when `Guard` matches
+  /// (empty skips inference for that overload).
+  ParamAction Actions[2] = {};
+};
+
+constexpr StdCaptureRule subscriptRule(RuleGuard Guard, ParamAction A0) {
+  return {TargetKind::Subscript, {}, Guard, {A0, {}}};
+}
+constexpr StdCaptureRule methodRule(StringRef MethodName, RuleGuard Guard,
+                                    ParamAction A0 = {}, ParamAction A1 = {}) {
+  return {TargetKind::Method, MethodName, Guard, {A0, A1}};
+}
+
+constexpr TypeSlot ValueType = memberType("value_type");
+constexpr TypeSlot KeyType = memberType("key_type");
+constexpr TypeSlot MappedType = memberType("mapped_type");
+
+// Ordered inference rules (first matching rule wins).
+constexpr StdCaptureRule StdCaptureRules[] = {
+    // Infer for map's operator[]:
+    //   std::map<string_view, ...> m;
+    //   m[ReturnString(...)] = ...; // dangling key reference in m.
+    subscriptRule(anyArgs("mapped_type"), capture(argsFrom(0), KeyType)),
+
+    // Direct value insertion methods.
+    methodRule("insert", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("push", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("push_front", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("push_back", anyArgs(), capture(argsFrom(0), ValueType)),
+
+    // Emplace methods. map::emplace and map::emplace_hint forward to
+    // std::pair's 2-arg constructor (key, mapped); skip 0/1-arg and 3-arg
+    // piecewise_construct.
+    methodRule("emplace_back", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("emplace_front", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("emplace_after", anyArgs(), capture(argsFrom(1), ValueType)),
+    methodRule("emplace", anyArgs("mapped_type", /*Arity=*/2),
+               capture(arg(0), KeyType), capture(arg(1), MappedType)),
+    methodRule("emplace", anyArgs("mapped_type")),
+    methodRule("emplace", anyArgs(), capture(argsFrom(0), ValueType)),
+    methodRule("emplace_hint", anyArgs("mapped_type", /*Arity=*/3),
+               capture(arg(1), KeyType), capture(arg(2), MappedType)),
+    methodRule("emplace_hint", anyArgs("mapped_type")),
+    methodRule("emplace_hint", anyArgs(), capture(argsFrom(1), ValueType)),
+
+    // Map key + mapped methods.
+    // try_emplace is variadic in both its hinted and unhinted overloads, so
+    // arity alone cannot distinguish `(key, args...)` from `(hint, key,
+    // args...)`.
+    methodRule("try_emplace", leadingByVal("mapped_type"),
+               capture(arg(1), KeyType), capture(argsFrom(2), MappedType)),
+    methodRule("try_emplace", anyArgs("mapped_type"), capture(arg(0), KeyType),
+               capture(argsFrom(1), MappedType)),
+    methodRule("insert_or_assign", anyArgs("mapped_type", /*Arity=*/3),
+               capture(arg(1), KeyType), capture(arg(2), MappedType)),
+    methodRule("insert_or_assign", anyArgs("mapped_type", /*Arity=*/2),
+               capture(arg(0), KeyType), capture(arg(1), MappedType)),
+};
+
+QualType lookupMemberType(ASTContext &Context, const CXXRecordDecl *RD,
+                          StringRef Name) {
+  for (const NamedDecl *ND : RD->lookup(&Context.Idents.get(Name)))
+    if (const auto *TD = dyn_cast<TypedefNameDecl>(ND))
+      return TD->getUnderlyingType();
+  return QualType();
+}
+
+// Apply [[clang::lifetime_capture_by(this)]] to gsl::Pointer and gsl::Owner
+// reference parameters when StoredTy is a known gsl::Pointer (preventing false
+// positives on owning containers such as basic_string::insert,
+// vector<string>::emplace_back(sv), set<string>::insert(sv), and
+// map<K, string>::insert_or_assign(k, sv)).
+void annotateBorrowingParams(ASTContext &Context, QualType StoredTy,
+                             ArrayRef<ParmVarDecl *> Params) {
+  if (StoredTy.isNull() || !lifetimes::isGslPointerType(StoredTy))
+    return;
+  int CaptureByThis[] = {LifetimeCaptureByAttr::This};
+  for (ParmVarDecl *PVD : Params) {
+    if (!PVD->getType()->isReferenceType())
+      continue;
+    QualType ArgTy = PVD->getType().getNonReferenceType();
+    if (lifetimes::isGslPointerType(ArgTy) || lifetimes::isGslOwnerType(ArgTy))
+      PVD->addAttr(
+          LifetimeCaptureByAttr::CreateImplicit(Context, CaptureByThis, 1));
+  }
+}
+
+ArrayRef<ParmVarDecl *> sliceParams(ArrayRef<ParmVarDecl *> Params,
+                                    ParamRange Range) {
+  if (Range.Start >= Params.size())
+    return {};
+  ArrayRef<ParmVarDecl *> Tail = Params.drop_front(Range.Start);
+  return Range.Count ? Tail.take_front(*Range.Count) : Tail;
+}
+
+bool matchesGuard(ASTContext &Context, const CXXRecordDecl *RD,
+                  ArrayRef<ParmVarDecl *> Params, RuleGuard Guard) {
+  if (Guard.Arity && Params.size() != *Guard.Arity)
+    return false;
+  if (!Guard.RequiredMember.empty() &&
+      lookupMemberType(Context, RD, Guard.RequiredMember).isNull())
+    return false;
+  switch (Guard.Kind) {
+  case GuardKind::Any:
+    return true;
+  case GuardKind::LeadingByVal:
+    return !Params.front()->getType()->isReferenceType();
+  }
+  llvm_unreachable("unhandled GuardKind");
+}
+
+void applyCaptureRules(ASTContext &Context, TargetKind Target,
+                       const CXXRecordDecl *RD, StringRef MethodName,
+                       ArrayRef<ParmVarDecl *> Params) {
+  if (Params.empty())
+    return;
+  for (const StdCaptureRule &Rule : StdCaptureRules) {
+    if (Rule.Target != Target)
+      continue;
+    if (Target == TargetKind::Method && Rule.MethodName != MethodName)
+      continue;
+    if (!matchesGuard(Context, RD, Params, Rule.Guard))
+      continue;
+    for (const ParamAction &Action : Rule.Actions) {
+      if (Action.Kind == ActionKind::None)
+        continue;
+      ArrayRef<ParmVarDecl *> Slice = sliceParams(Params, Action.Params);
+      if (!Slice.empty())
+        annotateBorrowingParams(
+            Context, lookupMemberType(Context, RD, Action.Slot.MemberName),
+            Slice);
+    }
+    return;
+  }
+}
+
+} // namespace
+
 void Sema::inferLifetimeCaptureByAttribute(FunctionDecl *FD) {
   auto *MD = dyn_cast_if_present<CXXMethodDecl>(FD);
   if (!MD || !MD->getParent()->isInStdNamespace() || MD->isDependentContext())
     return;
   // Do not infer if any parameter is already annotated.
-  for (ParmVarDecl *PVD : MD->parameters())
-    if (PVD->hasAttr<LifetimeCaptureByAttr>())
-      return;
-
-  auto LookupMemberType = [&](StringRef Name) -> QualType {
-    for (const NamedDecl *ND :
-         MD->getParent()->lookup(&Context.Idents.get(Name)))
-      if (const auto *TD = dyn_cast<TypedefNameDecl>(ND))
-        return TD->getUnderlyingType();
-    return QualType();
-  };
-
-  // Apply [[clang::lifetime_capture_by(this)]] to reference parameters.
-  // When StoredTy is known (via value_type/key_type/mapped_type), require it
-  // to be a gsl::Pointer so owning containers (e.g. basic_string::insert,
-  // vector<string>::emplace_back(sv), set<string>::insert(sv), and
-  // map<K, string>::insert_or_assign(k, sv)) are not falsely annotated, and
-  // also accept gsl::Owner forwarding arguments. When RequireStoredTy is false
-  // and StoredTy is absent (e.g. minimal stubs), fall back to annotating
-  // gsl::Pointer reference parameters only.
-  auto MaybeAnnotateParam = [&](QualType StoredTy, ParmVarDecl *PVD,
-                                bool RequireStoredTy) {
-    if (!PVD->getType()->isReferenceType())
-      return;
-    if (StoredTy.isNull()) {
-      if (RequireStoredTy)
-        return;
-    } else if (!lifetimes::isGslPointerType(StoredTy)) {
-      return;
-    }
-    QualType ArgTy = PVD->getType().getNonReferenceType();
-    if (lifetimes::isGslPointerType(ArgTy) ||
-        (!StoredTy.isNull() && lifetimes::isGslOwnerType(ArgTy))) {
-      int CaptureByThis[] = {LifetimeCaptureByAttr::This};
-      PVD->addAttr(
-          LifetimeCaptureByAttr::CreateImplicit(Context, CaptureByThis, 1));
-    }
-  };
-
-  if (!MD->getIdentifier()) {
-    static const llvm::StringSet<> MapLikeContainer{
-        "map",      "multimap",      "unordered_map", "unordered_multimap",
-        "flat_map", "flat_multimap",
-    };
-    // Infer for the map's operator []:
-    //    std::map<string_view, ...> m;
-    //    m[ReturnString(..)] = ...; // !dangling references in m.
-    if (MD->getOverloadedOperator() == OO_Subscript &&
-        (!LookupMemberType("mapped_type").isNull() ||
-         MapLikeContainer.contains(MD->getParent()->getName()))) {
-      QualType KeyTy = LookupMemberType("key_type");
-      for (ParmVarDecl *PVD : MD->parameters())
-        MaybeAnnotateParam(KeyTy, PVD, /*RequireStoredTy=*/false);
-    }
-    return;
-  }
-
-  static const llvm::StringSet<> CapturingMethods{"insert", "push",
-                                                  "push_front", "push_back"};
-  if (CapturingMethods.contains(MD->getName())) {
-    if (MD->getName() == "insert" &&
-        MD->getParent()->getName() == "basic_string")
-      return;
-    QualType ElemTy = LookupMemberType("value_type");
-    for (ParmVarDecl *PVD : MD->parameters())
-      MaybeAnnotateParam(ElemTy, PVD, /*RequireStoredTy=*/false);
-    return;
-  }
-
-  static const llvm::StringSet<> ForwardingCapturingMethods{
-      "emplace",      "emplace_after", "emplace_back",    "emplace_front",
-      "emplace_hint", "try_emplace",   "insert_or_assign"};
-  if (!ForwardingCapturingMethods.contains(MD->getName()))
+  if (llvm::any_of(MD->parameters(), [](const ParmVarDecl *PVD) {
+        return PVD->hasAttr<LifetimeCaptureByAttr>();
+      }))
     return;
 
-  // Skip a leading by-value parameter such as an iterator position/hint
-  // (vector::emplace, forward_list::emplace_after, map::emplace_hint, hinted
-  // try_emplace / insert_or_assign) or std::initializer_list
-  // (optional::emplace). This assumes the stored value/key is never passed by
-  // value in the first position (emplace forwards via Args&&... and
-  // try_emplace/insert_or_assign take key_type by reference).
-  ArrayRef<ParmVarDecl *> ValueParams = MD->parameters();
-  if (!ValueParams.empty() &&
-      !ValueParams.front()->getType()->isReferenceType())
-    ValueParams = ValueParams.drop_front();
-
-  if (QualType MappedTy = LookupMemberType("mapped_type"); !MappedTy.isNull()) {
-    QualType KeyTy = LookupMemberType("key_type");
-    if (MD->getName() == "try_emplace" || MD->getName() == "insert_or_assign") {
-      if (!ValueParams.empty()) {
-        MaybeAnnotateParam(KeyTy, ValueParams.front(),
-                           /*RequireStoredTy=*/true);
-        for (ParmVarDecl *PVD : ValueParams.drop_front())
-          MaybeAnnotateParam(MappedTy, PVD, /*RequireStoredTy=*/true);
-      }
-    } else if (ValueParams.size() == 2) {
-      // map::emplace and map::emplace_hint forward to std::pair's 2-arg
-      // constructor (key, mapped); skip 0/1-arg and 3-arg piecewise_construct
-      // forms.
-      MaybeAnnotateParam(KeyTy, ValueParams[0], /*RequireStoredTy=*/true);
-      MaybeAnnotateParam(MappedTy, ValueParams[1], /*RequireStoredTy=*/true);
-    }
-    return;
-  }
-
-  QualType ElemTy = LookupMemberType("value_type");
-  for (ParmVarDecl *PVD : ValueParams)
-    MaybeAnnotateParam(ElemTy, PVD, /*RequireStoredTy=*/true);
+  const CXXRecordDecl *Parent = MD->getParent();
+  if (MD->getOverloadedOperator() == OO_Subscript)
+    applyCaptureRules(Context, TargetKind::Subscript, Parent, "",
+                      MD->parameters());
+  else if (MD->getIdentifier())
+    applyCaptureRules(Context, TargetKind::Method, Parent, MD->getName(),
+                      MD->parameters());
 }
 
 void Sema::inferNullableClassAttribute(CXXRecordDecl *CRD) {

@@ -133,6 +133,9 @@ struct pair {
 
 template<class Key,class T>
 struct flat_map {
+  using key_type = Key;
+  using mapped_type = T;
+  using value_type = std::pair<Key, T>;
   using iterator = __gnu_cxx::basic_iterator<std::pair<const Key, T>>;
   T& operator[](const Key& key);
   iterator begin();
@@ -179,6 +182,8 @@ struct set {
 
 template<class Key>
 struct multiset {
+  using key_type = Key;
+  using value_type = Key;
   using iterator = __gnu_cxx::basic_iterator<const Key>;
   iterator begin();
   iterator end();
@@ -245,6 +250,9 @@ inline constexpr piecewise_construct_t piecewise_construct{};
 
 template<class Key, class T>
 struct multimap {
+  using key_type = Key;
+  using mapped_type = T;
+  using value_type = std::pair<const Key, T>;
   using iterator = __gnu_cxx::basic_iterator<std::pair<const Key, T>>;
   iterator begin();
   iterator end();
@@ -282,6 +290,7 @@ template<class _Mystr> struct iter {
 
 template<typename T>
 struct basic_string {
+  using value_type = T;
   basic_string();
   basic_string(const basic_string<T> &);
   basic_string(basic_string<T> &&);
