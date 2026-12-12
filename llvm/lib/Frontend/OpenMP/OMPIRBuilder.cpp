@@ -11057,10 +11057,15 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
   //
   // (***) If such an entry already has its own MEMBER_OF bits (e.g. the
   // s1p->x/y entries above), those bits are still shifted by N.
+  //
+  // \p RuntimeMemberOf, when set, is a MEMBER_OF value (already shifted into
+  // the MEMBER_OF field) only known at runtime, added instead of
+  // ShiftedPreviousSize; \p RawType must then carry no MEMBER_OF bits.
   auto pushComponent = [&](Value *CurBaseArg, Value *CurBeginArg,
                            Value *CurSizeArg, Value *CurNameArg,
                            uint64_t RawType, bool HasAttachPtrFlag,
-                           Function *ChildMapperFn) -> BasicBlock * {
+                           Function *ChildMapperFn,
+                           Value *RuntimeMemberOf = nullptr) -> BasicBlock * {
     Value *OriMapType = Builder.getInt64(RawType);
     constexpr uint64_t MemberOfMask =
         static_cast<uint64_t>(OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF);
@@ -11072,7 +11077,12 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
             OpenMPOffloadMappingFlags::OMP_MAP_PTR_AND_OBJ);
 
     Value *MemberMapType;
-    if (PreserveMemberOfFlags || (RawType & AttachBit) || HasAttachPtrFlag) {
+    if (RuntimeMemberOf) {
+      assert(!(RawType & MemberOfMask) &&
+             "runtime MEMBER_OF with compile-time MEMBER_OF bits");
+      MemberMapType = Builder.CreateNUWAdd(OriMapType, RuntimeMemberOf);
+    } else if (PreserveMemberOfFlags || (RawType & AttachBit) ||
+               HasAttachPtrFlag) {
       if (RawType & MemberOfMask)
         MemberMapType = Builder.CreateNUWAdd(OriMapType, ShiftedPreviousSize);
       else
@@ -11234,8 +11244,9 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
     return EndBB;
   };
 
-  // A leading parent synthesized for the dynamic segments is pushed only when
-  // some segment will contribute components. Its own map type carries no
+  // A conditional leading parent (one synthesized for the dynamic segments,
+  // or a partial parent whose members are all conditional) is pushed only
+  // when some component will be grouped under it. Its own map type carries no
   // MEMBER_OF bits, so it does not read ShiftedPreviousSize.
   unsigned FirstStaticIdx = 0;
   if (Info->LeadingParentCond) {
@@ -11284,11 +11295,42 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
     Expected<Function *> ChildMapperFn = CustomMapperCB(I);
     if (!ChildMapperFn)
       return ChildMapperFn.takeError();
+    // Skipping a component moves the components after it down by one, so
+    // neither it nor a component after it may be the parent of another.
+    Value *Cond = Info->ComponentConds.lookup(I);
+    assert([&] {
+      if (!Cond)
+        return true;
+      auto IsMemberOfFromI = [&](OpenMPOffloadMappingFlags Type) {
+        OpenMPOffloadMappingFlags MemberOf =
+            Type & OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF;
+        return MemberOf != OpenMPOffloadMappingFlags::OMP_MAP_MEMBER_OF &&
+               MemberOf >= getMemberOfFlag(I);
+      };
+      return llvm::none_of(Info->Types, IsMemberOfFromI) &&
+             llvm::none_of(Info->DynamicSegments,
+                           [&](const MapInfosTy::DynamicSegment &Seg) {
+                             return IsMemberOfFromI(Seg.Type);
+                           });
+    }() && "parent at or after a conditional component");
+    BasicBlock *ContBB = nullptr;
+    if (Cond) {
+      BasicBlock *PushBB =
+          BasicBlock::Create(M.getContext(), "omp.component.push");
+      ContBB = BasicBlock::Create(M.getContext(), "omp.component.cont");
+      Builder.CreateCondBr(Cond, PushBB, ContBB);
+      emitBlock(PushBB, MapperFn);
+    }
     LastBB = pushComponent(
         Info->BasePointers[I], Info->Pointers[I], Info->Sizes[I], CurNameArg,
         static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
             Info->Types[I]),
         Info->HasAttachPtr[I], *ChildMapperFn);
+    if (ContBB) {
+      Builder.CreateBr(ContBB);
+      emitBlock(ContBB, MapperFn);
+      LastBB = ContBB;
+    }
   }
 
   // Fill up the runtime mapper handle for components whose count is only
@@ -11296,6 +11338,39 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
   // map clause): push each one individually, from inside a generated loop,
   // via the same __tgt_push_mapper_component call used above.
   for (MapInfosTy::DynamicSegment &Seg : Info->DynamicSegments) {
+    // Pointee storage: group the segment's components under their own parent,
+    // pushed only if the segment contributes any. Its index, and so the
+    // components' MEMBER_OF, is the component count right before the push.
+    Value *RuntimeMemberOf = nullptr;
+    Value *PointeeName = Constant::getNullValue(Builder.getPtrTy());
+    if (Seg.PointeeParentBegin) {
+      assert(Seg.PointeeParentCond && Seg.PointeeParentBase &&
+             Seg.PointeeParentSize && "incomplete pointee parent");
+      Value *NumComponents = createRuntimeFunctionCall(
+          getOrCreateRuntimeFunction(M, OMPRTL___tgt_mapper_num_components),
+          OffloadingArgs);
+      RuntimeMemberOf = Builder.CreateShl(
+          Builder.CreateAdd(NumComponents, Builder.getInt64(1)),
+          Builder.getInt64(getFlagMemberOffset()));
+      BasicBlock *PushBB =
+          BasicBlock::Create(M.getContext(), "omp.pteeparent.push");
+      BasicBlock *ContBB =
+          BasicBlock::Create(M.getContext(), "omp.pteeparent.cont");
+      Builder.CreateCondBr(Seg.PointeeParentCond, PushBB, ContBB);
+      emitBlock(PushBB, MapperFn);
+      // Like the combined entry of a structure, the parent is checked for
+      // presence, and uses the hold reference count, when its components are.
+      pushComponent(
+          Seg.PointeeParentBase, Seg.PointeeParentBegin, Seg.PointeeParentSize,
+          PointeeName,
+          static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
+              Seg.Type & (OpenMPOffloadMappingFlags::OMP_MAP_PRESENT |
+                          OpenMPOffloadMappingFlags::OMP_MAP_OMPX_HOLD)),
+          /*HasAttachPtrFlag=*/true, /*ChildMapperFn=*/nullptr);
+      Builder.CreateBr(ContBB);
+      emitBlock(ContBB, MapperFn);
+    }
+
     LocationDescription Loc(Builder);
     auto BodyGen = [&](InsertPointTy BodyIP, Value *LinearIV) -> Error {
       Builder.restoreIP(BodyIP);
@@ -11304,12 +11379,19 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
       if (!EntryOrErr)
         return EntryOrErr.takeError();
       SmallVector<Value *, 3> &Entry = *EntryOrErr;
+      // A child mapper maps the element's members as entries of their own
+      // inside the parent, as for an ordinary map, so the element it is given
+      // carries no MEMBER_OF: with one, the runtime would take the child
+      // mapper's allocation entry for the first element, which begins where
+      // the parent does, as the newly allocated storage, and would not copy
+      // the members of the other elements to the device.
       pushComponent(
           Entry[0], Entry[1], Entry[2],
           Constant::getNullValue(Builder.getPtrTy()),
           static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
               Seg.Type),
-          Seg.HasAttachPtr, Seg.ChildMapperFn);
+          Seg.HasAttachPtr, Seg.ChildMapperFn,
+          Seg.ChildMapperFn ? nullptr : RuntimeMemberOf);
       return Error::success();
     };
     InsertPointOrErrorTy AfterIP =
@@ -11318,6 +11400,28 @@ Expected<Function *> OpenMPIRBuilder::emitUserDefinedMapper(
       return AfterIP.takeError();
     Builder.restoreIP(*AfterIP);
     LastBB = Builder.GetInsertBlock();
+
+    // Attach the pointer to the pointee storage mapped above. The runtime
+    // processes ATTACH entries once every other component of the construct
+    // has been mapped, so the position of this entry does not matter.
+    if (Seg.AttachPtr) {
+      assert(Seg.PointeeParentBegin && Seg.AttachPtrSize &&
+             "attach entry requires a pointee parent");
+      BasicBlock *PushBB =
+          BasicBlock::Create(M.getContext(), "omp.attach.push");
+      BasicBlock *ContBB =
+          BasicBlock::Create(M.getContext(), "omp.attach.cont");
+      Builder.CreateCondBr(Seg.PointeeParentCond, PushBB, ContBB);
+      emitBlock(PushBB, MapperFn);
+      pushComponent(
+          Seg.AttachPtr, Seg.PointeeParentBegin, Seg.AttachPtrSize, PointeeName,
+          static_cast<std::underlying_type_t<OpenMPOffloadMappingFlags>>(
+              OpenMPOffloadMappingFlags::OMP_MAP_ATTACH),
+          /*HasAttachPtrFlag=*/false, /*ChildMapperFn=*/nullptr);
+      Builder.CreateBr(ContBB);
+      emitBlock(ContBB, MapperFn);
+      LastBB = ContBB;
+    }
   }
 
   // Update the pointer to point to the next element that needs to be mapped,
