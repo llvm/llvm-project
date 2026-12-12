@@ -680,6 +680,13 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
     setOperationAction({ISD::SINT_TO_FP, ISD::UINT_TO_FP}, XLenVT, Custom);
   }
 
+  // XAndesBFHCvt converts between bf16 and f32 only, so int <-> bf16
+  // conversions go through f32 (or f64) in lowerINT_TO_FP/lowerFP_TO_INT.
+  if (Subtarget.hasVendorXAndesBFHCvt()) {
+    setOperationAction({ISD::FP_TO_SINT, ISD::FP_TO_UINT}, XLenVT, Custom);
+    setOperationAction({ISD::SINT_TO_FP, ISD::UINT_TO_FP}, XLenVT, Custom);
+  }
+
   // Custom-lower f64 -> bf16 to avoid double rounding through f32.
   if ((Subtarget.hasStdExtZfbfmin() || Subtarget.hasVendorXAndesBFHCvt()) &&
       Subtarget.hasStdExtD())
