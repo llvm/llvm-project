@@ -101,7 +101,6 @@ int x;)cpp";
 }
 
 TEST_F(HeaderIncludesTest, ImportWithSpacesAndTabs) {
-  std::string Code = "int x;\n";
   // The parser should detect these as existing imports if we had them,
   // but here we are testing insertion/detection integration.
   // Let's verify that a file with weird spacing is parsed correctly.
