@@ -499,6 +499,9 @@ class InlineCostCallAnalyzer final : public CallAnalyzer {
   /// The amount of StaticBonus applied.
   int StaticBonusApplied = 0;
 
+  /// The amount of LinkOnceODRBonus applied.
+  int LinkOnceODRBonusApplied = 0;
+
   /// Attempt to evaluate indirect calls to boost its inline cost.
   const bool BoostIndirectCalls;
 
@@ -1132,6 +1135,16 @@ static bool isSoleCallToLocalFunction(const CallBase &CB,
                (Callee.hasLinkOnceODRLinkage() &&
                 Callee.hasFnAttribute(Attribute::LikelyModuleLocal));
   return Local && Callee.hasOneLiveUse() && &Callee == CB.getCalledFunction();
+}
+
+/// Return true if CB is the only live use of the linkonce_odr function Callee,
+/// so the local copy of Callee can be discarded once CB is inlined.  Unlike the
+/// local-linkage case, another TU may still emit the same body, so the caller
+/// only gets a probabilistic credit.
+static bool isSoleCallToLinkOnceODRFunction(const CallBase &CB,
+                                            const Function &Callee) {
+  return Callee.hasLinkOnceODRLinkage() && Callee.hasOneLiveUse() &&
+         &Callee == CB.getCalledFunction();
 }
 
 class InlineCostFeaturesAnalyzer final : public CallAnalyzer {
@@ -2084,6 +2097,15 @@ void InlineCostCallAnalyzer::updateThreshold(CallBase &Call, Function &Callee) {
   if (isSoleCallToLocalFunction(Call, F)) {
     addCost(-LastCallToStaticBonus);
     StaticBonusApplied = LastCallToStaticBonus;
+  } else if (Opts.linkonce_odr_sharing_probability >= 0 &&
+             Opts.linkonce_odr_sharing_probability < 100 &&
+             isSoleCallToLinkOnceODRFunction(Call, F)) {
+    int FuncSize =
+        F.getInstructionCount() * InlineConstants::getInstrCost(F.getContext());
+    int Bonus = FuncSize * (100 - Opts.linkonce_odr_sharing_probability) / 100;
+    Bonus = std::min<int>(Bonus, LastCallToStaticBonus);
+    addCost(-Bonus);
+    LinkOnceODRBonusApplied = Bonus;
   }
 }
 
@@ -2967,6 +2989,7 @@ void InlineCostCallAnalyzer::print(raw_ostream &OS) {
   DEBUG_PRINT_STAT(SROACostSavingsLost);
   DEBUG_PRINT_STAT(LoadEliminationCost);
   DEBUG_PRINT_STAT(ContainsNoDuplicateCall);
+  DEBUG_PRINT_STAT(LinkOnceODRBonusApplied);
   DEBUG_PRINT_STAT(Cost);
   DEBUG_PRINT_STAT(Threshold);
 #undef DEBUG_PRINT_STAT

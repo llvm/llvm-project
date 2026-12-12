@@ -1,4 +1,4 @@
-; RUN: opt -passes=inline -inline-threshold=0 -S < %s | FileCheck %s
+; RUN: opt -passes=inline -inline-threshold=0 -linkonce-odr-sharing-probability=100 -S < %s | FileCheck %s
 
 ; A linkonce_odr function marked likely_module_local gets the last-call-to-
 ; static bonus for its sole call, like a local function would.
