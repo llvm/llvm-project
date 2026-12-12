@@ -4323,8 +4323,13 @@ bool IRTranslatorImpl::translateShuffleVector(const User &U,
   // poison are treated as zeroinitializer here).
   if (U.getOperand(0)->getType()->isScalableTy()) {
     Register Val = getOrCreateVReg(*U.getOperand(0));
-    auto SplatVal = MIRBuilder.buildExtractVectorElementConstant(
-        MRI->getType(Val).getElementType(), Val, 0);
+    // Get the index through getOrCreateVReg, like translateInsertElement, so
+    // it shares a register with other uses of the same IR constant.
+    unsigned PreferredVecIdxWidth = TLI->getVectorIdxWidth(*DL);
+    Register Idx = getOrCreateVReg(*ConstantInt::get(
+        Type::getIntNTy(U.getContext(), PreferredVecIdxWidth), 0));
+    auto SplatVal = MIRBuilder.buildExtractVectorElement(
+        MRI->getType(Val).getElementType(), Val, Idx);
     MIRBuilder.buildSplatVector(getOrCreateVReg(U), SplatVal);
     return true;
   }
