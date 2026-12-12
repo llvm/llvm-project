@@ -218,9 +218,9 @@ define void @fmls_indexed_bf16_256b(ptr %a, ptr %b, ptr %c) #0 {
 ; CHECK-NEXT:    dup v1.8h, v1.h[2]
 ; CHECK-NEXT:    bfmul z0.h, p0/m, z0.h, z2.h
 ; CHECK-NEXT:    bfmul z1.h, p0/m, z1.h, z3.h
-; CHECK-NEXT:    bfsub z0.h, p0/m, z0.h, z4.h
-; CHECK-NEXT:    bfsub z1.h, p0/m, z1.h, z5.h
-; CHECK-NEXT:    stp q0, q1, [x2]
+; CHECK-NEXT:    bfsub z4.h, p0/m, z4.h, z0.h
+; CHECK-NEXT:    bfsub z5.h, p0/m, z5.h, z1.h
+; CHECK-NEXT:    stp q4, q5, [x2]
 ; CHECK-NEXT:    ret
   %ld.a = load <16 x bfloat>, ptr %a
   %ld.b = load <16 x bfloat>, ptr %b

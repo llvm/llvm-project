@@ -636,11 +636,11 @@ define <4 x bfloat> @fmla_v4bf16(<4 x bfloat> %a, <4 x bfloat> %b, <4 x bfloat> 
 ; B16B16-LABEL: fmla_v4bf16:
 ; B16B16:       // %bb.0:
 ; B16B16-NEXT:    ptrue p0.h, vl4
-; B16B16-NEXT:    // kill: def $d0 killed $d0 def $z0
 ; B16B16-NEXT:    // kill: def $d2 killed $d2 def $z2
 ; B16B16-NEXT:    // kill: def $d1 killed $d1 def $z1
-; B16B16-NEXT:    bfmla z0.h, p0/m, z1.h, z2.h
-; B16B16-NEXT:    // kill: def $d0 killed $d0 killed $z0
+; B16B16-NEXT:    // kill: def $d0 killed $d0 def $z0
+; B16B16-NEXT:    bfmla z2.h, p0/m, z0.h, z1.h
+; B16B16-NEXT:    fmov d0, d2
 ; B16B16-NEXT:    ret
   %res = call <4 x bfloat> @llvm.fma.v4bf16(<4 x bfloat> %a, <4 x bfloat> %b, <4 x bfloat> %c)
   ret <4 x bfloat> %res
@@ -723,11 +723,11 @@ define <8 x bfloat> @fmla_v8bf16(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat> 
 ; B16B16-LABEL: fmla_v8bf16:
 ; B16B16:       // %bb.0:
 ; B16B16-NEXT:    ptrue p0.h, vl8
-; B16B16-NEXT:    // kill: def $q0 killed $q0 def $z0
 ; B16B16-NEXT:    // kill: def $q2 killed $q2 def $z2
 ; B16B16-NEXT:    // kill: def $q1 killed $q1 def $z1
-; B16B16-NEXT:    bfmla z0.h, p0/m, z1.h, z2.h
-; B16B16-NEXT:    // kill: def $q0 killed $q0 killed $z0
+; B16B16-NEXT:    // kill: def $q0 killed $q0 def $z0
+; B16B16-NEXT:    bfmla z2.h, p0/m, z0.h, z1.h
+; B16B16-NEXT:    mov v0.16b, v2.16b
 ; B16B16-NEXT:    ret
   %res = call <8 x bfloat> @llvm.fma.v8bf16(<8 x bfloat> %a, <8 x bfloat> %b, <8 x bfloat> %c)
   ret <8 x bfloat> %res
