@@ -1698,8 +1698,6 @@ def S_WAKEUP : SOPP_Pseudo <"s_wakeup", (ins) > {
   let SubtargetPredicate = isGFX8GFX9GFX10GFX11GFX12;
   let simm16 = 0;
   let fixed_imm = 1;
-  let mayLoad = 1;
-  let mayStore = 1;
 }
 
 let SubtargetPredicate = HasSWakeupImm in {
@@ -2009,6 +2007,12 @@ def : GCNPat<
   (i32 (UniformUnaryFrag<sext> i16:$src)),
   (S_SEXT_I32_I16 $src)
 >;
+
+let Predicates = !listconcat(S_WAKEUP.Predicates, [isGFX9Plus]) in
+  def : GCNPat<(int_amdgcn_s_wakeup), (S_WAKEUP)>;
+
+let Predicates = S_WAKEUP_imm.Predicates in
+  def : GCNPat<(int_amdgcn_s_wakeup), (S_WAKEUP_imm 0)>;
 
 let SubtargetPredicate = isGFX11Plus in
   def : GCNPat <(int_amdgcn_s_wait_event_export_ready), (S_WAIT_EVENT (i16 2))>;
