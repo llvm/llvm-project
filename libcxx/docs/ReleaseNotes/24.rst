@@ -126,6 +126,12 @@ Announcements About Future Releases
 ABI Affecting Changes
 ---------------------
 
+- Saving and restoring a ``std::mersenne_twister_engine`` now preserves its output sequence, even when
+  saved partway through a block. The stream format matches the LLVM 23 default ABI. Checkpoints written
+  by the vectorized implementation in the LLVM 23 unstable ABI or in affected LLVM 24 development builds
+  cannot reliably resume the original sequence. The engine stores a second state buffer, which increases
+  its size.
+
 - ``std::set_new_handler`` and ``std::get_new_handler`` are now implemented by libc++ on Windows using ``VCRuntime``
   directly instead of implicitly relying on ``msvcprt`` to implement them, therefore the global state of the handler
   is no longer shared with ``msvcprt`` since libc++ now maintains its own internal state of the handler.
