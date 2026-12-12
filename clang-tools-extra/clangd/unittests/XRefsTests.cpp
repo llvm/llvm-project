@@ -2094,6 +2094,54 @@ TEST(FindImplementations, InheritanceObjC) {
                                        Code.range("protocolDef"))));
 }
 
+TEST(FindImplementations, InheritanceTemplate) {
+  Annotations Main(R"cpp(
+    class Fi$First^rst {};
+    class Sec$Second^ond {};
+    class Th$Third^ird {};
+
+    template <typename... T>
+    struct $Third[[$Inherit[[Inherit]]]] : T... {};
+    template
+    struct $First[[Inherit]]<First>;
+    template<>
+    struct $Second[[Inherit]]<Second> : Second {};
+
+    class $First[[Battler]] : Inherit<First> {};
+    class $Second[[Beatrice]] : Inherit<Second> {};
+    class $Third[[Maria]] : Inherit<Third> {};
+
+    class Var$VarDecl^Decl {};
+    class Fun$FunArg^Arg {};
+    template <typename T> struct Tmpl {T t;};
+    class Tmpl$TmplArg^Arg {};
+
+    auto var1 = Inherit<VarDecl>();
+    void fun(Inherit<FunArg>);
+    void test(){ fun(Inherit<FunArg>()); }
+    Tmpl<Inherit<TmplArg>> var2;
+  )cpp");
+
+  TestTU TU;
+  TU.Code = std::string(Main.code());
+  auto AST = TU.build();
+  auto Index = TU.index();
+
+  EXPECT_THAT(findImplementations(AST, Main.point("First"), Index.get()),
+              UnorderedPointwise(declRange(), Main.ranges("First")));
+  EXPECT_THAT(findImplementations(AST, Main.point("Second"), Index.get()),
+              UnorderedPointwise(declRange(), Main.ranges("Second")));
+  EXPECT_THAT(findImplementations(AST, Main.point("Third"), Index.get()),
+              UnorderedPointwise(declRange(), Main.ranges("Third")));
+
+  EXPECT_THAT(findImplementations(AST, Main.point("VarDecl"), Index.get()),
+              UnorderedPointwise(declRange(), Main.ranges("Inherit")));
+  EXPECT_THAT(findImplementations(AST, Main.point("FunArg"), Index.get()),
+              UnorderedPointwise(declRange(), Main.ranges("Inherit")));
+  EXPECT_THAT(findImplementations(AST, Main.point("TmplArg"), Index.get()),
+              UnorderedPointwise(declRange(), Main.ranges("Inherit")));
+}
+
 TEST(FindImplementations, CaptureDefinition) {
   llvm::StringRef Test = R"cpp(
     struct Base {
