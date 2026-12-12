@@ -1675,9 +1675,7 @@ LogicalResult Serializer::encodeExtensionInstruction(
 
   // The first two operands are the result type <id> and result <id>. The set
   // <id> and the opcode need to be insert after this.
-  if (operands.size() < 2) {
-    return op->emitError("extended instructions must have a result encoding");
-  }
+  assert(operands.size() >= 2 && "missing result type <id> or result <id>");
   SmallVector<uint32_t, 8> extInstOperands;
   extInstOperands.reserve(operands.size() + 2);
   extInstOperands.append(operands.begin(), std::next(operands.begin(), 2));
@@ -1691,6 +1689,16 @@ LogicalResult Serializer::encodeExtensionInstruction(
 LogicalResult Serializer::encodeExtensionInstruction(
     Operation *op, StringRef extensionSetName, uint32_t extensionOpcode,
     ArrayRef<uint32_t> operands) {
+  // OpExtInst always has a result, ops without one get a void typed <id>.
+  SmallVector<uint32_t, 8> voidResultOperands;
+  if (op->getNumResults() == 0) {
+    uint32_t voidTypeID = 0;
+    if (failed(processType(op->getLoc(), getVoidType(), voidTypeID)))
+      return failure();
+    voidResultOperands.append({voidTypeID, getNextID()});
+    llvm::append_range(voidResultOperands, operands);
+    operands = voidResultOperands;
+  }
   if (failed(encodeExtensionInstruction(op, extensionSetName, extensionOpcode,
                                         operands, functionBody)))
     return failure();

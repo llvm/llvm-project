@@ -575,8 +575,9 @@ private:
 
   /// Processes a SPIR-V OpExtInst with given `operands`. This slices the
   /// entries of `operands` that specify the extended instruction set <id> and
-  /// the instruction opcode. The op deserializer is then invoked using the
-  /// other entries.
+  /// the instruction opcode, plus the result type <id> and result <id> when the
+  /// result type is void. The op deserializer is then invoked using the other
+  /// entries.
   LogicalResult processExtInst(ArrayRef<uint32_t> operands);
 
   /// Processes a SPIR-V OpExtInst with given `operands` for a

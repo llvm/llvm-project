@@ -565,8 +565,13 @@ LogicalResult spirv::Deserializer::processExtInst(ArrayRef<uint32_t> operands) {
   if (!extendedInstSets.count(operands[2])) {
     return emitError(unknownLoc, "undefined set <id> in OpExtInst");
   }
+  Type resultType = getType(operands[0]);
+  if (!resultType)
+    return emitError(unknownLoc, "undefined result type <id> in OpExtInst");
   SmallVector<uint32_t, 4> slicedOperands;
-  slicedOperands.append(operands.begin(), std::next(operands.begin(), 2));
+  // A void result maps to an op without results.
+  if (!isVoidType(resultType))
+    slicedOperands.append(operands.begin(), std::next(operands.begin(), 2));
   slicedOperands.append(std::next(operands.begin(), 4), operands.end());
   return dispatchToExtensionSetAutogenDeserialization(
       extendedInstSets[operands[2]], operands[3], slicedOperands);
