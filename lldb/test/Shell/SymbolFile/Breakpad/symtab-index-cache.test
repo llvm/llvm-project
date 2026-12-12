@@ -1,0 +1,37 @@
+# A symbol file's symbols aren't saved to the object file's symbol table cache
+# file. The object file's own symbols have no names, so neither session saves a
+# symbol table cache file. The second session's symbol table has only the
+# object file's symbol until the symbol file adds its symbols, once.
+
+# RUN: mkdir -p %t.dir
+# RUN: yaml2obj %S/Inputs/basic-elf.yaml -o %t.dir/symtab.out
+# RUN: rm -rf %t.cache
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.dir/symtab.out" \
+# RUN:   -o "target symbols add -s symtab.out %S/Inputs/symtab.syms" \
+# RUN:   -o "image dump symtab symtab.out" | FileCheck %s --check-prefix=FIRST
+# RUN: %lldb -b -o "settings set symbols.lldb-index-cache.path %t.cache" \
+# RUN:   -o "settings set symbols.lldb-index-cache.type.symtab true" \
+# RUN:   -o "target create %t.dir/symtab.out" \
+# RUN:   -o "image dump symtab symtab.out" \
+# RUN:   -o "target symbols add -s symtab.out %S/Inputs/symtab.syms" \
+# RUN:   -o "image dump symtab symtab.out" \
+# RUN:   -o "image lookup -n f2" \
+# RUN:   -o "image list --symtab-state-flags --fullpath" | \
+# RUN:   FileCheck %s --check-prefix=SECOND
+
+# FIRST: (lldb) image dump symtab symtab.out
+# FIRST-NEXT: Symtab, file = {{.*}}symtab.out, num_symbols = 4:
+
+# SECOND: (lldb) image dump symtab symtab.out
+# SECOND-NEXT: Symtab, file = {{.*}}symtab.out, num_symbols = 1:
+# SECOND: (lldb) target symbols add
+# SECOND: (lldb) image dump symtab symtab.out
+# SECOND-NEXT: Symtab, file = {{.*}}symtab.out, num_symbols = 4:
+# SECOND: (lldb) image lookup -n f2
+# SECOND-NEXT: 1 match found in {{.*}}symtab.out:
+# SECOND: (lldb) image list --symtab-state-flags --fullpath
+# The symbol table was parsed and had symbols added, and wasn't loaded from or
+# written to the symbol table cache.
+# SECOND-NEXT: {{\[ *0\]}} FS {{.*}}symtab.out

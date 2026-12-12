@@ -203,6 +203,10 @@ public:
 
   static void DumpSymbolHeader(Stream *s);
 
+  /// Builds the address index and releases unused memory, once symbols have
+  /// been added. This doesn't save to the index cache: a symbol file calls it
+  /// after adding symbols, which must not be saved under the object file's
+  /// cache key.
   void Finalize();
 
   ObjectFile *GetObjectFile() const { return m_objfile; }
@@ -264,6 +268,8 @@ public:
   /// Save the symbol table data out into a cache.
   ///
   /// The symbol table will only be saved to a cache file if caching is enabled.
+  /// It isn't saved if it is incomplete, has no names, or belongs to a memory
+  /// module whose process is gone.
   ///
   /// We cache the contents of the symbol table since symbol tables in LLDB take
   /// some time to initialize. This is due to the many sources for data that are
