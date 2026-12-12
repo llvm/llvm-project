@@ -225,9 +225,13 @@ SPIRVTypeInst llvm::getOrCreateSPIRVFunctionType(
   FunctionType *FTy = SPIRV::getOriginalFunctionType(F);
   Type *FRetTy = FTy->getReturnType();
   if (isUntypedPointerTy(FRetTy)) {
-    if (Type *FRetElemTy = GR->findDeducedElementType(&F)) {
-      TypedPointerType *DerivedTy = TypedPointerType::get(
-          toTypedPointer(FRetElemTy), getPointerAddressSpace(FRetTy));
+    // F is a pointer to a function, so its deduced element type is its
+    // function type. The pointee type of the pointer it returns is stored
+    // separately, as its return type.
+    if (const TypedPointerType *RetPtrTy = GR->findReturnType(&F)) {
+      TypedPointerType *DerivedTy =
+          TypedPointerType::get(toTypedPointer(RetPtrTy->getElementType()),
+                                getPointerAddressSpace(FRetTy));
       GR->addReturnType(&F, DerivedTy);
       FRetTy = DerivedTy;
     }
