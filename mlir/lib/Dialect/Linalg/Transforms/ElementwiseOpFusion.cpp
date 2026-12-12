@@ -24,6 +24,7 @@
 #include "mlir/IR/AffineMap.h"
 #include "mlir/IR/Matchers.h"
 #include "mlir/IR/PatternMatch.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Support/LLVM.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
 #include "mlir/Transforms/RegionUtils.h"
@@ -104,14 +105,36 @@ static bool isOpOperandCanBeDroppedAfterFusedLinalgs(
              indexingMaps, producer.getContext())) != AffineMap();
 }
 
-/// Returns a set of indices of the producer's results which would
-/// be preserved after the fusion.
-/// * There is a chance that the implementation of the transformation does not
-/// agree with the result of this method. This function gives a prediction based
-/// on an optimized fusion.
-llvm::SmallDenseSet<int> mlir::linalg::getPreservedProducerResults(
-    GenericOp producer, GenericOp consumer, OpOperand *fusedOperand) {
+namespace {
+struct ElementwiseFusionOperands {
+  SmallVector<OpOperand *> producerInputs;
   llvm::SmallDenseSet<int> preservedProducerResults;
+};
+} // namespace
+
+/// Finds which producer operands become inputs of the fused op.
+/// Also finds which producer results must be kept.
+static ElementwiseFusionOperands
+getElementwiseFusionOperands(GenericOp producer, GenericOp consumer,
+                             OpOperand *fusedOperand) {
+  ElementwiseFusionOperands fusionOperands;
+  fusionOperands.producerInputs = producer.getDpsInputOperands();
+
+  // For a single-use producer, the init can become an input.
+  // Every fused iteration then reads the original init element, even when
+  // the consumer broadcasts the producer result.
+  if (producer->getNumResults() == 1 && producer->hasOneUse() &&
+      consumer.hasPureTensorSemantics() &&
+      consumer.getMatchingIndexingMap(fusedOperand).isProjectedPermutation() &&
+      isMemoryEffectFree(producer)) {
+    OpOperand *init = producer.getDpsInitOperand(0);
+    if (producer.payloadUsesValueFromOperand(init) &&
+        !sparse_tensor::getSparseTensorEncoding(init->get().getType())) {
+      fusionOperands.producerInputs.push_back(init);
+      return fusionOperands;
+    }
+  }
+
   llvm::SmallVector<OpOperand *> opOperandsToIgnore;
 
   // The fusedOperand will be removed during the fusion
@@ -126,13 +149,24 @@ llvm::SmallDenseSet<int> mlir::linalg::getPreservedProducerResults(
         llvm::any_of(producerResult.value().getUsers(), [&](Operation *user) {
           return user != consumer.getOperation();
         })) {
-      preservedProducerResults.insert(producerResult.index());
+      fusionOperands.preservedProducerResults.insert(producerResult.index());
 
       // In case the operand can't be dropped
       (void)opOperandsToIgnore.pop_back_val();
     }
   }
-  return preservedProducerResults;
+  return fusionOperands;
+}
+
+/// Returns a set of indices of the producer's results which would
+/// be preserved after the fusion.
+/// * There is a chance that the implementation of the transformation does not
+/// agree with the result of this method. This function gives a prediction based
+/// on an optimized fusion.
+llvm::SmallDenseSet<int> mlir::linalg::getPreservedProducerResults(
+    GenericOp producer, GenericOp consumer, OpOperand *fusedOperand) {
+  return getElementwiseFusionOperands(producer, consumer, fusedOperand)
+      .preservedProducerResults;
 }
 
 /// Conditions for elementwise fusion of generic operations.
@@ -200,7 +234,9 @@ bool mlir::linalg::areElementwiseOpsFusable(OpOperand *fusedOperand) {
       addToCoveredDims(operandMap);
     }
 
-    for (OpOperand *operand : producer.getDpsInputOperands()) {
+    ElementwiseFusionOperands fusionOperands =
+        getElementwiseFusionOperands(producer, consumer, fusedOperand);
+    for (OpOperand *operand : fusionOperands.producerInputs) {
       AffineMap newIndexingMap =
           getIndexingMapOfProducerOperandsInCoordinatesOfFusedOp(
               operand, producerResultIndexMap, consumerIndexMap);
@@ -218,7 +254,8 @@ bool mlir::linalg::areElementwiseOpsFusable(OpOperand *fusedOperand) {
 static void generateFusedElementwiseOpRegion(
     RewriterBase &rewriter, GenericOp fusedOp,
     AffineMap consumerToProducerLoopsMap, OpOperand *fusedOperand,
-    unsigned nloops, llvm::SmallDenseSet<int> &preservedProducerResults) {
+    ArrayRef<OpOperand *> producerInputs,
+    const llvm::SmallDenseSet<int> &preservedProducerResults) {
   auto producer = cast<GenericOp>(fusedOperand->get().getDefiningOp());
   auto consumer = cast<GenericOp>(fusedOperand->getOwner());
   // Build the region of the fused op.
@@ -258,10 +295,11 @@ static void generateFusedElementwiseOpRegion(
   // Replacing consumerIdx requires getting the cloned, yielded, value from
   // the (cloned) producer block. This happens in step 9.
 
-  // 4. Splice in producer's input operands.
-  for (BlockArgument bbArg :
-       producerBlock.getArguments().take_front(producer.getNumDpsInputs()))
+  // 4. Splice in producer inputs.
+  for (OpOperand *operand : producerInputs) {
+    BlockArgument bbArg = producer.getMatchingBlockArgument(operand);
     mapper.map(bbArg, fusedBlock->addArgument(bbArg.getType(), bbArg.getLoc()));
+  }
 
   // 5. Remaining consumer's input operands (drop past index `consumerIdx`).
   for (BlockArgument bbArg :
@@ -346,17 +384,17 @@ mlir::linalg::fuseElementwiseOps(RewriterBase &rewriter,
   // TODO: allow fusing the producer of an output operand.
   assert(consumer.isDpsInput(fusedOperand) &&
          "expected producer of input operand");
-  /// Find the results of the producer that have uses outside of the consumer,
-  /// after the fusion.
-  llvm::SmallDenseSet<int> preservedProducerResults =
-      mlir::linalg::getPreservedProducerResults(producer, consumer,
-                                                fusedOperand);
+  ElementwiseFusionOperands fusionOperands =
+      getElementwiseFusionOperands(producer, consumer, fusedOperand);
+  ArrayRef<OpOperand *> producerInputs = fusionOperands.producerInputs;
+  const auto &preservedProducerResults =
+      fusionOperands.preservedProducerResults;
 
   // Compute the fused operands list and indexing maps.
   SmallVector<Value> fusedInputOperands, fusedOutputOperands;
   SmallVector<Type> fusedResultTypes;
   SmallVector<AffineMap> fusedIndexMaps;
-  fusedInputOperands.reserve(producer.getNumDpsInputs() +
+  fusedInputOperands.reserve(producerInputs.size() +
                              consumer.getNumDpsInputs());
   fusedOutputOperands.reserve(preservedProducerResults.size() +
                               consumer.getNumDpsInits());
@@ -378,7 +416,7 @@ mlir::linalg::fuseElementwiseOps(RewriterBase &rewriter,
   // 4. Splice in producer's input operands/maps.
   AffineMap producerResultIndexMap =
       producer.getIndexingMapMatchingResult(producerResult);
-  for (OpOperand *opOperand : producer.getDpsInputOperands()) {
+  for (OpOperand *opOperand : producerInputs) {
     fusedInputOperands.push_back(opOperand->get());
     // Compute indexing maps for the producer args in the fused operation.
     AffineMap map = getIndexingMapOfProducerOperandsInCoordinatesOfFusedOp(
@@ -445,9 +483,9 @@ mlir::linalg::fuseElementwiseOps(RewriterBase &rewriter,
   AffineMap consumerToProducerLoopsMap =
       invProducerResultIndexMap.compose(consumerResultIndexMap);
 
-  generateFusedElementwiseOpRegion(
-      rewriter, fusedOp, consumerToProducerLoopsMap, fusedOperand,
-      consumer.getNumLoops(), preservedProducerResults);
+  generateFusedElementwiseOpRegion(rewriter, fusedOp,
+                                   consumerToProducerLoopsMap, fusedOperand,
+                                   producerInputs, preservedProducerResults);
   ElementwiseOpFusionResult result;
   result.fusedOp = fusedOp;
   int resultNum = 0;
