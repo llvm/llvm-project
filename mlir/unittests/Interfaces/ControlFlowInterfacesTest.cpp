@@ -457,6 +457,21 @@ TEST_F(RegionSuccessorTest, DestinationAndInputOwnership) {
   EXPECT_FALSE(isRegionBranchInputOwnedBy(testOp->getResult(0), module.get()));
 }
 
+TEST_F(RegionSuccessorTest, ParentPointHasNoExitSuccessors) {
+  auto module = parse(R"MLIR(
+    "cftest.loop_regions_op"() ({}, {}, {}) : () -> ()
+  )MLIR");
+  ASSERT_TRUE(module);
+  auto branch = cast<RegionBranchOpInterface>(&module->getBody()->front());
+  SmallVector<RegionSuccessor> successors;
+  appendRegionExitSuccessors(
+      branch, RegionBranchPoint::parent(), successors, [&](Operation *) {
+        ADD_FAILURE() << "parent point must not query a terminator";
+        return RegionSuccessor(branch.getOperation());
+      });
+  EXPECT_TRUE(successors.empty());
+}
+
 TEST_F(RegionSuccessorTest, BlockArgumentOwnership) {
   auto module = parse(R"MLIR(
     "cftest.loop_regions_op"() ({
