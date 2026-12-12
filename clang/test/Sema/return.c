@@ -1,4 +1,5 @@
-// RUN: %clang_cc1 -triple x86_64-apple-darwin9 %s -fsyntax-only -Wignored-qualifiers -Wno-error=return-type -Wno-error=implicit-int -verify -fblocks -Wno-unreachable-code -Wno-unused-value -Wno-strict-prototypes
+// RUN: %clang_cc1 -triple x86_64-apple-darwin9 %s -fsyntax-only -Wignored-qualifiers -Wno-error=return-type -Wno-error=implicit-int -verify=expected,cfg -fblocks -Wno-unreachable-code -Wno-unused-value -Wno-strict-prototypes
+// RUN: %if cir-enabled %{ %clang_cc1 -fclangir -emit-cir -fclangir-analysis-warnings=return-type -DCIR -triple x86_64-apple-darwin9 %s -Wignored-qualifiers -Wno-error=return-type -Wno-error=implicit-int -verify -fblocks -Wno-unreachable-code -Wno-unused-value -Wno-strict-prototypes -o /dev/null %}
 
 // clang emits the following warning by default.
 // With GCC, -pedantic, -Wreturn-type or -Wall are required to produce the
@@ -219,11 +220,14 @@ int test30(void) {
 typedef void test31_t(int status);
 void test31(test31_t *callback __attribute__((noreturn)));
 
+// TODO(cir): CIRGen does not support calling a block yet.
+#ifndef CIR
 void test32(void) {
   ^ (void) { while (1) { } }();
   ^ (void) { if (j) while (1) { } }();
   while (1) { }
 }
+#endif
 
 void test33(void) {
   if (j) while (1) { }
@@ -231,7 +235,9 @@ void test33(void) {
 
 // Test that 'static inline' functions are only analyzed for CFG-based warnings
 // when they are used.
-static inline int si_has_missing_return(void) {} // expected-warning{{non-void function does not return a value}}
+// TODO(cir): CIRGen does not emit unused static inline functions, so they are
+// not checked.
+static inline int si_has_missing_return(void) {} // cfg-warning{{non-void function does not return a value}}
 static inline int si_has_missing_return_2(void) {}; // expected-warning{{non-void function does not return a value}}
 static inline int si_forward(void);
 static inline int si_has_missing_return_3(int x) {

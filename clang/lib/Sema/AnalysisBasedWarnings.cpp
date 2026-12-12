@@ -755,25 +755,36 @@ struct CheckFallThroughDiagnostics {
 
   bool checkDiagnostics(DiagnosticsEngine &D, bool ReturnsVoid,
                         bool HasNoReturn) const {
+    // A diagnostic with an ID of 0 is turned off.
+    bool ReturnsNonVoidIgnored =
+        !diag_FallThrough_ReturnsNonVoid ||
+        D.isIgnored(diag::warn_falloff_nonvoid, FuncLoc);
     if (FunKind == diag::FalloffFunctionKind::Function) {
-      return (ReturnsVoid ||
-              D.isIgnored(diag::warn_falloff_nonvoid, FuncLoc)) &&
+      return (ReturnsVoid || ReturnsNonVoidIgnored) &&
              (!HasNoReturn ||
               D.isIgnored(diag::warn_noreturn_has_return_expr, FuncLoc)) &&
              (!ReturnsVoid ||
               D.isIgnored(diag::warn_suggest_noreturn_block, FuncLoc));
     }
     if (FunKind == diag::FalloffFunctionKind::Coroutine) {
-      return (ReturnsVoid ||
-              D.isIgnored(diag::warn_falloff_nonvoid, FuncLoc)) &&
-             (!HasNoReturn);
+      return (ReturnsVoid || ReturnsNonVoidIgnored) && (!HasNoReturn);
     }
     // For blocks / lambdas.
-    return ReturnsVoid && !HasNoReturn;
+    return (ReturnsVoid || !diag_FallThrough_ReturnsNonVoid) && !HasNoReturn;
   }
 };
 
 } // anonymous namespace
+
+/// Whether ClangIR issues -Wreturn-type for \p D instead of the CFG:
+/// functions, lambdas and coroutines (-fclangir-analysis-warnings=return-type).
+static bool isReturnTypeIssuedByClangIR(const sema::AnalysisBasedWarnings &AW,
+                                        const Decl *D) {
+  // TODO: Blocks and ObjC methods are not implemented in ClangIR yet, so the
+  // CFG still checks them.
+  return AW.isIssuedByClangIR(ClangIRAnalysisWarning::ReturnType) &&
+         isa<FunctionDecl>(D);
+}
 
 /// CheckFallThroughForBody - Check that we don't fall off the end of a
 /// function that should return a value.  Check that we don't fall off the end
@@ -3267,7 +3278,7 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
 
   // Warning: check missing 'return'
   if (P.enableCheckFallThrough) {
-    const CheckFallThroughDiagnostics &CD =
+    CheckFallThroughDiagnostics CD =
         (isa<BlockDecl>(D) ? CheckFallThroughDiagnostics::MakeForBlock()
          : (isa<CXXMethodDecl>(D) &&
             cast<CXXMethodDecl>(D)->getOverloadedOperator() == OO_Call &&
@@ -3276,6 +3287,8 @@ void clang::sema::AnalysisBasedWarnings::IssueWarnings(
              : (fscope->isCoroutine()
                     ? CheckFallThroughDiagnostics::MakeForCoroutine(D)
                     : CheckFallThroughDiagnostics::MakeForFunction(S, D)));
+    if (isReturnTypeIssuedByClangIR(*this, D))
+      CD.diag_FallThrough_ReturnsNonVoid = 0;
     CheckFallThroughForBody(S, D, Body, BlockType, CD, AC);
   }
 
