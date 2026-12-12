@@ -37,6 +37,51 @@ TEST_F(AArch64GISelMITest, TestBuildConstantFConstant) {
   EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
 }
 
+TEST_F(AArch64GISelMITest, TestBuildConstantScalableVector) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  B.buildConstant(LLT::scalable_vector(1, LLT::integer(64)), 5);
+  B.buildConstant(LLT::scalable_vector(8, LLT::integer(16)), 6);
+  B.buildConstant(LLT::scalable_vector(16, LLT::integer(8)), 7);
+
+  auto CheckStr = R"(
+  CHECK: [[C64:%[0-9]+]]:_(i64) = G_CONSTANT i64 5
+  CHECK-NEXT: {{%[0-9]+}}:_(<vscale x 1 x i64>) = G_SPLAT_VECTOR [[C64]]:_(i64)
+  CHECK-NEXT: [[C16:%[0-9]+]]:_(i16) = G_CONSTANT i16 6
+  CHECK-NEXT: {{%[0-9]+}}:_(<vscale x 8 x i16>) = G_SPLAT_VECTOR [[C16]]:_(i16)
+  CHECK-NEXT: [[C8:%[0-9]+]]:_(i8) = G_CONSTANT i8 7
+  CHECK-NEXT: {{%[0-9]+}}:_(<vscale x 16 x i8>) = G_SPLAT_VECTOR [[C8]]:_(i8)
+  )";
+
+  EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
+TEST_F(AArch64GISelMITest, TestBuildScalableConstantAndExtOrTrunc) {
+  setUp();
+  if (!TM)
+    GTEST_SKIP();
+
+  LLT NxV2I32 = LLT::scalable_vector(2, LLT::integer(32));
+  LLT NxV2I64 = LLT::scalable_vector(2, LLT::integer(64));
+
+  auto Const = B.buildConstant(NxV2I32, 7);
+  auto SExt = B.buildSExtOrTrunc(NxV2I64, Const);
+  B.buildSExtOrTrunc(NxV2I32, SExt);
+  B.buildSExtOrTrunc(NxV2I64, SExt);
+
+  auto CheckStr = R"(
+  CHECK: [[CONST:%[0-9]+]]:_(i32) = G_CONSTANT i32 7
+  CHECK: [[SPLAT:%[0-9]+]]:_(<vscale x 2 x i32>) = G_SPLAT_VECTOR [[CONST]]
+  CHECK: [[SEXT:%[0-9]+]]:_(<vscale x 2 x i64>) = G_SEXT [[SPLAT]]
+  CHECK: {{%[0-9]+}}:_(<vscale x 2 x i32>) = G_TRUNC [[SEXT]]
+  CHECK: {{%[0-9]+}}:_(<vscale x 2 x i64>) = COPY [[SEXT]]
+  )";
+
+  EXPECT_TRUE(CheckMachineFunction(*MF, CheckStr)) << *MF;
+}
+
 TEST_F(AArch64GISelMITest, TestBuildFConstantBFloatSemantics) {
   setUp();
   if (!TM)

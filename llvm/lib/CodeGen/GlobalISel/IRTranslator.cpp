@@ -2435,16 +2435,21 @@ bool IRTranslatorImpl::translateGetElementPtr(const User &U,
 
   // Normalize Vector GEP - all scalar operands should be converted to the
   // splat vector.
-  unsigned VectorWidth = 0;
+  ElementCount VectorEC = ElementCount::getFixed(0);
 
-  // True if we should use a splat vector; using VectorWidth alone is not
+  // True if we should use a splat vector; using VectorEC alone is not
   // sufficient.
   bool WantSplatVector = false;
   if (auto *VT = dyn_cast<VectorType>(U.getType())) {
-    VectorWidth = cast<FixedVectorType>(VT)->getNumElements();
+    VectorEC = VT->getElementCount();
     // We don't produce 1 x N vectors; those are treated as scalars.
-    WantSplatVector = VectorWidth > 1;
+    WantSplatVector = !VectorEC.isScalar();
   }
+
+  auto BuildSplat = [&](LLT Ty, Register Reg) {
+    return Ty.isScalableVector() ? MIRBuilder.buildSplatVector(Ty, Reg)
+                                 : MIRBuilder.buildSplatBuildVector(Ty, Reg);
+  };
 
   const auto &GEP = cast<GEPOperator>(U);
   if (GEP.hasAllZeroIndices())
@@ -2460,11 +2465,8 @@ bool IRTranslatorImpl::translateGetElementPtr(const User &U,
   // We might need to splat the base pointer into a vector if the offsets
   // are vectors.
   if (WantSplatVector && !PtrTy.isVector()) {
-    BaseReg = MIRBuilder
-                  .buildSplatBuildVector(LLT::fixed_vector(VectorWidth, PtrTy),
-                                         BaseReg)
-                  .getReg(0);
-    PtrIRTy = FixedVectorType::get(PtrIRTy, VectorWidth);
+    BaseReg = BuildSplat(LLT::vector(VectorEC, PtrTy), BaseReg).getReg(0);
+    PtrIRTy = VectorType::get(PtrIRTy, VectorEC);
     PtrTy = getLLTForType(*PtrIRTy, *DL);
     OffsetIRTy = DL->getIndexType(PtrIRTy);
     OffsetTy = getLLTForType(*OffsetIRTy, *DL);
@@ -2503,10 +2505,8 @@ bool IRTranslatorImpl::translateGetElementPtr(const User &U,
       LLT IdxTy = MRI->getType(IdxReg);
       if (IdxTy != OffsetTy) {
         if (!IdxTy.isVector() && WantSplatVector) {
-          IdxReg = MIRBuilder
-                       .buildSplatBuildVector(OffsetTy.changeElementType(IdxTy),
-                                              IdxReg)
-                       .getReg(0);
+          IdxReg =
+              BuildSplat(OffsetTy.changeElementType(IdxTy), IdxReg).getReg(0);
         }
 
         IdxReg = MIRBuilder.buildSExtOrTrunc(OffsetTy, IdxReg).getReg(0);

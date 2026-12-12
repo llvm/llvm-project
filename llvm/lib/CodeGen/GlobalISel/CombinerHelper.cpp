@@ -6245,8 +6245,11 @@ void CombinerHelper::applyUMulHToLShr(MachineInstr &MI) const {
 bool CombinerHelper::matchExtMulToMULL(
     MachineInstr &MI, MachineRegisterInfo &MRI, GISelValueTracking *KB,
     std::tuple<bool, Register, Register> &MatchInfo) const {
-  // Get the instructions that defined the source operand
   LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
+  if (DstTy.isScalableVector())
+    return false;
+
+  // Get the instructions that defined the source operand
   MachineInstr *I1 = getDefIgnoringCopies(MI.getOperand(1).getReg(), MRI);
   MachineInstr *I2 = getDefIgnoringCopies(MI.getOperand(2).getReg(), MRI);
   unsigned I1Opc = I1->getOpcode();
@@ -6339,7 +6342,8 @@ bool CombinerHelper::matchAggressiveExtMulToMULL(
   LLT DstTy = MRI.getType(MI.getOperand(0).getReg());
   unsigned EltSize = DstTy.getScalarSizeInBits();
 
-  if (!isPowerOf2_64(EltSize) || EltSize < 16 || !Condition(DstTy))
+  if (DstTy.isScalableVector() || !isPowerOf2_64(EltSize) || EltSize < 16 ||
+      !Condition(DstTy))
     return false;
 
   unsigned HalfSize = EltSize / 2;
