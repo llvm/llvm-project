@@ -1482,9 +1482,10 @@ static VPSingleDefRecipe *combineRecipe(VPlan &Plan, VPSingleDefRecipe *Def,
       match(Def, m_c_BinaryOr(m_LogicalAnd(m_VPValue(X), m_VPValue(Y)),
                               m_LogicalAnd(m_Deferred(X), m_VPValue(Z)))) &&
       // Simplify only if one of the operands has one use to avoid creating an
-      // extra recipe.
+      // extra recipe, or if it would pull out the header mask.
       (!Def->getOperand(0)->hasMoreThanOneUniqueUser() ||
-       !Def->getOperand(1)->hasMoreThanOneUniqueUser()))
+       !Def->getOperand(1)->hasMoreThanOneUniqueUser() ||
+       match(X, m_HeaderMask())))
     return Builder.createLogicalAnd(X, Builder.createOr(Y, Z));
 
   // (X && Y) | !X -> !X || Y
