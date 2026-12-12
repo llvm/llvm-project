@@ -15,8 +15,8 @@
 #define LLVM_CLANG_TOOLS_EXTRA_CLANG_DOC_REPRESENTATION_H
 
 #include "ConcurrentStringPool.h"
+#include "ThreadSafeDiagnosticsEngine.h"
 #include "clang/AST/Type.h"
-#include "clang/Basic/Diagnostic.h"
 #include "clang/Basic/Specifiers.h"
 #include "clang/Tooling/Execution.h"
 #include "llvm/ADT/SmallString.h"
@@ -867,8 +867,8 @@ struct ClangDocContext {
   // Maps mustache template types to specific mustache template files.
   // Ex.    comment-template -> /path/to/comment-template.mustache
   llvm::StringMap<std::string> MustacheTemplates;
-  // A pointer to a DiagnosticsEngine for error reporting.
-  clang::DiagnosticsEngine &Diags;
+  // A thread-safe wrapper around DiagnosticsEngine for error reporting.
+  ThreadSafeDiagnosticsEngine Diags;
   Index Idx;
   OutputFormatTy Format;
   int Granularity; // Granularity of ftime trace
