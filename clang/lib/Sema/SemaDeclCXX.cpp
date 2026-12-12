@@ -12182,6 +12182,10 @@ void Sema::CheckConversionDeclarator(Declarator &D, QualType &R,
   if (D.isInvalidType())
     R = Context.getFunctionType(ConvType, {}, Proto->getExtProtoInfo());
 
+  if (!D.isInvalidType() && getLangOpts().HLSL &&
+      getLangOpts().getHLSLVersion() < LangOptions::HLSL_202x)
+    Diag(D.getIdentifierLoc(), diag::ext_hlsl_user_defined_conversion);
+
   // C++0x explicit conversion operators.
   if (DS.hasExplicitSpecifier())
     DiagCompat(DS.getExplicitSpecLoc(),

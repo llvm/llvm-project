@@ -14045,6 +14045,9 @@ def err_hlsl_operator_unsupported : Error<
 def ext_hlsl_groupshared_202x : ExtWarn<
   "'groupshared' parameter annotation is an HLSL 202x extension">,
   InGroup<HLSL202x>;
+def ext_hlsl_user_defined_conversion : ExtWarn<
+  "user-defined conversions are an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 def warn_hlsl_groupshared_inout : Warning<
   "passing groupshared variable to a parameter annotated with inout. "
   "See 'groupshared' parameter annotation added in 202x">,
