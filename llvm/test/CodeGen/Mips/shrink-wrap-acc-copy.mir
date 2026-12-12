@@ -1,0 +1,44 @@
+# RUN: llc -mtriple=mipsel-unknown-linux-gnu -mcpu=mips32r2 -mattr=+dsp \
+# RUN:   -run-pass=shrink-wrap -o - %s | FileCheck %s
+
+# A copy from one accumulator to another is expanded later through GPRs, which
+# may need the emergency spill slot. Check that the prologue is not sunk past
+# the copy, so the function is not shrink-wrapped.
+--- |
+  declare void @foo()
+  define i32 @acc_copy(i64 %a) { ret i32 0 }
+...
+---
+# CHECK-LABEL: name: acc_copy
+# CHECK-NOT: savePoint
+# CHECK-NOT: restorePoint
+# CHECK: body:
+name: acc_copy
+tracksRegLiveness: true
+frameInfo:
+  adjustsStack: true
+  hasCalls: true
+  maxCallFrameSize: 16
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $r4, $r5
+
+    renamable $ac0 = PseudoMTLOHI_DSP killed renamable $r4, killed renamable $r5
+    renamable $ac1 = COPY killed renamable $ac0
+    renamable $r2 = EXTR_W killed renamable $ac1, 1, implicit-def dead $dspoutflag23
+    BNE renamable $r2, $r0, %bb.2, implicit-def dead $r1
+    J %bb.1, implicit-def dead $r1
+
+  bb.1:
+    ADJCALLSTACKDOWN 16, 0, implicit-def dead $r29, implicit $r29
+    JAL @foo, csr_o32, implicit-def dead $r31, implicit-def $r29
+    ADJCALLSTACKUP 16, 0, implicit-def dead $r29, implicit $r29
+    $r2 = ADDiu $r0, 0
+    RetRA implicit $r2
+
+  bb.2:
+    liveins: $r2
+
+    RetRA implicit $r2
+...

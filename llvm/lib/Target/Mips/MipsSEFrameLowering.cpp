@@ -805,6 +805,17 @@ MipsSEFrameLowering::hasReservedCallFrame(const MachineFunction &MF) const {
     !MFI.hasVarSizedObjects();
 }
 
+bool MipsSEFrameLowering::mayUseStackFrame(const MachineInstr &MI) const {
+  // ExpandPseudo::expandCopy() turns a copy from an accumulator into
+  // mflo/mfhi and mtlo/mthi through GPR virtual registers. The register
+  // scavenger may need the emergency spill slot for these, which is addressed
+  // from $sp.
+  if (!MI.isCopy())
+    return false;
+  Register Src = MI.getOperand(1).getReg();
+  return Src.isPhysical() && getMFHiLoOpc(Src).first != 0;
+}
+
 /// Mark \p Reg and all registers aliasing it in the bitset.
 static void setAliasRegs(MachineFunction &MF, BitVector &SavedRegs,
                          unsigned Reg) {

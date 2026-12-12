@@ -479,6 +479,14 @@ public:
     return true;
   }
 
+  /// Return true if \p MI needs the stack frame to be set up even though it
+  /// does not reference the stack pointer, a callee-saved register or a frame
+  /// index. For example, an instruction that is expanded later using a
+  /// scavenged register, which may need the emergency spill slot.
+  /// The shrink-wrapping pass keeps such instructions between the prologue
+  /// and the epilogue.
+  virtual bool mayUseStackFrame(const MachineInstr &MI) const { return false; }
+
   /// Returns the StackID that scalable vectors should be associated with.
   virtual TargetStackID::Value getStackIDForScalableVectors() const {
     return TargetStackID::Default;
