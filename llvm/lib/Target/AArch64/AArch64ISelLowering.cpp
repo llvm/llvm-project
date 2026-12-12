@@ -1104,6 +1104,7 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
   setTargetDAGCombine({ISD::SMIN, ISD::SMAX, ISD::UMIN, ISD::UMAX});
   setTargetDAGCombine(ISD::TRUNCATE);
   setTargetDAGCombine(ISD::LOAD);
+  setTargetDAGCombine({ISD::ATOMIC_LOAD, ISD::ATOMIC_STORE});
 
   setTargetDAGCombine(ISD::MSTORE);
 
@@ -27892,6 +27893,32 @@ static SDValue combineV3I8LoadExt(LoadSDNode *LD, SelectionDAG &DAG) {
   return DAG.getMergeValues({Extract, TokenFactor}, DL);
 }
 
+// Like performLOADCombine and performSTORECombine, extend 32-bit __ptr32
+// pointers to 64 bits, for the atomic loads and stores they do not cover.
+static SDValue performAtomicAddrSpaceCastCombine(SDNode *N, SelectionDAG &DAG) {
+  auto *AN = cast<AtomicSDNode>(N);
+  unsigned AddrSpace = AN->getAddressSpace();
+  if (AddrSpace != ARM64AS::PTR32_SPTR && AddrSpace != ARM64AS::PTR32_UPTR)
+    return SDValue();
+
+  MVT PtrVT = DAG.getTargetLoweringInfo().getPointerTy(DAG.getDataLayout());
+  SDValue Ptr = AN->getBasePtr();
+  if (PtrVT == Ptr.getSimpleValueType())
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Wide = DAG.getAddrSpaceCast(DL, PtrVT, Ptr, AddrSpace, 0);
+  MachineMemOperand *MMO = AN->getMemOperand();
+
+  if (N->getOpcode() == ISD::ATOMIC_LOAD)
+    return DAG.getAtomicLoad(AN->getExtensionType(), DL, AN->getMemoryVT(),
+                             N->getValueType(0), N->getOperand(0), Wide, MMO);
+
+  SDValue Ops[] = {N->getOperand(0), AN->getVal(), Wide};
+  return DAG.getAtomic(ISD::ATOMIC_STORE, DL, AN->getMemoryVT(),
+                       DAG.getVTList(MVT::Other), Ops, MMO);
+}
+
 // Perform TBI simplification if supported by the target and try to break up
 // nontemporal loads larger than 256-bits loads for odd types so LDNPQ 256-bit
 // load instructions can be selected.
@@ -32835,6 +32862,9 @@ SDValue AArch64TargetLowering::PerformDAGCombine(SDNode *N,
     return performLOADCombine(N, DCI, DAG, Subtarget);
   case ISD::STORE:
     return performSTORECombine(N, DCI, DAG, Subtarget);
+  case ISD::ATOMIC_LOAD:
+  case ISD::ATOMIC_STORE:
+    return performAtomicAddrSpaceCastCombine(N, DAG);
   case ISD::MSTORE:
     return performMSTORECombine(N, DCI, DAG, Subtarget, *this);
   case ISD::MGATHER:
