@@ -244,6 +244,21 @@ MemDGNodeIntervalBuilder::make(const Interval<Instruction> &Instrs,
 
 DependencyGraph::DependencyType
 DependencyGraph::getRoughDepType(Instruction *FromI, Instruction *ToI) {
+  // An instruction that may not transfer execution to its successor (e.g., a
+  // call that may not return or that may throw) acts as a barrier for any
+  // following instruction that is not safe to speculate: moving such an
+  // instruction above it could introduce UB on a path that never reached it.
+  // Note: This is checked before the memory dependencies, because these rely
+  // on AA, which can't tell that the instructions must not be reordered.
+  // Also note that all such instructions are already MemDGNodes, as calls are
+  // fence-like and volatile accesses read/write memory.
+  if (!Utils::isGuaranteedToTransferExecutionToSuccessor(FromI) &&
+      !Utils::isSafeToSpeculativelyExecute(ToI))
+    return DependencyType::Other;
+  // Similarly, a write must not be moved below an instruction that may throw,
+  // because the write could be visible after unwinding.
+  if (FromI->mayWriteToMemory() && ToI->mayThrow())
+    return DependencyType::Other;
   // TODO: Perhaps compile-time improvement by skipping if neither is mem?
   if (FromI->mayWriteToMemory()) {
     if (ToI->mayReadFromMemory())

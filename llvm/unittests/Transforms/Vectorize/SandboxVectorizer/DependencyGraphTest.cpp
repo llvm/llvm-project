@@ -691,6 +691,66 @@ define void @foo(float %v1, float %v2) {
   EXPECT_THAT(Call2N->succs(DAG), testing::ElementsAre());
 }
 
+// Checks that instructions that may not transfer execution to their successor
+// are ordered with respect to the memory instructions that are not safe to
+// speculate, even if they don't access memory.
+TEST_F(DependencyGraphTest, NonTransferringCall) {
+  parseIR(C, R"IR(
+declare void @may_not_return() memory(none) nounwind
+declare void @may_throw() memory(none) willreturn
+declare void @will_return() memory(none) willreturn nounwind
+define void @foo(ptr noalias %ptr0, ptr noalias %ptr1, ptr noalias nofree dereferenceable(1) %ptr2, i8 %v) {
+  %ld0 = load i8, ptr %ptr0
+  call void @may_not_return()
+  %ld1 = load i8, ptr %ptr1
+  %ld2 = load i8, ptr %ptr2
+  call void @will_return()
+  store i8 %v, ptr %ptr0
+  call void @may_throw()
+  ret void
+}
+)IR");
+  llvm::Function *LLVMF = &*M->getFunction("foo");
+  sandboxir::Context Ctx(C);
+  auto *F = Ctx.createFunction(LLVMF);
+  auto *BB = &*F->begin();
+  auto It = BB->begin();
+  auto *Ld0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *MayNotReturn = cast<sandboxir::CallInst>(&*It++);
+  auto *Ld1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Ld2 = cast<sandboxir::LoadInst>(&*It++);
+  auto *WillReturn = cast<sandboxir::CallInst>(&*It++);
+  auto *St = cast<sandboxir::StoreInst>(&*It++);
+  auto *MayThrow = cast<sandboxir::CallInst>(&*It++);
+
+  sandboxir::DependencyGraph DAG(BottomUp, getAA(*LLVMF), Ctx);
+  DAG.extend({&*BB->begin(), BB->getTerminator()});
+  auto *Ld0N = cast<sandboxir::MemDGNode>(DAG.getNode(Ld0));
+  auto *MayNotReturnN = cast<sandboxir::MemDGNode>(DAG.getNode(MayNotReturn));
+  auto *Ld1N = cast<sandboxir::MemDGNode>(DAG.getNode(Ld1));
+  auto *Ld2N = cast<sandboxir::MemDGNode>(DAG.getNode(Ld2));
+  auto *WillReturnN = cast<sandboxir::MemDGNode>(DAG.getNode(WillReturn));
+  auto *StN = cast<sandboxir::MemDGNode>(DAG.getNode(St));
+  auto *MayThrowN = cast<sandboxir::MemDGNode>(DAG.getNode(MayThrow));
+
+  // A load may be moved below a call that may not return.
+  EXPECT_FALSE(memDependency(Ld0N, MayNotReturnN));
+  // A load that is not safe to speculate can't be moved above it.
+  EXPECT_TRUE(memDependency(MayNotReturnN, Ld1N));
+  // A load from a dereferenceable pointer is safe to speculate.
+  EXPECT_FALSE(memDependency(MayNotReturnN, Ld2N));
+  // A store can't be moved above a call that may not return.
+  EXPECT_TRUE(memDependency(MayNotReturnN, StN));
+  // A store can't be moved below a call that may throw.
+  EXPECT_TRUE(memDependency(StN, MayThrowN));
+  // A load may be moved below a call that may throw.
+  EXPECT_FALSE(memDependency(Ld1N, MayThrowN));
+  EXPECT_FALSE(memDependency(Ld2N, MayThrowN));
+  // A call that will return and won't throw is not a barrier.
+  EXPECT_FALSE(memDependency(Ld1N, WillReturnN));
+  EXPECT_FALSE(memDependency(WillReturnN, StN));
+}
+
 // Check that there is a dependency: stacksave -> alloca -> stackrestore.
 TEST_F(DependencyGraphTest, StackSaveRestoreInAlloca) {
   parseIR(C, R"IR(
