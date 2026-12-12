@@ -1,0 +1,411 @@
+# Straightforward printing/parsing test for FLMD debug locs in MIR.
+
+## Tests parsing+printing !!dbgLoc source locations for functions with inlining,
+## including nodebug functions. Tests each kind of output, plus the results of
+## roundtripping to DILocations or expanded FLDebugLocs, each for the old and
+## new pass managers.
+
+## Test for old pass manager...
+# RUN: llc -enable-new-pm=0 -run-pass=none %s -o - --print-fl-debug-locs=off | FileCheck %s --check-prefix=FL-OFF,ALL
+# RUN: llc -enable-new-pm=0 -run-pass=none %s -o - --print-fl-debug-locs=on | FileCheck %s --check-prefixes=FL-ON,FL-ANY,ALL,FL-ANY-NO-RT
+# RUN: llc -enable-new-pm=0 -run-pass=none %s -o - --print-fl-debug-locs=expanded | FileCheck %s --check-prefixes=FL-EXP,FL-ANY,ALL,FL-ANY-NO-RT
+
+## Test for new pass manager...
+# RUN: llc -enable-new-pm -passes=no-op-module %s -o - --print-fl-debug-locs=off | FileCheck %s --check-prefix=FL-OFF,ALL
+# RUN: llc -enable-new-pm -passes=no-op-module %s -o - --print-fl-debug-locs=on | FileCheck %s --check-prefixes=FL-ON,FL-ANY,ALL,FL-ANY-NO-RT
+# RUN: llc -enable-new-pm -passes=no-op-module %s -o - --print-fl-debug-locs=expanded | FileCheck %s --check-prefixes=FL-EXP,FL-ANY,ALL,FL-ANY-NO-RT
+
+## Also test roundtripping to expanded dbgLocs and back again.
+## Roundtripping to DILocations produces a different ordering of 
+# RUN: llc -enable-new-pm=0 -run-pass=none %s -o - --print-fl-debug-locs=off | llc -enable-new-pm=0 -run-pass=none --print-fl-debug-locs=on -x mir | FileCheck %s --check-prefixes=FL-ON,FL-ANY,ALL,FL-ANY-NO-RT
+# RUN: llc -enable-new-pm=0 -run-pass=none %s -o - --print-fl-debug-locs=expanded | llc -enable-new-pm=0 -run-pass=none --print-fl-debug-locs=on -x mir | FileCheck %s --check-prefixes=FL-ON,FL-ANY,ALL,FL-ANY-NO-RT
+# RUN: llc -enable-new-pm -passes=no-op-module %s -o - --print-fl-debug-locs=off | llc -enable-new-pm -passes=no-op-module --print-fl-debug-locs=on -x mir | FileCheck %s --check-prefixes=FL-ON,FL-ANY,ALL
+# RUN: llc -enable-new-pm -passes=no-op-module %s -o - --print-fl-debug-locs=expanded | llc -enable-new-pm -passes=no-op-module --print-fl-debug-locs=on -x mir | FileCheck %s --check-prefixes=FL-ON,FL-ANY,ALL,FL-ANY-NO-RT
+
+# ALL-LABEL: define i32 @basic(
+# FL-ANY-SAME: !dbg [[BASIC_SP:![0-9]+]] !flmd [[BASIC_FLMD:![0-9]+]] {
+# FL-OFF-SAME: !dbg [[BASIC_SP:![0-9]+]] {
+
+# ALL-LABEL: define void @no_dbg_locs(
+# FL-ANY-SAME: !dbg [[NO_DBG_LOCS_SP:![0-9]+]] {
+# FL-OFF-SAME: !dbg [[NO_DBG_LOCS_SP:![0-9]+]] {
+
+# ALL-LABEL: define i32 @needs_expansion(
+# FL-ANY-SAME: !dbg [[NEEDS_EXPANSION_SP:![0-9]+]] !flmd [[NEEDS_EXPANSION_FLMD:![0-9]+]] {
+# FL-OFF-SAME: !dbg [[NEEDS_EXPANSION_SP:![0-9]+]] {
+
+# ALL: [[BASIC_SP]] = distinct !DISubprogram(name: "basic", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !7, keyInstructions: true)
+
+# FL-ANY: [[BASIC_FLMD]] = distinct !MDFunctionLocalContext(scopes: [
+# FL-ANY-NEXT:   !!scope(scope: [[BASIC_SP]]),
+# FL-ANY-NEXT:   !!scope(scope: !{{[0-9]+}}),
+# FL-ANY-NEXT:   !!scope(scope: !{{[0-9]+}})
+# FL-ANY-NEXT: ], srcLocs: [
+# FL-ANY-NEXT:   !!srcLoc(line: 0, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 1, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 1, column: 10, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 2, column: 12, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 3, column: 7, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 3, column: 3, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 6, column: 9, scope: 1),
+# FL-ANY-NEXT:   !!srcLoc(line: 5, column: 3, scope: 2),
+# FL-ANY-NEXT:   !!srcLoc(line: 2, column: 14, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 8, column: 1, scope: 2)
+# FL-ANY-NEXT: ])
+
+# FL-OFF: [[DBG_10:![0-9]+]] = !DILocation(line: 1, column: 10, scope: [[BASIC_SP]])
+# FL-OFF: [[DBG_11:![0-9]+]] = !DILocation(line: 2, column: 12, scope: [[BASIC_SP]])
+# FL-OFF: [[DBG_12:![0-9]+]] = !DILocation(line: 3, column: 7, scope: [[BASIC_SP]])
+# FL-OFF: [[DBG_13:![0-9]+]] = !DILocation(line: 3, column: 3, scope: [[BASIC_SP]])
+# FL-OFF: [[DBG_14:![0-9]+]] = !DILocation(line: 6, column: 9, scope: !{{[0-9]+}})
+# FL-OFF: [[DBG_17:![0-9]+]] = !DILocation(line: 5, column: 3, scope: !{{[0-9]+}})
+# FL-OFF: [[DBG_18:![0-9]+]] = !DILocation(line: 2, column: 14, scope: [[BASIC_SP]], atomGroup: 1, atomRank: 2)
+# FL-OFF: [[DBG_19:![0-9]+]] = !DILocation(line: 8, column: 1, scope: !{{[0-9]+}}, atomGroup: 1, atomRank: 1)
+# FL-OFF: [[DBG_20:![0-9]+]] = !DILocation(line: 0, scope: [[BASIC_SP]])
+
+# ALL: [[NO_DBG_LOCS_SP]] = distinct !DISubprogram(name: "no_dbg_locs", scope: !{{[0-9]+}}, file: !{{[0-9]+}}, line: 50, type: !{{[0-9]+}}, scopeLine: 50, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !{{[0-9]+}})
+# ALL: [[NEEDS_EXPANSION_SP]] = distinct !DISubprogram(name: "needs_expansion", scope: !{{[0-9]+}}, file: !{{[0-9]+}}, line: 60, type: !{{[0-9]+}}, scopeLine: 60, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !{{[0-9]+}})
+
+# FL-ANY: [[NEEDS_EXPANSION_FLMD]] = distinct !MDFunctionLocalContext(scopes: [
+# FL-ANY-NEXT:   !!scope(scope: [[NEEDS_EXPANSION_SP]])
+# FL-ANY-NEXT: ], srcLocs: [
+# FL-ANY-NEXT:   !!srcLoc(line: 0, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 60, scope: 0),
+# FL-ANY-NEXT:   !!srcLoc(line: 2, column: 3, scope: 0)
+
+## When we roundtrip to DILocations, then read and print with the new pass
+## manager, any locs that only appear in MIR will *not* appear in the printed
+## module, as the DILocations will not have been converted to FLDebugLocs at
+## that point in time, and therefore won't appear in the context.
+
+# FL-ANY-NO-RT-NEXT:   !!srcLoc(line: 7, column: 9, scope: 0),
+# FL-ANY-NO-RT-NEXT:   !!srcLoc(line: 8, scope: 0)
+
+# FL-ANY-NEXT: ])
+
+# FL-OFF: [[DBG_23:![0-9]+]] = !DILocation(line: 2, column: 3, scope: [[NEEDS_EXPANSION_SP]])
+
+--- |
+  source_filename = "dil-basic.ll"
+  target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+  target triple = "x86_64-unknown-linux-gnu"
+
+  define i32 @basic(i32 %a, i32 %b) !dbg !4 !flmd !10 {
+  entry:
+      #dbg_value(i32 %a, !8, !DIExpression(), !!dbgLoc(srcLoc: 2))
+    %add = add i32 %a, %b, !!dbgLoc(srcLoc: 3)
+    %cmp = icmp slt i32 %add, 10, !!dbgLoc(srcLoc: 4)
+    br i1 %cmp, label %then, label %else, !!dbgLoc(srcLoc: 5)
+
+  then:                                             ; preds = %entry
+    %m = mul i32 %add, 2, !!dbgLoc(srcLoc: 6)
+    br label %end, !!dbgLoc(srcLoc: 7)
+
+  else:                                             ; preds = %entry
+    %s = sub i32 %add, 1, !!dbgLoc(srcLoc: 8, atom: [1, 2])
+    %t = sub i32 %s, 1, !!dbgLoc(srcLoc: 9, atom: [1, 1])
+    br label %end
+
+  end:                                              ; preds = %else, %then
+    %p = phi i32 [ %m, %then ], [ %t, %else ]
+    %q = add i32 %p, 1
+    ret i32 %q, !!dbgLoc(srcLoc: 0)
+  }
+
+  define void @no_dbg_locs() !dbg !13 {
+    ret void
+  }
+
+  define i32 @no_sp(i32 %a) {
+    %r = add i32 %a, 1
+    ret i32 %r
+  }
+
+  define i32 @needs_expansion(i32 %a) !dbg !14 !flmd !15 {
+    %r = add i32 %a, 1, !!dbgLoc(srcLoc: 2)
+    ret i32 %r, !!dbgLoc(srcLoc: 2)
+  }
+
+  !llvm.dbg.cu = !{!0}
+  !llvm.module.flags = !{!2, !3}
+
+  !0 = distinct !DICompileUnit(language: DW_LANG_C11, file: !1, producer: "t", isOptimized: true, runtimeVersion: 0, emissionKind: FullDebug)
+  !1 = !DIFile(filename: "basic.c", directory: "/tmp")
+  !2 = !{i32 2, !"Dwarf Version", i32 5}
+  !3 = !{i32 2, !"Debug Info Version", i32 3}
+  !4 = distinct !DISubprogram(name: "basic", scope: !1, file: !1, line: 1, type: !5, scopeLine: 1, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0, retainedNodes: !7, keyInstructions: true)
+  !5 = !DISubroutineType(types: !6)
+  !6 = !{}
+  !7 = !{!8}
+  !8 = !DILocalVariable(name: "a", arg: 1, scope: !4, file: !1, line: 1, type: !9)
+  !9 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+  !10 = distinct !MDFunctionLocalContext(scopes: [
+    !!scope(scope: !4), ; 0
+    !!scope(scope: !11), ; 1
+    !!scope(scope: !12), ; 2
+  ], srcLocs: [
+    !!srcLoc(line: 0, scope: 0), ; 0
+    !!srcLoc(line: 1, scope: 0), ; 1
+    !!srcLoc(line: 1, column: 10, scope: 0), ; 2
+    !!srcLoc(line: 2, column: 12, scope: 0), ; 3
+    !!srcLoc(line: 3, column: 7, scope: 0), ; 4
+    !!srcLoc(line: 3, column: 3, scope: 0), ; 5
+    !!srcLoc(line: 6, column: 9, scope: 1), ; 6
+    !!srcLoc(line: 5, column: 3, scope: 2), ; 7
+    !!srcLoc(line: 2, column: 14, scope: 0), ; 8
+    !!srcLoc(line: 8, column: 1, scope: 2), ; 9
+  ])
+  !11 = distinct !DILexicalBlock(scope: !12, file: !1, line: 6, column: 5)
+  !12 = distinct !DILexicalBlock(scope: !4, file: !1, line: 5, column: 3)
+  !13 = distinct !DISubprogram(name: "no_dbg_locs", scope: !1, file: !1, line: 50, type: !5, scopeLine: 50, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+  !14 = distinct !DISubprogram(name: "needs_expansion", scope: !1, file: !1, line: 60, type: !5, scopeLine: 60, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+  !15 = distinct !MDFunctionLocalContext(scopes: [
+    !!scope(scope: !14), ; 0
+  ], srcLocs: [
+    !!srcLoc(line: 0, scope: 0), ; 0
+    !!srcLoc(line: 60, scope: 0), ; 1
+    !!srcLoc(line: 2, column: 3, scope: 0) ; 2
+  ])
+
+...
+---
+name:            basic
+alignment:       1
+tracksRegLiveness: true
+noPhis:          false
+isSSA:           true
+noVRegs:         false
+hasFakeUses:     false
+debugInstrRef:   true
+registers:
+  - { id: 0, class: gr32 }
+  - { id: 1, class: gr32 }
+  - { id: 2, class: gr32 }
+  - { id: 3, class: gr32 }
+  - { id: 4, class: gr32 }
+  - { id: 5, class: gr32 }
+  - { id: 6, class: gr32 }
+  - { id: 7, class: gr32 }
+liveins:
+  - { reg: '$edi', virtual-reg: '%4' }
+  - { reg: '$esi', virtual-reg: '%5' }
+frameInfo:
+  maxAlignment:    1
+  framePointerPolicy: none
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  ; FL-OFF-LABEL: name: basic
+  ; FL-OFF: bb.0.entry:
+  ; FL-OFF-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; FL-OFF-NEXT:   liveins: $edi, $esi
+  ; FL-OFF-NEXT: {{  $}}
+  ; FL-OFF-NEXT:   DBG_VALUE $edi, $noreg, !8, !DIExpression(), debug-location [[DBG_10]]
+  ; FL-OFF-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $esi
+  ; FL-OFF-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $edi
+  ; FL-OFF-NEXT:   [[ADD32rr:%[0-9]+]]:gr32 = ADD32rr [[COPY1]], [[COPY]], implicit-def dead $eflags, debug-location [[DBG_11]]
+  ; FL-OFF-NEXT:   [[SUB32ri:%[0-9]+]]:gr32 = SUB32ri [[ADD32rr]], 9, implicit-def $eflags, debug-location [[DBG_12]]
+  ; FL-OFF-NEXT:   JCC_1 %bb.2, 15, implicit $eflags, debug-location [[DBG_13]]
+  ; FL-OFF-NEXT:   JMP_1 %bb.1, debug-location [[DBG_13]]
+  ; FL-OFF-NEXT: {{  $}}
+  ; FL-OFF-NEXT: bb.1.then:
+  ; FL-OFF-NEXT:   successors: %bb.3(0x80000000)
+  ; FL-OFF-NEXT: {{  $}}
+  ; FL-OFF-NEXT:   [[ADD32rr1:%[0-9]+]]:gr32 = ADD32rr [[ADD32rr]], [[ADD32rr]], implicit-def dead $eflags, debug-location [[DBG_14]]
+  ; FL-OFF-NEXT:   JMP_1 %bb.3, debug-location [[DBG_17]]
+  ; FL-OFF-NEXT: {{  $}}
+  ; FL-OFF-NEXT: bb.2.else:
+  ; FL-OFF-NEXT:   successors: %bb.3(0x80000000)
+  ; FL-OFF-NEXT: {{  $}}
+  ; FL-OFF-NEXT:   [[ADD32ri:%[0-9]+]]:gr32 = ADD32ri [[ADD32rr]], -2, implicit-def dead $eflags, debug-location [[DBG_19]]
+  ; FL-OFF-NEXT: {{  $}}
+  ; FL-OFF-NEXT: bb.3.end:
+  ; FL-OFF-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[ADD32ri]], %bb.2, [[ADD32rr1]], %bb.1
+  ; FL-OFF-NEXT:   [[INC32r:%[0-9]+]]:gr32 = INC32r [[PHI]], implicit-def dead $eflags
+  ; FL-OFF-NEXT:   $eax = COPY [[INC32r]], debug-location [[DBG_20]]
+  ; FL-OFF-NEXT:   RET 0, $eax, debug-location [[DBG_20]]
+  ;
+  ; FL-ON-LABEL: name: basic
+  ; FL-ON: bb.0.entry:
+  ; FL-ON-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; FL-ON-NEXT:   liveins: $edi, $esi
+  ; FL-ON-NEXT: {{  $}}
+  ; FL-ON-NEXT:   DBG_VALUE $edi, $noreg, !8, !DIExpression(), debug-location !!dbgLoc(srcLoc: 2)
+  ; FL-ON-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $esi
+  ; FL-ON-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $edi
+  ; FL-ON-NEXT:   [[ADD32rr:%[0-9]+]]:gr32 = ADD32rr [[COPY1]], [[COPY]], implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 3)
+  ; FL-ON-NEXT:   [[SUB32ri:%[0-9]+]]:gr32 = SUB32ri [[ADD32rr]], 9, implicit-def $eflags, debug-location !!dbgLoc(srcLoc: 4)
+  ; FL-ON-NEXT:   JCC_1 %bb.2, 15, implicit $eflags, debug-location !!dbgLoc(srcLoc: 5)
+  ; FL-ON-NEXT:   JMP_1 %bb.1, debug-location !!dbgLoc(srcLoc: 5)
+  ; FL-ON-NEXT: {{  $}}
+  ; FL-ON-NEXT: bb.1.then:
+  ; FL-ON-NEXT:   successors: %bb.3(0x80000000)
+  ; FL-ON-NEXT: {{  $}}
+  ; FL-ON-NEXT:   [[ADD32rr1:%[0-9]+]]:gr32 = ADD32rr [[ADD32rr]], [[ADD32rr]], implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 6)
+  ; FL-ON-NEXT:   JMP_1 %bb.3, debug-location !!dbgLoc(srcLoc: 7)
+  ; FL-ON-NEXT: {{  $}}
+  ; FL-ON-NEXT: bb.2.else:
+  ; FL-ON-NEXT:   successors: %bb.3(0x80000000)
+  ; FL-ON-NEXT: {{  $}}
+  ; FL-ON-NEXT:   [[ADD32ri:%[0-9]+]]:gr32 = ADD32ri [[ADD32rr]], -2, implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 9, atom: [1, 1])
+  ; FL-ON-NEXT: {{  $}}
+  ; FL-ON-NEXT: bb.3.end:
+  ; FL-ON-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[ADD32ri]], %bb.2, [[ADD32rr1]], %bb.1
+  ; FL-ON-NEXT:   [[INC32r:%[0-9]+]]:gr32 = INC32r [[PHI]], implicit-def dead $eflags
+  ; FL-ON-NEXT:   $eax = COPY [[INC32r]], debug-location !!dbgLoc(srcLoc: 0)
+  ; FL-ON-NEXT:   RET 0, $eax, debug-location !!dbgLoc(srcLoc: 0)
+  ;
+  ; FL-EXP-LABEL: name: basic
+  ; FL-EXP: bb.0.entry:
+  ; FL-EXP-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
+  ; FL-EXP-NEXT:   liveins: $edi, $esi
+  ; FL-EXP-NEXT: {{  $}}
+  ; FL-EXP-NEXT:   DBG_VALUE $edi, $noreg, !8, !DIExpression(), debug-location !!dbgLoc(line: 1, column: 10, scope: [[BASIC_SP]])
+  ; FL-EXP-NEXT:   [[COPY:%[0-9]+]]:gr32 = COPY $esi
+  ; FL-EXP-NEXT:   [[COPY1:%[0-9]+]]:gr32 = COPY $edi
+  ; FL-EXP-NEXT:   [[ADD32rr:%[0-9]+]]:gr32 = ADD32rr [[COPY1]], [[COPY]], implicit-def dead $eflags, debug-location !!dbgLoc(line: 2, column: 12, scope: [[BASIC_SP]])
+  ; FL-EXP-NEXT:   [[SUB32ri:%[0-9]+]]:gr32 = SUB32ri [[ADD32rr]], 9, implicit-def $eflags, debug-location !!dbgLoc(line: 3, column: 7, scope: [[BASIC_SP]])
+  ; FL-EXP-NEXT:   JCC_1 %bb.2, 15, implicit $eflags, debug-location !!dbgLoc(line: 3, column: 3, scope: [[BASIC_SP]])
+  ; FL-EXP-NEXT:   JMP_1 %bb.1, debug-location !!dbgLoc(line: 3, column: 3, scope: [[BASIC_SP]])
+  ; FL-EXP-NEXT: {{  $}}
+  ; FL-EXP-NEXT: bb.1.then:
+  ; FL-EXP-NEXT:   successors: %bb.3(0x80000000)
+  ; FL-EXP-NEXT: {{  $}}
+  ; FL-EXP-NEXT:   [[ADD32rr1:%[0-9]+]]:gr32 = ADD32rr [[ADD32rr]], [[ADD32rr]], implicit-def dead $eflags, debug-location !!dbgLoc(line: 6, column: 9, scope: !{{[0-9]+}})
+  ; FL-EXP-NEXT:   JMP_1 %bb.3, debug-location !!dbgLoc(line: 5, column: 3, scope: !{{[0-9]+}})
+  ; FL-EXP-NEXT: {{  $}}
+  ; FL-EXP-NEXT: bb.2.else:
+  ; FL-EXP-NEXT:   successors: %bb.3(0x80000000)
+  ; FL-EXP-NEXT: {{  $}}
+  ; FL-EXP-NEXT:   [[ADD32ri:%[0-9]+]]:gr32 = ADD32ri [[ADD32rr]], -2, implicit-def dead $eflags, debug-location !!dbgLoc(line: 8, column: 1, scope: !{{[0-9]+}}, atom: [1, 1])
+  ; FL-EXP-NEXT: {{  $}}
+  ; FL-EXP-NEXT: bb.3.end:
+  ; FL-EXP-NEXT:   [[PHI:%[0-9]+]]:gr32 = PHI [[ADD32ri]], %bb.2, [[ADD32rr1]], %bb.1
+  ; FL-EXP-NEXT:   [[INC32r:%[0-9]+]]:gr32 = INC32r [[PHI]], implicit-def dead $eflags
+  ; FL-EXP-NEXT:   $eax = COPY [[INC32r]], debug-location !!dbgLoc(line: 0, scope: [[BASIC_SP]])
+  ; FL-EXP-NEXT:   RET 0, $eax, debug-location !!dbgLoc(line: 0, scope: [[BASIC_SP]])
+  bb.0.entry:
+    successors: %bb.1, %bb.2
+    liveins: $edi, $esi
+
+    DBG_VALUE $edi, $noreg, !8, !DIExpression(), debug-location !!dbgLoc(srcLoc: 2)
+    %5:gr32 = COPY $esi
+    %4:gr32 = COPY $edi
+    %0:gr32 = ADD32rr %4, %5, implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 3)
+    %6:gr32 = SUB32ri %0, 9, implicit-def $eflags, debug-location !!dbgLoc(srcLoc: 4)
+    JCC_1 %bb.2, 15, implicit $eflags, debug-location !!dbgLoc(srcLoc: 5)
+    JMP_1 %bb.1, debug-location !!dbgLoc(srcLoc: 5)
+
+  bb.1.then:
+    %1:gr32 = ADD32rr %0, %0, implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 6)
+    JMP_1 %bb.3, debug-location !!dbgLoc(srcLoc: 7)
+
+  bb.2.else:
+    %2:gr32 = ADD32ri %0, -2, implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 9, atom: [1, 1])
+
+  bb.3.end:
+    %3:gr32 = PHI %2, %bb.2, %1, %bb.1
+    %7:gr32 = INC32r %3, implicit-def dead $eflags
+    $eax = COPY %7, debug-location !!dbgLoc(srcLoc: 0)
+    RET 0, $eax, debug-location !!dbgLoc(srcLoc: 0)
+...
+---
+name:            no_dbg_locs
+alignment:       1
+tracksRegLiveness: true
+noPhis:          false
+isSSA:           true
+noVRegs:         false
+hasFakeUses:     false
+debugInstrRef:   true
+frameInfo:
+  maxAlignment:    1
+  framePointerPolicy: none
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  ; ALL-LABEL: name: no_dbg_locs
+  ; ALL: bb.0 (%ir-block.0):
+  ; ALL-NEXT:   RET 0
+  bb.0 (%ir-block.0):
+    RET 0
+...
+---
+name:            no_sp
+alignment:       1
+tracksRegLiveness: true
+noPhis:          false
+isSSA:           true
+noVRegs:         false
+hasFakeUses:     false
+debugInstrRef:   true
+registers:
+  - { id: 0, class: gr32 }
+  - { id: 1, class: gr32 }
+liveins:
+  - { reg: '$edi', virtual-reg: '%0' }
+frameInfo:
+  maxAlignment:    1
+  framePointerPolicy: none
+machineFunctionInfo:
+  amxProgModel:    None
+body:             |
+  ; ALL-LABEL: name: no_sp
+  ; ALL: bb.0 (%ir-block.0):
+  ; ALL:   %0:gr32 = COPY $edi
+  ; ALL:   %1:gr32 = INC32r %0, implicit-def dead $eflags
+  ; ALL:   $eax = COPY %1
+  ; ALL:   RET 0, $eax
+  bb.0 (%ir-block.0):
+    liveins: $edi
+
+    %0:gr32 = COPY $edi
+    %1:gr32 = INC32r %0, implicit-def dead $eflags
+    $eax = COPY %1
+    RET 0, $eax
+...
+---
+name:            needs_expansion
+alignment:       16
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: gr32 }
+  - { id: 1, class: gr32 }
+liveins:
+  - { reg: '$edi', virtual-reg: '%0' }
+body:             |
+  ; ALL-LABEL: name: needs_expansion
+  ; ALL: bb.0:
+
+  ; FL-OFF-NEXT:   liveins: $edi
+  ; FL-OFF:   %0:gr32 = COPY $edi
+  ; FL-OFF-NEXT:   %1:gr32 = ADD32ri %0, 1, implicit-def dead $eflags, debug-location [[DBG_23]]
+  ; FL-OFF-NEXT:   %1:gr32 = ADD32ri %1, 2, implicit-def dead $eflags, debug-location !DILocation(line: 7, column: 9, scope: [[NEEDS_EXPANSION_SP]])
+  ; FL-OFF-NEXT:   %1:gr32 = ADD32ri %1, 3, implicit-def dead $eflags, debug-location !DILocation(line: 8, scope: [[NEEDS_EXPANSION_SP]], atomGroup: 1, atomRank: 2)
+  ; FL-OFF-NEXT:   $eax = COPY %1, debug-location !DILocation(line: 0, scope: [[NEEDS_EXPANSION_SP]])
+  ; FL-OFF-NEXT:   RET 0, $eax, debug-location [[DBG_23]]
+
+  ; FL-ON-NEXT:   liveins: $edi
+  ; FL-ON:   %0:gr32 = COPY $edi
+  ; FL-ON-NEXT:   %1:gr32 = ADD32ri %0, 1, implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 2)
+  ; FL-ON-NEXT:   %1:gr32 = ADD32ri %1, 2, implicit-def dead $eflags, debug-location !!dbgLoc(line: 7, column: 9, scope: [[NEEDS_EXPANSION_SP]])
+  ; FL-ON-NEXT:   %1:gr32 = ADD32ri %1, 3, implicit-def dead $eflags, debug-location !!dbgLoc(line: 8, scope: [[NEEDS_EXPANSION_SP]], atom: [1, 2])
+  ; FL-ON-NEXT:   $eax = COPY %1, debug-location !!dbgLoc(line: 0, scope: [[NEEDS_EXPANSION_SP]])
+  ; FL-ON-NEXT:   RET 0, $eax, debug-location !!dbgLoc(srcLoc: 2)
+
+  ; FL-EXP-NEXT:   liveins: $edi
+  ; FL-EXP:   %0:gr32 = COPY $edi
+  ; FL-EXP-NEXT:   %1:gr32 = ADD32ri %0, 1, implicit-def dead $eflags, debug-location !!dbgLoc(line: 2, column: 3, scope: [[NEEDS_EXPANSION_SP]])
+  ; FL-EXP-NEXT:   %1:gr32 = ADD32ri %1, 2, implicit-def dead $eflags, debug-location !!dbgLoc(line: 7, column: 9, scope: [[NEEDS_EXPANSION_SP]])
+  ; FL-EXP-NEXT:   %1:gr32 = ADD32ri %1, 3, implicit-def dead $eflags, debug-location !!dbgLoc(line: 8, scope: [[NEEDS_EXPANSION_SP]], atom: [1, 2])
+  ; FL-EXP-NEXT:   $eax = COPY %1, debug-location !!dbgLoc(line: 0, scope: [[NEEDS_EXPANSION_SP]])
+  ; FL-EXP-NEXT:   RET 0, $eax, debug-location !!dbgLoc(line: 2, column: 3, scope: [[NEEDS_EXPANSION_SP]])
+  bb.0:
+    liveins: $edi
+    %0:gr32 = COPY $edi
+    %1:gr32 = ADD32ri %0, 1, implicit-def dead $eflags, debug-location !!dbgLoc(srcLoc: 2)
+    %1:gr32 = ADD32ri %1, 2, implicit-def dead $eflags, debug-location !!dbgLoc(line: 7, column: 9, scope: !14)
+    %1:gr32 = ADD32ri %1, 3, implicit-def dead $eflags, debug-location !!dbgLoc(line: 8, scope: !14, atom: [1, 2])
+    $eax = COPY %1, debug-location !!dbgLoc(srcLoc: 0)
+    RET 0, $eax, debug-location !!dbgLoc(srcLoc: 2)
+...
