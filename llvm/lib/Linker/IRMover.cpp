@@ -1132,9 +1132,12 @@ void IRLinker::linkNamedMDNodes() {
                     DstM.getModuleIdentifier() + "' is not\n");
       continue;
     }
-    // The stats are computed per module and will all be merged in the binary.
-    // Importing the metadata will cause duplication of the stats.
-    if (IsPerformingImport && NMD.getName() == "llvm.stats")
+    // These are complete module-level tables, not metadata for the selected
+    // imported globals. The originating module emits them; importing them
+    // duplicates their contents in every importing ThinLTO backend module.
+    if (IsPerformingImport &&
+        (NMD.getName() == "llvm.stats" || NMD.getName() == "llvm.odrtab" ||
+         NMD.getName() == "llvm.odrtab.full"))
       continue;
 
     NamedMDNode *DestNMD = DstM.getOrInsertNamedMetadata(NMD.getName());

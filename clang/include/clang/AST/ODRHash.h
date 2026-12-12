@@ -48,6 +48,9 @@ class ODRHash {
   llvm::SmallVector<bool, 128> Bools;
 
   llvm::FoldingSetNodeID ID;
+  // CodeGen fingerprints filtered member declarations. This policy
+  // intentionally differs from full module-ODR hashing.
+  bool HashingTypeLayout = false;
 
 public:
   ODRHash() {}
@@ -106,12 +109,27 @@ public:
   void AddTemplateArgument(TemplateArgument TA);
   void AddTemplateParameterList(const TemplateParameterList *TPL);
 
+  // Static data members do not contribute to an object's representation and
+  // are excluded from TypeLayout. Keep expression references from adding
+  // them back through statement hashing.
+  bool shouldIgnoreDeclReference(const Decl *D) const;
+  bool isTypeLayout() const { return HashingTypeLayout; }
+
   // Save booleans until the end to lower the size of data to process.
   void AddBoolean(bool value);
 
+  enum class HashMode {
+    FullDefinition,
+    TypeLayout,
+  };
+
+  void AddCXXRecordDecl(const CXXRecordDecl *Record, HashMode Mode);
+  void AddEnumDecl(const EnumDecl *Enum, HashMode Mode);
+
   void AddStructuralValue(const APValue &);
 
-  static bool isSubDeclToBeProcessed(const Decl *D, const DeclContext *Parent);
+  static bool isSubDeclToBeProcessed(const Decl *D, const DeclContext *Parent,
+                                    HashMode Mode = HashMode::FullDefinition);
 
 private:
   void AddDeclarationNameInfoImpl(DeclarationNameInfo NameInfo);
