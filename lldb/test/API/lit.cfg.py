@@ -5,6 +5,7 @@
 import atexit
 import os
 import platform
+import re
 import shlex
 import shutil
 import subprocess
@@ -254,6 +255,13 @@ if is_configured("has_libcxx") and config.has_libcxx:
                 ]
             dotest_cmd += ["--libcxx-library-dir", config.libcxx_libs_dir]
 
+# If a GNUstep libobjc2 installation is available, build Objective-C tests
+# against it on non-Apple platforms.
+if is_configured("objc_gnustep_dir"):
+    dotest_cmd += ["--objc-gnustep-dir", config.objc_gnustep_dir]
+if is_configured("objc_gnustep_base_dir"):
+    dotest_cmd += ["--objc-gnustep-base-dir", config.objc_gnustep_base_dir]
+
 # Forward ASan-specific environment variables to tests, as a test may load an
 # ASan-ified dylib.
 for env_var in ("ASAN_OPTIONS", "DYLD_INSERT_LIBRARIES"):
@@ -262,6 +270,25 @@ for env_var in ("ASAN_OPTIONS", "DYLD_INSERT_LIBRARIES"):
 
 if is_configured("test_triple"):
     dotest_cmd += ["--triple", config.test_triple]
+
+# Same spelling as lldb/test/Shell/lit.cfg.py and lldb/test/Shell/CMakeLists.txt.
+is_mingw_target = platform.system() == "Windows" and re.search(
+    r"windows-gnu|mingw", is_configured("test_triple") or ""
+)
+
+# lldbtest clears the inferior's PATH. Restore the toolchain DLL directory
+# and, when configured, the separate GNUstep Base DLL directory.
+if is_mingw_target and is_configured("cmake_sysroot"):
+    dll_dirs = [os.path.join(config.cmake_sysroot, "bin")]
+    if is_configured("objc_gnustep_base_dir"):
+        dll_dirs.insert(0, os.path.join(config.objc_gnustep_base_dir, "bin"))
+    dll_path = ";".join(p.replace("\\", "/") for p in dll_dirs)
+    dotest_cmd += ["--inferior-env", f'"PATH={dll_path}"']
+
+# A MinGW PE carries no ABI marker; LLDB assumes the one it was built for.
+# --setting lands in setUp, before the test creates its target.
+if is_mingw_target:
+    dotest_cmd += ["--setting", "plugin.object-file.pe-coff.abi=gnu"]
 
 if is_configured("lldb_build_directory"):
     dotest_cmd += ["--build-dir", config.lldb_build_directory]
