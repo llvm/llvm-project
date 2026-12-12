@@ -291,6 +291,12 @@ const LegalityResult &LegalityAnalysis::canVectorizeLSV(BndlRef<Value *> Bndl) {
   if (!LegalityAnalysis::areUnique(Bndl))
     return createLegalityResult<Pack>(ResultReason::RepeatedInstrs);
 
+  // Check that the combined vector type can be created: its number of lanes
+  // must fit in the element count of a FixedVectorType.
+  if (VecUtils::getCombinedNumLanes(Bndl, DL) >
+      std::numeric_limits<unsigned>::max())
+    return createLegalityResult<Pack>(ResultReason::Infeasible);
+
   // Check if the target supports the alignment of the generated vector.
   if (!isAlignmentSupported(Bndl))
     return createLegalityResult<Pack>(ResultReason::AlignmentNotSupported);
