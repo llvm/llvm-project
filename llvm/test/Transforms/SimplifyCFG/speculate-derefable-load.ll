@@ -288,10 +288,14 @@ exit:
 define i32 @select_cond_no_hoist(i1 %b, i1 %c, ptr align 4 dereferenceable(4) %x, ptr align 4 dereferenceable(4) %y) {
 ; CHECK-LABEL: define i32 @select_cond_no_hoist(
 ; CHECK-SAME: i1 [[B:%.*]], i1 [[C:%.*]], ptr align 4 dereferenceable(4) [[X:%.*]], ptr align 4 dereferenceable(4) [[Y:%.*]]) {
-; CHECK-NEXT:  [[IF:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br i1 [[B]], label %[[IF:.*]], label %[[EXIT:.*]]
+; CHECK:       [[IF]]:
 ; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[X]], ptr [[Y]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[RES:%.*]] = select i1 [[B]], i32 [[V]], i32 0
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[V]], %[[IF]] ], [ 0, %[[ENTRY]] ]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
 entry:
@@ -310,11 +314,15 @@ exit:
 define i32 @select_cond_trunc_nuw_no_hoist(i1 %b, i32 noundef %a, ptr align 4 dereferenceable(4) %x, ptr align 4 dereferenceable(4) %y) {
 ; CHECK-LABEL: define i32 @select_cond_trunc_nuw_no_hoist(
 ; CHECK-SAME: i1 [[B:%.*]], i32 noundef [[A:%.*]], ptr align 4 dereferenceable(4) [[X:%.*]], ptr align 4 dereferenceable(4) [[Y:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:  [[ENTRY:.*]]:
 ; CHECK-NEXT:    [[C:%.*]] = trunc nuw i32 [[A]] to i1
+; CHECK-NEXT:    br i1 [[B]], label %[[IF:.*]], label %[[EXIT:.*]]
+; CHECK:       [[IF]]:
 ; CHECK-NEXT:    [[P:%.*]] = select i1 [[C]], ptr [[X]], ptr [[Y]]
 ; CHECK-NEXT:    [[V:%.*]] = load i32, ptr [[P]], align 4
-; CHECK-NEXT:    [[RES:%.*]] = select i1 [[B]], i32 [[V]], i32 0
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    [[RES:%.*]] = phi i32 [ [[V]], %[[IF]] ], [ 0, %[[ENTRY]] ]
 ; CHECK-NEXT:    ret i32 [[RES]]
 ;
 entry:
