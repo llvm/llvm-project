@@ -159,6 +159,11 @@ SymbolVendorELF::CreateInstance(const lldb::ModuleSP &module_sp,
     }
   }
 
+  // The module's symbol table section may have changed since a GetSymtab()
+  // call deferred loading the symbols. Do this before the symbol file is
+  // created, which might look at the symbol table.
+  obj_file->SymtabSourcesChanged();
+
   symbol_vendor->AddSymbolFileRepresentation(dsym_objfile_sp);
   return symbol_vendor;
 }

@@ -110,7 +110,7 @@ let Definition = "modulelist_index_cache_type", Path = "symbols.lldb-index-cache
   def IndexCacheTypeBloomFilter: Property<"bloom-filter", "Boolean">,
     Global,
     DefaultTrue,
-    Desc<"Cache Bloom filters of the symbol names in each module's symbol table, in the LLDB index cache directory. Relocatable object files and modules read out of process memory don't get them, and neither do symbol tables without any names.">;
+    Desc<"Cache Bloom filters of the symbol names in each module's symbol table, in the LLDB index cache directory. Relocatable object files and modules read out of process memory don't get them. When a module's cached Bloom filters are available, LLDB defers loading its full symbol table until something needs it.">;
 }
 
 let Definition = "modulelist_experimental", Path = "symbols.experimental" in {

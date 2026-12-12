@@ -15,7 +15,9 @@
 #include "lldb/Core/PluginManager.h"
 #include "lldb/Host/FileSystem.h"
 #include "lldb/Host/HostInfo.h"
+#include "lldb/Symbol/ObjectFile.h"
 #include "lldb/Symbol/SymbolLocator.h"
+#include "lldb/Symbol/Symtab.h"
 #include "lldb/Utility/ArchSpec.h"
 #include "lldb/Utility/UUID.h"
 #include "llvm/Support/ThreadPool.h"
@@ -23,7 +25,9 @@
 #include "Plugins/ObjectFile/ELF/ObjectFileELF.h"
 #include "Plugins/SymbolFile/Symtab/SymbolFileSymtab.h"
 
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/SmallString.h"
+#include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/Process.h"
 #include "gtest/gtest.h"
@@ -265,6 +269,15 @@ TEST(ModuleListTest, PreloadSymbols) {
       subsystems;
   std::call_once(TestUtilities::g_debugger_initialize_flag,
                  []() { Debugger::Initialize(nullptr); });
+  // With Bloom filters, the first module would save one and the others defer
+  // loading their symbols, which preloading doesn't load. This test is about
+  // preloading symbols on the thread pool.
+  ModuleListProperties &properties =
+      ModuleList::GetGlobalModuleListProperties();
+  const bool saved_bloom_filter = properties.GetLLDBIndexCacheTypeBloomFilter();
+  properties.SetLLDBIndexCacheTypeBloomFilter(false);
+  llvm::scope_exit restore_bloom_filter(
+      [&] { properties.SetLLDBIndexCacheTypeBloomFilter(saved_bloom_filter); });
 
   auto ExpectedFile = TestFile::fromYaml(R"(
 --- !ELF
@@ -308,6 +321,80 @@ Symbols:
     ASSERT_EQ(count_loaded(), 0u);
     module_list.PreloadSymbols(parallelize);
     EXPECT_EQ(count_loaded(), num_modules);
+  }
+}
+
+// A module whose Bloom filter is cached has its symbols loaded when something
+// needs them, not by preloading: that is what makes attaching to a process
+// with many modules fast.
+TEST(ModuleListTest, PreloadSymbolsLeavesDeferredSymbolsDeferred) {
+  SubsystemRAII<FileSystem, HostInfo, ObjectFileELF, SymbolFileSymtab>
+      subsystems;
+  std::call_once(TestUtilities::g_debugger_initialize_flag,
+                 []() { Debugger::Initialize(nullptr); });
+
+  // An index cache directory of its own, with Bloom filters on.
+  llvm::SmallString<128> cache_dir;
+  ASSERT_FALSE(
+      llvm::sys::fs::createUniqueDirectory("lldb-preload-deferred", cache_dir));
+  llvm::scope_exit remove_cache_dir(
+      [&] { llvm::sys::fs::remove_directories(cache_dir); });
+  ModuleListProperties &properties =
+      ModuleList::GetGlobalModuleListProperties();
+  const FileSpec saved_path = properties.GetLLDBIndexCachePath();
+  const bool saved_bloom_filter = properties.GetLLDBIndexCacheTypeBloomFilter();
+  properties.SetLLDBIndexCachePath(FileSpec(cache_dir));
+  properties.SetLLDBIndexCacheTypeBloomFilter(true);
+  llvm::scope_exit restore_settings([&] {
+    properties.SetLLDBIndexCachePath(saved_path);
+    properties.SetLLDBIndexCacheTypeBloomFilter(saved_bloom_filter);
+  });
+
+  auto ExpectedFile = TestFile::fromYaml(R"(
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_DYN
+  Machine:         EM_X86_64
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    AddressAlign:    0x0000000000000010
+    Size:            0x10
+Symbols:
+  - Name:            main
+    Type:            STT_FUNC
+    Section:         .text
+    Size:            0x10
+    Binding:         STB_GLOBAL
+...
+)");
+  ASSERT_THAT_EXPECTED(ExpectedFile, llvm::Succeeded());
+
+  // The first session loads the symbols, and saves the filter.
+  {
+    auto module_sp = std::make_shared<Module>(ExpectedFile->moduleSpec());
+    module_sp->PreloadSymbols();
+    Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+    ASSERT_NE(symtab, nullptr);
+    ASSERT_TRUE(symtab->AreSymbolsLoaded());
+  }
+
+  const size_t num_modules =
+      3 * Debugger::GetThreadPool().getMaxConcurrency() + 1;
+  for (bool parallelize : {false, true}) {
+    SCOPED_TRACE(parallelize ? "parallel" : "serial");
+    ModuleList module_list;
+    for (size_t i = 0; i < num_modules; ++i)
+      module_list.Append(std::make_shared<Module>(ExpectedFile->moduleSpec()));
+    module_list.PreloadSymbols(parallelize);
+    for (const ModuleSP &module_sp : module_list.Modules()) {
+      Symtab *symtab = module_sp->GetObjectFile()->GetSymtab();
+      ASSERT_NE(symtab, nullptr);
+      EXPECT_FALSE(symtab->AreSymbolsLoaded());
+    }
   }
 }
 

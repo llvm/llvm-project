@@ -74,7 +74,9 @@ class ModuleCacheLanguagePluginsTestCase(TestBase):
         target = self.createTestTarget(load_dependent_modules=False)
         main_module = target.GetModuleAtIndex(0)
         self.assertTrue(main_module.IsValid())
-        main_module.GetNumSymbols()
+        # GetNumSymbols() doesn't load the symbols when the index cache has a
+        # Bloom filter for them, but looking at a symbol does.
+        main_module.GetSymbolAtIndex(0)
         state = main_module.GetSymtabState()
         del main_module
         self.dbg.DeleteTarget(target)
