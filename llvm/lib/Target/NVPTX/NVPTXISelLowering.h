@@ -138,8 +138,6 @@ public:
 
   unsigned getJumpTableEncoding() const override;
 
-  bool enableAggressiveFMAFusion(EVT VT) const override { return true; }
-
   // The default is to transform llvm.ctlz(x, false) (where false indicates that
   // x == 0 is not undefined behavior) into a branch that checks whether x is 0
   // and avoids calling ctlz in that case.  We have a dedicated ctlz
