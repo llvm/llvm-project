@@ -4962,6 +4962,13 @@ void ModuleVisitor::BeginModule(const parser::Name &name, bool isSubmodule) {
                                        ModuleDetails{true}))
                              : MakeSymbol(name, ModuleDetails{false})};
   auto &details{symbol.get<ModuleDetails>()};
+  if (isSubmodule && InModuleFile()) {
+    // The symbol of a module that is read from a module file is marked
+    // before its declarations are resolved. Mark the symbol of a submodule
+    // here, so that the checks that are relaxed for module files are relaxed
+    // for its declarations too.
+    symbol.set(Symbol::Flag::ModFile);
+  }
   PushScope(Scope::Kind::Module, &symbol);
   details.set_scope(&currScope());
   prevAccessStmt_ = std::nullopt;

@@ -43,6 +43,7 @@
 #include "flang/Semantics/openmp-utils.h"
 #include "flang/Semantics/scope.h"
 #include "flang/Semantics/symbol.h"
+#include "flang/Semantics/tools.h"
 #include "flang/Support/default-kinds.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Host.h"
@@ -167,6 +168,15 @@ static bool WasDefined(const SemanticsContext &context, const Symbol &symbol) {
           /*ignoreAllocatable=*/true, /*ignorePointer=*/true);
 }
 
+// The scopes of a module file are not checked for unused or undefined
+// entities, except for its submodules: a submodule that is being compiled is
+// nested in the scopes of its ancestors, which are read from module files.
+// A submodule that was itself read from a module file is visited only to
+// reach a descendant that is being compiled.
+static bool ShouldVisitScope(const Scope &scope) {
+  return !scope.parent().IsModuleFile() || scope.IsSubmodule();
+}
+
 static void WarnUndefinedFunctionResult(
     SemanticsContext &context, const Scope &scope) {
   if (const Symbol * symbol{scope.symbol()}) {
@@ -190,8 +200,8 @@ static void WarnUndefinedFunctionResult(
       }
     }
   }
-  if (!scope.IsModuleFile()) {
-    for (const Scope &child : scope.children()) {
+  for (const Scope &child : scope.children()) {
+    if (ShouldVisitScope(child)) {
       WarnUndefinedFunctionResult(context, child);
     }
   }
@@ -227,8 +237,8 @@ static void WarnUnusedOrUndefinedLocal(
       }
     }
   }
-  if (!scope.IsModuleFile()) {
-    for (const Scope &child : scope.children()) {
+  for (const Scope &child : scope.children()) {
+    if (ShouldVisitScope(child)) {
       WarnUnusedOrUndefinedLocal(context, child);
     }
   }
@@ -647,13 +657,7 @@ void SemanticsContext::DumpScopeIndex(llvm::raw_ostream &out) const {
 }
 
 bool SemanticsContext::IsInModuleFile(parser::CharBlock source) const {
-  for (const Scope *scope{&FindScope(source)}; !scope->IsGlobal();
-       scope = &scope->parent()) {
-    if (scope->IsModuleFile()) {
-      return true;
-    }
-  }
-  return false;
+  return FindModuleFileContaining(FindScope(source)) != nullptr;
 }
 
 void SemanticsContext::PopConstruct() {
