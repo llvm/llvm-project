@@ -6380,10 +6380,19 @@ class sve_fp_2op_p_zds_minmax<bits<2> sz, bits<1> op, bits<2> opc, string asm,
   let Uses = [ FPCR ];
 }
 
-multiclass sve_fp_2op_p_zds_minmax<bits<1> op, bits<2> opc, string asm> {
-  def _H : sve_fp_2op_p_zds_minmax<0b01, op, opc, asm, ZPR16>;
-  def _S : sve_fp_2op_p_zds_minmax<0b10, op, opc, asm, ZPR32>;
-  def _D : sve_fp_2op_p_zds_minmax<0b11, op, opc, asm, ZPR64>;
+multiclass sve_fp_2op_p_zds_minmax<bits<1> op, bits<2> opc, string asm, SDPatternOperator Opc> {
+  let DestructiveInstType = DestructiveBinaryComm in {
+    def _H : sve_fp_2op_p_zds_minmax<0b01, op, opc, asm, ZPR16>,
+           SVEPseudo2Instr<NAME # _H, 1>;
+    def _S : sve_fp_2op_p_zds_minmax<0b10, op, opc, asm, ZPR32>,
+           SVEPseudo2Instr<NAME # _S, 1>;
+    def _D : sve_fp_2op_p_zds_minmax<0b11, op, opc, asm, ZPR64>,
+           SVEPseudo2Instr<NAME # _D, 1>;
+  }
+
+  def : SVE_3_Op_Pat<nxv8f16, Opc, nxv8i1, nxv8f16, nxv8f16, !cast<Instruction>(NAME # _H)>;
+  def : SVE_3_Op_Pat<nxv4f32, Opc, nxv4i1, nxv4f32, nxv4f32, !cast<Instruction>(NAME # _S)>;
+  def : SVE_3_Op_Pat<nxv2f64, Opc, nxv2i1, nxv2f64, nxv2f64, !cast<Instruction>(NAME # _D)>;
 }
 
 class sve_fp_fast_red_minmax<bits<2> sz, bits<2> opc, bit R, string asm,
