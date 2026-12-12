@@ -256,6 +256,7 @@ class ASTContext : public RefCountedBase<ASTContext> {
   mutable llvm::UniquingSet<AdjustedType> AdjustedTypes;
   mutable llvm::UniquingSet<BlockPointerType> BlockPointerTypes;
   mutable llvm::UniquingSet<BorrowType> BorrowTypes;
+  mutable llvm::UniquingSet<SafeCxxSliceType> SafeCxxSliceTypes;
   mutable llvm::FoldingSet<LifetimeBoundType> LifetimeBoundTypes;
   mutable llvm::FoldingSet<FunctionLifetimeInfo> FunctionLifetimeInfos;
   mutable llvm::UniquingSet<LValueReferenceType, QualTypeBoolInfo>
@@ -1883,6 +1884,14 @@ public:
   /// Return the uniqued type for a Safe C++ borrow of \p T. A const-qualified
   /// \p T gives a shared borrow, otherwise a mutable borrow.
   QualType getBorrowType(QualType T) const;
+
+  /// Return the uniqued type for a Safe C++ slice '[T; dyn]' of elements of
+  /// type \p T.
+  QualType getSafeCxxSliceType(QualType T) const;
+
+  /// The element type of the Safe C++ slice type \p T, with the qualifiers
+  /// written on the slice applied to it, as for arrays.
+  QualType getSafeCxxSliceElementType(QualType T) const;
 
   /// Return the uniqued sugar type for Safe C++ lifetime arguments \p Args
   /// on \p Underlying. The qualifiers of \p Underlying are kept outside the

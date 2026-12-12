@@ -2242,6 +2242,19 @@ static TemplateDeductionResult DeduceTemplateArgumentsByTypeMatch(
           /*DeducedFromArrayBound=*/false, HasDeducedAnyParam);
     }
 
+    //     (Safe C++)
+    //
+    //     [T; dyn]
+    case Type::SafeCxxSlice: {
+      if (!A->isSafeCxxSliceType())
+        return TemplateDeductionResult::NonDeducedMismatch;
+      return DeduceTemplateArgumentsByTypeMatch(
+          S, TemplateParams, S.Context.getSafeCxxSliceElementType(P),
+          S.Context.getSafeCxxSliceElementType(A), Info, Deduced,
+          TDF & TDF_IgnoreQualifiers, degradeCallPartialOrderingKind(POK),
+          /*DeducedFromArrayBound=*/false, HasDeducedAnyParam);
+    }
+
     //     (clang extension)
     //
     //     T __attribute__(((ext_vector_type(<integral constant>))))
@@ -7083,6 +7096,12 @@ MarkUsedTemplateParameters(ASTContext &Ctx, QualType T,
 
   case Type::Borrow:
     MarkUsedTemplateParameters(Ctx, cast<BorrowType>(T)->getPointeeType(),
+                               OnlyDeduced, Depth, Used);
+    break;
+
+  case Type::SafeCxxSlice:
+    MarkUsedTemplateParameters(Ctx,
+                               cast<SafeCxxSliceType>(T)->getElementType(),
                                OnlyDeduced, Depth, Used);
     break;
 

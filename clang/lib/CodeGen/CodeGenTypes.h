@@ -137,6 +137,11 @@ public:
   /// memory representation is usually i8 or i32, depending on the target.
   llvm::Type *ConvertTypeForMem(QualType T);
 
+  /// The LLVM type of a pointer, borrow or reference to a Safe C++ slice in
+  /// address space \p AS: '{ ptr, size_t }', the address of the first element
+  /// and the number of elements.
+  llvm::Type *ConvertSafeCxxFatPointerType(unsigned AS);
+
   /// Check whether the given type needs to be laid out in memory
   /// using an opaque byte-array type because its load/store type
   /// does not have the correct alloc size in the LLVM data layout.

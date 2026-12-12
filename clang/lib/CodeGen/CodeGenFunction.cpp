@@ -282,6 +282,7 @@ TypeEvaluationKind CodeGenFunction::getEvaluationKind(QualType type) {
     case Type::ConstantArray:
     case Type::IncompleteArray:
     case Type::VariableArray:
+    case Type::SafeCxxSlice:
     case Type::Record:
     case Type::ObjCObject:
     case Type::ObjCInterface:
@@ -2610,6 +2611,10 @@ void CodeGenFunction::EmitVariablyModifiedType(QualType type) {
 
     case Type::Adjusted:
       type = cast<AdjustedType>(ty)->getAdjustedType();
+      break;
+
+    case Type::SafeCxxSlice:
+      type = cast<SafeCxxSliceType>(ty)->getElementType();
       break;
 
     case Type::Decayed:

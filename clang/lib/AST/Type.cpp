@@ -903,6 +903,19 @@ QualType Type::getPointeeType() const {
   return {};
 }
 
+bool Type::isSafeCxxFatPointerType() const {
+  QualType Pointee;
+  if (const auto *PT = dyn_cast<PointerType>(CanonicalType))
+    Pointee = PT->getPointeeType();
+  else if (const auto *BT = dyn_cast<BorrowType>(CanonicalType))
+    Pointee = BT->getPointeeType();
+  else if (const auto *RT = dyn_cast<ReferenceType>(CanonicalType))
+    Pointee = RT->getPointeeType();
+  else
+    return false;
+  return Pointee->isSafeCxxSliceType();
+}
+
 const RecordType *Type::getAsStructureType() const {
   // If this is directly a structure type, return it.
   if (const auto *RT = dyn_cast<RecordType>(this)) {
@@ -1192,6 +1205,17 @@ public:
       return QualType(T, 0);
 
     return Ctx.getBorrowType(pointeeType);
+  }
+
+  QualType VisitSafeCxxSliceType(const SafeCxxSliceType *T) {
+    QualType elementType = recurse(T->getElementType());
+    if (elementType.isNull())
+      return {};
+
+    if (elementType.getAsOpaquePtr() == T->getElementType().getAsOpaquePtr())
+      return QualType(T, 0);
+
+    return Ctx.getSafeCxxSliceType(elementType);
   }
 
   QualType VisitLValueReferenceType(const LValueReferenceType *T) {
@@ -2199,6 +2223,10 @@ public:
     return Visit(T->getPointeeType());
   }
 
+  Type *VisitSafeCxxSliceType(const SafeCxxSliceType *T) {
+    return Visit(T->getElementType());
+  }
+
   Type *VisitReferenceType(const ReferenceType *T) {
     return Visit(T->getPointeeTypeAsWritten());
   }
@@ -2751,6 +2779,9 @@ bool Type::isIncompleteType(NamedDecl **Def) const {
   case IncompleteArray:
     // An array of unknown size is an incomplete type (C99 6.2.5p22).
     return true;
+  case SafeCxxSlice:
+    // A slice's length is known only at run time.
+    return !isDependentType();
   case MemberPointer: {
     // Member pointers in the MS ABI have special behavior in
     // RequireCompleteType: they attach a MSInheritanceAttr to the CXXRecordDecl
@@ -5251,6 +5282,8 @@ static CachedProperties computeCachedProperties(const Type *T) {
     return Cache::get(cast<BlockPointerType>(T)->getPointeeType());
   case Type::Borrow:
     return Cache::get(cast<BorrowType>(T)->getPointeeType());
+  case Type::SafeCxxSlice:
+    return Cache::get(cast<SafeCxxSliceType>(T)->getElementType());
   case Type::LValueReference:
   case Type::RValueReference:
     return Cache::get(cast<ReferenceType>(T)->getPointeeType());
@@ -5354,6 +5387,9 @@ LinkageInfo LinkageComputer::computeTypeLinkageInfo(const Type *T) {
     return computeTypeLinkageInfo(cast<BlockPointerType>(T)->getPointeeType());
   case Type::Borrow:
     return computeTypeLinkageInfo(cast<BorrowType>(T)->getPointeeType());
+  case Type::SafeCxxSlice:
+    return computeTypeLinkageInfo(
+        cast<SafeCxxSliceType>(T)->getElementType());
   case Type::LValueReference:
   case Type::RValueReference:
     return computeTypeLinkageInfo(cast<ReferenceType>(T)->getPointeeType());
@@ -5576,6 +5612,7 @@ bool Type::canHaveNullability(bool ResultIfUnknown) const {
 
   // Non-pointer types. A borrow is never null.
   case Type::Borrow:
+  case Type::SafeCxxSlice:
   case Type::Complex:
   case Type::LValueReference:
   case Type::RValueReference:

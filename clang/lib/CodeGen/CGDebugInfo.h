@@ -303,6 +303,11 @@ private:
   llvm::DINamespace *getOrCreateNamespace(const NamespaceDecl *N);
   llvm::DIType *CreatePointerLikeType(llvm::dwarf::Tag Tag, const Type *Ty,
                                       QualType PointeeTy, llvm::DIFile *F);
+  /// A pointer, borrow or reference \p Ty to the Safe C++ slice \p SliceTy.
+  llvm::DIType *CreateSafeCxxFatPointerType(const Type *Ty, QualType SliceTy,
+                                            llvm::DIFile *F);
+  /// A Safe C++ slice, as an array of unknown bound.
+  llvm::DIType *CreateType(const SafeCxxSliceType *Ty, llvm::DIFile *F);
   llvm::DIType *getOrCreateStructPtrType(StringRef Name, llvm::DIType *&Cache);
 
   /// A helper function to create a subprogram for a single member

@@ -1855,13 +1855,13 @@ bool Parser::TryAnnotateSafeCxxArrayType(bool NoTypeYet) {
   Brackets.consumeOpen();
   TypeResult Element = ParseTypeName();
   ExpectAndConsume(tok::semi);
+  // '[' type-id ';' 'dyn' ']' is a slice type.
   ExprResult Size;
-  bool IsSlice = false;
-  if (Tok.is(tok::identifier) && Tok.getIdentifierInfo()->isStr("dyn") &&
-      NextToken().is(tok::r_square)) {
-    Diag(Tok, diag::err_safecxx_slice_unsupported);
+  bool IsSlice = Tok.is(tok::identifier) &&
+                 Tok.getIdentifierInfo()->isStr("dyn") &&
+                 NextToken().is(tok::r_square);
+  if (IsSlice) {
     ConsumeToken();
-    IsSlice = true;
   } else {
     GreaterThanIsOperatorScope G(GreaterThanIsOperator, true);
     Size = ParseConstantExpression();
@@ -1870,7 +1870,10 @@ bool Parser::TryAnnotateSafeCxxArrayType(bool NoTypeYet) {
   SourceLocation EndLoc = Brackets.getCloseLocation();
 
   TypeResult Array = true;
-  if (!IsSlice && Element.isUsable() && Size.isUsable())
+  if (IsSlice && Element.isUsable())
+    Array = Actions.ActOnSafeCxxSliceType(Brackets.getOpenLocation(),
+                                          Element.get(), EndLoc);
+  else if (!IsSlice && Element.isUsable() && Size.isUsable())
     Array = Actions.ActOnSafeCxxArrayType(Brackets.getOpenLocation(),
                                           Element.get(), Size.get(), EndLoc);
 

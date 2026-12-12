@@ -1595,6 +1595,9 @@ llvm::DIType *CGDebugInfo::CreatePointerLikeType(llvm::dwarf::Tag Tag,
                                                  const Type *Ty,
                                                  QualType PointeeTy,
                                                  llvm::DIFile *Unit) {
+  if (Ty->isSafeCxxFatPointerType())
+    return CreateSafeCxxFatPointerType(Ty, PointeeTy, Unit);
+
   // Bit size, align and offset of the type.
   // Size is always the size of a pointer.
   uint64_t Size = CGM.getContext().getTypeSize(Ty);
@@ -1618,6 +1621,32 @@ llvm::DIType *CGDebugInfo::CreatePointerLikeType(llvm::dwarf::Tag Tag,
                                       Align, DWARFAddressSpace, StringRef(),
                                       Annotations);
   }
+}
+
+llvm::DIType *CGDebugInfo::CreateSafeCxxFatPointerType(const Type *Ty,
+                                                       QualType SliceTy,
+                                                       llvm::DIFile *Unit) {
+  // A pointer, borrow or reference to '[T; dyn]' is shown as a structure of
+  // a pointer to the first element and the number of elements.
+  ASTContext &Ctx = CGM.getContext();
+  QualType ElemTy = Ctx.getSafeCxxSliceElementType(SliceTy);
+  QualType PtrTy = Ctx.getPointerType(ElemTy);
+  QualType SizeTy = Ctx.getSizeType();
+  uint64_t PtrSize = Ctx.getTypeSize(PtrTy);
+  uint64_t SizeSize = Ctx.getTypeSize(SizeTy);
+  llvm::Metadata *Members[] = {
+      DBuilder.createMemberType(Unit, "ptr", Unit, 0, PtrSize,
+                                Ctx.getTypeAlign(PtrTy), 0,
+                                llvm::DINode::FlagZero,
+                                getOrCreateType(PtrTy, Unit)),
+      DBuilder.createMemberType(Unit, "length", Unit, 0, SizeSize,
+                                Ctx.getTypeAlign(SizeTy), PtrSize,
+                                llvm::DINode::FlagZero,
+                                getOrCreateType(SizeTy, Unit))};
+  std::string Name = QualType(Ty, 0).getAsString(getPrintingPolicy());
+  return DBuilder.createStructType(
+      Unit, Name, Unit, 0, Ctx.getTypeSize(Ty), Ctx.getTypeAlign(Ty),
+      llvm::DINode::FlagZero, nullptr, DBuilder.getOrCreateArray(Members));
 }
 
 llvm::DIType *CGDebugInfo::getOrCreateStructPtrType(StringRef Name,
@@ -3998,6 +4027,19 @@ llvm::DIType *CGDebugInfo::CreateType(const VectorType *Ty,
   return DBuilder.createVectorType(Size, Align, ElementTy, SubscriptArray);
 }
 
+llvm::DIType *CGDebugInfo::CreateType(const SafeCxxSliceType *Ty,
+                                      llvm::DIFile *Unit) {
+  llvm::DIType *ElementTy = getOrCreateType(Ty->getElementType(), Unit);
+  auto *CountNode = llvm::ConstantAsMetadata::get(llvm::ConstantInt::getSigned(
+      llvm::Type::getInt64Ty(CGM.getLLVMContext()), -1));
+  llvm::Metadata *Subscript = DBuilder.getOrCreateSubrange(
+      CountNode /*count*/, nullptr /*lowerBound*/, nullptr /*upperBound*/,
+      nullptr /*stride*/);
+  return DBuilder.createArrayType(
+      0, getTypeAlignIfRequired(Ty, CGM.getContext()), ElementTy,
+      DBuilder.getOrCreateArray(Subscript));
+}
+
 llvm::DIType *CGDebugInfo::CreateType(const ConstantMatrixType *Ty,
                                       llvm::DIFile *Unit) {
   // FIXME: Create another debug type for matrices
@@ -4532,6 +4574,8 @@ llvm::DIType *CGDebugInfo::CreateTypeNode(QualType Ty, llvm::DIFile *Unit) {
     return CreateType(cast<PointerType>(Ty), Unit);
   case Type::BlockPointer:
     return CreateType(cast<BlockPointerType>(Ty), Unit);
+  case Type::SafeCxxSlice:
+    return CreateType(cast<SafeCxxSliceType>(Ty), Unit);
   case Type::Borrow:
     // Debuggers see a borrow as a pointer to its pointee.
     return CreatePointerLikeType(llvm::dwarf::DW_TAG_pointer_type,

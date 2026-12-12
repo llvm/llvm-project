@@ -87,6 +87,14 @@ let Class = BorrowType in {
   def : Creator<[{ return ctx.getBorrowType(pointeeType); }]>;
 }
 
+let Class = SafeCxxSliceType in {
+  def : Property<"elementType", QualType> {
+    let Read = [{ node->getElementType() }];
+  }
+
+  def : Creator<[{ return ctx.getSafeCxxSliceType(elementType); }]>;
+}
+
 let Class = ReferenceType in {
   def : Property<"pointeeTypeAsWritten", QualType> {
     let Read = [{ node->getPointeeTypeAsWritten() }];

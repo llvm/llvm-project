@@ -16688,6 +16688,7 @@ GCCTypeClass EvaluateBuiltinClassifyType(QualType T,
   case Type::FunctionNoProto:
   case Type::FunctionProto:
   case Type::ArrayParameter:
+  case Type::SafeCxxSlice:
     return GCCTypeClass::Pointer;
 
   case Type::MemberPointer:

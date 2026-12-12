@@ -2548,6 +2548,7 @@ bool CXXNameMangler::mangleUnresolvedTypeOrSimpleId(QualType Ty,
   case Type::Pointer:
   case Type::BlockPointer:
   case Type::Borrow:
+  case Type::SafeCxxSlice:
   case Type::LValueReference:
   case Type::RValueReference:
   case Type::MemberPointer:
@@ -4658,6 +4659,15 @@ void CXXNameMangler::mangleType(const BlockPointerType *T) {
 void CXXNameMangler::mangleType(const BorrowType *T) {
   Out << "U6borrow";
   mangleType(T->getPointeeType());
+}
+
+// A Safe C++ slice is mangled as a vendor extended type with its element
+// type as a template argument: u15__safecxx_sliceI<element type>E.
+void CXXNameMangler::mangleType(const SafeCxxSliceType *T) {
+  mangleVendorType("__safecxx_slice");
+  Out << "I";
+  mangleType(T->getElementType());
+  Out << "E";
 }
 
 void CXXNameMangler::mangleType(const InjectedClassNameType *T) {

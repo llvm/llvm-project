@@ -9028,6 +9028,16 @@ public:
                                    ParsedType Element, Expr *Size,
                                    SourceLocation RSquareLoc);
 
+  /// Safe C++: the slice type `[T; dyn]` with the parsed element type
+  /// \p Element.
+  TypeResult ActOnSafeCxxSliceType(SourceLocation LSquareLoc,
+                                   ParsedType Element,
+                                   SourceLocation RSquareLoc);
+
+  /// Safe C++: build the slice type `[T; dyn]`. The element type must be a
+  /// complete object type, as for an array; null on error.
+  QualType BuildSafeCxxSliceType(QualType Element, SourceRange Brackets);
+
   /// Safe C++: the one field of the array type \p Array being defined, the
   /// builtin array `T __elems[N]`, located at \p PointOfInstantiation.
   void BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,

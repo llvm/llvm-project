@@ -755,6 +755,8 @@ const char *vTableClassNameForType(const CIRGenModule &cgm, const Type *ty) {
   // A borrow uses __fundamental_type_info rather than __pointer_type_info so
   // that a handler for a pointer never catches a thrown borrow.
   case Type::Borrow:
+  // A slice is a vendor extended type, which the ABI treats as fundamental.
+  case Type::SafeCxxSlice:
     return "_ZTVN10__cxxabiv123__fundamental_type_infoE";
   case Type::ConstantArray:
   case Type::IncompleteArray:
@@ -1233,6 +1235,7 @@ CIRGenItaniumRTTIBuilder::buildTypeInfo(mlir::Location loc, QualType ty,
   case Type::Complex:
   case Type::BlockPointer:
   case Type::Borrow:
+  case Type::SafeCxxSlice:
     // Itanium C++ ABI 2.9.5p4:
     // abi::__fundamental_type_info adds no data members to std::type_info.
     break;

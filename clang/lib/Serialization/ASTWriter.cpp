@@ -386,6 +386,11 @@ void TypeLocWriter::VisitBorrowTypeLoc(BorrowTypeLoc TL) {
   addSourceLocation(TL.getCaretLoc());
 }
 
+void TypeLocWriter::VisitSafeCxxSliceTypeLoc(SafeCxxSliceTypeLoc TL) {
+  addSourceLocation(TL.getLSquareLoc());
+  addSourceLocation(TL.getRSquareLoc());
+}
+
 void TypeLocWriter::VisitLValueReferenceTypeLoc(LValueReferenceTypeLoc TL) {
   addSourceLocation(TL.getAmpLoc());
 }

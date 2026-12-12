@@ -7643,6 +7643,11 @@ void TypeLocReader::VisitBorrowTypeLoc(BorrowTypeLoc TL) {
   TL.setCaretLoc(readSourceLocation());
 }
 
+void TypeLocReader::VisitSafeCxxSliceTypeLoc(SafeCxxSliceTypeLoc TL) {
+  TL.setLSquareLoc(readSourceLocation());
+  TL.setRSquareLoc(readSourceLocation());
+}
+
 void TypeLocReader::VisitLValueReferenceTypeLoc(LValueReferenceTypeLoc TL) {
   TL.setAmpLoc(readSourceLocation());
 }

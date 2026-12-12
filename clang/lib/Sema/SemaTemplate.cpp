@@ -6348,6 +6348,11 @@ bool UnnamedLocalNoLinkageFinder::VisitBorrowType(const BorrowType *T) {
   return Visit(T->getPointeeType());
 }
 
+bool UnnamedLocalNoLinkageFinder::VisitSafeCxxSliceType(
+    const SafeCxxSliceType *T) {
+  return Visit(T->getElementType());
+}
+
 bool UnnamedLocalNoLinkageFinder::VisitLValueReferenceType(
                                                 const LValueReferenceType* T) {
   return Visit(T->getPointeeType());

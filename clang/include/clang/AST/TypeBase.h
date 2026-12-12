@@ -2673,6 +2673,10 @@ public:
   bool hasPointeeToCFIUncheckedCalleeFunctionType() const;
   bool isBlockPointerType() const;
   bool isBorrowType() const; // Safe C++ T^
+  bool isSafeCxxSliceType() const; // Safe C++ [T; dyn]
+  /// Whether this is a pointer, borrow or reference to a Safe C++ slice,
+  /// which holds a length beside the address.
+  bool isSafeCxxFatPointerType() const;
   bool isVoidPointerType() const;
   bool isReferenceType() const;
   bool isLValueReferenceType() const;
@@ -3705,6 +3709,36 @@ public:
   QualType getKey() const { return getPointeeType(); }
 
   static bool classof(const Type *T) { return T->getTypeClass() == Borrow; }
+};
+
+/// Safe C++ slice type, '[T; dyn]': a run of elements of type T whose length
+/// is known only at run time. A slice is incomplete; it is reached through
+/// a pointer, borrow or reference, which carries the length beside the
+/// address. It is not an array type and does not decay to a pointer.
+///
+/// As for arrays, qualifiers on a slice apply to its elements:
+/// 'const [T; dyn]' and '[const T; dyn]' are the same type, whose canonical
+/// form is the qualified slice of the unqualified element type.
+class SafeCxxSliceType : public Type, public llvm::FoldingSetNode {
+  friend class ASTContext; // ASTContext creates these.
+
+  QualType ElementType;
+
+  SafeCxxSliceType(QualType Element, QualType Canonical)
+      : Type(SafeCxxSlice, Canonical, Element->getDependence()),
+        ElementType(Element) {}
+
+public:
+  QualType getElementType() const { return ElementType; }
+
+  bool isSugared() const { return false; }
+  QualType desugar() const { return QualType(this, 0); }
+
+  QualType getKey() const { return getElementType(); }
+
+  static bool classof(const Type *T) {
+    return T->getTypeClass() == SafeCxxSlice;
+  }
 };
 
 /// Base for LValueReferenceType and RValueReferenceType
@@ -9093,6 +9127,10 @@ inline bool Type::isBlockPointerType() const {
 
 inline bool Type::isBorrowType() const {
   return isa<BorrowType>(CanonicalType);
+}
+
+inline bool Type::isSafeCxxSliceType() const {
+  return isa<SafeCxxSliceType>(CanonicalType);
 }
 
 inline bool Type::isReferenceType() const {

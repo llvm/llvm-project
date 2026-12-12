@@ -2129,6 +2129,16 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     Align = 32;
     break;
 
+  case Type::SafeCxxSlice: {
+    // A slice is incomplete. Like an incomplete array, it has size zero and
+    // the alignment of its elements.
+    TypeInfo EltInfo =
+        getTypeInfo(cast<SafeCxxSliceType>(T)->getElementType());
+    Width = 0;
+    Align = EltInfo.Align;
+    break;
+  }
+
   case Type::IncompleteArray:
   case Type::VariableArray:
   case Type::ConstantArray:
@@ -2497,6 +2507,8 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     AS = cast<BorrowType>(T)->getPointeeType().getAddressSpace();
     Width = Target->getPointerWidth(AS);
     Align = Target->getPointerAlign(AS);
+    if (T->isSafeCxxFatPointerType())
+      Width += Target->getTypeWidth(Target->getSizeType());
     break;
   case Type::LValueReference:
   case Type::RValueReference:
@@ -2505,11 +2517,16 @@ TypeInfo ASTContext::getTypeInfoImpl(const Type *T) const {
     AS = cast<ReferenceType>(T)->getPointeeType().getAddressSpace();
     Width = Target->getPointerWidth(AS);
     Align = Target->getPointerAlign(AS);
+    if (T->isSafeCxxFatPointerType())
+      Width += Target->getTypeWidth(Target->getSizeType());
     break;
   case Type::Pointer:
     AS = cast<PointerType>(T)->getPointeeType().getAddressSpace();
     Width = Target->getPointerWidth(AS);
     Align = Target->getPointerAlign(AS);
+    // A pointer to a Safe C++ slice holds the address and the length.
+    if (T->isSafeCxxFatPointerType())
+      Width += Target->getTypeWidth(Target->getSizeType());
     break;
   case Type::MemberPointer: {
     const auto *MPT = cast<MemberPointerType>(T);
@@ -3506,6 +3523,11 @@ static void encodeTypeForFunctionPointerAuth(const ASTContext &Ctx,
     return encodeTypeForFunctionPointerAuth(
         Ctx, OS, cast<ArrayType>(T)->getElementType());
 
+  case Type::SafeCxxSlice:
+    OS << "A";
+    return encodeTypeForFunctionPointerAuth(
+        Ctx, OS, cast<SafeCxxSliceType>(T)->getElementType());
+
   case Type::ObjCInterface:
   case Type::ObjCObject:
     OS << "<objc_object>";
@@ -4244,6 +4266,35 @@ QualType ASTContext::getBorrowType(QualType T) const {
   addType(New);
   BorrowTypes.insert(New, Token);
   return QualType(New, 0);
+}
+
+QualType ASTContext::getSafeCxxSliceType(QualType T) const {
+  llvm::FoldingSetInsertToken Token;
+  if (SafeCxxSliceType *ST = SafeCxxSliceTypes.lookup(T, Token))
+    return QualType(ST, 0);
+
+  // As for arrays, the canonical type of a slice of qualified elements is
+  // the qualified slice of the unqualified elements, so that
+  // 'const [T; dyn]' and '[const T; dyn]' are the same type.
+  QualType Canonical;
+  if (!T.isCanonical() || T.hasLocalQualifiers()) {
+    SplitQualType CanonSplit = getCanonicalType(T).split();
+    Canonical = getQualifiedType(
+        getSafeCxxSliceType(QualType(CanonSplit.Ty, 0)), CanonSplit.Quals);
+
+    assert(!SafeCxxSliceTypes.lookup(T, Token) && "Shouldn't be in the map!");
+  }
+  auto *New =
+      new (*this, alignof(SafeCxxSliceType)) SafeCxxSliceType(T, Canonical);
+  addType(New);
+  SafeCxxSliceTypes.insert(New, Token);
+  return QualType(New, 0);
+}
+
+QualType ASTContext::getSafeCxxSliceElementType(QualType T) const {
+  SplitQualType Split = T.getSplitDesugaredType();
+  const auto *Slice = cast<SafeCxxSliceType>(Split.Ty);
+  return getQualifiedType(Slice->getElementType(), Split.Quals);
 }
 
 QualType ASTContext::getLifetimeBoundType(QualType Underlying,
@@ -5166,6 +5217,7 @@ QualType ASTContext::getVariableArrayDecayedType(QualType type) const {
   case Type::BlockPointer:
   case Type::MemberPointer:
   case Type::Pipe:
+  case Type::SafeCxxSlice:
     return type;
 
   // These types can be variably-modified.  All these modifications
@@ -10605,8 +10657,9 @@ void ASTContext::getObjCEncodingForTypeImpl(QualType T, std::string &S,
   // gcc just blithely ignores member pointers.
   // FIXME: we should do better than that.  'M' is available.
   case Type::MemberPointer:
-  // Safe C++ borrows have no Objective-C encoding.
+  // Safe C++ borrows and slices have no Objective-C encoding.
   case Type::Borrow:
+  case Type::SafeCxxSlice:
   // This matches gcc's encoding, even though technically it is insufficient.
   //FIXME. We should do a better job than gcc.
   case Type::Vector:
@@ -12917,6 +12970,7 @@ QualType ASTContext::mergeTypes(QualType LHS, QualType RHS, bool OfBlockPointer,
   case Type::RValueReference:
   case Type::MemberPointer:
   case Type::Borrow:
+  case Type::SafeCxxSlice:
     llvm_unreachable("C++ should never be in mergeTypes");
 
   case Type::ObjCInterface:
@@ -15425,6 +15479,11 @@ static QualType getCommonNonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     const auto *PX = cast<BorrowType>(X), *PY = cast<BorrowType>(Y);
     return Ctx.getBorrowType(getCommonPointeeType(Ctx, PX, PY));
   }
+  case Type::SafeCxxSlice: {
+    const auto *SX = cast<SafeCxxSliceType>(X),
+               *SY = cast<SafeCxxSliceType>(Y);
+    return Ctx.getSafeCxxSliceType(getCommonElementType(Ctx, SX, SY));
+  }
   case Type::ObjCObjectPointer: {
     const auto *PX = cast<ObjCObjectPointerType>(X),
                *PY = cast<ObjCObjectPointerType>(Y);
@@ -15685,6 +15744,7 @@ static QualType getCommonSugarTypeNode(const ASTContext &Ctx, const Type *X,
     CANONICAL_TYPE(BitInt)
     CANONICAL_TYPE(BlockPointer)
     CANONICAL_TYPE(Borrow)
+    CANONICAL_TYPE(SafeCxxSlice)
     CANONICAL_TYPE(Builtin)
     CANONICAL_TYPE(Complex)
     CANONICAL_TYPE(ConstantArray)

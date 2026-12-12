@@ -2873,6 +2873,35 @@ public:
   }
 };
 
+struct SafeCxxSliceTypeLocInfo {
+  SourceLocation LSquareLoc, RSquareLoc;
+};
+
+/// Source information for a Safe C++ slice type, '[T; dyn]'. The element
+/// type's location is the inner location.
+class SafeCxxSliceTypeLoc
+    : public ConcreteTypeLoc<UnqualTypeLoc, SafeCxxSliceTypeLoc,
+                             SafeCxxSliceType, SafeCxxSliceTypeLocInfo> {
+public:
+  TypeLoc getElementLoc() const { return this->getInnerTypeLoc(); }
+
+  SourceLocation getLSquareLoc() const { return getLocalData()->LSquareLoc; }
+  void setLSquareLoc(SourceLocation Loc) { getLocalData()->LSquareLoc = Loc; }
+  SourceLocation getRSquareLoc() const { return getLocalData()->RSquareLoc; }
+  void setRSquareLoc(SourceLocation Loc) { getLocalData()->RSquareLoc = Loc; }
+
+  SourceRange getLocalSourceRange() const {
+    return SourceRange(getLSquareLoc(), getRSquareLoc());
+  }
+
+  void initializeLocal(ASTContext &Context, SourceLocation Loc) {
+    setLSquareLoc(Loc);
+    setRSquareLoc(Loc);
+  }
+
+  QualType getInnerType() const { return getTypePtr()->getElementType(); }
+};
+
 struct PipeTypeLocInfo {
   SourceLocation KWLoc;
 };

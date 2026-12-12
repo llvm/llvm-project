@@ -237,6 +237,7 @@ bool TypePrinter::canPrefixQualifiers(const Type *T,
     case Type::ObjCTypeParam:
     case Type::ObjCInterface:
     case Type::Atomic:
+    case Type::SafeCxxSlice:
     case Type::Pipe:
     case Type::BitInt:
     case Type::DependentBitInt:
@@ -1557,6 +1558,17 @@ void TypePrinter::printAtomicBefore(const AtomicType *T, raw_ostream &OS) {
 }
 
 void TypePrinter::printAtomicAfter(const AtomicType *T, raw_ostream &OS) {}
+
+void TypePrinter::printSafeCxxSliceBefore(const SafeCxxSliceType *T,
+                                          raw_ostream &OS) {
+  OS << '[';
+  print(T->getElementType(), OS, StringRef());
+  OS << "; dyn]";
+  spaceBeforePlaceHolder(OS);
+}
+
+void TypePrinter::printSafeCxxSliceAfter(const SafeCxxSliceType *T,
+                                         raw_ostream &OS) {}
 
 void TypePrinter::printPipeBefore(const PipeType *T, raw_ostream &OS) {
   IncludeStrongLifetimeRAII Strong(Policy);

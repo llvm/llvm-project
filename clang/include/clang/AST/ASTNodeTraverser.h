@@ -391,6 +391,9 @@ public:
     Visit(T->getPointeeType());
   }
   void VisitBorrowType(const BorrowType *T) { Visit(T->getPointeeType()); }
+  void VisitSafeCxxSliceType(const SafeCxxSliceType *T) {
+    Visit(T->getElementType());
+  }
   void VisitReferenceType(const ReferenceType *T) {
     Visit(T->getPointeeType());
   }

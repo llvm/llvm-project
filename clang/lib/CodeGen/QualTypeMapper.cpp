@@ -88,6 +88,9 @@ const llvm::abi::Type *QualTypeMapper::convertType(QualType QT) {
 
 /// Dispatches to specialized conversion methods based on the type kind.
 const llvm::abi::Type *QualTypeMapper::convertTypeImpl(QualType QT) {
+  if (QT->isSafeCxxFatPointerType())
+    llvm::reportFatalInternalError(
+        "Safe C++ slice pointer not supported in ABI lowering library");
   switch (QT->getTypeClass()) {
     // Non-canonical and dependent types should have been stripped by
     // getCanonicalType() above or cannot appear during code generation.
@@ -143,6 +146,9 @@ const llvm::abi::Type *QualTypeMapper::convertTypeImpl(QualType QT) {
     llvm::reportFatalInternalError(
         "Cooperative Matrix type not supported in ABI lowering library");
   }
+  case Type::SafeCxxSlice:
+    llvm::reportFatalInternalError(
+        "Safe C++ slice type not supported in ABI lowering library");
   case Type::MemberPointer:
     return convertMemberPointerType(cast<MemberPointerType>(QT));
   case Type::BitInt: {

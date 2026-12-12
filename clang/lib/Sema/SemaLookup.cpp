@@ -3288,6 +3288,11 @@ addAssociatedClassesAndNamespaces(AssociatedLookup &Result, QualType Ty) {
       T = cast<BorrowType>(T)->getPointeeType().getTypePtr();
       continue;
 
+    // A slice has the associated classes of its elements, as an array does.
+    case Type::SafeCxxSlice:
+      T = cast<SafeCxxSliceType>(T)->getElementType().getTypePtr();
+      continue;
+
     // References aren't covered by the standard, but that's such an
     // obvious defect that we cover them anyway.
     case Type::LValueReference:

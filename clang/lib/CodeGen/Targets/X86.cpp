@@ -2074,6 +2074,22 @@ void X86_64ABIInfo::classify(QualType Ty, uint64_t OffsetBase, Class &Lo,
     return;
   }
 
+  // A pointer, borrow or reference to a Safe C++ slice is '{ptr, size_t}',
+  // classified like a member function pointer.
+  if (Ty->isSafeCxxFatPointerType()) {
+    if (Has64BitPointers) {
+      Lo = Hi = Integer;
+    } else {
+      uint64_t EB_Ptr = OffsetBase / 64;
+      uint64_t EB_Len = (OffsetBase + 64 - 1) / 64;
+      if (EB_Ptr != EB_Len)
+        Lo = Hi = Integer;
+      else
+        Current = Integer;
+    }
+    return;
+  }
+
   if (Ty->hasPointerRepresentation()) {
     Current = Integer;
     return;

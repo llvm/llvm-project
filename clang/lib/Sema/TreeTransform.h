@@ -924,6 +924,9 @@ public:
   /// Subclasses may override this routine to provide different behavior.
   QualType RebuildBorrowType(QualType PointeeType, SourceLocation Sigil);
 
+  /// Build a new Safe C++ slice type '[T; dyn]'.
+  QualType RebuildSafeCxxSliceType(QualType ElementType, SourceRange Brackets);
+
   /// Build a new reference type given the type it references.
   ///
   /// By default, performs semantic analysis when building the
@@ -6021,6 +6024,29 @@ QualType TreeTransform<Derived>::TransformBorrowType(TypeLocBuilder &TLB,
 
   BorrowTypeLoc NewT = TLB.push<BorrowTypeLoc>(Result);
   NewT.setSigilLoc(TL.getSigilLoc());
+  return Result;
+}
+
+template <typename Derived>
+QualType
+TreeTransform<Derived>::TransformSafeCxxSliceType(TypeLocBuilder &TLB,
+                                                  SafeCxxSliceTypeLoc TL) {
+  QualType ElementType = getDerived().TransformType(TLB, TL.getElementLoc());
+  if (ElementType.isNull())
+    return QualType();
+
+  QualType Result = TL.getType();
+  if (getDerived().AlwaysRebuild() ||
+      ElementType != TL.getElementLoc().getType()) {
+    Result = getDerived().RebuildSafeCxxSliceType(
+        ElementType, SourceRange(TL.getLSquareLoc(), TL.getRSquareLoc()));
+    if (Result.isNull())
+      return QualType();
+  }
+
+  SafeCxxSliceTypeLoc NewT = TLB.push<SafeCxxSliceTypeLoc>(Result);
+  NewT.setLSquareLoc(TL.getLSquareLoc());
+  NewT.setRSquareLoc(TL.getRSquareLoc());
   return Result;
 }
 
@@ -18589,6 +18615,13 @@ QualType TreeTransform<Derived>::RebuildBorrowType(QualType PointeeType,
                                                    SourceLocation Caret) {
   return SemaRef.BuildBorrowType(PointeeType, Caret,
                                  getDerived().getBaseEntity());
+}
+
+template <typename Derived>
+QualType
+TreeTransform<Derived>::RebuildSafeCxxSliceType(QualType ElementType,
+                                                SourceRange Brackets) {
+  return SemaRef.BuildSafeCxxSliceType(ElementType, Brackets);
 }
 
 template<typename Derived>

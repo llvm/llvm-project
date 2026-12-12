@@ -1002,6 +1002,13 @@ bool ASTStructuralEquivalence::isEquivalent(
       return false;
     break;
 
+  case Type::SafeCxxSlice:
+    if (!IsStructurallyEquivalent(Context,
+                                  cast<SafeCxxSliceType>(T1)->getElementType(),
+                                  cast<SafeCxxSliceType>(T2)->getElementType()))
+      return false;
+    break;
+
   case Type::LValueReference:
   case Type::RValueReference: {
     const auto *Ref1 = cast<ReferenceType>(T1);

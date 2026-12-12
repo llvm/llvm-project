@@ -438,6 +438,12 @@ struct CanProxyAdaptor<BorrowType> : public CanProxyBase<BorrowType> {
   LLVM_CLANG_CANPROXY_TYPE_ACCESSOR(getPointeeType)
 };
 
+template <>
+struct CanProxyAdaptor<SafeCxxSliceType>
+    : public CanProxyBase<SafeCxxSliceType> {
+  LLVM_CLANG_CANPROXY_TYPE_ACCESSOR(getElementType)
+};
+
 template<>
 struct CanProxyAdaptor<ReferenceType> : public CanProxyBase<ReferenceType> {
   LLVM_CLANG_CANPROXY_TYPE_ACCESSOR(getPointeeType)

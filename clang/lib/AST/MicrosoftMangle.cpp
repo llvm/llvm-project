@@ -4057,6 +4057,20 @@ void MicrosoftCXXNameMangler::mangleType(const BorrowType *T, Qualifiers,
   mangleArtificialTagType(TagTypeKind::Struct, TemplateMangling, {"__clang"});
 }
 
+// '[T; dyn]' is mangled as the artificial template specialization
+// '__clang::__safecxx_slice<T>'.
+void MicrosoftCXXNameMangler::mangleType(const SafeCxxSliceType *T, Qualifiers,
+                                         SourceRange Range) {
+  llvm::SmallString<64> TemplateMangling;
+  llvm::raw_svector_ostream Stream(TemplateMangling);
+  MicrosoftCXXNameMangler Extra(Context, Stream);
+  Stream << "?$";
+  Extra.mangleSourceName("__safecxx_slice");
+  Extra.mangleType(T->getElementType(), Range, QMM_Escape);
+
+  mangleArtificialTagType(TagTypeKind::Struct, TemplateMangling, {"__clang"});
+}
+
 void MicrosoftCXXNameMangler::mangleType(const HLSLAttributedResourceType *T,
                                          Qualifiers, SourceRange Range) {
   llvm_unreachable("HLSL uses Itanium name mangling");

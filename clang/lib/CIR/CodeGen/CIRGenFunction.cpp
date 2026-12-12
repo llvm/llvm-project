@@ -124,6 +124,7 @@ cir::TypeEvaluationKind CIRGenFunction::getEvaluationKind(QualType type) {
     case Type::ConstantArray:
     case Type::IncompleteArray:
     case Type::VariableArray:
+    case Type::SafeCxxSlice:
     case Type::Record:
     case Type::ObjCObject:
     case Type::ObjCInterface:
@@ -1754,6 +1755,7 @@ void CIRGenFunction::emitVariablyModifiedType(QualType type) {
     case Type::HLSLInlineSpirv:
     case Type::PredefinedSugar:
     case Type::LateParsedAttr:
+    case Type::SafeCxxSlice:
       cgm.errorNYI("CIRGenFunction::emitVariablyModifiedType");
       break;
 

@@ -4735,6 +4735,9 @@ static void forEachVariableArrayType(
     case Type::Decayed:
       T = cast<DecayedType>(Ty)->getPointeeType();
       break;
+    case Type::SafeCxxSlice:
+      T = cast<SafeCxxSliceType>(Ty)->getElementType();
+      break;
     case Type::ArrayParameter:
       T = cast<ArrayParameterType>(Ty)->getElementType();
       break;

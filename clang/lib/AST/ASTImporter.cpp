@@ -1461,6 +1461,15 @@ ExpectedType ASTNodeImporter::VisitBorrowType(const BorrowType *T) {
 }
 
 ExpectedType
+ASTNodeImporter::VisitSafeCxxSliceType(const SafeCxxSliceType *T) {
+  ExpectedType ToElementTypeOrErr = import(T->getElementType());
+  if (!ToElementTypeOrErr)
+    return ToElementTypeOrErr.takeError();
+
+  return Importer.getToContext().getSafeCxxSliceType(*ToElementTypeOrErr);
+}
+
+ExpectedType
 ASTNodeImporter::VisitLValueReferenceType(const LValueReferenceType *T) {
   // FIXME: Check for C++ support in "to" context.
   ExpectedType ToPointeeTypeOrErr = import(T->getPointeeTypeAsWritten());

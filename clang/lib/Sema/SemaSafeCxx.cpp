@@ -3323,6 +3323,46 @@ TypeResult Sema::ActOnSafeCxxArrayType(SourceLocation LSquareLoc,
   return CreateParsedType(Array, TLB.getTypeSourceInfo(Context, Array));
 }
 
+QualType Sema::BuildSafeCxxSliceType(QualType Element, SourceRange Brackets) {
+  // The element type rules are those of an array of unknown bound: no
+  // references, functions, void, incomplete or abstract types.
+  if (BuildArrayType(Element, ArraySizeModifier::Normal, /*ArraySize=*/nullptr,
+                     /*Quals=*/0, Brackets, DeclarationName())
+          .isNull())
+    return QualType();
+  // An array of unknown bound may name an incomplete class, but a slice is
+  // indexed by element size, so its elements must be complete, as in an
+  // array with a bound. This also rejects a slice of slices.
+  if (!Element->isDependentType() &&
+      RequireCompleteSizedType(Brackets.getBegin(), Element,
+                               diag::err_array_incomplete_or_sizeless_type))
+    return QualType();
+  return Context.getSafeCxxSliceType(Element);
+}
+
+TypeResult Sema::ActOnSafeCxxSliceType(SourceLocation LSquareLoc,
+                                       ParsedType Element,
+                                       SourceLocation RSquareLoc) {
+  TypeSourceInfo *ElementTSI = nullptr;
+  QualType T = GetTypeFromParser(Element, &ElementTSI);
+  if (T.isNull())
+    return true;
+  if (!ElementTSI)
+    ElementTSI = Context.getTrivialTypeSourceInfo(T, LSquareLoc);
+
+  QualType Slice =
+      BuildSafeCxxSliceType(T, SourceRange(LSquareLoc, RSquareLoc));
+  if (Slice.isNull())
+    return true;
+
+  TypeLocBuilder TLB;
+  TLB.pushFullCopy(ElementTSI->getTypeLoc());
+  SafeCxxSliceTypeLoc TL = TLB.push<SafeCxxSliceTypeLoc>(Slice);
+  TL.setLSquareLoc(LSquareLoc);
+  TL.setRSquareLoc(RSquareLoc);
+  return CreateParsedType(Slice, TLB.getTypeSourceInfo(Context, Slice));
+}
+
 void Sema::BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,
                                    SourceLocation PointOfInstantiation,
                                    SmallVectorImpl<Decl *> &Fields) {

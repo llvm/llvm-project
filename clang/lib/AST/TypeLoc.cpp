@@ -843,6 +843,10 @@ namespace {
       return Visit(T.getPointeeLoc());
     }
 
+    TypeLoc VisitSafeCxxSliceTypeLoc(SafeCxxSliceTypeLoc T) {
+      return Visit(T.getElementLoc());
+    }
+
     TypeLoc VisitReferenceTypeLoc(ReferenceTypeLoc T) {
       return Visit(T.getPointeeLoc());
     }

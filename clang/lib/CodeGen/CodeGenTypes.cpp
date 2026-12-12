@@ -109,6 +109,12 @@ CodeGenTypes::ConvertTypeForCoopMat(const CooperativeMatrixType *CMT) {
   return RetType;
 }
 
+llvm::Type *CodeGenTypes::ConvertSafeCxxFatPointerType(unsigned AS) {
+  llvm::Type *Ptr = llvm::PointerType::get(getLLVMContext(), AS);
+  llvm::Type *Size = ConvertType(Context.getSizeType());
+  return llvm::StructType::get(getLLVMContext(), {Ptr, Size});
+}
+
 /// ConvertTypeForMem - Convert type T into a llvm::Type.  This differs from
 /// ConvertType in that it is used to convert to the memory representation for
 /// a type.  For example, the scalar representation for _Bool is i1, but the
@@ -650,7 +656,9 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
     const ReferenceType *RTy = cast<ReferenceType>(Ty);
     QualType ETy = RTy->getPointeeType();
     unsigned AS = getTargetAddressSpace(ETy);
-    ResultType = llvm::PointerType::get(getLLVMContext(), AS);
+    ResultType = Ty->isSafeCxxFatPointerType()
+                     ? ConvertSafeCxxFatPointerType(AS)
+                     : llvm::PointerType::get(getLLVMContext(), AS);
     break;
   }
   case Type::Pointer: {
@@ -661,7 +669,19 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
       break;
     }
     unsigned AS = getTargetAddressSpace(ETy);
-    ResultType = llvm::PointerType::get(getLLVMContext(), AS);
+    ResultType = Ty->isSafeCxxFatPointerType()
+                     ? ConvertSafeCxxFatPointerType(AS)
+                     : llvm::PointerType::get(getLLVMContext(), AS);
+    break;
+  }
+  case Type::SafeCxxSlice: {
+    // A slice is incomplete; like 'T[]' it is '[0 x T]' in memory.
+    ResultType = ConvertTypeForMem(cast<SafeCxxSliceType>(Ty)->getElementType());
+    if (!ResultType->isSized()) {
+      SkippedLayout = true;
+      ResultType = llvm::Type::getInt8Ty(getLLVMContext());
+    }
+    ResultType = llvm::ArrayType::get(ResultType, 0);
     break;
   }
 
@@ -777,7 +797,9 @@ llvm::Type *CodeGenTypes::ConvertType(QualType T) {
     // A borrow is represented as a pointer to its pointee.
     const QualType PTy = cast<BorrowType>(Ty)->getPointeeType();
     unsigned AS = Context.getTargetAddressSpace(PTy.getAddressSpace());
-    ResultType = llvm::PointerType::get(getLLVMContext(), AS);
+    ResultType = Ty->isSafeCxxFatPointerType()
+                     ? ConvertSafeCxxFatPointerType(AS)
+                     : llvm::PointerType::get(getLLVMContext(), AS);
     break;
   }
 

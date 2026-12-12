@@ -1727,6 +1727,10 @@ bool CursorVisitor::VisitBorrowTypeLoc(BorrowTypeLoc TL) {
   return Visit(TL.getPointeeLoc());
 }
 
+bool CursorVisitor::VisitSafeCxxSliceTypeLoc(SafeCxxSliceTypeLoc TL) {
+  return Visit(TL.getElementLoc());
+}
+
 bool CursorVisitor::VisitMemberPointerTypeLoc(MemberPointerTypeLoc TL) {
   return Visit(TL.getPointeeLoc());
 }

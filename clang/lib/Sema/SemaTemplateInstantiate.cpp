@@ -3168,6 +3168,10 @@ namespace {
       return Visit(T->getPointeeType());
     }
 
+    TemplateTypeParmDecl *VisitSafeCxxSliceType(const SafeCxxSliceType *T) {
+      return Visit(T->getElementType());
+    }
+
     TemplateTypeParmDecl *VisitReferenceType(const ReferenceType *T) {
       return Visit(T->getPointeeTypeAsWritten());
     }

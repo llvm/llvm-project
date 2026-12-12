@@ -1019,6 +1019,11 @@ public:
     VisitType(T);
   }
 
+  void VisitSafeCxxSliceType(const SafeCxxSliceType *T) {
+    AddQualType(T->getElementType());
+    VisitType(T);
+  }
+
   void VisitBorrowType(const BorrowType *T) {
     AddQualType(T->getPointeeType());
     VisitType(T);
