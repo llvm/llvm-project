@@ -3956,11 +3956,12 @@ static SDValue combineOrOfSetCCToUSUBOCarry(SDNode *N, SelectionDAG &DAG,
     return SDValue();
 
   EVT IntVT = A.getValueType();
-  // Skip vectors: USUBO_CARRY on a vector type has no legalization path and
-  // would crash.
-  if (IntVT.isVector() || !TLI.isOperationLegalOrCustom(
-                              ISD::USUBO_CARRY, TLI.getLegalTypeToTransformTo(
-                                                    *DAG.getContext(), IntVT)))
+  // SETULT and SETEQ can also represent floating-point comparisons, and
+  // USUBO_CARRY has no vector legalization path.
+  if (!IntVT.isScalarInteger() ||
+      !TLI.isOperationLegalOrCustom(
+          ISD::USUBO_CARRY,
+          TLI.getLegalTypeToTransformTo(*DAG.getContext(), IntVT)))
     return SDValue();
 
   // USUBO_CARRY's carry-in must match boolean contents, which the matched
@@ -3976,6 +3977,40 @@ static SDValue combineOrOfSetCCToUSUBOCarry(SDNode *N, SelectionDAG &DAG,
   SDLoc DL(N);
   SDVTList VTs = DAG.getVTList(IntVT, N->getValueType(0));
   return DAG.getNode(ISD::USUBO_CARRY, DL, VTs, A, B, CarryIn).getValue(1);
+}
+
+// Reconstruct the borrow chain for a signed comparison of two-word integers.
+//   or(icmp slt HiA, HiB, and(icmp eq HiA, HiB, icmp ult LoA, LoB))
+static SDValue combineOrOfSetCCToSETCCCarry(SDNode *N, SelectionDAG &DAG,
+                                            const TargetLowering &TLI) {
+  SDValue HiA, HiB, LoA, LoB;
+  auto HiLT = m_SpecificSetCC(ISD::SETLT, m_Value(HiA), m_Value(HiB));
+  auto HiEQ = m_c_SpecificSetCC(ISD::SETEQ, m_Deferred(HiA), m_Deferred(HiB));
+  auto LoULT = m_SpecificSetCC(ISD::SETULT, m_Value(LoA), m_Value(LoB));
+
+  // Require one use so the new chain can replace all three comparisons.
+  if (!sd_match(N, m_Or(m_OneUse(HiLT),
+                        m_OneUse(m_And(m_OneUse(HiEQ), m_OneUse(LoULT))))))
+    return SDValue();
+
+  EVT IntVT = HiA.getValueType();
+  if (!IntVT.isScalarInteger() || LoA.getValueType() != IntVT ||
+      !TLI.isOperationLegalOrCustom(ISD::USUBO, IntVT) ||
+      !TLI.isOperationLegalOrCustom(ISD::SETCCCARRY, IntVT))
+    return SDValue();
+
+  EVT BoolVT = N->getValueType(0);
+  if (BoolVT != TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(),
+                                       IntVT) ||
+      TLI.getBooleanContents(IntVT) != TargetLowering::ZeroOrOneBooleanContent)
+    return SDValue();
+
+  SDLoc DL(N);
+  SDValue Borrow =
+      DAG.getNode(ISD::USUBO, DL, DAG.getVTList(IntVT, BoolVT), LoA, LoB)
+          .getValue(1);
+  return DAG.getNode(ISD::SETCCCARRY, DL, BoolVT, HiA, HiB, Borrow,
+                     DAG.getCondCode(ISD::SETLT));
 }
 
 SDValue DAGCombiner::visitUADDO_CARRYLike(SDValue N0, SDValue N1,
@@ -6589,6 +6624,34 @@ SDValue DAGCombiner::visitIMINMAX(SDNode *N) {
     }
   }
 
+  // Narrow min/max of an extend and a constant that fits in the narrow type, as
+  // InstCombine does. Extends can also be formed later by target combines.
+  //   min/max (sext X), C -> sext (min/max X, trunc C)
+  //   umin/umax (zext X), C -> zext (umin/umax X, trunc C)
+  //   smin/smax (zext X), C -> zext (umin/umax X, trunc C)
+  // In the last form C fits in X's type, so both operands are non-negative and
+  // signed and unsigned agree. Only do this before operation legalization, as
+  // targets such as AMDGPU promote narrow min/max back to the wider type.
+  if (!LegalOperations &&
+      (N0.getOpcode() == ISD::SIGN_EXTEND ||
+       N0.getOpcode() == ISD::ZERO_EXTEND) &&
+      N0.hasOneUse() && sd_match(N1, m_ConstInt(C))) {
+    SDValue X = N0.getOperand(0);
+    EVT NarrowVT = X.getValueType();
+    unsigned NarrowBits = NarrowVT.getScalarSizeInBits();
+    bool IsSExt = N0.getOpcode() == ISD::SIGN_EXTEND;
+    bool IsSigned = Opcode == ISD::SMIN || Opcode == ISD::SMAX;
+    unsigned NarrowOpc = !IsSExt && IsSigned
+                             ? ISD::getOppositeSignednessMinMaxOpcode(Opcode)
+                             : Opcode;
+    if ((IsSExt ? C.isSignedIntN(NarrowBits) : C.isIntN(NarrowBits)) &&
+        TLI.isOperationLegalOrCustom(NarrowOpc, NarrowVT)) {
+      SDValue NarrowC = DAG.getConstant(C.trunc(NarrowBits), DL, NarrowVT);
+      SDValue MinMax = DAG.getNode(NarrowOpc, DL, NarrowVT, X, NarrowC);
+      return DAG.getNode(N0.getOpcode(), DL, VT, MinMax);
+    }
+  }
+
   if (Opcode == ISD::SMIN || Opcode == ISD::SMAX)
     if (SDValue S = PerformMinMaxFpToSatCombine(
             N0, N1, N0, N1, Opcode == ISD::SMIN ? ISD::SETLT : ISD::SETGT, DAG))
@@ -7321,6 +7384,66 @@ static SDValue combineSelectAsExtAnd(SDValue Cond, SDValue T, SDValue F,
   SDValue CondMask =
       OpVT == CondVT ? Cond : DAG.getBoolExtOrTrunc(Cond, DL, OpVT, CondVT);
   return DAG.getNode(ISD::AND, DL, OpVT, CondMask, T.getOperand(0));
+}
+
+/// The mask that the single-bit-test select fold ANDs with the selected value:
+/// bit \p BitIdx of \p X copied into every bit, built as
+/// `sra (shl X, BW - 1 - BitIdx), BW - 1`. Returns an empty value if the target
+/// keeps such selects (shouldFoldSelectWithSingleBitTest).
+static SDValue getSingleBitTestMask(SelectionDAG &DAG, const SDLoc &DL,
+                                    SDValue X, unsigned BitIdx) {
+  EVT VT = X.getValueType();
+  unsigned ShCt = VT.getScalarSizeInBits() - 1;
+  if (!DAG.getTargetLoweringInfo().shouldFoldSelectWithSingleBitTest(
+          VT, APInt::getOneBitSet(ShCt + 1, BitIdx)))
+    return SDValue();
+  SDValue Shl = DAG.getNode(ISD::SHL, DL, VT, X,
+                            DAG.getShiftAmountConstant(ShCt - BitIdx, VT, DL));
+  return DAG.getNode(ISD::SRA, DL, VT, Shl,
+                     DAG.getShiftAmountConstant(ShCt, VT, DL));
+}
+
+// The single-bit-test fold of SimplifySelectCC, for a bit test that is a
+// truncate rather than a setcc:
+//   `(select (trunc (srl X, C) to i1), T, 0)`
+//   -> `(and (sra (shl X, BW - 1 - C), BW - 1), (freeze T))`.
+// The condition takes this form when it is an i1 value held in a wider
+// register, or when SimplifySetCC has already turned `(and X, 1 << C) != 0`
+// into a truncate.
+static SDValue foldSelectOfTruncatedBitTest(SDValue Cond, SDValue T, SDValue F,
+                                            const SDLoc &DL,
+                                            SelectionDAG &DAG) {
+  EVT VT = T.getValueType();
+  if (Cond.getOpcode() != ISD::TRUNCATE || Cond.getValueType() != MVT::i1 ||
+      !Cond.hasOneUse() || !VT.isScalarInteger() || !isNullConstant(F))
+    return SDValue();
+
+  // Unlike the setcc form, this also matches every select on a bool held in a
+  // wider register. That only pays off with several condition registers (lane
+  // masks, condition register bits), where a compare has to write the bit into
+  // one of them for the select. Otherwise the select reads the flags or an
+  // integer register, which is as cheap as the mask.
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (!TLI.hasMultipleConditionRegisters(MVT::i1))
+    return SDValue();
+
+  SDValue X = Cond.getOperand(0);
+  if (X.getValueType() != VT)
+    return SDValue();
+
+  unsigned BW = VT.getScalarSizeInBits();
+  unsigned BitIdx = 0;
+  if (X.getOpcode() == ISD::SRL) {
+    auto *Amt = dyn_cast<ConstantSDNode>(X.getOperand(1));
+    if (!Amt || Amt->getAPIntValue().uge(BW))
+      return SDValue();
+    BitIdx = Amt->getZExtValue();
+    X = X.getOperand(0);
+  }
+
+  if (SDValue Mask = getSingleBitTestMask(DAG, DL, X, BitIdx))
+    return DAG.getNode(ISD::AND, DL, VT, Mask, DAG.getFreeze(T));
+  return SDValue();
 }
 
 /// This contains all DAGCombine rules which reduce two values combined by
@@ -9125,6 +9248,9 @@ SDValue DAGCombiner::visitOR(SDNode *N) {
     return Combined;
 
   if (SDValue Combined = combineOrOfSetCCToUSUBOCarry(N, DAG, TLI))
+    return Combined;
+
+  if (SDValue Combined = combineOrOfSetCCToSETCCCarry(N, DAG, TLI))
     return Combined;
 
   // Recognize halfword bswaps as (bswap + rotl 16) or (bswap + shl 16)
@@ -13857,6 +13983,9 @@ SDValue DAGCombiner::visitSELECT(SDNode *N) {
       return BinOp;
 
   if (SDValue R = combineSelectAsExtAnd(N0, N1, N2, DL, DAG))
+    return R;
+
+  if (SDValue R = foldSelectOfTruncatedBitTest(N0, N1, N2, DL, DAG))
     return R;
 
   if (SDValue R = combineSelectToPseudoMinMax(DAG, N))
@@ -32006,21 +32135,9 @@ SDValue DAGCombiner::SimplifySelectCC(const SDLoc &DL, SDValue N0, SDValue N1,
     SDValue AndLHS = N0->getOperand(0);
     auto *ConstAndRHS = dyn_cast<ConstantSDNode>(N0->getOperand(1));
     if (ConstAndRHS && ConstAndRHS->getAPIntValue().isPowerOf2()) {
-      // Shift the tested bit over the sign bit.
-      const APInt &AndMask = ConstAndRHS->getAPIntValue();
-      if (TLI.shouldFoldSelectWithSingleBitTest(VT, AndMask)) {
-        unsigned ShCt = AndMask.getBitWidth() - 1;
-        SDValue ShlAmt = DAG.getShiftAmountConstant(AndMask.countl_zero(), VT,
-                                                    SDLoc(AndLHS));
-        SDValue Shl = DAG.getNode(ISD::SHL, SDLoc(N0), VT, AndLHS, ShlAmt);
-
-        // Now arithmetic right shift it all the way over, so the result is
-        // either all-ones, or zero.
-        SDValue ShrAmt = DAG.getShiftAmountConstant(ShCt, VT, SDLoc(Shl));
-        SDValue Shr = DAG.getNode(ISD::SRA, SDLoc(N0), VT, Shl, ShrAmt);
-
-        return DAG.getNode(ISD::AND, DL, VT, Shr, N3);
-      }
+      unsigned BitIdx = ConstAndRHS->getAPIntValue().logBase2();
+      if (SDValue Mask = getSingleBitTestMask(DAG, SDLoc(N0), AndLHS, BitIdx))
+        return DAG.getNode(ISD::AND, DL, VT, Mask, N3);
     }
   }
 

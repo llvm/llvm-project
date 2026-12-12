@@ -12,7 +12,6 @@ add_lldb_library(lldbDAP OBJECT
   DAP.cpp
   DAPError.cpp
   DAPLog.cpp
-  DAPSessionManager.cpp
   EventHelper.cpp
   ExceptionBreakpoint.cpp
   FifoFiles.cpp

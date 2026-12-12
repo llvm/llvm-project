@@ -265,10 +265,7 @@ public:
     return hasFilters;
   }
 
-  /// Reproducer file generation (no crash required).
-  StringRef getReproducerFilename() const { return generateReproducerFileFlag; }
-
-  /// Set the reproducer output filename
+  /// Return the remark format.
   RemarkFormat getRemarkFormat() const { return remarkFormatFlag; }
   /// Set the remark policy to use.
   RemarkPolicy getRemarkPolicy() const { return remarkPolicyFlag; }
@@ -378,9 +375,6 @@ protected:
 
   /// Verify that the input IR round-trips perfectly.
   bool verifyRoundtripFlag = false;
-
-  /// The reproducer output filename (no crash required).
-  std::string generateReproducerFileFlag = "";
 };
 
 /// This defines the function type used to setup the pass manager. This can be

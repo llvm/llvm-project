@@ -187,8 +187,8 @@ int3x2 elementwise_type_cast4(double3x2 d32) {
 // ROW-CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca [2 x [1 x i32]], align 4
 // ROW-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[A]], ptr align 4 @__const._Z5call2v.A, i32 8, i1 false)
 // ROW-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[AGG_TEMP]], ptr align 4 [[A]], i32 8, i1 false)
-// ROW-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x [1 x i32]], ptr [[AGG_TEMP]], i32 0, i32 0, i32 0
-// ROW-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [2 x [1 x i32]], ptr [[AGG_TEMP]], i32 0, i32 1, i32 0
+// ROW-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// ROW-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 4
 // ROW-CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[GEP]], align 4
 // ROW-CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
 // ROW-CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[GEP1]], align 4
@@ -206,8 +206,8 @@ int3x2 elementwise_type_cast4(double3x2 d32) {
 // COL-CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca [2 x [1 x i32]], align 4
 // COL-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[A]], ptr align 4 @__const._Z5call2v.A, i32 8, i1 false)
 // COL-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 4 [[AGG_TEMP]], ptr align 4 [[A]], i32 8, i1 false)
-// COL-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [2 x [1 x i32]], ptr [[AGG_TEMP]], i32 0, i32 0, i32 0
-// COL-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [2 x [1 x i32]], ptr [[AGG_TEMP]], i32 0, i32 1, i32 0
+// COL-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// COL-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 4
 // COL-CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[GEP]], align 4
 // COL-CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
 // COL-CHECK-NEXT:    [[TMP3:%.*]] = load i32, ptr [[GEP1]], align 4
@@ -234,8 +234,8 @@ struct S {
 // ROW-CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca [[STRUCT_S]], align 1
 // ROW-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[S]], ptr align 1 @__const._Z5call3v.s, i32 8, i1 false)
 // ROW-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[AGG_TEMP]], ptr align 1 [[S]], i32 8, i1 false)
-// ROW-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[AGG_TEMP]], i32 0, i32 0
-// ROW-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[AGG_TEMP]], i32 0, i32 1
+// ROW-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// ROW-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 4
 // ROW-CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[GEP]], align 4
 // ROW-CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
 // ROW-CHECK-NEXT:    [[TMP3:%.*]] = load float, ptr [[GEP1]], align 4
@@ -254,8 +254,8 @@ struct S {
 // COL-CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca [[STRUCT_S]], align 1
 // COL-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[S]], ptr align 1 @__const._Z5call3v.s, i32 8, i1 false)
 // COL-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[AGG_TEMP]], ptr align 1 [[S]], i32 8, i1 false)
-// COL-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[AGG_TEMP]], i32 0, i32 0
-// COL-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [[STRUCT_S]], ptr [[AGG_TEMP]], i32 0, i32 1
+// COL-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// COL-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 4
 // COL-CHECK-NEXT:    [[TMP1:%.*]] = load i32, ptr [[GEP]], align 4
 // COL-CHECK-NEXT:    [[TMP2:%.*]] = insertelement <2 x i32> poison, i32 [[TMP1]], i64 0
 // COL-CHECK-NEXT:    [[TMP3:%.*]] = load float, ptr [[GEP1]], align 4
@@ -289,11 +289,11 @@ struct Derived : BFields {
 // ROW-CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca [[STRUCT_DERIVED:%.*]], align 1
 // ROW-CHECK-NEXT:    store ptr [[D]], ptr [[D_INDIRECT_ADDR]], align 4
 // ROW-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[AGG_TEMP]], ptr align 1 [[D]], i32 19, i1 false)
-// ROW-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 0
-// ROW-CHECK-NEXT:    [[E:%.*]] = getelementptr inbounds nuw [[STRUCT_BFIELDS:%.*]], ptr [[GEP]], i32 0, i32 1
-// ROW-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 0, i32 0
-// ROW-CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 0, i32 2
-// ROW-CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 1
+// ROW-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// ROW-CHECK-NEXT:    [[E:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP]], i32 8
+// ROW-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// ROW-CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 11
+// ROW-CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 15
 // ROW-CHECK-NEXT:    [[TMP1:%.*]] = load double, ptr [[GEP1]], align 8
 // ROW-CHECK-NEXT:    [[CONV:%.*]] = fptosi double [[TMP1]] to i32
 // ROW-CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> poison, i32 [[CONV]], i64 0
@@ -320,11 +320,11 @@ struct Derived : BFields {
 // COL-CHECK-NEXT:    [[AGG_TEMP:%.*]] = alloca [[STRUCT_DERIVED:%.*]], align 1
 // COL-CHECK-NEXT:    store ptr [[D]], ptr [[D_INDIRECT_ADDR]], align 4
 // COL-CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i32(ptr align 1 [[AGG_TEMP]], ptr align 1 [[D]], i32 19, i1 false)
-// COL-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 0
-// COL-CHECK-NEXT:    [[E:%.*]] = getelementptr inbounds nuw [[STRUCT_BFIELDS:%.*]], ptr [[GEP]], i32 0, i32 1
-// COL-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 0, i32 0
-// COL-CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 0, i32 2
-// COL-CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds [[STRUCT_DERIVED]], ptr [[AGG_TEMP]], i32 0, i32 1
+// COL-CHECK-NEXT:    [[GEP:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// COL-CHECK-NEXT:    [[E:%.*]] = getelementptr inbounds nuw i8, ptr [[GEP]], i32 8
+// COL-CHECK-NEXT:    [[GEP1:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 0
+// COL-CHECK-NEXT:    [[GEP2:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 11
+// COL-CHECK-NEXT:    [[GEP3:%.*]] = getelementptr inbounds i8, ptr [[AGG_TEMP]], i32 15
 // COL-CHECK-NEXT:    [[TMP1:%.*]] = load double, ptr [[GEP1]], align 8
 // COL-CHECK-NEXT:    [[CONV:%.*]] = fptosi double [[TMP1]] to i32
 // COL-CHECK-NEXT:    [[TMP2:%.*]] = insertelement <4 x i32> poison, i32 [[CONV]], i64 0
@@ -355,7 +355,7 @@ void call4(Derived D) {
 // ROW-CHECK-NEXT:    store <4 x float> [[V]], ptr [[V_ADDR]], align 4
 // ROW-CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[V_ADDR]], align 4
 // ROW-CHECK-NEXT:    store <4 x float> [[TMP1]], ptr [[HLSL_EWCAST_SRC]], align 4
-// ROW-CHECK-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr inbounds <4 x float>, ptr [[HLSL_EWCAST_SRC]], i32 0
+// ROW-CHECK-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr inbounds i8, ptr [[HLSL_EWCAST_SRC]], i32 0
 // ROW-CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[VECTOR_GEP]], align 4
 // ROW-CHECK-NEXT:    [[VECEXT:%.*]] = extractelement <4 x float> [[TMP2]], i32 0
 // ROW-CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> poison, float [[VECEXT]], i64 0
@@ -384,7 +384,7 @@ void call4(Derived D) {
 // COL-CHECK-NEXT:    store <4 x float> [[V]], ptr [[V_ADDR]], align 4
 // COL-CHECK-NEXT:    [[TMP1:%.*]] = load <4 x float>, ptr [[V_ADDR]], align 4
 // COL-CHECK-NEXT:    store <4 x float> [[TMP1]], ptr [[HLSL_EWCAST_SRC]], align 4
-// COL-CHECK-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr inbounds <4 x float>, ptr [[HLSL_EWCAST_SRC]], i32 0
+// COL-CHECK-NEXT:    [[VECTOR_GEP:%.*]] = getelementptr inbounds i8, ptr [[HLSL_EWCAST_SRC]], i32 0
 // COL-CHECK-NEXT:    [[TMP2:%.*]] = load <4 x float>, ptr [[VECTOR_GEP]], align 4
 // COL-CHECK-NEXT:    [[VECEXT:%.*]] = extractelement <4 x float> [[TMP2]], i32 0
 // COL-CHECK-NEXT:    [[TMP3:%.*]] = insertelement <4 x float> poison, float [[VECEXT]], i64 0

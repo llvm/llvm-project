@@ -533,6 +533,10 @@ private:
   // Match `<NEON Splat> SVEImm` (where <NEON Splat> could be fmov, movi, etc).
   bool SelectNEONSplatOfSVELogicalImm(SDValue N, SDValue &Imm);
   bool SelectNEONSplatOfSVEAddSubImm(SDValue N, SDValue &Imm, SDValue &Shift);
+  // Match a NEON splat constant that a single BIC (Invert) or ORR with an
+  // immediate on EltBits lanes can apply.
+  template <unsigned EltBits, bool Invert>
+  bool SelectNEONBitwiseImm(SDValue N, SDValue &Imm, SDValue &Shift);
   bool SelectNEONSplatOfSVEArithSImm(SDValue N, SDValue &Imm);
   bool SelectNEONSplatOfSImm8(SDValue N, SDValue &Imm);
   bool SelectNEONSplatOfUImm8(SDValue N, SDValue &Imm);
@@ -686,6 +690,14 @@ GetNEONSplatValue(SDValue N, const AArch64Subtarget *Subtarget) {
       return SplatVal->trunc(SplatWidth);
   }
   return std::nullopt;
+}
+
+template <unsigned EltBits, bool Invert>
+bool AArch64DAGToDAGISel::SelectNEONBitwiseImm(SDValue N, SDValue &Imm,
+                                               SDValue &Shift) {
+  // The BIC/ORR immediate patterns are only used by GlobalISel for now.
+  // SelectionDAG creates BICi/ORRi nodes in its combines instead.
+  return false;
 }
 
 bool AArch64DAGToDAGISel::SelectNEONSplatOfSVELogicalImm(SDValue N,
