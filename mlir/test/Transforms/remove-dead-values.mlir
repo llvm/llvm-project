@@ -1072,3 +1072,224 @@ func.func @live_caller() -> i32 {
   %live, %unused_cond, %unused_index = func.call @callee() : () -> (i32, i1, index)
   return %live : i32
 }
+
+// -----
+
+// An unreachable predecessor forwarding a dead value must not mark a live
+// successor block argument as dead (which previously triggered an assertion in
+// processSimpleOp).
+// CHECK-LABEL: func.func @dead_branch_to_live_block_arg_simple_user()
+// CHECK:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-NEXT:    cf.br ^[[JOIN:bb[0-9]+]](%[[POISON]] : i32)
+// CHECK:         %[[C2:.*]] = arith.constant 2 : i32
+// CHECK-NEXT:    cf.br ^[[JOIN]](%[[C2]] : i32)
+// CHECK:       ^[[JOIN]](%[[ARG:.*]]: i32):
+// CHECK-NEXT:    %[[RES:.*]] = arith.addi %[[ARG]], %{{.*}} : i32
+// CHECK-NEXT:    return %[[RES]] : i32
+
+// CHECK-CANONICALIZE-LABEL: func.func @dead_branch_to_live_block_arg_simple_user()
+// CHECK-CANONICALIZE:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[JOIN:bb[0-9]+]](%[[POISON]] : i32)
+// CHECK-CANONICALIZE:         %[[C2:.*]] = arith.constant 2 : i32
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[JOIN]](%[[C2]] : i32)
+// CHECK-CANONICALIZE:       ^[[JOIN]](%[[ARG:.*]]: i32):
+// CHECK-CANONICALIZE-NEXT:    %[[RES:.*]] = arith.addi %[[ARG]], %{{.*}} : i32
+// CHECK-CANONICALIZE-NEXT:    return %[[RES]] : i32
+func.func @dead_branch_to_live_block_arg_simple_user() -> i32 {
+  %c0 = arith.constant 0 : i32
+  %f = arith.constant false
+  cf.cond_br %f, ^bb1, ^bb2
+^bb1:
+  %dead = arith.constant 1 : i32
+  cf.br ^bb3(%dead : i32)
+^bb2:
+  %live = arith.constant 2 : i32
+  cf.br ^bb3(%live : i32)
+^bb3(%arg: i32):
+  %res = arith.addi %arg, %c0 : i32
+  return %res : i32
+}
+
+// -----
+
+// An unreachable predecessor forwarding a dead value must not erase a live
+// successor block argument that is directly returned (which previously
+// desynchronized predecessor operand counts and failed verification).
+// CHECK-LABEL: func.func @dead_branch_to_live_block_arg_return()
+// CHECK:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-NEXT:    cf.br ^[[JOIN:bb[0-9]+]](%[[POISON]] : i32)
+// CHECK:         %[[C2:.*]] = arith.constant 2 : i32
+// CHECK-NEXT:    cf.br ^[[JOIN]](%[[C2]] : i32)
+// CHECK:       ^[[JOIN]](%[[ARG:.*]]: i32):
+// CHECK-NEXT:    return %[[ARG]] : i32
+
+// CHECK-CANONICALIZE-LABEL: func.func @dead_branch_to_live_block_arg_return()
+// CHECK-CANONICALIZE:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[JOIN:bb[0-9]+]](%[[POISON]] : i32)
+// CHECK-CANONICALIZE:         %[[C2:.*]] = arith.constant 2 : i32
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[JOIN]](%[[C2]] : i32)
+// CHECK-CANONICALIZE:       ^[[JOIN]](%[[ARG:.*]]: i32):
+// CHECK-CANONICALIZE-NEXT:    return %[[ARG]] : i32
+func.func @dead_branch_to_live_block_arg_return() -> i32 {
+  %f = arith.constant false
+  cf.cond_br %f, ^bb1, ^bb2
+^bb1:
+  %dead = arith.constant 1 : i32
+  cf.br ^bb3(%dead : i32)
+^bb2:
+  %live = arith.constant 2 : i32
+  cf.br ^bb3(%live : i32)
+^bb3(%arg: i32):
+  return %arg : i32
+}
+
+// -----
+
+// Multi-argument join with an unreachable predecessor: only the truly dead
+// argument is erased across all predecessors, while the live one is kept.
+// CHECK-LABEL: func.func @dead_branch_multi_arg_partial_live()
+// CHECK:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-NEXT:    cf.br ^[[JOIN:bb[0-9]+]](%[[POISON]] : i32)
+// CHECK:         %[[C3:.*]] = arith.constant 3 : i32
+// CHECK-NEXT:    cf.br ^[[JOIN]](%[[C3]] : i32)
+// CHECK:       ^[[JOIN]](%[[ARG0:.*]]: i32):
+// CHECK-NEXT:    %[[RES:.*]] = arith.addi %[[ARG0]], %{{.*}} : i32
+// CHECK-NEXT:    return %[[RES]] : i32
+
+// CHECK-CANONICALIZE-LABEL: func.func @dead_branch_multi_arg_partial_live()
+// CHECK-CANONICALIZE:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[JOIN:bb[0-9]+]](%[[POISON]] : i32)
+// CHECK-CANONICALIZE:         %[[C3:.*]] = arith.constant 3 : i32
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[JOIN]](%[[C3]] : i32)
+// CHECK-CANONICALIZE:       ^[[JOIN]](%[[ARG0:.*]]: i32):
+// CHECK-CANONICALIZE-NEXT:    %[[RES:.*]] = arith.addi %[[ARG0]], %{{.*}} : i32
+// CHECK-CANONICALIZE-NEXT:    return %[[RES]] : i32
+func.func @dead_branch_multi_arg_partial_live() -> i32 {
+  %c0 = arith.constant 0 : i32
+  %f = arith.constant false
+  cf.cond_br %f, ^bb1, ^bb2
+^bb1:
+  %d0 = arith.constant 1 : i32
+  %d1 = arith.constant 2 : i32
+  cf.br ^bb3(%d0, %d1 : i32, i32)
+^bb2:
+  %l0 = arith.constant 3 : i32
+  %l1 = arith.constant 4 : i32
+  cf.br ^bb3(%l0, %l1 : i32, i32)
+^bb3(%arg0: i32, %arg1: i32):
+  %res = arith.addi %arg0, %c0 : i32
+  return %res : i32
+}
+
+// -----
+
+// Duplicate successor edges on cf.cond_br targeting the same block with mixed
+// live and dead arguments must erase the dead argument on both edges.
+// CHECK-LABEL: func.func @cond_br_duplicate_successor_partial_live(
+// CHECK-SAME:      %[[COND:.*]]: i1, %[[A:.*]]: i32, %[[B:.*]]: i32, %[[C:.*]]: i32, %[[D:.*]]: i32) -> i32 {
+// CHECK-NEXT:    cf.cond_br %[[COND]], ^[[BB1:bb[0-9]+]](%[[A]] : i32), ^[[BB1]](%[[C]] : i32)
+// CHECK-NEXT:  ^[[BB1]](%[[X:.*]]: i32):
+// CHECK-NEXT:    return %[[X]] : i32
+// CHECK-NEXT:  }
+
+// CHECK-CANONICALIZE-LABEL: func.func @cond_br_duplicate_successor_partial_live(
+// CHECK-CANONICALIZE:         cf.cond_br %{{.*}}, ^[[BB1:bb[0-9]+]](%{{.*}} : i32), ^[[BB1]](%{{.*}} : i32)
+// CHECK-CANONICALIZE:       ^[[BB1]](%[[X:.*]]: i32):
+// CHECK-CANONICALIZE-NEXT:    return %[[X]] : i32
+func.func @cond_br_duplicate_successor_partial_live(%cond: i1, %a: i32, %b: i32, %c: i32, %d: i32) -> i32 {
+  cf.cond_br %cond, ^bb1(%a, %b : i32, i32), ^bb1(%c, %d : i32, i32)
+^bb1(%x: i32, %y: i32):
+  return %x : i32
+}
+
+// -----
+
+// A dead block argument must be removed even when the forwarded operand is
+// live for an unrelated reason.
+// CHECK-LABEL: func.func @dead_block_arg_with_live_forwarded_operand(
+// CHECK-SAME:      %[[ARG0:.*]]: i32) -> i32 {
+// CHECK-NEXT:    cf.br ^[[BB1:bb[0-9]+]]
+// CHECK-NEXT:  ^[[BB1]]:
+// CHECK-NEXT:    return %[[ARG0]] : i32
+// CHECK-NEXT:  }
+
+// CHECK-CANONICALIZE-LABEL: func.func @dead_block_arg_with_live_forwarded_operand(
+// CHECK-CANONICALIZE-SAME:      %[[ARG0:.*]]: i32) -> i32 {
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[BB1:bb[0-9]+]]
+// CHECK-CANONICALIZE-NEXT:  ^[[BB1]]:
+// CHECK-CANONICALIZE-NEXT:    return %[[ARG0]] : i32
+func.func @dead_block_arg_with_live_forwarded_operand(%arg0: i32) -> i32 {
+  cf.br ^bb1(%arg0 : i32)
+^bb1(%0: i32):
+  return %arg0 : i32
+}
+
+// -----
+
+// Remaining uses of an erased dead block argument in surviving ops (e.g. calls
+// or terminators in an unreachable block) must be replaced with ub.poison
+// instead of leaving null operands behind.
+// CHECK-LABEL: func.func @dead_block_call_using_dead_arg(
+// CHECK:         cf.cond_br %{{.*}}, ^[[DEAD:bb[0-9]+]], ^[[LIVE:bb[0-9]+]]
+// CHECK-NEXT:  ^[[DEAD]]:
+// CHECK-NEXT:    %[[POISON:.*]] = ub.poison : i32
+// CHECK-NEXT:    call @ext(%[[POISON]]) : (i32) -> ()
+// CHECK-NEXT:    return %[[POISON]] : i32
+func.func private @ext(%x: i32)
+func.func @dead_block_call_using_dead_arg(%c: i32) -> i32 {
+  %false = arith.constant false
+  cf.cond_br %false, ^bb1(%c : i32), ^bb2
+^bb1(%arg: i32):
+  func.call @ext(%arg) : (i32) -> ()
+  return %arg : i32
+^bb2:
+  %c0 = arith.constant 0 : i32
+  return %c0 : i32
+}
+
+// -----
+
+// Preserve block arguments produced internally by a predecessor branch
+// (test.internal_br) across all predecessors, while still erasing unused
+// forwarded arguments.
+// CHECK-LABEL: func.func @keep_produced_successor_argument(
+// CHECK:         "test.internal_br"()[^bb{{[0-9]+}}, ^[[JOIN:.*]]]
+// CHECK:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-NEXT:    cf.br ^[[JOIN]](%[[POISON]] : i32)
+// CHECK-NEXT:  ^[[JOIN]](%{{.*}}: i32):
+// CHECK-NEXT:    return
+
+// CHECK-CANONICALIZE-LABEL: func.func @keep_produced_successor_argument(
+// CHECK-CANONICALIZE:         "test.internal_br"()[^bb{{[0-9]+}}, ^[[JOIN:.*]]]
+// CHECK-CANONICALIZE:         %[[POISON:.*]] = ub.poison : i32
+// CHECK-CANONICALIZE-NEXT:    cf.br ^[[JOIN]](%[[POISON]] : i32)
+// CHECK-CANONICALIZE:       ^[[JOIN]](%{{.*}}: i32):
+// CHECK-CANONICALIZE-NEXT:    return
+func.func @keep_produced_successor_argument(%cond: i1, %v: i32) {
+  cf.cond_br %cond, ^bb1, ^bb2
+^bb1:
+  "test.internal_br"(%v) [^bb0, ^bb3] {operandSegmentSizes = array<i32: 0, 1>} : (i32) -> ()
+^bb0:
+  "test.terminator"() : () -> ()
+^bb2:
+  %c0 = arith.constant 0 : i32
+  cf.br ^bb3(%c0, %v : i32, i32)
+^bb3(%produced: i32, %forwarded: i32):
+  return
+}
+
+// -----
+
+// Do not erase block arguments when any predecessor terminator does not
+// implement BranchOpInterface.
+// CHECK-LABEL: func.func @keep_args_with_non_branch_op_predecessor(
+// CHECK:         cf.cond_br %{{.*}}, ^[[BB1:bb[0-9]+]], ^[[BB2:bb[0-9]+]](%{{.*}} : i32)
+// CHECK:       ^[[BB2]](%{{.*}}: i32):
+// CHECK-NEXT:    return
+func.func @keep_args_with_non_branch_op_predecessor(%cond: i1, %v: i32) {
+  cf.cond_br %cond, ^bb1, ^bb2(%v : i32)
+^bb1:
+  test.fallthrough_br ^bb2 forward[]
+^bb2(%arg: i32):
+  return
+}
