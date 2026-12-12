@@ -34,7 +34,15 @@ define void @test_indirect_address_output(ptr %p) {
   ret void
 }
 
+; A clobber picks "p" over "{cc}", but has no address to pass either.
+; CHECK: error: cannot handle address constraint 'p' for a clobber at line 5
+define void @test_clobber_address() {
+  call void asm "", "~{cc}p"(), !srcloc !5
+  ret void
+}
+
 !1 = !{i64 1}
 !2 = !{i64 2}
 !3 = !{i64 3}
 !4 = !{i64 4}
+!5 = !{i64 5}
