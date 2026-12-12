@@ -1106,8 +1106,8 @@ public:
   ///
   /// \returns
   ///   If lldb settings have caching enabled for this type of file, return
-  ///   a pointer to the data file cache. If caching is not enabled,
-  ///   return nullptr.
+  ///   a pointer to the data file cache. If caching is not enabled, or the
+  ///   cache path setting is empty, return nullptr.
   static DataFileCache *GetIndexCache(LLDBIndexType type);
 
 protected:

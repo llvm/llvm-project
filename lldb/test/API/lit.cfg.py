@@ -273,6 +273,15 @@ if is_configured("lldb_module_cache"):
 if is_configured("clang_module_cache"):
     dotest_cmd += ["--clang-module-cache-dir", config.clang_module_cache]
 
+if is_configured("lldb_index_cache"):
+    # Start each lit.py invocation with an empty index cache, so that the
+    # results don't depend on what earlier runs cached. dotest.py gives each
+    # test file a directory of its own in it.
+    if os.path.isdir(config.lldb_index_cache):
+        lit_config.note("Deleting index cache at %s." % config.lldb_index_cache)
+        shutil.rmtree(config.lldb_index_cache)
+    dotest_cmd += ["--lldb-index-cache-dir", config.lldb_index_cache]
+
 if is_configured("lldb_executable"):
     dotest_cmd += ["--executable", config.lldb_executable]
     try:

@@ -64,12 +64,14 @@
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/Support/raw_ostream.h"
 
+#include <atomic>
 #include <cassert>
 #include <cinttypes>
 #include <cstdarg>
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <tuple>
 #include <type_traits>
@@ -1741,6 +1743,37 @@ std::string Module::GetCacheKey() {
   return key;
 }
 
+static DataFileCache *GetGlobalDataFileCache() {
+  // The first call can come before the cache path setting has its final value,
+  // so each path gets its own cache, reused if the setting returns to it
+  // (creating a cache prunes its directory).
+  //
+  // NOTE: intentional leaks so we don't crash if global destructor chain gets
+  // called as other threads still use the result of this function.
+  static std::mutex g_mutex;
+  static auto *g_caches = new std::map<FileSpec, DataFileCache *>();
+  const FileSpec path =
+      ModuleList::GetGlobalModuleListProperties().GetLLDBIndexCachePath();
+  // An empty path (no default cache directory on this platform, or set to be
+  // empty) would use the current directory.
+  if (!path) {
+    // Log once, the first time that logging is on: this can be called before.
+    if (Log *log = GetLog(LLDBLog::Modules)) {
+      static std::once_flag g_logged_empty_path;
+      std::call_once(g_logged_empty_path, [&] {
+        LLDB_LOG(log, "the LLDB index cache is disabled because "
+                      "symbols.lldb-index-cache.path is empty");
+      });
+    }
+    return nullptr;
+  }
+  std::lock_guard<std::mutex> guard(g_mutex);
+  DataFileCache *&cache = (*g_caches)[path];
+  if (!cache)
+    cache = new DataFileCache(path.GetPath());
+  return cache;
+}
+
 DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
   ModuleListProperties &properties =
       ModuleList::GetGlobalModuleListProperties();
@@ -1765,11 +1798,7 @@ DataFileCache *Module::GetIndexCache(LLDBIndexType type) {
 
   if (!lldb_index_enabled)
     return nullptr;
-  // NOTE: intentional leak so we don't crash if global destructor chain gets
-  // called as other threads still use the result of this function
-  static DataFileCache *g_data_file_cache =
-      new DataFileCache(properties.GetLLDBIndexCachePath().GetPath());
-  return g_data_file_cache;
+  return GetGlobalDataFileCache();
 }
 
 lldb_private::ModuleSpecList Module::GetSeparateDebugInfoFiles() {

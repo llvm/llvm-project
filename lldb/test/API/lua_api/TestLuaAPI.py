@@ -176,6 +176,12 @@ class TestLuaAPI(TestBase):
             "TEST_OUTPUT": os.path.join(self.getBuildDir(), test_output),
             "TEST_INPUT": os.path.join(self.getBuildDir(), test_input),
         }
+        # Keep the scripts' index cache files, like the Bloom filters of the
+        # modules that they create breakpoints in, out of the user's cache.
+        if "LLDB_DEFAULT_INDEX_CACHE_DIR" in os.environ:
+            lua_env["LLDB_DEFAULT_INDEX_CACHE_DIR"] = os.environ[
+                "LLDB_DEFAULT_INDEX_CACHE_DIR"
+            ]
 
         for lua_test in self.get_tests():
             cmd = [lua_executable] + ["-e", lua_prelude] + [lua_test]

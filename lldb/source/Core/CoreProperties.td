@@ -75,7 +75,7 @@ let Definition = "modulelist_index_cache", Path = "symbols.lldb-index-cache" in 
   def IndexCachePath: Property<"path", "FileSpec">,
     Global,
     DefaultStringValue<"">,
-    Desc<"The path to the LLDB index cache directory.">;
+    Desc<"The path to the LLDB index cache directory. The default is a directory in the platform's cache directory, or the LLDB_DEFAULT_INDEX_CACHE_DIR environment variable if it is set and not empty.">;
   def IndexCacheMaxByteSize: Property<"max-byte-size", "UInt64">,
     Global,
     DefaultUnsignedValue<0>,
