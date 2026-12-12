@@ -524,6 +524,12 @@ print *, is_contiguous(a(::2))                   ! prints T in Flang
   a portability warning.
   The Fortran standard doesn't allow `SIZE=` with formatted input
   modes that might require look-ahead, perhaps to ease implementations.
+* In a `READ` or `WRITE` statement, a format or namelist group name
+  that is not preceded by `FMT=` or `NML=` may follow a unit that
+  is preceded by `UNIT=`, as in `WRITE(UNIT=6, *)`, with an optional
+  portability warning.
+  The Fortran standard requires the unit to appear without `UNIT=`
+  in that case (F2023 C1218, C1219).
 * When a file included via an `INCLUDE` line or `#include` directive
   has a continuation marker at the end of its last line in free form,
   Fortran line continuation works.
@@ -749,6 +755,10 @@ The following extensions are not classified as `SIMPLE`: `CHDIR`, `DSECNDS`, `ET
   in a scope for both an intrinsic and a non-intrinsic module, is implemented
   as a portability warning only, not a hard error.
 * IBM @PROCESS directive is accepted but ignored.
+* A unit that is not preceded by `UNIT=` and is not the first item in
+  the specifier list of an `OPEN`, `CLOSE`, `INQUIRE`, `BACKSPACE`,
+  `ENDFILE`, `REWIND`, `FLUSH`, or `WAIT` statement, as in
+  `OPEN(IOSTAT=ios, 10)` (e.g. F2023 C1204).
 
 ## Preprocessing behavior
 

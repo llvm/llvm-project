@@ -203,6 +203,16 @@ page](https://llvm.org/releases/).
 ## Windows Support
 
 ## Fortran Language Changes in Flang
+- A unit that is not preceded by `UNIT=` must now be the first item in the
+  specifier list of an `OPEN`, `CLOSE`, `INQUIRE`, `BACKSPACE`, `ENDFILE`,
+  `REWIND`, `FLUSH`, or `WAIT` statement, as the standard requires
+  (e.g. F2023 C1204). A statement such as `OPEN(IOSTAT=ios, 10)`, which was
+  accepted silently, is now an error; write `OPEN(10, IOSTAT=ios)` or
+  `OPEN(IOSTAT=ios, UNIT=10)` instead. No option restores the old behavior.
+  A `READ` or `WRITE` statement in which `UNIT=` is followed by a format or
+  namelist group name without `FMT=` or `NML=`, such as `WRITE(UNIT=6, *)`,
+  is still accepted, and now gets a portability warning under `-pedantic`
+  or `-Wpositional-format-after-unit-keyword`.
 - Standard intrinsic functions are now classified as `SIMPLE` (F2023 16.1 p2).
   A procedure pointer or dummy procedure whose interface is an intrinsic
   function, such as `procedure(sqrt)`, can no longer be associated with a

@@ -771,7 +771,35 @@ void IoChecker::Enter(const parser::StatVariable &var) {
   }
 }
 
-void IoChecker::Leave(const parser::BackspaceStmt &) {
+template <typename SPEC>
+static void CheckUnitPosition(
+    const std::list<SPEC> &specs, SemanticsContext &context) {
+  bool first{true};
+  for (const auto &spec : specs) {
+    if (const auto *unit{std::get_if<parser::FileUnitNumber>(&spec.u)};
+        unit && !first && !unit->hasUnitKeyword) {
+      context.Say(parser::FindSourceLocation(*unit),
+          "A unit without UNIT= must be the first specifier"_err_en_US);
+    }
+    first = false;
+  }
+}
+
+template <typename STMT>
+static void CheckFormatPosition(const STMT &stmt, SemanticsContext &context) {
+  // F2023 C1218, C1219: accepted as an extension
+  if (stmt.iounit && stmt.iounit->hasUnitKeyword) {
+    parser::CharBlock at{parser::FindSourceLocation(*stmt.iounit)};
+    if (at.empty()) { // UNIT=* has no source location of its own
+      at = *context.location();
+    }
+    context.Warn(common::LanguageFeature::PositionalFormatAfterUnitKeyword, at,
+        "A format or namelist group name without FMT= or NML= should not follow UNIT="_port_en_US);
+  }
+}
+
+void IoChecker::Leave(const parser::BackspaceStmt &stmt) {
+  CheckUnitPosition(stmt.v, context_);
   CheckForPureSubprogram();
   CheckForRequiredSpecifier(
       flags_.test(Flag::NumberUnit), "UNIT number"); // C1240
@@ -779,7 +807,8 @@ void IoChecker::Leave(const parser::BackspaceStmt &) {
   Done();
 }
 
-void IoChecker::Leave(const parser::CloseStmt &) {
+void IoChecker::Leave(const parser::CloseStmt &stmt) {
+  CheckUnitPosition(stmt.v, context_);
   CheckForPureSubprogram();
   CheckForRequiredSpecifier(
       flags_.test(Flag::NumberUnit), "UNIT number"); // C1208
@@ -787,7 +816,8 @@ void IoChecker::Leave(const parser::CloseStmt &) {
   Done();
 }
 
-void IoChecker::Leave(const parser::EndfileStmt &) {
+void IoChecker::Leave(const parser::EndfileStmt &stmt) {
+  CheckUnitPosition(stmt.v, context_);
   CheckForPureSubprogram();
   CheckForRequiredSpecifier(
       flags_.test(Flag::NumberUnit), "UNIT number"); // C1240
@@ -795,7 +825,8 @@ void IoChecker::Leave(const parser::EndfileStmt &) {
   Done();
 }
 
-void IoChecker::Leave(const parser::FlushStmt &) {
+void IoChecker::Leave(const parser::FlushStmt &stmt) {
+  CheckUnitPosition(stmt.v, context_);
   CheckForPureSubprogram();
   CheckForRequiredSpecifier(
       flags_.test(Flag::NumberUnit), "UNIT number"); // C1243
@@ -804,7 +835,8 @@ void IoChecker::Leave(const parser::FlushStmt &) {
 }
 
 void IoChecker::Leave(const parser::InquireStmt &stmt) {
-  if (std::get_if<std::list<parser::InquireSpec>>(&stmt.u)) {
+  if (const auto *specs{std::get_if<std::list<parser::InquireSpec>>(&stmt.u)}) {
+    CheckUnitPosition(*specs, context_);
     CheckForPureSubprogram();
     // Inquire by unit or by file (vs. by output list).
     CheckForRequiredSpecifier(
@@ -817,7 +849,8 @@ void IoChecker::Leave(const parser::InquireStmt &stmt) {
   Done();
 }
 
-void IoChecker::Leave(const parser::OpenStmt &) {
+void IoChecker::Leave(const parser::OpenStmt &stmt) {
+  CheckUnitPosition(stmt.v, context_);
   CheckForPureSubprogram();
   CheckForRequiredSpecifier(specifierSet_.test(IoSpecKind::Unit) ||
           specifierSet_.test(IoSpecKind::Newunit),
@@ -882,6 +915,7 @@ static void CheckForDoVariable(
 }
 
 void IoChecker::Leave(const parser::ReadStmt &readStmt) {
+  CheckFormatPosition(readStmt, context_);
   if (!flags_.test(Flag::InternalUnit)) {
     CheckForPureSubprogram();
   }
@@ -921,7 +955,8 @@ void IoChecker::Leave(const parser::ReadStmt &readStmt) {
   Done();
 }
 
-void IoChecker::Leave(const parser::RewindStmt &) {
+void IoChecker::Leave(const parser::RewindStmt &stmt) {
+  CheckUnitPosition(stmt.v, context_);
   CheckForRequiredSpecifier(
       flags_.test(Flag::NumberUnit), "UNIT number"); // C1240
   CheckForPureSubprogram();
@@ -929,7 +964,8 @@ void IoChecker::Leave(const parser::RewindStmt &) {
   Done();
 }
 
-void IoChecker::Leave(const parser::WaitStmt &) {
+void IoChecker::Leave(const parser::WaitStmt &stmt) {
+  CheckUnitPosition(stmt.v, context_);
   CheckForRequiredSpecifier(
       flags_.test(Flag::NumberUnit), "UNIT number"); // C1237
   CheckForPureSubprogram();
@@ -938,6 +974,7 @@ void IoChecker::Leave(const parser::WaitStmt &) {
 }
 
 void IoChecker::Leave(const parser::WriteStmt &writeStmt) {
+  CheckFormatPosition(writeStmt, context_);
   if (!flags_.test(Flag::InternalUnit)) {
     CheckForPureSubprogram();
   }
