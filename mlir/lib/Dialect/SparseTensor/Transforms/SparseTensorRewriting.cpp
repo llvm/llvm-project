@@ -1466,9 +1466,15 @@ public:
     // Remap reduction variables.
     args.append(reduc);
 
+    Operation *terminator = srcBlock->getTerminator();
+    SmallVector<Value> reducValue(terminator->getOperands());
+    for (Value &v : reducValue)
+      if (auto ba = dyn_cast<BlockArgument>(v))
+        if (ba.getOwner() == srcBlock)
+          v = args[ba.getArgNumber()];
+
     // Remove sparse_tensor.yield.
-    SmallVector<Value> reducValue = srcBlock->getTerminator()->getOperands();
-    rewriter.eraseOp(srcBlock->getTerminator());
+    rewriter.eraseOp(terminator);
 
     Operation &last = rewriter.getBlock()->back();
     if (llvm::isa<scf::YieldOp>(last)) {
