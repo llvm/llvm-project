@@ -36,6 +36,7 @@ LLVM_YAML_STRONG_TYPEDEF(uint32_t, RelocType)
 LLVM_YAML_STRONG_TYPEDEF(uint32_t, SymbolFlags)
 LLVM_YAML_STRONG_TYPEDEF(uint32_t, SymbolKind)
 LLVM_YAML_STRONG_TYPEDEF(uint32_t, SegmentFlags)
+LLVM_YAML_STRONG_TYPEDEF(uint32_t, CustomSectionFlags)
 LLVM_YAML_STRONG_TYPEDEF(uint32_t, LimitFlags)
 LLVM_YAML_STRONG_TYPEDEF(uint32_t, ComdatKind)
 LLVM_YAML_STRONG_TYPEDEF(uint32_t, FeaturePolicyPrefix)
@@ -185,6 +186,11 @@ struct Comdat {
   std::vector<ComdatEntry> Entries;
 };
 
+struct CustomSectionInfo {
+  uint32_t Index;
+  CustomSectionFlags Flags;
+};
+
 struct LLVM_ABI Section {
   explicit Section(SectionType SecType) : Type(SecType) {}
   virtual ~Section();
@@ -262,6 +268,7 @@ struct LinkingSection : CustomSection {
   std::vector<SegmentInfo> SegmentInfos;
   std::vector<InitFunction> InitFunctions;
   std::vector<Comdat> Comdats;
+  std::vector<CustomSectionInfo> CustomSectionInfos;
   StringRef TargetArch;
 };
 
@@ -448,6 +455,7 @@ LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::SymbolInfo)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::InitFunction)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::ComdatEntry)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::Comdat)
+LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::CustomSectionInfo)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::DylinkImportInfo)
 LLVM_YAML_IS_SEQUENCE_VECTOR(llvm::WasmYAML::DylinkExportInfo)
 
@@ -493,6 +501,10 @@ template <> struct ScalarEnumerationTraits<WasmYAML::SymbolKind> {
 
 template <> struct ScalarBitSetTraits<WasmYAML::SegmentFlags> {
   LLVM_ABI static void bitset(IO &IO, WasmYAML::SegmentFlags &Value);
+};
+
+template <> struct ScalarBitSetTraits<WasmYAML::CustomSectionFlags> {
+  LLVM_ABI static void bitset(IO &IO, WasmYAML::CustomSectionFlags &Value);
 };
 
 template <> struct ScalarEnumerationTraits<WasmYAML::SectionType> {
@@ -574,6 +586,10 @@ template <> struct MappingTraits<WasmYAML::ComdatEntry> {
 
 template <> struct MappingTraits<WasmYAML::Comdat> {
   LLVM_ABI static void mapping(IO &IO, WasmYAML::Comdat &Comdat);
+};
+
+template <> struct MappingTraits<WasmYAML::CustomSectionInfo> {
+  LLVM_ABI static void mapping(IO &IO, WasmYAML::CustomSectionInfo &Info);
 };
 
 template <> struct ScalarEnumerationTraits<WasmYAML::ValueType> {

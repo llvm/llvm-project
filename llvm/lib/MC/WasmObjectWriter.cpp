@@ -1223,6 +1223,21 @@ void WasmObjectWriter::writeLinkingMetaDataSection(
     endSection(SubSection);
   }
 
+  SmallVector<std::pair<uint32_t, uint32_t>, 2> CustomSectionInfos;
+  for (const WasmCustomSection &CustomSection : CustomSections)
+    if (CustomSection.Section->isExcluded())
+      CustomSectionInfos.emplace_back(CustomSection.OutputIndex,
+                                      wasm::WASM_SECTION_FLAG_EXCLUDE);
+  if (!CustomSectionInfos.empty()) {
+    startSection(SubSection, wasm::WASM_CUSTOM_SECTION_INFO);
+    encodeULEB128(CustomSectionInfos.size(), W->OS);
+    for (auto [Index, Flags] : CustomSectionInfos) {
+      encodeULEB128(Index, W->OS);
+      encodeULEB128(Flags, W->OS);
+    }
+    endSection(SubSection);
+  }
+
   startSection(SubSection, wasm::WASM_TARGET_ARCH);
   writeString(TargetObjectWriter->is64Bit() ? "wasm64" : "wasm32");
   endSection(SubSection);

@@ -107,6 +107,10 @@ public:
   void parse(bool ignoreComdats = false);
   void parseLazy();
 
+  // Whether any custom section in this file is flagged
+  // WASM_SECTION_FLAG_EXCLUDE.
+  bool hasExcludedCustomSections = false;
+
   uint32_t calcNewIndex(const WasmRelocation &reloc) const;
   uint64_t calcNewValue(const WasmRelocation &reloc, uint64_t tombstone,
                         const InputChunk *chunk) const;

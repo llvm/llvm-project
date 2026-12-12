@@ -80,6 +80,7 @@ static void sectionMapping(IO &IO, WasmYAML::LinkingSection &Section) {
   IO.mapOptional("SegmentInfo", Section.SegmentInfos);
   IO.mapOptional("InitFunctions", Section.InitFunctions);
   IO.mapOptional("Comdats", Section.Comdats);
+  IO.mapOptional("CustomSectionInfo", Section.CustomSectionInfos);
 }
 
 static void sectionMapping(IO &IO, WasmYAML::ProducersSection &Section) {
@@ -508,6 +509,12 @@ void MappingTraits<WasmYAML::Comdat>::mapping(IO &IO,
   IO.mapRequired("Entries", Comdat.Entries);
 }
 
+void MappingTraits<WasmYAML::CustomSectionInfo>::mapping(
+    IO &IO, WasmYAML::CustomSectionInfo &Info) {
+  IO.mapRequired("Index", Info.Index);
+  IO.mapRequired("Flags", Info.Flags);
+}
+
 void MappingTraits<WasmYAML::SymbolInfo>::mapping(IO &IO,
                                                   WasmYAML::SymbolInfo &Info) {
   IO.mapRequired("Index", Info.Index);
@@ -573,6 +580,13 @@ void ScalarBitSetTraits<WasmYAML::SegmentFlags>::bitset(
   BCase(STRINGS);
   BCase(TLS);
   BCase(RETAIN);
+#undef BCase
+}
+
+void ScalarBitSetTraits<WasmYAML::CustomSectionFlags>::bitset(
+    IO &IO, WasmYAML::CustomSectionFlags &Value) {
+#define BCase(X) IO.bitSetCase(Value, #X, wasm::WASM_SECTION_FLAG_##X)
+  BCase(EXCLUDE);
 #undef BCase
 }
 
