@@ -765,8 +765,7 @@ void target_split_teams_distribute_parallel_for() {
 // On the CIR path, the parallel region calls a distribute-outlined function
 // that runs the loop through the callback-based
 // __kmpc_distribute_for_static_loop_4u, passing the trip count (10). OGCG
-// does the distribute chunking (schedule kind 91) in the teams-outlined
-// function and the for chunking (schedule kind 33) in the parallel one.
+// makes the same call in the parallel region itself.
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_explicit_target_teams_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
 // LLVM-DEVICE:         br i1 %{{.*}}, label %[[USER_CODE:[^,]+]], label %{{.*}}
@@ -786,25 +785,12 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST]], ptr %[[DEV_COMB_LB]], ptr %[[DEV_COMB_UB]], ptr %[[DEV_DIST_STRIDE]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST]], ptr %[[DEV_LB]], ptr %[[DEV_UB]], ptr %[[DEV_STRIDE]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(
 
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_target_teams_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
@@ -825,25 +811,12 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS2]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST2:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST2]], ptr %[[DEV_COMB_LB2]], ptr %[[DEV_COMB_UB2]], ptr %[[DEV_DIST_STRIDE2]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR2:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR2]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB2:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE2:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST2:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST2]], ptr %[[DEV_LB2]], ptr %[[DEV_UB2]], ptr %[[DEV_STRIDE2]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY2:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY2]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(
 
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_target_teams_split_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
@@ -864,25 +837,12 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS3]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST3:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST3]], ptr %[[DEV_COMB_LB3]], ptr %[[DEV_COMB_UB3]], ptr %[[DEV_DIST_STRIDE3]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR3:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR3]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB3:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE3:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST3:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST3]], ptr %[[DEV_LB3]], ptr %[[DEV_UB3]], ptr %[[DEV_STRIDE3]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY3:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY3]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(
 
 // LLVM-DEVICE-LABEL: define weak_odr protected amdgpu_kernel void @__omp_offloading_{{[0-9a-f]+_[0-9a-f]+}}_target_split_teams_distribute_parallel_for_l{{[0-9]+}}(
 // LLVM-DEVICE:         call i32 @__kmpc_target_init(
@@ -903,22 +863,9 @@ void target_split_teams_distribute_parallel_for() {
 // LLVM-DEVICE-CIR:         call void @during(i32
 
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_TEAMS4]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_COMB_LB4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_COMB_UB4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 1, ptr %[[DEV_DIST_STRIDE4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_DIST_IS_LAST4:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 91,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_DIST_IS_LAST4]], ptr %[[DEV_COMB_LB4]], ptr %[[DEV_COMB_UB4]], ptr %[[DEV_DIST_STRIDE4]],
 // LLVM-DEVICE-OGCG:         call void @__kmpc_parallel_60(ptr {{.*}}, i32 {{.*}}, i32 1, i32 -1, i32 -1, ptr @[[DEV_PAR4:[^,]+]], ptr null,
-// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_static_fini(
 // LLVM-DEVICE-OGCG:       define internal void @[[DEV_PAR4]](
-// LLVM-DEVICE-OGCG:         store i32 0, ptr %[[DEV_LB4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 9, ptr %[[DEV_UB4:.*]], align 4
-// LLVM-DEVICE-OGCG:         store i32 1, ptr %[[DEV_STRIDE4:.*]], align 4
-// LLVM-DEVICE-OGCG-NEXT:    store i32 0, ptr %[[DEV_IS_LAST4:.*]], align 4
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_init_4(
-// LLVM-DEVICE-OGCG-SAME:      ptr {{.*}}, i32 %{{.*}}, i32 33,
-// LLVM-DEVICE-OGCG-SAME:      ptr %[[DEV_IS_LAST4]], ptr %[[DEV_LB4]], ptr %[[DEV_UB4]], ptr %[[DEV_STRIDE4]],
+// LLVM-DEVICE-OGCG:         call void @__kmpc_distribute_for_static_loop_4u(ptr {{.*}}, ptr @[[DEV_BODY4:[^,]+]], ptr {{.*}}, i32 10, i32 %{{.*}}, i32 0, i32 0, i8 0)
+// LLVM-DEVICE-OGCG:         call void @__kmpc_barrier(
+// LLVM-DEVICE-OGCG:       define internal void @[[DEV_BODY4]](
 // LLVM-DEVICE-OGCG:         call void @during(i32
-// LLVM-DEVICE-OGCG:         call void @__kmpc_for_static_fini(
