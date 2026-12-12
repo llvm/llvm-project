@@ -1133,7 +1133,7 @@ Serializer::processOp<spirv::ExecutionModeIdOp>(spirv::ExecutionModeIdOp op) {
 template <>
 LogicalResult Serializer::processOp<spirv::INTELConstantFunctionPointerOp>(
     spirv::INTELConstantFunctionPointerOp op) {
-  uint32_t &id = functionPointerIDMap[op.getFunction()];
+  uint32_t &id = functionPointerIDMap[{op.getFunctionAttr(), op.getType()}];
   if (!id) {
     id = getNextID();
     uint32_t typeID = 0;

@@ -137,12 +137,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Lin
 // spirv.INTEL.ConstantFunctionPointer
 //===----------------------------------------------------------------------===//
 
-spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Linkage, FunctionPointersINTEL], [SPV_INTEL_function_pointers]> {
+spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Linkage, FunctionPointersINTEL, UntypedPointersKHR], [SPV_INTEL_function_pointers, SPV_KHR_untyped_pointers]> {
   spirv.func @callee(%arg0 : i32, %arg1 : f32) -> i32 "None" {
     spirv.ReturnValue %arg0 : i32
   }
 
-  spirv.func @use(%arg0 : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, %arg1 : !spirv.ptr<() -> (), CodeSectionINTEL>) "None" {
+  spirv.func @use(%arg0 : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, %arg1 : !spirv.ptr<() -> (), CodeSectionINTEL>, %arg2 : !spirv.untyped_ptr<CodeSectionINTEL>) "None" {
     spirv.Return
   }
 
@@ -150,10 +150,12 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Lin
   spirv.func @constant_function_pointer() "None" {
     // CHECK: [[FP:%.*]] = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
     // CHECK: [[VFP:%.*]] = spirv.INTEL.ConstantFunctionPointer @void_callee : !spirv.ptr<() -> (), CodeSectionINTEL>
-    // CHECK: spirv.FunctionCall @use([[FP]], [[VFP]])
+    // CHECK: [[UFP:%.*]] = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.untyped_ptr<CodeSectionINTEL>
+    // CHECK: spirv.FunctionCall @use([[FP]], [[VFP]], [[UFP]])
     %0 = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
     %1 = spirv.INTEL.ConstantFunctionPointer @void_callee : !spirv.ptr<() -> (), CodeSectionINTEL>
-    spirv.FunctionCall @use(%0, %1) : (!spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, !spirv.ptr<() -> (), CodeSectionINTEL>) -> ()
+    %2 = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.untyped_ptr<CodeSectionINTEL>
+    spirv.FunctionCall @use(%0, %1, %2) : (!spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>, !spirv.ptr<() -> (), CodeSectionINTEL>, !spirv.untyped_ptr<CodeSectionINTEL>) -> ()
     spirv.Return
   }
 

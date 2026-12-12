@@ -284,6 +284,8 @@ spirv.module Physical64 OpenCL requires #spirv.vce<v1.0, [Kernel, Addresses, Fun
   spirv.func @constant_function_pointer() "None" {
     // CHECK: spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
     %0 = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.ptr<(i32, f32) -> i32, CodeSectionINTEL>
+    // CHECK: spirv.INTEL.ConstantFunctionPointer @callee : !spirv.untyped_ptr<CodeSectionINTEL>
+    %1 = spirv.INTEL.ConstantFunctionPointer @callee : !spirv.untyped_ptr<CodeSectionINTEL>
     spirv.Return
   }
 }
@@ -294,6 +296,16 @@ spirv.module Physical64 OpenCL {
   spirv.func @function_pointer_wrong_storage_class() "None" {
     // expected-error @+1 {{result #0 must be pointer in the CodeSectionINTEL storage class, but got '!spirv.ptr<() -> (), Function>'}}
     %0 = spirv.INTEL.ConstantFunctionPointer @function_pointer_wrong_storage_class : !spirv.ptr<() -> (), Function>
+    spirv.Return
+  }
+}
+
+// -----
+
+spirv.module Physical64 OpenCL {
+  spirv.func @function_pointer_untyped_wrong_storage_class() "None" {
+    // expected-error @+1 {{result #0 must be pointer in the CodeSectionINTEL storage class, but got '!spirv.untyped_ptr<Function>'}}
+    %0 = spirv.INTEL.ConstantFunctionPointer @function_pointer_untyped_wrong_storage_class : !spirv.untyped_ptr<Function>
     spirv.Return
   }
 }
