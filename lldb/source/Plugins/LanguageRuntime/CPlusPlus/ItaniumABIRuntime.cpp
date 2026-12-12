@@ -173,6 +173,98 @@ TypeAndOrName ItaniumABIRuntime::FindTypeInfoWithDemangling(
   return TypeAndOrName();
 }
 
+// Resolve a dynamic type by walking the Itanium RTTI structures in memory
+// instead of looking up a "vtable for X" linker symbol.
+//
+// The symbol-based path requires the vtable pointer to resolve to a section
+// and to be covered by a vtable symbol that names a class of the module. The
+// vtable symbol is not always available: a WebAssembly module has no linker
+// symbols for data, so it exists only when the compiler emitted a DWARF
+// variable for the vtable (Clang >= 21 with full debug info), not with older
+// compilers or with -g0 or -gline-tables-only. The RTTI itself is still present
+// and readable, so derive the class name from it:
+//
+//   vptr - 2*ptr : offset_to_top
+//   vptr - 1*ptr : std::type_info*
+//   type_info+ptr: __type_name, a mangled name such as "6Circle"
+//
+// The name is the <mangled-name> of a type, so demangle it by way of the
+// typeinfo-name symbol "_ZTS<name>", which the real demangler understands
+// (this handles namespaces and templates, which hand-parsing would not).
+TypeAndOrName
+ItaniumABIRuntime::GetTypeInfoFromRTTI(ValueObject &in_value,
+                                       lldb::addr_t vtable_load_addr) {
+  Log *log = GetLog(LLDBLog::Object);
+  if (m_process == nullptr || vtable_load_addr == LLDB_INVALID_ADDRESS)
+    return TypeAndOrName();
+
+  const uint32_t addr_byte_size = m_process->GetAddressByteSize();
+  const lldb::addr_t type_info_location = vtable_load_addr - addr_byte_size;
+  // Watch for underflow.
+  if (type_info_location >= vtable_load_addr)
+    return TypeAndOrName();
+
+  llvm::Expected<lldb::addr_t> type_info_addr =
+      m_process->ReadPointerFromMemory(type_info_location);
+  if (!type_info_addr) {
+    llvm::consumeError(type_info_addr.takeError());
+    return TypeAndOrName();
+  }
+  if (*type_info_addr == LLDB_INVALID_ADDRESS || *type_info_addr == 0)
+    return TypeAndOrName();
+
+  // std::type_info is {vptr, __type_name}, so the name pointer is one pointer
+  // in.
+  llvm::Expected<lldb::addr_t> type_name_addr =
+      m_process->ReadPointerFromMemory(*type_info_addr + addr_byte_size);
+  if (!type_name_addr) {
+    llvm::consumeError(type_name_addr.takeError());
+    return TypeAndOrName();
+  }
+  if (*type_name_addr == LLDB_INVALID_ADDRESS || *type_name_addr == 0)
+    return TypeAndOrName();
+
+  Status error;
+  std::string mangled_name;
+  m_process->ReadCStringFromMemory(*type_name_addr, mangled_name, error);
+  if (!error.Success() || mangled_name.empty())
+    return TypeAndOrName();
+
+  // A leading '*' means the name is not a unique-per-process pointer; the
+  // remainder is still the mangled name.
+  llvm::StringRef mangled(mangled_name);
+  mangled.consume_front("*");
+  if (mangled.empty())
+    return TypeAndOrName();
+
+  Mangled typeinfo_name(ConstString(("_ZTS" + mangled).str()));
+  llvm::StringRef demangled = typeinfo_name.GetDemangledName().GetStringRef();
+  static constexpr llvm::StringRef typeinfo_name_prefix = "typeinfo name for ";
+  if (!demangled.consume_front(typeinfo_name_prefix))
+    return TypeAndOrName();
+  llvm::StringRef class_name = demangled;
+  if (class_name.empty())
+    return TypeAndOrName();
+
+  LLDB_LOGF(log,
+            "0x%16.16" PRIx64 ": static-type = '%s' has RTTI type name '%s'\n",
+            in_value.GetPointerValue().address,
+            in_value.GetTypeName().GetCString(), class_name.str().c_str());
+
+  TypeAndOrName type_info;
+  type_info.SetName(class_name);
+
+  // As with the vtable symbol, a name that no type of any module has is not a
+  // dynamic type.
+  bool any_found = false;
+  TypeSP type_sp = LookupTypeByName(class_name, ModuleSP(), any_found);
+  if (!any_found)
+    return TypeAndOrName();
+  if (type_sp)
+    type_info.SetTypeSP(std::move(type_sp));
+  return type_info;
+}
+
 bool ItaniumABIRuntime::GetDynamicTypeAndAddress(
     ValueObject &in_value, lldb::DynamicValueType use_dynamic,
     const LanguageRuntime::VTableInfo &vtable_info,
@@ -195,6 +287,28 @@ bool ItaniumABIRuntime::GetDynamicTypeAndAddress(
   if (!class_type_or_name)
     return false;
 
+  const addr_t vtable_load_addr =
+      vtable_info.addr.GetLoadAddress(&m_process->GetTarget());
+  return ApplyOffsetToTop(in_value, class_type_or_name, vtable_load_addr,
+                          dynamic_address);
+}
+
+bool ItaniumABIRuntime::GetDynamicTypeAndAddressFromVTablePointer(
+    ValueObject &in_value, lldb::DynamicValueType use_dynamic,
+    lldb::addr_t vtable_load_addr, TypeAndOrName &class_type_or_name,
+    Address &dynamic_address) {
+  class_type_or_name = GetTypeInfoFromRTTI(in_value, vtable_load_addr);
+
+  if (!class_type_or_name)
+    return false;
+
+  return ApplyOffsetToTop(in_value, class_type_or_name, vtable_load_addr,
+                          dynamic_address);
+}
+
+bool ItaniumABIRuntime::ApplyOffsetToTop(
+    ValueObject &in_value, const TypeAndOrName &class_type_or_name,
+    lldb::addr_t vtable_load_addr, Address &dynamic_address) {
   CompilerType type = class_type_or_name.GetCompilerType();
   // There can only be one type with a given name, so we've just found
   // duplicate definitions, and this one will do as well as any other. We
@@ -211,7 +325,6 @@ bool ItaniumABIRuntime::GetDynamicTypeAndAddress(
 
   // The offset_to_top is two pointers above the vtable pointer.
   Target &target = m_process->GetTarget();
-  const addr_t vtable_load_addr = vtable_info.addr.GetLoadAddress(&target);
   if (vtable_load_addr == LLDB_INVALID_ADDRESS)
     return false;
   const uint32_t addr_byte_size = m_process->GetAddressByteSize();

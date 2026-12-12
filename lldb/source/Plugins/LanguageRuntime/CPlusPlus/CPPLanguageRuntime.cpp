@@ -556,13 +556,38 @@ bool CPPLanguageRuntime::GetDynamicTypeAndAddress(
 
   llvm::Expected<VTableInfoEntry> entry =
       GetVTableInfoEntry(in_value, /*check_type=*/false);
-  if (!entry) {
+  if (entry) {
+    if (entry->runtime->GetDynamicTypeAndAddress(
+            in_value, use_dynamic, entry->info, class_type_or_name,
+            dynamic_address))
+      return true;
+    // The symbol led to a type, but it is the static type (or has no usable
+    // offset to the top of the object), so there is nothing more to find.
+    if (class_type_or_name)
+      return false;
+  } else {
     llvm::consumeError(entry.takeError());
-    return false;
   }
 
-  return entry->runtime->GetDynamicTypeAndAddress(
-      in_value, use_dynamic, entry->info, class_type_or_name, dynamic_address);
+  // The symbol-based path found no type: the vtable pointer does not resolve to
+  // a section, no symbol covers it, nothing claims the symbol that does, or the
+  // class that symbol names is not described by any module. A target may have
+  // no vtable symbol at all (a WebAssembly module built without full debug
+  // info, for example) but its RTTI is still readable, so give each ABI a
+  // chance to derive the type from it.
+  llvm::Expected<lldb::addr_t> vtable_ptr_or_err =
+      GetVTablePointer(in_value, /*check_type=*/false);
+  if (!vtable_ptr_or_err) {
+    llvm::consumeError(vtable_ptr_or_err.takeError());
+    return false;
+  }
+  for (const auto &runtime : m_abi_runtimes) {
+    if (runtime->GetDynamicTypeAndAddressFromVTablePointer(
+            in_value, use_dynamic, *vtable_ptr_or_err, class_type_or_name,
+            dynamic_address))
+      return true;
+  }
+  return false;
 }
 
 TypeAndOrName
@@ -771,9 +796,8 @@ static llvm::Error TypeHasVTable(CompilerType type) {
 // should be set to false. This function is also used by ValueObjectVTable
 // and is can pass in instances of classes which is not suitable for dynamic
 // type detection, these cases should pass true for \a check_type.
-llvm::Expected<CPPLanguageRuntime::VTableInfoEntry>
-CPPLanguageRuntime::GetVTableInfoEntry(ValueObject &in_value, bool check_type) {
-
+llvm::Expected<lldb::addr_t>
+CPPLanguageRuntime::GetVTablePointer(ValueObject &in_value, bool check_type) {
   CompilerType type = in_value.GetCompilerType();
   if (check_type) {
     if (llvm::Error err = TypeHasVTable(type))
@@ -801,7 +825,30 @@ CPPLanguageRuntime::GetVTableInfoEntry(ValueObject &in_value, bool check_type) {
 
   // The vtable load address can have authentication bits with
   // AArch64 targets on Darwin.
-  vtable_load_addr = process->FixDataAddress(vtable_load_addr);
+  return process->FixDataAddress(vtable_load_addr);
+}
+
+// Find the vtable symbol that covers the vtable pointer of \a in_value, and
+// the ABI runtime that recognizes it. \a in_value and \a check_type are as in
+// GetVTablePointer.
+llvm::Expected<CPPLanguageRuntime::VTableInfoEntry>
+CPPLanguageRuntime::GetVTableInfoEntry(ValueObject &in_value, bool check_type) {
+
+  ExecutionContext exe_ctx(in_value.GetExecutionContextRef());
+  Process *process = exe_ctx.GetProcessPtr();
+  if (process == nullptr)
+    return llvm::createStringError(std::errc::invalid_argument,
+                                   "invalid process");
+
+  llvm::Expected<lldb::addr_t> vtable_load_addr_or_err =
+      GetVTablePointer(in_value, check_type);
+  if (!vtable_load_addr_or_err)
+    return vtable_load_addr_or_err.takeError();
+  const lldb::addr_t vtable_load_addr = *vtable_load_addr_or_err;
+  auto [original_ptr, address_type] =
+      in_value.GetCompilerType().IsPointerOrReferenceType()
+          ? in_value.GetPointerValue()
+          : in_value.GetAddressOf(/*scalar_is_load_address=*/true);
 
   // Find the symbol that contains the "vtable_load_addr" address
   Address vtable_addr;

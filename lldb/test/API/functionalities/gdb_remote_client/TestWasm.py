@@ -167,6 +167,49 @@ class FakeMemory:
         return addr - self._base_addr < len(self._memoryview)
 
 
+# The Itanium C++ ABI lays the RTTI of a class out in words, each as large as a
+# pointer.
+WORD_SIZE = 4
+
+# LLDB reads memory in aligned lines, and FakeMemory does not serve the first
+# address it holds, so the objects of the tests are not at the start of it.
+RTTI_MEMORY_START = 0xF000
+
+
+def pack_words(*words):
+    """
+    The little-endian bytes of the given words. A negative word is stored in
+    two's complement.
+    """
+    return b"".join((word & 0xFFFFFFFF).to_bytes(WORD_SIZE, "little") for word in words)
+
+
+def store_type_info(memory, addr, mangled_name):
+    """
+    Lay a std::type_info out at the given address, followed by the name it
+    points to, and return the address of the type_info. A type_info holds a
+    vtable pointer, which nothing reads, and a pointer to the mangled name of
+    the type it describes.
+    """
+    name_addr = addr + 2 * WORD_SIZE
+    memory.store_bytes(addr, pack_words(0, name_addr))
+    memory.store_bytes(name_addr, mangled_name.encode() + b"\0")
+    return addr
+
+
+def store_vtable(memory, addr, type_info_addr, offset_to_top=0):
+    """
+    Lay out the words of a vtable that come before its first virtual function at
+    the given address, and return the vtable pointer an object holds, which is
+    the address of that function. The offset to the top is what has to be added
+    to the address of the part of an object holding the vtable pointer to get
+    the address of the whole object, so it is not 0 for a base class which does
+    not start the object.
+    """
+    memory.store_bytes(addr, pack_words(offset_to_top, type_info_addr))
+    return addr + 2 * WORD_SIZE
+
+
 class MyResponder(MockGDBServerResponder):
     current_pc = LOAD_ADDRESS | 0x01AD
 
@@ -1196,3 +1239,143 @@ class TestWasm(GDBRemoteTestBase):
         self.assertNotIn(
             "qWasmCallStack", "".join(self.server.responder.packetLog.get_received())
         )
+
+    def connect_to_rtti_module(self, memory):
+        """
+        Connect to a fake stub holding the module of rtti.cpp, with the given
+        memory, and return its target.
+
+        rtti.yaml was created by compiling rtti.cpp to wasm and using obj2yaml on
+        the output. Nothing in the module tells a class from another by symbol:
+        the vtables are in its data segment, which names none of them.
+
+        $ clang --target=wasm32 -nostdlib -fno-exceptions -O0 -g -fstandalone-debug -fdebug-compilation-dir=/tmp -Wl,--no-entry -Wl,--export=main -o rtti.wasm rtti.cpp
+        $ obj2yaml rtti.wasm -o rtti.yaml
+        """
+        module = self.build_wasm_module("test_wasm", yaml_path="rtti.yaml")
+        call_stacks = [WasmCallStack([WasmStackFrame(0x10)])]
+        target, _ = self.connect_to_modules([module], call_stacks, memory=memory)
+        return target
+
+    def create_object(self, target, type_name, addr):
+        """
+        An object of the named class at the given address, as the static type of
+        a variable which does not know what it points to.
+        """
+        object_type = target.FindFirstType(type_name)
+        self.assertTrue(object_type.IsValid(), type_name)
+        # A value made from the target alone has no process, and so no dynamic
+        # type, so make it from a variable of the frame.
+        frame = target.GetProcess().GetSelectedThread().GetFrameAtIndex(0)
+        anchor = frame.GetValueForVariablePath("g_circle")
+        self.assertTrue(anchor.IsValid(), anchor.GetError().GetCString())
+        value = anchor.CreateValueFromAddress("object", addr, object_type)
+        self.assertSuccess(value.GetError())
+        return value
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_dynamic_type_from_rtti(self):
+        """Test that the dynamic type of an object is found from the RTTI next to
+        its vtable, since a linked Wasm module has no symbol for the vtable."""
+
+        memory = FakeMemory(RTTI_MEMORY_START, 0x20000)
+
+        # A Circle and a shapes::Square, which are both stored as the base class
+        # Shape they derive from, that is as a vtable pointer and an id, and
+        # then the member of the class.
+        circle_addr = 0x10100
+        circle_vtable = store_vtable(
+            memory, 0x10200, store_type_info(memory, 0x10210, "6Circle")
+        )
+        memory.store_bytes(circle_addr, pack_words(circle_vtable, 1, 2))
+
+        square_addr = 0x10120
+        square_vtable = store_vtable(
+            memory, 0x10240, store_type_info(memory, 0x10250, "N6shapes6SquareE")
+        )
+        memory.store_bytes(square_addr, pack_words(square_vtable, 1, 7))
+
+        target = self.connect_to_rtti_module(memory)
+
+        # Only a pointer or a reference has a dynamic type, as it is what tells
+        # the object apart from the type it is held as.
+        circle = self.create_object(target, "Shape", circle_addr).AddressOf()
+        static_circle = circle.GetStaticValue()
+        self.assertEqual("Shape *", static_circle.GetTypeName())
+        dynamic_circle = static_circle.GetDynamicValue(lldb.eDynamicDontRunTarget)
+        self.assertEqual("Circle *", dynamic_circle.GetTypeName())
+        self.assertEqual(circle_addr, dynamic_circle.GetValueAsUnsigned())
+        # The members of the dynamic type are only there if the value was made
+        # with the layout of that type.
+        radius = dynamic_circle.Dereference().GetChildMemberWithName("radius")
+        self.assertEqual(2, radius.GetValueAsUnsigned())
+
+        # The name of a type in a namespace is that of the class, qualified.
+        square = self.create_object(target, "Shape", square_addr).AddressOf()
+        dynamic_square = square.GetDynamicValue(lldb.eDynamicDontRunTarget)
+        self.assertEqual("shapes::Square *", dynamic_square.GetTypeName())
+        side = dynamic_square.Dereference().GetChildMemberWithName("side")
+        self.assertEqual(7, side.GetValueAsUnsigned())
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_dynamic_type_from_rtti_of_secondary_base(self):
+        """Test that a pointer to a base class that does not start an object
+        finds the start of the object, by the offset the vtable holds."""
+
+        memory = FakeMemory(RTTI_MEMORY_START, 0x20000)
+
+        # A Multi derives from First and Second, one after the other. Each part
+        # of it starts with a vtable pointer, and the second is not at the start
+        # of the object.
+        multi_addr = 0x10100
+        second_offset = 8
+        type_info = store_type_info(memory, 0x10200, "5Multi")
+        first_vtable = store_vtable(memory, 0x10220, type_info)
+        second_vtable = store_vtable(
+            memory, 0x10230, type_info, offset_to_top=-second_offset
+        )
+        memory.store_bytes(multi_addr, pack_words(first_vtable, 1, second_vtable, 2, 3))
+
+        target = self.connect_to_rtti_module(memory)
+
+        second = self.create_object(target, "Second", multi_addr + second_offset)
+        dynamic_pointer = second.AddressOf().GetDynamicValue(lldb.eDynamicDontRunTarget)
+        self.assertEqual("Multi *", dynamic_pointer.GetTypeName())
+        self.assertEqual(multi_addr, dynamic_pointer.GetValueAsUnsigned())
+        c = dynamic_pointer.Dereference().GetChildMemberWithName("c")
+        self.assertEqual(3, c.GetValueAsUnsigned())
+
+    @skipIfAsan
+    @skipIfXmlSupportMissing
+    def test_dynamic_type_from_rtti_not_found(self):
+        """Test that an object has no dynamic type when the RTTI next to its
+        vtable names no class of the module, or there is no RTTI to read."""
+
+        memory = FakeMemory(RTTI_MEMORY_START, 0x20000)
+
+        # A type_info that names a class which the module does not describe, an
+        # object whose vtable has no type_info, and one that has no vtable.
+        unknown_addr = 0x10100
+        unknown_vtable = store_vtable(
+            memory, 0x10200, store_type_info(memory, 0x10210, "7Unknown")
+        )
+        memory.store_bytes(unknown_addr, pack_words(unknown_vtable, 1))
+
+        no_type_info_addr = 0x10120
+        no_type_info_vtable = store_vtable(memory, 0x10240, 0)
+        memory.store_bytes(no_type_info_addr, pack_words(no_type_info_vtable, 1))
+
+        no_vtable_addr = 0x10140
+        memory.store_bytes(no_vtable_addr, pack_words(0, 1))
+
+        target = self.connect_to_rtti_module(memory)
+
+        for addr in [unknown_addr, no_type_info_addr, no_vtable_addr]:
+            shape = self.create_object(target, "Shape", addr).AddressOf()
+            dynamic_shape = shape.GetStaticValue().GetDynamicValue(
+                lldb.eDynamicDontRunTarget
+            )
+            self.assertEqual("Shape *", dynamic_shape.GetTypeName())
+            self.assertEqual(addr, dynamic_shape.GetValueAsUnsigned())
