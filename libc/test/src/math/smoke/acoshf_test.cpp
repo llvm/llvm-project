@@ -29,6 +29,14 @@ TEST_F(LlvmLibcAcoshfTest, SpecialNumbers) {
                                            LIBC_NAMESPACE::acoshf(neg_aNaN), 0);
   EXPECT_MATH_ERRNO(0);
 
+  // A signaling NaN with its sign bit set raises FE_INVALID and is not a
+  // domain error.
+  const float neg_sNaN = LIBC_NAMESPACE::testing::opaque(
+      FPBits::signaling_nan(Sign::NEG).get_val());
+  EXPECT_FP_EQ_WITH_EXCEPTION(aNaN, LIBC_NAMESPACE::acoshf(neg_sNaN),
+                              FE_INVALID);
+  EXPECT_MATH_ERRNO(0);
+
   EXPECT_FP_EQ_ALL_ROUNDING(aNaN, LIBC_NAMESPACE::acoshf(0.0f));
   EXPECT_MATH_ERRNO(EDOM);
 

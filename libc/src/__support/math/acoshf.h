@@ -28,11 +28,19 @@ LIBC_INLINE float acoshf(float x) {
   FPBits_t xbits(x);
   uint32_t x_u = xbits.uintval();
 
-  // Check x <= 1.0f with integer bits so quiet NaN does not raise FE_INVALID.
-  if (LIBC_UNLIKELY(x_u <= 0x3f80'0000U ||
-                    (xbits.is_neg() && !xbits.is_nan()))) {
+  // x <= 1, or x is NaN with its sign bit set. Compare the bits with a single
+  // signed integer comparison so quiet NaN does not raise FE_INVALID and the
+  // hot path avoids extra checks.
+  if (LIBC_UNLIKELY(static_cast<int32_t>(x_u) <= 0x3f80'0000)) {
     if (x_u == 0x3f80'0000U)
       return 0.0f;
+    if (xbits.is_nan()) {
+      if (xbits.is_signaling_nan()) {
+        fputil::raise_except_if_required(FE_INVALID);
+        return FPBits_t::quiet_nan().get_val();
+      }
+      return x;
+    }
     // x < 1.
     fputil::set_errno_if_required(EDOM);
     fputil::raise_except_if_required(FE_INVALID);
