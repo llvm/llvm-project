@@ -181,7 +181,7 @@ protected:
   std::optional<HexagonPacket> tryAuction(HexagonPacketSummary const &Summary);
 
   HexagonPacketSummary GetPacketSummary();
-  bool ValidPacketMemoryOps(HexagonPacketSummary const &Summary) const;
+  bool ValidPacketMemoryOps(HexagonPacketSummary const &Summary);
   bool ValidResourceUsage(HexagonPacketSummary const &Summary);
 
 public:
