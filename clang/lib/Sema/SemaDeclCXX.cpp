@@ -20062,7 +20062,7 @@ void Sema::MarkVTableUsed(SourceLocation Loc, CXXRecordDecl *Class,
     // destructor definition as in the Itanium ABI.
     if (Context.getTargetInfo().getCXXABI().isMicrosoft()) {
       CXXDestructorDecl *DD = Class->getDestructor();
-      if (DD && DD->isVirtual() && !DD->isDeleted()) {
+      if (DD && DD->isVirtual() && !DD->isDeleted() && !DD->isPureVirtual()) {
         if (Class->hasUserDeclaredDestructor() && !DD->isDefined()) {
           // If this is an out-of-line declaration, marking it referenced will
           // not do anything. Manually call CheckDestructor to look up operator

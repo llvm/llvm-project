@@ -367,7 +367,7 @@ public:
 
   /// Add a deferred mapped class read from an AST file.
   void addDeferredOffloadVTable(CXXRecordDecl *RD, SourceLocation Loc) {
-    DeferredOffloadVTables.try_emplace(RD, Loc);
+    DeferredOffloadVTables.try_emplace(RD->getCanonicalDecl(), Loc);
   }
 
   /// Searches for the provided declaration name for OpenMP declare target
