@@ -7967,6 +7967,15 @@ Fortran::lower::LoweringBridge::LoweringBridge(
                                    targetOpts.atomicIgnoreDenormalMode);
   fir::setAtomicFineGrainedMemory(*module, targetOpts.atomicFineGrainedMemory);
   fir::setAtomicRemoteMemory(*module, targetOpts.atomicRemoteMemory);
+  // Without padding in COMMON blocks a member, and so any object reached
+  // through a dummy argument, may be misaligned. AIX handles misaligned
+  // accesses efficiently, so it keeps assuming the natural alignment, and
+  // marking its accesses as align 1 only loses optimization. (On other POWER
+  // targets COMMON blocks are always padded, see CompilerInvocation.cpp.)
+  fir::setAssumeUnalignedAccess(
+      *module, !languageFeatures.IsEnabled(
+                   Fortran::common::LanguageFeature::AlignCommons) &&
+                   !llvm::Triple(triple).isOSAIX());
   fir::setTargetFeatures(*module, targetFeatures);
   fir::setTargetABI(*module, targetOpts.abi);
   fir::support::setMLIRDataLayout(

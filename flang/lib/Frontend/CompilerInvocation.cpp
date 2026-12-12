@@ -982,6 +982,12 @@ static bool parseFrontendArgs(FrontendOptions &opts, llvm::opt::ArgList &args,
       args.hasFlag(clang::options::OPT_fout_of_bounds_subscripts,
                    clang::options::OPT_fno_out_of_bounds_subscripts, true));
 
+  // -f{no-}align-commons
+  opts.features.Enable(Fortran::common::LanguageFeature::AlignCommons,
+                       args.hasFlag(clang::options::OPT_falign_commons,
+                                    clang::options::OPT_fno_align_commons,
+                                    true));
+
   // -frelaxed-c-loc-checks
   if (args.hasArg(clang::options::OPT_relaxed_c_loc)) {
     opts.features.Enable(Fortran::common::LanguageFeature::RelaxedCLocChecks);
@@ -1925,6 +1931,15 @@ bool CompilerInvocation::createFromArgs(
 
   success &= parseFrontendArgs(invoc.getFrontendOpts(), args, diags);
   parseTargetArgs(invoc.getTargetOpts(), args);
+
+  // COMMON blocks are always padded on POWER other than AIX, so
+  // -fno-align-commons has no effect there.
+  {
+    llvm::Triple triple(invoc.getTargetOpts().triple);
+    if (triple.isPPC() && !triple.isOSAIX())
+      invoc.getFrontendOpts().features.Enable(
+          Fortran::common::LanguageFeature::AlignCommons);
+  }
   parsePreprocessorArgs(invoc.getPreprocessorOpts(), args);
   parseCodeGenArgs(invoc.getCodeGenOpts(), args, diags);
   success &= parseDoConcurrentMapping(invoc.getCodeGenOpts(), args, diags);

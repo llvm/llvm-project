@@ -159,6 +159,26 @@ page](https://llvm.org/releases/).
   built against. For instance, they are 8 bytes on 64-bit Linux with glibc
   instead of 2 and 4 bytes.
 
+- `-fno-align-commons` and `-falign-commons` are no longer ignored. By default
+  the members of a COMMON block are still padded to their natural alignment, as
+  `-falign-commons` requests, because Flang aims to be compatible with
+  gfortran. With `-fno-align-commons` the members are placed one after
+  another with no padding, as ifx and XLF do. A member can therefore
+  be misaligned, and the size of a block is the sum of its member sizes. The
+  alignment of the block itself is still the largest alignment of its members.
+  COMMON blocks with the `BIND(C)` attribute are always padded so that they
+  match the corresponding C struct. On POWER other than AIX, COMMON blocks are
+  always padded and `-fno-align-commons` has no effect. Code that shares a
+  COMMON block must be compiled with the same setting.
+  Because a member, and any object reached through a dummy argument, may then
+  be misaligned, with `-fno-align-commons` the compiler no longer assumes the
+  natural alignment of the data it loads and stores. Loads and stores are
+  emitted with `align 1` in the whole compilation unit, which can reduce
+  optimization of accesses whose alignment is not otherwise known. This is not
+  done on AIX, which handles misaligned accesses efficiently. Calls to the
+  Fortran runtime that receive the address of a misaligned member are not
+  adjusted.
+
 ## New Compiler Flags
 - Added `-fno-out-of-bounds-subscripts`, which restores the previous behavior of
   rejecting an out-of-range constant subscript with an error. See the entry above
