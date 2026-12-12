@@ -262,3 +262,54 @@ define <vscale x 8 x i32> @vmulh_vi_nxv8i32_1(<vscale x 8 x i32> %va) {
   %vf = trunc <vscale x 8 x i64> %ve to <vscale x 8 x i32>
   ret <vscale x 8 x i32> %vf
 }
+
+define <vscale x 2 x i32> @vmulh_vv_nxv2i8_ashr_i32(<vscale x 2 x i8> %va, <vscale x 2 x i8> %vb) {
+; CHECK-LABEL: vmulh_vv_nxv2i8_ashr_i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
+; CHECK-NEXT:    vmulh.vv v9, v8, v9
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vsext.vf4 v8, v9
+; CHECK-NEXT:    ret
+  %a = sext <vscale x 2 x i8> %va to <vscale x 2 x i32>
+  %b = sext <vscale x 2 x i8> %vb to <vscale x 2 x i32>
+  %m = mul <vscale x 2 x i32> %a, %b
+  %s = ashr <vscale x 2 x i32> %m, splat (i32 8)
+  ret <vscale x 2 x i32> %s
+}
+
+define <vscale x 2 x i32> @vmulh_vv_nxv2i8_lshr_i32(<vscale x 2 x i8> %va, <vscale x 2 x i8> %vb) {
+; CHECK-LABEL: vmulh_vv_nxv2i8_lshr_i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a0, zero, e8, mf4, ta, ma
+; CHECK-NEXT:    vmulh.vv v8, v8, v9
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vsext.vf4 v9, v8
+; CHECK-NEXT:    lui a0, 4096
+; CHECK-NEXT:    addi a0, a0, -1
+; CHECK-NEXT:    vand.vx v8, v9, a0
+; CHECK-NEXT:    ret
+  %a = sext <vscale x 2 x i8> %va to <vscale x 2 x i32>
+  %b = sext <vscale x 2 x i8> %vb to <vscale x 2 x i32>
+  %m = mul <vscale x 2 x i32> %a, %b
+  %s = lshr <vscale x 2 x i32> %m, splat (i32 8)
+  ret <vscale x 2 x i32> %s
+}
+
+define <vscale x 2 x i32> @vmulh_vv_nxv2i8_ashr_i32_multiuse(<vscale x 2 x i8> %va, <vscale x 2 x i8> %vb, ptr %p) {
+; CHECK-LABEL: vmulh_vv_nxv2i8_ashr_i32_multiuse:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    vsetvli a1, zero, e8, mf4, ta, ma
+; CHECK-NEXT:    vwmul.vv v10, v8, v9
+; CHECK-NEXT:    vsetvli zero, zero, e32, m1, ta, ma
+; CHECK-NEXT:    vsext.vf2 v9, v10
+; CHECK-NEXT:    vsra.vi v8, v9, 8
+; CHECK-NEXT:    vs1r.v v9, (a0)
+; CHECK-NEXT:    ret
+  %a = sext <vscale x 2 x i8> %va to <vscale x 2 x i32>
+  %b = sext <vscale x 2 x i8> %vb to <vscale x 2 x i32>
+  %m = mul <vscale x 2 x i32> %a, %b
+  store <vscale x 2 x i32> %m, ptr %p
+  %s = ashr <vscale x 2 x i32> %m, splat (i32 8)
+  ret <vscale x 2 x i32> %s
+}

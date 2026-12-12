@@ -52228,69 +52228,6 @@ static SDValue combineMul(SDNode *N, SelectionDAG &DAG,
   return NewMul;
 }
 
-// Try to form a MULHU or MULHS node by looking for
-// (srl (mul ext, ext), 16)
-// TODO: This is X86 specific because we want to be able to handle wide types
-// before type legalization. But we can only do it if the vector will be
-// legalized via widening/splitting. Type legalization can't handle promotion
-// of a MULHU/MULHS. There isn't a way to convey this to the generic DAG
-// combiner.
-static SDValue combineShiftToPMULH(SDNode *N, SelectionDAG &DAG,
-                                   const SDLoc &DL,
-                                   const X86Subtarget &Subtarget) {
-  using namespace SDPatternMatch;
-  assert((N->getOpcode() == ISD::SRL || N->getOpcode() == ISD::SRA) &&
-         "SRL or SRA node is required here!");
-
-  if (!Subtarget.hasSSE2())
-    return SDValue();
-
-  // Input type should be at least vXi32.
-  EVT VT = N->getValueType(0);
-  if (!VT.isVector() || VT.getVectorElementType().getSizeInBits() < 32)
-    return SDValue();
-
-  // The operation must be a multiply shifted right by 16.
-  SDValue LHS, RHS;
-  if (!sd_match(N->getOperand(1), m_SpecificInt(16)) ||
-      !sd_match(N->getOperand(0), m_OneUse(m_Mul(m_Value(LHS), m_Value(RHS)))))
-    return SDValue();
-
-  unsigned ExtOpc = LHS.getOpcode();
-  if ((ExtOpc != ISD::SIGN_EXTEND && ExtOpc != ISD::ZERO_EXTEND) ||
-      RHS.getOpcode() != ExtOpc)
-    return SDValue();
-
-  // Peek through the extends.
-  LHS = LHS.getOperand(0);
-  RHS = RHS.getOperand(0);
-
-  // Ensure the input types match.
-  EVT MulVT = LHS.getValueType();
-  if (MulVT.getVectorElementType() != MVT::i16 || RHS.getValueType() != MulVT)
-    return SDValue();
-
-  unsigned Opc = ExtOpc == ISD::SIGN_EXTEND ? ISD::MULHS : ISD::MULHU;
-  SDValue Mulh = DAG.getNode(Opc, DL, MulVT, LHS, RHS);
-
-  // For elements wider than 32 bits, the bits of the product above bit 31 are
-  // copies of its sign bit (sext) or zero (zext), so extend the MULH the same
-  // way as the inputs. A logical shift of a signed product then has to clear
-  // the top 16 bits.
-  unsigned EltSizeInBits = VT.getScalarSizeInBits();
-  if (EltSizeInBits > 32) {
-    SDValue Res = DAG.getNode(ExtOpc, DL, VT, Mulh);
-    if (N->getOpcode() == ISD::SRL && ExtOpc == ISD::SIGN_EXTEND) {
-      APInt Mask = APInt::getLowBitsSet(EltSizeInBits, EltSizeInBits - 16);
-      Res = DAG.getNode(ISD::AND, DL, VT, Res, DAG.getConstant(Mask, DL, VT));
-    }
-    return Res;
-  }
-
-  ExtOpc = N->getOpcode() == ISD::SRA ? ISD::SIGN_EXTEND : ISD::ZERO_EXTEND;
-  return DAG.getNode(ExtOpc, DL, VT, Mulh);
-}
-
 static SDValue combineShiftLeft(SDNode *N, SelectionDAG &DAG,
                                 const X86Subtarget &Subtarget) {
   using namespace llvm::SDPatternMatch;
@@ -52368,9 +52305,6 @@ static SDValue combineShiftRightArithmetic(SDNode *N, SelectionDAG &DAG,
   unsigned Size = VT.getSizeInBits();
   SDLoc DL(N);
 
-  if (SDValue V = combineShiftToPMULH(N, DAG, DL, Subtarget))
-    return V;
-
   // fold sra(x,umin(amt,bw-1)) -> avx2 psrav(x,amt)
   if (supportedVectorVarShift(VT, Subtarget, ISD::SRA)) {
     SDValue ShrAmtVal;
@@ -52436,9 +52370,6 @@ static SDValue combineShiftRightLogical(SDNode *N, SelectionDAG &DAG,
   EVT VT = N0.getValueType();
   unsigned EltSizeInBits = VT.getScalarSizeInBits();
   SDLoc DL(N);
-
-  if (SDValue V = combineShiftToPMULH(N, DAG, DL, Subtarget))
-    return V;
 
   // Exploits AVX2 VSHLV/VSRLV instructions for efficient unsigned vector shifts
   // with out-of-bounds clamping.

@@ -11613,7 +11613,8 @@ SDValue DAGCombiner::visitSHL(SDNode *N) {
 // (srl (mul (zext i32:$a to i64), (zext i32:$a to i64)), 32) -> (mulhu $a, $b)
 // (sra (mul (sext i32:$a to i64), (sext i32:$a to i64)), 32) -> (mulhs $a, $b)
 static SDValue combineShiftToMULH(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
-                                  const TargetLowering &TLI) {
+                                  const TargetLowering &TLI,
+                                  bool LegalOperations) {
   assert((N->getOpcode() == ISD::SRL || N->getOpcode() == ISD::SRA) &&
          "SRL or SRA node is required here!");
 
@@ -11654,8 +11655,7 @@ static SDValue combineShiftToMULH(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
     if (!UShiftAmtSrc) {
       return true;
     }
-    unsigned UShiftAmt = UShiftAmtSrc->getZExtValue();
-    return UShiftAmt < NarrowVTSize;
+    return UShiftAmtSrc->getAPIntValue().ult(NarrowVTSize);
   };
 
   // If the lower part of the MUL is also used and MUL_LOHI is supported
@@ -11690,20 +11690,25 @@ static SDValue combineShiftToMULH(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
   assert((WideVT == RightOp.getValueType()) &&
          "Cannot have a multiply node with two different operand types.");
 
-  // Proceed with the transformation if the wide type is twice as large
-  // as the narrow type.
-  if (WideVT.getScalarSizeInBits() != 2 * NarrowVTSize)
+  // Proceed with the transformation if the wide type is at least twice as
+  // large as the narrow type.
+  unsigned WideVTSize = WideVT.getScalarSizeInBits();
+  if (WideVTSize < 2 * NarrowVTSize)
+    return SDValue();
+
+  // For types wider than twice the narrow type, avoid duplicating a multi-use
+  // multiply since the result also requires wide extension (and masking).
+  if (WideVTSize > 2 * NarrowVTSize && !ShiftOperand.hasOneUse())
     return SDValue();
 
   // Check the shift amount with the narrow type size.
   // Proceed with the transformation if the shift amount is the width
   // of the narrow type.
-  unsigned ShiftAmt = ShiftAmtSrc->getZExtValue();
-  if (ShiftAmt != NarrowVTSize)
+  if (ShiftAmtSrc->getAPIntValue() != NarrowVTSize)
     return SDValue();
 
   // If the operation feeding into the MUL is a sign extend (sext),
-  // we use mulhs. Othewise, zero extends (zext) use mulhu.
+  // we use mulhs. Otherwise, zero extends (zext) use mulhu.
   unsigned MulhOpcode = IsSignExt ? ISD::MULHS : ISD::MULHU;
 
   // Combine to mulh if mulh is legal/custom for the narrow type on the target
@@ -11718,8 +11723,43 @@ static SDValue combineShiftToMULH(SDNode *N, const SDLoc &DL, SelectionDAG &DAG,
   if (!TLI.isOperationLegalOrCustom(MulhOpcode, TransformVT))
     return SDValue();
 
+  // For types wider than twice the narrow type, avoid replacing a legal wide
+  // multiply with a custom-lowered narrow MULH when the result still has to be
+  // extended back to the wider type.
+  if (WideVTSize > 2 * NarrowVTSize &&
+      !TLI.isOperationLegal(MulhOpcode, TransformVT)) {
+    EVT WideTransformVT = WideVT;
+    if (WideVT.isVector())
+      WideTransformVT =
+          TLI.getLegalTypeToTransformTo(*DAG.getContext(), WideVT);
+    if (WideTransformVT.getScalarType() == WideVT.getScalarType() &&
+        TLI.isOperationLegal(ISD::MUL, WideTransformVT))
+      return SDValue();
+  }
+
+  bool NeedMask =
+      WideVTSize > 2 * NarrowVTSize && N->getOpcode() == ISD::SRL && IsSignExt;
+  if (NeedMask && LegalOperations &&
+      !TLI.isOperationLegalOrCustom(ISD::AND, WideVT))
+    return SDValue();
+
   SDValue Result =
       DAG.getNode(MulhOpcode, DL, NarrowVT, LeftOp.getOperand(0), MulhRightOp);
+
+  // For elements wider than twice the narrow type, the bits of the product
+  // above bit (2 * NarrowVTSize - 1) are copies of its sign bit (sext) or
+  // zero (zext), so extend the MULH the same way as the inputs. A logical
+  // shift of a signed product then has to clear the top NarrowVTSize bits.
+  if (WideVTSize > 2 * NarrowVTSize) {
+    Result = DAG.getExtOrTrunc(IsSignExt, Result, DL, WideVT);
+    if (NeedMask) {
+      APInt Mask = APInt::getLowBitsSet(WideVTSize, WideVTSize - NarrowVTSize);
+      Result = DAG.getNode(ISD::AND, DL, WideVT, Result,
+                           DAG.getConstant(Mask, DL, WideVT));
+    }
+    return Result;
+  }
+
   bool IsSigned = N->getOpcode() == ISD::SRA;
   return DAG.getExtOrTrunc(IsSigned, Result, DL, WideVT);
 }
@@ -11973,7 +12013,7 @@ SDValue DAGCombiner::visitSRA(SDNode *N) {
 
   // Try to transform this shift into a multiply-high if
   // it matches the appropriate pattern detected in combineShiftToMULH.
-  if (SDValue MULH = combineShiftToMULH(N, DL, DAG, TLI))
+  if (SDValue MULH = combineShiftToMULH(N, DL, DAG, TLI, LegalOperations))
     return MULH;
 
   // Attempt to convert a sra of a load into a narrower sign-extending load.
@@ -12300,7 +12340,7 @@ SDValue DAGCombiner::visitSRL(SDNode *N) {
 
   // Try to transform this shift into a multiply-high if
   // it matches the appropriate pattern detected in combineShiftToMULH.
-  if (SDValue MULH = combineShiftToMULH(N, DL, DAG, TLI))
+  if (SDValue MULH = combineShiftToMULH(N, DL, DAG, TLI, LegalOperations))
     return MULH;
 
   if (SDValue AVG = foldShiftToAvg(N, DL))
