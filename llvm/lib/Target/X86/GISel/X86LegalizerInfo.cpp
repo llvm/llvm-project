@@ -51,6 +51,7 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   bool HasBMI = Subtarget.hasBMI();
   bool HasVPOPCNTDQ = Subtarget.hasVPOPCNTDQ();
   bool HasBITALG = Subtarget.hasBITALG();
+  bool HasSSSE3 = Subtarget.hasSSSE3();
 
   const LLT p0 = LLT::pointer(0, Subtarget.isTarget64BitLP64() ? 64 : 32);
   const LLT s1 = LLT::scalar(1);
@@ -183,10 +184,25 @@ X86LegalizerInfo::X86LegalizerInfo(const X86Subtarget &STI,
   getActionDefinitionsBuilder({G_UMIN, G_UMAX, G_SMIN, G_SMAX})
       .widenScalarToNextPow2(0, /*Min=*/32)
       .lower();
-
-  getActionDefinitionsBuilder(G_ABS)
-      .widenScalarToNextPow2(0, /*Min=*/8)
-      .lower();
+  
+  // integer absolute value
+getActionDefinitionsBuilder(G_ABS)
+    .legalFor(HasSSSE3, {v16s8, v8s16, v4s32})
+    .legalFor(HasAVX2, {v32s8, v16s16, v8s32})
+    .legalFor(HasDQI, {v2s64, v4s64})
+    .legalFor(HasAVX512, {v16s32, v8s64})
+    .legalFor(HasBWI, {v64s8, v32s16})
+    .clampMinNumElements(0, s8, 16)
+    .clampMinNumElements(0, s16, 8)
+    .clampMinNumElements(0, s32, 4)
+    .clampMinNumElements(0, s64, 2)
+    .clampMaxNumElements(0, s8, HasBWI ? 64 : (HasAVX2 ? 32 : 16))
+    .clampMaxNumElements(0, s16, HasBWI ? 32 : (HasAVX2 ? 16 : 8))
+    .clampMaxNumElements(0, s32, HasAVX512 ? 16 : (HasAVX2 ? 8 : 4))
+    .clampMaxNumElements(0, s64, HasAVX512 ? 8 : (HasDQI ? 4 : 2))
+    .widenScalarToNextPow2(0, /*Min=*/8)
+    .scalarize(0)
+    .lower();
 
   // integer addition/subtraction
   getActionDefinitionsBuilder({G_ADD, G_SUB})
