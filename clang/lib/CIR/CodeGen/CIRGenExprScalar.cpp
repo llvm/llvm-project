@@ -673,14 +673,19 @@ public:
                                   builder.getBoolTy());
       }
 
-      // Decrement of a bool-like value is not implemented yet.
-      // See https://github.com/llvm/llvm-project/issues/247673.
+      // Decrement of a bool-like value toggles it: 0 - 1 converts to true.
       if (!isInc && valType->hasBooleanConversionSemantics()) {
-        cgf.cgm.errorNYI(e->getSourceRange(),
-                         "atomic decrement of a bool-like value");
-        // Return a well-typed value so that callers which store the result do
-        // not dereference a null mlir::Value after the diagnostic.
-        return builder.getFalse(loc);
+        cir::IntType intTy = builder.getBoolMemoryTy();
+        mlir::Value one = builder.getConstInt(loc, intTy, 1);
+        Address intAddr = lv.getAddress().withElementType(builder, intTy);
+        auto rmw = cir::AtomicFetchOp::create(
+            builder, loc, intAddr.getPointer(), one, cir::AtomicFetchKind::Xor,
+            cir::MemOrder::SequentiallyConsistent, cir::SyncScopeKind::System,
+            builder.getI64IntegerAttr(intAddr.getAlignment().getQuantity()),
+            lv.isVolatileQualified(), /*fetch_first=*/true);
+        mlir::Value old = builder.createCast(
+            cir::CastKind::int_to_bool, rmw->getResult(0), builder.getBoolTy());
+        return isPre ? builder.createNot(loc, old) : old;
       }
 
       // Special case for atomic increment / decrement on integers, emit
@@ -750,9 +755,12 @@ public:
     //          -> bool = (int)bool + 1
     //          -> bool = ((int)bool + 1 != 0)
     // An interesting aspect of this is that increment is always true.
-    // Decrement does not have this property.
-    if (e->isIncrementOp() && type->hasBooleanConversionSemantics()) {
-      value = builder.getTrue(cgf.getLoc(e->getExprLoc()));
+    // Decrement toggles the value: converting 0 - 1 back to bool yields true.
+    if (type->hasBooleanConversionSemantics()) {
+      if (e->isIncrementOp())
+        value = builder.getTrue(cgf.getLoc(e->getExprLoc()));
+      else
+        value = builder.createNot(cgf.getLoc(e->getExprLoc()), value);
     } else if (type->isIntegerType()) {
       QualType promotedType;
       [[maybe_unused]] bool canPerformLossyDemotionCheck = false;
