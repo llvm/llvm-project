@@ -15,6 +15,7 @@
 #include <future>
 #include <latch>
 #include <mutex>
+#include <rcu>
 #include <semaphore>
 #include <shared_mutex>
 #include <thread>
@@ -135,6 +136,18 @@ void test() {
       voidTask.get_future();
     }
   }
+
+#if TEST_STD_VER >= 26 && defined(__cpp_lib_rcu)
+
+  { // [saferecl.rcu]
+    // expected-warning@+1 {{ignoring return value of function declared with 'nodiscard' attribute}}
+    std::rcu_default_domain();
+
+    // expected-warning@+1 {{ignoring return value of function declared with 'nodiscard' attribute}}
+    std::rcu_default_domain().try_lock();
+  }
+
+#endif
 
   // std::scoped_lock
   {
