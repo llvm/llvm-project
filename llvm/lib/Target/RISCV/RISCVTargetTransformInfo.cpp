@@ -2420,103 +2420,73 @@ RISCVTTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *Ty,
       return getArithmeticReductionCost(Instruction::And, Ty, FMF, CostKind);
   }
 
-  if (IID == Intrinsic::maximum || IID == Intrinsic::minimum) {
-    SmallVector<unsigned, 3> Opcodes;
-    InstructionCost ExtraCost = 0;
-    switch (IID) {
-    case Intrinsic::maximum:
-      if (FMF.noNaNs()) {
-        Opcodes = {RISCV::VFREDMAX_VS, RISCV::VFMV_F_S};
-      } else {
-        Opcodes = {RISCV::VMFNE_VV, RISCV::VCPOP_M, RISCV::VFREDMAX_VS,
-                   RISCV::VFMV_F_S};
-        // Cost of Canonical Nan + branch
-        // lui a0, 523264
-        // fmv.w.x fa0, a0
-        Type *DstTy = Ty->getScalarType();
-        const unsigned EltTyBits = DstTy->getScalarSizeInBits();
-        Type *SrcTy = IntegerType::getIntNTy(DstTy->getContext(), EltTyBits);
-        ExtraCost = 1 +
-                    getCastInstrCost(Instruction::UIToFP, DstTy, SrcTy,
-                                     TTI::CastContextHint::None, CostKind) +
-                    getCFInstrCost(Instruction::CondBr, CostKind);
-      }
-      break;
-
-    case Intrinsic::minimum:
-      if (FMF.noNaNs()) {
-        Opcodes = {RISCV::VFREDMIN_VS, RISCV::VFMV_F_S};
-      } else {
-        Opcodes = {RISCV::VMFNE_VV, RISCV::VCPOP_M, RISCV::VFREDMIN_VS,
-                   RISCV::VFMV_F_S};
-        // Cost of Canonical Nan + branch
-        // lui a0, 523264
-        // fmv.w.x fa0, a0
-        Type *DstTy = Ty->getScalarType();
-        const unsigned EltTyBits = DL.getTypeSizeInBits(DstTy);
-        Type *SrcTy = IntegerType::getIntNTy(DstTy->getContext(), EltTyBits);
-        ExtraCost = 1 +
-                    getCastInstrCost(Instruction::UIToFP, DstTy, SrcTy,
-                                     TTI::CastContextHint::None, CostKind) +
-                    getCFInstrCost(Instruction::CondBr, CostKind);
-      }
-      break;
-    }
-    if (LT.first > 1) {
-      // For LMUL > 8, have to account for additional VF[MAX/MIN] instructions
-      // as well as extra NaN checks
-      unsigned SplitOp =
-          IID == Intrinsic::maximum ? RISCV::VFMAX_VV : RISCV::VFMIN_VV;
-      InstructionCost SplitCost =
-          getRISCVInstructionCost(SplitOp, LT.second, CostKind);
-      if (!FMF.noNaNs())
-        SplitCost +=
-            2 * getRISCVInstructionCost({RISCV::VMFEQ_VV, RISCV::VMERGE_VVM},
-                                        LT.second, CostKind);
-      ExtraCost += (LT.first - 1) * SplitCost;
-    }
-    return ExtraCost + getRISCVInstructionCost(Opcodes, LT.second, CostKind);
-  }
-
   // IR Reduction is composed by one rvv reduction instruction and vmv
-  unsigned SplitOp;
+  SmallVector<unsigned, 1> SplitOps;
   SmallVector<unsigned, 3> Opcodes;
+  InstructionCost ExtraCost = 0;
   switch (IID) {
   default:
     llvm_unreachable("Unsupported intrinsic");
+  case Intrinsic::minimum:
+  case Intrinsic::maximum: {
+    bool IsMin = IID == Intrinsic::minimum;
+    unsigned ReductionOp = IsMin ? RISCV::VFREDMIN_VS : RISCV::VFREDMAX_VS;
+    unsigned SplitOp = IsMin ? RISCV::VFMIN_VV : RISCV::VFMAX_VV;
+    if (FMF.noNaNs()) {
+      Opcodes = {ReductionOp, RISCV::VFMV_F_S};
+      SplitOps = {SplitOp};
+      break;
+    }
+    Opcodes = {RISCV::VMFNE_VV, RISCV::VCPOP_M, ReductionOp, RISCV::VFMV_F_S};
+    SplitOps = {SplitOp, RISCV::VMFEQ_VV, RISCV::VMERGE_VVM, RISCV::VMFEQ_VV,
+                RISCV::VMERGE_VVM};
+    // Cost of Canonical Nan + branch
+    // lui a0, 523264
+    // fmv.w.x fa0, a0
+    Type *DstTy = Ty->getScalarType();
+    const unsigned EltTyBits = DstTy->getScalarSizeInBits();
+    Type *SrcTy = IntegerType::getIntNTy(DstTy->getContext(), EltTyBits);
+    ExtraCost = 1 +
+                getCastInstrCost(Instruction::UIToFP, DstTy, SrcTy,
+                                 TTI::CastContextHint::None, CostKind) +
+                getCFInstrCost(Instruction::CondBr, CostKind);
+    break;
+  }
   case Intrinsic::smax:
-    SplitOp = RISCV::VMAX_VV;
+    SplitOps = {RISCV::VMAX_VV};
     Opcodes = {RISCV::VREDMAX_VS, RISCV::VMV_X_S};
     break;
   case Intrinsic::smin:
-    SplitOp = RISCV::VMIN_VV;
+    SplitOps = {RISCV::VMIN_VV};
     Opcodes = {RISCV::VREDMIN_VS, RISCV::VMV_X_S};
     break;
   case Intrinsic::umax:
-    SplitOp = RISCV::VMAXU_VV;
+    SplitOps = {RISCV::VMAXU_VV};
     Opcodes = {RISCV::VREDMAXU_VS, RISCV::VMV_X_S};
     break;
   case Intrinsic::umin:
-    SplitOp = RISCV::VMINU_VV;
+    SplitOps = {RISCV::VMINU_VV};
     Opcodes = {RISCV::VREDMINU_VS, RISCV::VMV_X_S};
     break;
   case Intrinsic::maxnum:
   case Intrinsic::maximumnum:
-    SplitOp = RISCV::VFMAX_VV;
+    SplitOps = {RISCV::VFMAX_VV};
     Opcodes = {RISCV::VFREDMAX_VS, RISCV::VFMV_F_S};
     break;
   case Intrinsic::minnum:
   case Intrinsic::minimumnum:
-    SplitOp = RISCV::VFMIN_VV;
+    SplitOps = {RISCV::VFMIN_VV};
     Opcodes = {RISCV::VFREDMIN_VS, RISCV::VFMV_F_S};
     break;
   }
   // Add a cost for data larger than LMUL8
   InstructionCost SplitCost =
-      (LT.first > 1) ? (LT.first - 1) *
-                           getRISCVInstructionCost(SplitOp, LT.second, CostKind)
-                     : 0;
-  return SplitCost + getRISCVInstructionCost(Opcodes, LT.second, CostKind);
+      (LT.first > 1)
+          ? (LT.first - 1) *
+                getRISCVInstructionCost(SplitOps, LT.second, CostKind)
+          : 0;
+  return ExtraCost + SplitCost +
+         getRISCVInstructionCost(Opcodes, LT.second, CostKind);
 }
 
 InstructionCost
