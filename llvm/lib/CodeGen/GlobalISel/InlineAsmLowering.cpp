@@ -599,6 +599,15 @@ bool InlineAsmLowering::lowerInlineAsm(
     }
 
     case InlineAsm::isClobber: {
+      // A clobber picks an address constraint if one of its alternatives is
+      // "p" (e.g. "~{cc}p"), but there's no address to pass to the asm.
+      if (OpInfo.ConstraintType == TargetLowering::C_Address) {
+        emitInlineAsmError(MIRBuilder, Call,
+                           "cannot handle address constraint '" +
+                               Twine(OpInfo.ConstraintCode) + "' for a clobber",
+                           GetOrCreateVRegs(Call));
+        return true;
+      }
 
       const unsigned NumRegs = OpInfo.Regs.size();
       if (NumRegs > 0) {
