@@ -62,8 +62,8 @@ exit:
   ret i1 %r
 }
 
-; The false value of %s2 is the select-like %or, whose operands must not be
-; sunk into the false block, since the true-side clone of %or uses %z2.
+; The false value of %s2 is the select-like %add, whose operands must not be
+; sunk into the false block, since the true-side clone of %add uses %z2.
 define i32 @select_like_in_slice(i32 %n, i1 %c, i32 %a, i32 %b) !prof !0 {
 ; CHECK-LABEL: define i32 @select_like_in_slice(
 ; CHECK-SAME: i32 [[N:%.*]], i1 [[C:%.*]], i32 [[A:%.*]], i32 [[B:%.*]]) !prof [[PROF0]] {
@@ -83,11 +83,11 @@ define i32 @select_like_in_slice(i32 %n, i1 %c, i32 %a, i32 %b) !prof !0 {
 ; CHECK-NEXT:    [[C_FROZEN:%.*]] = freeze i1 [[C]]
 ; CHECK-NEXT:    br i1 [[C_FROZEN]], label %[[SELECT_TRUE_SINK:.*]], label %[[SELECT_END]], !prof [[PROF2]]
 ; CHECK:       [[SELECT_TRUE_SINK]]:
-; CHECK-NEXT:    [[TMP0:%.*]] = or i32 1, [[Z2]]
+; CHECK-NEXT:    [[TMP0:%.*]] = add i32 1, [[Z2]]
 ; CHECK-NEXT:    br label %[[SELECT_END]]
 ; CHECK:       [[SELECT_END]]:
 ; CHECK-NEXT:    [[S0:%.*]] = phi i32 [ [[A]], %[[SELECT_TRUE_SINK]] ], [ [[B]], %[[LATCH]] ]
-; CHECK-NEXT:    [[OR:%.*]] = phi i32 [ [[TMP0]], %[[SELECT_TRUE_SINK]] ], [ [[Z2]], %[[LATCH]] ]
+; CHECK-NEXT:    [[ADD:%.*]] = phi i32 [ [[TMP0]], %[[SELECT_TRUE_SINK]] ], [ [[Z2]], %[[LATCH]] ]
 ; CHECK-NEXT:    [[S2:%.*]] = phi i32 [ [[A]], %[[SELECT_TRUE_SINK]] ], [ [[Z2]], %[[LATCH]] ]
 ; CHECK-NEXT:    [[I_NEXT]] = add i32 [[I]], 1
 ; CHECK-NEXT:    [[OC:%.*]] = icmp slt i32 [[I_NEXT]], [[N]]
@@ -113,8 +113,8 @@ latch:
   %s0 = select i1 %c, i32 %a, i32 %b, !prof !2
   %z1 = zext i1 %c to i32
   %z2 = zext i1 %c to i32
-  %or = or i32 %z1, %z2
-  %s2 = select i1 %c, i32 %a, i32 %or, !prof !2
+  %add = add i32 %z1, %z2
+  %s2 = select i1 %c, i32 %a, i32 %add, !prof !2
   %i.next = add i32 %i, 1
   %oc = icmp slt i32 %i.next, %n
   br i1 %oc, label %outer, label %exit, !prof !1

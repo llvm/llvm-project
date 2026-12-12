@@ -838,12 +838,8 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
     // A GEP(Y, Aux(C)) with a single index, where Aux(C) is ZExt/SExt of an i1
     // condition C or a sign-bit shift, can also be treated like a select, with
     // condition C and values GEP(Y, 1) (GEP(Y, -1) for SExt/AShr) and Y.
-    // Group members other than the leader are not checked with
-    // shouldTreatInstructionLikeSelect, so check it here to let targets opt
-    // in to GEP select-likes.
     if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
-      if (GEP->getNumIndices() != 1 ||
-          !TTI->shouldTreatInstructionLikeSelect(GEP))
+      if (GEP->getNumIndices() != 1)
         return SelectInfo.end();
       Value *Idx = GEP->getOperand(1);
       auto It = SelectInfo.find(Idx);
@@ -953,6 +949,11 @@ void SelectOptimizeImpl::collectSelectGroups(BasicBlock &BB,
       // Auxiliary with same condition
       auto [CurrCond, IsAux, IsRev, CondIdx] = It->second;
       if (Cond != CurrCond) {
+        AlreadyProcessed = true;
+        break;
+      }
+
+      if (!IsAux && !TTI->shouldTreatInstructionLikeSelect(NI)) {
         AlreadyProcessed = true;
         break;
       }

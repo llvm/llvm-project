@@ -562,11 +562,18 @@ public:
     using namespace llvm::PatternMatch;
     if (match(I, m_Select(m_Value(), m_Constant(), m_Constant())))
       return false;
+    if (!isa<SelectInst>(I))
+      return false;
     // If the select is a logical-and/logical-or then it is better treated as a
-    // and/or by the backend.
-    return isa<SelectInst>(I) &&
-           !match(I, m_CombineOr(m_LogicalAnd(m_Value(), m_Value()),
-                                 m_LogicalOr(m_Value(), m_Value())));
+    // and/or by the backend, unless its condition is shared with other
+    // instructions, in which case it will likely be converted with them.
+    const Value *C;
+    if (match(I, m_CombineOr(m_LogicalAnd(m_Value(C), m_Value()),
+                             m_LogicalOr(m_Value(C), m_Value())))) {
+      match(C, m_Not(m_Value(C)));
+      return !C->hasOneUse();
+    }
+    return true;
   }
 
   virtual bool enableInterleavedAccessVectorization() const { return false; }
