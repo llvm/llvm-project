@@ -1182,10 +1182,80 @@ def TryAcquireCapabilityDocs : Documentation {
   let Category = DocCatFunction;
   let Heading = "try_acquire_capability, try_acquire_shared_capability";
   let Content = [{
-Marks a function that attempts to acquire a capability. This function may fail to
-actually acquire the capability; they accept a Boolean value determining
-whether acquiring the capability means success (true), or failing to acquire
-the capability means success (false).
+Marks a function, function pointer, or function reference that attempts to
+acquire a capability and returns a boolean, integer, floating-point, complex,
+enumeration, pointer, or pointer-to-member value indicating whether acquisition
+succeeded (the analysis ignores these attributes on functions with other return
+types, e.g. `void`). The first argument must be a boolean or integer constant
+expression specifying whether a non-zero return value (`true` or `1`) or zero
+(`false` or `0`) indicates that the capability was successfully acquired; any
+remaining arguments specify the capabilities acquired on success (defaulting to
+`this` when omitted on a non-static member function of a capability type). Other
+non-zero values are treated as `true`, and `-Wthread-safety-attributes` warns
+about them. If the first argument is not a constant expression,
+`-Wthread-safety-attributes` warns about it and the attribute is ignored. An
+attribute on a redeclaration must be identical to one of the attributes of the
+earlier declaration, and two attributes of the same declaration for the same
+capability must not have the same access mode but different success values, or
+different access modes but the same success value. If they do,
+`-Wthread-safety-attributes` warns about the later attribute and it is ignored.
+When explicit capability arguments are provided and `-Wthread-safety-beta` is
+enabled, the analysis checks the function body to verify that the specified
+capabilities are held on return paths indicating success and are not held on
+return paths indicating failure.
+  }];
+}
+
+def ReturnRangeDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "return_range";
+  let Content = [{
+Specifies an inclusive range `[min, max]` of values that a function, function
+pointer, or function reference may return. The return type must be a
+non-boolean integer or unscoped enumeration type. Both `min` and `max` must be
+integer constant expressions whose values fit in a signed or unsigned 64-bit
+integer (`INT64_MIN` to `UINT64_MAX`), satisfy `min <= max`, and lie within
+the representable range of the return type.
+
+When a function with this attribute is defined, Clang's `-Wreturn-range`
+analysis checks each reachable `return` statement and warns if the returned
+value is outside `[min, max]` or if it cannot verify that the returned value
+lies within `[min, max]`. At call sites, range-based analyses such as
+`try_acquire_capability_range` and `try_acquire_shared_capability_range` use
+the declared return range to narrow the possible return values of calls to the
+annotated function. This attribute is strictly for static analysis and does not
+affect code generation.
+
+At most one `return_range` attribute may appear on a declaration, and
+redeclarations that specify `return_range` must use identical bounds (or omit
+the attribute to inherit it from earlier declarations).
+  }];
+}
+
+def TryAcquireCapabilityRangeDocs : Documentation {
+  let Category = DocCatFunction;
+  let Heading = "try_acquire_capability_range, try_acquire_shared_capability_range";
+  let Content = [{
+Marks a function, function pointer, or function reference that attempts to
+acquire a capability and returns a non-boolean integer, unscoped enumeration, or
+pointer value indicating whether acquisition succeeded. The first two arguments
+must be integer constant expressions that specify the inclusive range
+`[low, high]` of return values that indicate that the capability was
+successfully acquired (pointer return values are compared as unsigned integers
+of type `uintptr_t`); any remaining arguments specify the capabilities acquired
+on success (defaulting to `this` when omitted on a non-static member function of
+a capability type). When explicit capability arguments are provided and
+`-Wthread-safety-beta` is enabled, the analysis checks the function body to
+verify that the specified capabilities are held on return paths whose value is
+within `[low, high]` and are not held on return paths outside `[low, high]`.
+
+Several attributes for the same capability and access mode describe the union
+of their ranges. If `low > high`, an error is diagnosed. If the return type is
+not one of these types, if the range does not contain any value of the return
+type, if an attribute on a redeclaration conflicts with an earlier declaration,
+or if the range overlaps with the success values of an earlier attribute of the
+same declaration that acquires the same capability in the other access mode,
+`-Wthread-safety-attributes` warns about the attribute and it is ignored.
   }];
 }
 

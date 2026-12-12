@@ -4404,6 +4404,10 @@ def warn_thread_attribute_decl_not_lockable : Warning<
 def warn_thread_attribute_decl_not_pointer : Warning<
   "%0 only applies to pointer types; type here is %1">,
   InGroup<ThreadSafetyAttributes>, DefaultIgnore;
+def warn_thread_attribute_success_value_not_constant : Warning<
+  "%0 attribute success value is not a constant expression; ignoring "
+  "the attribute">,
+  InGroup<ThreadSafetyAttributes>, DefaultIgnore;
 def warn_thread_attribute_not_on_scoped_lockable_param : Warning<
   "%0 attribute applies to function parameters only if their type is a "
   "function pointer or a reference to a 'scoped_lockable'-annotated type">,
@@ -4419,6 +4423,65 @@ def err_attribute_argument_out_of_bounds_extra_info : Error<
   "%plural{0:no parameters to index into|"
   "1:can only be 1, since there is one parameter|"
   ":must be between 1 and %2}2">;
+def err_thread_attribute_empty_range : Error<
+  "%0 attribute range [%1, %2] is empty">;
+def warn_thread_attribute_range_return_type : Warning<
+  "%0 attribute only applies to functions and function pointers or references "
+  "that return a non-boolean integer, unscoped enumeration, or pointer type; "
+  "type here is %1; ignoring the attribute">,
+  InGroup<ThreadSafetyAttributes>, DefaultIgnore;
+def warn_thread_attribute_range_outside_return_type : Warning<
+  "%0 attribute range [%1, %2] does not contain any value of return type %3; "
+  "ignoring the attribute">,
+  InGroup<ThreadSafetyAttributes>, DefaultIgnore;
+def warn_thread_attribute_range_disjoint_from_return_range : Warning<
+  "%0 attribute range [%1, %2] does not overlap with 'return_range' [%3, %4]">,
+  InGroup<ThreadSafetyAttributes>, DefaultIgnore;
+
+// Return range attribute and analysis
+def err_return_range_bound_too_wide : Error<
+  "%0 attribute bound %1 does not fit in a 64-bit integer">;
+def err_return_range_empty : Error<
+  "%0 attribute range [%1, %2] is empty">;
+def warn_return_range_not_on_fun_ptr : Warning<
+  "%0 attribute on a %select{variable|field}1 requires the "
+  "%select{variable|field}1 to be of function pointer type">,
+  InGroup<ReturnRange>;
+def warn_return_range_return_type : Warning<
+  "%0 attribute only applies to functions and function pointers or references "
+  "that return a non-boolean integer or unscoped enumeration type; type here "
+  "is %1; ignoring the attribute">,
+  InGroup<ReturnRange>;
+def warn_return_range_bound_outside_return_type : Warning<
+  "%0 attribute range [%1, %2] exceeds the range of return type %3; "
+  "ignoring the attribute">,
+  InGroup<ReturnRange>;
+def warn_return_range_duplicate_attr : Warning<
+  "duplicate %0 attribute; ignoring the attribute">,
+  InGroup<ReturnRange>;
+def warn_return_range_conflicting_redecl : Warning<
+  "%0 attribute on redeclaration conflicts with previous declaration; "
+  "ignoring the attribute">,
+  InGroup<ReturnRange>;
+def warn_return_range_out_of_bounds : Warning<
+  "returning %select{value|value %0}1 outside declared 'return_range' [%2, %3]">,
+  InGroup<ReturnRange>;
+def warn_return_range_unverified : Warning<
+  "cannot verify that return value is within declared 'return_range' [%0, %1]">,
+  InGroup<ReturnRange>;
+def warn_thread_attribute_trylock_non_binary_value : Warning<
+  "%0 attribute success value %1 is treated as 'true'; specify 'true' or use "
+  "%select{'try_acquire_capability_range'|"
+  "'try_acquire_shared_capability_range'}2 to match a specific return value">,
+  InGroup<ThreadSafetyAttributes>, DefaultIgnore;
+def warn_thread_attribute_conflicting_redecl : Warning<
+  "%0 attribute on redeclaration conflicts with previous declaration; "
+  "ignoring the attribute">,
+  InGroup<ThreadSafetyAttributes>, DefaultIgnore;
+def warn_thread_attribute_conflicting_attr : Warning<
+  "%0 attribute conflicts with an earlier attribute on the same declaration; "
+  "ignoring the attribute">,
+  InGroup<ThreadSafetyAttributes>, DefaultIgnore;
 
 // Thread Safety Analysis
 def warn_unlock_but_no_lock : Warning<"releasing %0 '%1' that was not held">,

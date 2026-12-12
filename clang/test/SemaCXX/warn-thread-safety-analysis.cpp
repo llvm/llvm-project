@@ -2225,6 +2225,50 @@ struct TestTryLock {
 
 } // end namespace TrylockTest
 
+namespace TrylockConstantSuccessValue {
+
+enum { kSuccess = 1 };
+enum { kFailure = 0 };
+constexpr bool kTrue = true;
+template <typename T> constexpr T one() { return T(1); }
+
+class Foo {
+  Mutex mu;
+  int a GUARDED_BY(mu);
+
+  bool tryLockEnum() EXCLUSIVE_TRYLOCK_FUNCTION(kSuccess, mu);
+  bool tryLockFalseEnum() EXCLUSIVE_TRYLOCK_FUNCTION(kFailure, mu);
+  bool tryLockConstexpr() EXCLUSIVE_TRYLOCK_FUNCTION(kTrue, mu);
+  bool tryLockParen() EXCLUSIVE_TRYLOCK_FUNCTION((true), mu);
+  // The function template must be instantiated to evaluate the success value.
+  bool tryLockTemplate() EXCLUSIVE_TRYLOCK_FUNCTION(one<bool>(), mu);
+
+  void test() {
+    if (!tryLockFalseEnum()) {
+      a = 0;
+      mu.Unlock();
+    }
+    if (tryLockTemplate()) {
+      a = 4;
+      mu.Unlock();
+    }
+    if (tryLockEnum()) {
+      a = 1;
+      mu.Unlock();
+    }
+    if (tryLockConstexpr()) {
+      a = 2;
+      mu.Unlock();
+    }
+    if (tryLockParen()) {
+      a = 3;
+      mu.Unlock();
+    }
+  }
+};
+
+} // end namespace TrylockConstantSuccessValue
+
 
 namespace TestTemplateAttributeInstantiation {
 
@@ -4448,6 +4492,113 @@ void Foo::test1() {
 } // end namespace TryLockEqTest
 
 
+// try_acquire_capability(true, ...) is handled as a success range that
+// contains all non-zero values.
+namespace TryLockValueTest {
+
+class Foo {
+  Mutex mu_;
+  int a GUARDED_BY(mu_);
+
+  int    tryLockMutexI() EXCLUSIVE_TRYLOCK_FUNCTION(1, mu_);
+  double tryLockMutexD() EXCLUSIVE_TRYLOCK_FUNCTION(1, mu_);
+  void unlock() UNLOCK_FUNCTION(mu_);
+  bool cond();
+
+  void test();
+};
+
+void Foo::test() {
+  if (tryLockMutexI() == 2) {
+    a = 0;
+    unlock();
+  }
+
+  switch (tryLockMutexI()) {
+  case 0:
+    a = 0;  // expected-warning {{writing variable 'a' requires holding mutex 'mu_' exclusively}}
+    break;
+  default:
+    a = 0;
+    unlock();
+    break;
+  }
+
+  switch (static_cast<int>(mu_.TryLock())) {
+  case 1:
+    a = 0;
+    unlock();
+    break;
+  case 0:
+    break;
+  }
+
+  if (!cond() && mu_.TryLock()) {
+    a = 0;
+    unlock();
+  }
+
+  {
+    bool b = mu_.TryLock();
+    if (b || b) {
+      a = 0;
+      unlock();
+    }
+  }
+
+  // The right-hand side of || is only evaluated if the left-hand side is
+  // false and the right-hand side of && only if the left-hand side is true.
+  if (mu_.TryLock() || mu_.TryLock()) {
+    a = 0;
+    unlock();
+  }
+
+  if (!mu_.TryLock() && !mu_.TryLock())
+    return;
+  a = 0;
+  unlock(); // expected-note {{mutex released here}}
+
+  // A conversion to char may truncate a non-zero value to zero.
+  {
+    char c = tryLockMutexI();
+    if (c) {
+      a = 0;    // expected-warning {{writing variable 'a' requires holding mutex 'mu_' exclusively}}
+      unlock(); // expected-warning {{releasing mutex 'mu_' that was not held}}
+    }
+  }
+
+  // The left-hand side of || may be true without calling TryLock().
+  bool b = cond() || mu_.TryLock();
+  if (!b)
+    return;
+  a = 0;  // expected-warning {{writing variable 'a' requires holding mutex 'mu_' exclusively}}
+
+  if (__builtin_expect_with_probability(mu_.TryLock(), 1, 0.9)) {
+    a = 0;
+    unlock();
+  }
+
+  // The result of a try_acquire_capability function with a floating-point
+  // return type is modeled as zero or non-zero.
+  if (tryLockMutexD()) {
+    a = 0;
+    unlock();
+  }
+
+  if (!tryLockMutexD())
+    return;
+  a = 0;
+  unlock();
+
+  // Comparisons of such a result with constants are not modeled.
+  if (tryLockMutexD() == 1.0) {
+    a = 0; // expected-warning {{writing variable 'a' requires holding mutex 'mu_' exclusively}}
+  }
+}
+
+} // end namespace TryLockValueTest
+
+
 namespace ExistentialPatternMatching {
 
 class Graph {
@@ -5092,8 +5243,8 @@ void Foo::foo3() { }
 void Foo::lock() { mu1_.Lock();  mu2_.Lock(); }
 void Foo::readerlock() { mu1_.ReaderLock();  mu2_.ReaderLock(); }
 void Foo::unlock() { mu1_.Unlock();  mu2_.Unlock(); }
-bool Foo::trylock()       { return true; }
-bool Foo::readertrylock() { return true; }
+bool Foo::trylock()       { mu1_.Lock();  mu2_.Lock();  return true; }
+bool Foo::readertrylock() { mu1_.ReaderLock();  mu2_.ReaderLock();  return true; }
 
 
 void Foo::test() {
@@ -9004,3 +9155,1475 @@ void testNamespaceUnion() {
 }
 
 } // namespace AnonymousMembers
+
+namespace TryAcquireRangeTest {
+
+class LOCKABLE RangeMutex {
+public:
+  void Lock() EXCLUSIVE_LOCK_FUNCTION();
+  void Unlock() UNLOCK_FUNCTION();
+  int TryLockNonNeg() TRY_ACQUIRE_RANGE(0, __INT_MAX__);
+  int ReaderTryLockNonNeg() TRY_ACQUIRE_SHARED_RANGE(0, __INT_MAX__);
+};
+
+class LOCKABLE REENTRANT_CAPABILITY ReentrantRangeMutex {
+public:
+  void Lock() EXCLUSIVE_LOCK_FUNCTION();
+  void Unlock() UNLOCK_FUNCTION();
+  int TryLockNonNeg() TRY_ACQUIRE_RANGE(0, __INT_MAX__);
+};
+
+enum RangeLockResult { RANGE_LOCK_OK, RANGE_LOCK_BUSY };
+
+struct TestRange {
+  RangeMutex mu;
+  RangeMutex mu2;
+  int a GUARDED_BY(mu);
+  bool cond;
+
+  int trylockZero() TRY_ACQUIRE_RANGE(0, 0, mu);
+  int trylockPosSigned() TRY_ACQUIRE_RANGE(1, __INT_MAX__, mu);
+  unsigned trylockPosUnsigned() TRY_ACQUIRE_RANGE(1, ~0U, mu);
+  int trylockNeg() TRY_ACQUIRE_RANGE(-10, -1, mu);
+  int trylockBounded() TRY_ACQUIRE_RANGE(1, 10, mu);
+  int trylockSharedBounded() TRY_ACQUIRE_SHARED_RANGE(1, 10, mu);
+  int trylockMode() TRY_ACQUIRE_RANGE(1, 1, mu) TRY_ACQUIRE_SHARED_RANGE(2, 2, mu);
+
+  static void fail() __attribute__((noreturn));
+
+  // Verify that trylock function implementations comply with the annotation.
+  int implTryLock(bool ok) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    if (ok) {
+      mu.Lock();
+      return 0;
+    }
+    return -1;
+  }
+
+  void testImplicitThisAndShared() {
+    if (mu.TryLockNonNeg() >= 0) {
+      a = 1;
+      mu.Unlock();
+    } else {
+      a = 2; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+    }
+
+    if (0 <= mu.ReaderTryLockNonNeg()) {
+      int v = a;
+      (void)v;
+      a = 3; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+      mu.Unlock();
+    }
+  }
+
+  void testZeroSuccess() {
+    if (trylockZero() == 0) {
+      a = 1;
+      mu.Unlock();
+    }
+    if (!trylockZero()) {
+      a = 2;
+      mu.Unlock();
+    }
+    if (trylockZero())
+      return;
+    a = 3;
+    mu.Unlock();
+  }
+
+  RangeLockResult trylockEnum() TRY_ACQUIRE_RANGE(RANGE_LOCK_OK, RANGE_LOCK_OK, mu);
+
+  void testUnscopedEnumResult() {
+    if (trylockEnum() == RANGE_LOCK_OK) {
+      a = 1;
+      mu.Unlock();
+    }
+    switch (trylockEnum()) {
+    case RANGE_LOCK_OK:
+      a = 2;
+      mu.Unlock();
+      break;
+    case RANGE_LOCK_BUSY:
+      break;
+    }
+  }
+
+  ReentrantRangeMutex rmu;
+  int b GUARDED_BY(rmu);
+
+  // Re-branching on a trylock result must not hide a reentrancy mismatch.
+  void testReentrantRebranch(bool c) {
+    int r = rmu.TryLockNonNeg(); // expected-note 2{{mutex acquired here}}
+    if (r < 0)
+      return;
+    if (c)
+      rmu.Lock();
+    if (r >= 0) // expected-warning {{mutex 'rmu' is not held on every path through here with equal reentrancy depth}}
+      b = 1;
+    rmu.Unlock();
+  } // expected-warning {{mutex 'rmu' is not held on every path through here}}
+
+  void testSignedVsUnsignedTruthiness() {
+    // Unsigned > 0 matches truthiness because 0 is the only non-success value.
+    if (trylockPosUnsigned()) {
+      a = 1;
+      mu.Unlock();
+    }
+    // Signed [1, INT_MAX] does NOT match truthiness because negative values are
+    // also truthy.
+    if (trylockPosSigned()) {
+      a = 2; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+    }
+    if (trylockPosSigned() > 0) {
+      a = 3;
+      mu.Unlock();
+    }
+  }
+
+  void testBoundedAndNegativeRanges() {
+    int r = trylockBounded();
+    if (r >= 1 && r <= 10) {
+      a = 1;
+      mu.Unlock();
+    }
+
+    int r2 = trylockBounded();
+    if (r2 >= 1) {
+      a = 2; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+    }
+    if (r2 <= 10) {
+      a = 3; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+    }
+
+    int r3 = trylockBounded();
+    if (r3 < 1 || r3 > 10)
+      return;
+    a = 4;
+    mu.Unlock();
+
+    int rn = trylockNeg();
+    if (!(rn >= -10 && rn <= -1))
+      return;
+    a = 5;
+    mu.Unlock();
+  }
+
+  void testSharedBounded() {
+    int r = trylockSharedBounded();
+    bool ok = (1 <= r && 10 >= r);
+    if (ok) {
+      int v = a;
+      (void)v;
+      a = 1; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+      mu.Unlock();
+    }
+  }
+
+  void testLogicalWithExternalCond() {
+    if (cond && mu.TryLockNonNeg() >= 0) {
+      a = 1;
+      mu.Unlock();
+    }
+    if (cond || mu.TryLockNonNeg() < 0)
+      return;
+    a = 2;
+    mu.Unlock();
+  }
+
+  void testLogicalFalseNegationTrap() {
+    int r = mu.TryLockNonNeg();
+    bool failed = (cond && r < 0);
+    if (failed)
+      return;
+    // When !cond and r < 0, failed is false even though trylock failed.
+    a = 1; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+  }
+
+  void testConditionalAndStmtExpr() {
+    if ((mu.TryLockNonNeg() >= 0) ? 1 : 0) {
+      a = 1;
+      mu.Unlock();
+    }
+    if (({ int r = mu.TryLockNonNeg(); __builtin_expect(r < 0, 0); }))
+      return;
+    a = 2;
+    mu.Unlock();
+
+    (mu.TryLockNonNeg() >= 0) ? static_cast<void>(0) : fail();
+    a = 3;
+    mu.Unlock();
+  }
+
+  void testRefinementWithoutFalseDoubleLock() {
+    int r = mu.TryLockNonNeg();
+    if (r < 0)
+      return;
+    if (r == 0) {
+      a = 1;
+    } else if (r > 0) {
+      a = 2;
+    }
+    a = 3;
+    mu.Unlock();
+  }
+
+  void testGenuineDoubleLockWarns() {
+    if (mu.TryLockNonNeg() >= 0) { // expected-note {{mutex acquired here}}
+      if (mu.TryLockNonNeg() >= 0) { // expected-warning {{acquiring mutex 'mu' that is already held}}
+      }
+      mu.Unlock();
+    }
+  }
+
+  void testRebranchAtJoin() {
+    int r = mu.TryLockNonNeg();
+    if (r < 0)
+      cond = true;
+    if (r < 0)
+      return;
+    a = 1;
+    mu.Unlock();
+  }
+
+  void testIncompleteRebranchStillWarns() {
+    int r = mu.TryLockNonNeg(); // expected-note {{mutex acquired here}}
+    if (r < 0)
+      cond = true;
+    // r == 0 does not separate r >= 1 (held) from r < 0 (not held)!
+    if (r == 0) { // expected-warning {{mutex 'mu' is not held on every path through here}}
+      mu.Unlock();
+      return;
+    }
+    a = 1; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+  }
+
+  void testModeRefinementAfterJoin() {
+    int r = trylockMode();
+    if (r == 1)
+      cond = true;
+    else if (r == 2)
+      cond = false;
+    else
+      return;
+    // The join keeps the shared fact. Refining it to exclusive on the r == 1
+    // edge must not be reported as a double acquisition.
+    if (r == 1) {
+      a = 1;
+      mu.Unlock();
+    } else {
+      mu.Unlock();
+    }
+  }
+
+  // Evaluating a long chain of logical operators on local variables must
+  // take linear instead of exponential time.
+  void testLongLogicalChain() {
+    int r = mu.TryLockNonNeg();
+    bool b0 = r >= 0;
+    bool b1 = b0 && b0, b2 = b1 && b1, b3 = b2 && b2, b4 = b3 && b3;
+    bool b5 = b4 && b4, b6 = b5 && b5, b7 = b6 && b6, b8 = b7 && b7;
+    bool b9 = b8 && b8, b10 = b9 && b9, b11 = b10 && b10, b12 = b11 && b11;
+    bool b13 = b12 && b12, b14 = b13 && b13, b15 = b14 && b14;
+    bool b16 = b15 && b15, b17 = b16 && b16, b18 = b17 && b17;
+    bool b19 = b18 && b18, b20 = b19 && b19, b21 = b20 && b20;
+    bool b22 = b21 && b21, b23 = b22 && b22, b24 = b23 && b23;
+    bool b25 = b24 && b24, b26 = b25 && b25, b27 = b26 && b26;
+    bool b28 = b27 && b27, b29 = b28 && b28, b30 = b29 && b29;
+    if (b30) {
+      a = 1;
+      mu.Unlock();
+    }
+  }
+
+  void testMultiAttrExclusiveVsShared() {
+    int r = trylockMode();
+    if (r == 1) {
+      a = 1;
+      mu.Unlock();
+    } else if (r == 2) {
+      int v = a;
+      (void)v;
+      a = 2; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+      mu.Unlock();
+    }
+  }
+
+  static void testReassignedTargetBeforeBranch(TestRange *r1, TestRange *r2) {
+    TestRange *p = r1;
+    int res = p->trylockZero();
+    p = r2;
+    if (res == 0) {
+      r1->a = 1;
+      p->a = 2; // expected-warning {{writing variable 'a' requires holding mutex 'r2->mu' exclusively}} \
+                // expected-note {{found near match 'r1->mu'}}
+      r1->mu.Unlock();
+    }
+
+    TestRange *q = r1;
+    if (({
+          int s = q->trylockZero();
+          q = r2;
+          s == 0;
+        })) {
+      r1->a = 3;
+      q->a = 4; // expected-warning {{writing variable 'a' requires holding mutex 'r2->mu' exclusively}} \
+                // expected-note {{found near match 'r1->mu'}}
+      r1->mu.Unlock();
+    }
+  }
+};
+
+template <typename... Mus>
+int trylockVariadicRange(Mus &...mus) TRY_ACQUIRE_RANGE(0, 1, mus...);
+
+void testVariadicAndFuncPtr(RangeMutex &m1, RangeMutex &m2,
+                            int (*fp)() TRY_ACQUIRE_RANGE(0, 0, m1)) {
+  if (trylockVariadicRange(m1, m2) == 1) {
+    m1.Unlock();
+    m2.Unlock();
+  }
+  if (fp() == 0) {
+    m1.Unlock();
+  }
+}
+
+} // namespace TryAcquireRangeTest
+
+namespace TryAcquireBodyVerificationTest {
+
+class LOCKABLE OpaqueTryMutex {
+public:
+  // Zero capability arguments refer to 'this' and skip body verification,
+  // matching ACQUIRE() and RELEASE().
+  bool TryLock() EXCLUSIVE_TRYLOCK_FUNCTION(true) { return true; }
+  bool ReaderTryLock() SHARED_TRYLOCK_FUNCTION(true) { return true; }
+  int TryLockRange() TRY_ACQUIRE_RANGE(0, 0) { return 0; }
+  int ReaderTryLockRange() TRY_ACQUIRE_SHARED_RANGE(0, 0) { return 0; }
+  void Lock() EXCLUSIVE_LOCK_FUNCTION();
+  void ReaderLock() SHARED_LOCK_FUNCTION();
+  void Unlock() UNLOCK_FUNCTION();
+  void AssertHeld() ASSERT_EXCLUSIVE_LOCK();
+  void AssertReaderHeld() ASSERT_SHARED_LOCK();
+};
+
+class LOCKABLE REENTRANT_CAPABILITY ReentrantTryMutex {
+public:
+  void Lock() EXCLUSIVE_LOCK_FUNCTION();
+  void Unlock() UNLOCK_FUNCTION();
+  bool TryLock() EXCLUSIVE_TRYLOCK_FUNCTION(true);
+};
+
+class SCOPED_LOCKABLE TryMutexGuard {
+public:
+  TryMutexGuard(Mutex *mu) EXCLUSIVE_LOCK_FUNCTION(mu);
+  ~TryMutexGuard() UNLOCK_FUNCTION();
+};
+
+bool rawHwTryLock();
+void logAttempt(int code);
+int trylockWideZero(Mutex &m) TRY_ACQUIRE_RANGE(0, 0, m);
+
+class BodyCheckSuite {
+  Mutex mu;
+  Mutex mu2;
+  Mutex outer_mu;
+  OpaqueTryMutex omu;
+  ReentrantTryMutex rmu;
+  int a GUARDED_BY(mu);
+  int *pt_a PT_GUARDED_BY(mu);
+  int attempts;
+
+  int delegateZero() TRY_ACQUIRE_RANGE(0, 0, mu);
+  int delegateErrno() TRY_ACQUIRE_RANGE(0, __INT_MAX__, mu);
+
+  //===--------------------------------------------------------------------===//
+  // Valid implementations
+  //===--------------------------------------------------------------------===//
+
+  bool validTryAcquireIfElse(bool cond) EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    if (cond) {
+      mu.Lock();
+      a = 1;
+      return true;
+    }
+    return false;
+  }
+
+  int validTryAcquireFalseOnZero(bool cond)
+      EXCLUSIVE_TRYLOCK_FUNCTION(false, mu) {
+    if (!cond)
+      return -16;
+    mu.Lock();
+    return 0;
+  }
+
+  bool validAlwaysFail() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) { return false; }
+
+  bool validRepeatedResultCheck() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = mu.TryLock();
+    if (ok)
+      a = 1;
+    if (ok)
+      return true;
+    return false;
+  }
+
+  bool validAlwaysSucceed() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu.Lock();
+    return true;
+  }
+
+  bool validSharedIfElse(bool cond) SHARED_TRYLOCK_FUNCTION(true, mu) {
+    if (!cond)
+      return false;
+    mu.ReaderLock();
+    int v = a;
+    (void)v;
+    return true;
+  }
+
+  bool validDelegate() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    return mu.TryLock();
+  }
+
+  bool validSharedDelegate() SHARED_TRYLOCK_FUNCTION(true, mu) {
+    return mu.ReaderTryLock();
+  }
+
+  bool validInvertedDelegate() EXCLUSIVE_TRYLOCK_FUNCTION(false, mu) {
+    return !mu.TryLock();
+  }
+
+  int validRangeDelegate() TRY_ACQUIRE_RANGE(0, 0, mu) {
+    return delegateZero();
+  }
+
+  int validRangeTernary(bool cond) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    return mu.TryLock() ? 0 : -16;
+  }
+
+  int validRangeCommaTernary(bool cond) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    return cond ? (mu.Lock(), 0) : -16;
+  }
+
+  bool validShortCircuitAnd(bool ready) EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    return ready && mu.TryLock();
+  }
+
+  bool validShortCircuitAndViaVar(bool ready)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = ready && mu.TryLock();
+    return ok;
+  }
+
+  bool validRetryOr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    return mu.TryLock() || mu.TryLock();
+  }
+
+  bool validRetryOrViaVar() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = mu.TryLock() || mu.TryLock();
+    return ok;
+  }
+
+  // Copying a trylock result must not crash.
+  bool validCopiedResult() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = mu.TryLock();
+    bool ok2 = ok;
+    return ok2;
+  }
+
+  bool validSingleReturnLocalVar(bool cond)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = false;
+    if (cond) {
+      mu.Lock();
+      a = 1;
+      ok = true;
+    }
+    ++attempts;
+    if (ok) {
+      a = 2;
+    }
+    return ok;
+  }
+
+  bool validConditionalTrylockAssign(bool cond)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = false;
+    if (cond)
+      ok = mu.TryLock();
+    return ok;
+  }
+
+  int validSplitSignChecks() TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int err = delegateZero();
+    if (err < 0)
+      return err;
+    if (err > 0)
+      return -err;
+    a = 3;
+    return 0;
+  }
+
+  bool validOuterGuardSingleReturn(bool cond)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    TryMutexGuard outer(&outer_mu);
+    bool ok = false;
+    if (cond) {
+      mu.Lock();
+      ok = true;
+    }
+    return ok;
+  }
+
+  bool validOuterGuardDelegate() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    TryMutexGuard outer(&outer_mu);
+    return mu.TryLock();
+  }
+
+  int *validPtrTryAcquire(bool cond) EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    if (!cond)
+      return nullptr;
+    mu.Lock();
+    return &a;
+  }
+
+  const int *validSharedPtrTryAcquire(bool cond)
+      SHARED_TRYLOCK_FUNCTION(true, mu) {
+    if (!cond)
+      return nullptr;
+    mu.ReaderLock();
+    return &a;
+  }
+
+  bool validMultiLockRollback() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu, mu2) {
+    if (!mu.TryLock())
+      return false;
+    if (!mu2.TryLock()) {
+      mu.Unlock();
+      return false;
+    }
+    return true;
+  }
+
+  int validStackedModeSingleReturn(int req)
+      TRY_ACQUIRE_RANGE(1, 1, mu) TRY_ACQUIRE_SHARED_RANGE(2, 2, mu) {
+    int mode = 0;
+    if (req == 1) {
+      mu.Lock();
+      a = 10;
+      mode = 1;
+    } else if (req == 2) {
+      mu.ReaderLock();
+      mode = 2;
+    }
+    if (mode != 0) {
+      int v = a;
+      (void)v;
+    }
+    logAttempt(mode);
+    return mode;
+  }
+
+  int validDisjointRanges(int kind)
+      TRY_ACQUIRE_RANGE(0, 0, mu) TRY_ACQUIRE_RANGE(2, 5, mu) {
+    if (kind == 0) {
+      mu.Lock();
+      return 0;
+    }
+    if (kind == 2) {
+      mu.Lock();
+      return 4;
+    }
+    return 1;
+  }
+
+  bool validAssertHeldImpl() EXCLUSIVE_TRYLOCK_FUNCTION(true, omu) {
+    if (rawHwTryLock()) {
+      omu.AssertHeld();
+      return true;
+    }
+    return false;
+  }
+
+  bool validAssertSharedHeldImpl() SHARED_TRYLOCK_FUNCTION(true, omu) {
+    if (rawHwTryLock()) {
+      omu.AssertReaderHeld();
+      return true;
+    }
+    return false;
+  }
+
+  bool validReentrantTryAcquire(bool cond)
+      EXCLUSIVE_LOCKS_REQUIRED(rmu) EXCLUSIVE_TRYLOCK_FUNCTION(true, rmu) {
+    bool ok = false;
+    if (cond) {
+      rmu.Lock();
+      ok = true;
+    }
+    return ok;
+  }
+
+  enum SwitchMode { SM_Fail, SM_Lock };
+
+  int validExhaustiveEnumSwitch(SwitchMode m) TRY_ACQUIRE_RANGE(1, 1, mu) {
+    switch (m) {
+    case SM_Fail:
+      return 0;
+    case SM_Lock:
+      mu.Lock();
+      return 1;
+    }
+  }
+
+  int validBoundedSwitch(bool cond) TRY_ACQUIRE_RANGE(1, 1, mu) {
+    int m = cond ? 1 : 0;
+    switch (m) {
+    case 0:
+      return 0;
+    case 1:
+      mu.Lock();
+      return 1;
+    default:
+      // Infeasible because m is bounded to {0, 1}.
+      return 1;
+    }
+  }
+
+  int validRetryLoop() TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int fail = -16;
+    for (int i = 0; i < 3; ++i) {
+      if (mu.TryLock())
+        return 0;
+    }
+    return fail;
+  }
+
+  struct LogMsg {
+    LogMsg(const char *);
+    ~LogMsg();
+  };
+  static void logMessage(const LogMsg &);
+  int logAttempts;
+
+  bool validTemporaryInJoinBlock() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = mu.TryLock();
+    if (!ok)
+      ++logAttempts;
+    logMessage(LogMsg("trylock"));
+    return ok;
+  }
+
+  bool badRebranchAfterUnlock() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) { // expected-note {{mutex acquired here}}
+    bool ok = mu.TryLock();
+    if (ok)
+      mu.Unlock();
+    if (ok)
+      return true; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+    return false;
+  }
+
+  static constexpr int constexprNegErr() { return -513; }
+  static inline bool inlineIsErrPtr(const void *p) {
+    return (__UINTPTR_TYPE__)p >= (__UINTPTR_TYPE__)(__INTPTR_TYPE__)-4095;
+  }
+  static inline __INTPTR_TYPE__ inlinePtrErr(const void *p) {
+    return (__INTPTR_TYPE__)p;
+  }
+  void *lookupMaybeErrPtr();
+
+  int validInlineHelperAndDoWhile0(bool retry) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int ret;
+    mu.Lock();
+    void *p = lookupMaybeErrPtr();
+    if (inlineIsErrPtr(p)) {
+      ret = (int)inlinePtrErr(p);
+      goto fail_unlock;
+    }
+    if (retry) {
+      ret = constexprNegErr();
+      goto fail_unlock;
+    }
+    return 0;
+
+  fail_unlock:
+    do {
+      mu.Unlock();
+    } while (0);
+    return ret;
+  }
+
+  //===--------------------------------------------------------------------===//
+  // Invalid implementations
+  //===--------------------------------------------------------------------===//
+
+  bool badSuccessWithoutLock() // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    return true; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  // The trylock result is not used by the return statements.
+  bool badUnusedResult(bool dead) EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = mu.TryLock(); // expected-note {{mutex acquired here}}
+    if (dead)
+      return false; // expected-warning {{mutex 'mu' is still held at the end of function}}
+    return ok;
+  }
+
+  bool badDiscardedResult() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    (void)mu.TryLock(); // expected-note {{mutex acquired here}}
+    return false; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  bool badFailureStillLocked() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu.Lock(); // expected-note {{mutex acquired here}}
+    return false; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int badInvertedTryAcquire(bool cond) // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(false, mu) {
+    if (cond) {
+      mu.Lock(); // expected-note {{mutex acquired here}}
+      return 1; // expected-warning {{mutex 'mu' is still held at the end of function}}
+    }
+    return 0; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  bool badSharedWithoutLock() // expected-note@+1 {{mutex acquired here}}
+      SHARED_TRYLOCK_FUNCTION(true, mu) {
+    return true; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  bool badWrongLockKindSharedInsteadOfExcl() // expected-note@+1 {{the other acquisition of mutex 'mu' is here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu.ReaderLock(); // expected-warning {{mutex 'mu' is acquired exclusively and shared in the same scope}}
+    return true;
+  }
+
+  bool badWrongLockKindExclInsteadOfShared() // expected-note@+1 {{the other acquisition of mutex 'mu' is here}}
+      SHARED_TRYLOCK_FUNCTION(true, mu) {
+    mu.Lock(); // expected-warning {{mutex 'mu' is acquired exclusively and shared in the same scope}}
+    return true;
+  }
+
+  int badRangeSuccessWithoutLock() // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(0, 0, mu) {
+    return 0; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badRangeFailureStillLocked() TRY_ACQUIRE_RANGE(0, 0, mu) {
+    mu.Lock(); // expected-note {{mutex acquired here}}
+    return -1; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int badRangeWiderThanDeclared(bool cond) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    mu.Lock(); // expected-note {{mutex acquired here}}
+    return cond ? 0 : 1; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int badSharedRangeWithoutLock() // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_SHARED_RANGE(1, 10, mu) {
+    return 5; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badSharedRangeOutOfBounds(bool low) TRY_ACQUIRE_SHARED_RANGE(1, 10, mu) {
+    mu.ReaderLock(); // expected-note {{mutex acquired here}}
+    return low ? 0 : 11; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int badStackedModeSwapped(bool excl) // expected-note@+1 {{the other acquisition of mutex 'mu' is here}} expected-note@+2 {{the other acquisition of mutex 'mu' is here}}
+      TRY_ACQUIRE_RANGE(1, 1, mu)
+      TRY_ACQUIRE_SHARED_RANGE(2, 2, mu) {
+    if (excl) {
+      mu.Lock(); // expected-warning {{mutex 'mu' is acquired exclusively and shared in the same scope}}
+      return 2;
+    }
+    mu.ReaderLock(); // expected-warning {{mutex 'mu' is acquired exclusively and shared in the same scope}}
+    return 1;
+  }
+
+  bool badPartialMultiLockAnd() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu, mu2) {
+    return mu.TryLock() && mu2.TryLock(); // expected-warning {{mutex 'mu' is still held at the end of function}} \
+                                          // expected-note {{mutex acquired here}}
+  }
+
+  bool badMultiLockMissingRollback() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu, mu2) {
+    if (!mu.TryLock()) // expected-note {{mutex acquired here}}
+      return false;
+    if (!mu2.TryLock())
+      return false; // expected-warning {{mutex 'mu' is still held at the end of function}}
+    return true;
+  }
+
+  bool badScopedGuardReleasesTarget() // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    TryMutexGuard guard(&mu);
+    return true; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badUnlockedAfterSuccess() // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int err = delegateZero();
+    if (err == 0)
+      mu.Unlock();
+    return err; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badUnknownReturnUnlocked(int unknown) // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(0, 0, mu) {
+    return unknown; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badUnknownReturnLocked(int unknown) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    mu.Lock(); // expected-note {{mutex acquired here}}
+    return unknown; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  bool badShortCircuitOr(bool shortcut) // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    return shortcut || mu.TryLock(); // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  bool badShortCircuitOrViaVar(bool shortcut) // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = shortcut || mu.TryLock();
+    return ok; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badNarrowingTruncation() // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(0, 0, mu) {
+    // A non-zero failure value such as 256 truncates to 0!
+    return (signed char)trylockWideZero(mu); // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badIncompleteRangeCheck() // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int err = delegateZero();
+    if (err < 0)
+      return err;
+    // Misses err > 0 where delegateZero() failed!
+    return 0; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badMutatedSourceVar() // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int x = -1;
+    int y = x + 1; // y is 0, while mu is not locked!
+    x = -2;
+    return y; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int badLoopMutation(int n) // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int err = -16;
+    for (int i = 0; i < n; ++i) {
+      err = 0;
+    }
+    return err; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int *badMutablePtrFromShared(bool cond) SHARED_TRYLOCK_FUNCTION(true, mu) {
+    if (!cond)
+      return nullptr;
+    mu.ReaderLock();
+    return &a; // expected-warning {{returning pointer to variable 'a' requires holding mutex 'mu' exclusively}}
+  }
+
+  // The caller only holds mu if the returned pointer is 1. For any other
+  // non-null pointer, the caller may access 'a' without holding mu.
+  int *badSentinelRangeReturnsGuardedAddr() // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(1, 1, mu) {
+    return &a; // expected-warning {{returning pointer to variable 'a' requires holding mutex 'mu' exclusively}} expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  // The caller holds mu for every non-null return value.
+  int *goodNonNullRangeReturnsGuardedAddr(bool cond)
+      TRY_ACQUIRE_RANGE(1, (__UINTPTR_TYPE__)-1, mu) {
+    if (!cond)
+      return nullptr;
+    mu.Lock();
+    return &a;
+  }
+
+  // The returned address may be any non-null value, including values outside
+  // the success range. Hence mu is reported as held for a failure value and
+  // returning pt_a warns under -Wthread-safety-pointer.
+  int *errPtrRangeReturnsPtGuarded()
+      TRY_ACQUIRE_RANGE(1, (__UINTPTR_TYPE__)-4096, mu) {
+    mu.Lock(); // expected-note {{mutex acquired here}}
+    return pt_a; // expected-warning {{mutex 'mu' is still held at the end of function}} expected-warning{{returning pointer 'pt_a' requires holding mutex 'mu' exclusively}}
+  }
+
+  int *badSentinelRangeReturnsJoinedLocalGuardedAddr(bool b) // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(1, 1, mu) {
+    int *ret = nullptr;
+    if (b)
+      ret = &a; // expected-warning {{returning pointer to variable 'a' requires holding mutex 'mu' exclusively}}
+    return ret; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  int *badSentinelRangeReturnsLocalGuardedAddrPlusOffset(bool b) // expected-note@+1 {{mutex acquired here}}
+      TRY_ACQUIRE_RANGE(1, 1, mu) {
+    int *ret = nullptr;
+    if (b)
+      ret = &a; // expected-warning {{returning pointer to variable 'a' requires holding mutex 'mu' exclusively}}
+    return ret + 1; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  struct UnresolvedAliasGuardedNode {
+    Mutex lock;
+    int data GUARDED_BY(lock);
+  };
+  struct UnresolvedAliasGuardedReq {
+    UnresolvedAliasGuardedNode *head;
+  };
+  static void loadGuardedNodeByRef(UnresolvedAliasGuardedNode *&out,
+                                   UnresolvedAliasGuardedNode *in);
+
+  static int *badUnresolvedAliasReturnsGuardedAddr(
+      UnresolvedAliasGuardedReq *r)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, r->head->lock) { // expected-note{{mutex acquired here}}
+    UnresolvedAliasGuardedNode *h = nullptr;
+    loadGuardedNodeByRef(h, r->head);
+    if (!h)
+      return nullptr;
+    h->lock.Lock(); // expected-note{{mutex acquired here}}
+    return &h->data; // expected-warning{{mutex 'h->lock' is still held at the end of function}} expected-warning{{expecting mutex 'r->head->lock' to be held at the end of function}} expected-warning{{returning pointer to variable 'data' requires holding mutex 'h->lock' exclusively}} expected-note{{found near match 'r->head->lock'}}
+  }
+
+  bool badUnguardedAccessInBody(bool cond)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ok = false;
+    if (cond) {
+      mu.Lock();
+      ok = true;
+    }
+    a = 42; // expected-warning {{writing variable 'a' requires holding mutex 'mu' exclusively}}
+    return ok;
+  }
+
+  bool badReentrantMissingAcquire()
+      EXCLUSIVE_LOCKS_REQUIRED(rmu) EXCLUSIVE_TRYLOCK_FUNCTION(true, rmu) { // expected-note {{mutex acquired here}}
+    return true; // expected-warning {{expecting mutex 'rmu' to be held at the end of function}}
+  }
+
+  bool badReentrantLeakedOnFailure()
+      EXCLUSIVE_LOCKS_REQUIRED(rmu) EXCLUSIVE_TRYLOCK_FUNCTION(true, rmu) { // expected-note {{mutex acquired here}}
+    rmu.Lock();
+    return false; // expected-warning {{mutex 'rmu' is still held at the end of function}}
+  }
+
+  int *badReturnPtGuardedFromShared(bool cond)
+      SHARED_TRYLOCK_FUNCTION(true, mu) {
+    if (!cond)
+      return nullptr;
+    mu.ReaderLock(); // expected-note {{mutex acquired here}}
+    return pt_a; // expected-warning {{mutex 'mu' is still held at the end of function}} expected-warning {{returning pointer 'pt_a' requires holding mutex 'mu' exclusively}}
+  }
+
+  void requireMu() EXCLUSIVE_LOCKS_REQUIRED(mu);
+
+  int *validUnlockUnrelatedAtExit(bool cond, int *slot)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *res = nullptr;
+    outer_mu.Lock();
+    if (cond && slot) {
+      mu.Lock();
+      res = slot;
+    }
+    outer_mu.Unlock();
+    return res;
+  }
+
+  bool validUnlockOtherObjMemberAtExit(BodyCheckSuite *other, bool cond)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ret = false;
+    other->mu.Lock();
+    if (cond) {
+      mu.Lock();
+      ret = true;
+    }
+    other->mu.Unlock();
+    return ret;
+  }
+
+  bool badUnlockUnrelatedMissingTargetAtExit(bool cond) // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ret = false;
+    outer_mu.Lock();
+    if (cond)
+      ret = true;
+    outer_mu.Unlock();
+    return ret; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  bool badUnlockTargetAtExit() // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu.Lock();
+    mu.Unlock();
+    return true; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  bool badRequiresTargetAtExit(bool cond) // expected-note@+1 {{mutex acquired here}}
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    bool ret = false;
+    if (cond) {
+      mu.Lock(); // expected-note {{mutex acquired here}}
+      ret = true;
+    }
+    requireMu(); // expected-warning {{mutex 'mu' is not held on every path through here}} \
+                 // expected-warning {{calling function 'requireMu' requires holding mutex 'mu' exclusively}}
+    return ret; // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  static bool checkZeroIfValidPtr(int err, const void *p) {
+    return p ? (err == 0) : true;
+  }
+
+  void testCallsiteInlineThisRange() {
+    if (checkZeroIfValidPtr(delegateZero(), this)) {
+      a = 1;
+      mu.Unlock();
+    }
+    if (checkZeroIfValidPtr(delegateZero(), &this->outer_mu)) {
+      a = 2;
+      mu.Unlock();
+    }
+  }
+};
+
+// Redeclared try_acquire attributes on a reentrant capability.
+struct RedeclReentrantHolder {
+  Reentrancy::ReentrantMutex rmu;
+  bool tryLockOnce(bool cond) SHARED_TRYLOCK_FUNCTION(true, rmu);
+  int tryLockRangeOnce(bool cond) TRY_ACQUIRE_SHARED_RANGE(0, 0, rmu);
+
+  int delegateRedeclRange(bool cond) TRY_ACQUIRE_SHARED_RANGE(0, 0, rmu) {
+    return tryLockRangeOnce(cond);
+  }
+};
+
+bool RedeclReentrantHolder::tryLockOnce(bool cond)
+    SHARED_TRYLOCK_FUNCTION(true, rmu) {
+  if (!cond)
+    return false;
+  rmu.ReaderLock();
+  return true;
+}
+
+int RedeclReentrantHolder::tryLockRangeOnce(bool cond)
+    TRY_ACQUIRE_SHARED_RANGE(0, 0, rmu) {
+  if (!cond)
+    return -16;
+  rmu.ReaderLock();
+  return 0;
+}
+
+struct LoopExitAndDerefTryAcquireHolder {
+  Mutex mu;
+  int state;
+  bool ready();
+  void waitStep();
+
+  int validLoopUnmodifiedVar(bool fail) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    int ret = 0;
+    mu.Lock();
+    for (int i = 0; i < 2; ++i)
+      waitStep();
+    if (fail) {
+      mu.Unlock();
+      ret = -16;
+    }
+    return ret;
+  }
+
+  static LoopExitAndDerefTryAcquireHolder *
+  validDerefMemberCallAndField(LoopExitAndDerefTryAcquireHolder *dev)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, dev->mu) {
+    dev->mu.Lock();
+    if (dev->state > 1 || !dev->ready()) {
+      dev->mu.Unlock();
+      return nullptr;
+    }
+    return dev;
+  }
+
+  static LoopExitAndDerefTryAcquireHolder *
+  badShortCircuitDeref(LoopExitAndDerefTryAcquireHolder *dev, bool check)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, dev->mu) {
+    dev->mu.Lock(); // expected-note {{mutex acquired here}}
+    bool ok = check && dev->ready();
+    (void)ok;
+    return dev; // expected-warning {{mutex 'dev->mu' is still held at the end of function}}
+  }
+};
+
+struct PtrRangeTryAcquireHolder {
+  Mutex mu;
+  int guarded GUARDED_BY(mu);
+
+  int *tryLockNonNullOrErr(int mode)
+      TRY_ACQUIRE_RANGE(1, (__UINTPTR_TYPE__)-4096, mu) {
+    if (mode == 0)
+      return nullptr;
+    if (mode < 0)
+      return reinterpret_cast<int *>(static_cast<__INTPTR_TYPE__>(-16));
+    mu.Lock(); // expected-note{{mutex acquired here}}
+    return &guarded; // expected-warning{{mutex 'mu' is still held at the end of function}} expected-warning{{returning pointer to variable 'guarded' requires holding mutex 'mu' exclusively}}
+  }
+
+  void *delegateAndUse(int mode)
+      TRY_ACQUIRE_RANGE(1, (__UINTPTR_TYPE__)-4096, mu) {
+    int *p = tryLockNonNullOrErr(mode);
+    if (p == nullptr ||
+        reinterpret_cast<__UINTPTR_TYPE__>(p) >= (__UINTPTR_TYPE__)-4095)
+      return p;
+    guarded = 7;
+    return p;
+  }
+
+  static inline bool isErr(const void *p) {
+    return reinterpret_cast<__UINTPTR_TYPE__>(p) >= (__UINTPTR_TYPE__)-4095;
+  }
+
+  static inline bool isErrOrNull(const void *p) {
+    return p == nullptr || isErr(p);
+  }
+
+  template <typename T>
+  static constexpr void *errCast(const T *p) {
+    return const_cast<void *>(static_cast<const void *>(p));
+  }
+
+  static inline int ptrErrOrZero(const void *p) {
+    if (isErr(p))
+      return static_cast<int>(reinterpret_cast<__INTPTR_TYPE__>(p));
+    return 0;
+  }
+
+  int *tryLockOrErr(int mode)
+      TRY_ACQUIRE_RANGE(0, (__UINTPTR_TYPE__)-4096, mu) {
+    if (mode < 0)
+      return reinterpret_cast<int *>(static_cast<__INTPTR_TYPE__>(-16));
+    mu.Lock(); // expected-note{{mutex acquired here}}
+    return &guarded; // expected-warning{{mutex 'mu' is still held at the end of function}} expected-warning{{returning pointer to variable 'guarded' requires holding mutex 'mu' exclusively}}
+  }
+
+  int delegatePtrErrOrZero(int mode) TRY_ACQUIRE_RANGE(0, 0, mu) {
+    return ptrErrOrZero(tryLockOrErr(mode));
+  }
+
+  static inline int helperWithLockSideEffect(Mutex &m) {
+    m.Lock();
+    m.Unlock();
+    return 0;
+  }
+
+  int tryLockCallsHelperWithSideEffect()
+      EXCLUSIVE_TRYLOCK_FUNCTION(0, mu) { // expected-note {{mutex acquired here}}
+    return helperWithLockSideEffect(mu); // expected-warning {{expecting mutex 'mu' to be held at the end of function}}
+  }
+
+  void testCaller(int mode) {
+    int *p = tryLockNonNullOrErr(mode);
+    if (p != nullptr &&
+        reinterpret_cast<__UINTPTR_TYPE__>(p) < (__UINTPTR_TYPE__)-4095) {
+      guarded = 8;
+      mu.Unlock();
+    }
+    int *p2 = tryLockNonNullOrErr(mode);
+    if (p2 != nullptr) {
+      guarded = 9; // expected-warning {{writing variable 'guarded' requires holding mutex 'mu' exclusively}}
+    }
+    if (!isErrOrNull(tryLockNonNullOrErr(mode))) {
+      guarded = 10;
+      mu.Unlock();
+    }
+    if (!isErr(errCast(tryLockOrErr(mode)))) {
+      guarded = 11;
+      mu.Unlock();
+    }
+    if (ptrErrOrZero(tryLockOrErr(mode)) == 0) {
+      guarded = 12;
+      mu.Unlock();
+    }
+    if (!isErr(tryLockNonNullOrErr(mode))) {
+      guarded = 13; // expected-warning {{writing variable 'guarded' requires holding mutex 'mu' exclusively}}
+    }
+  }
+
+  static void testSplitChecksReassignedTarget(PtrRangeTryAcquireHolder *h1,
+                                              PtrRangeTryAcquireHolder *h2,
+                                              int mode) {
+    PtrRangeTryAcquireHolder *p = h1;
+    int *res = p->tryLockNonNullOrErr(mode);
+    p = h2;
+    if (!res)
+      return;
+    if (isErr(res))
+      return;
+    h1->guarded = 14;
+    p->guarded = 15; // expected-warning {{writing variable 'guarded' requires holding mutex 'h2->mu' exclusively}} \
+                     // expected-note {{found near match 'h1->mu'}}
+    h1->mu.Unlock();
+  }
+
+  Mutex mu2;
+  int *ptGuardedPtr PT_GUARDED_BY(mu2);
+
+  int *tryLockReturnPtGuardedViaStmtExpr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p = ptGuardedPtr; // expected-warning {{returning pointer 'ptGuardedPtr' requires holding mutex 'mu2' exclusively}}
+    if (!p)
+      return nullptr;
+    mu.Lock();
+    return ({
+      int *q = p;
+      q;
+    });
+  }
+
+  int *tryLockReturnPtGuardedTwoHop() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p = ptGuardedPtr; // expected-warning {{returning pointer 'ptGuardedPtr' requires holding mutex 'mu2' exclusively}}
+    if (!p)
+      return nullptr;
+    mu.Lock();
+    int *q = p;
+    return q;
+  }
+
+  int unguardedVal;
+  int guardedByMu2 GUARDED_BY(mu2);
+
+  int *tryLockOverwrittenGuardedPtrBeforeReturn(bool c)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p = &unguardedVal;
+    if (c) {
+      mu2.Lock();
+      p = &guardedByMu2;
+      *p = 1;
+      mu2.Unlock();
+      p = &unguardedVal;
+    }
+    if (!mu.TryLock())
+      return nullptr;
+    return p;
+  }
+
+  int *tryLockGuardedPtrInEarlyReturnBranch(bool c1, bool c2)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p = &unguardedVal;
+    if (c1) {
+      mu2.Lock();
+      p = &guardedByMu2;
+      *p = 1;
+      mu2.Unlock();
+      return nullptr;
+    }
+    if (c2)
+      p = &unguardedVal;
+    if (!mu.TryLock())
+      return nullptr;
+    return p;
+  }
+
+  int *tryLockReassignedParamPtr(int *p) EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu2.Lock();
+    p = &guardedByMu2; // expected-warning {{returning pointer to variable 'guardedByMu2' requires holding mutex 'mu2' exclusively}}
+    mu2.Unlock();
+    if (!mu.TryLock())
+      return nullptr;
+    return p;
+  }
+
+  int *tryLockIncrementedLocalPtr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu2.Lock();
+    int *p = &guardedByMu2; // expected-warning {{returning pointer to variable 'guardedByMu2' requires holding mutex 'mu2' exclusively}}
+    mu2.Unlock();
+    ++p;
+    if (!mu.TryLock()) // expected-note {{mutex acquired here}}
+      return nullptr;
+    return p; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  static void overwritePtr(int **pp);
+
+  int *tryLockEscapedLocalPtr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu2.Lock();
+    int *p = &guardedByMu2;
+    mu2.Unlock();
+    overwritePtr(&p);
+    if (!mu.TryLock()) // expected-note {{mutex acquired here}}
+      return nullptr;
+    return p; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int *tryLockSelfAssignedLocalPtr(bool c) EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p;
+    if (c)
+      p = &guardedByMu2; // expected-warning {{returning pointer to variable 'guardedByMu2' requires holding mutex 'mu2' exclusively}}
+    else
+      p = &unguardedVal;
+    p = p + 1;
+    if (!mu.TryLock()) // expected-note {{mutex acquired here}}
+      return nullptr;
+    return p; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int *tryLockLocalPtrInLoop(int n) EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p = &guardedByMu2; // expected-warning {{returning pointer to variable 'guardedByMu2' requires holding mutex 'mu2' exclusively}}
+    for (int i = 0; i < n; i++)
+      p = p + 1;
+    if (!mu.TryLock()) // expected-note {{mutex acquired here}}
+      return nullptr;
+    return p; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  // Each pointer may be derived from the previous one in two ways. Checking
+  // the returned pointer must not take exponential time.
+  int *tryLockPtrDerivationChain(int *p0, bool *c)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+#define DERIVE(n, m) int *p##n = c[n] ? p##m : p##m + 1;
+    DERIVE(1, 0) DERIVE(2, 1) DERIVE(3, 2) DERIVE(4, 3) DERIVE(5, 4)
+    DERIVE(6, 5) DERIVE(7, 6) DERIVE(8, 7) DERIVE(9, 8) DERIVE(10, 9)
+    DERIVE(11, 10) DERIVE(12, 11) DERIVE(13, 12) DERIVE(14, 13) DERIVE(15, 14)
+    DERIVE(16, 15) DERIVE(17, 16) DERIVE(18, 17) DERIVE(19, 18) DERIVE(20, 19)
+    DERIVE(21, 20) DERIVE(22, 21) DERIVE(23, 22) DERIVE(24, 23) DERIVE(25, 24)
+    DERIVE(26, 25) DERIVE(27, 26) DERIVE(28, 27) DERIVE(29, 28) DERIVE(30, 29)
+    DERIVE(31, 30) DERIVE(32, 31) DERIVE(33, 32) DERIVE(34, 33) DERIVE(35, 34)
+    DERIVE(36, 35) DERIVE(37, 36) DERIVE(38, 37) DERIVE(39, 38) DERIVE(40, 39)
+#undef DERIVE
+    if (!mu.TryLock()) // expected-note {{mutex acquired here}}
+      return nullptr;
+    return p40; // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int *ptGuardedArr PT_GUARDED_BY(mu2);
+
+  // '&*p' and '&p[0]' are checked like 'p', only once.
+  // 'ptGuardedPtr' may be null.
+  int *tryLockReturnAddrOfDeref() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu.Lock(); // expected-note {{mutex acquired here}}
+    return &*ptGuardedPtr; // expected-warning {{returning pointer 'ptGuardedPtr' requires holding mutex 'mu2' exclusively}} \
+                           // expected-warning {{mutex 'mu' is still held at the end of function}}
+  }
+
+  int *tryLockReturnAddrOfSubscript() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu.Lock();
+    return &ptGuardedArr[0]; // expected-warning {{returning pointer 'ptGuardedArr' requires holding mutex 'mu2' exclusively}}
+  }
+
+  struct Inner {
+    int field;
+    int arr[4];
+  };
+  Inner *ptGuardedInner PT_GUARDED_BY(mu2);
+  Inner *ptGuardedInnerByMu PT_GUARDED_BY(mu);
+  int (*ptGuardedArrPtr)[4] PT_GUARDED_BY(mu2);
+
+  // The pointee of the local pointer 'p' is accessed for '&p->field',
+  // '&(*p).field', 'p->arr', '&p->arr[0]', '*p' and '&(*p)[0]' if 'p' points
+  // to an array, and for '&r' if 'r' is bound to '*p'.
+  int *tryLockReturnLocalArrowMemberAddr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    Inner *p = ptGuardedInner; // expected-warning {{returning pointer 'ptGuardedInner' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return &p->field;
+  }
+
+  int *tryLockReturnLocalDerefMemberAddr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    Inner *p = ptGuardedInner; // expected-warning {{returning pointer 'ptGuardedInner' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return &(*p).field;
+  }
+
+  int *tryLockReturnLocalArrowArrayMember() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    Inner *p = ptGuardedInner; // expected-warning {{returning pointer 'ptGuardedInner' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return p->arr;
+  }
+
+  int *tryLockReturnLocalArrowArrayElemAddr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    Inner *p = ptGuardedInner; // expected-warning {{returning pointer 'ptGuardedInner' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return &p->arr[0];
+  }
+
+  int *tryLockReturnLocalDerefArrayPtr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int (*p)[4] = ptGuardedArrPtr; // expected-warning {{returning pointer 'ptGuardedArrPtr' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return *p;
+  }
+
+  int *tryLockReturnLocalDerefArrayElemAddr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int (*p)[4] = ptGuardedArrPtr; // expected-warning {{returning pointer 'ptGuardedArrPtr' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return &(*p)[0];
+  }
+
+  int *tryLockReturnLocalRefAddr() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p = ptGuardedPtr; // expected-warning {{returning pointer 'ptGuardedPtr' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    int &r = *p;
+    return &r;
+  }
+
+  // The reference is bound to the object that 'p' points to where it is
+  // initialized, not to the object that 'p' points to at the return.
+  int *tryLockReturnLocalRefAddrReassigned() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *p = ptGuardedPtr; // expected-warning {{returning pointer 'ptGuardedPtr' requires holding mutex 'mu2' exclusively}}
+    if (!p || !mu.TryLock())
+      return nullptr;
+    int &r = *p;
+    p = &unguardedVal;
+    return &r;
+  }
+
+  int *tryLockReturnLocalArrowMemberAddrOk() EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    Inner *p = ptGuardedInnerByMu;
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return &p->field;
+  }
+
+  int *tryLockReassignedPtrInSecondTernaryArm(bool c)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    int *q = &unguardedVal;
+    int *p1 = q;
+    q = &guardedByMu2; // expected-warning {{returning pointer to variable 'guardedByMu2' requires holding mutex 'mu2' exclusively}}
+    int *p2 = q;
+    if (!mu.TryLock())
+      return nullptr;
+    return c ? p1 : p2;
+  }
+
+  int *tryLockCommaLValueOverwritesGuardedPtrOk(int dummy)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu2.Lock();
+    int *p = &guardedByMu2;
+    mu2.Unlock();
+    ((void)dummy, p) = &unguardedVal;
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return p;
+  }
+
+  int *tryLockCondLValueAssignPreservesPriorGuardedPtrBad(bool c)
+      EXCLUSIVE_TRYLOCK_FUNCTION(true, mu) {
+    mu2.Lock();
+    int *p = &guardedByMu2; // expected-warning {{returning pointer to variable 'guardedByMu2' requires holding mutex 'mu2' exclusively}}
+    mu2.Unlock();
+    int *q = &unguardedVal;
+    (c ? p : q) = &unguardedVal;
+    if (!p || !mu.TryLock())
+      return nullptr;
+    return p;
+  }
+};
+
+} // namespace TryAcquireBodyVerificationTest

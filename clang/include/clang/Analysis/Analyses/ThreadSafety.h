@@ -19,18 +19,25 @@
 #define LLVM_CLANG_ANALYSIS_ANALYSES_THREADSAFETY_H
 
 #include "clang/Basic/SourceLocation.h"
+#include "llvm/ADT/APSInt.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
+#include <optional>
+#include <utility>
 
 namespace clang {
 
+class ASTContext;
 class AnalysisDeclContext;
+class Expr;
 class FunctionDecl;
 class NamedDecl;
+class QualType;
+class TryAcquireCapabilityRangeAttr;
 
 namespace threadSafety {
 
-class BeforeSet;
+class ThreadSafetyCache;
 
 /// This enum distinguishes between different kinds of operations that may
 /// need to be protected by locks. We use this enum in error handling.
@@ -311,13 +318,31 @@ private:
 /// Each block in the CFG is traversed exactly once.
 void runThreadSafetyAnalysis(AnalysisDeclContext &AC,
                              ThreadSafetyHandler &Handler,
-                             BeforeSet **Bset);
+                             ThreadSafetyCache **Cache);
 
-void threadSafetyCleanup(BeforeSet *Cache);
+void threadSafetyCleanup(ThreadSafetyCache *Cache);
 
 /// Helper function that returns a LockKind required for the given level
 /// of access.
 LockKind getLockKindFromAccessKind(AccessKind AK);
+
+/// Evaluates \p E as an integer constant of integral or enumeration type.
+/// Returns std::nullopt if \p E is null, value- or type-dependent, or not an
+/// integer constant expression. Used by Sema to check the success values of
+/// trylock attributes and by the analysis to evaluate them.
+std::optional<llvm::APSInt>
+getIntegralOrEnumConstantExpr(const Expr *E, const ASTContext &Ctx);
+
+/// Returns the first and last success value of the try_acquire_capability_range
+/// attribute \p A, or std::nullopt if either is not an integer constant of
+/// integral or unscoped enumeration type.
+std::optional<std::pair<llvm::APSInt, llvm::APSInt>>
+getTrylockSuccessRange(const TryAcquireCapabilityRangeAttr *A,
+                       const ASTContext &Ctx);
+
+/// Whether try_acquire_capability_range applies to functions that return
+/// \p Ty: a non-boolean integer, unscoped enumeration or pointer type.
+bool isRangeTrylockReturnType(QualType Ty);
 
 } // namespace threadSafety
 } // namespace clang

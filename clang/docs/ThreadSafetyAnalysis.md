@@ -468,19 +468,49 @@ elision). Acquire-type attributes on other member functions are treated as
 applying to that set of associated capabilities, while `RELEASE` implies that
 a function releases all associated capabilities in whatever mode they're held.
 
-### TRY_ACQUIRE(\<bool>, ...), TRY_ACQUIRE_SHARED(\<bool>, ...)
+### TRY_ACQUIRE(\<success>, ...), TRY_ACQUIRE_SHARED(\<success>, ...)
 
 *Previously:* `EXCLUSIVE_TRYLOCK_FUNCTION`, `SHARED_TRYLOCK_FUNCTION`
 
-These are attributes on a function or method that tries to acquire the given
-capability, and returns a boolean value indicating success or failure.
-The first argument must be `true` or `false`, to specify which return value
-indicates success, and the remaining arguments are interpreted in the same way
-as `ACQUIRE`. See {ref}`mutexheader`, below, for example uses.
+These are attributes on a function, method, function pointer, or function
+reference that tries to acquire the given capability, and returns a boolean,
+integer, floating-point, complex, enumeration, pointer, or pointer-to-member
+value indicating success or failure. The first argument must be a boolean or
+integer constant expression specifying whether a non-zero return value (`true`
+or `1`) or zero (`false` or `0`) indicates success, and the remaining arguments
+are interpreted in the same way as `ACQUIRE`. See {ref}`mutexheader`, below, for
+example uses.
 
-Because the analysis doesn't support conditional locking, a capability is
-treated as acquired after the first branch on the return value of a try-acquire
-function.
+When capability arguments are explicitly provided and `-Wthread-safety-beta` is
+enabled, the analysis checks the definition of the function to verify that the
+capabilities are held on return paths indicating success and are not held on
+return paths indicating failure. Otherwise, e.g. if no capability argument is
+passed, in which case the capability is assumed to be `this`, the analysis will
+not check the body of the function.
+
+`-Wthread-safety-attributes` warns about a first argument other than `true`,
+`false`, `1` or `0`; any other non-zero value is treated as `true`. If the first
+argument is not a constant expression, `-Wthread-safety-attributes` warns about
+it and the attribute is ignored.
+
+A redeclaration may only repeat the `TRY_ACQUIRE` and `TRY_ACQUIRE_SHARED`
+attributes of an earlier declaration. `-Wthread-safety-attributes` warns about
+an attribute on a redeclaration that differs from all attributes of the earlier
+declaration in kind, success value, or capabilities, and that attribute is
+ignored. Likewise, it warns about an attribute that contradicts an earlier
+attribute of the same declaration for the same capability, i.e. that has the
+same access mode but a different success value, or a different access mode but
+the same success value, and that attribute is ignored.
+
+Because the analysis doesn't support general conditional locking, a capability
+is treated by callers as acquired after branching on the return value of a
+try-acquire function. Callers handle `TRY_ACQUIRE(true, ...)` like
+`TRY_ACQUIRE_RANGE` with a range of all non-zero return values and
+`TRY_ACQUIRE(false, ...)` like a range that only contains zero. Hence the return
+value may also be compared with other constants or used in a `switch` statement.
+A floating-point or complex return value can only be tested for being non-zero,
+e.g. `if (try_lock())`; comparisons of such a value with constants are not
+recognized.
 
 ```c++
 Mutex mu;
@@ -497,6 +527,118 @@ void foo() {
   }
 }
 ```
+
+### TRY_ACQUIRE_RANGE(\<low>, \<high>, ...), TRY_ACQUIRE_SHARED_RANGE(\<low>, \<high>, ...)
+
+These are attributes on a function, method, function pointer, or function
+reference that tries to acquire the given capability and returns a non-boolean
+integer, unscoped enumeration, or pointer value indicating success or failure.
+The first two arguments must be integer constant expressions specifying the
+inclusive range `[low, high]` (with `low <= high`) of return values that
+indicate success, and the remaining arguments are interpreted in the same way
+as `ACQUIRE`. Pointer return values are compared as unsigned integers of type
+`uintptr_t`; because `low` and `high` must satisfy `low <= high` when evaluated
+as constant expressions, ranges that exclude negative errno sentinel pointers
+use unsigned bounds such as `TRY_ACQUIRE_RANGE(1, (uintptr_t)-4096 - 1, mu)`.
+
+As with `TRY_ACQUIRE`, when capability arguments are explicitly provided and
+`-Wthread-safety-beta` is enabled, the analysis verifies that the function body
+holds the specified capabilities on return paths whose value is within
+`[low, high]` and does not hold them on return paths outside `[low, high]`; if
+capability arguments are omitted, the capability is assumed to be `this` and
+the function body is not checked.
+
+```c++
+Mutex mu;
+int a GUARDED_BY(mu);
+
+int try_lock_or_errno() TRY_ACQUIRE_RANGE(0, __INT_MAX__, mu);
+
+int foo() {
+  int ret = try_lock_or_errno();
+  if (ret < 0)
+    return ret;
+  a = 0;         // Ok, ret is in [0, __INT_MAX__].
+  mu.Unlock();
+  return 0;
+}
+```
+
+At call sites of `TRY_ACQUIRE` and `TRY_ACQUIRE_RANGE` functions, the branch
+conditions on a path must establish that the return value is within the success
+range. A single condition suffices, and so do separate checks of the same
+result, e.g. `if (!p) return;` followed by
+`if (IS_ERR_VALUE((uintptr_t)p)) return;`: the values that a condition leaves
+possible are remembered until a later condition decides whether the capability
+has been acquired, until the call is executed again, or until paths on which the
+call has not been tested join. If a capability acquired by a try-acquire call is
+released on one path before joining with a path that still holds it,
+re-branching on the result at the join diagnoses the lockset mismatch. A
+capability that has been acquired by branching on the result and released
+afterwards is not acquired again by a later branch on the same result for the
+values that the result may have had where the capability has been released,
+e.g. `if (r == 1) unlock(); if (r == 2) ...` acquires the capability again but
+`if (r) unlock(); if (r) ...` does not. Because the analysis is not
+path-sensitive, this also holds after joining with a path on which the result
+has not been tested, e.g. in
+`if (c) { if (r) unlock(); } if (!c) { if (r) ... }` the second branch on `r`
+does not acquire the capability. When a
+return value is stored in a local variable before branching, the analysis only
+looks through ordinary local variables that are not `static`, `volatile`, or
+`__block`, and that do not escape (e.g. by having their address taken or being
+captured by reference). The conditions may also call small `inline` or
+`constexpr` helper functions, e.g. `if (is_null_or_err(p)) return;`.
+
+If the return type is not a non-boolean integer, unscoped enumeration, or
+pointer type, if the range does not contain any value of the return type, or if
+an attribute on a redeclaration differs from all attributes of the earlier
+declaration, `-Wthread-safety-attributes` warns about the attribute and it is
+ignored. For templates, this is checked for each instantiation, and for
+functions with a deduced return type, after the return type has been deduced.
+
+Several `TRY_ACQUIRE_RANGE` or several `TRY_ACQUIRE_SHARED_RANGE` attributes for
+the same capability describe the union of their ranges. If a success value of
+an attribute is also a success value of an earlier attribute of the same
+declaration that acquires the same capability in the other access mode,
+`-Wthread-safety-attributes` warns about the attribute and it is ignored.
+
+When verifying `TRY_ACQUIRE` and `TRY_ACQUIRE_RANGE` function bodies under
+`-Wthread-safety-beta`:
+
+- `this` and addresses of non-weak objects and functions are treated as valid
+  addresses, i.e. as any non-zero address. Weak declarations are excluded
+  because their address may be null. Hence, if the success range of a function
+  that returns a pointer excludes some non-zero values, e.g. error codes encoded
+  as pointers, a return of such an address while holding the capability is
+  reported because the address might be one of these values.
+- Member or element addresses formed through dereferenced pointers or
+  references, such as `&p->member`, `&p[i]`, or `&r`, are treated as valid
+  addresses too when evaluating `return` values, unless the pointer may be null
+  according to its known value range. They are not treated as valid addresses in
+  branch conditions, which preserves soundness under
+  `-fno-delete-null-pointer-checks`.
+- With `-Wthread-safety-pointer`, returned pointer expressions are checked
+  against the capabilities that the caller holds for every non-null return
+  value, tracing local pointer variables back to their non-null initializers
+  and direct assignments that can reach the `return` statement (modifications
+  through pointers or references are not tracked).
+- A capability that is acquired through a local pointer whose value cannot be
+  resolved, e.g. because it has been loaded by inline assembly, is not assumed
+  to be the expected capability, even if it might refer to the same object.
+- The return value is checked after conversion to the return type of the
+  function. If a narrower return type truncates a success value of a trylock
+  call to a failure value, e.g. `char f() { return trylock(&mu); }` where
+  `trylock()` may return 256, the acquired capability is reported as leaked.
+- Loop bodies are not simulated across iterations. The values of variables
+  that a loop modifies are widened to the union of their pre-loop range and
+  their single-pass back-edge range, and a trylock call in the loop whose
+  result is not tested by a branch condition in the loop is assumed to have
+  acquired its capabilities when the loop exits. Hence, a retry loop that
+  stores the result in a variable and tests that variable in the loop
+  condition, e.g. `while (!r && cond()) r = trylock(&mu); return r;`, is
+  reported. Test the result of the trylock call in the loop body instead, e.g.
+  `while (cond()) { r = trylock(&mu); if (r) break; } return r;` or
+  `for (...) if (trylock(&mu)) return 1; return 0;`.
 
 ### ASSERT_CAPABILITY(...) and ASSERT_SHARED_CAPABILITY(...)
 
@@ -780,8 +922,16 @@ determine what data is owned by the enclosing object.
 
 Thread safety analysis is strictly intra-procedural, just like ordinary type
 checking. It relies only on the declared attributes of a function, and will
-not attempt to inline any method calls. As a result, code such as the
-following will not work:
+not attempt to inline any method calls. The only exceptions are non-weak,
+non-variadic `inline` or `constexpr` non-member or `static` member functions
+without thread safety attributes whose parameters are passed by value, are
+not `volatile`, and are neither modified nor escaped by the body, and whose
+body has at most two statements with either a single `return` statement or a
+single-level `if` with two `return` statements; the analysis evaluates their
+return value in terms of their arguments when checking the result of a
+try-acquire function or evaluating the `return` statement of a verified
+try-acquire function (and treats all other calls as opaque). As a result, code
+such as the following will not work:
 
 ```c++
 template<class T>
@@ -906,6 +1056,12 @@ implementation.
 
 #define TRY_ACQUIRE_SHARED(...) \
   THREAD_ANNOTATION_ATTRIBUTE__(try_acquire_shared_capability(__VA_ARGS__))
+
+#define TRY_ACQUIRE_RANGE(...) \
+  THREAD_ANNOTATION_ATTRIBUTE__(try_acquire_capability_range(__VA_ARGS__))
+
+#define TRY_ACQUIRE_SHARED_RANGE(...) \
+  THREAD_ANNOTATION_ATTRIBUTE__(try_acquire_shared_capability_range(__VA_ARGS__))
 
 #define EXCLUDES(...) \
   THREAD_ANNOTATION_ATTRIBUTE__(locks_excluded(__VA_ARGS__))

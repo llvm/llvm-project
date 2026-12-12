@@ -3063,7 +3063,20 @@ static bool mergeDeclAttribute(Sema &S, NamedDecl *D,
     NewAttr = nullptr;
   else if (const auto *RD = dyn_cast<OpenACCRoutineDeclAttr>(Attr))
     NewAttr = S.OpenACC().mergeRoutineDeclAttr(*RD);
-  else if (Attr->shouldInheritEvenIfAlreadyPresent() || !DeclHasAttr(D, Attr))
+  else if (const auto *RR = dyn_cast<ReturnRangeAttr>(Attr)) {
+    // Inherit onto a redeclaration if it does not already have a return_range,
+    // or if either attribute is dependent so instantiation can check for
+    // conflicts between template redeclarations.
+    auto IsDependentRR = [](const ReturnRangeAttr *A) {
+      return (A->getMinValue() && (A->getMinValue()->isTypeDependent() ||
+                                   A->getMinValue()->isValueDependent())) ||
+             (A->getMaxValue() && (A->getMaxValue()->isTypeDependent() ||
+                                   A->getMaxValue()->isValueDependent()));
+    };
+    const auto *Existing = D->getAttr<ReturnRangeAttr>();
+    if (!Existing || IsDependentRR(RR) || IsDependentRR(Existing))
+      NewAttr = RR->clone(S.Context);
+  } else if (Attr->shouldInheritEvenIfAlreadyPresent() || !DeclHasAttr(D, Attr))
     NewAttr = cast<InheritableAttr>(Attr->clone(S.Context));
   else if (const auto *PA = dyn_cast<PersonalityAttr>(Attr))
     NewAttr = S.mergePersonalityAttr(D, PA->getRoutine(), *PA);
@@ -3424,6 +3437,11 @@ void Sema::mergeDeclAttributes(NamedDecl *New, Decl *Old,
   if (!Old->hasAttrs())
     return;
 
+  if (New->hasAttrs()) {
+    checkConflictingTryAcquireRedecls(Old, New);
+    checkConflictingReturnRangeRedecls(Old, New);
+  }
+
   bool foundAny = New->hasAttrs();
 
   // Ensure that any moving of objects within the allocated map is done before
@@ -3470,7 +3488,10 @@ void Sema::mergeDeclAttributes(NamedDecl *New, Decl *Old,
   if (mergeAlignedAttrs(*this, New, Old))
     foundAny = true;
 
-  if (!foundAny) New->dropAttrs();
+  if (!foundAny)
+    New->dropAttrs();
+  else
+    checkTryAcquireReturnRangeOverlap(Old, New);
 }
 
 void Sema::CheckAttributesOnDeducedType(Decl *D) {
@@ -13744,6 +13765,9 @@ bool Sema::DeduceVariableDeclarationType(VarDecl *VDecl, bool DirectInit,
 
   // Check the deduced type is valid for a variable declaration.
   CheckVariableDeclarationType(VDecl);
+  if (!VDecl->isInvalidDecl() && !VDecl->getType()->isDependentType() &&
+      VDecl->hasAttrs())
+    checkDeducedFunctionThreadSafetyAttrs(VDecl);
   return VDecl->isInvalidDecl();
 }
 
@@ -17094,6 +17118,14 @@ Decl *Sema::ActOnFinishFunctionBody(Decl *dcl, Stmt *Body, bool IsInstantiation,
                                               Proto->getExtProtoInfo()));
         }
       }
+
+      // Check the thread safety attributes whose checks depend on the return
+      // type, which could not be checked before it was deduced.
+      if (getLangOpts().CPlusPlus && !FD->isInvalidDecl() &&
+          !FD->isDependentContext() &&
+          (FD->getDeclaredReturnType()->getContainedDeducedType() ||
+           (isLambdaCallOperator(FD) && getCurLambda()->HasImplicitReturnType)))
+        checkDeducedFunctionThreadSafetyAttrs(FD);
 
       // If the function implicitly returns zero (like 'main') or is naked,
       // don't complain about missing return statements.

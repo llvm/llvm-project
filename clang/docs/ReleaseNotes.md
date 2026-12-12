@@ -651,6 +651,80 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
     member function or a friend, where no capability matches it. The pointer to
     member `&S::mu` in C++ still matches the `mu` of any object.
 
+- The success value of `try_acquire_capability` and
+  `try_acquire_shared_capability` may now be any integer or boolean constant
+  expression, including a call of a `constexpr` function, with any non-zero
+  value meaning `true` and zero meaning `false`. The new
+  `-Wthread-safety-attributes` warnings (enabled by `-Wthread-safety`) diagnose
+  success values other than `true`, `false`, `1` and `0`, and success values
+  that are not constant expressions. The analysis now ignores attributes whose
+  success value is not a constant expression instead of treating the success
+  value as `false`. A type-dependent success value such as `T::value` is now
+  accepted and checked when the template is instantiated.
+
+- A `try_acquire_capability` or `try_acquire_shared_capability` attribute on a
+  redeclaration that differs in kind, success value, or capabilities from all
+  such attributes of the earlier declaration is now ignored, and a new
+  `-Wthread-safety-attributes` warning (enabled by `-Wthread-safety`) diagnoses
+  it. Before, the function was treated as having both attributes. The same
+  applies to such an attribute that contradicts an earlier such attribute of the
+  same declaration for the same capability, i.e. that has the same access mode
+  but a different success value, or a different access mode but the same success
+  value.
+
+- Added the `try_acquire_capability_range` and
+  `try_acquire_shared_capability_range` thread safety attributes, whose first
+  two arguments specify the inclusive range `[low, high]` of non-boolean
+  integer, unscoped enumeration, or pointer return values (with pointers
+  compared as `uintptr_t`) indicating that the capability was successfully
+  acquired. Attributes on functions whose return type is not one of these types
+  or cannot represent any value of the range are ignored, and new
+  `-Wthread-safety-attributes` warnings diagnose them.
+
+- The thread safety analysis now also recognizes relational and equality
+  comparisons of the return value of a `try_acquire_capability` or
+  `try_acquire_shared_capability` function with arbitrary constants, compound
+  `&&` and `||` conditions, and `switch` statements on the return value. For
+  `try_acquire_capability(true, ...)` any non-zero return value indicates
+  success, and for `try_acquire_capability(false, ...)` only zero indicates
+  success; comparing the return value of a `try_acquire_capability(false, ...)`
+  function with a non-zero constant such as `EBUSY` (e.g.
+  `if (trylock(&mu) == EBUSY) return;`) therefore no longer assumes that the
+  capability was acquired on the other branch and now warns on subsequent
+  unguarded accesses. In addition, the left-hand side of `&&` or `||` is now
+  evaluated in the local-variable context before the right-hand side, and with
+  `-Wthread-safety-beta` the capability arguments of a trylock call whose result
+  is stored in a local variable are evaluated in the local-variable context at
+  the call site rather than at the branch.
+
+- At call sites of functions annotated with a `try_acquire_*` attribute, the
+  thread safety analysis now combines separate branch conditions that test the
+  same result. If a capability acquired by a trylock call is released on one
+  path before joining with a path that still holds it, re-branching on the
+  trylock result at the join now warns that the capability is not held on every
+  path.
+
+- The thread safety analysis no longer looks through the definition of a local
+  variable that holds a trylock result if the variable is `static`, `volatile`
+  or `__block`, or if it escapes, e.g. because its address is taken or because
+  it is captured by reference. Such a variable may be modified without the
+  analysis noticing.
+
+- The thread safety analysis now evaluates small `inline` or `constexpr` helper
+  functions when checking the return value of a function annotated with
+  `try_acquire_capability`, `try_acquire_shared_capability`,
+  `try_acquire_capability_range`, or `try_acquire_shared_capability_range`.
+
+- With `-Wthread-safety-beta`, the thread safety analysis now checks the bodies
+  of functions annotated with `try_acquire_capability`,
+  `try_acquire_shared_capability`, `try_acquire_capability_range`, or
+  `try_acquire_shared_capability_range` (when explicit capability arguments are
+  provided) to verify that the specified capabilities are held on return paths
+  indicating success and are not held on return paths indicating failure. Small
+  `inline` or `constexpr` helper functions called in `return` statements are
+  evaluated for this purpose. Without `-Wthread-safety-beta`, the bodies of
+  these functions are not checked, as before.
+
 ### Improvements to Clang's diagnostics
 
 - Errors for invalid element types during instantiation of an `ext_vector_type`
