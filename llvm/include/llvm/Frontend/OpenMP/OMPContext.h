@@ -23,6 +23,8 @@
 #include "llvm/Support/Compiler.h"
 #include <optional>
 
+#include <string>
+
 namespace llvm {
 class Triple;
 namespace omp {
@@ -179,6 +181,9 @@ struct VariantMatchInfo {
   SmallVector<TraitProperty, 8> ConstructTraits;
   SmallDenseMap<TraitProperty, APInt> ScoreMap;
   SmallVector<UnknownTrait, 2> UnknownTraits;
+  /// Identifies a runtime user condition, which also requires a user condition
+  /// trait; empty for a constant condition.
+  std::string UserCondition;
 };
 
 /// Return the construct traits that \p Kind contributes to a context, in

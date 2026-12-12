@@ -762,6 +762,31 @@ TEST_F(OpenMPContextTest, RepeatedConstructWithConditionOrISA) {
       EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
     }
   }
+
+  // With the same runtime condition, the longer construct sequence wins.
+  VariantMatchInfo ParallelFor, ParallelForParallel;
+  ParallelFor.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  ParallelFor.addTrait(TraitProperty::user_condition_true, "");
+  ParallelFor.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelFor.addTrait(TraitProperty::construct_for_for, "");
+  ParallelFor.UserCondition = "a";
+  ParallelForParallel.addTrait(TraitProperty::implementation_vendor_llvm, "");
+  ParallelForParallel.addTrait(TraitProperty::user_condition_true, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_for_for, "");
+  ParallelForParallel.addTrait(TraitProperty::construct_parallel_parallel, "");
+  ParallelForParallel.UserCondition = "a";
+  SmallVector<VariantMatchInfo, 2> Candidates{ParallelFor, ParallelForParallel};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 1);
+  std::swap(Candidates[0], Candidates[1]);
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+
+  // Different runtime conditions keep clause order.
+  ParallelForParallel.UserCondition = "b";
+  Candidates = {ParallelFor, ParallelForParallel};
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
+  std::swap(Candidates[0], Candidates[1]);
+  EXPECT_EQ(getBestVariantMatchForContext(Candidates, Context), 0);
 }
 
 TEST_F(OpenMPContextTest, ConstructOrderInStrictSubset) {
@@ -866,6 +891,56 @@ TEST_F(OpenMPContextTest, StrictSubsetsOfAlternatingTiedSupersets) {
   EXPECT_EQ(Best({Host, CPU, Host, CPU, HostSuperset, CPUSuperset}), 4);
   EXPECT_EQ(Best({Host, CPU, Host, CPU, CPUSuperset, HostSuperset}), 4);
   EXPECT_EQ(Best({Host, CPU, Host, HostSuperset}), 1);
+}
+
+TEST_F(OpenMPContextTest, UserConditionInStrictSubset) {
+  OMPContext Context(false, Triple("x86_64-unknown-linux"), Triple(), -1);
+  APInt Three(64, 3), Four(64, 4), Five(64, 5);
+  VariantMatchInfo A, B;
+  A.addTrait(TraitProperty::user_condition_true, "");
+  A.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  B.addTrait(TraitProperty::user_condition_true, "");
+  B.addTrait(TraitProperty::implementation_vendor_llvm, "", &Three);
+  B.addTrait(TraitProperty::device_kind_host, "");
+  auto Best = [&](const VariantMatchInfo &First,
+                  const VariantMatchInfo &Second) {
+    return getBestVariantMatchForContext(
+        SmallVector<VariantMatchInfo, 2>{First, Second}, Context);
+  };
+
+  // Both score 5. Constant conditions are compared by their trait alone.
+  EXPECT_EQ(Best(A, B), 1);
+  EXPECT_EQ(Best(B, A), 0);
+
+  // Different runtime conditions keep clause order.
+  A.UserCondition = "a";
+  B.UserCondition = "b";
+  EXPECT_EQ(Best(A, B), 0);
+  EXPECT_EQ(Best(B, A), 0);
+
+  // The same runtime condition still makes A a strict subset of B.
+  B.UserCondition = "a";
+  EXPECT_EQ(Best(A, B), 1);
+  EXPECT_EQ(Best(B, A), 0);
+
+  // A higher score wins regardless of the conditions.
+  B.UserCondition = "b";
+  A.ScoreMap[TraitProperty::implementation_vendor_llvm] = Five;
+  EXPECT_EQ(Best(A, B), 0);
+  EXPECT_EQ(Best(B, A), 1);
+
+  // A constant condition is different from a runtime condition.
+  VariantMatchInfo C;
+  C.addTrait(TraitProperty::user_condition_true, "");
+  C.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  EXPECT_EQ(Best(C, B), 0);
+
+  // A selector without a condition can be a strict subset of one with a
+  // runtime condition.
+  VariantMatchInfo G;
+  G.addTrait(TraitProperty::implementation_vendor_llvm, "", &Four);
+  EXPECT_EQ(Best(G, B), 1);
+  EXPECT_EQ(Best(B, G), 0);
 }
 
 TEST_F(OpenMPContextTest, ISANamesInStrictSubset) {

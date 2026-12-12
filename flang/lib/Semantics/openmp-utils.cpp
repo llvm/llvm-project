@@ -2408,8 +2408,7 @@ std::optional<bool> EvaluateUserCondition(
     return *constVal != 0;
 
   if (auto logicalVal =
-          evaluate::GetScalarConstantValue<evaluate::LogicalResult>(
-              evaluate::LogicalResultKind, foldedExpr))
+          evaluate::GetScalarConstantValue<evaluate::LogicalResult>(foldedExpr))
     return logicalVal->IsTrue();
 
   return std::nullopt;
@@ -2526,6 +2525,12 @@ static void AppendConstructTraitsForDirective(
   if (dir == llvm::omp::Directive::OMPD_dispatch)
     add(llvm::omp::TraitProperty::construct_dispatch_dispatch);
 }
+
+static SomeExpr RemoveConditionParentheses(const SomeExpr &expr);
+namespace {
+template <typename T>
+bool AreSameMetadirectiveCondition(const T &left, const T &right);
+} // namespace
 
 static void AddTraitPropertiesFromSelector(llvm::omp::TraitSet set,
     const parser::OmpTraitSelector &selector, llvm::omp::VariantMatchInfo &vmi,
@@ -2657,6 +2662,23 @@ std::optional<MetadirectiveCandidateSet> BuildMetadirectiveCandidateSet(
                    : std::make_pair(nullptr, false);
   };
 
+  // Identify each distinct runtime condition, so that different conditions
+  // are not strict subsets of each other. Only parentheses are ignored, since
+  // `x .and. x` can differ from `x`, e.g. when x is VOLATILE.
+  llvm::SmallVector<SomeExpr, 4> runtimeConditions;
+  auto getConditionKey = [&](const DynamicUserCondition &condition) {
+    const SomeExpr *expr{GetExpr(context, *condition.expr)};
+    if (!expr)
+      return std::string{};
+    SomeExpr normalized{RemoveConditionParentheses(*expr)};
+    auto *it{llvm::find_if(runtimeConditions, [&](const SomeExpr &condition) {
+      return AreSameMetadirectiveCondition(condition, normalized);
+    })};
+    if (it == runtimeConditions.end())
+      it = &runtimeConditions.emplace_back(std::move(normalized));
+    return std::to_string(it - runtimeConditions.begin() + 1);
+  };
+
   for (const parser::OmpClause &clause : clauses.v) {
     if (clause.Id() == llvm::omp::Clause::OMPC_when) {
       const auto *ctxSel{GetContextSelector(clause)};
@@ -2723,37 +2745,35 @@ std::optional<MetadirectiveCandidateSet> BuildMetadirectiveCandidateSet(
           }
         }
 
-        auto addConditionTraitForRanking =
-            [&](llvm::omp::VariantMatchInfo &rankingVMI) {
-              rankingVMI.addTrait(hasMatchNone
-                      ? dynamicConditionTrait
-                      : llvm::omp::TraitProperty::user_condition_true,
-                  "<condition>", conditionScorePtr);
-            };
+        // Identify the condition only once the clause can be selected.
+        staticVMI.UserCondition = getConditionKey(*dynamicCondition);
+
+        // An omitted directive is ranked like an explicit NOTHING. Explicitness
+        // only breaks ties.
+        auto addConditionTrait = [&](llvm::omp::VariantMatchInfo &rankingVMI,
+                                     llvm::APInt *score) {
+          rankingVMI.addTrait(hasMatchNone
+                  ? dynamicConditionTrait
+                  : llvm::omp::TraitProperty::user_condition_true,
+              "<condition>", score);
+        };
 
         if (hasMatchAny && isStaticVMIApplicable) {
           // Represent both outcomes: a guarded candidate with the condition's
-          // score and an unguarded candidate with only the static traits. If
-          // the WHEN clause omits its directive, only add the unguarded
-          // candidate.
-          if (isExplicit) {
-            llvm::omp::VariantMatchInfo conditionTrueVMI{staticVMI};
-            addConditionTraitForRanking(conditionTrueVMI);
-            result.candidates.push_back({spec, std::move(conditionTrueVMI),
-                isExplicit, dynamicCondition});
-          }
+          // score and an unguarded candidate with only the static traits'
+          // scores. The unguarded candidate keeps the condition trait, so the
+          // strict-subset check still sees the condition.
+          llvm::omp::VariantMatchInfo conditionTrueVMI{staticVMI};
+          addConditionTrait(conditionTrueVMI, conditionScorePtr);
+          result.candidates.push_back({spec, std::move(conditionTrueVMI),
+              isExplicit, dynamicCondition});
+          addConditionTrait(staticVMI, /*score=*/nullptr);
           result.candidates.push_back({spec, std::move(staticVMI), isExplicit});
           continue;
         }
 
-        llvm::omp::VariantMatchInfo rankingVMI{staticVMI};
-        // Preserve the existing lowering behavior for an omitted directive:
-        // do not let its runtime condition raise the implicit NOTHING rank.
-        if (!isExplicit && hasMatchAny && !isStaticVMIApplicable)
-          rankingVMI = llvm::omp::VariantMatchInfo();
-        else if (isExplicit)
-          addConditionTraitForRanking(rankingVMI);
-        result.candidates.push_back({spec, std::move(rankingVMI), isExplicit,
+        addConditionTrait(staticVMI, conditionScorePtr);
+        result.candidates.push_back({spec, std::move(staticVMI), isExplicit,
             dynamicCondition, /*conditionShouldBeTrue=*/!hasMatchNone});
         continue;
       }
@@ -2828,6 +2848,13 @@ struct ConditionSymbols : evaluate::Traverse<ConditionSymbols, bool, false> {
     symbols.push_back(&symbol);
     return true;
   }
+  // Expr equality compares the length, but Traverse doesn't visit it.
+  bool operator()(const evaluate::ArrayConstructor<
+      evaluate::Type<common::TypeCategory::Character>> &x) const {
+    if (const auto *len{x.LEN()})
+      (*this)(*len);
+    return Base::operator()(x);
+  }
   std::vector<const Symbol *> &symbols;
 };
 
@@ -2842,7 +2869,7 @@ bool AreSameMetadirectiveCondition(const T &left, const T &right) {
   return leftSymbols == rightSymbols;
 }
 
-struct MetadirectiveConditionNormalizer : evaluate::rewrite::Identity {
+struct ConditionParenthesesRemover : evaluate::rewrite::Identity {
   using evaluate::rewrite::Identity::operator();
 
   template <typename T>
@@ -2850,6 +2877,12 @@ struct MetadirectiveConditionNormalizer : evaluate::rewrite::Identity {
       evaluate::Expr<T> &&, const evaluate::Parentheses<T> &parentheses) {
     return common::Clone(parentheses.left());
   }
+};
+
+// Also folds `x .and. x` and `x .or. x` into `x`, which is only valid when x
+// can be evaluated twice.
+struct MetadirectiveConditionNormalizer : ConditionParenthesesRemover {
+  using ConditionParenthesesRemover::operator();
 
   evaluate::Expr<evaluate::Type<common::TypeCategory::Logical>> operator()(
       evaluate::Expr<evaluate::Type<common::TypeCategory::Logical>> &&expr,
@@ -2880,6 +2913,18 @@ bool isRepeatableMetadirectiveCondition(const SomeExpr &expr) {
 }
 } // namespace
 
+static SomeExpr RemoveConditionParentheses(const SomeExpr &expr) {
+  ConditionParenthesesRemover remover;
+  evaluate::rewrite::Mutator remove{remover};
+  return remove(expr);
+}
+
+static SomeExpr NormalizeMetadirectiveCondition(const SomeExpr &expr) {
+  MetadirectiveConditionNormalizer normalizer;
+  evaluate::rewrite::Mutator normalize{normalizer};
+  return normalize(expr);
+}
+
 bool IsRepeatableMetadirectiveCondition(
     const parser::ScalarExpr &condition, SemanticsContext &context) {
   const SomeExpr *expr{GetExpr(context, condition)};
@@ -2895,10 +2940,9 @@ bool AreSameRepeatableMetadirectiveCondition(const parser::ScalarExpr &left,
       !isRepeatableMetadirectiveCondition(*rightExpr))
     return false;
 
-  MetadirectiveConditionNormalizer normalizer;
-  evaluate::rewrite::Mutator normalize{normalizer};
   return AreSameMetadirectiveCondition(
-      normalize(*leftExpr), normalize(*rightExpr));
+      NormalizeMetadirectiveCondition(*leftExpr),
+      NormalizeMetadirectiveCondition(*rightExpr));
 }
 
 llvm::SmallVector<unsigned, 4> GetMetadirectiveElsePathCandidates(
