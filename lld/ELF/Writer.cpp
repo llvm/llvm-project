@@ -26,6 +26,7 @@
 #include "lld/Common/Filesystem.h"
 #include "lld/Common/Parallel.h"
 #include "lld/Common/Strings.h"
+#include "lld/Common/Utils.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/ADT/StringMap.h"
@@ -1134,6 +1135,24 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
   for (ELFFileBase *file : ctx.objectFiles)
     work.emplace_back(file->getLocalSymbols(), Matches());
 
+  auto recordMatches = [&]() {
+    for (const auto &[syms, matches] : work) {
+      for (auto [sym, ent] : matches) {
+        ent->present = true;
+
+        maybeWarnUnorderableSymbol(ctx, sym);
+
+        if (auto *d = dyn_cast<Defined>(sym)) {
+          if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
+            int &priority = sectionOrder[cast<InputSectionBase>(sec)];
+            priority = std::min(priority, ent->priority);
+          }
+        }
+      }
+    }
+  };
+
+  // Pass 1: exact symbol name matching.
   // The symbol table chunks from the getSymbols() loop above contain most of
   // the work in the first few items. Use parallelForEachFineGrained() to
   // split them over more than one or two threads.
@@ -1145,20 +1164,43 @@ static DenseMap<const InputSectionBase *, int> buildSectionOrder(Ctx &ctx) {
         matches.emplace_back(sym, &it->second);
     }
   });
+  recordMatches();
 
-  for (const auto &[syms, matches] : work) {
-    for (auto [sym, ent] : matches) {
-      ent->present = true;
+  // Pass 2: for orderfile entries that did not match exactly, fall back to
+  // matching after stripping LLVM compiler/LTO suffixes (such as
+  // ".__uniq.<hash>", ".llvm.<hash>", and ".Tgm"), matching Mach-O
+  // -order_file and BPSectionOrderer. Built after symbolOrder is finalized so
+  // pointers into symbolOrder remain stable.
+  DenseMap<CachedHashStringRef, SymbolOrderEntry *> canonicalOrder;
+  for (StringRef s : ctx.arg.symbolOrderingFile) {
+    auto it = symbolOrder.find(CachedHashStringRef(s));
+    if (it == symbolOrder.end() || it->second.present)
+      continue;
+    StringRef root = utils::getRootSymbol(s);
+    if (!root.empty())
+      canonicalOrder.try_emplace(CachedHashStringRef(root), &it->second);
+  }
 
-      maybeWarnUnorderableSymbol(ctx, sym);
-
-      if (auto *d = dyn_cast<Defined>(sym)) {
-        if (auto *sec = dyn_cast_or_null<InputSectionBase>(d->section)) {
-          int &priority = sectionOrder[cast<InputSectionBase>(sec)];
-          priority = std::min(priority, ent->priority);
-        }
+  if (!canonicalOrder.empty()) {
+    parallelForEachFineGrained(work, [&](auto &pair) {
+      auto &[syms, matches] = pair;
+      matches.clear();
+      for (Symbol *sym : syms) {
+        StringRef name = sym->getName();
+        StringRef root = utils::getRootSymbol(name);
+        if (root.empty())
+          continue;
+        auto it = canonicalOrder.find(CachedHashStringRef(root));
+        if (it == canonicalOrder.end())
+          continue;
+        // Preserve exact matches from Pass 1 instead of overwriting their
+        // priority with an earlier unmatched entry sharing the same root.
+        if (symbolOrder.contains(CachedHashStringRef(name)))
+          continue;
+        matches.emplace_back(sym, it->second);
       }
-    }
+    });
+    recordMatches();
   }
 
   if (ctx.arg.warnSymbolOrdering)
