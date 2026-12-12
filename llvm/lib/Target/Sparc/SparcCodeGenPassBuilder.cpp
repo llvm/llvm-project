@@ -38,6 +38,7 @@ public:
 protected:
   void addIRPasses(PassManagerWrapper &PMW) override;
   Error addInstSelector(PassManagerWrapper &PMW) override;
+  void addPreSched2(PassManagerWrapper &PMW) override;
   void addPreEmitPass(PassManagerWrapper &PMW) override;
   void addAsmPrinterBegin(PassManagerWrapper &PMW) override;
   void addAsmPrinter(PassManagerWrapper &PMW) override;
@@ -55,6 +56,11 @@ void SparcCodeGenPassBuilder::addIRPasses(PassManagerWrapper &PMW) {
 Error SparcCodeGenPassBuilder::addInstSelector(PassManagerWrapper &PMW) {
   addMachineFunctionPass(SparcDAGToDAGISelPass(getTM(), getOptLevel()), PMW);
   return Error::success();
+}
+
+void SparcCodeGenPassBuilder::addPreSched2(PassManagerWrapper &PMW) {
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addMachineFunctionPass(SparcFPWARRenamePass(), PMW);
 }
 
 void SparcCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {

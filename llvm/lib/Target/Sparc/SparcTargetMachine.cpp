@@ -36,6 +36,7 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeSparcTarget() {
   initializeSparcAsmPrinterPass(PR);
   initializeSparcDAGToDAGISelLegacyPass(PR);
   initializeSparcErrataWorkaroundLegacyPass(PR);
+  initializeSparcFPWARRenameLegacyPass(PR);
 }
 
 static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
@@ -155,6 +156,7 @@ public:
 
   void addIRPasses() override;
   bool addInstSelector() override;
+  void addPreSched2() override;
   void addPreEmitPass() override;
 };
 } // namespace
@@ -178,6 +180,11 @@ bool SparcPassConfig::addInstSelector() {
   addPass(createSparcDAGToDAGISelLegacyPass(getSparcTargetMachine(),
                                             getOptLevel()));
   return false;
+}
+
+void SparcPassConfig::addPreSched2() {
+  if (getOptLevel() != CodeGenOptLevel::None)
+    addPass(createSparcFPWARRenameLegacyPass());
 }
 
 void SparcPassConfig::addPreEmitPass(){
