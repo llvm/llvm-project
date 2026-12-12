@@ -134,14 +134,14 @@ define void @narrow_ext(<2 x i32> %x2, <2 x i32> %y2, <4 x i32> %x4, <4 x i32> %
 ; AVX512DQ-256-LABEL: 'narrow_ext'
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %a2 = zext <2 x i32> %x2 to <2 x i64>
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %b2 = zext <2 x i32> %y2 to <2 x i64>
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1640 for instruction: %udiv2 = udiv <2 x i64> %a2, %b2
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %udiv2 = udiv <2 x i64> %a2, %b2
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: %urem2 = urem <2 x i64> %a2, %b2
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %s4 = sext <4 x i32> %x4 to <4 x i64>
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %t4 = sext <4 x i32> %y4 to <4 x i64>
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 3280 for instruction: %sdiv4 = sdiv <4 x i64> %s4, %t4
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %sdiv4 = sdiv <4 x i64> %s4, %t4
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %a8 = zext <8 x i32> %x8 to <8 x i64>
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 3 for instruction: %b8 = zext <8 x i32> %y8 to <8 x i64>
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 6560 for instruction: %udiv8 = udiv <8 x i64> %a8, %b8
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %udiv8 = udiv <8 x i64> %a8, %b8
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret void
 ;
   %a2 = zext <2 x i32> %x2 to <2 x i64>
@@ -197,10 +197,10 @@ define void @narrow_mask(<2 x i64> %a2, <2 x i64> %b2, <4 x i64> %a4, <4 x i64> 
 ; AVX512DQ-256-LABEL: 'narrow_mask'
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %pa2 = and <2 x i64> %a2, splat (i64 65535)
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %pb2 = and <2 x i64> %b2, splat (i64 65535)
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1640 for instruction: %udiv2 = udiv <2 x i64> %pa2, %pb2
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %udiv2 = udiv <2 x i64> %pa2, %pb2
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %pa4 = and <4 x i64> %a4, splat (i64 65535)
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %pb4 = and <4 x i64> %b4, splat (i64 65535)
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 3280 for instruction: %udiv4 = udiv <4 x i64> %pa4, %pb4
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %udiv4 = udiv <4 x i64> %pa4, %pb4
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret void
 ;
   %pa2 = and <2 x i64> %a2, splat (i64 65535)
@@ -276,16 +276,16 @@ define void @narrow_rem(<2 x i64> %a2, <2 x i64> %b2, <4 x i64> %a4, <4 x i64> %
 ; AVX512DQ-256-LABEL: 'narrow_rem'
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %ua2 = lshr <2 x i64> %a2, splat (i64 11)
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %ub2 = lshr <2 x i64> %b2, splat (i64 11)
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1640 for instruction: %urem2 = urem <2 x i64> %ua2, %ub2
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 5 for instruction: %urem2 = urem <2 x i64> %ua2, %ub2
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %ua4 = lshr <4 x i64> %a4, splat (i64 11)
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %ub4 = lshr <4 x i64> %b4, splat (i64 11)
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 3280 for instruction: %urem4 = urem <4 x i64> %ua4, %ub4
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %urem4 = urem <4 x i64> %ua4, %ub4
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %sa4 = ashr <4 x i64> %a4, splat (i64 11)
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 1 for instruction: %sb4 = ashr <4 x i64> %b4, splat (i64 11)
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 3280 for instruction: %srem4 = srem <4 x i64> %sa4, %sb4
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 8 for instruction: %srem4 = srem <4 x i64> %sa4, %sb4
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %sa8 = ashr <8 x i64> %a8, splat (i64 11)
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 2 for instruction: %sb8 = ashr <8 x i64> %b8, splat (i64 11)
-; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 6560 for instruction: %srem8 = srem <8 x i64> %sa8, %sb8
+; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 16 for instruction: %srem8 = srem <8 x i64> %sa8, %sb8
 ; AVX512DQ-256-NEXT:  Cost Model: Found an estimated cost of 0 for instruction: ret void
 ;
   %ua2 = lshr <2 x i64> %a2, splat (i64 11)
