@@ -1520,6 +1520,29 @@ bool FastISel::selectBitCast(const User *I) {
   return true;
 }
 
+/// Return true if \p Reg is a virtual register that only ever holds an
+/// undefined value: an IMPLICIT_DEF defines it, or copies, PHIs or subregister
+/// inserts of such registers only (as in SelectionDAG.cpp).
+static bool isUndefVirtReg(Register Reg, const MachineRegisterInfo &MRI) {
+  SmallVector<Register, 4> Worklist{Reg};
+  SmallPtrSet<const MachineInstr *, 8> Visited;
+  while (!Worklist.empty()) {
+    Register R = Worklist.pop_back_val();
+    const MachineInstr *Def = R.isVirtual() ? MRI.getUniqueVRegDef(R) : nullptr;
+    if (!Def)
+      return false;
+    if (!Visited.insert(Def).second || Def->isImplicitDef())
+      continue;
+    if (!Def->isCopyLike() && !Def->isInsertSubreg() && !Def->isRegSequence() &&
+        !Def->isPHI())
+      return false;
+    for (const MachineOperand &MO : Def->all_uses())
+      if (!MO.isUndef())
+        Worklist.push_back(MO.getReg());
+  }
+  return true;
+}
+
 bool FastISel::selectFreeze(const User *I) {
   Register Reg = getRegForValue(I->getOperand(0));
   if (!Reg)
@@ -1531,11 +1554,18 @@ bool FastISel::selectFreeze(const User *I) {
     // Unhandled type, bail out.
     return false;
 
+  // A COPY of an undefined value is itself undefined to the machine passes:
+  // ProcessImplicitDefs turns it into an IMPLICIT_DEF and marks its users
+  // undef, so each user may read a different value. Select FREEZE when the
+  // register only ever holds an undefined value, as SelectionDAG does.
+  unsigned Opc = TM.usesPhysRegsForValues() && isUndefVirtReg(Reg, MRI)
+                     ? TargetOpcode::FREEZE
+                     : TargetOpcode::COPY;
   MVT Ty = ETy.getSimpleVT();
   const TargetRegisterClass *TyRegClass = TLI.getRegClassFor(Ty);
   Register ResultReg = createResultReg(TyRegClass);
-  BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD,
-          TII.get(TargetOpcode::COPY), ResultReg).addReg(Reg);
+  BuildMI(*FuncInfo.MBB, FuncInfo.InsertPt, MIMD, TII.get(Opc), ResultReg)
+      .addReg(Reg);
 
   updateValueMap(I, ResultReg);
   return true;
