@@ -29,6 +29,25 @@ using namespace mlir;
 using namespace mlir::linalg;
 
 namespace {
+
+class MorphListener : public RewriterBase::Listener {
+public:
+  MorphListener() {}
+
+protected:
+  void notifyOperationReplaced(Operation *op, ValueRange replacement) override {
+    // Replacement is always empty with linalg on memrefs
+    if (GenericOp genericOp = dyn_cast<linalg::GenericOp>(*op)) {
+      SmallVector<NamedAttribute> attrs =
+          linalg::getPrunedAttributeList(genericOp);
+      for (Value val : replacement) {
+        if (val.getDefiningOp())
+          val.getDefiningOp()->setDiscardableAttrs(attrs);
+      }
+    }
+  }
+};
+
 struct LinalgMorphOpsPass
     : public impl::LinalgMorphOpsPassBase<LinalgMorphOpsPass> {
 
@@ -56,7 +75,10 @@ void LinalgMorphOpsPass::runOnOperation() {
   if (namedToCategory)
     populateLinalgNamedOpsGeneralizationPatterns(patterns, true);
 
-  if (failed(applyPatternsGreedily(getOperation(), std::move(patterns))))
+  MorphListener listener;
+  if (failed(
+          applyPatternsGreedily(getOperation(), std::move(patterns),
+                                GreedyRewriteConfig().setListener(&listener))))
     signalPassFailure();
 }
 
@@ -73,7 +95,10 @@ void LinalgCategorizeOpsPass::runOnOperation() {
   RewritePatternSet patterns(&getContext());
   patterns.add<LinalgCategorizationPattern>(&getContext());
 
-  if (failed(applyPatternsGreedily(getOperation(), std::move(patterns))))
+  MorphListener listener;
+  if (failed(
+          applyPatternsGreedily(getOperation(), std::move(patterns),
+                                GreedyRewriteConfig().setListener(&listener))))
     signalPassFailure();
 }
 } // namespace

@@ -6,14 +6,16 @@
 func.func @unary_ops(%A: tensor<?x?x?xf32>, %Out: tensor<?x?x?xf32>) -> tensor<?x?x?xf32> {
   %4 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%A : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%A : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.floor %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %5 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%4 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%4 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = arith.negf %in : f32
     linalg.yield %v : f32
@@ -21,133 +23,152 @@ func.func @unary_ops(%A: tensor<?x?x?xf32>, %Out: tensor<?x?x?xf32>) -> tensor<?
   %cst_1 = arith.constant 1.0 : f32
   %6 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%5 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%5 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = arith.divf %cst_1, %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %7 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%6 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%6 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.round %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %8 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%7 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%7 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.sqrt %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %9 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%8 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%8 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.rsqrt %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %10 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%9 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%9 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = arith.mulf %in, %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %11 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%10 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%10 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.tanh %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %12 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%11 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%11 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.erf %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %13 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%12 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%12 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.sin %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %14 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%13 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%13 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.cos %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %15 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%14 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%14 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.tan %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %16 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%15 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%15 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.acos %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %17 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%16 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%16 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.acosh %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %18 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%17 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%17 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.asin %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %19 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%18 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%18 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.asinh %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %20 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%19 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%19 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.atan %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %21 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%20 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%20 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.atanh %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %22 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%21 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%21 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.log10 %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %23 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%22 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%22 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.log1p %in : f32
     linalg.yield %v : f32
   } -> tensor<?x?x?xf32>
   %24 = linalg.generic
           {indexing_maps = [#umap, #umap], iterator_types = ["parallel", "parallel","parallel"]}
-          ins(%23 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>) {
+          ins(%23 : tensor<?x?x?xf32>) outs(%Out : tensor<?x?x?xf32>)
+	  attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %v = math.log2 %in : f32
     linalg.yield %v : f32
@@ -159,66 +180,87 @@ func.func @unary_ops(%A: tensor<?x?x?xf32>, %Out: tensor<?x?x?xf32>) -> tensor<?
 // ALL-SAME: %[[A:.+]]: tensor<?x?x?xf32>, %[[OUT:.+]]: tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 
 // ALL: %[[RES4:.+]] = linalg.elementwise <floor>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[A]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES5:.+]] = linalg.elementwise <negf>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES4]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES6:.+]] = linalg.elementwise <reciprocal>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES5]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES7:.+]] = linalg.elementwise <round>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES6]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES8:.+]] = linalg.elementwise <sqrt>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES7]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES9:.+]] = linalg.elementwise <rsqrt>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES8]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES10:.+]] = linalg.elementwise <square>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES9]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES11:.+]] = linalg.elementwise <tanh>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES10]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES12:.+]] = linalg.elementwise <erf>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES11]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES13:.+]] = linalg.elementwise <sin>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES12]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES14:.+]] = linalg.elementwise <cos>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES13]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES15:.+]] = linalg.elementwise <tan>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES14]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES16:.+]] = linalg.elementwise <acos>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES15]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES17:.+]] = linalg.elementwise <acosh>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES16]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES18:.+]] = linalg.elementwise <asin>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES17]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES19:.+]] = linalg.elementwise <asinh>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES18]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES20:.+]] = linalg.elementwise <atan>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES19]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES21:.+]] = linalg.elementwise <atanh>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES20]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES22:.+]] = linalg.elementwise <log10>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES21]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES23:.+]] = linalg.elementwise <log1p>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES22]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 // ALL: %[[RES24:.+]] = linalg.elementwise <log2>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES23]] : tensor<?x?x?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?x?xf32>) -> tensor<?x?x?xf32>
 
@@ -229,7 +271,8 @@ func.func @unary_ops_non_identity(%A: tensor<?xf32>, %Out: tensor<?x?xf32>) -> t
     {indexing_maps = [affine_map<(d0, d1) -> (d1)>, affine_map<(d0, d1) -> (d1, d0)>],
     iterator_types = ["parallel", "parallel"]}
     ins(%A : tensor<?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):  
     %v = math.exp %in : f32
     linalg.yield %v : f32
@@ -246,6 +289,7 @@ func.func @unary_ops_non_identity(%A: tensor<?xf32>, %Out: tensor<?x?xf32>) -> t
 // ALL-NOT: linalg.generic
 // ALL: linalg.elementwise <exp>
 // ALL-SAME: indexing_maps = [#[[MAP_BC]], #[[MAP_TP]]]
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[A]] : tensor<?xf32>)
 // ALL-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
@@ -258,7 +302,8 @@ func.func @binary_ops_int(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%A, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.subi %in, %in_0 : i32
     linalg.yield %v : i32
@@ -267,7 +312,8 @@ func.func @binary_ops_int(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%1, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.muli %in, %in_0 : i32
     linalg.yield %v : i32
@@ -276,7 +322,8 @@ func.func @binary_ops_int(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%2, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.divsi %in, %in_0 : i32
     linalg.yield %v : i32
@@ -285,7 +332,8 @@ func.func @binary_ops_int(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%3, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.divui %in, %in_0 : i32
     linalg.yield %v : i32
@@ -294,7 +342,8 @@ func.func @binary_ops_int(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%4, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.maxsi %in, %in_0 : i32
     linalg.yield %v : i32
@@ -303,7 +352,8 @@ func.func @binary_ops_int(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%5, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.minsi %in, %in_0 : i32
     linalg.yield %v : i32
@@ -317,21 +367,27 @@ func.func @binary_ops_int(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
 
 // ALL-NOT: linalg.generic
 // ALL: %[[RES1:.+]] = linalg.elementwise <sub>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[A]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES2:.+]] = linalg.elementwise <mul>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES1]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES3:.+]] = linalg.elementwise <div>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES2]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES4:.+]] = linalg.elementwise <div_unsigned>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES3]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES5:.+]] = linalg.elementwise <max_signed>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES4]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES6:.+]] = linalg.elementwise <min_signed>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES5]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -344,7 +400,8 @@ func.func @binary_ops_float(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = arith.subf %in, %in_0 : f32
     linalg.yield %v : f32
@@ -353,7 +410,8 @@ func.func @binary_ops_float(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%1, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = arith.mulf %in, %in_0 : f32
     linalg.yield %v : f32
@@ -362,7 +420,8 @@ func.func @binary_ops_float(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%2, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = arith.divf %in, %in_0 : f32
     linalg.yield %v : f32
@@ -371,7 +430,8 @@ func.func @binary_ops_float(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%3, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = arith.maximumf %in, %in_0 : f32
     linalg.yield %v : f32
@@ -380,7 +440,8 @@ func.func @binary_ops_float(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%4, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = arith.minimumf %in, %in_0 : f32
     linalg.yield %v : f32
@@ -389,7 +450,8 @@ func.func @binary_ops_float(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%5, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = math.powf %in, %in_0 : f32
     linalg.yield %v : f32
@@ -403,21 +465,27 @@ func.func @binary_ops_float(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 
 // ALL-NOT: linalg.generic
 // ALL: %[[RES1:.+]] = linalg.elementwise <sub>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[A]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES2:.+]] = linalg.elementwise <mul>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES1]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES3:.+]] = linalg.elementwise <div>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES2]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES4:.+]] = linalg.elementwise <max_signed>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES3]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES5:.+]] = linalg.elementwise <min_signed>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES4]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES6:.+]] = linalg.elementwise <powf>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES5]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -432,7 +500,8 @@ func.func @binary_ops_complex(%A: tensor<?x?xcomplex<f32>>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%A, %B : tensor<?x?xcomplex<f32>>, tensor<?x?xcomplex<f32>>)
-    outs(%Out : tensor<?x?xcomplex<f32>>) {
+    outs(%Out : tensor<?x?xcomplex<f32>>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: complex<f32>, %in_0: complex<f32>, %out: complex<f32>):
     %v = complex.sub %in, %in_0 : complex<f32>
     linalg.yield %v : complex<f32>
@@ -441,7 +510,8 @@ func.func @binary_ops_complex(%A: tensor<?x?xcomplex<f32>>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%1, %B : tensor<?x?xcomplex<f32>>, tensor<?x?xcomplex<f32>>)
-    outs(%Out : tensor<?x?xcomplex<f32>>) {
+    outs(%Out : tensor<?x?xcomplex<f32>>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: complex<f32>, %in_0: complex<f32>, %out: complex<f32>):
     %v = complex.mul %in, %in_0 : complex<f32>
     linalg.yield %v : complex<f32>
@@ -450,7 +520,8 @@ func.func @binary_ops_complex(%A: tensor<?x?xcomplex<f32>>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%2, %B : tensor<?x?xcomplex<f32>>, tensor<?x?xcomplex<f32>>)
-    outs(%Out : tensor<?x?xcomplex<f32>>) {
+    outs(%Out : tensor<?x?xcomplex<f32>>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: complex<f32>, %in_0: complex<f32>, %out: complex<f32>):
     %v = complex.div %in, %in_0 : complex<f32>
     linalg.yield %v : complex<f32>
@@ -464,12 +535,15 @@ func.func @binary_ops_complex(%A: tensor<?x?xcomplex<f32>>,
 
 // ALL-NOT: linalg.generic
 // ALL: %[[RES1:.+]] = linalg.elementwise <sub>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[A]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES2:.+]] = linalg.elementwise <mul>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES1]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES3:.+]] = linalg.elementwise <div>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[RES2]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -482,7 +556,8 @@ func.func @binary_ops_bool(%A: tensor<?x?xi1>, %B: tensor<?x?xi1>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%A, %B : tensor<?x?xi1>, tensor<?x?xi1>)
-    outs(%Out : tensor<?x?xi1>) {
+    outs(%Out : tensor<?x?xi1>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i1, %in_0: i1, %out: i1):
     %v = arith.andi %in, %in_0 : i1
     linalg.yield %v : i1
@@ -496,6 +571,7 @@ func.func @binary_ops_bool(%A: tensor<?x?xi1>, %B: tensor<?x?xi1>,
 
 // ALL-NOT: linalg.generic
 // ALL: %[[RES1:.+]] = linalg.elementwise <mul>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[A]], %[[B]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -508,7 +584,8 @@ func.func @binary_ops_uint(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%A, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.maxui %in, %in_0 : i32
     linalg.yield %v : i32
@@ -517,7 +594,8 @@ func.func @binary_ops_uint(%A: tensor<?x?xi32>, %B: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%0, %B : tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i32):
     %v = arith.minui %in, %in_0 : i32
     linalg.yield %v : i32
@@ -538,7 +616,8 @@ func.func @binary_ops_non_identity(%A: tensor<?xf32>, %B: tensor<?x?xf32>,
                       affine_map<(d0, d1) -> (d0, d1)>],
     iterator_types = ["parallel", "parallel"]}
     ins(%A, %B : tensor<?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):  
     %v = arith.subf %in, %in_0 : f32
     linalg.yield %v : f32
@@ -556,6 +635,7 @@ func.func @binary_ops_non_identity(%A: tensor<?xf32>, %B: tensor<?x?xf32>,
 // ALL-NOT: linalg.generic
 // ALL: linalg.elementwise <sub>
 // ALL-SAME: indexing_maps = [#[[MAP_BC]], #[[MAP_TP]], #[[MAP_ID]]]
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[A]], %[[B]] : [[TTY1D]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -570,7 +650,8 @@ func.func @binary_ops_swapped(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = arith.mulf %in_0, %in : f32
     linalg.yield %v : f32
@@ -579,7 +660,8 @@ func.func @binary_ops_swapped(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #bcast, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%0, %C : tensor<?x?xf32>, tensor<?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %v = arith.subf %in_0, %in : f32
     linalg.yield %v : f32
@@ -596,10 +678,12 @@ func.func @binary_ops_swapped(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 
 // ALL-NOT: linalg.generic
 // ALL: %[[RES0:.+]] = linalg.elementwise <mul>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[B]], %[[A]] : [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 // ALL: %[[RES1:.+]] = linalg.elementwise <sub>
 // ALL-SAME: indexing_maps = [#[[MAP_BC]], #[[MAP_ID]], #[[MAP_ID]]]
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[C]], %[[RES0]] : [[TTY1D]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -613,7 +697,8 @@ func.func @unary_op_with_scalar(%A: tensor<?xi32>, %Out: tensor<?xi32>)
     {indexing_maps = [#map, #map],
     iterator_types = ["parallel"]}
     ins(%A : tensor<?xi32>)
-    outs(%Out : tensor<?xi32>) {
+    outs(%Out : tensor<?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %out: i32):
     %v = arith.subi %cst, %in : i32
     linalg.yield %v : i32
@@ -631,6 +716,7 @@ func.func @unary_op_with_scalar(%A: tensor<?xi32>, %Out: tensor<?xi32>)
 // ALL: %[[CST:.+]] = arith.constant 123 : i32
 // ALL: linalg.elementwise <sub>
 // ALL-SAME: indexing_maps = [#[[MAP_BC]], #[[MAP_ID]], #[[MAP_ID]]]
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[CST]], %[[A]] : i32, [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -644,7 +730,8 @@ func.func @negative_unary_op_using_block_arg_twice(%A: tensor<?xi32>,
     {indexing_maps = [#map, #map],
     iterator_types = ["parallel"]}
     ins(%A : tensor<?xi32>)
-    outs(%Out : tensor<?xi32>) {
+    outs(%Out : tensor<?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %out: i32):
     %v = arith.addi %in, %in : i32
     linalg.yield %v : i32
@@ -658,6 +745,7 @@ func.func @negative_unary_op_using_block_arg_twice(%A: tensor<?xi32>,
 // ALL-NOT: linalg.elementwise <add>
 
 // ALL: linalg.generic
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -669,7 +757,8 @@ func.func @ternary_op_select_f32(%C: tensor<?x?xi1>, %T: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%C, %T, %F : tensor<?x?xi1>, tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i1, %in_0: f32, %in_1: f32, %out: f32):
     %v = arith.select %in, %in_0, %in_1 : f32
     linalg.yield %v : f32
@@ -683,6 +772,7 @@ func.func @ternary_op_select_f32(%C: tensor<?x?xi1>, %T: tensor<?x?xf32>,
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.elementwise <select>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[C]], %[[T]], %[[F]] : [[ITY]], [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -696,7 +786,8 @@ func.func @ternary_op_select_f32_swapped(%C: tensor<?x?xi1>, %T: tensor<?x?xf32>
     {indexing_maps = [#map, #map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%C, %T, %F : tensor<?x?xi1>, tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i1, %in_0: f32, %in_1: f32, %out: f32):
     %v = arith.select %in, %in_1, %in_0 : f32
     linalg.yield %v : f32
@@ -710,6 +801,7 @@ func.func @ternary_op_select_f32_swapped(%C: tensor<?x?xi1>, %T: tensor<?x?xf32>
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.elementwise <select>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[C]], %[[F]], %[[T]] : [[ITY]], [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -723,7 +815,8 @@ func.func @ternary_op_select_i32(%C: tensor<?x?xi1>, %T: tensor<?x?xi32>,
     {indexing_maps = [#map, #map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%C, %T, %F : tensor<?x?xi1>, tensor<?x?xi32>, tensor<?x?xi32>)
-    outs(%Out : tensor<?x?xi32>) {
+    outs(%Out : tensor<?x?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i1, %in_0: i32, %in_1: i32, %out: i32):
     %v = arith.select %in, %in_0, %in_1 : i32
     linalg.yield %v : i32
@@ -737,6 +830,7 @@ func.func @ternary_op_select_i32(%C: tensor<?x?xi1>, %T: tensor<?x?xi32>,
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.elementwise <select>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[C]], %[[T]], %[[F]] : [[ITY]], [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -750,7 +844,8 @@ func.func @ternary_op_select_i1(%C: tensor<?x?xi1>, %T: tensor<?x?xi1>,
     {indexing_maps = [#map, #map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%C, %T, %F : tensor<?x?xi1>, tensor<?x?xi1>, tensor<?x?xi1>)
-    outs(%Out : tensor<?x?xi1>) {
+    outs(%Out : tensor<?x?xi1>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i1, %in_0: i1, %in_1: i1, %out: i1):
     %v = arith.select %in, %in_0, %in_1 : i1
     linalg.yield %v : i1
@@ -764,6 +859,7 @@ func.func @ternary_op_select_i1(%C: tensor<?x?xi1>, %T: tensor<?x?xi1>,
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.elementwise <select>
+// ALL-SAME: test.discardable.attr = 1
 // ALL-SAME: ins(%[[C]], %[[T]], %[[F]] : [[TTY]], [[TTY]], [[TTY]])
 // ALL-SAME: outs(%[[OUT]] : [[TTY]]) -> [[TTY]]
 
@@ -780,7 +876,8 @@ func.func @negative_ternary_op_select(%C: tensor<?x?xi1>, %T: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map, #map],
     iterator_types = ["parallel", "parallel"]}
     ins(%C, %T, %F : tensor<?x?xi1>, tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i1, %in_0: f32, %in_1: f32, %out: f32):
     %v = arith.select %true, %in_0, %in_1 : f32
     linalg.yield %v : f32
@@ -793,6 +890,7 @@ func.func @negative_ternary_op_select(%C: tensor<?x?xi1>, %T: tensor<?x?xf32>,
 // ALL-SAME: %[[OUT:.+]]: [[TTY]]) -> [[TTY]]
 
 // ALL: linalg.generic
+// ALL-SAME: test.discardable.attr = 1
 // ALL-NOT: linalg.elementwise <select>
 
 // -----
@@ -810,7 +908,8 @@ func.func @op_matmul(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -829,12 +928,14 @@ func.func @op_matmul(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = {{\[}}#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]{{\]}}
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
@@ -848,7 +949,8 @@ func.func @op_matmul_unsigned_cast(%A: tensor<16x8xi16>, %B: tensor<8x32xi32>,
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi16>, tensor<8x32xi32>)
-    outs(%Out : tensor<16x32xi32>) {
+    outs(%Out : tensor<16x32xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i16, %in_0: i32, %out: i32):
     %1 = arith.extui %in : i16 to i32
     %3 = arith.muli %1, %in_0 : i32
@@ -861,12 +963,15 @@ func.func @op_matmul_unsigned_cast(%A: tensor<16x8xi16>, %B: tensor<8x32xi32>,
 // ALL-LABEL: op_matmul_unsigned_cast
 
 // NAMED-NOT: linalg.generic
-// NAMED: linalg.matmul {cast = #linalg.type_fn<cast_unsigned>}
+// NAMED: linalg.matmul
+// NAMED-DAG: cast = #linalg.type_fn<cast_unsigned>}
+// NAMED-DAG: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = {{\[}}#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]{{\]}}
-// CATEGORY-SAME: {cast = #linalg.type_fn<cast_unsigned>}
+// CATEGORY-DAG: cast = #linalg.type_fn<cast_unsigned>
+// CATEGORY-DAG: test.discardable.attr = 1
 
 // Ensures truncation rounding is tolerated with unsigned cases.
 // Note: We only consider casts as conflicting if they have different
@@ -881,7 +986,8 @@ func.func @op_matmul_unsigned_cast_and_truncate(%A: tensor<16x8xi16>, %B: tensor
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi16>, tensor<8x32xi64>)
-    outs(%Out : tensor<16x32xi32>) {
+    outs(%Out : tensor<16x32xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i16, %in_0: i64, %out: i32):
     %1 = arith.extui %in : i16 to i32
     %2 = arith.trunci %in_0 : i64 to i32
@@ -895,12 +1001,15 @@ func.func @op_matmul_unsigned_cast_and_truncate(%A: tensor<16x8xi16>, %B: tensor
 // ALL-LABEL: op_matmul_unsigned_cast_and_truncate
 
 // NAMED-NOT: linalg.generic
-// NAMED: linalg.matmul {cast = #linalg.type_fn<cast_unsigned>}
+// NAMED: linalg.matmul
+// NAMED-DAG: cast = #linalg.type_fn<cast_unsigned>
+// NAMED-DAG: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = {{\[}}#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]{{\]}}
-// CATEGORY-SAME: {cast = #linalg.type_fn<cast_unsigned>}
+// CATEGORY-DAG: cast = #linalg.type_fn<cast_unsigned>
+// CATEGORY-DAG: test.discardable.attr = 1
 
 // Signed casts are the default, no cast attribute is required.
 func.func @op_matmul_signed_cast(%A: tensor<16x8xi16>, %B: tensor<8x32xi16>,
@@ -909,7 +1018,8 @@ func.func @op_matmul_signed_cast(%A: tensor<16x8xi16>, %B: tensor<8x32xi16>,
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi16>, tensor<8x32xi16>)
-    outs(%Out : tensor<16x32xi32>) {
+    outs(%Out : tensor<16x32xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i16, %in_0: i16, %out: i32):
     %1 = arith.extsi %in : i16 to i32
     %2 = arith.extsi %in_0 : i16 to i32
@@ -925,11 +1035,13 @@ func.func @op_matmul_signed_cast(%A: tensor<16x8xi16>, %B: tensor<8x32xi16>,
 // NAMED-NOT: linalg.generic
 // NAMED-NOT: linalg.matmul {cast = #linalg.type_fn<cast_unsigned>}
 // NAMED: linalg.matmul
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: %[[RES:.+]] = linalg.contract
 // CATEGORY-SAME: indexing_maps = {{\[}}#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]{{\]}}
 // CATEGORY-NOT: {cast =
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins
 // CATEGORY: return %[[RES]]
 
@@ -940,7 +1052,8 @@ func.func @negative_op_matmul_mixed_cast(%A: tensor<16x8xi16>, %B: tensor<8x32xi
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi16>, tensor<8x32xi16>)
-    outs(%Out : tensor<16x32xi32>) {
+    outs(%Out : tensor<16x32xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i16, %in_0: i16, %out: i32):
     %1 = arith.extui %in : i16 to i32
     %2 = arith.extsi %in_0 : i16 to i32
@@ -954,9 +1067,11 @@ func.func @negative_op_matmul_mixed_cast(%A: tensor<16x8xi16>, %B: tensor<8x32xi
 // ALL-LABEL: negative_op_matmul_mixed_cast
 
 // NAMED: linalg.generic
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-NOT: linalg.matmul
 
 // CATEGORY: linalg.generic
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-NOT: linalg.contract
 
 // Output-side casts are not representable by the named matmul ops.
@@ -966,7 +1081,8 @@ func.func @negative_op_matmul_output_cast(%A: tensor<16x8xi32>, %B: tensor<8x32x
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi32>, tensor<8x32xi32>)
-    outs(%Out : tensor<16x32xi64>) {
+    outs(%Out : tensor<16x32xi64>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: i64):
     %3 = arith.trunci %out : i64 to i32
     %4 = arith.muli %in, %in_0 : i32
@@ -980,9 +1096,11 @@ func.func @negative_op_matmul_output_cast(%A: tensor<16x8xi32>, %B: tensor<8x32x
 // ALL-LABEL: negative_op_matmul_output_cast
 
 // NAMED: linalg.generic
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-NOT: linalg.matmul
 
 // CATEGORY: linalg.generic
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-NOT: linalg.contract
 
 // Bitcasts are not modeled by the cast attribute, but should not block
@@ -997,7 +1115,8 @@ func.func @op_matmul_bitcast_int_to_float(%A: tensor<16x8xi32>,
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi32>, tensor<8x32xi32>)
-    outs(%Out : tensor<16x32xf32>) {
+    outs(%Out : tensor<16x32xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %in_0: i32, %out: f32):
     %1 = arith.bitcast %in : i32 to f32
     %2 = arith.bitcast %in_0 : i32 to f32
@@ -1012,9 +1131,11 @@ func.func @op_matmul_bitcast_int_to_float(%A: tensor<16x8xi32>,
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // Signed float casts only use sitofp, which defaults to signed semantics.
 func.func @op_matmul_signed_cast_float(%A: tensor<16x8xi16>, %B: tensor<8x32xi16>,
@@ -1023,7 +1144,8 @@ func.func @op_matmul_signed_cast_float(%A: tensor<16x8xi16>, %B: tensor<8x32xi16
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi16>, tensor<8x32xi16>)
-    outs(%Out : tensor<16x32xf32>) {
+    outs(%Out : tensor<16x32xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i16, %in_0: i16, %out: f32):
     %1 = arith.sitofp %in : i16 to f32
     %2 = arith.sitofp %in_0 : i16 to f32
@@ -1039,10 +1161,12 @@ func.func @op_matmul_signed_cast_float(%A: tensor<16x8xi16>, %B: tensor<8x32xi16
 // NAMED-NOT: linalg.generic
 // NAMED-NOT: linalg.matmul {cast = #linalg.type_fn<cast_unsigned>}
 // NAMED: linalg.matmul
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY-NOT: linalg.contract{{.*}}{cast =
 // CATEGORY: %[[RES:.+]] = linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY: return %[[RES]]
 
 // Unsigned float casts are expressed via uitofp and use the unsigned cast attr.
@@ -1052,7 +1176,8 @@ func.func @op_matmul_unsigned_cast_float(%A: tensor<16x8xi16>, %B: tensor<8x32xi
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xi16>, tensor<8x32xi16>)
-    outs(%Out : tensor<16x32xf32>) {
+    outs(%Out : tensor<16x32xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i16, %in_0: i16, %out: f32):
     %1 = arith.uitofp %in : i16 to f32
     %2 = arith.uitofp %in_0 : i16 to f32
@@ -1066,10 +1191,14 @@ func.func @op_matmul_unsigned_cast_float(%A: tensor<16x8xi16>, %B: tensor<8x32xi
 // ALL-LABEL: op_matmul_unsigned_cast_float
 
 // NAMED-NOT: linalg.generic
-// NAMED: linalg.matmul {cast = #linalg.type_fn<cast_unsigned>}
+// NAMED: linalg.matmul
+// NAMED-DAG: cast = #linalg.type_fn<cast_unsigned>}
+// NAMED-DAG: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
-// CATEGORY: linalg.contract{{.*}}{cast = #linalg.type_fn<cast_unsigned>}
+// CATEGORY: linalg.contract
+// CATEGORY-DAG: cast = #linalg.type_fn<cast_unsigned>
+// CATEGORY-DAG: test.discardable.attr = 1
 
 // -----
 
@@ -1086,7 +1215,8 @@ func.func @op_batch_matmul(%A: tensor<2x16x8xf32>, %B: tensor<2x8x16xf32>,
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<2x16x8xf32>, tensor<2x8x16xf32>)
-    outs(%Out : tensor<2x16x16xf32>) {
+    outs(%Out : tensor<2x16x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1103,10 +1233,11 @@ func.func @op_batch_matmul(%A: tensor<2x16x8xf32>, %B: tensor<2x8x16xf32>,
 // ALL-SAME: %[[A:.+]]: tensor<2x16x8xf32>, %[[B:.+]]: tensor<2x8x16xf32>,  %[[OUT:.+]]: tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
 
 // NAMED-NOT: linalg.generic
-// NAMED: linalg.batch_matmul ins(%[[A]], %[[B]] : tensor<2x16x8xf32>, tensor<2x8x16xf32>) outs(%[[OUT]] : tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
+// NAMED: linalg.batch_matmul {test.discardable.attr = 1 : i64} ins(%[[A]], %[[B]] : tensor<2x16x8xf32>, tensor<2x8x16xf32>) outs(%[[OUT]] : tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract indexing_maps = {{\[}}#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]{{\]}}
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<2x16x8xf32>, tensor<2x8x16xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
 
@@ -1119,7 +1250,8 @@ func.func @op_batch_matmul_unsigned_cast(%A: tensor<2x16x8xi16>,
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<2x16x8xi16>, tensor<2x8x16xi64>)
-    outs(%Out : tensor<2x16x16xi32>) {
+    outs(%Out : tensor<2x16x16xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i16, %in_0: i64, %out: i32):
     %1 = arith.extui %in : i16 to i32
     %2 = arith.trunci %in_0 : i64 to i32
@@ -1133,11 +1265,14 @@ func.func @op_batch_matmul_unsigned_cast(%A: tensor<2x16x8xi16>,
 // ALL-LABEL: op_batch_matmul_unsigned_cast
 
 // NAMED-NOT: linalg.generic
-// NAMED: linalg.batch_matmul {cast = #linalg.type_fn<cast_unsigned>}
+// NAMED: linalg.batch_matmul
+// NAMED-DAG: test.discardable.attr = 1 : i64
+// NAMED-DAG: cast = #linalg.type_fn<cast_unsigned>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract indexing_maps = {{\[}}#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]{{\]}}
-// CATEGORY-SAME: {cast = #linalg.type_fn<cast_unsigned>}
+// CATEGORY-DAG: cast = #linalg.type_fn<cast_unsigned>
+// CATEGORY-DAG: test.discardable.attr = 1
 
 // -----
 
@@ -1152,7 +1287,8 @@ func.func @op_multi_reduction(%A: tensor<10x20x30xf32>,
     {indexing_maps = [#mapA, #mapB, #mapC],
     iterator_types = ["parallel", "parallel", "reduction", "reduction"]}
     ins(%A, %B : tensor<10x20x30xf32>, tensor<30x20x40xf32>)
-    outs(%C : tensor<10x40xf32>) {
+    outs(%C : tensor<10x40xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%a: f32, %b: f32, %c: f32):
     %1 = arith.mulf %a, %b : f32
     %2 = arith.addf %c, %1 : f32
@@ -1165,6 +1301,7 @@ func.func @op_multi_reduction(%A: tensor<10x20x30xf32>,
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.contract
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1179,7 +1316,8 @@ func.func @batch_matmul_non_identity_batch(%A: tensor<4x2x8xf32>, %B: tensor<2x8
     {indexing_maps = [#mapBni0, #mapBni1, #mapBni2],
     iterator_types = ["parallel", "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<4x2x8xf32>, tensor<2x8x16xf32>)
-    outs(%Out : tensor<2x4x16xf32>) {
+    outs(%Out : tensor<2x4x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1192,6 +1330,7 @@ func.func @batch_matmul_non_identity_batch(%A: tensor<4x2x8xf32>, %B: tensor<2x8
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.contract
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1204,7 +1343,8 @@ func.func @op_matvec(%A: tensor<?x?xf32>, %B: tensor<?xf32>, %Out: tensor<?xf32>
     {indexing_maps = [#map, #map1, #map2],
     iterator_types = ["parallel", "reduction"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?xf32>)
-    outs(%Out : tensor<?xf32>) {
+    outs(%Out : tensor<?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1217,6 +1357,7 @@ func.func @op_matvec(%A: tensor<?x?xf32>, %B: tensor<?xf32>, %Out: tensor<?xf32>
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.contract
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1229,7 +1370,9 @@ func.func @op_matmul_transpose_a(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
   %0 = linalg.generic
     {indexing_maps = [#map_ta, #map_b, #map_c],
     iterator_types = ["parallel", "parallel", "reduction"]}
-    ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>) outs(%Out : tensor<?x?xf32>) {
+    ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1248,12 +1391,14 @@ func.func @op_matmul_transpose_a(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_TA]], #[[$MAP_B]], #[[$MAP_C]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_TA]], #[[$MAP_B]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1267,7 +1412,8 @@ func.func @op_matmul_transpose_b(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map_a, #map_tb, #map_c],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1286,12 +1432,14 @@ func.func @op_matmul_transpose_b(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
@@ -1307,7 +1455,8 @@ func.func @op_batch_matmul_transpose_a(%A: tensor<2x8x4xf32>, %B: tensor<2x8x16x
     {indexing_maps = [#map_ta, #map_b, #map_c],
     iterator_types = ["parallel", "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<2x8x4xf32>, tensor<2x8x16xf32>)
-    outs(%Out : tensor<2x4x16xf32>) {
+    outs(%Out : tensor<2x4x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1326,12 +1475,14 @@ func.func @op_batch_matmul_transpose_a(%A: tensor<2x8x4xf32>, %B: tensor<2x8x16x
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.batch_matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_TA]], #[[$MAP_B]], #[[$MAP_C]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<2x8x4xf32>, tensor<2x8x16xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<2x4x16xf32>) -> tensor<2x4x16xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_TA]], #[[$MAP_B]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<2x8x4xf32>, tensor<2x8x16xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<2x4x16xf32>) -> tensor<2x4x16xf32>
 
@@ -1347,7 +1498,8 @@ func.func @op_batch_matmul_transpose_b(%A: tensor<2x4x8xf32>, %B: tensor<2x16x8x
     {indexing_maps = [#map_a, #map_tb, #map_c],
     iterator_types = ["parallel", "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<2x4x8xf32>, tensor<2x16x8xf32>)
-    outs(%Out : tensor<2x4x16xf32>) {
+    outs(%Out : tensor<2x4x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1366,12 +1518,14 @@ func.func @op_batch_matmul_transpose_b(%A: tensor<2x4x8xf32>, %B: tensor<2x16x8x
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.batch_matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<2x4x8xf32>, tensor<2x16x8xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<2x4x16xf32>) -> tensor<2x4x16xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<2x4x8xf32>, tensor<2x16x8xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<2x4x16xf32>) -> tensor<2x4x16xf32>
 
@@ -1387,7 +1541,8 @@ func.func @op_matmul_transpose_a_and_b(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map_ta, #map_tb, #map_c],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1406,12 +1561,14 @@ func.func @op_matmul_transpose_a_and_b(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_TA]], #[[$MAP_TB]], #[[$MAP_C]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_TA]], #[[$MAP_TB]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
@@ -1427,7 +1584,8 @@ func.func @op_matmul_transposed_output(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map_a, #map_b, #map_tc],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1446,12 +1604,14 @@ func.func @op_matmul_transposed_output(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_TC]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_TC]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
@@ -1467,7 +1627,8 @@ func.func @op_matmul_non_canonical_loops(%A: tensor<?x?xf32>, %B: tensor<?x?xf32
     {indexing_maps = [#map_nc_a, #map_nc_b, #map_nc_c],
     iterator_types = ["parallel", "reduction", "parallel"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1485,12 +1646,14 @@ func.func @op_matmul_non_canonical_loops(%A: tensor<?x?xf32>, %B: tensor<?x?xf32
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 // -----
@@ -1505,7 +1668,8 @@ func.func @op_batch_matmul_non_canonical_loops(%A: tensor<2x16x8xf32>, %B: tenso
     {indexing_maps = [#map_bnc_a, #map_bnc_b, #map_bnc_c],
     iterator_types = ["parallel", "parallel", "reduction", "parallel"]}
     ins(%A, %B : tensor<2x16x8xf32>, tensor<2x8x16xf32>)
-    outs(%Out : tensor<2x16x16xf32>) {
+    outs(%Out : tensor<2x16x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1523,12 +1687,14 @@ func.func @op_batch_matmul_non_canonical_loops(%A: tensor<2x16x8xf32>, %B: tenso
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.batch_matmul
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<2x16x8xf32>, tensor<2x8x16xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_B]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<2x16x8xf32>, tensor<2x8x16xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
 
@@ -1543,7 +1709,9 @@ func.func @op_matmul_non_canonical_transpose_b(%A: tensor<?x?xf32>, %B: tensor<?
   %0 = linalg.generic
     {indexing_maps = [#map_nc_tb_a, #map_nc_tb_b, #map_nc_tb_c],
     iterator_types = ["parallel", "reduction", "parallel"]}
-    ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>) outs(%Out : tensor<?x?xf32>) {
+    ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1566,12 +1734,14 @@ func.func @op_matmul_non_canonical_transpose_b(%A: tensor<?x?xf32>, %B: tensor<?
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
@@ -1588,7 +1758,8 @@ func.func @op_batch_matmul_non_canonical_transpose_b(%A: tensor<2x16x8xf32>, %B:
     {indexing_maps = [#map_bnc_tb_a, #map_bnc_tb_b, #map_bnc_tb_c],
     iterator_types = ["parallel", "parallel", "reduction", "parallel"]}
     ins(%A, %B : tensor<2x16x8xf32>, tensor<2x16x8xf32>)
-    outs(%Out : tensor<2x16x16xf32>) {
+    outs(%Out : tensor<2x16x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1611,12 +1782,14 @@ func.func @op_batch_matmul_non_canonical_transpose_b(%A: tensor<2x16x8xf32>, %B:
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.batch_matmul
 // NAMED-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<2x16x8xf32>, tensor<2x16x8xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<2x16x8xf32>, tensor<2x16x8xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<2x16x16xf32>) -> tensor<2x16x16xf32>
 
@@ -1632,7 +1805,8 @@ func.func @op_matmul_fully_shuffled_loops(%A: tensor<?x?xf32>, %B: tensor<?x?xf3
     {indexing_maps = [#map_fs_a, #map_fs_b, #map_fs_c],
     iterator_types = ["reduction", "parallel", "parallel"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1650,12 +1824,14 @@ func.func @op_matmul_fully_shuffled_loops(%A: tensor<?x?xf32>, %B: tensor<?x?xf3
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.matmul
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
 // CATEGORY-SAME: indexing_maps = [#[[$MAP_A]], #[[$MAP_TB]], #[[$MAP_C]]]
+// CATEGORY-SAME: test.discardable.attr = 1
 // CATEGORY-SAME: ins(%[[A]], %[[B]] : tensor<?x?xf32>, tensor<?x?xf32>)
 // CATEGORY-SAME: outs(%[[OUT]] : tensor<?x?xf32>) -> tensor<?x?xf32>
 
@@ -1671,7 +1847,8 @@ func.func @op_matmul_broadcast_a(%A: tensor<?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map_bcast_a, #map_bcast_b, #map_bcast_c],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1684,6 +1861,7 @@ func.func @op_matmul_broadcast_a(%A: tensor<?xf32>, %B: tensor<?x?xf32>,
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.contract
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1697,7 +1875,8 @@ func.func @op_batch_matmul_broadcast_a(%A: tensor<16x8xf32>, %B: tensor<2x8x16xf
     {indexing_maps = [#map_bbcast_a, #map_bbcast_b, #map_bbcast_c],
     iterator_types = ["parallel", "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<16x8xf32>, tensor<2x8x16xf32>)
-    outs(%Out : tensor<2x16x16xf32>) {
+    outs(%Out : tensor<2x16x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1710,6 +1889,7 @@ func.func @op_batch_matmul_broadcast_a(%A: tensor<16x8xf32>, %B: tensor<2x8x16xf
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.contract
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1723,7 +1903,8 @@ func.func @op_batch_matmul_broadcast_b(%A: tensor<2x16x8xf32>, %B: tensor<8xf32>
     {indexing_maps = [#map_bbcast2_a, #map_bbcast2_b, #map_bbcast2_c],
     iterator_types = ["parallel", "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<2x16x8xf32>, tensor<8xf32>)
-    outs(%Out : tensor<2x16x16xf32>) {
+    outs(%Out : tensor<2x16x16xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1736,6 +1917,7 @@ func.func @op_batch_matmul_broadcast_b(%A: tensor<2x16x8xf32>, %B: tensor<8xf32>
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.contract
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1753,7 +1935,8 @@ func.func @op_mmt4d(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>,
     iterator_types = ["parallel", "parallel", "reduction",
                       "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
-    outs(%C : tensor<?x?x?x?xf32>) {
+    outs(%C : tensor<?x?x?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1766,9 +1949,11 @@ func.func @op_mmt4d(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>,
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.mmt4d
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // MMT4D transpose A inner and outer:
 //   A is accessed as (k, m, k0, m0) instead of (m, k, m0, k0)
@@ -1780,7 +1965,8 @@ func.func @op_mmt4d_transpose_a(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>
     iterator_types = ["parallel", "parallel", "reduction",
                       "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
-    outs(%C : tensor<?x?x?x?xf32>) {
+    outs(%C : tensor<?x?x?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1793,9 +1979,11 @@ func.func @op_mmt4d_transpose_a(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.mmt4d
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // MMT4D transpose B inner and outer:
 //   B is accessed as (k, n, k0, n0) instead of (n, k, n0, k0)
@@ -1807,7 +1995,8 @@ func.func @op_mmt4d_transpose_b(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>
     iterator_types = ["parallel", "parallel", "reduction",
                       "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
-    outs(%C : tensor<?x?x?x?xf32>) {
+    outs(%C : tensor<?x?x?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1820,9 +2009,11 @@ func.func @op_mmt4d_transpose_b(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.mmt4d
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // MMT4D transpose both A and B inner and outer:
 func.func @op_mmt4d_transpose_a_and_b(
@@ -1833,7 +2024,8 @@ func.func @op_mmt4d_transpose_a_and_b(
     iterator_types = ["parallel", "parallel", "reduction",
                       "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
-    outs(%C : tensor<?x?x?x?xf32>) {
+    outs(%C : tensor<?x?x?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1846,9 +2038,11 @@ func.func @op_mmt4d_transpose_a_and_b(
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.mmt4d
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // MMT4D transpose C inner and outer:
 //   C is accessed as (n, m, n0, m0) instead of (m, n, m0, n0)
@@ -1860,7 +2054,8 @@ func.func @op_mmt4d_transpose_c(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>
     iterator_types = ["parallel", "parallel", "reduction",
                       "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
-    outs(%C : tensor<?x?x?x?xf32>) {
+    outs(%C : tensor<?x?x?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1873,9 +2068,11 @@ func.func @op_mmt4d_transpose_c(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.mmt4d
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // MMT4D transpose C inner only:
 //   C is accessed as (m, n, n0, m0) instead of (m, n, m0, n0)
@@ -1887,7 +2084,8 @@ func.func @op_mmt4d_transpose_c_inner(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x
     iterator_types = ["parallel", "parallel", "reduction",
                       "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
-    outs(%C : tensor<?x?x?x?xf32>) {
+    outs(%C : tensor<?x?x?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1900,9 +2098,11 @@ func.func @op_mmt4d_transpose_c_inner(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x
 
 // NAMED-NOT: linalg.generic
 // NAMED: linalg.mmt4d
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.generic
 // CATEGORY: linalg.contract
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // Negative MMT4D:
 // A can only be accessed as inner transpose or outer transpose of (m, k, m0, k0)
@@ -1914,7 +2114,8 @@ func.func @negative_op_mmt4d(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>,
     iterator_types = ["parallel", "parallel", "reduction",
                       "parallel", "parallel", "reduction"]}
     ins(%A, %B : tensor<?x?x?x?xf32>, tensor<?x?x?x?xf32>)
-    outs(%C : tensor<?x?x?x?xf32>) {
+    outs(%C : tensor<?x?x?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.mulf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -1927,6 +2128,7 @@ func.func @negative_op_mmt4d(%A: tensor<?x?x?x?xf32>, %B: tensor<?x?x?x?xf32>,
 
 // ALL-NOT: linalg.generic
 // ALL: linalg.contract
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1942,7 +2144,8 @@ func.func @reduce_1d_sum(%A: tensor<?xf32>, %Out: tensor<f32>) -> tensor<f32> {
     {indexing_maps = [#map, #map_scalar],
     iterator_types = ["reduction"]}
     ins(%A : tensor<?xf32>)
-    outs(%Out : tensor<f32>) {
+    outs(%Out : tensor<f32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %1 = arith.addf %out, %in : f32
     linalg.yield %1 : f32
@@ -1958,9 +2161,11 @@ func.func @reduce_1d_sum(%A: tensor<?xf32>, %Out: tensor<f32>) -> tensor<f32> {
 // NAMED-SAME: ins(%[[A]] : tensor<?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<f32>)
 // NAMED-SAME: dimensions = [0]
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.reduce
 // CATEGORY: linalg.generic
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -1972,7 +2177,8 @@ func.func @reduce_2d_inner(%A: tensor<?x?xf32>, %Out: tensor<?xf32>) -> tensor<?
     {indexing_maps = [#map, #map_red],
     iterator_types = ["parallel", "reduction"]}
     ins(%A : tensor<?x?xf32>)
-    outs(%Out : tensor<?xf32>) {
+    outs(%Out : tensor<?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %1 = arith.addf %out, %in : f32
     linalg.yield %1 : f32
@@ -1988,9 +2194,11 @@ func.func @reduce_2d_inner(%A: tensor<?x?xf32>, %Out: tensor<?xf32>) -> tensor<?
 // NAMED-SAME: ins(%[[A]] : tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?xf32>)
 // NAMED-SAME: dimensions = [1]
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.reduce
 // CATEGORY: linalg.generic
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -2002,7 +2210,8 @@ func.func @reduce_2d_outer(%A: tensor<?x?xf32>, %Out: tensor<?xf32>) -> tensor<?
     {indexing_maps = [#map, #map_red],
     iterator_types = ["reduction", "parallel"]}
     ins(%A : tensor<?x?xf32>)
-    outs(%Out : tensor<?xf32>) {
+    outs(%Out : tensor<?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %1 = arith.mulf %out, %in : f32
     linalg.yield %1 : f32
@@ -2018,9 +2227,11 @@ func.func @reduce_2d_outer(%A: tensor<?x?xf32>, %Out: tensor<?xf32>) -> tensor<?
 // NAMED-SAME: ins(%[[A]] : tensor<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?xf32>)
 // NAMED-SAME: dimensions = [0]
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.reduce
 // CATEGORY: linalg.generic
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -2032,7 +2243,8 @@ func.func @reduce_3d_multi_dims(%A: tensor<?x?x?xi32>, %Out: tensor<?xi32>) -> t
     {indexing_maps = [#map, #map_red],
     iterator_types = ["reduction", "parallel", "reduction"]}
     ins(%A : tensor<?x?x?xi32>)
-    outs(%Out : tensor<?xi32>) {
+    outs(%Out : tensor<?xi32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: i32, %out: i32):
     %1 = arith.maxsi %out, %in : i32
     linalg.yield %1 : i32
@@ -2048,9 +2260,11 @@ func.func @reduce_3d_multi_dims(%A: tensor<?x?x?xi32>, %Out: tensor<?xi32>) -> t
 // NAMED-SAME: ins(%[[A]] : tensor<?x?x?xi32>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?xi32>)
 // NAMED-SAME: dimensions = [0, 2]
+// NAMED-SAME: test.discardable.attr = 1
 
 // CATEGORY-NOT: linalg.reduce
 // CATEGORY: linalg.generic
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -2063,7 +2277,8 @@ func.func @reduce_with_cast_body(%A: tensor<?x?xf16>, %Out: tensor<?xf32>) -> te
     {indexing_maps = [#map, #map_red],
     iterator_types = ["parallel", "reduction"]}
     ins(%A : tensor<?x?xf16>)
-    outs(%Out : tensor<?xf32>) {
+    outs(%Out : tensor<?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f16, %out: f32):
     %1 = arith.extf %in : f16 to f32
     %2 = arith.addf %out, %1 : f32
@@ -2079,6 +2294,7 @@ func.func @reduce_with_cast_body(%A: tensor<?x?xf16>, %Out: tensor<?xf32>) -> te
 // NAMED: linalg.reduce ins(%[[A]] : tensor<?x?xf16>)
 // NAMED-SAME: outs(%[[OUT]] : tensor<?xf32>)
 // NAMED-SAME: dimensions = [1]
+// NAMED-SAME: test.discardable.attr = 1
 // NAMED-NEXT: (%[[IN:.+]]: f16, %[[ACC:.+]]: f32) {
 // NAMED-NEXT: %[[EXT:.+]] = arith.extf %[[IN]] : f16 to f32
 // NAMED-NEXT: %[[ADD:.+]] = arith.addf %[[ACC]], %[[EXT]] : f32
@@ -2097,7 +2313,8 @@ func.func @reduce_memref(%A: memref<?x?xf32>, %Out: memref<?xf32>) {
     {indexing_maps = [#map, #map_red],
     iterator_types = ["parallel", "reduction"]}
     ins(%A : memref<?x?xf32>)
-    outs(%Out : memref<?xf32>) {
+    outs(%Out : memref<?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %1 = arith.addf %out, %in : f32
     linalg.yield %1 : f32
@@ -2113,9 +2330,11 @@ func.func @reduce_memref(%A: memref<?x?xf32>, %Out: memref<?xf32>) {
 // NAMED-SAME: ins(%[[A]] : memref<?x?xf32>)
 // NAMED-SAME: outs(%[[OUT]] : memref<?xf32>)
 // NAMED-SAME: dimensions = [1]
+// FIXME Discardable attributes are not preserved
 
 // CATEGORY-NOT: linalg.reduce
 // CATEGORY: linalg.generic
+// CATEGORY-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -2128,7 +2347,8 @@ func.func @negative_reduce_transposed_input(%A: tensor<?x?xf32>, %Out: tensor<?x
     {indexing_maps = [#map_t, #map_red],
     iterator_types = ["parallel", "reduction"]}
     ins(%A : tensor<?x?xf32>)
-    outs(%Out : tensor<?xf32>) {
+    outs(%Out : tensor<?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %1 = arith.addf %out, %in : f32
     linalg.yield %1 : f32
@@ -2140,6 +2360,7 @@ func.func @negative_reduce_transposed_input(%A: tensor<?x?xf32>, %Out: tensor<?x
 
 // ALL-NOT: linalg.reduce
 // ALL: linalg.generic
+// ALL-SAME: test.discardable.attr = 1
 
 // -----
 
@@ -2152,7 +2373,8 @@ func.func @negative_reduce_permuted_output(%A: tensor<?x?x?xf32>, %Out: tensor<?
     {indexing_maps = [#map, #map_red_t],
     iterator_types = ["parallel", "parallel", "reduction"]}
     ins(%A : tensor<?x?x?xf32>)
-    outs(%Out : tensor<?x?xf32>) {
+    outs(%Out : tensor<?x?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %out: f32):
     %1 = arith.addf %out, %in : f32
     linalg.yield %1 : f32
@@ -2164,6 +2386,7 @@ func.func @negative_reduce_permuted_output(%A: tensor<?x?x?xf32>, %Out: tensor<?
 
 // ALL-NOT: linalg.reduce
 // ALL: linalg.generic
+// ALL: test.discardable.attr = 1
 
 // -----
 
@@ -2176,7 +2399,8 @@ func.func @negative_reduce_two_inputs(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
     {indexing_maps = [#map, #map, #map_red],
     iterator_types = ["parallel", "reduction"]}
     ins(%A, %B : tensor<?x?xf32>, tensor<?x?xf32>)
-    outs(%Out : tensor<?xf32>) {
+    outs(%Out : tensor<?xf32>)
+    attrs = {test.discardable.attr = 1 : i64} {
   ^bb0(%in: f32, %in_0: f32, %out: f32):
     %1 = arith.addf %in, %in_0 : f32
     %2 = arith.addf %out, %1 : f32
@@ -2190,3 +2414,4 @@ func.func @negative_reduce_two_inputs(%A: tensor<?x?xf32>, %B: tensor<?x?xf32>,
 // ALL-NOT: linalg.reduce
 // ALL-NOT: linalg.contract
 // ALL: linalg.generic
+// ALL: test.discardable.attr = 1
