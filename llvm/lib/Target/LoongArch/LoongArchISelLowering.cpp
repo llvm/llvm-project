@@ -6901,10 +6901,36 @@ static SDValue performADDCombine(SDNode *N, SelectionDAG &DAG,
 
   SDValue X = Shr.getOperand(0);
   SDValue Shift = Shr.getOperand(1);
+  unsigned EltBits = EltVT.getSizeInBits();
   APInt ShiftVal;
+  APInt SplatVal;
 
-  if (!isConstantSplatVector(Shift, ShiftVal, EltVT.getSizeInBits()))
-    return SDValue();
+  if (!isConstantSplatVector(Shift, ShiftVal, EltBits)) {
+    // Variable shift amount, match:
+    //
+    //   ((X << 1) >> shift) & 1 == shift ? (X >> (shift-1)) & 1 : 0
+
+    if (!isConstantSplatVector(And.getOperand(1), SplatVal, EltBits) ||
+        SplatVal != 1)
+      return SDValue();
+
+    SDValue Srl = And.getOperand(0);
+    if (Srl.getOpcode() != ISD::SRL || Srl.getOperand(1) != Shift)
+      return SDValue();
+
+    SDValue Shl = Srl.getOperand(0);
+    if (Shl.getOpcode() != ISD::SHL || Shl.getOperand(0) != X)
+      return SDValue();
+
+    if (!isConstantSplatVector(Shl.getOperand(1), SplatVal, EltBits) ||
+        SplatVal != 1)
+      return SDValue();
+
+    SDLoc DL(N);
+    return DAG.getNode(Shr.getOpcode() == ISD::SRL ? LoongArchISD::VSRLR
+                                                   : LoongArchISD::VSRAR,
+                       DL, VT, X, Shift);
+  }
 
   if (ShiftVal == 0)
     return SDValue();
@@ -6916,9 +6942,8 @@ static SDValue performADDCombine(SDNode *N, SelectionDAG &DAG,
   //      1
 
   SDValue One = And.getOperand(1);
-  APInt SplatVal;
 
-  if (!isConstantSplatVector(One, SplatVal, EltVT.getSizeInBits()))
+  if (!isConstantSplatVector(One, SplatVal, EltBits))
     return SDValue();
 
   if (SplatVal != 1)
