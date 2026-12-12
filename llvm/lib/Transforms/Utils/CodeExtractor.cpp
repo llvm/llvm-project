@@ -911,6 +911,7 @@ Function *CodeExtractor::constructFunctionDeclaration(
       case Attribute::LikelyModuleLocal:
       case Attribute::MinSize:
       case Attribute::NoCallback:
+      case Attribute::NoClone:
       case Attribute::NoDuplicate:
       case Attribute::NoFree:
       case Attribute::NoImplicitFloat:

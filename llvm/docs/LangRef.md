@@ -2430,6 +2430,18 @@ define void @f() "no-sse" { ... }
     is used at the module level to improve dataflow analysis, dropped during linking,
     and has no effect on functions defined in the current module.
 
+`noclone`
+:   This attribute indicates that interprocedural optimizations must not
+    specialize this function for the arguments it is called with. The function
+    must not be cloned into copies specialized for particular arguments, as is
+    done by function specialization, argument values known at its call sites
+    must not be propagated into its body, and its signature must not be
+    rewritten. Other interprocedural optimizations, such as inferring attributes
+    from the function body or propagating its return value to callers, are
+    still allowed. This attribute does *not* control inlining. Add the
+    `noinline` attribute as well in cases where inlining should additionally be
+    disabled.
+
 `nodivergencesource`
 :   A call to this function is not a source of divergence. In uniformity
     analysis, a *source of divergence* is an instruction that generates

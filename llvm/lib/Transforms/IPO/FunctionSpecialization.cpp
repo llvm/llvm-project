@@ -987,6 +987,9 @@ bool FunctionSpecializer::isCandidateFunction(Function *F) {
   if (F->hasFnAttribute(Attribute::NoDuplicate))
     return false;
 
+  if (F->hasFnAttribute(Attribute::NoClone))
+    return false;
+
   if (F->hasOptSize())
     return false;
 

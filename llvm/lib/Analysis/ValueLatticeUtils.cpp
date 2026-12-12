@@ -18,7 +18,7 @@ using namespace llvm;
 
 bool llvm::canTrackArgumentsInterprocedurally(Function *F) {
   return F->hasExactDefinition() && F->hasLocalLinkage() &&
-         !F->hasAddressTaken();
+         !F->hasAddressTaken() && !F->hasFnAttribute(Attribute::NoClone);
 }
 
 bool llvm::canTrackReturnsInterprocedurally(Function *F) {
