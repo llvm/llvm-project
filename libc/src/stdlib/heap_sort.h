@@ -24,6 +24,7 @@ LIBC_INLINE void heap_sort(const A &array, const F &is_less) {
   size_t start = end / 2;
 
   const auto left_child = [](size_t i) -> size_t { return 2 * i + 1; };
+  const auto parent = [](size_t i) -> size_t { return (i - 1) / 2; };
 
   while (end > 1) {
     if (start > 0) {
@@ -37,20 +38,25 @@ LIBC_INLINE void heap_sort(const A &array, const F &is_less) {
     }
 
     // Sift start down the heap.
-    size_t root = start;
-    while (left_child(root) < end) {
-      size_t child = left_child(root);
-      // If there are two children, set child to the greater.
-      if ((child + 1 < end) && is_less(array.get(child), array.get(child + 1)))
-        ++child;
+    size_t cur, left;
 
-      // If the root is less than the greater child
-      if (!is_less(array.get(root), array.get(child)))
-        break;
+    // Find the sift-down path all the way to the leaves.
+    for (cur = start; left = left_child(cur), left + 1 < end;)
+      cur = is_less(array.get(left), array.get(left + 1)) ? (left + 1) : left;
 
-      // Swap the root with the greater child and continue sifting down.
-      array.swap(root, child);
-      root = child;
+    // Special case for the last leaf with no sibling.
+    if (left < end)
+      cur = left;
+
+    // Backtrack to the deepest node not less than start.
+    while (cur != start && is_less(array.get(cur), array.get(start)))
+      cur = parent(cur);
+
+    // Shift the path up and place start at target.
+    size_t target = cur;
+    while (cur != start) {
+      cur = parent(cur);
+      array.swap(cur, target);
     }
   }
 }
