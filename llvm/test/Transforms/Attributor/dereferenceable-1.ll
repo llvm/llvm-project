@@ -290,6 +290,26 @@ define ptr @test_for_minus_index(ptr %p) {
   ret ptr %q
 }
 
+; A negative constant offset from a dereferenceable argument inherits nothing:
+; the base's guarantee covers the bytes above the base only, so the byte at
+; %p - 1 is not known to be dereferenceable. Regression test for a returned
+; %q that used to be annotated dereferenceable_or_null(8).
+; NOTE: the return position is written out exactly, unlike the {{[^@]+}}
+; pattern update_test_checks.py generates, because the absence of a
+; dereferenceable(_or_null) there is the whole point of this test.
+define ptr @test_for_minus_index_from_deref_arg(ptr nofree noundef nonnull writeonly dereferenceable(8) %p) {
+; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: write)
+; CHECK-LABEL: define noundef ptr @test_for_minus_index_from_deref_arg
+; CHECK-SAME: (ptr nofree noundef nonnull writeonly dereferenceable(8) "no-capture-maybe-returned" [[P:%.*]]) #[[ATTR3]] {
+; CHECK-NEXT:    store i8 1, ptr [[P]], align 1
+; CHECK-NEXT:    [[Q:%.*]] = getelementptr i8, ptr [[P]], i64 -1
+; CHECK-NEXT:    ret ptr [[Q]]
+;
+  store i8 1, ptr %p
+  %q = getelementptr i8, ptr %p, i64 -1
+  ret ptr %q
+}
+
 define void @deref_or_null_and_nonnull(ptr dereferenceable_or_null(100) %0) {
 ; CHECK: Function Attrs: mustprogress nofree norecurse nosync nounwind willreturn memory(argmem: write)
 ; CHECK-LABEL: define {{[^@]+}}@deref_or_null_and_nonnull

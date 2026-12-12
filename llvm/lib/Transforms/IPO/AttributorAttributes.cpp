@@ -5012,12 +5012,11 @@ struct AADereferenceableFloating : AADereferenceableImpl {
         T.GlobalState &= DS.GlobalState;
       }
 
-      // For now we do not try to "increase" dereferenceability due to negative
-      // indices as we first have to come up with code to deal with loops and
-      // for overflows of the dereferenceable bytes.
+      // A base pointer only guarantees the bytes above itself, so a negative
+      // offset leaves this value nothing to inherit: report it as unknown.
       int64_t OffsetSExt = Offset.getSExtValue();
       if (OffsetSExt < 0)
-        OffsetSExt = 0;
+        return false;
 
       T.takeAssumedDerefBytesMinimum(
           std::max(int64_t(0), DerefBytes - OffsetSExt));
