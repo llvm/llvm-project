@@ -687,6 +687,9 @@ public:
     // If the expression is a DW_OP_entry_value, emit the variable location
     // as-is.
     if (DIExpr->isEntryValue()) {
+      // A spilled value has no register.
+      if (MTracker->isSpill(Num.getLoc()))
+        return false;
       Register Reg = MTracker->LocIdxToLocID[Num.getLoc()];
       MachineOperand MO = MachineOperand::CreateReg(Reg, false);
       PendingDbgValues.push_back(std::make_pair(
