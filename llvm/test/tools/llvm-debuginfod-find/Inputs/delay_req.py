@@ -12,12 +12,13 @@ class DelayingHandler(http.server.BaseHTTPRequestHandler):
         # Wait until the client has finished running.
         self.can_respond.wait()
 
-httpd = http.server.HTTPServer(("localhost", 0), DelayingHandler)
+
+httpd = http.server.HTTPServer(("127.0.0.1", 0), DelayingHandler)
 port = httpd.socket.getsockname()[1]
 
 try:
     t = threading.Thread(target=httpd.serve_forever).start()
-    os.environ["DEBUGINFOD_URLS"] = f"http://localhost:{port}"
+    os.environ["DEBUGINFOD_URLS"] = f"http://127.0.0.1:{port}"
     result = subprocess.run(sys.argv[1:], capture_output=True, timeout=600)
     # e.g. Build ID 00: curl_easy_perform() failed: Timeout was reached
     print(result.stderr.decode())
