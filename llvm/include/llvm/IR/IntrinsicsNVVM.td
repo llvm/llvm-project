@@ -2647,10 +2647,10 @@ def int_nvvm_compiler_warn : Intrinsic<[], [llvm_anyptr_ty]>;
 
 def int_nvvm_reflect : NVVMBuiltin, NVVMPureIntrinsic<[llvm_i32_ty], [llvm_ptr_ty]>;
 
-// isspacep.{const, global, local, shared}
-foreach space = ["const", "global", "local", "shared", "shared_cluster"] in
+// isspacep.{const, global, local, param, shared, shared_cluster}
+foreach space = ["const", "global", "local", "param", "shared", "shared_cluster"] in
   def int_nvvm_isspacep_ # space : NVVMBuiltin,
-    NVVMPureIntrinsic<[llvm_i1_ty], [llvm_ptr_ty], [NoCapture<ArgIndex<0>>]>;
+    NVVMPureIntrinsic<[llvm_i1_ty], [llvm_ptr_ty], [CapturesAddress<ArgIndex<0>>]>;
 
 //
 // Texture Fetch
