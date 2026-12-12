@@ -4245,6 +4245,12 @@ bool SelectionDAGLegalize::ExpandNode(SDNode *Node) {
   case ISD::UCMP:
     Results.push_back(TLI.expandCMP(Node, DAG));
     break;
+  case ISD::MASKED_UDIV:
+  case ISD::MASKED_SDIV:
+  case ISD::MASKED_UREM:
+  case ISD::MASKED_SREM:
+    Results.push_back(TLI.expandMaskedBinOp(Node, DAG));
+    break;
   case ISD::SSHLSAT:
   case ISD::USHLSAT:
     Results.push_back(TLI.expandShlSat(Node, DAG));

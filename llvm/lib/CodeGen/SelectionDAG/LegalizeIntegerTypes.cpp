@@ -3127,7 +3127,14 @@ SDValue DAGTypeLegalizer::PromoteIntOp_VECTOR_MATCH(SDNode *N, unsigned OpNo) {
 SDValue DAGTypeLegalizer::PromoteIntOp_MaskedBinOp(SDNode *N, unsigned OpNo) {
   assert(OpNo == 2);
   SmallVector<SDValue, 3> NewOps(N->ops());
-  NewOps[2] = PromoteTargetBoolean(NewOps[2], N->getValueType(0));
+  EVT VT = N->getValueType(0);
+  // Freeze the mask before PromoteTargetBoolean whenever the operation may
+  // expand (including Custom lowerings that fall back to Expand): freezing
+  // after extending a poison mask could violate the boolean contents expected
+  // by SELECT or VSELECT.
+  if (!TLI.isOperationLegal(N->getOpcode(), VT))
+    NewOps[2] = DAG.getFreeze(NewOps[2]);
+  NewOps[2] = PromoteTargetBoolean(NewOps[2], VT);
   return SDValue(DAG.UpdateNodeOperands(N, NewOps), 0);
 }
 
@@ -3258,6 +3265,12 @@ void DAGTypeLegalizer::ExpandIntegerResult(SDNode *N, unsigned ResNo) {
   case ISD::TRUNCATE:    ExpandIntRes_TRUNCATE(N, Lo, Hi); break;
   case ISD::UDIV:        ExpandIntRes_UDIV(N, Lo, Hi); break;
   case ISD::UREM:        ExpandIntRes_UREM(N, Lo, Hi); break;
+  case ISD::MASKED_UDIV:
+  case ISD::MASKED_SDIV:
+  case ISD::MASKED_UREM:
+  case ISD::MASKED_SREM:
+    ExpandIntRes_MaskedBinOp(N, Lo, Hi);
+    break;
   case ISD::ZERO_EXTEND: ExpandIntRes_ZERO_EXTEND(N, Lo, Hi); break;
   case ISD::ATOMIC_LOAD: ExpandIntRes_ATOMIC_LOAD(N, Lo, Hi); break;
 
@@ -5619,6 +5632,11 @@ void DAGTypeLegalizer::ExpandIntRes_UREM(SDNode *N,
 
   TargetLowering::MakeLibCallOptions CallOptions;
   SplitInteger(TLI.makeLibCall(DAG, LC, VT, Ops, CallOptions, dl).first, Lo, Hi);
+}
+
+void DAGTypeLegalizer::ExpandIntRes_MaskedBinOp(SDNode *N, SDValue &Lo,
+                                                SDValue &Hi) {
+  SplitInteger(TLI.expandMaskedBinOp(N, DAG), Lo, Hi);
 }
 
 void DAGTypeLegalizer::ExpandIntRes_ZERO_EXTEND(SDNode *N,

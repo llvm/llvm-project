@@ -250,38 +250,37 @@ define <4 x i64> @udiv_v4i64(<4 x i64> %x, <4 x i64> %y, <4 x i1> %m) {
 ; SSE42-LABEL: udiv_v4i64:
 ; SSE42:       # %bb.0:
 ; SSE42-NEXT:    movdqa %xmm0, %xmm5
-; SSE42-NEXT:    pshufd {{.*#+}} xmm6 = xmm4[2,2,3,3]
-; SSE42-NEXT:    pmovzxdq {{.*#+}} xmm0 = xmm4[0],zero,xmm4[1],zero
+; SSE42-NEXT:    pmovzxdq {{.*#+}} xmm6 = xmm4[0],zero,xmm4[1],zero
+; SSE42-NEXT:    pshufd {{.*#+}} xmm0 = xmm4[2,2,3,3]
 ; SSE42-NEXT:    psllq $63, %xmm0
 ; SSE42-NEXT:    movapd {{.*#+}} xmm4 = [1,1]
 ; SSE42-NEXT:    movapd %xmm4, %xmm7
-; SSE42-NEXT:    blendvpd %xmm0, %xmm2, %xmm7
+; SSE42-NEXT:    blendvpd %xmm0, %xmm3, %xmm7
 ; SSE42-NEXT:    pextrq $1, %xmm7, %rcx
-; SSE42-NEXT:    pextrq $1, %xmm5, %rax
+; SSE42-NEXT:    pextrq $1, %xmm1, %rax
 ; SSE42-NEXT:    psllq $63, %xmm6
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
-; SSE42-NEXT:    movq %rax, %xmm8
+; SSE42-NEXT:    movq %rax, %xmm3
 ; SSE42-NEXT:    movq %xmm7, %rcx
-; SSE42-NEXT:    movq %xmm5, %rax
-; SSE42-NEXT:    xorl %edx, %edx
-; SSE42-NEXT:    divq %rcx
-; SSE42-NEXT:    movq %rax, %xmm2
-; SSE42-NEXT:    movdqa %xmm6, %xmm0
-; SSE42-NEXT:    blendvpd %xmm0, %xmm3, %xmm4
-; SSE42-NEXT:    pextrq $1, %xmm4, %rcx
-; SSE42-NEXT:    pextrq $1, %xmm1, %rax
-; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm8[0]
-; SSE42-NEXT:    xorl %edx, %edx
-; SSE42-NEXT:    divq %rcx
-; SSE42-NEXT:    movq %rax, %xmm0
-; SSE42-NEXT:    movq %xmm4, %rcx
 ; SSE42-NEXT:    movq %xmm1, %rax
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
 ; SSE42-NEXT:    movq %rax, %xmm1
-; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm0[0]
-; SSE42-NEXT:    movdqa %xmm2, %xmm0
+; SSE42-NEXT:    movdqa %xmm6, %xmm0
+; SSE42-NEXT:    blendvpd %xmm0, %xmm2, %xmm4
+; SSE42-NEXT:    pextrq $1, %xmm4, %rcx
+; SSE42-NEXT:    pextrq $1, %xmm5, %rax
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm3[0]
+; SSE42-NEXT:    xorl %edx, %edx
+; SSE42-NEXT:    divq %rcx
+; SSE42-NEXT:    movq %rax, %xmm2
+; SSE42-NEXT:    movq %xmm4, %rcx
+; SSE42-NEXT:    movq %xmm5, %rax
+; SSE42-NEXT:    xorl %edx, %edx
+; SSE42-NEXT:    divq %rcx
+; SSE42-NEXT:    movq %rax, %xmm0
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm2[0]
 ; SSE42-NEXT:    retq
 ;
 ; AVX2-LABEL: udiv_v4i64:
@@ -818,23 +817,35 @@ define <8 x i64> @udiv_v8i64(<8 x i64> %x, <8 x i64> %y, <8 x i1> %m) {
 ; SSE2:       # %bb.0:
 ; SSE2-NEXT:    movdqa %xmm0, %xmm8
 ; SSE2-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm0
-; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm0[3,3,3,3]
-; SSE2-NEXT:    pshufhw {{.*#+}} xmm9 = xmm9[0,1,2,3,5,5,5,5]
-; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm9[0,0,2,2]
+; SSE2-NEXT:    pextrw $7, %xmm0, %eax
+; SSE2-NEXT:    pextrw $6, %xmm0, %ecx
+; SSE2-NEXT:    movq %rax, %xmm9
+; SSE2-NEXT:    movq %rcx, %xmm10
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm10 = xmm10[0],xmm9[0]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm9 = xmm10[0,0,2,2]
 ; SSE2-NEXT:    pslld $31, %xmm9
 ; SSE2-NEXT:    psrad $31, %xmm9
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm0[2,2,2,2]
-; SSE2-NEXT:    pshufhw {{.*#+}} xmm10 = xmm10[0,1,2,3,5,5,5,5]
-; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm10[0,0,2,2]
+; SSE2-NEXT:    pextrw $5, %xmm0, %eax
+; SSE2-NEXT:    movq %rax, %xmm10
+; SSE2-NEXT:    pextrw $4, %xmm0, %eax
+; SSE2-NEXT:    movq %rax, %xmm11
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm11 = xmm11[0],xmm10[0]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm10 = xmm11[0,0,2,2]
 ; SSE2-NEXT:    pslld $31, %xmm10
 ; SSE2-NEXT:    psrad $31, %xmm10
-; SSE2-NEXT:    pshufd {{.*#+}} xmm11 = xmm0[1,1,1,1]
-; SSE2-NEXT:    pshufhw {{.*#+}} xmm11 = xmm11[0,1,2,3,5,5,5,5]
-; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm11[0,0,2,2]
+; SSE2-NEXT:    pextrw $3, %xmm0, %eax
+; SSE2-NEXT:    pextrw $2, %xmm0, %ecx
+; SSE2-NEXT:    movq %rax, %xmm11
+; SSE2-NEXT:    movq %rcx, %xmm12
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm12 = xmm12[0],xmm11[0]
+; SSE2-NEXT:    pshufd {{.*#+}} xmm12 = xmm12[0,0,2,2]
 ; SSE2-NEXT:    pslld $31, %xmm12
 ; SSE2-NEXT:    psrad $31, %xmm12
-; SSE2-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[0,0,0,0]
-; SSE2-NEXT:    pshufhw {{.*#+}} xmm0 = xmm0[0,1,2,3,5,5,5,5]
+; SSE2-NEXT:    pextrw $1, %xmm0, %eax
+; SSE2-NEXT:    movq %rax, %xmm11
+; SSE2-NEXT:    movd %xmm0, %eax
+; SSE2-NEXT:    movq %rax, %xmm0
+; SSE2-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm11[0]
 ; SSE2-NEXT:    pshufd {{.*#+}} xmm13 = xmm0[0,0,2,2]
 ; SSE2-NEXT:    pslld $31, %xmm13
 ; SSE2-NEXT:    psrad $31, %xmm13
@@ -910,61 +921,74 @@ define <8 x i64> @udiv_v8i64(<8 x i64> %x, <8 x i64> %y, <8 x i1> %m) {
 ;
 ; SSE42-LABEL: udiv_v8i64:
 ; SSE42:       # %bb.0:
-; SSE42-NEXT:    movdqa %xmm0, %xmm10
+; SSE42-NEXT:    movdqa %xmm0, %xmm8
 ; SSE42-NEXT:    movdqa {{[0-9]+}}(%rsp), %xmm0
-; SSE42-NEXT:    pshufd {{.*#+}} xmm8 = xmm0[3,3,3,3]
-; SSE42-NEXT:    pmovzxwq {{.*#+}} xmm9 = xmm8[0],zero,zero,zero,xmm8[1],zero,zero,zero
+; SSE42-NEXT:    pextrw $7, %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm9
+; SSE42-NEXT:    pextrw $6, %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm10
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm10 = xmm10[0],xmm9[0]
+; SSE42-NEXT:    psllq $63, %xmm10
+; SSE42-NEXT:    pextrw $5, %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm11
+; SSE42-NEXT:    pextrw $4, %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm9
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm9 = xmm9[0],xmm11[0]
 ; SSE42-NEXT:    psllq $63, %xmm9
-; SSE42-NEXT:    pshufd {{.*#+}} xmm8 = xmm0[2,3,2,3]
-; SSE42-NEXT:    pmovzxwq {{.*#+}} xmm8 = xmm8[0],zero,zero,zero,xmm8[1],zero,zero,zero
-; SSE42-NEXT:    psllq $63, %xmm8
-; SSE42-NEXT:    pshufd {{.*#+}} xmm11 = xmm0[1,1,1,1]
-; SSE42-NEXT:    pmovzxwq {{.*#+}} xmm11 = xmm11[0],zero,zero,zero,xmm11[1],zero,zero,zero
-; SSE42-NEXT:    pmovzxwq {{.*#+}} xmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero
+; SSE42-NEXT:    pextrw $3, %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm12
+; SSE42-NEXT:    pextrw $2, %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm11
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm11 = xmm11[0],xmm12[0]
+; SSE42-NEXT:    pextrw $1, %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm12
+; SSE42-NEXT:    movd %xmm0, %eax
+; SSE42-NEXT:    movq %rax, %xmm0
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm0 = xmm0[0],xmm12[0]
 ; SSE42-NEXT:    psllq $63, %xmm0
 ; SSE42-NEXT:    movapd {{.*#+}} xmm12 = [1,1]
 ; SSE42-NEXT:    movapd %xmm12, %xmm13
 ; SSE42-NEXT:    blendvpd %xmm0, %xmm4, %xmm13
 ; SSE42-NEXT:    pextrq $1, %xmm13, %rcx
-; SSE42-NEXT:    pextrq $1, %xmm10, %rax
+; SSE42-NEXT:    pextrq $1, %xmm8, %rax
 ; SSE42-NEXT:    psllq $63, %xmm11
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
 ; SSE42-NEXT:    movq %rax, %xmm0
 ; SSE42-NEXT:    movq %xmm13, %rcx
-; SSE42-NEXT:    movq %xmm10, %rax
+; SSE42-NEXT:    movq %xmm8, %rax
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
-; SSE42-NEXT:    movq %rax, %xmm4
-; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm4 = xmm4[0],xmm0[0]
-; SSE42-NEXT:    movapd %xmm12, %xmm10
+; SSE42-NEXT:    movq %rax, %xmm8
+; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm8 = xmm8[0],xmm0[0]
+; SSE42-NEXT:    movapd %xmm12, %xmm4
 ; SSE42-NEXT:    movdqa %xmm11, %xmm0
-; SSE42-NEXT:    blendvpd %xmm0, %xmm5, %xmm10
-; SSE42-NEXT:    pextrq $1, %xmm10, %rcx
+; SSE42-NEXT:    blendvpd %xmm0, %xmm5, %xmm4
+; SSE42-NEXT:    pextrq $1, %xmm4, %rcx
 ; SSE42-NEXT:    pextrq $1, %xmm1, %rax
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
 ; SSE42-NEXT:    movq %rax, %xmm5
-; SSE42-NEXT:    movq %xmm10, %rcx
+; SSE42-NEXT:    movq %xmm4, %rcx
 ; SSE42-NEXT:    movq %xmm1, %rax
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
 ; SSE42-NEXT:    movq %rax, %xmm1
-; SSE42-NEXT:    movapd %xmm12, %xmm10
-; SSE42-NEXT:    movdqa %xmm8, %xmm0
-; SSE42-NEXT:    blendvpd %xmm0, %xmm6, %xmm10
-; SSE42-NEXT:    pextrq $1, %xmm10, %rcx
+; SSE42-NEXT:    movapd %xmm12, %xmm4
+; SSE42-NEXT:    movdqa %xmm9, %xmm0
+; SSE42-NEXT:    blendvpd %xmm0, %xmm6, %xmm4
+; SSE42-NEXT:    pextrq $1, %xmm4, %rcx
 ; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm1 = xmm1[0],xmm5[0]
 ; SSE42-NEXT:    pextrq $1, %xmm2, %rax
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
 ; SSE42-NEXT:    movq %rax, %xmm5
-; SSE42-NEXT:    movq %xmm10, %rcx
+; SSE42-NEXT:    movq %xmm4, %rcx
 ; SSE42-NEXT:    movq %xmm2, %rax
 ; SSE42-NEXT:    xorl %edx, %edx
 ; SSE42-NEXT:    divq %rcx
 ; SSE42-NEXT:    movq %rax, %xmm2
-; SSE42-NEXT:    movdqa %xmm9, %xmm0
+; SSE42-NEXT:    movdqa %xmm10, %xmm0
 ; SSE42-NEXT:    blendvpd %xmm0, %xmm7, %xmm12
 ; SSE42-NEXT:    pextrq $1, %xmm12, %rcx
 ; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm2 = xmm2[0],xmm5[0]
@@ -978,7 +1002,7 @@ define <8 x i64> @udiv_v8i64(<8 x i64> %x, <8 x i64> %y, <8 x i1> %m) {
 ; SSE42-NEXT:    divq %rcx
 ; SSE42-NEXT:    movq %rax, %xmm3
 ; SSE42-NEXT:    punpcklqdq {{.*#+}} xmm3 = xmm3[0],xmm0[0]
-; SSE42-NEXT:    movdqa %xmm4, %xmm0
+; SSE42-NEXT:    movdqa %xmm8, %xmm0
 ; SSE42-NEXT:    retq
 ;
 ; AVX2-LABEL: udiv_v8i64:

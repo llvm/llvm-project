@@ -11851,6 +11851,29 @@ SDValue TargetLowering::expandLoopDependenceMask(SDNode *N,
   return DAG.getNode(ISD::GET_ACTIVE_LANE_MASK, DL, VT, LaneOffset, MaskN);
 }
 
+SDValue TargetLowering::expandMaskedBinOp(SDNode *N, SelectionDAG &DAG) const {
+  SDLoc DL(N);
+  EVT VT = N->getValueType(0);
+  // 1 is -1 in signed i1, so it is not a safe divisor for disabled lanes. For
+  // i1 elements, x udiv 1 == x is the only udiv result without undefined
+  // behavior and 0 is the only such result of the other operations (-1 / -1
+  // overflows in signed i1).
+  if (VT.getScalarType() == MVT::i1)
+    return N->getOpcode() == ISD::MASKED_UDIV ? N->getOperand(0)
+                                              : DAG.getConstant(0, DL, VT);
+
+  // Disabled lanes produce poison without undefined behavior, so substitute 1
+  // for their divisor. Freeze the mask so that a poison mask lane selects
+  // either 1 or the original divisor, which then has undefined behavior only
+  // where the unmasked operation would. The freeze folds away when the mask is
+  // known not to be poison, e.g. a mask frozen before PromoteTargetBoolean.
+  SDValue Mask = DAG.getFreeze(N->getOperand(2));
+  SDValue SafeDivisor =
+      DAG.getSelect(DL, VT, Mask, N->getOperand(1), DAG.getConstant(1, DL, VT));
+  return DAG.getNode(ISD::getUnmaskedBinOpOpcode(N->getOpcode()), DL, VT,
+                     N->getOperand(0), SafeDivisor);
+}
+
 SDValue TargetLowering::expandABS(SDNode *N, SelectionDAG &DAG,
                                   bool IsNegative) const {
   SDLoc dl(N);

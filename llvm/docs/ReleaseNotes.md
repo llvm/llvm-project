@@ -59,6 +59,11 @@ Makes programs 10x faster by doing Special New Thing.
   `CallBase::isNoInline()` to query whether a function or call should not be
   inlined.
 
+* The `llvm.masked.{u,s}{div,rem}` intrinsics now also accept scalar integer
+  operands with an `i1` mask; per lane, disabled lanes yield `poison` without
+  undefined behavior, and a `poison` mask element has undefined behavior only
+  where the corresponding scalar operation would and otherwise yields `poison`.
+
 * LLVM now assigns persistent print IDs to metadata nodes. Reusing these IDs
   avoids repeated module-wide scans to rebuild metadata numbering, which can
   significantly speed up debug and pass printing on large modules. Keeping
