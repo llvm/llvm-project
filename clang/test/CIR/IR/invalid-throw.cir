@@ -3,14 +3,71 @@
 !s32i = !cir.int<s, 32>
 
 module {
-
-cir.func dso_local @throw_without_type_info() {
+  cir.func dso_local @throw_with_incomplete_operands() {
     %0 = cir.alloca "a" align(4) : !cir.ptr<!s32i>
-    // expected-error @below {{'cir.throw' op 'type_info' symbol attribute missing}}
-    cir.throw %0 : !cir.ptr<!s32i>
+    // expected-error @below {{'cir.throw' op must have either no operands for a rethrow or exception, type_info, and destructor pointer operands for a throw}}
+    "cir.throw"(%0) <{operandSegmentSizes = array<i32: 1, 0, 0>}> : (!cir.ptr<!s32i>) -> ()
     cir.unreachable
   ^bb1:
     cir.return
+  }
 }
 
+// -----
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!void = !cir.void
+
+module {
+  cir.func @throw_with_missing_type_info(
+      %exception: !cir.ptr<!s32i>, %dtor: !cir.ptr<!void>) {
+    %type_info = cir.const #cir.global_view<@missing_type_info> : !cir.ptr<!u8i>
+    // expected-error @below {{'cir.throw' op type_info symbol '@missing_type_info' does not reference a valid cir.global}}
+    cir.throw %exception, %type_info, %dtor :
+      !cir.ptr<!s32i>, !cir.ptr<!u8i>, !cir.ptr<!void>
+    cir.unreachable
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!void = !cir.void
+
+module {
+  cir.func private @not_type_info()
+
+  cir.func @throw_with_function_as_type_info(
+      %exception: !cir.ptr<!s32i>, %dtor: !cir.ptr<!void>) {
+    %type_info = cir.const #cir.global_view<@not_type_info> : !cir.ptr<!u8i>
+    // expected-error @below {{'cir.throw' op type_info symbol '@not_type_info' does not reference a valid cir.global}}
+    cir.throw %exception, %type_info, %dtor :
+      !cir.ptr<!s32i>, !cir.ptr<!u8i>, !cir.ptr<!void>
+    cir.unreachable
+  }
+}
+
+// -----
+
+!s32i = !cir.int<s, 32>
+!u8i = !cir.int<u, 8>
+!void = !cir.void
+
+module {
+  cir.global "private" external @not_dtor : !s32i
+
+  cir.func @try_throw_with_global_as_dtor(
+      %exception: !cir.ptr<!s32i>, %type_info: !cir.ptr<!u8i>) {
+    %dtor_addr = cir.get_global @not_dtor : !cir.ptr<!s32i>
+    %dtor = cir.cast bitcast %dtor_addr : !cir.ptr<!s32i> -> !cir.ptr<!void>
+    // expected-error @below {{'cir.try_throw' op dtor symbol '@not_dtor' does not reference a valid cir.func}}
+    cir.try_throw %exception, %type_info, %dtor :
+      !cir.ptr<!s32i>, !cir.ptr<!u8i>, !cir.ptr<!void> ^normal, ^unwind
+  ^normal:
+    cir.unreachable
+  ^unwind:
+    cir.unreachable
+  }
 }

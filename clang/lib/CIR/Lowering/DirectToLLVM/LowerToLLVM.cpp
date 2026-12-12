@@ -6404,6 +6404,36 @@ void createLLVMFuncOpIfNotExist(mlir::ConversionPatternRewriter &rewriter,
   }
 }
 
+static mlir::FailureOr<mlir::Value>
+getAddressOfRTTISymbol(mlir::Operation *op, mlir::FlatSymbolRefAttr symbol,
+                       mlir::ConversionPatternRewriter &rewriter,
+                       mlir::SymbolTableCollection &symbolTables) {
+  mlir::Operation *symbolOp = symbolTables.lookupNearestSymbolFrom(op, symbol);
+
+  unsigned addrSpace = 0;
+  if (auto global = mlir::dyn_cast_or_null<cir::GlobalOp>(symbolOp)) {
+    if (auto targetAS = mlir::dyn_cast_if_present<cir::TargetAddressSpaceAttr>(
+            global.getAddrSpaceAttr()))
+      addrSpace = targetAS.getValue();
+  } else if (auto global =
+                 mlir::dyn_cast_or_null<mlir::LLVM::GlobalOp>(symbolOp)) {
+    addrSpace = global.getAddrSpace();
+  } else if (auto alias =
+                 mlir::dyn_cast_or_null<mlir::LLVM::AliasOp>(symbolOp)) {
+    addrSpace = alias.getAddrSpace();
+  } else {
+    op->emitError() << "expected RTTI symbol '" << symbol.getValue()
+                    << "' to reference a global or alias";
+    return mlir::failure();
+  }
+
+  auto symbolPtrType =
+      mlir::LLVM::LLVMPointerType::get(rewriter.getContext(), addrSpace);
+  return mlir::LLVM::AddressOfOp::create(rewriter, op->getLoc(), symbolPtrType,
+                                         symbol)
+      .getResult();
+}
+
 mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
     cir::ThrowOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
@@ -6428,32 +6458,19 @@ mlir::LogicalResult CIRToLLVMThrowOpLowering::matchAndRewrite(
     return mlir::success();
   }
 
-  auto llvmPtrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
-  cir::CIRDataLayout cirDataLayout(op->getParentOfType<mlir::ModuleOp>());
-  auto dtorPtrTy = mlir::LLVM::LLVMPointerType::get(
-      rewriter.getContext(), cirDataLayout.getProgramAddressSpace());
+  mlir::Value exceptionPtr = adaptor.getExceptionPtr();
+  mlir::Value typeInfo = adaptor.getTypeInfo();
+  mlir::Value dtor = adaptor.getDtor();
   auto fnTy = mlir::LLVM::LLVMFunctionType::get(
-      voidTy, {llvmPtrTy, llvmPtrTy, dtorPtrTy});
+      voidTy, {exceptionPtr.getType(), typeInfo.getType(), dtor.getType()});
 
-  // Get or create `declare void @__cxa_throw(ptr, ptr, ptr)`
+  // Get or create the __cxa_throw declaration with the operand pointer types.
   const llvm::StringRef fnName = "__cxa_throw";
   createLLVMFuncOpIfNotExist(rewriter, symbolTables, op, fnName, fnTy);
 
-  mlir::Value typeInfo = mlir::LLVM::AddressOfOp::create(
-      rewriter, loc, mlir::LLVM::LLVMPointerType::get(rewriter.getContext()),
-      adaptor.getTypeInfoAttr());
-
-  mlir::Value dtor;
-  if (op.getDtor()) {
-    dtor = mlir::LLVM::AddressOfOp::create(rewriter, loc, dtorPtrTy,
-                                           adaptor.getDtorAttr());
-  } else {
-    dtor = mlir::LLVM::ZeroOp::create(rewriter, loc, dtorPtrTy);
-  }
-
   auto cxaThrowCall = mlir::LLVM::CallOp::create(
       rewriter, loc, mlir::TypeRange{}, fnName,
-      mlir::ValueRange{adaptor.getExceptionPtr(), typeInfo, dtor});
+      mlir::ValueRange{exceptionPtr, typeInfo, dtor});
 
   rewriter.replaceOp(op, cxaThrowCall);
   return mlir::success();
@@ -6516,9 +6533,11 @@ mlir::LogicalResult CIRToLLVMEhInflightOpLowering::matchAndRewrite(
       // operations in the LLVM function entry basic block.
       mlir::OpBuilder::InsertionGuard guard(rewriter);
       rewriter.setInsertionPointToStart(entryBlock);
-      mlir::Value addrOp = mlir::LLVM::AddressOfOp::create(
-          rewriter, loc, llvmPtrTy, symAttr.getValue());
-      landingPadClauses.push_back(addrOp);
+      mlir::FailureOr<mlir::Value> addrOp =
+          getAddressOfRTTISymbol(op, symAttr, rewriter, symbolTables);
+      if (mlir::failed(addrOp))
+        return mlir::failure();
+      landingPadClauses.push_back(*addrOp);
     }
   }
 
@@ -6539,19 +6558,34 @@ mlir::LogicalResult CIRToLLVMEhInflightOpLowering::matchAndRewrite(
     // An empty list is throw() and lowers to [0 x ptr] zeroinitializer.
     mlir::OpBuilder::InsertionGuard guard(rewriter);
     rewriter.setInsertionPointToStart(entryBlock);
-    auto filterArrayTy =
-        mlir::LLVM::LLVMArrayType::get(llvmPtrTy, filterListAttr.size());
     mlir::Value filterVal;
     if (filterListAttr.empty()) {
+      auto filterArrayTy = mlir::LLVM::LLVMArrayType::get(llvmPtrTy, 0);
       filterVal = mlir::LLVM::ZeroOp::create(rewriter, loc, filterArrayTy);
     } else {
-      filterVal = mlir::LLVM::UndefOp::create(rewriter, loc, filterArrayTy);
-      for (auto [i, filterAttr] : llvm::enumerate(filterListAttr)) {
+      mlir::SmallVector<mlir::Value> filterAddresses;
+      for (mlir::Attribute filterAttr : filterListAttr) {
         auto symAttr = mlir::cast<mlir::FlatSymbolRefAttr>(filterAttr);
-        mlir::Value addrOp = mlir::LLVM::AddressOfOp::create(
-            rewriter, loc, llvmPtrTy, symAttr.getValue());
+        mlir::FailureOr<mlir::Value> address =
+            getAddressOfRTTISymbol(op, symAttr, rewriter, symbolTables);
+        if (mlir::failed(address))
+          return mlir::failure();
+        filterAddresses.push_back(*address);
+      }
+
+      auto filterElementTy = mlir::cast<mlir::LLVM::LLVMPointerType>(
+          filterAddresses.front().getType());
+      auto filterArrayTy = mlir::LLVM::LLVMArrayType::get(
+          filterElementTy, filterAddresses.size());
+      rewriter.setInsertionPoint(filterAddresses.front().getDefiningOp());
+      filterVal = mlir::LLVM::UndefOp::create(rewriter, loc, filterArrayTy);
+      rewriter.setInsertionPointAfter(filterAddresses.back().getDefiningOp());
+      for (auto [i, address] : llvm::enumerate(filterAddresses)) {
+        if (address.getType() != filterElementTy)
+          address = mlir::LLVM::AddrSpaceCastOp::create(
+              rewriter, loc, filterElementTy, address);
         filterVal = mlir::LLVM::InsertValueOp::create(
-            rewriter, loc, filterVal, addrOp,
+            rewriter, loc, filterVal, address,
             llvm::ArrayRef<int64_t>{static_cast<int64_t>(i)});
       }
     }
@@ -6605,12 +6639,17 @@ mlir::LogicalResult CIRToLLVMResumeFlatOpLowering::matchAndRewrite(
 mlir::LogicalResult CIRToLLVMEhTypeIdOpLowering::matchAndRewrite(
     cir::EhTypeIdOp op, OpAdaptor adaptor,
     mlir::ConversionPatternRewriter &rewriter) const {
-  mlir::Value addrOp = mlir::LLVM::AddressOfOp::create(
-      rewriter, op.getLoc(),
-      mlir::LLVM::LLVMPointerType::get(rewriter.getContext()),
-      op.getTypeSymAttr());
+  auto llvmPtrTy = mlir::LLVM::LLVMPointerType::get(rewriter.getContext());
+  mlir::FailureOr<mlir::Value> addrOp =
+      getAddressOfRTTISymbol(op, op.getTypeSymAttr(), rewriter, symbolTables);
+  if (mlir::failed(addrOp))
+    return mlir::failure();
+  mlir::Value address = *addrOp;
+  if (address.getType() != llvmPtrTy)
+    address = mlir::LLVM::AddrSpaceCastOp::create(rewriter, op.getLoc(),
+                                                  llvmPtrTy, address);
   rewriter.replaceOpWithNewOp<mlir::LLVM::EhTypeidForOp>(
-      op, rewriter.getI32Type(), addrOp);
+      op, rewriter.getI32Type(), address);
   return mlir::success();
 }
 
