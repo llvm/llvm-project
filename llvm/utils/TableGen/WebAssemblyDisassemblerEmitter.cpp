@@ -20,8 +20,6 @@
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TableGen/Record.h"
 
-constexpr int WebAssemblyInstructionTableSize = 256;
-
 void llvm::emitWebAssemblyDisassemblerTables(
     raw_ostream &OS,
     ArrayRef<const CodeGenInstruction *> NumberedInstructions) {
@@ -48,12 +46,12 @@ void llvm::emitWebAssemblyDisassemblerTables(
       Prefix = Opc >> 16;
       Opc = Opc & 0xFFFF;
     }
-    auto &CGIP = OpcodeTable[Prefix][Opc];
-    // All wasm instructions have a StackBased field of type string, we only
-    // want the instructions for which this is "true".
+    // All wasm instructions have a StackBased field of type bit, we only
+    // want the instructions for which this is true.
     bool IsStackBased = Def.getValueAsBit("StackBased");
     if (!IsStackBased)
       continue;
+    auto &CGIP = OpcodeTable[Prefix][Opc];
     if (CGIP.second) {
       // We already have an instruction for this slot, so decide which one
       // should be the canonical one. This determines which variant gets
@@ -81,6 +79,7 @@ void llvm::emitWebAssemblyDisassemblerTables(
 
   OS << R"(
 #include "MCTargetDesc/WebAssemblyMCTargetDesc.h"
+#include "llvm/ADT/ArrayRef.h"
 
 namespace {
 enum EntryType : uint8_t { ET_Unused, ET_Prefix, ET_Instruction };
@@ -98,11 +97,15 @@ struct WebAssemblyInstruction {
   std::vector<std::string> OperandTable, CurOperandList;
   // Output one table per prefix.
   for (const auto &[Prefix, Table] : OpcodeTable) {
-    if (Table.empty())
-      continue;
+    assert(!Table.empty());
     OS << "constexpr WebAssemblyInstruction InstructionTable" << Prefix;
     OS << "[] = {\n";
-    for (unsigned I = 0; I < WebAssemblyInstructionTableSize; I++) {
+    // Prefix 0 is indexed directly by a single byte (0..255) and also holds
+    // ET_Prefix entries for prefix bytes up to 0xFF. Prefixed tables are sized
+    // to fit their largest sub-opcode.
+    unsigned TableSize = Prefix ? Table.rbegin()->first + 1 : 256;
+    assert(Table.rbegin()->first < TableSize);
+    for (unsigned I = 0; I < TableSize; I++) {
       auto InstIt = Table.find(I);
       if (InstIt != Table.end()) {
         // Regular instruction.
@@ -129,9 +132,8 @@ struct WebAssemblyInstruction {
         if (SearchI == OperandTable.end())
           llvm::append_range(OperandTable, CurOperandList);
       } else {
-        auto PrefixIt = OpcodeTable.find(I);
-        // If we have a non-empty table for it that's not 0, this is a prefix.
-        if (PrefixIt != OpcodeTable.end() && I && !Prefix)
+        // If we have a table for it that's not 0, this is a prefix.
+        if (!Prefix && I && OpcodeTable.count(I))
           OS << "  { 0, ET_Prefix, 0, 0";
         else
           OS << "  { 0, ET_Unused, 0, 0";
@@ -150,12 +152,12 @@ struct WebAssemblyInstruction {
   OS << R"(
 constexpr struct {
   uint8_t Prefix;
-  const WebAssemblyInstruction *Table;
+  llvm::ArrayRef<WebAssemblyInstruction> Table;
 } PrefixTable[] = {
 )";
 
-  for (const auto &[Prefix, Table] : OpcodeTable) {
-    if (Table.empty() || !Prefix)
+  for (unsigned Prefix : llvm::make_first_range(OpcodeTable)) {
+    if (!Prefix)
       continue;
     OS << "  { " << Prefix << ", InstructionTable" << Prefix << " },\n";
   }
