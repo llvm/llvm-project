@@ -2006,6 +2006,56 @@ class Base(unittest.TestCase):
         metrics_json = return_obj.GetOutput()
         return json.loads(metrics_json)
 
+    def plugin_is_enabled(
+        self,
+        namespace: str,
+        name: str,
+        domain: str = "global",
+        debugger=None,
+        target=None,
+    ):
+        """Return whether the plugin is enabled in the given domain.
+
+        If target is given then the command is run with target as its
+        execution context. Otherwise the selected target is used.
+        """
+        self.assertIn(domain, {"global", "debugger", "target"})
+        if debugger is None:
+            debugger = self.dbg
+        interp = debugger.GetCommandInterpreter()
+        result = lldb.SBCommandReturnObject()
+        cmd = f"plugin list --json --domain {domain} {namespace}.{name}"
+        if target is None:
+            interp.HandleCommand(cmd, result)
+        else:
+            exe_ctx = lldb.SBExecutionContext(target)
+            interp.HandleCommand(cmd, exe_ctx, result)
+        self.assertTrue(
+            result.Succeeded(), f'Failed to run "{cmd}": {result.GetError()}'
+        )
+        output = result.GetOutput()
+        # Parse output like
+        # {
+        #   "instrumentation-runtime": [
+        #     {
+        #       "enabled": true,
+        #       "name": "BoundsSafety"
+        #     }
+        #   ]
+        # }
+        parsed_json = json.loads(output)
+        self.assertIsInstance(parsed_json, dict)
+        namespace_data = parsed_json.get(namespace)
+        self.assertIsInstance(namespace_data, list)
+        for entry in namespace_data:
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("name") == name:
+                enabled = entry.get("enabled")
+                self.assertIsInstance(enabled, bool)
+                return enabled
+        self.fail(f'Plugin "{namespace}.{name}" not found in output of "{cmd}"')
+
 
 # Metaclass for TestBase to change the list of test metods when a new TestCase is loaded.
 # We change the test methods to create a new test method for each test for each debug info we are

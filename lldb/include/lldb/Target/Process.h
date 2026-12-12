@@ -2798,6 +2798,23 @@ void PruneThreadPlans();
   lldb::InstrumentationRuntimeSP
   GetInstrumentationRuntime(lldb::InstrumentationRuntimeType type);
 
+  /// Enable or disable the instrumentation runtime plugin \p irt in this
+  /// process.
+  ///
+  /// Disabling destroys this process's instance of the plugin, which
+  /// deactivates it. The process must be stopped to disable a plugin so that
+  /// the plugin's breakpoints can't be hit while it is being destroyed.
+  /// Enabling creates a new instance of the plugin (if one doesn't already
+  /// exist) and gives it a chance to activate using the modules that are
+  /// currently loaded.
+  llvm::Error
+  SetInstrumentationRuntimeEnabled(lldb::InstrumentationRuntimeType irt,
+                                   bool enabled);
+
+  /// \return true if this process has an instance of the instrumentation
+  /// runtime plugin \p irt.
+  bool InstrumentationRuntimeIsEnabled(lldb::InstrumentationRuntimeType irt);
+
   /// Try to fetch the module specification for a module with the given file
   /// name and architecture. Process sub-classes have to override this method
   /// if they support platforms where the Platform object can't get the module
@@ -3671,6 +3688,9 @@ protected:
   /// disabled. When it no longer matches, GetLanguageRuntime clears
   /// m_missing_languages.
   uint32_t m_missing_languages_plugin_generation = 0;
+  /// The instrumentation runtime plugin instances for this process. A null
+  /// entry means the plugin has been disabled in this process. The entry is
+  /// kept so that a new instance isn't created when modules are loaded.
   InstrumentationRuntimeCollection m_instrumentation_runtimes;
   std::unique_ptr<NextEventAction> m_next_event_action_up;
   std::vector<PreResumeCallbackAndBaton> m_pre_resume_actions;
