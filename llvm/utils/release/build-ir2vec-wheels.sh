@@ -38,7 +38,7 @@ PYTHON_ROOT="/opt/python"
 BUILD_DIR=""
 OUT_DIR=""
 JOBS="$(nproc)"
-PLAT="manylinux_2_28_x86_64"
+PLAT="${AUDITWHEEL_PLAT:-manylinux_2_28_$(uname -m)}"  # set by the manylinux images
 SKIP_AUDITWHEEL=0
 
 while [[ $# -gt 0 ]]; do
