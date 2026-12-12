@@ -1050,6 +1050,9 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
     for (auto VT : { MVT::f64, MVT::v4f32, MVT::v2f64 })
       SetFPMinMaxAction(VT);
 
+    for (auto VT : {MVT::f32, MVT::f64, MVT::v4f32, MVT::v2f64})
+      setOperationAction({ISD::LROUND, ISD::LLROUND}, VT, Custom);
+
     setOperationAction(ISD::MUL,                MVT::v2i8,  Custom);
     setOperationAction(ISD::MUL,                MVT::v4i8,  Custom);
     setOperationAction(ISD::MUL,                MVT::v8i8,  Custom);
@@ -1464,6 +1467,7 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
       setOperationAction(ISD::STRICT_FROUNDEVEN, VT, Legal);
 
       setOperationAction(ISD::FROUND,            VT, Custom);
+      setOperationAction({ISD::LROUND, ISD::LLROUND}, VT, Custom);
 
       setOperationAction(ISD::FNEG,              VT, Custom);
       setOperationAction(ISD::FABS,              VT, Custom);
@@ -1970,6 +1974,7 @@ X86TargetLowering::X86TargetLowering(const X86TargetMachine &TM,
       setOperationAction(ISD::STRICT_FROUNDEVEN, VT, Legal);
 
       setOperationAction(ISD::FROUND,            VT, Custom);
+      setOperationAction({ISD::LROUND, ISD::LLROUND}, VT, Custom);
     }
 
     for (auto VT : {MVT::v32i16, MVT::v16i32, MVT::v8i64}) {
@@ -23301,6 +23306,35 @@ static SDValue LowerFROUND(SDValue Op, SelectionDAG &DAG) {
   return DAG.getNode(ISD::FTRUNC, dl, VT, N0);
 }
 
+/// Expand (L)LROUND as fp_to_sint(|X - T| >= 0.5 ? T + copysign(1.0, X) : T)
+/// with T = sint_to_fp(fp_to_sint(X)). Every step is exact, so unlike
+/// LowerFROUND this does not depend on the rounding mode.
+static SDValue LowerLROUND(SDValue Op, SelectionDAG &DAG) {
+  SDValue Src = Op.getOperand(0);
+  EVT SrcVT = Src.getValueType();
+  EVT ResVT = Op.getValueType();
+  const TargetLowering &TLI = DAG.getTargetLoweringInfo();
+  if (!TLI.isOperationLegalOrCustom(ISD::FP_TO_SINT, ResVT) ||
+      !TLI.isOperationLegalOrCustom(ISD::SINT_TO_FP, ResVT))
+    return SDValue();
+
+  SDLoc dl(Op);
+  SDValue Trunc = DAG.getNode(ISD::SINT_TO_FP, dl, SrcVT,
+                              DAG.getNode(ISD::FP_TO_SINT, dl, ResVT, Src));
+  SDValue AbsFrac = DAG.getNode(ISD::FABS, dl, SrcVT,
+                                DAG.getNode(ISD::FSUB, dl, SrcVT, Src, Trunc));
+  EVT CCVT =
+      TLI.getSetCCResultType(DAG.getDataLayout(), *DAG.getContext(), SrcVT);
+  SDValue RoundAway = DAG.getSetCC(
+      dl, CCVT, AbsFrac, DAG.getConstantFP(0.5, dl, SrcVT), ISD::SETOGE);
+  SDValue Away =
+      DAG.getNode(ISD::FADD, dl, SrcVT, Trunc,
+                  DAG.getNode(ISD::FCOPYSIGN, dl, SrcVT,
+                              DAG.getConstantFP(1.0, dl, SrcVT), Src));
+  SDValue Rounded = DAG.getSelect(dl, SrcVT, RoundAway, Away, Trunc);
+  return DAG.getNode(ISD::FP_TO_SINT, dl, ResVT, Rounded);
+}
+
 /// The only differences between FABS and FNEG are the mask and the logic op.
 /// FNEG also has a folding opportunity for FNEG(FABS(x)).
 static SDValue LowerFABSorFNEG(SDValue Op, SelectionDAG &DAG) {
@@ -35224,6 +35258,8 @@ SDValue X86TargetLowering::LowerOperation(SDValue Op, SelectionDAG &DAG) const {
   case ISD::FADD:
   case ISD::FSUB:               return lowerFaddFsub(Op, DAG);
   case ISD::FROUND:             return LowerFROUND(Op, DAG);
+  case ISD::LROUND:
+  case ISD::LLROUND:            return LowerLROUND(Op, DAG);
   case ISD::FABS:
   case ISD::FNEG:               return LowerFABSorFNEG(Op, DAG);
   case ISD::FCOPYSIGN:          return LowerFCOPYSIGN(Op, DAG);

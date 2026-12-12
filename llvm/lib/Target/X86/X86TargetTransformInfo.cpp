@@ -5194,6 +5194,18 @@ X86TTIImpl::getIntrinsicInstrCost(const IntrinsicCostAttributes &ICA,
     return getCastInstrCost(Instruction::FPToSI, RetTy, ArgTys[0],
                             TTI::CastContextHint::None, CostKind);
   }
+  case Intrinsic::lround:
+  case Intrinsic::llround: {
+    // LowerLROUND expands these to about 10 instructions if the conversions
+    // are native; otherwise they are scalarized.
+    auto [SrcCost, SrcVT] = getTypeLegalizationCost(ICA.getArgTypes()[0]);
+    auto [DstCost, DstVT] = getTypeLegalizationCost(RetTy);
+    if (TLI->isOperationCustom(ISD::LROUND, SrcVT) &&
+        TLI->isOperationLegalOrCustom(ISD::FP_TO_SINT, DstVT) &&
+        TLI->isOperationLegalOrCustom(ISD::SINT_TO_FP, DstVT))
+      return 10 * std::max(SrcCost, DstCost);
+    break;
+  }
   case Intrinsic::mask_beforefirst:
     ISD = ISD::MASK_BEFOREFIRST;
     break;

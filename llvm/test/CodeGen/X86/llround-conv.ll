@@ -83,7 +83,21 @@ define i64 @test_llround_f32(float %x) nounwind {
 ;
 ; X64-LABEL: test_llround_f32:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp llroundf@PLT # TAILCALL
+; X64-NEXT:    cvttss2si %xmm0, %rax
+; X64-NEXT:    cvtsi2ss %rax, %xmm1
+; X64-NEXT:    movaps {{.*#+}} xmm2 = [-0.0E+0,-0.0E+0,-0.0E+0,-0.0E+0]
+; X64-NEXT:    andps %xmm0, %xmm2
+; X64-NEXT:    orps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; X64-NEXT:    addss %xmm1, %xmm2
+; X64-NEXT:    subss %xmm1, %xmm0
+; X64-NEXT:    andps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; X64-NEXT:    movss {{.*#+}} xmm3 = [5.0E-1,0.0E+0,0.0E+0,0.0E+0]
+; X64-NEXT:    cmpless %xmm0, %xmm3
+; X64-NEXT:    andps %xmm3, %xmm2
+; X64-NEXT:    andnps %xmm1, %xmm3
+; X64-NEXT:    orps %xmm2, %xmm3
+; X64-NEXT:    cvttss2si %xmm3, %rax
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_llround_f32:
 ; GISEL-X86:       # %bb.0:
@@ -125,7 +139,21 @@ define i64 @test_llround_f64(double %x) nounwind {
 ;
 ; X64-LABEL: test_llround_f64:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp llround@PLT # TAILCALL
+; X64-NEXT:    cvttsd2si %xmm0, %rax
+; X64-NEXT:    cvtsi2sd %rax, %xmm1
+; X64-NEXT:    movapd {{.*#+}} xmm2 = [-0.0E+0,-0.0E+0]
+; X64-NEXT:    andpd %xmm0, %xmm2
+; X64-NEXT:    orpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; X64-NEXT:    addsd %xmm1, %xmm2
+; X64-NEXT:    subsd %xmm1, %xmm0
+; X64-NEXT:    andpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; X64-NEXT:    movsd {{.*#+}} xmm3 = [5.0E-1,0.0E+0]
+; X64-NEXT:    cmplesd %xmm0, %xmm3
+; X64-NEXT:    andpd %xmm3, %xmm2
+; X64-NEXT:    andnpd %xmm1, %xmm3
+; X64-NEXT:    orpd %xmm2, %xmm3
+; X64-NEXT:    cvttsd2si %xmm3, %rax
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_llround_f64:
 ; GISEL-X86:       # %bb.0:
@@ -263,7 +291,21 @@ define i64 @test_llround_i64_f32(float %x) nounwind {
 ;
 ; X64-LABEL: test_llround_i64_f32:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp llroundf@PLT # TAILCALL
+; X64-NEXT:    cvttss2si %xmm0, %rax
+; X64-NEXT:    cvtsi2ss %rax, %xmm1
+; X64-NEXT:    movaps {{.*#+}} xmm2 = [-0.0E+0,-0.0E+0,-0.0E+0,-0.0E+0]
+; X64-NEXT:    andps %xmm0, %xmm2
+; X64-NEXT:    orps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; X64-NEXT:    addss %xmm1, %xmm2
+; X64-NEXT:    subss %xmm1, %xmm0
+; X64-NEXT:    andps {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; X64-NEXT:    movss {{.*#+}} xmm3 = [5.0E-1,0.0E+0,0.0E+0,0.0E+0]
+; X64-NEXT:    cmpless %xmm0, %xmm3
+; X64-NEXT:    andps %xmm3, %xmm2
+; X64-NEXT:    andnps %xmm1, %xmm3
+; X64-NEXT:    orps %xmm2, %xmm3
+; X64-NEXT:    cvttss2si %xmm3, %rax
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_llround_i64_f32:
 ; GISEL-X86:       # %bb.0:
@@ -305,7 +347,21 @@ define i64 @test_llround_i64_f64(double %x) nounwind {
 ;
 ; X64-LABEL: test_llround_i64_f64:
 ; X64:       # %bb.0:
-; X64-NEXT:    jmp llround@PLT # TAILCALL
+; X64-NEXT:    cvttsd2si %xmm0, %rax
+; X64-NEXT:    cvtsi2sd %rax, %xmm1
+; X64-NEXT:    movapd {{.*#+}} xmm2 = [-0.0E+0,-0.0E+0]
+; X64-NEXT:    andpd %xmm0, %xmm2
+; X64-NEXT:    orpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm2
+; X64-NEXT:    addsd %xmm1, %xmm2
+; X64-NEXT:    subsd %xmm1, %xmm0
+; X64-NEXT:    andpd {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0
+; X64-NEXT:    movsd {{.*#+}} xmm3 = [5.0E-1,0.0E+0]
+; X64-NEXT:    cmplesd %xmm0, %xmm3
+; X64-NEXT:    andpd %xmm3, %xmm2
+; X64-NEXT:    andnpd %xmm1, %xmm3
+; X64-NEXT:    orpd %xmm2, %xmm3
+; X64-NEXT:    cvttsd2si %xmm3, %rax
+; X64-NEXT:    retq
 ;
 ; GISEL-X86-LABEL: test_llround_i64_f64:
 ; GISEL-X86:       # %bb.0:
