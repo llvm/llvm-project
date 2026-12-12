@@ -919,6 +919,8 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
                                             ThinOrFullLTOPhase Phase) {
     if (Level != OptimizationLevel::O0) {
       if (!isLTOPreLink(Phase)) {
+        if (Level > OptimizationLevel::O1 && getTargetTriple().isAMDGCN())
+          MPM.addPass(AMDGPUPromoteUniformArgsPass());
         if (CLOpts.attributor_enable && getTargetTriple().isAMDGCN()) {
           AMDGPUAttributorOptions Opts;
           MPM.addPass(AMDGPUAttributorPass(*this, Opts, Phase));
@@ -965,6 +967,10 @@ void AMDGPUTargetMachine::registerPassBuilderCallbacks(PassBuilder &PB) {
             PM.addPass(InternalizePass(mustPreserveGV));
             PM.addPass(GlobalDCEPass());
           }
+          // Run after internalization so that the callees are local, and
+          // before the attributor like the non-LTO pipeline.
+          if (Level > OptimizationLevel::O1 && getTargetTriple().isAMDGCN())
+            PM.addPass(AMDGPUPromoteUniformArgsPass());
           if (CLOpts.attributor_enable && getTargetTriple().isAMDGCN()) {
             AMDGPUAttributorOptions Opt;
             if (CLOpts.link_time_closed_world)
