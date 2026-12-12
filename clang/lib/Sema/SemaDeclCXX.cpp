@@ -18184,8 +18184,11 @@ bool Sema::CheckLiteralOperatorDeclaration(FunctionDecl *FnDecl) {
 
   const IdentifierInfo *II = FnDecl->getDeclName().getCXXLiteralIdentifier();
   ReservedLiteralSuffixIdStatus Status = II->isReservedLiteralSuffixId();
+  // Safe C++ code declares suffixes without '_' ('operator""sv2' in std2),
+  // as Circle allows.
   if (Status != ReservedLiteralSuffixIdStatus::NotReserved &&
-      !getSourceManager().isInSystemHeader(FnDecl->getLocation())) {
+      !getSourceManager().isInSystemHeader(FnDecl->getLocation()) &&
+      !isSafeCxxSafetyOn(FnDecl->getLocation())) {
     // C++23 [usrlit.suffix]p1:
     //   Literal suffix identifiers that do not start with an underscore are
     //   reserved for future standardization. Literal suffix identifiers that

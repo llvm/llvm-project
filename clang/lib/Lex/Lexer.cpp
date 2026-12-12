@@ -2238,6 +2238,14 @@ const char *Lexer::LexUDSuffix(Token &Result, const char *CurPtr,
       }
     }
 
+    // Safe C++: as in Circle, any identifier after a string literal is its
+    // ud-suffix ('"text"sv2' in std2), so macro names cannot be pasted onto
+    // string literals without a space.
+    if (!IsUDSuffix && IsStringLiteral && PP &&
+        PP->isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                    getSourceLocation(CurPtr)))
+      IsUDSuffix = true;
+
     if (!IsUDSuffix) {
       if (!isLexingRawMode())
         Diag(CurPtr, LangOpts.MSVCCompat
