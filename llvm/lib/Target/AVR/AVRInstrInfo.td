@@ -1545,23 +1545,21 @@ def FRMIDX : Pseudo<(outs DLDREGS:$dst),
                     "frmidx\t$dst, $src, $off, $rel", []>;
 
 // The instructions STDSPQRr and STDWSPQRr are used to store to the stack
-// frame. The most accurate implementation would be to load the SP into
-// a temporary pointer variable and then STDPtrQRr. However for efficiency,
-// we assume that R29R28 contains the current call frame pointer.
-// However in the PEI pass we sometimes rewrite a ADJCALLSTACKDOWN pseudo,
-// plus one or more STDSPQRr/STDWSPQRr pseudo instructions to use Z for a
-// stack adjustment then as a base pointer. To avoid corruption, we thus
-// specify special classes of registers, like GPR8 and DREGS, but with
-// the Z register removed, as the source/input to these instructions.
-// This pseudo is either converted to a regular store or a push which clobbers
-// SP.
+// frame. They're expanded into Y-based stores when the call frame is reserved
+// in the prologue; otherwise the AVR frame analyzer rewrites them into
+// STDPtrQRr/STDWPtrQRr based on SP read into a register (see
+// rewriteStackArgStores()).
+//
+// The sources use register classes without Z because Z used to be implicitly
+// taken as the base pointer after the SP adjustment. That's no longer the
+// case (ADJCALLSTACKDOWN defines Z and the rewritten stores use a virtual
+// base register), so this restriction is probably unnecessary now, but
+// lifting it is left for a separate change since it affects codegen.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDSPQRr : StorePseudo<(outs), (ins memspi:$dst, GPR8NOZ:$src),
                            "stdstk\t$dst, $src", []>;
 
 // See the comment on STDSPQRr.
-// This pseudo is either converted to a regular store or a push which clobbers
-// SP.
 let Defs = [SP], Uses = [SP], hasSideEffects = 0, mayStore = 1 in
 def STDWSPQRr : StorePseudo<(outs), (ins memspi:$dt, DREGSNOZ:$src),
                             "stdwstk\t$dt, $src", []>;
