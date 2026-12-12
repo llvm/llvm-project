@@ -20639,7 +20639,13 @@ SDValue DAGCombiner::visitFDIV(SDNode *N) {
 
   // fold (fdiv X, c2) -> (fmul X, 1/c2) if there is no loss in precision, or
   // the loss is acceptable with AllowReciprocal.
-  if (auto *N1CFP = isConstOrConstSplatFP(N1, true)) {
+  auto *N1CFP = isConstOrConstSplatFP(N1, true);
+  // A denormal divisor may be flushed to zero on input, which makes the
+  // quotient an infinity. The reciprocal computed below would be finite.
+  if (N1CFP && N1CFP->getValueAPF().isDenormal() &&
+      DAG.getDenormalMode(VT).Input != DenormalMode::IEEE)
+    N1CFP = nullptr;
+  if (N1CFP) {
     // Compute the reciprocal 1.0 / c2.
     const APFloat &N1APF = N1CFP->getValueAPF();
     APFloat Recip = APFloat::getOne(N1APF.getSemantics());
