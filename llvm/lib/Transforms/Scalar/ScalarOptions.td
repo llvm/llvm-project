@@ -173,6 +173,10 @@ defm : EnumField<"replexitval", "ReplaceExitVal", "OnlyCheapRepl",
   ["NeverRepl", "OnlyCheapRepl", "UnusedIndVarInLoop", "NoHardUse", "AlwaysRepl"],
   "Choose the strategy to replace exit value in IndVarSimplify">;
 
+// InstSimplifyPass.cpp
+defm : BoolField<"instsimplify-drop-poison-annotations", "true",
+  "Whether to drop poison-generating annotations during simplification">;
+
 // JumpTableToSwitch.cpp
 // TODO: Consider adding a cost model for profitability analysis of this
 // transformation. Currently we replace a jump table with a switch if all the

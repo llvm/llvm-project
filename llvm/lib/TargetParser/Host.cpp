@@ -1182,6 +1182,16 @@ static StringRef getIntelProcessorTypeAndSubtype(unsigned Family,
       *Type = X86::INTEL_COREI7;
       *Subtype = X86::INTEL_COREI7_NOVALAKE;
       break;
+    // Razorlake desktop:
+    case 0x6:
+    case 0xa:
+    // Razorlake mobile:
+    case 0x7:
+    case 0x9:
+      CPU = "razorlake";
+      *Type = X86::INTEL_COREI7;
+      *Subtype = X86::INTEL_COREI7_NOVALAKE;
+      break;
     default: // Unknown family 0x12 CPU.
       break;
     }
@@ -2666,6 +2676,11 @@ StringMap<bool> sys::getHostCPUFeatures() {
     VLen *= 8;
     std::string ZvlFeature = (Twine("zvl") + Twine(VLen) + "b").str();
     Features[ZvlFeature] = true;
+  } else {
+    // The host CPU name may imply a Zvl*b even though vector is unavailable
+    // (e.g. if the kernel has V disabled). Disabling zvl32b also disables
+    // every larger Zvl*b, as they all imply it.
+    Features["zvl32b"] = false;
   }
 
   return Features;

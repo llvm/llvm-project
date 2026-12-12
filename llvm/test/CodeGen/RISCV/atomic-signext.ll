@@ -5737,9 +5737,8 @@ define signext i8 @cmpxchg_i8_monotonic_monotonic_val0(ptr %ptr, i8 signext %cmp
 ; RV32IA-NEXT:    and a6, a5, a3
 ; RV32IA-NEXT:    bne a6, a1, .LBB47_3
 ; RV32IA-NEXT:  # %bb.2: # in Loop: Header=BB47_1 Depth=1
-; RV32IA-NEXT:    xor a6, a5, a2
-; RV32IA-NEXT:    and a6, a6, a3
-; RV32IA-NEXT:    xor a6, a5, a6
+; RV32IA-NEXT:    xor a6, a6, a2
+; RV32IA-NEXT:    xor a6, a6, a5
 ; RV32IA-NEXT:    sc.w a6, a6, (a0)
 ; RV32IA-NEXT:    bnez a6, .LBB47_1
 ; RV32IA-NEXT:  .LBB47_3:
@@ -5763,9 +5762,8 @@ define signext i8 @cmpxchg_i8_monotonic_monotonic_val0(ptr %ptr, i8 signext %cmp
 ; RV32I-ZALRSC-NEXT:    and a6, a5, a3
 ; RV32I-ZALRSC-NEXT:    bne a6, a1, .LBB47_3
 ; RV32I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB47_1 Depth=1
-; RV32I-ZALRSC-NEXT:    xor a6, a5, a2
-; RV32I-ZALRSC-NEXT:    and a6, a6, a3
-; RV32I-ZALRSC-NEXT:    xor a6, a5, a6
+; RV32I-ZALRSC-NEXT:    xor a6, a6, a2
+; RV32I-ZALRSC-NEXT:    xor a6, a6, a5
 ; RV32I-ZALRSC-NEXT:    sc.w a6, a6, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a6, .LBB47_1
 ; RV32I-ZALRSC-NEXT:  .LBB47_3:
@@ -5804,9 +5802,8 @@ define signext i8 @cmpxchg_i8_monotonic_monotonic_val0(ptr %ptr, i8 signext %cmp
 ; RV64IA-NEXT:    and a6, a5, a3
 ; RV64IA-NEXT:    bne a6, a1, .LBB47_3
 ; RV64IA-NEXT:  # %bb.2: # in Loop: Header=BB47_1 Depth=1
-; RV64IA-NEXT:    xor a6, a5, a2
-; RV64IA-NEXT:    and a6, a6, a3
-; RV64IA-NEXT:    xor a6, a5, a6
+; RV64IA-NEXT:    xor a6, a6, a2
+; RV64IA-NEXT:    xor a6, a6, a5
 ; RV64IA-NEXT:    sc.w a6, a6, (a0)
 ; RV64IA-NEXT:    bnez a6, .LBB47_1
 ; RV64IA-NEXT:  .LBB47_3:
@@ -5830,9 +5827,8 @@ define signext i8 @cmpxchg_i8_monotonic_monotonic_val0(ptr %ptr, i8 signext %cmp
 ; RV64I-ZALRSC-NEXT:    and a6, a5, a3
 ; RV64I-ZALRSC-NEXT:    bne a6, a1, .LBB47_3
 ; RV64I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB47_1 Depth=1
-; RV64I-ZALRSC-NEXT:    xor a6, a5, a2
-; RV64I-ZALRSC-NEXT:    and a6, a6, a3
-; RV64I-ZALRSC-NEXT:    xor a6, a5, a6
+; RV64I-ZALRSC-NEXT:    xor a6, a6, a2
+; RV64I-ZALRSC-NEXT:    xor a6, a6, a5
 ; RV64I-ZALRSC-NEXT:    sc.w a6, a6, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a6, .LBB47_1
 ; RV64I-ZALRSC-NEXT:  .LBB47_3:
@@ -5875,9 +5871,8 @@ define i1 @cmpxchg_i8_monotonic_monotonic_val1(ptr %ptr, i8 signext %cmp, i8 sig
 ; RV32IA-NEXT:    and a5, a4, a3
 ; RV32IA-NEXT:    bne a5, a1, .LBB48_3
 ; RV32IA-NEXT:  # %bb.2: # in Loop: Header=BB48_1 Depth=1
-; RV32IA-NEXT:    xor a5, a4, a2
-; RV32IA-NEXT:    and a5, a5, a3
-; RV32IA-NEXT:    xor a5, a4, a5
+; RV32IA-NEXT:    xor a5, a5, a2
+; RV32IA-NEXT:    xor a5, a5, a4
 ; RV32IA-NEXT:    sc.w a5, a5, (a0)
 ; RV32IA-NEXT:    bnez a5, .LBB48_1
 ; RV32IA-NEXT:  .LBB48_3:
@@ -5901,9 +5896,8 @@ define i1 @cmpxchg_i8_monotonic_monotonic_val1(ptr %ptr, i8 signext %cmp, i8 sig
 ; RV32I-ZALRSC-NEXT:    and a5, a4, a3
 ; RV32I-ZALRSC-NEXT:    bne a5, a1, .LBB48_3
 ; RV32I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB48_1 Depth=1
-; RV32I-ZALRSC-NEXT:    xor a5, a4, a2
-; RV32I-ZALRSC-NEXT:    and a5, a5, a3
-; RV32I-ZALRSC-NEXT:    xor a5, a4, a5
+; RV32I-ZALRSC-NEXT:    xor a5, a5, a2
+; RV32I-ZALRSC-NEXT:    xor a5, a5, a4
 ; RV32I-ZALRSC-NEXT:    sc.w a5, a5, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a5, .LBB48_1
 ; RV32I-ZALRSC-NEXT:  .LBB48_3:
@@ -5941,9 +5935,8 @@ define i1 @cmpxchg_i8_monotonic_monotonic_val1(ptr %ptr, i8 signext %cmp, i8 sig
 ; RV64IA-NEXT:    and a5, a4, a3
 ; RV64IA-NEXT:    bne a5, a1, .LBB48_3
 ; RV64IA-NEXT:  # %bb.2: # in Loop: Header=BB48_1 Depth=1
-; RV64IA-NEXT:    xor a5, a4, a2
-; RV64IA-NEXT:    and a5, a5, a3
-; RV64IA-NEXT:    xor a5, a4, a5
+; RV64IA-NEXT:    xor a5, a5, a2
+; RV64IA-NEXT:    xor a5, a5, a4
 ; RV64IA-NEXT:    sc.w a5, a5, (a0)
 ; RV64IA-NEXT:    bnez a5, .LBB48_1
 ; RV64IA-NEXT:  .LBB48_3:
@@ -5967,9 +5960,8 @@ define i1 @cmpxchg_i8_monotonic_monotonic_val1(ptr %ptr, i8 signext %cmp, i8 sig
 ; RV64I-ZALRSC-NEXT:    and a5, a4, a3
 ; RV64I-ZALRSC-NEXT:    bne a5, a1, .LBB48_3
 ; RV64I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB48_1 Depth=1
-; RV64I-ZALRSC-NEXT:    xor a5, a4, a2
-; RV64I-ZALRSC-NEXT:    and a5, a5, a3
-; RV64I-ZALRSC-NEXT:    xor a5, a4, a5
+; RV64I-ZALRSC-NEXT:    xor a5, a5, a2
+; RV64I-ZALRSC-NEXT:    xor a5, a5, a4
 ; RV64I-ZALRSC-NEXT:    sc.w a5, a5, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a5, .LBB48_1
 ; RV64I-ZALRSC-NEXT:  .LBB48_3:
@@ -6015,9 +6007,8 @@ define signext i16 @cmpxchg_i16_monotonic_monotonic_val0(ptr %ptr, i16 signext %
 ; RV32IA-NEXT:    and a6, a3, a5
 ; RV32IA-NEXT:    bne a6, a1, .LBB49_3
 ; RV32IA-NEXT:  # %bb.2: # in Loop: Header=BB49_1 Depth=1
-; RV32IA-NEXT:    xor a6, a3, a2
-; RV32IA-NEXT:    and a6, a6, a5
-; RV32IA-NEXT:    xor a6, a3, a6
+; RV32IA-NEXT:    xor a6, a6, a2
+; RV32IA-NEXT:    xor a6, a6, a3
 ; RV32IA-NEXT:    sc.w a6, a6, (a0)
 ; RV32IA-NEXT:    bnez a6, .LBB49_1
 ; RV32IA-NEXT:  .LBB49_3:
@@ -6042,9 +6033,8 @@ define signext i16 @cmpxchg_i16_monotonic_monotonic_val0(ptr %ptr, i16 signext %
 ; RV32I-ZALRSC-NEXT:    and a6, a3, a5
 ; RV32I-ZALRSC-NEXT:    bne a6, a1, .LBB49_3
 ; RV32I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB49_1 Depth=1
-; RV32I-ZALRSC-NEXT:    xor a6, a3, a2
-; RV32I-ZALRSC-NEXT:    and a6, a6, a5
-; RV32I-ZALRSC-NEXT:    xor a6, a3, a6
+; RV32I-ZALRSC-NEXT:    xor a6, a6, a2
+; RV32I-ZALRSC-NEXT:    xor a6, a6, a3
 ; RV32I-ZALRSC-NEXT:    sc.w a6, a6, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a6, .LBB49_1
 ; RV32I-ZALRSC-NEXT:  .LBB49_3:
@@ -6085,9 +6075,8 @@ define signext i16 @cmpxchg_i16_monotonic_monotonic_val0(ptr %ptr, i16 signext %
 ; RV64IA-NEXT:    and a6, a3, a5
 ; RV64IA-NEXT:    bne a6, a1, .LBB49_3
 ; RV64IA-NEXT:  # %bb.2: # in Loop: Header=BB49_1 Depth=1
-; RV64IA-NEXT:    xor a6, a3, a2
-; RV64IA-NEXT:    and a6, a6, a5
-; RV64IA-NEXT:    xor a6, a3, a6
+; RV64IA-NEXT:    xor a6, a6, a2
+; RV64IA-NEXT:    xor a6, a6, a3
 ; RV64IA-NEXT:    sc.w a6, a6, (a0)
 ; RV64IA-NEXT:    bnez a6, .LBB49_1
 ; RV64IA-NEXT:  .LBB49_3:
@@ -6112,9 +6101,8 @@ define signext i16 @cmpxchg_i16_monotonic_monotonic_val0(ptr %ptr, i16 signext %
 ; RV64I-ZALRSC-NEXT:    and a6, a3, a5
 ; RV64I-ZALRSC-NEXT:    bne a6, a1, .LBB49_3
 ; RV64I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB49_1 Depth=1
-; RV64I-ZALRSC-NEXT:    xor a6, a3, a2
-; RV64I-ZALRSC-NEXT:    and a6, a6, a5
-; RV64I-ZALRSC-NEXT:    xor a6, a3, a6
+; RV64I-ZALRSC-NEXT:    xor a6, a6, a2
+; RV64I-ZALRSC-NEXT:    xor a6, a6, a3
 ; RV64I-ZALRSC-NEXT:    sc.w a6, a6, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a6, .LBB49_1
 ; RV64I-ZALRSC-NEXT:  .LBB49_3:
@@ -6159,9 +6147,8 @@ define i1 @cmpxchg_i16_monotonic_monotonic_val1(ptr %ptr, i16 signext %cmp, i16 
 ; RV32IA-NEXT:    and a4, a3, a5
 ; RV32IA-NEXT:    bne a4, a1, .LBB50_3
 ; RV32IA-NEXT:  # %bb.2: # in Loop: Header=BB50_1 Depth=1
-; RV32IA-NEXT:    xor a4, a3, a2
-; RV32IA-NEXT:    and a4, a4, a5
-; RV32IA-NEXT:    xor a4, a3, a4
+; RV32IA-NEXT:    xor a4, a4, a2
+; RV32IA-NEXT:    xor a4, a4, a3
 ; RV32IA-NEXT:    sc.w a4, a4, (a0)
 ; RV32IA-NEXT:    bnez a4, .LBB50_1
 ; RV32IA-NEXT:  .LBB50_3:
@@ -6186,9 +6173,8 @@ define i1 @cmpxchg_i16_monotonic_monotonic_val1(ptr %ptr, i16 signext %cmp, i16 
 ; RV32I-ZALRSC-NEXT:    and a4, a3, a5
 ; RV32I-ZALRSC-NEXT:    bne a4, a1, .LBB50_3
 ; RV32I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB50_1 Depth=1
-; RV32I-ZALRSC-NEXT:    xor a4, a3, a2
-; RV32I-ZALRSC-NEXT:    and a4, a4, a5
-; RV32I-ZALRSC-NEXT:    xor a4, a3, a4
+; RV32I-ZALRSC-NEXT:    xor a4, a4, a2
+; RV32I-ZALRSC-NEXT:    xor a4, a4, a3
 ; RV32I-ZALRSC-NEXT:    sc.w a4, a4, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a4, .LBB50_1
 ; RV32I-ZALRSC-NEXT:  .LBB50_3:
@@ -6228,9 +6214,8 @@ define i1 @cmpxchg_i16_monotonic_monotonic_val1(ptr %ptr, i16 signext %cmp, i16 
 ; RV64IA-NEXT:    and a4, a3, a5
 ; RV64IA-NEXT:    bne a4, a1, .LBB50_3
 ; RV64IA-NEXT:  # %bb.2: # in Loop: Header=BB50_1 Depth=1
-; RV64IA-NEXT:    xor a4, a3, a2
-; RV64IA-NEXT:    and a4, a4, a5
-; RV64IA-NEXT:    xor a4, a3, a4
+; RV64IA-NEXT:    xor a4, a4, a2
+; RV64IA-NEXT:    xor a4, a4, a3
 ; RV64IA-NEXT:    sc.w a4, a4, (a0)
 ; RV64IA-NEXT:    bnez a4, .LBB50_1
 ; RV64IA-NEXT:  .LBB50_3:
@@ -6255,9 +6240,8 @@ define i1 @cmpxchg_i16_monotonic_monotonic_val1(ptr %ptr, i16 signext %cmp, i16 
 ; RV64I-ZALRSC-NEXT:    and a4, a3, a5
 ; RV64I-ZALRSC-NEXT:    bne a4, a1, .LBB50_3
 ; RV64I-ZALRSC-NEXT:  # %bb.2: # in Loop: Header=BB50_1 Depth=1
-; RV64I-ZALRSC-NEXT:    xor a4, a3, a2
-; RV64I-ZALRSC-NEXT:    and a4, a4, a5
-; RV64I-ZALRSC-NEXT:    xor a4, a3, a4
+; RV64I-ZALRSC-NEXT:    xor a4, a4, a2
+; RV64I-ZALRSC-NEXT:    xor a4, a4, a3
 ; RV64I-ZALRSC-NEXT:    sc.w a4, a4, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a4, .LBB50_1
 ; RV64I-ZALRSC-NEXT:  .LBB50_3:
@@ -6492,31 +6476,32 @@ define signext i32 @atomicrmw_xchg_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ; RV32IA-NEXT:    amoswap.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB53_2: # %else
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    lw a0, 0(a0)
+; RV32IA-NEXT:    lw a1, 0(a0)
 ; RV32IA-NEXT:    li a2, 1
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_xchg_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB53_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB53_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB53_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
 ; RV32I-ZALRSC-NEXT:    mv a3, a2
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB53_3
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB53_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
 ; RV32I-ZALRSC-NEXT:    li a2, 1
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_xchg_i32_monotonic_crossbb:
@@ -6548,10 +6533,10 @@ define signext i32 @atomicrmw_xchg_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ; RV64IA-NEXT:    amoswap.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB53_2: # %else
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    lw a0, 0(a0)
+; RV64IA-NEXT:    lw a1, 0(a0)
 ; RV64IA-NEXT:    li a2, 1
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_xchg_i32_monotonic_crossbb:
@@ -6621,31 +6606,32 @@ define signext i32 @atomicrmw_add_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV32IA-NEXT:    amoadd.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB54_2: # %else
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    lw a0, 0(a0)
-; RV32IA-NEXT:    addi a2, a0, 1
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    addi a2, a1, 1
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_add_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB54_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB54_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB54_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    add a3, a0, a2
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    add a3, a1, a2
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB54_3
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB54_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    addi a2, a0, 1
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    addi a2, a1, 1
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_add_i32_monotonic_crossbb:
@@ -6677,10 +6663,10 @@ define signext i32 @atomicrmw_add_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV64IA-NEXT:    amoadd.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB54_2: # %else
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    lw a0, 0(a0)
-; RV64IA-NEXT:    addi a2, a0, 1
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    addi a2, a1, 1
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_add_i32_monotonic_crossbb:
@@ -6751,31 +6737,32 @@ define signext i32 @atomicrmw_sub_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV32IA-NEXT:    amoadd.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB55_2: # %else
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    lw a0, 0(a0)
-; RV32IA-NEXT:    addi a2, a0, -1
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    addi a2, a1, -1
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_sub_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB55_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB55_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB55_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    sub a3, a0, a2
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    sub a3, a1, a2
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB55_3
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB55_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    addi a2, a0, -1
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    addi a2, a1, -1
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_sub_i32_monotonic_crossbb:
@@ -6807,10 +6794,10 @@ define signext i32 @atomicrmw_sub_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV64IA-NEXT:    amoadd.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB55_2: # %else
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    lw a0, 0(a0)
-; RV64IA-NEXT:    addi a2, a0, -1
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    addi a2, a1, -1
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_sub_i32_monotonic_crossbb:
@@ -6881,31 +6868,32 @@ define signext i32 @atomicrmw_and_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV32IA-NEXT:    amoand.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB56_2: # %else
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    lw a0, 0(a0)
-; RV32IA-NEXT:    andi a2, a0, 1
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    andi a2, a1, 1
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_and_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB56_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB56_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB56_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    and a3, a0, a2
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    and a3, a1, a2
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB56_3
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB56_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    andi a2, a0, 1
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_and_i32_monotonic_crossbb:
@@ -6937,10 +6925,10 @@ define signext i32 @atomicrmw_and_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV64IA-NEXT:    amoand.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB56_2: # %else
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    lw a0, 0(a0)
-; RV64IA-NEXT:    andi a2, a0, 1
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    andi a2, a1, 1
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_and_i32_monotonic_crossbb:
@@ -7004,24 +6992,25 @@ define signext i32 @atomicrmw_nand_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ;
 ; RV32IA-NOZACAS-LABEL: atomicrmw_nand_i32_monotonic_crossbb:
 ; RV32IA-NOZACAS:       # %bb.0:
-; RV32IA-NOZACAS-NEXT:    andi a2, a1, 1
-; RV32IA-NOZACAS-NEXT:    mv a1, a0
-; RV32IA-NOZACAS-NEXT:    beqz a2, .LBB57_2
+; RV32IA-NOZACAS-NEXT:    andi a1, a1, 1
+; RV32IA-NOZACAS-NEXT:    beqz a1, .LBB57_2
 ; RV32IA-NOZACAS-NEXT:  # %bb.1: # %then
 ; RV32IA-NOZACAS-NEXT:    li a2, 1
 ; RV32IA-NOZACAS-NEXT:  .LBB57_3: # %then
 ; RV32IA-NOZACAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32IA-NOZACAS-NEXT:    lr.w a0, (a1)
-; RV32IA-NOZACAS-NEXT:    and a3, a0, a2
+; RV32IA-NOZACAS-NEXT:    lr.w a1, (a0)
+; RV32IA-NOZACAS-NEXT:    and a3, a1, a2
 ; RV32IA-NOZACAS-NEXT:    not a3, a3
-; RV32IA-NOZACAS-NEXT:    sc.w a3, a3, (a1)
+; RV32IA-NOZACAS-NEXT:    sc.w a3, a3, (a0)
 ; RV32IA-NOZACAS-NEXT:    bnez a3, .LBB57_3
 ; RV32IA-NOZACAS-NEXT:  # %bb.4: # %then
+; RV32IA-NOZACAS-NEXT:    mv a0, a1
 ; RV32IA-NOZACAS-NEXT:    ret
 ; RV32IA-NOZACAS-NEXT:  .LBB57_2: # %else
-; RV32IA-NOZACAS-NEXT:    lw a0, 0(a1)
-; RV32IA-NOZACAS-NEXT:    andi a2, a0, 1
-; RV32IA-NOZACAS-NEXT:    sw a2, 0(a1)
+; RV32IA-NOZACAS-NEXT:    lw a1, 0(a0)
+; RV32IA-NOZACAS-NEXT:    andi a2, a1, 1
+; RV32IA-NOZACAS-NEXT:    sw a2, 0(a0)
+; RV32IA-NOZACAS-NEXT:    mv a0, a1
 ; RV32IA-NOZACAS-NEXT:    ret
 ;
 ; RV32IA-ZACAS-LABEL: atomicrmw_nand_i32_monotonic_crossbb:
@@ -7049,24 +7038,25 @@ define signext i32 @atomicrmw_nand_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_nand_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB57_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB57_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB57_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    and a3, a0, a2
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    and a3, a1, a2
 ; RV32I-ZALRSC-NEXT:    not a3, a3
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB57_3
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB57_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    andi a2, a0, 1
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_nand_i32_monotonic_crossbb:
@@ -7091,24 +7081,25 @@ define signext i32 @atomicrmw_nand_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ;
 ; RV64IA-NOZACAS-LABEL: atomicrmw_nand_i32_monotonic_crossbb:
 ; RV64IA-NOZACAS:       # %bb.0:
-; RV64IA-NOZACAS-NEXT:    andi a2, a1, 1
-; RV64IA-NOZACAS-NEXT:    mv a1, a0
-; RV64IA-NOZACAS-NEXT:    beqz a2, .LBB57_2
+; RV64IA-NOZACAS-NEXT:    andi a1, a1, 1
+; RV64IA-NOZACAS-NEXT:    beqz a1, .LBB57_2
 ; RV64IA-NOZACAS-NEXT:  # %bb.1: # %then
 ; RV64IA-NOZACAS-NEXT:    li a2, 1
 ; RV64IA-NOZACAS-NEXT:  .LBB57_3: # %then
 ; RV64IA-NOZACAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64IA-NOZACAS-NEXT:    lr.w a0, (a1)
-; RV64IA-NOZACAS-NEXT:    and a3, a0, a2
+; RV64IA-NOZACAS-NEXT:    lr.w a1, (a0)
+; RV64IA-NOZACAS-NEXT:    and a3, a1, a2
 ; RV64IA-NOZACAS-NEXT:    not a3, a3
-; RV64IA-NOZACAS-NEXT:    sc.w a3, a3, (a1)
+; RV64IA-NOZACAS-NEXT:    sc.w a3, a3, (a0)
 ; RV64IA-NOZACAS-NEXT:    bnez a3, .LBB57_3
 ; RV64IA-NOZACAS-NEXT:  # %bb.4: # %then
+; RV64IA-NOZACAS-NEXT:    mv a0, a1
 ; RV64IA-NOZACAS-NEXT:    ret
 ; RV64IA-NOZACAS-NEXT:  .LBB57_2: # %else
-; RV64IA-NOZACAS-NEXT:    lw a0, 0(a1)
-; RV64IA-NOZACAS-NEXT:    andi a2, a0, 1
-; RV64IA-NOZACAS-NEXT:    sw a2, 0(a1)
+; RV64IA-NOZACAS-NEXT:    lw a1, 0(a0)
+; RV64IA-NOZACAS-NEXT:    andi a2, a1, 1
+; RV64IA-NOZACAS-NEXT:    sw a2, 0(a0)
+; RV64IA-NOZACAS-NEXT:    mv a0, a1
 ; RV64IA-NOZACAS-NEXT:    ret
 ;
 ; RV64IA-ZACAS-LABEL: atomicrmw_nand_i32_monotonic_crossbb:
@@ -7136,24 +7127,25 @@ define signext i32 @atomicrmw_nand_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_nand_i32_monotonic_crossbb:
 ; RV64I-ZALRSC:       # %bb.0:
-; RV64I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV64I-ZALRSC-NEXT:    mv a1, a0
-; RV64I-ZALRSC-NEXT:    beqz a2, .LBB57_2
+; RV64I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV64I-ZALRSC-NEXT:    beqz a1, .LBB57_2
 ; RV64I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV64I-ZALRSC-NEXT:    li a2, 1
 ; RV64I-ZALRSC-NEXT:  .LBB57_3: # %then
 ; RV64I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV64I-ZALRSC-NEXT:    and a3, a0, a2
+; RV64I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV64I-ZALRSC-NEXT:    and a3, a1, a2
 ; RV64I-ZALRSC-NEXT:    not a3, a3
-; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a3, .LBB57_3
 ; RV64I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
 ; RV64I-ZALRSC-NEXT:  .LBB57_2: # %else
-; RV64I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV64I-ZALRSC-NEXT:    andi a2, a0, 1
-; RV64I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV64I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV64I-ZALRSC-NEXT:    andi a2, a1, 1
+; RV64I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
   br i1 %c, label %then, label %else
 
@@ -7202,31 +7194,32 @@ define signext i32 @atomicrmw_or_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind {
 ; RV32IA-NEXT:    amoor.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB58_2: # %else
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    lw a0, 0(a0)
-; RV32IA-NEXT:    ori a2, a0, 1
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    ori a2, a1, 1
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_or_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB58_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB58_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB58_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    or a3, a0, a2
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    or a3, a1, a2
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB58_3
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB58_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    ori a2, a0, 1
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    ori a2, a1, 1
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_or_i32_monotonic_crossbb:
@@ -7258,10 +7251,10 @@ define signext i32 @atomicrmw_or_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind {
 ; RV64IA-NEXT:    amoor.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB58_2: # %else
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    lw a0, 0(a0)
-; RV64IA-NEXT:    ori a2, a0, 1
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    ori a2, a1, 1
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_or_i32_monotonic_crossbb:
@@ -7332,31 +7325,32 @@ define signext i32 @atomicrmw_xor_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV32IA-NEXT:    amoxor.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB59_2: # %else
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    lw a0, 0(a0)
-; RV32IA-NEXT:    xori a2, a0, 1
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    xori a2, a1, 1
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_xor_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB59_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB59_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB59_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    xor a3, a0, a2
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    xor a3, a1, a2
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB59_3
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB59_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    xori a2, a0, 1
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    xori a2, a1, 1
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_xor_i32_monotonic_crossbb:
@@ -7388,10 +7382,10 @@ define signext i32 @atomicrmw_xor_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ; RV64IA-NEXT:    amoxor.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB59_2: # %else
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    lw a0, 0(a0)
-; RV64IA-NEXT:    xori a2, a0, 1
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    xori a2, a1, 1
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_xor_i32_monotonic_crossbb:
@@ -7482,52 +7476,53 @@ define signext i32 @atomicrmw_max_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ;
 ; RV32IA-LABEL: atomicrmw_max_i32_monotonic_crossbb:
 ; RV32IA:       # %bb.0:
-; RV32IA-NEXT:    andi a2, a1, 1
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    beqz a2, .LBB60_2
+; RV32IA-NEXT:    andi a1, a1, 1
+; RV32IA-NEXT:    beqz a1, .LBB60_2
 ; RV32IA-NEXT:  # %bb.1: # %then
-; RV32IA-NEXT:    li a0, 1
-; RV32IA-NEXT:    amomax.w a0, a0, (a1)
+; RV32IA-NEXT:    li a1, 1
+; RV32IA-NEXT:    amomax.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB60_2: # %else
-; RV32IA-NEXT:    lw a0, 0(a1)
-; RV32IA-NEXT:    mv a2, a0
-; RV32IA-NEXT:    bgtz a0, .LBB60_4
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    mv a2, a1
+; RV32IA-NEXT:    bgtz a1, .LBB60_4
 ; RV32IA-NEXT:  # %bb.3: # %else
 ; RV32IA-NEXT:    li a2, 1
 ; RV32IA-NEXT:  .LBB60_4: # %else
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_max_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB60_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB60_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB60_5: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    mv a3, a0
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    mv a3, a1
 ; RV32I-ZALRSC-NEXT:    bge a3, a2, .LBB60_7
 ; RV32I-ZALRSC-NEXT:  # %bb.6: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB60_5 Depth=1
 ; RV32I-ZALRSC-NEXT:    mv a3, a2
 ; RV32I-ZALRSC-NEXT:  .LBB60_7: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB60_5 Depth=1
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB60_5
 ; RV32I-ZALRSC-NEXT:  # %bb.8: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB60_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    mv a2, a0
-; RV32I-ZALRSC-NEXT:    bgtz a0, .LBB60_4
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a2, a1
+; RV32I-ZALRSC-NEXT:    bgtz a1, .LBB60_4
 ; RV32I-ZALRSC-NEXT:  # %bb.3: # %else
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB60_4: # %else
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_max_i32_monotonic_crossbb:
@@ -7580,52 +7575,53 @@ define signext i32 @atomicrmw_max_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ;
 ; RV64IA-LABEL: atomicrmw_max_i32_monotonic_crossbb:
 ; RV64IA:       # %bb.0:
-; RV64IA-NEXT:    andi a2, a1, 1
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    beqz a2, .LBB60_2
+; RV64IA-NEXT:    andi a1, a1, 1
+; RV64IA-NEXT:    beqz a1, .LBB60_2
 ; RV64IA-NEXT:  # %bb.1: # %then
-; RV64IA-NEXT:    li a0, 1
-; RV64IA-NEXT:    amomax.w a0, a0, (a1)
+; RV64IA-NEXT:    li a1, 1
+; RV64IA-NEXT:    amomax.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB60_2: # %else
-; RV64IA-NEXT:    lw a0, 0(a1)
-; RV64IA-NEXT:    mv a2, a0
-; RV64IA-NEXT:    bgtz a0, .LBB60_4
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    mv a2, a1
+; RV64IA-NEXT:    bgtz a1, .LBB60_4
 ; RV64IA-NEXT:  # %bb.3: # %else
 ; RV64IA-NEXT:    li a2, 1
 ; RV64IA-NEXT:  .LBB60_4: # %else
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_max_i32_monotonic_crossbb:
 ; RV64I-ZALRSC:       # %bb.0:
-; RV64I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV64I-ZALRSC-NEXT:    mv a1, a0
-; RV64I-ZALRSC-NEXT:    beqz a2, .LBB60_2
+; RV64I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV64I-ZALRSC-NEXT:    beqz a1, .LBB60_2
 ; RV64I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV64I-ZALRSC-NEXT:    li a2, 1
 ; RV64I-ZALRSC-NEXT:  .LBB60_5: # %then
 ; RV64I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV64I-ZALRSC-NEXT:    mv a3, a0
+; RV64I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV64I-ZALRSC-NEXT:    mv a3, a1
 ; RV64I-ZALRSC-NEXT:    bge a3, a2, .LBB60_7
 ; RV64I-ZALRSC-NEXT:  # %bb.6: # %then
 ; RV64I-ZALRSC-NEXT:    # in Loop: Header=BB60_5 Depth=1
 ; RV64I-ZALRSC-NEXT:    mv a3, a2
 ; RV64I-ZALRSC-NEXT:  .LBB60_7: # %then
 ; RV64I-ZALRSC-NEXT:    # in Loop: Header=BB60_5 Depth=1
-; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a3, .LBB60_5
 ; RV64I-ZALRSC-NEXT:  # %bb.8: # %then
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
 ; RV64I-ZALRSC-NEXT:  .LBB60_2: # %else
-; RV64I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV64I-ZALRSC-NEXT:    mv a2, a0
-; RV64I-ZALRSC-NEXT:    bgtz a0, .LBB60_4
+; RV64I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV64I-ZALRSC-NEXT:    mv a2, a1
+; RV64I-ZALRSC-NEXT:    bgtz a1, .LBB60_4
 ; RV64I-ZALRSC-NEXT:  # %bb.3: # %else
 ; RV64I-ZALRSC-NEXT:    li a2, 1
 ; RV64I-ZALRSC-NEXT:  .LBB60_4: # %else
-; RV64I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV64I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
   br i1 %c, label %then, label %else
 
@@ -7697,52 +7693,53 @@ define signext i32 @atomicrmw_min_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ;
 ; RV32IA-LABEL: atomicrmw_min_i32_monotonic_crossbb:
 ; RV32IA:       # %bb.0:
-; RV32IA-NEXT:    andi a2, a1, 1
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    beqz a2, .LBB61_2
+; RV32IA-NEXT:    andi a1, a1, 1
+; RV32IA-NEXT:    beqz a1, .LBB61_2
 ; RV32IA-NEXT:  # %bb.1: # %then
-; RV32IA-NEXT:    li a0, 1
-; RV32IA-NEXT:    amomin.w a0, a0, (a1)
+; RV32IA-NEXT:    li a1, 1
+; RV32IA-NEXT:    amomin.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB61_2: # %else
-; RV32IA-NEXT:    lw a0, 0(a1)
-; RV32IA-NEXT:    mv a2, a0
-; RV32IA-NEXT:    blez a0, .LBB61_4
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    mv a2, a1
+; RV32IA-NEXT:    blez a1, .LBB61_4
 ; RV32IA-NEXT:  # %bb.3: # %else
 ; RV32IA-NEXT:    li a2, 1
 ; RV32IA-NEXT:  .LBB61_4: # %else
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_min_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB61_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB61_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB61_5: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    mv a3, a0
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    mv a3, a1
 ; RV32I-ZALRSC-NEXT:    bge a2, a3, .LBB61_7
 ; RV32I-ZALRSC-NEXT:  # %bb.6: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB61_5 Depth=1
 ; RV32I-ZALRSC-NEXT:    mv a3, a2
 ; RV32I-ZALRSC-NEXT:  .LBB61_7: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB61_5 Depth=1
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB61_5
 ; RV32I-ZALRSC-NEXT:  # %bb.8: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB61_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    mv a2, a0
-; RV32I-ZALRSC-NEXT:    blez a0, .LBB61_4
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a2, a1
+; RV32I-ZALRSC-NEXT:    blez a1, .LBB61_4
 ; RV32I-ZALRSC-NEXT:  # %bb.3: # %else
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB61_4: # %else
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_min_i32_monotonic_crossbb:
@@ -7797,52 +7794,53 @@ define signext i32 @atomicrmw_min_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind 
 ;
 ; RV64IA-LABEL: atomicrmw_min_i32_monotonic_crossbb:
 ; RV64IA:       # %bb.0:
-; RV64IA-NEXT:    andi a2, a1, 1
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    beqz a2, .LBB61_2
+; RV64IA-NEXT:    andi a1, a1, 1
+; RV64IA-NEXT:    beqz a1, .LBB61_2
 ; RV64IA-NEXT:  # %bb.1: # %then
-; RV64IA-NEXT:    li a0, 1
-; RV64IA-NEXT:    amomin.w a0, a0, (a1)
+; RV64IA-NEXT:    li a1, 1
+; RV64IA-NEXT:    amomin.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB61_2: # %else
-; RV64IA-NEXT:    lw a0, 0(a1)
-; RV64IA-NEXT:    mv a2, a0
-; RV64IA-NEXT:    blez a0, .LBB61_4
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    mv a2, a1
+; RV64IA-NEXT:    blez a1, .LBB61_4
 ; RV64IA-NEXT:  # %bb.3: # %else
 ; RV64IA-NEXT:    li a2, 1
 ; RV64IA-NEXT:  .LBB61_4: # %else
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_min_i32_monotonic_crossbb:
 ; RV64I-ZALRSC:       # %bb.0:
-; RV64I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV64I-ZALRSC-NEXT:    mv a1, a0
-; RV64I-ZALRSC-NEXT:    beqz a2, .LBB61_2
+; RV64I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV64I-ZALRSC-NEXT:    beqz a1, .LBB61_2
 ; RV64I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV64I-ZALRSC-NEXT:    li a2, 1
 ; RV64I-ZALRSC-NEXT:  .LBB61_5: # %then
 ; RV64I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV64I-ZALRSC-NEXT:    mv a3, a0
+; RV64I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV64I-ZALRSC-NEXT:    mv a3, a1
 ; RV64I-ZALRSC-NEXT:    bge a2, a3, .LBB61_7
 ; RV64I-ZALRSC-NEXT:  # %bb.6: # %then
 ; RV64I-ZALRSC-NEXT:    # in Loop: Header=BB61_5 Depth=1
 ; RV64I-ZALRSC-NEXT:    mv a3, a2
 ; RV64I-ZALRSC-NEXT:  .LBB61_7: # %then
 ; RV64I-ZALRSC-NEXT:    # in Loop: Header=BB61_5 Depth=1
-; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a3, .LBB61_5
 ; RV64I-ZALRSC-NEXT:  # %bb.8: # %then
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
 ; RV64I-ZALRSC-NEXT:  .LBB61_2: # %else
-; RV64I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV64I-ZALRSC-NEXT:    mv a2, a0
-; RV64I-ZALRSC-NEXT:    blez a0, .LBB61_4
+; RV64I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV64I-ZALRSC-NEXT:    mv a2, a1
+; RV64I-ZALRSC-NEXT:    blez a1, .LBB61_4
 ; RV64I-ZALRSC-NEXT:  # %bb.3: # %else
 ; RV64I-ZALRSC-NEXT:    li a2, 1
 ; RV64I-ZALRSC-NEXT:  .LBB61_4: # %else
-; RV64I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV64I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
   br i1 %c, label %then, label %else
 
@@ -7909,39 +7907,40 @@ define signext i32 @atomicrmw_umax_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ; RV32IA-NEXT:    amomaxu.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB62_2: # %else
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    lw a0, 0(a0)
-; RV32IA-NEXT:    seqz a2, a0
-; RV32IA-NEXT:    add a2, a0, a2
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    lw a1, 0(a0)
+; RV32IA-NEXT:    seqz a2, a1
+; RV32IA-NEXT:    add a2, a1, a2
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_umax_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB62_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB62_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB62_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    mv a3, a0
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    mv a3, a1
 ; RV32I-ZALRSC-NEXT:    bgeu a3, a2, .LBB62_5
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB62_3 Depth=1
 ; RV32I-ZALRSC-NEXT:    mv a3, a2
 ; RV32I-ZALRSC-NEXT:  .LBB62_5: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB62_3 Depth=1
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB62_3
 ; RV32I-ZALRSC-NEXT:  # %bb.6: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB62_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
-; RV32I-ZALRSC-NEXT:    seqz a2, a0
-; RV32I-ZALRSC-NEXT:    add a2, a0, a2
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
+; RV32I-ZALRSC-NEXT:    seqz a2, a1
+; RV32I-ZALRSC-NEXT:    add a2, a1, a2
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_umax_i32_monotonic_crossbb:
@@ -7998,11 +7997,11 @@ define signext i32 @atomicrmw_umax_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ; RV64IA-NEXT:    amomaxu.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB62_2: # %else
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    lw a0, 0(a0)
-; RV64IA-NEXT:    seqz a2, a0
-; RV64IA-NEXT:    add a2, a0, a2
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    lw a1, 0(a0)
+; RV64IA-NEXT:    seqz a2, a1
+; RV64IA-NEXT:    add a2, a1, a2
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_umax_i32_monotonic_crossbb:
@@ -8104,54 +8103,55 @@ define signext i32 @atomicrmw_umin_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ;
 ; RV32IA-LABEL: atomicrmw_umin_i32_monotonic_crossbb:
 ; RV32IA:       # %bb.0:
-; RV32IA-NEXT:    andi a2, a1, 1
-; RV32IA-NEXT:    mv a1, a0
-; RV32IA-NEXT:    beqz a2, .LBB63_2
+; RV32IA-NEXT:    andi a1, a1, 1
+; RV32IA-NEXT:    beqz a1, .LBB63_2
 ; RV32IA-NEXT:  # %bb.1: # %then
-; RV32IA-NEXT:    li a0, 1
-; RV32IA-NEXT:    amominu.w a0, a0, (a1)
+; RV32IA-NEXT:    li a1, 1
+; RV32IA-NEXT:    amominu.w a0, a1, (a0)
 ; RV32IA-NEXT:    ret
 ; RV32IA-NEXT:  .LBB63_2: # %else
-; RV32IA-NEXT:    lw a0, 0(a1)
+; RV32IA-NEXT:    lw a1, 0(a0)
 ; RV32IA-NEXT:    li a3, 1
-; RV32IA-NEXT:    mv a2, a0
-; RV32IA-NEXT:    bltu a0, a3, .LBB63_4
+; RV32IA-NEXT:    mv a2, a1
+; RV32IA-NEXT:    bltu a1, a3, .LBB63_4
 ; RV32IA-NEXT:  # %bb.3: # %else
 ; RV32IA-NEXT:    li a2, 1
 ; RV32IA-NEXT:  .LBB63_4: # %else
-; RV32IA-NEXT:    sw a2, 0(a1)
+; RV32IA-NEXT:    sw a2, 0(a0)
+; RV32IA-NEXT:    mv a0, a1
 ; RV32IA-NEXT:    ret
 ;
 ; RV32I-ZALRSC-LABEL: atomicrmw_umin_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV32I-ZALRSC-NEXT:    mv a1, a0
-; RV32I-ZALRSC-NEXT:    beqz a2, .LBB63_2
+; RV32I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV32I-ZALRSC-NEXT:    beqz a1, .LBB63_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB63_5: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV32I-ZALRSC-NEXT:    mv a3, a0
+; RV32I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV32I-ZALRSC-NEXT:    mv a3, a1
 ; RV32I-ZALRSC-NEXT:    bgeu a2, a3, .LBB63_7
 ; RV32I-ZALRSC-NEXT:  # %bb.6: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB63_5 Depth=1
 ; RV32I-ZALRSC-NEXT:    mv a3, a2
 ; RV32I-ZALRSC-NEXT:  .LBB63_7: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB63_5 Depth=1
-; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV32I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV32I-ZALRSC-NEXT:    bnez a3, .LBB63_5
 ; RV32I-ZALRSC-NEXT:  # %bb.8: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB63_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a1)
+; RV32I-ZALRSC-NEXT:    lw a1, 0(a0)
 ; RV32I-ZALRSC-NEXT:    li a3, 1
-; RV32I-ZALRSC-NEXT:    mv a2, a0
-; RV32I-ZALRSC-NEXT:    bltu a0, a3, .LBB63_4
+; RV32I-ZALRSC-NEXT:    mv a2, a1
+; RV32I-ZALRSC-NEXT:    bltu a1, a3, .LBB63_4
 ; RV32I-ZALRSC-NEXT:  # %bb.3: # %else
 ; RV32I-ZALRSC-NEXT:    li a2, 1
 ; RV32I-ZALRSC-NEXT:  .LBB63_4: # %else
-; RV32I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV32I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV32I-ZALRSC-NEXT:    mv a0, a1
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: atomicrmw_umin_i32_monotonic_crossbb:
@@ -8207,54 +8207,55 @@ define signext i32 @atomicrmw_umin_i32_monotonic_crossbb(ptr %a, i1 %c) nounwind
 ;
 ; RV64IA-LABEL: atomicrmw_umin_i32_monotonic_crossbb:
 ; RV64IA:       # %bb.0:
-; RV64IA-NEXT:    andi a2, a1, 1
-; RV64IA-NEXT:    mv a1, a0
-; RV64IA-NEXT:    beqz a2, .LBB63_2
+; RV64IA-NEXT:    andi a1, a1, 1
+; RV64IA-NEXT:    beqz a1, .LBB63_2
 ; RV64IA-NEXT:  # %bb.1: # %then
-; RV64IA-NEXT:    li a0, 1
-; RV64IA-NEXT:    amominu.w a0, a0, (a1)
+; RV64IA-NEXT:    li a1, 1
+; RV64IA-NEXT:    amominu.w a0, a1, (a0)
 ; RV64IA-NEXT:    ret
 ; RV64IA-NEXT:  .LBB63_2: # %else
-; RV64IA-NEXT:    lw a0, 0(a1)
+; RV64IA-NEXT:    lw a1, 0(a0)
 ; RV64IA-NEXT:    li a3, 1
-; RV64IA-NEXT:    mv a2, a0
-; RV64IA-NEXT:    bltu a0, a3, .LBB63_4
+; RV64IA-NEXT:    mv a2, a1
+; RV64IA-NEXT:    bltu a1, a3, .LBB63_4
 ; RV64IA-NEXT:  # %bb.3: # %else
 ; RV64IA-NEXT:    li a2, 1
 ; RV64IA-NEXT:  .LBB63_4: # %else
-; RV64IA-NEXT:    sw a2, 0(a1)
+; RV64IA-NEXT:    sw a2, 0(a0)
+; RV64IA-NEXT:    mv a0, a1
 ; RV64IA-NEXT:    ret
 ;
 ; RV64I-ZALRSC-LABEL: atomicrmw_umin_i32_monotonic_crossbb:
 ; RV64I-ZALRSC:       # %bb.0:
-; RV64I-ZALRSC-NEXT:    andi a2, a1, 1
-; RV64I-ZALRSC-NEXT:    mv a1, a0
-; RV64I-ZALRSC-NEXT:    beqz a2, .LBB63_2
+; RV64I-ZALRSC-NEXT:    andi a1, a1, 1
+; RV64I-ZALRSC-NEXT:    beqz a1, .LBB63_2
 ; RV64I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV64I-ZALRSC-NEXT:    li a2, 1
 ; RV64I-ZALRSC-NEXT:  .LBB63_5: # %then
 ; RV64I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV64I-ZALRSC-NEXT:    lr.w a0, (a1)
-; RV64I-ZALRSC-NEXT:    mv a3, a0
+; RV64I-ZALRSC-NEXT:    lr.w a1, (a0)
+; RV64I-ZALRSC-NEXT:    mv a3, a1
 ; RV64I-ZALRSC-NEXT:    bgeu a2, a3, .LBB63_7
 ; RV64I-ZALRSC-NEXT:  # %bb.6: # %then
 ; RV64I-ZALRSC-NEXT:    # in Loop: Header=BB63_5 Depth=1
 ; RV64I-ZALRSC-NEXT:    mv a3, a2
 ; RV64I-ZALRSC-NEXT:  .LBB63_7: # %then
 ; RV64I-ZALRSC-NEXT:    # in Loop: Header=BB63_5 Depth=1
-; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a1)
+; RV64I-ZALRSC-NEXT:    sc.w a3, a3, (a0)
 ; RV64I-ZALRSC-NEXT:    bnez a3, .LBB63_5
 ; RV64I-ZALRSC-NEXT:  # %bb.8: # %then
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
 ; RV64I-ZALRSC-NEXT:  .LBB63_2: # %else
-; RV64I-ZALRSC-NEXT:    lw a0, 0(a1)
+; RV64I-ZALRSC-NEXT:    lw a1, 0(a0)
 ; RV64I-ZALRSC-NEXT:    li a3, 1
-; RV64I-ZALRSC-NEXT:    mv a2, a0
-; RV64I-ZALRSC-NEXT:    bltu a0, a3, .LBB63_4
+; RV64I-ZALRSC-NEXT:    mv a2, a1
+; RV64I-ZALRSC-NEXT:    bltu a1, a3, .LBB63_4
 ; RV64I-ZALRSC-NEXT:  # %bb.3: # %else
 ; RV64I-ZALRSC-NEXT:    li a2, 1
 ; RV64I-ZALRSC-NEXT:  .LBB63_4: # %else
-; RV64I-ZALRSC-NEXT:    sw a2, 0(a1)
+; RV64I-ZALRSC-NEXT:    sw a2, 0(a0)
+; RV64I-ZALRSC-NEXT:    mv a0, a1
 ; RV64I-ZALRSC-NEXT:    ret
   br i1 %c, label %then, label %else
 
@@ -8295,21 +8296,21 @@ define signext i32 @cmpxchg_i32_monotonic_crossbb(ptr %ptr, i32 signext %cmp, i3
 ;
 ; RV32IA-NOZACAS-LABEL: cmpxchg_i32_monotonic_crossbb:
 ; RV32IA-NOZACAS:       # %bb.0:
-; RV32IA-NOZACAS-NEXT:    mv a4, a0
 ; RV32IA-NOZACAS-NEXT:    beqz a3, .LBB64_2
 ; RV32IA-NOZACAS-NEXT:  # %bb.1: # %then
 ; RV32IA-NOZACAS-NEXT:  .LBB64_3: # %then
 ; RV32IA-NOZACAS-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32IA-NOZACAS-NEXT:    lr.w.aqrl a0, (a4)
-; RV32IA-NOZACAS-NEXT:    bne a0, a1, .LBB64_5
+; RV32IA-NOZACAS-NEXT:    lr.w.aqrl a3, (a0)
+; RV32IA-NOZACAS-NEXT:    bne a3, a1, .LBB64_5
 ; RV32IA-NOZACAS-NEXT:  # %bb.4: # %then
 ; RV32IA-NOZACAS-NEXT:    # in Loop: Header=BB64_3 Depth=1
-; RV32IA-NOZACAS-NEXT:    sc.w.rl a3, a2, (a4)
-; RV32IA-NOZACAS-NEXT:    bnez a3, .LBB64_3
+; RV32IA-NOZACAS-NEXT:    sc.w.rl a4, a2, (a0)
+; RV32IA-NOZACAS-NEXT:    bnez a4, .LBB64_3
 ; RV32IA-NOZACAS-NEXT:  .LBB64_5: # %then
+; RV32IA-NOZACAS-NEXT:    mv a0, a3
 ; RV32IA-NOZACAS-NEXT:    ret
 ; RV32IA-NOZACAS-NEXT:  .LBB64_2: # %else
-; RV32IA-NOZACAS-NEXT:    lw a0, 0(a4)
+; RV32IA-NOZACAS-NEXT:    lw a0, 0(a0)
 ; RV32IA-NOZACAS-NEXT:    ret
 ;
 ; RV32IA-ZACAS-LABEL: cmpxchg_i32_monotonic_crossbb:
@@ -8326,21 +8327,21 @@ define signext i32 @cmpxchg_i32_monotonic_crossbb(ptr %ptr, i32 signext %cmp, i3
 ;
 ; RV32I-ZALRSC-LABEL: cmpxchg_i32_monotonic_crossbb:
 ; RV32I-ZALRSC:       # %bb.0:
-; RV32I-ZALRSC-NEXT:    mv a4, a0
 ; RV32I-ZALRSC-NEXT:    beqz a3, .LBB64_2
 ; RV32I-ZALRSC-NEXT:  # %bb.1: # %then
 ; RV32I-ZALRSC-NEXT:  .LBB64_3: # %then
 ; RV32I-ZALRSC-NEXT:    # =>This Inner Loop Header: Depth=1
-; RV32I-ZALRSC-NEXT:    lr.w.aqrl a0, (a4)
-; RV32I-ZALRSC-NEXT:    bne a0, a1, .LBB64_5
+; RV32I-ZALRSC-NEXT:    lr.w.aqrl a3, (a0)
+; RV32I-ZALRSC-NEXT:    bne a3, a1, .LBB64_5
 ; RV32I-ZALRSC-NEXT:  # %bb.4: # %then
 ; RV32I-ZALRSC-NEXT:    # in Loop: Header=BB64_3 Depth=1
-; RV32I-ZALRSC-NEXT:    sc.w.rl a3, a2, (a4)
-; RV32I-ZALRSC-NEXT:    bnez a3, .LBB64_3
+; RV32I-ZALRSC-NEXT:    sc.w.rl a4, a2, (a0)
+; RV32I-ZALRSC-NEXT:    bnez a4, .LBB64_3
 ; RV32I-ZALRSC-NEXT:  .LBB64_5: # %then
+; RV32I-ZALRSC-NEXT:    mv a0, a3
 ; RV32I-ZALRSC-NEXT:    ret
 ; RV32I-ZALRSC-NEXT:  .LBB64_2: # %else
-; RV32I-ZALRSC-NEXT:    lw a0, 0(a4)
+; RV32I-ZALRSC-NEXT:    lw a0, 0(a0)
 ; RV32I-ZALRSC-NEXT:    ret
 ;
 ; RV64I-LABEL: cmpxchg_i32_monotonic_crossbb:

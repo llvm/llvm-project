@@ -244,8 +244,8 @@ def isBaseStore
                             ]>;
 
 // Xqcilo 26-bit offset Loads (qc.e.lb, qc.e.lbu, qc.e.lh, qc.e.lhu, qc.e.lw)
-def isBaseQCLoad
-    : OpcodeSwitchPredicate<"isBaseQCLoad",
+def isXqciloLoad
+    : OpcodeSwitchPredicate<"isXqciloLoad",
                             [
                               QC_E_LB,
                               QC_E_LBU,
@@ -254,9 +254,20 @@ def isBaseQCLoad
                               QC_E_LW
                             ]>;
 
+// Predicated Xqcilo 26-bit offset Loads
+def isPredicatedXqciloLoad
+    : OpcodeSwitchPredicate<"isPredicatedXqciloLoad",
+                            [
+                              PseudoCCQC_E_LB,
+                              PseudoCCQC_E_LBU,
+                              PseudoCCQC_E_LH,
+                              PseudoCCQC_E_LHU,
+                              PseudoCCQC_E_LW
+                            ]>;
+
 // Xqcilo 26-bit offset Stores (qc.e.sb, qc.e.sh, qc.e.sw)
-def isBaseQCStore
-    : OpcodeSwitchPredicate<"isBaseQCStore",
+def isXqciloStore
+    : OpcodeSwitchPredicate<"isXqciloStore",
                             [
                               QC_E_SB,
                               QC_E_SH,

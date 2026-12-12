@@ -608,7 +608,7 @@ def HlxLR : RegisterClass<"Hexagon", [HLXVecI8, HLXVecI16, HLXVecI32, HLXVecQ16]
                           16384, (add (sequence "L%u", 0, 15))>;
 
 def HlxLLR : RegisterClass<"Hexagon", [HLXVecPI8, HLXVecPI16, HLXVecPI32, HLXVecPQ16],
-                           32768, (add (sequence "LL%u", 0, 7))>;
+                           16384, (add (sequence "LL%u", 0, 7))>;
 
 // Core register classes
 

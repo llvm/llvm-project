@@ -3452,7 +3452,7 @@ bool AMDGPULegalizerInfo::legalizeGlobalValue(
     // We ignore the initializer for now and legalize it to allow selection.
     // The initializer will anyway get errored out during assembly emission.
     const SITargetLowering *TLI = ST.getTargetLowering();
-    if (!TLI->shouldUseLDSConstAddress(GV)) {
+    if (AS == AMDGPUAS::LOCAL_ADDRESS && !TLI->shouldUseLDSConstAddress(GV)) {
       MI.getOperand(1).setTargetFlags(SIInstrInfo::MO_ABS32_LO);
       return true; // Leave in place;
     }
@@ -8472,17 +8472,19 @@ bool AMDGPULegalizerInfo::legalizeStackSave(MachineInstr &MI,
   return true;
 }
 
-bool AMDGPULegalizerInfo::legalizeWaveID(MachineInstr &MI,
-                                         MachineIRBuilder &B) const {
-  // With architected SGPRs, waveIDinGroup is in TTMP8[29:25].
+bool AMDGPULegalizerInfo::legalizeArchitectedSGPRRead(MachineInstr &MI,
+                                                      MachineIRBuilder &B,
+                                                      Register Reg,
+                                                      unsigned LowBit,
+                                                      unsigned Width) const {
   if (!ST.hasArchitectedSGPRs())
     return false;
   LLT I32 = LLT::integer(32);
   Register DstReg = MI.getOperand(0).getReg();
-  auto TTMP8 = B.buildCopy(I32, Register(AMDGPU::TTMP8));
-  auto LSB = B.buildConstant(I32, 25);
-  auto Width = B.buildConstant(I32, 5);
-  B.buildUbfx(DstReg, TTMP8, LSB, Width);
+  auto ArchReg = B.buildCopy(I32, Reg);
+  auto LSBConst = B.buildConstant(I32, LowBit);
+  auto WidthConst = B.buildConstant(I32, Width);
+  B.buildUbfx(DstReg, ArchReg, LSBConst, WidthConst);
   MI.eraseFromParent();
   return true;
 }
@@ -8815,7 +8817,9 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
     return legalizeClusterWorkGroupValue(
         MI, B, AMDGPUFunctionArgInfo::CLUSTER_WORKGROUP_MAX_FLAT_ID);
   case Intrinsic::amdgcn_wave_id:
-    return legalizeWaveID(MI, B);
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 25, 5);
+  case Intrinsic::amdgcn_dispatch_index:
+    return legalizeArchitectedSGPRRead(MI, B, AMDGPU::TTMP8, 0, 25);
   case Intrinsic::amdgcn_lds_kernel_id:
     return legalizePreloadedArgIntrin(MI, MRI, B,
                                       AMDGPUFunctionArgInfo::LDS_KERNEL_ID);
@@ -9025,6 +9029,38 @@ bool AMDGPULegalizerInfo::legalizeIntrinsic(LegalizerHelper &Helper,
         .addMemOperand(*MI.memoperands_begin());
     MI.eraseFromParent();
     return true;
+  case Intrinsic::amdgcn_global_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_global_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b8:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b32:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b64:
+  case Intrinsic::amdgcn_cluster_load_async_to_lds_b128:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b8:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b32:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b64:
+  case Intrinsic::amdgcn_global_store_async_from_lds_b128: {
+    // The LDS address gets only the low 16 bits of the instruction offset,
+    // so fold any other offset into both addresses.
+    int64_t Offset = MI.getOperand(3).getImm();
+    if (isUInt<16>(Offset))
+      return true;
+    B.setInstrAndDebugLoc(MI);
+    Register NewPtrs[2];
+    for (unsigned I : {0, 1}) {
+      Register Ptr = MI.getOperand(I + 1).getReg();
+      LLT PtrTy = MRI.getType(Ptr);
+      auto Off = B.buildConstant(LLT::integer(PtrTy.getSizeInBits()), Offset);
+      NewPtrs[I] = B.buildPtrAdd(PtrTy, Ptr, Off).getReg(0);
+    }
+    Helper.Observer.changingInstr(MI);
+    MI.getOperand(1).setReg(NewPtrs[0]);
+    MI.getOperand(2).setReg(NewPtrs[1]);
+    MI.getOperand(3).setImm(0);
+    Helper.Observer.changedInstr(MI);
+    return true;
+  }
   default: {
     if (const AMDGPU::ImageDimIntrinsicInfo *ImageDimIntr =
             AMDGPU::getImageDimIntrinsicInfo(IntrID))

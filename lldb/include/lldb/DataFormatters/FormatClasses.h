@@ -171,7 +171,7 @@ public:
   TypeNameSpecifierImpl(CompilerType type)
       : m_match_type(lldb::eFormatterMatchExact) {
     if (type.IsValid()) {
-      m_type.m_type_name.assign(type.GetTypeName().GetCString());
+      m_type.m_type_name = type.GetTypeName();
       m_type.m_compiler_type = type;
     }
   }

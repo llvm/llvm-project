@@ -76,6 +76,7 @@
 #include "llvm/Transforms/Utils/AssumeBundleBuilder.h"
 #include "llvm/Transforms/Utils/BasicBlockUtils.h"
 #include "llvm/Transforms/Utils/Local.h"
+#include "llvm/Transforms/Utils/MetadataUtils.h"
 #include "llvm/Transforms/Utils/SSAUpdater.h"
 #include "llvm/Transforms/Utils/VNCoercion.h"
 #include <algorithm>
@@ -363,10 +364,11 @@ private:
 
   using DependencyBlockSet = DenseMap<BasicBlock *, DependencyBlockInfo>;
 
-  std::optional<GVNPassImpl::ReachingMemVal> scanMemoryAccessesUsers(
-      const MemoryLocation &Loc, bool IsInvariantLoad, BasicBlock *BB,
-      const SmallVectorImpl<MemoryAccess *> &ClobbersList, MemorySSA &MSSA,
-      BatchAAResults &AA, LoadInst *L = nullptr);
+  std::optional<GVNPassImpl::ReachingMemVal>
+  scanMemoryAccessesUsers(const MemoryLocation &Loc, bool IsInvariantLoad,
+                          BasicBlock *BB, ArrayRef<MemoryAccess *> ClobbersList,
+                          MemorySSA &MSSA, BatchAAResults &AA,
+                          LoadInst *L = nullptr);
 
   std::optional<GVNPassImpl::ReachingMemVal>
   accessMayModifyLocation(MemoryAccess *ClobberMA, const MemoryLocation &Loc,
@@ -464,7 +466,7 @@ private:
 /// implicitly associated with a rematerialization point which is the
 /// location of the instruction from which it was formed.
 struct GVNPassImpl::AvailableValue {
-  enum class ValType {
+  enum class ValType : uint8_t {
     SimpleVal, // A simple offsetted value that is accessed.
     LoadVal,   // A value produced by a load.
     MemIntrin, // A memory intrinsic which is loaded from.
@@ -478,6 +480,9 @@ struct GVNPassImpl::AvailableValue {
   Value *Val;
   /// Kind of the live-out value.
   ValType Kind;
+  /// Whether V1/V2 is the result of a dominating load from the select's
+  /// address (as opposed to a value forwarded from a store).
+  bool V1IsLoad = false, V2IsLoad = false;
 
   /// Offset - The byte offset in Val that is interesting for the load query.
   unsigned Offset = 0;
@@ -516,13 +521,16 @@ struct GVNPassImpl::AvailableValue {
     return Res;
   }
 
-  static AvailableValue getSelect(SelectInst *Sel, Value *V1, Value *V2) {
+  static AvailableValue getSelect(SelectInst *Sel, Value *V1, Value *V2,
+                                  bool V1IsLoad, bool V2IsLoad) {
     AvailableValue Res;
     Res.Val = Sel;
     Res.Kind = ValType::SelectVal;
     Res.Offset = 0;
     Res.V1 = V1;
     Res.V2 = V2;
+    Res.V1IsLoad = V1IsLoad;
+    Res.V2IsLoad = V2IsLoad;
     return Res;
   }
 
@@ -1484,6 +1492,10 @@ Value *AvailableValue::MaterializeAdjustedValue(LoadInst *Load,
     // Introduce a new value select for a load from an eligible pointer select.
     SelectInst *Sel = getSelectInstr();
     assert(V1 && V2 && "both value operands of the select must be present");
+    if (V1IsLoad)
+      combineMetadataForCSE(cast<LoadInst>(V1), Load, /*DoesKMove=*/false);
+    if (V2IsLoad)
+      combineMetadataForCSE(cast<LoadInst>(V2), Load, /*DoesKMove=*/false);
     Res = SelectInst::Create(Sel->getCondition(), V1, V2, "",
                              InsertPt->getIterator(),
                              ProfcheckDisableMetadataFixes ? nullptr : Sel);
@@ -1591,9 +1603,11 @@ static void reportMayClobberedLoad(LoadInst *Load, Instruction *DepInst,
 // Find a dominating value for Loc memory location in the extended basic block
 // (chain of basic blocks with single predecessors) starting From instruction.
 // Returns the value from a matching load or a simple store to the same pointer.
+// IsLoad is set to whether the value is the result of a matching load.
 static Value *findDominatingValue(const ScalarOptions &Opts,
                                   const MemoryLocation &Loc, Type *LoadTy,
-                                  Instruction *From, AAResults *AA) {
+                                  Instruction *From, AAResults *AA,
+                                  bool &IsLoad) {
   uint32_t NumVisitedInsts = 0;
   BasicBlock *FromBB = From->getParent();
   BatchAAResults BatchAA(*AA);
@@ -1612,8 +1626,10 @@ static Value *findDominatingValue(const ScalarOptions &Opts,
         return nullptr;
       }
       if (auto *LI = dyn_cast<LoadInst>(Inst))
-        if (LI->getPointerOperand() == Loc.Ptr && LI->getType() == LoadTy)
+        if (LI->getPointerOperand() == Loc.Ptr && LI->getType() == LoadTy) {
+          IsLoad = true;
           return LI;
+        }
     }
   return nullptr;
 }
@@ -1626,19 +1642,24 @@ GVNPassImpl::analyzeSelectAvailability(LoadInst *Load, SelectInst *Sel,
          "Invalid address type of true side of select dependency");
   assert(FalseAddr->getType() == Load->getPointerOperandType() &&
          "Invalid address type of false side of select dependency");
+  if (Load->isAtomic())
+    return std::nullopt;
   // We can convert a load through a select address into a select of the two
   // loaded values only if both sides have a dominating, non-clobbered value of
   // the right type in the extended basic block ending at From.
   auto Loc = MemoryLocation::get(Load);
-  Value *V1 = findDominatingValue(*Opts, Loc.getWithNewPtr(TrueAddr),
-                                  Load->getType(), From, getAliasAnalysis());
+  bool V1IsLoad = false, V2IsLoad = false;
+  Value *V1 =
+      findDominatingValue(*Opts, Loc.getWithNewPtr(TrueAddr), Load->getType(),
+                          From, getAliasAnalysis(), V1IsLoad);
   if (!V1)
     return std::nullopt;
-  Value *V2 = findDominatingValue(*Opts, Loc.getWithNewPtr(FalseAddr),
-                                  Load->getType(), From, getAliasAnalysis());
+  Value *V2 =
+      findDominatingValue(*Opts, Loc.getWithNewPtr(FalseAddr), Load->getType(),
+                          From, getAliasAnalysis(), V2IsLoad);
   if (!V2)
     return std::nullopt;
-  return AvailableValue::getSelect(Sel, V1, V2);
+  return AvailableValue::getSelect(Sel, V1, V2, V1IsLoad, V2IsLoad);
 }
 
 std::optional<AvailableValue>
@@ -1730,8 +1751,7 @@ GVNPassImpl::analyzeLoadAvailability(LoadInst *Load, const ReachingMemVal &Dep,
   if (isa<AllocaInst>(DepInst) || isLifetimeStart(DepInst))
     return AvailableValue::get(UndefValue::get(Load->getType()));
 
-  if (Constant *InitVal =
-          getInitialValueOfAllocation(DepInst, TLI, Load->getType()))
+  if (Constant *InitVal = getInitialValueOfAllocation(DepInst, Load->getType()))
     return AvailableValue::get(InitVal);
 
   if (StoreInst *S = dyn_cast<StoreInst>(DepInst)) {
@@ -2555,9 +2575,9 @@ static void patchAndReplaceAllUsesWith(Instruction *I, Value *Repl) {
   I->replaceAllUsesWith(Repl);
 }
 
-/// If a load has !invariant.group, try to find the most-dominating instruction
-/// with the same metadata and equivalent pointer (modulo bitcasts and zero
-/// GEPs). If one is found that dominates the load, its value can be reused.
+/// If a load has !invariant.group, try to find the most-dominating load or
+/// store with !invariant.group whose pointer operand is the load's pointer
+/// operand after stripPointerCasts(). If one is found, its value can be reused.
 static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   Value *PointerOperand = L->getPointerOperand()->stripPointerCasts();
 
@@ -2568,39 +2588,20 @@ static Instruction *findInvariantGroupValue(LoadInst *L, DominatorTree &DT) {
   if (isa<Constant>(PointerOperand))
     return nullptr;
 
-  // Queue to process all pointers that are equivalent to load operand.
-  SmallVector<Value *, 8> PointerUsesQueue;
-  PointerUsesQueue.push_back(PointerOperand);
-
   Instruction *MostDominatingInstruction = L;
 
   // FIXME: This loop is potentially O(n^2) due to repeated dominates checks.
-  while (!PointerUsesQueue.empty()) {
-    Value *Ptr = PointerUsesQueue.pop_back_val();
-    assert(Ptr && !isa<GlobalValue>(Ptr) &&
-           "Null or GlobalValue should not be inserted");
+  for (User *U : PointerOperand->users()) {
+    auto *I = dyn_cast<Instruction>(U);
+    if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
+      continue;
 
-    for (User *U : Ptr->users()) {
-      auto *I = dyn_cast<Instruction>(U);
-      if (!I || I == L || !DT.dominates(I, MostDominatingInstruction))
-        continue;
-
-      // Add bitcasts and zero GEPs to queue.
-      // TODO: Should drop bitcast?
-      if (isa<BitCastInst>(I) ||
-          (isa<GetElementPtrInst>(I) &&
-           cast<GetElementPtrInst>(I)->hasAllZeroIndices())) {
-        PointerUsesQueue.push_back(I);
-        continue;
-      }
-
-      // If we hit a load/store with an invariant.group metadata and the same
-      // pointer operand, we can assume that value pointed to by the pointer
-      // operand didn't change.
-      if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
-          Ptr == getLoadStorePointerOperand(I) && !I->isVolatile())
-        MostDominatingInstruction = I;
-    }
+    // If we hit a load/store with an invariant.group metadata and the same
+    // pointer operand, we can assume that value pointed to by the pointer
+    // operand didn't change.
+    if (I->hasMetadata(LLVMContext::MD_invariant_group) &&
+        PointerOperand == getLoadStorePointerOperand(I) && !I->isVolatile())
+      MostDominatingInstruction = I;
   }
 
   return MostDominatingInstruction != L ? MostDominatingInstruction : nullptr;
@@ -2641,8 +2642,8 @@ maybeLoadStoreLocation(Instruction *I, bool AllowStores,
 /// load.
 std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::scanMemoryAccessesUsers(
     const MemoryLocation &Loc, bool IsInvariantLoad, BasicBlock *BB,
-    const SmallVectorImpl<MemoryAccess *> &ClobbersList, MemorySSA &MSSA,
-    BatchAAResults &AA, LoadInst *L) {
+    ArrayRef<MemoryAccess *> ClobbersList, MemorySSA &MSSA, BatchAAResults &AA,
+    LoadInst *L) {
 
   // Prefer a candidate that is closer to the load within the same block.
   auto UpdateChoice = [&](std::optional<ReachingMemVal> &Choice,
@@ -2785,12 +2786,11 @@ std::optional<GVNPassImpl::ReachingMemVal> GVNPassImpl::accessMayModifyLocation(
     if (II->getIntrinsicID() == Intrinsic::lifetime_start) {
       MemoryLocation IIObjLoc = MemoryLocation::getForArgument(II, 0, TLI);
       AliasResult AR = AA.alias(IIObjLoc, Loc);
-      if (AR == AliasResult::MustAlias)
+      if (AR == AliasResult::MustAlias || AR == AliasResult::PartialAlias)
         return ReachingMemVal::getDef(Loc.Ptr, ClobberI);
       if (AR == AliasResult::NoAlias)
         return std::nullopt;
       // Treat lifetime.start that may overlap the location as a clobber.
-      // TODO: Should be possible to treat a PartialAlias overlap as a def too.
       return ReachingMemVal::getClobber(Loc.Ptr, ClobberI);
     }
   }
@@ -2956,9 +2956,8 @@ bool GVNPassImpl::findReachingValuesForLoad(
   // block (as the load may be visited from a backedge).
   for (;;) {
     // Scan users of the clobbering memory access.
-    if (auto RMV = scanMemoryAccessesUsers(
-            Loc, IsInvariantLoad, StartBlock,
-            SmallVector<MemoryAccess *, 1>{ClobberMA}, MSSA, AA, L)) {
+    if (auto RMV = scanMemoryAccessesUsers(Loc, IsInvariantLoad, StartBlock,
+                                           ClobberMA, MSSA, AA, L)) {
       Values.emplace_back(*RMV);
       return true;
     }
@@ -2979,6 +2978,20 @@ bool GVNPassImpl::findReachingValuesForLoad(
     // It may happen that the clobbering memory access does not actually
     // clobber our load location, transition to its defining memory access.
     ClobberMA = cast<MemoryUseOrDef>(ClobberMA)->getDefiningAccess();
+  }
+
+  // Phase 1 stops at a MemoryPhi or a non-local clobber, but the walker may
+  // find the actual clobber further up, whose users in this block can still
+  // provide the value.
+  if (MemoryAccess *WalkerClobberMA =
+          MSSA.getWalker()->getClobberingMemoryAccess(L, AA);
+      WalkerClobberMA != ClobberMA) {
+    if (auto RMV = scanMemoryAccessesUsers(Loc, IsInvariantLoad, StartBlock,
+                                           WalkerClobberMA, MSSA, AA, L);
+        RMV && RMV->Kind != DepKind::Other) {
+      Values.emplace_back(*RMV);
+      return true;
+    }
   }
 
   // Non-local speculations are not allowed under ASan.
@@ -3387,7 +3400,12 @@ uint32_t GVNValueTable::phiTranslateImpl(const BasicBlock *Pred,
   }
 
   if (uint32_t NewNum = ExpressionNumbering[Exp]) {
-    if (Exp.Opcode == Instruction::Call && NewNum != Num)
+    // The memory that two calls read requires to be compared only under MDA.
+    // With MSSA, the memory state of a read-only call (i.e., its clobbering
+    // memory access) is already embedded in its VN expression. So, when such a
+    // call is phi-translated into a predecessor, and matches an existing call,
+    // the two are known to read the same memory state, and thus to be equal.
+    if (!IsMSSAEnabled && Exp.Opcode == Instruction::Call && NewNum != Num)
       return areCallValsEqual(Num, NewNum, Pred, PhiBlock, LeaderTable) ? NewNum
                                                                         : Num;
     return NewNum;
@@ -4005,7 +4023,6 @@ bool GVNPassImpl::performScalarPREInsertion(Instruction *Instr,
 
   Instr->insertBefore(Pred->getTerminator()->getIterator());
   Instr->setName(Instr->getName() + ".pre");
-  Instr->setDebugLoc(Instr->getDebugLoc());
 
   ICF->insertInstructionTo(Instr, Pred);
 

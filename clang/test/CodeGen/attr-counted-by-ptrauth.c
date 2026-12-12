@@ -10,14 +10,14 @@ struct pa {
 };
 
 // CHECK-LABEL: define {{.*}} @test_index(
-// CHECK:       [[BUF:%.*]] = getelementptr inbounds nuw %struct.pa, ptr {{%.*}}, i32 0, i32 1
+// CHECK:       [[BUF:%.*]] = getelementptr inbounds nuw i8, ptr {{%.*}}, i64 8
 // CHECK:       [[SIGNED:%.*]] = load ptr, ptr [[BUF]]
 // CHECK:       [[DISC:%.*]] = call i64 @llvm.ptrauth.blend(i64 {{%.*}}, i64 42)
 // CHECK:       [[INT:%.*]] = ptrtoint ptr [[SIGNED]] to i64
 // CHECK:       [[AUTH:%.*]] = call i64 @llvm.ptrauth.auth(i64 [[INT]], i32 1, i64 [[DISC]])
 // CHECK:       [[PTR:%.*]] = inttoptr i64 [[AUTH]] to ptr
 // CHECK:       [[PHI:%.*]] = phi ptr [ null, {{.*}} ], [ [[PTR]], {{.*}} ]
-// CHECK:       getelementptr inbounds i32, ptr [[PHI]], i64
+// CHECK:       getelementptr inbounds [4 x i8], ptr [[PHI]], i64
 // CHECK:       call void @llvm.ubsantrap(
 int test_index(struct pa *p, int i) {
   return p->buf[i];

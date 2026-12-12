@@ -60,7 +60,7 @@ module {
 // CHECK-EMPTY:
 // CHECK-NEXT: omp.private.init:{{.*}}; preds = %entry
 // CHECK-NEXT:   %[[TASK_CONTEXT:.*]] = tail call ptr @malloc(i64 16)
-// CHECK-NEXT:   %[[TASK_CONTEXT_BOX:.*]] = getelementptr { { ptr, i64 } }, ptr %[[TASK_CONTEXT]], i32 0, i32 0
+// CHECK-NEXT:   %[[TASK_CONTEXT_BOX:.*]] = getelementptr i8, ptr %[[TASK_CONTEXT]], i64 0
 // CHECK-NEXT:   %[[INIT_PTR:.*]] = extractvalue { ptr, i64 } %[[ORIG_BOX]], 0
 // CHECK-NEXT:   %[[INIT_LEN:.*]] = extractvalue { ptr, i64 } %[[ORIG_BOX]], 1
 // CHECK-NEXT:   %[[INIT_BOX_WITH_PTR:.*]] = insertvalue { ptr, i64 } undef, ptr %[[INIT_PTR]], 0
@@ -122,7 +122,7 @@ module {
 // CHECK-NEXT:   br label %taskloop.body
 // CHECK-EMPTY:
 // CHECK-NEXT: taskloop.body:{{.*}}; preds = %taskloop.alloca
-// CHECK-NEXT:   %[[PAR_BOX_ADDR:.*]] = getelementptr { { ptr, i64 } }, ptr %[[PAR_CONTEXT]], i32 0, i32 0
+// CHECK-NEXT:   %[[PAR_BOX_ADDR:.*]] = getelementptr i8, ptr %[[PAR_CONTEXT]], i64 0
 // CHECK-NEXT:   %[[PAR_BOX:.*]] = load { ptr, i64 }, ptr %[[PAR_BOX_ADDR]], align 8
 // CHECK-NEXT:   br label %omp.taskloop.context.region
 // CHECK-EMPTY:
@@ -196,8 +196,8 @@ module {
 // CHECK-NEXT:   %[[SRC_CONTEXT:.*]] = load ptr, ptr %[[SRC_CONTEXT_ADDR]], align 8
 // CHECK-NEXT:   %[[DEST_CONTEXT:.*]] = tail call ptr @malloc(i64 16)
 // CHECK-NEXT:   store ptr %[[DEST_CONTEXT]], ptr %[[DEST_CONTEXT_ADDR]], align 8
-// CHECK-NEXT:   %[[SRC_BOX_ADDR:.*]] = getelementptr { { ptr, i64 } }, ptr %[[SRC_CONTEXT]], i32 0, i32 0
-// CHECK-NEXT:   %[[DEST_BOX_ADDR:.*]] = getelementptr { { ptr, i64 } }, ptr %[[DEST_CONTEXT]], i32 0, i32 0
+// CHECK-NEXT:   %[[SRC_BOX_ADDR:.*]] = getelementptr i8, ptr %[[SRC_CONTEXT]], i64 0
+// CHECK-NEXT:   %[[DEST_BOX_ADDR:.*]] = getelementptr i8, ptr %[[DEST_CONTEXT]], i64 0
 // CHECK-NEXT:   %[[DUP_MOLD:.*]] = load { ptr, i64 }, ptr %[[SRC_BOX_ADDR]], align 8
 // CHECK-NEXT:   %[[DUP_PTR:.*]] = extractvalue { ptr, i64 } %[[DUP_MOLD]], 0
 // CHECK-NEXT:   %[[DUP_LEN:.*]] = extractvalue { ptr, i64 } %[[DUP_MOLD]], 1
