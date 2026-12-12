@@ -720,7 +720,9 @@ void RuntimePointerChecking::groupChecks(
   // dependence between accesses to the same underlying object, and could retry
   // with runtime checks without dependency information being available. In this
   // case we will use the fallback path and create separate checking groups for
-  // accesses not present in DepCands.
+  // accesses not present in DepCands. With dependency information, the class
+  // is split into runs of pointers instead, and grouping the pointers of a run
+  // doesn't cover memory between them (see splitClass).
 
   unsigned TotalComparisons = 0;
 
@@ -1688,8 +1690,8 @@ public:
   /// (i.e. the pointers have computable bounds). A return value of false means
   /// we couldn't analyze and generate runtime checks for all pointers in the
   /// loop, but if \p AllowPartial is set then we will have checks for those
-  /// pointers we could analyze. \p DepChecker is used to remove unknown
-  /// dependences from DepCands.
+  /// pointers we could analyze. \p DepChecker is used to split the classes of
+  /// DepCands with unknown dependences.
   bool canCheckPtrAtRT(RuntimePointerChecking &RtCheck, Loop *TheLoop,
                        const SymbolicStrideMap &Strides,
                        Value *&UncomputablePtr, bool AllowPartial,
@@ -2233,6 +2235,113 @@ static bool areAddrSpacesComparable(unsigned AS0, unsigned AS1,
           DL.getPointerSizeInBits(AS0) == DL.getPointerSizeInBits(AS1));
 }
 
+/// Split the class of \p Leader in \p RtCheck.UnknonwDepCands into
+/// sub-classes, so that accesses of the same sub-class need no runtime
+/// checks against each other.
+///
+/// \p RtCheck.UnknownDepPtrPairs tells us which accesses must be in separate
+/// classes.
+///
+/// We assume that the dependency checker has already looked at every pair of
+/// accesses within a class. Every pair of elements should either NoDep,
+/// a recorded safe dependence or Unknown.
+///
+/// Only the pairs with unknown dependences need runtime checks.
+/// Thus, splitting the class along the unknown dependencies is sound.
+///
+/// For example, two rows of an RGB image, r0 = img and r1 = img + S:
+///
+///   r0[3*x] = ..;  r0[3*x+1] = ..;  r0[3*x+2] = ..;
+///   r1[3*x] = ..;  r1[3*x+1] = ..;  r1[3*x+2] = ..;
+///
+/// Distances within a row are constant and not a multiple of the step, so
+/// those pairs are NoDep. Distances across rows depend on S, so those pairs
+/// are unknown:
+///
+///                r0[3x]  r0[3x+1]  r0[3x+2]
+///     r1[3x]       ?        ?         ?
+///     r1[3x+1]     ?        ?         ?
+///     r1[3x+2]     ?        ?         ?
+///
+/// Instead of six classes checked pairwise, we get one class per row, and
+/// grouping turns them into a single check between the rows.
+static void splitClass(MemoryDepChecker::DepCandidates &DepCands,
+                       MemoryDepChecker::MemAccessInfo Leader,
+                       RuntimePointerChecking &RtCheck,
+                       PredicatedScalarEvolution &PSE, const Loop *L) {
+  // The main idea is to split the class into runs of interleaved pointers
+  // without unknown dependences between them.
+  //
+  // We could've just split the class using the given unknown dependencies
+  // between its elements, but that can potentially introduce overly
+  // conservative checks that always fail. For example, in
+  //
+  //   a[i + off] = a[i] + a[i + 9000]
+  //
+  // the reads have no unknown dependence between them, but merged into one
+  // range, they cover a[i + off] for any off in [0, 9000]. Meaning that in
+  // this case keeping a[i] and a[i + 9000] in separate classes allows us
+  // to generate more precise runtime checks.
+  //
+  // Grouping pointer runs into separate classes allows us to keep the
+  // number of runtime checks under control for the most widespread cases
+  // and avoid generating checks against too wide of a range.
+  //
+  // Only pointers with the same constant step, whose starts differ by a
+  // constant, are at constant distances from each other, so only they can form
+  // a run. It also means that unknown dependences, which come from distances
+  // that are not constant, are mostly between different buckets.
+  struct Bucket {
+    const SCEV *Start;
+    const SCEVConstant *Step;
+    SmallVector<std::pair<APInt, MemoryDepChecker::MemAccessInfo>, 4> Members;
+  };
+  SmallVector<Bucket, 4> Buckets;
+  ScalarEvolution &SE = *PSE.getSE();
+  for (MemoryDepChecker::MemAccessInfo Access :
+       RtCheck.UnknownDepCands.members(Leader)) {
+    DepCands.insert(Access);
+    const SCEV *Start;
+    const SCEVConstant *Step;
+    if (!match(PSE.getSCEV(Access.getPointer()),
+               m_scev_AffineAddRec(m_SCEV(Start), m_SCEVConstant(Step),
+                                   m_SpecificLoop(L)))) {
+      // We can't tell where the range of such a pointer lies, so it gets a
+      // sub-class of its own, as if we removed the whole class.
+      continue;
+    }
+    auto *It = find_if(Buckets, [&](const Bucket &B) {
+      return B.Step == Step && SE.computeConstantDifference(Start, B.Start);
+    });
+    if (It == Buckets.end())
+      It = &Buckets.emplace_back(Bucket{Start, Step, {}});
+    It->Members.emplace_back(*SE.computeConstantDifference(Start, It->Start),
+                             Access);
+  }
+
+  for (Bucket &B : Buckets) {
+    const APInt Step = B.Step->getAPInt().abs();
+    stable_sort(B.Members, [](const auto &X, const auto &Y) {
+      return X.first.slt(Y.first);
+    });
+    // Add a pointer to the run of the previous one, if it is at most a step
+    // after it and has no unknown dependence on the run. With more than one
+    // iteration, it then starts within the previous pointer's range, so the
+    // ranges of a run leave no gap for an access of another sub-class, e.g.
+    // a[i] and a[i + 9000] in a[i + off] = a[i] + a[i + 9000].
+    for (auto [Prev, Cur] : zip(B.Members, drop_begin(B.Members))) {
+      Value *Ptr = Cur.second.getPointer();
+      if ((Cur.first - Prev.first).ule(Step) &&
+          none_of(DepCands.members(Prev.second),
+                  [&](AccessAnalysis::MemAccessInfo M) {
+                    return RtCheck.UnknownDepPtrPairs.contains(
+                        {Ptr, M.getPointer()});
+                  }))
+        DepCands.unionSets(Prev.second, Cur.second);
+    }
+  }
+}
+
 bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
                                      Loop *TheLoop,
                                      const SymbolicStrideMap &StridesMap,
@@ -2243,14 +2352,20 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
   bool CanDoRT = true;
 
   bool MayNeedRTCheck = false;
-  if (!IsRTCheckAnalysisNeeded) return true;
+  if (!IsRTCheckAnalysisNeeded)
+    return true;
 
   if (auto *Deps = DepChecker.getDependences()) {
     // If there are unknown dependences, this means runtime checks are needed to
     // ensure there's no overlap between accesses to the same underlying object.
-    // Remove the equivalence classes containing them from DepCands. Within
+    //
+    // Split the equivalence classes containing them from DepCands. Within
     // such a class, only pairs with an unknown dependence need checking. The
     // other pairs are independent or have a safe dependence.
+    //
+    // Removing the class entirely can still produce a large number of element
+    // pairs with unknown dependencies that produce duplicating checks. Keeping
+    // them as equivalence classes allows us to generate less checks.
     for (const auto &Dep : *Deps) {
       if (Dep.Type != MemoryDepChecker::Dependence::Unknown) {
         assert(MemoryDepChecker::Dependence::isSafeForVectorization(Dep.Type) ==
@@ -2270,6 +2385,11 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
         RtCheck.UnknownDepCands.unionSets(Src, M);
       DepCands.eraseClass(Src);
     }
+
+    // Split the classes where we detected unknown dependencies.
+    for (const auto *UnknownClass : RtCheck.UnknownDepCands)
+      if (UnknownClass->isLeader())
+        splitClass(DepCands, UnknownClass->getData(), RtCheck, PSE, TheLoop);
   } else {
     CheckDeps.clear();
     DepCands = {};
@@ -2402,7 +2522,7 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
       // Only need to check pointers between two different dependency sets.
       if (RtCheck.Pointers[i].DependencySetId ==
           RtCheck.Pointers[j].DependencySetId)
-       continue;
+        continue;
       // Only need to check pointers in the same alias set.
       if (RtCheck.Pointers[i].AliasSetId != RtCheck.Pointers[j].AliasSetId)
         continue;
