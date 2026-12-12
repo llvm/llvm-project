@@ -1,0 +1,109 @@
+# RUN: llc -mtriple=arm64-apple-macosx -run-pass=prolog-epilog -o - %s | FileCheck %s
+#
+# PrologEpilogInserter "floats" the emergency spill slots down when the final
+# alignment of the frame has pushed them away from the stack pointer. The move
+# used to be a plain subtraction of the alignment padding, and that padding is
+# not necessarily a multiple of the slot's own alignment: MaxCallFrameSize is
+# added to the running frame offset immediately before the padding is
+# computed, and a target does not have to round the outgoing argument area up
+# to the stack alignment. AArch64 does not -- the Darwin ABI packs small stack
+# arguments, so a call whose last stack argument is one byte wide leaves an
+# odd MaxCallFrameSize behind, and the padding is then an odd number of bytes.
+#
+# A misaligned emergency slot cannot be encoded in the scaled load/store forms,
+# so addressing it needs the very scratch register the slot was reserved to
+# provide. Depending on how far the slot lands from the stack pointer that is
+# either a silently misaligned access (the first function below) or the
+# "Emergency spill slot is out of reach" assertion in
+# AArch64RegisterInfo::eliminateFrameIndex (the second).
+#
+# Both functions realign the frame with a 128-byte-aligned object. That is what
+# keeps the scavenging slot out of the "near the incoming stack pointer"
+# placement, so it goes through the float at all. Every GPR is live across the
+# frame-index reference, so the register scavenger has to spill one into the
+# emergency slot instead of finding a free register. X9 is defined in the body
+# rather than taken live-in, because the realigning prologue uses it as a
+# scratch register.
+
+# A one-byte outgoing argument area. The slot still lands within reach of the
+# unscaled form, so before the fix this compiled -- to a misaligned access at
+# $sp + 1.
+# CHECK-LABEL: name: one_byte_call_frame
+# CHECK: - { id: 3, name: '', type: spill-slot, offset: -65912, size: 8, alignment: 8,
+# CHECK: STRXui killed ${{x[0-9]+}}, $sp, 1 :: (store (s64) into %stack.3)
+# CHECK: LDRXui $sp, 1 :: (load (s64) from %stack.3)
+---
+name: one_byte_call_frame
+tracksRegLiveness: true
+frameInfo:
+  maxAlignment:    128
+  adjustsStack:    true
+  hasCalls:        true
+  maxCallFrameSize: 1
+stack:
+  - { id: 0, size: 8, alignment: 8 }
+  - { id: 1, size: 65536, alignment: 8 }
+  - { id: 2, size: 128, alignment: 128 }
+body: |
+  bb.0:
+    liveins: $x0, $x1, $x2, $x3, $x4, $x5, $x6, $x7, $x8, $x10, $x11, $x12, $x13, $x14, $x15, $x16, $x17, $x18, $x19, $x20, $x21, $x22, $x23, $x24, $x25, $x26, $x27, $x28, $fp, $lr
+    ADJCALLSTACKDOWN 1, 0, implicit-def dead $sp, implicit $sp
+    ADJCALLSTACKUP 1, 0, implicit-def dead $sp, implicit $sp
+    $x9 = COPY $x0
+    $x19 = COPY $x0
+    $x20 = COPY $x0
+    $x21 = COPY $x0
+    $x22 = COPY $x0
+    $x23 = COPY $x0
+    $x24 = COPY $x0
+    $x25 = COPY $x0
+    $x26 = COPY $x0
+    $x27 = COPY $x0
+    $x28 = COPY $x0
+    $lr = COPY $x0
+    STRXui $x0, %stack.0, 0 :: (store (s64) into %stack.0)
+    HINT 0, implicit $x0, implicit $x1, implicit $x2, implicit $x3, implicit $x4, implicit $x5, implicit $x6, implicit $x7, implicit $x8, implicit $x9, implicit $x10, implicit $x11, implicit $x12, implicit $x13, implicit $x14, implicit $x15, implicit $x16, implicit $x17, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27, implicit $x28, implicit $lr
+    RET_ReallyLR implicit $x0, implicit $x1, implicit $x2, implicit $x3, implicit $x4, implicit $x5, implicit $x6, implicit $x7, implicit $x8, implicit $x9, implicit $x10, implicit $x11, implicit $x12, implicit $x13, implicit $x14, implicit $x15, implicit $x16, implicit $x17, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27, implicit $x28, implicit $fp, implicit $lr
+...
+
+# A 257-byte outgoing argument area: 32 eight-byte stack arguments and a
+# trailing one-byte one, which is the shape the program that found this
+# produced. The misaligned slot now lands at $sp + 257, past the signed
+# 9-bit range of the unscaled form as well, and before the fix this asserted.
+# CHECK-LABEL: name: packed_call_frame
+# CHECK: - { id: 3, name: '', type: spill-slot, offset: -65912, size: 8, alignment: 8,
+# CHECK: STRXui killed ${{x[0-9]+}}, $sp, 33 :: (store (s64) into %stack.3)
+# CHECK: LDRXui $sp, 33 :: (load (s64) from %stack.3)
+---
+name: packed_call_frame
+tracksRegLiveness: true
+frameInfo:
+  maxAlignment:    128
+  adjustsStack:    true
+  hasCalls:        true
+  maxCallFrameSize: 257
+stack:
+  - { id: 0, size: 8, alignment: 8 }
+  - { id: 1, size: 65536, alignment: 8 }
+  - { id: 2, size: 128, alignment: 128 }
+body: |
+  bb.0:
+    liveins: $x0, $x1, $x2, $x3, $x4, $x5, $x6, $x7, $x8, $x10, $x11, $x12, $x13, $x14, $x15, $x16, $x17, $x18, $x19, $x20, $x21, $x22, $x23, $x24, $x25, $x26, $x27, $x28, $fp, $lr
+    ADJCALLSTACKDOWN 257, 0, implicit-def dead $sp, implicit $sp
+    ADJCALLSTACKUP 257, 0, implicit-def dead $sp, implicit $sp
+    $x9 = COPY $x0
+    $x19 = COPY $x0
+    $x20 = COPY $x0
+    $x21 = COPY $x0
+    $x22 = COPY $x0
+    $x23 = COPY $x0
+    $x24 = COPY $x0
+    $x25 = COPY $x0
+    $x26 = COPY $x0
+    $x27 = COPY $x0
+    $x28 = COPY $x0
+    $lr = COPY $x0
+    STRXui $x0, %stack.0, 0 :: (store (s64) into %stack.0)
+    HINT 0, implicit $x0, implicit $x1, implicit $x2, implicit $x3, implicit $x4, implicit $x5, implicit $x6, implicit $x7, implicit $x8, implicit $x9, implicit $x10, implicit $x11, implicit $x12, implicit $x13, implicit $x14, implicit $x15, implicit $x16, implicit $x17, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27, implicit $x28, implicit $lr
+    RET_ReallyLR implicit $x0, implicit $x1, implicit $x2, implicit $x3, implicit $x4, implicit $x5, implicit $x6, implicit $x7, implicit $x8, implicit $x9, implicit $x10, implicit $x11, implicit $x12, implicit $x13, implicit $x14, implicit $x15, implicit $x16, implicit $x17, implicit $x18, implicit $x19, implicit $x20, implicit $x21, implicit $x22, implicit $x23, implicit $x24, implicit $x25, implicit $x26, implicit $x27, implicit $x28, implicit $fp, implicit $lr
+...
