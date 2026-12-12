@@ -174,3 +174,24 @@ func.func @delinearize_vector_dynamic(%vec: vector<4xindex>, %b: index) -> (vect
   %0:2 = affine.delinearize_index %vec into (4, %b) : vector<4xindex>, vector<4xindex>
   return %0#0, %0#1 : vector<4xindex>, vector<4xindex>
 }
+
+// -----
+
+// By default (`use-int-range-analysis=false`), provably non-negative indices
+// stay on the signed path without running integer range analysis.
+
+// CHECK-LABEL: @delinearize_non_negative_default_signed
+//   CHECK-DAG:   %[[C8:.+]] = arith.constant 8 : index
+//   CHECK-DAG:   %[[C0:.+]] = arith.constant 0 : index
+//       CHECK:   %[[TID:.+]] = gpu.thread_id x
+//       CHECK:   %[[DIV:.+]] = arith.floordivsi %[[TID]], %[[C8]]
+//       CHECK:   %[[REM:.+]] = arith.remsi %[[TID]], %[[C8]]
+//       CHECK:   %[[NEG:.+]] = arith.cmpi slt, %[[REM]], %[[C0]]
+//       CHECK:   %[[ADD:.+]] = arith.addi %[[REM]], %[[C8]] overflow<nsw>
+//       CHECK:   %[[MOD:.+]] = arith.select %[[NEG]], %[[ADD]], %[[REM]]
+//       CHECK:   return %[[DIV]], %[[MOD]]
+func.func @delinearize_non_negative_default_signed() -> (index, index) {
+  %tid = gpu.thread_id x
+  %0:2 = affine.delinearize_index %tid into (4, 8) : index, index
+  return %0#0, %0#1 : index, index
+}

@@ -29,10 +29,12 @@ add_mlir_dialect_library(MLIRAffineTransforms
 
   LINK_LIBS PUBLIC
   MLIRAnalysisBase
+  MLIRAnalysisDataFlow
   MLIRAffineDialect
   MLIRAffineAnalysis
   MLIRAffineUtils
   MLIRArithDialect
+  MLIRDataLayoutInterfaces
   MLIRIR
   MLIRMemRefDialect
   MLIRMemRefUtils
