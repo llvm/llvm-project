@@ -1,8 +1,9 @@
 ; REQUIRES: aarch64-registered-target
 
 ; Calls through aliases, which can have any linkage and can point to other
-; aliases. The callee is only used if the summaries of the alias and of what it
-; points to say that they are dso_local.
+; aliases. The summary that is used is that of the function at the end of the
+; chain, if it is the definition that prevails when linking, so an attribute of
+; the function (noipa, nobuiltin) applies to all of the aliases that lead to it.
 
 ; RUN: rm -rf %t && split-file %s %t
 ; RUN: opt -module-summary -stack-safety-run %t/caller.ll -o %t/caller.bc
@@ -89,7 +90,7 @@ declare void @LocalNoBuiltinChain(ptr)
 ; at the start of a chain, or the ODR ones in the middle).
 define void @CallExternalAlias() {
 ; CHECK-LABEL: @CallExternalAlias dso_preemptable{{$}}
-; CHECK: [1]: full-set, @ExternalAlias(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @ExternalAlias(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @ExternalAlias(ptr %x)
   ret void
@@ -97,7 +98,7 @@ define void @CallExternalAlias() {
 
 define void @CallWeakAlias() {
 ; CHECK-LABEL: @CallWeakAlias dso_preemptable{{$}}
-; CHECK: [1]: full-set, @WeakAlias(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @WeakAlias(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @WeakAlias(ptr %x)
   ret void
@@ -105,7 +106,7 @@ define void @CallWeakAlias() {
 
 define void @CallLinkOnceAlias() {
 ; CHECK-LABEL: @CallLinkOnceAlias dso_preemptable{{$}}
-; CHECK: [1]: full-set, @LinkOnceAlias(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @LinkOnceAlias(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @LinkOnceAlias(ptr %x)
   ret void
@@ -113,7 +114,7 @@ define void @CallLinkOnceAlias() {
 
 define void @CallLinkOnceODRAlias() {
 ; CHECK-LABEL: @CallLinkOnceODRAlias dso_preemptable{{$}}
-; CHECK: [1]: full-set, @LinkOnceODRAlias(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @LinkOnceODRAlias(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @LinkOnceODRAlias(ptr %x)
   ret void
@@ -121,7 +122,7 @@ define void @CallLinkOnceODRAlias() {
 
 define void @CallWeakODRAlias() {
 ; CHECK-LABEL: @CallWeakODRAlias dso_preemptable{{$}}
-; CHECK: [1]: full-set, @WeakODRAlias(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @WeakODRAlias(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @WeakODRAlias(ptr %x)
   ret void
@@ -129,7 +130,7 @@ define void @CallWeakODRAlias() {
 
 define void @CallChainWeak() {
 ; CHECK-LABEL: @CallChainWeak dso_preemptable{{$}}
-; CHECK: [1]: full-set, @ChainWeak(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @ChainWeak(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @ChainWeak(ptr %x)
   ret void
@@ -137,7 +138,7 @@ define void @CallChainWeak() {
 
 define void @CallChainLinkOnceODR() {
 ; CHECK-LABEL: @CallChainLinkOnceODR dso_preemptable{{$}}
-; CHECK: [1]: full-set, @ChainLinkOnceODR(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @ChainLinkOnceODR(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @ChainLinkOnceODR(ptr %x)
   ret void
@@ -145,7 +146,7 @@ define void @CallChainLinkOnceODR() {
 
 define void @CallChainExternal() {
 ; CHECK-LABEL: @CallChainExternal dso_preemptable{{$}}
-; CHECK: [1]: full-set, @ChainExternal(arg0, [0,1)){{$}}
+; CHECK: [1]: [0,1), @ChainExternal(arg0, [0,1)){{$}}
   %x = alloca i8
   call void @ChainExternal(ptr %x)
   ret void
