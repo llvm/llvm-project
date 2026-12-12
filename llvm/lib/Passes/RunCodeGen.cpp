@@ -98,6 +98,18 @@ static Error runCodeGenPipelineNewPM(TargetMachine &TM, Module &M,
   if (BuildPipelineError)
     return BuildPipelineError;
 
+  if (std::optional<PrintPipelinePassesFormat> Format =
+          PB.getPrintPipelinePasses()) {
+    std::string PipelineStr;
+    raw_string_ostream SOS(PipelineStr);
+    MPM.printPipeline(SOS, [&PIC](StringRef ClassName) {
+      auto PassName = PIC.getPassNameForClassName(ClassName);
+      return PassName.empty() ? ClassName : PassName;
+    });
+    printFormattedPipelinePasses(outs(), PipelineStr, *Format);
+    outs() << '\n';
+  }
+
   MPM.run(M, MAM);
   return Error::success();
 }
