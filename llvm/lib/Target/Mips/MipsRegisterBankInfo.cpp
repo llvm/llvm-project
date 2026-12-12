@@ -132,18 +132,22 @@ static bool isAmbiguous(unsigned Opc) {
   }
 }
 
+static bool isCopyOrOptimizationHint(unsigned Opc) {
+  return Opc == TargetOpcode::COPY || isPreISelGenericOptimizationHint(Opc);
+}
+
 void MipsRegisterBankInfo::AmbiguousRegDefUseContainer::addDefUses(
     Register Reg, const MachineRegisterInfo &MRI) {
   assert(!MRI.getType(Reg).isPointer() &&
          "Pointers are gprb, they should not be considered as ambiguous.\n");
   for (MachineInstr &UseMI : MRI.use_nodbg_instructions(Reg)) {
-    MachineInstr *NonCopyInstr = skipCopiesOutgoing(&UseMI);
-    // Copy with many uses.
-    if (NonCopyInstr->getOpcode() == TargetOpcode::COPY &&
-        !NonCopyInstr->getOperand(0).getReg().isPhysical())
-      addDefUses(NonCopyInstr->getOperand(0).getReg(), MRI);
+    MachineInstr *LastUseMI = skipCopiesAndHintsOutgoing(&UseMI);
+    // Follow every use of a copy or hint that the walk stopped at.
+    if (isCopyOrOptimizationHint(LastUseMI->getOpcode()) &&
+        !LastUseMI->getOperand(0).getReg().isPhysical())
+      addDefUses(LastUseMI->getOperand(0).getReg(), MRI);
     else
-      DefUses.push_back(skipCopiesOutgoing(&UseMI));
+      DefUses.push_back(LastUseMI);
   }
 }
 
@@ -152,16 +156,16 @@ void MipsRegisterBankInfo::AmbiguousRegDefUseContainer::addUseDef(
   assert(!MRI.getType(Reg).isPointer() &&
          "Pointers are gprb, they should not be considered as ambiguous.\n");
   MachineInstr *DefMI = MRI.getVRegDef(Reg);
-  UseDefs.push_back(skipCopiesIncoming(DefMI));
+  UseDefs.push_back(skipCopiesAndHintsIncoming(DefMI));
 }
 
 MachineInstr *
-MipsRegisterBankInfo::AmbiguousRegDefUseContainer::skipCopiesOutgoing(
+MipsRegisterBankInfo::AmbiguousRegDefUseContainer::skipCopiesAndHintsOutgoing(
     MachineInstr *MI) const {
   const MachineFunction &MF = *MI->getParent()->getParent();
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   MachineInstr *Ret = MI;
-  while (Ret->getOpcode() == TargetOpcode::COPY &&
+  while (isCopyOrOptimizationHint(Ret->getOpcode()) &&
          !Ret->getOperand(0).getReg().isPhysical() &&
          MRI.hasOneNonDBGUse(Ret->getOperand(0).getReg())) {
     Ret = &(*MRI.use_instr_nodbg_begin(Ret->getOperand(0).getReg()));
@@ -170,12 +174,12 @@ MipsRegisterBankInfo::AmbiguousRegDefUseContainer::skipCopiesOutgoing(
 }
 
 MachineInstr *
-MipsRegisterBankInfo::AmbiguousRegDefUseContainer::skipCopiesIncoming(
+MipsRegisterBankInfo::AmbiguousRegDefUseContainer::skipCopiesAndHintsIncoming(
     MachineInstr *MI) const {
   const MachineFunction &MF = *MI->getParent()->getParent();
   const MachineRegisterInfo &MRI = MF.getRegInfo();
   MachineInstr *Ret = MI;
-  while (Ret->getOpcode() == TargetOpcode::COPY &&
+  while (isCopyOrOptimizationHint(Ret->getOpcode()) &&
          !Ret->getOperand(1).getReg().isPhysical())
     Ret = MRI.getVRegDef(Ret->getOperand(1).getReg());
   return Ret;
@@ -463,7 +467,10 @@ MipsRegisterBankInfo::getInstrMapping(const MachineInstr &MI) const {
       break;
     }
 
-    if (!Op0Ty.isPointer())
+    // Byte and halfword accesses require GPRs even if the value flows
+    // through a copy to or from an FPR.
+    LLT MemTy = (*MI.memoperands_begin())->getMemoryType();
+    if (!Op0Ty.isPointer() && MemTy.getSizeInBits().getFixedValue() >= 32)
       InstTy = TI.determineInstType(&MI);
 
     if (isFloatingPoint_32or64(InstTy, Op0Size) ||
