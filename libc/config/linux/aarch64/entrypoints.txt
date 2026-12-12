@@ -465,6 +465,9 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.sys.sysmacros.major
     libc.src.sys.sysmacros.minor
 
+    # sys/fanotify.h entrypoints
+    libc.src.sys.fanotify.fanotify_mark
+
     # sys/inotify.h entrypoints
     libc.src.sys.inotify.inotify_add_watch
     libc.src.sys.inotify.inotify_init

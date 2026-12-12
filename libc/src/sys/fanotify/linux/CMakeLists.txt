@@ -1,0 +1,13 @@
+add_entrypoint_object(
+  fanotify_mark
+  SRCS
+    fanotify_mark.cpp
+  HDRS
+    ../fanotify_mark.h
+  DEPENDS
+    libc.hdr.stdint_proxy
+    libc.src.__support.OSUtil.linux.syscall_wrappers.fanotify_mark
+    libc.src.__support.error_or
+    libc.src.__support.libc_errno
+    libc.src.errno.errno
+)
