@@ -16,6 +16,7 @@
 #include <__charconv/to_chars_base_10.h>
 #include <__config>
 #include <__type_traits/enable_if.h>
+#include <__type_traits/integral_constant.h>
 #include <__type_traits/is_unsigned.h>
 #include <__utility/checked_int.h>
 #include <cstdint>
@@ -29,6 +30,17 @@ _LIBCPP_PUSH_MACROS
 #include <__undef_macros>
 
 _LIBCPP_BEGIN_NAMESPACE_STD
+
+// The fast paths support integers no larger than this type.
+#if _LIBCPP_HAS_INT128
+using __charconv_max_native_int_t _LIBCPP_NODEBUG = __int128_t;
+#else
+using __charconv_max_native_int_t _LIBCPP_NODEBUG = long long;
+#endif
+
+template <class _Tp>
+struct __has_native_charconv_conversion : integral_constant<bool, sizeof(_Tp) <= sizeof(__charconv_max_native_int_t)> {
+};
 
 namespace __itoa {
 
