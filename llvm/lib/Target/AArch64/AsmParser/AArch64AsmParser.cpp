@@ -8556,6 +8556,11 @@ AArch64AsmParser::validateTargetOperandClass(const MCParsedAsmOperand &AsmOp,
       return Match_Success;
     return Match_InvalidOperand;
 
+  case MCK_c7:
+    // Match the literal c7 in the GCS SYSL aliases against a parsed CR operand
+    return Op.isSysCR() && Op.getSysCR() == 7 ? Match_Success
+                                              : Match_InvalidOperand;
+
     // If the kind is a token for a literal immediate, check if our asm operand
     // matches. This is for InstAliases which have a fixed-value immediate in
     // the asm string, such as hints which are parsed into a specific
