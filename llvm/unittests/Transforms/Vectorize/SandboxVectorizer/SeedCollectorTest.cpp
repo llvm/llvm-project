@@ -100,6 +100,9 @@ bb:
   SBO.setUsed(I0);
   // allUsed
   EXPECT_TRUE(SBO.allUsed());
+  // Check setUsed(I0) again, and allUsed() after that.
+  SBO.setUsed(I0);
+  EXPECT_TRUE(SBO.allUsed());
   // isUsed
   EXPECT_TRUE(SBO.isUsed(0));
   // getNumUnusedBits after setUsed
