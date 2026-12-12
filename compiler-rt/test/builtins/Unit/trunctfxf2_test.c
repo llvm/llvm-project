@@ -34,6 +34,10 @@ int main() {
   if (test__trunctfxf2(makeQNaN128(), UINT64_C(0x7FFF),
                        UINT64_C(0xC000000000000000)))
     return 1;
+  // A signaling NaN whose discarded bits are zero must still be quieted.
+  if (test__trunctfxf2(fromRep128(UINT64_C(0x7fff000100000000), 0),
+                       UINT64_C(0x7FFF), UINT64_C(0xC000800000000000)))
+    return 1;
   // NaN
   if (test__trunctfxf2(makeNaN128(UINT64_C(0x810000000000)), UINT64_C(0x7FFF),
                        UINT64_C(0xC080000000000000)))
