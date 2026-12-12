@@ -23,6 +23,7 @@
 #include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCInstBuilder.h"
 #include <cassert>
+#include <optional>
 
 using namespace llvm;
 
@@ -1624,6 +1625,189 @@ bool LoongArchInstrInfo::foldImmediate(MachineInstr &UseMI, MachineInstr &DefMI,
   if (Reg.isVirtual() && MRI->use_nodbg_empty(Reg))
     DefMI.eraseFromBundle();
   return true;
+}
+
+std::optional<DestSourcePair>
+LoongArchInstrInfo::isCopyInstrImpl(const MachineInstr &MI) const {
+  const bool Is64 = STI.is64Bit();
+
+  const auto isImm = [&](unsigned Idx, int64_t Value) {
+    const MachineOperand &Operand = MI.getOperand(Idx);
+    return Operand.isImm() &&
+           Operand.getTargetFlags() == LoongArchII::MO_None &&
+           Operand.getImm() == Value;
+  };
+  const auto isR0 = [&](unsigned Idx) {
+    const MachineOperand &Operand = MI.getOperand(Idx);
+    return Operand.isReg() && Operand.getReg() == LoongArch::R0;
+  };
+  const auto isFullWidthField = [&](unsigned MsbIdx, unsigned LsbIdx) {
+    return isImm(MsbIdx, Is64 ? 63 : 31) && isImm(LsbIdx, 0);
+  };
+
+  if (MI.getNumOperands() == 0)
+    return std::nullopt;
+  const MachineOperand &Rd = MI.getOperand(0);
+
+  switch (MI.getOpcode()) {
+  default:
+    return std::nullopt;
+  case LoongArch::AND: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (!Rj.isReg() || !Rk.isReg())
+      return std::nullopt;
+    if (Rj.getReg() != Rk.getReg())
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::OR: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (!Rj.isReg() || !Rk.isReg())
+      return std::nullopt;
+    if (isR0(2) || Rj.getReg() == Rk.getReg())
+      return DestSourcePair{Rd, Rj};
+    if (isR0(1))
+      return DestSourcePair{Rd, Rk};
+    return std::nullopt;
+  }
+  case LoongArch::XOR: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    const MachineOperand &Rk = MI.getOperand(2);
+    if (!Rj.isReg() || !Rk.isReg())
+      return std::nullopt;
+    if (!isR0(1) && !isR0(2))
+      return std::nullopt;
+    return DestSourcePair{Rd, isR0(1) ? Rk : Rj};
+  }
+  case LoongArch::ORI:
+  case LoongArch::XORI: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isImm(2, 0))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::ADDI_D:
+  case LoongArch::ADDU16I_D:
+  case LoongArch::SLLI_D:
+  case LoongArch::SRLI_D:
+  case LoongArch::SRAI_D:
+  case LoongArch::ROTRI_D: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isImm(2, 0))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::ADDI_W:
+  case LoongArch::SLLI_W:
+  case LoongArch::SRLI_W:
+  case LoongArch::SRAI_W:
+  case LoongArch::ROTRI_W: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isImm(2, 0))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::ADD_D:
+  case LoongArch::SUB_D:
+  case LoongArch::SLL_D:
+  case LoongArch::SRL_D:
+  case LoongArch::SRA_D:
+  case LoongArch::ROTR_D: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isR0(2))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::ADD_W:
+  case LoongArch::SUB_W:
+  case LoongArch::SLL_W:
+  case LoongArch::SRL_W:
+  case LoongArch::SRA_W:
+  case LoongArch::ROTR_W: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isR0(2))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::BSTRINS_D: {
+    // Tied operand.
+    const MachineOperand &Rj = MI.getOperand(2);
+    if (!Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isFullWidthField(3, 4))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::BSTRINS_W: {
+    // Tied operand.
+    const MachineOperand &Rj = MI.getOperand(2);
+    if (Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isFullWidthField(3, 4))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::BSTRPICK_D: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (!Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isFullWidthField(2, 3))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::BSTRPICK_W: {
+    const MachineOperand &Rj = MI.getOperand(1);
+    if (Is64)
+      return std::nullopt;
+    if (!Rj.isReg())
+      return std::nullopt;
+    if (!isFullWidthField(2, 3))
+      return std::nullopt;
+    return DestSourcePair{Rd, Rj};
+  }
+  case LoongArch::BYTEPICK_D:
+    if (!Is64)
+      return std::nullopt;
+    if (!MI.getOperand(2).isReg())
+      return std::nullopt;
+    if (!isImm(3, 0))
+      return std::nullopt;
+    return DestSourcePair{Rd, MI.getOperand(2)};
+  case LoongArch::BYTEPICK_W:
+    if (Is64)
+      return std::nullopt;
+    if (!MI.getOperand(2).isReg())
+      return std::nullopt;
+    if (!isImm(3, 0))
+      return std::nullopt;
+    return DestSourcePair{Rd, MI.getOperand(2)};
+  }
 }
 
 // Returns true if this is the sext.w pattern, addi.w rd, rs, 0.

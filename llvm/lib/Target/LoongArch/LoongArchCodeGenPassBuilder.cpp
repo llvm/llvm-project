@@ -12,6 +12,7 @@
 #include "llvm/CodeGen/AtomicExpand.h"
 #include "llvm/CodeGen/BranchRelaxation.h"
 #include "llvm/CodeGen/MachineCombiner.h"
+#include "llvm/CodeGen/MachineCopyPropagation.h"
 #include "llvm/CodeGen/TypePromotion.h"
 #include "llvm/IR/PassInstrumentation.h"
 #include "llvm/Passes/CodeGenPassBuilder.h"
@@ -130,6 +131,9 @@ void LoongArchCodeGenPassBuilder::addMachineLateOptimization(
 }
 
 void LoongArchCodeGenPassBuilder::addPreEmitPass(PassManagerWrapper &PMW) {
+  if (getOptLevel() != CodeGenOptLevel::None &&
+      getTM().getCLOpts().machine_copy_prop)
+    addMachineFunctionPass(MachineCopyPropagationPass(true), PMW);
   if (getOptLevel() != CodeGenOptLevel::None)
     addMachineFunctionPass(LoongArchPostRAFoldLoadOffsetPass(), PMW);
   addMachineFunctionPass(BranchRelaxationPass(), PMW);

@@ -205,6 +205,8 @@ LoongArchTargetMachine::getTargetTransformInfo(const Function &F) const {
 }
 
 void LoongArchPassConfig::addPreEmitPass() {
+  if (TM->getOptLevel() != CodeGenOptLevel::None && CLOpts.machine_copy_prop)
+    addPass(createMachineCopyPropagationPass(true));
   if (TM->getOptLevel() != CodeGenOptLevel::None)
     addPass(createLoongArchPostRAFoldLoadOffsetLegacyPass());
   addPass(&BranchRelaxationPassID);
