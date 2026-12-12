@@ -241,6 +241,10 @@ def  WriteFMoveX        : SchedWrite;
 def  WriteFMoveY        : SchedWrite;
 def  WriteFMoveZ        : SchedWrite;
 
+defm WriteFAdd16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half add/sub.
+defm WriteFAdd16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half add/sub (XMM).
+defm WriteFAdd16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half add/sub (YMM).
+defm WriteFAdd16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half add/sub (ZMM).
 defm WriteFAdd    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point add/sub.
 defm WriteFAddX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point add/sub (XMM).
 defm WriteFAddY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point add/sub (YMM).
@@ -249,6 +253,10 @@ defm WriteFAdd64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double
 defm WriteFAdd64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double add/sub (XMM).
 defm WriteFAdd64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double add/sub (YMM).
 defm WriteFAdd64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double add/sub (ZMM).
+defm WriteFCmp16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half compare.
+defm WriteFCmp16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half compare (XMM).
+defm WriteFCmp16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half compare (YMM).
+defm WriteFCmp16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half compare (ZMM).
 defm WriteFCmp    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare.
 defm WriteFCmpX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point compare (XMM).
 defm WriteFCmpY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point compare (YMM).
@@ -259,6 +267,10 @@ defm WriteFCmp64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double
 defm WriteFCmp64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double compare (ZMM).
 defm WriteFCom    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare to flags (X87).
 defm WriteFComX   : X86SchedWritePair<ReadAfterVecLd>;  // Floating point compare to flags (SSE).
+defm WriteFMul16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half multiply.
+defm WriteFMul16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half multiply (XMM).
+defm WriteFMul16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half multiply (YMM).
+defm WriteFMul16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half multiply (ZMM).
 defm WriteFMul    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point multiplication.
 defm WriteFMulX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point multiplication (XMM).
 defm WriteFMulY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point multiplication (YMM).
@@ -267,6 +279,10 @@ defm WriteFMul64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double
 defm WriteFMul64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double multiplication (XMM).
 defm WriteFMul64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double multiplication (YMM).
 defm WriteFMul64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double multiplication (ZMM).
+defm WriteFDiv16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half division.
+defm WriteFDiv16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half division (XMM).
+defm WriteFDiv16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half division (YMM).
+defm WriteFDiv16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half division (ZMM).
 defm WriteFDiv    : X86SchedWritePair<ReadAfterVecLd>;  // Floating point division.
 defm WriteFDivX   : X86SchedWritePair<ReadAfterVecXLd>; // Floating point division (XMM).
 defm WriteFDivY   : X86SchedWritePair<ReadAfterVecYLd>; // Floating point division (YMM).
@@ -275,6 +291,10 @@ defm WriteFDiv64  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point double
 defm WriteFDiv64X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point double division (XMM).
 defm WriteFDiv64Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double division (YMM).
 defm WriteFDiv64Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point double division (ZMM).
+defm WriteFSqrt16  : X86SchedWritePair<ReadAfterVecLd>;  // Floating point half square root.
+defm WriteFSqrt16X : X86SchedWritePair<ReadAfterVecXLd>; // Floating point half square root (XMM).
+defm WriteFSqrt16Y : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half square root (YMM).
+defm WriteFSqrt16Z : X86SchedWritePair<ReadAfterVecYLd>; // Floating point half square root (ZMM).
 defm WriteFSqrt  : X86SchedWritePair<ReadAfterVecLd>;   // Floating point square root.
 defm WriteFSqrtX : X86SchedWritePair<ReadAfterVecXLd>;  // Floating point square root (XMM).
 defm WriteFSqrtY : X86SchedWritePair<ReadAfterVecYLd>;  // Floating point square root (YMM).
@@ -579,16 +599,22 @@ def WriteVecMaskMove64Y
   : X86SchedWriteMaskMove<WriteVecMaskedLoadY, WriteVecMaskedStore64Y>;
 
 // Vector width wrappers.
+def SchedWriteFAdd16
+ : X86SchedWriteWidths<WriteFAdd16, WriteFAdd16X, WriteFAdd16Y, WriteFAdd16Z>;
 def SchedWriteFAdd
  : X86SchedWriteWidths<WriteFAdd, WriteFAddX, WriteFAddY, WriteFAddZ>;
 def SchedWriteFAdd64
  : X86SchedWriteWidths<WriteFAdd64, WriteFAdd64X, WriteFAdd64Y, WriteFAdd64Z>;
 def SchedWriteFHAdd
  : X86SchedWriteWidths<WriteFHAdd, WriteFHAdd, WriteFHAddY, WriteFHAddZ>;
+def SchedWriteFCmp16
+ : X86SchedWriteWidths<WriteFCmp16, WriteFCmp16X, WriteFCmp16Y, WriteFCmp16Z>;
 def SchedWriteFCmp
  : X86SchedWriteWidths<WriteFCmp, WriteFCmpX, WriteFCmpY, WriteFCmpZ>;
 def SchedWriteFCmp64
  : X86SchedWriteWidths<WriteFCmp64, WriteFCmp64X, WriteFCmp64Y, WriteFCmp64Z>;
+def SchedWriteFMul16
+ : X86SchedWriteWidths<WriteFMul16, WriteFMul16X, WriteFMul16Y, WriteFMul16Z>;
 def SchedWriteFMul
  : X86SchedWriteWidths<WriteFMul, WriteFMulX, WriteFMulY, WriteFMulZ>;
 def SchedWriteFMul64
@@ -599,10 +625,15 @@ def SchedWriteDPPD
  : X86SchedWriteWidths<WriteDPPD, WriteDPPD, WriteDPPD, WriteDPPD>;
 def SchedWriteDPPS
  : X86SchedWriteWidths<WriteDPPS, WriteDPPS, WriteDPPSY, WriteDPPSY>;
+def SchedWriteFDiv16
+ : X86SchedWriteWidths<WriteFDiv16, WriteFDiv16X, WriteFDiv16Y, WriteFDiv16Z>;
 def SchedWriteFDiv
  : X86SchedWriteWidths<WriteFDiv, WriteFDivX, WriteFDivY, WriteFDivZ>;
 def SchedWriteFDiv64
  : X86SchedWriteWidths<WriteFDiv64, WriteFDiv64X, WriteFDiv64Y, WriteFDiv64Z>;
+def SchedWriteFSqrt16
+ : X86SchedWriteWidths<WriteFSqrt16, WriteFSqrt16X,
+                       WriteFSqrt16Y, WriteFSqrt16Z>;
 def SchedWriteFSqrt
  : X86SchedWriteWidths<WriteFSqrt, WriteFSqrtX,
                        WriteFSqrtY, WriteFSqrtZ>;
@@ -706,18 +737,16 @@ def SchedWriteVarBlend
                        WriteVarBlendY, WriteVarBlendZ>;
 
 // Vector size wrappers.
-// FIXME: Currently PH uses the same schedule method as PS.
-// We may refine them later.
 def SchedWriteFAddSizes
- : X86SchedWriteSizes<SchedWriteFAdd, SchedWriteFAdd, SchedWriteFAdd64>;
+ : X86SchedWriteSizes<SchedWriteFAdd16, SchedWriteFAdd, SchedWriteFAdd64>;
 def SchedWriteFCmpSizes
- : X86SchedWriteSizes<SchedWriteFCmp, SchedWriteFCmp, SchedWriteFCmp64>;
+ : X86SchedWriteSizes<SchedWriteFCmp16, SchedWriteFCmp, SchedWriteFCmp64>;
 def SchedWriteFMulSizes
- : X86SchedWriteSizes<SchedWriteFMul, SchedWriteFMul, SchedWriteFMul64>;
+ : X86SchedWriteSizes<SchedWriteFMul16, SchedWriteFMul, SchedWriteFMul64>;
 def SchedWriteFDivSizes
- : X86SchedWriteSizes<SchedWriteFDiv, SchedWriteFDiv, SchedWriteFDiv64>;
+ : X86SchedWriteSizes<SchedWriteFDiv16, SchedWriteFDiv, SchedWriteFDiv64>;
 def SchedWriteFSqrtSizes
- : X86SchedWriteSizes<SchedWriteFSqrt, SchedWriteFSqrt, SchedWriteFSqrt64>;
+ : X86SchedWriteSizes<SchedWriteFSqrt16, SchedWriteFSqrt, SchedWriteFSqrt64>;
 def SchedWriteFLogicSizes
  : X86SchedWriteSizes<SchedWriteFLogic, SchedWriteFLogic, SchedWriteFLogic>;
 def SchedWriteFShuffleSizes

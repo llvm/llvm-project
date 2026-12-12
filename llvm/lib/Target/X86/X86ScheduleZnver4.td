@@ -882,6 +882,10 @@ def Zn4WriteX87Div : SchedWriteRes<[Zn4AGU012, Zn4Load, Zn4FPU0123]> {
 def : InstRW<[Zn4WriteX87Div], (instrs DIV_FI16m, DIV_FI32m,
                                        DIVR_FI16m, DIVR_FI32m)>;
 
+defm : Zn4WriteResXMMPair<WriteFAdd16,  [Zn4FPFAdd01], 3, [1], 1>;  // Floating point half add/sub.
+defm : Zn4WriteResXMMPair<WriteFAdd16X, [Zn4FPFAdd01], 3, [1], 1>; // Floating point half add/sub (XMM).
+defm : Zn4WriteResYMMPair<WriteFAdd16Y, [Zn4FPFAdd01], 3, [1], 1>; // Floating point half add/sub (YMM).
+defm : Zn4WriteResZMMPair<WriteFAdd16Z, [Zn4FPFAdd01], 3, [2], 1>; // Floating point half add/sub (ZMM).
 defm : Zn4WriteResXMMPair<WriteFAddX, [Zn4FPFAdd01], 3, [1], 1>; // Floating point add/sub (XMM).
 defm : Zn4WriteResYMMPair<WriteFAddY, [Zn4FPFAdd01], 3, [1], 1>; // Floating point add/sub (YMM).
 defm : Zn4WriteResZMMPair<WriteFAddZ, [Zn4FPFAdd01], 3, [2], 1>; // Floating point add/sub (ZMM).
@@ -889,6 +893,10 @@ defm : Zn4WriteResXMMPair<WriteFAdd64, [Zn4FPFAdd01], 3, [1], 1>;  // Floating p
 defm : Zn4WriteResXMMPair<WriteFAdd64X, [Zn4FPFAdd01], 3, [1], 1>; // Floating point double add/sub (XMM).
 defm : Zn4WriteResYMMPair<WriteFAdd64Y, [Zn4FPFAdd01], 3, [1], 1>; // Floating point double add/sub (YMM).
 defm : Zn4WriteResZMMPair<WriteFAdd64Z, [Zn4FPFAdd01], 3, [2], 1>; // Floating point double add/sub (ZMM).
+defm : Zn4WriteResXMMPair<WriteFCmp16, [Zn4FPFMul01], 2, [2], 1>;  // Floating point half compare.
+defm : Zn4WriteResXMMPair<WriteFCmp16X, [Zn4FPFMul01], 2, [1], 1>; // Floating point half compare (XMM).
+defm : Zn4WriteResYMMPair<WriteFCmp16Y, [Zn4FPFMul01], 2, [1], 1>; // Floating point half compare (YMM).
+defm : Zn4WriteResZMMPair<WriteFCmp16Z, [Zn4FPFMul01], 2, [2], 1>; // Floating point half compare (ZMM).
 defm : Zn4WriteResXMMPair<WriteFCmp, [Zn4FPFMul01], 2, [2], 1>;  // Floating point compare.
 defm : Zn4WriteResXMMPair<WriteFCmpX, [Zn4FPFMul01], 2, [1], 1>; // Floating point compare (XMM).
 defm : Zn4WriteResYMMPair<WriteFCmpY, [Zn4FPFMul01], 2, [1], 1>; // Floating point compare (YMM).
@@ -899,6 +907,10 @@ defm : Zn4WriteResYMMPair<WriteFCmp64Y, [Zn4FPFMul01], 2, [1], 1>; // Floating p
 defm : Zn4WriteResZMMPair<WriteFCmp64Z, [Zn4FPFMul01], 2, [2], 1>; // Floating point double compare (ZMM).
 defm : Zn4WriteResXMMPair<WriteFCom, [Zn4FPFMul01], 3, [2], 1>; // FIXME: latency not from llvm-exegesis  // Floating point compare to flags (X87).
 defm : Zn4WriteResXMMPair<WriteFComX, [Zn4FPFMul01], 4, [2], 2>;  // FIXME: latency not from llvm-exegesis // Floating point compare to flags (SSE).
+defm : Zn4WriteResXMMPair<WriteFMul16, [Zn4FPFMul01], 3, [1], 1>;  // Floating point half multiply.
+defm : Zn4WriteResXMMPair<WriteFMul16X, [Zn4FPFMul01], 3, [1], 1>; // Floating point half multiply (XMM).
+defm : Zn4WriteResYMMPair<WriteFMul16Y, [Zn4FPFMul01], 3, [1], 1>; // Floating point half multiply (YMM).
+defm : Zn4WriteResZMMPair<WriteFMul16Z, [Zn4FPFMul01], 3, [2], 1>; // Floating point half multiply (ZMM).
 defm : Zn4WriteResXMMPair<WriteFMul, [Zn4FPFMul01], 3, [1], 1>;  // Floating point multiplication.
 defm : Zn4WriteResXMMPair<WriteFMulX, [Zn4FPFMul01], 3, [1], 1>; // Floating point multiplication (XMM).
 defm : Zn4WriteResYMMPair<WriteFMulY, [Zn4FPFMul01], 3, [1], 1>; // Floating point multiplication (YMM).
@@ -907,6 +919,10 @@ defm : Zn4WriteResXMMPair<WriteFMul64, [Zn4FPFMul01], 3, [1], 1>;  // Floating p
 defm : Zn4WriteResXMMPair<WriteFMul64X, [Zn4FPFMul01], 3, [1], 1>; // Floating point double multiplication (XMM).
 defm : Zn4WriteResYMMPair<WriteFMul64Y, [Zn4FPFMul01], 3, [1], 1>; // Floating point double multiplication (YMM).
 defm : Zn4WriteResZMMPair<WriteFMul64Z, [Zn4FPFMul01], 3, [2], 1>; // Floating point double multiplication (ZMM).
+defm : Zn4WriteResXMMPair<WriteFDiv16, [Zn4FPFDiv], 11, [3], 1>;  // Floating point half division.
+defm : Zn4WriteResXMMPair<WriteFDiv16X, [Zn4FPFDiv], 11, [3], 1>; // Floating point half division (XMM).
+defm : Zn4WriteResYMMPair<WriteFDiv16Y, [Zn4FPFDiv], 11, [3], 1>; // Floating point half division (YMM).
+defm : Zn4WriteResZMMPair<WriteFDiv16Z, [Zn4FPFDiv], 11, [6], 1>; // Floating point half division (ZMM).
 defm : Zn4WriteResXMMPair<WriteFDiv, [Zn4FPFDiv], 11, [3], 1>;  // Floating point division.
 defm : Zn4WriteResXMMPair<WriteFDivX, [Zn4FPFDiv], 11, [3], 1>; // Floating point division (XMM).
 defm : Zn4WriteResYMMPair<WriteFDivY, [Zn4FPFDiv], 11, [3], 1>; // Floating point division (YMM).
@@ -915,6 +931,10 @@ defm : Zn4WriteResXMMPair<WriteFDiv64, [Zn4FPFDiv], 13, [5], 1>;  // Floating po
 defm : Zn4WriteResXMMPair<WriteFDiv64X, [Zn4FPFDiv], 13, [5], 1>; // Floating point double division (XMM).
 defm : Zn4WriteResYMMPair<WriteFDiv64Y, [Zn4FPFDiv], 13, [5], 1>; // Floating point double division (YMM).
 defm : Zn4WriteResZMMPair<WriteFDiv64Z, [Zn4FPFDiv], 13, [10], 1>; // Floating point double division (ZMM).
+defm : Zn4WriteResXMMPair<WriteFSqrt16, [Zn4FPFDiv], 15, [5], 1>;   // Floating point half square root.
+defm : Zn4WriteResXMMPair<WriteFSqrt16X, [Zn4FPFDiv], 15, [5], 1>;  // Floating point half square root (XMM).
+defm : Zn4WriteResYMMPair<WriteFSqrt16Y, [Zn4FPFDiv], 15, [5], 1>;  // Floating point half square root (YMM).
+defm : Zn4WriteResZMMPair<WriteFSqrt16Z, [Zn4FPFDiv], 15, [10], 1>;  // Floating point half square root (ZMM).
 defm : Zn4WriteResXMMPair<WriteFSqrt, [Zn4FPFDiv], 15, [5], 1>;   // Floating point square root.
 defm : Zn4WriteResXMMPair<WriteFSqrtX, [Zn4FPFDiv], 15, [5], 1>;  // Floating point square root (XMM).
 defm : Zn4WriteResYMMPair<WriteFSqrtY, [Zn4FPFDiv], 15, [5], 1>;  // Floating point square root (YMM).
