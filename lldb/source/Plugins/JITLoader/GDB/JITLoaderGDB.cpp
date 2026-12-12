@@ -18,6 +18,7 @@
 #include "lldb/Symbol/Symbol.h"
 #include "lldb/Symbol/SymbolContext.h"
 #include "lldb/Symbol/SymbolVendor.h"
+#include "lldb/Symbol/Symtab.h"
 #include "lldb/Target/Process.h"
 #include "lldb/Target/SectionLoadList.h"
 #include "lldb/Target/Target.h"
@@ -340,7 +341,8 @@ bool JITLoaderGDB::ReadJITDescriptorImpl(bool all_entries) {
         module_sp->GetObjectFile()->SetType(ObjectFile::eTypeJIT);
 
         // load the symbol table right away
-        module_sp->GetObjectFile()->GetSymtab();
+        if (Symtab *symtab = module_sp->GetObjectFile()->GetSymtab())
+          symtab->LoadSymbolsIfDeferred();
 
         m_jit_objects.insert(std::make_pair(symbolfile_addr, module_sp));
         if (auto image_object_file =

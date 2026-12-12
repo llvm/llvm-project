@@ -27,6 +27,7 @@
 #include "lldb/Symbol/CompileUnit.h"
 #include "lldb/Symbol/Symbol.h"
 #include "lldb/Symbol/Symtab.h"
+#include "lldb/Target/Statistics.h"
 #include "lldb/Utility/DataEncoder.h"
 #include "lldb/Utility/DataExtractor.h"
 #include "lldb/Utility/Endian.h"
@@ -115,7 +116,7 @@ static void CheckParsedHasSourceFilesAndDebugMap(ObjectFile *objfile,
   EXPECT_EQ(symtab.HasSourceFiles(), has_source_files);
   EXPECT_EQ(symtab.HasDebugMap(), has_debug_map);
 
-  // ObjectFile::GetSymtab() calls Finalize() after ParseSymtab(), which must
+  // Symtab::LoadSymbols() calls Finalize() after ParseSymtab(), which must
   // keep the values the object file plug-in set.
   symtab.Finalize();
   EXPECT_TRUE(symtab.HasSourceFilesIsKnown());
@@ -1518,6 +1519,26 @@ TEST_F(SymtabTest, TestSeparateDebugFileHasItsOwnCacheKeys) {
   ASSERT_NE(symtab, nullptr);
   EXPECT_TRUE(symtab->GetState() & eSymtabStateLoadedFromCache);
   EXPECT_NE(find_internal_function(*symtab), nullptr);
+}
+
+// Symtab::LoadSymbols() times the parse. An object file plug-in that timed its
+// ParseSymtab() too would count it twice, more than loading the symbols took.
+TEST_F(SymtabTest, TestSymtabParseTimeIsCountedOnce) {
+  llvm::Expected<TestFile> file =
+      TestFile::fromYaml(MakeSharedLibraryYaml(/*num_functions=*/20000));
+  ASSERT_THAT_EXPECTED(file, llvm::Succeeded());
+  auto module_sp = std::make_shared<Module>(file->moduleSpec());
+  ObjectFile *objfile = module_sp->GetObjectFile();
+  ASSERT_NE(objfile, nullptr);
+  // The parse time is measured with StatsClock, which isn't always the same
+  // clock as steady_clock.
+  const auto start = StatsClock::now();
+  Symtab *symtab = objfile->GetSymtab();
+  const std::chrono::duration<double> elapsed = StatsClock::now() - start;
+  ASSERT_NE(symtab, nullptr);
+  ASSERT_GE(symtab->GetNumSymbols(), 20000u);
+  EXPECT_GT(module_sp->GetSymtabParseTime().get().count(), 0.0);
+  EXPECT_LE(module_sp->GetSymtabParseTime().get().count(), elapsed.count());
 }
 
 TEST_F(SymtabTest, TestDecodeCStringMaps) {
