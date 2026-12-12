@@ -12,7 +12,9 @@
 
 #include "mlir/Dialect/OpenMP/OpenMPDialect.h"
 #include "mlir/Conversion/ConvertToLLVM/ToLLVMInterface.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Dialect/LLVMIR/LLVMArithOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMModuleOps.h"
 #include "mlir/Dialect/LLVMIR/LLVMTypes.h"
 #include "mlir/Dialect/OpenMP/OpenMPClauseOperands.h"
@@ -3159,6 +3161,17 @@ LogicalResult TargetOp::verifyRegions() {
         return emitOpError() << "host_eval argument only legal as loop bounds "
                                 "and steps in 'omp.loop_nest' when trip count "
                                 "must be evaluated in the host";
+      }
+
+      // Lastprivate's final-iteration check uses the loop-entry upper bound
+      // and step in arithmetic inside the associated loop nest.
+      if (hostEvalTripCount) {
+        auto loopNestOp = user->getParentOfType<LoopNestOp>();
+        if (loopNestOp && user->getParentRegion() == &loopNestOp.getRegion() &&
+            (llvm::is_contained(loopNestOp.getLoopUpperBounds(), hostEvalArg) ||
+             llvm::is_contained(loopNestOp.getLoopSteps(), hostEvalArg)) &&
+            isa<arith::AddIOp, arith::CmpIOp, LLVM::AddOp, LLVM::ICmpOp>(user))
+          continue;
       }
 
       return emitOpError() << "host_eval argument illegal use in '"
