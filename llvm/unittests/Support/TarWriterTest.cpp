@@ -9,6 +9,7 @@
 #include "llvm/Support/TarWriter.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/MemoryBuffer.h"
+#include "llvm/Support/raw_ostream.h"
 #include "llvm/Testing/Support/SupportHelpers.h"
 #include "gtest/gtest.h"
 #include <vector>
@@ -120,6 +121,15 @@ TEST_F(TarWriterTest, Pax) {
 
   StringRef Pax = StringRef((char *)(Buf.data() + 512), 512);
   EXPECT_TRUE(Pax.starts_with("211 path=/" + std::string(200, 'x')));
+
+  // The PAX header's own Size field holds the length of its records (211).
+  EXPECT_EQ("00000000323", StringRef(Hdr->Size));
+  // Only the path needs PAX, so there is no size record.
+  EXPECT_EQ(StringRef::npos, Pax.find("size="));
+  // The file's size stays in the ustar header that follows.
+  ASSERT_GE(Buf.size(), 1536u);
+  auto *FileHdr = reinterpret_cast<const UstarHeader *>(Buf.data() + 1024);
+  EXPECT_EQ("00000000010", StringRef(FileHdr->Size));
 }
 
 TEST_F(TarWriterTest, SingleFile) {
@@ -170,5 +180,53 @@ TEST_F(TarWriterTest, Duplicate) {
   std::error_code EC = sys::fs::file_size(TarWriterTest.path(), TarSize);
   EXPECT_FALSE((bool)EC);
   EXPECT_EQ(TarSize, 2048ULL);
+}
+
+// Returns the headers that TarWriter writes before the data of a file. This
+// allows testing sizes that are too large to write in a unit test.
+static std::string writeFileHeaders(StringRef Path, uint64_t Size) {
+  std::string Buf;
+  raw_string_ostream OS(Buf);
+  tar::writeFileHeaders(OS, Path, Size);
+  return Buf;
+}
+
+TEST_F(TarWriterTest, LargestUstarSize) {
+  // 8 GiB - 1 is the largest size that fits in the ustar Size field.
+  std::string Buf = writeFileHeaders("base/file", 077777777777);
+  ASSERT_EQ(Buf.size(), 512u);
+  auto *Hdr = reinterpret_cast<const UstarHeader *>(Buf.data());
+  EXPECT_EQ("base/file", StringRef(Hdr->Name));
+  EXPECT_EQ("77777777777", StringRef(Hdr->Size));
+}
+
+TEST_F(TarWriterTest, PaxSize) {
+  // 8 GiB does not fit in the ustar Size field, so it goes in a PAX header.
+  std::string Buf = writeFileHeaders("base/file", 8ULL << 30);
+  ASSERT_EQ(Buf.size(), 1536u);
+
+  auto *PaxHdr = reinterpret_cast<const UstarHeader *>(Buf.data());
+  EXPECT_EQ('x', PaxHdr->TypeFlag);
+  StringRef Pax(Buf.data() + 512, 512);
+  EXPECT_TRUE(Pax.starts_with("19 size=8589934592\n"));
+  EXPECT_EQ(StringRef::npos, Pax.find("path="));
+
+  // The path still fits in the ustar header, and its Size field is zero.
+  auto *Hdr = reinterpret_cast<const UstarHeader *>(Buf.data() + 1024);
+  EXPECT_EQ("base/file", StringRef(Hdr->Name));
+  EXPECT_EQ("00000000000", StringRef(Hdr->Size));
+}
+
+TEST_F(TarWriterTest, PaxPathAndSize) {
+  std::string Path = "/" + std::string(200, 'x');
+  std::string Buf = writeFileHeaders(Path, 8ULL << 30);
+  ASSERT_EQ(Buf.size(), 1536u);
+
+  StringRef Pax(Buf.data() + 512, 512);
+  EXPECT_TRUE(Pax.starts_with("211 path=" + Path + "\n19 size=8589934592\n"));
+
+  auto *Hdr = reinterpret_cast<const UstarHeader *>(Buf.data() + 1024);
+  EXPECT_EQ("", StringRef(Hdr->Name));
+  EXPECT_EQ("00000000000", StringRef(Hdr->Size));
 }
 } // namespace
