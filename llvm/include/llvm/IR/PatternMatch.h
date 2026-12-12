@@ -307,26 +307,6 @@ inline ap_match<APFloat> m_APFloatForbidPoison(const APFloat *&Res) {
   return ap_match<APFloat>(Res, /* AllowPoison */ false);
 }
 
-template <int64_t Val> struct constantint_match {
-  template <typename ITy> bool match(ITy *V) const {
-    if (const auto *CI = dyn_cast<ConstantInt>(V)) {
-      const APInt &CIV = CI->getValue();
-      if (Val >= 0)
-        return CIV == static_cast<uint64_t>(Val);
-      // If Val is negative, and CI is shorter than it, truncate to the right
-      // number of bits.  If it is larger, then we have to sign extend.  Just
-      // compare their negated values.
-      return -CIV == -Val;
-    }
-    return false;
-  }
-};
-
-/// Match a ConstantInt with a specific value.
-template <int64_t Val> inline constantint_match<Val> m_ConstantInt() {
-  return constantint_match<Val>();
-}
-
 /// This helper class is used to match constant scalars, vector splats,
 /// and fixed width vectors that satisfy a specified predicate.
 /// For fixed width vector constants, poison elements are ignored if AllowPoison
@@ -1981,15 +1961,6 @@ template <typename Cond, typename LHS, typename RHS>
 inline ThreeOps_match<Cond, LHS, RHS, Instruction::Select>
 m_Select(const Cond &C, const LHS &L, const RHS &R) {
   return ThreeOps_match<Cond, LHS, RHS, Instruction::Select>(C, L, R);
-}
-
-/// This matches a select of two constants, e.g.:
-/// m_SelectCst<-1, 0>(m_Value(V))
-template <int64_t L, int64_t R, typename Cond>
-inline ThreeOps_match<Cond, constantint_match<L>, constantint_match<R>,
-                      Instruction::Select>
-m_SelectCst(const Cond &C) {
-  return m_Select(C, m_ConstantInt<L>(), m_ConstantInt<R>());
 }
 
 /// Match Select(C, LHS, RHS) or Select(C, RHS, LHS)
