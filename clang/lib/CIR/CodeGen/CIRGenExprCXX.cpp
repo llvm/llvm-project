@@ -1171,6 +1171,10 @@ void CIRGenFunction::emitNewArrayInitializer(
     // Enter a partial-destruction Cleanup if necessary.
     CharUnits elementSize = getContext().getTypeSizeInChars(elementType);
     if (dtorKind) {
+      // Explicit initializers step by row, but the constructor loop and the
+      // cleanup both step by base element. Keep both cleanup bounds as T *.
+      beginPtr =
+          beginPtr.withElementType(builder, convertTypeForMem(elementType));
       mlir::Location loc = cgm.getLoc(init->getSourceRange());
       endOfInit = createTempAlloca(beginPtr.getType(), getPointerAlign(), loc,
                                    "arrayinit.endOfInit");
@@ -1188,8 +1192,12 @@ void CIRGenFunction::emitNewArrayInitializer(
       // Tell the cleanup that it needs to destroy up to this
       // element.  TODO: some of these stores can be trivially
       // observed to be unnecessary.
-      if (endOfInit.isValid())
-        builder.createStore(loc, curPtr.getPointer(), endOfInit);
+      if (endOfInit.isValid()) {
+        mlir::Value end = beginPtr.getPointer();
+        if (i)
+          end = builder.createBitcast(curPtr.getPointer(), beginPtr.getType());
+        builder.createStore(loc, end, endOfInit);
+      }
 
       // FIXME: If the last initializer is an incomplete initializer list for
       // an array, and we have an array filler, we can fold together the two

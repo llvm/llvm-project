@@ -114,6 +114,32 @@ void cleanup_const_exact() { new Throws[3]{1, 2, 3}; }
 // OGCG:   call void @_ZdaPv(ptr allocptr noundef %[[ALLOC]])
 // OGCG:   resume { ptr, i32 }
 
+// Each explicit row has its own cleanup. The outer cleanup covers completed
+// rows, then advances one object at a time during default construction.
+void cleanup_rows() { new Throws[3][2]{{1, 2}, {3, 4}}; }
+
+// CIR-LABEL: cir.func{{.*}} @_Z12cleanup_rowsv(
+// CIR: %[[LIMIT:.*]] = cir.alloca "arrayinit.endOfInit" {{.*}} : !cir.ptr<!cir.ptr<!rec_Throws>>
+// CIR: %[[ROWS:.*]] = cir.cast bitcast %{{.*}} : !cir.ptr<!void> -> !cir.ptr<!cir.array<!rec_Throws x 2>>
+// CIR: %[[BASE:.*]] = cir.cast bitcast %[[ROWS]] : {{.*}} -> !cir.ptr<!rec_Throws>
+// CIR: cir.store align(8) %[[BASE]], %[[LIMIT]]
+// CIR: %[[ROW1:.*]] = cir.ptr_stride inbounds %[[ROWS]],
+// CIR: %[[FIRST1:.*]] = cir.cast bitcast %[[ROW1]] : {{.*}} -> !cir.ptr<!rec_Throws>
+// CIR: cir.store align(8) %[[FIRST1]], %[[LIMIT]]
+// CIR: %[[ROW2:.*]] = cir.ptr_stride inbounds %[[ROW1]],
+// CIR: %[[TAIL:.*]] = cir.cast bitcast %[[ROW2]] : {{.*}} -> !cir.ptr<!rec_Throws>
+// CIR: cir.store align(8) %[[TAIL]], %[[LIMIT]]
+// CIR: cir.do {
+// CIR:   cir.store align(8) %[[CUR:.*]], %[[LIMIT]]
+// CIR:   cir.call @_ZN6ThrowsC1Ev(%[[CUR]])
+// CIR: } cleanup eh {
+// CIR:   %[[END:.*]] = cir.load align(8) %[[LIMIT]]
+// CIR:   cir.cmp ne %[[END]], %[[BASE]] : !cir.ptr<!rec_Throws>
+// CIR:   %[[STEP:.*]] = cir.const #cir.int<-1>
+// CIR:   %[[PREV:.*]] = cir.ptr_stride inbounds %{{.*}}, %[[STEP]] : (!cir.ptr<!rec_Throws>, !s64i)
+// CIR:   cir.call @_ZN6ThrowsD1Ev(%[[PREV]])
+// CIR:   cir.cmp ne %{{.*}}, %[[BASE]]
+
 // Constant-bound array new where the bound (5) is larger than the number of
 // initialisers (3). The first three elements are initialised from the
 // init-list and the remaining two are default-constructed in a fixed-trip
