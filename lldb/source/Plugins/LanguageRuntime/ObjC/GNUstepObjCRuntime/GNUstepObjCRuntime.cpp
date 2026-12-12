@@ -172,8 +172,8 @@ bool GNUstepObjCRuntime::GetDynamicTypeAndAddress(
   // Upgrade the bare class name to a real type when the inferior's debug
   // info defines the class. LookupInCompleteClassCache keys on an
   // eSymbolTypeObjCClass symbol named exactly after the class, which the
-  // Apple ABI emits but the gnustep-2.x ABI does not (its class symbol is
-  // "._OBJC_CLASS_<name>"), so on a cache miss query the debug info directly.
+  // Apple ABI emits but gnustep-2.x does not ("._OBJC_CLASS_<name>", or
+  // "$_OBJC_CLASS_<name>" on Windows), so on a miss query the debug info.
   TypeSP type_sp(objc_class_sp->GetType());
   if (!type_sp) {
     type_sp = LookupInCompleteClassCache(class_name);
