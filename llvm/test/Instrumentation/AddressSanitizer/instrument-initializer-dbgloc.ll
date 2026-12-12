@@ -1,5 +1,7 @@
 ; RUN: opt < %s -passes=asan -S | FileCheck %s
 
+target triple = "x86_64-unknown-linux-gnu"
+
 @glob = internal global i32 0, align 4, sanitize_address_dyninit
 
 define internal void @__late_ctor() sanitize_address section ".text.startup" !dbg !5 {
