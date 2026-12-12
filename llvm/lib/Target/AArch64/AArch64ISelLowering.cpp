@@ -1804,6 +1804,11 @@ AArch64TargetLowering::AArch64TargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::VECREDUCE_FMIN, VT, Custom);
       setOperationAction(ISD::VECREDUCE_FMAXIMUM, VT, Custom);
       setOperationAction(ISD::VECREDUCE_FMINIMUM, VT, Custom);
+      if (Subtarget->hasFPv2() &&
+          (Subtarget->hasSVE2p3() || (Subtarget->hasSME2p3()))) {
+        setOperationAction(ISD::VECREDUCE_FMINIMUMNUM, VT, Custom);
+        setOperationAction(ISD::VECREDUCE_FMAXIMUMNUM, VT, Custom);
+      }
       setOperationAction(ISD::VECREDUCE_FMUL, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_LEFT, VT, Custom);
       setOperationAction(ISD::VECTOR_SPLICE_RIGHT, VT, Custom);
@@ -9090,6 +9095,8 @@ SDValue AArch64TargetLowering::LowerOperation(SDValue Op,
   case ISD::VECREDUCE_FMIN:
   case ISD::VECREDUCE_FMAXIMUM:
   case ISD::VECREDUCE_FMINIMUM:
+  case ISD::VECREDUCE_FMAXIMUMNUM:
+  case ISD::VECREDUCE_FMINIMUMNUM:
     return LowerVECREDUCE(Op, DAG);
   case ISD::VECREDUCE_MUL:
   case ISD::VECREDUCE_FMUL:
@@ -26291,6 +26298,18 @@ static SDValue performIntrinsicCombine(SDNode *N,
     return combineSVEReductionFP(N, AArch64ISD::FMINNMV_PRED, DAG);
   case Intrinsic::aarch64_sve_fminv:
     return combineSVEReductionFP(N, AArch64ISD::FMINV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmaxmgv:
+    return combineSVEReductionFP(N, AArch64ISD::FMAXMGV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fminmgv:
+    return combineSVEReductionFP(N, AArch64ISD::FMINMGV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmaxinmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMAXINMV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmininmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMININMV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fmaxmginmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMAXMGINMV_PRED, DAG);
+  case Intrinsic::aarch64_sve_fminmginmv:
+    return combineSVEReductionFP(N, AArch64ISD::FMINMGINMV_PRED, DAG);
   case Intrinsic::aarch64_sve_sel:
     return DAG.getNode(ISD::VSELECT, SDLoc(N), N->getValueType(0),
                        N->getOperand(1), N->getOperand(2), N->getOperand(3));
@@ -35870,6 +35889,10 @@ static unsigned getPredicatedReductionOpcode(unsigned Op) {
     return AArch64ISD::FMAXV_PRED;
   case ISD::VECREDUCE_FMINIMUM:
     return AArch64ISD::FMINV_PRED;
+  case ISD::VECREDUCE_FMAXIMUMNUM:
+    return AArch64ISD::FMAXINMV_PRED;
+  case ISD::VECREDUCE_FMINIMUMNUM:
+    return AArch64ISD::FMININMV_PRED;
   default:
     llvm_unreachable("unexpected opcode");
   }
