@@ -14,6 +14,7 @@
 #ifndef BOLT_CORE_MCPLUSBUILDER_H
 #define BOLT_CORE_MCPLUSBUILDER_H
 
+#include "bolt/Core/MCInstUtils.h"
 #include "bolt/Core/MCPlus.h"
 #include "bolt/Core/Relocation.h"
 #include "llvm/ADT/ArrayRef.h"
@@ -762,6 +763,24 @@ public:
                                                      bool MayOverwrite) const {
     llvm_unreachable("not implemented");
     return std::nullopt;
+  }
+
+  /// Tests if BranchInst corresponds to an instruction sequence which is known
+  /// to be a safe dispatch via jump table.
+  ///
+  /// The assumed threat model is an attacker with arbitrary read/write gadgets.
+  /// A jump table sequence is considered safe under this threat model if,
+  /// given an attacker with such capabilities, this sequence will only ever
+  /// dispatch control to one of the valid jump targets.
+  ///
+  /// Depending on the tolerable false-positive rate, the complexity of the
+  /// analysis done by the particular target may vary. For example, a simple
+  /// conservative approach could be to only match the well-known safe
+  /// instruction sequences emitted by the particular compiler backends.
+  virtual bool
+  isSafeJumpTableBranchForPtrAuth(MCInstReference BranchInst) const {
+    llvm_unreachable("not implemented");
+    return false;
   }
 
   virtual bool isTerminator(const MCInst &Inst) const;
