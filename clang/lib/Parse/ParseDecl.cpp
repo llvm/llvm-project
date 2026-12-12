@@ -78,7 +78,26 @@ TypeResult Parser::ParseTypeName(SourceRange *Range, DeclaratorContext Context,
   if (DeclaratorInfo.isInvalidType())
     return true;
 
-  return Actions.ActOnTypeName(DeclaratorInfo);
+  TypeResult Result = Actions.ActOnTypeName(DeclaratorInfo);
+
+  // GNU attrs stay until after ActOnTypeName so type attrs still apply. Take
+  // the pools since attrs can move between lists without changing pool owner.
+  if (Attrs && !Result.isInvalid()) {
+    Attrs->getPool().takeAllFrom(DS.getAttributePool());
+    Attrs->getPool().takeAllFrom(DeclaratorInfo.getAttributePool());
+    ParsedAttributesView TypeIdAttrs;
+    auto AppendGNUAttrs = [&](const ParsedAttributesView &From) {
+      for (ParsedAttr &AL : From)
+        if (AL.isGNUAttribute() &&
+            !llvm::is_contained(llvm::make_pointer_range(*Attrs), &AL))
+          TypeIdAttrs.addAtEnd(&AL);
+    };
+    AppendGNUAttrs(DS.getAttributes());
+    for (const DeclaratorChunk &Chunk : DeclaratorInfo.type_objects())
+      AppendGNUAttrs(Chunk.getAttrs());
+    Attrs->prepend(TypeIdAttrs.begin(), TypeIdAttrs.end());
+  }
+  return Result;
 }
 
 /// Normalizes an attribute name by dropping prefixed and suffixed __.
