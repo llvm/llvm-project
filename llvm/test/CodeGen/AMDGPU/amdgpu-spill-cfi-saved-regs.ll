@@ -2776,6 +2776,7 @@ define void @need_to_spill_pc_to_mem() #3 {
 ; WAVE32-NEXT:    s_add_u32 s16, s16, caller_needs_to_spill_pc_to_memory@rel32@lo+4
 ; WAVE32-NEXT:    s_addc_u32 s17, s17, caller_needs_to_spill_pc_to_memory@rel32@hi+12
 ; WAVE32-NEXT:    s_swappc_b64 s[30:31], s[16:17]
+; WAVE32-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; WAVE32-NEXT:    s_mov_b32 s4, exec_lo
 ; WAVE32-NEXT:    s_mov_b32 exec_lo, 3
 ; WAVE32-NEXT:    buffer_store_dword v0, off, s[0:3], s33 offset:456
@@ -2785,7 +2786,6 @@ define void @need_to_spill_pc_to_mem() #3 {
 ; WAVE32-NEXT:    v_readlane_b32 s31, v0, 1
 ; WAVE32-NEXT:    buffer_load_dword v0, off, s[0:3], s33 offset:456
 ; WAVE32-NEXT:    s_waitcnt vmcnt(0)
-; WAVE32-NEXT:    s_waitcnt_depctr depctr_vm_vsrc(0)
 ; WAVE32-NEXT:    s_mov_b32 exec_lo, s4
 ; WAVE32-NEXT:    s_clause 0x3e ; 252-byte Folded Reload
 ; WAVE32-NEXT:    buffer_load_dword v255, off, s[0:3], s33

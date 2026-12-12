@@ -1,0 +1,39 @@
+# RUN: llc -mtriple=amdgpu11.00-amd-amdhsa -run-pass=si-insert-waitcnts -verify-machineinstrs %s -o - | FileCheck --check-prefixes=GCN,GFX11 %s
+# RUN: llc -mtriple=amdgpu12.50-amd-amdhsa -run-pass=si-insert-waitcnts -verify-machineinstrs %s -o - | FileCheck --check-prefixes=GCN,GFX12 %s
+
+# Both messages can have been sent while the first reply is still pending.
+# GCN-LABEL: name: reply_and_interrupt
+# GCN: S_SENDMSG 1
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_KMCNT 0
+# GCN-NEXT: $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+---
+name: reply_and_interrupt
+body: |
+  bb.0:
+    $m0 = S_MOV_B32 42
+    $sgpr0_sgpr1 = S_SENDMSG_RTN_B64 131
+    S_SENDMSG 1, implicit $exec, implicit $m0
+    $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+    S_ENDPGM 0
+...
+
+# Two returning messages deliver data in order, even for different widths.
+# GCN-LABEL: name: two_replies
+# GCN: S_SENDMSG_RTN_B32 128
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_1
+# GFX12-NEXT: S_WAIT_KMCNT 1
+# GCN-NEXT: $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+# GFX11-NEXT: S_WAITCNT .Lgkmcnt_0
+# GFX12-NEXT: S_WAIT_KMCNT 0
+# GCN-NEXT: $sgpr6 = S_MOV_B32 $sgpr2
+---
+name: two_replies
+body: |
+  bb.0:
+    $sgpr0_sgpr1 = S_SENDMSG_RTN_B64 131
+    $sgpr2 = S_SENDMSG_RTN_B32 128
+    $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+    $sgpr6 = S_MOV_B32 $sgpr2
+    S_ENDPGM 0
+...

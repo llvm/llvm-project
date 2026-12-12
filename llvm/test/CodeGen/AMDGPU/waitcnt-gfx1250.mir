@@ -93,3 +93,27 @@ body: |
     FLAT_STORE_DWORD undef $vgpr4_vgpr5, $vgpr768, 0, 0, implicit $exec, implicit $flat_scr
     S_ENDPGM 0
 ...
+
+---
+name: mixed_reply_partial_wait
+body: |
+  bb.0:
+    ; GCN-LABEL: name: mixed_reply_partial_wait
+    ; GCN: S_WAIT_LOADCNT_DSCNT .Loadcnt_0_Dscnt_0
+    ; GCN-NEXT: S_WAIT_KMCNT 0
+    ; GCN-NEXT: $m0 = S_MOV_B32 42
+    ; GCN-NEXT: $sgpr0_sgpr1 = S_SENDMSG_RTN_B64 131
+    ; GCN-NEXT: S_SENDMSG 1, implicit $exec, implicit $m0
+    ; GCN-NEXT: S_WAIT_KMCNT 1
+    ; GCN-NEXT: S_NOP 0
+    ; GCN-NEXT: S_WAIT_KMCNT 0
+    ; GCN-NEXT: $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+    ; GCN-NEXT: S_ENDPGM 0
+    $m0 = S_MOV_B32 42
+    $sgpr0_sgpr1 = S_SENDMSG_RTN_B64 131
+    S_SENDMSG 1, implicit $exec, implicit $m0
+    S_WAIT_KMCNT 1
+    S_NOP 0
+    $sgpr4_sgpr5 = S_MOV_B64 $sgpr0_sgpr1
+    S_ENDPGM 0
+...

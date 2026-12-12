@@ -1,0 +1,78 @@
+# RUN: llc -mtriple=amdgpu9.0a-amd-amdhsa -verify-machineinstrs -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck --check-prefixes=GFX9,COMMON %s
+# RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -verify-machineinstrs -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck --check-prefixes=GFX12,COMMON %s
+
+# The load result is only live on the short edge.
+# COMMON-LABEL: name: overlap
+# COMMON: $sgpr1 = S_LOAD_DWORD_IMM
+# GFX9: S_WAITCNT .Lgkmcnt_0
+# GFX12: S_WAIT_KMCNT 0
+# COMMON-NEXT: $sgpr0_sgpr1 = S_GETPC_B64
+
+---
+name: overlap
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $sgpr2_sgpr3, $sgpr4
+    $sgpr1 = S_LOAD_DWORD_IMM $sgpr2_sgpr3, 0, 0
+
+  bb.3:
+    liveins: $sgpr1, $sgpr4
+    S_CMP_EQ_U32 $sgpr4, 0, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+
+  bb.1:
+    liveins: $sgpr1
+    $sgpr0 = S_MOV_B32 $sgpr1
+    $sgpr2 = S_MOV_B32 1000
+    $sgpr3 = S_MOV_B32 1001
+    $sgpr4 = S_MOV_B32 1002
+    $sgpr5 = S_MOV_B32 1003
+    $sgpr6 = S_MOV_B32 1004
+    $sgpr7 = S_MOV_B32 1005
+    $sgpr8 = S_MOV_B32 1006
+    $sgpr9 = S_MOV_B32 1007
+
+  bb.2:
+    S_ENDPGM 0
+...
+
+# COMMON-LABEL: name: disjoint
+# COMMON: $sgpr0_sgpr1 = S_LOAD_DWORDX2_IMM
+# GFX9: S_WAITCNT .Lgkmcnt_0
+# GFX12: S_WAIT_KMCNT 0
+# COMMON-NEXT: $sgpr15 = S_LOAD_DWORD_IMM
+# COMMON-NOT: S_WAITCNT .Lgkmcnt_0
+# COMMON-NOT: S_WAIT_KMCNT
+# COMMON: $sgpr0_sgpr1 = S_GETPC_B64
+
+---
+name: disjoint
+tracksRegLiveness: true
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    liveins: $sgpr2_sgpr3, $sgpr4
+    $sgpr0_sgpr1 = S_LOAD_DWORDX2_IMM $sgpr2_sgpr3, 0, 0
+    $sgpr15 = S_LOAD_DWORD_IMM $sgpr0_sgpr1, 0, 0
+    S_CMP_EQ_U32 $sgpr4, 0, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+
+  bb.1:
+    liveins: $sgpr15
+    $sgpr0 = S_MOV_B32 $sgpr15
+    $sgpr2 = S_MOV_B32 1000
+    $sgpr3 = S_MOV_B32 1001
+    $sgpr4 = S_MOV_B32 1002
+    $sgpr5 = S_MOV_B32 1003
+    $sgpr6 = S_MOV_B32 1004
+    $sgpr7 = S_MOV_B32 1005
+    $sgpr8 = S_MOV_B32 1006
+    $sgpr9 = S_MOV_B32 1007
+
+  bb.2:
+    S_ENDPGM 0
+...

@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "GCNHazardRecognizer.h"
+#include "AMDGPUHWEvents.h"
 #include "AMDGPUTargetMachine.h"
 #include "AMDGPUWaitcntUtils.h"
 #include "GCNSubtarget.h"
@@ -19,6 +20,7 @@
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachineInstrBuilder.h"
+#include "llvm/CodeGen/MachineInstrBundle.h"
 #include "llvm/CodeGen/ScheduleDAG.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
@@ -2011,48 +2013,121 @@ bool GCNHazardRecognizer::fixVcmpxPermlaneHazards(MachineInstr *MI) {
   return true;
 }
 
+static bool isStoreCountWaitZero(const MachineInstr &I) {
+  return I.getOpcode() == AMDGPU::S_WAITCNT_VSCNT &&
+         I.getOperand(0).getReg() == AMDGPU::SGPR_NULL &&
+         !I.getOperand(1).getImm();
+}
+
 bool GCNHazardRecognizer::fixVMEMtoScalarWriteHazards(MachineInstr *MI) {
   if (!ST.hasVMEMtoScalarWriteHazard())
     return false;
   assert(!ST.hasExtendedWaitCounts());
 
-  if (!SIInstrInfo::isSALU(*MI) && !SIInstrInfo::isSMRD(*MI))
+  if (!MI->isCall() && !SIInstrInfo::isSALU(*MI) && !SIInstrInfo::isSMRD(*MI))
     return false;
 
-  if (MI->getNumDefs() == 0)
+  if (!MI->isCall() && MI->getNumDefs() == 0)
     return false;
 
   const SIRegisterInfo *TRI = ST.getRegisterInfo();
 
-  auto IsHazardFn = [TRI, MI](const MachineInstr &I) {
-    if (!SIInstrInfo::isVMEM(I) && !SIInstrInfo::isDS(I))
-      return false;
-
-    for (const MachineOperand &Def : MI->defs()) {
-      const MachineOperand *Op =
-          I.findRegisterUseOperand(Def.getReg(), TRI, false);
-      if (!Op)
-        continue;
-      return true;
+  // A store can outlive even S_WAITCNT 0 on VSCNT targets. Keep
+  // separate completion information on each incoming edge.
+  enum { Load = 1, Store = 2, DS = 4, All = Load | Store | DS };
+  struct State {
+    unsigned Pending = All;
+    static unsigned getHashValue(const State &S) { return S.Pending; }
+    static bool isEqual(const State &A, const State &B) {
+      return A.Pending == B.Pending;
     }
-    return false;
   };
 
-  auto IsExpiredFn = [](const MachineInstr &MI, int) {
-    return SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true) ||
-           (MI.getOpcode() == AMDGPU::S_WAITCNT &&
-            !MI.getOperand(0).getImm()) ||
-           (MI.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
-            AMDGPU::DepCtr::decodeFieldVmVsrc(
-                static_cast<unsigned>(MI.getOperand(0).getImm())) == 0);
+  // Bound the work across all paths through unrolled store streams.
+  unsigned Budget = 1024;
+  auto IsHazard = [&](State &S, const MachineInstr &I) {
+    if (!S.Pending || SIInstrInfo::isVALU(I, /*AllowLDSDMA=*/false) ||
+        (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+         AMDGPU::DepCtr::decodeFieldVmVsrc(I.getOperand(0).getImm()) == 0))
+      return HazardExpired;
+
+    if (!Budget)
+      return HazardFound;
+    --Budget;
+
+    // A callee can return with a store still reading EXEC or a scalar
+    // address, even if the call has no scalar arguments.
+    if (I.isCall() && (S.Pending & Store) &&
+        (MI->modifiesRegister(AMDGPU::EXEC, TRI) ||
+         llvm::any_of(MI->defs(), [TRI](const MachineOperand &Def) {
+           return Def.getReg() && TRI->isSGPRPhysReg(Def.getReg());
+         })))
+      return HazardFound;
+
+    if (!SIInstrInfo::isVMEM(I) && !SIInstrInfo::isDS(I))
+      return NoHazardFound;
+
+    if (S.Pending != All || MI->isCall()) {
+      using AMDGPU::HWEvents;
+      auto Events = AMDGPU::getEventsFor(I, ST, /*IsExpertMode=*/false,
+                                         /*TgSplit=*/false);
+      unsigned Counters = 0;
+      if (Events &
+          (HWEvents::VMEM_WRITE_ACCESS | HWEvents::SCRATCH_WRITE_ACCESS))
+        Counters |= Store;
+      if (Events &
+          (HWEvents::VMEM_READ_ACCESS | HWEvents::VMEM_SAMPLER_READ_ACCESS |
+           HWEvents::VMEM_BVH_READ_ACCESS | HWEvents::VMEM_INV_ACCESS))
+        Counters |= Load;
+      if (Events & (HWEvents::LDS_ACCESS | HWEvents::GDS_ACCESS))
+        Counters |= DS;
+      // A callee can overwrite a store's scalar inputs before
+      // VSCNT drains. Returning atomics use the load counter.
+      if (MI->isCall() && (S.Pending & Counters & Store))
+        return HazardFound;
+      if (Counters && !(S.Pending & Counters))
+        return NoHazardFound;
+    }
+
+    for (const MachineOperand &Def : MI->defs())
+      if (I.readsRegister(Def.getReg(), TRI))
+        return HazardFound;
+
+    // SAVEEXEC also writes EXEC. Check opcode defs without including
+    // variadic operands such as the return values of a call.
+    for (MCPhysReg Reg : MI->getDesc().implicit_defs())
+      if (I.readsRegister(Reg, TRI))
+        return HazardFound;
+    return NoHazardFound;
   };
 
-  if (::getWaitStatesSince(IsHazardFn, MI, IsExpiredFn) ==
-      std::numeric_limits<int>::max())
+  auto Update = [&](State &S, const MachineInstr &I) {
+    if (isStoreCountWaitZero(I)) {
+      S.Pending &= ~Store;
+    } else if (I.getOpcode() == AMDGPU::S_WAITCNT) {
+      const auto IV = AMDGPU::getIsaVersion(ST.getCPU());
+      const unsigned Enc = I.getOperand(0).getImm();
+      if (!AMDGPU::decodeVmcnt(IV, Enc))
+        S.Pending &= ~(ST.hasVscnt() ? Load : Load | Store);
+      if (!AMDGPU::decodeLgkmcnt(IV, Enc))
+        S.Pending &= ~DS;
+    }
+  };
+
+  if (!hasHazard<State>({}, IsHazard, Update, MI->getParent(),
+                        std::next(MI->getReverseIterator())))
     return false;
 
   const SIInstrInfo *TII = ST.getInstrInfo();
-  BuildMI(*MI->getParent(), MI, MI->getDebugLoc(),
+  // An SMEM clause cannot contain the VMEM, DS or call that caused the
+  // hazard. Keep the clause header adjacent to its first memory operation.
+  auto Insert = MI->getIterator();
+  if (SIInstrInfo::isSMRD(*MI) && MI->isInsideBundle()) {
+    auto Begin = getBundleStart(Insert);
+    if (Begin->isBundle() && std::next(Begin)->getOpcode() == AMDGPU::S_CLAUSE)
+      Insert = Begin;
+  }
+  BuildMI(*MI->getParent(), Insert, MI->getDebugLoc(),
           TII->get(AMDGPU::S_WAITCNT_DEPCTR))
       .addImm(AMDGPU::DepCtr::encodeFieldVmVsrc(0, ST));
   return true;
@@ -2211,12 +2286,6 @@ static bool shouldRunLdsBranchVmemWARHazardFixup(const MachineFunction &MF,
     }
   }
   return false;
-}
-
-static bool isStoreCountWaitZero(const MachineInstr &I) {
-  return I.getOpcode() == AMDGPU::S_WAITCNT_VSCNT &&
-         I.getOperand(0).getReg() == AMDGPU::SGPR_NULL &&
-         !I.getOperand(1).getImm();
 }
 
 bool GCNHazardRecognizer::fixLdsBranchVmemWARHazard(MachineInstr *MI) {

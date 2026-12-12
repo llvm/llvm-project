@@ -1,0 +1,81 @@
+# RUN: llc -mtriple=amdgpu10.10-amd-amdhsa -verify-machineinstrs -amdgpu-stress-sgpr=6 -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck %s --check-prefixes=GCN,GFX10
+# RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -verify-machineinstrs -amdgpu-stress-sgpr=6 -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck %s --check-prefixes=GCN,GFX12
+# RUN: llc -mtriple=amdgpu12.00-amd-amdhsa -amdgpu-expert-scheduling-mode -verify-machineinstrs -amdgpu-stress-sgpr=6 -amdgpu-s-branch-bits=5 -run-pass=si-insert-waitcnts,branch-relaxation %s -o - | FileCheck %s --check-prefixes=GCN,GFX12,EXPERT
+
+# No SGPR is free for EXEC. Finish the reload before changing the mask.
+# GCN-LABEL: name: late_exec
+# GCN: $exec_lo = S_NOT_B32
+# GCN: STORE_DWORD
+# GFX10-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
+# EXPERT-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
+# GCN: V_WRITELANE_B32
+# GCN: V_READLANE_B32
+# GCN: V_READLANE_B32
+# GFX12-NEXT: S_WAITCNT_DEPCTR {{.*}}VaSdst_0
+# GCN: LOAD_DWORD
+# GFX10-NEXT: S_WAITCNT .Vmcnt_0
+# GFX12-NEXT: S_WAIT_LOADCNT 0
+# GCN-NEXT: $exec_lo = S_NOT_B32
+# GFX12-COUNT-4: DS_NOP
+
+---
+name: late_exec
+tracksRegLiveness: true
+frameInfo:
+  stackSize: 16
+machineFunctionInfo:
+  isEntryFunction: true
+  scratchRSrcReg: '$sgpr8_sgpr9_sgpr10_sgpr11'
+body: |
+  bb.0:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $sgpr4, $sgpr5, $vcc, $vgpr0, $vgpr1
+    $vgpr2 = V_MOV_B32_e32 17, implicit $exec
+    $sgpr1 = S_AND_SAVEEXEC_B32 -4, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CMP_EQ_U32 $sgpr2, 0, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+  bb.1:
+    liveins: $sgpr4_sgpr5, $vgpr1, $vgpr0, $vcc
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr4_sgpr5, 0, 0, implicit $exec
+    $sgpr2 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    DS_WRITE_B32_gfx9 $vgpr1, $vgpr0, 8, 0, implicit $exec
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_NOP 0
+    S_ENDPGM 0
+  bb.2:
+    liveins: $sgpr0, $sgpr1, $sgpr2, $sgpr3, $sgpr4, $sgpr5, $vcc, $vgpr0, $vgpr1
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr4_sgpr5, 0, 0, implicit $exec
+    $vgpr0 = V_ADD_U32_e32 $sgpr0, $vgpr0, implicit $exec
+    $vgpr0 = V_ADD_U32_e32 $sgpr1, $vgpr0, implicit $exec
+    $vgpr0 = V_ADD_U32_e32 $sgpr2, $vgpr0, implicit $exec
+    $vgpr0 = V_ADD_U32_e32 $sgpr3, $vgpr0, implicit $exec
+    $vgpr0 = V_ADD_U32_e32 $sgpr4, $vgpr0, implicit $exec
+    $vgpr0 = V_ADD_U32_e32 $sgpr5, $vgpr0, implicit $exec
+    $vgpr0 = V_ADD_U32_e32 $vcc_lo, $vgpr0, implicit $exec
+    $vgpr2 = V_MOV_B32_e32 18, implicit $exec
+    $exec_lo = S_MOV_B32 $sgpr1
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr2, $sgpr4_sgpr5, 8, 0, implicit $exec
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr4_sgpr5, 4, 0, implicit $exec
+    S_ENDPGM 0
+...

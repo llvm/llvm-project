@@ -349,3 +349,119 @@ body:             |
     $vgpr3 = GLOBAL_ATOMIC_ADD_RTN $vgpr0_vgpr1, $vgpr2, 0, 1, implicit $exec :: (load store syncscope("agent") seq_cst (s32), addrspace 1)
     $exec_lo = S_MOV_B32 -1
 ...
+
+# GCN-LABEL: name: implicit_exec_after_store
+# GCN:        GLOBAL_STORE_DWORD_SADDR
+# GFX10-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
+# GCN-NEXT:   S_AND_SAVEEXEC_B32
+---
+name: implicit_exec_after_store
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1, $vgpr0, $vgpr1, $vcc_lo
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr0_sgpr1, 0, 0, implicit $exec
+    $sgpr2 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: implicit_exec_after_ds
+# GCN:        DS_WRITE_B64_gfx9
+# GFX10-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
+# GCN-NEXT:   S_ANDN2_SAVEEXEC_B32
+---
+name: implicit_exec_after_ds
+body: |
+  bb.0:
+    liveins: $vgpr0, $vgpr2_vgpr3, $vcc_lo
+    DS_WRITE_B64_gfx9 $vgpr0, $vgpr2_vgpr3, 0, 0, implicit $exec
+    $sgpr2 = S_ANDN2_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: implicit_exec_after_valu
+# GCN:        GLOBAL_STORE_DWORD_SADDR
+# GCN-NEXT:   V_NOP_e32
+# GCN-NEXT:   S_AND_SAVEEXEC_B32
+---
+name: implicit_exec_after_valu
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1, $vgpr0, $vgpr1, $vcc_lo
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr0_sgpr1, 0, 0, implicit $exec
+    V_NOP_e32 implicit $exec
+    $sgpr2 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_ENDPGM 0
+...
+
+# The call's VGPR return value overlaps the vector address of the load.
+# GCN-LABEL: name: implicit_call_result
+# GCN:        GLOBAL_LOAD_DWORD_SADDR
+# GCN-NEXT:   {{.*}}SI_CALL
+---
+name: implicit_call_result
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1, $sgpr4_sgpr5, $vgpr0
+    $vgpr1 = GLOBAL_LOAD_DWORD_SADDR $sgpr0_sgpr1, $vgpr0, 0, 0, implicit $exec
+    dead $sgpr30_sgpr31 = SI_CALL $sgpr4_sgpr5, &callee, csr_amdgpu, implicit $vgpr0, implicit-def $vgpr0
+    S_ENDPGM 0
+...
+
+# Only the fallthrough issues a new store. Both EXEC updates must wait.
+# GCN-LABEL: name: implicit_exec_conditional_store
+# GCN:        DS_READ_B32
+# GFX10-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
+# GCN-NEXT:   S_AND_SAVEEXEC_B32
+# GCN:        S_CBRANCH_EXECZ
+# GCN:        GLOBAL_STORE_DWORD_SADDR
+# GFX10:      S_WAITCNT_DEPCTR .VmVsrc_0
+# GCN:        $exec_lo = S_OR_B32
+---
+name: implicit_exec_conditional_store
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    liveins: $sgpr0_sgpr1, $vgpr0, $vgpr1, $vcc_lo
+    $vgpr3 = DS_READ_B32_gfx9 $vgpr0, 0, 0, implicit $exec
+    $sgpr2 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_CBRANCH_EXECZ %bb.2, implicit $exec
+
+  bb.1:
+    successors: %bb.2
+    liveins: $sgpr0_sgpr1, $sgpr2, $vgpr0, $vgpr1
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr0_sgpr1, 0, 0, implicit $exec
+
+  bb.2:
+    liveins: $sgpr2
+    $exec_lo = S_OR_B32 $exec_lo, $sgpr2, implicit-def $scc
+    S_ENDPGM 0
+...
+
+# GCN-LABEL: name: drained_store
+# GFX10: S_WAITCNT_VSCNT
+# GFX10-NEXT: {{.*}}S_AND_SAVEEXEC_B32
+# GCN-LABEL: name: outstanding_ds
+# GFX10: S_WAITCNT_VSCNT
+# GFX10-NEXT: S_WAITCNT_DEPCTR .VmVsrc_0
+# GFX10-NEXT: {{.*}}S_AND_SAVEEXEC_B32
+---
+name: drained_store
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1, $vgpr0, $vgpr1, $vcc_lo
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr0_sgpr1, 0, 0, implicit $exec
+    S_WAITCNT_VSCNT undef $sgpr_null, 0
+    $sgpr2 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_ENDPGM 0
+...
+---
+name: outstanding_ds
+body: |
+  bb.0:
+    liveins: $sgpr0_sgpr1, $vgpr0, $vgpr1, $vcc_lo
+    $vgpr3 = DS_READ_B32_gfx9 $vgpr0, 0, 0, implicit $exec
+    GLOBAL_STORE_DWORD_SADDR $vgpr1, $vgpr0, $sgpr0_sgpr1, 0, 0, implicit $exec
+    S_WAITCNT_VSCNT undef $sgpr_null, 0
+    $sgpr2 = S_AND_SAVEEXEC_B32 $vcc_lo, implicit-def $exec, implicit-def $scc, implicit $exec
+    S_ENDPGM 0
+...

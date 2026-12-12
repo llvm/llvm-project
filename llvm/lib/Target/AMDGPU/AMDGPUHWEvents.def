@@ -52,8 +52,9 @@ AMDGPU_HW_EVENT(VGPR_VMEM_READ,             29) /* read VGPR source in other VME
 AMDGPU_HW_EVENT(ASYNC_READ,                 30) /* read that uses ASYNC_CNT */
 AMDGPU_HW_EVENT(ASYNC_WRITE,                31) /* write that uses ASYNC_CNT */
 AMDGPU_HW_EVENT(TENSOR_ACCESS,              32) /* access that uses TENSOR_CNT */
+AMDGPU_HW_EVENT(SQ_MESSAGE_RTN,             33) /* send message with reply */
 
-AMDGPU_LAST_HW_EVENT(TENSOR_ACCESS)
+AMDGPU_LAST_HW_EVENT(SQ_MESSAGE_RTN)
 
 
 // clang-format on

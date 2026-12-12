@@ -1496,6 +1496,18 @@ static unsigned parseSyncscopeMDArg(const CallBase &CI, unsigned ArgIdx) {
   return CI.getContext().getOrInsertSyncScopeID(Scope);
 }
 
+// The LDS pointer is uniform, but each active lane writes its own slot
+// (at least one dword). A wave-sized store is not guaranteed to fit in
+// the allocation when lanes are masked. Keep the pointer for alias
+// analysis without promising a precise byte range.
+static void setLDSDMAStoreLocation(TargetLowering::IntrinsicInfo &Info,
+                                   const Value *Ptr) {
+  Info.ptrVal = Ptr;
+  Info.fallbackAddressSpace = AMDGPUAS::LOCAL_ADDRESS;
+  Info.size = MemoryLocation::UnknownSize;
+  Info.offset = 0;
+}
+
 void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
                                           const CallBase &CI,
                                           MachineFunction &MF,
@@ -1605,15 +1617,8 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
         Infos.push_back(Info);
 
         // Entry 1: Store to LDS.
-        // Instruction offset is applied, and an additional per-lane offset
-        // which we simulate using a larger memory type.
-        Info.memVT = EVT::getIntegerVT(
-            CI.getContext(), Width * 8 * Subtarget->getWavefrontSize());
-        Info.ptrVal = CI.getArgOperand(*BufInfo->getLDSPtrArg());
-        Info.offset =
-            cast<ConstantInt>(CI.getArgOperand(*BufInfo->getImmOffsetArg()))
-                ->getZExtValue();
-        Info.fallbackAddressSpace = AMDGPUAS::LOCAL_ADDRESS;
+        setLDSDMAStoreLocation(Info,
+                               CI.getArgOperand(*BufInfo->getLDSPtrArg()));
         Info.flags = Flags | MachineMemOperand::MOStore;
         Infos.push_back(Info);
         return;
@@ -1911,15 +1916,17 @@ void SITargetLowering::getTgtMemIntrinsic(SmallVectorImpl<IntrinsicInfo> &Infos,
     Info.memVT = EVT::getIntegerVT(CI.getContext(), Width * 8);
     Info.ptrVal = CI.getArgOperand(0); // Source pointer
     Info.offset = cast<ConstantInt>(CI.getArgOperand(3))->getSExtValue();
+    // MachineInstr::mayAlias cannot represent a range starting before
+    // the pointer when comparing different IR values.
+    if (Info.offset < 0) {
+      Info.offset = 0;
+      Info.size = MemoryLocation::UnknownSize;
+    }
     Info.flags = Flags | MachineMemOperand::MOLoad;
     Infos.push_back(Info);
 
     // Entry 1: Store to LDS.
-    // Same offset from the instruction, but an additional per-lane offset is
-    // added. Represent that using a wider memory type.
-    Info.memVT = EVT::getIntegerVT(CI.getContext(),
-                                   Width * 8 * Subtarget->getWavefrontSize());
-    Info.ptrVal = CI.getArgOperand(1); // LDS destination pointer
+    setLDSDMAStoreLocation(Info, CI.getArgOperand(1));
     Info.flags = Flags | MachineMemOperand::MOStore;
     Infos.push_back(Info);
     return;

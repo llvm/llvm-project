@@ -13,6 +13,10 @@
 
 namespace llvm {
 
+constexpr unsigned getSGPRHazardCullCount(bool IsWave64) {
+  return IsWave64 ? 8 : 4;
+}
+
 class AMDGPUWaitSGPRHazardsPass
     : public RequiredPassInfoMixin<AMDGPUWaitSGPRHazardsPass> {
 public:

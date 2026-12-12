@@ -113,7 +113,8 @@ bool GCNPreRALongBranchReg::run(MachineFunction &MF) {
   // AMDGPU::NoRegister.
   constexpr bool ReserveHighestRegister = true;
   Register LongBranchReservedReg = TRI->findUnusedRegister(
-      MRI, &AMDGPU::SGPR_64RegClass, MF, ReserveHighestRegister);
+      MRI, &AMDGPU::SGPR_64RegClass, MF, ReserveHighestRegister,
+      /*AvoidCalleeSaved=*/true);
   if (!LongBranchReservedReg)
     return false;
 
