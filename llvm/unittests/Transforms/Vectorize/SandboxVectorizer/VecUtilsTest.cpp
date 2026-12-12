@@ -385,6 +385,56 @@ define void @foo(ptr %ptr) {
   EXPECT_FALSE(sandboxir::VecUtils::areConsecutive(V2L1, L0, SE, DL));
 }
 
+// Accesses of types whose size is not a whole number of bytes are never
+// consecutive, because they get bit-packed when combined into a vector.
+TEST_F(VecUtilsTest, AreConsecutive_non_byte_sized) {
+  parseIR(R"IR(
+define void @foo(ptr %ptr) {
+  %gep1 = getelementptr inbounds i8, ptr %ptr, i64 1
+  %gep2 = getelementptr inbounds i8, ptr %ptr, i64 2
+  %gep3 = getelementptr inbounds i8, ptr %ptr, i64 3
+
+  %i4ld0 = load i4, ptr %ptr
+  %i4ld1 = load i4, ptr %ptr
+  %i19ld0 = load i19, ptr %ptr
+  %i19ld1 = load i19, ptr %gep2
+  %i19ld2 = load i19, ptr %gep3
+  %i8ld0 = load i8, ptr %ptr
+  %i4ld2 = load i4, ptr %gep1
+  %v2i4ld0 = load <2 x i4>, ptr %ptr
+  %v2i4ld1 = load <2 x i4>, ptr %gep1
+  ret void
+}
+)IR");
+  Function &LLVMF = *M->getFunction("foo");
+  const DataLayout &DL = M->getDataLayout();
+  auto &SE = getSE(LLVMF);
+
+  sandboxir::Context Ctx(C);
+  auto &F = *Ctx.createFunction(&LLVMF);
+  auto &BB = *F.begin();
+  auto It = std::next(BB.begin(), 3);
+  auto *I4L0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *I4L1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *I19L0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *I19L1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *I19L2 = cast<sandboxir::LoadInst>(&*It++);
+  auto *I8L0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *I4L2 = cast<sandboxir::LoadInst>(&*It++);
+  auto *V2I4L0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *V2I4L1 = cast<sandboxir::LoadInst>(&*It++);
+
+  // i4 is 4 bits, so two i4 loads from the same address are not consecutive.
+  EXPECT_FALSE(sandboxir::VecUtils::areConsecutive(I4L0, I4L1, SE, DL));
+  // i19 is 19 bits but has a store size of 3 bytes.
+  EXPECT_FALSE(sandboxir::VecUtils::areConsecutive(I19L0, I19L1, SE, DL));
+  EXPECT_FALSE(sandboxir::VecUtils::areConsecutive(I19L0, I19L2, SE, DL));
+  // A byte-sized access followed by a non-byte-sized one.
+  EXPECT_FALSE(sandboxir::VecUtils::areConsecutive(I8L0, I4L2, SE, DL));
+  // <2 x i4> is 8 bits, which is a whole number of bytes.
+  EXPECT_TRUE(sandboxir::VecUtils::areConsecutive(V2I4L0, V2I4L1, SE, DL));
+}
+
 TEST_F(VecUtilsTest, GetNumLanes) {
   parseIR(R"IR(
 define <4 x float> @foo(float %v, <2 x float> %v2, <4 x float> %ret, ptr %ptr) {
