@@ -604,9 +604,8 @@ DistributeLayoutAttr LayoutAttr::dropDims(SmallVector<int64_t> dimGroup) {
 // Derive a new layout by collapsing dimensions.
 // `dimGroup` specifies a group of adjacent dimensions
 // that are collapsed into a single dimension in the derived layout.
-// Returns null if the dims of the group are not consecutive, or if its
-// distributed dims are not adjacent in the walk order or are not walked from
-// the innermost.
+// At each level, the group's distributed dims must be walked contiguously from
+// the innermost to the outermost. Returns null otherwise.
 DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
 
   SmallVector<int64_t> sgLayout = getEffectiveSgLayoutAsInt();
@@ -662,15 +661,7 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
     laneData.insert(laneData.begin() + firstDim, collapsedLaneData);
   }
 
-  // Rebuild the order, which lists dims from the fastest. E.g. collapsing dims
-  // [1, 2] of sg_layout = [2, 1, 2, 2, 2] with origOrder = [4, 1, 2, 3, 0]:
-  // - toNewDim renumbers the dims: 0 stays, 1 and 2 become 1, 3 becomes 2 and
-  //   4 becomes 3.
-  // - The collapsed dim takes the place of anchorDim, the group's first
-  //   distributed dim in origOrder (dim 2, not dim 1): newOrder = [3, 1, 2, 0].
-  // - walksLikeOld checks, for sg_layout and for lane_layout, that origOrder
-  //   and newOrder list the distributed dims in the same order, so each
-  //   subgroup and lane keeps its data. Dims with sg_layout 1 may sit anywhere.
+  // Rebuild the order, which lists dims from the fastest.
   SmallVector<int64_t> newOrder;
   if (hasExplicitWalkOrder) {
     SmallVector<int64_t> origOrder = getEffectiveOrderAsInt();
@@ -688,11 +679,11 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
              (!origLaneLayout.empty() && origLaneLayout[dim] > 1);
     };
 
-    // Place the collapsed dim at the group's first distributed dim.
+    // Place the collapsed dim at anchorDim, the group's first distributed dim
+    // in origOrder, or its first dim if none is distributed.
     auto it = llvm::find_if(origOrder, [&](int64_t dim) {
       return inGroup(dim) && isDistributed(dim);
     });
-    // If none is distributed, place it at the group's first dim.
     if (it == origOrder.end())
       it = llvm::find_if(origOrder, inGroup);
     int64_t anchorDim = *it;
@@ -700,42 +691,28 @@ DistributeLayoutAttr LayoutAttr::collapseDims(SmallVector<int64_t> dimGroup) {
       if (!inGroup(dim) || dim == anchorDim)
         newOrder.push_back(toNewDim(dim));
 
-    auto walksLikeOld = [&](ArrayRef<int64_t> oldLayout,
-                            ArrayRef<int64_t> newLayout) {
-      if (oldLayout.empty())
+    // At each level, the group's distributed dims must be walked from the
+    // innermost, with no other distributed dim from anchorDim to the last of
+    // them.
+    auto walksGroupCollapsibly = [&](ArrayRef<int64_t> layout) {
+      if (layout.empty())
         return true;
-      // `expected` lists the distributed dims of origOrder renumbered by
-      // toNewDim, counting group dims walked next to each other once; `actual`
-      // lists the distributed dims of newOrder.
-      // With sg_layout = [2, 1, 2, 2, 2] and origOrder = [4, 1, 2, 3, 0], the
-      // distributed dims are walked as 4, 2, 3, 0:
-      // - Collapsing [1, 2]: `expected` = [3, 1, 2, 0] and `actual` =
-      //   [3, 1, 2, 0], so the collapse is kept.
-      // - Collapsing [3, 4]: dim 2 is walked between the group dims 4 and 3, so
-      //   `expected` = [3, 2, 3, 0] but `actual` = [3, 2, 0]: no collapse.
-      SmallVector<int64_t> expected, actual;
-      int64_t prevGroupDim = -1;
-      for (int64_t dim : origOrder) {
-        if (oldLayout[dim] == 1)
-          continue;
-        // The collapsed dim is row-major, so the group is walked from the
-        // innermost.
-        if (inGroup(dim)) {
-          if (prevGroupDim >= 0 && dim > prevGroupDim)
-            return false;
-          prevGroupDim = dim;
-        }
-        int64_t newDim = toNewDim(dim);
-        if (expected.empty() || expected.back() != newDim)
-          expected.push_back(newDim);
-      }
-      for (int64_t dim : newOrder)
-        if (newLayout[dim] > 1)
-          actual.push_back(dim);
-      return expected == actual;
+      SmallVector<int64_t> groupWalk =
+          llvm::filter_to_vector(origOrder, [&](int64_t dim) {
+            return inGroup(dim) && layout[dim] > 1;
+          });
+      if (groupWalk.empty())
+        return true;
+      if (!llvm::is_sorted(groupWalk, std::greater<>()))
+        return false;
+      auto begin = llvm::find(origOrder, anchorDim);
+      auto end = std::next(llvm::find(origOrder, groupWalk.back()));
+      return std::none_of(begin, end, [&](int64_t dim) {
+        return !inGroup(dim) && layout[dim] > 1;
+      });
     };
-    if (!walksLikeOld(origSgLayout, sgLayout) ||
-        !walksLikeOld(origLaneLayout, laneLayout))
+    if (!walksGroupCollapsibly(origSgLayout) ||
+        !walksGroupCollapsibly(origLaneLayout))
       return nullptr;
   }
 

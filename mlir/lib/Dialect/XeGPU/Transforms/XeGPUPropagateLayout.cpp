@@ -568,7 +568,6 @@ void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
             xegpu::inferShapeCastSourceLayout(resLayout, resShape, srcShape)};
   };
   auto [requiredResLayoutAttr, srcLayoutAttr] = deriveLayouts(resultLayoutAttr);
-  bool consumerLayoutRejected = !requiredResLayoutAttr;
   // The consumer's order can keep a split group from collapsing onto the
   // source. Retry with the default order, which walks the group from the
   // innermost like the row-major source dim; conflict resolution then
@@ -584,9 +583,9 @@ void LayoutPropagation::visitShapeCastOp(vector::ShapeCastOp shapeCast,
   // still supply a valid layout, so warn and leave the value un-laid-out
   // instead of stopping the propagation.
   if (!srcLayoutAttr) {
-    // The consumer layout's data or lanes do not tile the collapsed source dim
-    // contiguously.
-    if (consumerLayoutRejected)
+    if (!requiredResLayoutAttr)
+      // Even with the default order, the consumer layout's data, subgroups or
+      // lanes do not tile the collapsed source dim contiguously.
       markWarning(shapeCast, "Failed to infer source layout for shape_cast; "
                              "the result layout required by its consumers "
                              "cannot be collapsed onto the source shape.");
