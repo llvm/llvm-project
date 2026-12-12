@@ -530,6 +530,15 @@ storage classes rather than assuming a natural stride.
 These ops are mapped to `llvm.icmp "eq"` and `llvm.icmp "ne"` on the converted
 pointers.
 
+#### `spirv.PtrDiff`
+
+`spirv.PtrDiff` subtracts the `llvm.ptrtoaddr` values of its operands and
+divides the difference by the allocation size of the converted pointee type
+with `llvm.sdiv exact`. The address width comes from the data layout. The
+quotient is then truncated or sign-extended to the result type. As for
+`spirv.PtrAccessChain`, pointers in storage classes that allow an
+`ArrayStride` decoration are not supported.
+
 #### `spirv.CopyMemory`
 
 `spirv.CopyMemory` is converted to the `llvm.intr.memcpy` intrinsic. The number

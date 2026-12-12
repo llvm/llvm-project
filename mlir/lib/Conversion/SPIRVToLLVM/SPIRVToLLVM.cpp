@@ -387,6 +387,20 @@ public:
   }
 };
 
+/// Returns true if pointers in `storageClass` may use an ArrayStride
+/// decoration, which the SPIR-V dialect cannot represent.
+static bool mayHavePointerArrayStride(spirv::StorageClass storageClass) {
+  switch (storageClass) {
+  case spirv::StorageClass::Uniform:
+  case spirv::StorageClass::StorageBuffer:
+  case spirv::StorageClass::PushConstant:
+  case spirv::StorageClass::PhysicalStorageBuffer:
+    return true;
+  default:
+    return false;
+  }
+}
+
 /// Converts `spirv.PtrAccessChain` and `spirv.InBoundsPtrAccessChain` to
 /// `llvm.getelementptr`, using `element` as the first index and preserving
 /// `inbounds` for the latter.
@@ -399,18 +413,9 @@ public:
   matchAndRewrite(SPIRVOp op, typename SPIRVOp::Adaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     auto baseType = cast<spirv::PointerType>(op.getBasePtr().getType());
-    // These storage classes may use a pointer ArrayStride decoration, which
-    // the SPIR-V dialect cannot represent.
-    switch (baseType.getStorageClass()) {
-    case spirv::StorageClass::Uniform:
-    case spirv::StorageClass::StorageBuffer:
-    case spirv::StorageClass::PushConstant:
-    case spirv::StorageClass::PhysicalStorageBuffer:
+    if (mayHavePointerArrayStride(baseType.getStorageClass()))
       return rewriter.notifyMatchFailure(
           op, "pointer ArrayStride is not supported for this storage class");
-    default:
-      break;
-    }
 
     auto dstType = this->getTypeConverter()->convertType(op.getType());
     if (!dstType)
@@ -428,6 +433,57 @@ public:
     rewriter.replaceOpWithNewOp<LLVM::GEPOp>(
         op, dstType, elementType, adaptor.getBasePtr(), indices,
         InBounds ? LLVM::GEPNoWrapFlags::inbounds : LLVM::GEPNoWrapFlags::none);
+    return success();
+  }
+};
+
+/// Converts `spirv.PtrDiff` to the address difference divided by the element
+/// size, as IRBuilder::CreatePtrDiff does, then truncates or sign-extends it to
+/// the result type.
+class PtrDiffPattern : public SPIRVToLLVMConversion<spirv::PtrDiffOp> {
+public:
+  using SPIRVToLLVMConversion<spirv::PtrDiffOp>::SPIRVToLLVMConversion;
+
+  LogicalResult
+  matchAndRewrite(spirv::PtrDiffOp op, OpAdaptor adaptor,
+                  ConversionPatternRewriter &rewriter) const override {
+    auto ptrType = cast<spirv::PointerType>(op.getOperand1().getType());
+    if (mayHavePointerArrayStride(ptrType.getStorageClass()))
+      return rewriter.notifyMatchFailure(
+          op, "pointer ArrayStride is not supported for this storage class");
+
+    auto dstType = dyn_cast_if_present<IntegerType>(
+        getTypeConverter()->convertType(op.getType()));
+    Type elementType =
+        getTypeConverter()->convertType(ptrType.getPointeeType());
+    if (!dstType || !elementType)
+      return rewriter.notifyMatchFailure(op, "type conversion failed");
+
+    DataLayout layout = DataLayout::closest(op);
+    uint64_t elementSize = layout.getTypeAllocSize(elementType).getFixedValue();
+    if (elementSize == 0)
+      return rewriter.notifyMatchFailure(op, "pointee type has zero size");
+
+    Location loc = op.getLoc();
+    auto addrType = rewriter.getIntegerType(
+        *layout.getTypeIndexBitwidth(adaptor.getOperand1().getType()));
+    Value lhs = LLVM::PtrToAddrOp::create(rewriter, loc, addrType,
+                                          adaptor.getOperand1());
+    Value rhs = LLVM::PtrToAddrOp::create(rewriter, loc, addrType,
+                                          adaptor.getOperand2());
+    Value result = LLVM::SubOp::create(rewriter, loc, addrType, lhs, rhs);
+    if (elementSize != 1) {
+      Value size = LLVM::ConstantOp::create(
+          rewriter, loc, addrType,
+          rewriter.getIntegerAttr(addrType, elementSize));
+      result = LLVM::SDivOp::create(rewriter, loc, addrType, result, size,
+                                    /*isExact=*/true);
+    }
+    if (dstType.getWidth() < addrType.getWidth())
+      result = LLVM::TruncOp::create(rewriter, loc, dstType, result);
+    else if (dstType.getWidth() > addrType.getWidth())
+      result = LLVM::SExtOp::create(rewriter, loc, dstType, result);
+    rewriter.replaceOp(op, result);
     return success();
   }
 };
@@ -3300,6 +3356,7 @@ void mlir::populateSPIRVToLLVMConversionPatterns(
       AccessChainPattern<spirv::InBoundsAccessChainOp, /*InBounds=*/true>,
       PtrAccessChainPattern<spirv::PtrAccessChainOp, /*InBounds=*/false>,
       PtrAccessChainPattern<spirv::InBoundsPtrAccessChainOp, /*InBounds=*/true>,
+      PtrDiffPattern,
       IComparePattern<spirv::PtrEqualOp, LLVM::ICmpPredicate::eq>,
       IComparePattern<spirv::PtrNotEqualOp, LLVM::ICmpPredicate::ne>,
       AddressOfPattern, ConstantFunctionPointerPattern, CopyMemoryPattern,

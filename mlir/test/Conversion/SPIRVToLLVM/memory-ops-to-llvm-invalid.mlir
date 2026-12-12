@@ -66,3 +66,24 @@ spirv.func @store_non_private_pointer(%arg0: !spirv.ptr<f32, StorageBuffer>, %ar
   spirv.Store "StorageBuffer" %arg0, %arg1 ["Volatile|NonPrivatePointer"] : f32
   spirv.Return
 }
+
+// -----
+
+//===----------------------------------------------------------------------===//
+// spirv.PtrDiff
+//===----------------------------------------------------------------------===//
+
+// A pointer ArrayStride decoration may override the element stride.
+spirv.func @ptr_diff_storage_buffer(%arg0: !spirv.ptr<f32, StorageBuffer>, %arg1: !spirv.ptr<f32, StorageBuffer>) "None" {
+  // expected-error@+1 {{failed to legalize operation 'spirv.PtrDiff' that was explicitly marked illegal}}
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, StorageBuffer> -> i64
+  spirv.Return
+}
+
+// -----
+
+spirv.func @ptr_diff_rtarray(%arg0: !spirv.ptr<!spirv.rtarray<f32>, CrossWorkgroup>, %arg1: !spirv.ptr<!spirv.rtarray<f32>, CrossWorkgroup>) "None" {
+  // expected-error@+1 {{failed to legalize operation 'spirv.PtrDiff' that was explicitly marked illegal}}
+  %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<!spirv.rtarray<f32>, CrossWorkgroup> -> i64
+  spirv.Return
+}
