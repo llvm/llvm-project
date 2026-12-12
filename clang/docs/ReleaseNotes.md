@@ -1924,6 +1924,9 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
 - Fixed a false positive in the `deadcode.DeadStores` checker where dead
   stores to the placeholder variable `_` were reported. (#GH250237)
 
+- Fixed a false positive `unix.Malloc` leak report for identity operations on
+  integers converted from pointers. (GH#220972)
+
 % comment:
 % This is for the Static Analyzer.
 % Use `####` headings for subsections:
