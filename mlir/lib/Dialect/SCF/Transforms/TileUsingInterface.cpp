@@ -13,7 +13,6 @@
 #include "mlir/Dialect/SCF/Transforms/TileUsingInterface.h"
 
 #include "mlir/Analysis/SliceAnalysis.h"
-#include "mlir/Analysis/TopologicalSortUtils.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
 #include "mlir/Dialect/SCF/Utils/Utils.h"
@@ -23,9 +22,11 @@
 #include "mlir/IR/Dominance.h"
 #include "mlir/IR/PatternMatch.h"
 #include "mlir/Interfaces/DestinationStyleOpInterface.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Interfaces/TilingInterface.h"
 #include "mlir/Rewrite/FrozenRewritePatternSet.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/TypeSwitch.h"
 #include "llvm/Support/Debug.h"
@@ -1945,11 +1946,29 @@ static FailureOr<Operation *> getFirstUserOfLoop(Operation *loopOp) {
   return firstUserOfLoop;
 }
 
-/// This utility currently checks whether the first userOp of loop is NOT
-/// before the last defineOp of consumer operand. Because that we need to move
-/// the whole loop structure right before the `firstUserOfLoop`. This utility
-/// thus helps ensuring that no invalid IR is formed, i.e. no backward slice
-/// of consumerOp is dominated by the `firstUserOfLoop`. Saying that:
+/// Returns the values that `consumerOp` uses other than through
+/// `fusedOperands`: its other operands and the values that its regions use
+/// from above.
+static SmallVector<Value>
+getConsumerDependencies(Operation *consumerOp,
+                        ArrayRef<OpOperand *> fusedOperands) {
+  SmallVector<Value> dependencies;
+  for (OpOperand &operand : consumerOp->getOpOperands())
+    if (!llvm::is_contained(fusedOperands, &operand))
+      dependencies.push_back(operand.get());
+  llvm::SetVector<Value> usedFromAbove;
+  getUsedValuesDefinedAbove(consumerOp->getRegions(), usedFromAbove);
+  llvm::append_range(dependencies, usedFromAbove);
+  return dependencies;
+}
+
+/// Checks that `consumerDependencies` (see `getConsumerDependencies`) do not
+/// depend on `loopOp`. Operations that dominate `firstUserOfLoop` are not
+/// followed.
+///
+/// The consumer is fused by moving the whole loop structure right before the
+/// `firstUserOfLoop`, so the consumer dependencies must be defined before the
+/// `firstUserOfLoop`. For example:
 ///
 /// ```
 /// %0 = scf.for() {
@@ -1977,23 +1996,19 @@ static FailureOr<Operation *> getFirstUserOfLoop(Operation *loopOp) {
 /// %2 = lastDefOfConsumerOperand
 /// ```
 ///
-/// @param loopOp: loop operation
-/// @param consumerOp: consumer operation
-/// @param reorderOperations: the flag controls whether to reorder the
-/// backward slice w.r.t. the defineOp of `consumerOp` operands.
-/// @return: computed backward slice of consumerOp, but excluding those
-/// already dominates `firstUserOfLoop`.
-static FailureOr<llvm::SetVector<Operation *>>
-checkAssumptionForLoop(Operation *loopOp, Operation *consumerOp,
-                       bool reorderOperations) {
-  FailureOr<Operation *> firstUserOfLoop = getFirstUserOfLoop(loopOp);
-  if (failed(firstUserOfLoop))
-    return failure();
-
+/// The operations that `consumerDependencies` depend on and that do not
+/// dominate the `firstUserOfLoop` thus have to be moved before it first, which
+/// is not possible if they depend on `loopOp`.
+static LogicalResult checkAssumptionForLoop(Operation *loopOp,
+                                            Operation *firstUserOfLoop,
+                                            ValueRange consumerDependencies) {
   BackwardSliceOptions options;
   DominanceInfo dominanceInfo;
   options.inclusive = true;
   options.omitBlockArguments = true;
+  // Also follow the values that the regions of the slice operations use from
+  // above, since their definitions have to be moved too.
+  options.omitUsesFromAbove = false;
   bool includeLoopOp = false;
   options.filter = [&](Operation *op) {
     if (op == loopOp) {
@@ -2002,42 +2017,39 @@ checkAssumptionForLoop(Operation *loopOp, Operation *consumerOp,
     }
     // Cut off the slice to not include any operation that already dominates
     // firstUserOfLoop.
-    return !dominanceInfo.properlyDominates(op, *firstUserOfLoop);
+    return !dominanceInfo.properlyDominates(op, firstUserOfLoop);
   };
   llvm::SetVector<Operation *> slice;
-  for (auto operand : consumerOp->getOperands()) {
-    LogicalResult result = getBackwardSlice(operand, &slice, options);
+  for (Value value : consumerDependencies) {
+    LogicalResult result = getBackwardSlice(value, &slice, options);
     assert(result.succeeded() && "expected a backward slice");
     (void)result;
   }
 
-  if (!slice.empty()) {
-    // If consumerOp has one producer, which is also the user of loopOp.
-    // E.g.
-    // ```
-    //  %0 = %loopOp
-    //  %1 = consumerOp1 ins(%0)
-    //  %2 = consumerOp2 ins(%0, %1)
-    // ```
-    // We can not fuse consumerOp2 into loopOp due to UD chain, unless
-    // consumerOp1 has already been fused into loopOp before.
-    if (includeLoopOp || !reorderOperations)
-      return failure();
-  }
-
-  return slice;
+  // A dependency on `loopOp` cannot be moved before it. E.g.
+  // ```
+  //  %0 = %loopOp
+  //  %1 = consumerOp1 ins(%0)
+  //  %2 = consumerOp2 ins(%0, %1)
+  // ```
+  // We can not fuse consumerOp2 into loopOp due to UD chain, unless
+  // consumerOp1 has already been fused into loopOp before.
+  return success(!includeLoopOp);
 }
 
 /// Fetches the OpOperand of the first valid user (and use) of the value `val`
 /// which implements `TilingInterface` and `DestinationStyleOpInterface`.
 /// Returns failure otherwise.
-static FailureOr<OpOperand *> getConsumerFromLoopUses(RewriterBase &rewriter,
-                                                      Operation *loopOp,
+static FailureOr<OpOperand *> getConsumerFromLoopUses(Operation *loopOp,
                                                       unsigned resultNumber) {
   if (!isa<LoopLikeOpInterface>(loopOp))
     return failure();
   Value val = loopOp->getResult(resultNumber);
   Block *loopBlock = loopOp->getBlock();
+  FailureOr<Operation *> firstUserOfLoop = getFirstUserOfLoop(loopOp);
+  if (failed(firstUserOfLoop))
+    return failure();
+  DominanceInfo dominanceInfo;
   for (OpOperand &opOperand : val.getUses()) {
     Operation *consumerOp = opOperand.getOwner();
     // Step 1. Check if the user is tilable.
@@ -2055,21 +2067,15 @@ static FailureOr<OpOperand *> getConsumerFromLoopUses(RewriterBase &rewriter,
     // represents already tiled.
     if (consumerOp->use_empty())
       continue;
-    // Step 4. Check assumption for loop with `reorderOperations` enabled.
-    FailureOr<llvm::SetVector<Operation *>> slice =
-        checkAssumptionForLoop(loopOp, consumerOp, true);
-    if (failed(slice))
+    // Step 4. Check that the consumer dependencies are defined before the
+    // first user of the loop. Unlike `tileAndFuseConsumer`, fusion through
+    // slices does not move them.
+    if (!llvm::all_of(getConsumerDependencies(consumerOp, /*fusedOperands=*/{}),
+                      [&](Value dependency) {
+                        return dominanceInfo.properlyDominates(
+                            dependency, *firstUserOfLoop);
+                      }))
       continue;
-    // Step 5. If backward sice is not empty, move them before
-    // firstUserOfLoop.
-    if (!slice->empty()) {
-      mlir::topologicalSort(*slice);
-      FailureOr<Operation *> firstUserOfLoop = getFirstUserOfLoop(loopOp);
-      assert(succeeded(firstUserOfLoop) && "First user of loop is not found");
-      for (auto op : *slice) {
-        rewriter.moveOpBefore(op, *firstUserOfLoop);
-      }
-    }
     return &opOperand;
   }
   return failure();
@@ -2110,7 +2116,7 @@ getUntiledConsumerFromSlice(RewriterBase &rewriter,
 
   scf::ForOp topLevelForOp = cast<scf::ForOp>(loops.front().getOperation());
 
-  return getConsumerFromLoopUses(rewriter, topLevelForOp, resultNumber);
+  return getConsumerFromLoopUses(topLevelForOp, resultNumber);
 }
 
 /// Fetch the first untiled consumer of a scf.forall's result which is yielded
@@ -2143,7 +2149,7 @@ getUntiledConsumerFromSlice(RewriterBase &rewriter,
       forallOp.getTiedOpResult(forallOp.getTiedOpOperand(iterArg))
           .getResultNumber();
 
-  return getConsumerFromLoopUses(rewriter, forallOp, resultNumber);
+  return getConsumerFromLoopUses(forallOp, resultNumber);
 }
 
 /// A utility to fetch an untiled consumer of
@@ -2234,18 +2240,11 @@ tileAndFuseConsumerOfSlicesImpl(RewriterBase &rewriter, Operation *consumerOp,
     if (auto consumer = dyn_cast<TilingInterface>(consumerOp))
       innerTileAlignments = fn(consumer, /*tileSizes=*/{}, candidateSlices);
 
-  // 1. Check assumption for loop with `reorderOperations` disabled.
-  if (failed(checkAssumptionForLoop(loops.front(), consumerOp, false))) {
-    return rewriter.notifyMatchFailure(
-        loops.front(), "the first user of loop should not dominate any define "
-                       "of consumer operand(s)");
-  }
-
   LoopLikeOpInterface outerMostLoop = loops.front();
   LoopLikeOpInterface innerMostLoop = loops.back();
 
   OpBuilder::InsertionGuard g(rewriter);
-  // 2. Check consumer is not using scf loop's output as init.
+  // 1. Check consumer is not using scf loop's output as init.
   auto dstOp = dyn_cast<DestinationStyleOpInterface>(consumerOp);
   if (!dstOp)
     return rewriter.notifyMatchFailure(consumerOp,
@@ -2259,12 +2258,55 @@ tileAndFuseConsumerOfSlicesImpl(RewriterBase &rewriter, Operation *consumerOp,
   }
   SmallVector<Value> newInits = llvm::to_vector(dstOp.getDpsInits());
 
-  // 3. Move the whole loop structure right before firstUserOfLoop, the
-  // dominance should be already ensured by `checkAssumptionForLoop`.
+  // 2. Check that the consumer dependencies do not depend on the loop and that
+  // fusion does not reorder operations with memory effects.
   FailureOr<Operation *> firstUserOfLoop = getFirstUserOfLoop(outerMostLoop);
   if (failed(firstUserOfLoop)) {
     return rewriter.notifyMatchFailure(
         outerMostLoop, "could not find the first user of outer most loop");
+  }
+  SmallVector<Value> consumerDependencies =
+      getConsumerDependencies(consumerOp, consumerOpOperands);
+  if (failed(checkAssumptionForLoop(outerMostLoop, *firstUserOfLoop,
+                                    consumerDependencies))) {
+    return rewriter.notifyMatchFailure(
+        outerMostLoop, "the consumer dependencies depend on the loop");
+  }
+
+  // Fusion moves the loop down to its first user and the consumer up into the
+  // loop. Neither of them may move across an operation with memory effects if
+  // it has memory effects itself.
+  // TODO: Fusion also interleaves the consumer with the iterations of the loop,
+  // which is only correct if their memory effects do not conflict.
+  auto hasMemoryEffects = [](Operation &op) {
+    return !isMemoryEffectFree(&op);
+  };
+  // The first user only comes before the loop in graph regions and unreachable
+  // blocks, where the order does not matter.
+  Operation *loopOp = outerMostLoop;
+  if (hasMemoryEffects(*loopOp) && loopOp->isBeforeInBlock(*firstUserOfLoop) &&
+      llvm::any_of(llvm::make_range(std::next(loopOp->getIterator()),
+                                    (*firstUserOfLoop)->getIterator()),
+                   hasMemoryEffects)) {
+    return rewriter.notifyMatchFailure(
+        outerMostLoop, "moving the loop would reorder memory effects");
+  }
+  if (hasMemoryEffects(*consumerOp) &&
+      llvm::any_of(llvm::make_range((*firstUserOfLoop)->getIterator(),
+                                    consumerOp->getIterator()),
+                   hasMemoryEffects)) {
+    return rewriter.notifyMatchFailure(
+        consumerOp, "moving the consumer would reorder memory effects");
+  }
+
+  // 3. Move the consumer dependencies and then the whole loop structure right
+  // before firstUserOfLoop. `moveValueDefinitions` only moves pure operations
+  // and does not change the IR when it fails.
+  if (failed(moveValueDefinitions(rewriter, consumerDependencies,
+                                  *firstUserOfLoop))) {
+    return rewriter.notifyMatchFailure(
+        outerMostLoop, "could not move the consumer dependencies before the "
+                       "first user of the loop");
   }
   rewriter.moveOpBefore(outerMostLoop, *firstUserOfLoop);
 
