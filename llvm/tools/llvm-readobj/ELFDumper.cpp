@@ -1254,6 +1254,11 @@ constexpr EnumStringDef<unsigned, 2> ElfGNUSectionFlagsDefs[] = {
     ENUM_ENT(SHF_GNU_RETAIN, "R")};
 constexpr auto ElfGNUSectionFlags = BUILD_ENUM_STRINGS(ElfGNUSectionFlagsDefs);
 
+constexpr EnumStringDef<unsigned, 2> ElfODRSectionFlagsDefs[] = {
+    ENUM_ENT(SHF_LLVM_ODR_CHECK, ""), ENUM_ENT(SHF_LLVM_ODR_EMBED, ""),
+    ENUM_ENT(SHF_LLVM_ODR_MODE, "")};
+constexpr auto ElfODRSectionFlags = BUILD_ENUM_STRINGS(ElfODRSectionFlagsDefs);
+
 constexpr EnumStringDef<unsigned, 2> ElfSolarisSectionFlagsDefs[] = {
     ENUM_ENT(SHF_SUNW_NODISCARD, "R")};
 constexpr auto ElfSolarisSectionFlags =
@@ -1292,10 +1297,16 @@ constexpr auto ElfX86_64SectionFlags =
     BUILD_ENUM_STRINGS(ElfX86_64SectionFlagsDefs);
 
 static std::vector<const EnumString<unsigned, 2> *>
-getSectionFlagsForTarget(unsigned EOSAbi, unsigned EMachine) {
+getSectionFlagsForTarget(unsigned EOSAbi, unsigned EMachine,
+                         uint32_t SectionType = SHT_NULL) {
   std::vector<const EnumString<unsigned, 2> *> Ret;
   for (const auto &Entry : EnumStrings(ElfSectionFlags))
     Ret.push_back(&Entry);
+  if (SectionType == SHT_LLVM_ODRTAB) {
+    for (const auto &Entry : EnumStrings(ElfODRSectionFlags))
+      Ret.push_back(&Entry);
+    return Ret;
+  }
   switch (EOSAbi) {
   case ELFOSABI_SOLARIS:
     for (const auto &Entry : EnumStrings(ElfSolarisSectionFlags))
@@ -4622,6 +4633,11 @@ template <class ELFT> void GNUELFDumper<ELFT>::printSectionDetails() {
         {SHF_LINK_ORDER, "LINK ORDER"}, {SHF_OS_NONCONFORMING, "OS NONCONF"},
         {SHF_GROUP, "GROUP"},           {SHF_TLS, "TLS"},
         {SHF_COMPRESSED, "COMPRESSED"}, {SHF_EXCLUDE, "EXCLUDE"}};
+    if (S.sh_type == SHT_LLVM_ODRTAB) {
+      FlagToName[SHF_LLVM_ODR_CHECK] = "ODR CHECK";
+      FlagToName[SHF_LLVM_ODR_EMBED] = "ODR EMBED";
+      FlagToName[SHF_LLVM_ODR_MODE] = "ODR MODE";
+    }
 
     uint64_t Flags = S.sh_flags;
     uint64_t UnknownFlags = 0;
@@ -7756,10 +7772,10 @@ template <class ELFT> void LLVMELFDumper<ELFT>::printSectionHeaders() {
   ListScope SectionsD(W, "Sections");
 
   int SectionIndex = -1;
-  auto FlagsList =
-      getSectionFlagsForTarget(this->Obj.getHeader().e_ident[ELF::EI_OSABI],
-                               this->Obj.getHeader().e_machine);
   for (const Elf_Shdr &Sec : cantFail(this->Obj.sections())) {
+    auto FlagsList =
+        getSectionFlagsForTarget(this->Obj.getHeader().e_ident[ELF::EI_OSABI],
+                                 this->Obj.getHeader().e_machine, Sec.sh_type);
     DictScope SectionD(W, "Section");
     W.printNumber("Index", ++SectionIndex);
     W.printNumber("Name", this->getPrintableSectionName(Sec), Sec.sh_name);

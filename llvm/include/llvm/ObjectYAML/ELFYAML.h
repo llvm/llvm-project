@@ -703,6 +703,9 @@ struct Object {
   // custom data that does not belong to any section.
   std::vector<std::unique_ptr<Chunk>> Chunks;
 
+  // Section flag names may depend on the section type being mapped.
+  const Section *CurrentSection = nullptr;
+
   // Although in reality the symbols reside in a section, it is a lot
   // cleaner and nicer if we read them from the YAML as a separate
   // top-level key, which automatically ensures that invariants like there
