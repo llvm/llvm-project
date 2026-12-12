@@ -394,6 +394,7 @@ class MUBUFGetBaseOpcode<string Op> {
 class MUBUF_Pseudo <string opName, dag outs, dag ins,
                     string asmOps, list<dag> pattern=[]> :
   BUF_Pseudo <opName, outs, ins, asmOps, pattern> {
+  bit IsFormat = false;
 
   Instruction BaseOpcode = !cast<Instruction>(MUBUFGetBaseOpcode<NAME>.ret);
   let MUBUF = 1;
@@ -1070,6 +1071,7 @@ multiclass MUBUF_Pseudo_Atomics <string opName,
 // MUBUF Instructions
 //===----------------------------------------------------------------------===//
 
+let IsFormat = true in {
 let OtherPredicates = [HasFormattedMUBUFInsts] in
 defm BUFFER_LOAD_FORMAT_X : MUBUF_Pseudo_Loads_Lds <
   "buffer_load_format_x", f32
@@ -1162,6 +1164,7 @@ let TiedSourceNotRead = 1 in {
   >;
 } // End OtherPredicates = [HasPackedD16VMem].
 } // End SubtargetPredicate = HasFormattedMUBUFInsts.
+} // End IsFormat = true
 
 defm BUFFER_LOAD_UBYTE : MUBUF_Pseudo_Loads_Lds <
   "buffer_load_ubyte", i32
@@ -1419,7 +1422,7 @@ defm BUFFER_LOAD_SHORT_D16 : MUBUF_Pseudo_Loads_t16 <
 >;
 } // End TiedSourceNotRead
 
-let OtherPredicates = [HasFormattedMUBUFInsts] in
+let OtherPredicates = [HasFormattedMUBUFInsts], IsFormat = true in
 defm BUFFER_STORE_FORMAT_D16_HI_X : MUBUF_Pseudo_Stores <
   "buffer_store_format_d16_hi_x", i32
 >;
@@ -3948,7 +3951,7 @@ def MUBUFInfoTable : GenericTable {
   let CppTypeName = "MUBUFInfo";
   let Fields = [
     "Opcode", "BaseOpcode", "elements", "has_vaddr", "has_srsrc", "has_soffset",
-    "IsBufferInv", "tfe", "offen", "idxen", "addr64"
+    "IsBufferInv", "tfe", "offen", "idxen", "addr64", "IsFormat"
   ];
 
   let PrimaryKey = ["Opcode"];

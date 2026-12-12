@@ -381,6 +381,7 @@ struct MUBUFInfo {
   bool offen;
   bool idxen;
   bool addr64;
+  bool IsFormat;
 };
 
 struct MTBUFInfo {
@@ -593,6 +594,11 @@ bool getBUFAddr64(unsigned Opc) {
     return Info->addr64;
   const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
   return Info && Info->addr64;
+}
+
+bool getMUBUFIsFormat(unsigned Opc) {
+  const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc);
+  return Info && Info->IsFormat;
 }
 
 bool getSMEMIsBuffer(unsigned Opc) {
