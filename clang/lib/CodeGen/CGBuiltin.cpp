@@ -5762,6 +5762,11 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
     EmitAnyExprToMem(E->getArg(1), Dest, Qualifiers(), /*IsInitializer=*/true);
     return RValue::get(nullptr);
   }
+  case Builtin::BI__slice_pointer: {
+    Value *Ptr = EmitScalarExpr(E->getArg(0));
+    Value *Length = EmitScalarExpr(E->getArg(1));
+    return RValue::get(EmitSafeCxxFatPointer(Ptr, Length, E->getType()));
+  }
   case Builtin::BI__builtin_launder: {
     const Expr *Arg = E->getArg(0);
     QualType ArgTy = Arg->getType()->getPointeeType();

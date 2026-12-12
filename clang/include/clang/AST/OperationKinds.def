@@ -380,6 +380,10 @@ CAST_OPERATION(HLSLElementwiseCast)
 // Splat cast for Aggregates (HLSL only).
 CAST_OPERATION(HLSLAggregateSplatCast)
 
+// [Safe C++] Converts a pointer or borrow to an array of N T ('T[N]' or
+// '[T; N]') to the same kind of fat pointer to '[T; dyn]', whose length is N.
+CAST_OPERATION(SafeCxxArrayToSlice)
+
 //===- Binary Operations  -------------------------------------------------===//
 // Operators listed in order of precedence.
 // Note that additions to this should also update the StmtVisitor class,
@@ -465,6 +469,10 @@ UNARY_OPERATION(BorrowConst, "^const")
 // [Safe C++] Relocation and drop of an owned place: 'rel x' and 'drp x'
 UNARY_OPERATION(Rel, "rel")
 UNARY_OPERATION(Drp, "drp")
+// [Safe C++] Postfix element count and data pointer of an array or slice
+// glvalue: 'x~length' and 'x~as_pointer'
+UNARY_OPERATION(Length, "~length")
+UNARY_OPERATION(AsPointer, "~as_pointer")
 
 #undef CAST_OPERATION
 #undef BINARY_OPERATION

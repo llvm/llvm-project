@@ -754,6 +754,8 @@ til::SExpr *SExprBuilder::translateUnaryOperator(const UnaryOperator *UO,
   // Relocation and drop read and end the place.
   case UO_Rel:
   case UO_Drp:
+  case UO_Length:
+  case UO_AsPointer:
     return new (Arena) til::Undefined(UO);
 
   // We treat these as no-ops

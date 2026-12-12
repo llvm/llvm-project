@@ -129,6 +129,8 @@ static bool isBehindSharedBorrow(const Body &B, const Place &P) {
     case Projection::ConstantIndex:
       if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
         T = AT->getElementType();
+      else if (const auto *ST = T->getAs<SafeCxxSliceType>())
+        T = ST->getElementType();
       else
         T = QualType();
       break;

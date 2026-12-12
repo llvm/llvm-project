@@ -221,6 +221,10 @@ class Sema;
     /// the mutable context (`mut x`) binds to 'T^' as if by '^'.
     ICK_Mut_Borrow,
 
+    /// Safe C++ array-to-slice conversion: a pointer or borrow to an array of
+    /// N T converts to the same kind of pointer to '[T; dyn]'.
+    ICK_SafeCxx_Array_To_Slice,
+
     /// The number of conversion kinds
     ICK_Num_Conversion_Kinds,
   };

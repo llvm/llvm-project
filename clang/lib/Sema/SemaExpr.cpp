@@ -5611,6 +5611,14 @@ void Sema::CheckSubscriptAccessOfNoDeref(const ArraySubscriptExpr *E) {
 ExprResult
 Sema::CreateBuiltinArraySubscriptExpr(Expr *Base, SourceLocation LLoc,
                                       Expr *Idx, SourceLocation RLoc) {
+  if (getLangOpts().CPlusPlus) {
+    QualType BaseTy = Base->getType();
+    if (BaseTy->isSafeCxxSliceType() ||
+        (BaseTy->isBorrowType() &&
+         BaseTy->getPointeeType()->isSafeCxxSliceType()))
+      return CreateSafeCxxSliceSubscript(Base, LLoc, Idx, RLoc);
+  }
+
   Expr *LHSExp = Base;
   Expr *RHSExp = Idx;
 
@@ -17022,6 +17030,10 @@ ExprResult Sema::CreateBuiltinUnaryOp(SourceLocation OpLoc,
     case UO_BorrowConst:
       resultType = CheckBorrowOperand(Input, OpLoc,
                                       /*IsShared=*/Opc == UO_BorrowConst);
+      break;
+    case UO_Length:
+    case UO_AsPointer:
+      resultType = CheckSafeCxxSliceProperty(Input.get(), Opc, OpLoc);
       break;
     case UO_Plus:
     case UO_Minus:

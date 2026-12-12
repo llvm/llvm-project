@@ -695,6 +695,9 @@ EmitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *M) {
 
 RValue
 CodeGenFunction::EmitReferenceBindingToExpr(const Expr *E) {
+  if (E->getType()->isSafeCxxSliceType())
+    return RValue::get(EmitSafeCxxSliceAddress(E));
+
   // Emit the expression as an lvalue.
   LValue LV = EmitLValue(E);
   assert(LV.isSimple());
@@ -3407,6 +3410,8 @@ Address
 CodeGenFunction::EmitLoadOfReference(LValue RefLVal,
                                      LValueBaseInfo *PointeeBaseInfo,
                                      TBAAAccessInfo *PointeeTBAAInfo) {
+  if (RefLVal.getType()->isSafeCxxFatPointerType())
+    return EmitLoadOfReferenceLValue(RefLVal).getAddress();
   llvm::LoadInst *Load =
       Builder.CreateLoad(RefLVal.getAddress(), RefLVal.isVolatile());
   CGM.DecorateInstructionWithTBAA(Load, RefLVal.getTBAAInfo());
@@ -3438,6 +3443,12 @@ CodeGenFunction::EmitLoadOfReference(LValue RefLVal,
 }
 
 LValue CodeGenFunction::EmitLoadOfReferenceLValue(LValue RefLVal) {
+  if (RefLVal.getType()->isSafeCxxFatPointerType()) {
+    llvm::LoadInst *Load =
+        Builder.CreateLoad(RefLVal.getAddress(), RefLVal.isVolatile());
+    CGM.DecorateInstructionWithTBAA(Load, RefLVal.getTBAAInfo());
+    return MakeSafeCxxSliceLValue(Load, RefLVal.getType()->getPointeeType());
+  }
   LValueBaseInfo PointeeBaseInfo;
   TBAAAccessInfo PointeeTBAAInfo;
   Address PointeeAddr = EmitLoadOfReference(RefLVal, &PointeeBaseInfo,
@@ -3941,6 +3952,13 @@ LValue CodeGenFunction::EmitUnaryOpLValue(const UnaryOperator *E) {
   case UO_Deref: {
     QualType T = E->getSubExpr()->getType()->getPointeeType();
     assert(!T.isNull() && "CodeGenFunction::EmitUnaryOpLValue: Illegal type");
+
+    if (T->isSafeCxxSliceType()) {
+      LValue LV =
+          MakeSafeCxxSliceLValue(EmitScalarExpr(E->getSubExpr()), T);
+      LV.getQuals().setAddressSpace(ExprTy.getAddressSpace());
+      return LV;
+    }
 
     LValueBaseInfo BaseInfo;
     TBAAAccessInfo TBAAInfo;
@@ -5170,6 +5188,9 @@ void CodeGenFunction::EmitCountedByBoundsChecking(
 
 LValue CodeGenFunction::EmitArraySubscriptExpr(const ArraySubscriptExpr *E,
                                                bool Accessed) {
+  if (E->getBase()->getType()->isSafeCxxSliceType())
+    return EmitSafeCxxSliceSubscript(E);
+
   // The index must always be an integer, which is not an aggregate.  Emit it
   // in lexical order (this complexity is, sadly, required by C++17).
   llvm::Value *IdxPre =
@@ -6512,6 +6533,7 @@ LValue CodeGenFunction::EmitCastLValue(const CastExpr *E) {
   case CK_HLSLArrayRValue:
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
+  case CK_SafeCxxArrayToSlice:
     return EmitUnsupportedLValue(E, "unexpected cast lvalue");
 
   case CK_Dependent:
@@ -7111,6 +7133,8 @@ LValue CodeGenFunction::EmitCallExprLValue(const CallExpr *E,
          "Can't have a scalar return unless the return type is a "
          "reference type!");
 
+  if (E->getType()->isSafeCxxSliceType())
+    return MakeSafeCxxSliceLValue(RV.getScalarVal(), E->getType());
   return MakeNaturalAlignPointeeAddrLValue(RV.getScalarVal(), E->getType());
 }
 
@@ -7779,4 +7803,87 @@ void CodeGenFunction::FlattenAccessAndTypeLValue(
         AccessList.emplace_back(LVal);
     }
   }
+}
+
+llvm::Value *CodeGenFunction::EmitSafeCxxFatPointer(llvm::Value *Ptr,
+                                                    llvm::Value *Length,
+                                                    QualType FatTy) {
+  llvm::Value *Fat = llvm::PoisonValue::get(ConvertType(FatTy));
+  Fat = Builder.CreateInsertValue(Fat, Ptr, 0);
+  return Builder.CreateInsertValue(Fat, Length, 1);
+}
+
+LValue CodeGenFunction::MakeSafeCxxSliceLValue(llvm::Value *Fat,
+                                               QualType SliceTy) {
+  QualType ElemTy = getContext().getSafeCxxSliceElementType(SliceTy);
+  llvm::Value *Ptr = Builder.CreateExtractValue(Fat, 0, "slice.ptr");
+  llvm::Value *Length = Builder.CreateExtractValue(Fat, 1, "slice.len");
+  Address Addr(Ptr, ConvertTypeForMem(SliceTy),
+               getContext().getTypeAlignInChars(ElemTy));
+  return MakeAddrLValue(Addr, SliceTy, AlignmentSource::Type)
+      .setSafeCxxSliceLength(Length);
+}
+
+/// The element count of the slice lvalue \p LV, emitted from \p E.
+static llvm::Value *getSafeCxxSliceLength(CodeGenFunction &CGF, LValue LV,
+                                          const Expr *E) {
+  if (llvm::Value *Length = LV.getSafeCxxSliceLength())
+    return Length;
+  CGF.CGM.ErrorUnsupported(E, "slice expression");
+  return llvm::PoisonValue::get(CGF.SizeTy);
+}
+
+llvm::Value *CodeGenFunction::EmitSafeCxxSliceAddress(const Expr *E) {
+  LValue LV = EmitLValue(E);
+  return EmitSafeCxxFatPointer(LV.getPointer(*this),
+                               getSafeCxxSliceLength(*this, LV, E),
+                               getContext().getPointerType(E->getType()));
+}
+
+llvm::Value *CodeGenFunction::EmitSafeCxxLength(const Expr *E) {
+  if (E->getType()->isSafeCxxSliceType())
+    return getSafeCxxSliceLength(*this, EmitLValue(E), E);
+  QualType ElemTy;
+  uint64_t Length = 0;
+  bool IsArray =
+      getContext().getSafeCxxArrayElements(E->getType(), ElemTy, Length);
+  assert(IsArray && "'~length' of a non-array");
+  (void)IsArray;
+  if (E->HasSideEffects(getContext()))
+    EmitIgnoredExpr(E);
+  return llvm::ConstantInt::get(SizeTy, Length);
+}
+
+llvm::Value *CodeGenFunction::EmitSafeCxxDataPointer(const Expr *E) {
+  // The first element of an array, or of a Safe C++ array's one field, is at
+  // its address.
+  return EmitLValue(E).getPointer(*this);
+}
+
+LValue CodeGenFunction::EmitSafeCxxSliceSubscript(const ArraySubscriptExpr *E) {
+  assert(E->getLHS() == E->getBase() && "slice subscript with swapped operands");
+  LValue Base = EmitLValue(E->getBase());
+  llvm::Value *Length = getSafeCxxSliceLength(*this, Base, E->getBase());
+  QualType IdxTy = E->getIdx()->getType();
+  llvm::Value *Idx = Builder.CreateIntCast(
+      EmitScalarExpr(E->getIdx()), SizeTy,
+      IdxTy->isSignedIntegerOrEnumerationType(), "idxprom");
+
+  // A negative index converts to a size_t no less than the length.
+  llvm::Value *InBounds = Builder.CreateICmpULT(Idx, Length, "slice.inbounds");
+  llvm::BasicBlock *Cont = createBasicBlock("slice.cont");
+  llvm::BasicBlock *OutOfBounds = createBasicBlock("slice.oob");
+  Builder.CreateCondBr(InBounds, Cont, OutOfBounds);
+  EmitBlock(OutOfBounds);
+  EmitTrapCall(llvm::Intrinsic::trap);
+  Builder.CreateUnreachable();
+  EmitBlock(Cont);
+
+  QualType ElemTy = E->getType();
+  llvm::Type *ElemLLVMTy = ConvertTypeForMem(ElemTy);
+  Address Elem = Builder.CreateInBoundsGEP(
+      Base.getAddress().withElementType(ElemLLVMTy), {Idx}, ElemLLVMTy,
+      getContext().getTypeAlignInChars(ElemTy), "slice.elem");
+  return MakeAddrLValue(Elem, ElemTy, Base.getBaseInfo(),
+                        CGM.getTBAAAccessInfo(ElemTy));
 }

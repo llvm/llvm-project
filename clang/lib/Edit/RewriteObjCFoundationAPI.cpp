@@ -1092,6 +1092,9 @@ static bool rewriteToNumericBoxedExpression(const ObjCMessageExpr *Msg,
       llvm_unreachable("HLSL-specific cast in Objective-C?");
       break;
 
+    case CK_SafeCxxArrayToSlice:
+      llvm_unreachable("Safe C++ cast in Objective-C?");
+
     case CK_FloatingToFixedPoint:
     case CK_FixedPointToFloating:
     case CK_FixedPointCast:

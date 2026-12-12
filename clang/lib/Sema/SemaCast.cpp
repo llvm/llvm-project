@@ -193,6 +193,19 @@ namespace {
       Self.CheckCastAlign(SrcExpr.get(), DestType, OpRange);
     }
 
+    /// Safe C++: whether the cast keeps a slice pointer's length meaningful.
+    /// The conversions that do (array to slice, null to slice pointer) were
+    /// applied to the operand already or are named by Kind; any other cast
+    /// between a slice pointer and something else is diagnosed.
+    bool checkSafeCxxSliceCast() {
+      if (Kind == CK_NullToPointer || Kind == CK_SafeCxxArrayToSlice ||
+          Kind == CK_PointerToBoolean || Kind == CK_ToVoid ||
+          Kind == CK_Dependent)
+        return true;
+      return !Self.CheckSafeCxxSlicePointerConversion(
+          SrcExpr.get()->getType(), DestType, OpRange.getBegin(), OpRange);
+    }
+
     void checkObjCConversion(CheckedConversionKind CCK,
                              bool IsReinterpretCast = false) {
       assert(Self.getLangOpts().allowsNonTrivialObjCLifetimeQualifiers());
@@ -1308,7 +1321,7 @@ void CastOperation::CheckReinterpretCast() {
     }
   }
 
-  if (isValidCast(tcr)) {
+  if (isValidCast(tcr) && checkSafeCxxSliceCast()) {
     if (Self.getLangOpts().allowsNonTrivialObjCLifetimeQualifiers())
       checkObjCConversion(CheckedConversionKind::OtherCast,
                           /*IsReinterpretCast=*/true);
@@ -1380,7 +1393,7 @@ void CastOperation::CheckStaticCast() {
     }
   }
 
-  if (isValidCast(tcr)) {
+  if (isValidCast(tcr) && checkSafeCxxSliceCast()) {
     if (Kind == CK_BitCast)
       checkCastAlign();
     if (Self.getLangOpts().allowsNonTrivialObjCLifetimeQualifiers())
@@ -2964,7 +2977,7 @@ void CastOperation::CheckCXXCStyleCast(bool FunctionalStyle,
     }
   }
 
-  if (isValidCast(tcr)) {
+  if (isValidCast(tcr) && checkSafeCxxSliceCast()) {
     if (Kind == CK_BitCast)
       checkCastAlign();
 

@@ -3110,7 +3110,8 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
 
   if (!IsThunk) {
     // FIXME: fix this properly, https://reviews.llvm.org/D100388
-    if (const auto *RefTy = RetTy->getAs<ReferenceType>()) {
+    const auto *RefTy = RetTy->getAs<ReferenceType>();
+    if (RefTy && !RetTy->isSafeCxxFatPointerType()) {
       QualType PTy = RefTy->getPointeeType();
       if (!PTy->isIncompleteType() && PTy->isConstantSizeType())
         RetAttrs.addDereferenceableAttr(
@@ -3357,7 +3358,10 @@ void CodeGenModule::ConstructAttributeList(StringRef Name,
       continue;
     }
 
-    if (const auto *RefTy = ParamType->getAs<ReferenceType>()) {
+    // A reference to a slice is a {pointer, length} pair, which takes no
+    // pointer attributes.
+    const auto *RefTy = ParamType->getAs<ReferenceType>();
+    if (RefTy && !ParamType->isSafeCxxFatPointerType()) {
       QualType PTy = RefTy->getPointeeType();
       if (!PTy->isIncompleteType() && PTy->isConstantSizeType())
         Attrs.addDereferenceableAttr(getMinimumObjectSize(PTy).getQuantity());

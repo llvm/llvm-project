@@ -169,6 +169,10 @@ bool castPreservesZero(const CastExpr *CE) {
     // FIXME: ABI-dependent.
     return false;
 
+  case CK_SafeCxxArrayToSlice:
+    // A null array pointer becomes a slice pointer with a nonzero length.
+    return false;
+
   case CK_AnyPointerToBlockPointerCast:
   case CK_BlockPointerToObjCPointerCast:
   case CK_CPointerToObjCPointerCast:

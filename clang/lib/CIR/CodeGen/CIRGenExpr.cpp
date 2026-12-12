@@ -323,6 +323,7 @@ Address CIRGenFunction::emitPointerWithAlignment(const Expr *expr,
     case CK_ToVoid:
     case CK_VectorSplat:
     case CK_ZeroToOCLOpaqueType:
+    case CK_SafeCxxArrayToSlice:
       // Classic codegen has a default that does nothing. In CIR, we are issuing
       // a diagnostic so we can examine casts that are reached here to be sure
       // no action is needed. If nothing is needed, the cast can be moved to the
@@ -1497,6 +1498,8 @@ LValue CIRGenFunction::emitUnaryOpLValue(const UnaryOperator *e) {
   case UO_BorrowConst:
   case UO_Rel:
   case UO_Drp:
+  case UO_Length:
+  case UO_AsPointer:
     llvm_unreachable("UnaryOperator of non-lvalue kind!");
   }
   llvm_unreachable("Unknown unary operator kind!");
@@ -2003,6 +2006,7 @@ LValue CIRGenFunction::emitCastLValue(const CastExpr *e) {
   case CK_HLSLArrayRValue:
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
+  case CK_SafeCxxArrayToSlice:
     llvm_unreachable("unexpected cast lvalue");
 
   case CK_Dependent:

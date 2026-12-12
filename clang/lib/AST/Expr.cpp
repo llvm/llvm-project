@@ -1898,6 +1898,11 @@ bool CastExpr::CastConsistency() const {
     assert(getSubExpr()->getType()->isBlockPointerType());
     goto CheckNoBasePath;
 
+  case CK_SafeCxxArrayToSlice:
+    assert(getType()->isSafeCxxFatPointerType());
+    assert(!getSubExpr()->getType()->isSafeCxxFatPointerType());
+    goto CheckNoBasePath;
+
   case CK_FunctionToPointerDecay:
     assert(getType()->isPointerType());
     assert(getSubExpr()->getType()->isFunctionType());
@@ -2709,6 +2714,8 @@ bool Expr::isUnusedResultAWarning(const Expr *&WarnE, SourceLocation &Loc,
     case UO_Not:
     case UO_LNot:
     case UO_Deref:
+    case UO_Length:
+    case UO_AsPointer:
       break;
     case UO_Coawait:
       // This is just the 'operator co_await' call inside the guts of a

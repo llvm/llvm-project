@@ -201,6 +201,7 @@ ImplicitConversionRank clang::GetConversionRank(ImplicitConversionKind Kind) {
       ICR_Conversion,
       ICR_Exact_Match,
       ICR_Exact_Match,
+      ICR_Conversion,
   };
   static_assert(std::size(Rank) == (int)ICK_Num_Conversion_Kinds);
   return Rank[(int)Kind];
@@ -268,6 +269,7 @@ static const char *GetImplicitConversionName(ImplicitConversionKind Kind) {
       "HLSL packed type conversion",
       "Shared borrow",
       "Mutable borrow",
+      "Array-to-slice conversion",
   };
   static_assert(std::size(Name) == (int)ICK_Num_Conversion_Kinds);
   return Name[Kind];
@@ -2683,6 +2685,13 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
   } else if (AllowObjCWritebackConversion &&
              S.ObjC().isObjCWritebackConversion(FromType, ToType, FromType)) {
     SCS.Second = ICK_Writeback_Conversion;
+  } else if (QualType Slice =
+                 S.getSafeCxxArrayToSliceConversion(FromType, ToType);
+             !Slice.isNull()) {
+    // A qualification conversion may follow, adding qualifiers to the
+    // elements.
+    SCS.Second = ICK_SafeCxx_Array_To_Slice;
+    FromType = Slice;
   } else if (S.IsPointerConversion(From, FromType, ToType, InOverloadResolution,
                                    FromType, IncompatibleObjC)) {
     // Pointer conversions (C++ 4.10).
@@ -3176,6 +3185,14 @@ bool Sema::IsPointerConversion(Expr *From, QualType FromType, QualType ToType,
                                QualType& ConvertedType,
                                bool &IncompatibleObjC) {
   IncompatibleObjC = false;
+  // A pointer to a Safe C++ slice converts only from a null pointer constant
+  // and to bool; its length would otherwise be lost or invented.
+  if (FromType->isSafeCxxFatPointerType() !=
+          ToType->isSafeCxxFatPointerType() &&
+      !(ToType->isSafeCxxFatPointerType() &&
+        isNullPointerConstantForConversion(From, InOverloadResolution,
+                                           Context)))
+    return false;
   if (isObjCPointerConversion(FromType, ToType, ConvertedType,
                               IncompatibleObjC))
     return true;
@@ -6722,6 +6739,7 @@ static bool CheckConvertedConstantConversions(Sema &S,
   case ICK_HLSL_Vector_Truncation:
   case ICK_HLSL_Matrix_Truncation:
   case ICK_HLSL_Packed_Type_Conversion:
+  case ICK_SafeCxx_Array_To_Slice:
     return false;
 
   case ICK_Lvalue_To_Rvalue:

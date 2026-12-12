@@ -10056,7 +10056,10 @@ bool LValueExprEvaluator::VisitExtVectorElementExpr(
 }
 
 bool LValueExprEvaluator::VisitArraySubscriptExpr(const ArraySubscriptExpr *E) {
-  if (E->getBase()->getType()->isSveVLSBuiltinType())
+  // A slice's elements are reached through a fat pointer, which the
+  // evaluator cannot form.
+  if (E->getBase()->getType()->isSveVLSBuiltinType() ||
+      E->getBase()->getType()->isSafeCxxSliceType())
     return Error(E);
 
   APSInt Index;
@@ -20488,6 +20491,7 @@ bool IntExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_MatrixCast:
   case CK_CoopMatrixCast:
   case CK_HLSLAggregateSplatCast:
+  case CK_SafeCxxArrayToSlice:
     llvm_unreachable("invalid cast kind for integral value");
 
   case CK_Dependent:
@@ -21437,6 +21441,7 @@ bool ComplexExprEvaluator::VisitCastExpr(const CastExpr *E) {
   case CK_HLSLMatrixTruncation:
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
+  case CK_SafeCxxArrayToSlice:
     llvm_unreachable("invalid cast kind for complex value");
 
   case CK_LValueToRValue:
@@ -23300,6 +23305,8 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
     case UO_BorrowConst:
     case UO_Rel:
     case UO_Drp:
+    case UO_Length:
+    case UO_AsPointer:
       // C99 6.6/3 allows increment and decrement within unevaluated
       // subexpressions of constant expressions, but they can never be ICEs
       // because an ICE cannot contain an lvalue operand.

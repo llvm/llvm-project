@@ -2310,6 +2310,38 @@ static ExprResult BuiltinSafeCxxRelocation(Sema &S, CallExpr *TheCall,
   return TheCall;
 }
 
+static ExprResult BuiltinSafeCxxSlicePointer(Sema &S, CallExpr *TheCall) {
+  if (S.checkArgCount(TheCall, 2))
+    return ExprError();
+  ExprResult Ptr = S.DefaultFunctionArrayLvalueConversion(TheCall->getArg(0));
+  if (Ptr.isInvalid())
+    return ExprError();
+  QualType PtrTy = Ptr.get()->getType();
+  QualType T = PtrTy->isPointerType() ? PtrTy->getPointeeType() : QualType();
+  if (T.isNull() || !T->isObjectType() || T->isArrayType() ||
+      T->isSafeCxxSliceType()) {
+    S.Diag(TheCall->getArg(0)->getBeginLoc(),
+           diag::err_safecxx_slice_pointer_arg)
+        << PtrTy << TheCall->getArg(0)->getSourceRange();
+    return ExprError();
+  }
+  if (S.RequireCompleteType(TheCall->getArg(0)->getBeginLoc(), T,
+                            diag::err_incomplete_type))
+    return ExprError();
+  ExprResult Length = S.PerformImplicitConversion(
+      TheCall->getArg(1), S.Context.getSizeType(), AssignmentAction::Passing);
+  if (Length.isInvalid())
+    return ExprError();
+  TheCall->setArg(0, Ptr.get());
+  TheCall->setArg(1, Length.get());
+  // Written 'const [T; dyn]*' rather than '[const T; dyn]*'; they are the
+  // same type.
+  QualType Slice = S.Context.getQualifiedType(
+      S.Context.getSafeCxxSliceType(T.getUnqualifiedType()), T.getQualifiers());
+  TheCall->setType(S.Context.getPointerType(Slice));
+  return TheCall;
+}
+
 static ExprResult BuiltinLaunder(Sema &S, CallExpr *TheCall) {
   if (S.checkArgCount(TheCall, 1))
     return ExprError();
@@ -3590,6 +3622,8 @@ Sema::CheckBuiltinFunctionCall(FunctionDecl *FDecl, unsigned BuiltinID,
   case Builtin::BI__rel_write:
     return BuiltinSafeCxxRelocation(*this, TheCall,
                                     BuiltinID == Builtin::BI__rel_write);
+  case Builtin::BI__slice_pointer:
+    return BuiltinSafeCxxSlicePointer(*this, TheCall);
   case Builtin::BI__builtin_is_within_lifetime:
     return BuiltinIsWithinLifetime(*this, TheCall);
   case Builtin::BI__builtin_trivially_relocate:
@@ -12615,6 +12649,7 @@ static std::optional<IntRange> TryGetExprRange(ASTContext &C, const Expr *E,
     // Operations with opaque sources are black-listed.
     case UO_Deref:
     case UO_AddrOf: // should be impossible
+    case UO_Length:
       return IntRange::forValueOfType(C, GetExprType(E));
 
     case UO_Minus: {

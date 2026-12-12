@@ -411,10 +411,11 @@ public:
   }
 
   void VisitArraySubscriptExpr(const ArraySubscriptExpr *E) {
-    // Subscripting a built-in array is allowed; it is bounds-checked.
-    // Subscripting a pointer is not.
+    // Subscripting a built-in array or a slice is allowed; it is
+    // bounds-checked. Subscripting a pointer is not.
     const Expr *Base = E->getBase()->IgnoreParenImpCasts();
-    if (!Base->getType()->isArrayType())
+    QualType BaseTy = Base->getType();
+    if (!BaseTy->isArrayType() && !BaseTy->isSafeCxxSliceType())
       found(E, UnsafeOpKind::PointerArith);
     Inherited::VisitStmt(E);
   }
@@ -3361,6 +3362,115 @@ TypeResult Sema::ActOnSafeCxxSliceType(SourceLocation LSquareLoc,
   TL.setLSquareLoc(LSquareLoc);
   TL.setRSquareLoc(RSquareLoc);
   return CreateParsedType(Slice, TLB.getTypeSourceInfo(Context, Slice));
+}
+
+QualType Sema::getSafeCxxArrayToSliceConversion(QualType FromType,
+                                                QualType ToType) {
+  // Only like converts to like: a pointer to a pointer, a borrow to a borrow.
+  auto GetPointee = [](QualType T, bool &IsBorrow) -> QualType {
+    if (const auto *P = T->getAs<PointerType>()) {
+      IsBorrow = false;
+      return P->getPointeeType();
+    }
+    if (const auto *B = T->getAs<BorrowType>()) {
+      IsBorrow = true;
+      return B->getPointeeType();
+    }
+    return QualType();
+  };
+  bool ToBorrow = false, FromBorrow = false;
+  QualType ToPointee = GetPointee(ToType, ToBorrow);
+  if (ToPointee.isNull() || !ToPointee->isSafeCxxSliceType())
+    return QualType();
+  QualType FromPointee = GetPointee(FromType, FromBorrow);
+  if (FromPointee.isNull() || FromBorrow != ToBorrow)
+    return QualType();
+  QualType Element;
+  uint64_t Length = 0;
+  if (!Context.getSafeCxxArrayElements(FromPointee, Element, Length) ||
+      !Context.hasSameUnqualifiedType(
+          Element, Context.getSafeCxxSliceElementType(ToPointee)))
+    return QualType();
+  QualType Slice = Context.getSafeCxxSliceType(Element);
+  return ToBorrow ? Context.getBorrowType(Slice)
+                  : Context.getPointerType(Slice);
+}
+
+QualType Sema::CheckSafeCxxSliceProperty(Expr *E, UnaryOperatorKind Opc,
+                                         SourceLocation OpLoc) {
+  assert((Opc == UO_Length || Opc == UO_AsPointer) && "not a slice property");
+  QualType T = E->getType();
+  if (T->isDependentType())
+    return Context.DependentTy;
+  QualType Element;
+  uint64_t Length = 0;
+  if (T->isSafeCxxSliceType())
+    Element = Context.getSafeCxxSliceElementType(T);
+  else if (!Context.getSafeCxxArrayElements(T, Element, Length)) {
+    Diag(OpLoc, diag::err_safecxx_slice_property)
+        << (Opc == UO_AsPointer) << T << E->getSourceRange();
+    return QualType();
+  }
+  if (Opc == UO_Length)
+    return Context.getSizeType();
+  // The data pointer of a temporary array would dangle.
+  if (!E->isGLValue()) {
+    Diag(OpLoc, diag::err_typecheck_invalid_lvalue_addrof)
+        << T << E->getSourceRange();
+    return QualType();
+  }
+  return Context.getPointerType(Element);
+}
+
+ExprResult Sema::CreateSafeCxxSliceSubscript(Expr *Base, SourceLocation LLoc,
+                                             Expr *Idx, SourceLocation RLoc) {
+  // 'b[i]' for a borrow 'b' of a slice means '(*b)[i]'.
+  if (Base->getType()->isBorrowType()) {
+    ExprResult Deref =
+        CreateBuiltinUnaryOp(Base->getBeginLoc(), UO_Deref, Base);
+    if (Deref.isInvalid())
+      return ExprError();
+    Base = Deref.get();
+  }
+  assert(Base->getType()->isSafeCxxSliceType() && Base->isGLValue() &&
+         "subscript of a non-slice");
+
+  ExprResult Index = DefaultLvalueConversion(Idx);
+  if (Index.isInvalid())
+    return ExprError();
+  Index = UsualUnaryConversions(Index.get());
+  if (Index.isInvalid())
+    return ExprError();
+  Idx = Index.get();
+  if (!Idx->isTypeDependent() &&
+      !Idx->getType()->isIntegralOrUnscopedEnumerationType())
+    return ExprError(Diag(LLoc, diag::err_typecheck_subscript_not_integer)
+                     << Idx->getSourceRange());
+
+  QualType Element = Context.getSafeCxxSliceElementType(Base->getType());
+  return new (Context) ArraySubscriptExpr(Base, Idx, Element, VK_LValue,
+                                          OK_Ordinary, RLoc);
+}
+
+bool Sema::CheckSafeCxxSlicePointerConversion(QualType FromType,
+                                              QualType ToType,
+                                              SourceLocation Loc,
+                                              SourceRange Range) {
+  bool FromFat = FromType->isSafeCxxFatPointerType();
+  bool ToFat = ToType->isSafeCxxFatPointerType();
+  // A cast to a reference binds a glvalue, which is a slice exactly when the
+  // reference is fat.
+  if (ToType->isReferenceType())
+    FromFat = FromType->isSafeCxxSliceType();
+  if (FromFat == ToFat || ToType->isBooleanType() || ToType->isVoidType())
+    return false;
+  // A null pointer constant, or a nullptr_t, converts to a slice pointer.
+  if (ToFat && FromType->isNullPtrType())
+    return false;
+  Diag(Loc, diag::err_safecxx_slice_pointer_cast)
+      << (FromFat ? FromType : ToType) << (FromFat ? ToType : FromType)
+      << Range;
+  return true;
 }
 
 void Sema::BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,

@@ -1394,6 +1394,7 @@ public:
     case CK_HLSLArrayRValue:
     case CK_HLSLElementwiseCast:
     case CK_HLSLAggregateSplatCast:
+    case CK_SafeCxxArrayToSlice:
       return nullptr;
     }
     llvm_unreachable("Invalid CastKind");
@@ -2239,6 +2240,14 @@ llvm::Constant *ConstantLValueEmitter::tryEmit() {
   // non-zero null pointer and addrspace casts that aren't trivially
   // represented in LLVM IR.
   auto destTy = CGM.getTypes().ConvertTypeForMem(DestType);
+
+  // A constant slice pointer can only be null: the evaluator has no way to
+  // form one with a length.
+  if (DestType->isSafeCxxFatPointerType()) {
+    if (base || !Value.isNullPointer())
+      return nullptr;
+    return llvm::Constant::getNullValue(destTy);
+  }
   assert(isa<llvm::IntegerType>(destTy) || isa<llvm::PointerType>(destTy));
 
   // If there's no base at all, this is a null or absolute pointer,

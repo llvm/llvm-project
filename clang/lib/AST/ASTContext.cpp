@@ -4297,6 +4297,26 @@ QualType ASTContext::getSafeCxxSliceElementType(QualType T) const {
   return getQualifiedType(Slice->getElementType(), Split.Quals);
 }
 
+bool ASTContext::getSafeCxxArrayElements(QualType T, QualType &Element,
+                                         uint64_t &Length) const {
+  if (const auto *CAT = getAsConstantArrayType(T)) {
+    Element = CAT->getElementType();
+    Length = CAT->getZExtSize();
+    return true;
+  }
+  const auto *Spec = dyn_cast_if_present<ClassTemplateSpecializationDecl>(
+      T->getAsRecordDecl());
+  if (!Spec || !isSafeCxxArrayRecord(Spec))
+    return false;
+  const TemplateArgumentList &Args = Spec->getTemplateArgs();
+  if (Args.size() != 2 || Args[0].getKind() != TemplateArgument::Type ||
+      Args[1].getKind() != TemplateArgument::Integral)
+    return false;
+  Element = getQualifiedType(Args[0].getAsType(), T.getQualifiers());
+  Length = Args[1].getAsIntegral().getZExtValue();
+  return true;
+}
+
 QualType ASTContext::getLifetimeBoundType(QualType Underlying,
                                           ArrayRef<LifetimeArg> Args) const {
   assert(!Args.empty() && "lifetime-bound type with no lifetime arguments");
@@ -4859,6 +4879,10 @@ void ASTContext::collectLifetimeArgs(QualType T,
     }
     if (const auto *AT = dyn_cast<ArrayType>(Ty)) {
       T = AT->getElementType();
+      continue;
+    }
+    if (const auto *ST = dyn_cast<SafeCxxSliceType>(Ty)) {
+      T = ST->getElementType();
       continue;
     }
     // Each element of an expanded pack has the pattern's lifetimes.

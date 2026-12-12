@@ -77,6 +77,10 @@ static void collectVariance(const ASTContext &Ctx, QualType T,
       T = AT->getElementType();
       continue;
     }
+    if (T->isSafeCxxSliceType()) {
+      T = Ctx.getSafeCxxSliceElementType(T);
+      continue;
+    }
     if (const auto *RD = T->getAsCXXRecordDecl())
       Inv.append(Ctx.getNumClassLifetimeParams(RD), true);
     break;
@@ -182,6 +186,8 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
       if (!Info.Type.isNull()) {
         if (const ArrayType *AT = Info.Type->getAsArrayTypeUnsafe())
           Info.Type = AT->getElementType();
+        else if (Info.Type->isSafeCxxSliceType())
+          Info.Type = Ctx.getSafeCxxSliceElementType(Info.Type);
         else
           Info.Type = pointeeOf(Info.Type);
       }
@@ -617,6 +623,9 @@ static void collectBorrowNesting(const ASTContext &Ctx, QualType T,
     return collectBorrowNesting(Ctx, T->getPointeeType(), Pos, Out);
   if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
     return collectBorrowNesting(Ctx, AT->getElementType(), Pos, Out);
+  if (T->isSafeCxxSliceType())
+    return collectBorrowNesting(Ctx, Ctx.getSafeCxxSliceElementType(T), Pos,
+                                Out);
   if (const auto *RD = T->getAsCXXRecordDecl())
     Pos += Ctx.getNumClassLifetimeParams(RD);
 }

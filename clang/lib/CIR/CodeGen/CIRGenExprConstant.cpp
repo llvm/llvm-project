@@ -648,6 +648,7 @@ public:
     case CK_HLSLMatrixTruncation:
     case CK_HLSLElementwiseCast:
     case CK_HLSLAggregateSplatCast:
+    case CK_SafeCxxArrayToSlice:
       return {};
     }
     llvm_unreachable("Invalid CastKind");

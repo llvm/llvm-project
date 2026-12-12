@@ -1893,6 +1893,12 @@ public:
   /// written on the slice applied to it, as for arrays.
   QualType getSafeCxxSliceElementType(QualType T) const;
 
+  /// If \p T is a constant array 'U[N]' or a Safe C++ array '[U; N]', set
+  /// \p Element to U with the qualifiers of \p T applied and \p Length to N,
+  /// and return true. A Safe C++ array need not be complete.
+  bool getSafeCxxArrayElements(QualType T, QualType &Element,
+                               uint64_t &Length) const;
+
   /// Return the uniqued sugar type for Safe C++ lifetime arguments \p Args
   /// on \p Underlying. The qualifiers of \p Underlying are kept outside the
   /// new node.

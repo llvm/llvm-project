@@ -2316,6 +2316,8 @@ template <class Emitter>
 bool Compiler<Emitter>::VisitArraySubscriptExpr(const ArraySubscriptExpr *E) {
   if (E->getType()->isVoidType() || E->containsErrors())
     return false;
+  if (E->getBase()->getType()->isSafeCxxSliceType())
+    return this->emitInvalid(E);
 
   const Expr *LHS = E->getLHS();
   const Expr *RHS = E->getRHS();
@@ -8381,6 +8383,8 @@ bool Compiler<Emitter>::VisitUnaryOperator(const UnaryOperator *E) {
     return this->delegate(SubExpr);
   case UO_Rel: // rel x
   case UO_Drp: // drp x
+  case UO_Length:    // x~length
+  case UO_AsPointer: // x~as_pointer
     return this->emitInvalid(E);
   case UO_Coawait:
     assert(false && "Unhandled opcode");

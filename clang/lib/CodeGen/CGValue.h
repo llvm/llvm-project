@@ -247,6 +247,10 @@ class LValue {
 
   Expr *BaseIvarExp;
 
+  // The number of elements of a Safe C++ slice lvalue, whose address is that
+  // of its first element. Null for other lvalues.
+  llvm::Value *SafeCxxSliceLength;
+
 private:
   void Initialize(QualType Type, Qualifiers Quals, Address Addr,
                   LValueBaseInfo BaseInfo, TBAAAccessInfo TBAAInfo) {
@@ -270,6 +274,7 @@ private:
     this->Nontemporal = false;
     this->ThreadLocalRef = false;
     this->BaseIvarExp = nullptr;
+    this->SafeCxxSliceLength = nullptr;
   }
 
   void initializeSimpleLValue(Address Addr, QualType Type,
@@ -343,6 +348,12 @@ public:
 
   Expr *getBaseIvarExp() const { return BaseIvarExp; }
   void setBaseIvarExp(Expr *V) { BaseIvarExp = V; }
+
+  llvm::Value *getSafeCxxSliceLength() const { return SafeCxxSliceLength; }
+  LValue setSafeCxxSliceLength(llvm::Value *Length) {
+    SafeCxxSliceLength = Length;
+    return *this;
+  }
 
   TBAAAccessInfo getTBAAInfo() const { return TBAAInfo; }
   void setTBAAInfo(TBAAAccessInfo Info) { TBAAInfo = Info; }

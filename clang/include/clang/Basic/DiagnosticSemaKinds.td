@@ -4299,6 +4299,14 @@ def note_safecxx_pinned : Note<
 def err_safecxx_rel_builtin_pointer : Error<
   "first argument to '%select{__rel_read|__rel_write}0' must be a pointer to "
   "%select{an|a non-const}0 object type that is not an array (have %1)">;
+def err_safecxx_slice_pointer_arg : Error<
+  "first argument to '__slice_pointer' must be a pointer to an object type "
+  "that is not an array or slice (have %0)">;
+def err_safecxx_slice_property : Error<
+  "'~%select{length|as_pointer}0' must be applied to an array or slice, not "
+  "%1">;
+def err_safecxx_slice_pointer_cast : Error<
+  "cannot convert between slice pointer type %0 and %1">;
 def note_safecxx_rel_move : Note<
   "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
   "and destroys the original">;

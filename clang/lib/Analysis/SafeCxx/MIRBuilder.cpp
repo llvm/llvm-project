@@ -793,18 +793,23 @@ Value Builder::lowerImpl(const Expr *E) {
     }
     Value Idx = lower(ASE->getIdx());
     Operand IdxOp = toOperand(Idx, ASE->getIdx());
+    auto IndexLocal = [&]() -> LocalId {
+      if (IdxOp.K != Operand::Constant && IdxOp.P.isLocal())
+        return IdxOp.P.Local;
+      LocalId IdxLocal = newTemp(ASE->getIdx()->getType(), ASE->getIdx());
+      emitAssign(Place(IdxLocal), useOf(IdxOp, ASE->getIdx()),
+                 E->getExprLoc(), E);
+      return IdxLocal;
+    };
     if (const auto *Decay = dyn_cast<ImplicitCastExpr>(Base);
         Decay && Decay->getCastKind() == CK_ArrayToPointerDecay) {
       Place Array = toPlace(lower(Decay->getSubExpr()), Decay->getSubExpr());
-      LocalId IdxLocal;
-      if (IdxOp.K != Operand::Constant && IdxOp.P.isLocal()) {
-        IdxLocal = IdxOp.P.Local;
-      } else {
-        IdxLocal = newTemp(ASE->getIdx()->getType(), ASE->getIdx());
-        emitAssign(Place(IdxLocal), useOf(IdxOp, ASE->getIdx()),
-                   E->getExprLoc(), E);
-      }
-      return Value::place(Array.project(Projection::index(IdxLocal)));
+      return Value::place(Array.project(Projection::index(IndexLocal())));
+    }
+    // A slice is indexed in place, as an array is.
+    if (Base->getType()->isSafeCxxSliceType()) {
+      Place Slice = toPlace(lower(Base), Base);
+      return Value::place(Slice.project(Projection::index(IndexLocal())));
     }
     // Pointer arithmetic: *(base + idx).
     Value BaseV = lower(ASE->getBase());
@@ -1059,6 +1064,18 @@ Value Builder::lowerUnary(const UnaryOperator *UO) {
     emitPlaceStatement(Statement::Drop, toPlace(lower(Sub), Sub),
                        UO->getExprLoc(), UO);
     return Value();
+  case UO_Length:
+  case UO_AsPointer: {
+    // Both read only where the array or slice is, as '&' does.
+    if (!Sub->isGLValue())
+      return lowerOpaque(UO);
+    Rvalue RV;
+    RV.K = Rvalue::AddressOf;
+    RV.P = toPlace(lower(Sub), Sub);
+    RV.Mutable = UO->getOpcode() == UO_AsPointer &&
+                 !UO->getType()->getPointeeType().isConstQualified();
+    return finishPrvalue(UO, std::move(RV));
+  }
   case UO_Real:
   case UO_Imag:
   case UO_Coawait:

@@ -4642,6 +4642,23 @@ public:
                         llvm::function_ref<void(const Expr *Body)> EmitArm,
                         llvm::function_ref<void()> EmitNoMatch = nullptr);
   LValue EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M);
+
+  /// A pointer, borrow or reference to a Safe C++ slice '[T; dyn]' is the
+  /// LLVM value {ptr, size_t}: the address of the slice's first element and
+  /// its number of elements. Builds one of type \p FatTy.
+  llvm::Value *EmitSafeCxxFatPointer(llvm::Value *Ptr, llvm::Value *Length,
+                                     QualType FatTy);
+  /// The lvalue of the slice of type \p SliceTy that the fat pointer \p Fat
+  /// points to.
+  LValue MakeSafeCxxSliceLValue(llvm::Value *Fat, QualType SliceTy);
+  /// The fat pointer to the slice glvalue \p E.
+  llvm::Value *EmitSafeCxxSliceAddress(const Expr *E);
+  /// 'E~length' and 'E~as_pointer' of an array or slice glvalue \p E.
+  llvm::Value *EmitSafeCxxLength(const Expr *E);
+  llvm::Value *EmitSafeCxxDataPointer(const Expr *E);
+  /// The element 'S[I]' of the slice glvalue \p E's base, trapping when the
+  /// index is out of bounds.
+  LValue EmitSafeCxxSliceSubscript(const ArraySubscriptExpr *E);
   LValue EmitCastLValue(const CastExpr *E);
   LValue EmitMaterializeTemporaryExpr(const MaterializeTemporaryExpr *E);
   LValue EmitOpaqueValueLValue(const OpaqueValueExpr *e);

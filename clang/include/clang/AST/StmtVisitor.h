@@ -104,6 +104,8 @@ public:
       case UO_BorrowConst: DISPATCH(UnaryBorrowConst, UnaryOperator);
       case UO_Rel:       DISPATCH(UnaryRel,       UnaryOperator);
       case UO_Drp:       DISPATCH(UnaryDrp,       UnaryOperator);
+      case UO_Length:    DISPATCH(UnaryLength,    UnaryOperator);
+      case UO_AsPointer: DISPATCH(UnaryAsPointer, UnaryOperator);
       }
     }
 
@@ -180,6 +182,7 @@ public:
   UNARYOP_FALLBACK(Extension) UNARYOP_FALLBACK(Coawait)
   UNARYOP_FALLBACK(Borrow)    UNARYOP_FALLBACK(BorrowConst)
   UNARYOP_FALLBACK(Rel)       UNARYOP_FALLBACK(Drp)
+  UNARYOP_FALLBACK(Length)    UNARYOP_FALLBACK(AsPointer)
 #undef UNARYOP_FALLBACK
 
   // Base case, ignore it. :)

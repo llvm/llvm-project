@@ -1964,6 +1964,9 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
         isSafeCxxBorrowCaret(Tok.getLocation())) {
       ConsumeToken();
       if (!LHS.isInvalid())
+        LHS = Actions.MaybeConvertParenListExprToParenExpr(getCurScope(),
+                                                           LHS.get());
+      if (!LHS.isInvalid())
         LHS = Actions.BuildSafeCxxMutExpr(LHS.get()->getBeginLoc(), LHS.get());
       continue;
     }
@@ -1972,9 +1975,31 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
     if (isSafeCxxKeyword(Tok, Ident_rel) && NextToken().is(tok::period)) {
       SourceLocation RelLoc = ConsumeToken();
       if (!LHS.isInvalid())
+        LHS = Actions.MaybeConvertParenListExprToParenExpr(getCurScope(),
+                                                           LHS.get());
+      if (!LHS.isInvalid())
         LHS = Actions.BuildSafeCxxRelocation(RelLoc, LHS.get(),
                                              /*IsDrop=*/false);
       continue;
+    }
+    // Safe C++ postfix '~length' and '~as_pointer' of an array or slice. No
+    // C++ postfix-expression is followed by '~'.
+    if (Tok.is(tok::tilde) && NextToken().is(tok::identifier) &&
+        isSafeCxxBorrowCaret(Tok.getLocation())) {
+      IdentifierInfo *Name = NextToken().getIdentifierInfo();
+      if (Name->isStr("length") || Name->isStr("as_pointer")) {
+        SourceLocation OpLoc = ConsumeToken();
+        ConsumeToken();
+        if (!LHS.isInvalid())
+          LHS = Actions.MaybeConvertParenListExprToParenExpr(getCurScope(),
+                                                             LHS.get());
+        if (!LHS.isInvalid())
+          LHS = Actions.BuildUnaryOp(getCurScope(), OpLoc,
+                                     Name->isStr("length") ? UO_Length
+                                                           : UO_AsPointer,
+                                     LHS.get());
+        continue;
+      }
     }
     switch (Tok.getKind()) {
     case tok::code_completion:

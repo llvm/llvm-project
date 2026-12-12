@@ -464,6 +464,9 @@ public:
 
   /// EmitPointerToBoolConversion - Perform a pointer to boolean conversion.
   Value *EmitPointerToBoolConversion(Value *V, QualType QT) {
+    // A slice pointer is null when its data pointer is.
+    if (QT->isSafeCxxFatPointerType())
+      V = Builder.CreateExtractValue(V, 0);
     Value *Zero = CGF.CGM.getNullPointer(cast<llvm::PointerType>(V->getType()), QT);
 
     return Builder.CreateICmpNE(V, Zero, "tobool");
@@ -723,14 +726,26 @@ public:
     if (isa<MemberPointerType>(E->getType())) // never sugared
       return CGF.CGM.getMemberPointerConstant(E);
 
-    return EmitLValue(E->getSubExpr()).getPointer(CGF);
+    return EmitAddressOf(E->getSubExpr());
   }
   // A borrow is represented as the address of its lvalue operand.
   Value *VisitUnaryBorrow(const UnaryOperator *E) {
-    return EmitLValue(E->getSubExpr()).getPointer(CGF);
+    return EmitAddressOf(E->getSubExpr());
   }
   Value *VisitUnaryBorrowConst(const UnaryOperator *E) {
-    return EmitLValue(E->getSubExpr()).getPointer(CGF);
+    return EmitAddressOf(E->getSubExpr());
+  }
+  // The address of a glvalue; for a slice, its fat pointer.
+  Value *EmitAddressOf(const Expr *E) {
+    if (E->getType()->isSafeCxxSliceType())
+      return CGF.EmitSafeCxxSliceAddress(E);
+    return EmitLValue(E).getPointer(CGF);
+  }
+  Value *VisitUnaryLength(const UnaryOperator *E) {
+    return CGF.EmitSafeCxxLength(E->getSubExpr());
+  }
+  Value *VisitUnaryAsPointer(const UnaryOperator *E) {
+    return CGF.EmitSafeCxxDataPointer(E->getSubExpr());
   }
   // Relocating a scalar reads it. Ending its lifetime needs no code.
   Value *VisitUnaryRel(const UnaryOperator *E) {
@@ -1076,6 +1091,9 @@ Value *ScalarExprEmitter::EmitConversionToBool(Value *Src, QualType SrcType) {
 
   if (const MemberPointerType *MPT = dyn_cast<MemberPointerType>(SrcType))
     return CGF.CGM.getCXXABI().EmitMemberPointerIsNotNull(CGF, Src, MPT);
+
+  if (SrcType->isSafeCxxFatPointerType())
+    return EmitPointerToBoolConversion(Src, SrcType);
 
   // The conversion is a NOP, and will be done when CodeGening the builtin.
   if (SrcType == CGF.getContext().AMDGPUFeaturePredicateTy)
@@ -2957,6 +2975,9 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
     if (MustVisitNullValue(E))
       CGF.EmitIgnoredExpr(E);
 
+    // A null slice pointer has a null data pointer and length 0.
+    if (DestTy->isSafeCxxFatPointerType())
+      return llvm::Constant::getNullValue(ConvertType(DestTy));
     return CGF.CGM.getNullPointer(cast<llvm::PointerType>(ConvertType(DestTy)),
                               DestTy);
 
@@ -3047,6 +3068,19 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
   case CK_CoopMatrixCast: {
     return EmitScalarConversion(Visit(E), E->getType(), DestTy,
                                 CE->getExprLoc());
+  }
+  case CK_SafeCxxArrayToSlice: {
+    // The array's elements start at its address, for a Safe C++ array too:
+    // its one field is the builtin array.
+    QualType Element;
+    uint64_t Length = 0;
+    bool IsArray = CGF.getContext().getSafeCxxArrayElements(
+        E->getType()->getPointeeType(), Element, Length);
+    assert(IsArray && "slice conversion from a non-array");
+    (void)IsArray;
+    llvm::Value *Ptr = Visit(E);
+    return CGF.EmitSafeCxxFatPointer(
+        Ptr, llvm::ConstantInt::get(CGF.SizeTy, Length), DestTy);
   }
     // CK_HLSLAggregateSplatCast only handles splatting to vectors from a vec1
     // Casts were inserted in Sema to Cast the Src Expr to a Scalar and
@@ -5321,6 +5355,26 @@ Value *ScalarExprEmitter::EmitCompare(const BinaryOperator *E,
     Value *RHS = CGF.EmitScalarExpr(E->getRHS());
     Result = CGF.CGM.getCXXABI().EmitMemberPointerComparison(
                    CGF, LHS, RHS, MPT, E->getOpcode() == BO_NE);
+  } else if (LHSTy->isSafeCxxFatPointerType()) {
+    // Slice pointers are equal when both their data pointers and lengths
+    // are; they are ordered by their data pointers.
+    assert(RHSTy->isSafeCxxFatPointerType() && "mixed slice comparison");
+    Value *LHS = CGF.EmitScalarExpr(E->getLHS());
+    Value *RHS = CGF.EmitScalarExpr(E->getRHS());
+    Value *LPtr = Builder.CreateExtractValue(LHS, 0);
+    Value *RPtr = Builder.CreateExtractValue(RHS, 0);
+    if (E->getOpcode() == BO_EQ || E->getOpcode() == BO_NE) {
+      Value *SamePtr = Builder.CreateICmpEQ(LPtr, RPtr, "slice.ptr.eq");
+      Value *SameLen =
+          Builder.CreateICmpEQ(Builder.CreateExtractValue(LHS, 1),
+                               Builder.CreateExtractValue(RHS, 1),
+                               "slice.len.eq");
+      Result = Builder.CreateAnd(SamePtr, SameLen, "slice.eq");
+      if (E->getOpcode() == BO_NE)
+        Result = Builder.CreateNot(Result, "slice.ne");
+    } else {
+      Result = Builder.CreateICmp(UICmpOpc, LPtr, RPtr, "cmp");
+    }
   } else if (!LHSTy->isAnyComplexType() && !RHSTy->isAnyComplexType()) {
     BinOpInfo BOInfo = EmitBinOps(E);
     Value *LHS = BOInfo.LHS;

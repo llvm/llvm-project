@@ -1100,6 +1100,7 @@ void AggExprEmitter::VisitCastExpr(CastExpr *E) {
   case CK_CopyAndAutoreleaseBlockObject:
   case CK_BuiltinFnToFnPtr:
   case CK_ZeroToOCLOpaqueType:
+  case CK_SafeCxxArrayToSlice:
   case CK_MatrixCast:
   case CK_CoopMatrixCast:
   case CK_HLSLVectorTruncation:

@@ -9038,6 +9038,31 @@ public:
   /// complete object type, as for an array; null on error.
   QualType BuildSafeCxxSliceType(QualType Element, SourceRange Brackets);
 
+  /// Safe C++: if \p FromType is a pointer or borrow to an array of N T and
+  /// \p ToType is the same kind of pointer to a slice of T, ignoring
+  /// qualifiers, the pointer to `[T; dyn]` with the array's qualifiers,
+  /// which a qualification conversion may then take to \p ToType. Null
+  /// otherwise.
+  QualType getSafeCxxArrayToSliceConversion(QualType FromType,
+                                            QualType ToType);
+
+  /// Safe C++: the result type of `E~length` (\p Opc is UO_Length) or
+  /// `E~as_pointer` (UO_AsPointer) for the array or slice glvalue \p E;
+  /// diagnoses and returns null for any other operand.
+  QualType CheckSafeCxxSliceProperty(Expr *E, UnaryOperatorKind Opc,
+                                     SourceLocation OpLoc);
+
+  /// Safe C++: the subscript `S[I]` of the slice glvalue \p Base. A borrow
+  /// of a slice is dereferenced first.
+  ExprResult CreateSafeCxxSliceSubscript(Expr *Base, SourceLocation LLoc,
+                                         Expr *Idx, SourceLocation RLoc);
+
+  /// Safe C++: diagnoses a conversion between a pointer to a slice and a
+  /// pointer to anything else, other than to bool; returns true if it did.
+  bool CheckSafeCxxSlicePointerConversion(QualType FromType, QualType ToType,
+                                          SourceLocation Loc,
+                                          SourceRange Range);
+
   /// Safe C++: the one field of the array type \p Array being defined, the
   /// builtin array `T __elems[N]`, located at \p PointOfInstantiation.
   void BuildSafeCxxArrayFields(ClassTemplateSpecializationDecl *Array,

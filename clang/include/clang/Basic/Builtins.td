@@ -1262,6 +1262,14 @@ def SafeCxxRelWrite : LangBuiltin<"CXX_LANG"> {
   let Prototype = "void(...)";
 }
 
+// [Safe C++] __slice_pointer(p, n), for a 'T*' p, is the '[T; dyn]*' to the
+// n elements starting at p.
+def SafeCxxSlicePointer : LangBuiltin<"CXX_LANG"> {
+  let Spellings = ["__slice_pointer"];
+  let Attributes = [NoThrow, Const, CustomTypeChecking];
+  let Prototype = "void(...)";
+}
+
 def IsConstantEvaluated : LangBuiltin<"CXX_LANG"> {
   let Spellings = ["__builtin_is_constant_evaluated"];
   let Attributes = [NoThrow, Constexpr];
