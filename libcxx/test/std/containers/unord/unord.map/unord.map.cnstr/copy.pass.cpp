@@ -12,7 +12,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// unordered_map(const unordered_map& u);
+// unordered_map(const unordered_map& u); // constexpr since C++26
 
 #include <cassert>
 #include <cfloat>
@@ -104,7 +104,7 @@ void test_alloc() {
   }
 }
 
-void test() {
+TEST_CONSTEXPR_CXX26 bool test() {
   test_alloc<std::allocator<std::pair<const int, int> > >();
   test_alloc<min_allocator<std::pair<const int, int> > >();
 
@@ -138,10 +138,13 @@ void test() {
     assert(orig.size() == 3);
     assert(orig.get_allocator() == other_allocator<V>(10));
   }
+
+  return true;
 }
-
 int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
   test();
-
   return 0;
 }

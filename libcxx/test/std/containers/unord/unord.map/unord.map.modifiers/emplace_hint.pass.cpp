@@ -15,7 +15,7 @@
 // class unordered_map
 
 // template <class... Args>
-//     iterator emplace_hint(const_iterator p, Args&&... args);
+//     iterator emplace_hint(const_iterator p, Args&&... args); // constexpr since C++26
 
 #include <unordered_map>
 #include <cassert>
@@ -24,7 +24,7 @@
 #include "../../../Emplaceable.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<int, Emplaceable> C;
     typedef C::iterator R;
@@ -71,5 +71,12 @@ int main(int, char**) {
     assert(r->second == Emplaceable(6, 7));
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

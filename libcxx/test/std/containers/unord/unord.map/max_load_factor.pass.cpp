@@ -12,8 +12,8 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// float max_load_factor() const;
-// void max_load_factor(float mlf);
+// float max_load_factor() const; // constexpr since C++26
+// void max_load_factor(float mlf); // constexpr since C++26
 
 #include <unordered_map>
 #include <string>
@@ -22,7 +22,7 @@
 #include "test_macros.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::unordered_map<int, std::string> C;
     const C c;
@@ -60,5 +60,12 @@ int main(int, char**) {
   }
 #endif
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

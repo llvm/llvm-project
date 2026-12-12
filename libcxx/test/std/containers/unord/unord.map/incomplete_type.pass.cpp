@@ -7,7 +7,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// <unordered_map>
+// <unordered_map> // constexpr since C++26
 
 // Check that std::unordered_map and its iterators can be instantiated with an incomplete
 // type.
@@ -34,7 +34,7 @@ struct A {
 
 inline bool operator==(A const& L, A const& R) { return &L == &R; }
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   A a;
 
   // Make sure that the allocator isn't rebound to an incomplete type
@@ -42,5 +42,12 @@ int main(int, char**) {
       m;
   (void)m;
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// <unordered_map>
+// <unordered_map> // constexpr since C++26
 
 // template <class Key, class T, class Hash = hash<Key>, class Pred = equal_to<Key>,
 //           class Alloc = allocator<pair<const Key, T>>>

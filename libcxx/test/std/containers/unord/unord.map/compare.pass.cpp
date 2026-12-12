@@ -6,7 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 
-// <unordered_map>
+// <unordered_map> // constexpr since C++26
 
 // template <class Key, class T, class Hash = hash<Key>, class Pred = equal_to<Key>,
 //           class Alloc = allocator<pair<const Key, T>>>
@@ -31,7 +31,7 @@ struct std::hash<Key> {
   std::size_t operator()(Key const&) const { return 0; }
 };
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   typedef std::unordered_map<Key, int> MapT;
   typedef MapT::iterator Iter;
   MapT map;
@@ -41,5 +41,12 @@ int main(int, char**) {
   assert(result.second);
   assert(result.first->second == 42);
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }

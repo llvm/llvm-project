@@ -649,11 +649,12 @@ class __unordered_map_hasher {
   _LIBCPP_COMPRESSED_ELEMENT(_Hash, __hash_);
 
 public:
-  __unordered_map_hasher() _NOEXCEPT_(is_nothrow_default_constructible<_Hash>::value) : __hash_() {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __unordered_map_hasher() _NOEXCEPT_(is_nothrow_default_constructible<_Hash>::value)
+      : __hash_() {}
   __unordered_map_hasher(const _Hash& __h) _NOEXCEPT_(is_nothrow_copy_constructible<_Hash>::value) : __hash_(__h) {}
-  const _Hash& hash_function() const _NOEXCEPT { return __hash_; }
-  size_t operator()(const _Cp& __x) const { return __hash_(__x.first); }
-  size_t operator()(const _Key& __x) const { return __hash_(__x); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const _Hash& hash_function() const _NOEXCEPT { return __hash_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_t operator()(const _Cp& __x) const { return __hash_(__x.first); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 size_t operator()(const _Key& __x) const { return __hash_(__x); }
 #  if _LIBCPP_STD_VER >= 20
   template <typename _K2>
   size_t operator()(const _K2& __x) const {
@@ -677,39 +678,49 @@ class __unordered_map_equal {
   _LIBCPP_COMPRESSED_ELEMENT(_Pred, __pred_);
 
 public:
-  __unordered_map_equal() _NOEXCEPT_(is_nothrow_default_constructible<_Pred>::value) : __pred_() {}
-  __unordered_map_equal(const _Pred& __p) _NOEXCEPT_(is_nothrow_copy_constructible<_Pred>::value) : __pred_(__p) {}
-  const _Pred& key_eq() const _NOEXCEPT { return __pred_; }
-  bool operator()(const _Cp& __x, const _Cp& __y) const { return __pred_(__x.first, __y.first); }
-  bool operator()(const _Cp& __x, const _Key& __y) const { return __pred_(__x.first, __y); }
-  bool operator()(const _Key& __x, const _Cp& __y) const { return __pred_(__x, __y.first); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __unordered_map_equal() _NOEXCEPT_(is_nothrow_default_constructible<_Pred>::value)
+      : __pred_() {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __unordered_map_equal(const _Pred& __p)
+      _NOEXCEPT_(is_nothrow_copy_constructible<_Pred>::value)
+      : __pred_(__p) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 const _Pred& key_eq() const _NOEXCEPT { return __pred_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator()(const _Cp& __x, const _Cp& __y) const {
+    return __pred_(__x.first, __y.first);
+  }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator()(const _Cp& __x, const _Key& __y) const {
+    return __pred_(__x.first, __y);
+  }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator()(const _Key& __x, const _Cp& __y) const {
+    return __pred_(__x, __y.first);
+  }
 #  if _LIBCPP_STD_VER >= 20
   template <typename _K2>
-  bool operator()(const _Cp& __x, const _K2& __y) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator()(const _Cp& __x, const _K2& __y) const {
     return __pred_(__x.first, __y);
   }
   template <typename _K2>
-  bool operator()(const _K2& __x, const _Cp& __y) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator()(const _K2& __x, const _Cp& __y) const {
     return __pred_(__x, __y.first);
   }
   template <typename _K2>
-  bool operator()(const _Key& __x, const _K2& __y) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator()(const _Key& __x, const _K2& __y) const {
     return __pred_(__x, __y);
   }
   template <typename _K2>
-  bool operator()(const _K2& __x, const _Key& __y) const {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 bool operator()(const _K2& __x, const _Key& __y) const {
     return __pred_(__x, __y);
   }
 #  endif
-  void swap(__unordered_map_equal& __y) _NOEXCEPT_(__is_nothrow_swappable_v<_Pred>) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void swap(__unordered_map_equal& __y) _NOEXCEPT_(__is_nothrow_swappable_v<_Pred>) {
     using std::swap;
     swap(__pred_, __y.__pred_);
   }
 };
 
 template <class _Key, class _Cp, class _Pred, class _Hash>
-inline void swap(__unordered_map_equal<_Key, _Cp, _Pred, _Hash>& __x,
-                 __unordered_map_equal<_Key, _Cp, _Pred, _Hash>& __y) _NOEXCEPT_(_NOEXCEPT_(__x.swap(__y))) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline void
+swap(__unordered_map_equal<_Key, _Cp, _Pred, _Hash>& __x, __unordered_map_equal<_Key, _Cp, _Pred, _Hash>& __y)
+    _NOEXCEPT_(_NOEXCEPT_(__x.swap(__y))) {
   __x.swap(__y);
 }
 
@@ -775,24 +786,24 @@ public:
   typedef value_type& reference;
   using pointer = typename _HashIterator::pointer;
 
-  __hash_map_iterator() _NOEXCEPT {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_map_iterator() _NOEXCEPT {}
 
-  __hash_map_iterator(_HashIterator __i) _NOEXCEPT : __i_(__i) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_map_iterator(_HashIterator __i) _NOEXCEPT : __i_(__i) {}
 
-  reference operator*() const { return *__i_; }
-  pointer operator->() const { return pointer_traits<pointer>::pointer_to(*__i_); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 reference operator*() const { return *__i_; }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pointer operator->() const { return pointer_traits<pointer>::pointer_to(*__i_); }
 
-  __hash_map_iterator& operator++() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_map_iterator& operator++() {
     ++__i_;
     return *this;
   }
-  __hash_map_iterator operator++(int) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 __hash_map_iterator operator++(int) {
     __hash_map_iterator __t(*this);
     ++(*this);
     return __t;
   }
 
-  friend bool operator==(const __hash_map_iterator& __x, const __hash_map_iterator& __y) {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 friend bool operator==(const __hash_map_iterator& __x, const __hash_map_iterator& __y) {
     return __x.__i_ == __y.__i_;
   }
 #  if _LIBCPP_STD_VER <= 17
@@ -926,7 +937,7 @@ public:
   template <class _Key2, class _Tp2, class _Hash2, class _Pred2, class _Alloc2>
   friend class unordered_multimap;
 
-  unordered_map() _NOEXCEPT_(is_nothrow_default_constructible<__table>::value) {}
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 unordered_map() _NOEXCEPT_(is_nothrow_default_constructible<__table>::value) {}
   explicit unordered_map(size_type __n, const hasher& __hf = hasher(), const key_equal& __eql = key_equal());
 
   unordered_map(size_type __n, const hasher& __hf, const key_equal& __eql, const allocator_type& __a);
@@ -934,6 +945,7 @@ public:
   unordered_map(_InputIterator __first, _InputIterator __last);
   template <class _InputIterator>
 
+  _LIBCPP_CONSTEXPR_SINCE_CXX26
   unordered_map(_InputIterator __first,
                 _InputIterator __last,
                 size_type __n,
@@ -963,7 +975,7 @@ public:
   }
 #  endif
 
-  explicit unordered_map(const allocator_type& __a);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 explicit unordered_map(const allocator_type& __a);
   unordered_map(const unordered_map& __u) = default;
   unordered_map(const unordered_map& __u, const allocator_type& __a);
 #  ifndef _LIBCPP_CXX03_LANG
@@ -1011,7 +1023,7 @@ public:
   unordered_map(initializer_list<value_type> __il, size_type __n, const hasher& __hf, const allocator_type& __a)
       : unordered_map(__il, __n, __hf, key_equal(), __a) {}
 #  endif
-  ~unordered_map() {
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 ~unordered_map() {
     static_assert(sizeof(std::__diagnose_unordered_container_requirements<_Key, _Hash, _Pred>(0)), "");
   }
 
@@ -1021,25 +1033,27 @@ public:
   unordered_map& operator=(initializer_list<value_type> __il);
 #  endif // _LIBCPP_CXX03_LANG
 
-  [[__nodiscard__]] allocator_type get_allocator() const _NOEXCEPT { return allocator_type(__table_.__node_alloc()); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 allocator_type get_allocator() const _NOEXCEPT {
+    return allocator_type(__table_.__node_alloc());
+  }
 
-  [[__nodiscard__]] bool empty() const _NOEXCEPT { return __table_.size() == 0; }
-  [[__nodiscard__]] size_type size() const _NOEXCEPT { return __table_.size(); }
-  [[__nodiscard__]] size_type max_size() const _NOEXCEPT { return __table_.max_size(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 bool empty() const _NOEXCEPT { return __table_.size() == 0; }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type size() const _NOEXCEPT { return __table_.size(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type max_size() const _NOEXCEPT { return __table_.max_size(); }
 
-  [[__nodiscard__]] iterator begin() _NOEXCEPT { return __table_.begin(); }
-  [[__nodiscard__]] iterator end() _NOEXCEPT { return __table_.end(); }
-  [[__nodiscard__]] const_iterator begin() const _NOEXCEPT { return __table_.begin(); }
-  [[__nodiscard__]] const_iterator end() const _NOEXCEPT { return __table_.end(); }
-  [[__nodiscard__]] const_iterator cbegin() const _NOEXCEPT { return __table_.begin(); }
-  [[__nodiscard__]] const_iterator cend() const _NOEXCEPT { return __table_.end(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator begin() _NOEXCEPT { return __table_.begin(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator end() _NOEXCEPT { return __table_.end(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator begin() const _NOEXCEPT { return __table_.begin(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator end() const _NOEXCEPT { return __table_.end(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator cbegin() const _NOEXCEPT { return __table_.begin(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator cend() const _NOEXCEPT { return __table_.end(); }
 
   pair<iterator, bool> insert(const value_type& __x) { return __table_.__emplace_unique(__x); }
 
   iterator insert(const_iterator, const value_type& __x) { return insert(__x).first; }
 
   template <class _InputIterator>
-  void insert(_InputIterator __first, _InputIterator __last);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void insert(_InputIterator __first, _InputIterator __last);
 
 #  if _LIBCPP_STD_VER >= 23
   template <_ContainerCompatibleRange<value_type> _Range>
@@ -1051,9 +1065,11 @@ public:
 #  endif
 
 #  ifndef _LIBCPP_CXX03_LANG
-  void insert(initializer_list<value_type> __il) { insert(__il.begin(), __il.end()); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void insert(initializer_list<value_type> __il) { insert(__il.begin(), __il.end()); }
 
-  pair<iterator, bool> insert(value_type&& __x) { return __table_.__emplace_unique(std::move(__x)); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, bool> insert(value_type&& __x) {
+    return __table_.__emplace_unique(std::move(__x));
+  }
 
   iterator insert(const_iterator, value_type&& __x) { return __table_.__emplace_unique(std::move(__x)).first; }
 
@@ -1185,55 +1201,62 @@ public:
 
   void swap(unordered_map& __u) _NOEXCEPT_(__is_nothrow_swappable_v<__table>) { __table_.swap(__u.__table_); }
 
-  [[__nodiscard__]] hasher hash_function() const { return __table_.hash_function().hash_function(); }
-  [[__nodiscard__]] key_equal key_eq() const { return __table_.key_eq().key_eq(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 hasher hash_function() const {
+    return __table_.hash_function().hash_function();
+  }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 key_equal key_eq() const { return __table_.key_eq().key_eq(); }
 
-  [[__nodiscard__]] iterator find(const key_type& __k) { return __table_.find(__k); }
-  [[__nodiscard__]] const_iterator find(const key_type& __k) const { return __table_.find(__k); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator find(const key_type& __k) { return __table_.find(__k); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator find(const key_type& __k) const {
+    return __table_.find(__k);
+  }
 #  if _LIBCPP_STD_VER >= 20
   template <class _K2,
             class _Hasher                                                          = hasher,
             class _Comp                                                            = key_equal,
             enable_if_t<__is_transparent_v<_Hasher> && __is_transparent_v<_Comp>>* = nullptr>
-  [[nodiscard]] iterator find(const _K2& __k) {
+  [[nodiscard]] _LIBCPP_CONSTEXPR_SINCE_CXX26 iterator find(const _K2& __k) {
     return __table_.find(__k);
   }
   template <class _K2,
             class _Hasher                                                          = hasher,
             class _Comp                                                            = key_equal,
             enable_if_t<__is_transparent_v<_Hasher> && __is_transparent_v<_Comp>>* = nullptr>
-  [[nodiscard]] const_iterator find(const _K2& __k) const {
+  [[nodiscard]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_iterator find(const _K2& __k) const {
     return __table_.find(__k);
   }
 #  endif // _LIBCPP_STD_VER >= 20
 
-  [[__nodiscard__]] size_type count(const key_type& __k) const { return __table_.__count_unique(__k); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type count(const key_type& __k) const {
+    return __table_.__count_unique(__k);
+  }
 #  if _LIBCPP_STD_VER >= 20
   template <class _K2,
             class _Hasher                                                          = hasher,
             class _Comp                                                            = key_equal,
             enable_if_t<__is_transparent_v<_Hasher> && __is_transparent_v<_Comp>>* = nullptr>
-  [[nodiscard]] size_type count(const _K2& __k) const {
+  [[nodiscard]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type count(const _K2& __k) const {
     return __table_.__count_unique(__k);
   }
 #  endif // _LIBCPP_STD_VER >= 20
 
 #  if _LIBCPP_STD_VER >= 20
-  [[nodiscard]] bool contains(const key_type& __k) const { return find(__k) != end(); }
+  [[nodiscard]] _LIBCPP_CONSTEXPR_SINCE_CXX26 bool contains(const key_type& __k) const { return find(__k) != end(); }
 
   template <class _K2,
             class _Hasher                                                          = hasher,
             class _Comp                                                            = key_equal,
             enable_if_t<__is_transparent_v<_Hasher> && __is_transparent_v<_Comp>>* = nullptr>
-  [[nodiscard]] bool contains(const _K2& __k) const {
+  [[nodiscard]] _LIBCPP_CONSTEXPR_SINCE_CXX26 bool contains(const _K2& __k) const {
     return find(__k) != end();
   }
 #  endif // _LIBCPP_STD_VER >= 20
 
-  [[__nodiscard__]] pair<iterator, iterator> equal_range(const key_type& __k) {
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, iterator> equal_range(const key_type& __k) {
     return __table_.__equal_range_unique(__k);
   }
-  [[__nodiscard__]] pair<const_iterator, const_iterator> equal_range(const key_type& __k) const {
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<const_iterator, const_iterator>
+  equal_range(const key_type& __k) const {
     return __table_.__equal_range_unique(__k);
   }
 #  if _LIBCPP_STD_VER >= 20
@@ -1241,44 +1264,63 @@ public:
             class _Hasher                                                          = hasher,
             class _Comp                                                            = key_equal,
             enable_if_t<__is_transparent_v<_Hasher> && __is_transparent_v<_Comp>>* = nullptr>
-  [[__nodiscard__]] pair<iterator, iterator> equal_range(const _K2& __k) {
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<iterator, iterator> equal_range(const _K2& __k) {
     return __table_.__equal_range_unique(__k);
   }
   template <class _K2,
             class _Hasher                                                          = hasher,
             class _Comp                                                            = key_equal,
             enable_if_t<__is_transparent_v<_Hasher> && __is_transparent_v<_Comp>>* = nullptr>
-  [[__nodiscard__]] pair<const_iterator, const_iterator> equal_range(const _K2& __k) const {
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 pair<const_iterator, const_iterator>
+  equal_range(const _K2& __k) const {
     return __table_.__equal_range_unique(__k);
   }
 #  endif // _LIBCPP_STD_VER >= 20
 
-  mapped_type& operator[](const key_type& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 mapped_type& operator[](const key_type& __k);
 #  ifndef _LIBCPP_CXX03_LANG
-  mapped_type& operator[](key_type&& __k);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 mapped_type& operator[](key_type&& __k);
 #  endif
 
-  [[__nodiscard__]] mapped_type& at(const key_type& __k);
-  [[__nodiscard__]] const mapped_type& at(const key_type& __k) const;
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 mapped_type& at(const key_type& __k);
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const mapped_type& at(const key_type& __k) const;
 
-  [[__nodiscard__]] size_type bucket_count() const _NOEXCEPT { return __table_.bucket_count(); }
-  [[__nodiscard__]] size_type max_bucket_count() const _NOEXCEPT { return __table_.max_bucket_count(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket_count() const _NOEXCEPT {
+    return __table_.bucket_count();
+  }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type max_bucket_count() const _NOEXCEPT {
+    return __table_.max_bucket_count();
+  }
 
-  [[__nodiscard__]] size_type bucket_size(size_type __n) const { return __table_.bucket_size(__n); }
-  [[__nodiscard__]] size_type bucket(const key_type& __k) const { return __table_.bucket(__k); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket_size(size_type __n) const {
+    return __table_.bucket_size(__n);
+  }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 size_type bucket(const key_type& __k) const {
+    return __table_.bucket(__k);
+  }
 
-  [[__nodiscard__]] local_iterator begin(size_type __n) { return __table_.begin(__n); }
-  [[__nodiscard__]] local_iterator end(size_type __n) { return __table_.end(__n); }
-  [[__nodiscard__]] const_local_iterator begin(size_type __n) const { return __table_.cbegin(__n); }
-  [[__nodiscard__]] const_local_iterator end(size_type __n) const { return __table_.cend(__n); }
-  [[__nodiscard__]] const_local_iterator cbegin(size_type __n) const { return __table_.cbegin(__n); }
-  [[__nodiscard__]] const_local_iterator cend(size_type __n) const { return __table_.cend(__n); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 local_iterator begin(size_type __n) { return __table_.begin(__n); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 local_iterator end(size_type __n) { return __table_.end(__n); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_local_iterator begin(size_type __n) const {
+    return __table_.cbegin(__n);
+  }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_local_iterator end(size_type __n) const {
+    return __table_.cend(__n);
+  }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_local_iterator cbegin(size_type __n) const {
+    return __table_.cbegin(__n);
+  }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 const_local_iterator cend(size_type __n) const {
+    return __table_.cend(__n);
+  }
 
-  [[__nodiscard__]] float load_factor() const _NOEXCEPT { return __table_.load_factor(); }
-  [[__nodiscard__]] float max_load_factor() const _NOEXCEPT { return __table_.max_load_factor(); }
-  void max_load_factor(float __mlf) { __table_.max_load_factor(__mlf); }
-  void rehash(size_type __n) { __table_.__rehash_unique(__n); }
-  void reserve(size_type __n) { __table_.__reserve_unique(__n); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 float load_factor() const _NOEXCEPT { return __table_.load_factor(); }
+  [[__nodiscard__]] _LIBCPP_CONSTEXPR_SINCE_CXX26 float max_load_factor() const _NOEXCEPT {
+    return __table_.max_load_factor();
+  }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void max_load_factor(float __mlf) { __table_.max_load_factor(__mlf); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void rehash(size_type __n) { __table_.__rehash_unique(__n); }
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void reserve(size_type __n) { __table_.__reserve_unique(__n); }
 
 private:
 #  ifdef _LIBCPP_CXX03_LANG
@@ -1439,7 +1481,8 @@ unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::unordered_map(
 }
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
-inline unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::unordered_map(const allocator_type& __a)
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::unordered_map(
+    const allocator_type& __a)
     : __table_(typename __table::allocator_type(__a)) {}
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
@@ -1450,7 +1493,7 @@ unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::unordered_map(_InputIterator __f
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
 template <class _InputIterator>
-unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::unordered_map(
+_LIBCPP_CONSTEXPR_SINCE_CXX26 unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::unordered_map(
     _InputIterator __first, _InputIterator __last, size_type __n, const hasher& __hf, const key_equal& __eql)
     : __table_(__hf, __eql) {
   __table_.__rehash_unique(__n);
@@ -1520,7 +1563,8 @@ unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::operator=(initializer_list<value
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
 template <class _InputIterator>
-inline void unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::insert(_InputIterator __first, _InputIterator __last) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline void
+unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::insert(_InputIterator __first, _InputIterator __last) {
   for (; __first != __last; ++__first)
     __table_.__emplace_unique(*__first);
 }
@@ -1528,13 +1572,13 @@ inline void unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::insert(_InputIterato
 #  ifndef _LIBCPP_CXX03_LANG
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
-_Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::operator[](const key_type& __k) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::operator[](const key_type& __k) {
   return __table_.__emplace_unique(piecewise_construct, std::forward_as_tuple(__k), std::forward_as_tuple())
       .first->second;
 }
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
-_Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::operator[](key_type&& __k) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::operator[](key_type&& __k) {
   return __table_.__emplace_unique(piecewise_construct, std::forward_as_tuple(std::move(__k)), std::forward_as_tuple())
       .first->second;
 }
@@ -1566,7 +1610,7 @@ _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::operator[](const key_type& 
 #  endif // _LIBCPP_CXX03_LANG
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
-_Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::at(const key_type& __k) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::at(const key_type& __k) {
   iterator __i = find(__k);
   if (__i == end())
     std::__throw_out_of_range("unordered_map::at: key not found");
@@ -1574,7 +1618,7 @@ _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::at(const key_type& __k) {
 }
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
-const _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::at(const key_type& __k) const {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 const _Tp& unordered_map<_Key, _Tp, _Hash, _Pred, _Alloc>::at(const key_type& __k) const {
   const_iterator __i = find(__k);
   if (__i == end())
     std::__throw_out_of_range("unordered_map::at: key not found");
@@ -1797,7 +1841,7 @@ public:
   iterator insert(const_iterator __p, const value_type& __x) { return __table_.__emplace_hint_multi(__p.__i_, __x); }
 
   template <class _InputIterator>
-  void insert(_InputIterator __first, _InputIterator __last);
+  _LIBCPP_CONSTEXPR_SINCE_CXX26 void insert(_InputIterator __first, _InputIterator __last);
 
 #  if _LIBCPP_STD_VER >= 23
   template <_ContainerCompatibleRange<value_type> _Range>
@@ -2227,7 +2271,8 @@ unordered_multimap<_Key, _Tp, _Hash, _Pred, _Alloc>::operator=(initializer_list<
 
 template <class _Key, class _Tp, class _Hash, class _Pred, class _Alloc>
 template <class _InputIterator>
-inline void unordered_multimap<_Key, _Tp, _Hash, _Pred, _Alloc>::insert(_InputIterator __first, _InputIterator __last) {
+_LIBCPP_CONSTEXPR_SINCE_CXX26 inline void
+unordered_multimap<_Key, _Tp, _Hash, _Pred, _Alloc>::insert(_InputIterator __first, _InputIterator __last) {
   for (; __first != __last; ++__first)
     __table_.__emplace_multi(*__first);
 }

@@ -14,7 +14,7 @@
 //           class Alloc = allocator<pair<const Key, T>>>
 // class unordered_map
 
-// unordered_map& operator=(initializer_list<value_type> il);
+// unordered_map& operator=(initializer_list<value_type> il); // constexpr since C++26
 
 #include <unordered_map>
 #include <string>
@@ -28,7 +28,7 @@
 #include "../../../test_hash.h"
 #include "min_allocator.h"
 
-int main(int, char**) {
+TEST_CONSTEXPR_CXX26 bool test() {
   {
     typedef std::allocator<std::pair<const int, std::string> > A;
     typedef std::unordered_map<int, std::string, test_hash<int>, test_equal_to<int>, A > C;
@@ -86,5 +86,12 @@ int main(int, char**) {
     assert(c.max_load_factor() == 1);
   }
 
+  return true;
+}
+int main(int, char**) {
+#if _LIBCPP_STD_VER >= 26
+  static_assert(test());
+#endif
+  test();
   return 0;
 }
