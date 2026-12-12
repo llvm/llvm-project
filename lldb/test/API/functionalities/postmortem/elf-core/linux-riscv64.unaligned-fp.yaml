@@ -1,0 +1,61 @@
+--- !ELF
+FileHeader:
+  Class:           ELFCLASS64
+  Data:            ELFDATA2LSB
+  Type:            ET_EXEC
+  Machine:         EM_RISCV
+  Flags:           [ EF_RISCV_FLOAT_ABI_DOUBLE ]
+  Entry:           0x100E8
+ProgramHeaders:
+  - Type:            PT_LOAD
+    Flags:           [ PF_X, PF_R ]
+    FirstSec:        .text
+    LastSec:         .note.ABI-tag
+    VAddr:           0x10000
+    Align:           0x1000
+    Offset:          0x0
+  - Type:            PT_NOTE
+    Flags:           [ PF_R ]
+    FirstSec:        .note.ABI-tag
+    LastSec:         .note.ABI-tag
+    VAddr:           0x101C0
+    Align:           0x4
+    Offset:          0x1C0
+Sections:
+  - Name:            .text
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC, SHF_EXECINSTR ]
+    Address:         0x100E8
+    AddressAlign:    0x4
+    Offset:          0xE8
+    Content:         EF000001130500009308D00573000000130101FF233411002330810013040101EF00400183308100033401001301010167800000130101FE233C110023388100130481002330000083308101033401011301010267800000
+  - Name:            .eh_frame
+    Type:            SHT_PROGBITS
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x10140
+    AddressAlign:    0x8
+    Content:         1400000000000000037A5200017C01011B0C020007010000100000001C00000088FFFFFF10000000000000001000000000000000037A5200017C01011B0C02001C0000001800000070FFFFFF2400000000440E104881028804440C08000000001C0000003800000074FFFFFF2400000000440E204881028804440C0818000000
+  - Name:            .note.ABI-tag
+    Type:            SHT_NOTE
+    Flags:           [ SHF_ALLOC ]
+    Address:         0x101C0
+    AddressAlign:    0x4
+    Notes:
+      - Name:            GNU
+        Desc:            '00000000030000000200000000000000'
+        Type:            NT_VERSION
+Symbols:
+  - Name:            _start
+    Type:            STT_FUNC
+    Section:         .text
+    Binding:         STB_GLOBAL
+    Value:           0x100E8
+  - Name:            foo
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x100F8
+  - Name:            bar
+    Type:            STT_FUNC
+    Section:         .text
+    Value:           0x1011C
+...
