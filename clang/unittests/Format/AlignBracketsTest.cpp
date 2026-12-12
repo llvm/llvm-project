@@ -275,6 +275,23 @@ TEST_F(AlignBracketsTest, AlignAfterOpenBracketBlockIndent) {
                Style);
   Style.ColumnLimit = 80;
 
+  Style.ColumnLimit = 30;
+  verifyFormat("void f() {\n"
+               "  f(a, g(b, [] {\n"
+               "    return value;\n"
+               "  }));\n"
+               "}",
+               Style);
+  Style.BreakAfterOpenBracketFunction = false;
+  verifyFormat("void f() {\n"
+               "  f(a, g(b, [] {\n"
+               "      return value;\n"
+               "    }));\n"
+               "}",
+               Style);
+  Style.BreakAfterOpenBracketFunction = true;
+  Style.ColumnLimit = 80;
+
   verifyFormat(Short, Style);
   verifyFormat(
       "functionCall(\n"
