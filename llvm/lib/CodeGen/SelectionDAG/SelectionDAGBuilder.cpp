@@ -10553,19 +10553,23 @@ computeConstraintToUse(ConstraintDecisionInfo &Info, const CallBase &Call,
         return true;
       }
 
+      // The constraint isn't the problem here, and it may be empty when the
+      // target filtered out every alternative, so don't name it.
       if (OpInfo.isIndirect) {
-        Info.ErrorMsg << "cannot handle indirect labels for constraint '"
-                      << OpInfo.ConstraintCode << "'";
+        Info.ErrorMsg << "cannot handle indirect labels";
         return true;
       }
     }
 
     // An address constraint (e.g. "p") passes an address to the asm, which
-    // only an input has.
+    // only an input has. A clobber can pick one, too, if one of its
+    // alternatives is "p" (e.g. "~{cc}p").
     if (OpInfo.ConstraintType == TargetLowering::C_Address &&
-        OpInfo.Type == InlineAsm::isOutput) {
+        OpInfo.Type != InlineAsm::isInput) {
       Info.ErrorMsg << "cannot handle address constraint '"
-                    << OpInfo.ConstraintCode << "' for an output";
+                    << OpInfo.ConstraintCode << "' for "
+                    << (OpInfo.Type == InlineAsm::isOutput ? "an output"
+                                                           : "a clobber");
       return true;
     }
 
@@ -10593,7 +10597,11 @@ computeConstraintToUse(ConstraintDecisionInfo &Info, const CallBase &Call,
     // TODO: Due to current inline asm didn't encourage to jmp to the outsider
     // label, so here we don't handle jmp function label now, but we need to
     // enhance it (especilly in PIC model) if we meet meaningful requirements.
-    if (OpInfo.isIndirect && isFunction(OpInfo.CallOperand) &&
+    //
+    // Only an input can become an address. An output to a function's memory
+    // stays a memory operand, whatever instruction the asm uses it in.
+    if (OpInfo.Type == InlineAsm::isInput && OpInfo.isIndirect &&
+        isFunction(OpInfo.CallOperand) &&
         TLI.isInlineAsmTargetBranch(AsmStrs, OpNo) &&
         TM.getCodeModel() != CodeModel::Large) {
       OpInfo.isIndirect = false;
