@@ -12,7 +12,7 @@ define void @preserve_nsw_for_wide_users(ptr %input, ptr %output, i32 %divisor0,
 ; CHECK-NEXT:    [[INPUT3:%.*]] = getelementptr i64, ptr [[INPUT]], i64 3
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <2 x i64>, ptr [[INPUT]], align 8
 ; CHECK-NEXT:    [[TMP2:%.*]] = or <2 x i64> [[TMP1]], splat (i64 4294967296)
-; CHECK-NEXT:    [[TMP3:%.*]] = sub nsw <2 x i64> [[TMP2]], splat (i64 1)
+; CHECK-NEXT:    [[TMP3:%.*]] = sub nuw nsw <2 x i64> [[TMP2]], splat (i64 1)
 ; CHECK-NEXT:    [[TMP4:%.*]] = trunc <2 x i64> [[TMP3]] to <2 x i32>
 ; CHECK-NEXT:    [[TMP5:%.*]] = extractelement <2 x i32> [[TMP4]], i64 0
 ; CHECK-NEXT:    [[DIV0_0:%.*]] = udiv i32 [[TMP5]], [[DIVISOR0]]
@@ -22,13 +22,13 @@ define void @preserve_nsw_for_wide_users(ptr %input, ptr %output, i32 %divisor0,
 ; CHECK-NEXT:    [[DIV1_1:%.*]] = udiv i32 [[DIV1_0]], [[DIVISOR2]]
 ; CHECK-NEXT:    [[LOADED2:%.*]] = load i64, ptr [[INPUT2]], align 8
 ; CHECK-NEXT:    [[ROOT2:%.*]] = or i64 [[LOADED2]], 4294967296
-; CHECK-NEXT:    [[SUB2:%.*]] = sub nsw i64 [[ROOT2]], 1
+; CHECK-NEXT:    [[SUB2:%.*]] = sub nuw nsw i64 [[ROOT2]], 1
 ; CHECK-NEXT:    [[RESULT2:%.*]] = trunc i64 [[SUB2]] to i32
 ; CHECK-NEXT:    [[DIV2_0:%.*]] = udiv i32 [[RESULT2]], [[DIVISOR2]]
 ; CHECK-NEXT:    [[DIV2_1:%.*]] = udiv i32 [[DIV2_0]], [[DIVISOR3]]
 ; CHECK-NEXT:    [[LOADED3:%.*]] = load i64, ptr [[INPUT3]], align 8
 ; CHECK-NEXT:    [[ROOT3:%.*]] = or i64 [[LOADED3]], 4294967296
-; CHECK-NEXT:    [[SUB3:%.*]] = sub nsw i64 [[ROOT3]], 1
+; CHECK-NEXT:    [[SUB3:%.*]] = sub nuw nsw i64 [[ROOT3]], 1
 ; CHECK-NEXT:    [[RESULT3:%.*]] = trunc i64 [[SUB3]] to i32
 ; CHECK-NEXT:    [[DIV3_0:%.*]] = udiv i32 [[RESULT3]], [[DIVISOR3]]
 ; CHECK-NEXT:    [[DIV3_1:%.*]] = udiv i32 [[DIV3_0]], [[DIVISOR0]]
@@ -86,9 +86,8 @@ define void @narrow_sub_operand_drop_wrap_flags(ptr %in, i32 %mask, ptr %out) {
 ; CHECK-LABEL: define void @narrow_sub_operand_drop_wrap_flags(
 ; CHECK-SAME: ptr [[IN:%.*]], i32 [[MASK:%.*]], ptr [[OUT:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[IN]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = trunc <4 x i64> [[TMP1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP3:%.*]] = or <4 x i8> [[TMP2]], zeroinitializer
-; CHECK-NEXT:    [[TMP4:%.*]] = sext <4 x i8> [[TMP3]] to <4 x i16>
+; CHECK-NEXT:    [[TMP2:%.*]] = or <4 x i64> [[TMP1]], splat (i64 32768)
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP2]] to <4 x i16>
 ; CHECK-NEXT:    [[TMP5:%.*]] = sub <4 x i16> [[TMP4]], splat (i16 1)
 ; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i16> [[TMP5]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP7:%.*]] = and <4 x i32> [[TMP6]], splat (i32 255)
@@ -227,9 +226,8 @@ define void @narrow_operand_for_unflagged_scalar_user(ptr %in, i32 %mask, ptr %o
 ; CHECK-LABEL: define void @narrow_operand_for_unflagged_scalar_user(
 ; CHECK-SAME: ptr [[IN:%.*]], i32 [[MASK:%.*]], ptr [[OUT:%.*]], ptr [[EXTRA_OUT:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[IN]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = trunc <4 x i64> [[TMP1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP3:%.*]] = or <4 x i8> [[TMP2]], zeroinitializer
-; CHECK-NEXT:    [[TMP4:%.*]] = sext <4 x i8> [[TMP3]] to <4 x i16>
+; CHECK-NEXT:    [[TMP2:%.*]] = or <4 x i64> [[TMP1]], splat (i64 32768)
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP2]] to <4 x i16>
 ; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i16> [[TMP4]], splat (i16 1)
 ; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i16> [[TMP5]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP7:%.*]] = and <4 x i32> [[TMP6]], splat (i32 255)
@@ -372,9 +370,8 @@ define void @narrow_operand_for_shared_scalar(ptr %in, i32 %mask, ptr %out, ptr 
 ; CHECK-LABEL: define void @narrow_operand_for_shared_scalar(
 ; CHECK-SAME: ptr [[IN:%.*]], i32 [[MASK:%.*]], ptr [[OUT:%.*]], ptr [[EXTRA:%.*]]) {
 ; CHECK-NEXT:    [[TMP1:%.*]] = load <4 x i64>, ptr [[IN]], align 8
-; CHECK-NEXT:    [[TMP2:%.*]] = trunc <4 x i64> [[TMP1]] to <4 x i8>
-; CHECK-NEXT:    [[TMP3:%.*]] = or <4 x i8> [[TMP2]], zeroinitializer
-; CHECK-NEXT:    [[TMP4:%.*]] = sext <4 x i8> [[TMP3]] to <4 x i16>
+; CHECK-NEXT:    [[TMP2:%.*]] = or <4 x i64> [[TMP1]], splat (i64 32768)
+; CHECK-NEXT:    [[TMP4:%.*]] = trunc <4 x i64> [[TMP2]] to <4 x i16>
 ; CHECK-NEXT:    [[TMP5:%.*]] = add <4 x i16> [[TMP4]], splat (i16 1)
 ; CHECK-NEXT:    [[TMP6:%.*]] = zext <4 x i16> [[TMP5]] to <4 x i32>
 ; CHECK-NEXT:    [[TMP7:%.*]] = and <4 x i32> [[TMP6]], splat (i32 255)
@@ -383,7 +380,7 @@ define void @narrow_operand_for_shared_scalar(ptr %in, i32 %mask, ptr %out, ptr 
 ; CHECK-NEXT:    [[TMP10:%.*]] = and <4 x i32> [[TMP7]], [[TMP9]]
 ; CHECK-NEXT:    store <4 x i32> [[TMP10]], ptr [[OUT]], align 4
 ; CHECK-NEXT:    [[TMP11:%.*]] = shufflevector <4 x i16> [[TMP4]], <4 x i16> poison, <2 x i32> zeroinitializer
-; CHECK-NEXT:    [[TMP12:%.*]] = add <2 x i16> [[TMP11]], <i16 0, i16 1>
+; CHECK-NEXT:    [[TMP12:%.*]] = add nuw nsw <2 x i16> [[TMP11]], <i16 0, i16 1>
 ; CHECK-NEXT:    [[TMP13:%.*]] = trunc <2 x i16> [[TMP12]] to <2 x i8>
 ; CHECK-NEXT:    [[TMP14:%.*]] = extractelement <2 x i8> [[TMP13]], i64 0
 ; CHECK-NEXT:    store i8 [[TMP14]], ptr [[EXTRA]], align 1
@@ -456,9 +453,8 @@ define void @narrow_addsub_drop_wrap_flags(ptr %in, i32 %mask, ptr %out, i16 %a0
 ; CHECK-NEXT:    [[TMP4:%.*]] = insertelement <4 x i16> [[TMP3]], i16 [[A3]], i64 3
 ; CHECK-NEXT:    [[TMP5:%.*]] = lshr <4 x i16> [[TMP4]], <i16 8, i16 9, i16 10, i16 11>
 ; CHECK-NEXT:    [[TMP6:%.*]] = load <4 x i64>, ptr [[IN]], align 8
-; CHECK-NEXT:    [[TMP7:%.*]] = trunc <4 x i64> [[TMP6]] to <4 x i8>
-; CHECK-NEXT:    [[TMP8:%.*]] = or <4 x i8> [[TMP7]], zeroinitializer
-; CHECK-NEXT:    [[TMP9:%.*]] = sext <4 x i8> [[TMP8]] to <4 x i16>
+; CHECK-NEXT:    [[TMP7:%.*]] = or <4 x i64> [[TMP6]], splat (i64 32768)
+; CHECK-NEXT:    [[TMP9:%.*]] = trunc <4 x i64> [[TMP7]] to <4 x i16>
 ; CHECK-NEXT:    [[TMP10:%.*]] = add <4 x i16> [[TMP9]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP11:%.*]] = sub <4 x i16> [[TMP9]], [[TMP5]]
 ; CHECK-NEXT:    [[TMP12:%.*]] = shufflevector <4 x i16> [[TMP10]], <4 x i16> [[TMP11]], <4 x i32> <i32 0, i32 5, i32 2, i32 7>
