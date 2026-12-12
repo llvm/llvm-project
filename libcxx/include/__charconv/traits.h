@@ -108,20 +108,25 @@ struct _LIBCPP_HIDDEN __traits : __traits_base<_Tp> {
 
   // precondition: at least one non-zero character available
   //
-  // Reads all the digits. The value is accumulated without overflow checks, and whether it overflowed is decided
-  // afterwards: fewer than `digits` digits always fit. With exactly `digits` digits the value can wrap at most once,
-  // so it fits iff the leading digit is below the largest leading digit that can fit, or equal to it and the result
-  // did not wrap below that digit's range.
+  // Reads the digits, stopping one past `digits` of them (the caller skips the rest of an out-of-range number).
+  // The value is accumulated without overflow checks, and whether it overflowed is decided afterwards:
+  // fewer than `digits` digits always fit in _Tp, and more than `digits` digits never do. With exactly
+  // `digits` digits the caller checks the value against the range of _Tp, so only wrapping has to be detected here,
+  // which can only happen when _Tp is as wide as `type`. The value does not wrap if the leading digit is below the
+  // largest leading digit that can fit, and wraps if it is above. If it is equal, the value can wrap at most once,
+  // and a wrapped result is below that digit's range.
   static _LIBCPP_CONSTEXPR_SINCE_CXX23 _LIBCPP_DISABLE_UBSAN_UNSIGNED_INTEGER_CHECK char const*
   __read(char const* __p, char const* __ep, type& __value, bool& __overflow) {
     char const* const __first = __p;
+    char const* const __stop  = __ep - __p > digits ? __p + digits + 1 : __ep;
     type __x                  = 0;
     do {
       if (*__p < '0' || *__p > '9')
         break;
+      // `type` is always unsigned, so this wraps instead of overflowing.
       __x = __x * 10 + static_cast<type>(*__p - '0');
       ++__p;
-    } while (__p != __ep);
+    } while (__p != __stop);
 
     __value    = __x;
     __overflow = false;
