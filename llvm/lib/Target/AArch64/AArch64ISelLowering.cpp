@@ -9368,9 +9368,86 @@ static unsigned getIntrinsicID(const SDNode *N) {
   }
 }
 
+// Reassociation will change the access pattern which uses a global + constant.
+// This introduces an extra add op for address calculation to compensate. This
+// check allows us reject cases where it's beneficial to avoid the
+// reassociation.
+static bool shouldPreserveIndexedGlobalBase(SelectionDAG &DAG, SDValue N0,
+                                            SDValue N1,
+                                            const AArch64Subtarget &ST,
+                                            const AArch64TargetLowering &TLI) {
+  const TargetMachine &TM = DAG.getTarget();
+  const DataLayout &DL = DAG.getDataLayout();
+  if (N0.getValueType() != MVT::i64 || N0.getOpcode() != ISD::ADD ||
+      !N0.hasOneUse() || N1.getOpcode() != ISD::SHL)
+    return false;
+
+  SDValue Global = N0.getOperand(0);
+  auto *C = dyn_cast<ConstantSDNode>(N0.getOperand(1));
+  if (!C || Global.getOpcode() != ISD::GlobalAddress || !Global.hasOneUse())
+    return false;
+
+  // Match the existing relocation-fold bounds, but exclude the one-past base.
+  // Checking both terms against the limit before adding also proves no wrap.
+  auto *GN = cast<GlobalAddressSDNode>(Global);
+  constexpr uint64_t OffsetLimit = 1ULL << 20;
+  if (GN->getOffset() < 0 || uint64_t(GN->getOffset()) >= OffsetLimit ||
+      C->getAPIntValue().isNegative() || C->isZero())
+    return false;
+
+  uint64_t OldOffset = uint64_t(GN->getOffset());
+  uint64_t ConstantOffset = C->getZExtValue();
+  if (ConstantOffset >= OffsetLimit - OldOffset)
+    return false;
+  // Preserve the global + constant base whenever the other arm is a scaled
+  // index.
+  SDNode *Address = *N0->user_begin();
+  if (Address->getOpcode() != ISD::ADD ||
+      (Address->getOperand(0) != N0 && Address->getOperand(1) != N0))
+    return false;
+
+  SDValue AddressValue(Address, 0);
+  if (!AddressValue.hasOneUse())
+    return false;
+
+  auto *Load = dyn_cast<LoadSDNode>(*Address->user_begin());
+  if (!Load || Load->getBasePtr() != AddressValue || !Load->isSimple())
+    return false;
+
+  EVT MemVT = Load->getMemoryVT();
+  if (MemVT.isScalableVector())
+    return false;
+
+  EVT ResultVT = Load->getValueType(0);
+  auto LoadExtensionType = Load->getExtensionType();
+  if (LoadExtensionType == ISD::NON_EXTLOAD && ResultVT != MemVT)
+    return false;
+  if (LoadExtensionType == ISD::EXTLOAD &&
+      !(MemVT == MVT::i32 && ResultVT == MVT::i64))
+    return false;
+
+  auto *Shift = dyn_cast<ConstantSDNode>(N1.getOperand(1));
+  unsigned Bytes = MemVT.getFixedSizeInBits() / 8;
+  if (!Shift || Shift->getZExtValue() != Log2_32(Bytes))
+    return false;
+
+  SDValue Index = N1.getOperand(0);
+  if (Index.getValueType() != MVT::i64 || Index.getOpcode() == ISD::ANY_EXTEND)
+    return false;
+
+  TargetLowering::AddrMode AM;
+  AM.HasBaseReg = true;
+  AM.Scale = Bytes;
+  return TLI.isLegalAddressingMode(DL, AM,
+                                   MemVT.getTypeForEVT(*DAG.getContext()), 0);
+}
+
 bool AArch64TargetLowering::isReassocProfitable(SelectionDAG &DAG, SDValue N0,
                                                 SDValue N1) const {
   if (!N0.hasOneUse())
+    return false;
+
+  if (shouldPreserveIndexedGlobalBase(DAG, N0, N1, *Subtarget, *this))
     return false;
 
   unsigned IID = getIntrinsicID(N1.getNode());
