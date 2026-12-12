@@ -419,7 +419,11 @@ PreservedAnalyses NoinlineNonPrevailing::run(Module &M,
       continue;
     if (F.isNoInline())
       continue;
-    if (!F.isWeakForLinker())
+    // Both weak definitions and available_externally ones (e.g. from
+    // `extern template` declarations) may be copies of a definition that
+    // prevails elsewhere. Each copy gets its own FunctionData, so inlining it
+    // would record that function under more than one FunctionData.
+    if (!F.isWeakForLinker() && !F.hasAvailableExternallyLinkage())
       continue;
 
     if (F.hasFnAttribute(Attribute::AlwaysInline))
