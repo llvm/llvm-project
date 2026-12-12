@@ -96,6 +96,7 @@ enum class ResultReason {
   DiffBBs,
   RepeatedInstrs,
   NotConsecutive,
+  NotSimple, ///> Atomic or volatile loads/stores.
   AlignmentNotSupported,
   CantSchedule,
   Unimplemented,
@@ -139,6 +140,8 @@ struct ToStr {
       return "RepeatedInstrs";
     case ResultReason::NotConsecutive:
       return "NotConsecutive";
+    case ResultReason::NotSimple:
+      return "NotSimple";
     case ResultReason::AlignmentNotSupported:
       return "AlignmentNotSupported";
     case ResultReason::CantSchedule:
