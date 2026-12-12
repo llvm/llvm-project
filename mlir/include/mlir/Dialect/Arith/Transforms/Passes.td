@@ -18,7 +18,8 @@ class ArithPass<string passArg, string operation = "">
 
 def ArithExpandOpsPass : ArithPass<"arith-expand"> {
   let summary = "Legalize Arith ops to be convertible to LLVM.";
-  let dependentDialects = ["vector::VectorDialect"];
+  let dependentDialects = ["math::MathDialect", "shape::ShapeDialect",
+                           "tensor::TensorDialect", "vector::VectorDialect"];
   let options =
       [Option<"includeBf16", "include-bf16", "bool", /*default=*/"false",
               "Enable the BF16 expansion patterns">,
