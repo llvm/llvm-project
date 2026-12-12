@@ -12,7 +12,6 @@
 
 // Include the common option parsing interfaces.
 include "llvm/Option/OptParser.td"
-include "ClangIRAnalysisWarnings.td"
 
 // When generating documentation, we expect there to be a GlobalDocumentation
 // def containing the program name that we are generating documentation for.
@@ -3581,12 +3580,13 @@ def clangir_lib_opt : Flag<["-"], "clangir-lib-opt">,
   Alias<clangir_lib_opt_EQ>, AliasArgs<["all"]>,
   HelpText<"Enable C/C++ library based optimizations">;
 
+// The analysis-based warnings ClangIR can issue, as values of
+// -fclangir-analysis-warnings= and enumerators of clang::ClangIRAnalysisWarning.
+defvar clangir_analysis_warnings = ["return-type"];
 def fclangir_analysis_warnings_EQ : CommaJoined<["-"], "fclangir-analysis-warnings=">,
   Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
-  Values<!interleave(!foreach(W, !instances<ClangIRAnalysisWarning>(),
-                              W.Spelling), ",")>,
-  NormalizedValues<!foreach(W, !instances<ClangIRAnalysisWarning>(),
-                            "ClangIRAnalysisWarning::" # W.Enumerator)>,
+  Values<!interleave(clangir_analysis_warnings, ",")>,
+  NormalizedValues<["ClangIRAnalysisWarning::ReturnType"]>,
   HelpText<"With -fclangir, issue the listed analysis-based warnings from "
            "ClangIR instead of from Clang's CFG">,
   MarshallingInfo<FrontendOpts<"ClangIRAnalysisWarnings">,
@@ -3595,8 +3595,7 @@ def fclangir_analysis_warnings_EQ : CommaJoined<["-"], "fclangir-analysis-warnin
   Denormalizer<"denormalizeClangIRAnalysisWarnings">;
 def fclangir_analysis_warnings : Flag<["-"], "fclangir-analysis-warnings">,
   Visibility<[ClangOption, CC1Option]>, Group<f_Group>,
-  Alias<fclangir_analysis_warnings_EQ>,
-  AliasArgs<!foreach(W, !instances<ClangIRAnalysisWarning>(), W.Spelling)>,
+  Alias<fclangir_analysis_warnings_EQ>, AliasArgs<clangir_analysis_warnings>,
   HelpText<"With -fclangir, issue all the analysis-based warnings ClangIR "
            "supports from ClangIR instead of from Clang's CFG">;
 def fno_clangir_analysis_warnings : Flag<["-"], "fno-clangir-analysis-warnings">,

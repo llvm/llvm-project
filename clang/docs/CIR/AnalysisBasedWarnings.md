@@ -22,8 +22,8 @@ expected to come next.
 
 ## How It Works
 
-`clang/include/clang/Options/ClangIRAnalysisWarnings.td` lists the warnings
-ClangIR can issue. Each one is a value of `-fclangir-analysis-warnings=`:
+Each warning ClangIR can issue is a value of `-fclangir-analysis-warnings=`,
+listed in `clang/include/clang/Options/Options.td`:
 
 ```
 clang -fclangir -fclangir-analysis-warnings=return-type -c f.c

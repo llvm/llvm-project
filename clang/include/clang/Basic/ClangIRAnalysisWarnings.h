@@ -19,7 +19,7 @@
 namespace clang {
 
 /// The analysis-based warnings ClangIR can issue, one per value of
-/// -fclangir-analysis-warnings= in Options/ClangIRAnalysisWarnings.td.
+/// -fclangir-analysis-warnings= in Options.td.
 enum class ClangIRAnalysisWarning { ReturnType, NumWarnings };
 
 /// A set of analysis-based warnings issued by ClangIR.
