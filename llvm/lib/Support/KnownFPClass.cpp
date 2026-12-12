@@ -510,6 +510,134 @@ KnownBits KnownFPClass::toKnownBits(const fltSemantics &FltSemantics) const {
   return Known;
 }
 
+static APInt getSmallestPositive(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallest(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosNormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosSNan) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, false).bitcastToAPInt() + 1;
+  if ((Mask & FPClassMask::kfcPosQNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, false).bitcastToAPInt();
+
+  llvm_unreachable("expected positive class");
+}
+
+static APInt getLargestPositive(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosQNan) != FPClassMask::kfcNone)
+    return APInt::getSignedMaxValue(Flt.sizeInBits);
+  if ((Mask & FPClassMask::kfcPosSNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, false).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcPosInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosNormal) != FPClassMask::kfcNone)
+    return APFloat::getLargest(Flt, false).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcPosSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, false).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcPosZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, false).bitcastToAPInt();
+
+  llvm_unreachable("expected positive class");
+}
+
+static APInt getLargestNegative(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegQNan) != FPClassMask::kfcNone)
+    return APInt::getAllOnes(Flt.sizeInBits);
+  if ((Mask & FPClassMask::kfcNegSNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, true).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcNegInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegNormal) != FPClassMask::kfcNone)
+    return APFloat::getLargest(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, true).bitcastToAPInt() - 1;
+  if ((Mask & FPClassMask::kfcNegZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, true).bitcastToAPInt();
+
+  llvm_unreachable("expected negative class");
+}
+
+static APInt getSmallestNegative(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegZero) != FPClassMask::kfcNone)
+    return APFloat::getZero(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegSubnormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallest(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegNormal) != FPClassMask::kfcNone)
+    return APFloat::getSmallestNormalized(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegInf) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, true).bitcastToAPInt();
+  if ((Mask & FPClassMask::kfcNegSNan) != FPClassMask::kfcNone)
+    return APFloat::getInf(Flt, true).bitcastToAPInt() + 1;
+  if ((Mask & FPClassMask::kfcNegQNan) != FPClassMask::kfcNone)
+    return APFloat::getQNaN(Flt, true).bitcastToAPInt();
+
+  llvm_unreachable("expected negative class");
+}
+
+static APInt getUnsignedMin(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getSmallestPositive(Mask, Flt);
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getSmallestNegative(Mask, Flt);
+  return APInt::getMinValue(Flt.sizeInBits);
+}
+
+static APInt getUnsignedMax(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getLargestNegative(Mask, Flt);
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getLargestPositive(Mask, Flt);
+  return APInt::getMaxValue(Flt.sizeInBits);
+}
+
+static APInt getSignedMin(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getSmallestNegative(Mask, Flt);
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getSmallestPositive(Mask, Flt);
+  return APInt::getSignedMinValue(Flt.sizeInBits);
+}
+
+static APInt getSignedMax(FPClassMask Mask, const fltSemantics &Flt) {
+  if ((Mask & FPClassMask::kfcPosSignBit) != FPClassMask::kfcNone)
+    return getLargestPositive(Mask, Flt);
+  if ((Mask & FPClassMask::kfcNegSignBit) != FPClassMask::kfcNone)
+    return getLargestNegative(Mask, Flt);
+  return APInt::getSignedMaxValue(Flt.sizeInBits);
+}
+
+std::pair<APInt, APInt>
+KnownFPClass::toUnsignedRange(const fltSemantics &Flt) const {
+  if (!APFloat::isIEEELikeFP(Flt)) {
+    // Delegate to toKnownBits.
+    KnownBits Known = toKnownBits(Flt);
+    APInt Min = Known.getMinValue();
+    APInt Max = Known.getMaxValue();
+    return {Min, Max};
+  }
+  APInt Min = getUnsignedMin(KnownFPMask, Flt);
+  APInt Max = getUnsignedMax(KnownFPMask, Flt);
+  return {Min, Max};
+}
+
+std::pair<APInt, APInt>
+KnownFPClass::toSignedRange(const fltSemantics &Flt) const {
+  if (!APFloat::isIEEELikeFP(Flt)) {
+    // Delegate to toKnownBits.
+    KnownBits Known = toKnownBits(Flt);
+    APInt Min = Known.getSignedMinValue();
+    APInt Max = Known.getSignedMaxValue();
+    return {Min, Max};
+  }
+  APInt Min = getSignedMin(KnownFPMask, Flt);
+  APInt Max = getSignedMax(KnownFPMask, Flt);
+  return {Min, Max};
+}
+
 // Handle known sign bit and NaN cases for fadd and fsub. Invalid for fma.
 static KnownFPClass fadd_impl(const KnownFPClass &KnownLHS,
                               const KnownFPClass &KnownRHS, RoundingMode RM) {
