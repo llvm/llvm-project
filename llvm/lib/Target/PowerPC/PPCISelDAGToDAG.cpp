@@ -3111,12 +3111,17 @@ SDValue IntegerCompareEliminator::signExtendInputIfNeeded(SDValue Input) {
          "Can only sign-extend 32-bit values here.");
   unsigned Opc = Input.getOpcode();
 
-  // The value was sign extended and then truncated to 32-bits. No need to
-  // sign extend it again.
-  if (Opc == ISD::TRUNCATE &&
-      (Input.getOperand(0).getOpcode() == ISD::AssertSext ||
-       Input.getOperand(0).getOpcode() == ISD::SIGN_EXTEND))
-    return addExtOrTrunc(Input, ExtOrTruncConversion::Ext);
+  // The value was sign extended from at most 32 bits and then truncated to
+  // 32-bits. No need to sign extend it again. A value sign extended from a
+  // wider type (e.g. an AssertSext from i33) still needs the extension.
+  if (Opc == ISD::TRUNCATE) {
+    SDValue Op0 = Input.getOperand(0);
+    if ((Op0.getOpcode() == ISD::AssertSext &&
+         cast<VTSDNode>(Op0.getOperand(1))->getVT().bitsLE(MVT::i32)) ||
+        (Op0.getOpcode() == ISD::SIGN_EXTEND &&
+         Op0.getOperand(0).getValueType().bitsLE(MVT::i32)))
+      return addExtOrTrunc(Input, ExtOrTruncConversion::Ext);
+  }
 
   LoadSDNode *InputLoad = dyn_cast<LoadSDNode>(Input);
   // The input is a sign-extending load. All ppc sign-extending loads
