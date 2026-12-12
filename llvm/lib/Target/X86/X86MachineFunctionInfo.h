@@ -290,6 +290,12 @@ public:
   /// already uses the other one.
   void setACEProgModel(const MachineFunction *MF, ACEProgModelEnum Model);
 
+  /// Spill bsr0 around an inserted tile config that would reset a value \p MF
+  /// wrote and then reads back. Call once the configs are in place. Returns
+  /// true if anything was inserted.
+  bool preserveBSRAcrossTileConfig(MachineFunction &MF,
+                                   const TargetRegisterInfo *TRI);
+
   SmallVectorImpl<ForwardedRegister> &getForwardedMustTailRegParms() {
     return ForwardedMustTailRegParms;
   }
