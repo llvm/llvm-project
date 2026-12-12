@@ -1053,7 +1053,32 @@ static void checkUndefinedButUsed(Sema &S) {
     ValueDecl *VD = cast<ValueDecl>(Undef.first);
     SourceLocation UseLoc = Undef.second;
 
-    if (S.isExternalWithNoLinkageType(VD)) {
+    // Implicit `omp begin declare variant` bases are defined by their variants.
+    bool IsImplicitBase = false;
+    if (const auto *BaseD = dyn_cast<FunctionDecl>(VD);
+        BaseD && S.getLangOpts().OpenMP) {
+      const Decl *Base = BaseD->getPrimaryTemplate();
+      if (!Base)
+        Base = BaseD;
+      if (Base->isImplicit()) {
+        IsImplicitBase = llvm::any_of(
+            BaseD->specific_attrs<OMPDeclareVariantAttr>(),
+            [](OMPDeclareVariantAttr *DVAttr) {
+              if (DVAttr->getTraitInfo().isExtensionActive(
+                      llvm::omp::TraitProperty::
+                          implementation_extension_disable_implicit_base))
+                return false;
+              const auto *Func = cast<FunctionDecl>(
+                  cast<DeclRefExpr>(DVAttr->getVariantFuncRef())->getDecl());
+              const IdentifierInfo *II = Func->getIdentifier();
+              return II && II->isMangledOpenMPVariantName();
+            });
+      }
+    }
+
+    if (IsImplicitBase) {
+      continue;
+    } else if (S.isExternalWithNoLinkageType(VD)) {
       // C++ [basic.link]p8:
       //   A type without linkage shall not be used as the type of a variable
       //   or function with external linkage unless
@@ -1066,26 +1091,13 @@ static void checkUndefinedButUsed(Sema &S) {
       S.Diag(VD->getLocation(), isExternallyVisible(VD->getType()->getLinkage())
                                     ? diag::ext_undefined_internal_type
                                     : diag::err_undefined_internal_type)
-        << isa<VarDecl>(VD) << VD;
+          << isa<VarDecl>(VD) << VD;
     } else if (!VD->isExternallyVisible()) {
       // FIXME: We can promote this to an error. The function or variable can't
       // be defined anywhere else, so the program must necessarily violate the
       // one definition rule.
-      bool IsImplicitBase = false;
-      if (const auto *BaseD = dyn_cast<FunctionDecl>(VD)) {
-        auto *DVAttr = BaseD->getAttr<OMPDeclareVariantAttr>();
-        if (DVAttr && !DVAttr->getTraitInfo().isExtensionActive(
-                          llvm::omp::TraitProperty::
-                              implementation_extension_disable_implicit_base)) {
-          const auto *Func = cast<FunctionDecl>(
-              cast<DeclRefExpr>(DVAttr->getVariantFuncRef())->getDecl());
-          IsImplicitBase = BaseD->isImplicit() &&
-                           Func->getIdentifier()->isMangledOpenMPVariantName();
-        }
-      }
-      if (!S.getLangOpts().OpenMP || !IsImplicitBase)
-        S.Diag(VD->getLocation(), diag::warn_undefined_internal)
-            << isa<VarDecl>(VD) << VD;
+      S.Diag(VD->getLocation(), diag::warn_undefined_internal)
+          << isa<VarDecl>(VD) << VD;
     } else if (auto *FD = dyn_cast<FunctionDecl>(VD)) {
       (void)FD;
       assert(FD->getMostRecentDecl()->isInlined() &&

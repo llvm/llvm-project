@@ -7821,7 +7821,7 @@ void SemaOpenMP::ActOnStartOfFunctionDefinitionInOpenMPDeclareVariantScope(
 
     // Don't specialize constexpr/consteval functions with
     // non-constexpr/consteval functions.
-    if (UDecl->isConstexpr() && !IsConstexpr)
+    if (UDecl->isConstexprSpecified() && !IsConstexpr)
       continue;
     if (UDecl->isConsteval() && !IsConsteval)
       continue;
@@ -7895,7 +7895,9 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
                                        Expr *ExecConfig) {
   // The common case is a regular call we do not want to specialize at all. Try
   // to make that case fast by bailing early.
-  CallExpr *CE = dyn_cast<CallExpr>(Call.get());
+  auto *BindTemp = dyn_cast<CXXBindTemporaryExpr>(Call.get());
+  CallExpr *CE =
+      dyn_cast<CallExpr>(BindTemp ? BindTemp->getSubExpr() : Call.get());
   if (!CE)
     return Call;
 
@@ -8006,14 +8008,20 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
       NewCall = SemaRef.BuildCallExpr(Scope, BestExpr, LParenLoc, ArgExprs,
                                       RParenLoc, ExecConfig);
       if (NewCall.isUsable()) {
-        if (CallExpr *NCE = dyn_cast<CallExpr>(NewCall.get())) {
+        Expr *NewCallE = NewCall.get();
+        if (BindTemp)
+          if (auto *NewBind = dyn_cast<CXXBindTemporaryExpr>(NewCallE))
+            NewCallE = NewBind->getSubExpr();
+        if (CallExpr *NCE = dyn_cast<CallExpr>(NewCallE)) {
           FunctionDecl *NewCalleeFnDecl = NCE->getDirectCallee();
           QualType NewType = getASTContext().mergeFunctionTypes(
               CalleeFnType, NewCalleeFnDecl->getType(),
               /*OfBlockPointer=*/false,
               /*Unqualified=*/false, /*AllowCXX=*/true);
-          if (!NewType.isNull())
+          if (!NewType.isNull()) {
+            NewCall = NewCallE;
             break;
+          }
           // Don't use the call if the function type was not compatible.
           NewCall = nullptr;
         }
@@ -8026,7 +8034,12 @@ ExprResult SemaOpenMP::ActOnOpenMPCall(ExprResult Call, Scope *Scope,
 
   if (!NewCall.isUsable())
     return Call;
-  return PseudoObjectExpr::Create(getASTContext(), CE, {NewCall.get()}, 0);
+  Expr *Specialized =
+      PseudoObjectExpr::Create(getASTContext(), CE, {NewCall.get()}, 0);
+  if (!BindTemp)
+    return Specialized;
+  BindTemp->setSubExpr(Specialized);
+  return Call;
 }
 
 std::optional<std::pair<FunctionDecl *, Expr *>>
