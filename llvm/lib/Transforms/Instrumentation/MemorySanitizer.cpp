@@ -1077,6 +1077,7 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   SmallSetVector<AllocaInst *, 16> AllocaSet;
   SmallVector<std::pair<IntrinsicInst *, AllocaInst *>, 16> LifetimeStartList;
   SmallVector<StoreInst *, 16> StoreList;
+  SmallVector<IntrinsicInst *, 16> MaskedStoreList;
   int64_t SplittableBlocksCount = 0;
 
   MemorySanitizerVisitor(Function &F, MemorySanitizer &MS,
@@ -1265,6 +1266,188 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
       if (MS.TrackOrigins && !SI->isAtomic())
         storeOrigin(IRB, Addr, Shadow, getOrigin(Val), OriginPtr,
                     OriginAlignment);
+    }
+  }
+
+  void materializeMaskedStores() {
+    for (IntrinsicInst *I : MaskedStoreList) {
+      IRBuilder<> IRB(I);
+      Value *V = I->getArgOperand(0);
+      Value *Ptr = I->getArgOperand(1);
+      const Align Alignment = I->getParamAlign(1).valueOrOne();
+      Value *Mask = I->getArgOperand(2);
+      Value *Shadow = getShadow(V);
+
+      Value *ShadowPtr;
+      Value *OriginPtr;
+      std::tie(ShadowPtr, OriginPtr) = getShadowOriginPtr(
+          Ptr, IRB, Shadow->getType(), Alignment, /*isStore*/ true);
+
+      IRB.CreateMaskedStore(Shadow, ShadowPtr, Alignment, Mask);
+
+      if (!MS.TrackOrigins)
+        continue;
+
+      if (auto *ConstantShadow = dyn_cast<Constant>(Shadow))
+        if (!Opts.msan_check_constant_shadow || ConstantShadow->isNullValue())
+          continue;
+
+      if (auto *ConstantMask = dyn_cast<Constant>(Mask))
+        if (ConstantMask->isNullValue())
+          continue;
+
+      // Only update origins for active lanes with non-zero shadow;
+      // masked-off lanes may be unmapped/out-of-bounds or hold distinct
+      // origins (including when the mask is all zero).
+
+      // The tricky part is origins are always 4-byte aligned, but the original
+      // masked store might not be (if Ptr is not aligned and/or Ptr+sizeof(*V)
+      // is not aligned) e.g., suppose Ptr % 4 == 2 and V is <7 x i8>:
+      //
+      // Origins        | A A A A,B B B B,C C C C,D D D D,E E E E
+      //                |
+      // MaskBitByBit   |             1 0,0 1 0 0,1
+      //                |             ^           ^
+      //                |             |           |
+      //                |  unaligned_origin_ptr  unaligned_origin_ptr+sizeof(*V)
+      //                |
+      //                |         ^
+      //                |         |
+      //                |  aligned_origin_ptr
+      //                |
+      //                | A A A A,B B B B,C C C C,D D D D,E E E E
+      //                |
+      // RoundedUpMask  |             1 0,0 1 0 0,1 0 0 0,0 0
+      //                |
+      // LeftPaddedMask |         0 0 1 0,0 1 0 0,1 0 0 0
+
+      auto &DL = F.getDataLayout();
+
+      // e.g., @llvm.masked.store.v7i8.p0(<7 x i8>, Ptr, <7 x i1>)
+      //
+      // 1) Find which bits are modified, relative to Ptr.
+
+      Value *MaskBitByBit = IRB.CreateSelect(
+          Mask, Shadow, Constant::getNullValue(Shadow->getType()));
+      if (auto *ConstantMask = dyn_cast<Constant>(MaskBitByBit))
+        if (ConstantMask->isNullValue())
+          continue;
+
+      // If no bits are modified, there is no need to update the origin.
+      Value *Cmp =
+          convertToBool(IRB.CreateOrReduce(MaskBitByBit), IRB, "_mscmp");
+      Instruction *CheckTerm = SplitBlockAndInsertIfThen(
+          Cmp, &*IRB.GetInsertPoint(),
+          /*Unreachable=*/false, MS.OriginStoreWeights);
+      IRBuilder<> IRBNew(CheckTerm);
+
+      // TODO: handle scalable vectors properly (MSan doesn't promise this)
+      // TODO: handle types where the type alloc size is not the same as the
+      // type size.
+      if (!isa<FixedVectorType>(V->getType()) ||
+          (DL.getTypeSizeInBits(
+                 cast<FixedVectorType>(V->getType())->getElementType())
+               .getFixedValue() !=
+           DL.getTypeAllocSizeInBits(
+                 cast<FixedVectorType>(V->getType())->getElementType())
+               .getFixedValue())) {
+        paintOrigin(IRBNew, updateOrigin(getOrigin(V), IRBNew), OriginPtr,
+                    DL.getTypeStoreSize(Shadow->getType()),
+                    std::max(Alignment, kMinOriginAlignment));
+        continue;
+      }
+
+      TypeSize TS = DL.getTypeStoreSize(V->getType());
+      uint64_t TypeSizeFixed = TS.getFixedValue();
+
+      // 2) Round up to the nearest multiple of the origin size (in bits),
+      //    adding an extra origin if needed for alignment e.g., 12 bytes
+      static_assert(isPowerOf2_64(kOriginSize));
+      uint64_t MaxOffsetBytes =
+          kOriginSize - std::min(Alignment, kMinOriginAlignment).value();
+      uint64_t TypeSizeRounded =
+          alignTo(TypeSizeFixed + MaxOffsetBytes, kOriginSize);
+
+      if (TypeSizeRounded > IntegerType::MAX_INT_BITS) {
+        paintOrigin(IRBNew, updateOrigin(getOrigin(V), IRBNew), OriginPtr,
+                    DL.getTypeStoreSize(Shadow->getType()),
+                    std::max(Alignment, kMinOriginAlignment));
+        continue;
+      }
+
+      // The precondition that getTypeSizeInBits() == getTypeAllocSizeInBits()
+      // means everything is at least byte-granularity. We can therefore
+      // squash each shadow byte into a bit.
+
+      // Since our example is already byte-sized, this is a no-op (<7 x i8>).
+      MaskBitByBit = IRBNew.CreateBitCast(
+          MaskBitByBit,
+          FixedVectorType::get(IntegerType::get(*MS.C, 8), TypeSizeFixed));
+
+      // Squash each shadow byte into a bit (<7 x i1>).
+      Value *MaskBytes = IRBNew.CreateICmpNE(
+          MaskBitByBit, Constant::getNullValue(MaskBitByBit->getType()));
+
+      // 3) Convert the mask to scalar (e.g., i7), then round up (e.g., i8 if
+      // aligned, potentially i12 if unaligned):
+      MaskBytes = IRBNew.CreateBitCast(MaskBytes,
+                                       IntegerType::get(*MS.C, TypeSizeFixed));
+
+      Value *LeftPaddedMask;
+
+      Type *RoundedIntTy = IntegerType::get(*MS.C, TypeSizeRounded);
+      Value *RoundedUpMask = IRBNew.CreateZExt(MaskBytes, RoundedIntTy);
+      Value *ShiftAmount = nullptr;
+
+      if (Alignment < kMinOriginAlignment) {
+        // 3.1) Pad the left with zeros, such that if we store using the aligned
+        //      origin address, it will be as if we stored at the unaligned
+        //      origin address.
+        Type *IntptrTy = ptrToIntPtrType(Ptr->getType());
+        Value *Offset =
+            IRBNew.CreateAnd(IRBNew.CreatePointerCast(Ptr, IntptrTy),
+                             constToIntPtr(IntptrTy, MaxOffsetBytes));
+        Value *OffsetShift = IRBNew.CreateZExtOrTrunc(Offset, RoundedIntTy);
+
+        ShiftAmount = OffsetShift;
+
+        if (!DL.isLittleEndian()) {
+          ShiftAmount = IRBNew.CreateSub(
+              ConstantInt::get(RoundedIntTy, TypeSizeRounded - TypeSizeFixed),
+              OffsetShift);
+        }
+      } else if (!DL.isLittleEndian() && (TypeSizeRounded != TypeSizeFixed)) {
+        ShiftAmount =
+            ConstantInt::get(RoundedIntTy, TypeSizeRounded - TypeSizeFixed);
+      }
+
+      if (ShiftAmount) {
+        LeftPaddedMask = IRBNew.CreateShl(RoundedUpMask, ShiftAmount);
+      } else {
+        LeftPaddedMask = RoundedUpMask;
+      }
+
+      // TODO: consider fast-paths for stores of a single origin (i.e., 4 bytes)
+      // or aligned stores of 4N bytes
+
+      // 4) Convert it to a vector, with one bit per origin byte e.g., <3 x i4>
+      unsigned NumOriginElements = TypeSizeRounded / kOriginSize;
+      LeftPaddedMask = IRBNew.CreateBitCast(
+          LeftPaddedMask,
+          FixedVectorType::get(IntegerType::get(*MS.C, kOriginSize),
+                               NumOriginElements));
+      // 5) Convert it into a boolean mask e.g., <3 x i1>
+      //    Each bit is 1 iff the corresponding i32 origin value needs updating.
+      LeftPaddedMask = IRBNew.CreateICmpNE(
+          LeftPaddedMask, Constant::getNullValue(LeftPaddedMask->getType()));
+
+      // 6) Perform a masked store of the splatted origin value, using the
+      // computed origin mask.
+      Value *OriginSplat = IRBNew.CreateVectorSplat(
+          NumOriginElements, updateOrigin(getOrigin(V), IRBNew));
+      IRBNew.CreateMaskedStore(OriginSplat, OriginPtr,
+                               std::max(Alignment, kMinOriginAlignment),
+                               LeftPaddedMask);
     }
   }
 
@@ -1516,9 +1699,10 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     // Insert shadow value checks.
     materializeChecks();
 
-    // Delayed instrumentation of StoreInst.
-    // This may not add new address checks.
+    // Delayed instrumentation of StoreInst and Intrinsic::masked_store.
+    // These may not add new address checks.
     materializeStores();
+    materializeMaskedStores();
 
     return true;
   }
@@ -2283,6 +2467,9 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
     if (MS.TrackOrigins) {
       if (LoadShadow) {
         const Align OriginAlignment = std::max(kMinOriginAlignment, Alignment);
+
+        // N.B. this only loads the first origin block. For wide loads, this
+        //      may miss the correct origin.
         setOrigin(
             &I, IRB.CreateAlignedLoad(MS.OriginTy, OriginPtr, OriginAlignment));
       } else {
@@ -4641,35 +4828,19 @@ struct MemorySanitizerVisitor : public InstVisitor<MemorySanitizerVisitor> {
   // Note: handleAVXMaskedStore handles AVX/AVX2 variants, though AVX512 masked
   //       stores are lowered to Intrinsic::masked_store.
   void handleMaskedStore(IntrinsicInst &I) {
-    IRBuilder<> IRB(&I);
-    Value *V = I.getArgOperand(0);
     Value *Ptr = I.getArgOperand(1);
-    const Align Alignment = I.getParamAlign(1).valueOrOne();
     Value *Mask = I.getArgOperand(2);
-    Value *Shadow = getShadow(V);
 
     if (Opts.msan_check_access_address) {
       insertCheckShadowOf(Ptr, &I);
       insertCheckShadowOf(Mask, &I);
     }
 
-    Value *ShadowPtr;
-    Value *OriginPtr;
-    std::tie(ShadowPtr, OriginPtr) = getShadowOriginPtr(
-        Ptr, IRB, Shadow->getType(), Alignment, /*isStore*/ true);
-
-    IRB.CreateMaskedStore(Shadow, ShadowPtr, Alignment, Mask);
-
-    if (!MS.TrackOrigins)
-      return;
-
-    // TODO: Only update origins for active lanes with non-zero shadow;
-    //       masked-off lanes may be unmapped/out-of-bounds or hold distinct
-    //       origins (including when the mask is all zero).
-    auto &DL = F.getDataLayout();
-    paintOrigin(IRB, getOrigin(V), OriginPtr,
-                DL.getTypeStoreSize(Shadow->getType()),
-                std::max(Alignment, kMinOriginAlignment));
+    // The order of operations will be:
+    // 1) shadow checks of Ptr and Mask
+    // 2) shadow store / origin store
+    // 3) the application's store
+    MaskedStoreList.push_back(&I);
   }
 
   // Intrinsic::masked_load

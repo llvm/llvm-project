@@ -30,23 +30,23 @@ define void @Store(ptr %p, <4 x i64> %v, <4 x i1> %mask) sanitize_memory {
 ;
 ; ADDR-LABEL: @Store(
 ; ADDR-NEXT:  entry:
-; ADDR-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
 ; ADDR-NEXT:    [[TMP1:%.*]] = load i64, ptr @__msan_param_tls, align 8
 ; ADDR-NEXT:    [[TMP2:%.*]] = load <4 x i1>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 40), align 8
+; ADDR-NEXT:    [[TMP3:%.*]] = load <4 x i64>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
 ; ADDR-NEXT:    call void @llvm.donothing()
-; ADDR-NEXT:    [[TMP3:%.*]] = ptrtoint ptr [[P:%.*]] to i64
-; ADDR-NEXT:    [[TMP4:%.*]] = xor i64 [[TMP3]], 87960930222080
-; ADDR-NEXT:    [[TMP5:%.*]] = inttoptr i64 [[TMP4]] to ptr
-; ADDR-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> [[TMP0]], ptr align 1 [[TMP5]], <4 x i1> [[MASK:%.*]])
 ; ADDR-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
 ; ADDR-NEXT:    [[TMP6:%.*]] = bitcast <4 x i1> [[TMP2]] to i4
 ; ADDR-NEXT:    [[_MSCMP1:%.*]] = icmp ne i4 [[TMP6]], 0
 ; ADDR-NEXT:    [[_MSOR:%.*]] = or i1 [[_MSCMP]], [[_MSCMP1]]
-; ADDR-NEXT:    br i1 [[_MSOR]], label [[TMP7:%.*]], label [[TMP8:%.*]], !prof [[PROF1:![0-9]+]]
-; ADDR:       7:
+; ADDR-NEXT:    br i1 [[_MSOR]], label [[TMP4:%.*]], label [[TMP5:%.*]], !prof [[PROF1:![0-9]+]]
+; ADDR:       4:
 ; ADDR-NEXT:    call void @__msan_warning_noreturn() #[[ATTR7:[0-9]+]]
 ; ADDR-NEXT:    unreachable
-; ADDR:       8:
+; ADDR:       5:
+; ADDR-NEXT:    [[TMP9:%.*]] = ptrtoint ptr [[P:%.*]] to i64
+; ADDR-NEXT:    [[TMP7:%.*]] = xor i64 [[TMP9]], 87960930222080
+; ADDR-NEXT:    [[TMP8:%.*]] = inttoptr i64 [[TMP7]] to ptr
+; ADDR-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> [[TMP3]], ptr align 1 [[TMP8]], <4 x i1> [[MASK:%.*]])
 ; ADDR-NEXT:    tail call void @llvm.masked.store.v4i64.p0(<4 x i64> [[V:%.*]], ptr align 1 [[P]], <4 x i1> [[MASK]])
 ; ADDR-NEXT:    ret void
 ;
@@ -62,21 +62,26 @@ define void @Store(ptr %p, <4 x i64> %v, <4 x i1> %mask) sanitize_memory {
 ; ORIGINS-NEXT:    [[TMP6:%.*]] = and i64 [[TMP5]], -4
 ; ORIGINS-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; ORIGINS-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> [[TMP0]], ptr align 1 [[TMP4]], <4 x i1> [[MASK:%.*]])
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP7]], align 4
-; ORIGINS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP7]], i64 4
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP8]], align 4
-; ORIGINS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP7]], i64 8
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP9]], align 4
-; ORIGINS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP7]], i64 12
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP10]], align 4
-; ORIGINS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP7]], i64 16
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP11]], align 4
-; ORIGINS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP7]], i64 20
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP12]], align 4
-; ORIGINS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP7]], i64 24
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP13]], align 4
-; ORIGINS-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP7]], i64 28
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP14]], align 4
+; ORIGINS-NEXT:    [[TMP8:%.*]] = select <4 x i1> [[MASK]], <4 x i64> [[TMP0]], <4 x i64> zeroinitializer
+; ORIGINS-NEXT:    [[TMP9:%.*]] = call i64 @llvm.vector.reduce.or.v4i64(<4 x i64> [[TMP8]])
+; ORIGINS-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP9]], 0
+; ORIGINS-NEXT:    br i1 [[_MSCMP]], label [[TMP10:%.*]], label [[TMP21:%.*]], !prof [[PROF1:![0-9]+]]
+; ORIGINS:       10:
+; ORIGINS-NEXT:    [[TMP11:%.*]] = bitcast <4 x i64> [[TMP8]] to <32 x i8>
+; ORIGINS-NEXT:    [[TMP12:%.*]] = icmp ne <32 x i8> [[TMP11]], zeroinitializer
+; ORIGINS-NEXT:    [[TMP13:%.*]] = bitcast <32 x i1> [[TMP12]] to i32
+; ORIGINS-NEXT:    [[TMP14:%.*]] = zext i32 [[TMP13]] to i36
+; ORIGINS-NEXT:    [[TMP15:%.*]] = ptrtoint ptr [[P]] to i64
+; ORIGINS-NEXT:    [[TMP16:%.*]] = and i64 [[TMP15]], 3
+; ORIGINS-NEXT:    [[TMP17:%.*]] = trunc i64 [[TMP16]] to i36
+; ORIGINS-NEXT:    [[TMP18:%.*]] = shl i36 [[TMP14]], [[TMP17]]
+; ORIGINS-NEXT:    [[TMP19:%.*]] = bitcast i36 [[TMP18]] to <9 x i4>
+; ORIGINS-NEXT:    [[TMP20:%.*]] = icmp ne <9 x i4> [[TMP19]], zeroinitializer
+; ORIGINS-NEXT:    [[DOTSPLATINSERT:%.*]] = insertelement <9 x i32> poison, i32 [[TMP1]], i64 0
+; ORIGINS-NEXT:    [[DOTSPLAT:%.*]] = shufflevector <9 x i32> [[DOTSPLATINSERT]], <9 x i32> poison, <9 x i32> zeroinitializer
+; ORIGINS-NEXT:    call void @llvm.masked.store.v9i32.p0(<9 x i32> [[DOTSPLAT]], ptr align 4 [[TMP7]], <9 x i1> [[TMP20]])
+; ORIGINS-NEXT:    br label [[TMP21]]
+; ORIGINS:       21:
 ; ORIGINS-NEXT:    tail call void @llvm.masked.store.v4i64.p0(<4 x i64> [[V:%.*]], ptr align 1 [[P]], <4 x i1> [[MASK]])
 ; ORIGINS-NEXT:    ret void
 ;
@@ -101,19 +106,19 @@ define void @Store_ZeroMask(ptr %p, <4 x i64> %v) sanitize_memory {
 ;
 ; ADDR-LABEL: @Store_ZeroMask(
 ; ADDR-NEXT:  entry:
-; ADDR-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
 ; ADDR-NEXT:    [[TMP1:%.*]] = load i64, ptr @__msan_param_tls, align 8
+; ADDR-NEXT:    [[TMP0:%.*]] = load <4 x i64>, ptr getelementptr (i8, ptr @__msan_param_tls, i64 8), align 8
 ; ADDR-NEXT:    call void @llvm.donothing()
+; ADDR-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
+; ADDR-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
+; ADDR:       2:
+; ADDR-NEXT:    call void @__msan_warning_noreturn() #[[ATTR7]]
+; ADDR-NEXT:    unreachable
+; ADDR:       3:
 ; ADDR-NEXT:    [[TMP2:%.*]] = ptrtoint ptr [[P:%.*]] to i64
 ; ADDR-NEXT:    [[TMP3:%.*]] = xor i64 [[TMP2]], 87960930222080
 ; ADDR-NEXT:    [[TMP4:%.*]] = inttoptr i64 [[TMP3]] to ptr
 ; ADDR-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> [[TMP0]], ptr align 1 [[TMP4]], <4 x i1> zeroinitializer)
-; ADDR-NEXT:    [[_MSCMP:%.*]] = icmp ne i64 [[TMP1]], 0
-; ADDR-NEXT:    br i1 [[_MSCMP]], label [[TMP5:%.*]], label [[TMP6:%.*]], !prof [[PROF1]]
-; ADDR:       5:
-; ADDR-NEXT:    call void @__msan_warning_noreturn() #[[ATTR7]]
-; ADDR-NEXT:    unreachable
-; ADDR:       6:
 ; ADDR-NEXT:    tail call void @llvm.masked.store.v4i64.p0(<4 x i64> [[V:%.*]], ptr align 1 [[P]], <4 x i1> zeroinitializer)
 ; ADDR-NEXT:    ret void
 ;
@@ -129,21 +134,6 @@ define void @Store_ZeroMask(ptr %p, <4 x i64> %v) sanitize_memory {
 ; ORIGINS-NEXT:    [[TMP6:%.*]] = and i64 [[TMP5]], -4
 ; ORIGINS-NEXT:    [[TMP7:%.*]] = inttoptr i64 [[TMP6]] to ptr
 ; ORIGINS-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> [[TMP0]], ptr align 1 [[TMP4]], <4 x i1> zeroinitializer)
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP7]], align 4
-; ORIGINS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP7]], i64 4
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP8]], align 4
-; ORIGINS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP7]], i64 8
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP9]], align 4
-; ORIGINS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP7]], i64 12
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP10]], align 4
-; ORIGINS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP7]], i64 16
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP11]], align 4
-; ORIGINS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP7]], i64 20
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP12]], align 4
-; ORIGINS-NEXT:    [[TMP13:%.*]] = getelementptr i8, ptr [[TMP7]], i64 24
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP13]], align 4
-; ORIGINS-NEXT:    [[TMP14:%.*]] = getelementptr i8, ptr [[TMP7]], i64 28
-; ORIGINS-NEXT:    store i32 [[TMP1]], ptr [[TMP14]], align 4
 ; ORIGINS-NEXT:    tail call void @llvm.masked.store.v4i64.p0(<4 x i64> [[V:%.*]], ptr align 1 [[P]], <4 x i1> zeroinitializer)
 ; ORIGINS-NEXT:    ret void
 ;
@@ -248,21 +238,6 @@ define void @StoreNoSanitize(ptr %p, <4 x i64> %v, <4 x i1> %mask) {
 ; ORIGINS-NEXT:    [[TMP4:%.*]] = and i64 [[TMP3]], -4
 ; ORIGINS-NEXT:    [[TMP5:%.*]] = inttoptr i64 [[TMP4]] to ptr
 ; ORIGINS-NEXT:    call void @llvm.masked.store.v4i64.p0(<4 x i64> zeroinitializer, ptr align 1 [[TMP2]], <4 x i1> [[MASK:%.*]])
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP5]], align 4
-; ORIGINS-NEXT:    [[TMP6:%.*]] = getelementptr i8, ptr [[TMP5]], i64 4
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP6]], align 4
-; ORIGINS-NEXT:    [[TMP7:%.*]] = getelementptr i8, ptr [[TMP5]], i64 8
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP7]], align 4
-; ORIGINS-NEXT:    [[TMP8:%.*]] = getelementptr i8, ptr [[TMP5]], i64 12
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP8]], align 4
-; ORIGINS-NEXT:    [[TMP9:%.*]] = getelementptr i8, ptr [[TMP5]], i64 16
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP9]], align 4
-; ORIGINS-NEXT:    [[TMP10:%.*]] = getelementptr i8, ptr [[TMP5]], i64 20
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP10]], align 4
-; ORIGINS-NEXT:    [[TMP11:%.*]] = getelementptr i8, ptr [[TMP5]], i64 24
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP11]], align 4
-; ORIGINS-NEXT:    [[TMP12:%.*]] = getelementptr i8, ptr [[TMP5]], i64 28
-; ORIGINS-NEXT:    store i32 0, ptr [[TMP12]], align 4
 ; ORIGINS-NEXT:    tail call void @llvm.masked.store.v4i64.p0(<4 x i64> [[V:%.*]], ptr align 1 [[P]], <4 x i1> [[MASK]])
 ; ORIGINS-NEXT:    ret void
 ;
