@@ -7009,11 +7009,11 @@ SwitchReplacement::SwitchReplacement(
     return;
   }
 
-  // Pointers with restricted memory locations must not be stored in a new
-  // table. If every entry is an addrspacecast from the same unrestricted
-  // pointer type, build the table from the cast operands and cast after the
-  // load instead.
-  if (DL.hasRestrictedMemoryLocations(ValueType)) {
+  // If every pointer entry is an addrspacecast from the same type without
+  // restricted memory locations, build the table from the cast operands and
+  // cast after the load. Pointers with restricted memory locations must not be
+  // stored in a new table.
+  if (ValueType->isPtrOrPtrVectorTy()) {
     Type *SrcTy = nullptr;
     for (Constant *C : TableContents) {
       if (isa<PoisonValue>(C))
@@ -7021,18 +7021,20 @@ SwitchReplacement::SwitchReplacement(
       auto *CE = dyn_cast<ConstantExpr>(C);
       if (!CE || CE->getOpcode() != Instruction::AddrSpaceCast ||
           (SrcTy && CE->getOperand(0)->getType() != SrcTy)) {
-        Kind = InvalidKind;
-        return;
+        SrcTy = nullptr;
+        break;
       }
       SrcTy = CE->getOperand(0)->getType();
     }
-    if (!SrcTy || DL.hasRestrictedMemoryLocations(SrcTy)) {
+    if (SrcTy && !DL.hasRestrictedMemoryLocations(SrcTy)) {
+      for (Constant *&C : TableContents)
+        C = isa<PoisonValue>(C) ? PoisonValue::get(SrcTy)
+                                : cast<ConstantExpr>(C)->getOperand(0);
+    }
+    if (DL.hasRestrictedMemoryLocations(TableContents[0]->getType())) {
       Kind = InvalidKind;
       return;
     }
-    for (Constant *&C : TableContents)
-      C = isa<PoisonValue>(C) ? PoisonValue::get(SrcTy)
-                              : cast<ConstantExpr>(C)->getOperand(0);
   }
 
   // The remaining representation needs a global initializer.

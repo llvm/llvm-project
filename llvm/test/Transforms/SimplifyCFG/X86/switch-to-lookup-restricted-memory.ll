@@ -30,7 +30,9 @@ target triple = "x86_64-unknown-linux-gnu"
 ; CHECK: @switch.table.cast_table = private unnamed_addr constant [3 x ptr] [ptr @g0, ptr @g1, ptr @g2], align 8
 ; CHECK: @switch.table.cast_table_poison_hole = private unnamed_addr constant [4 x ptr] [ptr @g0, ptr @g1, ptr poison, ptr @g3], align 8
 ; CHECK: @switch.table.stable_ptr = private unnamed_addr constant [3 x ptr] [ptr @g0, ptr @g1, ptr @g2], align 8
-; CHECK: @switch.table.unstable_only = private unnamed_addr constant [3 x ptr addrspace(12)] [ptr addrspace(12) addrspacecast (ptr @g0 to ptr addrspace(12)), ptr addrspace(12) addrspacecast (ptr @g1 to ptr addrspace(12)), ptr addrspace(12) addrspacecast (ptr @g2 to ptr addrspace(12))], align 8
+; CHECK: @switch.table.unstable_only = private unnamed_addr constant [3 x ptr] [ptr @g0, ptr @g1, ptr @g2], align 8
+; CHECK: @switch.table.unstable_with_null = private unnamed_addr constant [3 x ptr addrspace(12)] [ptr addrspace(12) addrspacecast (ptr @g0 to ptr addrspace(12)), ptr addrspace(12) null, ptr addrspace(12) addrspacecast (ptr @g2 to ptr addrspace(12))], align 8
+; CHECK: @switch.table.restricted_to_stable = private unnamed_addr constant [3 x ptr] [ptr addrspacecast (ptr addrspace(10) @h0 to ptr), ptr addrspacecast (ptr addrspace(10) @h1 to ptr), ptr addrspacecast (ptr addrspace(10) @h2 to ptr)], align 8
 ;.
 define ptr addrspace(11) @cast_table(i64 %x) {
 ; CHECK-LABEL: define ptr addrspace(11) @cast_table(
@@ -218,8 +220,7 @@ done:
   ret ptr %p
 }
 
-; Unstable pointers without restricted memory locations are stored in the table
-; as before.
+; Casts to pointers without restricted memory locations are also looked through.
 define ptr addrspace(12) @unstable_only(i64 %x) {
 ; CHECK-LABEL: define ptr addrspace(12) @unstable_only(
 ; CHECK-SAME: i64 [[X:%.*]]) {
@@ -228,10 +229,11 @@ define ptr addrspace(12) @unstable_only(i64 %x) {
 ; CHECK-NEXT:    br i1 [[TMP0]], label %[[SWITCH_LOOKUP:.*]], label %[[DONE:.*]]
 ; CHECK:       [[SWITCH_LOOKUP]]:
 ; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @switch.table.unstable_only, i64 [[X]]
-; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr addrspace(12), ptr [[SWITCH_GEP]], align 8
+; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr, ptr [[SWITCH_GEP]], align 8
+; CHECK-NEXT:    [[SWITCH_CAST:%.*]] = addrspacecast ptr [[SWITCH_LOAD]] to ptr addrspace(12)
 ; CHECK-NEXT:    br label %[[DONE]]
 ; CHECK:       [[DONE]]:
-; CHECK-NEXT:    [[P:%.*]] = phi ptr addrspace(12) [ [[SWITCH_LOAD]], %[[SWITCH_LOOKUP]] ], [ addrspacecast (ptr @g3 to ptr addrspace(12)), %[[ENTRY]] ]
+; CHECK-NEXT:    [[P:%.*]] = phi ptr addrspace(12) [ [[SWITCH_CAST]], %[[SWITCH_LOOKUP]] ], [ addrspacecast (ptr @g3 to ptr addrspace(12)), %[[ENTRY]] ]
 ; CHECK-NEXT:    ret ptr addrspace(12) [[P]]
 ;
 entry:
@@ -254,4 +256,164 @@ done:
   [ addrspacecast (ptr @g2 to ptr addrspace(12)), %case2 ],
   [ addrspacecast (ptr @g3 to ptr addrspace(12)), %def ]
   ret ptr addrspace(12) %p
+}
+
+; Not every entry is an addrspacecast, so the table keeps the original pointers.
+define ptr addrspace(12) @unstable_with_null(i64 %x) {
+; CHECK-LABEL: define ptr addrspace(12) @unstable_with_null(
+; CHECK-SAME: i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i64 [[X]], 3
+; CHECK-NEXT:    br i1 [[TMP0]], label %[[SWITCH_LOOKUP:.*]], label %[[DONE:.*]]
+; CHECK:       [[SWITCH_LOOKUP]]:
+; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @switch.table.unstable_with_null, i64 [[X]]
+; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr addrspace(12), ptr [[SWITCH_GEP]], align 8
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[DONE]]:
+; CHECK-NEXT:    [[P:%.*]] = phi ptr addrspace(12) [ [[SWITCH_LOAD]], %[[SWITCH_LOOKUP]] ], [ addrspacecast (ptr @g3 to ptr addrspace(12)), %[[ENTRY]] ]
+; CHECK-NEXT:    ret ptr addrspace(12) [[P]]
+;
+entry:
+  switch i64 %x, label %def [
+  i64 0, label %case0
+  i64 1, label %case1
+  i64 2, label %case2
+  ]
+case0:
+  br label %done
+case1:
+  br label %done
+case2:
+  br label %done
+def:
+  br label %done
+done:
+  %p = phi ptr addrspace(12) [ addrspacecast (ptr @g0 to ptr addrspace(12)), %case0 ],
+  [ null, %case1 ],
+  [ addrspacecast (ptr @g2 to ptr addrspace(12)), %case2 ],
+  [ addrspacecast (ptr @g3 to ptr addrspace(12)), %def ]
+  ret ptr addrspace(12) %p
+}
+
+; Casts from a restricted address space to an unrestricted one are not looked
+; through, so the table holds the cast pointers.
+define ptr @restricted_to_stable(i64 %x) {
+; CHECK-LABEL: define ptr @restricted_to_stable(
+; CHECK-SAME: i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = icmp ult i64 [[X]], 3
+; CHECK-NEXT:    br i1 [[TMP0]], label %[[SWITCH_LOOKUP:.*]], label %[[DONE:.*]]
+; CHECK:       [[SWITCH_LOOKUP]]:
+; CHECK-NEXT:    [[SWITCH_GEP:%.*]] = getelementptr inbounds [8 x i8], ptr @switch.table.restricted_to_stable, i64 [[X]]
+; CHECK-NEXT:    [[SWITCH_LOAD:%.*]] = load ptr, ptr [[SWITCH_GEP]], align 8
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[DONE]]:
+; CHECK-NEXT:    [[P:%.*]] = phi ptr [ [[SWITCH_LOAD]], %[[SWITCH_LOOKUP]] ], [ addrspacecast (ptr addrspace(10) @h3 to ptr), %[[ENTRY]] ]
+; CHECK-NEXT:    ret ptr [[P]]
+;
+entry:
+  switch i64 %x, label %def [
+  i64 0, label %case0
+  i64 1, label %case1
+  i64 2, label %case2
+  ]
+case0:
+  br label %done
+case1:
+  br label %done
+case2:
+  br label %done
+def:
+  br label %done
+done:
+  %p = phi ptr [ addrspacecast (ptr addrspace(10) @h0 to ptr), %case0 ],
+  [ addrspacecast (ptr addrspace(10) @h1 to ptr), %case1 ],
+  [ addrspacecast (ptr addrspace(10) @h2 to ptr), %case2 ],
+  [ addrspacecast (ptr addrspace(10) @h3 to ptr), %def ]
+  ret ptr %p
+}
+
+; A null entry can't be looked through, so the switch stays.
+define ptr addrspace(11) @restricted_with_null(i64 %x) {
+; CHECK-LABEL: define ptr addrspace(11) @restricted_with_null(
+; CHECK-SAME: i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    switch i64 [[X]], label %[[DEF:.*]] [
+; CHECK-NEXT:      i64 0, label %[[DONE:.*]]
+; CHECK-NEXT:      i64 1, label %[[CASE1:.*]]
+; CHECK-NEXT:      i64 2, label %[[CASE2:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[CASE1]]:
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[CASE2]]:
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[DEF]]:
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[DONE]]:
+; CHECK-NEXT:    [[P:%.*]] = phi ptr addrspace(11) [ addrspacecast (ptr @g3 to ptr addrspace(11)), %[[DEF]] ], [ null, %[[CASE1]] ], [ addrspacecast (ptr @g2 to ptr addrspace(11)), %[[CASE2]] ], [ addrspacecast (ptr @g0 to ptr addrspace(11)), %[[ENTRY]] ]
+; CHECK-NEXT:    ret ptr addrspace(11) [[P]]
+;
+entry:
+  switch i64 %x, label %def [
+  i64 0, label %case0
+  i64 1, label %case1
+  i64 2, label %case2
+  ]
+case0:
+  br label %done
+case1:
+  br label %done
+case2:
+  br label %done
+def:
+  br label %done
+done:
+  %p = phi ptr addrspace(11) [ addrspacecast (ptr @g0 to ptr addrspace(11)), %case0 ],
+  [ null, %case1 ],
+  [ addrspacecast (ptr @g2 to ptr addrspace(11)), %case2 ],
+  [ addrspacecast (ptr @g3 to ptr addrspace(11)), %def ]
+  ret ptr addrspace(11) %p
+}
+
+; Casts from different address spaces can't be looked through, so the switch
+; stays.
+define ptr addrspace(11) @restricted_mixed_sources(i64 %x) {
+; CHECK-LABEL: define ptr addrspace(11) @restricted_mixed_sources(
+; CHECK-SAME: i64 [[X:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    switch i64 [[X]], label %[[DEF:.*]] [
+; CHECK-NEXT:      i64 0, label %[[DONE:.*]]
+; CHECK-NEXT:      i64 1, label %[[CASE1:.*]]
+; CHECK-NEXT:      i64 2, label %[[CASE2:.*]]
+; CHECK-NEXT:    ]
+; CHECK:       [[CASE1]]:
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[CASE2]]:
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[DEF]]:
+; CHECK-NEXT:    br label %[[DONE]]
+; CHECK:       [[DONE]]:
+; CHECK-NEXT:    [[P:%.*]] = phi ptr addrspace(11) [ addrspacecast (ptr @g3 to ptr addrspace(11)), %[[DEF]] ], [ addrspacecast (ptr addrspace(12) null to ptr addrspace(11)), %[[CASE1]] ], [ addrspacecast (ptr @g2 to ptr addrspace(11)), %[[CASE2]] ], [ addrspacecast (ptr @g0 to ptr addrspace(11)), %[[ENTRY]] ]
+; CHECK-NEXT:    ret ptr addrspace(11) [[P]]
+;
+entry:
+  switch i64 %x, label %def [
+  i64 0, label %case0
+  i64 1, label %case1
+  i64 2, label %case2
+  ]
+case0:
+  br label %done
+case1:
+  br label %done
+case2:
+  br label %done
+def:
+  br label %done
+done:
+  %p = phi ptr addrspace(11) [ addrspacecast (ptr @g0 to ptr addrspace(11)), %case0 ],
+  [ addrspacecast (ptr addrspace(12) null to ptr addrspace(11)), %case1 ],
+  [ addrspacecast (ptr @g2 to ptr addrspace(11)), %case2 ],
+  [ addrspacecast (ptr @g3 to ptr addrspace(11)), %def ]
+  ret ptr addrspace(11) %p
 }
