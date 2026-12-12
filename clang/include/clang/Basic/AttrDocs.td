@@ -9781,6 +9781,22 @@ neither type checking rules, nor runtime semantics. In particular:
   }];
 }
 
+def AliasDocs : Documentation {
+  let Category = DocCatDecl;
+  let Content = [{
+The `alias` attribute may be applied to a function or global variable
+*definition* to declare it as an alias for another symbol. The aliasee (the symbol being aliased),
+given as a string argument, must be defined in the same translation unit
+and must have the same type as the symbol declared with this attribute. In C++, the argument must
+be the mangled name of the aliasee.
+
+```c
+void f(void) { }
+void g(void) __attribute__((alias("f"))); // g is an alias of f
+```
+  }];
+}
+
 def WeakDocs : Documentation {
   let Category = DocCatDecl;
   let Content = [{
