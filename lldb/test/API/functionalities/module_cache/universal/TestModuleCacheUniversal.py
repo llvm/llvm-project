@@ -24,8 +24,10 @@ class ModuleCacheTestcaseUniversal(TestBase):
         )
         self.runCmd("settings set symbols.lldb-index-cache.type.symtab true")
 
-    def get_module_cache_files(self, basename):
-        module_file_glob = os.path.join(self.cache_dir, "llvmcache-*%s*" % (basename))
+    def get_module_cache_files(self, basename, kind="symtab"):
+        module_file_glob = os.path.join(
+            self.cache_dir, "llvmcache-*%s*-%s-*" % (basename, kind)
+        )
         return glob.glob(module_file_glob)
 
     # Doesn't depend on any specific debug information.
@@ -56,6 +58,12 @@ class ModuleCacheTestcaseUniversal(TestBase):
         self.assertEqual(
             len(cache_files),
             2,
-            "make sure there are two files in the module cache directory (%s) for %s"
+            "make sure there are two symbol table files in the module cache directory (%s) for %s"
+            % (self.cache_dir, exe_basename),
+        )
+        self.assertEqual(
+            len(self.get_module_cache_files(exe_basename, "bloomfilter")),
+            2,
+            "make sure there are two Bloom filter files in the module cache directory (%s) for %s"
             % (self.cache_dir, exe_basename),
         )

@@ -11,12 +11,15 @@
 
 #include "lldb/Core/UniqueCStringMap.h"
 #include "lldb/Symbol/Symbol.h"
+#include "lldb/Utility/BloomFilter.h"
 #include "lldb/Utility/RangeMap.h"
 #include "lldb/lldb-private.h"
+#include <array>
 #include <atomic>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -305,6 +308,28 @@ public:
   /// later. Loads the symbols first if they were deferred.
   void SaveToCache();
 
+  /// The Bloom filter cache file's key: the module's, the cache and filter
+  /// format versions, the enabled language plug-ins and the symbol sources.
+  std::string GetBloomFilterCacheKey();
+
+  /// One Bloom filter per name index. FullNames is the eFunctionNameTypeNone
+  /// index, with mangled and demangled names. A name lookup only checks the
+  /// filters of the indexes that it searches.
+  enum BloomFilterKind : uint32_t {
+    eBloomFilterFullNames = 0,
+    eBloomFilterBaseNames,
+    eBloomFilterMethodNames,
+    eBloomFilterSelectors,
+    kNumBloomFilters
+  };
+  using BloomFilters = std::array<BloomFilter, kNumBloomFilters>;
+
+  /// Build a Bloom filter of the names in each name index, indexed by
+  /// BloomFilterKind. Names of undefined symbols that aren't weak are left out,
+  /// see the implementation. This loads the symbols and builds the name indexes
+  /// if needed. For tests, which choose the rate: SaveBloomFilterToCache() and
+  /// SavePendingBloomFilter() build the filters that are saved.
+  BloomFilters BuildBloomFilters(double false_positive_rate);
   /// False while a Bloom filter defers loading the symbols.
   bool AreSymbolsLoaded() const { return m_symbols_loaded; }
 
@@ -440,6 +465,21 @@ protected:
   /// IsLoadingSymbolsOnThisThread() needs no lock.
   std::atomic<std::thread::id> m_loading_thread{std::thread::id()};
 
+  /// A Bloom filter cache file that SaveBloomFilterToCache() started, which
+  /// SavePendingBloomFilter() finishes once the name indexes are built, in the
+  /// cache that the settings name then.
+  struct PendingBloomFilter {
+    std::string key;
+    std::vector<uint8_t> header;
+    /// GetLanguagePluginsHash() when the key was made. The filters aren't saved
+    /// if the plug-ins changed since, as their names wouldn't match the key.
+    uint32_t language_plugins_hash = 0;
+  };
+
+  /// Set while the Bloom filters wait for the name indexes to be built.
+  /// Cleared if the symbols change, see SetSymbolFileAddedSymbols().
+  std::optional<PendingBloomFilter> m_pending_bloom_filter;
+
 private:
   /// The object file's path for logging, or its module's if it has none.
   FileSpec GetFileSpecForLog() const;
@@ -468,6 +508,29 @@ private:
   /// enabled. Call this only once per symbol table, before anything has added
   /// symbols: it doesn't check whether they are already loaded.
   void LoadSymbols();
+
+  /// Save this symbol table's Bloom filters to the index cache, unless Bloom
+  /// filters are disabled, the cache already has them, or there are no names.
+  ///
+  /// Building the filters mostly costs building the name indexes. If those
+  /// aren't built yet, this only encodes the start of the cache file, and
+  /// SavePendingBloomFilter() finishes it once something builds them. Nothing
+  /// is saved if the symbols change before then.
+  ///
+  /// Call this right after the symbols are loaded, where LoadSymbols() can
+  /// call into the object file and the module.
+  void SaveBloomFilterToCache();
+
+  /// Build and save the Bloom filters that SaveBloomFilterToCache() left
+  /// pending. This doesn't call into the object file or the module, so
+  /// InitNameIndexes() can call it with m_mutex locked whether or not the
+  /// module's mutex is, see LoadDeferredSymbols().
+  void SavePendingBloomFilter();
+
+  /// BuildBloomFilters() for name indexes that are already built.
+  BloomFilters
+  BuildBloomFiltersFromNameIndexes(double false_positive_rate,
+                                   size_t *num_names_out = nullptr) const;
 
   /// Load the deferred symbols. This locks the module's mutex before m_mutex,
   /// see GetMutex().
