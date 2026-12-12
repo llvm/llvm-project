@@ -240,21 +240,6 @@ let Defs = [SCC] in {
     [(set i64:$sdst, (int_amdgcn_s_wqm i64:$src0))]>;
 } // End Defs = [SCC]
 
-
-let WaveSizePredicate = isWave32 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B32 SSrc_b32:$src0)
->;
-}
-
-let WaveSizePredicate = isWave64 in {
-def : GCNPat <
-  (int_amdgcn_wqm_vote i1:$src0),
-  (S_WQM_B64 SSrc_b64:$src0)
->;
-}
-
 let isReMaterializable = 1, isAsCheapAsAMove = 1 in {
 def S_BREV_B32 : SOP1_32 <"s_brev_b32",
   [(set i32:$sdst, (UniformUnaryFrag<bitreverse> i32:$src0))]
