@@ -32082,14 +32082,16 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
       ((VT == MVT::v16i8 && Subtarget.hasSSSE3()) ||
        (VT == MVT::v32i8 && Subtarget.hasInt256()) ||
        (VT == MVT::v64i8 && Subtarget.useBWIRegs() && Opc != ISD::SRA))) {
-    auto GFShiftLeft = [&](SDValue Val) {
-      // Use PSHUFB as a LUT from the shift amount to create a per-element
-      // byte mask for the shift value and an index. For shift amounts greater
-      // than 7, the result will be zero.
+    // Use PSHUFB as a LUT from the shift amount to create a per-element
+    // byte mask for the shift value and an index. For shift amounts greater
+    // than 7, the result will be zero.
+    auto GFShift = [&](SDValue Val, bool ShiftLeft) {
       SmallVector<APInt, 8> MaskBits, IdxBits;
       for (unsigned I = 0, E = VT.getSizeInBits() / 128; I != E; ++I) {
-        MaskBits.emplace_back(64, 0x0103070F1F3F7FFFULL);
-        IdxBits.emplace_back(64, 0x8040201008040201ULL);
+        MaskBits.emplace_back(64, ShiftLeft ? 0x0103070F1F3F7FFFULL
+                                            : 0x80C0E0F0F8FCFEFFULL);
+        IdxBits.emplace_back(64, ShiftLeft ? 0x8040201008040201ULL
+                                           : 0x831D3A74E8CB8D01ULL);
         MaskBits.emplace_back(64, 0);
         IdxBits.emplace_back(64, 0);
       }
@@ -32099,35 +32101,30 @@ static SDValue LowerShift(SDValue Op, const X86Subtarget &Subtarget,
       SDValue Idx = DAG.getBitcast(VT, getConstVector(IdxBits, CVT, DAG, dl));
       Mask = DAG.getNode(X86ISD::PSHUFB, dl, VT, Mask, Amt);
       Idx = DAG.getNode(X86ISD::PSHUFB, dl, VT, Idx, Amt);
-      Mask = DAG.getNode(ISD::AND, dl, VT, Val, Mask);
-      return DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Mask, Idx);
+      SDValue Masked = DAG.getNode(ISD::AND, dl, VT, Val, Mask);
+      return std::pair(DAG.getNode(X86ISD::GF2P8MULB, dl, VT, Masked, Idx),
+                       Mask);
     };
 
     if (Opc == ISD::SHL)
-      return GFShiftLeft(R);
-
-    // srl(x,y)
-    // --> bitreverse(shl(bitreverse(x),y))
-    if (Opc == ISD::SRL) {
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = GFShiftLeft(R);
-      return DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-    }
+      return GFShift(R, /*ShiftLeft=*/true).first;
+    if (Opc == ISD::SRL)
+      return GFShift(R, /*ShiftLeft=*/false).first;
 
     // sra(x,y)
-    // --> sub(xor(srl(x,y), m),m)
-    // --> sub(xor(bitreverse(shl(bitreverse(x),y)), m),m)
-    // where m = srl(signbit, amt) --> bitreverse(shl(lsb, amt))
-    if (Opc == ISD::SRA) {
-      SDValue LSB = DAG.getConstant(APInt::getOneBitSet(8, 0), dl, VT);
-      SDValue M = DAG.getNode(ISD::BITREVERSE, dl, VT, GFShiftLeft(LSB));
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = GFShiftLeft(R);
-      R = DAG.getNode(ISD::BITREVERSE, dl, VT, R);
-      R = DAG.getNode(ISD::XOR, dl, VT, R, M);
-      R = DAG.getNode(ISD::SUB, dl, VT, R, M);
-      return R;
-    }
+    // --> srl(x,y) | (x < 0 ? ~bitreverse(0xFF << y) : 0)
+    assert(Opc == ISD::SRA && "Unexpected shift opcode");
+    auto [Shifted, Mask] = GFShift(R, /*ShiftLeft=*/false);
+    SDValue Matrix = getGFNICtrlMask(ISD::BITREVERSE, DAG, dl, VT);
+    SDValue SignFill = DAG.getNode(X86ISD::GF2P8AFFINEQB, dl, VT, Mask, Matrix,
+                                   DAG.getTargetConstant(0xFF, dl, MVT::i8));
+    SDValue Zero = DAG.getConstant(0, dl, VT);
+    EVT CondVT = DAG.getTargetLoweringInfo().getSetCCResultType(
+        DAG.getDataLayout(), *DAG.getContext(), VT);
+    SDValue IsNeg = DAG.getSetCC(dl, CondVT, R, Zero, ISD::SETLT);
+    SignFill = DAG.getSelect(dl, VT, IsNeg, SignFill, Zero);
+    return DAG.getNode(ISD::OR, dl, VT, Shifted, SignFill,
+                       SDNodeFlags::Disjoint);
   }
 
   // Constant ISD::SRA/SRL can be performed efficiently on vXi8 vectors as we
@@ -37260,6 +37257,8 @@ bool X86TargetLowering::shouldFoldSelectWithIdentityConstant(
   if (!Subtarget.hasVLX() && !VT.is512BitVector())
     return false;
   if (!VT.isVector() || VT.getScalarType() == MVT::i1)
+    return false;
+  if (ISD::isBitwiseLogicOp(BinOpcode) && VT.getScalarSizeInBits() < 32)
     return false;
 
   return true;

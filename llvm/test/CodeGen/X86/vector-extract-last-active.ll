@@ -84,8 +84,8 @@ define i32 @extract_last_active_v4i32(<4 x i32> %a, <4 x i1> %c) nounwind {
 ; AVX512-NEXT:    movl $-1, %eax
 ; AVX512-NEXT:    je .LBB0_2
 ; AVX512-NEXT:  # %bb.1:
-; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
-; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,253,252,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [0,1,2,3,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vpternlogq {{.*#+}} xmm0 = ~xmm0
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
@@ -158,10 +158,10 @@ define i32 @extract_last_active_v4i32_no_default(<4 x i32> %a, <4 x i1> %c) noun
 ; AVX512-LABEL: extract_last_active_v4i32_no_default:
 ; AVX512:       # %bb.0:
 ; AVX512-NEXT:    vpslld $31, %xmm1, %xmm1
-; AVX512-NEXT:    vmovdqa %xmm0, -{{[0-9]+}}(%rsp)
+; AVX512-NEXT:    vmovaps %xmm0, -{{[0-9]+}}(%rsp)
 ; AVX512-NEXT:    vpmovd2m %xmm1, %k1
-; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
-; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,253,252,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [0,1,2,3,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vpternlogq {{.*#+}} xmm0 = ~xmm0
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
@@ -231,8 +231,8 @@ define i32 @extract_last_active_v2i32(<2 x i32> %a, <2 x i1> %c) nounwind {
 ; AVX512-NEXT:    movl $-1, %eax
 ; AVX512-NEXT:    je .LBB2_2
 ; AVX512-NEXT:  # %bb.1:
-; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
-; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,u,u,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [0,1,u,u,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vpternlogq {{.*#+}} xmm0 = ~xmm0
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
@@ -365,8 +365,8 @@ define i32 @extract_last_active_v3i32(<3 x i32> %a, <3 x i1> %c) nounwind {
 ; AVX512-NEXT:    vpinsrb $2, %edx, %xmm0, %xmm0
 ; AVX512-NEXT:    vpmovzxbd {{.*#+}} xmm0 = xmm0[0],zero,zero,zero,xmm0[1],zero,zero,zero,xmm0[2],zero,zero,zero,xmm0[3],zero,zero,zero
 ; AVX512-NEXT:    vptestmd {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to4}, %xmm0, %k1
-; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
-; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,253,252,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [0,1,2,3,u,u,u,u,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vpternlogq {{.*#+}} xmm0 = ~xmm0
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
@@ -471,8 +471,8 @@ define i32 @extract_last_active_v8i32(<8 x i32> %a, <8 x i1> %c) nounwind {
 ; AVX512-NEXT:    movl $-1, %eax
 ; AVX512-NEXT:    je .LBB4_2
 ; AVX512-NEXT:  # %bb.1:
-; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
-; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,253,252,251,250,249,248,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [0,1,2,3,4,5,6,7,u,u,u,u,u,u,u,u]
+; AVX512-NEXT:    vpternlogq {{.*#+}} xmm0 = ~xmm0
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
@@ -592,8 +592,8 @@ define i32 @extract_last_active_v16i32(<16 x i32> %a, <16 x i1> %c) nounwind {
 ; AVX512-NEXT:    movl $-1, %eax
 ; AVX512-NEXT:    je .LBB5_2
 ; AVX512-NEXT:  # %bb.1:
-; AVX512-NEXT:    vpcmpeqd %xmm0, %xmm0, %xmm0
-; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} = [255,254,253,252,251,250,249,248,247,246,245,244,243,242,241,240]
+; AVX512-NEXT:    vmovdqu8 {{.*#+}} xmm0 {%k1} {z} = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+; AVX512-NEXT:    vpternlogq {{.*#+}} xmm0 = ~xmm0
 ; AVX512-NEXT:    vpsrlw $8, %xmm0, %xmm1
 ; AVX512-NEXT:    vpminub %xmm1, %xmm0, %xmm0
 ; AVX512-NEXT:    vphminposuw %xmm0, %xmm0
