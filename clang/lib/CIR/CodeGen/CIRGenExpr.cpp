@@ -2455,16 +2455,29 @@ CIRGenFunction::getOrCreateOpaqueRValueMapping(const OpaqueValueExpr *e) {
 }
 
 LValue CIRGenFunction::emitCompoundLiteralLValue(const CompoundLiteralExpr *e) {
-  if (e->isFileScope()) {
-    cir::GlobalOp globalOp = cgm.getAddrOfConstantCompoundLiteral(e);
-    mlir::Value addr = builder.createGetGlobal(globalOp);
-    CharUnits align = CharUnits::fromQuantity(globalOp.getAlignment().value());
-    return makeAddrLValue(Address(addr, align), e->getType(),
-                          AlignmentSource::Decl);
-  }
-
   if (e->getType()->isVariablyModifiedType())
     emitVariablyModifiedType(e->getType());
+
+  // File-scope C++ compound literals can be prvalues, for which the AST does
+  // not report static storage duration.
+  if (e->isFileScope() || e->hasGlobalStorage()) {
+    ConstantEmitter emitter(*this);
+    cir::GlobalOp global = emitter.tryEmitGlobalCompoundLiteral(e);
+    if (!global) {
+      return makeNaturalAlignAddrLValue(
+          getUndefConstant(
+              getLoc(e->getSourceRange()),
+              builder.getPointerTo(convertTypeForMem(e->getType()))),
+          e->getType());
+    }
+
+    mlir::Value addr = builder.createGetGlobal(getLoc(e->getSourceRange()),
+                                               global, e->hasThreadStorage());
+    return makeAddrLValue(
+        Address(addr, global.getSymType(),
+                getContext().getTypeAlignInChars(e->getType())),
+        e->getType(), AlignmentSource::Decl);
+  }
 
   Address declPtr = createMemTemp(e->getType(), getLoc(e->getSourceRange()),
                                   ".compoundliteral");
