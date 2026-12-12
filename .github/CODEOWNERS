@@ -357,3 +357,6 @@
 
 # Mustache
 /llvm/**/Support/Mustache* @ilovepi
+
+# Runtimes Support Library
+/runtimes/support/ @ro-i

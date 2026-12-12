@@ -126,8 +126,9 @@ function (add_flangrt_library name)
     list(APPEND extra_args EXCLUDE_FROM_ALL)
   endif ()
 
-  # Include the RPC utilities from the `libc` project.
-  set(extra_deps llvm-libc-common-utilities)
+  # Include the RPC utilities from the `libc` project and the runtimes support
+  # library.
+  set(extra_deps llvm-libc-common-utilities llvm-runtimes-support)
 
   # Also add header files to IDEs to list as part of the library.
   set_source_files_properties(${ARG_ADDITIONAL_HEADERS} PROPERTIES HEADER_FILE_ONLY ON)

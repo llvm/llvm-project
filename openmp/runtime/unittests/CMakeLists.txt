@@ -24,7 +24,7 @@ libomp_get_libflags(LIBOMP_TEST_LIBFLAGS)
 # Create the testing library from the same objects as libomp.
 add_library(omp_testing SHARED $<TARGET_OBJECTS:obj.omp>)
 set_property(TARGET omp_testing PROPERTY FOLDER "OpenMP/Libraries")
-target_link_libraries(omp_testing PUBLIC default_gtest)
+target_link_libraries(omp_testing PUBLIC default_gtest llvm-runtimes-support)
 target_link_libraries(omp_testing PUBLIC ${LIBOMP_TEST_LIBFLAGS} ${LIBOMP_DL_LIBS})
 set_target_properties(omp_testing PROPERTIES
   PREFIX ""
@@ -67,6 +67,5 @@ add_openmp_testsuite(
   DEPENDS OpenMPUnitTests
 )
 
-add_subdirectory(ADT)
 add_subdirectory(String)
 add_subdirectory(Traits)

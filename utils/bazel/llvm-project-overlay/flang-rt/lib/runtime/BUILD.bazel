@@ -104,5 +104,6 @@ cc_library(
         "//flang:RuntimeHeaders",
         "//flang-rt:LibcSharedHeaders",
         "//flang-rt:RuntimeHeaders",
+        "//runtimes/support",
     ],
 )

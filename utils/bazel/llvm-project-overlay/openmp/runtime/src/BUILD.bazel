@@ -219,7 +219,6 @@ cc_library(
     name = "omp_headers",
     hdrs = [
         "kmp.h",
-        "kmp_adt.h",
         "kmp_affinity.h",
         "kmp_atomic.h",
         "kmp_barrier.h",
@@ -267,6 +266,7 @@ cc_library(
         "i18n",
     ],
     textual_hdrs = glob(["i18n/*"]),
+    deps = ["//runtimes/support"],
 )
 
 # The host OpenMP runtime. z_Linux_asm.S handles x86_64, aarch64, darwin, and
@@ -295,7 +295,6 @@ cc_library(
 cc_library(
     name = "omp",
     srcs = [
-        "kmp_adt.cpp",
         "kmp_affinity.cpp",
         "kmp_alloc.cpp",
         "kmp_atomic.cpp",

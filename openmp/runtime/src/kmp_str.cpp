@@ -497,6 +497,16 @@ void __kmp_str_free(char **str) {
   *str = NULL;
 } // func __kmp_str_free
 
+char *__kmp_str_ndup(char const *str, size_t len) {
+  char *copy = (char *)KMP_INTERNAL_MALLOC(len + 1);
+  if (!copy)
+    KMP_FATAL(MemoryAllocFailed);
+  if (len)
+    KMP_MEMCPY(copy, str, len);
+  copy[len] = '\0';
+  return copy;
+} // func __kmp_str_ndup
+
 /* If len is zero, returns true iff target and data have exact case-insensitive
    match. If len is negative, returns true iff target is a case-insensitive
    substring of data. If len is positive, returns true iff target is a
