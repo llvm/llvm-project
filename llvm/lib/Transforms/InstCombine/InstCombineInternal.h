@@ -511,6 +511,14 @@ public:
     // Make sure that we reprocess all operands now that we reduced their
     // use counts.
     SmallVector<Value *> Ops(I.operands());
+    // Removing a pointer from a select or an insert chain can expose a
+    // read-only or dead alloca through a cast or GEP.
+    if (isa<SelectInst, InsertElementInst>(I))
+      for (Value *Op : Ops)
+        if (isa<AddrSpaceCastInst, GetElementPtrInst>(Op) &&
+            Op->getType()->isPointerTy())
+          if (auto *AI = dyn_cast<AllocaInst>(getUnderlyingObject(Op)))
+            Worklist.add(AI);
     Worklist.remove(&I);
     DC.removeValue(&I);
     I.eraseFromParent();
