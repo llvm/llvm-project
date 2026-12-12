@@ -8619,6 +8619,13 @@ SIInstrInfo::legalizeOperands(MachineInstr &MI,
           .addImm(AMDGPU::sub0)
           .addReg(RsrcPtr, {}, AMDGPU::sub1)
           .addImm(AMDGPU::sub1);
+
+      // The original instruction is detached. Legalize the offset on the
+      // replacement, whose operand indices also differ from the original.
+      if (!isSoffsetLegal)
+        return generateWaterFallLoop(
+            *this, *Addr64, {getNamedOperand(*Addr64, AMDGPU::OpName::soffset)},
+            MDT);
     } else {
       // Legalize a VGPR Rsrc and soffset together.
       if (!isSoffsetLegal) {
