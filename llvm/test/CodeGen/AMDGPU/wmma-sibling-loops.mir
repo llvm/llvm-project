@@ -1,0 +1,188 @@
+# RUN: llc -mtriple=amdgpu12.50 -verify-machineinstrs -run-pass=post-RA-hazard-rec %s -o - | FileCheck %s
+
+# The second inner loop needs a delay after a matrix result produced in
+# the first. Its own preheader is safe. The outer preheader is too early.
+---
+name: sibling_producer
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  ; CHECK-LABEL: name: sibling_producer
+  ; CHECK: bb.0:
+  ; CHECK-NOT: V_NOP
+  ; CHECK: bb.2:
+  ; CHECK: V_WMMA_F32_16X16X64_FP8_FP8
+  ; CHECK: bb.3:
+  ; CHECK: V_NOP_e32 implicit $exec
+  ; CHECK: bb.4:
+  ; CHECK-NOT: V_NOP
+  ; CHECK: V_MOV_B32_e32 $vgpr16
+  bb.0:
+    S_BRANCH %bb.1
+  bb.1:
+    $sgpr3 = S_MOV_B32 $sgpr4
+    S_BRANCH %bb.2
+  bb.2:
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+  bb.3:
+    $sgpr3 = S_MOV_B32 $sgpr4
+  bb.4:
+    $vgpr34 = V_MOV_B32_e32 $vgpr16, implicit $exec
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.4, implicit $scc
+  bb.5:
+    $sgpr6 = S_SUB_U32 $sgpr6, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.1, implicit $scc
+  bb.6:
+    S_ENDPGM 0
+...
+
+# A producer and its consumer in the same loop cannot be separated in
+# the preheader. Keep a locally inserted delay inside the bundle.
+---
+name: bundled_local_hazard
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  ; CHECK-LABEL: name: bundled_local_hazard
+  ; CHECK: bb.0:
+  ; CHECK-NOT: V_NOP
+  ; CHECK: bb.1:
+  ; CHECK: BUNDLE
+  ; CHECK: V_WMMA_F32_16X16X64_FP8_FP8
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NEXT: $vgpr34 = V_MOV_B32_e32 internal $vgpr16
+  ; CHECK-NEXT: }
+  bb.0:
+    S_BRANCH %bb.1
+  bb.1:
+    BUNDLE implicit $exec {
+      early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+      $vgpr34 = V_MOV_B32_e32 internal $vgpr16, implicit $exec
+    }
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.1, implicit $scc
+  bb.2:
+    S_ENDPGM 0
+...
+
+# An expired sibling window should not prevent moving the entry delay
+# out of the outer loop.
+---
+name: expired_sibling
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  ; CHECK-LABEL: name: expired_sibling
+  ; CHECK: V_WMMA_F32_16X16X32_F16
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NEXT: S_BRANCH %bb.1
+  ; CHECK-NOT: V_NOP
+  ; CHECK: V_ADD_U32_e32 $vgpr24, $vgpr16
+  bb.0:
+    early-clobber $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = V_WMMA_F32_16X16X32_F16_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.1
+  bb.1:
+    $sgpr3 = S_MOV_B32 $sgpr4
+    S_BRANCH %bb.2
+  bb.2:
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+  bb.3:
+    $vgpr32 = V_MOV_B32_e32 0, implicit $exec
+    $sgpr3 = S_MOV_B32 $sgpr4
+  bb.4:
+    $vgpr34 = V_ADD_U32_e32 $vgpr24, $vgpr16, implicit $exec
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.4, implicit $scc
+  bb.5:
+    $sgpr6 = S_SUB_U32 $sgpr6, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.1, implicit $scc
+  bb.6:
+    S_ENDPGM 0
+...
+
+# The younger matrix is still live. Place the full delay after it.
+---
+name: live_sibling
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  ; CHECK-LABEL: name: live_sibling
+  ; CHECK-NOT: V_NOP
+  ; CHECK: bb.3:
+  ; CHECK: $sgpr3 = S_MOV_B32
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NOT: V_NOP
+  ; CHECK: V_ADD_U32_e32 $vgpr24, $vgpr16
+  bb.0:
+    early-clobber $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = V_WMMA_F32_16X16X32_F16_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.1
+  bb.1:
+    $sgpr3 = S_MOV_B32 $sgpr4
+    S_BRANCH %bb.2
+  bb.2:
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+  bb.3:
+    $sgpr3 = S_MOV_B32 $sgpr4
+  bb.4:
+    $vgpr34 = V_ADD_U32_e32 $vgpr24, $vgpr16, implicit $exec
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.4, implicit $scc
+  bb.5:
+    $sgpr6 = S_SUB_U32 $sgpr6, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.1, implicit $scc
+  bb.6:
+    S_ENDPGM 0
+...
+
+# The outer loop lacks a strict preheader. Keep the inner one.
+---
+name: no_outer_preheader
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  ; CHECK-LABEL: name: no_outer_preheader
+  ; CHECK-NOT: V_NOP
+  ; CHECK: bb.3:
+  ; CHECK: $sgpr3 = S_MOV_B32
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NEXT: V_NOP_e32 implicit $exec
+  ; CHECK-NOT: V_NOP
+  ; CHECK: V_ADD_U32_e32 $vgpr24, $vgpr16
+  bb.0:
+    early-clobber $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31 = V_WMMA_F32_16X16X32_F16_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr24_vgpr25_vgpr26_vgpr27_vgpr28_vgpr29_vgpr30_vgpr31, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC1 %bb.6, implicit $scc
+  bb.1:
+    $sgpr3 = S_MOV_B32 $sgpr4
+    S_BRANCH %bb.2
+  bb.2:
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_CBRANCH_SCC0 %bb.2, implicit $scc
+  bb.3:
+    $vgpr32 = V_MOV_B32_e32 0, implicit $exec
+    $sgpr3 = S_MOV_B32 $sgpr4
+  bb.4:
+    $vgpr34 = V_ADD_U32_e32 $vgpr24, $vgpr16, implicit $exec
+    $sgpr3 = S_SUB_U32 $sgpr3, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.4, implicit $scc
+  bb.5:
+    $sgpr6 = S_SUB_U32 $sgpr6, 1, implicit-def $scc
+    S_CBRANCH_SCC0 %bb.1, implicit $scc
+  bb.6:
+    S_ENDPGM 0
+...

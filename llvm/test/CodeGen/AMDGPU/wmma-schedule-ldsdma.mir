@@ -1,0 +1,17 @@
+# The scheduler can fill a slot with the address overwrite after the DMA.
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=postmisched -verify-machineinstrs %s -o - | FileCheck %s --check-prefix=SCHED
+# SCHED-LABEL: name: schedule_after_dma
+# SCHED: GLOBAL_LOAD_ASYNC_TO_LDS_B32
+# SCHED-NEXT: {{.*}}V_MOV_B32_e32
+# SCHED-NEXT: {{.*}}V_ADD_F32_e32
+---
+name: schedule_after_dma
+tracksRegLiveness: false
+body: |
+  bb.0:
+    $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X32_BF16_w32_twoaddr $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr16, $vgpr30_vgpr31, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 1), (store (s32), addrspace 3)
+    $vgpr26 = V_ADD_F32_e32 1065353216, $vgpr23, implicit $mode, implicit $exec
+    $vgpr30 = V_MOV_B32_e32 $vgpr32, implicit $exec
+    S_ENDPGM 0, implicit $vgpr26, implicit $vgpr30
+...

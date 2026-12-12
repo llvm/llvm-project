@@ -1,0 +1,155 @@
+# RUN: llc -mtriple=amdgpu12.00 -verify-machineinstrs -run-pass=si-pre-emit-peephole %s -o - | FileCheck %s
+
+# CHECK-LABEL: name: branch_zero
+# CHECK: bb.0:
+# CHECK: successors: %bb.2(0x80000000)
+# CHECK: $exec_lo = S_MOV_B32 0
+# CHECK: S_BRANCH %bb.2
+# CHECK-NOT: S_CBRANCH
+# CHECK: bb.1:
+---
+name: branch_zero
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $exec_lo = S_MOV_B32 0
+    $vcc_lo = S_AND_B32 $exec_lo, $exec_lo, implicit-def dead $scc
+    S_CBRANCH_VCCZ %bb.2, implicit killed $vcc
+  bb.1:
+    $m0 = S_MOV_B32 7
+    S_ENDPGM 0
+  bb.2:
+    $m0 = S_MOV_B32 8
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: fallthrough_zero
+# CHECK: bb.0:
+# CHECK: successors: %bb.1(0x80000000)
+# CHECK: $exec_lo = S_MOV_B32 0
+# CHECK-NOT: S_BRANCH
+# CHECK-NOT: S_CBRANCH
+# CHECK: bb.1:
+---
+name: fallthrough_zero
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $exec_lo = S_MOV_B32 0
+    $vcc_lo = S_AND_B32 $exec_lo, $exec_lo, implicit-def dead $scc
+    S_CBRANCH_VCCNZ %bb.2, implicit killed $vcc
+  bb.1:
+    $m0 = S_MOV_B32 7
+    S_ENDPGM 0
+  bb.2:
+    $m0 = S_MOV_B32 8
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: branch_full
+# CHECK: bb.0:
+# CHECK: successors: %bb.2(0x80000000)
+# CHECK: $exec_lo = S_MOV_B32 -1
+# CHECK: S_BRANCH %bb.2
+# CHECK-NOT: S_CBRANCH
+# CHECK: bb.1:
+---
+name: branch_full
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $exec_lo = S_MOV_B32 -1
+    $vcc_lo = S_AND_B32 $exec_lo, killed $exec_lo, implicit-def dead $scc
+    S_CBRANCH_VCCNZ %bb.2, implicit killed $vcc
+  bb.1:
+    $m0 = S_MOV_B32 7
+    S_ENDPGM 0
+  bb.2:
+    $m0 = S_MOV_B32 8
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: andn2
+# CHECK: bb.0:
+# CHECK: successors: %bb.2(0x80000000)
+# CHECK: $exec_lo = S_MOV_B32 0
+# CHECK: S_BRANCH %bb.2
+# CHECK-NOT: S_CBRANCH
+# CHECK: bb.1:
+---
+name: andn2
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $exec_lo = S_MOV_B32 0
+    $vcc_lo = S_ANDN2_B32 $exec_lo, $exec_lo, implicit-def dead $scc
+    S_CBRANCH_VCCZ %bb.2, implicit killed $vcc
+  bb.1:
+    $m0 = S_MOV_B32 7
+    S_ENDPGM 0
+  bb.2:
+    $m0 = S_MOV_B32 8
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: target_is_next
+# CHECK: successors: %bb.1(0x80000000)
+# CHECK: S_BRANCH %bb.1
+---
+name: target_is_next
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $vcc_lo = S_ANDN2_B32 $exec_lo, $exec_lo, implicit-def dead $scc
+    S_CBRANCH_VCCZ %bb.1, implicit killed $vcc
+    S_BRANCH %bb.2
+  bb.1:
+    $m0 = S_MOV_B32 7
+    S_ENDPGM 0
+  bb.2:
+    $m0 = S_MOV_B32 8
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: conditional_move
+# CHECK: S_CMOV_B32 0
+# CHECK: S_CBRANCH_VCCZ %bb.2
+---
+name: conditional_move
+tracksRegLiveness: true
+body: |
+  bb.0:
+    successors: %bb.1, %bb.2
+    $exec_lo = S_MOV_B32 -1
+    S_CMP_EQ_U32 1, 0, implicit-def $scc
+    $exec_lo = S_CMOV_B32 0, implicit killed $scc
+    $vcc_lo = S_AND_B32 $exec_lo, $exec_lo, implicit-def dead $scc
+    S_CBRANCH_VCCZ %bb.2, implicit killed $vcc
+  bb.1:
+    $m0 = S_MOV_B32 7
+    S_ENDPGM 0
+  bb.2:
+    $m0 = S_MOV_B32 8
+    S_ENDPGM 0
+...
+
+# CHECK-LABEL: name: both_next
+# CHECK: successors: %bb.1(0x80000000)
+# CHECK-NOT: S_CBRANCH
+# CHECK: bb.1:
+---
+name: both_next
+tracksRegLiveness: false
+body: |
+  bb.0:
+    successors: %bb.1
+    $vcc_lo = S_MOV_B32 0
+    S_CBRANCH_VCCNZ %bb.1, implicit killed $vcc
+  bb.1:
+    S_ENDPGM 0
+...

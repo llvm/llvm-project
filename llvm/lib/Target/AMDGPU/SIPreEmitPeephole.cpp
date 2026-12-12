@@ -51,20 +51,21 @@ struct ModeFieldState {
 class SIPreEmitPeephole {
 private:
   const SIInstrInfo *TII = nullptr;
+  mutable std::optional<SmallPtrSet<const MachineBasicBlock *, 8>>
+      CanReachPermlane, CanReachWMMA;
+  mutable std::optional<SmallPtrSet<const MachineInstr *, 8>> PossiblySkipped;
   const SIRegisterInfo *TRI = nullptr;
   MachineLoopInfo *MLI = nullptr;
 
   std::optional<int64_t> matchVccMask(MachineInstr &A, Register &SReg,
                                       bool &Changed) const;
   bool optimizeVccBranch(MachineInstr &MI) const;
-  void updateMLIBeforeRemovingEdge(MachineBasicBlock *From,
-                                   MachineBasicBlock *To) const;
   bool optimizeSetGPR(MachineInstr &First, MachineInstr &MI) const;
   bool getBlockDestinations(MachineBasicBlock &SrcMBB,
                             MachineBasicBlock *&TrueMBB,
                             MachineBasicBlock *&FalseMBB,
                             SmallVectorImpl<MachineOperand> &Cond);
-  bool hasPendingWMMACoexecutionHazard(const MachineInstr &Branch) const;
+  bool hasPendingVALUHazard(const MachineInstr &Branch) const;
   bool mustRetainExeczBranch(const MachineInstr &Branch,
                              const MachineBasicBlock &From,
                              const MachineBasicBlock &To) const;
@@ -132,51 +133,6 @@ char SIPreEmitPeepholeLegacy::ID = 0;
 
 char &llvm::SIPreEmitPeepholeID = SIPreEmitPeepholeLegacy::ID;
 
-void SIPreEmitPeephole::updateMLIBeforeRemovingEdge(
-    MachineBasicBlock *From, MachineBasicBlock *To) const {
-  if (!MLI)
-    return;
-
-  // Only handle back-edges: To must be a loop header with From inside the loop.
-  MachineLoop *Loop = MLI->getLoopFor(To);
-  if (!Loop || Loop->getHeader() != To || !Loop->contains(From))
-    return;
-
-  // Count back-edges
-  unsigned BackEdgeCount = 0;
-  for (MachineBasicBlock *Pred : To->predecessors()) {
-    if (Loop->contains(Pred))
-      BackEdgeCount++;
-  }
-
-  if (BackEdgeCount > 1)
-    return;
-
-  MachineLoop *ParentLoop = Loop->getParentLoop();
-
-  // Re-map blocks directly owned by this loop to the parent.
-  for (MachineBasicBlock *BB : Loop->blocks()) {
-    if (MLI->getLoopFor(BB) == Loop)
-      MLI->changeLoopFor(BB, ParentLoop);
-  }
-
-  // Reparent all child loops.
-  while (!Loop->isInnermost()) {
-    MachineLoop *Child = Loop->removeChildLoop(std::prev(Loop->end()));
-    if (ParentLoop)
-      ParentLoop->addChildLoop(Child);
-    else
-      MLI->addTopLevelLoop(Child);
-  }
-
-  if (ParentLoop)
-    ParentLoop->removeChildLoop(Loop);
-  else
-    MLI->removeLoop(llvm::find(*MLI, Loop));
-
-  MLI->destroy(Loop);
-}
-
 // Match the instruction A that defines vcc for optimizeVccBranch. Returns 0 if
 // vcc == 0, -1 if vcc == exec, or std::nullopt otherwise. SReg is set to the
 // mask register when A is an S_AND/S_ANDN2 of exec with a register.
@@ -214,6 +170,8 @@ std::optional<int64_t> SIPreEmitPeephole::matchVccMask(MachineInstr &A,
   int64_t MaskValue = 0;
   if (Op2.isReg()) {
     SReg = Op2.getReg();
+    if (SReg == ExecReg && Opc == AndN2)
+      return 0;
     MachineBasicBlock::reverse_iterator M =
         std::next(MachineBasicBlock::reverse_iterator(A));
     MachineBasicBlock::reverse_iterator E = A.getParent()->rend();
@@ -228,13 +186,11 @@ std::optional<int64_t> SIPreEmitPeephole::matchVccMask(MachineInstr &A,
     if (M == E)
       return std::nullopt;
 
-    if (!M->isMoveImmediate() || !M->getOperand(1).isImm() ||
-        (M->getOperand(1).getImm() != -1 && M->getOperand(1).getImm() != 0))
+    if (!M->isMoveImmediate() ||
+        !TII->getConstValDefinedInReg(*M, SReg, MaskValue) ||
+        (MaskValue != -1 && MaskValue != 0))
       return std::nullopt;
-    MaskValue = M->getOperand(1).getImm();
-    // First if sreg is only used in the AND instruction fold the immediate
-    // into the AND.
-    if (!ReadsSreg && Op2.isKill()) {
+    if (!ReadsSreg && Op2.isKill() && SReg != ExecReg) {
       A.getOperand(2).ChangeToImmediate(MaskValue);
       M->eraseFromParent();
     }
@@ -279,8 +235,8 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
       return false;
     if (A->modifiesRegister(CondReg, TRI)) {
       unsigned Opc = A->getOpcode();
-      if (!A->definesRegister(CondReg, TRI) ||
-          (Opc != And && Opc != AndN2 && Opc != Mov && Opc != AMDGPU::COPY))
+      if ((Opc != And && Opc != AndN2 && Opc != Mov && Opc != AMDGPU::COPY) ||
+          A->getOperand(0).getReg() != CondReg)
         return false;
       break;
     }
@@ -314,51 +270,39 @@ bool SIPreEmitPeephole::optimizeVccBranch(MachineInstr &MI) const {
   }
 
   bool IsVCCZ = MI.getOpcode() == AMDGPU::S_CBRANCH_VCCZ;
-  if (SReg == ExecReg) {
-    // EXEC is updated directly
-    if (IsVCCZ) {
-      MI.eraseFromParent();
-      return true;
-    }
-    MI.setDesc(TII->get(AMDGPU::S_BRANCH));
-  } else if (IsVCCZ && MaskValue == 0) {
-    // Will always branch
-    // Remove all successors shadowed by new unconditional branch
-    MachineBasicBlock *Parent = MI.getParent();
+  // A constant EXEC used as both inputs to AND can be zero too.
+  // Use the same CFG updates as for any other constant branch.
+  const bool IsZero = MaskValue == 0;
+  const bool IsConstant = IsZero || SReg == ExecReg;
+  if (IsConstant && IsVCCZ == IsZero) {
+    // Keep the taken edge even if the target is also the layout
+    // successor or the target of a shadowed branch.
+    MachineBasicBlock *Taken = MI.getOperand(0).getMBB();
+    MachineBasicBlock *FallThrough = MBB.getFallThrough(false);
     SmallVector<MachineInstr *, 4> ToRemove;
-    bool Found = false;
-    for (MachineInstr &Term : Parent->terminators()) {
-      if (Found) {
-        if (Term.isBranch())
-          ToRemove.push_back(&Term);
-      } else {
-        Found = Term.isIdenticalTo(MI);
-      }
+    for (MachineInstr &Term : MBB.terminators())
+      if (&Term != &MI && Term.isBranch())
+        ToRemove.push_back(&Term);
+    for (MachineInstr *Branch : ToRemove) {
+      MachineBasicBlock *Dst = Branch->getOperand(0).getMBB();
+      if (Dst != Taken && MBB.isSuccessor(Dst))
+        MBB.removeSuccessor(Dst, /*NormalizeSuccProbs=*/true);
+      Branch->eraseFromParent();
     }
-    assert(Found && "conditional branch is not terminator");
-    for (auto *BranchMI : ToRemove) {
-      MachineOperand &Dst = BranchMI->getOperand(0);
-      assert(Dst.isMBB() && "destination is not basic block");
-      updateMLIBeforeRemovingEdge(Parent, Dst.getMBB());
-      Parent->removeSuccessor(Dst.getMBB());
-      BranchMI->eraseFromParent();
-    }
-
-    if (MachineBasicBlock *Succ = Parent->getFallThrough()) {
-      updateMLIBeforeRemovingEdge(Parent, Succ);
-      Parent->removeSuccessor(Succ);
-    }
-
-    // Rewrite to unconditional branch
+    if (FallThrough && FallThrough != Taken && MBB.isSuccessor(FallThrough))
+      MBB.removeSuccessor(FallThrough, /*NormalizeSuccProbs=*/true);
     MI.setDesc(TII->get(AMDGPU::S_BRANCH));
-  } else if (!IsVCCZ && MaskValue == 0) {
-    // Will never branch
-    MachineOperand &Dst = MI.getOperand(0);
-    assert(Dst.isMBB() && "destination is not basic block");
-    MachineBasicBlock *Parent = MI.getParent();
-    updateMLIBeforeRemovingEdge(Parent, Dst.getMBB());
-    Parent->removeSuccessor(Dst.getMBB());
+  } else if (IsConstant) {
+    MachineBasicBlock *Dst = MI.getOperand(0).getMBB();
     MI.eraseFromParent();
+    // The false path may also reach Dst.
+    bool StillReferenced =
+        any_of(MBB.terminators(), [&](const MachineInstr &T) {
+          return T.isBranch() && T.getOperand(0).isMBB() &&
+                 T.getOperand(0).getMBB() == Dst;
+        });
+    if (!StillReferenced && MBB.getFallThrough(false) != Dst)
+      MBB.removeSuccessor(Dst, /*NormalizeSuccProbs=*/true);
     return true;
   } else if (MaskValue == -1) {
     // Depends only on EXEC
@@ -478,57 +422,140 @@ public:
   }
 };
 
-// Returns true if an XDL WMMA co-execution hazard may still be unresolved when
-// \p Branch is reached. VALUs skipped because EXEC = 0 do not issue, so they
-// must not count toward resolving it.
-bool SIPreEmitPeephole::hasPendingWMMACoexecutionHazard(
-    const MachineInstr &Branch) const {
-  const unsigned Window = GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(
-      Branch.getMF()->getSubtarget<GCNSubtarget>());
+// Skipped VALUs need not issue. Keep the edge when a producer still
+// needs intervening ALU instructions on the path around the region.
+bool SIPreEmitPeephole::hasPendingVALUHazard(const MachineInstr &Branch) const {
+  const auto &ST = Branch.getMF()->getSubtarget<GCNSubtarget>();
+  const bool CheckWMMA = ST.hasWMMACoexecutionHazards();
+  const unsigned PartialWriteWindow =
+      ST.hasTransF16ToPartialVGPRWriteHazard()
+          ? GCNHazardRecognizer::TransF16PartialWriteWaitStates
+          : 0;
+  const unsigned TransUseWindow =
+      ST.hasVALUTransUseHazard() ? GCNHazardRecognizer::TransUseWaitStates : 0;
+  const unsigned Window =
+      CheckWMMA ? GCNHazardRecognizer::getMaxWMMACoexecutionWaitStates(ST)
+                : std::max({PartialWriteWindow, TransUseWindow, 1u});
 
-  // Scans backwards, counting VALUs into \p VALUs. Returns true on reaching an
-  // XDL WMMA whose window is not yet covered.
+  // Compute reverse reachability lazily. Removing edges can only
+  // shrink this set. A call or return can lead to an unseen consumer.
+  auto Reaches = [&](auto &Reachable, auto IsConsumer) {
+    if (!Reachable) {
+      Reachable.emplace();
+      SmallVector<const MachineBasicBlock *, 8> Worklist;
+      for (const auto &BB : *Branch.getMF())
+        if (llvm::any_of(BB.instrs(), IsConsumer))
+          Worklist.push_back(&BB);
+      while (!Worklist.empty()) {
+        const auto *BB = Worklist.pop_back_val();
+        if (Reachable->insert(BB).second)
+          llvm::append_range(Worklist, BB->predecessors());
+      }
+    }
+    return any_of(Branch.getParent()->successors(),
+                  [&](const auto *Succ) { return Reachable->contains(Succ); });
+  };
+  auto IsMatrix = [](const MachineInstr &MI) {
+    return SIInstrInfo::isWMMA(MI) || SIInstrInfo::isSWMMAC(MI);
+  };
+
+  auto MayConsumeMatrix = [&](const MachineInstr &MI) {
+    return IsMatrix(MI) || MI.isCall() ||
+           MI.getOpcode() == AMDGPU::S_SETPC_B64_return ||
+           MI.getOpcode() == AMDGPU::SI_RETURN_TO_EPILOG;
+  };
+
+  auto MaySkip = [&](const MachineInstr &MI) {
+    if (!PossiblySkipped)
+      GCNHazardRecognizer::collectPossiblySkipped(*Branch.getMF(),
+                                                  PossiblySkipped.emplace());
+    return PossiblySkipped->contains(&MI);
+  };
   auto Scan = [&](MachineBasicBlock::const_reverse_instr_iterator I,
                   MachineBasicBlock::const_reverse_instr_iterator E,
-                  unsigned &VALUs) {
+                  unsigned &VALUs, bool &Drained) {
     for (; I != E && VALUs < Window; ++I) {
       if (I->isBundle() || I->isMetaInstruction())
         continue;
-      if (TII->isXDLWMMA(*I))
+      // A WMMA consumer needs the longest delay for this producer.
+      // Continue past an expired producer to look for an older one.
+      if (CheckWMMA && TII->isXDLWMMA(*I) &&
+          VALUs < GCNHazardRecognizer::getWMMACoexecutionWaitStates(
+                      *I, ST, /*ConsumerIsWMMA=*/true))
         return true;
-      if (SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/true))
+      if (!VALUs) {
+        // Non-XDL WMMA can still require one slot before another WMMA.
+        if (IsMatrix(*I) && Reaches(CanReachWMMA, MayConsumeMatrix))
+          return true;
+
+        // Only an issuing VALU separates CMPX from a lane permute.
+        // Ignore trailing V_NOPs conservatively in the other windows too.
+        if (ST.hasVcmpxPermlaneHazard()) {
+          unsigned Opc = I->getOpcode();
+          if (Opc == AMDGPU::V_NOP_e32 || Opc == AMDGPU::V_NOP_e64 ||
+              Opc == AMDGPU::V_NOP_sdwa)
+            continue;
+          if (SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false) &&
+              I->modifiesRegister(AMDGPU::EXEC, TRI) &&
+              Reaches(CanReachPermlane, GCNHazardRecognizer::isPermlane))
+            return true;
+        }
+      }
+      if (VALUs < PartialWriteWindow && GCNHazardRecognizer::isTransF16(*I))
+        return true;
+      if (TransUseWindow &&
+          (((SIInstrInfo::isVMEM(*I) || SIInstrInfo::isDS(*I) ||
+             SIInstrInfo::isEXP(*I)) &&
+            !MaySkip(*I)) ||
+           (I->getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+            AMDGPU::DepCtr::decodeFieldVaVdst(I->getOperand(0).getImm()) == 0)))
+        Drained = true;
+      if (SIInstrInfo::isTRANS(*I) &&
+          ((!Drained && VALUs < TransUseWindow) ||
+           (!VALUs && ST.hasTransCoexecutionHazard())))
+        return true;
+      if (SIInstrInfo::isVALU(*I, /*AllowLDSDMA=*/false) && !MaySkip(*I))
         ++VALUs;
+      if (Drained && !CheckWMMA && VALUs >= std::max(PartialWriteWindow, 1u))
+        VALUs = Window;
     }
     return false;
   };
 
   const MachineBasicBlock *MBB = Branch.getParent();
   unsigned VALUs = 0;
-  if (Scan(std::next(Branch.getReverseIterator()), MBB->instr_rend(), VALUs))
+  bool Drained = false;
+  if (Scan(std::next(Branch.getReverseIterator()), MBB->instr_rend(), VALUs,
+           Drained))
     return true;
   if (VALUs >= Window)
     return false;
 
   // Fewest VALUs between the end of each visited block and Branch.
-  DenseMap<const MachineBasicBlock *, unsigned> MinVALUsAtEnd;
-  SmallVector<std::pair<const MachineBasicBlock *, unsigned>, 8> Worklist;
+  DenseMap<const MachineBasicBlock *, unsigned> MinVALUsAtEnd[2];
+  struct Arrival {
+    const MachineBasicBlock *Block;
+    unsigned Count;
+    bool Drained;
+  };
+  SmallVector<Arrival, 8> Worklist;
   for (const MachineBasicBlock *Pred : MBB->predecessors())
-    Worklist.emplace_back(Pred, VALUs);
+    Worklist.push_back({Pred, VALUs, Drained});
 
   while (!Worklist.empty()) {
-    auto [Block, Count] = Worklist.pop_back_val();
-    auto [It, Inserted] = MinVALUsAtEnd.try_emplace(Block, Count);
+    auto [Block, Count, HadDrain] = Worklist.pop_back_val();
+    auto [It, Inserted] = MinVALUsAtEnd[HadDrain].try_emplace(Block, Count);
     if (!Inserted) {
       if (It->second <= Count)
         continue;
       It->second = Count;
     }
-    if (Scan(Block->instr_rbegin(), Block->instr_rend(), Count))
+    if (Scan(Block->instr_rbegin(), Block->instr_rend(), Count, HadDrain))
       return true;
     if (Count >= Window)
       continue;
     for (const MachineBasicBlock *Pred : Block->predecessors())
-      Worklist.emplace_back(Pred, Count);
+      Worklist.push_back({Pred, Count, HadDrain});
   }
   return false;
 }
@@ -538,16 +565,52 @@ bool SIPreEmitPeephole::mustRetainExeczBranch(
     const MachineBasicBlock &To) const {
   assert(is_contained(Branch.getParent()->successors(), &From));
   BranchWeightCostModel CostModel{*TII, Branch, From};
-  bool HasVALU = false;
+  bool HasSpacer = false;
 
   const MachineFunction *MF = From.getParent();
-  const bool CheckWMMA =
-      MF->getSubtarget<GCNSubtarget>().hasWMMACoexecutionHazards();
+  const auto &ST = MF->getSubtarget<GCNSubtarget>();
+  const bool CheckVALU = ST.getGeneration() >= AMDGPUSubtarget::GFX11 ||
+                         ST.hasWMMACoexecutionHazards() ||
+                         ST.hasVcmpxPermlaneHazard() ||
+                         ST.hasTransF16ToPartialVGPRWriteHazard() ||
+                         ST.hasTransCoexecutionHazard();
   for (MachineFunction::const_iterator MBBI(&From), ToI(&To), End = MF->end();
        MBBI != End && MBBI != ToI; ++MBBI) {
     const MachineBasicBlock &MBB = *MBBI;
 
-    for (const MachineInstr &MI : MBB) {
+    for (const MachineInstr &MI : MBB.instrs()) {
+      // Tensor transfers access memory even with EXEC clear. Inspect
+      // bundle members as well, without changing the branch cost model.
+      // Keep this check here. SIWholeQuadMode uses
+      // hasUnwantedEffectsWhenEXECEmpty to decide where to restore exact
+      // execution for per-lane stores.
+      if (SIInstrInfo::usesTENSOR_CNT(MI))
+        return true;
+
+      // Matrix operations can ignore EXEC. Transpose loads exchange
+      // data across lanes, so do not speculate them at empty EXEC either.
+      if (SIInstrInfo::isWMMA(MI) || SIInstrInfo::isSWMMAC(MI))
+        return true;
+      if (ST.hasGFX1250Insts()) {
+        switch (MI.getOpcode()) {
+        case AMDGPU::DS_LOAD_TR4_B64:
+        case AMDGPU::DS_LOAD_TR6_B96:
+        case AMDGPU::DS_LOAD_TR8_B64:
+        case AMDGPU::DS_LOAD_TR16_B128:
+          return true;
+        }
+      }
+
+      // The hazard recognizer counts the members of a bundle.
+      if (CheckVALU && !MI.isBundle() && !MI.isMetaInstruction())
+        HasSpacer |= SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) ||
+                     (ST.hasVALUTransUseHazard() &&
+                      (SIInstrInfo::isVMEM(MI) || SIInstrInfo::isDS(MI) ||
+                       SIInstrInfo::isEXP(MI)));
+
+      if (MI.isBundledWithPred())
+        continue;
+
       // When a uniform loop is inside non-uniform control flow, the branch
       // leaving the loop might never be taken when EXEC = 0.
       // Hence we should retain cbranch out of the loop lest it become infinite.
@@ -564,21 +627,14 @@ bool SIPreEmitPeephole::mustRetainExeczBranch(
       if (TII->hasUnwantedEffectsWhenEXECEmpty(MI))
         return true;
 
-      // An XDL WMMA is not skipped when EXEC = 0, but the VALUs after it are,
-      // so they cannot cover its hazard window.
-      if (CheckWMMA && TII->isXDLWMMA(MI))
-        return true;
-
       if (!CostModel.isProfitable(MI))
         return true;
-
-      HasVALU |= SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/true);
     }
   }
 
   // Keep the skip so the hazard recognizer pads the path around the region
   // instead of counting VALUs that may be skipped as spacing.
-  return CheckWMMA && HasVALU && hasPendingWMMACoexecutionHazard(Branch);
+  return HasSpacer && hasPendingVALUHazard(Branch);
 }
 } // namespace
 
@@ -1245,9 +1301,13 @@ bool SIPreEmitPeephole::optimizeCrossWaveVALUCoexec(MachineFunction &MF) const {
 bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
   const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
   TII = ST.getInstrInfo();
+  CanReachPermlane.reset();
+  CanReachWMMA.reset();
+  PossiblySkipped.reset();
   TRI = &TII->getRegisterInfo();
   MLI = LoopInfo;
   bool Changed = false;
+  bool FoldedEdge = false;
 
   MF.RenumberBlocks();
 
@@ -1260,9 +1320,12 @@ bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
       MachineInstr &MI = *TermI;
       switch (MI.getOpcode()) {
       case AMDGPU::S_CBRANCH_VCCZ:
-      case AMDGPU::S_CBRANCH_VCCNZ:
+      case AMDGPU::S_CBRANCH_VCCNZ: {
+        unsigned NumSuccs = MBB.succ_size();
         Changed |= optimizeVccBranch(MI);
+        FoldedEdge |= MBB.succ_size() != NumSuccs;
         break;
+      }
       case AMDGPU::S_CBRANCH_EXECZ:
         Changed |= removeExeczBranch(MI, MBB);
         break;
@@ -1300,6 +1363,15 @@ bool SIPreEmitPeephole::run(MachineFunction &MF, MachineLoopInfo *LoopInfo) {
       else
         SetGPRMI = &MI;
     }
+  }
+
+  // A constant branch can also make a latch unreachable by removing
+  // an edge in the body of a loop. Update loop information once before
+  // cross-wave optimization or a later pass can use it.
+  if (FoldedEdge && MLI) {
+    MachineDominatorTree MDT(MF);
+    MLI->releaseMemory();
+    MLI->calculate(MDT);
   }
 
   // TODO: Fold this into previous block, if possible. Evaluate and handle any

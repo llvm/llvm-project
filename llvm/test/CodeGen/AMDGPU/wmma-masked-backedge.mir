@@ -1,0 +1,105 @@
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=post-RA-hazard-rec -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=GCN,GFX1250
+# RUN: llc -mtriple=amdgpu12.51 -run-pass=post-RA-hazard-rec -verify-machineinstrs %s -o - | FileCheck %s --check-prefixes=GCN,GFX1251
+
+# Hoist the padding only if the VALUs on the back edge must issue.
+
+# GCN-LABEL: name: zero_1
+# GCN: bb.0:
+# GCN-NOT: V_NOP_e32
+# GCN: bb.1:
+# GFX1250-COUNT-1: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN: V_ADD_F32_e32
+---
+name: zero_1
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.1
+  bb.1:
+    $vgpr32 = V_ADD_F32_e32 1065353216, $vgpr16, implicit $mode, implicit $exec
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    $exec_lo = S_MOV_B32 0
+    $vgpr33 = V_XOR_B32_e32 $sgpr4, $vgpr33, implicit $exec
+    $exec_lo = S_MOV_B32 -1
+    $sgpr4 = S_SUB_U32 $sgpr4, 1, implicit-def $scc
+    S_CMP_LG_U32 $sgpr4, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.1, implicit $scc
+  bb.2:
+    S_ENDPGM 0, implicit $vgpr32, implicit $vgpr33
+...
+
+# GCN-LABEL: name: variable_8
+# GCN: bb.0:
+# GCN-NOT: V_NOP_e32
+# GCN: bb.1:
+# GFX1250-COUNT-1: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN: V_ADD_F32_e32
+---
+name: variable_8
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.1
+  bb.1:
+    $vgpr32 = V_ADD_F32_e32 1065353216, $vgpr16, implicit $mode, implicit $exec
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    $exec_lo = S_MOV_B32 $sgpr5
+    $vgpr33 = V_XOR_B32_e32 $sgpr4, $vgpr33, implicit $exec
+    $vgpr34 = V_XOR_B32_e32 $sgpr4, $vgpr34, implicit $exec
+    $vgpr35 = V_XOR_B32_e32 $sgpr4, $vgpr35, implicit $exec
+    $vgpr36 = V_XOR_B32_e32 $sgpr4, $vgpr36, implicit $exec
+    $vgpr37 = V_XOR_B32_e32 $sgpr4, $vgpr37, implicit $exec
+    $vgpr38 = V_XOR_B32_e32 $sgpr4, $vgpr38, implicit $exec
+    $vgpr39 = V_XOR_B32_e32 $sgpr4, $vgpr39, implicit $exec
+    $vgpr40 = V_XOR_B32_e32 $sgpr4, $vgpr40, implicit $exec
+    $exec_lo = S_MOV_B32 -1
+    $sgpr4 = S_SUB_U32 $sgpr4, 1, implicit-def $scc
+    S_CMP_LG_U32 $sgpr4, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.1, implicit $scc
+  bb.2:
+    S_ENDPGM 0, implicit $vgpr32, implicit $vgpr33
+...
+
+# GCN-LABEL: name: all_8
+# GCN: bb.0:
+# GFX1250-COUNT-1: V_NOP_e32
+# GFX1251-COUNT-8: V_NOP_e32
+# GCN: bb.1:
+# GCN-NOT: V_NOP_e32
+# GCN: V_ADD_F32_e32
+---
+name: all_8
+tracksRegLiveness: false
+machineFunctionInfo:
+  isEntryFunction: true
+body: |
+  bb.0:
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    S_BRANCH %bb.1
+  bb.1:
+    $vgpr32 = V_ADD_F32_e32 1065353216, $vgpr16, implicit $mode, implicit $exec
+    early-clobber $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23 = V_WMMA_F32_16X16X64_FP8_FP8_w32_twoaddr $vgpr8_vgpr9_vgpr10_vgpr11_vgpr12_vgpr13_vgpr14_vgpr15, $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7, 8, $vgpr16_vgpr17_vgpr18_vgpr19_vgpr20_vgpr21_vgpr22_vgpr23, 0, 0, 0, 0, implicit $exec
+    $exec_lo = S_MOV_B32 -1
+    $vgpr33 = V_XOR_B32_e32 $sgpr4, $vgpr33, implicit $exec
+    $vgpr34 = V_XOR_B32_e32 $sgpr4, $vgpr34, implicit $exec
+    $vgpr35 = V_XOR_B32_e32 $sgpr4, $vgpr35, implicit $exec
+    $vgpr36 = V_XOR_B32_e32 $sgpr4, $vgpr36, implicit $exec
+    $vgpr37 = V_XOR_B32_e32 $sgpr4, $vgpr37, implicit $exec
+    $vgpr38 = V_XOR_B32_e32 $sgpr4, $vgpr38, implicit $exec
+    $vgpr39 = V_XOR_B32_e32 $sgpr4, $vgpr39, implicit $exec
+    $vgpr40 = V_XOR_B32_e32 $sgpr4, $vgpr40, implicit $exec
+    $exec_lo = S_MOV_B32 -1
+    $sgpr4 = S_SUB_U32 $sgpr4, 1, implicit-def $scc
+    S_CMP_LG_U32 $sgpr4, 0, implicit-def $scc
+    S_CBRANCH_SCC1 %bb.1, implicit $scc
+  bb.2:
+    S_ENDPGM 0, implicit $vgpr32, implicit $vgpr33
+...

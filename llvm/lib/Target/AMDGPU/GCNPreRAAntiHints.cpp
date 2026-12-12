@@ -206,7 +206,7 @@ unsigned mfmaWaitStates(const MachineInstr &MFMA, MFMAHazardKind Kind,
         return 6;
       case 8:
       case 16:
-        return 11;
+        return ST.hasGFX950Insts() ? 19 : 11;
       default:
         return 0;
       }

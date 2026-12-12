@@ -287,6 +287,8 @@ define void @test_half(ptr addrspace(1) %out, half %src0) {
 ; GFX11-SDAG-LABEL: test_half:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-SDAG-NEXT:    global_store_b16 v[0:1], v2, off
 ; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
@@ -294,6 +296,8 @@ define void @test_half(ptr addrspace(1) %out, half %src0) {
 ; GFX11-GISEL-LABEL: test_half:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    global_store_b16 v[0:1], v2, off
 ; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -306,6 +310,8 @@ define void @test_bfloat(ptr addrspace(1) %out, bfloat %src0) {
 ; GFX11-SDAG-LABEL: test_bfloat:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-SDAG-NEXT:    global_store_b16 v[0:1], v2, off
 ; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
@@ -313,6 +319,8 @@ define void @test_bfloat(ptr addrspace(1) %out, bfloat %src0) {
 ; GFX11-GISEL-LABEL: test_bfloat:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    global_store_b16 v[0:1], v2, off
 ; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -325,6 +333,8 @@ define void @test_i16(ptr addrspace(1) %out, i16 %src0) {
 ; GFX11-SDAG-LABEL: test_i16:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-SDAG-NEXT:    global_store_b16 v[0:1], v2, off
 ; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
@@ -332,6 +342,8 @@ define void @test_i16(ptr addrspace(1) %out, i16 %src0) {
 ; GFX11-GISEL-LABEL: test_i16:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    global_store_b16 v[0:1], v2, off
 ; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -344,6 +356,8 @@ define void @test_v2f16(ptr addrspace(1) %out, <2 x half> %src0) {
 ; GFX11-SDAG-LABEL: test_v2f16:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-SDAG-NEXT:    global_store_b32 v[0:1], v2, off
 ; GFX11-SDAG-NEXT:    s_setpc_b64 s[30:31]
@@ -351,6 +365,8 @@ define void @test_v2f16(ptr addrspace(1) %out, <2 x half> %src0) {
 ; GFX11-GISEL-LABEL: test_v2f16:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    global_store_b32 v[0:1], v2, off
 ; GFX11-GISEL-NEXT:    s_setpc_b64 s[30:31]
@@ -363,6 +379,8 @@ define void @test_v2f32(ptr addrspace(1) %out, <2 x float> %src0) {
 ; GFX11-SDAG-LABEL: test_v2f32:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v3, v3
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-SDAG-NEXT:    global_store_b64 v[0:1], v[2:3], off
@@ -371,6 +389,8 @@ define void @test_v2f32(ptr addrspace(1) %out, <2 x float> %src0) {
 ; GFX11-GISEL-LABEL: test_v2f32:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-GISEL-NEXT:    global_store_b64 v[0:1], v[2:3], off
@@ -384,6 +404,8 @@ define void @test_v7i32(ptr addrspace(1) %out, <7 x i32> %src0) {
 ; GFX11-SDAG-LABEL: test_v7i32:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v8, v8
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v8, v8
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v7, v7
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v6, v6
@@ -399,6 +421,8 @@ define void @test_v7i32(ptr addrspace(1) %out, <7 x i32> %src0) {
 ; GFX11-GISEL-LABEL: test_v7i32:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v4, v4
@@ -419,6 +443,8 @@ define void @test_v8i16(ptr addrspace(1) %out, <8 x i16> %src0) {
 ; GFX11-SDAG-LABEL: test_v8i16:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v5, v5
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v5, v5
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v4, v4
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v3, v3
@@ -429,6 +455,8 @@ define void @test_v8i16(ptr addrspace(1) %out, <8 x i16> %src0) {
 ; GFX11-GISEL-LABEL: test_v8i16:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v4, v4
@@ -444,6 +472,8 @@ define void @test_v2i64(ptr addrspace(1) %out, <2 x i64> %src0) {
 ; GFX11-SDAG-LABEL: test_v2i64:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v5, v5
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v5, v5
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v4, v4
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v3, v3
@@ -454,6 +484,8 @@ define void @test_v2i64(ptr addrspace(1) %out, <2 x i64> %src0) {
 ; GFX11-GISEL-LABEL: test_v2i64:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v4, v4
@@ -469,6 +501,8 @@ define void @test_v3i64(ptr addrspace(1) %out, <3 x i64> %src0) {
 ; GFX11-SDAG-LABEL: test_v3i64:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v7, v7
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v7, v7
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v6, v6
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v5, v5
@@ -483,6 +517,8 @@ define void @test_v3i64(ptr addrspace(1) %out, <3 x i64> %src0) {
 ; GFX11-GISEL-LABEL: test_v3i64:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v4, v4
@@ -502,6 +538,8 @@ define void @test_v4f64(ptr addrspace(1) %out, <4 x double> %src0) {
 ; GFX11-SDAG-LABEL: test_v4f64:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v9, v9
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v9, v9
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v8, v8
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v7, v7
@@ -518,6 +556,8 @@ define void @test_v4f64(ptr addrspace(1) %out, <4 x double> %src0) {
 ; GFX11-GISEL-LABEL: test_v4f64:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v4, v4
@@ -539,6 +579,8 @@ define void @test_v8f64(ptr addrspace(1) %out, <8 x double> %src0) {
 ; GFX11-SDAG-LABEL: test_v8f64:
 ; GFX11-SDAG:       ; %bb.0:
 ; GFX11-SDAG-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-SDAG-NEXT:    v_mov_b32_e32 v17, v17
+; GFX11-SDAG-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v17, v17
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v16, v16
 ; GFX11-SDAG-NEXT:    v_permlane64_b32 v15, v15
@@ -565,6 +607,8 @@ define void @test_v8f64(ptr addrspace(1) %out, <8 x double> %src0) {
 ; GFX11-GISEL-LABEL: test_v8f64:
 ; GFX11-GISEL:       ; %bb.0:
 ; GFX11-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
+; GFX11-GISEL-NEXT:    v_mov_b32_e32 v2, v2
+; GFX11-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v2, v2
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v3, v3
 ; GFX11-GISEL-NEXT:    v_permlane64_b32 v4, v4

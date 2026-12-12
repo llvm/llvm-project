@@ -115,6 +115,7 @@ define float @test_wave_shuffle_float(float %val, i32 %idx) {
 ; GFX11-W64-NEXT:    scratch_load_b32 v2, off, s32 ; 4-byte Folded Reload
 ; GFX11-W64-NEXT:    s_mov_b64 exec, s[0:1]
 ; GFX11-W64-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-W64-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-W64-LABEL: test_wave_shuffle_float:
@@ -210,6 +211,7 @@ define float @test_wave_shuffle_float(float %val, i32 %idx) {
 ; GFX11-W64-GISEL-NEXT:    scratch_load_b32 v2, off, s32 ; 4-byte Folded Reload
 ; GFX11-W64-GISEL-NEXT:    s_mov_b64 exec, s[0:1]
 ; GFX11-W64-GISEL-NEXT:    s_waitcnt vmcnt(0)
+; GFX11-W64-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-W64-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-W64-GISEL-LABEL: test_wave_shuffle_float:
@@ -296,6 +298,7 @@ define float @test_wave_shuffle_vs(float %val, i32 inreg %idx) {
 ; GFX11-W64-NEXT:    v_readlane_b32 s0, v0, s0
 ; GFX11-W64-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-W64-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-W64-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-W64-LABEL: test_wave_shuffle_vs:
@@ -366,6 +369,7 @@ define float @test_wave_shuffle_vs(float %val, i32 inreg %idx) {
 ; GFX11-W64-GISEL-NEXT:    v_readlane_b32 s0, v0, s0
 ; GFX11-W64-GISEL-NEXT:    s_delay_alu instid0(VALU_DEP_1)
 ; GFX11-W64-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-W64-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-W64-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-W64-GISEL-LABEL: test_wave_shuffle_vs:
@@ -442,6 +446,7 @@ define float @test_wave_shuffle_ss(float inreg %val, i32 inreg %idx) {
 ; GFX11-W64:       ; %bb.0: ; %entry
 ; GFX11-W64-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-W64-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-W64-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-W64-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-W64-LABEL: test_wave_shuffle_ss:
@@ -498,6 +503,7 @@ define float @test_wave_shuffle_ss(float inreg %val, i32 inreg %idx) {
 ; GFX11-W64-GISEL:       ; %bb.0: ; %entry
 ; GFX11-W64-GISEL-NEXT:    s_waitcnt vmcnt(0) expcnt(0) lgkmcnt(0)
 ; GFX11-W64-GISEL-NEXT:    v_mov_b32_e32 v0, s0
+; GFX11-W64-GISEL-NEXT:    s_waitcnt_depctr depctr_va_vdst(0)
 ; GFX11-W64-GISEL-NEXT:    s_setpc_b64 s[30:31]
 ;
 ; GFX12-W64-GISEL-LABEL: test_wave_shuffle_ss:

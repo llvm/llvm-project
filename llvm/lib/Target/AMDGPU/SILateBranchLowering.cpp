@@ -304,33 +304,32 @@ bool SILateBranchLowering::run(MachineFunction &MF) {
 
   // Now check return to epilog instructions occur at function end
   if (!EpilogInstrs.empty()) {
-    MachineBasicBlock *EmptyMBBAtEnd = nullptr;
     assert(!MF.getInfo<SIMachineFunctionInfo>()->returnsVoid());
 
-    // If there are multiple returns to epilog then all will
-    // become jumps to new empty end block.
-    if (EpilogInstrs.size() > 1) {
-      EmptyMBBAtEnd = MF.CreateMachineBasicBlock();
-      MF.insert(MF.end(), EmptyMBBAtEnd);
-    }
-
-    for (auto *MI : EpilogInstrs) {
-      auto *MBB = MI->getParent();
-      if (MBB == &MF.back() && MI == &MBB->back())
-        continue;
-
-      // SI_RETURN_TO_EPILOG is not the last instruction.
-      // Jump to empty block at function end.
-      if (!EmptyMBBAtEnd) {
-        EmptyMBBAtEnd = MF.CreateMachineBasicBlock();
-        MF.insert(MF.end(), EmptyMBBAtEnd);
+    if (EpilogInstrs.size() > 1 ||
+        EpilogInstrs.front()->getParent() != &MF.back() ||
+        EpilogInstrs.front() != &MF.back().back()) {
+      // Keep a return at the end of the shader. The hazard recognizer
+      // must see the boundary with the separately compiled epilog.
+      auto *Exit = MF.CreateMachineBasicBlock();
+      MF.insert(MF.end(), Exit);
+      auto Return =
+          BuildMI(Exit, DebugLoc(), TII->get(AMDGPU::SI_RETURN_TO_EPILOG));
+      for (MachineInstr *MI : EpilogInstrs) {
+        MachineBasicBlock *MBB = MI->getParent();
+        // Preserve the return registers through branch relaxation.
+        for (const MachineOperand &Use : MI->all_uses()) {
+          if (!Use.isReg() || Use.isUndef() || Exit->isLiveIn(Use.getReg()))
+            continue;
+          Exit->addLiveIn(Use.getReg());
+          Return.addReg(Use.getReg(), getImplRegState(Use.isImplicit()));
+        }
+        MBB->addSuccessor(Exit);
+        MDT->insertEdge(MBB, Exit);
+        BuildMI(*MBB, MI, MI->getDebugLoc(), TII->get(AMDGPU::S_BRANCH))
+            .addMBB(Exit);
+        MI->eraseFromParent();
       }
-
-      MBB->addSuccessor(EmptyMBBAtEnd);
-      MDT->insertEdge(MBB, EmptyMBBAtEnd);
-      BuildMI(*MBB, MI, MI->getDebugLoc(), TII->get(AMDGPU::S_BRANCH))
-          .addMBB(EmptyMBBAtEnd);
-      MI->eraseFromParent();
       MadeChange = true;
     }
 
