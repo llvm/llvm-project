@@ -369,6 +369,11 @@ Error relocateOffloadSection(const ArgList &Args, StringRef Output) {
   ObjcopyArgs.emplace_back(Args.MakeArgString("__stop_" + Section + "=" +
                                               "__stop_" + Section + Suffix));
 
+  // Localize the CUDA managed runtime initializer so that multiple
+  // relocatably-linked objects do not collide when linked together later.
+  ObjcopyArgs.emplace_back("--localize-symbol");
+  ObjcopyArgs.emplace_back("__cuda_init_managed_rt_module");
+
   if (Error Err = executeCommands(*ObjcopyPath, ObjcopyArgs))
     return Err;
 

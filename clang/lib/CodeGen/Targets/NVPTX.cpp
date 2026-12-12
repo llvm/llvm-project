@@ -255,9 +255,20 @@ RValue NVPTXABIInfo::EmitVAArg(CodeGenFunction &CGF, Address VAListAddr,
 void NVPTXTargetCodeGenInfo::setTargetAttributes(
     const Decl *D, llvm::GlobalValue *GV, CodeGen::CodeGenModule &M) const {
   const VarDecl *VD = dyn_cast_or_null<VarDecl>(D);
-  // nvlink asserts managed attribute match in decl and def
+  // nvlink asserts managed attribute match in decl and def. A managed variable
+  // that is both declared and defined in this TU reaches here for each
+  // declaration, so avoid emitting duplicate annotations.
   if (VD && VD->hasAttr<HIPManagedAttr>() && M.getLangOpts().CUDA) {
-    addNVVMMetadata(GV, "managed", 1);
+    llvm::Module *Mod = GV->getParent();
+    llvm::LLVMContext &Ctx = Mod->getContext();
+    llvm::Metadata *MDVals[] = {
+        llvm::ConstantAsMetadata::get(GV), llvm::MDString::get(Ctx, "managed"),
+        llvm::ConstantAsMetadata::get(
+            llvm::ConstantInt::get(llvm::Type::getInt32Ty(Ctx), 1))};
+    llvm::MDNode *Node = llvm::MDNode::get(Ctx, MDVals);
+    llvm::NamedMDNode *MD = Mod->getOrInsertNamedMetadata("nvvm.annotations");
+    if (!llvm::is_contained(MD->operands(), Node))
+      MD->addOperand(Node);
     return;
   }
 

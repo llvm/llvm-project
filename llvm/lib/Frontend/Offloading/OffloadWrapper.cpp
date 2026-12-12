@@ -564,6 +564,11 @@ Function *createRegisterGlobalsFunction(Module &M, bool IsHIP,
 // entering __cudaInitModule more than once. The function is hidden so that a
 // main executable and a dlopen'ed DSO bind to their own copies instead of
 // interposing each other.
+//
+// This assumes the CUDA RDC model of a single linked image per module: the
+// helper is emitted once and always initializes the first wrapped fatbin. A
+// consumer that only declares `extern __managed__` variables and has no CUDA
+// device code of its own is not supported across DSOs.
 static void createInitManagedRtFunction(Module &M,
                                         GlobalVariable *BinaryHandleGlobal) {
   if (M.getFunction("__cuda_init_managed_rt_module"))
@@ -580,12 +585,18 @@ static void createInitManagedRtFunction(Module &M,
                               GlobalValue::ExternalLinkage,
                               "__cuda_init_managed_rt_module", &M);
   Fn->setVisibility(GlobalValue::HiddenVisibility);
+  Fn->setDoesNotThrow();
 
   auto *EntryBB = BasicBlock::Create(C, "entry", Fn);
   auto *InitBB = BasicBlock::Create(C, "init", Fn);
   auto *ExitBB = BasicBlock::Create(C, "exit", Fn);
   IRBuilder<> Builder(EntryBB);
-  Value *InitedV = Builder.CreateLoad(Int8Ty, Inited);
+  // Use acquire/release ordering to avoid a data race on the flag and to order
+  // the managed pointer writes performed by __cudaInitModule before subsequent
+  // accesses. Concurrent first accesses may both invoke __cudaInitModule,
+  // which is idempotent and thread-safe in the CUDA runtime.
+  LoadInst *InitedV = Builder.CreateLoad(Int8Ty, Inited);
+  InitedV->setAtomic(AtomicOrdering::Acquire);
   Builder.CreateCondBr(
       Builder.CreateICmpNE(InitedV, ConstantInt::get(Int8Ty, 0)), ExitBB,
       InitBB);
@@ -596,7 +607,7 @@ static void createInitManagedRtFunction(Module &M,
   FunctionCallee InitModule = M.getOrInsertFunction(
       "__cudaInitModule", FunctionType::get(Int8Ty, PtrTy, false));
   Value *Result = Builder.CreateCall(InitModule, Handle);
-  Builder.CreateStore(Result, Inited);
+  Builder.CreateStore(Result, Inited)->setAtomic(AtomicOrdering::Release);
   Builder.CreateBr(ExitBB);
   Builder.SetInsertPoint(ExitBB);
   PHINode *Phi = Builder.CreatePHI(Int8Ty, 2);

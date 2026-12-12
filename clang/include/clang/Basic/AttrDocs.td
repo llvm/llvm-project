@@ -8201,11 +8201,23 @@ with CUDA-11.7(PTX 7.7) or newer, and is ignored otherwise.
 def HIPManagedAttrDocs : Documentation {
   let Category = DocCatDecl;
   let Content = [{
-The `__managed__` attribute can be applied to a global variable declaration in HIP.
-A managed variable is emitted as an undefined global symbol in the device binary and is
-registered by `__hipRegisterManagedVar` in init functions. The HIP runtime allocates
-managed memory and uses it to define the symbol when loading the device binary.
-A managed variable can be accessed in both device and host code.
+The `__managed__` attribute can be applied to a global variable declaration in
+HIP and CUDA. A managed variable can be accessed from both device and host code.
+The runtime allocates the managed memory and the host-side variable is a shadow
+pointer that is populated by the runtime before first host access.
+
+For HIP, the variable is emitted as an undefined global symbol in the device
+binary and is registered by `__hipRegisterManagedVar` in init functions.
+
+For CUDA, device code accesses the symbol directly. The host registers it with
+`__cudaRegisterManagedVar` and initializes the managed runtime lazily on the
+first host access through `__cudaInitModule`.
+
+For CUDA in RDC mode, a managed variable cannot be shared across DSO boundaries:
+each linked image initializes its own fatbin through a hidden helper. A consumer
+DSO that declares an `extern __managed__` variable defined in another DSO will
+either fail to link (if it has no CUDA device code of its own) or initialize
+only its own fatbin, leaving the defining DSO's shadow pointer uninitialized.
   }];
 }
 

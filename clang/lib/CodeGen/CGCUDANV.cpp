@@ -73,7 +73,8 @@ private:
   llvm::SmallVector<VarInfo, 16> DeviceVars;
   /// Per-TU lazy initialization of the CUDA managed runtime (host side).
   llvm::Function *ManagedRtInitFn = nullptr;
-  llvm::GlobalVariable *ManagedRtInited = nullptr;
+  /// Fatbin handle saved by the nvcc-compatible RDC registration callback.
+  llvm::GlobalVariable *ManagedRtHandle = nullptr;
   /// Keeps track of variable containing handle of GPU binary. Populated by
   /// ModuleCtorFunction() and used to create corresponding cleanup calls in
   /// ModuleDtorFunction()
@@ -164,11 +165,21 @@ private:
 
   void registerDeviceVar(const VarDecl *VD, llvm::GlobalVariable &Var,
                          bool Extern, bool Constant) {
-    DeviceVars.push_back({&Var,
-                          VD,
-                          {DeviceVarFlags::Variable, Extern, Constant,
-                           VD->hasAttr<HIPManagedAttr>(),
-                           /*Normalized*/ false, 0}});
+    DeviceVarFlags Flags(DeviceVarFlags::Variable, Extern, Constant,
+                         VD->hasAttr<HIPManagedAttr>(),
+                         /*Normalized*/ false, 0);
+    // A variable that is first declared (e.g. an incomplete array) and later
+    // defined in the same TU may replace its GlobalVariable; update the
+    // existing entry in place to avoid dangling pointers or duplicates.
+    for (auto &Info : DeviceVars) {
+      if (Info.D->getCanonicalDecl() == VD->getCanonicalDecl()) {
+        Info.Var = &Var;
+        Info.D = VD;
+        Info.Flags = Flags;
+        return;
+      }
+    }
+    DeviceVars.push_back({&Var, VD, Flags});
   }
   void registerDeviceSurf(const VarDecl *VD, llvm::GlobalVariable &Var,
                           bool Extern, int Type) {
@@ -671,6 +682,23 @@ llvm::Function *CGNVCUDARuntime::makeRegisterGlobalsFn() {
   // __cuda_register_globals() and generate __cudaRegisterFunction() call for
   // each emitted kernel.
   llvm::Argument &GpuBinaryHandlePtr = *RegisterKernelsFunc->arg_begin();
+
+  // The nvcc-compatible RDC ABI has no __cuda_gpubin_handle global. Save the
+  // handle passed to the linked-binary registration callback so the managed
+  // runtime can be initialized lazily on the first access. This relies on
+  // transformManagedVars() having already run and created ManagedRtInitFn if
+  // any managed variable is accessed on the host.
+  if (ManagedRtInitFn && CGM.getLangOpts().CUDANVCCABI &&
+      RelocatableDeviceCode) {
+    ManagedRtHandle = new llvm::GlobalVariable(
+        TheModule, PtrTy, /*isConstant=*/false,
+        llvm::GlobalValue::InternalLinkage,
+        llvm::ConstantPointerNull::get(PtrTy), "__cuda_managed_rt_handle");
+    ManagedRtHandle->setAlignment(CGM.getPointerAlign().getAsAlign());
+    Builder.CreateAlignedStore(&GpuBinaryHandlePtr, ManagedRtHandle,
+                               CGM.getPointerAlign());
+  }
+
   for (auto &&I : EmittedKernels) {
     llvm::Constant *KernelName =
         makeConstantString(getDeviceSideName(cast<NamedDecl>(I.D)));
@@ -740,7 +768,7 @@ llvm::Function *CGNVCUDARuntime::makeRegisterGlobalsFn() {
           CGM.getDataLayout().getTypeAllocSize(Var->getValueType());
       if (Info.Flags.isManaged()) {
         assert(Var->getName().ends_with(".managed") &&
-               "HIP managed variables not transformed");
+               "Managed variables not transformed");
         auto *ManagedVar = CGM.getModule().getNamedGlobal(
             Var->getName().drop_back(StringRef(".managed").size()));
         SmallVector<llvm::Value *, 8> Args;
@@ -1281,22 +1309,21 @@ void CGNVCUDARuntime::handleVarRegistration(const VarDecl *D,
   }
 }
 
-// Transform managed variables to pointers to managed variables in device code.
-// Each use of the original managed variable is replaced by a load from the
-// transformed managed variable. The transformed managed variable contains
-// the address of managed memory which will be allocated by the runtime.
+// Transform managed variables to pointers to managed memory. For HIP this
+// applies to both host and device code; for CUDA it applies to host code only
+// (and inserts a lazy runtime initializer call before each access). Each use
+// of the original managed variable is replaced by a load from the transformed
+// shadow pointer populated by the runtime.
 void CGNVCUDARuntime::transformManagedVars() {
-  // CUDA managed variables directly access in device code
+  // CUDA managed variables are directly accessed in device code.
   if (!CGM.getLangOpts().HIP && CGM.getLangOpts().CUDAIsDevice)
     return;
   // For CUDA host code initialize the managed runtime lazily on the first
   // access instead of eagerly in the module constructor, like nvcc. This
   // avoids creating a CUDA context before main() for programs that never
-  // touch a managed variable. The LLVM offloading runtime is unaffected, and
-  // so is the nvcc-compatible RDC ABI, which does not save the fatbin handle.
+  // touch a managed variable. The LLVM offloading runtime is unaffected.
   const bool LazyInit =
-      !CGM.getLangOpts().HIP && !CGM.getLangOpts().OffloadViaLLVM &&
-      !(CGM.getLangOpts().CUDANVCCABI && RelocatableDeviceCode);
+      !CGM.getLangOpts().HIP && !CGM.getLangOpts().OffloadViaLLVM;
   for (auto &&Info : DeviceVars) {
     llvm::GlobalVariable *Var = Info.Var;
     if (Info.Flags.getKind() == DeviceVarFlags::Variable &&
@@ -1317,15 +1344,11 @@ void CGNVCUDARuntime::transformManagedVars() {
       ManagedVar->setExternallyInitialized(true);
       if (LazyInit && !Var->use_empty()) {
         if (!ManagedRtInitFn) {
-          ManagedRtInited = new llvm::GlobalVariable(
-              TheModule, llvm::Type::getInt8Ty(Context), /*isConstant=*/false,
-              llvm::GlobalValue::InternalLinkage,
-              llvm::ConstantInt::get(llvm::Type::getInt8Ty(Context), 0),
-              "__cuda_managed_rt_inited");
           ManagedRtInitFn = llvm::Function::Create(
               llvm::FunctionType::get(VoidTy, /*isVarArg=*/false),
               llvm::GlobalValue::InternalLinkage, "__cuda_init_managed_rt",
               TheModule);
+          ManagedRtInitFn->setDoesNotThrow();
         }
         replaceManagedVar(Var, ManagedVar, ManagedRtInitFn);
       } else {
@@ -1351,7 +1374,23 @@ void CGNVCUDARuntime::emitManagedRtInit() {
   if (!ManagedRtInitFn)
     return;
 
+  const bool UseOffloadWrapper =
+      RelocatableDeviceCode && !CGM.getLangOpts().CUDANVCCABI;
+
+  // Without a device binary (e.g. --cuda-host-only) nothing was registered, so
+  // there is nothing to initialize.
+  if (!UseOffloadWrapper && !ManagedRtHandle && !GpuBinaryHandle) {
+    llvm::BasicBlock *BB =
+        llvm::BasicBlock::Create(Context, "entry", ManagedRtInitFn);
+    llvm::IRBuilder<>(BB).CreateRetVoid();
+    return;
+  }
+
   llvm::Type *Int8Ty = llvm::Type::getInt8Ty(Context);
+  auto *ManagedRtInited = new llvm::GlobalVariable(
+      TheModule, Int8Ty, /*isConstant=*/false,
+      llvm::GlobalValue::InternalLinkage, llvm::ConstantInt::get(Int8Ty, 0),
+      "__cuda_managed_rt_inited");
   llvm::BasicBlock *EntryBB =
       llvm::BasicBlock::Create(Context, "entry", ManagedRtInitFn);
   llvm::BasicBlock *InitBB =
@@ -1360,13 +1399,27 @@ void CGNVCUDARuntime::emitManagedRtInit() {
       llvm::BasicBlock::Create(Context, "exit", ManagedRtInitFn);
 
   llvm::IRBuilder<> Builder(EntryBB);
-  llvm::Value *Inited = Builder.CreateLoad(Int8Ty, ManagedRtInited);
+  // Use acquire/release ordering to avoid a data race on the flag and to order
+  // the managed pointer writes performed by __cudaInitModule before subsequent
+  // accesses. Concurrent first accesses may both invoke __cudaInitModule,
+  // which is idempotent and thread-safe in the CUDA runtime.
+  llvm::LoadInst *Inited = Builder.CreateLoad(Int8Ty, ManagedRtInited);
+  Inited->setAtomic(llvm::AtomicOrdering::Acquire);
   Builder.CreateCondBr(Builder.CreateICmpNE(Inited, Builder.getInt8(0)), ExitBB,
                        InitBB);
 
   Builder.SetInsertPoint(InitBB);
   llvm::Value *Result;
-  if (RelocatableDeviceCode) {
+  if (ManagedRtHandle) {
+    // nvcc-compatible RDC ABI: the linked-binary callback saved the handle.
+    llvm::Value *Handle = Builder.CreateAlignedLoad(
+        PtrTy, ManagedRtHandle, ManagedRtHandle->getAlign().valueOrOne(),
+        "managed.rt.handle");
+    llvm::FunctionCallee InitModule = CGM.CreateRuntimeFunction(
+        llvm::FunctionType::get(Int8Ty, PtrTy, /*isVarArg=*/false),
+        "__cudaInitModule");
+    Result = Builder.CreateCall(InitModule, Handle);
+  } else if (UseOffloadWrapper) {
     llvm::FunctionCallee ModuleInit = CGM.CreateRuntimeFunction(
         llvm::FunctionType::get(Int8Ty, /*isVarArg=*/false),
         "__cuda_init_managed_rt_module");
@@ -1374,20 +1427,17 @@ void CGNVCUDARuntime::emitManagedRtInit() {
         ->setVisibility(llvm::GlobalValue::HiddenVisibility);
     Result = Builder.CreateCall(ModuleInit);
   } else {
-    llvm::Value *Handle = nullptr;
-    if (GpuBinaryHandle)
-      Handle =
-          new llvm::LoadInst(PtrTy, GpuBinaryHandle, "gpubin.handle",
-                             /*isVolatile=*/false,
-                             GpuBinaryHandle->getAlign().valueOrOne(), InitBB);
-    else
-      Handle = llvm::ConstantPointerNull::get(PtrTy);
+    assert(GpuBinaryHandle && "Expected GPU binary handle for non-RDC init");
+    llvm::Value *Handle = Builder.CreateAlignedLoad(
+        PtrTy, GpuBinaryHandle, GpuBinaryHandle->getAlign().valueOrOne(),
+        "gpubin.handle");
     llvm::FunctionCallee InitModule = CGM.CreateRuntimeFunction(
         llvm::FunctionType::get(Int8Ty, PtrTy, /*isVarArg=*/false),
         "__cudaInitModule");
     Result = Builder.CreateCall(InitModule, Handle);
   }
-  Builder.CreateStore(Result, ManagedRtInited);
+  Builder.CreateStore(Result, ManagedRtInited)
+      ->setAtomic(llvm::AtomicOrdering::Release);
   Builder.CreateBr(ExitBB);
 
   Builder.SetInsertPoint(ExitBB);
@@ -1424,8 +1474,14 @@ void CGNVCUDARuntime::createOffloadingEntries() {
              : 0);
     if (I.Flags.getKind() == DeviceVarFlags::Variable) {
       if (I.Flags.isManaged()) {
+        // Extern managed declarations are recorded for host pointer rewriting
+        // but are registered by the TU that defines them. Emitting a weak
+        // offloading entry here would be concatenated, not merged, and result
+        // in a duplicate registration against the wrong fatbin across DSOs.
+        if (I.Var->isDeclaration())
+          continue;
         assert(I.Var->getName().ends_with(".managed") &&
-               "HIP managed variables not transformed");
+               "Managed variables not transformed");
 
         auto *ManagedVar = M.getNamedGlobal(
             I.Var->getName().drop_back(StringRef(".managed").size()));
@@ -1606,15 +1662,25 @@ llvm::Function *CGNVCUDARuntime::finalizeModule() {
     // We do not need to do this if the variable has used attribute since it
     // has already been added.
     //
-    // Static device variables have been externalized at this point, therefore
-    // variables with LLVM private or internal linkage need not be added.
+    // Static non-managed device variables have been externalized at this point,
+    // therefore non-managed variables with LLVM private or internal linkage
+    // need not be added. Managed variables are handled separately below.
     for (auto &&Info : DeviceVars) {
       auto Kind = Info.Flags.getKind();
-      if (!Info.Var->isDeclaration() &&
-          !llvm::GlobalValue::isLocalLinkage(Info.Var->getLinkage()) &&
-          (Kind == DeviceVarFlags::Variable ||
-           Kind == DeviceVarFlags::Surface ||
-           Kind == DeviceVarFlags::Texture) &&
+      if (Info.Var->isDeclaration() ||
+          (Kind != DeviceVarFlags::Variable &&
+           Kind != DeviceVarFlags::Surface && Kind != DeviceVarFlags::Texture))
+        continue;
+      if (Info.Flags.isManaged()) {
+        // HIP managed variables were already added by transformManagedVars.
+        // CUDA device code accesses managed variables directly, so keep them
+        // in the device image even when this TU does not use them: the host
+        // registers them by name, including from other TUs in RDC mode.
+        if (!CGM.getLangOpts().HIP && !Info.D->hasAttr<UsedAttr>())
+          CGM.addCompilerUsedGlobal(Info.Var);
+        continue;
+      }
+      if (!llvm::GlobalValue::isLocalLinkage(Info.Var->getLinkage()) &&
           Info.D->isUsed() && !Info.D->hasAttr<UsedAttr>()) {
         CGM.addCompilerUsedGlobal(Info.Var);
       }
