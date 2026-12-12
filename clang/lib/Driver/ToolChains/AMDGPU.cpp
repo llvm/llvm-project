@@ -881,6 +881,15 @@ AMDGPUToolChain::TranslateArgs(const DerivedArgList &Args, BoundArch BA,
                                 options::OPT_msramecc,
                                 options::OPT_mno_sramecc);
       }
+
+      Arg *Wave64Arg = DAL->getLastArg(options::OPT_mwavefrontsize64,
+                                       options::OPT_mno_wavefrontsize64);
+      if (Wave64Arg &&
+          Wave64Arg->getOption().matches(options::OPT_mwavefrontsize64) &&
+          Features.test(llvm::AMDGPU::FEAT_WAVEFRONTSIZE32)) {
+        getDriver().Diag(diag::err_drv_unsupported_option_for_target)
+            << Wave64Arg->getAsString(*DAL) << GPUName;
+      }
     }
 
     // Synthesize feature flags for target ID modifiers (xnack, sramecc).
