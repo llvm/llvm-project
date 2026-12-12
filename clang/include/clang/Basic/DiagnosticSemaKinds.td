@@ -3064,6 +3064,9 @@ def err_objc_for_range_init_stmt : Error<
 def warn_cxx98_compat_constexpr : Warning<
   "'constexpr' specifier is incompatible with C++98">,
   InGroup<CXX98Compat>, DefaultIgnore;
+def ext_hlsl_constexpr : ExtWarn<
+  "'constexpr' specifier is an HLSL 202x extension">,
+  InGroup<HLSL202x>;
 // FIXME: Maybe this should also go in -Wc++14-compat?
 def warn_cxx14_compat_constexpr_not_const : Warning<
   "'constexpr' non-static member function will not be implicitly 'const' "
