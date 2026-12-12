@@ -529,6 +529,9 @@ infrastructure are described first, followed by tool-specific sections.
   - Fixed invalid fixes when applying De Morgan's theorem to overloaded
     comparison operators.
 
+  - Preserved the result for NaN when applying De Morgan's theorem to
+    floating-point comparisons.
+
   - No longer offers fixes that remove a left operand with side effects, such
     as `f()` in `f() || true`.
 
