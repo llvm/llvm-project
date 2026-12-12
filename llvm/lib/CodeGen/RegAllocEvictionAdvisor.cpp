@@ -45,6 +45,13 @@ static cl::opt<cl::boolOrDefault> EnableLocalReassignment(
     cl::desc("Local reassignment can yield better allocation decisions, but "
              "may be compile time intensive"));
 
+static cl::opt<float> MinWeightRatioNeededToEvict(
+    "min-weight-ratio-needed-to-evict-hint", cl::Hidden,
+    cl::desc("if evictee B breaks a hint and evictor A is not itself being "
+             "assigned to its hint, require A's weight to exceed B's weight by "
+             "at least this ratio"),
+    cl::init(1.0));
+
 namespace llvm {
 cl::opt<unsigned> EvictInterferenceCutoff(
     "regalloc-eviction-max-interference-cutoff", cl::Hidden,
@@ -225,7 +232,9 @@ bool DefaultEvictionAdvisor::shouldEvict(const LiveInterval &A, bool IsHint,
   if (CanSplit && IsHint && !BreaksHint)
     return true;
 
-  if (A.weight() > B.weight()) {
+  float RatioNeeded =
+      (!IsHint && BreaksHint) ? MinWeightRatioNeededToEvict : 1.0f;
+  if (A.weight() > RatioNeeded * B.weight()) {
     LLVM_DEBUG(dbgs() << "should evict: " << B << '\n');
     return true;
   }
