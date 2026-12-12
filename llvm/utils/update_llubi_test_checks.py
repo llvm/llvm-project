@@ -14,26 +14,9 @@ from sys import stderr
 from traceback import print_exc
 import argparse
 import os
-import subprocess
 import sys
 
 from UpdateTestChecks import common
-
-
-# Invoke the tool that is being tested.
-def invoke_tool(exe, cmd_args, ir, check_rc):
-    with open(ir) as ir_file:
-        substitutions = common.getSubstitutions(ir)
-        stdout = subprocess.run(
-            exe + " " + common.applySubstitutions(cmd_args, substitutions),
-            shell=True,
-            stdin=ir_file,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            check=check_rc,
-        ).stdout.decode()
-    # Fix line endings to unix CR style.
-    return stdout.replace("\r\n", "\n")
 
 
 def update_test(ti: common.TestInfo):
@@ -45,47 +28,31 @@ def update_test(ti: common.TestInfo):
         common.warn("Only the first RUN line will be processed.")
 
     l = ti.run_lines[0]
-    if "|" not in l:
-        common.warn("Skipping unparsable RUN line: " + l)
+    run = common.parse_run_line(l)
+    if run is None:
         return
-
-    commands = [cmd.strip() for cmd in l.split("|")]
-    assert len(commands) == 2
-    llubi_cmd = commands[-2]
-    filecheck_cmd = commands[-1]
-    args = llubi_cmd.split(" ")
-    llubi_tool = args[0]
-    check_rc = True
-    if len(args) > 1 and args[0] == "not":
-        llubi_tool = args[1]
-        check_rc = False
-
-    common.verify_filecheck_prefixes(filecheck_cmd)
-
+    if run.filecheck is None:
+        common.warn("Skipping non-FileChecked RUN line: " + l)
+        return
+    llubi_tool = common.tool_name(run.tool)
     if llubi_tool != "llubi":
         common.warn("Skipping non-llubi RUN line: " + l)
         return
 
-    if not filecheck_cmd.startswith("FileCheck "):
-        common.warn("Skipping non-FileChecked RUN line: " + l)
-        return
-
-    llubi_args = llubi_cmd[llubi_cmd.index(llubi_tool) + len(llubi_tool) :].strip()
-    llubi_args = llubi_args.replace("< %s", "").replace("%s", "").strip()
-    prefixes = common.get_check_prefixes(filecheck_cmd)
-
-    common.debug("Extracted llubi cmd:", llubi_tool, llubi_args)
+    prefixes = run.check_prefixes
+    common.debug("Extracted llubi cmd:", run.tool.to_shell())
     common.debug("Extracted FileCheck prefixes:", str(prefixes))
     prefix_set = set([prefix for prefix in prefixes])
 
-    raw_tool_output = invoke_tool(
-        ti.args.llubi_binary or llubi_tool,
-        llubi_args,
-        ti.path,
-        check_rc=check_rc,
+    llubi_binary = common.resolve_executable(ti.args.llubi_binary or llubi_tool)
+    raw_tool_output = common.run_tool(
+        llubi_binary,
+        run,
+        ti,
+        verbose=ti.args.verbose,
     )
     if ti.args.llubi_binary:
-        raw_tool_output = raw_tool_output.replace(ti.args.llubi_binary, llubi_tool)
+        raw_tool_output = raw_tool_output.replace(llubi_binary, llubi_tool)
 
     output_lines = []
     common.dump_input_lines(output_lines, ti, prefix_set, ";")

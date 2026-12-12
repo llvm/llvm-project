@@ -1,0 +1,5 @@
+# REQUIRES: x86-registered-target
+## Check that special shell characters ($, \, quotes) are preserved verbatim.
+
+# RUN: cp -f %S/Inputs/x86_special_chars.s %t.s && %update_mc_test_checks %t.s
+# RUN: diff -u %S/Inputs/x86_special_chars.s.expected %t.s

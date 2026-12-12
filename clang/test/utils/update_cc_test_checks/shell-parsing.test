@@ -1,0 +1,8 @@
+## Test shell quoting, redirects, and lit builtin commands in non-FileChecked RUN lines.
+
+# RUN: cp %S/Inputs/shell-parsing.c %t.c && %update_cc_test_checks %t.c
+# RUN: diff -u %S/Inputs/shell-parsing.c.expected %t.c
+
+## Check that re-running update_cc_test_checks doesn't change the output.
+# RUN: %update_cc_test_checks %t.c
+# RUN: diff -u %S/Inputs/shell-parsing.c.expected %t.c

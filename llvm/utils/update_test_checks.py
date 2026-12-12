@@ -57,31 +57,19 @@ def update_test(ti: common.TestInfo):
 
     prefix_list = []
     for l in ti.run_lines:
-        if "|" not in l:
-            common.warn("Skipping unparsable RUN line: " + l)
+        run = common.parse_run_line(l)
+        if run is None:
             continue
-
-        tool_cmd, filecheck_cmd, preprocess_cmd = common.split_run_line(l)
-        common.verify_filecheck_prefixes(filecheck_cmd)
-        if not tool_cmd.startswith(tool_basename + " "):
+        if run.filecheck is None:
+            common.warn("Skipping non-FileChecked RUN line: " + l)
+            continue
+        if run.tool.args[0] != tool_basename:
             common.warn("Skipping non-%s RUN line: %s" % (tool_basename, l))
             continue
 
-        if not filecheck_cmd.startswith("FileCheck "):
-            common.warn("Skipping non-FileChecked RUN line: " + l)
-            continue
-
-        tool_cmd_args = tool_cmd[len(tool_basename) :].strip()
-        # Strip standalone positional '%s' or '< %s' when feeding the input file
-        # via stdin, while preserving '%s' inside option arguments (e.g. -flag=%s).
-        tool_cmd_args = re.sub(
-            r"(?:^|\s)(?:<\s*)?%s(?=\s|$)", "", tool_cmd_args
-        ).strip()
-        check_prefixes = common.get_check_prefixes(filecheck_cmd)
-
         # FIXME: We should use multiple check prefixes to common check lines. For
         # now, we just ignore all but the last.
-        prefix_list.append((check_prefixes, tool_cmd_args, preprocess_cmd))
+        prefix_list.append((run.check_prefixes, run))
 
     ginfo = common.make_ir_generalizer(ti.args.version, ti.args.check_globals == "none")
     global_vars_seen_dict = {}
@@ -98,17 +86,11 @@ def update_test(ti: common.TestInfo):
     if not tool_binary:
         tool_binary = tool_basename
 
-    for prefixes, tool_args, preprocess_cmd in prefix_list:
-        common.debug("Extracted tool cmd: " + tool_basename + " " + tool_args)
+    for prefixes, run in prefix_list:
+        common.debug("Extracted tool cmd: " + run.tool.to_shell())
         common.debug("Extracted FileCheck prefixes: " + str(prefixes))
 
-        raw_tool_output = common.invoke_tool(
-            tool_binary,
-            tool_args,
-            ti.path,
-            preprocess_cmd=preprocess_cmd,
-            verbose=ti.args.verbose,
-        )
+        raw_tool_output = common.run_tool(tool_binary, run, ti, verbose=ti.args.verbose)
         builder.process_run_line(
             common.OPT_FUNCTION_RE,
             common.scrub_body,
@@ -121,7 +103,7 @@ def update_test(ti: common.TestInfo):
         tbaa_map = common.get_tbaa_records(ti.args.version, raw_tool_output)
         global_tbaa_records_for_prefixes[tuple(prefixes)] = tbaa_map
 
-    prefix_set = set([prefix for prefixes, _, _ in prefix_list for prefix in prefixes])
+    prefix_set = set([prefix for prefixes, _ in prefix_list for prefix in prefixes])
 
     if not ti.args.reset_variable_names:
         original_check_lines = common.collect_original_check_lines(ti, prefix_set)
