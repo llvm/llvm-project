@@ -185,12 +185,38 @@ test()
     }
 }
 
+#if TEST_STD_VER >= 11
+void test() {
+  const int n = 65;
+  int a[n];
+  for (int i = 0; i < n; ++i)
+    a[i] = (n - i) * 2;
+  assert(std::is_sorted_until(a, a + n, std::greater<int>()) == a + n);
+  a[1] = a[0] + 1;
+  assert(std::is_sorted_until(a, a + n, std::greater<int>()) == a + 1);
+  a[1] = (n - 1) * 2, a[50] = a[49] + 1;
+  assert(std::is_sorted_until(a, a + n, std::greater<int>()) == a + 50);
+
+  for (int i = 0; i < n; ++i)
+    a[i] = i * 2;
+  unsigned count = 0;
+  auto comp      = [&](int x, int y) { return ++count, x < y; };
+  assert(std::is_sorted_until(a, a + n, comp) == a + n && count <= static_cast<unsigned>(n - 1));
+  a[1] = a[0] - 1, count = 0;
+  assert(std::is_sorted_until(a, a + n, comp) == a + 1 && count == 1);
+}
+#endif
+
 int main(int, char**)
 {
     test<forward_iterator<const int*> >();
     test<bidirectional_iterator<const int*> >();
     test<random_access_iterator<const int*> >();
     test<const int*>();
+
+#if TEST_STD_VER >= 11
+    test();
+#endif
 
 #if TEST_STD_VER > 17
     static_assert(test_constexpr());

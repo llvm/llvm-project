@@ -182,6 +182,21 @@ test()
     unsigned sa = sizeof(a) / sizeof(a[0]);
     assert(std::is_sorted_until(Iter(a), Iter(a+sa)) == Iter(a+sa));
     }
+
+#if TEST_STD_VER >= 11
+    int a[65];
+    for (unsigned n : {31, 32, 33, 65}) {
+      for (unsigned i = 0; i < n; ++i)
+        a[i] = static_cast<int>(i * 2);
+      assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + n));
+      for (unsigned pos = 1; pos < n; ++pos) {
+        int saved = a[pos];
+        a[pos]    = a[pos - 1] - 1;
+        assert(std::is_sorted_until(Iter(a), Iter(a + n)) == Iter(a + pos));
+        a[pos] = saved;
+      }
+    }
+#endif
 }
 
 int main(int, char**)
