@@ -57,8 +57,7 @@ void DroppedVariableStats::calculateDroppedStatsAndPrint(
     PassDroppedVariables = false;
 }
 
-bool DroppedVariableStats::updateDroppedCount(const DILocation *DbgLoc,
-                                              VarID Var,
+bool DroppedVariableStats::updateDroppedCount(DebugLoc DbgLoc, VarID Var,
                                               unsigned &DroppedCount) {
   if (!isVarInScopeAt(DbgLoc, Var))
     return false;
@@ -99,11 +98,11 @@ bool DroppedVariableStats::isScopeChildOfOrEqualTo(const DIScope *Scope,
   return false;
 }
 
-bool DroppedVariableStats::isVarInScopeAt(const DILocation *Loc, VarID Var) {
+bool DroppedVariableStats::isVarInScopeAt(DebugLoc Loc, VarID Var) {
   // Loc and the call sites in its inlinedAt chain are the frames a debugger
   // stopped at Loc can see. Var can only be in the frame of its own
   // inlined instance.
-  for (const DILocation *Frame = Loc; Frame; Frame = Frame->getInlinedAt())
+  for (DebugLoc Frame = Loc; Frame; Frame = Frame.getInlinedAt())
     if (Frame->getInlinedAt() == Var.getInlinedAt())
       return isScopeChildOfOrEqualTo(Frame->getScope(),
                                      Var.getVariable()->getScope());

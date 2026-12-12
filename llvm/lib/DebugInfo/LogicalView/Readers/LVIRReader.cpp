@@ -39,19 +39,19 @@ namespace {
 // Abstract scopes mapped to the associated inlined scopes.
 // When creating inlined scopes, there is no direct information to find
 // the correct lexical scope.
-using LVScopeEntry = std::pair<const DILocalScope *, const DILocation *>;
+using LVScopeEntry = std::pair<const DILocalScope *, DebugLoc>;
 using LVInlinedScopes =
     std::unordered_map<LVScopeEntry, LVScope *,
-                       pair_hash<const DILocalScope *, const DILocation *>>;
+                       pair_hash<const DILocalScope *, DebugLoc>>;
 LVInlinedScopes InlinedScopes;
 
-void addInlinedScope(const DILocalScope *OriginContext,
-                     const DILocation *InlinedAt, LVScope *InlinedScope) {
+void addInlinedScope(const DILocalScope *OriginContext, DebugLoc InlinedAt,
+                     LVScope *InlinedScope) {
   auto Entry = LVScopeEntry(OriginContext, InlinedAt);
   InlinedScopes.try_emplace(Entry, InlinedScope);
 }
 LVScope *getInlinedScope(const DILocalScope *OriginContext,
-                         const DILocation *InlinedAt) {
+                         DebugLoc InlinedAt) {
   auto Entry = LVScopeEntry(OriginContext, InlinedAt);
   LVInlinedScopes::const_iterator Iter = InlinedScopes.find(Entry);
   return Iter != InlinedScopes.end() ? Iter->second : nullptr;
@@ -274,7 +274,7 @@ void LVIRReader::addSourceLine(LVElement *Element, const DILocalVariable *V) {
   addSourceLine(Element, V->getLine(), V->getFile());
 }
 
-void LVIRReader::addSourceLine(LVElement *Element, const DILocation *DL) {
+void LVIRReader::addSourceLine(LVElement *Element, DebugLoc DL) {
   assert(DL);
   addSourceLine(Element, DL->getLine(), DL->getFile());
 }
@@ -438,7 +438,7 @@ LVScope *LVIRReader::getParentScopeImpl(const DIScope *Context) {
 }
 
 // Get the logical parent for the given metadata node.
-LVScope *LVIRReader::getParentScope(const DILocation *DL) {
+LVScope *LVIRReader::getParentScope(DebugLoc DL) {
   assert(DL && "Invalid metadata node.");
   LLVM_DEBUG({
     dbgs() << "\n[getParentScope]\n";
@@ -1014,7 +1014,7 @@ void LVIRReader::constructImportedEntity(LVElement *Element,
 }
 
 // Traverse the 'inlinedAt' chain and create their associated inlined scopes.
-LVScope *LVIRReader::getOrCreateInlinedScope(const DILocation *DL) {
+LVScope *LVIRReader::getOrCreateInlinedScope(DebugLoc DL) {
   assert(DL && "Invalid metadata node.");
   LLVM_DEBUG({
     dbgs() << "\n[getOrCreateInlinedScope]\n";
@@ -1042,7 +1042,7 @@ LVScope *LVIRReader::getOrCreateInlinedScope(const DILocation *DL) {
     return Scope;
   };
 
-  const DILocation *InlinedAt = DL->getInlinedAt();
+  DebugLoc InlinedAt = DL->getInlinedAt();
   if (!InlinedAt)
     return CreateScope(OriginContext);
 
@@ -1113,7 +1113,7 @@ LVScope *LVIRReader::getOrCreateInlinedScope(const DILocation *DL) {
   return InlinedScope;
 }
 
-LVScope *LVIRReader::getOrCreateAbstractScope(const DILocation *DL) {
+LVScope *LVIRReader::getOrCreateAbstractScope(DebugLoc DL) {
   assert(DL && "Invalid metadata node.");
   LLVM_DEBUG({
     dbgs() << "\n[getOrCreateAbstractScope]\n";
@@ -1140,9 +1140,8 @@ void LVIRReader::constructLine(LVScope *Scope, const DISubprogram *SP,
     Scope->dumpCommon();
   });
 
-  auto AddDebugLine = [&](LVScope *Parent, unsigned ID) -> LVLine * {
+  auto AddDebugLine = [&](LVScope *Parent) -> LVLine * {
     assert(Parent && "Invalid logical element");
-    assert(ID == Metadata::DILocationKind && "Invalid Metadata Object");
     LLVM_DEBUG({
       dbgs() << "\n[AddDebugLine]\n";
       dbgs() << "Parent: ";
@@ -1211,23 +1210,22 @@ void LVIRReader::constructLine(LVScope *Scope, const DISubprogram *SP,
 
   LVScope *Parent = Scope;
   if (const DebugLoc DbgLoc = I.getDebugLoc()) {
-    const DILocation *DL = DbgLoc.get();
     LLVM_DEBUG({
       dbgs() << "DL: ";
-      DL->dump(TheModule);
+      DbgLoc.dump(TheModule);
     });
 
-    Parent = getOrCreateAbstractScope(DL);
+    Parent = getOrCreateAbstractScope(DbgLoc);
     assert(Parent && "Invalid logical element");
     LLVM_DEBUG({
       dbgs() << "Parent: ";
       Parent->dumpCommon();
     });
 
-    if (options().getPrintLines() && DL->getLine()) {
-      if (LVLine *Line = AddDebugLine(Parent, DL->getMetadataID())) {
-        addMD(DL, Line);
-        addSourceLine(Line, DL);
+    if (options().getPrintLines() && DbgLoc.getLine()) {
+      if (LVLine *Line = AddDebugLine(Parent)) {
+        addMD(DbgLoc.getAsMDNode(), Line);
+        addSourceLine(Line, DbgLoc);
         GenerateLineBeforePrologue = false;
       }
     }
@@ -1235,7 +1233,7 @@ void LVIRReader::constructLine(LVScope *Scope, const DISubprogram *SP,
 
   // Generate a logical line before the function prologue.
   if (options().getPrintLines() && GenerateLineBeforePrologue) {
-    if (LVLine *Line = AddDebugLine(Parent, Metadata::DILocationKind)) {
+    if (LVLine *Line = AddDebugLine(Parent)) {
       addSourceLine(Line, SP);
       GenerateLineBeforePrologue = false;
     }
@@ -1851,7 +1849,7 @@ LVIRReader::getOrCreateVariable(const DIGlobalVariableExpression *GVE) {
 }
 
 LVSymbol *LVIRReader::getOrCreateInlinedVariable(LVSymbol *OriginSymbol,
-                                                 const DILocation *DL) {
+                                                 DebugLoc DL) {
   assert(OriginSymbol && "Invalid logical element");
   assert(DL && "Invalid metadata node.");
   LLVM_DEBUG({
@@ -1860,7 +1858,7 @@ LVSymbol *LVIRReader::getOrCreateInlinedVariable(LVSymbol *OriginSymbol,
     DL->dump(TheModule);
   });
 
-  const DILocation *InlinedAt = DL->getInlinedAt();
+  DebugLoc InlinedAt = DL->getInlinedAt();
   if (!InlinedAt) {
     return nullptr;
   }
@@ -1897,8 +1895,7 @@ LVSymbol *LVIRReader::getOrCreateInlinedVariable(LVSymbol *OriginSymbol,
 
 // DIGlobalVariable
 // DILocalVariable
-LVSymbol *LVIRReader::getOrCreateVariable(const DIVariable *Var,
-                                          const DILocation *DL) {
+LVSymbol *LVIRReader::getOrCreateVariable(const DIVariable *Var, DebugLoc DL) {
   assert(Var && "Invalid metadata node.");
   LLVM_DEBUG({
     dbgs() << "\n[getOrCreateVariable]\n";
@@ -1912,7 +1909,7 @@ LVSymbol *LVIRReader::getOrCreateVariable(const DIVariable *Var,
 
   // Use the 'InlinedAt' information to identify a symbol that is being
   // inlined. Its abstract representation is created just once.
-  const DILocation *InlinedAt = DL ? DL->getInlinedAt() : nullptr;
+  DebugLoc InlinedAt = DL ? DL->getInlinedAt() : nullptr;
 
   LVSymbol *Symbol = getSymbolForSeenMD(Var);
   if (Symbol && Symbol->getIsFinalized() && !InlinedAt)
@@ -1994,8 +1991,7 @@ void LVIRReader::printAllInstructions(BasicBlock *BB) {
         dbgs() << "  Var: ";
         DVR.getVariable()->dump(TheModule);
       }
-      if (const auto *DL =
-              cast_or_null<DILocation>(I.getMetadata(LLVMContext::MD_dbg))) {
+      if (DebugLoc DL = I.getDebugLoc()) {
         dbgs() << "  DL: ";
         DL->dump(TheModule);
       }
@@ -2059,8 +2055,7 @@ void LVIRReader::processBasicBlocks(Function &F) {
     for (Instruction &I : BB) {
       LLVM_DEBUG(dbgs() << "\nInstruction: '" << I << "'\n");
 
-      if (const auto *DL =
-              cast_or_null<DILocation>(I.getMetadata(LLVMContext::MD_dbg))) {
+      if (DebugLoc DL = I.getDebugLoc()) {
         LLVM_DEBUG({
           dbgs() << "  Location: ";
           DL->dump(TheModule);
