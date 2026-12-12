@@ -5281,6 +5281,15 @@ bool SIInstrInfo::mayAccessLDSThroughFlat(const MachineInstr &MI,
   return false;
 }
 
+bool SIInstrInfo::isAsync(const MachineInstr &MI) const {
+  if (!isLDSDMA(MI))
+    return false;
+  if (usesASYNC_CNT(MI) || usesTENSOR_CNT(MI))
+    return true;
+  // The inverse mapping only matches _PASYNC pseudos.
+  return AMDGPU::getNonPAsyncOpc(MI.getOpcode()) != -1;
+}
+
 AMDGPU::AsyncStages SIInstrInfo::getAsyncStage(const MachineInstr &MI) const {
   if (!isAsync(MI))
     return AMDGPU::AsyncStages::NONE;
@@ -6392,7 +6401,7 @@ bool SIInstrInfo::verifyInstruction(const MachineInstr &MI,
     }
   }
 
-  if (Opcode == AMDGPU::ASYNCMARK || Opcode == AMDGPU::WAIT_ASYNCMARK) {
+  if (isAsyncMark(Opcode) || Opcode == AMDGPU::WAIT_ASYNCMARK) {
     int64_t Mask = MI.getOperand(MI.getNumExplicitOperands() - 1).getImm();
     if (!AMDGPU::isValidAsyncStageMask(Mask)) {
       ErrInfo = "invalid asyncmark stage mask";
@@ -11503,6 +11512,9 @@ int SIInstrInfo::pseudoToMCOpcode(int Opcode) const {
     int MFMAOp = AMDGPU::getMFMAEarlyClobberOp(Opcode);
     if (MFMAOp != -1)
       Opcode = MFMAOp;
+  } else if (int NonPAsync = AMDGPU::getNonPAsyncOpc(Opcode); NonPAsync != -1) {
+    // _PASYNC pseudos share the encoding of their non-pasync siblings.
+    Opcode = NonPAsync;
   }
 
   // All export pseudos share the same real instructions.
@@ -12528,7 +12540,7 @@ void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
 }
 
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {
-  if (isIGLP(*MI))
+  if (isIGLP(*MI) || allowsMemoryReordering(*MI))
     return false;
 
   return TargetInstrInfo::isGlobalMemoryObject(MI);

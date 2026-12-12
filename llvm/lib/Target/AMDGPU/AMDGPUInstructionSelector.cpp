@@ -2450,6 +2450,7 @@ bool AMDGPUInstructionSelector::selectG_INTRINSIC_W_SIDE_EFFECTS(
   case Intrinsic::amdgcn_tensor_store_from_lds:
     return selectTensorLoadStore(I, IntrinsicID);
   case Intrinsic::amdgcn_asyncmark:
+  case Intrinsic::amdgcn_asyncmark_nomemdep:
   case Intrinsic::amdgcn_wait_asyncmark:
     if (!Subtarget->hasAsyncMark())
       return false;
@@ -3541,18 +3542,6 @@ bool AMDGPUInstructionSelector::selectG_INSERT_VECTOR_ELT(
   return true;
 }
 
-static bool isAsyncLDSDMA(Intrinsic::ID Intr) {
-  if (const AMDGPU::BufferIntrinsicInfo *BufInfo =
-          AMDGPU::lookupBufferIntrinsic(Intr))
-    return BufInfo->IsAsync;
-  switch (Intr) {
-  case Intrinsic::amdgcn_load_async_to_lds:
-  case Intrinsic::amdgcn_global_load_async_lds:
-    return true;
-  }
-  return false;
-}
-
 bool AMDGPUInstructionSelector::selectBufferLoadLds(
     MachineInstr &MI, const AMDGPU::BufferIntrinsicInfo &Info) const {
   if (!Subtarget->hasVMemToLDSLoad())
@@ -3615,6 +3604,8 @@ bool AMDGPUInstructionSelector::selectBufferLoadLds(
     break;
   }
 
+  Opc = AMDGPU::getLDSDMAOpcode(Opc, Info.Intr);
+
   MachineBasicBlock *MBB = MI.getParent();
   const DebugLoc &DL = MI.getDebugLoc();
   BuildMI(*MBB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
@@ -3648,7 +3639,6 @@ bool AMDGPUInstructionSelector::selectBufferLoadLds(
       Aux & (IsGFX12Plus ? AMDGPU::CPol::SWZ : AMDGPU::CPol::SWZ_pregfx12)
           ? 1
           : 0); // swz
-  MIB.addImm(Info.IsAsync);
 
   MachineMemOperand *LoadMMO = *MI.memoperands_begin();
   // Don't set the offset value here because the pointer points to the base of
@@ -3833,6 +3823,8 @@ bool AMDGPUInstructionSelector::selectGlobalLoadLds(MachineInstr &MI) const{
     }
   }
 
+  Opc = AMDGPU::getLDSDMAOpcode(Opc, IntrinsicID);
+
   auto MIB = BuildMI(*MBB, &MI, DL, TII.get(Opc))
     .addReg(Addr);
 
@@ -3843,7 +3835,6 @@ bool AMDGPUInstructionSelector::selectGlobalLoadLds(MachineInstr &MI) const{
 
   unsigned Aux = static_cast<unsigned>(MI.getOperand(5).getImm());
   MIB.addImm(Aux & ~AMDGPU::CPol::VIRTUAL_BITS); // cpol
-  MIB.addImm(isAsyncLDSDMA(IntrinsicID));
 
   MachineMemOperand *LoadMMO = *MI.memoperands_begin();
   MachinePointerInfo LoadPtrI = LoadMMO->getPointerInfo();

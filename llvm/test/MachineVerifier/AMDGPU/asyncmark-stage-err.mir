@@ -1,5 +1,6 @@
 # RUN: split-file %s %t
 # RUN: not --crash llc -mtriple=amdgpu12.50 -run-pass=none %t/mark.mir -filetype=null 2>&1 | FileCheck %s -check-prefix=MARK
+# RUN: not --crash llc -mtriple=amdgpu12.50 -run-pass=none %t/nomemdep.mir -filetype=null 2>&1 | FileCheck %s -check-prefix=NOMEMDEP
 # RUN: not --crash llc -mtriple=amdgpu12.50 -run-pass=none %t/wait.mir -filetype=null 2>&1 | FileCheck %s -check-prefix=WAIT
 
 #--- mark.mir
@@ -14,6 +15,18 @@ body: |
     S_ENDPGM 0
 ...
 
+#--- nomemdep.mir
+# NOMEMDEP: *** Bad machine code: invalid asyncmark stage mask ***
+# NOMEMDEP-NEXT: - function:    asyncmark_nomemdep_mask_out_of_range
+# NOMEMDEP: ASYNCMARK_NOMEMDEP 2048
+---
+name: asyncmark_nomemdep_mask_out_of_range
+body: |
+  bb.0:
+    ASYNCMARK_NOMEMDEP 2048, implicit-def $pasyncmarker, implicit $pasyncmarker, implicit $asynccnt, implicit $tensorcnt
+    S_ENDPGM 0
+...
+
 #--- wait.mir
 # WAIT: *** Bad machine code: invalid asyncmark stage mask ***
 # WAIT-NEXT: - function:    wait_asyncmark_mask_out_of_range
@@ -22,6 +35,6 @@ body: |
 name: wait_asyncmark_mask_out_of_range
 body: |
   bb.0:
-    WAIT_ASYNCMARK 0, 4096
+    WAIT_ASYNCMARK 0, 4096, implicit $pasyncmarker
     S_ENDPGM 0
 ...

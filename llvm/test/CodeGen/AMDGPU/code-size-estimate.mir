@@ -41,7 +41,7 @@ name:            wait_asyncmark_meta
 body:             |
   bb.0:
 
-  WAIT_ASYNCMARK 1, 0
+  WAIT_ASYNCMARK 1, 0, implicit $pasyncmarker
 ...
 
 # CHECK: align4:                                 ; @align4

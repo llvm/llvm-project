@@ -24,7 +24,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $vgpr0_vgpr1, $vgpr2, $sgpr0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS
+  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS, implicit $pasyncmarker
   ; CHECK-NEXT:   S_WAIT_DSCNT 0
   ; CHECK-NEXT:   S_WAIT_ASYNCCNT 0, implicit-def $asynccnt, implicit $asynccnt
   ; CHECK-NEXT:   $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
@@ -46,7 +46,7 @@ body:             |
     successors: %bb.1, %bb.2
     liveins: $vgpr0_vgpr1, $vgpr2, $sgpr0
 
-    WAIT_ASYNCMARK 0, 2
+    WAIT_ASYNCMARK 0, 2, implicit $pasyncmarker
     $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
     GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr2, $vgpr0_vgpr1, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 1), (store (s32), addrspace 3)
     ASYNCMARK 2
@@ -76,7 +76,7 @@ body:             |
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   S_WAIT_DSCNT 0
   ; CHECK-NEXT:   S_BARRIER
-  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS
+  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS, implicit $pasyncmarker
   ; CHECK-NEXT:   S_WAIT_ASYNCCNT 0, implicit-def $asynccnt, implicit $asynccnt
   ; CHECK-NEXT:   $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
   ; CHECK-NEXT:   S_WAIT_DSCNT 0
@@ -102,7 +102,7 @@ body:             |
     S_WAIT_DSCNT_soft 0
     S_BARRIER
     S_WAIT_DSCNT_soft 0
-    WAIT_ASYNCMARK 0, 2
+    WAIT_ASYNCMARK 0, 2, implicit $pasyncmarker
     $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
     DS_WRITE_B32_gfx9 $vgpr2, $vgpr3, 4, 0, implicit $exec :: (store (s32), addrspace 3)
     GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr2, $vgpr0_vgpr1, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 1), (store (s32), addrspace 3)
@@ -131,7 +131,7 @@ body:             |
   ; CHECK-NEXT:   successors: %bb.1(0x40000000), %bb.2(0x40000000)
   ; CHECK-NEXT:   liveins: $vgpr0_vgpr1, $vgpr2, $sgpr0
   ; CHECK-NEXT: {{  $}}
-  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS
+  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS, implicit $pasyncmarker
   ; CHECK-NEXT:   S_WAIT_DSCNT 0
   ; CHECK-NEXT:   $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
   ; CHECK-NEXT:   GLOBAL_STORE_ASYNC_FROM_LDS_B32 $vgpr0_vgpr1, $vgpr2, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 3), (store (s32), addrspace 1)
@@ -152,7 +152,7 @@ body:             |
     successors: %bb.1, %bb.2
     liveins: $vgpr0_vgpr1, $vgpr2, $sgpr0
 
-    WAIT_ASYNCMARK 0, 2
+    WAIT_ASYNCMARK 0, 2, implicit $pasyncmarker
     $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
     GLOBAL_STORE_ASYNC_FROM_LDS_B32 $vgpr0_vgpr1, $vgpr2, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 3), (store (s32), addrspace 1)
     ASYNCMARK 8
@@ -185,7 +185,7 @@ body:             |
   ; CHECK-NEXT:   liveins: $vgpr0_vgpr1, $vgpr2, $sgpr0
   ; CHECK-NEXT: {{  $}}
   ; CHECK-NEXT:   S_WAIT_DSCNT 0
-  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS
+  ; CHECK-NEXT:   WAIT_ASYNCMARK 0, .GLOBAL_LOAD_ASYNC_TO_LDS, implicit $pasyncmarker
   ; CHECK-NEXT:   S_WAIT_ASYNCCNT 0, implicit-def $asynccnt, implicit $asynccnt
   ; CHECK-NEXT:   $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
   ; CHECK-NEXT:   S_WAIT_DSCNT 0
@@ -209,7 +209,7 @@ body:             |
     liveins: $vgpr0_vgpr1, $vgpr2, $sgpr0
 
     S_WAIT_DSCNT_soft 0
-    WAIT_ASYNCMARK 0, 2
+    WAIT_ASYNCMARK 0, 2, implicit $pasyncmarker
     $vgpr3 = DS_READ_B32_gfx9 $vgpr2, 0, 0, implicit $exec :: (load (s32), addrspace 3)
     DS_WRITE_B32_gfx9 $vgpr2, $vgpr3, 4, 0, implicit $exec :: (store (s32), addrspace 3)
     GLOBAL_LOAD_ASYNC_TO_LDS_B32 $vgpr2, $vgpr0_vgpr1, 0, 0, implicit-def $asynccnt, implicit $exec, implicit $asynccnt :: (load (s32), addrspace 1), (store (s32), addrspace 3)

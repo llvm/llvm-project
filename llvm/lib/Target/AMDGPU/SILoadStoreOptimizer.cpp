@@ -2723,8 +2723,10 @@ SILoadStoreOptimizer::collectMergeableInsts(
       Modified = true;
 
     // Treat volatile accesses, ordered accesses and unmodeled side effects as
-    // barriers. We can look after this barrier for separate merges.
-    if (MI.hasOrderedMemoryRef() || MI.hasUnmodeledSideEffects()) {
+    // barriers, except side effects that allow memory reordering. We can look
+    // after this barrier for separate merges.
+    if (!SIInstrInfo::allowsMemoryReordering(MI) &&
+        (MI.hasOrderedMemoryRef() || MI.hasUnmodeledSideEffects())) {
       LLVM_DEBUG(dbgs() << "Breaking search on barrier: " << MI);
 
       // Search will resume after this instruction in a separate merge list.

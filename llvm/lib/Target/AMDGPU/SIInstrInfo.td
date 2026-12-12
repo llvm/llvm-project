@@ -1328,8 +1328,6 @@ def CPol_NonGLC : ValuePredicatedOperand<CPol, "!(Op.getImm() & CPol::GLC)", 1>;
 def CPol_GLC_WithDefault : DefaultOperand<CPol_GLC, !shl(1, CPolBit.GLC)>;
 def CPol_NonGLC_WithDefault : DefaultOperand<CPol_NonGLC, 0>;
 
-def IsAsync : NamedBitOperand<"isasync">;
-
 def TFE : NamedBitOperand<"tfe">;
 def TFE0 : ValuePredicatedOperand<TFE, "!Op.getImm()", 1>;
 def TFE1 : ValuePredicatedOperand<TFE, "Op.getImm()">;
@@ -3536,6 +3534,31 @@ def getIfAddr64Inst : InstrMapping {
   let ColFields = ["IsAddr64"];
   let KeyCol = ["1"];
   let ValueCols = [["1"]];
+}
+
+// Pairs a GFX9/GFX10 MUBUF or FLAT load-to-LDS pseudo with its _PASYNC
+// sibling, whose name is the same apart from a _PASYNC infix or suffix.
+class PAsyncTable {
+  string PAsyncOpName = !subst("_PASYNC", "", NAME);
+  bit IsPAsync = !ne(!find(NAME, "_PASYNC"), -1);
+}
+
+// Maps a load-to-LDS pseudo to its _PASYNC sibling.
+def getPAsyncOpc : InstrMapping {
+  let FilterClass = "PAsyncTable";
+  let RowFields = ["PAsyncOpName"];
+  let ColFields = ["IsPAsync"];
+  let KeyCol = ["0"];
+  let ValueCols = [["1"]];
+}
+
+// Inverse of getPAsyncOpc.
+def getNonPAsyncOpc : InstrMapping {
+  let FilterClass = "PAsyncTable";
+  let RowFields = ["PAsyncOpName"];
+  let ColFields = ["IsPAsync"];
+  let KeyCol = ["1"];
+  let ValueCols = [["0"]];
 }
 
 // Maps a GLOBAL to its SADDR form.

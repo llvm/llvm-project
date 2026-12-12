@@ -935,14 +935,21 @@ public:
     return mayWriteLDSThroughDMA(MI) && !isAsync(MI);
   }
 
-  /// \returns true if \p MI creates an async operation.
-  bool isAsync(const MachineInstr &MI) const {
-    if (!isLDSDMA(MI))
-      return false;
-    if (usesASYNC_CNT(MI) || usesTENSOR_CNT(MI))
-      return true;
-    const MachineOperand *Async = getNamedOperand(MI, AMDGPU::OpName::IsAsync);
-    return Async && (Async->getImm());
+  /// \returns true if \p MI initiates an operation tracked by async marks.
+  /// This includes LDS DMA instructions that use ASYNC_CNT or TENSOR_CNT and
+  /// _PASYNC LDS DMA pseudos.
+  bool isAsync(const MachineInstr &MI) const;
+
+  /// \returns true if \p Opcode appends an asyncmark.
+  static bool isAsyncMark(unsigned Opcode) {
+    return Opcode == AMDGPU::ASYNCMARK || Opcode == AMDGPU::ASYNCMARK_NOMEMDEP;
+  }
+
+  /// \returns true if \p MI has unmodeled side effects but does not order
+  /// memory accesses, so unrelated loads and stores may be scheduled or merged
+  /// across it.
+  static bool allowsMemoryReordering(const MachineInstr &MI) {
+    return MI.getOpcode() == AMDGPU::ASYNCMARK_NOMEMDEP;
   }
 
   /// \returns the asyncmark stage that the async operation initiated by \p MI
@@ -2051,6 +2058,15 @@ namespace AMDGPU {
   /// \returns \p Opcode if it is an Addr64 opcode, otherwise -1.
   LLVM_READONLY
   int32_t getIfAddr64Inst(uint32_t Opcode);
+
+  /// Returns the _PASYNC sibling of a MUBUF or FLAT load-to-LDS opcode,
+  /// or -1 if \p Opcode has no such sibling.
+  LLVM_READONLY
+  int32_t getPAsyncOpc(uint32_t Opcode);
+
+  /// Inverse of getPAsyncOpc.
+  LLVM_READONLY
+  int32_t getNonPAsyncOpc(uint32_t Opcode);
 
   LLVM_READONLY
   int32_t getSOPKOp(uint32_t Opcode);

@@ -131,7 +131,6 @@ public:
     ImmTySMEMOffsetMod,
     ImmTyCPol,
     ImmTyTFE,
-    ImmTyIsAsync,
     ImmTyD16,
     ImmTyClamp,
     ImmTyOModSI,
@@ -885,7 +884,6 @@ public:
     case ImmTyIndexKey16bit: OS << "index_key"; break;
     case ImmTyIndexKey32bit: OS << "index_key"; break;
     case ImmTyTFE: OS << "TFE"; break;
-    case ImmTyIsAsync: OS << "IsAsync"; break;
     case ImmTyD16: OS << "D16"; break;
     case ImmTyFormat: OS << "Format"; break;
     case ImmTyFormatOp: OS << "FormatOp"; break;
@@ -9374,10 +9372,6 @@ void AMDGPUAsmParser::cvtMubufImpl(MCInst &Inst, const OperandVector &Operands,
   // Parse a dummy operand as a placeholder for the SWZ operand. This enforces
   // agreement between MCInstrDesc.getNumOperands and MCInst.getNumOperands.
   if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::swz))
-    Inst.addOperand(MCOperand::createImm(0));
-  // The LDS variants carry a trailing IsAsync operand. Parse a dummy the same
-  // way as the SWZ operand.
-  if (AMDGPU::hasNamedOperand(Inst.getOpcode(), AMDGPU::OpName::IsAsync))
     Inst.addOperand(MCOperand::createImm(0));
   // The D16 loads have vdata_in tied to vdata.
   const MCInstrDesc &Desc = MII.get(Inst.getOpcode());

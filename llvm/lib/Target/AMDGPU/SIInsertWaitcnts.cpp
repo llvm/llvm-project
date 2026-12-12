@@ -106,11 +106,12 @@ static const unsigned
         AMDGPU::S_WAIT_KMCNT,     AMDGPU::S_WAIT_XCNT,
         AMDGPU::S_WAIT_ASYNCCNT,  AMDGPU::S_WAIT_TENSORCNT};
 
-// ASYNCMARK and WAIT_ASYNCMARK are meta instructions that emit no hardware
+// Asyncmarks and WAIT_ASYNCMARK are meta instructions that emit no hardware
 // code but still need to be processed by this pass for async vmcnt tracking.
 static bool isNonWaitcntMetaInst(const MachineInstr &MI) {
   switch (MI.getOpcode()) {
   case AMDGPU::ASYNCMARK:
+  case AMDGPU::ASYNCMARK_NOMEMDEP:
   case AMDGPU::WAIT_ASYNCMARK:
     return false;
   default:
@@ -3242,7 +3243,7 @@ bool SIInsertWaitcnts::insertWaitcntInBlock(MachineFunction &MF,
                                           FlushFlags);
     OldWaitcntInstr = nullptr;
 
-    if (Inst.getOpcode() == AMDGPU::ASYNCMARK) {
+    if (SIInstrInfo::isAsyncMark(Inst.getOpcode())) {
       // Asyncmarks record the current wait state and so should not allow
       // waitcnts that occur after them to be merged into waitcnts that occur
       // before.
