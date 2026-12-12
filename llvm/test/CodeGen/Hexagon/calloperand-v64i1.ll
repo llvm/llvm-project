@@ -31,9 +31,10 @@ entry:
 ; CHECK-64: [[REG3:(q[0-9]+)]] = vand(v0,r{{[0-9]+}})
 ; CHECK-64: [[REG4:(v[0-9]+)]] = vand([[REG3]],r{{[0-9]+}})
 ; CHECK-64: r{{[0-9]+}} = vextract([[REG4]],r{{[0-9]+}})
-; CHECK-128: [[REG6:(q[0-9]+)]] = vand(v0,r{{[0-9]+}})
-; CHECK-128: [[REG7:(v[0-9]+)]] = vand([[REG6]],r{{[0-9]+}})
-; CHECK-128: r{{[0-9]+}} = vextract([[REG7]],r{{[0-9]+}})
+; CHECK-128: [[REG11:(v[0-9]+)]].h = vasl(v0.h,r{{[0-9]+}})
+; CHECK-128: [[REG12:(q[0-9]+)]] = vcmp.gt([[REG11]].uh,v{{[0-9]+}}.uh)
+; CHECK-128: [[REG13:(v[0-9]+)]] = vand([[REG12]],r{{[0-9]+}})
+; CHECK-128: r{{[0-9]+}} = vextract([[REG13]],r{{[0-9]+}})
 
 define i32 @f.1(<64 x i1> %vec) {
   %element = extractelement <64 x i1> %vec, i32 6
