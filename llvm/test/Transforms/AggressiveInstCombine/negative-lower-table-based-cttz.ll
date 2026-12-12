@@ -153,3 +153,82 @@ entry:
   %0 = load i32, ptr %arrayidx, align 4
   ret i32 %0
 }
+
+;; An i32 index widened to i64 with the invalid table constant.
+define i32 @ctz1_widened_index(i64 %x) {
+; CHECK-LABEL: @ctz1_widened_index(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 0, [[X:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i64 [[X]], [[SUB]]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[AND]], 125613361
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[MUL]], 27
+; CHECK-NEXT:    [[IDX:%.*]] = and i64 [[SHR]], 31
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr @ctz1.table, i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz1.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+;; The mask also keeps product bit 32, so the index depends on more than the
+;; low 32 bits of the input.
+define i32 @ctz2_widened_index_mask_too_wide(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index_mask_too_wide(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 0, [[X:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i64 [[X]], [[SUB]]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[AND]], 125613361
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[MUL]], 27
+; CHECK-NEXT:    [[IDX:%.*]] = and i64 [[SHR]], 63
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 63
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+;; The mask drops an index bit.
+define i32 @ctz2_widened_index_mask_too_narrow(i64 %x) {
+; CHECK-LABEL: @ctz2_widened_index_mask_too_narrow(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[SUB:%.*]] = sub i64 0, [[X:%.*]]
+; CHECK-NEXT:    [[AND:%.*]] = and i64 [[X]], [[SUB]]
+; CHECK-NEXT:    [[MUL:%.*]] = mul i64 [[AND]], 125613361
+; CHECK-NEXT:    [[SHR:%.*]] = lshr i64 [[MUL]], 27
+; CHECK-NEXT:    [[IDX:%.*]] = and i64 [[SHR]], 15
+; CHECK-NEXT:    [[ARRAYIDX:%.*]] = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 [[IDX]]
+; CHECK-NEXT:    [[TMP0:%.*]] = load i8, ptr [[ARRAYIDX]], align 1
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP0]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 15
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz2.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}

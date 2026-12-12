@@ -543,6 +543,75 @@ entry:
   ret i128 %res
 }
 
+; Allow i32 index widened to i64 from InstCombine widening a zext.
+define i32 @ctz1_widened_index(i64 %x) {
+; CHECK-LABEL: @ctz1_widened_index(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i8
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i8 0, i8 [[TMP2]], !prof [[PROF_1:![0-9]+]]
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP4]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz7.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+define i32 @ctz1_widened_index_high_half(i64 %v) {
+; CHECK-LABEL: @ctz1_widened_index_high_half(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[X:%.*]] = lshr exact i64 [[V:%.*]], 32
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = trunc i32 [[TMP1]] to i8
+; CHECK-NEXT:    [[TMP3:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP4:%.*]] = select i1 [[TMP3]], i8 0, i8 [[TMP2]], !prof [[PROF_1:![0-9]+]]
+; CHECK-NEXT:    [[CONV:%.*]] = zext i8 [[TMP4]] to i32
+; CHECK-NEXT:    ret i32 [[CONV]]
+;
+entry:
+  %x = lshr exact i64 %v, 32
+  %sub = sub nsw i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul nuw nsw i64 %and, 125613361
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %arrayidx = getelementptr inbounds nuw i8, ptr @ctz7.table, i64 %idx
+  %0 = load i8, ptr %arrayidx, align 1
+  %conv = zext i8 %0 to i32
+  ret i32 %conv
+}
+
+define i32 @ctz3_widened_index(i64 %x) {
+; CHECK-LABEL: @ctz3_widened_index(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    [[TMP0:%.*]] = trunc i64 [[X:%.*]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = call i32 @llvm.cttz.i32(i32 [[TMP0]], i1 true)
+; CHECK-NEXT:    [[TMP2:%.*]] = icmp eq i32 [[TMP0]], 0
+; CHECK-NEXT:    [[TMP3:%.*]] = select i1 [[TMP2]], i32 0, i32 [[TMP1]], !prof [[PROF_1:![0-9]+]]
+; CHECK-NEXT:    ret i32 [[TMP3]]
+;
+entry:
+  %sub = sub i64 0, %x
+  %and = and i64 %x, %sub
+  %mul = mul i64 %and, 81224991
+  %shr = lshr i64 %mul, 27
+  %idx = and i64 %shr, 31
+  %arrayidx = getelementptr inbounds nuw [4 x i8], ptr @ctz3.table, i64 %idx
+  %0 = load i32, ptr %arrayidx, align 4
+  ret i32 %0
+}
+
 !0 = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF_0]] = !{!"function_entry_count", i64 1000}
 ; CHECK: [[PROF_1]] = !{!"branch_weights", i32 1, i32 1048575}
