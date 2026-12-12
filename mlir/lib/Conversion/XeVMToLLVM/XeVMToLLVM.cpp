@@ -196,6 +196,50 @@ static int32_t getL1CacheControl(StoreCacheControl cc) {
   return control;
 }
 
+static int32_t getL2CacheControl(LoadCacheControl cc) {
+  int32_t control = 0;
+  switch (cc) {
+  case LoadCacheControl::USE_DEFAULT:
+    control = -1;
+    break;
+  case LoadCacheControl::L1UC_L2C_L3UC:
+  case LoadCacheControl::L1UC_L2C_L3C:
+  case LoadCacheControl::L1C_L2C_L3UC:
+  case LoadCacheControl::L1C_L2C_L3C:
+  case LoadCacheControl::L1S_L2C_L3UC:
+  case LoadCacheControl::L1S_L2C_L3C:
+    control = 1;
+    break;
+  case LoadCacheControl::INVALIDATE_READ:
+    control = 3;
+    break;
+  default:
+    break;
+  }
+  return control;
+}
+
+static int32_t getL2CacheControl(StoreCacheControl cc) {
+  int32_t control = 0;
+  switch (cc) {
+  case StoreCacheControl::USE_DEFAULT:
+    control = -1;
+    break;
+  case StoreCacheControl::L1UC_L2WB_L3UC:
+  case StoreCacheControl::L1UC_L2WB_L3WB:
+  case StoreCacheControl::L1WT_L2WB_L3UC:
+  case StoreCacheControl::L1WT_L2WB_L3WB:
+  case StoreCacheControl::L1S_L2WB_L3UC:
+  case StoreCacheControl::L1S_L2WB_L3WB:
+  case StoreCacheControl::L1WB_L2WB_L3UC:
+    control = 2;
+    break;
+  default:
+    break;
+  }
+  return control;
+}
+
 static int32_t getL3CacheControl(LoadCacheControl cc) {
   int32_t control = 0;
   switch (cc) {
@@ -292,6 +336,11 @@ int32_t getL1CacheControl(OpType op) {
 }
 
 template <typename OpType>
+int32_t getL2CacheControl(OpType op) {
+  return getL2CacheControl(*getCacheControl(op));
+}
+
+template <typename OpType>
 int32_t getL3CacheControl(OpType op) {
   return getL3CacheControl(*getCacheControl(op));
 }
@@ -312,26 +361,31 @@ getCacheControlMetadata(ConversionPatternRewriter &rewriter, OpType op) {
                           std::is_same_v<OpType, PrefetchOp>;
 
   // If the cache control is USE_DEFAULT, then we don’t emit any metadata.
-  // Assert that if one of the L1 or L3 cache control values is USE_DEFAULT
-  // (represented as -1), then both must be USE_DEFAULT; otherwise there is a
-  // bug.
-  assert(((getL1CacheControl<OpType>(op) == -1) ==
-          (getL3CacheControl<OpType>(op) == -1)) &&
-         "If one of L1 or L3 cache control is USE_DEFAULT, both must be "
+  // Assert that if one of the L1, L2 or L3 cache control values is
+  // USE_DEFAULT (represented as -1), then all of them must be USE_DEFAULT;
+  // otherwise there is a bug.
+  const int32_t l1 = getL1CacheControl<OpType>(op);
+  const int32_t l2 = getL2CacheControl<OpType>(op);
+  const int32_t l3 = getL3CacheControl<OpType>(op);
+  assert(((l1 == -1) == (l2 == -1)) && ((l1 == -1) == (l3 == -1)) &&
+         "If one of L1, L2 or L3 cache control is USE_DEFAULT, all must be "
          "USE_DEFAULT");
 
-  if (getL1CacheControl<OpType>(op) == -1 &&
-      getL3CacheControl<OpType>(op) == -1)
+  if (l1 == -1)
     return {};
+  // Emit one decoration per cache level: SPV_INTEL_cache_controls numbers
+  // cache levels from the one closest to the processing unit, so L1, L2 and L3
+  // are levels 0, 1 and 2. Emitting only levels 0 and 1 (with the L3 value at
+  // level 1) is read as L1 and L2 on targets that control all three levels,
+  // such as Xe3P. Targets that control only L1 and L3 take levels 0 and 2.
   const int32_t controlKey{isLoad ? loadCacheControlKey : storeCacheControlKey};
-  SmallVector<int32_t, decorationCacheControlArity> decorationsL1{
-      controlKey, 0, getL1CacheControl<OpType>(op)};
-  SmallVector<int32_t, decorationCacheControlArity> decorationsL3{
-      controlKey, 1, getL3CacheControl<OpType>(op)};
-  auto arrayAttrL1 = rewriter.getI32ArrayAttr(decorationsL1);
-  auto arrayAttrL3 = rewriter.getI32ArrayAttr(decorationsL3);
-
-  SmallVector<Attribute, 2> combinedAttrs = {arrayAttrL1, arrayAttrL3};
+  const int32_t controls[] = {l1, l2, l3};
+  SmallVector<Attribute, 3> combinedAttrs;
+  for (auto [level, control] : llvm::enumerate(controls)) {
+    SmallVector<int32_t, decorationCacheControlArity> decoration{
+        controlKey, static_cast<int32_t>(level), control};
+    combinedAttrs.push_back(rewriter.getI32ArrayAttr(decoration));
+  }
   return rewriter.getArrayAttr(combinedAttrs);
 }
 
@@ -369,7 +423,7 @@ buildCacheControlPayloads(ArrayRef<Attribute> attrs) {
     if (!tokenAttr || !secondAttr || !thirdAttr)
       continue;
 
-    // Produce: {SPIR-V decoration token:"L1 cache control,L3 cache control"}
+    // Produce: {SPIR-V decoration token:"cache level,cache control"}
     // The quote char (0x22) is embedded literally; LLVM IR prints it as \22.
     std::string entry =
         llvm::formatv("{{{0}:\"{1},{2}\"}", tokenAttr.getValue().getZExtValue(),
