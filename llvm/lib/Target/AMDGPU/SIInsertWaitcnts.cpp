@@ -29,12 +29,16 @@
 #include "GCNSubtarget.h"
 #include "SIMachineFunctionInfo.h"
 #include "Utils/AMDGPUBaseInfo.h"
+#include "llvm/ADT/SCCIterator.h"
 #include "llvm/Analysis/AliasAnalysis.h"
+#include "llvm/Analysis/ScopedNoAliasAA.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachinePostDominators.h"
+#include "llvm/IR/CFG.h"
 #include "llvm/IR/Dominators.h"
+#include "llvm/IR/IntrinsicInst.h"
 #include "llvm/InitializePasses.h"
 #include "llvm/Support/AMDGPUAsyncStages.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
@@ -84,6 +88,7 @@ enum : VMEMID {
   NUM_LDSDMA = TRACKINGID_RANGE_LEN,
   LDSDMA_BEGIN = REGUNITS_END,
   LDSDMA_END = LDSDMA_BEGIN + NUM_LDSDMA,
+  LDSDMA_UNKNOWN = LDSDMA_END - 1,
 };
 
 /// Convert a MCRegUnit to a VMEMID.
@@ -355,7 +360,7 @@ class SIInsertWaitcnts {
   DenseMap<MachineBasicBlock *, PreheaderFlushFlags> PreheadersToFlush;
   MachineLoopInfo &MLI;
   MachinePostDominatorTree &PDT;
-  AliasAnalysis *AA = nullptr;
+  ScopedNoAliasAAResult ScopedAA;
   MachineFunction &MF;
 
   struct BlockInfo {
@@ -368,6 +373,11 @@ class SIInsertWaitcnts {
   };
 
   MapVector<MachineBasicBlock *, BlockInfo> BlockInfos;
+
+  // Slot IDs must name the same alias scopes in every predecessor's scoreboard.
+  MapVector<AAMDNodes, VMEMID> LDSDMAScopes;
+  std::optional<SmallPtrSet<const MDNode *, 8>> LocalAliasDomains;
+  DenseMap<MDNode *, MDNode *> StableScopeLists;
 
   bool ForceEmitWaitcnt[AMDGPU::NUM_INST_CNTS] = {};
 
@@ -395,14 +405,76 @@ public:
   const bool TgSplit;
 
   SIInsertWaitcnts(MachineLoopInfo &MLI, MachinePostDominatorTree &PDT,
-                   AliasAnalysis *AA, MachineFunction &MF)
-      : MLI(MLI), PDT(PDT), AA(AA), MF(MF), ST(MF.getSubtarget<GCNSubtarget>()),
-        TII(*ST.getInstrInfo()), TRI(TII.getRegisterInfo()),
-        MRI(MF.getRegInfo()),
+                   MachineFunction &MF)
+      : MLI(MLI), PDT(PDT), ScopedAA(MF.getFunction().getContext()), MF(MF),
+        ST(MF.getSubtarget<GCNSubtarget>()), TII(*ST.getInstrInfo()),
+        TRI(TII.getRegisterInfo()), MRI(MF.getRegInfo()),
         TgSplit(ST.hasTgSplitSupport() &&
                 AMDGPU::isTgSplitEnabled(MF.getFunction())) {}
 
   const AMDGPU::HardwareLimits &getLimits() const { return Limits; }
+
+  // A score can cross a backedge. A scope declared repeatedly does
+  // not establish disjointness across different dynamic declarations.
+  MDNode *getStableScopeList(MDNode *List) {
+    if (!List)
+      return nullptr;
+    if (!LocalAliasDomains) {
+      LocalAliasDomains.emplace();
+      SmallPtrSet<const Metadata *, 8> Seen;
+      const Function &F = MF.getFunction();
+      if (!F.empty()) {
+        // Include irreducible cycles and self loops.
+        for (auto I = scc_begin(&F); !I.isAtEnd(); ++I) {
+          const bool InCycle = I.hasCycle();
+          for (const BasicBlock *BB : *I)
+            for (const auto &Decl : make_isa_range<NoAliasScopeDeclInst>(*BB))
+              for (const Metadata *Scope : Decl.getScopeList()->operands())
+                if (InCycle || !Seen.insert(Scope).second)
+                  LocalAliasDomains->insert(
+                      AliasScopeNode(cast<MDNode>(Scope)).getDomain());
+        }
+      }
+    }
+    if (LocalAliasDomains->empty())
+      return List;
+    auto [It, Inserted] = StableScopeLists.try_emplace(List, List);
+    if (Inserted) {
+      SmallVector<Metadata *, 4> Stable;
+      for (Metadata *Scope : List->operands())
+        if (!LocalAliasDomains->contains(
+                AliasScopeNode(cast<MDNode>(Scope)).getDomain()))
+          Stable.push_back(Scope);
+      if (Stable.size() != List->getNumOperands())
+        It->second =
+            Stable.empty() ? nullptr : MDNode::get(List->getContext(), Stable);
+    }
+    return It->second;
+  }
+
+  AAMDNodes getStableScopes(const MachineMemOperand &MMO) {
+    // A disjoint domain needs no explicit noalias. Drop the entire
+    // domain on both sides to avoid introducing a new subset match.
+    AAMDNodes Tags;
+    Tags.Scope = getStableScopeList(MMO.getAAInfo().Scope);
+    Tags.NoAlias = getStableScopeList(MMO.getAAInfo().NoAlias);
+    return Tags;
+  }
+
+  VMEMID getLDSDMAID(const MachineMemOperand &MMO) {
+    if (MMO.getAddrSpace() != AMDGPUAS::LOCAL_ADDRESS)
+      return LDSDMA_UNKNOWN;
+    AAMDNodes Tags = getStableScopes(MMO);
+    if (!Tags.Scope && !Tags.NoAlias)
+      return LDSDMA_UNKNOWN;
+    if (auto It = LDSDMAScopes.find(Tags); It != LDSDMAScopes.end())
+      return It->second;
+    if (LDSDMAScopes.size() >= NUM_LDSDMA - 2)
+      return LDSDMA_UNKNOWN;
+    VMEMID ID = LDSDMA_BEGIN + 1 + LDSDMAScopes.size();
+    LDSDMAScopes.insert({Tags, ID});
+    return ID;
+  }
 
   PreheaderFlushFlags getPreheaderFlushFlags(MachineLoop *ML,
                                              const WaitcntBrackets &Brackets);
@@ -453,7 +525,7 @@ public:
 // "s_waitcnt 0" before use.
 class WaitcntBrackets {
 public:
-  WaitcntBrackets(const SIInsertWaitcnts *Context) : Context(Context) {
+  WaitcntBrackets(SIInsertWaitcnts *Context) : Context(Context) {
     assert(Context->TRI.getNumRegUnits() < REGUNITS_END);
   }
 
@@ -665,10 +737,6 @@ public:
     PendingEvents |= Context->getWaitEvents(AMDGPU::STORE_CNT);
   }
 
-  ArrayRef<const MachineInstr *> getLDSDMAStores() const {
-    return LDSDMAStores;
-  }
-
   bool hasPointSampleAccel(const MachineInstr &MI) const;
   bool hasPointSamplePendingVmemTypes(const MachineInstr &MI,
                                       MCRegister RU) const;
@@ -703,7 +771,7 @@ private:
                          unsigned OtherScore);
   bool mergeAsyncMarks(AMDGPU::AsyncStages Stage,
                        ArrayRef<MergeInfo> MergeInfos,
-                       ArrayRef<CounterValueArray> OtherMarks);
+                       const WaitcntBrackets &Other);
 
   iterator_range<MCRegUnitIterator> regunits(MCRegister Reg) const {
     assert(Reg != AMDGPU::SCC && "Shouldn't be used on SCC");
@@ -755,7 +823,7 @@ private:
   void setScoreByOperand(const MachineOperand &Op,
                          AMDGPU::InstCounterType CntTy, unsigned Val);
 
-  const SIInsertWaitcnts *Context;
+  SIInsertWaitcnts *Context;
 
   unsigned ScoreLBs[AMDGPU::NUM_INST_CNTS] = {0};
   unsigned ScoreUBs[AMDGPU::NUM_INST_CNTS] = {0};
@@ -777,12 +845,6 @@ private:
   // - VMem: VGPR RegUnits and LDS DMA IDs, see the VMEMID encoding.
   // - SGPRs: SGPR RegUnits
   // - SCC: Non-allocatable and not general purpose: not a SGPR.
-  //
-  // For the VMem case, if the key is within the range of LDS DMA IDs,
-  // then the corresponding index into the `LDSDMAStores` vector below is:
-  //   Key - LDSDMA_BEGIN - 1
-  // This is because LDSDMA_BEGIN is a generic entry and does not have an
-  // associated MachineInstr.
   //
   // TODO: Could we track SCC alongside SGPRs so it's not longer a special case?
 
@@ -833,13 +895,11 @@ private:
   // The unique instruction that has an SCC write pending, if there is one.
   const MachineInstr *PendingSCCWrite = nullptr;
 
-  // Store representative LDS DMA operations. The only useful info here is
-  // alias info. One store is kept per unique AAInfo.
-  SmallVector<const MachineInstr *> LDSDMAStores;
-
   // State of all counters at each async mark encountered so far, per stage.
   std::array<SmallVector<CounterValueArray, 0>, AMDGPU::NumAsyncStages>
       AsyncMarks;
+  // Bound the discarded prefix by its newest score on each counter.
+  std::array<CounterValueArray, AMDGPU::NumAsyncStages> DiscardedMarks{};
 
   // But in the rare pathological case, a nest of loops that pushes marks
   // without waiting on any mark can cause AsyncMarks to grow very large. We cap
@@ -869,7 +929,6 @@ public:
     AU.setPreservesCFG();
     AU.addRequired<MachineLoopInfoWrapperPass>();
     AU.addRequired<MachinePostDominatorTreeWrapperPass>();
-    AU.addUsedIfAvailable<AAResultsWrapperPass>();
     AU.addPreserved<AAResultsWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
@@ -1089,44 +1148,22 @@ void WaitcntBrackets::updateByEvent(HWEvents E, MachineInstr &Inst) {
       // MUBUF and FLAT LDS DMA operations need a wait on vmcnt before LDS
       // written can be accessed. A load from LDS to VMEM does not need a wait.
       //
-      // The "Slot" is the offset from LDSDMA_BEGIN. If it's non-zero, then
-      // there is a MachineInstr in LDSDMAStores used to track this LDSDMA
-      // store. The "Slot" is the index into LDSDMAStores + 1.
-      size_t Slot = 0;
-      for (const auto *MemOp : Inst.memoperands()) {
-        if (!MemOp->isStore() ||
-            MemOp->getAddrSpace() != AMDGPUAS::LOCAL_ADDRESS)
-          continue;
-        // Comparing just AA info does not guarantee memoperands are equal
-        // in general, but this is so for LDS DMA in practice.
-        auto AAI = MemOp->getAAInfo();
-        // Alias scope information gives a way to definitely identify an
-        // original memory object and practically produced in the module LDS
-        // lowering pass. If there is no scope available we will not be able
-        // to disambiguate LDS aliasing as after the module lowering all LDS
-        // is squashed into a single big object.
-        if (!AAI || !AAI.Scope)
-          break;
-        for (size_t I = 0, E = LDSDMAStores.size(); I != E && !Slot; ++I) {
-          for (const auto *MemOp : LDSDMAStores[I]->memoperands()) {
-            if (MemOp->isStore() && AAI == MemOp->getAAInfo()) {
-              Slot = I + 1;
-              break;
-            }
-          }
-        }
-        if (Slot)
-          break;
-        // The slot may not be valid because it can be >= NUM_LDSDMA which
-        // means the scoreboard cannot track it. We still want to preserve the
-        // MI in order to check alias information, though.
-        LDSDMAStores.push_back(&Inst);
-        Slot = LDSDMAStores.size();
-        break;
-      }
+      // The generic ID covers all stores. For an access with alias
+      // information, also keep the latest score for its alias scopes.
       setVMemScore(LDSDMA_BEGIN, T, CurrScore);
-      if (Slot && Slot < NUM_LDSDMA)
-        setVMemScore(LDSDMA_BEGIN + static_cast<VMEMID>(Slot), T, CurrScore);
+      if (T == AMDGPU::LOAD_CNT) {
+        // A folded DMA can have several possible destinations. Record
+        // each one, including any without usable alias information.
+        bool FoundStore = false;
+        for (const MachineMemOperand *MMO : Inst.memoperands()) {
+          if (!MMO->isStore())
+            continue;
+          FoundStore = true;
+          setVMemScore(Context->getLDSDMAID(*MMO), T, CurrScore);
+        }
+        if (!FoundStore)
+          setVMemScore(LDSDMA_UNKNOWN, T, CurrScore);
+      }
     }
 
     AMDGPU::AsyncStages Stage = TII.getAsyncStage(Inst);
@@ -1474,7 +1511,8 @@ WaitcntBrackets::determineAsyncWait(unsigned N, AMDGPU::AsyncStages Stages) {
   // so a wait covering several stages is the union of their requirements.
   AMDGPU::Waitcnt Wait;
   for (AMDGPU::AsyncStages S : AMDGPU::asyncStages(Stages)) {
-    auto &StageMarks = AsyncMarks[AMDGPU::getAsyncStageIndex(S)];
+    unsigned SI = AMDGPU::getAsyncStageIndex(S);
+    auto &StageMarks = AsyncMarks[SI];
     LLVM_DEBUG({
       dbgs() << "Need " << N << " async marks in stage " << S << ". Found "
              << StageMarks.size() << ":\n";
@@ -1484,23 +1522,15 @@ WaitcntBrackets::determineAsyncWait(unsigned N, AMDGPU::AsyncStages Stages) {
       }
     });
 
-    unsigned StageN = N;
-    if (StageMarks.size() == MaxAsyncMarks) {
-      // Enforcing MaxAsyncMarks here is unnecessary work because the size of
-      // MaxAsyncMarks is linear when traversing straightline code. But we do
-      // need to check if truncation may have occured at a merge, and adjust N
-      // to ensure that a wait is generated.
-      LLVM_DEBUG(
-          dbgs() << "Possible truncation. Ensuring a non-trivial wait.\n");
-      StageN = std::min(StageN, (unsigned)MaxAsyncMarks - 1);
-    }
-
-    if (StageMarks.size() <= StageN) {
-      LLVM_DEBUG(dbgs() << "No additional wait for async mark.\n");
+    // If N reaches past the retained history, the summary is a
+    // conservative bound. An intervening wait may have completed it.
+    for (auto T : inst_counter_types(Context->MaxCounter))
+      determineWaitForScore(T, DiscardedMarks[SI][T], Wait);
+    DiscardedMarks[SI] = {};
+    if (StageMarks.size() <= N)
       continue;
-    }
 
-    size_t MarkIndex = StageMarks.size() - StageN - 1;
+    size_t MarkIndex = StageMarks.size() - N - 1;
     const auto &RequiredMark = StageMarks[MarkIndex];
     for (AMDGPU::InstCounterType T : AMDGPU::inst_counter_types()) {
       determineWaitForScore(T, RequiredMark[T], Wait);
@@ -1826,13 +1856,9 @@ bool WaitcntGeneratorPreGFX12::applyPreexistingWaitcnt(
                                            Wait);
       LLVM_DEBUG(dbgs() << "After: " << Wait << '\n';);
 
-      // It is possible (but unlikely) that this is the only wait instruction,
-      // in which case, we exit this loop without a WaitcntInstr to consume
-      // `Wait`. But that works because `Wait` was passed in by reference, and
-      // the callee eventually calls createNewWaitcnt on it. We test this
-      // possibility in an articial MIR test since such a situation cannot be
-      // recreated by running the memory legalizer.
-      II.eraseFromParent();
+      // The incoming DMA may be absent or older on the first visit
+      // than on a backedge. Recompute the release wait on each visit.
+      DeferredErasures.insert(&II);
     } else if (Opcode == AMDGPU::WAIT_ASYNCMARK) {
       unsigned N = static_cast<unsigned>(II.getOperand(0).getImm());
       LLVM_DEBUG(dbgs() << "Processing WAIT_ASYNCMARK: " << II << '\n';);
@@ -2556,25 +2582,25 @@ bool SIInsertWaitcnts::generateWaitcntInstBefore(
 
         // LOAD_CNT is only relevant to vgpr or LDS.
         VMEMID TID = LDSDMA_BEGIN;
-        if (Ptr && Memop->getAAInfo()) {
-          const auto &LDSDMAStores = ScoreBrackets.getLDSDMAStores();
-          for (size_t I = 0, E = LDSDMAStores.size(); I != E; ++I) {
-            if (MI.mayAlias(AA, *LDSDMAStores[I], true)) {
-              size_t Slot = I + 1;
-              if (Slot >= NUM_LDSDMA) {
-                // We didn't have enough slot to track this LDS DMA store, it
-                // has been tracked using the common RegNo (FIRST_LDS_VGPR).
-                ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, TID,
+        if (ScoreBrackets.hasPendingVMEM(TID, AMDGPU::LOAD_CNT)) {
+          AAMDNodes Tags = getStableScopes(*Memop);
+          if (Tags.Scope || Tags.NoAlias) {
+            ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT,
+                                                 LDSDMA_UNKNOWN, Wait);
+            // Only disambiguate by scope. Byte ranges can understate the
+            // wave's LDS footprint, and offsets can alias across iterations.
+            auto Access = MemoryLocation::getBeforeOrAfter(Ptr, Tags);
+            for (auto &[Scopes, ID] : LDSDMAScopes) {
+              if (!ScoreBrackets.hasPendingVMEM(ID, AMDGPU::LOAD_CNT))
+                continue;
+              auto Store = MemoryLocation::getBeforeOrAfter(nullptr, Scopes);
+              if (ScopedAA.alias(Access, Store) != AliasResult::NoAlias)
+                ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, ID,
                                                      Wait);
-                break;
-              }
-
-              ScoreBrackets.determineWaitForLDSDMA(
-                  AMDGPU::LOAD_CNT, TID + static_cast<VMEMID>(Slot), Wait);
             }
+          } else {
+            ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, TID, Wait);
           }
-        } else {
-          ScoreBrackets.determineWaitForLDSDMA(AMDGPU::LOAD_CNT, TID, Wait);
         }
         if (Memop->isStore()) {
           ScoreBrackets.determineWaitForLDSDMA(AMDGPU::EXP_CNT, TID, Wait);
@@ -2883,9 +2909,11 @@ bool WaitcntBrackets::mergeScore(const MergeInfo &M, unsigned &Score,
 
 bool WaitcntBrackets::mergeAsyncMarks(AMDGPU::AsyncStages Stage,
                                       ArrayRef<MergeInfo> MergeInfos,
-                                      ArrayRef<CounterValueArray> OtherMarks) {
+                                      const WaitcntBrackets &Other) {
   bool StrictDom = false;
-  auto &StageMarks = AsyncMarks[AMDGPU::getAsyncStageIndex(Stage)];
+  unsigned SI = AMDGPU::getAsyncStageIndex(Stage);
+  auto &StageMarks = AsyncMarks[SI];
+  const auto &OtherMarks = Other.AsyncMarks[SI];
 
   LLVM_DEBUG(dbgs() << "Merging async marks of stage " << Stage << " ...");
   // Early exit: nothing to merge when both sides are empty.
@@ -2898,6 +2926,22 @@ bool WaitcntBrackets::mergeAsyncMarks(AMDGPU::AsyncStages Stage,
   // Determine maximum length needed after merging
   auto MaxSize = (unsigned)std::max(StageMarks.size(), OtherMarks.size());
   MaxSize = std::min(MaxSize, MaxAsyncMarks);
+  // Empty or already completed marks do not need a fallback wait.
+  // Check the scores before rebasing either history.
+  auto Summarize = [&](ArrayRef<CounterValueArray> Marks,
+                       CounterValueArray Prefix) {
+    if (Marks.size() > MaxSize)
+      for (const auto &Mark : Marks.drop_back(MaxSize))
+        for (auto T : inst_counter_types(Context->MaxCounter))
+          Prefix[T] = std::max(Prefix[T], Mark[T]);
+    return Prefix;
+  };
+  StrictDom |= StageMarks.size() > MaxSize;
+  auto &Prefix = DiscardedMarks[SI];
+  Prefix = Summarize(StageMarks, Prefix);
+  auto OtherPrefix = Summarize(OtherMarks, Other.DiscardedMarks[SI]);
+  for (auto T : inst_counter_types(Context->MaxCounter))
+    StrictDom |= mergeScore(MergeInfos[T], Prefix[T], OtherPrefix[T]);
 
   // Keep only the most recent marks within our limit.
   if (StageMarks.size() > MaxSize)
@@ -3064,7 +3108,7 @@ bool WaitcntBrackets::merge(const WaitcntBrackets &Other) {
 
   for (AMDGPU::AsyncStages S : AMDGPU::asyncStages(AMDGPU::AsyncStages::ALL)) {
     unsigned SI = AMDGPU::getAsyncStageIndex(S);
-    StrictDom |= mergeAsyncMarks(S, MergeInfos, Other.AsyncMarks[SI]);
+    StrictDom |= mergeAsyncMarks(S, MergeInfos, Other);
     for (auto T : inst_counter_types(Context->MaxCounter))
       StrictDom |=
           mergeScore(MergeInfos[T], AsyncScore[SI][T], Other.AsyncScore[SI][T]);
@@ -3576,11 +3620,7 @@ bool SIInsertWaitcntsLegacy::runOnMachineFunction(MachineFunction &MF) {
   auto &MLI = getAnalysis<MachineLoopInfoWrapperPass>().getLI();
   auto &PDT =
       getAnalysis<MachinePostDominatorTreeWrapperPass>().getPostDomTree();
-  AliasAnalysis *AA = nullptr;
-  if (auto *AAR = getAnalysisIfAvailable<AAResultsWrapperPass>())
-    AA = &AAR->getAAResults();
-
-  return SIInsertWaitcnts(MLI, PDT, AA, MF).run();
+  return SIInsertWaitcnts(MLI, PDT, MF).run();
 }
 
 PreservedAnalyses
@@ -3588,11 +3628,8 @@ SIInsertWaitcntsPass::run(MachineFunction &MF,
                           MachineFunctionAnalysisManager &MFAM) {
   auto &MLI = MFAM.getResult<MachineLoopAnalysis>(MF);
   auto &PDT = MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF);
-  auto *AA = MFAM.getResult<FunctionAnalysisManagerMachineFunctionProxy>(MF)
-                 .getManager()
-                 .getCachedResult<AAManager>(MF.getFunction());
 
-  if (!SIInsertWaitcnts(MLI, PDT, AA, MF).run())
+  if (!SIInsertWaitcnts(MLI, PDT, MF).run())
     return PreservedAnalyses::all();
 
   return getMachineFunctionPassPreservedAnalyses()
