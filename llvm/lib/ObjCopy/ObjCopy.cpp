@@ -66,6 +66,10 @@ Error objcopy::executeObjcopyOnBinary(const MultiFormatConfig &Config,
     return coff::executeObjcopyOnBinary(Config.getCommonConfig(), *COFFConfig,
                                         *COFFBinary, Out);
   }
+  if (In.isCOFFImportFile()) {
+    Out << In.getData();
+    return Error::success();
+  }
   if (auto *MachOBinary = dyn_cast<object::MachOObjectFile>(&In)) {
     Expected<const MachOConfig &> MachOConfig = Config.getMachOConfig();
     if (!MachOConfig)
