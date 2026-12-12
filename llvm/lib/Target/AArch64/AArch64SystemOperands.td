@@ -2369,6 +2369,9 @@ foreach n = 0-3 in {
 
 def : ROSysReg<"TLBIDIDR_EL1",      0b11,  0b000, 0b1010, 0b0100, 0b110>;
 
+// Configurable Contiguous region sizes (FEAT_CCONT)
+def : ROSysReg<"CCONTIDR_EL1",      0b11,  0b001, 0b0000, 0b0000, 0b011>;
+
 // v9.7-A GICv5 (FEAT_GCIE)
 // CPU Interface Registers
 //                                        Op0   Op1    CRn     CRm     Op2
