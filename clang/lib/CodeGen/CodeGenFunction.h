@@ -1632,6 +1632,26 @@ private:
   llvm::DenseMap<const ParmVarDecl *, EHScopeStack::stable_iterator>
       CalleeDestructedParamCleanups;
 
+  /// Safe C++: the local variables and parameters of the current function
+  /// that are operands of `rel` or `drp`, computed on first use.
+  std::optional<llvm::SmallPtrSet<const VarDecl *, 4>> SafeCxxEndedVars;
+
+  /// Safe C++: the drop flags of those variables that have a destructor
+  /// cleanup. A flag is true while its variable owns its value; `rel` and
+  /// `drp` clear it, and the cleanup tests it.
+  llvm::DenseMap<const VarDecl *, RawAddress> SafeCxxDropFlags;
+
+public:
+  /// Safe C++: give the destructor cleanup just pushed for \p D a drop flag
+  /// if `rel` or `drp` can end \p D's ownership early.
+  void pushSafeCxxDropFlag(const VarDecl *D);
+
+  /// Safe C++: the drop flag of the variable that \p Operand (of `rel` or
+  /// `drp`) names, or an invalid address.
+  RawAddress getSafeCxxDropFlag(const Expr *Operand);
+
+private:
+
   /// SizeArguments - If a ParmVarDecl had the pass_object_size attribute, this
   /// will contain a mapping from said ParmVarDecl to its implicit "object_size"
   /// parameter.

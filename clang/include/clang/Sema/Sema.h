@@ -9427,12 +9427,10 @@ public:
 
   /// Safe C++: how objects of type \p T are relocated.
   enum class SafeCxxRelocation {
-    /// The bytes are copied and the source is forgotten.
+    /// The bytes are copied and the source is forgotten. As in Circle 226,
+    /// this is how every type without a declared relocation constructor is
+    /// relocated, even one that can't be copied or moved.
     Trivial,
-    /// Each base and member is relocated.
-    MemberWise,
-    /// Move-constructed into the new object; the source is destroyed.
-    MoveAndDestroy,
     /// The user-defined relocation constructor runs.
     UserDefined,
     /// The type is pinned: its relocation constructor is deleted, or a
@@ -9444,12 +9442,6 @@ public:
   /// type is pinned.
   SafeCxxRelocation getSafeCxxRelocation(QualType T,
                                          const Decl **Pinned = nullptr);
-
-  /// Check that the relocation of an object of type \p T at \p Loc can use
-  /// the move constructors it needs: the type's own when it is moved and
-  /// destroyed, and its subobjects' when it is relocated member-wise.
-  /// Returns true on error.
-  bool CheckSafeCxxRelocationMoves(QualType T, SourceLocation Loc);
 
   /// Safe C++: build `cpy x`, a copy of \p E as a new prvalue, marked as
   /// requested (ParenExpr::isSafeCxxCpy).

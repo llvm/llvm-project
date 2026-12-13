@@ -5771,6 +5771,24 @@ recurse:
   case Expr::UnaryOperatorClass: {
     NotPrimaryExpr();
     const UnaryOperator *UO = cast<UnaryOperator>(E);
+    // Safe C++ operators: vendor extended expressions,
+    // u <source-name> <template-arg> E.
+    StringRef SafeCxxName;
+    switch (UO->getOpcode()) {
+    case UO_Borrow: SafeCxxName = "borrow"; break;
+    case UO_BorrowConst: SafeCxxName = "borrow_const"; break;
+    case UO_Rel: SafeCxxName = "rel"; break;
+    case UO_Drp: SafeCxxName = "drp"; break;
+    case UO_Length: SafeCxxName = "length"; break;
+    case UO_AsPointer: SafeCxxName = "as_pointer"; break;
+    default: break;
+    }
+    if (!SafeCxxName.empty()) {
+      Out << 'u' << SafeCxxName.size() << SafeCxxName << 'X';
+      mangleExpression(UO->getSubExpr());
+      Out << "EE";
+      break;
+    }
     mangleOperatorName(UnaryOperator::getOverloadedOperator(UO->getOpcode()),
                        /*Arity=*/1);
     mangleExpression(UO->getSubExpr());

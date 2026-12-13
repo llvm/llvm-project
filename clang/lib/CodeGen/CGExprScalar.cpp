@@ -751,12 +751,24 @@ public:
   Value *VisitUnaryRel(const UnaryOperator *E) {
     return EmitLoadOfLValue(E->getSubExpr());
   }
-  // Dropping a place destroys it now, and its destructor must then be
-  // skipped at the end of its scope; that needs drop flags. A trivially
-  // destructible place needs no code.
+  // Dropping a place destroys it now; its drop flag then skips its
+  // destructor at the end of its scope. A trivially destructible place
+  // needs no code.
   Value *VisitUnaryDrp(const UnaryOperator *E) {
-    if (E->getSubExpr()->getType().isDestructedType())
+    QualType T = E->getSubExpr()->getType();
+    QualType::DestructionKind Kind = T.isDestructedType();
+    if (!Kind)
+      return nullptr;
+    // A subobject, or a parameter its caller destroys, has no drop flag.
+    RawAddress Flag = CGF.getSafeCxxDropFlag(E->getSubExpr());
+    if (!Flag.isValid()) {
       CGF.CGM.ErrorUnsupported(E, "drop of a type with a non-trivial destructor");
+      return nullptr;
+    }
+    LValue LV = CGF.EmitLValue(E->getSubExpr());
+    CGF.Builder.CreateStore(Builder.getFalse(), Flag);
+    CGF.emitDestroy(LV.getAddress(), T, CGF.getDestroyer(Kind),
+                    /*useEHCleanupForArray=*/false);
     return nullptr;
   }
   Value *VisitUnaryDeref(const UnaryOperator *E) {

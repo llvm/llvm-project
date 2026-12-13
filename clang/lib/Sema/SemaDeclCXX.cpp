@@ -7567,6 +7567,15 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
   else if (Record->hasNonTrivialDestructor())
     Record->setParamDestroyedInCallee(CanPass);
 
+  // Safe C++: as in Circle 226, a parameter of a class defined with safety on
+  // is destroyed by the callee, which owns it: the callee can relocate it
+  // (`rel`) or destroy it early (`drp`), and its drop flag decides whether
+  // it is destroyed at the end. The decision belongs to the class, so every
+  // caller and callee agrees whatever its own file's features.
+  if (Record->hasNonTrivialDestructor() &&
+      isSafeCxxSafetyOn(Record->getLocation()))
+    Record->setParamDestroyedInCallee(true);
+
   if (getLangOpts().ForceEmitVTables) {
     // If we want to emit all the vtables, we need to mark it as used.  This
     // is especially required for cases like vtable assumption loads.

@@ -4335,9 +4335,6 @@ def err_safecxx_std2_interface_missing : Error<
 def err_safecxx_for_range_no_unwrap : Error<
   "range-based for over %0: the iterator's 'next' returns %1, which is not a "
   "choice type with a [[safety::unwrap]] alternative that has a payload">;
-def note_safecxx_rel_move : Note<
-  "relocating %select{|member %2 of type |base class }1%0 move-constructs it "
-  "and destroys the original">;
 def err_safecxx_special_noexcept : Error<
   "%select{a relocation constructor|a trivial destructor}0 cannot be "
   "potentially throwing">;

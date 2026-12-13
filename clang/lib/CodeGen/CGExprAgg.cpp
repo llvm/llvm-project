@@ -129,16 +129,11 @@ public:
     CGF.EmitCoyieldExpr(*E, Dest, IsResultUnused);
   }
   void VisitUnaryCoawait(UnaryOperator *E) { Visit(E->getSubExpr()); }
-  // Relocating an object of a trivially copyable type copies its bytes.
-  // Other types need the relocation strategy and drop flags.
-  void VisitUnaryRel(UnaryOperator *E) {
-    if (!E->getType().isTriviallyCopyableType(CGF.getContext())) {
-      CGF.CGM.ErrorUnsupported(
-          E, "relocation of a type that isn't trivially copyable");
-      return;
-    }
-    EmitAggLoadOfLValue(E->getSubExpr());
-  }
+  // Relocating an object copies its bytes, as in Circle 226: no constructor
+  // runs, even for a class that can't be copied or moved. The source's
+  // destructor must then not run; a variable with a destructor has a drop
+  // flag for that (CodeGenFunction::pushSafeCxxDropFlag).
+  void VisitUnaryRel(UnaryOperator *E);
   void VisitUnaryExtension(UnaryOperator *E) { Visit(E->getSubExpr()); }
   void VisitSubstNonTypeTemplateParmExpr(SubstNonTypeTemplateParmExpr *E) {
     return Visit(E->getReplacement());
@@ -261,6 +256,74 @@ public:
 /// EmitAggLoadOfLValue - Given an expression with aggregate type that
 /// represents a value lvalue, this method emits the address of the lvalue,
 /// then loads the result into DestPtr.
+/// Whether relocating a \p T runs a user-defined relocation constructor, its
+/// own or a subobject's (Sema::getSafeCxxRelocation).
+static bool hasUserSafeCxxRelocation(ASTContext &Ctx, QualType T) {
+  const auto *RD = Ctx.getBaseElementType(T)->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition())
+    return false;
+  RD = RD->getDefinition();
+  DeclarationName Name = Ctx.DeclarationNames.getCXXOperatorName(OO_Rel);
+  for (const NamedDecl *ND : RD->lookup(Name)) {
+    const auto *FD = dyn_cast<FunctionDecl>(ND);
+    if (!FD || FD->isInvalidDecl() || FD->isDeleted())
+      continue;
+    const auto *SD = FD->getAttr<SafeCxxSpecialDefinitionAttr>();
+    if (!SD)
+      return true;
+    if (SD->getKind() == SafeCxxSpecialDefinitionAttr::Trivial)
+      return false;
+    break;
+  }
+  for (const CXXBaseSpecifier &BS : RD->bases())
+    if (hasUserSafeCxxRelocation(Ctx, BS.getType()))
+      return true;
+  for (const FieldDecl *F : RD->fields())
+    if (!F->isSafeCxxStorageless() &&
+        hasUserSafeCxxRelocation(Ctx, F->getType()))
+      return true;
+  return false;
+}
+
+void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
+  QualType T = E->getType();
+  if (hasUserSafeCxxRelocation(CGF.getContext(), T)) {
+    CGF.CGM.ErrorUnsupported(E, "relocation by a relocation constructor");
+    return;
+  }
+  if (T.isTriviallyCopyableType(CGF.getContext())) {
+    EmitAggLoadOfLValue(E->getSubExpr());
+    return;
+  }
+
+  RawAddress Flag = RawAddress::invalid();
+  if (T.isDestructedType()) {
+    // A subobject, or a parameter its caller destroys, has no drop flag.
+    Flag = CGF.getSafeCxxDropFlag(E->getSubExpr());
+    if (!Flag.isValid()) {
+      CGF.CGM.ErrorUnsupported(
+          E, "relocation of a type that isn't trivially copyable");
+      return;
+    }
+  }
+
+  LValue Src = CGF.EmitLValue(E->getSubExpr());
+  if (Dest.isIgnored()) {
+    // The relocated value would be destroyed unused: destroy it in place.
+    if (QualType::DestructionKind Kind = T.isDestructedType())
+      CGF.emitDestroy(Src.getAddress(), T, CGF.getDestroyer(Kind),
+                      /*useEHCleanupForArray=*/false);
+  } else {
+    ASTContext &Ctx = CGF.getContext();
+    CharUnits Size = Dest.mayOverlap() ? Ctx.getTypeInfoDataSizeInChars(T).Width
+                                       : Ctx.getTypeSizeInChars(T);
+    CGF.Builder.CreateMemCpy(Dest.getAddress(), Src.getAddress(),
+                             CGF.CGM.getSize(Size), Dest.isVolatile());
+  }
+  if (Flag.isValid())
+    CGF.Builder.CreateStore(CGF.Builder.getFalse(), Flag);
+}
+
 void AggExprEmitter::EmitAggLoadOfLValue(const Expr *E) {
   LValue LV = CGF.EmitCheckedLValue(E, CodeGenFunction::TCK_Load);
 

@@ -1189,8 +1189,6 @@ ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
       Diag(Pinned->getLocation(), diag::note_safecxx_pinned) << 0;
     return ExprError();
   }
-  if (CheckSafeCxxRelocationMoves(T, OpLoc))
-    return ExprError();
   Expr *Res = UnaryOperator::Create(Context, E, Opc, T.getUnqualifiedType(),
                                     VK_PRValue, OK_Ordinary, OpLoc,
                                     /*CanOverflow=*/false,
@@ -3058,62 +3056,10 @@ Sema::SafeCxxRelocation Sema::getSafeCxxRelocation(QualType T,
       return SafeCxxRelocation::Deleted;
     }
 
-  // Types with safe destructors are trivially relocated; aggregates are
-  // relocated member-wise; other types are moved and destroyed.
-  if (T.isTriviallyCopyableType(Context))
-    return SafeCxxRelocation::Trivial;
-  if (const CXXDestructorDecl *DD = RD->getDestructor();
-      DD && isSafeFunctionType(DD->getType()->getAs<FunctionProtoType>()))
-    return SafeCxxRelocation::Trivial;
-  if (RD->isAggregate())
-    return SafeCxxRelocation::MemberWise;
-  return SafeCxxRelocation::MoveAndDestroy;
-}
-
-/// Check the move constructions that relocating a \p T needs. \p Field or
-/// \p IsBase names the subobject being relocated, for the note.
-static bool checkRelocationMoves(Sema &S, QualType T, SourceLocation Loc,
-                                 const FieldDecl *Field, bool IsBase) {
-  T = S.Context.getBaseElementType(T).getUnqualifiedType();
-  switch (S.getSafeCxxRelocation(T)) {
-  case Sema::SafeCxxRelocation::Trivial:
-  case Sema::SafeCxxRelocation::UserDefined:
-  case Sema::SafeCxxRelocation::Deleted:
-    return false;
-  case Sema::SafeCxxRelocation::MemberWise: {
-    const CXXRecordDecl *RD = T->getAsCXXRecordDecl()->getDefinition();
-    for (const CXXBaseSpecifier &BS : RD->bases())
-      if (checkRelocationMoves(S, BS.getType(), Loc, nullptr, true))
-        return true;
-    for (const FieldDecl *F : RD->fields())
-      if (!F->isSafeCxxPhantomData() &&
-          checkRelocationMoves(S, F->getType(), Loc, F, false))
-        return true;
-    return false;
-  }
-  case Sema::SafeCxxRelocation::MoveAndDestroy: {
-    // Move-construct a temporary from the relocated object, as an xvalue.
-    OpaqueValueExpr Source(Loc, T, VK_XValue);
-    // Access is checked now rather than at the end of an enclosing
-    // declaration, so the note follows the error.
-    unsigned NumErrors = S.getDiagnostics().getNumErrors();
-    auto Undelayed = S.DelayedDiagnostics.pushUndelayed();
-    ExprResult R = S.PerformCopyInitialization(
-        InitializedEntity::InitializeTemporary(T), Loc, &Source);
-    S.DelayedDiagnostics.popUndelayed(Undelayed);
-    if (!R.isInvalid() && S.getDiagnostics().getNumErrors() == NumErrors)
-      return false;
-    S.Diag(Loc, diag::note_safecxx_rel_move)
-        << T << (Field ? 1 : IsBase ? 2 : 0)
-        << (Field ? Field->getDeclName() : DeclarationName());
-    return true;
-  }
-  }
-  llvm_unreachable("unknown relocation strategy");
-}
-
-bool Sema::CheckSafeCxxRelocationMoves(QualType T, SourceLocation Loc) {
-  return checkRelocationMoves(*this, T, Loc, nullptr, false);
+  // As in Circle 226, everything else is relocated by copying its bytes,
+  // whatever its copy and move constructors: no constructor runs, and the
+  // source is not destroyed.
+  return SafeCxxRelocation::Trivial;
 }
 
 ExprResult Sema::BuildSafeCxxCopy(SourceLocation OpLoc, Expr *E) {

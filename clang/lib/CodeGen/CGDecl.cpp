@@ -2287,6 +2287,109 @@ void CodeGenFunction::emitAutoVarTypeCleanup(
                                      useEHCleanup);
 }
 
+/// If \p E is the payload of a choice, `c.<storage>.<alternative>`, the
+/// choice \p c; otherwise null.
+static const Expr *getSafeCxxPayloadChoice(const Expr *E) {
+  const auto *Payload = dyn_cast<MemberExpr>(E->IgnoreParens());
+  if (!Payload || Payload->isArrow())
+    return nullptr;
+  const auto *Union = dyn_cast<RecordDecl>(Payload->getMemberDecl()->getDeclContext());
+  if (!Union || !Union->isUnion() || !Union->isImplicit())
+    return nullptr;
+  const auto *Storage = dyn_cast<MemberExpr>(Payload->getBase()->IgnoreParens());
+  if (!Storage || Storage->isArrow())
+    return nullptr;
+  const auto *Choice = dyn_cast<CXXRecordDecl>(Storage->getMemberDecl()->getDeclContext());
+  if (!Choice || !Choice->isChoice())
+    return nullptr;
+  return Storage->getBase();
+}
+
+/// The variable whose ownership the operand of a Safe C++ `rel` or `drp`
+/// ends, if it ends all of it: the operand names the variable, or a match
+/// binding to the active payload of a choice the variable holds (a choice has
+/// nothing else to destroy), possibly through nested choices.
+static const VarDecl *getSafeCxxEndedVar(const Expr *Operand) {
+  const Expr *E = Operand->IgnoreParens();
+  while (true) {
+    while (const Expr *Choice = getSafeCxxPayloadChoice(E))
+      E = Choice->IgnoreParens();
+    const auto *DRE = dyn_cast<DeclRefExpr>(E);
+    if (!DRE)
+      return nullptr;
+    if (const auto *BD = dyn_cast<BindingDecl>(DRE->getDecl())) {
+      // A binding of a match names a subobject of the operand; only a
+      // whole payload is ended entirely.
+      const Expr *B = BD->getBinding();
+      if (!B || !getSafeCxxPayloadChoice(B))
+        return nullptr;
+      E = B->IgnoreParens();
+      continue;
+    }
+    const auto *VD = dyn_cast<VarDecl>(DRE->getDecl());
+    if (!VD)
+      return nullptr;
+    // A match refers to its operand through its own variable.
+    if (isa<DecompositionDecl>(VD) && VD->getType()->isReferenceType() &&
+        VD->getInit()) {
+      E = VD->getInit()->IgnoreParenImpCasts();
+      continue;
+    }
+    return VD;
+  }
+}
+
+/// Add to \p Vars the variables named by the operands of `rel` and `drp` in
+/// \p Root, including in its implicit statements.
+static void collectSafeCxxEndedVars(const Stmt *Root,
+                                    llvm::SmallPtrSetImpl<const VarDecl *> &Vars) {
+  SmallVector<const Stmt *, 32> Work;
+  Work.push_back(Root);
+  while (!Work.empty()) {
+    const Stmt *S = Work.pop_back_val();
+    if (!S)
+      continue;
+    if (const auto *UO = dyn_cast<UnaryOperator>(S);
+        UO && (UO->getOpcode() == UO_Rel || UO->getOpcode() == UO_Drp))
+      if (const VarDecl *VD = getSafeCxxEndedVar(UO->getSubExpr()))
+        Vars.insert(VD);
+    for (const Stmt *Child : S->children())
+      Work.push_back(Child);
+  }
+}
+
+void CodeGenFunction::pushSafeCxxDropFlag(const VarDecl *D) {
+  if (!SafeCxxEndedVars) {
+    SafeCxxEndedVars.emplace();
+    if (const Decl *Code = CurCodeDecl) {
+      collectSafeCxxEndedVars(Code->getBody(), *SafeCxxEndedVars);
+      if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(Code))
+        for (const CXXCtorInitializer *Init : Ctor->inits())
+          collectSafeCxxEndedVars(Init->getInit(), *SafeCxxEndedVars);
+    }
+  }
+  if (!SafeCxxEndedVars->count(D))
+    return;
+
+  // The flag is set each time the variable is initialized, and the
+  // destructor cleanup just pushed runs only while it is set.
+  RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
+                                     D->getName() + ".owned");
+  Builder.CreateStore(Builder.getTrue(), Flag);
+  EHCleanupScope &Scope = cast<EHCleanupScope>(*EHStack.begin());
+  Scope.setActiveFlag(Flag);
+  Scope.setTestFlagInNormalCleanup();
+  Scope.setTestFlagInEHCleanup();
+  SafeCxxDropFlags.insert_or_assign(D, Flag);
+}
+
+RawAddress CodeGenFunction::getSafeCxxDropFlag(const Expr *Operand) {
+  if (const VarDecl *VD = getSafeCxxEndedVar(Operand))
+    if (auto It = SafeCxxDropFlags.find(VD); It != SafeCxxDropFlags.end())
+      return It->second;
+  return RawAddress::invalid();
+}
+
 void CodeGenFunction::EmitAutoVarCleanups(const AutoVarEmission &emission) {
   assert(emission.Variable && "emission was not valid!");
 
@@ -2306,6 +2409,9 @@ void CodeGenFunction::EmitAutoVarCleanups(const AutoVarEmission &emission) {
       getContext().getDiagnostics().Report(D.getLocation(),
                                            diag::err_seh_object_unwinding);
     emitAutoVarTypeCleanup(emission, dtorKind);
+    if (dtorKind == QualType::DK_cxx_destructor && !emission.NRVOFlag &&
+        !emission.IsEscapingByRef)
+      pushSafeCxxDropFlag(&D);
   }
 
   // In GC mode, honor objc_precise_lifetime.
@@ -2824,6 +2930,8 @@ void CodeGenFunction::EmitParmDecl(const VarDecl &D, ParamValue Arg,
         pushDestroy(DtorKind, DeclPtr, Ty);
         CalleeDestructedParamCleanups[cast<ParmVarDecl>(&D)] =
             EHStack.stable_begin();
+        if (DtorKind == QualType::DK_cxx_destructor)
+          pushSafeCxxDropFlag(&D);
       }
     }
   } else {
