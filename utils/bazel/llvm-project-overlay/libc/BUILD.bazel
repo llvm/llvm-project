@@ -519,6 +519,7 @@ alias(
         "atanf",
         "atanf16",
         "atan",
+        "atan2bf16",
         "atan2f",
         "atan2f128",
         "atan2f16",
