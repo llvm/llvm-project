@@ -161,7 +161,7 @@ void llvm::adjustKnownFPClassForSelectArm(KnownFPClass &Known, Value *Cond,
   computeKnownFPClassFromCond(Arm, Cond,
                               /*CondIsTrue=*/!Invert, SQ.CtxI, KnownSrc,
                               Depth + 1);
-  KnownSrc = KnownSrc.unionWith(Known);
+  KnownSrc &= Known;
   if (KnownSrc.isUnknown())
     return;
 
@@ -521,9 +521,8 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       return Res;
     };
     // Only known if known in both the LHS and RHS.
-    Known =
-        ComputeForArm(Op->getOperand(1), /*Invert=*/false)
-            .intersectWith(ComputeForArm(Op->getOperand(2), /*Invert=*/true));
+    Known = ComputeForArm(Op->getOperand(1), /*Invert=*/false) |
+            ComputeForArm(Op->getOperand(2), /*Invert=*/true);
     break;
   }
   case Instruction::Load: {
