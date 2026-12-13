@@ -291,8 +291,7 @@ feature_test_macros = [
             "name": "__cpp_lib_bitops",
             "values": {
                 "c++20": 201907,
-                "c++29": 202606,  # P3793R2 Better shifting
-                # "c++29": 202607,  # P3104R6 Bit permutations
+                "c++29": 202607,  # P3104R6 Bit permutations
             },
             "headers": ["bit"],
         },
