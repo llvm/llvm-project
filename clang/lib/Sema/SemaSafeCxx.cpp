@@ -195,6 +195,13 @@ static bool isUnsafeQualifiedOperand(const Expr *E) {
     else if (const auto *CE = dyn_cast<CXXConstructExpr>(E);
              CE && !isa<CXXTemporaryObjectExpr>(CE) && CE->getNumArgs() == 1)
       E = CE->getArg(0);
+    // Offsetting an unsafe-qualified pointer gives an unsafe pointer, as in
+    // Circle: '__rel_write(p + n, x)' is exempt when 'p' is.
+    else if (const auto *BO = dyn_cast<BinaryOperator>(E);
+             BO && (BO->getOpcode() == BO_Add || BO->getOpcode() == BO_Sub) &&
+             BO->getType()->isPointerType())
+      E = BO->getLHS()->getType()->isPointerType() ? BO->getLHS()
+                                                   : BO->getRHS();
     else
       return false;
   }
@@ -417,8 +424,15 @@ public:
   }
 
   void VisitCXXNewExpr(const CXXNewExpr *E) {
-    if (!isSafeToCall(Ctx,E->getOperatorNew()))
-      found(E, UnsafeOpKind::Allocate, E->getOperatorNew());
+    // Allocating storage is safe: the replaceable global allocation
+    // functions only obtain memory. Other allocation functions, such as the
+    // placement form that constructs at an arbitrary address, are checked
+    // like any call. (Circle 226 accepts every allocation function.)
+    const FunctionDecl *OperatorNew = E->getOperatorNew();
+    if (OperatorNew && !OperatorNew->isReplaceableGlobalAllocationFunction() &&
+        !isSafeToCall(Ctx, OperatorNew) &&
+        !llvm::any_of(E->placement_arguments(), isUnsafeQualifiedOperand))
+      found(E, UnsafeOpKind::Allocate, OperatorNew);
     Inherited::VisitStmt(E);
   }
 
@@ -704,7 +718,13 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
           Sub && !isSafeToCall(Ctx, Sub))
         Finder.found(Body, Dtor->getLocation(), UnsafeOpKind::Destroy, Sub);
     };
-    if (!RD->isUnion()) {
+    if (RD->isChoice()) {
+      // A choice destroys its active payload, never its storage union.
+      for (const Decl *D : RD->decls())
+        if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D))
+          if (const FieldDecl *Payload = Alt->getStorageField())
+            CheckSubobject(Payload->getType());
+    } else if (!RD->isUnion()) {
       for (const FieldDecl *Field : RD->fields())
         CheckSubobject(Field->getType());
     }
