@@ -15,6 +15,7 @@
 #include "clang/AST/ASTMutationListener.h"
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/DependentDiagnostic.h"
+#include "clang/AST/DynamicRecursiveASTVisitor.h"
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/PrettyDeclStackTrace.h"
@@ -6721,6 +6722,39 @@ void Sema::InstantiateVariableInitializer(
     CUDA().checkAllowedInitializer(Var);
 }
 
+namespace {
+/// Finds types that cannot be written at namespace scope: unnamed types and
+/// types declared in a function, including when they are template arguments.
+struct UnnameableTypeFinder : ConstDynamicRecursiveASTVisitor {
+  bool HasUnnameableType = false;
+
+  bool VisitTagType(const TagType *T) override {
+    const TagDecl *D = T->getDecl();
+    HasUnnameableType |=
+        D->getParentFunctionOrMethod() || !D->hasNameForLinkage();
+    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(D))
+      for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
+        TraverseTemplateArgument(Arg);
+    return !HasUnnameableType;
+  }
+};
+} // namespace
+
+/// Whether an explicit instantiation declaration of \p Var can be written at
+/// namespace scope, where it has to go.
+static bool canSpellExplicitInstantiation(const VarDecl *Var) {
+  UnnameableTypeFinder Finder;
+  Finder.TraverseType(Var->getType().getCanonicalType());
+  if (const auto *Spec = dyn_cast<VarTemplateSpecializationDecl>(Var))
+    for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
+      Finder.TraverseTemplateArgument(Arg);
+  for (const DeclContext *DC = Var->getDeclContext(); DC; DC = DC->getParent())
+    if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(DC))
+      for (const TemplateArgument &Arg : Spec->getTemplateArgs().asArray())
+        Finder.TraverseTemplateArgument(Arg);
+  return !Finder.HasUnnameableType;
+}
+
 void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
                                          VarDecl *Var, bool Recursive,
                                       bool DefinitionRequired, bool AtEndOfTU) {
@@ -6816,10 +6850,12 @@ void Sema::InstantiateVariableDefinition(SourceLocation PointOfInstantiation,
         Diag(PatternDecl->getLocation(), diag::note_forward_template_decl);
         if (getLangOpts().CPlusPlus11) {
           // Spell out the declaration only when another translation unit can
-          // name this specialization and so provide the definition.
+          // name this specialization and so provide the definition, and when
+          // the declaration can be written down.
           std::string ExternDecl;
           Linkage L = Var->getLinkageInternal();
-          if (L == Linkage::External || L == Linkage::Module) {
+          if ((L == Linkage::External || L == Linkage::Module) &&
+              canSpellExplicitInstantiation(Var)) {
             // The declaration goes at namespace scope, so qualify the type too.
             PrintingPolicy Policy = getPrintingPolicy();
             Policy.FullyQualifiedName = true;
