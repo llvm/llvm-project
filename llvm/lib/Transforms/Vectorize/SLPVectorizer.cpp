@@ -2539,7 +2539,7 @@ private:
 
   /// The nodes, a register part of the gather node is shuffled from. Empty, if
   /// the part is built from the scalars.
-  using GatherChoice = SmallVector<const TreeEntry *, 2>;
+  using GatherChoice = SmallVector<const TreeEntry *>;
   /// The nodes to shuffle the register part from and the local estimate of
   /// the cost of the part.
   using GatherCandidate = std::pair<InstructionCost, GatherChoice>;
@@ -22453,15 +22453,14 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
   SmallPtrSet<const Value *, 16> VisitedValue;
   // All the nodes with the same scalars are the candidates for the perfect
   // match. The reused node is the best one, no need to look for others.
-  SmallVector<const TreeEntry *, 4> SameNodes;
+  SmallSetVector<const TreeEntry *, 4> SameNodes;
   const TreeEntry *ReusedNode = nullptr;
   auto AddSameNode = [&](const TreeEntry *TEPtr) {
     if ((TEPtr->getVectorFactor() != VL.size() &&
          TEPtr->Scalars.size() != VL.size()) ||
         (!TEPtr->isSame(VL) && !TEPtr->isSame(TE->Scalars)))
       return false;
-    if (!is_contained(SameNodes, TEPtr))
-      SameNodes.push_back(TEPtr);
+    SameNodes.insert(TEPtr);
     if (!ReusedNode && equal(TE->Scalars, TEPtr->Scalars) &&
         equal(TE->ReorderIndices, TEPtr->ReorderIndices) &&
         equal(TE->ReuseShuffleIndices, TEPtr->ReuseShuffleIndices))
@@ -22812,9 +22811,10 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
   // The forced nodes are used, if they are still the candidates.
   bool IsForced = false;
   if (!Forced.empty()) {
-    auto IsCandidate = [&](const TreeEntry *E) {
-      return is_contained(SameNodes, E) ||
-             any_of(ValNodePairs, [&](const auto &P) { return P.second == E; });
+    auto IsCandidate = [&](const TreeEntry *E, const Value *V = nullptr) {
+      return SameNodes.contains(E) || any_of(ValNodePairs, [&](const auto &P) {
+               return P.second == E && (!V || P.first == V);
+             });
     };
     if ((!ReusedNode || Forced.front() == ReusedNode) &&
         all_of(Forced, IsCandidate)) {
@@ -22827,8 +22827,7 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
         if (isConstant(V) || UsedValuesEntry.contains(V))
           continue;
         for (auto [Idx, E] : enumerate(Forced)) {
-          if (is_contained(SameNodes, E) ||
-              is_contained(ValNodePairs, std::make_pair(V, E))) {
+          if (IsCandidate(E, V)) {
             UsedValuesEntry.try_emplace(V, Idx);
             break;
           }
