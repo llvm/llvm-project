@@ -6812,11 +6812,11 @@ defm VMOVN    : N2VN_HSD<0b11,0b11,0b10,0b00100,0,0, IIC_VMOVN,
                          "vmovn", "i", trunc>;
 //   VQMOVN   : Vector Saturating Narrowing Move
 defm VQMOVNs  : N2VNInt_HSD<0b11,0b11,0b10,0b00101,0,0, IIC_VQUNAiD,
-                            "vqmovn", "s", int_arm_neon_vqmovns>;
+                            "vqmovn", "s", truncssat_s>;
 defm VQMOVNu  : N2VNInt_HSD<0b11,0b11,0b10,0b00101,1,0, IIC_VQUNAiD,
-                            "vqmovn", "u", int_arm_neon_vqmovnu>;
+                            "vqmovn", "u", truncusat_u>;
 defm VQMOVNsu : N2VNInt_HSD<0b11,0b11,0b10,0b00100,1,0, IIC_VQUNAiD,
-                            "vqmovun", "s", int_arm_neon_vqmovnsu>;
+                            "vqmovun", "s", truncssat_u>;
 //   VMOVL    : Vector Lengthening Move
 defm VMOVLs   : N2VL_QHS<0b01,0b10100,0,1, "vmovl", "s", sext>;
 defm VMOVLu   : N2VL_QHS<0b11,0b10100,0,1, "vmovl", "u", zext>;

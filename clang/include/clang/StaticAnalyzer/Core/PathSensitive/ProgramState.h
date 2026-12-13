@@ -24,6 +24,7 @@
 #include "llvm/ADT/ImmutableMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/Support/Allocator.h"
+#include <functional>
 #include <optional>
 #include <utility>
 
@@ -41,9 +42,10 @@ class CallEvent;
 class CallEventManager;
 
 using ConstraintManagerCreator =
-    std::unique_ptr<ConstraintManager> (*)(ProgramStateManager &, ExprEngine *);
+    std::function<std::unique_ptr<ConstraintManager>(ProgramStateManager &,
+                                                     ExprEngine *)>;
 using StoreManagerCreator =
-    std::unique_ptr<StoreManager> (*)(ProgramStateManager &);
+    std::function<std::unique_ptr<StoreManager>(ProgramStateManager &)>;
 
 //===----------------------------------------------------------------------===//
 // ProgramStateTrait - Traits used by the Generic Data Map of a ProgramState.

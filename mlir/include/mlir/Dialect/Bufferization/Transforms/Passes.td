@@ -11,8 +11,27 @@
 
 include "mlir/Pass/PassBase.td"
 
+class BufferizationPass<string passArg, string operation = "">
+    : Pass<passArg, operation> {
+  let cppNamespace = "::mlir::bufferization";
+}
+
+class BufferizationInterfacePass<string passArg, string interface>
+    : InterfacePass<passArg, interface> {
+  let cppNamespace = "::mlir::bufferization";
+}
+
+def layoutMapClValues {
+  string values = [{
+  ::llvm::cl::values(
+    clEnumValN(LayoutMapOption::InferLayoutMap, "infer-layout-map", ""),
+    clEnumValN(LayoutMapOption::IdentityLayoutMap, "identity-layout-map", ""),
+    clEnumValN(LayoutMapOption::FullyDynamicLayoutMap, "fully-dynamic-layout-map", "")
+    )}];
+}
+
 def OwnershipBasedBufferDeallocationPass
-    : Pass<"ownership-based-buffer-deallocation"> {
+    : BufferizationPass<"ownership-based-buffer-deallocation"> {
   let summary = "Adds all required dealloc operations for all allocations of "
                 "an allocation operation in the input program";
   let description = [{
@@ -161,7 +180,7 @@ def OwnershipBasedBufferDeallocationPass
 }
 
 def BufferDeallocationSimplificationPass
-    : Pass<"buffer-deallocation-simplification"> {
+    : BufferizationPass<"buffer-deallocation-simplification"> {
   let summary = "Optimizes `bufferization.dealloc` operation for more "
                 "efficient codegen";
   let description = [{
@@ -176,7 +195,7 @@ def BufferDeallocationSimplificationPass
 }
 
 def OptimizeAllocationLivenessPass
-    : Pass<"optimize-allocation-liveness", "func::FuncOp"> {
+    : BufferizationPass<"optimize-allocation-liveness", "func::FuncOp"> {
   let summary = "This pass optimizes the liveness of temp allocations in the "
                 "input function";
   let description = [{
@@ -191,7 +210,7 @@ def OptimizeAllocationLivenessPass
 }
 
 def StaticMemoryPlannerAnalysisPass
-    : InterfacePass<"static-memory-planner-analysis", "FunctionOpInterface"> {
+    : BufferizationInterfacePass<"static-memory-planner-analysis", "FunctionOpInterface"> {
   let summary = "Transforms same-block alloc/dealloc pairs into static arena "
                 "allocation with computed offsets";
   let description = [{
@@ -280,7 +299,7 @@ def StaticMemoryPlannerAnalysisPass
   ];
 }
 
-def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
+def LowerDeallocationsPass : BufferizationPass<"bufferization-lower-deallocations"> {
   let summary = "Lowers `bufferization.dealloc` operations to `memref.dealloc`"
                 "operations";
   let description = [{
@@ -311,7 +330,7 @@ def LowerDeallocationsPass : Pass<"bufferization-lower-deallocations"> {
                            "scf::SCFDialect", "func::FuncDialect"];
 }
 
-def BufferHoistingPass : Pass<"buffer-hoisting", "func::FuncOp"> {
+def BufferHoistingPass : BufferizationPass<"buffer-hoisting", "func::FuncOp"> {
   let summary = "Optimizes placement of allocation operations by moving them "
                 "into common dominators and out of nested regions";
   let description = [{
@@ -320,7 +339,7 @@ def BufferHoistingPass : Pass<"buffer-hoisting", "func::FuncOp"> {
   }];
 }
 
-def BufferLoopHoistingPass : Pass<"buffer-loop-hoisting", "func::FuncOp"> {
+def BufferLoopHoistingPass : BufferizationPass<"buffer-loop-hoisting", "func::FuncOp"> {
   let summary = "Optimizes placement of allocation operations by moving them "
                 "out of loop nests";
   let description = [{
@@ -340,7 +359,7 @@ def BufferLoopHoistingPass : Pass<"buffer-loop-hoisting", "func::FuncOp"> {
 }
 
 def BufferResultsToOutParamsPass
-    : Pass<"buffer-results-to-out-params", "ModuleOp"> {
+    : BufferizationPass<"buffer-results-to-out-params", "ModuleOp"> {
   let summary = "Converts memref-typed function results to out-params";
   let description = [{
     Some calling conventions prefer to pass output memrefs as "out params". The
@@ -384,7 +403,7 @@ def BufferResultsToOutParamsPass
 }
 
 def DropEquivalentBufferResultsPass
-    : Pass<"drop-equivalent-buffer-results", "ModuleOp"> {
+    : BufferizationPass<"drop-equivalent-buffer-results", "ModuleOp"> {
   let summary = "Remove MemRef return values that are equivalent to a bbArg";
   let description = [{
     This pass removes MemRef return values from functions if they are equivalent
@@ -403,7 +422,7 @@ def DropEquivalentBufferResultsPass
   let dependentDialects = ["memref::MemRefDialect"];
 }
 
-def EmptyTensorToAllocTensorPass : Pass<"empty-tensor-to-alloc-tensor"> {
+def EmptyTensorToAllocTensorPass : BufferizationPass<"empty-tensor-to-alloc-tensor"> {
   let summary = "Replace all empty ops by alloc_tensor ops.";
   let description = [{
     tensor.empty ops return a tensor of unspecified contents who's only purpose
@@ -413,16 +432,7 @@ def EmptyTensorToAllocTensorPass : Pass<"empty-tensor-to-alloc-tensor"> {
   let dependentDialects = ["tensor::TensorDialect"];
 }
 
-def layoutMapClValues {
-  string values = [{
-  ::llvm::cl::values(
-    clEnumValN(LayoutMapOption::InferLayoutMap, "infer-layout-map", ""),
-    clEnumValN(LayoutMapOption::IdentityLayoutMap, "identity-layout-map", ""),
-    clEnumValN(LayoutMapOption::FullyDynamicLayoutMap, "fully-dynamic-layout-map", "")
-    )}];
-}
-
-def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
+def OneShotBufferizePass : BufferizationPass<"one-shot-bufferize", "ModuleOp"> {
   let summary = "One-Shot Bufferize";
   let description = [{
     This pass bufferizes all ops that implement `BufferizableOpInterface`. It
@@ -606,7 +616,7 @@ def OneShotBufferizePass : Pass<"one-shot-bufferize", "ModuleOp"> {
 }
 
 def PromoteBuffersToStackPass
-    : Pass<"promote-buffers-to-stack", "func::FuncOp"> {
+    : BufferizationPass<"promote-buffers-to-stack", "func::FuncOp"> {
   let summary = "Promotes heap-based allocations to automatically managed "
                 "stack-based allocations";
   let description = [{
@@ -627,7 +637,7 @@ def PromoteBuffersToStackPass
   ];
 }
 
-def EmptyTensorEliminationPass : Pass<"eliminate-empty-tensors"> {
+def EmptyTensorEliminationPass : BufferizationPass<"eliminate-empty-tensors"> {
   let summary = "Try to eliminate all tensor.empty ops.";
   let description = [{
     Try to eliminate "tensor.empty" ops inside `op`. This transformation looks
