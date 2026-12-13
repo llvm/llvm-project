@@ -2729,6 +2729,11 @@ static bool isByteWideningViableForSlice(const Slice &S,
       // Partial stores are rewritten with a scalar bitinsert of the slice.
       return false;
     }
+  } else if (MemIntrinsic *MI = dyn_cast<MemIntrinsic>(U->getUser())) {
+    if (MI->isVolatile() || !isa<Constant>(MI->getLength()))
+      return false;
+    if (!S.isSplittable())
+      return false; // Skip any unsplittable intrinsics.
   } else {
     return false;
   }
@@ -4051,7 +4056,7 @@ private:
     Type *ScalarTy = NewAllocaTy->getScalarType();
 
     const bool CanContinue = [&]() {
-      if (VecTy || IntTy)
+      if (VecTy || IntTy || ByteTy)
         return true;
       if (BeginOffset > NewAllocaBeginOffset || EndOffset < NewAllocaEndOffset)
         return false;
@@ -4141,6 +4146,18 @@ private:
                "Wrong type for an alloca wide integer!");
       }
       V = IRB.CreateBitPreservingCastChain(DL, V, NewAllocaTy);
+    } else if (ByteTy && (NewBeginOffset != NewAllocaBeginOffset ||
+                          NewEndOffset != NewAllocaEndOffset)) {
+      // If this is a memset on an alloca where we can widen byte stores,
+      // insert the set integer.
+      assert(!II.isVolatile());
+
+      uint64_t Size = NewEndOffset - NewBeginOffset;
+      V = getIntegerSplat(II.getValue(), Size);
+      Value *Old = IRB.CreateAlignedLoad(NewAllocaTy, &NewAI, NewAI.getAlign(),
+                                         "oldload");
+      uint64_t Offset = NewBeginOffset - NewAllocaBeginOffset;
+      V = insertBits(DL, IRB, Old, V, Offset, "insert");
     } else {
       // Established these invariants above.
       assert(NewBeginOffset == NewAllocaBeginOffset);
@@ -4220,7 +4237,7 @@ private:
     // If this doesn't map cleanly onto the alloca type, and that type isn't
     // a single value type, just emit a memcpy.
     bool EmitMemCpy =
-        !VecTy && !IntTy &&
+        !VecTy && !IntTy && !ByteTy &&
         (BeginOffset > NewAllocaBeginOffset || EndOffset < NewAllocaEndOffset ||
          SliceSize != DL.getTypeStoreSize(NewAllocaTy).getFixedValue() ||
          !DL.typeSizeEqualsStoreSize(NewAllocaTy) ||
@@ -4313,6 +4330,8 @@ private:
     unsigned NumElements = EndIndex - BeginIndex;
     IntegerType *SubIntTy =
         IntTy ? Type::getIntNTy(IntTy->getContext(), Size * 8) : nullptr;
+    ByteType *SubByteTy =
+        ByteTy ? Type::getByteNTy(ByteTy->getContext(), Size * 8) : nullptr;
 
     // Reset the other pointer type to match the register type we're going to
     // use, but using the address space of the original other pointer.
@@ -4324,6 +4343,8 @@ private:
         OtherTy = FixedVectorType::get(VecTy->getElementType(), NumElements);
     } else if (IntTy && !IsWholeAlloca) {
       OtherTy = SubIntTy;
+    } else if (ByteTy && !IsWholeAlloca) {
+      OtherTy = SubByteTy;
     } else {
       OtherTy = NewAllocaTy;
     }
@@ -4357,6 +4378,11 @@ private:
       Src = IRB.CreateBitPreservingCastChain(DL, Src, IntTy);
       uint64_t Offset = NewBeginOffset - NewAllocaBeginOffset;
       Src = extractInteger(DL, IRB, Src, SubIntTy, Offset, "extract");
+    } else if (ByteTy && !IsWholeAlloca && !IsDest) {
+      Src =
+          IRB.CreateAlignedLoad(NewAllocaTy, &NewAI, NewAI.getAlign(), "load");
+      uint64_t Offset = NewBeginOffset - NewAllocaBeginOffset;
+      Src = extractBits(DL, IRB, Src, SubByteTy, Offset, "extract");
     } else {
       LoadInst *Load = IRB.CreateAlignedLoad(OtherTy, SrcPtr, SrcAlign,
                                              II.isVolatile(), "copyload");
@@ -4379,6 +4405,11 @@ private:
       uint64_t Offset = NewBeginOffset - NewAllocaBeginOffset;
       Src = insertInteger(DL, IRB, Old, Src, Offset, "insert");
       Src = IRB.CreateBitPreservingCastChain(DL, Src, NewAllocaTy);
+    } else if (ByteTy && !IsWholeAlloca && IsDest) {
+      Value *Old = IRB.CreateAlignedLoad(NewAllocaTy, &NewAI, NewAI.getAlign(),
+                                         "oldload");
+      uint64_t Offset = NewBeginOffset - NewAllocaBeginOffset;
+      Src = insertBits(DL, IRB, Old, Src, Offset, "insert");
     }
 
     StoreInst *Store = cast<StoreInst>(
