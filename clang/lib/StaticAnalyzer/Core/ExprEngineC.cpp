@@ -501,7 +501,8 @@ void ExprEngine::VisitCastExpr(const CastExpr *CastE, ExplodedNode *Pred,
   case CK_HLSLAggregateSplatCast:
   case CK_HLSLMatrixTruncation:
   case CK_HLSLVectorTruncation:
-  case CK_SafeCxxArrayToSlice: {
+  case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxStringConstant: {
     QualType resultType = CastE->getType();
     if (CastE->isGLValue())
       resultType = getContext().getPointerType(resultType);

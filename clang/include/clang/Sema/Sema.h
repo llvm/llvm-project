@@ -9069,6 +9069,11 @@ public:
   QualType getSafeCxxArrayToSliceConversion(QualType FromType,
                                             QualType ToType);
 
+  /// Safe C++: whether \p From is a string literal of C and \p ToType,
+  /// ignoring cv-qualifiers, is the class std2::string_constant<C> with one
+  /// data member, a borrow to `[C; dyn]`. Instantiates the class.
+  bool isSafeCxxStringConstantConversion(Expr *From, QualType ToType);
+
   /// Safe C++: the result type of `E~length` (\p Opc is UO_Length) or
   /// `E~as_pointer` (UO_AsPointer) for the array or slice glvalue \p E;
   /// diagnoses and returns null for any other operand.

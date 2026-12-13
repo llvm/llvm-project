@@ -1281,6 +1281,22 @@ public:
       return llvm::ConstantStruct::get(STy, Elts);
     }
 
+    case CK_SafeCxxStringConstant: {
+      // std2::string_constant<C> is a struct whose one field is a fat pointer
+      // { C*, size_t } to the literal's text, without its terminating null.
+      const auto *Lit = cast<StringLiteral>(subExpr->IgnoreParens());
+      auto *RecordTy = dyn_cast<llvm::StructType>(ConvertType(destType));
+      auto *FatTy = RecordTy && RecordTy->getNumElements() == 1
+                        ? dyn_cast<llvm::StructType>(RecordTy->getElementType(0))
+                        : nullptr;
+      if (!FatTy || FatTy->getNumElements() != 2)
+        return nullptr;
+      llvm::Constant *Fat = llvm::ConstantStruct::get(
+          FatTy, {CGM.GetAddrOfConstantStringFromLiteral(Lit).getPointer(),
+                  llvm::ConstantInt::get(CGM.SizeTy, Lit->getLength())});
+      return llvm::ConstantStruct::get(RecordTy, Fat);
+    }
+
     case CK_AddressSpaceConversion: {
       llvm::Constant *C = Emitter.tryEmitPrivate(subExpr, subExpr->getType());
       if (!C)

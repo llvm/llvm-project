@@ -837,6 +837,25 @@ void AggExprEmitter::VisitCastExpr(CastExpr *E) {
     break;
   }
 
+  case CK_SafeCxxStringConstant: {
+    // The literal has static storage, so an ignored result has nothing to
+    // evaluate. Otherwise the one field, a borrow to the slice of the text
+    // without its terminating null, is stored directly: string_constant has
+    // no usable constructor.
+    if (Dest.isIgnored())
+      break;
+    const auto *Lit = cast<StringLiteral>(E->getSubExpr()->IgnoreParens());
+    const FieldDecl *Text = *E->getType()->getAsRecordDecl()->field_begin();
+    llvm::Value *Fat = CGF.EmitSafeCxxFatPointer(
+        CGF.EmitLValue(E->getSubExpr()).getPointer(CGF),
+        llvm::ConstantInt::get(CGF.SizeTy, Lit->getLength()), Text->getType());
+    LValue DestLV = CGF.MakeAddrLValue(Dest.getAddress(), E->getType());
+    CGF.EmitStoreThroughLValue(RValue::get(Fat),
+                               CGF.EmitLValueForField(DestLV, Text),
+                               /*isInit=*/true);
+    break;
+  }
+
   case CK_ToUnion: {
     // Evaluate even if the destination is ignored.
     if (Dest.isIgnored()) {

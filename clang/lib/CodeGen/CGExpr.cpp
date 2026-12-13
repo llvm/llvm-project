@@ -6576,6 +6576,7 @@ LValue CodeGenFunction::EmitCastLValue(const CastExpr *E) {
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxStringConstant:
     return EmitUnsupportedLValue(E, "unexpected cast lvalue");
 
   case CK_Dependent:

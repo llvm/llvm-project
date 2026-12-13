@@ -3686,6 +3686,42 @@ QualType Sema::getSafeCxxArrayToSliceConversion(QualType FromType,
                   : Context.getPointerType(Slice);
 }
 
+bool Sema::isSafeCxxStringConstantConversion(Expr *From, QualType ToType) {
+  const auto *Lit = dyn_cast<StringLiteral>(From->IgnoreParens());
+  if (!Lit || !getLangOpts().CPlusPlus)
+    return false;
+  const auto *Spec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      ToType->getAsCXXRecordDecl());
+  if (!Spec || !Spec->getIdentifier() ||
+      !Spec->getIdentifier()->isStr("string_constant"))
+    return false;
+  const auto *NS =
+      dyn_cast<NamespaceDecl>(Spec->getDeclContext()->getRedeclContext());
+  if (!NS || !NS->getIdentifier() || !NS->getIdentifier()->isStr("std2") ||
+      !NS->getDeclContext()->getRedeclContext()->isTranslationUnit())
+    return false;
+  const TemplateArgumentList &Args = Spec->getTemplateArgs();
+  if (Args.size() != 1 || Args[0].getKind() != TemplateArgument::Type)
+    return false;
+  QualType Char = Args[0].getAsType();
+  const ArrayType *LitArray = Context.getAsArrayType(Lit->getType());
+  if (!LitArray ||
+      !Context.hasSameUnqualifiedType(LitArray->getElementType(), Char))
+    return false;
+
+  // CodeGen stores the borrow into the one data member directly.
+  if (!isCompleteType(From->getBeginLoc(), ToType))
+    return false;
+  const CXXRecordDecl *Def = Spec->getDefinition();
+  auto Field = Def->field_begin();
+  if (Field == Def->field_end() || std::next(Field) != Def->field_end())
+    return false;
+  const auto *Text = Field->getType()->getAs<BorrowType>();
+  return Text && Text->getPointeeType()->isSafeCxxSliceType() &&
+         Context.hasSameUnqualifiedType(
+             Context.getSafeCxxSliceElementType(Text->getPointeeType()), Char);
+}
+
 QualType Sema::CheckSafeCxxSliceProperty(Expr *E, UnaryOperatorKind Opc,
                                          SourceLocation OpLoc) {
   assert((Opc == UO_Length || Opc == UO_AsPointer) && "not a slice property");

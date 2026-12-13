@@ -202,6 +202,7 @@ ImplicitConversionRank clang::GetConversionRank(ImplicitConversionKind Kind) {
       ICR_Exact_Match,
       ICR_Exact_Match,
       ICR_Conversion,
+      ICR_Exact_Match,
   };
   static_assert(std::size(Rank) == (int)ICK_Num_Conversion_Kinds);
   return Rank[(int)Kind];
@@ -270,6 +271,7 @@ static const char *GetImplicitConversionName(ImplicitConversionKind Kind) {
       "Shared borrow",
       "Mutable borrow",
       "Array-to-slice conversion",
+      "String-constant conversion",
   };
   static_assert(std::size(Name) == (int)ICK_Num_Conversion_Kinds);
   return Name[Kind];
@@ -1867,6 +1869,21 @@ TryImplicitConversion(Sema &S, Expr *From, QualType ToType,
     return ICS;
   }
 
+  QualType FromType = From->getType();
+
+  // Safe C++: a string literal converts to std2::string_constant<C> by a
+  // standard conversion of Exact Match rank, as Circle does; no constructor
+  // is involved.
+  if (S.isSafeCxxStringConstantConversion(From, ToType)) {
+    ICS.setStandard();
+    ICS.Standard.setAsIdentityConversion();
+    ICS.Standard.Second = ICK_SafeCxx_String_Constant;
+    ICS.Standard.setFromType(FromType);
+    ICS.Standard.setAllToTypes(ToType);
+    ICS.Standard.CopyConstructor = nullptr;
+    return ICS;
+  }
+
   // C++ [over.ics.user]p4:
   //   A conversion of an expression of class type to the same class
   //   type is given Exact Match rank, and a conversion of an
@@ -1874,7 +1891,6 @@ TryImplicitConversion(Sema &S, Expr *From, QualType ToType,
   //   given Conversion rank, in spite of the fact that a copy/move
   //   constructor (i.e., a user-defined conversion function) is
   //   called for those cases.
-  QualType FromType = From->getType();
   if (ToType->isRecordType() &&
       (S.Context.hasSameUnqualifiedType(FromType, ToType) ||
        S.IsDerivedFrom(From->getBeginLoc(), FromType, ToType))) {
@@ -4905,6 +4921,18 @@ CompareStandardConversionSequences(Sema &S, SourceLocation Loc,
                                    const StandardConversionSequence& SCS1,
                                    const StandardConversionSequence& SCS2)
 {
+  // Safe C++ (as in Circle): a string literal's conversion to
+  // std2::string_constant is better than any other conversion of it where
+  // safety is on, and indistinguishable from the others elsewhere.
+  if ((SCS1.Second == ICK_SafeCxx_String_Constant) !=
+      (SCS2.Second == ICK_SafeCxx_String_Constant)) {
+    if (!S.isSafeCxxSafetyOn(Loc))
+      return ImplicitConversionSequence::Indistinguishable;
+    return SCS1.Second == ICK_SafeCxx_String_Constant
+               ? ImplicitConversionSequence::Better
+               : ImplicitConversionSequence::Worse;
+  }
+
   // Standard conversion sequence S1 is a better conversion sequence
   // than standard conversion sequence S2 if (C++ 13.3.3.2p3):
 
@@ -6740,6 +6768,7 @@ static bool CheckConvertedConstantConversions(Sema &S,
   case ICK_HLSL_Matrix_Truncation:
   case ICK_HLSL_Packed_Type_Conversion:
   case ICK_SafeCxx_Array_To_Slice:
+  case ICK_SafeCxx_String_Constant:
     return false;
 
   case ICK_Lvalue_To_Rvalue:

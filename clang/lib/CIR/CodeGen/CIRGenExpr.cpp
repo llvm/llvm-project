@@ -324,6 +324,7 @@ Address CIRGenFunction::emitPointerWithAlignment(const Expr *expr,
     case CK_VectorSplat:
     case CK_ZeroToOCLOpaqueType:
     case CK_SafeCxxArrayToSlice:
+    case CK_SafeCxxStringConstant:
       // Classic codegen has a default that does nothing. In CIR, we are issuing
       // a diagnostic so we can examine casts that are reached here to be sure
       // no action is needed. If nothing is needed, the cast can be moved to the
@@ -2007,6 +2008,7 @@ LValue CIRGenFunction::emitCastLValue(const CastExpr *e) {
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxStringConstant:
     llvm_unreachable("unexpected cast lvalue");
 
   case CK_Dependent:

@@ -6953,6 +6953,20 @@ void InitializationSequence::InitializeFrom(Sema &S,
     return;
   }
 
+  // [Safe C++] A string literal initializes std2::string_constant<C> by the
+  // string-constant conversion (see TryImplicitConversion), not by a
+  // constructor.
+  if (Initializer && !isa<InitListExpr>(Initializer) &&
+      S.isSafeCxxStringConstantConversion(Initializer, DestType)) {
+    ImplicitConversionSequence ICS = S.TryImplicitConversion(
+        Initializer, DestType, /*SuppressUserConversions=*/true,
+        Sema::AllowedExplicit::None, /*InOverloadResolution=*/false,
+        Kind.isCStyleOrFunctionalCast(),
+        /*AllowObjCWritebackConversion=*/false);
+    AddConversionSequenceStep(ICS, DestType, TopLevelOfInitList);
+    return;
+  }
+
   //     - If the initializer is (), the object is value-initialized.
   if (Kind.getKind() == InitializationKind::IK_Value ||
       (Kind.getKind() == InitializationKind::IK_Direct && Args.empty())) {

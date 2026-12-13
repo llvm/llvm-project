@@ -5446,6 +5446,11 @@ Sema::PerformImplicitConversion(Expr *From, QualType ToType,
                              VK_PRValue, /*BasePath=*/nullptr, CCK)
                .get();
     break;
+  case ICK_SafeCxx_String_Constant:
+    From = ImpCastExprToType(From, SCS.getToType(1), CK_SafeCxxStringConstant,
+                             VK_PRValue, /*BasePath=*/nullptr, CCK)
+               .get();
+    break;
   case ICK_Lvalue_To_Rvalue:
   case ICK_Array_To_Pointer:
   case ICK_Function_To_Pointer:

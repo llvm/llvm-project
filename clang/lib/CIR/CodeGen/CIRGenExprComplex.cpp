@@ -555,6 +555,7 @@ mlir::Value ComplexExprEmitter::emitCast(CastKind ck, Expr *op,
   case CK_HLSLElementwiseCast:
   case CK_HLSLAggregateSplatCast:
   case CK_SafeCxxArrayToSlice:
+  case CK_SafeCxxStringConstant:
     llvm_unreachable("invalid cast kind for complex value");
 
   case CK_FloatingRealToComplex:

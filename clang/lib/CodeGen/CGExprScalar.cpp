@@ -3024,6 +3024,7 @@ Value *ScalarExprEmitter::VisitCastExpr(CastExpr *CE) {
   case CK_ConstructorConversion:
   case CK_ToUnion:
   case CK_HLSLArrayRValue:
+  case CK_SafeCxxStringConstant:
     llvm_unreachable("scalar cast to non-scalar value");
 
   case CK_LValueToRValue:

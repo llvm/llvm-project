@@ -173,6 +173,10 @@ bool castPreservesZero(const CastExpr *CE) {
     // A null array pointer becomes a slice pointer with a nonzero length.
     return false;
 
+  case CK_SafeCxxStringConstant:
+    // The result points to the literal.
+    return false;
+
   case CK_AnyPointerToBlockPointerCast:
   case CK_BlockPointerToObjCPointerCast:
   case CK_CPointerToObjCPointerCast:

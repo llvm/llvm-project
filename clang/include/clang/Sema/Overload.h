@@ -225,6 +225,10 @@ class Sema;
     /// N T converts to the same kind of pointer to '[T; dyn]'.
     ICK_SafeCxx_Array_To_Slice,
 
+    /// Safe C++ string-constant conversion: a string literal of C converts
+    /// to std2::string_constant<C>, borrowing its text.
+    ICK_SafeCxx_String_Constant,
+
     /// The number of conversion kinds
     ICK_Num_Conversion_Kinds,
   };

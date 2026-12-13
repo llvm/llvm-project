@@ -1093,6 +1093,7 @@ static bool rewriteToNumericBoxedExpression(const ObjCMessageExpr *Msg,
       break;
 
     case CK_SafeCxxArrayToSlice:
+    case CK_SafeCxxStringConstant:
       llvm_unreachable("Safe C++ cast in Objective-C?");
 
     case CK_FloatingToFixedPoint:

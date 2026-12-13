@@ -384,6 +384,11 @@ CAST_OPERATION(HLSLAggregateSplatCast)
 // '[T; N]') to the same kind of fat pointer to '[T; dyn]', whose length is N.
 CAST_OPERATION(SafeCxxArrayToSlice)
 
+// [Safe C++] Converts a string literal (an lvalue array of N C) to a prvalue
+// of class std2::string_constant<C>, whose one data member is a borrow to the
+// literal's first N - 1 elements (the text without its terminating null).
+CAST_OPERATION(SafeCxxStringConstant)
+
 //===- Binary Operations  -------------------------------------------------===//
 // Operators listed in order of precedence.
 // Note that additions to this should also update the StmtVisitor class,
