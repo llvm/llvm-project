@@ -1890,7 +1890,8 @@ TemplateParameterList *Sema::GetTemplateParameterList(TemplateDecl *TD) {
   // Make sure we get the template parameter list from the most
   // recent declaration, since that is the only one that is guaranteed to
   // have all the default template argument information.
-  Decl *D = TD->getMostRecentDecl();
+  Decl *MostRecent = TD->getMostRecentDecl();
+  Decl *D = MostRecent;
   // C++11 N3337 [temp.param]p12:
   // A default template argument shall not be specified in a friend class
   // template declaration.
@@ -1907,9 +1908,27 @@ TemplateParameterList *Sema::GetTemplateParameterList(TemplateDecl *TD) {
   //    template <class = void> friend struct C;
   //  };
   //  template struct S<int>;
-  while (D->getFriendObjectKind() != Decl::FriendObjectKind::FOK_None &&
-         D->getPreviousDecl())
-    D = D->getPreviousDecl();
+  //
+  // Skipping friends takes time linear in the number of friend
+  // redeclarations, and a class template that befriends itself
+  // (`template <class U> friend class X;`) gains one per instantiation of the
+  // enclosing class. Redeclaration chains only grow at the most recent end and
+  // a declaration never stops being a friend once it is one, so when the walk
+  // reaches the declaration the previous scan started from, every declaration
+  // between it and that scan's result is still a friend and we can resume from
+  // the result directly.
+  TemplateParameterListCacheEntry &Cache =
+      TemplateParameterListCache[TD->getCanonicalDecl()];
+  if (D == Cache.ScannedMostRecent)
+    D = Cache.Result;
+  while (D->getFriendObjectKind() != Decl::FriendObjectKind::FOK_None) {
+    Decl *Prev = D->getPreviousDecl();
+    if (!Prev)
+      break;
+    D = Prev == Cache.ScannedMostRecent ? Cache.Result : Prev;
+  }
+  Cache.ScannedMostRecent = MostRecent;
+  Cache.Result = D;
   return cast<TemplateDecl>(D)->getTemplateParameters();
 }
 
