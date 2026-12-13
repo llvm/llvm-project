@@ -3203,11 +3203,28 @@ static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
   if (!LoopVar->isInvalidDecl() && Kind != Sema::BFRK_Check) {
     Expr *Payload = SemaRef.BuildSafeCxxChoicePayload(NextRef(), Unwrap,
                                                       ColonLoc);
-    // The payload is moved into the loop variable, unless it is a reference.
-    if (!Unwrap->getPayloadType()->isReferenceType())
-      Payload = ImplicitCastExpr::Create(Context, Payload->getType(), CK_NoOp,
-                                         Payload, nullptr, VK_XValue,
-                                         FPOptionsOverride());
+    // The payload is relocated into the loop variable, as in Circle, unless
+    // it is a reference. A type relocated bitwise that isn't trivially
+    // copyable is relocated by 'rel', which ends __next (CodeGen gives it a
+    // drop flag); any other type is moved, which is the same for a
+    // trivially copyable one.
+    QualType PayloadTy = Payload->getType();
+    if (!Unwrap->getPayloadType()->isReferenceType()) {
+      if (PayloadTy->isRecordType() &&
+          !PayloadTy.isTriviallyCopyableType(Context) &&
+          SemaRef.getSafeCxxRelocation(PayloadTy) ==
+              Sema::SafeCxxRelocation::Trivial) {
+        ExprResult Rel = SemaRef.BuildSafeCxxRelocation(ColonLoc, Payload,
+                                                        /*IsDrop=*/false);
+        if (Rel.isInvalid())
+          return SafeCxxIteratorForRange::Invalid;
+        Payload = Rel.get();
+      } else {
+        Payload = ImplicitCastExpr::Create(Context, PayloadTy, CK_NoOp,
+                                           Payload, nullptr, VK_XValue,
+                                           FPOptionsOverride());
+      }
+    }
     // A borrow item initializes a loop variable of a declared type that is
     // not a borrow or reference ('for (int x : ...)' over 'const int^')
     // through the borrow, as in Circle.

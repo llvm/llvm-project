@@ -1514,19 +1514,37 @@ CodeGenFunction::EmitCXXForRangeStmt(const CXXForRangeStmt &S,
     // [Safe C++] The increment of a loop over a std2 iterator is the call to
     // its 'next'; the result replaces '__next' (see
     // BuildSafeCxxIteratorForRange): the old value is destroyed and the new
-    // one initialized in place.
+    // one initialized in place. When the loop variable relocated the
+    // payload out, '__next' has a drop flag: the old value is destroyed only
+    // while the flag is set, and the new value sets it.
     RunCleanupsScope IncScope(*this);
     Address NextAddr = GetAddrOfLocalVar(Next);
     QualType NextTy = Next->getType();
-    if (QualType::DestructionKind DK = NextTy.isDestructedType())
+    RawAddress Flag = RawAddress::invalid();
+    if (auto It = SafeCxxDropFlags.find(Next); It != SafeCxxDropFlags.end())
+      Flag = It->second;
+    if (QualType::DestructionKind DK = NextTy.isDestructedType()) {
+      llvm::BasicBlock *ContBB = nullptr;
+      if (Flag.isValid()) {
+        llvm::BasicBlock *DestroyBB = createBasicBlock("for.next.destroy");
+        ContBB = createBasicBlock("for.next.destroyed");
+        Builder.CreateCondBr(Builder.CreateLoad(Flag, "for.next.owned"),
+                             DestroyBB, ContBB);
+        EmitBlock(DestroyBB);
+      }
       emitDestroy(NextAddr, NextTy, getDestroyer(DK),
                   /*useEHCleanupForArray=*/false);
+      if (ContBB)
+        EmitBlock(ContBB);
+    }
     EmitAggExpr(S.getInc()->IgnoreImplicit(),
                 AggValueSlot::forAddr(NextAddr, NextTy.getQualifiers(),
                                       AggValueSlot::IsDestructed,
                                       AggValueSlot::DoesNotNeedGCBarriers,
                                       AggValueSlot::IsNotAliased,
                                       AggValueSlot::DoesNotOverlap));
+    if (Flag.isValid())
+      Builder.CreateStore(Builder.getTrue(), Flag);
   } else {
     EmitStmt(S.getInc());
   }
