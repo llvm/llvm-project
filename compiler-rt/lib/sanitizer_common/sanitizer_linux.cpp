@@ -468,13 +468,15 @@ uptr internal_stat(const char *path, void *buf) {
   struct statx bufx;
   int res = internal_syscall(SYSCALL(statx), AT_FDCWD, (uptr)path,
                              AT_NO_AUTOMOUNT, STATX_BASIC_STATS, (uptr)&bufx);
-  statx_to_stat(&bufx, (struct stat *)buf);
+  if (!res)
+    statx_to_stat(&bufx, (struct stat*)buf);
   return res;
 #      elif SANITIZER_MIPS64 || SANITIZER_MIPS_N32 || SANITIZER_SPARC64
   kstat_t buf64;
   int res = internal_syscall(SYSCALL_FSTATAT_KSTAT, AT_FDCWD, (uptr)path,
                              (uptr)&buf64, 0);
-  kernel_stat_to_stat(&buf64, (struct stat*)buf);
+  if (!res)
+    kernel_stat_to_stat(&buf64, (struct stat*)buf);
   return res;
 #      elif SANITIZER_WORDSIZE == 64 || SANITIZER_X32
   return internal_syscall(SYSCALL(newfstatat), AT_FDCWD, (uptr)path, (uptr)buf,
@@ -483,13 +485,15 @@ uptr internal_stat(const char *path, void *buf) {
   struct stat64 buf64;
   int res = internal_syscall(SYSCALL(fstatat64), AT_FDCWD, (uptr)path,
                              (uptr)&buf64, 0);
-  stat64_to_stat(&buf64, (struct stat *)buf);
+  if (!res)
+    stat64_to_stat(&buf64, (struct stat*)buf);
   return res;
 #      endif
 #    else
   struct stat64 buf64;
   int res = internal_syscall(SYSCALL(stat64), path, &buf64);
-  stat64_to_stat(&buf64, (struct stat *)buf);
+  if (!res)
+    stat64_to_stat(&buf64, (struct stat*)buf);
   return res;
 #    endif
 }
@@ -504,13 +508,15 @@ uptr internal_lstat(const char *path, void *buf) {
   int res = internal_syscall(SYSCALL(statx), AT_FDCWD, (uptr)path,
                              AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT,
                              STATX_BASIC_STATS, (uptr)&bufx);
-  statx_to_stat(&bufx, (struct stat *)buf);
+  if (!res)
+    statx_to_stat(&bufx, (struct stat*)buf);
   return res;
 #      elif SANITIZER_MIPS64 || SANITIZER_MIPS_N32 || SANITIZER_SPARC64
   kstat_t buf64;
   int res = internal_syscall(SYSCALL_FSTATAT_KSTAT, AT_FDCWD, (uptr)path,
                              (uptr)&buf64, AT_SYMLINK_NOFOLLOW);
-  kernel_stat_to_stat(&buf64, (struct stat*)buf);
+  if (!res)
+    kernel_stat_to_stat(&buf64, (struct stat*)buf);
   return res;
 #      elif defined(_LP64) || SANITIZER_X32
   return internal_syscall(SYSCALL(newfstatat), AT_FDCWD, (uptr)path, (uptr)buf,
@@ -519,13 +525,15 @@ uptr internal_lstat(const char *path, void *buf) {
   struct stat64 buf64;
   int res = internal_syscall(SYSCALL(fstatat64), AT_FDCWD, (uptr)path,
                              (uptr)&buf64, AT_SYMLINK_NOFOLLOW);
-  stat64_to_stat(&buf64, (struct stat *)buf);
+  if (!res)
+    stat64_to_stat(&buf64, (struct stat*)buf);
   return res;
 #      endif
 #    else
   struct stat64 buf64;
   int res = internal_syscall(SYSCALL(lstat64), path, &buf64);
-  stat64_to_stat(&buf64, (struct stat *)buf);
+  if (!res)
+    stat64_to_stat(&buf64, (struct stat*)buf);
   return res;
 #    endif
 }
@@ -536,19 +544,22 @@ uptr internal_fstat(fd_t fd, void *buf) {
   // For mips64 and N32, fstat fills the buffer in the kernel's struct stat
   kstat_t kbuf;
   int res = internal_syscall(SYSCALL(fstat), fd, &kbuf);
-  kernel_stat_to_stat(&kbuf, (struct stat *)buf);
+  if (!res)
+    kernel_stat_to_stat(&kbuf, (struct stat*)buf);
   return res;
 #      elif SANITIZER_LINUX && SANITIZER_SPARC64
   // For sparc64, fstat64 syscall fills buffer in the format of kernel_stat64
   kstat_t kbuf;
   int res = internal_syscall(SYSCALL(fstat64), fd, &kbuf);
-  kernel_stat_to_stat(&kbuf, (struct stat *)buf);
+  if (!res)
+    kernel_stat_to_stat(&kbuf, (struct stat*)buf);
   return res;
 #      elif SANITIZER_LINUX && (defined(__loongarch__) || defined(__alpha__))
   struct statx bufx;
   int res = internal_syscall(SYSCALL(statx), fd, "", AT_EMPTY_PATH,
                              STATX_BASIC_STATS, (uptr)&bufx);
-  statx_to_stat(&bufx, (struct stat *)buf);
+  if (!res)
+    statx_to_stat(&bufx, (struct stat*)buf);
   return res;
 #      else
   return internal_syscall(SYSCALL(fstat), fd, (uptr)buf);
@@ -558,12 +569,14 @@ uptr internal_fstat(fd_t fd, void *buf) {
   struct statx bufx;
   int res = internal_syscall(SYSCALL(statx), fd, "", AT_EMPTY_PATH,
                              STATX_BASIC_STATS, (uptr)&bufx);
-  statx_to_stat(&bufx, (struct stat*)buf);
+  if (!res)
+    statx_to_stat(&bufx, (struct stat*)buf);
   return res;
 #    else
   struct stat64 buf64;
   int res = internal_syscall(SYSCALL(fstat64), fd, &buf64);
-  stat64_to_stat(&buf64, (struct stat *)buf);
+  if (!res)
+    stat64_to_stat(&buf64, (struct stat*)buf);
   return res;
 #    endif
 }
