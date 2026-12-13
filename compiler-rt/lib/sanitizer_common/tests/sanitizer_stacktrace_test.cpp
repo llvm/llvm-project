@@ -284,7 +284,9 @@ static NOINLINE uptr
 CallerWithUndefinedReturnAddress(BufferedStackTrace* stack) {
   asm volatile(".cfi_undefined 31");
   UnwindFromHere(stack);
-  return StackTrace::GetCurrentPc();
+  uptr pc = StackTrace::GetCurrentPc();
+  asm volatile("" : "+r"(pc));
+  return pc;
 }
 // The trace that the slow unwinder found must not be replaced by the result of
 // a fast unwinder that does not work on this target.
