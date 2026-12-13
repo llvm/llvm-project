@@ -428,6 +428,12 @@ class Operation(ir.OpView):
       ...
     ```
 
+    To add custom verification, define one or both of the following
+    instance methods. MLIR calls `verify_invariants(self)` before verifying
+    nested operations and `verify_region_invariants(self)` afterward.
+    Return `True` on success. On failure, call `self.location.emit_error(...)`
+    and return `False`.
+
     To provide canonicalization patterns, define a static method
     `get_canonicalization_patterns(patterns)` or a class method
     `get_canonicalization_patterns(cls, patterns)`. Add patterns with
