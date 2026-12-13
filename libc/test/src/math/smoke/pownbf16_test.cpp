@@ -1,13 +1,21 @@
-//===--Unittests for pownbf16----------------------------------------------===//
+//===----------------------------------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 //
 //===----------------------------------------------------------------------===//
+///
+/// \file
+/// Smoke test for pownbf16
+///
+/// Verifies special number and edge cases (aNAN, sNAN, divide by zero,
+/// positive/negative infinity, zero), over/under flow, subnormal inputs
+//===----------------------------------------------------------------------===//
 
 #include "hdr/errno_macros.h"
 #include "hdr/fenv_macros.h"
+#include "src/__support/CPP/limits.h"
 #include "src/__support/FPUtil/bfloat16.h"
 #include "src/math/pownbf16.h"
 #include "test/UnitTest/FEnvSafeTest.h"
