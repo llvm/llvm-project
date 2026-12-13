@@ -12074,6 +12074,12 @@ bool RecordExprEvaluator::VisitCXXStdInitializerListExpr(
   const ConstantArrayType *ArrayType =
       Info.Ctx.getAsConstantArrayType(E->getSubExpr()->getType());
 
+  // [Safe C++] 'std2::initializer_list' (three fields) owns its elements
+  // and is not evaluated as a constant.
+  if (std::distance(E->getType()->castAsRecordDecl()->field_begin(),
+                    E->getType()->castAsRecordDecl()->field_end()) != 2)
+    return Error(E);
+
   LValue Array;
   if (!EvaluateLValue(E->getSubExpr(), Array, Info))
     return false;

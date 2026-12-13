@@ -445,10 +445,69 @@ void AggExprEmitter::EmitCopy(QualType type, const AggValueSlot &dest,
                         dest.isVolatile() || src.isVolatile());
 }
 
+/// [Safe C++] Whether \p RD is a specialization of 'std2::initializer_list'.
+static bool isSafeCxxStd2InitializerList(const RecordDecl *RD) {
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec || !Spec->getIdentifier() ||
+      !Spec->getIdentifier()->isStr("initializer_list"))
+    return false;
+  const auto *NS =
+      dyn_cast<NamespaceDecl>(Spec->getDeclContext()->getRedeclContext());
+  return NS && NS->getIdentifier() && NS->getIdentifier()->isStr("std2") &&
+         NS->getParent()->getRedeclContext()->isTranslationUnit();
+}
+
+/// [Safe C++] Emits a 'std2::initializer_list<T>' from a braced list, as
+/// its private constructor from '[T; dyn]^' would: the list owns its
+/// elements (they are relocated out of it, and its destructor destroys the
+/// ones left), so the array holding them has no cleanup. Its fields are the
+/// start and end pointers and a borrow of the elements, which points at
+/// the start.
+static void emitSafeCxxStd2InitializerList(CodeGenFunction &CGF,
+                                           CXXStdInitializerListExpr *E,
+                                           LValue DestLV) {
+  ASTContext &Ctx = CGF.getContext();
+  const Expr *Init = E->getSubExpr();
+  if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Init))
+    Init = MTE->getSubExpr();
+  QualType ArrayTy = Init->getType();
+  const ConstantArrayType *CAT = Ctx.getAsConstantArrayType(ArrayTy);
+  assert(CAT && "std2::initializer_list constructed from non-array");
+
+  // The list destroys the elements, so the array is externally destructed.
+  RawAddress Array = CGF.CreateMemTemp(ArrayTy, "std2.initlist");
+  CGF.EmitAggExpr(Init, AggValueSlot::forAddr(
+                            Array, ArrayTy.getQualifiers(),
+                            AggValueSlot::IsDestructed,
+                            AggValueSlot::DoesNotNeedGCBarriers,
+                            AggValueSlot::IsNotAliased,
+                            AggValueSlot::DoesNotOverlap));
+  llvm::Value *Start = CGF.Builder.CreateConstInBoundsGEP2_64(
+      Array.getElementType(), Array.getPointer(), 0, 0, "std2.initlist.begin");
+  llvm::Value *End = CGF.Builder.CreateConstInBoundsGEP2_64(
+      Array.getElementType(), Array.getPointer(), 0,
+      CAT->getSize().getZExtValue(), "std2.initlist.end");
+
+  auto *Record = E->getType()->castAsRecordDecl();
+  unsigned Index = 0;
+  for (const FieldDecl *Field : Record->fields()) {
+    LValue FieldLV = CGF.EmitLValueForFieldInitialization(DestLV, Field);
+    CGF.EmitStoreThroughLValue(RValue::get(Index == 1 ? End : Start), FieldLV);
+    ++Index;
+  }
+}
+
 /// Emit the initializer for a std::initializer_list initialized with a
 /// real initializer list.
 void AggExprEmitter::VisitCXXStdInitializerListExpr(
     CXXStdInitializerListExpr *E) {
+  if (isSafeCxxStd2InitializerList(E->getType()->castAsRecordDecl())) {
+    AggValueSlot Dest = EnsureSlot(E->getType());
+    emitSafeCxxStd2InitializerList(
+        CGF, E, CGF.MakeAddrLValue(Dest.getAddress(), E->getType()));
+    return;
+  }
+
   // Emit an array containing the elements.  The array is externally destructed
   // if the std::initializer_list object is.
   ASTContext &Ctx = CGF.getContext();

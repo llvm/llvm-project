@@ -13166,9 +13166,45 @@ static bool isStdClassTemplate(Sema &S, QualType SugaredType, QualType *TypeArg,
   return true;
 }
 
+/// [Safe C++] Whether \p Ty is a specialization of the class template
+/// 'std2::initializer_list<T>', the list type a braced list initializes in
+/// Safe C++. It owns its elements: they are relocated out of it, and its
+/// destructor destroys the ones left.
+static bool isSafeCxxStd2InitializerList(QualType Ty, QualType *Element) {
+  const ClassTemplateDecl *Template = nullptr;
+  ArrayRef<TemplateArgument> Arguments;
+  if (const TemplateSpecializationType *TST =
+          Ty->getAsNonAliasTemplateSpecializationType()) {
+    Template = dyn_cast_or_null<ClassTemplateDecl>(
+        TST->getTemplateName().getAsTemplateDecl());
+    Arguments = TST->template_arguments();
+  } else if (const auto *RD = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+                 Ty->getAsCXXRecordDecl())) {
+    Template = RD->getSpecializedTemplate();
+    Arguments = RD->getTemplateArgs().asArray();
+  }
+  if (!Template || Arguments.size() != 1 ||
+      Arguments[0].getKind() != TemplateArgument::Type)
+    return false;
+  const IdentifierInfo *II = Template->getIdentifier();
+  if (!II || !II->isStr("initializer_list"))
+    return false;
+  const auto *NS =
+      dyn_cast<NamespaceDecl>(Template->getDeclContext()->getRedeclContext());
+  if (!NS || !NS->getIdentifier() || !NS->getIdentifier()->isStr("std2") ||
+      !NS->getParent()->getRedeclContext()->isTranslationUnit())
+    return false;
+  if (Element)
+    *Element = Arguments[0].getAsType();
+  return true;
+}
+
 bool Sema::isStdInitializerList(QualType Ty, QualType *Element) {
   assert(getLangOpts().CPlusPlus &&
          "Looking for std::initializer_list outside of C++.");
+
+  if (isSafeCxxStd2InitializerList(Ty, Element))
+    return true;
 
   // We're looking for implicit instantiations of
   // template <typename E> class std::initializer_list.

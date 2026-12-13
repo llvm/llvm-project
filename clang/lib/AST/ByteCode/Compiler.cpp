@@ -5002,6 +5002,10 @@ bool Compiler<Emitter>::VisitCXXStdInitializerListExpr(
   const Record *R = getRecord(E->getType());
   assert(SubExpr->isGLValue());
   assert(!canClassify(E->getType()));
+  // [Safe C++] 'std2::initializer_list' (three fields) owns its elements
+  // and is not evaluated as a constant.
+  if (!R || R->getNumFields() != 2)
+    return this->emitInvalid(E);
 
   if (!Initializing) {
     UnsignedOrNone LocalIndex = allocateLocal(E);
