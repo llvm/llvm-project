@@ -2588,28 +2588,28 @@ TEST_F(ComputeKnownFPClassTest, MultiUnitFPTypeConstants) {
 
   {
     KnownFPClass Poison = computeKnownFPClass(PoisonValue::get(PPCF128),
-                                              M->getDataLayout(), fcAllFlags);
+                                              fcAllFlags, M->getDataLayout());
     EXPECT_EQ(fcAllFlags, Poison.getKnownFPClasses());
     EXPECT_FALSE(Poison.getSignBit());
   }
 
   {
     KnownFPClass Poison = computeKnownFPClass(PoisonValue::get(V2PPCF128),
-                                              M->getDataLayout(), fcAllFlags);
+                                              fcAllFlags, M->getDataLayout());
     EXPECT_EQ(fcAllFlags, Poison.getKnownFPClasses());
     EXPECT_FALSE(Poison.getSignBit());
   }
 
   {
     KnownFPClass Zero = computeKnownFPClass(ConstantFP::getZero(PPCF128),
-                                            M->getDataLayout(), fcAllFlags);
+                                            fcAllFlags, M->getDataLayout());
     EXPECT_EQ(fcAllFlags, Zero.getKnownFPClasses());
     EXPECT_FALSE(Zero.getSignBit());
   }
 
   {
     KnownFPClass ConstAggZero = computeKnownFPClass(
-        ConstantAggregateZero::get(V2PPCF128), M->getDataLayout(), fcAllFlags);
+        ConstantAggregateZero::get(V2PPCF128), fcAllFlags, M->getDataLayout());
     EXPECT_EQ(fcAllFlags, ConstAggZero.getKnownFPClasses());
     EXPECT_FALSE(ConstAggZero.getSignBit());
   }
