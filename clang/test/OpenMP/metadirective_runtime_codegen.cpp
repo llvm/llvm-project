@@ -648,6 +648,54 @@ void side_effect_order() {
   bar();
 }
 
+// All three clauses tie. The first is a subset of the third with the same
+// condition c. Once c is false, the first cannot apply either, so c is
+// checked only once.
+// CHECK-LABEL: define {{.*}}void @_Z15same_cond_twiceii(
+// CHECK:       [[B:%.*]] = load i32, ptr %b.addr
+// CHECK-NEXT:  [[BC:%.*]] = icmp ne i32 [[B]], 0
+// CHECK-NEXT:  br i1 [[BC]], label %[[SINGLE:omp.metadirective.variant[0-9]*]], label %[[BFALSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[BFALSE]]:
+// CHECK-NEXT:  [[C:%.*]] = load i32, ptr %c.addr
+// CHECK-NEXT:  [[CC:%.*]] = icmp ne i32 [[C]], 0
+// CHECK-NEXT:  br i1 [[CC]], label %[[MASKED:omp.metadirective.variant[0-9]*]], label %[[CFALSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[CFALSE]]:
+// CHECK-NEXT:  br label %[[OTHER:omp.metadirective.variant[0-9]*]]
+// CHECK:       omp.metadirective.variant{{[0-9]*}}:{{.*}}No predecessors!
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[SINGLE]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+// CHECK:       [[MASKED]]:
+// CHECK-NEXT:  call i32 @__kmpc_masked(
+// CHECK:       [[OTHER]]:
+// CHECK-NEXT:  br label %omp.metadirective.stmt
+void same_cond_twice(int b, int c) {
+#pragma omp metadirective \
+    when(user={condition(c)}: parallel) \
+    when(user={condition(b)}: single) \
+    when(implementation={vendor(llvm)}, user={condition(c)}: masked)
+  bar();
+}
+
+// The second clause is match_none with the same condition c, so it applies
+// when c is false, without checking c again.
+// CHECK-LABEL: define {{.*}}void @_Z17same_cond_negatedi(
+// CHECK:       [[C:%.*]] = load i32, ptr %c.addr
+// CHECK-NEXT:  [[CC:%.*]] = icmp ne i32 [[C]], 0
+// CHECK-NEXT:  br i1 [[CC]], label %[[PAR:omp.metadirective.variant[0-9]*]], label %[[ELSE:omp.metadirective.else[0-9]*]]
+// CHECK:       [[ELSE]]:
+// CHECK-NEXT:  br label %[[SINGLE:omp.metadirective.variant[0-9]*]]
+// CHECK:       [[PAR]]:
+// CHECK-NEXT:  call {{.*}}@__kmpc_fork_call(
+// CHECK:       [[SINGLE]]:
+// CHECK-NEXT:  call i32 @__kmpc_single(
+void same_cond_negated(int c) {
+#pragma omp metadirective \
+    when(user={condition(c)}: parallel) \
+    when(implementation={extension(match_none)}, user={condition(c)}: single)
+  bar();
+}
+
 // Instantiated template. Kept last: the instantiation may be emitted at the
 // end of the file.
 // CHECK-LABEL: define {{.*}}void @_Z4tmplIiEvT_(

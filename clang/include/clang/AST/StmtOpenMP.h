@@ -6630,12 +6630,12 @@ class OMPMetaDirective final : public OMPExecutableDirective {
   /// directive has no 'otherwise' clause.
   bool HasImplicitOtherwise = false;
 
-  /// Number of OpenMP constructs that enclose the directive.
-  unsigned NumConstructTraits = 0;
-
   /// True if the last child is the statement run by the variants without an
   /// associated statement. Children: 2 * NumVariants + HasSharedStmt.
   bool HasSharedStmt = false;
+
+  /// Number of OpenMP constructs that enclose the directive.
+  unsigned NumConstructTraits = 0;
 
   OMPMetaDirective(SourceLocation StartLoc, SourceLocation EndLoc)
       : OMPExecutableDirective(OMPMetaDirectiveClass,

@@ -206,8 +206,17 @@ static bool hasUserConditionTrait(const VariantMatchInfo &VMI) {
   return false;
 }
 
+/// A runtime condition key requires a user condition trait.
+[[maybe_unused]] static bool
+hasValidUserCondition(const VariantMatchInfo &VMI) {
+  return VMI.UserCondition.empty() || hasUserConditionTrait(VMI);
+}
+
 bool llvm::omp::isStrictSubset(const VariantMatchInfo &VMI0,
                                const VariantMatchInfo &VMI1) {
+  assert(hasValidUserCondition(VMI0) && hasValidUserCondition(VMI1) &&
+         "A runtime condition requires a user condition trait!");
+
   // VMI0 is a strict subset if its required traits are a subset of VMI1's, its
   // construct traits are an ordered subsequence of VMI1's, and either relation
   // is strict.
@@ -243,7 +252,7 @@ isVariantApplicableInContextHelper(const VariantMatchInfo &VMI,
                                    const OMPContext &Ctx,
                                    SmallVectorImpl<unsigned> *ConstructMatches,
                                    bool DeviceOrImplementationSetOnly) {
-  assert((VMI.UserCondition.empty() || hasUserConditionTrait(VMI)) &&
+  assert(hasValidUserCondition(VMI) &&
          "A runtime condition requires a user condition trait!");
 
   // The match kind determines if we need to match all traits, any of the
