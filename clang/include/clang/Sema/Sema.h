@@ -9398,6 +9398,17 @@ public:
   ActOnSafeCxxAggregatePattern(SourceLocation LSquareLoc,
                                ArrayRef<SafeCxxPattern *> Elements,
                                SourceLocation RSquareLoc);
+  /// Safe C++: a range pattern; either bound may be null.
+  SafeCxxPattern *ActOnSafeCxxRangePattern(Expr *Lower,
+                                           SourceLocation DotDotLoc,
+                                           bool Inclusive, Expr *Upper);
+  /// Safe C++: a type pattern '{T}' or '{T}(Sub)'.
+  SafeCxxPattern *ActOnSafeCxxTypePattern(SourceLocation LBraceLoc,
+                                          TypeSourceInfo *TInfo,
+                                          SourceLocation RBraceLoc,
+                                          SourceLocation LParenLoc,
+                                          SafeCxxPattern *Sub,
+                                          SourceLocation RParenLoc);
 
   /// Safe C++: checks the pattern \p Pattern of a match arm against
   /// \p Operand (as returned by ActOnSafeCxxMatchOperand), declares its

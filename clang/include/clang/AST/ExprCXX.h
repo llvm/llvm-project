@@ -4684,11 +4684,20 @@ public:
 /// - or: 'p | q | ...', matches if any branch does;
 /// - aggregate: '[p, q, ...]', tests the elements of a tuple, the elements
 ///   of an array or the fields of an aggregate class, in order, against the
-///   element patterns.
+///   element patterns;
+/// - range: 'lo..hi' (half-open), 'lo..=hi' (closed), 'lo..', '..hi' or
+///   '..=hi', tests an integer against constant bounds;
+/// - type: '{T}' or '{T}(pattern)', tests that a choice holds any
+///   alternative whose payload has type T, and that payload against the
+///   sub-pattern.
 ///
 /// A pattern is first built as written; Sema then resolves it against the
 /// type it matches, setting the binding and alternative declarations and
-/// converting a value pattern's expression to that type. Patterns in a match
+/// converting value and range expressions to that type. A type pattern is
+/// resolved to an or-pattern of the alternatives it names, each with its own
+/// copy of the sub-pattern; that pattern stands in for the type pattern in
+/// tests, bindings and exhaustiveness, while the type pattern keeps the
+/// sub-pattern as written as its child. Patterns in a match
 /// whose operand is type-dependent stay as written. The tests themselves are
 /// expressions built by Sema for each arm (SafeCxxMatchExpr::getArmCond).
 class SafeCxxPattern final
@@ -4699,7 +4708,16 @@ class SafeCxxPattern final
   friend TrailingObjects;
 
 public:
-  enum PatternKind { Wildcard, Binding, Alternative, Value, Or, Aggregate };
+  enum PatternKind {
+    Wildcard,
+    Binding,
+    Alternative,
+    Value,
+    Or,
+    Aggregate,
+    Range,
+    Type
+  };
 
   /// How a binding names the object it matches, as in Circle:
   /// - BindDefault 'x': the object itself, with its declared type;
@@ -4727,11 +4745,20 @@ private:
   /// The BindingDecl of a binding, the ChoiceAlternativeDecl of a resolved
   /// alternative.
   ValueDecl *D = nullptr;
+  /// The type of a type pattern.
+  TypeSourceInfo *TInfo = nullptr;
+  /// The or-pattern a type pattern is resolved to; null until resolved.
+  SafeCxxPattern *Resolved = nullptr;
   /// Loc is the '_' of a wildcard, the '.' of an alternative, the mode (or
-  /// else the name) of a binding and the '[' of an aggregate; NameLoc is the
-  /// name of a binding or alternative. LParenLoc and RParenLoc are the
-  /// brackets of an aggregate.
+  /// else the name) of a binding, the '[' of an aggregate, the '..' of a
+  /// range and the '{' of a type pattern; NameLoc is the name of a binding
+  /// or alternative, or the '}' of a type pattern. LParenLoc and RParenLoc
+  /// are the brackets of an aggregate, or the parentheses of an alternative
+  /// or type pattern.
   SourceLocation Loc, NameLoc, AtLoc, LParenLoc, RParenLoc;
+  /// The bounds a range has; its children are the lower bound, if it has
+  /// one, then the upper bound, if it has one.
+  bool HasLower = false, HasUpper = false, Inclusive = false;
   unsigned NumChildren;
 
   SafeCxxPattern(PatternKind Kind, IdentifierInfo *Name, SourceLocation Loc,
@@ -4768,6 +4795,19 @@ public:
                                          SourceLocation LSquareLoc,
                                          ArrayRef<SafeCxxPattern *> Elements,
                                          SourceLocation RSquareLoc);
+  /// \p Lower and \p Upper are the bounds, either of which may be null;
+  /// \p Inclusive is whether the upper bound is ('..=').
+  static SafeCxxPattern *CreateRange(const ASTContext &C, Expr *Lower,
+                                     SourceLocation DotDotLoc, bool Inclusive,
+                                     Expr *Upper);
+  /// \p Sub is the pattern in the parentheses after '{T}', or null.
+  static SafeCxxPattern *CreateType(const ASTContext &C,
+                                    SourceLocation LBraceLoc,
+                                    TypeSourceInfo *TInfo,
+                                    SourceLocation RBraceLoc,
+                                    SourceLocation LParenLoc,
+                                    SafeCxxPattern *Sub,
+                                    SourceLocation RParenLoc);
   static SafeCxxPattern *CreateEmpty(const ASTContext &C,
                                      unsigned NumChildren);
 
@@ -4778,6 +4818,8 @@ public:
   bool isValue() const { return Kind == Value; }
   bool isOr() const { return Kind == Or; }
   bool isAggregate() const { return Kind == Aggregate; }
+  bool isRange() const { return Kind == Range; }
+  bool isType() const { return Kind == Type; }
 
   /// The mode of a binding (BindDefault for other patterns).
   BindingMode getBindingMode() const { return Mode; }
@@ -4811,11 +4853,52 @@ public:
   void setAlternative(ChoiceAlternativeDecl *Alt);
 
   /// The pattern after '@' of a binding or in the parentheses of an
-  /// alternative; null if there is none.
+  /// alternative or type pattern, as written; null if there is none.
   SafeCxxPattern *getSubPattern() const {
-    return (Kind == Binding || Kind == Alternative) && NumChildren
+    return (Kind == Binding || Kind == Alternative || Kind == Type) &&
+                   NumChildren
                ? static_cast<SafeCxxPattern *>(getTrailingObjects()[0])
                : nullptr;
+  }
+
+  /// The lower bound of a range, or null if it has none.
+  Expr *getLower() const {
+    assert(Kind == Range);
+    return HasLower ? reinterpret_cast<Expr *>(getTrailingObjects()[0])
+                    : nullptr;
+  }
+  /// The upper bound of a range, or null if it has none.
+  Expr *getUpper() const {
+    assert(Kind == Range);
+    return HasUpper ? reinterpret_cast<Expr *>(getTrailingObjects()[HasLower])
+                    : nullptr;
+  }
+  void setLower(Expr *E) {
+    assert(Kind == Range && HasLower);
+    getTrailingObjects()[0] = E;
+  }
+  void setUpper(Expr *E) {
+    assert(Kind == Range && HasUpper);
+    getTrailingObjects()[HasLower] = E;
+  }
+  /// Whether a range includes its upper bound ('..=').
+  bool isInclusive() const { return Inclusive; }
+  /// The '..' or '..=' of a range.
+  SourceLocation getDotDotLoc() const {
+    return Kind == Range ? Loc : SourceLocation();
+  }
+  /// Whether this is a value or range pattern, whose children are
+  /// expressions rather than patterns.
+  bool hasExprChildren() const { return Kind == Value || Kind == Range; }
+
+  /// The type a type pattern names.
+  TypeSourceInfo *getTypeSourceInfo() const { return TInfo; }
+  /// The or-pattern of alternatives a type pattern is resolved to; null
+  /// until resolved.
+  SafeCxxPattern *getResolvedPattern() const { return Resolved; }
+  void setResolvedPattern(SafeCxxPattern *P) {
+    assert(Kind == Type);
+    Resolved = P;
   }
   /// The expression of a value pattern: as written, or converted to the
   /// matched type once resolved.

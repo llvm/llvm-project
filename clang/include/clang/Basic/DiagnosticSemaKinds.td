@@ -4416,6 +4416,17 @@ def err_safecxx_match_no_payload : Error<
 def err_safecxx_match_value_type : Error<
   "a value pattern cannot match a value of type %0; it must be an integral "
   "or enumeration type">;
+def err_safecxx_match_range_type : Error<
+  "a range pattern cannot match a value of type %0; it must be an integer "
+  "type">;
+def err_safecxx_match_range_empty : Error<
+  "range pattern matches no value: %0 is %select{not less than|greater "
+  "than}1 %2">;
+def err_safecxx_match_type_not_choice : Error<
+  "a type pattern for %0 cannot match a value of type %1, which is not a "
+  "choice type">;
+def err_safecxx_match_type_no_alternative : Error<
+  "no alternative of %0 has a payload of type %1">;
 def err_safecxx_match_not_aggregate : Error<
   "an aggregate pattern cannot match a value of type %0; it must be a tuple, "
   "an array of known bound or an aggregate class">;

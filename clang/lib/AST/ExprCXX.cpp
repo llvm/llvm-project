@@ -1944,6 +1944,38 @@ SafeCxxPattern::CreateAggregate(const ASTContext &C, SourceLocation LSquareLoc,
                      SourceLocation(), LSquareLoc, Children, RSquareLoc);
 }
 
+SafeCxxPattern *SafeCxxPattern::CreateRange(const ASTContext &C, Expr *Lower,
+                                            SourceLocation DotDotLoc,
+                                            bool Inclusive, Expr *Upper) {
+  SmallVector<Stmt *, 2> Children;
+  if (Lower)
+    Children.push_back(Lower);
+  if (Upper)
+    Children.push_back(Upper);
+  auto *P = new (allocate(C, Children.size()))
+      SafeCxxPattern(Range, nullptr, DotDotLoc, SourceLocation(),
+                     SourceLocation(), SourceLocation(), Children,
+                     SourceLocation());
+  P->HasLower = Lower;
+  P->HasUpper = Upper;
+  P->Inclusive = Inclusive;
+  return P;
+}
+
+SafeCxxPattern *SafeCxxPattern::CreateType(
+    const ASTContext &C, SourceLocation LBraceLoc, TypeSourceInfo *TInfo,
+    SourceLocation RBraceLoc, SourceLocation LParenLoc, SafeCxxPattern *Sub,
+    SourceLocation RParenLoc) {
+  SmallVector<Stmt *, 1> Children;
+  if (Sub)
+    Children.push_back(Sub);
+  auto *P = new (allocate(C, Children.size()))
+      SafeCxxPattern(Type, nullptr, LBraceLoc, RBraceLoc, SourceLocation(),
+                     LParenLoc, Children, RParenLoc);
+  P->TInfo = TInfo;
+  return P;
+}
+
 SafeCxxPattern *SafeCxxPattern::CreateEmpty(const ASTContext &C,
                                             unsigned NumChildren) {
   return new (allocate(C, NumChildren))
@@ -1987,8 +2019,15 @@ void SafeCxxPattern::collectBindings(SmallVectorImpl<BindingDecl *> &Out) const 
     for (const SafeCxxPattern *Element : getElements())
       Element->collectBindings(Out);
     return;
+  case Type:
+    if (Resolved)
+      Resolved->collectBindings(Out);
+    else if (const SafeCxxPattern *Sub = getSubPattern())
+      Sub->collectBindings(Out);
+    return;
   case Wildcard:
   case Value:
+  case Range:
     return;
   }
 }
@@ -1998,6 +2037,8 @@ SourceLocation SafeCxxPattern::getBeginLoc() const {
     return getValue()->getBeginLoc();
   if (Kind == Or)
     return getBranches().front()->getBeginLoc();
+  if (Kind == Range && HasLower)
+    return getLower()->getBeginLoc();
   return Loc;
 }
 
@@ -2017,6 +2058,10 @@ SourceLocation SafeCxxPattern::getEndLoc() const {
     return getBranches().back()->getEndLoc();
   case Aggregate:
     return RParenLoc;
+  case Range:
+    return HasUpper ? getUpper()->getEndLoc() : Loc;
+  case Type:
+    return RParenLoc.isValid() ? RParenLoc : NameLoc;
   }
   llvm_unreachable("unknown pattern kind");
 }

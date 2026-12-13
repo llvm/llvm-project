@@ -2465,6 +2465,13 @@ void StmtProfiler::VisitSafeCxxPattern(const SafeCxxPattern *S) {
     VisitName(S->getName());
   if (S->isAlternative())
     VisitDecl(S->getAlternative());
+  if (S->isRange()) {
+    ID.AddBoolean(S->getLower());
+    ID.AddBoolean(S->getUpper());
+    ID.AddBoolean(S->isInclusive());
+  }
+  if (S->isType())
+    VisitType(S->getTypeSourceInfo()->getType());
 }
 
 void StmtProfiler::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *S) {

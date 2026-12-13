@@ -425,10 +425,14 @@ static void addSafeCxxPatternDependence(const SafeCxxPattern *P,
                                         ExprDependence &D) {
   if (!P)
     return;
-  if (P->isValue()) {
-    D |= turnTypeToValueDependence(P->getValue()->getDependence());
+  if (P->hasExprChildren()) {
+    for (const Stmt *Child : P->children())
+      D |= turnTypeToValueDependence(cast<Expr>(Child)->getDependence());
     return;
   }
+  if (P->isType())
+    D |= toExprDependenceForImpliedType(
+        P->getTypeSourceInfo()->getType()->getDependence());
   for (const Stmt *Child : P->children())
     addSafeCxxPatternDependence(cast_or_null<SafeCxxPattern>(Child), D);
 }

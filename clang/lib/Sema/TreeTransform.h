@@ -17492,7 +17492,7 @@ template <typename Derived>
 SafeCxxPattern *
 TreeTransform<Derived>::TransformSafeCxxPatternAsWritten(SafeCxxPattern *P) {
   SafeCxxPattern *Sub = nullptr;
-  if (P->isBinding() || P->isAlternative())
+  if (P->isBinding() || P->isAlternative() || P->isType())
     if (SafeCxxPattern *OldSub = P->getSubPattern()) {
       Sub = TransformSafeCxxPatternAsWritten(OldSub);
       if (!Sub)
@@ -17538,6 +17538,28 @@ TreeTransform<Derived>::TransformSafeCxxPatternAsWritten(SafeCxxPattern *P) {
     return SemaRef.ActOnSafeCxxAggregatePattern(P->getLParenLoc(), Elements,
                                                 P->getRParenLoc());
   }
+  case SafeCxxPattern::Range: {
+    Expr *Bounds[2] = {P->getLower(), P->getUpper()};
+    for (Expr *&Bound : Bounds) {
+      if (!Bound)
+        continue;
+      ExprResult New = getDerived().TransformExpr(Bound);
+      if (New.isInvalid())
+        return nullptr;
+      Bound = New.get();
+    }
+    return SemaRef.ActOnSafeCxxRangePattern(Bounds[0], P->getDotDotLoc(),
+                                            P->isInclusive(), Bounds[1]);
+  }
+  case SafeCxxPattern::Type: {
+    TypeSourceInfo *TInfo =
+        getDerived().TransformType(P->getTypeSourceInfo());
+    if (!TInfo)
+      return nullptr;
+    return SemaRef.ActOnSafeCxxTypePattern(
+        P->getBeginLoc(), TInfo, P->getNameLoc(), P->getLParenLoc(), Sub,
+        P->getRParenLoc());
+  }
   }
   llvm_unreachable("unknown pattern kind");
 }
@@ -17545,8 +17567,21 @@ TreeTransform<Derived>::TransformSafeCxxPatternAsWritten(SafeCxxPattern *P) {
 template <typename Derived>
 void TreeTransform<Derived>::transformedSafeCxxPatternBindings(
     SafeCxxPattern *Old, SafeCxxPattern *New) {
-  if (Old->isValue())
+  if (Old->hasExprChildren())
     return;
+  if (Old->isType()) {
+    // The bindings in scope are those of the first alternative of the
+    // resolved pattern, or of the sub-pattern as written while unresolved.
+    auto InScope = [](SafeCxxPattern *P) -> SafeCxxPattern * {
+      if (SafeCxxPattern *R = P->getResolvedPattern())
+        return R->getBranches().front()->getSubPattern();
+      return P->getSubPattern();
+    };
+    SafeCxxPattern *OldSub = InScope(Old), *NewSub = InScope(New);
+    if (OldSub && NewSub)
+      transformedSafeCxxPatternBindings(OldSub, NewSub);
+    return;
+  }
   if (BindingDecl *OldBD = Old->getBindingDecl())
     if (BindingDecl *NewBD = New->getBindingDecl())
       getDerived().transformedLocalDecl(OldBD, {NewBD});

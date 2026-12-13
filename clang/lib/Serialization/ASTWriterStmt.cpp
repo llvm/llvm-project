@@ -2407,8 +2407,13 @@ void ASTStmtWriter::VisitSafeCxxPattern(SafeCxxPattern *S) {
   Record.AddSourceLocation(S->AtLoc);
   Record.AddSourceLocation(S->LParenLoc);
   Record.AddSourceLocation(S->RParenLoc);
+  Record.push_back(S->HasLower);
+  Record.push_back(S->HasUpper);
+  Record.push_back(S->Inclusive);
+  Record.AddTypeSourceInfo(S->TInfo);
   for (Stmt *Child : S->children())
     Record.AddStmt(Child);
+  Record.AddStmt(S->Resolved);
   Code = serialization::STMT_SAFECXX_PATTERN;
 }
 

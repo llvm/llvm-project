@@ -2350,9 +2350,14 @@ void ASTStmtReader::VisitSafeCxxPattern(SafeCxxPattern *S) {
   S->AtLoc = readSourceLocation();
   S->LParenLoc = readSourceLocation();
   S->RParenLoc = readSourceLocation();
+  S->HasLower = Record.readInt();
+  S->HasUpper = Record.readInt();
+  S->Inclusive = Record.readInt();
+  S->TInfo = readTypeSourceInfo();
   Stmt **Children = S->getTrailingObjects();
   for (unsigned I = 0; I != S->NumChildren; ++I)
     Children[I] = Record.readSubStmt();
+  S->Resolved = cast_or_null<SafeCxxPattern>(Record.readSubStmt());
 }
 
 /// Point the bindings a match's pattern declares at the match's operand
@@ -2361,10 +2366,12 @@ static void setSafeCxxPatternDecomposedDecl(SafeCxxPattern *P,
                                             DecompositionDecl *Var) {
   if (BindingDecl *BD = P->getBindingDecl())
     BD->setDecomposedDecl(Var);
-  if (P->isValue())
+  if (P->hasExprChildren())
     return;
   for (Stmt *Child : P->children())
     setSafeCxxPatternDecomposedDecl(cast<SafeCxxPattern>(Child), Var);
+  if (SafeCxxPattern *Resolved = P->getResolvedPattern())
+    setSafeCxxPatternDecomposedDecl(Resolved, Var);
 }
 
 void ASTStmtReader::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {

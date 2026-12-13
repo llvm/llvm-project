@@ -2009,6 +2009,15 @@ void TextNodeDumper::VisitSafeCxxPattern(const SafeCxxPattern *Node) {
   case SafeCxxPattern::Aggregate:
     OS << " aggregate";
     break;
+  case SafeCxxPattern::Range:
+    OS << " range " << (Node->isInclusive() ? "..=" : "..");
+    break;
+  case SafeCxxPattern::Type:
+    OS << " type";
+    dumpType(Node->getTypeSourceInfo()->getType());
+    if (!Node->getResolvedPattern())
+      OS << " unresolved";
+    break;
   }
 }
 

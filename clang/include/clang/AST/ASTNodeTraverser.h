@@ -922,6 +922,12 @@ public:
       Visit(Source);
   }
 
+  void VisitSafeCxxPattern(const SafeCxxPattern *Node) {
+    // A type pattern's resolved or-pattern is not one of its children.
+    if (const SafeCxxPattern *Resolved = Node->getResolvedPattern())
+      Visit(Resolved);
+  }
+
   void VisitGenericSelectionExpr(const GenericSelectionExpr *E) {
     if (E->isExprPredicate()) {
       Visit(E->getControllingExpr());

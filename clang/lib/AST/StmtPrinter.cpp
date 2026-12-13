@@ -2957,6 +2957,23 @@ void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
         P->getElements(), OS, [&](SafeCxxPattern *E) { Visit(E); }, ", ");
     OS << "]";
     return;
+  case SafeCxxPattern::Range:
+    if (Expr *Lower = P->getLower())
+      PrintExpr(Lower);
+    OS << (P->isInclusive() ? "..=" : "..");
+    if (Expr *Upper = P->getUpper())
+      PrintExpr(Upper);
+    return;
+  case SafeCxxPattern::Type:
+    OS << "{";
+    P->getTypeSourceInfo()->getType().print(OS, Policy);
+    OS << "}";
+    if (SafeCxxPattern *Sub = P->getSubPattern()) {
+      OS << "(";
+      Visit(Sub);
+      OS << ")";
+    }
+    return;
   }
 }
 

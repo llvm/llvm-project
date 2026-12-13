@@ -1820,6 +1820,69 @@ Sema::ActOnSafeCxxAggregatePattern(SourceLocation LSquareLoc,
                                          RSquareLoc);
 }
 
+SafeCxxPattern *Sema::ActOnSafeCxxRangePattern(Expr *Lower,
+                                               SourceLocation DotDotLoc,
+                                               bool Inclusive, Expr *Upper) {
+  return SafeCxxPattern::CreateRange(Context, Lower, DotDotLoc, Inclusive,
+                                     Upper);
+}
+
+SafeCxxPattern *Sema::ActOnSafeCxxTypePattern(SourceLocation LBraceLoc,
+                                              TypeSourceInfo *TInfo,
+                                              SourceLocation RBraceLoc,
+                                              SourceLocation LParenLoc,
+                                              SafeCxxPattern *Sub,
+                                              SourceLocation RParenLoc) {
+  return SafeCxxPattern::CreateType(Context, LBraceLoc, TInfo, RBraceLoc,
+                                    LParenLoc, Sub, RParenLoc);
+}
+
+/// A copy of the pattern \p P as written, unresolved. Value and range
+/// expressions are shared with \p P; each copy converts them on its own.
+static SafeCxxPattern *cloneSafeCxxPatternAsWritten(ASTContext &Ctx,
+                                                    const SafeCxxPattern *P) {
+  auto CloneSub = [&]() -> SafeCxxPattern * {
+    const SafeCxxPattern *Sub = P->getSubPattern();
+    return Sub ? cloneSafeCxxPatternAsWritten(Ctx, Sub) : nullptr;
+  };
+  auto CloneAll = [&](ArrayRef<SafeCxxPattern *> Ps) {
+    SmallVector<SafeCxxPattern *, 4> Out;
+    for (const SafeCxxPattern *Q : Ps)
+      Out.push_back(cloneSafeCxxPatternAsWritten(Ctx, Q));
+    return Out;
+  };
+  switch (P->getPatternKind()) {
+  case SafeCxxPattern::Wildcard:
+    return SafeCxxPattern::CreateWildcard(Ctx, P->getBeginLoc());
+  case SafeCxxPattern::Binding:
+    return SafeCxxPattern::CreateBinding(
+        Ctx, P->getBindingMode(),
+        P->getBindingMode() == SafeCxxPattern::BindDefault ? SourceLocation()
+                                                           : P->getBeginLoc(),
+        P->getName(), P->getNameLoc(), P->getAtLoc(), CloneSub());
+  case SafeCxxPattern::Alternative:
+    return SafeCxxPattern::CreateAlternative(
+        Ctx, P->getDotLoc(), P->getName(), P->getNameLoc(), P->getLParenLoc(),
+        CloneSub(), P->getRParenLoc());
+  case SafeCxxPattern::Value:
+    return SafeCxxPattern::CreateValue(Ctx, P->getValue());
+  case SafeCxxPattern::Or:
+    return SafeCxxPattern::CreateOr(Ctx, CloneAll(P->getBranches()));
+  case SafeCxxPattern::Aggregate:
+    return SafeCxxPattern::CreateAggregate(Ctx, P->getLParenLoc(),
+                                           CloneAll(P->getElements()),
+                                           P->getRParenLoc());
+  case SafeCxxPattern::Range:
+    return SafeCxxPattern::CreateRange(Ctx, P->getLower(), P->getDotDotLoc(),
+                                       P->isInclusive(), P->getUpper());
+  case SafeCxxPattern::Type:
+    return SafeCxxPattern::CreateType(
+        Ctx, P->getBeginLoc(), P->getTypeSourceInfo(), P->getNameLoc(),
+        P->getLParenLoc(), CloneSub(), P->getRParenLoc());
+  }
+  llvm_unreachable("unknown pattern kind");
+}
+
 namespace {
 /// A part of the object an aggregate pattern matches: a field of a class
 /// (a tuple's element is its field) or an element of an array.
@@ -1928,10 +1991,11 @@ static Expr *buildSafeCxxChoicePayload(ASTContext &Ctx, Expr *Choice,
   return E;
 }
 
-/// `Subject == Value` for an lvalue \p Subject of integral or enumeration
-/// type, compared as integers.
-static Expr *buildSafeCxxEquals(ASTContext &Ctx, Expr *Subject,
-                                llvm::APSInt Value, SourceLocation Loc) {
+/// `Subject Op Value` for an lvalue \p Subject of integral or enumeration
+/// type and a comparison \p Op, compared as integers.
+static Expr *buildSafeCxxCompare(ASTContext &Ctx, BinaryOperatorKind Op,
+                                 Expr *Subject, llvm::APSInt Value,
+                                 SourceLocation Loc) {
   QualType T = Subject->getType().getUnqualifiedType();
   QualType IntTy = T;
   if (const auto *ED = T->getAsEnumDecl())
@@ -1945,8 +2009,14 @@ static Expr *buildSafeCxxEquals(ASTContext &Ctx, Expr *Subject,
                                  VK_PRValue, FPOptionsOverride());
   Value = Value.extOrTrunc(Ctx.getIntWidth(IntTy));
   Expr *R = IntegerLiteral::Create(Ctx, Value, IntTy, Loc);
-  return BinaryOperator::Create(Ctx, L, R, BO_EQ, Ctx.BoolTy, VK_PRValue,
+  return BinaryOperator::Create(Ctx, L, R, Op, Ctx.BoolTy, VK_PRValue,
                                 OK_Ordinary, Loc, FPOptionsOverride());
+}
+
+/// `Subject == Value`, as buildSafeCxxCompare.
+static Expr *buildSafeCxxEquals(ASTContext &Ctx, Expr *Subject,
+                                llvm::APSInt Value, SourceLocation Loc) {
+  return buildSafeCxxCompare(Ctx, BO_EQ, Subject, std::move(Value), Loc);
 }
 
 /// For an lvalue \p Choice of choice type, the test that \p Alt is active.
@@ -2230,6 +2300,30 @@ public:
       }
       return Test;
     }
+    case SafeCxxPattern::Range: {
+      // 'lo <= x && x < hi', or 'x <= hi' when the range is closed.
+      Expr *Lower = Pat->getLower(), *Upper = Pat->getUpper();
+      if ((Lower && Lower->isValueDependent()) ||
+          (Upper && Upper->isValueDependent()))
+        return nullptr;
+      SourceLocation Loc = Pat->getBeginLoc();
+      Expr *Test = nullptr;
+      if (Lower)
+        Test = buildSafeCxxCompare(Ctx, BO_GE, buildSubject(P, Loc),
+                                   Lower->EvaluateKnownConstInt(Ctx), Loc);
+      if (Upper) {
+        Expr *UpperTest = buildSafeCxxCompare(
+            Ctx, Pat->isInclusive() ? BO_LE : BO_LT, buildSubject(P, Loc),
+            Upper->EvaluateKnownConstInt(Ctx), Loc);
+        Test = Test ? buildLogical(BO_LAnd, Test, UpperTest, Loc) : UpperTest;
+      }
+      return Test;
+    }
+    case SafeCxxPattern::Type:
+      // Unresolved while its type is dependent.
+      if (SafeCxxPattern *Resolved = Pat->getResolvedPattern())
+        return buildTest(Resolved, P);
+      return nullptr;
     }
     llvm_unreachable("unknown pattern kind");
   }
@@ -2386,6 +2480,89 @@ public:
       return false;
     }
 
+    case SafeCxxPattern::Range: {
+      if (T->isDependentType())
+        return false;
+      QualType ValueTy = T.getUnqualifiedType();
+      if (!ValueTy->isIntegerType() || ValueTy->isBooleanType() ||
+          ValueTy->isEnumeralType()) {
+        S.Diag(Pat->getBeginLoc(), diag::err_safecxx_match_range_type)
+            << T << Pat->getSourceRange();
+        return true;
+      }
+      Expr *Bounds[2] = {Pat->getLower(), Pat->getUpper()};
+      for (Expr *&Bound : Bounds) {
+        if (!Bound)
+          continue;
+        llvm::APSInt Unused;
+        ExprResult Converted = S.CheckConvertedConstantExpression(
+            Bound, ValueTy, Unused, CCEKind::MatchPattern);
+        if (Converted.isInvalid())
+          return true;
+        Bound = Converted.get();
+      }
+      if (Bounds[0])
+        Pat->setLower(Bounds[0]);
+      if (Bounds[1])
+        Pat->setUpper(Bounds[1]);
+      // Without a lower bound the range starts at the type's minimum.
+      if ((!Bounds[0] || !Bounds[0]->isValueDependent()) && Bounds[1] &&
+          !Bounds[1]->isValueDependent()) {
+        llvm::APSInt Lo =
+            Bounds[0] ? Bounds[0]->EvaluateKnownConstInt(Ctx)
+                      : llvm::APSInt::getMinValue(
+                            Ctx.getIntWidth(ValueTy),
+                            ValueTy->isUnsignedIntegerType());
+        llvm::APSInt Hi = Bounds[1]->EvaluateKnownConstInt(Ctx);
+        if (Pat->isInclusive() ? Lo > Hi : Lo >= Hi) {
+          S.Diag(Pat->getDotDotLoc(), diag::err_safecxx_match_range_empty)
+              << toString(Lo, 10) << Pat->isInclusive() << toString(Hi, 10)
+              << Pat->getSourceRange();
+          return true;
+        }
+      }
+      return false;
+    }
+
+    case SafeCxxPattern::Type: {
+      QualType PayloadTy = Pat->getTypeSourceInfo()->getType();
+      SafeCxxPattern *Sub = Pat->getSubPattern();
+      // The alternatives are known once neither type is dependent; until
+      // then the sub-pattern as written declares the bindings.
+      if (T->isDependentType() || PayloadTy->isDependentType())
+        return Sub && check(Sub, P, Ctx.DependentTy, Bindings);
+      QualType ChoiceTy = T.getUnqualifiedType();
+      auto *Choice = ChoiceTy->getAsCXXRecordDecl();
+      if (!Choice || !Choice->isChoice()) {
+        S.Diag(Pat->getBeginLoc(), diag::err_safecxx_match_type_not_choice)
+            << PayloadTy << T << Pat->getSourceRange();
+        return true;
+      }
+      if (S.RequireCompleteType(Pat->getBeginLoc(), ChoiceTy,
+                                diag::err_incomplete_type))
+        return true;
+      SmallVector<SafeCxxPattern *, 4> Branches;
+      for (Decl *D : Choice->getDefinition()->decls()) {
+        auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+        if (!Alt || Alt->isInvalidDecl() || !Alt->hasPayload() ||
+            !Ctx.hasSameUnqualifiedType(Alt->getPayloadType(), PayloadTy))
+          continue;
+        Branches.push_back(SafeCxxPattern::CreateAlternative(
+            Ctx, Pat->getBeginLoc(), Alt->getIdentifier(), Pat->getBeginLoc(),
+            Pat->getLParenLoc(),
+            Sub ? cloneSafeCxxPatternAsWritten(Ctx, Sub) : nullptr,
+            Pat->getRParenLoc()));
+      }
+      if (Branches.empty()) {
+        S.Diag(Pat->getBeginLoc(), diag::err_safecxx_match_type_no_alternative)
+            << ChoiceTy << PayloadTy << Pat->getSourceRange();
+        return true;
+      }
+      SafeCxxPattern *Resolved = SafeCxxPattern::CreateOr(Ctx, Branches);
+      Pat->setResolvedPattern(Resolved);
+      return check(Resolved, P, T, Bindings);
+    }
+
     case SafeCxxPattern::Or: {
       ArrayRef<SafeCxxPattern *> Branches = Pat->getBranches();
       SmallVector<SmallVector<BindingDecl *, 4>, 4> BranchBindings(
@@ -2508,13 +2685,19 @@ namespace {
 /// other integers and unscoped enumerations can only be covered by '_' or
 /// a binding. A tuple, array or aggregate class has a single constructor
 /// (0) whose fields are its parts.
+///
+/// A range of integers matches the constructors (values) inside it. It is
+/// not split into the values it covers, so ranges alone never cover a type:
+/// a match on an integer whose arms are ranges needs '_' or a binding, and
+/// an arm whose range earlier ranges cover is not reported as unreachable.
 class SafeCxxExhaustivenessChecker {
 public:
   /// A pattern reduced to what matters here: anything, a constructor (an
-  /// alternative, by index, or a value) with its fields, or a choice.
+  /// alternative, by index, or a value) with its fields, a range of values
+  /// [Value, Hi], or a choice.
   struct Pat {
-    enum Kind { Wild, Ctor, Or } K = Wild;
-    llvm::APSInt Value;
+    enum Kind { Wild, Ctor, Or, Range } K = Wild;
+    llvm::APSInt Value, Hi;
     SmallVector<const Pat *, 2> Subs;
   };
   using Row = SmallVector<const Pat *, 4>;
@@ -2564,6 +2747,32 @@ public:
         New.Subs.push_back(lower(Element));
       return &New;
     }
+    case SafeCxxPattern::Range: {
+      // The closed interval [Lo, Hi] of the bounds' (converted) type.
+      const Expr *Lower = P->getLower(), *Upper = P->getUpper();
+      QualType Ty = (Lower ? Lower : Upper)->getType();
+      unsigned Width = Ctx.getIntWidth(Ty);
+      bool IsUnsigned = Ty->isUnsignedIntegerOrEnumerationType();
+      llvm::APSInt Lo = Lower ? Lower->EvaluateKnownConstInt(Ctx)
+                              : llvm::APSInt::getMinValue(Width, IsUnsigned);
+      llvm::APSInt Hi = Upper ? Upper->EvaluateKnownConstInt(Ctx)
+                              : llvm::APSInt::getMaxValue(Width, IsUnsigned);
+      if (Upper && !P->isInclusive())
+        --Hi;
+      if (Lo == Hi) {
+        Pat &New = make(Pat::Ctor);
+        New.Value = Lo;
+        return &New;
+      }
+      Pat &New = make(Pat::Range);
+      New.Value = Lo;
+      New.Hi = Hi;
+      return &New;
+    }
+    case SafeCxxPattern::Type:
+      if (const SafeCxxPattern *Resolved = P->getResolvedPattern())
+        return lower(Resolved);
+      return &WildPat;
     }
     llvm_unreachable("unknown pattern kind");
   }
@@ -2599,15 +2808,21 @@ public:
     if (Head->K == Pat::Ctor)
       return usefulCtor(Expanded, Q, Types, Head->Value);
 
-    // '_': with a complete set of constructors, each must be checked;
-    // otherwise the rows that match anything here decide.
+    // '_', or a range: with a complete set of constructors, each (in the
+    // range) must be checked; otherwise the rows that match anything here
+    // decide.
+    bool HeadIsRange = Head->K == Pat::Range;
     SmallVector<llvm::APSInt, 8> Seen;
-    for (const Row &R : Expanded)
+    SmallVector<const Pat *, 4> Ranges;
+    for (const Row &R : Expanded) {
+      if (R.front()->K == Pat::Range)
+        Ranges.push_back(R.front());
       if (R.front()->K == Pat::Ctor &&
           llvm::none_of(Seen, [&](const llvm::APSInt &V) {
             return llvm::APSInt::isSameValue(V, R.front()->Value);
           }))
         Seen.push_back(R.front()->Value);
+    }
     std::optional<SmallVector<llvm::APSInt, 8>> All = allCtors(Ty);
     // An integer type whose every value is listed is complete too.
     bool IsInteger = Ty->isIntegerType() && !Ty->isEnumeralType();
@@ -2621,11 +2836,13 @@ public:
     };
     if (All && llvm::all_of(*All, IsSeen)) {
       for (const llvm::APSInt &C : *All)
-        if (auto W = usefulCtor(Expanded, Q, Types, C))
-          return W;
+        if (!HeadIsRange || inRange(Head, C))
+          if (auto W = usefulCtor(Expanded, Q, Types, C))
+            return W;
       return std::nullopt;
     }
 
+    // Rows of a range are left out: they may not match the values here.
     SmallVector<Row, 8> Default;
     for (const Row &R : Expanded)
       if (R.front()->K == Pat::Wild)
@@ -2634,7 +2851,28 @@ public:
     if (!W)
       return std::nullopt;
     Witness First;
-    if (!Seen.empty()) {
+    if (!HeadIsRange && IsInteger && !All && !Ranges.empty()) {
+      // Some value no row matches, counting up from 0 and skipping the
+      // ranges, or '_' if there is none up to the type's maximum.
+      llvm::APSInt V(Ctx.getIntWidth(Ty), Ty->isUnsignedIntegerType());
+      llvm::APSInt Max = llvm::APSInt::getMaxValue(V.getBitWidth(),
+                                                   V.isUnsigned());
+      for (size_t I = 0, E = Seen.size() + Ranges.size(); I <= E; ++I) {
+        const Pat *Covering = nullptr;
+        for (const Pat *R : Ranges)
+          if (inRange(R, V))
+            Covering = R;
+        if (!Covering && !IsSeen(V)) {
+          First.IsWild = false;
+          First.Value = V;
+          break;
+        }
+        llvm::APSInt Last = Covering ? Covering->Hi : V;
+        if (Last == Max)
+          break;
+        V = Last + 1;
+      }
+    } else if (!HeadIsRange && !Seen.empty()) {
       if (All) {
         for (const llvm::APSInt &C : *All)
           if (!IsSeen(C)) {
@@ -2700,6 +2938,12 @@ private:
     Arena.emplace_back();
     Arena.back().K = K;
     return Arena.back();
+  }
+
+  /// Whether the range \p R includes the value \p V.
+  static bool inRange(const Pat *R, const llvm::APSInt &V) {
+    return llvm::APSInt::compareValues(R->Value, V) <= 0 &&
+           llvm::APSInt::compareValues(V, R->Hi) <= 0;
   }
 
   /// Replaces a row whose first pattern is an or-pattern by one row per
@@ -2804,6 +3048,10 @@ private:
         if (!llvm::APSInt::isSameValue(Head->Value, C))
           return false;
         Out.append(Head->Subs.begin(), Head->Subs.end());
+      } else if (Head->K == Pat::Range) {
+        if (!inRange(Head, C))
+          return false;
+        Out.append(N, &WildPat);
       } else {
         Out.append(N, &WildPat);
       }
@@ -2839,10 +3087,17 @@ private:
 
 } // namespace
 
-/// Whether \p P contains a value pattern whose value is not known yet.
+/// Whether \p P contains a value or range pattern whose value is not known
+/// yet, or a type pattern not resolved yet.
 static bool hasDependentSafeCxxPatternValue(const SafeCxxPattern *P) {
-  if (P->isValue())
-    return P->getValue()->isValueDependent();
+  if (P->hasExprChildren())
+    return llvm::any_of(P->children(), [](const Stmt *Child) {
+      return cast<Expr>(Child)->isValueDependent();
+    });
+  if (P->isType()) {
+    const SafeCxxPattern *Resolved = P->getResolvedPattern();
+    return !Resolved || hasDependentSafeCxxPatternValue(Resolved);
+  }
   return llvm::any_of(P->children(), [](const Stmt *Child) {
     return hasDependentSafeCxxPatternValue(cast<SafeCxxPattern>(Child));
   });

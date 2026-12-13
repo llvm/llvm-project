@@ -4250,6 +4250,147 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
     StringRef Spelling = PP.getSpelling(T, Buffer);
     return Spelling.contains("..") || Spelling.starts_with(".");
   };
+  auto ExpectedPattern = [&]() -> SafeCxxPattern * {
+    Diag(Tok, diag::err_safecxx_match_expected_pattern);
+    return nullptr;
+  };
+  // The number spelled by characters [Begin, Begin + Len) of the numeric
+  // literal T.
+  auto ParseNumericPart = [&](const Token &T, unsigned Begin,
+                              unsigned Len) -> ExprResult {
+    if (!Len) {
+      Diag(T, diag::err_safecxx_match_expected_pattern);
+      return ExprError();
+    }
+    // The literal parser requires the byte after a number not to continue
+    // it, as the '.' of '..' does in the source, so the part is spelled in
+    // the preprocessor's scratch buffer, located at its place in T.
+    SmallString<16> Buffer;
+    StringRef Spelling = PP.getSpelling(T, Buffer).substr(Begin, Len);
+    SourceLocation Loc = T.getLocation().getLocWithOffset(Begin);
+    Token Part;
+    Part.startToken();
+    Part.setKind(tok::numeric_constant);
+    PP.CreateString(Spelling, Part, Loc, Loc.getLocWithOffset(Len));
+    return Actions.ActOnNumericConstant(Part, getCurScope());
+  };
+  // A bound of a range: an optionally negated numeric or character literal,
+  // or '(constant-expression)'.
+  auto ParseRangeBound = [&]() -> ExprResult {
+    if (Tok.is(tok::l_paren)) {
+      BalancedDelimiterTracker T(*this, tok::l_paren);
+      T.consumeOpen();
+      ExprResult Value;
+      {
+        llvm::SaveAndRestore NotGuard(SafeCxxMatchGuard, false);
+        Value = ParseExpression();
+      }
+      if (Value.isInvalid()) {
+        T.skipToEnd();
+        return ExprError();
+      }
+      if (T.consumeClose())
+        return ExprError();
+      return Actions.ActOnParenExpr(T.getOpenLocation(), T.getCloseLocation(),
+                                    Value.get());
+    }
+    SourceLocation MinusLoc;
+    if (Tok.is(tok::minus))
+      MinusLoc = ConsumeToken();
+    ExprResult E;
+    if (Tok.is(tok::numeric_constant) && !IsRangeLiteral(Tok))
+      E = Actions.ActOnNumericConstant(Tok, getCurScope());
+    else if (Tok.isOneOf(tok::char_constant, tok::wide_char_constant,
+                         tok::utf8_char_constant, tok::utf16_char_constant,
+                         tok::utf32_char_constant))
+      E = Actions.ActOnCharacterConstant(Tok, getCurScope());
+    else {
+      ExpectedPattern();
+      return ExprError();
+    }
+    ConsumeToken();
+    if (E.isUsable() && MinusLoc.isValid())
+      E = Actions.ActOnUnaryOp(getCurScope(), MinusLoc, tok::minus, E.get());
+    return E;
+  };
+  // The rest of a range after its '..': '=' and an upper bound, an upper
+  // bound, or nothing.
+  auto FinishRange = [&](Expr *Lower,
+                         SourceLocation DotDotLoc) -> SafeCxxPattern * {
+    bool Inclusive = Tok.is(tok::equal) && !NextToken().is(tok::greater);
+    if (Inclusive)
+      ConsumeToken();
+    Expr *Upper = nullptr;
+    if (Inclusive || Tok.isOneOf(tok::numeric_constant, tok::minus,
+                                 tok::l_paren) ||
+        tok::isLiteral(Tok.getKind())) {
+      ExprResult E = ParseRangeBound();
+      if (E.isInvalid())
+        return nullptr;
+      Upper = E.get();
+    }
+    if (!Lower && !Upper)
+      return ExpectedPattern();
+    return Actions.ActOnSafeCxxRangePattern(Lower, DotDotLoc, Inclusive,
+                                            Upper);
+  };
+  // A range from '..', which lexes as two '.' tokens, or as '.' and a
+  // numeric literal '.N' when the upper bound follows at once.
+  auto IsDotDot = [&]() {
+    return Tok.is(tok::period) &&
+           (NextToken().is(tok::period) || IsRangeLiteral(NextToken()));
+  };
+  auto ParseDotDot = [&](Expr *Lower) -> SafeCxxPattern * {
+    SourceLocation DotDotLoc = ConsumeToken();
+    if (Tok.is(tok::numeric_constant)) {
+      SmallString<16> Buffer;
+      StringRef Spelling = PP.getSpelling(Tok, Buffer);
+      if (Spelling.drop_front().contains("."))
+        return ExpectedPattern();
+      ExprResult Upper = ParseNumericPart(Tok, 1, Spelling.size() - 1);
+      ConsumeToken();
+      if (Upper.isInvalid())
+        return nullptr;
+      return Actions.ActOnSafeCxxRangePattern(Lower, DotDotLoc,
+                                              /*Inclusive=*/false,
+                                              Upper.get());
+    }
+    if (!TryConsumeToken(tok::period))
+      return ExpectedPattern();
+    return FinishRange(Lower, DotDotLoc);
+  };
+  // A range whose lower bound is a numeric literal: 'lo..hi' lexes as one
+  // numeric literal, and 'lo..' as one followed by the rest.
+  auto ParseNumericRange = [&]() -> SafeCxxPattern * {
+    SourceLocation MinusLoc;
+    if (Tok.is(tok::minus))
+      MinusLoc = ConsumeToken();
+    Token Lit = Tok;
+    SmallString<16> Buffer;
+    StringRef Spelling = PP.getSpelling(Lit, Buffer);
+    size_t Pos = Spelling.find("..");
+    if (Pos == StringRef::npos || !Pos)
+      return ExpectedPattern();
+    StringRef Rest = Spelling.substr(Pos + 2);
+    if (Rest.contains("."))
+      return ExpectedPattern();
+    ExprResult Lower = ParseNumericPart(Lit, 0, Pos);
+    if (Lower.isUsable() && MinusLoc.isValid())
+      Lower = Actions.ActOnUnaryOp(getCurScope(), MinusLoc, tok::minus,
+                                   Lower.get());
+    SourceLocation DotDotLoc = Lit.getLocation().getLocWithOffset(Pos);
+    ExprResult Upper;
+    if (!Rest.empty())
+      Upper = ParseNumericPart(Lit, Pos + 2, Rest.size());
+    ConsumeToken();
+    if (Lower.isInvalid() || Upper.isInvalid())
+      return nullptr;
+    if (!Rest.empty())
+      return Actions.ActOnSafeCxxRangePattern(Lower.get(), DotDotLoc,
+                                              /*Inclusive=*/false,
+                                              Upper.get());
+    return FinishRange(Lower.get(), DotDotLoc);
+  };
 
   // A binding mode: '^', '^const', '&', 'cpy' or 'rel' before a binding.
   SafeCxxPattern::BindingMode Mode = SafeCxxPattern::BindDefault;
@@ -4306,8 +4447,8 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
 
   // '.' identifier ( '(' pattern ')' )[opt]
   if (Tok.is(tok::period)) {
-    if (NextToken().is(tok::period) || IsRangeLiteral(NextToken()))
-      return Unsupported(0);
+    if (IsDotDot())
+      return ParseDotDot(/*Lower=*/nullptr);
     SourceLocation DotLoc = ConsumeToken();
     if (Tok.isNot(tok::identifier)) {
       Diag(Tok, diag::err_expected) << tok::identifier;
@@ -4358,11 +4499,50 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
                                    Value.get());
     if (Value.isInvalid())
       return nullptr;
+    if (IsDotDot())
+      return ParseDotDot(Value.get());
     return Actions.ActOnSafeCxxValuePattern(Value.get());
   }
 
-  if (Tok.is(tok::l_brace))
-    return Unsupported(1);
+  // '{' type '}' ( '(' pattern ')' )[opt]
+  if (Tok.is(tok::l_brace)) {
+    BalancedDelimiterTracker Braces(*this, tok::l_brace);
+    Braces.consumeOpen();
+    TypeResult Ty = ParseTypeName();
+    if (Ty.isInvalid()) {
+      Braces.skipToEnd();
+      return nullptr;
+    }
+    if (Braces.consumeClose())
+      return nullptr;
+    TypeSourceInfo *TInfo = nullptr;
+    Actions.GetTypeFromParser(Ty.get(), &TInfo);
+    if (!TInfo)
+      return nullptr;
+    SourceLocation LParenLoc, RParenLoc;
+    SafeCxxPattern *Sub = nullptr;
+    if (Tok.is(tok::l_paren)) {
+      BalancedDelimiterTracker T(*this, tok::l_paren);
+      T.consumeOpen();
+      if (Tok.is(tok::r_paren)) {
+        Diag(Tok, diag::err_safecxx_match_expected_pattern);
+        T.consumeClose();
+        return nullptr;
+      }
+      Sub = ParseSafeCxxPattern();
+      if (!Sub) {
+        T.skipToEnd();
+        return nullptr;
+      }
+      if (T.consumeClose())
+        return nullptr;
+      LParenLoc = T.getOpenLocation();
+      RParenLoc = T.getCloseLocation();
+    }
+    return Actions.ActOnSafeCxxTypePattern(
+        Braces.getOpenLocation(), TInfo, Braces.getCloseLocation(), LParenLoc,
+        Sub, RParenLoc);
+  }
 
   // '[' pattern, ... ']': an aggregate.
   if (Tok.is(tok::l_square)) {
@@ -4398,7 +4578,16 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
   if (IsNegative || tok::isLiteral(Tok.getKind()) ||
       Tok.isOneOf(tok::kw_true, tok::kw_false)) {
     if (IsRangeLiteral(IsNegative ? NextToken() : Tok))
-      return Unsupported(0);
+      return ParseNumericRange();
+    // A literal followed by '..' is the lower bound of a range.
+    if ((IsNegative ? GetLookAheadToken(2) : NextToken()).is(tok::period)) {
+      ExprResult Lower = ParseRangeBound();
+      if (Lower.isInvalid())
+        return nullptr;
+      if (!IsDotDot())
+        return ExpectedPattern();
+      return ParseDotDot(Lower.get());
+    }
     ExprResult Value;
     {
       llvm::SaveAndRestore NotGuard(SafeCxxMatchGuard, false);

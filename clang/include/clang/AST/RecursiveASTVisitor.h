@@ -3157,6 +3157,12 @@ DEF_TRAVERSE_STMT(SafeCxxSliceExpr, {})
 DEF_TRAVERSE_STMT(SafeCxxPattern, {
   if (BindingDecl *BD = S->getBindingDecl())
     TRY_TO(TraverseDecl(BD));
+  if (S->isType()) {
+    TRY_TO(TraverseTypeLoc(S->getTypeSourceInfo()->getTypeLoc()));
+    // The resolved pattern declares the bindings in scope in the arm.
+    if (SafeCxxPattern *Resolved = S->getResolvedPattern())
+      TRY_TO(TraverseStmt(Resolved));
+  }
 })
 DEF_TRAVERSE_STMT(SafeCxxMatchExpr, {
   // The operand variable and the arms' tests are implicit.
