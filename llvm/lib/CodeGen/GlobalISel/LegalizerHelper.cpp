@@ -9883,7 +9883,6 @@ LegalizerHelper::LegalizeResult
 LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
   auto [DstReg, DstTy, Src0Reg, Src0Ty, Src1Reg, Src1Ty] =
       MI.getFirst3RegLLTs();
-  LLT IdxTy = LLT::scalar(32);
 
   ArrayRef<int> Mask = MI.getOperand(3).getShuffleMask();
   Register Undef;
@@ -9907,9 +9906,10 @@ LegalizerHelper::lowerShuffleVector(MachineInstr &MI) {
     int ExtractIdx = Idx < NumElts ? Idx : Idx - NumElts;
     auto [It, Inserted] = CachedExtract.try_emplace(Idx);
     if (Inserted) {
-      auto IdxK = MIRBuilder.buildConstant(IdxTy, ExtractIdx);
       It->second =
-          MIRBuilder.buildExtractVectorElement(EltTy, SrcVec, IdxK).getReg(0);
+          MIRBuilder
+              .buildExtractVectorElementConstant(EltTy, SrcVec, ExtractIdx)
+              .getReg(0);
     }
     BuildVec.push_back(It->second);
   }
