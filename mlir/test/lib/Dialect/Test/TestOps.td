@@ -4588,6 +4588,16 @@ def OpWithPropertyPredicates : TEST_PropOp<"op_with_property_predicates"> {
   let assemblyFormat = "attr-dict prop-dict";
 }
 
+// An integer property that must index into the operands of its op.
+def OperandIndexProp : ConfinedProp<I64Prop,
+    CPred<"$_self < static_cast<int64_t>(($_op).getNumOperands())">,
+    "value less than the number of operands">;
+
+def TestOperandIndexPropOp : TEST_PropOp<"operand_index_prop"> {
+  let summary = "op with a property constraint that references the op";
+  let arguments = (ins Variadic<AnyType>:$inputs, OperandIndexProp:$index);
+}
+
 def TestPropPatternOp1 : TEST_PropOp<"prop_pattern_op_1"> {
   let arguments = (ins
     StringProp:$tag,

@@ -331,20 +331,14 @@ static ::llvm::LogicalResult {0}(
 /// Property constraints cannot reference anything other than `$_self` and
 /// `$_op`. {3} is the interface type of the property.
 static const char *const propConstraintCode = R"(
-  static ::llvm::LogicalResult {0}(
-      {3} prop, ::llvm::StringRef propName, llvm::function_ref<::mlir::InFlightDiagnostic()> emitError) {{
-    if (!({1}))
-      return emitError() << "property '" << propName
-          << "' failed to satisfy constraint: {2}";
-    return ::mlir::success();
-  }
-  static ::llvm::LogicalResult {0}(
-      ::mlir::Operation *op, {3} prop, ::llvm::StringRef propName) {{
-    return {0}(prop, propName, [op]() {{
-      return op->emitOpError();
-    });
-  }
-  )";
+static ::llvm::LogicalResult {0}(
+    ::mlir::Operation *op, {3} prop, ::llvm::StringRef propName) {{
+  if (!({1}))
+    return op->emitOpError() << "property '" << propName
+        << "' failed to satisfy constraint: {2}";
+  return ::mlir::success();
+}
+)";
 
 /// Code for a successor constraint.
 static const char *const successorConstraintCode = R"(
