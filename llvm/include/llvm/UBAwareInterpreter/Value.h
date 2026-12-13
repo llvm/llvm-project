@@ -214,6 +214,10 @@ class Provenance : public RefCountedBase<Provenance> {
   // Address components are ignored.
   CaptureComponents Capability;
 
+  // True iff this node differs from its parent only in Capability.
+  // Changing another non-capability property like nofree must clear this flag.
+  bool OnlyCapabilityDiffFromParent = false;
+
   // TODO: modeling nofree
   // TODO: modeling inrange(Start, End) attribute
 
@@ -232,8 +236,9 @@ public:
   }
 
   Provenance(Provenance &Parent, IntrusiveRefCntPtr<MemoryObject> Obj,
-             CaptureComponents Capability)
-      : Parent(&Parent), Obj(std::move(Obj)), Capability(Capability) {
+             CaptureComponents Capability, bool OnlyCapabilityDiffFromParent)
+      : Parent(&Parent), Obj(std::move(Obj)), Capability(Capability),
+        OnlyCapabilityDiffFromParent(OnlyCapabilityDiffFromParent) {
     assert((Capability & CaptureComponents::Address) ==
                CaptureComponents::None &&
            "Address capture is not modeled.");
@@ -261,14 +266,16 @@ public:
   bool isWildcard() const { return Wildcard != nullptr; }
 
   IntrusiveRefCntPtr<Provenance>
-  cloneWithCapability(CaptureComponents NewCapability, Provenance &NewParent) {
-    IntrusiveRefCntPtr<Provenance> Res =
-        makeIntrusiveRefCnt<Provenance>(NewParent, Obj, NewCapability);
+  cloneWithCapability(CaptureComponents NewCapability, Provenance &NewParent,
+                      bool OnlyCapabilityDiffFromParent) {
+    IntrusiveRefCntPtr<Provenance> Res = makeIntrusiveRefCnt<Provenance>(
+        NewParent, Obj, NewCapability, OnlyCapabilityDiffFromParent);
     Res->Wildcard = Wildcard;
     return Res;
   }
   IntrusiveRefCntPtr<Provenance> clone() {
-    return cloneWithCapability(Capability, *this);
+    return cloneWithCapability(Capability, *this,
+                               /*OnlyCapabilityDiffFromParent=*/true);
   }
   void captureCapability(CaptureComponents CapturedMask) {
     // A child never has more permissions than its parent, so an unchanged
@@ -284,10 +291,20 @@ public:
       Worklist.append(Cur->Children.begin(), Cur->Children.end());
     }
   }
-  bool isDerivedFrom(const Provenance &Other) const {
-    for (const Provenance *Cur = this; Cur; Cur = Cur->Parent.get())
+  /// Returns true if \p Other is an ancestor of this provenance. If
+  /// \p OnlyCapabilityDiff is non-null, also stores whether every node from
+  /// this provenance through \p Other differs from its parent only in
+  /// capability.
+  bool isDerivedFrom(const Provenance &Other,
+                     bool *OnlyCapabilityDiff = nullptr) const {
+    if (OnlyCapabilityDiff)
+      *OnlyCapabilityDiff = true;
+    for (const Provenance *Cur = this; Cur; Cur = Cur->Parent.get()) {
+      if (OnlyCapabilityDiff)
+        *OnlyCapabilityDiff &= Cur->OnlyCapabilityDiffFromParent;
       if (Cur == &Other)
         return true;
+    }
     return false;
   }
   Provenance *getParent() const { return Parent.get(); }

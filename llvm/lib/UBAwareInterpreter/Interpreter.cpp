@@ -2675,34 +2675,38 @@ public:
   void applyCaptures(Frame::CapturedProvenanceList &Captures,
                      AnyValue &RetVal) {
     for (auto &[Prov, CI] : Captures) {
-      bool IsReturned = false;
+      Provenance *RetProv = nullptr;
       CaptureComponents RetCapability = CaptureComponents::None;
+      bool OnlyCapabilityDiff = false;
       if (RetVal.isPointer()) {
-        auto &RetProv = RetVal.asPointer().provenance();
-        if (RetProv.isDerivedFrom(*Prov)) {
-          IsReturned = true;
-          RetCapability = RetProv.capability() & CI.getRetComponents();
+        auto &RetProvRef = RetVal.asPointer().provenance();
+        if (RetProvRef.isDerivedFrom(*Prov, &OnlyCapabilityDiff)) {
+          RetProv = &RetProvRef;
+          RetCapability = RetProvRef.capability() & CI.getRetComponents();
         }
       }
 
       Prov->captureCapability(CI.getOtherComponents());
 
-      if (IsReturned) {
-        const Pointer &RetPtr = RetVal.asPointer();
-        Provenance *RetParent = Prov->getParent();
-        assert(RetParent && "Captured provenance must have a parent.");
-        // Recover the original provenance and tag only when doing so does not
-        // add back permissions that an inner capture already removed.
-        if (capturesFullProvenance(CI.getRetComponents()) &&
-            RetParent->capability() == RetCapability) {
-          RetVal = RetPtr.getWithNewProvenance(RetParent);
-        } else {
-          // Return and other captures never share provenance. This copy gets
-          // its own tag and is attached outside this capture boundary.
-          auto NewProv = RetPtr.provenance().cloneWithCapability(RetCapability,
-                                                                 *RetParent);
-          RetVal = RetPtr.getWithNewProvenance(std::move(NewProv));
-        }
+      if (!RetProv)
+        continue;
+      // Update the provenance of returned pointer derived from this argument.
+
+      const Pointer &RetPtr = RetVal.asPointer();
+      Provenance *RetParent = Prov->getParent();
+      assert(RetParent && "Captured provenance must have a parent.");
+      // Recover the original provenance and tag only when the returned
+      // provenance only differs from it in capability, and doing so does not
+      // add back permissions that an inner capture already removed.
+      if (capturesFullProvenance(CI.getRetComponents()) && OnlyCapabilityDiff &&
+          RetParent->capability() == RetCapability) {
+        RetVal = RetPtr.getWithNewProvenance(RetParent);
+      } else {
+        // Return and other captures never share provenance. This copy gets
+        // its own tag and is attached outside this capture boundary.
+        auto NewProv = RetPtr.provenance().cloneWithCapability(
+            RetCapability, *RetParent, OnlyCapabilityDiff);
+        RetVal = RetPtr.getWithNewProvenance(std::move(NewProv));
       }
     }
   }

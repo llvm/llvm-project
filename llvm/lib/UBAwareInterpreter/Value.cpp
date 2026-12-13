@@ -25,7 +25,9 @@ IntrusiveRefCntPtr<Provenance> Provenance::nullary() {
 IntrusiveRefCntPtr<Provenance>
 Provenance::getWithKnownMemoryObject(MemoryObject &KnownObj) {
   assert(!Obj && Wildcard && "The memory object has been determined.");
-  auto Res = makeIntrusiveRefCnt<Provenance>(*this, &KnownObj, Capability);
+  auto Res =
+      makeIntrusiveRefCnt<Provenance>(*this, &KnownObj, Capability,
+                                      /*OnlyCapabilityDiffFromParent=*/false);
   Res->Wildcard = Wildcard;
   Res->Tag = APInt();
   return Res;
