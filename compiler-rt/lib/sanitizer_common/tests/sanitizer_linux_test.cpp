@@ -265,7 +265,7 @@ static const uptr kCloneStackSize = 64 * 1024;
 
 // FIXME: internal_clone returns the raw syscall result on these, which
 // internal_iserror does not recognize as an error.
-#    if !defined(__i386__) && !defined(__powerpc64__) && !defined(__mips__)
+#    if !defined(__i386__) && !defined(__mips__)
 TEST(SanitizerLinux, InternalCloneError) {
   char* stack = (char*)MmapOrDie(kCloneStackSize, "InternalCloneError");
   int ran = 0;
