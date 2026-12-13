@@ -3213,6 +3213,74 @@ static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
   return SafeCxxIteratorForRange::Built;
 }
 
+/// Safe C++: the loop over an integer N in a safety file counts from zero
+/// up to N, as in Circle:
+/// \code
+///   auto&& __range = N;
+///   T __begin = 0;              // T is N's type, unqualified
+///   T __end = __range;
+///   __begin != __end            // condition
+///   loop-variable = __begin     // loop variable
+///   ++__begin                   // increment
+/// \endcode
+static SafeCxxIteratorForRange BuildSafeCxxIntegerForRange(
+    Sema &SemaRef, Scope *S, VarDecl *RangeVar, VarDecl *LoopVar,
+    SourceLocation ColonLoc, Sema::BuildForRangeKind Kind,
+    StmtResult &BeginDeclStmt, StmtResult &EndDeclStmt, ExprResult &Cond,
+    ExprResult &Inc) {
+  ASTContext &Context = SemaRef.Context;
+  QualType T = RangeVar->getType().getNonReferenceType().getUnqualifiedType();
+  if (!T->isIntegralType(Context) || T->isBooleanType() ||
+      !SemaRef.isSafeCxxSafetyOn(ColonLoc))
+    return SafeCxxIteratorForRange::NotApplicable;
+
+  // Divide by 2, since the variables are in the inner scope (loop body).
+  const std::string DepthStr = std::to_string(S->getDepth() / 2);
+  auto MakeVar = [&](StringRef Name, Expr *Init) -> VarDecl * {
+    VarDecl *Var = SemaRef.BuildForRangeVarDecl(
+        ColonLoc, T, SemaRef.PP.getIdentifierInfo(Name.str() + DepthStr),
+        /*IsConstexpr=*/false);
+    SemaRef.AddInitializerToDecl(Var, Init, /*DirectInit=*/false);
+    return Var->isInvalidDecl() ? nullptr : Var;
+  };
+
+  llvm::APInt Zero(Context.getIntWidth(Context.IntTy), 0);
+  Expr *ZeroLit = IntegerLiteral::Create(Context, Zero, Context.IntTy, ColonLoc);
+  VarDecl *BeginVar = MakeVar("__begin", ZeroLit);
+  ExprResult RangeRef = SemaRef.BuildDeclRefExpr(
+      RangeVar, RangeVar->getType().getNonReferenceType(), VK_LValue,
+      ColonLoc);
+  if (!BeginVar || RangeRef.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+  VarDecl *EndVar = MakeVar("__end", RangeRef.get());
+  if (!EndVar)
+    return SafeCxxIteratorForRange::Invalid;
+
+  BeginDeclStmt = SemaRef.ActOnDeclStmt(SemaRef.ConvertDeclToDeclGroup(BeginVar),
+                                        ColonLoc, ColonLoc);
+  EndDeclStmt = SemaRef.ActOnDeclStmt(SemaRef.ConvertDeclToDeclGroup(EndVar),
+                                      ColonLoc, ColonLoc);
+
+  auto Ref = [&](VarDecl *Var) -> Expr * {
+    return SemaRef.BuildDeclRefExpr(Var, T, VK_LValue, ColonLoc);
+  };
+  Cond = SemaRef.ActOnBinOp(S, ColonLoc, tok::exclaimequal, Ref(BeginVar),
+                            Ref(EndVar));
+  if (!Cond.isInvalid())
+    Cond = SemaRef.CheckBooleanCondition(ColonLoc, Cond.get());
+  if (!Cond.isInvalid())
+    Cond = SemaRef.ActOnFinishFullExpr(Cond.get(), /*DiscardedValue=*/false);
+  Inc = SemaRef.ActOnUnaryOp(S, ColonLoc, tok::plusplus, Ref(BeginVar));
+  if (!Inc.isInvalid())
+    Inc = SemaRef.ActOnFinishFullExpr(Inc.get(), /*DiscardedValue=*/false);
+  if (Cond.isInvalid() || Inc.isInvalid())
+    return SafeCxxIteratorForRange::Invalid;
+
+  if (!LoopVar->isInvalidDecl() && Kind != Sema::BFRK_Check)
+    SemaRef.AddInitializerToDecl(LoopVar, Ref(BeginVar), /*DirectInit=*/false);
+  return SafeCxxIteratorForRange::Built;
+}
+
 StmtResult Sema::BuildCXXForRangeStmt(
     SourceLocation ForLoc, SourceLocation CoawaitLoc, Stmt *InitStmt,
     SourceLocation ColonLoc, Stmt *RangeDecl, Stmt *Begin, Stmt *End,
@@ -3245,12 +3313,15 @@ StmtResult Sema::BuildCXXForRangeStmt(
     // The range is implicitly used as a placeholder when it is dependent.
     RangeVar->markUsed(Context);
     ActOnDependentForRangeInitializer(LoopVar, Kind);
-  } else if (!BeginDeclStmt.get() &&
-             CoawaitLoc.isInvalid() &&
-             BuildSafeCxxIteratorForRange(*this, S, RangeVar, LoopVar,
+  } else if (!BeginDeclStmt.get() && CoawaitLoc.isInvalid() &&
+             (BuildSafeCxxIntegerForRange(*this, S, RangeVar, LoopVar,
                                           ColonLoc, Kind, BeginDeclStmt,
                                           EndDeclStmt, NotEqExpr, IncrExpr) !=
-                 SafeCxxIteratorForRange::NotApplicable) {
+                  SafeCxxIteratorForRange::NotApplicable ||
+              BuildSafeCxxIteratorForRange(*this, S, RangeVar, LoopVar,
+                                           ColonLoc, Kind, BeginDeclStmt,
+                                           EndDeclStmt, NotEqExpr, IncrExpr) !=
+                  SafeCxxIteratorForRange::NotApplicable)) {
     if (!BeginDeclStmt.isUsable() || !EndDeclStmt.isUsable() ||
         !NotEqExpr.isUsable() || !IncrExpr.isUsable())
       return StmtError();
