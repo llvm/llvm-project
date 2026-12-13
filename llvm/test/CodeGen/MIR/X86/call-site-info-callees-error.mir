@@ -1,0 +1,24 @@
+# RUN: not llc -mtriple=x86_64-- -passes=no-op-machine-function %s -o - 2>&1 | FileCheck %s
+# CHECK: [[@LINE+16]]:42: use of undefined function 'missing'
+--- |
+  define void @callee() {
+    ret void
+  }
+
+  define void @caller(ptr %fp) {
+    call void %fp(), !callees !0
+    ret void
+  }
+
+  !0 = !{ptr @callee}
+...
+---
+name: caller
+callSites:
+  - { bb: '%bb.0', offset: 0, callees: [ missing ] }
+body: |
+  bb.0:
+    liveins: $rdi
+    CALL64r killed renamable $rdi, csr_64, implicit $rsp, implicit $ssp
+    RET 0
+...
