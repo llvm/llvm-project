@@ -21,8 +21,8 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <__unsigned_integer _Tp>
-_LIBCPP_HIDE_FROM_ABI constexpr _Tp bit_reverse(_Tp __t) noexcept {
-  return __builtin_elementwise_bitreverse(__t);
+[[nodiscard]] constexpr _Tp bit_reverse(_Tp __t) noexcept {
+  return __builtin_bitreverseg(__t);
 }
 
 _LIBCPP_END_NAMESPACE_STD
