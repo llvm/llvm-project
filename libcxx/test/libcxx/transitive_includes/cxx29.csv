@@ -40,9 +40,16 @@ barrier ctime
 barrier limits
 barrier ratio
 barrier version
+bit array
+bit cctype
 bit climits
+bit compare
 bit cstdint
+bit cwchar
+bit cwctype
+bit initializer_list
 bit limits
+bit stdexcept
 bit version
 bitset cctype
 bitset climits
