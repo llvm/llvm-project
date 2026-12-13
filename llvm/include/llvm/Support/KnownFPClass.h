@@ -181,30 +181,6 @@ public:
     return std::nullopt;
   }
 
-  void setSignBit(std::optional<bool> Sign) {
-    if (Sign && !*Sign) {
-      KnownFPMask &= FPClassMask::kfcPosSignBit;
-      return;
-    }
-    if (Sign && *Sign) {
-      KnownFPMask &= FPClassMask::kfcNegSignBit;
-      return;
-    }
-    // Set sign to unknown.
-    if ((KnownFPMask & FPClassMask::kfcQNan) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcQNan;
-    if ((KnownFPMask & FPClassMask::kfcSNan) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcSNan;
-    if ((KnownFPMask & FPClassMask::kfcInf) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcInf;
-    if ((KnownFPMask & FPClassMask::kfcNormal) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcNormal;
-    if ((KnownFPMask & FPClassMask::kfcSubnormal) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcSubnormal;
-    if ((KnownFPMask & FPClassMask::kfcZero) != FPClassMask::kfcNone)
-      KnownFPMask |= FPClassMask::kfcZero;
-  }
-
   KnownFPClass(FPClassMask Known = FPClassMask::kfcAllFlags)
       : KnownFPMask(Known) {}
   KnownFPClass(FPClassTest Known) : KnownFPMask(toFPClassMask(Known)) {}
@@ -465,12 +441,18 @@ public:
   LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS,
                                     const KnownFPClass &RHS, DenormalMode Mode);
 
-  // Special case of fmul x, x.
+  LLVM_ABI static KnownFPClass
+  fmul(const KnownFPClass &LHS, const APFloat &RHS,
+       DenormalMode Mode = DenormalMode::getDynamic());
+
+  /// Special case of fmul x, x.
   LLVM_ABI static KnownFPClass square(const KnownFPClass &Src,
                                       DenormalMode Mode);
 
-  LLVM_ABI static KnownFPClass fmul(const KnownFPClass &LHS, const APFloat &RHS,
-                                    DenormalMode Mode);
+  /// Special cases of fmul -x, x and fmul x, -x.
+  LLVM_ABI static KnownFPClass
+  neg_square(const KnownFPClass &Src,
+             DenormalMode Mode = DenormalMode::getDynamic());
 
   /// Report known values for fdiv
   LLVM_ABI static KnownFPClass fdiv(const KnownFPClass &LHS,
@@ -506,10 +488,21 @@ public:
                                           const KnownFPClass &Addend,
                                           DenormalMode Mode);
 
+  /// Report known values for fma(-x, x, addend) and fma(x, -x, addend)
+  LLVM_ABI static KnownFPClass
+  fma_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
+                 DenormalMode Mode = DenormalMode::getDynamic());
+
   /// Report known values for fmuladd squared, squared, addend
   LLVM_ABI static KnownFPClass fmuladd_square(const KnownFPClass &Squared,
                                               const KnownFPClass &Addend,
                                               DenormalMode Mode);
+
+  /// Report known values for fmuladd (-x, x, addend) and fmuladd (x, -x,
+  /// addend)
+  LLVM_ABI static KnownFPClass
+  fmuladd_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
+                     DenormalMode = DenormalMode::getDynamic());
 
   /// Propagate known class for sqrt
   LLVM_ABI static KnownFPClass

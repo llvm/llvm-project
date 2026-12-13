@@ -16507,14 +16507,8 @@ LambdaScopeInfo *Sema::RebuildLambdaScopeInfo(CXXMethodDecl *CallOperator) {
   LSI->AfterParameterList = CurContext == CallOperator;
   LSI->BeforeCompoundStatement = false;
 
-  // GLTemplateParameterList is necessary for getCurGenericLambda() which is
-  // used at the point of dealing with potential captures.
-  //
-  // We don't use LambdaClass->isGenericLambda() because this value doesn't
-  // flip for instantiated generic lambdas, where no FunctionTemplateDecls are
-  // associated. (Technically, we could recover that list from their
-  // instantiation patterns, but for now, the GLTemplateParameterList seems
-  // unnecessary in these cases.)
+  // A generic lambda's call operator specialization has no template parameter
+  // list, even though the closure is still marked as generic.
   if (FunctionTemplateDecl *FTD = CallOperator->getDescribedFunctionTemplate())
     LSI->GLTemplateParameterList = FTD->getTemplateParameters();
   const LambdaCaptureDefault LCD = LambdaClass->getLambdaCaptureDefault();
@@ -19148,6 +19142,10 @@ CreateNewDecl:
       New = RecordDecl::Create(Context, Kind, SearchDC, KWLoc, Loc, Name,
                                cast_or_null<RecordDecl>(PrevDecl));
   }
+
+  // Impossible to declare struct/union/class in enum.
+  if (TUK == TagUseKind::Declaration && DC->getDeclKind() == Decl::Enum)
+    Invalid = true;
 
   // Only C23 and later allow defining new types in 'offsetof()'.
   if (OOK != OffsetOfKind::Outside && TUK == TagUseKind::Definition &&

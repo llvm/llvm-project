@@ -14,11 +14,49 @@
 #include <vector>
 
 #include "lldb/Target/StackFrame.h"
+#include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/RWMutex.h"
 
 namespace lldb_private {
 
 class ScriptedThread;
+
+/// A sequence of stack frames, some possibly null, that finds a frame by
+/// StackID without a linear search.
+class StackFrameCollection {
+public:
+  using const_iterator = std::vector<lldb::StackFrameSP>::const_iterator;
+
+  size_t size() const { return m_frames.size(); }
+  bool empty() const { return m_frames.empty(); }
+  const lldb::StackFrameSP &operator[](size_t idx) const {
+    return m_frames[idx];
+  }
+  const lldb::StackFrameSP &front() const { return m_frames.front(); }
+  const lldb::StackFrameSP &back() const { return m_frames.back(); }
+  const_iterator begin() const { return m_frames.begin(); }
+  const_iterator end() const { return m_frames.end(); }
+
+  void push_back(lldb::StackFrameSP frame_sp);
+  void resize(size_t size);
+  void clear();
+  void Replace(uint32_t idx, lldb::StackFrameSP frame_sp);
+
+  /// Returns the frame with the lowest index whose StackID is \p stack_id, or
+  /// nullptr.
+  lldb::StackFrameSP Find(const StackID &stack_id) const;
+
+private:
+  void AddToIndex(uint32_t idx);
+  void RemoveFromIndex(uint32_t idx);
+
+  std::vector<lldb::StackFrameSP> m_frames;
+
+  /// Maps the call frame address of each non-null frame to the indices of the
+  /// frames with that address, in increasing order.
+  llvm::DenseMap<lldb::addr_t, llvm::SmallVector<uint32_t, 2>> m_indices_by_cfa;
+};
 
 class StackFrameList : public std::enable_shared_from_this<StackFrameList> {
 public:
@@ -170,9 +208,7 @@ protected:
   /// hold the StackFrameList mutex.
   void SelectMostRelevantFrame();
 
-  typedef std::vector<lldb::StackFrameSP> collection;
-  typedef collection::iterator iterator;
-  typedef collection::const_iterator const_iterator;
+  using const_iterator = StackFrameCollection::const_iterator;
 
   /// The thread this frame list describes.
   Thread &m_thread;
@@ -197,7 +233,7 @@ protected:
 
   /// A cache of frames. This may need to be updated when the program counter
   /// changes.
-  collection m_frames;
+  StackFrameCollection m_frames;
 
   /// The currently selected frame. An optional is used to record whether anyone
   /// has set the selected frame on this stack yet. We only let recognizers

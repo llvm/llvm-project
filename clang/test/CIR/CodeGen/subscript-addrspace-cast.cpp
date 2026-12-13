@@ -21,7 +21,7 @@ float &at(AS3 float *p, long i) {
 
 // LLVM-LABEL: define {{.*}}@_Z2atPU3AS3fl(
 // LLVM:   %[[G:.*]] = addrspacecast ptr addrspace(3) %{{.*}} to ptr
-// LLVM:   getelementptr inbounds float, ptr %[[G]]
+// LLVM:   getelementptr inbounds [4 x i8], ptr %[[G]]
 
 int &at_int(AS3 float *p, long i) {
   return ((int *)p)[i];
@@ -35,7 +35,7 @@ int &at_int(AS3 float *p, long i) {
 
 // LLVM-LABEL: define {{.*}}@_Z6at_intPU3AS3fl(
 // LLVM:   %[[G:.*]] = addrspacecast ptr addrspace(3) %{{.*}} to ptr
-// LLVM:   getelementptr inbounds i32, ptr %[[G]]
+// LLVM:   getelementptr inbounds [4 x i8], ptr %[[G]]
 
 float *g;
 void store_addr(AS3 float *p, long i) {
@@ -52,5 +52,5 @@ void store_addr(AS3 float *p, long i) {
 
 // LLVM-LABEL: define {{.*}}@_Z10store_addrPU3AS3fl(
 // LLVM:   %[[G:.*]] = addrspacecast ptr addrspace(3) %{{.*}} to ptr
-// LLVM:   %[[ELT:.*]] = getelementptr inbounds float, ptr %[[G]]
+// LLVM:   %[[ELT:.*]] = getelementptr inbounds [4 x i8], ptr %[[G]]
 // LLVM:   store ptr %[[ELT]], ptr @g

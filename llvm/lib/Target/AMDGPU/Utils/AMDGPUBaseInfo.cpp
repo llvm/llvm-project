@@ -378,6 +378,9 @@ struct MUBUFInfo {
   bool has_soffset;
   bool IsBufferInv;
   bool tfe;
+  bool offen;
+  bool idxen;
+  bool addr64;
 };
 
 struct MTBUFInfo {
@@ -387,6 +390,9 @@ struct MTBUFInfo {
   bool has_vaddr;
   bool has_srsrc;
   bool has_soffset;
+  bool offen;
+  bool idxen;
+  bool addr64;
 };
 
 struct SMInfo {
@@ -566,6 +572,27 @@ bool getMUBUFIsBufferInv(unsigned Opc) {
 bool getMUBUFTfe(unsigned Opc) {
   const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc);
   return Info && Info->tfe;
+}
+
+bool getBUFOffen(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->offen;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->offen;
+}
+
+bool getBUFIdxen(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->idxen;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->idxen;
+}
+
+bool getBUFAddr64(unsigned Opc) {
+  if (const MUBUFInfo *Info = getMUBUFOpcodeHelper(Opc))
+    return Info->addr64;
+  const MTBUFInfo *Info = getMTBUFOpcodeHelper(Opc);
+  return Info && Info->addr64;
 }
 
 bool getSMEMIsBuffer(unsigned Opc) {
@@ -3555,7 +3582,8 @@ convertSetRegImmToVgprMSBs(uint64_t Imm, uint64_t Simm16,
 
 std::optional<unsigned> convertSetRegImmToVgprMSBs(const MachineInstr &MI,
                                                    bool HasSetregVGPRMSBFixup) {
-  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32);
+  assert(MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32 ||
+         MI.getOpcode() == AMDGPU::S_SETREG_IMM32_B32_mode);
   return convertSetRegImmToVgprMSBs(MI.getOperand(0).getImm(),
                                     MI.getOperand(1).getImm(),
                                     HasSetregVGPRMSBFixup);
