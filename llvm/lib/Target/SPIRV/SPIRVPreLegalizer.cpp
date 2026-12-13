@@ -1186,7 +1186,7 @@ insertInlineAsmProcess(MachineFunction &MF, SPIRVGlobalRegistry *GR,
             MRI.setType(DefReg, RetLLT);
             Register FinalReg = TruncMI.defs().begin()->getReg();
             MachineInstr *BitcastMI = nullptr;
-            if (MRI.getType(FinalReg) != RetLLT && MRI.hasOneUse(FinalReg)) {
+            if (MRI.hasOneUse(FinalReg)) {
               MachineInstr &UseMI = *MRI.use_instr_begin(FinalReg);
               if (UseMI.getOpcode() == TargetOpcode::G_BITCAST &&
                   MRI.getType(UseMI.getOperand(0).getReg()) == RetLLT) {
