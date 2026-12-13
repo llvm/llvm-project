@@ -1131,10 +1131,10 @@ private:
   void handleLoadOrStore(Type *Ty, Instruction &I, const APInt &Offset,
                          uint64_t Size, bool IsVolatile) {
     // We allow splitting of non-volatile loads and stores where the type is an
-    // integer type. These may be used to implement 'memcpy' or other "transfer
-    // of bits" patterns.
-    bool IsSplittable =
-        Ty->isIntegerTy() && !IsVolatile && DL.typeSizeEqualsStoreSize(Ty);
+    // integer or byte type. These may be used to implement 'memcpy' or other
+    // "transfer of bits" patterns.
+    bool IsSplittable = (Ty->isIntegerTy() || Ty->isByteTy()) && !IsVolatile &&
+                        DL.typeSizeEqualsStoreSize(Ty);
 
     insertUse(I, Offset, Size, IsSplittable);
   }
@@ -2217,6 +2217,8 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
 
   Type *SplitIntTy =
       Type::getIntNTy(Ty->getContext(), NumElements * ElementBits);
+  Type *SplitByteTy =
+      Type::getByteNTy(Ty->getContext(), NumElements * ElementBits);
 
   Use *U = S.getUse();
 
@@ -2245,8 +2247,8 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
     if (LTy->isStructTy())
       return false;
     if (P.beginOffset() > S.beginOffset() || P.endOffset() < S.endOffset()) {
-      assert(LTy->isIntegerTy());
-      LTy = SplitIntTy;
+      assert(LTy->isIntegerTy() || LTy->isByteTy());
+      LTy = LTy->isByteTy() ? SplitByteTy : SplitIntTy;
     }
     if (!canConvertValue(DL, SliceTy, LTy, VScale))
       return false;
@@ -2258,8 +2260,8 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
     if (STy->isStructTy())
       return false;
     if (P.beginOffset() > S.beginOffset() || P.endOffset() < S.endOffset()) {
-      assert(STy->isIntegerTy());
-      STy = SplitIntTy;
+      assert(STy->isIntegerTy() || STy->isByteTy());
+      STy = STy->isByteTy() ? SplitByteTy : SplitIntTy;
     }
     if (!canConvertValue(DL, STy, SliceTy, VScale))
       return false;
@@ -3743,6 +3745,8 @@ private:
 
     Type *TargetTy = IsSplit ? Type::getIntNTy(LI.getContext(), SliceSize * 8)
                              : LI.getType();
+    if (IsSplit && LI.getType()->isByteTy())
+      TargetTy = Type::getByteNTy(LI.getContext(), SliceSize * 8);
     bool IsPtrAdjusted = false;
     Value *V;
     if (VecTy) {
@@ -3813,8 +3817,8 @@ private:
 
     if (IsSplit) {
       assert(!LI.isVolatile());
-      assert(LI.getType()->isIntegerTy() &&
-             "Only integer type loads and stores are split");
+      assert((LI.getType()->isIntegerTy() || LI.getType()->isByteTy()) &&
+             "Only integer and byte type loads and stores are split");
       assert(SliceSize < DL.getTypeStoreSize(LI.getType()).getFixedValue() &&
              "Split load isn't smaller than original load");
       assert(DL.typeSizeEqualsStoreSize(LI.getType()) &&
@@ -3833,8 +3837,12 @@ private:
       Value *Placeholder =
           new LoadInst(LI.getType(), PoisonValue::get(IRB.getPtrTy(AS)), "",
                        false, Align(1));
-      V = insertInteger(DL, IRB, Placeholder, V, NewBeginOffset - BeginOffset,
-                        "insert");
+      if (LI.getType()->isByteTy())
+        V = insertBits(DL, IRB, Placeholder, V, NewBeginOffset - BeginOffset,
+                       "insert");
+      else
+        V = insertInteger(DL, IRB, Placeholder, V, NewBeginOffset - BeginOffset,
+                          "insert");
       LI.replaceAllUsesWith(V);
       Placeholder->replaceAllUsesWith(&LI);
       Placeholder->deleteValue();
@@ -3956,13 +3964,19 @@ private:
     TypeSize StoreSize = DL.getTypeStoreSize(V->getType());
     if (StoreSize.isFixed() && SliceSize < StoreSize.getFixedValue()) {
       assert(!SI.isVolatile());
-      assert(V->getType()->isIntegerTy() &&
-             "Only integer type loads and stores are split");
+      assert((V->getType()->isIntegerTy() || V->getType()->isByteTy()) &&
+             "Only integer and byte type loads and stores are split");
       assert(DL.typeSizeEqualsStoreSize(V->getType()) &&
              "Non-byte-multiple bit width");
-      IntegerType *NarrowTy = Type::getIntNTy(SI.getContext(), SliceSize * 8);
-      V = extractInteger(DL, IRB, V, NarrowTy, NewBeginOffset - BeginOffset,
-                         "extract");
+      if (V->getType()->isByteTy()) {
+        Type *NarrowTy = Type::getByteNTy(SI.getContext(), SliceSize * 8);
+        V = extractBits(DL, IRB, V, NarrowTy, NewBeginOffset - BeginOffset,
+                        "extract");
+      } else {
+        IntegerType *NarrowTy = Type::getIntNTy(SI.getContext(), SliceSize * 8);
+        V = extractInteger(DL, IRB, V, NarrowTy, NewBeginOffset - BeginOffset,
+                           "extract");
+      }
     }
 
     if (VecTy)
@@ -5298,6 +5312,8 @@ public:
 
   LoadInst *createLoad(Value *BasePtr, Iterator &It, Instruction *SplitI) {
     Type *PartTy = Type::getIntNTy(SplitI->getContext(), It.getSize() * 8);
+    if (SplitI->getType()->isByteTy())
+      PartTy = Type::getByteNTy(SplitI->getContext(), It.getSize() * 8);
     Type *PartPtrTy = BasePtr->getType();
     unsigned AS = getLoadStoreAddressSpace(SplitI);
     LoadInst *PLoad = IRB.CreateAlignedLoad(
@@ -5646,9 +5662,9 @@ bool SROA::presplitLoadsAndStores(AllocaInst &AI, AllocaSlices &AS) {
 
     auto &Offsets = SplitOffsetsMap[LI];
     unsigned SliceSize = Offsets.S->endOffset() - Offsets.S->beginOffset();
-    assert(LI->getType()->getIntegerBitWidth() % 8 == 0 &&
+    assert(LI->getType()->getScalarSizeInBits() % 8 == 0 &&
            "Load must have type size equal to store size");
-    assert(LI->getType()->getIntegerBitWidth() / 8 >= SliceSize &&
+    assert(LI->getType()->getScalarSizeInBits() / 8 >= SliceSize &&
            "Load must be >= slice size");
 
     uint64_t BaseOffset = Offsets.S->beginOffset();
@@ -5730,9 +5746,9 @@ bool SROA::presplitLoadsAndStores(AllocaInst &AI, AllocaSlices &AS) {
   // them.
   for (StoreInst *SI : Stores) {
     auto *LI = cast<LoadInst>(SI->getValueOperand());
-    IntegerType *Ty = cast<IntegerType>(LI->getType());
-    assert(Ty->getBitWidth() % 8 == 0);
-    uint64_t StoreSize = Ty->getBitWidth() / 8;
+    Type *Ty = LI->getType();
+    assert(Ty->getScalarSizeInBits() % 8 == 0);
+    uint64_t StoreSize = Ty->getScalarSizeInBits() / 8;
     assert(StoreSize > 0 && "Cannot have a zero-sized integer store!");
 
     auto &Offsets = SplitOffsetsMap[SI];

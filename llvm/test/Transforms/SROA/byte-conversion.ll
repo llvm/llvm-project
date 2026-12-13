@@ -94,12 +94,16 @@ define <2 x ptr> @byte_vector_to_ptr_vector(<2 x b64> %x) {
 define b8 @extract_byte_from_byte(b32 %x) {
 ; LE-LABEL: define b8 @extract_byte_from_byte(
 ; LE-SAME: b32 [[X:%.*]]) {
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 0
 ; LE-NEXT:    [[A_2_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 16
+; LE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 24
 ; LE-NEXT:    ret b8 [[A_2_EXTRACT]]
 ;
 ; BE-LABEL: define b8 @extract_byte_from_byte(
 ; BE-SAME: b32 [[X:%.*]]) {
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 16
 ; BE-NEXT:    [[A_2_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 8
+; BE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 0
 ; BE-NEXT:    ret b8 [[A_2_EXTRACT]]
 ;
   %a = alloca b32, align 4
@@ -112,12 +116,18 @@ define b8 @extract_byte_from_byte(b32 %x) {
 define i8 @extract_int_from_byte(b32 %x) {
 ; LE-LABEL: define i8 @extract_int_from_byte(
 ; LE-SAME: b32 [[X:%.*]]) {
-; LE-NEXT:    [[A_2_EXTRACT_TRUNC:%.*]] = bitextract i8, b32 [[X]], i32 16
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 0
+; LE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 16
+; LE-NEXT:    [[A_2_EXTRACT_TRUNC:%.*]] = bitcast b8 [[A_SROA_1_0_EXTRACT]] to i8
+; LE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 24
 ; LE-NEXT:    ret i8 [[A_2_EXTRACT_TRUNC]]
 ;
 ; BE-LABEL: define i8 @extract_int_from_byte(
 ; BE-SAME: b32 [[X:%.*]]) {
-; BE-NEXT:    [[A_2_EXTRACT_TRUNC:%.*]] = bitextract i8, b32 [[X]], i32 8
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 16
+; BE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 8
+; BE-NEXT:    [[A_2_EXTRACT_TRUNC:%.*]] = bitcast b8 [[A_SROA_1_0_EXTRACT]] to i8
+; BE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 0
 ; BE-NEXT:    ret i8 [[A_2_EXTRACT_TRUNC]]
 ;
   %a = alloca b32, align 4
@@ -130,12 +140,16 @@ define i8 @extract_int_from_byte(b32 %x) {
 define ptr @extract_ptr_from_byte(b128 %x) {
 ; LE-LABEL: define ptr @extract_ptr_from_byte(
 ; LE-SAME: b128 [[X:%.*]]) {
-; LE-NEXT:    [[A_8_EXTRACT:%.*]] = bitextract ptr, b128 [[X]], i32 64
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b64, b128 [[X]], i32 0
+; LE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b64, b128 [[X]], i32 64
+; LE-NEXT:    [[A_8_EXTRACT:%.*]] = bitcast b64 [[A_SROA_1_0_EXTRACT]] to ptr
 ; LE-NEXT:    ret ptr [[A_8_EXTRACT]]
 ;
 ; BE-LABEL: define ptr @extract_ptr_from_byte(
 ; BE-SAME: b128 [[X:%.*]]) {
-; BE-NEXT:    [[A_8_EXTRACT:%.*]] = bitextract ptr, b128 [[X]], i32 0
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b64, b128 [[X]], i32 64
+; BE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b64, b128 [[X]], i32 0
+; BE-NEXT:    [[A_8_EXTRACT:%.*]] = bitcast b64 [[A_SROA_1_0_EXTRACT]] to ptr
 ; BE-NEXT:    ret ptr [[A_8_EXTRACT]]
 ;
   %a = alloca b128, align 8
@@ -183,13 +197,25 @@ define b8 @neg_extract_byte_from_non_integral_ptr(ptr addrspace(1) %x) {
 
 ; Types with padding bits can't be extracted.
 define b1 @neg_extract_b1_from_byte(b32 %x) {
-; CHECK-LABEL: define b1 @neg_extract_b1_from_byte(
-; CHECK-SAME: b32 [[X:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = alloca b32, align 4
-; CHECK-NEXT:    store b32 [[X]], ptr [[A]], align 4
-; CHECK-NEXT:    [[A_1_P_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 1
-; CHECK-NEXT:    [[A_1_V:%.*]] = load b1, ptr [[A_1_P_SROA_IDX]], align 1
-; CHECK-NEXT:    ret b1 [[A_1_V]]
+; LE-LABEL: define b1 @neg_extract_b1_from_byte(
+; LE-SAME: b32 [[X:%.*]]) {
+; LE-NEXT:    [[A_SROA_1:%.*]] = alloca b1, align 1
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 0
+; LE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 8
+; LE-NEXT:    store b8 [[A_SROA_1_0_EXTRACT]], ptr [[A_SROA_1]], align 1
+; LE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 16
+; LE-NEXT:    [[A_SROA_1_0_A_SROA_1_1_V:%.*]] = load b1, ptr [[A_SROA_1]], align 1
+; LE-NEXT:    ret b1 [[A_SROA_1_0_A_SROA_1_1_V]]
+;
+; BE-LABEL: define b1 @neg_extract_b1_from_byte(
+; BE-SAME: b32 [[X:%.*]]) {
+; BE-NEXT:    [[A_SROA_1:%.*]] = alloca b1, align 1
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 24
+; BE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b8, b32 [[X]], i32 16
+; BE-NEXT:    store b8 [[A_SROA_1_0_EXTRACT]], ptr [[A_SROA_1]], align 1
+; BE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 0
+; BE-NEXT:    [[A_SROA_1_0_A_SROA_1_1_V:%.*]] = load b1, ptr [[A_SROA_1]], align 1
+; BE-NEXT:    ret b1 [[A_SROA_1_0_A_SROA_1_1_V]]
 ;
   %a = alloca b32, align 4
   store b32 %x, ptr %a, align 4
@@ -198,15 +224,20 @@ define b1 @neg_extract_b1_from_byte(b32 %x) {
   ret b1 %v
 }
 
-; Partial accesses can't be vectors.
-define <2 x b8> @neg_extract_byte_vector_from_byte(b32 %x) {
-; CHECK-LABEL: define <2 x b8> @neg_extract_byte_vector_from_byte(
-; CHECK-SAME: b32 [[X:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = alloca b32, align 4
-; CHECK-NEXT:    store b32 [[X]], ptr [[A]], align 4
-; CHECK-NEXT:    [[A_2_P_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 2
-; CHECK-NEXT:    [[A_2_V:%.*]] = load <2 x b8>, ptr [[A_2_P_SROA_IDX]], align 2
-; CHECK-NEXT:    ret <2 x b8> [[A_2_V]]
+define <2 x b8> @extract_byte_vector_from_byte(b32 %x) {
+; LE-LABEL: define <2 x b8> @extract_byte_vector_from_byte(
+; LE-SAME: b32 [[X:%.*]]) {
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 0
+; LE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 16
+; LE-NEXT:    [[TMP1:%.*]] = bitcast b16 [[A_SROA_1_0_EXTRACT]] to <2 x b8>
+; LE-NEXT:    ret <2 x b8> [[TMP1]]
+;
+; BE-LABEL: define <2 x b8> @extract_byte_vector_from_byte(
+; BE-SAME: b32 [[X:%.*]]) {
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 16
+; BE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 0
+; BE-NEXT:    [[TMP1:%.*]] = bitcast b16 [[A_SROA_1_0_EXTRACT]] to <2 x b8>
+; BE-NEXT:    ret <2 x b8> [[TMP1]]
 ;
   %a = alloca b32, align 4
   store b32 %x, ptr %a, align 4
@@ -219,23 +250,26 @@ define <2 x b8> @neg_extract_byte_vector_from_byte(b32 %x) {
 define i32 @neg_extract_int_from_byte_past_end(b32 %x, i1 %c) {
 ; LE-LABEL: define i32 @neg_extract_int_from_byte_past_end(
 ; LE-SAME: b32 [[X:%.*]], i1 [[C:%.*]]) {
+; LE-NEXT:    [[A_SROA_1_SROA_0:%.*]] = alloca b16, align 2
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 0
+; LE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 16
+; LE-NEXT:    store b16 [[A_SROA_1_0_EXTRACT]], ptr [[A_SROA_1_SROA_0]], align 2
 ; LE-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; LE:       [[THEN]]:
-; LE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
-; LE-NEXT:    [[A_SROA_0_2_EXTRACT_SHIFT:%.*]] = lshr i32 [[TMP1]], 16
-; LE-NEXT:    [[A_SROA_0_2_EXTRACT_TRUNC:%.*]] = trunc i32 [[A_SROA_0_2_EXTRACT_SHIFT]] to i16
-; LE-NEXT:    [[TMP2:%.*]] = zext i16 [[A_SROA_0_2_EXTRACT_TRUNC]] to i32
+; LE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[A_SROA_1_SROA_0]], align 2
 ; LE-NEXT:    ret i32 [[TMP2]]
 ; LE:       [[ELSE]]:
 ; LE-NEXT:    ret i32 0
 ;
 ; BE-LABEL: define i32 @neg_extract_int_from_byte_past_end(
 ; BE-SAME: b32 [[X:%.*]], i1 [[C:%.*]]) {
+; BE-NEXT:    [[A_SROA_1_SROA_0:%.*]] = alloca b16, align 2
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 16
+; BE-NEXT:    [[A_SROA_1_0_EXTRACT:%.*]] = bitextract b16, b32 [[X]], i32 0
+; BE-NEXT:    store b16 [[A_SROA_1_0_EXTRACT]], ptr [[A_SROA_1_SROA_0]], align 2
 ; BE-NEXT:    br i1 [[C]], label %[[THEN:.*]], label %[[ELSE:.*]]
 ; BE:       [[THEN]]:
-; BE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
-; BE-NEXT:    [[A_SROA_0_2_EXTRACT_TRUNC:%.*]] = trunc i32 [[TMP1]] to i16
-; BE-NEXT:    [[TMP2:%.*]] = zext i16 [[A_SROA_0_2_EXTRACT_TRUNC]] to i32
+; BE-NEXT:    [[TMP2:%.*]] = load i32, ptr [[A_SROA_1_SROA_0]], align 2
 ; BE-NEXT:    ret i32 [[TMP2]]
 ; BE:       [[ELSE]]:
 ; BE-NEXT:    ret i32 0
@@ -283,12 +317,22 @@ define i8 @neg_extract_int_from_int_in_byte_alloca(i32 %x) {
 define b32 @insert_byte_into_byte(b32 %old, b8 %x) {
 ; LE-LABEL: define b32 @insert_byte_into_byte(
 ; LE-SAME: b32 [[OLD:%.*]], b8 [[X:%.*]]) {
-; LE-NEXT:    [[A_2_INSERT:%.*]] = bitinsert b32 [[OLD]], b8 [[X]], i32 16
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 0
+; LE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 16
+; LE-NEXT:    [[A_SROA_3_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 24
+; LE-NEXT:    [[A_SROA_3_0_INSERT:%.*]] = bitinsert b32 undef, b8 [[A_SROA_3_0_EXTRACT]], i32 24
+; LE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b32 [[A_SROA_3_0_INSERT]], b8 [[X]], i32 16
+; LE-NEXT:    [[A_2_INSERT:%.*]] = bitinsert b32 [[A_SROA_2_0_INSERT]], b16 [[A_SROA_0_0_EXTRACT]], i32 0
 ; LE-NEXT:    ret b32 [[A_2_INSERT]]
 ;
 ; BE-LABEL: define b32 @insert_byte_into_byte(
 ; BE-SAME: b32 [[OLD:%.*]], b8 [[X:%.*]]) {
-; BE-NEXT:    [[A_2_INSERT:%.*]] = bitinsert b32 [[OLD]], b8 [[X]], i32 8
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 16
+; BE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 8
+; BE-NEXT:    [[A_SROA_3_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 0
+; BE-NEXT:    [[A_SROA_3_0_INSERT:%.*]] = bitinsert b32 undef, b8 [[A_SROA_3_0_EXTRACT]], i32 0
+; BE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b32 [[A_SROA_3_0_INSERT]], b8 [[X]], i32 8
+; BE-NEXT:    [[A_2_INSERT:%.*]] = bitinsert b32 [[A_SROA_2_0_INSERT]], b16 [[A_SROA_0_0_EXTRACT]], i32 16
 ; BE-NEXT:    ret b32 [[A_2_INSERT]]
 ;
   %a = alloca b32, align 4
@@ -302,12 +346,22 @@ define b32 @insert_byte_into_byte(b32 %old, b8 %x) {
 define b128 @insert_ptr_into_byte(b128 %old, ptr %x) {
 ; LE-LABEL: define b128 @insert_ptr_into_byte(
 ; LE-SAME: b128 [[OLD:%.*]], ptr [[X:%.*]]) {
-; LE-NEXT:    [[A_8_INSERT:%.*]] = bitinsert b128 [[OLD]], ptr [[X]], i32 64
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b64, b128 [[OLD]], i32 0
+; LE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b64, b128 [[OLD]], i32 64
+; LE-NEXT:    [[TMP1:%.*]] = bitcast b64 [[A_SROA_2_0_EXTRACT]] to ptr
+; LE-NEXT:    [[TMP2:%.*]] = bitcast ptr [[X]] to b64
+; LE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b128 undef, b64 [[TMP2]], i32 64
+; LE-NEXT:    [[A_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_2_0_INSERT]], b64 [[A_SROA_0_0_EXTRACT]], i32 0
 ; LE-NEXT:    ret b128 [[A_8_INSERT]]
 ;
 ; BE-LABEL: define b128 @insert_ptr_into_byte(
 ; BE-SAME: b128 [[OLD:%.*]], ptr [[X:%.*]]) {
-; BE-NEXT:    [[A_8_INSERT:%.*]] = bitinsert b128 [[OLD]], ptr [[X]], i32 0
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b64, b128 [[OLD]], i32 64
+; BE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b64, b128 [[OLD]], i32 0
+; BE-NEXT:    [[TMP1:%.*]] = bitcast b64 [[A_SROA_2_0_EXTRACT]] to ptr
+; BE-NEXT:    [[TMP2:%.*]] = bitcast ptr [[X]] to b64
+; BE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b128 undef, b64 [[TMP2]], i32 0
+; BE-NEXT:    [[A_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_2_0_INSERT]], b64 [[A_SROA_0_0_EXTRACT]], i32 64
 ; BE-NEXT:    ret b128 [[A_8_INSERT]]
 ;
   %a = alloca b128, align 8
@@ -321,14 +375,18 @@ define b128 @insert_ptr_into_byte(b128 %old, ptr %x) {
 define b128 @insert_ptr_and_int_into_byte(ptr %x, i64 %y) {
 ; LE-LABEL: define b128 @insert_ptr_and_int_into_byte(
 ; LE-SAME: ptr [[X:%.*]], i64 [[Y:%.*]]) {
-; LE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 0
-; LE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], i64 [[Y]], i32 64
+; LE-NEXT:    [[TMP1:%.*]] = bitcast ptr [[X]] to b64
+; LE-NEXT:    [[TMP2:%.*]] = bitcast i64 [[Y]] to b64
+; LE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b128 undef, b64 [[TMP2]], i32 64
+; LE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_2_0_INSERT]], b64 [[TMP1]], i32 0
 ; LE-NEXT:    ret b128 [[A_SROA_0_8_INSERT]]
 ;
 ; BE-LABEL: define b128 @insert_ptr_and_int_into_byte(
 ; BE-SAME: ptr [[X:%.*]], i64 [[Y:%.*]]) {
-; BE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 64
-; BE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], i64 [[Y]], i32 0
+; BE-NEXT:    [[TMP1:%.*]] = bitcast ptr [[X]] to b64
+; BE-NEXT:    [[TMP2:%.*]] = bitcast i64 [[Y]] to b64
+; BE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b128 undef, b64 [[TMP2]], i32 0
+; BE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_2_0_INSERT]], b64 [[TMP1]], i32 64
 ; BE-NEXT:    ret b128 [[A_SROA_0_8_INSERT]]
 ;
   %a = alloca { ptr, i64 }, align 8
@@ -342,14 +400,44 @@ define b128 @insert_ptr_and_int_into_byte(ptr %x, i64 %y) {
 define i32 @insert_byte_load_int(b32 %old, b8 %x) {
 ; LE-LABEL: define i32 @insert_byte_load_int(
 ; LE-SAME: b32 [[OLD:%.*]], b8 [[X:%.*]]) {
-; LE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[OLD]], b8 [[X]], i32 8
-; LE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[A_1_INSERT]] to i32
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 0
+; LE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 8
+; LE-NEXT:    [[A_SROA_3_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 16
+; LE-NEXT:    [[TMP4:%.*]] = bitcast b8 [[A_SROA_0_0_EXTRACT]] to i8
+; LE-NEXT:    [[TMP2:%.*]] = bitcast b8 [[X]] to i8
+; LE-NEXT:    [[TMP3:%.*]] = bitcast b16 [[A_SROA_3_0_EXTRACT]] to i16
+; LE-NEXT:    [[A_SROA_3_0_INSERT_EXT:%.*]] = zext i16 [[TMP3]] to i32
+; LE-NEXT:    [[A_SROA_3_0_INSERT_SHIFT:%.*]] = shl i32 [[A_SROA_3_0_INSERT_EXT]], 16
+; LE-NEXT:    [[A_SROA_3_0_INSERT_MASK:%.*]] = and i32 undef, 65535
+; LE-NEXT:    [[A_SROA_3_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_3_0_INSERT_MASK]], [[A_SROA_3_0_INSERT_SHIFT]]
+; LE-NEXT:    [[A_SROA_2_0_INSERT_EXT:%.*]] = zext i8 [[TMP2]] to i32
+; LE-NEXT:    [[A_SROA_2_0_INSERT_SHIFT:%.*]] = shl i32 [[A_SROA_2_0_INSERT_EXT]], 8
+; LE-NEXT:    [[A_SROA_2_0_INSERT_MASK:%.*]] = and i32 [[A_SROA_3_0_INSERT_INSERT]], -65281
+; LE-NEXT:    [[A_SROA_2_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_2_0_INSERT_MASK]], [[A_SROA_2_0_INSERT_SHIFT]]
+; LE-NEXT:    [[A_SROA_0_0_INSERT_EXT:%.*]] = zext i8 [[TMP4]] to i32
+; LE-NEXT:    [[A_SROA_0_0_INSERT_MASK:%.*]] = and i32 [[A_SROA_2_0_INSERT_INSERT]], -256
+; LE-NEXT:    [[TMP1:%.*]] = or i32 [[A_SROA_0_0_INSERT_MASK]], [[A_SROA_0_0_INSERT_EXT]]
 ; LE-NEXT:    ret i32 [[TMP1]]
 ;
 ; BE-LABEL: define i32 @insert_byte_load_int(
 ; BE-SAME: b32 [[OLD:%.*]], b8 [[X:%.*]]) {
-; BE-NEXT:    [[A_1_INSERT:%.*]] = bitinsert b32 [[OLD]], b8 [[X]], i32 16
-; BE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[A_1_INSERT]] to i32
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 24
+; BE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b8, b32 [[OLD]], i32 16
+; BE-NEXT:    [[A_SROA_3_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 0
+; BE-NEXT:    [[TMP4:%.*]] = bitcast b8 [[A_SROA_0_0_EXTRACT]] to i8
+; BE-NEXT:    [[TMP2:%.*]] = bitcast b8 [[X]] to i8
+; BE-NEXT:    [[TMP3:%.*]] = bitcast b16 [[A_SROA_3_0_EXTRACT]] to i16
+; BE-NEXT:    [[A_SROA_3_0_INSERT_EXT:%.*]] = zext i16 [[TMP3]] to i32
+; BE-NEXT:    [[A_SROA_3_0_INSERT_MASK:%.*]] = and i32 undef, -65536
+; BE-NEXT:    [[A_SROA_3_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_3_0_INSERT_MASK]], [[A_SROA_3_0_INSERT_EXT]]
+; BE-NEXT:    [[A_SROA_2_0_INSERT_EXT:%.*]] = zext i8 [[TMP2]] to i32
+; BE-NEXT:    [[A_SROA_2_0_INSERT_SHIFT:%.*]] = shl i32 [[A_SROA_2_0_INSERT_EXT]], 16
+; BE-NEXT:    [[A_SROA_2_0_INSERT_MASK:%.*]] = and i32 [[A_SROA_3_0_INSERT_INSERT]], -16711681
+; BE-NEXT:    [[A_SROA_2_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_2_0_INSERT_MASK]], [[A_SROA_2_0_INSERT_SHIFT]]
+; BE-NEXT:    [[A_SROA_0_0_INSERT_EXT:%.*]] = zext i8 [[TMP4]] to i32
+; BE-NEXT:    [[A_SROA_0_0_INSERT_SHIFT:%.*]] = shl i32 [[A_SROA_0_0_INSERT_EXT]], 24
+; BE-NEXT:    [[A_SROA_0_0_INSERT_MASK:%.*]] = and i32 [[A_SROA_2_0_INSERT_INSERT]], 16777215
+; BE-NEXT:    [[TMP1:%.*]] = or i32 [[A_SROA_0_0_INSERT_MASK]], [[A_SROA_0_0_INSERT_SHIFT]]
 ; BE-NEXT:    ret i32 [[TMP1]]
 ;
   %a = alloca b32, align 4
@@ -482,14 +570,25 @@ define b64 @ptr_store_int_vector_and_byte_loads(ptr %x) {
 }
 
 define b32 @insert_byte_vector_into_byte(b32 %old, <2 x b8> %x) {
-; CHECK-LABEL: define b32 @insert_byte_vector_into_byte(
-; CHECK-SAME: b32 [[OLD:%.*]], <2 x b8> [[X:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = alloca b32, align 4
-; CHECK-NEXT:    store b32 [[OLD]], ptr [[A]], align 4
-; CHECK-NEXT:    [[A_2_P_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 2
-; CHECK-NEXT:    store <2 x b8> [[X]], ptr [[A_2_P_SROA_IDX]], align 2
-; CHECK-NEXT:    [[A_0_V:%.*]] = load b32, ptr [[A]], align 4
-; CHECK-NEXT:    ret b32 [[A_0_V]]
+; LE-LABEL: define b32 @insert_byte_vector_into_byte(
+; LE-SAME: b32 [[OLD:%.*]], <2 x b8> [[X:%.*]]) {
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 0
+; LE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 16
+; LE-NEXT:    [[TMP1:%.*]] = bitcast b16 [[A_SROA_2_0_EXTRACT]] to <2 x b8>
+; LE-NEXT:    [[TMP2:%.*]] = bitcast <2 x b8> [[X]] to b16
+; LE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b32 undef, b16 [[TMP2]], i32 16
+; LE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b32 [[A_SROA_2_0_INSERT]], b16 [[A_SROA_0_0_EXTRACT]], i32 0
+; LE-NEXT:    ret b32 [[A_SROA_0_0_INSERT]]
+;
+; BE-LABEL: define b32 @insert_byte_vector_into_byte(
+; BE-SAME: b32 [[OLD:%.*]], <2 x b8> [[X:%.*]]) {
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 16
+; BE-NEXT:    [[A_SROA_2_0_EXTRACT:%.*]] = bitextract b16, b32 [[OLD]], i32 0
+; BE-NEXT:    [[TMP1:%.*]] = bitcast b16 [[A_SROA_2_0_EXTRACT]] to <2 x b8>
+; BE-NEXT:    [[TMP2:%.*]] = bitcast <2 x b8> [[X]] to b16
+; BE-NEXT:    [[A_SROA_2_0_INSERT:%.*]] = bitinsert b32 undef, b16 [[TMP2]], i32 0
+; BE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b32 [[A_SROA_2_0_INSERT]], b16 [[A_SROA_0_0_EXTRACT]], i32 16
+; BE-NEXT:    ret b32 [[A_SROA_0_0_INSERT]]
 ;
   %a = alloca b32, align 4
   store b32 %old, ptr %a, align 4
@@ -500,23 +599,16 @@ define b32 @insert_byte_vector_into_byte(b32 %old, <2 x b8> %x) {
 }
 
 define ptr @presplit_byte_copy_from(ptr %src) {
-; LE-LABEL: define ptr @presplit_byte_copy_from(
-; LE-SAME: ptr [[SRC:%.*]]) {
-; LE-NEXT:    [[V:%.*]] = load b128, ptr [[SRC]], align 8
-; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 0
-; LE-NEXT:    [[A_SROA_0_8_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 64
-; LE-NEXT:    [[C:%.*]] = icmp eq ptr [[A_SROA_0_0_EXTRACT]], [[A_SROA_0_8_EXTRACT]]
-; LE-NEXT:    [[R:%.*]] = select i1 [[C]], ptr [[A_SROA_0_0_EXTRACT]], ptr [[A_SROA_0_8_EXTRACT]]
-; LE-NEXT:    ret ptr [[R]]
-;
-; BE-LABEL: define ptr @presplit_byte_copy_from(
-; BE-SAME: ptr [[SRC:%.*]]) {
-; BE-NEXT:    [[V:%.*]] = load b128, ptr [[SRC]], align 8
-; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 64
-; BE-NEXT:    [[A_SROA_0_8_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 0
-; BE-NEXT:    [[C:%.*]] = icmp eq ptr [[A_SROA_0_0_EXTRACT]], [[A_SROA_0_8_EXTRACT]]
-; BE-NEXT:    [[R:%.*]] = select i1 [[C]], ptr [[A_SROA_0_0_EXTRACT]], ptr [[A_SROA_0_8_EXTRACT]]
-; BE-NEXT:    ret ptr [[R]]
+; CHECK-LABEL: define ptr @presplit_byte_copy_from(
+; CHECK-SAME: ptr [[SRC:%.*]]) {
+; CHECK-NEXT:    [[V1:%.*]] = load b64, ptr [[SRC]], align 8
+; CHECK-NEXT:    [[SRC_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 8
+; CHECK-NEXT:    [[V2:%.*]] = load b64, ptr [[SRC_SROA_IDX]], align 8
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b64 [[V1]] to ptr
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b64 [[V2]] to ptr
+; CHECK-NEXT:    [[C:%.*]] = icmp eq ptr [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[R:%.*]] = select i1 [[C]], ptr [[TMP1]], ptr [[TMP2]]
+; CHECK-NEXT:    ret ptr [[R]]
 ;
   %a = alloca [16 x i8], align 8
   %v = load b128, ptr %src, align 8
@@ -530,19 +622,14 @@ define ptr @presplit_byte_copy_from(ptr %src) {
 }
 
 define void @presplit_byte_copy_to(ptr %x, ptr %y, ptr %dst) {
-; LE-LABEL: define void @presplit_byte_copy_to(
-; LE-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[DST:%.*]]) {
-; LE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 0
-; LE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], ptr [[Y]], i32 64
-; LE-NEXT:    store b128 [[A_SROA_0_8_INSERT]], ptr [[DST]], align 8
-; LE-NEXT:    ret void
-;
-; BE-LABEL: define void @presplit_byte_copy_to(
-; BE-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[DST:%.*]]) {
-; BE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 64
-; BE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], ptr [[Y]], i32 0
-; BE-NEXT:    store b128 [[A_SROA_0_8_INSERT]], ptr [[DST]], align 8
-; BE-NEXT:    ret void
+; CHECK-LABEL: define void @presplit_byte_copy_to(
+; CHECK-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[DST:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast ptr [[X]] to b64
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast ptr [[Y]] to b64
+; CHECK-NEXT:    store b64 [[TMP1]], ptr [[DST]], align 8
+; CHECK-NEXT:    [[DST_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 8
+; CHECK-NEXT:    store b64 [[TMP2]], ptr [[DST_SROA_IDX]], align 8
+; CHECK-NEXT:    ret void
 ;
   %a = alloca [16 x i8], align 8
   store ptr %x, ptr %a, align 8
