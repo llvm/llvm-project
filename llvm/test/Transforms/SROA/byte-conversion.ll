@@ -357,3 +357,83 @@ define i32 @insert_byte_load_int(b32 %old, b8 %x) {
   %v = load i32, ptr %a, align 4
   ret i32 %v
 }
+
+define b32 @memcpy_into_byte(b32 %x, ptr %src) {
+; LE-LABEL: define b32 @memcpy_into_byte(
+; LE-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
+; LE-NEXT:    [[A_1_COPYLOAD:%.*]] = load i8, ptr [[SRC]], align 1
+; LE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
+; LE-NEXT:    [[A_1_INSERT_EXT:%.*]] = zext i8 [[A_1_COPYLOAD]] to i32
+; LE-NEXT:    [[A_1_INSERT_SHIFT:%.*]] = shl i32 [[A_1_INSERT_EXT]], 8
+; LE-NEXT:    [[A_1_INSERT_MASK:%.*]] = and i32 [[TMP1]], -65281
+; LE-NEXT:    [[A_1_INSERT_INSERT:%.*]] = or i32 [[A_1_INSERT_MASK]], [[A_1_INSERT_SHIFT]]
+; LE-NEXT:    [[TMP2:%.*]] = bitcast i32 [[A_1_INSERT_INSERT]] to b32
+; LE-NEXT:    ret b32 [[TMP2]]
+;
+; BE-LABEL: define b32 @memcpy_into_byte(
+; BE-SAME: b32 [[X:%.*]], ptr [[SRC:%.*]]) {
+; BE-NEXT:    [[A_1_COPYLOAD:%.*]] = load i8, ptr [[SRC]], align 1
+; BE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
+; BE-NEXT:    [[A_1_INSERT_EXT:%.*]] = zext i8 [[A_1_COPYLOAD]] to i32
+; BE-NEXT:    [[A_1_INSERT_SHIFT:%.*]] = shl i32 [[A_1_INSERT_EXT]], 16
+; BE-NEXT:    [[A_1_INSERT_MASK:%.*]] = and i32 [[TMP1]], -16711681
+; BE-NEXT:    [[A_1_INSERT_INSERT:%.*]] = or i32 [[A_1_INSERT_MASK]], [[A_1_INSERT_SHIFT]]
+; BE-NEXT:    [[TMP2:%.*]] = bitcast i32 [[A_1_INSERT_INSERT]] to b32
+; BE-NEXT:    ret b32 [[TMP2]]
+;
+  %a = alloca b32, align 4
+  store b32 %x, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 1
+  call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr %src, i64 1, i1 false)
+  %v = load b32, ptr %a, align 4
+  ret b32 %v
+}
+
+define void @memcpy_from_byte(b32 %x, ptr %dst) {
+; LE-LABEL: define void @memcpy_from_byte(
+; LE-SAME: b32 [[X:%.*]], ptr [[DST:%.*]]) {
+; LE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
+; LE-NEXT:    [[A_1_EXTRACT_SHIFT:%.*]] = lshr i32 [[TMP1]], 8
+; LE-NEXT:    [[A_1_EXTRACT_TRUNC:%.*]] = trunc i32 [[A_1_EXTRACT_SHIFT]] to i8
+; LE-NEXT:    store i8 [[A_1_EXTRACT_TRUNC]], ptr [[DST]], align 1
+; LE-NEXT:    ret void
+;
+; BE-LABEL: define void @memcpy_from_byte(
+; BE-SAME: b32 [[X:%.*]], ptr [[DST:%.*]]) {
+; BE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
+; BE-NEXT:    [[A_1_EXTRACT_SHIFT:%.*]] = lshr i32 [[TMP1]], 16
+; BE-NEXT:    [[A_1_EXTRACT_TRUNC:%.*]] = trunc i32 [[A_1_EXTRACT_SHIFT]] to i8
+; BE-NEXT:    store i8 [[A_1_EXTRACT_TRUNC]], ptr [[DST]], align 1
+; BE-NEXT:    ret void
+;
+  %a = alloca b32, align 4
+  store b32 %x, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 1
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %p, i64 1, i1 false)
+  ret void
+}
+
+define b32 @memset_into_byte(b32 %x) {
+; LE-LABEL: define b32 @memset_into_byte(
+; LE-SAME: b32 [[X:%.*]]) {
+; LE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
+; LE-NEXT:    [[A_1_INSERT_MASK:%.*]] = and i32 [[TMP1]], -65281
+; LE-NEXT:    [[A_1_INSERT_INSERT:%.*]] = or i32 [[A_1_INSERT_MASK]], 1792
+; LE-NEXT:    [[TMP2:%.*]] = bitcast i32 [[A_1_INSERT_INSERT]] to b32
+; LE-NEXT:    ret b32 [[TMP2]]
+;
+; BE-LABEL: define b32 @memset_into_byte(
+; BE-SAME: b32 [[X:%.*]]) {
+; BE-NEXT:    [[TMP1:%.*]] = bitcast b32 [[X]] to i32
+; BE-NEXT:    [[A_1_INSERT_MASK:%.*]] = and i32 [[TMP1]], -16711681
+; BE-NEXT:    [[A_1_INSERT_INSERT:%.*]] = or i32 [[A_1_INSERT_MASK]], 458752
+; BE-NEXT:    [[TMP2:%.*]] = bitcast i32 [[A_1_INSERT_INSERT]] to b32
+; BE-NEXT:    ret b32 [[TMP2]]
+;
+  %a = alloca b32, align 4
+  store b32 %x, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 1
+  call void @llvm.memset.p0.i64(ptr %p, i8 7, i64 1, i1 false)
+  %v = load b32, ptr %a, align 4
+  ret b32 %v
+}
