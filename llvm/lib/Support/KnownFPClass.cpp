@@ -1124,7 +1124,7 @@ KnownFPClass KnownFPClass::fmuladd(const KnownFPClass &KnownLHS,
   KnownFPClass FMA = fma(KnownLHS, KnownRHS, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(fmul(KnownLHS, KnownRHS, Mode), KnownAddend,
                              RoundingMode::NearestTiesToEven, Mode);
-  return FMA.intersectWith(MulAdd);
+  return FMA | MulAdd;
 }
 
 KnownFPClass KnownFPClass::fma_square(const KnownFPClass &KnownSquared_,
@@ -1175,7 +1175,7 @@ KnownFPClass KnownFPClass::fmuladd_square(const KnownFPClass &KnownSquared,
   KnownFPClass FMA = fma_square(KnownSquared, KnownAddend, Mode);
   KnownFPClass MulAdd = fadd(square(KnownSquared, Mode), KnownAddend,
                              RoundingMode::NearestTiesToEven, Mode);
-  return FMA.intersectWith(MulAdd);
+  return FMA | MulAdd;
 }
 
 KnownFPClass KnownFPClass::fmuladd_neg_square(const KnownFPClass &KnownSquared,
