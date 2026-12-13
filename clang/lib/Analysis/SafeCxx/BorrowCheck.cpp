@@ -35,6 +35,7 @@
 #include "clang/AST/DeclCXX.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/STLExtras.h"
 
 using namespace clang;
@@ -145,7 +146,7 @@ public:
   Checker(const RegionInference &RI,
           llvm::function_ref<void(const BorrowConflict &)> Report)
       : RI(RI), B(RI.getBody()), Report(Report),
-        Reported(RI.getLoans().size()), Ignored(RI.getLoans().size()) {
+        Ignored(RI.getLoans().size()) {
     for (LoanId L = 0; L < RI.getLoans().size(); ++L) {
       if (isBehindSharedBorrow(B, RI.getLoans()[L].P))
         Ignored.set(L);
@@ -160,7 +161,10 @@ private:
   const RegionInference &RI;
   const Body &B;
   llvm::function_ref<void(const BorrowConflict &)> Report;
-  llvm::BitVector Reported;
+  /// The source locations of the accesses reported. As in Rust, each
+  /// conflicting access is reported once, with the first loan it conflicts
+  /// with, however many points or loans repeat it.
+  llvm::DenseSet<SourceLocation> Reported;
   llvm::BitVector Ignored;
   llvm::SmallVector<Access, 8> Accesses;
   /// For each two-phase loan, the points in scope before its activation,
@@ -279,15 +283,17 @@ void Checker::check(PointId P, std::optional<LoanId> Except) {
   if (InScope.none())
     return;
   for (const Access &A : Accesses) {
+    if (Reported.contains(A.Loc))
+      continue;
     for (unsigned L : InScope.set_bits()) {
-      if (Ignored.test(L) || Reported.test(L) || L == Except)
+      if (Ignored.test(L) || L == Except)
         continue;
       const Loan &Ln = RI.getLoans()[L];
       if (A.isRead() && (!Ln.Mutable || isReserved(L, P)))
         continue;
       if (!placesConflict(Ln.P, *A.P, A.D))
         continue;
-      Reported.set(L);
+      Reported.insert(A.Loc);
       BorrowConflict C{A.Kind, *A.P, A.Loc, L, SourceLocation(),
                        std::nullopt};
       // An activation is the call, which uses the other loan too.
@@ -380,9 +386,9 @@ void Checker::activate(PointId P) {
   if (It == Activations.end())
     return;
   for (LoanId L : It->second) {
-    if (Reported.test(L))
-      continue;
     const Loan &Ln = RI.getLoans()[L];
+    if (Reported.contains(Ln.Loc))
+      continue;
     Accesses.clear();
     add(BorrowConflict::MutableBorrow, Ln.P, Depth::Deep, Ln.Loc);
     check(P, L);
