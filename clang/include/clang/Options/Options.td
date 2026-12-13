@@ -2130,6 +2130,12 @@ def fsafecxx_dump_mir : Flag<["-"], "fsafecxx-dump-mir">,
   HelpText<"Safe C++: print the MIR of each function definition in a file "
            "where the safety feature is on">,
   MarshallingInfoFlag<LangOpts<"SafeCxxDumpMIR">>;
+def fsafecxx_port_report_EQ : Joined<["-"], "fsafecxx-port-report=">,
+  Visibility<[CC1Option]>, MetaVarName<"<file>">,
+  HelpText<"Safe C++: write a JSON report of each function where the safety "
+           "feature is on: whether it can be ported to Rust and why not, its "
+           "signature in Rust terms, and what it calls">,
+  MarshallingInfoString<LangOpts<"SafeCxxPortReport">>;
 def fsafecxx_dump_regions : Flag<["-"], "fsafecxx-dump-regions">,
   Visibility<[CC1Option]>,
   HelpText<"Safe C++: print the liveness, region values, outlives-constraints "

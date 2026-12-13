@@ -525,6 +525,10 @@ public:
 
   std::string ObjCConstantStringClass;
   std::string ObjCConstantArrayClass;
+
+  /// Safe C++: the file to write the Rust portability report to
+  /// (-fsafecxx-port-report), or empty.
+  std::string SafeCxxPortReport;
   std::string ObjCConstantDictionaryClass;
   std::string ObjCConstantIntegerNumberClass;
   std::string ObjCConstantFloatNumberClass;
