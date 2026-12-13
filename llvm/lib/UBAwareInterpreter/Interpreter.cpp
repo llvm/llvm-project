@@ -2706,7 +2706,7 @@ public:
       }
     }
   }
-  
+
   void setFrameStackInaccessible(Frame &F, bool Inaccessible) {
     for (auto &Obj : F.Allocas) {
       assert(Obj->isInaccessible() != Inaccessible &&

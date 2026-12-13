@@ -254,7 +254,12 @@ public:
   Provenance(const Provenance &) = delete;
   Provenance &operator=(const Provenance &) = delete;
 
-  static IntrusiveRefCntPtr<Provenance> nullary();
+  LLVM_ABI static IntrusiveRefCntPtr<Provenance> nullary();
+  LLVM_ABI IntrusiveRefCntPtr<Provenance>
+  getWithKnownMemoryObject(MemoryObject &Obj);
+  MemoryObject *getMemoryObject() const { return Obj.get(); }
+  bool isWildcard() const { return Wildcard != nullptr; }
+
   IntrusiveRefCntPtr<Provenance>
   cloneWithCapability(CaptureComponents NewCapability, Provenance &NewParent) {
     IntrusiveRefCntPtr<Provenance> Res =
@@ -286,14 +291,7 @@ public:
     return false;
   }
   Provenance *getParent() const { return Parent.get(); }
-  IntrusiveRefCntPtr<Provenance> getWithKnownMemoryObject(MemoryObject &Obj);
-  Provenance(IntrusiveRefCntPtr<MemoryObject> Obj) : Obj(std::move(Obj)) {}
-  LLVM_ABI static IntrusiveRefCntPtr<Provenance> nullary();
-  LLVM_ABI IntrusiveRefCntPtr<Provenance>
-  getWithKnownMemoryObject(MemoryObject &Obj);
-  MemoryObject *getMemoryObject() const { return Obj.get(); }
   CaptureComponents capability() const { return Capability; }
-  bool isWildcard() const { return Wildcard != nullptr; }
 };
 
 class Pointer {
