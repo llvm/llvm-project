@@ -4237,6 +4237,10 @@ def err_borrow_uninitialized : Error<
   "%select{variable|member|new expression|array element|temporary}0 of "
   "borrow type %1 must be initialized">;
 def err_lifetime_undeclared : Error<"use of undeclared lifetime '%0'">;
+def err_class_member_lifetime_missing : Error<
+  "%select{member|alternative}0 %1 of type %2 holds a lifetime that is not "
+  "named; give the class a lifetime parameter and name it in the type "
+  "(for example 'int^/a'), or use '/static'">;
 def err_class_lifetime_unused : Error<
   "lifetime parameter '%0' of %1 is not used by any non-static data member">;
 def err_safecxx_uninitialized_use : Error<

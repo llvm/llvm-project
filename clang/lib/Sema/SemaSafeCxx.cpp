@@ -3682,31 +3682,45 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
     return;
   std::optional<ArrayRef<const IdentifierInfo *>> Names =
       Context.getClassLifetimeParams(RD);
-  if (!Names || Names->empty())
+  if (!Names && !isSafeCxxSafetyOn(RD->getLocation()))
     return;
+  unsigned NumNames = Names ? Names->size() : 0;
 
-  llvm::BitVector Used(Names->size());
+  llvm::BitVector Used(NumNames);
   SmallVector<LifetimeArg, 8> Args;
   auto Mark = [&](ArrayRef<LifetimeArg> Uses) {
     for (LifetimeArg Arg : Uses)
       if (Arg.getKind() == LifetimeArg::ClassParam &&
-          Arg.getIndex() < Names->size())
+          Arg.getIndex() < NumNames)
         Used.set(Arg.getIndex());
   };
   // A choice's members are its alternatives' payloads, not its storage union.
-  SmallVector<QualType, 8> MemberTypes;
+  SmallVector<const ValueDecl *, 8> Members;
   if (RD->isChoice()) {
     for (const Decl *D : RD->decls())
       if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
           Alt && Alt->hasPayload())
-        MemberTypes.push_back(Alt->getPayloadType());
+        Members.push_back(Alt);
   } else {
     for (const FieldDecl *Field : RD->fields())
-      MemberTypes.push_back(Field->getType());
+      Members.push_back(Field);
   }
-  for (QualType FieldType : MemberTypes) {
+  for (const ValueDecl *Member : Members) {
+    QualType FieldType = isa<ChoiceAlternativeDecl>(Member)
+                             ? cast<ChoiceAlternativeDecl>(Member)
+                                   ->getPayloadType()
+                             : Member->getType();
     Args.clear();
     Context.collectLifetimeArgs(FieldType, Args);
+    // As in Rust ("missing lifetime specifier"), every lifetime a member
+    // holds is named: a lifetime parameter of the class, or 'static'. An
+    // unnamed one would let a borrow escape into the object unchecked.
+    if (llvm::any_of(Args, [](LifetimeArg Arg) {
+          return Arg.getKind() == LifetimeArg::Unbound ||
+                 Arg.getKind() == LifetimeArg::Placeholder;
+        }))
+      Diag(Member->getLocation(), diag::err_class_member_lifetime_missing)
+          << isa<ChoiceAlternativeDecl>(Member) << Member << FieldType;
     Mark(Args);
     // A pointer to a function whose signature names the class's lifetimes.
     QualType Pointee = FieldType;
@@ -3717,7 +3731,7 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
         Mark(Info->getArgs());
   }
 
-  for (unsigned I = 0; I != Names->size(); ++I)
+  for (unsigned I = 0; I != NumNames; ++I)
     if (!Used.test(I))
       Diag(RD->getLocation(), diag::err_class_lifetime_unused)
           << (*Names)[I]->getName() << RD;
