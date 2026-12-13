@@ -1318,8 +1318,9 @@ static Operation *reduceIfNeeded(OpBuilder &b, VectorizationState &state,
   auto outputType = dyn_cast<VectorType>(outputVec.getType());
   if (!reduceType) {
     // An invariant scalar still contributes once per reduction iteration.
-    reduceType = state.getCanonicalVecType(reduceVec.getType());
-    reduceVec = broadcastIfNeeded(b, reduceVec, reduceType);
+    auto vectorType = state.getCanonicalVecType(reduceVec.getType());
+    reduceVec = broadcastIfNeeded(b, reduceVec, vectorType);
+    reduceType = dyn_cast<VectorType>(reduceVec.getType());
   }
   // Reduce only if needed as the value may already have been reduce for
   // contraction vectorization.
