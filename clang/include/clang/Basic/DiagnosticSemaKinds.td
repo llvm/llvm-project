@@ -4226,6 +4226,8 @@ def err_safe_context_unsafe_operation : Error<
 def err_safe_context_unsafe_call : Error<
   "calling %select{|constructor |destructor |allocation function }0%1, "
   "which is not 'safe', is unsafe in a safe context">;
+def note_safe_context_unsafe_block : Note<
+  "wrap the statement in an 'unsafe' block">;
 def err_borrow_invalid_pointee : Error<
   "%select{cannot form|'%1' declared as}0 a borrow of "
   "%select{reference|void|function}2 type %3">;
@@ -4264,6 +4266,8 @@ def err_class_member_lifetime_missing : Error<
   "%select{member|alternative}0 %1 of type %2 holds a lifetime that is not "
   "named; give the class a lifetime parameter and name it in the type "
   "(for example 'int^/a'), or use '/static'">;
+def note_lifetime_introduce_named : Note<
+  "consider introducing a named lifetime parameter '%0'">;
 def err_class_lifetime_unused : Error<
   "lifetime parameter '%0' of %1 is not used by any non-static data member">;
 def err_safecxx_uninitialized_use : Error<

@@ -4539,6 +4539,76 @@ static bool shouldHaveNullability(QualType T) {
              T->getCanonicalTypeInternal());
 }
 
+/// Safe C++: fix-its giving the leading return type of the function
+/// declarator \p D (whose function chunk is \p FnChunk) the lifetime argument
+/// '/a' on each of its borrows. A leading return type is parsed before the
+/// function's lifetime parameters, so it can't name them: the return type
+/// moves to a trailing return type, as in 'auto f/(a)(...) -> const int^/a'.
+/// Nothing is added if the return type has no borrow declarator without a
+/// lifetime, or isn't spelled in one piece outside macros.
+static void getLeadingReturnLifetimeFixIts(Sema &S, const Declarator &D,
+                                           unsigned FnChunk,
+                                           SmallVectorImpl<FixItHint> &Out) {
+  const SourceManager &SM = S.getSourceManager();
+  const DeclSpec &DS = D.getDeclSpec();
+  // The return type runs from its first type specifier or cv-qualifier to
+  // the end of the decl-specifiers, then through its declarator chunks.
+  SourceLocation Begin = DS.getTypeSpecTypeLoc();
+  SourceLocation End = DS.getSourceRange().getEnd();
+  if (Begin.isInvalid() || End.isInvalid() || Begin.isMacroID() ||
+      End.isMacroID() || DS.getTypeSpecType() == DeclSpec::TST_auto ||
+      DS.getTypeSpecType() == DeclSpec::TST_decltype_auto)
+    return;
+  auto Extend = [&](SourceLocation Loc) {
+    if (Loc.isInvalid())
+      return true;
+    if (Loc.isMacroID())
+      return false;
+    if (SM.isBeforeInTranslationUnit(Loc, Begin))
+      Begin = Loc;
+    if (SM.isBeforeInTranslationUnit(End, Loc))
+      End = Loc;
+    return true;
+  };
+  if (!Extend(DS.getConstSpecLoc()) || !Extend(DS.getVolatileSpecLoc()) ||
+      !Extend(DS.getTypeSpecWidthLoc()) || !Extend(DS.getTypeSpecSignLoc()))
+    return;
+  bool HasUnnamedBorrow = false;
+  for (unsigned I = FnChunk + 1, N = D.getNumTypeObjects(); I != N; ++I) {
+    const DeclaratorChunk &Chunk = D.getTypeObject(I);
+    if (Chunk.Kind != DeclaratorChunk::Pointer &&
+        Chunk.Kind != DeclaratorChunk::Reference)
+      return;
+    if (Chunk.Kind == DeclaratorChunk::Pointer && Chunk.Ptr.IsBorrow &&
+        !Chunk.Ptr.HasLifetime)
+      HasUnnamedBorrow = true;
+    if (!Extend(Chunk.Loc) ||
+        (Chunk.Kind == DeclaratorChunk::Pointer && Chunk.Ptr.HasLifetime &&
+         !Extend(Chunk.Ptr.LifetimeNameLoc)))
+      return;
+  }
+  SourceLocation DeclEnd = D.getEndLoc();
+  if (!HasUnnamedBorrow || DeclEnd.isInvalid() || DeclEnd.isMacroID())
+    return;
+  CharSourceRange Range = CharSourceRange::getTokenRange(Begin, End);
+  bool Invalid = false;
+  StringRef Text =
+      Lexer::getSourceText(Range, SM, S.getLangOpts(), &Invalid);
+  if (Invalid || Text.empty())
+    return;
+  std::string Return;
+  for (size_t I = 0; I != Text.size(); ++I) {
+    Return += Text[I];
+    if (Text[I] == '^' && (I + 1 == Text.size() || Text[I + 1] != '/'))
+      Return += "/a";
+  }
+  SourceLocation After = S.getLocForEndOfToken(DeclEnd);
+  if (After.isInvalid())
+    return;
+  Out.push_back(FixItHint::CreateReplacement(Range, "auto"));
+  Out.push_back(FixItHint::CreateInsertion(After, " -> " + Return));
+}
+
 static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
                                                 QualType declSpecType,
                                                 TypeSourceInfo *TInfo) {
@@ -5674,8 +5744,42 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
           if (const auto *P =
                   dyn_cast_or_null<ParmVarDecl>(DeclType.Fun.Params[0].Param))
             FirstParamIsSelf = P->isExplicitObjectParameter();
+        // If the return type's lifetimes can't be elided, Rust's suggestion:
+        // one named lifetime for the function, on every borrow in the
+        // parameters and the return type.
+        SmallVector<FixItHint, 4> ElisionFixes;
+        if (!LifetimeParams && chunkIndex == 0 &&
+            D.getName().getKind() == UnqualifiedIdKind::IK_Identifier &&
+            D.getIdentifierLoc().isValid() && !D.getIdentifierLoc().isMacroID()) {
+          SmallVector<FixItHint, 4> ReturnFixes;
+          if (FTI.hasTrailingReturnType()) {
+            TypeSourceInfo *TInfo = nullptr;
+            S.GetTypeFromParser(FTI.getTrailingReturnType(), &TInfo);
+            if (TInfo)
+              S.addMissingLifetimeFixIts(TInfo->getTypeLoc(), "a",
+                                         ReturnFixes);
+          } else {
+            getLeadingReturnLifetimeFixIts(S, D, chunkIndex, ReturnFixes);
+          }
+          if (!ReturnFixes.empty()) {
+            SourceLocation NameEnd =
+                S.getLocForEndOfToken(D.getIdentifierLoc());
+            if (NameEnd.isValid()) {
+              ElisionFixes.push_back(
+                  FixItHint::CreateInsertion(NameEnd, "/(a)"));
+              for (unsigned I = 0; I != FTI.NumParams; ++I)
+                if (const auto *P =
+                        dyn_cast_or_null<ParmVarDecl>(FTI.Params[I].Param))
+                  if (TypeSourceInfo *PTI = P->getTypeSourceInfo())
+                    S.addMissingLifetimeFixIts(PTI->getTypeLoc(), "a",
+                                               ElisionFixes);
+              ElisionFixes.append(ReturnFixes.begin(), ReturnFixes.end());
+            }
+          }
+        }
         EPI.LifetimeInfo = S.BuildFunctionLifetimeInfo(
-            LifetimeParams, T, ParamTys, DeclType.Loc, FirstParamIsSelf);
+            LifetimeParams, T, ParamTys, DeclType.Loc, FirstParamIsSelf,
+            ElisionFixes);
         T = Context.getFunctionType(T, ParamTys, EPI);
       }
       break;

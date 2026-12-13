@@ -19,6 +19,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/ParentMap.h"
 #include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/StmtCXX.h"
 #include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
@@ -26,6 +27,7 @@
 #include "clang/Analysis/Analyses/SafeCxx/MIR.h"
 #include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
 #include "clang/Basic/DiagnosticSema.h"
+#include "clang/Lex/Lexer.h"
 #include "clang/Lex/Preprocessor.h"
 #include "clang/Sema/EnterExpressionEvaluationContext.h"
 #include "clang/Sema/Initialization.h"
@@ -818,9 +820,63 @@ const Stmt *Sema::findUnsafeOperation(const Expr *E) {
   return Finder.Found.empty() ? nullptr : Finder.Found.front().S;
 }
 
+/// Fix-its wrapping the statement that holds \p S in an unsafe-block, as
+/// 'unsafe { x = *p; }'. An unsafe-block doesn't open a scope, so a wrapped
+/// declaration stays visible after it. Only an expression, declaration or
+/// return statement directly in a block is wrapped; a larger statement (a
+/// loop, an 'if') would widen the unsafe region past the operation.
+static std::optional<std::pair<FixItHint, FixItHint>>
+getUnsafeBlockFixIt(Sema &S, const ParentMap &Parents, const Stmt *Op,
+                    const Stmt *&Wrapped) {
+  const Stmt *Cur = Op;
+  const Stmt *Parent = Parents.getParent(Cur);
+  while (Parent && !isa<CompoundStmt>(Parent)) {
+    Cur = Parent;
+    Parent = Parents.getParent(Cur);
+  }
+  if (!Parent || !(isa<Expr, DeclStmt, ReturnStmt>(Cur)))
+    return std::nullopt;
+  SourceLocation Begin = Cur->getBeginLoc();
+  SourceLocation End = Cur->getEndLoc();
+  if (Begin.isInvalid() || End.isInvalid() || Begin.isMacroID() ||
+      End.isMacroID())
+    return std::nullopt;
+  SourceLocation After;
+  if (isa<DeclStmt>(Cur))
+    After = S.getLocForEndOfToken(End);
+  else
+    After = Lexer::findLocationAfterToken(End, tok::semi, S.getSourceManager(),
+                                          S.getLangOpts(),
+                                          /*SkipTrailingWhitespaceAndNewLine=*/
+                                          false);
+  if (After.isInvalid())
+    return std::nullopt;
+  Wrapped = Cur;
+  return std::make_pair(FixItHint::CreateInsertion(Begin, "unsafe { "),
+                        FixItHint::CreateInsertion(After, " }"));
+}
+
 void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
   UnsafeOperationFinder Finder(Context, /*StopAtFirst=*/false);
   findUnsafeOperationsInDefinition(Finder, Context, FD, Body);
+
+  // Each statement is offered an unsafe-block once, however many unsafe
+  // operations it has.
+  std::unique_ptr<ParentMap> Parents;
+  llvm::SmallPtrSet<const Stmt *, 8> Wrapped;
+  auto SuggestUnsafeBlock = [&](const UnsafeOp &Op) {
+    if (!Op.S || !Body)
+      return;
+    if (!Parents)
+      Parents = std::make_unique<ParentMap>(Body);
+    const Stmt *Statement = nullptr;
+    std::optional<std::pair<FixItHint, FixItHint>> Fix =
+        getUnsafeBlockFixIt(*this, *Parents, Op.S, Statement);
+    if (!Fix || !Wrapped.insert(Statement).second)
+      return;
+    Diag(Op.Loc, diag::note_safe_context_unsafe_block)
+        << Fix->first << Fix->second;
+  };
 
   for (const UnsafeOp &Op : Finder.Found) {
     if (Op.Kind >= UnsafeOpKind::Call && Op.Callee) {
@@ -828,13 +884,53 @@ void Sema::CheckSafeFunctionBody(FunctionDecl *FD, Stmt *Body) {
           << (static_cast<unsigned>(Op.Kind) -
               static_cast<unsigned>(UnsafeOpKind::Call))
           << Op.Callee;
+      SuggestUnsafeBlock(Op);
       continue;
     }
     UnsafeOpKind Kind =
         Op.Kind >= UnsafeOpKind::Call ? UnsafeOpKind::IndirectCall : Op.Kind;
     Diag(Op.Loc, diag::err_safe_context_unsafe_operation)
         << static_cast<unsigned>(Kind);
+    SuggestUnsafeBlock(Op);
   }
+}
+
+/// A fix-it adding the outlives-constraint \p Constraint to the lifetime
+/// parameter list of \p FD, which follows its name: '/(a, b)' becomes
+/// '/(a, b where b : a)', and an existing where-clause gets one more.
+static std::optional<FixItHint>
+getOutlivesConstraintFixIt(Sema &S, const FunctionDecl *FD,
+                           StringRef Constraint) {
+  const SourceManager &SM = S.getSourceManager();
+  const LangOptions &LO = S.getLangOpts();
+  SourceLocation Loc = FD->getLocation();
+  if (Loc.isInvalid() || Loc.isMacroID())
+    return std::nullopt;
+  auto Next = [&](SourceLocation After) {
+    return Lexer::findNextToken(After, SM, LO);
+  };
+  std::optional<Token> Slash = Next(Loc);
+  if (!Slash || !Slash->is(tok::slash))
+    return std::nullopt;
+  std::optional<Token> Open = Next(Slash->getLocation());
+  if (!Open || !Open->is(tok::l_paren))
+    return std::nullopt;
+  bool HasWhere = false;
+  std::optional<Token> Tok = Next(Open->getLocation());
+  // A lifetime-parameter-list holds identifiers, commas and colons; the
+  // bound on the tokens read only guards against malformed source.
+  for (unsigned Steps = 0; Tok && Steps != 256; ++Steps) {
+    if (Tok->is(tok::r_paren))
+      return FixItHint::CreateInsertion(
+          Tok->getLocation(),
+          ((HasWhere ? ", " : " where ") + Constraint).str());
+    if (Tok->is(tok::raw_identifier) && Tok->getRawIdentifier() == "where")
+      HasWhere = true;
+    if (Tok->is(tok::eof) || Tok->is(tok::l_paren))
+      return std::nullopt;
+    Tok = Next(Tok->getLocation());
+  }
+  return std::nullopt;
 }
 
 void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
@@ -884,9 +980,15 @@ void Sema::CheckSafeCxxFunctionDefinition(FunctionDecl *FD, Stmt *Body) {
         Diag(E.Loc, diag::err_safecxx_lifetime_too_short)
             << Longer.Name << Shorter.Name;
         if (E.CanDeclare && StringRef(Longer.Name).starts_with("/") &&
-            StringRef(Shorter.Name).starts_with("/"))
-          Diag(FD->getLocation(), diag::note_safecxx_declare_outlives)
-              << Longer.Name.substr(1) << Shorter.Name.substr(1);
+            StringRef(Shorter.Name).starts_with("/")) {
+          std::string Constraint =
+              Longer.Name.substr(1) + " : " + Shorter.Name.substr(1);
+          auto Note = Diag(FD->getLocation(), diag::note_safecxx_declare_outlives)
+                      << Longer.Name.substr(1) << Shorter.Name.substr(1);
+          if (std::optional<FixItHint> Fix =
+                  getOutlivesConstraintFixIt(*this, FD, Constraint))
+            Note << *Fix;
+        }
       });
 
   safecxx::mir::checkBorrows(
@@ -3671,7 +3773,8 @@ const FunctionLifetimeInfo *
 Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
                                 QualType ResultType,
                                 ArrayRef<QualType> ParamTypes,
-                                SourceLocation Loc, bool FirstParamIsSelf) {
+                                SourceLocation Loc, bool FirstParamIsSelf,
+                                ArrayRef<FixItHint> ElisionFixes) {
   const FunctionLifetimeInfo *Declared = nullptr;
   if (Params)
     Declared = Context.getFunctionLifetimeInfo(
@@ -3682,8 +3785,53 @@ Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
       Declared, QualType(), {}, ResultType, ParamTypes, ReturnElisionFailed,
       FirstParamIsSelf);
   if (ReturnElisionFailed)
-    DiagnoseReturnLifetimeElision(Info, Loc);
+    DiagnoseReturnLifetimeElision(Info, Loc, ElisionFixes);
   return Info;
+}
+
+void Sema::addMissingLifetimeFixIts(TypeLoc TL, StringRef Name,
+                                    SmallVectorImpl<FixItHint> &Out) {
+  std::string Arg = ("/" + Name).str();
+  auto InsertAfter = [&](SourceLocation Loc) {
+    SourceLocation End = getLocForEndOfToken(Loc);
+    if (End.isValid())
+      Out.push_back(FixItHint::CreateInsertion(End, Arg));
+  };
+  // Whether the type being looked at has a lifetime argument.
+  bool Annotated = false;
+  while (!TL.isNull()) {
+    if (auto LB = TL.getAs<LifetimeBoundTypeLoc>()) {
+      Annotated = true;
+      TL = LB.getInnerLoc();
+      continue;
+    }
+    if (auto Q = TL.getAs<QualifiedTypeLoc>()) {
+      TL = Q.getUnqualifiedLoc();
+      continue;
+    }
+    if (auto P = TL.getAs<ParenTypeLoc>()) {
+      TL = P.getInnerLoc();
+      continue;
+    }
+    if (auto B = TL.getAs<BorrowTypeLoc>()) {
+      if (!Annotated)
+        InsertAfter(B.getCaretLoc());
+      Annotated = false;
+      TL = B.getPointeeLoc();
+      continue;
+    }
+    if (auto P = TL.getAs<PointerTypeLoc>()) {
+      Annotated = false;
+      TL = P.getPointeeLoc();
+      continue;
+    }
+    break;
+  }
+  if (TL.isNull() || Annotated || TL.getType()->isDependentType())
+    return;
+  if (const CXXRecordDecl *RD = TL.getType()->getAsCXXRecordDecl())
+    if (RD->hasDefinition() && Context.getNumClassLifetimeParams(RD) == 1)
+      InsertAfter(TL.getEndLoc());
 }
 
 void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
@@ -3716,6 +3864,14 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
     for (const FieldDecl *Field : RD->fields())
       Members.push_back(Field);
   }
+  // A class with no lifetime parameters is offered Rust's suggestion: a
+  // lifetime parameter 'a, named on each member that needs it. The parameter
+  // is inserted with the first such member's fix.
+  bool CanIntroduce = NumNames == 0 && RD->getIdentifier() &&
+                      !isa<ClassTemplateSpecializationDecl>(RD) &&
+                      RD->getLocation().isValid() &&
+                      !RD->getLocation().isMacroID();
+  bool Introduced = false;
   for (const ValueDecl *Member : Members) {
     QualType FieldType = isa<ChoiceAlternativeDecl>(Member)
                              ? cast<ChoiceAlternativeDecl>(Member)
@@ -3729,9 +3885,27 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
     if (llvm::any_of(Args, [](LifetimeArg Arg) {
           return Arg.getKind() == LifetimeArg::Unbound ||
                  Arg.getKind() == LifetimeArg::Placeholder;
-        }))
+        })) {
       Diag(Member->getLocation(), diag::err_class_member_lifetime_missing)
           << isa<ChoiceAlternativeDecl>(Member) << Member << FieldType;
+      const auto *Field = dyn_cast<FieldDecl>(Member);
+      if (CanIntroduce && Field && Field->getTypeSourceInfo()) {
+        SmallVector<FixItHint, 2> Fixes;
+        addMissingLifetimeFixIts(Field->getTypeSourceInfo()->getTypeLoc(), "a",
+                                 Fixes);
+        SourceLocation NameEnd = getLocForEndOfToken(RD->getLocation());
+        if (!Fixes.empty() && NameEnd.isValid()) {
+          auto Note = Diag(Fixes.front().RemoveRange.getBegin(),
+                           diag::note_lifetime_introduce_named)
+                      << "a";
+          if (!Introduced)
+            Note << FixItHint::CreateInsertion(NameEnd, "/(a)");
+          Introduced = true;
+          for (const FixItHint &Fix : Fixes)
+            Note << Fix;
+        }
+      }
+    }
     Mark(Args);
     // A pointer to a function whose signature names the class's lifetimes.
     QualType Pointee = FieldType;
@@ -3749,10 +3923,18 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
 }
 
 void Sema::DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,
-                                         SourceLocation Loc) {
+                                         SourceLocation Loc,
+                                         ArrayRef<FixItHint> Fixes) {
   unsigned NumParams = Info ? Info->getNumParams() : 0;
   Diag(Loc, diag::err_lifetime_return_elision) << (NumParams != 0)
                                                << NumParams;
+  if (!Fixes.empty()) {
+    auto Note = Diag(Fixes.front().RemoveRange.getBegin(),
+                     diag::note_lifetime_introduce_named)
+                << "a";
+    for (const FixItHint &Fix : Fixes)
+      Note << Fix;
+  }
 }
 
 /// The implicit declarations of the allocation functions are attached to the

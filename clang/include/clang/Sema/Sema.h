@@ -16380,11 +16380,14 @@ public:
   /// lifetime parameters and no lifetime arguments. Diagnoses at \p Loc a
   /// return type whose lifetimes can't be elided. \p FirstParamIsSelf says
   /// the first parameter is a 'self' (explicit object) parameter, whose
-  /// borrow lifetime an elided return lifetime takes.
+  /// borrow lifetime an elided return lifetime takes. \p ElisionFixes, if
+  /// not empty, introduce a named lifetime that makes the elision explicit;
+  /// they are suggested in a note.
   const FunctionLifetimeInfo *
   BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
                             QualType ResultType, ArrayRef<QualType> ParamTypes,
-                            SourceLocation Loc, bool FirstParamIsSelf = false);
+                            SourceLocation Loc, bool FirstParamIsSelf = false,
+                            ArrayRef<FixItHint> ElisionFixes = {});
 
   /// Diagnose each named lifetime parameter of the class \p RD, just
   /// defined, that no non-static data member uses.
@@ -16392,9 +16395,18 @@ public:
 
   /// Diagnose at \p Loc a return type with unbound lifetimes in a function
   /// type with parameterization \p Info, which doesn't have exactly one
-  /// lifetime parameter to elide them to.
+  /// lifetime parameter to elide them to. \p Fixes, if not empty, introduce
+  /// a named lifetime parameter, as Rust suggests.
   void DiagnoseReturnLifetimeElision(const FunctionLifetimeInfo *Info,
-                                     SourceLocation Loc);
+                                     SourceLocation Loc,
+                                     ArrayRef<FixItHint> Fixes = {});
+
+  /// Append to \p Out an insertion of '/Name' after each borrow in \p TL that
+  /// has no lifetime argument, and after each class type in it that has one
+  /// lifetime parameter and no lifetime argument. Class template arguments
+  /// are not looked into.
+  void addMissingLifetimeFixIts(TypeLoc TL, StringRef Name,
+                                SmallVectorImpl<FixItHint> &Out);
 
   /// Check the operand of a Safe C++ borrow expression '^x' (or '^const x'
   /// when \p IsShared) and return the borrow's type, or a null type after
