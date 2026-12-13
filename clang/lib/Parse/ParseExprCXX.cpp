@@ -133,6 +133,10 @@ bool Parser::ParseOptionalCXXScopeSpecifier(
   if (LastII)
     *LastII = nullptr;
 
+  // Safe C++: the type of the object of a member access, kept after the
+  // first component so that 'x.ns::I::f' can name the impl of interface I.
+  ParsedType SafeCxxObjectType = ObjectType;
+
   bool HasScopeSpecifier = false;
 
   if (Tok.is(tok::coloncolon)) {
@@ -487,6 +491,18 @@ bool Parser::ParseOptionalCXXScopeSpecifier(
       Token ColonColon = Tok;
       SourceLocation CCLoc = ConsumeToken();
       SourceLocation ScopeBeginLoc = SS.getBeginLoc();
+
+      // Safe C++: in 'x.ns::I::f', the interface ns::I names the impl of I
+      // for x's type.
+      if (SafeCxxObjectType && !ObjectType && SS.isNotEmpty() &&
+          !SS.isInvalid() &&
+          Actions.BuildSafeCxxInterfaceQualifier(
+              getCurScope(), &II, IdLoc, CCLoc,
+              Sema::GetTypeFromParser(SafeCxxObjectType), SS)) {
+        RestoreScopeSpecRange(SourceRange(ScopeBeginLoc, CCLoc));
+        HasScopeSpecifier = true;
+        continue;
+      }
 
       bool IsCorrectedToColon = false;
       bool *CorrectionFlagPtr = ColonIsSacred ? &IsCorrectedToColon : nullptr;

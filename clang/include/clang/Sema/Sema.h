@@ -9194,6 +9194,12 @@ public:
                                       SourceLocation CCLoc,
                                       QualType ObjectType, CXXScopeSpec &SS);
 
+  /// Safe C++: the constraint `impl<T, I>` of the template parameter
+  /// `I T`, where I is an interface.
+  ExprResult BuildSafeCxxInterfaceConstraint(TemplateTypeParmDecl *Param,
+                                             TemplateDecl *Interface,
+                                             SourceLocation Loc);
+
   /// Safe C++: if \p D is an impl `impl<X, I>` that is not defined, diagnoses
   /// that X does not implement I and returns true.
   bool RequireSafeCxxImplDefined(SourceLocation Loc, const Decl *D,

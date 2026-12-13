@@ -453,6 +453,23 @@ void Builder::prepare(const Stmt *S) {
     if (const Expr *RV = RS->getRetValue();
         RV && RV->isPRValue() && !FD->getReturnType()->isReferenceType())
       setTarget(RV, {Target::Return});
+  } else if (const auto *FRS = dyn_cast<CXXForRangeStmt>(S)) {
+    // The increment of a loop over a std2 iterator, 'next(^__iter)',
+    // replaces '__next' (CodeGen destroys it and initializes it from the
+    // call), so the old value is dead once the call is made.
+    const auto *Begin = FRS->getBeginStmt();
+    const auto *End = FRS->getEndStmt();
+    const auto *IterVar = Begin && Begin->isSingleDecl()
+                              ? dyn_cast<VarDecl>(Begin->getSingleDecl())
+                              : nullptr;
+    const auto *NextVar = End && End->isSingleDecl()
+                              ? dyn_cast<VarDecl>(End->getSingleDecl())
+                              : nullptr;
+    const Expr *Inc = FRS->getInc();
+    if (IterVar && NextVar && Inc && Inc->isPRValue() &&
+        IterVar->getIdentifier() && IterVar->getName().starts_with("__iter") &&
+        NextVar->getIdentifier() && NextVar->getName().starts_with("__next"))
+      setTarget(Inc, {Target::Var, NextVar});
   } else if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(S)) {
     Target T{Target::Temporary};
     T.MTE = MTE;
@@ -1423,6 +1440,11 @@ void Builder::lowerElement(const CFGElement &Elt) {
   case CFGElement::TemporaryDtor: {
     const CXXBindTemporaryExpr *BTE =
         Elt.castAs<CFGTemporaryDtor>().getBindTemporaryExpr();
+    // A temporary lowered into a variable (the increment of a loop over a
+    // std2 iterator) lives on as that variable.
+    if (auto It = Targets.find(BTE);
+        It != Targets.end() && It->second.K == Target::Var)
+      return;
     Value V = lower(BTE);
     if (V.K == Value::None)
       return;

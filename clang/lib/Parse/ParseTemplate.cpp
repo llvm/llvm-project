@@ -98,14 +98,23 @@ Parser::DeclGroupPtrTy Parser::ParseTemplateDeclarationOrSpecialization(
     // Parse the '<' template-parameter-list '>'
     SourceLocation LAngleLoc, RAngleLoc;
     SmallVector<NamedDecl*, 4> TemplateParams;
+    size_t NumInterfaceConstraints = SafeCxxInterfaceConstraints.size();
     if (ParseTemplateParameters(TemplateParamScopes,
                                 CurTemplateDepthTracker.getDepth(),
                                 TemplateParams, LAngleLoc, RAngleLoc)) {
+      SafeCxxInterfaceConstraints.resize(NumInterfaceConstraints);
       // Skip until the semi-colon or a '}'.
       SkipUntil(tok::r_brace, StopAtSemi | StopBeforeMatch);
       TryConsumeToken(tok::semi);
       return nullptr;
     }
+    // Safe C++: the constraints of this list's parameters 'I T'.
+    SmallVector<SafeCxxInterfaceConstraint, 2> InterfaceConstraints;
+    for (const SafeCxxInterfaceConstraint &C : llvm::drop_begin(
+             SafeCxxInterfaceConstraints, NumInterfaceConstraints))
+      if (llvm::is_contained(TemplateParams, C.Param))
+        InterfaceConstraints.push_back(C);
+    SafeCxxInterfaceConstraints.resize(NumInterfaceConstraints);
 
     ExprResult OptionalRequiresClauseConstraintER;
     if (!TemplateParams.empty()) {
@@ -122,6 +131,21 @@ Parser::DeclGroupPtrTy Parser::ParseTemplateDeclarationOrSpecialization(
           TryConsumeToken(tok::semi);
           return nullptr;
         }
+      }
+
+      // Conjoin 'impl<T, I>' for each parameter 'I T', before the
+      // requires-clause, as the parameters' type-constraints would be.
+      for (const SafeCxxInterfaceConstraint &C :
+           llvm::reverse(InterfaceConstraints)) {
+        ExprResult Constraint = Actions.BuildSafeCxxInterfaceConstraint(
+            C.Param, C.Interface, C.Loc);
+        if (Constraint.isInvalid())
+          continue;
+        if (OptionalRequiresClauseConstraintER.isUsable())
+          Constraint = Actions.BuildBinOp(
+              getCurScope(), C.Loc, BO_LAnd, Constraint.get(),
+              OptionalRequiresClauseConstraintER.get());
+        OptionalRequiresClauseConstraintER = Constraint;
       }
     } else {
       LastParamListWasEmpty = true;
@@ -481,7 +505,79 @@ Parser::TPResult Parser::isStartOfTemplateTypeParameter() {
   }
 }
 
+NamedDecl *Parser::ParseSafeCxxInterfaceConstrainedParameter(unsigned Depth,
+                                                             unsigned Position) {
+  if (!isSafeCxxBorrowCaret(Tok.getLocation()))
+    return nullptr;
+  // The shape '[::] (identifier ::)* identifier identifier' followed by the
+  // end of the parameter or its default argument.
+  unsigned I = 0;
+  if (GetLookAheadToken(I).is(tok::coloncolon))
+    ++I;
+  while (GetLookAheadToken(I).is(tok::identifier) &&
+         GetLookAheadToken(I + 1).is(tok::coloncolon))
+    I += 2;
+  if (!GetLookAheadToken(I).is(tok::identifier) ||
+      !GetLookAheadToken(I + 1).is(tok::identifier) ||
+      !GetLookAheadToken(I + 2).isOneOf(tok::comma, tok::greater,
+                                        tok::greatergreater, tok::equal))
+    return nullptr;
+
+  TentativeParsingAction TPA(*this);
+  CXXScopeSpec SS;
+  TemplateDecl *Interface = nullptr;
+  if (!ParseOptionalCXXScopeSpecifier(SS, /*ObjectType=*/nullptr,
+                                      /*ObjectHasErrors=*/false,
+                                      /*EnteringContext=*/false) &&
+      !SS.isInvalid() && Tok.is(tok::identifier)) {
+    UnqualifiedId Name;
+    Name.setIdentifier(Tok.getIdentifierInfo(), Tok.getLocation());
+    TemplateTy Template;
+    bool MemberOfUnknownSpecialization = false;
+    if (Actions.isTemplateName(getCurScope(), SS, /*hasTemplateKeyword=*/false,
+                               Name, /*ObjectType=*/ParsedType(),
+                               /*EnteringContext=*/false, Template,
+                               MemberOfUnknownSpecialization,
+                               /*AllowTypoCorrection=*/false) ==
+            TNK_Type_template &&
+        Template) {
+      TemplateDecl *TD = Template.get().getAsTemplateDecl();
+      if (isSafeCxxInterface(TD))
+        Interface = TD;
+    }
+  }
+  if (!Interface) {
+    TPA.Revert();
+    return nullptr;
+  }
+  TPA.Commit();
+  SourceLocation KeyLoc = ConsumeToken();
+  IdentifierInfo *ParamName = Tok.getIdentifierInfo();
+  SourceLocation NameLoc = ConsumeToken();
+
+  SourceLocation EqualLoc;
+  ParsedType DefaultArg;
+  if (TryConsumeToken(tok::equal, EqualLoc)) {
+    TemplateParameterDepthRAII CurTemplateDepthTracker(TemplateParameterDepth);
+    ++CurTemplateDepthTracker;
+    DefaultArg =
+        ParseTypeName(/*Range=*/nullptr, DeclaratorContext::TemplateTypeArg)
+            .get();
+  }
+
+  NamedDecl *NewDecl = Actions.ActOnTypeParameter(
+      getCurScope(), /*Typename=*/false, /*EllipsisLoc=*/SourceLocation(),
+      KeyLoc, ParamName, NameLoc, Depth, Position, EqualLoc, DefaultArg,
+      /*HasTypeConstraint=*/false);
+  if (auto *Param = dyn_cast_or_null<TemplateTypeParmDecl>(NewDecl))
+    SafeCxxInterfaceConstraints.push_back({Param, Interface, KeyLoc});
+  return NewDecl;
+}
+
 NamedDecl *Parser::ParseTemplateParameter(unsigned Depth, unsigned Position) {
+  if (NamedDecl *Param =
+          ParseSafeCxxInterfaceConstrainedParameter(Depth, Position))
+    return Param;
 
   switch (isStartOfTemplateTypeParameter()) {
   case TPResult::True:

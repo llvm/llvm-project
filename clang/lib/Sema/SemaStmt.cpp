@@ -3208,6 +3208,18 @@ static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
       Payload = ImplicitCastExpr::Create(Context, Payload->getType(), CK_NoOp,
                                          Payload, nullptr, VK_XValue,
                                          FPOptionsOverride());
+    // A borrow item initializes a loop variable of a declared type that is
+    // not a borrow or reference ('for (int x : ...)' over 'const int^')
+    // through the borrow, as in Circle.
+    QualType VarType = LoopVar->getType();
+    if (Payload->getType()->isBorrowType() && !VarType->isUndeducedType() &&
+        !VarType->isBorrowType() && !VarType->isReferenceType()) {
+      ExprResult Deref =
+          SemaRef.CreateBuiltinUnaryOp(ColonLoc, UO_Deref, Payload);
+      if (Deref.isInvalid())
+        return SafeCxxIteratorForRange::Invalid;
+      Payload = Deref.get();
+    }
     SemaRef.AddInitializerToDecl(LoopVar, Payload, /*DirectInit=*/false);
   }
   return SafeCxxIteratorForRange::Built;

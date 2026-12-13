@@ -5009,9 +5009,29 @@ bool Sema::BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,
   if (ObjectType->isBorrowType())
     ObjectType = ObjectType->getPointeeType();
 
-  // A member of the object's class with that name hides the interface.
-  if (auto *RD = ObjectType->getAsCXXRecordDecl();
-      RD && RD->hasDefinition() && !RD->isDependentContext()) {
+  // A qualified name ('x.ns::I::f') is looked up in its namespace.
+  // Otherwise a member of the object's class with that name hides the
+  // interface.
+  DeclContext *QualifierDC = nullptr;
+  if (SS.isSet()) {
+    QualifierDC = computeDeclContext(SS);
+    // With a dependent object, 'ns::' is a dependent name, since it might
+    // name a member of the object's class; it names the namespace found
+    // where the member access is written.
+    NestedNameSpecifier NNS = SS.getScopeRep();
+    if (!QualifierDC && NNS.getKind() == NestedNameSpecifier::Kind::Type)
+      if (const auto *DNT = dyn_cast<DependentNameType>(NNS.getAsType());
+          DNT && !DNT->getQualifier()) {
+        LookupResult NS(*this, DNT->getIdentifier(), NameLoc,
+                        LookupNamespaceName);
+        NS.suppressDiagnostics();
+        LookupName(NS, S);
+        QualifierDC = NS.getAsSingle<NamespaceDecl>();
+      }
+    if (!QualifierDC || !QualifierDC->isFileContext())
+      return false;
+  } else if (auto *RD = ObjectType->getAsCXXRecordDecl();
+             RD && RD->hasDefinition() && !RD->isDependentContext()) {
     LookupResult Member(*this, Name, NameLoc, LookupNestedNameSpecifierName);
     Member.suppressDiagnostics();
     LookupQualifiedName(Member, RD);
@@ -5021,7 +5041,10 @@ bool Sema::BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,
 
   LookupResult R(*this, Name, NameLoc, LookupOrdinaryName);
   R.suppressDiagnostics();
-  LookupName(R, S);
+  if (QualifierDC)
+    LookupQualifiedName(R, QualifierDC);
+  else
+    LookupName(R, S);
   auto *Interface = R.getAsSingle<ClassTemplateDecl>();
   if (!Interface || !isSafeCxxInterface(Interface))
     return false;
@@ -5033,6 +5056,21 @@ bool Sema::BuildSafeCxxInterfaceQualifier(Scope *S, IdentifierInfo *Name,
   SS.clear();
   makeSafeCxxImplQualifier(*this, SS, ImplType, NameLoc, CCLoc);
   return true;
+}
+
+ExprResult Sema::BuildSafeCxxInterfaceConstraint(TemplateTypeParmDecl *Param,
+                                                 TemplateDecl *Interface,
+                                                 SourceLocation Loc) {
+  auto *CTD = dyn_cast<ClassTemplateDecl>(Interface);
+  if (!CTD || !isSafeCxxInterface(CTD))
+    return ExprError();
+  QualType Self = Context.getTemplateTypeParmType(
+      Param->getDepth(), Param->getIndex(), Param->isParameterPack(), Param);
+  QualType ImplType = buildSafeCxxImplType(*this, Self, CTD, Loc);
+  if (ImplType.isNull())
+    return ExprError();
+  return BuildTypeTrait(UTT_IsSafeCxxImpl, Loc,
+                        {Context.getTrivialTypeSourceInfo(ImplType, Loc)}, Loc);
 }
 
 bool Sema::RequireSafeCxxImplDefined(SourceLocation Loc, const Decl *D,

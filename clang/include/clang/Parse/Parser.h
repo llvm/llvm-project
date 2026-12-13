@@ -3028,6 +3028,22 @@ private:
   /// return true.
   bool TryAnnotateSafeCxxImplTemplateId();
 
+  /// A template type parameter `I T` constrained by the interface I. The
+  /// template declaration that owns the parameter list conjoins `impl<T, I>`
+  /// with its requires-clause.
+  struct SafeCxxInterfaceConstraint {
+    TemplateTypeParmDecl *Param;
+    TemplateDecl *Interface;
+    SourceLocation Loc;
+  };
+  SmallVector<SafeCxxInterfaceConstraint, 2> SafeCxxInterfaceConstraints;
+
+  /// In a safety file, parses the template parameter `I T` or `ns::I T`,
+  /// where I is an interface, as a type parameter and records its
+  /// constraint. Returns null, consuming nothing, otherwise.
+  NamedDecl *ParseSafeCxxInterfaceConstrainedParameter(unsigned Depth,
+                                                       unsigned Position);
+
   /// Whether \p Tilde and \p Name, the tokens after a type, are the suffix
   /// of the Safe C++ type trait `T~is_send` or `T~is_sync` where safety is
   /// on.
