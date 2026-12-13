@@ -86,34 +86,34 @@ define i32 @fptoui_f32(float %x) #0 {
 ; CHECK-R2:       # %bb.0:
 ; CHECK-R2-NEXT:    lui $1, %hi($CPI7_0)
 ; CHECK-R2-NEXT:    lwc1 $f0, %lo($CPI7_0)($1)
-; CHECK-R2-NEXT:    sub.s $f1, $f12, $f0
-; CHECK-R2-NEXT:    trunc.w.s $f1, $f1
-; CHECK-R2-NEXT:    mfc1 $1, $f1
+; CHECK-R2-NEXT:    addiu $1, $zero, 1
+; CHECK-R2-NEXT:    c.lt.s $f12, $f0
+; CHECK-R2-NEXT:    movf $1, $zero, $fcc0
 ; CHECK-R2-NEXT:    lui $2, 32768
-; CHECK-R2-NEXT:    xor $2, $1, $2
-; CHECK-R2-NEXT:    trunc.w.s $f1, $f12
-; CHECK-R2-NEXT:    mfc1 $1, $f1
-; CHECK-R2-NEXT:    c.olt.s $f12, $f0
+; CHECK-R2-NEXT:    movn $2, $zero, $1
+; CHECK-R2-NEXT:    mtc1 $zero, $f1
+; CHECK-R2-NEXT:    movn.s $f0, $f1, $1
+; CHECK-R2-NEXT:    sub.s $f0, $f12, $f0
+; CHECK-R2-NEXT:    trunc.w.s $f0, $f0
+; CHECK-R2-NEXT:    mfc1 $1, $f0
 ; CHECK-R2-NEXT:    jr $ra
-; CHECK-R2-NEXT:    movt $2, $1, $fcc0
+; CHECK-R2-NEXT:    xor $2, $1, $2
 ;
 ; CHECK-R6-LABEL: fptoui_f32:
 ; CHECK-R6:       # %bb.0:
 ; CHECK-R6-NEXT:    lui $1, %hi($CPI7_0)
 ; CHECK-R6-NEXT:    lwc1 $f0, %lo($CPI7_0)($1)
-; CHECK-R6-NEXT:    sub.s $f1, $f12, $f0
-; CHECK-R6-NEXT:    trunc.w.s $f1, $f1
+; CHECK-R6-NEXT:    cmp.slt.s $f1, $f12, $f0
 ; CHECK-R6-NEXT:    mfc1 $1, $f1
 ; CHECK-R6-NEXT:    lui $2, 32768
-; CHECK-R6-NEXT:    xor $1, $1, $2
-; CHECK-R6-NEXT:    cmp.lt.s $f0, $f12, $f0
+; CHECK-R6-NEXT:    seleqz $1, $2, $1
+; CHECK-R6-NEXT:    mtc1 $zero, $f2
+; CHECK-R6-NEXT:    sel.s $f1, $f0, $f2
+; CHECK-R6-NEXT:    sub.s $f0, $f12, $f1
+; CHECK-R6-NEXT:    trunc.w.s $f0, $f0
 ; CHECK-R6-NEXT:    mfc1 $2, $f0
-; CHECK-R6-NEXT:    seleqz $1, $1, $2
-; CHECK-R6-NEXT:    trunc.w.s $f0, $f12
-; CHECK-R6-NEXT:    mfc1 $3, $f0
-; CHECK-R6-NEXT:    selnez $2, $3, $2
 ; CHECK-R6-NEXT:    jr $ra
-; CHECK-R6-NEXT:    or $2, $2, $1
+; CHECK-R6-NEXT:    xor $2, $2, $1
   %val = call i32 @llvm.experimental.constrained.fptoui.i32.f32(float %x, metadata !"fpexcept.strict") #0
   ret i32 %val
 }
@@ -551,67 +551,75 @@ define i32 @fptoui_f64(double %x) #0 {
 ; R2-32-NEXT:    lui $1, 16864
 ; R2-32-NEXT:    mtc1 $zero, $f0
 ; R2-32-NEXT:    mthc1 $1, $f0
-; R2-32-NEXT:    sub.d $f2, $f12, $f0
-; R2-32-NEXT:    trunc.w.d $f2, $f2
-; R2-32-NEXT:    mfc1 $1, $f2
-; R2-32-NEXT:    lui $2, 32768
-; R2-32-NEXT:    xor $2, $1, $2
-; R2-32-NEXT:    trunc.w.d $f2, $f12
-; R2-32-NEXT:    mfc1 $1, $f2
-; R2-32-NEXT:    c.olt.d $f12, $f0
+; R2-32-NEXT:    addiu $1, $zero, 1
+; R2-32-NEXT:    c.lt.d $f12, $f0
+; R2-32-NEXT:    movf $1, $zero, $fcc0
+; R2-32-NEXT:    mtc1 $zero, $f2
+; R2-32-NEXT:    mthc1 $zero, $f2
+; R2-32-NEXT:    movn.d $f0, $f2, $1
+; R2-32-NEXT:    sub.d $f0, $f12, $f0
+; R2-32-NEXT:    trunc.w.d $f0, $f0
+; R2-32-NEXT:    mfc1 $2, $f0
+; R2-32-NEXT:    lui $3, 32768
+; R2-32-NEXT:    movn $3, $zero, $1
 ; R2-32-NEXT:    jr $ra
-; R2-32-NEXT:    movt $2, $1, $fcc0
+; R2-32-NEXT:    xor $2, $2, $3
 ;
 ; CHECK-R6-LABEL: fptoui_f64:
 ; CHECK-R6:       # %bb.0:
 ; CHECK-R6-NEXT:    lui $1, 16864
 ; CHECK-R6-NEXT:    mtc1 $zero, $f0
 ; CHECK-R6-NEXT:    mthc1 $1, $f0
-; CHECK-R6-NEXT:    sub.d $f1, $f12, $f0
-; CHECK-R6-NEXT:    trunc.w.d $f1, $f1
+; CHECK-R6-NEXT:    cmp.slt.d $f1, $f12, $f0
 ; CHECK-R6-NEXT:    mfc1 $1, $f1
+; CHECK-R6-NEXT:    mtc1 $zero, $f2
+; CHECK-R6-NEXT:    mthc1 $zero, $f2
+; CHECK-R6-NEXT:    sel.d $f1, $f0, $f2
 ; CHECK-R6-NEXT:    lui $2, 32768
-; CHECK-R6-NEXT:    xor $1, $1, $2
-; CHECK-R6-NEXT:    cmp.lt.d $f0, $f12, $f0
-; CHECK-R6-NEXT:    mfc1 $2, $f0
-; CHECK-R6-NEXT:    seleqz $1, $1, $2
-; CHECK-R6-NEXT:    trunc.w.d $f0, $f12
+; CHECK-R6-NEXT:    sub.d $f0, $f12, $f1
+; CHECK-R6-NEXT:    trunc.w.d $f0, $f0
 ; CHECK-R6-NEXT:    mfc1 $3, $f0
-; CHECK-R6-NEXT:    selnez $2, $3, $2
+; CHECK-R6-NEXT:    seleqz $1, $2, $1
 ; CHECK-R6-NEXT:    jr $ra
-; CHECK-R6-NEXT:    or $2, $2, $1
+; CHECK-R6-NEXT:    xor $2, $3, $1
 ;
 ; R2-FP64-LABEL: fptoui_f64:
 ; R2-FP64:       # %bb.0:
 ; R2-FP64-NEXT:    lui $1, 16864
 ; R2-FP64-NEXT:    mtc1 $zero, $f0
 ; R2-FP64-NEXT:    mthc1 $1, $f0
-; R2-FP64-NEXT:    sub.d $f1, $f12, $f0
-; R2-FP64-NEXT:    trunc.w.d $f1, $f1
-; R2-FP64-NEXT:    mfc1 $1, $f1
-; R2-FP64-NEXT:    lui $2, 32768
-; R2-FP64-NEXT:    xor $2, $1, $2
-; R2-FP64-NEXT:    trunc.w.d $f1, $f12
-; R2-FP64-NEXT:    mfc1 $1, $f1
-; R2-FP64-NEXT:    c.olt.d $f12, $f0
+; R2-FP64-NEXT:    addiu $1, $zero, 1
+; R2-FP64-NEXT:    c.lt.d $f12, $f0
+; R2-FP64-NEXT:    movf $1, $zero, $fcc0
+; R2-FP64-NEXT:    mtc1 $zero, $f1
+; R2-FP64-NEXT:    mthc1 $zero, $f1
+; R2-FP64-NEXT:    movn.d $f0, $f1, $1
+; R2-FP64-NEXT:    sub.d $f0, $f12, $f0
+; R2-FP64-NEXT:    trunc.w.d $f0, $f0
+; R2-FP64-NEXT:    mfc1 $2, $f0
+; R2-FP64-NEXT:    lui $3, 32768
+; R2-FP64-NEXT:    movn $3, $zero, $1
 ; R2-FP64-NEXT:    jr $ra
-; R2-FP64-NEXT:    movt $2, $1, $fcc0
+; R2-FP64-NEXT:    xor $2, $2, $3
 ;
 ; R2-64-LABEL: fptoui_f64:
 ; R2-64:       # %bb.0:
 ; R2-64-NEXT:    lui $1, 16864
 ; R2-64-NEXT:    mtc1 $zero, $f0
 ; R2-64-NEXT:    mthc1 $1, $f0
-; R2-64-NEXT:    sub.d $f1, $f12, $f0
-; R2-64-NEXT:    trunc.w.d $f1, $f1
-; R2-64-NEXT:    mfc1 $1, $f1
-; R2-64-NEXT:    lui $2, 32768
-; R2-64-NEXT:    xor $2, $1, $2
-; R2-64-NEXT:    trunc.w.d $f1, $f12
-; R2-64-NEXT:    mfc1 $1, $f1
-; R2-64-NEXT:    c.olt.d $f12, $f0
+; R2-64-NEXT:    addiu $1, $zero, 1
+; R2-64-NEXT:    c.lt.d $f12, $f0
+; R2-64-NEXT:    movf $1, $zero, $fcc0
+; R2-64-NEXT:    mtc1 $zero, $f1
+; R2-64-NEXT:    mthc1 $zero, $f1
+; R2-64-NEXT:    movn.d $f0, $f1, $1
+; R2-64-NEXT:    sub.d $f0, $f12, $f0
+; R2-64-NEXT:    trunc.w.d $f0, $f0
+; R2-64-NEXT:    mfc1 $2, $f0
+; R2-64-NEXT:    lui $3, 32768
+; R2-64-NEXT:    movn $3, $zero, $1
 ; R2-64-NEXT:    jr $ra
-; R2-64-NEXT:    movt $2, $1, $fcc0
+; R2-64-NEXT:    xor $2, $2, $3
   %val = call i32 @llvm.experimental.constrained.fptoui.i32.f64(double %x, metadata !"fpexcept.strict") #0
   ret i32 %val
 }
@@ -980,141 +988,21 @@ define double @fpext_f32(float %x) #0 {
 }
 
 define float @sitofp_f32_i32(i32 %x) #0 {
-; R2-32-LABEL: sitofp_f32_i32:
-; R2-32:       # %bb.0:
-; R2-32-NEXT:    addiu $sp, $sp, -8
-; R2-32-NEXT:    .cfi_def_cfa_offset 8
-; R2-32-NEXT:    lui $1, 17200
-; R2-32-NEXT:    sw $1, 0($sp)
-; R2-32-NEXT:    lui $1, 32768
-; R2-32-NEXT:    xor $1, $4, $1
-; R2-32-NEXT:    sw $1, 4($sp)
-; R2-32-NEXT:    lui $1, %hi($CPI86_0)
-; R2-32-NEXT:    ldc1 $f0, %lo($CPI86_0)($1)
-; R2-32-NEXT:    ldc1 $f2, 0($sp)
-; R2-32-NEXT:    sub.d $f0, $f2, $f0
-; R2-32-NEXT:    cvt.s.d $f0, $f0
-; R2-32-NEXT:    jr $ra
-; R2-32-NEXT:    addiu $sp, $sp, 8
-;
-; CHECK-R6-LABEL: sitofp_f32_i32:
-; CHECK-R6:       # %bb.0:
-; CHECK-R6-NEXT:    addiu $sp, $sp, -8
-; CHECK-R6-NEXT:    .cfi_def_cfa_offset 8
-; CHECK-R6-NEXT:    lui $1, 17200
-; CHECK-R6-NEXT:    sw $1, 0($sp)
-; CHECK-R6-NEXT:    lui $1, 32768
-; CHECK-R6-NEXT:    xor $1, $4, $1
-; CHECK-R6-NEXT:    sw $1, 4($sp)
-; CHECK-R6-NEXT:    lui $1, %hi($CPI86_0)
-; CHECK-R6-NEXT:    ldc1 $f0, %lo($CPI86_0)($1)
-; CHECK-R6-NEXT:    ldc1 $f1, 0($sp)
-; CHECK-R6-NEXT:    sub.d $f0, $f1, $f0
-; CHECK-R6-NEXT:    cvt.s.d $f0, $f0
-; CHECK-R6-NEXT:    jr $ra
-; CHECK-R6-NEXT:    addiu $sp, $sp, 8
-;
-; R2-FP64-LABEL: sitofp_f32_i32:
-; R2-FP64:       # %bb.0:
-; R2-FP64-NEXT:    addiu $sp, $sp, -8
-; R2-FP64-NEXT:    .cfi_def_cfa_offset 8
-; R2-FP64-NEXT:    lui $1, 17200
-; R2-FP64-NEXT:    sw $1, 0($sp)
-; R2-FP64-NEXT:    lui $1, 32768
-; R2-FP64-NEXT:    xor $1, $4, $1
-; R2-FP64-NEXT:    sw $1, 4($sp)
-; R2-FP64-NEXT:    lui $1, %hi($CPI86_0)
-; R2-FP64-NEXT:    ldc1 $f0, %lo($CPI86_0)($1)
-; R2-FP64-NEXT:    ldc1 $f1, 0($sp)
-; R2-FP64-NEXT:    sub.d $f0, $f1, $f0
-; R2-FP64-NEXT:    cvt.s.d $f0, $f0
-; R2-FP64-NEXT:    jr $ra
-; R2-FP64-NEXT:    addiu $sp, $sp, 8
-;
-; R2-64-LABEL: sitofp_f32_i32:
-; R2-64:       # %bb.0:
-; R2-64-NEXT:    addiu $sp, $sp, -8
-; R2-64-NEXT:    .cfi_def_cfa_offset 8
-; R2-64-NEXT:    lui $1, 17200
-; R2-64-NEXT:    sw $1, 0($sp)
-; R2-64-NEXT:    lui $1, 32768
-; R2-64-NEXT:    xor $1, $4, $1
-; R2-64-NEXT:    sw $1, 4($sp)
-; R2-64-NEXT:    lui $1, %hi($CPI86_0)
-; R2-64-NEXT:    ldc1 $f0, %lo($CPI86_0)($1)
-; R2-64-NEXT:    ldc1 $f1, 0($sp)
-; R2-64-NEXT:    sub.d $f0, $f1, $f0
-; R2-64-NEXT:    cvt.s.d $f0, $f0
-; R2-64-NEXT:    jr $ra
-; R2-64-NEXT:    addiu $sp, $sp, 8
+; CHECK-LABEL: sitofp_f32_i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    mtc1 $4, $f0
+; CHECK-NEXT:    jr $ra
+; CHECK-NEXT:    cvt.s.w $f0, $f0
   %val = call float @llvm.experimental.constrained.sitofp.f32.i32(i32 %x, metadata !"round.tonearest", metadata !"fpexcept.strict") #0
   ret float %val
 }
 
 define double @sitofp_f64_i32(i32 %x) #0 {
-; R2-32-LABEL: sitofp_f64_i32:
-; R2-32:       # %bb.0:
-; R2-32-NEXT:    addiu $sp, $sp, -8
-; R2-32-NEXT:    .cfi_def_cfa_offset 8
-; R2-32-NEXT:    lui $1, 17200
-; R2-32-NEXT:    sw $1, 0($sp)
-; R2-32-NEXT:    lui $1, 32768
-; R2-32-NEXT:    xor $1, $4, $1
-; R2-32-NEXT:    sw $1, 4($sp)
-; R2-32-NEXT:    lui $1, %hi($CPI87_0)
-; R2-32-NEXT:    ldc1 $f0, %lo($CPI87_0)($1)
-; R2-32-NEXT:    ldc1 $f2, 0($sp)
-; R2-32-NEXT:    sub.d $f0, $f2, $f0
-; R2-32-NEXT:    jr $ra
-; R2-32-NEXT:    addiu $sp, $sp, 8
-;
-; CHECK-R6-LABEL: sitofp_f64_i32:
-; CHECK-R6:       # %bb.0:
-; CHECK-R6-NEXT:    addiu $sp, $sp, -8
-; CHECK-R6-NEXT:    .cfi_def_cfa_offset 8
-; CHECK-R6-NEXT:    lui $1, 17200
-; CHECK-R6-NEXT:    sw $1, 0($sp)
-; CHECK-R6-NEXT:    lui $1, 32768
-; CHECK-R6-NEXT:    xor $1, $4, $1
-; CHECK-R6-NEXT:    sw $1, 4($sp)
-; CHECK-R6-NEXT:    lui $1, %hi($CPI87_0)
-; CHECK-R6-NEXT:    ldc1 $f0, %lo($CPI87_0)($1)
-; CHECK-R6-NEXT:    ldc1 $f1, 0($sp)
-; CHECK-R6-NEXT:    sub.d $f0, $f1, $f0
-; CHECK-R6-NEXT:    jr $ra
-; CHECK-R6-NEXT:    addiu $sp, $sp, 8
-;
-; R2-FP64-LABEL: sitofp_f64_i32:
-; R2-FP64:       # %bb.0:
-; R2-FP64-NEXT:    addiu $sp, $sp, -8
-; R2-FP64-NEXT:    .cfi_def_cfa_offset 8
-; R2-FP64-NEXT:    lui $1, 17200
-; R2-FP64-NEXT:    sw $1, 0($sp)
-; R2-FP64-NEXT:    lui $1, 32768
-; R2-FP64-NEXT:    xor $1, $4, $1
-; R2-FP64-NEXT:    sw $1, 4($sp)
-; R2-FP64-NEXT:    lui $1, %hi($CPI87_0)
-; R2-FP64-NEXT:    ldc1 $f0, %lo($CPI87_0)($1)
-; R2-FP64-NEXT:    ldc1 $f1, 0($sp)
-; R2-FP64-NEXT:    sub.d $f0, $f1, $f0
-; R2-FP64-NEXT:    jr $ra
-; R2-FP64-NEXT:    addiu $sp, $sp, 8
-;
-; R2-64-LABEL: sitofp_f64_i32:
-; R2-64:       # %bb.0:
-; R2-64-NEXT:    addiu $sp, $sp, -8
-; R2-64-NEXT:    .cfi_def_cfa_offset 8
-; R2-64-NEXT:    lui $1, 17200
-; R2-64-NEXT:    sw $1, 0($sp)
-; R2-64-NEXT:    lui $1, 32768
-; R2-64-NEXT:    xor $1, $4, $1
-; R2-64-NEXT:    sw $1, 4($sp)
-; R2-64-NEXT:    lui $1, %hi($CPI87_0)
-; R2-64-NEXT:    ldc1 $f0, %lo($CPI87_0)($1)
-; R2-64-NEXT:    ldc1 $f1, 0($sp)
-; R2-64-NEXT:    sub.d $f0, $f1, $f0
-; R2-64-NEXT:    jr $ra
-; R2-64-NEXT:    addiu $sp, $sp, 8
+; CHECK-LABEL: sitofp_f64_i32:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    mtc1 $4, $f0
+; CHECK-NEXT:    jr $ra
+; CHECK-NEXT:    cvt.d.w $f0, $f0
   %val = call double @llvm.experimental.constrained.sitofp.f64.i32(i32 %x, metadata !"round.tonearest", metadata !"fpexcept.strict") #0
   ret double %val
 }

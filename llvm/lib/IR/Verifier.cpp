@@ -2703,6 +2703,14 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
       Check(i == FT->getNumParams() - 1,
             "inalloca isn't on the last parameter!", V);
     }
+
+    if (ArgAttrs.hasAttribute(Attribute::Captures)) {
+      CaptureInfo CI = ArgAttrs.getCaptureInfo();
+      bool HasRetOnlyCC =
+          capturesAnything(CI.getRetComponents() & ~CI.getOtherComponents());
+      Check(!HasRetOnlyCC || FT->getReturnType()->isPointerTy(),
+            "Attribute 'captures(ret: ...)' requires a pointer return type", V);
+    }
   }
 
   if (!Attrs.hasFnAttrs())
@@ -2828,6 +2836,10 @@ void Verifier::verifyFunctionAttrs(FunctionType *FT, AttributeList Attrs,
                AllocFnKind::Aligned)) != AllocFnKind::Unknown))
       CheckFailed("'allockind(\"free\")' doesn't allow uninitialized, zeroed, "
                   "or aligned modifiers.");
+    if (Type == AllocFnKind::Free && !FT->getReturnType()->isVoidTy() &&
+        !FT->getReturnType()->isIntegerTy())
+      CheckFailed("'allockind(\"free\")' requires a void or integer return "
+                  "type");
     AllocFnKind ZeroedUninit = AllocFnKind::Uninitialized | AllocFnKind::Zeroed;
     if ((K & ZeroedUninit) == ZeroedUninit)
       CheckFailed("'allockind()' can't be both zeroed and uninitialized");
@@ -3249,6 +3261,9 @@ void Verifier::verifyInlineAsmCall(const CallBase &Call) {
     Check(LabelNo == 0, "Label constraints can only be used with callbr",
           &Call);
   }
+
+  Check(!Call.hasMetadata(LLVMContext::MD_callees),
+        "!callees metadata is not allowed on inline asm calls", &Call);
 }
 
 /// Verify that statepoint intrinsic is well formed.
@@ -6747,8 +6762,12 @@ void Verifier::visitIntrinsicCall(Intrinsic::ID ID, CallBase &Call) {
     break;
   case Intrinsic::experimental_memset_pattern: {
     const auto Memset = cast<MemSetPatternInst>(&Call);
-    Check(Memset->getValue()->getType()->isSized(),
+    Type *PatternTy = Memset->getValue()->getType();
+    Check(PatternTy->isSized(),
           "unsized types cannot be used as memset patterns", Call);
+    Check(DL.getTypeStoreSize(PatternTy) == DL.getTypeAllocSize(PatternTy),
+          "memset pattern type must have equal store and allocation sizes",
+          Call);
     break;
   }
   case Intrinsic::memcpy_element_unordered_atomic:

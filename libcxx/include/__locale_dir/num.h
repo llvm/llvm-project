@@ -192,16 +192,12 @@ struct __num_get : protected __num_get_base {
     // TODO: Remove the manual vectorization once https://llvm.org/PR168551 is resolved
 #  if _LIBCPP_HAS_ALGORITHM_VECTOR_UTILS
     if constexpr (is_same<_CharT, char>::value) {
-      // TODO(LLVM 24): This can be removed, since -Wpsabi doesn't warn on [[gnu::always_inline]] functions anymore.
-      _LIBCPP_DIAGNOSTIC_PUSH
-      _LIBCPP_CLANG_DIAGNOSTIC_IGNORED("-Wpsabi")
       using __vec   = __simd_vector<char, 32>;
       __vec __cmp   = std::__partial_load<__vec, __int_chr_cnt>(__atoms);
       auto __res    = __vec(__val) == __cmp;
       if (std::__none_of(__res))
         return __int_chr_cnt;
       return std::min(__int_chr_cnt, std::__find_first_set(__res));
-      _LIBCPP_DIAGNOSTIC_POP
     }
 #  endif
     return std::find(__atoms, __atoms + __int_chr_cnt, __val) - __atoms;
@@ -955,13 +951,16 @@ _LIBCPP_HIDE_FROM_ABI inline _OutputIterator num_put<_CharT, _OutputIterator>::_
       __basefield != ios_base::hex && __v >= 0)
     *__buffer_ptr++ = '+';
 
+  char* __internal_padding_pos = __buffer_ptr;
+
   // Add base prefix
   if (__v != 0 && __flags & ios_base::showbase) {
     if (__basefield == ios_base::oct) {
       *__buffer_ptr++ = '0';
     } else if (__basefield == ios_base::hex) {
-      *__buffer_ptr++ = '0';
-      *__buffer_ptr++ = (__flags & ios_base::uppercase ? 'X' : 'x');
+      *__buffer_ptr++        = '0';
+      *__buffer_ptr++        = (__flags & ios_base::uppercase ? 'X' : 'x');
+      __internal_padding_pos = __buffer_ptr;
     }
   }
 
@@ -974,12 +973,25 @@ _LIBCPP_HIDE_FROM_ABI inline _OutputIterator num_put<_CharT, _OutputIterator>::_
       *__buffer_ptr = std::__hex_to_upper(*__buffer_ptr);
   }
 
-  char* __np = this->__identify_padding(__char_buffer, __res.__ptr, __iob);
+  char* __padding_pos;
+  switch (__flags & ios_base::adjustfield) {
+  case ios_base::internal:
+    __padding_pos = __internal_padding_pos;
+    break;
+  case ios_base::left:
+    __padding_pos = __res.__ptr;
+    break;
+  case ios_base::right:
+  default:
+    __padding_pos = __char_buffer;
+    break;
+  }
+
   // Stage 2 - Widen __nar while adding thousands separators
   char_type __o[2 * (__buffer_size - 1) - 1];
   char_type* __op; // pad here
   char_type* __oe; // end of output
-  this->__widen_and_group_int(__char_buffer, __np, __res.__ptr, __o, __op, __oe, __iob.__getloc());
+  this->__widen_and_group_int(__char_buffer, __padding_pos, __res.__ptr, __o, __op, __oe, __iob.__getloc());
   // [__o, __oe) contains thousands_sep'd wide number
   // Stage 3 & 4
   return std::__pad_and_output(__s, __o, __op, __oe, __iob, __fl);

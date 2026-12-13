@@ -348,14 +348,14 @@ lldb_private::formatters::LibcxxStdMapSyntheticFrontEnd::GetChildAtIndex(
   // all items named __value_
   StreamString name;
   name.Printf("[%" PRIu64 "]", (uint64_t)idx);
-  auto potential_child_sp = key_val_sp->Clone(name.GetString());
+  auto potential_child_sp = key_val_sp->Clone(name.GetString().str());
   if (potential_child_sp) {
     switch (potential_child_sp->GetNumChildrenIgnoringErrors()) {
     case 1: {
       auto child0_sp = potential_child_sp->GetChildAtIndex(0);
       if (child0_sp &&
           (child0_sp->GetName() == g_cc_ || child0_sp->GetName() == g_cc))
-        potential_child_sp = child0_sp->Clone(name.GetString());
+        potential_child_sp = child0_sp->Clone(name.GetString().str());
       break;
     }
     case 2: {
@@ -364,7 +364,7 @@ lldb_private::formatters::LibcxxStdMapSyntheticFrontEnd::GetChildAtIndex(
       if (child0_sp &&
           (child0_sp->GetName() == g_cc_ || child0_sp->GetName() == g_cc) &&
           child1_sp && child1_sp->GetName() == g_nc)
-        potential_child_sp = child0_sp->Clone(name.GetString());
+        potential_child_sp = child0_sp->Clone(name.GetString().str());
       break;
     }
     }

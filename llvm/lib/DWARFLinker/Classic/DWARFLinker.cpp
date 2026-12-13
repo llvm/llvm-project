@@ -536,6 +536,13 @@ DWARFLinker::getVariableRelocAdjustment(AddressesMap &RelocMgr,
   DWARFExpression Expression(Data, U->getAddressByteSize(),
                              U->getFormParams().Format);
 
+  // The expression follows the length of its block and ends the attribute.
+  uint64_t ExprOffset = AttrOffset;
+  DWARFFormValue::skipValue(Abbrev->getFormByIndex(*LocationIdx),
+                            U->getDebugInfoExtractor(), &ExprOffset,
+                            U->getFormParams());
+  ExprOffset -= Expr->size();
+
   bool HasLocationAddress = false;
   uint64_t CurExprOffset = 0;
   for (DWARFExpression::iterator It = Expression.begin();
@@ -560,8 +567,8 @@ DWARFLinker::getVariableRelocAdjustment(AddressesMap &RelocMgr,
       // Check relocation for the address.
       if (std::optional<int64_t> RelocAdjustment =
               RelocMgr.getExprOpAddressRelocAdjustment(
-                  *U, Op, AttrOffset + CurExprOffset,
-                  AttrOffset + Op.getEndOffset(), Options.Verbose))
+                  *U, Op, ExprOffset + CurExprOffset,
+                  ExprOffset + Op.getEndOffset(), Options.Verbose))
         return std::make_pair(HasLocationAddress, *RelocAdjustment);
     } break;
     case dwarf::DW_OP_constx:

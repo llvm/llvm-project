@@ -2397,7 +2397,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
         return;
       }
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -2520,7 +2520,7 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       SDValue PolicyOp =
           CurDAG->getTargetConstant(RISCVVType::TAIL_AGNOSTIC, DL, XLenVT);
 
-      if (IsCmpConstant) {
+      if (IsCmpConstant && (Subtarget->is64Bit() || CVal != INT32_MIN)) {
         SDValue Imm =
             selectImm(CurDAG, SDLoc(Src2), XLenVT, CVal - 1, *Subtarget);
 
@@ -3069,6 +3069,19 @@ void RISCVDAGToDAGISel::Select(SDNode *Node) {
       SDValue Op2 = Node->getOperand(4);
       MVT VT = Op1->getSimpleValueType(0);
       unsigned Log2SEW = Log2_32(VT.getScalarSizeInBits());
+
+      // Both matrix operands must have the same type, which must be an LMUL=8
+      // register group with the expected element type.
+      if (!VT.isScalableVector() ||
+          RISCVTargetLowering::getLMUL(VT) != RISCVVType::LMUL_8)
+        reportFatalUsageError("sf.mm operands must have LMUL=8");
+      // sf.mm.f.f takes floating point elements. The others take 8-bit
+      // elements.
+      if (IntNo == Intrinsic::riscv_sf_mm_f_f
+              ? !VT.isFloatingPoint()
+              : VT.getVectorElementType() != MVT::i8)
+        reportFatalUsageError("unsupported element type for sf.mm operand");
+
       SDValue TmOp = Node->getOperand(5);
       SDValue TnOp = Node->getOperand(6);
       SDValue TkOp = Node->getOperand(7);
@@ -4898,11 +4911,22 @@ bool RISCVDAGToDAGISel::selectVSplat(SDValue N, SDValue &SplatVal) {
   return true;
 }
 
+bool RISCVDAGToDAGISel::selectVFSplat(SDValue N, SDValue &SplatVal) {
+  // The VL operand is ignored, matching the previous SplatFPOp PatFrags.
+  if ((N.getOpcode() != RISCVISD::VFMV_V_F_VL &&
+       N.getOpcode() != RISCVISD::VFMV_S_F_VL) ||
+      !N.getOperand(0).isUndef())
+    return false;
+  assert(N.getNumOperands() == 3 && "Unexpected number of operands");
+  SplatVal = N.getOperand(1);
+  return true;
+}
+
 static bool selectVSplatImmHelper(SDValue N, SDValue &SplatVal,
                                   SelectionDAG &DAG,
                                   const RISCVSubtarget &Subtarget,
                                   std::function<bool(int64_t)> ValidateImm,
-                                  bool Decrement = false) {
+                                  bool Decrement = false, bool Negate = false) {
   SDValue Splat = findVSplat(N);
   if (!Splat || !isa<ConstantSDNode>(Splat.getOperand(1)))
     return false;
@@ -4928,6 +4952,9 @@ static bool selectVSplatImmHelper(SDValue N, SDValue &SplatVal,
   if (Decrement)
     SplatImm -= 1;
 
+  if (Negate)
+    SplatImm = -SplatImm;
+
   SplatVal =
       DAG.getSignedTargetConstant(SplatImm, SDLoc(N), Subtarget.getXLenVT());
   return true;
@@ -4945,11 +4972,12 @@ bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1(SDValue N, SDValue &SplatVal) {
       /*Decrement=*/true);
 }
 
-bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1NoDec(SDValue N, SDValue &SplatVal) {
+bool RISCVDAGToDAGISel::selectVSplatNegSimm5Plus1(SDValue N,
+                                                  SDValue &SplatVal) {
   return selectVSplatImmHelper(
       N, SplatVal, *CurDAG, *Subtarget,
       [](int64_t Imm) { return Imm >= -15 && Imm <= 16; },
-      /*Decrement=*/false);
+      /*Decrement=*/false, /*Negate=*/true);
 }
 
 bool RISCVDAGToDAGISel::selectVSplatSimm5Plus1NonZero(SDValue N,
