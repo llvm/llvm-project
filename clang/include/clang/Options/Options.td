@@ -770,7 +770,7 @@ def E : Flag<["-"], "E">, Flags<[NoXarchOption]>,
   Group<Action_Group>,
     HelpText<"Only run the preprocessor">;
 def F : JoinedOrSeparate<["-"], "F">, Flags<[RenderJoined]>,
-  Visibility<[ClangOption, CC1Option]>,
+  Visibility<[ClangOption, CC1Option, FlangOption]>,
     HelpText<"Add directory to framework include search path">;
 def G : JoinedOrSeparate<["-"], "G">, Flags<[NoXarchOption, TargetSpecific]>,
   Group<m_Group>,
@@ -4626,7 +4626,8 @@ defm preserve_as_comments : BoolFOption<"preserve-as-comments",
   NegFlag<SetFalse, [], [ClangOption, CC1Option],
           "Do not preserve comments in inline assembly">,
   PosFlag<SetTrue>>;
-def framework : Separate<["-"], "framework">, Flags<[LinkerInput]>;
+def framework : Separate<["-"], "framework">, Flags<[LinkerInput]>,
+  Visibility<[ClangOption, FlangOption]>;
 def reexport_framework : Separate<["-"], "reexport_framework">, Flags<[LinkerInput]>;
 def reexport_l : Joined<["-"], "reexport-l">, Flags<[LinkerInput]>;
 def reexport_library : JoinedOrSeparate<["-"], "reexport_library">, Flags<[LinkerInput]>;
