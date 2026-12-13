@@ -9108,6 +9108,11 @@ public:
   /// in effect.
   bool isSafeCxxSafetyOn(SourceLocation Loc) const;
 
+  /// Safe C++: report the constructs in this translation unit's own
+  /// declarations, where `#feature on safety` is in effect, that have no
+  /// Rust equivalent (-Wsafecxx-rust-portability; see RUST_MAPPING.md).
+  void CheckSafeCxxRustPortability();
+
   /// Safe C++: the value 'std2::no_runtime_check{}' passed as the last
   /// argument of 'operator[]' for the unsafe subscript 'x[i; unsafe]' of the
   /// class object \p Base; diagnoses and returns an error if that type is

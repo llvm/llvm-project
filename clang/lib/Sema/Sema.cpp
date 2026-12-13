@@ -1318,6 +1318,7 @@ void Sema::ActOnEndOfTranslationUnit() {
             : TUFragmentKind::Normal);
 
     CheckDelayedMemberExceptionSpecs();
+    CheckSafeCxxRustPortability();
   } else {
     // If we are building a TU prefix for serialization, it is safe to transfer
     // these over, even though they are not parsed. The end of the TU should be

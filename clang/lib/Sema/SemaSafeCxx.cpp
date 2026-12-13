@@ -19,6 +19,7 @@
 #include "clang/AST/DeclTemplate.h"
 #include "clang/AST/EvaluatedExprVisitor.h"
 #include "clang/AST/ExprCXX.h"
+#include "clang/AST/RecursiveASTVisitor.h"
 #include "clang/AST/StmtCXX.h"
 #include "clang/Analysis/Analyses/SafeCxx/BorrowCheck.h"
 #include "clang/Analysis/Analyses/SafeCxx/InitAnalysis.h"
@@ -5502,4 +5503,260 @@ bool Sema::LookupSafeCxxInterfaceDefault(LookupResult &R,
   R.resolveKind();
   R.setNamingClass(InterfaceRD);
   return true;
+}
+
+//===----------------------------------------------------------------------===//
+// Rust portability
+//===----------------------------------------------------------------------===//
+
+namespace {
+/// The constructs with no Rust equivalent (RUST_MAPPING.md), in the order of
+/// warn_safecxx_not_rust_portable's selects.
+enum class NonPortable : unsigned {
+  BaseClass,
+  VirtualFunction,
+  Overload,
+  DefaultArgument,
+  ConvertingConstructor,
+  ConversionOperator,
+  Throw,
+  Try,
+  Reference,
+  UnconstrainedTemplate,
+  Goto,
+  Friend,
+  MutableMember,
+  GlobalVariable,
+  StaticLocal,
+  Relocation,
+  Union,
+  VariadicTemplate,
+};
+
+/// Whether \p St applies an operation to a value of a template type parameter
+/// that only the argument's type can resolve: a member access or an
+/// operator, which a Rust generic needs a trait bound for.
+bool usesTemplateTypeOperation(const Stmt *St) {
+  if (!St)
+    return false;
+  auto IsParamTyped = [](const Expr *E) {
+    if (!E)
+      return false;
+    QualType T = E->getType().getNonReferenceType();
+    if (const auto *BT = T->getAs<BorrowType>())
+      T = BT->getPointeeType();
+    return T->isTemplateTypeParmType();
+  };
+  if (isa<CXXDependentScopeMemberExpr>(St))
+    return true;
+  if (const auto *BO = dyn_cast<BinaryOperator>(St);
+      BO && BO->isTypeDependent() &&
+      (IsParamTyped(BO->getLHS()) || IsParamTyped(BO->getRHS())))
+    return true;
+  if (const auto *UO = dyn_cast<UnaryOperator>(St);
+      UO && UO->isTypeDependent() && IsParamTyped(UO->getSubExpr()))
+    return true;
+  if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(St);
+      OCE && OCE->isTypeDependent() &&
+      llvm::any_of(OCE->arguments(), IsParamTyped))
+    return true;
+  for (const Stmt *Child : St->children())
+    if (usesTemplateTypeOperation(Child))
+      return true;
+  return false;
+}
+
+class RustPortabilityChecker
+    : public RecursiveASTVisitor<RustPortabilityChecker> {
+  using Base = RecursiveASTVisitor<RustPortabilityChecker>;
+  Sema &S;
+
+  void report(SourceLocation Loc, NonPortable K) {
+    if (Loc.isInvalid() || S.getSourceManager().isInSystemHeader(Loc) ||
+        !S.isSafeCxxSafetyOn(Loc))
+      return;
+    S.Diag(Loc, diag::warn_safecxx_not_rust_portable) << unsigned(K);
+  }
+
+  /// Interfaces and impls are the dialect's traits; closures are Rust's.
+  static bool isPortableRecord(const DeclContext *DC) {
+    const auto *RD = dyn_cast_or_null<CXXRecordDecl>(DC);
+    return RD && (RD->isLambda() || isSafeCxxInterface(RD) ||
+                  isSafeCxxImplRecord(RD));
+  }
+
+  /// Whether the function's name has other functions in its scope.
+  static bool isOverloaded(const FunctionDecl *FD) {
+    DeclarationName Name = FD->getDeclName();
+    if (!Name.isIdentifier())
+      return false;
+    llvm::SmallPtrSet<const Decl *, 4> Distinct;
+    for (const NamedDecl *ND :
+         FD->getDeclContext()->getRedeclContext()->lookup(Name)) {
+      ND = ND->getUnderlyingDecl();
+      if (const auto *FTD = dyn_cast<FunctionTemplateDecl>(ND))
+        Distinct.insert(FTD->getCanonicalDecl());
+      else if (const auto *Fn = dyn_cast<FunctionDecl>(ND))
+        Distinct.insert(Fn->getDescribedFunctionTemplate()
+                            ? static_cast<const Decl *>(
+                                  Fn->getDescribedFunctionTemplate()
+                                      ->getCanonicalDecl())
+                            : Fn->getCanonicalDecl());
+    }
+    return Distinct.size() > 1;
+  }
+
+public:
+  explicit RustPortabilityChecker(Sema &S) : S(S) {}
+
+  bool shouldVisitImplicitCode() const { return false; }
+  bool shouldVisitTemplateInstantiations() const { return false; }
+
+  bool TraverseDecl(Decl *D) {
+    if (D && D->isImplicit())
+      return true;
+    return Base::TraverseDecl(D);
+  }
+
+  bool VisitCXXRecordDecl(CXXRecordDecl *RD) {
+    if (!RD->isThisDeclarationADefinition() || RD->isLambda() ||
+        RD->isChoice() || isSafeCxxInterface(RD) || isSafeCxxImplRecord(RD))
+      return true;
+    if (RD->isUnion() && !cast<Decl>(RD->getDeclContext())->isImplicit() &&
+        !(isa<TagDecl>(RD->getDeclContext()) &&
+          cast<TagDecl>(RD->getDeclContext())->isChoice()))
+      report(RD->getLocation(), NonPortable::Union);
+    if (RD->getNumBases())
+      report(RD->bases_begin()->getBeginLoc(), NonPortable::BaseClass);
+    return true;
+  }
+
+  bool VisitFunctionDecl(FunctionDecl *FD) {
+    if (isa<CXXDeductionGuideDecl>(FD))
+      return true;
+    // A user-defined relocation is reported where its body is.
+    if (FD->getOverloadedOperator() == OO_Rel &&
+        FD->doesThisDeclarationHaveABody() && !FD->isDefaulted() &&
+        !FD->isDeleted() && !FD->hasAttr<SafeCxxSpecialDefinitionAttr>())
+      report(FD->getLocation(), NonPortable::Relocation);
+    if (!FD->isFirstDecl())
+      return true;
+    const DeclContext *Parent = FD->getDeclContext();
+    bool InLambda = isa<CXXRecordDecl>(Parent) &&
+                    cast<CXXRecordDecl>(Parent)->isLambda();
+    bool InDialectRecord = isPortableRecord(Parent) && !InLambda;
+
+    for (const ParmVarDecl *P : FD->parameters()) {
+      if (P->hasDefaultArg() && !P->hasInheritedDefaultArg())
+        report(P->getLocation(), NonPortable::DefaultArgument);
+    }
+
+    const auto *MD = dyn_cast<CXXMethodDecl>(FD);
+    bool CopyOrMove =
+        MD && (MD->isCopyAssignmentOperator() || MD->isMoveAssignmentOperator() ||
+               (isa<CXXConstructorDecl>(MD) &&
+                cast<CXXConstructorDecl>(MD)->isCopyOrMoveConstructor()));
+    if (!CopyOrMove && !InDialectRecord) {
+      for (const ParmVarDecl *P : FD->parameters())
+        if (P->getType()->isReferenceType())
+          report(P->getLocation(), NonPortable::Reference);
+      if (FD->getReturnType()->isReferenceType())
+        report(FD->getLocation(), NonPortable::Reference);
+    }
+
+    if (InLambda || InDialectRecord)
+      return true;
+    if (MD && MD->isVirtual())
+      report(MD->getLocation(), NonPortable::VirtualFunction);
+    if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(FD);
+        Ctor && !Ctor->isExplicit() && !Ctor->isCopyOrMoveConstructor() &&
+        Ctor->isConvertingConstructor(/*AllowExplicit=*/false) &&
+        Ctor->getMinRequiredArguments() <= 1 && Ctor->getNumParams() >= 1)
+      report(Ctor->getLocation(), NonPortable::ConvertingConstructor);
+    if (const auto *Conv = dyn_cast<CXXConversionDecl>(FD);
+        Conv && !Conv->isExplicit())
+      report(Conv->getLocation(), NonPortable::ConversionOperator);
+    if (!isa<CXXConstructorDecl>(FD) && isOverloaded(FD))
+      report(FD->getLocation(), NonPortable::Overload);
+    return true;
+  }
+
+  bool VisitFunctionTemplateDecl(FunctionTemplateDecl *FTD) {
+    if (!FTD->isFirstDecl() || isPortableRecord(FTD->getDeclContext()))
+      return true;
+    const TemplateParameterList *TPL = FTD->getTemplateParameters();
+    if (TPL->hasParameterPack())
+      report(FTD->getLocation(), NonPortable::VariadicTemplate);
+    const FunctionDecl *FD = FTD->getTemplatedDecl();
+    bool Constrained = TPL->getRequiresClause() ||
+                       FD->getTrailingRequiresClause() ||
+                       llvm::any_of(*TPL, [](const NamedDecl *P) {
+                         const auto *TTP = dyn_cast<TemplateTypeParmDecl>(P);
+                         return TTP && TTP->hasTypeConstraint();
+                       });
+    if (!Constrained && FD->hasBody() &&
+        usesTemplateTypeOperation(FD->getBody()))
+      report(FTD->getLocation(), NonPortable::UnconstrainedTemplate);
+    return true;
+  }
+
+  bool VisitClassTemplateDecl(ClassTemplateDecl *CTD) {
+    if (CTD->isFirstDecl() && !isSafeCxxInterface(CTD) &&
+        CTD->getTemplateParameters()->hasParameterPack())
+      report(CTD->getLocation(), NonPortable::VariadicTemplate);
+    return true;
+  }
+
+  bool VisitFieldDecl(FieldDecl *FD) {
+    if (FD->isMutable())
+      report(FD->getLocation(), NonPortable::MutableMember);
+    return true;
+  }
+
+  bool VisitVarDecl(VarDecl *VD) {
+    if (isa<ParmVarDecl>(VD) || !VD->isFirstDecl() || VD->isConstexpr() ||
+        VD->getType().isConstQualified())
+      return true;
+    if (VD->isStaticLocal())
+      report(VD->getLocation(), NonPortable::StaticLocal);
+    else if (VD->hasGlobalStorage())
+      report(VD->getLocation(), NonPortable::GlobalVariable);
+    return true;
+  }
+
+  bool VisitFriendDecl(FriendDecl *FD) {
+    report(FD->getLocation(), NonPortable::Friend);
+    return true;
+  }
+
+  bool VisitCXXThrowExpr(CXXThrowExpr *E) {
+    report(E->getThrowLoc(), NonPortable::Throw);
+    return true;
+  }
+
+  bool VisitCXXTryStmt(CXXTryStmt *St) {
+    report(St->getTryLoc(), NonPortable::Try);
+    return true;
+  }
+
+  bool VisitGotoStmt(GotoStmt *St) {
+    report(St->getGotoLoc(), NonPortable::Goto);
+    return true;
+  }
+
+  bool VisitIndirectGotoStmt(IndirectGotoStmt *St) {
+    report(St->getGotoLoc(), NonPortable::Goto);
+    return true;
+  }
+};
+} // namespace
+
+void Sema::CheckSafeCxxRustPortability() {
+  if (Diags.isIgnored(diag::warn_safecxx_not_rust_portable, SourceLocation()))
+    return;
+  // Only this translation unit's own declarations; those loaded from a
+  // precompiled header or module were checked when it was built.
+  RustPortabilityChecker Checker(*this);
+  for (Decl *D : Context.getTranslationUnitDecl()->noload_decls())
+    Checker.TraverseDecl(D);
 }

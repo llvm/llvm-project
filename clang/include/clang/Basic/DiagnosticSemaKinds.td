@@ -4237,6 +4237,29 @@ def err_borrow_uninitialized : Error<
   "%select{variable|member|new expression|array element|temporary}0 of "
   "borrow type %1 must be initialized">;
 def err_lifetime_undeclared : Error<"use of undeclared lifetime '%0'">;
+def warn_safecxx_not_rust_portable : Warning<
+  "%select{a base class|a virtual function|an overloaded function|"
+  "a default argument|an implicit converting constructor|"
+  "an implicit conversion operator|a throw expression|a try statement|"
+  "a C++ reference in a function signature|"
+  "a template whose type parameters have no interface constraints|"
+  "a goto statement|a friend declaration|a 'mutable' member|"
+  "a mutable global variable|a mutable static local variable|"
+  "a user-defined relocation|a union|a variadic template}0 has no Rust "
+  "equivalent; %select{use an interface and composition|"
+  "use an interface|give each overload its own name|"
+  "use separate functions or an options struct|make it 'explicit'|"
+  "make it 'explicit'|return 'std2::expected' or panic|"
+  "handle 'std2::expected' results instead|"
+  "use a borrow ('T^' or 'const T^')|"
+  "constrain them with 'requires impl<T, I>'|"
+  "use a loop with 'break' or 'continue'|use access within a namespace|"
+  "use 'std2::cell' or 'std2::ref_cell'|"
+  "pass the state in, or use 'std2::mutex' or 'std2::atomic'|"
+  "pass the state in, or use 'std2::mutex' or 'std2::atomic'|"
+  "use the default bitwise relocation|use a 'choice'|"
+  "use a tuple or fixed arities}0">,
+  InGroup<SafeCxxRustPortability>, DefaultIgnore;
 def err_class_member_lifetime_missing : Error<
   "%select{member|alternative}0 %1 of type %2 holds a lifetime that is not "
   "named; give the class a lifetime parameter and name it in the type "
