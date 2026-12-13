@@ -439,6 +439,12 @@ def IsSafeCxxSync : UnaryTrait {
   let Spelling = "__is_safecxx_sync";
 }
 
+// Circle's `__is_lambda(T)`: whether T is the closure type of a lambda
+// expression (std2::thread rejects lambdas with it).
+def IsLambda : UnaryTrait {
+  let Spelling = "__is_lambda";
+}
+
 def ReferenceBindsToTemporary : BinaryTrait {
   let Spelling = "__reference_binds_to_temporary";
 }

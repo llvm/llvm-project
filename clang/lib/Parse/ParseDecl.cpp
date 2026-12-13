@@ -6284,6 +6284,11 @@ bool Parser::isConstructorDeclarator(bool IsUnqualified, bool DeductionGuide,
   // we just stepped past.
   SkipCXX11Attributes();
 
+  // A Safe C++ lifetime-parameter-list after the class name, as in
+  // 'C/(a where T: static)(T x)', only begins a constructor.
+  if (isSafeCxxLifetimeParamListStart())
+    return true;
+
   // Current class name must be followed by a left parenthesis.
   if (Tok.isNot(tok::l_paren)) {
     return false;

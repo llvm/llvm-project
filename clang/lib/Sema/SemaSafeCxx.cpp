@@ -3464,11 +3464,18 @@ ExprResult Sema::ActOnSafeCxxTupleExpr(SourceLocation LParenLoc,
       E = R.get();
     }
     QualType T;
-    if (auto *PE = dyn_cast<PackExpansionExpr>(E))
-      T = Context.getPackExpansionType(
-          Decay(PE->getPattern()->getType(), E->getBeginLoc()),
-          PE->getNumExpansions());
-    else
+    if (auto *PE = dyn_cast<PackExpansionExpr>(E)) {
+      // A dependent pattern such as 'rel args' may have a type that no longer
+      // names the pack; its element type is then 'decltype' of the pattern.
+      Expr *Pattern = PE->getPattern();
+      QualType PatternTy = Pattern->getType();
+      if (!PatternTy->containsUnexpandedParameterPack())
+        PatternTy = BuildDecltypeType(Pattern, /*AsUnevaluated=*/false);
+      if (PatternTy.isNull())
+        return ExprError();
+      T = Context.getPackExpansionType(Decay(PatternTy, E->getBeginLoc()),
+                                       PE->getNumExpansions());
+    } else
       T = Decay(E->getType(), E->getBeginLoc());
     if (T.isNull())
       return ExprError();
