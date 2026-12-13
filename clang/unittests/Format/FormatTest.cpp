@@ -22134,6 +22134,18 @@ TEST_F(FormatTest, LambdaWithLineComments) {
                LLVMWithBeforeLambdaBody);
 }
 
+TEST_F(FormatTest, IndentsNestedLambdaBodyWithBreakAfterOpenBracket) {
+  auto Style = getLLVMStyle();
+  Style.BreakAfterOpenBracketFunction = true;
+  Style.ColumnLimit = 100;
+  verifyFormat("void f() {\n"
+               "  respond(id, json_array(symbols, [document](SymbolInfo const &symbol) {\n"
+               "    return symbol_json(*document, symbol);\n"
+               "  }));\n"
+               "}",
+               Style);
+}
+
 TEST_F(FormatTest, EmptyLinesInLambdas) {
   verifyFormat("auto lambda = []() {\n"
                "  x(); //\n"
