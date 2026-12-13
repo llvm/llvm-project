@@ -567,7 +567,7 @@ class LoadStorePrefetchNdToXeVMPattern : public OpConversionPattern<OpType> {
             op, "Sub byte types need a tensor descriptor of rank 2 or more.");
       auto subByteFactor = 8 / elemBitSize;
       // Sub-byte types only support contiguous access; the verifier rejects
-      // packed and transposed loads.
+      // packed loads.
       if constexpr (std::is_same_v<OpType, xegpu::LoadNdOp>) {
         if (tdescTy.getDimSize(tileRank - 2) == 1 &&
             tileW == executionSize * subByteFactor) {

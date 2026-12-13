@@ -847,14 +847,6 @@ func.func @create_mem_desc_non_contiguous() {
 }
 
 // -----
-func.func @load_nd_sub_byte_transpose(%src: memref<64x64xi4>) {
-  %0 = xegpu.create_nd_tdesc %src : memref<64x64xi4> -> !xegpu.tensor_desc<16x32xi4>
-  // expected-error@+1 {{transpose is not supported for sub-byte element type 'i4'}}
-  %1 = xegpu.load_nd %0[0, 0] <{transpose = array<i64: 1, 0>}> : !xegpu.tensor_desc<16x32xi4> -> vector<32x16xi4>
-  return
-}
-
-// -----
 func.func @load_nd_sub_byte_packed(%src: memref<64x64xf4E2M1FN>) {
   %0 = xegpu.create_nd_tdesc %src : memref<64x64xf4E2M1FN> -> !xegpu.tensor_desc<32x16xf4E2M1FN>
   // expected-error@+1 {{packed is not supported for sub-byte element type 'f4E2M1FN'}}
@@ -866,32 +858,24 @@ func.func @load_nd_sub_byte_packed(%src: memref<64x64xf4E2M1FN>) {
 #l = #xegpu.layout<lane_layout = [1, 16], lane_data = [8, 1]>
 func.func @load_nd_sub_byte_packed_layout(%src: memref<64x64xf4E2M1FN>) {
   %0 = xegpu.create_nd_tdesc %src : memref<64x64xf4E2M1FN> -> !xegpu.tensor_desc<64x16xf4E2M1FN, #l>
-  // expected-error@+1 {{layout implies strided access, which is not supported for sub-byte element type 'f4E2M1FN'}}
+  // expected-error@+1 {{layout implies packed access, which is not supported for sub-byte element type 'f4E2M1FN'}}
   %1 = xegpu.load_nd %0[0, 0] <{layout = #l}> : !xegpu.tensor_desc<64x16xf4E2M1FN, #l> -> vector<64x16xf4E2M1FN>
   return
 }
 
 // -----
-#l = #xegpu.layout<lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>
-func.func @load_nd_sub_byte_transpose_layout(%src: memref<64x64xi4>) {
-  %0 = xegpu.create_nd_tdesc %src : memref<64x64xi4> -> !xegpu.tensor_desc<16x32xi4, #l>
-  // expected-error@+1 {{layout implies strided access, which is not supported for sub-byte element type 'i4'}}
-  %1 = xegpu.load_nd %0[0, 0] <{layout = #l}> : !xegpu.tensor_desc<16x32xi4, #l> -> vector<16x32xi4>
-  return
-}
-
-// -----
-#l = #xegpu.layout<lane_layout = [16, 1], lane_data = [1, 2], order = [0, 1]>
-func.func @store_nd_sub_byte_transpose_layout(%src: memref<64x64xi4>, %v: vector<16x32xi4>) {
-  %0 = xegpu.create_nd_tdesc %src : memref<64x64xi4> -> !xegpu.tensor_desc<16x32xi4, #l>
-  // expected-error@+1 {{layout implies strided access, which is not supported for sub-byte element type 'i4'}}
-  xegpu.store_nd %v, %0[0, 0] <{layout = #l}> : vector<16x32xi4>, !xegpu.tensor_desc<16x32xi4, #l>
+// Lanes split the innermost dimension, so each lane must read whole bytes.
+#l = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>
+func.func @load_nd_sub_byte_half_byte_lane_data(%src: memref<64x64xi4>) {
+  %0 = xegpu.create_nd_tdesc %src : memref<64x64xi4> -> !xegpu.tensor_desc<8x16xi4, #l>
+  // expected-error@+1 {{lane_data = 1 on the contiguous dimension 1 does not cover a whole number of bytes for sub-byte element type 'i4'}}
+  %1 = xegpu.load_nd %0[0, 0] <{layout = #l}> : !xegpu.tensor_desc<8x16xi4, #l> -> vector<8x16xi4>
   return
 }
 
 // -----
 func.func @store_matrix_sub_byte_packed_layout(%arg0: !xegpu.mem_desc<32x64xi4>, %v: vector<32x16xi4>) {
-  // expected-error@+1 {{layout implies strided access, which is not supported for sub-byte element type 'i4'}}
+  // expected-error@+1 {{lane_data = 1 on the contiguous dimension 1 does not cover a whole number of bytes for sub-byte element type 'i4'}}
   xegpu.store_matrix %v, %arg0[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>}> : vector<32x16xi4>, !xegpu.mem_desc<32x64xi4>
   return
 }
@@ -919,16 +903,37 @@ func.func @store_scatter_sub_byte_layout_no_contiguity(%v: vector<16x8xi4>, %dst
 }
 
 // -----
-func.func @load_matrix_sub_byte_non_unit_stride(%arg0: !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [1, 32]>>) {
-  // expected-error@+1 {{the fastest-changing dimension 1 must have stride 1 in mem_desc for sub-byte element type 'i4', but its stride is 32}}
-  %data = xegpu.load_matrix %arg0[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>}>
-      : !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [1, 32]>> -> vector<8x32xi4>
+func.func @load_gather_sub_byte_scalar(%src: ui64, %offset: index, %mask: i1) {
+  // expected-error@+1 {{scalar access is not supported for sub-byte element type 'i4'; use vector offsets with contiguity}}
+  %1 = xegpu.load %src[%offset], %mask : ui64, index, i1 -> i4
   return
 }
 
 // -----
-func.func @store_matrix_sub_byte_non_unit_stride_no_layout(%arg0: !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [1, 32]>>, %v: vector<8x32xi4>) {
-  // expected-error@+1 {{the fastest-changing dimension 1 must have stride 1 in mem_desc for sub-byte element type 'i4', but its stride is 32}}
-  xegpu.store_matrix %v, %arg0[0, 0] : vector<8x32xi4>, !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [1, 32]>>
+func.func @load_matrix_sub_byte_no_unit_stride(%arg0: !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [128, 2]>>) {
+  // expected-error@+1 {{mem_desc has no dimension with stride 1, which is not supported for sub-byte element type 'i4'}}
+  %data = xegpu.load_matrix %arg0[0, 0] : !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [128, 2]>> -> vector<2x8xi4>
+  return
+}
+
+// -----
+func.func @load_matrix_layout_rank_mismatch(%arg0: !xegpu.mem_desc<16x64xf16>) {
+  // expected-error@+1 {{data rank (1) must match mem_desc rank (2) when a layout is present.}}
+  %data = xegpu.load_matrix %arg0[8, 16] <{layout = #xegpu.layout<lane_layout = [16], lane_data = [1]>}> : !xegpu.mem_desc<16x64xf16> -> vector<16xf16>
+  return
+}
+
+// -----
+func.func @load_gather_sub_byte_strided_memref(%src: memref<256xi4, strided<[2]>>, %offsets: vector<16x8xindex>, %mask: vector<16x8xi1>) {
+  // expected-error@+1 {{memref must have unit stride for sub-byte element type 'i4'}}
+  %1 = xegpu.load %src[%offsets], %mask <{contiguity = 8 : i64}> : memref<256xi4, strided<[2]>>, vector<16x8xindex>, vector<16x8xi1> -> vector<16x8xi4>
+  return
+}
+
+// -----
+func.func @store_scatter_sub_byte_layout_odd_lane_data(%v: vector<1x32xi4>, %dst: ui64, %offsets: vector<1x32xindex>, %mask: vector<1x32xi1>) {
+  // expected-error@+1 {{lane_data = 1 on the contiguous dimension 1 does not cover a whole number of bytes for sub-byte element type 'i4'}}
+  xegpu.store %v, %dst[%offsets], %mask <{contiguity = 8 : i64, layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 1]>}>
+      : vector<1x32xi4>, ui64, vector<1x32xindex>, vector<1x32xi1>
   return
 }

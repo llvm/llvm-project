@@ -47,4 +47,19 @@ enum class LayoutKind { Lane, InstData, Subgroup };
 #define GET_OP_CLASSES
 #include <mlir/Dialect/XeGPU/IR/XeGPU.h.inc>
 
+#include <optional>
+#include <string>
+
+namespace mlir {
+namespace xegpu {
+/// Sub-byte element types (e.g. i4, f4E2M1FN) are allowed only for contiguous
+/// access that covers whole bytes. Returns why `layout` breaks that for a
+/// block access (load_nd/store_nd) of rank `rank`, whose contiguous dimension
+/// is the innermost one, e.g. a packed (VNNI) layout; or std::nullopt if it
+/// does not (or if `elemTy` is not sub-byte).
+std::optional<std::string>
+getSubByteNdLayoutError(Type elemTy, DistributeLayoutAttr layout, int64_t rank);
+} // namespace xegpu
+} // namespace mlir
+
 #endif // MLIR_DIALECT_XEGPU_IR_XEGPU_H
