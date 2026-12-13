@@ -2855,24 +2855,40 @@ public:
     // Handle parameter attributes (Attributes from resolved callee should be
     // applied if available).
     Frame::CapturedProvenanceList Captures;
+    auto HandleArg = [&](Type *ArgTy, AnyValue &ArgVal,
+                         AttributeSet AttrsAtCallSite,
+                         AttributeSet AttrsAtCallee, unsigned ArgNo,
+                         bool HandleCaptures) {
+      handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
+
+      if (!HandleCaptures || !ArgVal.isPointer() || CB.isByValArgument(ArgNo))
+        return;
+
+      CaptureInfo CI = getProvenanceCaptureInfo(
+          AttrsAtCallSite.getCaptureInfo() & AttrsAtCallee.getCaptureInfo());
+      // Don't create new provenance when the full provenance is captured.
+      if (capturesFullProvenance(CI.getOtherComponents()) &&
+          capturesFullProvenance(CI.getRetComponents()))
+        return;
+
+      auto NewProv = ArgVal.asPointer().provenance().clone();
+      Captures.emplace_back(NewProv, CI);
+      ArgVal = ArgVal.asPointer().getWithNewProvenance(std::move(NewProv));
+    };
+
     for (auto [I, Arg] : enumerate(CB.args())) {
+      // The first three arguments of a speculative load in oracle form are
+      // intrinsic operands. The arguments after them are the oracle's
+      // parameters and are handled below with the oracle's attributes.
+      if (Oracle && I >= 3)
+        continue;
+
       Type *ArgTy = Arg->getType();
       AnyValue &ArgVal = CalleeArgs[I];
       AttributeSet AttrsAtCallSite = CB.getParamAttributes(I);
       AttributeSet AttrsAtCallee = Callee->getAttributes().getParamAttrs(I);
-      handleAttributes(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee);
-
-      if (ArgVal.isPointer() && !CB.isByValArgument(I) && (!Oracle || I >= 3)) {
-        CaptureInfo CI = getProvenanceCaptureInfo(
-            AttrsAtCallSite.getCaptureInfo() & AttrsAtCallee.getCaptureInfo());
-        // Don't create new provenance when the full provenance is captured.
-        if (!capturesFullProvenance(CI.getOtherComponents()) ||
-            !capturesFullProvenance(CI.getRetComponents())) {
-          auto NewProv = ArgVal.asPointer().provenance().clone();
-          Captures.emplace_back(NewProv, CI);
-          ArgVal = ArgVal.asPointer().getWithNewProvenance(std::move(NewProv));
-        }
-      }
+      HandleArg(ArgTy, ArgVal, AttrsAtCallSite, AttrsAtCallee, I,
+                /*HandleCaptures=*/!Oracle);
     }
     if (hasProgramExited())
       return;
@@ -2881,10 +2897,13 @@ public:
     ArrayRef<AnyValue> Args = CalleeArgs;
     if (Oracle) {
       Args = Args.drop_front(3);
-      for (auto [Arg, ArgVal] :
-           zip_equal(Oracle->args(), MutableArrayRef(CalleeArgs).drop_front(3)))
-        handleAttributes(Arg.getType(), ArgVal, AttributeSet(),
-                         Arg.getAttributes());
+      unsigned ArgNo = 3;
+      for (auto [Arg, ArgVal] : zip_equal(
+               Oracle->args(), MutableArrayRef(CalleeArgs).drop_front(3))) {
+        HandleArg(Arg.getType(), ArgVal, CB.getParamAttributes(ArgNo),
+                  Arg.getAttributes(), ArgNo, /*HandleCaptures=*/true);
+        ++ArgNo;
+      }
       Callee = Oracle;
     }
     if (Callee->isIntrinsic()) {
