@@ -92,3 +92,37 @@ entry:
   %interleaved.vec = shufflevector <1 x float> %0, <1 x float> %1, <2 x i32> <i32 0, i32 1>
   ret <2 x float> %interleaved.vec
 }
+
+; a + i * b with the operands of the imaginary addition swapped
+define <4 x float> @cadd90_swapped_noflags(<4 x float> %a, <4 x float> %b) {
+; CHECK-LABEL: cadd90_swapped_noflags:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fcadd v0.4s, v0.4s, v1.4s, #90
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x float> %a, <4 x float> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x float> %a, <4 x float> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x float> %b, <4 x float> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x float> %b, <4 x float> poison, <2 x i32> <i32 1, i32 3>
+  %r = fsub <2 x float> %ar, %bi
+  %i = fadd <2 x float> %br, %ai
+  %s = shufflevector <2 x float> %r, <2 x float> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x float> %s
+}
+
+; a - i * b with the operands of the real addition swapped
+define <4 x float> @cadd270_swapped_noflags(<4 x float> %a, <4 x float> %b) {
+; CHECK-LABEL: cadd270_swapped_noflags:
+; CHECK:       // %bb.0: // %entry
+; CHECK-NEXT:    fcadd v0.4s, v0.4s, v1.4s, #270
+; CHECK-NEXT:    ret
+entry:
+  %ar = shufflevector <4 x float> %a, <4 x float> poison, <2 x i32> <i32 0, i32 2>
+  %ai = shufflevector <4 x float> %a, <4 x float> poison, <2 x i32> <i32 1, i32 3>
+  %br = shufflevector <4 x float> %b, <4 x float> poison, <2 x i32> <i32 0, i32 2>
+  %bi = shufflevector <4 x float> %b, <4 x float> poison, <2 x i32> <i32 1, i32 3>
+  %r = fadd <2 x float> %bi, %ar
+  %i = fsub <2 x float> %ai, %br
+  %s = shufflevector <2 x float> %r, <2 x float> %i, <4 x i32> <i32 0, i32 2, i32 1, i32 3>
+  ret <4 x float> %s
+}

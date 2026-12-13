@@ -41,6 +41,7 @@ enum class ComplexDeinterleavingOperation {
   Deinterleave,
   Splat,
   Symmetric,
+  Conjugate,
   ReductionPHI,
   ReductionOperation,
   ReductionSelect,
