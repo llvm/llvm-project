@@ -423,7 +423,8 @@ define b32 @memset_into_byte(b32 %x) {
 define <2 x i16> @byte_vector_and_int_vector(<4 x b8> %x) {
 ; CHECK-LABEL: define <2 x i16> @byte_vector_and_int_vector(
 ; CHECK-SAME: <4 x b8> [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x b8> [[X]] to <2 x i16>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <4 x b8> [[X]] to <2 x b16>
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x b16> [[TMP2]] to <2 x i16>
 ; CHECK-NEXT:    ret <2 x i16> [[TMP1]]
 ;
   %a = alloca <4 x b8>, align 4
@@ -435,9 +436,8 @@ define <2 x i16> @byte_vector_and_int_vector(<4 x b8> %x) {
 define b16 @extract_byte_from_byte_vector_across_elements(<4 x b8> %x) {
 ; CHECK-LABEL: define b16 @extract_byte_from_byte_vector_across_elements(
 ; CHECK-SAME: <4 x b8> [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x b8> [[X]] to <4 x i8>
-; CHECK-NEXT:    [[A_SROA_0_1_VEC_EXTRACT:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> poison, <2 x i32> <i32 1, i32 2>
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i8> [[A_SROA_0_1_VEC_EXTRACT]] to b16
+; CHECK-NEXT:    [[A_SROA_0_1_VEC_EXTRACT:%.*]] = shufflevector <4 x b8> [[X]], <4 x b8> poison, <2 x i32> <i32 1, i32 2>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x b8> [[A_SROA_0_1_VEC_EXTRACT]] to b16
 ; CHECK-NEXT:    ret b16 [[TMP2]]
 ;
   %a = alloca b32, align 4
@@ -450,10 +450,9 @@ define b16 @extract_byte_from_byte_vector_across_elements(<4 x b8> %x) {
 define b32 @insert_byte_into_int_vector(<4 x i32> %x, b32 %y) {
 ; CHECK-LABEL: define b32 @insert_byte_into_int_vector(
 ; CHECK-SAME: <4 x i32> [[X:%.*]], b32 [[Y:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b32 [[Y]] to i32
-; CHECK-NEXT:    [[A_4_VEC_INSERT:%.*]] = insertelement <4 x i32> [[X]], i32 [[TMP1]], i64 1
-; CHECK-NEXT:    [[A_4_VEC_EXTRACT:%.*]] = extractelement <4 x i32> [[A_4_VEC_INSERT]], i64 1
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast i32 [[A_4_VEC_EXTRACT]] to b32
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x i32> [[X]] to <4 x b32>
+; CHECK-NEXT:    [[A_SROA_0_4_VEC_INSERT:%.*]] = insertelement <4 x b32> [[TMP1]], b32 [[Y]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = extractelement <4 x b32> [[A_SROA_0_4_VEC_INSERT]], i64 1
 ; CHECK-NEXT:    ret b32 [[TMP2]]
 ;
   %a = alloca <4 x i32>, align 16
@@ -468,9 +467,10 @@ define b32 @insert_byte_into_int_vector(<4 x i32> %x, b32 %y) {
 define b64 @ptr_store_int_vector_and_byte_loads(ptr %x) {
 ; CHECK-LABEL: define b64 @ptr_store_int_vector_and_byte_loads(
 ; CHECK-SAME: ptr [[X:%.*]]) {
-; CHECK-NEXT:    [[TMP1:%.*]] = bitcast ptr [[X]] to b64
-; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b64 [[TMP1]] to <2 x i32>
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast ptr [[X]] to <2 x b32>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x b32> [[TMP3]] to <2 x i32>
 ; CHECK-NEXT:    call void @use(<2 x i32> [[TMP2]])
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <2 x b32> [[TMP3]] to b64
 ; CHECK-NEXT:    ret b64 [[TMP1]]
 ;
   %a = alloca i64, align 8
