@@ -246,14 +246,34 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
         const Function *Callee =
             CalleeOp ? getCalleeFunction(*CalleeOp) : nullptr;
 
+        // The functions that the call can call. Those of an indirect call can
+        // be known from its call site info. In object linking mode, the
+        // linker resolves indirect calls.
+        SmallVector<const Function *, 4> Callees;
+        if (Callee) {
+          Callees.push_back(Callee);
+        } else if (!AMDGPUTargetMachine::EnableObjectLinking) {
+          auto CSIt = MF.getCallSitesInfo().find(&MI);
+          if (CSIt != MF.getCallSitesInfo().end())
+            append_range(Callees, CSIt->second.Callees);
+        }
+
         auto isSameFunction = [](const MachineFunction &MF, const Function *F) {
           return F == &MF.getFunction();
         };
 
-        if (Callee && !isSameFunction(MF, Callee))
-          Info.Callees.push_back(Callee);
+        for (const Function *F : Callees) {
+          if (!isSameFunction(MF, F))
+            Info.Callees.push_back(F);
+        }
 
-        bool IsIndirect = !Callee || Callee->isDeclaration();
+        // The resource usage of the call is unknown if any of its callees is
+        // unknown or only declared. The callees from call site info are
+        // complete, because calling any other function is undefined behavior.
+        bool IsIndirect =
+            Callees.empty() || any_of(Callees, [](const Function *F) {
+              return F->isDeclaration();
+            });
         Info.HasIndirectCall |= IsIndirect;
 
         bool IsChainCall = MI.getOpcode() == AMDGPU::SI_TCRETURN_CHAIN;
@@ -268,7 +288,9 @@ AMDGPUResourceUsageAnalysisImpl::analyzeResourceUsage(
           continue;
 
         // FIXME: Call site could have norecurse on it
-        if (!Callee || !Callee->doesNotRecurse()) {
+        if (Callees.empty() || any_of(Callees, [](const Function *F) {
+              return !F->doesNotRecurse();
+            })) {
           Info.HasRecursion = true;
 
           // TODO: If we happen to know there is no stack usage in the

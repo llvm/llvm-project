@@ -3797,6 +3797,8 @@ The following describes all emitted function resource usage symbols:
 * - \<function_name>.has_indirect_call
   - Bool
   - Whether \<function_name>, or any of its callees, contains an indirect call
+    whose possible callees are not all known definitions (see `!callees`
+    metadata)
   - .set foo.has_indirect_call, max(0, bar.has_indirect_call)
 :::
 
@@ -16844,7 +16846,7 @@ within a map that has been added by the same *vendor-name*.
   -
   - Amount of stack size in bytes used by the shader, including the stack used by its known callees.
     Chain callees are excluded, since they reuse the caller's stack frame.
-    Indirect calls and recursion do not contribute.
+    Indirect calls whose callees are not all known, and recursion, do not contribute.
 * - ".lds_size"
   - integer
   -
@@ -16962,7 +16964,7 @@ within a map that has been added by the same *vendor-name*.
   - integer
   - Amount of stack size in bytes used by the shader, including the stack used by its known callees.
     Chain callees are excluded, since they reuse the caller's stack frame.
-    Indirect calls and recursion do not contribute.
+    Indirect calls whose callees are not all known, and recursion, do not contribute.
 * - ".shader_subtype"
   - string
   - Shader subtype/kind.
