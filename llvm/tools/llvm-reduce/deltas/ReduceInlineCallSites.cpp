@@ -7,7 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "ReduceInlineCallSites.h"
-#include "llvm/IR/InstIterator.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/IR/InstrTypes.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/Support/CommandLine.h"
@@ -69,18 +69,14 @@ static bool inlineWillReduceComplexity(const Function &Caller,
   return false;
 }
 
-static void reduceCallSites(Oracle &O, Function &F) {
+/// Inline call sites of \p F that the oracle chooses. \p BranchFunnelFunctions
+/// holds the functions that call llvm.icall.branch.funnel; a caller that \p F
+/// is inlined into is added to it.
+static void
+reduceCallSites(Oracle &O, Function &F,
+                SmallPtrSetImpl<const Function *> &BranchFunnelFunctions) {
   std::vector<std::pair<CallBase *, InlineFunctionInfo>> CallSitesToInline;
-
-  bool HasBranchFunnel = false;
-  for (const Instruction &I : instructions(F)) {
-    const auto *CB = dyn_cast<CallBase>(&I);
-    const Function *Callee = CB ? CB->getCalledFunction() : nullptr;
-    if (Callee && Callee->getIntrinsicID() == Intrinsic::icall_branch_funnel) {
-      HasBranchFunnel = true;
-      break;
-    }
-  }
+  bool HasBranchFunnel = BranchFunnelFunctions.contains(&F);
 
   for (Use &U : F.uses()) {
     if (CallBase *CB = dyn_cast<CallBase>(U.getUser())) {
@@ -88,8 +84,8 @@ static void reduceCallSites(Oracle &O, Function &F) {
       if (!CB->isCallee(&U))
         continue;
 
-      // Inlining at a non-musttail call site drops musttail from calls in F,
-      // but the branch funnel intrinsic requires it.
+      // Inlining at a non-musttail call site would drop the musttail that
+      // llvm.icall.branch.funnel requires.
       if (HasBranchFunnel && !CB->isMustTailCall())
         continue;
 
@@ -108,13 +104,25 @@ static void reduceCallSites(Oracle &O, Function &F) {
 
   // TODO: InlineFunctionImpl will implicitly perform some simplifications /
   // optimizations which we should be able to opt-out of.
-  for (auto [CB, IFI] : CallSitesToInline)
+  for (auto [CB, IFI] : CallSitesToInline) {
+    if (HasBranchFunnel)
+      BranchFunnelFunctions.insert(CB->getCaller());
     InlineFunctionImpl(*CB, IFI);
+  }
 }
 
 void llvm::reduceInlineCallSitesDeltaPass(Oracle &O, ReducerWorkItem &Program) {
-  for (Function &F : Program.getModule()) {
+  Module &M = Program.getModule();
+
+  SmallPtrSet<const Function *, 4> BranchFunnelFunctions;
+  if (Function *BranchFunnel = Intrinsic::getDeclarationIfExists(
+          &M, Intrinsic::icall_branch_funnel)) {
+    for (const User *U : BranchFunnel->users())
+      BranchFunnelFunctions.insert(cast<CallBase>(U)->getFunction());
+  }
+
+  for (Function &F : M) {
     if (!F.isDeclaration())
-      reduceCallSites(O, F);
+      reduceCallSites(O, F, BranchFunnelFunctions);
   }
 }

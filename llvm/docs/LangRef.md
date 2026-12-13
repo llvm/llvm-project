@@ -27227,20 +27227,30 @@ renaming forms that require value splits at certain points.
 declare void @llvm.icall.branch.funnel(...)
 ```
 
-##### Arguments:
-
-The first argument is a selector pointer. The remaining arguments are one or
-more pairs of addresses and corresponding target functions. The addresses must
-be constant offsets from the same global object, and the targets must be global
-addresses.
-
 ##### Overview:
 
-The `llvm.icall.branch.funnel` intrinsic uses the selector to choose a target
-from the address and target pairs, then tail calls that target with the
-forwarded arguments. The branch funnel uses direct branches, allowing
-speculative execution of the listed targets without an indirect branch to an
-arbitrary address. A call to this intrinsic must be marked `musttail`.
+The `llvm.icall.branch.funnel` intrinsic dispatches to one of a fixed set of
+targets using direct branches, so that speculative execution is limited to the
+listed targets rather than an indirect branch to an arbitrary address.
+
+##### Arguments:
+
+The first argument is the selector, a pointer. The remaining arguments are one
+or more pairs, each consisting of an address followed by a target. Each address
+must be a constant offset from a global object, and each target must be a
+global value, normally a function.
+
+##### Semantics:
+
+A call to this intrinsic tail-calls the target whose paired address equals the
+selector, forwarding the arguments of the enclosing function. If the selector
+equals none of the addresses, the behavior is undefined.
+
+A call to this intrinsic must be marked `musttail`, so the enclosing function
+must be variadic and return `void`.
+
+Currently, this intrinsic is only supported on x86-64, and code generation
+requires all addresses to be constant offsets from the same global object.
 
 (type.test)=
 
