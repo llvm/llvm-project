@@ -58,6 +58,46 @@ struct MatMulOpSharding
     maps.push_back(AffineMap::getMultiDimMapWithTargets(4, {0, 1, 2}, ctx));
     return maps;
   }
+
+  LogicalResult partition(Operation *op, ArrayRef<Value> partitionedOperands,
+                          ArrayRef<Sharding> operandShardings,
+                          ArrayRef<Sharding> resultShardings,
+                          IRMapping &partitionMap,
+                          SymbolTableCollection &symbolTable,
+                          OpBuilder &builder) const {
+    SmallVector<utils::IteratorType> loopIteratorTypes =
+        getLoopIteratorTypes(op);
+    // Only the operand maps, as getGridAxisAssignmentForLoopIterators reads
+    // only the operand shardings.
+    SmallVector<AffineMap> operandIndexingMaps = getIndexingMaps(op);
+    operandIndexingMaps.pop_back();
+    ShardingArray gridAxisAssignmentForLoopIterators =
+        getGridAxisAssignmentForLoopIterators(operandShardings, resultShardings,
+                                              loopIteratorTypes,
+                                              operandIndexingMaps);
+    SmallVector<GridAxis> reductionGridAxes = getReductionGridAxes(
+        loopIteratorTypes, gridAxisAssignmentForLoopIterators);
+
+    // Splits of the batch, M and N dimensions only give each device a smaller
+    // local matmul.
+    partitionTriviallyShardableOperation(*op, partitionedOperands,
+                                         operandShardings, resultShardings,
+                                         partitionMap, symbolTable, builder);
+    if (reductionGridAxes.empty())
+      return success();
+
+    // With the K dimension split, each device computes a partial sum over its
+    // slice of K, so the partial results are summed over the grid axes of K.
+    // K is split only through an operand sharding, so one of them is set.
+    StringRef grid = operandShardings[0] ? operandShardings[0].getGrid()
+                                         : operandShardings[1].getGrid();
+    Value result = op->getResult(0);
+    Value reduced =
+        AllReduceOp::create(builder, op->getLoc(), partitionMap.lookup(result),
+                            grid, reductionGridAxes, ReductionKind::Sum);
+    partitionMap.map(result, reduced);
+    return success();
+  }
 };
 
 struct NegateOpSharding
