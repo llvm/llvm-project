@@ -162,9 +162,9 @@ define <4 x i32> @fixed_alloca_fixed_from_scalable_ptrtoint(<vscale x 2 x ptr> %
 
 define <2 x ptr> @fixed_alloca_fixed_from_scalable_bytetoptr(<vscale x 4 x b32> %a) vscale_range(1) {
 ; CHECK-LABEL: @fixed_alloca_fixed_from_scalable_bytetoptr(
-; CHECK-NEXT:    [[TMP:%.*]] = alloca <4 x b32>, align 16
-; CHECK-NEXT:    store <vscale x 4 x b32> [[A:%.*]], ptr [[TMP]], align 16
-; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x ptr>, ptr [[TMP]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 4 x b32> [[A:%.*]] to <vscale x 2 x b64>
+; CHECK-NEXT:    [[TMP2:%.*]] = call <2 x b64> @llvm.vector.extract.v2b64.nxv2b64(<vscale x 2 x b64> [[TMP1]], i64 0)
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast <2 x b64> [[TMP2]] to <2 x ptr>
 ; CHECK-NEXT:    ret <2 x ptr> [[TMP3]]
 ;
   %tmp = alloca <4 x b32>
@@ -175,9 +175,9 @@ define <2 x ptr> @fixed_alloca_fixed_from_scalable_bytetoptr(<vscale x 4 x b32> 
 
 define <4 x b32> @fixed_alloca_fixed_from_scalable_ptrtobyte(<vscale x 2 x ptr> %a) vscale_range(1) {
 ; CHECK-LABEL: @fixed_alloca_fixed_from_scalable_ptrtobyte(
-; CHECK-NEXT:    [[TMP:%.*]] = alloca <4 x b32>, align 16
-; CHECK-NEXT:    store <vscale x 2 x ptr> [[A:%.*]], ptr [[TMP]], align 16
-; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x b32>, ptr [[TMP]], align 16
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <vscale x 2 x ptr> [[A:%.*]] to <vscale x 2 x b64>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <vscale x 2 x b64> [[TMP1]] to <vscale x 4 x b32>
+; CHECK-NEXT:    [[TMP3:%.*]] = call <4 x b32> @llvm.vector.extract.v4b32.nxv4b32(<vscale x 4 x b32> [[TMP2]], i64 0)
 ; CHECK-NEXT:    ret <4 x b32> [[TMP3]]
 ;
   %tmp = alloca <4 x b32>
