@@ -2630,14 +2630,19 @@ bool IRTranslatorImpl::translateMemFunc(const CallInst &CI,
     LoadFlags |= MachineMemOperand::MODereferenceable;
   }
 
+  AAMDNodes DstAA = AAInfo;
+  TLI->adjustAAMetadataForOperand(CI, 0, DstAA);
   ICall.addMemOperand(MF->getMachineMemOperand(
       MachinePointerInfo(CI.getArgOperand(0)), StoreFlags, 1, DstAlign,
-      MMOMetadata(AAInfo, nullptr, DstMemCacheHint)));
+      MMOMetadata(DstAA, nullptr, DstMemCacheHint)));
   if (Opcode != TargetOpcode::G_MEMSET &&
-      Opcode != TargetOpcode::G_MEMSET_INLINE)
+      Opcode != TargetOpcode::G_MEMSET_INLINE) {
+    AAMDNodes SrcAA = AAInfo;
+    TLI->adjustAAMetadataForOperand(CI, 1, SrcAA);
     ICall.addMemOperand(MF->getMachineMemOperand(
         MachinePointerInfo(SrcPtr), LoadFlags, 1, SrcAlign,
-        MMOMetadata(AAInfo, nullptr, SrcMemCacheHint)));
+        MMOMetadata(SrcAA, nullptr, SrcMemCacheHint)));
+  }
 
   return true;
 }
@@ -3787,8 +3792,8 @@ bool IRTranslatorImpl::translateIntrinsic(
     }
     MIB.addMemOperand(MF->getMachineMemOperand(
         MPI, Info.flags, MemTy, Alignment,
-        MMOMetadata(CB.getAAMetadata(), nullptr, Info.memCacheHint), Info.ssid,
-        Info.order, Info.failureOrder));
+        MMOMetadata(Info.getAAMetadata(CB, *TLI), nullptr, Info.memCacheHint),
+        Info.ssid, Info.order, Info.failureOrder));
   }
 
   if (CB.isConvergent()) {
