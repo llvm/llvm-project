@@ -4463,6 +4463,79 @@ public:
   }
 };
 
+/// [Safe C++] Circle's compile-time string formatting, while it depends on a
+/// template parameter: 'T~string' (the name of type T) or
+/// '"fmt".format(args...)' (the format string with each '{}' replaced by the
+/// next argument). Once nothing is dependent, Sema replaces it with the
+/// resulting string literal, so this node only appears in templates.
+class SafeCxxFormatExpr final
+    : public Expr,
+      private llvm::TrailingObjects<SafeCxxFormatExpr, Stmt *> {
+  friend class ASTStmtReader;
+  friend TrailingObjects;
+
+  /// The type named by 'T~string'; null for '.format'.
+  TypeSourceInfo *TypeOperand = nullptr;
+  SourceRange Range;
+  /// For '.format', the format string followed by the arguments.
+  unsigned NumChildren = 0;
+
+  SafeCxxFormatExpr(QualType Ty, TypeSourceInfo *TypeOperand,
+                    ArrayRef<Expr *> Children, SourceRange Range);
+  SafeCxxFormatExpr(EmptyShell Empty, unsigned NumChildren)
+      : Expr(SafeCxxFormatExprClass, Empty), NumChildren(NumChildren) {}
+
+public:
+  /// 'T~string'.
+  static SafeCxxFormatExpr *CreateTypeName(const ASTContext &C,
+                                           TypeSourceInfo *T,
+                                           SourceRange Range);
+  /// '"fmt".format(args...)'.
+  static SafeCxxFormatExpr *CreateFormat(const ASTContext &C,
+                                         StringLiteral *Format,
+                                         ArrayRef<Expr *> Args,
+                                         SourceRange Range);
+  static SafeCxxFormatExpr *CreateEmpty(const ASTContext &C,
+                                        unsigned NumChildren);
+
+  bool isTypeName() const { return TypeOperand != nullptr; }
+  TypeSourceInfo *getTypeOperand() const { return TypeOperand; }
+
+  StringLiteral *getFormat() const {
+    return isTypeName() ? nullptr
+                        : reinterpret_cast<StringLiteral *>(
+                              getTrailingObjects()[0]);
+  }
+  unsigned getNumArgs() const { return isTypeName() ? 0 : NumChildren - 1; }
+  Expr **getArgs() {
+    return reinterpret_cast<Expr **>(getTrailingObjects() + 1);
+  }
+  ArrayRef<Expr *> arguments() const {
+    if (isTypeName())
+      return {};
+    return {reinterpret_cast<Expr *const *>(getTrailingObjects() + 1),
+            getNumArgs()};
+  }
+
+  SourceLocation getBeginLoc() const { return Range.getBegin(); }
+  SourceLocation getEndLoc() const { return Range.getEnd(); }
+  SourceRange getSourceRange() const { return Range; }
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == SafeCxxFormatExprClass;
+  }
+
+  // Iterators
+  child_range children() {
+    return child_range(getTrailingObjects(),
+                       getTrailingObjects() + NumChildren);
+  }
+  const_child_range children() const {
+    return const_child_range(getTrailingObjects(),
+                             getTrailingObjects() + NumChildren);
+  }
+};
+
 /// [Safe C++] Construction of a choice from one of its alternatives:
 /// 'C::a(args)', or '.a(args)' where the choice type comes from the
 /// initialization the expression appears in.

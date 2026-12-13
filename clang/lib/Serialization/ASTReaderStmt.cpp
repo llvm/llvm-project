@@ -2407,6 +2407,18 @@ void ASTStmtReader::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
     Subs[I] = Record.readSubExpr();
 }
 
+void ASTStmtReader::VisitSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
+  VisitExpr(E);
+  unsigned NumChildren = Record.readInt();
+  assert(NumChildren == E->NumChildren && "wrong number of children");
+  (void)NumChildren;
+  E->TypeOperand = readTypeSourceInfo();
+  E->Range = readSourceRange();
+  Stmt **Children = E->getTrailingObjects();
+  for (unsigned I = 0; I != E->NumChildren; ++I)
+    Children[I] = Record.readSubExpr();
+}
+
 void ASTStmtReader::VisitPackExpansionExpr(PackExpansionExpr *E) {
   VisitExpr(E);
   E->EllipsisLoc = readSourceLocation();
@@ -4653,6 +4665,11 @@ Stmt *ASTReader::ReadStmtFromStream(ModuleFile &F) {
 
     case EXPR_SAFECXX_MATCH:
       S = SafeCxxMatchExpr::CreateEmpty(
+          Context, Record[ASTStmtReader::NumExprFields]);
+      break;
+
+    case EXPR_SAFECXX_FORMAT:
+      S = SafeCxxFormatExpr::CreateEmpty(
           Context, Record[ASTStmtReader::NumExprFields]);
       break;
 

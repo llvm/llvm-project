@@ -17340,6 +17340,32 @@ ExprResult TreeTransform<Derived>::TransformCXXSafeExpr(CXXSafeExpr *E) {
 
 template <typename Derived>
 ExprResult
+TreeTransform<Derived>::TransformSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
+  if (TypeSourceInfo *T = E->getTypeOperand()) {
+    TypeSourceInfo *NewT = getDerived().TransformType(T);
+    if (!NewT)
+      return ExprError();
+    if (!getDerived().AlwaysRebuild() && NewT == T)
+      return E;
+    return SemaRef.BuildSafeCxxTypeName(NewT, E->getSourceRange());
+  }
+
+  // The arguments are evaluated at compile time.
+  EnterExpressionEvaluationContext ConstantEvaluated(
+      SemaRef, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+  bool ArgsChanged = false;
+  SmallVector<Expr *, 4> Args;
+  if (getDerived().TransformExprs(E->getArgs(), E->getNumArgs(),
+                                  /*IsCall=*/true, Args, &ArgsChanged))
+    return ExprError();
+  if (!getDerived().AlwaysRebuild() && !ArgsChanged)
+    return E;
+  return SemaRef.BuildSafeCxxFormat(E->getFormat(), Args,
+                                    E->getSourceRange());
+}
+
+template <typename Derived>
+ExprResult
 TreeTransform<Derived>::TransformSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   // A resolved expression was built outside a template, so only its payload
   // can change.

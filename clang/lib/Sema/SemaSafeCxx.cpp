@@ -4387,6 +4387,9 @@ ExprResult Sema::ActOnSafeCxxTypeTraitSuffix(SourceLocation Loc, ParsedType T,
   if (!TSI)
     TSI = Context.getTrivialTypeSourceInfo(Ty, Loc);
 
+  if (Trait->isStr("string"))
+    return BuildSafeCxxTypeName(TSI, SourceRange(Loc, EndLoc));
+
   // Circle's value traits 'T~is_xxx' mean 'std::is_xxx_v<T>'. They are built
   // on Clang's unary type traits, so no standard header is needed.
   std::optional<TypeTrait> Kind =
@@ -4430,6 +4433,129 @@ ExprResult Sema::ActOnSafeCxxTypeTraitSuffix(SourceLocation Loc, ParsedType T,
     return ExprError();
   }
   return BuildTypeTrait(*Kind, Loc, {TSI}, EndLoc);
+}
+
+/// An ordinary (or UTF-8, \p UTF8) string literal with the text \p Text,
+/// located at \p Loc.
+static StringLiteral *buildSafeCxxStringLiteral(ASTContext &Context,
+                                                StringRef Text, bool UTF8,
+                                                SourceLocation Loc) {
+  QualType CharTy =
+      UTF8 && Context.getLangOpts().Char8 ? Context.Char8Ty : Context.CharTy;
+  QualType Ty = Context.getStringLiteralArrayType(CharTy, Text.size());
+  return StringLiteral::Create(
+      Context, Text, UTF8 ? StringLiteralKind::UTF8 : StringLiteralKind::Ordinary,
+      /*Pascal=*/false, Ty, Loc);
+}
+
+ExprResult Sema::BuildSafeCxxTypeName(TypeSourceInfo *T, SourceRange Range) {
+  QualType Ty = T->getType();
+  if (Ty->isDependentType() || Ty->containsUnexpandedParameterPack())
+    return SafeCxxFormatExpr::CreateTypeName(Context, T, Range);
+  // Circle prints the canonical type with its scopes and without a tag
+  // keyword: 'ns::pair<int, unsigned long>', 'const int *' for an alias.
+  PrintingPolicy Policy(Context.getPrintingPolicy());
+  Policy.SuppressTagKeyword = true;
+  Policy.FullyQualifiedName = true;
+  Policy.PrintAsCanonical = true;
+  std::string Name = Ty.getCanonicalType().getAsString(Policy);
+  return buildSafeCxxStringLiteral(Context, Name, /*UTF8=*/false,
+                                   Range.getBegin());
+}
+
+ExprResult Sema::BuildSafeCxxFormat(StringLiteral *Format, MultiExprArg Args,
+                                    SourceRange Range) {
+  for (Expr *Arg : Args)
+    if (Arg->isTypeDependent() || Arg->isValueDependent() ||
+        Arg->containsUnexpandedParameterPack())
+      return SafeCxxFormatExpr::CreateFormat(Context, Format, Args, Range);
+
+  if (!Format->isOrdinary() && !Format->isUTF8()) {
+    Diag(Format->getBeginLoc(), diag::err_safecxx_format_string_kind)
+        << Format->getSourceRange();
+    return ExprError();
+  }
+
+  // The text of each argument.
+  SmallVector<std::string, 4> Values;
+  bool Invalid = false;
+  for (Expr *Arg : Args) {
+    if (const auto *Lit = dyn_cast<StringLiteral>(Arg->IgnoreParens());
+        Lit && (Lit->isOrdinary() || Lit->isUTF8())) {
+      Values.push_back(Lit->getString().str());
+      continue;
+    }
+    QualType ArgTy = Arg->getType();
+    if (!ArgTy->isIntegralOrUnscopedEnumerationType()) {
+      Diag(Arg->getBeginLoc(), diag::err_safecxx_format_arg_type)
+          << ArgTy << Arg->getSourceRange();
+      Invalid = true;
+      Values.emplace_back();
+      continue;
+    }
+    llvm::APSInt Value;
+    if (VerifyIntegerConstantExpression(Arg, &Value).isInvalid()) {
+      Invalid = true;
+      Values.emplace_back();
+      continue;
+    }
+    if (ArgTy->isBooleanType())
+      Values.push_back(Value.getBoolValue() ? "true" : "false");
+    else
+      Values.push_back(toString(Value, 10));
+  }
+  if (Invalid)
+    return ExprError();
+
+  // Replace the fields: '{}' takes the next argument, '{N}' the Nth; '{{'
+  // and '}}' are literal braces.
+  StringRef Text = Format->getString();
+  std::string Result;
+  unsigned NextArg = 0;
+  SourceLocation Loc = Format->getBeginLoc();
+  for (size_t I = 0, E = Text.size(); I != E; ++I) {
+    char C = Text[I];
+    if (C == '}') {
+      if (I + 1 == E || Text[I + 1] != '}') {
+        Diag(Loc, diag::err_safecxx_format_unmatched_brace) << "}";
+        return ExprError();
+      }
+      Result += '}';
+      ++I;
+      continue;
+    }
+    if (C != '{') {
+      Result += C;
+      continue;
+    }
+    if (I + 1 != E && Text[I + 1] == '{') {
+      Result += '{';
+      ++I;
+      continue;
+    }
+    size_t Close = Text.find('}', I + 1);
+    if (Close == StringRef::npos) {
+      Diag(Loc, diag::err_safecxx_format_unmatched_brace) << "{";
+      return ExprError();
+    }
+    StringRef Field = Text.slice(I + 1, Close);
+    unsigned Index = NextArg;
+    if (Field.empty())
+      ++NextArg;
+    else if (Field.getAsInteger(10, Index)) {
+      Diag(Loc, diag::err_safecxx_format_field)
+          << Text.slice(I, Close + 1);
+      return ExprError();
+    }
+    if (Index >= Values.size()) {
+      Diag(Loc, diag::err_safecxx_format_missing_arg)
+          << Index << unsigned(Values.size());
+      return ExprError();
+    }
+    Result += Values[Index];
+    I = Close;
+  }
+  return buildSafeCxxStringLiteral(Context, Result, Format->isUTF8(), Loc);
 }
 
 bool Sema::isSafeCxxImplDefined(SourceLocation Loc, QualType T) {

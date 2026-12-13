@@ -1792,6 +1792,43 @@ SafeCxxChoiceExpr *SafeCxxChoiceExpr::CreateEmpty(const ASTContext &Ctx,
   return new (Mem) SafeCxxChoiceExpr(EmptyShell(), NumSubExprs);
 }
 
+SafeCxxFormatExpr::SafeCxxFormatExpr(QualType Ty, TypeSourceInfo *TypeOperand,
+                                     ArrayRef<Expr *> Children,
+                                     SourceRange Range)
+    // The result will be a string literal, an lvalue.
+    : Expr(SafeCxxFormatExprClass, Ty, VK_LValue, OK_Ordinary),
+      TypeOperand(TypeOperand), Range(Range), NumChildren(Children.size()) {
+  llvm::copy(Children, getTrailingObjects());
+  setDependence(computeDependence(this));
+}
+
+SafeCxxFormatExpr *SafeCxxFormatExpr::CreateTypeName(const ASTContext &C,
+                                                     TypeSourceInfo *T,
+                                                     SourceRange Range) {
+  void *Mem =
+      C.Allocate(totalSizeToAlloc<Stmt *>(0), alignof(SafeCxxFormatExpr));
+  return new (Mem) SafeCxxFormatExpr(C.DependentTy, T, {}, Range);
+}
+
+SafeCxxFormatExpr *SafeCxxFormatExpr::CreateFormat(const ASTContext &C,
+                                                   StringLiteral *Format,
+                                                   ArrayRef<Expr *> Args,
+                                                   SourceRange Range) {
+  SmallVector<Expr *, 4> Children;
+  Children.push_back(Format);
+  Children.append(Args.begin(), Args.end());
+  void *Mem = C.Allocate(totalSizeToAlloc<Stmt *>(Children.size()),
+                         alignof(SafeCxxFormatExpr));
+  return new (Mem) SafeCxxFormatExpr(C.DependentTy, nullptr, Children, Range);
+}
+
+SafeCxxFormatExpr *SafeCxxFormatExpr::CreateEmpty(const ASTContext &C,
+                                                  unsigned NumChildren) {
+  void *Mem = C.Allocate(totalSizeToAlloc<Stmt *>(NumChildren),
+                         alignof(SafeCxxFormatExpr));
+  return new (Mem) SafeCxxFormatExpr(EmptyShell(), NumChildren);
+}
+
 SafeCxxPattern::SafeCxxPattern(PatternKind Kind, IdentifierInfo *Name,
                                SourceLocation Loc, SourceLocation NameLoc,
                                SourceLocation AtLoc, SourceLocation LParenLoc,

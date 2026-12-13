@@ -2444,6 +2444,16 @@ void ASTStmtWriter::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   Code = serialization::EXPR_SAFECXX_CHOICE;
 }
 
+void ASTStmtWriter::VisitSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
+  VisitExpr(E);
+  Record.push_back(E->isTypeName() ? 0 : E->getNumArgs() + 1);
+  Record.AddTypeSourceInfo(E->getTypeOperand());
+  Record.AddSourceRange(E->getSourceRange());
+  for (Stmt *Child : E->children())
+    Record.AddStmt(Child);
+  Code = serialization::EXPR_SAFECXX_FORMAT;
+}
+
 void ASTStmtWriter::VisitCXXSafeExpr(CXXSafeExpr *E) {
   VisitExpr(E);
   Record.push_back(E->getValue());

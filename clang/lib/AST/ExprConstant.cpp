@@ -23149,6 +23149,7 @@ static ICEDiag CheckICE(const Expr* E, const ASTContext &Ctx) {
   case Expr::CXXConstructExprClass:
   case Expr::SafeCxxChoiceExprClass:
   case Expr::SafeCxxMatchExprClass:
+  case Expr::SafeCxxFormatExprClass:
   case Expr::CXXInheritedCtorInitExprClass:
   case Expr::CXXStdInitializerListExprClass:
   case Expr::CXXBindTemporaryExprClass:

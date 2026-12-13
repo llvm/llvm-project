@@ -3149,6 +3149,10 @@ DEF_TRAVERSE_STMT(CompoundAssignOperator, {})
 DEF_TRAVERSE_STMT(CXXNoexceptExpr, {})
 DEF_TRAVERSE_STMT(CXXSafeExpr, {})
 DEF_TRAVERSE_STMT(SafeCxxChoiceExpr, {})
+DEF_TRAVERSE_STMT(SafeCxxFormatExpr, {
+  if (TypeSourceInfo *T = S->getTypeOperand())
+    TRY_TO(TraverseTypeLoc(T->getTypeLoc()));
+})
 DEF_TRAVERSE_STMT(SafeCxxPattern, {
   if (BindingDecl *BD = S->getBindingDecl())
     TRY_TO(TraverseDecl(BD));

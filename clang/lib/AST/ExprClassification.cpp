@@ -148,6 +148,8 @@ static Cl::Kinds ClassifyInternal(ASTContext &Ctx, const Expr *E) {
 
     // C++ [expr.prim.general]p1: A string literal is an lvalue.
   case Expr::StringLiteralClass:
+    // Safe C++ string formatting becomes a string literal.
+  case Expr::SafeCxxFormatExprClass:
     // @encode is equivalent to its string
   case Expr::ObjCEncodeExprClass:
     // Except we special case them as prvalues when they are used to

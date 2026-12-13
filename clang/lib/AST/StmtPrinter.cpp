@@ -2888,6 +2888,19 @@ void StmtPrinter::VisitCXXSafeExpr(CXXSafeExpr *E) {
   OS << ")";
 }
 
+void StmtPrinter::VisitSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
+  if (TypeSourceInfo *T = E->getTypeOperand()) {
+    T->getType().print(OS, Policy);
+    OS << "~string";
+    return;
+  }
+  PrintExpr(E->getFormat());
+  OS << ".format(";
+  llvm::interleaveComma(E->arguments(), OS,
+                        [&](Expr *Arg) { PrintExpr(Arg); });
+  OS << ")";
+}
+
 void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
   switch (P->getPatternKind()) {
   case SafeCxxPattern::Wildcard:

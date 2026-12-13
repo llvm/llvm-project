@@ -2486,6 +2486,13 @@ void StmtProfiler::VisitSafeCxxChoiceExpr(const SafeCxxChoiceExpr *S) {
   ID.AddBoolean(S->hasArgsAsWritten());
 }
 
+void StmtProfiler::VisitSafeCxxFormatExpr(const SafeCxxFormatExpr *S) {
+  VisitExpr(S);
+  ID.AddBoolean(S->isTypeName());
+  if (TypeSourceInfo *T = S->getTypeOperand())
+    VisitType(T->getType());
+}
+
 void StmtProfiler::VisitPackExpansionExpr(const PackExpansionExpr *S) {
   VisitExpr(S);
 }

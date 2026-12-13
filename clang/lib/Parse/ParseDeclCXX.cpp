@@ -5303,9 +5303,9 @@ bool Parser::isSafeCxxTypeTraitSuffix(const Token &Tilde, const Token &Name) {
     return false;
   // After a type, '~' cannot otherwise begin anything (a destructor name
   // follows '::'), so every 'is_' name is taken as a trait; Sema rejects the
-  // ones it does not know.
+  // ones it does not know. 'T~string' is the name of the type.
   const IdentifierInfo *II = Name.getIdentifierInfo();
-  return II->getName().starts_with("is_") &&
+  return (II->getName().starts_with("is_") || II->isStr("string")) &&
          PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
                                     Tilde.getLocation());
 }

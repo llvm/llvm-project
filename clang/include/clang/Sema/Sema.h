@@ -9231,6 +9231,19 @@ public:
                                          IdentifierInfo *Trait,
                                          SourceLocation EndLoc);
 
+  /// Safe C++: `T~string`, the name of type \p T as a string literal, printed
+  /// as Circle does (canonical, qualified, no tag keyword). While \p T is
+  /// dependent, a SafeCxxFormatExpr.
+  ExprResult BuildSafeCxxTypeName(TypeSourceInfo *T, SourceRange Range);
+
+  /// Safe C++: `"fmt".format(args...)`, the string literal \p Format with
+  /// each '{}' (or '{N}') replaced by the next (or Nth) argument, as a
+  /// string literal. The arguments are string literals, inserted as they
+  /// are, or integral constant expressions, inserted in decimal ('true' and
+  /// 'false' for bool). While an argument is dependent, a SafeCxxFormatExpr.
+  ExprResult BuildSafeCxxFormat(StringLiteral *Format, MultiExprArg Args,
+                                SourceRange Range);
+
   /// Safe C++: qualified lookup into the complete impl \p Impl that found no
   /// member: finds the default methods of its interface of that name.
   bool LookupSafeCxxInterfaceDefault(LookupResult &R, CXXRecordDecl *Impl);

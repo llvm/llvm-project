@@ -1969,6 +1969,7 @@ enum StmtCode {
   EXPR_CXX_SAFE,             // CXXSafeExpr
   EXPR_SAFECXX_CHOICE,       // SafeCxxChoiceExpr
   EXPR_SAFECXX_MATCH,        // SafeCxxMatchExpr
+  EXPR_SAFECXX_FORMAT,       // SafeCxxFormatExpr
 
   EXPR_OPAQUE_VALUE,                // OpaqueValueExpr
   EXPR_BINARY_CONDITIONAL_OPERATOR, // BinaryConditionalOperator

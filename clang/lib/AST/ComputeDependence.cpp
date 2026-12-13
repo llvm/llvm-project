@@ -397,6 +397,17 @@ ExprDependence clang::computeDependence(SafeCxxChoiceExpr *E) {
   return D;
 }
 
+ExprDependence clang::computeDependence(SafeCxxFormatExpr *E) {
+  // The result is a string literal whose length is not known yet, so the
+  // type is dependent too.
+  auto D = ExprDependence::TypeValueInstantiation;
+  if (TypeSourceInfo *T = E->getTypeOperand())
+    D |= toExprDependenceAsWritten(T->getType()->getDependence());
+  for (Expr *Arg : E->arguments())
+    D |= Arg->getDependence();
+  return D;
+}
+
 static void addSafeCxxPatternDependence(const SafeCxxPattern *P,
                                         ExprDependence &D) {
   if (!P)

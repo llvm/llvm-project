@@ -4364,6 +4364,19 @@ def err_safecxx_tuple_element_incomplete : Error<
 def err_safecxx_tuple_element_abstract : Error<
   "tuple element %0 has abstract type %1">;
 def err_safecxx_unknown_type_trait : Error<"unknown type trait %0">;
+def err_safecxx_format_string_kind : Error<
+  "'.format' requires an ordinary or UTF-8 string literal">;
+def err_safecxx_format_arg_type : Error<
+  "cannot format an argument of type %0; '.format' takes ordinary or UTF-8 "
+  "string literals and integral constants">;
+def err_safecxx_format_unmatched_brace : Error<
+  "unmatched '%0' in format string">;
+def err_safecxx_format_field : Error<
+  "unsupported replacement field '%0' in format string; only '{}' and '{N}' "
+  "are supported">;
+def err_safecxx_format_missing_arg : Error<
+  "format string refers to argument %0, but %plural{0:no arguments were|"
+  "1:only 1 argument was|:only %1 arguments were}1 given">;
 def err_safecxx_member_pack_without_packs : Error<
   "type %0 of member pack does not contain any unexpanded parameter packs">;
 def err_safecxx_member_pack_not_data_member : Error<

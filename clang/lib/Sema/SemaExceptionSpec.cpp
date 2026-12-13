@@ -1428,6 +1428,7 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Expr::SizeOfPackExprClass:
   case Expr::PackIndexingExprClass:
   case Expr::StringLiteralClass:
+  case Expr::SafeCxxFormatExprClass: // Becomes a string literal.
   case Expr::SourceLocExprClass:
   case Expr::EmbedExprClass:
   case Expr::ConceptSpecializationExprClass:

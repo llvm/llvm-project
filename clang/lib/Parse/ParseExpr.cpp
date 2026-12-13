@@ -2032,6 +2032,36 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
                                              /*IsDrop=*/false);
       continue;
     }
+    // Safe C++ (Circle) compile-time formatting: string-literal '.' 'format'
+    // '(' expression-list[opt] ')'. A string literal has no members, so this
+    // is never a member access.
+    if (Tok.is(tok::period) && NextToken().is(tok::identifier) &&
+        NextToken().getIdentifierInfo()->isStr("format") &&
+        GetLookAheadToken(2).is(tok::l_paren) && LHS.isUsable() &&
+        isa<StringLiteral>(LHS.get()->IgnoreParens()) &&
+        isSafeCxxBorrowCaret(Tok.getLocation())) {
+      ConsumeToken(); // '.'
+      ConsumeToken(); // 'format'
+      BalancedDelimiterTracker Parens(*this, tok::l_paren);
+      Parens.consumeOpen();
+      ExprVector Args;
+      // The arguments are evaluated at compile time.
+      EnterExpressionEvaluationContext ConstantEvaluated(
+          Actions, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+      if (Tok.isNot(tok::r_paren) && ParseExpressionList(Args)) {
+        Parens.skipToEnd();
+        LHS = ExprError();
+        continue;
+      }
+      if (Parens.consumeClose()) {
+        LHS = ExprError();
+        continue;
+      }
+      LHS = Actions.BuildSafeCxxFormat(
+          cast<StringLiteral>(LHS.get()->IgnoreParens()), Args,
+          SourceRange(LHS.get()->getBeginLoc(), Parens.getCloseLocation()));
+      continue;
+    }
     // Safe C++ postfix '~length' and '~as_pointer' of an array or slice. No
     // C++ postfix-expression is followed by '~'.
     if (Tok.is(tok::tilde) && NextToken().is(tok::identifier) &&
