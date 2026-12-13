@@ -1142,6 +1142,10 @@ Parser::isCXXDeclarationSpecifier(ImplicitTypenameContext AllowImplicitTypename,
     if (isSafeCxxMutKeyword() || isSafeCxxAddrKeyword() ||
         isSafeCxxRelocationKeyword())
       return TPResult::False;
+    // So does a postfix 'rel' before '.': 'x rel.f()'.
+    if (isSafeCxxKeyword(GetLookAheadToken(1), Ident_rel) &&
+        GetLookAheadToken(2).is(tok::period))
+      return TPResult::False;
 
     // Safe C++: the 'unsafe' type qualifier.
     if (isSafeCxxUnsafeQualifier())
