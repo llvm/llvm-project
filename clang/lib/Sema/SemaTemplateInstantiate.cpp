@@ -2763,23 +2763,23 @@ QualType TemplateInstantiator::TransformSubstBuiltinTemplatePackType(
 static concepts::Requirement::SubstitutionDiagnostic *
 createSubstDiag(Sema &S, TemplateDeductionInfo &Info,
                 Sema::EntityPrinter Printer) {
-  SmallString<128> Message;
-  SourceLocation ErrorLoc;
-  if (Info.hasSFINAEDiagnostic()) {
-    PartialDiagnosticAt PDA(SourceLocation(),
-                            PartialDiagnostic::NullDiagnostic{});
-    Info.takeSFINAEDiagnostic(PDA);
-    PDA.second.EmitToString(S.getDiagnostics(), Message);
-    ErrorLoc = PDA.first;
-  } else {
-    ErrorLoc = Info.getLocation();
-  }
   SmallString<128> Entity;
   llvm::raw_svector_ostream OS(Entity);
   Printer(OS);
   const ASTContext &C = S.Context;
-  return new (C) concepts::Requirement::SubstitutionDiagnostic{
-      C.backupStr(Entity), ErrorLoc, C.backupStr(Message)};
+  auto *Diag = new (C) concepts::Requirement::SubstitutionDiagnostic{
+      C.backupStr(Entity), Info.getLocation(), StringRef()};
+  if (Info.hasSFINAEDiagnostic()) {
+    PartialDiagnosticAt PDA(SourceLocation(),
+                            PartialDiagnostic::NullDiagnostic{});
+    Info.takeSFINAEDiagnostic(PDA);
+    Diag->DiagLoc = PDA.first;
+    auto &PD =
+        Diag->DiagMessage.emplace<PartialDiagnostic>(std::move(PDA.second));
+    if (PD.hasStorage())
+      C.addDestruction(Diag);
+  }
+  return Diag;
 }
 
 concepts::Requirement::SubstitutionDiagnostic *

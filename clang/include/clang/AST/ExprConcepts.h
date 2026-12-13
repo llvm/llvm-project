@@ -23,12 +23,14 @@
 #include "clang/AST/NestedNameSpecifier.h"
 #include "clang/AST/TemplateBase.h"
 #include "clang/AST/Type.h"
+#include "clang/Basic/PartialDiagnostic.h"
 #include "clang/Basic/SourceLocation.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/TrailingObjects.h"
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace clang {
 class ASTStmtReader;
@@ -186,11 +188,19 @@ private:
 public:
   struct SubstitutionDiagnostic {
     StringRef SubstitutedEntity;
-    // FIXME: Store diagnostics semantically and not as prerendered strings.
-    //  Fixing this probably requires serialization of PartialDiagnostic
-    //  objects.
+    // FIXME: Serialization and AST import still render PartialDiagnostic to a
+    //  string because PartialDiagnostic arguments are not yet serialized.
     SourceLocation DiagLoc;
-    StringRef DiagMessage;
+    std::variant<StringRef, PartialDiagnostic> DiagMessage;
+
+    StringRef formatDiagMessage(DiagnosticsEngine &Diags,
+                                SmallVectorImpl<char> &Buf) const {
+      if (const auto *PD = std::get_if<PartialDiagnostic>(&DiagMessage)) {
+        PD->EmitToString(Diags, Buf);
+        return StringRef(Buf.data(), Buf.size());
+      }
+      return *std::get_if<StringRef>(&DiagMessage);
+    }
   };
 
   Requirement(RequirementKind Kind, bool IsDependent,
