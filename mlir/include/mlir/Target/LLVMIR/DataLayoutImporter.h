@@ -33,6 +33,11 @@ namespace LLVM {
 class LLVMFuncOp;
 
 namespace detail {
+/// The default data layout used during the translation. It matches the
+/// defaults of llvm::DataLayout.
+inline constexpr llvm::StringLiteral kDefaultDataLayout =
+    "e-p:64:64:64-i8:8:8-i16:16:16-i32:32:32-i64:32:64-"
+    "f16:16:16-f64:64:64-f128:128:128";
 
 /// Returns a supported MLIR floating point type of the given bit width or
 /// null if the bit width is not supported.
