@@ -7692,6 +7692,23 @@ ProcessDeclAttribute(Sema &S, Decl *D, const ParsedAttr &AL,
       !Options.IncludeCXX11Attributes)
     return;
 
+  // Circle's [[circle::no_unique_address_any]] (std2::tuple's member pack):
+  // an empty member takes no space. It is [[no_unique_address]] on members
+  // of empty class type; non-empty members don't reuse each other's tail
+  // padding, as in Circle. The attribute is implicit to mark the Circle
+  // spelling: on a dependent member, the members it instantiates to keep it
+  // only when they are empty.
+  if (AL.getKind() == ParsedAttr::UnknownAttribute && isa<FieldDecl>(D) &&
+      AL.getScopeName() && AL.getScopeName()->isStr("circle") &&
+      AL.getAttrName()->isStr("no_unique_address_any")) {
+    QualType T = cast<FieldDecl>(D)->getType();
+    const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+    if (T->isDependentType() ||
+        (RD && RD->hasDefinition() && RD->isEmpty()))
+      D->addAttr(NoUniqueAddressAttr::CreateImplicit(S.Context, AL.getRange()));
+    return;
+  }
+
   // Unknown attributes are automatically warned on. Target-specific attributes
   // which do not apply to the current target architecture are treated as
   // though they were unknown attributes.

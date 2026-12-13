@@ -3735,6 +3735,14 @@ static bool instantiateSafeCxxMemberPack(
     if (!Field)
       return true;
     S.InstantiateAttrs(TemplateArgs, Pattern, Field);
+    // [[circle::no_unique_address_any]] (an implicit [[no_unique_address]])
+    // applies to the empty elements only.
+    if (const auto *NUA = Field->getAttr<NoUniqueAddressAttr>();
+        NUA && NUA->isImplicit()) {
+      const CXXRecordDecl *RD = Field->getType()->getAsCXXRecordDecl();
+      if (!RD || !RD->hasDefinition() || !RD->isEmpty())
+        Field->dropAttr<NoUniqueAddressAttr>();
+    }
     Field->setImplicit(Pattern->isImplicit());
     Field->setAccess(Pattern->getAccess());
     Instantiation->addDecl(Field);
