@@ -4888,8 +4888,13 @@ bool FieldDecl::isZeroLengthBitField() const {
          getBitWidthValue() == 0;
 }
 
+bool FieldDecl::isSafeCxxPhantomData() const {
+  const IdentifierInfo *II = getIdentifier();
+  return II && !isBitField() && II->isStr("__phantom_data");
+}
+
 bool FieldDecl::isZeroSize(const ASTContext &Ctx) const {
-  if (isZeroLengthBitField())
+  if (isZeroLengthBitField() || isSafeCxxPhantomData())
     return true;
 
   // C++2a [intro.object]p7:

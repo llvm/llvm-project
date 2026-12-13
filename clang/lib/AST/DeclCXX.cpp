@@ -1027,6 +1027,16 @@ void CXXRecordDecl::addedMember(Decl *D) {
       return;
     }
 
+    // A Safe C++ phantom data member has no storage and no special member
+    // semantics, so it affects none of the other class properties computed
+    // here. Aggregate initialization would have to skip it, as Circle does,
+    // which is not implemented, so the class is not an aggregate.
+    if (Field->isSafeCxxPhantomData()) {
+      data().Aggregate = false;
+      data().PlainOldData = false;
+      return;
+    }
+
     // C++11 [class]p7:
     //   A standard-layout class is a class that:
     //    -- either has no non-static data members in the most derived class

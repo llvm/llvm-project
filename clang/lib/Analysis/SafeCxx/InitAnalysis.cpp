@@ -238,6 +238,8 @@ private:
       Paths[P].Children.push_back(Paths.size() - 1);
     }
     for (const FieldDecl *F : RD->fields()) {
+      if (F->isSafeCxxPhantomData())
+        continue;
       Path C;
       C.Local = L;
       C.Parent = P;

@@ -2360,6 +2360,10 @@ void X86_64ABIInfo::classify(QualType Ty, uint64_t OffsetBase, Class &Lo,
                                                 : i->isUnnamedBitField()))
         continue;
 
+      // A Safe C++ phantom data member has no storage.
+      if (i->isSafeCxxPhantomData())
+        continue;
+
       // AMD64-ABI 3.2.3p2: Rule 1. If the size of an object is larger than
       // eight eightbytes, or it contains unaligned fields, it has class MEMORY.
       //
@@ -2628,6 +2632,10 @@ static bool BitsContainNoUserData(QualType Ty, unsigned StartBit,
 
       // If we found a field after the region we care about, then we're done.
       if (FieldOffset >= EndBit) break;
+
+      // A Safe C++ phantom data member has no storage.
+      if (i->isSafeCxxPhantomData())
+        continue;
 
       unsigned FieldStart = FieldOffset < StartBit ? StartBit-FieldOffset :0;
       if (!BitsContainNoUserData(i->getType(), FieldStart, EndBit-FieldOffset,

@@ -3516,6 +3516,12 @@ public:
   /// [[no_unique_address]] attribute.
   bool isZeroSize(const ASTContext &Ctx) const;
 
+  /// Safe C++: is this a phantom data member, a non-static data member named
+  /// `__phantom_data`? Such a member exists only so that the type system sees
+  /// its type (for lifetimes, drop check and send/sync): it has no storage, is
+  /// never initialized, copied or destroyed, and cannot be named.
+  bool isSafeCxxPhantomData() const;
+
   /// Determine if this field is of potentially-overlapping class type, that
   /// is, subobject with the [[no_unique_address]] attribute
   bool isPotentiallyOverlapping() const;

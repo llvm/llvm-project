@@ -2166,7 +2166,7 @@ void CodeGenFunction::EnterDtorCleanups(const CXXDestructorDecl *DD,
 
     QualType type = Field->getType();
     QualType::DestructionKind dtorKind = type.isDestructedType();
-    if (!dtorKind)
+    if (!dtorKind || Field->isSafeCxxPhantomData())
       continue;
 
     // Anonymous union members do not have their destructors called.

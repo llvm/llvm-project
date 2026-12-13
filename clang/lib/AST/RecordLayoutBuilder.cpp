@@ -1855,6 +1855,13 @@ void ItaniumRecordLayoutBuilder::LayoutBitField(const FieldDecl *D) {
 
 void ItaniumRecordLayoutBuilder::LayoutField(const FieldDecl *D,
                                              bool InsertExtraPadding) {
+  // A Safe C++ phantom data member occupies no storage and imposes no
+  // alignment; it sits at the current end of the data.
+  if (D->isSafeCxxPhantomData()) {
+    FieldOffsets.push_back(IsUnion ? 0 : getDataSizeInBits());
+    return;
+  }
+
   auto *FieldClass = D->getType()->getAsCXXRecordDecl();
   bool IsOverlappingEmptyField =
       D->isPotentiallyOverlapping() && FieldClass->isEmpty();

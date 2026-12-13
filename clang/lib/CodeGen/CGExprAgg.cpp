@@ -461,8 +461,8 @@ static bool isSafeCxxStd2InitializerList(const RecordDecl *RD) {
 /// its private constructor from '[T; dyn]^' would: the list owns its
 /// elements (they are relocated out of it, and its destructor destroys the
 /// ones left), so the array holding them has no cleanup. Its fields are the
-/// start and end pointers and a borrow of the elements, which points at
-/// the start.
+/// start and end pointers; the borrow of the elements that follows them is
+/// phantom data, with no storage. Any other field gets the start.
 static void emitSafeCxxStd2InitializerList(CodeGenFunction &CGF,
                                            CXXStdInitializerListExpr *E,
                                            LValue DestLV) {
@@ -491,6 +491,8 @@ static void emitSafeCxxStd2InitializerList(CodeGenFunction &CGF,
   auto *Record = E->getType()->castAsRecordDecl();
   unsigned Index = 0;
   for (const FieldDecl *Field : Record->fields()) {
+    if (Field->isSafeCxxPhantomData())
+      continue;
     LValue FieldLV = CGF.EmitLValueForFieldInitialization(DestLV, Field);
     CGF.EmitStoreThroughLValue(RValue::get(Index == 1 ? End : Start), FieldLV);
     ++Index;

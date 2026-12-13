@@ -731,7 +731,8 @@ static void findUnsafeOperationsInDefinition(UnsafeOperationFinder &Finder,
             CheckSubobject(Payload->getType());
     } else if (!RD->isUnion()) {
       for (const FieldDecl *Field : RD->fields())
-        CheckSubobject(Field->getType());
+        if (!Field->isSafeCxxPhantomData())
+          CheckSubobject(Field->getType());
     }
     for (const CXXBaseSpecifier &Base : RD->bases())
       CheckSubobject(Base.getType());
@@ -1785,7 +1786,7 @@ getSafeCxxAggregateParts(ASTContext &Ctx, QualType T,
   if (RD->getNumBases())
     return SafeCxxAggregateKind::HasBase;
   for (FieldDecl *FD : RD->fields()) {
-    if (FD->isUnnamedBitField())
+    if (FD->isUnnamedBitField() || FD->isSafeCxxPhantomData())
       continue;
     if (FD->isAnonymousStructOrUnion())
       return SafeCxxAggregateKind::HasAnonymousMember;
@@ -2993,7 +2994,8 @@ Sema::SafeCxxRelocation Sema::getSafeCxxRelocation(QualType T,
       return SafeCxxRelocation::Deleted;
     }
   for (const FieldDecl *F : RD->fields())
-    if (getSafeCxxRelocation(F->getType()) == SafeCxxRelocation::Deleted) {
+    if (!F->isSafeCxxPhantomData() &&
+        getSafeCxxRelocation(F->getType()) == SafeCxxRelocation::Deleted) {
       if (Pinned)
         *Pinned = F;
       return SafeCxxRelocation::Deleted;
@@ -3027,7 +3029,8 @@ static bool checkRelocationMoves(Sema &S, QualType T, SourceLocation Loc,
       if (checkRelocationMoves(S, BS.getType(), Loc, nullptr, true))
         return true;
     for (const FieldDecl *F : RD->fields())
-      if (checkRelocationMoves(S, F->getType(), Loc, F, false))
+      if (!F->isSafeCxxPhantomData() &&
+          checkRelocationMoves(S, F->getType(), Loc, F, false))
         return true;
     return false;
   }
@@ -3386,12 +3389,23 @@ void Sema::CheckClassLifetimeParamsUsed(const CXXRecordDecl *RD) {
           Arg.getIndex() < Names->size())
         Used.set(Arg.getIndex());
   };
-  for (const FieldDecl *Field : RD->fields()) {
+  // A choice's members are its alternatives' payloads, not its storage union.
+  SmallVector<QualType, 8> MemberTypes;
+  if (RD->isChoice()) {
+    for (const Decl *D : RD->decls())
+      if (const auto *Alt = dyn_cast<ChoiceAlternativeDecl>(D);
+          Alt && Alt->hasPayload())
+        MemberTypes.push_back(Alt->getPayloadType());
+  } else {
+    for (const FieldDecl *Field : RD->fields())
+      MemberTypes.push_back(Field->getType());
+  }
+  for (QualType FieldType : MemberTypes) {
     Args.clear();
-    Context.collectLifetimeArgs(Field->getType(), Args);
+    Context.collectLifetimeArgs(FieldType, Args);
     Mark(Args);
     // A pointer to a function whose signature names the class's lifetimes.
-    QualType Pointee = Field->getType();
+    QualType Pointee = FieldType;
     while (const Type *Ptr = Pointee->getAs<PointerType>())
       Pointee = Ptr->getPointeeType();
     if (const auto *FPT = Pointee->getAs<FunctionProtoType>())

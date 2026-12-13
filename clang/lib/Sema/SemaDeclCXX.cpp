@@ -2224,7 +2224,7 @@ static bool CheckConstexprCtorInitializer(Sema &SemaRef,
   if (Field->isInvalidDecl())
     return true;
 
-  if (Field->isUnnamedBitField())
+  if (Field->isUnnamedBitField() || Field->isSafeCxxPhantomData())
     return true;
 
   // Anonymous unions with no variant members and empty anonymous structs do not
@@ -5508,7 +5508,7 @@ static bool isSafeCxxChoiceStorage(const FieldDecl *FD) {
 
 static void MarkFieldDestructorReferenced(Sema &S, SourceLocation Location,
                                           FieldDecl *Field) {
-  if (Field->isInvalidDecl())
+  if (Field->isInvalidDecl() || Field->isSafeCxxPhantomData())
     return;
 
   // Don't destroy incomplete or zero-length arrays.
@@ -5730,7 +5730,7 @@ bool Sema::SetCtorInitializers(CXXConstructorDecl *Constructor, bool AnyErrors,
       //   A declaration for a bit-field that omits the identifier declares an
       //   unnamed bit-field. Unnamed bit-fields are not members and cannot be
       //   initialized.
-      if (F->isUnnamedBitField())
+      if (F->isUnnamedBitField() || F->isSafeCxxPhantomData())
         continue;
 
       // If we're not generating the implicit copy/move constructor, then we'll
@@ -5872,7 +5872,7 @@ static void DiagnoseBaseOrMemInitializerOrder(
 
   // 3. Direct fields.
   for (auto *Field : ClassDecl->fields()) {
-    if (Field->isUnnamedBitField())
+    if (Field->isUnnamedBitField() || Field->isSafeCxxPhantomData())
       continue;
 
     PopulateKeysForFields(Field, IdealInitKeys);
@@ -7218,7 +7218,8 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
       !Record->isLambda()) {
     bool Complained = false;
     for (const auto *F : Record->fields()) {
-      if (F->hasInClassInitializer() || F->isUnnamedBitField())
+      if (F->hasInClassInitializer() || F->isUnnamedBitField() ||
+          F->isSafeCxxPhantomData())
         continue;
 
       if (F->getType()->isReferenceType() ||
@@ -8339,7 +8340,7 @@ protected:
     for (FieldDecl *Field : Record->fields()) {
       // C++23 [class.bit]p2:
       //   Unnamed bit-fields are not members ...
-      if (Field->isUnnamedBitField())
+      if (Field->isUnnamedBitField() || Field->isSafeCxxPhantomData())
         continue;
       if (Field->isInvalidDecl())
         continue;
@@ -10241,6 +10242,7 @@ struct SpecialMemberVisitor {
 
     for (auto *F : RD->fields())
       if (!F->isInvalidDecl() && !F->isUnnamedBitField() &&
+          !F->isSafeCxxPhantomData() &&
           getDerived().visitField(F))
         return true;
 
@@ -11088,7 +11090,8 @@ static bool checkTrivialClassMembers(Sema &S, CXXRecordDecl *RD,
                                      CXXSpecialMemberKind CSM, bool ConstArg,
                                      TrivialABIHandling TAH, bool Diagnose) {
   for (const auto *FI : RD->fields()) {
-    if (FI->isInvalidDecl() || FI->isUnnamedBitField())
+    if (FI->isInvalidDecl() || FI->isUnnamedBitField() ||
+        FI->isSafeCxxPhantomData())
       continue;
 
     QualType FieldType = S.Context.getBaseElementType(FI->getType());
@@ -16343,7 +16346,8 @@ void Sema::DefineImplicitCopyAssignment(SourceLocation CurrentLocation,
   // Assign non-static members.
   for (auto *Field : ClassDecl->fields()) {
     // Union members are copied by the whole-object memcpy emitted above.
-    if (Field->isUnnamedBitField() || Field->getParent()->isUnion() ||
+    if (Field->isUnnamedBitField() || Field->isSafeCxxPhantomData() ||
+        Field->getParent()->isUnion() ||
         ClassDecl->isChoice())
       continue;
 
@@ -16762,7 +16766,8 @@ void Sema::DefineImplicitMoveAssignment(SourceLocation CurrentLocation,
   // Assign non-static members.
   for (auto *Field : ClassDecl->fields()) {
     // Union members are copied by the whole-object memcpy emitted above.
-    if (Field->isUnnamedBitField() || Field->getParent()->isUnion() ||
+    if (Field->isUnnamedBitField() || Field->isSafeCxxPhantomData() ||
+        Field->getParent()->isUnion() ||
         ClassDecl->isChoice())
       continue;
 
