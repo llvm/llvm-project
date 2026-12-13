@@ -322,8 +322,8 @@ end:
   ret void
 }
 
-; Exercise PHI CSE in a block with many PHIs that share an incoming value,
-; including duplicates in the same and reversed predecessor orders.
+; Many PHIs sharing an incoming value, with duplicates in the same and reversed
+; predecessor order.
 define void @test_many_phis_cse(i32 %v0, i32 %v1, i1 %c, ptr %out) {
 ; CHECK-LABEL: @test_many_phis_cse(
 ; CHECK-NEXT:  entry:
@@ -426,8 +426,8 @@ end:
   ret void
 }
 
-; Exercise PHI CSE in a large block when a PHI becomes identical to an earlier
-; PHI only after a backedge operand simplifies.
+; A PHI becomes identical to an earlier one only after a backedge operand
+; simplifies.
 define void @test_many_phis_mutated_to_identical(i32 %v0, i1 %c, ptr %out) {
 ; CHECK-LABEL: @test_many_phis_mutated_to_identical(
 ; CHECK-NEXT:  entry:
@@ -524,7 +524,7 @@ exit:
   ret void
 }
 
-; Identical PHIs whose incoming values are all constants (no use lists).
+; Identical PHIs with only constant incoming values.
 define void @test_constant_phis(i1 %c, ptr %d0, ptr %d1) {
 ; CHECK-LABEL: @test_constant_phis(
 ; CHECK-NEXT:  entry:

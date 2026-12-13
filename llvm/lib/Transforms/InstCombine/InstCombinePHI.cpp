@@ -1382,18 +1382,13 @@ static Value *foldDependentIVs(PHINode &PN, IRBuilderBase &Builder) {
 // PHINode simplification
 //
 
-/// Return a PHI node in the same block as \p PN that is identical to it, or
-/// null if there is none.
+/// Return a PHI in the same block as \p PN that is identical to \p PN, or null.
 static PHINode *findIdenticalPHI(PHINode &PN) {
-  // Note that even though we've just canonicalized this PHI, due to the
-  // worklist visitation order, there are no guarantees that *every* PHI has
-  // been canonicalized, so we can't just compare operand ranges.
   BasicBlock *BB = PN.getParent();
 
-  // An identical PHI has the same incoming values, so it is a user of each of
-  // them. Rather than scanning every PHI in the block, which is quadratic in
-  // blocks with many PHIs, walk the use lists of the incoming values in
-  // lockstep, stopping at the first identical PHI or once any list runs out.
+  // An identical PHI uses every incoming value of PN, so only the shortest use
+  // list needs to be searched. Advance all lists together so that the longer
+  // ones are not walked in full.
   SmallVector<Value *, 4> Vals;
   SmallVector<Value::use_iterator, 4> UseIts;
   for (Value *V : PN.incoming_values()) {
@@ -1403,7 +1398,7 @@ static PHINode *findIdenticalPHI(PHINode &PN) {
     }
   }
 
-  // All incoming values are constants without use lists; scan the block.
+  // ConstantData has no use list.
   if (Vals.empty()) {
     for (PHINode &Other : BB->phis())
       if (&Other != &PN && PN.isIdenticalToWhenDefined(&Other))
@@ -1603,9 +1598,7 @@ Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
     append_range(Res.first->second, PN.blocks());
   }
 
-  // Is there an identical PHI node in this basic block?
   if (PHINode *IdenticalPN = findIdenticalPHI(PN)) {
-    // Just use that PHI instead then.
     ++NumPHICSEs;
     return replaceInstUsesWith(PN, IdenticalPN);
   }
