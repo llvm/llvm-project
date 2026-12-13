@@ -25,7 +25,7 @@ enum class LengthModifier { hh, h, l, ll, j, z, t, L, NONE };
 
 enum FormatFlags : uint8_t {
   NONE = 0x00,
-  NO_WRITE = 0x01, // *
+  NO_WRITE = 0x01, // * and %
   ALLOCATE = 0x02, // m
 };
 
@@ -85,6 +85,7 @@ enum ErrorCodes : int {
   FILE_STATUS_ERROR = -2,
   MATCHING_FAILURE = -3,
   ALLOCATION_FAILURE = -4,
+  INPUT_FAILURE = -5,
 };
 } // namespace scanf_core
 } // namespace LIBC_NAMESPACE_DECL

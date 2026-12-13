@@ -27,6 +27,7 @@ namespace internal {
 
 class StreamReader : public scanf_core::Reader<StreamReader> {
   ::FILE *stream;
+  bool ended = false;
 
 public:
   LIBC_INLINE StreamReader(::FILE *stream) : stream(stream) {}
@@ -34,11 +35,18 @@ public:
   LIBC_INLINE char getc() {
     char c;
     auto result = read_internal(&c, 1, stream);
-    if (result != 1)
+    ended = result != 1;
+    if (ended)
       return '\0';
     return c;
   }
-  LIBC_INLINE void ungetc(int c) { (void)ungetc_internal(c, stream); }
+  LIBC_INLINE bool reached_input_end() const { return ended; }
+  LIBC_INLINE void ungetc(int c) {
+    // Don't push back the synthetic '\0' produced by a failed read: the
+    // stream has no such character.
+    if (!ended)
+      (void)ungetc_internal(c, stream);
+  }
 };
 
 } // namespace internal
@@ -47,10 +55,7 @@ LIBC_INLINE int vfscanf_internal(::FILE *__restrict stream,
                                  const char *__restrict format,
                                  internal::ArgList &args) {
   internal::StreamReader reader(stream);
-  // This is done to avoid including stdio.h in the internals. On most systems
-  // EOF is -1, so this will be transformed into just "return retval".
-  int retval = scanf_core::scanf_main(&reader, format, args);
-  return (retval == 0) ? EOF : retval;
+  return scanf_core::scanf_main(&reader, format, args);
 }
 
 } // namespace LIBC_NAMESPACE_DECL

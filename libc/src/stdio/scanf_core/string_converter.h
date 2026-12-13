@@ -56,10 +56,14 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
       output[i] = cur_char;
     cur_char = reader->getc();
   }
+  bool at_end = reader->reached_input_end();
 
   // We always read one more character than will be used, so we have to put the
   // last one back.
   reader->ungetc(cur_char);
+
+  if (i == 0)
+    return at_end ? INPUT_FAILURE : MATCHING_FAILURE;
 
   // If this is %s or %[]
   if (to_conv.conv_name != 'c' && (to_conv.flags & NO_WRITE) == 0) {
@@ -70,8 +74,6 @@ int convert_string(Reader<T> *reader, const FormatSection &to_conv) {
     output[i] = '\0';
   }
 
-  if (i == 0)
-    return MATCHING_FAILURE;
   return READ_OK;
 }
 

@@ -170,6 +170,15 @@ TEST(LlvmLibcVSScanfTest, EofBeforeFirstConversion) {
   ret_val = call_vsscanf("   ", "%d", &result);
   EXPECT_EQ(ret_val, EOF);
 
+  // The literal matched, but the conversion then hit the end of the input.
+  ret_val = call_vsscanf("a", "a%d", &result);
+  EXPECT_EQ(ret_val, EOF);
+
+  // %% does not consume an argument, so this passes a single pointer.
+  ret_val = call_vsscanf("%1", "%%%d", &result);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(result, 1);
+
   int a = -1;
   int b = -1;
   ret_val = call_vsscanf("12", "%d %d", &a, &b);

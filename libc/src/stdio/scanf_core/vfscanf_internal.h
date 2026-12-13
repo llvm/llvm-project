@@ -93,10 +93,9 @@ public:
 
   LIBC_INLINE char getc() {
     int c = internal::getc(stream);
-    if (c == EOF) {
-      eof = true;
+    eof = c == EOF;
+    if (eof)
       return '\0';
-    }
     return static_cast<char>(c);
   }
   LIBC_INLINE void ungetc(int c) {
@@ -104,7 +103,7 @@ public:
     if (!eof)
       internal::ungetc(c, stream);
   }
-  LIBC_INLINE bool reached_eof() const { return eof; }
+  LIBC_INLINE bool reached_input_end() const { return eof; }
 };
 
 LIBC_INLINE int vfscanf_internal(::FILE *__restrict stream,

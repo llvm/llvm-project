@@ -22,6 +22,7 @@ class StringReader : public Reader<StringReader> {
   const char *buffer;
   [[maybe_unused]] size_t buff_len;
   size_t buff_cur = 0;
+  bool ended = false;
 
 public:
   LIBC_INLINE StringReader(const char *buffer, size_t buff_len)
@@ -30,8 +31,10 @@ public:
   LIBC_INLINE char getc() {
     char output = buffer[buff_cur];
     ++buff_cur;
+    ended = output == '\0';
     return output;
   }
+  LIBC_INLINE bool reached_input_end() const { return ended; }
   LIBC_INLINE void ungetc(int) {
     if (buff_cur > 0) {
       // While technically c should be written back to the buffer, in scanf we

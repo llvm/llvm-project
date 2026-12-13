@@ -220,7 +220,7 @@ TEST(LlvmLibcSScanfTest, IntConvNoWriteTests) {
   EXPECT_EQ(result, 0);
 
   ret_val = LIBC_NAMESPACE::sscanf("01", "%*1i", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_EQ(result, 0);
 
   ret_val = LIBC_NAMESPACE::sscanf("0x1", "%*2i", &result);
@@ -232,7 +232,7 @@ TEST(LlvmLibcSScanfTest, IntConvNoWriteTests) {
   EXPECT_EQ(result, 0);
 
   ret_val = LIBC_NAMESPACE::sscanf("123", "%*i", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_EQ(result, 0);
 }
 
@@ -541,51 +541,51 @@ TEST(LlvmLibcSScanfTest, FloatConvNoWrite) {
   float result = 0;
 
   ret_val = LIBC_NAMESPACE::sscanf("123", "%*f", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("456.1", "%*a", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("0x789.ap0", "%*e", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("+12.0e1", "%*g", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("inf", "%*F", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("NaN", "%*A", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("-InFiNiTy", "%*E", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("1e10", "%*G", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf(".1", "%*G", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("123", "%*3f", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("123", "%*5f", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("456", "%*1f", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_FP_EQ(result, 0.0f);
 
   ret_val = LIBC_NAMESPACE::sscanf("Not a float", "%*f", &result);
@@ -623,7 +623,8 @@ TEST(LlvmLibcSScanfTest, CurPosCombined) {
                                    "00000000000000000000000000000000"
                                    "00000000000000000000000000000000",
                                    "%*d%hhn", &c_result);
-  EXPECT_EQ(ret_val, 1);
+  // %*d is assignment-suppressed and %n doesn't count, so nothing is assigned.
+  EXPECT_EQ(ret_val, 0);
   EXPECT_EQ(c_result, char(288)); // Overflow is handled by casting.
 
   // 320 characters
@@ -638,7 +639,7 @@ TEST(LlvmLibcSScanfTest, CurPosCombined) {
                                    "00000000000000000000000000000000"
                                    "00000000000000000000000000000000",
                                    "%*d%n", &result);
-  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(ret_val, 0);
   EXPECT_EQ(result, 320);
 }
 #endif
@@ -716,6 +717,68 @@ TEST(LlvmLibcSScanfTest, EofBeforeFirstConversion) {
   // Only whitespace was consumed: this is still an input failure.
   ret_val = LIBC_NAMESPACE::sscanf("   ", "%d", &result);
   EXPECT_EQ(ret_val, EOF);
+
+  // The literal matched, but the conversion then hit the end of the input.
+  ret_val = LIBC_NAMESPACE::sscanf("a", "a%d", &result);
+  EXPECT_EQ(ret_val, EOF);
+
+  // Like glibc, report EOF after %*d or %n if no assignment was counted.
+  ret_val = LIBC_NAMESPACE::sscanf("1 ", "%*d%d", &result);
+  EXPECT_EQ(ret_val, EOF);
+  EXPECT_EQ(result, -1);
+  ret_val = LIBC_NAMESPACE::sscanf("1", "%*d");
+  EXPECT_EQ(ret_val, 0);
+
+  int count = -1;
+  ret_val = LIBC_NAMESPACE::sscanf("", "%n%d", &count, &result);
+  EXPECT_EQ(ret_val, EOF);
+  EXPECT_EQ(count, 0);
+  EXPECT_EQ(result, -1);
+
+  // %% matches a literal without performing a conversion.
+  ret_val = LIBC_NAMESPACE::sscanf("%", "%%");
+  EXPECT_EQ(ret_val, 0);
+  ret_val = LIBC_NAMESPACE::sscanf("%", "%%%d", &result);
+  EXPECT_EQ(ret_val, EOF);
+
+  // %% does not consume an argument, so this passes a single pointer.
+  ret_val = LIBC_NAMESPACE::sscanf("%1", "%%%d", &result);
+  EXPECT_EQ(ret_val, 1);
+  EXPECT_EQ(result, 1);
+
+  // A literal that runs off the end of the input is an input failure.
+  ret_val = LIBC_NAMESPACE::sscanf("a", "ab");
+  EXPECT_EQ(ret_val, EOF);
+
+  // Same for the string and scanset conversions. A failed conversion must not
+  // write to the output buffer.
+  char str_result[4] = {'X', 'X', 'X', 'X'};
+  ret_val = LIBC_NAMESPACE::sscanf("", "%s", str_result);
+  EXPECT_EQ(ret_val, EOF);
+  EXPECT_EQ(str_result[0], 'X');
+  ret_val = LIBC_NAMESPACE::sscanf("", "%[a]", str_result);
+  EXPECT_EQ(ret_val, EOF);
+  EXPECT_EQ(str_result[0], 'X');
+
+  // And for the numeric conversions.
+  float f_result = 0.0f;
+  ret_val = LIBC_NAMESPACE::sscanf("", "%f", &f_result);
+  EXPECT_EQ(ret_val, EOF);
+
+  void *ptr = nullptr;
+  ret_val = LIBC_NAMESPACE::sscanf("", "%p", &ptr);
+  EXPECT_EQ(ret_val, EOF);
+
+  // Neither a non-digit nor a lone sign matches an integer.
+  ret_val = LIBC_NAMESPACE::sscanf("x", "%d", &result);
+  EXPECT_EQ(ret_val, 0);
+  ret_val = LIBC_NAMESPACE::sscanf("+", "%d", &result);
+  EXPECT_EQ(ret_val, 0);
+
+  // A complete %c item at the end of the input is not an input failure.
+  char c_result[2];
+  ret_val = LIBC_NAMESPACE::sscanf("a", "%c", c_result);
+  EXPECT_EQ(ret_val, 1);
 
   int a = -1;
   int b = -1;

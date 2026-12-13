@@ -27,30 +27,25 @@ int scanf_main(Reader<T> *reader, const char *__restrict str,
                internal::ArgList &args) {
   Parser<internal::ArgList> parser(str, args);
   int ret_val = READ_OK;
-  int conversions = 0;
+  int assignments = 0;
   for (FormatSection cur_section = parser.get_next_section();
        !cur_section.raw_string.empty() && ret_val == READ_OK;
        cur_section = parser.get_next_section()) {
     if (cur_section.has_conv) {
       ret_val = convert(reader, cur_section);
-      // The %n (current position) conversion doesn't increment the number of
-      // assignments.
-      if (cur_section.conv_name != 'n')
-        conversions += ret_val == READ_OK ? 1 : 0;
+      // %n, %% and suppressed assignments do not count toward the result.
+      if (ret_val == READ_OK && cur_section.conv_name != 'n' &&
+          (cur_section.flags & FormatFlags::NO_WRITE) == 0)
+        ++assignments;
     } else {
       ret_val = raw_match(reader, cur_section.raw_string);
     }
   }
 
-  // An input failure before any conversion was performed is reported as EOF.
-  // A matching failure, or an input failure after at least one conversion, is
-  // reported as the number of conversions performed.
-  if (ret_val != READ_OK && conversions == 0 &&
-      static_cast<T *>(reader)->reached_eof() &&
-      reader->nonws_chars_read() == 0)
+  if (ret_val == INPUT_FAILURE && assignments == 0)
     return EOF;
 
-  return conversions;
+  return assignments;
 }
 
 } // namespace scanf_core
