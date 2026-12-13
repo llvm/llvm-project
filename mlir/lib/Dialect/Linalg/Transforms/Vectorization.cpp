@@ -1323,7 +1323,8 @@ static Operation *reduceIfNeeded(OpBuilder &b, VectorizationState &state,
   }
   // Reduce only if needed as the value may already have been reduce for
   // contraction vectorization.
-  if (outputType && reduceType.getShape() == outputType.getShape())
+  if (!reduceType ||
+      (outputType && reduceType.getShape() == outputType.getShape()))
     return nullptr;
   SmallVector<bool> dimsToMask = getDimsToReduce(linalgOp);
   return buildMultiDimReduce(b, op, reduceVec, outputVec, dimsToMask);
