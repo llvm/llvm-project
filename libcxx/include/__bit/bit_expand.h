@@ -21,8 +21,12 @@
 _LIBCPP_BEGIN_NAMESPACE_STD
 
 template <__unsigned_integer _Tp>
-_LIBCPP_HIDE_FROM_ABI constexpr _Tp bit_expand(_Tp __t, _Tp __m) noexcept {
+[[nodiscard]] constexpr _Tp bit_expand(_Tp __t, _Tp __m) noexcept {
+#  if __has_builtin(__builtin_bitexpandg)
+  return __builtin_bitexpandg(__t, __m);
+#  else
   return __builtin_elementwise_pdep(__t, __m);
+#  endif
 }
 
 _LIBCPP_END_NAMESPACE_STD
