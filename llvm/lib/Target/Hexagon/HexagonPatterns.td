@@ -706,6 +706,30 @@ def: Pat<(v2i16 (ssat V2I32:$Rs, v2i16)), (S2_vsatwh  V2I32:$Rs)>;
 def: Pat<(v4i8  (usat V4I16:$Rs, v4i8)),  (S2_vsathub V4I16:$Rs)>;
 def: Pat<(v2i16 (usat V2I32:$Rs, v2i16)), (S2_vsatwuh V2I32:$Rs)>;
 
+// The same narrowing saturations, reached through the *generic* nodes that
+// DAGCombiner forms from a min/max clamp followed by a truncate.  The
+// HexagonISD::SSAT / USAT patterns above are only produced by the HVX
+// lowering path, so without these the scalar-SIMD clamp-and-narrow idiom is
+// scalarized into a per-lane extract / A2_sat* / repack sequence.
+//
+// The node names encode input and output signedness separately:
+//   truncssat_s - signed input,   signed output   (ISA sat_8  / sat_16)
+//   truncssat_u - signed input,   unsigned output (ISA usat_8 / usat_16)
+//   truncusat_u - unsigned input, unsigned output
+// vsathb/vsatwh implement the signed->signed forms and vsathub/vsatwuh the
+// signed->unsigned ones, matching the ISA's sat_N / usat_N definitions.
+//
+// truncusat_u is deliberately NOT matched here.  DAGCombiner forms it from a
+// bare umin(x, 2^N-1) with no lower clamp, i.e. the input is interpreted as
+// unsigned, whereas vsathub/vsatwuh clamp a *signed* input and map anything
+// negative to 0.  For a v4i16 input of 0xffff the unsigned semantics require
+// 255 while vsathub yields 0, so reusing these instructions there would be a
+// miscompile.
+def: Pat<(v4i8  (truncssat_s V4I16:$Rs)), (S2_vsathb  V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_s V2I32:$Rs)), (S2_vsatwh  V2I32:$Rs)>;
+def: Pat<(v4i8  (truncssat_u V4I16:$Rs)), (S2_vsathub V4I16:$Rs)>;
+def: Pat<(v2i16 (truncssat_u V2I32:$Rs)), (S2_vsatwuh V2I32:$Rs)>;
+
 
 // --(4) Logical ---------------------------------------------------------
 //

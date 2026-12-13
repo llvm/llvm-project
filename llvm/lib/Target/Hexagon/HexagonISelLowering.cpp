@@ -2051,6 +2051,21 @@ HexagonTargetLowering::HexagonTargetLowering(const TargetMachine &TM,
     setOperationAction(ISD::USUBSAT, VT, Legal);
   }
 
+  // Narrowing saturation.  DAGCombiner turns a min/max clamp feeding a
+  // truncate into these nodes, but only if the target claims the operation
+  // for the *source* type (see foldToSaturated in DAGCombiner.cpp).  Claiming
+  // v4i16 and v2i32 lets the clamp-and-narrow idiom reach the
+  // S2_vsathb / S2_vsathub / S2_vsatwh / S2_vsatwuh patterns instead of being
+  // scalarized into a per-lane extract / A2_sat* / repack chain.
+  //
+  // Only the signed-input forms are claimed.  TRUNCATE_USAT_U is formed from a
+  // bare umin with no lower bound and treats its input as unsigned, which the
+  // vsat*ub instructions do not implement (they map negatives to 0).
+  setOperationAction(ISD::TRUNCATE_SSAT_S, MVT::v4i16, Legal);
+  setOperationAction(ISD::TRUNCATE_SSAT_U, MVT::v4i16, Legal);
+  setOperationAction(ISD::TRUNCATE_SSAT_S, MVT::v2i32, Legal);
+  setOperationAction(ISD::TRUNCATE_SSAT_U, MVT::v2i32, Legal);
+
   // Custom lower unaligned loads.
   // Also, for both loads and stores, verify the alignment of the address
   // in case it is a compile-time constant. This is a usability feature to
@@ -2503,6 +2518,17 @@ bool HexagonTargetLowering::isTargetCanonicalConstantNode(SDValue Op) const {
 bool HexagonTargetLowering::isShuffleMaskLegal(ArrayRef<int> Mask,
                                                EVT VT) const {
   return true;
+}
+
+bool HexagonTargetLowering::isTypeDesirableForOp(unsigned Opc, EVT VT) const {
+  // TRUNCATE_SSAT_S/U are claimed for the v4i16 and v2i32 *source* types, and
+  // DAGCombiner forms them for any legal destination type.  Only the halving
+  // narrowings v4i16 -> v4i8 and v2i32 -> v2i16 have an instruction (vsath*,
+  // vsatw*); a clamp-and-truncate to a predicate vector such as v4i1 must
+  // keep its generic lowering.
+  if (Opc == ISD::TRUNCATE_SSAT_S || Opc == ISD::TRUNCATE_SSAT_U)
+    return VT == MVT::v4i8 || VT == MVT::v2i16;
+  return TargetLowering::isTypeDesirableForOp(Opc, VT);
 }
 
 TargetLoweringBase::LegalizeTypeAction
