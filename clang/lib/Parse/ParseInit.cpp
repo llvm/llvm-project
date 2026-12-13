@@ -477,8 +477,14 @@ ExprResult Parser::ParseBraceInitializer() {
     if (Tok.is(tok::ellipsis))
       SubElt = Actions.ActOnPackExpansion(SubElt.get(), ConsumeToken());
 
-    // If we couldn't parse the subelement, bail out.
-    if (SubElt.isUsable()) {
+    // If we couldn't parse the subelement, bail out. Outside a template a
+    // slice of a tuple or array is expanded here.
+    bool ExpansionInvalid = false;
+    if (SubElt.isUsable() &&
+        Actions.ExpandSafeCxxSlicePack(SubElt.get(), InitExprs,
+                                       ExpansionInvalid)) {
+      InitExprsOk &= !ExpansionInvalid;
+    } else if (SubElt.isUsable()) {
       InitExprs.push_back(SubElt.get());
     } else {
       InitExprsOk = false;

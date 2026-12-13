@@ -144,6 +144,8 @@ static Cl::Kinds ClassifyInternal(ASTContext &Ctx, const Expr *E) {
   case Expr::OMPArrayShapingExprClass:
   case Expr::OMPIteratorExprClass:
   case Expr::HLSLOutArgExprClass:
+    // Each element of a Safe C++ slice is named by an lvalue.
+  case Expr::SafeCxxSliceExprClass:
     return Cl::CL_LValue;
 
     // C++ [expr.prim.general]p1: A string literal is an lvalue.

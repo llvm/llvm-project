@@ -174,6 +174,7 @@ def CXXSafeExpr : StmtNode<Expr>;
 def SafeCxxChoiceExpr : StmtNode<Expr>;
 def SafeCxxMatchExpr : StmtNode<Expr>;
 def SafeCxxFormatExpr : StmtNode<Expr>;
+def SafeCxxSliceExpr : StmtNode<Expr>;
 def PackExpansionExpr : StmtNode<Expr>;
 def SizeOfPackExpr : StmtNode<Expr>;
 def PackIndexingExpr : StmtNode<Expr>;

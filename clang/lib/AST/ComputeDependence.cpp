@@ -408,6 +408,19 @@ ExprDependence clang::computeDependence(SafeCxxFormatExpr *E) {
   return D;
 }
 
+ExprDependence clang::computeDependence(SafeCxxSliceExpr *E) {
+  // The slice is itself an unexpanded pack, and its elements have their own
+  // types, so it is type-dependent wherever it appears.
+  auto D = ExprDependence::TypeValueInstantiation |
+           ExprDependence::UnexpandedPack;
+  D |= E->getBase()->getDependence();
+  if (Expr *B = E->getBegin())
+    D |= B->getDependence();
+  if (Expr *End = E->getEnd())
+    D |= End->getDependence();
+  return D;
+}
+
 static void addSafeCxxPatternDependence(const SafeCxxPattern *P,
                                         ExprDependence &D) {
   if (!P)

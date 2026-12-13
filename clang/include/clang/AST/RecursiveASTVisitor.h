@@ -3153,6 +3153,7 @@ DEF_TRAVERSE_STMT(SafeCxxFormatExpr, {
   if (TypeSourceInfo *T = S->getTypeOperand())
     TRY_TO(TraverseTypeLoc(T->getTypeLoc()));
 })
+DEF_TRAVERSE_STMT(SafeCxxSliceExpr, {})
 DEF_TRAVERSE_STMT(SafeCxxPattern, {
   if (BindingDecl *BD = S->getBindingDecl())
     TRY_TO(TraverseDecl(BD));

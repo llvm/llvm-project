@@ -2454,6 +2454,15 @@ void ASTStmtWriter::VisitSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
   Code = serialization::EXPR_SAFECXX_FORMAT;
 }
 
+void ASTStmtWriter::VisitSafeCxxSliceExpr(SafeCxxSliceExpr *E) {
+  VisitExpr(E);
+  Record.AddSourceLocation(E->getPeriodLoc());
+  Record.AddSourceLocation(E->getRBracketLoc());
+  for (Stmt *Child : E->children())
+    Record.AddStmt(Child);
+  Code = serialization::EXPR_SAFECXX_SLICE;
+}
+
 void ASTStmtWriter::VisitCXXSafeExpr(CXXSafeExpr *E) {
   VisitExpr(E);
   Record.push_back(E->getValue());

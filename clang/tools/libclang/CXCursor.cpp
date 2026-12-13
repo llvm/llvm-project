@@ -439,6 +439,7 @@ CXCursor cxcursor::MakeCXCursor(const Stmt *S, const Decl *Parent,
   case Stmt::SafeCxxChoiceExprClass:
   case Stmt::SafeCxxMatchExprClass:
   case Stmt::SafeCxxFormatExprClass:
+  case Stmt::SafeCxxSliceExprClass:
     K = CXCursor_UnexposedExpr;
     break;
 

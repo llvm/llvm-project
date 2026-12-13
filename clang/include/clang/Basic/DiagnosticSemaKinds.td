@@ -4377,6 +4377,18 @@ def err_safecxx_format_field : Error<
 def err_safecxx_format_missing_arg : Error<
   "format string refers to argument %0, but %plural{0:no arguments were|"
   "1:only 1 argument was|:only %1 arguments were}1 given">;
+def err_safecxx_slice_base_type : Error<
+  "cannot slice an expression of type %0; only tuples and arrays can be "
+  "sliced">;
+def err_safecxx_slice_base_prvalue : Error<
+  "the sliced %select{tuple|array}0 must be an lvalue">;
+def err_safecxx_slice_base_pack : Error<
+  "the sliced expression cannot contain an unexpanded parameter pack">;
+def err_safecxx_slice_bound_range : Error<
+  "slice bound %0 is out of range for %select{a tuple|an array}1 of "
+  "%2 element%s2">;
+def err_safecxx_slice_bounds_order : Error<
+  "slice begins at element %0, after it ends at element %1">;
 def err_safecxx_member_pack_without_packs : Error<
   "type %0 of member pack does not contain any unexpanded parameter packs">;
 def err_safecxx_member_pack_not_data_member : Error<

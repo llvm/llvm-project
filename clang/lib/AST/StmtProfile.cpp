@@ -2493,6 +2493,10 @@ void StmtProfiler::VisitSafeCxxFormatExpr(const SafeCxxFormatExpr *S) {
     VisitType(T->getType());
 }
 
+void StmtProfiler::VisitSafeCxxSliceExpr(const SafeCxxSliceExpr *S) {
+  VisitExpr(S);
+}
+
 void StmtProfiler::VisitPackExpansionExpr(const PackExpansionExpr *S) {
   VisitExpr(S);
 }

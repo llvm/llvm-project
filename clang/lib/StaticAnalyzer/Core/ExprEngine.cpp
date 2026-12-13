@@ -1883,6 +1883,7 @@ void ExprEngine::Visit(const Stmt *S, ExplodedNode *Pred,
     case Stmt::SafeCxxChoiceExprClass:
     case Stmt::SafeCxxMatchExprClass:
     case Stmt::SafeCxxFormatExprClass:
+    case Stmt::SafeCxxSliceExprClass:
     case Stmt::SafeCxxPatternClass:
     case Stmt::PackExpansionExprClass:
     case Stmt::PackIndexingExprClass:

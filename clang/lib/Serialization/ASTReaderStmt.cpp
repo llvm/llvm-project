@@ -2419,6 +2419,14 @@ void ASTStmtReader::VisitSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
     Children[I] = Record.readSubExpr();
 }
 
+void ASTStmtReader::VisitSafeCxxSliceExpr(SafeCxxSliceExpr *E) {
+  VisitExpr(E);
+  E->PeriodLoc = readSourceLocation();
+  E->RBracketLoc = readSourceLocation();
+  for (Stmt *&Child : E->SubExprs)
+    Child = Record.readSubExpr();
+}
+
 void ASTStmtReader::VisitPackExpansionExpr(PackExpansionExpr *E) {
   VisitExpr(E);
   E->EllipsisLoc = readSourceLocation();
@@ -4671,6 +4679,10 @@ Stmt *ASTReader::ReadStmtFromStream(ModuleFile &F) {
     case EXPR_SAFECXX_FORMAT:
       S = SafeCxxFormatExpr::CreateEmpty(
           Context, Record[ASTStmtReader::NumExprFields]);
+      break;
+
+    case EXPR_SAFECXX_SLICE:
+      S = new (Context) SafeCxxSliceExpr(Empty);
       break;
 
     case STMT_SAFECXX_PATTERN:

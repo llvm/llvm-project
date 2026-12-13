@@ -654,6 +654,9 @@ ExprResult Parser::ParseSafeCxxTupleElementAccess(ExprResult LHS,
   while (true) {
     size_t End = Spelling.find('.', Pos);
     StringRef Part = Spelling.slice(Pos, End);
+    // 't.1.[:]' lexes '.1.' as one number: its last '.' begins a slice.
+    if (Part.empty() && Pos == Spelling.size() && Tok.is(tok::l_square))
+      return ParseSafeCxxSlice(LHS, OpLoc);
     SourceLocation PartLoc = PP.AdvanceToTokenCharacter(NumLoc, Pos);
     bool IsIndex = !Part.empty() && llvm::all_of(Part, isDigit);
     bool IsName = !Part.empty() && isAsciiIdentifierStart(Part[0]) &&
@@ -688,6 +691,35 @@ ExprResult Parser::ParseSafeCxxTupleElementAccess(ExprResult LHS,
     OpLoc = PP.AdvanceToTokenCharacter(NumLoc, End);
     Pos = End + 1;
   }
+}
+
+ExprResult Parser::ParseSafeCxxSlice(ExprResult LHS,
+                                     SourceLocation PeriodLoc) {
+  assert(Tok.is(tok::l_square) && "expected the slice's '['");
+  BalancedDelimiterTracker Brackets(*this, tok::l_square);
+  Brackets.consumeOpen();
+  ExprResult Bounds[2];
+  for (unsigned I = 0; I != 2; ++I) {
+    if (Tok.isNot(I == 0 ? tok::colon : tok::r_square)) {
+      Bounds[I] = ParseConstantExpression();
+      if (Bounds[I].isInvalid()) {
+        Brackets.skipToEnd();
+        return ExprError();
+      }
+    }
+    if (I == 0 && ExpectAndConsume(tok::colon)) {
+      Brackets.skipToEnd();
+      return ExprError();
+    }
+  }
+  if (Brackets.consumeClose() || LHS.isInvalid())
+    return ExprError();
+  LHS = Actions.MaybeConvertParenListExprToParenExpr(getCurScope(), LHS.get());
+  if (LHS.isInvalid())
+    return LHS;
+  return Actions.BuildSafeCxxSlice(LHS.get(), PeriodLoc, Bounds[0].get(),
+                                   Bounds[1].get(),
+                                   Brackets.getCloseLocation());
 }
 
 bool Parser::isSafeCxxMutKeyword() {
@@ -2021,7 +2053,8 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
       continue;
     }
     // Safe C++ postfix 'rel' before '.': 'x rel.f()' relocates 'x' into the
-    // object of the member access, as '(rel x).f()' would.
+    // object of the member access, as '(rel x).f()' would, and 'x rel.(args)'
+    // calls the relocated 'x', as '(rel x)(args)' would.
     if (isSafeCxxKeyword(Tok, Ident_rel) && NextToken().is(tok::period)) {
       SourceLocation RelLoc = ConsumeToken();
       if (!LHS.isInvalid())
@@ -2030,6 +2063,17 @@ Parser::ParsePostfixExpressionSuffix(ExprResult LHS) {
       if (!LHS.isInvalid())
         LHS = Actions.BuildSafeCxxRelocation(RelLoc, LHS.get(),
                                              /*IsDrop=*/false);
+      if (NextToken().is(tok::l_paren))
+        ConsumeToken(); // '.'; the call is parsed next.
+      continue;
+    }
+    // Safe C++ (Circle) slice of a tuple or array: postfix-expression '.' '['
+    // constant-expression[opt] ':' constant-expression[opt] ']', a pack of
+    // the selected elements. '.[' never begins a member access.
+    if (Tok.is(tok::period) && NextToken().is(tok::l_square) &&
+        isSafeCxxBorrowCaret(Tok.getLocation())) {
+      SourceLocation PeriodLoc = ConsumeToken();
+      LHS = ParseSafeCxxSlice(LHS, PeriodLoc);
       continue;
     }
     // Safe C++ (Circle) compile-time formatting: string-literal '.' 'format'
@@ -3399,6 +3443,16 @@ Parser::ParseParenExpression(ParenParseOption &ExprType, bool StopIfCastExpr,
         SourceLocation EllipsisLoc = ConsumeToken();
         if (E.isUsable())
           E = Actions.ActOnPackExpansion(E.get(), EllipsisLoc);
+        // A slice of a known tuple or array expands right away, and only a
+        // tuple can hold its elements.
+        bool ExpansionInvalid = false;
+        if (E.isUsable() &&
+            Actions.ExpandSafeCxxSlicePack(E.get(), Elements,
+                                           ExpansionInvalid)) {
+          IsTuple = true;
+          Invalid |= ExpansionInvalid;
+          return E;
+        }
       }
       if (E.isUsable())
         Elements.push_back(E.get());
@@ -3713,7 +3767,13 @@ bool Parser::ParseExpressionList(SmallVectorImpl<Expr *> &Exprs,
                 ParsingExpansionStmtInitList ? tok::r_brace : tok::r_paren,
                 StopAtSemi | StopBeforeMatch);
     } else {
-      Exprs.push_back(Expr.get());
+      // Outside a template a slice of a tuple or array is expanded here, as
+      // nothing will instantiate the expansion later.
+      bool ExpansionInvalid = false;
+      if (!Actions.ExpandSafeCxxSlicePack(Expr.get(), Exprs, ExpansionInvalid))
+        Exprs.push_back(Expr.get());
+      else if (ExpansionInvalid)
+        SawError = true;
     }
 
     if (Tok.isNot(tok::comma))

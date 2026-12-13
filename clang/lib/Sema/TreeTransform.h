@@ -17366,6 +17366,40 @@ TreeTransform<Derived>::TransformSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
 
 template <typename Derived>
 ExprResult
+TreeTransform<Derived>::TransformSafeCxxSliceExpr(SafeCxxSliceExpr *E) {
+  ExprResult Base = getDerived().TransformExpr(E->getBase());
+  if (Base.isInvalid())
+    return ExprError();
+  Expr *Bounds[2] = {E->getBegin(), E->getEnd()};
+  bool BoundsChanged = false;
+  {
+    EnterExpressionEvaluationContext ConstantEvaluated(
+        SemaRef, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+    for (Expr *&B : Bounds) {
+      if (!B)
+        continue;
+      ExprResult R = getDerived().TransformExpr(B);
+      if (R.isInvalid())
+        return ExprError();
+      BoundsChanged |= R.get() != B;
+      B = R.get();
+    }
+  }
+
+  // Within an expansion of the slice, it names the current element.
+  if (UnsignedOrNone Index = SemaRef.ArgPackSubstIndex)
+    return SemaRef.BuildSafeCxxSliceElement(Base.get(), Bounds[0], Bounds[1],
+                                            *Index, E->getPeriodLoc());
+
+  if (!getDerived().AlwaysRebuild() && Base.get() == E->getBase() &&
+      !BoundsChanged)
+    return E;
+  return SemaRef.BuildSafeCxxSlice(Base.get(), E->getPeriodLoc(), Bounds[0],
+                                   Bounds[1], E->getRBracketLoc());
+}
+
+template <typename Derived>
+ExprResult
 TreeTransform<Derived>::TransformSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   // A resolved expression was built outside a template, so only its payload
   // can change.

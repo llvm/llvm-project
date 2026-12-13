@@ -4536,6 +4536,51 @@ public:
   }
 };
 
+/// [Safe C++] Circle's slice of a tuple or array, 'base.[begin:end]': an
+/// unexpanded pack of the elements from 'begin' up to 'end', which a pack
+/// expansion expands into 'base.i' for a tuple or 'base[i]' for an array.
+/// Either bound may be omitted. A negative bound counts from one past the
+/// end, so '[:-1]' is every element and '[-2:]' the last one.
+///
+/// The node only appears unexpanded: in a template, or in a pattern before
+/// Sema expands it. Its type is dependent because each element has its own.
+class SafeCxxSliceExpr : public Expr {
+  friend class ASTStmtReader;
+
+  enum { BASE, BEGIN, END, NUM_SUBEXPRS };
+  Stmt *SubExprs[NUM_SUBEXPRS] = {};
+  SourceLocation PeriodLoc, RBracketLoc;
+
+public:
+  SafeCxxSliceExpr(const ASTContext &C, Expr *Base, SourceLocation PeriodLoc,
+                   Expr *Begin, Expr *End, SourceLocation RBracketLoc);
+  explicit SafeCxxSliceExpr(EmptyShell Empty)
+      : Expr(SafeCxxSliceExprClass, Empty) {}
+
+  Expr *getBase() const { return cast<Expr>(SubExprs[BASE]); }
+  /// The first bound, or null when omitted (0).
+  Expr *getBegin() const { return cast_or_null<Expr>(SubExprs[BEGIN]); }
+  /// The second bound, or null when omitted (the size).
+  Expr *getEnd() const { return cast_or_null<Expr>(SubExprs[END]); }
+  SourceLocation getPeriodLoc() const { return PeriodLoc; }
+  SourceLocation getRBracketLoc() const { return RBracketLoc; }
+
+  SourceLocation getBeginLoc() const { return getBase()->getBeginLoc(); }
+  SourceLocation getEndLoc() const { return RBracketLoc; }
+
+  static bool classof(const Stmt *T) {
+    return T->getStmtClass() == SafeCxxSliceExprClass;
+  }
+
+  // Iterators
+  child_range children() {
+    return child_range(SubExprs, SubExprs + NUM_SUBEXPRS);
+  }
+  const_child_range children() const {
+    return const_child_range(SubExprs, SubExprs + NUM_SUBEXPRS);
+  }
+};
+
 /// [Safe C++] Construction of a choice from one of its alternatives:
 /// 'C::a(args)', or '.a(args)' where the choice type comes from the
 /// initialization the expression appears in.

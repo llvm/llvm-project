@@ -1829,6 +1829,17 @@ SafeCxxFormatExpr *SafeCxxFormatExpr::CreateEmpty(const ASTContext &C,
   return new (Mem) SafeCxxFormatExpr(EmptyShell(), NumChildren);
 }
 
+SafeCxxSliceExpr::SafeCxxSliceExpr(const ASTContext &C, Expr *Base,
+                                   SourceLocation PeriodLoc, Expr *Begin,
+                                   Expr *End, SourceLocation RBracketLoc)
+    : Expr(SafeCxxSliceExprClass, C.DependentTy, VK_LValue, OK_Ordinary),
+      PeriodLoc(PeriodLoc), RBracketLoc(RBracketLoc) {
+  SubExprs[BASE] = Base;
+  SubExprs[BEGIN] = Begin;
+  SubExprs[END] = End;
+  setDependence(computeDependence(this));
+}
+
 SafeCxxPattern::SafeCxxPattern(PatternKind Kind, IdentifierInfo *Name,
                                SourceLocation Loc, SourceLocation NameLoc,
                                SourceLocation AtLoc, SourceLocation LParenLoc,

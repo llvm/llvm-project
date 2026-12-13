@@ -159,6 +159,13 @@ class CollectUnexpandedParameterPacksVisitor
       return true;
     }
 
+    /// Record a Safe C++ slice 'base.[b:e]', which is a pack itself. Its base
+    /// has no packs.
+    bool VisitSafeCxxSliceExpr(SafeCxxSliceExpr *E) override {
+      Unexpanded.push_back({E, E->getPeriodLoc()});
+      return true;
+    }
+
     /// Record occurrences of template template parameter packs.
     bool TraverseTemplateName(TemplateName Template,
                               bool TraverseQualifier = true) override {
@@ -472,7 +479,8 @@ Sema::DiagnoseUnexpandedParameterPacks(SourceLocation Loc,
           auto *TTPD = dyn_cast<TemplateTypeParmDecl>(LocalPack);
           return TTPD && TTPD->getTypeForDecl() == TTPT;
         }
-        return declaresSameEntity(cast<NamedDecl *>(Pack.first), LocalPack);
+        auto *ND = dyn_cast<NamedDecl *>(Pack.first);
+        return ND && declaresSameEntity(ND, LocalPack);
       };
       if (llvm::any_of(CSI->LocalPacks, DeclaresThisPack))
         ParamPackReferences.push_back(Pack);
@@ -914,6 +922,19 @@ bool Sema::CheckParameterPacksForExpansion(
                    ParmPack.first)) {
       Name = nullptr;
       NumPrecomputedArguments = S->getNumArgs();
+    } else if (auto *Slice =
+                   dyn_cast<const SafeCxxSliceExpr *>(ParmPack.first)) {
+      // A Safe C++ slice has as many elements as its bounds select from its
+      // base, once that is no longer dependent.
+      Name = nullptr;
+      UnsignedOrNone Size = std::nullopt;
+      if (getSafeCxxSliceSize(Slice, TemplateArgs, Size))
+        return true;
+      if (!Size) {
+        ShouldExpand = false;
+        continue;
+      }
+      NumPrecomputedArguments = *Size;
     } else {
       NamedDecl *ND = cast<NamedDecl *>(ParmPack.first);
       if (isa<VarDecl>(ND))
@@ -995,7 +1016,8 @@ bool Sema::CheckParameterPacksForExpansion(
     //   Template argument deduction can extend the sequence of template
     //   arguments corresponding to a template parameter pack, even when the
     //   sequence contains explicitly specified template arguments.
-    if (!IsVarDeclPack && CurrentInstantiationScope) {
+    if (!IsVarDeclPack && CurrentInstantiationScope &&
+        !isa<const SafeCxxSliceExpr *>(ParmPack.first)) {
       if (NamedDecl *PartialPack =
               CurrentInstantiationScope->getPartiallySubstitutedPack()) {
         unsigned PartialDepth, PartialIndex;
@@ -1115,6 +1137,14 @@ UnsignedOrNone Sema::getNumArgumentsInExpansionFromUnexpanded(
       assert((!Result || *Result == PST->getNumArgs()) &&
              "inconsistent pack sizes");
       Result = PST->getNumArgs();
+      continue;
+    } else if (auto *Slice =
+                   dyn_cast<const SafeCxxSliceExpr *>(Unexpanded[I].first)) {
+      UnsignedOrNone Size = std::nullopt;
+      if (getSafeCxxSliceSize(Slice, TemplateArgs, Size) || !Size)
+        return std::nullopt;
+      assert((!Result || *Result == *Size) && "inconsistent pack sizes");
+      Result = *Size;
       continue;
     } else {
       NamedDecl *ND = cast<NamedDecl *>(Unexpanded[I].first);
@@ -1695,8 +1725,16 @@ ExprResult Sema::ActOnCXXFoldExpr(Scope *S, SourceLocation LParenLoc, Expr *LHS,
     }
   }
 
-  return BuildCXXFoldExpr(ULE, LParenLoc, LHS, Opc, EllipsisLoc, RHS, RParenLoc,
-                          std::nullopt);
+  ExprResult Fold = BuildCXXFoldExpr(ULE, LParenLoc, LHS, Opc, EllipsisLoc,
+                                     RHS, RParenLoc, std::nullopt);
+
+  // A fold over Safe C++ slices of known tuples or arrays is expanded at
+  // once: outside a template nothing would instantiate it.
+  Expr *Pattern =
+      LHS && LHS->containsUnexpandedParameterPack() ? LHS : RHS;
+  if (Fold.isUsable() && hasOnlyKnownSafeCxxSlicePacks(Pattern))
+    return ExpandSafeCxxSlices(Fold.get());
+  return Fold;
 }
 
 ExprResult Sema::BuildCXXFoldExpr(UnresolvedLookupExpr *Callee,

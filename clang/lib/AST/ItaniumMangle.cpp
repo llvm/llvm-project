@@ -5231,6 +5231,7 @@ recurse:
   case Expr::SafeCxxChoiceExprClass:
   case Expr::SafeCxxMatchExprClass:
   case Expr::SafeCxxFormatExprClass:
+  case Expr::SafeCxxSliceExprClass:
   case Expr::BlockExprClass:
   case Expr::ChooseExprClass:
   case Expr::CompoundLiteralExprClass:

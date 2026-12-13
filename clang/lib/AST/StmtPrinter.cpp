@@ -2901,6 +2901,17 @@ void StmtPrinter::VisitSafeCxxFormatExpr(SafeCxxFormatExpr *E) {
   OS << ")";
 }
 
+void StmtPrinter::VisitSafeCxxSliceExpr(SafeCxxSliceExpr *E) {
+  PrintExpr(E->getBase());
+  OS << ".[";
+  if (Expr *B = E->getBegin())
+    PrintExpr(B);
+  OS << ":";
+  if (Expr *End = E->getEnd())
+    PrintExpr(End);
+  OS << "]";
+}
+
 void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
   switch (P->getPatternKind()) {
   case SafeCxxPattern::Wildcard:

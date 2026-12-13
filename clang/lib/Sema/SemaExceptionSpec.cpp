@@ -1373,6 +1373,7 @@ CanThrowResult Sema::canThrow(const Stmt *S) {
   case Expr::DependentScopeDeclRefExprClass:
   case Expr::CXXFoldExprClass:
   case Expr::RecoveryExprClass:
+  case Expr::SafeCxxSliceExprClass:
     return CT_Dependent;
 
   case Expr::AsTypeExprClass:

@@ -3076,6 +3076,11 @@ private:
                                             tok::TokenKind OpKind,
                                             SourceLocation OpLoc);
 
+  /// Parse the rest of a Safe C++ slice of \p LHS after its '.' at
+  /// \p PeriodLoc: '[' constant-expression[opt] ':'
+  /// constant-expression[opt] ']'.
+  ExprResult ParseSafeCxxSlice(ExprResult LHS, SourceLocation PeriodLoc);
+
   /// Parse a Safe C++ match expression:
   ///   match-expression:
   ///     'match' '(' expression ')' ( '->' type-id )[opt]

@@ -80,7 +80,8 @@ getDepthAndIndex(UnexpandedParameterPack UPP) {
   if (isa<NamedDecl *>(UPP.first))
     return getDepthAndIndex(cast<NamedDecl *>(UPP.first));
   assert((isa<const TemplateSpecializationType *,
-              const SubstBuiltinTemplatePackType *>(UPP.first)));
+              const SubstBuiltinTemplatePackType *, const SafeCxxSliceExpr *>(
+      UPP.first)));
   return std::nullopt;
 }
 

@@ -236,9 +236,12 @@ void threadSafetyCleanup(BeforeSet *Cache);
 
 // FIXME: No way to easily map from TemplateTypeParmTypes to
 // TemplateTypeParmDecls, so we have this horrible PointerUnion.
+// A Safe C++ slice 'base.[b:e]' is a pack of its own, whose size comes from
+// the type of its base.
 typedef std::pair<llvm::PointerUnion<const TemplateTypeParmType *, NamedDecl *,
                                      const TemplateSpecializationType *,
-                                     const SubstBuiltinTemplatePackType *>,
+                                     const SubstBuiltinTemplatePackType *,
+                                     const SafeCxxSliceExpr *>,
                   SourceLocation>
     UnexpandedParameterPack;
 
@@ -9243,6 +9246,41 @@ public:
   /// 'false' for bool). While an argument is dependent, a SafeCxxFormatExpr.
   ExprResult BuildSafeCxxFormat(StringLiteral *Format, MultiExprArg Args,
                                 SourceRange Range);
+
+  /// Safe C++: `base.[begin:end]`, the slice of a tuple or array \p Base as
+  /// an unexpanded pack of its elements. Either bound may be null.
+  ExprResult BuildSafeCxxSlice(Expr *Base, SourceLocation PeriodLoc,
+                               Expr *Begin, Expr *End,
+                               SourceLocation RBracketLoc);
+
+  /// Safe C++: element \p Index of the slice of the non-dependent \p Base
+  /// with bounds \p Begin and \p End: `base.i` for a tuple, `base[i]` for an
+  /// array.
+  ExprResult BuildSafeCxxSliceElement(Expr *Base, Expr *Begin, Expr *End,
+                                      unsigned Index, SourceLocation Loc);
+
+  /// Safe C++: the number of elements of the slice \p E once \p TemplateArgs
+  /// are substituted into it, or nullopt while it is still dependent.
+  /// Returns true after diagnosing an invalid slice.
+  bool getSafeCxxSliceSize(const SafeCxxSliceExpr *E,
+                           const MultiLevelTemplateArgumentList &TemplateArgs,
+                           UnsignedOrNone &Size);
+
+  /// Safe C++: if \p E is a pack expansion whose packs are all slices of
+  /// non-dependent tuples or arrays, expands it into \p Out and returns true;
+  /// sets \p Invalid if the expansion fails. Outside a template nothing else
+  /// would expand it, so the parser calls this for each list element.
+  bool ExpandSafeCxxSlicePack(Expr *E, SmallVectorImpl<Expr *> &Out,
+                              bool &Invalid);
+
+  /// Safe C++: whether the packs of \p Pattern are all slices of
+  /// non-dependent tuples or arrays with non-dependent bounds, so an
+  /// expansion of it can be expanded at once.
+  bool hasOnlyKnownSafeCxxSlicePacks(Expr *Pattern);
+
+  /// Safe C++: \p E with each expansion of slices of known tuples or arrays
+  /// in it expanded, such as a fold over one.
+  ExprResult ExpandSafeCxxSlices(Expr *E);
 
   /// Safe C++: qualified lookup into the complete impl \p Impl that found no
   /// member: finds the default methods of its interface of that name.

@@ -12,6 +12,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "TreeTransform.h"
 #include "TypeLocBuilder.h"
 #include "clang/AST/ASTContext.h"
 #include "clang/AST/DeclCXX.h"
@@ -25,10 +26,12 @@
 #include "clang/Analysis/Analyses/SafeCxx/RegionInference.h"
 #include "clang/Basic/DiagnosticSema.h"
 #include "clang/Lex/Preprocessor.h"
+#include "clang/Sema/EnterExpressionEvaluationContext.h"
 #include "clang/Sema/Initialization.h"
 #include "clang/Sema/Lookup.h"
 #include "clang/Sema/ScopeInfo.h"
 #include "clang/Sema/Sema.h"
+#include "clang/Sema/Template.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/SmallPtrSet.h"
@@ -3537,6 +3540,247 @@ void Sema::BuildSafeCxxTupleFields(ClassTemplateSpecializationDecl *Tuple,
     Tuple->addDecl(Field);
     Fields.push_back(Field);
   }
+}
+
+//===----------------------------------------------------------------------===//
+// Tuple and array slices
+//===----------------------------------------------------------------------===//
+
+namespace {
+/// What a slice 'base.[b:e]' selects from: a tuple, whose elements are
+/// fields, or an array (builtin or '[T; N]'), whose elements are subscripts.
+struct SafeCxxSliceable {
+  bool IsArray;
+  uint64_t Size;
+};
+} // namespace
+
+static std::optional<SafeCxxSliceable> getSafeCxxSliceable(ASTContext &Ctx,
+                                                           QualType T) {
+  T = T.getNonReferenceType();
+  if (const ConstantArrayType *CAT = Ctx.getAsConstantArrayType(T))
+    return SafeCxxSliceable{true, CAT->getZExtSize()};
+  const auto *Spec =
+      dyn_cast_if_present<ClassTemplateSpecializationDecl>(
+          T->getAsCXXRecordDecl());
+  if (!Spec)
+    return std::nullopt;
+  const TemplateArgumentList &Args = Spec->getTemplateArgs();
+  if (isSafeCxxTupleRecord(Spec))
+    return SafeCxxSliceable{false, Args[0].pack_size()};
+  if (isSafeCxxArrayRecord(Spec))
+    return SafeCxxSliceable{true, Args[1].getAsIntegral().getZExtValue()};
+  return std::nullopt;
+}
+
+/// The elements [First, First + Count) that the bounds \p Begin and \p End
+/// select from the non-dependent \p Base. Returns true after diagnosing an
+/// invalid slice.
+static bool getSafeCxxSliceRange(Sema &S, Expr *Base, Expr *Begin, Expr *End,
+                                 uint64_t &First, uint64_t &Count) {
+  std::optional<SafeCxxSliceable> Sliceable =
+      getSafeCxxSliceable(S.Context, Base->getType());
+  if (!Sliceable) {
+    S.Diag(Base->getExprLoc(), diag::err_safecxx_slice_base_type)
+        << Base->getType() << Base->getSourceRange();
+    return true;
+  }
+  int64_t Size = Sliceable->Size;
+  // A bound counts from the front, or if negative from one past the end.
+  auto Evaluate = [&](Expr *E, int64_t Default, int64_t &Out) {
+    if (!E) {
+      Out = Default;
+      return false;
+    }
+    llvm::APSInt Value;
+    if (S.VerifyIntegerConstantExpression(E, &Value).isInvalid())
+      return true;
+    std::optional<int64_t> V = Value.trySExtValue();
+    if (Value.isUnsigned() && Value.isNegative())
+      V = std::nullopt;
+    if (V && *V < 0)
+      *V += Size + 1;
+    if (!V || *V < 0 || *V > Size) {
+      S.Diag(E->getExprLoc(), diag::err_safecxx_slice_bound_range)
+          << toString(Value, 10) << Sliceable->IsArray << Size
+          << E->getSourceRange();
+      return true;
+    }
+    Out = *V;
+    return false;
+  };
+  int64_t B, E;
+  if (Evaluate(Begin, 0, B) || Evaluate(End, Size, E))
+    return true;
+  if (B > E) {
+    // An omitted bound can't be out of order: 0 and the size are the limits.
+    S.Diag(Begin->getExprLoc(), diag::err_safecxx_slice_bounds_order)
+        << B << E << Begin->getSourceRange() << End->getSourceRange();
+    return true;
+  }
+  First = B;
+  Count = E - B;
+  return false;
+}
+
+ExprResult Sema::BuildSafeCxxSlice(Expr *Base, SourceLocation PeriodLoc,
+                                   Expr *Begin, Expr *End,
+                                   SourceLocation RBracketLoc) {
+  if (Base->hasPlaceholderType()) {
+    ExprResult R = CheckPlaceholderExpr(Base);
+    if (R.isInvalid())
+      return ExprError();
+    Base = R.get();
+  }
+  // The slice is the pack; packs inside its base would have to be expanded
+  // along with it.
+  if (Base->containsUnexpandedParameterPack()) {
+    Diag(Base->getExprLoc(), diag::err_safecxx_slice_base_pack)
+        << Base->getSourceRange();
+    return ExprError();
+  }
+  for (Expr **Bound : {&Begin, &End}) {
+    if (!*Bound || (*Bound)->isValueDependent())
+      continue;
+    ExprResult R = VerifyIntegerConstantExpression(*Bound, /*Result=*/nullptr);
+    if (R.isInvalid())
+      return ExprError();
+    *Bound = R.get();
+  }
+
+  if (!Base->isTypeDependent()) {
+    std::optional<SafeCxxSliceable> Sliceable =
+        getSafeCxxSliceable(Context, Base->getType());
+    if (!Sliceable) {
+      Diag(Base->getExprLoc(), diag::err_safecxx_slice_base_type)
+          << Base->getType() << Base->getSourceRange();
+      return ExprError();
+    }
+    // Each element names the base again, so it must be an object, not a
+    // value to be computed once per element.
+    if (Base->isPRValue()) {
+      Diag(Base->getExprLoc(), diag::err_safecxx_slice_base_prvalue)
+          << Sliceable->IsArray << Base->getSourceRange();
+      return ExprError();
+    }
+    uint64_t First, Count;
+    if ((!Begin || !Begin->isValueDependent()) &&
+        (!End || !End->isValueDependent()) &&
+        getSafeCxxSliceRange(*this, Base, Begin, End, First, Count))
+      return ExprError();
+  }
+  return new (Context)
+      SafeCxxSliceExpr(Context, Base, PeriodLoc, Begin, End, RBracketLoc);
+}
+
+ExprResult Sema::BuildSafeCxxSliceElement(Expr *Base, Expr *Begin, Expr *End,
+                                          unsigned Index, SourceLocation Loc) {
+  uint64_t First, Count;
+  if (getSafeCxxSliceRange(*this, Base, Begin, End, First, Count))
+    return ExprError();
+  assert(Index < Count && "slice element out of range");
+  uint64_t Element = First + Index;
+
+  if (getSafeCxxSliceable(Context, Base->getType())->IsArray) {
+    Expr *Subscript = IntegerLiteral::Create(
+        Context,
+        llvm::APInt(Context.getTypeSize(Context.getSizeType()), Element),
+        Context.getSizeType(), Loc);
+    return ActOnArraySubscriptExpr(/*S=*/nullptr, Base, Loc, Subscript, Loc);
+  }
+
+  // A tuple's element is its field named by the index.
+  CXXScopeSpec SS;
+  DeclarationNameInfo NameInfo(&Context.Idents.get(llvm::utostr(Element)),
+                               Loc);
+  return BuildMemberReferenceExpr(Base, Base->getType(), Loc, /*IsArrow=*/false,
+                                  SS, SourceLocation(),
+                                  /*FirstQualifierInScope=*/nullptr, NameInfo,
+                                  /*TemplateArgs=*/nullptr, /*S=*/nullptr);
+}
+
+bool Sema::getSafeCxxSliceSize(
+    const SafeCxxSliceExpr *E,
+    const MultiLevelTemplateArgumentList &TemplateArgs, UnsignedOrNone &Size) {
+  Size = std::nullopt;
+  Expr *Base = E->getBase(), *Begin = E->getBegin(), *End = E->getEnd();
+  // The size depends only on the base's type and the bounds, so substitute
+  // into those; the elements are built when the pattern is transformed.
+  if (TemplateArgs.getNumLevels()) {
+    ExprResult R = SubstExpr(Base, TemplateArgs);
+    if (R.isInvalid())
+      return true;
+    Base = R.get();
+    EnterExpressionEvaluationContext ConstantEvaluated(
+        *this, ExpressionEvaluationContext::ConstantEvaluated);
+    for (Expr **Bound : {&Begin, &End}) {
+      if (!*Bound)
+        continue;
+      R = SubstExpr(*Bound, TemplateArgs);
+      if (R.isInvalid())
+        return true;
+      *Bound = R.get();
+    }
+  }
+  if (Base->isTypeDependent() || (Begin && Begin->isValueDependent()) ||
+      (End && End->isValueDependent()))
+    return false;
+  uint64_t First, Count;
+  if (getSafeCxxSliceRange(*this, Base, Begin, End, First, Count))
+    return true;
+  Size = Count;
+  return false;
+}
+
+bool Sema::hasOnlyKnownSafeCxxSlicePacks(Expr *Pattern) {
+  SmallVector<UnexpandedParameterPack, 2> Unexpanded;
+  collectUnexpandedParameterPacks(Pattern, Unexpanded);
+  return !Unexpanded.empty() &&
+         llvm::all_of(Unexpanded, [](UnexpandedParameterPack P) {
+           auto *Slice = dyn_cast<const SafeCxxSliceExpr *>(P.first);
+           return Slice && !Slice->getBase()->isTypeDependent() &&
+                  !(Slice->getBegin() &&
+                    Slice->getBegin()->isValueDependent()) &&
+                  !(Slice->getEnd() && Slice->getEnd()->isValueDependent());
+         });
+}
+
+namespace {
+/// Expands pack expansions whose packs are slices of known tuples or arrays,
+/// rebuilding the dependent expressions around them. It is not a template
+/// instantiation: there are no template arguments, and nothing else in the
+/// expression is dependent.
+class SafeCxxSliceExpander : public TreeTransform<SafeCxxSliceExpander> {
+public:
+  explicit SafeCxxSliceExpander(Sema &S) : TreeTransform(S) {}
+
+  bool TryExpandParameterPacks(SourceLocation EllipsisLoc,
+                               SourceRange PatternRange,
+                               ArrayRef<UnexpandedParameterPack> Unexpanded,
+                               bool FailOnPackProducingTemplates,
+                               bool &ShouldExpand, bool &RetainExpansion,
+                               UnsignedOrNone &NumExpansions) {
+    return getSema().CheckParameterPacksForExpansion(
+        EllipsisLoc, PatternRange, Unexpanded,
+        MultiLevelTemplateArgumentList(), FailOnPackProducingTemplates,
+        ShouldExpand, RetainExpansion, NumExpansions);
+  }
+};
+} // namespace
+
+bool Sema::ExpandSafeCxxSlicePack(Expr *E, SmallVectorImpl<Expr *> &Out,
+                                  bool &Invalid) {
+  Invalid = false;
+  auto *Expansion = dyn_cast_if_present<PackExpansionExpr>(E);
+  if (!Expansion || !hasOnlyKnownSafeCxxSlicePacks(Expansion->getPattern()))
+    return false;
+  Invalid = SafeCxxSliceExpander(*this).TransformExprs(&E, 1, /*IsCall=*/false,
+                                                       Out);
+  return true;
+}
+
+ExprResult Sema::ExpandSafeCxxSlices(Expr *E) {
+  return SafeCxxSliceExpander(*this).TransformExpr(E);
 }
 
 //===----------------------------------------------------------------------===//
