@@ -69,7 +69,7 @@ func.func @dpas_mx_f4e2m1(%arg0: memref<16x1024xf4E2M1FN>, %arg1: memref<1024x32
   %0 = xegpu.create_nd_tdesc %arg0 : memref<16x1024xf4E2M1FN> -> !xegpu.tensor_desc<16x1024xf4E2M1FN>
   %1 = xegpu.create_nd_tdesc %arg1 : memref<1024x32xf4E2M1FN> -> !xegpu.tensor_desc<1024x32xf4E2M1FN>
   %2 = xegpu.load_nd %0[0, 0] : !xegpu.tensor_desc<16x1024xf4E2M1FN> -> vector<16x1024xf4E2M1FN>
-  // expected-error@+1 {{the consumer layout requires an unsupported load_nd layout: layout implies packed access, which is not supported for sub-byte element type 'f4E2M1FN'; use an 8-bit element type instead}}
+  // expected-error@+1 {{the consumer layout requires an unsupported load_nd layout: lane_data = 8 on dimension 0, which is not the contiguous dimension 1, is not supported for sub-byte element type 'f4E2M1FN'; use an 8-bit element type instead}}
   %3 = xegpu.load_nd %1[0, 0] : !xegpu.tensor_desc<1024x32xf4E2M1FN> -> vector<1024x32xf4E2M1FN>
   %4 = xegpu.create_nd_tdesc %arg3 : memref<16x32xf8E8M0FNU> -> !xegpu.tensor_desc<16x32xf8E8M0FNU>
   %5 = xegpu.load_nd %4[0, 0] : !xegpu.tensor_desc<16x32xf8E8M0FNU> -> vector<16x32xf8E8M0FNU>

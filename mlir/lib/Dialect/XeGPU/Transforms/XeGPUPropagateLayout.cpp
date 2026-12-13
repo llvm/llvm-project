@@ -12,6 +12,7 @@
 #include "mlir/Dialect/Utils/IndexingUtils.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/Dialect/XeGPU/IR/XeGPU.h"
+#include "mlir/Dialect/XeGPU/IR/XeGPUSubByte.h"
 #include "mlir/Dialect/XeGPU/Transforms/Passes.h"
 #include "mlir/Dialect/XeGPU/Transforms/XeGPULayoutImpl.h"
 #include "mlir/Dialect/XeGPU/Utils/XeGPUUtils.h"
@@ -896,14 +897,15 @@ void LayoutPropagation::visitLoadNdOp(xegpu::LoadNdOp load,
     return;
   xegpu::DistributeLayoutAttr consumerLayoutAttr = results[0];
   xegpu::DistributeLayoutAttr anchorLayout = load.getLayoutAttr();
-  // A sub-byte load only supports a contiguous access that covers whole
-  // bytes. Fail if the layout the load would get (copied from or derived from
-  // its consumer) breaks that, e.g. one 4-bit element per row per lane, or a
-  // packed (VNNI) load. The rule is the verifier's.
+  // A sub-byte load only supports a contiguous access that covers a whole
+  // number of bytes. Fail if the layout the load would get (copied from or
+  // derived from its consumer) breaks that, e.g. lane_data = [8, 1] for f4.
+  // The rule is the verifier's.
   auto failOnUnsupportedSubByteLayout =
       [&](xegpu::DistributeLayoutAttr layout) {
-        std::optional<std::string> err = xegpu::getSubByteNdLayoutError(
-            load.getType().getElementType(), layout, load.getType().getRank());
+        VectorType resTy = load.getType();
+        std::optional<std::string> err = xegpu::getSubByteLayoutError(
+            resTy.getElementType(), layout, resTy.getRank() - 1);
         if (!err)
           return false;
         markFailure(load, "the consumer layout requires an unsupported "

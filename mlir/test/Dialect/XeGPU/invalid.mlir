@@ -858,7 +858,7 @@ func.func @load_nd_sub_byte_packed(%src: memref<64x64xf4E2M1FN>) {
 #l = #xegpu.layout<lane_layout = [1, 16], lane_data = [8, 1]>
 func.func @load_nd_sub_byte_packed_layout(%src: memref<64x64xf4E2M1FN>) {
   %0 = xegpu.create_nd_tdesc %src : memref<64x64xf4E2M1FN> -> !xegpu.tensor_desc<64x16xf4E2M1FN, #l>
-  // expected-error@+1 {{layout implies packed access, which is not supported for sub-byte element type 'f4E2M1FN'}}
+  // expected-error@+1 {{lane_data = 8 on dimension 0, which is not the contiguous dimension 1, is not supported for sub-byte element type 'f4E2M1FN'; use an 8-bit element type instead}}
   %1 = xegpu.load_nd %0[0, 0] <{layout = #l}> : !xegpu.tensor_desc<64x16xf4E2M1FN, #l> -> vector<64x16xf4E2M1FN>
   return
 }
@@ -875,8 +875,16 @@ func.func @load_nd_sub_byte_half_byte_lane_data(%src: memref<64x64xi4>) {
 
 // -----
 func.func @store_matrix_sub_byte_packed_layout(%arg0: !xegpu.mem_desc<32x64xi4>, %v: vector<32x16xi4>) {
-  // expected-error@+1 {{lane_data = 1 on the contiguous dimension 1 does not cover a whole number of bytes for sub-byte element type 'i4'}}
+  // expected-error@+1 {{lane_data = 2 on dimension 0, which is not the contiguous dimension 1, is not supported for sub-byte element type 'i4'; use an 8-bit element type instead}}
   xegpu.store_matrix %v, %arg0[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [2, 1]>}> : vector<32x16xi4>, !xegpu.mem_desc<32x64xi4>
+  return
+}
+
+// -----
+func.func @load_matrix_sub_byte_non_contiguous_lane_data(%arg0: !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [1, 32]>>) {
+  // expected-error@+1 {{lane_data = 2 on dimension 1, which is not the contiguous dimension 0, is not supported for sub-byte element type 'i4'; use an 8-bit element type instead}}
+  %data = xegpu.load_matrix %arg0[0, 0] <{layout = #xegpu.layout<lane_layout = [1, 16], lane_data = [1, 2]>}>
+      : !xegpu.mem_desc<32x64xi4, #xegpu.mem_layout<stride = [1, 32]>> -> vector<8x32xi4>
   return
 }
 
@@ -889,7 +897,7 @@ func.func @load_gather_sub_byte_no_contiguity(%src: ui64, %offsets: vector<16x8x
 
 // -----
 func.func @load_gather_sub_byte_odd_contiguity(%src: ui64, %offsets: vector<16x9xindex>, %mask: vector<16x9xi1>) {
-  // expected-error@+1 {{contiguity = 3 must cover a multiple of 8 bits for sub-byte element type 'i4'}}
+  // expected-error@+1 {{contiguity = 3 does not cover a whole number of bytes for sub-byte element type 'i4'}}
   %1 = xegpu.load %src[%offsets], %mask <{contiguity = 3 : i64}> : ui64, vector<16x9xindex>, vector<16x9xi1> -> vector<16x9xi4>
   return
 }

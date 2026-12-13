@@ -2086,7 +2086,7 @@ xegpu::setupLoadNdAnchorLayout(xegpu::LayoutKind layoutKind,
          "Expected consumer lane data to have at most one non-unit dim");
 
   // The caller rejects a sub-byte load whose resulting layout is not
-  // supported (xegpu::getSubByteNdLayoutError).
+  // supported (xegpu::getSubByteLayoutError).
   bool isSubByte = elemTy.isIntOrFloat() && elemTy.getIntOrFloatBitWidth() < 8;
 
   if (layoutKind == xegpu::LayoutKind::InstData) {
