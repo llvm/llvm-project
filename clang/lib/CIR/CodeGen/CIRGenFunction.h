@@ -2885,12 +2885,10 @@ public:
     {
       mlir::OpBuilder::InsertionGuard guard(builder);
       builder.restoreInsertionPoint(outermostConditional->getInsertPoint());
-      cir::StoreOp store = builder.createStore(
-          value.getLoc(), value, addr, /*isVolatile=*/false,
-          /*isNontemporal=*/false,
-          mlir::IntegerAttr::get(
-              mlir::IntegerType::get(value.getContext(), 64),
-              (uint64_t)addr.getAlignment().getAsAlign().value()));
+      cir::StoreOp store =
+          builder.createStore(value.getLoc(), value, addr, /*isVolatile=*/false,
+                              /*isNontemporal=*/false,
+                              builder.getAlignmentAttr(addr.getAlignment()));
       outermostConditional->advanceInsertPoint(store);
     }
   }
