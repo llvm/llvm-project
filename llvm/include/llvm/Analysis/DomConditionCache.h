@@ -28,8 +28,14 @@ class CondBrInst;
 
 class DomConditionCache {
 private:
+
+  struct AffectedBranches {
+    SmallVector<CondBrInst *, 1> Branches;
+    unsigned Next = 0; // ring position, used once Branches is full
+  };
+
   /// A map of values about which a branch might be providing information.
-  using AffectedValuesMap = DenseMap<Value *, SmallVector<CondBrInst *, 1>>;
+  using AffectedValuesMap = DenseMap<Value *, AffectedBranches>;
   AffectedValuesMap AffectedValues;
 
 public:
@@ -39,13 +45,13 @@ public:
   /// Remove a value from the cache, e.g. because it will be erased.
   void removeValue(Value *V) { AffectedValues.erase(V); }
 
-  /// Access the list of branches which affect this value.
+  /// Access the list of at most MaxDomConditions most recent branches which affect this value.
   ArrayRef<CondBrInst *> conditionsFor(const Value *V) const {
     auto AVI = AffectedValues.find_as(const_cast<Value *>(V));
     if (AVI == AffectedValues.end())
       return ArrayRef<CondBrInst *>();
 
-    return AVI->second;
+    return AVI->second.Branches;
   }
 };
 
