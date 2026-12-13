@@ -2,6 +2,8 @@
 ; RUN: opt < %s -passes=sroa -data-layout="e-ni:1" -S | FileCheck %s --check-prefixes=CHECK,LE
 ; RUN: opt < %s -passes=sroa -data-layout="E-ni:1" -S | FileCheck %s --check-prefixes=CHECK,BE
 
+declare void @use(<2 x i32>)
+
 define i8 @byte_to_int(b8 %x) {
 ; CHECK-LABEL: define i8 @byte_to_int(
 ; CHECK-SAME: b8 [[X:%.*]]) {
@@ -416,4 +418,65 @@ define b32 @memset_into_byte(b32 %x) {
   call void @llvm.memset.p0.i64(ptr %p, i8 7, i64 1, i1 false)
   %v = load b32, ptr %a, align 4
   ret b32 %v
+}
+
+define <2 x i16> @byte_vector_and_int_vector(<4 x b8> %x) {
+; CHECK-LABEL: define <2 x i16> @byte_vector_and_int_vector(
+; CHECK-SAME: <4 x b8> [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x b8> [[X]] to <2 x i16>
+; CHECK-NEXT:    ret <2 x i16> [[TMP1]]
+;
+  %a = alloca <4 x b8>, align 4
+  store <4 x b8> %x, ptr %a, align 4
+  %v = load <2 x i16>, ptr %a, align 4
+  ret <2 x i16> %v
+}
+
+define b16 @extract_byte_from_byte_vector_across_elements(<4 x b8> %x) {
+; CHECK-LABEL: define b16 @extract_byte_from_byte_vector_across_elements(
+; CHECK-SAME: <4 x b8> [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast <4 x b8> [[X]] to <4 x i8>
+; CHECK-NEXT:    [[A_SROA_0_1_VEC_EXTRACT:%.*]] = shufflevector <4 x i8> [[TMP1]], <4 x i8> poison, <2 x i32> <i32 1, i32 2>
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast <2 x i8> [[A_SROA_0_1_VEC_EXTRACT]] to b16
+; CHECK-NEXT:    ret b16 [[TMP2]]
+;
+  %a = alloca b32, align 4
+  store <4 x b8> %x, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 1
+  %v = load b16, ptr %p, align 1
+  ret b16 %v
+}
+
+define b32 @insert_byte_into_int_vector(<4 x i32> %x, b32 %y) {
+; CHECK-LABEL: define b32 @insert_byte_into_int_vector(
+; CHECK-SAME: <4 x i32> [[X:%.*]], b32 [[Y:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b32 [[Y]] to i32
+; CHECK-NEXT:    [[A_4_VEC_INSERT:%.*]] = insertelement <4 x i32> [[X]], i32 [[TMP1]], i64 1
+; CHECK-NEXT:    [[A_4_VEC_EXTRACT:%.*]] = extractelement <4 x i32> [[A_4_VEC_INSERT]], i64 1
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast i32 [[A_4_VEC_EXTRACT]] to b32
+; CHECK-NEXT:    ret b32 [[TMP2]]
+;
+  %a = alloca <4 x i32>, align 16
+  store <4 x i32> %x, ptr %a, align 16
+  %p = getelementptr i8, ptr %a, i64 4
+  store b32 %y, ptr %p, align 4
+  %v = load b32, ptr %p, align 4
+  ret b32 %v
+}
+
+; Integer vectors don't keep provenance.
+define b64 @ptr_store_int_vector_and_byte_loads(ptr %x) {
+; CHECK-LABEL: define b64 @ptr_store_int_vector_and_byte_loads(
+; CHECK-SAME: ptr [[X:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast ptr [[X]] to b64
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b64 [[TMP1]] to <2 x i32>
+; CHECK-NEXT:    call void @use(<2 x i32> [[TMP2]])
+; CHECK-NEXT:    ret b64 [[TMP1]]
+;
+  %a = alloca i64, align 8
+  store ptr %x, ptr %a, align 8
+  %v = load <2 x i32>, ptr %a, align 8
+  call void @use(<2 x i32> %v)
+  %w = load b64, ptr %a, align 8
+  ret b64 %w
 }
