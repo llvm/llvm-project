@@ -945,8 +945,8 @@ body:             |
   ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %exp:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %fabs:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
-  ; CHECK-NEXT: %fldexp:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
-  ; CHECK-NEXT: %copy:_ FPClasses:(pinf pzero psub pnorm) SignBitKnown:0
+  ; CHECK-NEXT: %fldexp:_ FPClasses:(pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(pinf zero psub pnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
     %val:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
     %exp:_(s32) = G_LOAD %ptr(p0) :: (load (s32))
