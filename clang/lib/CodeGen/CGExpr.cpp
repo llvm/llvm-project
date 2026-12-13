@@ -6398,7 +6398,31 @@ void CodeGenFunction::EmitSafeCxxMatch(
   // variable, since a match may be evaluated conditionally. A temporary
   // operand is a full-expression temporary.
   const VarDecl *Var = M->getOperandVar();
-  LValue Operand = EmitLValue(Var->getInit());
+  LValue Operand;
+  const auto *MTE =
+      dyn_cast<MaterializeTemporaryExpr>(Var->getInit()->IgnoreParens());
+  collectSafeCxxEndedVarsOnce();
+  if (MTE && !MTE->getExtendingDecl() && SafeCxxEndedVars->count(Var) &&
+      MTE->getType().isDestructedType() == QualType::DK_cxx_destructor &&
+      !isInConditionalBranch()) {
+    // An arm relocates or drops a binding out of the temporary operand: it
+    // is destroyed at the end of the full-expression only while its drop
+    // flag says it still owns its value.
+    QualType Ty = MTE->getType();
+    RawAddress Tmp = CreateMemTemp(Ty, "match.tmp");
+    // The bind would push a second, unflagged destructor cleanup.
+    const Expr *Init = MTE->getSubExpr();
+    if (const auto *Bind = dyn_cast<CXXBindTemporaryExpr>(Init))
+      Init = Bind->getSubExpr();
+    EmitAnyExprToMem(Init, Tmp, Ty.getQualifiers(),
+                     /*IsInitializer=*/true);
+    pushDestroy(NormalAndEHCleanup, Tmp, Ty, destroyCXXObject,
+                /*useEHCleanupForArray=*/true);
+    pushSafeCxxDropFlag(Var);
+    Operand = MakeAddrLValue(Tmp, Ty);
+  } else {
+    Operand = EmitLValue(Var->getInit());
+  }
   RawAddress Slot = CreateMemTemp(Var->getType(), "match.operand");
   Builder.CreateStore(Operand.getPointer(*this), Slot);
   setAddrOfLocalVar(Var, Slot);

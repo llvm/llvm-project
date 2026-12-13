@@ -2331,9 +2331,13 @@ static const VarDecl *getSafeCxxEndedVar(const Expr *Operand) {
     const auto *VD = dyn_cast<VarDecl>(DRE->getDecl());
     if (!VD)
       return nullptr;
-    // A match refers to its operand through its own variable.
+    // A match refers to its operand through its own variable. A temporary
+    // operand belongs to the match (CodeGenFunction::EmitSafeCxxMatch), so
+    // its variable stands for it.
     if (isa<DecompositionDecl>(VD) && VD->getType()->isReferenceType() &&
         VD->getInit()) {
+      if (isa<MaterializeTemporaryExpr>(VD->getInit()->IgnoreParens()))
+        return VD;
       E = VD->getInit()->IgnoreParenImpCasts();
       continue;
     }
