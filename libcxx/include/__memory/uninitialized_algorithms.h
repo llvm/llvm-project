@@ -354,31 +354,18 @@ __uninitialized_relocate(_ContiguousIterator __first, _ContiguousIterator __last
   using _ValueType = typename iterator_traits<_ContiguousIterator>::value_type;
 
   if (__libcpp_is_constant_evaluated() || !__is_trivially_relocatable_v<_ValueType>) {
-#ifndef _LIBCPP_CXX03_LANG
-    if constexpr (!_LIBCPP_HAS_EXCEPTIONS || is_nothrow_move_constructible<_ValueType>::value) {
-      auto __iter = __first;
-      while (__iter != __last) {
-        std::__construct_at(std::__to_address(__result), std::move(*__iter));
-        std::__destroy_at(std::__to_address(__iter));
-        ++__iter;
-        ++__result;
-      }
-    } else
-#endif
-    {
-      auto __destruct_first = __result;
-      auto __guard = std::__make_exception_guard(_DestroyRangeReverse<_ContiguousIterator>(__destruct_first, __result));
-      auto __iter  = __first;
+    auto __destruct_first = __result;
+    auto __guard = std::__make_exception_guard(_DestroyRangeReverse<_ContiguousIterator>(__destruct_first, __result));
+    auto __iter  = __first;
 
-      while (__iter != __last) {
-        std::__construct_at(std::__to_address(__result), std::move(*__iter));
-        std::__destroy_at(std::__to_address(__iter));
-        ++__iter;
-        ++__result;
-      }
-      __guard.__complete();
-      std::__destroy(__first, __last);
+    while (__iter != __last) {
+      std::__construct_at(std::__to_address(__result), std::move(*__iter));
+      std::__destroy_at(std::__to_address(__iter));
+      ++__iter;
+      ++__result;
     }
+    __guard.__complete();
+    std::__destroy(__first, __last);
   } else {
     // Casting to void* to suppress clang complaining that this is technically UB.
     __builtin_memmove(static_cast<void*>(std::__to_address(__result)),
