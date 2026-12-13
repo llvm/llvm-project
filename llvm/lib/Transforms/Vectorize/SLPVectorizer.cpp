@@ -23438,6 +23438,11 @@ BoUpSLP::isGatherShuffledEntry(
     }
     if (!SubRes)
       SubEntries.clear();
+    assert(none_of(SubEntries,
+                   [&](const TreeEntry *E) {
+                     return Shared.DeletedNodes.contains(E);
+                   }) &&
+           "Unexpected deleted node in the shuffled entries.");
     if (CollectCandidates) {
       GatherChoice Default(SubEntries.begin(), SubEntries.end());
       assert(none_of(PartCandidates,
