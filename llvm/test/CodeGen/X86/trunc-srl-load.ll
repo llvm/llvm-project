@@ -234,3 +234,34 @@ define i64 @extractSub4096_64(ptr %word, i32 %idx) nounwind {
   %res = trunc i4096 %sub to i64
   ret i64 %res
 }
+
+; The shift amount is only known to be 0 or 32 because of the nuw flags. If it
+; is poison, the narrow load must still stay in bounds (#251652).
+define i32 @extractSub64_32_nuw_amt(ptr %word, i32 %idx) nounwind {
+; X86-LABEL: extractSub64_32_nuw_amt:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    shll $5, %ecx
+; X86-NEXT:    movl $32, %edx
+; X86-NEXT:    subl %ecx, %edx
+; X86-NEXT:    shrl $3, %edx
+; X86-NEXT:    movl (%eax,%edx), %eax
+; X86-NEXT:    retl
+;
+; X64-LABEL: extractSub64_32_nuw_amt:
+; X64:       # %bb.0:
+; X64-NEXT:    shll $5, %esi
+; X64-NEXT:    movl $32, %eax
+; X64-NEXT:    subl %esi, %eax
+; X64-NEXT:    shrl $3, %eax
+; X64-NEXT:    movl (%rdi,%rax), %eax
+; X64-NEXT:    retq
+  %idx_shl = shl nuw nsw i32 %idx, 5
+  %idx_sub = sub nuw nsw i32 32, %idx_shl
+  %sh = zext nneg i32 %idx_sub to i64
+  %ld = load i64, ptr %word, align 8
+  %sub = lshr i64 %ld, %sh
+  %res = trunc i64 %sub to i32
+  ret i32 %res
+}
