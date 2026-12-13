@@ -245,6 +245,17 @@ bool ModuleListProperties::SetEnableTypeSystemClike(bool new_value) {
       ePropertyEnableTypeSystemClike, new_value);
 }
 
+bool ModuleListProperties::GetTypeSystemClangThreadSafety() const {
+  const uint32_t idx = ePropertyTypeSystemClangThreadSafety;
+  return m_experimental_properties_sp->GetPropertyAtIndexAs<bool>(idx).value_or(
+      g_modulelist_experimental_properties[idx].default_uint_value != 0);
+}
+
+bool ModuleListProperties::SetTypeSystemClangThreadSafety(bool new_value) {
+  return m_experimental_properties_sp->SetPropertyAtIndex(
+      ePropertyTypeSystemClangThreadSafety, new_value);
+}
+
 SymbolDownload ModuleListProperties::GetSymbolAutoDownload() const {
   // Backward compatibility alias.
   if (GetPropertyAtIndexAs<bool>(ePropertyEnableBackgroundLookup, false))
@@ -623,7 +634,7 @@ void ModuleList::FindFunctions(llvm::StringRef name,
                                SymbolContextList &sc_list) const {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const auto &lookup_info : lookup_infos) {
@@ -640,8 +651,8 @@ void ModuleList::FindFunctions(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctions(ConstString(name), CompilerDeclContext(),
-                               name_type_mask, options, sc_list);
+      module_sp->FindFunctions(name, CompilerDeclContext(), name_type_mask,
+                               options, sc_list);
     }
   }
 }
@@ -651,7 +662,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
                                      SymbolContextList &sc_list) {
   if (name_type_mask & eFunctionNameTypeAuto) {
     std::vector<Module::LookupInfo> lookup_infos =
-        Module::LookupInfo::MakeLookupInfos(ConstString(name), name_type_mask,
+        Module::LookupInfo::MakeLookupInfos(name, name_type_mask,
                                             eLanguageTypeUnknown);
 
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
@@ -670,8 +681,7 @@ void ModuleList::FindFunctionSymbols(llvm::StringRef name,
   } else {
     std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
     for (const ModuleSP &module_sp : m_modules) {
-      module_sp->FindFunctionSymbols(ConstString(name), name_type_mask,
-                                     sc_list);
+      module_sp->FindFunctionSymbols(name, name_type_mask, sc_list);
     }
   }
 }
@@ -695,8 +705,8 @@ void ModuleList::FindGlobalVariables(llvm::StringRef name, size_t max_matches,
                                      VariableList &variable_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules) {
-    module_sp->FindGlobalVariables(ConstString(name), CompilerDeclContext(),
-                                   max_matches, variable_list);
+    module_sp->FindGlobalVariables(name, CompilerDeclContext(), max_matches,
+                                   variable_list);
   }
 }
 
@@ -713,8 +723,7 @@ void ModuleList::FindSymbolsWithNameAndType(llvm::StringRef name,
                                             SymbolContextList &sc_list) const {
   std::lock_guard<std::recursive_mutex> guard(m_modules_mutex);
   for (const ModuleSP &module_sp : m_modules)
-    module_sp->FindSymbolsWithNameAndType(ConstString(name), symbol_type,
-                                          sc_list);
+    module_sp->FindSymbolsWithNameAndType(name, symbol_type, sc_list);
 }
 
 void ModuleList::FindSymbolsMatchingRegExAndType(
