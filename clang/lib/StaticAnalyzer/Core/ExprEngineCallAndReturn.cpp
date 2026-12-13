@@ -815,7 +815,7 @@ ProgramStateRef ExprEngine::bindReturnValue(const CallEvent &Call,
 
       State = setDynamicExtent(State, MR, Size.castAs<DefinedOrUnknownSVal>());
     } else {
-      R = svalBuilder.conjureSymbolVal(Elem, SF, ResultTy, Count);
+      R = svalBuilder.conjureSymbolVal(ResultTy);
     }
   }
   return State->BindExpr(E, SF, R);

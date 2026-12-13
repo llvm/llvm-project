@@ -63,8 +63,7 @@ void ExprEngine::VisitBinaryOperator(const BinaryOperator* B,
         auto ConjureIfNeeded = [this, SF](SVal &V, SVal Other, QualType VTy) {
           if (isa<Loc>(Other) && VTy->isIntegralOrEnumerationType() &&
               V.isUnknown()) {
-            V = svalBuilder.conjureSymbolVal(getCFGElementRef(), SF, VTy,
-                                             getNumVisitedCurrent());
+            V = svalBuilder.conjureSymbolVal(VTy);
           }
         };
         ConjureIfNeeded(RightV, LeftV, RHS->getType());

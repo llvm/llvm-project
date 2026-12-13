@@ -438,8 +438,7 @@ std::pair<SVal, ProgramStateRef> SmartPtrModeling::retrieveOrConjureInnerPtrVal(
   const auto *Ptr = State->get<TrackedRegionMap>(ThisRegion);
   if (Ptr)
     return {*Ptr, State};
-  auto Val = C.getSValBuilder().conjureSymbolVal(Elem, C.getStackFrame(), Type,
-                                                 C.blockCount());
+  auto Val = C.getSValBuilder().conjureSymbolVal(Type);
   State = State->set<TrackedRegionMap>(ThisRegion, Val);
   return {Val, State};
 }

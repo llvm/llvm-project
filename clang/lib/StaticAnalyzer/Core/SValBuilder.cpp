@@ -187,13 +187,6 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(QualType T,
   return nonloc::SymbolVal(Sym);
 }
 
-DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(ConstCFGElementRef elem,
-                                                   const StackFrame *SF,
-                                                   QualType type,
-                                                   unsigned visitCount) {
-  return conjureSymbolVal(type, /*symbolTag=*/nullptr);
-}
-
 DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
                                                    unsigned visitCount,
                                                    const void *symbolTag) {

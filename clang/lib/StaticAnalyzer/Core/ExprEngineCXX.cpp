@@ -1088,8 +1088,7 @@ void ExprEngine::VisitCXXCatchStmt(const CXXCatchStmt *CS, ExplodedNode *Pred,
   }
 
   const StackFrame *SF = Pred->getStackFrame();
-  SVal V = svalBuilder.conjureSymbolVal(getCFGElementRef(), SF, VD->getType(),
-                                        getNumVisitedCurrent());
+  SVal V = svalBuilder.conjureSymbolVal(VD->getType());
   ProgramStateRef state = Pred->getState();
   state = state->bindLoc(state->getLValue(VD, SF), V, SF);
 

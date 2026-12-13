@@ -439,8 +439,7 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
   // values inside Reg would be correct.
   SVal InitVal = State->getSVal(Init, SF);
   if (InitVal.isUnknown()) {
-    InitVal = getSValBuilder().conjureSymbolVal(
-        getCFGElementRef(), SF, Init->getType(), getNumVisitedCurrent());
+    InitVal = getSValBuilder().conjureSymbolVal(Init->getType());
     State = State->bindLoc(BaseReg.castAs<Loc>(), InitVal, SF, false);
 
     // Then we'd need to take the value that certainly exists and bind it
@@ -448,9 +447,8 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
     if (InitValWithAdjustments.isUnknown()) {
       // Try to recover some path sensitivity in case we couldn't
       // compute the value.
-      InitValWithAdjustments = getSValBuilder().conjureSymbolVal(
-          getCFGElementRef(), SF, InitWithAdjustments->getType(),
-          getNumVisitedCurrent());
+      InitValWithAdjustments =
+          getSValBuilder().conjureSymbolVal(InitWithAdjustments->getType());
     }
     State =
         State->bindLoc(Reg.castAs<Loc>(), InitValWithAdjustments, SF, false);
@@ -1378,8 +1376,7 @@ void ExprEngine::ProcessInitializer(const CFGInitializer CFGInit,
         // If we fail to get the value for some reason, use a symbolic value.
         if (InitVal.isUnknownOrUndef()) {
           SValBuilder &SVB = getSValBuilder();
-          InitVal = SVB.conjureSymbolVal(
-              getCFGElementRef(), SF, Field->getType(), getNumVisitedCurrent());
+          InitVal = SVB.conjureSymbolVal(Field->getType());
         }
       } else {
         InitVal = State->getSVal(BMI->getInit(), SF);
