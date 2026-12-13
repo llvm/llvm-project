@@ -62,6 +62,9 @@ private:
   MachineInstr *CurrCycleInstr;
   std::list<MachineInstr*> EmittedInstrs;
 
+  // Register units that TRANS instructions write. Empty if there are none.
+  BitVector TransResultDefUnits;
+
   // WMMA co-execution hazards are only resolved by VALU-pipe activity (VALU
   // ops or V_NOPs), never by S_NOPs, so track those instructions separately
   // from EmittedInstrs.
@@ -250,6 +253,8 @@ private:
   bool fixTDM(MachineInstr *MI);
   bool fixTransF16ToPartialVGPRWriteHazard(MachineInstr *MI);
   bool fixTDMContextSaveHazard(MachineInstr *MI);
+  bool fixTransResultHazard(MachineInstr *MI);
+  MCRegister getTransResultDef(const MachineInstr &MI) const;
 
   /// Wait states before \p Consumer may read \p Reg, holding \p Producer's
   /// result, as srcC if \p IsSrcC or as srcA/srcB otherwise.

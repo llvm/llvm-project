@@ -74,6 +74,16 @@ GCNHazardRecognizer::GCNHazardRecognizer(
       ClauseUses(TRI.getNumRegUnits()), ClauseDefs(TRI.getNumRegUnits()) {
   MaxLookAhead = MF.getRegInfo().isPhysRegUsed(AMDGPU::AGPR0) ? 19 : 5;
   RunLdsBranchVmemWARHazardFixup = shouldRunLdsBranchVmemWARHazardFixup(MF, ST);
+  if (isHazardRecognizerMode() && ST.hasTransResultHazard()) {
+    TransResultDefUnits.resize(TRI.getNumRegUnits());
+    for (const MachineBasicBlock &MBB : MF)
+      for (const MachineInstr &I : MBB.instrs())
+        if (MCRegister Def = getTransResultDef(I))
+          for (MCRegUnit Unit : TRI.regunits(Def))
+            TransResultDefUnits.set(static_cast<unsigned>(Unit));
+    if (TransResultDefUnits.none())
+      TransResultDefUnits.clear();
+  }
   LLVM_DEBUG({
     if (isPreRA())
       dbgs() << "  PreRA hazard recognizer: " << MF.getName() << "\n";
@@ -855,14 +865,15 @@ void GCNHazardRecognizer::RecedeCycle() {
 
 enum HazardFnResult { HazardFound, HazardExpired, NoHazardFound };
 
-// Search for a hazard in a block and its predecessors.
+// Search for a hazard in a block and its predecessors. Returns the instruction
+// for which \p IsHazard returned HazardFound, or null.
 template <typename StateT>
-static bool
-hasHazard(StateT InitialState,
-          function_ref<HazardFnResult(StateT &, const MachineInstr &)> IsHazard,
-          function_ref<void(StateT &, const MachineInstr &)> UpdateState,
-          const MachineBasicBlock *InitialMBB,
-          MachineBasicBlock::const_reverse_instr_iterator InitialI) {
+static const MachineInstr *findHazard(
+    StateT InitialState,
+    function_ref<HazardFnResult(StateT &, const MachineInstr &)> IsHazard,
+    function_ref<void(StateT &, const MachineInstr &)> UpdateState,
+    const MachineBasicBlock *InitialMBB,
+    MachineBasicBlock::const_reverse_instr_iterator InitialI) {
   struct StateMapKey {
     SmallVectorImpl<StateT> *States;
     size_t Idx;
@@ -903,7 +914,7 @@ hasHazard(StateT InitialState,
 
       auto Result = IsHazard(State, *I);
       if (Result == HazardFound)
-        return true;
+        return &*I;
       if (Result == HazardExpired) {
         Expired = true;
         break;
@@ -937,7 +948,18 @@ hasHazard(StateT InitialState,
     I = MBB->instr_rbegin();
   }
 
-  return false;
+  return nullptr;
+}
+
+template <typename StateT>
+static bool
+hasHazard(StateT InitialState,
+          function_ref<HazardFnResult(StateT &, const MachineInstr &)> IsHazard,
+          function_ref<void(StateT &, const MachineInstr &)> UpdateState,
+          const MachineBasicBlock *InitialMBB,
+          MachineBasicBlock::const_reverse_instr_iterator InitialI) {
+  return findHazard(InitialState, IsHazard, UpdateState, InitialMBB,
+                    InitialI) != nullptr;
 }
 
 // Number of trailing terminators of \p Pred not executed on the edge to \p MBB:
@@ -1932,6 +1954,10 @@ void GCNHazardRecognizer::emitVNops(MachineBasicBlock &MBB,
 }
 
 void GCNHazardRecognizer::fixHazards(MachineInstr *MI) {
+  // First, so that instructions the other fixes insert before MI come after
+  // the wait, and fixes that end at a va_vdst(0) wait can reuse it.
+  if (ST.hasTransResultHazard())
+    fixTransResultHazard(MI);
   fixVMEMtoScalarWriteHazards(MI);
   fixVcmpxPermlaneHazards(MI);
   fixSMEMtoVectorWriteHazards(MI);
@@ -4700,5 +4726,223 @@ bool GCNHazardRecognizer::fixTDMContextSaveHazard(MachineInstr *MI) {
     return false;
 
   BuildMI(*MBB, NextI, MI->getDebugLoc(), TII.get(AMDGPU::V_NOP_e32));
+  return true;
+}
+
+// trans-result-hazard: an instruction that accesses the VGPR result of a TRANS
+// instruction can get the old value of the register. The hazard does not
+// expire with distance. Only s_wait_alu depctr_va_vdst(0) on every path from
+// the producer to the access resolves it:
+//
+//   v_exp_f32 v27, v103            ; producer
+//   ...
+//   s_wait_alu depctr_va_vdst(0)
+//   v_mov_b32 v92, v27             ; access
+//
+// An access reads the register. A write needs no wait, but it does not end the
+// hazard either: lanes outside EXEC keep the TRANS result. Without expert
+// scheduling mode, memory instructions and exports wait for VALU results
+// before they issue, so they need no wait. Calls, inline asm and returns
+// access every register. A callee waits before it returns, so a caller and a
+// callee start with no outstanding result. A TRANS inside inline asm is not a
+// producer: the asm must resolve it.
+//
+// For each access, search backwards on all paths for a producer of one of its
+// registers. A path ends at a va_vdst(0) wait or at an earlier read of the
+// register: that read has its own wait if it needs one. If a producer is
+// found, the wait goes right before the access. If every producer that reaches
+// the access is outside a loop around it, the wait goes at the end of the loop
+// preheader instead, so it does not run in every iteration.
+//
+// Bundles are handled at their instructions, not at the BUNDLE header, so that
+// the type of each access can decide whether it needs the wait. The wait goes
+// before the bundle, so it does not split a memory clause or an s_getpc
+// sequence, unless the producer is in the same bundle.
+
+// The VGPR result of a TRANS instruction, or none.
+MCRegister
+GCNHazardRecognizer::getTransResultDef(const MachineInstr &MI) const {
+  if (!SIInstrInfo::isTRANS(MI))
+    return MCRegister();
+  const MachineOperand *Dst = TII.getNamedOperand(MI, AMDGPU::OpName::vdst);
+  if (!Dst || !Dst->isReg() || !TRI.isVGPR(MF.getRegInfo(), Dst->getReg()))
+    return MCRegister();
+  return Dst->getReg().asMCReg();
+}
+
+bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
+  // A function without TRANS results needs no wait.
+  if (TransResultDefUnits.empty())
+    return false;
+
+  // Nothing reads a register after the end of the program.
+  unsigned Opc = MI->getOpcode();
+  if (MI->isBundle() || MI->isMetaInstruction() || Opc == AMDGPU::S_ENDPGM ||
+      Opc == AMDGPU::S_ENDPGM_SAVED)
+    return false;
+
+  // Without expert scheduling mode, the hardware makes memory instructions
+  // and exports wait for VALU results.
+  if ((SIInstrInfo::isVMEM(*MI) || SIInstrInfo::isDS(*MI) ||
+       SIInstrInfo::isEXP(*MI)) &&
+      !AMDGPU::isExpertSchedulingMode(ST, MF.getFunction()))
+    return false;
+
+  // Calls, inline asm and returns access every register.
+  bool AccessesAll = MI->isCall() || MI->isInlineAsm() || MI->isReturn();
+
+  // The VGPR units that MI reads and some TRANS writes, sorted. The position
+  // of a unit is its bit index in the search state. Over 64 units, treat MI as
+  // accessing every register.
+  SmallVector<MCRegUnit, 16> Units;
+  if (!AccessesAll) {
+    const MachineRegisterInfo &MRI = MF.getRegInfo();
+    for (const MachineOperand &Op : MI->all_uses()) {
+      if (Op.isUndef() || !TRI.isVGPR(MRI, Op.getReg()))
+        continue;
+      for (MCRegUnit Unit : TRI.regunits(Op.getReg().asMCReg()))
+        if (TransResultDefUnits.test(static_cast<unsigned>(Unit)))
+          Units.push_back(Unit);
+    }
+    if (Units.empty())
+      return false;
+    // Sort for the binary search in GetUnitMask, and remove duplicates.
+    llvm::sort(Units);
+    Units.erase(llvm::unique(Units), Units.end());
+    if (Units.size() > 64) {
+      AccessesAll = true;
+      Units.clear();
+    }
+  }
+
+  // The Unread bits for the units of Reg.
+  auto GetUnitMask = [&](MCRegister Reg) {
+    uint64_t Mask = 0;
+    for (MCRegUnit Unit : TRI.regunits(Reg)) {
+      // Most units of the visited instructions are not TRANS results: skip
+      // the search for them.
+      if (!TransResultDefUnits.test(static_cast<unsigned>(Unit)))
+        continue;
+      auto It = llvm::lower_bound(Units, Unit);
+      if (It != Units.end() && *It == Unit)
+        Mask |= uint64_t(1) << std::distance(Units.begin(), It);
+    }
+    return Mask;
+  };
+
+  struct StateType {
+    // Bit I is set while no instruction between the visited one and MI reads
+    // the unit at position I in Units. Unused if AccessesAll.
+    uint64_t Unread;
+
+    explicit StateType(unsigned NumUnits)
+        : Unread(maskTrailingOnes<uint64_t>(NumUnits)) {}
+
+    static unsigned getHashValue(const StateType &S) {
+      return hash_value(S.Unread);
+    }
+    static bool isEqual(const StateType &LHS, const StateType &RHS) {
+      return LHS.Unread == RHS.Unread;
+    }
+  };
+
+  auto IsHazardFn = [&](StateType &S, const MachineInstr &I) {
+    // A path ends at a va_vdst(0) wait.
+    if (I.getOpcode() == AMDGPU::S_WAITCNT_DEPCTR &&
+        AMDGPU::DepCtr::decodeFieldVaVdst(
+            static_cast<unsigned>(I.getOperand(0).getImm())) == 0)
+      return HazardExpired;
+    // A path also ends where every register of MI has an earlier read: that
+    // read has its own wait if it needs one. Calls and inline asm access
+    // every register.
+    if (I.isCall() || I.isInlineAsm() || (!AccessesAll && !S.Unread))
+      return HazardExpired;
+    if (MCRegister Def = getTransResultDef(I))
+      if (AccessesAll || (GetUnitMask(Def) & S.Unread))
+        return HazardFound;
+    return NoHazardFound;
+  };
+
+  auto UpdateStateFn = [&](StateType &S, const MachineInstr &I) {
+    if (AccessesAll)
+      return;
+    for (const MachineOperand &Op : I.all_uses())
+      if (!Op.isUndef() && Op.getReg().isPhysical())
+        S.Unread &= ~GetUnitMask(Op.getReg().asMCReg());
+  };
+
+  StateType Initial(Units.size());
+  MachineBasicBlock *MBB = MI->getParent();
+  const MachineInstr *Producer =
+      findHazard<StateType>(Initial, IsHazardFn, UpdateStateFn, MBB,
+                            std::next(MI->getReverseIterator()));
+  if (!Producer)
+    return false;
+
+  // Hoist the wait out of loops: find the outermost loop around MI that no
+  // producer reaching MI is in, and put the wait at the end of its preheader.
+  // Every path into the loop passes there.
+  MachineLoop *Target = nullptr;
+  if (MLI) {
+    const MachineBasicBlock *ProducerMBB = Producer->getParent();
+    // Walk outwards. Stop at a loop that has the producer found above, or
+    // that has no preheader to put the wait in.
+    for (MachineLoop *L = MLI->getLoopFor(MBB);
+         L && !L->contains(ProducerMBB) && L->getLoopPreheader();
+         L = L->getParentLoop()) {
+      // Search again, but only inside L: a path ends where it leaves L. A
+      // producer found there reaches MI without passing the preheader, so the
+      // wait must stay inside L.
+      auto InLoopFn = [&](StateType &S, const MachineInstr &I) {
+        return L->contains(I.getParent()) ? IsHazardFn(S, I) : HazardExpired;
+      };
+      if (findHazard<StateType>(Initial, InLoopFn, UpdateStateFn, MBB,
+                                std::next(MI->getReverseIterator())))
+        break;
+      Target = L;
+    }
+  }
+
+  MachineBasicBlock *InsertMBB = MBB;
+  MachineBasicBlock::instr_iterator InsertPt = MI->getIterator();
+  if (Target) {
+    InsertMBB = Target->getLoopPreheader();
+    InsertPt = InsertMBB->getFirstInstrTerminator();
+  } else if (MI->isTerminator()) {
+    // The search enters a predecessor at its end, also for an edge that
+    // leaves at an earlier branch. Only a wait before the first terminator
+    // is on every edge.
+    InsertPt = MBB->getFirstInstrTerminator();
+  }
+  // Inside a bundle, the wait goes before the bundle, unless the producer is
+  // in the same bundle. The search visits the earlier instructions of the
+  // bundle first, so such a producer is the one it found.
+  bool InBundle =
+      InsertPt != InsertMBB->instr_end() && InsertPt->isBundledWithPred();
+  if (InBundle) {
+    MachineBasicBlock::instr_iterator Start = getBundleStart(InsertPt);
+    if (&*getBundleStart(Producer->getIterator()) != &*Start) {
+      InsertPt = Start;
+      InBundle = false;
+    }
+  }
+  // Find the insertion place.
+  for (auto I = InsertPt; I != InsertMBB->instr_begin();) {
+    // Meta instructions emit nothing: look past them.
+    if ((--I)->isMetaInstruction())
+      continue;
+    // A V_PERM_PK16 must be followed directly by a safe instruction
+    // (fixVPermPk16Hazard), which the wait is not. It is not a producer, so
+    // the wait can go above it.
+    if (!SIInstrInfo::isVPermPk16(I->getOpcode()))
+      break;
+    // Do not move into a bundle above, or out of the bundle of InsertPt.
+    if (I->isBundledWithPred() != InBundle)
+      break;
+    InsertPt = I;
+  }
+  BuildMI(*InsertMBB, InsertPt, MI->getDebugLoc(),
+          TII.get(AMDGPU::S_WAITCNT_DEPCTR))
+      .addImm(AMDGPU::DepCtr::encodeFieldVaVdst(0, ST));
   return true;
 }
