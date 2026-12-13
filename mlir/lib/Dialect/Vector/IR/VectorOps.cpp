@@ -651,6 +651,13 @@ LogicalResult MultiDimReductionOp::verify() {
                          << " is incompatible with source type "
                          << getSourceVectorType();
 
+  // Verify supported reduction kind.
+  Type eltType = getSourceVectorType().getElementType();
+  if (!isSupportedCombiningKind(getKind(), eltType))
+    return emitOpError("unsupported reduction type ")
+           << eltType << " for kind '" << stringifyCombiningKind(getKind())
+           << "'";
+
   return success();
 }
 
@@ -690,15 +697,11 @@ struct ElideUnitDimsInMultiDimReduction
 
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (reductionOp.isMasked()) {
-      rewriter.setInsertionPoint(reductionOp.getMaskingOp());
-      rootOp = reductionOp.getMaskingOp();
+    if (reductionOp.isMasked())
       mask = reductionOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
 
     Location loc = reductionOp.getLoc();
     Value acc = reductionOp.getAcc();
@@ -849,17 +852,11 @@ struct ElideSingleElementReduction : public OpRewritePattern<ReductionOp> {
                                 PatternRewriter &rewriter) const override {
     // Vector mask setup.
     OpBuilder::InsertionGuard guard(rewriter);
-    auto maskableOp =
-        cast<vector::MaskableOpInterface>(reductionOp.getOperation());
-    Operation *rootOp;
+    Operation *rootOp = getMaskingOpOrSelf(reductionOp);
+    rewriter.setInsertionPoint(rootOp);
     Value mask;
-    if (maskableOp.isMasked()) {
-      rewriter.setInsertionPoint(maskableOp.getMaskingOp());
-      rootOp = maskableOp.getMaskingOp();
-      mask = maskableOp.getMaskingOp().getMask();
-    } else {
-      rootOp = reductionOp;
-    }
+    if (reductionOp.isMasked())
+      mask = reductionOp.getMaskingOp().getMask();
 
     auto vectorType = reductionOp.getSourceVectorType();
     if (vectorType.getRank() != 0 && vectorType.getDimSize(0) != 1)
@@ -6229,8 +6226,11 @@ public:
 /// ```mlir
 ///   %0 = tensor.extract_slice %iter_arg[%iv0, %iv1] [%sz0, %sz1] [1, 1]
 ///        : tensor<27x37xf32> to tensor<?x?xf32>
-///   %1 = vector.transfer_write %vec, %0[%c0, %c0]
-///        : vector<8x16xf32>, tensor<?x?xf32>
+///   %m = vector.create_mask %sz0, %sz1 : vector<8x16xi1>
+///   %1 = vector.mask %m {
+///     vector.transfer_write %vec, %0[%c0, %c0] {in_bounds = [true, true]}
+///         : vector<8x16xf32>, tensor<?x?xf32>
+///   } : vector<8x16xi1> -> tensor<?x?xf32>
 ///   %r = tensor.insert_slice %1 into %iter_arg[%iv0, %iv1] [%sz0, %sz1] [1, 1]
 ///        : tensor<?x?xf32> into tensor<27x37xf32>
 /// ```
@@ -6256,6 +6256,11 @@ public:
     if (insertOp.getSourceType().getRank() != transferOp.getTransferRank()) {
       return rewriter.notifyMatchFailure(insertOp,
                                          "use-def chain is rank-reducing");
+    }
+    if (extractOp.getSourceType().getRank() !=
+        extractOp.getResultType().getRank()) {
+      return rewriter.notifyMatchFailure(
+          insertOp, "ExtractSliceOp result rank differs from source rank");
     }
 
     // Fail if tensor::ExtractSliceOp has non-zero offset.
@@ -6298,8 +6303,7 @@ public:
     }
 
     // Swap the tensor::ExtractSliceOp in front of the vector::TransferWriteOp.
-    // Set all in_bounds to false and let the folder infer them.
-    SmallVector<bool> newInBounds(vectorShape.size(), false);
+    SmallVector<bool> newInBounds(vectorShape.size(), true);
     auto newExtractOp = tensor::ExtractSliceOp::create(
         rewriter, extractOp.getLoc(), insertOp.getSourceType(),
         insertOp.getDest(), insertOp.getMixedOffsets(),
@@ -6309,8 +6313,14 @@ public:
         newExtractOp.getResult(), transferOp.getIndices(),
         transferOp.getPermutationMapAttr(),
         rewriter.getBoolArrayAttr(newInBounds));
+    // The slice can be smaller than the vector, so mask off the lanes past it.
+    VectorType maskType = inferTransferOpMaskType(
+        transferOp.getVectorType(), transferOp.getPermutationMap());
+    Value mask = CreateMaskOp::create(rewriter, transferOp.getLoc(), maskType,
+                                      insertOp.getMixedSizes());
+    Operation *maskedOp = maskOperation(rewriter, newTransferWriteOp, mask);
     rewriter.modifyOpInPlace(insertOp, [&]() {
-      insertOp.getSourceMutable().assign(newTransferWriteOp.getResult());
+      insertOp.getSourceMutable().assign(maskedOp->getResult(0));
     });
     return success();
   }
@@ -8818,6 +8828,13 @@ Operation *mlir::vector::maskOperation(OpBuilder &builder,
   return MaskOp::create(builder, maskableOp->getLoc(),
                         maskableOp->getResultTypes(), mask, maskableOp,
                         createMaskOpRegion);
+}
+
+Operation *mlir::vector::getMaskingOpOrSelf(Operation *op) {
+  auto maskableOp = dyn_cast<MaskableOpInterface>(op);
+  if (maskableOp && maskableOp.isMasked())
+    return maskableOp.getMaskingOp();
+  return op;
 }
 
 /// Creates a vector select operation that picks values from `newValue` or

@@ -3238,7 +3238,7 @@ def err_non_bool_atomic_constraint : Error<
   "atomic constraint must be of type 'bool' (found %0)">;
 def err_template_arg_list_constraints_not_satisfied : Error<
   "constraints not satisfied for %select{class template|function template|variable template|alias template|"
-  "template template parameter|template}0 %1%2">;
+  "template template parameter|template}0 %1 %2">;
 def note_substituted_constraint_expr_is_ill_formed : Note<
   "because substituted constraint expression is ill-formed%0">;
 def note_constraint_references_error
@@ -12405,6 +12405,10 @@ def warn_omp_flatten_omitted_depth : Warning<
 def note_omp_flatten_insert_depth : Note<
   "add 'depth(2)' to make it explicit that only the two outermost loops are "
   "flattened and to silence this warning">;
+def err_omp_atomic_memscope_size : Error<
+  "'memscope(%0)' on '#pragma omp atomic' requires the atomically accessed "
+  "storage to be 8, 16, 32 or 64 bits wide, but %1 is %2 bits; "
+  "use 'memscope(cgroup)'">;
 def err_omp_clause_not_supported_yet : Error<
   "'%0' clause is not yet supported on '#pragma omp %1' directive">;
 def err_omp_not_for : Error<

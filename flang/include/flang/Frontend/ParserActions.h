@@ -30,10 +30,6 @@ class Parsing;
 class AllCookedSources;
 } // namespace Fortran::parser
 
-namespace lower::pft {
-class Program;
-} // namespace lower::pft
-
 //=== Frontend Parser helpers ===
 
 namespace Fortran::frontend {
@@ -41,7 +37,7 @@ class CompilerInstance;
 
 parser::AllCookedSources &getAllCooked(CompilerInstance &ci);
 
-void parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb);
+bool parseAndLowerTree(CompilerInstance &ci, lower::LoweringBridge &lb);
 
 void dumpTree(CompilerInstance &ci);
 

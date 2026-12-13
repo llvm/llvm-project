@@ -63,7 +63,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCCTRLoopsVerifyPass(PR);
 #endif
   initializePPCLoopInstrFormPrepPass(PR);
-  initializePPCTOCRegDepsPass(PR);
+  initializePPCTOCRegDepsLegacyPass(PR);
   initializePPCEarlyReturnPass(PR);
   initializePPCVSXWACCCopyPass(PR);
   initializePPCVSXFMAMutatePass(PR);
@@ -77,7 +77,7 @@ LLVMInitializePowerPCTarget() {
   initializePPCMIPeepholePass(PR);
   initializePPCLowerMASSVEntriesPass(PR);
   initializePPCGenScalarMASSEntriesPass(PR);
-  initializePPCExpandAtomicPseudoPass(PR);
+  initializePPCExpandAtomicPseudoLegacyPass(PR);
   initializeGlobalISel(PR);
   initializePPCCTRLoopsPass(PR);
   initializePPCDAGToDAGISelLegacyPass(PR);
@@ -475,7 +475,7 @@ void PPCPassConfig::addPreRegAlloc() {
   if (getPPCTargetMachine().isPositionIndependent())
     addPass(createPPCTLSDynamicCallPass());
   if (CLOpts.extra_toc_reg_deps)
-    addPass(createPPCTOCRegDepsPass());
+    addPass(createPPCTOCRegDepsLegacyPass());
 }
 
 void PPCPassConfig::addPreSched2() {
@@ -494,7 +494,7 @@ void PPCPassConfig::addPreEmitPass2() {
   // Schedule the expansion of AMOs at the last possible moment, avoiding the
   // possibility for other passes to break the requirements for forward
   // progress in the LL/SC block.
-  addPass(createPPCExpandAtomicPseudoPass());
+  addPass(createPPCExpandAtomicPseudoLegacyPass());
   // Must run branch selection immediately preceding the asm printer.
   addPass(createPPCBranchSelectionPass());
 }
