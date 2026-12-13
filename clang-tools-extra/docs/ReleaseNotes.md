@@ -451,6 +451,10 @@ infrastructure are described first, followed by tool-specific sections.
   no longer suggest removing unused variables marked `[[maybe_unused]]`. It
   suggests a const reference instead.
 
+- Improved {doc}`readability-braces-around-statements
+  <clang-tidy/checks/readability/braces-around-statements>` check by fixing a
+  crash when a line splice precedes whitespace after a statement.
+
 - Improved {doc}`readability-convert-member-functions-to-static
   <clang-tidy/checks/readability/convert-member-functions-to-static>` check by
   fixing a crash when checking a const-qualified method declared with the
@@ -545,6 +549,10 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Fixed a false positive on empty brace initializers of types with default
     member initializers.
+
+  - Fixed false positives on brace initializers and enums with a single
+    element that spans multiple lines, such as an expression or a concatenated
+    string literal broken across lines.
 
 - Improved {doc}`readability-use-std-min-max
   <clang-tidy/checks/readability/use-std-min-max>` check by fixing spurious

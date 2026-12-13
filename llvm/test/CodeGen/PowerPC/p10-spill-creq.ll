@@ -28,19 +28,19 @@ define dso_local double @P10_Spill_CR_EQ(ptr %arg) local_unnamed_addr #0 {
 ; CHECK-NEXT:    ld r4, 0(0)
 ; CHECK-NEXT:    cmpdi cr1, r3, 0
 ; CHECK-NEXT:    ld r5, 56(0)
-; CHECK-NEXT:    cmpdi cr7, r4, 0
+; CHECK-NEXT:    cmpdi r4, 0
 ; CHECK-NEXT:    cmpdi cr5, r5, 0
 ; CHECK-NEXT:    cmpldi cr6, r3, 0
 ; CHECK-NEXT:    beq cr6, .LBB0_3
 ; CHECK-NEXT:  # %bb.1: # %bb10
 ; CHECK-NEXT:    lwz r3, 0(r3)
-; CHECK-NEXT:    bc 12, 4*cr7+eq, .LBB0_4
+; CHECK-NEXT:    bc 12, eq, .LBB0_4
 ; CHECK-NEXT:  .LBB0_2: # %bb14
 ; CHECK-NEXT:    lwz r5, 0(r3)
 ; CHECK-NEXT:    b .LBB0_5
 ; CHECK-NEXT:  .LBB0_3:
 ; CHECK-NEXT:    # implicit-def: $r3
-; CHECK-NEXT:    bc 4, 4*cr7+eq, .LBB0_2
+; CHECK-NEXT:    bc 4, eq, .LBB0_2
 ; CHECK-NEXT:  .LBB0_4:
 ; CHECK-NEXT:    # implicit-def: $r5
 ; CHECK-NEXT:  .LBB0_5: # %bb16
@@ -58,7 +58,7 @@ define dso_local double @P10_Spill_CR_EQ(ptr %arg) local_unnamed_addr #0 {
 ; CHECK-NEXT:    cmpwi cr2, r3, -1
 ; CHECK-NEXT:    stw r12, 8(r1)
 ; CHECK-NEXT:    cmpwi cr6, r3, 0
-; CHECK-NEXT:    cmpwi r4, 0
+; CHECK-NEXT:    cmpwi cr7, r4, 0
 ; CHECK-NEXT:    crand 4*cr5+lt, 4*cr3+gt, 4*cr1+gt
 ; CHECK-NEXT:    crand 4*cr5+gt, 4*cr2+gt, 4*cr5+un
 ; CHECK-NEXT:    # implicit-def: $x3
@@ -73,8 +73,8 @@ define dso_local double @P10_Spill_CR_EQ(ptr %arg) local_unnamed_addr #0 {
 ; CHECK-NEXT:    ld r4, 0(r3)
 ; CHECK-NEXT:  .LBB0_12: # %bb40
 ; CHECK-NEXT:    crand 4*cr6+lt, 4*cr6+lt, 4*cr5+un
-; CHECK-NEXT:    crand 4*cr5+un, lt, 4*cr1+gt
-; CHECK-NEXT:    crnot 4*cr6+gt, 4*cr7+eq
+; CHECK-NEXT:    crand 4*cr5+un, 4*cr7+lt, 4*cr1+gt
+; CHECK-NEXT:    crnot 4*cr6+gt, eq
 ; CHECK-NEXT:    # implicit-def: $x6
 ; CHECK-NEXT:    bc 4, 4*cr5+un, .LBB0_14
 ; CHECK-NEXT:  # %bb.13: # %bb48
@@ -82,13 +82,13 @@ define dso_local double @P10_Spill_CR_EQ(ptr %arg) local_unnamed_addr #0 {
 ; CHECK-NEXT:  .LBB0_14: # %bb50
 ; CHECK-NEXT:    cmpwi cr3, r5, -1
 ; CHECK-NEXT:    crand 4*cr6+un, 4*cr2+lt, 4*cr6+gt
-; CHECK-NEXT:    mfocrf r7, 128
 ; CHECK-NEXT:    # implicit-def: $r5
-; CHECK-NEXT:    stw r7, -4(r1)
 ; CHECK-NEXT:    bc 4, 4*cr6+lt, .LBB0_16
 ; CHECK-NEXT:  # %bb.15: # %bb52
 ; CHECK-NEXT:    lwz r5, 0(r3)
 ; CHECK-NEXT:  .LBB0_16: # %bb54
+; CHECK-NEXT:    mfocrf r7, 128
+; CHECK-NEXT:    stw r7, -4(r1)
 ; CHECK-NEXT:    # implicit-def: $r7
 ; CHECK-NEXT:    bc 4, 4*cr6+un, .LBB0_18
 ; CHECK-NEXT:  # %bb.17: # %bb56
@@ -108,23 +108,23 @@ define dso_local double @P10_Spill_CR_EQ(ptr %arg) local_unnamed_addr #0 {
 ; CHECK-NEXT:    ld r5, 0(r3)
 ; CHECK-NEXT:  .LBB0_20: # %bb70
 ; CHECK-NEXT:    ld r6, 0(r3)
-; CHECK-NEXT:    lwz r7, -4(r1)
 ; CHECK-NEXT:    crandc 4*cr5+gt, 4*cr5+gt, 4*cr6+eq
 ; CHECK-NEXT:    crandc 4*cr6+gt, 4*cr6+gt, 4*cr2+eq
+; CHECK-NEXT:    crandc 4*cr5+lt, 4*cr5+lt, 4*cr7+eq
 ; CHECK-NEXT:    isel r3, r3, r5, 4*cr5+gt
 ; CHECK-NEXT:    crnor 4*cr5+gt, 4*cr6+lt, 4*cr5+gt
 ; CHECK-NEXT:    crnor 4*cr6+lt, 4*cr6+un, 4*cr6+gt
-; CHECK-NEXT:    lwz r12, 8(r1)
-; CHECK-NEXT:    isel r3, 0, r3, 4*cr5+gt
-; CHECK-NEXT:    mtocrf 128, r7
-; CHECK-NEXT:    isel r5, 0, r6, 4*cr6+lt
-; CHECK-NEXT:    isel r3, 0, r3, 4*cr1+eq
-; CHECK-NEXT:    mtcrf 56, r12
-; CHECK-NEXT:    crandc 4*cr5+lt, 4*cr5+lt, eq
-; CHECK-NEXT:    isel r5, 0, r5, 4*cr7+eq
 ; CHECK-NEXT:    crnor 4*cr5+lt, 4*cr5+un, 4*cr5+lt
+; CHECK-NEXT:    isel r3, 0, r3, 4*cr5+gt
 ; CHECK-NEXT:    isel r4, 0, r4, 4*cr5+lt
+; CHECK-NEXT:    isel r5, 0, r6, 4*cr6+lt
+; CHECK-NEXT:    lwz r6, -4(r1)
+; CHECK-NEXT:    isel r3, 0, r3, 4*cr1+eq
 ; CHECK-NEXT:    isel r4, 0, r4, 4*cr5+eq
+; CHECK-NEXT:    lwz r12, 8(r1)
+; CHECK-NEXT:    mtocrf 128, r6
+; CHECK-NEXT:    mtcrf 56, r12
+; CHECK-NEXT:    iseleq r5, 0, r5
 ; CHECK-NEXT:    add r3, r5, r3
 ; CHECK-NEXT:    add r3, r4, r3
 ; CHECK-NEXT:    mtfprd f0, r3
