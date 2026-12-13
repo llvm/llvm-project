@@ -40,7 +40,7 @@ template <__unsigned_integer _Tp>
   static constexpr auto __lookup = [] {
     array<_Tp, numeric_limits<_Tp>::digits> __result{};
     for (size_t __i = 1; __i < __result.size(); ++__i)
-      __result[__i] = __bit_repeat_naive(_Tp(1), __i);
+      __result[__i] = std::__bit_repeat_naive(_Tp(1), static_cast<int>(__i));
     return __result;
   }();
   if (__l >= numeric_limits<_Tp>::digits)
