@@ -5559,7 +5559,7 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   VPBasicBlock *VectorPH = cast<VPBasicBlock>(BestVPlan.getVectorPreheader());
 
   RUN_VPLAN_PASS(VPlanTransforms::materializeConstantVectorTripCount, BestVPlan,
-                 BestVF, BestUF, PSE);
+                 EffectiveVF, BestUF, PSE);
   RUN_VPLAN_PASS(VPlanTransforms::optimizeForVFAndUF, BestVPlan, BestVF, BestUF,
                  PSE);
   RUN_VPLAN_PASS(VPlanTransforms::combineRecipes, BestVPlan);
@@ -5587,14 +5587,18 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
   // which may be needed for epilogue vectorization.
   RUN_VPLAN_PASS(VPlanTransforms::removeBranchOnConst, BestVPlan,
                  /*OnlyLatches=*/true);
+  ElementCount EffectiveVFxUF = EffectiveVF * BestUF;
   std::optional<uint64_t> MaxRuntimeStep = getMaxRuntimeElementCount(
-      BestVF * BestUF, *OrigLoop->getHeader()->getParent());
+      EffectiveVFxUF, *OrigLoop->getHeader()->getParent());
 
   assert((LI->getUniqueLatchExitBlock(*OrigLoop) || RequiresScalarEpilogue) &&
          "loops not exiting via the latch without required epilogue?");
+  Type *TCTy = BestVPlan.getTripCount()->getScalarType();
+  VPValue *Step = VPBuilder(VectorPH->getFirstNonPhi())
+                      .createElementCount(TCTy, EffectiveVFxUF);
   RUN_VPLAN_PASS(VPlanTransforms::materializeVectorTripCount, BestVPlan,
-                 VectorPH, HasTailFolded, RequiresScalarEpilogue,
-                 &BestVPlan.getVFxUF(), MaxRuntimeStep);
+                 VectorPH, HasTailFolded, RequiresScalarEpilogue, Step,
+                 MaxRuntimeStep);
   RUN_VPLAN_PASS(VPlanTransforms::materializeFactors, BestVPlan, VectorPH,
                  BestVF);
   // Limit expansions to VPInstruction to when not vectorizing the epilogue.

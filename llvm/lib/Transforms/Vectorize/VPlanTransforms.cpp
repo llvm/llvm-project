@@ -4847,10 +4847,6 @@ VPlanTransforms::narrowInterleaveGroups(VPlan &Plan,
     Step = UF;
     Plan.getVF().replaceAllUsesWith(Plan.getConstantInt(CanIVTy, 1));
   }
-  // Materialize vector trip count with the narrowed step.
-  materializeVectorTripCount(Plan, VectorPH, /*TailByMasking=*/false,
-                             RequiresScalarEpilogue, Step);
-
   CanIVInc->setOperand(1, Step);
   Plan.getVFxUF().replaceAllUsesWith(Step);
 
