@@ -2655,6 +2655,17 @@ Instruction *InstCombinerImpl::commonIRemTransforms(BinaryOperator &I) {
 
   if (Instruction *R = simplifyIRemMulShl(I, *this))
     return R;
+    bool IsSigned = I.getOpcode() == Instruction::SRem;
+  Value *RemInput;
+  const APInt *C1, *C2;
+  if (match(Op1, m_APInt(C2)) &&
+      ((IsSigned && match(Op0, m_SRem(m_Value(RemInput), m_APInt(C1)))) ||
+       (!IsSigned && match(Op0, m_URem(m_Value(RemInput), m_APInt(C1))))) &&
+      !C1->isZero()) {
+    APInt Quotient(C2->getBitWidth(), 0ULL, IsSigned);
+    if (isMultiple(*C1, *C2, Quotient, IsSigned))
+      return replaceOperand(I, 0, RemInput);
+  }
 
   return nullptr;
 }
@@ -2666,6 +2677,8 @@ Instruction *InstCombinerImpl::visitURem(BinaryOperator &I) {
 
   if (Instruction *X = foldVectorBinop(I))
     return X;
+    // (X rem C1) rem C2 -> X rem C2, if C1 is a multiple of C2.
+
 
   if (Instruction *common = commonIRemTransforms(I))
     return common;
@@ -2826,4 +2839,21 @@ Instruction *InstCombinerImpl::visitFRem(BinaryOperator &I) {
     return replaceOperand(I, 1, StrippedY);
 
   return nullptr;
+}
+define i32 @srem_srem_multiple(i32 %x) {
+  %r1 = srem i32 %x, 6
+  %r2 = srem i32 %r1, 3
+  ret i32 %r2
+}
+
+define i32 @urem_urem_multiple(i32 %x) {
+  %r1 = urem i32 %x, 6
+  %r2 = urem i32 %r1, 3
+  ret i32 %r2
+}
+
+define i32 @srem_srem_non_multiple(i32 %x) {
+  %r1 = srem i32 %x, 5
+  %r2 = srem i32 %r1, 3
+  ret i32 %r2
 }
