@@ -815,8 +815,7 @@ bool LoopIdiomRecognize::processLoopMemIntrinsic(
 /// Returns `nullopt` when stride and size don't match. Otherwise returns
 /// whether the stride is negative.
 static std::optional<bool>
-matchStrideToSize(const SCEV *Stride, const SCEV *Size,
-                  ScalarEvolution::LoopGuards &Guards, ScalarEvolution &SE) {
+matchStrideToSize(const SCEV *Stride, const SCEV *Size, ScalarEvolution &SE) {
   Type *Ty = SE.getWiderType(Stride->getType(), Size->getType());
   Stride = SE.getNoopOrSignExtend(Stride, Ty);
   Size = SE.getNoopOrZeroExtend(Size, Ty);
@@ -824,11 +823,6 @@ matchStrideToSize(const SCEV *Stride, const SCEV *Size,
     return false;
   const SCEV *NegStride = SE.getNegativeSCEV(Stride);
   if (NegStride == Size)
-    return true;
-  Size = SE.applyLoopGuards(Size, Guards);
-  if (SE.applyLoopGuards(Stride, Guards) == Size)
-    return false;
-  if (SE.applyLoopGuards(NegStride, Guards) == Size)
     return true;
   return std::nullopt;
 }
@@ -874,9 +868,8 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
     return false;
 
   // Each iteration should update a stride-sized memory.
-  auto Guards = ScalarEvolution::LoopGuards::collectOnDemand(CurLoop, *SE);
   std::optional<bool> IsNegStride =
-      matchStrideToSize(StoreStrideEv, SizeEv, Guards, *SE);
+      matchStrideToSize(StoreStrideEv, SizeEv, *SE);
   if (!IsNegStride) {
     ORE.emit([&]() {
       return OptimizationRemarkMissed(DEBUG_TYPE, "SizeStrideUnequal", MCI)
@@ -887,7 +880,7 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
     });
     return false;
   }
-  if (matchStrideToSize(LoadStrideEv, SizeEv, Guards, *SE) != IsNegStride)
+  if (matchStrideToSize(LoadStrideEv, SizeEv, *SE) != IsNegStride)
     return false;
 
   return processLoopStoreOfLoopLoad(
