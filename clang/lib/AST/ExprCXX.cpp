@@ -2079,6 +2079,29 @@ Expr *SafeCxxMatchExpr::getOperand() const {
   return getOperandVar()->getInit();
 }
 
+/// The mutable-context marker Sema places around the operand: a ParenExpr
+/// in the mutable context at the match keyword, where 'mut' can't be
+/// written.
+static const ParenExpr *getImplicitMutMarker(const DecompositionDecl *Var) {
+  const Expr *Init = Var->getInit();
+  if (!Init)
+    return nullptr;
+  const auto *PE = dyn_cast<ParenExpr>(Init->IgnoreImpCasts());
+  if (PE && PE->isSafeCxxMut() && PE->getLParen() == Var->getLocation())
+    return PE;
+  return nullptr;
+}
+
+bool SafeCxxMatchExpr::isOperandImplicitlyConst(const DecompositionDecl *Var) {
+  return getImplicitMutMarker(Var);
+}
+
+Expr *SafeCxxMatchExpr::getWrittenOperand() const {
+  if (const ParenExpr *PE = getImplicitMutMarker(getOperandVar()))
+    return const_cast<Expr *>(PE->getSubExpr());
+  return getOperand();
+}
+
 NonTypeTemplateParmDecl *SubstNonTypeTemplateParmExpr::getParameter() const {
   return cast<NonTypeTemplateParmDecl>(
       std::get<0>(getReplacedTemplateParameter(getAssociatedDecl(), Index)));

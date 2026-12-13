@@ -1718,10 +1718,18 @@ StmtResult Sema::ActOnSafeCxxMatchOperand(SourceLocation MatchLoc,
 
   QualType VarTy;
   if (Operand->isLValue()) {
-    QualType Referenced = T;
-    if (isSafeCxxMutableBindingRestricted(Operand))
-      Referenced.addConst();
-    VarTy = Context.getLValueReferenceType(Referenced);
+    // An operand that may be mutated only in the mutable context is bound
+    // as if it were in it, and marked at the match: its bindings are then
+    // mutable objects that, like variables, are mutated only through
+    // 'mut', and its borrow and reference bindings are const
+    // (SafeCxxMatchExpr::isOperandImplicitlyConst).
+    if (isSafeCxxMutableBindingRestricted(Operand)) {
+      ExprResult Marked = BuildSafeCxxMutExpr(MatchLoc, Operand);
+      if (Marked.isInvalid())
+        return StmtError();
+      Operand = Marked.get();
+    }
+    VarTy = Context.getLValueReferenceType(T);
   } else {
     VarTy = Context.getRValueReferenceType(T);
   }
@@ -1970,6 +1978,9 @@ private:
   ASTContext &Ctx;
   DecompositionDecl *Var;
   bool Dependent;
+  /// The operand may be mutated only in the mutable context, so borrow and
+  /// reference bindings are const.
+  bool ImplicitConst;
   /// The parts each resolved aggregate pattern matches.
   llvm::DenseMap<const SafeCxxPattern *, SmallVector<SafeCxxAggregatePart, 4>>
       AggregateParts;
@@ -2000,9 +2011,9 @@ private:
     case SafeCxxPattern::BindDefault:
       return T;
     case SafeCxxPattern::BindReference:
-      return Ctx.getLValueReferenceType(T);
+      return Ctx.getLValueReferenceType(ImplicitConst ? T.withConst() : T);
     case SafeCxxPattern::BindBorrow:
-      return Ctx.getBorrowType(T);
+      return Ctx.getBorrowType(ImplicitConst ? T.withConst() : T);
     case SafeCxxPattern::BindConstBorrow:
       return Ctx.getBorrowType(T.withConst());
     case SafeCxxPattern::BindCopy:
@@ -2018,6 +2029,11 @@ private:
     auto [Mode, Loc] = Modes[BD];
     QualType Ty = BD->getType();
     if (!SafeCxxPattern::hasHoldingVar(Mode)) {
+      if (Mode == SafeCxxPattern::BindReference && ImplicitConst &&
+          !Subject->getType().isConstQualified())
+        Subject = ImplicitCastExpr::Create(
+            Ctx, Subject->getType().withConst(), CK_NoOp, Subject, nullptr,
+            VK_LValue, FPOptionsOverride());
       BD->setBinding(Ty, Subject);
       return false;
     }
@@ -2025,8 +2041,9 @@ private:
     switch (Mode) {
     case SafeCxxPattern::BindBorrow:
     case SafeCxxPattern::BindConstBorrow:
-      Init = S.ActOnBorrowExpr(Loc, Mode == SafeCxxPattern::BindConstBorrow,
-                               Subject);
+      Init = S.ActOnBorrowExpr(
+          Loc, Mode == SafeCxxPattern::BindConstBorrow || ImplicitConst,
+          Subject);
       break;
     case SafeCxxPattern::BindCopy:
       Init = S.BuildSafeCxxCopy(Loc, Subject);
@@ -2055,7 +2072,8 @@ private:
 public:
   SafeCxxPatternChecker(Sema &S, DecompositionDecl *Var)
       : S(S), Ctx(S.Context), Var(Var),
-        Dependent(Var->getType()->isDependentType()) {}
+        Dependent(Var->getType()->isDependentType()),
+        ImplicitConst(SafeCxxMatchExpr::isOperandImplicitlyConst(Var)) {}
 
   QualType operandType() const {
     return Dependent ? Ctx.DependentTy : Var->getType().getNonReferenceType();

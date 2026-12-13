@@ -17560,8 +17560,8 @@ ExprResult
 TreeTransform<Derived>::TransformSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
   // The tests and bindings depend on the operand's type, so the whole match
   // is checked again.
-  ExprResult Operand =
-      getDerived().TransformInitializer(E->getOperand(), /*NotCopyInit=*/false);
+  ExprResult Operand = getDerived().TransformInitializer(
+      E->getWrittenOperand(), /*NotCopyInit=*/false);
   if (Operand.isInvalid())
     return ExprError();
   StmtResult OperandStmt =

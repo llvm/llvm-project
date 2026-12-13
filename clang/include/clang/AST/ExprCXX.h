@@ -4918,6 +4918,14 @@ public:
 
   /// The operand: the initializer of the operand variable.
   Expr *getOperand() const;
+  /// The operand as written: getOperand() without the mutable-context
+  /// marker that Sema places, at the match keyword, around an lvalue that
+  /// may be mutated only through 'mut'.
+  Expr *getWrittenOperand() const;
+  /// Whether the initializer of the operand variable \p Var has that
+  /// marker: the operand is mutated only through 'mut', so borrow and
+  /// reference bindings are const.
+  static bool isOperandImplicitlyConst(const DecompositionDecl *Var);
   /// The variable the operand initializes.
   DecompositionDecl *getOperandVar() const;
   /// The DeclStmt declaring getOperandVar().

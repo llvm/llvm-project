@@ -2962,7 +2962,7 @@ void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
 
 void StmtPrinter::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *E) {
   OS << "match (";
-  PrintExpr(E->getOperand());
+  PrintExpr(E->getWrittenOperand());
   auto PrintArm = [&](unsigned I) {
     Visit(E->getArmPattern(I));
     if (Expr *Guard = E->getArmGuard(I)) {
