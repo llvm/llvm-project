@@ -938,9 +938,9 @@ EmitSchedule(MachineBasicBlock::iterator &InsertPos) {
     }
 
     if (MI->isCandidateForAdditionalCallInfo()) {
-      if (DAG->getTarget().Options.EmitCallSiteInfo ||
-          DAG->getTarget().Options.EmitCallGraphSection)
-        MF.addCallSiteInfo(MI, DAG->getCallSiteInfo(Node));
+      MachineFunction::CallSiteInfo CSInfo = DAG->getCallSiteInfo(Node);
+      if (MF.needsCallSiteInfo(CSInfo))
+        MF.addCallSiteInfo(MI, std::move(CSInfo));
 
       if (auto CalledGlobal = DAG->getCalledGlobal(Node))
         if (CalledGlobal->Callee)

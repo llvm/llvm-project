@@ -575,18 +575,20 @@ static void convertCallSiteObjects(yaml::MachineFunction &YMF,
     CallLocation.Offset = std::distance(MBB.instr_begin(), CallI);
     YmlCS.CallLocation = CallLocation;
 
-    auto [ArgRegPairs, CalleeTypeIds, _] = CallSiteInfo;
     // Construct call arguments and theirs forwarding register info.
-    for (auto ArgReg : ArgRegPairs) {
+    for (auto ArgReg : CallSiteInfo.ArgRegPairs) {
       yaml::CallSiteInfo::ArgRegPair YmlArgReg;
       YmlArgReg.ArgNo = ArgReg.ArgNo;
       printRegMIR(ArgReg.Reg, YmlArgReg.Reg, TRI);
       YmlCS.ArgForwardingRegs.emplace_back(YmlArgReg);
     }
     // Get type ids.
-    for (auto *CalleeTypeId : CalleeTypeIds) {
+    for (auto *CalleeTypeId : CallSiteInfo.CalleeTypeIds) {
       YmlCS.CalleeTypeIds.push_back(CalleeTypeId->getZExtValue());
     }
+    // Get the callees.
+    for (const Function *Callee : CallSiteInfo.Callees)
+      YmlCS.Callees.emplace_back(Callee->getName().str());
     Entries.push_back(
         {{MBB.getNumber(), CallLocation.Offset}, std::move(YmlCS)});
   }

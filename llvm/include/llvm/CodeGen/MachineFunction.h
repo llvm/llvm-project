@@ -377,6 +377,9 @@ public:
     SmallVector<ArgRegPair, 1> ArgRegPairs;
     /// Callee type ids.
     SmallVector<ConstantInt *, 4> CalleeTypeIds;
+    /// The functions that an indirect call can call, from its 'callees'
+    /// metadata. It is empty if they are not known.
+    SmallVector<Function *, 4> Callees;
 
     /// 'call_target' metadata for the DISubprogram. It is the declaration
     /// or definition of the target function and might be indirect.
@@ -406,8 +409,8 @@ private:
   /// Map a call instruction to call site arguments forwarding info.
   CallSiteInfoMap CallSitesInfo;
 
-  /// A helper function that returns call site info for a give call
-  /// instruction if debug entry value support is enabled.
+  /// A helper function that returns the call site info for a given call
+  /// instruction.
   CallSiteInfoMap::iterator getCallSiteInfo(const MachineInstr *MI);
 
   using CalledGlobalsMap = DenseMap<const MachineInstr *, CalledGlobalInfo>;
@@ -1360,6 +1363,11 @@ public:
   const CallSiteInfoMap &getCallSitesInfo() const {
     return CallSitesInfo;
   }
+
+  /// Return true if \p CallInfo should be recorded for a call: always if it has
+  /// callees, since code generation can use them, and otherwise only if the
+  /// target options ask for call site info.
+  bool needsCallSiteInfo(const CallSiteInfo &CallInfo) const;
 
   /// Following functions update call site info. They should be called before
   /// removing, replacing or copying call instruction.
