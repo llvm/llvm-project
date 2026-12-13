@@ -445,11 +445,11 @@ public:
   fmul(const KnownFPClass &LHS, const APFloat &RHS,
        DenormalMode Mode = DenormalMode::getDynamic());
 
-  // Special case of fmul x, x.
+  /// Special case of fmul x, x.
   LLVM_ABI static KnownFPClass square(const KnownFPClass &Src,
                                       DenormalMode Mode);
 
-  // Special cases of fmul -x, x and fmul x, -x.
+  /// Special cases of fmul -x, x and fmul x, -x.
   LLVM_ABI static KnownFPClass
   neg_square(const KnownFPClass &Src,
              DenormalMode Mode = DenormalMode::getDynamic());

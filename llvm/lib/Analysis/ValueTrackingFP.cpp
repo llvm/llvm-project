@@ -568,7 +568,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
       Value *NegSrc = nullptr;
       Instruction *Neg = nullptr;
 
-      // Match a literal fneg only (m_FNeg also matches fsub -0.0, x).
+      // Match (fneg x) * x or x * (fneg x).
       if (match(A0, m_Instruction(Neg, m_FNeg(m_Specific(A1)))))
         NegSrc = A1;
       else if (match(A1, m_Instruction(Neg, m_FNeg(m_Specific(A0)))))
