@@ -361,9 +361,9 @@ exit:
 
 declare void @init(ptr)
 
-define void @scalar_store_cost_after_discarding_interleave_group(ptr %dst, i32 %x, ptr %src) {
+define void @scalar_store_cost_after_discarding_interleave_group(ptr noalias %dst, i32 %x, ptr noalias %src) {
 ; CHECK-LABEL: define void @scalar_store_cost_after_discarding_interleave_group(
-; CHECK-SAME: ptr [[DST:%.*]], i32 [[X:%.*]], ptr [[SRC:%.*]]) #[[ATTR0]] {
+; CHECK-SAME: ptr noalias [[DST:%.*]], i32 [[X:%.*]], ptr noalias [[SRC:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[TEMP1:%.*]] = alloca [64 x i32], align 4
 ; CHECK-NEXT:    call void @init(ptr [[TEMP1]])
@@ -396,9 +396,9 @@ define void @scalar_store_cost_after_discarding_interleave_group(ptr %dst, i32 %
 ; CHECK-NEXT:    [[TMP19:%.*]] = add i64 [[TMP21]], 40
 ; CHECK-NEXT:    [[TMP20:%.*]] = add i64 [[TMP21]], 48
 ; CHECK-NEXT:    [[TMP23:%.*]] = add i64 [[TMP21]], 56
-; CHECK-NEXT:    [[TMP22:%.*]] = load i32, ptr [[TEMP1]], align 4
-; CHECK-NEXT:    [[BROADCAST_SPLATINSERT1:%.*]] = insertelement <8 x i32> poison, i32 [[TMP22]], i64 0
-; CHECK-NEXT:    [[BROADCAST_SPLAT2:%.*]] = shufflevector <8 x i32> [[BROADCAST_SPLATINSERT1]], <8 x i32> poison, <8 x i32> zeroinitializer
+; CHECK-NEXT:    [[TMP124:%.*]] = lshr i64 [[TMP21]], 3
+; CHECK-NEXT:    [[TMP125:%.*]] = getelementptr i32, ptr [[SRC]], i64 [[TMP124]]
+; CHECK-NEXT:    [[BROADCAST_SPLAT2:%.*]] = load <8 x i32>, ptr [[TMP125]], align 4
 ; CHECK-NEXT:    [[TMP30:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP21]]
 ; CHECK-NEXT:    [[TMP24:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP15]]
 ; CHECK-NEXT:    [[TMP25:%.*]] = getelementptr i16, ptr [[DST]], i64 [[TMP16]]
@@ -576,7 +576,9 @@ entry:
 
 loop:
   %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
-  %1 = load i32, ptr %temp1, align 4
+  %iv.div = lshr i64 %iv, 3
+  %gep.src = getelementptr i32, ptr %src, i64 %iv.div
+  %1 = load i32, ptr %gep.src, align 4
   %shr.0 = lshr i32 %x, 1
   %mul.0 = mul i32 %x, -171254
   %shr.1 = lshr i32 %mul.0, 1
