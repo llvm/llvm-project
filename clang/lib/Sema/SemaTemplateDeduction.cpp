@@ -3840,6 +3840,17 @@ CheckOriginalCallArgDeduction(Sema &S, TemplateDeductionInfo &Info,
                           DeducedA.getAtomicUnqualifiedType()))
     return TemplateDeductionResult::Success;
 
+  // Safe C++: a borrow parameter deduced from a non-borrow argument binds
+  // through the implicit borrow, so it is checked like a reference parameter.
+  if (const auto *ParamBorrow = OriginalParamType->getAs<BorrowType>();
+      ParamBorrow && !A->isBorrowType()) {
+    if (const auto *DeducedABorrow = DeducedA->getAs<BorrowType>()) {
+      DeducedA = DeducedABorrow->getPointeeType();
+      OriginalParamType =
+          Context.getLValueReferenceType(ParamBorrow->getPointeeType());
+    }
+  }
+
   // Strip off references on the argument types; they aren't needed for
   // the following checks.
   if (const ReferenceType *DeducedARef = DeducedA->getAs<ReferenceType>())
@@ -4506,6 +4517,18 @@ static bool AdjustFunctionParmAndArgTypesForDeduction(
   if (ParamRefType)
     ParamType = ParamRefType->getPointeeType();
 
+  // Safe C++: a borrow parameter given a non-borrow argument binds through
+  // the implicit borrow ('const T^' always, 'T^' in the mutable context), so
+  // the borrowed type is deduced as for a reference parameter.
+  bool IsImplicitBorrow = false;
+  if (const auto *ParamBorrow = ParamType->getAs<BorrowType>();
+      ParamBorrow && !ParamRefType && Arg && !ArgType->isBorrowType() &&
+      ArgType != S.Context.OverloadTy && !ArgType->isFunctionType() &&
+      (ParamBorrow->isShared() || Arg->isInSafeCxxMutContext())) {
+    ParamType = ParamBorrow->getPointeeType();
+    IsImplicitBorrow = true;
+  }
+
   // Overload sets usually make this parameter an undeduced context,
   // but there are sometimes special circumstances.  Typically
   // involving a template-id-expr.
@@ -4517,7 +4540,7 @@ static bool AdjustFunctionParmAndArgTypesForDeduction(
       return true;
   }
 
-  if (ParamRefType) {
+  if (ParamRefType || IsImplicitBorrow) {
     // If the argument has incomplete array type, try to complete its type.
     if (ArgType->isIncompleteArrayType()) {
       assert(Arg && "expected a non-null arg expression");
@@ -4527,7 +4550,8 @@ static bool AdjustFunctionParmAndArgTypesForDeduction(
     // C++1z [temp.deduct.call]p3:
     //   If P is a forwarding reference and the argument is an lvalue, the type
     //   "lvalue reference to A" is used in place of A for type deduction.
-    if (isForwardingReference(QualType(ParamRefType, 0), FirstInnerIndex) &&
+    if (ParamRefType &&
+        isForwardingReference(QualType(ParamRefType, 0), FirstInnerIndex) &&
         ArgClassification.isLValue()) {
       if (S.getLangOpts().OpenCL && !ArgType.hasAddressSpace())
         ArgType = S.Context.getAddrSpaceQualType(
@@ -4561,7 +4585,7 @@ static bool AdjustFunctionParmAndArgTypesForDeduction(
   //     - If the original P is a reference type, the deduced A (i.e., the
   //       type referred to by the reference) can be more cv-qualified than
   //       the transformed A.
-  if (ParamRefType)
+  if (ParamRefType || IsImplicitBorrow)
     TDF |= TDF_ParamWithReferenceType;
   //     - The transformed A can be another pointer or pointer to member
   //       type that can be converted to the deduced A via a qualification

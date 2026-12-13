@@ -1729,7 +1729,10 @@ CXXRecordDecl *UnresolvedMemberExpr::getNamingClass() {
   // Otherwise the naming class must have been the base class.
   else {
     QualType BaseType = getBaseType().getNonReferenceType();
-    if (isArrow())
+    // Safe C++: '.' on a borrow is an arrow access through the borrow.
+    if (const auto *Borrow = BaseType->getAs<BorrowType>(); isArrow() && Borrow)
+      BaseType = Borrow->getPointeeType();
+    else if (isArrow())
       BaseType = BaseType->castAs<PointerType>()->getPointeeType();
 
     Record = BaseType->getAsCXXRecordDecl();

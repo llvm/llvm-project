@@ -294,6 +294,7 @@ void StandardConversionSequence::setAsIdentityConversion() {
   BindsImplicitObjectArgumentWithoutRefQualifier = false;
   ObjCLifetimeConversionBinding = false;
   FromBracedInitList = false;
+  SafeCxxBorrowsTemporary = false;
   CopyConstructor = nullptr;
 }
 
@@ -2462,12 +2463,14 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
 
   // There are no standard conversions for class types in C++, so
   // abort early. When overloading in C, however, we do permit them.
-  // The exception is Safe C++'s implicit borrow, which converts an lvalue of
-  // class type to 'const T^', or to 'T^' in the mutable context.
+  // The exception is Safe C++'s implicit borrow, which converts a glvalue or
+  // prvalue of class type to 'const T^', or an lvalue to 'T^' in the mutable
+  // context.
   const auto *ToClassBorrow = ToType->getAs<BorrowType>();
   bool IsBorrowOfClass =
-      ToClassBorrow && FromType->isRecordType() && From->isLValue() &&
-      (ToClassBorrow->isShared() || From->isInSafeCxxMutContext());
+      ToClassBorrow && FromType->isRecordType() &&
+      (ToClassBorrow->isShared() ||
+       (From->isLValue() && From->isInSafeCxxMutContext()));
   if (S.getLangOpts().CPlusPlus && !IsBorrowOfClass &&
       (FromType->isRecordType() || ToType->isRecordType()))
     return false;
@@ -2550,13 +2553,18 @@ static bool IsStandardConversion(Sema &S, Expr* From, QualType ToType,
     SCS.setAllToTypes(ToType);
     return true;
   } else if (const auto *ToBorrow = ToType->getAs<BorrowType>();
-             ToBorrow && ToBorrow->isShared() && argIsLValue &&
+             ToBorrow && ToBorrow->isShared() &&
+             (argIsLValue ||
+              (From->isPRValue() && !FromType->isVoidType() &&
+               !FromType->isFunctionType() && !isa<InitListExpr>(From))) &&
              S.getLangOpts().CPlusPlus && !FromType->isBorrowType() &&
              !FromType->isReferenceType() && !From->refersToBitField()) {
-    // An lvalue of type T is implicitly borrowed as if by '^const', giving
-    // 'const T^'. Later steps may then apply a derived-to-base or a
-    // qualification conversion to the borrow.
+    // A glvalue of type T is implicitly borrowed as if by '^const', giving
+    // 'const T^'; a prvalue is first materialized into a temporary that lives
+    // until the end of the full-expression. Later steps may then apply a
+    // derived-to-base or a qualification conversion to the borrow.
     SCS.First = ICK_Shared_Borrow;
+    SCS.SafeCxxBorrowsTemporary = !From->isLValue();
     QualType Pointee = FromType;
     Pointee.addConst();
     FromType = S.Context.getBorrowType(Pointee);
@@ -4966,6 +4974,20 @@ CompareStandardConversionSequences(Sema &S, SourceLocation Loc,
        (SCS1.First == ICK_Shared_Borrow && SCS2.First == ICK_Mut_Borrow)))
     return SCS1.First == ICK_Mut_Borrow ? ImplicitConversionSequence::Better
                                         : ImplicitConversionSequence::Worse;
+
+  //   Safe C++: against a conversion that does not borrow (such as passing
+  //   by value), an implicit borrow of an lvalue is better and an implicit
+  //   borrow of a temporary is worse. Circle resolves 'x.f()' to
+  //   'f(const self^)' and 'R{}.f()' to 'f(self)'.
+  bool IsBorrow1 =
+      SCS1.First == ICK_Shared_Borrow || SCS1.First == ICK_Mut_Borrow;
+  bool IsBorrow2 =
+      SCS2.First == ICK_Shared_Borrow || SCS2.First == ICK_Mut_Borrow;
+  if (IsBorrow1 != IsBorrow2) {
+    bool BorrowWins = !(IsBorrow1 ? SCS1 : SCS2).SafeCxxBorrowsTemporary;
+    return IsBorrow1 == BorrowWins ? ImplicitConversionSequence::Better
+                                   : ImplicitConversionSequence::Worse;
+  }
 
   //   A conversion that is not a conversion of a pointer, or
   //   pointer to member, to bool is better than another conversion

@@ -748,6 +748,21 @@ bool CXXRecordDecl::lambdaIsDefaultConstructibleAndAssignable() const {
   return getASTContext().getLangOpts().CPlusPlus20;
 }
 
+/// Safe C++: whether \p Ctor is a non-template constructor whose first
+/// parameter is a borrow of its own class ('X(const X^)' or 'X(X^)') and whose
+/// other parameters all have default arguments.
+static bool isSafeCxxBorrowCopyConstructor(const CXXConstructorDecl *Ctor) {
+  if (!Ctor->hasOneParamOrDefaultArgs() || Ctor->getPrimaryTemplate() ||
+      Ctor->getDescribedFunctionTemplate())
+    return false;
+  const auto *Borrow = Ctor->getParamDecl(0)->getType()->getAs<BorrowType>();
+  if (!Borrow)
+    return false;
+  ASTContext &Context = Ctor->getASTContext();
+  return Context.hasSameUnqualifiedType(
+      Borrow->getPointeeType(), Context.getCanonicalTagType(Ctor->getParent()));
+}
+
 void CXXRecordDecl::addedMember(Decl *D) {
   if (!D->isImplicit() && !isa<FieldDecl>(D) && !isa<IndirectFieldDecl>(D) &&
       (!isa<TagDecl>(D) ||
@@ -860,8 +875,15 @@ void CXXRecordDecl::addedMember(Decl *D) {
 
           if (Quals & Qualifiers::Const)
             data().HasDeclaredCopyConstructorWithConstParam = true;
-        } else if (Constructor->isMoveConstructor())
+        } else if (Constructor->isMoveConstructor()) {
           SMKind |= SMF_MoveConstructor;
+        } else if (isSafeCxxBorrowCopyConstructor(Constructor)) {
+          // Safe C++: 'X(const X^)' is the class's copy constructor, as in
+          // Circle. Declaring it suppresses the implicit copy and move
+          // constructors, and a user-provided one makes the class
+          // non-trivially copyable.
+          SMKind |= SMF_CopyConstructor;
+        }
       }
 
       // C++11 [dcl.init.aggr]p1: DR1518

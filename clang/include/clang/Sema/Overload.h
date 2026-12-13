@@ -392,6 +392,13 @@ class Sema;
     LLVM_PREFERRED_TYPE(bool)
     unsigned FromBracedInitList : 1;
 
+    /// Safe C++: whether the implicit shared borrow (ICK_Shared_Borrow)
+    /// borrows a temporary (an xvalue, or a prvalue it materializes). Such a
+    /// binding loses to a non-borrowing conversion of the same rank, so a
+    /// by-value overload wins for a temporary; a borrow of an lvalue wins.
+    LLVM_PREFERRED_TYPE(bool)
+    unsigned SafeCxxBorrowsTemporary : 1;
+
     /// FromType - The type that this conversion is converting
     /// from. This is an opaque pointer that can be translated into a
     /// QualType.
@@ -448,6 +455,11 @@ class Sema;
       // We might prefer a std::initializer_list constructor,
       // so this sequence cannot be perfect
       if (FromBracedInitList)
+        return false;
+
+      // Safe C++: an implicit borrow changes the type (T to 'const T^'), and
+      // overload ranking still has to weigh it against by-value candidates.
+      if (First == ICK_Shared_Borrow || First == ICK_Mut_Borrow)
         return false;
 
       // If we are not performing a reference binding, we can skip comparing

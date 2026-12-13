@@ -3045,8 +3045,19 @@ bool Sema::isSafeCxxImplicitCopyRestricted(const CXXMethodDecl *Fn,
                                            SourceLocation Loc) {
   if (SafeCxxAllowImplicitCopy || !Fn || !Arg || !Arg->isLValue())
     return false;
+  // A copy constructor is 'X(const X&)' or, in Safe C++, 'X(const X^)'.
+  auto IsBorrowCopyCtor = [&](const CXXConstructorDecl *C) {
+    if (!C->hasOneParamOrDefaultArgs() || C->getPrimaryTemplate() ||
+        C->getDescribedFunctionTemplate())
+      return false;
+    const auto *B = C->getParamDecl(0)->getType()->getAs<BorrowType>();
+    return B && Context.hasSameUnqualifiedType(
+                    B->getPointeeType(),
+                    Context.getCanonicalTagType(C->getParent()));
+  };
   const auto *Ctor = dyn_cast<CXXConstructorDecl>(Fn);
-  if (Ctor ? !Ctor->isCopyConstructor() : !Fn->isCopyAssignmentOperator())
+  if (Ctor ? !Ctor->isCopyConstructor() && !IsBorrowCopyCtor(Ctor)
+           : !Fn->isCopyAssignmentOperator())
     return false;
   if (!PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety, Loc))
     return false;
