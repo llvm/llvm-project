@@ -5358,10 +5358,33 @@ ExprResult Sema::ActOnArraySubscriptExpr(Scope *S, Expr *base,
       return ExprError();
   }
 
+  // [Safe C++] Subscripting through a borrow subscripts the borrowed object
+  // (a slice borrow is subscripted directly). Through a mutable borrow, a
+  // class's 'operator[]' is chosen as in the 'mut' context, so 'self^'
+  // overloads apply.
+  bool SafeCxxMutBorrowBase = false;
+  if (getLangOpts().CPlusPlus && !base->isTypeDependent())
+    if (const auto *BT = base->getType()->getAs<BorrowType>();
+        BT && !BT->getPointeeType()->isSafeCxxSliceType()) {
+      ExprResult Deref =
+          CreateBuiltinUnaryOp(base->getBeginLoc(), UO_Deref, base);
+      if (Deref.isInvalid())
+        return ExprError();
+      base = Deref.get();
+      SafeCxxMutBorrowBase = !BT->isShared();
+    }
+
   // A Safe C++ array '[T; N]' is subscripted as its builtin array.
-  if (!base->isTypeDependent())
-    if (Expr *Elements = BuildSafeCxxArrayElements(base))
+  if (!base->isTypeDependent()) {
+    if (Expr *Elements = BuildSafeCxxArrayElements(base)) {
       base = Elements;
+    } else if (SafeCxxMutBorrowBase && base->getType()->isRecordType()) {
+      ExprResult Mut = BuildSafeCxxMutExpr(base->getBeginLoc(), base);
+      if (Mut.isInvalid())
+        return ExprError();
+      base = Mut.get();
+    }
+  }
 
   // Build an unanalyzed expression if either operand is type-dependent.
   if (getLangOpts().CPlusPlus && ArgExprs.size() == 1 &&

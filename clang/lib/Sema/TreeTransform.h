@@ -14186,6 +14186,24 @@ TreeTransform<Derived>::TransformAddressOfOperand(Expr *E) {
 template<typename Derived>
 ExprResult
 TreeTransform<Derived>::TransformUnaryOperator(UnaryOperator *E) {
+  // [Safe C++] The dereference of an overloaded '*x' or 'x[i]' that returns
+  // a borrow is implicit, at the operator's location; rebuilding the call
+  // adds it again.
+  if (E->getOpcode() == UO_Deref)
+    if (auto *Call =
+            dyn_cast<CXXOperatorCallExpr>(E->getSubExpr()->IgnoreImplicit());
+        Call && Call->getOperatorLoc() == E->getOperatorLoc() &&
+        (Call->getOperator() == OO_Subscript ||
+         Call->getOperator() == OO_Star) &&
+        Call->getType()->isBorrowType()) {
+      ExprResult NewCall = getDerived().TransformExpr(Call);
+      if (NewCall.isInvalid())
+        return ExprError();
+      if (!getDerived().AlwaysRebuild() && NewCall.get() == Call)
+        return E;
+      return NewCall;
+    }
+
   ExprResult SubExpr;
   if (E->getOpcode() == UO_AddrOf)
     SubExpr = TransformAddressOfOperand(E->getSubExpr());

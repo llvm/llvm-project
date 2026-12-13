@@ -15783,6 +15783,23 @@ void Sema::LookupOverloadedUnaryOp(OverloadCandidateSet &CandidateSet,
   AddBuiltinOperatorCandidates(Op, OpLoc, Args, CandidateSet);
 }
 
+/// [Safe C++] An overloaded '*x' or 'x[i]' that returns a borrow designates
+/// the borrowed object, as the built-in operators do: the call is
+/// dereferenced. Named calls, 'x.operator[](i)' and 'x(...)' are not. The
+/// dereference is placed at the call's operator location, which is how
+/// TreeTransform::TransformUnaryOperator recognizes it.
+static ExprResult derefSafeCxxOperatorResult(Sema &S, ExprResult R) {
+  if (R.isInvalid())
+    return R;
+  auto *Call = dyn_cast<CXXOperatorCallExpr>(R.get());
+  if (!Call || !Call->getType()->isBorrowType())
+    return R;
+  OverloadedOperatorKind K = Call->getOperator();
+  if (K != OO_Subscript && !(K == OO_Star && Call->getNumArgs() == 1))
+    return R;
+  return S.CreateBuiltinUnaryOp(Call->getOperatorLoc(), UO_Deref, Call);
+}
+
 ExprResult
 Sema::CreateOverloadedUnaryOp(SourceLocation OpLoc, UnaryOperatorKind Opc,
                               const UnresolvedSetImpl &Fns,
@@ -15906,7 +15923,9 @@ Sema::CreateOverloadedUnaryOp(SourceLocation OpLoc, UnaryOperatorKind Opc,
       if (CheckFunctionCall(FnDecl, TheCall,
                             FnDecl->getType()->castAs<FunctionProtoType>()))
         return ExprError();
-      return CheckForImmediateInvocation(MaybeBindToTemporary(TheCall), FnDecl);
+      return derefSafeCxxOperatorResult(
+          *this,
+          CheckForImmediateInvocation(MaybeBindToTemporary(TheCall), FnDecl));
     } else {
       // We matched a built-in operator. Convert the arguments, then
       // break out so that we will build the appropriate built-in
@@ -16796,8 +16815,9 @@ ExprResult Sema::CreateOverloadedArraySubscriptExpr(SourceLocation LLoc,
                               Method->getType()->castAs<FunctionProtoType>()))
           return ExprError();
 
-        return CheckForImmediateInvocation(MaybeBindToTemporary(TheCall),
-                                           FnDecl);
+        return derefSafeCxxOperatorResult(
+            *this, CheckForImmediateInvocation(MaybeBindToTemporary(TheCall),
+                                               FnDecl));
       } else {
         // We matched a built-in operator. Convert the arguments, then
         // break out so that we will build the appropriate built-in
