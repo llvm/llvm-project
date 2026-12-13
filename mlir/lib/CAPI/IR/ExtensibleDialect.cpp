@@ -123,6 +123,10 @@ bool mlirTypeIsADynamicType(MlirType type) {
   return llvm::isa<mlir::DynamicType>(unwrap(type));
 }
 
+MlirTypeID mlirDynamicTypeGetTypeID() {
+  return wrap(mlir::DynamicType::getTypeID());
+}
+
 MlirType mlirDynamicTypeGet(MlirDynamicTypeDefinition typeDef,
                             MlirAttribute *attrs, intptr_t numAttrs) {
   llvm::SmallVector<mlir::Attribute> attributes;
@@ -171,6 +175,10 @@ bool mlirAttributeIsADynamicAttr(MlirAttribute attr) {
   return llvm::isa<mlir::DynamicAttr>(unwrap(attr));
 }
 
+MlirTypeID mlirDynamicAttrGetTypeID(void) {
+  return wrap(mlir::DynamicAttr::getTypeID());
+}
+
 MlirAttribute mlirDynamicAttrGet(MlirDynamicAttrDefinition attrDef,
                                  MlirAttribute *attrs, intptr_t numAttrs) {
   llvm::SmallVector<mlir::Attribute> attributes;
@@ -210,21 +218,7 @@ mlirDynamicAttrDefinitionGetDialect(MlirDynamicAttrDefinition attrDef) {
 
 MlirDynamicOpDefinition mlirDynamicOpDefinitionLookup(MlirStringRef opName,
                                                       MlirContext context) {
-  std::optional<RegisteredOperationName> opNameFound =
-      RegisteredOperationName::lookup(unwrap(opName), unwrap(context));
-  assert(opNameFound && "operation name must be registered in the context");
-
-  // The original getImpl() is protected, so we create a small helper struct
-  // here.
-  struct RegisteredOperationNameWithImpl : RegisteredOperationName {
-    Impl *getImpl() { return RegisteredOperationName::getImpl(); }
-  };
-  OperationName::Impl *impl =
-      static_cast<RegisteredOperationNameWithImpl &>(*opNameFound).getImpl();
-
-  // TODO: we should enable llvm-style RTTI for `OperationName::Impl` and check
-  // whether the `impl` is a `DynamicOpDefinition` here.
-  return wrap(static_cast<DynamicOpDefinition *>(impl));
+  return wrap(DynamicOpDefinition::lookup(unwrap(opName), unwrap(context)));
 }
 
 void mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
@@ -235,19 +229,16 @@ void mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
     if (destructFn)
       destructFn(data);
   };
-
-  auto ownedUserData =
-      std::unique_ptr<void, decltype(deleter)>(userData, deleter);
+  std::unique_ptr<void, decltype(deleter)> ownedUserData(userData, deleter);
+  if (!fn) {
+    unwrap(opDef)->setGetCanonicalizationPatternsFn(
+        [](RewritePatternSet &, MLIRContext *) {});
+    return;
+  }
 
   unwrap(opDef)->setGetCanonicalizationPatternsFn(
       [fn, ownedUserData = std::move(ownedUserData)](
           RewritePatternSet &patterns, MLIRContext *context) {
         fn(wrap(&patterns), wrap(context), ownedUserData.get());
       });
-}
-
-bool mlirDynamicOpDefinitionAddTrait(MlirDynamicOpDefinition opDef,
-                                     MlirDynamicOpTrait dynamicOpTrait) {
-  std::unique_ptr<DynamicOpTrait> trait(unwrap(dynamicOpTrait));
-  return unwrap(opDef)->addTrait(std::move(trait));
 }

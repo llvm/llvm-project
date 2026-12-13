@@ -82,21 +82,16 @@ private:
 class PyTypeConverter;
 class MLIR_PYTHON_API_EXPORTED PyRewritePatternSet {
 public:
-  // Keep construction and destruction inline so the support library can use
-  // this wrapper without depending on extension-module symbols.
-
   /// Create an owned pattern set.
-  PyRewritePatternSet(MlirContext ctx)
-      : patterns(mlirRewritePatternSetCreate(ctx)), owned(true) {}
+  PyRewritePatternSet(MlirContext ctx);
 
   /// Create a non-owning reference to an existing pattern set.
-  PyRewritePatternSet(MlirRewritePatternSet patterns)
-      : patterns(patterns), owned(false) {}
+  PyRewritePatternSet(MlirRewritePatternSet patterns);
 
-  ~PyRewritePatternSet() {
-    if (owned && patterns.ptr)
-      mlirRewritePatternSetDestroy(patterns);
-  }
+  ~PyRewritePatternSet();
+
+  /// Invalidate a borrowed set when the callback that supplied it returns.
+  void invalidate();
 
   MlirRewritePatternSet get() const;
 

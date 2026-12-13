@@ -427,6 +427,12 @@ class Operation(ir.OpView):
     class MyOp(Operation, dialect=MyDialect, name=..):
       ...
     ```
+
+    To provide canonicalization patterns, define a static method
+    `get_canonicalization_patterns(patterns)` or a class method
+    `get_canonicalization_patterns(cls, patterns)`. Add patterns with
+    `patterns.add(root, match_and_rewrite)`. The pattern set is only valid
+    during the call.
     """
 
     def __init__(*args, **kwargs):
@@ -675,15 +681,15 @@ class Operation(ir.OpView):
 
     @classmethod
     def _attach_hooks(cls) -> None:
-        if hasattr(cls, "get_canonicalization_patterns"):
+        hook = getattr(cls, "get_canonicalization_patterns", None)
+        if hook is None:
+            return
 
-            def get_canonicalization_patterns(patterns, context):
-                with context:
-                    (cls.get_canonicalization_patterns)(patterns)
+        def populate(patterns, context):
+            with context:
+                hook(patterns)
 
-            ir.DynamicOpDefinition(
-                cls.OPERATION_NAME
-            ).set_get_canonicalization_patterns_fn(get_canonicalization_patterns)
+        _cext.rewrite._set_canonicalization_patterns(cls.OPERATION_NAME, populate)
 
     @classmethod
     def _emit_operation(cls) -> None:

@@ -51,6 +51,40 @@ static void testDynamicOpTraitAttachment(MlirContext ctx) {
   }
 }
 
+static void populatePatterns(MlirRewritePatternSet patterns, MlirContext ctx,
+                             void *userData) {}
+
+static void destroyHook(void *userData) { ++*(int *)userData; }
+
+static void testDynamicOpDefinition(MlirContext ctx, int *numDestroyed) {
+  // CHECK:      foo.op is dynamic: 1
+  // CHECK-NEXT: foo.missing is dynamic: 0
+  // CHECK-NEXT: builtin.module is dynamic: 0
+  const char *names[] = {"foo.op", "foo.missing", "builtin.module"};
+  for (int i = 0; i < 3; ++i) {
+    MlirDynamicOpDefinition def = mlirDynamicOpDefinitionLookup(
+        mlirStringRefCreateFromCString(names[i]), ctx);
+    fprintf(stderr, "%s is dynamic: %d\n", names[i],
+            !mlirDynamicOpDefinitionIsNull(def));
+  }
+
+  MlirDynamicOpDefinition def = mlirDynamicOpDefinitionLookup(
+      mlirStringRefCreateFromCString("foo.op"), ctx);
+  // CHECK-NEXT: After registration: 0
+  // CHECK-NEXT: After registration: 1
+  for (int i = 0; i < 2; ++i) {
+    mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
+        def, populatePatterns, destroyHook, numDestroyed);
+    fprintf(stderr, "After registration: %d\n", *numDestroyed);
+  }
+  // CHECK-NEXT: After clearing: 2
+  mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(def, NULL, NULL,
+                                                          NULL);
+  fprintf(stderr, "After clearing: %d\n", *numDestroyed);
+  mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
+      def, populatePatterns, destroyHook, numDestroyed);
+}
+
 void testVariadicityAttributes(MlirContext ctx) {
   MlirAttribute variadicitySingle =
       mlirIRDLVariadicityAttrGet(ctx, mlirStringRefCreateFromCString("single"));
@@ -98,10 +132,14 @@ int main(void) {
   mlirModuleDestroy(usingModule);
 
   testDynamicOpTraitAttachment(ctx);
+  int numDestroyed = 0;
+  testDynamicOpDefinition(ctx, &numDestroyed);
 
   // Test variadicity attributes.
   testVariadicityAttributes(ctx);
 
   mlirContextDestroy(ctx);
+  // CHECK: After context destruction: 3
+  fprintf(stderr, "After context destruction: %d\n", numDestroyed);
   return 0;
 }

@@ -183,32 +183,35 @@ mlirDynamicAttrDefinitionGetName(MlirDynamicAttrDefinition attrDef);
 MLIR_CAPI_EXPORTED MlirDialect
 mlirDynamicAttrDefinitionGetDialect(MlirDynamicAttrDefinition attrDef);
 
-/// Look up a dynamic operation definition by operation name in a given context.
-/// Note that the operation name must be modeled by dynamic dialect and must be
-/// registered.
+/// Look up a dynamic operation definition by its fully qualified name.
+/// Returns a null handle for an unregistered or statically defined operation.
+/// The definition is owned by the context.
 MLIR_CAPI_EXPORTED MlirDynamicOpDefinition
 mlirDynamicOpDefinitionLookup(MlirStringRef opName, MlirContext context);
 
-/// The hook function type for getting canonicalization patterns for a given
-/// dynamic operation definition.
+/// Returns true if the dynamic operation definition is null.
+static inline bool
+mlirDynamicOpDefinitionIsNull(MlirDynamicOpDefinition opDef) {
+  return !opDef.ptr;
+}
+
+/// Populate the canonicalization patterns for a dynamic operation. The pattern
+/// set is borrowed and may only be used during the callback.
 typedef void (*MlirDynamicOpDefinitionGetCanonicalizationPatternsFn)(
     MlirRewritePatternSet patterns, MlirContext context, void *userData);
 
-/// The hook function type for destructing the userData in callbacks of a
-/// dynamic operation definition.
+/// Destroy the user data associated with a dynamic operation hook.
 typedef void (*MlirDynamicOpDefinitionDestructUserDataFn)(void *userData);
 
-/// Set the hook returning any canonicalization pattern rewrites that the op
-/// supports for a given dynamic operation definition.
+/// Set the canonicalization hook for a non-null dynamic operation definition.
+/// The hook takes ownership of userData. If provided, destructFn is called on
+/// non-null userData when the hook is replaced or the context is destroyed.
+/// Passing a null fn clears the hook and disposes of any supplied userData
+/// immediately.
 MLIR_CAPI_EXPORTED void mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(
     MlirDynamicOpDefinition opDef,
     MlirDynamicOpDefinitionGetCanonicalizationPatternsFn fn,
     MlirDynamicOpDefinitionDestructUserDataFn destructFn, void *userData);
-
-/// Add a dynamic op trait to the given dynamic operation definition.
-MLIR_CAPI_EXPORTED bool
-mlirDynamicOpDefinitionAddTrait(MlirDynamicOpDefinition opDef,
-                                MlirDynamicOpTrait dynamicOpTrait);
 
 #ifdef __cplusplus
 }

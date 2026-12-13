@@ -2,6 +2,7 @@
 
 from mlir.ir import *
 from mlir.dialects import arith
+from mlir.dialects._ods_common import _cext
 from mlir.dialects.ext import *
 from mlir.passmanager import PassManager
 from mlir.rewrite import *
@@ -1268,6 +1269,8 @@ def testExtDialectWithPublicInterfaces():
 # CHECK: TEST: testExtDialectCanonicalizationPatterns
 @run
 def testExtDialectCanonicalizationPatterns():
+    saved = []
+
     class TestCanonicalization(Dialect, name="ext_canonicalization"):
         pass
 
@@ -1277,6 +1280,8 @@ def testExtDialectCanonicalizationPatterns():
 
         @staticmethod
         def get_canonicalization_patterns(patterns):
+            saved.append((patterns, Context.current))
+
             def replace_with_input(op, rewriter):
                 rewriter.replace_op(op, [op.input])
 
@@ -1285,7 +1290,7 @@ def testExtDialectCanonicalizationPatterns():
     class SinkOp(TestCanonicalization.Operation, name="sink"):
         input: Operand[IntegerType[32]]
 
-    with Context(), Location.unknown():
+    with Context() as ctx, Location.unknown():
         TestCanonicalization.load()
 
         i32 = IntegerType.get_signless(32)
@@ -1296,7 +1301,22 @@ def testExtDialectCanonicalizationPatterns():
             SinkOp(canonicalized)
 
         assert module.operation.verify()
-        PassManager.parse("builtin.module(canonicalize)").run(module.operation)
+        pm = PassManager.parse("builtin.module(canonicalize)")
+        assert not saved
+
+        # The callback should see the operation's context, even if another
+        # context is current when running the pass.
+        with Context() as other:
+            pm.run(module.operation)
+            assert Context.current is other
+        patterns, context = saved.pop()
+        assert context is ctx
+        try:
+            patterns.add(CanonicalizeOp, lambda op, rewriter: True)
+        except RuntimeError as e:
+            assert "no longer valid" in str(e)
+        else:
+            raise AssertionError("expected a borrowed pattern set to expire")
 
         # CHECK: module {
         # CHECK:   %[[ONE:.*]] = arith.constant 1 : i32
@@ -1304,6 +1324,41 @@ def testExtDialectCanonicalizationPatterns():
         # CHECK:   "ext_canonicalization.sink"(%[[ONE]]) : (i32) -> ()
         # CHECK: }
         print(module)
+
+
+# CHECK: TEST: testExtDialectCanonicalizationErrors
+@run
+def testExtDialectCanonicalizationErrors():
+    class TestErrors(Dialect, name="ext_canonicalization_errors"):
+        pass
+
+    class BrokenOp(TestErrors.Operation, name="broken"):
+        @classmethod
+        def get_canonicalization_patterns(cls, patterns):
+            raise ValueError(f"failed to collect patterns for {cls.OPERATION_NAME}")
+
+    with Context(), Location.unknown():
+        TestErrors.load()
+        for name in ("builtin.module", "ext_canonicalization_errors.missing"):
+            try:
+                _cext.rewrite._set_canonicalization_patterns(name, lambda *_: None)
+            except ValueError as e:
+                assert name in str(e)
+            else:
+                raise AssertionError(f"expected registration to fail for {name}")
+
+        # The native hook cannot propagate exceptions through the pass manager.
+        errors = []
+        old_hook = sys.unraisablehook
+        try:
+            sys.unraisablehook = lambda args: errors.append(str(args.exc_value))
+            pm = PassManager.parse("builtin.module(canonicalize)")
+            pm.run(Module.create().operation)
+        finally:
+            sys.unraisablehook = old_hook
+        assert errors == [
+            "failed to collect patterns for ext_canonicalization_errors.broken"
+        ]
 
 
 # CHECK: TEST: testExtDialectWithPure
