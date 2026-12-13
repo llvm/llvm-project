@@ -1054,11 +1054,11 @@ MLocTracker::MLocTracker(MachineFunction &MF, const TargetInstrInfo &TII,
   // regmasks that claim to clobber SP).
   Register SP = TLI.getStackPointerRegisterToSaveRestore();
   if (SP) {
-    unsigned ID = getLocID(SP);
-    (void)lookupOrTrackRegister(ID);
-
     for (MCRegAliasIterator RAI(SP, &TRI, true); RAI.isValid(); ++RAI)
       SPAliases.insert(*RAI);
+
+    unsigned ID = getLocID(SP);
+    (void)lookupOrTrackRegister(ID);
   }
 
   // Build some common stack positions -- full registers being spilt to the
@@ -1126,19 +1126,20 @@ LocIdx MLocTracker::trackRegister(unsigned ID) {
 
   LocIdxToIDNum[NewIdx] = ValNum;
   LocIdxToLocID[NewIdx] = ID;
+  if (!SPAliases.count(ID))
+    TrackedNonSPRegs.emplace_back(NewIdx, ID);
   return NewIdx;
 }
 
 void MLocTracker::writeRegMask(const MachineOperand *MO, unsigned CurBB,
                                unsigned InstID) {
-  // Def any register we track have that isn't preserved. The regmask
+  // Def any register we track that isn't preserved. The regmask
   // terminates the liveness of a register, meaning its value can't be
   // relied upon -- we represent this by giving it a new value.
-  for (auto Location : locations()) {
-    unsigned ID = LocIdxToLocID[Location.Idx];
-    // Don't clobber SP, even if the mask says it's clobbered.
-    if (ID < NumRegs && !SPAliases.count(ID) && MO->clobbersPhysReg(ID))
-      defReg(ID, CurBB, InstID);
+  const uint32_t *RegMask = MO->getRegMask();
+  for (const auto &[Idx, ID] : TrackedNonSPRegs) {
+    if (MachineOperand::clobbersPhysReg(RegMask, ID))
+      LocIdxToIDNum[Idx] = ValueIDNum(CurBB, InstID, Idx);
   }
   Masks.push_back(std::make_pair(MO, InstID));
 }
@@ -1909,45 +1910,42 @@ void InstrRefBasedLDV::transferRegisterDef(MachineInstr &MI) {
 
   // Test whether we should ignore a def of this register due to it being part
   // of the stack pointer.
-  auto IgnoreSPAlias = [this, &MI, CallChangesSP](Register R) -> bool {
-    if (CallChangesSP)
-      return false;
-    return MI.isCall() && MTracker->SPAliases.count(R);
+  bool IsNormalCall = !CallChangesSP && MI.isCall();
+  auto IgnoreSPAlias = [this, IsNormalCall](Register R) -> bool {
+    return IsNormalCall && MTracker->SPAliases.count(R);
   };
 
-  // Find the regs killed by MI, and find regmasks of preserved regs.
-  // Max out the number of statically allocated elements in `DeadRegs`, as this
-  // prevents fallback to std::set::count() operations.
-  SmallSet<uint32_t, 32> DeadRegs;
-  SmallVector<const uint32_t *, 4> RegMasks;
+  // Tell MLocTracker about all direct register definitions, and collect any
+  // regmasks and active clobbered locations for TransferTracker.
   SmallVector<const MachineOperand *, 4> RegMaskPtrs;
+  SmallSet<LocIdx, 8> ActiveDeadLocs;
+  const bool TrackActiveClobbers = TTracker && !TTracker->ActiveMLocs.empty();
   for (const MachineOperand &MO : MI.operands()) {
     // Determine whether the operand is a register def.
     if (MO.isReg() && MO.isDef() && MO.getReg() && MO.getReg().isPhysical() &&
         !IgnoreSPAlias(MO.getReg())) {
       // Remove ranges of all aliased registers.
-      for (MCRegAliasIterator RAI(MO.getReg(), TRI, true); RAI.isValid(); ++RAI)
-        // FIXME: Can we break out of this loop early if no insertion occurs?
-        DeadRegs.insert((*RAI).id());
+      for (MCRegAliasIterator RAI(MO.getReg(), TRI, true); RAI.isValid();
+           ++RAI) {
+        LocIdx Loc = MTracker->defReg(*RAI, CurBB, CurInst);
+        if (TrackActiveClobbers && TTracker->ActiveMLocs.contains(Loc))
+          ActiveDeadLocs.insert(Loc);
+      }
     } else if (MO.isRegMask()) {
-      RegMasks.push_back(MO.getRegMask());
       RegMaskPtrs.push_back(&MO);
     }
   }
-
-  // Tell MLocTracker about all definitions, of regmasks and otherwise.
-  for (uint32_t DeadReg : DeadRegs)
-    MTracker->defReg(DeadReg, CurBB, CurInst);
 
   for (const auto *MO : RegMaskPtrs)
     MTracker->writeRegMask(MO, CurBB, CurInst);
 
   // If this instruction writes to a spill slot, def that slot.
+  std::optional<SpillLocationNo> FoldedSpillNo;
   if (hasFoldedStackStore(MI)) {
-    if (std::optional<SpillLocationNo> SpillNo =
-            extractSpillBaseRegAndOffset(MI)) {
+    FoldedSpillNo = extractSpillBaseRegAndOffset(MI);
+    if (FoldedSpillNo) {
       for (unsigned int I = 0; I < MTracker->NumSlotIdxes; ++I) {
-        unsigned SpillID = MTracker->getSpillIDWithIdx(*SpillNo, I);
+        unsigned SpillID = MTracker->getSpillIDWithIdx(*FoldedSpillNo, I);
         LocIdx L = MTracker->getSpillMLoc(SpillID);
         MTracker->setMLoc(L, ValueIDNum(CurBB, CurInst, L));
       }
@@ -1962,38 +1960,41 @@ void InstrRefBasedLDV::transferRegisterDef(MachineInstr &MI) {
   // different location.
 
   // Inform TTracker about any direct clobbers.
-  for (MCRegister DeadReg : DeadRegs) {
-    LocIdx Loc = MTracker->lookupOrTrackRegister(MTracker->getLocID(DeadReg));
+  for (LocIdx Loc : ActiveDeadLocs)
     TTracker->clobberMloc(Loc, MI.getIterator(), false);
-  }
 
   // Look for any clobbers performed by a register mask. Only test locations
   // that are actually being tracked.
-  if (!RegMaskPtrs.empty()) {
-    for (auto L : MTracker->locations()) {
-      // Stack locations can't be clobbered by regmasks.
-      if (MTracker->isSpill(L.Idx))
-        continue;
+  if (!RegMaskPtrs.empty() && !TTracker->ActiveMLocs.empty()) {
+    if (IsNormalCall) {
+      for (const auto &[Idx, Reg] : MTracker->TrackedNonSPRegs) {
+        for (const auto *MO : RegMaskPtrs)
+          if (MO->clobbersPhysReg(Reg))
+            TTracker->clobberMloc(Idx, MI.getIterator(), false);
+      }
+    } else {
+      for (auto L : MTracker->locations()) {
+        // Stack locations can't be clobbered by regmasks.
+        if (MTracker->isSpill(L.Idx))
+          continue;
 
-      Register Reg = MTracker->LocIdxToLocID[L.Idx];
-      if (IgnoreSPAlias(Reg))
-        continue;
+        Register Reg = MTracker->LocIdxToLocID[L.Idx];
+        if (IgnoreSPAlias(Reg))
+          continue;
 
-      for (const auto *MO : RegMaskPtrs)
-        if (MO->clobbersPhysReg(Reg))
-          TTracker->clobberMloc(L.Idx, MI.getIterator(), false);
+        for (const auto *MO : RegMaskPtrs)
+          if (MO->clobbersPhysReg(Reg))
+            TTracker->clobberMloc(L.Idx, MI.getIterator(), false);
+      }
     }
   }
 
   // Tell TTracker about any folded stack store.
-  if (hasFoldedStackStore(MI)) {
-    if (std::optional<SpillLocationNo> SpillNo =
-            extractSpillBaseRegAndOffset(MI)) {
-      for (unsigned int I = 0; I < MTracker->NumSlotIdxes; ++I) {
-        unsigned SpillID = MTracker->getSpillIDWithIdx(*SpillNo, I);
-        LocIdx L = MTracker->getSpillMLoc(SpillID);
-        TTracker->clobberMloc(L, MI.getIterator(), true);
-      }
+  if (FoldedSpillNo) {
+    for (unsigned int I = 0; I < MTracker->NumSlotIdxes; ++I) {
+      unsigned SpillID = MTracker->getSpillIDWithIdx(*FoldedSpillNo, I);
+      LocIdx L = MTracker->getSpillMLoc(SpillID);
+      TTracker->clobberMloc(L, MI.getIterator(), true);
     }
   }
 }
@@ -2421,13 +2422,8 @@ void InstrRefBasedLDV::produceMLocTransferFunction(
 
   // Compute a bitvector of all the registers that are tracked in this block.
   BitVector UsedRegs(TRI->getNumRegs());
-  for (auto Location : MTracker->locations()) {
-    unsigned ID = MTracker->LocIdxToLocID[Location.Idx];
-    // Ignore stack slots, and aliases of the stack pointer.
-    if (ID >= TRI->getNumRegs() || MTracker->SPAliases.count(ID))
-      continue;
+  for (const auto &[Idx, ID] : MTracker->TrackedNonSPRegs)
     UsedRegs.set(ID);
-  }
 
   // Check that any regmask-clobber of a register that gets tracked, is not
   // live-through in the transfer function. It needs to be clobbered at the
