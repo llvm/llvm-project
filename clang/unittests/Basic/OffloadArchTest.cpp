@@ -34,17 +34,17 @@ TEST(OffloadArchTest, TargetArchClassification) {
   EXPECT_FALSE(IntelCPU.isAMDGCNSPIRV());
   EXPECT_TRUE(IntelCPU.isIntel());
   EXPECT_TRUE(IntelCPU.isIntelCPU());
-  EXPECT_FALSE(IntelCPU.isIntelGPU());
+  EXPECT_FALSE(IntelCPU.isIntelGPUPhysicalDevice());
 
   OffloadArch IntelGPU = parse("xe-bmg-g21");
   EXPECT_TRUE(IntelGPU.isIntel());
   EXPECT_FALSE(IntelGPU.isIntelCPU());
-  EXPECT_TRUE(IntelGPU.isIntelGPU());
-  EXPECT_TRUE(parse("xe-dg2").isIntelGPU());
+  EXPECT_TRUE(IntelGPU.isIntelGPUPhysicalDevice());
+  EXPECT_TRUE(parse("xe-dg2").isIntelGPUPhysicalDevice());
 
   OffloadArch IGCA = parse("igca_20ca");
-  EXPECT_TRUE(IGCA.isIntelIGCA());
-  EXPECT_FALSE(IGCA.isIntelGPU());
+  EXPECT_TRUE(IGCA.isIntelGPUVirtualArch());
+  EXPECT_FALSE(IGCA.isIntelGPUPhysicalDevice());
   EXPECT_FALSE(IGCA.isIntelCPU());
   EXPECT_TRUE(IGCA.isIntel());
   EXPECT_FALSE(IGCA.isNVPTX());
@@ -71,7 +71,7 @@ TEST(OffloadArchTest, RoundTrip) {
         "igca_20c", "igca_20ca", "igca_15r", "igca_15ra", "generic"}) {
     OffloadArch A = parse(Name);
     EXPECT_FALSE(A.isUnknown()) << Name;
-    EXPECT_STREQ(OffloadArchToString(A), Name);
+    EXPECT_EQ(OffloadArchToString(A), Name);
   }
 }
 
@@ -79,17 +79,26 @@ TEST(OffloadArchTest, IntelGPUOtherSpellings) {
   // An alias and a numeric name denote the device and print as its name.
   EXPECT_EQ(parse("xe-arl-u"), parse("xe-mtl-u"));
   EXPECT_EQ(parse("xe_12.60.7"), parse("xe-pvc"));
-  EXPECT_STREQ(OffloadArchToString(parse("xe-tgllp")), "xe-tgl");
-  EXPECT_STREQ(OffloadArchToString(parse("xe_20.1.0")), "xe-bmg-g21");
+  EXPECT_EQ(OffloadArchToString(parse("xe-tgllp")), "xe-tgl");
+  EXPECT_EQ(OffloadArchToString(parse("xe_20.1.0")), "xe-bmg-g21");
 
   // An unlisted numeric name and the old bmg_g21 spelling are unknown.
   EXPECT_TRUE(parse("xe_40.11.0").isUnknown());
   EXPECT_TRUE(parse("bmg_g21").isUnknown());
 }
 
+TEST(OffloadArchTest, VirtualArch) {
+  // The virtual architecture of an Intel GPU is its IGCA target.
+  EXPECT_EQ(OffloadArchToVirtualArchString(parse("xe-mtl-u")), "igca_30r");
+  EXPECT_EQ(OffloadArchToVirtualArchString(parse("xe-mtl-h")), "igca_30r");
+  EXPECT_EQ(OffloadArchToVirtualArchString(parse("xe-pvc")), "igca_20ca");
+  EXPECT_EQ(OffloadArchToVirtualArchString(parse("igca_30r")), "igca_30r");
+  EXPECT_EQ(OffloadArchToVirtualArchString(parse("sm_70")), "compute_70");
+}
+
 TEST(OffloadArchTest, Defaults) {
-  EXPECT_STREQ(OffloadArchToString(OffloadArch::CudaDefault()), "sm_52");
-  EXPECT_STREQ(OffloadArchToString(OffloadArch::HIPDefault()), "gfx906");
+  EXPECT_EQ(OffloadArchToString(OffloadArch::CudaDefault()), "sm_52");
+  EXPECT_EQ(OffloadArchToString(OffloadArch::HIPDefault()), "gfx906");
 }
 
 // Every AMDGPU gfx OffloadArch must round-trip through its subarch and
@@ -123,7 +132,7 @@ TEST(OffloadArchTest, IntelIGCAComparison) {
                            "igca_35"};
   for (size_t I = 0; I < std::size(Ordered); ++I) {
     OffloadArch A = parse(Ordered[I]);
-    ASSERT_TRUE(A.isIntelIGCA()) << Ordered[I];
+    ASSERT_TRUE(A.isIntelGPUVirtualArch()) << Ordered[I];
     EXPECT_EQ(A, parse(Ordered[I])) << Ordered[I];
     EXPECT_FALSE(A < A) << Ordered[I];
     if (I + 1 < std::size(Ordered)) {

@@ -38,5 +38,5 @@ void foo() {
 // OGCG-NEXT:    %[[TMP:.*]] = alloca ptr, align 8, addrspace(5)
 // OGCG-NEXT:    %[[FMT_CAST:.*]] = addrspacecast ptr addrspace(5) %[[FMT]] to ptr
 // OGCG-NEXT:    %[[TMP_CAST:.*]] = addrspacecast ptr addrspace(5) %[[TMP]] to ptr
-// OGCG:         %[[DECAY:.*]] = getelementptr inbounds [6 x i8], ptr %[[FMT_CAST]], i64 0, i64 0
+// OGCG:         %[[DECAY:.*]] = getelementptr inbounds i8, ptr %[[FMT_CAST]], i64 0
 // OGCG:         store ptr %[[DECAY]], ptr %[[TMP_CAST]], align 8

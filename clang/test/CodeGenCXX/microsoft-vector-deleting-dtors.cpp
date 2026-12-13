@@ -128,7 +128,7 @@ void kernelTest() {
 // CHECK-NEXT:   br label %delete.end
 // CHECK: vdtor.call:
 // CHECK-NEXT:   %[[VTABLE:.*]] = load ptr, ptr %[[LPTR]]
-// CHECK-NEXT:   %[[FPGEP:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE]], i64 0
+// CHECK-NEXT:   %[[FPGEP:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], {{i32|i64}} 0
 // CHECK-NEXT:   %[[FPLOAD:.*]]  = load ptr, ptr %[[FPGEP]]
 // X64-NEXT:   %[[CALL:.*]] = call noundef ptr %[[FPLOAD]](ptr noundef nonnull align 8 dereferenceable(8) %[[LPTR]], i32 noundef 3)
 // X86-NEXT:   %[[CALL:.*]] = call x86_thiscallcc noundef ptr %[[FPLOAD]](ptr noundef nonnull align 4 dereferenceable(4) %[[LPTR]], i32 noundef 3)
@@ -146,12 +146,12 @@ void kernelTest() {
 // CLANG21: delete.notnull:
 // CLANG21-NEXT:   %1 = getelementptr inbounds i8, ptr %0, i64 -8
 // CLANG21-NEXT:   %2 = load i64, ptr %1
-// CLANG21-NEXT:   %delete.end = getelementptr inbounds %struct.Bird, ptr %0, i64 %2
+// CLANG21-NEXT:   %delete.end = getelementptr inbounds [8 x i8], ptr %0, i64 %2
 // CLANG21-NEXT:   %arraydestroy.isempty = icmp eq ptr %0, %delete.end
 // CLANG21-NEXT:   br i1 %arraydestroy.isempty, label %arraydestroy.done1, label %arraydestroy.body
 // CLANG21: arraydestroy.body:
 // CLANG21-NEXT:   %arraydestroy.elementPast = phi ptr [ %delete.end, %delete.notnull ], [ %arraydestroy.element, %arraydestroy.body ]
-// CLANG21-NEXT:   %arraydestroy.element = getelementptr inbounds %struct.Bird, ptr %arraydestroy.elementPast, i64 -1
+// CLANG21-NEXT:   %arraydestroy.element = getelementptr inbounds i8, ptr %arraydestroy.elementPast, i64 -8
 // CLANG21-NEXT:   call void @"??1Bird@@UEAA@XZ"(ptr noundef nonnull align 8 dead_on_return(8) dereferenceable(8) %arraydestroy.element)
 // CLANG21-NEXT:   %arraydestroy.done = icmp eq ptr %arraydestroy.element, %0
 // CLANG21-NEXT:   br i1 %arraydestroy.done, label %arraydestroy.done1, label %arraydestroy.body
@@ -188,7 +188,7 @@ void kernelTest() {
 // CHECK-NEXT:   br label %delete.end
 // CHECK: vdtor.call:                                       ; preds = %delete.notnull
 // CHECK-NEXT:   %[[VTABLE:.*]] = load ptr, ptr %[[DEL_PTR]]
-// CHECK-NEXT:   %[[FPGEP:.*]] = getelementptr inbounds ptr, ptr %[[VTABLE]], i64 0
+// CHECK-NEXT:   %[[FPGEP:.*]] = getelementptr inbounds i8, ptr %[[VTABLE]], {{i32|i64}} 0
 // CHECK-NEXT:   %[[FPLOAD:.*]]  = load ptr, ptr %[[FPGEP]]
 // X64-NEXT:   %[[CALL:.*]] = call noundef ptr %[[FPLOAD]](ptr noundef nonnull align 8 dereferenceable(8) %[[DEL_PTR]], i32 noundef 3)
 // X86-NEXT:   %[[CALL:.*]] = call x86_thiscallcc noundef ptr %[[FPLOAD]](ptr noundef nonnull align 4 dereferenceable(4) %[[DEL_PTR]], i32 noundef 3)
@@ -226,13 +226,13 @@ void kernelTest() {
 // X86-NEXT:   %[[COOKIEGEP:.*]] = getelementptr inbounds i8, ptr %[[LTHIS]], i32 -4
 // X64-NEXT:   %[[HOWMANY:.*]] = load i64, ptr %[[COOKIEGEP]]
 // X86-NEXT:   %[[HOWMANY:.*]] = load i32, ptr %[[COOKIEGEP]]
-// X64-NEXT:   %[[END:.*]] = getelementptr inbounds %struct.Parrot, ptr %[[LTHIS]], i64 %[[HOWMANY]]
-// X86-NEXT:   %[[END:.*]] = getelementptr inbounds %struct.Parrot, ptr %[[LTHIS]], i32 %[[HOWMANY]]
+// X64-NEXT:   %[[END:.*]] = getelementptr inbounds [8 x i8], ptr %[[LTHIS]], i64 %[[HOWMANY]]
+// X86-NEXT:   %[[END:.*]] = getelementptr inbounds [4 x i8], ptr %[[LTHIS]], i32 %[[HOWMANY]]
 // CHECK-NEXT:   br label %arraydestroy.body
 // CHECK: arraydestroy.body:
 // CHECK-NEXT:   %[[PASTELEM:.*]] = phi ptr [ %delete.end, %dtor.vector ], [ %arraydestroy.element, %arraydestroy.body ]
-// X64-NEXT:   %[[CURELEM:.*]] = getelementptr inbounds %struct.Parrot, ptr %[[PASTELEM]], i64 -1
-// X86-NEXT:   %[[CURELEM:.*]] = getelementptr inbounds %struct.Parrot, ptr %[[PASTELEM]], i32 -1
+// X64-NEXT:   %[[CURELEM:.*]] = getelementptr inbounds i8, ptr %[[PASTELEM]], i64 -8
+// X86-NEXT:   %[[CURELEM:.*]] = getelementptr inbounds i8, ptr %[[PASTELEM]], i32 -4
 // X64-NEXT:   call void @"??1Parrot@@UEAA@XZ"(ptr noundef nonnull align 8 dead_on_return(8) dereferenceable(8) %[[CURELEM]])
 // X86-NEXT:   call x86_thiscallcc void @"??1Parrot@@UAE@XZ"(ptr noundef nonnull align 4 dead_on_return(4) dereferenceable(4) %[[CURELEM]])
 // CHECK-NEXT:   %[[DONE:.*]] = icmp eq ptr %[[CURELEM]], %[[LTHIS]]
@@ -349,13 +349,13 @@ void foobartest() {
 // X86-NEXT:  %2 = getelementptr inbounds i8, ptr %this1, i32 -4
 // X64-NEXT:  %3 = load i64, ptr %2
 // X86-NEXT:  %3 = load i32, ptr %2
-// X64-NEXT:  %delete.end = getelementptr inbounds %struct.Derived, ptr %this1, i64 %3
-// X86-NEXT:  %delete.end = getelementptr inbounds %struct.Derived, ptr %this1, i32 %3
+// X64-NEXT:  %delete.end = getelementptr inbounds [16 x i8], ptr %this1, i64 %3
+// X86-NEXT:  %delete.end = getelementptr inbounds [8 x i8], ptr %this1, i32 %3
 // CHECK-NEXT:  br label %arraydestroy.body
 // CHECK: arraydestroy.body:
 // CHECK-NEXT:  %arraydestroy.elementPast = phi ptr [ %delete.end, %dtor.vector ], [ %arraydestroy.element, %arraydestroy.body ]
-// X64-NEXT:  %arraydestroy.element = getelementptr inbounds %struct.Derived, ptr %arraydestroy.elementPast, i64 -1
-// X86-NEXT:  %arraydestroy.element = getelementptr inbounds %struct.Derived, ptr %arraydestroy.elementPast, i32 -1
+// X64-NEXT:  %arraydestroy.element = getelementptr inbounds i8, ptr %arraydestroy.elementPast, i64 -16
+// X86-NEXT:  %arraydestroy.element = getelementptr inbounds i8, ptr %arraydestroy.elementPast, i32 -8
 // X64-NEXT:  call void @"??1Derived@@UEAA@XZ"(ptr noundef nonnull align 8 dead_on_return(16) dereferenceable(16) %arraydestroy.element)
 // X86-NEXT:  call x86_thiscallcc void @"??1Derived@@UAE@XZ"(ptr noundef nonnull align 4 dead_on_return(8) dereferenceable(8) %arraydestroy.element)
 // CHECK-NEXT:  %arraydestroy.done = icmp eq ptr %arraydestroy.element, %this1
