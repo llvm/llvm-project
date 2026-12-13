@@ -13628,13 +13628,15 @@ def err_builtin_launder_invalid_arg : Error<
 def err_builtin_assume_aligned_invalid_arg : Error<
   "non-pointer argument to '__builtin_assume_aligned' is not allowed">;
 
+def err_builtin_start_lifetime_invalid_arg : Error<
+  "argument to '__builtin_start_lifetime' must be a pointer to "
+  "%enum_select<StartLifetimeArgKind>{%NotObject{an object type}|"
+  "%CVQualified{a type that is not const or volatile}|"
+  "%NotAggregate{an aggregate type}|"
+  "%NotImplicitLifetime{an implicit-lifetime type}}0; %1 is not">;
 def err_builtin_is_within_lifetime_invalid_arg : Error<
   "%select{non-|function }0pointer argument to '__builtin_is_within_lifetime' "
   "is not allowed">;
-
-def err_builtin_start_lifetime_invalid_arg : Error<
-  "'__builtin_start_lifetime' argument must be a pointer to a complete "
-  "implicit-lifetime aggregate type, but got %0">;
 
 // A multi-component builtin type diagnostic. The first component broadly
 // selects a scalar or container type (scalar, vector or matrix). The second

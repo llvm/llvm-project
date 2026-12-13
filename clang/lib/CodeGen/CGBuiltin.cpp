@@ -5734,6 +5734,11 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
 
     return RValue::get(nullptr);
   }
+  case Builtin::BI__builtin_start_lifetime:
+    // Starting the lifetime of an implicit-lifetime aggregate, without
+    // initializing anything, is only an abstract-machine notion.
+    EmitIgnoredExpr(E->getArg(0));
+    return RValue::get(nullptr);
   case Builtin::BI__builtin_launder: {
     const Expr *Arg = E->getArg(0);
     QualType ArgTy = Arg->getType()->getPointeeType();
@@ -6435,11 +6440,6 @@ RValue CodeGenFunction::EmitBuiltinExpr(const GlobalDecl GD, unsigned BuiltinID,
   case Builtin::BI__builtin_operator_delete:
     EmitBuiltinNewDeleteCall(
         E->getCallee()->getType()->castAs<FunctionProtoType>(), E, true);
-    return RValue::get(nullptr);
-
-  case Builtin::BI__builtin_start_lifetime:
-    // No-op at runtime. Lifetime of implicit-lifetime aggregates
-    // begins automatically with storage acquisition.
     return RValue::get(nullptr);
 
   case Builtin::BI__builtin_is_aligned:

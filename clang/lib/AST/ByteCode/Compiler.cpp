@@ -6156,6 +6156,15 @@ bool Compiler<Emitter>::visitAPValueInitializer(const APValue &Val,
         continue;
       const Record::Field *RF = R->getField(I);
       QualType FieldType = RF->Decl->getType();
+
+      // A field not within its lifetime (P3726R2) stays that way.
+      if (F.isAbsent()) {
+        if (!this->emitGetPtrField(RF->Offset, Info) ||
+            !this->emitEndLifetime(Info) || !this->emitPopPtr(Info))
+          return false;
+        continue;
+      }
+
       // Fields.
       if (OptPrimType PT = RF->T) {
         if (!this->visitAPValue(F, *PT, Info))
@@ -6235,6 +6244,15 @@ bool Compiler<Emitter>::visitAPValueInitializer(const APValue &Val,
                                 : Val.getArrayInitializedElt(A);
       if (Elem.isIndeterminate())
         continue;
+
+      // An element not within its lifetime (P3726R2) stays that way.
+      if (Elem.isAbsent()) {
+        if (!this->emitConstUint32(A, Info) ||
+            !this->emitArrayElemPtrUint32(Info) ||
+            !this->emitEndLifetime(Info) || !this->emitPopPtr(Info))
+          return false;
+        continue;
+      }
 
       if (ElemT) {
         if (!this->visitAPValue(Elem, *ElemT, Info))

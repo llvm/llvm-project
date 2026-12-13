@@ -2365,6 +2365,9 @@ static ExprResult BuiltinIsWithinLifetime(Sema &S, CallExpr *TheCall) {
   return TheCall;
 }
 
+// __builtin_start_lifetime(p) (std::start_lifetime, P3726R2): p must point to
+// a complete implicit-lifetime aggregate type that is neither const nor
+// volatile.
 static ExprResult BuiltinStartLifetime(Sema &S, CallExpr *TheCall) {
   if (S.checkArgCount(TheCall, 1))
     return ExprError();
@@ -2372,47 +2375,35 @@ static ExprResult BuiltinStartLifetime(Sema &S, CallExpr *TheCall) {
   ExprResult Arg = S.DefaultFunctionArrayLvalueConversion(TheCall->getArg(0));
   if (Arg.isInvalid())
     return ExprError();
-  QualType ParamTy = Arg.get()->getType();
   TheCall->setArg(0, Arg.get());
   TheCall->setType(S.Context.VoidTy);
 
-  const auto *PT = ParamTy->getAs<PointerType>();
-  if (!PT) {
-    S.Diag(TheCall->getArg(0)->getExprLoc(),
-           diag::err_builtin_start_lifetime_invalid_arg)
-        << ParamTy;
+  Expr *A = Arg.get();
+  if (A->isTypeDependent())
+    return TheCall;
+  namespace Kind = diag::StartLifetimeArgKind;
+  auto Invalid = [&](unsigned Reason, QualType T) {
+    S.Diag(A->getExprLoc(), diag::err_builtin_start_lifetime_invalid_arg)
+        << Reason << T << A->getSourceRange();
     return ExprError();
-  }
+  };
 
-  QualType PointeeTy = PT->getPointeeType();
-
-  // Mandates: T is a complete type
-  if (S.RequireCompleteType(TheCall->getArg(0)->getExprLoc(), PointeeTy,
-                            diag::err_incomplete_type))
+  const auto *PT = A->getType()->getAs<PointerType>();
+  if (!PT)
+    return Invalid(Kind::NotObject, A->getType());
+  QualType T = PT->getPointeeType();
+  if (!T->isObjectType())
+    return Invalid(Kind::NotObject, T);
+  if (T->isDependentType())
+    return TheCall;
+  if (S.RequireCompleteType(A->getExprLoc(), T, diag::err_incomplete_type))
     return ExprError();
-
-  // Mandates: T is an implicit-lifetime aggregate type
-  // Check aggregate first
-  if (!PointeeTy->isAggregateType()) {
-    S.Diag(TheCall->getArg(0)->getExprLoc(),
-           diag::err_builtin_start_lifetime_invalid_arg)
-        << PointeeTy;
-    return ExprError();
-  }
-
-  // Check implicit-lifetime: for aggregates, destructor must not be
-  // user-provided
-  if (const auto *RD = PointeeTy->getAsCXXRecordDecl()) {
-    if (const auto *Dtor = RD->getDestructor()) {
-      if (Dtor->isUserProvided()) {
-        S.Diag(TheCall->getArg(0)->getExprLoc(),
-               diag::err_builtin_start_lifetime_invalid_arg)
-            << PointeeTy;
-        return ExprError();
-      }
-    }
-  }
-
+  if (T.isConstQualified() || T.isVolatileQualified())
+    return Invalid(Kind::CVQualified, T);
+  if (!T->isAggregateType())
+    return Invalid(Kind::NotAggregate, T);
+  if (!S.isImplicitLifetimeType(T))
+    return Invalid(Kind::NotImplicitLifetime, T);
   return TheCall;
 }
 

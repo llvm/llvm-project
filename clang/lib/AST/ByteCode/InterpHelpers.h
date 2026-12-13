@@ -39,6 +39,11 @@ bool CheckArray(InterpState &S, CodePtr OpPC, const Pointer &Ptr);
 bool CheckLive(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
                AccessKinds AK);
 
+/// Checks if a union member is active, or (if \p WillActivate) may be
+/// activated by an access of kind \p AK.
+bool CheckActive(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
+                 AccessKinds AK, bool WillActivate = false);
+
 /// Checks if a pointer is a dummy pointer.
 bool CheckDummy(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
                 AccessKinds AK);
@@ -108,8 +113,6 @@ UnsignedOrNone evaluateBuiltinObjectSize(const ASTContext &ASTCtx,
 bool diagnoseUninitialized(InterpState &S, CodePtr OpPC, bool Extern,
                            const Block *B, Lifetime LT = Lifetime::Started,
                            AccessKinds AK = AK_Read);
-
-void startLifetimeRecurse(PtrView Ptr);
 
 template <typename T>
 bool handleOverflow(InterpState &S, CodePtr OpPC, const T &SrcValue) {

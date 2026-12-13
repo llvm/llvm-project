@@ -772,7 +772,7 @@ static void InitializeCPlusPlusFeatureTestMacros(const LangOptions &LangOpts,
 
   // C++26 features.
   if (LangOpts.CPlusPlus26)
-    Builder.defineMacro("__cpp_trivial_union", "202603L");
+    Builder.defineMacro("__cpp_trivial_union", "202603L"); // P3074R7, P3726R2
 
   if (LangOpts.Char8)
     Builder.defineMacro("__cpp_char8_t", "202207L");

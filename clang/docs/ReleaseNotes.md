@@ -361,6 +361,18 @@ documentation](CIR/index.md) for more information regarding ClangIR's status and
   and deprecate `memory_order::consume`) by removing support for the
   `[[carries_dependency]]` attribute.
 
+- Implemented [P3074R7](https://wg21.link/P3074R7) (trivial unions) and
+  [P3726R2](https://wg21.link/P3726R2) (Adjustments to Union Lifetime Rules),
+  together with the proposed resolution of
+  [CWG3189](https://cplusplus.github.io/CWG/issues/3189.html) (implicitly
+  deleted destructors for union-like classes). In C++26 mode, a union's
+  variant members no longer make its default constructor or destructor
+  non-trivial, and the elements of an array member of a union that are not
+  within their lifetimes are not constituent values of a constant
+  expression. Added `__builtin_start_lifetime`, which implements
+  `std::start_lifetime`. The `__cpp_trivial_union` feature-test macro is now
+  defined to `202603L`.
+
 #### C++23 Feature Support
 
 #### C++20 Feature Support

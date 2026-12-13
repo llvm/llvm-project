@@ -2668,6 +2668,53 @@ static bool interp__builtin_is_within_lifetime(InterpState &S, CodePtr OpPC,
   return true;
 }
 
+/// __builtin_start_lifetime(p) (std::start_lifetime, P3726R2): begins the
+/// lifetime of *p, if it is not within its lifetime, without initializing it
+/// or beginning the lifetime of any subobject; a union member becomes active.
+static bool interp__builtin_start_lifetime(InterpState &S, CodePtr OpPC,
+                                           const CallExpr *Call) {
+  const Pointer Ptr = S.Stk.pop<Pointer>();
+
+  auto Invalid = [&](int Reason) {
+    bool CalledFromStd = false;
+    const auto *Callee = S.Current->getCallee();
+    if (Callee && Callee->isInStdNamespace()) {
+      const IdentifierInfo *Identifier = Callee->getIdentifier();
+      CalledFromStd = Identifier && Identifier->isStr("start_lifetime");
+    }
+    S.FFDiag(CalledFromStd ? S.Current->Caller->getSource(S.Current->getRetPC())
+                           : S.Current->getSource(OpPC),
+             diag::note_constexpr_invalid_start_lifetime)
+        << (CalledFromStd ? "std::start_lifetime" : "__builtin_start_lifetime")
+        << Reason;
+    return false;
+  };
+  if (Ptr.isZero())
+    return Invalid(0);
+  if (Ptr.isOnePastEnd())
+    return Invalid(1);
+  if (!CheckLive(S, OpPC, Ptr, AK_Construct) ||
+      !CheckDummy(S, OpPC, Ptr, AK_Construct) || !Ptr.isBlockPointer())
+    return false;
+
+  // Already within its lifetime: nothing to do.
+  bool InUnion = !Ptr.isRoot() && Ptr.inUnion();
+  if (Ptr.getLifetime() == Lifetime::Started && (!InUnion || Ptr.isActive()))
+    return true;
+
+  // A union member becomes active. (An element of an array member requires
+  // the member to be active already.)
+  if (InUnion) {
+    bool IsMember = !Ptr.isArrayElement();
+    if (!CheckActive(S, OpPC, Ptr, AK_Construct, /*WillActivate=*/IsMember))
+      return false;
+    if (IsMember)
+      Ptr.activate();
+  }
+  Ptr.startLifetimeWithoutSubobjects();
+  return true;
+}
+
 static bool interp__builtin_elementwise_int_unaryop(
     InterpState &S, CodePtr OpPC, const CallExpr *Call,
     llvm::function_ref<APInt(const APSInt &)> Fn) {
@@ -4817,39 +4864,6 @@ static bool interp__builtin_meta_is_type(InterpState &S, CodePtr OpPC,
   return true;
 }
 
-static bool interp__builtin_start_lifetime(InterpState &S, CodePtr OpPC,
-                                           const CallExpr *Call) {
-  if (!S.inConstantContext())
-    return false;
-
-  Pointer Ptr = S.Stk.pop<Pointer>();
-
-  auto Error = [&](int Diag) {
-    bool CalledFromStd = false;
-    const auto *Callee = S.Current->getCallee();
-    if (Callee && Callee->isInStdNamespace()) {
-      const IdentifierInfo *Identifier = Callee->getIdentifier();
-      CalledFromStd = Identifier && Identifier->isStr("start_lifetime");
-    }
-    S.FFDiag(CalledFromStd ? S.Current->Caller->getSource(S.Current->getRetPC())
-                           : S.Current->getSource(OpPC),
-             diag::err_invalid_start_lifetime)
-        << (CalledFromStd ? "std::start_lifetime" : "__builtin_start_lifetime")
-        << Diag;
-    return false;
-  };
-
-  if (Ptr.isZero())
-    return Error(0);
-  if (Ptr.isOnePastEnd())
-    return Error(1);
-
-  startLifetimeRecurse(Ptr);
-  Ptr.activate();
-  assert(Ptr.isActive());
-  return true;
-}
-
 bool InterpretBuiltin(InterpState &S, CodePtr OpPC, const CallExpr *Call,
                       uint32_t BuiltinID) {
   const InterpFrame *Frame = S.Current;
@@ -5660,6 +5674,8 @@ bool InterpretBuiltin(InterpState &S, CodePtr OpPC, const CallExpr *Call,
 
   case Builtin::BI__builtin_is_within_lifetime:
     return interp__builtin_is_within_lifetime(S, OpPC, Call);
+  case Builtin::BI__builtin_start_lifetime:
+    return interp__builtin_start_lifetime(S, OpPC, Call);
 
   case Builtin::BI__builtin_elementwise_add_sat:
     return interp__builtin_elementwise_int_binop(
@@ -7012,9 +7028,6 @@ bool InterpretBuiltin(InterpState &S, CodePtr OpPC, const CallExpr *Call,
   case Builtin::BI__builtin_meta_is_type:
     return interp__builtin_meta_is_type(S, OpPC, Call);
 
-  case Builtin::BI__builtin_start_lifetime:
-    return interp__builtin_start_lifetime(S, OpPC, Call);
-
   default:
     return Invalid(S, OpPC);
   }
@@ -7190,6 +7203,10 @@ static bool copyRecord(InterpState &S, CodePtr OpPC, PtrView Src, PtrView Dest,
       return true;
     }
 
+    // Composite field. (Activate the field itself first: copying its
+    // contents may then end the lifetimes of some of its subobjects.)
+    if (Activate)
+      DestField.activate();
     return copyComposite(S, OpPC, SrcField, DestField, Activate, Diagnose);
   };
 
@@ -7257,11 +7274,16 @@ static bool copyComposite(InterpState &S, CodePtr OpPC, PtrView Src,
     PrimType ET = DestDesc->getPrimType();
     for (unsigned I = 0, N = DestDesc->getNumElems(); I != N; ++I) {
       PtrView DestElem = Dest.atIndex(I);
+      // An element not within its lifetime (P3726R2) is copied as such.
+      if (!Src.isElementAlive(I)) {
+        DestElem.endLifetime();
+        continue;
+      }
       TYPE_SWITCH(ET, { DestElem.deref<T>() = Src.elem<T>(I); });
       DestElem.initializeElement(I);
+      if (!Dest.isElementAlive(I))
+        DestElem.startLifetime();
     }
-    if (Activate)
-      Dest.activate();
     return true;
   }
 
@@ -7273,6 +7295,13 @@ static bool copyComposite(InterpState &S, CodePtr OpPC, PtrView Src,
     for (unsigned I = 0, N = DestDesc->getNumElems(); I != N; ++I) {
       PtrView SrcElem = Src.atIndex(I).narrow();
       PtrView DestElem = Dest.atIndex(I).narrow();
+      // An element not within its lifetime (P3726R2) is copied as such.
+      if (SrcElem.getLifetime() != Lifetime::Started) {
+        DestElem.resetSubobjectLifetimes();
+        DestElem.resetLifetime();
+        continue;
+      }
+      DestElem.startLifetime();
       if (!copyComposite(S, OpPC, SrcElem, DestElem, Activate))
         return false;
     }

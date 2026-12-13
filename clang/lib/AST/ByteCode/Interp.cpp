@@ -441,8 +441,8 @@ static bool CheckActive(InterpState &S, CodePtr OpPC, PtrView Ptr,
   return false;
 }
 
-static bool CheckActive(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
-                        AccessKinds AK, bool WillActivate = false) {
+bool CheckActive(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
+                 AccessKinds AK, bool WillActivate) {
   if (!Ptr.isBlockPointer())
     return true;
   return CheckActive(S, OpPC, Ptr.view(), AK, WillActivate);
@@ -1943,8 +1943,11 @@ bool checkDestructor(InterpState &S, CodePtr OpPC, const Pointer &Ptr) {
     return false;
   }
 
-  // Can't call a dtor on a global variable.
-  if (Ptr.isOpaquePointer() || Ptr.block()->isGlobal()) {
+  // Can't call a dtor on a global variable -- other than (a subobject of)
+  // the one being initialized, as for any other modification (CheckGlobal).
+  if (Ptr.isOpaquePointer() ||
+      (Ptr.block()->isGlobal() &&
+       !(Ptr.getDeclID() && S.P.getCurrentDecl() == Ptr.getDeclID()))) {
     const SourceInfo &E = S.Current->getSource(OpPC);
     S.FFDiag(E, diag::note_constexpr_modify_global);
     return false;
@@ -2696,7 +2699,7 @@ bool CallPtr(InterpState &S, CodePtr OpPC, uint32_t ArgSize,
   return Call(S, OpPC, F, VarArgSize);
 }
 
-void startLifetimeRecurse(PtrView Ptr) {
+static void startLifetimeRecurse(PtrView Ptr) {
   if (const Record *R = Ptr.getRecord()) {
     Ptr.startLifetime();
 
@@ -2766,6 +2769,51 @@ static void setLifeStateRecurse(PtrView Ptr, Lifetime L) {
   Ptr.setLifeState(L);
 }
 
+/// Whether \p P (a subobject) is a union elemental subobject: a member of a
+/// union, or an element of an array that is one.
+static bool isUnionElemental(PtrView P) {
+  while (!P.isRoot()) {
+    if (!P.isArrayElement()) {
+      const FieldDecl *FD = P.getField();
+      return FD && FD->getParent()->isUnion();
+    }
+    P = P.getBase();
+  }
+  return false;
+}
+
+void prepareUnionElementalStore(InterpState &S, const Pointer &Ptr) {
+  if (!S.getLangOpts().CPlusPlus26 || !Ptr.isBlockPointer() ||
+      !Ptr.inPrimitiveArray() || Ptr.isArrayRoot() || Ptr.isOnePastEnd())
+    return;
+  PtrView Elem = Ptr.view();
+  PtrView Arr = Elem.getArray();
+  if (Arr.isRoot() || !isUnionElemental(Arr))
+    return;
+  // An array created by this assignment -- the union member, or an element
+  // of such an array -- has no elements within their lifetimes but this one.
+  bool IsMember = !Arr.isArrayElement();
+  if (IsMember ? !Arr.isActive() : Arr.getLifetime() != Lifetime::Started) {
+    if (IsMember)
+      Arr.activate();
+    Arr.startLifetimeWithoutSubobjects();
+  }
+  if (!Arr.isElementAlive(Elem.getIndex()))
+    Elem.startLifetime();
+}
+
+/// C++26 [class.union]p2: a union whose active member's lifetime has ended has
+/// no active member. (Ending the lifetime of an element of the active member
+/// leaves it active.)
+static void deactivateEndedUnionMember(InterpState &S, PtrView P) {
+  if (!S.getLangOpts().CPlusPlus26 || P.isRoot() || P.isArrayElement() ||
+      (P.inArray() && !P.isArrayRoot()))
+    return;
+  if (const FieldDecl *FD = P.getField();
+      FD && FD->getParent()->isUnion() && P.isActive())
+    P.deactivate();
+}
+
 /// Ends the lifetime of the peek'd pointer.
 bool EndLifetime(InterpState &S, CodePtr OpPC) {
   const auto &Ptr = S.Stk.peek<Pointer>();
@@ -2773,6 +2821,7 @@ bool EndLifetime(InterpState &S, CodePtr OpPC) {
     return false;
 
   setLifeStateRecurse(Ptr.view().narrow(), Lifetime::Ended);
+  deactivateEndedUnionMember(S, Ptr.view().narrow());
   return true;
 }
 
@@ -2782,6 +2831,7 @@ bool PseudoDtor(InterpState &S, CodePtr OpPC) {
   if (!checkDestructor(S, OpPC, Ptr))
     return false;
   setLifeStateRecurse(Ptr.view().narrow(), Lifetime::Ended);
+  deactivateEndedUnionMember(S, Ptr.view().narrow());
   return true;
 }
 
@@ -2791,6 +2841,7 @@ bool MarkDestroyed(InterpState &S, CodePtr OpPC) {
     return false;
 
   setLifeStateRecurse(Ptr.view().narrow(), Lifetime::Destroyed);
+  deactivateEndedUnionMember(S, Ptr.view().narrow());
   return true;
 }
 
@@ -2905,10 +2956,19 @@ bool CheckNewTypeMismatch(InterpState &S, CodePtr OpPC, const Expr *E,
   if (!CheckTemporary(S, OpPC, Ptr, AK_Construct))
     return false;
 
-  // CheckLifetime for this and all base pointers.
+  // CheckLifetime for this and all base pointers. (getBase() of a primitive
+  // array element skips the array it is an element of, such as a row of a
+  // multidimensional array, so check that too -- if it is a subobject: an
+  // allocation's storage need not be within its lifetime.)
   for (PtrView P = Ptr.view();;) {
     if (!CheckLifetime(S, OpPC, P.getLifetime(), P.Pointee, AK_Construct))
       return false;
+    if (P.inPrimitiveArray() && !P.isArrayRoot() && !P.isOnePastEnd()) {
+      PtrView Arr = P.getArray();
+      if (!Arr.isRoot() &&
+          !CheckLifetime(S, OpPC, Arr.getLifetime(), P.Pointee, AK_Construct))
+        return false;
+    }
 
     if (P.isRoot())
       break;

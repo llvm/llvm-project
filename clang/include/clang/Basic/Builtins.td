@@ -1259,15 +1259,16 @@ def IsWithinLifetime : LangBuiltin<"CXX_LANG"> {
   let Prototype = "bool(void*)";
 }
 
-def ClearPadding : Builtin {
-  let Spellings = ["__builtin_clear_padding"];
-  let Attributes = [NoThrow, CustomTypeChecking];
+// std::start_lifetime (P3726R2): constexpr, and a no-op at runtime.
+def StartLifetime : LangBuiltin<"CXX26_LANG"> {
+  let Spellings = ["__builtin_start_lifetime"];
+  let Attributes = [NoThrow, CustomTypeChecking, Constexpr];
   let Prototype = "void(void*)";
 }
 
-def StartLifetime : LangBuiltin<"CXX_LANG"> {
-  let Spellings = ["__builtin_start_lifetime"];
-  let Attributes = [NoThrow, CustomTypeChecking, Consteval];
+def ClearPadding : Builtin {
+  let Spellings = ["__builtin_clear_padding"];
+  let Attributes = [NoThrow, CustomTypeChecking];
   let Prototype = "void(void*)";
 }
 

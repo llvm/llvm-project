@@ -341,13 +341,18 @@ struct PtrView {
   InitMapPtr &getInitMap() const {
     return *reinterpret_cast<InitMapPtr *>(Pointee->data() + Base);
   }
+  bool isElementAlive(unsigned Index) const;
   void initialize() const;
   void activate() const;
+  void deactivate() const;
 
   void setLifeState(Lifetime L) const;
   Lifetime getLifetime() const;
   void startLifetime() const { setLifeState(Lifetime::Started); }
   void endLifetime() const { setLifeState(Lifetime::Ended); }
+  void startLifetimeWithoutSubobjects() const;
+  void resetSubobjectLifetimes() const;
+  void resetLifetime() const;
 
   bool operator==(const PtrView &Other) const {
     return Other.Pointee == Pointee && Base == Other.Base &&
@@ -1264,7 +1269,10 @@ public:
     return view().allElementsInitialized();
   }
   bool allElementsAlive() const;
-  bool isElementAlive(unsigned Index) const;
+  bool isElementAlive(unsigned Index) const {
+    assert(getFieldDesc()->isPrimitiveArray());
+    return view().isElementAlive(Index);
+  }
 
   /// Activates a field.
   void activate() const {
@@ -1272,9 +1280,11 @@ public:
       return;
     view().activate();
   }
-  /// Deactivates an entire strurcutre.
+  /// Deactivates a union member (and the members of a class it is).
   void deactivate() const {
-    // TODO: this only appears in constructors, so nothing to deactivate.
+    if (!isBlockPointer())
+      return;
+    view().deactivate();
   }
 
   Lifetime getLifetime() const {
@@ -1292,6 +1302,27 @@ public:
   /// InlineDescriptor as well as primitive array elements. This function is
   /// used by std::destroy_at.
   void endLifetime() const { setLifeState(Lifetime::Ended); }
+  /// Begins the lifetime of the pointee, but not of any of its subobjects,
+  /// which are left uninitialized (std::start_lifetime, P3726R2).
+  void startLifetimeWithoutSubobjects() const {
+    if (!isBlockPointer())
+      return;
+    view().startLifetimeWithoutSubobjects();
+  }
+  /// The subobjects of the pointee are outside their lifetimes and
+  /// uninitialized.
+  void resetSubobjectLifetimes() const {
+    if (!isBlockPointer())
+      return;
+    view().resetSubobjectLifetimes();
+  }
+  /// The pointee (a subobject with an inline descriptor) is outside its
+  /// lifetime and uninitialized.
+  void resetLifetime() const {
+    if (!isBlockPointer())
+      return;
+    view().resetLifetime();
+  }
 
   void setLifeState(Lifetime L) const {
     if (!isBlockPointer())
