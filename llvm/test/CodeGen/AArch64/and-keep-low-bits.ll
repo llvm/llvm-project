@@ -109,7 +109,7 @@ define <16 x i8> @and_v16i8_keep_low_32(<16 x i8> %a) {
   ret <16 x i8> %r
 }
 
-; <2 x i64> keeping lane 0 is handled by the lane-clearing combine.
+; Keeping lane 0 of <2 x i64>: fmov d.
 define <2 x i64> @and_v2i64_keep_low_64(<2 x i64> %a) {
 ; CHECK-SD-LABEL: and_v2i64_keep_low_64:
 ; CHECK-SD:       // %bb.0:
@@ -208,7 +208,7 @@ define <4 x i32> @keep_low_64_or(<4 x i32> %a, <4 x i32> %b) {
   ret <4 x i32> %r
 }
 
-; Keeping the low 32 bits of a 64-bit vector: mov v.s[1], wzr.
+; Keeping the low 32 bits of a 64-bit vector: fmov s.
 
 define <2 x i32> @and_v2i32_keep_low_32(<2 x i32> %a) {
 ; CHECK-SD-LABEL: and_v2i32_keep_low_32:
