@@ -1017,9 +1017,6 @@ MachineFunction::CallSiteInfoMap::iterator
 MachineFunction::getCallSiteInfo(const MachineInstr *MI) {
   assert(MI->isCandidateForAdditionalCallInfo() &&
          "Call site info refers only to call (MI) candidates");
-
-  if (!Target.Options.EmitCallSiteInfo && !Target.Options.EmitCallGraphSection)
-    return CallSitesInfo.end();
   return CallSitesInfo.find(MI);
 }
 
@@ -1034,6 +1031,12 @@ static const MachineInstr *getCallInstr(const MachineInstr *MI) {
       return &BMI;
 
   llvm_unreachable("Unexpected bundle without a call site candidate");
+}
+
+bool MachineFunction::needsCallSiteInfo(const CallSiteInfo &CallInfo) const {
+  const TargetOptions &Options = getTarget().Options;
+  return !CallInfo.Callees.empty() || Options.EmitCallSiteInfo ||
+         Options.EmitCallGraphSection;
 }
 
 void MachineFunction::eraseAdditionalCallInfo(const MachineInstr *MI) {

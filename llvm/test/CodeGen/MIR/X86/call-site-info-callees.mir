@@ -1,0 +1,51 @@
+# RUN: llc -mtriple=x86_64 -passes=x86-expand-pseudo %s -o - | FileCheck %s
+# RUN: llc -mtriple=x86_64 -emit-call-site-info -passes=x86-expand-pseudo %s -o - | FileCheck %s
+
+# The call site info keeps the callees of an indirect call with or without
+# -emit-call-site-info, and they move with the call when a pass replaces it.
+
+--- |
+  declare void @callee_a()
+  declare void @callee_b()
+
+  define void @call(ptr %fp) {
+    call void %fp(), !callees !0
+    ret void
+  }
+
+  define void @tail_call(ptr %fp) {
+    tail call void %fp(), !callees !0
+    ret void
+  }
+
+  !0 = !{ptr @callee_a, ptr @callee_b}
+...
+---
+# CHECK-LABEL: name: call{{$}}
+# CHECK: callSites:
+# CHECK-NEXT: - { bb: '%bb.0', offset: 0, fwdArgRegs: [], callees:
+# CHECK-NEXT: [ callee_a, callee_b ] }
+# CHECK: CALL64r
+name: call
+callSites:
+  - { bb: '%bb.0', offset: 0, callees: [ callee_a, callee_b ] }
+body: |
+  bb.0:
+    liveins: $rdi
+    CALL64r killed renamable $rdi, csr_64, implicit $rsp, implicit $ssp
+    RET64
+...
+---
+# CHECK-LABEL: name: tail_call
+# CHECK: callSites:
+# CHECK-NEXT: - { bb: '%bb.0', offset: 0, fwdArgRegs: [], callees:
+# CHECK-NEXT: [ callee_a, callee_b ] }
+# CHECK: TAILJMPr64
+name: tail_call
+callSites:
+  - { bb: '%bb.0', offset: 0, callees: [ callee_a, callee_b ] }
+body: |
+  bb.0:
+    liveins: $rdi
+    TCRETURNri64 killed renamable $rdi, 0, csr_64, implicit $rsp, implicit $ssp
+...
