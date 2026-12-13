@@ -1985,6 +1985,9 @@ void TextNodeDumper::VisitSafeCxxPattern(const SafeCxxPattern *Node) {
     break;
   case SafeCxxPattern::Binding:
     OS << " binding ";
+    if (Node->getBindingMode() != SafeCxxPattern::BindDefault)
+      OS << SafeCxxPattern::getBindingModeSpelling(Node->getBindingMode())
+         << " ";
     if (const BindingDecl *BD = Node->getBindingDecl())
       dumpBareDeclRef(BD);
     else

@@ -6024,9 +6024,21 @@ Value *ScalarExprEmitter::VisitBinComma(const BinaryOperator *E) {
 /// from an arm and false when nothing matches.
 Value *ScalarExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
   TestAndClearIgnoreResultAssign();
+  bool IsVoid = !M->isConcise() && M->getType()->isVoidType();
+  llvm::Type *Ty = IsVoid             ? nullptr
+                   : M->isConcise()   ? Builder.getInt1Ty()
+                                      : ConvertType(M->getType());
+  // With holding variables, the arms' values are joined through memory.
+  RawAddress Slot = RawAddress::invalid();
+  if (Ty && CodeGenFunction::safeCxxMatchHasHoldingVars(M))
+    Slot = CGF.CreateDefaultAlignTempAlloca(Ty, "match.slot");
   llvm::SmallVector<std::pair<Value *, llvm::BasicBlock *>, 4> Incoming;
   auto Add = [&](Value *V) {
-    if (V && CGF.HaveInsertPoint())
+    if (!V || !CGF.HaveInsertPoint())
+      return;
+    if (Slot.isValid())
+      Builder.CreateStore(V, Slot);
+    else
       Incoming.push_back({V, Builder.GetInsertBlock()});
   };
   if (M->isConcise())
@@ -6035,16 +6047,16 @@ Value *ScalarExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
         [&] { Add(Builder.getFalse()); });
   else
     CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {
-      if (M->getType()->isVoidType())
+      if (IsVoid)
         CGF.EmitIgnoredExpr(Body);
       else
         Add(Visit(const_cast<Expr *>(Body)));
     });
 
-  if (M->getType()->isVoidType())
+  if (IsVoid)
     return nullptr;
-  llvm::Type *Ty = M->isConcise() ? Builder.getInt1Ty()
-                                  : ConvertType(M->getType());
+  if (Slot.isValid())
+    return Builder.CreateLoad(Slot, "match");
   if (Incoming.empty())
     return llvm::PoisonValue::get(Ty);
   llvm::PHINode *Phi = Builder.CreatePHI(Ty, Incoming.size(), "match");

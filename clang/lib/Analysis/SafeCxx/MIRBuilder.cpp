@@ -156,6 +156,7 @@ private:
 
   // Pre-pass.
   void prepare(const Stmt *S);
+  void prepareVar(const VarDecl *VD);
   void findTwoPhaseBorrow(const CallExpr *CE);
   void setTarget(const Expr *E, Target T);
 
@@ -376,6 +377,15 @@ void Builder::findTwoPhaseBorrow(const CallExpr *CE) {
     TwoPhaseBorrows.insert(UO);
 }
 
+void Builder::prepareVar(const VarDecl *VD) {
+  if (!VD->hasLocalStorage() || !VD->getInit())
+    return;
+  const Expr *Init = VD->getInit();
+  if (!VD->getType()->isReferenceType() && Init->isPRValue())
+    setTarget(Init, {Target::Var, VD});
+  prepare(Init);
+}
+
 void Builder::prepare(const Stmt *S) {
   if (!S)
     return;
@@ -406,6 +416,11 @@ void Builder::prepare(const Stmt *S) {
       llvm::SmallVector<BindingDecl *, 4> Bindings;
       Arm.Pattern->collectBindings(Bindings);
       for (const BindingDecl *BD : Bindings) {
+        // A holding variable is declared at the start of the arm.
+        if (const VarDecl *HV = SafeCxxPattern::getHoldingVar(BD)) {
+          prepareVar(HV);
+          continue;
+        }
         // An or-pattern's binding chooses among its branches' bindings,
         // which may be or-pattern bindings themselves.
         llvm::SmallVector<const Expr *, 4> Work{BD->getBinding()};
@@ -430,13 +445,8 @@ void Builder::prepare(const Stmt *S) {
 
   if (const auto *DS = dyn_cast<DeclStmt>(S)) {
     for (const Decl *D : DS->decls())
-      if (const auto *VD = dyn_cast<VarDecl>(D);
-          VD && VD->hasLocalStorage() && VD->getInit()) {
-        const Expr *Init = VD->getInit();
-        if (!VD->getType()->isReferenceType() && Init->isPRValue())
-          setTarget(Init, {Target::Var, VD});
-        prepare(Init);
-      }
+      if (const auto *VD = dyn_cast<VarDecl>(D))
+        prepareVar(VD);
     return;
   }
   if (const auto *RS = dyn_cast<ReturnStmt>(S)) {

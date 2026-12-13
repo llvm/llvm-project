@@ -2399,6 +2399,7 @@ void ASTStmtWriter::VisitSafeCxxPattern(SafeCxxPattern *S) {
   VisitStmt(S);
   Record.push_back(S->NumChildren);
   Record.push_back(S->Kind);
+  Record.push_back(S->Mode);
   Record.AddIdentifierRef(S->Name);
   Record.AddDeclRef(S->D);
   Record.AddSourceLocation(S->Loc);

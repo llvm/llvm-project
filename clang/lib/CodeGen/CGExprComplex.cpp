@@ -1449,6 +1449,17 @@ ComplexPairTy
 ComplexExprEmitter::VisitSafeCxxMatchExpr(const SafeCxxMatchExpr *M) {
   TestAndClearIgnoreReal();
   TestAndClearIgnoreImag();
+  // With holding variables, the arms' values are joined through memory.
+  if (CodeGenFunction::safeCxxMatchHasHoldingVars(M)) {
+    LValue Slot = CGF.MakeAddrLValue(
+        CGF.CreateMemTemp(M->getType(), "match.slot"), M->getType());
+    CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {
+      ComplexPairTy V = Visit(const_cast<Expr *>(Body));
+      if (CGF.HaveInsertPoint())
+        EmitStoreOfComplex(V, Slot, /*isInit=*/true);
+    });
+    return EmitLoadOfLValue(Slot, M->getExprLoc());
+  }
   llvm::SmallVector<std::pair<ComplexPairTy, llvm::BasicBlock *>, 4> Incoming;
   CGF.EmitSafeCxxMatch(M, [&](const Expr *Body) {
     ComplexPairTy V = Visit(const_cast<Expr *>(Body));

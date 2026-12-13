@@ -2460,6 +2460,7 @@ void StmtProfiler::VisitCXXSafeExpr(const CXXSafeExpr *S) { VisitExpr(S); }
 void StmtProfiler::VisitSafeCxxPattern(const SafeCxxPattern *S) {
   VisitStmt(S);
   ID.AddInteger(S->getPatternKind());
+  ID.AddInteger(S->getBindingMode());
   if (S->getName())
     VisitName(S->getName());
   if (S->isAlternative())

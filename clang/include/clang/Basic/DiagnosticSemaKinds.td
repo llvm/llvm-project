@@ -4410,6 +4410,9 @@ def err_safecxx_match_or_bindings : Error<
 def err_safecxx_match_or_binding_type : Error<
   "%0 is bound to type %1 here but to type %2 in an earlier alternative of "
   "the or-pattern">;
+def err_safecxx_match_or_binding_mode : Error<
+  "%0 is bound with a different binding mode than in an earlier alternative "
+  "of the or-pattern">;
 def err_safecxx_match_arm_type : Error<
   "match arm has type %0, but an earlier arm has type %1; give the match a "
   "result type with '-> type'">;

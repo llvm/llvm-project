@@ -2894,6 +2894,18 @@ void StmtPrinter::VisitSafeCxxPattern(SafeCxxPattern *P) {
     OS << "_";
     return;
   case SafeCxxPattern::Binding:
+    switch (P->getBindingMode()) {
+    case SafeCxxPattern::BindDefault:
+      break;
+    case SafeCxxPattern::BindReference:
+    case SafeCxxPattern::BindBorrow:
+      OS << SafeCxxPattern::getBindingModeSpelling(P->getBindingMode());
+      break;
+    default:
+      OS << SafeCxxPattern::getBindingModeSpelling(P->getBindingMode())
+         << " ";
+      break;
+    }
     OS << P->getName()->getName();
     if (SafeCxxPattern *Sub = P->getSubPattern()) {
       OS << " @ ";

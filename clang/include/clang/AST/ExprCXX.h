@@ -4556,8 +4556,9 @@ public:
 /// [Safe C++] A pattern of a match arm.
 ///
 /// - wildcard: '_', matches anything;
-/// - binding: 'x' or 'x @ pattern', names the object matched (a BindingDecl)
-///   and, with '@', also tests it against the sub-pattern;
+/// - binding: [mode] 'x' or [mode] 'x @ pattern', names the object matched
+///   (a BindingDecl) and, with '@', also tests it against the sub-pattern.
+///   The mode is how 'x' is bound to the object (see BindingMode);
 /// - alternative: '.a' or '.a(pattern)', tests that a choice holds the
 ///   alternative 'a' and its payload against the sub-pattern;
 /// - value: a literal or '(constant-expression)', tests an integral or
@@ -4582,15 +4583,36 @@ class SafeCxxPattern final
 public:
   enum PatternKind { Wildcard, Binding, Alternative, Value, Or, Aggregate };
 
+  /// How a binding names the object it matches, as in Circle:
+  /// - BindDefault 'x': the object itself, with its declared type;
+  /// - BindReference '&x': the object, as an lvalue reference;
+  /// - BindBorrow '^x': a borrow of the object, const if the object is;
+  /// - BindConstBorrow '^const x': a shared borrow of the object;
+  /// - BindCopy 'cpy x': a copy of the object;
+  /// - BindRelocate 'rel x': the object, relocated out of the operand.
+  /// The last four are variables of their own (holding variables, as for
+  /// tuple-like structured bindings), initialized when the arm's test passes,
+  /// before its guard.
+  enum BindingMode {
+    BindDefault,
+    BindReference,
+    BindBorrow,
+    BindConstBorrow,
+    BindCopy,
+    BindRelocate
+  };
+
 private:
   PatternKind Kind;
+  BindingMode Mode = BindDefault;
   IdentifierInfo *Name = nullptr;
   /// The BindingDecl of a binding, the ChoiceAlternativeDecl of a resolved
   /// alternative.
   ValueDecl *D = nullptr;
-  /// Loc is the '_' of a wildcard, the '.' of an alternative, the name of a
-  /// binding and the '[' of an aggregate; NameLoc is the name of a binding or
-  /// alternative. LParenLoc and RParenLoc are the brackets of an aggregate.
+  /// Loc is the '_' of a wildcard, the '.' of an alternative, the mode (or
+  /// else the name) of a binding and the '[' of an aggregate; NameLoc is the
+  /// name of a binding or alternative. LParenLoc and RParenLoc are the
+  /// brackets of an aggregate.
   SourceLocation Loc, NameLoc, AtLoc, LParenLoc, RParenLoc;
   unsigned NumChildren;
 
@@ -4607,8 +4629,10 @@ private:
 public:
   static SafeCxxPattern *CreateWildcard(const ASTContext &C,
                                         SourceLocation Loc);
+  /// \p ModeLoc is the first token of the mode, invalid for BindDefault;
   /// \p Sub is the pattern after '@', or null.
-  static SafeCxxPattern *CreateBinding(const ASTContext &C,
+  static SafeCxxPattern *CreateBinding(const ASTContext &C, BindingMode Mode,
+                                       SourceLocation ModeLoc,
                                        IdentifierInfo *Name,
                                        SourceLocation NameLoc,
                                        SourceLocation AtLoc,
@@ -4636,6 +4660,18 @@ public:
   bool isValue() const { return Kind == Value; }
   bool isOr() const { return Kind == Or; }
   bool isAggregate() const { return Kind == Aggregate; }
+
+  /// The mode of a binding (BindDefault for other patterns).
+  BindingMode getBindingMode() const { return Mode; }
+  /// Whether a binding of mode \p M is a variable of its own.
+  static bool hasHoldingVar(BindingMode M) {
+    return M != BindDefault && M != BindReference;
+  }
+  /// The spelling of mode \p M, empty for BindDefault.
+  static StringRef getBindingModeSpelling(BindingMode M);
+  /// The holding variable of match binding \p BD, or null if it names a
+  /// subobject of the match's operand.
+  static VarDecl *getHoldingVar(const BindingDecl *BD);
 
   /// The name of a binding or alternative.
   IdentifierInfo *getName() const { return Name; }

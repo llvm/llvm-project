@@ -2342,6 +2342,7 @@ void ASTStmtReader::VisitSafeCxxPattern(SafeCxxPattern *S) {
   assert(NumChildren == S->NumChildren && "wrong number of children");
   (void)NumChildren;
   S->Kind = static_cast<SafeCxxPattern::PatternKind>(Record.readInt());
+  S->Mode = static_cast<SafeCxxPattern::BindingMode>(Record.readInt());
   S->Name = Record.readIdentifier();
   S->D = readDeclAs<ValueDecl>();
   S->Loc = readSourceLocation();

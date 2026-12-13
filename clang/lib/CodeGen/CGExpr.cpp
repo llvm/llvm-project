@@ -6424,16 +6424,36 @@ void CodeGenFunction::EmitSafeCxxMatch(
       EmitBranchOnBoolExpr(Arm.Cond, MatchedBlock, NextBlock, 0);
       EmitBlock(MatchedBlock);
     }
-    if (Arm.Guard) {
-      llvm::BasicBlock *BodyBlock = createBasicBlock("match.body");
-      EmitBranchOnBoolExpr(Arm.Guard, BodyBlock, NextBlock, 0);
-      EmitBlock(BodyBlock);
+    {
+      // The arm's holding variables ('^x', 'cpy x', 'rel x') live until the
+      // arm is left, whether its guard fails or its expression is done.
+      JumpDest NextDest =
+          NextBlock ? getJumpDestInCurrentScope(NextBlock) : JumpDest();
+      RunCleanupsScope ArmScope(*this);
+      SmallVector<BindingDecl *, 4> Bindings;
+      Arm.Pattern->collectBindings(Bindings);
+      for (const BindingDecl *BD : Bindings)
+        if (const VarDecl *HV = SafeCxxPattern::getHoldingVar(BD))
+          EmitAutoVarDecl(*HV);
+      llvm::BasicBlock *FailBlock = NextBlock;
+      if (Arm.Guard) {
+        llvm::BasicBlock *BodyBlock = createBasicBlock("match.body");
+        if (ArmScope.requiresCleanups())
+          FailBlock = createBasicBlock("match.guard.fail");
+        EmitBranchOnBoolExpr(Arm.Guard, BodyBlock, FailBlock, 0);
+        if (FailBlock != NextBlock) {
+          // The guard failed: leave the arm's scope, then try the next arm.
+          EmitBlock(FailBlock);
+          EmitBranchThroughCleanup(NextDest);
+        }
+        EmitBlock(BodyBlock);
+      }
+      if (const auto *Throw = dyn_cast_or_null<CXXThrowExpr>(
+              Arm.Body ? Arm.Body->IgnoreParens() : nullptr))
+        EmitCXXThrowExpr(Throw, /*KeepInsertionPoint=*/false);
+      else
+        EmitArm(Arm.Body);
     }
-    if (const auto *Throw = dyn_cast_or_null<CXXThrowExpr>(
-            Arm.Body ? Arm.Body->IgnoreParens() : nullptr))
-      EmitCXXThrowExpr(Throw, /*KeepInsertionPoint=*/false);
-    else
-      EmitArm(Arm.Body);
     if (HaveInsertPoint())
       EmitBranch(ContBlock);
     if (NextBlock)
@@ -6452,16 +6472,37 @@ void CodeGenFunction::EmitSafeCxxMatch(
   EmitBlock(ContBlock);
 }
 
+bool CodeGenFunction::safeCxxMatchHasHoldingVars(const SafeCxxMatchExpr *M) {
+  for (unsigned I = 0, N = M->getNumArms(); I != N; ++I) {
+    SmallVector<BindingDecl *, 4> Bindings;
+    M->getArm(I).Pattern->collectBindings(Bindings);
+    if (llvm::any_of(Bindings, SafeCxxPattern::getHoldingVar))
+      return true;
+  }
+  return false;
+}
+
 LValue CodeGenFunction::EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M) {
   if (!M->isGLValue())
     return EmitAggExprToLValue(M);
+  QualType T = M->getType();
+  if (safeCxxMatchHasHoldingVars(M)) {
+    RawAddress Slot =
+        CreateDefaultAlignTempAlloca(Builder.getPtrTy(), "match.lvalue.slot");
+    EmitSafeCxxMatch(M, [&](const Expr *Body) {
+      LValue LV = EmitLValue(Body);
+      if (HaveInsertPoint())
+        Builder.CreateStore(LV.getPointer(*this), Slot);
+    });
+    return MakeNaturalAlignAddrLValue(
+        Builder.CreateLoad(Slot, "match.lvalue"), T);
+  }
   SmallVector<std::pair<llvm::Value *, llvm::BasicBlock *>, 4> Incoming;
   EmitSafeCxxMatch(M, [&](const Expr *Body) {
     LValue LV = EmitLValue(Body);
     if (HaveInsertPoint())
       Incoming.push_back({LV.getPointer(*this), Builder.GetInsertBlock()});
   });
-  QualType T = M->getType();
   if (Incoming.empty())
     return MakeNaturalAlignAddrLValue(
         llvm::PoisonValue::get(Builder.getPtrTy()), T);

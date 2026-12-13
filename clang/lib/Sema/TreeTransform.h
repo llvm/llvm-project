@@ -17402,8 +17402,11 @@ TreeTransform<Derived>::TransformSafeCxxPatternAsWritten(SafeCxxPattern *P) {
   case SafeCxxPattern::Wildcard:
     return SemaRef.ActOnSafeCxxWildcardPattern(P->getBeginLoc());
   case SafeCxxPattern::Binding:
-    return SemaRef.ActOnSafeCxxBindingPattern(P->getName(), P->getNameLoc(),
-                                              P->getAtLoc(), Sub);
+    return SemaRef.ActOnSafeCxxBindingPattern(
+        P->getBindingMode(),
+        P->getBindingMode() == SafeCxxPattern::BindDefault ? SourceLocation()
+                                                           : P->getBeginLoc(),
+        P->getName(), P->getNameLoc(), P->getAtLoc(), Sub);
   case SafeCxxPattern::Alternative:
     return SemaRef.ActOnSafeCxxAlternativePattern(
         P->getDotLoc(), P->getName(), P->getNameLoc(), P->getLParenLoc(), Sub,

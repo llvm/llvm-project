@@ -1815,17 +1815,43 @@ SafeCxxPattern *SafeCxxPattern::CreateWildcard(const ASTContext &C,
                      SourceLocation(), {}, SourceLocation());
 }
 
-SafeCxxPattern *SafeCxxPattern::CreateBinding(const ASTContext &C,
-                                              IdentifierInfo *Name,
-                                              SourceLocation NameLoc,
-                                              SourceLocation AtLoc,
-                                              SafeCxxPattern *Sub) {
+SafeCxxPattern *SafeCxxPattern::CreateBinding(
+    const ASTContext &C, BindingMode Mode, SourceLocation ModeLoc,
+    IdentifierInfo *Name, SourceLocation NameLoc, SourceLocation AtLoc,
+    SafeCxxPattern *Sub) {
   SmallVector<Stmt *, 1> Children;
   if (Sub)
     Children.push_back(Sub);
-  return new (allocate(C, Children.size()))
-      SafeCxxPattern(Binding, Name, NameLoc, NameLoc, AtLoc, SourceLocation(),
-                     Children, SourceLocation());
+  auto *P = new (allocate(C, Children.size())) SafeCxxPattern(
+      Binding, Name, ModeLoc.isValid() ? ModeLoc : NameLoc, NameLoc, AtLoc,
+      SourceLocation(), Children, SourceLocation());
+  P->Mode = Mode;
+  return P;
+}
+
+VarDecl *SafeCxxPattern::getHoldingVar(const BindingDecl *BD) {
+  Expr *B = BD->getBinding();
+  auto *DRE = B ? dyn_cast<DeclRefExpr>(B->IgnoreImplicit()) : nullptr;
+  auto *VD = DRE ? dyn_cast<VarDecl>(DRE->getDecl()) : nullptr;
+  return VD && VD != BD->getDecomposedDecl() ? VD : nullptr;
+}
+
+StringRef SafeCxxPattern::getBindingModeSpelling(BindingMode M) {
+  switch (M) {
+  case BindDefault:
+    return "";
+  case BindReference:
+    return "&";
+  case BindBorrow:
+    return "^";
+  case BindConstBorrow:
+    return "^const";
+  case BindCopy:
+    return "cpy";
+  case BindRelocate:
+    return "rel";
+  }
+  llvm_unreachable("unknown binding mode");
 }
 
 SafeCxxPattern *SafeCxxPattern::CreateAlternative(
@@ -1931,7 +1957,7 @@ SourceLocation SafeCxxPattern::getEndLoc() const {
   case Binding:
     if (SafeCxxPattern *Sub = getSubPattern())
       return Sub->getEndLoc();
-    return Loc;
+    return NameLoc;
   case Alternative:
     return RParenLoc.isValid() ? RParenLoc : NameLoc;
   case Value:

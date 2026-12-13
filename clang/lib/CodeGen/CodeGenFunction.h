@@ -4637,10 +4637,17 @@ public:
   /// \p EmitArm with the arm's expression (null in a concise match), except
   /// that a 'throw' expression is emitted here. If no arm matches, calls
   /// \p EmitNoMatch, or emits 'unreachable' when it is null: a match is
-  /// exhaustive. Leaves the insertion point where the arms join.
+  /// exhaustive. Leaves the insertion point where the arms join. An arm's
+  /// holding variables are destroyed after \p EmitArm returns, through
+  /// cleanup blocks shared with a failing guard, so a value computed by
+  /// \p EmitArm only dominates the join if the match has none (see
+  /// safeCxxMatchHasHoldingVars).
   void EmitSafeCxxMatch(const SafeCxxMatchExpr *M,
                         llvm::function_ref<void(const Expr *Body)> EmitArm,
                         llvm::function_ref<void()> EmitNoMatch = nullptr);
+  /// Whether an arm of \p M binds a variable of its own ('^x', 'cpy x',
+  /// 'rel x'). The arms' values of such a match are joined through memory.
+  static bool safeCxxMatchHasHoldingVars(const SafeCxxMatchExpr *M);
   LValue EmitSafeCxxMatchLValue(const SafeCxxMatchExpr *M);
 
   /// A pointer, borrow or reference to a Safe C++ slice '[T; dyn]' is the

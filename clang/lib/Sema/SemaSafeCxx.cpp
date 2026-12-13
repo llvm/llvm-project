@@ -1664,11 +1664,12 @@ SafeCxxPattern *Sema::ActOnSafeCxxWildcardPattern(SourceLocation Loc) {
   return SafeCxxPattern::CreateWildcard(Context, Loc);
 }
 
-SafeCxxPattern *Sema::ActOnSafeCxxBindingPattern(IdentifierInfo *Name,
-                                                 SourceLocation NameLoc,
-                                                 SourceLocation AtLoc,
-                                                 SafeCxxPattern *Sub) {
-  return SafeCxxPattern::CreateBinding(Context, Name, NameLoc, AtLoc, Sub);
+SafeCxxPattern *Sema::ActOnSafeCxxBindingPattern(
+    SafeCxxPattern::BindingMode Mode, SourceLocation ModeLoc,
+    IdentifierInfo *Name, SourceLocation NameLoc, SourceLocation AtLoc,
+    SafeCxxPattern *Sub) {
+  return SafeCxxPattern::CreateBinding(Context, Mode, ModeLoc, Name, NameLoc,
+                                       AtLoc, Sub);
 }
 
 SafeCxxPattern *Sema::ActOnSafeCxxAlternativePattern(
@@ -1895,6 +1896,74 @@ private:
   };
   llvm::DenseMap<BindingDecl *, BindingSource> Sources;
 
+  /// The mode of each binding, and where it is written (the binding's
+  /// first token).
+  struct ModeInfo {
+    SafeCxxPattern::BindingMode Mode = SafeCxxPattern::BindDefault;
+    SourceLocation Loc;
+  };
+  llvm::DenseMap<BindingDecl *, ModeInfo> Modes;
+  /// The number of or-patterns being checked that enclose the pattern.
+  unsigned OrDepth = 0;
+
+  /// The type of a binding of mode \p Mode to an object of type \p T.
+  QualType bindingType(SafeCxxPattern::BindingMode Mode, QualType T) {
+    switch (Mode) {
+    case SafeCxxPattern::BindDefault:
+      return T;
+    case SafeCxxPattern::BindReference:
+      return Ctx.getLValueReferenceType(T);
+    case SafeCxxPattern::BindBorrow:
+      return Ctx.getBorrowType(T);
+    case SafeCxxPattern::BindConstBorrow:
+      return Ctx.getBorrowType(T.withConst());
+    case SafeCxxPattern::BindCopy:
+    case SafeCxxPattern::BindRelocate:
+      return T.getUnqualifiedType();
+    }
+    llvm_unreachable("unknown binding mode");
+  }
+
+  /// Binds \p BD to the object \p Subject names: directly, or through a
+  /// holding variable initialized from it. Returns true on error.
+  bool bind(BindingDecl *BD, Expr *Subject) {
+    auto [Mode, Loc] = Modes[BD];
+    QualType Ty = BD->getType();
+    if (!SafeCxxPattern::hasHoldingVar(Mode)) {
+      BD->setBinding(Ty, Subject);
+      return false;
+    }
+    ExprResult Init;
+    switch (Mode) {
+    case SafeCxxPattern::BindBorrow:
+    case SafeCxxPattern::BindConstBorrow:
+      Init = S.ActOnBorrowExpr(Loc, Mode == SafeCxxPattern::BindConstBorrow,
+                               Subject);
+      break;
+    case SafeCxxPattern::BindCopy:
+      Init = S.BuildSafeCxxCopy(Loc, Subject);
+      break;
+    case SafeCxxPattern::BindRelocate:
+      Init = S.BuildSafeCxxRelocation(Loc, Subject, /*IsDrop=*/false);
+      break;
+    default:
+      llvm_unreachable("binding mode without a holding variable");
+    }
+    if (Init.isInvalid())
+      return true;
+    SourceLocation NameLoc = BD->getLocation();
+    auto *HV = VarDecl::Create(Ctx, S.CurContext, Loc, NameLoc,
+                               BD->getIdentifier(), Ty,
+                               Ctx.getTrivialTypeSourceInfo(Ty, NameLoc),
+                               SC_None);
+    HV->setImplicit();
+    S.AddInitializerToDecl(HV, Init.get(), /*DirectInit=*/false);
+    if (HV->isInvalidDecl())
+      return true;
+    BD->setBinding(Ty, S.BuildDeclRefExpr(HV, Ty, VK_LValue, NameLoc));
+    return false;
+  }
+
 public:
   SafeCxxPatternChecker(Sema &S, DecompositionDecl *Var)
       : S(S), Ctx(S.Context), Var(Var),
@@ -2058,18 +2127,28 @@ public:
       return false;
 
     case SafeCxxPattern::Binding: {
+      SafeCxxPattern::BindingMode Mode = Pat->getBindingMode();
       auto *BD = BindingDecl::Create(Ctx, S.CurContext, Pat->getNameLoc(),
-                                     Pat->getName(), T);
+                                     Pat->getName(), bindingType(Mode, T));
       BD->setDecomposedDecl(Var);
       Pat->setBindingDecl(BD);
+      Modes[BD] = {Mode, Pat->getBeginLoc()};
       Bindings.push_back(BD);
+      bool Invalid = false;
       if (!T->isDependentType()) {
         Sources[BD].Subject = P;
-        BD->setBinding(T, buildSubject(P, Pat->getNameLoc()));
+        // A binding in an or-pattern is bound by the or-pattern, once its
+        // branches agree; until then it names its subobject, and a holding
+        // variable is not made for it.
+        Expr *Subject = buildSubject(P, Pat->getNameLoc());
+        if (!OrDepth)
+          Invalid = bind(BD, Subject);
+        else if (!SafeCxxPattern::hasHoldingVar(Mode))
+          BD->setBinding(BD->getType(), Subject);
       }
       if (SafeCxxPattern *Sub = Pat->getSubPattern())
-        return check(Sub, P, T, Bindings);
-      return false;
+        Invalid |= check(Sub, P, T, Bindings);
+      return Invalid;
     }
 
     case SafeCxxPattern::Alternative: {
@@ -2178,12 +2257,14 @@ public:
       SmallVector<SmallVector<BindingDecl *, 4>, 4> BranchBindings(
           Branches.size());
       bool Invalid = false;
+      ++OrDepth;
       for (unsigned I = 0; I != Branches.size(); ++I)
         Invalid |= check(Branches[I], P, T, BranchBindings[I]);
+      --OrDepth;
       if (Invalid)
         return true;
 
-      // Every branch binds the same names, to the same types.
+      // Every branch binds the same names, to the same types, the same way.
       auto Find = [](ArrayRef<BindingDecl *> Bs, const IdentifierInfo *Name) {
         auto It = llvm::find_if(Bs, [&](BindingDecl *BD) {
           return BD->getIdentifier() == Name;
@@ -2208,6 +2289,12 @@ public:
                 << Other->getDeclName() << Other->getType() << BD->getType();
             return true;
           }
+          if (Modes[BD].Mode != Modes[Other].Mode) {
+            S.Diag(Modes[Other].Loc, diag::err_safecxx_match_or_binding_mode)
+                << Other->getDeclName();
+            S.Diag(Modes[BD].Loc, diag::note_previous_definition);
+            return true;
+          }
         }
         for (BindingDecl *BD : BranchBindings[I])
           if (!Find(First, BD->getIdentifier())) {
@@ -2229,10 +2316,10 @@ public:
         for (ArrayRef<BindingDecl *> Bs : BranchBindings)
           Source.Branches.push_back(Sources[Find(Bs, BD->getIdentifier())]);
         Sources[BD] = std::move(Source);
-        BD->setBinding(BD->getType(),
-                       buildBinding(Sources[BD], BD->getLocation()));
+        if (!OrDepth)
+          Invalid |= bind(BD, buildBinding(Sources[BD], BD->getLocation()));
       }
-      return false;
+      return Invalid;
     }
     }
     llvm_unreachable("unknown pattern kind");

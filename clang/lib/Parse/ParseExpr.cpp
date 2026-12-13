@@ -4153,6 +4153,30 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
     return Spelling.contains("..") || Spelling.starts_with(".");
   };
 
+  // A binding mode: '^', '^const', '&', 'cpy' or 'rel' before a binding.
+  SafeCxxPattern::BindingMode Mode = SafeCxxPattern::BindDefault;
+  SourceLocation ModeLoc;
+  if (Tok.is(tok::caret)) {
+    ModeLoc = ConsumeToken();
+    Mode = TryConsumeToken(tok::kw_const) ? SafeCxxPattern::BindConstBorrow
+                                          : SafeCxxPattern::BindBorrow;
+  } else if (Tok.is(tok::amp)) {
+    ModeLoc = ConsumeToken();
+    Mode = SafeCxxPattern::BindReference;
+  } else if (Tok.is(tok::identifier) && NextToken().is(tok::identifier) &&
+             (Tok.getIdentifierInfo() == Ident_cpy ||
+              Tok.getIdentifierInfo() == Ident_rel)) {
+    Mode = Tok.getIdentifierInfo() == Ident_cpy ? SafeCxxPattern::BindCopy
+                                                : SafeCxxPattern::BindRelocate;
+    ModeLoc = ConsumeToken();
+  }
+  if (Mode != SafeCxxPattern::BindDefault &&
+      (Tok.isNot(tok::identifier) || Tok.getIdentifierInfo()->isStr("_") ||
+       NextToken().is(tok::coloncolon))) {
+    Diag(Tok, diag::err_expected) << tok::identifier;
+    return nullptr;
+  }
+
   // '_', a binding, or 'name @ pattern'.
   if (Tok.is(tok::identifier)) {
     if (NextToken().is(tok::coloncolon)) {
@@ -4173,7 +4197,8 @@ SafeCxxPattern *Parser::ParseSafeCxxPrimaryPattern() {
       if (!Sub)
         return nullptr;
     }
-    return Actions.ActOnSafeCxxBindingPattern(Name, NameLoc, AtLoc, Sub);
+    return Actions.ActOnSafeCxxBindingPattern(Mode, ModeLoc, Name, NameLoc,
+                                              AtLoc, Sub);
   }
 
   if (Tok.is(tok::coloncolon)) {

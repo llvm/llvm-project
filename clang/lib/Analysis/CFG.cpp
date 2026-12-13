@@ -3144,9 +3144,16 @@ CFGBlock *CFGBuilder::VisitSafeCxxMatchExpr(SafeCxxMatchExpr *M,
     if (!Bindings.empty()) {
       Succ = Entry;
       Block = nullptr;
-      for (BindingDecl *BD : llvm::reverse(Bindings))
-        if (Expr *Binding = BD->getBinding())
+      for (BindingDecl *BD : llvm::reverse(Bindings)) {
+        // A holding variable is declared here; it isn't in the AST as a
+        // statement, so it gets a DeclStmt of its own.
+        if (VarDecl *HV = SafeCxxPattern::getHoldingVar(BD)) {
+          auto *DS = new (*Context) DeclStmt(DeclGroupRef(HV), HV->getBeginLoc(), HV->getEndLoc());
+          Entry = addStmt(DS);
+        } else if (Expr *Binding = BD->getBinding()) {
           Entry = addStmt(Binding);
+        }
+      }
       if (badCFG)
         return nullptr;
     }
