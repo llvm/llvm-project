@@ -5594,6 +5594,11 @@ DenseMap<const SCEV *, Value *> LoopVectorizationPlanner::executePlan(
                  &BestVPlan.getVFxUF(), MaxRuntimeStep);
   RUN_VPLAN_PASS(VPlanTransforms::materializeFactors, BestVPlan, VectorPH,
                  BestVF);
+  // With uncountable early exits, the trip count may be poison if the original
+  // loop always leaves via an uncountable exit first. Freeze it before it is
+  // used to branch to the vector loop or scalar remainder.
+  if (Legal->hasUncountableEarlyExit())
+    RUN_VPLAN_PASS(VPlanTransforms::freezeTripCount, BestVPlan);
   // Limit expansions to VPInstruction to when not vectorizing the epilogue.
   // Currently this code path still relies on code re-using SCEVs expanded
   // directly to IR instructions.
