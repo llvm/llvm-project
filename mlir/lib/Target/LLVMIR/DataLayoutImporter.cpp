@@ -14,6 +14,7 @@
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Target/LLVMIR/Import.h"
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/IR/DataLayout.h"
 
 using namespace mlir;
@@ -137,7 +138,8 @@ LogicalResult DataLayoutImporter::tryToEmplaceAlignmentEntry(Type type,
   if (typeEntries.count(key))
     return success();
 
-  FailureOr<DenseIntElementsAttr> params = tryToParseAlignment(token);
+  auto params =
+      tryToParseAlignment(token, /*allowZeroABI=*/isa<LLVMStructType>(type));
   if (failed(params))
     return failure();
 
@@ -283,14 +285,14 @@ DataLayoutImporter::tryToEmplaceLegalIntWidthsEntry(StringRef token) {
 }
 
 DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
+  // Each key is inserted only once. Visit the last explicit specification
+  // first and use the defaults for any remaining keys.
   SmallVector<StringRef> tokens;
+  kDefaultDataLayout.split(tokens, '-');
   if (!dataLayoutStr.empty())
     StringRef(dataLayoutStr).split(tokens, '-');
-  size_t numExplicitTokens = tokens.size();
-  kDefaultDataLayout.split(tokens, '-');
 
-  for (size_t index = 0; index < tokens.size(); ++index) {
-    StringRef token = tokens[index];
+  for (StringRef token : llvm::reverse(tokens)) {
     lastToken = token;
     FailureOr<StringRef> prefix = tryToParseAlphaPrefix(token);
     if (failed(prefix))
@@ -377,22 +379,17 @@ DataLayoutSpecInterface DataLayoutImporter::dataLayoutSpecFromDataLayoutStr() {
         return {};
       continue;
     }
-    // The empty literal struct is the layout key for all LLVM structs.
+    // Parse aggregate alignment specifications.
     if (*prefix == "a") {
-      auto type = LLVMStructType::getLiteral(context, {});
-      auto key = TypeAttr::get(type);
-      // The last explicit aggregate entry overrides earlier entries and the
-      // default.
-      if (index >= numExplicitTokens && typeEntries.count(key))
-        continue;
       // LLVM also accepts a zero size before the colon for compatibility.
       token.consume_front("0");
       if (!token.starts_with(':'))
         return {};
-      auto params = tryToParseAlignment(token, /*allowZeroABI=*/true);
-      if (failed(params))
+
+      // The empty literal struct is the layout key for all LLVM structs.
+      auto type = LLVMStructType::getLiteral(context, {});
+      if (failed(tryToEmplaceAlignmentEntry(type, token)))
         return {};
-      typeEntries[key] = DataLayoutEntryAttr::get(type, *params);
       continue;
     }
     // Parse native integer widths specifications.
