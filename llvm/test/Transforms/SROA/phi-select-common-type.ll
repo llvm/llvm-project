@@ -9,19 +9,20 @@ define i64 @phi_load_same_type(i1 %cond, ptr %source, ptr %other) {
 ; CHECK-LABEL: define i64 @phi_load_same_type(
 ; CHECK-SAME: i1 [[COND:%.*]], ptr [[SOURCE:%.*]], ptr [[OTHER:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
-; CHECK-NEXT:    [[TEMPORARY_SROA_0_0_COPYLOAD:%.*]] = load i64, ptr [[SOURCE]], align 8
+; CHECK-NEXT:    [[TEMPORARY_SROA_0_0_COPYLOAD:%.*]] = load b64, ptr [[SOURCE]], align 8
+; CHECK-NEXT:    [[TMP0:%.*]] = bitcast b64 [[TEMPORARY_SROA_0_0_COPYLOAD]] to i64
 ; CHECK-NEXT:    br i1 [[COND]], label %[[THEN:.*]], label %[[CONT:.*]]
 ; CHECK:       [[THEN]]:
 ; CHECK-NEXT:    [[VALUE_THEN_VAL:%.*]] = load i64, ptr [[OTHER]], align 8
 ; CHECK-NEXT:    br label %[[CONT]]
 ; CHECK:       [[CONT]]:
-; CHECK-NEXT:    [[VALUE_SROA_SPECULATED:%.*]] = phi i64 [ [[VALUE_THEN_VAL]], %[[THEN]] ], [ [[TEMPORARY_SROA_0_0_COPYLOAD]], %[[ENTRY]] ]
+; CHECK-NEXT:    [[VALUE_SROA_SPECULATED:%.*]] = phi i64 [ [[VALUE_THEN_VAL]], %[[THEN]] ], [ [[TMP0]], %[[ENTRY]] ]
 ; CHECK-NEXT:    ret i64 [[VALUE_SROA_SPECULATED]]
 ;
 entry:
   %temporary = alloca [2 x i32], align 8
   call void @llvm.memcpy.p0.p0.i64(ptr align 8 %temporary, ptr align 8 %source,
-                                  i64 8, i1 false)
+  i64 8, i1 false)
   br i1 %cond, label %then, label %cont
 
 then:
@@ -54,7 +55,6 @@ entry:
 }
 
 define i64 @select_store_same_type(i64 %initial, i64 %value, i1 %cond,
-                                   ptr %other) {
 ; CHECK-LABEL: define i64 @select_store_same_type(
 ; CHECK-SAME: i64 [[INITIAL:%.*]], i64 [[VALUE:%.*]], i1 [[COND:%.*]], ptr [[OTHER:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
@@ -68,6 +68,7 @@ define i64 @select_store_same_type(i64 %initial, i64 %value, i1 %cond,
 ; CHECK-NEXT:    [[TEMPORARY_SROA_0_0:%.*]] = phi i64 [ [[VALUE]], %[[ENTRY_THEN]] ], [ [[INITIAL]], %[[ENTRY_ELSE]] ]
 ; CHECK-NEXT:    ret i64 [[TEMPORARY_SROA_0_0]]
 ;
+  ptr %other) {
 entry:
   %temporary = alloca %pair, align 8
   store i64 %initial, ptr %temporary, align 8
@@ -102,7 +103,7 @@ entry:
 define i64 @select_volatile_load_same_type(i1 %cond, ptr %other) {
 ; CHECK-LABEL: define i64 @select_volatile_load_same_type(
 ; CHECK-SAME: i1 [[COND:%.*]], ptr [[OTHER:%.*]]) {
-; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    [[ZERO:%.*]] = alloca i64, align 8
 ; CHECK-NEXT:    store i64 0, ptr [[ZERO]], align 8
 ; CHECK-NEXT:    [[ADDR:%.*]] = select i1 [[COND]], ptr [[OTHER]], ptr [[ZERO]]
