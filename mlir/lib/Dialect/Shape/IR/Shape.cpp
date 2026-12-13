@@ -1136,13 +1136,9 @@ OpFoldResult DivOp::fold(FoldAdaptor adaptor) {
   if (!rhs || rhs.getValue().isZero())
     return nullptr;
 
-  // Division in APInt does not follow floor(lhs, rhs) when the result is
-  // negative. Rather, APInt rounds toward zero.
-  APInt quotient, remainder;
-  APInt::sdivrem(lhs.getValue(), rhs.getValue(), quotient, remainder);
-  if (quotient.isNegative() && !remainder.isZero()) {
-    quotient -= 1;
-  }
+  // shape.div rounds toward negative infinity, unlike APInt::sdiv.
+  APInt quotient = llvm::APIntOps::RoundingSDiv(lhs.getValue(), rhs.getValue(),
+                                                APInt::Rounding::DOWN);
 
   Type indexTy = IndexType::get(getContext());
   return IntegerAttr::get(indexTy, quotient);
