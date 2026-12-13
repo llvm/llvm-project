@@ -30899,9 +30899,8 @@ bool BoUpSLP::collectValuesToDemote(
             return true;
           if (!ProcessOperands(Operands, NeedToExit))
             return false;
-          if (NeedToExit && !CanDemoteWideOperands) {
+          if (NeedToExit && !CanDemoteWideOperands)
             return true;
-          }
         }
 
         ++MaxDepthLevel;
