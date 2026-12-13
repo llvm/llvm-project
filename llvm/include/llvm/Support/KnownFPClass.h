@@ -488,7 +488,7 @@ public:
                                           const KnownFPClass &Addend,
                                           DenormalMode Mode);
 
-  /// Report known values for fma (-x, x, addend) and fma (x, -x, addend)
+  /// Report known values for fma(-x, x, addend) and fma(x, -x, addend)
   LLVM_ABI static KnownFPClass
   fma_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
                  DenormalMode Mode = DenormalMode::getDynamic());
