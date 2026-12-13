@@ -94,8 +94,8 @@ int main(int, char**) {
   };
 
   types::for_each(types::unsigned_integer_types(), test_type);
-  // TODO(https://github.com/llvm/llvm-project/p/247600): Remove extra list
-  // for _BitInt types once types::unsigned_integer_types includes them.
+  // TODO(https://llvm.org/PR247600): Remove extra list for _BitInt types once
+  // types::unsigned_integer_types includes them.
 #if TEST_HAS_BITINT
   types::for_each(types::bit_uints_8_16_32_64(), test_type);
 #endif

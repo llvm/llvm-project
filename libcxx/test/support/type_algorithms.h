@@ -145,8 +145,7 @@ using unsigned_integer_types =
               >;
 
 #if TEST_HAS_BITINT
-// TODO(https://github.com/llvm/llvm-project/pull/247600): Remove and fold into
-// integer_types once possible.
+// TODO(https://llvm.org/PR247600): Remove and fold into integer_types once possible.
 using bit_ints_8_16_32_64 =
     type_list<_BitInt(8),
               unsigned _BitInt(8),
