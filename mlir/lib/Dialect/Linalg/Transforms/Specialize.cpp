@@ -47,23 +47,34 @@ using namespace mlir::linalg;
 //         %0 = arith.subf %b, %a : f32
 //         linalg.yield %0: f32
 // Former is linalg.sub(a,b), latter is linalg.sub(b,a).
-// Returns std::nullopt if the operands are not block arguments in either order.
-static std::optional<bool> areBinOpsSwapped(GenericOp genericOp,
-                                            bool isTernary) {
+static bool areBinOpsSwapped(GenericOp genericOp, bool isTernary) {
+  Block *body = genericOp.getBody();
+  Operation *op = &body->front();
+  bool swapped = false;
+  if (op->getOpOperand(0 + isTernary).get() !=
+      body->getArgument(0 + isTernary)) {
+    swapped = true;
+    assert(op->getOpOperand(0 + isTernary).get() ==
+               body->getArgument(1 + isTernary) &&
+           op->getOpOperand(1 + isTernary).get() ==
+               body->getArgument(0 + isTernary) &&
+           "binary op uses just one block arg");
+  }
+  return swapped;
+}
+
+// Checks that the body op uses the block args in canonical or swapped order.
+static bool hasCanonicalOrSwappedOperands(GenericOp genericOp, bool isTernary) {
   Block *body = genericOp.getBody();
   Operation *op = &body->front();
   // The mask of a ternary op is not subject to swapping.
   if (isTernary && op->getOperand(0) != body->getArgument(0))
-    return std::nullopt;
+    return false;
   Value lhs = op->getOperand(0 + isTernary);
   Value rhs = op->getOperand(1 + isTernary);
-  BlockArgument lhsArg = body->getArgument(0 + isTernary);
-  BlockArgument rhsArg = body->getArgument(1 + isTernary);
-  if (lhs == lhsArg && rhs == rhsArg)
-    return false;
-  if (lhs == rhsArg && rhs == lhsArg)
-    return true;
-  return std::nullopt;
+  Value lhsArg = body->getArgument(0 + isTernary);
+  Value rhsArg = body->getArgument(1 + isTernary);
+  return (lhs == lhsArg && rhs == rhsArg) || (lhs == rhsArg && rhs == lhsArg);
 }
 
 // Given an elementwise single unary linalg generic op whose body operation is a
@@ -183,15 +194,15 @@ static FailureOr<LinalgOp> specializeLinalgElementwise(RewriterBase &rewriter,
   // Will inspect the body operation to determine named op or elementwise kind.
   Operation *op = &genericOp.getBody()->front();
 
+  // Only block args in canonical or swapped order can be specialized.
+  if ((isBinary || isTernary) &&
+      !hasCanonicalOrSwappedOperands(genericOp, isTernary))
+    return rewriter.notifyMatchFailure(
+        genericOp, "operands are not block arguments in either order");
+
   // Detect variations from canonical forms.
-  bool hasSwappedOperands = false;
-  if (isBinary || isTernary) {
-    std::optional<bool> swapped = areBinOpsSwapped(genericOp, isTernary);
-    if (!swapped)
-      return rewriter.notifyMatchFailure(
-          genericOp, "operands are not block arguments in either order");
-    hasSwappedOperands = *swapped;
-  }
+  bool hasSwappedOperands =
+      (isBinary || isTernary) && areBinOpsSwapped(genericOp, isTernary);
   int scalarOprIdx = -1;
   bool hasScalarOperand = isUnary && op->getNumOperands() == 2 &&
                           findIndexOfScalarOperand(genericOp, scalarOprIdx);
