@@ -39,10 +39,8 @@
 using namespace mlir;
 using namespace cir;
 
-namespace mlir {
 #define GEN_PASS_DEF_LOWERINGPREPARE
 #include "clang/CIR/Dialect/Passes.h.inc"
-} // namespace mlir
 
 static SmallString<128> getTransformedFileName(mlir::ModuleOp mlirModule) {
   SmallString<128> fileName;
@@ -666,8 +664,7 @@ cir::FuncOp LoweringPreparePass::buildRuntimeFunction(
     mlir::SymbolTable::setSymbolVisibility(
         f, mlir::SymbolTable::Visibility::Private);
     if (!hasDefaultFuncAttrs) {
-      f->setAttr(cir::CIRDialect::getRuntimeFuncAttrName(),
-                 builder.getUnitAttr());
+      cir::setUnitAttr(f, cir::UnitAttrKind::RuntimeFunc);
     } else {
       // Give the function the TU-wide target-cpu/target-features that CIRGen
       // recorded on the module, as classic codegen does for every function.
@@ -1027,6 +1024,7 @@ static mlir::Value lowerComplexFDiv(LoweringPreparePass &pass,
                                     mlir::Value rhsReal, mlir::Value rhsImag,
                                     mlir::MLIRContext &mlirCx,
                                     const clang::TargetInfo &targetInfo) {
+  assert(!cir::MissingFeatures::fpConstraints());
   cir::ComplexType complexTy = op.getType();
   cir::ComplexRangeKind range = op.getRange();
   switch (range) {
@@ -1160,6 +1158,7 @@ static mlir::Value lowerComplexFMul(LoweringPreparePass &pass,
     return algebraicResult;
 
   assert(!cir::MissingFeatures::fastMathFlags());
+  assert(!cir::MissingFeatures::fpConstraints());
 
   // Check whether the real part and the imaginary part of the result are both
   // NaN. If so, emit a library call to compute the multiplication instead.
@@ -1437,8 +1436,7 @@ LoweringPreparePass::buildCXXGlobalVarDeclInitFunc(cir::GlobalOp op) {
   // CodeGen onto the generated initializer function. The marker on the global
   // is no longer meaningful once its regions have been moved out, so clear it.
   if (op.getStrictfp()) {
-    f->setAttr(cir::CIRDialect::getStrictFPAttrName(),
-               mlir::UnitAttr::get(&getContext()));
+    cir::setUnitAttr(f, cir::UnitAttrKind::StrictFP);
     op.setStrictfp(false);
   }
 
@@ -2883,6 +2881,17 @@ static std::string addUnderscoredPrefix(llvm::StringRef prefix,
   return ("__" + prefix + name).str();
 }
 
+/// Exclude a compiler-generated global from sanitizer instrumentation.
+static void disableSanitizerForGlobal(cir::GlobalOp gv,
+                                      const clang::SanitizerSet &sanitize) {
+  bool noAddress = sanitize.hasOneOf(clang::SanitizerKind::Address |
+                                     clang::SanitizerKind::KernelAddress);
+  bool noHWAddress = sanitize.has(clang::SanitizerKind::HWAddress);
+  if (noAddress || noHWAddress)
+    gv.setSanitizerMetadataAttr(cir::SanitizerMetadataAttr::get(
+        gv.getContext(), noAddress, noHWAddress));
+}
+
 /// Creates a global constructor function for the module:
 ///
 /// For CUDA:
@@ -2977,6 +2986,7 @@ void LoweringPreparePass::buildCUDAModuleCtor() {
       builder, loc, fatbinWrapperName, fatbinWrapperType,
       /*isConstant=*/true, {}, GlobalLinkageKind::PrivateLinkage);
   fatbinWrapper.setSection(fatbinSectionName);
+  disableSanitizerForGlobal(fatbinWrapper, getLangOpts().Sanitize);
 
   constexpr unsigned cudaFatMagic = 0x466243b1;
   constexpr unsigned hipFatMagic = 0x48495046;

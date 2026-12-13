@@ -259,11 +259,9 @@ bool InvalidDeclRef(InterpState &S, CodePtr OpPC, const DeclRefExpr *DR,
                     bool InitializerFailed);
 
 /// DerivedToBaseMemberPointer
-bool CastMemberPtrBasePop(InterpState &S, int32_t Off,
-                          const RecordDecl *BaseDecl);
+bool CastMemberPtrBasePop(InterpState &S, const RecordDecl *BaseDecl);
 /// BaseToDerivedMemberPointer
-bool CastMemberPtrDerivedPop(InterpState &S, int32_t Off,
-                             const RecordDecl *BaseDecl);
+bool CastMemberPtrDerivedPop(InterpState &S, const RecordDecl *BaseDecl);
 enum class ArithOp { Add, Sub };
 
 //===----------------------------------------------------------------------===//
@@ -3464,7 +3462,7 @@ inline bool arrayElemPtr(InterpState &S, CodePtr OpPC, const Pointer &Ptr,
 
   if (Offset.isZero()) {
     if (const Descriptor *Desc = Ptr.getFieldDesc();
-        Desc && Desc->isArray() && Ptr.getIndex() == 0) {
+        Desc && Desc->isArray() && Ptr.isIndexZero()) {
       S.Stk.push<Pointer>(Ptr.atIndex(0).narrow());
       return true;
     }

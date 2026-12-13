@@ -4487,7 +4487,7 @@ void CodeGenFunction::EmitFunctionEpilog(
       llvm::Value *SRet = Builder.CreateStructGEP(
           FI.getArgStruct(), ArgStruct, RetAI.getInAllocaFieldIndex());
       llvm::Type *Ty =
-          cast<llvm::GetElementPtrInst>(SRet)->getResultElementType();
+          FI.getArgStruct()->getElementType(RetAI.getInAllocaFieldIndex());
       RV = Builder.CreateAlignedLoad(Ty, SRet, getPointerAlign(), "sret");
     }
     break;
@@ -6531,7 +6531,7 @@ RValue CodeGenFunction::EmitCall(const CGFunctionInfo &CallInfo,
   }
   if (callOrInvoke) {
     *callOrInvoke = CI;
-    if (CGM.getCodeGenOpts().CallGraphSection) {
+    if (CGM.getCodeGenOpts().CallGraphSection && CI->isIndirectCall()) {
       QualType CST;
       if (TargetDecl && TargetDecl->getFunctionType())
         CST = QualType(TargetDecl->getFunctionType(), 0);

@@ -24,10 +24,8 @@
 #include "mlir/Transforms/Passes.h"
 #include "llvm/Support/LogicalResult.h"
 
-namespace mlir {
 #define GEN_PASS_DEF_SCFTOEMITC
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 using namespace mlir::scf;

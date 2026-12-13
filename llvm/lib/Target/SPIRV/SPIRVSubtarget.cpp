@@ -17,11 +17,13 @@
 #include "SPIRVCommandLine.h"
 #include "SPIRVGlobalRegistry.h"
 #include "SPIRVLegalizerInfo.h"
+#include "SPIRVMetadata.h"
 #include "SPIRVRegisterBankInfo.h"
 #include "SPIRVTargetMachine.h"
 
 #include "llvm/Option/LibraryOptions.h"
 #include "llvm/TargetParser/Host.h"
+#include <optional>
 
 using namespace llvm;
 
@@ -204,6 +206,14 @@ void SPIRVSubtarget::setEnv(SPIRVEnvType E) {
 void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
   *GR = SPIRVGlobalRegistry(M.getDataLayout());
 
+  std::optional<SPIRVMemoryModel> MemModel;
+  if (const NamedMDNode *MD = M.getNamedMetadata("spirv.MemoryModel")) {
+    if (Expected<SPIRVMemoryModel> Parsed = getSPIRVMemoryModel(*MD))
+      MemModel = *Parsed;
+    else
+      M.getContext().emitError(toString(Parsed.takeError()));
+  }
+
   if (Env != Unknown) {
     assert(!(isKernel() && any_of(M,
                                   [](const Function &F) {
@@ -216,31 +226,18 @@ void SPIRVSubtarget::resolveEnvFromModule(const Module &M) {
   bool HasShaderAttr = any_of(
       M, [](const Function &F) { return F.hasFnAttribute("hlsl.shader"); });
 
-  if (!HasShaderAttr) {
-    if (auto *MemModel = M.getNamedMetadata("spirv.MemoryModel")) {
-      if (MemModel->getNumOperands() == 0)
-        report_fatal_error("Invalid spirv.MemoryModel metadata");
-      auto *MemMD = MemModel->getOperand(0);
-      if (MemMD->getNumOperands() < 2)
-        report_fatal_error("Invalid spirv.MemoryModel operand");
-      unsigned MemModelVal =
-          mdconst::extract<ConstantInt>(MemMD->getOperand(1))->getZExtValue();
-      switch (MemModelVal) {
-      case SPIRV::MemoryModel::Simple:
-      case SPIRV::MemoryModel::GLSL450:
-        HasShaderAttr = true;
-        break;
-      case SPIRV::MemoryModel::VulkanKHR:
-        HasShaderAttr = true;
-        AvailableExtensions.insert(
-            SPIRV::Extension::SPV_KHR_vulkan_memory_model);
-        break;
-      case SPIRV::MemoryModel::OpenCL:
-        break;
-      default:
-        report_fatal_error(
-            "Unknown memory model in spirv.MemoryModel metadata");
-      }
+  if (!HasShaderAttr && MemModel) {
+    switch (MemModel->MemoryModel) {
+    case SPIRV::MemoryModel::Simple:
+    case SPIRV::MemoryModel::GLSL450:
+      HasShaderAttr = true;
+      break;
+    case SPIRV::MemoryModel::VulkanKHR:
+      HasShaderAttr = true;
+      AvailableExtensions.insert(SPIRV::Extension::SPV_KHR_vulkan_memory_model);
+      break;
+    case SPIRV::MemoryModel::OpenCL:
+      break;
     }
   }
 
