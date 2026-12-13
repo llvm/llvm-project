@@ -365,7 +365,6 @@ __uninitialized_relocate(_ContiguousIterator __first, _ContiguousIterator __last
       ++__result;
     }
     __guard.__complete();
-    std::__destroy(__first, __last);
   } else {
     // Casting to void* to suppress clang complaining that this is technically UB.
     __builtin_memmove(static_cast<void*>(std::__to_address(__result)),
