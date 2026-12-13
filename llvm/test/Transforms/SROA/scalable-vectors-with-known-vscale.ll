@@ -160,6 +160,32 @@ define <4 x i32> @fixed_alloca_fixed_from_scalable_ptrtoint(<vscale x 2 x ptr> %
   ret <4 x i32> %cast
 }
 
+define <2 x ptr> @fixed_alloca_fixed_from_scalable_bytetoptr(<vscale x 4 x b32> %a) vscale_range(1) {
+; CHECK-LABEL: @fixed_alloca_fixed_from_scalable_bytetoptr(
+; CHECK-NEXT:    [[TMP:%.*]] = alloca <4 x b32>, align 16
+; CHECK-NEXT:    store <vscale x 4 x b32> [[A:%.*]], ptr [[TMP]], align 16
+; CHECK-NEXT:    [[TMP3:%.*]] = load <2 x ptr>, ptr [[TMP]], align 16
+; CHECK-NEXT:    ret <2 x ptr> [[TMP3]]
+;
+  %tmp = alloca <4 x b32>
+  store <vscale x 4 x b32> %a, ptr %tmp
+  %cast = load <2 x ptr>, ptr %tmp
+  ret <2 x ptr> %cast
+}
+
+define <4 x b32> @fixed_alloca_fixed_from_scalable_ptrtobyte(<vscale x 2 x ptr> %a) vscale_range(1) {
+; CHECK-LABEL: @fixed_alloca_fixed_from_scalable_ptrtobyte(
+; CHECK-NEXT:    [[TMP:%.*]] = alloca <4 x b32>, align 16
+; CHECK-NEXT:    store <vscale x 2 x ptr> [[A:%.*]], ptr [[TMP]], align 16
+; CHECK-NEXT:    [[TMP3:%.*]] = load <4 x b32>, ptr [[TMP]], align 16
+; CHECK-NEXT:    ret <4 x b32> [[TMP3]]
+;
+  %tmp = alloca <4 x b32>
+  store <vscale x 2 x ptr> %a, ptr %tmp
+  %cast = load <4 x b32>, ptr %tmp
+  ret <4 x b32> %cast
+}
+
 define <2 x ptr> @fixed_alloca_fixed_from_scalable_ptrtoptr(<vscale x 2 x ptr> %a) vscale_range(1) {
 ; CHECK-LABEL: @fixed_alloca_fixed_from_scalable_ptrtoptr(
 ; CHECK-NEXT:    [[TMP_0_CAST:%.*]] = call <2 x ptr> @llvm.vector.extract.v2p0.nxv2p0(<vscale x 2 x ptr> [[A:%.*]], i64 0)
