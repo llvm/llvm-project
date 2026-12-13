@@ -63,36 +63,16 @@ define i64 @rotl_i64_const_shift(i64 %x) {
 ; When first 2 operands match, it's a rotate (by variable amount).
 
 define i16 @rotl_i16(i16 %x, i16 %z) {
-; CHECK32_32-LABEL: rotl_i16:
-; CHECK32_32:       # %bb.0:
-; CHECK32_32-NEXT:    clrlwi 4, 4, 28
-; CHECK32_32-NEXT:    rlwimi 3, 3, 16, 0, 15
-; CHECK32_32-NEXT:    slw 3, 3, 4
-; CHECK32_32-NEXT:    srwi 3, 3, 16
-; CHECK32_32-NEXT:    blr
-;
-; CHECK32_64-LABEL: rotl_i16:
-; CHECK32_64:       # %bb.0:
-; CHECK32_64-NEXT:    rlwimi 3, 3, 16, 0, 15
-; CHECK32_64-NEXT:    clrlwi 4, 4, 28
-; CHECK32_64-NEXT:    slw 3, 3, 4
-; CHECK32_64-NEXT:    srwi 3, 3, 16
-; CHECK32_64-NEXT:    blr
-;
-; CHECK64-LABEL: rotl_i16:
-; CHECK64:       # %bb.0:
-; CHECK64-NEXT:    clrlwi 4, 4, 28
-; CHECK64-NEXT:    rlwimi 3, 3, 16, 0, 15
-; CHECK64-NEXT:    slw 3, 3, 4
-; CHECK64-NEXT:    srwi 3, 3, 16
-; CHECK64-NEXT:    blr
+; CHECK-LABEL: rotl_i16:
+; CHECK:       # %bb.0:
+; CHECK-NEXT:    rlwimi 3, 3, 16, 0, 15
+; CHECK-NEXT:    rotlw 3, 3, 4
+; CHECK-NEXT:    blr
 ;
 ; FUTURE-LABEL: rotl_i16:
 ; FUTURE:       # %bb.0:
-; FUTURE-NEXT:    clrlwi 4, 4, 28
 ; FUTURE-NEXT:    rlwimi 3, 3, 16, 0, 15
-; FUTURE-NEXT:    slw 3, 3, 4
-; FUTURE-NEXT:    srwi 3, 3, 16
+; FUTURE-NEXT:    rotlw 3, 3, 4
 ; FUTURE-NEXT:    blr
   %f = call i16 @llvm.fshl.i16(i16 %x, i16 %x, i16 %z)
   ret i16 %f

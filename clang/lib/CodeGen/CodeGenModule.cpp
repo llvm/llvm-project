@@ -2178,8 +2178,6 @@ void CodeGenModule::EmitBackendOptionsMetadata(
                                *LangOpts.AllocTokenMax));
   if (CodeGenOpts.SanitizeAllocTokenFastABI)
     getModule().addModuleFlag(llvm::Module::Error, "alloc-token-fast-abi", 1);
-  if (CodeGenOpts.SanitizeAllocTokenExtended)
-    getModule().addModuleFlag(llvm::Module::Error, "alloc-token-extended", 1);
 }
 
 void CodeGenModule::UpdateCompletedType(const TagDecl *TD) {

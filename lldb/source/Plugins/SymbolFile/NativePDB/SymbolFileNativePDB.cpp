@@ -2357,10 +2357,10 @@ void SymbolFileNativePDB::FindFunctions(
     const CompilerDeclContext &parent_decl_ctx, bool include_inlines,
     SymbolContextList &sc_list) {
   std::lock_guard<std::recursive_mutex> guard(GetModuleMutex());
-  ConstString name = lookup_info.GetLookupName();
   FunctionNameType name_type_mask = lookup_info.GetNameTypeMask();
-  if (name_type_mask & eFunctionNameTypeFull)
-    name = lookup_info.GetName();
+  ConstString name(name_type_mask & eFunctionNameTypeFull
+                       ? lookup_info.GetName()
+                       : lookup_info.GetLookupName());
 
   if (!(name_type_mask & eFunctionNameTypeFull ||
         name_type_mask & eFunctionNameTypeBase ||
@@ -3123,7 +3123,7 @@ SymbolFileNativePDB::FindNamespace(ConstString name,
   BuildParentMap();
   std::string qualified_name;
   if (parent_decl_ctx.IsValid())
-    qualified_name = parent_decl_ctx.GetScopeQualifiedName().GetString() + "::";
+    qualified_name = parent_decl_ctx.GetScopeQualifiedName() + "::";
   qualified_name += name.GetStringRef();
   auto it = m_typedef_scopes.find(qualified_name);
   if (it == m_typedef_scopes.end())
