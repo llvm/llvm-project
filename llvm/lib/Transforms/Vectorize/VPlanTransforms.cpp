@@ -1860,13 +1860,13 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
            vp_depth_first_deep(Plan.getEntry()))) {
     for (VPRecipeBase &R : make_early_inc_range(reverse(*VPBB))) {
       if (!isa<VPWidenRecipe, VPWidenGEPRecipe, VPReplicateRecipe,
-               VPWidenIntrinsicRecipe>(&R))
+               VPWidenIntrinsicRecipe, VPWidenLoadRecipe>(&R))
         continue;
       auto *RepR = dyn_cast<VPReplicateRecipe>(&R);
       if (RepR && (RepR->isSingleScalar() || RepR->isPredicated()))
         continue;
 
-      auto *RepOrWidenR = cast<VPRecipeWithIRFlags>(&R);
+      auto *RepOrWidenR = cast<VPSingleDefRecipe>(&R);
       if (RepR && RepR->getOpcode() == Instruction::Store &&
           vputils::isSingleScalar(RepR->getOperand(1))) {
         auto *Clone = new VPReplicateRecipe(
@@ -1926,7 +1926,11 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
         };
       };
 
-      if (any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
+      // Skip narrowing if it adds a broadcast of the result without removing a
+      // broadcast of an operand. Always narrow loads, as a scalar load plus a
+      // broadcast is cheaper than a gather.
+      if (!isa<VPWidenLoadRecipe>(RepOrWidenR) &&
+          any_of(RepOrWidenR->users(), IntroducesBCastOf(RepOrWidenR)) &&
           none_of(RepOrWidenR->operands(), [&](VPValue *Op) {
             if (any_of(
                     make_filter_range(Op->users(), not_equal_to(RepOrWidenR)),
@@ -1937,13 +1941,21 @@ static void narrowToSingleScalarRecipes(VPlan &Plan) {
             bool LiveInNeedsBroadcast =
                 isa<VPIRValue>(Op) && !isa<VPConstant>(Op);
             auto *OpR = dyn_cast<VPReplicateRecipe>(Op);
-            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar());
+            // Single-scalar loads are narrowed when this walk reaches them,
+            // after their users.
+            bool IsSingleScalarLoad =
+                isa<VPWidenLoadRecipe>(Op) && vputils::isSingleScalar(Op);
+            return LiveInNeedsBroadcast || (OpR && OpR->isSingleScalar()) ||
+                   IsSingleScalarLoad;
           }))
         continue;
 
+      // Wide loads carry no IR flags.
+      auto *FlagsR = dyn_cast<VPRecipeWithIRFlags>(RepOrWidenR);
+      VPIRFlags Flags = FlagsR ? VPIRFlags(*FlagsR) : VPIRFlags();
       auto *Clone = VPBuilder::createSingleScalarOp(
           vputils::getOpcode(RepOrWidenR), RepOrWidenR->operands(),
-          /*Mask=*/nullptr, *RepOrWidenR, getMetadataOf(RepOrWidenR),
+          /*Mask=*/nullptr, Flags, getMetadataOf(RepOrWidenR),
           DebugLoc::getUnknown(), RepOrWidenR->getScalarType(),
           RepOrWidenR->getUnderlyingInstr());
       Clone->insertBefore(RepOrWidenR);
@@ -1967,8 +1979,12 @@ static void removeCommonBlendMask(VPBlendRecipe *Blend) {
     if (!match(Blend->getMask(I),
                m_LogicalAnd(m_Specific(CommonEdgeMask), m_VPValue())))
       return;
-  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++)
-    Blend->setMask(I, Blend->getMask(I)->getDefiningRecipe()->getOperand(1));
+  for (unsigned I = 0; I < Blend->getNumIncomingValues(); I++) {
+    auto *OldMask = cast<VPSingleDefRecipe>(Blend->getMask(I));
+    Blend->setMask(I, OldMask->getOperand(1));
+    if (OldMask->user_empty())
+      OldMask->eraseFromParent();
+  }
 }
 
 /// Normalize and simplify VPBlendRecipes. Should be run after combineRecipes
@@ -4196,6 +4212,25 @@ findRecipeWithMinAlign(ArrayRef<VPReplicateRecipe *> Group) {
   });
 }
 
+/// The address \p Addr is used for the lanes of all memory operations in
+/// \p Group, so only keep flags valid for all their addresses, which are
+/// operand \p AddrIdx of each member.
+static void intersectAddressFlags(VPValue *Addr,
+                                  ArrayRef<VPReplicateRecipe *> Group,
+                                  unsigned AddrIdx) {
+  auto *AddrR = dyn_cast<VPRecipeWithIRFlags>(Addr);
+  if (!AddrR)
+    return;
+  for (VPReplicateRecipe *R : Group) {
+    auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(R->getOperand(AddrIdx));
+    if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
+        vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
+      AddrR->intersectFlags(*OtherR);
+    else
+      AddrR->dropPoisonGeneratingFlags();
+  }
+}
+
 void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                                            PredicatedScalarEvolution &PSE,
                                            const Loop *L) {
@@ -4229,19 +4264,7 @@ void VPlanTransforms::hoistPredicatedLoads(VPlan &Plan,
                   }) &&
            "all members in group must agree on IsSingleScalar");
 
-    // The address is used for the lanes of all loads in the group, so only
-    // keep flags valid for all their addresses.
-    if (auto *AddrR =
-            dyn_cast<VPRecipeWithIRFlags>(EarliestLoad->getOperand(0))) {
-      for (VPReplicateRecipe *Load : drop_begin(Group)) {
-        auto *OtherR = dyn_cast<VPRecipeWithIRFlags>(Load->getOperand(0));
-        if (OtherR && OtherR->getVPRecipeID() == AddrR->getVPRecipeID() &&
-            vputils::getOpcode(OtherR) == vputils::getOpcode(AddrR))
-          AddrR->intersectFlags(*OtherR);
-        else
-          AddrR->dropPoisonGeneratingFlags();
-      }
-    }
+    intersectAddressFlags(EarliestLoad->getOperand(0), Group, /*AddrIdx=*/0);
 
     // Create an unpredicated version of the earliest load with common
     // metadata.
@@ -4311,6 +4334,8 @@ void VPlanTransforms::sinkPredicatedStores(VPlan &Plan,
 
     // Find the store with minimum alignment to use.
     auto *StoreWithMinAlign = findRecipeWithMinAlign<StoreInst>(Group);
+
+    intersectAddressFlags(LastStore->getOperand(1), Group, /*AddrIdx=*/1);
 
     // Create unconditional store with selected value and common metadata.
     auto *UnpredicatedStore = new VPReplicateRecipe(

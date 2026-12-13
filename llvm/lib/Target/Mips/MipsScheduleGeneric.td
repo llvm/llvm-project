@@ -305,7 +305,7 @@ def GenericWriteTrap : SchedWriteRes<[GenericIssueCTISTD]>;
 def : InstRW<[GenericWriteTrap], (instrs BREAK, SYSCALL, TEQ, TEQI,
                                   TGE, TGEI, TGEIU, TGEU, TNE,
                                   TNEI, TLT, TLTI, TLTU, TTLTIU,
-                                  TRAP, SDBBP)>;
+                                  TRAP, TRAP_TEQ, SDBBP)>;
 
 // MIPSR6
 // ======

@@ -4251,7 +4251,7 @@ void FunctionProtoType::Profile(llvm::FoldingSetNodeID &ID, QualType Result,
   unsigned EffectCount = epi.FunctionEffects.size();
   bool HasConds = !epi.FunctionEffects.Conditions.empty();
 
-  ID.AddInteger((EffectCount << 3) | (HasConds << 2) |
+  ID.AddInteger((EffectCount << 11) | (HasConds << 10) |
                 (epi.AArch64SMEAttributes << 1) | epi.HasTrailingReturn);
   ID.AddInteger(epi.CFIUncheckedCallee);
 
@@ -4313,7 +4313,6 @@ CountAttributedType::CountAttributedType(
     bool OrNull, ArrayRef<TypeCoupledDeclRefInfo> CoupledDecls)
     : BoundsAttributedType(CountAttributed, Wrapped, Canon),
       CountExpr(CountExpr) {
-  CountAttributedTypeBits.NumCoupledDecls = CoupledDecls.size();
   CountAttributedTypeBits.CountInBytes = CountInBytes;
   CountAttributedTypeBits.OrNull = OrNull;
   // `CoupledDecls` is already allocated by the caller (Create), so it
@@ -4354,7 +4353,6 @@ void CountAttributedType::complete(
   assert(E && "completing with a null count expression");
   CountExpr = E;
   Decls = allocateCoupledDecls(Ctx, CoupledDecls);
-  CountAttributedTypeBits.NumCoupledDecls = Decls.size();
 }
 
 StringRef CountAttributedType::getAttributeName(bool WithMacroPrefix) const {

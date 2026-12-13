@@ -1851,6 +1851,32 @@ def CIR_MaxWorkGroupSizeAttr
 }
 
 //===----------------------------------------------------------------------===//
+// VScaleRangeAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VScaleRangeAttr : CIR_Attr<"VScaleRange", "vscale_range"> {
+  let summary = "Range of vscale values a function may run with";
+  let description = [{
+    Mirrors the `vscale_range` function attribute of LLVM IR
+    (https://llvm.org/docs/LangRef.html#function-attributes), which bounds
+    the runtime value of `vscale` within a function.  The minimum must be a
+    nonzero power of two.  A maximum of 0 means the maximum is unbounded;
+    otherwise the maximum must be a power of two no less than the minimum.
+
+    Example:
+
+    ```
+    cir.func @f() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>}
+    ```
+  }];
+
+  let parameters = (ins "uint32_t":$min, "uint32_t":$max);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // GloblCtorAttr
 //===----------------------------------------------------------------------===//
 
@@ -2346,6 +2372,30 @@ def CIR_InlineKindAttr: CIR_EnumAttr<CIR_InlineKind, "inline"> {
   let description = [{ Inline Kind attributes.  `no_inline` and `always_inline`
     spellings correspond to the attributes of the same name, and `inline_hint`
       is the `inline` keyword in the language.}];
+}
+
+//===----------------------------------------------------------------------===//
+// TailCallKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TailCallKind : CIR_I32Enum<"TailCallKind", "tail call kind", [
+  I32EnumCase<"None", 0, "none">,
+  I32EnumCase<"Tail", 1, "tail">,
+  I32EnumCase<"MustTail", 2, "musttail">,
+  I32EnumCase<"NoTail", 3, "notail">
+]>;
+
+def CIR_TailCallKindAttr : CIR_EnumAttr<CIR_TailCallKind, "tail_call_kind"> {
+  let description = [{
+    Whether a call is a tail call. These are the same four states that a call
+    has in LLVM IR:
+    - `none`: no tail call information.
+    - `tail`: the call is a candidate to be a tail call, but is not required to
+      be one.
+    - `musttail`: the call must be a tail call, so it also has to be followed
+      by a return of its result.
+    - `notail`: the call must not be a tail call.
+  }];
 }
 
 //===----------------------------------------------------------------------===//
