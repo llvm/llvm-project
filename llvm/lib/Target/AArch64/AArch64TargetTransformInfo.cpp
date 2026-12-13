@@ -6598,7 +6598,7 @@ static bool isSimpleLoadStreamsIntoReductionLoop(Loop *L, ScalarEvolution &SE) {
       if (!LI->isSimple())
         return false;
 
-      Value *Ptr = getLoadStorePointerOperand(LI);
+      Value *Ptr = LI->getPointerOperand();
       assert(Ptr && "Loads must have a pointer operand");
       const SCEV *PtrSCEV = SE.getSCEV(Ptr);
       // Currently every load must be a stream. A load from a loop-invariant
@@ -6642,20 +6642,16 @@ static bool isSimpleLoadStreamsIntoReductionLoop(Loop *L, ScalarEvolution &SE) {
                                               /*DT=*/nullptr, &SE))
       return false;
 
-    // Only a single reduction is currently supported. With exactly 2 header
-    // phis, the load streams need an induction phi, so there is no room for a
-    // second reduction.
-    assert(!RdxOp &&
-           "With exactly 2 header phis, the load streams need an induction "
-           "phi, so there is no room for a second reduction");
+    // Only a single reduction is currently supported.
+    if (RdxOp)
+      return false;
 
     // getReductionOpChain does not support: AnyOf, FindIV, FindLast and
     // recurrences whose phi has uses outside the reduction chain (e.g.
     // argmin/argmax).
     RecurKind RK = RdxDesc.getRecurrenceKind();
     if (RecurrenceDescriptor::isAnyOfRecurrenceKind(RK) ||
-        RecurrenceDescriptor::isFindIVRecurrenceKind(RK) ||
-        RecurrenceDescriptor::isFindLastRecurrenceKind(RK) ||
+        RecurrenceDescriptor::isFindRecurrenceKind(RK) ||
         RdxDesc.hasUsesOutsideReductionChain())
       return false;
 
@@ -6799,12 +6795,23 @@ getAppleRuntimeUnrollPreferences(Loop *L, ScalarEvolution &SE,
     // reduction, unless the reduction can be parallelized (handled above).
     // Unrolling helps issue loads of later iterations earlier and amortizes the
     // loop overhead, even though the reduction itself must stay a serial chain.
-    if (!HasLoadToStore && (HasParellelizableReductions ||
-                            !isSimpleLoadStreamsIntoReductionLoop(L, SE)))
+    //
+    // Note that LoopVectorize currently declines interleaving (VF=1) of nested
+    // loops with an ordered scalar reduction, in contrast to this heuristic.
+    bool HasSimpleLoadStreamsIntoReduction =
+        !HasLoadToStore && !HasParellelizableReductions &&
+        isSimpleLoadStreamsIntoReductionLoop(L, SE);
+    if (!HasLoadToStore && !HasSimpleLoadStreamsIntoReduction)
       return;
 
+    // Set unroll count to 2 conservatively to avoid regressions on unknowingly
+    // low trip counts
+    if (HasSimpleLoadStreamsIntoReduction)
+      UP.DefaultUnrollRuntimeCount = 2;
+    else
+      UP.DefaultUnrollRuntimeCount = BestUC;
+
     UP.Runtime = true;
-    UP.DefaultUnrollRuntimeCount = BestUC;
     return;
   }
 
