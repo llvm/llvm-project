@@ -238,3 +238,20 @@ void test_non_type_template_parameter() {
   int x = Vector<10>::kCapacity;
   int f = Foo<10>::kFoo;
 }
+
+consteval int operator""_goz(unsigned long long Value) {
+  return static_cast<int>(Value);
+}
+
+struct UserProvidedConstructor {
+  UserProvidedConstructor() {}
+  int Value = 0_goz;
+  int OrdinaryZ = 0z;
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: integer literal has suffix 'z', which is not uppercase
+  // CHECK-FIXES: int OrdinaryZ = 0Z;
+};
+
+struct DefaultedConstructor {
+  DefaultedConstructor() = default;
+  int Value = 0_goz;
+};
