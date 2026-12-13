@@ -34,13 +34,73 @@ _LIBCPP_PUSH_MACROS
 
 _LIBCPP_BEGIN_NAMESPACE_STD
 
+// Memoize the comparison-expression checks via variable templates so that
+// deeply nested `optional` comparisons do not repeatedly re-run overload
+// resolution (for example, across C++20 reversed/rewritten candidates and
+// `three_way_comparable_with`).
+template <class _Tp, class _Up, class = void>
+inline constexpr bool __optional_eq_comparable_v = false;
+
+template <class _Tp, class _Up>
+inline constexpr bool __optional_eq_comparable_v<
+    _Tp,
+    _Up,
+    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() == std::declval<const _Up&>()), bool>>> =
+    true;
+
+template <class _Tp, class _Up, class = void>
+inline constexpr bool __optional_ne_comparable_v = false;
+
+template <class _Tp, class _Up>
+inline constexpr bool __optional_ne_comparable_v<
+    _Tp,
+    _Up,
+    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() != std::declval<const _Up&>()), bool>>> =
+    true;
+
+template <class _Tp, class _Up, class = void>
+inline constexpr bool __optional_lt_comparable_v = false;
+
+template <class _Tp, class _Up>
+inline constexpr bool __optional_lt_comparable_v<
+    _Tp,
+    _Up,
+    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() < std::declval<const _Up&>()), bool>>> =
+    true;
+
+template <class _Tp, class _Up, class = void>
+inline constexpr bool __optional_gt_comparable_v = false;
+
+template <class _Tp, class _Up>
+inline constexpr bool __optional_gt_comparable_v<
+    _Tp,
+    _Up,
+    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() > std::declval<const _Up&>()), bool>>> =
+    true;
+
+template <class _Tp, class _Up, class = void>
+inline constexpr bool __optional_le_comparable_v = false;
+
+template <class _Tp, class _Up>
+inline constexpr bool __optional_le_comparable_v<
+    _Tp,
+    _Up,
+    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() <= std::declval<const _Up&>()), bool>>> =
+    true;
+
+template <class _Tp, class _Up, class = void>
+inline constexpr bool __optional_ge_comparable_v = false;
+
+template <class _Tp, class _Up>
+inline constexpr bool __optional_ge_comparable_v<
+    _Tp,
+    _Up,
+    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() >= std::declval<const _Up&>()), bool>>> =
+    true;
+
 // [optional.relops] Relational operators
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() == std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp, class _Up, enable_if_t<__optional_eq_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator==(const optional<_Tp>& __x, const optional<_Up>& __y) {
   if (static_cast<bool>(__x) != static_cast<bool>(__y))
     return false;
@@ -49,11 +109,7 @@ constexpr bool operator==(const optional<_Tp>& __x, const optional<_Up>& __y) {
   return *__x == *__y;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() != std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp, class _Up, enable_if_t<__optional_ne_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator!=(const optional<_Tp>& __x, const optional<_Up>& __y) {
   if (static_cast<bool>(__x) != static_cast<bool>(__y))
     return true;
@@ -62,10 +118,7 @@ constexpr bool operator!=(const optional<_Tp>& __x, const optional<_Up>& __y) {
   return *__x != *__y;
 }
 
-template < class _Tp,
-           class _Up,
-           enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() < std::declval<const _Up&>()), bool>,
-                       int> = 0>
+template <class _Tp, class _Up, enable_if_t<__optional_lt_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator<(const optional<_Tp>& __x, const optional<_Up>& __y) {
   if (!static_cast<bool>(__y))
     return false;
@@ -74,10 +127,7 @@ constexpr bool operator<(const optional<_Tp>& __x, const optional<_Up>& __y) {
   return *__x < *__y;
 }
 
-template < class _Tp,
-           class _Up,
-           enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() > std::declval<const _Up&>()), bool>,
-                       int> = 0>
+template <class _Tp, class _Up, enable_if_t<__optional_gt_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator>(const optional<_Tp>& __x, const optional<_Up>& __y) {
   if (!static_cast<bool>(__x))
     return false;
@@ -86,11 +136,7 @@ constexpr bool operator>(const optional<_Tp>& __x, const optional<_Up>& __y) {
   return *__x > *__y;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() <= std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp, class _Up, enable_if_t<__optional_le_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator<=(const optional<_Tp>& __x, const optional<_Up>& __y) {
   if (!static_cast<bool>(__x))
     return true;
@@ -99,11 +145,7 @@ constexpr bool operator<=(const optional<_Tp>& __x, const optional<_Up>& __y) {
   return *__x <= *__y;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<__is_core_convertible_v<decltype(std::declval<const _Tp&>() >= std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp, class _Up, enable_if_t<__optional_ge_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator>=(const optional<_Tp>& __x, const optional<_Up>& __y) {
   if (!static_cast<bool>(__y))
     return true;
@@ -197,145 +239,125 @@ constexpr strong_ordering operator<=>(const optional<_Tp>& __x, nullopt_t) noexc
 #  endif // _LIBCPP_STD_VER <= 17
 
 // [optional.comp.with.t] Comparison with T
+//
+// Keep `!__is_std_optional_v` in its own `enable_if_t` parameter so substitution
+// short-circuits before evaluating the comparison expression when both operands
+// are `optional` specializations.
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Up> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() == std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Up>, int>            = 0,
+          enable_if_t<__optional_eq_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator==(const optional<_Tp>& __x, const _Up& __v) {
   if (__x.has_value())
     return *__x == __v;
   return false;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Tp> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() == std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Tp>, int>            = 0,
+          enable_if_t<__optional_eq_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator==(const _Tp& __v, const optional<_Up>& __x) {
   if (__x.has_value())
     return __v == *__x;
   return false;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Up> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() != std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Up>, int>            = 0,
+          enable_if_t<__optional_ne_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator!=(const optional<_Tp>& __x, const _Up& __v) {
   if (__x.has_value())
     return *__x != __v;
   return true;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Tp> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() != std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Tp>, int>            = 0,
+          enable_if_t<__optional_ne_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator!=(const _Tp& __v, const optional<_Up>& __x) {
   if (__x.has_value())
     return __v != *__x;
   return true;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Up> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() < std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Up>, int>            = 0,
+          enable_if_t<__optional_lt_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator<(const optional<_Tp>& __x, const _Up& __v) {
   if (__x.has_value())
     return *__x < __v;
   return true;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Tp> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() < std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Tp>, int>            = 0,
+          enable_if_t<__optional_lt_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator<(const _Tp& __v, const optional<_Up>& __x) {
   if (__x.has_value())
     return __v < *__x;
   return false;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Up> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() <= std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Up>, int>            = 0,
+          enable_if_t<__optional_le_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator<=(const optional<_Tp>& __x, const _Up& __v) {
   if (__x.has_value())
     return *__x <= __v;
   return true;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Tp> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() <= std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Tp>, int>            = 0,
+          enable_if_t<__optional_le_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator<=(const _Tp& __v, const optional<_Up>& __x) {
   if (__x.has_value())
     return __v <= *__x;
   return false;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Up> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() > std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Up>, int>            = 0,
+          enable_if_t<__optional_gt_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator>(const optional<_Tp>& __x, const _Up& __v) {
   if (__x.has_value())
     return *__x > __v;
   return false;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Tp> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() > std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Tp>, int>            = 0,
+          enable_if_t<__optional_gt_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator>(const _Tp& __v, const optional<_Up>& __x) {
   if (__x.has_value())
     return __v > *__x;
   return true;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Up> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() >= std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Up>, int>            = 0,
+          enable_if_t<__optional_ge_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator>=(const optional<_Tp>& __x, const _Up& __v) {
   if (__x.has_value())
     return *__x >= __v;
   return false;
 }
 
-template <
-    class _Tp,
-    class _Up,
-    enable_if_t<!__is_std_optional_v<_Tp> &&
-                    __is_core_convertible_v<decltype(std::declval<const _Tp&>() >= std::declval<const _Up&>()), bool>,
-                int> = 0>
+template <class _Tp,
+          class _Up,
+          enable_if_t<!__is_std_optional_v<_Tp>, int>            = 0,
+          enable_if_t<__optional_ge_comparable_v<_Tp, _Up>, int> = 0>
 constexpr bool operator>=(const _Tp& __v, const optional<_Up>& __x) {
   if (__x.has_value())
     return __v >= *__x;
