@@ -2139,6 +2139,9 @@ static bool isProducedInVGPRs(SDValue V, const GCNSubtarget &ST,
     return isCopiedFromVGPR(cast<RegisterSDNode>(V.getOperand(1))->getReg(),
                             MRI, *ST.getRegisterInfo(), Visited);
   }
+  // Only gfx11.5+ has scalar FP instructions, and none for f64.
+  if (V.getValueType().isFloatingPoint())
+    return true;
   if (Depth == 4 || V.getOpcode() == ISD::INTRINSIC_WO_CHAIN ||
       V.getOpcode() == ISD::INTRINSIC_W_CHAIN)
     return false;
