@@ -146,7 +146,8 @@ lldb::addr_t ProcessElfCore::AddAddressRangeFromLoadSegment(
   region_info.SetLLDBPermissions(permissions);
   region_info.SetMapped(eLazyBoolYes);
   region_info.SetMemoryTagged(eLazyBoolNo);
-  m_core_range_infos.insert(std::move(region_info));
+  // PT_LOAD segments normally arrive in ascending address order.
+  m_core_range_infos.insert(m_core_range_infos.end(), std::move(region_info));
 
   return addr;
 }
