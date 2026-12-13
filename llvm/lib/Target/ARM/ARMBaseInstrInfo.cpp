@@ -6469,6 +6469,10 @@ MachineBasicBlock::iterator ARMBaseInstrInfo::insertOutlinedCall(
     return It;
   }
 
+  if (!MBB.isLiveIn(ARM::LR) &&
+      !registerDefinedBetween(ARM::LR, MBB.begin(), It, &getRegisterInfo()))
+    MBB.addLiveIn(ARM::LR);
+
   const ARMFunctionInfo &AFI = *C.getMF()->getInfo<ARMFunctionInfo>();
   // Can we save to a register?
   if (C.CallConstructionID == MachineOutlinerRegSave) {
@@ -6488,8 +6492,6 @@ MachineBasicBlock::iterator ARMBaseInstrInfo::insertOutlinedCall(
     return CallPt;
   }
   // We have the default case. Save and restore from SP.
-  if (!MBB.isLiveIn(ARM::LR))
-    MBB.addLiveIn(ARM::LR);
   bool Auth = !AFI.isLRSpilled() && AFI.shouldSignReturnAddress(true);
   saveLROnStack(MBB, It, !AFI.isLRSpilled(), Auth);
   CallPt = MBB.insert(It, CallMIB);
