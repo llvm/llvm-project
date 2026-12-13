@@ -720,3 +720,64 @@ define void @presplit_byte_copy_to(ptr %x, ptr %y, ptr %dst) {
   store b128 %v, ptr %dst, align 8
   ret void
 }
+
+define void @memcpy_through_int(ptr %dst, ptr %src) {
+; CHECK-LABEL: define void @memcpy_through_int(
+; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
+; CHECK-NEXT:    [[A_0_COPYLOAD:%.*]] = load i64, ptr [[SRC]], align 1
+; CHECK-NEXT:    store i64 [[A_0_COPYLOAD]], ptr [[DST]], align 1
+; CHECK-NEXT:    ret void
+;
+  %a = alloca i64, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr %a, ptr %src, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %a, i64 8, i1 false)
+  ret void
+}
+
+define void @memmove_through_int(ptr %dst, ptr %src) {
+; CHECK-LABEL: define void @memmove_through_int(
+; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
+; CHECK-NEXT:    [[A_0_COPYLOAD:%.*]] = load i64, ptr [[SRC]], align 1
+; CHECK-NEXT:    store i64 [[A_0_COPYLOAD]], ptr [[DST]], align 1
+; CHECK-NEXT:    ret void
+;
+  %a = alloca i64, align 8
+  call void @llvm.memmove.p0.p0.i64(ptr %a, ptr %src, i64 8, i1 false)
+  call void @llvm.memmove.p0.p0.i64(ptr %dst, ptr %a, i64 8, i1 false)
+  ret void
+}
+
+define i32 @memcpy_through_int_and_int_load(ptr %dst, ptr %src) {
+; CHECK-LABEL: define i32 @memcpy_through_int_and_int_load(
+; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
+; CHECK-NEXT:    [[A_SROA_0_0_COPYLOAD:%.*]] = load i32, ptr [[SRC]], align 1
+; CHECK-NEXT:    [[A_SROA_3_0_SRC_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
+; CHECK-NEXT:    [[A_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[A_SROA_3_0_SRC_SROA_IDX]], align 1
+; CHECK-NEXT:    store i32 [[A_SROA_0_0_COPYLOAD]], ptr [[DST]], align 1
+; CHECK-NEXT:    [[A_SROA_3_0_DST_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    store i32 [[A_SROA_3_0_COPYLOAD]], ptr [[A_SROA_3_0_DST_SROA_IDX]], align 1
+; CHECK-NEXT:    ret i32 [[A_SROA_0_0_COPYLOAD]]
+;
+  %a = alloca { i32, i32 }, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr %a, ptr %src, i64 8, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %a, i64 8, i1 false)
+  %v = load i32, ptr %a, align 4
+  ret i32 %v
+}
+
+define void @partial_memcpy_through_int(ptr %dst, ptr %src, i32 %x) {
+; CHECK-LABEL: define void @partial_memcpy_through_int(
+; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], i32 [[X:%.*]]) {
+; CHECK-NEXT:    [[A_SROA_2_4_COPYLOAD:%.*]] = load i32, ptr [[SRC]], align 1
+; CHECK-NEXT:    store i32 [[X]], ptr [[DST]], align 1
+; CHECK-NEXT:    [[A_SROA_2_0_DST_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
+; CHECK-NEXT:    store i32 [[A_SROA_2_4_COPYLOAD]], ptr [[A_SROA_2_0_DST_SROA_IDX]], align 1
+; CHECK-NEXT:    ret void
+;
+  %a = alloca { i32, i32 }, align 8
+  store i32 %x, ptr %a, align 8
+  %p = getelementptr i8, ptr %a, i64 4
+  call void @llvm.memcpy.p0.p0.i64(ptr %p, ptr %src, i64 4, i1 false)
+  call void @llvm.memcpy.p0.p0.i64(ptr %dst, ptr %a, i64 8, i1 false)
+  ret void
+}
