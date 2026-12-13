@@ -347,11 +347,11 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
 
   // TODO: transform illegal vector types into legal vector type
   // TODO: Merge with G_FREEZE?
-  getActionDefinitionsBuilder(
-      {G_IMPLICIT_DEF, G_CONSTANT_FOLD_BARRIER})
+  getActionDefinitionsBuilder({G_IMPLICIT_DEF, G_CONSTANT_FOLD_BARRIER})
       .legalFor({s32, sXLen, p0})
       .legalIf(typeIsLegalBoolVec(0, BoolVecTys, ST))
       .legalIf(typeIsLegalIntOrFPVec(0, IntOrFPVecTys, ST))
+      .legalIf(typeIsLegalPtrVec(0, PtrVecTys, ST))
       .widenScalarToNextPow2(0)
       .clampScalar(0, s32, sXLen);
 
@@ -951,6 +951,7 @@ RISCVLegalizerInfo::RISCVLegalizerInfo(const RISCVSubtarget &ST)
   getActionDefinitionsBuilder(G_EXTRACT_VECTOR_ELT)
       .customIf(all(typeIsLegalIntOrFPVec(1, IntOrFPVecTys, ST),
                     ExtractVectorEltPred, typeIs(2, sXLen)))
+      .customIf(all(typeIsLegalBoolVec(1, BoolVecTys, ST), typeIs(2, sXLen)))
       .clampScalar(2, sXLen, sXLen);
   getActionDefinitionsBuilder({G_INTRINSIC, G_INTRINSIC_W_SIDE_EFFECTS})
       .alwaysLegal();
@@ -1615,6 +1616,18 @@ bool RISCVLegalizerInfo::legalizeExtractVectorElt(MachineInstr &MI,
   Register Idx = EVE.getIndexReg();
   LLT VecTy = MRI.getType(Vec);
   const LLT XLenTy = LLT::integer(STI.getXLen());
+
+  // A mask vector holds one bit per element, so its elements can't be slid
+  // down or moved to a scalar register directly. Zero extend it to an i8
+  // vector and extract from that instead, as SelectionDAG does.
+  if (VecTy.getScalarSizeInBits() == 1) {
+    LLT WideTy = VecTy.changeElementType(LLT::integer(8));
+    auto WideVec = MIB.buildZExt(WideTy, Vec);
+    auto Elt = MIB.buildExtractVectorElement(LLT::integer(8), WideVec, Idx);
+    MIB.buildTrunc(Dst, Elt);
+    MI.eraseFromParent();
+    return true;
+  }
 
   std::optional<int64_t> IdxC = getIConstantVRegSExtVal(Idx, MRI);
 

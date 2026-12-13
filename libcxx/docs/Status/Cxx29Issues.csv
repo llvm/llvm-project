@@ -42,7 +42,7 @@
 "[LWG3898](https://wg21.link/LWG3898)","Possibly unintended preconditions for completion functions of `std::barrier`","2026-11 (Búzios)","","","[#247514](https://github.com/llvm/llvm-project/issues/247514)",""
 "[LWG3985](https://wg21.link/LWG3985)","`ranges::to` should _Mandates_ `C` not to be view","2026-11 (Búzios)","","","[#247515](https://github.com/llvm/llvm-project/issues/247515)",""
 "[LWG3991](https://wg21.link/LWG3991)","`variant`'s move assignment should not be guaranteed to produce a valueless by exception state","2026-11 (Búzios)","","","[#247516](https://github.com/llvm/llvm-project/issues/247516)",""
-"[LWG4022](https://wg21.link/LWG4022)","Ambiguity in the formatting of negative years with format specifier `%C`","2026-11 (Búzios)","","","[#247517](https://github.com/llvm/llvm-project/issues/247517)",""
+"[LWG4022](https://wg21.link/LWG4022)","Ambiguity in the formatting of negative years with format specifier `%C`","2026-11 (Búzios)","{{Complete}}","24","[#247517](https://github.com/llvm/llvm-project/issues/247517)",""
 "[LWG4039](https://wg21.link/LWG4039)","§[ostream.formatted.print]: Inappropriate usage of `badbit` in definition of `vprint_unicode`/`vprint_nonunicode`","2026-11 (Búzios)","","","[#247518](https://github.com/llvm/llvm-project/issues/247518)",""
 "[LWG4055](https://wg21.link/LWG4055)","§[iterator.operations] `std::distance` is missing a precondition","2026-11 (Búzios)","","","[#247519](https://github.com/llvm/llvm-project/issues/247519)",""
 "[LWG4110](https://wg21.link/LWG4110)","`shared_ptr(nullptr_t, Deleter)` is overconstrained, breaking some sensible deleters","2026-11 (Búzios)","","","[#247520](https://github.com/llvm/llvm-project/issues/247520)",""
