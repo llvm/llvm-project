@@ -450,7 +450,7 @@ defm : Zn2WriteResFpuPair<WriteVPMOV256,   [Zn2FPU12],  4, [1], 2, 4>;
 defm : Zn2WriteResFpuPair<WriteVarShuffle256, [Zn2FPU12],   2>;
 defm : X86SchedWritePairAlias<WriteVecExpand, WriteVarShuffle256>;
 defm : X86SchedWritePairAlias<WriteVecCompress, WriteVarShuffle256>;
-defm : X86SchedWritePairAlias<WriteVecTruncate, WriteVPMOV256>;
+defm : X86SchedWriteVecTruncateAliases;
 defm : Zn2WriteResFpuPair<WritePSADBW,     [Zn2FPU0],  3>;
 defm : Zn2WriteResFpuPair<WritePSADBWX,    [Zn2FPU0],  3>;
 defm : Zn2WriteResFpuPair<WritePSADBWY,    [Zn2FPU0],  3>;

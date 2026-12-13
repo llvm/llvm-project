@@ -1374,7 +1374,7 @@ defm : Zn3WriteResYMMPair<WriteVPMOV256, [Zn3FPVShuf01], 4, [3], 2, /*LoadUOps=*
 defm : Zn3WriteResYMMPair<WriteVarShuffle256, [Zn3FPVShuf], 5, [1], 2, /*LoadUOps=*/1>; // 256-bit width vector variable shuffles.
 defm : X86SchedWritePairAlias<WriteVecExpand, WriteVarShuffle256>;
 defm : X86SchedWritePairAlias<WriteVecCompress, WriteVarShuffle256>;
-defm : X86SchedWritePairAlias<WriteVecTruncate, WriteVPMOV256>;
+defm : X86SchedWriteVecTruncateAliases;
 defm : Zn3WriteResXMMPair<WriteVarVecShift, [Zn3FPVShift01], 1, [1], 1>; // Variable vector shifts.
 defm : Zn3WriteResYMMPair<WriteVarVecShiftY, [Zn3FPVShift01], 1, [1], 1>; // Variable vector shifts (YMM).
 defm : X86WriteResPairUnsupported<WriteVarVecShiftZ>; // Variable vector shifts (ZMM).

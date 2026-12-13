@@ -604,7 +604,7 @@ defm : SBWriteResPair<WriteVPMOV256, [SBPort5], 1, [1], 1, 7>;
 defm : SBWriteResPair<WriteVarShuffle256, [SBPort5], 1, [1], 1, 7>;
 defm : X86SchedWritePairAlias<WriteVecExpand, WriteVarShuffle256>;
 defm : X86SchedWritePairAlias<WriteVecCompress, WriteVarShuffle256>;
-defm : X86SchedWritePairAlias<WriteVecTruncate, WriteVPMOV256>;
+defm : X86SchedWriteVecTruncateAliases;
 defm : SBWriteResPair<WriteFMA,  [SBPort01],  5>;
 defm : SBWriteResPair<WriteFMAX, [SBPort01],  5>;
 defm : SBWriteResPair<WriteFMAY, [SBPort01],  5>;

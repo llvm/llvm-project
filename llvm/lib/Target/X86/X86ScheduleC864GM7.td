@@ -1409,7 +1409,7 @@ defm : C4GM7WriteResFPPair<WriteVPMOV256, [C4GM7FPU02], 3>;
 defm : C4GM7WriteResFPPair<WriteVarShuffle256, [C4GM7FPU3, C4GM7FPU02], 2, [2, 2], 2>;
 defm : X86SchedWritePairAlias<WriteVecExpand, WriteVarShuffle256>;
 defm : X86SchedWritePairAlias<WriteVecCompress, WriteVarShuffle256>;
-defm : X86SchedWritePairAlias<WriteVecTruncate, WriteVPMOV256>;
+defm : X86SchedWriteVecTruncateAliases;
 defm : C4GM7WriteResFPPair<WritePSADBW, [C4GM7FPU02], 3, [2], 1>;
 defm : C4GM7WriteResFPPair<WritePSADBWX, [C4GM7FPU02], 3, [2], 1>;
 defm : C4GM7WriteResFPPair<WritePSADBWY, [C4GM7FPU02], 3, [2], 1>;

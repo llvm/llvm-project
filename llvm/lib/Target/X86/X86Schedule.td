@@ -519,7 +519,16 @@ defm WriteVarShuffle256 : X86SchedWritePair<ReadAfterVecYLd>; // 256-bit width v
 // AVX-512 vector operations with expanding loads or folded stores.
 defm WriteVecExpand : X86SchedWritePair<ReadAfterVecYLd>;
 defm WriteVecCompress : X86SchedWriteStorePair;
-defm WriteVecTruncate : X86SchedWriteStorePair;
+defm WriteVecTruncateX : X86SchedWriteStorePair;
+defm WriteVecTruncateY : X86SchedWriteStorePair;
+defm WriteVecTruncateZ : X86SchedWriteStorePair;
+
+// Preserve the packed-move costs in models without a truncate-specific model.
+multiclass X86SchedWriteVecTruncateAliases {
+  defm : X86SchedWritePairAlias<WriteVecTruncateX, WriteVPMOV256>;
+  defm : X86SchedWritePairAlias<WriteVecTruncateY, WriteVPMOV256>;
+  defm : X86SchedWritePairAlias<WriteVecTruncateZ, WriteVPMOV256>;
+}
 
 defm WriteVarVecShift  : X86SchedWritePair<ReadAfterVecXLd>; // Variable vector shifts.
 defm WriteVarVecShiftY : X86SchedWritePair<ReadAfterVecYLd>; // Variable vector shifts (YMM).
@@ -706,8 +715,8 @@ def SchedWriteVecExtend
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteVPMOV256, WriteVPMOV256>;
 def SchedWriteVecTruncate
- : X86SchedWriteWidths<WriteVecTruncate, WriteVecTruncate,
-                       WriteVecTruncate, WriteVecTruncate>;
+ : X86SchedWriteWidths<WriteVecTruncateX, WriteVecTruncateX,
+                       WriteVecTruncateY, WriteVecTruncateZ>;
 def SchedWriteShuffle
  : X86SchedWriteWidths<WriteShuffle, WriteShuffleX,
                        WriteShuffleY, WriteShuffleZ>;
