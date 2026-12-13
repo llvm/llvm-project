@@ -181,6 +181,12 @@ public:
   /// Collect passes whose last user is P
   void collectLastUses(SmallVectorImpl<Pass *> &LastUses, Pass *P);
 
+  /// Find the set of passes whose last user is P, or nullptr if none.
+  const SmallPtrSetImpl<Pass *> *findLastUses(Pass *P) const;
+
+  /// Monotonically increasing version bumped whenever last-user sets change.
+  uint64_t getLastUserVersion() const { return LastUserVersion; }
+
   /// Find the pass that implements Analysis AID. Search immutable
   /// passes and all pass managers. If desired pass is not found
   /// then return NULL.
@@ -235,6 +241,7 @@ private:
   // Map to keep track of passes that are last used by a pass.
   // This is kept in sync with LastUser.
   DenseMap<Pass *, SmallPtrSet<Pass *, 8> > InversedLastUser;
+  uint64_t LastUserVersion = 0;
 
   /// Immutable passes are managed by top level manager.
   SmallVector<ImmutablePass *, 16> ImmutablePasses;
@@ -349,8 +356,9 @@ public:
   /// All Required analyses should be available to the pass as it runs!  Here
   /// we fill in the AnalysisImpls member of the pass so that it can
   /// successfully use the getAnalysis() method to retrieve the
-  /// implementations it needs.
-  void initializeAnalysisImpl(Pass *P);
+  /// implementations it needs. Returns true if all required analyses were
+  /// found and populated.
+  bool initializeAnalysisImpl(Pass *P);
 
   /// Find the pass that implements Analysis AID. If desired pass is not found
   /// then return NULL.
@@ -506,6 +514,14 @@ public:
   PassManagerType getPassManagerType() const override {
     return PMT_FunctionPassManager;
   }
+
+private:
+  struct PassCacheEntry {
+    SmallVector<Pass *, 2> DeadPasses;
+    bool AnalysisImplsInitialized = false;
+  };
+  SmallVector<PassCacheEntry, 0> PassCache;
+  uint64_t CachedLastUserVersion = ~0ULL;
 };
 }
 

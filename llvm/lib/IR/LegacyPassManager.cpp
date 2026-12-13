@@ -555,6 +555,8 @@ PMTopLevelManager::PMTopLevelManager(PMDataManager *PMDM) {
 /// Set pass P as the last user of the given analysis passes.
 void
 PMTopLevelManager::setLastUser(ArrayRef<Pass*> AnalysisPasses, Pass *P) {
+  if (!AnalysisPasses.empty())
+    ++LastUserVersion;
   unsigned PDepth = 0;
   if (P->getResolver())
     PDepth = P->getResolver()->getPMDataManager().getDepth();
@@ -608,12 +610,16 @@ PMTopLevelManager::setLastUser(ArrayRef<Pass*> AnalysisPasses, Pass *P) {
 /// Collect passes whose last user is P
 void PMTopLevelManager::collectLastUses(SmallVectorImpl<Pass *> &LastUses,
                                         Pass *P) {
+  if (const auto *LU = findLastUses(P))
+    LastUses.append(LU->begin(), LU->end());
+}
+
+const SmallPtrSetImpl<Pass *> *
+PMTopLevelManager::findLastUses(Pass *P) const {
   auto DMI = InversedLastUser.find(P);
   if (DMI == InversedLastUser.end())
-    return;
-
-  auto &LU = DMI->second;
-  LastUses.append(LU.begin(), LU.end());
+    return nullptr;
+  return &DMI->second;
 }
 
 AnalysisUsage *PMTopLevelManager::findAnalysisUsage(Pass *P) {
@@ -939,23 +945,22 @@ void PMDataManager::removeNotPreservedAnalysis(Pass *P) {
 /// Remove analysis passes that are not used any longer
 void PMDataManager::removeDeadPasses(Pass *P, StringRef Msg,
                                      enum PassDebuggingString DBG_STR) {
-
-  SmallVector<Pass *, 12> DeadPasses;
-
   // If this is a on the fly manager then it does not have TPM.
   if (!TPM)
     return;
 
-  TPM->collectLastUses(DeadPasses, P);
+  const auto *DeadPasses = TPM->findLastUses(P);
+  if (!DeadPasses || DeadPasses->empty())
+    return;
 
-  if (PassDebugging >= Details && !DeadPasses.empty()) {
+  if (PassDebugging >= Details) {
     dbgs() << " -*- '" <<  P->getPassName();
     dbgs() << "' is the last user of following pass instances.";
     dbgs() << " Free these instances\n";
   }
 
-  for (Pass *P : DeadPasses)
-    freePass(P, Msg, DBG_STR);
+  for (Pass *Dead : *DeadPasses)
+    freePass(Dead, Msg, DBG_STR);
 }
 
 void PMDataManager::freePass(Pass *P, StringRef Msg,
@@ -1072,19 +1077,23 @@ void PMDataManager::collectRequiredAndUsedAnalyses(
 // successfully use the getAnalysis() method to retrieve the
 // implementations it needs.
 //
-void PMDataManager::initializeAnalysisImpl(Pass *P) {
+bool PMDataManager::initializeAnalysisImpl(Pass *P) {
   AnalysisUsage *AnUsage = TPM->findAnalysisUsage(P);
+  AnalysisResolver *AR = P->getResolver();
+  assert(AR && "Analysis Resolver is not set");
 
+  bool AllFound = true;
   for (const AnalysisID ID : AnUsage->getRequiredSet()) {
     Pass *Impl = findAnalysisPass(ID, true);
-    if (!Impl)
+    if (!Impl) {
       // This may be analysis pass that is initialized on the fly.
       // If that is not the case then it will raise an assert when it is used.
+      AllFound = false;
       continue;
-    AnalysisResolver *AR = P->getResolver();
-    assert(AR && "Analysis Resolver is not set");
+    }
     AR->addAnalysisImplsPair(ID, Impl);
   }
+  return AllFound;
 }
 
 /// Find the pass that implements Analysis AID. If desired pass is not found
@@ -1324,6 +1333,8 @@ void FPPassManager::cleanup() {
     assert(AR && "Analysis Resolver is not set");
     AR->clearAnalysisImpls();
  }
+ for (PassCacheEntry &Entry : PassCache)
+    Entry.AnalysisImplsInitialized = false;
 }
 
 
@@ -1362,12 +1373,28 @@ bool FPPassManager::runOnFunction(Function &F) {
     FunctionSize = F.getInstructionCount();
   }
 
+  const unsigned NumPasses = getNumContainedPasses();
+  if (PassCache.size() != NumPasses) {
+    PassCache.resize(NumPasses);
+    CachedLastUserVersion = ~0ULL;
+  }
+  if (TPM && CachedLastUserVersion != TPM->getLastUserVersion()) {
+    CachedLastUserVersion = TPM->getLastUserVersion();
+    for (unsigned Index = 0; Index < NumPasses; ++Index) {
+      auto &DeadPasses = PassCache[Index].DeadPasses;
+      DeadPasses.clear();
+      if (const auto *LU = TPM->findLastUses(getContainedPass(Index)))
+        DeadPasses.append(LU->begin(), LU->end());
+    }
+  }
+
   // Store name outside of loop to avoid redundant calls.
   const StringRef Name = F.getName();
   llvm::TimeTraceScope FunctionScope("OptFunction", Name);
   SmallString<0> BeforeStr, AfterStr;
-  for (unsigned Index = 0; Index < getNumContainedPasses(); ++Index) {
+  for (unsigned Index = 0; Index < NumPasses; ++Index) {
     FunctionPass *FP = getContainedPass(Index);
+    PassCacheEntry &Cache = PassCache[Index];
     bool LocalChanged = false;
 
     // Call getPassName only when required. The call itself is fairly cheap, but
@@ -1378,7 +1405,8 @@ bool FPPassManager::runOnFunction(Function &F) {
     dumpPassInfo(FP, EXECUTION_MSG, ON_FUNCTION_MSG, Name);
     dumpRequiredSet(FP);
 
-    initializeAnalysisImpl(FP);
+    if (!Cache.AnalysisImplsInitialized)
+      Cache.AnalysisImplsInitialized = initializeAnalysisImpl(FP);
 
     // For --print-changed, capture the IR before the pass. Skip analyses (like
     // the new pass manager) and passes with no registry info (pass managers and
@@ -1455,7 +1483,15 @@ bool FPPassManager::runOnFunction(Function &F) {
     if (LocalChanged)
       removeNotPreservedAnalysis(FP);
     recordAvailableAnalysis(FP);
-    removeDeadPasses(FP, Name, ON_FUNCTION_MSG);
+    if (!Cache.DeadPasses.empty()) {
+      if (PassDebugging >= Details) {
+        dbgs() << " -*- '" << FP->getPassName();
+        dbgs() << "' is the last user of following pass instances.";
+        dbgs() << " Free these instances\n";
+      }
+      for (Pass *Dead : Cache.DeadPasses)
+        freePass(Dead, Name, ON_FUNCTION_MSG);
+    }
   }
 
   return Changed;
