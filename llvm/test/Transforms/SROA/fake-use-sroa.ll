@@ -36,8 +36,10 @@ entry:
 
 ; A local variable with a small array type.
 ; CHECK-LABEL: define{{.*}}bar
-; CHECK:       %[[ARRAYSLICE1:[^ ]+]] = load
-; CHECK:       %[[ARRAYSLICE2:[^ ]+]] = load
+; CHECK:       %[[ARRAYLOAD1:[^ ]+]] = load b32
+; CHECK:       %[[ARRAYLOAD2:[^ ]+]] = load b32
+; CHECK:       %[[ARRAYSLICE1:[^ ]+]] = bitcast b32 %[[ARRAYLOAD1]] to i32
+; CHECK:       %[[ARRAYSLICE2:[^ ]+]] = bitcast b32 %[[ARRAYLOAD2]] to i32
 ; CHECK-DAG:   call{{.*}} @llvm.fake.use(i32 %[[ARRAYSLICE1]])
 ; CHECK-DAG:   call{{.*}} @llvm.fake.use(i32 %[[ARRAYSLICE2]])
 define dso_local void @bar() optdebug {

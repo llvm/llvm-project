@@ -2753,6 +2753,9 @@ static bool isByteWideningViableForSlice(const Slice &S,
       return false;
     if (!S.isSplittable())
       return false; // Skip any unsplittable intrinsics.
+    // Copies may carry pointers, so they access bytes.
+    if (isa<MemTransferInst>(MI))
+      ByteOp = true;
   } else {
     return false;
   }
@@ -2769,8 +2772,10 @@ static bool isByteWideningViableForSlice(const Slice &S,
 static bool isByteWideningViable(Partition &P, Type *AllocaTy,
                                  const DataLayout &DL) {
   // While examining uses, we ensure that the alloca has a covering load or
-  // store, and that at least one of them accesses bytes.
-  bool WholeAllocaOp = false;
+  // store, and that at least one of them accesses bytes. However, if there are
+  // only splittable uses, go ahead and assume that we cover the alloca.
+  bool WholeAllocaOp =
+      P.empty() && DL.isLegalInteger(DL.getTypeSizeInBits(AllocaTy));
   bool ByteOp = false;
 
   for (const Slice &S : P)
@@ -5921,6 +5926,17 @@ static FixedVectorType *tryCanonicalizeStructToVector(StructType *STy,
   return VTy;
 }
 
+/// Test whether the given alloca partition is copied with memcpy or memmove.
+static bool hasMemTransferSlice(Partition &P) {
+  for (const Slice &S : P)
+    if (isa<MemTransferInst>(S.getUse()->getUser()))
+      return true;
+  for (const Slice *S : P.splitSliceTails())
+    if (isa<MemTransferInst>(S->getUse()->getUser()))
+      return true;
+  return false;
+}
+
 namespace {
 struct PartitionTypeSelection {
   Type *PartitionType;
@@ -6013,6 +6029,9 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
         LogSelection("common-type-vecty", VecTy, VecTy, false);
         return {VecTy, false, VecTy};
       }
+      // Copies may carry pointers, and integers drop pointer provenance.
+      if (CommonUseTy->isIntegerTy() && hasMemTransferSlice(P))
+        CommonUseTy = Type::getByteNTy(C, CommonUseTy->getIntegerBitWidth());
       bool IntWiden = isIntegerWideningViable(P, CommonUseTy, DL);
       LogSelection("common-type", CommonUseTy, nullptr, IntWiden);
       return {CommonUseTy, IntWiden, nullptr};
@@ -6059,7 +6078,10 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
       }
     }
 
-    // Fallback to TypePartitionTy and we probably won't promote.
+    // Fallback to TypePartitionTy and we probably won't promote. Copies may
+    // carry pointers, and integers drop pointer provenance.
+    if (TypePartitionTy->isIntegerTy() && hasMemTransferSlice(P))
+      TypePartitionTy = Type::getByteNTy(C, P.size() * 8);
     LogSelection("type-partition-fallback", TypePartitionTy, nullptr, false);
     return {TypePartitionTy, false, nullptr};
   }
@@ -6071,11 +6093,14 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
     return {LargestIntTy, false, nullptr};
   }
 
-  // Select a legal integer type if it spans the partition.
+  // Select a legal integer type if it spans the partition. Copies may carry
+  // pointers, and integers drop pointer provenance.
   if (DL.isLegalInteger(P.size() * 8)) {
-    Type *IntTy = Type::getIntNTy(C, P.size() * 8);
-    LogSelection("legal-int-fallback", IntTy, nullptr, false);
-    return {IntTy, false, nullptr};
+    Type *Ty = Type::getIntNTy(C, P.size() * 8);
+    if (hasMemTransferSlice(P))
+      Ty = Type::getByteNTy(C, P.size() * 8);
+    LogSelection("legal-int-fallback", Ty, nullptr, false);
+    return {Ty, false, nullptr};
   }
 
   // Fallback to an i8 array.

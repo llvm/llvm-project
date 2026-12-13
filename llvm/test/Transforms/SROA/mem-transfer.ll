@@ -7,11 +7,14 @@
 define i32 @simple_memmove(i16 %arg) {
 ; CHECK-LABEL: define i32 @simple_memmove(
 ; CHECK-SAME: i16 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[A_SROA_3_0_INSERT_EXT:%.*]] = zext i16 [[ARG]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i16 [[ARG]] to b16
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b16 [[TMP1]] to i16
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast b16 [[TMP1]] to i16
+; CHECK-NEXT:    [[A_SROA_3_0_INSERT_EXT:%.*]] = zext i16 [[TMP3]] to i32
 ; CHECK-NEXT:    [[A_SROA_3_0_INSERT_SHIFT:%.*]] = shl i32 [[A_SROA_3_0_INSERT_EXT]], 16
 ; CHECK-NEXT:    [[A_SROA_3_0_INSERT_MASK:%.*]] = and i32 undef, 65535
 ; CHECK-NEXT:    [[A_SROA_3_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_3_0_INSERT_MASK]], [[A_SROA_3_0_INSERT_SHIFT]]
-; CHECK-NEXT:    [[A_SROA_0_0_INSERT_EXT:%.*]] = zext i16 [[ARG]] to i32
+; CHECK-NEXT:    [[A_SROA_0_0_INSERT_EXT:%.*]] = zext i16 [[TMP2]] to i32
 ; CHECK-NEXT:    [[A_SROA_0_0_INSERT_MASK:%.*]] = and i32 [[A_SROA_3_0_INSERT_INSERT]], -65536
 ; CHECK-NEXT:    [[A_SROA_0_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_0_0_INSERT_MASK]], [[A_SROA_0_0_INSERT_EXT]]
 ; CHECK-NEXT:    ret i32 [[A_SROA_0_0_INSERT_INSERT]]
@@ -28,11 +31,14 @@ define i32 @simple_memmove(i16 %arg) {
 define i32 @simple_memcpy(i16 %arg) {
 ; CHECK-LABEL: define i32 @simple_memcpy(
 ; CHECK-SAME: i16 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[A_SROA_3_0_INSERT_EXT:%.*]] = zext i16 [[ARG]] to i32
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i16 [[ARG]] to b16
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b16 [[TMP1]] to i16
+; CHECK-NEXT:    [[TMP3:%.*]] = bitcast b16 [[TMP1]] to i16
+; CHECK-NEXT:    [[A_SROA_3_0_INSERT_EXT:%.*]] = zext i16 [[TMP3]] to i32
 ; CHECK-NEXT:    [[A_SROA_3_0_INSERT_SHIFT:%.*]] = shl i32 [[A_SROA_3_0_INSERT_EXT]], 16
 ; CHECK-NEXT:    [[A_SROA_3_0_INSERT_MASK:%.*]] = and i32 undef, 65535
 ; CHECK-NEXT:    [[A_SROA_3_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_3_0_INSERT_MASK]], [[A_SROA_3_0_INSERT_SHIFT]]
-; CHECK-NEXT:    [[A_SROA_0_0_INSERT_EXT:%.*]] = zext i16 [[ARG]] to i32
+; CHECK-NEXT:    [[A_SROA_0_0_INSERT_EXT:%.*]] = zext i16 [[TMP2]] to i32
 ; CHECK-NEXT:    [[A_SROA_0_0_INSERT_MASK:%.*]] = and i32 [[A_SROA_3_0_INSERT_INSERT]], -65536
 ; CHECK-NEXT:    [[A_SROA_0_0_INSERT_INSERT:%.*]] = or i32 [[A_SROA_0_0_INSERT_MASK]], [[A_SROA_0_0_INSERT_EXT]]
 ; CHECK-NEXT:    ret i32 [[A_SROA_0_0_INSERT_INSERT]]
@@ -69,12 +75,14 @@ define i32 @same_address_memmove(i32 %arg) {
 define i32 @same_address_volatile_memmove(i32 %arg) {
 ; CHECK-LABEL: define i32 @same_address_volatile_memmove(
 ; CHECK-SAME: i32 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca i32, align 4
-; CHECK-NEXT:    store volatile i32 [[ARG]], ptr [[A_SROA_0]], align 4
+; CHECK-NEXT:    [[A_SROA_0:%.*]] = alloca b32, align 4
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i32 [[ARG]] to b32
+; CHECK-NEXT:    store volatile b32 [[TMP1]], ptr [[A_SROA_0]], align 4
 ; CHECK-NEXT:    [[A_SROA_0_2_A_2_SROA_IDX2:%.*]] = getelementptr inbounds i8, ptr [[A_SROA_0]], i64 2
 ; CHECK-NEXT:    [[A_SROA_0_2_A_2_SROA_IDX3:%.*]] = getelementptr inbounds i8, ptr [[A_SROA_0]], i64 2
 ; CHECK-NEXT:    call void @llvm.memmove.p0.p0.i64(ptr align 2 [[A_SROA_0_2_A_2_SROA_IDX2]], ptr align 2 [[A_SROA_0_2_A_2_SROA_IDX3]], i64 4, i1 true)
-; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_RET:%.*]] = load volatile i32, ptr [[A_SROA_0]], align 4
+; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_RET1:%.*]] = load volatile b32, ptr [[A_SROA_0]], align 4
+; CHECK-NEXT:    [[A_SROA_0_0_A_SROA_0_0_RET:%.*]] = bitcast b32 [[A_SROA_0_0_A_SROA_0_0_RET1]] to i32
 ; CHECK-NEXT:    ret i32 [[A_SROA_0_0_A_SROA_0_0_RET]]
 ;
   %a = alloca [4 x i8], align 4
@@ -96,7 +104,9 @@ define i32 @same_address_volatile_memmove(i32 %arg) {
 define i8 @different_alloca_dest_out_of_bounds_ab(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_dest_out_of_bounds_ab(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 poison
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b8 poison to i8
+; CHECK-NEXT:    ret i8 [[TMP2]]
 ;
   %a = alloca [1 x i8], align 1
   %b = alloca [2 x i8], align 1
@@ -114,6 +124,7 @@ define i8 @different_alloca_dest_out_of_bounds_ab(i8 %arg) {
 define i8 @different_alloca_dest_out_of_bounds_ba(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_dest_out_of_bounds_ba(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
 ; CHECK-NEXT:    ret i8 undef
 ;
   %b = alloca [2 x i8], align 1
@@ -132,7 +143,9 @@ define i8 @different_alloca_dest_out_of_bounds_ba(i8 %arg) {
 define i8 @different_alloca_src_out_of_bounds_ab(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_src_out_of_bounds_ab(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 poison
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b8 poison to i8
+; CHECK-NEXT:    ret i8 [[TMP2]]
 ;
   %a = alloca [1 x i8], align 1
   %b = alloca [2 x i8], align 1
@@ -150,7 +163,8 @@ define i8 @different_alloca_src_out_of_bounds_ab(i8 %arg) {
 define i8 @different_alloca_src_out_of_bounds_ba(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_src_out_of_bounds_ba(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 undef
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b8 undef to i8
+; CHECK-NEXT:    ret i8 [[TMP1]]
 ;
   %b = alloca [2 x i8], align 1
   %a = alloca [1 x i8], align 1
@@ -168,7 +182,9 @@ define i8 @different_alloca_src_out_of_bounds_ba(i8 %arg) {
 define i8 @same_alloca_dest_out_of_bounds_ab(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_dest_out_of_bounds_ab(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 poison
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b8 poison to i8
+; CHECK-NEXT:    ret i8 [[TMP2]]
 ;
   %a = alloca [1 x i8], align 1
   %b = alloca [2 x i8], align 1
@@ -186,6 +202,7 @@ define i8 @same_alloca_dest_out_of_bounds_ab(i8 %arg) {
 define i8 @same_alloca_dest_out_of_bounds_ba(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_dest_out_of_bounds_ba(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
 ; CHECK-NEXT:    ret i8 undef
 ;
   %b = alloca [2 x i8], align 1
@@ -204,7 +221,9 @@ define i8 @same_alloca_dest_out_of_bounds_ba(i8 %arg) {
 define i8 @same_alloca_src_out_of_bounds_ab(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_src_out_of_bounds_ab(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 undef
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b8 undef to i8
+; CHECK-NEXT:    ret i8 [[TMP2]]
 ;
   %a = alloca [1 x i8], align 1
   %b = alloca [2 x i8], align 1
@@ -222,7 +241,8 @@ define i8 @same_alloca_src_out_of_bounds_ab(i8 %arg) {
 define i8 @same_alloca_src_out_of_bounds_ba(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_src_out_of_bounds_ba(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 undef
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b8 undef to i8
+; CHECK-NEXT:    ret i8 [[TMP1]]
 ;
   %b = alloca [2 x i8], align 1
   %a = alloca [1 x i8], align 1
@@ -244,11 +264,13 @@ define i8 @same_alloca_src_out_of_bounds_ba(i8 %arg) {
 define i8 @different_alloca_dest_out_of_bounds_ab_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_dest_out_of_bounds_ab_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[B_SROA_0:%.*]] = alloca i8, align 1
-; CHECK-NEXT:    store i8 [[ARG]], ptr [[B_SROA_0]], align 1
-; CHECK-NEXT:    [[B_SROA_0_0_B_SROA_0_0_COPYLOAD1:%.*]] = load volatile i8, ptr [[B_SROA_0]], align 1
-; CHECK-NEXT:    store i8 undef, ptr [[B_SROA_0]], align 1
-; CHECK-NEXT:    ret i8 poison
+; CHECK-NEXT:    [[B_SROA_0:%.*]] = alloca b8, align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    store b8 [[TMP1]], ptr [[B_SROA_0]], align 1
+; CHECK-NEXT:    [[B_SROA_0_0_B_SROA_0_0_COPYLOAD1:%.*]] = load volatile b8, ptr [[B_SROA_0]], align 1
+; CHECK-NEXT:    store b8 undef, ptr [[B_SROA_0]], align 1
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b8 poison to i8
+; CHECK-NEXT:    ret i8 [[TMP2]]
 ;
   %a = alloca [1 x i8], align 1
   %b = alloca [2 x i8], align 1
@@ -266,6 +288,7 @@ define i8 @different_alloca_dest_out_of_bounds_ab_volatile(i8 %arg) {
 define i8 @different_alloca_dest_out_of_bounds_ba_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_dest_out_of_bounds_ba_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
 ; CHECK-NEXT:    ret i8 undef
 ;
   %b = alloca [2 x i8], align 1
@@ -284,10 +307,12 @@ define i8 @different_alloca_dest_out_of_bounds_ba_volatile(i8 %arg) {
 define i8 @different_alloca_src_out_of_bounds_ab_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_src_out_of_bounds_ab_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    [[B_SROA_0:%.*]] = alloca i8, align 1
-; CHECK-NEXT:    [[B_SROA_0_0_B_SROA_0_0_COPYLOAD:%.*]] = load i8, ptr [[B_SROA_0]], align 1
-; CHECK-NEXT:    store volatile i8 poison, ptr [[B_SROA_0]], align 1
-; CHECK-NEXT:    [[B_SROA_0_0_B_SROA_0_0_RET:%.*]] = load i8, ptr [[B_SROA_0]], align 1
+; CHECK-NEXT:    [[B_SROA_0:%.*]] = alloca b8, align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    [[B_SROA_0_0_B_SROA_0_0_COPYLOAD:%.*]] = load b8, ptr [[B_SROA_0]], align 1
+; CHECK-NEXT:    store volatile b8 poison, ptr [[B_SROA_0]], align 1
+; CHECK-NEXT:    [[B_SROA_0_0_B_SROA_0_0_RET1:%.*]] = load b8, ptr [[B_SROA_0]], align 1
+; CHECK-NEXT:    [[B_SROA_0_0_B_SROA_0_0_RET:%.*]] = bitcast b8 [[B_SROA_0_0_B_SROA_0_0_RET1]] to i8
 ; CHECK-NEXT:    ret i8 [[B_SROA_0_0_B_SROA_0_0_RET]]
 ;
   %a = alloca [1 x i8], align 1
@@ -306,7 +331,8 @@ define i8 @different_alloca_src_out_of_bounds_ab_volatile(i8 %arg) {
 define i8 @different_alloca_src_out_of_bounds_ba_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @different_alloca_src_out_of_bounds_ba_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 undef
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b8 undef to i8
+; CHECK-NEXT:    ret i8 [[TMP1]]
 ;
   %b = alloca [2 x i8], align 1
   %a = alloca [1 x i8], align 1
@@ -324,7 +350,9 @@ define i8 @different_alloca_src_out_of_bounds_ba_volatile(i8 %arg) {
 define i8 @same_alloca_dest_out_of_bounds_ab_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_dest_out_of_bounds_ab_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 poison
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b8 poison to i8
+; CHECK-NEXT:    ret i8 [[TMP2]]
 ;
   %a = alloca [1 x i8], align 1
   %b = alloca [2 x i8], align 1
@@ -342,6 +370,7 @@ define i8 @same_alloca_dest_out_of_bounds_ab_volatile(i8 %arg) {
 define i8 @same_alloca_dest_out_of_bounds_ba_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_dest_out_of_bounds_ba_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
 ; CHECK-NEXT:    ret i8 undef
 ;
   %b = alloca [2 x i8], align 1
@@ -360,7 +389,9 @@ define i8 @same_alloca_dest_out_of_bounds_ba_volatile(i8 %arg) {
 define i8 @same_alloca_src_out_of_bounds_ab_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_src_out_of_bounds_ab_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 undef
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i8 [[ARG]] to b8
+; CHECK-NEXT:    [[TMP2:%.*]] = bitcast b8 undef to i8
+; CHECK-NEXT:    ret i8 [[TMP2]]
 ;
   %a = alloca [1 x i8], align 1
   %b = alloca [2 x i8], align 1
@@ -378,7 +409,8 @@ define i8 @same_alloca_src_out_of_bounds_ab_volatile(i8 %arg) {
 define i8 @same_alloca_src_out_of_bounds_ba_volatile(i8 %arg) {
 ; CHECK-LABEL: define i8 @same_alloca_src_out_of_bounds_ba_volatile(
 ; CHECK-SAME: i8 [[ARG:%.*]]) {
-; CHECK-NEXT:    ret i8 undef
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast b8 undef to i8
+; CHECK-NEXT:    ret i8 [[TMP1]]
 ;
   %b = alloca [2 x i8], align 1
   %a = alloca [1 x i8], align 1

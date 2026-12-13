@@ -643,8 +643,8 @@ define void @presplit_byte_copy_to(ptr %x, ptr %y, ptr %dst) {
 define void @memcpy_through_int(ptr %dst, ptr %src) {
 ; CHECK-LABEL: define void @memcpy_through_int(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[A_0_COPYLOAD:%.*]] = load i64, ptr [[SRC]], align 1
-; CHECK-NEXT:    store i64 [[A_0_COPYLOAD]], ptr [[DST]], align 1
+; CHECK-NEXT:    [[A_SROA_0_0_COPYLOAD:%.*]] = load b64, ptr [[SRC]], align 1
+; CHECK-NEXT:    store b64 [[A_SROA_0_0_COPYLOAD]], ptr [[DST]], align 1
 ; CHECK-NEXT:    ret void
 ;
   %a = alloca i64, align 8
@@ -656,8 +656,8 @@ define void @memcpy_through_int(ptr %dst, ptr %src) {
 define void @memmove_through_int(ptr %dst, ptr %src) {
 ; CHECK-LABEL: define void @memmove_through_int(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[A_0_COPYLOAD:%.*]] = load i64, ptr [[SRC]], align 1
-; CHECK-NEXT:    store i64 [[A_0_COPYLOAD]], ptr [[DST]], align 1
+; CHECK-NEXT:    [[A_SROA_0_0_COPYLOAD:%.*]] = load b64, ptr [[SRC]], align 1
+; CHECK-NEXT:    store b64 [[A_SROA_0_0_COPYLOAD]], ptr [[DST]], align 1
 ; CHECK-NEXT:    ret void
 ;
   %a = alloca i64, align 8
@@ -669,12 +669,13 @@ define void @memmove_through_int(ptr %dst, ptr %src) {
 define i32 @memcpy_through_int_and_int_load(ptr %dst, ptr %src) {
 ; CHECK-LABEL: define i32 @memcpy_through_int_and_int_load(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]]) {
-; CHECK-NEXT:    [[A_SROA_0_0_COPYLOAD:%.*]] = load i32, ptr [[SRC]], align 1
+; CHECK-NEXT:    [[A_SROA_0_0_COPYLOAD1:%.*]] = load b32, ptr [[SRC]], align 1
 ; CHECK-NEXT:    [[A_SROA_3_0_SRC_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[SRC]], i64 4
-; CHECK-NEXT:    [[A_SROA_3_0_COPYLOAD:%.*]] = load i32, ptr [[A_SROA_3_0_SRC_SROA_IDX]], align 1
-; CHECK-NEXT:    store i32 [[A_SROA_0_0_COPYLOAD]], ptr [[DST]], align 1
+; CHECK-NEXT:    [[A_SROA_3_0_COPYLOAD:%.*]] = load b32, ptr [[A_SROA_3_0_SRC_SROA_IDX]], align 1
+; CHECK-NEXT:    store b32 [[A_SROA_0_0_COPYLOAD1]], ptr [[DST]], align 1
 ; CHECK-NEXT:    [[A_SROA_3_0_DST_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
-; CHECK-NEXT:    store i32 [[A_SROA_3_0_COPYLOAD]], ptr [[A_SROA_3_0_DST_SROA_IDX]], align 1
+; CHECK-NEXT:    store b32 [[A_SROA_3_0_COPYLOAD]], ptr [[A_SROA_3_0_DST_SROA_IDX]], align 1
+; CHECK-NEXT:    [[A_SROA_0_0_COPYLOAD:%.*]] = bitcast b32 [[A_SROA_0_0_COPYLOAD1]] to i32
 ; CHECK-NEXT:    ret i32 [[A_SROA_0_0_COPYLOAD]]
 ;
   %a = alloca { i32, i32 }, align 8
@@ -687,10 +688,11 @@ define i32 @memcpy_through_int_and_int_load(ptr %dst, ptr %src) {
 define void @partial_memcpy_through_int(ptr %dst, ptr %src, i32 %x) {
 ; CHECK-LABEL: define void @partial_memcpy_through_int(
 ; CHECK-SAME: ptr [[DST:%.*]], ptr [[SRC:%.*]], i32 [[X:%.*]]) {
-; CHECK-NEXT:    [[A_SROA_2_4_COPYLOAD:%.*]] = load i32, ptr [[SRC]], align 1
-; CHECK-NEXT:    store i32 [[X]], ptr [[DST]], align 1
+; CHECK-NEXT:    [[TMP1:%.*]] = bitcast i32 [[X]] to b32
+; CHECK-NEXT:    [[A_SROA_2_4_COPYLOAD:%.*]] = load b32, ptr [[SRC]], align 1
+; CHECK-NEXT:    store b32 [[TMP1]], ptr [[DST]], align 1
 ; CHECK-NEXT:    [[A_SROA_2_0_DST_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[DST]], i64 4
-; CHECK-NEXT:    store i32 [[A_SROA_2_4_COPYLOAD]], ptr [[A_SROA_2_0_DST_SROA_IDX]], align 1
+; CHECK-NEXT:    store b32 [[A_SROA_2_4_COPYLOAD]], ptr [[A_SROA_2_0_DST_SROA_IDX]], align 1
 ; CHECK-NEXT:    ret void
 ;
   %a = alloca { i32, i32 }, align 8

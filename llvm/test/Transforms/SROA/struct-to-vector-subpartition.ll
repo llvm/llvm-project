@@ -90,7 +90,9 @@ merge:
 ; CHECK-NOT: <2 x i64>
 ; CHECK: [[TAIL:%.*]] = trunc i256 [[TAIL_SHIFT]] to i128
 ; CHECK-NOT: <2 x i64>
-; CHECK: store i128 [[TAIL]], ptr %dst, align 8
+; CHECK: [[TAIL_BYTES:%.*]] = bitcast i128 [[TAIL]] to b128
+; CHECK-NOT: <2 x i64>
+; CHECK: store b128 [[TAIL_BYTES]], ptr %dst, align 8
 ; CHECK-NOT: <2 x i64>
 ; CHECK: ret void
 define void @test_split_tail_store_blocks_subpartition_type(ptr %dst, i256 %x) {
