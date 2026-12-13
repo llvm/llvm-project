@@ -1096,6 +1096,26 @@ static void handleAccessBeforeCoroBegin(const FrameDataInfo &FrameData,
 //    whatever
 //
 //
+// Checks if U is a multi-edge dispatcher PHI created by
+// rewritePHIsForCleanupPad that carries Def on one predecessor edge and poison
+// on all other edges, feeding a single-edge PHI in its dedicated case block.
+static PHINode *getCleanupPadDispatchCasePHI(Instruction *U, Value *Def) {
+  auto *PN = dyn_cast<PHINode>(U);
+  if (!PN || PN->getNumIncomingValues() <= 1 || !PN->hasOneUse())
+    return nullptr;
+  auto *CasePN = dyn_cast<PHINode>(*PN->user_begin());
+  if (!CasePN || CasePN->getNumIncomingValues() != 1)
+    return nullptr;
+  if (!isa<CleanupPadInst>(PN->getParent()->getFirstNonPHIIt()))
+    return nullptr;
+  for (unsigned i = 0, e = PN->getNumIncomingValues(); i != e; ++i) {
+    Value *V = PN->getIncomingValue(i);
+    if (V != Def && !isa<PoisonValue>(V))
+      return nullptr;
+  }
+  return CasePN;
+}
+
 static void insertSpills(const FrameDataInfo &FrameData, coro::Shape &Shape) {
   LLVMContext &C = Shape.CoroBegin->getContext();
   Function *F = Shape.CoroBegin->getFunction();
@@ -1127,11 +1147,18 @@ static void insertSpills(const FrameDataInfo &FrameData, coro::Shape &Shape) {
     BasicBlock *CurrentBlock = nullptr;
     Value *CurrentReload = nullptr;
     for (auto *U : E.second) {
+      // If U is a cleanuppad dispatcher PHI carrying Def only on one unwind
+      // edge (and poison on others), reload Def in the dedicated case block
+      // rather than the shared dispatcher so we never execute an uninitialized
+      // load on unrelated unwind paths and keep the single-edge PHI invariant.
+      PHINode *CasePN = getCleanupPadDispatchCasePHI(U, Def);
+      BasicBlock *UseBlock = CasePN ? CasePN->getParent() : U->getParent();
+
       // If we have not seen the use block, create a load instruction to reload
       // the spilled value from the coroutine frame. Populates the Value pointer
       // reference provided with the frame GEP.
-      if (CurrentBlock != U->getParent()) {
-        CurrentBlock = U->getParent();
+      if (CurrentBlock != UseBlock) {
+        CurrentBlock = UseBlock;
         Builder.SetInsertPoint(CurrentBlock->getFirstInsertionPt());
 
         auto *GEP = createGEPToFramePointer(FrameData, Builder, Shape, E.first);
@@ -1193,6 +1220,13 @@ static void insertSpills(const FrameDataInfo &FrameData, coro::Shape &Shape) {
         coro::salvageDebugInfo(ArgToAllocaMap, *DDI, false /*UseEntryValue*/);
       };
       for_each(DVRDeclareValues, SalvageOneCoro);
+
+      if (CasePN) {
+        CasePN->replaceAllUsesWith(CurrentReload);
+        CasePN->eraseFromParent();
+        U->eraseFromParent();
+        continue;
+      }
 
       // If we have a single edge PHINode, remove it and replace it with a
       // reload from the coroutine frame. (We already took care of multi edge
@@ -1358,6 +1392,11 @@ static void rewritePHIsForCleanupPad(BasicBlock *CleanupPadBB,
   //    %8 = phi i32 [%4, %cleanuppad.from.catchswitch],
   //                 [%6, %cleanuppad.from.catch.1]
 
+  // The dispatcher takes over all predecessors of CleanupPadBB, so a value
+  // dominates the dispatcher iff it strictly dominates CleanupPadBB before
+  // rewiring.
+  DominatorTree DT(*CleanupPadBB->getParent());
+
   // Unreachable BB, in case switching on an invalid value in the dispatcher.
   auto *UnreachBB = BasicBlock::Create(
       CleanupPadBB->getContext(), "unreachable", CleanupPadBB->getParent());
@@ -1392,6 +1431,27 @@ static void rewritePHIsForCleanupPad(BasicBlock *CleanupPadBB,
     Builder.SetInsertPoint(CaseBB);
     Builder.CreateBr(CleanupPadBB);
     movePHIValuesToInsertedBlock(CleanupPadBB, CaseBB, NewCleanupPadBB);
+
+    // A value that does not strictly dominate CleanupPadBB (e.g., defined in
+    // Pred or in a branch leading to Pred) does not dominate NewCleanupPadBB
+    // and cannot be referenced directly on the edge from NewCleanupPadBB to
+    // CaseBB. Thread it through a dispatcher PHI in NewCleanupPadBB that
+    // carries the value on the edge from Pred and poison on all other edges.
+    for (PHINode &InputV : CaseBB->phis()) {
+      auto *I = dyn_cast<Instruction>(InputV.getIncomingValue(0));
+      if (!I || DT.properlyDominates(I->getParent(), CleanupPadBB))
+        continue;
+      auto *DispatchPN = PHINode::Create(I->getType(), Preds.size(),
+                                         I->getName() + ".corodispatch");
+      DispatchPN->insertBefore(CleanupPad->getIterator());
+      for (int Idx = 0, E = static_cast<int>(Preds.size()); Idx < E; ++Idx)
+        DispatchPN->addIncoming(
+            Idx == SwitchIndex
+                ? static_cast<Value *>(I)
+                : static_cast<Value *>(PoisonValue::get(I->getType())),
+            Preds[Idx]);
+      InputV.setIncomingValue(0, DispatchPN);
+    }
 
     // Update this Pred to the new unwind point.
     setUnwindEdgeTo(Pred->getTerminator(), NewCleanupPadBB);
