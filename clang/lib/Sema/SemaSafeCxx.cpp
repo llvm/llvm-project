@@ -202,10 +202,13 @@ static bool isUnsafeQualifiedOperand(const Expr *E) {
              BO->getType()->isPointerType())
       E = BO->getLHS()->getType()->isPointerType() ? BO->getLHS()
                                                    : BO->getRHS();
-    // So does borrowing an unsafe-qualified object: 'ilist^.advance(n)'.
+    // So does borrowing an unsafe-qualified object: 'ilist^.advance(n)', and
+    // incrementing or decrementing an unsafe-qualified pointer: '*p_++'.
     else if (const auto *UO = dyn_cast<UnaryOperator>(E);
              UO && (UO->getOpcode() == UO_Borrow ||
-                    UO->getOpcode() == UO_BorrowConst))
+                    UO->getOpcode() == UO_BorrowConst ||
+                    (UO->isIncrementDecrementOp() &&
+                     UO->getType()->isPointerType())))
       E = UO->getSubExpr();
     else
       return false;
