@@ -30,7 +30,7 @@ define <2 x i8> @and_or_xor_undef_constant_mask_v2i8() {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
 ; CHECK-NEXT:    br label %[[DEFS:.*]]
 ; CHECK:       [[USE:.*]]:
-; CHECK-NEXT:    ret <2 x i8> <i8 -1, i8 -2>
+; CHECK-NEXT:    ret <2 x i8> splat (i8 -2)
 ; CHECK:       [[DEFS]]:
 ; CHECK-NEXT:    br label %[[USE]]
 ;

@@ -591,7 +591,9 @@ static Constant *foldOrCommuteConstant(Instruction::BinaryOps Opcode,
                                        const SimplifyQuery &Q) {
   if (auto *CLHS = dyn_cast<Constant>(Op0)) {
     if (auto *CRHS = dyn_cast<Constant>(Op1)) {
-      if (!Q.CanUseUndef && (isa<UndefValue>(CLHS) || isa<UndefValue>(CRHS)))
+      if (!Q.CanUseUndef &&
+          (isa<UndefValue>(CLHS) || isa<UndefValue>(CRHS) ||
+           CLHS->containsUndefElement() || CRHS->containsUndefElement()))
         return nullptr;
 
       switch (Opcode) {
