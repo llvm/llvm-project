@@ -3041,7 +3041,9 @@ enum class SafeCxxIteratorForRange { NotApplicable, Built, Invalid };
 ///   auto __next = impl<I, std2::iterator>::next(^__iter);     // end
 ///   __next is the unwrap alternative                         // condition
 ///   loop-variable = (xvalue) payload of __next               // loop variable
-///   __next = impl<I, std2::iterator>::next(^__iter)          // increment
+///   impl<I, std2::iterator>::next(^__iter)                   // increment
+/// The increment's result replaces __next: CodeGen destroys __next and
+/// initializes it from the call.
 /// \endcode
 /// The argument selects the overload of `iter`: a borrow range is passed as
 /// it is, an lvalue as a const borrow (iter(const self^)), and an rvalue as
@@ -3187,10 +3189,12 @@ static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
   if (Cond.isInvalid())
     return SafeCxxIteratorForRange::Invalid;
 
-  ExprResult Advance = BuildNext();
-  if (Advance.isInvalid())
-    return SafeCxxIteratorForRange::Invalid;
-  Inc = SemaRef.BuildBinOp(S, ColonLoc, BO_Assign, NextRef(), Advance.get());
+  // The increment is the call alone: its result replaces __next, which is
+  // destroyed first and initialized from the call in place (CodeGen), as
+  // Circle relocates a prvalue into the target of an assignment. Assignment
+  // would need the choice's assignment operator, which a payload that can
+  // only be relocated (std2::thread) deletes.
+  Inc = BuildNext();
   if (!Inc.isInvalid())
     Inc = SemaRef.ActOnFinishFullExpr(Inc.get(), /*DiscardedValue=*/false);
   if (Inc.isInvalid())

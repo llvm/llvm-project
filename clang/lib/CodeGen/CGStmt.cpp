@@ -1409,6 +1409,28 @@ void CodeGenFunction::EmitForStmt(const ForStmt &S,
 void
 CodeGenFunction::EmitCXXForRangeStmt(const CXXForRangeStmt &S,
                                      ArrayRef<const Attr *> ForAttrs) {
+  // [Safe C++] A loop over a std2 iterator declares '__iter' and '__next'
+  // (Sema's BuildSafeCxxIteratorForRange); its increment is a call whose
+  // result is a new '__next'.
+  auto getSafeCxxIteratorForRangeNext =
+      [this](const CXXForRangeStmt &S) -> const VarDecl * {
+    auto SingleVar = [](const DeclStmt *DS, StringRef Prefix) -> const VarDecl * {
+      const auto *VD = DS && DS->isSingleDecl()
+                           ? dyn_cast<VarDecl>(DS->getSingleDecl())
+                           : nullptr;
+      return VD && VD->getIdentifier() && VD->getName().starts_with(Prefix)
+                 ? VD
+                 : nullptr;
+    };
+    const VarDecl *Next = SingleVar(S.getEndStmt(), "__next");
+    if (!SingleVar(S.getBeginStmt(), "__iter") || !Next || !S.getInc())
+      return nullptr;
+    const Expr *Inc = S.getInc()->IgnoreImplicit();
+    if (!Inc->isPRValue() ||
+        !getContext().hasSameUnqualifiedType(Inc->getType(), Next->getType()))
+      return nullptr;
+    return Next;
+  };
   JumpDest LoopExit = getJumpDestInCurrentScope("for.end");
 
   LexicalScope ForScope(*this, S.getSourceRange());
@@ -1488,7 +1510,26 @@ CodeGenFunction::EmitCXXForRangeStmt(const CXXForRangeStmt &S,
   EmitStopPoint(&S);
   // If there is an increment, emit it next.
   EmitBlock(Continue.getBlock());
-  EmitStmt(S.getInc());
+  if (const VarDecl *Next = getSafeCxxIteratorForRangeNext(S)) {
+    // [Safe C++] The increment of a loop over a std2 iterator is the call to
+    // its 'next'; the result replaces '__next' (see
+    // BuildSafeCxxIteratorForRange): the old value is destroyed and the new
+    // one initialized in place.
+    RunCleanupsScope IncScope(*this);
+    Address NextAddr = GetAddrOfLocalVar(Next);
+    QualType NextTy = Next->getType();
+    if (QualType::DestructionKind DK = NextTy.isDestructedType())
+      emitDestroy(NextAddr, NextTy, getDestroyer(DK),
+                  /*useEHCleanupForArray=*/false);
+    EmitAggExpr(S.getInc()->IgnoreImplicit(),
+                AggValueSlot::forAddr(NextAddr, NextTy.getQualifiers(),
+                                      AggValueSlot::IsDestructed,
+                                      AggValueSlot::DoesNotNeedGCBarriers,
+                                      AggValueSlot::IsNotAliased,
+                                      AggValueSlot::DoesNotOverlap));
+  } else {
+    EmitStmt(S.getInc());
+  }
 
   BreakContinueStack.pop_back();
 
