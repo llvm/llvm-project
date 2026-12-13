@@ -1308,17 +1308,22 @@ vectorizeTensorExtract(RewriterBase &rewriter, VectorizationState &state,
 /// that the result shape.
 // Note: this is a true builder that notifies the OpBuilder listener.
 // TODO: Consider moving as a static helper on the ReduceOp.
-static Operation *reduceIfNeeded(OpBuilder &b, LinalgOp linalgOp, Operation *op,
+static Operation *reduceIfNeeded(OpBuilder &b, VectorizationState &state,
+                                 LinalgOp linalgOp, Operation *op,
                                  Value reduceValue, Value initialValue,
                                  const IRMapping &bvm) {
   Value reduceVec = bvm.lookup(reduceValue);
   Value outputVec = bvm.lookup(initialValue);
   auto reduceType = dyn_cast<VectorType>(reduceVec.getType());
   auto outputType = dyn_cast<VectorType>(outputVec.getType());
+  if (!reduceType) {
+    // An invariant scalar still contributes once per reduction iteration.
+    reduceType = state.getCanonicalVecType(reduceVec.getType());
+    reduceVec = broadcastIfNeeded(b, reduceVec, reduceType);
+  }
   // Reduce only if needed as the value may already have been reduce for
   // contraction vectorization.
-  if (!reduceType ||
-      (outputType && reduceType.getShape() == outputType.getShape()))
+  if (outputType && reduceType.getShape() == outputType.getShape())
     return nullptr;
   SmallVector<bool> dimsToMask = getDimsToReduce(linalgOp);
   return buildMultiDimReduce(b, op, reduceVec, outputVec, dimsToMask);
@@ -1387,7 +1392,7 @@ vectorizeOneOp(RewriterBase &rewriter, VectorizationState &state,
   if (!reductionOperands.empty()) {
     assert(reductionOperands.size() == 1);
     Operation *reduceOp =
-        reduceIfNeeded(rewriter, linalgOp, op, reductionOperands[0].first,
+        reduceIfNeeded(rewriter, state, linalgOp, op, reductionOperands[0].first,
                        reductionOperands[0].second, bvm);
     if (reduceOp)
       return VectorizationHookResult{VectorizationHookStatus::NewOp, reduceOp};
