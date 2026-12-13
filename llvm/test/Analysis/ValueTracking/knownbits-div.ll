@@ -221,12 +221,7 @@ define i1 @udiv_exact_even_even_fail_unknown2(i8 %x, i8 %y) {
 
 define i1 @sdiv_exact_same_tz_odd(i8 %x, i8 %y) {
 ; CHECK-LABEL: @sdiv_exact_same_tz_odd(
-; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 2
-; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -2
-; CHECK-NEXT:    [[DIV:%.*]] = sdiv exact i8 [[NUM]], [[DENUM]]
-; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
-; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 false
 ;
   %num = or i8 %x, 2
   %denum = and i8 %y, -2
@@ -238,12 +233,7 @@ define i1 @sdiv_exact_same_tz_odd(i8 %x, i8 %y) {
 
 define i1 @udiv_exact_same_tz_odd(i8 %x, i8 %y) {
 ; CHECK-LABEL: @udiv_exact_same_tz_odd(
-; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 2
-; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -2
-; CHECK-NEXT:    [[DIV:%.*]] = udiv exact i8 [[NUM]], [[DENUM]]
-; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
-; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 false
 ;
   %num = or i8 %x, 2
   %denum = and i8 %y, -2
@@ -255,12 +245,7 @@ define i1 @udiv_exact_same_tz_odd(i8 %x, i8 %y) {
 
 define i1 @sdiv_exact_same_tz2_odd(i8 %x, i8 %y) {
 ; CHECK-LABEL: @sdiv_exact_same_tz2_odd(
-; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 4
-; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -4
-; CHECK-NEXT:    [[DIV:%.*]] = sdiv exact i8 [[NUM]], [[DENUM]]
-; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
-; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 false
 ;
   %num = or i8 %x, 4
   %denum = and i8 %y, -4
@@ -272,12 +257,7 @@ define i1 @sdiv_exact_same_tz2_odd(i8 %x, i8 %y) {
 
 define i1 @udiv_exact_same_tz2_odd(i8 %x, i8 %y) {
 ; CHECK-LABEL: @udiv_exact_same_tz2_odd(
-; CHECK-NEXT:    [[NUM:%.*]] = or i8 [[X:%.*]], 4
-; CHECK-NEXT:    [[DENUM:%.*]] = and i8 [[Y:%.*]], -4
-; CHECK-NEXT:    [[DIV:%.*]] = udiv exact i8 [[NUM]], [[DENUM]]
-; CHECK-NEXT:    [[AND:%.*]] = and i8 [[DIV]], 1
-; CHECK-NEXT:    [[R:%.*]] = icmp eq i8 [[AND]], 0
-; CHECK-NEXT:    ret i1 [[R]]
+; CHECK-NEXT:    ret i1 false
 ;
   %num = or i8 %x, 4
   %denum = and i8 %y, -4
