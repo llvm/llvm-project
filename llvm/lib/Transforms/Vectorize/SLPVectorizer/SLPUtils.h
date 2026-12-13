@@ -501,8 +501,7 @@ void collectNarrowedLeaves(Value *V, unsigned RdxOpcode, unsigned WideBW,
 /// \param Op the operand to calculate that range.
 /// \param I Value that is being narrowed.
 /// \param Range the predicted range of \p I.
-static ConstantRange getOperandRange(const Value *I, Value *Op,
-                                     ConstantRange &Range);
+ConstantRange getOperandRange(const Value *I, Value *Op, ConstantRange &Range);
 
 /// \returns The safe no-wrap flags mask for \p UI that remain
 /// valid after narrowing \p NarrowedValue to \p MaxBitWidth.
@@ -512,8 +511,8 @@ static ConstantRange getOperandRange(const Value *I, Value *Op,
 /// \param NarrowedValue The Value that is being narrowed.
 /// \param MaxBitWidth The proposed narrower bitwidth.
 /// \param IsSigned Whether to sign or zero extend the narrow value.
-static unsigned getSafeMask(const Instruction *UI, const Value *NarrowedValue,
-                            unsigned MaxBitWidth, bool IsSigned);
+unsigned getSafeMask(const Instruction *UI, const Value *NarrowedValue,
+                     unsigned MaxBitWidth, bool IsSigned);
 
 TargetTransformInfo::TargetCostKind getSLPCostKind(const Function *F);
 
