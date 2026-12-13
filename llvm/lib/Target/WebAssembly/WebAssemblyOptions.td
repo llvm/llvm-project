@@ -51,7 +51,6 @@ defm : BoolField<"wasm-enable-sjlj", "false",
 // https://github.com/WebAssembly/exception-handling/blob/main/proposals/exception-handling/legacy/Exceptions.md
 // And if false, use the standardized Wasm EH proposal:
 // https://github.com/WebAssembly/exception-handling/blob/main/proposals/exception-handling/Exceptions.md
-// Currently set to true by default because not all major web browsers turn on
-// the new standard proposal by default, but will later change to false.
-defm : BoolField<"wasm-use-legacy-eh", "true",
+// Defaults to false.
+defm : BoolField<"wasm-use-legacy-eh", "false",
   "WebAssembly exception handling (legacy)">;
