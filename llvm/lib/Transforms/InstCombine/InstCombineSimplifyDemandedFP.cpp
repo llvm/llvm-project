@@ -995,6 +995,7 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
       KnownFPClass KnownSrc[3];
 
       const bool IsFMA = IID == Intrinsic::fma;
+      const bool HasNSZ = FMF.noSignedZeros();
 
       Type *EltTy = VTy->getScalarType();
       if (CI->getArgOperand(0) == CI->getArgOperand(1) &&
@@ -1008,9 +1009,10 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
         KnownSrc[1] = KnownSrc[0];
         DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
-        Known = IsFMA ? KnownFPClass::fma_square(KnownSrc[0], KnownSrc[2], Mode)
+        Known = IsFMA ? KnownFPClass::fma_square(KnownSrc[0], KnownSrc[2], Mode,
+                                                 HasNSZ)
                       : KnownFPClass::fmuladd_square(KnownSrc[0], KnownSrc[2],
-                                                     Mode);
+                                                     Mode, HasNSZ);
       } else {
         for (int OpIdx = 0; OpIdx != 3; ++OpIdx) {
           if (SimplifyDemandedFPClass(CI, OpIdx, SrcDemandedMask,
@@ -1020,9 +1022,9 @@ Value *InstCombinerImpl::SimplifyDemandedUseFPClass(Instruction *I,
 
         DenormalMode Mode = F.getDenormalMode(EltTy->getFltSemantics());
         Known = IsFMA ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2],
-                                          Mode)
+                                          Mode, HasNSZ)
                       : KnownFPClass::fmuladd(KnownSrc[0], KnownSrc[1],
-                                              KnownSrc[2], Mode);
+                                              KnownSrc[2], Mode, HasNSZ);
       }
 
       return simplifyDemandedFPClassResult(CI, FMF, DemandedMask, Known,

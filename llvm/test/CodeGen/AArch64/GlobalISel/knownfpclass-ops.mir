@@ -1893,8 +1893,8 @@ body:             |
   ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %addend:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
-  ; CHECK-NEXT: %fma:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
-  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %fma:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
     %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
     %val:_(f32) = G_FREEZE %load
@@ -1915,8 +1915,8 @@ body:             |
   ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %abs2:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
   ; CHECK-NEXT: %addend:_ FPClasses:(nzero nsub nnorm) SignBitKnown:1
-  ; CHECK-NEXT: %fma:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
-  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %fma:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
     %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
     %val:_(f32) = G_FREEZE %load
@@ -1963,8 +1963,8 @@ body:             |
   ; CHECK-NEXT: %val:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %addend:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
-  ; CHECK-NEXT: %fmad:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
-  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf pzero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %fmad:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan pinf zero psub pnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
     %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
     %val:_(f32) = G_FREEZE %load
@@ -1985,8 +1985,8 @@ body:             |
   ; CHECK-NEXT: %load2:_ FPClasses:(all) SignBitKnown:?
   ; CHECK-NEXT: %abs2:_ FPClasses:(pzero psub pnorm) SignBitKnown:0
   ; CHECK-NEXT: %addend:_ FPClasses:(nzero nsub nnorm) SignBitKnown:1
-  ; CHECK-NEXT: %fmad:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
-  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf nzero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %fmad:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
+  ; CHECK-NEXT: %copy:_ FPClasses:(nan ninf zero nsub nnorm) SignBitKnown:?
     %ptr:_(p0) = G_IMPLICIT_DEF
     %load:_(f32) = G_LOAD %ptr(p0) :: (load (f32))
     %val:_(f32) = G_FREEZE %load

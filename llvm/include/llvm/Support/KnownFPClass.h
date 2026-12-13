@@ -480,34 +480,38 @@ public:
   LLVM_ABI static KnownFPClass fma(const KnownFPClass &LHS,
                                    const KnownFPClass &RHS,
                                    const KnownFPClass &Addend,
-                                   DenormalMode Mode);
+                                   DenormalMode Mode, bool MayBeNSZ = true);
 
   /// Report known values for fmuladd
   LLVM_ABI static KnownFPClass fmuladd(const KnownFPClass &LHS,
                                        const KnownFPClass &RHS,
                                        const KnownFPClass &Addend,
-                                       DenormalMode Mode);
+                                       DenormalMode Mode, bool MayBeNSZ = true);
 
   /// Report known values for fma squared, squared, addend
   LLVM_ABI static KnownFPClass fma_square(const KnownFPClass &Squared,
                                           const KnownFPClass &Addend,
-                                          DenormalMode Mode);
+                                          DenormalMode Mode,
+                                          bool MayBeNSZ = true);
 
   /// Report known values for fma(-x, x, addend) and fma(x, -x, addend)
   LLVM_ABI static KnownFPClass
   fma_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
-                 DenormalMode Mode = DenormalMode::getDynamic());
+                 DenormalMode Mode = DenormalMode::getDynamic(),
+                 bool MayBeNSZ = true);
 
   /// Report known values for fmuladd squared, squared, addend
   LLVM_ABI static KnownFPClass fmuladd_square(const KnownFPClass &Squared,
                                               const KnownFPClass &Addend,
-                                              DenormalMode Mode);
+                                              DenormalMode Mode,
+                                              bool MayBeNSZ = true);
 
   /// Report known values for fmuladd (-x, x, addend) and fmuladd (x, -x,
   /// addend)
   LLVM_ABI static KnownFPClass
   fmuladd_neg_square(const KnownFPClass &Squared, const KnownFPClass &Addend,
-                     DenormalMode = DenormalMode::getDynamic());
+                     DenormalMode = DenormalMode::getDynamic(),
+                     bool MayBeNSZ = true);
 
   /// Propagate known class for sqrt
   LLVM_ABI static KnownFPClass

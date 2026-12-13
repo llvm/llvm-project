@@ -1503,6 +1503,7 @@ void GISelValueTracking::computeKnownFPClass(Register R,
   case TargetOpcode::G_FMA:
   case TargetOpcode::G_FMAD: {
     const bool IsFMA = Opcode == TargetOpcode::G_FMA;
+    const bool HasNSZ = MI.getFlag(MachineInstr::MIFlag::FmNsz);
 
     Register A = MI.getOperand(1).getReg();
     Register B = MI.getOperand(2).getReg();
@@ -1555,14 +1556,15 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       }
 
       if (NegSrc.isValid()) {
-        Known =
-            IsFMA
-                ? KnownFPClass::fma_neg_square(KnownSrc, KnownAddend, Mode)
-                : KnownFPClass::fmuladd_neg_square(KnownSrc, KnownAddend, Mode);
+        Known = IsFMA ? KnownFPClass::fma_neg_square(KnownSrc, KnownAddend,
+                                                     Mode, HasNSZ)
+                      : KnownFPClass::fmuladd_neg_square(KnownSrc, KnownAddend,
+                                                         Mode, HasNSZ);
       } else {
-        Known = IsFMA
-                    ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
-                    : KnownFPClass::fmuladd_square(KnownSrc, KnownAddend, Mode);
+        Known = IsFMA ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode,
+                                                 HasNSZ)
+                      : KnownFPClass::fmuladd_square(KnownSrc, KnownAddend,
+                                                     Mode, HasNSZ);
       }
 
       break;
@@ -1585,10 +1587,10 @@ void GISelValueTracking::computeKnownFPClass(Register R,
       for (KnownFPClass &K : KnownSrc)
         K.knownNot(KnownNotFromFlags);
     }
-    Known = IsFMA
-                ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2], Mode)
-                : KnownFPClass::fmuladd(KnownSrc[0], KnownSrc[1], KnownSrc[2],
-                                        Mode);
+    Known = IsFMA ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2],
+                                      Mode, HasNSZ)
+                  : KnownFPClass::fmuladd(KnownSrc[0], KnownSrc[1], KnownSrc[2],
+                                          Mode, HasNSZ);
     break;
   }
   case TargetOpcode::G_FSQRT:

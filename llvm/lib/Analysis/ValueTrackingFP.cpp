@@ -585,6 +585,7 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         break;
 
       const bool IsFMA = IID == Intrinsic::fma;
+      const bool HasNSZ = II->hasNoSignedZeros();
 
       // A NaN operand always gives a NaN result, so a result known not to be
       // NaN means the operands are not NaN. This does not work for inf:
@@ -628,14 +629,15 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
         KnownAddend.knownNot(KnownNotSrc);
 
         if (NegSrc)
-          Known =
-              IsFMA ? KnownFPClass::fma_neg_square(KnownSrc, KnownAddend, Mode)
-                    : KnownFPClass::fmuladd_neg_square(KnownSrc, KnownAddend,
-                                                       Mode);
+          Known = IsFMA ? KnownFPClass::fma_neg_square(KnownSrc, KnownAddend,
+                                                       Mode, HasNSZ)
+                        : KnownFPClass::fmuladd_neg_square(
+                              KnownSrc, KnownAddend, Mode, HasNSZ);
         else
-          Known =
-              IsFMA ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode)
-                    : KnownFPClass::fmuladd_square(KnownSrc, KnownAddend, Mode);
+          Known = IsFMA ? KnownFPClass::fma_square(KnownSrc, KnownAddend, Mode,
+                                                   HasNSZ)
+                        : KnownFPClass::fmuladd_square(KnownSrc, KnownAddend,
+                                                       Mode, HasNSZ);
         break;
       }
 
@@ -654,10 +656,10 @@ void computeKnownFPClass(const Value *V, const APInt &DemandedElts,
           II->getType()->getScalarType()->getFltSemantics();
       DenormalMode Mode =
           F ? F->getDenormalMode(FltSem) : DenormalMode::getDynamic();
-      Known =
-          IsFMA ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2], Mode)
-                : KnownFPClass::fmuladd(KnownSrc[0], KnownSrc[1], KnownSrc[2],
-                                        Mode);
+      Known = IsFMA ? KnownFPClass::fma(KnownSrc[0], KnownSrc[1], KnownSrc[2],
+                                        Mode, HasNSZ)
+                    : KnownFPClass::fmuladd(KnownSrc[0], KnownSrc[1],
+                                            KnownSrc[2], Mode, HasNSZ);
       break;
     }
     case Intrinsic::experimental_constrained_fadd:
