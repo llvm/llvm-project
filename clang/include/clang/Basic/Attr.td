@@ -950,6 +950,17 @@ def SafeCxxCopy : InheritableAttr {
   let Documentation = [SafeCxxCopyDocs];
 }
 
+// [Safe C++] [[safety::niche_zero]] on a class: the first pointer-sized word
+// of an object of the class is never zero, so a choice of it and one empty
+// alternative stores the empty alternative as that zero instead of in a tag.
+def SafeCxxNicheZero : InheritableAttr {
+  let Spellings = [CXX11<"safety", "niche_zero">];
+  let Subjects = SubjectList<[Struct]>;
+  let SimpleHandler = 1;
+  let MeaningfulToClassTemplateDefinition = 1;
+  let Documentation = [SafeCxxNicheZeroDocs];
+}
+
 // [Safe C++] [[safety::unwrap]] on a choice alternative: the alternative that
 // unwrapping the choice yields; a range-based for over a std2::make_iter
 // type iterates while std2::iterator::next returns it.

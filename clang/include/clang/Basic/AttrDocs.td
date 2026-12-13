@@ -8245,6 +8245,19 @@ another alternative, and initializes the loop variable from this payload.
   }];
 }
 
+def SafeCxxNicheZeroDocs : Documentation {
+  let Category = DocCatType;
+  let Heading = "safety::niche_zero";
+  let Content = [{
+``[[safety::niche_zero]]`` on a class promises that the first pointer-sized
+word of every object of the class is non-zero (for example, an owning pointer
+that is never null). A choice type with exactly two alternatives, one without
+a payload and one whose payload is such a class, then has no tag: the
+alternative without a payload is represented by a zero in that word, so
+``sizeof(optional<box<T>>) == sizeof(box<T>)``.
+  }];
+}
+
 def SafeCxxCopyDocs : Documentation {
   let Category = DocCatType;
   let Heading = "safety::copy";

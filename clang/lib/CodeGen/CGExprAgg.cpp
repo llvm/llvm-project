@@ -1564,10 +1564,9 @@ void AggExprEmitter::VisitSafeCxxChoiceExpr(SafeCxxChoiceExpr *E) {
   const ChoiceAlternativeDecl *Alt = E->getAlternative();
   const CXXRecordDecl *Choice = Alt->getParent();
   const FieldDecl *TagField = *Choice->field_begin();
-  LValue TagLV = CGF.EmitLValueForField(DestLV, TagField);
   llvm::Value *Tag = llvm::ConstantInt::get(
-      CGF.ConvertTypeForMem(TagField->getType()), Alt->getIndex());
-  CGF.EmitStoreThroughLValue(RValue::get(Tag), TagLV, /*isInit=*/true);
+      CGF.ConvertType(TagField->getType()), Alt->getIndex());
+  CGF.EmitSafeCxxChoiceTagStore(DestLV, Choice, Tag);
 
   Expr *Payload = E->getPayload();
   if (!Payload)

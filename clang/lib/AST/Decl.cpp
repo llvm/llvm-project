@@ -4893,8 +4893,13 @@ bool FieldDecl::isSafeCxxPhantomData() const {
   return II && !isBitField() && II->isStr("__phantom_data");
 }
 
+bool FieldDecl::isSafeCxxChoiceNiche() const {
+  const IdentifierInfo *II = getIdentifier();
+  return II && isImplicit() && II->isStr("choice.niche");
+}
+
 bool FieldDecl::isZeroSize(const ASTContext &Ctx) const {
-  if (isZeroLengthBitField() || isSafeCxxPhantomData())
+  if (isZeroLengthBitField() || isSafeCxxStorageless())
     return true;
 
   // C++2a [intro.object]p7:

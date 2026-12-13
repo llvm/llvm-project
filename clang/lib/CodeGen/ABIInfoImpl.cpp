@@ -243,7 +243,7 @@ Address CodeGen::emitMergePHI(CodeGenFunction &CGF, Address Addr1,
 
 bool CodeGen::isEmptyField(ASTContext &Context, const FieldDecl *FD,
                            bool AllowArrays, bool AsIfNoUniqueAddr) {
-  if (FD->isUnnamedBitField() || FD->isSafeCxxPhantomData())
+  if (FD->isUnnamedBitField() || FD->isSafeCxxStorageless())
     return true;
 
   QualType FT = FD->getType();

@@ -28,7 +28,7 @@ bool isDiscreteBitFieldABI(const ASTContext &Ctx, const RecordDecl *RD) {
 }
 
 bool isEmptyFieldForLayout(const ASTContext &Ctx, const FieldDecl *FD) {
-  if (FD->isZeroLengthBitField() || FD->isSafeCxxPhantomData())
+  if (FD->isZeroLengthBitField() || FD->isSafeCxxStorageless())
     return true;
 
   if (FD->isUnnamedBitField())

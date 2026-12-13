@@ -2360,8 +2360,8 @@ void X86_64ABIInfo::classify(QualType Ty, uint64_t OffsetBase, Class &Lo,
                                                 : i->isUnnamedBitField()))
         continue;
 
-      // A Safe C++ phantom data member has no storage.
-      if (i->isSafeCxxPhantomData())
+      // A Safe C++ phantom data member or niche choice tag has no storage.
+      if (i->isSafeCxxStorageless())
         continue;
 
       // AMD64-ABI 3.2.3p2: Rule 1. If the size of an object is larger than
@@ -2633,8 +2633,8 @@ static bool BitsContainNoUserData(QualType Ty, unsigned StartBit,
       // If we found a field after the region we care about, then we're done.
       if (FieldOffset >= EndBit) break;
 
-      // A Safe C++ phantom data member has no storage.
-      if (i->isSafeCxxPhantomData())
+      // A Safe C++ phantom data member or niche choice tag has no storage.
+      if (i->isSafeCxxStorageless())
         continue;
 
       unsigned FieldStart = FieldOffset < StartBit ? StartBit-FieldOffset :0;

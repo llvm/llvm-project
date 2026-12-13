@@ -2192,6 +2192,20 @@ Value *ScalarExprEmitter::VisitConvertVectorExpr(ConvertVectorExpr *E) {
 }
 
 Value *ScalarExprEmitter::VisitMemberExpr(MemberExpr *E) {
+  // A Safe C++ niche choice tag is computed from the choice's payload.
+  if (const auto *FD = dyn_cast<FieldDecl>(E->getMemberDecl());
+      FD && FD->isSafeCxxChoiceNiche()) {
+    LValue Base;
+    if (E->isArrow()) {
+      QualType T = E->getBase()->getType()->getPointeeType();
+      Base = CGF.MakeAddrLValue(CGF.EmitPointerWithAlignment(E->getBase()), T);
+    } else {
+      Base = CGF.EmitLValue(E->getBase());
+    }
+    return CGF.EmitSafeCxxChoiceTagLoad(Base,
+                                        cast<CXXRecordDecl>(FD->getParent()));
+  }
+
   if (CodeGenFunction::ConstantEmission Constant = CGF.tryEmitAsConstant(E)) {
     CGF.EmitIgnoredExpr(E->getBase());
     return CGF.emitScalarConstant(Constant, E);

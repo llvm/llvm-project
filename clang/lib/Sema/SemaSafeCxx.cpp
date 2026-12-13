@@ -1476,7 +1476,28 @@ void Sema::BuildSafeCxxChoiceStorage(CXXRecordDecl *Choice) {
       TagInit = IntegerLiteral::Create(Context, Index, TagTy, Loc);
       break;
     }
-  AddField(Choice, &Context.Idents.get("choice.tag"), TagTy, TagInit);
+
+  // As in Circle 226, a choice of one alternative without a payload and one
+  // whose payload is a [[safety::niche_zero]] class keeps its tag in the
+  // payload's first pointer-sized word, zero for the alternative without a
+  // payload. The tag is still a member for Sema and the analyses; it has no
+  // storage, and CodeGen maps its loads and stores onto that word.
+  bool Niche = false;
+  if (N == 2 && llvm::none_of(Alts, [](ChoiceAlternativeDecl *Alt) {
+        return Alt->isInvalidDecl();
+      })) {
+    ChoiceAlternativeDecl *Payload = Alts[0]->hasPayload() ? Alts[0] : Alts[1];
+    ChoiceAlternativeDecl *Empty = Payload == Alts[0] ? Alts[1] : Alts[0];
+    QualType T = Payload->getPayloadType();
+    if (!Empty->hasPayload() && Payload->hasPayload() &&
+        !T->isReferenceType() && isCompleteType(Loc, T)) {
+      const CXXRecordDecl *RD = T->getAsCXXRecordDecl();
+      Niche = RD && RD->hasAttr<SafeCxxNicheZeroAttr>() &&
+              Context.getTypeSize(T) >= Context.getTypeSize(Context.VoidPtrTy);
+    }
+  }
+  AddField(Choice, &Context.Idents.get(Niche ? "choice.niche" : "choice.tag"),
+           TagTy, TagInit);
 
   if (llvm::none_of(Alts, [](ChoiceAlternativeDecl *Alt) {
         return Alt->hasPayload() && !Alt->isInvalidDecl();

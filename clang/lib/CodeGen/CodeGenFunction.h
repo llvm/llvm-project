@@ -4741,6 +4741,19 @@ public:
                                            const ObjCIvarDecl *Ivar);
   LValue EmitLValueForField(LValue Base, const FieldDecl *Field,
                             bool IsInBounds = true);
+
+  /// Safe C++: load the tag (the active alternative's index) of the choice
+  /// \p Choice of type \p RD. A niche tag (FieldDecl::isSafeCxxChoiceNiche)
+  /// is computed from the payload's first pointer-sized word.
+  llvm::Value *EmitSafeCxxChoiceTagLoad(LValue Choice, const CXXRecordDecl *RD);
+
+  /// Safe C++: store \p Tag, an alternative's index, as the tag of the choice
+  /// \p Choice of type \p RD. For a niche tag this stores zero for the
+  /// alternative without a payload, and a non-zero placeholder for the other,
+  /// which initializing its payload then overwrites.
+  void EmitSafeCxxChoiceTagStore(LValue Choice, const CXXRecordDecl *RD,
+                                 llvm::Value *Tag);
+
   LValue EmitLValueForLambdaField(const FieldDecl *Field);
   LValue EmitLValueForLambdaField(const FieldDecl *Field,
                                   llvm::Value *ThisValue);

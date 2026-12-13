@@ -3522,6 +3522,18 @@ public:
   /// never initialized, copied or destroyed, and cannot be named.
   bool isSafeCxxPhantomData() const;
 
+  /// Safe C++: is this the tag of a choice type that stores it in a niche of
+  /// its payload (see [[safety::niche_zero]])? Such a tag has no storage of
+  /// its own: CodeGen reads and writes it as the payload's first
+  /// pointer-sized word (zero for the alternative without a payload).
+  bool isSafeCxxChoiceNiche() const;
+
+  /// Safe C++: a member that occupies no storage and is laid out as if absent
+  /// (phantom data or a niche choice tag).
+  bool isSafeCxxStorageless() const {
+    return isSafeCxxPhantomData() || isSafeCxxChoiceNiche();
+  }
+
   /// Determine if this field is of potentially-overlapping class type, that
   /// is, subobject with the [[no_unique_address]] attribute
   bool isPotentiallyOverlapping() const;
