@@ -943,6 +943,10 @@ void PtrView::activate() const {
         if (FieldPtr != Cur)
           deactivate(FieldPtr);
       }
+      // A union with an active member is initialized (and can be copied),
+      // even if it was default-initialized, which initializes nothing.
+      if (!B.isRoot())
+        B.initialize();
     }
   }
 }

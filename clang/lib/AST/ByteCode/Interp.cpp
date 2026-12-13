@@ -2810,8 +2810,13 @@ static void initBasesRecurse(PtrView Ptr) {
   for (const Record::Field &F : R->fields()) {
     PtrView FieldPtr = Ptr.atField(F.Offset);
     FieldPtr.startLifetime();
-    if (FieldPtr.getRecord())
+    if (const Record *FR = FieldPtr.getRecord()) {
+      // Default-initializing a union member initializes it: it has no active
+      // member, and can be copied as such.
+      if (FR->isUnion() && !R->isUnion())
+        FieldPtr.initialize();
       initBasesRecurse(FieldPtr);
+    }
   }
 
   for (const Record::Base &B : R->virtual_bases()) {

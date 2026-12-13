@@ -1116,3 +1116,32 @@ namespace TrivialDtorInEvaluateDtor{
   };
   template void foo<S>(); // both-note {{in instantiation of function template specialization}}
 }
+
+#if __cplusplus >= 202002L
+namespace CopyDefaultInitializedUnion {
+  // A union member of a default-initialized object has no active member,
+  // and can be copied, before or after a member becomes active.
+  union U { int i; int j; };
+  struct S { U u; };
+  struct A { union { int i; int arr[2]; }; };
+  constexpr int none() {
+    S s;
+    S t = s;
+    A a;
+    A b = a;
+    return 0;
+  }
+  static_assert(none() == 0);
+  constexpr int active() {
+    S s;
+    s.u.j = 1;
+    S t = s;
+    A a;
+    a.arr[0] = 1;
+    a.arr[1] = 2;
+    A b = a;
+    return t.u.j + b.arr[1];
+  }
+  static_assert(active() == 3);
+}
+#endif
