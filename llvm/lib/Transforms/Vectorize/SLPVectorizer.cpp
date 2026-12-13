@@ -33283,8 +33283,7 @@ class HorizontalReduction {
                                             : ReductionOrdering::Ordered;
     }
 
-    if (Kind == RecurKind::FMaximum || Kind == RecurKind::FMinimum ||
-        Kind == RecurKind::FMaximumNum || Kind == RecurKind::FMinimumNum)
+    if (RecurrenceDescriptor::isAssociativeFPMinMaxRecurrenceKind(Kind))
       return ReductionOrdering::Unordered;
 
     // Reassociation alone cannot change the sign of a zero result, so nsz
@@ -37014,7 +37013,7 @@ private:
     ++NumVectorInstructions;
     if (Start)
       return createOrderedReduction(Builder, RdxKind, VectorizedValue, Start);
-    // We can't use CreateSimpleReduction here because those intrinsics have
+    // We can't use createSimpleReduction here because those intrinsics have
     // a different mapping in getReductionIntrinsicID that is being used in
     // createSimpleReduction.
     if (RdxKind == RecurKind::FMaximumNum ||

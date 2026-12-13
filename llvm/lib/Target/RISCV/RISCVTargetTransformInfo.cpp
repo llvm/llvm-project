@@ -2402,9 +2402,6 @@ InstructionCost
 RISCVTTIImpl::getMinMaxReductionCost(Intrinsic::ID IID, VectorType *Ty,
                                      FastMathFlags FMF,
                                      TTI::TargetCostKind CostKind) const {
-  if (IID == Intrinsic::maximumnum || IID == Intrinsic::minimumnum)
-    return BaseT::getMinMaxReductionCost(IID, Ty, FMF, CostKind);
-
   if (isa<FixedVectorType>(Ty) && !ST->useRVVForFixedLengthVectors())
     return BaseT::getMinMaxReductionCost(IID, Ty, FMF, CostKind);
 
