@@ -1514,6 +1514,26 @@ private:
   mutable llvm::DenseMap<const CXXRecordDecl *, SmallVector<bool, 2>>
       SafeCxxClassLifetimeVariance;
 
+  /// Safe C++: the outlives-constraints written in the lifetime-parameter-list
+  /// of each class, keyed like SafeCxxClassLifetimeParams. Not serialized.
+  struct ClassLifetimeConstraints {
+    ArrayRef<LifetimeConstraint> Lifetimes;
+    ArrayRef<LifetimeTypeConstraint> Types;
+  };
+  llvm::DenseMap<const CXXRecordDecl *, ClassLifetimeConstraints>
+      SafeCxxClassLifetimeConstraints;
+
+  /// Safe C++: for each class, the outlives-relations between its lifetime
+  /// parameters, once computed.
+  mutable llvm::DenseMap<const CXXRecordDecl *,
+                         SmallVector<LifetimeConstraint, 2>>
+      SafeCxxClassLifetimeOutlives;
+
+  /// Safe C++: the declaration of \p RD, or of the class or class template
+  /// pattern it was instantiated from, that has a lifetime-parameter-list, or
+  /// null.
+  const CXXRecordDecl *findClassLifetimeDecl(const CXXRecordDecl *RD) const;
+
   /// Safe C++: the index of the first invented lifetime parameter of the
   /// class template specialization \p RD that its non-pack template argument
   /// \p Index fills, or none.
@@ -1568,6 +1588,31 @@ public:
   /// lifetimes, one whose members don't map onto its parameters, and one
   /// whose variance depends on itself have every parameter invariant.
   SmallVector<bool, 2> getClassLifetimeVariance(const CXXRecordDecl *RD) const;
+
+  /// Safe C++: record the outlives-constraints written in the
+  /// lifetime-parameter-list of class \p RD.
+  void setClassLifetimeConstraints(const CXXRecordDecl *RD,
+                                   ArrayRef<LifetimeConstraint> Lifetimes,
+                                   ArrayRef<LifetimeTypeConstraint> Types);
+
+  /// Safe C++: the outlives-relations between the lifetime parameters of
+  /// class \p RD that every object of its type satisfies, as constraints on
+  /// its parameter indices (Shorter may be LifetimeConstraint::Static). As in
+  /// Rust, they come from the constraints the class declares ('b : a',
+  /// 'T : a') and from the types of its non-static data members: a member
+  /// 'const T^/a p' makes T's lifetimes outlive 'a'. A function may assume
+  /// them for the types in its signature (implied bounds); every object of
+  /// the type must meet them.
+  SmallVector<LifetimeConstraint, 2>
+  getClassLifetimeOutlives(const CXXRecordDecl *RD) const;
+
+  /// Safe C++: append the outlives-relations between the lifetime positions
+  /// of \p T, in collectLifetimeArgs order starting at \p Pos, which is
+  /// advanced past them: each borrow's pointee's lifetimes outlive the
+  /// borrow's own, and each class type's lifetimes are related by
+  /// getClassLifetimeOutlives. Shorter may be LifetimeConstraint::Static.
+  void collectLifetimeOutlives(QualType T, unsigned &Pos,
+                               SmallVectorImpl<LifetimeConstraint> &Out) const;
 
   /// Safe C++: the lifetime parameterization of a function type with return
   /// type \p ResultTy and parameter types \p ParamTys, after lifetime

@@ -686,38 +686,6 @@ static bool sliceFingerprint(
   return true;
 }
 
-/// For each borrow in \p T, the position of its own lifetime and the range
-/// of positions in what it refers to, in collectLifetimeArgs order.
-namespace {
-struct BorrowNesting {
-  unsigned Own;
-  unsigned Begin, End;
-};
-} // namespace
-static void collectBorrowNesting(const ASTContext &Ctx, QualType T,
-                                 unsigned &Pos,
-                                 llvm::SmallVectorImpl<BorrowNesting> &Out) {
-  if (T.isNull())
-    return;
-  T = T.getCanonicalType();
-  if (const auto *BT = T->getAs<BorrowType>()) {
-    unsigned Own = Pos++;
-    unsigned Begin = Pos;
-    collectBorrowNesting(Ctx, BT->getPointeeType(), Pos, Out);
-    Out.push_back({Own, Begin, Pos});
-    return;
-  }
-  if (T->isPointerType() || T->isReferenceType())
-    return collectBorrowNesting(Ctx, T->getPointeeType(), Pos, Out);
-  if (const ArrayType *AT = T->getAsArrayTypeUnsafe())
-    return collectBorrowNesting(Ctx, AT->getElementType(), Pos, Out);
-  if (T->isSafeCxxSliceType())
-    return collectBorrowNesting(Ctx, Ctx.getSafeCxxSliceElementType(T), Pos,
-                                Out);
-  if (const auto *RD = T->getAsCXXRecordDecl())
-    Pos += Ctx.getNumClassLifetimeParams(RD);
-}
-
 void RegionInference::createUniversalRegions() {
   const auto *FD = B.Function;
   const auto *FPT =
@@ -826,18 +794,22 @@ void RegionInference::createUniversalRegions() {
     }
     if (L.K == Local::NonLocal)
       continue;
-    llvm::SmallVector<BorrowNesting, 4> Nesting;
+    llvm::SmallVector<LifetimeConstraint, 4> Outlives;
     unsigned Pos = 0;
-    collectBorrowNesting(Ctx, L.Type, Pos, Nesting);
+    Ctx.collectLifetimeOutlives(L.Type, Pos, Outlives);
     if (Pos != L.Regions.size())
       continue;
     auto UniversalAt = [&](unsigned K) {
       return Bindings[Bindings.size() - L.Regions.size() + K].Universal;
     };
-    for (const BorrowNesting &N : Nesting)
-      for (unsigned K = N.Begin; K < N.End; ++K)
-        if (UniversalAt(K) != UniversalAt(N.Own))
-          Implied.push_back({UniversalAt(K), UniversalAt(N.Own)});
+    for (const LifetimeConstraint &C : Outlives) {
+      unsigned Longer = UniversalAt(C.Longer);
+      unsigned Shorter = C.Shorter == LifetimeConstraint::Static
+                             ? 0
+                             : UniversalAt(C.Shorter);
+      if (Longer != Shorter)
+        Implied.push_back({Longer, Shorter});
+    }
   }
   for (UniversalRegion &U : Universals)
     if (U.Name.empty())
@@ -886,6 +858,28 @@ void RegionInference::createUniversalRegions() {
       Constraints.push_back(
           {Universals[Longer].Region, Universals[Shorter].Region, Signature});
     }
+
+  // The type of every other local is well-formed: its lifetimes are related
+  // as the type requires (what a borrow refers to outlives it; a class's
+  // lifetimes as getClassLifetimeOutlives says). What a signature's types
+  // imply for the function, an object built in its body must meet.
+  llvm::SmallVector<LifetimeConstraint, 4> Outlives;
+  for (const Local &L : B.Locals) {
+    if (L.Regions.empty() || L.K == Local::Return || L.K == Local::Param ||
+        L.K == Local::NonLocal)
+      continue;
+    Outlives.clear();
+    unsigned Pos = 0;
+    Ctx.collectLifetimeOutlives(L.Type, Pos, Outlives);
+    if (Pos != L.Regions.size())
+      continue;
+    for (const LifetimeConstraint &C : Outlives)
+      Constraints.push_back({L.Regions[C.Longer],
+                             C.Shorter == LifetimeConstraint::Static
+                                 ? StaticRegion
+                                 : L.Regions[C.Shorter],
+                             Signature});
+  }
 }
 
 void RegionInference::getUses(PointId P,

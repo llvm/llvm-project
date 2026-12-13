@@ -3617,6 +3617,8 @@ void Sema::ActOnClassLifetimeParams(Decl *TagD,
     return;
   }
   Context.setClassLifetimeParams(RD, Params.Names);
+  Context.setClassLifetimeConstraints(RD, Params.Constraints,
+                                      Params.TypeConstraints);
 }
 
 QualType Sema::BuildLifetimeBoundType(QualType T,

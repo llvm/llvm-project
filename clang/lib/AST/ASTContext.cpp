@@ -4976,20 +4976,28 @@ void ASTContext::setClassLifetimeParams(const CXXRecordDecl *RD,
       ArrayRef<const IdentifierInfo *>(Copy, Names.size());
 }
 
-std::optional<ArrayRef<const IdentifierInfo *>>
-ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
+void ASTContext::setClassLifetimeConstraints(
+    const CXXRecordDecl *RD, ArrayRef<LifetimeConstraint> Lifetimes,
+    ArrayRef<LifetimeTypeConstraint> Types) {
+  if (Lifetimes.empty() && Types.empty())
+    return;
+  SafeCxxClassLifetimeConstraints[RD->getCanonicalDecl()] = {
+      Lifetimes.copy(*this), Types.copy(*this)};
+}
+
+const CXXRecordDecl *
+ASTContext::findClassLifetimeDecl(const CXXRecordDecl *RD) const {
   if (SafeCxxClassLifetimeParams.empty())
-    return std::nullopt;
+    return nullptr;
   while (RD) {
-    auto It = SafeCxxClassLifetimeParams.find(RD->getCanonicalDecl());
-    if (It != SafeCxxClassLifetimeParams.end())
-      return It->second;
+    if (SafeCxxClassLifetimeParams.count(RD->getCanonicalDecl()))
+      return RD->getCanonicalDecl();
     // A specialization or an instantiated member class has the lifetime
     // parameters of the declaration it was instantiated from.
     if (const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD)) {
       // An explicit specialization declares its own lifetime parameters.
       if (Spec->getSpecializationKind() == TSK_ExplicitSpecialization)
-        return std::nullopt;
+        return nullptr;
       auto From = Spec->getSpecializedTemplateOrPartial();
       if (auto *Partial =
               dyn_cast<ClassTemplatePartialSpecializationDecl *>(From))
@@ -5000,6 +5008,13 @@ ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
     }
     RD = RD->getInstantiatedFromMemberClass();
   }
+  return nullptr;
+}
+
+std::optional<ArrayRef<const IdentifierInfo *>>
+ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
+  if (const CXXRecordDecl *Decl = findClassLifetimeDecl(RD))
+    return SafeCxxClassLifetimeParams.find(Decl)->second;
   return std::nullopt;
 }
 
@@ -5240,6 +5255,157 @@ ASTContext::getClassLifetimeVariance(const CXXRecordDecl *RD) const {
   if (Fail)
     Result = AllInvariant;
   SafeCxxClassLifetimeVariance[RD] = Result;
+  return Result;
+}
+
+void ASTContext::collectLifetimeOutlives(
+    QualType T, unsigned &Pos, SmallVectorImpl<LifetimeConstraint> &Out) const {
+  if (T.isNull())
+    return;
+  T = T.getCanonicalType();
+  while (true) {
+    if (const auto *BT = T->getAs<BorrowType>()) {
+      unsigned Own = Pos++;
+      unsigned Begin = Pos;
+      collectLifetimeOutlives(BT->getPointeeType(), Pos, Out);
+      for (unsigned K = Begin; K < Pos; ++K)
+        Out.push_back({K, Own});
+      return;
+    }
+    if (T->isPointerType() || T->isReferenceType()) {
+      T = T->getPointeeType();
+      continue;
+    }
+    if (const ArrayType *AT = T->getAsArrayTypeUnsafe()) {
+      T = AT->getElementType();
+      continue;
+    }
+    if (T->isSafeCxxSliceType()) {
+      T = getSafeCxxSliceElementType(T);
+      continue;
+    }
+    if (const auto *RD = T->getAsCXXRecordDecl()) {
+      unsigned Base = Pos;
+      for (LifetimeConstraint C : getClassLifetimeOutlives(RD))
+        Out.push_back({Base + C.Longer, C.Shorter == LifetimeConstraint::Static
+                                            ? LifetimeConstraint::Static
+                                            : Base + C.Shorter});
+      Pos += getNumClassLifetimeParams(RD);
+    }
+    return;
+  }
+}
+
+SmallVector<LifetimeConstraint, 2>
+ASTContext::getClassLifetimeOutlives(const CXXRecordDecl *RD) const {
+  unsigned N = getNumClassLifetimeParams(RD);
+  if (N == 0)
+    return {};
+  const CXXRecordDecl *Def = RD->getDefinition();
+  const CXXRecordDecl *Key = Def ? Def : RD->getCanonicalDecl();
+  auto It = SafeCxxClassLifetimeOutlives.find(Key);
+  if (It != SafeCxxClassLifetimeOutlives.end())
+    return It->second;
+
+  SmallVector<LifetimeConstraint, 2> Result;
+  auto Add = [&](unsigned Longer, unsigned Shorter) {
+    if (Longer >= N || Longer == Shorter ||
+        (Shorter != LifetimeConstraint::Static && Shorter >= N))
+      return;
+    LifetimeConstraint C{Longer, Shorter};
+    if (!llvm::is_contained(Result, C))
+      Result.push_back(C);
+  };
+
+  // The constraints the class declares. A type parameter stands for the
+  // invented lifetime parameters its template argument fills.
+  if (const CXXRecordDecl *Decl = findClassLifetimeDecl(RD)) {
+    auto Declared = SafeCxxClassLifetimeConstraints.find(Decl);
+    if (Declared != SafeCxxClassLifetimeConstraints.end()) {
+      for (const LifetimeConstraint &C : Declared->second.Lifetimes)
+        Add(C.Longer, C.Shorter);
+      auto Positions = [&](const Type *Ty, unsigned Index,
+                           SmallVectorImpl<unsigned> &Out) {
+        if (!Ty) {
+          Out.push_back(Index);
+          return;
+        }
+        const auto *TTP = Ty->getAs<TemplateTypeParmType>();
+        const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+        if (!TTP || !Spec)
+          return;
+        std::optional<unsigned> Base =
+            getInventedClassLifetimeBase(RD, TTP->getIndex());
+        if (!Base)
+          return;
+        SmallVector<LifetimeArg, 4> Scratch;
+        collectLifetimeArgs(Spec->getTemplateArgs()[TTP->getIndex()]
+                                .getAsType()
+                                .getCanonicalType(),
+                            Scratch);
+        for (unsigned K = 0; K != Scratch.size(); ++K)
+          Out.push_back(*Base + K);
+      };
+      for (const LifetimeTypeConstraint &C : Declared->second.Types) {
+        SmallVector<unsigned, 4> Longer, Shorter;
+        Positions(C.LongerType, C.Longer, Longer);
+        Positions(C.ShorterType, C.Shorter, Shorter);
+        for (unsigned L : Longer)
+          for (unsigned S : Shorter)
+            if (L != LifetimeConstraint::Static)
+              Add(L, S);
+      }
+    }
+  }
+  // A class whose relations depend on its own has the ones it declares.
+  SafeCxxClassLifetimeOutlives[Key] = Result;
+
+  // Those that the types of its members need, as Rust infers them for a
+  // struct's fields.
+  if (Def && Def->isCompleteDefinition()) {
+    SmallVector<LifetimeArg, 4> Args;
+    SmallVector<LifetimeConstraint, 4> Local;
+    std::function<void(const RecordDecl *)> VisitFields =
+        [&](const RecordDecl *Owner) {
+          for (const FieldDecl *F : Owner->fields()) {
+            QualType FT = F->getType();
+            if (FT->isDependentType())
+              continue;
+            // A member class it contains (a choice's storage union, an
+            // anonymous struct) uses the class's lifetimes directly.
+            if (const auto *Nested = FT->getAsRecordDecl();
+                Nested &&
+                cast<Decl>(Nested->getDeclContext())->getCanonicalDecl() ==
+                    Def->getCanonicalDecl()) {
+              if (const auto *NestedRD = dyn_cast<CXXRecordDecl>(Nested);
+                  NestedRD && getNumClassLifetimeParams(NestedRD) == 0) {
+                if (const RecordDecl *NestedDef = Nested->getDefinition())
+                  VisitFields(NestedDef);
+                continue;
+              }
+            }
+            Args.clear();
+            Local.clear();
+            collectLifetimeArgs(FT, Args, Def);
+            unsigned Pos = 0;
+            collectLifetimeOutlives(FT, Pos, Local);
+            if (Pos != Args.size())
+              continue;
+            for (const LifetimeConstraint &C : Local) {
+              const LifetimeArg &L = Args[C.Longer];
+              if (L.getKind() != LifetimeArg::ClassParam)
+                continue;
+              if (C.Shorter == LifetimeConstraint::Static ||
+                  Args[C.Shorter].getKind() == LifetimeArg::Static)
+                Add(L.getIndex(), LifetimeConstraint::Static);
+              else if (Args[C.Shorter].getKind() == LifetimeArg::ClassParam)
+                Add(L.getIndex(), Args[C.Shorter].getIndex());
+            }
+          }
+        };
+    VisitFields(Def);
+  }
+  SafeCxxClassLifetimeOutlives[Key] = Result;
   return Result;
 }
 
