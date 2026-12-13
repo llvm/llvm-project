@@ -41,16 +41,13 @@ const char newDialectUsage[] = "\
   }";
 
 static void testDynamicOpTraitAttachment(MlirContext ctx) {
-  const char *opNames[] = {"foo.op", "foo.op", "foo.missing", "builtin.module"};
-  // CHECK:      Attach trait to foo.op: 1
-  // CHECK-NEXT: Attach trait to foo.op: 0
-  // CHECK-NEXT: Attach trait to foo.missing: 0
-  // CHECK-NEXT: Attach trait to builtin.module: 0
-  for (size_t i = 0; i < sizeof(opNames) / sizeof(opNames[0]); ++i) {
+  MlirStringRef opName = mlirStringRefCreateFromCString("foo.op");
+  // CHECK:      Attach trait: 1
+  // CHECK-NEXT: Attach trait: 0
+  for (int i = 0; i < 2; ++i) {
     bool attached = mlirDynamicOpTraitAttach(
-        mlirDynamicOpTraitRecursiveMemoryEffectsCreate(),
-        mlirStringRefCreateFromCString(opNames[i]), ctx);
-    fprintf(stderr, "Attach trait to %s: %d\n", opNames[i], attached);
+        mlirDynamicOpTraitRecursiveMemoryEffectsCreate(), opName, ctx);
+    fprintf(stderr, "Attach trait: %d\n", attached);
   }
 }
 

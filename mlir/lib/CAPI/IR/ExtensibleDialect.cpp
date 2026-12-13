@@ -21,7 +21,8 @@ bool mlirDynamicOpTraitAttach(MlirDynamicOpTrait dynamicOpTrait,
                               MlirStringRef opName, MlirContext context) {
   std::unique_ptr<DynamicOpTrait> trait(unwrap(dynamicOpTrait));
   auto *opDef = DynamicOpDefinition::lookup(unwrap(opName), unwrap(context));
-  return opDef && opDef->addTrait(std::move(trait));
+  assert(opDef && "expected a registered dynamic operation");
+  return opDef->addTrait(std::move(trait));
 }
 
 MlirDynamicOpTrait mlirDynamicOpTraitIsTerminatorCreate() {
