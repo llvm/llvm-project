@@ -2371,22 +2371,6 @@ private:
       const SmallDenseSet<unsigned, 8> &NodesToKeepBWs, unsigned &MaxDepthLevel,
       bool &IsProfitableToDemote, bool IsTruncRoot) const;
 
-  /// \returns a conservative range for \p Op.
-  /// \param Op the operand to calculate that range.
-  /// \param I Value that is being narrowed.
-  /// \param Range the predicted range of \p I.
-  static ConstantRange getOperandRange(const Value *I, Value *Op,
-                                       ConstantRange &Range);
-
-  /// \returns the safe no-wrap flags mask for \p UI that remain
-  /// valid after narrowing \p NarrowedValue to \p MaxBitWidth.
-  /// \param UI The User instruction that we are checking the no-wrap flags.
-  /// \param NarrowedValue The Value that is being narrowed.
-  /// \param MaxBitWidth The proposed narrower bitwidth.
-  /// \param IsSigned Whether to sign or zero extend the narrow value.
-  static unsigned getSafeMask(const Instruction *UI, const Value *NarrowedValue,
-                              unsigned MaxBitWidth, bool IsSigned);
-
   /// Builds the list of reorderable operands on the edges \p Edges of the \p
   /// UserTE, which allow reordering (i.e. the operands can be reordered because
   /// they have only one user and reordarable).
@@ -30719,43 +30703,6 @@ unsigned BoUpSLP::getVectorElementSize(Value *V) {
     Shared.InstrElementSize[I] = Width;
 
   return Width;
-}
-
-ConstantRange BoUpSLP::getOperandRange(const Value *I, Value *Op,
-                                       ConstantRange &Range) {
-  if (Op == I)
-    return Range;
-  unsigned UWidth = Range.getBitWidth();
-  if (auto *Constant = dyn_cast<ConstantInt>(Op))
-    return ConstantRange(Constant->getValue().zextOrTrunc(UWidth));
-  return ConstantRange::getFull(UWidth);
-}
-
-unsigned BoUpSLP::getSafeMask(const Instruction *UI, const Value *I,
-                              unsigned MaxBitWidth, bool IsSigned) {
-  auto *OBO = dyn_cast<OverflowingBinaryOperator>(UI);
-  if (!OBO || !UI->hasPoisonGeneratingFlags())
-    return 0;
-
-  ConstantRange Range = ConstantRange::getFull(MaxBitWidth);
-  unsigned UserWidth = UI->getType()->getScalarSizeInBits();
-  Range =
-      IsSigned ? Range.sextOrTrunc(UserWidth) : Range.zextOrTrunc(UserWidth);
-  unsigned SafeMask = 0;
-  unsigned WrapFlags = OBO->getNoWrapKind();
-  Instruction::BinaryOps Opcode =
-      static_cast<Instruction::BinaryOps>(OBO->getOpcode());
-  ConstantRange LHSRange = getOperandRange(I, UI->getOperand(0), Range);
-  ConstantRange RHSRange = getOperandRange(I, UI->getOperand(1), Range);
-  // Collect wrap flags that remain valid after narrowing.
-  for (unsigned Flag : {OverflowingBinaryOperator::NoUnsignedWrap,
-                        OverflowingBinaryOperator::NoSignedWrap}) {
-    if ((WrapFlags & Flag) &&
-        ConstantRange::makeGuaranteedNoWrapRegion(Opcode, RHSRange, Flag)
-            .contains(LHSRange))
-      SafeMask |= Flag;
-  }
-  return SafeMask;
 }
 
 bool BoUpSLP::collectValuesToDemote(

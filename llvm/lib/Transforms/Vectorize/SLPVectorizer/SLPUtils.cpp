@@ -1297,6 +1297,42 @@ void collectNarrowedLeaves(Value *V, unsigned RdxOpcode, unsigned WideBW,
                             /*Depth=*/0, MaxDepth, Leaves, ChainInsts);
 }
 
+ConstantRange getOperandRange(const Value *I, Value *Op, ConstantRange &Range) {
+  if (Op == I)
+    return Range;
+  unsigned UWidth = Range.getBitWidth();
+  if (auto *Constant = dyn_cast<ConstantInt>(Op))
+    return ConstantRange(Constant->getValue().zextOrTrunc(UWidth));
+  return ConstantRange::getFull(UWidth);
+}
+
+unsigned getSafeMask(const Instruction *UI, const Value *I,
+                     unsigned MaxBitWidth, bool IsSigned) {
+  auto *OBO = dyn_cast<OverflowingBinaryOperator>(UI);
+  if (!OBO || !UI->hasPoisonGeneratingFlags())
+    return 0;
+
+  ConstantRange Range = ConstantRange::getFull(MaxBitWidth);
+  unsigned UserWidth = UI->getType()->getScalarSizeInBits();
+  Range =
+      IsSigned ? Range.sextOrTrunc(UserWidth) : Range.zextOrTrunc(UserWidth);
+  unsigned SafeMask = 0;
+  unsigned WrapFlags = OBO->getNoWrapKind();
+  Instruction::BinaryOps Opcode =
+      static_cast<Instruction::BinaryOps>(OBO->getOpcode());
+  ConstantRange LHSRange = getOperandRange(I, UI->getOperand(0), Range);
+  ConstantRange RHSRange = getOperandRange(I, UI->getOperand(1), Range);
+  // Collect wrap flags that remain valid after narrowing.
+  for (unsigned Flag : {OverflowingBinaryOperator::NoUnsignedWrap,
+                        OverflowingBinaryOperator::NoSignedWrap}) {
+    if ((WrapFlags & Flag) &&
+        ConstantRange::makeGuaranteedNoWrapRegion(Opcode, RHSRange, Flag)
+            .contains(LHSRange))
+      SafeMask |= Flag;
+  }
+  return SafeMask;
+}
+
 TargetTransformInfo::TargetCostKind getSLPCostKind(const Function *F) {
   assert(F && "Expected function.");
   return F->hasOptSize() ? TTI::TCK_CodeSize : TTI::TCK_RecipThroughput;
