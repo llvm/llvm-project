@@ -647,8 +647,7 @@ RISCVTargetLowering::RISCVTargetLowering(const TargetMachine &TM,
       setOperationAction(ISD::INSERT_SUBVECTOR, {MVT::v4i16, MVT::v8i8},
                          Custom);
     } else {
-      setOperationAction(ISD::MUL, MVT::v2i32, Legal);
-      setOperationAction(ISD::MUL, {MVT::v4i16, MVT::v8i8}, Custom);
+      setOperationAction(ISD::MUL, P64VecVTs, Custom);
       setOperationAction({ISD::MULHS, ISD::MULHU}, {MVT::v2i32, MVT::v4i16},
                          Legal);
       setOperationAction({ISD::MULHS, ISD::MULHU}, MVT::v8i8, Custom);
@@ -9826,8 +9825,9 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
     }
     // Lower packed MUL and byte MULHS/MULHU on RV64 via a pair of widening
     // multiplies, selecting the low/high halves with PPAIRE/PPAIRO.
-    if (Subtarget.hasStdExtP() && Subtarget.is64Bit() &&
-        ((Opc == ISD::MUL && (VT == MVT::v8i8 || VT == MVT::v4i16)) ||
+    if (Subtarget.is64Bit() && VT.isSimple() &&
+        Subtarget.isPExtPackedType(VT.getSimpleVT()) &&
+        (Opc == ISD::MUL ||
          (VT == MVT::v8i8 && (Opc == ISD::MULHS || Opc == ISD::MULHU)))) {
       SDLoc DL(Op);
       SDValue LHS = Op.getOperand(0);
@@ -9836,7 +9836,9 @@ SDValue RISCVTargetLowering::LowerOperation(SDValue Op,
                                          : RISCVISD::MUL_HALVES_00;
       unsigned HiOpc = Opc == ISD::MULHU ? RISCVISD::MULU_HALVES_11
                                          : RISCVISD::MUL_HALVES_11;
-      MVT WideVT = VT == MVT::v8i8 ? MVT::v4i16 : MVT::v2i32;
+      MVT WideVT = VT == MVT::v8i8    ? MVT::v4i16
+                   : VT == MVT::v4i16 ? MVT::v2i32
+                                      : MVT::i64;
       SDValue Lo = DAG.getNode(LoOpc, DL, WideVT, LHS, RHS);
       SDValue Hi = DAG.getNode(HiOpc, DL, WideVT, LHS, RHS);
       unsigned PairOpc = Opc == ISD::MUL ? RISCVISD::PPAIRE : RISCVISD::PPAIRO;
