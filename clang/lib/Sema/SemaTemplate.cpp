@@ -3652,44 +3652,7 @@ static Expr *lookThroughRangesV3Condition(Preprocessor &PP, Expr *Cond) {
   return Cond;
 }
 
-namespace {
-
-// A PrinterHelper that prints more helpful diagnostics for some sub-expressions
-// within failing boolean expression, such as substituting template parameters
-// for actual types.
-class FailedBooleanConditionPrinterHelper : public PrinterHelper {
-public:
-  explicit FailedBooleanConditionPrinterHelper(const PrintingPolicy &P)
-      : Policy(P) {}
-
-  bool handledStmt(Stmt *E, raw_ostream &OS) override {
-    const auto *DR = dyn_cast<DeclRefExpr>(E);
-    if (DR && DR->getQualifier()) {
-      // If this is a qualified name, expand the template arguments in nested
-      // qualifiers.
-      DR->getQualifier().print(OS, Policy, true);
-      // Then print the decl itself.
-      const ValueDecl *VD = DR->getDecl();
-      OS << *VD;
-      if (const auto *IV = dyn_cast<VarTemplateSpecializationDecl>(VD)) {
-        // This is a template variable, print the expanded template arguments.
-        printTemplateArgumentList(
-            OS, IV->getTemplateArgs().asArray(), Policy,
-            IV->getSpecializedTemplate()->getTemplateParameters());
-      }
-      return true;
-    }
-    return false;
-  }
-
-private:
-  const PrintingPolicy Policy;
-};
-
-} // end anonymous namespace
-
-std::pair<Expr *, std::string>
-Sema::findFailedBooleanCondition(Expr *Cond) {
+Expr *Sema::findFailedBooleanCondition(Expr *Cond) {
   Cond = lookThroughRangesV3Condition(PP, Cond);
 
   // Separate out all of the terms in a conjunction.
@@ -3698,38 +3661,31 @@ Sema::findFailedBooleanCondition(Expr *Cond) {
 
   // Determine which term failed.
   Expr *FailedCond = nullptr;
-  for (Expr *Term : Terms) {
-    Expr *TermAsWritten = Term->IgnoreParenImpCasts();
+  if (Terms.size() > 1) {
+    for (Expr *Term : Terms) {
+      Expr *TermAsWritten = Term->IgnoreParenImpCasts();
 
-    // Literals are uninteresting.
-    if (isa<CXXBoolLiteralExpr>(TermAsWritten) ||
-        isa<IntegerLiteral>(TermAsWritten))
-      continue;
+      // Literals are uninteresting.
+      if (isa<CXXBoolLiteralExpr>(TermAsWritten) ||
+          isa<IntegerLiteral>(TermAsWritten))
+        continue;
 
-    // The initialization of the parameter from the argument is
-    // a constant-evaluated context.
-    EnterExpressionEvaluationContext ConstantEvaluated(
-      *this, Sema::ExpressionEvaluationContext::ConstantEvaluated);
+      // The initialization of the parameter from the argument is
+      // a constant-evaluated context.
+      EnterExpressionEvaluationContext ConstantEvaluated(
+          *this, Sema::ExpressionEvaluationContext::ConstantEvaluated);
 
-    bool Succeeded;
-    if (Term->EvaluateAsBooleanCondition(Succeeded, Context) &&
-        !Succeeded) {
-      FailedCond = TermAsWritten;
-      break;
+      bool Succeeded;
+      if (Term->EvaluateAsBooleanCondition(Succeeded, Context) && !Succeeded) {
+        FailedCond = TermAsWritten;
+        break;
+      }
     }
   }
   if (!FailedCond)
     FailedCond = Cond->IgnoreParenImpCasts();
 
-  std::string Description;
-  {
-    llvm::raw_string_ostream Out(Description);
-    PrintingPolicy Policy = getPrintingPolicy();
-    Policy.PrintAsCanonical = true;
-    FailedBooleanConditionPrinterHelper Helper(Policy);
-    FailedCond->printPretty(Out, &Helper, Policy, 0, "\n", nullptr);
-  }
-  return { FailedCond, Description };
+  return FailedCond;
 }
 
 static TemplateName
@@ -3899,10 +3855,8 @@ QualType Sema::CheckTemplateIdType(ElaboratedTypeKeyword Keyword,
                   diag::err_typename_nested_not_found_enable_if &&
               TemplateArgs[0].getArgument().getKind() ==
                   TemplateArgument::Expression) {
-            Expr *FailedCond;
-            std::string FailedDescription;
-            std::tie(FailedCond, FailedDescription) =
-              findFailedBooleanCondition(TemplateArgs[0].getSourceExpression());
+            Expr *FailedCond = findFailedBooleanCondition(
+                TemplateArgs[0].getSourceExpression());
 
             // Remove the old SFINAE diagnostic.
             PartialDiagnosticAt OldDiag =
@@ -3914,7 +3868,7 @@ QualType Sema::CheckTemplateIdType(ElaboratedTypeKeyword Keyword,
             DeductionInfo->addSFINAEDiagnostic(
                 OldDiag.first,
                 PDiag(diag::err_typename_nested_not_found_requirement)
-                    << FailedDescription << FailedCond->getSourceRange());
+                    << FailedCond << FailedCond->getSourceRange());
           }
         }
       }
@@ -11493,17 +11447,18 @@ Sema::CheckTypenameType(ElaboratedTypeKeyword Keyword,
     Expr *Cond = nullptr;
     if (Ctx && isEnableIf(QualifierLoc, II, CondRange, Cond)) {
       // If we have a condition, narrow it down to the specific failed
-      // condition.
-      if (Cond) {
-        Expr *FailedCond;
-        std::string FailedDescription;
-        std::tie(FailedCond, FailedDescription) =
-          findFailedBooleanCondition(Cond);
-
+      // condition, unless an active SFINAETrap will discard the diagnostic
+      // anyway (in which case fall through so EmitDiagnostic still records the
+      // substitution failure).
+      SFINAETrap *Trap = getSFINAEContext();
+      bool DiscardDiag =
+          Trap && (!Trap->getDeductionInfo() ||
+                   Trap->getDeductionInfo()->hasSFINAEDiagnostic());
+      if (Cond && !DiscardDiag) {
+        Expr *FailedCond = findFailedBooleanCondition(Cond);
         Diag(FailedCond->getExprLoc(),
              diag::err_typename_nested_not_found_requirement)
-          << FailedDescription
-          << FailedCond->getSourceRange();
+            << FailedCond << FailedCond->getSourceRange();
         return QualType();
       }
 
