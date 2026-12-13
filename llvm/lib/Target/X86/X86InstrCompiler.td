@@ -1824,16 +1824,12 @@ def BTRMask64 : ImmLeaf<i64, [{
   return !isInt<8>(Imm) && isPowerOf2_64(~Imm);
 }]>;
 
-def BTSMask32 : ImmLeaf<i32, [{
+def BTCBTSMask32 : ImmLeaf<i32, [{
   return !isInt<8>(Imm) && isPowerOf2_32((uint32_t)Imm);
 }]>;
 
-def BTSMask64 : ImmLeaf<i64, [{
+def BTCBTSMask64 : ImmLeaf<i64, [{
   return !isInt<8>(Imm) && isPowerOf2_64(Imm);
-}]>;
-
-def BTCMask64 : ImmLeaf<i64, [{
-  return !isInt<32>(Imm) && isPowerOf2_64(Imm);
 }]>;
 
 // For now only do this for optsize.
@@ -1842,11 +1838,13 @@ let AddedComplexity = 1, Predicates=[OptForSize] in {
             (BTR32ri8 GR32:$src1, (BTRXForm imm:$mask))>;
   def : Pat<(and GR64:$src1, BTRMask64:$mask),
             (BTR64ri8 GR64:$src1, (BTRXForm imm:$mask))>;
-  def : Pat<(or GR32:$src1, BTSMask32:$mask),
+  def : Pat<(or GR32:$src1, BTCBTSMask32:$mask),
             (BTS32ri8 GR32:$src1, (BTCBTSXForm imm:$mask))>;
-  def : Pat<(or GR64:$src1, BTSMask64:$mask),
+  def : Pat<(or GR64:$src1, BTCBTSMask64:$mask),
             (BTS64ri8 GR64:$src1, (BTCBTSXForm imm:$mask))>;
-  def : Pat<(xor GR64:$src1, BTCMask64:$mask),
+  def : Pat<(xor GR32:$src1, BTCBTSMask32:$mask),
+            (BTC32ri8 GR32:$src1, (BTCBTSXForm imm:$mask))>;
+  def : Pat<(xor GR64:$src1, BTCBTSMask64:$mask),
             (BTC64ri8 GR64:$src1, (BTCBTSXForm imm:$mask))>;
 }
 

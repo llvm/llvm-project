@@ -2,7 +2,7 @@
 ; RUN: llc < %s -mtriple=x86_64-unknown-unknown -verify-machineinstrs | FileCheck %s --check-prefixes=X64
 ; RUN: llc < %s -mtriple=i686-unknown-unknown -verify-machineinstrs | FileCheck %s --check-prefixes=X86
 
-; When optimizing for size, single-bit OR/AND/ADD operations may use bittest instructions
+; When optimizing for size, single-bit OR/AND/XOR/ADD operations may use bittest instructions
 
 declare {i32, i1} @llvm.uadd.with.overflow.i32(i32, i32)
 declare {i32, i1} @llvm.sadd.with.overflow.i32(i32, i32)
@@ -295,6 +295,155 @@ define i64 @and_i64_bit30(i64 %x) optsize {
   ret i64 %r
 }
 
+; XOR -> BTC
+
+define i32 @xor_i32_bit6(i32 %x) optsize {
+; X64-LABEL: xor_i32_bit6:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    xorl $64, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i32_bit6:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    xorl $64, %eax
+; X86-NEXT:    retl
+  %r = xor i32 %x, 64
+  ret i32 %r
+}
+
+define i32 @xor_i32_bit7(i32 %x) optsize {
+; X64-LABEL: xor_i32_bit7:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    btcl $7, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i32_bit7:
+; X86:       # %bb.0:
+; X86-NEXT:    movl $128, %eax
+; X86-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %r = xor i32 %x, 128
+  ret i32 %r
+}
+
+define i32 @xor_i32_bit12_minsize(i32 %x) minsize {
+; X64-LABEL: xor_i32_bit12_minsize:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    btcl $12, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i32_bit12_minsize:
+; X86:       # %bb.0:
+; X86-NEXT:    movl $4096, %eax # imm = 0x1000
+; X86-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %r = xor i32 %x, 4096
+  ret i32 %r
+}
+
+define i32 @xor_i32_bit30(i32 %x) optsize {
+; X64-LABEL: xor_i32_bit30:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    btcl $30, %eax
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i32_bit30:
+; X86:       # %bb.0:
+; X86-NEXT:    movl $1073741824, %eax # imm = 0x40000000
+; X86-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %r = xor i32 %x, 1073741824
+  ret i32 %r
+}
+
+define i32 @xor_i32_two_bits(i32 %x) optsize {
+; X64-LABEL: xor_i32_two_bits:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    xorl $12288, %eax # imm = 0x3000
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i32_two_bits:
+; X86:       # %bb.0:
+; X86-NEXT:    movl $12288, %eax # imm = 0x3000
+; X86-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %r = xor i32 %x, 12288
+  ret i32 %r
+}
+
+define i32 @xor_i32_no_optsize(i32 %x) {
+; X64-LABEL: xor_i32_no_optsize:
+; X64:       # %bb.0:
+; X64-NEXT:    movl %edi, %eax
+; X64-NEXT:    xorl $4096, %eax # imm = 0x1000
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i32_no_optsize:
+; X86:       # %bb.0:
+; X86-NEXT:    movl $4096, %eax # imm = 0x1000
+; X86-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %r = xor i32 %x, 4096
+  ret i32 %r
+}
+
+define i64 @xor_i64_bit6(i64 %x) optsize {
+; X64-LABEL: xor_i64_bit6:
+; X64:       # %bb.0:
+; X64-NEXT:    movq %rdi, %rax
+; X64-NEXT:    xorq $64, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i64_bit6:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    xorl $64, %eax
+; X86-NEXT:    retl
+  %r = xor i64 %x, 64
+  ret i64 %r
+}
+
+define i64 @xor_i64_bit7(i64 %x) optsize {
+; X64-LABEL: xor_i64_bit7:
+; X64:       # %bb.0:
+; X64-NEXT:    movq %rdi, %rax
+; X64-NEXT:    btcq $7, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i64_bit7:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    movl $128, %eax
+; X86-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %r = xor i64 %x, 128
+  ret i64 %r
+}
+
+define i64 @xor_i64_bit30(i64 %x) optsize {
+; X64-LABEL: xor_i64_bit30:
+; X64:       # %bb.0:
+; X64-NEXT:    movq %rdi, %rax
+; X64-NEXT:    btcq $30, %rax
+; X64-NEXT:    retq
+;
+; X86-LABEL: xor_i64_bit30:
+; X86:       # %bb.0:
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
+; X86-NEXT:    movl $1073741824, %eax # imm = 0x40000000
+; X86-NEXT:    xorl {{[0-9]+}}(%esp), %eax
+; X86-NEXT:    retl
+  %r = xor i64 %x, 1073741824
+  ret i64 %r
+}
+
 ; ADD/XOR of sign bit -> BTC
 
 define i32 @add_i32_signbit(i32 %x) optsize {
@@ -428,13 +577,13 @@ define i32 @sadd_sat_i32(i32 %x, i32 %y) optsize {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
 ; X86-NEXT:    movl %ecx, %eax
 ; X86-NEXT:    addl %edx, %eax
-; X86-NEXT:    jno .LBB23_2
+; X86-NEXT:    jno .LBB32_2
 ; X86-NEXT:  # %bb.1:
 ; X86-NEXT:    addl %edx, %ecx
 ; X86-NEXT:    sarl $31, %ecx
 ; X86-NEXT:    btcl $31, %ecx
 ; X86-NEXT:    movl %ecx, %eax
-; X86-NEXT:  .LBB23_2:
+; X86-NEXT:  .LBB32_2:
 ; X86-NEXT:    retl
   %r = call i32 @llvm.sadd.sat.i32(i32 %x, i32 %y)
   ret i32 %r
