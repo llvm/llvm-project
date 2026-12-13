@@ -528,11 +528,15 @@ bool Sema::checkInstantiatedThreadSafetyAttrs(const Decl *D, const Attr *A) {
   return checkThreadSafetyValueDeclIsFunPtr(*this, VD, *A);
 }
 
+template <typename AttrType> static bool isAttrWithoutArgsImpl(const Attr *A) {
+  const auto *TA = dyn_cast<AttrType>(A);
+  return TA && TA->args_size() == 0;
+}
+
+// Note: avoid folding over a lambda that names the pack; GCC 7 rejects it
+// ("parameter packs not expanded with '...'").
 template <typename... AttrTypes> static bool isAttrWithoutArgs(const Attr *A) {
-  return (... || [A] {
-    const auto *TA = dyn_cast<AttrTypes>(A);
-    return TA && TA->args_size() == 0;
-  }());
+  return (... || isAttrWithoutArgsImpl<AttrTypes>(A));
 }
 
 void Sema::CheckFieldCapabilityAttrs(const RecordDecl *Record) {
