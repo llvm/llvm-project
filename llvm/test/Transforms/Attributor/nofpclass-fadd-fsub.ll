@@ -919,7 +919,7 @@ define float @fsub_ninf(float noundef %arg) {
 }
 
 define ppc_fp128 @fsub_ppc_fp128_bailout(ppc_fp128 noundef %arg) {
-; CHECK-LABEL: define noundef nofpclass(nzero) ppc_fp128 @fsub_ppc_fp128_bailout(
+; CHECK-LABEL: define noundef ppc_fp128 @fsub_ppc_fp128_bailout(
 ; CHECK-SAME: ppc_fp128 noundef [[ARG:%.*]]) #[[ATTR0]] {
 ; CHECK-NEXT:    [[SUB:%.*]] = fsub ppc_fp128 2.000000e+00, [[ARG]]
 ; CHECK-NEXT:    ret ppc_fp128 [[SUB]]
