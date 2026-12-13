@@ -28,7 +28,7 @@
 
 using namespace llvm;
 
-#define DEBUG_TYPE "ppc-early-ret"
+#define DEBUG_TYPE "ppc-early-return"
 STATISTIC(NumBCLR, "Number of early conditional returns");
 STATISTIC(NumBLR,  "Number of early returns");
 
@@ -177,7 +177,6 @@ struct PPCEarlyReturnLegacy : public MachineFunctionPass {
   static char ID;
   PPCEarlyReturnLegacy() : MachineFunctionPass(ID) {}
 
-public:
   bool runOnMachineFunction(MachineFunction &MF) override {
     if (skipFunction(MF.getFunction()))
       return false;
@@ -187,10 +186,6 @@ public:
 
   MachineFunctionProperties getRequiredProperties() const override {
     return MachineFunctionProperties().setNoVRegs();
-  }
-
-  void getAnalysisUsage(AnalysisUsage &AU) const override {
-    MachineFunctionPass::getAnalysisUsage(AU);
   }
 };
 } // namespace

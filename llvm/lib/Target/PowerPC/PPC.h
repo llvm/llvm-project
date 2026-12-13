@@ -16,7 +16,6 @@
 
 #include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/SelectionDAGISel.h"
-#include "llvm/IR/PassManager.h"
 #include "llvm/Support/CodeGen.h"
 
 // GCC #defines PPC on Linux but we use it as our namespace name
