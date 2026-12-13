@@ -1083,6 +1083,10 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
       if (!VD)
         return NotOwned(NotOwnedReason::NotLvalue, DRE->getLocation(), 0);
       if (isSafeCxxMatchOperandVar(VD) && VD->getInit()) {
+        // A prvalue operand ('match(rel o)', 'match(f())') is materialized
+        // in a temporary that the match owns, as in Circle.
+        if (isa<MaterializeTemporaryExpr>(VD->getInit()->IgnoreParens()))
+          return true;
         Cur = VD->getInit();
         continue;
       }
@@ -2807,8 +2811,18 @@ ExprResult Sema::BuildSafeCxxMatchExpr(
       checkSafeCxxMatchExhaustive(*this, MatchLoc, Var, Arms))
     return ExprError();
 
+  // An arm that doesn't complete (a throw, or a call to a [[noreturn]]
+  // function such as std2::panic) has no value; it takes no part in the
+  // result type, as in Circle.
   auto IsThrow = [](const Expr *Body) {
-    return isa<CXXThrowExpr>(Body->IgnoreParens());
+    const Expr *E = Body->IgnoreParens();
+    if (isa<CXXThrowExpr>(E))
+      return true;
+    const auto *CE = dyn_cast<CallExpr>(E);
+    if (!CE || !CE->getType()->isVoidType())
+      return false;
+    const auto *FD = dyn_cast_or_null<FunctionDecl>(CE->getCalleeDecl());
+    return FD && FD->isNoReturn();
   };
 
   if (ResultType) {

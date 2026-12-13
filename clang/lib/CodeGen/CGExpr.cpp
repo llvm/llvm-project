@@ -6448,11 +6448,27 @@ void CodeGenFunction::EmitSafeCxxMatch(
         }
         EmitBlock(BodyBlock);
       }
-      if (const auto *Throw = dyn_cast_or_null<CXXThrowExpr>(
-              Arm.Body ? Arm.Body->IgnoreParens() : nullptr))
+      const Expr *Body = Arm.Body ? Arm.Body->IgnoreParens() : nullptr;
+      const auto *NoReturnCall = dyn_cast_or_null<CallExpr>(Body);
+      if (NoReturnCall) {
+        const auto *FD =
+            dyn_cast_or_null<FunctionDecl>(NoReturnCall->getCalleeDecl());
+        if (!NoReturnCall->getType()->isVoidType() || !FD || !FD->isNoReturn())
+          NoReturnCall = nullptr;
+      }
+      if (const auto *Throw = dyn_cast_or_null<CXXThrowExpr>(Body)) {
         EmitCXXThrowExpr(Throw, /*KeepInsertionPoint=*/false);
-      else
+      } else if (NoReturnCall) {
+        // An arm that calls a [[noreturn]] function has no value (Sema
+        // left it out of the result type).
+        EmitIgnoredExpr(NoReturnCall);
+        if (HaveInsertPoint()) {
+          Builder.CreateUnreachable();
+          Builder.ClearInsertionPoint();
+        }
+      } else {
         EmitArm(Arm.Body);
+      }
     }
     if (HaveInsertPoint())
       EmitBranch(ContBlock);
