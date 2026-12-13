@@ -76,7 +76,7 @@ collectClassPositions(const ASTContext &Ctx, const FunctionDecl *FD,
                       llvm::SmallVectorImpl<std::optional<unsigned>> &Out) {
   Out.clear();
   const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
-  if (!MD || MD->isStatic() || DeclTy.isNull() || DeclTy->isDependentType())
+  if (!MD || DeclTy.isNull() || DeclTy->isDependentType())
     return;
   const CXXRecordDecl *Class = MD->getParent();
   unsigned NumClass = Ctx.getNumClassLifetimeParams(Class);
@@ -724,7 +724,9 @@ void RegionInference::createUniversalRegions() {
       FD ? FD->getType()->getAs<FunctionProtoType>() : nullptr;
   const FunctionLifetimeInfo *Info = FPT ? FPT->getLifetimeInfo() : nullptr;
   const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
-  const CXXRecordDecl *Class = MD && MD->isInstance() ? MD->getParent() : nullptr;
+  // Static members name the class's lifetimes too, as associated functions
+  // of an `impl<'a> C<'a>` do in Rust.
+  const CXXRecordDecl *Class = MD ? MD->getParent() : nullptr;
 
   // The universal regions with a name of their own, then one per position
   // that names nothing.
