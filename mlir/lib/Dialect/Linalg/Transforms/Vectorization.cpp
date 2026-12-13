@@ -1391,9 +1391,9 @@ vectorizeOneOp(RewriterBase &rewriter, VectorizationState &state,
   }
   if (!reductionOperands.empty()) {
     assert(reductionOperands.size() == 1);
-    Operation *reduceOp =
-        reduceIfNeeded(rewriter, state, linalgOp, op, reductionOperands[0].first,
-                       reductionOperands[0].second, bvm);
+    Operation *reduceOp = reduceIfNeeded(rewriter, state, linalgOp, op,
+                                         reductionOperands[0].first,
+                                         reductionOperands[0].second, bvm);
     if (reduceOp)
       return VectorizationHookResult{VectorizationHookStatus::NewOp, reduceOp};
   }
