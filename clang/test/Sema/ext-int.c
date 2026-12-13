@@ -109,7 +109,7 @@ void GH200665(ExtVec4x4 e4a, ExtVec4x4 e4b, ExtVec8x4 e8a, ExtVec8x4 e8b,
               GnuVec8x4 g8a, GnuVec8x4 g8b, GnuVec64x4 g64a, GnuVec64x4 g64b,
               GnuVec256x2 g256a, GnuVec256x2 g256b, GnuVec1024x2 g1024a,
               GnuVec1024x2 g1024b, GnuUVec256x2 gu256a, GnuUVec256x2 gu256b) {
-  _Static_assert(EXPR_HAS_TYPE(e4a == e4b, CharExt4), "");
+  _Static_assert(EXPR_HAS_TYPE(e4a == e4b, ExtVec4x4), "");
   _Static_assert(EXPR_HAS_TYPE(e8a != e8b, CharExt4), "");
   _Static_assert(EXPR_HAS_TYPE(e32a < e32b, IntExt4), "");
   _Static_assert(EXPR_HAS_TYPE(e128a <= e128b, Int128Ext4), "");
@@ -119,11 +119,11 @@ void GH200665(ExtVec4x4 e4a, ExtVec4x4 e4b, ExtVec8x4 e8a, ExtVec8x4 e8b,
   _Static_assert(EXPR_HAS_TYPE(0 == e1024a, ExtVec1024x2), "");
   _Static_assert(EXPR_HAS_TYPE(e1024a != e1024b, ExtVec1024x2), "");
   _Static_assert(EXPR_HAS_TYPE(eu512a == eu512b, ExtVec512x3), "");
-  _Static_assert(EXPR_HAS_TYPE(!e4a, CharExt4), "");
+  _Static_assert(EXPR_HAS_TYPE(!e4a, ExtVec4x4), "");
   _Static_assert(EXPR_HAS_TYPE(!e512a, ExtVec512x3), "");
   _Static_assert(EXPR_HAS_TYPE(!eu512a, ExtVec512x3), "");
   _Static_assert(EXPR_HAS_TYPE(e512a && e512b, ExtVec512x3), "");
-  _Static_assert(EXPR_HAS_TYPE(e4a || e4b, CharExt4), "");
+  _Static_assert(EXPR_HAS_TYPE(e4a || e4b, ExtVec4x4), "");
   _Static_assert(EXPR_HAS_TYPE(e512a ? e512a : e512b, ExtVec512x3), "");
   _Static_assert(EXPR_HAS_TYPE((e512a > 0) ? e512a : e512b, ExtVec512x3), "");
   _Static_assert(EXPR_HAS_TYPE((eu512a == eu512b) ? eu512a : eu512b, ExtUVec512x3), "");

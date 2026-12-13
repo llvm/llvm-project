@@ -2722,8 +2722,16 @@ static bool DetermineNoUndef(QualType QTy, CodeGenTypes &Types,
       return DetermineNoUndef(Complex->getElementType(), Types, DL, AI, false);
     return true;
   }
-  if (const VectorType *Vector = dyn_cast<VectorType>(QTy))
+  if (const VectorType *Vector = dyn_cast<VectorType>(QTy)) {
+    if (Vector->isPackedBitIntVectorType()) {
+      uint64_t DataBits =
+          static_cast<uint64_t>(Vector->getNumElements()) *
+          Vector->getElementType()->castAs<BitIntType>()->getNumBits();
+      if (DataBits != Types.getContext().getTypeSize(Vector))
+        return false;
+    }
     return DetermineNoUndef(Vector->getElementType(), Types, DL, AI, false);
+  }
   if (const MatrixType *Matrix = dyn_cast<MatrixType>(QTy))
     return DetermineNoUndef(Matrix->getElementType(), Types, DL, AI, false);
   if (const ArrayType *Array = dyn_cast<ArrayType>(QTy))

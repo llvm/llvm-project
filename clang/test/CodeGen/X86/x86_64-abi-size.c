@@ -176,19 +176,19 @@ struct LongB12 { long l; b12 v; };
 struct LongB12 longb12(struct LongB12 s) { return s; }
 // CHECK: define dso_local { i64, i64 } @longb12(i64 %{{.*}}, i64 %{{.*}})
 
-// A one-bit _BitInt element is not a bool, so it takes a byte.
+// A one-bit _BitInt vector is bit-packed to at least one byte.
 ub1x4 vub1x4(ub1x4 v) { return v; }
-// CHECK: define dso_local i32 @vub1x4(i32 %{{.*}})
+// CHECK: define dso_local i8 @vub1x4(i8 %{{.*}})
 
-// A one-bit _BitInt, char or float vector is not a bool vector, so the
-// eightbyte holding it stays an i64.
+// A bit-packed sub-byte _BitInt vector narrows the eightbyte holding it, while
+// a char or float vector stays an i64.
 struct LongUB1x4 { long l; ub1x4 v; };
 struct LongUB1x4 longub1x4(struct LongUB1x4 s) { return s; }
-// CHECK: define dso_local { i64, i64 } @longub1x4(i64 %{{.*}}, i64 %{{.*}})
+// CHECK: define dso_local { i64, i8 } @longub1x4(i64 %{{.*}}, i8 %{{.*}})
 
 struct LongUB1x1 { long l; ub1x1 v; };
 struct LongUB1x1 longub1x1(struct LongUB1x1 s) { return s; }
-// CHECK: define dso_local { i64, i64 } @longub1x1(i64 %{{.*}}, i64 %{{.*}})
+// CHECK: define dso_local { i64, i8 } @longub1x1(i64 %{{.*}}, i8 %{{.*}})
 
 struct LongC1 { long l; c1 v; };
 struct LongC1 longc1(struct LongC1 s) { return s; }

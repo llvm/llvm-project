@@ -58,6 +58,8 @@ static bool isX86VectorTypeForVectorCall(ASTContext &Context, QualType Ty) {
       return true;
     }
   } else if (const VectorType *VT = Ty->getAs<VectorType>()) {
+    if (VT->isPackedBitIntVectorType())
+      return false;
     // vectorcall can pass XMM, YMM, and ZMM vectors. We don't pass SSE1 MMX
     // registers specially.
     unsigned VecSize = Context.getTypeSize(VT);
@@ -2418,7 +2420,7 @@ ABIArgInfo X86_64ABIInfo::getIndirectReturnResult(QualType Ty) const {
     if (const auto *ED = Ty->getAsEnumDecl())
       Ty = ED->getIntegerType();
 
-    if (Ty->isBitIntType())
+    if (Ty->isBitIntType() || Ty->isPackedBitIntVectorType())
       return getNaturalAlignIndirect(Ty, getDataLayout().getAllocaAddrSpace());
 
     llvm::Type *IRTy = CGT.ConvertType(Ty);
@@ -2431,6 +2433,8 @@ ABIArgInfo X86_64ABIInfo::getIndirectReturnResult(QualType Ty) const {
 
 bool X86_64ABIInfo::IsIllegalVectorType(QualType Ty) const {
   if (const VectorType *VecTy = Ty->getAs<VectorType>()) {
+    if (VecTy->isPackedBitIntVectorType())
+      return true;
     uint64_t Size = getContext().getTypeSize(VecTy);
     unsigned LargestVector = getNativeVectorSizeForAVXABI(AVXLevel);
     if (Size <= 64 || Size > LargestVector)
@@ -2519,10 +2523,10 @@ llvm::Type *X86_64ABIInfo::GetByteVectorType(QualType Ty) const {
 
   llvm::Type *IRType = CGT.ConvertType(Ty);
   if (isa<llvm::VectorType>(IRType)) {
-    // Don't pass vXi128 vectors in their native type, the backend can't
-    // legalize them.
-    if (passInt128VectorsInMem() &&
-        cast<llvm::VectorType>(IRType)->getElementType()->isIntegerTy(128)) {
+    // Don't pass vXi128 or packed _BitInt vectors in their native type.
+    if ((passInt128VectorsInMem() &&
+         cast<llvm::VectorType>(IRType)->getElementType()->isIntegerTy(128)) ||
+        Ty->isPackedBitIntVectorType()) {
       // Use a vXi64 vector.
       uint64_t Size = getContext().getTypeSize(Ty);
       return llvm::FixedVectorType::get(llvm::Type::getInt64Ty(getVMContext()),
@@ -3750,6 +3754,18 @@ ABIArgInfo WinX86_64ABIInfo::classify(QualType Ty, unsigned &FreeSSERegs,
     default:
       break;
     }
+  }
+
+  if (Ty->isPackedBitIntVectorType()) {
+    if (Width <= 64 && llvm::isPowerOf2_64(Width))
+      return ABIArgInfo::getDirect(
+          llvm::IntegerType::get(getVMContext(), Width));
+    if (Width == 128 || Width == 256 || Width == 512)
+      return ABIArgInfo::getDirect(llvm::FixedVectorType::get(
+          llvm::Type::getInt64Ty(getVMContext()), Width / 64));
+    return ABIArgInfo::getIndirect(
+        Align, /*AddrSpace=*/getDataLayout().getAllocaAddrSpace(),
+        /*ByVal=*/false);
   }
 
   if (Ty->isBitIntType()) {

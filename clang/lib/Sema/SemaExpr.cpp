@@ -8280,9 +8280,16 @@ bool Sema::areVectorTypesSameSize(QualType SrcTy, QualType DestTy) {
 
   // ASTContext::getTypeSize will return the size rounded up to a
   // power of 2, so instead of using that, we need to use the raw
-  // element size multiplied by the element count.
-  uint64_t SrcEltSize = Context.getTypeSize(SrcEltTy);
-  uint64_t DestEltSize = Context.getTypeSize(DestEltTy);
+  // element bit-width multiplied by the element count.
+  auto GetEltBitWidth = [&](QualType OrigTy, QualType EltTy) -> uint64_t {
+    if (unsigned PackedBits = OrigTy->getPackedVectorElementBits(Context))
+      return PackedBits;
+    if (const auto *BIT = EltTy->getAs<BitIntType>())
+      return BIT->getNumBits();
+    return Context.getTypeSize(EltTy);
+  };
+  uint64_t SrcEltSize = GetEltBitWidth(SrcTy, SrcEltTy);
+  uint64_t DestEltSize = GetEltBitWidth(DestTy, DestEltTy);
 
   return (SrcLen * SrcEltSize == DestLen * DestEltSize);
 }
@@ -9076,6 +9083,12 @@ static QualType OpenCLArithmeticConversions(Sema &S, ExprResult &LHS,
   (S, LHS, RHS, LHSType, RHSType, /*IsCompAssign = */ false);
 }
 
+static uint64_t getVectorElementBitWidth(ASTContext &Ctx, QualType EltTy) {
+  if (const auto *BIT = EltTy->getAs<BitIntType>())
+    return BIT->getNumBits();
+  return Ctx.getTypeSize(EltTy);
+}
+
 /// Convert scalar operands to a vector that matches the
 ///        condition in length.
 ///
@@ -9098,11 +9111,15 @@ OpenCLConvertScalarsToVectors(Sema &S, ExprResult &LHS, ExprResult &RHS,
 
   // Determine the vector result type
   unsigned NumElements = CV->getNumElements();
+  if (Sema::isPackedBitIntVectorTooLarge(ResTy, NumElements)) {
+    S.Diag(QuestionLoc, diag::err_attribute_size_too_large) << "vector";
+    return QualType();
+  }
   QualType VectorTy = S.Context.getExtVectorType(ResTy, NumElements);
 
   // Ensure that all types have the same number of bits
-  if (S.Context.getTypeSize(CV->getElementType())
-      != S.Context.getTypeSize(ResTy)) {
+  if (getVectorElementBitWidth(S.Context, CV->getElementType()) !=
+      getVectorElementBitWidth(S.Context, ResTy)) {
     // Since VectorTy is created internally, it does not pretty print
     // with an OpenCL name. Instead, we just print a description.
     std::string EleTyName = ResTy.getUnqualifiedType().getAsString();
@@ -9158,7 +9175,8 @@ static bool checkVectorResult(Sema &S, QualType CondTy, QualType VecResTy,
   QualType RVE = RV->getElementType();
 
   // Boolean vectors are permitted outside of OpenCL mode.
-  if (S.Context.getTypeSize(CVE) != S.Context.getTypeSize(RVE) &&
+  if (getVectorElementBitWidth(S.Context, CVE) !=
+          getVectorElementBitWidth(S.Context, RVE) &&
       (!CVE->isBooleanType() || S.LangOpts.OpenCL)) {
     S.Diag(QuestionLoc, diag::err_conditional_vector_element_size)
         << CondTy << VecResTy;
@@ -13832,6 +13850,20 @@ QualType Sema::CheckCompareOperands(ExprResult &LHS, ExprResult &RHS,
 
 QualType Sema::GetSignedVectorType(QualType V) {
   const VectorType *VTy = V->castAs<VectorType>();
+  if (VTy->isPackedBitIntVectorType()) {
+    const auto *BIT = VTy->getElementType()->castAs<BitIntType>();
+    // Signed _BitInt(1) is invalid, so fall back to bool/signed char.
+    bool AllowBoolExtVec = isa<ExtVectorType>(VTy) && !getLangOpts().OpenCL &&
+                           !getLangOpts().OpenCLCPlusPlus;
+    QualType SignedElt =
+        BIT->getNumBits() == 1
+            ? (AllowBoolExtVec ? Context.BoolTy : Context.SignedCharTy)
+            : Context.getBitIntType(/*IsUnsigned=*/false, BIT->getNumBits());
+    if (isa<ExtVectorType>(VTy))
+      return Context.getExtVectorType(SignedElt, VTy->getNumElements());
+    return Context.getVectorType(SignedElt, VTy->getNumElements(),
+                                 VectorKind::Generic);
+  }
   unsigned TypeSize = Context.getTypeSize(VTy->getElementType());
 
   if (isa<ExtVectorType>(VTy)) {

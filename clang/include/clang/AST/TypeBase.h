@@ -2703,6 +2703,11 @@ public:
   // Extended vector type with bool element that is packed. HLSL doesn't pack
   // its bool vectors.
   bool isPackedVectorBoolType(const ASTContext &ctx) const;
+  bool isPackedBitIntVectorType() const;
+  /// Returns the element bit-width if this vector stores elements bit-packed
+  /// without per-element byte padding (1 for packed bool vectors, or BitInt
+  /// width for sub-byte / non-power-of-2 _BitInt vectors), or 0 otherwise.
+  unsigned getPackedVectorElementBits(const ASTContext &Ctx) const;
   bool isSubscriptableVectorType() const;
   bool isMatrixType() const;                    // Matrix type.
   bool isConstantMatrixType() const;            // Constant matrix type.

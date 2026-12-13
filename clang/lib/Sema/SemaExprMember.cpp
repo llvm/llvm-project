@@ -507,6 +507,12 @@ CheckExtVectorComponent(Sema &S, QualType baseType, ExprValueKind &VK,
   if (HasRepeated)
     VK = VK_PRValue;
 
+  if (Sema::isPackedBitIntVectorTooLarge(vecType->getElementType(), CompSize)) {
+    S.Diag(CompLoc, diag::err_attribute_size_too_large)
+        << SourceRange(CompLoc) << "vector";
+    return QualType();
+  }
+
   QualType VT = S.Context.getExtVectorType(vecType->getElementType(), CompSize);
   // Now look up the TypeDefDecl from the vector type. Without this,
   // diagnostics look bad. We want extended vector types to appear built-in.

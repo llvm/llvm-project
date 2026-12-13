@@ -8240,28 +8240,22 @@ class APValueToBufferConverter {
     QualType EltTy = VTy->getElementType();
     unsigned NElts = VTy->getNumElements();
 
-    if (VTy->isPackedVectorBoolType(Info.Ctx)) {
-      // Special handling for OpenCL bool vectors:
-      // Since these vectors are stored as packed bits, but we can't write
-      // individual bits to the BitCastBuffer, we'll buffer all of the elements
-      // together into an appropriately sized APInt and write them all out at
-      // once. Because we don't accept vectors where NElts * EltSize isn't a
-      // multiple of the char size, there will be no padding space, so we don't
-      // have to worry about writing data which should have been left
-      // uninitialized.
+    if (unsigned EltBits = VTy->getPackedVectorElementBits(Info.Ctx)) {
+      // Packed bool and bit-packed _BitInt vectors store elements consecutively
+      // at bit offsets without per-element byte padding.
       bool BigEndian = Info.Ctx.getTargetInfo().isBigEndian();
+      unsigned TotalBits = NElts * EltBits;
+      unsigned TotalBytes = TotalBits / Info.Ctx.getCharWidth();
 
-      llvm::APInt Res = llvm::APInt::getZero(NElts);
+      llvm::APInt Res = llvm::APInt::getZero(TotalBits);
       for (unsigned I = 0; I < NElts; ++I) {
         const llvm::APSInt &EltAsInt = Val.getVectorElt(I).getInt();
-        assert(EltAsInt.isUnsigned() && EltAsInt.getBitWidth() == 1 &&
-               "bool vector element must be 1-bit unsigned integer!");
-
-        Res.insertBits(EltAsInt, BigEndian ? (NElts - I - 1) : I);
+        Res.insertBits(EltAsInt.zextOrTrunc(EltBits),
+                       (BigEndian ? (NElts - I - 1) : I) * EltBits);
       }
 
-      SmallVector<uint8_t, 8> Bytes(NElts / 8);
-      llvm::StoreIntToMemory(Res, &*Bytes.begin(), NElts / 8);
+      SmallVector<uint8_t, 8> Bytes(TotalBytes);
+      llvm::StoreIntToMemory(Res, &*Bytes.begin(), TotalBytes);
       Buffer.writeObject(Offset, Bytes);
     } else {
       // Iterate over each of the elements and write them out to the buffer at
@@ -8504,33 +8498,29 @@ class BufferToAPValueConverter {
   std::optional<APValue> visit(const VectorType *VTy, CharUnits Offset) {
     QualType EltTy = VTy->getElementType();
     unsigned NElts = VTy->getNumElements();
+    unsigned PackedEltBits = VTy->getPackedVectorElementBits(Info.Ctx);
     unsigned EltSize =
-        VTy->isPackedVectorBoolType(Info.Ctx) ? 1 : Info.Ctx.getTypeSize(EltTy);
+        PackedEltBits ? PackedEltBits : Info.Ctx.getTypeSize(EltTy);
 
     SmallVector<APValue, 4> Elts;
     Elts.reserve(NElts);
-    if (VTy->isPackedVectorBoolType(Info.Ctx)) {
-      // Special handling for OpenCL bool vectors:
-      // Since these vectors are stored as packed bits, but we can't read
-      // individual bits from the BitCastBuffer, we'll buffer all of the
-      // elements together into an appropriately sized APInt and write them all
-      // out at once. Because we don't accept vectors where NElts * EltSize
-      // isn't a multiple of the char size, there will be no padding space, so
-      // we don't have to worry about reading any padding data which didn't
-      // actually need to be accessed.
+    if (PackedEltBits) {
       bool BigEndian = Info.Ctx.getTargetInfo().isBigEndian();
+      unsigned TotalBits = NElts * EltSize;
+      unsigned TotalBytes = TotalBits / Info.Ctx.getCharWidth();
 
       SmallVector<uint8_t, 8> Bytes;
-      Bytes.reserve(NElts / 8);
-      if (!Buffer.readObject(Offset, CharUnits::fromQuantity(NElts / 8), Bytes))
+      Bytes.reserve(TotalBytes);
+      if (!Buffer.readObject(Offset, CharUnits::fromQuantity(TotalBytes),
+                             Bytes))
         return std::nullopt;
 
-      APSInt SValInt(NElts, true);
+      APSInt SValInt(TotalBits, true);
       llvm::LoadIntFromMemory(SValInt, &*Bytes.begin(), Bytes.size());
 
       for (unsigned I = 0; I < NElts; ++I) {
-        llvm::APInt Elt =
-            SValInt.extractBits(1, (BigEndian ? NElts - I - 1 : I) * EltSize);
+        llvm::APInt Elt = SValInt.extractBits(
+            EltSize, (BigEndian ? NElts - I - 1 : I) * EltSize);
         Elts.emplace_back(
             APSInt(std::move(Elt), !EltTy->isSignedIntegerType()));
       }
@@ -8638,17 +8628,24 @@ static bool checkBitCastConstexprEligibilityType(SourceLocation Loc,
   if (const auto *VTy = Ty->getAs<VectorType>()) {
     QualType EltTy = VTy->getElementType();
     unsigned NElts = VTy->getNumElements();
-    unsigned EltSize =
-        VTy->isPackedVectorBoolType(Ctx) ? 1 : Ctx.getTypeSize(EltTy);
+    unsigned PackedEltBits = VTy->getPackedVectorElementBits(Ctx);
+    unsigned EltSize = PackedEltBits ? PackedEltBits : Ctx.getTypeSize(EltTy);
 
     if ((NElts * EltSize) % Ctx.getCharWidth() != 0) {
       // The vector's size in bits is not a multiple of the target's byte size,
-      // so its layout is unspecified. For now, we'll simply treat these cases
-      // as unsupported (this should only be possible with OpenCL bool vectors
-      // whose element count isn't a multiple of the byte size).
+      // so its layout is unspecified.
       if (Info)
         Info->FFDiag(Loc, diag::note_constexpr_bit_cast_invalid_vector)
             << QualType(VTy, 0) << EltSize << NElts << Ctx.getCharWidth();
+      return false;
+    }
+
+    uint64_t TotalDataBits = static_cast<uint64_t>(NElts) * EltSize;
+    uint64_t StorageBits = Ctx.getTypeSize(QualType(VTy, 0));
+    if (PackedEltBits && TotalDataBits != StorageBits) {
+      if (Info)
+        Info->FFDiag(Loc, diag::note_constexpr_bit_cast_padded_vector)
+            << QualType(VTy, 0) << TotalDataBits << StorageBits;
       return false;
     }
 

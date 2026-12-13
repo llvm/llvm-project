@@ -2207,19 +2207,22 @@ llvm::Value *CodeGenFunction::EmitLoadOfScalar(Address Addr, bool Volatile,
     }
 
     // Handles vectors of sizes that are likely to be expanded to a larger size
-    // to optimize performance.
-    auto *VTy = cast<llvm::FixedVectorType>(Addr.getElementType());
-    auto *NewVecTy =
-        CGM.getABIInfo().getOptimalVectorMemoryType(VTy, getLangOpts());
+    // to optimize performance (bit-packed _BitInt vectors use integer storage
+    // via convertTypeForLoadStore/EmitFromMemory below).
+    if (!ClangVecTy->isPackedBitIntVectorType()) {
+      auto *VTy = cast<llvm::FixedVectorType>(Addr.getElementType());
+      auto *NewVecTy =
+          CGM.getABIInfo().getOptimalVectorMemoryType(VTy, getLangOpts());
 
-    if (VTy != NewVecTy) {
-      Address Cast = Addr.withElementType(NewVecTy);
-      llvm::Value *V = Builder.CreateLoad(Cast, Volatile, "loadVecN");
-      unsigned OldNumElements = VTy->getNumElements();
-      SmallVector<int, 16> Mask(OldNumElements);
-      std::iota(Mask.begin(), Mask.end(), 0);
-      V = Builder.CreateShuffleVector(V, Mask, "extractVec");
-      return EmitFromMemory(V, Ty);
+      if (VTy != NewVecTy) {
+        Address Cast = Addr.withElementType(NewVecTy);
+        llvm::Value *V = Builder.CreateLoad(Cast, Volatile, "loadVecN");
+        unsigned OldNumElements = VTy->getNumElements();
+        SmallVector<int, 16> Mask(OldNumElements);
+        std::iota(Mask.begin(), Mask.end(), 0);
+        V = Builder.CreateShuffleVector(V, Mask, "extractVec");
+        return EmitFromMemory(V, Ty);
+      }
     }
   }
 
@@ -2272,6 +2275,19 @@ llvm::Value *CodeGenFunction::EmitToMemory(llvm::Value *Value, QualType Ty) {
     Value = Builder.CreateBitCast(Value, StoreTy);
   }
 
+  if (Ty->isPackedBitIntVectorType()) {
+    llvm::Type *StoreTy = convertTypeForLoadStore(Ty, Value->getType());
+    if (Value->getType() == StoreTy)
+      return Value;
+    auto *VecTy = cast<llvm::FixedVectorType>(Value->getType());
+    unsigned TotalBits = VecTy->getNumElements() * VecTy->getScalarSizeInBits();
+    llvm::Value *IntV = Builder.CreateBitCast(
+        Value, llvm::IntegerType::get(getLLVMContext(), TotalBits));
+    if (StoreTy->getPrimitiveSizeInBits() != TotalBits)
+      IntV = Builder.CreateZExt(IntV, StoreTy);
+    return IntV;
+  }
+
   if (Ty->hasBooleanRepresentation() || Ty->isBitIntType()) {
     llvm::Type *StoreTy = convertTypeForLoadStore(Ty, Value->getType());
     bool Signed = Ty->isSignedIntegerOrEnumerationType();
@@ -2299,6 +2315,18 @@ llvm::Value *CodeGenFunction::EmitFromMemory(llvm::Value *Value, QualType Ty) {
     llvm::Type *ValTy = ConvertType(Ty);
     unsigned ValNumElems = cast<llvm::FixedVectorType>(ValTy)->getNumElements();
     return emitBoolVecConversion(V, ValNumElems, "extractvec");
+  }
+
+  if (Ty->isPackedBitIntVectorType()) {
+    auto *VecTy = cast<llvm::FixedVectorType>(ConvertType(Ty));
+    if (Value->getType() == VecTy)
+      return Value;
+    unsigned TotalBits = VecTy->getNumElements() * VecTy->getScalarSizeInBits();
+    llvm::Value *IntV = Value;
+    if (IntV->getType()->getPrimitiveSizeInBits() != TotalBits)
+      IntV = Builder.CreateTrunc(
+          IntV, llvm::IntegerType::get(getLLVMContext(), TotalBits));
+    return Builder.CreateBitCast(IntV, VecTy);
   }
 
   llvm::Type *ResTy = ConvertType(Ty);
@@ -2440,7 +2468,11 @@ void CodeGenFunction::EmitStoreOfScalar(llvm::Value *Value, Address Addr,
   // to optimize performance.
   llvm::Type *SrcTy = Value->getType();
   if (const auto *ClangVecTy = Ty->getAs<VectorType>()) {
-    if (auto *VecTy = dyn_cast<llvm::FixedVectorType>(SrcTy)) {
+    if (ClangVecTy->isPackedBitIntVectorType()) {
+      llvm::Type *StoreTy = convertTypeForLoadStore(Ty, SrcTy);
+      if (Addr.getElementType() != StoreTy)
+        Addr = Addr.withElementType(StoreTy);
+    } else if (auto *VecTy = dyn_cast<llvm::FixedVectorType>(SrcTy)) {
       auto *NewVecTy =
           CGM.getABIInfo().getOptimalVectorMemoryType(VecTy, getLangOpts());
       if (!ClangVecTy->isPackedVectorBoolType(getContext()) &&
@@ -2577,6 +2609,14 @@ RValue CodeGenFunction::EmitLoadOfLValue(LValue LV, SourceLocation Loc) {
   }
 
   if (LV.isVectorElt()) {
+    if (LV.getType()->isPackedBitIntVectorType()) {
+      llvm::Value *Vec = EmitLoadOfScalar(
+          LV.getVectorAddress(), LV.isVolatileQualified(), LV.getType(), Loc,
+          LV.getBaseInfo(), LV.getTBAAInfo());
+      llvm::Value *Elt =
+          Builder.CreateExtractElement(Vec, LV.getVectorIdx(), "vecext");
+      return RValue::get(Elt);
+    }
     llvm::LoadInst *Load = Builder.CreateLoad(LV.getVectorAddress(),
                                               LV.isVolatileQualified());
     llvm::Value *Elt =
@@ -2691,8 +2731,14 @@ RValue CodeGenFunction::EmitLoadOfBitfieldLValue(LValue LV,
 // If this is a reference to a subset of the elements of a vector, create an
 // appropriate shufflevector.
 RValue CodeGenFunction::EmitLoadOfExtVectorElementLValue(LValue LV) {
-  llvm::Value *Vec = Builder.CreateLoad(LV.getExtVectorAddress(),
-                                        LV.isVolatileQualified());
+  QualType BaseVecTy = LV.getExtVectorBaseType();
+  llvm::Value *Vec =
+      (!BaseVecTy.isNull() && BaseVecTy->isPackedBitIntVectorType())
+          ? EmitLoadOfScalar(LV.getExtVectorAddress(), LV.isVolatileQualified(),
+                             BaseVecTy, SourceLocation(), LV.getBaseInfo(),
+                             LV.getTBAAInfo())
+          : Builder.CreateLoad(LV.getExtVectorAddress(),
+                               LV.isVolatileQualified());
 
   // HLSL allows treating scalars as one-element vectors. Converting the scalar
   // IR value to a vector here allows the rest of codegen to behave as normal.
@@ -2817,6 +2863,18 @@ void CodeGenFunction::EmitStoreThroughLValue(RValue Src, LValue Dst,
         Address DstElemAddr =
             Builder.CreateGEP(DstAddr, {Zero, Idx}, DestAddrTy, ElemAlign);
         Builder.CreateStore(Val, DstElemAddr, Dst.isVolatileQualified());
+        return;
+      }
+
+      if (Dst.getType()->isPackedBitIntVectorType()) {
+        llvm::Value *Vec = EmitLoadOfScalar(
+            Dst.getVectorAddress(), Dst.isVolatileQualified(), Dst.getType(),
+            SourceLocation(), Dst.getBaseInfo(), Dst.getTBAAInfo());
+        Vec = Builder.CreateInsertElement(Vec, Src.getScalarVal(),
+                                          Dst.getVectorIdx(), "vecins");
+        EmitStoreOfScalar(Vec, Dst.getVectorAddress(),
+                          Dst.isVolatileQualified(), Dst.getType(),
+                          Dst.getBaseInfo(), Dst.getTBAAInfo(), isInit);
         return;
       }
 
@@ -3135,8 +3193,11 @@ void CodeGenFunction::EmitStoreThroughExtVectorComponentLValue(RValue Src,
   llvm::Value *SrcVal = Src.getScalarVal();
   Address DstAddr = Dst.getExtVectorAddress();
   const llvm::Constant *Elts = Dst.getExtVectorElts();
-  if (DstAddr.getElementType()->getScalarSizeInBits() >
-      SrcVal->getType()->getScalarSizeInBits())
+  QualType BaseVecTy = Dst.getExtVectorBaseType();
+  bool IsPackedBitIntVec =
+      !BaseVecTy.isNull() && BaseVecTy->isPackedBitIntVectorType();
+  if (!IsPackedBitIntVec && DstAddr.getElementType()->getScalarSizeInBits() >
+                                SrcVal->getType()->getScalarSizeInBits())
     SrcVal = Builder.CreateZExt(
         SrcVal, convertTypeForLoadStore(Dst.getType(), SrcVal->getType()));
 
@@ -3182,7 +3243,12 @@ void CodeGenFunction::EmitStoreThroughExtVectorComponentLValue(RValue Src,
 
   // This access turns into a read/modify/write of the vector.  Load the input
   // value now.
-  llvm::Value *Vec = Builder.CreateLoad(DstAddr, Dst.isVolatileQualified());
+  llvm::Value *Vec =
+      IsPackedBitIntVec
+          ? EmitLoadOfScalar(DstAddr, Dst.isVolatileQualified(), BaseVecTy,
+                             SourceLocation(), Dst.getBaseInfo(),
+                             Dst.getTBAAInfo())
+          : Builder.CreateLoad(DstAddr, Dst.isVolatileQualified());
   llvm::Type *VecTy = Vec->getType();
 
   if (const VectorType *VTy = Dst.getType()->getAs<VectorType>()) {
@@ -3235,8 +3301,11 @@ void CodeGenFunction::EmitStoreThroughExtVectorComponentLValue(RValue Src,
     Vec = Builder.CreateInsertElement(Vec, SrcVal, Elt);
   }
 
-  Builder.CreateStore(Vec, Dst.getExtVectorAddress(),
-                      Dst.isVolatileQualified());
+  if (IsPackedBitIntVec)
+    EmitStoreOfScalar(Vec, DstAddr, Dst.isVolatileQualified(), BaseVecTy,
+                      Dst.getBaseInfo(), Dst.getTBAAInfo());
+  else
+    Builder.CreateStore(Vec, DstAddr, Dst.isVolatileQualified());
 }
 
 /// Store of global named registers are always calls to intrinsics.
@@ -5226,6 +5295,23 @@ LValue CodeGenFunction::EmitArraySubscriptExpr(const ArraySubscriptExpr *E,
   if (isa<ExtVectorElementExpr>(E->getBase())) {
     LValue LV = EmitLValue(E->getBase());
     auto *Idx = EmitIdxAfterBase(/*Promote*/true);
+    if (LV.getType()->isPackedBitIntVectorType()) {
+      unsigned NumElts = LV.getType()->castAs<VectorType>()->getNumElements();
+      llvm::Value *MappedIdx;
+      if (auto *CI = dyn_cast<llvm::ConstantInt>(Idx);
+          CI && CI->getValue().ult(NumElts))
+        MappedIdx = llvm::ConstantInt::get(
+            Idx->getType(),
+            getAccessedFieldNo(CI->getZExtValue(), LV.getExtVectorElts()));
+      else
+        MappedIdx = Builder.CreateExtractElement(LV.getExtVectorElts(), Idx,
+                                                 "vec.swizzle.idx");
+      QualType BaseVecTy = LV.getExtVectorBaseType().withCVRQualifiers(
+          LV.getQuals().getCVRQualifiers());
+      return LValue::MakeVectorElt(LV.getExtVectorAddress(), MappedIdx,
+                                   BaseVecTy, LV.getBaseInfo(),
+                                   TBAAAccessInfo());
+    }
     Address Addr = EmitExtVectorElementLValue(LV);
 
     QualType EltType = LV.getType()->castAs<VectorType>()->getElementType();
@@ -5704,10 +5790,14 @@ EmitExtVectorElementExpr(const ExtVectorElementExpr *E) {
     Address VecMem = CreateMemTemp(E->getBase()->getType());
     // need to zero extend an hlsl boolean vector to store it back to memory
     QualType Ty = E->getBase()->getType();
-    llvm::Type *LTy = convertTypeForLoadStore(Ty, Vec->getType());
-    if (LTy->getScalarSizeInBits() > Vec->getType()->getScalarSizeInBits())
-      Vec = Builder.CreateZExt(Vec, LTy);
-    Builder.CreateStore(Vec, VecMem);
+    if (Ty->isPackedBitIntVectorType()) {
+      EmitStoreOfScalar(Vec, VecMem, /*Volatile=*/false, Ty);
+    } else {
+      llvm::Type *LTy = convertTypeForLoadStore(Ty, Vec->getType());
+      if (LTy->getScalarSizeInBits() > Vec->getType()->getScalarSizeInBits())
+        Vec = Builder.CreateZExt(Vec, LTy);
+      Builder.CreateStore(Vec, VecMem);
+    }
     Base = MakeAddrLValue(VecMem, Ty, AlignmentSource::Decl);
   }
 
@@ -5722,7 +5812,8 @@ EmitExtVectorElementExpr(const ExtVectorElementExpr *E) {
     llvm::Constant *CV =
         llvm::ConstantDataVector::get(getLLVMContext(), Indices);
     return LValue::MakeExtVectorElt(Base.getAddress(), CV, type,
-                                    Base.getBaseInfo(), TBAAAccessInfo());
+                                    Base.getBaseInfo(), TBAAAccessInfo(),
+                                    Base.getType());
   }
 
   if (Base.isMatrixRow()) {
@@ -5770,7 +5861,8 @@ EmitExtVectorElementExpr(const ExtVectorElementExpr *E) {
     CElts.push_back(BaseElts->getAggregateElement(Index));
   llvm::Constant *CV = llvm::ConstantVector::get(CElts);
   return LValue::MakeExtVectorElt(Base.getExtVectorAddress(), CV, type,
-                                  Base.getBaseInfo(), TBAAAccessInfo());
+                                  Base.getBaseInfo(), TBAAAccessInfo(),
+                                  Base.getExtVectorBaseType());
 }
 
 bool CodeGenFunction::isUnderlyingBasePointerConstantNull(const Expr *E) {

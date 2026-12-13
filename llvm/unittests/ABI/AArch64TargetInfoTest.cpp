@@ -90,6 +90,10 @@ protected:
   const ABIType *BitInt2;
   const ABIType *V4BitInt2;
   const ABIType *V8BitInt2;
+  const ABIType *UBitInt4;
+  const ABIType *V16UBitInt4;
+  const ABIType *UBitInt3;
+  const ABIType *V24UBitInt3;
   const ABIType *ComplexFloat;
 
   AArch64TargetInfoTest()
@@ -177,9 +181,17 @@ protected:
         BitInt2(TB.getIntegerType(2, llvm::Align(1), /*Signed=*/true,
                                   /*IsBitInt=*/true)),
         V4BitInt2(TB.getVectorType(BitInt2, llvm::ElementCount::getFixed(4),
-                                   llvm::Align(4))),
+                                   llvm::Align(1))),
         V8BitInt2(TB.getVectorType(BitInt2, llvm::ElementCount::getFixed(8),
-                                   llvm::Align(8))),
+                                   llvm::Align(2))),
+        UBitInt4(TB.getIntegerType(4, llvm::Align(1), /*Signed=*/false,
+                                   /*IsBitInt=*/true)),
+        V16UBitInt4(TB.getVectorType(UBitInt4, llvm::ElementCount::getFixed(16),
+                                     llvm::Align(8))),
+        UBitInt3(TB.getIntegerType(3, llvm::Align(1), /*Signed=*/false,
+                                   /*IsBitInt=*/true)),
+        V24UBitInt3(TB.getVectorType(UBitInt3, llvm::ElementCount::getFixed(24),
+                                     llvm::Align(16))),
         ComplexFloat(TB.getComplexType(F32, llvm::Align(4))) {}
 
   static RecordFlags passableRecordFlags(bool IsCXX = false) {
@@ -485,9 +497,9 @@ TEST_F(AArch64TargetInfoTest, ClassifyArgumentNonSVEVectors) {
       expectDirectCoercedI32Vector(FI->getArgInfo(0).Info, 4);
     }
 
-    // A sub-byte _BitInt element counts as 8 bits towards the size of the
-    // vector, so 4 x _BitInt(2) is an illegal 32-bit vector while
-    // 8 x _BitInt(2) is a legal 64-bit one.
+    // Sub-byte _BitInt vectors are bit-packed and treated as illegal vectors on
+    // AArch64, so both 4 x _BitInt(2) (8 bits) and 8 x _BitInt(2) (16 bits)
+    // are coerced to i32.
     {
       std::unique_ptr<FunctionInfo> FI =
           FunctionInfo::create(llvm::CallingConv::C, Void, {V4BitInt2});
@@ -499,7 +511,7 @@ TEST_F(AArch64TargetInfoTest, ClassifyArgumentNonSVEVectors) {
       std::unique_ptr<FunctionInfo> FI =
           FunctionInfo::create(llvm::CallingConv::C, Void, {V8BitInt2});
       TI->computeInfo(*FI);
-      expectUncoercedDirect(FI->getArgInfo(0).Info);
+      expectDirectCoercedInteger(FI->getArgInfo(0).Info, 32);
     }
 
     {
@@ -2157,6 +2169,47 @@ TEST_F(AArch64TargetInfoTest, ClassifyArgumentMicrosoftCXXHFA) {
     expectHFADirectArg(Classify(Ty, /*IsMicrosoftCXXABI=*/false), F64, 2,
                        /*DirectAlign=*/std::nullopt);
     expectDirectI64Pair(Classify(Ty, /*IsMicrosoftCXXABI=*/true));
+  }
+}
+
+// Packed _BitInt vectors are not Homogeneous Vector Aggregates on AArch64,
+// even when their ABI size is 64 or 128 bits.
+TEST_F(AArch64TargetInfoTest, PackedBitIntVectorStructsAreNotHVA) {
+  std::unique_ptr<TargetInfo> TI =
+      createAArch64TargetInfo(TB, AArch64ABIOptions(AArch64ABIKind::AAPCS));
+
+  const ABIType *Wrap16 = makeRecord({FieldInfo(V16UBitInt4, 0)}, 64,
+                                     llvm::Align(8), llvm::Align(8));
+  const ABIType *Wrap24 = makeRecord({FieldInfo(V24UBitInt3, 0)}, 128,
+                                     llvm::Align(16), llvm::Align(16));
+  const ABIType *Pair16 =
+      makeRecord({FieldInfo(V16UBitInt4, 0), FieldInfo(V16UBitInt4, 64)}, 128,
+                 llvm::Align(8), llvm::Align(8));
+
+  {
+    std::unique_ptr<FunctionInfo> FI =
+        FunctionInfo::create(llvm::CallingConv::C, Wrap16, {Wrap16});
+    TI->computeInfo(*FI);
+    expectDirectCoercedInteger(FI->getArgInfo(0).Info, 64);
+    expectDirectCoercedInteger(FI->getReturnInfo(), 64);
+  }
+  {
+    std::unique_ptr<FunctionInfo> FI =
+        FunctionInfo::create(llvm::CallingConv::C, Wrap24, {Wrap24});
+    TI->computeInfo(*FI);
+    expectDirectCoercedInteger(FI->getArgInfo(0).Info, 128);
+    expectDirectCoercedInteger(FI->getReturnInfo(), 128);
+  }
+  {
+    std::unique_ptr<FunctionInfo> FI =
+        FunctionInfo::create(llvm::CallingConv::C, Pair16, {Pair16});
+    TI->computeInfo(*FI);
+    EXPECT_TRUE(FI->getArgInfo(0).Info.isDirect());
+    EXPECT_TRUE(FI->getReturnInfo().isDirect());
+    EXPECT_TRUE(llvm::isa<llvm::abi::ArrayType>(
+        FI->getArgInfo(0).Info.getCoerceToType()));
+    EXPECT_TRUE(
+        llvm::isa<llvm::abi::ArrayType>(FI->getReturnInfo().getCoerceToType()));
   }
 }
 

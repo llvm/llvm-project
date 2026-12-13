@@ -21,6 +21,7 @@
 #include "llvm/Support/Allocator.h"
 #include "llvm/Support/Casting.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/MathExtras.h"
 #include "llvm/Support/TypeSize.h"
 
 namespace llvm {
@@ -88,10 +89,10 @@ public:
   /// type is rounded up further, to its alignment.  That alignment must be the
   /// one its size is padded to, not one an aligned attribute raised or lowered.
   /// A complex type is twice the ABI size of its element type.  A fixed-length
-  /// vector counts an integer element other than a _BitInt at its bit width and
-  /// every other element at its own ABI size, so a bool element takes one bit.
-  /// The total is rounded up to a power of two of at least 8 bits.  Any other
-  /// type returns the size it was created with, and a scalable type returns 0.
+  /// vector counts any integer element (including bool and _BitInt) at its bit
+  /// width and every other element at its own ABI size.  The total is rounded
+  /// up to a power of two of at least 8 bits.  Any other type returns the size
+  /// it was created with, and a scalable type returns 0.
   LLVM_ABI uint64_t getABISizeInBits() const;
 
   Align getAlignment() const { return ABIAlignment; }
@@ -361,6 +362,18 @@ public:
 
   /// Returns true for any of the AArch64 SVE flavors.
   bool isSVEType() const { return VecKind != VectorKind::Generic; }
+
+  /// Returns true if this is a fixed-length vector of _BitInt elements whose
+  /// element width is sub-byte or not a power of two (bit-packed in memory).
+  bool isPackedBitIntVector() const {
+    if (!isFixedLength())
+      return false;
+    const auto *IT = dyn_cast<IntegerType>(ElementType);
+    if (!IT || !IT->isBitInt())
+      return false;
+    uint64_t Width = IT->getSizeInBits().getFixedValue();
+    return Width < 8 || !llvm::isPowerOf2_64(Width);
+  }
 
   static bool classof(const Type *T) {
     return T->getKind() == TypeKind::Vector;

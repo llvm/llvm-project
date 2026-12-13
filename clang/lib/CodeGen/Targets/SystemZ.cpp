@@ -175,8 +175,7 @@ bool SystemZABIInfo::isCompoundType(QualType Ty) const {
 }
 
 bool SystemZABIInfo::isVectorArgumentType(QualType Ty) const {
-  return (HasVector &&
-          Ty->isVectorType() &&
+  return (HasVector && Ty->isVectorType() && !Ty->isPackedBitIntVectorType() &&
           getContext().getTypeSize(Ty) <= 128);
 }
 
@@ -639,7 +638,7 @@ bool ZOSXPLinkABIInfo::isCompoundType(QualType Ty) const {
 }
 
 bool ZOSXPLinkABIInfo::isVectorArgumentType(QualType Ty) const {
-  return (HasVector && Ty->isVectorType() &&
+  return (HasVector && Ty->isVectorType() && !Ty->isPackedBitIntVectorType() &&
           getContext().getTypeSize(Ty) <= 128);
 }
 

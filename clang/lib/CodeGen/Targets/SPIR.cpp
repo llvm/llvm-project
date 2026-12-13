@@ -257,8 +257,12 @@ ABIArgInfo AMDGCNSPIRVABIInfo::classifyReturnType(QualType RetTy) const {
     return ABIArgInfo::getIgnore();
 
   // Lower single-element structs to just return a regular value.
-  if (const Type *SeltTy = isSingleElementRecord(RetTy, getContext()))
-    return ABIArgInfo::getDirect(CGT.ConvertType(QualType(SeltTy, 0)));
+  if (const Type *SeltTy = isSingleElementRecord(RetTy, getContext())) {
+    QualType SeltQT(SeltTy, 0);
+    return ABIArgInfo::getDirect(SeltTy->isPackedBitIntVectorType()
+                                     ? CGT.ConvertTypeForMem(SeltQT)
+                                     : CGT.ConvertType(SeltQT));
+  }
 
   if (const auto *RD = RetTy->getAsRecordDecl();
       RD && RD->hasFlexibleArrayMember())
@@ -294,7 +298,9 @@ ABIArgInfo AMDGCNSPIRVABIInfo::classifyKernelArgumentType(QualType Ty) const {
   if (const Type *SeltTy = isSingleElementRecord(Ty, getContext()))
     Ty = QualType(SeltTy, 0);
 
-  llvm::Type *OrigLTy = CGT.ConvertType(Ty);
+  llvm::Type *OrigLTy = Ty->isPackedBitIntVectorType()
+                            ? CGT.ConvertTypeForMem(Ty)
+                            : CGT.ConvertType(Ty);
   llvm::Type *LTy = OrigLTy;
   if (getContext().getLangOpts().isTargetDevice()) {
     LTy = coerceKernelArgumentType(
@@ -354,8 +360,12 @@ ABIArgInfo AMDGCNSPIRVABIInfo::classifyArgumentType(QualType Ty,
   // Lower single-element structs to just pass a regular value. TODO: We
   // could do reasonable-size multiple-element structs too, using getExpand(),
   // though watch out for things like bitfields.
-  if (const Type *SeltTy = isSingleElementRecord(Ty, getContext()))
-    return ABIArgInfo::getDirect(CGT.ConvertType(QualType(SeltTy, 0)));
+  if (const Type *SeltTy = isSingleElementRecord(Ty, getContext())) {
+    QualType SeltQT(SeltTy, 0);
+    return ABIArgInfo::getDirect(SeltTy->isPackedBitIntVectorType()
+                                     ? CGT.ConvertTypeForMem(SeltQT)
+                                     : CGT.ConvertType(SeltQT));
+  }
 
   if (const auto *RD = Ty->getAsRecordDecl();
       RD && RD->hasFlexibleArrayMember())

@@ -3967,13 +3967,10 @@ llvm::DIType *CGDebugInfo::CreateTypeDefinition(const ObjCInterfaceType *Ty,
 
 llvm::DIType *CGDebugInfo::CreateType(const VectorType *Ty,
                                       llvm::DIFile *Unit) {
-  if (Ty->isPackedVectorBoolType(CGM.getContext())) {
-    // Boolean ext_vector_type(N) are special because their real element type
-    // (bits of bit size) is not their Clang element type (_Bool of size byte).
-    // For now, we pretend the boolean vector were actually a vector of bytes
-    // (where each byte represents 8 bits of the actual vector).
-    // FIXME Debug info should actually represent this proper as a vector mask
-    // type.
+  if (Ty->getPackedVectorElementBits(CGM.getContext())) {
+    // Packed bool and bit-packed _BitInt vectors store elements bit-packed in
+    // memory rather than padded to byte-addressable element sizes. Emit a
+    // byte vector matching the packed storage bit-width.
     auto &Ctx = CGM.getContext();
     uint64_t Size = CGM.getContext().getTypeSize(Ty);
     uint64_t NumVectorBytes = Size / Ctx.getCharWidth();
