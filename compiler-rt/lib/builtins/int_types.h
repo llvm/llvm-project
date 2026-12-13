@@ -229,6 +229,9 @@ typedef union {
 #endif
 
 #if __STDC_VERSION__ >= 199901L && !defined(_MSC_VER)
+#ifdef COMPILER_RT_HAS_FLOAT16
+typedef _Float16 _Complex Hcomplex;
+#endif
 typedef float _Complex Fcomplex;
 typedef double _Complex Dcomplex;
 typedef long double _Complex Lcomplex;
@@ -250,6 +253,12 @@ typedef _Float128 _Complex Qcomplex;
 #define COMPLEX_REAL(x) __real__(x)
 #define COMPLEX_IMAGINARY(x) __imag__(x)
 #else
+#ifdef COMPILER_RT_HAS_FLOAT16
+typedef struct {
+  _Float16 real, imaginary;
+} Hcomplex;
+#endif
+
 typedef struct {
   float real, imaginary;
 } Fcomplex;
