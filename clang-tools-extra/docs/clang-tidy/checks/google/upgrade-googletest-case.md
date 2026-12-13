@@ -1,12 +1,12 @@
-.. title:: clang-tidy - google-upgrade-googletest-case
+```{title} clang-tidy - google-upgrade-googletest-case
+```
 
-google-upgrade-googletest-case
-==============================
+# google-upgrade-googletest-case
 
 Finds uses of deprecated Google Test version 1.9 APIs with names containing
-``case`` and replaces them with equivalent APIs with ``suite``.
+`case` and replaces them with equivalent APIs with `suite`.
 
-All names containing ``case`` are being replaced to be consistent with the
+All names containing `case` are being replaced to be consistent with the
 meanings of "test case" and "test suite" as used by the International
 Software Testing Qualifications Board and ISO 29119.
 
@@ -16,36 +16,36 @@ check to remove deprecated names.
 
 The affected APIs are:
 
-- Member functions of ``testing::Test``, ``testing::TestInfo``,
-  ``testing::TestEventListener``, ``testing::UnitTest``, and any type
+- Member functions of `testing::Test`, `testing::TestInfo`,
+  `testing::TestEventListener`, `testing::UnitTest`, and any type
   inheriting from these types
-- The macros ``TYPED_TEST_CASE``, ``TYPED_TEST_CASE_P``,
-  ``REGISTER_TYPED_TEST_CASE_P``, and ``INSTANTIATE_TYPED_TEST_CASE_P``
-- The type alias ``testing::TestCase``
+- The macros `TYPED_TEST_CASE`, `TYPED_TEST_CASE_P`,
+  `REGISTER_TYPED_TEST_CASE_P`, and `INSTANTIATE_TYPED_TEST_CASE_P`
+- The type alias `testing::TestCase`
 
 Examples of fixes created by this check:
 
-.. code-block:: c++
+```c++
+class FooTest : public testing::Test {
+public:
+  static void SetUpTestCase();
+  static void TearDownTestCase();
+};
 
-  class FooTest : public testing::Test {
-  public:
-    static void SetUpTestCase();
-    static void TearDownTestCase();
-  };
-
-  TYPED_TEST_CASE(BarTest, BarTypes);
+TYPED_TEST_CASE(BarTest, BarTypes);
+```
 
 becomes
 
-.. code-block:: c++
+```c++
+class FooTest : public testing::Test {
+public:
+  static void SetUpTestSuite();
+  static void TearDownTestSuite();
+};
 
-  class FooTest : public testing::Test {
-  public:
-    static void SetUpTestSuite();
-    static void TearDownTestSuite();
-  };
-
-  TYPED_TEST_SUITE(BarTest, BarTypes);
+TYPED_TEST_SUITE(BarTest, BarTypes);
+```
 
 For better consistency of user code, the check renames both virtual and
 non-virtual member functions with matching names in derived types. The check
