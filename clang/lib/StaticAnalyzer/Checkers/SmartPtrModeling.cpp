@@ -525,8 +525,8 @@ bool SmartPtrModeling::handleOstreamOperator(const CallEvent &Call,
   const MemRegion *StreamThisRegion = StreamVal.getAsRegion();
   if (!StreamThisRegion)
     return false;
-  State = State->invalidateRegions({StreamThisRegion}, Call.getCFGElementRef(),
-                                   C.blockCount(), C.getStackFrame(), false);
+  State =
+      State->invalidateRegions({StreamThisRegion}, C.getStackFrame(), false);
   State = State->BindExpr(Call.getOriginExpr(), C.getStackFrame(), StreamVal);
   C.addTransition(State);
   return true;

@@ -422,9 +422,8 @@ ProgramStateRef ExprEngine::createTemporaryRegionIfNeeded(
       break;
     case SubobjectAdjustment::MemberPointerAdjustment:
       // FIXME: Unimplemented.
-      State = State->invalidateRegions(Reg, getCFGElementRef(),
-                                       getNumVisitedCurrent(), SF, true,
-                                       nullptr, nullptr, nullptr);
+      State =
+          State->invalidateRegions(Reg, SF, true, nullptr, nullptr, nullptr);
       return State;
     }
   }
@@ -3472,8 +3471,7 @@ void ExprEngine::VisitAtomicExpr(const AtomicExpr *AE, ExplodedNode *Pred,
     ValuesToInvalidate.push_back(SubExprVal);
   }
 
-  State = State->invalidateRegions(ValuesToInvalidate, getCFGElementRef(),
-                                   getNumVisitedCurrent(), SF,
+  State = State->invalidateRegions(ValuesToInvalidate, SF,
                                    /*CausedByPointerEscape*/ true,
                                    /*Symbols=*/nullptr);
 
@@ -3807,9 +3805,7 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
     assert(!isa<NonLoc>(X)); // Should be an Lval, or unknown, undef.
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
-      state = state->invalidateRegions(*LV, getCFGElementRef(),
-                                       getNumVisitedCurrent(),
-                                       Pred->getStackFrame(),
+      state = state->invalidateRegions(*LV, Pred->getStackFrame(),
                                        /*CausedByPointerEscape=*/true);
   }
 
@@ -3818,9 +3814,7 @@ void ExprEngine::VisitGCCAsmStmt(const GCCAsmStmt *A, ExplodedNode *Pred,
     SVal X = state->getSVal(I, Pred->getStackFrame());
 
     if (std::optional<Loc> LV = X.getAs<Loc>())
-      state = state->invalidateRegions(*LV, getCFGElementRef(),
-                                       getNumVisitedCurrent(),
-                                       Pred->getStackFrame(),
+      state = state->invalidateRegions(*LV, Pred->getStackFrame(),
                                        /*CausedByPointerEscape=*/true);
   }
 

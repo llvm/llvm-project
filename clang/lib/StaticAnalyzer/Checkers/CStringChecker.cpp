@@ -1349,9 +1349,8 @@ ProgramStateRef CStringChecker::invalidateBufferAux(
     RegionAndSymbolInvalidationTraits ITraits;
     bool CausesPointerEscape = InvalidationTraitOperations(ITraits, R);
 
-    return State->invalidateRegions(R, Elem, C.blockCount(), SF,
-                                    CausesPointerEscape, nullptr, nullptr,
-                                    &ITraits);
+    return State->invalidateRegions(R, SF, CausesPointerEscape, nullptr,
+                                    nullptr, &ITraits);
   }
 
   // If we have a non-region value by chance, just remove the binding.
