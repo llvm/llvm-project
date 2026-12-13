@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import enum
 import re
 from collections.abc import Iterable, Iterator
+
+
+class EndOfExpression(enum.Enum):
+    END = enum.auto()
 
 
 class BooleanExpression:
@@ -43,10 +48,10 @@ class BooleanExpression:
         self.variables = variables
         self.variables.add("true")
         self.value: bool | None = None
-        self.token: str | object | None = None
+        self.token: str | EndOfExpression | None = None
 
     # Singleton end-of-expression marker.
-    END = object()
+    END = EndOfExpression.END
 
     # Tokenization pattern.
     Pattern = re.compile(
@@ -54,7 +59,7 @@ class BooleanExpression:
     )
 
     @staticmethod
-    def tokenize(string: str) -> Iterator[str | object]:
+    def tokenize(string: str) -> Iterator[str | EndOfExpression]:
         while True:
             m = re.match(BooleanExpression.Pattern, string)
             if m is None:
@@ -68,20 +73,20 @@ class BooleanExpression:
             string = m.group(2)
             yield token
 
-    def quote(self, token: str | object) -> str:
+    def quote(self, token: str | EndOfExpression | None) -> str:
         if token is BooleanExpression.END:
             return "<end of expression>"
         else:
             return repr(token)
 
-    def accept(self, t: str | object) -> bool:
+    def accept(self, t: str | EndOfExpression) -> bool:
         if self.token == t:
             self.token = next(self.tokens)
             return True
         else:
             return False
 
-    def expect(self, t: str | object) -> None:
+    def expect(self, t: str | EndOfExpression) -> None:
         if self.token == t:
             if self.token != BooleanExpression.END:
                 self.token = next(self.tokens)
@@ -91,7 +96,7 @@ class BooleanExpression:
             )
 
     @staticmethod
-    def isMatchExpression(token: str | object) -> bool:
+    def isMatchExpression(token: str | EndOfExpression | None) -> bool:
         if (
             token is BooleanExpression.END
             or token == "&&"
