@@ -4116,6 +4116,9 @@ bool AArch64InstructionSelector::selectExtractElt(
     case 32:
       Opcode = AArch64::UMOVvi32;
       break;
+    case 64:
+      Opcode = AArch64::UMOVvi64;
+      break;
     default:
       return false;
     }

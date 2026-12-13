@@ -24,6 +24,7 @@
 #include "X86GenInstrInfo.inc"
 
 namespace llvm {
+class TargetMachine;
 class X86Subtarget;
 
 // X86 MachineCombiner patterns
@@ -70,12 +71,6 @@ CondCode getCondFromSETCC(const MachineInstr &MI);
 
 // Turn CMOV instruction into condition code.
 CondCode getCondFromCMov(const MachineInstr &MI);
-
-// Turn CFCMOV instruction into condition code.
-CondCode getCondFromCFCMov(const MachineInstr &MI);
-
-// Turn CCMP instruction into condition code.
-CondCode getCondFromCCMP(const MachineInstr &MI);
 
 // Turn condition code into condition flags for CCMP/CTEST.
 int getCCMPCondFlagsFromCondCode(CondCode CC);
@@ -125,6 +120,11 @@ int getFirstAddrOperandIdx(const MachineInstr &MI);
 
 /// Find any constant pool entry associated with a specific instruction operand.
 const Constant *getConstantFromPool(const MachineInstr &MI, unsigned OpNo);
+
+/// Return true if ISel folds non-RIP-relative loads into NDD CMOVs so that
+/// X86CmovConversion converts them to branches. The pass then unfolds the load
+/// of each CMOV it keeps.
+bool foldNDDCmovLoads(const X86Subtarget &STI, const TargetMachine &TM);
 
 } // namespace X86
 
@@ -638,16 +638,16 @@ public:
 
   std::optional<std::unique_ptr<outliner::OutlinedFunction>>
   getOutliningCandidateInfo(
-      const MachineModuleInfo &MMI,
       std::vector<outliner::Candidate> &RepeatedSequenceLocs,
       unsigned MinRepeats) const override;
 
   bool isFunctionSafeToOutlineFrom(MachineFunction &MF,
                                    bool OutlineFromLinkOnceODRs) const override;
 
-  outliner::InstrType getOutliningTypeImpl(const MachineModuleInfo &MMI,
-                                           MachineBasicBlock::iterator &MIT,
-                                           unsigned Flags) const override;
+  outliner::InstrType
+  getOutliningTypeImpl(function_ref<MachineFunction *(const Function &)> GetMF,
+                       MachineBasicBlock::iterator &MIT,
+                       unsigned Flags) const override;
 
   void buildOutlinedFrame(MachineBasicBlock &MBB, MachineFunction &MF,
                           const outliner::OutlinedFunction &OF) const override;

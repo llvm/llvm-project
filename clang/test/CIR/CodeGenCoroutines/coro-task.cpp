@@ -11,15 +11,15 @@
 
 // CIR-DAG: ![[VoidTask:.*]] = !cir.struct<"folly::coro::Task<void>" {pad !u8i}>
 // CIR-DAG: ![[IntTask:.*]] = !cir.struct<"folly::coro::Task<int>" {pad !u8i}>
-// CIR-DAG: ![[VoidPromisse:.*]] = !cir.struct<"folly::coro::Task<void>::promise_type" {pad !u8i}>
-// CIR-DAG: ![[IntPromisse:.*]] = !cir.struct<"folly::coro::Task<int>::promise_type" {pad !u8i}>
+// CIR-DAG: ![[VoidPromisse:.*]] = !cir.struct<"folly::coro::Task::promise_type" {pad !u8i}>
+// CIR-DAG: ![[IntPromisse:.*]] = !cir.struct<"folly::coro::Task::promise_type.0" {pad !u8i}>
 // CIR-DAG: ![[StdString:.*]] = !cir.struct<"std::string" {pad !u8i}>
 // CIR-DAG: ![[CoroHandleVoid:.*]] = !cir.struct<"std::coroutine_handle<void>" {pad !u8i}>
-// CIR-DAG: ![[CoroHandlePromiseVoid:rec_.*]]  = !cir.struct<"std::coroutine_handle<folly::coro::Task<void>::promise_type>" {pad !u8i}>
-// CIR-DAG: ![[CoroHandlePromiseInt:rec_.*]] = !cir.struct<"std::coroutine_handle<folly::coro::Task<int>::promise_type>" {pad !u8i}>
+// CIR-DAG: ![[CoroHandlePromiseVoid:rec_.*]]  = !cir.struct<"std::coroutine_handle<folly::coro::Task::promise_type>" {pad !u8i}>
+// CIR-DAG: ![[CoroHandlePromiseInt:rec_.*]] = !cir.struct<"std::coroutine_handle<folly::coro::Task::promise_type>.0" {pad !u8i}>
 // CIR-DAG: ![[SuspendAlways:.*]] = !cir.struct<"std::suspend_always" {pad !u8i}>
 
-// OGCG-DAG: %[[VoidPromisse:"struct.folly::coro::Task<void>::promise_type"]] = type { i8 }
+// OGCG-DAG: %[[VoidPromisse:"struct.folly::coro::Task::promise_type"]] = type { i8 }
 // OGCG-DAG: %[[VoidTask:"struct.folly::coro::Task"]] = type { i8 }
 // OGCG-DAG: %[[SuspendAlways:"struct.std::suspend_always"]] = type { i8 }
 
@@ -27,7 +27,7 @@
 // CIR-NEXT: cir.global external @_ZN5folly4coro9co_invokeE = #cir.zero : !rec_folly3A3Acoro3A3Aco_invoke_fn
 
 // LLVM-DAG: %[[VoidTask:"struct.folly::coro::Task<void>"]] = type { i8 }
-// LLVM-DAG: %[[VoidPromisse:"struct.folly::coro::Task<void>::promise_type"]] = type { i8 }
+// LLVM-DAG: %[[VoidPromisse:"struct.folly::coro::Task::promise_type"]] = type { i8 }
 // LLVM-DAG: %[[SuspendAlways:"struct.std::suspend_always"]] = type { i8 }
 
 using VoidTask = folly::coro::Task<void>;
@@ -275,7 +275,7 @@ VoidTask silly_task() {
 // CIR-NEXT:   %[[Cond:.*]] = cir.cmp ne %[[FreeMem]], %[[NullPtr2]]
 // CIR-NEXT:   cir.if %[[Cond]] {
 // CIR-NEXT:     %[[Size:.*]] = cir.coro.intrinsic.size()
-// CIR-NEXT:     cir.call @_ZdlPvm(%[[FreeMem]], %[[Size]]){{.*}}
+// CIR-NEXT:     cir.call @_ZdlPvm(%[[FreeMem]], %[[Size]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-NEXT:   }
 // CIR-NEXT:   cir.yield
 // CIR-NEXT: }, exit : {
@@ -287,7 +287,7 @@ VoidTask silly_task() {
 
 // LLVM: [[CoroFree]]:
 // LLVM:   %[[Size:.*]] = call i64 @llvm.coro.size.i64()
-// LLVM:   call void @_ZdlPvm(ptr noundef %[[FreeMem]], i64 noundef %[[Size]])
+// LLVM:   call void @_ZdlPvm(ptr allocptr noundef %[[FreeMem]], i64 noundef %[[Size]])
 // LLVM:   br label %[[AfterCoroFree]]
 
 // LLVM: [[AfterCoroFree]]:
@@ -299,7 +299,7 @@ VoidTask silly_task() {
 
 // OGCG: coro.free:
 // OGCG:   %[[Size:.*]] = call i64 @llvm.coro.size.i64()
-// OGCG:   call void @_ZdlPvm(ptr {{.*}} %[[FreeMem]], i64 {{.*}} %[[Size]])
+// OGCG:   call void @_ZdlPvm(ptr allocptr noundef %[[FreeMem]], i64 noundef %[[Size]])
 // OGCG:   br label %after.coro.free
 // OGCG: after.coro.free:
 
@@ -457,7 +457,7 @@ VoidTask silly_task() {
 // CIR-FLAT:   cir.brcond %[[NEEDS_FREE]] ^[[CORO_FREE:bb[0-9]+]], ^[[AFTER_CORO_FREE:bb[0-9]+]]
 // CIR-FLAT: ^[[CORO_FREE]]:
 // CIR-FLAT:   %[[SIZE2:.*]] = cir.coro.intrinsic.size()
-// CIR-FLAT:   cir.call @_ZdlPvm(%[[MEM_TO_FREE]], %[[SIZE2]])
+// CIR-FLAT:   cir.call @_ZdlPvm(%[[MEM_TO_FREE]], %[[SIZE2]]) nothrow : (!cir.ptr<!void> {llvm.allocptr, llvm.noundef}, !u64i {llvm.noundef}) -> ()
 // CIR-FLAT:   cir.br ^[[AFTER_CORO_FREE]]
 // CIR-FLAT: ^[[AFTER_CORO_FREE]]:
 // CIR-FLAT-NEXT:   cir.br ^[[CORO_RET]]
@@ -2509,10 +2509,10 @@ folly::coro::Task<int __complex__> complex_co_await() noexcept {
 // OGCG: await.ready:
 // OGCG:   %[[RESUME_VAL:.*]] = call noundef i64 @_ZN5folly4coro4TaskICiE12await_resumeEv(ptr noundef nonnull align 1 dereferenceable(1) %{{.*}})
 // OGCG:   store i64 %[[RESUME_VAL]], ptr %[[RESUME_VAL_ADDR]], align 4
-// OGCG:   %[[RESUME_REAL_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[RESUME_VAL_ADDR]], i32 0, i32 0
+// OGCG:   %[[RESUME_REAL_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RESUME_VAL_ADDR]], i64 0
 // OGCG:   %[[RESUME_REAL:.*]] = load i32, ptr %[[RESUME_REAL_PTR]], align 4
 // OGCG:   store i32 %[[RESUME_REAL]], ptr %[[RESUME_REAL_ADDR]], align 4
-// OGCG:   %[[RESUME_IMAG_PTR:.*]] = getelementptr inbounds nuw { i32, i32 }, ptr %[[RESUME_VAL_ADDR]], i32 0, i32 1
+// OGCG:   %[[RESUME_IMAG_PTR:.*]] = getelementptr inbounds nuw i8, ptr %[[RESUME_VAL_ADDR]], i64 4
 // OGCG:   %[[RESUME_IMAG:.*]] = load i32, ptr %[[RESUME_IMAG_PTR]], align 4
 // OGCG:   store i32 %[[RESUME_IMAG]], ptr %[[RESUME_IMAG_ADDR]], align 4
 // OGCG:   br label %[[CLEANUP_FROM_AWAIT_READY:.*]]

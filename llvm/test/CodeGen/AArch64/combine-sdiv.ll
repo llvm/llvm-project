@@ -40,9 +40,8 @@ define <4 x i32> @combine_vec_sdiv_by_negone(<4 x i32> %x) {
 define i32 @combine_sdiv_by_minsigned(i32 %x) {
 ; CHECK-SD-LABEL: combine_sdiv_by_minsigned:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    mov w8, #-2147483648 // =0x80000000
-; CHECK-SD-NEXT:    cmp w0, w8
-; CHECK-SD-NEXT:    cset w0, eq
+; CHECK-SD-NEXT:    cmp wzr, w0
+; CHECK-SD-NEXT:    cset w0, vs
 ; CHECK-SD-NEXT:    ret
 ;
 ; CHECK-GI-LABEL: combine_sdiv_by_minsigned:
@@ -1248,8 +1247,7 @@ define i8 @combine_i8_sdiv_pow2(i8 %x) {
 ; CHECK-SD-LABEL: combine_i8_sdiv_pow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxtb w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #11, #4
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #28
 ; CHECK-SD-NEXT:    sbfx w0, w8, #4, #4
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1268,8 +1266,7 @@ define i8 @combine_i8_sdiv_negpow2(i8 %x) {
 ; CHECK-SD-LABEL: combine_i8_sdiv_negpow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxtb w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #9, #6
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #26
 ; CHECK-SD-NEXT:    sxtb w8, w8
 ; CHECK-SD-NEXT:    neg w0, w8, asr #6
 ; CHECK-SD-NEXT:    ret
@@ -1290,8 +1287,7 @@ define i16 @combine_i16_sdiv_pow2(i16 %x) {
 ; CHECK-SD-LABEL: combine_i16_sdiv_pow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxth w8, w0
-; CHECK-SD-NEXT:    ubfx w8, w8, #27, #4
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #28
 ; CHECK-SD-NEXT:    sbfx w0, w8, #4, #12
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1310,8 +1306,7 @@ define i16 @combine_i16_sdiv_negpow2(i16 %x) {
 ; CHECK-SD-LABEL: combine_i16_sdiv_negpow2:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    sxth w8, w0
-; CHECK-SD-NEXT:    lsr w8, w8, #23
-; CHECK-SD-NEXT:    add w8, w0, w8, uxtb
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #24
 ; CHECK-SD-NEXT:    sxth w8, w8
 ; CHECK-SD-NEXT:    neg w0, w8, asr #8
 ; CHECK-SD-NEXT:    ret
@@ -1436,9 +1431,8 @@ define i5 @combine_i5_sdiv_const7(i5 %x) {
 define i5 @combine_i5_sdiv_const100(i5 %x) {
 ; CHECK-SD-LABEL: combine_i5_sdiv_const100:
 ; CHECK-SD:       // %bb.0:
-; CHECK-SD-NEXT:    sbfx w8, w0, #4, #1
-; CHECK-SD-NEXT:    and w8, w8, #0x3
-; CHECK-SD-NEXT:    add w8, w0, w8
+; CHECK-SD-NEXT:    sbfx w8, w0, #0, #5
+; CHECK-SD-NEXT:    add w8, w0, w8, lsr #30
 ; CHECK-SD-NEXT:    sbfx w0, w8, #2, #3
 ; CHECK-SD-NEXT:    ret
 ;
@@ -1868,15 +1862,15 @@ define <2 x i64> @combine_vec_sdiv_nonuniform_v2i64(<2 x i64> %x) {
 ; CHECK-SD-LABEL: combine_vec_sdiv_nonuniform_v2i64:
 ; CHECK-SD:       // %bb.0:
 ; CHECK-SD-NEXT:    mov x8, #18725 // =0x4925
-; CHECK-SD-NEXT:    fmov x10, d0
-; CHECK-SD-NEXT:    mov x9, v0.d[1]
+; CHECK-SD-NEXT:    fmov x9, d0
+; CHECK-SD-NEXT:    mov x10, v0.d[1]
 ; CHECK-SD-NEXT:    movk x8, #9362, lsl #16
 ; CHECK-SD-NEXT:    movk x8, #37449, lsl #32
 ; CHECK-SD-NEXT:    movk x8, #18724, lsl #48
-; CHECK-SD-NEXT:    smulh x8, x10, x8
-; CHECK-SD-NEXT:    mov x10, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
-; CHECK-SD-NEXT:    eor x10, x10, #0x8000000000000001
-; CHECK-SD-NEXT:    smulh x9, x9, x10
+; CHECK-SD-NEXT:    smulh x8, x9, x8
+; CHECK-SD-NEXT:    mov x9, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
+; CHECK-SD-NEXT:    eor x9, x9, #0x8000000000000001
+; CHECK-SD-NEXT:    smulh x9, x10, x9
 ; CHECK-SD-NEXT:    asr x10, x8, #1
 ; CHECK-SD-NEXT:    add x8, x10, x8, lsr #63
 ; CHECK-SD-NEXT:    add x9, x9, x9, lsr #63
@@ -1887,15 +1881,15 @@ define <2 x i64> @combine_vec_sdiv_nonuniform_v2i64(<2 x i64> %x) {
 ; CHECK-GI-LABEL: combine_vec_sdiv_nonuniform_v2i64:
 ; CHECK-GI:       // %bb.0:
 ; CHECK-GI-NEXT:    mov x8, #18725 // =0x4925
-; CHECK-GI-NEXT:    fmov x10, d0
-; CHECK-GI-NEXT:    mov x9, v0.d[1]
+; CHECK-GI-NEXT:    fmov x9, d0
+; CHECK-GI-NEXT:    mov x10, v0.d[1]
 ; CHECK-GI-NEXT:    movk x8, #9362, lsl #16
 ; CHECK-GI-NEXT:    movk x8, #37449, lsl #32
 ; CHECK-GI-NEXT:    movk x8, #18724, lsl #48
-; CHECK-GI-NEXT:    smulh x8, x10, x8
-; CHECK-GI-NEXT:    mov x10, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
-; CHECK-GI-NEXT:    eor x10, x10, #0x8000000000000001
-; CHECK-GI-NEXT:    smulh x9, x9, x10
+; CHECK-GI-NEXT:    smulh x8, x9, x8
+; CHECK-GI-NEXT:    mov x9, #-6148914691236517206 // =0xaaaaaaaaaaaaaaaa
+; CHECK-GI-NEXT:    eor x9, x9, #0x8000000000000001
+; CHECK-GI-NEXT:    smulh x9, x10, x9
 ; CHECK-GI-NEXT:    asr x8, x8, #1
 ; CHECK-GI-NEXT:    add x8, x8, x8, lsr #63
 ; CHECK-GI-NEXT:    add x9, x9, x9, lsr #63

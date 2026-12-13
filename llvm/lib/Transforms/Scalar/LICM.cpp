@@ -210,6 +210,8 @@ struct LegacyLICMPass : public LoopPass {
     auto *SE = getAnalysisIfAvailable<ScalarEvolutionWrapperPass>();
     MemorySSA *MSSA = &getAnalysis<MemorySSAWrapperPass>().getMSSA();
     MemorySSAUpdater MSSAU(MSSA);
+    LoopInfo &LI = getAnalysis<LoopInfoWrapperPass>().getLoopInfo();
+    EarliestEscapeAnalysis EEA(MSSA->getDomTree(), &LI);
     // For the old PM, we can't use OptimizationRemarkEmitter as an analysis
     // pass. Function analyses need to be preserved across loop transformations
     // but ORE cannot be preserved (see comment before the pass definition).
@@ -220,9 +222,10 @@ struct LegacyLICMPass : public LoopPass {
     LICMDependencies Deps{
         SinkAndHoistDependencies{
             getAnalysis<AAResultsWrapperPass>().getAAResults(),
-            getAnalysis<DominatorTreeWrapperPass>().getDomTree(), MSSAU, &ORE},
+            getAnalysis<DominatorTreeWrapperPass>().getDomTree(), MSSAU, EEA,
+            &ORE},
         getAnalysis<AssumptionCacheTracker>().getAssumptionCache(*F),
-        getAnalysis<LoopInfoWrapperPass>().getLoopInfo(),
+        LI,
         getAnalysis<TargetLibraryInfoWrapperPass>().getTLI(*F),
         getAnalysis<TargetTransformInfoWrapperPass>().getTTI(*F),
         SE ? &SE->getSE() : nullptr,
@@ -261,7 +264,8 @@ PreservedAnalyses LICMPass::run(Loop &L, LoopAnalysisManager &AM,
 
   MemorySSAUpdater MSSAU(AR.MSSA);
   ICFLoopSafetyInfo SafetyInfo(&L);
-  SinkAndHoistDependencies SHDeps{AR.AA, AR.DT, MSSAU, &ORE};
+  EarliestEscapeAnalysis EEA(AR.DT, &AR.LI);
+  SinkAndHoistDependencies SHDeps{AR.AA, AR.DT, MSSAU, EEA, &ORE};
   LICMDependencies Deps{SHDeps, AR.AC,  AR.LI,     AR.TLI,
                         AR.TTI, &AR.SE, SafetyInfo};
   LoopInvariantCodeMotion LICM(getScalarOptions(L), Opts);
@@ -298,7 +302,8 @@ PreservedAnalyses LNICMPass::run(LoopNest &LN, LoopAnalysisManager &AM,
   MemorySSAUpdater MSSAU(AR.MSSA);
   Loop &OutermostLoop = LN.getOutermostLoop();
   ICFLoopSafetyInfo SafetyInfo(&OutermostLoop);
-  SinkAndHoistDependencies SHDeps{AR.AA, AR.DT, MSSAU, &ORE};
+  EarliestEscapeAnalysis EEA(AR.DT, &AR.LI);
+  SinkAndHoistDependencies SHDeps{AR.AA, AR.DT, MSSAU, EEA, &ORE};
   LICMDependencies Deps{SHDeps, AR.AC,  AR.LI,     AR.TLI,
                         AR.TTI, &AR.SE, SafetyInfo};
   LoopInvariantCodeMotion LICM(getScalarOptions(OutermostLoop), Opts);
@@ -1031,8 +1036,7 @@ static bool isFoldableInLoop(const Instruction &I, const Loop *CurLoop,
     // it optimistically assumes that a GEP will fold into addressing mode
     // regardless of its users.
     const BasicBlock *BB = GEP->getParent();
-    for (const User *U : GEP->users()) {
-      const Instruction *UI = cast<Instruction>(U);
+    for (const Instruction *UI : GEP->users()) {
       if (CurLoop->contains(UI) &&
           (BB != UI->getParent() ||
            (!isa<StoreInst>(UI) && !isa<LoadInst>(UI))))
@@ -1055,8 +1059,7 @@ static bool isNotUsedOrFoldableInLoop(const Instruction &I, const Loop *CurLoop,
                                       TargetTransformInfo *TTI,
                                       bool &FoldableInLoop, bool LoopNestMode) {
   bool IsFoldable = isFoldableInLoop(I, CurLoop, TTI);
-  for (const User *U : I.users()) {
-    const Instruction *UI = cast<Instruction>(U);
+  for (const Instruction *UI : I.users()) {
     if (const PHINode *PN = dyn_cast<PHINode>(UI)) {
       const BasicBlock *BB = PN->getParent();
       // We cannot sink uses in catchswitches.
@@ -1077,7 +1080,7 @@ static bool isNotUsedOrFoldableInLoop(const Instruction &I, const Loop *CurLoop,
                UI->getNumOperands() == 1) {
           if (!CurLoop->contains(UI))
             break;
-          UI = cast<Instruction>(UI->user_back());
+          UI = UI->user_back();
         }
       }
     }
@@ -1170,14 +1173,22 @@ static Instruction *cloneInstructionInExitBlock(
   return New;
 }
 
-static void eraseInstruction(Instruction &I, const LICMDependencies &Deps) {
+static void removeInstructionFromDeps(Instruction &I,
+                                      const LICMDependencies &Deps) {
   Deps.MSSAU.removeMemoryAccess(&I);
   Deps.SafetyInfo.removeInstruction(&I);
+  Deps.EEA.removeInstruction(&I);
+}
+
+static void eraseInstruction(Instruction &I, const LICMDependencies &Deps) {
+  removeInstructionFromDeps(I, Deps);
   I.eraseFromParent();
 }
 
 static void moveInstructionBefore(Instruction &I, BasicBlock::iterator Dest,
                                   const LICMDependencies &Deps) {
+  // Moving a capture may invalidate the cached earliest escapes.
+  Deps.EEA.insertPotentialCapture(&I);
   Deps.SafetyInfo.removeInstruction(&I);
   Deps.SafetyInfo.insertInstructionTo(&I, Dest->getParent());
   I.moveBefore(*Dest->getParent(), Dest);
@@ -1304,7 +1315,7 @@ static bool sink(Instruction &I, const LICMDependencies &Deps,
   SmallPtrSet<Instruction *, 8> VisitedUsers;
   for (Instruction::user_iterator UI = I.user_begin(), UE = I.user_end();
        UI != UE;) {
-    auto *User = cast<Instruction>(*UI);
+    auto *User = *UI;
     Use &U = UI.getUse();
     ++UI;
 
@@ -1573,8 +1584,7 @@ public:
   }
 
   void instructionDeleted(Instruction *I) const override {
-    Deps.SafetyInfo.removeInstruction(I);
-    Deps.MSSAU.removeMemoryAccess(I);
+    removeInstructionFromDeps(*I, Deps);
   }
 
   bool shouldDelete(Instruction *I) const override {
@@ -1685,10 +1695,15 @@ bool llvm::promoteLoopAccessesToScalars(
   // if an exception is thrown on the first iteration of the loop, the original
   // store is never executed, but the exit blocks are not executed either.
 
-  bool DereferenceableInPH = false;
   bool StoreIsGuaranteedToExecute = false;
   bool LoadIsGuaranteedToExecute = false;
   bool FoundLoadToPromote = false;
+  // The pointers in PointerMustAliases are only known to be equal where their
+  // accesses execute: a pointer used under a condition in the loop may carry
+  // poison-generating flags that only hold under that condition. Use the
+  // pointer through which dereferenceability in the preheader was proven for
+  // the accesses inserted outside the loop. Null if it has not been proven.
+  Value *DereferenceablePtr = nullptr;
 
   // Goes from Unknown to either Safe or Unsafe, but can't switch between them.
   enum {
@@ -1756,12 +1771,13 @@ bool llvm::promoteLoopAccessesToScalars(
         // sufficient alignment at the target location.  Proving it guaranteed
         // to execute does as well.  Thus we can increase our guaranteed
         // alignment as well.
-        if (!DereferenceableInPH || (InstAlignment > Alignment))
+        if (!DereferenceablePtr || (InstAlignment > Alignment))
           if (isSafeToExecuteUnconditionally(
                   *Load, &Deps.DT, &Deps.TLI, CurLoop, &Deps.SafetyInfo,
                   Deps.ORE, Preheader->getTerminator(), &Deps.AC,
                   AllowSpeculation)) {
-            DereferenceableInPH = true;
+            if (!DereferenceablePtr)
+              DereferenceablePtr = ASIV;
             Alignment = std::max(Alignment, InstAlignment);
           }
       } else if (const StoreInst *Store = dyn_cast<StoreInst>(UI)) {
@@ -1785,7 +1801,8 @@ bool llvm::promoteLoopAccessesToScalars(
             Deps.SafetyInfo.isGuaranteedToExecute(*UI, &Deps.DT);
         StoreIsGuaranteedToExecute |= GuaranteedToExecute;
         if (GuaranteedToExecute) {
-          DereferenceableInPH = true;
+          if (!DereferenceablePtr)
+            DereferenceablePtr = ASIV;
           if (StoreSafety == StoreSafetyUnknown)
             StoreSafety = StoreSafe;
           Alignment = std::max(Alignment, InstAlignment);
@@ -1805,13 +1822,13 @@ bool llvm::promoteLoopAccessesToScalars(
 
         // If the store is not guaranteed to execute, we may still get
         // deref info through it.
-        if (!DereferenceableInPH) {
-          DereferenceableInPH = isDereferenceableAndAlignedPointer(
-              Store->getPointerOperand(), Store->getValueOperand()->getType(),
-              Store->getAlign(),
-              SimplifyQuery(MDL, &Deps.TLI, &Deps.DT, &Deps.AC,
-                            Preheader->getTerminator()));
-        }
+        if (!DereferenceablePtr &&
+            isDereferenceableAndAlignedPointer(
+                Store->getPointerOperand(), Store->getValueOperand()->getType(),
+                Store->getAlign(),
+                SimplifyQuery(MDL, &Deps.TLI, &Deps.DT, &Deps.AC,
+                              Preheader->getTerminator())))
+          DereferenceablePtr = ASIV;
       } else
         continue; // Not a load or store.
 
@@ -1846,10 +1863,12 @@ bool llvm::promoteLoopAccessesToScalars(
     return false;
 
   // If we couldn't prove we can hoist the load, bail.
-  if (!DereferenceableInPH) {
+  if (!DereferenceablePtr) {
     LLVM_DEBUG(dbgs() << "Not promoting: Not dereferenceable in preheader\n");
     return false;
   }
+
+  SomePtr = DereferenceablePtr;
 
   // We know we can hoist the load, but don't have a guaranteed store.
   // Check whether the location is writable and thread-local. If it is, then we
@@ -2029,7 +2048,7 @@ static SmallVector<PointersAndHasReadsOutsideSet, 0> collectPromotionCandidates(
     const LICMDependencies &Deps,
     const SmallPtrSetImpl<const MDNode *> &LoopLocalAliasScopes, Loop *L) {
   MemorySSA *MSSA = Deps.MSSAU.getMemorySSA();
-  BatchAAResults BatchAA(Deps.AA);
+  BatchAAResults BatchAA(Deps.AA, &Deps.EEA);
   AliasSetTracker AST(BatchAA);
 
   // Only conditionally executed stores need this, so compute it on demand to
@@ -2118,7 +2137,7 @@ static bool noConflictingReadWrites(Instruction *I, Loop *CurLoop,
 
   MemorySSA *MSSA = Deps.MSSAU.getMemorySSA();
   auto *IMD = MSSA->getMemoryAccess(I);
-  BatchAAResults BAA(Deps.AA);
+  BatchAAResults BAA(Deps.AA, &Deps.EEA);
   auto *Source = getClobberingMemoryAccess(*MSSA, BAA, Flags, IMD);
   // Make sure there are no clobbers inside the loop.
   if (!MSSA->isLiveOnEntryDef(Source) && CurLoop->contains(Source->getBlock()))
@@ -2165,7 +2184,7 @@ static bool pointerInvalidatedByLoop(const SinkAndHoistDependencies &Deps,
     // 2) the earliest access is at the loop header,
     // if the memory loaded is the phi node
 
-    BatchAAResults BAA(MSSA->getAA());
+    BatchAAResults BAA(MSSA->getAA(), &Deps.EEA);
     MemoryAccess *Source = getClobberingMemoryAccess(*MSSA, BAA, Flags, MU);
     return !MSSA->isLiveOnEntryDef(Source) &&
            CurLoop->contains(Source->getBlock()) &&

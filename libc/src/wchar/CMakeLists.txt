@@ -29,6 +29,7 @@ add_entrypoint_object(
   DEPENDS
     libc.hdr.types.size_t
     libc.hdr.types.wchar_t
+    libc.src.string.string_utils
 )
 
 add_entrypoint_object(
@@ -519,7 +520,7 @@ add_entrypoint_object(
     wcslcat.h
   DEPENDS
     libc.hdr.types.size_t
-    libc.hdr.wchar_macros
+    libc.hdr.types.wchar_t
     libc.src.string.string_utils
 )
 
