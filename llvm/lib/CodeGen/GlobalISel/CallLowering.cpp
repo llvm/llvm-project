@@ -1331,6 +1331,16 @@ bool CallLowering::resultsCompatible(CallLoweringInfo &Info,
   return true;
 }
 
+void CallLowering::addCallSiteInfo(MachineInstr &Call,
+                                   const CallLoweringInfo &Info) const {
+  MachineFunction::CallSiteInfo CSInfo;
+  if (Info.CB)
+    Info.CB->getCalleesMetadata(CSInfo.Callees);
+  MachineFunction &MF = *Call.getMF();
+  if (MF.needsCallSiteInfo(CSInfo))
+    MF.addCallSiteInfo(&Call, std::move(CSInfo));
+}
+
 LLT CallLowering::ValueHandler::getStackValueStoreType(
     const DataLayout &DL, const CCValAssign &VA, ISD::ArgFlagsTy Flags) const {
   const MVT ValVT = VA.getValVT();

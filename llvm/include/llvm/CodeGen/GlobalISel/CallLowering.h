@@ -452,6 +452,11 @@ protected:
                          ValueAssigner &CalleeAssigner,
                          ValueAssigner &CallerAssigner) const;
 
+  /// Record the call site info of \p Call, the call instruction that the
+  /// target created for \p Info, if the function needs it. The info has the
+  /// callees from the !callees metadata of the call.
+  void addCallSiteInfo(MachineInstr &Call, const CallLoweringInfo &Info) const;
+
 public:
   CallLowering(const TargetLowering *TLI) : TLI(TLI) {}
   virtual ~CallLowering() = default;
