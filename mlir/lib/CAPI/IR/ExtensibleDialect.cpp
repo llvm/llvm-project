@@ -21,10 +21,8 @@ DEFINE_C_API_PTR_METHODS(MlirDynamicOpDefinition, DynamicOpDefinition)
 
 bool mlirDynamicOpTraitAttach(MlirDynamicOpTrait dynamicOpTrait,
                               MlirStringRef opName, MlirContext context) {
-  std::unique_ptr<DynamicOpTrait> trait(unwrap(dynamicOpTrait));
-  auto *opDef = DynamicOpDefinition::lookup(unwrap(opName), unwrap(context));
-  assert(opDef && "expected a registered dynamic operation");
-  return opDef->addTrait(std::move(trait));
+  return mlirDynamicOpDefinitionAddTrait(
+      mlirDynamicOpDefinitionLookup(opName, context), dynamicOpTrait);
 }
 
 MlirDynamicOpTrait mlirDynamicOpTraitIsTerminatorCreate() {
@@ -219,6 +217,14 @@ mlirDynamicAttrDefinitionGetDialect(MlirDynamicAttrDefinition attrDef) {
 MlirDynamicOpDefinition mlirDynamicOpDefinitionLookup(MlirStringRef opName,
                                                       MlirContext context) {
   return wrap(DynamicOpDefinition::lookup(unwrap(opName), unwrap(context)));
+}
+
+bool mlirDynamicOpDefinitionAddTrait(MlirDynamicOpDefinition opDef,
+                                     MlirDynamicOpTrait dynamicOpTrait) {
+  assert(!mlirDynamicOpDefinitionIsNull(opDef) &&
+         "expected a registered dynamic operation");
+  std::unique_ptr<DynamicOpTrait> trait(unwrap(dynamicOpTrait));
+  return unwrap(opDef)->addTrait(std::move(trait));
 }
 
 void mlirDynamicOpDefinitionSetGetCanonicalizationPatternsFn(

@@ -46,6 +46,9 @@ DEFINE_C_API_STRUCT(MlirDynamicOpDefinition, void);
 /// TypeID was already attached.
 ///
 /// Takes ownership of the trait regardless of the return value.
+///
+/// Deprecated, please use `mlirDynamicOpDefinitionLookup` followed by
+/// `mlirDynamicOpDefinitionAddTrait`.
 MLIR_CAPI_EXPORTED bool
 mlirDynamicOpTraitAttach(MlirDynamicOpTrait dynamicOpTrait,
                          MlirStringRef opName, MlirContext context);
@@ -194,6 +197,13 @@ static inline bool
 mlirDynamicOpDefinitionIsNull(MlirDynamicOpDefinition opDef) {
   return !opDef.ptr;
 }
+
+/// Add a trait to a non-null dynamic operation definition.
+/// Returns true if the trait was added and false if a trait with the same
+/// TypeID was already present. Takes ownership of the trait in either case.
+MLIR_CAPI_EXPORTED bool
+mlirDynamicOpDefinitionAddTrait(MlirDynamicOpDefinition opDef,
+                                MlirDynamicOpTrait dynamicOpTrait);
 
 /// Populate the canonicalization patterns for a dynamic operation. The pattern
 /// set is borrowed and may only be used during the callback.

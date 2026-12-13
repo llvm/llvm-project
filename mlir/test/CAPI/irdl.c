@@ -42,13 +42,17 @@ const char newDialectUsage[] = "\
 
 static void testDynamicOpTraitAttachment(MlirContext ctx) {
   MlirStringRef opName = mlirStringRefCreateFromCString("foo.op");
-  // CHECK:      Attach trait: 1
-  // CHECK-NEXT: Attach trait: 0
-  for (int i = 0; i < 2; ++i) {
-    bool attached = mlirDynamicOpTraitAttach(
-        mlirDynamicOpTraitRecursiveMemoryEffectsCreate(), opName, ctx);
-    fprintf(stderr, "Attach trait: %d\n", attached);
-  }
+  MlirDynamicOpDefinition def = mlirDynamicOpDefinitionLookup(opName, ctx);
+  // CHECK: Add trait: 1
+  bool added = mlirDynamicOpDefinitionAddTrait(
+      def, mlirDynamicOpTraitRecursiveMemoryEffectsCreate());
+  fprintf(stderr, "Add trait: %d\n", added);
+
+  // The deprecated name-based API sees the same trait.
+  // CHECK-NEXT: Attach duplicate trait: 0
+  added = mlirDynamicOpTraitAttach(
+      mlirDynamicOpTraitRecursiveMemoryEffectsCreate(), opName, ctx);
+  fprintf(stderr, "Attach duplicate trait: %d\n", added);
 }
 
 static void populatePatterns(MlirRewritePatternSet patterns, MlirContext ctx,

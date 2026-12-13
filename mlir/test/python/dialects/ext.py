@@ -649,6 +649,19 @@ def testExtDialectWithRegion():
 
     with Context(), Location.unknown():
         TestRegion.load()
+        assert not IsTerminatorTrait.attach(YieldOp)
+        assert not ParentIsIfTrait.attach(YieldOp.OPERATION_NAME)
+        for trait, name in (
+            (IsTerminatorTrait, "builtin.module"),
+            (ParentIsIfTrait, "ext_region.missing"),
+        ):
+            try:
+                trait.attach(name)
+            except ValueError as e:
+                assert name in str(e)
+            else:
+                raise AssertionError(f"expected trait attachment to fail for {name}")
+
         # CHECK: irdl.dialect @ext_region {
         # CHECK:   irdl.operation @if {
         # CHECK:     %0 = irdl.is i1
