@@ -559,7 +559,12 @@ public:
   // Operations in a default argument or default member initializer are
   // reported where it is used, since that is where they are performed.
   void VisitCXXDefaultArgExpr(const CXXDefaultArgExpr *E) {
+    SmallVector<const Expr *, 4> Added;
+    if (ExemptDefaultArgs.count(E))
+      exemptInit(E->getExpr(), /*InDefaultArg=*/true, &Added);
     visitAtUseLocation(E->getExpr(), E->getUsedLocation());
+    for (const Expr *Exempted : Added)
+      ExemptInits.erase(Exempted);
   }
 
   void VisitCXXDefaultInitExpr(const CXXDefaultInitExpr *E) {
@@ -583,22 +588,44 @@ private:
   /// initializes: its converting constructor or conversion function call and
   /// the destruction of the temporary it creates.
   void exemptParamInit(const Expr *Arg) {
+    exemptInit(Arg, /*InDefaultArg=*/false, nullptr);
+  }
+
+  /// The default arguments used by the initialization of an exempt
+  /// parameter. Their initializations are exempt while each is visited.
+  llvm::SmallPtrSet<const CXXDefaultArgExpr *, 4> ExemptDefaultArgs;
+
+  /// Exempts the initialization \p Arg. A default argument's expression is
+  /// shared by all its uses, so the use is recorded instead, and when it is
+  /// visited, its initialization is exempted (with \p InDefaultArg set) for
+  /// the duration of that visit only, recording the additions in \p Added.
+  /// A default argument is not written at the call, so an explicit
+  /// temporary in it ('const A& a = A()') is part of the initialization.
+  void exemptInit(const Expr *Arg, bool InDefaultArg,
+                  SmallVectorImpl<const Expr *> *Added) {
+    auto Exempt = [&](const Expr *E) {
+      if (ExemptInits.insert(E).second && Added)
+        Added->push_back(E);
+    };
     while (Arg) {
       Arg = Arg->IgnoreParens();
-      if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(Arg)) {
-        ExemptInits.insert(BTE);
+      if (const auto *DAE = dyn_cast<CXXDefaultArgExpr>(Arg)) {
+        ExemptDefaultArgs.insert(DAE);
+        return;
+      } else if (const auto *BTE = dyn_cast<CXXBindTemporaryExpr>(Arg)) {
+        Exempt(BTE);
         Arg = BTE->getSubExpr();
       } else if (const auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Arg)) {
         Arg = MTE->getSubExpr();
       } else if (const auto *ICE = dyn_cast<ImplicitCastExpr>(Arg)) {
         Arg = ICE->getSubExpr();
       } else if (const auto *CE = dyn_cast<CXXConstructExpr>(Arg)) {
-        if (!isa<CXXTemporaryObjectExpr>(CE))
-          ExemptInits.insert(CE);
+        if (InDefaultArg || !isa<CXXTemporaryObjectExpr>(CE))
+          Exempt(CE);
         return;
       } else if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(Arg)) {
         if (isa_and_nonnull<CXXConversionDecl>(MCE->getMethodDecl()))
-          ExemptInits.insert(MCE);
+          Exempt(MCE);
         return;
       } else {
         return;
@@ -640,6 +667,15 @@ private:
     if (const auto *MCE = dyn_cast<CXXMemberCallExpr>(CE))
       if (isUnsafeQualifiedOperand(MCE->getImplicitObjectArgument()))
         return true;
+    // 'x[i; unsafe]' of a class calls 'operator[](..., no_runtime_check)'
+    // with a tag argument built at the ']', which nothing written spans.
+    if (const auto *OCE = dyn_cast<CXXOperatorCallExpr>(CE);
+        OCE && OCE->getOperator() == OO_Subscript && OCE->getNumArgs() > 2) {
+      const Expr *Tag = OCE->getArg(OCE->getNumArgs() - 1)->IgnoreImplicit();
+      if (Tag->getBeginLoc() == OCE->getEndLoc() &&
+          Tag->getEndLoc() == OCE->getEndLoc())
+        return true;
+    }
     return llvm::any_of(CE->arguments(), isUnsafeQualifiedOperand);
   }
 
