@@ -23319,33 +23319,35 @@ BoUpSLP::isGatherShuffledSingleRegisterEntry(
     };
     InstructionCost ShuffleCost = GetShuffleCost(SubMask, Entries, VecTy);
     std::optional<unsigned> BestEntry;
-    for (unsigned K : seq<unsigned>(Entries.size())) {
-      if (Entries.size() == 1 || !Entries[K]->isGather())
-        continue;
-      SmallVector<int> EntryMask(SubMask.begin(), SubMask.end());
-      APInt DemandedElts = APInt::getZero(SubMask.size());
-      bool IsIdentity = true;
-      for (auto [I, Idx] : enumerate(EntryMask)) {
-        if (Idx == PoisonMaskElem)
+    if (Entries.size() > 1) {
+      for (auto [K, E] : enumerate(Entries)) {
+        if (!E->isGather())
           continue;
-        if (Idx / NewVF != K) {
-          Idx = PoisonMaskElem;
-          DemandedElts.setBit(I);
-          continue;
+        SmallVector<int> EntryMask(SubMask.begin(), SubMask.end());
+        APInt DemandedElts = APInt::getZero(SubMask.size());
+        bool IsIdentity = true;
+        for (auto [I, Idx] : enumerate(EntryMask)) {
+          if (Idx == PoisonMaskElem)
+            continue;
+          if (Idx / NewVF != K) {
+            Idx = PoisonMaskElem;
+            DemandedElts.setBit(I);
+            continue;
+          }
+          Idx %= NewVF;
+          IsIdentity &= static_cast<int>(I) == Idx;
         }
-        Idx %= NewVF;
-        IsIdentity &= static_cast<int>(I) == Idx;
-      }
-      InstructionCost Cost = 0;
-      if (!IsIdentity)
-        Cost = GetShuffleCost(EntryMask, Entries[K], VecTy);
-      Cost +=
-          getScalarizationOverhead(*TTI, Opts.slp_revec, VL.front()->getType(),
-                                   MaskVecTy, DemandedElts, /*Insert=*/true,
-                                   /*Extract=*/false, CostKind);
-      if (Cost < ShuffleCost) {
-        ShuffleCost = Cost;
-        BestEntry = K;
+        InstructionCost Cost = 0;
+        if (!IsIdentity)
+          Cost = GetShuffleCost(EntryMask, E, VecTy);
+        Cost += getScalarizationOverhead(*TTI, Opts.slp_revec,
+                                         VL.front()->getType(), MaskVecTy,
+                                         DemandedElts, /*Insert=*/true,
+                                         /*Extract=*/false, CostKind);
+        if (Cost < ShuffleCost) {
+          ShuffleCost = Cost;
+          BestEntry = K;
+        }
       }
     }
     APInt DemandedElts = APInt::getAllOnes(SubMask.size());
