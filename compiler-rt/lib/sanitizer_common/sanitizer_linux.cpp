@@ -1520,8 +1520,10 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
 uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
                     int *parent_tidptr, void *newtls, int *child_tidptr) {
   register uptr res __asm__("$2");
-  if (!fn || !child_stack)
-    return -EINVAL;
+  if (!fn || !child_stack) {
+    errno = EINVAL;
+    return -1;
+  }
   CHECK_EQ(0, (uptr)child_stack % 16);
   child_stack = (char *)child_stack - 2 * sizeof(unsigned long long);
   ((unsigned long long *)child_stack)[0] = (uptr)fn;
@@ -1579,6 +1581,11 @@ uptr internal_clone(int (*fn)(void *), void *child_stack, int flags, void *arg,
         "r"(a2), [nr_clone] "i"(__NR_clone), [nr_exit] "i"(__NR_exit)
       : "memory", "$1", "$3", "$9", "$10", "$11", "$12", "$13", "$14", "$15",
         "$24", "$25", "hi", "lo");
+  // A failed syscall sets $a3 and leaves a positive errno in $v0.
+  if (a3) {
+    errno = res;
+    return -1;
+  }
   return res;
 }
 #    elif SANITIZER_RISCV64
