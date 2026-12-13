@@ -10,7 +10,6 @@
 #include "../utils/ASTUtils.h"
 #include "../utils/OptionsUtils.h"
 #include "clang/AST/ASTContext.h"
-#include "clang/AST/ParentMapContext.h"
 #include "clang/ASTMatchers/ASTMatchFinder.h"
 #include "clang/Lex/Lexer.h"
 #include <optional>
@@ -131,6 +130,11 @@ shouldReplaceLiteralSuffix(const Expr &Literal,
   if (!std::isdigit(static_cast<unsigned char>(LiteralSourceText.front())))
     return std::nullopt;
 
+  // An underscore identifies a user-defined literal suffix, which must not be
+  // treated as a built-in literal suffix.
+  if (LiteralSourceText.find('_') != StringRef::npos)
+    return std::nullopt;
+
   size_t Skip = 0;
 
   // Do we need to ignore something before actually looking for the suffix?
@@ -203,40 +207,6 @@ void UppercaseLiteralSuffixCheck::check(
     const MatchFinder::MatchResult &Result) {
   const auto *const Literal = Result.Nodes.getNodeAs<Expr>("expr");
   const bool IsInteger = isa<IntegerLiteral>(Literal);
-
-  // A consteval user-defined literal in a default member initializer can be
-  // evaluated while building a user-provided constructor's initializer list.
-  // In that context, the literal's suffix may be mistaken for an integer
-  // suffix. Do not diagnose literals that are part of such an initializer.
-  if (IsInteger) {
-    auto &Parents = Result.Context->getParentMapContext();
-    for (const DynTypedNode &Parent : Parents.getParents(*Literal)) {
-      const auto *UDL = Parent.get<UserDefinedLiteral>();
-      if (!UDL)
-        continue;
-
-      const DynTypedNodeList UDLParents = Parents.getParents(*UDL);
-      if (UDLParents.size() != 1)
-        continue;
-      const auto *DefaultInit =
-          dyn_cast_or_null<CXXDefaultInitExpr>(UDLParents.begin()->get<Stmt>());
-      if (!DefaultInit)
-        continue;
-
-      const auto *Field = DefaultInit->getField();
-      if (!Field)
-        continue;
-
-      const auto *Record = dyn_cast<CXXRecordDecl>(Field->getParent());
-      if (!Record)
-        continue;
-
-      if (llvm::any_of(Record->ctors(), [](const CXXConstructorDecl *Ctor) {
-            return Ctor->isUserProvided();
-          }))
-        return;
-    }
-  }
 
   // We won't *always* want to diagnose.
   // We might have a suffix that is already uppercase.
