@@ -76,9 +76,10 @@ private:
   bool handleOstreamOperator(const CallEvent &Call, CheckerContext &C) const;
   bool handleSwap(ProgramStateRef State, SVal First, SVal Second,
                   CheckerContext &C) const;
-  std::pair<SVal, ProgramStateRef> retrieveOrConjureInnerPtrVal(
-      ProgramStateRef State, const MemRegion *ThisRegion,
-      ConstCFGElementRef Elem, QualType Type, CheckerContext &C) const;
+  std::pair<SVal, ProgramStateRef>
+  retrieveOrConjureInnerPtrVal(ProgramStateRef State,
+                               const MemRegion *ThisRegion, QualType Type,
+                               CheckerContext &C) const;
 
   using SmartPtrMethodHandlerFn =
       void (SmartPtrModeling::*)(const CallEvent &Call, CheckerContext &) const;
@@ -433,8 +434,8 @@ bool SmartPtrModeling::evalCall(const CallEvent &Call,
 }
 
 std::pair<SVal, ProgramStateRef> SmartPtrModeling::retrieveOrConjureInnerPtrVal(
-    ProgramStateRef State, const MemRegion *ThisRegion, ConstCFGElementRef Elem,
-    QualType Type, CheckerContext &C) const {
+    ProgramStateRef State, const MemRegion *ThisRegion, QualType Type,
+    CheckerContext &C) const {
   const auto *Ptr = State->get<TrackedRegionMap>(ThisRegion);
   if (Ptr)
     return {*Ptr, State};
@@ -464,7 +465,6 @@ bool SmartPtrModeling::handleComparisionOp(const CallEvent &Call,
   // https://en.cppreference.com/w/cpp/memory/unique_ptr/operator_cmp.
 
   auto makeSValFor = [&C, this](ProgramStateRef State, const Expr *E,
-                                ConstCFGElementRef Elem,
                                 SVal S) -> std::pair<SVal, ProgramStateRef> {
     if (S.isZeroConstant()) {
       return {S, State};
@@ -473,7 +473,7 @@ bool SmartPtrModeling::handleComparisionOp(const CallEvent &Call,
     assert(Reg &&
            "this pointer of std::unique_ptr should be obtainable as MemRegion");
     QualType Type = getInnerPointerType(C, E->getType()->getAsCXXRecordDecl());
-    return retrieveOrConjureInnerPtrVal(State, Reg, Elem, Type, C);
+    return retrieveOrConjureInnerPtrVal(State, Reg, Type, C);
   };
 
   SVal First = Call.getArgSVal(0);
@@ -487,10 +487,8 @@ bool SmartPtrModeling::handleComparisionOp(const CallEvent &Call,
   ProgramStateRef State = C.getState();
 
   SVal FirstPtrVal, SecondPtrVal;
-  std::tie(FirstPtrVal, State) =
-      makeSValFor(State, FirstExpr, Call.getCFGElementRef(), First);
-  std::tie(SecondPtrVal, State) =
-      makeSValFor(State, SecondExpr, Call.getCFGElementRef(), Second);
+  std::tie(FirstPtrVal, State) = makeSValFor(State, FirstExpr, First);
+  std::tie(SecondPtrVal, State) = makeSValFor(State, SecondExpr, Second);
   BinaryOperatorKind BOK =
       operationKindFromOverloadedOperator(OOK, true).GetBinaryOpUnsafe();
   auto RetVal = Bldr.evalBinOp(State, BOK, FirstPtrVal, SecondPtrVal,
@@ -717,8 +715,8 @@ void SmartPtrModeling::handleGet(const CallEvent &Call,
     return;
 
   SVal InnerPointerVal;
-  std::tie(InnerPointerVal, State) = retrieveOrConjureInnerPtrVal(
-      State, ThisRegion, Call.getCFGElementRef(), Call.getResultType(), C);
+  std::tie(InnerPointerVal, State) =
+      retrieveOrConjureInnerPtrVal(State, ThisRegion, Call.getResultType(), C);
   State =
       State->BindExpr(Call.getOriginExpr(), C.getStackFrame(), InnerPointerVal);
   // TODO: Add NoteTag, for how the raw pointer got using 'get' method.
