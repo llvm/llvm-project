@@ -760,22 +760,37 @@ define <2 x i64> @freeze_pmuldq_demanded_elt(ptr %p, ptr %q) {
 ; SSE-LABEL: freeze_pmuldq_demanded_elt:
 ; SSE:       # %bb.0:
 ; SSE-NEXT:    pmovsxbq {{.*#+}} xmm0 = [3,3]
-; SSE-NEXT:    pinsrq $0, (%rdi), %xmm0
-; SSE-NEXT:    pmovsxbq {{.*#+}} xmm1 = [5,5]
-; SSE-NEXT:    pinsrq $0, (%rsi), %xmm1
-; SSE-NEXT:    pmuldq %xmm0, %xmm1
-; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm1[2,3,2,3]
+; SSE-NEXT:    pmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0 # [u,5]
+; SSE-NEXT:    pshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
 ; SSE-NEXT:    retq
 ;
-; AVX-LABEL: freeze_pmuldq_demanded_elt:
-; AVX:       # %bb.0:
-; AVX-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
-; AVX-NEXT:    vpinsrq $0, (%rdi), %xmm0, %xmm0
-; AVX-NEXT:    vpmovsxbq {{.*#+}} xmm1 = [5,5]
-; AVX-NEXT:    vpinsrq $0, (%rsi), %xmm1, %xmm1
-; AVX-NEXT:    vpmuldq %xmm1, %xmm0, %xmm0
-; AVX-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
-; AVX-NEXT:    retq
+; AVX1-LABEL: freeze_pmuldq_demanded_elt:
+; AVX1:       # %bb.0:
+; AVX1-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX1-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [u,5]
+; AVX1-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX1-NEXT:    retq
+;
+; AVX2-LABEL: freeze_pmuldq_demanded_elt:
+; AVX2:       # %bb.0:
+; AVX2-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX2-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip), %xmm0, %xmm0 # [u,5]
+; AVX2-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX2-NEXT:    retq
+;
+; AVX512VL-LABEL: freeze_pmuldq_demanded_elt:
+; AVX512VL:       # %bb.0:
+; AVX512VL-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX512VL-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0
+; AVX512VL-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX512VL-NEXT:    retq
+;
+; AVX512DQVL-LABEL: freeze_pmuldq_demanded_elt:
+; AVX512DQVL:       # %bb.0:
+; AVX512DQVL-NEXT:    vpmovsxbq {{.*#+}} xmm0 = [3,3]
+; AVX512DQVL-NEXT:    vpmuldq {{\.?LCPI[0-9]+_[0-9]+}}(%rip){1to2}, %xmm0, %xmm0
+; AVX512DQVL-NEXT:    vpshufd {{.*#+}} xmm0 = xmm0[2,3,2,3]
+; AVX512DQVL-NEXT:    retq
   %a = load i64, ptr %p
   %b = load i64, ptr %q
   %x = insertelement <2 x i64> <i64 poison, i64 3>, i64 %a, i64 0
@@ -860,10 +875,9 @@ define <2 x i64> @freeze_pmuldq_demanded_elt_y_poison(ptr %p, ptr %q) {
 define <2 x i64> @pmuludq_zero_upper_elt(ptr %p, ptr %q) {
 ; SSE-LABEL: pmuludq_zero_upper_elt:
 ; SSE:       # %bb.0:
-; SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
 ; SSE-NEXT:    movq {{.*#+}} xmm1 = mem[0],zero
-; SSE-NEXT:    pmuludq %xmm0, %xmm1
-; SSE-NEXT:    movq {{.*#+}} xmm0 = xmm1[0],zero
+; SSE-NEXT:    movq {{.*#+}} xmm0 = mem[0],zero
+; SSE-NEXT:    pmuludq %xmm1, %xmm0
 ; SSE-NEXT:    retq
 ;
 ; AVX-LABEL: pmuludq_zero_upper_elt:
@@ -871,7 +885,6 @@ define <2 x i64> @pmuludq_zero_upper_elt(ptr %p, ptr %q) {
 ; AVX-NEXT:    vmovq {{.*#+}} xmm0 = mem[0],zero
 ; AVX-NEXT:    vmovq {{.*#+}} xmm1 = mem[0],zero
 ; AVX-NEXT:    vpmuludq %xmm1, %xmm0, %xmm0
-; AVX-NEXT:    vmovq {{.*#+}} xmm0 = xmm0[0],zero
 ; AVX-NEXT:    retq
   %a = load i64, ptr %p
   %b = load i64, ptr %q
