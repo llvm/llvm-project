@@ -16841,6 +16841,43 @@ static ExprResult BuildOverloadedBinOp(Sema &S, Scope *Sc, SourceLocation OpLoc,
   return S.CreateOverloadedBinOp(OpLoc, Opc, Functions, LHS, RHS);
 }
 
+/// [Safe C++] 'x = prvalue', with safety on, where x has a class type that
+/// owns its value the Safe C++ way (its parameters are destroyed in the
+/// callee: a class completed with safety on, a tuple or an array): as in
+/// Circle and Rust, the prvalue is evaluated, x's value is destroyed (unless
+/// it was relocated) and the new value is relocated into x. No assignment
+/// operator is called. The result is a built-in assignment of class type,
+/// which CodeGen emits so (CodeGenFunction::EmitSafeCxxRelocatingAssign).
+/// Unset if the assignment is not one.
+static std::optional<ExprResult>
+buildSafeCxxRelocatingAssign(Sema &S, SourceLocation OpLoc, Expr *LHS,
+                             Expr *RHS) {
+  if (LHS->isTypeDependent() || RHS->isTypeDependent() || !LHS->isLValue() ||
+      !RHS->isPRValue() || !S.isSafeCxxSafetyOn(OpLoc))
+    return std::nullopt;
+  QualType T = LHS->getType();
+  const auto *RD = T->getAsCXXRecordDecl();
+  if (!RD || T.isConstQualified() || T.isVolatileQualified() ||
+      !S.Context.hasSameUnqualifiedType(T, RHS->getType()))
+    return std::nullopt;
+  RD = RD->getDefinition();
+  if (!RD || RD->isUnion() || !RD->hasNonTrivialDestructor() ||
+      !RD->isParamDestroyedInCallee())
+    return std::nullopt;
+
+  // The old value is destroyed.
+  if (CXXDestructorDecl *Dtor = S.LookupDestructor(const_cast<CXXRecordDecl *>(RD))) {
+    S.MarkFunctionReferenced(OpLoc, Dtor);
+    S.CheckDestructorAccess(OpLoc, Dtor,
+                            S.PDiag(diag::err_access_dtor_temp) << T);
+    if (S.DiagnoseUseOfDecl(Dtor, OpLoc))
+      return ExprError();
+  }
+  return BinaryOperator::Create(S.Context, LHS, RHS, BO_Assign, T, VK_LValue,
+                                OK_Ordinary, OpLoc,
+                                S.CurFPFeatureOverrides());
+}
+
 ExprResult Sema::BuildBinOp(Scope *S, SourceLocation OpLoc,
                             BinaryOperatorKind Opc, Expr *LHSExpr,
                             Expr *RHSExpr, bool ForFoldExpression) {
@@ -16954,6 +16991,11 @@ ExprResult Sema::BuildBinOp(Scope *S, SourceLocation OpLoc,
       }
     }
   }
+
+  if (getLangOpts().CPlusPlus && Opc == BO_Assign)
+    if (std::optional<ExprResult> Reloc =
+            buildSafeCxxRelocatingAssign(*this, OpLoc, LHSExpr, RHSExpr))
+      return *Reloc;
 
   if (getLangOpts().CPlusPlus) {
     bool CanOverloadBinOp =

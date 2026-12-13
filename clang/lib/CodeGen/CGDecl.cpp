@@ -2580,6 +2580,68 @@ RawAddress CodeGenFunction::getSafeCxxDropFlag(const Expr *Operand) {
   return RawAddress::invalid();
 }
 
+LValue CodeGenFunction::EmitSafeCxxRelocatingAssign(const BinaryOperator *E) {
+  QualType Ty = E->getLHS()->getType().getUnqualifiedType();
+  ASTContext &Ctx = getContext();
+
+  // The new value first, in a temporary it is relocated out of: no cleanup.
+  RawAddress Tmp = CreateMemTemp(Ty, "assign.tmp");
+  EmitAggExpr(E->getRHS(),
+              AggValueSlot::forAddr(Tmp, Ty.getQualifiers(),
+                                    AggValueSlot::IsDestructed,
+                                    AggValueSlot::DoesNotNeedGCBarriers,
+                                    AggValueSlot::IsNotAliased,
+                                    AggValueSlot::DoesNotOverlap));
+  LValue LHS = EmitLValue(E->getLHS());
+  Address Addr = LHS.getAddress();
+
+  // Then the old value is destroyed, as far as it is still owned. A variable
+  // with relocated subobjects is destroyed member by member; a variable or a
+  // member subobject of one with a drop flag only if the flag is set. A
+  // binding of a match names a payload, owned whenever it is reachable.
+  collectSafeCxxEndedVarsOnce();
+  const Expr *L = E->getLHS()->IgnoreParens();
+  const auto *DRE = dyn_cast<DeclRefExpr>(L);
+  const auto *VD = DRE ? dyn_cast<VarDecl>(DRE->getDecl()) : nullptr;
+  SmallVector<RawAddress, 4> Flags;
+  if (VD && SafeCxxFieldDropFlags.count(VD)) {
+    emitSafeCxxPartialDestroy(Addr, Ty, VD);
+    for (const auto &PathFlag : SafeCxxFieldDropFlags[VD])
+      Flags.push_back(PathFlag.second);
+    if (auto It = SafeCxxDropFlags.find(VD); It != SafeCxxDropFlags.end())
+      Flags.push_back(It->second);
+  } else {
+    RawAddress Flag = RawAddress::invalid();
+    if (!(DRE && isa<BindingDecl>(DRE->getDecl())))
+      Flag = getSafeCxxDropFlag(L);
+    llvm::BasicBlock *ContBB = nullptr;
+    if (Flag.isValid()) {
+      Flags.push_back(Flag);
+      llvm::BasicBlock *DestroyBB = createBasicBlock("assign.destroy");
+      ContBB = createBasicBlock("assign.destroyed");
+      Builder.CreateCondBr(Builder.CreateLoad(Flag, "assign.owned"), DestroyBB,
+                           ContBB);
+      EmitBlock(DestroyBB);
+    }
+    if (QualType::DestructionKind Kind = Ty.isDestructedType())
+      emitDestroy(Addr, Ty, getDestroyer(Kind), /*useEHCleanupForArray=*/false);
+    if (ContBB) {
+      Builder.CreateBr(ContBB);
+      EmitBlock(ContBB);
+    }
+  }
+
+  // The new value is relocated in, and the object owns it again. Tail
+  // padding of a subobject may hold another object, so only the data is
+  // copied.
+  Builder.CreateMemCpy(Addr, Tmp,
+                       CGM.getSize(Ctx.getTypeInfoDataSizeInChars(Ty).Width),
+                       LHS.isVolatileQualified());
+  for (RawAddress Flag : Flags)
+    Builder.CreateStore(Builder.getTrue(), Flag);
+  return LHS;
+}
+
 const CXXConstructorDecl *
 CodeGenFunction::getSafeCxxCallerDestroyedParamMove(const Expr *Operand) {
   const auto *DRE = dyn_cast<DeclRefExpr>(Operand->IgnoreParens());

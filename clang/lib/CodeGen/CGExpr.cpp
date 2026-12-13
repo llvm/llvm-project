@@ -7081,6 +7081,9 @@ LValue CodeGenFunction::EmitBinaryOperatorLValue(const BinaryOperator *E) {
 
   assert(E->getOpcode() == BO_Assign && "unexpected binary l-value");
 
+  if (isSafeCxxRelocatingAssign(E))
+    return EmitSafeCxxRelocatingAssign(E);
+
   // Create a Key Instructions source location atom group that covers both
   // LHS and RHS expressions. Nested RHS expressions may get subsequently
   // separately grouped (1 below):

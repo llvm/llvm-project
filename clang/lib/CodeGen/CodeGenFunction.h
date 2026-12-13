@@ -1686,6 +1686,18 @@ public:
   const CXXConstructorDecl *
   getSafeCxxCallerDestroyedParamMove(const Expr *Operand);
 
+  /// Safe C++: whether \p E is a relocating assignment, a built-in assignment
+  /// of class type (Sema's buildSafeCxxRelocatingAssign).
+  bool isSafeCxxRelocatingAssign(const BinaryOperator *E) const {
+    return E->getOpcode() == BO_Assign && getLangOpts().CPlusPlus &&
+           E->getType()->isRecordType();
+  }
+
+  /// Safe C++: emit the relocating assignment \p E: evaluate the new value,
+  /// destroy the old one unless its drop flags say it was relocated, relocate
+  /// the new value in and set the flags. Returns the assigned object.
+  LValue EmitSafeCxxRelocatingAssign(const BinaryOperator *E);
+
   /// Move-construct the object at \p Dest from the one at \p Src with
   /// \p Ctor (from getSafeCxxCallerDestroyedParamMove).
   void EmitSafeCxxMoveConstruct(const CXXConstructorDecl *Ctor, Address Dest,

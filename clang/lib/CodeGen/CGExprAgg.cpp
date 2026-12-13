@@ -1477,6 +1477,12 @@ void AggExprEmitter::VisitPointerToDataMemberBinaryOperator(
 }
 
 void AggExprEmitter::VisitBinAssign(const BinaryOperator *E) {
+  if (CGF.isSafeCxxRelocatingAssign(E)) {
+    // The assignment is an lvalue: a use of its value as a prvalue is a
+    // copy, which Sema builds as a conversion around it.
+    CGF.EmitSafeCxxRelocatingAssign(E);
+    return;
+  }
   ApplyAtomGroup Grp(CGF.getDebugInfo());
   // For an assignment to work, the value on the right has
   // to be compatible with the value on the left.
