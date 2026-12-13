@@ -28,8 +28,13 @@ bool AMDGPU::onlyDivergentPHIUse(Register Reg, const MachineRegisterInfo &MRI,
   if (MRI.getVRegDef(Reg)->getOpcode() != AMDGPU::G_CONSTANT &&
       MRI.getVRegDef(Reg)->getOpcode() != AMDGPU::G_FCONSTANT)
     return false;
-  
+
   if (MRI.use_nodbg_empty(Reg))
+    return false;
+
+  unsigned int ScalarSize = MRI.getType(Reg).getScalarSizeInBits();
+  if (!(MRI.getType(Reg).isScalar() &&
+        (ScalarSize == 16 || ScalarSize == 32 || ScalarSize == 64)))
     return false;
 
   for (auto &Use : make_early_inc_range(MRI.use_nodbg_instructions(Reg))) {
