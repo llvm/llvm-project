@@ -3046,8 +3046,9 @@ enum class SafeCxxIteratorForRange { NotApplicable, Built, Invalid };
 /// initializes it from the call.
 /// \endcode
 /// The argument selects the overload of `iter`: a borrow range is passed as
-/// it is, an lvalue as a const borrow (iter(const self^)), and an rvalue as
-/// an xvalue (iter(self)).
+/// it is, an lvalue as a const borrow (iter(const self^)), a class prvalue
+/// relocated out of a by-value '__range' (iter(self)), and any other rvalue
+/// as an xvalue (iter(self)).
 static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
     Sema &SemaRef, Scope *S, VarDecl *RangeVar, VarDecl *LoopVar,
     SourceLocation ColonLoc, Sema::BuildForRangeKind Kind,
@@ -3079,12 +3080,40 @@ static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
     return SafeCxxIteratorForRange::Invalid;
   }
 
+  // A class prvalue range is held by value, 'auto __range = range', and
+  // relocated into iter(self): the iterator then owns it, and the drop flag
+  // of '__range' keeps it from being destroyed again at the end of the loop.
+  bool RelocateRange = false;
+  if (!IsBorrow && RangeVar->getType()->isRValueReferenceType() &&
+      Self->isRecordType()) {
+    Expr *Inner = Range;
+    auto *Cleanups = dyn_cast<ExprWithCleanups>(Inner);
+    if (Cleanups)
+      Inner = Cleanups->getSubExpr();
+    if (auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Inner);
+        MTE && MTE->getSubExpr()->isPRValue()) {
+      Expr *Init = MTE->getSubExpr();
+      if (Cleanups)
+        Init = ExprWithCleanups::Create(Context, Init,
+                                        Cleanups->cleanupsHaveSideEffects(),
+                                        Cleanups->getObjects());
+      RangeType = Init->getType().getUnqualifiedType();
+      QualType VarType = Context.getAutoType(DeducedKind::Deduced, RangeType,
+                                             AutoTypeKeyword::Auto);
+      RangeVar->setType(VarType);
+      RangeVar->setTypeSourceInfo(
+          Context.getTrivialTypeSourceInfo(VarType, RangeLoc));
+      RangeVar->setInit(Init);
+      RelocateRange = true;
+    }
+  }
+
   // The borrow checker does not follow legacy references, so a range that
   // is a borrow, or an lvalue the loop borrows, is held in a borrow
   // variable rather than in 'auto&& __range': 'B __range = range' or
-  // 'const X^ __range = ^const range'. A temporary stays bound to the
+  // 'const X^ __range = ^const range'. Any other range stays bound to the
   // reference and is moved into iter(self).
-  if (RangeVar->getType()->isReferenceType() &&
+  if (!RelocateRange && RangeVar->getType()->isReferenceType() &&
       (IsBorrow || RangeVar->getType()->isLValueReferenceType())) {
     Expr *Inner = Range;
     auto *Cleanups = dyn_cast<ExprWithCleanups>(Inner);
@@ -3120,9 +3149,16 @@ static SafeCxxIteratorForRange BuildSafeCxxIteratorForRange(
   if (RangeRef.isInvalid())
     return SafeCxxIteratorForRange::Invalid;
   Expr *IterArg = RangeRef.get();
-  if (!IsBorrow)
+  if (RelocateRange) {
+    ExprResult Rel = SemaRef.BuildSafeCxxRelocation(ColonLoc, IterArg,
+                                                    /*IsDrop=*/false);
+    if (Rel.isInvalid())
+      return SafeCxxIteratorForRange::Invalid;
+    IterArg = Rel.get();
+  } else if (!IsBorrow) {
     IterArg = ImplicitCastExpr::Create(Context, RangeType, CK_NoOp, IterArg,
                                        nullptr, VK_XValue, FPOptionsOverride());
+  }
   ExprResult IterCall =
       SemaRef.BuildSafeCxxImplCall(Self, MakeIter, "iter", IterArg, RangeLoc);
   if (IterCall.isInvalid())
