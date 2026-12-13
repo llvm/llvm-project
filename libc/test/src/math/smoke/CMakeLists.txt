@@ -5775,6 +5775,7 @@ add_fp_unittest(
     pownbf16_test.cpp
   DEPENDS
     libc.src.math.pownbf16
+    libc.src.__support.CPP.limits
     libc.src.__support.FPUtil.fp_bits
 )
 
