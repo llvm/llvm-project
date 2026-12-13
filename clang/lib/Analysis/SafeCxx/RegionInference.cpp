@@ -17,15 +17,22 @@
 //  - Deref of a borrow drops the borrow's own region; pointers, references
 //    and array elements keep the regions of what they point to or contain.
 //  - A field's regions come from its declared type: a lifetime parameter of
-//    the class is the object's region for that parameter, '/static is
-//    'static. Other positions (the lifetimes of a class template's type
-//    arguments) get a fresh region equal to every region of the object.
+//    the class, or a lifetime a template argument of the class brought in, is
+//    the object's region for that parameter, '/static is 'static. Other
+//    positions get a fresh region equal to every region of the object.
+//
+// In a member function, as in a Rust impl, the class's lifetime parameters
+// are those of the object: the lifetimes of the object type of an explicit
+// object parameter and those the class's template arguments bring into the
+// signature are the class's, at a call those of the object called on.
 //  - A base class subobject's regions are fresh regions equal to every
 //    region of the object.
 //
-// Variance: a position under a mutable borrow or a pointer to non-const, or
-// any lifetime argument of a class, is invariant (constrained both ways);
-// other positions are covariant (the source outlives the destination).
+// Variance (ASTContext::collectLifetimeVariance): a position under a mutable
+// borrow or a pointer to non-const, or a lifetime argument of a class for a
+// parameter its members use invariantly, is invariant (constrained both
+// ways); other positions are covariant (the source outlives the
+// destination).
 //
 //===----------------------------------------------------------------------===//
 
@@ -36,6 +43,7 @@
 #include "clang/AST/Expr.h"
 #include "clang/AST/ExprCXX.h"
 #include "clang/AST/SafeCxxLifetime.h"
+#include "clang/Basic/Builtins.h"
 #include "llvm/Support/raw_ostream.h"
 #include <optional>
 
@@ -54,41 +62,64 @@ static unsigned countRegions(const ASTContext &Ctx, QualType T) {
   return Args.size();
 }
 
+/// For each of the \p NumRegions region positions of \p DeclTy, the type of a
+/// parameter of the member function \p FD as declared (or of its return
+/// type), the lifetime parameter of FD's class it is, if any: one a template
+/// argument of the class brought in, one written as the class's, or one of
+/// the object type's in the explicit object parameter (\p IsSelf) or in the
+/// class-typed parameter and result of a copy or move constructor or
+/// assignment operator (the object copied from or assigned to has the same
+/// type, as Self does in Rust). Empty when there are none.
+static void
+collectClassPositions(const ASTContext &Ctx, const FunctionDecl *FD,
+                      QualType DeclTy, bool IsSelf, size_t NumRegions,
+                      llvm::SmallVectorImpl<std::optional<unsigned>> &Out) {
+  Out.clear();
+  const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
+  if (!MD || MD->isStatic() || DeclTy.isNull() || DeclTy->isDependentType())
+    return;
+  const CXXRecordDecl *Class = MD->getParent();
+  unsigned NumClass = Ctx.getNumClassLifetimeParams(Class);
+  if (NumClass == 0)
+    return;
+  llvm::SmallVector<LifetimeArg, 4> Args;
+  Ctx.collectLifetimeArgs(DeclTy, Args, Class);
+  if (Args.size() != NumRegions)
+    return;
+  Out.assign(NumRegions, std::nullopt);
+  bool Any = false;
+  for (size_t K = 0; K < NumRegions; ++K)
+    if (Args[K].getKind() == LifetimeArg::ClassParam &&
+        Args[K].getIndex() < NumClass) {
+      Out[K] = Args[K].getIndex();
+      Any = true;
+    }
+  if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(MD))
+    IsSelf |= Ctor->isCopyOrMoveConstructor();
+  else
+    IsSelf |= MD->isCopyAssignmentOperator() || MD->isMoveAssignmentOperator();
+  if (IsSelf) {
+    QualType Object = DeclTy.getCanonicalType();
+    if (const auto *BT = Object->getAs<BorrowType>())
+      Object = BT->getPointeeType();
+    else if (Object->isPointerType() || Object->isReferenceType())
+      Object = Object->getPointeeType();
+    const CXXRecordDecl *RD = Object->getAsCXXRecordDecl();
+    if (RD && RD->getCanonicalDecl() == Class->getCanonicalDecl() &&
+        NumRegions >= NumClass) {
+      for (unsigned I = 0; I < NumClass; ++I)
+        Out[NumRegions - NumClass + I] = I;
+      Any = true;
+    }
+  }
+  if (!Any)
+    Out.clear();
+}
+
 /// Appends, for each region position of \p T, whether it is invariant.
 static void collectVariance(const ASTContext &Ctx, QualType T,
                             llvm::SmallVectorImpl<bool> &Inv) {
-  unsigned Expected = countRegions(Ctx, T);
-  size_t Start = Inv.size();
-  bool Invariant = false;
-  T = T.isNull() ? T : T.getCanonicalType();
-  while (!T.isNull()) {
-    if (const auto *BT = T->getAs<BorrowType>()) {
-      Inv.push_back(Invariant);
-      T = BT->getPointeeType();
-      Invariant |= !T.isConstQualified();
-      continue;
-    }
-    if (T->isPointerType() || T->isReferenceType()) {
-      T = T->getPointeeType();
-      Invariant |= !T.isConstQualified();
-      continue;
-    }
-    if (const ArrayType *AT = T->getAsArrayTypeUnsafe()) {
-      T = AT->getElementType();
-      continue;
-    }
-    if (T->isSafeCxxSliceType()) {
-      T = Ctx.getSafeCxxSliceElementType(T);
-      continue;
-    }
-    if (const auto *RD = T->getAsCXXRecordDecl())
-      Inv.append(Ctx.getNumClassLifetimeParams(RD), true);
-    break;
-  }
-  if (Inv.size() - Start != Expected) {
-    Inv.resize(Start);
-    Inv.append(Expected, true);
-  }
+  Ctx.collectLifetimeVariance(T, Inv);
 }
 
 static QualType pointeeOf(QualType T) {
@@ -194,9 +225,16 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
       break;
     case Projection::Field: {
       QualType FT = Proj.Member->getType();
+      // A choice's storage union has no lifetime parameters of its own: its
+      // payloads use the choice's, so the choice's regions pass through.
+      if (Proj.Member->getParent()->isChoice() && FT->isUnionType()) {
+        Info.Type = FT;
+        break;
+      }
       llvm::SmallVector<LifetimeArg, 4> Args;
       if (!FT->isDependentType())
-        Ctx.collectLifetimeArgs(FT, Args);
+        Ctx.collectLifetimeArgs(
+            FT, Args, dyn_cast<CXXRecordDecl>(Proj.Member->getParent()));
       llvm::SmallVector<RegionId, 4> Object = std::move(Info.Regions);
       Info.Regions.clear();
       for (const LifetimeArg &A : Args) {
@@ -352,15 +390,34 @@ void ConstraintBuilder::visitCall(const Statement &S) {
       flowAll(R, Dest->Regions);
   };
 
-  const FunctionProtoType *FPT = S.CalleeType;
-  const FunctionLifetimeInfo *Info = FPT ? FPT->getLifetimeInfo() : nullptr;
-  if (!Info) {
-    FlowEverything();
+  // __slice_pointer(p, n) points to the elements p points to: its result has
+  // the regions of p, position for position.
+  if (S.Callee && S.Callee->getBuiltinID() == Builtin::BI__slice_pointer &&
+      Dest && !ArgRegions.empty() &&
+      ArgRegions.front().size() == Dest->Regions.size()) {
+    flow(ArgRegions.front(), *Dest);
     return;
   }
 
+  const FunctionProtoType *FPT = S.CalleeType;
+  if (!FPT) {
+    FlowEverything();
+    return;
+  }
+  // A signature without a lifetime parameterization has every lifetime
+  // unbound: only the class's lifetime parameters relate its positions.
+  const FunctionLifetimeInfo *Info = FPT->getLifetimeInfo();
+  llvm::SmallVector<LifetimeArg, 8> UnboundArgs;
+  if (!Info) {
+    unsigned Total = countRegions(Ctx, FPT->getReturnType());
+    for (QualType PT : FPT->getParamTypes())
+      Total += countRegions(Ctx, PT);
+    UnboundArgs.assign(Total, LifetimeArg::getUnbound());
+  }
+
   // Slice the fingerprint into each parameter type, then the return type.
-  llvm::ArrayRef<LifetimeArg> Fingerprint = Info->getArgs();
+  llvm::ArrayRef<LifetimeArg> Fingerprint =
+      Info ? Info->getArgs() : llvm::ArrayRef<LifetimeArg>(UnboundArgs);
   llvm::SmallVector<llvm::ArrayRef<LifetimeArg>, 4> ParamArgs;
   size_t Pos = 0;
   for (QualType PT : FPT->getParamTypes()) {
@@ -382,9 +439,10 @@ void ConstraintBuilder::visitCall(const Statement &S) {
 
   // Each call instantiates the callee's lifetime parameters afresh.
   llvm::SmallVector<RegionId, 4> Params;
-  for (unsigned I = 0; I < Info->getNumParams(); ++I)
+  for (unsigned I = 0, N = Info ? Info->getNumParams() : 0; I < N; ++I)
     Params.push_back(RI.newRegion());
-  for (const LifetimeConstraint &C : Info->getConstraints()) {
+  for (const LifetimeConstraint &C :
+       Info ? Info->getConstraints() : llvm::ArrayRef<LifetimeConstraint>()) {
     if (C.Longer >= Params.size())
       continue;
     if (C.Shorter == LifetimeConstraint::Static)
@@ -397,10 +455,18 @@ void ConstraintBuilder::visitCall(const Statement &S) {
   // the regions of the object constructed or called on.
   unsigned Offset = objectArgumentCount(S);
   llvm::ArrayRef<RegionId> ClassRegions;
+  const auto *CalleeMD = dyn_cast_or_null<CXXMethodDecl>(S.Callee);
   if (isa_and_nonnull<CXXConstructorDecl>(S.Callee) && Dest)
     ClassRegions = Dest->Regions;
   else if (Offset)
     ClassRegions = ArgRegions.front();
+  else if (CalleeMD && CalleeMD->isExplicitObjectMemberFunction() &&
+           !ArgRegions.empty()) {
+    // The object is what the explicit object argument borrows or is.
+    unsigned N = Ctx.getNumClassLifetimeParams(CalleeMD->getParent());
+    if (ArgRegions.front().size() >= N)
+      ClassRegions = llvm::ArrayRef(ArgRegions.front()).take_back(N);
+  }
 
   auto Map = [&](const LifetimeArg &A) -> std::optional<RegionId> {
     switch (A.getKind()) {
@@ -419,6 +485,17 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     }
   };
 
+  // The positions of a parameter or the result that are the class's lifetime
+  // parameters, as the member function declares them.
+  llvm::SmallVector<std::optional<unsigned>, 4> ClassPositions;
+  auto MapAt = [&](const LifetimeArg &A,
+                   size_t K) -> std::optional<RegionId> {
+    if (K < ClassPositions.size() && ClassPositions[K] &&
+        *ClassPositions[K] < ClassRegions.size())
+      return ClassRegions[*ClassPositions[K]];
+    return Map(A);
+  };
+
   // Arguments outlive the parameters they're passed to.
   for (size_t I = 0; I < ParamArgs.size(); ++I) {
     if (Offset + I >= ArgRegions.size())
@@ -427,8 +504,15 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     llvm::ArrayRef<LifetimeArg> Formal = ParamArgs[I];
     llvm::SmallVector<bool, 4> Inv;
     collectVariance(Ctx, FPT->getParamType(I), Inv);
+    ClassPositions.clear();
+    if (S.Callee && I < S.Callee->getNumParams()) {
+      const ParmVarDecl *PVD = S.Callee->getParamDecl(I);
+      collectClassPositions(Ctx, S.Callee, PVD->getType(),
+                            PVD->isExplicitObjectParameter(), Formal.size(),
+                            ClassPositions);
+    }
     for (size_t K = 0; K < Formal.size() && K < Arg.size(); ++K) {
-      std::optional<RegionId> R = Map(Formal[K]);
+      std::optional<RegionId> R = MapAt(Formal[K], K);
       if (!R)
         continue;
       outlives(Arg[K], *R);
@@ -449,8 +533,12 @@ void ConstraintBuilder::visitCall(const Statement &S) {
   }
   llvm::SmallVector<bool, 4> Inv;
   collectVariance(Ctx, ResultTy, Inv);
+  ClassPositions.clear();
+  if (S.Callee)
+    collectClassPositions(Ctx, S.Callee, S.Callee->getReturnType(),
+                          /*IsSelf=*/false, ResultArgs.size(), ClassPositions);
   for (size_t K = 0; K < ResultArgs.size(); ++K) {
-    if (std::optional<RegionId> R = Map(ResultArgs[K])) {
+    if (std::optional<RegionId> R = MapAt(ResultArgs[K], K)) {
       outlives(*R, DestRegions[K]);
       if (K < Inv.size() && Inv[K])
         outlives(DestRegions[K], *R);
@@ -636,8 +724,7 @@ void RegionInference::createUniversalRegions() {
       FD ? FD->getType()->getAs<FunctionProtoType>() : nullptr;
   const FunctionLifetimeInfo *Info = FPT ? FPT->getLifetimeInfo() : nullptr;
   const auto *MD = dyn_cast_or_null<CXXMethodDecl>(FD);
-  const CXXRecordDecl *Class =
-      MD && MD->isImplicitObjectMemberFunction() ? MD->getParent() : nullptr;
+  const CXXRecordDecl *Class = MD && MD->isInstance() ? MD->getParent() : nullptr;
 
   // The universal regions with a name of their own, then one per position
   // that names nothing.
@@ -681,13 +768,21 @@ void RegionInference::createUniversalRegions() {
       continue;
     llvm::ArrayRef<LifetimeArg> Args;
     bool IsThis = false;
-    if (L.K == Local::Return && HaveSlices)
-      Args = ResultArgs;
-    else if (const auto *PVD = dyn_cast_or_null<ParmVarDecl>(L.Decl);
-             L.K == Local::Param && PVD) {
+    llvm::SmallVector<std::optional<unsigned>, 4> ClassPositions;
+    if (L.K == Local::Return) {
+      if (HaveSlices)
+        Args = ResultArgs;
+      if (FD)
+        collectClassPositions(Ctx, FD, FD->getReturnType(), /*IsSelf=*/false,
+                              L.Regions.size(), ClassPositions);
+    } else if (const auto *PVD = dyn_cast_or_null<ParmVarDecl>(L.Decl);
+               L.K == Local::Param && PVD) {
       unsigned Index = PVD->getFunctionScopeIndex();
       if (HaveSlices && Index < ParamArgs.size())
         Args = ParamArgs[Index];
+      collectClassPositions(Ctx, FD, PVD->getType(),
+                            PVD->isExplicitObjectParameter(), L.Regions.size(),
+                            ClassPositions);
     } else if (L.K == Local::Param) {
       IsThis = true;
     }
@@ -703,6 +798,9 @@ void RegionInference::createUniversalRegions() {
       } else if (IsThis) {
         if (FirstClassParam + K < Universals.size())
           U = FirstClassParam + K;
+      } else if (K < ClassPositions.size() && ClassPositions[K] &&
+                 FirstClassParam + *ClassPositions[K] < Universals.size()) {
+        U = FirstClassParam + *ClassPositions[K];
       } else if (K < Args.size() && Args.size() == L.Regions.size()) {
         const LifetimeArg &A = Args[K];
         if (A.getKind() == LifetimeArg::Static)

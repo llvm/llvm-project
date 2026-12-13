@@ -1506,7 +1506,19 @@ private:
   /// in \p TST (if any), or Unbound.
   void collectClassLifetimeDefaults(const CXXRecordDecl *RD,
                                     const TemplateSpecializationType *TST,
-                                    SmallVectorImpl<LifetimeArg> &Args) const;
+                                    SmallVectorImpl<LifetimeArg> &Args,
+                                    const CXXRecordDecl *SubstClass) const;
+
+  /// Safe C++: for each lifetime parameter of each class, whether it is
+  /// invariant, once computed.
+  mutable llvm::DenseMap<const CXXRecordDecl *, SmallVector<bool, 2>>
+      SafeCxxClassLifetimeVariance;
+
+  /// Safe C++: the index of the first invented lifetime parameter of the
+  /// class template specialization \p RD that its non-pack template argument
+  /// \p Index fills, or none.
+  std::optional<unsigned> getInventedClassLifetimeBase(const CXXRecordDecl *RD,
+                                                       unsigned Index) const;
 
   /// The class template specialization type that \p T spells, looking
   /// through sugar, or null.
@@ -1533,8 +1545,29 @@ public:
 
   /// Safe C++: append the lifetime arguments on \p T to \p Args, in the order
   /// described for FunctionLifetimeInfo.
-  void collectLifetimeArgs(QualType T,
-                           SmallVectorImpl<LifetimeArg> &Args) const;
+  ///
+  /// With \p SubstClass, a class template specialization, the lifetimes that
+  /// substituting one of its template arguments brought into \p T (seen
+  /// through \p T's substitution sugar, as in the type of one of its members)
+  /// are the class's invented lifetime parameters they fill, as ClassParam
+  /// arguments: in a member, they are the lifetimes of the object.
+  void collectLifetimeArgs(QualType T, SmallVectorImpl<LifetimeArg> &Args,
+                           const CXXRecordDecl *SubstClass = nullptr) const;
+
+  /// Safe C++: for each lifetime position of \p T, in collectLifetimeArgs
+  /// order, whether it is invariant: under a mutable borrow or a pointer or
+  /// reference to non-const, or an invariant lifetime parameter of a class.
+  /// Other positions are covariant.
+  void collectLifetimeVariance(QualType T, SmallVectorImpl<bool> &Inv) const;
+
+  /// Safe C++: for each lifetime parameter of class \p RD, whether it is
+  /// invariant. As in Rust, this follows from the types of its non-static
+  /// data members (and those of member classes it contains, such as a
+  /// choice's storage union): a parameter is covariant unless some member
+  /// uses it invariantly. An incomplete class, one with a base class that has
+  /// lifetimes, one whose members don't map onto its parameters, and one
+  /// whose variance depends on itself have every parameter invariant.
+  SmallVector<bool, 2> getClassLifetimeVariance(const CXXRecordDecl *RD) const;
 
   /// Safe C++: the lifetime parameterization of a function type with return
   /// type \p ResultTy and parameter types \p ParamTys, after lifetime

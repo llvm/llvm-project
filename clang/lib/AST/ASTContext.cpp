@@ -4399,12 +4399,123 @@ static const Type *getLifetimeLeaf(const ASTContext &Ctx, QualType T) {
       T = RT->getPointeeType();
     else if (const auto *AT = dyn_cast<ArrayType>(Ty))
       T = AT->getElementType();
+    else if (const auto *ST = dyn_cast<SafeCxxSliceType>(Ty))
+      T = ST->getElementType();
     else
       break;
   }
   if (T.isNull())
     return nullptr;
   return T.getCanonicalType().getUnqualifiedType().getTypePtr();
+}
+
+/// Whether the dependent type \p T names a template type parameter, so that
+/// substitution can bring lifetimes into it. A class that is dependent only
+/// because it is a member of a class template (the current instantiation)
+/// brings its own lifetime parameters, which are elided like any other.
+static bool mentionsTemplateTypeParm(QualType T) {
+  if (T.isNull())
+    return false;
+  const Type *Ty = T.getCanonicalType().getTypePtr();
+  if (isa<TemplateTypeParmType, SubstTemplateTypeParmPackType,
+          DependentNameType, DecltypeType>(Ty))
+    return true;
+  if (const auto *PE = dyn_cast<PackExpansionType>(Ty))
+    return mentionsTemplateTypeParm(PE->getPattern());
+  if (const auto *BT = dyn_cast<BorrowType>(Ty))
+    return mentionsTemplateTypeParm(BT->getPointeeType());
+  if (Ty->isPointerType() || Ty->isReferenceType())
+    return mentionsTemplateTypeParm(Ty->getPointeeType());
+  if (const auto *AT = dyn_cast<ArrayType>(Ty))
+    return mentionsTemplateTypeParm(AT->getElementType());
+  if (const auto *ST = dyn_cast<SafeCxxSliceType>(Ty))
+    return mentionsTemplateTypeParm(ST->getElementType());
+  if (const auto *TST = dyn_cast<TemplateSpecializationType>(Ty)) {
+    for (const TemplateArgument &Arg : TST->template_arguments()) {
+      if (Arg.getKind() == TemplateArgument::Type &&
+          mentionsTemplateTypeParm(Arg.getAsType()))
+        return true;
+      if (Arg.getKind() == TemplateArgument::Pack)
+        for (const TemplateArgument &P : Arg.pack_elements())
+          if (P.getKind() == TemplateArgument::Type &&
+              mentionsTemplateTypeParm(P.getAsType()))
+            return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+namespace {
+/// Where a lifetime that a template argument contributes came from.
+struct TemplateArgLifetimeOrigin {
+  /// The argument names a template type parameter, so substitution brought
+  /// the lifetime in.
+  bool FromParam;
+  /// When the argument's leaf (under borrows, pointers and arrays) is a
+  /// template type parameter, that parameter (canonical) and the lifetime's
+  /// index among those it was substituted with, so that it is shared with
+  /// every other position the parameter fills. Null otherwise.
+  const Type *Param;
+  unsigned Sub;
+};
+} // namespace
+
+/// For the lifetimes that the template arguments of \p NewSlot's leaf class
+/// (a specialization) contribute, in order, where each comes from in the
+/// template arguments of \p OldLeaf (the dependent specialization it was
+/// instantiated from). Empty when the arguments can't be matched up, in which
+/// case all of them count as brought in by substitution.
+static void collectTemplateArgLifetimeOrigins(
+    const ASTContext &Ctx, const Type *OldLeaf, QualType NewSlot,
+    SmallVectorImpl<TemplateArgLifetimeOrigin> &Origins) {
+  const auto *OldTST = OldLeaf->getAs<TemplateSpecializationType>();
+  const Type *NewLeaf = getLifetimeLeaf(Ctx, NewSlot);
+  const auto *NewSpec = dyn_cast_or_null<ClassTemplateSpecializationDecl>(
+      NewLeaf ? NewLeaf->getAsCXXRecordDecl() : nullptr);
+  if (!OldTST || !NewSpec)
+    return;
+  ArrayRef<TemplateArgument> OldArgs = OldTST->template_arguments();
+  ArrayRef<TemplateArgument> NewArgs = NewSpec->getTemplateArgs().asArray();
+  if (OldArgs.size() != NewArgs.size())
+    return;
+  SmallVector<LifetimeArg, 4> Scratch;
+  for (unsigned I = 0; I != OldArgs.size(); ++I) {
+    const TemplateArgument &Old = OldArgs[I], &New = NewArgs[I];
+    if (Old.getKind() == TemplateArgument::Pack ||
+        New.getKind() == TemplateArgument::Pack ||
+        (Old.getKind() == TemplateArgument::Type &&
+         isa<PackExpansionType>(Old.getAsType().getCanonicalType()))) {
+      Origins.clear();
+      return;
+    }
+    if (New.getKind() != TemplateArgument::Type)
+      continue;
+    Scratch.clear();
+    Ctx.collectLifetimeArgs(New.getAsType().getCanonicalType(), Scratch);
+    bool FromParam = Old.getKind() != TemplateArgument::Type ||
+                     mentionsTemplateTypeParm(Old.getAsType());
+    // The lifetimes written in the old argument (the borrow of T^) come
+    // first and are elided; those after them are the template parameter's.
+    // When the argument's leaf is a template parameter, they are shared with
+    // its other positions.
+    unsigned Written = 0;
+    const Type *Param = nullptr;
+    if (Old.getKind() == TemplateArgument::Type) {
+      SmallVector<LifetimeArg, 4> OldArgs;
+      Ctx.collectLifetimeArgs(Old.getAsType(), OldArgs);
+      Written = OldArgs.size();
+      const Type *Leaf = getLifetimeLeaf(Ctx, Old.getAsType());
+      if (Leaf && isa<TemplateTypeParmType>(Leaf))
+        Param = Leaf;
+    }
+    for (unsigned K = 0; K != Scratch.size(); ++K) {
+      if (K < Written)
+        Origins.push_back({false, nullptr, 0});
+      else
+        Origins.push_back({FromParam, Param, K - Written});
+    }
+  }
 }
 
 const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
@@ -4516,8 +4627,32 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
         if (LeafRD)
           if (auto Named = getClassLifetimeParams(LeafRD))
             NumOwn = Named->size();
-        for (unsigned J = std::max(OldLen, NumOwn); J < NewLen; ++J)
-          Shared[NewBegin + J] = SharedKey{Leaf, PackIndexOf[Slot], J - OldLen};
+        // Of the lifetimes the leaf's template arguments contribute, only
+        // those from an argument that names a template parameter came with
+        // the substitution; a class written in the signature (opt<ref> in a
+        // member of ref's enclosing template) has its lifetimes elided. An
+        // argument that is exactly a template parameter (opt<T>) shares its
+        // lifetimes with the other positions T fills.
+        SmallVector<TemplateArgLifetimeOrigin, 4> Origins;
+        collectTemplateArgLifetimeOrigins(*this, Leaf, Slot == NumSlots - 1
+                                                           ? ResultTy
+                                                           : ParamTys[Slot],
+                                          Origins);
+        if (Origins.size() != NewLen - std::min(NewLen, NumOwn))
+          Origins.clear();
+        for (unsigned J = std::max(OldLen, NumOwn); J < NewLen; ++J) {
+          if (Origins.empty()) {
+            Shared[NewBegin + J] =
+                SharedKey{Leaf, PackIndexOf[Slot], J - OldLen};
+            continue;
+          }
+          const TemplateArgLifetimeOrigin &O = Origins[J - NumOwn];
+          if (!O.FromParam)
+            continue;
+          Shared[NewBegin + J] =
+              O.Param ? SharedKey{O.Param, PackIndexOf[Slot], O.Sub}
+                      : SharedKey{Leaf, PackIndexOf[Slot], J - OldLen};
+        }
       }
     }
   }
@@ -4869,10 +5004,24 @@ ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
 }
 
 void ASTContext::collectLifetimeArgs(QualType T,
-                                     SmallVectorImpl<LifetimeArg> &Args) const {
+                                     SmallVectorImpl<LifetimeArg> &Args,
+                                     const CXXRecordDecl *SubstClass) const {
   while (true) {
     if (T.isNull())
       return;
+    if (const auto *ST = dyn_cast<SubstTemplateTypeParmType>(T.getTypePtr());
+        ST && SubstClass && ST->getAssociatedDecl() == SubstClass &&
+        !ST->getPackIndex()) {
+      if (std::optional<unsigned> Base =
+              getInventedClassLifetimeBase(SubstClass, ST->getIndex())) {
+        SmallVector<LifetimeArg, 4> Replacement;
+        collectLifetimeArgs(ST->getReplacementType().getCanonicalType(),
+                            Replacement);
+        for (unsigned K = 0; K != Replacement.size(); ++K)
+          Args.push_back(LifetimeArg::getClassParam(*Base + K, nullptr));
+        return;
+      }
+    }
     if (const auto *LBT = dyn_cast<LifetimeBoundType>(T.getTypePtr())) {
       QualType Inner = LBT->getUnderlyingType();
       ArrayRef<LifetimeArg> Written = LBT->getLifetimeArgs();
@@ -4887,7 +5036,7 @@ void ASTContext::collectLifetimeArgs(QualType T,
       SmallVector<LifetimeArg, 4> Defaults;
       if (const auto *RD = Inner->getAsCXXRecordDecl())
         collectClassLifetimeDefaults(RD, findTemplateSpecialization(Inner),
-                                     Defaults);
+                                     Defaults, SubstClass);
       Args.append(Written.begin(), Written.end());
       for (size_t I = Written.size(); I < Defaults.size(); ++I)
         Args.push_back(Defaults[I]);
@@ -4900,7 +5049,7 @@ void ASTContext::collectLifetimeArgs(QualType T,
     if (const auto *TST = dyn_cast<TemplateSpecializationType>(T.getTypePtr());
         TST && !TST->isDependentType() && !TST->isTypeAlias()) {
       if (const auto *RD = TST->getAsCXXRecordDecl())
-        collectClassLifetimeDefaults(RD, TST, Args);
+        collectClassLifetimeDefaults(RD, TST, Args, SubstClass);
       return;
     }
     QualType Desugared = T.getSingleStepDesugaredType(*this);
@@ -4936,10 +5085,162 @@ void ASTContext::collectLifetimeArgs(QualType T,
       continue;
     }
     if (const auto *RD = Ty->getAsCXXRecordDecl())
-      collectClassLifetimeDefaults(RD, nullptr, Args);
+      collectClassLifetimeDefaults(RD, nullptr, Args, SubstClass);
     // Function types carry their own lifetime parameterization.
     return;
   }
+}
+
+std::optional<unsigned>
+ASTContext::getInventedClassLifetimeBase(const CXXRecordDecl *RD,
+                                         unsigned Index) const {
+  // A specialization instantiated from a partial specialization substitutes
+  // the partial specialization's parameters, which don't line up with the
+  // template arguments the invented parameters follow.
+  const auto *Spec = dyn_cast<ClassTemplateSpecializationDecl>(RD);
+  if (!Spec || isa<ClassTemplatePartialSpecializationDecl>(Spec) ||
+      isa<ClassTemplatePartialSpecializationDecl *>(
+          Spec->getSpecializedTemplateOrPartial()))
+    return std::nullopt;
+  ArrayRef<TemplateArgument> TArgs = Spec->getTemplateArgs().asArray();
+  if (Index >= TArgs.size() ||
+      TArgs[Index].getKind() != TemplateArgument::Type)
+    return std::nullopt;
+  unsigned Base = 0;
+  if (auto Named = getClassLifetimeParams(RD))
+    Base = Named->size();
+  SmallVector<LifetimeArg, 4> Scratch;
+  auto Count = [&](const TemplateArgument &Arg) {
+    if (Arg.getKind() != TemplateArgument::Type)
+      return;
+    Scratch.clear();
+    collectLifetimeArgs(Arg.getAsType().getCanonicalType(), Scratch);
+    Base += Scratch.size();
+  };
+  for (unsigned I = 0; I != Index; ++I) {
+    if (TArgs[I].getKind() == TemplateArgument::Pack)
+      for (const TemplateArgument &P : TArgs[I].pack_elements())
+        Count(P);
+    else
+      Count(TArgs[I]);
+  }
+  return Base;
+}
+
+void ASTContext::collectLifetimeVariance(QualType T,
+                                         SmallVectorImpl<bool> &Inv) const {
+  SmallVector<LifetimeArg, 4> Args;
+  if (!T.isNull() && !T->isDependentType())
+    collectLifetimeArgs(T, Args);
+  size_t Start = Inv.size();
+  bool Invariant = false;
+  T = T.isNull() ? T : T.getCanonicalType();
+  while (!T.isNull()) {
+    if (const auto *BT = T->getAs<BorrowType>()) {
+      Inv.push_back(Invariant);
+      T = BT->getPointeeType();
+      Invariant |= !T.isConstQualified();
+      continue;
+    }
+    if (T->isPointerType() || T->isReferenceType()) {
+      T = T->getPointeeType();
+      Invariant |= !T.isConstQualified();
+      continue;
+    }
+    if (const ArrayType *AT = T->getAsArrayTypeUnsafe()) {
+      T = AT->getElementType();
+      continue;
+    }
+    if (T->isSafeCxxSliceType()) {
+      T = getSafeCxxSliceElementType(T);
+      continue;
+    }
+    if (const auto *RD = T->getAsCXXRecordDecl())
+      for (bool ClassInv : getClassLifetimeVariance(RD))
+        Inv.push_back(Invariant || ClassInv);
+    break;
+  }
+  if (Inv.size() - Start != Args.size()) {
+    Inv.resize(Start);
+    Inv.append(Args.size(), true);
+  }
+}
+
+SmallVector<bool, 2>
+ASTContext::getClassLifetimeVariance(const CXXRecordDecl *RD) const {
+  unsigned N = getNumClassLifetimeParams(RD);
+  SmallVector<bool, 2> AllInvariant(N, true);
+  if (N == 0)
+    return {};
+  RD = RD->getDefinition();
+  if (!RD || !RD->isCompleteDefinition())
+    return AllInvariant;
+  auto It = SafeCxxClassLifetimeVariance.find(RD);
+  if (It != SafeCxxClassLifetimeVariance.end())
+    return It->second;
+  // A class whose variance depends on its own is invariant.
+  SafeCxxClassLifetimeVariance[RD] = AllInvariant;
+
+  SmallVector<bool, 2> Result(N, false);
+  bool Fail = false;
+  for (const CXXBaseSpecifier &Base : RD->bases()) {
+    const CXXRecordDecl *BaseRD = Base.getType()->getAsCXXRecordDecl();
+    if (!BaseRD || getNumClassLifetimeParams(BaseRD) != 0)
+      Fail = true;
+  }
+  SmallVector<LifetimeArg, 4> Args;
+  SmallVector<bool, 4> Inv;
+  std::function<void(const RecordDecl *)> VisitFields =
+      [&](const RecordDecl *Owner) {
+        for (const FieldDecl *F : Owner->fields()) {
+          if (Fail)
+            return;
+          QualType FT = F->getType();
+          if (FT->isDependentType()) {
+            Fail = true;
+            return;
+          }
+          // A member class it contains (a choice's storage union, an
+          // anonymous struct) uses the class's template arguments directly.
+          if (const auto *Nested = FT->getAsRecordDecl();
+              Nested && cast<Decl>(Nested->getDeclContext())
+                                ->getCanonicalDecl() == RD->getCanonicalDecl()) {
+            if (const auto *NestedRD = dyn_cast<CXXRecordDecl>(Nested);
+                NestedRD && getNumClassLifetimeParams(NestedRD) == 0) {
+              if (!Nested->getDefinition()) {
+                Fail = true;
+                return;
+              }
+              VisitFields(Nested->getDefinition());
+              continue;
+            }
+          }
+          Args.clear();
+          Inv.clear();
+          collectLifetimeArgs(FT, Args, RD);
+          collectLifetimeVariance(FT, Inv);
+          if (Args.size() != Inv.size()) {
+            Fail = true;
+            return;
+          }
+          for (size_t K = 0; K != Args.size(); ++K) {
+            if (Args[K].getKind() == LifetimeArg::Static)
+              continue;
+            if (Args[K].getKind() != LifetimeArg::ClassParam ||
+                Args[K].getIndex() >= N) {
+              Fail = true;
+              return;
+            }
+            Result[Args[K].getIndex()] |= Inv[K];
+          }
+        }
+      };
+  if (!Fail)
+    VisitFields(RD);
+  if (Fail)
+    Result = AllInvariant;
+  SafeCxxClassLifetimeVariance[RD] = Result;
+  return Result;
 }
 
 /// The class template specialization type that \p T spells, looking through
@@ -4998,7 +5299,8 @@ unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
 
 void ASTContext::collectClassLifetimeDefaults(
     const CXXRecordDecl *RD, const TemplateSpecializationType *TST,
-    SmallVectorImpl<LifetimeArg> &Args) const {
+    SmallVectorImpl<LifetimeArg> &Args,
+    const CXXRecordDecl *SubstClass) const {
   // Without written template arguments, or without invented lifetimes to
   // hoist onto, every lifetime is unbound; the count is cached per
   // specialization. Returning here keeps the walk over written arguments,
@@ -5043,7 +5345,7 @@ void ASTContext::collectClassLifetimeDefaults(
       return;
     Written.clear();
     if (I < WrittenTypes.size() && !WrittenTypes[I].isNull())
-      collectLifetimeArgs(WrittenTypes[I], Written);
+      collectLifetimeArgs(WrittenTypes[I], Written, SubstClass);
     if (Written.size() == Canonical.size())
       Args.append(Written.begin(), Written.end());
     else
