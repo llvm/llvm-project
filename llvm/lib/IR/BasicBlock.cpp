@@ -136,8 +136,27 @@ LLVMContext &BasicBlock::getContext() const {
   return getType()->getContext();
 }
 
-template <> void llvm::invalidateParentIListOrdering(BasicBlock *BB) {
+template <> void llvm::InstructionListTraits::nodeInserted(Instruction &I) {
+  BasicBlock *BB = getListOwner();
   BB->invalidateOrders();
+  if (Function *F = BB->getParent())
+    I.Number = F->NextInstNum++;
+}
+
+template <>
+void llvm::InstructionListTraits::nodesTransferred(BasicBlock *OldOwner,
+                                                   iterator First,
+                                                   iterator Last) {
+  // Adding nodes, even within the same block, invalidates the ordering. The
+  // list that we removed the nodes from still has a valid ordering.
+  BasicBlock *BB = getListOwner();
+  BB->invalidateOrders();
+  // Instructions moved from another function, or from outside any function,
+  // get new numbers.
+  Function *F = BB->getParent();
+  if (F && OldOwner->getParent() != F)
+    for (Instruction &I : make_range(First, Last))
+      I.Number = F->NextInstNum++;
 }
 
 // Explicit instantiation of SymbolTableListTraits since some of the methods
@@ -197,8 +216,12 @@ BasicBlock::~BasicBlock() {
 
 void BasicBlock::setParent(Function *parent) {
   // Set Parent=parent, updating instruction symtab entries as appropriate.
-  if (Parent != parent)
+  if (Parent != parent) {
     Number = parent ? parent->NextBlockNum++ : -1u;
+    if (parent)
+      for (Instruction &I : *this)
+        I.Number = parent->NextInstNum++;
+  }
   InstList.setSymTabObject(&Parent, parent);
 }
 
@@ -302,13 +325,9 @@ BasicBlock::const_iterator BasicBlock::getFirstNonPHIIt() const {
   return end();
 }
 
-BasicBlock::const_iterator
-BasicBlock::getFirstNonPHIOrDbg(bool SkipPseudoOp) const {
+BasicBlock::const_iterator BasicBlock::getFirstNonPHIOrPseudoProbe() const {
   for (const Instruction &I : *this) {
-    if (isa<PHINode>(I) || isa<DbgInfoIntrinsic>(I))
-      continue;
-
-    if (SkipPseudoOp && isa<PseudoProbeInst>(I))
+    if (isa<PHINode, PseudoProbeInst>(I))
       continue;
 
     BasicBlock::const_iterator It = I.getIterator();
@@ -320,16 +339,9 @@ BasicBlock::getFirstNonPHIOrDbg(bool SkipPseudoOp) const {
   return end();
 }
 
-BasicBlock::const_iterator
-BasicBlock::getFirstNonPHIOrDbgOrLifetime(bool SkipPseudoOp) const {
+BasicBlock::const_iterator BasicBlock::getFirstNonPHIOrLifetime() const {
   for (const Instruction &I : *this) {
-    if (isa<PHINode>(I) || isa<DbgInfoIntrinsic>(I))
-      continue;
-
-    if (I.isLifetimeStartOrEnd())
-      continue;
-
-    if (SkipPseudoOp && isa<PseudoProbeInst>(I))
+    if (isa<PHINode, PseudoProbeInst>(I) || I.isLifetimeStartOrEnd())
       continue;
 
     BasicBlock::const_iterator It = I.getIterator();
@@ -355,7 +367,7 @@ BasicBlock::const_iterator BasicBlock::getFirstInsertionPt() const {
   return InsertPt;
 }
 
-BasicBlock::const_iterator BasicBlock::getFirstNonPHIOrDbgOrAlloca() const {
+BasicBlock::const_iterator BasicBlock::getFirstNonPHIOrAlloca() const {
   const_iterator InsertPt = getFirstNonPHIIt();
   if (InsertPt == end())
     return end();
@@ -366,8 +378,7 @@ BasicBlock::const_iterator BasicBlock::getFirstNonPHIOrDbgOrAlloca() const {
   if (isEntryBlock()) {
     const_iterator End = end();
     while (InsertPt != End &&
-           (isa<AllocaInst>(*InsertPt) || isa<DbgInfoIntrinsic>(*InsertPt) ||
-            isa<PseudoProbeInst>(*InsertPt))) {
+           (isa<AllocaInst>(*InsertPt) || isa<PseudoProbeInst>(*InsertPt))) {
       if (const AllocaInst *AI = dyn_cast<AllocaInst>(&*InsertPt)) {
         if (!AI->isStaticAlloca())
           break;
@@ -486,10 +497,6 @@ bool BasicBlock::canSplitPredecessors() const {
 
 bool BasicBlock::isLegalToHoistInto() const {
   auto *Term = getTerminator();
-  // No terminator means the block is under construction.
-  if (!Term)
-    return true;
-
   // If the block has no successors, there can be no instructions to hoist.
   assert(Term->getNumSuccessors() > 0);
 
@@ -505,7 +512,7 @@ bool BasicBlock::isEntryBlock() const {
 }
 
 BasicBlock *BasicBlock::splitBasicBlock(iterator I, const Twine &BBName) {
-  assert(getTerminator() && "Can't use splitBasicBlock on degenerate BB!");
+  assert(hasTerminator() && "Can't use splitBasicBlock on degenerate BB!");
   assert(I != InstList.end() &&
          "Trying to get me to create degenerate basic block!");
 
@@ -513,7 +520,7 @@ BasicBlock *BasicBlock::splitBasicBlock(iterator I, const Twine &BBName) {
                                        this->getNextNode());
 
   // Save DebugLoc of split point before invalidating iterator.
-  DebugLoc Loc = I->getStableDebugLoc();
+  DebugLoc Loc = I->getDebugLoc();
   if (Loc)
     Loc = Loc->getWithoutAtom();
 
@@ -535,7 +542,7 @@ BasicBlock *BasicBlock::splitBasicBlock(iterator I, const Twine &BBName) {
 }
 
 BasicBlock *BasicBlock::splitBasicBlockBefore(iterator I, const Twine &BBName) {
-  assert(getTerminator() &&
+  assert(hasTerminator() &&
          "Can't use splitBasicBlockBefore on degenerate BB!");
   assert(I != InstList.end() &&
          "Trying to get me to create degenerate basic block!");
@@ -625,12 +632,6 @@ std::optional<uint64_t> BasicBlock::getIrrLoopHeaderWeight() const {
     }
   }
   return std::nullopt;
-}
-
-BasicBlock::iterator llvm::skipDebugIntrinsics(BasicBlock::iterator It) {
-  while (isa<DbgInfoIntrinsic>(It))
-    ++It;
-  return It;
 }
 
 void BasicBlock::renumberInstructions() {
@@ -1054,10 +1055,11 @@ void BasicBlock::reinsertInstInDbgRecords(
   ThisMarker->absorbDebugValues(Range, *DM, true);
 }
 
-#ifndef NDEBUG
+#if LLVM_ENABLE_ABI_BREAKING_CHECKS
 /// In asserts builds, this checks the numbering. In non-asserts builds, it
 /// is defined as a no-op inline function in BasicBlock.h.
 void BasicBlock::validateInstrOrdering() const {
+#ifndef NDEBUG
   if (!isInstrOrderValid())
     return;
   const Instruction *Prev = nullptr;
@@ -1066,6 +1068,7 @@ void BasicBlock::validateInstrOrdering() const {
            "cached instruction ordering is incorrect");
     Prev = &I;
   }
+#endif
 }
 #endif
 

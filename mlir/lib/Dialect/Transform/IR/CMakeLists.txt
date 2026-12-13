@@ -12,7 +12,11 @@ add_mlir_dialect_library(MLIRTransformDialect
   MLIRTransformDialectAttributesIncGen
   MLIRTransformOpsIncGen
 
-  LINK_LIBS PUBLIC
+  LINK_LIBS
+  PRIVATE
+  "$<COMPILE_ONLY:MLIRConvertToLLVMInterface>"
+  PUBLIC
+  MLIRAnalysisBase
   MLIRCastInterfaces
   MLIRFunctionInterfaces
   MLIRIR

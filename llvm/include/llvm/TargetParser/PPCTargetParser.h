@@ -14,7 +14,6 @@
 #ifndef LLVM_TARGETPARSER_PPCTARGETPARSER_H
 #define LLVM_TARGETPARSER_PPCTARGETPARSER_H
 
-#include "TargetParser.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/Support/Compiler.h"
@@ -44,6 +43,11 @@ LLVM_ABI std::optional<llvm::StringMap<bool>>
 getPPCDefaultTargetFeatures(const Triple &T, StringRef CPUName);
 
 LLVM_ABI bool isValidFeatureName(StringRef Name);
+
+// Return true for target features that can be disabled at runtime.
+// For example, VSX can be disabled via the allow_vmx tunable using the schedo
+// command.
+LLVM_ABI bool canDisableFeatureOnAIX(StringRef Name);
 } // namespace PPC
 } // namespace llvm
 

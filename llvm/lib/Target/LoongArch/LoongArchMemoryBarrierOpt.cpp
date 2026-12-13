@@ -22,7 +22,9 @@
 #include "LoongArchInstrInfo.h"
 #include "LoongArchSubtarget.h"
 #include "llvm/CodeGen/MachineDominators.h"
+#include "llvm/CodeGen/MachinePassManager.h"
 #include "llvm/CodeGen/MachinePostDominators.h"
+#include "llvm/IR/Analysis.h"
 #include "llvm/InitializePasses.h"
 
 using namespace llvm;
@@ -30,26 +32,6 @@ using namespace llvm;
 #define DEBUG_TYPE "loongarch-memory-barrier-opt"
 #define LOONGARCH_MEMORY_BARRIER_OPT_NAME                                      \
   "LoongArch Memory Barrier Optimisation pass"
-
-static cl::opt<bool> RequireNoPathBypass(
-    "loongarch-require-no-path-bypass",
-    cl::desc("Optimize only when no paths bypass either memory barrier"),
-    cl::init(true), cl::Hidden);
-
-static cl::opt<bool> MergeAMOWithMB(
-    "loongarch-merge-amo-with-dbar",
-    cl::desc("Merge AMOs with DBARs into AMO_DB during optimization"),
-    cl::init(true), cl::Hidden);
-
-static cl::opt<bool> DisableInlineAsm(
-    "loongarch-disable-inline-asm-barrier-opt",
-    cl::desc("Disable optimization of memory barriers in InlineAsm"),
-    cl::init(false), cl::Hidden);
-
-static cl::opt<bool> ReplaceEliminatedMBToNop(
-    "loongarch-replace-eliminated-dbar-to-nop",
-    cl::desc("Replace eliminated DBARs with NOPs to preserve code layout"),
-    cl::init(false), cl::Hidden);
 
 namespace {
 
@@ -81,70 +63,6 @@ namespace {
   CASE(AMCAS, W)                                                               \
   CASE(AMCAS, D)
 
-static std::optional<std::pair<StringRef, StringRef>> parseMB(StringRef Asm) {
-  auto T1 = llvm::getToken(Asm);
-  if (!T1.first.equals_insensitive("dbar"))
-    return std::nullopt;
-  auto T2 = llvm::getToken(T1.second);
-  if (T2.first.empty())
-    return std::nullopt;
-  auto T3 = llvm::getToken(T2.second);
-  if (T3.first.trim().empty() || T3.first.starts_with('#'))
-    return std::pair(T1.first, T2.first);
-  return std::nullopt;
-}
-
-static std::optional<std::pair<StringRef, StringRef>>
-isAsmMB(const MachineInstr &MI) {
-  if (DisableInlineAsm)
-    return std::nullopt;
-  if (!MI.isInlineAsm())
-    return std::nullopt;
-  auto Asm = MI.getOperand(InlineAsm::MIOp_AsmString).getSymbolName();
-  return parseMB(Asm);
-}
-
-static StringRef getAMDB(StringRef Name) {
-#define CASE(Name, Suffix)                                                     \
-  .Case(#Name "." #Suffix, MergeAMOWithMB ? #Name "_DB." #Suffix : "")         \
-      .Case(#Name "_DB." #Suffix, #Name "_DB." #Suffix)
-  return StringSwitch<StringRef>(Name.upper()) AMO_CASES.Default({});
-#undef CASE
-}
-
-static std::optional<std::pair<StringRef, StringRef>> parseAM(StringRef Asm) {
-  auto T1 = llvm::getToken(Asm);
-  auto OpName = getAMDB(T1.first);
-  if (OpName.empty())
-    return std::nullopt;
-  auto T2 = llvm::getToken(T1.second, ",");
-  if (T2.first.empty())
-    return std::nullopt;
-  auto T3 = llvm::getToken(T2.second, ",");
-  if (T3.first.empty())
-    return std::nullopt;
-  auto T4 = llvm::getToken(T3.second, ",");
-  if (T4.first.empty())
-    return std::nullopt;
-  auto T5 = llvm::getToken(T4.second);
-  if (T5.first.trim().empty() || T5.first.starts_with('#')) {
-    StringRef Operands(T2.first.data(),
-                       T4.first.data() + T4.first.size() - T2.first.data());
-    return std::pair(OpName, Operands);
-  }
-  return std::nullopt;
-}
-
-static std::optional<std::pair<StringRef, StringRef>>
-isAsmAM(const MachineInstr &MI) {
-  if (DisableInlineAsm)
-    return std::nullopt;
-  if (!MI.isInlineAsm())
-    return std::nullopt;
-  auto Asm = MI.getOperand(InlineAsm::MIOp_AsmString).getSymbolName();
-  return parseAM(Asm);
-}
-
 static bool isMB(const MachineInstr &MI) {
   return MI.getOpcode() == LoongArch::DBAR;
 }
@@ -170,10 +88,11 @@ static bool isSC(const MachineInstr &MI) {
   }
 }
 
-static std::optional<unsigned> isAM(const MachineInstr &MI) {
+static std::optional<unsigned> isAM(const LoongArchOptions &CLOpts,
+                                    const MachineInstr &MI) {
 #define CASE(Name, Suffix)                                                     \
   case LoongArch::Name##_##Suffix:                                             \
-    if (!MergeAMOWithMB)                                                       \
+    if (!CLOpts.merge_amo_with_dbar)                                           \
       return std::nullopt;                                                     \
     [[fallthrough]];                                                           \
   case LoongArch::Name##__DB_##Suffix:                                         \
@@ -192,7 +111,7 @@ static bool isSafeToSkip(const MachineInstr &MI) {
   if (MI.isCall() || MI.isReturn())
     return false;
   if (MI.isInlineAsm())
-    return isAsmMB(MI) != std::nullopt;
+    return false;
   if (MI.hasUnmodeledSideEffects())
     return isMB(MI);
   return true;
@@ -213,9 +132,8 @@ struct BarrierHint {
 };
 
 struct InstBarrier {
-  InstBarrier(MachineInstr &MI)
-      : MI(&MI), Pre(0), Post(0), Data(0), IsMB(false), IsAM(false),
-        IsAsm(false) {
+  InstBarrier(const LoongArchOptions &CLOpts, MachineInstr &MI)
+      : MI(&MI), Pre(0), Post(0), OpcAMDB(0), IsMB(false), IsAM(false) {
     if (isMB(MI)) {
       unsigned Hint = MI.getOperand(0).getImm();
       if (!BarrierHint::isValid(Hint))
@@ -230,58 +148,11 @@ struct InstBarrier {
       IsAM = true;
       Pre = BarrierHint(0b11111);
       Post = BarrierHint(0b10000);
-    } else if (auto R = isAM(MI)) {
+    } else if (auto R = isAM(CLOpts, MI)) {
       IsAM = true;
       OpcAMDB = *R;
       Pre = Post = BarrierHint(0b10000);
-    } else if (auto R = isAsmMB(MI)) {
-      OpName = (*R).first;
-      Operands = (*R).second;
-      auto B = parseAsmMB(Operands, MI);
-      if (!B || !BarrierHint::isValid((*B).first))
-        return;
-      IsMB = true;
-      IsAsm = true;
-      HintOff = (*B).second;
-      Pre = Post = BarrierHint((*B).first);
-    } else if (auto R = isAsmAM(MI)) {
-      OpName = (*R).first;
-      Operands = (*R).second;
-      IsAM = true;
-      IsAsm = true;
-      Pre = Post = BarrierHint(0b10000);
     }
-  }
-
-  static std::optional<std::pair<unsigned, unsigned>>
-  parseAsmMB(StringRef Operand, MachineInstr &MI) {
-    unsigned Hint, HintOff = 0;
-    // DBAR N | 0xN
-    if (!Operand.starts_with('$')) {
-      if (Operand.getAsInteger(0, Hint))
-        return std::nullopt;
-      return std::pair(Hint, HintOff);
-    }
-    // DBAR $N
-    unsigned N = 0, Off, AsmDescOp;
-    if (Operand.drop_front().getAsInteger(0, Off))
-      return std::nullopt;
-    AsmDescOp = InlineAsm::MIOp_FirstOperand;
-    while (AsmDescOp != MI.getNumOperands()) {
-      const MachineOperand &MO = MI.getOperand(AsmDescOp);
-      assert(MO.isImm() && "Unexpected operand type!");
-      const InlineAsm::Flag F(MO.getImm());
-      if (N == Off) {
-        if (!F.isImmKind())
-          return std::nullopt;
-        HintOff = AsmDescOp + 1;
-        Hint = MI.getOperand(HintOff).getImm();
-        return std::pair(Hint, HintOff);
-      }
-      AsmDescOp += 1 + F.getNumOperandRegisters();
-      ++N;
-    }
-    return std::nullopt;
   }
 
   MachineInstr *MI;
@@ -289,50 +160,37 @@ struct InstBarrier {
   BarrierHint Post;
   StringRef OpName;
   StringRef Operands;
-  union {
-    unsigned OpcAMDB;
-    unsigned HintOff;
-    unsigned Data;
-  };
+  unsigned OpcAMDB;
   bool IsMB;
   bool IsAM;
-  bool IsAsm;
 };
 
-class LoongArchMemoryBarrierOpt : public MachineFunctionPass {
+class LoongArchMemoryBarrierOptLegacy : public MachineFunctionPass {
 public:
   static char ID;
 
-  LoongArchMemoryBarrierOpt() : MachineFunctionPass(ID) {}
+  LoongArchMemoryBarrierOptLegacy() : MachineFunctionPass(ID) {}
 
   StringRef getPassName() const override {
     return LOONGARCH_MEMORY_BARRIER_OPT_NAME;
   }
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
+    AU.setPreservesCFG();
     AU.addRequired<MachineDominatorTreeWrapperPass>();
-    AU.addPreserved<MachineDominatorTreeWrapperPass>();
     AU.addRequired<MachinePostDominatorTreeWrapperPass>();
-    AU.addPreserved<MachinePostDominatorTreeWrapperPass>();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
 
-  bool runOnMachineFunction(MachineFunction &Fn) override;
-
-private:
-  enum : unsigned {
-    CandidateA = 1u << 0,
-    CandidateB = 1u << 1,
-  };
-
-  unsigned resolveBarrierRedundancy(const MachineInstr *A,
-                                    const MachineInstr *B) const;
-  bool eliminateRedundantBarrier(InstBarrier &IA, InstBarrier &IB) const;
-
-  MachineFunction *MF;
-  const MachineDominatorTree *MDT;
-  const MachinePostDominatorTree *MPDT;
+  bool runOnMachineFunction(MachineFunction &MF) override;
 };
+
+enum : unsigned {
+  CandidateA = 1u << 0,
+  CandidateB = 1u << 1,
+};
+
+} // namespace
 
 static bool checkAllPathSafe(const MachineBasicBlock *MBBA,
                              const MachineBasicBlock *MBBB, bool IsAToB) {
@@ -375,8 +233,10 @@ static bool checkAllPathSafe(const MachineBasicBlock *MBBA,
 }
 
 // Returns a bitmask indicating removal candidates: A (bit 1) and B (bit 2).
-unsigned LoongArchMemoryBarrierOpt::resolveBarrierRedundancy(
-    const MachineInstr *A, const MachineInstr *B) const {
+static unsigned resolveBarrierRedundancy(const MachineInstr *A,
+                                         const MachineInstr *B,
+                                         const MachineDominatorTree *MDT,
+                                         const MachinePostDominatorTree *MPDT) {
   const MachineBasicBlock *MBBA = A->getParent();
   const MachineBasicBlock *MBBB = B->getParent();
 
@@ -421,40 +281,27 @@ unsigned LoongArchMemoryBarrierOpt::resolveBarrierRedundancy(
 }
 
 // Update DBAR hint
-static void updateMB(InstBarrier &I, BarrierHint Hint, MachineFunction *MF) {
+static void updateMB(InstBarrier &I, BarrierHint Hint) {
   assert(I.IsMB && "Unexpected!");
   I.Pre = I.Post = Hint;
-  if (!I.IsAsm) {
-    I.MI->getOperand(0).setImm(Hint.Hint);
-    return;
-  }
-  if (I.HintOff) {
-    I.MI->getOperand(I.HintOff).setImm(Hint.Hint);
-    return;
-  }
-  MachineOperand &MO = I.MI->getOperand(InlineAsm::MIOp_AsmString);
-  auto New = I.OpName.str() + " " + llvm::utostr(Hint.Hint);
-  MO.ChangeToES(MF->createExternalSymbolName(New), MO.getTargetFlags());
+  I.MI->getOperand(0).setImm(Hint.Hint);
 }
 
 // Replace AMO to AMO_DB
-static void replaceAM(InstBarrier &I, MachineFunction *MF) {
+static void replaceAM(InstBarrier &I, MachineFunction &MF) {
   if (!I.IsAM)
     return;
   if (I.OpcAMDB) {
-    auto &ST = MF->getSubtarget<LoongArchSubtarget>();
+    auto &ST = MF.getSubtarget<LoongArchSubtarget>();
     I.MI->setDesc(ST.getInstrInfo()->get(I.OpcAMDB));
-    return;
   }
-  if (!I.IsAsm)
-    return;
-  MachineOperand &MO = I.MI->getOperand(InlineAsm::MIOp_AsmString);
-  auto New = I.OpName.str() + " " + I.Operands.str();
-  MO.ChangeToES(MF->createExternalSymbolName(New), MO.getTargetFlags());
 }
 
-bool LoongArchMemoryBarrierOpt::eliminateRedundantBarrier(
-    InstBarrier &IA, InstBarrier &IB) const {
+static bool eliminateRedundantBarrier(const LoongArchOptions &CLOpts,
+                                      InstBarrier &IA, InstBarrier &IB,
+                                      MachineFunction &MF,
+                                      const MachineDominatorTree *MDT,
+                                      const MachinePostDominatorTree *MPDT) {
   MachineInstr *A = IA.MI;
   MachineInstr *B = IB.MI;
 
@@ -463,13 +310,13 @@ bool LoongArchMemoryBarrierOpt::eliminateRedundantBarrier(
   if (A == B)
     return false;
 
-  unsigned Mask = resolveBarrierRedundancy(A, B);
+  unsigned Mask = resolveBarrierRedundancy(A, B, MDT, MPDT);
   if (!Mask)
     return false;
 
   auto eraseOrReplaceWithNop = [&](MachineInstr *MI) {
-    if (ReplaceEliminatedMBToNop) {
-      auto &ST = MF->getSubtarget<LoongArchSubtarget>();
+    if (CLOpts.replace_eliminated_dbar_to_nop) {
+      auto &ST = MF.getSubtarget<LoongArchSubtarget>();
       BuildMI(*MI->getParent(), MI->getIterator(), MI->getDebugLoc(),
               ST.getInstrInfo()->get(LoongArch::ANDI), LoongArch::R0)
           .addReg(LoongArch::R0)
@@ -485,9 +332,9 @@ bool LoongArchMemoryBarrierOpt::eliminateRedundantBarrier(
   // DBAR x + LL     -> LL
   if ((Mask & CandidateA) && IA.IsMB) {
     if (!IB.Pre.subsumes(IA.Post)) {
-      if (!IB.IsMB || (RequireNoPathBypass && !(Mask & CandidateB)))
+      if (!IB.IsMB || (CLOpts.require_no_path_bypass && !(Mask & CandidateB)))
         return false;
-      updateMB(IB, IB.Pre.merge(IA.Post), MF);
+      updateMB(IB, IB.Pre.merge(IA.Post));
     }
     replaceAM(IB, MF);
     eraseOrReplaceWithNop(A);
@@ -502,9 +349,9 @@ bool LoongArchMemoryBarrierOpt::eliminateRedundantBarrier(
   // SC     + DBAR x -> SC
   if ((Mask & CandidateB) && IB.IsMB) {
     if (!IA.Post.subsumes(IB.Pre)) {
-      if (!IA.IsMB || (RequireNoPathBypass && !(Mask & CandidateA)))
+      if (!IA.IsMB || (CLOpts.require_no_path_bypass && !(Mask & CandidateA)))
         return false;
-      updateMB(IA, IA.Post.merge(IB.Pre), MF);
+      updateMB(IA, IA.Post.merge(IB.Pre));
     }
     replaceAM(IA, MF);
     eraseOrReplaceWithNop(B);
@@ -515,20 +362,17 @@ bool LoongArchMemoryBarrierOpt::eliminateRedundantBarrier(
   return false;
 }
 
-bool LoongArchMemoryBarrierOpt::runOnMachineFunction(MachineFunction &Fn) {
-  if (skipFunction(Fn.getFunction()))
-    return false;
-
-  MF = &Fn;
-  MDT = &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree();
-  MPDT = &getAnalysis<MachinePostDominatorTreeWrapperPass>().getPostDomTree();
-
+static bool runMemoryBarrierOpt(MachineFunction &MF,
+                                const MachineDominatorTree *MDT,
+                                const MachinePostDominatorTree *MPDT) {
+  const LoongArchOptions &CLOpts =
+      MF.getSubtarget<LoongArchSubtarget>().getCLOpts();
   SmallVector<InstBarrier, 32> Sites;
   bool Changed = false;
 
-  for (MachineBasicBlock &MBB : Fn)
+  for (MachineBasicBlock &MBB : MF)
     for (MachineInstr &MI : MBB) {
-      InstBarrier IB(MI);
+      InstBarrier IB(CLOpts, MI);
       if (IB.IsMB || IB.IsAM)
         Sites.push_back(IB);
     }
@@ -537,23 +381,42 @@ bool LoongArchMemoryBarrierOpt::runOnMachineFunction(MachineFunction &Fn) {
     for (size_t b = a + 1; b < Sites.size(); ++b) {
       InstBarrier &IA = Sites[a];
       InstBarrier &IB = Sites[b];
-      Changed |= eliminateRedundantBarrier(IA, IB);
-      Changed |= eliminateRedundantBarrier(IB, IA);
+      Changed |= eliminateRedundantBarrier(CLOpts, IA, IB, MF, MDT, MPDT);
+      Changed |= eliminateRedundantBarrier(CLOpts, IB, IA, MF, MDT, MPDT);
     }
   }
 
   return Changed;
 }
-} // namespace
 
-char LoongArchMemoryBarrierOpt::ID = 0;
-INITIALIZE_PASS_BEGIN(LoongArchMemoryBarrierOpt, DEBUG_TYPE,
+bool LoongArchMemoryBarrierOptLegacy::runOnMachineFunction(
+    MachineFunction &MF) {
+  if (skipFunction(MF.getFunction()))
+    return false;
+  return runMemoryBarrierOpt(
+      MF, &getAnalysis<MachineDominatorTreeWrapperPass>().getDomTree(),
+      &getAnalysis<MachinePostDominatorTreeWrapperPass>().getPostDomTree());
+}
+
+char LoongArchMemoryBarrierOptLegacy::ID = 0;
+INITIALIZE_PASS_BEGIN(LoongArchMemoryBarrierOptLegacy, DEBUG_TYPE,
                       LOONGARCH_MEMORY_BARRIER_OPT_NAME, false, false)
 INITIALIZE_PASS_DEPENDENCY(MachineDominatorTreeWrapperPass)
 INITIALIZE_PASS_DEPENDENCY(MachinePostDominatorTreeWrapperPass)
-INITIALIZE_PASS_END(LoongArchMemoryBarrierOpt, DEBUG_TYPE,
+INITIALIZE_PASS_END(LoongArchMemoryBarrierOptLegacy, DEBUG_TYPE,
                     LOONGARCH_MEMORY_BARRIER_OPT_NAME, false, false)
 
-FunctionPass *llvm::createLoongArchMemoryBarrierOptPass() {
-  return new LoongArchMemoryBarrierOpt();
+FunctionPass *llvm::createLoongArchMemoryBarrierOptLegacyPass() {
+  return new LoongArchMemoryBarrierOptLegacy();
+}
+
+PreservedAnalyses
+LoongArchMemoryBarrierOptPass::run(MachineFunction &MF,
+                                   MachineFunctionAnalysisManager &MFAM) {
+  bool Changed = runMemoryBarrierOpt(
+      MF, &MFAM.getResult<MachineDominatorTreeAnalysis>(MF),
+      &MFAM.getResult<MachinePostDominatorTreeAnalysis>(MF));
+  if (!Changed)
+    return PreservedAnalyses::all();
+  return getMachineFunctionPassPreservedAnalyses().preserveSet<CFGAnalyses>();
 }

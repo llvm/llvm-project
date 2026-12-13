@@ -26,6 +26,8 @@
 #include "lldb/Utility/Status.h"
 #include "lldb/Utility/StreamString.h"
 
+#include "Plugins/Process/Utility/AuxVector.h"
+
 // Define these constants from OpenBSD mman.h for use when targeting remote
 // openbsd systems even when host has different values.
 #define MAP_PRIVATE 0x0002
@@ -79,7 +81,7 @@ llvm::StringRef PlatformOpenBSD::GetPluginDescriptionStatic(bool is_host) {
 }
 
 void PlatformOpenBSD::Initialize() {
-  Platform::Initialize();
+  PlatformPOSIX::Initialize();
 
   if (g_initialize_count++ == 0) {
 #if defined(__OpenBSD__)
@@ -145,13 +147,39 @@ void PlatformOpenBSD::GetStatus(Stream &strm) {
 #endif
 }
 
-// OpenBSD processes cannot yet be launched by spawning and attaching.
 bool PlatformOpenBSD::CanDebugProcess() {
-  return false;
+  if (IsHost()) {
+    return true;
+  } else {
+    // If we're connected, we can debug.
+    return IsConnected();
+  }
+}
+
+bool PlatformOpenBSD::GetDebuggedProcessInfo(Process &process,
+                                             ProcessInstanceInfo &proc_info) {
+  if (!PlatformPOSIX::GetDebuggedProcessInfo(process, proc_info))
+    return false;
+
+  // OpenBSD cannot tell another process the path of a process's executable,
+  // so the process info has its argv[0], which need not be that path. OpenBSD
+  // 8.0 and later pass the realpath of the executable in the auxv, so read it
+  // from the process.
+  AuxVector auxv(process.GetAuxvData());
+  if (std::optional<uint64_t> execpath =
+          auxv.GetAuxValue(AuxVector::AUXV_OPENBSD_AT_EXECPATH)) {
+    std::string path;
+    Status error;
+    if (process.ReadCStringFromMemory(*execpath, path, error) > 0 &&
+        error.Success())
+      proc_info.GetExecutableFile().SetFile(path, FileSpec::Style::native);
+  }
+
+  return true;
 }
 
 void PlatformOpenBSD::CalculateTrapHandlerSymbolNames() {
-  m_trap_handlers.push_back(ConstString("_sigtramp"));
+  m_trap_handlers.push_back("_sigtramp");
 }
 
 MmapArgList PlatformOpenBSD::GetMmapArgumentList(const ArchSpec &arch,

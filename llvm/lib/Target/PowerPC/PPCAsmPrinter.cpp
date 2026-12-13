@@ -98,23 +98,6 @@ STATISTIC(NumTOCThreadLocal, "Number of Thread Local TOC Entries.");
 STATISTIC(NumTOCBlockAddress, "Number of Block Address TOC Entries.");
 STATISTIC(NumTOCEHBlock, "Number of EH Block TOC Entries.");
 
-static cl::opt<bool> EnableSSPCanaryBitInTB(
-    "aix-ssp-tb-bit", cl::init(false),
-    cl::desc("Enable Passing SSP Canary info in Trackback on AIX"), cl::Hidden);
-
-static cl::opt<bool> IFuncLocalIfProven(
-    "ifunc-local-if-proven", cl::init(false),
-    cl::desc("During ifunc lowering, the compiler assumes the resolver returns "
-             "dso-local functions and bails out if non-local functions are "
-             "detected; this flag flips the assumption: resolver returns "
-             "preemptible functions unless the compiler can prove all paths "
-             "return local functions."),
-    cl::Hidden);
-
-// this flag is used for testing only as it might generate bad code.
-static cl::opt<bool> IFuncWarnInsteadOfError("test-ifunc-warn-noerror",
-                                             cl::init(false), cl::ReallyHidden);
-
 // Specialize DenseMapInfo to allow
 // std::pair<const MCSymbol *, PPCMCExpr::Specifier> in DenseMap.
 // This specialization is needed here because that type is used as keys in the
@@ -554,8 +537,11 @@ void PPCAsmPrinter::LowerSTACKMAP(StackMaps &SM, const MachineInstr &MI) {
   MachineBasicBlock::const_iterator MII(MI);
   ++MII;
   while (NumNOPBytes > 0) {
+    if (MII != MBB.end() && MII->isDebugInstr()) {
+      ++MII;
+      continue;
+    }
     if (MII == MBB.end() || MII->isCall() ||
-        MII->getOpcode() == PPC::DBG_VALUE ||
         MII->getOpcode() == TargetOpcode::PATCHPOINT ||
         MII->getOpcode() == TargetOpcode::STACKMAP)
       break;
@@ -1853,7 +1839,7 @@ void PPCLinuxAsmPrinter::emitInstruction(const MachineInstr *MI) {
     }
 
     bool IsConditional;
-    if (RetOpcode == PPC::BCCLR) {
+    if (PPCInstrInfo::isPredicatedBLR8(RetOpcode)) {
       IsConditional = true;
     } else if (RetOpcode == PPC::TCRETURNdi8 || RetOpcode == PPC::TCRETURNri8 ||
                RetOpcode == PPC::TCRETURNai8) {
@@ -1886,13 +1872,33 @@ void PPCLinuxAsmPrinter::emitInstruction(const MachineInstr *MI) {
       // Update compiler-rt/lib/xray/xray_powerpc64.cc accordingly when number
       // of instructions change.
       FallthroughLabel = OutContext.createTempSymbol();
-      EmitToStreamer(
-          *OutStreamer,
-          MCInstBuilder(PPC::BCC)
-              .addImm(PPC::InvertPredicate(
-                  static_cast<PPC::Predicate>(MI->getOperand(1).getImm())))
-              .addReg(MI->getOperand(2).getReg())
-              .addExpr(MCSymbolRefExpr::create(FallthroughLabel, OutContext)));
+      MCInst Branch;
+      switch (RetOpcode) {
+      case PPC::BCCLR:
+        Branch = MCInstBuilder(PPC::BCC)
+                     .addImm(PPC::InvertPredicate(static_cast<PPC::Predicate>(
+                         MI->getOperand(1).getImm())))
+                     .addReg(MI->getOperand(2).getReg());
+        break;
+      case PPC::BCLR:
+        Branch = MCInstBuilder(PPC::BCn).addReg(MI->getOperand(1).getReg());
+        break;
+      case PPC::BCLRn:
+        Branch = MCInstBuilder(PPC::BC).addReg(MI->getOperand(1).getReg());
+        break;
+      // bdnz and bdz decrement CTR just as bdzlr and bdnzlr do.
+      case PPC::BDZLR8:
+        Branch.setOpcode(PPC::BDNZ8);
+        break;
+      case PPC::BDNZLR8:
+        Branch.setOpcode(PPC::BDZ8);
+        break;
+      default:
+        llvm_unreachable("Unexpected conditional return opcode");
+      }
+      Branch.addOperand(MCOperand::createExpr(
+          MCSymbolRefExpr::create(FallthroughLabel, OutContext)));
+      EmitToStreamer(*OutStreamer, Branch);
       RetInst = MCInst();
       RetInst.setOpcode(PPC::BLR8);
     }
@@ -2687,7 +2693,7 @@ void PPCAIXAsmPrinter::emitTracebackTable() {
   if (SecondHalfOfMandatoryField & TracebackTable::HasExtensionTableMask) {
     if (ShouldEmitEHBlock)
       ExtensionTableFlag |= ExtendedTBTableFlag::TB_EH_INFO;
-    if (EnableSSPCanaryBitInTB &&
+    if (Subtarget->getCLOpts().aix_ssp_tb_bit &&
         TargetLoweringObjectFileXCOFF::ShouldSetSSPCanaryBitInTB(MF))
       ExtensionTableFlag |= ExtendedTBTableFlag::TB_SSP_CANARY;
 
@@ -3077,7 +3083,7 @@ bool PPCAIXAsmPrinter::doInitialization(Module &M) {
   const bool Result = PPCAsmPrinter::doInitialization(M);
 
   // Emit the .machine directive on AIX.
-  const Triple &Target = TM.getTargetTriple();
+  const Triple &Target = M.getTargetTriple();
   XCOFF::CFileCpuId TargetCpuId = XCOFF::TCPU_INVALID;
   // Walk through the "target-cpu" attribute of functions and use the newest
   // level as the CPU of the module.
@@ -3142,7 +3148,7 @@ bool PPCAIXAsmPrinter::doInitialization(Module &M) {
           // TODO: Use source file full path to generate the unique module id
           // and add a format indicator as a part of function name in case we
           // will support more than one format.
-          FormatIndicatorAndUniqueModId = "clang_" + UniqueModuleId.substr(1);
+          FormatIndicatorAndUniqueModId = "clang_" + UniqueModuleId;
         else {
           // Use threadId, Pid, and current time as the unique module id when we
           // cannot generate one based on a module's strong external symbols.
@@ -3420,7 +3426,8 @@ void PPCAIXAsmPrinter::emitModuleCommandLines(Module &M) {
   OutStreamer->emitXCOFFCInfoSym(".GCC.command.line", RSOS.str());
 }
 
-static bool TOCRestoreNeededForCallToImplementation(const GlobalIFunc &GI) {
+static bool TOCRestoreNeededForCallToImplementation(const GlobalIFunc &GI,
+                                                    bool LocalIfProven) {
   enum class IsLocal {
     Unknown, // Structure of the llvm::Value is not one of the recognizable
              // structures, and so it's unknown if the llvm::Value is the
@@ -3503,7 +3510,7 @@ static bool TOCRestoreNeededForCallToImplementation(const GlobalIFunc &GI) {
 
   auto *Resolver = GI.getResolverFunction();
   // If the resolver is preemptible then we cannot rely on its implementation.
-  if (IsLocalFunc(Resolver) == IsLocal::False && IFuncLocalIfProven)
+  if (IsLocalFunc(Resolver) == IsLocal::False && LocalIfProven)
     return true;
 
   // If one of the return values of the resolver function is not a
@@ -3521,7 +3528,7 @@ static bool TOCRestoreNeededForCallToImplementation(const GlobalIFunc &GI) {
   }
   // no TOC save/restore needed if either all functions were local or we're
   // being optimistic and no preemptible functions were seen.
-  if (Res == IsLocal::True || (Res == IsLocal::Unknown && !IFuncLocalIfProven))
+  if (Res == IsLocal::True || (Res == IsLocal::Unknown && !LocalIfProven))
     return false;
   return true;
 }
@@ -3550,6 +3557,8 @@ void PPCAIXAsmPrinter::emitGlobalIFunc(Module &M, const GlobalIFunc &GI) {
   const TargetSubtargetInfo *STI =
       TM.getSubtargetImpl(*GI.getResolverFunction());
   bool IsPPC64 = static_cast<const PPCSubtarget *>(STI)->isPPC64();
+  const PPCOptions &CLOpts =
+      static_cast<const PPCTargetMachine &>(TM).getCLOpts();
 
   // Create syms and sections that are part of the ifunc implementation:
   //  - Function descriptor symbol foo[RW]
@@ -3586,13 +3595,14 @@ void PPCAIXAsmPrinter::emitGlobalIFunc(Module &M, const GlobalIFunc &GI) {
   emitFunctionEntryLabel();
 
   // generate the code for .foo now:
-  if (TOCRestoreNeededForCallToImplementation(GI)) {
+  if (TOCRestoreNeededForCallToImplementation(GI,
+                                              CLOpts.ifunc_local_if_proven)) {
     SmallString<128> Msg;
     Msg.append("unimplemented: TOC register save/restore needed for ifunc \"");
     getNameWithPrefix(Msg, &GI);
     Msg.append("\", because couldn't prove all candidates are static or "
                "hidden/protected visibility definitions");
-    if (!IFuncWarnInsteadOfError)
+    if (!CLOpts.test_ifunc_warn_noerror)
       reportFatalUsageError(Msg.str());
     else
       dbgs() << Msg << "\n";

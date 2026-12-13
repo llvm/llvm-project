@@ -4,11 +4,14 @@ add_lldb_unittest(LLDBPlatformTests
   PlatformDarwinTest.cpp
   PlatformEmscriptenTest.cpp
   PlatformMacOSXTest.cpp
+  PlatformOpenBSDTest.cpp
+  PlatformRemoteDarwinDeviceTest.cpp
   PlatformSiginfoTest.cpp
   PlatformTest.cpp
   PlatformWasmTest.cpp
 
   LINK_COMPONENTS
+    Option
     Support
   LINK_LIBS
     lldbPluginPlatformEmscripten
@@ -16,6 +19,7 @@ add_lldb_unittest(LLDBPlatformTests
     lldbPluginPlatformLinux
     lldbPluginPlatformMacOSX
     lldbPluginPlatformNetBSD
+    lldbPluginPlatformOpenBSD
     lldbPluginPlatformWasm
     lldbUtilityHelpers
     LLVMTestingSupport

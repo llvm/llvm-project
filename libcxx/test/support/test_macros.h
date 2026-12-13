@@ -469,6 +469,12 @@ inline Tp const& DoNotOptimize(Tp const& value) {
 #  define TEST_HAS_NO_THREADS
 #endif
 
+#ifdef __has_feature
+#  if !__has_feature(cxx_thread_local)
+#    define TEST_HAS_NO_THREAD_LOCAL
+#  endif
+#endif
+
 #if defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_FILESYSTEM) && !_LIBCPP_HAS_FILESYSTEM
 #  define TEST_HAS_NO_FILESYSTEM
 #elif defined(_LIBCPP_VERSION) && defined(_LIBCPP_HAS_NO_FILESYSTEM) /* old libc++ version */
@@ -570,6 +576,10 @@ inline Tp const& DoNotOptimize(Tp const& value) {
 
 #if defined(__LDBL_MANT_DIG__) && __LDBL_MANT_DIG__ == 64
 #  define TEST_LONG_DOUBLE_IS_80_BIT
+#endif
+
+#if defined(__LDBL_MANT_DIG__) && __LDBL_MANT_DIG__ == 113
+#  define TEST_LONG_DOUBLE_IS_BINARY128
 #endif
 
 // Align benchmark functions and never inline them to reduce changes in performance in unrelated benchmarks

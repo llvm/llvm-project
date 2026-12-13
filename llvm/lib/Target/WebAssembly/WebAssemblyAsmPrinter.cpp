@@ -61,8 +61,6 @@ using namespace llvm;
 
 #define DEBUG_TYPE "asm-printer"
 
-extern cl::opt<bool> WasmKeepRegisters;
-
 //===----------------------------------------------------------------------===//
 // Helpers.
 //===----------------------------------------------------------------------===//
@@ -165,12 +163,11 @@ MCSymbolWasm *WebAssemblyAsmPrinter::getMCSymbolForFunction(
     const Function *F, wasm::WasmSignature *Sig, bool &InvokeDetected) {
   MCSymbolWasm *WasmSym = nullptr;
 
-  // Prefer the "exception-model" module flag, else the TargetOptions default.
   ExceptionHandling EM = F->getParent()->getExceptionModel();
-  if (EM == ExceptionHandling::Default)
-    EM = TM.getExceptionModel();
-  const bool EnableEmEH =
-      EM == ExceptionHandling::Emscripten || WebAssembly::WasmEnableEmSjLj;
+  const bool EnableEmEH = EM == ExceptionHandling::Emscripten ||
+                          static_cast<const WebAssemblyTargetMachine &>(TM)
+                              .getCLOpts()
+                              .enable_emscripten_sjlj;
   if (EnableEmEH && isEmscriptenInvokeName(F->getName())) {
     assert(Sig);
     InvokeDetected = true;
@@ -225,7 +222,8 @@ void WebAssemblyAsmPrinter::emitGlobalVariable(const GlobalVariable *GV) {
     // module-wide subtarget to compute legal value types.
     auto &WasmTM = static_cast<const WebAssemblyTargetMachine &>(TM);
     const WebAssemblySubtarget *ST = WasmTM.getSubtargetImpl(
-        WasmTM.getTargetCPU(), WasmTM.getTargetFeatureString());
+        WasmTM.getTargetCPU(), WasmTM.getTargetFeatureString(),
+        WasmTM.getTargetABIName(*GV->getParent()));
     const WebAssemblyTargetLowering &TLI = *ST->getTargetLowering();
     computeLegalValueVTs(TLI, GV->getParent()->getContext(),
                          GV->getDataLayout(), GlobalVT, VTs);
@@ -612,7 +610,7 @@ void WebAssemblyAsmPrinter::EmitTargetFeatures(Module &M) {
   // If we never compiled a single function, Subtarget is null.
   if (!Subtarget) {
     Subtarget = static_cast<WebAssemblyTargetMachine &>(TM).getSubtargetImpl(
-        TM.getTargetCPU(), TM.getTargetFeatureString());
+        TM.getTargetCPU(), TM.getTargetFeatureString(), TM.getTargetABIName(M));
   }
   for (const SubtargetFeatureKV &KV : Subtarget->getAllProcessorFeatures()) {
     EmitFeature(KV.key());

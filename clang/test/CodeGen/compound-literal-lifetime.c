@@ -91,3 +91,70 @@ label:
   goto label;
 }
 
+int callee(int);
+
+// Verify that conditional compound literals (which wrap CallLifetimeEnd in
+// ConditionalCleanup) do not prevent [[clang::musttail]] calls.
+// CHECK-LABEL: define dso_local i32 @test_musttail(
+// CHECK: musttail call i32 @callee(
+// CHECK-NEXT: ret i32
+int test_musttail(int cond) {
+  struct foo s;
+  s = cond ? (struct foo){.x = 1} : (struct foo){.x = 2};
+  [[clang::musttail]] return callee(s.x);
+}
+
+// GH237441: a literal in a VLA bound lives to the end of the enclosing block.
+int size(int *);
+void use(char *);
+void other(void);
+
+// CHECK-LABEL: define dso_local void @GH237441_param(
+// CHECK: call void @llvm.lifetime.start.p0(ptr nonnull %[[CL:.*]])
+// CHECK: call i32 @size(ptr noundef nonnull %[[CL]])
+// CHECK: call void @llvm.lifetime.end.p0(ptr nonnull %[[CL]])
+// CHECK-NEXT: ret void
+void GH237441_param(char *c[size((int[]){})]) {}
+
+// CHECK-LABEL: define dso_local void @GH237441_init(
+// CHECK: call void @llvm.lifetime.start.p0(ptr nonnull %[[CL:.*]])
+// CHECK: call i32 @side_effect()
+// CHECK: call i32 @size(ptr noundef nonnull %[[CL]])
+// CHECK: call void @llvm.lifetime.end.p0(ptr nonnull %[[CL]])
+// CHECK-NEXT: ret void
+void GH237441_init(char (*p)[size((int[]){side_effect(), 2})]) {}
+
+// CHECK-LABEL: define dso_local void @GH237441_local(
+// CHECK: call void @llvm.lifetime.start.p0(ptr nonnull %[[CL:.*]])
+// CHECK: call i32 @size(ptr noundef nonnull %[[CL]])
+// CHECK: call void @use(
+// CHECK: call void @llvm.lifetime.end.p0(ptr nonnull %[[CL]])
+// CHECK: ret void
+void GH237441_local(void) {
+  char c[size((int[]){1})];
+  use(c);
+}
+
+// The literal's lifetime ends with its block, before the next statement.
+// CHECK-LABEL: define dso_local void @GH237441_nested(
+// CHECK: call void @llvm.lifetime.start.p0(ptr nonnull %[[CL:.*]])
+// CHECK: call i32 @size(ptr noundef nonnull %[[CL]])
+// CHECK: call void @use(
+// CHECK: call void @llvm.lifetime.end.p0(ptr nonnull %[[CL]])
+// CHECK: call void @other()
+// CHECK: ret void
+void GH237441_nested(void) {
+  {
+    char c[size((int[]){1})];
+    use(c);
+  }
+  other();
+}
+
+// A bound without a compound literal gets no lifetime markers.
+// CHECK-LABEL: define dso_local void @GH237441_control(
+// CHECK-NOT: llvm.lifetime
+// CHECK: call i32 @size(
+// CHECK-NOT: llvm.lifetime
+// CHECK: ret void
+void GH237441_control(int n, char *c[size(&n)]) {}

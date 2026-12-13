@@ -116,6 +116,9 @@ private:
   /// debugging information present.
   DbgMarker *DebugMarker = nullptr;
 
+  /// See getNumber().
+  unsigned Number = ~0u;
+
 public:
   DbgMarker *getDbgMarker() const { return DebugMarker; }
 
@@ -332,6 +335,15 @@ public:
   /// results are cached, so in common cases when the block remains unmodified,
   /// it takes constant time.
   LLVM_ABI bool comesBefore(const Instruction *Other) const;
+
+  /// Return the number of this instruction, unique within the parent function
+  /// and below Function::getMaxInstructionNumber(). Moving the instruction
+  /// within the function keeps the number. Inserting it (including after
+  /// removeFromParent) or moving it to another function assigns a new one.
+  unsigned getNumber() const {
+    assert(getParent() && getFunction() && "instruction is not in a function");
+    return Number;
+  }
 
   /// Get the first insertion point at which the result of this instruction
   /// is defined. This is *not* the directly following instruction in a number
@@ -556,6 +568,7 @@ public:
 
   /// Fetch the debug location for this node, unless this is a debug intrinsic,
   /// in which case fetch the debug location of the next non-debug node.
+  LLVM_DEPRECATED_WITH_FIXIT("Use getDebugLoc() instead", "getDebugLoc")
   LLVM_ABI const DebugLoc &getStableDebugLoc() const;
 
   /// Set or clear the nuw flag on this instruction, which must be an operator
@@ -860,9 +873,7 @@ public:
   LLVM_ABI bool mayReadFromMemory() const LLVM_READONLY;
 
   /// Return true if this instruction may read or write memory.
-  bool mayReadOrWriteMemory() const {
-    return mayReadFromMemory() || mayWriteToMemory();
-  }
+  LLVM_ABI bool mayReadOrWriteMemory() const LLVM_READONLY;
 
   /// Return true if this instruction has an AtomicOrdering of unordered or
   /// higher.
@@ -950,13 +961,6 @@ public:
   /// Return true if the instruction is a llvm.lifetime.start or
   /// llvm.lifetime.end marker.
   LLVM_ABI bool isLifetimeStartOrEnd() const LLVM_READONLY;
-
-  /// Return true if the instruction is a llvm.launder.invariant.group or
-  /// llvm.strip.invariant.group.
-  LLVM_ABI bool isLaunderOrStripInvariantGroup() const LLVM_READONLY;
-
-  /// Return true if the instruction is a DbgInfoIntrinsic or PseudoProbeInst.
-  LLVM_ABI bool isDebugOrPseudoInst() const LLVM_READONLY;
 
   /// Create a copy of 'this' instruction that is identical in all ways except
   /// the following:
@@ -1103,6 +1107,7 @@ private:
   friend class SymbolTableListTraits<Instruction, ilist_iterator_bits<true>,
                                      ilist_parent<BasicBlock>>;
   friend class BasicBlock; // For renumbering and DebugMarker.
+  friend class Function;   // For renumbering.
   friend class DbgMarker;  // For DebugMarker.
 
   // Shadow Value::setValueSubclassData with a private forwarding method so that

@@ -506,6 +506,9 @@ Error WasmObjectFile::parseDylink0Section(ReadContext &Ctx) {
       }
       break;
     }
+    case wasm::WASM_DYLINK_TARGET_ARCH:
+      DylinkInfo.TargetArch = readString(Ctx);
+      break;
     default:
       LLVM_DEBUG(dbgs() << "unknown dylink.0 sub-section: " << Type << "\n");
       Ctx.Ptr += Size;
@@ -694,6 +697,9 @@ Error WasmObjectFile::parseLinkingSection(ReadContext &Ctx) {
       if (Error Err = parseLinkingSectionComdat(Ctx))
         return Err;
       break;
+    case wasm::WASM_TARGET_ARCH:
+      LinkingData.TargetArch = readString(Ctx);
+      break;
     default:
       Ctx.Ptr += Size;
       break;
@@ -878,6 +884,13 @@ Error WasmObjectFile::parseLinkingSectionSymtab(ReadContext &Ctx) {
             "section symbols must have local binding",
             object_error::parse_failed);
       Info.ElementIndex = readVaruint32(Ctx);
+      if (Info.ElementIndex >= Sections.size())
+        return make_error<GenericBinaryError>("invalid section symbol index",
+                                              object_error::parse_failed);
+      if (Sections[Info.ElementIndex].Type != wasm::WASM_SEC_CUSTOM)
+        return make_error<GenericBinaryError>(
+            "section symbols must reference custom sections",
+            object_error::parse_failed);
       // Use somewhat unique section name as symbol name.
       StringRef SectionName = Sections[Info.ElementIndex].Name;
       Info.Name = SectionName;
@@ -1400,8 +1413,11 @@ Error WasmObjectFile::parseFunctionSection(ReadContext &Ctx) {
     if (Type >= NumTypes)
       return make_error<GenericBinaryError>("invalid function type",
                                             object_error::parse_failed);
-    wasm::WasmFunction F;
+    wasm::WasmFunction F{};
+    F.Index = NumImportedFunctions + Functions.size();
     F.SigIndex = Type;
+    // This will be set later when reading the linking metadata section.
+    F.Comdat = UINT32_MAX;
     Functions.push_back(F);
   }
   if (Ctx.Ptr != Ctx.End)
@@ -1702,7 +1718,6 @@ Error WasmObjectFile::parseCodeSection(ReadContext &Ctx) {
     const uint8_t *FunctionEnd = Ctx.Ptr + Size;
 
     Function.CodeOffset = Ctx.Ptr - FunctionStart;
-    Function.Index = NumImportedFunctions + i;
     Function.CodeSectionOffset = FunctionStart - Ctx.Start;
     Function.Size = FunctionEnd - FunctionStart;
 
@@ -1722,8 +1737,6 @@ Error WasmObjectFile::parseCodeSection(ReadContext &Ctx) {
                                             object_error::parse_failed);
     }
     Function.Body = ArrayRef<uint8_t>(Ctx.Ptr, BodySize);
-    // This will be set later when reading in the linking metadata section.
-    Function.Comdat = UINT32_MAX;
     Ctx.Ptr += BodySize;
     assert(Ctx.Ptr == FunctionEnd);
   }
@@ -2191,12 +2204,19 @@ section_iterator WasmObjectFile::section_end() const {
 }
 
 uint8_t WasmObjectFile::getBytesInAddress() const {
-  return HasMemory64 ? 8 : 4;
+  return getArch() == Triple::wasm64 ? 8 : 4;
 }
 
 StringRef WasmObjectFile::getFileFormatName() const { return "WASM"; }
 
 Triple::ArchType WasmObjectFile::getArch() const {
+  if (!LinkingData.TargetArch.empty())
+    return Triple(LinkingData.TargetArch).getArch();
+  if (!DylinkInfo.TargetArch.empty())
+    return Triple(DylinkInfo.TargetArch).getArch();
+  // Fall back to the HasMemory64 heuristic for backwards compatibility with
+  // older object files/shared libraries that lack target architecture metadata,
+  // as well as final executables that lack custom linking/dylink sections.
   return HasMemory64 ? Triple::wasm64 : Triple::wasm32;
 }
 
@@ -2278,7 +2298,9 @@ int WasmSectionOrderChecker::getSectionOrder(unsigned ID,
 // Represents the edges in a directed graph where any node B reachable from node
 // A is not allowed to appear before A in the section ordering, but may appear
 // afterward.
-int WasmSectionOrderChecker::DisallowedPredecessors
+static_assert(WasmSectionOrderChecker::WASM_NUM_SEC_ORDERS < UINT8_MAX,
+              "WASM_NUM_SEC_ORDERS too large");
+const uint8_t WasmSectionOrderChecker::DisallowedPredecessors
     [WASM_NUM_SEC_ORDERS][WASM_NUM_SEC_ORDERS] = {
         // WASM_SEC_ORDER_NONE
         {},
