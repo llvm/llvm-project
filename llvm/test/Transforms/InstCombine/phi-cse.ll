@@ -322,7 +322,7 @@ end:
   ret void
 }
 
-; Exercise the hash-based PHI CSE cache path (>16 PHIs in one block),
+; Exercise PHI CSE in a block with many PHIs that share an incoming value,
 ; including duplicates in the same and reversed predecessor orders.
 define void @test_many_phis_cse(i32 %v0, i32 %v1, i1 %c, ptr %out) {
 ; CHECK-LABEL: @test_many_phis_cse(
@@ -427,7 +427,7 @@ end:
 }
 
 ; Exercise PHI CSE in a large block when a PHI becomes identical to an earlier
-; PHI only after a backedge operand simplifies after the cache is populated.
+; PHI only after a backedge operand simplifies.
 define void @test_many_phis_mutated_to_identical(i32 %v0, i1 %c, ptr %out) {
 ; CHECK-LABEL: @test_many_phis_mutated_to_identical(
 ; CHECK-NEXT:  entry:
@@ -521,5 +521,37 @@ latch:
   br label %loop
 
 exit:
+  ret void
+}
+
+; Identical PHIs whose incoming values are all constants (no use lists).
+define void @test_constant_phis(i1 %c, ptr %d0, ptr %d1) {
+; CHECK-LABEL: @test_constant_phis(
+; CHECK-NEXT:  entry:
+; CHECK-NEXT:    br i1 [[C:%.*]], label [[B0:%.*]], label [[B1:%.*]]
+; CHECK:       b0:
+; CHECK-NEXT:    br label [[END:%.*]]
+; CHECK:       b1:
+; CHECK-NEXT:    br label [[END]]
+; CHECK:       end:
+; CHECK-NEXT:    [[I1:%.*]] = phi i32 [ 42, [[B0]] ], [ 7, [[B1]] ]
+; CHECK-NEXT:    store i32 [[I1]], ptr [[D0:%.*]], align 4
+; CHECK-NEXT:    store i32 [[I1]], ptr [[D1:%.*]], align 4
+; CHECK-NEXT:    ret void
+;
+entry:
+  br i1 %c, label %b0, label %b1
+
+b0:
+  br label %end
+
+b1:
+  br label %end
+
+end:
+  %i0 = phi i32 [ 42, %b0 ], [ 7, %b1 ]
+  %i1 = phi i32 [ 42, %b0 ], [ 7, %b1 ]
+  store i32 %i0, ptr %d0
+  store i32 %i1, ptr %d1
   ret void
 }

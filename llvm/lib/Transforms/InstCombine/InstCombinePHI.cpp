@@ -1382,82 +1382,45 @@ static Value *foldDependentIVs(PHINode &PN, IRBuilderBase &Builder) {
 // PHINode simplification
 //
 
-/// Number of PHI nodes scanned linearly in visitPHINode before building a
-/// per-block hash cache in PHICSECache.
-static constexpr unsigned PHICSELinearScanLimit = 16;
-
-/// Compute a content hash of \p PN matching
-/// Instruction::isIdenticalToWhenDefined.
-static hash_code hashPHINode(const PHINode &PN) {
-  return hash_combine(PN.getType(), hash_combine_range(PN.operand_values()),
-                      hash_combine_range(PN.blocks()));
-}
-
-PHINode *InstCombinerImpl::findIdenticalPHI(PHINode &PN) {
+/// Return a PHI node in the same block as \p PN that is identical to it, or
+/// null if there is none.
+static PHINode *findIdenticalPHI(PHINode &PN) {
+  // Note that even though we've just canonicalized this PHI, due to the
+  // worklist visitation order, there are no guarantees that *every* PHI has
+  // been canonicalized, so we can't just compare operand ranges.
   BasicBlock *BB = PN.getParent();
-  auto CacheIt = PHICSECache.find(BB);
-  if (CacheIt == PHICSECache.end()) {
-    unsigned Scanned = 0;
-    for (PHINode &IdenticalPN : BB->phis()) {
-      // Ignore the PHI node itself.
-      if (&IdenticalPN == &PN)
-        continue;
-      // Note that even though we've just canonicalized this PHI, due to the
-      // worklist visitation order, there are no guarantees that *every* PHI
-      // has been canonicalized, so we can't just compare operand ranges.
-      if (PN.isIdenticalToWhenDefined(&IdenticalPN))
-        return &IdenticalPN;
-      if (++Scanned == PHICSELinearScanLimit) {
-        // This block has many PHI nodes; lazily build a per-block hash cache
-        // seeded with one representative per equivalence class among the other
-        // PHIs so subsequent visits stay O(1) amortized.
-        CacheIt = PHICSECache.try_emplace(BB).first;
-        auto &BlockCache = CacheIt->second;
-        BlockCache.reserve(4 * PHICSELinearScanLimit);
-        for (PHINode &Phi : BB->phis()) {
-          if (&Phi == &PN)
-            continue;
-          auto &Bucket = BlockCache[hashPHINode(Phi)];
-          if (none_of(Bucket, [&Phi](const WeakVH &VH) {
-                return Phi.isIdenticalToWhenDefined(cast<PHINode>(VH));
-              }))
-            Bucket.push_back(&Phi);
-        }
-        break;
-      }
+
+  // An identical PHI has the same incoming values, so it is a user of each of
+  // them. Rather than scanning every PHI in the block, which is quadratic in
+  // blocks with many PHIs, walk the use lists of the incoming values in
+  // lockstep, stopping at the first identical PHI or once any list runs out.
+  SmallVector<Value *, 4> Vals;
+  SmallVector<Value::use_iterator, 4> UseIts;
+  for (Value *V : PN.incoming_values()) {
+    if (V->hasUseList()) {
+      Vals.push_back(V);
+      UseIts.push_back(V->use_begin());
     }
-    if (CacheIt == PHICSECache.end())
-      return nullptr;
   }
 
-  hash_code Hash = hashPHINode(PN);
-  auto &Bucket = CacheIt->second[Hash];
-  PHINode *Match = nullptr;
-  bool AlreadyPresent = false;
-  // Compact erased, moved, or mutated entries while searching for a match.
-  llvm::erase_if(Bucket, [&](const WeakVH &VH) {
-    auto *Candidate = cast_or_null<PHINode>(VH);
-    if (!Candidate || Candidate->getParent() != BB)
-      return true;
-    if (Candidate == &PN) {
-      AlreadyPresent = true;
-      return false;
-    }
-    if (!Match && PN.isIdenticalToWhenDefined(Candidate)) {
-      Match = Candidate;
-      return false;
-    }
-    // Evict stale entries whose operands or block order changed since
-    // insertion; they will be re-inserted under their new hash when revisited.
-    return hashPHINode(*Candidate) != Hash;
-  });
+  // All incoming values are constants without use lists; scan the block.
+  if (Vals.empty()) {
+    for (PHINode &Other : BB->phis())
+      if (&Other != &PN && PN.isIdenticalToWhenDefined(&Other))
+        return &Other;
+    return nullptr;
+  }
 
-  if (Match)
-    return Match;
-
-  if (!AlreadyPresent)
-    Bucket.push_back(&PN);
-  return nullptr;
+  while (true) {
+    for (unsigned I = 0, E = Vals.size(); I != E; ++I) {
+      if (UseIts[I] == Vals[I]->use_end())
+        return nullptr;
+      auto *Other = dyn_cast<PHINode>((UseIts[I]++)->getUser());
+      if (Other && Other != &PN && Other->getParent() == BB &&
+          PN.isIdenticalToWhenDefined(Other))
+        return Other;
+    }
+  }
 }
 
 Instruction *InstCombinerImpl::visitPHINode(PHINode &PN) {
