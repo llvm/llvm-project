@@ -188,12 +188,6 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(QualType T,
 }
 
 DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
-                                                   unsigned visitCount,
-                                                   const void *symbolTag) {
-  return conjureSymbolVal(call.getResultType(), symbolTag);
-}
-
-DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
                                                    QualType type,
                                                    unsigned visitCount,
                                                    const void *symbolTag) {

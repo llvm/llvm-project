@@ -198,9 +198,6 @@ public:
   DefinedOrUnknownSVal conjureSymbolVal(const CallEvent &call, QualType type,
                                         unsigned visitCount,
                                         const void *symbolTag = nullptr);
-  DefinedOrUnknownSVal conjureSymbolVal(const CallEvent &call,
-                                        unsigned visitCount,
-                                        const void *symbolTag = nullptr);
 
   /// Conjure a symbol representing heap allocated memory region.
   DefinedSVal getConjuredHeapSymbolVal(QualType type);

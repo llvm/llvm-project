@@ -1475,7 +1475,7 @@ bool StdLibraryFunctionsChecker::evalCall(const CallEvent &Call,
   case EvalCallAsPure: {
     ProgramStateRef State = C.getState();
     const auto *CE = cast<CallExpr>(Call.getOriginExpr());
-    SVal V = C.getSValBuilder().conjureSymbolVal(Call, C.blockCount());
+    SVal V = C.getSValBuilder().conjureSymbolVal(Call.getResultType());
     State = State->BindExpr(CE, C.getStackFrame(), V);
 
     C.addTransition(State);
