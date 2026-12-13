@@ -59,3 +59,27 @@ entry:
 %and3 = or i32 %b.masked, %and
 ret i32 %and3
 }
+
+define i32 @f6(i32 %A, i32 %B) nounwind readnone optsize {
+entry:
+; CHECK: f6
+; CHECK-NOT: lsrs {{.*}}, #8
+; CHECK-NOT: bfi {{.*}}, #8, #24
+; CHECK: bfi {{.*}}, #0, #8
+  %and = and i32 %A, 255                          ; <i32> [#uses=1]
+  %and2 = and i32 %B, -256                        ; <i32> [#uses=1]
+  %or = or i32 %and2, %and                        ; <i32> [#uses=1]
+  ret i32 %or
+}
+
+define i32 @f7(i32 %A, i32 %B) nounwind readnone optsize {
+entry:
+; CHECK: f7
+; CHECK-NOT: lsrs {{.*}}, #8
+; CHECK-NOT: bfi {{.*}}, #8, #24
+; CHECK: bfi {{.*}}, #0, #8
+  %and = and i32 %A, -256                         ; <i32> [#uses=1]
+  %and2 = and i32 %B, 255                         ; <i32> [#uses=1]
+  %or = or i32 %and2, %and                        ; <i32> [#uses=1]
+  ret i32 %or
+}

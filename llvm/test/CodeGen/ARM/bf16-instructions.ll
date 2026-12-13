@@ -1527,9 +1527,8 @@ define bfloat @test_copysign(bfloat %a, bfloat %b) #0 {
 ; CHECK-CVT:       @ %bb.0:
 ; CHECK-CVT-NEXT:    vmov r0, s1
 ; CHECK-CVT-NEXT:    vmov r1, s0
-; CHECK-CVT-NEXT:    lsr r0, r0, #15
-; CHECK-CVT-NEXT:    bfi r1, r0, #15, #17
-; CHECK-CVT-NEXT:    vmov s0, r1
+; CHECK-CVT-NEXT:    bfi r0, r1, #0, #15
+; CHECK-CVT-NEXT:    vmov s0, r0
 ; CHECK-CVT-NEXT:    bx lr
 ;
 ; CHECK-NOFP16-LABEL: test_copysign:

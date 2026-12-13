@@ -6,8 +6,8 @@
 define float @test1(float %x, float %y) nounwind {
 ; SOFT-LABEL: test1:
 ; SOFT:       @ %bb.0: @ %entry
-; SOFT-NEXT:    lsr r1, r1, #31
-; SOFT-NEXT:    bfi r0, r1, #31, #1
+; SOFT-NEXT:    bfi r1, r0, #0, #31
+; SOFT-NEXT:    mov r0, r1
 ; SOFT-NEXT:    bx lr
 ;
 ; HARD-LABEL: test1:
@@ -27,8 +27,8 @@ entry:
 define double @test2(double %x, double %y) nounwind {
 ; SOFT-LABEL: test2:
 ; SOFT:       @ %bb.0: @ %entry
-; SOFT-NEXT:    lsr r2, r3, #31
-; SOFT-NEXT:    bfi r1, r2, #31, #1
+; SOFT-NEXT:    bfi r3, r1, #0, #31
+; SOFT-NEXT:    mov r1, r3
 ; SOFT-NEXT:    bx lr
 ;
 ; HARD-LABEL: test2:

@@ -121,9 +121,8 @@ define double @abs_d(double %a) {
 ; SP: vldr [[D1:d[0-9]+]], .LCPI{{.*}}
 ; SP-DAG: vmov [[R2:r[0-9]+]], [[R3:r[0-9]+]], [[D1]]
 ; SP-DAG: vmov [[R0:r[0-9]+]], [[R1:r[0-9]+]], [[D0:d[0-9]+]]
-; SP: lsrs [[R4:r[0-9]+]], [[R3]], #31
-; SP: bfi [[R5:r[0-9]+]], [[R4]], #31, #1
-; SP: vmov [[D0]], [[R0]], [[R5]]
+; SP: bfi [[R4:r[0-9]+]], [[R1]], #0, #31
+; SP: vmov [[D0]], [[R0]], [[R4]]
 ; DP: vabs.f64 d0, d0
   %1 = call double @llvm.fabs.f64(double %a)
   ret double %1
@@ -132,10 +131,8 @@ define double @abs_d(double %a) {
 declare double     @llvm.copysign.f64(double  %Mag, double  %Sgn)
 define double @copysign_d(double %a, double %b) {
 ; CHECK-LABEL: copysign_d:
-; SOFT: lsrs [[REG:r[0-9]+]], {{r[0-9]+}}, #31
-; SOFT: bfi {{r[0-9]+}}, [[REG]], #31, #1
-; VFP: lsrs [[REG:r[0-9]+]], {{r[0-9]+}}, #31
-; VFP: bfi {{r[0-9]+}}, [[REG]], #31, #1
+; SOFT: bfi {{r[0-9]+}}, {{r[0-9]+}}, #0, #31
+; VFP: bfi {{r[0-9]+}}, {{r[0-9]+}}, #0, #31
 ; NEON:         vmov.i32 d16, #0x80000000
 ; NEON-NEXT:    vshl.i64 d16, d16, #32
 ; NEON-NEXT:    vbit d0, d1, d16
