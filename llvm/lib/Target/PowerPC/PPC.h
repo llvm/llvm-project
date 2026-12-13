@@ -64,7 +64,7 @@ class ModulePass;
     }
   };
 
-  FunctionPass *createPPCBranchSelectionLegacyPass();
+  FunctionPass *createPPCBranchSelectorLegacyPass();
   FunctionPass *createPPCBranchCoalescingPass();
 
   class PPCISelDAGToDAGPass : public SelectionDAGISelPass {
@@ -104,7 +104,7 @@ class ModulePass;
   void initializePPCVSXFMAMutatePass(PassRegistry&);
   void initializePPCVSXSwapRemovalPass(PassRegistry&);
   void initializePPCReduceCRLogicalsPass(PassRegistry&);
-  void initializePPCBranchSelectionLegacyPass(PassRegistry &);
+  void initializePPCBranchSelectorLegacyPass(PassRegistry &);
   void initializePPCBranchCoalescingPass(PassRegistry&);
   void initializePPCBoolRetToIntPass(PassRegistry &);
   void initializePPCPreEmitPeepholePass(PassRegistry &);

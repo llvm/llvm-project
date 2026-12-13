@@ -36,9 +36,9 @@ STATISTIC(NumPrefixedAligned,
           "Number of prefixed instructions that have been aligned");
 
 namespace {
-struct PPCBranchSelectionLegacy : public MachineFunctionPass {
+struct PPCBranchSelectorLegacy : public MachineFunctionPass {
   static char ID;
-  PPCBranchSelectionLegacy() : MachineFunctionPass(ID) {}
+  PPCBranchSelectorLegacy() : MachineFunctionPass(ID) {}
 
   bool runOnMachineFunction(MachineFunction &MF) override;
 
@@ -48,17 +48,17 @@ struct PPCBranchSelectionLegacy : public MachineFunctionPass {
 
   StringRef getPassName() const override { return "PowerPC Branch Selector"; }
 };
-char PPCBranchSelectionLegacy::ID = 0;
+char PPCBranchSelectorLegacy::ID = 0;
 }
 
-INITIALIZE_PASS(PPCBranchSelectionLegacy, DEBUG_TYPE, "PowerPC Branch Selector",
+INITIALIZE_PASS(PPCBranchSelectorLegacy, DEBUG_TYPE, "PowerPC Branch Selector",
                 false, false)
 
-/// createPPCBranchSelectionLegacyPass - returns an instance of the Branch
+/// createPPCBranchSelectorLegacyPass - returns an instance of the Branch
 /// Selection Legacy Pass
 ///
-FunctionPass *llvm::createPPCBranchSelectionLegacyPass() {
-  return new PPCBranchSelectionLegacy();
+FunctionPass *llvm::createPPCBranchSelectorLegacyPass() {
+  return new PPCBranchSelectorLegacy();
 }
 
 using BlockSizeVector = std::vector<std::pair<unsigned, unsigned>>;
@@ -405,7 +405,7 @@ static bool runPPCBranchSelector(MachineFunction &Fn) {
   return EverMadeChange;
 }
 
-bool PPCBranchSelectionLegacy::runOnMachineFunction(MachineFunction &MF) {
+bool PPCBranchSelectorLegacy::runOnMachineFunction(MachineFunction &MF) {
   return runPPCBranchSelector(MF);
 }
 
