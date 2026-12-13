@@ -489,17 +489,14 @@ void ChainT::mergeEdges(ChainT *Other) {
   }
 }
 
-using NodeIter = std::vector<NodeT *>::const_iterator;
-static std::vector<NodeT *> EmptyList;
+using NodeIter = NodeT *const *;
 
 /// A wrapper around three concatenated vectors (chains) of nodes; it is used
 /// to avoid extra instantiation of the vectors.
 struct MergedNodesT {
-  MergedNodesT(NodeIter Begin1, NodeIter End1,
-               NodeIter Begin2 = EmptyList.begin(),
-               NodeIter End2 = EmptyList.end(),
-               NodeIter Begin3 = EmptyList.begin(),
-               NodeIter End3 = EmptyList.end())
+  MergedNodesT(NodeIter Begin1, NodeIter End1, NodeIter Begin2 = nullptr,
+               NodeIter End2 = nullptr, NodeIter Begin3 = nullptr,
+               NodeIter End3 = nullptr)
       : Begin1(Begin1), End1(End1), Begin2(Begin2), End2(End2), Begin3(Begin3),
         End3(End3) {}
 
@@ -562,12 +559,12 @@ MergedNodesT mergeNodes(const std::vector<NodeT *> &X,
                         const std::vector<NodeT *> &Y, size_t MergeOffset,
                         MergeTypeT MergeType) {
   // Split the first chain, X, into X1 and X2.
-  NodeIter BeginX1 = X.begin();
-  NodeIter EndX1 = X.begin() + MergeOffset;
-  NodeIter BeginX2 = X.begin() + MergeOffset;
-  NodeIter EndX2 = X.end();
-  NodeIter BeginY = Y.begin();
-  NodeIter EndY = Y.end();
+  NodeIter BeginX1 = &*X.begin();
+  NodeIter EndX1 = &*X.begin() + MergeOffset;
+  NodeIter BeginX2 = &*X.begin() + MergeOffset;
+  NodeIter EndX2 = &*X.end();
+  NodeIter BeginY = &*Y.begin();
+  NodeIter EndY = &*Y.end();
 
   // Construct a new chain from the three existing ones.
   switch (MergeType) {
@@ -963,7 +960,7 @@ private:
     // Update cached ext-tsp score for the new chain.
     ChainEdge *SelfEdge = Into->getEdge(Into);
     if (SelfEdge != nullptr) {
-      MergedNodes = MergedNodesT(Into->Nodes.begin(), Into->Nodes.end());
+      MergedNodes = MergedNodesT(&*Into->Nodes.begin(), &*Into->Nodes.end());
       MergedJumpsT MergedJumps(&SelfEdge->jumps());
       Into->Score = extTSPScore(MergedNodes, MergedJumps);
     }
