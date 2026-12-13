@@ -1138,6 +1138,17 @@ static Value *simplifyDivRem(Instruction::BinaryOps Opcode, Value *Op0,
     }
   }
 
+  // (X * D + R) / D -> X and (X * D + R) % D -> R when neither the
+  // multiplication nor the addition wraps and R is unsigned less than D.
+  if (!IsSigned && Q.IIQ.UseInstrInfo) {
+    Value *R;
+    auto Mul = m_CombineOr(m_NUWMul(m_Value(X), m_Specific(Op1)),
+                           m_NUWMul(m_Specific(Op1), m_Value(X)));
+    if (match(Op0, m_c_NUWAdd(Mul, m_Value(R))) &&
+        isDivZero(R, Op1, Q, MaxRecurse, /*IsSigned=*/false))
+      return IsDiv ? X : R;
+  }
+
   if (isDivZero(Op0, Op1, Q, MaxRecurse, IsSigned))
     return IsDiv ? Constant::getNullValue(Op0->getType()) : Op0;
 
