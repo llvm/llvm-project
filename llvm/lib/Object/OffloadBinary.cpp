@@ -28,6 +28,7 @@
 #include "llvm/Support/SourceMgr.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/AMDGPUTargetParser.h"
+#include "llvm/TargetParser/IntelGPUTargetParser.h"
 
 #include <cassert>
 #include <cstddef>
@@ -559,8 +560,8 @@ bool object::areTargetsEquivalent(const OffloadFile::TargetID &LHS,
 
 bool object::areTargetsCompatible(const OffloadFile::TargetID &Provided,
                                   const OffloadFile::TargetID &Requested) {
-  // Unless the image is generic, the "code" lists must be identical.
-  if (Provided.Arch != "generic" && Provided.Code != Requested.Code)
+  // The "code" lists must be identical.
+  if (Provided.Code != Requested.Code)
     return false;
 
   llvm::Triple ProvidedTT(Provided.Triple);
@@ -578,9 +579,15 @@ bool object::areTargetsCompatible(const OffloadFile::TargetID &Provided,
   if (!ProvidedTT.isCompatibleWith(RequestedTT))
     return false;
 
-  // If the architecture is "generic" we assume it is always compatible.
-  if (Provided.Arch == "generic" || Requested.Arch == "generic")
-    return true;
+  // If the architecture is "generic" we assume it is always compatible, except
+  // with an IGCA target, e.g. igca_30r: SYCL device code compiled without
+  // --offload-arch (arch=generic) is never linked with device code compiled
+  // for an IGCA target.
+  bool ProvidedIsGeneric = Provided.Arch == "generic";
+  if (ProvidedIsGeneric || Requested.Arch == "generic")
+    return !IntelGPU::parseIGCATarget(ProvidedIsGeneric ? Requested.Arch
+                                                        : Provided.Arch)
+                .isValid();
 
   return Provided.Arch == Requested.Arch;
 }
