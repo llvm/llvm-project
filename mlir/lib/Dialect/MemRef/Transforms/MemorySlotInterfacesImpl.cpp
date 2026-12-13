@@ -41,11 +41,11 @@
 //   * A supported `memref.expand_shape` or `memref.collapse_shape` reshapes
 //     the parent slot's vector with `vector.shape_cast` in both directions.
 //     For a dynamic subview, the alias retains all elements of the parent
-//     vector; the subview mask is cast to the alias shape when reading.
+//     vector.
 //
-// Copies and subviews require a statically shaped parent buffer. A dynamically
+// Copies and views require a statically shaped parent buffer. A dynamically
 // shaped buffer can instead promote to a 1-D scalable vector through
-// whole-buffer transfers, but copies and subviews are not supported.
+// whole-buffer transfers, but copies and views are not supported.
 //
 // Unsupported accesses, such as dynamic subview offsets, rank reduction,
 // non-unit subview strides, reshapes that cannot be represented by
@@ -474,15 +474,12 @@ struct ReassociativeViewOpAliasModel
     if (!parentVecType || parentVecType.isScalable())
       return;
 
-    auto resType = cast<MemRefType>(viewOp.getResult().getType());
-    if (!VectorType::isValidElementType(resType.getElementType()) ||
-        resType.getElementType() != parentVecType.getElementType())
-      return;
     FailureOr<SmallVector<int64_t>> aliasShape =
         getShapeCastableAliasShape(viewOp, parentVecType.getShape());
     if (failed(aliasShape))
       return;
-    auto aliasVecType = VectorType::get(*aliasShape, resType.getElementType());
+    auto aliasVecType =
+        VectorType::get(*aliasShape, parentVecType.getElementType());
     newSlots.push_back(MemorySlot{viewOp.getResult(), aliasVecType});
   }
 
