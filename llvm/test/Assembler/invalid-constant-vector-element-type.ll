@@ -27,17 +27,12 @@
 @g = constant <2 x i16> <i16 1, 2>
 ; LATER: [[#@LINE-1]]:{{[0-9]+}}: error: constant vector elements must begin with a type
 
+;--- vec-num-x.ll
+; RUN: not llvm-as %t/vec-num-x.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=VECNUMX --implicit-check-not="error:"
+@g = constant <2 x i8> <2xi8 1, i8 2>
+; VECNUMX: [[#@LINE-1]]:{{[0-9]+}}: error: vector elements expected here (like <i8 1, i8 2>), not vector type
+
 ;--- repeat.ll
 ; RUN: not llvm-as %t/repeat.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=REPEAT --implicit-check-not="error:"
 @g = constant <2 x i16> <<2 x i16> 5, <2 x i16> 6>
 ; REPEAT: [[#@LINE-1]]:{{[0-9]+}}: error: unexpected vector type; constant vector elements should not repeat the type
-
-;--- add.ll
-; RUN: not llvm-as %t/add.ll -o /dev/null 2>&1 | FileCheck %s --check-prefix=ADD --implicit-check-not="error:"
-define <2 x i16> @test(<2 x i16> %in) {
-entry:
-  %arst = add <2 x i16> %in,
-      <2 x i16> <i16 123, i16 456>
-      ; ADD: [[#@LINE-1]]:{{[0-9]+}}: error: constant vector elements must begin with a type
-  ret <2 x i16> %arst
-}

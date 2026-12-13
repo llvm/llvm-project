@@ -4942,7 +4942,18 @@ bool LLParser::parseGlobalValueVector(SmallVectorImpl<Constant *> &Elts,
     Constant *C;
     if (IsConstantVector) {
       switch (Lex.getKind()) {
-      case lltok::APSInt:
+      case lltok::APSInt: {
+        LLLexer Lookahead = Lex;
+        lltok::Kind NextKind = Lookahead.Lex();
+        if (NextKind == lltok::kw_x ||
+            (NextKind == lltok::Error &&
+             Lookahead.getLoc().getPointer()[0] == 'x'))
+          return error(Lex.getLoc(),
+                       "vector elements expected here (like <i8 1, i8 2>), not "
+                       "vector type");
+        return error(Lex.getLoc(),
+                     "constant vector elements must begin with a type");
+      }
       case lltok::APFloat:
       case lltok::FloatLiteral:
       case lltok::FloatHexLiteral:
