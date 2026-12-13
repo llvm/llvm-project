@@ -1851,6 +1851,7 @@ let AddedComplexity = 1, Predicates=[OptForSize] in {
 // Adding the sign bit <-> toggling it
 let AddedComplexity = 10, Predicates = [OptForSize] in {
   def : Pat<(add GR32:$src1, -2147483648), (BTC32ri8 GR32:$src1, 31)>;
+  def : Pat<(xor GR32:$src1, -2147483648), (BTC32ri8 GR32:$src1, 31)>;
 }
 
 
