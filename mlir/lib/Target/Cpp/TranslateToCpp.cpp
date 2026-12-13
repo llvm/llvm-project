@@ -437,12 +437,10 @@ static LogicalResult emitAddressOfWithConstCast(CppEmitter &emitter,
 
 static LogicalResult printOperation(CppEmitter &emitter,
                                     emitc::DereferenceOp dereferenceOp) {
-  raw_ostream &os = emitter.ostream();
-  Operation &op = *dereferenceOp.getOperation();
+  if (!emitter.isPartOfCurrentExpression(dereferenceOp.getOperation()))
+    return success();
 
-  if (failed(emitter.emitAssignPrefix(op)))
-    return failure();
-  os << "*";
+  emitter.ostream() << "*";
   return emitter.emitOperand(dereferenceOp.getPointer());
 }
 
