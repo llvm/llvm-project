@@ -199,7 +199,7 @@ namespace test_28 {
   // that cannot be written at namespace scope.
   template <typename T> struct X {
     static struct { int a; } unnamed; // expected-note{{forward declaration of template entity is here}}
-    static int value;                 // expected-note 3{{forward declaration of template entity is here}}
+    static int value;                 // expected-note 4{{forward declaration of template entity is here}}
   };
   template <typename T> struct Wrap {};
   int unnamed_type() {
@@ -215,6 +215,11 @@ namespace test_28 {
     struct Local {};
     return X<Wrap<Local>>::value; // expected-warning{{instantiation of variable 'test_28::X<test_28::Wrap<Local>>::value' required here, but no definition is available}}
                                   // expected-note@-1{{add an explicit instantiation declaration to suppress this warning if 'test_28::X<test_28::Wrap<Local>>::value' is explicitly instantiated in another translation unit}}
+  }
+  inline int local_type_after_named_type() {
+    struct Local {};
+    return X<void (*)(Wrap<int>, Local)>::value; // expected-warning{{instantiation of variable}}
+                                                 // expected-note@-1{{add an explicit instantiation declaration to suppress this warning}}
   }
   int nested_named_type() {
     return X<Wrap<int>>::value; // expected-warning{{instantiation of variable 'test_28::X<test_28::Wrap<int>>::value' required here, but no definition is available}}
