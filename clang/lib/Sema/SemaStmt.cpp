@@ -4495,11 +4495,73 @@ static bool CheckSimplerImplicitMovesMSVCWorkaround(const Sema &S,
   return false;
 }
 
+/// Safe C++: `return x;` relocates the local \p E names when its type is
+/// destroyed in the callee, as Rust moves a returned local. Such a type may
+/// have no copy or move constructor, and the relocation ends the local's
+/// lifetime, so it is not destroyed again at scope exit. Returns null when
+/// \p E is returned the C++ way.
+static Expr *relocateSafeCxxReturnedLocal(Sema &S, Expr *E) {
+  if (!E || E->isTypeDependent() || !E->isLValue() ||
+      !S.isSafeCxxSafetyOn(E->getExprLoc()))
+    return nullptr;
+  const auto *DRE = dyn_cast<DeclRefExpr>(E->IgnoreParens());
+  if (!DRE || DRE->refersToEnclosingVariableOrCapture())
+    return nullptr;
+  const auto *VD = dyn_cast<VarDecl>(DRE->getDecl());
+  if (!VD || !VD->hasLocalStorage() || VD->getType()->isReferenceType() ||
+      VD->getType().isVolatileQualified() ||
+      VD->getDeclContext()->getRedeclContext() != S.CurContext)
+    return nullptr;
+  const CXXRecordDecl *RD = VD->getType()->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition() || RD->isUnion() ||
+      !RD->hasNonTrivialDestructor() || !RD->isParamDestroyedInCallee() ||
+      S.getSafeCxxRelocation(VD->getType()) ==
+          Sema::SafeCxxRelocation::Deleted)
+    return nullptr;
+
+  // The returned object must be the local itself, not a conversion of it.
+  sema::FunctionScopeInfo *FSI = S.getCurFunction();
+  if (!FSI || FSI->isCoroutine())
+    return nullptr;
+  QualType RetTy;
+  if (auto *CSI = dyn_cast<sema::CapturingScopeInfo>(FSI)) {
+    if (!CSI->HasImplicitReturnType)
+      RetTy = CSI->ReturnType;
+  } else if (const FunctionDecl *FD = S.getCurFunctionDecl()) {
+    RetTy = FD->getReturnType();
+    if (const auto *AT = RetTy->getContainedAutoType()) {
+      if (AT->isDecltypeAuto() || !RetTy->getAs<AutoType>())
+        return nullptr;
+      RetTy = QualType();
+    }
+  } else {
+    return nullptr;
+  }
+  if (!RetTy.isNull() &&
+      (RetTy->isReferenceType() ||
+       !S.Context.hasSameUnqualifiedType(RetTy, VD->getType())))
+    return nullptr;
+
+  ExprResult Rel = S.BuildSafeCxxRelocation(E->getBeginLoc(), E,
+                                            /*IsDrop=*/false);
+  if (!Rel.isUsable())
+    return nullptr;
+  // The local is built in its own storage, with a drop flag, not in the
+  // return slot. A template instantiation inherits the pattern's NRVO mark,
+  // made before the type was known.
+  if (!isa<ParmVarDecl>(VD))
+    const_cast<VarDecl *>(VD)->setNRVOVariable(false);
+  return Rel.get();
+}
+
 StmtResult Sema::BuildReturnStmt(SourceLocation ReturnLoc, Expr *RetValExp,
                                  bool AllowRecovery) {
   // Check for unexpanded parameter packs.
   if (RetValExp && DiagnoseUnexpandedParameterPack(RetValExp))
     return StmtError();
+
+  if (Expr *Rel = relocateSafeCxxReturnedLocal(*this, RetValExp))
+    RetValExp = Rel;
 
   // HACK: We suppress simpler implicit move here in msvc compatibility mode
   // just as a temporary work around, as the MSVC STL has issues with
