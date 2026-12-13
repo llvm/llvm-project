@@ -41,6 +41,8 @@
 #include "llvm/IR/Instructions.h"
 #include "llvm/IR/Intrinsics.h"
 #include "llvm/IR/Type.h"
+#include <functional>
+#include <map>
 #include <optional>
 
 using namespace clang;
@@ -2339,35 +2341,209 @@ static const VarDecl *getSafeCxxEndedVar(const Expr *Operand) {
   }
 }
 
+/// The local variable or parameter (not a reference) of which the operand of
+/// a Safe C++ `rel` or `drp` names a member subobject, through a chain of
+/// '.' member accesses that \p Path receives, outermost first. Null if the
+/// operand is not such a subobject, or passes through a union (a choice's
+/// payload is handled with the whole choice, getSafeCxxEndedVar).
+static const VarDecl *
+getSafeCxxEndedField(const Expr *Operand,
+                     SmallVectorImpl<const FieldDecl *> &Path) {
+  Path.clear();
+  const Expr *E = Operand->IgnoreParens();
+  while (true) {
+    if (const auto *ICE = dyn_cast<ImplicitCastExpr>(E);
+        ICE && ICE->getCastKind() == CK_NoOp) {
+      E = ICE->getSubExpr()->IgnoreParens();
+      continue;
+    }
+    const auto *ME = dyn_cast<MemberExpr>(E);
+    if (!ME)
+      break;
+    const auto *FD = dyn_cast<FieldDecl>(ME->getMemberDecl());
+    if (ME->isArrow() || !FD || FD->getParent()->isUnion())
+      return nullptr;
+    Path.push_back(FD);
+    E = ME->getBase()->IgnoreParens();
+  }
+  const auto *DRE = dyn_cast<DeclRefExpr>(E);
+  const auto *VD = DRE ? dyn_cast<VarDecl>(DRE->getDecl()) : nullptr;
+  if (Path.empty() || !VD || VD->getType()->isReferenceType() ||
+      !VD->hasLocalStorage())
+    return nullptr;
+  std::reverse(Path.begin(), Path.end());
+  return VD;
+}
+
 /// Add to \p Vars the variables named by the operands of `rel` and `drp` in
-/// \p Root, including in its implicit statements.
-static void collectSafeCxxEndedVars(const Stmt *Root,
-                                    llvm::SmallPtrSetImpl<const VarDecl *> &Vars) {
+/// \p Root, including in its implicit statements, and to \p Fields the
+/// member subobjects of variables that they name.
+static void collectSafeCxxEndedVars(
+    const Stmt *Root, llvm::SmallPtrSetImpl<const VarDecl *> &Vars,
+    llvm::DenseMap<const VarDecl *,
+                   SmallVector<SmallVector<const FieldDecl *, 2>, 1>>
+        &Fields) {
   SmallVector<const Stmt *, 32> Work;
   Work.push_back(Root);
+  SmallVector<const FieldDecl *, 2> Path;
   while (!Work.empty()) {
     const Stmt *S = Work.pop_back_val();
     if (!S)
       continue;
     if (const auto *UO = dyn_cast<UnaryOperator>(S);
-        UO && (UO->getOpcode() == UO_Rel || UO->getOpcode() == UO_Drp))
+        UO && (UO->getOpcode() == UO_Rel || UO->getOpcode() == UO_Drp)) {
       if (const VarDecl *VD = getSafeCxxEndedVar(UO->getSubExpr()))
         Vars.insert(VD);
+      else if (const VarDecl *VD =
+                   getSafeCxxEndedField(UO->getSubExpr(), Path)) {
+        auto &Paths = Fields[VD];
+        if (!llvm::is_contained(Paths, Path))
+          Paths.emplace_back(Path.begin(), Path.end());
+      }
+    }
     for (const Stmt *Child : S->children())
       Work.push_back(Child);
   }
 }
 
-void CodeGenFunction::pushSafeCxxDropFlag(const VarDecl *D) {
-  if (!SafeCxxEndedVars) {
-    SafeCxxEndedVars.emplace();
-    if (const Decl *Code = CurCodeDecl) {
-      collectSafeCxxEndedVars(Code->getBody(), *SafeCxxEndedVars);
-      if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(Code))
-        for (const CXXCtorInitializer *Init : Ctor->inits())
-          collectSafeCxxEndedVars(Init->getInit(), *SafeCxxEndedVars);
-    }
+void CodeGenFunction::collectSafeCxxEndedVarsOnce() {
+  if (SafeCxxEndedVars)
+    return;
+  SafeCxxEndedVars.emplace();
+  if (const Decl *Code = CurCodeDecl) {
+    collectSafeCxxEndedVars(Code->getBody(), *SafeCxxEndedVars,
+                            SafeCxxEndedFields);
+    if (const auto *Ctor = dyn_cast<CXXConstructorDecl>(Code))
+      for (const CXXCtorInitializer *Init : Ctor->inits())
+        collectSafeCxxEndedVars(Init->getInit(), *SafeCxxEndedVars,
+                                SafeCxxEndedFields);
   }
+}
+
+bool CodeGenFunction::hasSafeCxxEndedFields(const VarDecl *D) {
+  collectSafeCxxEndedVarsOnce();
+  return SafeCxxEndedFields.count(D);
+}
+
+namespace {
+/// Destroys a variable some of whose member subobjects `rel` or `drp` may
+/// have ended (CodeGenFunction::pushSafeCxxPartialDestroy).
+struct SafeCxxPartialDestroy final : EHScopeStack::Cleanup {
+  Address Addr;
+  QualType Ty;
+  const VarDecl *Var;
+  SafeCxxPartialDestroy(Address Addr, QualType Ty, const VarDecl *Var)
+      : Addr(Addr), Ty(Ty), Var(Var) {}
+  void Emit(CodeGenFunction &CGF, Flags) override {
+    CGF.emitSafeCxxPartialDestroy(Addr, Ty, Var);
+  }
+};
+
+/// A subobject of a partially relocated variable: its drop flag, if `rel`
+/// or `drp` names it, and the member subobjects below it that they name.
+struct SafeCxxDropNode {
+  RawAddress Flag = RawAddress::invalid();
+  std::map<const FieldDecl *, SafeCxxDropNode> Members;
+};
+} // namespace
+
+void CodeGenFunction::pushSafeCxxPartialDestroy(const VarDecl *D,
+                                                Address Addr) {
+  // Each subobject `rel` or `drp` names has a flag, set while it is owned;
+  // the variable itself has one too if they also name all of it.
+  auto &Flags = SafeCxxFieldDropFlags[D];
+  Flags.clear();
+  for (const auto &Path : SafeCxxEndedFields.lookup(D)) {
+    std::string Name = D->getName().str();
+    for (const FieldDecl *FD : Path)
+      Name += "." + FD->getName().str();
+    RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
+                                       Name + ".owned");
+    Builder.CreateStore(Builder.getTrue(), Flag);
+    Flags.push_back({Path, Flag});
+  }
+  if (SafeCxxEndedVars->count(D)) {
+    RawAddress Flag = CreateTempAlloca(Builder.getInt1Ty(), CharUnits::One(),
+                                       D->getName() + ".owned");
+    Builder.CreateStore(Builder.getTrue(), Flag);
+    SafeCxxDropFlags.insert_or_assign(D, Flag);
+  }
+  EHStack.pushCleanup<SafeCxxPartialDestroy>(NormalAndEHCleanup, Addr,
+                                             D->getType(), D);
+}
+
+void CodeGenFunction::emitSafeCxxPartialDestroy(Address Addr, QualType Ty,
+                                                const VarDecl *D) {
+  SafeCxxDropNode Root;
+  if (auto It = SafeCxxDropFlags.find(D); It != SafeCxxDropFlags.end())
+    Root.Flag = It->second;
+  for (const auto &[Path, Flag] : SafeCxxFieldDropFlags.lookup(D)) {
+    SafeCxxDropNode *N = &Root;
+    for (const FieldDecl *FD : Path)
+      N = &N->Members[FD];
+    N->Flag = Flag;
+  }
+
+  // Destroy the subobject at A of type T: nothing if its flag is clear, all
+  // of it if no member below it was named, and otherwise member by member
+  // in reverse order, as its implicit destructor would
+  // (Sema rejects ending a subobject of a class with a user-provided
+  // destructor).
+  std::function<void(Address, QualType, const SafeCxxDropNode &)> Destroy =
+      [&](Address A, QualType T, const SafeCxxDropNode &N) {
+        QualType::DestructionKind Kind = T.isDestructedType();
+        if (!Kind)
+          return;
+        llvm::BasicBlock *ContBB = nullptr;
+        if (N.Flag.isValid()) {
+          llvm::BasicBlock *DestroyBB = createBasicBlock("rel.destroy");
+          ContBB = createBasicBlock("rel.destroyed");
+          Builder.CreateCondBr(Builder.CreateLoad(N.Flag, "rel.owned"),
+                               DestroyBB, ContBB);
+          EmitBlock(DestroyBB);
+        }
+        const auto *RD = T->getAsCXXRecordDecl();
+        if (N.Members.empty() || !RD) {
+          emitDestroy(A, T, getDestroyer(Kind),
+                      /*useEHCleanupForArray=*/false);
+        } else {
+          SmallVector<const FieldDecl *, 8> Fields(RD->fields());
+          LValue Base = MakeAddrLValue(A, T);
+          for (const FieldDecl *FD : llvm::reverse(Fields)) {
+            if (FD->isSafeCxxStorageless())
+              continue;
+            QualType FT = FD->getType();
+            auto It = N.Members.find(FD);
+            if (It == N.Members.end() && !FT.isDestructedType())
+              continue;
+            Address FA = EmitLValueForField(Base, FD).getAddress();
+            if (It != N.Members.end())
+              Destroy(FA, FT, It->second);
+            else
+              emitDestroy(FA, FT, getDestroyer(FT.isDestructedType()),
+                          /*useEHCleanupForArray=*/false);
+          }
+          for (const CXXBaseSpecifier &B : llvm::reverse(RD->bases())) {
+            QualType BT = B.getType();
+            QualType::DestructionKind BK = BT.isDestructedType();
+            if (!BK || B.isVirtual())
+              continue;
+            Address BA = GetAddressOfDirectBaseInCompleteClass(
+                A, RD, BT->getAsCXXRecordDecl(), /*BaseIsVirtual=*/false);
+            emitDestroy(BA, BT, getDestroyer(BK),
+                        /*useEHCleanupForArray=*/false);
+          }
+        }
+        if (ContBB) {
+          Builder.CreateBr(ContBB);
+          EmitBlock(ContBB);
+        }
+      };
+  Destroy(Addr, Ty, Root);
+}
+
+void CodeGenFunction::pushSafeCxxDropFlag(const VarDecl *D) {
+  collectSafeCxxEndedVarsOnce();
   if (!SafeCxxEndedVars->count(D))
     return;
 
@@ -2384,10 +2560,55 @@ void CodeGenFunction::pushSafeCxxDropFlag(const VarDecl *D) {
 }
 
 RawAddress CodeGenFunction::getSafeCxxDropFlag(const Expr *Operand) {
-  if (const VarDecl *VD = getSafeCxxEndedVar(Operand))
+  if (const VarDecl *VD = getSafeCxxEndedVar(Operand)) {
     if (auto It = SafeCxxDropFlags.find(VD); It != SafeCxxDropFlags.end())
       return It->second;
+    return RawAddress::invalid();
+  }
+  SmallVector<const FieldDecl *, 2> Path;
+  if (const VarDecl *VD = getSafeCxxEndedField(Operand, Path))
+    if (auto It = SafeCxxFieldDropFlags.find(VD);
+        It != SafeCxxFieldDropFlags.end())
+      for (const auto &[FlagPath, Flag] : It->second)
+        if (ArrayRef<const FieldDecl *>(FlagPath) ==
+            ArrayRef<const FieldDecl *>(Path))
+          return Flag;
   return RawAddress::invalid();
+}
+
+const CXXConstructorDecl *
+CodeGenFunction::getSafeCxxCallerDestroyedParamMove(const Expr *Operand) {
+  const auto *DRE = dyn_cast<DeclRefExpr>(Operand->IgnoreParens());
+  const auto *PVD = DRE ? dyn_cast<ParmVarDecl>(DRE->getDecl()) : nullptr;
+  if (!PVD || PVD->getType()->isReferenceType())
+    return nullptr;
+  const auto *RD = PVD->getType()->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition())
+    return nullptr;
+  RD = RD->getDefinition();
+  if (RD->isParamDestroyedInCallee() || !RD->hasNonTrivialDestructor())
+    return nullptr;
+  // The move constructor Sema marked as used (BuildSafeCxxRelocation).
+  for (const CXXConstructorDecl *Ctor : RD->ctors())
+    if (Ctor->isMoveConstructor() && !Ctor->isDeleted() &&
+        Ctor->getNumParams() == 1 && Ctor->isUsed())
+      return Ctor;
+  return nullptr;
+}
+
+void CodeGenFunction::EmitSafeCxxMoveConstruct(const CXXConstructorDecl *Ctor,
+                                               Address Dest, Address Src,
+                                               SourceLocation Loc) {
+  CallArgList Args;
+  Args.add(RValue::get(getAsNaturalPointerTo(Dest, Ctor->getThisType())),
+           Ctor->getThisType());
+  QualType ParamTy = Ctor->getParamDecl(0)->getType();
+  Args.add(RValue::get(getAsNaturalPointerTo(Src, Ctor->getThisType())),
+           ParamTy);
+  EmitCXXConstructorCall(Ctor, Ctor_Complete, /*ForVirtualBase=*/false,
+                         /*Delegating=*/false, Dest, Args,
+                         AggValueSlot::DoesNotOverlap, Loc,
+                         /*NewPointerIsChecked=*/false);
 }
 
 void CodeGenFunction::EmitAutoVarCleanups(const AutoVarEmission &emission) {
@@ -2408,10 +2629,15 @@ void CodeGenFunction::EmitAutoVarCleanups(const AutoVarEmission &emission) {
     if (getLangOpts().CXXExceptions && currentFunctionUsesSEHTry())
       getContext().getDiagnostics().Report(D.getLocation(),
                                            diag::err_seh_object_unwinding);
-    emitAutoVarTypeCleanup(emission, dtorKind);
-    if (dtorKind == QualType::DK_cxx_destructor && !emission.NRVOFlag &&
-        !emission.IsEscapingByRef)
-      pushSafeCxxDropFlag(&D);
+    bool Tracked = dtorKind == QualType::DK_cxx_destructor &&
+                   !emission.NRVOFlag && !emission.IsEscapingByRef;
+    if (Tracked && hasSafeCxxEndedFields(&D)) {
+      pushSafeCxxPartialDestroy(&D, emission.getObjectAddress(*this));
+    } else {
+      emitAutoVarTypeCleanup(emission, dtorKind);
+      if (Tracked)
+        pushSafeCxxDropFlag(&D);
+    }
   }
 
   // In GC mode, honor objc_precise_lifetime.
@@ -2927,10 +3153,15 @@ void CodeGenFunction::EmitParmDecl(const VarDecl &D, ParamValue Arg,
         assert((DtorKind == QualType::DK_cxx_destructor ||
                 DtorKind == QualType::DK_nontrivial_c_struct) &&
                "unexpected destructor type");
-        pushDestroy(DtorKind, DeclPtr, Ty);
+        bool Partial = DtorKind == QualType::DK_cxx_destructor &&
+                       hasSafeCxxEndedFields(&D);
+        if (Partial)
+          pushSafeCxxPartialDestroy(&D, DeclPtr);
+        else
+          pushDestroy(DtorKind, DeclPtr, Ty);
         CalleeDestructedParamCleanups[cast<ParmVarDecl>(&D)] =
             EHStack.stable_begin();
-        if (DtorKind == QualType::DK_cxx_destructor)
+        if (DtorKind == QualType::DK_cxx_destructor && !Partial)
           pushSafeCxxDropFlag(&D);
       }
     }

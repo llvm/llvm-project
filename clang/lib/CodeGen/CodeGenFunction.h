@@ -1641,6 +1641,34 @@ private:
   /// `drp` clear it, and the cleanup tests it.
   llvm::DenseMap<const VarDecl *, RawAddress> SafeCxxDropFlags;
 
+  /// Safe C++: for each local variable or parameter of the current function,
+  /// the member subobjects (as '.' access paths) that are operands of `rel`
+  /// or `drp`; computed with SafeCxxEndedVars.
+  llvm::DenseMap<const VarDecl *,
+                 SmallVector<SmallVector<const FieldDecl *, 2>, 1>>
+      SafeCxxEndedFields;
+
+  /// Safe C++: the drop flags of those subobjects, for variables with a
+  /// partial destroy cleanup (pushSafeCxxPartialDestroy).
+  llvm::DenseMap<const VarDecl *,
+                 SmallVector<std::pair<SmallVector<const FieldDecl *, 2>,
+                                       RawAddress>,
+                             1>>
+      SafeCxxFieldDropFlags;
+
+  void collectSafeCxxEndedVarsOnce();
+
+public:
+  /// Safe C++: whether `rel` or `drp` can end a member subobject of \p D.
+  /// \p D's destructor cleanup is then pushSafeCxxPartialDestroy.
+  bool hasSafeCxxEndedFields(const VarDecl *D);
+
+  /// Safe C++: push the destructor cleanup of \p D at \p Addr, which
+  /// destroys only the subobjects that still own their values, with drop
+  /// flags for the subobjects (and \p D) that `rel` or `drp` can end.
+  void pushSafeCxxPartialDestroy(const VarDecl *D, Address Addr);
+  void emitSafeCxxPartialDestroy(Address Addr, QualType Ty, const VarDecl *D);
+
 public:
   /// Safe C++: give the destructor cleanup just pushed for \p D a drop flag
   /// if `rel` or `drp` can end \p D's ownership early.
@@ -1649,6 +1677,19 @@ public:
   /// Safe C++: the drop flag of the variable that \p Operand (of `rel` or
   /// `drp`) names, or an invalid address.
   RawAddress getSafeCxxDropFlag(const Expr *Operand);
+
+  /// Safe C++: if \p Operand (of `rel` or `drp`) names a by-value parameter
+  /// that its caller destroys (a class completed without safety, such as a
+  /// std::string), the move constructor that takes its value instead of
+  /// relocating it; the caller then destroys the moved-from parameter.
+  /// Null otherwise, or if the class has no usable move constructor.
+  const CXXConstructorDecl *
+  getSafeCxxCallerDestroyedParamMove(const Expr *Operand);
+
+  /// Move-construct the object at \p Dest from the one at \p Src with
+  /// \p Ctor (from getSafeCxxCallerDestroyedParamMove).
+  void EmitSafeCxxMoveConstruct(const CXXConstructorDecl *Ctor, Address Dest,
+                                Address Src, SourceLocation Loc);
 
 private:
 

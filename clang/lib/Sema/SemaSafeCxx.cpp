@@ -1139,6 +1139,30 @@ bool Sema::checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
   }
 }
 
+void Sema::markSafeCxxCallerDestroyedParamMove(Expr *E, SourceLocation Loc) {
+  // A by-value parameter whose caller destroys it (its class was completed
+  // without safety) can't be relocated out of: the caller would destroy it
+  // again. CodeGen moves from it instead
+  // (CodeGenFunction::getSafeCxxCallerDestroyedParamMove), with the class's
+  // move constructor, which is used here.
+  const auto *DRE = dyn_cast<DeclRefExpr>(E->IgnoreParens());
+  const auto *PVD = DRE ? dyn_cast<ParmVarDecl>(DRE->getDecl()) : nullptr;
+  if (!PVD || PVD->getType()->isReferenceType() ||
+      PVD->getType()->isDependentType())
+    return;
+  auto *RD = PVD->getType()->getAsCXXRecordDecl();
+  if (!RD || !RD->hasDefinition())
+    return;
+  RD = RD->getDefinition();
+  if (RD->isParamDestroyedInCallee() || !RD->hasNonTrivialDestructor() ||
+      QualType(Context.getCanonicalTagType(RD)).isTriviallyCopyableType(Context))
+    return;
+  CXXConstructorDecl *Move = LookupMovingConstructor(RD, 0);
+  if (Move && Move->isMoveConstructor() && !Move->isDeleted() &&
+      Move->getNumParams() == 1)
+    MarkFunctionReferenced(Loc, Move);
+}
+
 ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
                                         bool IsDrop) {
   UnaryOperatorKind Opc = IsDrop ? UO_Drp : UO_Rel;
@@ -1156,6 +1180,7 @@ ExprResult Sema::BuildSafeCxxRelocation(SourceLocation OpLoc, Expr *E,
                                  CurFPFeatureOverrides());
   if (!checkSafeCxxOwnedPlace(E, OpLoc, IsDrop))
     return ExprError();
+  markSafeCxxCallerDestroyedParamMove(E, OpLoc);
 
   QualType T = E->getType();
   if (IsDrop)

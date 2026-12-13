@@ -296,9 +296,31 @@ void AggExprEmitter::VisitUnaryRel(UnaryOperator *E) {
     return;
   }
 
+  // A parameter its caller destroys is moved from, not relocated: the
+  // caller destroys what is left.
+  if (const CXXConstructorDecl *Move =
+          CGF.getSafeCxxCallerDestroyedParamMove(E->getSubExpr())) {
+    LValue Src = CGF.EmitLValue(E->getSubExpr());
+    if (Dest.isIgnored()) {
+      // A value relocated unused is destroyed: move it into a temporary
+      // that is destroyed at once.
+      RawAddress Tmp = CGF.CreateMemTemp(T, "rel.tmp");
+      CGF.EmitSafeCxxMoveConstruct(Move, Tmp, Src.getAddress(),
+                                   E->getExprLoc());
+      if (QualType::DestructionKind Kind = T.isDestructedType())
+        CGF.emitDestroy(Tmp, T, CGF.getDestroyer(Kind),
+                        /*useEHCleanupForArray=*/false);
+      return;
+    }
+    CGF.EmitSafeCxxMoveConstruct(Move, Dest.getAddress(), Src.getAddress(),
+                                 E->getExprLoc());
+    return;
+  }
+
   RawAddress Flag = RawAddress::invalid();
   if (T.isDestructedType()) {
-    // A subobject, or a parameter its caller destroys, has no drop flag.
+    // Only a variable or a member subobject of one (through '.') has a drop
+    // flag.
     Flag = CGF.getSafeCxxDropFlag(E->getSubExpr());
     if (!Flag.isValid()) {
       CGF.CGM.ErrorUnsupported(

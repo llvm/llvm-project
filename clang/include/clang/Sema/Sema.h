@@ -8939,6 +8939,9 @@ public:
   /// (\p IsDrop) can end.
   bool checkSafeCxxOwnedPlace(const Expr *E, SourceLocation OpLoc,
                               bool IsDrop);
+  /// If \p E, the operand of `rel` or `drp`, names a by-value parameter that
+  /// its caller destroys, mark the move constructor CodeGen moves it with.
+  void markSafeCxxCallerDestroyedParamMove(Expr *E, SourceLocation Loc);
 
   /// Safe C++: apply '= trivial' to \p D, a destructor (which then runs no
   /// code, not even for members, and leaves its class trivially

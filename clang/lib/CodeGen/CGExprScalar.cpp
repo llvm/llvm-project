@@ -759,7 +759,19 @@ public:
     QualType::DestructionKind Kind = T.isDestructedType();
     if (!Kind)
       return nullptr;
-    // A subobject, or a parameter its caller destroys, has no drop flag.
+    // A parameter its caller destroys is moved into a temporary that is
+    // destroyed now; the caller destroys what is left.
+    if (const CXXConstructorDecl *Move =
+            CGF.getSafeCxxCallerDestroyedParamMove(E->getSubExpr())) {
+      LValue LV = CGF.EmitLValue(E->getSubExpr());
+      RawAddress Tmp = CGF.CreateMemTemp(T, "drp.tmp");
+      CGF.EmitSafeCxxMoveConstruct(Move, Tmp, LV.getAddress(), E->getExprLoc());
+      CGF.emitDestroy(Tmp, T, CGF.getDestroyer(Kind),
+                      /*useEHCleanupForArray=*/false);
+      return nullptr;
+    }
+    // Only a variable or a member subobject of one (through '.') has a drop
+    // flag.
     RawAddress Flag = CGF.getSafeCxxDropFlag(E->getSubExpr());
     if (!Flag.isValid()) {
       CGF.CGM.ErrorUnsupported(E, "drop of a type with a non-trivial destructor");

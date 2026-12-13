@@ -7572,8 +7572,10 @@ void Sema::CheckCompletedCXXClass(Scope *S, CXXRecordDecl *Record) {
   // (`rel`) or destroy it early (`drp`), and its drop flag decides whether
   // it is destroyed at the end. The decision belongs to the class, so every
   // caller and callee agrees whatever its own file's features.
+  // Tuple and array types are Safe C++ types wherever they are completed.
   if (Record->hasNonTrivialDestructor() &&
-      isSafeCxxSafetyOn(Record->getLocation()))
+      (isSafeCxxSafetyOn(Record->getLocation()) ||
+       isSafeCxxTupleRecord(Record) || isSafeCxxArrayRecord(Record)))
     Record->setParamDestroyedInCallee(true);
 
   if (getLangOpts().ForceEmitVTables) {
