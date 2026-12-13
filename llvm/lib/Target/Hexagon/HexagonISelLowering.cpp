@@ -3839,6 +3839,9 @@ HexagonTargetLowering::PerformDAGCombine(SDNode *N,
       // vrsadub: reduce-add of an unsigned byte absolute difference.
       if (SDValue V = matchScalarVReduceSAD(N, DCI.DAG))
         return V;
+      // vrmpyh/vrmpybu/vrmpybsu: reduce-add of a widening multiply.
+      if (SDValue V = matchScalarVReduceDotProduct(N, DCI.DAG))
+        return V;
       // splitVecReduceAdd detects an extending-multiply feeding the reduction
       // and rewrites it to an HVX partial-reduce MLA; it is add-specific.
       if (SDValue V = splitVecReduceAdd(N, DCI.DAG))
@@ -4352,6 +4355,93 @@ SDValue HexagonTargetLowering::matchScalarVReduceSAD(SDNode *N,
   SDValue Lo = DAG.getTargetExtractSubreg(Hexagon::isub_lo, DL, MVT::i32, Pair);
   SDValue Hi = DAG.getTargetExtractSubreg(Hexagon::isub_hi, DL, MVT::i32, Pair);
   return DAG.getNode(ISD::ADD, DL, MVT::i32, Lo, Hi);
+}
+
+// Match VECREDUCE_ADD of a widening multiply and select one of the vector
+// reduce-multiply ("dot product") instructions:
+//
+//   i64 <- reduce.add(mul(sext  v4i16 A, sext  v4i16 B))  -> vrmpyh
+//   i32 <- reduce.add(mul(zext  v8i8  A, zext  v8i8  B))  -> vrmpybu  + add
+//   i32 <- reduce.add(mul(sext  v8i8  A, zext  v8i8  B))  -> vrmpybsu + add
+//
+// vrmpyh computes Rdd = sum over i in 0..3 of A.h[i]*B.h[i] as a full 64-bit
+// value with no saturation and no intermediate rounding, so it is bit-exact
+// for a reduction performed in i64.  That exactness is why the reduction type
+// matters: summing four 16x16 products can reach 2^31, which overflows i32,
+// so only the i64 reduction may use it.
+//
+// The byte forms are register-pair producers: vrmpybu/vrmpybsu sum the four
+// low-byte products into the low word and the four high-byte products into the
+// high word.  The full eight-way scalar reduction is therefore that
+// instruction followed by one scalar add of the two words.  Each word is a sum
+// of four 8x8 products (at most 4*255*255 < 2^21), so neither the per-word
+// accumulation nor the final add of the two words can overflow i32 -- the
+// two-instruction sequence is bit-exact with the i32 reduction.  vrmpybu is
+// unsigned*unsigned and vrmpybsu is signed(Rss)*unsigned(Rtt); there is no
+// signed*signed byte form, so a sext*sext byte product is left to expand.
+SDValue
+HexagonTargetLowering::matchScalarVReduceDotProduct(SDNode *N,
+                                                    SelectionDAG &DAG) const {
+  EVT ResVT = N->getValueType(0);
+  if (ResVT != MVT::i64 && ResVT != MVT::i32)
+    return SDValue();
+
+  SDValue Mul = N->getOperand(0);
+  if (Mul.getOpcode() != ISD::MUL)
+    return SDValue();
+
+  SDValue E0 = Mul.getOperand(0);
+  SDValue E1 = Mul.getOperand(1);
+  unsigned Op0 = E0.getOpcode();
+  unsigned Op1 = E1.getOpcode();
+  if (Op0 != ISD::SIGN_EXTEND && Op0 != ISD::ZERO_EXTEND)
+    return SDValue();
+  if (Op1 != ISD::SIGN_EXTEND && Op1 != ISD::ZERO_EXTEND)
+    return SDValue();
+  SDValue A = E0.getOperand(0);
+  SDValue B = E1.getOperand(0);
+  EVT SrcVT = A.getValueType();
+  if (SrcVT != B.getValueType())
+    return SDValue();
+
+  SDLoc DL(N);
+
+  // Halfword form: signed 4-way dot product accumulated in i64.
+  if (ResVT == MVT::i64 && Mul.getValueType() == MVT::v4i64 &&
+      SrcVT == MVT::v4i16) {
+    // vrmpyh is signed only; a zero-extended (unsigned) product is a different
+    // value whenever an input has its high bit set.
+    if (Op0 != ISD::SIGN_EXTEND || Op1 != ISD::SIGN_EXTEND)
+      return SDValue();
+    return SDValue(DAG.getMachineNode(Hexagon::M2_vrmpy_s0, DL, MVT::i64, A, B),
+                   0);
+  }
+
+  // Byte form: 8-way dot product accumulated in i32.
+  if (ResVT == MVT::i32 && Mul.getValueType() == MVT::v8i32 &&
+      SrcVT == MVT::v8i8) {
+    unsigned Opc;
+    if (Op0 == ISD::ZERO_EXTEND && Op1 == ISD::ZERO_EXTEND) {
+      Opc = Hexagon::M5_vrmpybuu; // unsigned * unsigned
+    } else if (Op0 != Op1) {
+      // Mixed sign: vrmpybsu multiplies signed Rss by unsigned Rtt, so the
+      // signed operand must be placed first.
+      Opc = Hexagon::M5_vrmpybsu;
+      if (Op0 == ISD::ZERO_EXTEND)
+        std::swap(A, B);
+    } else {
+      // sext * sext: no signed*signed byte reduce exists; leave it to expand.
+      return SDValue();
+    }
+    SDValue Pair = SDValue(DAG.getMachineNode(Opc, DL, MVT::i64, A, B), 0);
+    SDValue Lo =
+        DAG.getTargetExtractSubreg(Hexagon::isub_lo, DL, MVT::i32, Pair);
+    SDValue Hi =
+        DAG.getTargetExtractSubreg(Hexagon::isub_hi, DL, MVT::i32, Pair);
+    return DAG.getNode(ISD::ADD, DL, MVT::i32, Lo, Hi);
+  }
+
+  return SDValue();
 }
 
 bool HexagonTargetLowering::allowsMemoryAccess(

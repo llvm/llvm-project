@@ -579,6 +579,9 @@ private:
   /// Match VECREDUCE_ADD of an unsigned byte absolute difference and select
   /// the reduce sum-of-absolute-differences instruction (vrsadub).
   SDValue matchScalarVReduceSAD(SDNode *N, SelectionDAG &DAG) const;
+  /// Match VECREDUCE_ADD of a widening multiply and select the scalar
+  /// reduce-multiply (vrmpyh / vrmpybu / vrmpybsu) instructions.
+  SDValue matchScalarVReduceDotProduct(SDNode *N, SelectionDAG &DAG) const;
   SDValue createExtendingPartialReduceMLA(
       unsigned Opcode, EVT AccEltType, unsigned AccNumElements, EVT InputType,
       const SDValue &A, const SDValue &B, unsigned &RemainingReductionRatio,
