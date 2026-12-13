@@ -7040,6 +7040,8 @@ ExprResult Sema::ActOnCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
     llvm::SaveAndRestore DeferII(DeferredOpenMPImmediateCallee,
                                  LangOpts.OpenMP ? &DeferredImmediateCallee
                                                  : nullptr);
+    llvm::SaveAndRestore DeferIIDepth(DeferredOpenMPImmediateDepth,
+                                      ExprEvalContexts.size());
     Call = BuildCallExpr(Scope, Fn, LParenLoc, ArgExprs, RParenLoc, ExecConfig,
                          /*IsExecConfig=*/false, /*AllowRecovery=*/true);
   }
@@ -7061,12 +7063,8 @@ ExprResult Sema::ActOnCallExpr(Scope *Scope, Expr *Fn, SourceLocation LParenLoc,
     Call = OpenMP().ActOnOpenMPCall(Call, Scope, LParenLoc, ArgExprs, RParenLoc,
                                     ExecConfig);
   }
-  if (DeferredImmediateCallee) {
-    // Do not defer into an enclosing call's slot (default argument rebuilds).
-    llvm::SaveAndRestore<FunctionDecl **> NoDefer(DeferredOpenMPImmediateCallee,
-                                                  nullptr);
+  if (DeferredImmediateCallee)
     Call = CheckForImmediateInvocation(Call, DeferredImmediateCallee);
-  }
   if (LangOpts.CPlusPlus) {
     if (const auto *CE = dyn_cast<CallExpr>(Call.get()))
       DiagnosedUnqualifiedCallsToStdFunctions(*this, CE);
@@ -19019,14 +19017,21 @@ void Sema::CheckUnusedVolatileAssignment(Expr *E) {
   }
 }
 
+/// Strips implicit nodes and, for a pseudo-object expression, returns its
+/// syntactic form, which names the callee as written.
+static Expr *ignoreImplicitAndPseudoObject(Expr *E) {
+  E = E->IgnoreImplicit();
+  if (auto *POE = dyn_cast<PseudoObjectExpr>(E))
+    return POE->getSyntacticForm()->IgnoreImplicit();
+  return E;
+}
+
 void Sema::MarkExpressionAsImmediateEscalating(Expr *E) {
   assert(getLangOpts().CPlusPlus20 &&
          ExprEvalContexts.back().InImmediateEscalatingFunctionContext &&
          "Cannot mark an immediate escalating expression outside of an "
          "immediate escalating context");
-  Expr *Inner = E->IgnoreImplicit();
-  if (auto *POE = dyn_cast<PseudoObjectExpr>(Inner))
-    Inner = POE->getSyntacticForm()->IgnoreImplicit();
+  Expr *Inner = ignoreImplicitAndPseudoObject(E);
   if (auto *Call = dyn_cast<CallExpr>(Inner); Call && Call->getCallee()) {
     if (auto *DeclRef =
             dyn_cast<DeclRefExpr>(Call->getCallee()->IgnoreImplicit()))
@@ -19048,7 +19053,9 @@ ExprResult Sema::CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl) {
       isCheckingDefaultArgumentOrInitializer() ||
       RebuildingImmediateInvocation || isImmediateFunctionContext())
     return E;
-  if (DeferredOpenMPImmediateCallee && Decl->hasAttr<OMPDeclareVariantAttr>()) {
+  if (DeferredOpenMPImmediateCallee &&
+      DeferredOpenMPImmediateDepth == ExprEvalContexts.size() &&
+      Decl->hasAttr<OMPDeclareVariantAttr>()) {
     assert(!*DeferredOpenMPImmediateCallee &&
            "unexpected nested deferred immediate invocation");
     *DeferredOpenMPImmediateCallee = Decl;
@@ -19059,10 +19066,7 @@ ExprResult Sema::CheckForImmediateInvocation(ExprResult E, FunctionDecl *Decl) {
   /// It's OK if this fails; we'll also remove this in
   /// HandleImmediateInvocations, but catching it here allows us to avoid
   /// walking the AST looking for it in simple cases.
-  Expr *Inner = E.get()->IgnoreImplicit();
-  if (auto *POE = dyn_cast<PseudoObjectExpr>(Inner))
-    Inner = POE->getSyntacticForm()->IgnoreImplicit();
-  if (auto *Call = dyn_cast<CallExpr>(Inner))
+  if (auto *Call = dyn_cast<CallExpr>(ignoreImplicitAndPseudoObject(E.get())))
     if (auto *DeclRef =
             dyn_cast<DeclRefExpr>(Call->getCallee()->IgnoreImplicit()))
       ExprEvalContexts.back().ReferenceToConsteval.erase(DeclRef);
@@ -19138,11 +19142,7 @@ static void EvaluateAndDiagnoseImmediateInvocation(
                                          ConstantExprKind::ImmediateInvocation);
   if (!Result || !Notes.empty()) {
     SemaRef.FailedImmediateInvocations.insert(CE);
-    Expr *InnerExpr = CE->getSubExpr()->IgnoreImplicit();
-    // An OpenMP 'declare variant' call names its base function in the
-    // syntactic form.
-    if (auto *POE = dyn_cast<PseudoObjectExpr>(InnerExpr))
-      InnerExpr = POE->getSyntacticForm()->IgnoreImplicit();
+    Expr *InnerExpr = ignoreImplicitAndPseudoObject(CE->getSubExpr());
     if (auto *FunctionalCast = dyn_cast<CXXFunctionalCastExpr>(InnerExpr))
       InnerExpr = FunctionalCast->getSubExpr()->IgnoreImplicit();
     FunctionDecl *FD = nullptr;
