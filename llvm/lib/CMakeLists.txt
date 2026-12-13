@@ -75,7 +75,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMAnalysis
       LLVMAsmParser
       LLVMAsmPrinter
-      LLVMBPFCodeGen
       LLVMBitReader
       LLVMBitWriter
       LLVMCodeGen
@@ -94,8 +93,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMInterpreter
       LLVMJITLink
       LLVMLTO
-      LLVMLoongArchCodeGen
-      LLVMLoongArchDesc
       LLVMMCJIT
       LLVMMipsCodeGen
       LLVMObjCARCOpts
