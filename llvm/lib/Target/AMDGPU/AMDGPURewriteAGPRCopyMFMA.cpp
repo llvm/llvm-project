@@ -286,7 +286,8 @@ bool AMDGPURewriteAGPRCopyMFMAImpl::tryReassigningMFMAChain(
     LRM.unassign(LI);
   }
 
-  if (!DebugCounter::shouldExecute(RewriteAGPRCopyMFMACounter) ||
+  if (!MF.getFunction().getContext().getDebugCounters().shouldExecute(
+          RewriteAGPRCopyMFMACounter) ||
       !attemptReassignmentsToAGPR(RewriteRegs, PhysRegHint)) {
     // Roll back the register assignments to the original state.
     for (auto [LI, OldAssign] : TentativeReassignments) {

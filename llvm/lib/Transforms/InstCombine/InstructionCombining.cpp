@@ -5819,7 +5819,7 @@ bool InstCombinerImpl::run() {
       continue;
     }
 
-    if (!DebugCounter::shouldExecute(VisitCounter))
+    if (!F.getContext().getDebugCounters().shouldExecute(VisitCounter))
       continue;
 
     // See if we can trivially sink this instruction to its user if we can

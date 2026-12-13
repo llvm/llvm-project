@@ -699,6 +699,7 @@ void FalkorHWPFFix::runOnLoop(MachineLoop &L, MachineFunction &Fn) {
     return;
 
   MachineRegisterInfo &MRI = Fn.getRegInfo();
+  LLVMContext &Ctx = Fn.getFunction().getContext();
 
   // Go through all the basic blocks in the current loop and fix any streaming
   // loads to avoid collisions with any other loads.
@@ -725,7 +726,7 @@ void FalkorHWPFFix::runOnLoop(MachineLoop &L, MachineFunction &Fn) {
       bool Fixed = false;
       LLVM_DEBUG(dbgs() << "Attempting to fix tag collision: " << MI);
 
-      if (!DebugCounter::shouldExecute(FixCounter)) {
+      if (!Ctx.getDebugCounters().shouldExecute(FixCounter)) {
         LLVM_DEBUG(dbgs() << "Skipping fix due to debug counter:\n  " << MI);
         continue;
       }

@@ -1191,7 +1191,7 @@ void DevirtModule::applySingleImplDevirt(VTableSlotInfo &SlotInfo,
         continue;
 
       // Stop when the number of devirted calls reaches the cutoff.
-      if (!DebugCounter::shouldExecute(CallsToDevirt))
+      if (!M.getContext().getDebugCounters().shouldExecute(CallsToDevirt))
         continue;
 
       if (RemarksEnabled)

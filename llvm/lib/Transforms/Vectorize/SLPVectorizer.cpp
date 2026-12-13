@@ -19518,7 +19518,7 @@ bool BoUpSLP::isFullyVectorizableTinyTree(bool ForReduction) const {
 }
 
 bool BoUpSLP::isTreeTinyAndNotFullyVectorizable(bool ForReduction) const {
-  if (!DebugCounter::shouldExecute(VectorizedGraphs))
+  if (!F->getContext().getDebugCounters().shouldExecute(VectorizedGraphs))
     return true;
 
   // If we are revectorizing reduction, it may result in same reduction pattern

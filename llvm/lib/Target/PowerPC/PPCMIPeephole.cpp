@@ -431,6 +431,7 @@ bool PPCMIPeephole::simplifyCode() {
   std::map<MachineInstr *, bool> TOCSaves;
   const TargetRegisterInfo *TRI = &TII->getRegisterInfo();
   NumFunctionsEnteredInMIPeephole++;
+  LLVMContext &Ctx = MF->getFunction().getContext();
   if (CLOpts.convert_rr_to_ri) {
     // Fixed-point conversion of reg/reg instructions fed by load-immediate
     // into reg/imm instructions. FIXME: This is expensive, control it with
@@ -444,7 +445,7 @@ bool PPCMIPeephole::simplifyCode() {
           if (MI.isDebugInstr())
             continue;
 
-          if (!DebugCounter::shouldExecute(PeepholeXToICounter))
+          if (!Ctx.getDebugCounters().shouldExecute(PeepholeXToICounter))
             continue;
 
           SmallSet<Register, 4> RRToRIRegsToUpdate;
@@ -515,7 +516,7 @@ bool PPCMIPeephole::simplifyCode() {
       if (MI.isDebugInstr())
         continue;
 
-      if (!DebugCounter::shouldExecute(PeepholePerOpCounter))
+      if (!Ctx.getDebugCounters().shouldExecute(PeepholePerOpCounter))
         continue;
 
       // Per-opcode peepholes.

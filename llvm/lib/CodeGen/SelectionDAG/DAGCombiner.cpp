@@ -2123,7 +2123,7 @@ SDValue DAGCombiner::visit(SDNode *N) {
 }
 
 SDValue DAGCombiner::combine(SDNode *N) {
-  if (!DebugCounter::shouldExecute(DAGCombineCounter))
+  if (!DAG.getContext()->getDebugCounters().shouldExecute(DAGCombineCounter))
     return SDValue();
 
   SDValue RV;

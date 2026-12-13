@@ -1501,7 +1501,7 @@ struct AttributorConfig {
 
 /// Check the debug counter used to limit the number of AAs created. Returns
 /// false if no further AA should be created.
-LLVM_ABI bool shouldCreateAbstractAttribute();
+LLVM_ABI bool shouldCreateAbstractAttribute(LLVMContext &C);
 
 /// The fixpoint analysis framework that orchestrates the attribute deduction.
 ///
@@ -1609,7 +1609,7 @@ struct Attributor {
     if (!shouldInitialize<AAType>(IRP, ShouldUpdateAA))
       return nullptr;
 
-    if (!shouldCreateAbstractAttribute())
+    if (!shouldCreateAbstractAttribute(getModule().getContext()))
       return nullptr;
 
     // No matching attribute found, create one.

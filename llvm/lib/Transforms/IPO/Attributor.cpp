@@ -72,8 +72,8 @@ DEBUG_COUNTER(ManifestDBGCounter, "attributor-manifest",
 DEBUG_COUNTER(NumAbstractAttributes, "num-abstract-attributes",
               "How many AAs should be initialized");
 
-bool llvm::shouldCreateAbstractAttribute() {
-  return DebugCounter::shouldExecute(NumAbstractAttributes);
+bool llvm::shouldCreateAbstractAttribute(LLVMContext &C) {
+  return C.getDebugCounters().shouldExecute(NumAbstractAttributes);
 }
 
 STATISTIC(NumFnDeleted, "Number of function deleted");
@@ -2255,6 +2255,7 @@ ChangeStatus Attributor::manifestAttributes() {
   unsigned NumManifested = 0;
   unsigned NumAtFixpoint = 0;
   ChangeStatus ManifestChange = ChangeStatus::UNCHANGED;
+  LLVMContext &C = InfoCache.getModule().getContext();
   for (auto &DepAA : DG.SyntheticRoot.Deps) {
     AbstractAttribute *AA = cast<AbstractAttribute>(DepAA.getPointer());
     AbstractState &State = AA->getState();
@@ -2283,7 +2284,7 @@ ChangeStatus Attributor::manifestAttributes() {
       continue;
     // Check if the manifest debug counter that allows skipping manifestation of
     // AAs
-    if (!DebugCounter::shouldExecute(ManifestDBGCounter))
+    if (!C.getDebugCounters().shouldExecute(ManifestDBGCounter))
       continue;
     // Manifest the state and record if we changed the IR.
     ChangeStatus LocalChange = AA->manifest(*this);

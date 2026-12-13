@@ -1966,11 +1966,12 @@ static std::optional<MCPhysReg> findRenameRegForSameLdStRegPair(
     SmallPtrSetImpl<const TargetRegisterClass *> &RequiredClasses,
     const TargetRegisterInfo *TRI) {
   std::optional<MCPhysReg> RenameReg;
-  if (!DebugCounter::shouldExecute(RegRenamingCounter))
+  MachineFunction &MF = *FirstMI.getParent()->getParent();
+  if (!MF.getFunction().getContext().getDebugCounters().shouldExecute(
+          RegRenamingCounter))
     return RenameReg;
 
   auto *RegClass = TRI->getMinimalPhysRegClass(getLdStRegOp(FirstMI).getReg());
-  MachineFunction &MF = *FirstMI.getParent()->getParent();
   if (!RegClass || !MF.getRegInfo().tracksLiveness())
     return RenameReg;
 

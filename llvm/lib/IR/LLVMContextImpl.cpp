@@ -12,6 +12,7 @@
 
 #include "LLVMContextImpl.h"
 #include "AttributeImpl.h"
+#include "IROptions.h"
 #include "llvm/ADT/StringMapEntry.h"
 #include "llvm/IR/DiagnosticHandler.h"
 #include "llvm/IR/LLVMRemarkStreamer.h"
@@ -48,6 +49,9 @@ void LLVMContextImpl::getAllMetadataNodes(
 }
 
 LLVMContextImpl::~LLVMContextImpl() {
+  if (LibraryOptions.get<IROptions>().debug_counter_print_all)
+    DebugCounterInstance.print(dbgs());
+
 #ifndef NDEBUG
   // Check that any variable location records that fell off the end of a block
   // when it's terminator was removed were eventually replaced. This assertion
@@ -247,4 +251,17 @@ OptPassGate &LLVMContextImpl::getOptPassGate() const {
 
 void LLVMContextImpl::setOptPassGate(OptPassGate& OPG) {
   this->OPG = &OPG;
+}
+
+void LLVMContextImpl::setLibraryOptions(const cl::LibraryOptionsContext &O) {
+  LibraryOptions.assign(O);
+
+  // Re-initialize debug counters with new configuration.
+  const IROptions &Opts = LibraryOptions.get<IROptions>();
+  DebugCounterInstance = DebugCounters(Opts.debug_counter_print_all,
+                                       Opts.print_debug_counter_queries,
+                                       Opts.debug_counter_break_on_last);
+  for (StringRef CounterSpec : Opts.debug_counter)
+    if (Error E = DebugCounterInstance.addCounter(CounterSpec))
+      reportFatalUsageError(std::move(E));
 }

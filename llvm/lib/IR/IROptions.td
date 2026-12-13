@@ -50,6 +50,16 @@ defm : ValueField<"non-global-value-max-name-size", "int", "1024",
 defm : BoolField<"i2p-p2i-opt", "true",
   "Enable inttoptr/ptrtoint roundtrip optimization">;
 
+// LLVMContext.cpp
+defm : ListField<"debug-counter", "StringRef",
+  "Comma separated list of debug counter skip and count">;
+defm : BoolField<"debug-counter-print-all", "false",
+  "Enable and print out all accumulated debug counter values">;
+defm : BoolField<"print-debug-counter-queries", "false",
+  "Print out each query of an enabled debug counter">;
+defm : BoolField<"debug-counter-break-on-last", "false",
+  "Insert a break point on the last enabled count of a chunks list">;
+
 // ProfDataUtils.cpp
 defm : BoolField<"elide-all-zero-branch-weights", "ElideAllZeroBranchWeightsDefault", "">;
 // This option is mainly used when constructing the pass pipeline, but is

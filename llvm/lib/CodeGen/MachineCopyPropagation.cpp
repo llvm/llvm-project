@@ -481,13 +481,16 @@ class MachineCopyPropagation {
   const TargetRegisterInfo *TRI = nullptr;
   const TargetInstrInfo *TII = nullptr;
   const MachineRegisterInfo *MRI = nullptr;
+  LLVMContext &Ctx;
 
   // Return true if this is a copy instruction and false otherwise.
   bool UseCopyInstr;
 
 public:
-  MachineCopyPropagation(const CodeGenOptions &Opts, bool CopyInstr)
-      : Opts(Opts), UseCopyInstr(CopyInstr || Opts.mcp_use_is_copy_instr) {}
+  MachineCopyPropagation(LLVMContext &Ctx, const CodeGenOptions &Opts,
+                         bool CopyInstr)
+      : Opts(Opts), Ctx(Ctx),
+        UseCopyInstr(CopyInstr || Opts.mcp_use_is_copy_instr) {}
 
   bool run(MachineFunction &MF);
 
@@ -893,7 +896,7 @@ void MachineCopyPropagation::forwardUses(MachineInstr &MI) {
       continue;
     }
 
-    if (!DebugCounter::shouldExecute(FwdCounter)) {
+    if (!Ctx.getDebugCounters().shouldExecute(FwdCounter)) {
       LLVM_DEBUG(dbgs() << "MCP: Skipping forwarding due to debug counter:\n  "
                         << MI);
       continue;
@@ -1600,14 +1603,18 @@ bool MachineCopyPropagationLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
 
-  return MachineCopyPropagation(getCodeGenOptions(MF), UseCopyInstr).run(MF);
+  return MachineCopyPropagation(MF.getFunction().getContext(),
+                                getCodeGenOptions(MF), UseCopyInstr)
+      .run(MF);
 }
 
 PreservedAnalyses
 MachineCopyPropagationPass::run(MachineFunction &MF,
                                 MachineFunctionAnalysisManager &) {
   MFPropsModifier _(*this, MF);
-  if (!MachineCopyPropagation(getCodeGenOptions(MF), UseCopyInstr).run(MF))
+  if (!MachineCopyPropagation(MF.getFunction().getContext(),
+                              getCodeGenOptions(MF), UseCopyInstr)
+           .run(MF))
     return PreservedAnalyses::all();
   auto PA = getMachineFunctionPassPreservedAnalyses();
   PA.preserveSet<CFGAnalyses>();
