@@ -4,7 +4,7 @@
 // RUN: %clang_cc1 -std=c++17 %s -fexceptions -fcxx-exceptions -pedantic-errors -verify-directives -verify=expected,cxx14-17,cxx11-17,since-cxx11,since-cxx14,since-cxx17
 // RUN: %clang_cc1 -std=c++20 %s -fexceptions -fcxx-exceptions -pedantic-errors -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20
 // RUN: %clang_cc1 -std=c++23 %s -fexceptions -fcxx-exceptions -pedantic-errors -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20
-// RUN: %clang_cc1 -std=c++2c %s -fexceptions -fcxx-exceptions -pedantic-errors -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20
+// RUN: %clang_cc1 -std=c++2c %s -fexceptions -fcxx-exceptions -pedantic-errors -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20,since-cxx26
 
 // RUN: %clang_cc1 -std=c++98 %s -fexceptions -fcxx-exceptions -pedantic-errors -fexperimental-new-constant-interpreter -verify-directives -verify=expected,cxx98-14
 // RUN: %clang_cc1 -std=c++11 %s -fexceptions -fcxx-exceptions -pedantic-errors -fexperimental-new-constant-interpreter -verify-directives -verify=expected,cxx98-14,cxx11-17,since-cxx11
@@ -12,7 +12,7 @@
 // RUN: %clang_cc1 -std=c++17 %s -fexceptions -fcxx-exceptions -pedantic-errors -fexperimental-new-constant-interpreter -verify-directives -verify=expected,cxx14-17,cxx11-17,since-cxx11,since-cxx14,since-cxx17
 // RUN: %clang_cc1 -std=c++20 %s -fexceptions -fcxx-exceptions -pedantic-errors -fexperimental-new-constant-interpreter -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20
 // RUN: %clang_cc1 -std=c++23 %s -fexceptions -fcxx-exceptions -pedantic-errors -fexperimental-new-constant-interpreter -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20
-// RUN: %clang_cc1 -std=c++2c %s -fexceptions -fcxx-exceptions -pedantic-errors -fexperimental-new-constant-interpreter -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20
+// RUN: %clang_cc1 -std=c++2c %s -fexceptions -fcxx-exceptions -pedantic-errors -fexperimental-new-constant-interpreter -verify-directives -verify=expected,since-cxx11,since-cxx14,since-cxx17,since-cxx20,since-cxx26
 
 namespace cwg3106 { // cwg3106: 2.7
 #if __cplusplus >= 201103L
@@ -108,3 +108,32 @@ decltype([b = C(3)](){ return 4; }()) x;
 } // namespace cwg3156
 
 // cwg3172: na
+
+namespace cwg3189 { // cwg3189: 24 c++26 tentatively ready 2026-05-19
+#if __cplusplus > 202302L
+union U1 {
+  int a = 42;
+  long b;
+} u1;
+union U2 {
+  U2(int i) : i(i) {}
+  int i;
+} u2(5);
+
+struct NT { ~NT(); };
+// The members of an anonymous union are variant members of the enclosing
+// class, whose user-provided constructor deletes its destructor.
+struct S {
+  S(int); // #cwg3189-S-ctor
+  union {
+    NT n; // #cwg3189-S-n
+  };
+};
+void f() { S s(1); }
+// since-cxx26-error@-1 {{attempt to use a deleted function}}
+//   since-cxx26-note@#cwg3189-S-n {{destructor of 'S' is implicitly deleted because variant member 'n' has a non-trivial destructor and 'S' has a user-provided constructor}}
+//   since-cxx26-note@#cwg3189-S-ctor {{user-provided constructor declared here}}
+union V { NT n; };
+static_assert(__is_trivially_destructible(V), "");
+#endif
+} // namespace cwg3189

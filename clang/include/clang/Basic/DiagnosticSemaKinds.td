@@ -6539,12 +6539,15 @@ def note_enforce_read_only_placement : Note<"type was declared read-only here">;
 
 def note_deleted_dtor_no_operator_delete : Note<
   "virtual destructor requires an unambiguous, accessible 'operator delete'">;
-def note_deleted_dtor_default_ctor : Note<
-  "destructor of union %0 is implicitly deleted because "
-  "%select{"
-  "its default constructor is a deleted function|"
-  "overload resolution to default-initialize it is ambiguous|"
-  "its default constructor is not trivial}1">;
+def note_deleted_special_member_variant_member : Note<
+  "%select{default constructor|destructor}0 of %1 is implicitly deleted "
+  "because variant member %2 has "
+  "%enum_select<VariantMemberDtorKind>{%Deleted{a deleted}|"
+  "%Inaccessible{an inaccessible}|%NonTrivial{a non-trivial}}3 destructor and "
+  "%select{has a default member initializer|%1 has a user-provided "
+  "constructor}4">;
+def note_user_provided_constructor_here : Note<
+  "user-provided constructor declared here">;
 def note_deleted_special_member_class_subobject : Note<
   "%select{default constructor of|copy constructor of|move constructor of|"
   "copy assignment operator of|move assignment operator of|destructor of|"

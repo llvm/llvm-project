@@ -885,6 +885,9 @@ public:
             needsOverloadResolutionForDestructor()) &&
            "destructor should not be deleted");
     data().DefaultedDestructorIsDeleted = true;
+    // A deleted destructor is not irrelevant. (Usually a member's destructor
+    // already made it relevant, but a C++26 union's variant members don't.)
+    data().HasIrrelevantDestructor = false;
     // C++23 [dcl.constexpr]p3.2:
     //   if the function is a constructor or destructor, its class does not have
     //   any virtual base classes.
@@ -1156,13 +1159,6 @@ public:
   /// for non-static data members (including those in anonymous unions or
   /// structs).
   bool hasInClassInitializer() const { return data().HasInClassInitializer; }
-
-  /// Whether this class has any in-class initializer for a non-static data
-  /// member whose type (or base element type) has a non-trivial destructor.
-  /// Used for C++26 union destructor deletion ([class.dtor]p7 bullet 2).
-  bool hasDMIWithNonTrivialDtor() const {
-    return data().HasDMIWithNonTrivialDtor;
-  }
 
   /// Whether this class or any of its subobjects has any members of
   /// reference type which would make value-initialization ill-formed.

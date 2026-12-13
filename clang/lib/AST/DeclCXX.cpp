@@ -81,9 +81,9 @@ CXXRecordDecl::DefinitionData::DefinitionData(CXXRecordDecl *D)
       HasPrivateFields(false), HasProtectedFields(false),
       HasPublicFields(false), HasMutableFields(false), HasVariantMembers(false),
       HasOnlyCMembers(true), HasInitMethod(false), HasInClassInitializer(false),
-      HasDMIWithNonTrivialDtor(false), HasUninitializedReferenceMember(false),
-      HasUninitializedFields(false), HasInheritedConstructor(false),
-      HasInheritedDefaultConstructor(false), HasInheritedAssignment(false),
+      HasUninitializedReferenceMember(false), HasUninitializedFields(false),
+      HasInheritedConstructor(false), HasInheritedDefaultConstructor(false),
+      HasInheritedAssignment(false),
       NeedOverloadResolutionForCopyConstructor(false),
       NeedOverloadResolutionForMoveConstructor(false),
       NeedOverloadResolutionForCopyAssignment(false),
@@ -1181,31 +1181,10 @@ void CXXRecordDecl::addedMember(Decl *D) {
          Field->getType()->getAsCXXRecordDecl()->hasInClassInitializer())) {
       data().HasInClassInitializer = true;
 
-      // C++26 [class.dtor]p7 bullet 2: track whether any field with a
-      // default member initializer (DMI) has a type with a non-trivial
-      // destructor, for union destructor deletion.
-      if (Field->hasInClassInitializer()) {
-        QualType FT = getASTContext().getBaseElementType(Field->getType());
-        if (const auto *FR = FT->getAsCXXRecordDecl();
-            FR && FR->hasNonTrivialDestructor())
-          data().HasDMIWithNonTrivialDtor = true;
-      } else if (Field->isAnonymousStructOrUnion()) {
-        if (Field->getType()
-                ->getAsCXXRecordDecl()
-                ->data()
-                .HasDMIWithNonTrivialDtor)
-          data().HasDMIWithNonTrivialDtor = true;
-      }
-
       // C++11 [class]p5:
       //   A default constructor is trivial if [...] no non-static data member
       //   of its class has a brace-or-equal-initializer.
-      // C++26 [class.default.ctor]p3:
-      //   A default constructor is trivial if [...] either X is a union or
-      //   no non-static data member of its class has a
-      //   brace-or-equal-initializer.
-      if (!(isUnion() && getASTContext().getLangOpts().CPlusPlus26))
-        data().HasTrivialSpecialMembers &= ~SMF_DefaultConstructor;
+      data().HasTrivialSpecialMembers &= ~SMF_DefaultConstructor;
 
       // C++11 [dcl.init.aggr]p1:
       //   An aggregate is a [...] class with [...] no
@@ -1264,10 +1243,14 @@ void CXXRecordDecl::addedMember(Decl *D) {
           if (FieldRec->hasNonTrivialMoveAssignment())
             data().DefaultedMoveAssignmentIsDeleted = true;
           if (FieldRec->hasNonTrivialDestructor()) {
-            // In C++26, the destructor of a union is not deleted merely
-            // because a variant member has a non-trivial destructor.
-            // Deletion is determined later by Sema (see C++26 [class.dtor]p7).
-            if (!Context.getLangOpts().CPlusPlus26)
+            // In C++26, whether a variant member with a non-trivial
+            // destructor deletes the union's destructor depends on the
+            // member's initializer and on the union's constructors (see
+            // CWG3189, [class.dtor]p4), so Sema decides once the class is
+            // complete.
+            if (getASTContext().getLangOpts().CPlusPlus26)
+              data().NeedOverloadResolutionForDestructor = true;
+            else
               data().DefaultedDestructorIsDeleted = true;
             // C++20 [dcl.constexpr]p5:
             //   The definition of a constexpr destructor whose function-body is
@@ -1296,13 +1279,12 @@ void CXXRecordDecl::addedMember(Decl *D) {
         //    -- for all the non-static data members of its class that are of
         //       class type (or array thereof), each such class has a trivial
         //       default constructor.
-        // C++26 [class.default.ctor]p3:
-        //   A default constructor is trivial if [...] either X is a union
-        //   or for all the non-static data members of its class that are
-        //   of class type [...] each such class has a trivial default
-        //   constructor.
-        if (!FieldRec->hasTrivialDefaultConstructor() &&
-            !(isUnion() && Context.getLangOpts().CPlusPlus26))
+        // In C++26, variant members don't count, so a union's members never
+        // make its default constructor non-trivial (see P3074R7,
+        // [class.default.ctor]p3).
+        bool VariantMemberOfUnion =
+            isUnion() && getASTContext().getLangOpts().CPlusPlus26;
+        if (!FieldRec->hasTrivialDefaultConstructor() && !VariantMemberOfUnion)
           data().HasTrivialSpecialMembers &= ~SMF_DefaultConstructor;
 
         // C++0x [class.copy]p13:
@@ -1340,17 +1322,12 @@ void CXXRecordDecl::addedMember(Decl *D) {
         if (!FieldRec->hasTrivialMoveAssignment())
           data().HasTrivialSpecialMembers &= ~SMF_MoveAssignment;
 
-        // C++26 [class.dtor]p8:
-        //   A destructor is trivial if [...] either X is a union or for
-        //   all the non-static data members of its class that are of class
-        //   type [...] each such class has a trivial destructor.
-        if (!FieldRec->hasTrivialDestructor() &&
-            !(isUnion() && Context.getLangOpts().CPlusPlus26))
+        // Likewise for the destructor (see P3074R7, [class.dtor]p8).
+        if (!FieldRec->hasTrivialDestructor() && !VariantMemberOfUnion)
           data().HasTrivialSpecialMembers &= ~SMF_Destructor;
-        if (!FieldRec->hasTrivialDestructorForCall() &&
-            !(isUnion() && Context.getLangOpts().CPlusPlus26))
+        if (!FieldRec->hasTrivialDestructorForCall() && !VariantMemberOfUnion)
           data().HasTrivialSpecialMembersForCall &= ~SMF_Destructor;
-        if (!FieldRec->hasIrrelevantDestructor())
+        if (!FieldRec->hasIrrelevantDestructor() && !VariantMemberOfUnion)
           data().HasIrrelevantDestructor = false;
         if (FieldRec->isAnyDestructorNoReturn())
           data().IsAnyDestructorNoReturn = true;
