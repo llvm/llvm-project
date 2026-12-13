@@ -109,56 +109,6 @@ STATISTIC(
 STATISTIC(NumShiftUntilZero,
           "Number of uncountable loops recognized as 'shift until zero' idiom");
 
-namespace llvm {
-bool DisableLIRP::All;
-static cl::opt<bool, true>
-    DisableLIRPAll("disable-" DEBUG_TYPE "-all",
-                   cl::desc("Options to disable Loop Idiom Recognize Pass."),
-                   cl::location(DisableLIRP::All), cl::init(false),
-                   cl::ReallyHidden);
-
-bool DisableLIRP::Memset;
-static cl::opt<bool, true>
-    DisableLIRPMemset("disable-" DEBUG_TYPE "-memset",
-                      cl::desc("Proceed with loop idiom recognize pass, but do "
-                               "not convert loop(s) to memset."),
-                      cl::location(DisableLIRP::Memset), cl::init(false),
-                      cl::ReallyHidden);
-
-bool DisableLIRP::Memcpy;
-static cl::opt<bool, true>
-    DisableLIRPMemcpy("disable-" DEBUG_TYPE "-memcpy",
-                      cl::desc("Proceed with loop idiom recognize pass, but do "
-                               "not convert loop(s) to memcpy."),
-                      cl::location(DisableLIRP::Memcpy), cl::init(false),
-                      cl::ReallyHidden);
-
-bool DisableLIRP::Strlen;
-static cl::opt<bool, true>
-    DisableLIRPStrlen("disable-loop-idiom-strlen",
-                      cl::desc("Proceed with loop idiom recognize pass, but do "
-                               "not convert loop(s) to strlen."),
-                      cl::location(DisableLIRP::Strlen), cl::init(false),
-                      cl::ReallyHidden);
-
-bool DisableLIRP::Wcslen;
-static cl::opt<bool, true>
-    EnableLIRPWcslen("disable-loop-idiom-wcslen",
-                     cl::desc("Proceed with loop idiom recognize pass, "
-                              "enable conversion of loop(s) to wcslen."),
-                     cl::location(DisableLIRP::Wcslen), cl::init(false),
-                     cl::ReallyHidden);
-
-bool DisableLIRP::HashRecognize;
-static cl::opt<bool, true>
-    DisableLIRPHashRecognize("disable-" DEBUG_TYPE "-hashrecognize",
-                             cl::desc("Proceed with loop idiom recognize pass, "
-                                      "but do not do hash-recognize analysis."),
-                             cl::location(DisableLIRP::HashRecognize),
-                             cl::init(false), cl::ReallyHidden);
-
-} // namespace llvm
-
 namespace {
 
 class LoopIdiomRecognize {
@@ -287,7 +237,8 @@ private:
 PreservedAnalyses LoopIdiomRecognizePass::run(Loop &L, LoopAnalysisManager &AM,
                                               LoopStandardAnalysisResults &AR,
                                               LPMUpdater &) {
-  if (DisableLIRP::All)
+  const ScalarOptions &Opts = getScalarOptions(L);
+  if (Opts.disable_loop_idiom_all)
     return PreservedAnalyses::all();
 
   const auto *DL = &L.getHeader()->getDataLayout();
@@ -297,7 +248,6 @@ PreservedAnalyses LoopIdiomRecognizePass::run(Loop &L, LoopAnalysisManager &AM,
   // but ORE cannot be preserved (see comment before the pass definition).
   OptimizationRemarkEmitter ORE(L.getHeader()->getParent());
 
-  const ScalarOptions &Opts = getScalarOptions(L);
   LoopIdiomRecognize LIR(Opts, &AR.AA, &AR.DT, &AR.LI, &AR.SE, &AR.TLI, &AR.TTI,
                          AR.MSSA, DL, ORE);
   if (!LIR.runOnLoop(&L))
@@ -348,7 +298,7 @@ bool LoopIdiomRecognize::runOnLoop(Loop *L) {
 
   if (HasMemset || HasMemsetPattern ||
       Opts.loop_idiom_force_memset_pattern_intrinsic || HasMemcpy ||
-      !DisableLIRP::HashRecognize)
+      !Opts.disable_loop_idiom_hashrecognize)
     if (SE->hasLoopInvariantBackedgeTakenCount(L))
       return runOnCountableLoop();
 
@@ -392,7 +342,7 @@ bool LoopIdiomRecognize::runOnCountableLoop() {
   }
 
   // Attempt to optimize a CRC loop if one is detected by HashRecognize.
-  if (!DisableLIRP::HashRecognize &&
+  if (!Opts.disable_loop_idiom_hashrecognize &&
       Opts.loop_idiom_crc_strategy != CRCStrategyKind::Disable)
     if (auto Res = HashRecognize(*CurLoop, *SE).getResult())
       MadeChange |= optimizeCRCLoop(*Res);
@@ -432,6 +382,11 @@ static Constant *getMemSetPatternValue(Value *V, const DataLayout *DL) {
 
   // Convert to size in bytes.
   Size /= 8;
+
+  // memset.pattern places one copy per allocation size, and requires the
+  // allocation size to equal the store size.
+  if (DL->getTypeAllocSize(V->getType()) != TypeSize::getFixed(Size))
+    return nullptr;
 
   // TODO: If CI is larger than 16-bytes, we can try slicing it in half to see
   // if the top and bottom are the same (e.g. for vectors and large integers).
@@ -506,7 +461,7 @@ LoopIdiomRecognize::isLegalStore(StoreInst *SI) {
   // If we're allowed to form a memset, and the stored value would be
   // acceptable for memset, use it.
   if (!MustPreserveExternalState && !UnorderedAtomic && HasMemset &&
-      SplatValue && !DisableLIRP::Memset &&
+      SplatValue && !Opts.disable_loop_idiom_memset &&
       // Verify that the stored value is loop invariant.  If not, we can't
       // promote the memset.
       CurLoop->isLoopInvariant(SplatValue)) {
@@ -515,7 +470,7 @@ LoopIdiomRecognize::isLegalStore(StoreInst *SI) {
   }
   if (!MustPreserveExternalState && !UnorderedAtomic &&
       (HasMemsetPattern || Opts.loop_idiom_force_memset_pattern_intrinsic) &&
-      !DisableLIRP::Memset &&
+      !Opts.disable_loop_idiom_memset &&
       // Don't create memset_pattern16s with address spaces.
       StorePtr->getType()->getPointerAddressSpace() == 0 &&
       getMemSetPatternValue(StoredVal, DL)) {
@@ -524,7 +479,7 @@ LoopIdiomRecognize::isLegalStore(StoreInst *SI) {
   }
 
   // Otherwise, see if the store can be turned into a memcpy.
-  if (HasMemcpy && !DisableLIRP::Memcpy) {
+  if (HasMemcpy && !Opts.disable_loop_idiom_memcpy) {
     // Check to see if the stride matches the size of the store.  If so, then we
     // know that every byte is touched in the loop.
     unsigned StoreSize = DL->getTypeStoreSize(SI->getValueOperand()->getType());
@@ -814,7 +769,7 @@ bool LoopIdiomRecognize::processLoopMemCpy(MemCpyInst *MCI,
   // If we're not allowed to hack on memcpy, we fail. We don't mess with the
   // inlined version as generating a larger inline mempcy could affect code
   // size.
-  if (!HasMemcpy || MCI->isForceInlined() || DisableLIRP::Memcpy)
+  if (!HasMemcpy || MCI->isForceInlined() || Opts.disable_loop_idiom_memcpy)
     return false;
 
   Value *Dest = MCI->getDest();
@@ -878,7 +833,7 @@ bool LoopIdiomRecognize::processLoopMemSet(MemSetInst *MSI,
 
   // If we're not allowed to hack on memset, we fail. We don't mess with the
   // inlined version as generating a larger memset could affect code size.
-  if (!HasMemset || MSI->isForceInlined() || DisableLIRP::Memset)
+  if (!HasMemset || MSI->isForceInlined() || Opts.disable_loop_idiom_memset)
     return false;
 
   Value *Pointer = MSI->getDest();
@@ -1187,7 +1142,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
   // MemsetArg is the number of bytes for the memset libcall, and the number
   // of pattern repetitions if the memset.pattern intrinsic is being used.
   Value *MemsetArg;
-  std::optional<int64_t> BytesWritten;
+  std::optional<uint64_t> BytesWritten;
   uint64_t PatternRepsPerTrip = 0;
 
   if (PatternValue &&
@@ -1234,10 +1189,7 @@ bool LoopIdiomRecognize::processLoopStridedStore(
   AAMDNodes AATags = TheStore->getAAMetadata();
   for (Instruction *Store : Stores)
     AATags = AATags.merge(Store->getAAMetadata());
-  if (BytesWritten)
-    AATags = AATags.extendTo(BytesWritten.value());
-  else
-    AATags = AATags.extendTo(-1);
+  AATags = AATags.extendTo(BytesWritten);
 
   CallInst *NewCall;
   if (SplatValue) {
@@ -1548,10 +1500,7 @@ bool LoopIdiomRecognize::processLoopStoreOfLoopLoad(
   AAMDNodes AATags = TheLoad->getAAMetadata();
   AAMDNodes StoreAATags = TheStore->getAAMetadata();
   AATags = AATags.merge(StoreAATags);
-  if (auto CI = dyn_cast<ConstantInt>(NumBytes))
-    AATags = AATags.extendTo(CI->getZExtValue());
-  else
-    AATags = AATags.extendTo(-1);
+  AATags = AATags.extendTo(NumBytes);
 
   CallInst *NewCall = nullptr;
   // Check whether to generate an unordered atomic memcpy:
@@ -1962,7 +1911,6 @@ void LoopIdiomRecognize::optimizeCRCLoopUsingTableLookup(
     };
 
     IRBuilder<> Builder(CurLoop->getHeader()->getFirstNonPHIIt());
-    Builder.disableGEPCanonicalization();
 
     // Create the CRC PHI, and initialize its incoming value to the initial
     // value of CRC.
@@ -2201,7 +2149,6 @@ public:
   ScalarEvolution *SE;
 
   unsigned OpWidth;
-  ConstantInt *StepSizeCI;
   const SCEV *LoadBaseEv;
   Type *OperandType;
 };
@@ -2268,7 +2215,7 @@ public:
 /// \endcode
 ///
 bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
-  if (DisableLIRP::All)
+  if (Opts.disable_loop_idiom_all)
     return false;
 
   StrlenVerifier Verifier(CurLoop, SE);
@@ -2284,19 +2231,35 @@ bool LoopIdiomRecognize::recognizeAndInsertStrLen() {
          "Should be verified to be valid by StrlenVerifier");
 
   if (Verifier.OpWidth == 8) {
-    if (DisableLIRP::Strlen)
+    if (Opts.disable_loop_idiom_strlen)
       return false;
     if (!isLibFuncEmittable(Preheader->getModule(), TLI, LibFunc_strlen))
       return false;
   } else {
-    if (DisableLIRP::Wcslen)
+    if (Opts.disable_loop_idiom_wcslen)
       return false;
     if (!isLibFuncEmittable(Preheader->getModule(), TLI, LibFunc_wcslen))
       return false;
   }
 
+  // A call in a Windows EH funclet needs the funclet bundle, or WinEHPrepare
+  // removes it and makes the rest of the funclet unreachable.
+  SmallVector<OperandBundleDef, 1> Bundles;
+  SimpleLoopSafetyInfo SafetyInfo(CurLoop);
+  const DenseMap<BasicBlock *, ColorVector> &BlockColors =
+      SafetyInfo.getBlockColors();
+  if (!BlockColors.empty()) {
+    ColorVector Colors = BlockColors.lookup(Preheader);
+    if (Colors.size() != 1)
+      return false;
+    BasicBlock::iterator EHPadIt = Colors.front()->getFirstNonPHIIt();
+    if (EHPadIt != Colors.front()->end() && EHPadIt->isEHPad())
+      Bundles.emplace_back("funclet", &*EHPadIt);
+  }
+
   IRBuilder<> Builder(Preheader->getTerminator());
   Builder.SetCurrentDebugLocation(CurLoop->getStartLoc());
+  Builder.setDefaultOperandBundles(Bundles);
   SCEVExpander Expander(*SE, "strlen_idiom");
   Value *MaterialzedBase = Expander.expandCodeFor(
       Verifier.LoadBaseEv, Verifier.LoadBaseEv->getType(),
@@ -2596,8 +2559,8 @@ static bool detectPopcountIdiom(Loop *CurLoop, BasicBlock *PreCondBB,
 
       // Check if the result of the instruction is live of the loop.
       bool LiveOutLoop = false;
-      for (User *U : Inst.users()) {
-        if ((cast<Instruction>(U))->getParent() != LoopEntry) {
+      for (Instruction *U : Inst.users()) {
+        if (U->getParent() != LoopEntry) {
           LiveOutLoop = true;
           break;
         }
@@ -2756,14 +2719,14 @@ bool LoopIdiomRecognize::insertFFSIfProfitable(Intrinsic::ID IntrinID,
                                                PHINode *CntPhi,
                                                Instruction *CntInst) {
   bool IsCntPhiUsedOutsideLoop = false;
-  for (User *U : CntPhi->users())
-    if (!CurLoop->contains(cast<Instruction>(U))) {
+  for (Instruction *U : CntPhi->users())
+    if (!CurLoop->contains(U)) {
       IsCntPhiUsedOutsideLoop = true;
       break;
     }
   bool IsCntInstUsedOutsideLoop = false;
-  for (User *U : CntInst->users())
-    if (!CurLoop->contains(cast<Instruction>(U))) {
+  for (Instruction *U : CntInst->users())
+    if (!CurLoop->contains(U)) {
       IsCntInstUsedOutsideLoop = true;
       break;
     }
@@ -2859,8 +2822,8 @@ bool LoopIdiomRecognize::recognizeShiftUntilLessThan() {
     return false;
 
   // Abort if CntPhi is used outside of the loop.
-  for (User *U : CntPhi->users())
-    if (!CurLoop->contains(cast<Instruction>(U)))
+  for (Instruction *U : CntPhi->users())
+    if (!CurLoop->contains(U))
       return false;
 
   // It is safe to assume Preheader exist as it was checked in
@@ -2904,9 +2867,6 @@ bool LoopIdiomRecognize::recognizeShiftUntilLessThan() {
 /// If detected, transforms the relevant code to issue the popcount intrinsic
 /// function call, and returns true; otherwise, returns false.
 bool LoopIdiomRecognize::recognizePopcount() {
-  if (TTI->getPopcntSupport(32) != TargetTransformInfo::PSK_FastHardware)
-    return false;
-
   // Counting population are usually conducted by few arithmetic instructions.
   // Such instructions can be easily "absorbed" by vacant slots in a
   // non-compact loop. Therefore, recognizing popcount idiom only makes sense
@@ -2943,6 +2903,18 @@ bool LoopIdiomRecognize::recognizePopcount() {
   PHINode *CntPhi;
   Value *Val;
   if (!detectPopcountIdiom(CurLoop, PreCondBB, CntInst, CntPhi, Val))
+    return false;
+
+  // The loop runs at least once, so the popcount is profitable if it costs no
+  // more than one iteration of the loop.
+  constexpr auto CostKind = TargetTransformInfo::TCK_SizeAndLatency;
+  InstructionCost LoopCost = 0;
+  for (Instruction &I :
+       make_range(LoopBody->getFirstNonPHIIt(), LoopBody->end()))
+    LoopCost += TTI->getInstructionCost(&I, CostKind);
+  Type *Ty = Val->getType();
+  IntrinsicCostAttributes Attrs(Intrinsic::ctpop, Ty, {Ty});
+  if (TTI->getIntrinsicInstrCost(Attrs, CostKind) > LoopCost)
     return false;
 
   transformLoopToPopcount(PreCondBB, CntInst, CntPhi, Val);

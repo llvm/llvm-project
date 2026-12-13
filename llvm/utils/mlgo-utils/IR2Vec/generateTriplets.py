@@ -23,7 +23,7 @@ import random
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import List, Optional, Set, Tuple
 
 # Configuration
 OPT_LEVELS = ["O0", "O1", "O2", "O3", "Os", "Oz"]
@@ -55,12 +55,14 @@ class IR2VecTripletGenerator:
         output_dir: Path,
         max_workers: int = DEFAULT_MAX_WORKERS,
         mode: str = "llvm",
+        max_arg_index: Optional[int] = None,
     ):
         self.llvm_build_dir = llvm_build_dir
         self.num_optimizations = num_optimizations
         self.output_dir = output_dir
         self.max_workers = max_workers
         self.mode = mode  # "llvm" or "mir"
+        self.max_arg_index = max_arg_index
 
         # Tool paths
         self.opt_binary = os.path.join(llvm_build_dir, "bin", "opt")
@@ -131,6 +133,13 @@ class IR2VecTripletGenerator:
 
         return TripletResult(all_triplets, max_relation)
 
+    def _triplets_cmd(self, mode: str) -> List[str]:
+        """Build the llvm-ir2vec triplets command (without input/output)."""
+        cmd = [self.ir2vec_binary, "triplets", f"--mode={mode}"]
+        if self.max_arg_index is not None:
+            cmd.append(f"--max-arg-index={self.max_arg_index}")
+        return cmd
+
     def _run_pipeline(self, input_file: Path, opt_level: str) -> Tuple[Set[str], int]:
         """Run opt | llvm-ir2vec pipeline using subprocess pipes."""
         try:
@@ -144,7 +153,7 @@ class IR2VecTripletGenerator:
 
             # Run llvm-ir2vec with opt's output as input
             ir2vec_proc = subprocess.Popen(
-                [self.ir2vec_binary, "triplets", "--mode=llvm", "-", "-o", "-"],
+                [*self._triplets_cmd("llvm"), "-", "-o", "-"],
                 stdin=opt_proc.stdout,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
@@ -168,14 +177,7 @@ class IR2VecTripletGenerator:
         try:
             # Run llvm-ir2vec directly on MIR file
             result = subprocess.run(
-                [
-                    self.ir2vec_binary,
-                    "triplets",
-                    "--mode=mir",
-                    str(input_file),
-                    "-o",
-                    "-",
-                ],
+                [*self._triplets_cmd("mir"), str(input_file), "-o", "-"],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
@@ -367,6 +369,12 @@ def main():
         help=f"Maximum number of parallel workers (default: {DEFAULT_MAX_WORKERS})",
     )
     parser.add_argument(
+        "--max-arg-index",
+        type=int,
+        help="Passed to llvm-ir2vec: operands at index N or above share the "
+        "relation ArgN (not passed by default)",
+    )
+    parser.add_argument(
         "-v", "--verbose", action="store_true", help="Enable debug logging"
     )
     parser.add_argument(
@@ -393,6 +401,7 @@ def main():
         args.output_dir,
         args.max_workers,
         args.mode,
+        args.max_arg_index,
     )
     generator.generate_triplets(args.input_file_list)
 

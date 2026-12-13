@@ -119,6 +119,15 @@ static bool CC_X86_VectorCallAssignRegister(unsigned &ValNo, MVT &ValVT,
   return false;
 }
 
+/// Vector types as defined by the vectorcall spec: "A vector type is either a
+/// floating-point type, for example, a float or double, or an SIMD vector type,
+/// for example, __m128 or __m256". f80 is excluded because it cannot live in an
+/// XMM register.
+static bool isVectorCallVectorType(MVT ValVT) {
+  return (ValVT.isFloatingPoint() && ValVT != MVT::f80) ||
+         (ValVT.isVector() && ValVT.getSizeInBits() >= 128);
+}
+
 /// Vectorcall calling convention has special handling for vector types or
 /// HVA for 64 bit arch.
 /// For HVAs shadow registers might be allocated on the first pass
@@ -136,11 +145,7 @@ static bool CC_X86_64_VectorCall(unsigned &ValNo, MVT &ValVT, MVT &LocVT,
     return true;
   }
 
-  // Process only vector types as defined by vectorcall spec:
-  // "A vector type is either a floating-point type, for example,
-  //  a float or double, or an SIMD vector type, for example, __m128 or __m256".
-  if (!(ValVT.isFloatingPoint() ||
-        (ValVT.isVector() && ValVT.getSizeInBits() >= 128))) {
+  if (!isVectorCallVectorType(ValVT)) {
     // If R9 was already assigned it means that we are after the fourth element
     // and because this is not an HVA / Vector type, we need to allocate
     // shadow XMM register.
@@ -196,13 +201,8 @@ static bool CC_X86_32_VectorCall(unsigned &ValNo, MVT &ValVT, MVT &LocVT,
     return true;
   }
 
-  // Process only vector types as defined by vectorcall spec:
-  // "A vector type is either a floating point type, for example,
-  //  a float or double, or an SIMD vector type, for example, __m128 or __m256".
-  if (!(ValVT.isFloatingPoint() ||
-        (ValVT.isVector() && ValVT.getSizeInBits() >= 128))) {
+  if (!isVectorCallVectorType(ValVT))
     return false;
-  }
 
   if (ArgFlags.isHva())
     return true; // If this is an HVA - Stop the search.
@@ -359,7 +359,14 @@ static bool CC_X86_64_I128(unsigned &ValNo, MVT &ValVT, MVT &LocVT,
 
   static const MCPhysReg Regs[] = {X86::RDI, X86::RSI, X86::RDX,
                                    X86::RCX, X86::R8,  X86::R9};
-  ArrayRef<MCPhysReg> Allocated = State.AllocateRegBlock(Regs, NumRegs);
+  static const MCPhysReg PreserveNoneRegs[] = {
+      X86::R12, X86::R13, X86::R14, X86::R15, X86::RDI, X86::RSI,
+      X86::RDX, X86::RCX, X86::R8,  X86::R9,  X86::R11, X86::RAX};
+  ArrayRef<MCPhysReg> RegList =
+      State.getCallingConv() == CallingConv::PreserveNone
+          ? ArrayRef(PreserveNoneRegs)
+          : ArrayRef(Regs);
+  ArrayRef<MCPhysReg> Allocated = State.AllocateRegBlock(RegList, NumRegs);
   if (!Allocated.empty()) {
     PendingMembers[0].convertToReg(Allocated[0]);
     PendingMembers[1].convertToReg(Allocated[1]);

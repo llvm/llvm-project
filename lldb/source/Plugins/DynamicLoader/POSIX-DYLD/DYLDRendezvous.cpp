@@ -90,8 +90,8 @@ addr_t DYLDRendezvous::ResolveRendezvousAddress() {
                   "%s resolved via direct object file approach to 0x%" PRIx64,
                   __FUNCTION__, info_location);
       } else {
-        const Symbol *_r_debug = executable_sp->FindFirstSymbolWithNameAndType(
-            ConstString("_r_debug"));
+        const Symbol *_r_debug =
+            executable_sp->FindFirstSymbolWithNameAndType("_r_debug");
         if (_r_debug) {
           info_addr = _r_debug->GetAddress().GetLoadAddress(&target);
           if (info_addr != LLDB_INVALID_ADDRESS) {
@@ -710,8 +710,7 @@ bool DYLDRendezvous::FindMetadata(const char *name, PThreadField field,
   Target &target = m_process->GetTarget();
 
   SymbolContextList list;
-  target.GetImages().FindSymbolsWithNameAndType(ConstString(name),
-                                                eSymbolTypeAny, list);
+  target.GetImages().FindSymbolsWithNameAndType(name, eSymbolTypeAny, list);
   if (list.IsEmpty())
     return false;
 

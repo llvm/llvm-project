@@ -721,6 +721,9 @@ defm : DemangledNativeBuiltin<"__spirv_SMulExtended", GLSL_std_450, MulExtended,
 defm : DemangledNativeBuiltin<"__spirv_FMod", OpenCL_std, Arithmetic, 2, 2, OpFMod>;
 defm : DemangledNativeBuiltin<"__spirv_SMod", OpenCL_std, Arithmetic, 2, 2, OpSMod>;
 
+// SPV_INTEL_sigmoid builtin records:
+defm : DemangledNativeBuiltin<"__spirv_FSigmoidINTEL", OpenCL_std, Arithmetic, 1, 1, OpFSigmoidINTEL>;
+
 // cl_intel_split_work_group_barrier
 defm : DemangledNativeBuiltin<"intel_work_group_barrier_arrive", OpenCL_std, Barrier, 1, 2, OpControlBarrierArriveINTEL>;
 defm : DemangledNativeBuiltin<"__spirv_ControlBarrierArriveINTEL", OpenCL_std, Barrier, 3, 3, OpControlBarrierArriveINTEL>;
@@ -1536,6 +1539,9 @@ defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLeMask", OpenCL_std, Variable
 defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLeMaskKHR", OpenCL_std, Variable, SubgroupLeMask>;
 defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLtMask", OpenCL_std, Variable, SubgroupLtMask>;
 defm : DemangledGetBuiltin<"__spirv_BuiltInSubgroupLtMaskKHR", OpenCL_std, Variable, SubgroupLtMask>;
+defm : DemangledGetBuiltin<"__spirv_BuiltInDeviceBarrierExecutionValidINTEL", OpenCL_std, Variable, DeviceBarrierExecutionValidINTEL>;
+// Keep the old name so that __spirv_BuiltInDeviceBarrierValidINTEL is still recognized.
+defm : DemangledGetBuiltin<"__spirv_BuiltInDeviceBarrierValidINTEL", OpenCL_std, Variable, DeviceBarrierExecutionValidINTEL>;
 
 // GetQuery builtin records:
 defm : DemangledGetBuiltin<"get_local_id", OpenCL_std, GetQuery, LocalInvocationId>;

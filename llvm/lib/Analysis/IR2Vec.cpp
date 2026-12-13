@@ -168,8 +168,13 @@ Embedding SymbolicEmbedder::computeEmbeddings(const Instruction &I) const {
   // Currently, we always (re)compute the embeddings for symbolic embedder.
   // This is cheaper than caching the vectors.
   Embedding ArgEmb(Dimension, 0);
-  for (const auto &Op : I.operands())
+  for (const auto &Op : I.operands()) {
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
+    if (isa<MetadataAsValue>(Op))
+      continue;
     ArgEmb += Vocab[*Op];
+  }
   auto InstVector =
       Vocab[I.getOpcode()] + Vocab[I.getType()->getTypeID()] + ArgEmb;
   if (const auto *IC = dyn_cast<CmpInst>(&I))
@@ -187,6 +192,10 @@ Embedding FlowAwareEmbedder::computeEmbeddings(const Instruction &I) const {
   // For now, we treat them like other instructions
   Embedding ArgEmb(Dimension, 0);
   for (const auto &Op : I.operands()) {
+    // TODO(#247449): Metadata operands are not part of the vocabulary yet;
+    // skip them.
+    if (isa<MetadataAsValue>(Op))
+      continue;
     // If the operand is defined elsewhere, we use its embedding
     if (const auto *DefInst = dyn_cast<Instruction>(Op)) {
       auto DefIt = InstVecMap.find(DefInst);
@@ -352,6 +361,8 @@ Vocabulary::OperandKind Vocabulary::getOperandKind(const Value *Op) {
     return OperandKind::PointerID;
   if (isa<Constant>(Op))
     return OperandKind::ConstantID;
+  if (isa<BasicBlock>(Op))
+    return OperandKind::LabelID;
   return OperandKind::VariableID;
 }
 
@@ -607,6 +618,13 @@ Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
   return Vocabulary(buildVocabStorage(OpcVocab, TypeVocab, ArgVocab));
 }
 
+Expected<Vocabulary> Vocabulary::fromFile(StringRef VocabFilePath,
+                                          const LLVMContext &C) {
+  const AnalysisOptions &Opts = getAnalysisOptions(C);
+  return fromFile(VocabFilePath, Opts.ir2vec_opc_weight,
+                  Opts.ir2vec_type_weight, Opts.ir2vec_arg_weight);
+}
+
 // ==----------------------------------------------------------------------===//
 // IR2VecVocabAnalysis
 //===----------------------------------------------------------------------===//
@@ -623,18 +641,15 @@ IR2VecVocabAnalysis::run(Module &M, ModuleAnalysisManager &AM) {
   if (Vocab.has_value())
     return Vocabulary(std::move(Vocab.value()));
 
-  // Otherwise, try to read from the vocabulary file specified via CLI.
-  const AnalysisOptions &Opts = getAnalysisOptions(M);
-  if (Opts.ir2vec_vocab_path.empty())
+  const LLVMContext &Context = M.getContext();
+  StringRef VocabFile = getVocabFile(Context);
+  if (VocabFile.empty())
     // FIXME: Use default vocabulary
     reportFatalUsageError(
         "IR2Vec vocabulary file path not specified; You may need to "
         "set it using --ir2vec-vocab-path");
 
-  // Use the static factory method to load the vocabulary.
-  auto VocabOrErr =
-      Vocabulary::fromFile(Opts.ir2vec_vocab_path, Opts.ir2vec_opc_weight,
-                           Opts.ir2vec_type_weight, Opts.ir2vec_arg_weight);
+  auto VocabOrErr = Vocabulary::fromFile(VocabFile, Context);
   if (!VocabOrErr)
     emitError(VocabOrErr.takeError());
 

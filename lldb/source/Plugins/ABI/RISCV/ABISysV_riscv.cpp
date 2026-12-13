@@ -25,22 +25,21 @@
 #include "lldb/Utility/RegisterValue.h"
 #include "lldb/ValueObject/ValueObjectConstResult.h"
 
-#define DEFINE_REG_NAME(reg_num) ConstString(#reg_num).GetCString()
-#define DEFINE_REG_NAME_STR(reg_name) ConstString(reg_name).GetCString()
+#define DEFINE_REG_NAME(reg_num) #reg_num
 
 // The ABI is not a source of such information as size, offset, encoding, etc.
 // of a register. Just provides correct dwarf and eh_frame numbers.
 
-#define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, str_name, generic_num)         \
+#define DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, generic_num)         \
   {                                                                            \
-    DEFINE_REG_NAME(dwarf_num), DEFINE_REG_NAME_STR(str_name), 0, 0,           \
+    DEFINE_REG_NAME(dwarf_num), alt_name, 0, 0,                                \
         eEncodingInvalid, eFormatDefault,                                      \
         {dwarf_num, dwarf_num, generic_num, LLDB_INVALID_REGNUM, dwarf_num},   \
         nullptr, nullptr, nullptr,                                             \
   }
 
-#define DEFINE_REGISTER_STUB(dwarf_num, str_name)                              \
-  DEFINE_GENERIC_REGISTER_STUB(dwarf_num, str_name, LLDB_INVALID_REGNUM)
+#define DEFINE_REGISTER_STUB(dwarf_num, alt_name)                              \
+  DEFINE_GENERIC_REGISTER_STUB(dwarf_num, alt_name, LLDB_INVALID_REGNUM)
 
 using namespace lldb;
 using namespace lldb_private;
@@ -600,7 +599,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
                                        byte_order, error)) {
         value.SetBytes(heap_data_up.release(), byte_size);
         return ValueObjectConstResult::Create(
-            thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+            thread.GetStackFrameAtIndex(0).get(), value, "");
       }
     }
     break;
@@ -621,7 +620,7 @@ static ValueObjectSP GetValObjFromIntRegs(Thread &thread,
 
   value.SetValueType(Value::ValueType::Scalar);
   return_valobj_sp = ValueObjectConstResult::Create(
-      thread.GetStackFrameAtIndex(0).get(), value, ConstString(""));
+      thread.GetStackFrameAtIndex(0).get(), value, "");
   return return_valobj_sp;
 }
 
@@ -663,7 +662,7 @@ GetValObjFromFPRegs(Thread &thread, const RegisterContextSP &reg_ctx,
       return return_valobj_sp;
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // we should never reach this, but if we do, use the integer registers
   return GetValObjFromIntRegs(thread, reg_ctx, machine, type_flags, byte_size);
@@ -703,7 +702,7 @@ ABISysV_riscv::GetReturnValueObjectSimple(Thread &thread,
     value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_a0, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // Floating point return type.
   else if (compiler_type.IsRealFloatingPointType()) {
@@ -753,7 +752,7 @@ ABISysV_riscv::GetReturnValueObjectImpl(lldb_private::Thread &thread,
     value.GetScalar() = reg_ctx->ReadRegisterAsUnsigned(reg_info_a0, 0);
     value.SetValueType(Value::ValueType::Scalar);
     return ValueObjectConstResult::Create(thread.GetStackFrameAtIndex(0).get(),
-                                          value, ConstString(""));
+                                          value, "");
   }
   // Floating point return type.
   else if (type_flags & eTypeIsFloat) {
@@ -904,74 +903,74 @@ void ABISysV_riscv::AugmentRegisterInfo(
   for (auto it : llvm::enumerate(regs)) {
     // Set alt name for certain registers for convenience
     if (it.value().name == "zero")
-      it.value().alt_name.SetCString("x0");
+      it.value().alt_name = "x0";
     else if (it.value().name == "ra")
-      it.value().alt_name.SetCString("x1");
+      it.value().alt_name = "x1";
     else if (it.value().name == "sp")
-      it.value().alt_name.SetCString("x2");
+      it.value().alt_name = "x2";
     else if (it.value().name == "gp")
-      it.value().alt_name.SetCString("x3");
+      it.value().alt_name = "x3";
     else if (it.value().name == "fp") {
-      it.value().name.SetCString("s0");
-      it.value().alt_name.SetCString("x8");
+      it.value().name = "s0";
+      it.value().alt_name = "x8";
     } else if (it.value().name == "tp")
-      it.value().alt_name.SetCString("x4");
+      it.value().alt_name = "x4";
     else if (it.value().name == "s0")
-      it.value().alt_name.SetCString("x8");
+      it.value().alt_name = "x8";
     else if (it.value().name == "s1")
-      it.value().alt_name.SetCString("x9");
+      it.value().alt_name = "x9";
     else if (it.value().name == "t0")
-      it.value().alt_name.SetCString("x5");
+      it.value().alt_name = "x5";
     else if (it.value().name == "t1")
-      it.value().alt_name.SetCString("x6");
+      it.value().alt_name = "x6";
     else if (it.value().name == "t2")
-      it.value().alt_name.SetCString("x7");
+      it.value().alt_name = "x7";
     else if (it.value().name == "a0")
-      it.value().alt_name.SetCString("x10");
+      it.value().alt_name = "x10";
     else if (it.value().name == "a1")
-      it.value().alt_name.SetCString("x11");
+      it.value().alt_name = "x11";
     else if (it.value().name == "a2")
-      it.value().alt_name.SetCString("x12");
+      it.value().alt_name = "x12";
     else if (it.value().name == "a3")
-      it.value().alt_name.SetCString("x13");
+      it.value().alt_name = "x13";
     else if (it.value().name == "a4")
-      it.value().alt_name.SetCString("x14");
+      it.value().alt_name = "x14";
     else if (it.value().name == "a5")
-      it.value().alt_name.SetCString("x15");
+      it.value().alt_name = "x15";
     else if (it.value().name == "a6")
-      it.value().alt_name.SetCString("x16");
+      it.value().alt_name = "x16";
     else if (it.value().name == "a7")
-      it.value().alt_name.SetCString("x17");
+      it.value().alt_name = "x17";
     else if (it.value().name == "s2")
-      it.value().alt_name.SetCString("x18");
+      it.value().alt_name = "x18";
     else if (it.value().name == "s3")
-      it.value().alt_name.SetCString("x19");
+      it.value().alt_name = "x19";
     else if (it.value().name == "s4")
-      it.value().alt_name.SetCString("x20");
+      it.value().alt_name = "x20";
     else if (it.value().name == "s5")
-      it.value().alt_name.SetCString("x21");
+      it.value().alt_name = "x21";
     else if (it.value().name == "s6")
-      it.value().alt_name.SetCString("x22");
+      it.value().alt_name = "x22";
     else if (it.value().name == "s7")
-      it.value().alt_name.SetCString("x23");
+      it.value().alt_name = "x23";
     else if (it.value().name == "s8")
-      it.value().alt_name.SetCString("x24");
+      it.value().alt_name = "x24";
     else if (it.value().name == "s9")
-      it.value().alt_name.SetCString("x25");
+      it.value().alt_name = "x25";
     else if (it.value().name == "s10")
-      it.value().alt_name.SetCString("x26");
+      it.value().alt_name = "x26";
     else if (it.value().name == "s11")
-      it.value().alt_name.SetCString("x27");
+      it.value().alt_name = "x27";
     else if (it.value().name == "t3")
-      it.value().alt_name.SetCString("x28");
+      it.value().alt_name = "x28";
     else if (it.value().name == "t4")
-      it.value().alt_name.SetCString("x29");
+      it.value().alt_name = "x29";
     else if (it.value().name == "t5")
-      it.value().alt_name.SetCString("x30");
+      it.value().alt_name = "x30";
     else if (it.value().name == "t6")
-      it.value().alt_name.SetCString("x31");
+      it.value().alt_name = "x31";
 
     // Set generic regnum so lldb knows what the PC, etc is
-    it.value().regnum_generic = GetGenericNum(it.value().name.GetStringRef());
+    it.value().regnum_generic = GetGenericNum(it.value().name);
   }
 }
