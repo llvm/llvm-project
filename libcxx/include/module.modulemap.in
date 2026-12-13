@@ -1721,6 +1721,7 @@ module std {
       header "__memory/shared_ptr.h"
       export std.functional.hash
     }
+    module start_lifetime                     { header "__memory/start_lifetime.h" }
     module swap_allocator                     { header "__memory/swap_allocator.h" }
     module temp_value                         { header "__memory/temp_value.h" }
     module temporary_buffer                   {

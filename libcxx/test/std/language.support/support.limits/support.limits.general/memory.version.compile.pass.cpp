@@ -935,7 +935,7 @@
 #    error "__cpp_lib_smart_ptr_owner_equality should have the value 202306L in c++26"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if __has_builtin(__builtin_start_lifetime)
 #    ifndef __cpp_lib_start_lifetime
 #      error "__cpp_lib_start_lifetime should be defined in c++26"
 #    endif
@@ -944,7 +944,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_start_lifetime
-#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_start_lifetime should not be defined when the requirement '__has_builtin(__builtin_start_lifetime)' is not met!"
 #    endif
 #  endif
 
@@ -1181,7 +1181,7 @@
 #    error "__cpp_lib_smart_ptr_owner_equality should have the value 202306L in c++29"
 #  endif
 
-#  if !defined(_LIBCPP_VERSION)
+#  if __has_builtin(__builtin_start_lifetime)
 #    ifndef __cpp_lib_start_lifetime
 #      error "__cpp_lib_start_lifetime should be defined in c++29"
 #    endif
@@ -1190,7 +1190,7 @@
 #    endif
 #  else
 #    ifdef __cpp_lib_start_lifetime
-#      error "__cpp_lib_start_lifetime should not be defined because it is unimplemented in libc++!"
+#      error "__cpp_lib_start_lifetime should not be defined when the requirement '__has_builtin(__builtin_start_lifetime)' is not met!"
 #    endif
 #  endif
 

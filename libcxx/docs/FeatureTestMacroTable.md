@@ -324,7 +324,7 @@ This file documents the feature test macros currently supported by libc++.
 | `__cpp_lib_smart_ptr_owner_equality`                   | `202306L`       |
 | `__cpp_lib_span_at`                                    | `202311L`       |
 | `__cpp_lib_sstream_from_string_view`                   | `202306L`       |
-| `__cpp_lib_start_lifetime`                             | *unimplemented* |
+| `__cpp_lib_start_lifetime`                             | `202603L`       |
 | `__cpp_lib_string_subview`                             | `202506L`       |
 | `__cpp_lib_string_view`                                | `202403L`       |
 | `__cpp_lib_structural_types`                           | *unimplemented* |
