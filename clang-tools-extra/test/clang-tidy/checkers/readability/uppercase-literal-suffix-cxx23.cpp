@@ -262,3 +262,20 @@ void size_t_suffix() {
   static_assert(is_same<decltype(v38), const size_t>::value, "");
   static_assert(v38 == 1UZ);
 }
+
+consteval int operator""_goz(unsigned long long Value) {
+  return static_cast<int>(Value);
+}
+
+struct UserProvidedConstructor {
+  UserProvidedConstructor() {}
+  int Value = 0_goz;
+  int OrdinaryZ = 0z;
+  // CHECK-MESSAGES: :[[@LINE-1]]:20: warning: integer literal has suffix 'z', which is not uppercase
+  // CHECK-FIXES: int OrdinaryZ = 0Z;
+};
+
+struct DefaultedConstructor {
+  DefaultedConstructor() = default;
+  int Value = 0_goz;
+};

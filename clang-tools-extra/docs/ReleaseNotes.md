@@ -200,10 +200,6 @@ infrastructure are described first, followed by tool-specific sections.
 
 #### Changes in existing checks
 
-- Fixed a false positive in `readability-uppercase-literal-suffix` for
-  user-defined literals in default member initializers of classes with
-  user-provided constructors.
-
 - Improved {doc}`bugprone-argument-comment
   <clang-tidy/checks/bugprone/argument-comment>` check by adding the
   {option}`IgnoreMacros`, {option}`IgnoredParameterNames`,
@@ -512,6 +508,11 @@ infrastructure are described first, followed by tool-specific sections.
 
   - Fixed a false positive on empty brace initializers of types with default
     member initializers.
+
+- Fixed a false positive in {doc}`readability-uppercase-literal-suffix
+  <clang-tidy/checks/readability/uppercase-literal-suffix>` check for
+  user-defined literals in default member initializers of classes with
+  user-provided constructors.
 
 - Improved {doc}`readability-use-std-min-max
   <clang-tidy/checks/readability/use-std-min-max>` check by fixing spurious
