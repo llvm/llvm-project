@@ -1336,22 +1336,29 @@ def CIR_GlobalOffsetAttr : CIR_ValueLikeAttr<"GlobalOffset", "global_offset"> {
     ```
     @p = global ptr getelementptr (i8, ptr @s, i64 4)
     ```
+
+    The optional `inbounds` marks the address as being inside of the object, as
+    classic codegen does for the address point of the vtable of the runtime that
+    a type_info refers to in the relative layout, and the lowering marks the GEP
+    inbounds.
   }];
 
   let parameters = (ins AttributeSelfTypeParameter<"">:$type,
                         "mlir::FlatSymbolRefAttr":$symbol,
-                        "int64_t":$offset);
+                        "int64_t":$offset,
+                        DefaultValuedParameter<"bool", "false">:$inbounds);
 
   let builders = [
     AttrBuilderWithInferredContext<(ins "mlir::Type":$type,
                                         "mlir::FlatSymbolRefAttr":$symbol,
-                                        "int64_t":$offset), [{
-      return $_get(type.getContext(), type, symbol, offset);
+                                        "int64_t":$offset,
+                                        CArg<"bool", "false">:$inbounds), [{
+      return $_get(type.getContext(), type, symbol, offset, inbounds);
     }]>
   ];
 
   let assemblyFormat = [{
-    `<` $symbol `,` $offset `>`
+    `<` $symbol `,` $offset (`,` `inbounds` $inbounds^)? `>`
   }];
 }
 
@@ -1844,6 +1851,32 @@ def CIR_MaxWorkGroupSizeAttr
 }
 
 //===----------------------------------------------------------------------===//
+// VScaleRangeAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_VScaleRangeAttr : CIR_Attr<"VScaleRange", "vscale_range"> {
+  let summary = "Range of vscale values a function may run with";
+  let description = [{
+    Mirrors the `vscale_range` function attribute of LLVM IR
+    (https://llvm.org/docs/LangRef.html#function-attributes), which bounds
+    the runtime value of `vscale` within a function.  The minimum must be a
+    nonzero power of two.  A maximum of 0 means the maximum is unbounded;
+    otherwise the maximum must be a power of two no less than the minimum.
+
+    Example:
+
+    ```
+    cir.func @f() attributes {vscale_range = #cir.vscale_range<min = 1, max = 16>}
+    ```
+  }];
+
+  let parameters = (ins "uint32_t":$min, "uint32_t":$max);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let genVerifyDecl = 1;
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // GloblCtorAttr
 //===----------------------------------------------------------------------===//
 
@@ -2285,8 +2318,10 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
     The verifier enforces that the output type is always a `!cir.record`,
     and that the ArrayAttr element types match the equivalent member type
-    for the resulting record, i.e, a GlobalViewAttr for symbol reference or
-    an IntAttr for flags.
+    for the resulting record, i.e, a GlobalViewAttr or a GlobalOffsetAttr for
+    symbol reference or an IntAttr for flags. A GlobalOffsetAttr is how the
+    type_info refers to the vtable of the runtime in the relative layout, where
+    the offset is that of the address point, as in classic codegen.
 
     Example:
 
@@ -2306,7 +2341,7 @@ def CIR_TypeInfoAttr : CIR_ValueLikeAttr<"TypeInfo", "typeinfo"> {
 
   let parameters = (ins
     AttributeSelfTypeParameter<"">:$type,
-    CIR_IntOrGlobalViewArrayAttr:$data
+    CIR_IntOrGlobalAddressArrayAttr:$data
   );
 
   let builders = [
@@ -2337,6 +2372,30 @@ def CIR_InlineKindAttr: CIR_EnumAttr<CIR_InlineKind, "inline"> {
   let description = [{ Inline Kind attributes.  `no_inline` and `always_inline`
     spellings correspond to the attributes of the same name, and `inline_hint`
       is the `inline` keyword in the language.}];
+}
+
+//===----------------------------------------------------------------------===//
+// TailCallKindAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_TailCallKind : CIR_I32Enum<"TailCallKind", "tail call kind", [
+  I32EnumCase<"None", 0, "none">,
+  I32EnumCase<"Tail", 1, "tail">,
+  I32EnumCase<"MustTail", 2, "musttail">,
+  I32EnumCase<"NoTail", 3, "notail">
+]>;
+
+def CIR_TailCallKindAttr : CIR_EnumAttr<CIR_TailCallKind, "tail_call_kind"> {
+  let description = [{
+    Whether a call is a tail call. These are the same four states that a call
+    has in LLVM IR:
+    - `none`: no tail call information.
+    - `tail`: the call is a candidate to be a tail call, but is not required to
+      be one.
+    - `musttail`: the call must be a tail call, so it also has to be followed
+      by a return of its result.
+    - `notail`: the call must not be a tail call.
+  }];
 }
 
 //===----------------------------------------------------------------------===//
@@ -2627,6 +2686,31 @@ def CIR_DynamicInitGuardAttr : CIR_Attr<"DynamicInitGuard",
 }
 
 //===----------------------------------------------------------------------===//
+// SanitizerMetadataAttr
+//===----------------------------------------------------------------------===//
+
+def CIR_SanitizerMetadataAttr : CIR_Attr<"SanitizerMetadata",
+                                         "sanitizer_metadata"> {
+  let summary = "Sanitizer instrumentation settings for a global variable";
+  let description = [{
+    Models a subset of `llvm::GlobalValue::SanitizerMetadata`. `no_address`
+    and `no_hw_address` exclude the global from AddressSanitizer and
+    HWAddressSanitizer instrumentation respectively. The `Memtag` and
+    `IsDynInit` fields are not modeled yet.
+
+    Example:
+    ```
+    cir.global external @g = #cir.int<0> : !s32i
+        sanitizer_metadata<no_address = true>
+    ```
+  }];
+  let parameters = (ins DefaultValuedParameter<"bool", "false">:$no_address,
+                        DefaultValuedParameter<"bool", "false">:$no_hw_address);
+  let assemblyFormat = "`<` struct(params) `>`";
+  let canHaveIllegalCXXABIType = 0;
+}
+
+//===----------------------------------------------------------------------===//
 // ThreadLocalGlobalWrapperInitAttr
 //===----------------------------------------------------------------------===//
 
@@ -2874,6 +2958,8 @@ def CIR_LoweringOptionsAttr
     (see `clang/Basic/ABIVersions.def`), and the ordinal round-trips fine
     within a single toolchain. `no_trapping_math` is true when
     `LangOptions::getDefaultExceptionMode()` is `FPE_Ignore`.
+    `sanitize_address`, `sanitize_kernel_address` and `sanitize_hwaddress`
+    mirror the like-named bits of `LangOptions::Sanitize`.
 
     The following fields come from `CodeGenOptions`.
     `enable_noundef_attrs` mirrors `CodeGenOptions::EnableNoundefAttrs`,
@@ -2894,8 +2980,10 @@ def CIR_LoweringOptionsAttr
       exceptions = false, threadsafe_statics = true, cuda = false,
       cuda_is_device = false, hip = false, hlsl = false, sycl_is_device = false,
       gpu_rdc = false, openmp = false, openmp_is_target_device = false,
-      clang_abi_compat = 17, long_double_size = 0, enable_noundef_attrs = false,
-      no_trapping_math = true, ssp_buffer_size = 8>} { }
+      clang_abi_compat = 17, long_double_size = 0, sanitize_address = false,
+      sanitize_kernel_address = false, sanitize_hwaddress = false,
+      enable_noundef_attrs = false, no_trapping_math = true,
+      ssp_buffer_size = 8>} { }
     ```
   }];
 
@@ -2912,6 +3000,9 @@ def CIR_LoweringOptionsAttr
     "bool":$openmp_is_target_device,
     "int32_t":$clang_abi_compat,
     "int32_t":$long_double_size,
+    "bool":$sanitize_address,
+    "bool":$sanitize_kernel_address,
+    "bool":$sanitize_hwaddress,
     "bool":$enable_noundef_attrs,
     "bool":$no_trapping_math,
     "uint32_t":$ssp_buffer_size
@@ -2921,7 +3012,8 @@ def CIR_LoweringOptionsAttr
     `<` struct($exceptions, $threadsafe_statics, $cuda, $cuda_is_device, $hip,
                $hlsl, $sycl_is_device, $gpu_rdc, $openmp,
                $openmp_is_target_device, $clang_abi_compat, $long_double_size,
-               $enable_noundef_attrs, $no_trapping_math,
+               $sanitize_address, $sanitize_kernel_address,
+               $sanitize_hwaddress, $enable_noundef_attrs, $no_trapping_math,
                $ssp_buffer_size) `>`
   }];
 

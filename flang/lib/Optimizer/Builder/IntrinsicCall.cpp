@@ -6692,7 +6692,7 @@ IntrinsicLibrary::genIsContiguous(mlir::Type resultType,
   assert(args.size() == 1);
   return builder.createConvert(
       loc, resultType,
-      fir::runtime::genIsContiguous(builder, loc, fir::getBase(args[0])));
+      fir::IsContiguousBoxOp::create(builder, loc, fir::getBase(args[0])));
 }
 
 // IS_IOSTAT_END, IS_IOSTAT_EOR

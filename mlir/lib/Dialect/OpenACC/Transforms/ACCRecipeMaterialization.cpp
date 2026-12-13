@@ -70,12 +70,8 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/ErrorHandling.h"
 
-namespace mlir {
-namespace acc {
 #define GEN_PASS_DEF_ACCRECIPEMATERIALIZATION
 #include "mlir/Dialect/OpenACC/Transforms/Passes.h.inc"
-} // namespace acc
-} // namespace mlir
 
 #define DEBUG_TYPE "acc-recipe-materialization"
 

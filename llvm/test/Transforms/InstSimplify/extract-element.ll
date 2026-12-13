@@ -70,3 +70,46 @@ define i32 @extractelement_splat_variable_index(i32 %v, i32 %index) {
   %r = extractelement <3 x i32> %splat, i32 %index
   ret i32 %r
 }
+
+; Constant indices that do not fit in 32 bits must not be truncated, and
+; indices wider than 64 bits must not crash.
+
+define float @extract_scalable_index_too_wide(<vscale x 4 x float> %v) {
+; CHECK-LABEL: @extract_scalable_index_too_wide(
+; CHECK-NEXT:    [[R:%.*]] = extractelement <vscale x 4 x float> [[V:%.*]], i128 18446744073709551616
+; CHECK-NEXT:    ret float [[R]]
+;
+  %r = extractelement <vscale x 4 x float> %v, i128 18446744073709551616
+  ret float %r
+}
+
+define float @extract_scalable_insert_index_too_wide(<vscale x 4 x float> %v, float %x) {
+; CHECK-LABEL: @extract_scalable_insert_index_too_wide(
+; CHECK-NEXT:    [[I:%.*]] = insertelement <vscale x 4 x float> [[V:%.*]], float [[X:%.*]], i128 18446744073709551616
+; CHECK-NEXT:    [[R:%.*]] = extractelement <vscale x 4 x float> [[I]], i128 18446744073709551616
+; CHECK-NEXT:    ret float [[R]]
+;
+  %i = insertelement <vscale x 4 x float> %v, float %x, i128 18446744073709551616
+  %r = extractelement <vscale x 4 x float> %i, i128 18446744073709551616
+  ret float %r
+}
+
+define float @extract_scalable_insert_index_not_truncated(<vscale x 4 x float> %v, float %x) {
+; CHECK-LABEL: @extract_scalable_insert_index_not_truncated(
+; CHECK-NEXT:    [[I:%.*]] = insertelement <vscale x 4 x float> [[V:%.*]], float [[X:%.*]], i64 1
+; CHECK-NEXT:    [[R:%.*]] = extractelement <vscale x 4 x float> [[I]], i64 4294967297
+; CHECK-NEXT:    ret float [[R]]
+;
+  %i = insertelement <vscale x 4 x float> %v, float %x, i64 1
+  %r = extractelement <vscale x 4 x float> %i, i64 4294967297
+  ret float %r
+}
+
+define float @extract_scalable_insert_same_large_index(<vscale x 4 x float> %v, float %x) {
+; CHECK-LABEL: @extract_scalable_insert_same_large_index(
+; CHECK-NEXT:    ret float [[X:%.*]]
+;
+  %i = insertelement <vscale x 4 x float> %v, float %x, i64 4294967297
+  %r = extractelement <vscale x 4 x float> %i, i64 4294967297
+  ret float %r
+}

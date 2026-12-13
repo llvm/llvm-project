@@ -124,8 +124,8 @@ StringRef getNormalizedPPCTuneCPU(const Triple &T, StringRef CPUName) {
 
 std::optional<StringMap<bool>> getPPCDefaultTargetFeatures(const Triple &T,
                                                            StringRef CPU) {
-  std::optional<StringMap<bool>> FeaturesOpt =
-      getCPUDefaultTargetFeatures(CPU, BasicPPCSubTypeKV, BasicPPCFeatureKV);
+  std::optional<StringMap<bool>> FeaturesOpt = getCPUDefaultTargetFeatures(
+      CPU, BasicFeatureStrTab, BasicPPCSubTypeKV, BasicPPCFeatureKV);
 
   if (!FeaturesOpt.has_value())
     return std::nullopt;
@@ -148,10 +148,8 @@ std::optional<StringMap<bool>> getPPCDefaultTargetFeatures(const Triple &T,
 }
 
 bool isValidFeatureName(StringRef Name) {
-  ArrayRef<BasicSubtargetFeatureKV> A = BasicPPCFeatureKV;
-  // Binary search the array
-  const BasicSubtargetFeatureKV *F = llvm::lower_bound(A, Name);
-  return F != A.end() && StringRef(F->Key) == Name;
+  return findInBasicSubtargetKV(Name, BasicFeatureStrTab,
+                                ArrayRef(BasicPPCFeatureKV));
 }
 
 bool canDisableFeatureOnAIX(StringRef Name) {

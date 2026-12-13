@@ -4847,8 +4847,9 @@ def TestAllocBufferOp : TEST_Op<"alloc_buffer",
 }
 
 def TestDeallocBufferOp : TEST_Op<"dealloc_buffer"> {
-  let summary = "Frees a buffer of `test.alloc_buffer`";
-  let arguments = (ins Arg<AnyMemRef, "", [MemFree]>:$memref);
+  let summary = "Frees a buffer of a test allocation operation";
+  let arguments = (ins Arg<Bufferization_BufferLikeTypeInterface, "",
+                           [MemFree]>:$memref);
   let assemblyFormat = "$memref attr-dict `:` type($memref)";
 }
 
