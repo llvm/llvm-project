@@ -6,12 +6,18 @@
 ; RUN: -debug-only=loop-vectorize -pass-remarks-analysis=loop-vectorize \
 ; RUN: %s 2>&1 | FileCheck %s --check-prefix=CHECK-NO-MASK
 
-; RUN: opt -S -p loop-vectorize -debug-only=loop-vectorize \
-; RUN: -epilogue-tail-folding-policy=prefer-fold-tail --disable-output \
+; RUN: opt -S -p loop-vectorize -mattr=+sve -debug-only=loop-vectorize \
+; RUN: --disable-output -epilogue-tail-folding-policy=prefer-fold-tail \
 ; RUN: -force-vector-width=4 -epilogue-vectorization-force-VF="vscale x 2" \
 ; RUN: -pass-remarks-analysis=loop-vectorize \
-; RUN: -force-tail-folding-style=data-and-control < %s 2>&1 | FileCheck %s \
-; RUN: --check-prefix=CHECK-INVALID-COSTS
+; RUN: %s 2>&1 | FileCheck %s --check-prefix=CHECK-FX-VS
+
+; RUN: opt -S -p loop-vectorize -mattr=+sve -debug-only=loop-vectorize \
+; RUN: -epilogue-tail-folding-policy=prefer-fold-tail --disable-output \
+; RUN: -force-vector-width="vscale x 4" \
+; RUN: -epilogue-vectorization-force-VF="vscale x 2" \
+; RUN: -pass-remarks-analysis=loop-vectorize \
+; RUN: < %s 2>&1 | FileCheck %s --check-prefix=CHECK-INVALID-COSTS
 
 target triple = "aarch64-linux-gnu"
 
@@ -35,24 +41,51 @@ exit:
   ret void
 }
 
-define void @alloca(ptr %vla, i64 %N) {
-; CHECK-INVALID-COSTS-LABEL: Checking a loop in 'alloca'
+define void @test_epilogue_tf(ptr %A, i64 %n, i32 %val) {
+; CHECK-FX-VS-LABEL: Checking a loop in 'test_epilogue_tf'
+; CHECK-FX-VS: LV: epilogue tail-folding is enabled
+; CHECK-FX-VS: remark: <unknown>:0:0: EpilogueVF ignored because it may be larger than the maximal safe VF
+; CHECK-FX-VS-NOT: LV: Tail-folded epilogue VPlan is created
+;
+entry:
+  br label %loop
+
+loop:
+  %iv = phi i64 [ 0, %entry ], [ %iv.next, %loop ]
+  %arrayidx = getelementptr inbounds i32, ptr %A, i64 %iv
+  store i32 %val, ptr %arrayidx, align 4
+  %iv.next = add nuw nsw i64 %iv, 1
+  %exitcond = icmp ne i64 %iv.next, %n
+  br i1 %exitcond, label %loop, label %exit
+
+exit:
+  ret void
+}
+
+define void @vec_sin(ptr noalias nocapture %dst, ptr noalias nocapture readonly %src, i64 %n) {
+; CHECK-INVALID-COSTS-LABEL: Checking a loop in 'vec_sin'
 ; CHECK-INVALID-COSTS: LV: epilogue tail-folding is enabled
 ; CHECK-INVALID-COSTS: remark: <unknown>:0:0: This case of epilogue loop can't be tail-folded - Invalid costs
+; CHECK-INVALID-COSTS-NOT: LV: Tail-folded epilogue VPlan is created
+;
 entry:
   br label %loop
 
 loop:
   %iv = phi i64 [ %iv.next, %loop ], [ 0, %entry ]
-  %alloca = alloca i32, align 16
-  %arrayidx = getelementptr inbounds ptr, ptr %vla, i64 %iv
-  store ptr %alloca, ptr %arrayidx, align 8
+  %arrayidx = getelementptr inbounds float, ptr %src, i64 %iv
+  %ld = load float, ptr %arrayidx, align 4
+  %sin = tail call fast float @llvm.sin.f32(float %ld) #0
+  %arrayidx1 = getelementptr inbounds float, ptr %dst, i64 %iv
+  store float %sin, ptr %arrayidx1, align 4
   %iv.next = add nuw nsw i64 %iv, 1
-  %exitcond.not = icmp eq i64 %iv.next, %N
-  br i1 %exitcond.not, label %exit, label %loop
+  %ec = icmp eq i64 %iv.next, %n
+  br i1 %ec, label %exit, label %loop
 
 exit:
-  call void @foo(ptr nonnull %vla)
   ret void
 }
-declare void @foo(ptr)
+
+declare <vscale x 4 x float> @sin_vec_nxv4f32(<vscale x 4 x float>)
+
+attributes #0 = { "vector-function-abi-variant"="_ZGVsNxv_llvm.sin.f32(sin_vec_nxv4f32)" }

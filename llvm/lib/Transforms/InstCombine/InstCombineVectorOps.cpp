@@ -105,14 +105,14 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
   // 2) Possibly more ExtractElements with the same index.
   // 3) Another operand, which will feed back into the PHI.
   Instruction *PHIUser = nullptr;
-  for (auto *U : PN->users()) {
+  for (Instruction *U : PN->users()) {
     if (ExtractElementInst *EU = dyn_cast<ExtractElementInst>(U)) {
       if (EI.getIndexOperand() == EU->getIndexOperand())
         Extracts.push_back(EU);
       else
         return nullptr;
     } else if (!PHIUser) {
-      PHIUser = cast<Instruction>(U);
+      PHIUser = U;
     } else {
       return nullptr;
     }
@@ -128,6 +128,13 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
       !(isa<BinaryOperator>(PHIUser)) ||
       !cheapToScalarize(PHIUser, EI.getIndexOperand()))
     return nullptr;
+
+  // An incoming value defined by the terminator (invoke, callbr) of its
+  // incoming block is not available anywhere in that block, so there is no
+  // place to extract from it.
+  for (unsigned I = 0, E = PN->getNumIncomingValues(); I != E; ++I)
+    if (PN->getIncomingValue(I) == PN->getIncomingBlock(I)->getTerminator())
+      return nullptr;
 
   // Create a scalar PHI node that will replace the vector PHI node
   // just before the current PHI node.
@@ -172,7 +179,7 @@ Instruction *InstCombinerImpl::scalarizePHI(ExtractElementInst &EI,
       // Insert the new instruction into the predecessor basic block.
       Instruction *pos = dyn_cast<Instruction>(PHIInVal);
       BasicBlock::iterator InsertPos;
-      if (pos && !isa<PHINode>(pos)) {
+      if (pos && !isa<PHINode>(pos) && !pos->isTerminator()) {
         InsertPos = ++pos->getIterator();
       } else {
         InsertPos = inBB->getFirstInsertionPt();
@@ -584,16 +591,17 @@ Instruction *InstCombinerImpl::visitExtractElementInst(ExtractElementInst &EI) {
 
   if (auto *I = dyn_cast<Instruction>(SrcVec)) {
     if (auto *IE = dyn_cast<InsertElementInst>(I)) {
-      // instsimplify already handled the case where the indices are constants
-      // and equal by value, if both are constants, they must not be the same
-      // value, extract from the pre-inserted value instead.
-      if (isa<Constant>(IE->getOperand(2)) && IndexC)
+      // If both indices are constants with different values, extract from the
+      // pre-inserted value instead.
+      auto *InsIdxC = dyn_cast<ConstantInt>(IE->getOperand(2));
+      if (InsIdxC && IndexC &&
+          !APInt::isSameValue(InsIdxC->getValue(), IndexC->getValue()))
         return replaceOperand(EI, 0, IE->getOperand(0));
     } else if (auto *GEP = dyn_cast<GetElementPtrInst>(I)) {
       auto *VecType = cast<VectorType>(GEP->getType());
       ElementCount EC = VecType->getElementCount();
-      uint64_t IdxVal = IndexC ? IndexC->getZExtValue() : 0;
-      if (IndexC && IdxVal < EC.getKnownMinValue() && GEP->hasOneUse()) {
+      if (IndexC && IndexC->getValue().ult(EC.getKnownMinValue()) &&
+          GEP->hasOneUse()) {
         // Find out why we have a vector result - these are a few examples:
         //  1. We have a scalar pointer and a vector of indices, or
         //  2. We have a vector of pointers and a scalar index, or
@@ -1803,10 +1811,10 @@ Instruction *InstCombinerImpl::visitInsertElementInst(InsertElementInst &IE) {
 
     Value *BaseVec, *OtherScalar;
     uint64_t OtherIndexVal;
-    if (match(VecOp, m_OneUse(m_InsertElt(m_Value(BaseVec),
-                                          m_Value(OtherScalar),
-                                          m_ConstantInt(OtherIndexVal)))) &&
-        !isa<Constant>(OtherScalar) && OtherIndexVal > IndexC->getZExtValue()) {
+    if (match(VecOp,
+              m_OneUse(m_InsertElt(m_Value(BaseVec), m_Value(OtherScalar),
+                                   m_ConstantInt(OtherIndexVal)))) &&
+        !isa<Constant>(OtherScalar) && IndexC->getValue().ult(OtherIndexVal)) {
       Value *NewIns = Builder.CreateInsertElement(BaseVec, ScalarOp, IdxOp);
       return InsertElementInst::Create(NewIns, OtherScalar,
                                        Builder.getInt64(OtherIndexVal));

@@ -39,6 +39,7 @@ libc_support_library(
         "//libc/include:llvm_libc_types_size_t",
         "//libc/src/__support:common",
         "//libc/src/__support/CPP:bitset",
+        "//libc/src/__support/CPP:limits",
         "//libc/src/__support/CPP:type_traits",
         "//libc/src/__support/macros:attributes",
         "//libc/src/__support/macros:config",
@@ -248,9 +249,11 @@ libc_function(
     srcs = ["strncpy.cpp"],
     hdrs = ["strncpy.h"],
     deps = [
+        ":utils",
         "//libc/src/__support:common",
         "//libc/src/__support/macros:config",
         "//libc/src/__support/macros:null_check",
+        "//libc/src/string/memory_utils",
     ],
 )
 
@@ -309,6 +312,19 @@ libc_function(
         ":utils",
         "//libc/src/__support:common",
         "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_function(
+    name = "strverscmp",
+    srcs = ["strverscmp.cpp"],
+    hdrs = ["strverscmp.h"],
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support:ctype_utils",
+        "//libc/src/__support/macros:attributes",
+        "//libc/src/__support/macros:config",
+        "//libc/src/__support/macros:null_check",
     ],
 )
 
@@ -425,6 +441,42 @@ libc_function(
         "//libc/src/__support:libc_errno",
         "//libc/src/__support/macros:config",
         "//libc/src/string/memory_utils",
+    ],
+)
+
+libc_function(
+    name = "strndup",
+    srcs = ["strndup.cpp"],
+    hdrs = ["strndup.h"],
+    deps = [
+        ":utils",
+        "//libc/include:llvm_libc_types_size_t",
+        "//libc/src/__support:checked_ptr",
+        "//libc/src/__support:common",
+        "//libc/src/__support/macros:config",
+        "//libc/src/string/memory_utils",
+    ],
+)
+
+libc_function(
+    name = "strerror",
+    srcs = ["strerror.cpp"],
+    hdrs = ["strerror.h"],
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/StringUtil",
+        "//libc/src/__support/macros:config",
+    ],
+)
+
+libc_function(
+    name = "strerror_r",
+    srcs = ["strerror_r.cpp"],
+    hdrs = ["strerror_r.h"],
+    deps = [
+        "//libc/src/__support:common",
+        "//libc/src/__support/StringUtil",
+        "//libc/src/__support/macros:config",
     ],
 )
 

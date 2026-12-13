@@ -13,6 +13,7 @@
 
 #include "llvm/Support/KnownBits.h"
 #include "llvm/ADT/Sequence.h"
+#include "llvm/ADT/bit.h"
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
@@ -799,6 +800,17 @@ KnownBits KnownBits::abs(bool IntMinIsPoison) const {
   return KnownAbs;
 }
 
+KnownBits KnownBits::ctlz(bool ZeroIsPoison) const {
+  unsigned BitWidth = getBitWidth();
+  unsigned MaxLZ = countMaxLeadingZeros();
+  if (ZeroIsPoison)
+    MaxLZ = std::min(MaxLZ, BitWidth - 1);
+
+  KnownBits Result(BitWidth);
+  Result.Zero.setBitsFrom(llvm::bit_width(MaxLZ));
+  return Result;
+}
+
 KnownBits KnownBits::reduceAdd(unsigned NumElts) const {
   if (NumElts == 0)
     return KnownBits(getBitWidth());
@@ -1007,6 +1019,66 @@ KnownBits KnownBits::uadd_sat(const KnownBits &LHS, const KnownBits &RHS) {
 }
 KnownBits KnownBits::usub_sat(const KnownBits &LHS, const KnownBits &RHS) {
   return computeForSatAddSub(/*Add*/ false, /*Signed*/ false, LHS, RHS);
+}
+
+KnownBits KnownBits::sshl_sat(const KnownBits &LHS, const KnownBits &RHS) {
+  unsigned BitWidth = LHS.getBitWidth();
+  KnownBits Known(BitWidth);
+  unsigned MinShiftAmount = RHS.getMinValue().getLimitedValue(BitWidth);
+  if (MinShiftAmount == BitWidth) {
+    // Always poison.
+    Known.setAllZero();
+    return Known;
+  }
+  if (LHS.isUnknown())
+    return Known;
+
+  if (MinShiftAmount >=
+      std::max(LHS.countMaxLeadingZeros(), LHS.countMaxLeadingOnes())) {
+    if (LHS.isNonNegative())
+      return KnownBits::makeConstant(APInt::getSignedMaxValue(BitWidth));
+    if (LHS.isNegative())
+      return KnownBits::makeConstant(APInt::getSignedMinValue(BitWidth));
+    return Known;
+  }
+
+  Known.setAllConflict();
+  unsigned MaxShiftAmount = getMaxShiftAmount(RHS.getMaxValue(), BitWidth);
+  APInt MaxLHS = LHS.getSignedMaxValue();
+  if (MaxLHS.isNonNegative() && MaxShiftAmount >= MaxLHS.countl_zero())
+    Known = KnownBits::makeConstant(APInt::getSignedMaxValue(BitWidth));
+  APInt MinLHS = LHS.getSignedMinValue();
+  if (MinLHS.isNegative() && MaxShiftAmount >= MinLHS.countl_one())
+    Known = Known.intersectWith(
+        KnownBits::makeConstant(APInt::getSignedMinValue(BitWidth)));
+
+  return Known.intersectWith(
+      KnownBits::shl(LHS, RHS, /*NUW=*/false, /*NSW=*/true));
+}
+
+KnownBits KnownBits::ushl_sat(const KnownBits &LHS, const KnownBits &RHS) {
+  unsigned BitWidth = LHS.getBitWidth();
+  KnownBits Known(BitWidth);
+  unsigned MinShiftAmount = RHS.getMinValue().getLimitedValue(BitWidth);
+  if (MinShiftAmount == BitWidth) {
+    // Always poison.
+    Known.setAllZero();
+    return Known;
+  }
+  if (LHS.isUnknown())
+    return Known;
+
+  if (MinShiftAmount > LHS.countMaxLeadingZeros()) {
+    Known.setAllOnes();
+    return Known;
+  }
+
+  Known.setAllConflict();
+  unsigned MaxShiftAmount = getMaxShiftAmount(RHS.getMaxValue(), BitWidth);
+  if (MaxShiftAmount > LHS.countMinLeadingZeros())
+    Known.setAllOnes();
+
+  return Known.intersectWith(KnownBits::shl(LHS, RHS, /*NUW=*/true));
 }
 
 static KnownBits avgComputeU(KnownBits LHS, KnownBits RHS, bool IsCeil) {
