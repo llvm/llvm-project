@@ -847,8 +847,7 @@ void SmartPtrModeling::handleBoolConversion(const CallEvent &Call,
     if (InnerPointerType.isNull())
       return;
 
-    InnerPointerVal = C.getSValBuilder().conjureSymbolVal(
-        Call, InnerPointerType, C.blockCount());
+    InnerPointerVal = C.getSValBuilder().conjureSymbolVal(InnerPointerType);
     State = State->set<TrackedRegionMap>(ThisRegion, InnerPointerVal);
   }
 

@@ -2868,9 +2868,7 @@ void CStringChecker::evalStrchrCommon(CheckerContext &C, const CallEvent &Call,
   // Unknown match: use a symbolic offset constrained to be in bounds.
   auto RemainingExtentBytes =
       getDynamicExtentWithOffset(State, *SrcLoc).castAs<DefinedOrUnknownSVal>();
-  NonLoc SymOffset =
-      SVB.conjureSymbolVal(Call, Ctx.getSizeType(), C.blockCount())
-          .castAs<NonLoc>();
+  NonLoc SymOffset = SVB.conjureSymbolVal(Ctx.getSizeType()).castAs<NonLoc>();
   State = State->assumeInBound(SymOffset, RemainingExtentBytes, true);
   if (!State)
     return;

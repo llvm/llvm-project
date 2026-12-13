@@ -581,9 +581,8 @@ class StdLibraryFunctionsChecker
                           const Summary &Summary,
                           CheckerContext &C) const override {
       SValBuilder &SVB = C.getSValBuilder();
-      NonLoc ErrnoSVal = SVB.conjureSymbolVal(Call, C.getASTContext().IntTy,
-                                              C.blockCount(), &Tag)
-                             .castAs<NonLoc>();
+      NonLoc ErrnoSVal =
+          SVB.conjureSymbolVal(C.getASTContext().IntTy, &Tag).castAs<NonLoc>();
       return errno_modeling::setErrnoForStdFailure(State, C, ErrnoSVal);
     }
   };

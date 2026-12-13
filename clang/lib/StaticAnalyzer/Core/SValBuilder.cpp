@@ -187,13 +187,6 @@ DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(QualType T,
   return nonloc::SymbolVal(Sym);
 }
 
-DefinedOrUnknownSVal SValBuilder::conjureSymbolVal(const CallEvent &call,
-                                                   QualType type,
-                                                   unsigned visitCount,
-                                                   const void *symbolTag) {
-  return conjureSymbolVal(type, symbolTag);
-}
-
 DefinedSVal SValBuilder::getConjuredHeapSymbolVal(QualType type) {
   assert(Loc::isLocType(type));
   assert(SymbolManager::canSymbolicate(type));
