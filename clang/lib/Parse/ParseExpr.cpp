@@ -1219,7 +1219,8 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
                Next.isOneOf(tok::coloncolon, tok::less, tok::l_paren,
                             tok::l_brace) ||
                (Next.is(tok::tilde) &&
-                isSafeCxxTypeTraitSuffix(Next, GetLookAheadToken(2)))) {
+                isSafeCxxTypeTraitSuffix(Next, GetLookAheadToken(2))) ||
+               isSafeCxxTypeComparison(Next)) {
         // If TryAnnotateTypeOrScopeToken annotates the token, tail recurse.
         if (TryAnnotateTypeOrScopeToken(isAddressOfOperand))
           return ExprError();
@@ -1704,6 +1705,13 @@ Parser::ParseCastExpression(CastParseKind ParseKind, bool isAddressOfOperand,
         return ExprError();
       Res = Actions.ActOnSafeCxxTypeTraitSuffix(DS.getBeginLoc(), Ty.get(),
                                                 Trait, EndLoc);
+      break;
+    }
+
+    // Safe C++ (as in Circle): simple-type-specifier ('==' | '!=')
+    // simple-type-specifier compares the two types, cv-qualifiers included.
+    if (isSafeCxxTypeComparison(Tok)) {
+      Res = ParseSafeCxxTypeComparison(DS);
       break;
     }
 

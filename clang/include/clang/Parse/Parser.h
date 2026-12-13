@@ -3049,6 +3049,28 @@ private:
   /// on.
   bool isSafeCxxTypeTraitSuffix(const Token &Tilde, const Token &Name);
 
+  /// Whether \p Op, the token after a type in an expression, is the '=='
+  /// or '!=' of a Safe C++ type comparison where safety is on.
+  bool isSafeCxxTypeComparison(const Token &Op);
+
+  /// Whether the current token is a one-token type, or a name, followed by
+  /// the '==' or '!=' of a Safe C++ type comparison: an expression, never
+  /// the start of a type-id or a declaration.
+  bool isSafeCxxTypeComparisonStart() {
+    return (Tok.isOneOf(tok::identifier, tok::annot_typename,
+                        tok::annot_decltype) ||
+            Tok.isSimpleTypeSpecifier(getLangOpts())) &&
+           isSafeCxxTypeComparison(NextToken());
+  }
+
+  /// Parse the rest of a Safe C++ type comparison after its first type,
+  /// \p LHS; the current token is '==' or '!='.
+  ///   type-comparison:
+  ///     simple-type-specifier '==' simple-type-specifier
+  ///     simple-type-specifier '!=' simple-type-specifier
+  /// The result is `__is_same(T, U)`, negated for '!='.
+  ExprResult ParseSafeCxxTypeComparison(DeclSpec &LHS);
+
   /// If the current '(' begins a Safe C++ tuple type where safety is on,
   ///   tuple-type:
   ///     '(' ')'

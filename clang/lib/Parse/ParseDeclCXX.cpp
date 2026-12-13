@@ -5310,6 +5310,50 @@ bool Parser::isSafeCxxTypeTraitSuffix(const Token &Tilde, const Token &Name) {
                                     Tilde.getLocation());
 }
 
+bool Parser::isSafeCxxTypeComparison(const Token &Op) {
+  return getLangOpts().CPlusPlus &&
+         Op.isOneOf(tok::equalequal, tok::exclaimequal) &&
+         PP.isSafeCxxFeatureEnabled(Preprocessor::SafeCxxFeature::Safety,
+                                    Op.getLocation());
+}
+
+ExprResult Parser::ParseSafeCxxTypeComparison(DeclSpec &LHS) {
+  bool IsNot = Tok.is(tok::exclaimequal);
+  SourceLocation OpLoc = ConsumeToken();
+
+  // The second type is a simple-type-specifier too, so that '&&' after it
+  // is the logical operator ('T == int && U == int'), not a declarator.
+  if (Tok.isOneOf(tok::identifier, tok::coloncolon, tok::kw_typename,
+                  tok::kw_decltype, tok::annot_template_id) &&
+      TryAnnotateTypeOrScopeToken())
+    return ExprError();
+  if (!Tok.isSimpleTypeSpecifier(getLangOpts())) {
+    Diag(Tok, diag::err_expected_type);
+    return ExprError();
+  }
+  DeclSpec RHS(AttrFactory);
+  ParseCXXSimpleTypeSpecifier(RHS);
+
+  auto TypeOf = [&](DeclSpec &DS) -> TypeSourceInfo * {
+    Declarator D(DS, ParsedAttributesView::none(), DeclaratorContext::TypeName);
+    TypeResult Ty = Actions.ActOnTypeName(D);
+    if (Ty.isInvalid())
+      return nullptr;
+    TypeSourceInfo *TSI = nullptr;
+    QualType T = Sema::GetTypeFromParser(Ty.get(), &TSI);
+    return TSI ? TSI : Actions.Context.getTrivialTypeSourceInfo(T, DS.getBeginLoc());
+  };
+  TypeSourceInfo *L = TypeOf(LHS);
+  TypeSourceInfo *R = TypeOf(RHS);
+  if (!L || !R)
+    return ExprError();
+  ExprResult Res = Actions.BuildTypeTrait(BTT_IsSame, LHS.getBeginLoc(),
+                                          {L, R}, RHS.getEndLoc());
+  if (IsNot && Res.isUsable())
+    Res = Actions.BuildUnaryOp(getCurScope(), OpLoc, UO_LNot, Res.get());
+  return Res;
+}
+
 void Parser::ParseSafeCxxInterfaceSpecifier(DeclSpec &DS,
                                             ParsedTemplateInfo &TemplateInfo,
                                             AccessSpecifier AS,
