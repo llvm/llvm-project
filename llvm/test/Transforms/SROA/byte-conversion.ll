@@ -29,9 +29,7 @@ define float @byte_to_float(b32 %x) {
 define ptr @byte_to_ptr(b64 %x) {
 ; CHECK-LABEL: define ptr @byte_to_ptr(
 ; CHECK-SAME: b64 [[X:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = alloca b64, align 8
-; CHECK-NEXT:    store b64 [[X]], ptr [[A]], align 8
-; CHECK-NEXT:    [[A_0_V:%.*]] = load ptr, ptr [[A]], align 8
+; CHECK-NEXT:    [[A_0_V:%.*]] = bitcast b64 [[X]] to ptr
 ; CHECK-NEXT:    ret ptr [[A_0_V]]
 ;
   %a = alloca b64, align 8
@@ -43,9 +41,7 @@ define ptr @byte_to_ptr(b64 %x) {
 define b64 @ptr_to_byte(ptr %x) {
 ; CHECK-LABEL: define b64 @ptr_to_byte(
 ; CHECK-SAME: ptr [[X:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = alloca ptr, align 8
-; CHECK-NEXT:    store ptr [[X]], ptr [[A]], align 8
-; CHECK-NEXT:    [[A_0_V:%.*]] = load b64, ptr [[A]], align 8
+; CHECK-NEXT:    [[A_0_V:%.*]] = bitcast ptr [[X]] to b64
 ; CHECK-NEXT:    ret b64 [[A_0_V]]
 ;
   %a = alloca ptr, align 8
@@ -72,9 +68,7 @@ define ptr addrspace(1) @neg_byte_to_non_integral_ptr(b64 %x) {
 define <2 x b64> @ptr_vector_to_byte_vector(<2 x ptr> %x) {
 ; CHECK-LABEL: define <2 x b64> @ptr_vector_to_byte_vector(
 ; CHECK-SAME: <2 x ptr> [[X:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = alloca <2 x ptr>, align 16
-; CHECK-NEXT:    store <2 x ptr> [[X]], ptr [[A]], align 16
-; CHECK-NEXT:    [[A_0_V:%.*]] = load <2 x b64>, ptr [[A]], align 16
+; CHECK-NEXT:    [[A_0_V:%.*]] = bitcast <2 x ptr> [[X]] to <2 x b64>
 ; CHECK-NEXT:    ret <2 x b64> [[A_0_V]]
 ;
   %a = alloca <2 x ptr>, align 16
@@ -86,9 +80,7 @@ define <2 x b64> @ptr_vector_to_byte_vector(<2 x ptr> %x) {
 define <2 x ptr> @byte_vector_to_ptr_vector(<2 x b64> %x) {
 ; CHECK-LABEL: define <2 x ptr> @byte_vector_to_ptr_vector(
 ; CHECK-SAME: <2 x b64> [[X:%.*]]) {
-; CHECK-NEXT:    [[A:%.*]] = alloca <2 x b64>, align 16
-; CHECK-NEXT:    store <2 x b64> [[X]], ptr [[A]], align 16
-; CHECK-NEXT:    [[A_0_V:%.*]] = load <2 x ptr>, ptr [[A]], align 16
+; CHECK-NEXT:    [[A_0_V:%.*]] = bitcast <2 x b64> [[X]] to <2 x ptr>
 ; CHECK-NEXT:    ret <2 x ptr> [[A_0_V]]
 ;
   %a = alloca <2 x b64>, align 16

@@ -2149,8 +2149,8 @@ static bool canConvertValue(const DataLayout &DL, Type *OldTy, Type *NewTy,
   if (!NewTy->isSingleValueType() || !OldTy->isSingleValueType())
     return false;
 
-  // We can convert pointers to integers and vice-versa. Same for vectors
-  // of pointers and integers.
+  // We can convert pointers to integers or bytes and vice-versa. Same for
+  // vectors of pointers and integers or bytes.
   OldTy = OldTy->getScalarType();
   NewTy = NewTy->getScalarType();
   if (NewTy->isPointerTy() || OldTy->isPointerTy()) {
@@ -2166,15 +2166,15 @@ static bool canConvertValue(const DataLayout &DL, Type *OldTy, Type *NewTy,
               DL.getPointerSize(OldAS) == DL.getPointerSize(NewAS));
     }
 
-    // We can convert integers to integral pointers, but not to non-integral
-    // pointers.
-    if (OldTy->isIntegerTy())
+    // We can convert integers and bytes to integral pointers, but not to
+    // non-integral pointers.
+    if (OldTy->isIntegerTy() || OldTy->isByteTy())
       return !DL.isNonIntegralPointerType(NewTy);
 
-    // We can convert integral pointers to integers, but non-integral pointers
-    // need to remain pointers.
+    // We can convert integral pointers to integers and bytes, but
+    // non-integral pointers need to remain pointers.
     if (!DL.isNonIntegralPointerType(OldTy))
-      return NewTy->isIntegerTy();
+      return NewTy->isIntegerTy() || NewTy->isByteTy();
 
     return false;
   }

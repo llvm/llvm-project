@@ -163,6 +163,23 @@ Value *IRBuilderBase::CreateBitPreservingCastChain(const DataLayout &DL,
     return CreateBitCastLike(CreatePtrToInt(V, DL.getIntPtrType(OldTy)), NewTy);
   }
 
+  // See if we need a byte bitcast for this type pair. This is only needed to
+  // mix fixed and scalable vectors. May require additional bitcast.
+  bool MixesFixedAndScalable =
+      isa<ScalableVectorType>(OldTy) != isa<ScalableVectorType>(NewTy);
+  if (MixesFixedAndScalable && OldTy->isByteOrByteVectorTy() &&
+      NewTy->isPtrOrPtrVectorTy()) {
+    // Expand <vscale x 4 x b32> to <2 x ptr> -->
+    //   <vscale x 4 x b32> to <2 x b64> to <2 x ptr>
+    return CreateBitCast(CreateBitCastLike(V, DL.getBytePtrType(NewTy)), NewTy);
+  }
+  if (MixesFixedAndScalable && OldTy->isPtrOrPtrVectorTy() &&
+      NewTy->isByteOrByteVectorTy()) {
+    // Expand <vscale x 2 x ptr> to <4 x b32> -->
+    //   <vscale x 2 x ptr> to <vscale x 2 x b64> to <4 x b32>
+    return CreateBitCastLike(CreateBitCast(V, DL.getBytePtrType(OldTy)), NewTy);
+  }
+
   if (OldTy->isPtrOrPtrVectorTy() && NewTy->isPtrOrPtrVectorTy()) {
     unsigned OldAS = OldTy->getPointerAddressSpace();
     unsigned NewAS = NewTy->getPointerAddressSpace();
