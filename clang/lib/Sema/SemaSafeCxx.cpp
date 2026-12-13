@@ -3573,6 +3573,10 @@ std::optional<LifetimeArg> Sema::ActOnLifetimeArg(const IdentifierInfo *Name,
   // enclosing class.
   for (const DeclContext *DC = CurContext; DC; DC = DC->getParent()) {
     if (const auto *FD = dyn_cast<FunctionDecl>(DC)) {
+      // A lambda's call operator has no type while its declarator is parsed;
+      // its lifetime parameters are in SafeCxxLifetimeScopes then.
+      if (FD->getType().isNull())
+        continue;
       const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
       const FunctionLifetimeInfo *Info =
           FPT ? FPT->getLifetimeInfo() : nullptr;
@@ -3584,6 +3588,10 @@ std::optional<LifetimeArg> Sema::ActOnLifetimeArg(const IdentifierInfo *Name,
       continue;
     }
     if (const auto *RD = dyn_cast<CXXRecordDecl>(DC)) {
+      // A closure sees the lifetimes of the function it is in, as a Rust
+      // closure does.
+      if (RD->isLambda())
+        continue;
       if (auto Params = Context.getClassLifetimeParams(RD))
         if (auto Index = findLifetimeParam(*Params, Name))
           return LifetimeArg::getClassParam(*Index, Name);

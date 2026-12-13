@@ -37,6 +37,7 @@
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLFunctionalExtras.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -74,6 +75,10 @@ struct UniversalRegion {
     /// A lifetime of a parameter or result type that names no parameter
     /// (lifetime elision failed); related to nothing.
     Unrelated,
+    /// A lifetime parameter (Index) of a function the function is in, as a
+    /// lambda's call operator sees the lifetimes of the function that
+    /// contains the lambda.
+    EnclosingParam,
   };
   Kind K;
   unsigned Index = 0;
@@ -188,11 +193,19 @@ private:
   std::vector<OutlivesConstraint> Constraints;
   std::vector<Loan> Loans;
   std::vector<llvm::BitVector> LoansInScope;
+  /// The universal region of each lifetime parameter of the function and of
+  /// the functions it is in, by function and parameter index.
+  llvm::DenseMap<std::pair<const FunctionDecl *, unsigned>, unsigned>
+      ParamUniversals;
 
   friend class ConstraintBuilder;
 
   RegionId newRegion();
   void createUniversalRegions();
+  /// The universal region of lifetime parameter \p Index of \p Binder, the
+  /// function or a function it is in, or none.
+  std::optional<unsigned> paramUniversal(const FunctionDecl *Binder,
+                                         unsigned Index) const;
   SourceLocation locationOf(Location L) const;
   void computeLiveness();
   void addLivenessToRegions();

@@ -116,6 +116,53 @@ collectClassPositions(const ASTContext &Ctx, const FunctionDecl *FD,
     Out.clear();
 }
 
+static const FunctionLifetimeInfo *lifetimeInfoOf(const FunctionDecl *FD) {
+  // A function whose declarator is still being parsed (a lambda in the
+  // signature of another lambda) has no type yet.
+  if (FD->getType().isNull())
+    return nullptr;
+  const auto *FPT = FD->getType()->getAs<FunctionProtoType>();
+  return FPT ? FPT->getLifetimeInfo() : nullptr;
+}
+
+/// The function whose lifetime parameter \p A, a FunctionParam lifetime
+/// argument written in \p Start (the signature of a function, or a closure's
+/// captures), names: that function, or a function it is in (a lambda's call
+/// operator and captures name the lifetimes of the function that contains
+/// the lambda). Each function with lifetime parameters is one level of
+/// depth, as Sema::ActOnLifetimeArg counts them. Null if there is none.
+static const FunctionDecl *findLifetimeBinder(const DeclContext *Start,
+                                              const LifetimeArg &A) {
+  unsigned Depth = A.getDepth();
+  for (const DeclContext *DC = Start; DC; DC = DC->getParent()) {
+    if (const auto *Fn = dyn_cast<FunctionDecl>(DC)) {
+      const FunctionLifetimeInfo *Info = lifetimeInfoOf(Fn);
+      if (Info && Info->getNumParams()) {
+        if (Depth == 0)
+          return Fn;
+        --Depth;
+      }
+      continue;
+    }
+    if (const auto *RD = dyn_cast<CXXRecordDecl>(DC); RD && RD->isLambda())
+      continue;
+    if (!isa<BlockDecl, CapturedDecl>(DC))
+      return nullptr;
+  }
+  return nullptr;
+}
+
+std::optional<unsigned>
+RegionInference::paramUniversal(const FunctionDecl *Binder,
+                                unsigned Index) const {
+  if (!Binder)
+    return std::nullopt;
+  auto It = ParamUniversals.find({Binder->getCanonicalDecl(), Index});
+  if (It == ParamUniversals.end())
+    return std::nullopt;
+  return It->second;
+}
+
 /// Appends, for each region position of \p T, whether it is invariant.
 static void collectVariance(const ASTContext &Ctx, QualType T,
                             llvm::SmallVectorImpl<bool> &Inv) {
@@ -237,9 +284,18 @@ ConstraintBuilder::PlaceInfo ConstraintBuilder::placeInfo(const Place &P) {
             FT, Args, dyn_cast<CXXRecordDecl>(Proj.Member->getParent()));
       llvm::SmallVector<RegionId, 4> Object = std::move(Info.Regions);
       Info.Regions.clear();
+      const auto *Owner = dyn_cast<CXXRecordDecl>(Proj.Member->getParent());
       for (const LifetimeArg &A : Args) {
-        if (A.getKind() == LifetimeArg::ClassParam &&
-            A.getIndex() < Object.size())
+        std::optional<unsigned> U;
+        // A capture of a closure that names a lifetime of the function the
+        // lambda is in.
+        if (A.getKind() == LifetimeArg::FunctionParam && Owner &&
+            Owner->isLambda())
+          U = RI.paramUniversal(findLifetimeBinder(Owner, A), A.getIndex());
+        if (U)
+          Info.Regions.push_back(RI.Universals[*U].Region);
+        else if (A.getKind() == LifetimeArg::ClassParam &&
+                 A.getIndex() < Object.size())
           Info.Regions.push_back(Object[A.getIndex()]);
         else if (A.getKind() == LifetimeArg::Static)
           Info.Regions.push_back(RI.StaticRegion);
@@ -473,6 +529,15 @@ void ConstraintBuilder::visitCall(const Statement &S) {
     case LifetimeArg::FunctionParam:
       if (A.getDepth() == 0 && A.getIndex() < Params.size())
         return Params[A.getIndex()];
+      // A lifetime of the function the callee (a lambda's call operator) is
+      // in: the caller's own, or one the caller sees from where it is.
+      if (S.Callee)
+        if (const FunctionDecl *Binder = findLifetimeBinder(S.Callee, A);
+            Binder &&
+            Binder->getCanonicalDecl() != S.Callee->getCanonicalDecl())
+          if (std::optional<unsigned> U =
+                  RI.paramUniversal(Binder, A.getIndex()))
+            return RI.Universals[*U].Region;
       return std::nullopt;
     case LifetimeArg::ClassParam:
       if (A.getIndex() < ClassRegions.size())
@@ -705,6 +770,7 @@ void RegionInference::createUniversalRegions() {
       std::string Name;
       if (const IdentifierInfo *II = Info->getParamName(I))
         Name = "/" + II->getName().str();
+      ParamUniversals[{FD->getCanonicalDecl(), I}] = Universals.size();
       Universals.push_back({UniversalRegion::FunctionParam, I, 0, Name});
     }
   unsigned FirstClassParam = Universals.size();
@@ -719,6 +785,38 @@ void RegionInference::createUniversalRegions() {
       Universals.push_back({UniversalRegion::ClassParam, I, 0, Name});
     }
   }
+  unsigned EndClassParam = Universals.size();
+
+  // The lifetime parameters of the functions a lambda is in, with the
+  // constraints those functions declare between them.
+  llvm::SmallVector<std::pair<unsigned, unsigned>, 4> EnclosingDeclared;
+  if (FD)
+    for (const DeclContext *DC = FD->getParent(); DC; DC = DC->getParent()) {
+      if (const auto *Outer = dyn_cast<FunctionDecl>(DC)) {
+        const FunctionLifetimeInfo *OuterInfo = lifetimeInfoOf(Outer);
+        if (!OuterInfo || !OuterInfo->getNumParams())
+          continue;
+        unsigned First = Universals.size();
+        for (unsigned I = 0; I < OuterInfo->getNumParams(); ++I) {
+          std::string Name;
+          if (const IdentifierInfo *II = OuterInfo->getParamName(I))
+            Name = "/" + II->getName().str();
+          ParamUniversals[{Outer->getCanonicalDecl(), I}] = Universals.size();
+          Universals.push_back({UniversalRegion::EnclosingParam, I, 0, Name});
+        }
+        for (const LifetimeConstraint &C : OuterInfo->getConstraints())
+          if (C.Longer < OuterInfo->getNumParams())
+            EnclosingDeclared.push_back(
+                {First + C.Longer, C.Shorter == LifetimeConstraint::Static
+                                       ? 0
+                                       : First + C.Shorter});
+        continue;
+      }
+      if (const auto *RD = dyn_cast<CXXRecordDecl>(DC); RD && RD->isLambda())
+        continue;
+      if (!isa<BlockDecl, CapturedDecl>(DC))
+        break;
+    }
 
   // Each local of the signature: the fingerprint slice of its type.
   llvm::SmallVector<llvm::ArrayRef<LifetimeArg>, 4> ParamArgs;
@@ -766,21 +864,19 @@ void RegionInference::createUniversalRegions() {
       if (L.K == Local::NonLocal) {
         U = 0;
       } else if (IsThis) {
-        if (FirstClassParam + K < Universals.size())
+        if (FirstClassParam + K < EndClassParam)
           U = FirstClassParam + K;
       } else if (K < ClassPositions.size() && ClassPositions[K] &&
-                 FirstClassParam + *ClassPositions[K] < Universals.size()) {
+                 FirstClassParam + *ClassPositions[K] < EndClassParam) {
         U = FirstClassParam + *ClassPositions[K];
       } else if (K < Args.size() && Args.size() == L.Regions.size()) {
         const LifetimeArg &A = Args[K];
         if (A.getKind() == LifetimeArg::Static)
           U = 0;
-        else if (A.getKind() == LifetimeArg::FunctionParam &&
-                 A.getDepth() == 0 &&
-                 FirstFunctionParam + A.getIndex() < FirstClassParam)
-          U = FirstFunctionParam + A.getIndex();
+        else if (A.getKind() == LifetimeArg::FunctionParam)
+          U = paramUniversal(findLifetimeBinder(FD, A), A.getIndex());
         else if (A.getKind() == LifetimeArg::ClassParam && Class &&
-                 FirstClassParam + A.getIndex() < Universals.size())
+                 FirstClassParam + A.getIndex() < EndClassParam)
           U = FirstClassParam + A.getIndex();
       }
       if (!U) {
@@ -842,6 +938,11 @@ void RegionInference::createUniversalRegions() {
   // Declared outlives-constraints, and those implied by the types.
   DeclaredEdges.resize(Universals.size());
   for (auto [Longer, Shorter] : Implied) {
+    DeclaredEdges[Longer].push_back(Shorter);
+    Constraints.push_back(
+        {Universals[Longer].Region, Universals[Shorter].Region, Signature});
+  }
+  for (auto [Longer, Shorter] : EnclosingDeclared) {
     DeclaredEdges[Longer].push_back(Shorter);
     Constraints.push_back(
         {Universals[Longer].Region, Universals[Shorter].Region, Signature});

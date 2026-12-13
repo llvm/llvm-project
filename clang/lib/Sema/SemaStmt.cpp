@@ -4406,7 +4406,11 @@ bool Sema::DeduceFunctionTypeFromReturnExpr(FunctionDecl *FD,
               FPT->getLifetimeInfo(), FPT->getReturnType(),
               FPT->getParamTypes(), Deduced, FPT->getParamTypes(),
               ReturnElisionFailed, FD->hasCXXExplicitFunctionObjectParameter());
-      if (ReturnElisionFailed)
+      // A lambda's result may borrow from its captures: a lifetime that
+      // elision leaves unbound is the closure's (see
+      // ASTContext::collectLifetimeArgs), as a Rust closure's result type
+      // names the lifetimes of what it captures.
+      if (ReturnElisionFailed && !isLambdaCallOperator(FD))
         DiagnoseReturnLifetimeElision(Lifetimes, ReturnLoc);
     }
     // Update all declarations of the function to have the deduced return type.

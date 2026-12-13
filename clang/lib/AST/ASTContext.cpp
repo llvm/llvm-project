@@ -5021,6 +5021,18 @@ ASTContext::getClassLifetimeParams(const CXXRecordDecl *RD) const {
 void ASTContext::collectLifetimeArgs(QualType T,
                                      SmallVectorImpl<LifetimeArg> &Args,
                                      const CXXRecordDecl *SubstClass) const {
+  // In a closure's captures and the signature of its call operator, a
+  // lifetime nothing names is the closure's lifetime parameter.
+  if (SubstClass && SubstClass->isLambda()) {
+    size_t Start = Args.size();
+    collectLifetimeArgs(T, Args);
+    if (getNumClassLifetimeParams(SubstClass) == 1)
+      for (size_t I = Start; I != Args.size(); ++I)
+        if (Args[I].getKind() == LifetimeArg::Unbound ||
+            Args[I].getKind() == LifetimeArg::Placeholder)
+          Args[I] = LifetimeArg::getClassParam(0, nullptr);
+    return;
+  }
   while (true) {
     if (T.isNull())
       return;
@@ -5434,6 +5446,31 @@ unsigned ASTContext::getNumClassLifetimeParams(const CXXRecordDecl *RD) const {
   // lifetime parameters. This keeps ordinary C++ code off the paths below.
   if (BorrowTypes.empty() && SafeCxxClassLifetimeParams.empty())
     return 0;
+  // A closure has one lifetime parameter for the lifetimes of its captures,
+  // as a Rust closure's type is generic over them, once its captures are
+  // known.
+  if (RD->isLambda()) {
+    if (!RD->isCompleteDefinition())
+      return 0;
+    auto It = SafeCxxInventedClassLifetimes.find(RD);
+    if (It != SafeCxxInventedClassLifetimes.end())
+      return It->second;
+    unsigned Num = 0;
+    SmallVector<LifetimeArg, 4> Scratch;
+    for (const FieldDecl *F : RD->fields()) {
+      Scratch.clear();
+      if (!F->getType()->isDependentType())
+        collectLifetimeArgs(F->getType(), Scratch);
+      if (llvm::any_of(Scratch, [](LifetimeArg A) {
+            return A.getKind() != LifetimeArg::Static;
+          })) {
+        Num = 1;
+        break;
+      }
+    }
+    SafeCxxInventedClassLifetimes[RD] = Num;
+    return Num;
+  }
   unsigned Num = 0;
   if (auto Named = getClassLifetimeParams(RD))
     Num = Named->size();
