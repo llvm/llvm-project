@@ -5,11 +5,10 @@ define i32 @test_switch_with_usub_sat(i32 %x) {
 ; CHECK-LABEL: define i32 @test_switch_with_usub_sat(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[SUB:%.*]] = call i32 @llvm.usub.sat.i32(i32 [[X]], i32 5)
-; CHECK-NEXT:    switch i32 [[SUB]], label %[[SW_DEFAULT:.*]] [
-; CHECK-NEXT:      i32 1, label %[[SW_BB1:.*]]
-; CHECK-NEXT:      i32 2, label %[[SW_BB2:.*]]
-; CHECK-NEXT:      i32 3, label %[[SW_BB1]]
+; CHECK-NEXT:    switch i32 [[X]], label %[[SW_DEFAULT:.*]] [
+; CHECK-NEXT:      i32 6, label %[[SW_BB1:.*]]
+; CHECK-NEXT:      i32 7, label %[[SW_BB2:.*]]
+; CHECK-NEXT:      i32 8, label %[[SW_BB1]]
 ; CHECK-NEXT:    ]
 ; CHECK:       [[SW_BB1]]:
 ; CHECK-NEXT:    ret i32 1
@@ -39,11 +38,10 @@ define i32 @test_switch_with_usub_sat_case_zero_to_default(i32 %x) {
 ; CHECK-LABEL: define i32 @test_switch_with_usub_sat_case_zero_to_default(
 ; CHECK-SAME: i32 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[SUB:%.*]] = call i32 @llvm.usub.sat.i32(i32 [[X]], i32 5)
-; CHECK-NEXT:    switch i32 [[SUB]], label %[[SW_DEFAULT:.*]] [
-; CHECK-NEXT:      i32 0, label %[[SW_DEFAULT]]
-; CHECK-NEXT:      i32 1, label %[[SW_BB1:.*]]
-; CHECK-NEXT:      i32 2, label %[[SW_BB2:.*]]
+; CHECK-NEXT:    switch i32 [[X]], label %[[SW_DEFAULT:.*]] [
+; CHECK-NEXT:      i32 5, label %[[SW_DEFAULT]]
+; CHECK-NEXT:      i32 6, label %[[SW_BB1:.*]]
+; CHECK-NEXT:      i32 7, label %[[SW_BB2:.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       [[SW_BB1]]:
 ; CHECK-NEXT:    ret i32 1
@@ -73,10 +71,9 @@ define i32 @test_switch_with_usub_sat_max_case(i8 %x) {
 ; CHECK-LABEL: define i32 @test_switch_with_usub_sat_max_case(
 ; CHECK-SAME: i8 [[X:%.*]]) {
 ; CHECK-NEXT:  [[ENTRY:.*:]]
-; CHECK-NEXT:    [[SUB:%.*]] = call i8 @llvm.usub.sat.i8(i8 [[X]], i8 10)
-; CHECK-NEXT:    switch i8 [[SUB]], label %[[SW_DEFAULT:.*]] [
-; CHECK-NEXT:      i8 1, label %[[SW_BB1:.*]]
-; CHECK-NEXT:      i8 -11, label %[[SW_BB2:.*]]
+; CHECK-NEXT:    switch i8 [[X]], label %[[SW_DEFAULT:.*]] [
+; CHECK-NEXT:      i8 11, label %[[SW_BB1:.*]]
+; CHECK-NEXT:      i8 -1, label %[[SW_BB2:.*]]
 ; CHECK-NEXT:    ]
 ; CHECK:       [[SW_BB1]]:
 ; CHECK-NEXT:    ret i32 1

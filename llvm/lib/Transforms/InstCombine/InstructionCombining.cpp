@@ -4505,6 +4505,25 @@ Instruction *InstCombinerImpl::visitSwitchInst(SwitchInst &SI) {
       // Prevent creation of large case values by excluding extremes.
       return [](const APInt &Case, const APInt &C) { return Case ^ C; };
 
+    // Change 'switch usub.sat(X, C) case Case:' into 'switch (X) case Case+C'.
+    // To avoid overflows in `Case+C`, `Case <= MAX - C` must hold for all case
+    // values, where `MAX` is the max. value of the switch value type.
+    // Because values of `X` smaller than or equal to `C` will all be 0 in
+    // `usub.sat(X, C)`, the cases should either not have 0 (as otherwise we'd
+    // need to add new cases for 0..C), or the 0 case should branch to the same
+    // destination as the default (so we can turn it into C, and other values
+    // less than C would be handled as the default).
+    if (match(Cond, m_Intrinsic<Intrinsic::usub_sat>(m_Value(Op0),
+                                                     m_APInt(CondOpC))) &&
+        all_of(SI.cases(), [&](const auto &Case) {
+          const APInt &CaseVal = Case.getCaseValue()->getValue();
+          // `CaseVal <= ~C` as shorthand for `CaseVal <= MAX - C`.
+          return CaseVal.ule(~*CondOpC) &&
+                 (!CaseVal.isZero() ||
+                  Case.getCaseSuccessor() == SI.getDefaultDest());
+        }))
+      return [](const APInt &Case, const APInt &C) { return Case + C; };
+
     return nullptr;
   };
 
