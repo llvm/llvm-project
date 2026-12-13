@@ -678,7 +678,7 @@ z:
   br label %m
 
 m:
-  %p = phi half [ %fa, %z ], [ %b, %y ], [ 0xH7E00, %entry ]
+  %p = phi half [ %fa, %z ], [ %b, %y ], [ +qnan, %entry ]
   %isnan = fcmp uno half %p, 0.0
   call void @llvm.assume(i1 %isnan)
   %r = call half @llvm.fabs.f16(half %p)
