@@ -16361,11 +16361,13 @@ public:
   /// parameters \p Params (or none, if null), return type \p ResultType and
   /// parameter types \p ParamTypes, after lifetime elision; null if it has no
   /// lifetime parameters and no lifetime arguments. Diagnoses at \p Loc a
-  /// return type whose lifetimes can't be elided.
+  /// return type whose lifetimes can't be elided. \p FirstParamIsSelf says
+  /// the first parameter is a 'self' (explicit object) parameter, whose
+  /// borrow lifetime an elided return lifetime takes.
   const FunctionLifetimeInfo *
   BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
                             QualType ResultType, ArrayRef<QualType> ParamTypes,
-                            SourceLocation Loc);
+                            SourceLocation Loc, bool FirstParamIsSelf = false);
 
   /// Diagnose each named lifetime parameter of the class \p RD, just
   /// defined, that no non-static data member uses.

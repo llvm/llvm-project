@@ -1551,13 +1551,19 @@ public:
   ///
   /// Elision, when no type is dependent: each unbound or '/_' lifetime of a
   /// parameter type gets a new lifetime parameter, with no name, after the
-  /// declared ones. Each unbound or '/_' lifetime of the return type gets the
-  /// function's lifetime parameter if it has exactly one; otherwise it stays
-  /// unbound and \p ReturnElisionFailed is set.
+  /// declared ones. Each unbound or '/_' lifetime of the return type gets, as
+  /// in Circle:
+  ///  - the borrow lifetime of the first parameter, if \p FirstParamIsSelf
+  ///    and that parameter is a borrow ('self^', 'const self^');
+  ///  - otherwise the function's lifetime parameter, if it has exactly one;
+  ///  - otherwise, if exactly one parameter has lifetimes, that parameter's
+  ///    borrow lifetime when it is a borrow, or its only lifetime.
+  /// If none applies it stays unbound and \p ReturnElisionFailed is set.
   const FunctionLifetimeInfo *normalizeFunctionLifetimeInfo(
       const FunctionLifetimeInfo *Info, QualType OldResultTy,
       ArrayRef<QualType> OldParamTys, QualType ResultTy,
-      ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed) const;
+      ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed,
+      bool FirstParamIsSelf = false) const;
 
   /// Safe C++: the uniqued lifetime parameterization of a function type.
   /// \p Names is empty or has \p NumParams entries.
@@ -1766,9 +1772,11 @@ public:
                                          FunctionType::ExtInfo EInfo);
 
   /// Change the result type of a function type, preserving sugar such as
-  /// attributed types.
+  /// attributed types. \p FirstParamIsSelf is passed to the Safe C++
+  /// lifetime elision of the new result type.
   QualType adjustFunctionResultType(QualType FunctionType,
-                                    QualType NewResultType);
+                                    QualType NewResultType,
+                                    bool FirstParamIsSelf = false);
 
   /// Adjust the given function result type.
   CanQualType getCanonicalFunctionResultType(QualType ResultType) const;

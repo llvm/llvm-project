@@ -3314,7 +3314,7 @@ const FunctionLifetimeInfo *
 Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
                                 QualType ResultType,
                                 ArrayRef<QualType> ParamTypes,
-                                SourceLocation Loc) {
+                                SourceLocation Loc, bool FirstParamIsSelf) {
   const FunctionLifetimeInfo *Declared = nullptr;
   if (Params)
     Declared = Context.getFunctionLifetimeInfo(
@@ -3322,7 +3322,8 @@ Sema::BuildFunctionLifetimeInfo(const ParsedLifetimeParams *Params,
         Params->TypeConstraints);
   bool ReturnElisionFailed;
   const FunctionLifetimeInfo *Info = Context.normalizeFunctionLifetimeInfo(
-      Declared, QualType(), {}, ResultType, ParamTypes, ReturnElisionFailed);
+      Declared, QualType(), {}, ResultType, ParamTypes, ReturnElisionFailed,
+      FirstParamIsSelf);
   if (ReturnElisionFailed)
     DiagnoseReturnLifetimeElision(Info, Loc);
   return Info;

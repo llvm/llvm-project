@@ -1345,6 +1345,9 @@ void CXXRecordDecl::addedMember(Decl *D) {
         // [Safe C++] A choice is assigned by destroying its payload and
         // constructing the source's, so an assignment is trivial only if the
         // payloads' constructors and destructors are.
+        // Whether an assignment is deleted likewise depends on the payloads'
+        // constructors and destructors, not on their assignment operators, so
+        // it is always decided by overload resolution.
         if (isChoice()) {
           if (!FieldRec->hasTrivialCopyConstructor() ||
               !FieldRec->hasTrivialDestructor())
@@ -1352,6 +1355,8 @@ void CXXRecordDecl::addedMember(Decl *D) {
           if (!FieldRec->hasTrivialMoveConstructor() ||
               !FieldRec->hasTrivialDestructor())
             data().HasTrivialSpecialMembers &= ~SMF_MoveAssignment;
+          data().NeedOverloadResolutionForCopyAssignment = true;
+          data().NeedOverloadResolutionForMoveAssignment = true;
         }
 
         if (!FieldRec->hasIrrelevantDestructor())

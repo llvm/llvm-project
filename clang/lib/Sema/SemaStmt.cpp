@@ -4265,7 +4265,7 @@ bool Sema::DeduceFunctionTypeFromReturnExpr(FunctionDecl *FD,
           Context.normalizeFunctionLifetimeInfo(
               FPT->getLifetimeInfo(), FPT->getReturnType(),
               FPT->getParamTypes(), Deduced, FPT->getParamTypes(),
-              ReturnElisionFailed);
+              ReturnElisionFailed, FD->hasCXXExplicitFunctionObjectParameter());
       if (ReturnElisionFailed)
         DiagnoseReturnLifetimeElision(Lifetimes, ReturnLoc);
     }

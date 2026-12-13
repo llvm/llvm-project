@@ -5668,8 +5668,14 @@ static TypeSourceInfo *GetFullTypeForDeclarator(TypeProcessingState &state,
           if (First != chunkIndex)
             LifetimeParams = nullptr;
         }
-        EPI.LifetimeInfo = S.BuildFunctionLifetimeInfo(LifetimeParams, T,
-                                                       ParamTys, DeclType.Loc);
+        // A 'self' parameter is the explicit object parameter.
+        bool FirstParamIsSelf = false;
+        if (DeclType.Fun.NumParams != 0)
+          if (const auto *P =
+                  dyn_cast_or_null<ParmVarDecl>(DeclType.Fun.Params[0].Param))
+            FirstParamIsSelf = P->isExplicitObjectParameter();
+        EPI.LifetimeInfo = S.BuildFunctionLifetimeInfo(
+            LifetimeParams, T, ParamTys, DeclType.Loc, FirstParamIsSelf);
         T = Context.getFunctionType(T, ParamTys, EPI);
       }
       break;

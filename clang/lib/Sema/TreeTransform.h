@@ -7064,10 +7064,12 @@ QualType TreeTransform<Derived>::TransformFunctionProtoType(
   if (ResultType != T->getReturnType() ||
       T->getParamTypes() != llvm::ArrayRef(ParamTypes)) {
     bool ReturnElisionFailed;
+    bool FirstParamIsSelf = !ParamDecls.empty() && ParamDecls.front() &&
+                            ParamDecls.front()->isExplicitObjectParameter();
     const FunctionLifetimeInfo *Lifetimes =
         SemaRef.Context.normalizeFunctionLifetimeInfo(
             EPI.LifetimeInfo, T->getReturnType(), T->getParamTypes(),
-            ResultType, ParamTypes, ReturnElisionFailed);
+            ResultType, ParamTypes, ReturnElisionFailed, FirstParamIsSelf);
     // A signature that wasn't dependent was diagnosed when it was formed.
     if (ReturnElisionFailed && T->isDependentType())
       SemaRef.DiagnoseReturnLifetimeElision(Lifetimes, TL.getBeginLoc());
@@ -15201,6 +15203,24 @@ TreeTransform<Derived>::TransformGNUNullExpr(GNUNullExpr *E) {
   return E;
 }
 
+/// Safe C++: the operand under the implicit borrow that bound \p E to a
+/// borrow parameter ('const self^' or 'const T^'), or \p E itself. The
+/// rebuilt operator call redoes overload resolution and the conversion, which
+/// needs the original operand. An implicit borrow is built at its operand's
+/// location; a written '^x' or '^const x' has its operator before it.
+inline Expr *stripSafeCxxImplicitBorrow(Expr *E) {
+  auto *UO = dyn_cast<UnaryOperator>(E->IgnoreImplicit());
+  if (UO && (UO->getOpcode() == UO_Borrow || UO->getOpcode() == UO_BorrowConst) &&
+      UO->getOperatorLoc() == UO->getSubExpr()->getBeginLoc()) {
+    Expr *Sub = UO->getSubExpr();
+    // A temporary materialized for the borrow is materialized again.
+    if (auto *MTE = dyn_cast<MaterializeTemporaryExpr>(Sub))
+      Sub = MTE->getSubExpr();
+    return Sub;
+  }
+  return E;
+}
+
 template<typename Derived>
 ExprResult
 TreeTransform<Derived>::TransformCXXOperatorCallExpr(CXXOperatorCallExpr *E) {
@@ -15217,7 +15237,8 @@ TreeTransform<Derived>::TransformCXXOperatorCallExpr(CXXOperatorCallExpr *E) {
     assert(E->getNumArgs() >= 1 && "Object call is missing arguments");
 
     // Transform the object itself.
-    ExprResult Object = getDerived().TransformExpr(E->getArg(0));
+    ExprResult Object =
+        getDerived().TransformExpr(stripSafeCxxImplicitBorrow(E->getArg(0)));
     if (Object.isInvalid())
       return ExprError();
 
@@ -15266,14 +15287,15 @@ TreeTransform<Derived>::TransformCXXOperatorCallExpr(CXXOperatorCallExpr *E) {
   if (E->getNumArgs() == 1 && E->getOperator() == OO_Amp)
     First = getDerived().TransformAddressOfOperand(E->getArg(0));
   else
-    First = getDerived().TransformExpr(E->getArg(0));
+    First =
+        getDerived().TransformExpr(stripSafeCxxImplicitBorrow(E->getArg(0)));
   if (First.isInvalid())
     return ExprError();
 
   ExprResult Second;
   if (E->getNumArgs() == 2) {
-    Second =
-        getDerived().TransformInitializer(E->getArg(1), /*NotCopyInit=*/false);
+    Second = getDerived().TransformInitializer(
+        stripSafeCxxImplicitBorrow(E->getArg(1)), /*NotCopyInit=*/false);
     if (Second.isInvalid())
       return ExprError();
   }

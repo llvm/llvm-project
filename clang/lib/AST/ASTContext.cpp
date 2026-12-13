@@ -3976,7 +3976,8 @@ const FunctionType *ASTContext::adjustFunctionType(const FunctionType *T,
 }
 
 QualType ASTContext::adjustFunctionResultType(QualType FunctionType,
-                                              QualType ResultType) {
+                                              QualType ResultType,
+                                              bool FirstParamIsSelf) {
   return adjustType(FunctionType, [&](QualType Orig) {
     if (const auto *FNPT = Orig->getAs<FunctionNoProtoType>())
       return getFunctionNoProtoType(ResultType, FNPT->getExtInfo());
@@ -3989,7 +3990,8 @@ QualType ASTContext::adjustFunctionResultType(QualType FunctionType,
     bool ReturnElisionFailed;
     EPI.LifetimeInfo = normalizeFunctionLifetimeInfo(
         EPI.LifetimeInfo, FPT->getReturnType(), FPT->getParamTypes(),
-        ResultType, FPT->getParamTypes(), ReturnElisionFailed);
+        ResultType, FPT->getParamTypes(), ReturnElisionFailed,
+        FirstParamIsSelf);
     return getFunctionType(ResultType, FPT->getParamTypes(), EPI);
   });
 }
@@ -3998,7 +4000,8 @@ void ASTContext::adjustDeducedFunctionResultType(FunctionDecl *FD,
                                                  QualType ResultType) {
   FD = FD->getMostRecentDecl();
   while (true) {
-    FD->setType(adjustFunctionResultType(FD->getType(), ResultType));
+    FD->setType(adjustFunctionResultType(
+        FD->getType(), ResultType, FD->hasCXXExplicitFunctionObjectParameter()));
     if (FunctionDecl *Next = FD->getPreviousDecl())
       FD = Next;
     else
@@ -4407,7 +4410,8 @@ static const Type *getLifetimeLeaf(const ASTContext &Ctx, QualType T) {
 const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
     const FunctionLifetimeInfo *Info, QualType OldResultTy,
     ArrayRef<QualType> OldParamTys, QualType ResultTy,
-    ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed) const {
+    ArrayRef<QualType> ParamTys, bool &ReturnElisionFailed,
+    bool FirstParamIsSelf) const {
   ReturnElisionFailed = false;
 
   // Collect the arguments of each parameter type, then of the return type.
@@ -4498,10 +4502,23 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
           Args[NewBegin + J] = OldArgs[OldBegin + J];
       // The positions substitution added share the template argument's
       // lifetimes.
+      // A class template's own named lifetime parameters come first; they
+      // are elided like any other position, not shared.
       const Type *Leaf = getLifetimeLeaf(*this, OldSlotType(OldSlot));
-      if (Leaf && Leaf->isDependentType())
-        for (unsigned J = OldLen; J < NewLen; ++J)
+      if (Leaf && Leaf->isDependentType()) {
+        unsigned NumOwn = 0;
+        const CXXRecordDecl *LeafRD = Leaf->getAsCXXRecordDecl();
+        if (!LeafRD)
+          if (const auto *TST = Leaf->getAs<TemplateSpecializationType>())
+            if (const auto *CTD = dyn_cast_or_null<ClassTemplateDecl>(
+                    TST->getTemplateName().getAsTemplateDecl()))
+              LeafRD = CTD->getTemplatedDecl();
+        if (LeafRD)
+          if (auto Named = getClassLifetimeParams(LeafRD))
+            NumOwn = Named->size();
+        for (unsigned J = std::max(OldLen, NumOwn); J < NewLen; ++J)
           Shared[NewBegin + J] = SharedKey{Leaf, PackIndexOf[Slot], J - OldLen};
+      }
     }
   }
 
@@ -4567,6 +4584,29 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
     Assigned.set(I);
   }
   unsigned NumParamsBeforeReturn = NumParams;
+  // The parameter lifetime an elided return lifetime takes when the function
+  // has more than one: self's borrow, or the borrow (or only lifetime) of the
+  // one parameter that has lifetimes.
+  std::optional<unsigned> ElideFrom;
+  auto SlotSize = [&](unsigned Slot) {
+    return SlotBegins[Slot + 1] - SlotBegins[Slot];
+  };
+  if (FirstParamIsSelf && !ParamTys.empty() &&
+      ParamTys.front()->isBorrowType() && SlotSize(0) != 0) {
+    ElideFrom = SlotBegins[0];
+  } else if (NumParamsBeforeReturn != 1) {
+    std::optional<unsigned> Only;
+    bool Many = false;
+    for (unsigned Slot = 0; Slot != ParamTys.size(); ++Slot) {
+      if (SlotSize(Slot) == 0)
+        continue;
+      Many |= Only.has_value();
+      Only = Slot;
+    }
+    if (Only && !Many &&
+        (ParamTys[*Only]->isBorrowType() || SlotSize(*Only) == 1))
+      ElideFrom = SlotBegins[*Only];
+  }
   for (unsigned I = ReturnBegin; I != Args.size(); ++I) {
     if (!NeedsElision(Args[I]))
       continue;
@@ -4574,6 +4614,11 @@ const FunctionLifetimeInfo *ASTContext::normalizeFunctionLifetimeInfo(
       Args[I] = LifetimeArg::getFunctionParam(0, GetShared(*Shared[I]),
                                               nullptr);
       Assigned.set(I);
+    } else if (ElideFrom && Args[*ElideFrom].getKind() ==
+                                LifetimeArg::FunctionParam) {
+      Args[I] = Args[*ElideFrom];
+      if (Assigned.test(*ElideFrom))
+        Assigned.set(I);
     } else if (NumParamsBeforeReturn == 1) {
       Args[I] = LifetimeArg::getFunctionParam(
           0, 0, Names.empty() ? nullptr : Names.front());

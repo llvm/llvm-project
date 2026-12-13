@@ -3781,7 +3781,8 @@ TemplateDeductionResult Sema::SubstituteExplicitTemplateArguments(
     bool ReturnElisionFailed;
     EPI.LifetimeInfo = Context.normalizeFunctionLifetimeInfo(
         EPI.LifetimeInfo, Proto->getReturnType(), Proto->getParamTypes(),
-        ResultType, ParamTypes, ReturnElisionFailed);
+        ResultType, ParamTypes, ReturnElisionFailed,
+        Function->hasCXXExplicitFunctionObjectParameter());
     if (ReturnElisionFailed)
       return TemplateDeductionResult::SubstitutionFailure;
     *FunctionType = BuildFunctionType(ResultType, ParamTypes,
