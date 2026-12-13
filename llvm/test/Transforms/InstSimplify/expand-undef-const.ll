@@ -24,3 +24,25 @@ defs:
   %n = xor i8 1, -1
   br label %use
 }
+
+define <2 x i8> @and_or_xor_undef_constant_mask_v2i8() {
+; CHECK-LABEL: define <2 x i8> @and_or_xor_undef_constant_mask_v2i8() {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    br label %[[DEFS:.*]]
+; CHECK:       [[USE:.*]]:
+; CHECK-NEXT:    ret <2 x i8> <i8 -1, i8 -2>
+; CHECK:       [[DEFS]]:
+; CHECK-NEXT:    br label %[[USE]]
+;
+entry:
+  br label %defs
+
+use:
+  %r = and <2 x i8> %o, %n
+  ret <2 x i8> %r
+
+defs:
+  %o = or <2 x i8> <i8 undef, i8 0>, splat (i8 -2)
+  %n = xor <2 x i8> splat (i8 1), splat (i8 -1)
+  br label %use
+}
