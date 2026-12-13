@@ -966,7 +966,8 @@ NumericLiteralParser::NumericLiteralParser(StringRef TokSpelling,
                                            const SourceManager &SM,
                                            const LangOptions &LangOpts,
                                            const TargetInfo &Target,
-                                           DiagnosticsEngine &Diags)
+                                           DiagnosticsEngine &Diags,
+                                           bool SafeCxxSizedIntegers)
     : SM(SM), LangOpts(LangOpts), Diags(Diags),
       ThisTokBegin(TokSpelling.begin()), ThisTokEnd(TokSpelling.end()) {
 
@@ -1135,7 +1136,10 @@ NumericLiteralParser::NumericLiteralParser(StringRef TokSpelling,
       continue;
     case 'i':
     case 'I':
-      if (LangOpts.MicrosoftExt && s + 1 < ThisTokEnd && !isFPConstant) {
+      // Safe C++ (as in Circle) has the same sized suffixes without i128,
+      // spelled iN for signed and uiN for unsigned types.
+      if ((LangOpts.MicrosoftExt || SafeCxxSizedIntegers) &&
+          s + 1 < ThisTokEnd && !isFPConstant) {
         // Allow i8, i16, i32, i64, and i128. First, look ahead and check if
         // suffixes are Microsoft integers and not the imaginary unit.
         uint8_t Bits = 0;
@@ -1149,8 +1153,8 @@ NumericLiteralParser::NumericLiteralParser(StringRef TokSpelling,
           if (s + 2 < ThisTokEnd && s[2] == '6') { // i16 suffix
             Bits = 16;
             ToSkip = 3;
-          } else if (s + 3 < ThisTokEnd && s[2] == '2' &&
-                     s[3] == '8') { // i128 suffix
+          } else if (LangOpts.MicrosoftExt && s + 3 < ThisTokEnd &&
+                     s[2] == '2' && s[3] == '8') { // i128 suffix
             Bits = 128;
             ToSkip = 4;
           }

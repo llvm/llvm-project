@@ -3954,9 +3954,11 @@ ExprResult Sema::ActOnNumericConstant(const Token &Tok, Scope *UDLScope) {
   if (Invalid)
     return ExprError();
 
+  bool SafeCxxSized = isSafeCxxSafetyOn(Tok.getLocation());
   NumericLiteralParser Literal(TokSpelling, Tok.getLocation(),
                                PP.getSourceManager(), PP.getLangOpts(),
-                               PP.getTargetInfo(), PP.getDiagnostics());
+                               PP.getTargetInfo(), PP.getDiagnostics(),
+                               SafeCxxSized);
   if (Literal.hadError)
     return ExprError();
 
@@ -4212,14 +4214,28 @@ ExprResult Sema::ActOnNumericConstant(const Token &Tok, Scope *UDLScope) {
 
       // Microsoft specific integer suffixes are explicitly sized.
       if (Literal.MicrosoftInteger) {
+        // Safe C++ (as in Circle): i64/ui64 are (unsigned) long long, and
+        // a value that doesn't fit in the suffix type is an error rather
+        // than truncated.
+        bool SafeCxxOverflow =
+            SafeCxxSized && !getLangOpts().MicrosoftExt &&
+            ResultVal.getActiveBits() >
+                Literal.MicrosoftInteger - (Literal.isUnsigned ? 0u : 1u);
         if (Literal.MicrosoftInteger == 8 && !Literal.isUnsigned) {
           Width = 8;
           Ty = Context.CharTy;
+        } else if (SafeCxxSized && Literal.MicrosoftInteger == 64) {
+          Width = 64;
+          Ty = Literal.isUnsigned ? Context.UnsignedLongLongTy
+                                  : Context.LongLongTy;
         } else {
           Width = Literal.MicrosoftInteger;
           Ty = Context.getIntTypeForBitwidth(Width,
                                              /*Signed=*/!Literal.isUnsigned);
         }
+        if (SafeCxxOverflow)
+          Diag(Tok.getLocation(), diag::err_safecxx_literal_suffix_overflow)
+              << Ty;
         // To maintain consistency with MSVC, we chose to truncate directly
         // without issuing any warnings.
         ResultVal = ResultVal.zextOrTrunc(Width);

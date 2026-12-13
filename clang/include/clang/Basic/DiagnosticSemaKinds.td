@@ -4361,6 +4361,8 @@ def err_safecxx_tuple_element_incomplete : Error<
 def err_safecxx_tuple_element_abstract : Error<
   "tuple element %0 has abstract type %1">;
 def err_safecxx_unknown_type_trait : Error<"unknown type trait %0">;
+def err_safecxx_literal_suffix_overflow : Error<
+  "integer literal is too large for its suffix type %0">;
 def err_safecxx_format_string_kind : Error<
   "'.format' requires an ordinary or UTF-8 string literal">;
 def err_safecxx_format_arg_type : Error<

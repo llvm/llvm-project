@@ -69,7 +69,8 @@ class NumericLiteralParser {
 public:
   NumericLiteralParser(StringRef TokSpelling, SourceLocation TokLoc,
                        const SourceManager &SM, const LangOptions &LangOpts,
-                       const TargetInfo &Target, DiagnosticsEngine &Diags);
+                       const TargetInfo &Target, DiagnosticsEngine &Diags,
+                       bool SafeCxxSizedIntegers = false);
   bool hadError : 1;
   bool isUnsigned : 1;
   bool isLong : 1;          // This is *not* set for long long.
@@ -85,7 +86,8 @@ public:
   bool isBitInt : 1;        // 1wb, 1uwb (C23) or 1__wb, 1__uwb (Clang extension in C++
                             // mode)
   uint8_t MicrosoftInteger; // Microsoft suffix extension i8, i16, i32, i64, or
-                            // i128.
+                            // i128; also the Safe C++ suffixes i8..i64 and
+                            // ui8..ui64 when SafeCxxSizedIntegers is set.
 
   bool isFixedPointLiteral() const {
     return (saw_period || saw_exponent) && saw_fixed_point_suffix;
