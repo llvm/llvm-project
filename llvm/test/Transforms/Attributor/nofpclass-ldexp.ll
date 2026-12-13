@@ -1285,9 +1285,9 @@ define float @ret_ldexp_f32_nsz__snan_pinf_pnorm__exp_non_positive__dynamic_ieee
 }
 
 define float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_non_negative(float nofpclass(snan inf nzero sub) %arg, i32 range(i32 0, 256) %exp) {
-; CHECK-LABEL: define nofpclass(snan nzero sub) float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_non_negative
+; CHECK-LABEL: define nofpclass(snan sub) float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_non_negative
 ; CHECK-SAME: (float nofpclass(snan inf nzero sub) [[ARG:%.*]], i32 range(i32 0, 256) [[EXP:%.*]]) #[[ATTR12]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan nzero sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf nzero sub) [[ARG]], i32 [[EXP]]) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf nzero sub) [[ARG]], i32 [[EXP]]) #[[ATTR14]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.ldexp.f32.i32(float %arg, i32 %exp)
@@ -1295,9 +1295,9 @@ define float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_non_negative(float nofpcla
 }
 
 define float @ret_ldexp_f32_nsz__qnan_nzero_norm__exp_non_negative(float nofpclass(snan inf pzero sub) %arg, i32 range(i32 0, 256) %exp) {
-; CHECK-LABEL: define nofpclass(snan pzero sub) float @ret_ldexp_f32_nsz__qnan_nzero_norm__exp_non_negative
+; CHECK-LABEL: define nofpclass(snan sub) float @ret_ldexp_f32_nsz__qnan_nzero_norm__exp_non_negative
 ; CHECK-SAME: (float nofpclass(snan inf pzero sub) [[ARG:%.*]], i32 range(i32 0, 256) [[EXP:%.*]]) #[[ATTR12]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan pzero sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf pzero sub) [[ARG]], i32 [[EXP]]) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf pzero sub) [[ARG]], i32 [[EXP]]) #[[ATTR14]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.ldexp.f32.i32(float %arg, i32 %exp)
@@ -1305,9 +1305,9 @@ define float @ret_ldexp_f32_nsz__qnan_nzero_norm__exp_non_negative(float nofpcla
 }
 
 define float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_0(float nofpclass(snan inf nzero sub) %arg) {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub) float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_0
+; CHECK-LABEL: define nofpclass(snan inf sub) float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_0
 ; CHECK-SAME: (float nofpclass(snan inf nzero sub) [[ARG:%.*]]) #[[ATTR12]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf nzero sub) [[ARG]], i32 noundef 0) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf nzero sub) [[ARG]], i32 noundef 0) #[[ATTR14]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.ldexp.f32.i32(float %arg, i32 0)
@@ -1315,9 +1315,9 @@ define float @ret_ldexp_f32_nsz__qnan_pzero_norm__exp_0(float nofpclass(snan inf
 }
 
 define float @ret_ldexp_f32_nsz__qnan_psub_norm__exp_pos_100__ieee_dynamic(float nofpclass(snan inf zero nsub) %arg) #4 {
-; CHECK-LABEL: define nofpclass(snan nzero sub) float @ret_ldexp_f32_nsz__qnan_psub_norm__exp_pos_100__ieee_dynamic
+; CHECK-LABEL: define nofpclass(snan sub) float @ret_ldexp_f32_nsz__qnan_psub_norm__exp_pos_100__ieee_dynamic
 ; CHECK-SAME: (float nofpclass(snan inf zero nsub) [[ARG:%.*]]) #[[ATTR5]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan nzero sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf zero nsub) [[ARG]], i32 noundef 100) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf zero nsub) [[ARG]], i32 noundef 100) #[[ATTR14]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.ldexp.f32.i32(float %arg, i32 100)
@@ -1335,9 +1335,9 @@ define float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_dynamic(float
 }
 
 define float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_daz(float nofpclass(snan inf zero psub) %arg) #5 {
-; CHECK-LABEL: define nofpclass(snan pzero sub) float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_daz
+; CHECK-LABEL: define nofpclass(snan sub) float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_daz
 ; CHECK-SAME: (float nofpclass(snan inf zero psub) [[ARG:%.*]]) #[[ATTR6]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan pzero sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf zero psub) [[ARG]], i32 noundef 100) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf zero psub) [[ARG]], i32 noundef 100) #[[ATTR14]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.ldexp.f32.i32(float %arg, i32 100)
@@ -1345,9 +1345,9 @@ define float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_daz(float nof
 }
 
 define float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_dapz(float nofpclass(snan inf zero psub) %arg) #11 {
-; CHECK-LABEL: define nofpclass(snan nzero sub) float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_dapz
+; CHECK-LABEL: define nofpclass(snan sub) float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_dapz
 ; CHECK-SAME: (float nofpclass(snan inf zero psub) [[ARG:%.*]]) #[[ATTR13:[0-9]+]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan nzero sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf zero psub) [[ARG]], i32 noundef 100) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan sub) float @llvm.ldexp.f32.i32(float nofpclass(snan inf zero psub) [[ARG]], i32 noundef 100) #[[ATTR14]]
 ; CHECK-NEXT:    ret float [[CALL]]
 ;
   %call = call nsz float @llvm.ldexp.f32.i32(float %arg, i32 100)
@@ -1355,9 +1355,9 @@ define float @ret_ldexp_f32_nsz__qnan_nsub_norm__exp_pos_100__ieee_dapz(float no
 }
 
 define ppc_fp128 @ret_ldexp_ppcf128_nsz__qnan_pzero__exp_non_negative(ppc_fp128 nofpclass(snan inf nzero sub norm) %arg, i32 range(i32 0, 256) %exp) {
-; CHECK-LABEL: define nofpclass(snan inf nzero sub norm) ppc_fp128 @ret_ldexp_ppcf128_nsz__qnan_pzero__exp_non_negative
+; CHECK-LABEL: define nofpclass(snan inf sub norm) ppc_fp128 @ret_ldexp_ppcf128_nsz__qnan_pzero__exp_non_negative
 ; CHECK-SAME: (ppc_fp128 nofpclass(snan inf nzero sub norm) [[ARG:%.*]], i32 range(i32 0, 256) [[EXP:%.*]]) #[[ATTR12]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf nzero sub norm) ppc_fp128 @llvm.ldexp.ppcf128.i32(ppc_fp128 nofpclass(snan inf nzero sub norm) [[ARG]], i32 [[EXP]]) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan inf sub norm) ppc_fp128 @llvm.ldexp.ppcf128.i32(ppc_fp128 nofpclass(snan inf nzero sub norm) [[ARG]], i32 [[EXP]]) #[[ATTR14]]
 ; CHECK-NEXT:    ret ppc_fp128 [[CALL]]
 ;
   %call = call nsz ppc_fp128 @llvm.ldexp.ppcf128.i32(ppc_fp128 %arg, i32 %exp)
@@ -1365,9 +1365,9 @@ define ppc_fp128 @ret_ldexp_ppcf128_nsz__qnan_pzero__exp_non_negative(ppc_fp128 
 }
 
 define ppc_fp128 @ret_ldexp_ppcf128_nsz__qnan_nsub__exp_pos_1000__ieee_daz(ppc_fp128 nofpclass(snan inf zero psub norm) %arg) #5 {
-; CHECK-LABEL: define nofpclass(snan pinf pzero psub pnorm) ppc_fp128 @ret_ldexp_ppcf128_nsz__qnan_nsub__exp_pos_1000__ieee_daz
+; CHECK-LABEL: define nofpclass(snan pinf psub pnorm) ppc_fp128 @ret_ldexp_ppcf128_nsz__qnan_nsub__exp_pos_1000__ieee_daz
 ; CHECK-SAME: (ppc_fp128 nofpclass(snan inf zero psub norm) [[ARG:%.*]]) #[[ATTR6]] {
-; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan pinf pzero psub pnorm) ppc_fp128 @llvm.ldexp.ppcf128.i32(ppc_fp128 nofpclass(snan inf zero psub norm) [[ARG]], i32 noundef 1000) #[[ATTR14]]
+; CHECK-NEXT:    [[CALL:%.*]] = call nsz nofpclass(snan pinf psub pnorm) ppc_fp128 @llvm.ldexp.ppcf128.i32(ppc_fp128 nofpclass(snan inf zero psub norm) [[ARG]], i32 noundef 1000) #[[ATTR14]]
 ; CHECK-NEXT:    ret ppc_fp128 [[CALL]]
 ;
   %call = call nsz ppc_fp128 @llvm.ldexp.ppcf128.i32(ppc_fp128 %arg, i32 1000)
