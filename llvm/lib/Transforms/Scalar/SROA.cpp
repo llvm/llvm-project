@@ -2274,12 +2274,11 @@ static bool isVectorPromotionViableForSlice(Partition &P, const Slice &S,
 ///
 /// This implements the necessary checking for \c isVectorPromotionViable over
 /// all slices of the alloca for the given VectorType.
-static VectorType *
-checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
-                             SmallVectorImpl<VectorType *> &CandidateTys,
-                             bool HaveCommonEltTy, Type *CommonEltTy,
-                             bool HaveVecPtrTy, bool HaveCommonVecPtrTy,
-                             VectorType *CommonVecPtrTy, unsigned VScale) {
+static VectorType *checkVectorTypesForPromotion(
+    Partition &P, const DataLayout &DL,
+    SmallVectorImpl<VectorType *> &CandidateTys, bool HaveCommonEltTy,
+    Type *CommonEltTy, bool HaveVecPtrTy, bool HaveByteTy,
+    bool HaveCommonVecPtrTy, VectorType *CommonVecPtrTy, unsigned VScale) {
   // If we didn't find a vector type, nothing to do here.
   if (CandidateTys.empty())
     return nullptr;
@@ -2292,14 +2291,22 @@ checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
     return nullptr;
 
   // Try to pick the "best" element type out of the choices.
-  if (!HaveCommonEltTy && HaveVecPtrTy) {
-    // If there was a pointer element type, there's really only one choice.
+  if (HaveVecPtrTy && (!HaveCommonEltTy || HaveByteTy)) {
+    // If there was a pointer element type, there's really only one choice. If
+    // the partition is accessed with bytes, use a byte vector instead.
     CandidateTys.clear();
-    CandidateTys.push_back(CommonVecPtrTy);
+    CandidateTys.push_back(
+        HaveByteTy ? cast<VectorType>(DL.getBytePtrType(CommonVecPtrTy))
+                   : CommonVecPtrTy);
   } else if (!HaveCommonEltTy && !HaveVecPtrTy) {
-    // Integer-ify vector types.
+    // Integer-ify vector types. If the partition is accessed with bytes, use
+    // byte vectors instead, as integers drop pointer provenance and per-bit
+    // poison.
     for (VectorType *&VTy : CandidateTys) {
-      if (!VTy->getElementType()->isIntegerTy())
+      if (HaveByteTy)
+        VTy = cast<VectorType>(VTy->getWithNewType(
+            Type::getByteNTy(VTy->getContext(), VTy->getScalarSizeInBits())));
+      else if (!VTy->getElementType()->isIntegerTy())
         VTy = cast<VectorType>(VTy->getWithNewType(IntegerType::getIntNTy(
             VTy->getContext(), VTy->getScalarSizeInBits())));
     }
@@ -2311,10 +2318,12 @@ checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
       assert(DL.getTypeSizeInBits(RHSTy).getFixedValue() ==
                  DL.getTypeSizeInBits(LHSTy).getFixedValue() &&
              "Cannot have vector types of different sizes!");
-      assert(RHSTy->getElementType()->isIntegerTy() &&
-             "All non-integer types eliminated!");
-      assert(LHSTy->getElementType()->isIntegerTy() &&
-             "All non-integer types eliminated!");
+      assert((RHSTy->getElementType()->isIntegerTy() ||
+              RHSTy->getElementType()->isByteTy()) &&
+             "All non-integer and non-byte types eliminated!");
+      assert((LHSTy->getElementType()->isIntegerTy() ||
+              LHSTy->getElementType()->isByteTy()) &&
+             "All non-integer and non-byte types eliminated!");
       return cast<FixedVectorType>(RHSTy)->getNumElements() <
              cast<FixedVectorType>(LHSTy)->getNumElements();
     };
@@ -2323,10 +2332,12 @@ checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
       assert(DL.getTypeSizeInBits(RHSTy).getFixedValue() ==
                  DL.getTypeSizeInBits(LHSTy).getFixedValue() &&
              "Cannot have vector types of different sizes!");
-      assert(RHSTy->getElementType()->isIntegerTy() &&
-             "All non-integer types eliminated!");
-      assert(LHSTy->getElementType()->isIntegerTy() &&
-             "All non-integer types eliminated!");
+      assert((RHSTy->getElementType()->isIntegerTy() ||
+              RHSTy->getElementType()->isByteTy()) &&
+             "All non-integer and non-byte types eliminated!");
+      assert((LHSTy->getElementType()->isIntegerTy() ||
+              LHSTy->getElementType()->isByteTy()) &&
+             "All non-integer and non-byte types eliminated!");
       return cast<FixedVectorType>(RHSTy)->getNumElements() ==
              cast<FixedVectorType>(LHSTy)->getNumElements();
     };
@@ -2345,6 +2356,12 @@ checkVectorTypesForPromotion(Partition &P, const DataLayout &DL,
     }
 #endif
     CandidateTys.resize(1);
+    // If the partition is also accessed with bytes, use a byte vector instead,
+    // as integers drop pointer provenance and per-bit poison.
+    VectorType *&VTy = CandidateTys.front();
+    if (HaveByteTy && VTy->getElementType()->isIntegerTy())
+      VTy = cast<VectorType>(VTy->getWithNewType(
+          Type::getByteNTy(VTy->getContext(), VTy->getScalarSizeInBits())));
   }
 
   // FIXME: hack. Do we have a named constant for this?
@@ -2382,7 +2399,8 @@ static VectorType *createAndCheckVectorTypesForPromotion(
     function_ref<void(Type *)> CheckCandidateType, Partition &P,
     const DataLayout &DL, SmallVectorImpl<VectorType *> &CandidateTys,
     bool &HaveCommonEltTy, Type *&CommonEltTy, bool &HaveVecPtrTy,
-    bool &HaveCommonVecPtrTy, VectorType *&CommonVecPtrTy, unsigned VScale) {
+    bool &HaveByteTy, bool &HaveCommonVecPtrTy, VectorType *&CommonVecPtrTy,
+    unsigned VScale) {
   [[maybe_unused]] VectorType *OriginalElt =
       CandidateTysCopy.size() ? CandidateTysCopy[0] : nullptr;
   // Consider additional vector types where the element type size is a
@@ -2409,7 +2427,7 @@ static VectorType *createAndCheckVectorTypesForPromotion(
 
   return checkVectorTypesForPromotion(
       P, DL, CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy,
-      HaveCommonVecPtrTy, CommonVecPtrTy, VScale);
+      HaveByteTy, HaveCommonVecPtrTy, CommonVecPtrTy, VScale);
 }
 
 /// Test whether the given alloca partitioning and range of slices can be
@@ -2431,6 +2449,7 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
   Type *CommonEltTy = nullptr;
   VectorType *CommonVecPtrTy = nullptr;
   bool HaveVecPtrTy = false;
+  bool HaveByteTy = false;
   bool HaveCommonEltTy = true;
   bool HaveCommonVecPtrTy = true;
   auto CheckCandidateType = [&](Type *Ty) {
@@ -2473,6 +2492,8 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
       continue;
 
     auto CandTy = Ty->getScalarType();
+    if (CandTy->isByteTy())
+      HaveByteTy = true;
     if (CandTy->isPointerTy() && (S.beginOffset() != P.beginOffset() ||
                                   S.endOffset() != P.endOffset())) {
       DeferredTys.insert(Ty);
@@ -2488,15 +2509,15 @@ static VectorType *isVectorPromotionViable(Partition &P, const DataLayout &DL,
   SmallVector<VectorType *, 4> CandidateTysCopy = CandidateTys;
   if (auto *VTy = createAndCheckVectorTypesForPromotion(
           LoadStoreTys, CandidateTysCopy, CheckCandidateType, P, DL,
-          CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy,
+          CandidateTys, HaveCommonEltTy, CommonEltTy, HaveVecPtrTy, HaveByteTy,
           HaveCommonVecPtrTy, CommonVecPtrTy, VScale))
     return VTy;
 
   CandidateTys.clear();
   return createAndCheckVectorTypesForPromotion(
       DeferredTys, CandidateTysCopy, CheckCandidateType, P, DL, CandidateTys,
-      HaveCommonEltTy, CommonEltTy, HaveVecPtrTy, HaveCommonVecPtrTy,
-      CommonVecPtrTy, VScale);
+      HaveCommonEltTy, CommonEltTy, HaveVecPtrTy, HaveByteTy,
+      HaveCommonVecPtrTy, CommonVecPtrTy, VScale);
 }
 
 /// Test whether a slice of an alloca is valid for integer widening.
@@ -5934,7 +5955,7 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
   // First check if the partition is viable for vector promotion.
   //
   // We prefer vector promotion over integer widening promotion when:
-  // - The vector element type is a floating-point type.
+  // - The vector element type is a floating-point or byte type.
   // - All the loads/stores to the alloca are vector loads/stores to the
   //   entire alloca or load/store a single element of the vector.
   //
@@ -5943,10 +5964,12 @@ selectPartitionType(Partition &P, const DataLayout &DL, AllocaInst &AI,
   // doing bitwise arithmetic and we generate better code.
   VectorType *VecTy =
       isVectorPromotionViable(P, DL, AI.getFunction()->getVScaleValue());
-  // If the vector element type is a floating-point type, we prefer vector
-  // promotion. If the vector has one element, let the below code select
+  // If the vector element type is a floating-point or byte type, we prefer
+  // vector promotion. If the vector has one element, let the below code select
   // whether we promote with the vector or scalar.
-  if (VecTy && VecTy->getElementType()->isFloatingPointTy() &&
+  if (VecTy &&
+      (VecTy->getElementType()->isFloatingPointTy() ||
+       VecTy->getElementType()->isByteTy()) &&
       VecTy->getElementCount().getFixedValue() > 1) {
     LogSelection("direct-fp-vecty", VecTy, VecTy, false);
     return {VecTy, false, VecTy};
