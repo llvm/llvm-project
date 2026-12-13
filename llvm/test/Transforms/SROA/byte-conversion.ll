@@ -561,3 +561,75 @@ define <4 x b32> @byte_vector_store_ptr_vector_and_byte_vector_loads(<4 x b32> %
   %w = load <4 x b32>, ptr %a, align 16
   ret <4 x b32> %w
 }
+
+define b32 @insert_byte_vector_into_byte(b32 %old, <2 x b8> %x) {
+; CHECK-LABEL: define b32 @insert_byte_vector_into_byte(
+; CHECK-SAME: b32 [[OLD:%.*]], <2 x b8> [[X:%.*]]) {
+; CHECK-NEXT:    [[A:%.*]] = alloca b32, align 4
+; CHECK-NEXT:    store b32 [[OLD]], ptr [[A]], align 4
+; CHECK-NEXT:    [[A_2_P_SROA_IDX:%.*]] = getelementptr inbounds i8, ptr [[A]], i64 2
+; CHECK-NEXT:    store <2 x b8> [[X]], ptr [[A_2_P_SROA_IDX]], align 2
+; CHECK-NEXT:    [[A_0_V:%.*]] = load b32, ptr [[A]], align 4
+; CHECK-NEXT:    ret b32 [[A_0_V]]
+;
+  %a = alloca b32, align 4
+  store b32 %old, ptr %a, align 4
+  %p = getelementptr i8, ptr %a, i64 2
+  store <2 x b8> %x, ptr %p, align 1
+  %v = load b32, ptr %a, align 4
+  ret b32 %v
+}
+
+define ptr @presplit_byte_copy_from(ptr %src) {
+; LE-LABEL: define ptr @presplit_byte_copy_from(
+; LE-SAME: ptr [[SRC:%.*]]) {
+; LE-NEXT:    [[V:%.*]] = load b128, ptr [[SRC]], align 8
+; LE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 0
+; LE-NEXT:    [[A_SROA_0_8_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 64
+; LE-NEXT:    [[C:%.*]] = icmp eq ptr [[A_SROA_0_0_EXTRACT]], [[A_SROA_0_8_EXTRACT]]
+; LE-NEXT:    [[R:%.*]] = select i1 [[C]], ptr [[A_SROA_0_0_EXTRACT]], ptr [[A_SROA_0_8_EXTRACT]]
+; LE-NEXT:    ret ptr [[R]]
+;
+; BE-LABEL: define ptr @presplit_byte_copy_from(
+; BE-SAME: ptr [[SRC:%.*]]) {
+; BE-NEXT:    [[V:%.*]] = load b128, ptr [[SRC]], align 8
+; BE-NEXT:    [[A_SROA_0_0_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 64
+; BE-NEXT:    [[A_SROA_0_8_EXTRACT:%.*]] = bitextract ptr, b128 [[V]], i32 0
+; BE-NEXT:    [[C:%.*]] = icmp eq ptr [[A_SROA_0_0_EXTRACT]], [[A_SROA_0_8_EXTRACT]]
+; BE-NEXT:    [[R:%.*]] = select i1 [[C]], ptr [[A_SROA_0_0_EXTRACT]], ptr [[A_SROA_0_8_EXTRACT]]
+; BE-NEXT:    ret ptr [[R]]
+;
+  %a = alloca [16 x i8], align 8
+  %v = load b128, ptr %src, align 8
+  store b128 %v, ptr %a, align 8
+  %p = getelementptr i8, ptr %a, i64 8
+  %x = load ptr, ptr %a, align 8
+  %y = load ptr, ptr %p, align 8
+  %c = icmp eq ptr %x, %y
+  %r = select i1 %c, ptr %x, ptr %y
+  ret ptr %r
+}
+
+define void @presplit_byte_copy_to(ptr %x, ptr %y, ptr %dst) {
+; LE-LABEL: define void @presplit_byte_copy_to(
+; LE-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[DST:%.*]]) {
+; LE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 0
+; LE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], ptr [[Y]], i32 64
+; LE-NEXT:    store b128 [[A_SROA_0_8_INSERT]], ptr [[DST]], align 8
+; LE-NEXT:    ret void
+;
+; BE-LABEL: define void @presplit_byte_copy_to(
+; BE-SAME: ptr [[X:%.*]], ptr [[Y:%.*]], ptr [[DST:%.*]]) {
+; BE-NEXT:    [[A_SROA_0_0_INSERT:%.*]] = bitinsert b128 undef, ptr [[X]], i32 64
+; BE-NEXT:    [[A_SROA_0_8_INSERT:%.*]] = bitinsert b128 [[A_SROA_0_0_INSERT]], ptr [[Y]], i32 0
+; BE-NEXT:    store b128 [[A_SROA_0_8_INSERT]], ptr [[DST]], align 8
+; BE-NEXT:    ret void
+;
+  %a = alloca [16 x i8], align 8
+  store ptr %x, ptr %a, align 8
+  %p = getelementptr i8, ptr %a, i64 8
+  store ptr %y, ptr %p, align 8
+  %v = load b128, ptr %a, align 8
+  store b128 %v, ptr %dst, align 8
+  ret void
+}
