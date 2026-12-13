@@ -19,6 +19,7 @@
 #include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/ADT/StringTable.h"
 #include "llvm/ADT/iterator_range.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/RegisterBank.h"
@@ -99,18 +100,24 @@ private:
   LaneBitmask CoveringLanes;
   const RegClassInfo *const RCInfos;
   const MVT::SimpleValueType *const RCVTLists;
+
+  unsigned NumRegMasks;
+  const uint32_t *RegMaskData; ///< Concatenated bitmasks for all regmasks.
+  StringTable RegMaskNames;
+  const StringTable::Offset *RegMaskNameOffs;
+
   unsigned HwMode;
 
 protected:
-  TargetRegisterInfo(const TargetRegisterInfoDesc *ID,
-                     const char *SubRegIndexStrings,
-                     ArrayRef<uint32_t> SubRegIndexNameOffsets,
-                     const SubRegCoveredBits *SubRegIdxRanges,
-                     const LaneBitmask *SubRegIndexLaneMasks,
-                     LaneBitmask CoveringLanes,
-                     const RegClassInfo *const RCInfos,
-                     const MVT::SimpleValueType *const RCVTLists,
-                     unsigned Mode = 0);
+  TargetRegisterInfo(
+      const TargetRegisterInfoDesc *ID, const char *SubRegIndexStrings,
+      ArrayRef<uint32_t> SubRegIndexNameOffsets,
+      const SubRegCoveredBits *SubRegIdxRanges,
+      const LaneBitmask *SubRegIndexLaneMasks, LaneBitmask CoveringLanes,
+      const RegClassInfo *const RCInfos,
+      const MVT::SimpleValueType *const RCVTLists, unsigned NumRegMasks,
+      const uint32_t *RegMaskData, StringTable RegMaskNames,
+      const StringTable::Offset *RegMaskNameOffs, unsigned Mode = 0);
 
 public:
   ~TargetRegisterInfo() override;
@@ -389,9 +396,17 @@ public:
   /// \p mask1.
   bool regmaskSubsetEqual(const uint32_t *mask0, const uint32_t *mask1) const;
 
-  /// Return all the call-preserved register masks defined for this target.
-  virtual ArrayRef<const uint32_t *> getRegMasks() const = 0;
-  virtual ArrayRef<const char *> getRegMaskNames() const = 0;
+  /// Number of call-preserved register masks defined for this target.
+  unsigned getNumRegMasks() const { return NumRegMasks; }
+  const uint32_t *getRegMask(unsigned Idx) const {
+    assert(Idx < NumRegMasks);
+    unsigned Stride = alignTo(getNumRegs(), 32) / 32;
+    return RegMaskData + Idx * Stride;
+  }
+  StringRef getRegMaskName(unsigned Idx) const {
+    assert(Idx < NumRegMasks);
+    return RegMaskNames[RegMaskNameOffs[Idx]];
+  }
 
   /// Returns a bitset indexed by physical register number indicating if a
   /// register is a special register that has particular uses and should be
