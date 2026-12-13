@@ -224,3 +224,305 @@ loop:
 exit:
   ret void
 }
+
+define void @memcpy_loop_invariant_size_stride_mismatch(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %stride, i64 %size) {
+; CHECK-LABEL: define void @memcpy_loop_invariant_size_stride_mismatch(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]], i64 [[SIZE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ 0, %[[ENTRY]] ], [ [[X_NEXT:%.*]], %[[LOOP]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], [[STRIDE]]
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[S]], i64 [[SIZE]], i1 false)
+; CHECK-NEXT:    [[X_NEXT]] = add nuw i64 [[X]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  br label %loop
+
+loop:
+  %x = phi i64 [ 0, %entry ], [ %x.next, %loop ]
+  %off = mul nuw i64 %x, %stride
+  %d = getelementptr inbounds nuw i8, ptr %dst, i64 %off
+  %s = getelementptr inbounds nuw i8, ptr %src, i64 %off
+  call void @llvm.memcpy.p0.p0.i64(ptr %d, ptr %s, i64 %size, i1 false)
+  %x.next = add nuw i64 %x, 1
+  %done = icmp eq i64 %x.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @memcpy_constant_size_guarded_stride(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %stride) {
+; CHECK-LABEL: define void @memcpy_constant_size_guarded_stride(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[GUARD:%.*]] = icmp eq i64 [[STRIDE]], 4
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[LOOP_PREHEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_PREHEADER]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = shl nuw i64 [[N]], 2
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[TMP0]], i1 false)
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], [[STRIDE]]
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
+; CHECK-NEXT:    [[X_NEXT]] = add nuw i64 [[X]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT_LOOPEXIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %guard = icmp eq i64 %stride, 4
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %x = phi i64 [ 0, %entry ], [ %x.next, %loop ]
+  %off = mul nuw i64 %x, %stride
+  %d = getelementptr inbounds nuw i8, ptr %dst, i64 %off
+  %s = getelementptr inbounds nuw i8, ptr %src, i64 %off
+  call void @llvm.memcpy.p0.p0.i64(ptr %d, ptr %s, i64 4, i1 false)
+  %x.next = add nuw i64 %x, 1
+  %done = icmp eq i64 %x.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @memcpy_guarded_size(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %size) {
+; CHECK-LABEL: define void @memcpy_guarded_size(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[SIZE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[GUARD:%.*]] = icmp eq i64 [[SIZE]], 4
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[LOOP_PREHEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_PREHEADER]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = mul nuw i64 [[SIZE]], [[N]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[TMP0]], i1 false)
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], 4
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
+; CHECK-NEXT:    [[X_NEXT]] = add nuw i64 [[X]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT_LOOPEXIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %guard = icmp eq i64 %size, 4
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %x = phi i64 [ 0, %entry ], [ %x.next, %loop ]
+  %off = mul nuw i64 %x, 4
+  %d = getelementptr inbounds nuw i8, ptr %dst, i64 %off
+  %s = getelementptr inbounds nuw i8, ptr %src, i64 %off
+  call void @llvm.memcpy.p0.p0.i64(ptr %d, ptr %s, i64 %size, i1 false)
+  %x.next = add nuw i64 %x, 1
+  %done = icmp eq i64 %x.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @memcpy_constant_size_guarded_negative_stride(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %stride) {
+; CHECK-LABEL: define void @memcpy_constant_size_guarded_negative_stride(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[LAST:%.*]] = add i64 [[N]], -1
+; CHECK-NEXT:    [[GUARD:%.*]] = icmp eq i64 [[STRIDE]], 4
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[LOOP_PREHEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_PREHEADER]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = mul i64 [[STRIDE]], [[LAST]]
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], 4
+; CHECK-NEXT:    [[TMP2:%.*]] = shl i64 [[N]], 2
+; CHECK-NEXT:    [[TMP3:%.*]] = sub i64 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP3]]
+; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP3]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[SCEVGEP]], ptr [[SCEVGEP1]], i64 [[TMP2]], i1 false)
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ [[LAST]], %[[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], [[STRIDE]]
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
+; CHECK-NEXT:    [[X_NEXT]] = add i64 [[X]], -1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X]], 0
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT_LOOPEXIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %last = add i64 %n, -1
+  %guard = icmp eq i64 %stride, 4
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %x = phi i64 [ %last, %entry ], [ %x.next, %loop ]
+  %off = mul nuw i64 %x, %stride
+  %d = getelementptr inbounds nuw i8, ptr %dst, i64 %off
+  %s = getelementptr inbounds nuw i8, ptr %src, i64 %off
+  call void @llvm.memcpy.p0.p0.i64(ptr %d, ptr %s, i64 4, i1 false)
+  %x.next = add i64 %x, -1
+  %done = icmp eq i64 %x, 0
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @memcpy_guarded_size_negative_stride(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %size) {
+; CHECK-LABEL: define void @memcpy_guarded_size_negative_stride(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[SIZE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[LAST:%.*]] = add i64 [[N]], -1
+; CHECK-NEXT:    [[GUARD:%.*]] = icmp eq i64 [[SIZE]], 4
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[LOOP_PREHEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_PREHEADER]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = shl i64 [[N]], 2
+; CHECK-NEXT:    [[TMP1:%.*]] = add i64 [[TMP0]], -4
+; CHECK-NEXT:    [[TMP2:%.*]] = mul nuw i64 [[SIZE]], [[LAST]]
+; CHECK-NEXT:    [[TMP3:%.*]] = sub i64 [[TMP1]], [[TMP2]]
+; CHECK-NEXT:    [[SCEVGEP:%.*]] = getelementptr i8, ptr [[DST]], i64 [[TMP3]]
+; CHECK-NEXT:    [[SCEVGEP1:%.*]] = getelementptr i8, ptr [[SRC]], i64 [[TMP3]]
+; CHECK-NEXT:    [[TMP4:%.*]] = mul nuw i64 [[SIZE]], [[N]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[SCEVGEP]], ptr [[SCEVGEP1]], i64 [[TMP4]], i1 false)
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ [[LAST]], %[[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], 4
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
+; CHECK-NEXT:    [[X_NEXT]] = add i64 [[X]], -1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X]], 0
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT_LOOPEXIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %last = add i64 %n, -1
+  %guard = icmp eq i64 %size, 4
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %x = phi i64 [ %last, %entry ], [ %x.next, %loop ]
+  %off = mul nuw i64 %x, 4
+  %d = getelementptr inbounds nuw i8, ptr %dst, i64 %off
+  %s = getelementptr inbounds nuw i8, ptr %src, i64 %off
+  call void @llvm.memcpy.p0.p0.i64(ptr %d, ptr %s, i64 %size, i1 false)
+  %x.next = add i64 %x, -1
+  %done = icmp eq i64 %x, 0
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @memcpy_guarded_stride_guarded_size(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %stride, i64 %size) {
+; CHECK-LABEL: define void @memcpy_guarded_stride_guarded_size(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]], i64 [[SIZE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[GUARD_STRIDE:%.*]] = icmp eq i64 [[STRIDE]], 4
+; CHECK-NEXT:    [[GUARD_SIZE:%.*]] = icmp eq i64 [[SIZE]], 4
+; CHECK-NEXT:    [[GUARD:%.*]] = and i1 [[GUARD_STRIDE]], [[GUARD_SIZE]]
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[LOOP_PREHEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_PREHEADER]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = mul nuw i64 [[SIZE]], [[N]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[DST]], ptr [[SRC]], i64 [[TMP0]], i1 false)
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], [[STRIDE]]
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
+; CHECK-NEXT:    [[X_NEXT]] = add nuw i64 [[X]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT_LOOPEXIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %guard.stride = icmp eq i64 %stride, 4
+  %guard.size = icmp eq i64 %size, 4
+  %guard = and i1 %guard.stride, %guard.size
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %x = phi i64 [ 0, %entry ], [ %x.next, %loop ]
+  %off = mul nuw i64 %x, %stride
+  %d = getelementptr inbounds nuw i8, ptr %dst, i64 %off
+  %s = getelementptr inbounds nuw i8, ptr %src, i64 %off
+  call void @llvm.memcpy.p0.p0.i64(ptr %d, ptr %s, i64 %size, i1 false)
+  %x.next = add nuw i64 %x, 1
+  %done = icmp eq i64 %x.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
+
+define void @memcpy_guarded_stride_guarded_size_mismatch(ptr noalias %dst, ptr noalias %src, i64 %n, i64 %stride, i64 %size) {
+; CHECK-LABEL: define void @memcpy_guarded_stride_guarded_size_mismatch(
+; CHECK-SAME: ptr noalias [[DST:%.*]], ptr noalias [[SRC:%.*]], i64 [[N:%.*]], i64 [[STRIDE:%.*]], i64 [[SIZE:%.*]]) {
+; CHECK-NEXT:  [[ENTRY:.*:]]
+; CHECK-NEXT:    [[GUARD_STRIDE:%.*]] = icmp eq i64 [[STRIDE]], 4
+; CHECK-NEXT:    [[GUARD_SIZE:%.*]] = icmp eq i64 [[SIZE]], 8
+; CHECK-NEXT:    [[GUARD:%.*]] = and i1 [[GUARD_STRIDE]], [[GUARD_SIZE]]
+; CHECK-NEXT:    br i1 [[GUARD]], label %[[LOOP_PREHEADER:.*]], label %[[EXIT:.*]]
+; CHECK:       [[LOOP_PREHEADER]]:
+; CHECK-NEXT:    br label %[[LOOP:.*]]
+; CHECK:       [[LOOP]]:
+; CHECK-NEXT:    [[X:%.*]] = phi i64 [ [[X_NEXT:%.*]], %[[LOOP]] ], [ 0, %[[LOOP_PREHEADER]] ]
+; CHECK-NEXT:    [[OFF:%.*]] = mul nuw i64 [[X]], [[STRIDE]]
+; CHECK-NEXT:    [[D:%.*]] = getelementptr inbounds nuw i8, ptr [[DST]], i64 [[OFF]]
+; CHECK-NEXT:    [[S:%.*]] = getelementptr inbounds nuw i8, ptr [[SRC]], i64 [[OFF]]
+; CHECK-NEXT:    call void @llvm.memcpy.p0.p0.i64(ptr [[D]], ptr [[S]], i64 [[SIZE]], i1 false)
+; CHECK-NEXT:    [[X_NEXT]] = add nuw i64 [[X]], 1
+; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[X_NEXT]], [[N]]
+; CHECK-NEXT:    br i1 [[DONE]], label %[[EXIT_LOOPEXIT:.*]], label %[[LOOP]]
+; CHECK:       [[EXIT_LOOPEXIT]]:
+; CHECK-NEXT:    br label %[[EXIT]]
+; CHECK:       [[EXIT]]:
+; CHECK-NEXT:    ret void
+;
+entry:
+  %guard.stride = icmp eq i64 %stride, 4
+  %guard.size = icmp eq i64 %size, 8
+  %guard = and i1 %guard.stride, %guard.size
+  br i1 %guard, label %loop, label %exit
+
+loop:
+  %x = phi i64 [ 0, %entry ], [ %x.next, %loop ]
+  %off = mul nuw i64 %x, %stride
+  %d = getelementptr inbounds nuw i8, ptr %dst, i64 %off
+  %s = getelementptr inbounds nuw i8, ptr %src, i64 %off
+  call void @llvm.memcpy.p0.p0.i64(ptr %d, ptr %s, i64 %size, i1 false)
+  %x.next = add nuw i64 %x, 1
+  %done = icmp eq i64 %x.next, %n
+  br i1 %done, label %exit, label %loop
+
+exit:
+  ret void
+}
