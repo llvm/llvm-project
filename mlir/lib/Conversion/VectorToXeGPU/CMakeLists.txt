@@ -11,6 +11,7 @@ add_mlir_conversion_library(MLIRVectorToXeGPU
   MLIRArithDialect
   MLIRMemRefDialect
   MLIRTransforms
+  MLIRValueBoundsOpInterface
   MLIRVectorDialect
   MLIRVectorToGPU
   MLIRXeGPUDialect
