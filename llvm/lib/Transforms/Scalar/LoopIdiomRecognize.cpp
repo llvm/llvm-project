@@ -820,9 +820,9 @@ matchStrideToSize(const SCEV *Stride, const SCEV *Size,
   Type *Ty = SE.getWiderType(Stride->getType(), Size->getType());
   Stride = SE.getNoopOrSignExtend(Stride, Ty);
   Size = SE.getNoopOrZeroExtend(Size, Ty);
-  const SCEV *NegStride = SE.getNegativeSCEV(Stride);
   if (Stride == Size)
     return false;
+  const SCEV *NegStride = SE.getNegativeSCEV(Stride);
   if (NegStride == Size)
     return true;
   Size = SE.applyLoopGuards(Size, Guards);
