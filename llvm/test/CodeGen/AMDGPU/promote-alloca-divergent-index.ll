@@ -185,17 +185,130 @@ define void @uniform_index_large(ptr addrspace(1) %in, ptr %out, i32 inreg %idx)
 ; LLC-NEXT:    s_wait_samplecnt 0x0
 ; LLC-NEXT:    s_wait_kmcnt 0x0
 ; LLC-NEXT:    s_clause 0x7
-; LLC-NEXT:    global_load_b128 v[32:35], v[0:1], off offset:112
-; LLC-NEXT:    global_load_b128 v[28:31], v[0:1], off offset:96
-; LLC-NEXT:    global_load_b128 v[24:27], v[0:1], off offset:80
-; LLC-NEXT:    global_load_b128 v[20:23], v[0:1], off offset:64
-; LLC-NEXT:    global_load_b128 v[16:19], v[0:1], off offset:48
-; LLC-NEXT:    global_load_b128 v[12:15], v[0:1], off offset:32
-; LLC-NEXT:    global_load_b128 v[8:11], v[0:1], off offset:16
 ; LLC-NEXT:    global_load_b128 v[4:7], v[0:1], off
-; LLC-NEXT:    s_mov_b32 m0, s0
+; LLC-NEXT:    global_load_b128 v[8:11], v[0:1], off offset:16
+; LLC-NEXT:    global_load_b128 v[12:15], v[0:1], off offset:32
+; LLC-NEXT:    global_load_b128 v[16:19], v[0:1], off offset:48
+; LLC-NEXT:    global_load_b128 v[20:23], v[0:1], off offset:64
+; LLC-NEXT:    global_load_b128 v[24:27], v[0:1], off offset:80
+; LLC-NEXT:    global_load_b128 v[28:31], v[0:1], off offset:96
+; LLC-NEXT:    global_load_b128 v[32:35], v[0:1], off offset:112
+; LLC-NEXT:    s_cmp_eq_u32 s0, 1
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 2
+; LLC-NEXT:    s_wait_loadcnt 0x7
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v5, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 3
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v6, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 4
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v7, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 5
+; LLC-NEXT:    s_wait_loadcnt 0x6
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v8, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 6
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v9, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 7
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v10, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 8
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v11, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 9
+; LLC-NEXT:    s_wait_loadcnt 0x5
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v12, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 10
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v13, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 11
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v14, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 12
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v15, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 13
+; LLC-NEXT:    s_wait_loadcnt 0x4
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v16, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 14
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v17, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 15
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v18, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 16
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v19, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 17
+; LLC-NEXT:    s_wait_loadcnt 0x3
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v20, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 18
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v21, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 19
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v22, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 20
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v23, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 21
+; LLC-NEXT:    s_wait_loadcnt 0x2
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v24, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 22
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v25, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 23
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v26, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 24
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v27, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 25
+; LLC-NEXT:    s_wait_loadcnt 0x1
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v28, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 26
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v29, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 27
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v30, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 28
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v31, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 29
 ; LLC-NEXT:    s_wait_loadcnt 0x0
-; LLC-NEXT:    v_movrels_b32_e32 v4, v4
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v32, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 30
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v33, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    s_cmp_eq_u32 s0, 31
+; LLC-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_1) | instid1(VALU_DEP_1)
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v34, vcc_lo
+; LLC-NEXT:    s_cselect_b32 vcc_lo, -1, 0
+; LLC-NEXT:    v_cndmask_b32_e32 v4, v4, v35, vcc_lo
 ; LLC-NEXT:    flat_store_b32 v[2:3], v4
 ; LLC-NEXT:    s_wait_dscnt 0x0
 ; LLC-NEXT:    s_set_pc_i64 s[30:31]
@@ -208,7 +321,6 @@ define void @uniform_index_large(ptr addrspace(1) %in, ptr %out, i32 inreg %idx)
 ; OPT-NEXT:    [[LOAD:%.*]] = extractelement <32 x i32> [[TMP1]], i32 [[IDX]]
 ; OPT-NEXT:    store i32 [[LOAD]], ptr [[OUT]], align 4
 ; OPT-NEXT:    ret void
-;
   %vec = load <32 x i32>, ptr addrspace(1) %in
   %alloca = alloca [32 x i32], align 16, addrspace(5)
   store <32 x i32> %vec, ptr addrspace(5) %alloca
