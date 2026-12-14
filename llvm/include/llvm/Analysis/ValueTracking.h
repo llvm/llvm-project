@@ -52,7 +52,7 @@ constexpr unsigned MaxLookupSearchDepth = 10;
 
 /// Default maximum number of instructions to check between assume and context
 /// instruction in willNotFreeBetween().
-constexpr unsigned MaxInstrsToCheckForFree = 33;
+constexpr unsigned MaxInstrsToCheckForFree = 32;
 
 /// Determine which bits of V are known to be either zero or one and return
 /// them in the KnownZero/KnownOne bit sets.
