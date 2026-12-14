@@ -22,6 +22,7 @@
 #include <random>
 
 namespace llvm {
+class IntrinsicInst;
 class VAArgInst;
 } // namespace llvm
 
@@ -186,25 +187,6 @@ public:
   }
   virtual void onProgramExit(const ProgramExitInfo &ExitInfo) {}
 
-  /// Hooks for target-specific variable argument handling.
-
-  virtual std::optional<AnyValue> onVAArg(VAArgInst &I, const AnyValue &VAPtr,
-                                          ExecutorBase &Exec) {
-    return std::nullopt;
-  }
-  virtual bool onVAStart(CallBase &CB, const AnyValue &VAPtr,
-                         ExecutorBase &Exec) {
-    return false;
-  }
-  virtual bool onVACopy(CallBase &CB, const AnyValue &DstVAPtr,
-                        const AnyValue &SrcVAPtr, ExecutorBase &Exec) {
-    return false;
-  }
-  virtual bool onVAEnd(CallBase &CB, const AnyValue &VAPtr,
-                       ExecutorBase &Exec) {
-    return false;
-  }
-
   virtual bool onPrint(StringRef Msg) {
     outs() << Msg;
     outs().flush();
@@ -218,6 +200,22 @@ public:
   virtual std::optional<AnyValue> onExternalCall(Function &Callee, CallBase &CB,
                                                  ArrayRef<AnyValue> Args,
                                                  ExecutorBase &Exec) {
+    return std::nullopt;
+  }
+
+  /// Called when va_arg is about to be executed. Return std::nullopt to fall
+  /// back to `onUnrecognizedInstruction`.
+  virtual std::optional<AnyValue> onVAArg(VAArgInst &I, const AnyValue &VAPtr,
+                                          ExecutorBase &Exec) {
+    return std::nullopt;
+  }
+
+  /// Called when an intrinsic call is not supported by the built-in
+  /// interpreter. Return std::nullopt to fall back to
+  /// `onUnrecognizedInstruction`.
+  virtual std::optional<AnyValue>
+  onUnsupportedIntrinsic(IntrinsicInst &II, ArrayRef<AnyValue> Args,
+                         ExecutorBase &Exec) {
     return std::nullopt;
   }
 };

@@ -2235,24 +2235,6 @@ public:
         return V;
       });
     }
-    case Intrinsic::vastart:
-      if (!Handler.onVAStart(CB, Args[0], *this)) {
-        Handler.onUnrecognizedInstruction(CB);
-        setFailed();
-      }
-      return AnyValue();
-    case Intrinsic::vacopy:
-      if (!Handler.onVACopy(CB, Args[0], Args[1], *this)) {
-        Handler.onUnrecognizedInstruction(CB);
-        setFailed();
-      }
-      return AnyValue();
-    case Intrinsic::vaend:
-      if (!Handler.onVAEnd(CB, Args[0], *this)) {
-        Handler.onUnrecognizedInstruction(CB);
-        setFailed();
-      }
-      return AnyValue();
     case Intrinsic::memcpy:
     case Intrinsic::memcpy_inline:
     case Intrinsic::memmove:
@@ -2516,6 +2498,9 @@ public:
       return callVPArithmetic(CB, Args);
 
     default:
+      if (auto Res = Handler.onUnsupportedIntrinsic(cast<IntrinsicInst>(CB),
+                                                    Args, *this))
+        return *Res;
       Handler.onUnrecognizedInstruction(CB);
       setFailed();
       return AnyValue();
