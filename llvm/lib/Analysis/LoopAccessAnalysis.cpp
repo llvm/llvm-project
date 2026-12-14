@@ -1688,8 +1688,8 @@ public:
   /// (i.e. the pointers have computable bounds). A return value of false means
   /// we couldn't analyze and generate runtime checks for all pointers in the
   /// loop, but if \p AllowPartial is set then we will have checks for those
-  /// pointers we could analyze. \p DepChecker is used to split the classes of
-  /// DepCands with unknown dependences.
+  /// pointers we could analyze. \p DepChecker is used to split and erase the
+  /// classes of DepCands with unknown dependences.
   bool canCheckPtrAtRT(RuntimePointerChecking &RtCheck, Loop *TheLoop,
                        const SymbolicStrideMap &Strides,
                        Value *&UncomputablePtr, bool AllowPartial,
@@ -2245,7 +2245,7 @@ static bool areAddrSpacesComparable(unsigned AS0, unsigned AS1,
 /// a recorded safe dependence or Unknown.
 ///
 /// Only the pairs with unknown dependences need runtime checks.
-/// Thus, splitting the class along the unknown dependencies is sound.
+/// Thus, splitting the class along the unknown dependences is sound.
 ///
 /// For example, two rows of an RGB image, r0 = img and r1 = img + S:
 ///
@@ -2290,9 +2290,14 @@ static void splitClass(MemoryDepChecker::DepCandidates &DepCands,
   // a run. It also means that unknown dependences, which come from distances
   // that are not constant, are mostly between different buckets.
   struct Bucket {
+    struct Member {
+      APInt Offset;
+      MemoryDepChecker::MemAccessInfo Access;
+    };
+
     const SCEV *Start;
     const SCEVConstant *Step;
-    SmallVector<std::pair<APInt, MemoryDepChecker::MemAccessInfo>, 4> Members;
+    SmallVector<Member, 4> Members;
   };
   SmallVector<Bucket, 4> Buckets;
   ScalarEvolution &SE = *PSE.getSE();
@@ -2313,29 +2318,29 @@ static void splitClass(MemoryDepChecker::DepCandidates &DepCands,
     });
     if (It == Buckets.end())
       It = &Buckets.emplace_back(Bucket{Start, Step, {}});
-    It->Members.emplace_back(*SE.computeConstantDifference(Start, It->Start),
-                             Access);
+    It->Members.push_back(
+        {*SE.computeConstantDifference(Start, It->Start), Access});
   }
 
   for (Bucket &B : Buckets) {
     const APInt Step = B.Step->getAPInt().abs();
     stable_sort(B.Members, [](const auto &X, const auto &Y) {
-      return X.first.slt(Y.first);
+      return X.Offset.slt(Y.Offset);
     });
     // Add a pointer to the run of the previous one, if it is at most a step
     // after it and has no unknown dependence on the run. With more than one
     // iteration, it then starts within the previous pointer's range, so the
     // ranges of a run leave no gap for an access of another sub-class, e.g.
     // a[i] and a[i + 9000] in a[i + off] = a[i] + a[i + 9000].
-    for (auto [Prev, Cur] : zip(B.Members, drop_begin(B.Members))) {
-      Value *Ptr = Cur.second.getPointer();
-      if ((Cur.first - Prev.first).ule(Step) &&
-          none_of(DepCands.members(Prev.second),
+    for (auto [Previous, Current] : zip(B.Members, drop_begin(B.Members))) {
+      Value *Ptr = Current.Access.getPointer();
+      if ((Current.Offset - Previous.Offset).ule(Step) &&
+          none_of(DepCands.members(Previous.Access),
                   [&](AccessAnalysis::MemAccessInfo M) {
                     return RtCheck.UnknownDepPtrPairs.contains(
                         {Ptr, M.getPointer()});
                   }))
-        DepCands.unionSets(Prev.second, Cur.second);
+        DepCands.unionSets(Previous.Access, Current.Access);
     }
   }
 }
@@ -2350,20 +2355,15 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
   bool CanDoRT = true;
 
   bool MayNeedRTCheck = false;
-  if (!IsRTCheckAnalysisNeeded)
-    return true;
+  if (!IsRTCheckAnalysisNeeded) return true;
 
   if (auto *Deps = DepChecker.getDependences()) {
     // If there are unknown dependences, this means runtime checks are needed to
     // ensure there's no overlap between accesses to the same underlying object.
     //
-    // Split the equivalence classes containing them from DepCands. Within
+    // Erase the equivalence classes containing them from DepCands. Within
     // such a class, only pairs with an unknown dependence need checking. The
     // other pairs are independent or have a safe dependence.
-    //
-    // Removing the class entirely can still produce a large number of element
-    // pairs with unknown dependencies that produce duplicating checks. Keeping
-    // them as equivalence classes allows us to generate less checks.
     for (const auto &Dep : *Deps) {
       if (Dep.Type != MemoryDepChecker::Dependence::Unknown) {
         assert(MemoryDepChecker::Dependence::isSafeForVectorization(Dep.Type) ==
@@ -2384,7 +2384,10 @@ bool AccessAnalysis::canCheckPtrAtRT(RuntimePointerChecking &RtCheck,
       DepCands.eraseClass(Src);
     }
 
-    // Split the classes where we detected unknown dependencies.
+    // Removing the class with unknown depedences entirely can still produce a
+    // large number of element pairs with unknown dependencies that produce
+    // duplicating checks. Keeping them as equivalence classes allows us to
+    // generate less checks.
     for (const auto *UnknownClass : RtCheck.UnknownDepCands)
       if (UnknownClass->isLeader())
         splitClass(DepCands, UnknownClass->getData(), RtCheck, PSE, TheLoop);
