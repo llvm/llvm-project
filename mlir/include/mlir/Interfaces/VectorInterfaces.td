@@ -337,8 +337,9 @@ def VectorTransferOpInterface : OpInterface<"VectorTransferOpInterface"> {
     /// Return "true" if at least one of the vector dimensions may be
     /// out-of-bounds.
     bool hasOutOfBoundsDim() {
-      return llvm::any_of($_op.getInBounds(), [](Attribute flag) {
-        return  ::llvm::cast<::mlir::BoolAttr>(flag).getValue() == false;});
+      return ::llvm::any_of($_op.getInBounds(), [](::mlir::Attribute flag) {
+        return !::llvm::cast<::mlir::BoolAttr>(flag).getValue();
+      });
     }
 
     /// Return "true" if the specified vector transfer dimension is a
