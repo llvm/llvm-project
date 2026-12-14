@@ -1847,7 +1847,9 @@ InstructionCost VPCostContext::getScalarizationOverhead(
   SmallVector<Type *> Tys;
   for (auto *Op : Operands) {
     if (isa<VPIRValue>(Op) ||
-        (!AlwaysIncludeReplicatingR && isa<VPReplicateRecipe>(Op)) ||
+        (!AlwaysIncludeReplicatingR &&
+         isa<VPReplicateRecipe, VPPredInstPHIRecipe>(Op) &&
+         vputils::onlyScalarValuesOrLanesUsed(Op)) ||
         (isa<VPReplicateRecipe>(Op) &&
          cast<VPReplicateRecipe>(Op)->getOpcode() == Instruction::Load) ||
         !UniqueOperands.insert(Op).second)
