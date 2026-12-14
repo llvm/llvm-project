@@ -6375,10 +6375,15 @@ public:
     std::string Receiver;
     if (MD && MD->isExplicitObjectMemberFunction() && FD->getNumParams()) {
       QualType Self = FD->getParamDecl(0)->getType();
-      if (const auto *BT = Self->getAs<BorrowType>())
-        Receiver = BT->getPointeeType().isConstQualified() ? "&self"
-                                                           : "&mut self";
-      else
+      if (const auto *BT = Self->getAs<BorrowType>()) {
+        // The borrow's lifetime is the first of its arguments.
+        std::string Lifetime;
+        if (!ParamArgs.empty() && !ParamArgs[0].empty())
+          Lifetime = lifetimeName(ParamArgs[0].front()) + " ";
+        Receiver = "&" + Lifetime +
+                   (BT->getPointeeType().isConstQualified() ? "self"
+                                                            : "mut self");
+      } else
         Receiver = "self";
       First = 1;
     } else if (MD && MD->isInstance() && !isa<CXXConstructorDecl>(MD)) {
