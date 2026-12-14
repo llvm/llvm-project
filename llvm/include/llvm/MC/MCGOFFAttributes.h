@@ -92,12 +92,18 @@ struct ERAttr {
   GOFF::ESDBindingScope BindingScope = GOFF::ESD_BSC_Unspecified;
 };
 
-// Predefined GOFF class names.
+// Predefined GOFF class names for 64-bit XPLINK.
 constexpr StringLiteral CLASS_CODE = "C_CODE64";
 constexpr StringLiteral CLASS_WSA = "C_WSA64";
 constexpr StringLiteral CLASS_DATA = "C_DATA64";
 constexpr StringLiteral CLASS_PPA2 = "C_@@QPPA2";
 constexpr StringLiteral CLASS_SINIT = "C_@@SQINIT";
+
+// Predefined GOFF class names for 32-bit XPLINK.
+constexpr StringLiteral CLASS_CODE32 = "C_CODE";
+constexpr StringLiteral CLASS_WSA32 = "C_WSA";
+constexpr StringLiteral CLASS_PPA2_32 = "C_@@PPA2";
+constexpr StringLiteral CLASS_SINIT32 = "C_@@SINIT";
 
 } // namespace GOFF
 } // namespace llvm

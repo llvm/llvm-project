@@ -17,15 +17,15 @@ using namespace llvm;
 namespace {
 class SystemZGOFFObjectWriter : public MCGOFFObjectTargetWriter {
 public:
-  SystemZGOFFObjectWriter();
+  SystemZGOFFObjectWriter(bool Is64Bit);
 
   unsigned getRelocType(const MCValue &Target,
                         const MCFixup &Fixup) const override;
 };
 } // end anonymous namespace
 
-SystemZGOFFObjectWriter::SystemZGOFFObjectWriter()
-    : MCGOFFObjectTargetWriter() {}
+SystemZGOFFObjectWriter::SystemZGOFFObjectWriter(bool Is64Bit)
+    : MCGOFFObjectTargetWriter(Is64Bit) {}
 
 unsigned SystemZGOFFObjectWriter::getRelocType(const MCValue &Target,
                                                const MCFixup &Fixup) const {
@@ -48,6 +48,7 @@ unsigned SystemZGOFFObjectWriter::getRelocType(const MCValue &Target,
   llvm_unreachable("Modifier not supported");
 }
 
-std::unique_ptr<MCObjectTargetWriter> llvm::createSystemZGOFFObjectWriter() {
-  return std::make_unique<SystemZGOFFObjectWriter>();
+std::unique_ptr<MCObjectTargetWriter>
+llvm::createSystemZGOFFObjectWriter(bool Is64Bit) {
+  return std::make_unique<SystemZGOFFObjectWriter>(Is64Bit);
 }

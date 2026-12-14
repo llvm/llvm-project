@@ -22,8 +22,10 @@ class MCSymbolGOFF;
 class raw_pwrite_stream;
 
 class MCGOFFObjectTargetWriter : public MCObjectTargetWriter {
+  const unsigned Is64Bit : 1;
+
 protected:
-  MCGOFFObjectTargetWriter() = default;
+  MCGOFFObjectTargetWriter(bool Is64Bit) : Is64Bit(Is64Bit) {};
 
 public:
   enum RLDRelocationType {
@@ -37,6 +39,8 @@ public:
   };
 
   ~MCGOFFObjectTargetWriter() override = default;
+
+  bool is64Bit() const { return Is64Bit; }
 
   virtual unsigned getRelocType(const MCValue &Target,
                                 const MCFixup &Fixup) const = 0;
@@ -107,6 +111,8 @@ public:
                         MCValue Target, uint64_t &FixedValue) override;
 
   uint64_t writeObject() override;
+
+  bool is64Bit() const { return TargetObjectWriter->is64Bit(); }
 };
 
 /// \brief Construct a new GOFF writer instance.
