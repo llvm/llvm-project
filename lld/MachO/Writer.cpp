@@ -830,49 +830,112 @@ static void addNonWeakDefinition(const Defined *defined) {
     in.weakBinding->addNonWeakDefinition(defined);
 }
 
-void Writer::scanSymbols() {
-  TimeTraceScope timeScope("Scan symbols");
-  ObjCSelRefsHelper::initialize();
-  for (Symbol *sym : symtab->getSymbols()) {
+struct SymScanChunk {
+  SmallVector<const Defined *, 0> weakOverrides;
+  SmallVector<Symbol *, 0> objcStubSyms;
+  DenseMap<DylibFile *, RefState> dylibRefStates;
+};
+
+struct Chunking {
+  size_t count;
+  size_t size;
+};
+
+static Chunking computeChunking(size_t numItems, size_t targetChunks) {
+  if (numItems == 0)
+    return {0, 0};
+  size_t chunkSize = divideCeil(numItems, targetChunks);
+  size_t numChunks = divideCeil(numItems, chunkSize);
+  return {numChunks, chunkSize};
+}
+
+static void scanSymbolChunk(ArrayRef<Symbol *> syms, SymScanChunk &out,
+                            UnwindInfoSection::ShardedSymbols &unwindOut) {
+  for (Symbol *sym : syms) {
     if (auto *defined = dyn_cast<Defined>(sym)) {
       if (!defined->isLive())
         continue;
       if (defined->overridesWeakDef)
-        addNonWeakDefinition(defined);
+        out.weakOverrides.push_back(defined);
       if (!defined->isAbsolute() && isCodeSection(*defined->isec()))
-        in.unwindInfo->addSymbol(defined);
-    } else if (const auto *dysym = dyn_cast<DylibSymbol>(sym)) {
+        UnwindInfoSection::addShardedSymbol(unwindOut, defined);
+      continue;
+    }
+    if (const auto *dysym = dyn_cast<DylibSymbol>(sym)) {
       // This branch intentionally doesn't check isLive().
       if (dysym->isDynamicLookup())
         continue;
-      dysym->getFile()->refState =
-          std::max(dysym->getFile()->refState, dysym->getRefState());
-    } else if (isa<Undefined>(sym)) {
-      if (ObjCStubsSection::isObjCStubSymbol(sym)) {
-        // When -dead_strip is enabled, we don't want to emit any dead stubs.
-        // Although this stub symbol is yet undefined, addSym() was called
-        // during MarkLive.
-        if (config->deadStrip) {
-          if (!sym->isLive())
-            continue;
-        }
+      RefState &rs = out.dylibRefStates[dysym->getFile()];
+      rs = std::max(rs, dysym->getRefState());
+      continue;
+    }
+    if (!isa<Undefined>(sym) || !ObjCStubsSection::isObjCStubSymbol(sym))
+      continue;
+    // When -dead_strip is enabled, we don't want to emit any dead stubs.
+    // Although this stub symbol is yet undefined, addSym() was called during
+    // MarkLive.
+    if (config->deadStrip && !sym->isLive())
+      continue;
+    out.objcStubSyms.push_back(sym);
+  }
+}
+
+static void
+scanLocalUnwindSymbols(ArrayRef<InputFile *> files,
+                       UnwindInfoSection::ShardedSymbols &unwindOut) {
+  for (InputFile *file : files) {
+    auto *objFile = dyn_cast<ObjFile>(file);
+    if (!objFile)
+      continue;
+    for (Symbol *sym : objFile->symbols) {
+      auto *defined = dyn_cast_or_null<Defined>(sym);
+      if (!defined || !defined->isLive() || defined->isExternal() ||
+          defined->isAbsolute() || !isCodeSection(*defined->isec()))
+        continue;
+      UnwindInfoSection::addShardedSymbol(unwindOut, defined);
+    }
+  }
+}
+
+void Writer::scanSymbols() {
+  TimeTraceScope timeScope("Scan symbols");
+  ObjCSelRefsHelper::initialize();
+
+  // Oversubscribe 2x to smooth out load imbalance across chunks.
+  size_t targetChunks = parallel::getThreadCount() * 2;
+  ArrayRef<Symbol *> syms = symtab->getSymbols();
+  ArrayRef<InputFile *> files = inputFiles.getArrayRef();
+  Chunking symPlan = computeChunking(syms.size(), targetChunks);
+  Chunking filePlan = computeChunking(files.size(), targetChunks);
+
+  std::vector<UnwindInfoSection::ShardedSymbols> unwindChunks(symPlan.count +
+                                                              filePlan.count);
+  {
+    std::vector<SymScanChunk> symChunks(symPlan.count);
+    parallelFor(0, symPlan.count, [&](size_t ci) {
+      size_t start = ci * symPlan.size;
+      size_t len = std::min(symPlan.size, syms.size() - start);
+      scanSymbolChunk(syms.slice(start, len), symChunks[ci], unwindChunks[ci]);
+    });
+
+    for (const SymScanChunk &chunk : symChunks) {
+      for (const Defined *d : chunk.weakOverrides)
+        addNonWeakDefinition(d);
+      for (const auto &[df, rs] : chunk.dylibRefStates)
+        df->refState = std::max(df->refState, rs);
+      for (Symbol *sym : chunk.objcStubSyms)
         in.objcStubs->addEntry(sym);
-      }
     }
   }
 
-  for (const InputFile *file : inputFiles) {
-    if (auto *objFile = dyn_cast<ObjFile>(file))
-      for (Symbol *sym : objFile->symbols) {
-        if (auto *defined = dyn_cast_or_null<Defined>(sym)) {
-          if (!defined->isLive())
-            continue;
-          if (!defined->isExternal() && !defined->isAbsolute() &&
-              isCodeSection(*defined->isec()))
-            in.unwindInfo->addSymbol(defined);
-        }
-      }
-  }
+  parallelFor(0, filePlan.count, [&](size_t ci) {
+    size_t start = ci * filePlan.size;
+    size_t len = std::min(filePlan.size, files.size() - start);
+    scanLocalUnwindSymbols(files.slice(start, len),
+                           unwindChunks[symPlan.count + ci]);
+  });
+
+  in.unwindInfo->addSymbols(unwindChunks);
 }
 
 // TODO: ld64 enforces the old load commands in a few other cases.
