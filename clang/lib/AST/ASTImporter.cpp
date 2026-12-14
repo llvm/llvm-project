@@ -7089,6 +7089,9 @@ ExpectedStmt ASTNodeImporter::VisitGCCAsmStmt(GCCAsmStmt *S) {
     Names.push_back(ToII);
   }
 
+  for (unsigned I = 0, E = S->getNumLabels(); I != E; I++)
+    Names.push_back(Importer.Import(S->getLabelIdentifier(I)));
+
   SmallVector<Expr *, 4> Clobbers;
   for (unsigned I = 0, E = S->getNumClobbers(); I != E; I++) {
     if (auto ClobberOrErr = import(S->getClobberExpr(I)))
