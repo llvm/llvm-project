@@ -361,6 +361,10 @@ void SparcAsmPrinter::emitInstruction(const MachineInstr *MI) {
   case SP::GETPCX:
     LowerGETPCXAndEmitMCInsts(MI, getSubtargetInfo());
     return;
+  case TargetOpcode::PATCHABLE_FUNCTION_ENTER:
+    emitNops(MF->getFunction().getFnAttributeAsParsedInteger(
+        "patchable-function-entry"));
+    return;
   }
   MachineBasicBlock::const_instr_iterator I = MI->getIterator();
   MachineBasicBlock::const_instr_iterator E = MI->getParent()->instr_end();

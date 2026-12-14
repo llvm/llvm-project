@@ -204,8 +204,10 @@ static bool checkSeqTN0010(MachineBasicBlock::iterator I,
 // Do not allow functions to begin with an atomic instruction
 static bool checkSeqTN0010First(MachineBasicBlock &MBB,
                                 const TargetInstrInfo *TII) {
-  MachineBasicBlock::iterator I =
-      skipMetaInstructionsForward(MBB.begin(), MBB.end());
+  // PATCHABLE_FUNCTION_ENTER is empty for -fpatchable-function-entry=N,N.
+  MachineBasicBlock::iterator I = find_if(MBB, [&](const MachineInstr &MI) {
+    return TII->getInstSizeInBytes(MI) != 0;
+  });
   if (I == MBB.end())
     return false;
   if (!isAtomic(I))
