@@ -22,6 +22,12 @@ registration winning. They were previously ignored when expanding `$_self` and
 `$_builder`. `FmtContext::getSubstFor("_self")` likewise returns that binding
 instead of nothing.
 
+Operation trait predicates with unavailable substitutions now fail during
+TableGen generation with a source diagnostic instead of leaving
+`<no-subst-found>` in generated C++. Out-of-tree `.td` files must provide the
+required bindings. In particular, use `$_op` to refer to the operation in a
+trait predicate, or `!subst` to replace `$_self` with the intended expression.
+
 ### CMake generated-header dependencies
 
 Object libraries used to wait for their public link providers as whole
