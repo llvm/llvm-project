@@ -904,10 +904,10 @@ def OpenACC_AllocOp : OpenACC_Op<"alloc",
     pointer to it. The op takes no device operand, so the device is the one
     the runtime has selected. The memory is released by a matching `acc.free`.
 
-    The allocation size is specified either directly as a byte count via `size`
-    or by an allocated type `allocType` with optional variadic `counts`
-    multipliers (total size is `sizeof(allocType) * product(counts)`). Exactly
-    one of `size` or `allocType` must be provided.
+    The allocation size is specified by an allocated type `allocType` with
+    optional variadic `counts` multipliers (total size is
+    `sizeof(allocType) * product(counts)`). To allocate a given number of bytes,
+    use byte-sized type such as `i8` along with the byte count in `count(...)`.
 
     The `async` clause operand selects the queue the allocation is ordered on.
     `asyncOnly` gives an `async` clause without a value.
@@ -916,22 +916,29 @@ def OpenACC_AllocOp : OpenACC_Op<"alloc",
     ```mlir
     %p0 = acc.alloc f32 async() -> !llvm.ptr
     %p1 = acc.alloc f32 count(%n : index) async() -> !llvm.ptr
-    %p2 = acc.alloc size(%bytes : i64) async() -> !llvm.ptr
+    %p2 = acc.alloc i8 count(%bytes : i64) async() -> !llvm.ptr
     ```
   }];
 
   let arguments = (ins
-      OptionalAttr<TypeAttr>:$allocType,
+      TypeAttr:$allocType,
       Variadic<IntOrIndex>:$counts,
-      Optional<IntOrIndex>:$size,
       Optional<IntOrIndex>:$asyncOperand,
       UnitAttr:$asyncOnly);
 
   let results = (outs Res<OpenACC_PointerLikeType, "", [MemAlloc<DefaultResource>]>:$ptr);
 
+  let builders = [
+    OpBuilder<(ins "Type":$ptrType, "Value":$byteSize,
+                   CArg<"Value", "{}">:$asyncOperand,
+                   CArg<"bool", "false">:$asyncOnly), [{
+      build($_builder, $_state, ptrType, $_builder.getI8Type(),
+            ValueRange{byteSize}, asyncOperand, asyncOnly);
+    }]>
+  ];
+
   let assemblyFormat = [{
-    ($allocType^ (`count` `(` $counts^ `:` type($counts) `)`)?)?
-    (`size` `(` $size^ `:` type($size) `)`)?
+    $allocType (`count` `(` $counts^ `:` type($counts) `)`)?
     `async` `(` ($asyncOperand^ `:` type($asyncOperand))? `)`
     prop-dict attr-dict `->` type($ptr)
   }];

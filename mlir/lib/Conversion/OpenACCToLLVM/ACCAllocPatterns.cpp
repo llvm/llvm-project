@@ -46,37 +46,35 @@ struct AllocOpLowering : public ConvertOpToLLVMPattern<acc::AllocOp> {
   matchAndRewrite(acc::AllocOp op, OpAdaptor adaptor,
                   ConversionPatternRewriter &rewriter) const override {
     Location loc = op.getLoc();
+    Type allocTy = op.getAllocType();
+    ModuleOp module = op->getParentOfType<ModuleOp>();
+    int64_t staticCount = 1;
+    auto sizeAndAlign = accSupport.getTypeSizeAndAlignment(allocTy, module);
+    if (!sizeAndAlign) {
+      if (auto shapedTy = dyn_cast<ShapedType>(allocTy);
+          shapedTy && shapedTy.hasRank()) {
+        for (int64_t dim : shapedTy.getShape())
+          if (!ShapedType::isDynamic(dim))
+            staticCount *= dim;
+        sizeAndAlign = accSupport.getTypeSizeAndAlignment(
+            shapedTy.getElementType(), module);
+      } else if (Type convertedTy = getTypeConverter()->convertType(allocTy))
+        sizeAndAlign = accSupport.getTypeSizeAndAlignment(convertedTy, module);
+    }
+    if (!sizeAndAlign || sizeAndAlign->first.isScalable() ||
+        sizeAndAlign->second.isScalable())
+      return op.emitOpError("cannot determine size of allocated type: ")
+             << allocTy;
+    uint64_t elemBytes = llvm::alignTo(sizeAndAlign->first.getFixedValue(),
+                                       sizeAndAlign->second.getFixedValue());
+    int64_t staticBytes = static_cast<int64_t>(elemBytes) * staticCount;
     Value size;
-    if (Value byteSize = adaptor.getSize())
-      size = castToI64(loc, byteSize, rewriter);
-    else {
-      Type allocTy = *op.getAllocType();
-      ModuleOp module = op->getParentOfType<ModuleOp>();
-      int64_t staticCount = 1;
-      auto sizeAndAlign = accSupport.getTypeSizeAndAlignment(allocTy, module);
-      if (!sizeAndAlign) {
-        if (auto shapedTy = dyn_cast<ShapedType>(allocTy);
-            shapedTy && shapedTy.hasRank()) {
-          for (int64_t dim : shapedTy.getShape())
-            if (!ShapedType::isDynamic(dim))
-              staticCount *= dim;
-          sizeAndAlign = accSupport.getTypeSizeAndAlignment(
-              shapedTy.getElementType(), module);
-        } else if (Type convertedTy = getTypeConverter()->convertType(allocTy))
-          sizeAndAlign =
-              accSupport.getTypeSizeAndAlignment(convertedTy, module);
-      }
-      if (!sizeAndAlign || sizeAndAlign->first.isScalable() ||
-          sizeAndAlign->second.isScalable())
-        return op.emitOpError("cannot determine size of allocated type: ")
-               << allocTy;
-      uint64_t elemBytes = llvm::alignTo(sizeAndAlign->first.getFixedValue(),
-                                         sizeAndAlign->second.getFixedValue());
-      size = acc::constantI64(
-          loc, static_cast<int64_t>(elemBytes) * staticCount, rewriter);
-      for (Value count : adaptor.getCounts())
-        size = LLVM::MulOp::create(rewriter, loc, size,
-                                   castToI64(loc, count, rewriter));
+    if (staticBytes != 1 || adaptor.getCounts().empty())
+      size = acc::constantI64(loc, staticBytes, rewriter);
+    for (Value count : adaptor.getCounts()) {
+      Value countI64 = castToI64(loc, count, rewriter);
+      size =
+          size ? LLVM::MulOp::create(rewriter, loc, size, countI64) : countI64;
     }
 
     Value deviceType = acc::constantI64(

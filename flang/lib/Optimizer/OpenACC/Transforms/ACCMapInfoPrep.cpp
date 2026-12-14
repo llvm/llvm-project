@@ -520,11 +520,7 @@ static void materializeMapInfoForEntryOp(
 /// Lower FIR array and character types on `acc.alloc` to scalar element types
 /// by folding static extents and character lengths into `count` operands.
 static void prepareAllocOp(acc::AllocOp op) {
-  std::optional<Type> allocType = op.getAllocType();
-  if (!allocType)
-    return;
-
-  Type ty = *allocType;
+  Type ty = op.getAllocType();
   int64_t staticCount = 1;
   bool changed = false;
 
@@ -557,9 +553,9 @@ static void prepareAllocOp(acc::AllocOp op) {
     counts.push_back(
         arith::ConstantIndexOp::create(builder, op.getLoc(), staticCount));
 
-  auto newAlloc = acc::AllocOp::create(builder, op.getLoc(), op.getType(),
-                                       TypeAttr::get(ty), counts, Value{},
-                                       op.getAsyncOperand(), op.getAsyncOnly());
+  auto newAlloc = acc::AllocOp::create(builder, op.getLoc(), op.getType(), ty,
+                                       counts, op.getAsyncOperand(),
+                                       op.getAsyncOnly());
   op.replaceAllUsesWith(newAlloc.getResult());
   op.erase();
 }

@@ -84,7 +84,7 @@ module {
 // CHECK: llvm.call @__tgt_acc_alloc(%{{[^,]+}}, %{{[^,]+}}, %[[SIZE]], %{{[^)]+}})
 module {
   func.func @test_alloc_byte_size(%bytes: i32) -> !llvm.ptr {
-    %p = acc.alloc size(%bytes : i32) async() -> !llvm.ptr
+    %p = acc.alloc i8 count(%bytes : i32) async() -> !llvm.ptr
     return %p : !llvm.ptr
   }
 }
