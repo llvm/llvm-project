@@ -216,15 +216,16 @@ def ROCDL_DsPermuteOp : ROCDL_ConcreteNonMemIntrOp<"ds_permute", [], 1>,
     $index `,` $src  attr-dict `:` `(` type($index) `,` type($src) `)` `->` type($res)
    }];
   let description = [{
-    Perform a forward permute (scatter) across lanes.
+    Perform a forward permute (push/scatter) across lanes using DS/LDS permute hardware.
 
-    Each active lane sends its `src` value to the destination lane
-    selected by `index`, which is expressed in bytes (4 bytes per lane).
-    In contrast, `rocdl.ds_bpermute` reads from the selected lane.
+    Each active lane writes its `src` value to the lane whose byte address is
+    given by `index` (i.e. lane id = `index / 4`). This is the forward
+    counterpart of `rocdl.ds_bpermute`, which takes `index` in the same
+    byte-address form but reads `src` from the selected lane instead.
 
     Example:
     ```mlir
-    // Scatter each lane's value to the lane selected by %index.
+    // Push each lane's value to the lane at byte address %index.
     %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32
     ```
   }];
@@ -243,7 +244,7 @@ def ROCDL_DsBpermuteOp : ROCDL_ConcreteNonMemIntrOp<"ds_bpermute", [], 1>,
     Each lane reads the value of `src` from the lane whose byte address is
     given by `index` (i.e. lane id = `index / 4`).
 
-    This is “backward” (pull) in contrast to `ds_permute_b32`, which is
+    This is “backward” (pull) in contrast to `rocdl.ds_permute`, which is
     “forward” (push/scatter).
 
     Example:
