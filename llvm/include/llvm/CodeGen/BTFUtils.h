@@ -36,6 +36,7 @@ inline const DIType *getBTFValueType(const DIType *Ty) {
 /// Return the bit offset used to order an element of a BTF structure record.
 inline uint64_t getBTFRecordElementOffset(const DINode *Element) {
   switch (Element->getTag()) {
+  case dwarf::DW_TAG_inheritance:
   case dwarf::DW_TAG_member:
     return cast<DIDerivedType>(Element)->getOffsetInBits();
   case dwarf::DW_TAG_variant_part:

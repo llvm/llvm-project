@@ -16,6 +16,8 @@
 
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/StringMap.h"
 #include "llvm/CodeGen/DebugHandlerBase.h"
 #include "llvm/DebugInfo/BTF/BTF.h"
@@ -254,10 +256,8 @@ public:
 class BTFStringTable {
   /// String table size in bytes.
   uint32_t Size;
-  /// A mapping from string table offset to the index
-  /// of the Table. It is used to avoid putting
-  /// duplicated strings in the table.
-  std::map<uint32_t, uint32_t> OffsetToIdMap;
+  /// Map from string content to its byte offset in the string table.
+  StringMap<uint32_t> StringOffsets;
   /// A vector of strings to represent the string table.
   std::vector<std::string> Table;
 
@@ -307,17 +307,22 @@ protected:
   uint32_t ArrayIndexTypeId;
   BTFStringTable StringTable;
   std::vector<std::unique_ptr<BTFTypeBase>> TypeEntries;
+  size_t NumCompletedTypes = 0;
   DenseMap<const DIType *, uint32_t> DIToIdMap;
+  DenseSet<const DIType *> UnrepresentableTypes;
   std::map<uint32_t, std::vector<BTFFuncInfo>> FuncInfoTable;
   std::map<uint32_t, std::vector<BTFLineInfo>> LineInfoTable;
   std::map<uint32_t, std::vector<BTFFieldReloc>> FieldRelocTable;
   StringMap<std::vector<std::string>> FileContent;
   std::map<std::string, std::unique_ptr<BTFKindDataSec>, std::less<>>
       DataSecEntries;
-  std::vector<BTFTypeStruct *> StructTypes;
-  std::map<const DICompositeType *,
-           std::vector<std::pair<const DIDerivedType *, BTFTypeDerived *>>>
-      FixupDerivedTypes;
+  DenseSet<const DICompileUnit *> ProcessedCUs;
+  DenseSet<const DISubprogram *> ProcessedSubprograms;
+  DenseSet<const DICompositeType *> RepresentableRecords;
+  DenseMap<const MDString *, uint32_t> ODRRecordIds;
+  using DerivedTypeFixups =
+      std::vector<std::pair<const DIDerivedType *, BTFTypeDerived *>>;
+  MapVector<const DICompositeType *, DerivedTypeFixups> FixupDerivedTypes;
   std::set<const Function *> ProtoFunctions;
 
   /// Add types to TypeEntries.
@@ -347,6 +352,7 @@ protected:
   void visitEnumType(const DICompositeType *ETy, uint32_t &TypeId);
   void visitDerivedType(const DIDerivedType *DTy, uint32_t &TypeId,
                         bool CheckPointer, bool SeenPointer);
+  bool isRepresentableValueType(const DIType *Ty);
   /// @}
 
   /// Check whether the type is a forward declaration candidate or not.
@@ -368,6 +374,14 @@ protected:
   /// Whether to collect and emit .BTF.ext (FuncInfo, LineInfo, FieldReloc).
   virtual bool shouldEmitBTFExt() const { return false; }
 
+  /// Whether to prune unreferenced CU/local types and pointer-only struct
+  /// pointees into forward declarations (matching GCC -gprune-btf).
+  virtual bool shouldPruneBTF() const { return false; }
+
+  /// Whether unrepresentable array dimensions/elements should emit a backend
+  /// diagnostic rather than omitting the unrepresentable type.
+  virtual bool diagnoseUnsupportedArrays() const { return false; }
+
   /// Generate types and variables for globals.
   virtual void processGlobals();
 
@@ -377,6 +391,9 @@ protected:
 
   /// Generate types for function prototypes.
   void processFuncPrototypes(const Function *);
+
+  void processCompileUnitTypes(const DICompileUnit *Unit);
+  void processRetainedNodes(const DISubprogram *SP);
 
   /// Generate types for decl annotations.
   void processDeclAnnotations(DINodeArray Annotations, uint32_t BaseTypeId,
@@ -434,10 +451,10 @@ public:
 
   /// Get the type id for a particular DIType.
   uint32_t getTypeId(const DIType *Ty) {
-    assert(Ty && "Invalid null Type");
-    assert(DIToIdMap.find(Ty) != DIToIdMap.end() &&
-           "DIType not added in the BDIToIdMap");
-    return DIToIdMap[Ty];
+    auto It = DIToIdMap.find(Ty);
+    assert((It != DIToIdMap.end() || UnrepresentableTypes.contains(Ty)) &&
+           "DIType not added");
+    return It == DIToIdMap.end() ? 0 : It->second;
   }
 
   /// Called at the beginning of instruction processing, before line info.
