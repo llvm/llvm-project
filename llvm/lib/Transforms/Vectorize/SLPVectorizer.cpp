@@ -837,7 +837,7 @@ public:
         : UserTE(UserTE), EdgeIdx(EdgeIdx) {}
     /// The user TreeEntry.
     TreeEntry *UserTE = nullptr;
-    /// The operand index of the use.
+    /// The operand index of the use, or a unique index of a root with no user.
     unsigned EdgeIdx = UINT_MAX;
 #ifndef NDEBUG
     friend inline raw_ostream &operator<<(raw_ostream &OS,
@@ -3508,8 +3508,7 @@ private:
       Shared.MustGather.insert_range(VL);
     }
 
-    if (UserTreeIdx.UserTE)
-      Last->UserTreeIndex = UserTreeIdx;
+    Last->UserTreeIndex = UserTreeIdx;
     return Last;
   }
 
@@ -12413,7 +12412,8 @@ void BoUpSLP::tryToVectorizeSplatGatheredScalars() {
       if (!Analysis.buildInstructionsState(Group.getArrayRef(), *this))
         continue;
       unsigned PrevSize = Candidate.VectorizableTree.size();
-      buildTreeRec(Group.getArrayRef(), 0, EdgeInfo());
+      // Copyable schedule data is keyed by edge, so each root needs its own.
+      buildTreeRec(Group.getArrayRef(), 0, EdgeInfo(nullptr, PrevSize));
       if (PrevSize == Candidate.VectorizableTree.size())
         continue;
       TreeEntry *NewRoot = Candidate.VectorizableTree[PrevSize].get();

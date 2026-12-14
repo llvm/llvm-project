@@ -1902,11 +1902,15 @@ bool RISCVInstructionSelector::replacePtrWithInt(MachineInstr &MI,
                                                  unsigned OpIdx) {
   MachineOperand &Op = MI.getOperand(OpIdx);
   Register PtrReg = Op.getReg();
-  assert(MRI->getType(PtrReg).isPointer() && "Operand is not a pointer!");
+  LLT PtrTy = MRI->getType(PtrReg);
+  assert(PtrTy.getScalarType().isPointer() && "Operand is not a pointer!");
 
+  // Pointers are XLEN bits wide, so a pointer (vector) has the same bits as an
+  // XLEN integer (vector). Keep the operand's shape and register bank.
   const LLT iXLen = LLT::integer(STI.getXLen());
-  Register IntReg = MRI->createGenericVirtualRegister(iXLen);
-  MRI->setRegBank(IntReg, RBI.getRegBank(RISCV::GPRBRegBankID));
+  LLT IntTy = PtrTy.isVector() ? PtrTy.changeElementType(iXLen) : iXLen;
+  Register IntReg = MRI->createGenericVirtualRegister(IntTy);
+  MRI->setRegBank(IntReg, *RBI.getRegBank(PtrReg, *MRI, TRI));
   MachineInstr *PtrToInt = BuildMI(*MI.getParent(), MI, MI.getDebugLoc(),
                                    TII.get(TargetOpcode::G_PTRTOINT), IntReg)
                                .addReg(PtrReg);
@@ -1923,6 +1927,16 @@ void RISCVInstructionSelector::preISelLower(MachineInstr &MI) {
     replacePtrWithInt(MI, 1);
     MI.setDesc(TII.get(TargetOpcode::G_ADD));
     MRI->setType(DstReg, iXLen);
+    break;
+  }
+  case TargetOpcode::G_ICMP: {
+    // The vector compare patterns only match integer vectors, so compare
+    // pointer vectors as integer vectors.
+    LLT Ty = MRI->getType(MI.getOperand(2).getReg());
+    if (Ty.isVector() && Ty.getElementType().isPointer()) {
+      replacePtrWithInt(MI, 2);
+      replacePtrWithInt(MI, 3);
+    }
     break;
   }
   case TargetOpcode::G_PTRMASK: {
