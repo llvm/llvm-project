@@ -5676,6 +5676,21 @@ static std::string getGNUProperty(uint32_t Type, uint32_t DataSize,
     if (PrData)
       OS << format("<unknown flags: 0x%x>", PrData);
     return str;
+  case GNU_PROPERTY_1_AND:
+    OS << "generic feature: ";
+    if (DataSize != 4) {
+      OS << format("<corrupt length: 0x%x>", DataSize);
+      return str;
+    }
+    PrData = endian::read32<ELFT::Endianness>(Data.data());
+    if (PrData == 0) {
+      OS << "<None>";
+      return str;
+    }
+    DumpBit(GNU_PROPERTY_1_FRAME_CHAIN, "frame-chain");
+    if (PrData)
+      OS << format("<unknown flags: 0x%x>", PrData);
+    return str;
   }
 }
 
