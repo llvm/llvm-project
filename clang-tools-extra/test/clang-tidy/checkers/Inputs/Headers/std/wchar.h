@@ -17,12 +17,12 @@ typedef __WCHAR_TYPE__ wchar_t;
 typedef __builtin_va_list va_list;
 typedef struct _FILE FILE;
 
-int vwscanf( const wchar_t* format, va_list vlist );
-int vfwscanf( FILE* stream, const wchar_t* format, va_list vlist );
-int vswscanf( const wchar_t* buffer, const wchar_t* format, va_list vlist );
-int swscanf (const wchar_t* ws, const wchar_t* format, ...);
-int wscanf( const wchar_t *format, ... );
-int fwscanf( FILE *stream, const wchar_t *format, ... );
+int vwscanf(const wchar_t* format, va_list vlist);
+int vfwscanf(FILE* stream, const wchar_t* format, va_list vlist);
+int vswscanf(const wchar_t* buffer, const wchar_t* format, va_list vlist);
+int swscanf(const wchar_t* ws, const wchar_t* format, ...);
+int wscanf(const wchar_t *format, ... );
+int fwscanf(FILE *stream, const wchar_t *format, ... );
 
 #ifdef __cplusplus
 namespace std {

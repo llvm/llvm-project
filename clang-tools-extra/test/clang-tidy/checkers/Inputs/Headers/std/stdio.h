@@ -24,21 +24,21 @@ typedef __typeof(sizeof(int)) size_t;
 typedef __builtin_va_list va_list;
 #define NULL (0)
 
-int fscanf ( FILE *restrict stream, const char *restrict format, ... );
-int scanf ( const char *restrict format, ... );
-int sscanf ( const char *restrict s, const char *restrict format, ...);
-int vscanf( const char *restrict format, va_list vlist );
-int vfscanf ( FILE *restrict stream, const char *restrict format,
-    va_list arg );
-int vsscanf( const char *restrict buffer, const char *restrict format,
-    va_list vlist );
+int fscanf(FILE *restrict stream, const char *restrict format, ... );
+int scanf(const char *restrict format, ... );
+int sscanf(const char *restrict s, const char *restrict format, ...);
+int vscanf(const char *restrict format, va_list vlist);
+int vfscanf(FILE *restrict stream, const char *restrict format,
+    va_list arg);
+int vsscanf(const char *restrict buffer, const char *restrict format,
+    va_list vlist);
 
-int printf( const char* format, ... );
-int sprintf( char* buffer, const char* format, ... );
-int vsprintf (char * s, const char * format, va_list arg );
-int vsnprintf (char * s, size_t n, const char * format, va_list arg );
-int fprintf( FILE* stream, const char* format, ... );
-int snprintf( char* restrict buffer, size_t bufsz,
+int printf(const char* format, ... );
+int sprintf(char* buffer, const char* format, ... );
+int vsprintf(char * s, const char * format, va_list arg);
+int vsnprintf(char * s, size_t n, const char * format, va_list arg);
+int fprintf(FILE* stream, const char* format, ... );
+int snprintf(char* restrict buffer, size_t bufsz,
               const char* restrict format, ... );
 
 #ifdef __cplusplus
