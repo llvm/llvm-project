@@ -7,34 +7,43 @@ define %"struct.std::complex" @complex_mul_v2f64_lcssa(ptr %a, ptr %b) {
 ; CHECK-LABEL: define %"struct.std::complex" @complex_mul_v2f64_lcssa(
 ; CHECK-SAME: ptr [[A:%.*]], ptr [[B:%.*]]) #[[ATTR0:[0-9]+]] {
 ; CHECK-NEXT:  [[ENTRY:.*]]:
+; CHECK-NEXT:    [[TMP0:%.*]] = call <4 x double> @llvm.vector.interleave2.v4f64(<2 x double> zeroinitializer, <2 x double> zeroinitializer)
 ; CHECK-NEXT:    br label %[[VECTOR_BODY:.*]]
 ; CHECK:       [[VECTOR_BODY]]:
 ; CHECK-NEXT:    [[IV:%.*]] = phi i64 [ [[IV_NEXT:%.*]], %[[VECTOR_BODY]] ], [ 0, %[[ENTRY]] ]
-; CHECK-NEXT:    [[VEC_PHI_IMAG:%.*]] = phi <2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[IMAG_NEXT:%.*]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[VEC_PHI_REAL:%.*]] = phi <2 x double> [ zeroinitializer, %[[ENTRY]] ], [ [[REAL_NEXT:%.*]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP1:%.*]] = phi <4 x double> [ [[TMP0]], %[[ENTRY]] ], [ [[TMP21:%.*]], %[[VECTOR_BODY]] ]
 ; CHECK-NEXT:    [[GEP_A:%.*]] = getelementptr i8, ptr [[A]], i64 [[IV]]
 ; CHECK-NEXT:    [[GEP_B:%.*]] = getelementptr i8, ptr [[B]], i64 [[IV]]
 ; CHECK-NEXT:    [[WIDE_A:%.*]] = load <4 x double>, ptr [[GEP_A]], align 8
-; CHECK-NEXT:    [[A_REAL:%.*]] = shufflevector <4 x double> [[WIDE_A]], <4 x double> poison, <2 x i32> <i32 0, i32 2>
-; CHECK-NEXT:    [[A_IMAG:%.*]] = shufflevector <4 x double> [[WIDE_A]], <4 x double> poison, <2 x i32> <i32 1, i32 3>
 ; CHECK-NEXT:    [[WIDE_B:%.*]] = load <4 x double>, ptr [[GEP_B]], align 8
-; CHECK-NEXT:    [[B_REAL:%.*]] = shufflevector <4 x double> [[WIDE_B]], <4 x double> poison, <2 x i32> <i32 0, i32 2>
-; CHECK-NEXT:    [[B_IMAG:%.*]] = shufflevector <4 x double> [[WIDE_B]], <4 x double> poison, <2 x i32> <i32 1, i32 3>
-; CHECK-NEXT:    [[M0:%.*]] = fmul fast <2 x double> [[B_IMAG]], [[A_REAL]]
-; CHECK-NEXT:    [[M1:%.*]] = fmul fast <2 x double> [[B_REAL]], [[A_IMAG]]
-; CHECK-NEXT:    [[M2:%.*]] = fmul fast <2 x double> [[B_REAL]], [[A_REAL]]
-; CHECK-NEXT:    [[R0:%.*]] = fadd fast <2 x double> [[M2]], [[VEC_PHI_REAL]]
-; CHECK-NEXT:    [[M3:%.*]] = fmul fast <2 x double> [[B_IMAG]], [[A_IMAG]]
-; CHECK-NEXT:    [[REAL_NEXT]] = fsub fast <2 x double> [[R0]], [[M3]]
-; CHECK-NEXT:    [[I0:%.*]] = fadd fast <2 x double> [[M1]], [[VEC_PHI_IMAG]]
-; CHECK-NEXT:    [[IMAG_NEXT]] = fadd fast <2 x double> [[I0]], [[M0]]
+; CHECK-NEXT:    [[TMP2:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_B]], i64 0)
+; CHECK-NEXT:    [[TMP3:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_A]], i64 0)
+; CHECK-NEXT:    [[TMP4:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_B]], i64 2)
+; CHECK-NEXT:    [[TMP5:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_A]], i64 2)
+; CHECK-NEXT:    [[TMP6:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[TMP1]], i64 0)
+; CHECK-NEXT:    [[TMP7:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[TMP1]], i64 2)
+; CHECK-NEXT:    [[TMP8:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot0.v2f64(<2 x double> [[TMP6]], <2 x double> [[TMP2]], <2 x double> [[TMP3]])
+; CHECK-NEXT:    [[TMP9:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot0.v2f64(<2 x double> [[TMP7]], <2 x double> [[TMP4]], <2 x double> [[TMP5]])
+; CHECK-NEXT:    [[TMP10:%.*]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> poison, <2 x double> [[TMP8]], i64 0)
+; CHECK-NEXT:    [[TMP11:%.*]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> [[TMP10]], <2 x double> [[TMP9]], i64 2)
+; CHECK-NEXT:    [[TMP12:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_B]], i64 0)
+; CHECK-NEXT:    [[TMP13:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_A]], i64 0)
+; CHECK-NEXT:    [[TMP14:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_B]], i64 2)
+; CHECK-NEXT:    [[TMP15:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[WIDE_A]], i64 2)
+; CHECK-NEXT:    [[TMP16:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[TMP11]], i64 0)
+; CHECK-NEXT:    [[TMP17:%.*]] = call <2 x double> @llvm.vector.extract.v2f64.v4f64(<4 x double> [[TMP11]], i64 2)
+; CHECK-NEXT:    [[TMP18:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot90.v2f64(<2 x double> [[TMP16]], <2 x double> [[TMP12]], <2 x double> [[TMP13]])
+; CHECK-NEXT:    [[TMP19:%.*]] = call <2 x double> @llvm.aarch64.neon.vcmla.rot90.v2f64(<2 x double> [[TMP17]], <2 x double> [[TMP14]], <2 x double> [[TMP15]])
+; CHECK-NEXT:    [[TMP20:%.*]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> poison, <2 x double> [[TMP18]], i64 0)
+; CHECK-NEXT:    [[TMP21]] = call <4 x double> @llvm.vector.insert.v4f64.v2f64(<4 x double> [[TMP20]], <2 x double> [[TMP19]], i64 2)
 ; CHECK-NEXT:    [[IV_NEXT]] = add nuw nsw i64 [[IV]], 32
 ; CHECK-NEXT:    [[DONE:%.*]] = icmp eq i64 [[IV_NEXT]], 1600
 ; CHECK-NEXT:    br i1 [[DONE]], label %[[MIDDLE_BLOCK:.*]], label %[[VECTOR_BODY]]
 ; CHECK:       [[MIDDLE_BLOCK]]:
-; CHECK-NEXT:    [[REAL:%.*]] = phi <2 x double> [ [[REAL_NEXT]], %[[VECTOR_BODY]] ]
-; CHECK-NEXT:    [[IMAG:%.*]] = phi <2 x double> [ [[IMAG_NEXT]], %[[VECTOR_BODY]] ]
+; CHECK-NEXT:    [[TMP22:%.*]] = call { <2 x double>, <2 x double> } @llvm.vector.deinterleave2.v4f64(<4 x double> [[TMP21]])
+; CHECK-NEXT:    [[REAL:%.*]] = extractvalue { <2 x double>, <2 x double> } [[TMP22]], 0
 ; CHECK-NEXT:    [[RED_REAL:%.*]] = tail call fast double @llvm.vector.reduce.fadd.v2f64(double -0.000000e+00, <2 x double> [[REAL]])
+; CHECK-NEXT:    [[IMAG:%.*]] = extractvalue { <2 x double>, <2 x double> } [[TMP22]], 1
 ; CHECK-NEXT:    [[RED_IMAG:%.*]] = tail call fast double @llvm.vector.reduce.fadd.v2f64(double -0.000000e+00, <2 x double> [[IMAG]])
 ; CHECK-NEXT:    [[RES0:%.*]] = insertvalue %"struct.std::complex" poison, double [[RED_REAL]], 0, 0
 ; CHECK-NEXT:    [[RES1:%.*]] = insertvalue %"struct.std::complex" [[RES0]], double [[RED_IMAG]], 0, 1
