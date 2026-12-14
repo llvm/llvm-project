@@ -18,6 +18,7 @@
 ! CHECK: type(t(n=index("PQ",c)))::r
 ! CHECK: character(index("ABC",c),1)::d
 ! CHECK: class(t(n=index("PQ",c))),intent(in)::x
+! CHECK: procedure(character(index("AB",c)+findloc([character(kind=1,len=2)::"CD","EF"],c,1_4),1))::fp
 
 ! USE: kd, PARAMETER {{.*}} init:4_4
 ! USE: ki, PARAMETER {{.*}} init:8_4
@@ -29,6 +30,7 @@
 ! USE: f6, PUBLIC (Function): Subprogram result:CHARACTER(findloc([CHARACTER(KIND=1,LEN=2)::"AB","CD"],c,1_4),1) r
 ! USE: g, PUBLIC (Function): Subprogram result:TYPE(t(n=index("PQ",c))) r
 ! USE: s, PUBLIC (Subroutine): Subprogram (CHARACTER(1_8,1) c,CHARACTER(index("ABC",c),1) d,CLASS(t(n=index("PQ",c))) x)
+! USE: s2, PUBLIC (Subroutine): Subprogram (CHARACTER(2_4,1) c,CHARACTER(index("AB",c)+findloc([CHARACTER(KIND=1,LEN=2)::"CD","EF"],c,1_4),1) fp)
 
 !--- m.f90
 module modfile_type_param_literal
@@ -85,6 +87,10 @@ contains
     character, intent(in) :: c
     character(len=index('ABC', c)) :: d
     class(t(n=index('PQ', c))), intent(in) :: x
+  end subroutine
+  subroutine s2(c, fp)
+    character(len=2), intent(in) :: c
+    procedure(character(len=index('AB', c) + findloc(['CD', 'EF'], c, 1))) :: fp
   end subroutine
 end module
 

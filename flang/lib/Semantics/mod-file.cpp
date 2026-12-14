@@ -1670,7 +1670,8 @@ llvm::raw_ostream &PutAttr(llvm::raw_ostream &os, Attr attr) {
 llvm::raw_ostream &PutType(llvm::raw_ostream &os, const DeclTypeSpec &type) {
   CheckWritableType(type);
   // Character literals in type parameter values keep their case.
-  // AsFortran() quotes them with '"' and doubles each '"' within them.
+  // AsFortran() writes them with parser::QuoteCharacterLiteral(), which
+  // quotes them with '"' and doubles each '"' within them.
   bool inLiteral{false};
   for (char c : type.AsFortran()) {
     if (c == '"') {
