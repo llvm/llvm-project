@@ -886,6 +886,7 @@ void ASTDeclWriter::VisitFunctionDecl(FunctionDecl *D) {
   FunctionDeclBits.addBit(D->usesSEHTry());
   FunctionDeclBits.addBit(D->isDestroyingOperatorDelete());
   FunctionDeclBits.addBit(D->isTypeAwareOperatorNewOrDelete());
+  FunctionDeclBits.addBit(D->BodyContainsImmediateEscalatingExpressions());
   Record.push_back(FunctionDeclBits);
 
   Record.AddSourceLocation(D->getEndLoc());
@@ -2510,13 +2511,15 @@ getFunctionDeclAbbrev(serialization::DeclCode Code) {
   Abv->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::Fixed, 11)); // IDNS
   Abv->Add(BitCodeAbbrevOp(
       BitCodeAbbrevOp::Fixed,
-      28)); // Packed Function Bits: StorageClass, Inline, InlineSpecified,
-            // VirtualAsWritten, Pure, HasInheritedProto, HasWrittenProto,
-            // Deleted, Trivial, TrivialForCall, Defaulted, ExplicitlyDefaulted,
-            // IsIneligibleOrNotSelected, ImplicitReturnZero, Constexpr,
-            // UsesSEHTry, SkippedBody, MultiVersion, LateParsed,
-            // FriendConstraintRefersToEnclosingTemplate, Linkage,
-            // ShouldSkipCheckingODR
+      30)); // Packed Function Bits: Linkage, StorageClass, InlineSpecified,
+            // Inline, SkippedBody, VirtualAsWritten, Pure, HasInheritedProto,
+            // HasWrittenProto, Deleted, Trivial, TrivialForCall, Defaulted,
+            // ExplicitlyDefaulted, IsIneligibleOrNotSelected, Constexpr,
+            // ImplicitReturnZero, MultiVersion, LateParsed,
+            // InstantiatedFromMemberTemplate,
+            // FriendConstraintRefersToEnclosingTemplate, UsesSEHTry,
+            // IsDestroyingOperatorDelete, IsTypeAwareOperatorNewOrDelete,
+            // BodyContainsImmediateEscalatingExpressions
   Abv->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::VBR, 6));    // LocEnd
   Abv->Add(BitCodeAbbrevOp(BitCodeAbbrevOp::Fixed, 32)); // ODRHash
   // This Array slurps the rest of the record. Fortunately we want to encode

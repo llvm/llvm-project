@@ -31,10 +31,8 @@
 
 #define DEBUG_TYPE "memref-to-llvm"
 
-namespace mlir {
 #define GEN_PASS_DEF_FINALIZEMEMREFTOLLVMCONVERSIONPASS
 #include "mlir/Conversion/Passes.h.inc"
-} // namespace mlir
 
 using namespace mlir;
 
