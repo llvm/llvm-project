@@ -28,6 +28,7 @@ using llvm::formatted_raw_ostream;
 class HeaderMarker {
 public:
   virtual void headerStart() = 0;
+  virtual ~HeaderMarker() = default;
 };
 
 /// Class to encapsulate the logic for formatting and printing a textual
