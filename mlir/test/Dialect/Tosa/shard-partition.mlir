@@ -85,3 +85,20 @@ func.func @matmul_batch_and_k_split_i8(
   // CHECK-NEXT: return %[[RES]] : tensor<1x4x4xi32>
   return %2 : tensor<2x4x4xi32>
 }
+
+// CHECK-LABEL: func @matmul_rank_4_replicated
+func.func @matmul_rank_4_replicated(
+  // CHECK-SAME: %[[A:.*]]: tensor<2x2x4x8xf32>, %[[B:.*]]: tensor<2x2x8x4xf32>, %[[ZP:.*]]: tensor<1xf32>) -> tensor<2x2x4x4xf32> {
+  %a: tensor<2x2x4x8xf32>, %b: tensor<2x2x8x4xf32>, %zp: tensor<1xf32>
+) -> tensor<2x2x4x4xf32> {
+  %r = shard.sharding @grid_1d split_axes = [[]] : !shard.sharding
+  %a_s = shard.shard %a to %r annotate_for_users : tensor<2x2x4x8xf32>
+  %b_s = shard.shard %b to %r annotate_for_users : tensor<2x2x8x4xf32>
+  %zp_s = shard.shard %zp to %r annotate_for_users : tensor<1xf32>
+  // CHECK-NEXT: %[[RES:.*]] = tosa.matmul %[[A]], %[[B]], %[[ZP]], %[[ZP]] : (tensor<2x2x4x8xf32>, tensor<2x2x8x4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x2x4x4xf32>
+  %0 = tosa.matmul %a_s, %b_s, %zp_s, %zp_s : (tensor<2x2x4x8xf32>, tensor<2x2x8x4xf32>, tensor<1xf32>, tensor<1xf32>) -> tensor<2x2x4x4xf32>
+  %1 = shard.shard %0 to %r : tensor<2x2x4x4xf32>
+  %2 = shard.shard %1 to %r annotate_for_users : tensor<2x2x4x4xf32>
+  // CHECK-NEXT: return %[[RES]] : tensor<2x2x4x4xf32>
+  return %2 : tensor<2x2x4x4xf32>
+}

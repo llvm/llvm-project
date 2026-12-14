@@ -21,6 +21,18 @@ using namespace mlir;
 using namespace mlir::tosa;
 using namespace mlir::shard;
 
+static bool isFullReplicationOrNull(Sharding sharding) {
+  return !sharding || isFullReplication(sharding);
+}
+
+// The grid axes that dimension `dim` of a tensor with `sharding` is split
+// over.
+static ArrayRef<GridAxis> getSplitAxes(Sharding sharding, unsigned dim) {
+  if (!sharding || dim >= sharding.getSplitAxes().size())
+    return {};
+  return sharding.getSplitAxes()[dim].asArrayRef();
+}
+
 namespace {
 // loop types: [parallel, parallel, parallel, reduction_sum]
 // indexing maps:
@@ -65,6 +77,35 @@ struct MatMulOpSharding
                           IRMapping &partitionMap,
                           SymbolTableCollection &symbolTable,
                           OpBuilder &builder) const {
+    if (llvm::all_of(operandShardings, isFullReplicationOrNull) &&
+        llvm::all_of(resultShardings, isFullReplicationOrNull)) {
+      partitionFullyReplicatedOperation(*op, partitionedOperands,
+                                        operandShardings, resultShardings,
+                                        partitionMap, symbolTable, builder);
+      return success();
+    }
+
+    // The indexing maps describe a rank-3 matmul whose operands have the same
+    // batch size, so other forms of tosa.matmul are only partitioned when
+    // replicated.
+    auto a = dyn_cast<RankedTensorType>(op->getOperand(0).getType());
+    auto b = dyn_cast<RankedTensorType>(op->getOperand(1).getType());
+    if (!a || !b || a.getRank() != 3 || b.getRank() != 3 ||
+        a.getDimSize(0) != b.getDimSize(0))
+      return op->emitOpError()
+             << "can only be partitioned with rank-3 operands of the same "
+                "batch size, unless it is fully replicated";
+
+    // Both operands are sliced along the batch and K dimensions, so they must
+    // be split over the same grid axes there.
+    if (getSplitAxes(operandShardings[0], 0) !=
+            getSplitAxes(operandShardings[1], 0) ||
+        getSplitAxes(operandShardings[0], 2) !=
+            getSplitAxes(operandShardings[1], 1))
+      return op->emitOpError()
+             << "operands must be split over the same grid axes along the "
+                "batch and K dimensions";
+
     SmallVector<utils::IteratorType> loopIteratorTypes =
         getLoopIteratorTypes(op);
     // Only the operand maps, as getGridAxisAssignmentForLoopIterators reads
