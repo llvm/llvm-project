@@ -76,7 +76,7 @@ func.func @matmul_scalable_lhs(%lhs: vector<[1]x4xf32>, %rhs: vector<4x16xf32>, 
 // -----
 
 // The target shape for the scalable M dim (1) is different from the source dim
-// (16) - unrolling scalable dims is not supported.
+// (8) - unrolling scalable dims is not supported.
 
 // CHECK-LABEL: @negative_matmul_scalable_lhs
 func.func @negative_matmul_scalable_lhs(%lhs: vector<[8]x4xf32>, %rhs: vector<4x8xf32>, %acc: vector<[8]x8xf32>) -> vector<[8]x8xf32> {

@@ -525,8 +525,8 @@ struct UnrollContractionPattern
       // LHS
       SmallVector<int64_t> lhsOffets =
           applyPermutationMap(lhsPermutationMap, ArrayRef<int64_t>(offsets));
-
       SmallVector<int64_t> strides(lhsOffets.size(), 1);
+
       slicesOperands[0] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
           loc, lhs, lhsOffets, lhsNewShape, strides);
 
@@ -534,7 +534,8 @@ struct UnrollContractionPattern
       SmallVector<int64_t> rhsOffets =
           applyPermutationMap(rhsPermutationMap, ArrayRef<int64_t>(offsets));
 
-      strides = SmallVector<int64_t>(rhsOffets.size(), 1);
+      // Since all strides are 1 and (rank LHS)  == (rank RHS), `strides` ca be
+      // re-used.
       slicesOperands[1] = rewriter.createOrFold<vector::ExtractStridedSliceOp>(
           loc, rhs, rhsOffets, rhsNewShape, strides);
 
