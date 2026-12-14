@@ -7,8 +7,16 @@ define void @byte_store_vector_copy(ptr noalias %s1, ptr noalias %s2, i8 %x) {
 ; CHECK-LABEL: byte_store_vector_copy:
 ; CHECK:       # %bb.0:
 ; CHECK-NEXT:    st.b $a2, $a0, 0
-; CHECK-NEXT:    vld $vr0, $a0, 0
-; CHECK-NEXT:    vst $vr0, $a1, 0
+; CHECK-NEXT:    ld.b $a2, $a0, 0
+; CHECK-NEXT:    ld.d $a3, $a0, 1
+; CHECK-NEXT:    ld.w $a4, $a0, 9
+; CHECK-NEXT:    ld.h $a5, $a0, 13
+; CHECK-NEXT:    ld.b $a0, $a0, 15
+; CHECK-NEXT:    st.b $a2, $a1, 0
+; CHECK-NEXT:    st.d $a3, $a1, 1
+; CHECK-NEXT:    st.w $a4, $a1, 9
+; CHECK-NEXT:    st.h $a5, $a1, 13
+; CHECK-NEXT:    st.b $a0, $a1, 15
 ; CHECK-NEXT:    ret
   store i8 %x, ptr %s1, align 16
   %v = load <2 x i64>, ptr %s1, align 16

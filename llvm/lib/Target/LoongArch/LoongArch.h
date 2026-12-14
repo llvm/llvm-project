@@ -39,6 +39,8 @@ bool lowerLoongArchMachineOperandToMCOperand(const MachineOperand &MO,
                                              MCOperand &MCOp,
                                              const AsmPrinter &AP);
 
+FunctionPass *createLoongArchAvoidStoreForwardingBlocksPass();
+
 class LoongArchDeadRegisterDefinitionsPass
     : public OptionalPassInfoMixin<LoongArchDeadRegisterDefinitionsPass> {
 public:
@@ -151,6 +153,7 @@ public:
 FunctionPass *createLoongArchPostRAFoldLoadOffsetLegacyPass();
 
 void initializeLoongArchAsmPrinterPass(PassRegistry &);
+void initializeLoongArchAvoidSFBPass(PassRegistry &);
 void initializeLoongArchDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeLoongArchDeadRegisterDefinitionsLegacyPass(PassRegistry &);
 void initializeLoongArchFoldMemOffsetLegacyPass(PassRegistry &);
