@@ -24,7 +24,8 @@ define i32 @has_load(ptr %p, i32 %n) {
 ; CHECK-NONE-NEXT:    [[COND:%.*]] = icmp eq i32 [[LSR_IV_NEXT]], 0
 ; CHECK-NONE-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK-NONE:       exit:
-; CHECK-NONE-NEXT:    ret i32 [[ACC]]
+; CHECK-NONE-NEXT:    [[ACC_LCSSA:%.*]] = phi i32 [ [[ACC]], [[LOOP]] ]
+; CHECK-NONE-NEXT:    ret i32 [[ACC_LCSSA]]
 ;
 ; CHECK-PREINDEXED-LABEL: define i32 @has_load(
 ; CHECK-PREINDEXED-SAME: ptr [[P:%.*]], i32 [[N:%.*]]) {
@@ -43,7 +44,8 @@ define i32 @has_load(ptr %p, i32 %n) {
 ; CHECK-PREINDEXED-NEXT:    [[COND:%.*]] = icmp eq i32 [[LSR_IV_NEXT]], 0
 ; CHECK-PREINDEXED-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK-PREINDEXED:       exit:
-; CHECK-PREINDEXED-NEXT:    ret i32 [[ACC]]
+; CHECK-PREINDEXED-NEXT:    [[ACC_LCSSA:%.*]] = phi i32 [ [[ACC]], [[LOOP]] ]
+; CHECK-PREINDEXED-NEXT:    ret i32 [[ACC_LCSSA]]
 ;
 ; CHECK-POSTINDEXED-LABEL: define i32 @has_load(
 ; CHECK-POSTINDEXED-SAME: ptr [[P:%.*]], i32 [[N:%.*]]) {
@@ -60,7 +62,8 @@ define i32 @has_load(ptr %p, i32 %n) {
 ; CHECK-POSTINDEXED-NEXT:    [[COND:%.*]] = icmp eq i32 [[LSR_IV_NEXT]], 0
 ; CHECK-POSTINDEXED-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK-POSTINDEXED:       exit:
-; CHECK-POSTINDEXED-NEXT:    ret i32 [[ACC]]
+; CHECK-POSTINDEXED-NEXT:    [[ACC_LCSSA:%.*]] = phi i32 [ [[ACC]], [[LOOP]] ]
+; CHECK-POSTINDEXED-NEXT:    ret i32 [[ACC_LCSSA]]
 ;
 entry:
   br label %loop
@@ -93,7 +96,8 @@ define i32 @no_mem_access(i32 %n) {
 ; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[N]], [[IDX_NEXT]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    ret i32 [[ACC]]
+; CHECK-NEXT:    [[ACC_LCSSA:%.*]] = phi i32 [ [[ACC]], [[LOOP]] ]
+; CHECK-NEXT:    ret i32 [[ACC_LCSSA]]
 ;
 entry:
   br label %loop
@@ -128,7 +132,8 @@ define i32 @has_load_bad_addr(ptr %p, i32 %n) {
 ; CHECK-NEXT:    [[COND:%.*]] = icmp eq i32 [[N]], [[IDX_NEXT]]
 ; CHECK-NEXT:    br i1 [[COND]], label [[EXIT:%.*]], label [[LOOP]]
 ; CHECK:       exit:
-; CHECK-NEXT:    ret i32 [[ACC]]
+; CHECK-NEXT:    [[ACC_LCSSA:%.*]] = phi i32 [ [[ACC]], [[LOOP]] ]
+; CHECK-NEXT:    ret i32 [[ACC_LCSSA]]
 ;
 entry:
   br label %loop

@@ -1,8 +1,15 @@
 ; RUN: llc -mtriple=arm-eabi %s -o - | FileCheck %s
 
 ; CHECK-LABEL: t:
-; CHECK-DAG: subgt
-; CHECK-DAG: suble
+; CHECK:       sub r1, r1, r0
+; CHECK:       cmp r0, r1
+; CHECK:       moveq pc, lr
+; CHECK:       cmp r0, r1
+; CHECK:       ble
+; CHECK:       sub r0, r0, r1
+; CHECK:       cmp r1, r0
+; CHECK:       bne
+; CHECK:       mov pc, lr
 define i32 @t(i32 %a, i32 %b) {
 entry:
 	%tmp1434 = icmp eq i32 %a, %b		; <i1> [#uses=1]
