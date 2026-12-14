@@ -780,16 +780,19 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniBRC}, {{}, {}, VerifyAllSgprGPHI}})
       .Any({{DivBRC}, {{}, {}, VerifyAllSgprOrVgprGPHI}});
 
+  bool CanIndexVGPRs = ST.hasMovrel() || ST.hasVGPRIndexMode();
   auto Extract = ST.hasScalarMovrel() ? DoNotLower : ExtrVecEltToSel;
   addRulesForGOpcs({G_EXTRACT_VECTOR_ELT})
       .Any({{UniB32, UniBRC, UniS32}, {{SgprB32}, {SgprBRC, Sgpr32}, Extract}})
-      .Any({{DivB32, DivBRC, UniS32}, {{VgprB32}, {VgprBRC, Sgpr32}}})
-      .Any({{DivB32, BRC, DivS32},
-            {{VgprB32}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}})
+      .Any({{DivB32, DivBRC, UniS32}, {{VgprB32}, {VgprBRC, Sgpr32}}},
+           CanIndexVGPRs)
+      .Any(
+          {{DivB32, BRC, S32}, {{VgprB32}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}})
       .Any({{UniB64, UniBRC, UniS32}, {{SgprB64}, {SgprBRC, Sgpr32}, Extract}})
       .Any({{DivB64, DivBRC, UniS32},
-            {{VgprB64}, {VgprBRC, Sgpr32}, ExtrVecEltTo32}})
-      .Any({{DivB64, BRC, DivS32},
+            {{VgprB64}, {VgprBRC, Sgpr32}, ExtrVecEltTo32}},
+           CanIndexVGPRs)
+      .Any({{DivB64, BRC, S32},
             {{VgprB64}, {VgprBRC, Vgpr32}, ExtrVecEltToSel}});
 
   auto Insert = ST.hasScalarMovrel() ? DoNotLower : InsVecEltToSel;
@@ -797,14 +800,16 @@ RegBankLegalizeRules::RegBankLegalizeRules(const GCNSubtarget &ST) {
       .Any({{UniBRC, UniBRC, UniB32, UniS32},
             {{SgprBRC}, {SgprBRC, SgprB32, Sgpr32}, Insert}})
       .Any(
-          {{DivBRC, BRC, B32, UniS32}, {{VgprBRC}, {VgprBRC, VgprB32, Sgpr32}}})
-      .Any({{DivBRC, BRC, B32, DivS32},
+          {{DivBRC, BRC, B32, UniS32}, {{VgprBRC}, {VgprBRC, VgprB32, Sgpr32}}},
+          CanIndexVGPRs)
+      .Any({{DivBRC, BRC, B32, S32},
             {{VgprBRC}, {VgprBRC, VgprB32, Vgpr32}, InsVecEltToSel}})
       .Any({{UniBRC, UniBRC, UniB64, UniS32},
             {{SgprBRC}, {SgprBRC, SgprB64, Sgpr32}, InsVecEltToSel}})
       .Any({{DivBRC, BRC, B64, UniS32},
-            {{VgprBRC}, {VgprBRC, VgprB64, Sgpr32}, InsVecEltTo32}})
-      .Any({{DivBRC, BRC, B64, DivS32},
+            {{VgprBRC}, {VgprBRC, VgprB64, Sgpr32}, InsVecEltTo32}},
+           CanIndexVGPRs)
+      .Any({{DivBRC, BRC, B64, S32},
             {{VgprBRC}, {VgprBRC, VgprB64, Vgpr32}, InsVecEltToSel}});
 
   // INTERSECT_RAY {Div}, {{VgprDst...}, {VgprSrc, ..., Sgpr_WF_RsrcIdx}}

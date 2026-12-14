@@ -3497,6 +3497,9 @@ bool AMDGPUInstructionSelector::selectG_EXTRACT_VECTOR_ELT(
     return false;
 
   if (!STI.useVGPRIndexMode()) {
+    if (!STI.hasMovrel())
+      return false;
+
     BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)
       .addReg(IdxReg);
     BuildMI(*BB, &MI, DL, TII.get(AMDGPU::V_MOVRELS_B32_e32), DstReg)
@@ -3567,7 +3570,7 @@ bool AMDGPUInstructionSelector::selectG_INSERT_VECTOR_ELT(
 
   if (!IndexMode) {
     bool IsSGPR = VecRB->getID() == AMDGPU::SGPRRegBankID;
-    if (IsSGPR && !STI.hasScalarMovrel())
+    if (IsSGPR ? !STI.hasScalarMovrel() : !STI.hasMovrel())
       return false;
 
     BuildMI(*BB, &MI, DL, TII.get(AMDGPU::COPY), AMDGPU::M0)

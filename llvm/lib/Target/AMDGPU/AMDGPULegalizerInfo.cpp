@@ -3614,18 +3614,45 @@ static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
     return true;
   }
 
+  // Pointers go through integers: a scalar pointer cannot be bitcast, and not
+  // every pointer type has a selection pattern.
+  LLT IntTy = ValTy;
+  if (ValTy.isPointerOrPointerVector())
+    IntTy = ValTy.changeElementType(LLT::integer(ValTy.getScalarSizeInBits()));
+
+  // Normalize to i32 / <N x i32> so a selection pattern exists (e.g. v4i8).
+  LLT RegTy = IntTy;
+  if (IntTy.getScalarSizeInBits() != 32 && ValSize % 32 == 0)
+    RegTy = getBitcastRegisterType(IntTy);
+
+  auto finishLoad = [&](Register Result) {
+    if (IntTy != ValTy && RegTy != IntTy)
+      Result = B.buildBitcast(IntTy, Result).getReg(0);
+    B.buildCast(ValReg, Result);
+  };
+
   // The index is the pointer >> 2, so an under-aligned access would silently
   // reach the containing dword.
   const unsigned MemSize = MMO.getMemoryType().getSizeInBits();
-  if (MemSize != ValSize || MemSize % 32 != 0 || LdSt.getAlign() < Align(4)) {
+  const auto &ST = B.getMF().getSubtarget<GCNSubtarget>();
+  const bool HasIndirectVGPRAccess = ST.hasMovrel() || ST.hasVGPRIndexMode();
+  if (!HasIndirectVGPRAccess || MemSize != ValSize || MemSize % 32 != 0 ||
+      LdSt.getAlign() < Align(4)) {
     const Function &F = B.getMF().getFunction();
+    StringRef Reason =
+        HasIndirectVGPRAccess
+            ? "only dword-aligned whole-dword loads and stores are implemented"
+            : "indirect VGPR access is not implemented for this target";
     F.getContext().diagnose(DiagnosticInfoUnsupported(
         F,
-        "unsupported access of VGPR 'as memory' address space (13); only "
-        "dword-aligned whole-dword loads and stores are implemented",
+        "unsupported access of VGPR 'as memory' address space (13); " + Reason,
         LdSt.getDebugLoc()));
-    if (!IsStore)
-      B.buildUndef(ValReg);
+    if (!IsStore) {
+      if (RegTy == ValTy)
+        B.buildUndef(ValReg);
+      else
+        finishLoad(B.buildUndef(RegTy).getReg(0));
+    }
     LdSt.eraseFromParent();
     return true;
   }
@@ -3646,19 +3673,6 @@ static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
   const MachineInstrBuilder Index =
       B.buildLShr(I32, PtrAsInt, B.buildConstant(I32, 2));
 
-  // Pointers go through integers: a scalar pointer cannot be bitcast, and not
-  // every pointer type has a selection pattern.
-  LLT IntTy = ValTy;
-  if (ValTy.isPointerOrPointerVector())
-    IntTy = ValTy.changeElementType(LLT::integer(ValTy.getScalarSizeInBits()));
-
-  // Normalize to i32 / <N x i32> so a selection pattern exists (e.g. v4i8).
-  LLT RegTy = IntTy;
-  if (IntTy.getScalarSizeInBits() != 32) {
-    unsigned NumDwords = ValSize / 32;
-    RegTy = NumDwords == 1 ? I32 : LLT::fixed_vector(NumDwords, I32);
-  }
-
   if (IsStore) {
     Register Value = ValReg;
     if (IntTy != ValTy)
@@ -3675,13 +3689,7 @@ static bool lowerLoadStoreVGPR(LegalizerHelper &Helper, GLoadStore &LdSt) {
         B.buildInstr(AMDGPU::G_AMDGPU_REG_LOAD, {RegTy}, {Index.getReg(0)})
             .addMemOperand(&MMO)
             .getReg(0);
-    if (IntTy == ValTy) {
-      B.buildBitcast(ValReg, Result);
-    } else {
-      if (RegTy != IntTy)
-        Result = B.buildBitcast(IntTy, Result).getReg(0);
-      B.buildIntToPtr(ValReg, Result);
-    }
+    finishLoad(Result);
   }
 
   LdSt.eraseFromParent();
