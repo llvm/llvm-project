@@ -55817,14 +55817,30 @@ combineZeroPaddedCompareMask(SDValue Mask, const SDLoc &DL, SelectionDAG &DAG,
     return SDValue();
 
   // With 8 or more elements, a single KMOV can clear the upper elements.
+  unsigned NumElts = VT.getVectorNumElements();
   unsigned NumLoElts = Lo.getValueType().getVectorNumElements();
   if (NumLoElts >= 8)
     return SDValue();
 
-  SmallVector<SDValue, 16> Elts(VT.getVectorNumElements(),
-                                DAG.getConstant(0, DL, MVT::i8));
+  SmallVector<SDValue, 16> Elts(NumElts, DAG.getConstant(0, DL, MVT::i8));
   std::fill_n(Elts.begin(), NumLoElts, DAG.getConstant(1, DL, MVT::i8));
-  return DAG.getNode(ISD::AND, DL, VT, Cmp, DAG.getBuildVector(VT, DL, Elts));
+  SDValue And =
+      DAG.getNode(ISD::AND, DL, VT, Cmp, DAG.getBuildVector(VT, DL, Elts));
+
+  // Other users which pad the low elements with undef can read the masked
+  // compare too, instead of also needing an unmasked one.
+  SmallVector<SDNode *, 4> Padded;
+  for (SDNode *User : Lo->users())
+    if (User->getOpcode() == ISD::CONCAT_VECTORS && User->getOperand(0) == Lo &&
+        User->getValueType(0).getVectorNumElements() <= NumElts &&
+        all_of(drop_begin(User->ops()),
+               [](SDValue Op) { return Op.isUndef(); }))
+      Padded.push_back(User);
+  for (SDNode *User : Padded)
+    DCI.CombineTo(User,
+                  DAG.getNode(ISD::EXTRACT_SUBVECTOR, DL, User->getValueType(0),
+                              And, DAG.getVectorIdxConstant(0, DL)));
+  return And;
 }
 
 static SDValue combineMaskedLoad(SDNode *N, SelectionDAG &DAG,
