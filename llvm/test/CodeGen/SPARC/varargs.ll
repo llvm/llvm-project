@@ -66,8 +66,8 @@ declare void @llvm.va_start(ptr)
 
 ; CHECK: call_1d
 ; The fixed-arg double goes in %d2, the second goes in %o2.
-; CHECK: sethi 1048576
-; CHECK: , %f2
+; CHECK-DAG: sethi 1048576
+; CHECK-DAG: , %f2
 ; CHECK: , %o2
 define i32 @call_1d() #0 {
 entry:

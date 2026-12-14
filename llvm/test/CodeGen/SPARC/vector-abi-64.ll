@@ -109,15 +109,12 @@ define void @call_v4i32() nounwind {
 ; SOFT-LABEL: call_v4i32:
 ; SOFT:       ! %bb.0:
 ; SOFT-NEXT:    save %sp, -176, %sp
-; SOFT-NEXT:    sethi 0, %i0
-; SOFT-NEXT:    or %i0, 2, %i1
-; SOFT-NEXT:    or %i0, 1, %i2
-; SOFT-NEXT:    sllx %i2, 32, %i2
-; SOFT-NEXT:    or %i2, %i1, %o2
-; SOFT-NEXT:    or %i0, 4, %i1
-; SOFT-NEXT:    or %i0, 3, %i0
-; SOFT-NEXT:    sllx %i0, 32, %i0
-; SOFT-NEXT:    or %i0, %i1, %o3
+; SOFT-NEXT:    sethi 2097152, %i0
+; SOFT-NEXT:    or %i0, 1, %i0
+; SOFT-NEXT:    sllx %i0, 1, %o2
+; SOFT-NEXT:    sethi 3145728, %i0
+; SOFT-NEXT:    or %i0, 1, %i0
+; SOFT-NEXT:    sllx %i0, 2, %o3
 ; SOFT-NEXT:    call take_v4i32
 ; SOFT-NEXT:    mov 7, %o0
 ; SOFT-NEXT:    ret

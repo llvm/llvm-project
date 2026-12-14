@@ -91,11 +91,8 @@ define i32 @i32_nopoison(i32 %x) nounwind {
 ;
 ; SPARC64-VIS3-LABEL: i32_nopoison:
 ; SPARC64-VIS3:       ! %bb.0:
-; SPARC64-VIS3-NEXT:    sethi 0, %o1
-; SPARC64-VIS3-NEXT:    or %o1, 0, %o2
-; SPARC64-VIS3-NEXT:    or %o1, 1, %o1
+; SPARC64-VIS3-NEXT:    mov 1, %o1
 ; SPARC64-VIS3-NEXT:    sllx %o1, 32, %o1
-; SPARC64-VIS3-NEXT:    or %o1, %o2, %o1
 ; SPARC64-VIS3-NEXT:    or %o0, %o1, %o0
 ; SPARC64-VIS3-NEXT:    sub %g0, %o0, %o1
 ; SPARC64-VIS3-NEXT:    and %o0, %o1, %o0

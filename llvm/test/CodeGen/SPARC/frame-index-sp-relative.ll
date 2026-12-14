@@ -72,12 +72,9 @@ define void @var_sized(i32 %n) nounwind {
 ; V9-NEXT:    save %sp, %g1, %sp
 ; V9-NEXT:    srl %i0, 0, %i0
 ; V9-NEXT:    add %i0, 15, %i0
-; V9-NEXT:    sethi 4194303, %i1
-; V9-NEXT:    or %i1, 1008, %i1
-; V9-NEXT:    sethi 0, %i2
-; V9-NEXT:    or %i2, 1, %i2
-; V9-NEXT:    sllx %i2, 32, %i2
-; V9-NEXT:    or %i2, %i1, %i1
+; V9-NEXT:    sethi 524287, %i1
+; V9-NEXT:    or %i1, 1023, %i1
+; V9-NEXT:    sllx %i1, 4, %i1
 ; V9-NEXT:    and %i0, %i1, %i0
 ; V9-NEXT:    sub %sp, %i0, %i1
 ; V9-NEXT:    add %i1, 2175, %i0

@@ -11,6 +11,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "Sparc.h"
+#include "SparcMatInt.h"
 #include "SparcSelectionDAGInfo.h"
 #include "SparcTargetMachine.h"
 #include "llvm/CodeGen/MachineRegisterInfo.h"
@@ -361,6 +362,37 @@ void SparcDAGToDAGISel::Select(SDNode *N) {
   case SPISD::GLOBAL_BASE_REG:
     ReplaceNode(N, getGlobalBaseReg());
     return;
+
+  case ISD::Constant: {
+    if (N->getValueType(0) != MVT::i64)
+      break;
+    SparcMatInt::InstSeq Seq =
+        SparcMatInt::generateInstSeq(cast<ConstantSDNode>(N)->getSExtValue());
+    // Single instructions have patterns.
+    if (Seq.size() == 1)
+      break;
+    SmallVector<SDValue, 8> Results;
+    for (const SparcMatInt::Inst &I : Seq) {
+      SDNode *R;
+      if (I.Opc == SP::SETHIi) {
+        R = CurDAG->getMachineNode(
+            I.Opc, dl, MVT::i64,
+            CurDAG->getTargetConstant(I.Imm, dl, MVT::i32));
+      } else if (I.Src2 >= 0) {
+        R = CurDAG->getMachineNode(I.Opc, dl, MVT::i64, Results[I.Src1],
+                                   Results[I.Src2]);
+      } else {
+        SDValue Src = I.Src1 < 0 ? CurDAG->getRegister(SP::G0, MVT::i64)
+                                 : Results[I.Src1];
+        R = CurDAG->getMachineNode(
+            I.Opc, dl, MVT::i64, Src,
+            CurDAG->getSignedTargetConstant(I.Imm, dl, MVT::i32));
+      }
+      Results.push_back(SDValue(R, 0));
+    }
+    ReplaceNode(N, Results.back().getNode());
+    return;
+  }
 
   case ISD::SDIV:
   case ISD::UDIV: {

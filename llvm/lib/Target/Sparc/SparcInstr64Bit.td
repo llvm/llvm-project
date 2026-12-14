@@ -56,10 +56,8 @@ defm SRAX : F3_S<"srax", 0b100111, 1, sra, i64, shift_imm6, I64Regs>;
 // 64-bit Immediates.
 //===----------------------------------------------------------------------===//
 //
-// All 32-bit immediates can be materialized with sethi+or, but 64-bit
-// immediates may require more code. There may be a point where it is
-// preferable to use a constant pool load instead, depending on the
-// microarchitecture.
+// Immediates that need more than one instruction are selected in C++ by
+// SparcMatInt.
 
 // Single-instruction patterns.
 
@@ -74,73 +72,6 @@ def as_i32imm : SDNodeXForm<imm, [{
 }]>;
 def : Pat<(i64 simm13:$val), (ORri (i64 G0), (as_i32imm $val))>;
 def : Pat<(i64 SETHIimm:$val), (SETHIi (HI22 $val))>;
-
-// Double-instruction patterns.
-
-// All unsigned i32 immediates can be handled by sethi+or.
-def uimm32 : PatLeaf<(imm), [{ return isUInt<32>(N->getZExtValue()); }]>;
-def : Pat<(i64 uimm32:$val), (ORri (SETHIi (HI22 $val)), (LO10 $val))>,
-      Requires<[Is64Bit]>;
-
-// All negative i33 immediates can be handled by sethi+xor.
-def nimm33 : PatLeaf<(imm), [{
-  int64_t Imm = N->getSExtValue();
-  return Imm < 0 && isInt<33>(Imm);
-}]>;
-// Bits 10-31 inverted. Same as assembler's %hix.
-def HIX22 : SDNodeXForm<imm, [{
-  uint64_t Val = (~N->getZExtValue() >> 10) & ((1u << 22) - 1);
-  return CurDAG->getTargetConstant(Val, SDLoc(N), MVT::i32);
-}]>;
-// Bits 0-9 with ones in bits 10-31. Same as assembler's %lox.
-def LOX10 : SDNodeXForm<imm, [{
-  return CurDAG->getSignedTargetConstant(~(~N->getZExtValue() & 0x3ff),
-                                         SDLoc(N), MVT::i32);
-}]>;
-def : Pat<(i64 nimm33:$val), (XORri (SETHIi (HIX22 $val)), (LOX10 $val))>,
-      Requires<[Is64Bit]>;
-
-// More possible patterns:
-//
-//   (sllx sethi, n)
-//   (sllx simm13, n)
-//
-// 3 instrs:
-//
-//   (xor (sllx sethi), simm13)
-//   (sllx (xor sethi, simm13))
-//
-// 4 instrs:
-//
-//   (or sethi, (sllx sethi))
-//   (xnor sethi, (sllx sethi))
-//
-// 5 instrs:
-//
-//   (or (sllx sethi), (or sethi, simm13))
-//   (xnor (sllx sethi), (or sethi, simm13))
-//   (or (sllx sethi), (sllx sethi))
-//   (xnor (sllx sethi), (sllx sethi))
-//
-// Worst case is 6 instrs:
-//
-//   (or (sllx (or sethi, simmm13)), (or sethi, simm13))
-
-// Bits 42-63, same as assembler's %hh.
-def HH22 : SDNodeXForm<imm, [{
-  uint64_t Val = (N->getZExtValue() >> 42) & ((1u << 22) - 1);
-  return CurDAG->getTargetConstant(Val, SDLoc(N), MVT::i32);
-}]>;
-// Bits 32-41, same as assembler's %hm.
-def HM10 : SDNodeXForm<imm, [{
-  uint64_t Val = (N->getZExtValue() >> 32) & ((1u << 10) - 1);
-  return CurDAG->getTargetConstant(Val, SDLoc(N), MVT::i32);
-}]>;
-def : Pat<(i64 imm:$val),
-          (ORrr (SLLXri (ORri (SETHIi (HH22 $val)), (HM10 $val)), (i32 32)),
-                (ORri (SETHIi (HI22 $val)), (LO10 $val)))>,
-      Requires<[Is64Bit]>;
-
 
 //===----------------------------------------------------------------------===//
 // 64-bit Integer Arithmetic and Logic.

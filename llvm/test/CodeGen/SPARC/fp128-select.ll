@@ -11,14 +11,10 @@ define fp128 @f128_select_soft(fp128 %a, fp128 %b) #0 {
 ; V9-NEXT:    or %o0, 8, %o0
 ; V9-NEXT:    std %f6, [%o0]
 ; V9-NEXT:    std %f4, [%sp+2175]
-; V9-NEXT:    ldx [%o0], %o0
 ; V9-NEXT:    ldx [%sp+2175], %o1
-; V9-NEXT:    sethi 0, %o2
-; V9-NEXT:    or %o2, 0, %o2
-; V9-NEXT:    sethi 2097152, %o3
-; V9-NEXT:    or %o3, 0, %o3
-; V9-NEXT:    sllx %o3, 32, %o3
-; V9-NEXT:    or %o3, %o2, %o2
+; V9-NEXT:    ldx [%o0], %o0
+; V9-NEXT:    sethi 2097152, %o2
+; V9-NEXT:    sllx %o2, 32, %o2
 ; V9-NEXT:    xor %o1, %o2, %o1
 ; V9-NEXT:    orcc %o0, %o1, %g0
 ; V9-NEXT:    bne %xcc, .LBB0_2
@@ -52,16 +48,12 @@ define fp128 @f128_select_hard(fp128 %a, fp128 %b) #1 {
 ; V9-NEXT:    or %o0, 8, %o0
 ; V9-NEXT:    ldx [%o0], %o0
 ; V9-NEXT:    ldx [%sp+2175], %o1
-; V9-NEXT:    sethi 0, %o2
-; V9-NEXT:    or %o2, 0, %o2
-; V9-NEXT:    sethi %h44(.LCPI1_0), %o3
-; V9-NEXT:    add %o3, %m44(.LCPI1_0), %o3
-; V9-NEXT:    sllx %o3, 12, %o3
-; V9-NEXT:    ldq [%o3+%l44(.LCPI1_0)], %f4
-; V9-NEXT:    sethi 2097152, %o3
-; V9-NEXT:    or %o3, 0, %o3
-; V9-NEXT:    sllx %o3, 32, %o3
-; V9-NEXT:    or %o3, %o2, %o2
+; V9-NEXT:    sethi %h44(.LCPI1_0), %o2
+; V9-NEXT:    add %o2, %m44(.LCPI1_0), %o2
+; V9-NEXT:    sllx %o2, 12, %o2
+; V9-NEXT:    ldq [%o2+%l44(.LCPI1_0)], %f4
+; V9-NEXT:    sethi 2097152, %o2
+; V9-NEXT:    sllx %o2, 32, %o2
 ; V9-NEXT:    xor %o1, %o2, %o1
 ; V9-NEXT:    or %o0, %o1, %o0
 ; V9-NEXT:    fmovrqz %o0, %f4, %f0
