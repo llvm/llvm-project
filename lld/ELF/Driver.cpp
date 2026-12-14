@@ -3638,7 +3638,7 @@ template <class ELFT> void LinkerDriver::link(opt::InputArgList &args) {
   }
 
   // Write the result to the file.
-  writeResult<ELFT>(ctx);
+  writeResult(ctx);
 
   // Linux unmaps serially at exit, so drop input file mappings in parallel.
   if (ctx.e.exitEarly && ctx.arg.threadCount > 1) {
