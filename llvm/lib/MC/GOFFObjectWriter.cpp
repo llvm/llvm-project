@@ -13,6 +13,7 @@
 #include "llvm/BinaryFormat/GOFF.h"
 #include "llvm/MC/MCAsmBackend.h"
 #include "llvm/MC/MCAssembler.h"
+#include "llvm/MC/MCContext.h"
 #include "llvm/MC/MCGOFFAttributes.h"
 #include "llvm/MC/MCGOFFObjectWriter.h"
 #include "llvm/MC/MCObjectWriter.h"
@@ -324,6 +325,7 @@ public:
 
 private:
   const DwoMode Mode;
+  const bool Is64Bit;
 
   void writeHeader();
   void writeSymbol(const GOFFSymbol &Symbol);
@@ -338,7 +340,8 @@ private:
 
 public:
   GOFFWriter(raw_pwrite_stream &OS, MCAssembler &Asm, MCSectionGOFF *RootSD,
-             std::vector<GOFFRelocationEntry> &Relocations, DwoMode Mode);
+             std::vector<GOFFRelocationEntry> &Relocations, DwoMode Mode,
+             bool Is64Bit);
   uint64_t writeObject();
 };
 } // namespace
@@ -346,8 +349,9 @@ public:
 GOFFWriter::GOFFWriter(raw_pwrite_stream &OS, MCAssembler &Asm,
                        MCSectionGOFF *RootSD,
                        std::vector<GOFFRelocationEntry> &Relocations,
-                       DwoMode Mode)
-    : OS(OS), Asm(Asm), RootSD(RootSD), Relocations(Relocations), Mode(Mode) {}
+                       DwoMode Mode, bool Is64Bit)
+    : OS(OS), Asm(Asm), RootSD(RootSD), Relocations(Relocations), Mode(Mode),
+      Is64Bit(Is64Bit) {}
 
 namespace {
 bool isDwoSection(const MCSection &Section) {
@@ -411,7 +415,8 @@ void GOFFWriter::defineLabel(const MCSymbolGOFF &Symbol) {
                 Section.getOrdinal(), Section.getEDAttributes().NameSpace,
                 GOFF::LDAttr{Symbol.isRenameable(), Symbol.getCodeData(),
                              Symbol.getBindingStrength(), Symbol.getLinkage(),
-                             GOFF::ESD_AMODE_64, Symbol.getBindingScope()});
+                             Is64Bit ? GOFF::ESD_AMODE_64 : GOFF::ESD_AMODE_ANY,
+                             Symbol.getBindingScope()});
   if (Symbol.getADA())
     LD.ADAEsdId = Symbol.getADA()->getOrdinal();
   LD.Offset = Asm.getSymbolOffset(Symbol);
@@ -428,12 +433,13 @@ void GOFFWriter::defineExtern(const MCSymbolGOFF &Symbol) {
                                Symbol.getBindingScope(), Symbol.getSortKey()});
     writeSymbol(PR);
   } else {
-    GOFFSymbol ER(Symbol.getExternalName(), Symbol.getIndex(),
-                  RootSD->getOrdinal(),
-                  GOFF::ERAttr{Symbol.isRenameable(), Symbol.isIndirect(),
-                               Symbol.getCodeData(),
-                               Symbol.getBindingStrength(), Symbol.getLinkage(),
-                               GOFF::ESD_AMODE_64, Symbol.getBindingScope()});
+    GOFFSymbol ER(
+        Symbol.getExternalName(), Symbol.getIndex(), RootSD->getOrdinal(),
+        GOFF::ERAttr{Symbol.isRenameable(), Symbol.isIndirect(),
+                     Symbol.getCodeData(), Symbol.getBindingStrength(),
+                     Symbol.getLinkage(),
+                     Is64Bit ? GOFF::ESD_AMODE_64 : GOFF::ESD_AMODE_None,
+                     Symbol.getBindingScope()});
     writeSymbol(ER);
   }
 }
@@ -889,10 +895,12 @@ void GOFFObjectWriter::recordRelocation(const MCFragment &F,
 uint64_t GOFFObjectWriter::writeObject() {
   uint64_t Size = 0;
   if (DwoOS)
-    Size += GOFFWriter(*DwoOS, *Asm, RootSD, Relocations, GOFFWriter::DwoOnly)
+    Size += GOFFWriter(*DwoOS, *Asm, RootSD, Relocations, GOFFWriter::DwoOnly,
+                       is64Bit())
                 .writeObject();
   Size += GOFFWriter(OS, *Asm, RootSD, Relocations,
-                     DwoOS ? GOFFWriter::NonDwoOnly : GOFFWriter::AllSections)
+                     DwoOS ? GOFFWriter::NonDwoOnly : GOFFWriter::AllSections,
+                     is64Bit())
               .writeObject();
   return Size;
 }

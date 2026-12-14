@@ -574,17 +574,21 @@ void MCObjectFileInfo::initELFMCObjectFileInfo(const Triple &T, bool Large) {
 }
 
 void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
+  const bool Is64Bit = T.isArch64Bit();
+  const GOFF::ESDRmode Rmode =
+      Is64Bit ? GOFF::ESD_RMODE_64 : GOFF::ESD_RMODE_31;
+
   MCSectionGOFF *RootSDSection = Ctx->getGOFFSection(
       SectionKind::getMetadata(), "#C",
       GOFF::SDAttr{GOFF::ESD_TA_Rent, GOFF::ESD_BSC_Section});
 
   MCSectionGOFF *ADAEDSection = Ctx->getGOFFSection(
-      SectionKind::getMetadata(), GOFF::CLASS_WSA,
-      GOFF::EDAttr{false, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      SectionKind::getMetadata(), Is64Bit ? GOFF::CLASS_WSA : GOFF::CLASS_WSA32,
+      GOFF::EDAttr{false, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Deferred, GOFF::ESD_RQ_1, 0},
       RootSDSection);
-  ADAEDSection->setAlignment(Align(16)); // Quadword
+  ADAEDSection->setAlignment(Align(Is64Bit ? 16 : 8)); // Quadword / Doubleword
   ADASection = Ctx->getGOFFSection(
       SectionKind::getData(), "#S",
       GOFF::PRAttr{false, GOFF::ESD_EXE_DATA, GOFF::ESD_BST_Strong,
@@ -592,16 +596,17 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
       ADAEDSection);
 
   TextSection = Ctx->getGOFFSection(
-      SectionKind::getText(), GOFF::CLASS_CODE,
-      GOFF::EDAttr{true, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_NormalName,
+      SectionKind::getText(), Is64Bit ? GOFF::CLASS_CODE : GOFF::CLASS_CODE32,
+      GOFF::EDAttr{true, false, Rmode, GOFF::ESD_NS_NormalName,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Concatenate,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0, 0},
       RootSDSection);
   TextSection->setAlignment(Align(8)); // Doubleword
 
   MCSectionGOFF *PPA2ListEDSection = Ctx->getGOFFSection(
-      SectionKind::getMetadata(), GOFF::CLASS_PPA2,
-      GOFF::EDAttr{true, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+      SectionKind::getMetadata(),
+      Is64Bit ? GOFF::CLASS_PPA2 : GOFF::CLASS_PPA2_32,
+      GOFF::EDAttr{true, false, Rmode, GOFF::ESD_NS_Parts,
                    GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Merge,
                    GOFF::ESD_LB_Initial, GOFF::ESD_RQ_0, 0},
       RootSDSection);
@@ -615,21 +620,21 @@ void MCObjectFileInfo::initGOFFMCObjectFileInfo(const Triple &T) {
 
   IDRLSection = Ctx->getGOFFSection(
       SectionKind::getData(), "B_IDRL",
-      GOFF::EDAttr{true, false, GOFF::ESD_RMODE_64, GOFF::ESD_NS_NormalName,
+      GOFF::EDAttr{true, false, Rmode, GOFF::ESD_NS_NormalName,
                    GOFF::ESD_TS_Structured, GOFF::ESD_BA_Concatenate,
                    GOFF::ESD_LB_NoLoad, GOFF::ESD_RQ_0, 0},
       RootSDSection);
   IDRLSection->setAlignment(Align(8)); // Doubleword
 
   // Debug Info Sections. The ED name is the same used by the XL compiler.
-  auto InitDebugSection = [this,
-                           RootSDSection](StringRef EDName,
-                                          StringRef LDName) -> MCSectionGOFF * {
+  auto InitDebugSection = [this, RootSDSection,
+                           Rmode](StringRef EDName,
+                                  StringRef LDName) -> MCSectionGOFF * {
     // Debug info classes can be discarded by the binder (STRIPCL), so they are
     // marked as removable.
     MCSectionGOFF *ED = Ctx->getGOFFSection(
         SectionKind::getMetadata(), EDName,
-        GOFF::EDAttr{false, true, GOFF::ESD_RMODE_64, GOFF::ESD_NS_Parts,
+        GOFF::EDAttr{false, true, Rmode, GOFF::ESD_NS_Parts,
                      GOFF::ESD_TS_ByteOriented, GOFF::ESD_BA_Concatenate,
                      GOFF::ESD_LB_NoLoad, GOFF::ESD_RQ_0, 0},
         RootSDSection);

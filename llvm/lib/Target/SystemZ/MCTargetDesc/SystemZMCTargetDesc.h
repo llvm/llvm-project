@@ -89,7 +89,8 @@ MCAsmBackend *createSystemZMCAsmBackend(const Target &T,
 
 std::unique_ptr<MCObjectTargetWriter>
 createSystemZELFObjectWriter(uint8_t OSABI);
-std::unique_ptr<MCObjectTargetWriter> createSystemZGOFFObjectWriter();
+std::unique_ptr<MCObjectTargetWriter>
+createSystemZGOFFObjectWriter(bool Is64Bit);
 } // end namespace llvm
 
 // Defines symbolic names for SystemZ registers.
