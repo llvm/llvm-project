@@ -10320,8 +10320,9 @@ QualType Sema::getDecltypeForExpr(Expr *E) {
   // Note that this does not pick up the implicit 'const' for a template
   // parameter object. This rule makes no difference before C++20 so we apply
   // it unconditionally.
-  if (const auto *SNTTPE = dyn_cast<SubstNonTypeTemplateParmExpr>(IDExpr))
-    return getDecltypeForExpr(SNTTPE->getReplacement());
+  while (isa<SubstNonTypeTemplateParmExpr>(IDExpr)) {
+    IDExpr = cast<SubstNonTypeTemplateParmExpr>(IDExpr)->getReplacement();
+  }
 
   //     - if e is an unparenthesized id-expression or an unparenthesized class
   //       member access (5.2.5), decltype(e) is the type of the entity named
