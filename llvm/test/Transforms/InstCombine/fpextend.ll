@@ -261,9 +261,9 @@ define float @test18(half %x, half %y) nounwind  {
 define float @frem_fpext_bf16_half_to_f32(bfloat %x, half %y) {
 ; CHECK-LABEL: @frem_fpext_bf16_half_to_f32(
 ; CHECK-NEXT:    [[XE:%.*]] = fpext bfloat [[X:%.*]] to double
-; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc double [[XE]] to half
-; CHECK-NEXT:    [[TMP2:%.*]] = frem half [[TMP1]], [[Y:%.*]]
-; CHECK-NEXT:    [[T:%.*]] = fpext half [[TMP2]] to float
+; CHECK-NEXT:    [[YE:%.*]] = fpext half [[Y:%.*]] to double
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], [[YE]]
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
 ; CHECK-NEXT:    ret float [[T]]
 ;
   %xe = fpext bfloat %x to double
@@ -276,10 +276,10 @@ define float @frem_fpext_bf16_half_to_f32(bfloat %x, half %y) {
 ; Same as above with the operands swapped.
 define float @frem_fpext_half_bf16_to_f32(half %x, bfloat %y) {
 ; CHECK-LABEL: @frem_fpext_half_bf16_to_f32(
+; CHECK-NEXT:    [[XE:%.*]] = fpext half [[X:%.*]] to double
 ; CHECK-NEXT:    [[YE:%.*]] = fpext bfloat [[Y:%.*]] to double
-; CHECK-NEXT:    [[TMP1:%.*]] = fptrunc double [[YE]] to half
-; CHECK-NEXT:    [[TMP2:%.*]] = frem half [[X:%.*]], [[TMP1]]
-; CHECK-NEXT:    [[T:%.*]] = fpext half [[TMP2]] to float
+; CHECK-NEXT:    [[R:%.*]] = frem double [[XE]], [[YE]]
+; CHECK-NEXT:    [[T:%.*]] = fptrunc double [[R]] to float
 ; CHECK-NEXT:    ret float [[T]]
 ;
   %xe = fpext half %x to double
