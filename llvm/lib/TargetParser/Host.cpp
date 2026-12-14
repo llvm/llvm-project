@@ -2405,9 +2405,9 @@ StringMap<bool> sys::getHostCPUFeatures() {
       HasACE && MaxLevel >= 0x1d &&
       !getX86CpuIDAndInfoEx(0x1d, 0x2, &EAX, &EBX, &ECX, &EDX);
   int ACEVer = HasLeaf1DSubleaf2 ? (EAX & 0xff) : 0;
-  // ACE v1: AVX10.2, AVX10_V2_AUX, AMX-TILE, AVX-512 state and ACE_VSN >= 1.
+  // ACE v1: AVX10.2, AVX10_V2_AUX, AVX-512 state and ACE_VSN >= 1.
   Features["acev1"] = ACEVer >= 1 && HasAVX512Save && Features["avx10.2"] &&
-                      Features["avx10v2aux"] && Features["amx-tile"];
+                      Features["avx10v2aux"];
 
   return Features;
 }
