@@ -8604,20 +8604,18 @@ ParseStatus AArch64AsmParser::tryParseGPRSeqPair(OperandVector &Operands,
   MCRegister SecondReg;
   bool ParsedSecondReg = tryParseScalarRegister(SecondReg).isSuccess();
 
+  MCRegister Pair;
   // For SYSP, Rt == 31 denotes the optional-pair default. If the explicit
   // pair starts with xzr, the derived second register must be xzr too.
   if (IsXZRPair) {
     if (!ParsedSecondReg || SecondReg != AArch64::XZR)
       return Error(E, "expected second xzr in xzr/xzr register pair");
-  } else if (!ParsedSecondReg || !RegClass.contains(SecondReg) ||
-             RI->getEncodingValue(SecondReg) != FirstEncoding + 1) {
-    return Error(E, SecondRegExpected);
-  }
-
-  MCRegister Pair;
-  if (IsXZRPair) {
     Pair = AArch64::DUMMY_XZR_XZR;
   } else {
+    if (!ParsedSecondReg || !RegClass.contains(SecondReg) ||
+        RI->getEncodingValue(SecondReg) != FirstEncoding + 1)
+      return Error(E, SecondRegExpected);
+
     unsigned SubRegIdx = IsXReg ? AArch64::sube64 : AArch64::sube32;
     unsigned PairClassID = IsXReg ? AArch64::XSeqPairsClassRegClassID
                                   : AArch64::WSeqPairsClassRegClassID;
