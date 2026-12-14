@@ -2358,8 +2358,9 @@ void CGHLSLRuntime::emitSystemSemanticStore(
       return;
     }
     if (CGM.getTarget().getTriple().isSPIRV()) {
-      // FragDepth is a float scalar. A one-element vector or 1x1 matrix, whose
-      // aggregate form is an array of rows, is written as its element.
+      // The SPIR-V FragDepth built-in is a scalar float, but the HLSL type may
+      // be a one-element vector or a 1x1 matrix (an array of one row), so
+      // extract the element.
       if (Source->getType()->isArrayTy())
         Source = B.CreateExtractValue(Source, 0);
       if (Source->getType()->isVectorTy())
