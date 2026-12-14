@@ -1070,10 +1070,10 @@ static TripleSet inferOffloadToolchains(Compilation &C,
 
     llvm::Triple Triple =
         OffloadArchToTriple(C.getDefaultToolChain().getTriple(), ID);
-    // For SYCL, compile an Intel name or "generic" for SPIR-V:
-    // spirv64-unknown-unknown on a 64-bit host, spirv32-unknown-unknown
-    // otherwise. "generic" and an Intel CPU also get SPIR-V here, so that
-    // getCanonicalArchString rejects them with the SYCL error.
+    // For SYCL, use SPIR-V: spirv64-unknown-unknown on a 64-bit host,
+    // spirv32-unknown-unknown otherwise. Invalid values, e.g. "generic" or an
+    // Intel CPU name, get SPIR-V too, so that getCanonicalArchString reports
+    // them with the SYCL error.
     if (Kind == Action::OFK_SYCL && (ID.isIntel() || ID.isGeneric()))
       Triple = getSYCLDefaultTriple(C.getDefaultToolChain().getTriple());
     if (UsesLLVMOffloading)
