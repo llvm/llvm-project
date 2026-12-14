@@ -5,10 +5,6 @@
 define double @PR245616(half %d, i1 %cmp) nounwind {
 ; SSE2-LABEL: PR245616:
 ; SSE2:       # %bb.0:
-; SSE2-NEXT:    pushq %rbp
-; SSE2-NEXT:    pushq %r14
-; SSE2-NEXT:    pushq %rbx
-; SSE2-NEXT:    pextrw $0, %xmm0, %ebx
 ; SSE2-NEXT:    xorpd %xmm2, %xmm2
 ; SSE2-NEXT:    xorpd %xmm1, %xmm1
 ; SSE2-NEXT:    testb $1, %dil
@@ -16,21 +12,23 @@ define double @PR245616(half %d, i1 %cmp) nounwind {
 ; SSE2-NEXT:  # %bb.1:
 ; SSE2-NEXT:    movsd {{.*#+}} xmm1 = [1.0E+0,0.0E+0]
 ; SSE2-NEXT:  .LBB0_2:
-; SSE2-NEXT:    xorl %ebp, %ebp
+; SSE2-NEXT:    pushq %rbx
+; SSE2-NEXT:    subq $32, %rsp
+; SSE2-NEXT:    xorl %ebx, %ebx
 ; SSE2-NEXT:    ucomisd %xmm2, %xmm1
-; SSE2-NEXT:    setne %bpl
+; SSE2-NEXT:    setne %bl
+; SSE2-NEXT:    movaps %xmm0, {{[-0-9]+}}(%r{{[sb]}}p) # 16-byte Spill
 ; SSE2-NEXT:    callq __extendhfsf2@PLT
-; SSE2-NEXT:    xorl %r14d, %r14d
+; SSE2-NEXT:    xorl %eax, %eax
 ; SSE2-NEXT:    xorpd %xmm1, %xmm1
 ; SSE2-NEXT:    ucomiss %xmm1, %xmm0
-; SSE2-NEXT:    movl $15360, %eax # imm = 0x3C00
-; SSE2-NEXT:    movl $0, %ecx
-; SSE2-NEXT:    cmovnel %eax, %ecx
-; SSE2-NEXT:    cmovpl %eax, %ecx
-; SSE2-NEXT:    movd %ecx, %xmm1
-; SSE2-NEXT:    movl %ebp, %eax
-; SSE2-NEXT:    negl %eax
+; SSE2-NEXT:    movl $15360, %ecx # imm = 0x3C00
+; SSE2-NEXT:    cmovnel %ecx, %eax
+; SSE2-NEXT:    cmovpl %ecx, %eax
 ; SSE2-NEXT:    movd %eax, %xmm0
+; SSE2-NEXT:    negl %ebx
+; SSE2-NEXT:    movd %ebx, %xmm1
+; SSE2-NEXT:    movdqa %xmm1, (%rsp) # 16-byte Spill
 ; SSE2-NEXT:    pand %xmm1, %xmm0
 ; SSE2-NEXT:    callq __extendhfsf2@PLT
 ; SSE2-NEXT:    pxor %xmm1, %xmm1
@@ -38,20 +36,18 @@ define double @PR245616(half %d, i1 %cmp) nounwind {
 ; SSE2-NEXT:    ucomiss %xmm2, %xmm0
 ; SSE2-NEXT:    setnp %al
 ; SSE2-NEXT:    sete %cl
-; SSE2-NEXT:    testb %bpl, %bpl
-; SSE2-NEXT:    cmovel %r14d, %ebx
 ; SSE2-NEXT:    testb %al, %cl
 ; SSE2-NEXT:    jne .LBB0_4
 ; SSE2-NEXT:  # %bb.3: # %select.false.sink
-; SSE2-NEXT:    movd %ebx, %xmm0
+; SSE2-NEXT:    movaps {{[-0-9]+}}(%r{{[sb]}}p), %xmm0 # 16-byte Reload
+; SSE2-NEXT:    andps (%rsp), %xmm0 # 16-byte Folded Reload
 ; SSE2-NEXT:    callq __extendhfsf2@PLT
 ; SSE2-NEXT:    xorps %xmm1, %xmm1
 ; SSE2-NEXT:    cvtss2sd %xmm0, %xmm1
 ; SSE2-NEXT:  .LBB0_4: # %select.end
 ; SSE2-NEXT:    movaps %xmm1, %xmm0
+; SSE2-NEXT:    addq $32, %rsp
 ; SSE2-NEXT:    popq %rbx
-; SSE2-NEXT:    popq %r14
-; SSE2-NEXT:    popq %rbp
 ; SSE2-NEXT:    retq
 ;
 ; SSE42-LABEL: PR245616:
