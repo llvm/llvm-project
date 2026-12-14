@@ -796,18 +796,15 @@ CIRGenFunction::emitAMDGPUBuiltinExpr(unsigned builtinId,
     return emitBuiltinWithOneOverloadedType<3>(expr, "amdgcn.fmed3").getValue();
   case AMDGPU::BI__builtin_amdgcn_fdot2c_f32_bf16: {
     // Same operation as fdot2_f32_bf16
-    unsigned iceArguments = 0;
-    ASTContext::GetBuiltinTypeError error;
-    getContext().GetBuiltinType(builtinId, error, &iceArguments);
-    assert(error == ASTContext::GE_None && "Should not codegen an error");
-    llvm::SmallVector<mlir::Value, 4> args;
-    for (unsigned i = 0; i != expr->getNumArgs(); ++i) {
-      args.push_back(
-          emitScalarOrConstFoldImmArg(iceArguments, i, expr->getArg(i)));
-    }
+    mlir::Location loc = getLoc(expr->getExprLoc());
+    mlir::Value src0 = emitScalarExpr(expr->getArg(0));
+    mlir::Value src1 = emitScalarExpr(expr->getArg(1));
+    mlir::Value src2 = emitScalarExpr(expr->getArg(2));
+    bool clamp =
+        expr->getArg(3)->EvaluateKnownConstInt(getContext()).getBoolValue();
     return builder.emitIntrinsicCallOp(
-        getLoc(expr->getExprLoc()), "amdgcn.fdot2.f32.bf16",
-        convertType(expr->getType()), mlir::ValueRange(args));
+        loc, "amdgcn.fdot2.f32.bf16", convertType(expr->getType()),
+        mlir::ValueRange{src0, src1, src2, builder.getBool(clamp, loc)});
   }
   case AMDGPU::BI__builtin_amdgcn_ds_append:
   case AMDGPU::BI__builtin_amdgcn_ds_consume: {

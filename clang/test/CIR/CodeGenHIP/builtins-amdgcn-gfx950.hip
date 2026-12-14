@@ -87,7 +87,7 @@ __device__ void test_permlane32_swap(global uint2* out, unsigned int old,
 }
 
 // CIR-LABEL: @_Z20test_fdot2c_f32_bf16PU3AS1fDv2_DF16bS1_f
-// CIR: cir.call_llvm_intrinsic "amdgcn.fdot2.f32.bf16" {{.*}} : (!cir.vector<2 x !cir.bf16>, !cir.vector<2 x !cir.bf16>, !cir.float, !cir.int<u, 1>) -> !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.fdot2.f32.bf16" {{.*}} : (!cir.vector<2 x !cir.bf16>, !cir.vector<2 x !cir.bf16>, !cir.float, !cir.bool) -> !cir.float
 // LLVM: define{{.*}} void @_Z20test_fdot2c_f32_bf16PU3AS1fDv2_DF16bS1_f
 // LLVM: call{{.*}} float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %{{.+}}, <2 x bfloat> %{{.+}}, float %{{.+}}, i1 false)
 __device__ void test_fdot2c_f32_bf16(global float* out, bfloat2 a, bfloat2 b,
@@ -96,7 +96,7 @@ __device__ void test_fdot2c_f32_bf16(global float* out, bfloat2 a, bfloat2 b,
 }
 
 // CIR-LABEL: @_Z26test_fdot2c_f32_bf16_clampPU3AS1fDv2_DF16bS1_f
-// CIR: cir.call_llvm_intrinsic "amdgcn.fdot2.f32.bf16" {{.*}} : (!cir.vector<2 x !cir.bf16>, !cir.vector<2 x !cir.bf16>, !cir.float, !cir.int<u, 1>) -> !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.fdot2.f32.bf16" {{.*}} : (!cir.vector<2 x !cir.bf16>, !cir.vector<2 x !cir.bf16>, !cir.float, !cir.bool) -> !cir.float
 // LLVM: define{{.*}} void @_Z26test_fdot2c_f32_bf16_clampPU3AS1fDv2_DF16bS1_f
 // LLVM: call{{.*}} float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %{{.+}}, <2 x bfloat> %{{.+}}, float %{{.+}}, i1 true)
 __device__ void test_fdot2c_f32_bf16_clamp(global float* out, bfloat2 a,
@@ -107,7 +107,7 @@ __device__ void test_fdot2c_f32_bf16_clamp(global float* out, bfloat2 a,
 constexpr bool clamp_on() { return true; }
 
 // CIR-LABEL: @_Z36test_fdot2c_f32_bf16_constexpr_clampPU3AS1fDv2_DF16bS1_f
-// CIR: cir.call_llvm_intrinsic "amdgcn.fdot2.f32.bf16" {{.*}} : (!cir.vector<2 x !cir.bf16>, !cir.vector<2 x !cir.bf16>, !cir.float, !cir.int<u, 1>) -> !cir.float
+// CIR: cir.call_llvm_intrinsic "amdgcn.fdot2.f32.bf16" {{.*}} : (!cir.vector<2 x !cir.bf16>, !cir.vector<2 x !cir.bf16>, !cir.float, !cir.bool) -> !cir.float
 // LLVM: define{{.*}} void @_Z36test_fdot2c_f32_bf16_constexpr_clampPU3AS1fDv2_DF16bS1_f
 // LLVM: call{{.*}} float @llvm.amdgcn.fdot2.f32.bf16(<2 x bfloat> %{{.+}}, <2 x bfloat> %{{.+}}, float %{{.+}}, i1 true)
 __device__ void test_fdot2c_f32_bf16_constexpr_clamp(global float* out,

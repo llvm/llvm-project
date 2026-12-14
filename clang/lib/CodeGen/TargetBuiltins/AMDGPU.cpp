@@ -897,14 +897,13 @@ Value *CodeGenFunction::EmitAMDGPUBuiltinExpr(unsigned BuiltinID,
                                                Intrinsic::amdgcn_fmed3);
   case AMDGPU::BI__builtin_amdgcn_fdot2c_f32_bf16: {
     // Same operation as fdot2_f32_bf16
-    unsigned ICEArguments = 0;
-    ASTContext::GetBuiltinTypeError Error;
-    getContext().GetBuiltinType(BuiltinID, Error, &ICEArguments);
-    assert(Error == ASTContext::GE_None && "Should not codegen an error");
-    llvm::SmallVector<llvm::Value *, 4> Args;
-    for (unsigned I = 0; I != E->getNumArgs(); ++I)
-      Args.push_back(EmitScalarOrConstFoldImmArg(ICEArguments, I, E));
-    return Builder.CreateIntrinsic(Intrinsic::amdgcn_fdot2_f32_bf16, Args);
+    llvm::Value *Src0 = EmitScalarExpr(E->getArg(0));
+    llvm::Value *Src1 = EmitScalarExpr(E->getArg(1));
+    llvm::Value *Src2 = EmitScalarExpr(E->getArg(2));
+    bool Clamp =
+        E->getArg(3)->EvaluateKnownConstInt(getContext()).getBoolValue();
+    return Builder.CreateIntrinsic(Intrinsic::amdgcn_fdot2_f32_bf16,
+                                   {Src0, Src1, Src2, Builder.getInt1(Clamp)});
   }
   case AMDGPU::BI__builtin_amdgcn_ds_append:
   case AMDGPU::BI__builtin_amdgcn_ds_consume: {
