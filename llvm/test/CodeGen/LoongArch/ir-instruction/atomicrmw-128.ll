@@ -19,7 +19,7 @@ define i128 @atomicrmw_xchg_i128_monotonic(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB0_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -74,7 +74,7 @@ define i128 @atomicrmw_xchg_i128_acquire(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB1_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -129,7 +129,7 @@ define i128 @atomicrmw_xchg_i128_release(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB2_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -184,7 +184,7 @@ define i128 @atomicrmw_xchg_i128_acq_rel(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB3_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -239,7 +239,7 @@ define i128 @atomicrmw_xchg_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB4_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -298,7 +298,7 @@ define i128 @atomicrmw_add_i128_monotonic(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB5_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -357,7 +357,7 @@ define i128 @atomicrmw_add_i128_acquire(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB6_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -416,7 +416,7 @@ define i128 @atomicrmw_add_i128_release(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB7_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -475,7 +475,7 @@ define i128 @atomicrmw_add_i128_acq_rel(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB8_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -534,7 +534,7 @@ define i128 @atomicrmw_add_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB9_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -593,7 +593,7 @@ define i128 @atomicrmw_sub_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB10_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -650,7 +650,7 @@ define i128 @atomicrmw_and_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB11_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -707,7 +707,7 @@ define i128 @atomicrmw_or_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB12_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -764,7 +764,7 @@ define i128 @atomicrmw_xor_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB13_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -823,7 +823,7 @@ define i128 @atomicrmw_nand_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB14_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -891,7 +891,7 @@ define i128 @atomicrmw_max_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB15_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
@@ -1000,7 +1000,7 @@ define i128 @atomicrmw_umin_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB16_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
 ; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
-; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:    dbar 1792
 ; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
 ; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2

@@ -571,10 +571,12 @@ static bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
   // is never torn and no SC.Q is needed to validate it. The VLD must not be
   // satisfied before the LL.D: otherwise it could see a value older than the
   // one the LL.D reservation was taken on, and the SC.Q could still succeed.
+  // Both read the same address, so this only needs a same-address load-load
+  // barrier, which is unnecessary with LD_SEQ_SA.
   //
   // .loophead:
   //   ll.d scratch, (addr)
-  //   dbar acquire
+  //   dbar 0x700 (if !ld-seq-sa)
   //   vld dest, (addr)
   //   vxor.v vtmp, dest, cmpval
   //   vseteqz.v fcc, vtmp
@@ -582,7 +584,8 @@ static bool expandAtomicCmpXchg128(MachineBasicBlock &MBB,
   BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::LL_D), ScratchReg)
       .addReg(AddrReg)
       .addImm(0);
-  BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::DBAR)).addImm(0b10100);
+  if (!MF->getSubtarget<LoongArchSubtarget>().hasLD_SEQ_SA())
+    BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::DBAR)).addImm(0x700);
   BuildMI(LoopHeadMBB, DL, TII->get(LoongArch::VLD), DestReg)
       .addReg(AddrReg)
       .addImm(0);
