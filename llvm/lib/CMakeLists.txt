@@ -75,7 +75,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMAnalysis
       LLVMAsmParser
       LLVMAsmPrinter
-      LLVMBPFCodeGen
       LLVMBitReader
       LLVMBitWriter
       LLVMCodeGen
@@ -83,7 +82,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMCoroutines
       LLVMDebugInfoCodeView
       LLVMDebugInfoLogicalView
-      LLVMDebuginfod
       LLVMFrontendOpenMP
       LLVMGlobalISel
       LLVMHexagonAsmParser
@@ -93,8 +91,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMInterpreter
       LLVMJITLink
       LLVMLTO
-      LLVMLoongArchCodeGen
-      LLVMLoongArchDesc
       LLVMMCJIT
       LLVMMipsCodeGen
       LLVMObjCARCOpts
@@ -110,7 +106,6 @@ if (LLVM_LIB_WERROR_GLOBAL_CTORS)
       LLVMRISCVCodeGen
       LLVMRemarks
       LLVMSPIRVCodeGen
-      LLVMScalarOpts
       LLVMSelectionDAG
       LLVMTarget
       LLVMTransformUtils

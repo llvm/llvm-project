@@ -1246,6 +1246,43 @@ entry:
   EXPECT_EQ(It, BB.end());
 }
 
+// Make sure we can collect values of different kinds and erase the dead ones.
+TEST_F(VecUtilsTest, DeadInstructionMorgueCollectValuesOfDiffKinds) {
+  parseIR(R"IR(
+define void @valuesOfDiffKinds(ptr %ptr, i8 %v) {
+  %ld0 = load i8, ptr %ptr
+  %ld1 = load i8, ptr %ptr   ; Not dead
+  %add2 = add i8 %v, 42
+  store i8 %ld1, ptr %ptr
+  ret void
+}
+)IR");
+  Function &LLVMF = *M->getFunction("valuesOfDiffKinds");
+
+  sandboxir::Context Ctx(C);
+  auto &F = *Ctx.createFunction(&LLVMF);
+  auto *Arg1 = F.getArg(1);
+  auto &BB = *F.begin();
+  auto It = BB.begin();
+  auto *Ld0 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Ld1 = cast<sandboxir::LoadInst>(&*It++);
+  auto *Add2 = cast<sandboxir::BinaryOperator>(&*It++);
+  auto *St = cast<sandboxir::StoreInst>(&*It++);
+  auto *Ret = cast<sandboxir::ReturnInst>(&*It++);
+  auto *FortyTwo = Add2->getOperand(1);
+
+  sandboxir::VecUtils::DeadInstructionMorgue Morgue;
+  Morgue.collectPotentiallyDeadInstrs<sandboxir::Value>(
+      {Ld0, Ld1, Add2, Arg1, FortyTwo});
+  Morgue.tryEraseDeadInstrs();
+
+  It = BB.begin();
+  EXPECT_EQ(&*It++, Ld1);
+  EXPECT_EQ(&*It++, St);
+  EXPECT_EQ(&*It++, Ret);
+  EXPECT_EQ(It, BB.end());
+}
+
 TEST_F(VecUtilsTest, DeadInstructionMorgueClearsCandidatesAfterErase) {
   parseIR(R"IR(
 define void @clears(i8 %v) {

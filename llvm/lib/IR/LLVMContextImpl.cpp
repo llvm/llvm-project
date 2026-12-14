@@ -259,7 +259,7 @@ void LLVMContextImpl::setLibraryOptions(const cl::LibraryOptionsContext &O) {
   // Re-initialize debug counters with new configuration.
   const IROptions &Opts = LibraryOptions.get<IROptions>();
   DebugCounterInstance = DebugCounters(Opts.debug_counter_print_all,
-                                       Opts.print_debug_counter_queries,
+                                       Opts.debug_counter_print_queries,
                                        Opts.debug_counter_break_on_last);
   for (StringRef CounterSpec : Opts.debug_counter)
     if (Error E = DebugCounterInstance.addCounter(CounterSpec))

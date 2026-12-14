@@ -2255,7 +2255,7 @@ ChangeStatus Attributor::manifestAttributes() {
   unsigned NumManifested = 0;
   unsigned NumAtFixpoint = 0;
   ChangeStatus ManifestChange = ChangeStatus::UNCHANGED;
-  LLVMContext &C = InfoCache.getModule().getContext();
+  DebugCounters &DC = InfoCache.getModule().getContext().getDebugCounters();
   for (auto &DepAA : DG.SyntheticRoot.Deps) {
     AbstractAttribute *AA = cast<AbstractAttribute>(DepAA.getPointer());
     AbstractState &State = AA->getState();
@@ -2284,7 +2284,7 @@ ChangeStatus Attributor::manifestAttributes() {
       continue;
     // Check if the manifest debug counter that allows skipping manifestation of
     // AAs
-    if (!C.getDebugCounters().shouldExecute(ManifestDBGCounter))
+    if (!DC.shouldExecute(ManifestDBGCounter))
       continue;
     // Manifest the state and record if we changed the IR.
     ChangeStatus LocalChange = AA->manifest(*this);

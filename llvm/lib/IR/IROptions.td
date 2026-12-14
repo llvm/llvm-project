@@ -55,7 +55,7 @@ defm : ListField<"debug-counter", "StringRef",
   "Comma separated list of debug counter skip and count">;
 defm : BoolField<"debug-counter-print-all", "false",
   "Enable and print out all accumulated debug counter values">;
-defm : BoolField<"print-debug-counter-queries", "false",
+defm : BoolField<"debug-counter-print-queries", "false",
   "Print out each query of an enabled debug counter">;
 defm : BoolField<"debug-counter-break-on-last", "false",
   "Insert a break point on the last enabled count of a chunks list">;
