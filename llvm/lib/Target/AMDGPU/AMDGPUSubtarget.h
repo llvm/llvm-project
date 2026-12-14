@@ -325,6 +325,14 @@ public:
   /// subtarget without any kind of limitation.
   unsigned getMaxWavesPerEU() const { return MaxWavesPerEU; }
 
+  /// \returns Maximum number of waves per execution unit that any function can
+  /// achieve on the subtarget, whatever its resource usage. This is lower than
+  /// getMaxWavesPerEU() if the subtarget allocates a fixed amount of some
+  /// resource to every wave.
+  virtual unsigned getMaxAchievableWavesPerEU() const {
+    return getMaxWavesPerEU();
+  }
+
   /// Return the maximum workitem ID value in the function, for the given (0, 1,
   /// 2) dimension.
   unsigned getMaxWorkitemID(const Function &Kernel, unsigned Dimension) const;
