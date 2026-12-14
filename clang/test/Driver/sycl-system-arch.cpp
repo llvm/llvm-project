@@ -28,7 +28,8 @@
 // RUN:   -c %s 2>&1 | FileCheck -check-prefix=NO-GPU %s
 // NO-GPU: error: cannot determine sycl architecture: No GPU detected in the system
 
-/// With an explicit SPIR-V target, --offload-arch=native works the same way.
+/// For SYCL with an explicit SPIR-V target, --offload-arch=native also asks
+/// offload-arch for Intel GPUs only.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=native \
 // RUN:   --offload-arch-tool=%t/offload_arch_sm_70_gfx906_gfx90a_xe_pvc \
@@ -36,7 +37,8 @@
 // RUN:   --implicit-check-not=sm_70 --implicit-check-not=gfx
 // TARGET: offload, "device-sycl (spirv64-unknown-unknown:igca_20ca)"
 
-/// -foffload-via-llvm still asks for Intel GPUs only.
+/// For SYCL with an explicit SPIR-V target, -foffload-via-llvm still lists
+/// only Intel GPUs.
 // RUN: %clang -ccc-print-phases --target=x86_64-unknown-linux-gnu -fsycl \
 // RUN:   --offload-targets=spirv64-unknown-unknown --offload-arch=native \
 // RUN:   -foffload-via-llvm \

@@ -227,8 +227,8 @@ VersionTuple SYCLToolChain::computeMSVCVersion(const Driver *D,
 
 Expected<SmallVector<std::string>>
 SYCLToolChain::getSystemGPUArchs(const ArgList &Args) const {
-  // For SYCL, ask offload-arch for Intel GPUs only, e.g. "xe-pvc", even with
-  // -foffload-via-llvm, as NVPTX and AMDGPU ask only for their own GPUs.
+  // For SYCL, list only Intel GPUs, e.g. "xe-pvc", so other vendors' GPUs on
+  // the same machine are skipped. This holds even with -foffload-via-llvm.
   std::string Program;
   if (Arg *A = Args.getLastArg(options::OPT_offload_arch_tool_EQ))
     Program = A->getValue();
