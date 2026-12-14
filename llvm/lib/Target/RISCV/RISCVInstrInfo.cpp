@@ -4063,7 +4063,7 @@ RISCVInstrInfo::getOutliningCandidateInfo(
     unsigned MinRepeats) const {
 
   // Analyze each candidate and erase the ones that are not viable.
-  llvm::erase_if(RepeatedSequenceLocs, [this](const auto Candidate) {
+  llvm::erase_if(RepeatedSequenceLocs, [this](const auto &Candidate) {
     return analyzeCandidate(Candidate);
   });
 
