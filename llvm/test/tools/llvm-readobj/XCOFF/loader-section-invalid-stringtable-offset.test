@@ -1,7 +1,40 @@
-## Test invalid offset to symbol string table of loader section for --loader-section-symbols option.
+## Test invalid loader section string table offsets and lengths for the
+## --loader-section-symbols option.
 
-# RUN: yaml2obj %s -o %t_xcoff.o
-# RUN: llvm-readobj --loader-section-symbols %t_xcoff.o 2>&1 | FileCheck   -DFILE=%t_xcoff.o %s
+## The symbol's offset into the string table is past the end of the table.
+# RUN: yaml2obj %s -o %t1
+# RUN: llvm-readobj --loader-section-symbols %t1 2>&1 | \
+# RUN:   FileCheck -DFILE=%t1 %s --check-prefix=SYMOFF
+
+# SYMOFF: warning: '[[FILE]]': entry with offset 0xa2 in the loader section's string table with size 0xc is invalid
+
+## The string table starts past the end of the file.
+# RUN: yaml2obj %s -DSTROFF=00005000 -DSYMOFF=00000002 -o %t2
+# RUN: llvm-readobj --loader-section-symbols %t2 2>&1 | \
+# RUN:   FileCheck -DFILE=%t2 %s --check-prefix=STROFF
+
+# STROFF: warning: '[[FILE]]': the loader section's string table with offset 0x5000 and size 0xc goes past the end of the file
+
+## The string table starts within the file but runs past its end.
+# RUN: yaml2obj %s -DSTRLEN=0000000d -DSYMOFF=00000002 -o %t3
+# RUN: llvm-readobj --loader-section-symbols %t3 2>&1 | \
+# RUN:   FileCheck -DFILE=%t3 %s --check-prefix=STRLEN
+
+# STRLEN: warning: '[[FILE]]': the loader section's string table with offset 0x50 and size 0xd goes past the end of the file
+
+## The offset to the string table is negative.
+# RUN: yaml2obj %s -DSTROFF=fffffff0 -DSYMOFF=00000002 -o %t4
+# RUN: llvm-readobj --loader-section-symbols %t4 2>&1 | \
+# RUN:   FileCheck -DFILE=%t4 %s --check-prefix=NEGATIVE
+
+# NEGATIVE: warning: '[[FILE]]': the loader section's string table with offset 0xfffffffffffffff0 and size 0xc goes past the end of the file
+
+## The symbol name has no null terminator before the end of the string table.
+# RUN: yaml2obj %s -DSTRLEN=00000008 -DSYMOFF=00000002 -o %t5
+# RUN: llvm-readobj --loader-section-symbols %t5 2>&1 | \
+# RUN:   FileCheck -DFILE=%t5 %s --check-prefix=NOTERM
+
+# NOTERM: warning: '[[FILE]]': entry with offset 0x2 in the loader section's string table with size 0x8 is not null-terminated
 
 --- !XCOFF
 FileHeader:
@@ -9,30 +42,28 @@ FileHeader:
 Sections:
   - Name:            .loader
     Flags:           [ STYP_LOADER ]
-    SectionData:     "0000000100000002000000050000016D00000001000000A40000000c000000506d79696e747661722000028000021105000000000000000000000000000000A2200002840002110a0000000000000000000a66756e63305f5f467600"
-##                    ^-------                                                           -Version=1
-##                            ^-------                                                   -NumberOfSymbolEntries=2
-##                                    ^-------                                           -NumberOfRelocationEntries=5
-##                                            ^-------                                   -LengthOfImportFileIDStringTable=365
-##                                                    ^-------                           -NumberOfImportFileIDs=1
-##                                                            ^-------                   -OffsetToImportFileIDs=0xA4
-##                                                                    ^-------           -LengthOfStringTable=12
-##                                                                            ^-------   -OffsetToStringTable=0x050
-##                                                                                    ^---------------         SymbolName=myintvar
-##                                                                                                    ^------- Value=0x20000280
-##                                                                                                            ^---  sectionNumber = 2
-##                                                                                                                ^- SymbolType=0x11
-##                                                                                                                  ^- StorageClass=0x0a
-##                                                                                                                    ^-------   ImportFileID=0
-##                                                                                                                            ^-------ParameterCheckType=0
-##                                                                                                                                    ^-------SymbolZero=0
-##                                                                                                                                            ^-------OffsetToStringTbl=0xA2 (Invalid)
-##                                                                                                                                                    ^------- Value=20000284
-##                                                                                                                                                            ^---  sectionNumber = 2
-##                                                                                                                                                                ^- SymbolType=0x11
-##                                                                                                                                                                  ^- StorageClass=0x0a
-##                                                                                                                                                                    ^-------   ImportFileID=0
-##                                                                                                                                                                            ^-------ParameterCheckType=0
-##                                                                                                                                                                                    ^StringTable
-
-# CHECK: warning: '[[FILE]]': entry with offset 0xa2 in the loader section's string table with size 0xc is invalid
+    SectionData:     "0000000100000002000000050000016D00000001000000A4[[STRLEN=0000000c]][[STROFF=00000050]]6d79696e747661722000028000021105000000000000000000000000[[SYMOFF=000000A2]]200002840002110a0000000000000000000a66756e63305f5f467600"
+##                    ^------- Version=1
+##                            ^------- NumberOfSymbolEntries=2
+##                                    ^------- NumberOfRelocationEntries=5
+##                                            ^------- LengthOfImportFileIDStringTable=365
+##                                                    ^------- NumberOfImportFileIDs=1
+##                                                            ^------- OffsetToImportFileIDs=0xA4
+##                                                                    ^------------------ LengthOfStringTable=STRLEN
+##                                                                                       ^------------------ OffsetToStringTable=STROFF
+##                                                                                                          ^--------------- SymbolName=myintvar
+##                                                                                                                          ^------- Value=0x20000280
+##                                                                                                                                  ^--- SectionNumber=2
+##                                                                                                                                      ^- SymbolType=0x11
+##                                                                                                                                        ^- StorageClass=0x05
+##                                                                                                                                          ^------- ImportFileID=0
+##                                                                                                                                                  ^------- ParameterTypeCheck=0
+##                                                                                                                                                          ^------- SymbolZero=0
+##                                                                                                                                                                  ^------------------ OffsetToStringTbl=SYMOFF
+##                                                                                                                                                                                     ^------- Value=0x20000284
+##                                                                                                                                                                                             ^--- SectionNumber=2
+##                                                                                                                                                                                                 ^- SymbolType=0x11
+##                                                                                                                                                                                                   ^- StorageClass=0x0a
+##                                                                                                                                                                                                     ^------- ImportFileID=0
+##                                                                                                                                                                                                             ^------- ParameterTypeCheck=0
+##                                                                                                                                                                                                                     ^----------------------- StringTable
