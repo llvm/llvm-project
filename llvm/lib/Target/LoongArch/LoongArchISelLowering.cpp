@@ -571,7 +571,9 @@ LoongArchTargetLowering::LoongArchTargetLowering(const TargetMachine &TM,
   // to libatomic if either of them is unavailable.
   if (Subtarget.hasSCQ() && Subtarget.hasExtLSX()) {
     setMaxAtomicSizeInBitsSupported(128);
-    setOperationAction(ISD::ATOMIC_CMP_SWAP, MVT::i128, Custom);
+    setOperationAction(
+        {ISD::ATOMIC_CMP_SWAP, ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS}, MVT::i128,
+        Custom);
     // Aligned 128-bit LSX loads and stores are single-copy atomic, so use
     // them for i128 atomic loads and stores.
     setOperationAction(ISD::ATOMIC_LOAD, MVT::i128, Custom);
@@ -6045,19 +6047,40 @@ static void replaceCMP_XCHG_128Results(SDNode *N,
     llvm_unreachable("Unexpected ordering!");
   }
 
+  // The loop reads the current value with a single VLD and compares it with
+  // the expected value in a vector register, so pass the expected value as a
+  // vector and get the current value back as one.
   SDLoc DL(N);
-  auto CmpVal = DAG.SplitScalar(N->getOperand(2), DL, MVT::i64, MVT::i64);
-  auto NewVal = DAG.SplitScalar(N->getOperand(3), DL, MVT::i64, MVT::i64);
-  SDValue Ops[] = {N->getOperand(1), CmpVal.first,  CmpVal.second,
-                   NewVal.first,     NewVal.second, N->getOperand(0)};
+  auto [CmpLo, CmpHi] =
+      DAG.SplitScalar(N->getOperand(2), DL, MVT::i64, MVT::i64);
+  auto [NewLo, NewHi] =
+      DAG.SplitScalar(N->getOperand(3), DL, MVT::i64, MVT::i64);
+  SDValue CmpVal = DAG.getBuildVector(MVT::v2i64, DL, {CmpLo, CmpHi});
+  SDValue Ops[] = {N->getOperand(1), CmpVal, NewLo, NewHi, N->getOperand(0)};
 
+  // Results: value, success flag (FCC), scratch, vector scratch, chain.
   SDNode *CmpSwap = DAG.getMachineNode(
-      Opcode, SDLoc(N), DAG.getVTList(MVT::i64, MVT::i64, MVT::i64, MVT::Other),
+      Opcode, DL,
+      DAG.getVTList({MVT::v2i64, MVT::i64, MVT::i64, MVT::v2i64, MVT::Other}),
       Ops);
   DAG.setNodeMemRefs(cast<MachineSDNode>(CmpSwap), {MemOp});
-  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i128,
-                                SDValue(CmpSwap, 0), SDValue(CmpSwap, 1)));
-  Results.push_back(SDValue(CmpSwap, 3));
+  SDValue Val(CmpSwap, 0);
+  SDValue Lo = DAG.getExtractVectorElt(DL, MVT::i64, Val, 0);
+  SDValue Hi = DAG.getExtractVectorElt(DL, MVT::i64, Val, 1);
+  Results.push_back(DAG.getNode(ISD::BUILD_PAIR, DL, MVT::i128, Lo, Hi));
+
+  // The loop leaves the result of the comparison in an FCC, use it as the
+  // success flag instead of comparing the halves again in GPRs. MOVCF2GR is
+  // only slow on cores without SC.Q, so it can be used directly here.
+  if (N->getOpcode() == ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS) {
+    SDValue Success(DAG.getMachineNode(LoongArch::MOVCF2GR, DL, MVT::i64,
+                                       SDValue(CmpSwap, 1)),
+                    0);
+    Success = DAG.getNode(ISD::AssertZext, DL, MVT::i64, Success,
+                          DAG.getValueType(MVT::i1));
+    Results.push_back(DAG.getZExtOrTrunc(Success, DL, N->getValueType(1)));
+  }
+  Results.push_back(SDValue(CmpSwap, 4));
 }
 
 void LoongArchTargetLowering::ReplaceNodeResults(
@@ -6434,10 +6457,10 @@ void LoongArchTargetLowering::ReplaceNodeResults(
     Results.push_back(Result);
     break;
   }
-  case ISD::ATOMIC_CMP_SWAP: {
+  case ISD::ATOMIC_CMP_SWAP:
+  case ISD::ATOMIC_CMP_SWAP_WITH_SUCCESS:
     replaceCMP_XCHG_128Results(N, Results, DAG);
     break;
-  }
   case ISD::ATOMIC_LOAD: {
     replaceATOMIC_LOAD_128Results(N, Results, DAG);
     break;

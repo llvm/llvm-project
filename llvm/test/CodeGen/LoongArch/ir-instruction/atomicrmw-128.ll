@@ -13,36 +13,32 @@ define i128 @atomicrmw_xchg_i128_monotonic(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB0_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB0_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB0_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB0_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB0_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB0_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB0_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB0_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a1
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a2, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB0_3
-; LA64-SCQ-LSX-NEXT:    b .LBB0_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a1
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a2, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB0_3
+; LA64-SCQ-LSX-NEXT:    b .LBB0_6
 ; LA64-SCQ-LSX-NEXT:  .LBB0_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB0_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB0_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB0_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    dbar 1792
-; LA64-SCQ-LSX-NEXT:  .LBB0_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:  .LBB0_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB0_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB0_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB0_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -72,35 +68,32 @@ define i128 @atomicrmw_xchg_i128_acquire(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB1_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB1_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB1_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB1_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB1_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB1_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB1_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB1_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a1
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a2, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB1_3
-; LA64-SCQ-LSX-NEXT:    b .LBB1_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a1
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a2, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB1_3
+; LA64-SCQ-LSX-NEXT:    b .LBB1_6
 ; LA64-SCQ-LSX-NEXT:  .LBB1_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB1_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB1_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB1_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB1_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB1_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB1_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB1_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB1_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -130,36 +123,32 @@ define i128 @atomicrmw_xchg_i128_release(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB2_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB2_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB2_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB2_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB2_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB2_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB2_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB2_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a1
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a2, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB2_3
-; LA64-SCQ-LSX-NEXT:    b .LBB2_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a1
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a2, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB2_3
+; LA64-SCQ-LSX-NEXT:    b .LBB2_6
 ; LA64-SCQ-LSX-NEXT:  .LBB2_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB2_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB2_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB2_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    dbar 1792
-; LA64-SCQ-LSX-NEXT:  .LBB2_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:  .LBB2_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB2_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB2_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB2_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -189,35 +178,32 @@ define i128 @atomicrmw_xchg_i128_acq_rel(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB3_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB3_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB3_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB3_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB3_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB3_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB3_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB3_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a1
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a2, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB3_3
-; LA64-SCQ-LSX-NEXT:    b .LBB3_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a1
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a2, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB3_3
+; LA64-SCQ-LSX-NEXT:    b .LBB3_6
 ; LA64-SCQ-LSX-NEXT:  .LBB3_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB3_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB3_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB3_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB3_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB3_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB3_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB3_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB3_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -247,35 +233,32 @@ define i128 @atomicrmw_xchg_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB4_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB4_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB4_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB4_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB4_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB4_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB4_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB4_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a1
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a2, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB4_3
-; LA64-SCQ-LSX-NEXT:    b .LBB4_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a1
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a2, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB4_3
+; LA64-SCQ-LSX-NEXT:    b .LBB4_6
 ; LA64-SCQ-LSX-NEXT:  .LBB4_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB4_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $a7, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $a7, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $a7, $zero, .LBB4_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB4_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB4_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB4_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB4_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB4_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB4_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -305,40 +288,36 @@ define i128 @atomicrmw_add_i128_monotonic(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB5_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB5_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    sltu $a3, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a4, $a5, $a2
-; LA64-SCQ-LSX-NEXT:    add.d $t0, $a4, $a3
+; LA64-SCQ-LSX-NEXT:    add.d $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    sltu $a6, $a5, $a4
+; LA64-SCQ-LSX-NEXT:    add.d $a7, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    add.d $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB5_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB5_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB5_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB5_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB5_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB5_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB5_3
-; LA64-SCQ-LSX-NEXT:    b .LBB5_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB5_3
+; LA64-SCQ-LSX-NEXT:    b .LBB5_6
 ; LA64-SCQ-LSX-NEXT:  .LBB5_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB5_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB5_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB5_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    dbar 1792
-; LA64-SCQ-LSX-NEXT:  .LBB5_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:  .LBB5_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB5_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB5_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB5_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -368,39 +347,36 @@ define i128 @atomicrmw_add_i128_acquire(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB6_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB6_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    sltu $a3, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a4, $a5, $a2
-; LA64-SCQ-LSX-NEXT:    add.d $t0, $a4, $a3
+; LA64-SCQ-LSX-NEXT:    add.d $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    sltu $a6, $a5, $a4
+; LA64-SCQ-LSX-NEXT:    add.d $a7, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    add.d $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB6_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB6_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB6_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB6_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB6_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB6_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB6_3
-; LA64-SCQ-LSX-NEXT:    b .LBB6_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB6_3
+; LA64-SCQ-LSX-NEXT:    b .LBB6_6
 ; LA64-SCQ-LSX-NEXT:  .LBB6_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB6_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB6_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB6_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB6_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB6_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB6_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB6_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB6_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -430,40 +406,36 @@ define i128 @atomicrmw_add_i128_release(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB7_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB7_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    sltu $a3, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a4, $a5, $a2
-; LA64-SCQ-LSX-NEXT:    add.d $t0, $a4, $a3
+; LA64-SCQ-LSX-NEXT:    add.d $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    sltu $a6, $a5, $a4
+; LA64-SCQ-LSX-NEXT:    add.d $a7, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    add.d $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB7_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB7_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB7_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB7_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB7_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB7_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB7_3
-; LA64-SCQ-LSX-NEXT:    b .LBB7_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB7_3
+; LA64-SCQ-LSX-NEXT:    b .LBB7_6
 ; LA64-SCQ-LSX-NEXT:  .LBB7_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB7_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB7_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB7_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    dbar 1792
-; LA64-SCQ-LSX-NEXT:  .LBB7_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:  .LBB7_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB7_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB7_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB7_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -493,39 +465,36 @@ define i128 @atomicrmw_add_i128_acq_rel(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB8_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB8_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    sltu $a3, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a4, $a5, $a2
-; LA64-SCQ-LSX-NEXT:    add.d $t0, $a4, $a3
+; LA64-SCQ-LSX-NEXT:    add.d $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    sltu $a6, $a5, $a4
+; LA64-SCQ-LSX-NEXT:    add.d $a7, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    add.d $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB8_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB8_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB8_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB8_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB8_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB8_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB8_3
-; LA64-SCQ-LSX-NEXT:    b .LBB8_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB8_3
+; LA64-SCQ-LSX-NEXT:    b .LBB8_6
 ; LA64-SCQ-LSX-NEXT:  .LBB8_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB8_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB8_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB8_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB8_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB8_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB8_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB8_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB8_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -555,39 +524,36 @@ define i128 @atomicrmw_add_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB9_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB9_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    sltu $a3, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    add.d $a4, $a5, $a2
-; LA64-SCQ-LSX-NEXT:    add.d $t0, $a4, $a3
+; LA64-SCQ-LSX-NEXT:    add.d $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    sltu $a6, $a5, $a4
+; LA64-SCQ-LSX-NEXT:    add.d $a7, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    add.d $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB9_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB9_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB9_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB9_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB9_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB9_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB9_3
-; LA64-SCQ-LSX-NEXT:    b .LBB9_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB9_3
+; LA64-SCQ-LSX-NEXT:    b .LBB9_6
 ; LA64-SCQ-LSX-NEXT:  .LBB9_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB9_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB9_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB9_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB9_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB9_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB9_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB9_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB9_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -617,39 +583,36 @@ define i128 @atomicrmw_sub_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB10_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB10_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    sltu $a3, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    sub.d $a4, $a5, $a2
-; LA64-SCQ-LSX-NEXT:    sub.d $a7, $a4, $a3
-; LA64-SCQ-LSX-NEXT:    sub.d $t0, $a6, $a1
+; LA64-SCQ-LSX-NEXT:    sltu $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    sub.d $a6, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    sub.d $a5, $a6, $a5
+; LA64-SCQ-LSX-NEXT:    sub.d $a6, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB10_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB10_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB10_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB10_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB10_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB10_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $t0
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a7, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB10_3
-; LA64-SCQ-LSX-NEXT:    b .LBB10_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a6
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a5, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB10_3
+; LA64-SCQ-LSX-NEXT:    b .LBB10_6
 ; LA64-SCQ-LSX-NEXT:  .LBB10_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB10_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB10_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB10_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB10_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB10_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB10_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB10_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB10_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -679,37 +642,34 @@ define i128 @atomicrmw_and_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB11_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB11_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    and $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    and $t0, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    and $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    and $a6, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB11_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB11_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB11_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB11_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB11_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB11_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB11_3
-; LA64-SCQ-LSX-NEXT:    b .LBB11_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB11_3
+; LA64-SCQ-LSX-NEXT:    b .LBB11_6
 ; LA64-SCQ-LSX-NEXT:  .LBB11_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB11_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB11_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB11_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB11_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB11_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB11_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB11_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB11_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -739,37 +699,34 @@ define i128 @atomicrmw_or_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB12_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB12_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    or $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    or $t0, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    or $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    or $a6, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB12_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB12_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB12_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB12_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB12_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB12_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB12_3
-; LA64-SCQ-LSX-NEXT:    b .LBB12_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB12_3
+; LA64-SCQ-LSX-NEXT:    b .LBB12_6
 ; LA64-SCQ-LSX-NEXT:  .LBB12_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB12_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB12_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB12_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB12_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB12_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB12_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB12_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB12_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -799,37 +756,34 @@ define i128 @atomicrmw_xor_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB13_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB13_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    xor $a7, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    xor $t0, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    xor $a5, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    xor $a6, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB13_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB13_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB13_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB13_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB13_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB13_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB13_3
-; LA64-SCQ-LSX-NEXT:    b .LBB13_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB13_3
+; LA64-SCQ-LSX-NEXT:    b .LBB13_6
 ; LA64-SCQ-LSX-NEXT:  .LBB13_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB13_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB13_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB13_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB13_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB13_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB13_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB13_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB13_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -859,39 +813,36 @@ define i128 @atomicrmw_nand_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB14_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB14_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    and $a3, $a3, $a2
-; LA64-SCQ-LSX-NEXT:    and $a4, $a4, $a1
-; LA64-SCQ-LSX-NEXT:    nor $a7, $a4, $zero
-; LA64-SCQ-LSX-NEXT:    nor $t0, $a3, $zero
+; LA64-SCQ-LSX-NEXT:    and $a5, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    and $a6, $a4, $a1
+; LA64-SCQ-LSX-NEXT:    nor $a6, $a6, $zero
+; LA64-SCQ-LSX-NEXT:    nor $a5, $a5, $zero
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB14_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB14_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB14_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB14_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB14_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB14_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a7
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $t0, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB14_3
-; LA64-SCQ-LSX-NEXT:    b .LBB14_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a6
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a5, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB14_3
+; LA64-SCQ-LSX-NEXT:    b .LBB14_6
 ; LA64-SCQ-LSX-NEXT:  .LBB14_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB14_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB14_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB14_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB14_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB14_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB14_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB14_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB14_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -921,48 +872,45 @@ define i128 @atomicrmw_max_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB15_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB15_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    slt $a3, $a2, $a3
-; LA64-SCQ-LSX-NEXT:    xor $a4, $a5, $a2
-; LA64-SCQ-LSX-NEXT:    sltui $a4, $a4, 1
-; LA64-SCQ-LSX-NEXT:    masknez $a3, $a3, $a4
-; LA64-SCQ-LSX-NEXT:    sltu $a7, $a1, $a6
-; LA64-SCQ-LSX-NEXT:    maskeqz $a4, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    or $a3, $a4, $a3
-; LA64-SCQ-LSX-NEXT:    masknez $a4, $a2, $a3
-; LA64-SCQ-LSX-NEXT:    maskeqz $a7, $a5, $a3
-; LA64-SCQ-LSX-NEXT:    or $a7, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    masknez $a4, $a1, $a3
-; LA64-SCQ-LSX-NEXT:    maskeqz $a3, $a6, $a3
-; LA64-SCQ-LSX-NEXT:    or $t0, $a3, $a4
+; LA64-SCQ-LSX-NEXT:    slt $a5, $a2, $a3
+; LA64-SCQ-LSX-NEXT:    xor $a6, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    sltui $a6, $a6, 1
+; LA64-SCQ-LSX-NEXT:    masknez $a5, $a5, $a6
+; LA64-SCQ-LSX-NEXT:    sltu $a7, $a1, $a4
+; LA64-SCQ-LSX-NEXT:    maskeqz $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
+; LA64-SCQ-LSX-NEXT:    masknez $a6, $a2, $a5
+; LA64-SCQ-LSX-NEXT:    maskeqz $a7, $a3, $a5
+; LA64-SCQ-LSX-NEXT:    or $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    masknez $a7, $a1, $a5
+; LA64-SCQ-LSX-NEXT:    maskeqz $a5, $a4, $a5
+; LA64-SCQ-LSX-NEXT:    or $a5, $a5, $a7
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB15_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB15_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB15_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB15_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB15_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB15_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $t0
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a7, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB15_3
-; LA64-SCQ-LSX-NEXT:    b .LBB15_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB15_3
+; LA64-SCQ-LSX-NEXT:    b .LBB15_6
 ; LA64-SCQ-LSX-NEXT:  .LBB15_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB15_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB15_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB15_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB15_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB15_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB15_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB15_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB15_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
@@ -1031,50 +979,47 @@ define i128 @atomicrmw_umin_i128_seq_cst(ptr %ptr, i128 %v) nounwind {
 ; LA64-SCQ-LSX-NEXT:  .LBB16_1: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # =>This Loop Header: Depth=1
 ; LA64-SCQ-LSX-NEXT:    # Child Loop BB16_3 Depth 2
-; LA64-SCQ-LSX-NEXT:    move $a5, $a3
-; LA64-SCQ-LSX-NEXT:    move $a6, $a4
-; LA64-SCQ-LSX-NEXT:    xor $a3, $a3, $a2
-; LA64-SCQ-LSX-NEXT:    sltui $a3, $a3, 1
-; LA64-SCQ-LSX-NEXT:    sltu $a4, $a2, $a5
-; LA64-SCQ-LSX-NEXT:    xori $a4, $a4, 1
-; LA64-SCQ-LSX-NEXT:    masknez $a4, $a4, $a3
-; LA64-SCQ-LSX-NEXT:    sltu $a7, $a1, $a6
+; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a2
+; LA64-SCQ-LSX-NEXT:    sltui $a5, $a5, 1
+; LA64-SCQ-LSX-NEXT:    sltu $a6, $a2, $a3
+; LA64-SCQ-LSX-NEXT:    xori $a6, $a6, 1
+; LA64-SCQ-LSX-NEXT:    masknez $a6, $a6, $a5
+; LA64-SCQ-LSX-NEXT:    sltu $a7, $a1, $a4
 ; LA64-SCQ-LSX-NEXT:    xori $a7, $a7, 1
-; LA64-SCQ-LSX-NEXT:    maskeqz $a3, $a7, $a3
-; LA64-SCQ-LSX-NEXT:    or $a3, $a3, $a4
-; LA64-SCQ-LSX-NEXT:    masknez $a4, $a2, $a3
-; LA64-SCQ-LSX-NEXT:    maskeqz $a7, $a5, $a3
-; LA64-SCQ-LSX-NEXT:    or $a7, $a7, $a4
-; LA64-SCQ-LSX-NEXT:    masknez $a4, $a1, $a3
-; LA64-SCQ-LSX-NEXT:    maskeqz $a3, $a6, $a3
-; LA64-SCQ-LSX-NEXT:    or $t0, $a3, $a4
+; LA64-SCQ-LSX-NEXT:    maskeqz $a5, $a7, $a5
+; LA64-SCQ-LSX-NEXT:    or $a5, $a5, $a6
+; LA64-SCQ-LSX-NEXT:    masknez $a6, $a2, $a5
+; LA64-SCQ-LSX-NEXT:    maskeqz $a7, $a3, $a5
+; LA64-SCQ-LSX-NEXT:    or $a6, $a7, $a6
+; LA64-SCQ-LSX-NEXT:    masknez $a7, $a1, $a5
+; LA64-SCQ-LSX-NEXT:    maskeqz $a5, $a4, $a5
+; LA64-SCQ-LSX-NEXT:    or $a5, $a5, $a7
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a4, 0
+; LA64-SCQ-LSX-NEXT:    vinsgr2vr.d $vr0, $a3, 1
 ; LA64-SCQ-LSX-NEXT:  .LBB16_3: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # Parent Loop BB16_1 Depth=1
 ; LA64-SCQ-LSX-NEXT:    # => This Inner Loop Header: Depth=2
-; LA64-SCQ-LSX-NEXT:    ll.d $a4, $a0, 0
+; LA64-SCQ-LSX-NEXT:    ll.d $a3, $a0, 0
 ; LA64-SCQ-LSX-NEXT:    dbar 20
-; LA64-SCQ-LSX-NEXT:    ld.d $a3, $a0, 8
-; LA64-SCQ-LSX-NEXT:    bne $a4, $a6, .LBB16_5
-; LA64-SCQ-LSX-NEXT:    bne $a3, $a5, .LBB16_5
+; LA64-SCQ-LSX-NEXT:    vld $vr1, $a0, 0
+; LA64-SCQ-LSX-NEXT:    vxor.v $vr2, $vr1, $vr0
+; LA64-SCQ-LSX-NEXT:    vseteqz.v $fcc0, $vr2
+; LA64-SCQ-LSX-NEXT:    bceqz $fcc0, .LBB16_5
 ; LA64-SCQ-LSX-NEXT:  # %bb.4: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB16_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $t0
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a7, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB16_3
-; LA64-SCQ-LSX-NEXT:    b .LBB16_7
+; LA64-SCQ-LSX-NEXT:    move $a3, $a5
+; LA64-SCQ-LSX-NEXT:    sc.q $a3, $a6, $a0
+; LA64-SCQ-LSX-NEXT:    beq $a3, $zero, .LBB16_3
+; LA64-SCQ-LSX-NEXT:    b .LBB16_6
 ; LA64-SCQ-LSX-NEXT:  .LBB16_5: # %atomicrmw.start
-; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB16_3 Depth=2
-; LA64-SCQ-LSX-NEXT:    move $t1, $a4
-; LA64-SCQ-LSX-NEXT:    sc.q $t1, $a3, $a0
-; LA64-SCQ-LSX-NEXT:    beq $t1, $zero, .LBB16_3
-; LA64-SCQ-LSX-NEXT:  # %bb.6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB16_1 Depth=1
-; LA64-SCQ-LSX-NEXT:  .LBB16_7: # %atomicrmw.start
+; LA64-SCQ-LSX-NEXT:    dbar 20
+; LA64-SCQ-LSX-NEXT:  .LBB16_6: # %atomicrmw.start
 ; LA64-SCQ-LSX-NEXT:    # in Loop: Header=BB16_1 Depth=1
-; LA64-SCQ-LSX-NEXT:    xor $a5, $a3, $a5
-; LA64-SCQ-LSX-NEXT:    xor $a6, $a4, $a6
-; LA64-SCQ-LSX-NEXT:    or $a5, $a6, $a5
-; LA64-SCQ-LSX-NEXT:    bnez $a5, .LBB16_1
+; LA64-SCQ-LSX-NEXT:    vpickve2gr.d $a3, $vr1, 1
+; LA64-SCQ-LSX-NEXT:    movcf2gr $a5, $fcc0
+; LA64-SCQ-LSX-NEXT:    movfr2gr.d $a4, $fa1
+; LA64-SCQ-LSX-NEXT:    beqz $a5, .LBB16_1
 ; LA64-SCQ-LSX-NEXT:  # %bb.2: # %atomicrmw.end
 ; LA64-SCQ-LSX-NEXT:    move $a0, $a4
 ; LA64-SCQ-LSX-NEXT:    move $a1, $a3
