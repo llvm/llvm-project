@@ -15,12 +15,14 @@ add_mlir_conversion_library(MLIRGPUToROCDLTransforms
   MLIRMathToLLVM
   MLIRMathToROCDL
   MLIRAMDGPUToROCDL
+  MLIRDLTIDialect
   MLIRFuncToLLVM
   MLIRGPUDialect
   MLIRGPUROCDLTransforms
   MLIRGPUToGPURuntimeTransforms
   MLIRLLVMCommonConversion
   MLIRLLVMDialect
+  MLIRLLVMIRDataLayout
   MLIRMemRefToLLVM
   MLIRROCDLDialect
   MLIRPass

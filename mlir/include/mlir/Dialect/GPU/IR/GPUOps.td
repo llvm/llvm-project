@@ -1640,6 +1640,9 @@ def GPU_GPUModuleOp : GPU_Op<"module", [
   let skipDefaultBuilders = 1;
 
   let extraClassDeclaration = [{
+    /// A GPU module is a separate LLVM compilation unit with its own ABI.
+    bool isDataLayoutIsolated() { return true; }
+
     /// Checks if `target` is in the `targets` list.
     bool hasTarget(Attribute target);
 

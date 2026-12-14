@@ -3,7 +3,9 @@
 // RUN: mlir-opt %s -convert-gpu-to-rocdl='arch=amdgpu9.50-amd-amdhsa index-bitwidth=32' -split-input-file | FileCheck --check-prefix=CHECK32 %s
 
 // CHECK-LABEL: @test_module
-// CHECK-SAME: llvm.data_layout = "e-p:64:64-p1:64:64-p2:32:32-p3:32:32-p4:64:64-p5:32:32-p6:32:32-p7:160:256:256:32-p8:128:128:128:48-p9:192:256:256:32-i64:64-v16:16-v24:32-v32:32-v48:64-v96:128-v192:256-v256:256-v512:512-v1024:1024-v2048:2048-n32:64-S32-A5-G1-ni:7:8:9"
+// CHECK-SAME: dlti.dl_spec = #dlti.dl_spec<
+// CHECK-SAME: !llvm.ptr<7> = dense<[160, 256, 256, 32]> : vector<4xi64>
+// CHECK-SAME: "llvm.pointer_properties.7" = {unstable}
 
 gpu.module @test_module {
   // CHECK-LABEL: func @gpu_index_ops()
@@ -804,9 +806,10 @@ gpu.module @test_module {
 // -----
 
 // CHECK-LABEL: @test_custom_data_layout
-// CHECK-SAME: llvm.data_layout = "e"
-gpu.module @test_custom_data_layout attributes {llvm.data_layout = "e"} {
-
+// CHECK-SAME: dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<32> : vector<4xi64>>
+module attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<64> : vector<4xi64>>} {
+  gpu.module @test_custom_data_layout attributes {dlti.dl_spec = #dlti.dl_spec<!llvm.ptr = dense<32> : vector<4xi64>>} {
+  }
 }
 
 // -----
