@@ -108,9 +108,9 @@ public:
 
 /// A field of a struct type named by a struct path access tag.
 struct TBAAStructField {
-  const MDNode *BaseType;
-  const MDNode *Root;
-  uint64_t Offset;
+  const MDNode *BaseType = nullptr;
+  const MDNode *Root = nullptr;
+  uint64_t Offset = 0;
 };
 
 /// Return the struct field accessed by \p I if \p I carries a struct path
