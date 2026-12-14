@@ -6424,7 +6424,7 @@ namespace {
 /// Running example:
 ///
 ///     %alloca = alloca [2 x i32], align 4
-///     %gep = gep nusw [2 x i32], ptr %alloca, i64 0, i64 %idx
+///     %gep = gep inbounds [2 x i32], ptr %alloca, i64 0, i64 %idx
 ///     %load = load i32, ptr %gep
 ///     store i32 123, ptr %gep
 struct TwoSlotGEP {
@@ -6454,8 +6454,9 @@ static std::optional<TwoSlotGEP> analyzeTwoSlotGEP(GetElementPtrInst &GEP,
                                                    uint64_t AllocSize,
                                                    const DataLayout &DL) {
   // Known index GEPs are covered as a part of the known-offset alloca
-  // splitting. nusw makes it easier to check bounds below.
-  if (GEP.hasAllConstantIndices() || !GEP.hasNoUnsignedSignedWrap() ||
+  // splitting. `inbounds` simplifies the analysis as we can assume that each
+  // `index * scale` addition to the base will be in bounds without wrapping.
+  if (GEP.hasAllConstantIndices() || !GEP.isInBounds() ||
       GEP.getType()->isVectorTy())
     return std::nullopt;
 
@@ -6624,11 +6625,11 @@ private:
 
 } // end anonymous namespace
 
-/// %gep = gep nusw [2 x i32], ptr %alloca, i64 0, i64 %idx
+/// %gep = gep inbounds [2 x i32], ptr %alloca, i64 0, i64 %idx
 /// ==>
 /// %gep.sroa.idx = icmp eq i64 %idx, <Idx0>
-/// %gep.sroa.slot0 = gep nusw i8, ptr %alloca, i64 <Offset0>
-/// %gep.sroa.slot1 = gep nusw i8, ptr %alloca, i64 <Offset1>
+/// %gep.sroa.slot0 = gep inbounds i8, ptr %alloca, i64 <Offset0>
+/// %gep.sroa.slot1 = gep inbounds i8, ptr %alloca, i64 <Offset1>
 /// %gep.sroa.sel = select i1 %gep.sroa.idx,
 ///                   ptr %gep.sroa.slot0, ptr %gep.sroa.slot1
 ///
@@ -6689,7 +6690,7 @@ static SelectInst *unfoldTwoSlotGEP(const TwoSlotGEP &TS, IRBuilderTy &IRB,
 ///
 ///     %alloca = alloca [2 x i32], align 4
 ///     ...
-///     %gep = gep nusw [2 x i32], ptr %alloca, i64 0, i64 %idx
+///     %gep = gep inbounds [2 x i32], ptr %alloca, i64 0, i64 %idx
 ///     %c = load i32, ptr %gep, align 4
 ///     ...
 ///     store i32 123, ptr %gep
@@ -6698,8 +6699,8 @@ static SelectInst *unfoldTwoSlotGEP(const TwoSlotGEP &TS, IRBuilderTy &IRB,
 /// `%alloca`, we unfold the GEP as shown in `unfoldTwoSlotGEP` to:
 ///
 ///     %gep.sroa.idx = icmp eq i64 %idx, 1
-///     %gep.sroa.slot0 = gep nusw i8, ptr %alloca, i64 0
-///     %gep.sroa.slot1 = gep nusw i8, ptr %alloca, i64 4
+///     %gep.sroa.slot0 = gep inbounds i8, ptr %alloca, i64 0
+///     %gep.sroa.slot1 = gep inbounds i8, ptr %alloca, i64 4
 ///     %gep.sroa.sel = select i1 %gep.sroa.idx,
 ///                       ptr %gep.sroa.slot1, ptr %gep.sroa.slot0
 ///
