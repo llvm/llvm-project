@@ -8789,12 +8789,12 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 ; RV32I-NEXT:  .LBB17_36:
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    or a5, t1, a5
-; RV32I-NEXT:    srl s3, a6, s2
+; RV32I-NEXT:    srl s10, a6, s2
 ; RV32I-NEXT:    beqz t5, .LBB17_38
 ; RV32I-NEXT:  # %bb.37:
-; RV32I-NEXT:    mv a3, s3
+; RV32I-NEXT:    mv a3, s10
 ; RV32I-NEXT:  .LBB17_38:
-; RV32I-NEXT:    sll s10, a5, a1
+; RV32I-NEXT:    sll s3, a5, a1
 ; RV32I-NEXT:    beqz a4, .LBB17_42
 ; RV32I-NEXT:  # %bb.39:
 ; RV32I-NEXT:    li a6, 0
@@ -8811,7 +8811,7 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 ; RV32I-NEXT:    bne a4, t6, .LBB17_27
 ; RV32I-NEXT:    j .LBB17_28
 ; RV32I-NEXT:  .LBB17_42:
-; RV32I-NEXT:    or a6, s10, a3
+; RV32I-NEXT:    or a6, s3, a3
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    beqz t5, .LBB17_44
 ; RV32I-NEXT:  .LBB17_43:
@@ -8893,7 +8893,7 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    beqz t5, .LBB17_66
 ; RV32I-NEXT:  .LBB17_65:
-; RV32I-NEXT:    mv a3, s3
+; RV32I-NEXT:    mv a3, s10
 ; RV32I-NEXT:  .LBB17_66:
 ; RV32I-NEXT:    beq a4, ra, .LBB17_84
 ; RV32I-NEXT:  # %bb.67:
@@ -8956,7 +8956,7 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 ; RV32I-NEXT:    bnez t5, .LBB17_89
 ; RV32I-NEXT:    j .LBB17_90
 ; RV32I-NEXT:  .LBB17_84:
-; RV32I-NEXT:    or a5, s10, a3
+; RV32I-NEXT:    or a5, s3, a3
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    beqz t5, .LBB17_68
 ; RV32I-NEXT:  .LBB17_85:
@@ -9050,10 +9050,10 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    beqz t5, .LBB17_92
 ; RV32I-NEXT:  .LBB17_111:
-; RV32I-NEXT:    mv a3, s3
+; RV32I-NEXT:    mv a3, s10
 ; RV32I-NEXT:    bne a4, s9, .LBB17_93
 ; RV32I-NEXT:  .LBB17_112:
-; RV32I-NEXT:    or a6, s10, a3
+; RV32I-NEXT:    or a6, s3, a3
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    beqz t5, .LBB17_94
 ; RV32I-NEXT:  .LBB17_113:
@@ -9067,98 +9067,99 @@ define void @shl_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) nou
 ; RV32I-NEXT:  .LBB17_115:
 ; RV32I-NEXT:    lw a3, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:  .LBB17_116:
-; RV32I-NEXT:    beq a4, ra, .LBB17_137
+; RV32I-NEXT:    beq a4, ra, .LBB17_136
 ; RV32I-NEXT:  # %bb.117:
 ; RV32I-NEXT:    li a3, 0
-; RV32I-NEXT:    bnez t5, .LBB17_138
+; RV32I-NEXT:    bnez t5, .LBB17_137
 ; RV32I-NEXT:  .LBB17_118:
-; RV32I-NEXT:    beq a4, s4, .LBB17_139
+; RV32I-NEXT:    beq a4, s4, .LBB17_138
 ; RV32I-NEXT:  .LBB17_119:
 ; RV32I-NEXT:    li a3, 0
-; RV32I-NEXT:    bnez t5, .LBB17_140
+; RV32I-NEXT:    bnez t5, .LBB17_139
 ; RV32I-NEXT:  .LBB17_120:
-; RV32I-NEXT:    beq a4, s0, .LBB17_141
+; RV32I-NEXT:    beq a4, s0, .LBB17_140
 ; RV32I-NEXT:  .LBB17_121:
 ; RV32I-NEXT:    li a3, 0
-; RV32I-NEXT:    beqz t5, .LBB17_123
+; RV32I-NEXT:    bnez t5, .LBB17_141
 ; RV32I-NEXT:  .LBB17_122:
-; RV32I-NEXT:    mv a3, s6
+; RV32I-NEXT:    sw s3, 8(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    bne a4, t6, .LBB17_124
 ; RV32I-NEXT:  .LBB17_123:
-; RV32I-NEXT:    sw s10, 8(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    mv s10, s3
-; RV32I-NEXT:    bne a4, t6, .LBB17_125
-; RV32I-NEXT:  # %bb.124:
 ; RV32I-NEXT:    or t1, s11, a3
-; RV32I-NEXT:  .LBB17_125:
+; RV32I-NEXT:  .LBB17_124:
 ; RV32I-NEXT:    lbu a3, 27(a0)
 ; RV32I-NEXT:    mv t2, t4
 ; RV32I-NEXT:    li s3, 5
-; RV32I-NEXT:    beq a4, a7, .LBB17_127
-; RV32I-NEXT:  # %bb.126:
+; RV32I-NEXT:    beq a4, a7, .LBB17_126
+; RV32I-NEXT:  # %bb.125:
 ; RV32I-NEXT:    mv t2, t1
-; RV32I-NEXT:  .LBB17_127:
+; RV32I-NEXT:  .LBB17_126:
 ; RV32I-NEXT:    lw a7, 4(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    li t1, 0
 ; RV32I-NEXT:    lbu t3, 25(a0)
 ; RV32I-NEXT:    lbu t6, 26(a0)
 ; RV32I-NEXT:    slli a3, a3, 8
-; RV32I-NEXT:    beq a4, s7, .LBB17_129
-; RV32I-NEXT:  # %bb.128:
+; RV32I-NEXT:    beq a4, s7, .LBB17_128
+; RV32I-NEXT:  # %bb.127:
 ; RV32I-NEXT:    mv t1, t2
-; RV32I-NEXT:  .LBB17_129:
+; RV32I-NEXT:  .LBB17_128:
 ; RV32I-NEXT:    li t2, 0
 ; RV32I-NEXT:    lbu s0, 24(a0)
 ; RV32I-NEXT:    or a3, a3, t6
 ; RV32I-NEXT:    slli t3, t3, 8
 ; RV32I-NEXT:    li t6, 7
-; RV32I-NEXT:    beq a4, t6, .LBB17_131
-; RV32I-NEXT:  # %bb.130:
+; RV32I-NEXT:    beq a4, t6, .LBB17_130
+; RV32I-NEXT:  # %bb.129:
 ; RV32I-NEXT:    mv t2, t1
-; RV32I-NEXT:  .LBB17_131:
+; RV32I-NEXT:  .LBB17_130:
 ; RV32I-NEXT:    or t1, t3, s0
 ; RV32I-NEXT:    slli t3, a3, 16
 ; RV32I-NEXT:    mv ra, t0
 ; RV32I-NEXT:    li t6, 4
-; RV32I-NEXT:    beqz a1, .LBB17_133
-; RV32I-NEXT:  # %bb.132:
+; RV32I-NEXT:    beqz a1, .LBB17_132
+; RV32I-NEXT:  # %bb.131:
 ; RV32I-NEXT:    mv ra, t2
-; RV32I-NEXT:  .LBB17_133:
+; RV32I-NEXT:  .LBB17_132:
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    or t2, t3, t1
 ; RV32I-NEXT:    srl t0, t0, s2
 ; RV32I-NEXT:    li s0, 3
-; RV32I-NEXT:    beqz t5, .LBB17_135
-; RV32I-NEXT:  # %bb.134:
+; RV32I-NEXT:    beqz t5, .LBB17_134
+; RV32I-NEXT:  # %bb.133:
 ; RV32I-NEXT:    mv a3, t0
-; RV32I-NEXT:  .LBB17_135:
+; RV32I-NEXT:  .LBB17_134:
 ; RV32I-NEXT:    sll t1, t2, a1
 ; RV32I-NEXT:    beqz a4, .LBB17_142
-; RV32I-NEXT:  # %bb.136:
+; RV32I-NEXT:  # %bb.135:
 ; RV32I-NEXT:    li t3, 0
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    bnez t5, .LBB17_143
 ; RV32I-NEXT:    j .LBB17_144
-; RV32I-NEXT:  .LBB17_137:
+; RV32I-NEXT:  .LBB17_136:
 ; RV32I-NEXT:    lw t1, 16(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    or t1, t1, a3
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    beqz t5, .LBB17_118
-; RV32I-NEXT:  .LBB17_138:
+; RV32I-NEXT:  .LBB17_137:
 ; RV32I-NEXT:    lw a3, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a4, s4, .LBB17_119
-; RV32I-NEXT:  .LBB17_139:
+; RV32I-NEXT:  .LBB17_138:
 ; RV32I-NEXT:    lw t1, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    or t1, t1, a3
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    beqz t5, .LBB17_120
-; RV32I-NEXT:  .LBB17_140:
-; RV32I-NEXT:    mv a3, s3
+; RV32I-NEXT:  .LBB17_139:
+; RV32I-NEXT:    mv a3, s10
 ; RV32I-NEXT:    bne a4, s0, .LBB17_121
-; RV32I-NEXT:  .LBB17_141:
-; RV32I-NEXT:    or t1, s10, a3
+; RV32I-NEXT:  .LBB17_140:
+; RV32I-NEXT:    or t1, s3, a3
 ; RV32I-NEXT:    li a3, 0
-; RV32I-NEXT:    bnez t5, .LBB17_122
-; RV32I-NEXT:    j .LBB17_123
+; RV32I-NEXT:    beqz t5, .LBB17_122
+; RV32I-NEXT:  .LBB17_141:
+; RV32I-NEXT:    mv a3, s6
+; RV32I-NEXT:    sw s3, 8(sp) # 4-byte Folded Spill
+; RV32I-NEXT:    beq a4, t6, .LBB17_123
+; RV32I-NEXT:    j .LBB17_124
 ; RV32I-NEXT:  .LBB17_142:
 ; RV32I-NEXT:    or t3, t1, a3
 ; RV32I-NEXT:    li a3, 0
@@ -9871,7 +9872,6 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    or s6, s6, t2
 ; RV32I-NEXT:    srl s1, a4, a5
 ; RV32I-NEXT:    or t2, s9, s8
-; RV32I-NEXT:    mv s0, a4
 ; RV32I-NEXT:    bne a7, s10, .LBB18_13
 ; RV32I-NEXT:  # %bb.12:
 ; RV32I-NEXT:    or a6, s1, t4
@@ -9882,10 +9882,10 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    slli t6, t6, 8
 ; RV32I-NEXT:    or s7, s7, t5
 ; RV32I-NEXT:    slli s10, s6, 16
-; RV32I-NEXT:    sll a4, t2, s3
+; RV32I-NEXT:    sll s0, t2, s3
 ; RV32I-NEXT:    beqz t3, .LBB18_15
 ; RV32I-NEXT:  # %bb.14:
-; RV32I-NEXT:    mv t4, a4
+; RV32I-NEXT:    mv t4, s0
 ; RV32I-NEXT:  .LBB18_15:
 ; RV32I-NEXT:    lbu s6, 24(a0)
 ; RV32I-NEXT:    slli s9, s9, 8
@@ -9939,36 +9939,29 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:  # %bb.27:
 ; RV32I-NEXT:    lw s6, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:  .LBB18_28:
-; RV32I-NEXT:    mv s8, a3
 ; RV32I-NEXT:    srl s9, t4, a5
 ; RV32I-NEXT:    beq a7, s7, .LBB18_30
 ; RV32I-NEXT:  # %bb.29:
 ; RV32I-NEXT:    mv ra, s9
-; RV32I-NEXT:    mv a3, s5
 ; RV32I-NEXT:    j .LBB18_31
 ; RV32I-NEXT:  .LBB18_30:
-; RV32I-NEXT:    mv a3, s5
 ; RV32I-NEXT:    mv ra, s9
 ; RV32I-NEXT:    or a6, s9, s6
 ; RV32I-NEXT:  .LBB18_31:
-; RV32I-NEXT:    li s5, 0
+; RV32I-NEXT:    li s8, 0
 ; RV32I-NEXT:    li s7, 7
 ; RV32I-NEXT:    sll s3, t1, s3
-; RV32I-NEXT:    mv s9, s11
 ; RV32I-NEXT:    beqz t3, .LBB18_33
 ; RV32I-NEXT:  # %bb.32:
-; RV32I-NEXT:    mv s5, s3
+; RV32I-NEXT:    mv s8, s3
 ; RV32I-NEXT:  .LBB18_33:
 ; RV32I-NEXT:    srl s6, a1, a5
-; RV32I-NEXT:    mv s11, t5
+; RV32I-NEXT:    mv s9, t5
 ; RV32I-NEXT:    bne a7, s7, .LBB18_35
 ; RV32I-NEXT:  # %bb.34:
-; RV32I-NEXT:    or a6, s6, s5
+; RV32I-NEXT:    or a6, s6, s8
 ; RV32I-NEXT:  .LBB18_35:
-; RV32I-NEXT:    mv s5, a3
-; RV32I-NEXT:    mv t5, a4
-; RV32I-NEXT:    mv a3, s8
-; RV32I-NEXT:    mv a4, s0
+; RV32I-NEXT:    mv t5, s0
 ; RV32I-NEXT:    beqz a5, .LBB18_37
 ; RV32I-NEXT:  # %bb.36:
 ; RV32I-NEXT:    mv s5, a6
@@ -10070,10 +10063,10 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    beq a7, s8, .LBB18_48
 ; RV32I-NEXT:    j .LBB18_49
 ; RV32I-NEXT:  .LBB18_71:
-; RV32I-NEXT:    mv s2, s9
+; RV32I-NEXT:    mv s2, s11
 ; RV32I-NEXT:    bne a7, s8, .LBB18_51
 ; RV32I-NEXT:  .LBB18_72:
-; RV32I-NEXT:    or a6, s11, s2
+; RV32I-NEXT:    or a6, s9, s2
 ; RV32I-NEXT:    li s2, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_52
 ; RV32I-NEXT:  .LBB18_73:
@@ -10096,91 +10089,91 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:  .LBB18_79:
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    li s7, 7
-; RV32I-NEXT:    bnez t3, .LBB18_95
+; RV32I-NEXT:    bnez t3, .LBB18_93
 ; RV32I-NEXT:  # %bb.80:
-; RV32I-NEXT:    beq a7, s4, .LBB18_96
+; RV32I-NEXT:    beq a7, s4, .LBB18_94
 ; RV32I-NEXT:  .LBB18_81:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB18_97
+; RV32I-NEXT:    bnez t3, .LBB18_95
 ; RV32I-NEXT:  .LBB18_82:
-; RV32I-NEXT:    beq a7, s1, .LBB18_98
+; RV32I-NEXT:    beq a7, s1, .LBB18_96
 ; RV32I-NEXT:  .LBB18_83:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB18_99
+; RV32I-NEXT:    bnez t3, .LBB18_97
 ; RV32I-NEXT:  .LBB18_84:
-; RV32I-NEXT:    beq a7, s8, .LBB18_100
+; RV32I-NEXT:    beq a7, s8, .LBB18_98
 ; RV32I-NEXT:  .LBB18_85:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB18_101
+; RV32I-NEXT:    bnez t3, .LBB18_99
 ; RV32I-NEXT:  .LBB18_86:
-; RV32I-NEXT:    beq a7, s2, .LBB18_102
+; RV32I-NEXT:    beq a7, s2, .LBB18_100
 ; RV32I-NEXT:  .LBB18_87:
 ; RV32I-NEXT:    mv s0, t1
-; RV32I-NEXT:    bne a7, s10, .LBB18_103
+; RV32I-NEXT:    bne a7, s10, .LBB18_101
 ; RV32I-NEXT:  .LBB18_88:
 ; RV32I-NEXT:    mv a6, t1
-; RV32I-NEXT:    bne a7, s7, .LBB18_104
+; RV32I-NEXT:    bne a7, s7, .LBB18_102
 ; RV32I-NEXT:  .LBB18_89:
-; RV32I-NEXT:    beqz a5, .LBB18_91
+; RV32I-NEXT:    bnez a5, .LBB18_103
 ; RV32I-NEXT:  .LBB18_90:
-; RV32I-NEXT:    mv a4, a6
-; RV32I-NEXT:  .LBB18_91:
 ; RV32I-NEXT:    li a6, 0
-; RV32I-NEXT:    mv s0, ra
-; RV32I-NEXT:    beqz t3, .LBB18_93
-; RV32I-NEXT:  # %bb.92:
-; RV32I-NEXT:    mv a6, t5
-; RV32I-NEXT:  .LBB18_93:
-; RV32I-NEXT:    mv ra, t6
+; RV32I-NEXT:    bnez t3, .LBB18_104
+; RV32I-NEXT:  .LBB18_91:
 ; RV32I-NEXT:    beqz a7, .LBB18_105
-; RV32I-NEXT:  # %bb.94:
+; RV32I-NEXT:  .LBB18_92:
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    j .LBB18_106
-; RV32I-NEXT:  .LBB18_95:
+; RV32I-NEXT:  .LBB18_93:
 ; RV32I-NEXT:    lw s0, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s4, .LBB18_81
-; RV32I-NEXT:  .LBB18_96:
+; RV32I-NEXT:  .LBB18_94:
 ; RV32I-NEXT:    or a6, t6, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_82
-; RV32I-NEXT:  .LBB18_97:
-; RV32I-NEXT:    mv s0, s9
+; RV32I-NEXT:  .LBB18_95:
+; RV32I-NEXT:    mv s0, s11
 ; RV32I-NEXT:    bne a7, s1, .LBB18_83
-; RV32I-NEXT:  .LBB18_98:
-; RV32I-NEXT:    or a6, s11, s0
+; RV32I-NEXT:  .LBB18_96:
+; RV32I-NEXT:    or a6, s9, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_84
-; RV32I-NEXT:  .LBB18_99:
+; RV32I-NEXT:  .LBB18_97:
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s8, .LBB18_85
-; RV32I-NEXT:  .LBB18_100:
+; RV32I-NEXT:  .LBB18_98:
 ; RV32I-NEXT:    or a6, ra, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_86
-; RV32I-NEXT:  .LBB18_101:
+; RV32I-NEXT:  .LBB18_99:
 ; RV32I-NEXT:    mv s0, s3
 ; RV32I-NEXT:    bne a7, s2, .LBB18_87
-; RV32I-NEXT:  .LBB18_102:
+; RV32I-NEXT:  .LBB18_100:
 ; RV32I-NEXT:    or a6, s6, s0
 ; RV32I-NEXT:    mv s0, t1
 ; RV32I-NEXT:    beq a7, s10, .LBB18_88
-; RV32I-NEXT:  .LBB18_103:
+; RV32I-NEXT:  .LBB18_101:
 ; RV32I-NEXT:    mv s0, a6
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    beq a7, s7, .LBB18_89
-; RV32I-NEXT:  .LBB18_104:
+; RV32I-NEXT:  .LBB18_102:
 ; RV32I-NEXT:    mv a6, s0
-; RV32I-NEXT:    bnez a5, .LBB18_90
-; RV32I-NEXT:    j .LBB18_91
+; RV32I-NEXT:    beqz a5, .LBB18_90
+; RV32I-NEXT:  .LBB18_103:
+; RV32I-NEXT:    mv a4, a6
+; RV32I-NEXT:    li a6, 0
+; RV32I-NEXT:    beqz t3, .LBB18_91
+; RV32I-NEXT:  .LBB18_104:
+; RV32I-NEXT:    mv a6, t5
+; RV32I-NEXT:    bnez a7, .LBB18_92
 ; RV32I-NEXT:  .LBB18_105:
 ; RV32I-NEXT:    lw t5, 16(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    or a6, t5, a6
 ; RV32I-NEXT:  .LBB18_106:
-; RV32I-NEXT:    li t6, 1
+; RV32I-NEXT:    li s0, 1
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB18_121
 ; RV32I-NEXT:  # %bb.107:
-; RV32I-NEXT:    beq a7, t6, .LBB18_122
+; RV32I-NEXT:    beq a7, s0, .LBB18_122
 ; RV32I-NEXT:  .LBB18_108:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB18_123
@@ -10219,23 +10212,23 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    j .LBB18_136
 ; RV32I-NEXT:  .LBB18_121:
 ; RV32I-NEXT:    lw t5, 20(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    bne a7, t6, .LBB18_108
+; RV32I-NEXT:    bne a7, s0, .LBB18_108
 ; RV32I-NEXT:  .LBB18_122:
-; RV32I-NEXT:    or a6, ra, t5
+; RV32I-NEXT:    or a6, t6, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_109
 ; RV32I-NEXT:  .LBB18_123:
-; RV32I-NEXT:    mv t5, s9
+; RV32I-NEXT:    mv t5, s11
 ; RV32I-NEXT:    bne a7, s4, .LBB18_110
 ; RV32I-NEXT:  .LBB18_124:
-; RV32I-NEXT:    or a6, s11, t5
+; RV32I-NEXT:    or a6, s9, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_111
 ; RV32I-NEXT:  .LBB18_125:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s1, .LBB18_112
 ; RV32I-NEXT:  .LBB18_126:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_113
 ; RV32I-NEXT:  .LBB18_127:
@@ -10264,13 +10257,13 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    lw a6, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bnez a7, .LBB18_120
 ; RV32I-NEXT:  .LBB18_134:
-; RV32I-NEXT:    or a6, ra, a6
+; RV32I-NEXT:    or a6, t6, a6
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_136
 ; RV32I-NEXT:  .LBB18_135:
-; RV32I-NEXT:    mv t5, s9
+; RV32I-NEXT:    mv t5, s11
 ; RV32I-NEXT:  .LBB18_136:
-; RV32I-NEXT:    beq a7, t6, .LBB18_149
+; RV32I-NEXT:    beq a7, s0, .LBB18_149
 ; RV32I-NEXT:  # %bb.137:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB18_150
@@ -10304,14 +10297,14 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    j .LBB18_161
 ; RV32I-NEXT:  .LBB18_149:
-; RV32I-NEXT:    or a6, s11, t5
+; RV32I-NEXT:    or a6, s9, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_138
 ; RV32I-NEXT:  .LBB18_150:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s4, .LBB18_139
 ; RV32I-NEXT:  .LBB18_151:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_140
 ; RV32I-NEXT:  .LBB18_152:
@@ -10341,16 +10334,16 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    li a6, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_147
 ; RV32I-NEXT:  .LBB18_159:
-; RV32I-NEXT:    mv a6, s9
+; RV32I-NEXT:    mv a6, s11
 ; RV32I-NEXT:    bnez a7, .LBB18_148
 ; RV32I-NEXT:  .LBB18_160:
-; RV32I-NEXT:    or a6, s11, a6
+; RV32I-NEXT:    or a6, s9, a6
 ; RV32I-NEXT:  .LBB18_161:
 ; RV32I-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB18_174
 ; RV32I-NEXT:  # %bb.162:
-; RV32I-NEXT:    beq a7, t6, .LBB18_175
+; RV32I-NEXT:    beq a7, s0, .LBB18_175
 ; RV32I-NEXT:  .LBB18_163:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB18_176
@@ -10385,9 +10378,9 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    j .LBB18_187
 ; RV32I-NEXT:  .LBB18_174:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    bne a7, t6, .LBB18_163
+; RV32I-NEXT:    bne a7, s0, .LBB18_163
 ; RV32I-NEXT:  .LBB18_175:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_164
 ; RV32I-NEXT:  .LBB18_176:
@@ -10424,13 +10417,13 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:    lw a6, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bnez a7, .LBB18_173
 ; RV32I-NEXT:  .LBB18_185:
-; RV32I-NEXT:    or a6, s0, a6
+; RV32I-NEXT:    or a6, ra, a6
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB18_187
 ; RV32I-NEXT:  .LBB18_186:
 ; RV32I-NEXT:    mv t5, s3
 ; RV32I-NEXT:  .LBB18_187:
-; RV32I-NEXT:    beq a7, t6, .LBB18_198
+; RV32I-NEXT:    beq a7, s0, .LBB18_198
 ; RV32I-NEXT:  # %bb.188:
 ; RV32I-NEXT:    mv t5, t1
 ; RV32I-NEXT:    bne a7, s4, .LBB18_199
@@ -10459,7 +10452,7 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:  .LBB18_197:
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    mv t3, t1
-; RV32I-NEXT:    bne a7, t6, .LBB18_208
+; RV32I-NEXT:    bne a7, s0, .LBB18_208
 ; RV32I-NEXT:    j .LBB18_209
 ; RV32I-NEXT:  .LBB18_198:
 ; RV32I-NEXT:    or a6, s6, t5
@@ -10498,7 +10491,7 @@ define void @ashr_32bytes(ptr %src.ptr, ptr %byteOff.ptr, ptr %dst) nounwind {
 ; RV32I-NEXT:  .LBB18_207:
 ; RV32I-NEXT:    or a6, s6, a6
 ; RV32I-NEXT:    mv t3, t1
-; RV32I-NEXT:    beq a7, t6, .LBB18_209
+; RV32I-NEXT:    beq a7, s0, .LBB18_209
 ; RV32I-NEXT:  .LBB18_208:
 ; RV32I-NEXT:    mv t3, a6
 ; RV32I-NEXT:  .LBB18_209:
@@ -11063,7 +11056,6 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    or s6, s6, t2
 ; RV32I-NEXT:    srl s1, a4, a5
 ; RV32I-NEXT:    or t2, s9, s8
-; RV32I-NEXT:    mv s0, a4
 ; RV32I-NEXT:    bne a7, s10, .LBB19_13
 ; RV32I-NEXT:  # %bb.12:
 ; RV32I-NEXT:    or a6, s1, t4
@@ -11074,10 +11066,10 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    slli t6, t6, 8
 ; RV32I-NEXT:    or s7, s7, t5
 ; RV32I-NEXT:    slli s10, s6, 16
-; RV32I-NEXT:    sll a4, t2, s3
+; RV32I-NEXT:    sll s0, t2, s3
 ; RV32I-NEXT:    beqz t3, .LBB19_15
 ; RV32I-NEXT:  # %bb.14:
-; RV32I-NEXT:    mv t4, a4
+; RV32I-NEXT:    mv t4, s0
 ; RV32I-NEXT:  .LBB19_15:
 ; RV32I-NEXT:    lbu s6, 24(a0)
 ; RV32I-NEXT:    slli s9, s9, 8
@@ -11131,36 +11123,29 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:  # %bb.27:
 ; RV32I-NEXT:    lw s6, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:  .LBB19_28:
-; RV32I-NEXT:    mv s8, a3
 ; RV32I-NEXT:    srl s9, t4, a5
 ; RV32I-NEXT:    beq a7, s7, .LBB19_30
 ; RV32I-NEXT:  # %bb.29:
 ; RV32I-NEXT:    mv ra, s9
-; RV32I-NEXT:    mv a3, s5
 ; RV32I-NEXT:    j .LBB19_31
 ; RV32I-NEXT:  .LBB19_30:
-; RV32I-NEXT:    mv a3, s5
 ; RV32I-NEXT:    mv ra, s9
 ; RV32I-NEXT:    or a6, s9, s6
 ; RV32I-NEXT:  .LBB19_31:
-; RV32I-NEXT:    li s5, 0
+; RV32I-NEXT:    li s8, 0
 ; RV32I-NEXT:    li s7, 7
 ; RV32I-NEXT:    sll s3, t1, s3
-; RV32I-NEXT:    mv s9, s11
 ; RV32I-NEXT:    beqz t3, .LBB19_33
 ; RV32I-NEXT:  # %bb.32:
-; RV32I-NEXT:    mv s5, s3
+; RV32I-NEXT:    mv s8, s3
 ; RV32I-NEXT:  .LBB19_33:
 ; RV32I-NEXT:    srl s6, a1, a5
-; RV32I-NEXT:    mv s11, t5
+; RV32I-NEXT:    mv s9, t5
 ; RV32I-NEXT:    bne a7, s7, .LBB19_35
 ; RV32I-NEXT:  # %bb.34:
-; RV32I-NEXT:    or a6, s6, s5
+; RV32I-NEXT:    or a6, s6, s8
 ; RV32I-NEXT:  .LBB19_35:
-; RV32I-NEXT:    mv s5, a3
-; RV32I-NEXT:    mv t5, a4
-; RV32I-NEXT:    mv a3, s8
-; RV32I-NEXT:    mv a4, s0
+; RV32I-NEXT:    mv t5, s0
 ; RV32I-NEXT:    beqz a5, .LBB19_37
 ; RV32I-NEXT:  # %bb.36:
 ; RV32I-NEXT:    mv s5, a6
@@ -11262,10 +11247,10 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    beq a7, s8, .LBB19_48
 ; RV32I-NEXT:    j .LBB19_49
 ; RV32I-NEXT:  .LBB19_71:
-; RV32I-NEXT:    mv s2, s9
+; RV32I-NEXT:    mv s2, s11
 ; RV32I-NEXT:    bne a7, s8, .LBB19_51
 ; RV32I-NEXT:  .LBB19_72:
-; RV32I-NEXT:    or a6, s11, s2
+; RV32I-NEXT:    or a6, s9, s2
 ; RV32I-NEXT:    li s2, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_52
 ; RV32I-NEXT:  .LBB19_73:
@@ -11288,91 +11273,91 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:  .LBB19_79:
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    li s7, 7
-; RV32I-NEXT:    bnez t3, .LBB19_95
+; RV32I-NEXT:    bnez t3, .LBB19_93
 ; RV32I-NEXT:  # %bb.80:
-; RV32I-NEXT:    beq a7, s4, .LBB19_96
+; RV32I-NEXT:    beq a7, s4, .LBB19_94
 ; RV32I-NEXT:  .LBB19_81:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB19_97
+; RV32I-NEXT:    bnez t3, .LBB19_95
 ; RV32I-NEXT:  .LBB19_82:
-; RV32I-NEXT:    beq a7, s1, .LBB19_98
+; RV32I-NEXT:    beq a7, s1, .LBB19_96
 ; RV32I-NEXT:  .LBB19_83:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB19_99
+; RV32I-NEXT:    bnez t3, .LBB19_97
 ; RV32I-NEXT:  .LBB19_84:
-; RV32I-NEXT:    beq a7, s8, .LBB19_100
+; RV32I-NEXT:    beq a7, s8, .LBB19_98
 ; RV32I-NEXT:  .LBB19_85:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB19_101
+; RV32I-NEXT:    bnez t3, .LBB19_99
 ; RV32I-NEXT:  .LBB19_86:
-; RV32I-NEXT:    beq a7, s2, .LBB19_102
+; RV32I-NEXT:    beq a7, s2, .LBB19_100
 ; RV32I-NEXT:  .LBB19_87:
 ; RV32I-NEXT:    mv s0, t1
-; RV32I-NEXT:    bne a7, s10, .LBB19_103
+; RV32I-NEXT:    bne a7, s10, .LBB19_101
 ; RV32I-NEXT:  .LBB19_88:
 ; RV32I-NEXT:    mv a6, t1
-; RV32I-NEXT:    bne a7, s7, .LBB19_104
+; RV32I-NEXT:    bne a7, s7, .LBB19_102
 ; RV32I-NEXT:  .LBB19_89:
-; RV32I-NEXT:    beqz a5, .LBB19_91
+; RV32I-NEXT:    bnez a5, .LBB19_103
 ; RV32I-NEXT:  .LBB19_90:
-; RV32I-NEXT:    mv a4, a6
-; RV32I-NEXT:  .LBB19_91:
 ; RV32I-NEXT:    li a6, 0
-; RV32I-NEXT:    mv s0, ra
-; RV32I-NEXT:    beqz t3, .LBB19_93
-; RV32I-NEXT:  # %bb.92:
-; RV32I-NEXT:    mv a6, t5
-; RV32I-NEXT:  .LBB19_93:
-; RV32I-NEXT:    mv ra, t6
+; RV32I-NEXT:    bnez t3, .LBB19_104
+; RV32I-NEXT:  .LBB19_91:
 ; RV32I-NEXT:    beqz a7, .LBB19_105
-; RV32I-NEXT:  # %bb.94:
+; RV32I-NEXT:  .LBB19_92:
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    j .LBB19_106
-; RV32I-NEXT:  .LBB19_95:
+; RV32I-NEXT:  .LBB19_93:
 ; RV32I-NEXT:    lw s0, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s4, .LBB19_81
-; RV32I-NEXT:  .LBB19_96:
+; RV32I-NEXT:  .LBB19_94:
 ; RV32I-NEXT:    or a6, t6, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_82
-; RV32I-NEXT:  .LBB19_97:
-; RV32I-NEXT:    mv s0, s9
+; RV32I-NEXT:  .LBB19_95:
+; RV32I-NEXT:    mv s0, s11
 ; RV32I-NEXT:    bne a7, s1, .LBB19_83
-; RV32I-NEXT:  .LBB19_98:
-; RV32I-NEXT:    or a6, s11, s0
+; RV32I-NEXT:  .LBB19_96:
+; RV32I-NEXT:    or a6, s9, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_84
-; RV32I-NEXT:  .LBB19_99:
+; RV32I-NEXT:  .LBB19_97:
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s8, .LBB19_85
-; RV32I-NEXT:  .LBB19_100:
+; RV32I-NEXT:  .LBB19_98:
 ; RV32I-NEXT:    or a6, ra, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_86
-; RV32I-NEXT:  .LBB19_101:
+; RV32I-NEXT:  .LBB19_99:
 ; RV32I-NEXT:    mv s0, s3
 ; RV32I-NEXT:    bne a7, s2, .LBB19_87
-; RV32I-NEXT:  .LBB19_102:
+; RV32I-NEXT:  .LBB19_100:
 ; RV32I-NEXT:    or a6, s6, s0
 ; RV32I-NEXT:    mv s0, t1
 ; RV32I-NEXT:    beq a7, s10, .LBB19_88
-; RV32I-NEXT:  .LBB19_103:
+; RV32I-NEXT:  .LBB19_101:
 ; RV32I-NEXT:    mv s0, a6
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    beq a7, s7, .LBB19_89
-; RV32I-NEXT:  .LBB19_104:
+; RV32I-NEXT:  .LBB19_102:
 ; RV32I-NEXT:    mv a6, s0
-; RV32I-NEXT:    bnez a5, .LBB19_90
-; RV32I-NEXT:    j .LBB19_91
+; RV32I-NEXT:    beqz a5, .LBB19_90
+; RV32I-NEXT:  .LBB19_103:
+; RV32I-NEXT:    mv a4, a6
+; RV32I-NEXT:    li a6, 0
+; RV32I-NEXT:    beqz t3, .LBB19_91
+; RV32I-NEXT:  .LBB19_104:
+; RV32I-NEXT:    mv a6, t5
+; RV32I-NEXT:    bnez a7, .LBB19_92
 ; RV32I-NEXT:  .LBB19_105:
 ; RV32I-NEXT:    lw t5, 16(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    or a6, t5, a6
 ; RV32I-NEXT:  .LBB19_106:
-; RV32I-NEXT:    li t6, 1
+; RV32I-NEXT:    li s0, 1
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB19_121
 ; RV32I-NEXT:  # %bb.107:
-; RV32I-NEXT:    beq a7, t6, .LBB19_122
+; RV32I-NEXT:    beq a7, s0, .LBB19_122
 ; RV32I-NEXT:  .LBB19_108:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB19_123
@@ -11411,23 +11396,23 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    j .LBB19_136
 ; RV32I-NEXT:  .LBB19_121:
 ; RV32I-NEXT:    lw t5, 20(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    bne a7, t6, .LBB19_108
+; RV32I-NEXT:    bne a7, s0, .LBB19_108
 ; RV32I-NEXT:  .LBB19_122:
-; RV32I-NEXT:    or a6, ra, t5
+; RV32I-NEXT:    or a6, t6, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_109
 ; RV32I-NEXT:  .LBB19_123:
-; RV32I-NEXT:    mv t5, s9
+; RV32I-NEXT:    mv t5, s11
 ; RV32I-NEXT:    bne a7, s4, .LBB19_110
 ; RV32I-NEXT:  .LBB19_124:
-; RV32I-NEXT:    or a6, s11, t5
+; RV32I-NEXT:    or a6, s9, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_111
 ; RV32I-NEXT:  .LBB19_125:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s1, .LBB19_112
 ; RV32I-NEXT:  .LBB19_126:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_113
 ; RV32I-NEXT:  .LBB19_127:
@@ -11456,13 +11441,13 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    lw a6, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bnez a7, .LBB19_120
 ; RV32I-NEXT:  .LBB19_134:
-; RV32I-NEXT:    or a6, ra, a6
+; RV32I-NEXT:    or a6, t6, a6
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_136
 ; RV32I-NEXT:  .LBB19_135:
-; RV32I-NEXT:    mv t5, s9
+; RV32I-NEXT:    mv t5, s11
 ; RV32I-NEXT:  .LBB19_136:
-; RV32I-NEXT:    beq a7, t6, .LBB19_149
+; RV32I-NEXT:    beq a7, s0, .LBB19_149
 ; RV32I-NEXT:  # %bb.137:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB19_150
@@ -11496,14 +11481,14 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    j .LBB19_161
 ; RV32I-NEXT:  .LBB19_149:
-; RV32I-NEXT:    or a6, s11, t5
+; RV32I-NEXT:    or a6, s9, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_138
 ; RV32I-NEXT:  .LBB19_150:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s4, .LBB19_139
 ; RV32I-NEXT:  .LBB19_151:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_140
 ; RV32I-NEXT:  .LBB19_152:
@@ -11533,16 +11518,16 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    li a6, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_147
 ; RV32I-NEXT:  .LBB19_159:
-; RV32I-NEXT:    mv a6, s9
+; RV32I-NEXT:    mv a6, s11
 ; RV32I-NEXT:    bnez a7, .LBB19_148
 ; RV32I-NEXT:  .LBB19_160:
-; RV32I-NEXT:    or a6, s11, a6
+; RV32I-NEXT:    or a6, s9, a6
 ; RV32I-NEXT:  .LBB19_161:
 ; RV32I-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB19_174
 ; RV32I-NEXT:  # %bb.162:
-; RV32I-NEXT:    beq a7, t6, .LBB19_175
+; RV32I-NEXT:    beq a7, s0, .LBB19_175
 ; RV32I-NEXT:  .LBB19_163:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB19_176
@@ -11577,9 +11562,9 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    j .LBB19_187
 ; RV32I-NEXT:  .LBB19_174:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    bne a7, t6, .LBB19_163
+; RV32I-NEXT:    bne a7, s0, .LBB19_163
 ; RV32I-NEXT:  .LBB19_175:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_164
 ; RV32I-NEXT:  .LBB19_176:
@@ -11616,13 +11601,13 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:    lw a6, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bnez a7, .LBB19_173
 ; RV32I-NEXT:  .LBB19_185:
-; RV32I-NEXT:    or a6, s0, a6
+; RV32I-NEXT:    or a6, ra, a6
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB19_187
 ; RV32I-NEXT:  .LBB19_186:
 ; RV32I-NEXT:    mv t5, s3
 ; RV32I-NEXT:  .LBB19_187:
-; RV32I-NEXT:    beq a7, t6, .LBB19_198
+; RV32I-NEXT:    beq a7, s0, .LBB19_198
 ; RV32I-NEXT:  # %bb.188:
 ; RV32I-NEXT:    mv t5, t1
 ; RV32I-NEXT:    bne a7, s4, .LBB19_199
@@ -11651,7 +11636,7 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:  .LBB19_197:
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    mv t3, t1
-; RV32I-NEXT:    bne a7, t6, .LBB19_208
+; RV32I-NEXT:    bne a7, s0, .LBB19_208
 ; RV32I-NEXT:    j .LBB19_209
 ; RV32I-NEXT:  .LBB19_198:
 ; RV32I-NEXT:    or a6, s6, t5
@@ -11690,7 +11675,7 @@ define void @ashr_32bytes_wordOff(ptr %src.ptr, ptr %wordOff.ptr, ptr %dst) noun
 ; RV32I-NEXT:  .LBB19_207:
 ; RV32I-NEXT:    or a6, s6, a6
 ; RV32I-NEXT:    mv t3, t1
-; RV32I-NEXT:    beq a7, t6, .LBB19_209
+; RV32I-NEXT:    beq a7, s0, .LBB19_209
 ; RV32I-NEXT:  .LBB19_208:
 ; RV32I-NEXT:    mv t3, a6
 ; RV32I-NEXT:  .LBB19_209:
@@ -12255,7 +12240,6 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    or s6, s6, t2
 ; RV32I-NEXT:    srl s1, a4, a5
 ; RV32I-NEXT:    or t2, s9, s8
-; RV32I-NEXT:    mv s0, a4
 ; RV32I-NEXT:    bne a7, s10, .LBB20_13
 ; RV32I-NEXT:  # %bb.12:
 ; RV32I-NEXT:    or a6, s1, t4
@@ -12266,10 +12250,10 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    slli t6, t6, 8
 ; RV32I-NEXT:    or s7, s7, t5
 ; RV32I-NEXT:    slli s10, s6, 16
-; RV32I-NEXT:    sll a4, t2, s3
+; RV32I-NEXT:    sll s0, t2, s3
 ; RV32I-NEXT:    beqz t3, .LBB20_15
 ; RV32I-NEXT:  # %bb.14:
-; RV32I-NEXT:    mv t4, a4
+; RV32I-NEXT:    mv t4, s0
 ; RV32I-NEXT:  .LBB20_15:
 ; RV32I-NEXT:    lbu s6, 24(a0)
 ; RV32I-NEXT:    slli s9, s9, 8
@@ -12323,36 +12307,29 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:  # %bb.27:
 ; RV32I-NEXT:    lw s6, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:  .LBB20_28:
-; RV32I-NEXT:    mv s8, a3
 ; RV32I-NEXT:    srl s9, t4, a5
 ; RV32I-NEXT:    beq a7, s7, .LBB20_30
 ; RV32I-NEXT:  # %bb.29:
 ; RV32I-NEXT:    mv ra, s9
-; RV32I-NEXT:    mv a3, s5
 ; RV32I-NEXT:    j .LBB20_31
 ; RV32I-NEXT:  .LBB20_30:
-; RV32I-NEXT:    mv a3, s5
 ; RV32I-NEXT:    mv ra, s9
 ; RV32I-NEXT:    or a6, s9, s6
 ; RV32I-NEXT:  .LBB20_31:
-; RV32I-NEXT:    li s5, 0
+; RV32I-NEXT:    li s8, 0
 ; RV32I-NEXT:    li s7, 7
 ; RV32I-NEXT:    sll s3, t1, s3
-; RV32I-NEXT:    mv s9, s11
 ; RV32I-NEXT:    beqz t3, .LBB20_33
 ; RV32I-NEXT:  # %bb.32:
-; RV32I-NEXT:    mv s5, s3
+; RV32I-NEXT:    mv s8, s3
 ; RV32I-NEXT:  .LBB20_33:
 ; RV32I-NEXT:    srl s6, a1, a5
-; RV32I-NEXT:    mv s11, t5
+; RV32I-NEXT:    mv s9, t5
 ; RV32I-NEXT:    bne a7, s7, .LBB20_35
 ; RV32I-NEXT:  # %bb.34:
-; RV32I-NEXT:    or a6, s6, s5
+; RV32I-NEXT:    or a6, s6, s8
 ; RV32I-NEXT:  .LBB20_35:
-; RV32I-NEXT:    mv s5, a3
-; RV32I-NEXT:    mv t5, a4
-; RV32I-NEXT:    mv a3, s8
-; RV32I-NEXT:    mv a4, s0
+; RV32I-NEXT:    mv t5, s0
 ; RV32I-NEXT:    beqz a5, .LBB20_37
 ; RV32I-NEXT:  # %bb.36:
 ; RV32I-NEXT:    mv s5, a6
@@ -12454,10 +12431,10 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    beq a7, s8, .LBB20_48
 ; RV32I-NEXT:    j .LBB20_49
 ; RV32I-NEXT:  .LBB20_71:
-; RV32I-NEXT:    mv s2, s9
+; RV32I-NEXT:    mv s2, s11
 ; RV32I-NEXT:    bne a7, s8, .LBB20_51
 ; RV32I-NEXT:  .LBB20_72:
-; RV32I-NEXT:    or a6, s11, s2
+; RV32I-NEXT:    or a6, s9, s2
 ; RV32I-NEXT:    li s2, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_52
 ; RV32I-NEXT:  .LBB20_73:
@@ -12480,91 +12457,91 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:  .LBB20_79:
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    li s7, 7
-; RV32I-NEXT:    bnez t3, .LBB20_95
+; RV32I-NEXT:    bnez t3, .LBB20_93
 ; RV32I-NEXT:  # %bb.80:
-; RV32I-NEXT:    beq a7, s4, .LBB20_96
+; RV32I-NEXT:    beq a7, s4, .LBB20_94
 ; RV32I-NEXT:  .LBB20_81:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB20_97
+; RV32I-NEXT:    bnez t3, .LBB20_95
 ; RV32I-NEXT:  .LBB20_82:
-; RV32I-NEXT:    beq a7, s1, .LBB20_98
+; RV32I-NEXT:    beq a7, s1, .LBB20_96
 ; RV32I-NEXT:  .LBB20_83:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB20_99
+; RV32I-NEXT:    bnez t3, .LBB20_97
 ; RV32I-NEXT:  .LBB20_84:
-; RV32I-NEXT:    beq a7, s8, .LBB20_100
+; RV32I-NEXT:    beq a7, s8, .LBB20_98
 ; RV32I-NEXT:  .LBB20_85:
 ; RV32I-NEXT:    li s0, 0
-; RV32I-NEXT:    bnez t3, .LBB20_101
+; RV32I-NEXT:    bnez t3, .LBB20_99
 ; RV32I-NEXT:  .LBB20_86:
-; RV32I-NEXT:    beq a7, s2, .LBB20_102
+; RV32I-NEXT:    beq a7, s2, .LBB20_100
 ; RV32I-NEXT:  .LBB20_87:
 ; RV32I-NEXT:    mv s0, t1
-; RV32I-NEXT:    bne a7, s10, .LBB20_103
+; RV32I-NEXT:    bne a7, s10, .LBB20_101
 ; RV32I-NEXT:  .LBB20_88:
 ; RV32I-NEXT:    mv a6, t1
-; RV32I-NEXT:    bne a7, s7, .LBB20_104
+; RV32I-NEXT:    bne a7, s7, .LBB20_102
 ; RV32I-NEXT:  .LBB20_89:
-; RV32I-NEXT:    beqz a5, .LBB20_91
+; RV32I-NEXT:    bnez a5, .LBB20_103
 ; RV32I-NEXT:  .LBB20_90:
-; RV32I-NEXT:    mv a4, a6
-; RV32I-NEXT:  .LBB20_91:
 ; RV32I-NEXT:    li a6, 0
-; RV32I-NEXT:    mv s0, ra
-; RV32I-NEXT:    beqz t3, .LBB20_93
-; RV32I-NEXT:  # %bb.92:
-; RV32I-NEXT:    mv a6, t5
-; RV32I-NEXT:  .LBB20_93:
-; RV32I-NEXT:    mv ra, t6
+; RV32I-NEXT:    bnez t3, .LBB20_104
+; RV32I-NEXT:  .LBB20_91:
 ; RV32I-NEXT:    beqz a7, .LBB20_105
-; RV32I-NEXT:  # %bb.94:
+; RV32I-NEXT:  .LBB20_92:
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    j .LBB20_106
-; RV32I-NEXT:  .LBB20_95:
+; RV32I-NEXT:  .LBB20_93:
 ; RV32I-NEXT:    lw s0, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s4, .LBB20_81
-; RV32I-NEXT:  .LBB20_96:
+; RV32I-NEXT:  .LBB20_94:
 ; RV32I-NEXT:    or a6, t6, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_82
-; RV32I-NEXT:  .LBB20_97:
-; RV32I-NEXT:    mv s0, s9
+; RV32I-NEXT:  .LBB20_95:
+; RV32I-NEXT:    mv s0, s11
 ; RV32I-NEXT:    bne a7, s1, .LBB20_83
-; RV32I-NEXT:  .LBB20_98:
-; RV32I-NEXT:    or a6, s11, s0
+; RV32I-NEXT:  .LBB20_96:
+; RV32I-NEXT:    or a6, s9, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_84
-; RV32I-NEXT:  .LBB20_99:
+; RV32I-NEXT:  .LBB20_97:
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s8, .LBB20_85
-; RV32I-NEXT:  .LBB20_100:
+; RV32I-NEXT:  .LBB20_98:
 ; RV32I-NEXT:    or a6, ra, s0
 ; RV32I-NEXT:    li s0, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_86
-; RV32I-NEXT:  .LBB20_101:
+; RV32I-NEXT:  .LBB20_99:
 ; RV32I-NEXT:    mv s0, s3
 ; RV32I-NEXT:    bne a7, s2, .LBB20_87
-; RV32I-NEXT:  .LBB20_102:
+; RV32I-NEXT:  .LBB20_100:
 ; RV32I-NEXT:    or a6, s6, s0
 ; RV32I-NEXT:    mv s0, t1
 ; RV32I-NEXT:    beq a7, s10, .LBB20_88
-; RV32I-NEXT:  .LBB20_103:
+; RV32I-NEXT:  .LBB20_101:
 ; RV32I-NEXT:    mv s0, a6
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    beq a7, s7, .LBB20_89
-; RV32I-NEXT:  .LBB20_104:
+; RV32I-NEXT:  .LBB20_102:
 ; RV32I-NEXT:    mv a6, s0
-; RV32I-NEXT:    bnez a5, .LBB20_90
-; RV32I-NEXT:    j .LBB20_91
+; RV32I-NEXT:    beqz a5, .LBB20_90
+; RV32I-NEXT:  .LBB20_103:
+; RV32I-NEXT:    mv a4, a6
+; RV32I-NEXT:    li a6, 0
+; RV32I-NEXT:    beqz t3, .LBB20_91
+; RV32I-NEXT:  .LBB20_104:
+; RV32I-NEXT:    mv a6, t5
+; RV32I-NEXT:    bnez a7, .LBB20_92
 ; RV32I-NEXT:  .LBB20_105:
 ; RV32I-NEXT:    lw t5, 16(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    or a6, t5, a6
 ; RV32I-NEXT:  .LBB20_106:
-; RV32I-NEXT:    li t6, 1
+; RV32I-NEXT:    li s0, 1
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB20_121
 ; RV32I-NEXT:  # %bb.107:
-; RV32I-NEXT:    beq a7, t6, .LBB20_122
+; RV32I-NEXT:    beq a7, s0, .LBB20_122
 ; RV32I-NEXT:  .LBB20_108:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB20_123
@@ -12603,23 +12580,23 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    j .LBB20_136
 ; RV32I-NEXT:  .LBB20_121:
 ; RV32I-NEXT:    lw t5, 20(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    bne a7, t6, .LBB20_108
+; RV32I-NEXT:    bne a7, s0, .LBB20_108
 ; RV32I-NEXT:  .LBB20_122:
-; RV32I-NEXT:    or a6, ra, t5
+; RV32I-NEXT:    or a6, t6, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_109
 ; RV32I-NEXT:  .LBB20_123:
-; RV32I-NEXT:    mv t5, s9
+; RV32I-NEXT:    mv t5, s11
 ; RV32I-NEXT:    bne a7, s4, .LBB20_110
 ; RV32I-NEXT:  .LBB20_124:
-; RV32I-NEXT:    or a6, s11, t5
+; RV32I-NEXT:    or a6, s9, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_111
 ; RV32I-NEXT:  .LBB20_125:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s1, .LBB20_112
 ; RV32I-NEXT:  .LBB20_126:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_113
 ; RV32I-NEXT:  .LBB20_127:
@@ -12648,13 +12625,13 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    lw a6, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bnez a7, .LBB20_120
 ; RV32I-NEXT:  .LBB20_134:
-; RV32I-NEXT:    or a6, ra, a6
+; RV32I-NEXT:    or a6, t6, a6
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_136
 ; RV32I-NEXT:  .LBB20_135:
-; RV32I-NEXT:    mv t5, s9
+; RV32I-NEXT:    mv t5, s11
 ; RV32I-NEXT:  .LBB20_136:
-; RV32I-NEXT:    beq a7, t6, .LBB20_149
+; RV32I-NEXT:    beq a7, s0, .LBB20_149
 ; RV32I-NEXT:  # %bb.137:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB20_150
@@ -12688,14 +12665,14 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    j .LBB20_161
 ; RV32I-NEXT:  .LBB20_149:
-; RV32I-NEXT:    or a6, s11, t5
+; RV32I-NEXT:    or a6, s9, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_138
 ; RV32I-NEXT:  .LBB20_150:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bne a7, s4, .LBB20_139
 ; RV32I-NEXT:  .LBB20_151:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_140
 ; RV32I-NEXT:  .LBB20_152:
@@ -12725,16 +12702,16 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    li a6, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_147
 ; RV32I-NEXT:  .LBB20_159:
-; RV32I-NEXT:    mv a6, s9
+; RV32I-NEXT:    mv a6, s11
 ; RV32I-NEXT:    bnez a7, .LBB20_148
 ; RV32I-NEXT:  .LBB20_160:
-; RV32I-NEXT:    or a6, s11, a6
+; RV32I-NEXT:    or a6, s9, a6
 ; RV32I-NEXT:  .LBB20_161:
 ; RV32I-NEXT:    lw t0, 12(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB20_174
 ; RV32I-NEXT:  # %bb.162:
-; RV32I-NEXT:    beq a7, t6, .LBB20_175
+; RV32I-NEXT:    beq a7, s0, .LBB20_175
 ; RV32I-NEXT:  .LBB20_163:
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    bnez t3, .LBB20_176
@@ -12769,9 +12746,9 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    j .LBB20_187
 ; RV32I-NEXT:  .LBB20_174:
 ; RV32I-NEXT:    lw t5, 24(sp) # 4-byte Folded Reload
-; RV32I-NEXT:    bne a7, t6, .LBB20_163
+; RV32I-NEXT:    bne a7, s0, .LBB20_163
 ; RV32I-NEXT:  .LBB20_175:
-; RV32I-NEXT:    or a6, s0, t5
+; RV32I-NEXT:    or a6, ra, t5
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_164
 ; RV32I-NEXT:  .LBB20_176:
@@ -12808,13 +12785,13 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:    lw a6, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    bnez a7, .LBB20_173
 ; RV32I-NEXT:  .LBB20_185:
-; RV32I-NEXT:    or a6, s0, a6
+; RV32I-NEXT:    or a6, ra, a6
 ; RV32I-NEXT:    li t5, 0
 ; RV32I-NEXT:    beqz t3, .LBB20_187
 ; RV32I-NEXT:  .LBB20_186:
 ; RV32I-NEXT:    mv t5, s3
 ; RV32I-NEXT:  .LBB20_187:
-; RV32I-NEXT:    beq a7, t6, .LBB20_198
+; RV32I-NEXT:    beq a7, s0, .LBB20_198
 ; RV32I-NEXT:  # %bb.188:
 ; RV32I-NEXT:    mv t5, t1
 ; RV32I-NEXT:    bne a7, s4, .LBB20_199
@@ -12843,7 +12820,7 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:  .LBB20_197:
 ; RV32I-NEXT:    mv a6, t1
 ; RV32I-NEXT:    mv t3, t1
-; RV32I-NEXT:    bne a7, t6, .LBB20_208
+; RV32I-NEXT:    bne a7, s0, .LBB20_208
 ; RV32I-NEXT:    j .LBB20_209
 ; RV32I-NEXT:  .LBB20_198:
 ; RV32I-NEXT:    or a6, s6, t5
@@ -12882,7 +12859,7 @@ define void @ashr_32bytes_dwordOff(ptr %src.ptr, ptr %dwordOff.ptr, ptr %dst) no
 ; RV32I-NEXT:  .LBB20_207:
 ; RV32I-NEXT:    or a6, s6, a6
 ; RV32I-NEXT:    mv t3, t1
-; RV32I-NEXT:    beq a7, t6, .LBB20_209
+; RV32I-NEXT:    beq a7, s0, .LBB20_209
 ; RV32I-NEXT:  .LBB20_208:
 ; RV32I-NEXT:    mv t3, a6
 ; RV32I-NEXT:  .LBB20_209:

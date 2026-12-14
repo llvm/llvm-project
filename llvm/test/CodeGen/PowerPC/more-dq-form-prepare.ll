@@ -56,39 +56,39 @@ define void @foo(ptr %.m, ptr %.n, ptr %.a, ptr %.x, ptr %.l, ptr %.vy01, ptr %.
 ; CHECK-NEXT:    .cfi_offset v29, -240
 ; CHECK-NEXT:    .cfi_offset v30, -224
 ; CHECK-NEXT:    .cfi_offset v31, -208
-; CHECK-NEXT:    ld 4, 848(1)
 ; CHECK-NEXT:    std 14, 400(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 15, 408(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld 12, 728(1)
 ; CHECK-NEXT:    ld 15, 688(1)
+; CHECK-NEXT:    ld 4, 848(1)
 ; CHECK-NEXT:    std 22, 464(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 23, 472(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    mr 22, 5
 ; CHECK-NEXT:    lwa 5, 0(7)
-; CHECK-NEXT:    ld 7, 704(1)
+; CHECK-NEXT:    addi 3, 3, 1
+; CHECK-NEXT:    ld 11, 696(1)
 ; CHECK-NEXT:    std 18, 432(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 19, 440(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld 19, 760(1)
-; CHECK-NEXT:    addi 3, 3, 1
-; CHECK-NEXT:    ld 11, 696(1)
+; CHECK-NEXT:    lxv 0, 0(9)
 ; CHECK-NEXT:    std 20, 448(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 21, 456(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld 20, 768(1)
-; CHECK-NEXT:    lxv 0, 0(9)
-; CHECK-NEXT:    std 30, 528(1) # 8-byte Folded Spill
-; CHECK-NEXT:    std 31, 536(1) # 8-byte Folded Spill
-; CHECK-NEXT:    ld 30, 840(1)
 ; CHECK-NEXT:    mr 23, 6
 ; CHECK-NEXT:    ld 6, 712(1)
 ; CHECK-NEXT:    std 16, 416(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 17, 424(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld 16, 736(1)
 ; CHECK-NEXT:    lxv 1, 0(8)
-; CHECK-NEXT:    std 9, 64(1) # 8-byte Folded Spill
-; CHECK-NEXT:    std 10, 72(1) # 8-byte Folded Spill
+; CHECK-NEXT:    std 30, 528(1) # 8-byte Folded Spill
+; CHECK-NEXT:    std 31, 536(1) # 8-byte Folded Spill
+; CHECK-NEXT:    ld 30, 840(1)
 ; CHECK-NEXT:    cmpldi 3, 9
 ; CHECK-NEXT:    ld 2, 824(1)
+; CHECK-NEXT:    std 9, 64(1) # 8-byte Folded Spill
+; CHECK-NEXT:    std 10, 72(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld 21, 776(1)
+; CHECK-NEXT:    ld 18, 752(1)
 ; CHECK-NEXT:    std 8, 48(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 6, 56(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    extswsli 9, 5, 3
@@ -96,23 +96,24 @@ define void @foo(ptr %.m, ptr %.n, ptr %.a, ptr %.x, ptr %.l, ptr %.vy01, ptr %.
 ; CHECK-NEXT:    sldi 14, 5, 5
 ; CHECK-NEXT:    mulli 31, 5, 24
 ; CHECK-NEXT:    lxv 32, 0(12)
-; CHECK-NEXT:    std 4, 200(1) # 8-byte Folded Spill
-; CHECK-NEXT:    std 30, 192(1) # 8-byte Folded Spill
-; CHECK-NEXT:    ld 4, 720(1)
-; CHECK-NEXT:    mr 8, 7
-; CHECK-NEXT:    lxv 2, 0(7)
 ; CHECK-NEXT:    std 15, 32(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 11, 40(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    mulli 15, 5, 40
-; CHECK-NEXT:    li 7, 9
-; CHECK-NEXT:    ld 18, 752(1)
+; CHECK-NEXT:    li 8, 9
 ; CHECK-NEXT:    ld 17, 744(1)
+; CHECK-NEXT:    ld 7, 704(1)
 ; CHECK-NEXT:    std 12, 80(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 16, 88(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    mulli 12, 5, 48
 ; CHECK-NEXT:    sldi 5, 5, 4
 ; CHECK-NEXT:    lxv 5, 0(10)
 ; CHECK-NEXT:    lxv 13, 0(20)
+; CHECK-NEXT:    std 4, 200(1) # 8-byte Folded Spill
+; CHECK-NEXT:    std 30, 192(1) # 8-byte Folded Spill
+; CHECK-NEXT:    ld 4, 720(1)
+; CHECK-NEXT:    iselgt 3, 3, 8
+; CHECK-NEXT:    addi 3, 3, -2
+; CHECK-NEXT:    lxv 3, 0(11)
 ; CHECK-NEXT:    std 24, 480(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 25, 488(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld 25, 792(1)
@@ -125,57 +126,54 @@ define void @foo(ptr %.m, ptr %.n, ptr %.a, ptr %.x, ptr %.l, ptr %.vy01, ptr %.
 ; CHECK-NEXT:    std 29, 520(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    ld 29, 832(1)
 ; CHECK-NEXT:    ld 28, 816(1)
+; CHECK-NEXT:    add 10, 14, 22
 ; CHECK-NEXT:    std 19, 112(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 20, 120(1) # 8-byte Folded Spill
-; CHECK-NEXT:    iselgt 3, 3, 7
-; CHECK-NEXT:    lxv 3, 0(11)
-; CHECK-NEXT:    lxv 38, 0(6)
+; CHECK-NEXT:    add 20, 22, 5
+; CHECK-NEXT:    ld 5, 200(1) # 8-byte Folded Reload
+; CHECK-NEXT:    rldicl 8, 3, 61, 3
+; CHECK-NEXT:    lxv 2, 0(7)
 ; CHECK-NEXT:    std 21, 128(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 24, 136(1) # 8-byte Folded Spill
+; CHECK-NEXT:    lxv 38, 0(6)
 ; CHECK-NEXT:    lxv 37, 0(16)
-; CHECK-NEXT:    lxv 36, 0(17)
+; CHECK-NEXT:    addi 3, 10, 32
+; CHECK-NEXT:    addi 10, 8, 1
 ; CHECK-NEXT:    std 27, 160(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 28, 168(1) # 8-byte Folded Spill
-; CHECK-NEXT:    addi 3, 3, -2
+; CHECK-NEXT:    lxv 36, 0(17)
 ; CHECK-NEXT:    lxv 35, 0(18)
-; CHECK-NEXT:    lxv 34, 0(19)
 ; CHECK-NEXT:    std 2, 176(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    std 29, 184(1) # 8-byte Folded Spill
+; CHECK-NEXT:    lxv 34, 0(19)
 ; CHECK-NEXT:    lxv 12, 0(21)
-; CHECK-NEXT:    lxv 11, 0(24)
-; CHECK-NEXT:    stfd 26, 544(1) # 8-byte Folded Spill
-; CHECK-NEXT:    stfd 27, 552(1) # 8-byte Folded Spill
-; CHECK-NEXT:    lxv 10, 0(25)
-; CHECK-NEXT:    lxv 9, 0(26)
-; CHECK-NEXT:    stfd 28, 560(1) # 8-byte Folded Spill
-; CHECK-NEXT:    stfd 29, 568(1) # 8-byte Folded Spill
-; CHECK-NEXT:    lxv 8, 0(27)
-; CHECK-NEXT:    lxv 7, 0(28)
-; CHECK-NEXT:    li 28, 0
-; CHECK-NEXT:    mr 10, 4
-; CHECK-NEXT:    add 4, 14, 22
-; CHECK-NEXT:    add 20, 22, 5
-; CHECK-NEXT:    rldicl 7, 3, 61, 3
+; CHECK-NEXT:    add 8, 15, 22
 ; CHECK-NEXT:    add 11, 31, 22
 ; CHECK-NEXT:    add 21, 22, 9
-; CHECK-NEXT:    mr 27, 22
+; CHECK-NEXT:    stfd 26, 544(1) # 8-byte Folded Spill
+; CHECK-NEXT:    stfd 27, 552(1) # 8-byte Folded Spill
+; CHECK-NEXT:    lxv 33, 0(4)
+; CHECK-NEXT:    lxv 11, 0(24)
+; CHECK-NEXT:    stfd 28, 560(1) # 8-byte Folded Spill
+; CHECK-NEXT:    stfd 29, 568(1) # 8-byte Folded Spill
+; CHECK-NEXT:    lxv 10, 0(25)
+; CHECK-NEXT:    lxv 9, 0(26)
 ; CHECK-NEXT:    stfd 30, 576(1) # 8-byte Folded Spill
 ; CHECK-NEXT:    stfd 31, 584(1) # 8-byte Folded Spill
-; CHECK-NEXT:    ld 5, 200(1) # 8-byte Folded Reload
-; CHECK-NEXT:    lxv 6, 0(2)
+; CHECK-NEXT:    lxv 8, 0(27)
+; CHECK-NEXT:    lxv 7, 0(28)
+; CHECK-NEXT:    addi 8, 8, 32
+; CHECK-NEXT:    addi 11, 11, 32
+; CHECK-NEXT:    li 28, 0
+; CHECK-NEXT:    mr 27, 22
 ; CHECK-NEXT:    stxv 52, 208(1) # 16-byte Folded Spill
 ; CHECK-NEXT:    stxv 53, 224(1) # 16-byte Folded Spill
+; CHECK-NEXT:    lxv 6, 0(2)
 ; CHECK-NEXT:    lxv 39, 0(29)
-; CHECK-NEXT:    lxv 41, 0(30)
 ; CHECK-NEXT:    li 29, 1
-; CHECK-NEXT:    addi 3, 4, 32
-; CHECK-NEXT:    addi 4, 7, 1
-; CHECK-NEXT:    add 7, 15, 22
-; CHECK-NEXT:    addi 11, 11, 32
 ; CHECK-NEXT:    stxv 54, 240(1) # 16-byte Folded Spill
 ; CHECK-NEXT:    stxv 55, 256(1) # 16-byte Folded Spill
-; CHECK-NEXT:    lxv 33, 0(10)
-; CHECK-NEXT:    addi 7, 7, 32
+; CHECK-NEXT:    lxv 41, 0(30)
 ; CHECK-NEXT:    lxv 40, 0(5)
 ; CHECK-NEXT:    stxv 56, 272(1) # 16-byte Folded Spill
 ; CHECK-NEXT:    stxv 57, 288(1) # 16-byte Folded Spill
@@ -197,7 +195,7 @@ define void @foo(ptr %.m, ptr %.n, ptr %.a, ptr %.x, ptr %.l, ptr %.vy01, ptr %.
 ; CHECK-NEXT:    mr 6, 23
 ; CHECK-NEXT:    mr 2, 21
 ; CHECK-NEXT:    mr 30, 20
-; CHECK-NEXT:    mtctr 4
+; CHECK-NEXT:    mtctr 10
 ; CHECK-NEXT:    add 26, 22, 5
 ; CHECK-NEXT:    maddld 5, 12, 28, 14
 ; CHECK-NEXT:    add 25, 22, 5
@@ -259,7 +257,7 @@ define void @foo(ptr %.m, ptr %.n, ptr %.a, ptr %.x, ptr %.l, ptr %.vy01, ptr %.
 ; CHECK-NEXT:    addi 29, 29, 6
 ; CHECK-NEXT:    add 27, 27, 12
 ; CHECK-NEXT:    add 21, 21, 12
-; CHECK-NEXT:    add 7, 7, 12
+; CHECK-NEXT:    add 8, 8, 12
 ; CHECK-NEXT:    add 20, 20, 12
 ; CHECK-NEXT:    add 3, 3, 12
 ; CHECK-NEXT:    add 11, 11, 12
@@ -314,10 +312,10 @@ define void @foo(ptr %.m, ptr %.n, ptr %.a, ptr %.x, ptr %.l, ptr %.vy01, ptr %.
 ; CHECK-NEXT:    ld 14, 400(1) # 8-byte Folded Reload
 ; CHECK-NEXT:    stxv 3, 0(3)
 ; CHECK-NEXT:    ld 3, 56(1) # 8-byte Folded Reload
-; CHECK-NEXT:    stxv 2, 0(8)
+; CHECK-NEXT:    stxv 2, 0(7)
 ; CHECK-NEXT:    stxv 38, 0(3)
 ; CHECK-NEXT:    ld 3, 80(1) # 8-byte Folded Reload
-; CHECK-NEXT:    stxv 33, 0(10)
+; CHECK-NEXT:    stxv 33, 0(4)
 ; CHECK-NEXT:    stxv 32, 0(3)
 ; CHECK-NEXT:    ld 3, 88(1) # 8-byte Folded Reload
 ; CHECK-NEXT:    stxv 37, 0(3)

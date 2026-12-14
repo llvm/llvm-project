@@ -30,11 +30,11 @@ define fastcc void @mp_sqrt(i32 %n, i32 %radix, ptr %in, ptr %out, ptr %tmp1, pt
 ; CHECK-NEXT:    jne .LBB0_3
 ; CHECK-NEXT:  # %bb.6: # %cond_next36.i
 ; CHECK-NEXT:    movl $0, 0
-; CHECK-NEXT:    movzbl %bl, %eax
-; CHECK-NEXT:    andl $1, %eax
+; CHECK-NEXT:    movzbl %bl, %ebx
+; CHECK-NEXT:    andl $1, %ebx
 ; CHECK-NEXT:    xorpd %xmm0, %xmm0
 ; CHECK-NEXT:    xorl %edi, %edi
-; CHECK-NEXT:    xorl %ebx, %ebx
+; CHECK-NEXT:    xorl %eax, %eax
 ; CHECK-NEXT:    xorpd %xmm1, %xmm1
 ; CHECK-NEXT:    .p2align 4
 ; CHECK-NEXT:  .LBB0_7: # %bb.i28.i
@@ -42,20 +42,19 @@ define fastcc void @mp_sqrt(i32 %n, i32 %radix, ptr %in, ptr %out, ptr %tmp1, pt
 ; CHECK-NEXT:    cvttsd2si %xmm1, %ebp
 ; CHECK-NEXT:    cmpl %edx, %ebp
 ; CHECK-NEXT:    cmovgel %edi, %ebp
-; CHECK-NEXT:    addl $2, %ebx
+; CHECK-NEXT:    addl $2, %eax
 ; CHECK-NEXT:    xorps %xmm2, %xmm2
 ; CHECK-NEXT:    cvtsi2sd %ebp, %xmm2
 ; CHECK-NEXT:    xorpd %xmm1, %xmm1
 ; CHECK-NEXT:    subsd %xmm2, %xmm1
 ; CHECK-NEXT:    mulsd %xmm0, %xmm1
-; CHECK-NEXT:    addl $-2, %eax
+; CHECK-NEXT:    addl $-2, %ebx
 ; CHECK-NEXT:    jne .LBB0_7
 ; CHECK-NEXT:  # %bb.8: # %mp_unexp_d2mp.exit29.i
 ; CHECK-NEXT:    movl $0, 0
 ; CHECK-NEXT:    je .LBB0_9
 ; CHECK-NEXT:  # %bb.10: # %mp_sqrt_init.exit
 ; CHECK-NEXT:    movl %ecx, (%esp) # 4-byte Spill
-; CHECK-NEXT:    movl %eax, %ebx
 ; CHECK-NEXT:    xorl %ecx, %ecx
 ; CHECK-NEXT:    movl %edx, %edi
 ; CHECK-NEXT:    movl %esi, %edx

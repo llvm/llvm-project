@@ -14,44 +14,44 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    subq $104, %rsp
 ; EGPR-NEXT:    movq %rdx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    movq %rdi, %r26
-; EGPR-NEXT:    movq (%rdi), %r27
-; EGPR-NEXT:    movq 8(%rdi), %r18
+; EGPR-NEXT:    movq (%rdi), %r29
+; EGPR-NEXT:    movq 8(%rdi), %r8
 ; EGPR-NEXT:    movq 24(%rdi), %rbp
 ; EGPR-NEXT:    movq 16(%rdi), %r17
 ; EGPR-NEXT:    movq 40(%rdi), %rdi
-; EGPR-NEXT:    movq 32(%r26), %r8
-; EGPR-NEXT:    movq 56(%r26), %r28
-; EGPR-NEXT:    movq 48(%r26), %r29
+; EGPR-NEXT:    movq 32(%r26), %r18
+; EGPR-NEXT:    movq 56(%r26), %r27
+; EGPR-NEXT:    movq 48(%r26), %r19
 ; EGPR-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    movq 24(%rsi), %r21
 ; EGPR-NEXT:    movq 16(%rsi), %r10
 ; EGPR-NEXT:    movq (%rsi), %r20
-; EGPR-NEXT:    movq 8(%rsi), %r11
-; EGPR-NEXT:    movq %r29, %rax
+; EGPR-NEXT:    movq 8(%rsi), %r22
+; EGPR-NEXT:    movq %r19, %rax
 ; EGPR-NEXT:    mulq %r20
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %r16
-; EGPR-NEXT:    movq %r28, %rax
+; EGPR-NEXT:    movq %r27, %rax
 ; EGPR-NEXT:    mulq %r20
-; EGPR-NEXT:    movq %rdx, %r19
-; EGPR-NEXT:    movq %rax, %r22
-; EGPR-NEXT:    addq %r9, %r22
-; EGPR-NEXT:    adcq $0, %r19
-; EGPR-NEXT:    movq %r29, %rax
-; EGPR-NEXT:    mulq %r11
+; EGPR-NEXT:    movq %rdx, %rcx
+; EGPR-NEXT:    movq %rax, %rsi
+; EGPR-NEXT:    addq %r9, %rsi
+; EGPR-NEXT:    adcq $0, %rcx
+; EGPR-NEXT:    movq %r19, %rax
+; EGPR-NEXT:    mulq %r22
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %r23
-; EGPR-NEXT:    addq %r22, %r23
-; EGPR-NEXT:    adcq %r19, %r9
+; EGPR-NEXT:    addq %rsi, %r23
+; EGPR-NEXT:    adcq %rcx, %r9
 ; EGPR-NEXT:    setb %al
-; EGPR-NEXT:    movzbl %al, %ecx
-; EGPR-NEXT:    movq %r28, %rax
-; EGPR-NEXT:    mulq %r11
-; EGPR-NEXT:    movq %rdx, %r19
-; EGPR-NEXT:    movq %rax, %r22
-; EGPR-NEXT:    addq %r9, %r22
-; EGPR-NEXT:    adcq %rcx, %r19
-; EGPR-NEXT:    movq %r8, %rax
+; EGPR-NEXT:    movzbl %al, %esi
+; EGPR-NEXT:    movq %r27, %rax
+; EGPR-NEXT:    mulq %r22
+; EGPR-NEXT:    movq %rdx, %rcx
+; EGPR-NEXT:    movq %rax, %r11
+; EGPR-NEXT:    addq %r9, %r11
+; EGPR-NEXT:    adcq %rsi, %rcx
+; EGPR-NEXT:    movq %r18, %rax
 ; EGPR-NEXT:    mulq %r20
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
@@ -61,27 +61,27 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %rax, %r30
 ; EGPR-NEXT:    addq %r9, %r30
 ; EGPR-NEXT:    adcq $0, %r24
-; EGPR-NEXT:    movq %r8, %rax
-; EGPR-NEXT:    mulq %r11
+; EGPR-NEXT:    movq %r18, %rax
+; EGPR-NEXT:    mulq %r22
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %rsi
 ; EGPR-NEXT:    addq %r30, %rsi
 ; EGPR-NEXT:    adcq %r24, %r9
 ; EGPR-NEXT:    setb %al
-; EGPR-NEXT:    movzbl %al, %ecx
+; EGPR-NEXT:    movzbl %al, %r25d
 ; EGPR-NEXT:    movq %rdi, %rax
 ; EGPR-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NEXT:    mulq %r11
+; EGPR-NEXT:    mulq %r22
 ; EGPR-NEXT:    movq %rdx, %r24
 ; EGPR-NEXT:    movq %rax, %rbx
 ; EGPR-NEXT:    addq %r9, %rbx
-; EGPR-NEXT:    adcq %rcx, %r24
+; EGPR-NEXT:    adcq %r25, %r24
 ; EGPR-NEXT:    addq %r16, %rbx
 ; EGPR-NEXT:    adcq %r23, %r24
-; EGPR-NEXT:    adcq $0, %r22
-; EGPR-NEXT:    adcq $0, %r19
-; EGPR-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NEXT:    movq %r8, %rax
+; EGPR-NEXT:    adcq $0, %r11
+; EGPR-NEXT:    adcq $0, %rcx
+; EGPR-NEXT:    movq %r18, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NEXT:    movq %r18, %rax
 ; EGPR-NEXT:    mulq %r10
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %r30
@@ -91,56 +91,55 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %rax, %r23
 ; EGPR-NEXT:    addq %r9, %r23
 ; EGPR-NEXT:    adcq $0, %r16
-; EGPR-NEXT:    movq %r8, %rax
+; EGPR-NEXT:    movq %r18, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %r31
 ; EGPR-NEXT:    addq %r23, %r31
 ; EGPR-NEXT:    adcq %r16, %r9
 ; EGPR-NEXT:    setb %al
-; EGPR-NEXT:    movzbl %al, %ecx
+; EGPR-NEXT:    movzbl %al, %r18d
 ; EGPR-NEXT:    movq %rdi, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r16
 ; EGPR-NEXT:    movq %rax, %r14
 ; EGPR-NEXT:    addq %r9, %r14
-; EGPR-NEXT:    adcq %rcx, %r16
+; EGPR-NEXT:    adcq %r18, %r16
 ; EGPR-NEXT:    addq %rbx, %r30
 ; EGPR-NEXT:    adcq %r24, %r31
 ; EGPR-NEXT:    adcq $0, %r14
 ; EGPR-NEXT:    adcq $0, %r16
-; EGPR-NEXT:    addq %r22, %r14
-; EGPR-NEXT:    adcq %r19, %r16
+; EGPR-NEXT:    addq %r11, %r14
+; EGPR-NEXT:    adcq %rcx, %r16
 ; EGPR-NEXT:    setb %al
 ; EGPR-NEXT:    movzbl %al, %ecx
-; EGPR-NEXT:    movq %r29, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NEXT:    movq %r29, %rax
+; EGPR-NEXT:    movq %r19, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NEXT:    movq %r19, %rax
 ; EGPR-NEXT:    mulq %r10
 ; EGPR-NEXT:    movq %rdx, %r9
-; EGPR-NEXT:    movq %rax, %rdi
-; EGPR-NEXT:    movq %r28, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NEXT:    movq %r28, %rax
+; EGPR-NEXT:    movq %rax, %r28
+; EGPR-NEXT:    movq %r27, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NEXT:    movq %r27, %rax
 ; EGPR-NEXT:    mulq %r10
 ; EGPR-NEXT:    movq %rdx, %r23
 ; EGPR-NEXT:    movq %rax, %r24
 ; EGPR-NEXT:    addq %r9, %r24
 ; EGPR-NEXT:    adcq $0, %r23
-; EGPR-NEXT:    movq %r29, %rax
+; EGPR-NEXT:    movq %r19, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %r25
 ; EGPR-NEXT:    addq %r24, %r25
 ; EGPR-NEXT:    adcq %r23, %r9
 ; EGPR-NEXT:    setb %al
-; EGPR-NEXT:    movzbl %al, %r8d
-; EGPR-NEXT:    movq %r28, %rax
+; EGPR-NEXT:    movzbl %al, %r18d
+; EGPR-NEXT:    movq %r27, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r23
 ; EGPR-NEXT:    movq %rax, %r24
 ; EGPR-NEXT:    addq %r9, %r24
-; EGPR-NEXT:    adcq %r8, %r23
-; EGPR-NEXT:    addq %r14, %rdi
-; EGPR-NEXT:    movq %rdi, %r28
+; EGPR-NEXT:    adcq %r18, %r23
+; EGPR-NEXT:    addq %r14, %r28
 ; EGPR-NEXT:    adcq %r16, %r25
 ; EGPR-NEXT:    adcq %rcx, %r24
 ; EGPR-NEXT:    adcq $0, %r23
@@ -155,41 +154,38 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    addq %r9, %r14
 ; EGPR-NEXT:    adcq $0, %rbx
 ; EGPR-NEXT:    movq %r17, %rax
-; EGPR-NEXT:    mulq %r11
+; EGPR-NEXT:    mulq %r22
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %r15
 ; EGPR-NEXT:    addq %r14, %r15
 ; EGPR-NEXT:    adcq %rbx, %r9
 ; EGPR-NEXT:    setb %al
-; EGPR-NEXT:    movzbl %al, %ecx
+; EGPR-NEXT:    movzbl %al, %edi
 ; EGPR-NEXT:    movq %rbp, %rax
-; EGPR-NEXT:    mulq %r11
-; EGPR-NEXT:    movq %r11, %r22
-; EGPR-NEXT:    movq %r11, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NEXT:    mulq %r22
+; EGPR-NEXT:    movq %r22, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    movq %rdx, %rbx
 ; EGPR-NEXT:    movq %rax, %r14
 ; EGPR-NEXT:    addq %r9, %r14
-; EGPR-NEXT:    adcq %rcx, %rbx
-; EGPR-NEXT:    movq %r27, %r29
-; EGPR-NEXT:    movq %r27, %rax
+; EGPR-NEXT:    adcq %rdi, %rbx
+; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %r20
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NEXT:    movq %r18, %r11
-; EGPR-NEXT:    movq %r18, %rax
+; EGPR-NEXT:    movq %r8, %rax
 ; EGPR-NEXT:    mulq %r20
 ; EGPR-NEXT:    movq %rdx, %r12
 ; EGPR-NEXT:    movq %rax, %r13
 ; EGPR-NEXT:    addq %r9, %r13
 ; EGPR-NEXT:    adcq $0, %r12
-; EGPR-NEXT:    movq %r27, %rax
+; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %r22
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    addq %r13, %rax
 ; EGPR-NEXT:    movq %rax, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    adcq %r12, %r9
 ; EGPR-NEXT:    setb %cl
-; EGPR-NEXT:    movq %r18, %rax
+; EGPR-NEXT:    movq %r8, %rax
 ; EGPR-NEXT:    mulq %r22
 ; EGPR-NEXT:    movq %rdx, %r12
 ; EGPR-NEXT:    movq %rax, %r13
@@ -200,32 +196,32 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    adcq %r15, %r12
 ; EGPR-NEXT:    adcq $0, %r14
 ; EGPR-NEXT:    adcq $0, %rbx
-; EGPR-NEXT:    movq %r27, %rax
+; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %r10
 ; EGPR-NEXT:    movq %rdx, %r9
-; EGPR-NEXT:    movq %rax, %r8
-; EGPR-NEXT:    movq %r18, %rax
+; EGPR-NEXT:    movq %rax, %rdi
+; EGPR-NEXT:    movq %r8, %rax
 ; EGPR-NEXT:    mulq %r10
 ; EGPR-NEXT:    movq %rdx, %r16
 ; EGPR-NEXT:    movq %rax, %r15
 ; EGPR-NEXT:    addq %r9, %r15
 ; EGPR-NEXT:    adcq $0, %r16
-; EGPR-NEXT:    movq %r27, %rax
+; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r9
-; EGPR-NEXT:    addq %r15, %rax
 ; EGPR-NEXT:    movq %rax, %r18
+; EGPR-NEXT:    addq %r15, %r18
 ; EGPR-NEXT:    adcq %r16, %r9
 ; EGPR-NEXT:    setb %cl
-; EGPR-NEXT:    movq %r11, %rax
+; EGPR-NEXT:    movq %r8, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r16
 ; EGPR-NEXT:    movq %rax, %r27
 ; EGPR-NEXT:    addq %r9, %r27
 ; EGPR-NEXT:    movzbl %cl, %eax
 ; EGPR-NEXT:    adcq %rax, %r16
-; EGPR-NEXT:    addq %r13, %r8
-; EGPR-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NEXT:    addq %r13, %rdi
+; EGPR-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    adcq %r12, %r18
 ; EGPR-NEXT:    movq %r18, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    adcq $0, %r27
@@ -252,13 +248,13 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %rax, %r15
 ; EGPR-NEXT:    addq %r12, %r15
 ; EGPR-NEXT:    adcq %r14, %r9
-; EGPR-NEXT:    setb %r8b
+; EGPR-NEXT:    setb %r10b
 ; EGPR-NEXT:    movq %rbp, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r12
 ; EGPR-NEXT:    movq %rax, %rbp
 ; EGPR-NEXT:    addq %r9, %rbp
-; EGPR-NEXT:    movzbl %r8b, %eax
+; EGPR-NEXT:    movzbl %r10b, %eax
 ; EGPR-NEXT:    adcq %rax, %r12
 ; EGPR-NEXT:    addq %r27, %rbx
 ; EGPR-NEXT:    adcq %r16, %r15
@@ -266,8 +262,8 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    adcq %rax, %rbp
 ; EGPR-NEXT:    adcq $0, %r12
 ; EGPR-NEXT:    addq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Folded Reload
-; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
-; EGPR-NEXT:    movq 32(%r8), %r27
+; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r10 # 8-byte Reload
+; EGPR-NEXT:    movq 32(%r10), %r27
 ; EGPR-NEXT:    adcq %rsi, %r15
 ; EGPR-NEXT:    adcq %r30, %rbp
 ; EGPR-NEXT:    adcq %r31, %r12
@@ -286,28 +282,27 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %rax, %r30
 ; EGPR-NEXT:    addq %r9, %r30
 ; EGPR-NEXT:    adcq $0, %r21
-; EGPR-NEXT:    movq 40(%r8), %rcx
-; EGPR-NEXT:    movq %r8, %rsi
+; EGPR-NEXT:    movq 40(%r10), %rcx
+; EGPR-NEXT:    movq %r10, %rsi
 ; EGPR-NEXT:    movq %r17, %rax
 ; EGPR-NEXT:    mulq %rcx
 ; EGPR-NEXT:    movq %rdx, %r31
 ; EGPR-NEXT:    movq %rax, %r14
 ; EGPR-NEXT:    addq %r30, %r14
 ; EGPR-NEXT:    adcq %r21, %r31
-; EGPR-NEXT:    setb %r8b
+; EGPR-NEXT:    setb %r10b
 ; EGPR-NEXT:    movq %rdi, %rax
 ; EGPR-NEXT:    mulq %rcx
 ; EGPR-NEXT:    movq %rdx, %r9
 ; EGPR-NEXT:    movq %rax, %r30
 ; EGPR-NEXT:    addq %r31, %r30
-; EGPR-NEXT:    movzbl %r8b, %eax
+; EGPR-NEXT:    movzbl %r10b, %eax
 ; EGPR-NEXT:    adcq %rax, %r9
 ; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %r27
 ; EGPR-NEXT:    movq %rdx, %r21
 ; EGPR-NEXT:    movq %rax, %r10
-; EGPR-NEXT:    movq %r11, %r22
-; EGPR-NEXT:    movq %r11, %rax
+; EGPR-NEXT:    movq %r8, %rax
 ; EGPR-NEXT:    mulq %r27
 ; EGPR-NEXT:    movq %rdx, %r31
 ; EGPR-NEXT:    movq %rax, %r13
@@ -320,14 +315,14 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %rax, %r11
 ; EGPR-NEXT:    addq %r13, %r11
 ; EGPR-NEXT:    adcq %r31, %r21
-; EGPR-NEXT:    setb %r8b
-; EGPR-NEXT:    movq %r22, %rax
-; EGPR-NEXT:    movq %r22, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NEXT:    setb %r18b
+; EGPR-NEXT:    movq %r8, %rax
+; EGPR-NEXT:    movq %r8, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    mulq %rcx
 ; EGPR-NEXT:    movq %rdx, %r31
 ; EGPR-NEXT:    movq %rax, %r13
 ; EGPR-NEXT:    addq %r21, %r13
-; EGPR-NEXT:    movzbl %r8b, %eax
+; EGPR-NEXT:    movzbl %r18b, %eax
 ; EGPR-NEXT:    adcq %rax, %r31
 ; EGPR-NEXT:    addq %r16, %r13
 ; EGPR-NEXT:    adcq %r14, %r31
@@ -338,7 +333,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r16
 ; EGPR-NEXT:    movq %rax, %r19
-; EGPR-NEXT:    movq %r22, %rax
+; EGPR-NEXT:    movq %r8, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r14
 ; EGPR-NEXT:    movq %rax, %r28
@@ -348,11 +343,11 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %r18
 ; EGPR-NEXT:    movq %rdx, %r16
-; EGPR-NEXT:    addq %r28, %rax
 ; EGPR-NEXT:    movq %rax, %rsi
+; EGPR-NEXT:    addq %r28, %rsi
 ; EGPR-NEXT:    adcq %r14, %r16
 ; EGPR-NEXT:    setb %r14b
-; EGPR-NEXT:    movq %r22, %rax
+; EGPR-NEXT:    movq %r8, %rax
 ; EGPR-NEXT:    mulq %r18
 ; EGPR-NEXT:    movq %rdx, %r28
 ; EGPR-NEXT:    movq %rax, %r8
@@ -361,7 +356,6 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    adcq %rax, %r28
 ; EGPR-NEXT:    addq %r13, %r19
 ; EGPR-NEXT:    adcq %r31, %rsi
-; EGPR-NEXT:    movq %rsi, %r22
 ; EGPR-NEXT:    adcq $0, %r8
 ; EGPR-NEXT:    adcq $0, %r28
 ; EGPR-NEXT:    addq %r30, %r8
@@ -403,8 +397,8 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %r11, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    adcq %rbp, %r19
 ; EGPR-NEXT:    movq %r19, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NEXT:    adcq %r12, %r22
-; EGPR-NEXT:    movq %r22, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NEXT:    adcq %r12, %rsi
+; EGPR-NEXT:    movq %rsi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
 ; EGPR-NEXT:    adcq $0, %r30
 ; EGPR-NEXT:    adcq $0, %r14
 ; EGPR-NEXT:    adcq $0, %r31
@@ -414,28 +408,26 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    adcq %r24, %r31
 ; EGPR-NEXT:    adcq %r23, %r13
 ; EGPR-NEXT:    setb %bl
-; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rsi # 8-byte Reload
-; EGPR-NEXT:    movq %rsi, %rax
+; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r29 # 8-byte Reload
+; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %r27
 ; EGPR-NEXT:    movq %rdx, %r8
 ; EGPR-NEXT:    movq %rax, %r9
-; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r23 # 8-byte Reload
-; EGPR-NEXT:    movq %r23, %rax
+; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r15 # 8-byte Reload
+; EGPR-NEXT:    movq %r15, %rax
 ; EGPR-NEXT:    mulq %r27
 ; EGPR-NEXT:    movq %rdx, %r16
 ; EGPR-NEXT:    movq %rax, %r19
 ; EGPR-NEXT:    addq %r8, %r19
 ; EGPR-NEXT:    adcq $0, %r16
-; EGPR-NEXT:    movq %rsi, %rax
-; EGPR-NEXT:    movq %rsi, %r29
+; EGPR-NEXT:    movq %r29, %rax
 ; EGPR-NEXT:    mulq %rcx
 ; EGPR-NEXT:    movq %rdx, %r8
 ; EGPR-NEXT:    movq %rax, %r22
 ; EGPR-NEXT:    addq %r19, %r22
 ; EGPR-NEXT:    adcq %r16, %r8
 ; EGPR-NEXT:    setb %sil
-; EGPR-NEXT:    movq %r23, %rax
-; EGPR-NEXT:    movq %r23, %r15
+; EGPR-NEXT:    movq %r15, %rax
 ; EGPR-NEXT:    mulq %rcx
 ; EGPR-NEXT:    movq %rdx, %r16
 ; EGPR-NEXT:    movq %rax, %r19
@@ -455,26 +447,24 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    addq %r8, %r24
 ; EGPR-NEXT:    adcq $0, %r23
 ; EGPR-NEXT:    movq %rsi, %rax
-; EGPR-NEXT:    movq %rsi, %r11
 ; EGPR-NEXT:    mulq %rcx
 ; EGPR-NEXT:    movq %rdx, %r8
-; EGPR-NEXT:    addq %r24, %rax
 ; EGPR-NEXT:    movq %rax, %r10
+; EGPR-NEXT:    addq %r24, %r10
 ; EGPR-NEXT:    adcq %r23, %r8
-; EGPR-NEXT:    setb %sil
+; EGPR-NEXT:    setb %r11b
 ; EGPR-NEXT:    movq %r28, %rax
 ; EGPR-NEXT:    mulq %rcx
-; EGPR-NEXT:    movq %rdx, %r23
+; EGPR-NEXT:    movq %rdx, %r25
 ; EGPR-NEXT:    movq %rax, %r24
 ; EGPR-NEXT:    addq %r8, %r24
-; EGPR-NEXT:    movzbl %sil, %eax
-; EGPR-NEXT:    adcq %rax, %r23
+; EGPR-NEXT:    movzbl %r11b, %eax
+; EGPR-NEXT:    adcq %rax, %r25
 ; EGPR-NEXT:    addq %r9, %r24
-; EGPR-NEXT:    adcq %r22, %r23
+; EGPR-NEXT:    adcq %r22, %r25
 ; EGPR-NEXT:    adcq $0, %r19
 ; EGPR-NEXT:    adcq $0, %r16
-; EGPR-NEXT:    movq %r11, %rsi
-; EGPR-NEXT:    movq %r11, %rax
+; EGPR-NEXT:    movq %rsi, %rax
 ; EGPR-NEXT:    mulq %r21
 ; EGPR-NEXT:    movq %rdx, %r8
 ; EGPR-NEXT:    movq %rax, %r11
@@ -487,8 +477,8 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq %rsi, %rax
 ; EGPR-NEXT:    mulq %r18
 ; EGPR-NEXT:    movq %rdx, %r8
-; EGPR-NEXT:    addq %r22, %rax
-; EGPR-NEXT:    movq %rax, %r22
+; EGPR-NEXT:    movq %rax, %r23
+; EGPR-NEXT:    addq %r22, %r23
 ; EGPR-NEXT:    adcq %r9, %r8
 ; EGPR-NEXT:    setb %sil
 ; EGPR-NEXT:    movq %r28, %rax
@@ -499,8 +489,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movzbl %sil, %eax
 ; EGPR-NEXT:    adcq %rax, %r9
 ; EGPR-NEXT:    addq %r24, %r11
-; EGPR-NEXT:    adcq %r23, %r22
-; EGPR-NEXT:    movq %r22, %r23
+; EGPR-NEXT:    adcq %r25, %r23
 ; EGPR-NEXT:    adcq $0, %r28
 ; EGPR-NEXT:    adcq $0, %r9
 ; EGPR-NEXT:    addq %r19, %r28
@@ -730,12 +719,11 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    mulq %r27
 ; EGPR-NEXT:    movq %rax, %r29
 ; EGPR-NEXT:    addq %rsi, %rdx
-; EGPR-NEXT:    movq %r19, %rax
-; EGPR-NEXT:    imulq %r27, %rax
-; EGPR-NEXT:    addq %rdx, %rax
+; EGPR-NEXT:    imulq %r27, %r19
+; EGPR-NEXT:    addq %rdx, %r19
 ; EGPR-NEXT:    addq %r8, %r29
-; EGPR-NEXT:    adcq %rcx, %rax
-; EGPR-NEXT:    movq %rax, %rsi
+; EGPR-NEXT:    adcq %rcx, %r19
+; EGPR-NEXT:    movq %r19, %r11
 ; EGPR-NEXT:    movq %r27, %rax
 ; EGPR-NEXT:    mulq %r20
 ; EGPR-NEXT:    movq %rdx, %r8
@@ -761,7 +749,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movzbl %cl, %eax
 ; EGPR-NEXT:    adcq %rax, %r26
 ; EGPR-NEXT:    addq %r29, %r20
-; EGPR-NEXT:    adcq %rsi, %r26
+; EGPR-NEXT:    adcq %r11, %r26
 ; EGPR-NEXT:    addq %r9, %r19
 ; EGPR-NEXT:    adcq %r23, %r27
 ; EGPR-NEXT:    adcq %r30, %r20
@@ -939,27 +927,25 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Reload
 ; EGPR-NEXT:    imulq %r15, %rdi
 ; EGPR-NEXT:    movq %r15, %rax
-; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
-; EGPR-NEXT:    mulq %rcx
+; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Reload
+; EGPR-NEXT:    mulq %r12
 ; EGPR-NEXT:    movq %rax, %r11
 ; EGPR-NEXT:    addq %rdi, %rdx
-; EGPR-NEXT:    imulq %r14, %rcx
-; EGPR-NEXT:    addq %rdx, %rcx
-; EGPR-NEXT:    movq %rcx, %r12
-; EGPR-NEXT:    movq %rbx, %rcx
+; EGPR-NEXT:    imulq %r14, %r12
+; EGPR-NEXT:    addq %rdx, %r12
+; EGPR-NEXT:    movq %rbx, %r28
 ; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rdi # 8-byte Reload
-; EGPR-NEXT:    imulq %rdi, %rcx
+; EGPR-NEXT:    imulq %rdi, %r28
 ; EGPR-NEXT:    movq %rbx, %rax
-; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r28 # 8-byte Reload
-; EGPR-NEXT:    mulq %r28
+; EGPR-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
+; EGPR-NEXT:    mulq %rcx
 ; EGPR-NEXT:    movq %rax, %r18
-; EGPR-NEXT:    addq %rcx, %rdx
-; EGPR-NEXT:    imulq %r28, %r21
+; EGPR-NEXT:    addq %r28, %rdx
+; EGPR-NEXT:    imulq %rcx, %r21
 ; EGPR-NEXT:    addq %rdx, %r21
 ; EGPR-NEXT:    addq %r11, %r18
 ; EGPR-NEXT:    adcq %r12, %r21
-; EGPR-NEXT:    movq %r28, %rax
-; EGPR-NEXT:    movq %r28, %rcx
+; EGPR-NEXT:    movq %rcx, %rax
 ; EGPR-NEXT:    mulq %r15
 ; EGPR-NEXT:    movq %rdx, %r11
 ; EGPR-NEXT:    movq %rax, %r28
@@ -1056,10 +1042,10 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    movq (%rdi), %r15
 ; EGPR-NDD-NEXT:    movq 8(%rdi), %r11
 ; EGPR-NDD-NEXT:    movq 24(%rdi), %r8
-; EGPR-NDD-NEXT:    movq 16(%rdi), %r10
+; EGPR-NDD-NEXT:    movq 16(%rdi), %r17
 ; EGPR-NDD-NEXT:    movq 40(%rdi), %rdi
 ; EGPR-NDD-NEXT:    movq 32(%r22), %r16
-; EGPR-NDD-NEXT:    movq 56(%r22), %r17
+; EGPR-NDD-NEXT:    movq 56(%r22), %r10
 ; EGPR-NDD-NEXT:    movq 48(%r22), %r18
 ; EGPR-NDD-NEXT:    movq 24(%rsi), %r25
 ; EGPR-NDD-NEXT:    movq 16(%rsi), %r26
@@ -1069,7 +1055,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    mulq %r23
 ; EGPR-NDD-NEXT:    movq %rdx, %r19
 ; EGPR-NDD-NEXT:    movq %rax, %r20
-; EGPR-NDD-NEXT:    movq %r17, %rax
+; EGPR-NDD-NEXT:    movq %r10, %rax
 ; EGPR-NDD-NEXT:    mulq %r23
 ; EGPR-NDD-NEXT:    addq %rax, %r19
 ; EGPR-NDD-NEXT:    adcq $0, %rdx, %rcx
@@ -1079,7 +1065,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    adcq %rdx, %rcx
 ; EGPR-NDD-NEXT:    setb %al
 ; EGPR-NDD-NEXT:    movzbl %al, %r9d
-; EGPR-NDD-NEXT:    movq %r17, %rax
+; EGPR-NDD-NEXT:    movq %r10, %rax
 ; EGPR-NDD-NEXT:    mulq %r24
 ; EGPR-NDD-NEXT:    addq %rcx, %rax, %r21
 ; EGPR-NDD-NEXT:    adcq %rdx, %r9
@@ -1138,8 +1124,8 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    mulq %r26
 ; EGPR-NDD-NEXT:    movq %rdx, %r19
 ; EGPR-NDD-NEXT:    movq %rax, %r20
-; EGPR-NDD-NEXT:    movq %r17, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NDD-NEXT:    movq %r17, %rax
+; EGPR-NDD-NEXT:    movq %r10, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
+; EGPR-NDD-NEXT:    movq %r10, %rax
 ; EGPR-NDD-NEXT:    mulq %r26
 ; EGPR-NDD-NEXT:    addq %rax, %r19
 ; EGPR-NDD-NEXT:    adcq $0, %rdx, %r29
@@ -1149,7 +1135,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    adcq %rdx, %r29
 ; EGPR-NDD-NEXT:    setb %al
 ; EGPR-NDD-NEXT:    movzbl %al, %r30d
-; EGPR-NDD-NEXT:    movq %r17, %rax
+; EGPR-NDD-NEXT:    movq %r10, %rax
 ; EGPR-NDD-NEXT:    mulq %r25
 ; EGPR-NDD-NEXT:    addq %r29, %rax
 ; EGPR-NDD-NEXT:    adcq %r30, %rdx
@@ -1157,7 +1143,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    adcq %r9, %r19, %r30
 ; EGPR-NDD-NEXT:    adcq %rax, %r31
 ; EGPR-NDD-NEXT:    adcq $0, %rdx, %rdi
-; EGPR-NDD-NEXT:    movq %r10, %rax
+; EGPR-NDD-NEXT:    movq %r17, %rax
 ; EGPR-NDD-NEXT:    mulq %r23
 ; EGPR-NDD-NEXT:    movq %rdx, %r19
 ; EGPR-NDD-NEXT:    movq %rax, %r20
@@ -1165,7 +1151,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    mulq %r23
 ; EGPR-NDD-NEXT:    addq %rax, %r19
 ; EGPR-NDD-NEXT:    adcq $0, %rdx, %r9
-; EGPR-NDD-NEXT:    movq %r10, %rax
+; EGPR-NDD-NEXT:    movq %r17, %rax
 ; EGPR-NDD-NEXT:    mulq %r24
 ; EGPR-NDD-NEXT:    addq %rax, %r19
 ; EGPR-NDD-NEXT:    adcq %rdx, %r9
@@ -1225,8 +1211,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    addq %rax, %r9
 ; EGPR-NDD-NEXT:    adcq %rdx, %rbx
 ; EGPR-NDD-NEXT:    setb %r19b
-; EGPR-NDD-NEXT:    movq %r10, %r17
-; EGPR-NDD-NEXT:    movq %r10, %rax
+; EGPR-NDD-NEXT:    movq %r17, %rax
 ; EGPR-NDD-NEXT:    mulq %r26
 ; EGPR-NDD-NEXT:    movq %rdx, %r20
 ; EGPR-NDD-NEXT:    movq %rax, %r21
@@ -1234,7 +1219,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    mulq %r26
 ; EGPR-NDD-NEXT:    addq %rax, %r20
 ; EGPR-NDD-NEXT:    adcq $0, %rdx, %r12
-; EGPR-NDD-NEXT:    movq %r10, %rax
+; EGPR-NDD-NEXT:    movq %r17, %rax
 ; EGPR-NDD-NEXT:    mulq %r25
 ; EGPR-NDD-NEXT:    addq %rax, %r20
 ; EGPR-NDD-NEXT:    adcq %rdx, %r12
@@ -1261,7 +1246,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    adcq $0, %r31
 ; EGPR-NDD-NEXT:    adcq $0, %rdi
 ; EGPR-NDD-NEXT:    movq %rdi, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; EGPR-NDD-NEXT:    movq %r10, %rax
+; EGPR-NDD-NEXT:    movq %r17, %rax
 ; EGPR-NDD-NEXT:    mulq %r20
 ; EGPR-NDD-NEXT:    movq %rdx, %r27
 ; EGPR-NDD-NEXT:    movq %rax, %r21
@@ -1271,7 +1256,7 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    addq %rax, %r27
 ; EGPR-NDD-NEXT:    adcq $0, %rdx, %rcx
 ; EGPR-NDD-NEXT:    movq 40(%r14), %r18
-; EGPR-NDD-NEXT:    movq %r10, %rax
+; EGPR-NDD-NEXT:    movq %r17, %rax
 ; EGPR-NDD-NEXT:    mulq %r18
 ; EGPR-NDD-NEXT:    addq %r27, %rax, %r29
 ; EGPR-NDD-NEXT:    adcq %rdx, %rcx
@@ -1799,25 +1784,25 @@ define void @test_1024(ptr %a, ptr %b, ptr %out) nounwind {
 ; EGPR-NDD-NEXT:    leaq (%rdx,%rax), %r8
 ; EGPR-NDD-NEXT:    imulq %r13, %r23, %r16
 ; EGPR-NDD-NEXT:    movq %r23, %rax
-; EGPR-NDD-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r24 # 8-byte Reload
-; EGPR-NDD-NEXT:    mulq %r24
+; EGPR-NDD-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r23 # 8-byte Reload
+; EGPR-NDD-NEXT:    mulq %r23
 ; EGPR-NDD-NEXT:    addq %r16, %rdx
-; EGPR-NDD-NEXT:    imulq %r24, %r22
+; EGPR-NDD-NEXT:    imulq %r23, %r22
 ; EGPR-NDD-NEXT:    addq %r22, %rdx
 ; EGPR-NDD-NEXT:    addq %r9, %rax, %r16
 ; EGPR-NDD-NEXT:    adcq %r8, %rdx, %r22
-; EGPR-NDD-NEXT:    movq %r24, %rax
+; EGPR-NDD-NEXT:    movq %r23, %rax
 ; EGPR-NDD-NEXT:    mulq %r26
 ; EGPR-NDD-NEXT:    movq %rdx, %r8
 ; EGPR-NDD-NEXT:    movq %rax, %r9
 ; EGPR-NDD-NEXT:    movq %r13, %rax
 ; EGPR-NDD-NEXT:    mulq %r26
 ; EGPR-NDD-NEXT:    addq %rax, %r8
-; EGPR-NDD-NEXT:    adcq $0, %rdx, %r23
-; EGPR-NDD-NEXT:    movq %r24, %rax
+; EGPR-NDD-NEXT:    adcq $0, %rdx, %r24
+; EGPR-NDD-NEXT:    movq %r23, %rax
 ; EGPR-NDD-NEXT:    mulq %r25
 ; EGPR-NDD-NEXT:    addq %rax, %r8
-; EGPR-NDD-NEXT:    adcq %rdx, %r23
+; EGPR-NDD-NEXT:    adcq %rdx, %r24, %r23
 ; EGPR-NDD-NEXT:    setb %r24b
 ; EGPR-NDD-NEXT:    movq %r13, %rax
 ; EGPR-NDD-NEXT:    mulq %r25

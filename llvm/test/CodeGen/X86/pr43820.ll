@@ -318,21 +318,21 @@ define i1000 @square(i1000 %A) nounwind {
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r13 # 8-byte Reload
 ; CHECK-NEXT:    shrdq $24, %r13, %rcx
 ; CHECK-NEXT:    movq %rcx, {{[-0-9]+}}(%r{{[sb]}}p) # 8-byte Spill
-; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Reload
-; CHECK-NEXT:    shrdq $24, %r12, %r13
-; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Reload
-; CHECK-NEXT:    shrdq $24, %r14, %r12
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
+; CHECK-NEXT:    shrdq $24, %rax, %r13
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
+; CHECK-NEXT:    shrdq $24, %rcx, %rax
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rbx # 8-byte Reload
-; CHECK-NEXT:    shrdq $24, %rbx, %r14
+; CHECK-NEXT:    shrdq $24, %rbx, %rcx
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r10 # 8-byte Reload
 ; CHECK-NEXT:    shrdq $24, %r10, %rbx
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r8 # 8-byte Reload
 ; CHECK-NEXT:    shrdq $24, %r8, %r10
-; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rcx # 8-byte Reload
-; CHECK-NEXT:    shrdq $24, %rcx, %r8
-; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
-; CHECK-NEXT:    shrdq $24, %rax, %rcx
-; CHECK-NEXT:    shrdq $24, %r15, %rax
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r14 # 8-byte Reload
+; CHECK-NEXT:    shrdq $24, %r14, %r8
+; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %r12 # 8-byte Reload
+; CHECK-NEXT:    shrdq $24, %r12, %r14
+; CHECK-NEXT:    shrdq $24, %r15, %r12
 ; CHECK-NEXT:    shrdq $24, %r9, %r15
 ; CHECK-NEXT:    shrdq $24, %rdi, %r9
 ; CHECK-NEXT:    shrdq $24, %rdx, %rdi
@@ -341,13 +341,13 @@ define i1000 @square(i1000 %A) nounwind {
 ; CHECK-NEXT:    movq %rdi, 104(%rbp)
 ; CHECK-NEXT:    movq %r9, 96(%rbp)
 ; CHECK-NEXT:    movq %r15, 88(%rbp)
-; CHECK-NEXT:    movq %rax, 80(%rbp)
-; CHECK-NEXT:    movq %rcx, 72(%rbp)
+; CHECK-NEXT:    movq %r12, 80(%rbp)
+; CHECK-NEXT:    movq %r14, 72(%rbp)
 ; CHECK-NEXT:    movq %r8, 64(%rbp)
 ; CHECK-NEXT:    movq %r10, 56(%rbp)
 ; CHECK-NEXT:    movq %rbx, 48(%rbp)
-; CHECK-NEXT:    movq %r14, 40(%rbp)
-; CHECK-NEXT:    movq %r12, 32(%rbp)
+; CHECK-NEXT:    movq %rcx, 40(%rbp)
+; CHECK-NEXT:    movq %rax, 32(%rbp)
 ; CHECK-NEXT:    movq %r13, 24(%rbp)
 ; CHECK-NEXT:    movq {{[-0-9]+}}(%r{{[sb]}}p), %rax # 8-byte Reload
 ; CHECK-NEXT:    movq %rax, 16(%rbp)

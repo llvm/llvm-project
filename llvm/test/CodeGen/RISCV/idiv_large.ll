@@ -1243,7 +1243,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:  # %bb.15: # %_udiv-special-cases
 ; RV32-NEXT:    mv s0, t5
 ; RV32-NEXT:  .LBB3_16: # %_udiv-special-cases
-; RV32-NEXT:    lw t5, 12(a1)
+; RV32-NEXT:    lw ra, 12(a1)
 ; RV32-NEXT:    lw a1, 16(a1)
 ; RV32-NEXT:    slli a0, t2, 31
 ; RV32-NEXT:    srli a2, t4, 1
@@ -1309,10 +1309,10 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    add a0, a0, a2
 ; RV32-NEXT:    srli a0, a0, 24
 ; RV32-NEXT:  .LBB3_19: # %_udiv-special-cases
-; RV32-NEXT:    srli a2, t5, 1
+; RV32-NEXT:    srli a2, ra, 1
 ; RV32-NEXT:    slli a4, a1, 31
 ; RV32-NEXT:    slli a3, t3, 31
-; RV32-NEXT:    slli a5, t5, 31
+; RV32-NEXT:    slli a5, ra, 31
 ; RV32-NEXT:    srli s4, t2, 1
 ; RV32-NEXT:    beqz a3, .LBB3_21
 ; RV32-NEXT:  # %bb.20:
@@ -1436,7 +1436,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    lw a3, 32(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    or a3, a1, a3
 ; RV32-NEXT:    or a5, s5, a2
-; RV32-NEXT:    or a1, t4, t5
+; RV32-NEXT:    or a1, t4, ra
 ; RV32-NEXT:    or a7, a0, s7
 ; RV32-NEXT:    bnez s3, .LBB3_32
 ; RV32-NEXT:  # %bb.31: # %_udiv-special-cases
@@ -1479,7 +1479,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    or s1, a1, a4
 ; RV32-NEXT:    addi s0, s1, -1
 ; RV32-NEXT:    and t0, s7, s0
-; RV32-NEXT:    and a5, s0, t5
+; RV32-NEXT:    and a5, s0, ra
 ; RV32-NEXT:    and a1, s0, t2
 ; RV32-NEXT:    and a4, s0, t4
 ; RV32-NEXT:    and s0, s0, t3
@@ -1517,7 +1517,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    sw t3, 152(sp)
 ; RV32-NEXT:    sw t4, 156(sp)
 ; RV32-NEXT:    sw t2, 160(sp)
-; RV32-NEXT:    sw t5, 164(sp)
+; RV32-NEXT:    sw ra, 164(sp)
 ; RV32-NEXT:    srli a4, a0, 3
 ; RV32-NEXT:    andi a4, a4, 28
 ; RV32-NEXT:    addi a5, sp, 152
@@ -1546,15 +1546,15 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    srl t6, s8, a0
 ; RV32-NEXT:    sll s2, s2, s6
 ; RV32-NEXT:    or s1, s1, s3
-; RV32-NEXT:    or s2, s2, t6
-; RV32-NEXT:    sll t6, s4, s6
+; RV32-NEXT:    or t5, s2, t6
+; RV32-NEXT:    sll s2, s4, s6
 ; RV32-NEXT:    li t1, 0
 ; RV32-NEXT:    beqz s1, .LBB3_53
 ; RV32-NEXT:  # %bb.41: # %udiv-preheader
-; RV32-NEXT:    li s8, 0
 ; RV32-NEXT:    li s9, 0
 ; RV32-NEXT:    li s10, 0
 ; RV32-NEXT:    li s11, 0
+; RV32-NEXT:    li s8, 0
 ; RV32-NEXT:    srli a5, a5, 1
 ; RV32-NEXT:    lw a4, 16(a4)
 ; RV32-NEXT:    sw zero, 112(sp)
@@ -1571,7 +1571,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    sw t3, 56(sp)
 ; RV32-NEXT:    sw t4, 60(sp)
 ; RV32-NEXT:    sw t2, 64(sp)
-; RV32-NEXT:    sw t5, 68(sp)
+; RV32-NEXT:    sw ra, 68(sp)
 ; RV32-NEXT:    andi s1, s1, 28
 ; RV32-NEXT:    addi t2, sp, 56
 ; RV32-NEXT:    sw zero, 76(sp)
@@ -1579,7 +1579,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    add t2, t2, s1
 ; RV32-NEXT:    lw t3, 16(t2)
 ; RV32-NEXT:    lw t4, 4(t2)
-; RV32-NEXT:    lw t5, 8(t2)
+; RV32-NEXT:    lw t6, 8(t2)
 ; RV32-NEXT:    lw s1, 12(t2)
 ; RV32-NEXT:    lw t2, 0(t2)
 ; RV32-NEXT:    srl a0, a5, a0
@@ -1591,14 +1591,14 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    sll t3, t3, a5
 ; RV32-NEXT:    or a4, a4, a0
 ; RV32-NEXT:    or s7, s6, t3
-; RV32-NEXT:    srl a0, t5, a1
+; RV32-NEXT:    srl a0, t6, a1
 ; RV32-NEXT:    slli s1, s1, 1
 ; RV32-NEXT:    sll t3, s1, a5
-; RV32-NEXT:    slli t5, t5, 1
+; RV32-NEXT:    slli t6, t6, 1
 ; RV32-NEXT:    srl s1, t4, a1
-; RV32-NEXT:    sll t5, t5, a5
+; RV32-NEXT:    sll t6, t6, a5
 ; RV32-NEXT:    or s6, a0, t3
-; RV32-NEXT:    or a0, s1, t5
+; RV32-NEXT:    or a0, s1, t6
 ; RV32-NEXT:    andi ra, a4, 1
 ; RV32-NEXT:    or a3, s5, a3
 ; RV32-NEXT:    srl a4, t2, a1
@@ -1628,8 +1628,6 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    j .LBB3_43
 ; RV32-NEXT:  .LBB3_42: # %udiv-do-while
 ; RV32-NEXT:    # in Loop: Header=BB3_43 Depth=1
-; RV32-NEXT:    mv s9, s8
-; RV32-NEXT:    mv s2, t6
 ; RV32-NEXT:    lw t3, 40(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    and t3, s1, t3
 ; RV32-NEXT:    xor ra, s5, s7
@@ -1642,14 +1640,13 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    slli s0, s0, 1
 ; RV32-NEXT:    or t4, t6, t4
 ; RV32-NEXT:    or s8, s0, s8
-; RV32-NEXT:    mv t6, s2
 ; RV32-NEXT:    srli s0, s2, 31
-; RV32-NEXT:    slli s2, t5, 1
-; RV32-NEXT:    or s0, s2, s0
-; RV32-NEXT:    slli t6, t6, 1
+; RV32-NEXT:    slli t5, t5, 1
+; RV32-NEXT:    or s0, t5, s0
+; RV32-NEXT:    slli t6, s2, 1
 ; RV32-NEXT:    srli ra, ra, 31
-; RV32-NEXT:    or t6, t1, t6
-; RV32-NEXT:    or s2, s9, s0
+; RV32-NEXT:    or s2, t1, t6
+; RV32-NEXT:    or t5, s9, s0
 ; RV32-NEXT:    or s0, s10, s8
 ; RV32-NEXT:    or t1, s11, t4
 ; RV32-NEXT:    sw t1, 52(sp) # 4-byte Folded Spill
@@ -1659,9 +1656,9 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    sltu t4, s6, t3
 ; RV32-NEXT:    sub t3, s6, t3
 ; RV32-NEXT:    sub s6, t3, a5
-; RV32-NEXT:    sub t5, s5, s7
+; RV32-NEXT:    sub t6, s5, s7
 ; RV32-NEXT:    sltu a5, t3, a5
-; RV32-NEXT:    sub t3, t5, t4
+; RV32-NEXT:    sub t3, t6, t4
 ; RV32-NEXT:    sub s7, t3, a5
 ; RV32-NEXT:    sub a0, a0, a2
 ; RV32-NEXT:    or a2, a1, t0
@@ -1686,10 +1683,10 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    andi s3, a2, 1
 ; RV32-NEXT:    or a4, a5, a4
 ; RV32-NEXT:    or a2, a4, s3
-; RV32-NEXT:    li s8, 0
 ; RV32-NEXT:    li s9, 0
 ; RV32-NEXT:    li s10, 0
 ; RV32-NEXT:    li s11, 0
+; RV32-NEXT:    li s8, 0
 ; RV32-NEXT:    lw a5, 20(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    beqz a2, .LBB3_53
 ; RV32-NEXT:  .LBB3_43: # %udiv-do-while
@@ -1727,7 +1724,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    sltu a4, a4, a3
 ; RV32-NEXT:  .LBB3_49: # %udiv-do-while
 ; RV32-NEXT:    # in Loop: Header=BB3_43 Depth=1
-; RV32-NEXT:    mv s3, s11
+; RV32-NEXT:    mv s3, s8
 ; RV32-NEXT:    lw a5, 44(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    xor a5, a5, s6
 ; RV32-NEXT:    xor t2, s4, s5
@@ -1738,7 +1735,6 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    mv a4, a2
 ; RV32-NEXT:  .LBB3_51: # %udiv-do-while
 ; RV32-NEXT:    # in Loop: Header=BB3_43 Depth=1
-; RV32-NEXT:    mv s11, s10
 ; RV32-NEXT:    srli a2, s7, 31
 ; RV32-NEXT:    lw a5, 24(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    sub a2, a5, a2
@@ -1747,8 +1743,6 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    srai s1, a2, 31
 ; RV32-NEXT:    lw a2, 32(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    and s7, s1, a2
-; RV32-NEXT:    mv s10, s9
-; RV32-NEXT:    mv t5, s2
 ; RV32-NEXT:    lw a4, 36(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    and a4, s1, a4
 ; RV32-NEXT:    lw a2, 28(sp) # 4-byte Folded Reload
@@ -1761,9 +1755,9 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    sltu a5, a0, a2
 ; RV32-NEXT:    j .LBB3_42
 ; RV32-NEXT:  .LBB3_53: # %udiv-loop-exit
-; RV32-NEXT:    srli a0, t6, 31
-; RV32-NEXT:    slli a4, s2, 1
-; RV32-NEXT:    srli a1, s2, 31
+; RV32-NEXT:    srli a0, s2, 31
+; RV32-NEXT:    slli a4, t5, 1
+; RV32-NEXT:    srli a1, t5, 31
 ; RV32-NEXT:    slli a2, s0, 1
 ; RV32-NEXT:    or a4, a4, a0
 ; RV32-NEXT:    or a1, a2, a1
@@ -1771,7 +1765,7 @@ define i129 @udiv_i129(i129 %x, i129 %y) nounwind {
 ; RV32-NEXT:    lw a0, 52(sp) # 4-byte Folded Reload
 ; RV32-NEXT:    slli a5, a0, 1
 ; RV32-NEXT:    or a5, a5, s0
-; RV32-NEXT:    slli t6, t6, 1
+; RV32-NEXT:    slli t6, s2, 1
 ; RV32-NEXT:    srli t0, a0, 31
 ; RV32-NEXT:    or s0, t1, t6
 ; RV32-NEXT:    lw s9, 12(sp) # 4-byte Folded Reload

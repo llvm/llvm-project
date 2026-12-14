@@ -2519,8 +2519,8 @@ define void @load_i16_stride4_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX2-FCP-NEXT:    subq $104, %rsp
 ; AVX2-FCP-NEXT:    vmovdqa 192(%rdi), %ymm4
 ; AVX2-FCP-NEXT:    vmovdqu %ymm4, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
-; AVX2-FCP-NEXT:    vmovdqa 224(%rdi), %ymm7
-; AVX2-FCP-NEXT:    vmovdqu %ymm7, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
+; AVX2-FCP-NEXT:    vmovdqa 224(%rdi), %ymm12
+; AVX2-FCP-NEXT:    vmovdqu %ymm12, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
 ; AVX2-FCP-NEXT:    vmovdqa 64(%rdi), %ymm10
 ; AVX2-FCP-NEXT:    vmovdqu %ymm10, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
 ; AVX2-FCP-NEXT:    vmovdqa 96(%rdi), %ymm8
@@ -2534,10 +2534,10 @@ define void @load_i16_stride4_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX2-FCP-NEXT:    vpackusdw %xmm0, %xmm2, %xmm2
 ; AVX2-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm6 = [0,2,2,3,0,2,4,6]
 ; AVX2-FCP-NEXT:    vpermd %ymm8, %ymm6, %ymm3
-; AVX2-FCP-NEXT:    vmovdqa {{.*#+}} ymm12 = [0,1,4,5,8,9,12,13,8,9,12,13,12,13,14,15,16,17,20,21,24,25,28,29,16,17,20,21,24,25,28,29]
-; AVX2-FCP-NEXT:    vpshufb %ymm12, %ymm3, %ymm9
+; AVX2-FCP-NEXT:    vmovdqa {{.*#+}} ymm7 = [0,1,4,5,8,9,12,13,8,9,12,13,12,13,14,15,16,17,20,21,24,25,28,29,16,17,20,21,24,25,28,29]
+; AVX2-FCP-NEXT:    vpshufb %ymm7, %ymm3, %ymm9
 ; AVX2-FCP-NEXT:    vpermd %ymm10, %ymm6, %ymm11
-; AVX2-FCP-NEXT:    vpshufb %ymm12, %ymm11, %ymm10
+; AVX2-FCP-NEXT:    vpshufb %ymm7, %ymm11, %ymm10
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm9 = ymm10[0,1,2,3,4,5],ymm9[6,7]
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm0 = ymm2[0,1,2,3],ymm9[4,5,6,7]
 ; AVX2-FCP-NEXT:    vmovdqu %ymm0, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
@@ -2548,11 +2548,10 @@ define void @load_i16_stride4_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX2-FCP-NEXT:    vextracti128 $1, %ymm1, %xmm9
 ; AVX2-FCP-NEXT:    vpackusdw %xmm9, %xmm1, %xmm1
 ; AVX2-FCP-NEXT:    vpackusdw %xmm2, %xmm1, %xmm2
-; AVX2-FCP-NEXT:    vpermd %ymm7, %ymm6, %ymm9
-; AVX2-FCP-NEXT:    vpshufb %ymm12, %ymm9, %ymm10
+; AVX2-FCP-NEXT:    vpermd %ymm12, %ymm6, %ymm9
+; AVX2-FCP-NEXT:    vpshufb %ymm7, %ymm9, %ymm10
 ; AVX2-FCP-NEXT:    vpermd %ymm4, %ymm6, %ymm5
-; AVX2-FCP-NEXT:    vpshufb %ymm12, %ymm5, %ymm6
-; AVX2-FCP-NEXT:    vmovdqa %ymm12, %ymm7
+; AVX2-FCP-NEXT:    vpshufb %ymm7, %ymm5, %ymm6
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm6 = ymm6[0,1,2,3,4,5],ymm10[6,7]
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm0 = ymm2[0,1,2,3],ymm6[4,5,6,7]
 ; AVX2-FCP-NEXT:    vmovdqu %ymm0, {{[-0-9]+}}(%r{{[sb]}}p) # 32-byte Spill
@@ -2594,9 +2593,9 @@ define void @load_i16_stride4_vf32(ptr %in.vec, ptr %out.vec0, ptr %out.vec1, pt
 ; AVX2-FCP-NEXT:    vpmovsxbd {{.*#+}} ymm4 = [1,3,2,3,1,3,5,7]
 ; AVX2-FCP-NEXT:    vpermd %ymm8, %ymm4, %ymm1
 ; AVX2-FCP-NEXT:    vpermd {{[-0-9]+}}(%r{{[sb]}}p), %ymm4, %ymm8 # 32-byte Folded Reload
+; AVX2-FCP-NEXT:    vmovdqa %ymm7, %ymm6
 ; AVX2-FCP-NEXT:    vpshufb %ymm7, %ymm1, %ymm0
 ; AVX2-FCP-NEXT:    vpshufb %ymm7, %ymm8, %ymm5
-; AVX2-FCP-NEXT:    vmovdqa %ymm7, %ymm6
 ; AVX2-FCP-NEXT:    vpblendd {{.*#+}} ymm0 = ymm5[0,1,2,3,4,5],ymm0[6,7]
 ; AVX2-FCP-NEXT:    vpshufd {{.*#+}} xmm5 = xmm14[3,1,2,3]
 ; AVX2-FCP-NEXT:    vpshufd {{.*#+}} xmm10 = xmm10[3,1,2,3]

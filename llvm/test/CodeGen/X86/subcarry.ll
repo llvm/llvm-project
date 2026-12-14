@@ -227,13 +227,13 @@ define %S @sub(ptr nocapture readonly %this, %S %arg.b) nounwind {
 ; X86-NEXT:    pushl %edi
 ; X86-NEXT:    pushl %esi
 ; X86-NEXT:    subl $12, %esp
-; X86-NEXT:    movl 36(%esp), %edx
+; X86-NEXT:    movl 36(%esp), %esi
 ; X86-NEXT:    movl 40(%esp), %eax
 ; X86-NEXT:    movl 44(%esp), %ecx
 ; X86-NEXT:    notl %eax
-; X86-NEXT:    addl (%edx), %eax
+; X86-NEXT:    addl (%esi), %eax
 ; X86-NEXT:    notl %ecx
-; X86-NEXT:    adcl 4(%edx), %ecx
+; X86-NEXT:    adcl 4(%esi), %ecx
 ; X86-NEXT:    setb %bl
 ; X86-NEXT:    movzbl %bl, %edi
 ; X86-NEXT:    addl $1, %eax
@@ -241,14 +241,14 @@ define %S @sub(ptr nocapture readonly %this, %S %arg.b) nounwind {
 ; X86-NEXT:    adcl $0, %ecx
 ; X86-NEXT:    movl %ecx, 4(%esp) # 4-byte Spill
 ; X86-NEXT:    setb %bl
-; X86-NEXT:    movl %edi, %esi
-; X86-NEXT:    adcl $0, %esi
+; X86-NEXT:    movl %edi, %eax
+; X86-NEXT:    adcl $0, %eax
 ; X86-NEXT:    setb %bh
 ; X86-NEXT:    movl 48(%esp), %eax
 ; X86-NEXT:    movzbl %bh, %ebp
 ; X86-NEXT:    addb $255, %bl
-; X86-NEXT:    adcl 8(%edx), %edi
-; X86-NEXT:    adcl 12(%edx), %ebp
+; X86-NEXT:    adcl 8(%esi), %edi
+; X86-NEXT:    adcl 12(%esi), %ebp
 ; X86-NEXT:    setb %bl
 ; X86-NEXT:    notl %eax
 ; X86-NEXT:    addl %edi, %eax
@@ -263,9 +263,8 @@ define %S @sub(ptr nocapture readonly %this, %S %arg.b) nounwind {
 ; X86-NEXT:    setb %bh
 ; X86-NEXT:    addb $255, %bl
 ; X86-NEXT:    movzbl %bh, %ecx
-; X86-NEXT:    adcl 16(%edx), %eax
-; X86-NEXT:    adcl 20(%edx), %ecx
-; X86-NEXT:    movl %edx, %esi
+; X86-NEXT:    adcl 16(%esi), %eax
+; X86-NEXT:    adcl 20(%esi), %ecx
 ; X86-NEXT:    movl 56(%esp), %ebx
 ; X86-NEXT:    notl %ebx
 ; X86-NEXT:    setb %dl
@@ -867,14 +866,13 @@ define i32 @sub_U320_without_i128_or(ptr nocapture dereferenceable(40) %0, i64 %
 ; X86-NEXT:    movl %eax, 12(%esp) # 4-byte Spill
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    subl 76(%esp), %ebp
-; X86-NEXT:    movl 4(%esp), %esi # 4-byte Reload
-; X86-NEXT:    sbbl 80(%esp), %esi
+; X86-NEXT:    movl 4(%esp), %ecx # 4-byte Reload
+; X86-NEXT:    sbbl 80(%esp), %ecx
 ; X86-NEXT:    setb 4(%esp) # 1-byte Folded Spill
 ; X86-NEXT:    orb %dh, %al
 ; X86-NEXT:    movzbl %al, %eax
 ; X86-NEXT:    subl %eax, %ebp
-; X86-NEXT:    sbbl $0, %esi
-; X86-NEXT:    movl %esi, %ecx
+; X86-NEXT:    sbbl $0, %ecx
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    subl 84(%esp), %ebx
 ; X86-NEXT:    movl 16(%esp), %edx # 4-byte Reload
@@ -894,9 +892,8 @@ define i32 @sub_U320_without_i128_or(ptr nocapture dereferenceable(40) %0, i64 %
 ; X86-NEXT:    movl %ebp, 24(%edi)
 ; X86-NEXT:    movl %ecx, 28(%edi)
 ; X86-NEXT:    movl %ebx, 32(%edi)
-; X86-NEXT:    movl %edx, %ecx
-; X86-NEXT:    sbbl $0, %ecx
-; X86-NEXT:    movl %ecx, 36(%edi)
+; X86-NEXT:    sbbl $0, %edx
+; X86-NEXT:    movl %edx, 36(%edi)
 ; X86-NEXT:    setb %al
 ; X86-NEXT:    orb %ah, %al
 ; X86-NEXT:    movzbl %al, %eax
@@ -1012,23 +1009,22 @@ define i32 @sub_U320_usubo(ptr nocapture dereferenceable(40) %0, i64 %1, i64 %2,
 ; X86-NEXT:    setb 4(%esp) # 1-byte Folded Spill
 ; X86-NEXT:    subl %ecx, %edi
 ; X86-NEXT:    sbbl $0, %eax
-; X86-NEXT:    movl %eax, %ecx
-; X86-NEXT:    setb %al
-; X86-NEXT:    orb 4(%esp), %al # 1-byte Folded Reload
+; X86-NEXT:    setb %cl
+; X86-NEXT:    orb 4(%esp), %cl # 1-byte Folded Reload
 ; X86-NEXT:    subl 80(%esp), %ebx
 ; X86-NEXT:    sbbl 84(%esp), %ebp
-; X86-NEXT:    movzbl %al, %eax
+; X86-NEXT:    movzbl %cl, %ecx
 ; X86-NEXT:    setb 4(%esp) # 1-byte Folded Spill
-; X86-NEXT:    subl %eax, %ebx
-; X86-NEXT:    movl 20(%esp), %eax # 4-byte Reload
-; X86-NEXT:    movl %eax, 8(%edx)
-; X86-NEXT:    movl 16(%esp), %eax # 4-byte Reload
-; X86-NEXT:    movl %eax, 12(%edx)
-; X86-NEXT:    movl 12(%esp), %eax # 4-byte Reload
-; X86-NEXT:    movl %eax, 16(%edx)
+; X86-NEXT:    subl %ecx, %ebx
+; X86-NEXT:    movl 20(%esp), %ecx # 4-byte Reload
+; X86-NEXT:    movl %ecx, 8(%edx)
+; X86-NEXT:    movl 16(%esp), %ecx # 4-byte Reload
+; X86-NEXT:    movl %ecx, 12(%edx)
+; X86-NEXT:    movl 12(%esp), %ecx # 4-byte Reload
+; X86-NEXT:    movl %ecx, 16(%edx)
 ; X86-NEXT:    movl %esi, 20(%edx)
 ; X86-NEXT:    movl %edi, 24(%edx)
-; X86-NEXT:    movl %ecx, 28(%edx)
+; X86-NEXT:    movl %eax, 28(%edx)
 ; X86-NEXT:    movl %ebx, 32(%edx)
 ; X86-NEXT:    sbbl $0, %ebp
 ; X86-NEXT:    movl %ebp, 36(%edx)

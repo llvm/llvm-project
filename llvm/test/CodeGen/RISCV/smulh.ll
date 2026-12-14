@@ -317,7 +317,7 @@ define i96 @smulh_i96(i96 %x, i96 %y) nounwind {
 ; RV32I-NEXT:    add a0, a1, a0
 ; RV32I-NEXT:    add s1, s11, a0
 ; RV32I-NEXT:    sltu s9, s1, s11
-; RV32I-NEXT:    mv s4, s5
+; RV32I-NEXT:    mv s10, s5
 ; RV32I-NEXT:    mv a0, s5
 ; RV32I-NEXT:    li a1, 0
 ; RV32I-NEXT:    mv a2, s8
@@ -337,11 +337,10 @@ define i96 @smulh_i96(i96 %x, i96 %y) nounwind {
 ; RV32I-NEXT:    sltu a0, s5, s2
 ; RV32I-NEXT:  .LBB3_2:
 ; RV32I-NEXT:    add s2, s0, a0
-; RV32I-NEXT:    sltu s10, s2, s0
-; RV32I-NEXT:    add s7, s7, s10
+; RV32I-NEXT:    sltu a0, s2, s0
+; RV32I-NEXT:    add s7, s7, a0
 ; RV32I-NEXT:    sw s7, 4(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    mv s10, s4
-; RV32I-NEXT:    mv a0, s4
+; RV32I-NEXT:    mv a0, s10
 ; RV32I-NEXT:    li a1, 0
 ; RV32I-NEXT:    lw s0, 24(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    mv a2, s0
@@ -805,9 +804,9 @@ define i128 @smulh_i128(i128 %x, i128 %y) nounwind {
 ; RV32I-NEXT:    sltu a2, s3, s1
 ; RV32I-NEXT:    sltu a3, s4, s11
 ; RV32I-NEXT:    add a2, s0, a2
-; RV32I-NEXT:    add s11, s4, a0
+; RV32I-NEXT:    add s3, s4, a0
 ; RV32I-NEXT:    add a2, a2, a3
-; RV32I-NEXT:    sltu s9, s11, s4
+; RV32I-NEXT:    sltu s9, s3, s4
 ; RV32I-NEXT:    add a1, a2, a1
 ; RV32I-NEXT:    add s9, a1, s9
 ; RV32I-NEXT:    mv a0, s7
@@ -825,7 +824,7 @@ define i128 @smulh_i128(i128 %x, i128 %y) nounwind {
 ; RV32I-NEXT:    add s0, a0, s0
 ; RV32I-NEXT:    sltu a0, s0, a0
 ; RV32I-NEXT:    add s1, a1, a0
-; RV32I-NEXT:    mv s3, s7
+; RV32I-NEXT:    mv s11, s7
 ; RV32I-NEXT:    mv a0, s7
 ; RV32I-NEXT:    li a1, 0
 ; RV32I-NEXT:    mv a2, s8
@@ -856,12 +855,11 @@ define i128 @smulh_i128(i128 %x, i128 %y) nounwind {
 ; RV32I-NEXT:  # %bb.1:
 ; RV32I-NEXT:    sltu a0, s5, s2
 ; RV32I-NEXT:  .LBB4_2:
-; RV32I-NEXT:    add s2, s11, a0
-; RV32I-NEXT:    sltu s11, s2, s11
-; RV32I-NEXT:    add s9, s9, s11
+; RV32I-NEXT:    add s2, s3, a0
+; RV32I-NEXT:    sltu a0, s2, s3
+; RV32I-NEXT:    add s9, s9, a0
 ; RV32I-NEXT:    sw s9, 16(sp) # 4-byte Folded Spill
-; RV32I-NEXT:    mv s11, s3
-; RV32I-NEXT:    mv a0, s3
+; RV32I-NEXT:    mv a0, s11
 ; RV32I-NEXT:    li a1, 0
 ; RV32I-NEXT:    lw s1, 36(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    mv a2, s1
@@ -877,7 +875,7 @@ define i128 @smulh_i128(i128 %x, i128 %y) nounwind {
 ; RV32I-NEXT:    add s1, a0, s8
 ; RV32I-NEXT:    sltu a0, s1, a0
 ; RV32I-NEXT:    add s4, a1, a0
-; RV32I-NEXT:    mv a0, s3
+; RV32I-NEXT:    mv a0, s11
 ; RV32I-NEXT:    li a1, 0
 ; RV32I-NEXT:    lw s8, 40(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    mv a2, s8
@@ -3824,9 +3822,8 @@ define <2 x i128> @smulh_v2i128(<2 x i128> %x, <2 x i128> %y) nounwind {
 ; RV32I-NEXT:    mv a2, s2
 ; RV32I-NEXT:    li a3, 0
 ; RV32I-NEXT:    call __muldi3
-; RV32I-NEXT:    mv s8, s9
-; RV32I-NEXT:    add s9, a0, s5
-; RV32I-NEXT:    sltu a0, s9, a0
+; RV32I-NEXT:    add s8, a0, s5
+; RV32I-NEXT:    sltu a0, s8, a0
 ; RV32I-NEXT:    add a0, a1, a0
 ; RV32I-NEXT:    add s11, s1, a0
 ; RV32I-NEXT:    mv a0, s3
@@ -3841,7 +3838,7 @@ define <2 x i128> @smulh_v2i128(<2 x i128> %x, <2 x i128> %y) nounwind {
 ; RV32I-NEXT:    srai s5, s2, 31
 ; RV32I-NEXT:    mv a0, s5
 ; RV32I-NEXT:    mv a1, s5
-; RV32I-NEXT:    mv a2, s8
+; RV32I-NEXT:    mv a2, s9
 ; RV32I-NEXT:    call __muldi3
 ; RV32I-NEXT:    sltu a2, s6, s3
 ; RV32I-NEXT:    add a0, s6, a0
@@ -3851,14 +3848,14 @@ define <2 x i128> @smulh_v2i128(<2 x i128> %x, <2 x i128> %y) nounwind {
 ; RV32I-NEXT:    add a3, a3, a2
 ; RV32I-NEXT:    lw s2, 20(sp) # 4-byte Folded Reload
 ; RV32I-NEXT:    add s2, s0, s2
-; RV32I-NEXT:    add s4, s9, s4
+; RV32I-NEXT:    add s4, s8, s4
 ; RV32I-NEXT:    sltu a2, s2, s0
 ; RV32I-NEXT:    add a3, a3, a1
 ; RV32I-NEXT:    add a1, s4, a2
 ; RV32I-NEXT:    add s4, a3, a4
-; RV32I-NEXT:    beq a1, s9, .LBB15_4
+; RV32I-NEXT:    beq a1, s8, .LBB15_4
 ; RV32I-NEXT:  # %bb.3:
-; RV32I-NEXT:    sltu a2, a1, s9
+; RV32I-NEXT:    sltu a2, a1, s8
 ; RV32I-NEXT:  .LBB15_4:
 ; RV32I-NEXT:    add a2, a0, a2
 ; RV32I-NEXT:    sltu a0, a2, a0

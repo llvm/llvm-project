@@ -657,16 +657,15 @@ define void @atomicrmw_or_v4i16(ptr %p, <4 x i16> %v) nounwind {
 ; X86-NEXT:    .p2align 4
 ; X86-NEXT:  .LBB11_1: # %atomicrmw.start
 ; X86-NEXT:    # =>This Inner Loop Header: Depth=1
-; X86-NEXT:    movl %edi, %ecx
 ; X86-NEXT:    movl %edi, (%esp) # 4-byte Spill
-; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %edi
-; X86-NEXT:    orl %edi, %ecx
-; X86-NEXT:    shll $16, %ecx
+; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %ecx
+; X86-NEXT:    orl %ecx, %edi
+; X86-NEXT:    shll $16, %edi
 ; X86-NEXT:    movl %eax, %ebx
-; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %edi
-; X86-NEXT:    orl %edi, %ebx
-; X86-NEXT:    movzwl %bx, %ebx
+; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    orl %ecx, %ebx
+; X86-NEXT:    movzwl %bx, %ebx
+; X86-NEXT:    orl %edi, %ebx
 ; X86-NEXT:    movl %esi, %edi
 ; X86-NEXT:    movzwl {{[0-9]+}}(%esp), %ecx
 ; X86-NEXT:    orl %ecx, %edi
@@ -687,9 +686,8 @@ define void @atomicrmw_or_v4i16(ptr %p, <4 x i16> %v) nounwind {
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %esi
 ; X86-NEXT:    lock cmpxchg8b (%esi)
 ; X86-NEXT:    setne %cl
-; X86-NEXT:    movl %eax, %esi
-; X86-NEXT:    shrl $16, %esi
-; X86-NEXT:    movl %esi, %edi
+; X86-NEXT:    movl %eax, %edi
+; X86-NEXT:    shrl $16, %edi
 ; X86-NEXT:    movl %edx, %esi
 ; X86-NEXT:    shrl $16, %esi
 ; X86-NEXT:    testb %cl, %cl

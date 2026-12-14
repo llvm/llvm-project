@@ -87,20 +87,18 @@ define <2 x i64> @vec_v2i64(<2 x i64> %x, <2 x i64> %y) nounwind {
 ; X86-NEXT:    cmovnel %eax, %edx
 ; X86-NEXT:    movl %edx, (%esp) # 4-byte Spill
 ; X86-NEXT:    cmovnel %ebx, %eax
-; X86-NEXT:    movl %eax, %ebp
 ; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    shrl %cl, %edx
 ; X86-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    testb $32, %ch
-; X86-NEXT:    movl %edx, %eax
-; X86-NEXT:    cmovnel %ebx, %eax
-; X86-NEXT:    movl %eax, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
+; X86-NEXT:    cmovnel %ebx, %edx
+; X86-NEXT:    movl %edx, {{[-0-9]+}}(%e{{[sb]}}p) # 4-byte Spill
 ; X86-NEXT:    movb {{[0-9]+}}(%esp), %cl
-; X86-NEXT:    movl {{[0-9]+}}(%esp), %eax
-; X86-NEXT:    movl %eax, %esi
+; X86-NEXT:    movl {{[0-9]+}}(%esp), %edi
+; X86-NEXT:    movl %edi, %esi
 ; X86-NEXT:    shll %cl, %esi
 ; X86-NEXT:    movl {{[0-9]+}}(%esp), %edx
-; X86-NEXT:    shldl %cl, %eax, %edx
+; X86-NEXT:    shldl %cl, %edi, %edx
 ; X86-NEXT:    testb $32, %cl
 ; X86-NEXT:    cmovnel %esi, %edx
 ; X86-NEXT:    cmovnel %ebx, %esi
@@ -108,7 +106,6 @@ define <2 x i64> @vec_v2i64(<2 x i64> %x, <2 x i64> %y) nounwind {
 ; X86-NEXT:    shrl %cl, %edi
 ; X86-NEXT:    testb $32, %cl
 ; X86-NEXT:    cmovel %edi, %ebx
-; X86-NEXT:    movl %ebp, %eax
 ; X86-NEXT:    movb %ch, %cl
 ; X86-NEXT:    movl (%esp), %ebp # 4-byte Reload
 ; X86-NEXT:    shrdl %cl, %ebp, %eax

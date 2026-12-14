@@ -1709,10 +1709,10 @@ define void @vec256_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %r13b, 4(%rsi)
 ; SCALAR-NEXT:    movb %dil, 3(%rsi)
 ; SCALAR-NEXT:    movb %dil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %cl, 2(%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %al, 1(%rsi)
+; SCALAR-NEXT:    movb %al, 2(%rsi)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %cl, 1(%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r13d # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %r13b, (%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %esi # 1-byte Folded Reload
@@ -1731,16 +1731,13 @@ define void @vec256_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %r9b, 5(%rdx)
 ; SCALAR-NEXT:    movb %r8b, 4(%rdx)
 ; SCALAR-NEXT:    movb %dil, 3(%rdx)
-; SCALAR-NEXT:    movb %cl, 2(%rdx)
-; SCALAR-NEXT:    movl %ecx, %edi
-; SCALAR-NEXT:    movb %al, 1(%rdx)
-; SCALAR-NEXT:    movl %eax, %ecx
-; SCALAR-NEXT:    movl %r13d, %eax
+; SCALAR-NEXT:    movb %al, 2(%rdx)
+; SCALAR-NEXT:    movb %cl, 1(%rdx)
 ; SCALAR-NEXT:    movb %r13b, (%rdx)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r13d # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %r13b, 31(%rdx)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r13d # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %r13b, 30(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %dil, 31(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %dil, 30(%rdx)
 ; SCALAR-NEXT:    movb %sil, 29(%rdx)
 ; SCALAR-NEXT:    movb %r12b, 28(%rdx)
 ; SCALAR-NEXT:    movb %r15b, 27(%rdx)
@@ -1753,9 +1750,9 @@ define void @vec256_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %r8b, 20(%rdx)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %esi # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %sil, 19(%rdx)
-; SCALAR-NEXT:    movb %dil, 18(%rdx)
+; SCALAR-NEXT:    movb %al, 18(%rdx)
 ; SCALAR-NEXT:    movb %cl, 17(%rdx)
-; SCALAR-NEXT:    movb %al, 16(%rdx)
+; SCALAR-NEXT:    movb %r13b, 16(%rdx)
 ; SCALAR-NEXT:    popq %rbx
 ; SCALAR-NEXT:    popq %r12
 ; SCALAR-NEXT:    popq %r13
@@ -4631,7 +4628,7 @@ define void @vec384_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movzbl 13(%rdi), %eax
 ; SCALAR-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SCALAR-NEXT:    movzbl 12(%rdi), %ebx
+; SCALAR-NEXT:    movzbl 12(%rdi), %r14d
 ; SCALAR-NEXT:    movzbl 11(%rdi), %eax
 ; SCALAR-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movzbl 10(%rdi), %eax
@@ -4640,28 +4637,28 @@ define void @vec384_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movzbl 8(%rdi), %eax
 ; SCALAR-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movzbl 7(%rdi), %r11d
-; SCALAR-NEXT:    movzbl 6(%rdi), %r14d
-; SCALAR-NEXT:    movzbl 5(%rdi), %ebp
-; SCALAR-NEXT:    movzbl 4(%rdi), %r15d
+; SCALAR-NEXT:    movzbl 6(%rdi), %ebx
+; SCALAR-NEXT:    movzbl 5(%rdi), %r15d
+; SCALAR-NEXT:    movzbl 4(%rdi), %r8d
 ; SCALAR-NEXT:    movzbl 3(%rdi), %r9d
-; SCALAR-NEXT:    movzbl 2(%rdi), %r8d
+; SCALAR-NEXT:    movzbl 2(%rdi), %r10d
 ; SCALAR-NEXT:    movzbl (%rdi), %eax
 ; SCALAR-NEXT:    movzbl 1(%rdi), %ecx
 ; SCALAR-NEXT:    notb %al
 ; SCALAR-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    notb %cl
 ; SCALAR-NEXT:    movb %cl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SCALAR-NEXT:    notb %r8b
-; SCALAR-NEXT:    movb %r8b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SCALAR-NEXT:    notb %r10b
+; SCALAR-NEXT:    movb %r10b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    notb %r9b
 ; SCALAR-NEXT:    movb %r9b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SCALAR-NEXT:    notb %r15b
-; SCALAR-NEXT:    notb %bpl
-; SCALAR-NEXT:    notb %r14b
-; SCALAR-NEXT:    notb %r11b
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r8d # 1-byte Folded Reload
 ; SCALAR-NEXT:    notb %r8b
-; SCALAR-NEXT:    movb %r8b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SCALAR-NEXT:    notb %r15b
+; SCALAR-NEXT:    notb %bl
+; SCALAR-NEXT:    notb %r11b
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
+; SCALAR-NEXT:    notb %dil
+; SCALAR-NEXT:    movb %dil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    notb %r12b
 ; SCALAR-NEXT:    movb %r12b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
@@ -4669,8 +4666,8 @@ define void @vec384_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %cl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
 ; SCALAR-NEXT:    notb %al
-; SCALAR-NEXT:    notb %bl
-; SCALAR-NEXT:    movb %bl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SCALAR-NEXT:    notb %r14b
+; SCALAR-NEXT:    movb %r14b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r9d # 1-byte Folded Reload
 ; SCALAR-NEXT:    notb %r9b
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r10d # 1-byte Folded Reload
@@ -4680,30 +4677,27 @@ define void @vec384_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %r13b, 15(%rsi)
 ; SCALAR-NEXT:    movb %r10b, 14(%rsi)
 ; SCALAR-NEXT:    movb %r9b, 13(%rsi)
-; SCALAR-NEXT:    movb %bl, 12(%rsi)
+; SCALAR-NEXT:    movb %r14b, 12(%rsi)
 ; SCALAR-NEXT:    movb %al, 11(%rsi)
 ; SCALAR-NEXT:    movb %al, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movb %cl, 10(%rsi)
 ; SCALAR-NEXT:    movb %r12b, 9(%rsi)
-; SCALAR-NEXT:    movb %r8b, 8(%rsi)
+; SCALAR-NEXT:    movb %dil, 8(%rsi)
 ; SCALAR-NEXT:    movb %r11b, 7(%rsi)
 ; SCALAR-NEXT:    movl %r11d, %r13d
 ; SCALAR-NEXT:    movb %r11b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SCALAR-NEXT:    movl %r14d, %ebx
-; SCALAR-NEXT:    movb %r14b, 6(%rsi)
-; SCALAR-NEXT:    movl %ebp, %ecx
-; SCALAR-NEXT:    movb %bpl, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
-; SCALAR-NEXT:    movb %bpl, 5(%rsi)
-; SCALAR-NEXT:    movl %r15d, %r8d
-; SCALAR-NEXT:    movb %r15b, 4(%rsi)
+; SCALAR-NEXT:    movb %bl, 6(%rsi)
+; SCALAR-NEXT:    movb %r15b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
+; SCALAR-NEXT:    movb %r15b, 5(%rsi)
+; SCALAR-NEXT:    movb %r8b, 4(%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r12d # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %r12b, 3(%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %dil, 2(%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %dil, 1(%rsi)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r15d # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %r15b, (%rsi)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %cl, (%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r11d # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %r11b, 15(%rdx)
 ; SCALAR-NEXT:    movb %r10b, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
@@ -4721,14 +4715,13 @@ define void @vec384_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %r14b, 8(%rdx)
 ; SCALAR-NEXT:    movb %r13b, 7(%rdx)
 ; SCALAR-NEXT:    movb %bl, 6(%rdx)
-; SCALAR-NEXT:    movb %cl, 5(%rdx)
+; SCALAR-NEXT:    movb %r15b, 5(%rdx)
 ; SCALAR-NEXT:    movb %r8b, 4(%rdx)
 ; SCALAR-NEXT:    movb %r12b, 3(%rdx)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r13d # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %r13b, 2(%rdx)
 ; SCALAR-NEXT:    movb %dil, 1(%rdx)
-; SCALAR-NEXT:    movl %r15d, %ecx
-; SCALAR-NEXT:    movb %r15b, (%rdx)
+; SCALAR-NEXT:    movb %cl, (%rdx)
 ; SCALAR-NEXT:    movb %r11b, 31(%rdx)
 ; SCALAR-NEXT:    movb %r10b, 30(%rdx)
 ; SCALAR-NEXT:    movb %sil, 29(%rdx)
@@ -4736,42 +4729,39 @@ define void @vec384_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %dil, 27(%rdx)
 ; SCALAR-NEXT:    movb %al, 26(%rdx)
-; SCALAR-NEXT:    movl %ebp, %r15d
 ; SCALAR-NEXT:    movb %bpl, 25(%rdx)
 ; SCALAR-NEXT:    movb %r14b, 24(%rdx)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ebp # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %bpl, 23(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r15d # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %r15b, 23(%rdx)
 ; SCALAR-NEXT:    movb %bl, 22(%rdx)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r11d # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %r11b, 21(%rdx)
 ; SCALAR-NEXT:    movb %r8b, 20(%rdx)
-; SCALAR-NEXT:    movl %r12d, %r9d
 ; SCALAR-NEXT:    movb %r12b, 19(%rdx)
 ; SCALAR-NEXT:    movb %r13b, 18(%rdx)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r12d # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %r12b, 17(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r9d # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %r9b, 17(%rdx)
 ; SCALAR-NEXT:    movb %cl, 16(%rdx)
-; SCALAR-NEXT:    movl %ecx, %eax
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %cl, 47(%rdx)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %cl, 46(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %al, 47(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %al, 46(%rdx)
 ; SCALAR-NEXT:    movb %sil, 45(%rdx)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %cl, 44(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %al, 44(%rdx)
 ; SCALAR-NEXT:    movb %dil, 43(%rdx)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %ecx # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %cl, 42(%rdx)
-; SCALAR-NEXT:    movb %r15b, 41(%rdx)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %al, 42(%rdx)
+; SCALAR-NEXT:    movb %bpl, 41(%rdx)
 ; SCALAR-NEXT:    movb %r14b, 40(%rdx)
-; SCALAR-NEXT:    movb %bpl, 39(%rdx)
+; SCALAR-NEXT:    movb %r15b, 39(%rdx)
 ; SCALAR-NEXT:    movb %bl, 38(%rdx)
 ; SCALAR-NEXT:    movb %r11b, 37(%rdx)
 ; SCALAR-NEXT:    movb %r8b, 36(%rdx)
-; SCALAR-NEXT:    movb %r9b, 35(%rdx)
+; SCALAR-NEXT:    movb %r12b, 35(%rdx)
 ; SCALAR-NEXT:    movb %r13b, 34(%rdx)
-; SCALAR-NEXT:    movb %r12b, 33(%rdx)
-; SCALAR-NEXT:    movb %al, 32(%rdx)
+; SCALAR-NEXT:    movb %r9b, 33(%rdx)
+; SCALAR-NEXT:    movb %cl, 32(%rdx)
 ; SCALAR-NEXT:    popq %rbx
 ; SCALAR-NEXT:    popq %r12
 ; SCALAR-NEXT:    popq %r13
@@ -6644,7 +6634,7 @@ define void @vec512_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %al, 15(%rsi)
 ; SCALAR-NEXT:    movb %cl, 14(%rsi)
 ; SCALAR-NEXT:    movb %r8b, 13(%rsi)
-; SCALAR-NEXT:    movl %edi, %r8d
+; SCALAR-NEXT:    movl %edi, %eax
 ; SCALAR-NEXT:    movb %dil, {{[-0-9]+}}(%r{{[sb]}}p) # 1-byte Spill
 ; SCALAR-NEXT:    movb %dil, 12(%rsi)
 ; SCALAR-NEXT:    movb %r13b, 11(%rsi)
@@ -6656,8 +6646,8 @@ define void @vec512_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %r11b, 5(%rsi)
 ; SCALAR-NEXT:    movb %r10b, 4(%rsi)
 ; SCALAR-NEXT:    movb %r9b, 3(%rsi)
-; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
-; SCALAR-NEXT:    movb %al, 2(%rsi)
+; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %r8d # 1-byte Folded Reload
+; SCALAR-NEXT:    movb %r8b, 2(%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %dil, 1(%rsi)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 1-byte Folded Reload
@@ -6668,7 +6658,7 @@ define void @vec512_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movl %ecx, %edi
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %esi # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %sil, 13(%rdx)
-; SCALAR-NEXT:    movb %r8b, 12(%rdx)
+; SCALAR-NEXT:    movb %al, 12(%rdx)
 ; SCALAR-NEXT:    movb %r13b, 11(%rdx)
 ; SCALAR-NEXT:    movb %r12b, 10(%rdx)
 ; SCALAR-NEXT:    movb %r15b, 9(%rdx)
@@ -6678,8 +6668,7 @@ define void @vec512_v16i8(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec.
 ; SCALAR-NEXT:    movb %r11b, 5(%rdx)
 ; SCALAR-NEXT:    movb %r10b, 4(%rdx)
 ; SCALAR-NEXT:    movb %r9b, 3(%rdx)
-; SCALAR-NEXT:    movb %al, 2(%rdx)
-; SCALAR-NEXT:    movl %eax, %r8d
+; SCALAR-NEXT:    movb %r8b, 2(%rdx)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
 ; SCALAR-NEXT:    movb %al, 1(%rdx)
 ; SCALAR-NEXT:    movzbl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 1-byte Folded Reload
@@ -6878,14 +6867,13 @@ define void @vec512_v16i16(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec
 ; SCALAR-NEXT:    movw %ax, 6(%rdx)
 ; SCALAR-NEXT:    movw %r8w, 4(%rdx)
 ; SCALAR-NEXT:    movw %r13w, 2(%rdx)
-; SCALAR-NEXT:    movl %edi, %eax
-; SCALAR-NEXT:    movw %ax, (%rdx)
-; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 4-byte Reload
-; SCALAR-NEXT:    movw %di, 62(%rdx)
-; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 4-byte Reload
-; SCALAR-NEXT:    movw %di, 60(%rdx)
-; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 4-byte Reload
-; SCALAR-NEXT:    movw %di, 58(%rdx)
+; SCALAR-NEXT:    movw %di, (%rdx)
+; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
+; SCALAR-NEXT:    movw %ax, 62(%rdx)
+; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
+; SCALAR-NEXT:    movw %ax, 60(%rdx)
+; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
+; SCALAR-NEXT:    movw %ax, 58(%rdx)
 ; SCALAR-NEXT:    movw %r15w, 56(%rdx)
 ; SCALAR-NEXT:    movw %r14w, 54(%rdx)
 ; SCALAR-NEXT:    movw %bp, 52(%rdx)
@@ -6893,14 +6881,14 @@ define void @vec512_v16i16(ptr %in.subvec.ptr, ptr %out.subvec.ptr, ptr %out.vec
 ; SCALAR-NEXT:    movw %r11w, 48(%rdx)
 ; SCALAR-NEXT:    movw %r10w, 46(%rdx)
 ; SCALAR-NEXT:    movw %r9w, 44(%rdx)
-; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %edi # 4-byte Reload
-; SCALAR-NEXT:    movw %di, 42(%rdx)
+; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %eax # 4-byte Reload
+; SCALAR-NEXT:    movw %ax, 42(%rdx)
 ; SCALAR-NEXT:    movw %si, 40(%rdx)
 ; SCALAR-NEXT:    movl {{[-0-9]+}}(%r{{[sb]}}p), %esi # 4-byte Reload
 ; SCALAR-NEXT:    movw %si, 38(%rdx)
 ; SCALAR-NEXT:    movw %r8w, 36(%rdx)
 ; SCALAR-NEXT:    movw %r13w, 34(%rdx)
-; SCALAR-NEXT:    movw %ax, 32(%rdx)
+; SCALAR-NEXT:    movw %di, 32(%rdx)
 ; SCALAR-NEXT:    popq %rbx
 ; SCALAR-NEXT:    popq %r12
 ; SCALAR-NEXT:    popq %r13
